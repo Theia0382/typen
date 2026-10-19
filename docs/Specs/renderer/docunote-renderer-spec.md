@@ -517,7 +517,7 @@ fun renderParagraph(
 
 **서식 적용의 단일 소재**: underline / strikethrough / fake italic / color / typeface 와 장식 치수(여부 · 위치 · 두께 · 색)는 전부 §9.1 의 `PaintPool` 이 단일 책임으로 정합니다. 간격이 없는 줄은 `acquirePaint(format)` 의 Paint 플래그 장식을 그대로 쓰고 렌더러는 밑줄 · 취소선을 긋지 않습니다. **양쪽 정렬 줄에서만** 글자를 분배 단위마다 따로 그리므로 플래그 장식이 단위마다 끊기는 것을 막으려고, 렌더러가 장식 플래그를 끈 `acquireGlyphPaint` 로 글자를 그리고 `decorationLines` 가 낸 치수로 segment 시각 구간(첫 단위 X ~ 다음 segment 시작 X, 마지막 segment 는 줄 시각 끝)에 사각형 하나를 긋습니다 — 간격 위로 장식이 이어집니다([ADR-0264](/Decisions/ADR-0264-줄가로배치는도메인단일산식이정하고렌더와레이아웃질의가같은값을소비한다)). 단위 위치는 segment 시작(측정 EMU) + segment 안 래스터 advance 라 세그먼트 그리기와 같은 오차 구조를 따릅니다([ADR-0125](/Decisions/ADR-0125-측정래스터드리프트의세그먼트drawText유지와상한봉인) 보존). `emuToMedia(emu, mediaContext)` 는 §8 의 변환 함수입니다.
 
-**인라인 수식 segment**(`segment.formula` 가 있는 segment — [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) §22): 두 경로 모두 그 segment 의 글자를 `drawText` 하지 않고 segment 시작 X · 줄 baseline 을 원점으로 수식을 그린 뒤 `widthEMU` 만큼 전진한다 — 유효 결과가 있으면 수식 렌더러(§5.7)에 결과 · 원점 · 그 Run 의 글자 색 · 매체 문맥을 넘기고, 없으면 자리 표지 문자열을 자리 표지 서식(글자 크기만 이은 기본 서식)에 오류 색 `0xFFC62828` · 밑줄을 얹은 Paint 로 그린다. 양쪽 정렬 줄의 수식 segment 는 단위 분배 · 래스터 advance 를 거치지 않고, 밑줄 · 취소선 장식 사각형도 긋지 않는다(수식에 쓰는 문자 서식은 글자 크기 · 색뿐). 텍스트 Run 안의 U+FFFC 는 수식이 아니라 글자로 그린다.
+**수식 segment**(`segment.formula` 가 있는 segment — 인라인 수식 · 블록 수식 문단 공통 — [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) §22): 두 경로 모두 그 segment 의 글자를 `drawText` 하지 않고 segment 시작 X · 줄 baseline 을 원점으로 수식을 그린 뒤 `widthEMU` 만큼 전진한다 — 유효 결과가 있으면 수식 렌더러(§5.7)에 결과 · 원점 · 그 Run 의 글자 색 · 매체 문맥을 넘기고, 없으면 자리 표지 문자열을 자리 표지 서식(글자 크기만 이은 기본 서식)에 오류 색 `0xFFC62828` · 밑줄을 얹은 Paint 로 그린다. 양쪽 정렬 줄의 수식 segment 는 단위 분배 · 래스터 advance 를 거치지 않고, 밑줄 · 취소선 장식 사각형도 긋지 않는다(수식에 쓰는 문자 서식은 글자 크기 · 색뿐). 텍스트 Run 안의 U+FFFC 는 수식이 아니라 글자로 그린다.
 
 **Italic 처리**(§9.1 위임): `TextFormat.italic = true` 이고 폰트가 native italic 미보유 시 `paint.textSkewX = -0.25f` (fake italic). 본 정책은 Domain Model 의 폰트 SSoT 정의에 따릅니다.
 
@@ -2246,7 +2246,7 @@ currentPage 는 **뷰포트 중앙점을 포함하는 page** 로 정의됩니다
 | [ADR-0266](/Decisions/ADR-0266-줄간격으로늘어난공간은글자위에두고caret은글자높이선택은줄박스를쓴다) | 줄 간격으로 늘어난 공간은 글자 위에 두고 caret 은 글자 높이, 선택은 줄 박스를 쓴다 | §5.1 의 baseline 이 `line.baselineOffset`(줄 간격으로 늘어난 공간 포함)이라 줄 간격 > 1.0 에서 글자가 줄 박스 아래쪽에 그려지는 근거 |
 | [ADR-0279](/Decisions/ADR-0279-수식은고정버전typst공식엔진을네이티브로내장해조판하고Frame을앱렌더러가그린다) | 수식은 고정 버전 typst 공식 엔진을 네이티브로 내장해 조판하고 Frame 을 앱 렌더러가 그린다 | §5.7 수식 sub-renderer · §6.2 수식 글리프 기록 · §9.2 수식 폰트 자산 경로 |
 | [ADR-0284](/Decisions/ADR-0284-수식소스가정한색은그색으로그리고색을정하지않은부분만글자색을따른다) | 수식 소스가 정한 색은 그 색으로 그리고 색을 정하지 않은 부분만 글자 색을 따른다 | §5.7 · §11.3 의 `runColor` 인자 의미 |
-| [ADR-0287](/Decisions/ADR-0287-결과가없거나무효인수식은편집화면열기에서만채우고다음편집저장에싣는다) | 결과가 없거나 무효인 수식은 편집 화면 열기에서만 채우고 다음 편집 저장에 싣는다 | §5.1 인라인 수식 segment — 결과 없는 수식의 자리 표지(오류 색 · 밑줄)가 화면 · PDF · 썸네일에 같은 모양으로 그려진다 |
+| [ADR-0287](/Decisions/ADR-0287-결과가없거나무효인수식은편집화면열기에서만채우고다음편집저장에싣는다) | 결과가 없거나 무효인 수식은 편집 화면 열기에서만 채우고 다음 편집 저장에 싣는다 | §5.1 수식 segment — 결과 없는 수식의 자리 표지(오류 색 · 밑줄)가 화면 · PDF · 썸네일에 같은 모양으로 그려진다 |
 
 ---
 

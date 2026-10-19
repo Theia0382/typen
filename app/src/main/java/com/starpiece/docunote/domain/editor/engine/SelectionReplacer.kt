@@ -58,7 +58,7 @@ internal class SelectionReplacer(
      * | plan | 본 동작 | 서식 |
      * |---|---|---|
      * | [SelectionReplacementPlan.Insert] | 접합점에 삽입 | `plan.overrideFormat ?: inheritedFormat` |
-     * | [SelectionReplacementPlan.InsertFormula] | 접합점에 수식 Run 삽입 | `plan.format` |
+     * | [SelectionReplacementPlan.InsertFormula] | 접합점에 수식 삽입(인라인은 수식 Run, 블록은 블록 수식 문단) | `plan.format` |
      * | [SelectionReplacementPlan.ParagraphBreak] | 접합점에서 문단 분리 | `seedFormat = inheritedFormat` |
      * | [SelectionReplacementPlan.DeleteOnly] | 없음(항등) | — |
      *

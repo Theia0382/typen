@@ -44,7 +44,7 @@ import com.starpiece.docunote.presentation.layout.PaintPoolRole
  *    밑줄 · 취소선은 [PaintPool.decorationLines] 의 치수로 segment 의 시각 구간(첫 단위 X ~ 다음 segment
  *    시작 X, 마지막 segment 는 줄 시각 끝)에 사각형 하나로 긋는다 — 간격 위로 장식이 이어진다.
  * 7. **다음 line advance** — `currentTopY += line.lineHeight (EMU → pixel)`.
- * 8. **인라인 수식 segment** ([com.starpiece.docunote.domain.layout.model.LineSegment.formula]) — 두 경로 모두
+ * 8. **수식 segment** ([com.starpiece.docunote.domain.layout.model.LineSegment.formula]) — 두 경로 모두
  *    대체 문자를 그리지 않는다. 상자에 결과가 있으면 [formulaRenderer] 로 segment X · 줄 baseline 에 그리고(색 = 그
  *    Run 의 글자 색), 결과가 없으면(조판 전 · 실패 · 무효) 자리 표지 문자열을 자리 표지 서식 + 오류 색 · 밑줄로 그린다.
  *    수식 위에는 밑줄 · 취소선을 긋지 않는다 — 수식에 쓰는 서식은 글자 크기 · 색뿐이다(ADR-0281).
@@ -77,7 +77,7 @@ import com.starpiece.docunote.presentation.layout.PaintPoolRole
  *                     color 처리를 풀이 단일 책임으로 흡수). 래스터 풀은 dpi 를 생성 인자로 받는 인스턴스라
  *                     (글자 크기 = pt × dpi / 72), 본 클래스가 [RenderMediaContext.dpi] 의 풀을 보유하고 dpi 가
  *                     바뀔 때만 이 함수로 새로 만든다 — 한 프레임에서 글자 위치와 글자 크기가 같은 dpi 를 쓴다.
- * @property formulaRenderer 인라인 수식 결과를 그리는 sub-renderer — 화면 · PDF · 썸네일 공통(매체 차이는 dpi)
+ * @property formulaRenderer 수식 결과를 그리는 sub-renderer — 화면 · PDF · 썸네일 공통(매체 차이는 dpi)
  *
  * @see TextRenderer
  * @see PaintPool
@@ -228,7 +228,7 @@ class TextRendererImpl(
             val unitsBeforeSegment = starts.count { it <= segmentStartChar }
             val segmentX = lineStartX + CoordinateSystem.emuToPixel(segmentStartEmu, dpi) + gapPx * unitsBeforeSegment
             if (segment.formula != null) {
-                // 인라인 수식은 그 자체로 한 분배 단위 — 단위 X 에 통째로 그리고 장식을 긋지 않는다
+                // 수식은 그 자체로 한 분배 단위 — 단위 X 에 통째로 그리고 장식을 긋지 않는다
                 drawFormula(canvas, segment, segmentX, baselineY, mediaContext, paintPool)
             } else if (segmentLength > 0) {
                 val format = segment.run.format
@@ -288,7 +288,7 @@ class TextRendererImpl(
     }
 
     /**
-     * 인라인 수식 segment 하나를 [x] · [baselineY] 에 그린다 — 결과가 있으면 [formulaRenderer], 없으면 자리 표지.
+     * 수식 segment 하나를 [x] · [baselineY] 에 그린다 — 결과가 있으면 [formulaRenderer], 없으면 자리 표지.
      *
      * 자리 표지는 레이아웃이 잰 것과 같은 문자열 · 서식([FormulaBoxes.placeholderText] · [FormulaBoxes.placeholderFormat])에
      * 오류 색 · 밑줄만 얹어 그린다 — 밑줄은 폭을 바꾸지 않는다.
@@ -314,7 +314,7 @@ class TextRendererImpl(
     }
 
     companion object {
-        /** 결과 없는 인라인 수식 자리 표지의 글자 색(ARGB) — 렌더 상수(레이아웃 무관). */
+        /** 결과 없는 수식 자리 표지의 글자 색(ARGB) — 렌더 상수(레이아웃 무관). */
         const val FORMULA_ERROR_COLOR: Int = 0xFFC62828.toInt()
     }
 }

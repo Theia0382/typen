@@ -18,10 +18,15 @@
                          document.json 이 Import 게이트의 2.x 합 상한을 넘는다)
   scale-mixed.dnote      A4 100 페이지, 페이지마다 scale-text 와 같은 단락 10 개 + 본문 아래쪽 40 % 에 합성 손글씨 획 20 개,
                          10 · 20 · … · 100 쪽에 합성 사진 1600 × 1200, 1 쪽에 사각형 하나 (2.7)
-  --set formula — 인라인 수식 실기기 검증(앱 단위 테스트 자원으로도 커밋한다: app/src/test/resources/dnote-formula/)
+  --set formula — 수식 실기기 검증(앱 단위 테스트 자원으로도 커밋한다: app/src/test/resources/dnote-formula/)
   formula-inline.dnote   A4 permanent 페이지 하나(4.1, 획 · 이미지 없음) — 결과 없는 인라인 수식(layout null)만 싣는다:
                          혼합 문장 단락(왼쪽 정렬) · 수식 많은 단락(줄바꿈) · 양쪽 정렬 단락 · 오류 수식 둘 · 줄보다 넓은 수식 ·
                          텍스트 Run 안 U+FFFC · 큰 글자(20 pt) 수식 단락, 이어서 수식 든 단락 40 개가 페이지 경계를 넘긴다
+  formula-block.dnote    A4 permanent 페이지 하나(4.1, 획 · 이미지 없음) — 결과 없는 블록 수식 문단(수식 run 하나만 담은 단락,
+                         가운데 정렬 · 줄 간격 1.0) 6 개: 합 · 극한 · 분수(같은 소스의 인라인 수식 단락 바로 뒤) · 적분(블록 둘
+                         이웃) · 본문보다 넓은 블록 수식, 이어서 한 줄 채움 단락 15 개 뒤 첫 페이지 끝 근처에 블록 수식 하나와
+                         끝 단락 — 실 줄 높이는 내장 폰트 측정 · 열기 채움 조판에 달려 정확한 페이지 경계는 맞추지 않는다(위 단락에
+                         줄을 더하면 그 블록이 다음 페이지로 넘어간다)
 
 사용:
   python3 tools/dnote_testdoc.py --out <디렉터리> [--set memory|frame|scale|formula] [--rng-seed 346]
@@ -72,7 +77,7 @@ from PIL import Image, ImageDraw, ImageFont
 MIMETYPE = b"application/vnd.docunote.document+zip"
 FORMAT_V27 = "2.7"
 FORMAT_V30 = "3.0"
-FORMAT_V41 = "4.1"  # 인라인 수식 run(Run 의 formula 키)이 든 문서 — 컨테이너는 3.0 과 같다
+FORMAT_V41 = "4.1"  # 수식 run(Run 의 formula 키 — 인라인 · 블록)이 든 문서 — 컨테이너는 3.0 과 같다
 FIXED_TIMESTAMP = "2026-10-09T00:00:00Z"
 ZIP_DATE_TIME = (2026, 10, 9, 0, 0, 0)
 
@@ -144,7 +149,8 @@ STROKES_PART_TYPE = "application/vnd.docunote.strokes"
 STROKE_LOD_PART_TYPE = "application/vnd.docunote.stroke-lod"
 
 
-# 인라인 수식 문서 — 수식 run 의 텍스트는 개체 대체 문자 1 자(Run.FORMULA_CHAR, 불변식 I-R3)
+# 수식 문서(인라인 · 블록) — 수식 run 의 텍스트는 개체 대체 문자 1 자(Run.FORMULA_CHAR, 불변식 I-R3). 넓은 수식 항 수는
+# 두 문서가 함께 쓴다
 FORMULA_CHAR = "\ufffc"
 FORMULA_PAGE_FILL_PARAGRAPHS = 40  # 앞 단락들과 합쳐 A4 본문(130 × 217 mm) 한 쪽을 넘는다 — 수식 든 줄이 페이지 경계에 걸린다
 FORMULA_LARGE_FONT_SIZE = 40  # 20 pt
@@ -152,6 +158,10 @@ FORMULA_WIDE_TERMS = 40  # a_1 + … + a_40 — 12 pt 에서 본문 폭 130 mm �
 FORMULA_ERROR_SOURCES = ("frac(a,", "undefinedfn(x)")  # 닫히지 않은 괄호 · 없는 함수 — 조판 실패(자리 표지)
 FORMULA_SOURCES = ("pi r^2", "2 pi r", "x_i^2", "sqrt(a^2 + b^2)", "sum_(k=1)^n k", "integral_0^1 x dif x",
                    "e^(i pi) + 1 = 0", "frac(1, 2)")
+# 블록 수식 문서 — display 조판에서 인라인과 크기 · 위치가 달라지는 소스(큰 연산자 극한 · 분수 크기)
+FORMULA_BLOCK_SOURCES = ("sum_(i=1)^n i = frac(n(n+1), 2)", "lim_(x -> 0) (sin x) / x = 1", "frac(a, b)",
+                         "integral_0^1 f(x) dif x")
+FORMULA_BLOCK_FILL_PARAGRAPHS = 15  # 한 줄 채움 단락 — 그 뒤 블록 수식이 첫 페이지 끝 근처에 놓인다
 
 
 class SelfCheckError(Exception):
@@ -217,14 +227,22 @@ def run_format(font_size: int) -> dict:
     }
 
 
-def formula_run(ids: Ids, source: str, font_size: int) -> dict:
-    """결과 없는 인라인 수식 run — layout 키는 null 로 명시한다(앱의 FormulaPiece.layout 은 기본값 없는 필수 키)."""
+def formula_run(ids: Ids, source: str, font_size: int, display: str = "INLINE") -> dict:
+    """결과 없는 수식 run — layout 키는 null 로 명시한다(앱의 FormulaPiece.layout 은 기본값 없는 필수 키)."""
     return {
         "id": ids.new(),
         "text": FORMULA_CHAR,
         "format": run_format(font_size),
-        "formula": {"source": source, "display": "INLINE", "layout": None},
+        "formula": {"source": source, "display": display, "layout": None},
     }
+
+
+def block_formula_paragraph(ids: Ids, source: str, font_size: int) -> dict:
+    """블록 수식 문단 — 표시 형식 BLOCK 수식 run 하나만 담는다(불변식 I-PA4), 가운데 정렬 · 첫 줄 들여쓰기 0."""
+    paragraph = text_paragraph(ids, "", font_size)
+    paragraph["format"]["alignment"] = "CENTER"
+    paragraph["runs"] = [formula_run(ids, source, font_size, display="BLOCK")]
+    return paragraph
 
 
 def mixed_paragraph(ids: Ids, parts: list[str | tuple[str]], font_size: int, alignment: str = "LEFT") -> dict:
@@ -582,6 +600,8 @@ def self_check(document: dict, media_keys: set[str], stroke_bodies: set[str] | N
                         raise SelfCheckError(f"수식 run 의 텍스트가 대체 문자 1 자가 아니다: {run['id']}")
                     if set(formula) != {"source", "display", "layout"} or formula["display"] not in ("INLINE", "BLOCK"):
                         raise SelfCheckError(f"수식 조각의 키 · 표시 형식: {run['id']}")
+                    if formula["display"] == "BLOCK" and len(para["runs"]) != 1:
+                        raise SelfCheckError(f"블록 수식 run 이 든 단락의 run 이 하나가 아니다(I-PA4): {para['id']}")
         for e in p["overlays"]:
             unique("element", e["id"])
             if e["type"] == "stroke" and stroke_bodies is not None:
@@ -859,13 +879,41 @@ def build_formula_inline(rng_seed: int) -> Built:
     return finish("formula-inline", ids, [page(ids, [], paragraphs)], [], stats, format_version=FORMAT_V41)
 
 
+def build_formula_block(rng_seed: int) -> Built:
+    """4.1 — 블록 수식 실기기 검증 문서(머리 주석). 소스 · 배치는 고정이고, rng 는 id 만 정한다."""
+    rng = random.Random(rng_seed * 1000 + 9)
+    ids = Ids(rng)
+    size = RUN_FONT_SIZE
+    sum_source, lim_source, frac_source, integral_source = FORMULA_BLOCK_SOURCES
+    wide_source = " + ".join(f"a_{k}" for k in range(1, FORMULA_WIDE_TERMS + 1))
+    paragraphs = [
+        mixed_paragraph(ids, ["블록 수식 시험 문서"], size),
+        mixed_paragraph(ids, ["1 부터 n 까지의 합은 다음과 같다."], size),
+        block_formula_paragraph(ids, sum_source, size),
+        mixed_paragraph(ids, ["극한은 display 형식에서 아래첨자가 lim 아래로 간다."], size),
+        block_formula_paragraph(ids, lim_source, size),
+        mixed_paragraph(ids, ["인라인 ", (frac_source,), " 과 블록 수식의 분수 크기 비교:"], size),
+        block_formula_paragraph(ids, frac_source, size),
+        block_formula_paragraph(ids, integral_source, size),
+        mixed_paragraph(ids, ["본문보다 넓은 블록 수식:"], size),
+        block_formula_paragraph(ids, wide_source, size),
+    ]
+    for k in range(FORMULA_BLOCK_FILL_PARAGRAPHS):
+        paragraphs.append(mixed_paragraph(ids, [f"채움 단락 {k + 1}"], size))
+    paragraphs.append(block_formula_paragraph(ids, sum_source, size))
+    paragraphs.append(mixed_paragraph(ids, ["끝 단락 — 블록 수식 뒤 본문."], size))
+    blocks = sum(1 for para in paragraphs if para["runs"][0].get("formula", {}).get("display") == "BLOCK")
+    stats = {"pages": 1, "paragraphs": len(paragraphs), "blockFormulas": blocks}
+    return finish("formula-block", ids, [page(ids, [], paragraphs)], [], stats, format_version=FORMAT_V41)
+
+
 def build_set(name: str, rng_seed: int) -> list[Built]:
     if name == "memory":
         return build_all(rng_seed)
     if name == "scale":
         return [build_scale_text(rng_seed), build_scale_handwriting(rng_seed), build_scale_mixed(rng_seed)]
     if name == "formula":
-        return [build_formula_inline(rng_seed)]
+        return [build_formula_inline(rng_seed), build_formula_block(rng_seed)]
     return [build_frame_mixed(rng_seed)]
 
 
@@ -964,6 +1012,7 @@ def run_self_test() -> int:
 
     run_v3_self_test(check)
     run_formula_self_test(check)
+    run_formula_block_self_test(check)
     print("self-test: OK")
     return 0
 
@@ -1121,8 +1170,50 @@ def run_formula_self_test(check) -> None:
         check("4.1" in str(e), str(e))
 
 
+def run_formula_block_self_test(check) -> None:
+    """4.1 블록 수식 문서 — 판 · 단락 배치 · 블록 수식 문단 형상 · 자기 검사의 I-PA4 거부. 오라클은 손으로 센 리터럴이다."""
+    built = build_formula_block(346)
+    check(build_formula_block(346).document_json == built.document_json, "블록 수식 문서: 같은 씨앗의 document.json 이 다르다")
+    with zipfile.ZipFile(io.BytesIO(container_bytes(built))) as zf:
+        check([i.filename for i in zf.infolist()] == ["mimetype", "document.json", "manifest.json"],
+              f"블록 수식 문서 항목: {zf.namelist()}")
+        check(json.loads(zf.read("manifest.json"))["formatVersion"] == "4.1", "블록 수식 문서 판")
+        document = json.loads(zf.read("document.json"))
+    paragraphs = document["pages"][0]["flow"]["paragraphs"]
+    # 머리 1 + 설명 · 블록 10 + 채움 15 + 끝 블록 1 + 끝 단락 1 = 27
+    check(len(paragraphs) == 27, f"블록 수식 문서 단락 수: {len(paragraphs)}")
+    block_indices = [i for i, para in enumerate(paragraphs)
+                     if any(r.get("formula", {}).get("display") == "BLOCK" for r in para["runs"])]
+    check(block_indices == [2, 4, 6, 7, 9, 25], f"블록 수식 문단 자리: {block_indices}")
+    for i in block_indices:
+        para = paragraphs[i]
+        check(len(para["runs"]) == 1, f"블록 수식 문단 {i} 의 run 수: {len(para['runs'])}")
+        check(para["format"]["alignment"] == "CENTER" and para["format"]["firstLineIndent"] == 0,
+              f"블록 수식 문단 {i} 서식: {para['format']}")
+    first = paragraphs[2]["runs"][0]
+    check(first == {"id": first["id"], "text": "\ufffc", "format": run_format(24),
+                    "formula": {"source": "sum_(i=1)^n i = frac(n(n+1), 2)", "display": "BLOCK", "layout": None}},
+          f"첫 블록 수식 run 형상: {first}")
+    check(paragraphs[9]["runs"][0]["formula"]["source"].endswith("+ a_40"), "넓은 블록 수식")
+    inline = [r for r in paragraphs[5]["runs"] if "formula" in r]
+    check(len(inline) == 1 and inline[0]["formula"] == {"source": "frac(a, b)", "display": "INLINE", "layout": None},
+          "인라인 대조 단락")
+    formulas = [r for para in paragraphs for r in para["runs"] if "formula" in r]
+    check(all(r["formula"]["layout"] is None for r in formulas), "결과 있는 수식 run")
+
+    # 자기 검사가 블록 수식 단락에 다른 run 이 섞인 문서를 거부하는지
+    broken = json.loads(built.document_json)
+    broken["pages"][0]["flow"]["paragraphs"][2]["runs"].append(
+        {"id": "00000000-0000-4000-8000-000000000000", "text": "a", "format": run_format(24)})
+    try:
+        self_check(broken, set())
+        raise SelfCheckError("블록 수식 단락에 섞인 run 을 거부하지 않았다")
+    except SelfCheckError as e:
+        check("I-PA4" in str(e), str(e))
+
+
 def main(argv: list[str]) -> int:
-    parser = argparse.ArgumentParser(description="측정 · 검증용 합성 .dnote 생성기 (메모리 · 프레임 시간 · 인라인 수식)")
+    parser = argparse.ArgumentParser(description="측정 · 검증용 합성 .dnote 생성기 (메모리 · 프레임 시간 · 수식)")
     parser.add_argument("--out", help="출력 디렉터리")
     parser.add_argument("--set", choices=["memory", "frame", "scale", "formula"], default="memory", help="문서 묶음 (기본 memory)")
     parser.add_argument("--rng-seed", type=int, default=346)

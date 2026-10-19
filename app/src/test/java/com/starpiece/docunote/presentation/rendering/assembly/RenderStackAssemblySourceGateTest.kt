@@ -75,7 +75,7 @@ class RenderStackAssemblySourceGateTest {
     }
 
     @Test
-    fun `조립 함수는 인라인 수식의 폰트 정체를 측정에 · 수식 렌더러를 텍스트 렌더러에 넘기고 DI 가 둘을 준다`() {
+    fun `조립 함수는 수식의 폰트 정체를 측정에 · 수식 렌더러를 텍스트 렌더러에 넘기고 DI 가 둘을 준다`() {
         val assemblerCode = mainSources.getValue(ASSEMBLER_FILE)
         assertWithMessage("$ASSEMBLER_FILE 의 측정 생성 — 수식 저장 결과의 유효 판정 폰트")
             .that(assemblerCode).containsMatch(MEASUREMENT_WITH_FORMULA_FONTS.pattern)

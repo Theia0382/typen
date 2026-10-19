@@ -205,7 +205,7 @@ fun EditorScreenHost(
                     // 열기 실패다. 메모리에 둘 원본은 설치 뒤 상주 관리자가 보이는 페이지부터 올린다.
                     val verified = EditorBodyVerification.verified(documentRepository.openDocument(item.sourceUri))
                     pending = verified
-                    // 결과가 없거나 무효인 인라인 수식을 편집 화면의 첫 레이아웃 전에 채운다(ADR-0287) — 같은 본문 저장소를 쥔
+                    // 결과가 없거나 무효인 수식을 편집 화면의 첫 레이아웃 전에 채운다(ADR-0287) — 같은 본문 저장소를 쥔
                     // 열기로 바꾼다(두 열기가 같은 저장소를 쥐어 닫기는 한 번). 채움 중 취소면 아래 catch 가 저장소를 닫는다.
                     val opened = OpenedDocument(formulaOpenFill.fill(verified.document), verified.bodies)
                     pending = opened
@@ -261,7 +261,7 @@ fun EditorScreenHost(
                     val read = recoverySnapshotStore.readDocument(itemId)
                     if (read != null) {
                         pending = read
-                        // 열기와 같이 결과가 없거나 무효인 인라인 수식을 첫 레이아웃 전에 채운다(ADR-0287)
+                        // 열기와 같이 결과가 없거나 무효인 수식을 첫 레이아웃 전에 채운다(ADR-0287)
                         val opened = OpenedDocument(formulaOpenFill.fill(read.document), read.bodies)
                         pending = opened
                         RecoveredSnapshotResult.Loaded(opened)

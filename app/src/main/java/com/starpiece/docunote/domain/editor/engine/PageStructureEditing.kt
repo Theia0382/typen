@@ -487,7 +487,7 @@ internal class PageStructureEditing(
             cursor = cursor,
             ownerParagraphs = owner.flow.paragraphs,
             span = span,
-            joinPoint = deletion.joinPoint
+            deletion = deletion
         )
         return EditorResult(
             document = reflowedDocument,

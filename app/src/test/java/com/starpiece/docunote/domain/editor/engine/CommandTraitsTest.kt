@@ -140,10 +140,12 @@ class CommandTraitsTest {
     }
 
     @Test
-    fun `a block formula insert is not a selection replacement`() {
+    fun `a block formula insert is a selection replacement too`() {
         val block = FormulaPiece("x", FormulaDisplay.BLOCK, null)
+        val format = TextFormat(fontSize = 30)
 
-        assertThat(EditorCommand.InsertFormula(block, TextFormat()).traits().replacement).isNull()
+        assertThat(EditorCommand.InsertFormula(block, format).traits().replacement)
+            .isEqualTo(SelectionReplacementPlan.InsertFormula(block, format))
     }
 
     @Test

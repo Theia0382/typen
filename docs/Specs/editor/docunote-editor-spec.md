@@ -362,6 +362,8 @@ val caret: CaretPosition? = layoutEngine.resolveCaretPosition(
 
 ### 4.1 Insert (텍스트 삽입) [목표 설계]
 
+블록 수식 문단(수식 하나만 담은 문단) 안의 삽입은 §36.3 이 정한다 — 그 앞 · 뒤 새 문단에 들어간다.
+
 #### 4.1.1 입력 [목표 설계]
 
 cursor 위치 `(paragraphId, charOffset)` 와 삽입할 문자열 `text`.
@@ -428,7 +430,7 @@ fun insertText(
 
 selection 이 비-collapsed 인 상태에서 `InsertText`(text 가 빈 문자열이 아닐 때) 또는 `InsertParagraphBreak` 를 dispatch 하면, `execute` 의 dispatch 레벨 공통 프롤로그가 그 명령을 실행부로 보내기 **전에** 선택 범위를 먼저 삭제(§4.2.4 의 `DeleteSelection` 실행부를 완전 실행 — reflow 포함)하고, 그 결과 문서 위에서 본 동작을 잇는다. 단일 dispatch·단일 Undo entry 이며, 대체가 실제로 적용된 dispatch 는 직전 타이핑 entry 로 흡수되지 않는다(전방 차단). 이어지는 타이핑의 흡수 여부는 §10.2.2 가 규정한다.
 
-같은 프롤로그가 선택 위 `DeleteBackward`/`DeleteForward` 도 가로챈다(§4.2.4) — 이 절은 삽입 계열(본 동작이 텍스트를 더하는 둘)만 다룬다.
+같은 프롤로그가 선택 위 `DeleteBackward`/`DeleteForward` 도 가로챈다(§4.2.4) — 이 절은 삽입 계열(본 동작이 텍스트를 더하는 둘)만 다룬다. 선택 위 `InsertFormula` 도 같은 프롤로그를 탄다(§35.1). 범위가 블록 수식 문단에 걸리면 접합점은 §36.6 이 정한다.
 
 **삽입 base 서식**: 본 동작이 쓰는 서식은 `command.overrideFormat`(non-null 이면 그 값 우선) 아니면 `SelectionFormat.insertionBase(document, selection)` 이 삭제 **전** 문서에서 캡처한 값이다 — 선택 첫 문자를 포함하는 길이>0 Run(전방 경계)의 format 이며, §20.2 승계 기준 F(경계에서 직전 Run)와 적용 범위가 다르다(용어는 §22). 시작 문단에 그 offset 이후 실 문자가 없으면(빈 문단 · 문단 끝에서 시작하는 다단락 선택) F(start 문단, `start.charOffset`) 로 폴백한다(zero-length carrier 포함). 삭제 후 접합 문단에서 서식을 다시 조회하면 head 좌측 조각(선택 앞 문자)의 서식이 되어 값이 달라지므로 캡처 시점이 삭제 전으로 고정된다.
 
@@ -450,6 +452,8 @@ selection 이 비-collapsed 인 상태에서 `InsertText`(text 가 빈 문자열
 관련 ADR: [ADR-0086](/Decisions/ADR-0086-선택대체semantics의도메인단일transaction) · [ADR-0134](/Decisions/ADR-0134-흐름횡단텍스트선택의개방과범위편집의흐름별구간처리)(흐름 횡단 선택 위 대체)(§17).
 
 ### 4.2 Delete / Backspace [목표 설계]
+
+블록 수식 문단의 수식 삭제와 그 경계의 문단 병합은 §36.5 가 정한다.
 
 #### 4.2.1 영향 범위 결정 알고리즘 [목표 설계]
 
@@ -572,7 +576,7 @@ fun deleteBackward(
 
 ### 4.2.4 선택 범위 삭제 — `DeleteSelection` 과 선택 위 Backspace/Delete [계약]
 
-`EditorCommand.DeleteSelection`(무인자)은 현재 selection 범위를 삭제한다. anchor / focus 를 Document 순서로 정렬한 뒤 그 범위의 텍스트를 지우고, 커서는 범위 시작(= 접합점)에서 collapse 된다. 범위가 여러 흐름(PermanentPage)에 걸쳐 있으면 흐름마다 자기 구간만 지우고 흐름을 잇지 않는다(아래 "흐름별 구간 삭제").
+`EditorCommand.DeleteSelection`(무인자)은 현재 selection 범위를 삭제한다. anchor / focus 를 Document 순서로 정렬한 뒤 그 범위의 텍스트를 지우고, 커서는 범위 시작(= 접합점)에서 collapse 된다(블록 수식 문단 때문에 앞 · 뒤 잔여를 잇지 않거나 빈 앞 잔여를 지우면 접합점은 §36.6). 범위가 여러 흐름(PermanentPage)에 걸쳐 있으면 흐름마다 자기 구간만 지우고 흐름을 잇지 않는다(아래 "흐름별 구간 삭제").
 
 **사전 검사 3갈래** — 아래 중 하나라도 성립하면 `ExecutionOutcome.NoOp(reason)` 으로 강등하고 document/cursor/selection 을 입력 그대로 보존한다.
 
@@ -2514,7 +2518,7 @@ sealed interface ExecutionOutcome {
     /** 격상 atomic transaction 실패 (Document 무변동) — UI 가 격상 실패 안내. */
     data class PromotionFailed(val cause: PromotionFailureException) : ExecutionOutcome
 
-    /** PermanentPage 의 첫 char 에서 Backspace — no-op (cross-PermanentPage 차단 §4.2.3). */
+    /** Backspace · Delete 가 문서를 바꾸지 않음 — 흐름 경계(cross-PermanentPage 차단 §4.2.3) · 블록 수식 문단 경계(커서만 이동 §36.5). */
     data class BackspaceNoOp(val reason: String) : ExecutionOutcome
 
     /** 페이지 삭제 실패 (§8.7.6) — Document 무변동, UI 가 삭제 실패 안내. */
@@ -2549,7 +2553,7 @@ class DeletePageFailureException(message: String, cause: Throwable) : RuntimeExc
 | `OverlayAdded(PromotionFailed(cause))` | 표시 (격상 실패 안내 — 손글씨 / 도형 추가가 실패했음을 알린다) |
 | `PromotionFailed(cause)` | 표시 (격상 실패 안내) |
 | `DeletePageFailed(cause)` | 표시 ("페이지 삭제 실패: …" — §8.7.6) |
-| `BackspaceNoOp(reason)` | silent (informational — 사용자가 Backspace 가 멈춘 것을 즉각 인지) |
+| `BackspaceNoOp(reason)` | silent (informational — 사용자가 Backspace 가 멈춘 것을 즉각 인지. 블록 수식 문단 경계에서는 커서가 이웃 쪽 경계로 옮겨 있다 — §36.5) |
 | `NoOp(reason)` | silent (informational) |
 
 RemoveOverlay / ReplaceOverlay 의 정상 path 는 `Success` (silent), 비적용 path 는 `NoOp(reason)` (silent) 로 위 매트릭스에 자연 포함됩니다 — element 조작 / 제거는 사용자 입력 흐름 안에서 자명하므로 별도 Snackbar 가 없습니다.
@@ -2617,7 +2621,7 @@ selection 이 흐름(PermanentPage) 경계를 넘을 수 있는지는 정책 설
 | `EditorCommand` sealed interface — Insert / Delete / Format / AddOverlay / RemoveOverlay / ReplaceOverlay / ReorderOverlay / 페이지 삽입·삭제·설정 변경 등 사용자 의도의 전 변형 | 모든 모델 mutation 의 유일한 입력 표면 (§1.3) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:EditorCommand` |
 | `EditorViewModel.dispatch(command)` | 단일 명령 dispatch 진입점 — 모든 사용자 mutation 이 경유하는 SSoT (§11.2) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:dispatch` |
 | `EditorCommand.ReorderOverlay(pageId, elementId, reorder)` | 겹침 층 안 순서 조정 — 대상 하나를 같은 층 이웃 사이에서 옮긴다. 더 옮길 곳이 없는 방향 · Page 부재 · EphemeralPage 는 입력 Document 그대로의 `NoOp`, reflow · 격상 0, Success 1회 = Undo 1단위(buffer 비대상) (§28.1 · §28.7) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:ReorderOverlay` |
-| `EditorCommand.InsertFormula(piece, format)` / `EditorCommand.ReplaceFormula(paragraphId, charOffset, piece)` | 인라인 수식 넣기 · 내용 교체 — 조판이 끝난 수식 조각을 받는다(명령은 엔진을 부르지 않는다). 블록 표시 형식은 둘 다 `NoOp`, 교체는 그 자리가 수식 Run 이 아니어도 `NoOp`. 넣기는 선택 대체 대상 · 커서는 수식 뒤, 교체는 커서 · 선택 불변. 둘 다 Undo 1단위(buffer 비대상) (§35) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:InsertFormula` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:ReplaceFormula` |
+| `EditorCommand.InsertFormula(piece, format)` / `EditorCommand.ReplaceFormula(paragraphId, charOffset, piece)` | 수식 넣기 · 내용 교체 — 조판이 끝난 수식 조각을 받는다(명령은 엔진을 부르지 않는다). 넣기는 인라인이면 커서 자리에 수식 Run, 블록이면 커서 자리에서 문단을 나눠 블록 수식 문단(§36.1), 둘 다 선택 대체 대상 · 커서는 수식 뒤. 교체는 그 자리가 수식 Run 이 아니거나 표시 형식이 다르면 `NoOp`, 커서 · 선택 불변. 둘 다 Undo 1단위(buffer 비대상) (§35 · §36) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:InsertFormula` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:ReplaceFormula` |
 | `EditorEngineImpl(…, formulaTypesetter)` | 글자 크기 서식의 수식 재조판 포트 — 기본값은 엔진 없는 조판기(언제나 "엔진 없음" 실패 — 크기가 바뀐 수식은 결과 없음), 앱 DI 는 typst 어댑터를 넘긴다 (§35.4) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:EditorEngineImpl` · `app/src/main/java/com/starpiece/docunote/di/ViewModelModule.kt:viewModelModule` |
 | `ElementTransformController.enabledReorders` / `ElementTransformController.reorder(reorder)` · `ShapeViewModel.shapeEnabledReorders` / `ShapeViewModel.reorderSelectedShape(reorder)` · `ImageViewModel.imageEnabledReorders` / `ImageViewModel.reorderSelectedImage(reorder)` | 선택 element 의 순서 조정 활성 집합(선택 없음 `null` · 조작 중 빈 집합 · 그 밖 도메인 `enabledReorders` 위임)과 단일 `ReorderOverlay` dispatch 진입 — 두 ViewModel 은 controller 로의 얇은 전달이다 (§28.2) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformController.kt:enabledReorders` · `:reorder` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ShapeViewModel.kt:shapeEnabledReorders` · `:reorderSelectedShape` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:imageEnabledReorders` · `:reorderSelectedImage` |
 | `ElementControllerSet.resolve(pageId, point)` | element 첫 선택의 body hit 해상 — 합성 순서의 역순에서 조작 controller 를 가진 type(도형 · 이미지)이면서 그 controller 가 지금 선택 중이 아닌 element 만 후보로 삼아 첫 element 와 그 controller 를 돌려준다. 손글씨 · 선택 중인 element 는 후보가 아니다 (§28.4) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementControllerSet.kt:resolve` |
@@ -2672,6 +2676,7 @@ selection 이 흐름(PermanentPage) 경계를 넘을 수 있는지는 정책 설
 | Editor 구현체 (파사드 — 진입과 Undo 기록 · 명령 분기 · Undo 그룹 위임 · 재바인딩) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt` |
 | 편집 엔진 협력 객체 (텍스트 편집 · 선택 · 선택 대체 · 커서 이동 · 서식 · overlay · 페이지 구조 · Undo 이력) · 공용 단위(결과 조립 · 문서 복사 · 문단 Run 수술 · 흐름 범위 삭제 · 격상 커서 재사상 · 문서 가장자리 커서) · 명령 속성(`EditorCommand.traits()` — §10.2) | `app/src/main/java/com/starpiece/docunote/domain/editor/engine/` |
 | EditorCommand sealed interface | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt` |
+| 블록 수식 문단 편집 (판정 · 넣는 자리 · 안의 입력 · 나누기 · 경계 병합 · 범위 접합 — §36) | `app/src/main/java/com/starpiece/docunote/domain/editor/engine/BlockFormulaParagraphs.kt` · `app/src/main/java/com/starpiece/docunote/domain/editor/engine/TextEditing.kt` · `app/src/main/java/com/starpiece/docunote/domain/editor/engine/FlowRangeDeletion.kt` · `app/src/main/java/com/starpiece/docunote/domain/document/model/Paragraph.kt` |
 | 인라인 수식 편집 (넣기 · 교체 · 서식 · 크기 재조판 — §35) | `app/src/main/java/com/starpiece/docunote/domain/editor/engine/TextEditing.kt` · `app/src/main/java/com/starpiece/docunote/domain/editor/engine/ParagraphRunEdits.kt` · `app/src/main/java/com/starpiece/docunote/domain/editor/engine/Formatting.kt` · `app/src/main/java/com/starpiece/docunote/domain/editor/TextFormatPatch.kt` |
 | Cursor 모델 | `app/src/main/java/com/starpiece/docunote/domain/editor/Cursor.kt` |
 | Selection 모델 | `app/src/main/java/com/starpiece/docunote/domain/editor/Selection.kt` |
@@ -2877,9 +2882,10 @@ selection 이 흐름(PermanentPage) 경계를 넘을 수 있는지는 정책 설
 | [ADR-0258](/Decisions/ADR-0258-편집엔진공개인터페이스는프로덕션소비자가쓰는멤버로한정하고UndoRedo는명령실행으로만들어간다) | 편집 엔진 공개 인터페이스는 프로덕션 소비자가 쓰는 멤버로 한정하고 Undo · Redo 는 명령 실행으로만 들어간다 | §13.1 · §13.5 의 10멤버 표면, §3.3(caret 질의는 소비자가 LayoutEngine 에 직접), §24.8(선택 인지 표시 페이지는 엔진 내부 합성)의 결정 근거 |
 | [ADR-0259](/Decisions/ADR-0259-Run분할산식은공용함수하나가맡고서로게이트경계보정은호출자가경계정책인자로고른다) | Run 분할 산식은 공용 함수 하나가 맡고 서로게이트 경계 보정은 호출자가 경계 정책 인자로 고른다 | §2.5 Outbound 의 공용 Run 분할 행 — 문단 분할은 코드 유닛 경계(`RunSplitBoundary.CodeUnit`)로 가른다. §4.3.1 의사코드 단계 이름과의 구별 |
 | [ADR-0260](/Decisions/ADR-0260-편집명령의실행속성은편집엔진의전수분기하나가소유하고명령타입에두지않는다) | 편집 명령의 실행 속성은 편집 엔진의 전수 분기 하나가 소유하고 명령 타입에 두지 않는다 | §4.1.4 선택 대체 대상 · §10.2 Undo 기록과 연속 입력 묶음 · §24 선택 명령의 Undo · buffer 행이 서술하는 속성의 소유처(`EditorCommand.traits()` — `else` 없는 전수 분기라 새 명령의 속성 누락이 컴파일 오류) |
-| [ADR-0281](/Decisions/ADR-0281-수식은텍스트흐름안의원자이고인라인은대체문자1자블록은수식하나의문단이며수식끼리독립이다) | 수식은 텍스트 흐름 안의 원자이고 인라인은 대체 문자 1 자, 블록은 수식 하나의 문단이며 수식끼리 독립이다 | §35.1 · §35.2(수식 Run 병합 제외 · 경계 입력) · §35.3(수식에 쓰는 문자 서식은 글자 크기 · 색뿐) · §35.5(단어 선택은 수식 하나) |
+| [ADR-0281](/Decisions/ADR-0281-수식은텍스트흐름안의원자이고인라인은대체문자1자블록은수식하나의문단이며수식끼리독립이다) | 수식은 텍스트 흐름 안의 원자이고 인라인은 대체 문자 1 자, 블록은 수식 하나의 문단이며 수식끼리 독립이다 | §35.1 · §35.2(수식 Run 병합 제외 · 경계 입력) · §35.3(수식에 쓰는 문자 서식은 글자 크기 · 색뿐) · §35.5(단어 선택은 수식 하나) · §36(블록 수식은 수식 하나의 문단) |
 | [ADR-0282](/Decisions/ADR-0282-수식은편집패널에서넣고고치며조판은패널미리보기단계에서끝내레이아웃과편집명령이엔진을기다리지않는다) | 수식은 편집 패널에서 넣고 고치며 조판은 패널 미리보기 단계에서 끝내 레이아웃과 편집 명령이 엔진을 기다리지 않는다 | §35.1(명령은 조판이 끝난 조각을 받는다) · §35.4(예외 — 글자 크기 서식의 명령 안 재조판) |
 | [ADR-0287](/Decisions/ADR-0287-결과가없거나무효인수식은편집화면열기에서만채우고다음편집저장에싣는다) | 결과가 없거나 무효인 수식은 편집 화면 열기에서만 채우고 다음 편집 저장에 싣는다 | §35.6(편집 화면 열기 · 복구 읽기의 채움 — 문서 값만 바꾸고 저장하지 않는다) |
+| [ADR-0288](/Decisions/ADR-0288-블록수식문단은커서자리에넣고안의입력은이웃새문단으로보내며경계병합은빈쪽만지우고서식은넣은자리서식에서가운데정렬로둔다) | 블록 수식 문단은 커서 자리에서 나눠 넣고 그 안에서 친 글자는 이웃 새 문단으로 보낸다 | §36 전체(넣는 자리 · 문단 서식 · 안의 입력 · 나누기 · 경계 병합 · 범위 접합) |
 
 ---
 
@@ -3436,6 +3442,7 @@ carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단�
 | 조합 구간 표지 | 조합 중인 글자(조합 구간이 판정으로 확인된 모델의 커서 앞 N자) 아래 줄 박스 아래 끝에 caret 과 같은 색 · 두께로 긋는 화면 전용 밑줄. 조합 중 서식 변경이 서식을 입히는 글자와 같은 글자를 가리키고, 판정이 서지 않으면 그리지 않는다. 문서 · 매체 출력에는 없다(§32 I-EE13) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ComposingUnderlineLayer.kt:ComposingUnderlineLayer` |
 | 회전 스냅 | 도형 · 이미지 회전 중 화면상 각도(고유 축 + 저장 회전)가 목표(0 · 90 · 180 · 270°)와 허용각 이하로 떨어져 있으면 그 목표로 붙는 것. 설정을 끄거나 그 프레임에 Shift 를 누르고 있으면 붙지 않는다(§34) | `app/src/main/java/com/starpiece/docunote/domain/layout/RotationSnap.kt:snappedRotation` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:rotationSnapActive` |
 | 원본 구성 | 상주 계획이 보는 문서의 모양 — 페이지 id 순서와 페이지별 원본 키 집합. 텍스트 · 서식만 바뀐 문서는 같은 원본 구성이라 다시 계획하지 않는다(§33.1) | `app/src/main/java/com/starpiece/docunote/application/residency/BodyLayout.kt:BodyLayout` |
+| 이웃 서식 | 블록 수식 문단에서 갈라져 나왔거나 수식을 잃어 블록이 아니게 된 문단이 받는 문단 서식 — 같은 흐름 안에서 앞쪽으로 가장 가까운 블록 수식 문단이 아닌 문단의 서식, 없으면 뒤쪽, 둘 다 없으면 기본 서식(§36.2) | `app/src/main/java/com/starpiece/docunote/domain/editor/engine/BlockFormulaParagraphs.kt:neighborFormat` |
 
 컨텍스트 횡단 용어의 정의는 [Overview](/Overview) 가 소유하며 여기서 중복 정의하지 않는다.
 
@@ -4489,8 +4496,8 @@ ViewModel 이 해제되면(`onCleared`) 설치된 저장소의 보유를 닫고 
 
 ### 35.1 넣기 · 교체 명령 [계약]
 
-- `InsertFormula(piece, format)` — 커서 자리에 수식 Run 하나(`format` 서식)를 넣고 커서를 그 뒤로 옮긴다. 비-collapsed 선택이면 선택 대체 프롤로그(§4.1.4)가 범위를 지운 뒤 넣는다(선택 대체 계획은 인라인 표시 형식에서만 — 블록은 프롤로그도 돌지 않는 `NoOp`). 블록 표시 형식은 문서 · 선택을 바꾸지 않는 `NoOp` 이다(블록 수식은 수식 하나의 문단이라 문단 규칙이 따로 있다).
-- `ReplaceFormula(paragraphId, charOffset, piece)` — 그 자리 수식 Run 의 수식 조각만 바꾼다(Run id · 서식 그대로). 그 자리가 수식 Run 이 아니거나(텍스트 · 범위 밖) 블록 표시 형식이면 `NoOp`. 커서 · 선택은 바꾸지 않는다.
+- `InsertFormula(piece, format)` — 인라인 표시 형식이면 커서 자리에 수식 Run 하나(`format` 서식)를 넣고 커서를 그 뒤로 옮긴다. 블록 표시 형식이면 커서 자리에 블록 수식 문단을 넣는다(§36.1). 비-collapsed 선택이면 두 표시 형식 모두 선택 대체 프롤로그(§4.1.4)가 범위를 지운 뒤 접합점에서 넣는다. 커서가 블록 수식 문단 안이면 인라인 수식은 그 앞 · 뒤 새 문단에 들어간다(§36.3).
+- `ReplaceFormula(paragraphId, charOffset, piece)` — 그 자리 수식 Run 의 수식 조각만 바꾼다(Run id · 서식 그대로). 그 자리가 수식 Run 이 아니거나(텍스트 · 범위 밖) 그 수식과 `piece` 의 표시 형식이 다르면 `NoOp` — 인라인 ↔ 블록 전환은 문단 구조를 바꾸므로 이 명령이 하지 않는다. 블록 ← 블록 교체는 블록 수식 문단의 id · 서식을 그대로 둔다. 커서 · 선택은 바꾸지 않는다.
 - 두 명령 모두 조판이 끝난 조각을 받는다 — 명령은 조판 포트를 부르지 않는다([수식 Spec](/Specs/formula/docunote-formula-spec) FML-INV16). 조각의 결과가 그 Run 의 글자 크기로 조판한 것이 아니면 무효라 자리 표지로 그려지고 편집 화면을 다시 열 때 채워진다(§35.6).
 - Undo 1단위 · buffer 비대상(`EditorCommand.traits()`).
 
@@ -4530,6 +4537,88 @@ ViewModel 이 해제되면(`onCleared`) 설치된 저장소의 보유를 닫고 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/application/formula/FormulaOpenFill.kt:FormulaOpenFill` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:EditorScreenHost`
 
 관련 ADR: [ADR-0281](/Decisions/ADR-0281-수식은텍스트흐름안의원자이고인라인은대체문자1자블록은수식하나의문단이며수식끼리독립이다) · [ADR-0282](/Decisions/ADR-0282-수식은편집패널에서넣고고치며조판은패널미리보기단계에서끝내레이아웃과편집명령이엔진을기다리지않는다) · [ADR-0287](/Decisions/ADR-0287-결과가없거나무효인수식은편집화면열기에서만채우고다음편집저장에싣는다)(§17)
+
+
+## 36. 블록 수식 문단 편집 [계약]
+
+블록 수식 문단은 표시 형식이 블록인 수식 Run 하나만 담은 문단이다([Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §3.7 · I-PA4 — 빈 carrier 도 두지 않는다). 커서는 그 안에서 수식 앞(offset 0) · 뒤(offset 1)에 선다. 편집 엔진은 문단을 만들거나 잇는 모든 자리에서 블록 수식과 다른 내용이 한 문단에 섞이지 않게 하고, 그 처분을 한 곳(`BlockFormulaParagraphs` — 블록 문단 서식 · 이웃 서식 · 두 문단 잇기 처분)에서 정한다([ADR-0288](/Decisions/ADR-0288-블록수식문단은커서자리에넣고안의입력은이웃새문단으로보내며경계병합은빈쪽만지우고서식은넣은자리서식에서가운데정렬로둔다)). I-PA4 는 `Paragraph` 생성자가 검사하므로 처분을 빠뜨린 편집 경로는 예외로 끝난다.
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/document/model/Paragraph.kt:isBlockFormula` · `app/src/main/java/com/starpiece/docunote/domain/editor/engine/BlockFormulaParagraphs.kt:BlockFormulaParagraphs` · `app/src/main/java/com/starpiece/docunote/domain/editor/engine/BlockFormulaParagraphs.kt:BlockJoin`
+
+### 36.1 넣는 자리 [계약]
+
+`InsertFormula(piece, format)` 의 블록 표시 형식은 커서 문단 `P` · offset `c` · 길이 `L` 에 대해 위에서부터 첫 일치로 넣는다:
+
+| 조건 | 결과(`P` 자리) |
+|---|---|
+| `P` 가 블록 수식 문단, `c == 0` | `[새 블록, P]` |
+| `P` 가 블록 수식 문단, `c == 1` | `[P, 새 블록]` |
+| `L == 0` | `P` 가 블록 수식 문단이 된다(id 유지) |
+| `c == 0` | `[새 블록, P]` |
+| `c == L` | `[P, 새 블록]` |
+| 그 밖 | `P` 를 `c` 에서 나눠 그 사이에 새 블록(오른쪽은 새 id) |
+
+커서는 블록 수식 문단의 수식 뒤(offset 1) · Upstream 이다. 비-collapsed 선택이면 선택 대체 프롤로그(§4.1.4)가 범위를 지운 뒤 접합점에서 위 규칙으로 넣는다. 넣는 UI(편집 패널)는 없다 — 지금 이 명령을 부르는 것은 단위 테스트뿐이다.
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/editor/engine/TextEditing.kt:insertFormula` · `app/src/main/java/com/starpiece/docunote/domain/editor/engine/CommandTraits.kt:traits`
+
+### 36.2 문단 서식 [계약]
+
+- **블록 수식 문단의 서식** — 넣은 자리 문단 서식에서 정렬만 가운데, 첫 줄 들여쓰기만 0 으로 바꾼다(줄 간격 · 좌우 들여쓰기 · 앞뒤 간격은 그대로). 넣은 뒤에는 다른 문단처럼 정렬 · 줄 간격을 바꿀 수 있다.
+- **갈라져 나온 · 블록이 아니게 된 문단의 서식** — 블록 수식 문단에서 나눠 생긴 빈 문단(§36.4), 안의 입력으로 생긴 새 문단(§36.3), 수식을 지워 블록이 아니게 된 문단(§36.5 · §36.6)은 이웃 서식을 받는다: 그 문단을 뺀 같은 흐름 안 이웃 가운데 앞쪽으로 가장 가까운 블록 수식 문단이 아닌 문단의 서식, 없으면 뒤쪽으로 가장 가까운 것, 둘 다 없으면 기본 서식(`ParagraphFormat()`). 블록 수식 문단의 가운데 정렬이 이어 쓰는 본문으로 번지지 않는다.
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/editor/engine/BlockFormulaParagraphs.kt:blockFormat` · `app/src/main/java/com/starpiece/docunote/domain/editor/engine/BlockFormulaParagraphs.kt:neighborFormat`
+
+### 36.3 블록 수식 문단 안의 입력 [계약]
+
+커서가 블록 수식 문단 안이면 텍스트 삽입(`InsertText` — 타이핑 · IME 확정 · 평문 붙여넣기)과 인라인 수식 넣기는 그 문단에 들어가지 않는다. 수식 앞(offset 0)이면 그 앞, 수식 뒤(offset 1)면 그 뒤에 빈 새 문단(서식 = 이웃 서식 §36.2)을 만들어 거기에 넣고, 커서는 새 문단의 넣은 글자 뒤다. 새 글자의 문자 서식은 승계 기준 F(§20.2 — 수식 Run 의 서식)이고 대기 서식(§4.3.3)이 있으면 그것이 우선한다. 줄바꿈이 든 텍스트는 segment 마다 같은 규칙을 탄다. IME 조합 교체(`ReplaceTextBeforeCursor`)가 수식을 덮으면 범위 삭제(§36.6) 뒤 그 자리에 넣는다. 블록 문단의 수식 앞 · 뒤에 블록 수식을 넣는 것은 §36.1.
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/editor/engine/TextEditing.kt:insertText`
+
+### 36.4 문단 나누기 [계약]
+
+블록 수식 문단에서 `InsertParagraphBreak` 를 하면 수식 앞(offset 0)이면 그 앞, 수식 뒤(offset 1)면 그 뒤에 빈 문단이 생긴다 — 그 빈 문단은 이웃 서식(§36.2)이고, 블록 수식 문단의 서식 · Run 은 그대로다(블록 쪽에는 빈 carrier 를 시드하지 않는다 — I-PA4). id 는 일반 나누기와 같아 왼쪽이 원 id 를 잇는다(수식 앞에서 나누면 빈 문단이 원 id, 블록 수식 문단이 새 id). 커서는 오른쪽 문단 머리다 — 수식 앞에서 나누면 블록 수식 문단의 수식 앞에 남는다.
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/editor/engine/TextEditing.kt:insertParagraphBreak`
+
+### 36.5 한 글자 삭제 · 경계 병합 [계약]
+
+- **수식 삭제** — 수식 뒤 Backspace · 수식 앞 Delete 는 수식 1 자를 지운다(인라인과 같은 1 자 연산). 빈 문단이 남고 그 문단은 이웃 서식(§36.2)이다.
+- **경계 병합** — 문단 머리 Backspace(앞 문단 + 현재) · 문단 끝 Delete(현재 + 다음 문단)의 두 문단에 블록 수식 문단이 끼면 처분은 다음과 같다(앞 = head, 뒤 = tail):
+
+| head · tail | 처분 | 결과 · 커서 |
+|---|---|---|
+| 둘 다 블록 수식 문단이 아님 | 잇기 | 일반 병합(§4.2) |
+| head 가 블록, tail 이 빈 문단 | head 만 남김 | tail 을 지운다. Backspace 커서는 수식 뒤, Delete 커서는 그대로(수식 뒤) |
+| tail 이 블록, head 가 빈 문단 | tail 만 남김 | head 를 지운다 — 블록 수식 문단의 id · 서식 · Run 그대로, 커서는 수식 앞 |
+| 그 밖(블록 + 글자 · 블록 + 블록) | 잇지 않음 | 문서는 그대로, 커서만 병합하려던 이웃 쪽 경계로 한 칸 — Backspace 는 앞 문단 끝, Delete 는 다음 문단 머리. outcome `BackspaceNoOp("block-formula-boundary (caret stepped)")` 이라 Undo 를 쌓지 않는다 |
+
+잇지 않는 자리에서 이웃 문단에서 블록 쪽으로 누르면 다음 누름이 수식을 지우고(수식 뒤 Backspace · 수식 앞 Delete), 블록 수식 문단 안에서 바깥으로 누르면 커서가 이웃 문단으로 건너가 다음 누름은 이웃 문단의 글자를 지운다. 흐름(PermanentPage) 경계의 차단(§4.2.3 I-FP5)은 이 처분보다 먼저 걸린다.
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/editor/engine/TextEditing.kt:deleteBackward` · `app/src/main/java/com/starpiece/docunote/domain/editor/engine/TextEditing.kt:deleteForward` · `app/src/main/java/com/starpiece/docunote/domain/editor/engine/TextEditing.kt:mergeWithPreviousParagraph` · `app/src/main/java/com/starpiece/docunote/domain/editor/engine/BlockFormulaParagraphs.kt:joinOf` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorResult.kt:BackspaceNoOp` · `app/src/main/java/com/starpiece/docunote/domain/editor/ExecutionOutcomeReasons.kt:BLOCK_FORMULA_BOUNDARY_REASON`
+
+### 36.6 범위 접합 [계약]
+
+범위 삭제(선택 삭제 §4.2.4 · 선택 대체 §4.1.4 · 넘침 페이지 삭제 §8.7)는 앞 잔여(시작 문단의 id)와 뒤 잔여(끝 문단의 id · 서식)를 §36.5 와 같은 처분으로 잇는다:
+
+| 처분 | 결과 | 접합점(커서) |
+|---|---|---|
+| 잇기 | 일반 접합(앞 잔여의 id · 서식) | 앞 잔여 끝 |
+| 앞만 남김(앞이 블록, 뒤 잔여가 빔) | 블록 수식 문단 | 수식 뒤 |
+| 뒤만 남김(뒤가 블록, 앞 잔여가 빔) | 블록 수식 문단(끝 문단의 id · 서식) | 수식 앞 |
+| 잇지 않음 | 두 문단 | 블록이 아닌 쪽의 이음 자리 — 앞 잔여가 블록이면 뒤 잔여 머리, 아니면 앞 잔여 끝 |
+
+그래서 선택 대체로 친 글자는 블록 수식 문단이 남아도 남은 글자와 이어진다(예: 수식 뒤부터 다음 문단 중간까지 고르고 친 "z" 는 그 문단 나머지 앞에 붙는다). 시작 문단이 블록 수식 문단이었는데 결과가 블록이 아니면(수식이 범위에 들어 지워졌다) 그 문단은 이웃 서식(§36.2)이다. 넘침 페이지 삭제 뒤 커서 재사상은 끝 문단의 끝 offset 뒤 내용이 놓인 자리(이으면 앞 잔여 뒤, 잇지 않으면 끝 문단 머리부터)를 기준으로 한다. 블록 수식 문단과 다음 문단 사이의 문단 경계만 덮은 선택은 잇지 않음 처분이라 내용이 그대로인 채 `Success` 다.
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/editor/engine/FlowRangeDeletion.kt:deleteFlowCharRange` · `app/src/main/java/com/starpiece/docunote/domain/editor/engine/FlowRangeDeletion.kt:DeleteFlowRangeResult` · `app/src/main/java/com/starpiece/docunote/domain/editor/engine/FlowRangeDeletion.kt:remapCursorAfterFlowRangeDeletion` · `app/src/main/java/com/starpiece/docunote/domain/editor/engine/SelectionEditing.kt:deleteSelection`
+
+### 36.7 서식 · 교체 · 복사 [계약]
+
+블록 수식 Run 의 문자 서식 규칙(글자 크기 · 색만 수식에 쓴다 §35.3)과 글자 크기 서식의 명령 안 재조판(§35.4 — 표시 형식 그대로 요청)은 인라인과 같다. 문단 서식(정렬 · 줄 간격)은 다른 문단처럼 바꾼다. `ReplaceFormula` 는 블록 ← 블록만 바꾸고 표시 형식이 다르면 `NoOp` 이다(§35.1). 복사 · 붙여넣기의 블록 수식 표현은 수식 클립보드 결선이 정한다 — 지금 선택 텍스트 추출은 블록 수식 자리도 U+FFFC 글자로 낸다(§35.5).
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/editor/engine/Formatting.kt:retypesetResizedFormulas` · `app/src/main/java/com/starpiece/docunote/domain/editor/engine/ParagraphRunEdits.kt:replaceFormula`
+
+관련 ADR: [ADR-0281](/Decisions/ADR-0281-수식은텍스트흐름안의원자이고인라인은대체문자1자블록은수식하나의문단이며수식끼리독립이다) · [ADR-0282](/Decisions/ADR-0282-수식은편집패널에서넣고고치며조판은패널미리보기단계에서끝내레이아웃과편집명령이엔진을기다리지않는다) · [ADR-0288](/Decisions/ADR-0288-블록수식문단은커서자리에넣고안의입력은이웃새문단으로보내며경계병합은빈쪽만지우고서식은넣은자리서식에서가운데정렬로둔다)(§17)
 
 ---
 

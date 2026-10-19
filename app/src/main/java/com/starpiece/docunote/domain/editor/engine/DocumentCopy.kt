@@ -6,6 +6,7 @@ import com.starpiece.docunote.domain.document.model.PageElement
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.Paragraph
+import com.starpiece.docunote.domain.document.model.ParagraphFormat
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.TextFlow
 
@@ -45,6 +46,9 @@ internal fun PermanentPage.copied(
     flow = flow,
     ephemeralPageIds = ephemeralPageIds
 )
+
+/** 문단 서식만 [format] 으로 바꾼 [Paragraph] — id · Run 열은 그대로다. */
+internal fun Paragraph.withFormat(format: ParagraphFormat): Paragraph = Paragraph(id = id, format = format, runs = runs)
 
 /**
  * 흐름 안 [index] 위치의 [Paragraph] 를 [paragraph] 로 교체한 새 [PermanentPage].

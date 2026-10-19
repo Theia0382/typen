@@ -11,7 +11,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
 /**
- * 편집 화면 열기 · 복구 읽기의 인라인 수식 결과 채움 — 작업 스레드에서만 부른다.
+ * 편집 화면 열기 · 복구 읽기의 수식 결과 채움 — 작업 스레드에서만 부른다.
  *
  * 조판 결과는 문서에 저장되는 그림의 정본이라, 결과가 없거나 무효인 수식만 편집 화면의 첫 레이아웃 전에 조판해 채운다
  * (ADR-0280 · ADR-0287). 채운 결과는 문서 값에만 들고 이것만으로 저장하지 않는다 — 다음 편집 저장에 함께 실린다. 편집 화면

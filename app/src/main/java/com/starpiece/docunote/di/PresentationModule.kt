@@ -79,8 +79,8 @@ val presentationModule = module {
  * 의존성:
  * - FontResolver: 측정 · 래스터 Paint 풀의 앱 내장 폰트 해석 (ViewModelModule single)
  * - Logger: 레이아웃 엔진 진단 로그 (DomainModule single)
- * - FormulaFontIdentity: 인라인 수식 저장 결과의 유효 판정 기준 폰트 digest (아래 수식 폰트 원천 single)
- * - FormulaRenderer: 텍스트 렌더러가 인라인 수식 결과를 그리는 sub-renderer (아래 single)
+ * - FormulaFontIdentity: 수식 저장 결과의 유효 판정 기준 폰트 digest (아래 수식 폰트 원천 single)
+ * - FormulaRenderer: 텍스트 렌더러가 수식 결과를 그리는 sub-renderer (아래 single)
  */
  single {
  RenderStackAssembler(

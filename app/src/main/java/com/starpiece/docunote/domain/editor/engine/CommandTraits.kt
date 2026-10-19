@@ -4,7 +4,6 @@ import com.starpiece.docunote.domain.document.model.FormulaPiece
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.ExecutionOutcome
-import com.starpiece.docunote.domain.formula.FormulaDisplay
 
 /**
  * 비-collapsed 선택 위에서 명령이 선택 삭제 뒤 이어 할 본 동작 (editor Spec §4.1.4 · §4.2.4).
@@ -22,7 +21,8 @@ internal sealed interface SelectionReplacementPlan {
     val chainsAfterReplacement: Boolean
 
     /**
-     * 접합점에 인라인 수식 Run 삽입 — 서식은 명령이 준 [format](수식 조각의 조판 크기와 맞는 서식).
+     * 접합점에 수식 삽입 — 인라인이면 수식 Run, 블록이면 블록 수식 문단(editor Spec §36). 서식은 명령이 준 [format](수식
+     * 조각의 조판 크기와 맞는 서식).
      *
      * 수식 삽입은 연속 입력 묶음 대상이 아니므로 대체 뒤 후속 타이핑 entry 흡수를 허용하지 않는다.
      */
@@ -120,10 +120,10 @@ internal fun EditorCommand.traits(): CommandTraits = when (this) {
     // 구조 변경 — 선택 대체 대상, 별도 Undo entry.
     EditorCommand.InsertParagraphBreak ->
         CommandTraits(replacement = SelectionReplacementPlan.ParagraphBreak, recordsUndo = true, bufferable = false)
-    // 인라인 수식 삽입 — 선택 대체 대상, 별도 Undo entry. 블록 수식은 대체 대상이 아니다: 대체 계획을 주면 선택을 먼저
-    // 지운 뒤 본 동작이 NoOp 이어도 대체가 Success 로 승격해 선택만 지워진다 — 블록은 dispatch 의 NoOp 으로 문서를 두고 간다.
+    // 수식 삽입 — 선택 대체 대상, 별도 Undo entry. 인라인 · 블록 모두 선택을 지운 접합점에 넣는다(블록은 그 자리 문단을
+    // 나눠 블록 수식 문단으로 — editor Spec §36).
     is EditorCommand.InsertFormula -> CommandTraits(
-        replacement = if (piece.display == FormulaDisplay.INLINE) SelectionReplacementPlan.InsertFormula(piece, format) else null,
+        replacement = SelectionReplacementPlan.InsertFormula(piece, format),
         recordsUndo = true,
         bufferable = false
     )
@@ -169,7 +169,7 @@ internal fun EditorCommand.traits(): CommandTraits = when (this) {
  *   성공 · 단순 추가 · 격상 실패를 모두 [ExecutionOutcome.OverlayAdded] 로 감싸며, 이 판정은 outcome
  *   클래스로만 가른다(격상 실패도 기록 대상 — 그 갈래는 Document 를 바꾸지 않는다)
  * - **false**: [ExecutionOutcome.NoOp](빈 텍스트 · 미해상 target 등) · [ExecutionOutcome.BackspaceNoOp]
- *   (흐름 경계 Backspace · Delete 차단) · [ExecutionOutcome.PromotionFailed] ·
+ *   (흐름 경계 Backspace · Delete 차단 · 블록 수식 문단 경계의 커서만 이동) · [ExecutionOutcome.PromotionFailed] ·
  *   [ExecutionOutcome.DeletePageFailed](atomic 실패 — Document 무변동) · [ExecutionOutcome.WordSelected] ·
  *   [ExecutionOutcome.WordAbsentCaretPlaced] · [ExecutionOutcome.TextUnitSelected] ·
  *   [ExecutionOutcome.TextUnitAbsentCaretPlaced](커서 · 선택만 변경)

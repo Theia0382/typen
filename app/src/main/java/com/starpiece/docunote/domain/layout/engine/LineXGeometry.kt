@@ -82,7 +82,7 @@ internal class LineXGeometry(private val textMeasurement: ITextMeasurement) {
                 hitSegmentIndex = segmentIdxCandidate
                 val xInSegmentEmu = (xInLine - segmentCumulativeX).coerceAtLeast(0L)
                 charOffsetInSegment = if (lineSegment.formula != null) {
-                    // 인라인 수식(1 자 원자) — 폭의 절반 기준으로 앞 / 뒤 경계에 붙인다
+                    // 수식(1 자 원자) — 폭의 절반 기준으로 앞 / 뒤 경계에 붙인다
                     if (xInSegmentEmu >= lineSegment.widthEMU / 2) lineSegment.length else 0
                 } else {
                     // segment 안 char offset 산출 — textMeasurement.breakText 위임 (EMU 직접 전달).
@@ -152,7 +152,7 @@ internal class LineXGeometry(private val textMeasurement: ITextMeasurement) {
 
     /**
      * run 열의 advance 폭 합(EMU) — [textMeasurement] 에 위임하는 단순 합. 줄바꿈·wrap 을
-     * 고려하지 않는다 (LayoutEngine KDoc "measureRunsWidth" 참조). 인라인 수식 Run 은 수식 상자의 advance 다.
+     * 고려하지 않는다 (LayoutEngine KDoc "measureRunsWidth" 참조). 수식 Run 은 수식 상자의 advance 다.
      */
     fun measureRunsWidth(runs: List<Run>): Long =
         runs.sumOf { if (it.isFormula) textMeasurement.measureFormula(it).advance else textMeasurement.measureTextWidth(it.format, it.text) }
@@ -203,7 +203,7 @@ internal class LineXGeometry(private val textMeasurement: ITextMeasurement) {
     /**
      * 양쪽 정렬 줄에서 줄 안 X [xInLine] 에 들어가는 분배 단위 수만큼 진행한 줄 안 offset.
      *
-     * 텍스트 단위는 오른쪽 경계가 X 이하일 때 넘는다. 인라인 수식 단위(1 자 원자 — 그 자체로 한 단위)는 왼쪽 + 수식 폭 / 2 가
+     * 텍스트 단위는 오른쪽 경계가 X 이하일 때 넘는다. 수식 단위(1 자 원자 — 그 자체로 한 단위)는 왼쪽 + 수식 폭 / 2 가
      * X 이하일 때 넘는다(절반 기준 앞 / 뒤).
      */
     private fun locateInJustifiedLine(line: LineInfo, xInLine: Long): Int {
@@ -222,7 +222,7 @@ internal class LineXGeometry(private val textMeasurement: ITextMeasurement) {
         return bounds[fitted]
     }
 
-    /** 줄 안 `[start, end)` 가 인라인 수식 segment 하나이면 그 폭, 아니면 null. */
+    /** 줄 안 `[start, end)` 가 수식 segment 하나이면 그 폭, 아니면 null. */
     private fun formulaWidthAt(line: LineInfo, start: Int, end: Int): Long? {
         if (end - start != 1) return null
         val segment = line.segments.getOrNull(segmentIndexAt(line, start)) ?: return null

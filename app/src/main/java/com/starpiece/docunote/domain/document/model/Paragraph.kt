@@ -1,6 +1,7 @@
 package com.starpiece.docunote.domain.document.model
 
 import com.starpiece.docunote.domain.document.exception.DomainInvariantViolation
+import com.starpiece.docunote.domain.formula.FormulaDisplay
 import kotlinx.serialization.Serializable
 
 /**
@@ -25,6 +26,9 @@ import kotlinx.serialization.Serializable
  *
  * - **I-PA2** (`runs` 안 [RunId] 유일): primary constructor 의 `init` 블록에서 검증,
  *   위반 시 [DomainInvariantViolation] (`invariantId = "I-PA2"`) throw.
+ * - **I-PA4** (블록 수식 문단): 표시 형식이 블록인 수식 Run 이 든 문단은 Run 이 그 하나뿐이다(빈 carrier 도 두지
+ *   않는다) — `init` 에서 검증, 위반 시 [DomainInvariantViolation] (`invariantId = "I-PA4"`) throw. 역직렬화도 이
+ *   생성자를 거치므로 위반 문서는 열리지 않는다. 블록 수식은 수식 하나만 담은 문단이다(ADR-0281).
  * - **I-R1 / I-R2** (Run 시그니처 검증): [Run] 의 init 시점에서 자연 만족 (단일 인스턴스
  *   시점), 본 클래스 단독으로는 추가 검증 불필요.
  * - **I-D7** ([ParagraphId] Document 안 유일): 모든 [PermanentPage.flow] 의
@@ -67,6 +71,14 @@ class Paragraph(
                 invariantId = "I-PA2"
             )
         }
+        // I-PA4: 블록 수식 Run 이 든 문단의 Run 은 그 하나뿐
+        if (runs.size > 1 && runs.any { it.formula?.display == FormulaDisplay.BLOCK }) {
+            throw DomainInvariantViolation(
+                message = "block formula paragraph must hold only its formula run " +
+                        "(paragraph=${id.raw}, runs=${runs.size})",
+                invariantId = "I-PA4"
+            )
+        }
     }
 }
 
@@ -89,3 +101,12 @@ class Paragraph(
  * @see <a href="/Specs/domain-model/docunote-domain-model-spec">Domain Model spec §3.7 / §5.4</a>
  */
 internal fun Paragraph.textLength(): Int = runs.sumOf { it.text.length }
+
+/**
+ * 블록 수식 문단인가 — Run 이 표시 형식 블록인 수식 Run 하나뿐이다(I-PA4).
+ *
+ * 블록 수식 문단은 텍스트 흐름 안 독립 줄의 수식이다(ADR-0281). 문단을 만들거나 잇는 편집 경로가 이 술어로 그 문단을
+ * 가려 블록 수식 문단 규칙(ADR-0288)을 적용한다.
+ */
+internal fun Paragraph.isBlockFormula(): Boolean =
+    runs.size == 1 && runs[0].formula?.display == FormulaDisplay.BLOCK

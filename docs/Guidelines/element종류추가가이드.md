@@ -29,7 +29,7 @@
 
 - **대상** — `PageElement`(sealed)의 새 자식 종류. 페이지 위에 자유 배치되는 overlay element 다.
 - **범위 밖**
-  - 텍스트 흐름(`Paragraph` / `Run`) 안의 새 요소 종류. 편집 · 레이아웃 · 직렬화 경로가 overlay 와 달라 §2 ~ §6 의 행이 적용되지 않는다 — 텍스트 흐름 원자의 참여 지점은 선례인 인라인 수식 Run 으로 §10 이 따로 적는다.
+  - 텍스트 흐름(`Paragraph` / `Run`) 안의 새 요소 종류. 편집 · 레이아웃 · 직렬화 경로가 overlay 와 달라 §2 ~ §6 의 행이 적용되지 않는다 — 텍스트 흐름 원자의 참여 지점은 선례인 수식 Run(인라인 수식 · 블록 수식 문단)으로 §10 이 따로 적는다.
   - 기존 종류 고유 기능의 확장 — 이미지 자르기(crop)와 그 진단, 도형 · 이미지 스타일 편집 패널. 새 종류가 같은 능력을 가져야 하면 그 기능 자체를 선례로 삼아 새로 만든다.
   - 새 겹침 층의 신설. 이 문서는 층을 배정하는 결정 지점(A3)만 가리킨다 — 새 층의 규칙은 [ADR-0132](/Decisions/ADR-0132-overlay겹침순서의겹침층모델과구문서reader관용정규화)의 개정 사안이다.
 
@@ -190,7 +190,7 @@ git -C <저장소 루트>/docs -c core.quotePath=false grep -nE '도형 ?[·/,] 
 
 ## 10. 텍스트 흐름 원자 — 수식 Run 의 참여 지점 [계약]
 
-인라인 수식은 overlay element 가 아니라 문단 텍스트 안의 원자 1 자(U+FFFC)이고, 그 Run 이 수식 조각을 싣는다([domain-model Spec §3.8](/Specs/domain-model/docunote-domain-model-spec)). 원자인지는 Run 의 필드(`formula`) 하나로만 정한다 — 같은 대체 문자가 텍스트 Run 에 있으면 글자다. 텍스트 흐름에 새 원자 종류를 더하거나 수식 Run 의 동작을 바꿀 때 아래 지점을 함께 본다. 행 형식 · 검출 어휘는 §0 과 같고 ID 접두는 `T` 다.
+수식은 overlay element 가 아니라 문단 텍스트 안의 원자 1 자(U+FFFC)이고(블록 수식은 그 원자 하나만 담은 문단), 그 Run 이 수식 조각을 싣는다([domain-model Spec §3.8](/Specs/domain-model/docunote-domain-model-spec)). 원자인지는 Run 의 필드(`formula`) 하나로만 정한다 — 같은 대체 문자가 텍스트 Run 에 있으면 글자다. 텍스트 흐름에 새 원자 종류를 더하거나 수식 Run 의 동작을 바꿀 때 아래 지점을 함께 본다. 행 형식 · 검출 어휘는 §0 과 같고 ID 접두는 `T` 다.
 
 | ID | 지점 (앵커) | 할 일 · 결정 | 빠뜨리면 (증상) | 검출 | 계약 정본 |
 |---|---|---|---|---|---|
@@ -206,3 +206,4 @@ git -C <저장소 루트>/docs -c core.quotePath=false grep -nE '도형 ?[·/,] 
 | T10 | 단위 선택 — `app/src/main/java/com/starpiece/docunote/domain/editor/engine/SelectionEditing.kt:selectTextUnit` | hit 가 절반 규칙으로 원자 뒤에 붙었을 때 지점 아래 글자를 원자로 삼는다 | 수식 오른쪽 절반을 길게 누르면 선택 대신 caret 만 놓인다 | 단위 테스트 | [editor Spec §35.5](/Specs/editor/docunote-editor-spec) |
 | T11 | wire — `app/src/main/java/com/starpiece/docunote/domain/document/model/Run.kt:RunSerializer` | 원자 필드를 선택 키로 싣고 없으면 키를 쓰지 않는다(텍스트 Run 의 wire 무변경). 형식 판 · 구 앱 처분은 §4.1 과 같은 결정이다 | 다시 열면 원자가 글자가 되거나, 텍스트 Run 의 wire 가 바뀌어 구 앱 호환이 깨진다 | 단위 테스트 | [dnote Spec §6.5.2](/Specs/dnote/dnote-format-spec) |
 | T12 | 결과 채움 — `app/src/main/java/com/starpiece/docunote/domain/document/FormulaLayoutFill.kt:fillInvalid` | 원자의 그림을 만드는 외부 계산(수식 조판)은 레이아웃 · 명령 밖에서 채우고, 바뀐 것이 없으면 인스턴스를 유지한다 | 결과 없는 수식이 편집 화면에서도 자리 표지로만 보인다 | 단위 테스트 | [수식 Spec §2.1](/Specs/formula/docunote-formula-spec) |
+| T13 | 블록 수식 문단 — `app/src/main/java/com/starpiece/docunote/domain/document/model/Paragraph.kt:isBlockFormula` · `app/src/main/java/com/starpiece/docunote/domain/editor/engine/BlockFormulaParagraphs.kt:joinOf` · `app/src/main/java/com/starpiece/docunote/domain/editor/engine/TextEditing.kt:insertText` | 문단 하나를 통째 차지하는 원자(블록 수식 — 그 Run 하나만 담은 문단, `Paragraph` 생성자의 I-PA4)를 둘 때, 문단을 만들거나 잇는 편집 경로(삽입 · 문단 나누기 · 한 글자 삭제 · 문단 병합 · 범위 접합)가 블록 판정을 거쳐 처분을 따른다(`BlockFormulaParagraphs`) | 블록 수식과 다른 글자가 한 문단에 섞이는 편집이 I-PA4 예외로 끝나 앱이 멈춘다 | 단위 테스트 | [editor Spec §36](/Specs/editor/docunote-editor-spec) |

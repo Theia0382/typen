@@ -42,7 +42,7 @@
 | 현행 reader ← wire `"2.3"`~`"2.7"` 파일 (2.x reader 로 읽기 — 다음 저장이 4.1 로 쓴다, §18) | O |
 | 현행 reader ← wire `"3.x"` 파일 (3.0 컨테이너 reader 로 읽기 — 이미지 crop 오프셋 키가 없어 0, 다음 저장이 4.1 로 쓴다, §6.6.4) | O |
 | 현행 reader ← wire `"4.x"` 파일 (Loose Major 호환 — minor 무관) | O |
-| wire 4.0 앱 ← wire `"4.1"` 파일 | △ (같은 Major 라 연다 — Run 의 `formula` 키를 모르므로 인라인 수식을 U+FFFC 글자로 읽고, 그 앱이 다시 저장하면 수식을 잃는다 — [ADR-0286](/Decisions/ADR-0286-수식조각은Run의선택키로싣고형식을41로올린다), §6.5.2) |
+| wire 4.0 앱 ← wire `"4.1"` 파일 | △ (같은 Major 라 연다 — Run 의 `formula` 키를 모르므로 수식(인라인 · 블록)을 U+FFFC 글자로 읽고, 그 앱이 다시 저장하면 수식을 잃는다 — [ADR-0286](/Decisions/ADR-0286-수식조각은Run의선택키로싣고형식을41로올린다), §6.5.2) |
 | wire 2.x 앱 ← wire `"3.0"` · `"4.x"` 파일 | X (Major 불일치로 거부 — 의도된 대가, ADR-0215 5항) |
 | wire 3.x 앱 ← wire `"4.x"` 파일 | X (Major 불일치로 거부 — 이미지 crop 값의 뜻이 바뀌어 구 앱이 잘못 그리거나 고쳐 저장하지 않게, [ADR-0277](/Decisions/ADR-0277-이미지crop은source분율공간의평행사변형으로표현하고형식을40으로올리며committed렌더를한경로로둔다)) |
 | Docunote → PDF (단방향, Export) | O |
@@ -330,7 +330,7 @@ reader 는 불일치를 즉시 수정하기 위해 추가 쓰기를 발생시키
 
 ### 5.7 formatVersion [계약]
 
-- 현행 writer 의 manifest 는 항상 `"formatVersion": "4.1"`. 4.1 은 4.0 에 Run 의 선택 키 `formula`(인라인 수식 — §6.5.2)를 더한 minor 다.
+- 현행 writer 의 manifest 는 항상 `"formatVersion": "4.1"`. 4.1 은 4.0 에 Run 의 선택 키 `formula`(수식 — 인라인 수식과 블록 수식 문단, §6.5.2)를 더한 minor 다.
 - reader 는 `formatVersion` 의 Major 로 판을 고릅니다 — `3` · `4` 면 3.0 컨테이너 reader(§16 — 4.x 는 컨테이너 구조가 3.0 과 같고 이미지 crop 의 뜻이 다르며 4.1 은 Run 의 수식 키가 더해졌다, §6.6.4 · §6.5.2), `2` 이면 2.x reader(§18), 그 밖이면 `UnsupportedFormatVersionException`. 3.0 컨테이너 reader 가 받는 Major 집합은 한 곳(`DnoteV3Reader.MAJORS`)에 두고 판 선택 · 2.x reader 의 거부 · Import 검사가 그것을 쓴다. Minor 는 판 선택에 쓰지 않습니다(Loose Major — §8.3).
 - 3.0 컨테이너 reader 는 중앙 디렉터리로 manifest 를 먼저 읽어 판을 고르므로, manifest 를 읽을 수 없는 파일(ZIP 아님 · manifest 없음 · 해석 실패)은 2.x 순차 reader 가 분류합니다. 2.x reader 가 Major 3 · 4 manifest 를 만나면(중앙 디렉터리를 읽지 못한 3.0 컨테이너) 손상으로 거부합니다.
 - wire 3.x 앱은 4.x 파일을 Major 불일치로 거부합니다(§1.2). wire 4.0 앱은 4.1 파일을 열되 수식 키를 버린다(§1.2 · §6.5.2).
@@ -598,7 +598,7 @@ JSON:
 |------|------|:---:|------|
 | `id` | string | O | `ParagraphId.raw` |
 | `format` | object | O | §6.5.3 |
-| `runs` | array | O | 빈 배열 허용 |
+| `runs` | array | O | 빈 배열 허용. `formula.display` 가 `"BLOCK"` 인 Run 이 있으면 그 Run 하나뿐이어야 한다(블록 수식 문단 — Domain Model I-PA4, 위반 문서는 로드 실패) |
 
 `Paragraph` 는 `TextFlow.paragraphs` 안에서 사용되는 텍스트 흐름의 단위입니다.
 
@@ -638,7 +638,7 @@ JSON:
 | `id` | string | O | `RunId.raw` |
 | `text` | string | O | 빈 문자열 허용. 수식 Run 이면 U+FFFC 1 자 |
 | `format` | object | O | §6.5.4 |
-| `formula` | object | X | 4.1 — 인라인 수식의 수식 조각. 텍스트 Run 은 키를 쓰지 않는다(`encodeDefaults` 와 무관하게 — 텍스트 Run 의 wire 는 4.0 과 바이트까지 같다). 키가 없으면 텍스트 Run. 있으면 `text` 가 U+FFFC 1 자가 아닌 문서는 로드 실패다(Domain Model I-R3) |
+| `formula` | object | X | 4.1 — 수식 조각(인라인 수식 · 블록 수식 문단의 수식). 텍스트 Run 은 키를 쓰지 않는다(`encodeDefaults` 와 무관하게 — 텍스트 Run 의 wire 는 4.0 과 바이트까지 같다). 키가 없으면 텍스트 Run. 있으면 `text` 가 U+FFFC 1 자가 아닌 문서는 로드 실패다(Domain Model I-R3) |
 
 수식 Run JSON:
 
@@ -656,7 +656,7 @@ JSON:
 | 필드 | 타입 | 필수 | 비고 |
 |------|------|:---:|------|
 | `source` | string | O | typst 수식 소스(`$` 없이) |
-| `display` | string | O | `"INLINE"` · `"BLOCK"` |
+| `display` | string | O | `"INLINE"` · `"BLOCK"` — `"BLOCK"` 은 그 Run 하나만 담은 블록 수식 문단에만 온다(§6.5.1 · I-PA4). 형식 판은 4.1 그대로다 |
 | `layout` | object \| null | O | 저장된 조판 결과 — 기본값이 없는 필수 키라 결과가 없으면 `null` 을 쓴다. 무효 판정 키가 어긋나면 reader 는 값을 그대로 두고, 레이아웃은 쓰지 않으며, 편집 화면 열기가 다시 조판한다([수식 Spec](/Specs/formula/docunote-formula-spec) FML-INV13 · [ADR-0287](/Decisions/ADR-0287-결과가없거나무효인수식은편집화면열기에서만채우고다음편집저장에싣는다)) |
 
 **조판 결과 (`layout`)** — 길이 · 위치는 모두 EMU 정수(+y 아래, 원점은 수식의 왼쪽 baseline 점).

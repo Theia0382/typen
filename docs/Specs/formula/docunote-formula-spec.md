@@ -7,7 +7,7 @@
 | Date | 2026-10-18 |
 | Status | Draft |
 | Scope | 수식 — typst 수식 소스 하나를 엔진과 무관한 조판 결과로 바꾸는 조판 포트와 그 결과 모델, 내장 typst 엔진(Rust 네이티브 라이브러리)을 감싼 어댑터(감싸기 형상 · 샌드박스 · 작업자 · 시간 제한 · 실패 종류), 조판 결과를 Canvas 에 그리는 수식 렌더러, 엔진 판 · 수식 폰트 고정과 엔진 고지 생성 |
-| Bounded Context | 수식 (`domain/formula` · `presentation/formula` · `application/formula` · Rust 크레이트 `app/src/main/rust/docunote-formula`) — 인라인 수식으로 문서 모델 · 레이아웃 · 렌더 스택 · 편집 엔진 · 편집 화면 열기에 결선되어 있다(§1.2) |
+| Bounded Context | 수식 (`domain/formula` · `presentation/formula` · `application/formula` · Rust 크레이트 `app/src/main/rust/docunote-formula`) — 인라인 수식 · 블록 수식 문단으로 문서 모델 · 레이아웃 · 렌더 스택 · 편집 엔진 · 편집 화면 열기에 결선되어 있다(§1.2) |
 | Related | [Renderer Spec](/Specs/renderer/docunote-renderer-spec), [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec), [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec), [Editor Spec](/Specs/editor/docunote-editor-spec), [dnote Format Spec](/Specs/dnote/dnote-format-spec), [Foundation Spec](/Specs/foundation/docunote-foundation-spec), [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) |
 
 ---
@@ -43,18 +43,18 @@ typst 수식 문법으로 쓴 수식 하나를 조판해 그림과 크기를 얻
 
 **본 문서가 소유하는 것**: 조판 포트 · 결과 모델의 계약(§2 · §3), 엔진 내장 · 감싸기 · 샌드박스 · 실패(§3 · §4), 작업자 수명과 시간 제한(§5), 레코드 형식의 위치(§6), 수식 렌더러의 그리기 규칙(§7), 엔진 판 · 수식 폰트 고정과 엔진 고지 생성(§8).
 
-**결선 현황**: 인라인 수식이 결선되어 있다 — 결선의 계약은 각 소비 모듈 문서가 소유한다.
+**결선 현황**: 인라인 수식과 블록 수식(수식 하나만 담은 문단)이 결선되어 있다 — 결선의 계약은 각 소비 모듈 문서가 소유한다.
 
 | 결선 | 소유 문서 |
 |---|---|
-| 문서 모델 — 인라인 수식은 문단 텍스트의 개체 대체 문자(U+FFFC) 1 자이고, 그 Run 이 수식 조각(소스 · 표시 형식 · 저장된 조판 결과)을 싣는다 | [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §3.8 |
+| 문서 모델 — 수식은 문단 텍스트의 개체 대체 문자(U+FFFC) 1 자이고, 그 Run 이 수식 조각(소스 · 표시 형식 · 저장된 조판 결과)을 싣는다. 블록 수식은 블록 표시 형식 수식 Run 하나만 담은 문단이다(I-PA4) | [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §3.7 · §3.8 |
 | `.dnote` 저장 — Run 의 선택 키 `formula`(형식 4.1) | [dnote Format Spec](/Specs/dnote/dnote-format-spec) §6.5.2 |
-| 레이아웃 — 수식 측정(유효 결과 또는 결정적 자리 표지) · 수식 segment · 줄 높이 · hit | [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) |
+| 레이아웃 — 수식 측정(유효 결과 또는 결정적 자리 표지) · 수식 segment · 줄 높이 · hit, 블록 수식 문단은 수식 한 줄 · 문단 정렬 · 줄 단위 페이지 넘김 | [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) §22 |
 | 렌더 스택 — 텍스트 렌더러가 수식 segment 를 수식 렌더러 · 자리 표지로 그림 | [Renderer Spec](/Specs/renderer/docunote-renderer-spec) |
-| 편집 엔진 — 수식 넣기 · 바꾸기 명령, 글자 크기 서식의 명령 안 재조판(FML-INV16 예외) | [Editor Spec](/Specs/editor/docunote-editor-spec) |
+| 편집 엔진 — 수식 넣기 · 바꾸기 명령, 글자 크기 서식의 명령 안 재조판(FML-INV16 예외), 블록 수식 문단의 넣는 자리 · 안의 입력 · 나누기 · 경계 병합 · 범위 접합 · 문단 서식 | [Editor Spec](/Specs/editor/docunote-editor-spec) §35 · §36 |
 | 편집 화면 열기 · 복구 읽기 — 결과가 없거나 무효인 수식 채움 · 엔진 선적재(`application/formula`) | 본 문서 §2.1 · FML-INV16 |
 
-블록 수식(수식 하나의 문단) · 수식 넣기 · 고치기 UI(편집 패널) · 수식 복사 표현은 없다.
+수식 넣기 · 고치기 UI(편집 패널) · 수식 복사 표현은 없다.
 
 **다음은 소유 문서로 위임한다.**
 
@@ -104,7 +104,7 @@ sequenceDiagram
 |---|---|---|
 | 조판 포트 `typeset(요청) → 결과` | 동기. 실패는 예외가 아니라 결과의 실패 종류로. 기다리는 중 인터럽트는 예외로 다시 던진다. 부르는 자리는 FML-INV16. 운영 소비자: 편집 엔진(글자 크기 서식) · 편집 화면 열기 채움. DI 는 typst 어댑터를 앱 수명 single 로 등록한다 | `app/src/main/java/com/starpiece/docunote/domain/formula/FormulaTypesetter.kt:FormulaTypesetter` · `app/src/main/java/com/starpiece/docunote/di/PresentationModule.kt:presentationModule` |
 | 조판 요청 (소스 · 표시 형식 · 반 포인트 크기) | 크기는 문자 서식과 같은 반 포인트 단위(22 = 11pt), 양수 | `app/src/main/java/com/starpiece/docunote/domain/formula/FormulaTypesetter.kt:FormulaRequest` |
-| 표시 형식 (인라인 / 블록) | 블록은 display 형식 — 큰 연산자 · 극한 · 분수 크기가 인라인과 다르다 | `app/src/main/java/com/starpiece/docunote/domain/formula/FormulaTypesetter.kt:FormulaDisplay` |
+| 표시 형식 (인라인 / 블록) | 블록은 display 형식 — 큰 연산자 · 극한 · 분수 크기가 인라인과 다르다. 블록 표시 형식 수식은 수식 하나만 담은 블록 수식 문단에만 있다(Domain Model I-PA4) | `app/src/main/java/com/starpiece/docunote/domain/formula/FormulaTypesetter.kt:FormulaDisplay` |
 | 조판 결과 · 실패 종류 · 진단 | §3 FML-INV2 · FML-INV7 | `app/src/main/java/com/starpiece/docunote/domain/formula/FormulaTypesetResult.kt:FormulaTypesetResult` · `app/src/main/java/com/starpiece/docunote/domain/formula/FormulaTypesetResult.kt:FormulaFailureKind` · `app/src/main/java/com/starpiece/docunote/domain/formula/FormulaTypesetResult.kt:FormulaDiagnostic` |
 | 조판 결과 모델 (크기 · 항목 · 무효 판정 키) | §3 FML-INV2 · FML-INV13 | `app/src/main/java/com/starpiece/docunote/domain/formula/FormulaLayout.kt:FormulaLayout` · `app/src/main/java/com/starpiece/docunote/domain/formula/FormulaLayout.kt:FormulaItem` · `app/src/main/java/com/starpiece/docunote/domain/formula/FormulaLayout.kt:FormulaLayoutKey` |
 | typst 엔진 어댑터 (앱 구성: 폰트 원천 · 로거) | 포트의 유일한 구현 | `app/src/main/java/com/starpiece/docunote/presentation/formula/TypstFormulaTypesetter.kt:TypstFormulaTypesetter` |
@@ -291,13 +291,14 @@ JNI 진입점은 넷이다 — World 생성(폰트 바이트 둘 → 핸들, 실
 |---|---|---|
 | [ADR-0279](/Decisions/ADR-0279-수식은고정버전typst공식엔진을네이티브로내장해조판하고Frame을앱렌더러가그린다) | 수식은 고정 버전 typst 공식 엔진을 네이티브로 내장해 조판하고 Frame 을 앱 렌더러가 그린다 | §1 · §3 FML-INV9 · FML-INV10 · FML-INV12 · §4 · §7 · §8 |
 | [ADR-0280](/Decisions/ADR-0280-수식의조판결과는문서에저장되는그림의정본이고고칠때만다시조판한다) | 수식의 조판 결과는 문서에 저장되는 그림의 정본이고 고칠 때만 다시 조판한다 | §3 FML-INV13 · FML-INV16 (결과 없는 수식을 채우는 자리는 ADR-0287 이 부분 대체) |
-| [ADR-0281](/Decisions/ADR-0281-수식은텍스트흐름안의원자이고인라인은대체문자1자블록은수식하나의문단이며수식끼리독립이다) | 수식은 텍스트 흐름 안의 원자다 | §1.2 결선 현황(인라인 — 문서 모델 · 레이아웃 · 렌더 · 편집) · §2.1 표시 형식 |
+| [ADR-0281](/Decisions/ADR-0281-수식은텍스트흐름안의원자이고인라인은대체문자1자블록은수식하나의문단이며수식끼리독립이다) | 수식은 텍스트 흐름 안의 원자다 | §1.2 결선 현황(인라인 · 블록 수식 문단 — 문서 모델 · 레이아웃 · 렌더 · 편집) · §2.1 표시 형식 |
 | [ADR-0282](/Decisions/ADR-0282-수식은편집패널에서넣고고치며조판은패널미리보기단계에서끝내레이아웃과편집명령이엔진을기다리지않는다) | 조판은 패널 미리보기 단계에서 끝내 레이아웃과 편집 명령이 엔진을 기다리지 않는다 | §3 FML-INV16 |
 | [ADR-0283](/Decisions/ADR-0283-수식이섞인선택의복사는한클립에앱전용표현과평문typst소스를함께싣는다) | 수식이 섞인 선택의 복사는 한 클립에 앱 전용 표현과 평문 typst 소스를 함께 싣는다 | (결선 없음 — 수식 복사 표현이 없다) |
 | [ADR-0284](/Decisions/ADR-0284-수식소스가정한색은그색으로그리고색을정하지않은부분만글자색을따른다) | 수식 소스가 정한 색은 그 색으로 그리고 색을 정하지 않은 부분만 글자 색을 따른다 | §3 FML-INV5 · FML-INV6 · §7.1 |
 | [ADR-0285](/Decisions/ADR-0285-수식조판의시간제한은기다림을끊고계산중인작업자를버려교체하며버린작업자는하나까지둔다) | 수식 조판의 시간 제한은 기다림을 끊고 계산 중인 작업자를 버려 교체하며 버린 작업자는 하나까지 둔다 | §3 FML-INV8 · §5 |
 | [ADR-0286](/Decisions/ADR-0286-수식조각은Run의선택키로싣고형식을41로올린다) | 수식 조각은 Run 의 선택 키로 싣고 형식을 4.1 로 올린다 | §1.2 결선 현황(`.dnote` 저장) |
 | [ADR-0287](/Decisions/ADR-0287-결과가없거나무효인수식은편집화면열기에서만채우고다음편집저장에싣는다) | 결과가 없거나 무효인 수식은 편집 화면 열기에서만 채우고 다음 편집 저장에 싣는다 | §2.1 열기 채움 · §3 FML-INV16 |
+| [ADR-0288](/Decisions/ADR-0288-블록수식문단은커서자리에넣고안의입력은이웃새문단으로보내며경계병합은빈쪽만지우고서식은넣은자리서식에서가운데정렬로둔다) | 블록 수식 문단은 커서 자리에서 나눠 넣고 그 안에서 친 글자는 이웃 새 문단으로 보낸다 | §1.2 결선 현황(블록 수식 문단의 편집 규칙 — 계약은 Editor Spec §36) |
 
 ---
 

@@ -49,7 +49,7 @@ internal class SelectionEditing(
      *
      * [pointPageLocal] 을 [LayoutEngine.hitTestText] 로 hit test 한 후, 그 위치가 실제 글자
      * box 안이면([isPointOnGlyphAt] — 세 단위가 공유하는 게이트, ADR-0116) [TextBoundaryResolver]
-     * 로 [unit] 에 대응하는 범위(단어 / 문장 / 문단)를 산출해 selection 을 그 범위로 설정한다. 인라인 수식 위 hit 는 수식
+     * 로 [unit] 에 대응하는 범위(단어 / 문장 / 문단)를 산출해 selection 을 그 범위로 설정한다. 수식 위 hit 는 수식
      * 폭의 절반 기준으로 수식 앞 / 뒤에 붙으므로, hit offset 직전 글자가 수식이고 지점이 그 수식 box 안이면 그 수식
      * 글자를 기준으로 판정한다. `Word` 단위는 수식 위에서 그 수식 하나를 고른다(1 자 원자 — ADR-0281).
      * hit test 실패(적중 게이트 밖(텍스트 extent 밖 여백) / page 미발견 / 빈 슬라이스) 또는
@@ -268,9 +268,10 @@ internal class SelectionEditing(
      * 구조를 그대로 보존하며, reflow 는 바뀐 흐름 전부를 한 번의
      * [LayoutEngine.applyTextFlowChange] 로 요청한다(흐름 격리, ADR-0134 3항). 흐름 경계만
      * 덮어 실제 삭제 구간이 없는 선택은 입력 문서 인스턴스를 그대로 돌리는
-     * [ExecutionOutcome.Success] 다(ADR-0134 6항). 성공 시 커서는 언제나 정렬된
-     * 시작점(= 시작 흐름 구간의 접합점과 같은 값, [deleteFlowCharRange] 와 동형)에 놓이고
-     * selection 은 그 지점에서 collapse 된다 — 시작 흐름의 구간이 버려져도 같은 식이 성립한다.
+     * [ExecutionOutcome.Success] 다(ADR-0134 6항). 성공 시 커서는 시작 흐름 구간 삭제의
+     * 접합점([DeleteFlowRangeResult.joinPoint])에 놓이고 selection 은 그 지점에서 collapse 된다 — 대개 정렬된 시작점이고,
+     * 블록 수식 문단 때문에 앞 빈 잔여를 지우거나 잇지 않으면 블록 수식 문단이 아닌 쪽의 이음 자리다(editor Spec §36).
+     * 시작 흐름의 구간이 비어 버려지면(시작점이 그 흐름 끝) 정렬된 시작점이다.
      *
      * 끝점 해상은 [orderSelectionEndpoints] 의 non-null 반환에 기대지 않고 본 함수가 각각
      * [findOwningPermanentPage] 로 명시 검사한다 — 정렬 helper 의 동일 문단 단축 갈래는 owner
@@ -307,18 +308,19 @@ internal class SelectionEditing(
         val nonEmptySegments = segments.filterNot {
             it.startParaIndex == it.endParaIndex && it.startCharOffset == it.endCharOffset
         }
-        val newCursor = Cursor(start.paragraphId, start.charOffset)
+        val startCursor = Cursor(start.paragraphId, start.charOffset)
         if (nonEmptySegments.isEmpty()) {
             // 흐름 경계만 덮은 선택(구간이 전부 비어 있음) — 실 삭제가 없으므로 입력
             // document 인스턴스를 그대로 돌린다.
             return EditorResult(
                 document = document,
-                cursor = newCursor,
-                selection = Selection.collapsed(newCursor),
+                cursor = startCursor,
+                selection = Selection.collapsed(startCursor),
                 outcome = ExecutionOutcome.Success
             )
         }
 
+        var newCursor = startCursor
         var updatedDocument = document
         val changedOwnerIds = mutableSetOf<PageId>()
         val invalidatedParagraphIds = mutableSetOf<ParagraphId>()
@@ -331,6 +333,9 @@ internal class SelectionEditing(
             updatedDocument = updatedDocument.replacingPage(segment.owner.id, updatedOwner)
             changedOwnerIds += segment.owner.id
             invalidatedParagraphIds += deletion.invalidatedParagraphIds
+            if (segment === segments.first()) {
+                newCursor = Cursor(deletion.joinPoint.paragraphId, deletion.joinPoint.charOffset)
+            }
         }
 
         val reflowed = layoutEngine().applyTextFlowChange(
