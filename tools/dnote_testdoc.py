@@ -77,7 +77,7 @@ from PIL import Image, ImageDraw, ImageFont
 MIMETYPE = b"application/vnd.docunote.document+zip"
 FORMAT_V27 = "2.7"
 FORMAT_V30 = "3.0"
-FORMAT_V41 = "4.1"  # 인라인 수식 run(Run 의 formula 키)이 든 문서 — 컨테이너는 3.0 과 같다
+FORMAT_V41 = "4.1"  # 수식 run(Run 의 formula 키 — 인라인 · 블록)이 든 문서 — 컨테이너는 3.0 과 같다
 FIXED_TIMESTAMP = "2026-10-09T00:00:00Z"
 ZIP_DATE_TIME = (2026, 10, 9, 0, 0, 0)
 
@@ -149,7 +149,8 @@ STROKES_PART_TYPE = "application/vnd.docunote.strokes"
 STROKE_LOD_PART_TYPE = "application/vnd.docunote.stroke-lod"
 
 
-# 인라인 수식 문서 — 수식 run 의 텍스트는 개체 대체 문자 1 자(Run.FORMULA_CHAR, 불변식 I-R3)
+# 수식 문서(인라인 · 블록) — 수식 run 의 텍스트는 개체 대체 문자 1 자(Run.FORMULA_CHAR, 불변식 I-R3). 넓은 수식 항 수는
+# 두 문서가 함께 쓴다
 FORMULA_CHAR = "\ufffc"
 FORMULA_PAGE_FILL_PARAGRAPHS = 40  # 앞 단락들과 합쳐 A4 본문(130 × 217 mm) 한 쪽을 넘는다 — 수식 든 줄이 페이지 경계에 걸린다
 FORMULA_LARGE_FONT_SIZE = 40  # 20 pt
@@ -1212,7 +1213,7 @@ def run_formula_block_self_test(check) -> None:
 
 
 def main(argv: list[str]) -> int:
-    parser = argparse.ArgumentParser(description="측정 · 검증용 합성 .dnote 생성기 (메모리 · 프레임 시간 · 인라인 수식)")
+    parser = argparse.ArgumentParser(description="측정 · 검증용 합성 .dnote 생성기 (메모리 · 프레임 시간 · 수식)")
     parser.add_argument("--out", help="출력 디렉터리")
     parser.add_argument("--set", choices=["memory", "frame", "scale", "formula"], default="memory", help="문서 묶음 (기본 memory)")
     parser.add_argument("--rng-seed", type=int, default=346)

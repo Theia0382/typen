@@ -70,6 +70,7 @@ class FormulaFixtureReadTest {
             blockIndices.forEach { i ->
                 assertThat(paragraphs[i].runs).hasSize(1)
                 assertThat(paragraphs[i].format.alignment).isEqualTo(TextAlignment.CENTER)
+                assertThat(paragraphs[i].format.firstLineIndent).isEqualTo(0L)
             }
             assertThat(paragraphs[2].runs.single().formula!!.source).isEqualTo("sum_(i=1)^n i = frac(n(n+1), 2)")
             assertThat(paragraphs[5].runs.mapNotNull { it.formula?.display }).containsExactly(FormulaDisplay.INLINE)
