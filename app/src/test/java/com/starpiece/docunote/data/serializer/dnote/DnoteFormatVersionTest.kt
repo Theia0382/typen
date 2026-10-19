@@ -183,7 +183,7 @@ class DnoteFormatVersionTest {
  *
  * Lineage (DnoteFormatVersion.kt 의 CURRENT KDoc 참조): 1.0 → 1.1 → 2.0 ~ 2.7 (Page-First) → 3.0 (페이지 단위 컨테이너 — 획 본문 ·
  * LOD 를 페이지별 이진 항목으로, 이미지 LOD 를 별도 항목으로) → 4.0 (`ImageCrop` 평행사변형 — 기존 필드 뜻이 바뀌어 major,
- * 컨테이너는 3.0 과 같음) → 4.1 (Run 의 선택 키 `formula` — 인라인 수식 조각, 기본값 있는 필드 추가라 minor). 앱은 Major 로
+ * 컨테이너는 3.0 과 같음) → 4.1 (Run 의 선택 키 `formula` — 수식 조각, 기본값 있는 필드 추가라 minor). 앱은 Major 로
  * reader 를 고른다 — 2 는 전체 읽기, 3 · 4 는 지연 읽기.
  */
  @Test

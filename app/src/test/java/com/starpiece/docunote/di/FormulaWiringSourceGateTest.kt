@@ -7,7 +7,7 @@ import org.junit.Test
 import java.io.File
 
 /**
- * 인라인 수식 결선의 소스 게이트 — 기본값이 있는 결선이 빠져도 컴파일 · 기동이 성공하는 자리를 고정한다.
+ * 수식 결선의 소스 게이트 — 기본값이 있는 결선이 빠져도 컴파일 · 기동이 성공하는 자리를 고정한다.
  *
  * 1. 편집 엔진(`EditorEngineImpl`)의 `formulaTypesetter` 는 기본값이 엔진 없는 조판기라, DI 가 넘기지 않으면 글자 크기 서식의
  *    수식 재조판이 조용히 "결과 없음" 이 된다 — DI 블록이 `formulaTypesetter = get()` 을 넘긴다.
