@@ -51,10 +51,11 @@ typst 수식 문법으로 쓴 수식 하나를 조판해 그림과 크기를 얻
 | `.dnote` 저장 — Run 의 선택 키 `formula`(형식 4.1) | [dnote Format Spec](/Specs/dnote/dnote-format-spec) §6.5.2 |
 | 레이아웃 — 수식 측정(유효 결과 또는 결정적 자리 표지) · 수식 segment · 줄 높이 · hit, 블록 수식 문단은 수식 한 줄 · 문단 정렬 · 줄 단위 페이지 넘김 | [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) §22 |
 | 렌더 스택 — 텍스트 렌더러가 수식 segment 를 수식 렌더러 · 자리 표지로 그림 | [Renderer Spec](/Specs/renderer/docunote-renderer-spec) |
-| 편집 엔진 — 수식 넣기 · 바꾸기 명령, 글자 크기 서식의 명령 안 재조판(FML-INV16 예외), 블록 수식 문단의 넣는 자리 · 안의 입력 · 나누기 · 경계 병합 · 범위 접합 · 문단 서식 | [Editor Spec](/Specs/editor/docunote-editor-spec) §35 · §36 |
-| 편집 화면 열기 · 복구 읽기 — 결과가 없거나 무효인 수식 채움 · 엔진 선적재(`application/formula`) | 본 문서 §2.1 · FML-INV16 |
+| 편집 엔진 — 수식 넣기 · 바꾸기(같은 표시 형식이면 내용, 다르면 인라인 ↔ 블록 전환) · 지우기 명령, 글자 크기 서식의 명령 안 재조판(FML-INV16 예외), 블록 수식 문단의 넣는 자리 · 안의 입력 · 나누기 · 경계 병합 · 범위 접합 · 문단 서식 | [Editor Spec](/Specs/editor/docunote-editor-spec) §35 · §36 |
+| 편집 화면 열기 · 복구 읽기 — 결과가 없거나 무효인 수식 채움 · 엔진 선적재(`application/formula`) | 본 문서 §2.1 · FML-INV16 | 
+| 수식 편집 패널 — 넣기 · 재편집(INSERT "수식 넣기" · 수식 box 안 손가락 tap), 미리보기 단계 조판(작업 스레드 · 최신 요청 하나 · 인터럽트 없음), 성공한 조판마다 문서 반영 · 패널 세션 되돌리기 1 단위(`application/formula` · `presentation/formula/panel`) | [Editor Spec](/Specs/editor/docunote-editor-spec) §35.7 · §10.6 · 본 문서 FML-INV16 |
 
-수식 넣기 · 고치기 UI(편집 패널) · 수식 복사 표현은 없다.
+수식 복사 표현은 없다. 문법 조각 단위 라이브 미리보기(커서가 머문 조각만 소스로 보이는 편집)는 없다 — 패널은 소스 칸 전체와 그 조판 그림을 따로 보인다.
 
 **다음은 소유 문서로 위임한다.**
 
@@ -102,7 +103,7 @@ sequenceDiagram
 
 | API | 계약 요약 | 코드 대응 |
 |---|---|---|
-| 조판 포트 `typeset(요청) → 결과` | 동기. 실패는 예외가 아니라 결과의 실패 종류로. 기다리는 중 인터럽트는 예외로 다시 던진다. 부르는 자리는 FML-INV16. 운영 소비자: 편집 엔진(글자 크기 서식) · 편집 화면 열기 채움. DI 는 typst 어댑터를 앱 수명 single 로 등록한다 | `app/src/main/java/com/starpiece/docunote/domain/formula/FormulaTypesetter.kt:FormulaTypesetter` · `app/src/main/java/com/starpiece/docunote/di/PresentationModule.kt:presentationModule` |
+| 조판 포트 `typeset(요청) → 결과` | 동기. 실패는 예외가 아니라 결과의 실패 종류로. 기다리는 중 인터럽트는 예외로 다시 던진다. 부르는 자리는 FML-INV16. 운영 소비자: 편집 엔진(글자 크기 서식) · 편집 화면 열기 채움 · 수식 편집 패널(미리보기 단계 — 인터럽트하지 않는다, §5.2). DI 는 typst 어댑터를 앱 수명 single 로 등록한다 | `app/src/main/java/com/starpiece/docunote/domain/formula/FormulaTypesetter.kt:FormulaTypesetter` · `app/src/main/java/com/starpiece/docunote/di/PresentationModule.kt:presentationModule` |
 | 조판 요청 (소스 · 표시 형식 · 반 포인트 크기) | 크기는 문자 서식과 같은 반 포인트 단위(22 = 11pt), 양수 | `app/src/main/java/com/starpiece/docunote/domain/formula/FormulaTypesetter.kt:FormulaRequest` |
 | 표시 형식 (인라인 / 블록) | 블록은 display 형식 — 큰 연산자 · 극한 · 분수 크기가 인라인과 다르다. 블록 표시 형식 수식은 수식 하나만 담은 블록 수식 문단에만 있다(Domain Model I-PA4) | `app/src/main/java/com/starpiece/docunote/domain/formula/FormulaTypesetter.kt:FormulaDisplay` |
 | 조판 결과 · 실패 종류 · 진단 | §3 FML-INV2 · FML-INV7 | `app/src/main/java/com/starpiece/docunote/domain/formula/FormulaTypesetResult.kt:FormulaTypesetResult` · `app/src/main/java/com/starpiece/docunote/domain/formula/FormulaTypesetResult.kt:FormulaFailureKind` · `app/src/main/java/com/starpiece/docunote/domain/formula/FormulaTypesetResult.kt:FormulaDiagnostic` |
@@ -125,6 +126,8 @@ sequenceDiagram
 | 선 끝 · 연결 → Paint 대응 | [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §5.6 | `app/src/main/java/com/starpiece/docunote/presentation/rendering/util/LinePaintConfigurator.kt:paintCap` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/util/LinePaintConfigurator.kt:paintJoin` |
 | 래스터 텍스트 플래그 | [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §9.1 | `app/src/main/java/com/starpiece/docunote/presentation/layout/PaintPoolRole.kt:PaintPoolRole` |
 | 선 끝 · 연결 어휘 | [Shape Spec](/Specs/shape/docunote-shape-spec) | `app/src/main/java/com/starpiece/docunote/domain/shape/model/ShapeStyle.kt:LineCap` · `app/src/main/java/com/starpiece/docunote/domain/shape/model/ShapeStyle.kt:LineJoin` |
+| 수식 편집 진입 — 반영 명령(넣기 · 교체 · 삭제) dispatch · 패널 세션 group · 새 수식 서식 · 수식 조회 | [Editor Spec](/Specs/editor/docunote-editor-spec) §13.5 · §35.7 · §10.6 | `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:dispatchFormulaEdit` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:RemoveFormula` · `app/src/main/java/com/starpiece/docunote/domain/editor/FormulaTarget.kt:FormulaTarget` |
+| 화면 dpi · 미리보기 렌더 | [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §3.2 | `app/src/main/java/com/starpiece/docunote/domain/layout/DpiConstants.kt:DpiConstants` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/FormulaRenderer.kt:FormulaRenderer` |
 | 로깅 | [Foundation Spec](/Specs/foundation/docunote-foundation-spec) | `app/src/main/java/com/starpiece/docunote/domain/common/logging/Logger.kt:Logger` |
 
 ---
@@ -150,7 +153,7 @@ sequenceDiagram
 | FML-INV13 | **무효 판정 키** — 소스 UTF-8 의 SHA-256 · 표시 형식 · 반 포인트 크기 · 폰트 digest(등록한 두 폰트 바이트를 등록 순서대로 이은 것의 SHA-256) · 엔진 판(기록용 — 엔진 판이 달라도 키로 결과를 버리지 않는다). 저장된 결과는 엔진 판을 뺀 넷이 지금 수식 · 글자 크기 · 폰트와 같을 때만 유효하다 | `app/src/main/java/com/starpiece/docunote/domain/formula/FormulaLayout.kt:FormulaLayoutKey` · `app/src/main/java/com/starpiece/docunote/domain/formula/FormulaDigests.kt:FormulaDigests` · `app/src/main/java/com/starpiece/docunote/domain/document/model/FormulaPiece.kt:validLayout` |
 | FML-INV14 | **렌더러 그리기** — §7 | `app/src/main/java/com/starpiece/docunote/presentation/formula/rendering/FormulaRendererImpl.kt:FormulaRendererImpl` |
 | FML-INV15 | (폐기 — 글자 크기 서식의 예외를 담아 FML-INV16 이 대체) | `app/src/main/java/com/starpiece/docunote/domain/formula/FormulaTypesetter.kt:FormulaTypesetter` |
-| FML-INV16 | **포트 호출 자리** — 레이아웃은 조판 포트를 부르지 않고 저장된 결과(유효할 때) 또는 결정적 자리 표지의 크기만 읽는다. 편집 명령도 부르지 않는다 — 예외는 글자 크기를 바꾸는 서식 명령 하나로, 크기가 바뀐 수식만 그 명령 안에서 동기로 다시 조판한다(조판이 글자 크기에 정확히 비례함이 확인되지 않았다). 그 밖의 조판은 명령 · 레이아웃 밖(편집 화면 열기 · 복구 읽기의 채움 — 작업 스레드)에서 끝낸다 | `app/src/main/java/com/starpiece/docunote/domain/editor/engine/Formatting.kt:retypesetResizedFormulas` · `app/src/main/java/com/starpiece/docunote/application/formula/FormulaOpenFill.kt:FormulaOpenFill` |
+| FML-INV16 | **포트 호출 자리** — 레이아웃은 조판 포트를 부르지 않고 저장된 결과(유효할 때) 또는 결정적 자리 표지의 크기만 읽는다. 편집 명령도 부르지 않는다 — 예외는 글자 크기를 바꾸는 서식 명령 하나로, 크기가 바뀐 수식만 그 명령 안에서 동기로 다시 조판한다(조판이 글자 크기에 정확히 비례함이 확인되지 않았다). 그 밖의 조판은 명령 · 레이아웃 밖(편집 화면 열기 · 복구 읽기의 채움, 수식 편집 패널의 미리보기 단계 — 둘 다 작업 스레드)에서 끝내고 명령은 끝난 결과를 받는다. 패널은 진행 중인 조판을 인터럽트하지 않는다(인터럽트는 작업자를 버린다 — §5.2) | `app/src/main/java/com/starpiece/docunote/domain/editor/engine/Formatting.kt:retypesetResizedFormulas` · `app/src/main/java/com/starpiece/docunote/application/formula/FormulaOpenFill.kt:FormulaOpenFill` · `app/src/main/java/com/starpiece/docunote/application/formula/FormulaPanelViewModel.kt:FormulaPanelViewModel` |
 
 ---
 
@@ -230,7 +233,7 @@ JNI 진입점은 넷이다 — World 생성(폰트 바이트 둘 → 핸들, 실
 - 글리프 묶음: `drawGlyphs` 한 번. 글자 크기 · 위치는 EMU → px, 색은 칠(FML-INV5), 텍스트 플래그는 본문 래스터와 같은 래스터 역할 값(글리프 위치를 정수 px 로 스냅하지 않는다).
 - 도형: 도형 원점으로 옮긴 뒤 선 · 곡선은 경로로(두께 · 선 끝 · 연결 · miter · 점선), 채운 사각형은 사각형으로 그린다. 선 끝 · 연결 대응은 도형 · 이미지 테두리와 같은 한 곳(§2.2). 점선 간격은 EMU → px 이고 개수가 홀수면 목록을 두 번 이어 짝수로 만든다(SVG · PDF 와 같은 규칙).
 - 그룹: 변환을 이어 붙이고(선형 부분은 그대로, 평행 이동만 EMU → px), clip 이 있으면 그 경로로 자른 뒤 자식을 그린다.
-- 렌더러는 상태가 없다 — 화면 · PDF · 썸네일이 같은 구현을 쓰고 매체 차이는 dpi 하나다. 렌더 호출마다 `Paint` 하나 · 글리프 위치 배열 · 경로 · 점선 효과를 새로 만든다(호출당 할당 — 텍스트 렌더러가 수식 segment 마다 부르므로 수식이 많은 문서에서는 프레임 경로 할당이 수식 수에 비례한다).
+- 렌더러는 상태가 없다 — 화면 · PDF · 썸네일 · 수식 편집 패널 미리보기가 같은 구현을 쓰고 매체 차이는 dpi 하나다(미리보기는 화면 매체로 화면 dpi 의 1.5 배 · 상한 있음). 렌더 호출마다 `Paint` 하나 · 글리프 위치 배열 · 경로 · 점선 효과를 새로 만든다(호출당 할당 — 텍스트 렌더러가 수식 segment 마다 부르므로 수식이 많은 문서에서는 프레임 경로 할당이 수식 수에 비례한다).
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/formula/rendering/FormulaRendererImpl.kt:FormulaRendererImpl` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/util/LinePaintConfigurator.kt:paintCap`
 
@@ -281,7 +284,9 @@ JNI 진입점은 넷이다 — World 생성(폰트 바이트 둘 → 핸들, 실
 | 작업자 | 엔진 World 를 소유하고 조판을 직렬로 도는 스레드 하나 | `app/src/main/java/com/starpiece/docunote/presentation/formula/TypstFormulaTypesetter.kt:TypstFormulaTypesetter` |
 | 버린 작업자 | 시간 초과 · 인터럽트로 내려놓았지만 계산이 끝날 때까지 도는 작업자(최대 1) | `app/src/main/java/com/starpiece/docunote/presentation/formula/TypstFormulaTypesetter.kt:TypstFormulaTypesetter` |
 | 막힘 | 버린 작업자가 아직 도는데 현재 작업자도 시간을 넘긴 상태 — 이후 요청은 곧바로 시간 초과 | `app/src/main/java/com/starpiece/docunote/presentation/formula/TypstFormulaTypesetter.kt:TypstFormulaTypesetter` |
-| 레코드 | 엔진이 JNI 로 돌려주는 조판 결과 바이트(§6) | `app/src/main/java/com/starpiece/docunote/presentation/formula/engine/FormulaRecordDecoder.kt:FormulaRecordDecoder` |
+| 레코드 | 엔진이 JNI 로 돌려주는 조판 결과 바이트(§6) | `app/src/main/java/com/starpiece/docunote/presentation/formula/engine/FormulaRecordDecoder.kt:FormulaRecordDecoder` | 
+| 수식 편집 패널 | 수식을 넣고 고치는 편집 위치 카드 — 위 미리보기 그림 · 아래 소스 칸, 성공한 조판마다 문서에 반영([Editor Spec](/Specs/editor/docunote-editor-spec) §35.7) | `app/src/main/java/com/starpiece/docunote/application/formula/FormulaPanelViewModel.kt:FormulaPanelViewModel` |
+| 미리보기 단계 조판 | 패널이 소스 · 표시 형식이 바뀔 때마다 작업 스레드에서 도는 조판 — 대기는 최신 요청 하나, 진행 중 조판은 인터럽트하지 않고 끝까지 기다리며 지금 입력과 다른 요청의 결과는 쓰지 않는다 | `app/src/main/java/com/starpiece/docunote/application/formula/FormulaPanelViewModel.kt:FormulaPanelViewModel` |
 
 ---
 
@@ -298,7 +303,10 @@ JNI 진입점은 넷이다 — World 생성(폰트 바이트 둘 → 핸들, 실
 | [ADR-0285](/Decisions/ADR-0285-수식조판의시간제한은기다림을끊고계산중인작업자를버려교체하며버린작업자는하나까지둔다) | 수식 조판의 시간 제한은 기다림을 끊고 계산 중인 작업자를 버려 교체하며 버린 작업자는 하나까지 둔다 | §3 FML-INV8 · §5 |
 | [ADR-0286](/Decisions/ADR-0286-수식조각은Run의선택키로싣고형식을41로올린다) | 수식 조각은 Run 의 선택 키로 싣고 형식을 4.1 로 올린다 | §1.2 결선 현황(`.dnote` 저장) |
 | [ADR-0287](/Decisions/ADR-0287-결과가없거나무효인수식은편집화면열기에서만채우고다음편집저장에싣는다) | 결과가 없거나 무효인 수식은 편집 화면 열기에서만 채우고 다음 편집 저장에 싣는다 | §2.1 열기 채움 · §3 FML-INV16 |
-| [ADR-0288](/Decisions/ADR-0288-블록수식문단은커서자리에넣고안의입력은이웃새문단으로보내며경계병합은빈쪽만지우고서식은넣은자리서식에서가운데정렬로둔다) | 블록 수식 문단은 커서 자리에서 나눠 넣고 그 안에서 친 글자는 이웃 새 문단으로 보낸다 | §1.2 결선 현황(블록 수식 문단의 편집 규칙 — 계약은 Editor Spec §36) |
+| [ADR-0288](/Decisions/ADR-0288-블록수식문단은커서자리에넣고안의입력은이웃새문단으로보내며경계병합은빈쪽만지우고서식은넣은자리서식에서가운데정렬로둔다) | 블록 수식 문단은 커서 자리에서 나눠 넣고 그 안에서 친 글자는 이웃 새 문단으로 보낸다 | §1.2 결선 현황(블록 수식 문단의 편집 규칙 — 계약은 Editor Spec §36) | 
+| [ADR-0289](/Decisions/ADR-0289-수식편집패널은성공한조판마다문서에반영하고패널세션을되돌리기한단위로묶는다) | 수식 편집 패널은 성공한 조판마다 문서에 반영하고 패널 세션을 되돌리기 한 단위로 묶는다 | §1.2 결선 현황(수식 편집 패널) · §3 FML-INV16(미리보기 단계) · §9 |
+| [ADR-0290](/Decisions/ADR-0290-수식box안손가락tap은caret을놓지않고그수식의편집패널을연다) | 수식 box 안 손가락 tap 은 caret 을 놓지 않고 그 수식의 편집 패널을 연다 | §1.2 결선 현황(패널 진입) |
+| [ADR-0291](/Decisions/ADR-0291-수식편집패널이앱안에서닫히면연시점에켜져있던문서입력세션을다시켠다) | 수식 편집 패널이 앱 안에서 닫히면 연 시점에 켜져 있던 문서 입력 세션을 다시 켠다 | §1.2 결선 현황(계약은 Editor Spec §18.8) |
 
 ---
 
@@ -314,7 +322,9 @@ JNI 진입점은 넷이다 — World 생성(폰트 바이트 둘 → 핸들, 실
 | 폰트 정체 포트 · digest 산식 | `app/src/main/java/com/starpiece/docunote/domain/formula/FormulaFontIdentity.kt` · `app/src/main/java/com/starpiece/docunote/domain/formula/FormulaDigests.kt` |
 | 엔진 없는 조판기(편집 엔진 생성자 기본값) | `app/src/main/java/com/starpiece/docunote/domain/formula/UnavailableFormulaTypesetter.kt` |
 | 문서 단위 결과 채움 · 재조판 | `app/src/main/java/com/starpiece/docunote/domain/document/FormulaLayoutFill.kt` |
-| 편집 화면 열기 채움 · 엔진 선적재 | `app/src/main/java/com/starpiece/docunote/application/formula/FormulaOpenFill.kt` |
+| 편집 화면 열기 채움 · 엔진 선적재 | `app/src/main/java/com/starpiece/docunote/application/formula/FormulaOpenFill.kt` | 
+| 수식 편집 패널 보유자 · 상태 | `app/src/main/java/com/starpiece/docunote/application/formula/FormulaPanelViewModel.kt` · `app/src/main/java/com/starpiece/docunote/application/formula/FormulaPanelState.kt` |
+| 수식 편집 패널 카드 · 창 호스트 | `app/src/main/java/com/starpiece/docunote/presentation/formula/panel/FormulaPanelCard.kt` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/FormulaPanelHost.kt` |
 | JNI 선언 · 적재 | `app/src/main/java/com/starpiece/docunote/presentation/formula/engine/TypstNative.kt` |
 | 엔진 seam | `app/src/main/java/com/starpiece/docunote/presentation/formula/engine/FormulaEngineBinding.kt` |
 | 레코드 해독 | `app/src/main/java/com/starpiece/docunote/presentation/formula/engine/FormulaRecordDecoder.kt` |
