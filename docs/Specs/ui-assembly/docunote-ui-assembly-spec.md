@@ -628,6 +628,7 @@ Editor destination 은 편집 진입 호스트 하나로 들어온다. 호스트
 | 되돌리기 가용 | 편집 ViewModel 의 되돌리기 · 다시 실행 가용 상태를 구독해 앱 바에 하향한다 | — |
 | PDF 내보내기 | 문서 선택기(생성, PDF MIME)로 저장 위치를 받으면 그 시점의 편집 문서와 편집 ViewModel 이 넘긴 원본 저장소 보유(`shareBodies`)를 SAF 결선 컴포넌트의 `exportDocumentPdf` 에 넘긴다(§8). 내보내기는 앱 수명 실행기에서 돌아 화면을 떠나도 끝까지 가고, 결과는 앱 수준 알림으로 뜬다(UI-INV12 · §18.3). 보유는 내보내기가 끝나면 결선 컴포넌트가 닫는다 — 위로 이동으로 편집 ViewModel 이 정리돼 제 보유를 닫아도 이 보유가 열린 컨테이너를 붙들어 원본을 읽는다([Storage Spec](/Specs/storage/docunote-storage-spec) INV-ST13). 문서와 보유는 같은 Main 콜백에서 함께 얻어 한 쌍이 어긋나지 않는다. 제안 파일명은 표시명을 `sanitizeForFileName` 으로 정리한 뒤 `.pdf` 를 붙이고, 선택기를 열 때 대기 칸에 두었다가 결과가 오면 먼저 비운다(선택을 취소해도 비워진다). 출력 대상은 선택기가 새로 만든 문서이거나 사용자가 저장 화면에서 골라 "바꾸기" 한 기존 PDF 이며, 출력 스트림은 `openExportOutputStream`(잘라 내기 모드)으로 연다. 실패하면 대상 문서를 처분한다(§8). 대기 칸이 비어 있으면(재생성 등) 이름 충돌을 판별하지 않고 완료 문면이다 | [Export Spec](/Specs/export/docunote-export-spec) §2.1 · §5 |
 | 클립보드 host | `LocalTextClipboardHost` 를 읽어 다섯 동작을 편집 ViewModel 과 묶은 콜백으로 Editor 화면에 넘긴다(§4.5 · UI-INV6) | [Editor Spec](/Specs/editor/docunote-editor-spec) §24.4 |
+| 수식 편집 패널 열림 → 콘텐츠 인셋 고정 | Editor 화면이 올리는 패널 열림 여부(닫힘 처분 중도 열림)를 받아, 열리는 순간 적용 중인 콘텐츠 인셋 하단을 구독 없이 한 번 읽어 고정하고(닫힌 뒤 해제 전 다시 열리면 고정값을 이어 쓴다), 닫힌 뒤 활동 창 IME 하단이 고정값 이하가 되면 푼다(§10.3) | [ADR-0292](/Decisions/ADR-0292-수식편집패널이열린동안편집화면크기를연순간그대로고정해키보드로줄지않게한다) |
 | 편집 창 focus 진입 | focus 진입 홀더(IME 기본 focus 소유자 요청자 · 편집형 양보 카운터)를 만들어 앱 바와 Editor 화면을 감싸는 Scaffold 에 진입 리다이렉트를 걸고, 같은 홀더를 Editor 화면에 기본값 없이 넘긴다 — Compose focus 가 빈 상태의 첫 진입이 양보가 없으면 IME 기본 소유자로, 양보가 있으면 취소된다 | [Editor Spec](/Specs/editor/docunote-editor-spec) §18.1 |
 | 최근 사용 색 | 앱 수명 보유자의 목록을 수명 인지 수집해 Editor 화면에 내리고, 기록 콜백으로 보유자의 기록 진입을 넘긴다 | [Editor Spec](/Specs/editor/docunote-editor-spec) §29.6 |
 | 뷰포트 앵커 | 로드 결과의 앵커를 Editor 화면에 초기 배치 입력(`initialViewportAnchor`)으로 내리고, 콘텐츠 캔버스의 이탈 캡처 판정 통지(`onViewportAnchorCaptured` — 앵커면 기록, 없음이면 지움, 유지 판정은 통지가 없다)를 항목 id 와 함께 뷰포트 앵커 보유자의 `record` 로 넘긴다. Editor 화면은 두 값을 기본값 없이 받아 콘텐츠 캔버스(`restoreAnchor` · `onViewportAnchorCaptured`)로 그대로 중계할 뿐 상태를 보유하지 않는다. 문서 편집 명령이 아니다 — `dispatch` 를 거치지 않으며 Undo 이력 · 자동 저장 변경 판정과 무관하다 | [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §24 · [Library Spec](/Specs/library/docunote-library-spec) §15 |
@@ -676,6 +677,7 @@ Editor 화면의 편집 세션 부품 조립(`rememberEditorSessionParts`)이 �
 ### 10.3 창 인셋 [계약]
 
 - 호스트 Scaffold 의 콘텐츠 인셋은 Scaffold 기본 인셋(시스템 바)과 IME 인셋의 union(변마다 최댓값)이다 — 소프트 키보드가 뜨면 편집 화면 전체가 그 위로 줄어든다. 합이 아니라 union 이어서 IME 뒤에 가려진 내비게이션 바 여백이 이중으로 더해지지 않는다.
+- 예외 — 수식 편집 패널이 열린 동안은 콘텐츠 인셋 하단을 연 순간 적용 중이던 값으로 고정한다(기본 인셋 ∪ 그 하단). 편집 화면이 키보드로 줄거나 펴지지 않아 문서와 열 때 정한 카드 앵커가 함께 머문다. 패널이 닫힌 뒤 활동 창 IME 하단이 고정값 이하로 내려오면 푼다 — 열 때 키보드가 없었으면 패널 키보드가 다 내려간 다음에, 열 때 키보드가 있었으면 닫히자마자 풀린다. 고정 · 해제는 호스트 지역 상태이고 편집 화면이 패널 열림 여부를 콜백으로 올린다(§9.5, [ADR-0292](/Decisions/ADR-0292-수식편집패널이열린동안편집화면크기를연순간그대로고정해키보드로줄지않게한다)). 아래 IME 축소량도 같은 콘텐츠 인셋에서 파생하므로 고정 동안 "고정값 − 기본 하단" 이다.
 - 호스트는 받은 콘텐츠 여백을 Editor 화면 modifier 에 적용하면서 네 변을 소비한 것으로 신고한다. Editor 화면 아래에는 창 인셋을 여백으로 더하는 노드가 없다 — 소비 신고는 하류에 그런 노드가 생겨도 같은 인셋을 다시 계상하지 않게 하는 경계이고, 인셋 단일 계상 가드 테스트가 콘텐츠 원점의 기하로 감시한다. 명령 결과 Snackbar host 는 Editor 화면 루트 Box 의 하단 중앙에 놓인다.
 - IME 로 인한 추가 축소량(콘텐츠 인셋 하단 − 기본 인셋 하단)은 값이 아니라 지연 람다로 콘텐츠 캔버스까지 하향한다. 캔버스는 viewport 크기 변경 콜백 안에서 이 람다를 불러 IME 표출 이전 높이를 초기 배치 기준 크기로 삼는다(§15.2, [ADR-0079](/Decisions/ADR-0079-초기배치기준높이의IME인셋이전측정높이채택)) — 같은 layout 프레임의 인셋 값을 읽으므로 프레임 어긋남이 없다.
 
@@ -710,7 +712,8 @@ Editor 화면의 편집 세션 부품 조립(`rememberEditorSessionParts`)이 �
 | 〃 | 편집 진입 호스트(편집 콘텐츠) | PDF 내보내기 대기 칸 — 선택기를 열 때 둔 제안 파일명(§9.5) | 리셋 — 재생성 뒤 도착한 선택기 결과는 이름 충돌 판별 없이 완료 문면으로 알린다 |
 | 〃 | 콘텐츠 캔버스 | viewport 크기 · 초기 배치 기준 크기 · 선택 드래그 진행 | 리셋 |
 | 〃 | 콘텐츠 캔버스 — 뷰포트 중재기(캔버스 수명) | 뷰포트 변환 · 사용자 변형 래치 · 되돌림 강조 · 포인터 배치 마크 · 축 전환 추종 억제 표지 · 직전 처리 입력 | 리셋 |
-| 〃 | Editor 화면 | 수식 패널 닫힘 뒤 세션 재개 대기 표지(§13.3) | 리셋 |
+| 〃 | Editor 화면 — IME 세션 상태기계 | 수식 패널 닫힘 뒤 세션 재개 대기 · 마지막으로 관측한 활동 창 키보드 가시성 · 활동 창 focus · 처분한 양보(§13.3) | 리셋 |
+| 〃 | 편집 진입 호스트 | 수식 편집 패널 열림 · 콘텐츠 인셋 하단 고정값(§10.3) | 리셋 |
 | 〃 | 콘텐츠 캔버스 — 문서별 뷰포트 상태(문서 id 를 키로 새로 만든다) | 적용 페이지 배열 축(유효 축으로 시작 — §15.2 방향 전환 writer 가 바꾼다) · 커서 추종 arming · 초기 배치 commit 기록 · 재-clamp 기준 | 리셋 |
 | 〃 | 입력 어댑터 | tap 사슬 — 포인터 입력 코루틴의 지역 상태라 입력 키가 바뀌어도 리셋된다 | 리셋 |
 | Koin 편집 스코프 | 편집 진입 호스트 | 스코프 공유 의존(렌더 스택 조립 산출 — 재-layout 문서 · LayoutEngine · 렌더 파이프라인 · 도형 · 이미지 렌더러 — 와 좌표 해석기) | 새 스코프 |
@@ -851,7 +854,7 @@ IME 세션 활성 상태는 Editor 화면이 기억하는 IME 세션 상태기�
 |---|---|---|
 | 페이지 안 텍스트 tap | 활성 | 캔버스의 tap 통지 콜백 — 활성화 · 소프트 키보드 표출 요청 · 버퍼 초기화 |
 | long-press · 다중 tap 단위 선택 | 활성 | 캔버스의 텍스트 선택 dispatch 완료 콜백 — 버퍼 초기화 · 활성화 |
-| 수식 편집 패널 닫힘 | 활성 | 패널 보유자의 닫힘 완료 사건이 세션 재개를 요청하면 재개 대기 표지를 세우고, 세션 효과 열 **뒤에** 선언한 관측 효과가 (표지, 양보 카운터)를 보아 양보가 0 이면 표지를 내리고 활성화 · 소프트 키보드 표출 요청 · 버퍼 초기화한다(양보 해제의 선택 접기가 먼저 끝난다). 표지는 `ON_PAUSE` 에서 내린다 — 앱 전환은 세션을 되살리지 않는다([Editor Spec](/Specs/editor/docunote-editor-spec) §18.8 · [ADR-0291](/Decisions/ADR-0291-수식편집패널이앱안에서닫히면연시점에켜져있던문서입력세션을다시켠다)) |
+| 수식 편집 패널 닫힘 | 활성 | 패널 보유자의 닫힘 완료 사건을 화면이 상태기계의 `onFormulaPanelClosed` 로 전한다 — 재개 요청이면 재개 대기를 세우고 아니면 남은 대기를 내린다. 켜는 판정은 상태기계 안 한 술어(대기 ∧ 양보 해제 처분 완료 ∧ 활동 창 focus ∧ 활동 창 키보드 내려감)이고, 효과 열의 세 관측(키보드 가시성 수집 — 하강 처리 직후 · 양보 관측 — 선택 접기 직후 · 활동 창 focus 수집)이 각자 처분 뒤 같은 호출에서 판정한다. 그래서 패널 창 제거의 키보드 하강은 언제나 재개보다 먼저 처리된다. 켰으면 효과 열 콜백이 소프트 키보드 표출 요청 · 버퍼 초기화를 한다. 대기는 켬 · `ON_PAUSE` · 다른 트리거의 활성 · 재개 요청이 아닌 닫힘에서 내린다 — 앱 전환은 세션을 되살리지 않는다([Editor Spec](/Specs/editor/docunote-editor-spec) §18.8 · [ADR-0291](/Decisions/ADR-0291-수식편집패널이앱안에서닫히면연시점에켜져있던문서입력세션을다시켠다)) |
 | 도형 도구 선택 | 비활성 | 도형 도구 허브(§12.2) |
 | 페이지 밖 tap | 비활성 | 캔버스의 페이지 밖 tap 콜백 |
 | element 선택 · 조작 release | 비활성 | (선택 있음 · 조작 없음) 관측 효과 |
@@ -947,7 +950,7 @@ IME 세션 활성 상태는 Editor 화면이 기억하는 IME 세션 상태기�
 
 두 메뉴는 focus 를 갖지 않는 공용 Popup 골격을 공유하고([Editor Spec](/Specs/editor/docunote-editor-spec) §18.7 · [ADR-0078](/Decisions/ADR-0078-컨텍스트메뉴Popup의nonfocusable전역규약)), 밖 tap 으로 스스로 닫히는 것은 element 메뉴뿐이다. 표출 조건 가운데 신호 유무 · 입력 모드 · 항목 · 선택 드래그는 캔버스 본문이 판정하고, 기하 대조 · anchor 해상 · 뷰포트 교차(텍스트 메뉴)는 메뉴마다 자기 재구성 스코프(메뉴 host)에서 판정 · 산출한다 — 선택 element 값 · 배율 · 변환을 그 스코프에서 읽어, 텍스트 메뉴가 열린 채 pan · pinch 해도 캔버스 본문이 다시 구성되지 않는다(UI-INV9). host 는 레이아웃 노드를 만들지 않으므로 Popup 의 기준 노드는 캔버스의 viewport Box 그대로다. 항목 · 활성 · 소거의 계약은 [Editor Spec](/Specs/editor/docunote-editor-spec) §24.4 · §24.5 · §28.3 이 규정한다.
 
-수식 편집 패널 창은 이 표의 메뉴가 아니지만 콘텐츠 캔버스가 띄운다 — 캔버스가 패널 상태의 앵커(새 수식은 열 때 커서, 재편집은 그 수식 자리)로 텍스트 메뉴와 같은 page-local anchor 산출과 `pageLocalEmuToScreenPx` 정변환을 거쳐 편집 위치 사각형을 얻고, 그 사각형 아래에 카드를 붙인다(넘치면 위로 뒤집는다). 앵커 사각형은 패널 상태의 앵커가 바뀔 때(열 때)만 다시 구하고, 구하지 못하면 창을 띄우지 않는다(패널 상태는 열린 채다). 창은 색상 팔레트 모달 창과 같은 골격(§18.4)이다.
+수식 편집 패널 창은 이 표의 메뉴가 아니지만 콘텐츠 캔버스가 띄운다 — 캔버스가 패널 상태의 앵커(새 수식은 열 때 커서, 재편집은 그 수식 자리)로 텍스트 메뉴와 같은 page-local anchor 산출과 `pageLocalEmuToScreenPx` 정변환을 거쳐 편집 위치 사각형을 얻고, 그 사각형 아래에 카드를 붙인다(넘치면 위로 뒤집되, 뒤집은 아랫변인 사각형 윗변도 키보드 윗변 한계 안일 때만 — 아니면 아랫변을 그 한계에 맞춘다). 앵커 사각형은 패널 상태의 앵커가 바뀔 때(열 때)만 다시 구하고, 구하지 못하면 창을 띄우지 않는다(패널 상태는 열린 채다). 창은 색상 팔레트 모달 창과 같은 골격(§18.4)이다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:SelectedElementContextMenuHost` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:TextContextMenuHost` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/components/SelectedElementContextMenu.kt:SelectedElementContextMenu` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/components/TextContextMenu.kt:TextContextMenu` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/components/AnchoredContextMenuPopup.kt:AnchoredContextMenuPopup` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/TextContextMenuActions.kt:resolveRenderedTextContextMenuRequest` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/SelectedElementMenuAnchor.kt:selectedElementMenuAnchors` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/TextContextMenuAnchor.kt:textContextMenuAnchors` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:pageLocalEmuToScreenPx`
 
@@ -1327,6 +1330,7 @@ dp 규격 값의 정본은 `ElementHandleMetrics` · `SelectionHandleMetrics` �
 | [ADR-0289](/Decisions/ADR-0289-수식편집패널은성공한조판마다문서에반영하고패널세션을되돌리기한단위로묶는다) | 수식 편집 패널은 성공한 조판마다 문서에 반영하고 패널 세션을 되돌리기 한 단위로 묶는다 | UI-INV1 의 수식 편집 진입 · §11.1 패널 보유자 행 · §15.2 패널 열림 추종 키 · §18.4 패널 행 · §14.4 패널 앵커 |
 | [ADR-0290](/Decisions/ADR-0290-수식box안손가락tap은caret을놓지않고그수식의편집패널을연다) | 수식 box 안 손가락 tap 은 caret 을 놓지 않고 그 수식의 편집 패널을 연다 | §18.4 패널 행의 여는 자리 · §14.4 |
 | [ADR-0291](/Decisions/ADR-0291-수식편집패널이앱안에서닫히면연시점에켜져있던문서입력세션을다시켠다) | 수식 편집 패널이 앱 안에서 닫히면 연 시점에 켜져 있던 문서 입력 세션을 다시 켠다 | §13.3 패널 닫힘 트리거 행 · §11.1 재개 대기 표지 |
+| [ADR-0292](/Decisions/ADR-0292-수식편집패널이열린동안편집화면크기를연순간그대로고정해키보드로줄지않게한다) | 수식 편집 패널이 열린 동안 편집 화면 크기를 연 순간 그대로 고정해 키보드로 줄지 않게 한다 | §10.3 예외 · §9.5 패널 열림 → 콘텐츠 인셋 고정 행 · §11.1 호스트 지역 상태 행 |
 
 ---
 
