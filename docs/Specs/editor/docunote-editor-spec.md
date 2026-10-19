@@ -2676,6 +2676,7 @@ selection 이 흐름(PermanentPage) 경계를 넘을 수 있는지는 정책 설
 | Editor 구현체 (파사드 — 진입과 Undo 기록 · 명령 분기 · Undo 그룹 위임 · 재바인딩) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt` |
 | 편집 엔진 협력 객체 (텍스트 편집 · 선택 · 선택 대체 · 커서 이동 · 서식 · overlay · 페이지 구조 · Undo 이력) · 공용 단위(결과 조립 · 문서 복사 · 문단 Run 수술 · 흐름 범위 삭제 · 격상 커서 재사상 · 문서 가장자리 커서) · 명령 속성(`EditorCommand.traits()` — §10.2) | `app/src/main/java/com/starpiece/docunote/domain/editor/engine/` |
 | EditorCommand sealed interface | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt` |
+| 블록 수식 문단 편집 (판정 · 넣는 자리 · 안의 입력 · 나누기 · 경계 병합 · 범위 접합 — §36) | `app/src/main/java/com/starpiece/docunote/domain/editor/engine/BlockFormulaParagraphs.kt` · `app/src/main/java/com/starpiece/docunote/domain/editor/engine/TextEditing.kt` · `app/src/main/java/com/starpiece/docunote/domain/editor/engine/FlowRangeDeletion.kt` · `app/src/main/java/com/starpiece/docunote/domain/document/model/Paragraph.kt` |
 | 인라인 수식 편집 (넣기 · 교체 · 서식 · 크기 재조판 — §35) | `app/src/main/java/com/starpiece/docunote/domain/editor/engine/TextEditing.kt` · `app/src/main/java/com/starpiece/docunote/domain/editor/engine/ParagraphRunEdits.kt` · `app/src/main/java/com/starpiece/docunote/domain/editor/engine/Formatting.kt` · `app/src/main/java/com/starpiece/docunote/domain/editor/TextFormatPatch.kt` |
 | Cursor 모델 | `app/src/main/java/com/starpiece/docunote/domain/editor/Cursor.kt` |
 | Selection 모델 | `app/src/main/java/com/starpiece/docunote/domain/editor/Selection.kt` |
@@ -3441,6 +3442,7 @@ carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단�
 | 조합 구간 표지 | 조합 중인 글자(조합 구간이 판정으로 확인된 모델의 커서 앞 N자) 아래 줄 박스 아래 끝에 caret 과 같은 색 · 두께로 긋는 화면 전용 밑줄. 조합 중 서식 변경이 서식을 입히는 글자와 같은 글자를 가리키고, 판정이 서지 않으면 그리지 않는다. 문서 · 매체 출력에는 없다(§32 I-EE13) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ComposingUnderlineLayer.kt:ComposingUnderlineLayer` |
 | 회전 스냅 | 도형 · 이미지 회전 중 화면상 각도(고유 축 + 저장 회전)가 목표(0 · 90 · 180 · 270°)와 허용각 이하로 떨어져 있으면 그 목표로 붙는 것. 설정을 끄거나 그 프레임에 Shift 를 누르고 있으면 붙지 않는다(§34) | `app/src/main/java/com/starpiece/docunote/domain/layout/RotationSnap.kt:snappedRotation` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:rotationSnapActive` |
 | 원본 구성 | 상주 계획이 보는 문서의 모양 — 페이지 id 순서와 페이지별 원본 키 집합. 텍스트 · 서식만 바뀐 문서는 같은 원본 구성이라 다시 계획하지 않는다(§33.1) | `app/src/main/java/com/starpiece/docunote/application/residency/BodyLayout.kt:BodyLayout` |
+| 이웃 서식 | 블록 수식 문단에서 갈라져 나왔거나 수식을 잃어 블록이 아니게 된 문단이 받는 문단 서식 — 같은 흐름 안에서 앞쪽으로 가장 가까운 블록 수식 문단이 아닌 문단의 서식, 없으면 뒤쪽, 둘 다 없으면 기본 서식(§36.2) | `app/src/main/java/com/starpiece/docunote/domain/editor/engine/BlockFormulaParagraphs.kt:neighborFormat` |
 
 컨텍스트 횡단 용어의 정의는 [Overview](/Overview) 가 소유하며 여기서 중복 정의하지 않는다.
 
@@ -4556,7 +4558,7 @@ ViewModel 이 해제되면(`onCleared`) 설치된 저장소의 보유를 닫고 
 | `c == L` | `[P, 새 블록]` |
 | 그 밖 | `P` 를 `c` 에서 나눠 그 사이에 새 블록(오른쪽은 새 id) |
 
-커서는 블록 수식 문단의 수식 뒤(offset 1) · Upstream 이다. 비-collapsed 선택이면 선택 대체 프롤로그(§4.1.4)가 범위를 지운 뒤 접합점에서 위 규칙으로 넣는다. 넣는 UI(편집 패널)는 없다 — 명령은 단위 테스트 · 시험 문서로만 쓰인다.
+커서는 블록 수식 문단의 수식 뒤(offset 1) · Upstream 이다. 비-collapsed 선택이면 선택 대체 프롤로그(§4.1.4)가 범위를 지운 뒤 접합점에서 위 규칙으로 넣는다. 넣는 UI(편집 패널)는 없다 — 지금 이 명령을 부르는 것은 단위 테스트뿐이다.
 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/editor/engine/TextEditing.kt:insertFormula` · `app/src/main/java/com/starpiece/docunote/domain/editor/engine/CommandTraits.kt:traits`
 

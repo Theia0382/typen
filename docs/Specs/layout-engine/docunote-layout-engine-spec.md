@@ -120,7 +120,7 @@ interface ITextMeasurement {
      */
     fun breakText(format: TextFormat, text: String, start: Int, end: Int, maxWidthEmu: Long): Int
 
-    /** 인라인 수식 Run 의 상자 (advance · ascent · descent · 유효 결과) — 엔진을 부르지 않는다 (§22). */
+    /** 수식 Run 의 상자 (advance · ascent · descent · 유효 결과) — 엔진을 부르지 않는다 (§22). */
     fun measureFormula(run: Run): FormulaBox
 }
 ```
@@ -254,7 +254,7 @@ fun calculateLineLayout(paragraph: Paragraph, contentWidthEmu: Long): ParagraphL
 
 | 필드 | 산출 |
 |---|---|
-| `lineHeight` | `max(getTextHeight(format))` 에 `lineSpacing` 배수 적용. segment 가 없어 max 가 0 이면 기본 line 높이 (`LayoutConstants.DEFAULT_LINE_HEIGHT_PT` 의 EMU 환산). 인라인 수식이 든 줄은 §22.2 `I-LE4` |
+| `lineHeight` | `max(getTextHeight(format))` 에 `lineSpacing` 배수 적용. segment 가 없어 max 가 0 이면 기본 line 높이 (`LayoutConstants.DEFAULT_LINE_HEIGHT_PT` 의 EMU 환산). 수식이 든 줄은 §22.2 `I-LE4` |
 | `baselineOffset` | `max(getBaselineOffset(format))` + `leading`. max 가 0 이면 기본 높이 × `LayoutConstants.BASELINE_OFFSET_RATIO` + `leading` — 줄 간격으로 늘어난 공간만큼 baseline 을 내려 글자를 줄 박스 아래쪽에 붙인다 |
 | `leading` | `max(0, lineHeight − rawLineHeight)` — rawLineHeight 는 배수 적용 전 높이(위 `lineHeight` 행의 max 또는 기본 높이). 줄 간격 배수로 늘어난 공간이며 줄 박스 **위쪽**에 둔다. 배수가 1.0 이하이면 0 (빈 paragraph 도 같은 산식) |
 | `width` | segment 폭 합계 (`segments.sumOf { it.widthEMU }`) — 강제 1문자 line 에서는 `contentWidthEmu` 를 넘을 수 있다 (위 "강제 1문자 line 의 `width` 계약") |
@@ -1166,7 +1166,7 @@ Editor 의 일반적인 호출 패턴 (참고용):
 | 트리거 | 무효화 대상 |
 |--------|------------|
 | `paragraph.runs` 변경 (텍스트 입력 / 삭제) | 해당 paragraphId 캐시 |
-| 인라인 수식의 소스 · 표시 형식 · 저장 결과 키 변경 (수식 자리는 모두 같은 대체 문자라 텍스트로는 가르지 못한다 — 키의 `contentHash` 입력, §22) | 해당 paragraphId 캐시 |
+| 수식의 소스 · 표시 형식 · 저장 결과 키 변경 (수식 자리는 모두 같은 대체 문자라 텍스트로는 가르지 못한다 — 키의 `contentHash` 입력, §22) | 해당 paragraphId 캐시 |
 | `paragraph.format` 변경 (alignment / lineSpacing / indent / fontSize 등) | 해당 paragraphId 캐시 |
 | `pageSettings` 변경 (margins / pageSize) → contentWidthEmu 변경 | 해당 PermanentPage 의 모든 paragraph 캐시 |
 | 측정 정준 DPI 상수 또는 폰트 자산 변경 = 전 문서 줄바꿈 변경 (`ITextMeasurement` 스택 재구성 사건) | 전체 캐시 |
@@ -1688,7 +1688,7 @@ interface ILineBreaker {
 | staged Document | atomic 연산이 함수 local 에 빌드하는 후보 `Document`. 검증을 통과할 때만 반환되며, 실패 시 입력 Document 가 그대로 남는다 (§7.2) | `app/src/main/java/com/starpiece/docunote/domain/layout/engine/PagePromotion.kt:promote` |
 | lineLayout | 한 paragraph 의 줄 분할 결과 (`lines` + `totalHeight`) — 줄마다 높이 · `leading`(§3.2.1)과 가로 배치(`startX` · `justifyGap` · `justifyUnitStarts`, §3.2.2)를 싣는다. 강제 1문자 line 의 `width` 는 `contentWidthEmu` 를 넘을 수 있다 (§3.2.1) | `app/src/main/java/com/starpiece/docunote/domain/layout/model/ParagraphLineLayout.kt:ParagraphLineLayout` · `app/src/main/java/com/starpiece/docunote/domain/layout/model/ParagraphLineLayout.kt:LineInfo` |
 | segment | 한 줄 안의 Run 조각. Run 이 줄 경계에서 분할될 수 있으므로 `(run, startOffset, endOffset, widthEMU)` 로 표현한다 | `app/src/main/java/com/starpiece/docunote/domain/layout/model/ParagraphLineLayout.kt:LineSegment` |
-| 수식 상자 | 인라인 수식 segment 의 폭(advance) · baseline 위(ascent) · 아래(descent) — 유효한 저장 결과면 그 크기, 아니면 자리 표지 크기(§22) | `app/src/main/java/com/starpiece/docunote/domain/layout/model/FormulaBox.kt:FormulaBox` |
+| 수식 상자 | 수식 segment 의 폭(advance) · baseline 위(ascent) · 아래(descent) — 유효한 저장 결과면 그 크기, 아니면 자리 표지 크기(§22) | `app/src/main/java/com/starpiece/docunote/domain/layout/model/FormulaBox.kt:FormulaBox` |
 | 자리 표지 | 결과가 없거나 무효인 수식의 대체 표시 — `"$" + 공백을 접은 소스(32 코드 포인트까지, 넘으면 "…") + "$"` 를 그 수식 글자 크기의 기본 서식으로 잰 텍스트(§22) | `app/src/main/java/com/starpiece/docunote/domain/layout/FormulaBoxes.kt:placeholderText` |
 | boundary metric | PageId 별 캐시 값 — 산출 원본 flow 참조로 자기 검증 (§12.3) | `app/src/main/java/com/starpiece/docunote/domain/layout/model/PageBoundaryMetric.kt:PageBoundaryMetric` |
 | 페이지 표시 슬라이스 | 한 Page 가 표시하는 텍스트의 문단별 line 범위·배치 Y·부분 높이 — 렌더 / hit-test / caret·selection 이 공유하는 단일 생산자의 반환값 (§13.5) | `app/src/main/java/com/starpiece/docunote/domain/layout/model/PageTextSlice.kt:PageTextSlice` |
@@ -1921,6 +1921,6 @@ baselineOffset = top + leading
 
 - 수식 Run 하나라 줄 하나 · 수식 segment 하나다. 줄 높이는 §22.2 (수식 ascent · descent 반영, 줄 간격 배수는 raw 높이에 곱한다).
 - 가로 자리는 문단 정렬이다(§3.2.2 — 블록 수식 문단을 만들 때 가운데 정렬, [editor Spec](/Specs/editor/docunote-editor-spec) §36.2). 본문보다 넓은 블록 수식은 slack 이 0 으로 접혀 들여쓰기 위치에서 시작해 오른쪽으로 넘치고(줄이거나 자르지 않는다), 그림은 페이지 경계에서 잘린다(렌더 clip — [Renderer Spec](/Specs/renderer/docunote-renderer-spec)).
-- 페이지 fit 은 줄 단위라(§3.4) 남은 높이가 그 줄보다 작으면 블록 수식 문단이 통째로 다음 페이지로 간다. 본문 높이보다 높은 블록 수식은 강제 1줄 배치(§3.4 퇴화 구성)로 그 페이지에 놓이고 아래로 넘친다.
+- 페이지 fit 은 줄 단위라(§3.4) 남은 높이가 그 줄보다 작으면 블록 수식 문단이 통째로 다음 페이지로 간다. 본문 높이보다 높은 블록 수식은 놓이는 페이지(앞에 줄이 있으면 다음 페이지)의 첫 줄로 강제 배치되어(§3.4 퇴화 구성) contentArea 아래로 넘치고, 페이지 경계 밖만 잘린다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/layout/AndroidLineBreaker.kt:AndroidLineBreaker` · `app/src/main/java/com/starpiece/docunote/domain/layout/engine/LineHorizontalPlacement.kt:LineHorizontalPlacement`

@@ -403,6 +403,21 @@ class BlockFormulaEditingTest {
     }
 
     @Test
+    fun `블록 수식 문단과 다음 문단 사이의 경계만 덮은 선택을 지우면 내용은 그대로이고 커서는 다음 문단 머리다`() {
+        val b = block()
+        val tail = paragraph("뒤")
+        val selection = Selection(Cursor(b.id, 1), Cursor(tail.id, 0))
+
+        val result = engine().execute(documentOf(b, tail), selection.focus, selection, EditorCommand.DeleteSelection)
+
+        assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
+        assertThat(result.document.shapes())
+            .containsExactly(listOf(FC to FormulaDisplay.BLOCK), listOf("뒤" to null)).inOrder()
+        assertThat(result.document.paragraphs().map { it.id }).containsExactly(b.id, tail.id).inOrder()
+        assertThat(result.cursor).isEqualTo(Cursor(tail.id, 0))
+    }
+
+    @Test
     fun `수식 뒤에서 시작한 선택 위에서 친 글자는 뒤 잔여와 이어진다`() {
         val b = block()
         val tail = paragraph("뒤abcd")

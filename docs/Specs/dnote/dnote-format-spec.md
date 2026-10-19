@@ -42,7 +42,7 @@
 | 현행 reader ← wire `"2.3"`~`"2.7"` 파일 (2.x reader 로 읽기 — 다음 저장이 4.1 로 쓴다, §18) | O |
 | 현행 reader ← wire `"3.x"` 파일 (3.0 컨테이너 reader 로 읽기 — 이미지 crop 오프셋 키가 없어 0, 다음 저장이 4.1 로 쓴다, §6.6.4) | O |
 | 현행 reader ← wire `"4.x"` 파일 (Loose Major 호환 — minor 무관) | O |
-| wire 4.0 앱 ← wire `"4.1"` 파일 | △ (같은 Major 라 연다 — Run 의 `formula` 키를 모르므로 인라인 수식을 U+FFFC 글자로 읽고, 그 앱이 다시 저장하면 수식을 잃는다 — [ADR-0286](/Decisions/ADR-0286-수식조각은Run의선택키로싣고형식을41로올린다), §6.5.2) |
+| wire 4.0 앱 ← wire `"4.1"` 파일 | △ (같은 Major 라 연다 — Run 의 `formula` 키를 모르므로 수식(인라인 · 블록)을 U+FFFC 글자로 읽고, 그 앱이 다시 저장하면 수식을 잃는다 — [ADR-0286](/Decisions/ADR-0286-수식조각은Run의선택키로싣고형식을41로올린다), §6.5.2) |
 | wire 2.x 앱 ← wire `"3.0"` · `"4.x"` 파일 | X (Major 불일치로 거부 — 의도된 대가, ADR-0215 5항) |
 | wire 3.x 앱 ← wire `"4.x"` 파일 | X (Major 불일치로 거부 — 이미지 crop 값의 뜻이 바뀌어 구 앱이 잘못 그리거나 고쳐 저장하지 않게, [ADR-0277](/Decisions/ADR-0277-이미지crop은source분율공간의평행사변형으로표현하고형식을40으로올리며committed렌더를한경로로둔다)) |
 | Docunote → PDF (단방향, Export) | O |

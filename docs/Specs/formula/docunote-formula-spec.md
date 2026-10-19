@@ -7,7 +7,7 @@
 | Date | 2026-10-18 |
 | Status | Draft |
 | Scope | 수식 — typst 수식 소스 하나를 엔진과 무관한 조판 결과로 바꾸는 조판 포트와 그 결과 모델, 내장 typst 엔진(Rust 네이티브 라이브러리)을 감싼 어댑터(감싸기 형상 · 샌드박스 · 작업자 · 시간 제한 · 실패 종류), 조판 결과를 Canvas 에 그리는 수식 렌더러, 엔진 판 · 수식 폰트 고정과 엔진 고지 생성 |
-| Bounded Context | 수식 (`domain/formula` · `presentation/formula` · `application/formula` · Rust 크레이트 `app/src/main/rust/docunote-formula`) — 인라인 수식으로 문서 모델 · 레이아웃 · 렌더 스택 · 편집 엔진 · 편집 화면 열기에 결선되어 있다(§1.2) |
+| Bounded Context | 수식 (`domain/formula` · `presentation/formula` · `application/formula` · Rust 크레이트 `app/src/main/rust/docunote-formula`) — 인라인 수식 · 블록 수식 문단으로 문서 모델 · 레이아웃 · 렌더 스택 · 편집 엔진 · 편집 화면 열기에 결선되어 있다(§1.2) |
 | Related | [Renderer Spec](/Specs/renderer/docunote-renderer-spec), [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec), [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec), [Editor Spec](/Specs/editor/docunote-editor-spec), [dnote Format Spec](/Specs/dnote/dnote-format-spec), [Foundation Spec](/Specs/foundation/docunote-foundation-spec), [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) |
 
 ---
