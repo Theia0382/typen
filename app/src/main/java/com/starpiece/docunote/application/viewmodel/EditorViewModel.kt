@@ -13,7 +13,9 @@ import com.starpiece.docunote.domain.common.logging.Logger
 import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import com.starpiece.docunote.domain.document.canDeletePage
 import com.starpiece.docunote.domain.document.exception.invariantIdOrNull
+import com.starpiece.docunote.domain.document.findParagraph
 import com.starpiece.docunote.domain.document.findParentPermanentPage
+import com.starpiece.docunote.domain.document.formulaRunAt
 import com.starpiece.docunote.domain.document.isPageContentEmpty
 import com.starpiece.docunote.domain.document.pageNumberOf
 import com.starpiece.docunote.domain.document.body.BodyLookup
@@ -26,6 +28,7 @@ import com.starpiece.docunote.domain.document.body.StrokeBody
 import com.starpiece.docunote.domain.document.body.StrokeBodyKey
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.EphemeralPage
+import com.starpiece.docunote.domain.document.model.FormulaPiece
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.PermanentPage
@@ -36,17 +39,21 @@ import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.EditorEngine
 import com.starpiece.docunote.domain.editor.EditorResult
 import com.starpiece.docunote.domain.editor.ExecutionOutcome
+import com.starpiece.docunote.domain.editor.FormulaTarget
 import com.starpiece.docunote.domain.editor.INSERT_TEXT_EMPTY_REASON
+import com.starpiece.docunote.domain.editor.LayoutBasis
 import com.starpiece.docunote.domain.editor.MOVE_CURSOR_TARGET_UNRESOLVABLE_REASON
 import com.starpiece.docunote.domain.editor.MoveDirection
 import com.starpiece.docunote.domain.editor.OverlayAddResult
 import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.editor.SelectionFormat
 import com.starpiece.docunote.domain.editor.TextFormatPatch
+import com.starpiece.docunote.domain.editor.UndoGroupOwner
 import com.starpiece.docunote.domain.editor.isMoveCursorCoordinateUnresolvable
 import com.starpiece.docunote.domain.editor.precedingTextSelection
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.ViewportHoldAnchor
+import com.starpiece.docunote.domain.layout.model.PointEMU
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -969,6 +976,17 @@ class EditorViewModel(
  */
  private fun dispatch(command: EditorCommand, viewportHold: ViewportHoldAnchor?) {
  viewModelScope.launch {
+ executeAndApply(command, viewportHold)
+ }
+ }
+
+ /**
+ * [dispatch] 의 Phase 1 ~ 5 본문 — 지금 스레드(메인)에서 명령을 실행 · 반영하고 결과를 돌려준다.
+ *
+ * [dispatch] 는 이것을 `viewModelScope` 안에서 부르고, [dispatchFormulaEdit] 는 결과 커서로 수식 자리를 추적하려고 직접
+ * 부른다. 중단 함수가 없어 한 번에 끝난다.
+ */
+ private fun executeAndApply(command: EditorCommand, viewportHold: ViewportHoldAnchor?): EditorResult {
  _viewportHoldRequest.value = null
 
  // Phase 1: pending format 해제 판정 (command 별 정책).
@@ -1014,7 +1032,79 @@ class EditorViewModel(
  if (viewportHold != null && result.outcome is ExecutionOutcome.Success) {
  _viewportHoldRequest.value = ViewportHoldRequest(++holdSequence, viewportHold)
  }
+ return result
  }
+
+ // ========================================
+ // 수식 편집 패널 진입점 (ADR-0289)
+ // ========================================
+
+ /**
+ * 수식 편집 패널의 반영 — [command] 를 지금 스레드(메인)에서 실행 · 반영하고 결과를 돌려준다.
+ *
+ * 패널이 반영 직후 결과 커서로 고칠 수식의 자리를 추적한다([EditorCommand.InsertFormula] · 전환 [EditorCommand.ReplaceFormula]
+ * 뒤 커서는 새 수식 바로 뒤). 일반 명령은 [dispatch] 를 쓴다 — 동기 경로가 패널 밖으로 새지 않게 받는 명령을 셋으로 막는다.
+ *
+ * @throws IllegalArgumentException [command] 가 InsertFormula · ReplaceFormula · RemoveFormula 가 아닐 때
+ */
+ fun dispatchFormulaEdit(command: EditorCommand): EditorResult {
+ require(
+ command is EditorCommand.InsertFormula ||
+ command is EditorCommand.ReplaceFormula ||
+ command is EditorCommand.RemoveFormula
+ ) { "dispatchFormulaEdit takes formula panel commands only: $command" }
+ return executeAndApply(command, viewportHold = null)
+ }
+
+ /** 수식 편집 패널 세션의 Undo group 을 연다 — 패널을 연 동안의 반영 전체가 되돌리기 1 단위다. */
+ fun beginFormulaEditGroup() {
+ editorEngine.beginUndoGroup(UndoGroupOwner.FORMULA_PANEL)
+ sampleUndoAvailability()
+ }
+
+ /** 수식 편집 패널 세션의 Undo group 을 확정한다 — 반영이 있었으면 되돌리기 항목 하나. */
+ fun commitFormulaEditGroup() {
+ editorEngine.commitUndoGroup(UndoGroupOwner.FORMULA_PANEL)
+ sampleUndoAvailability()
+ }
+
+ /**
+ * 수식 편집 패널 세션의 Undo group 을 취소하고 첫 반영 직전 문서 · 커서 · 선택으로 되돌린다 — 되돌리기 항목을 남기지 않는다.
+ *
+ * 새 수식을 넣었다가 소스를 비운 채 닫을 때 쓴다(넣지 않은 것과 같은 결과). group 이 비었으면 아무것도 하지 않는다.
+ */
+ fun cancelFormulaEditGroup() {
+ val snapshot = editorEngine.cancelUndoGroup(UndoGroupOwner.FORMULA_PANEL)
+ if (snapshot != null) executeAndApply(EditorCommand.RollbackToSnapshot(snapshot), viewportHold = null)
+ sampleUndoAvailability()
+ }
+
+ /**
+ * 새 수식의 서식 — 넣는 자리 base([SelectionFormat.insertionBase])에 대기 서식 patch 를 얹은 값. 대기 서식을 소비하지 않는다
+ * (대기 서식 해제는 [EditorCommand.InsertFormula] dispatch 가 한다).
+ */
+ fun formulaInsertionFormat(): TextFormat = insertionFormat(_selection.value, _pendingFormat.value)
+
+ /** 지점 아래 수식 — 지금 문서에서 [EditorEngine.formulaAt] 위임. */
+ fun formulaAt(pageId: PageId, point: PointEMU, basis: LayoutBasis?): FormulaTarget? =
+ editorEngine.formulaAt(_document.value, pageId, point, basis)
+
+ /** [target] 자리 수식의 조각과 그 Run 서식 — 수식이 아니면 null. */
+ fun formulaPieceAt(target: FormulaTarget): Pair<FormulaPiece, TextFormat>? {
+ val run = _document.value.findParagraph(target.paragraphId)?.formulaRunAt(target.charOffset) ?: return null
+ val piece = run.formula ?: return null
+ return piece to run.format
+ }
+
+ /** 지금 선택이 수식 1 자와 정확히 같으면 그 자리 — 수식 하나를 고른 채 INSERT "수식 넣기" 가 재편집으로 연다. */
+ fun selectedFormula(): FormulaTarget? {
+ val selection = _selection.value
+ if (selection.isCollapsed || selection.anchor.paragraphId != selection.focus.paragraphId) return null
+ val start = minOf(selection.anchor.charOffset, selection.focus.charOffset)
+ val end = maxOf(selection.anchor.charOffset, selection.focus.charOffset)
+ if (end - start != 1) return null
+ val target = FormulaTarget(selection.anchor.paragraphId, start)
+ return target.takeIf { formulaPieceAt(it) != null }
  }
 
  /**
@@ -1377,9 +1467,17 @@ class EditorViewModel(
  private fun consumePendingFormat(baseSelection: Selection): TextFormat {
  val patch = _pendingFormat.value ?: return TextFormat.DOCUMENT_DEFAULT
  _pendingFormat.value = null
+ return insertionFormat(baseSelection, patch)
+ }
 
+ /**
+ * [baseSelection] 의 넣는 자리 base([SelectionFormat.insertionBase] — 미해상이면 [TextFormat.DOCUMENT_DEFAULT])에 [patch] 를
+ * 얹은 서식 — [patch] 가 null 이면 base. 대기 서식 소비([consumePendingFormat])와 새 수식의 서식([formulaInsertionFormat])이
+ * 함께 쓰는 산식이다.
+ */
+ private fun insertionFormat(baseSelection: Selection, patch: TextFormatPatch?): TextFormat {
  val baseFormat = SelectionFormat.insertionBase(_document.value, baseSelection) ?: TextFormat.DOCUMENT_DEFAULT
- return patch.applyTo(baseFormat)
+ return patch?.applyTo(baseFormat) ?: baseFormat
  }
 
  /**

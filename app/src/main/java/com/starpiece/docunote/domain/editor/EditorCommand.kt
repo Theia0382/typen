@@ -171,9 +171,10 @@ sealed interface EditorCommand {
     /**
      * 수식 내용 교체 — [paragraphId] 의 [charOffset] 자리 수식 Run 의 수식 조각을 [piece] 로 바꾼다.
      *
-     * Run 의 id · 서식은 그대로다. [piece] 는 조판이 끝난 조각이다 — 명령은 엔진을 부르지 않는다(ADR-0282). 그 자리가 수식
-     * Run 이 아니거나 그 수식과 [piece] 의 표시 형식이 다르면 NoOp 이다(인라인 ↔ 블록 전환은 문단 구조를 바꾸므로 이 명령이
-     * 하지 않는다). 커서 · 선택은 바꾸지 않는다.
+     * [piece] 는 조판이 끝난 조각이다 — 명령은 엔진을 부르지 않는다(ADR-0282). 그 자리가 수식 Run 이 아니면 NoOp 이다.
+     * 표시 형식이 같으면 Run 의 id · 서식 · 커서 · 선택은 그대로다. 표시 형식이 다르면 전환한다 — 그 수식을 지운 자리에 원 Run
+     * 서식으로 [piece] 를 [InsertFormula] 와 같은 규칙으로 넣고(인라인 → 블록은 문단을 나누고, 블록 → 인라인은 빈 문단이 된 그
+     * 문단에 인라인 수식), 커서는 새 수식 뒤 · 선택은 collapsed 다(editor Spec §35.1 · ADR-0289).
      *
      * @property paragraphId 수식이 든 문단
      * @property charOffset 수식 글자의 문단 안 offset
@@ -184,6 +185,18 @@ sealed interface EditorCommand {
         val charOffset: Int,
         val piece: FormulaPiece
     ) : EditorCommand
+
+    /**
+     * 수식 삭제 — [paragraphId] 의 [charOffset] 자리 수식 1 자를 지운다.
+     *
+     * 결과는 그 수식 뒤에 커서를 두고 [DeleteBackward] 한 것과 같다 — 인라인은 1 자가 빠지고, 블록 수식이면 그 문단이 빈 문단
+     * (이웃 서식)이 된다(editor Spec §36.5). 커서는 지운 자리, 선택은 collapsed 다. 그 자리가 수식 Run 이 아니면 NoOp 이다.
+     * 수식 편집 패널이 재편집 소스를 비운 채 닫을 때 쓴다(ADR-0289).
+     *
+     * @property paragraphId 수식이 든 문단
+     * @property charOffset 수식 글자의 문단 안 offset
+     */
+    data class RemoveFormula(val paragraphId: ParagraphId, val charOffset: Int) : EditorCommand
 
     /**
      * TextFormat 적용 — selection 범위에 partial format 적용.

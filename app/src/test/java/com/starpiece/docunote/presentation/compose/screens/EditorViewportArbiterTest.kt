@@ -48,7 +48,7 @@ import org.junit.Test
  * | 적용 축 · 누적 높이 · 누적 폭 | 재-clamp |
  * | viewport 크기 | 재-clamp · 페이지 점프 · 되돌림 · 화면 유지 |
  * | 점프 요청 | 페이지 점프 |
- * | 추종 키 | 커서 추종 |
+ * | 추종 키 · 수식 편집 패널 열림 | 커서 추종 |
  * | 되돌림 요청 | 되돌림 |
  * | 화면 유지 요청 | 화면 유지 |
  * | 없음(같은 입력) | 없음 |
@@ -146,6 +146,7 @@ class EditorViewportArbiterTest {
             ),
             baseInputs.copy(pageJumpRequest = document.pages[2].id) to setOf(ViewportWriter.PAGE_JUMP),
             baseInputs.copy(caretFollowKey = otherKey) to setOf(ViewportWriter.CARET_FOLLOW),
+            baseInputs.copy(formulaPanelOpen = true) to setOf(ViewportWriter.CARET_FOLLOW),
             baseInputs.copy(revealRequest = revealRequest()) to setOf(ViewportWriter.REVEAL),
             baseInputs.copy(viewportHoldRequest = holdRequest()) to setOf(ViewportWriter.VIEWPORT_HOLD),
             baseInputs to emptySet(),
@@ -199,6 +200,40 @@ class EditorViewportArbiterTest {
         assertThat(arbiter.transformState).isEqualTo(reveal.after)
         assertThat(arbiter.revealHighlight?.sequence).isEqualTo(request.sequence)
         assertThat(callbackCalls).containsExactly("reveal")
+    }
+
+    @Test
+    fun `수식 편집 패널이 열린 동안 추종은 규칙 11 로 건너뛰고 닫힘 전이에서 지금 커서로 다시 평가한다`() {
+        val arbiter = EditorViewportArbiter(recorder)
+        val state = documentState()
+        arbiter.onWriterInputs(baseInputs.copy(caretFollowKey = firstPageCaretKey.copy(pageMainOriginPx = 1f)), state, context(), callbacks)
+        arbiter.onGestureTransform(vertical.constrainTransform(document, overscrolled, viewportSize, dpi)) // 첫 장 caret 은 화면 밖
+        recorder.clear()
+
+        // 패널이 열린 채 반영이 커서를 옮겼다 — 추종 키가 바뀌어도 쓰지 않는다
+        arbiter.onWriterInputs(baseInputs.copy(caretFollowKey = firstPageCaretKey, formulaPanelOpen = true), state, context(), callbacks)
+        assertThat(recorder.skipped(ViewportWriter.CARET_FOLLOW).map { it.reason })
+            .containsExactly(ViewportSkipReason.FOLLOW_FORMULA_PANEL)
+        assertThat(recorder.wrote(ViewportWriter.CARET_FOLLOW)).isEmpty()
+        recorder.clear()
+
+        // 닫힘 — 추종 키는 그대로지만 열림 표지가 바뀌어 추종이 돌고, 화면 밖 커서로 옮긴다
+        arbiter.onWriterInputs(baseInputs.copy(caretFollowKey = firstPageCaretKey, formulaPanelOpen = false), state, context(), callbacks)
+        val follow = recorder.wrote(ViewportWriter.CARET_FOLLOW).single()
+        assertThat(follow.after).isNotEqualTo(follow.before)
+    }
+
+    @Test
+    fun `대조 — 패널이 닫혀 있으면 같은 추종 키 변화가 바로 쓴다`() {
+        val arbiter = EditorViewportArbiter(recorder)
+        val state = documentState()
+        arbiter.onWriterInputs(baseInputs.copy(caretFollowKey = firstPageCaretKey.copy(pageMainOriginPx = 1f)), state, context(), callbacks)
+        arbiter.onGestureTransform(vertical.constrainTransform(document, overscrolled, viewportSize, dpi))
+        recorder.clear()
+
+        arbiter.onWriterInputs(baseInputs.copy(caretFollowKey = firstPageCaretKey), state, context(), callbacks)
+
+        assertThat(recorder.wrote(ViewportWriter.CARET_FOLLOW)).hasSize(1)
     }
 
     @Test

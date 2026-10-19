@@ -8,9 +8,11 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Density
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -26,9 +28,9 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *
  * 세션 활성은 invisible 문서 입력 필드의 readOnly 를 켜고 끈다(ADR-0105) — focus 결선과는 독립된 축이다. 쓰기 경로는
  * [activate] · [deactivate] 둘뿐이며 둘 다 멱등이라 가드 없이 불러도 안전하고, 로그는 실제 전이 때만 찍힌다.
- * 비텍스트 트리거(element 놓음 · 획 놓음 · 지우개 놓음 · 소프트 키보드 하강 · 편집형 양보 · 앱 이탈)의 관측은
- * [ImeSessionEffects] 가 Compose 사실을 이 클래스의 `on…` 메서드로 전한다. 화면 진입 · 재생성마다 비활성으로 시작한다
- * (저장하지 않는다).
+ * 비텍스트 트리거(element 놓음 · 획 놓음 · 지우개 놓음 · 소프트 키보드 하강 · 편집형 양보 · 앱 이탈)와 수식 편집 패널 재개
+ * 조건(활동 창 focus)의 관측은 [ImeSessionEffects] 가 Compose 사실을 이 클래스의 `on…` 메서드로 전하고, 패널 닫힘 신호는
+ * 화면이 [onFormulaPanelClosed] 로 전한다. 화면 진입 · 재생성마다 비활성으로 시작한다(저장하지 않는다).
  *
  * @param finalizeComposing 열린 조합을 text 보존 commit 한다(조합 중 커서 · 선택 변화로 버퍼와 모델이 어긋나지 않게).
  * @param collapseSelection 활성 텍스트 선택을 접는다.
@@ -45,11 +47,31 @@ internal class ImeSessionController(
     var active: Boolean by mutableStateOf(false)
         private set
 
+    /**
+     * 수식 편집 패널 닫힘 뒤 세션 재개 대기 — 재개를 요청한 닫힘 신호([onFormulaPanelClosed])가 세우고, 재개 · 일시정지 ·
+     * 어느 트리거의 활성 · 재개를 요청하지 않은 닫힘 신호가 내린다(ADR-0291).
+     */
+    var formulaPanelResumePending: Boolean by mutableStateOf(false)
+        private set
+
     private var lastStrokeReleases = initialStrokeReleases
     private var lastEraserReleases = initialEraserReleases
 
-    /** 세션을 켠다(tap · long-press). */
+    /** 마지막으로 관측한 활동 창 소프트 키보드 가시성(imeAnimationTarget bottom > 0) — 첫 관측 전 false. */
+    private var lastImeVisible = false
+
+    /** 마지막으로 관측한 활동 창 focus — 첫 관측 전 false. */
+    private var lastWindowFocused = false
+
+    /** 마지막으로 처분한 편집형 양보 카운터([onEditableFocusClaims]) — 첫 관측 전 0. */
+    private var lastHandledClaims = 0
+
+    /**
+     * 세션을 켠다(tap · long-press · 수식 편집 패널의 앱 안 닫힘 — 열 때 켜져 있었을 때). 어느 트리거든 남은 패널 재개 대기를
+     * 내린다 — 사용자가 직접 켠 세션 뒤의 키보드 하강이 재개를 부르지 않게 한다.
+     */
     fun activate(trigger: ImeSessionTrigger) {
+        formulaPanelResumePending = false
         if (!active) {
             active = true
             if (BuildConfig.DEBUG) {
@@ -95,10 +117,13 @@ internal class ImeSessionController(
     }
 
     /**
-     * 소프트 키보드 하강 시작 에지 — 활성 세션이면 즉시 끈다. 양보가 걸린 동안의 하강은 선택을 보존하는 트리거를 고른다
-     * ([keyboardDismissEdgePreservesSelection]).
+     * 소프트 키보드 가시성 관측 — 하강 시작 에지에서 활성 세션이면 즉시 끈다. 양보가 걸린 동안의 하강은 선택을 보존하는
+     * 트리거를 고른다([keyboardDismissEdgePreservesSelection]). 하강 처리 뒤 가시성을 기록하고 패널 재개를 판정한다 — 패널
+     * 창 제거가 일으키는 키보드 숨김의 하강은 언제나 재개보다 먼저 이 호출에서 처리된다.
+     *
+     * @return 이 호출에서 패널 재개로 세션을 켰으면 true — 호출 자리가 키보드 표출 · 입력 버퍼 초기화를 한다
      */
-    fun onImeVisibility(visible: Boolean, editableFocusClaims: Int) {
+    fun onImeVisibility(visible: Boolean, editableFocusClaims: Int): Boolean {
         if (!visible && active) {
             deactivate(
                 if (keyboardDismissEdgePreservesSelection(editableFocusClaims)) {
@@ -108,23 +133,62 @@ internal class ImeSessionController(
                 }
             )
         }
+        lastImeVisible = visible
+        return resumeFormulaPanelIfReady(editableFocusClaims)
     }
 
     /**
      * 편집형 양보 카운터 관측 — 양보가 걸리고 세션이 활성이면 선택을 접지 않고 끈다. 양보가 모두 풀리고 세션이 비활성이면
-     * 선택을 접는다(레벨형 술어 — 첫 구성에서 불려도 이미 collapsed 라 dispatch 없음).
+     * 선택을 접는다(레벨형 술어 — 첫 구성에서 불려도 이미 collapsed 라 dispatch 없음). 그 처분 뒤 패널 재개를 판정한다 —
+     * 양보 해제의 선택 접기가 세션 비활성 상태에서 먼저 끝난다(ADR-0291).
+     *
+     * @return 이 호출에서 패널 재개로 세션을 켰으면 true
      */
-    fun onEditableFocusClaims(claims: Int) {
+    fun onEditableFocusClaims(claims: Int): Boolean {
         if (claims > 0 && active) {
             deactivate(ImeSessionTrigger.EDITABLE_FIELD_CLAIM)
         } else if (claims == 0 && !active) {
             collapseSelection()
         }
+        lastHandledClaims = claims
+        return resumeFormulaPanelIfReady(claims)
     }
 
-    /** 앱 이탈(ON_PAUSE) — 활성 세션이면 끈다. 복귀 시 복원하지 않는다. */
+    /**
+     * 활동 창 focus 관측 — 기록 뒤 패널 재개를 판정한다(패널 창이 사라진 뒤 활동 창이 focus 를 되찾기 전에는 켜지 않는다).
+     *
+     * @return 이 호출에서 패널 재개로 세션을 켰으면 true
+     */
+    fun onWindowFocus(focused: Boolean, editableFocusClaims: Int): Boolean {
+        lastWindowFocused = focused
+        return resumeFormulaPanelIfReady(editableFocusClaims)
+    }
+
+    /**
+     * 수식 편집 패널 닫힘 신호 — 재개 요청이면 대기를 세우고, 아니면(열 때 세션 비활성 · 일시정지 닫힘) 남은 대기를 내린다.
+     * 대기를 세우기만 하고 켜지는 않는다 — 켜는 것은 양보 · 키보드 가시성 · 활동 창 focus 관측이다.
+     */
+    fun onFormulaPanelClosed(resumeImeSession: Boolean) {
+        formulaPanelResumePending = resumeImeSession
+    }
+
+    /** 앱 이탈(ON_PAUSE) — 활성 세션이면 끈다. 복귀 시 복원하지 않는다 — 패널 재개 대기도 세션 상태와 무관하게 내린다. */
     fun onAppPause() {
+        formulaPanelResumePending = false
         if (active) deactivate(ImeSessionTrigger.APP_PAUSE)
+    }
+
+    /**
+     * 패널 재개 판정 — 양보는 지금 값과 마지막으로 처분한 값이 둘 다 0 이어야 한다. 패널 창 제거로 카운터가 0 이 된 뒤 양보
+     * 관측 효과가 돌기 전에 활동 창 focus · 키보드 관측이 먼저 와도, 양보 해제의 선택 접기보다 앞서 켜지 않는다(ADR-0291).
+     */
+    private fun resumeFormulaPanelIfReady(editableFocusClaims: Int): Boolean {
+        val claims = maxOf(editableFocusClaims, lastHandledClaims)
+        if (!shouldResumeImeAfterFormulaPanel(formulaPanelResumePending, claims, lastWindowFocused, lastImeVisible)) {
+            return false
+        }
+        activate(ImeSessionTrigger.FORMULA_PANEL_CLOSED)
+        return true
     }
 }
 
@@ -147,6 +211,7 @@ internal class ImeSessionController(
  * @param strokeReleases 획 놓음 횟수.
  * @param eraserReleases 지우개 놓음 횟수.
  * @param density 인셋 px 판독용 density.
+ * @param onFormulaPanelResumed 수식 편집 패널 닫힘 뒤 세션을 다시 켠 직후 — 키보드 표출 요청 · 입력 버퍼 초기화(tap 활성과 같은 둘).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -163,7 +228,10 @@ internal fun ImeSessionEffects(
     strokeReleases: Long,
     eraserReleases: Long,
     density: Density,
+    onFormulaPanelResumed: () -> Unit,
 ) {
+    val currentOnFormulaPanelResumed by rememberUpdatedState(onFormulaPanelResumed)
+
     // composition 이탈 시 열린 composing Undo group 종결 — 판정·종결은 ImeInputCoordinator 가 소유.
     ComposingFinalizeOnDisposeEffect(imeCoordinator)
 
@@ -206,12 +274,25 @@ internal fun ImeSessionEffects(
     LaunchedEffect(Unit) {
         snapshotFlow { imeAnimationTargetInsets.getBottom(density) > 0 }
             .distinctUntilChanged()
-            .collect { visible -> controller.onImeVisibility(visible, editableFocusClaimState.claims) }
+            .collect { visible ->
+                if (controller.onImeVisibility(visible, editableFocusClaimState.claims)) currentOnFormulaPanelResumed()
+            }
     }
 
-    // 편집형 양보(claim) 획득 · 해제 — 여백 · 용지 mm 필드, HOME 탭 줄 간격 칸과 색상 팔레트 모달 창이 같은 카운터에 합류한다.
+    // 편집형 양보(claim) 획득 · 해제 — 여백 · 용지 mm 필드, HOME 탭 줄 간격 칸과 두 모달 창(색상 팔레트 · 수식 편집 패널)이 같은
+    // 카운터에 합류한다.
     LaunchedEffect(editableFocusClaims) {
-        controller.onEditableFocusClaims(editableFocusClaims)
+        if (controller.onEditableFocusClaims(editableFocusClaims)) currentOnFormulaPanelResumed()
+    }
+
+    // 활동 창 focus — 수식 편집 패널 창이 사라진 뒤 활동 창이 focus 를 되찾는 순간이 패널 재개의 조건 하나다(ADR-0291). 인셋과
+    //   같이 snapshotFlow 안에서 읽어 재구성을 만들지 않는다.
+    val windowInfo = LocalWindowInfo.current
+    LaunchedEffect(Unit) {
+        snapshotFlow { windowInfo.isWindowFocused }
+            .collect { focused ->
+                if (controller.onWindowFocus(focused, editableFocusClaimState.claims)) currentOnFormulaPanelResumed()
+            }
     }
 
     // 앱 이탈(editor Spec §18.8) — SAF · 홈 · 화면 off 등으로 ON_PAUSE 에 도달하면 끈다.
@@ -237,6 +318,7 @@ internal fun ImeSessionEffects(
 internal enum class ImeSessionTrigger {
     TAP,
     LONG_PRESS,
+    FORMULA_PANEL_CLOSED,
     SHAPE_TOOL,
     STROKE_RELEASE,
     ERASER_RELEASE,
@@ -246,6 +328,28 @@ internal enum class ImeSessionTrigger {
     APP_PAUSE,
     EDITABLE_FIELD_CLAIM,
 }
+
+/**
+ * 수식 편집 패널이 닫힌 뒤 문서 입력 세션을 지금 다시 켤 것인가 — 재개 대기 중이고, 양보(claim)가 0 으로 돌아왔고, 활동 창이
+ * focus 를 되찾았고, 활동 창의 소프트 키보드가 내려가 있을 때만 참.
+ *
+ * - 양보 0: 패널 창은 컴포지션에 있는 동안 양보 1 을 쥔다. 양보 0 복귀를 관측한 뒤에 켜야 편집형 claim 해제의 선택 접기(editor
+ *   Spec §24.5)가 세션 비활성 상태에서 먼저 끝난다(ADR-0291).
+ * - 키보드 내려감: 패널 창이 사라지면 시스템이 패널 소스 칸의 키보드를 숨기고, 활동 창은 그 하강을 수십 ms 뒤에 관측한다. 그 전에
+ *   켜면 하강 에지가 방금 켠 세션을 끈다. 하드웨어 키보드만이면 키보드가 처음부터 내려가 있다.
+ * - 활동 창 focus: focus 를 되찾기 전의 키보드 표출 요청은 시스템이 받지 않는다.
+ *
+ * @param pendingResume 패널 닫힘 신호가 재개를 요청했고 아직 켜지 않았다
+ * @param editableFocusClaims 편집형 양보 카운터
+ * @param windowFocused 활동 창 focus
+ * @param imeVisible 활동 창 소프트 키보드 가시성(imeAnimationTarget bottom > 0)
+ */
+internal fun shouldResumeImeAfterFormulaPanel(
+    pendingResume: Boolean,
+    editableFocusClaims: Int,
+    windowFocused: Boolean,
+    imeVisible: Boolean,
+): Boolean = pendingResume && editableFocusClaims == 0 && windowFocused && !imeVisible
 
 /**
  * IME 기본 focus 소유자(invisible BasicTextField)가 focus 를 재획득(reclaim)해야 하는가.

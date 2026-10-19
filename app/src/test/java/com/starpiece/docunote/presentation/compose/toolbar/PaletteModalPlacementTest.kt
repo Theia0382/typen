@@ -4,10 +4,13 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.docunote.presentation.compose.components.cardBottomLimit
+import com.starpiece.docunote.presentation.compose.components.placeTriggerAnchoredCard
 import org.junit.Test
 
 /**
- * [placePaletteCard] 의 배치 규칙(카드는 항상 앵커 아래를 기준으로 하고, 화면 하단(또는 IME
+ * 팔레트 카드 배치(창 골격의 [cardBottomLimit] 위 [placeTriggerAnchoredCard] — 아래 [placePaletteCard] 가 팔레트 창이
+ * 쓰는 그대로 합성한다)의 배치 규칙(카드는 항상 앵커 아래를 기준으로 하고, 화면 하단(또는 IME
  * 윗변)에 넘친 만큼만 위로 올라간다 — 하한 clamp 없음)을 순수 JVM 리터럴로 봉인한다. 기대값은
  * 이 파일 안에서 수기로 미리 계산해 적은 독립 리터럴이며, 함수 자신의 산식을 재유도하지 않는다.
  *
@@ -173,4 +176,19 @@ class PaletteModalPlacementTest {
         )
         assertThat(offset).isEqualTo(IntOffset(1004, 98))
     }
+
+    /** 팔레트 창이 카드를 놓는 합성 — 아랫변 한계([cardBottomLimit]) 위의 트리거 아래 배치([placeTriggerAnchoredCard]). */
+    private fun placePaletteCard(
+        anchor: IntRect,
+        card: IntSize,
+        container: IntSize,
+        bottomMarginPx: Int,
+        imeBottomPx: Int,
+        keyboardGapPx: Int,
+    ): IntOffset = placeTriggerAnchoredCard(
+        anchor = anchor,
+        card = card,
+        containerWidth = container.width,
+        bottomLimit = cardBottomLimit(container.height, bottomMarginPx, imeBottomPx, keyboardGapPx),
+    )
 }

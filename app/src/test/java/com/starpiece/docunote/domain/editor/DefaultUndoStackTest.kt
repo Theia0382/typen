@@ -850,6 +850,61 @@ class DefaultUndoStackTest {
     }
 
     // =================================================================================
+    // group 소유자 — 수식 편집 패널 group 은 조합 끝 알림이 닫지 못한다 (ADR-0289)
+    // =================================================================================
+
+    @Test
+    fun `formula panel group is not committed or cancelled by the composing owner`() {
+        val snapshotA = makeSnapshot("A-first")
+        val snapshotB = makeSnapshot("B-mid")
+
+        stack.beginGroup(UndoGroupOwner.FORMULA_PANEL)
+        stack.push(snapshotA)
+        stack.commitGroup(UndoGroupOwner.COMPOSING) // 다른 소유자 — no-op
+        assertNull(stack.cancelGroup(UndoGroupOwner.COMPOSING)) // 다른 소유자 — no-op
+        stack.push(snapshotB)
+
+        assertEquals(UndoGroupOwner.FORMULA_PANEL, stack.activeGroupOwner)
+        assertTrue(stack.isGroupActive)
+        assertFalse("group 안 push 는 entry 를 만들지 않는다", stack.canUndo)
+
+        stack.commitGroup(UndoGroupOwner.FORMULA_PANEL)
+
+        assertNull(stack.activeGroupOwner)
+        assertSame(snapshotA, stack.undo(dummySnapshot))
+        assertFalse("패널 group 은 entry 하나", stack.canUndo)
+    }
+
+    @Test
+    fun `formula panel group cancel by its owner returns the first snapshot without an entry`() {
+        val snapshotA = makeSnapshot("A-first")
+
+        stack.beginGroup(UndoGroupOwner.FORMULA_PANEL)
+        stack.push(snapshotA)
+        stack.push(makeSnapshot("B-mid"))
+
+        assertSame(snapshotA, stack.cancelGroup(UndoGroupOwner.FORMULA_PANEL))
+        assertNull(stack.activeGroupOwner)
+        assertFalse(stack.canUndo)
+    }
+
+    @Test
+    fun `beginGroup of another owner implicitly commits the open group`() {
+        val composingFirst = makeSnapshot("composing-first")
+        val panelFirst = makeSnapshot("panel-first")
+
+        stack.beginGroup() // COMPOSING
+        stack.push(composingFirst)
+        stack.beginGroup(UndoGroupOwner.FORMULA_PANEL) // 조합 group 암묵 확정
+        stack.push(panelFirst)
+        stack.commitGroup(UndoGroupOwner.FORMULA_PANEL)
+
+        assertSame(panelFirst, stack.undo(dummySnapshot))
+        assertSame(composingFirst, stack.undo(dummySnapshot))
+        assertFalse(stack.canUndo)
+    }
+
+    // =================================================================================
     // 깊이 상한 — 기본 상한 100 (ADR-0218)
     // =================================================================================
 

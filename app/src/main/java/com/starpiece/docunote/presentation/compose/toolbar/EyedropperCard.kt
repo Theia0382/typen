@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.starpiece.docunote.R
+import com.starpiece.docunote.presentation.compose.components.LocalModalCardWindowOriginOnScreen
 import com.starpiece.docunote.presentation.compose.components.ModeHintBanner
 import com.starpiece.docunote.presentation.compose.theme.DimLevel
 import com.starpiece.docunote.presentation.compose.theme.dimColor
@@ -72,7 +73,7 @@ private const val LoupeSourcePixels = 15
  * # 좌표
  *
  * 창 좌표 ↔ 스냅샷 좌표는 화면 좌표 차로 옮긴다 — 스냅샷 원점(편집 캔버스 viewport 의 화면 좌상단)
- * 에서 창 콘텐츠 루트의 화면 좌표([LocalPaletteWindowOriginOnScreen] — 골격이 이미 잰 값)를 빼고,
+ * 에서 창 콘텐츠 루트의 화면 좌표([LocalModalCardWindowOriginOnScreen] — 골격이 이미 잰 값)를 빼고,
  * 가장 가까운 정수로 반올림해 화소 단위 차로 쓴다(두 창 원점이 같다고 가정하지 않는다). 창 원점이
  * 아직 없으면 그림 · dim · 돋보기를 그리지 않고 고르기 입력도 받지 않는다(안내 배너만 뜨고 나머지
  * 자리는 투명 — 아래 화면 그대로). 카드는 언제나 격자 카드에서 들어오므로 실제로는 교체 첫 프레임부터
@@ -115,7 +116,7 @@ internal fun EyedropperCard(
     onPicked: (rgb: Int) -> Unit,
     onCancel: () -> Unit,
 ) {
-    val windowOrigin = LocalPaletteWindowOriginOnScreen.current
+    val windowOrigin = LocalModalCardWindowOriginOnScreen.current
     val delta: IntOffset? = if (windowOrigin.isSpecified) {
         IntOffset(
             x = (snapshot.originOnScreen.x - windowOrigin.x).roundToInt(),

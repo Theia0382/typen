@@ -1,7 +1,9 @@
 package com.starpiece.docunote.domain.editor
 
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.layout.LayoutEngine
+import com.starpiece.docunote.domain.layout.model.PointEMU
 
 /**
  * Editor 의 public API — ViewModel 이 호출하는 진입점.
@@ -112,9 +114,10 @@ interface EditorEngine {
      *
      * default implementation 은 no-op — 기존 테스트 호환.
      *
+     * @param owner group 을 여는 쪽 — 기본은 IME 조합(수식 편집 패널은 [UndoGroupOwner.FORMULA_PANEL])
      * @see UndoStack.beginGroup
      */
-    fun beginUndoGroup() { /* default no-op */ }
+    fun beginUndoGroup(owner: UndoGroupOwner = UndoGroupOwner.COMPOSING) { /* default no-op */ }
 
     /**
      * IME composing group 확정 — 보존된 첫 snapshot 을 UndoStack 에 단일 entry 로 push.
@@ -125,9 +128,10 @@ interface EditorEngine {
      *
      * default implementation 은 no-op — 기존 테스트 호환.
      *
+     * @param owner 닫는 쪽 — 활성 group 의 소유자가 다르면 no-op
      * @see UndoStack.commitGroup
      */
-    fun commitUndoGroup() { /* default no-op */ }
+    fun commitUndoGroup(owner: UndoGroupOwner = UndoGroupOwner.COMPOSING) { /* default no-op */ }
 
     /**
      * IME composing group 취소 — 보존된 첫 snapshot 반환, UndoStack 변동 없음.
@@ -142,12 +146,13 @@ interface EditorEngine {
      *
      * @return group 의 첫 push snapshot (composing 시작 직전 상태), group 비활성 또는 빈
      *   group 이면 null.
+     * @param owner 취소하는 쪽 — 활성 group 의 소유자가 다르면 null
      * @see UndoStack.cancelGroup
      */
-    fun cancelUndoGroup(): DocumentSnapshot? = null
+    fun cancelUndoGroup(owner: UndoGroupOwner = UndoGroupOwner.COMPOSING): DocumentSnapshot? = null
 
     /**
-     * Composing group 활성 여부.
+     * Undo group 활성 여부 — 소유자([UndoGroupOwner])와 무관하게 group 이 열려 있으면 true.
      *
      * ViewModel 이 composing 상태를 동기화할 때 사용합니다. [beginUndoGroup] 호출 후
      * [commitUndoGroup] / [cancelUndoGroup] 호출 전까지 true.
@@ -208,4 +213,15 @@ interface EditorEngine {
      * 같은 근거).
      */
     fun canSelectPageText(document: Document, cursor: Cursor, selection: Selection): Boolean = false
+
+    /**
+     * 지점 아래 수식 — [pageId] page-local [point] 아래 글자가 수식이면 그 자리, 아니면 null.
+     *
+     * "지점 아래 글자" 는 단위 선택([EditorCommand.SelectWordAt] · [EditorCommand.SelectTextUnitAt])이 수식 하나를 고르는 판정과
+     * 같은 산식이다(글자 box 포함, 수식 폭 절반 뒤에 붙은 hit 는 그 수식 box 안이면 그 수식). [basis] 가 있으면 그 문서(조작 때
+     * 화면에 그려져 있던 문서)의 레이아웃으로 해석한다. 수식 편집 패널의 수식 tap 재편집이 쓴다(ADR-0290).
+     *
+     * default implementation 은 null — 기존 fake / mockk 테스트 호환.
+     */
+    fun formulaAt(document: Document, pageId: PageId, point: PointEMU, basis: LayoutBasis? = null): FormulaTarget? = null
 }

@@ -253,8 +253,12 @@ class FormulaEditingTest {
         assertThat(result.cursor.charOffset).isEqualTo(2)
     }
 
+    /**
+     * 같은 표시 형식 교체와 수식이 아닌 자리의 NoOp — 표시 형식이 다른 조각은 NoOp 이 아니라 전환이고(ADR-0289), 그 결과는
+     * `FormulaPanelCommandsTest` 가 단언한다.
+     */
     @Test
-    fun `ReplaceFormula 는 수식 조각을 바꾸고 텍스트 자리 · 블록 조각이면 NoOp 이다`() {
+    fun `ReplaceFormula 는 수식 조각을 바꾸고 텍스트 자리면 NoOp 이다`() {
         val p = paragraph(text("ab"), formula())
         val document = documentOf(p)
         val cursor = Cursor(p.id, 0)
@@ -267,11 +271,6 @@ class FormulaEditingTest {
         val onText = engine().execute(document, cursor, Selection.collapsed(cursor), EditorCommand.ReplaceFormula(p.id, 1, newPiece))
         assertThat(onText.outcome).isEqualTo(ExecutionOutcome.NoOp(REPLACE_FORMULA_NOT_FORMULA_REASON))
         assertThat(onText.document).isSameInstanceAs(document)
-
-        val blockPiece = FormulaPiece("y", FormulaDisplay.BLOCK, null)
-        val toBlock = engine().execute(document, cursor, Selection.collapsed(cursor), EditorCommand.ReplaceFormula(p.id, 2, blockPiece))
-        assertThat(toBlock.outcome).isEqualTo(ExecutionOutcome.NoOp(REPLACE_FORMULA_NOT_FORMULA_REASON))
-        assertThat(toBlock.document).isSameInstanceAs(document)
     }
 
     @Test

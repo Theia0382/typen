@@ -373,6 +373,19 @@ val viewModelModule = module {
  }
 
  //
+ // FormulaPanelViewModel — (EditorViewModel, FormulaTypesetter, FormulaOpenFill 선적재, Logger) 의존. 수식 편집 패널의 상태
+ // 보유자 — 편집 화면이 parametersOf(editorViewModel) 로 얻는다(ADR-0289).
+ viewModel { (editorViewModel: EditorViewModel) ->
+ val openFill: FormulaOpenFill = get()
+ com.starpiece.docunote.application.formula.FormulaPanelViewModel(
+ editor = editorViewModel,
+ typesetter = get(),
+ warmUpEngine = openFill::warmUpEngine,
+ logger = get(),
+ )
+ }
+
+ //
  // ShapeViewModel — (ShapeEngine, EditorViewModel, Logger) 의존.
  viewModel { (editorViewModel: EditorViewModel) ->
  com.starpiece.docunote.application.viewmodel.ShapeViewModel(

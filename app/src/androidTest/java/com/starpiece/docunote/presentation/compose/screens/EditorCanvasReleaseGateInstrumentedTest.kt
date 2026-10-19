@@ -274,7 +274,7 @@ class EditorCanvasReleaseGateInstrumentedTest {
                     ),
                     input = CanvasInputCallbacks(
                         onTapDispatched = {}, onTapOutsidePage = {}, onSelectionChanging = {}, onTextSelectionDispatching = {},
-                        onTextSelectionDispatched = {}
+                        onTextSelectionDispatched = {}, onFormulaTapped = {}
                     ),
                     viewportRequests = ViewportRequests(pageJump = null, reveal = null, hold = null, restoreAnchor = null),
                     viewportCallbacks = ViewportCallbacks(

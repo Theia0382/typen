@@ -89,12 +89,19 @@ fun Paragraph.plainText(): String = runs.joinToString("") { it.text }
  * [charOffset] 의 글자(`[charOffset, charOffset + 1)`)가 수식 Run 인가 — 수식인지는 Run 의 수식 조각이 정한다(U+FFFC
  * 글자만으로는 수식이 아니다). 범위 밖이면 false.
  */
-fun Paragraph.isFormulaCharAt(charOffset: Int): Boolean {
+fun Paragraph.isFormulaCharAt(charOffset: Int): Boolean = formulaRunAt(charOffset) != null
+
+/**
+ * [charOffset] 의 글자(`[charOffset, charOffset + 1)`)를 담은 수식 Run — 그 글자가 수식이 아니거나 범위 밖이면 null.
+ *
+ * 수식 Run 은 언제나 1 자라 그 Run 의 시작이 곧 [charOffset] 이다.
+ */
+fun Paragraph.formulaRunAt(charOffset: Int): Run? {
     var runStart = 0
     for (run in runs) {
         val runEnd = runStart + run.text.length
-        if (charOffset in runStart until runEnd) return run.isFormula
+        if (charOffset in runStart until runEnd) return run.takeIf { it.isFormula }
         runStart = runEnd
     }
-    return false
+    return null
 }

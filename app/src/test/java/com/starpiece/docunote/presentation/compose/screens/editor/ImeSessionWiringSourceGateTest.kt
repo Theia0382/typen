@@ -626,8 +626,11 @@ class ImeSessionWiringSourceGateTest {
         private const val CLAIM_RELEASE_COLLAPSE_REGEX =
             """claims\s*==\s*0\s*&&\s*!active\)\s*\{\s*collapseSelection\(\)"""
 
-        /** G-④-② 양보 카운터 관측 효과 — 화면이 넘긴 값을 키로 controller 메서드를 부른다. */
+        /**
+         * G-④-② 양보 카운터 관측 효과 — 화면이 넘긴 값을 키로 controller 메서드를 부른다(반환값이 수식 패널 재개 여부라
+         * `if (…)` 로 감쌀 수 있다).
+         */
         private const val CLAIM_OBSERVER_EFFECT_REGEX =
-            """LaunchedEffect\(editableFocusClaims\)\s*\{\s*controller\.onEditableFocusClaims\(editableFocusClaims\)"""
+            """LaunchedEffect\(editableFocusClaims\)\s*\{\s*(?:if\s*\(\s*)?controller\.onEditableFocusClaims\(editableFocusClaims\)"""
     }
 }

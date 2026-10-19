@@ -13,7 +13,7 @@ import androidx.compose.ui.focus.onFocusChanged
 /**
  * 양보(claim) 신호를 내는 두 관용구의 단일 진실 공급원이다 —
  * [editableFocusClaim](focus 실전이형, 여백·용지 mm 필드 · HOME 탭 줄 간격 칸)과 [EditableFocusClaimHold](컴포지션
- * 수명형, 별도 focus 창 — 색상 팔레트 모달 창).
+ * 수명형, 별도 focus 창 — 색상 팔레트 모달 창 · 수식 편집 패널 창).
  *
  * [editableFocusClaim] 은 편집형 필드의 양보 신호다 — focus 실전이에서만 발화하고, dispose 시
  * stale claim 을 해제한다. [onLoseFocus] 는 focus 상실 시 claim 해제 **뒤에** 이어서 부를

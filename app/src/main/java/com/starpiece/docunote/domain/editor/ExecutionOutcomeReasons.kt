@@ -59,7 +59,13 @@ const val INSERT_TEXT_EMPTY_REASON = "InsertText with empty text"
 const val BLOCK_FORMULA_BOUNDARY_REASON = "block-formula-boundary (caret stepped)"
 
 /**
- * [EditorCommand.ReplaceFormula] 의 자리가 수식 Run 이 아니거나(텍스트 · 문단 미발견 · 범위 밖) 그 수식과 새 조각의 표시 형식이
- * 다를 때 [ExecutionOutcome.NoOp.reason] 에 싣는 리터럴.
+ * [EditorCommand.ReplaceFormula] 의 자리가 수식 Run 이 아닐 때(텍스트 · 문단 미발견 · 범위 밖) [ExecutionOutcome.NoOp.reason] 에
+ * 싣는 리터럴. 표시 형식이 다른 조각은 NoOp 이 아니라 전환이다.
  */
-const val REPLACE_FORMULA_NOT_FORMULA_REASON = "ReplaceFormula target is not a formula of the same display"
+const val REPLACE_FORMULA_NOT_FORMULA_REASON = "ReplaceFormula target is not a formula"
+
+/**
+ * [EditorCommand.RemoveFormula] 의 자리가 수식 Run 이 아닐 때(텍스트 · 문단 미발견 · 범위 밖) [ExecutionOutcome.NoOp.reason] 에
+ * 싣는 리터럴.
+ */
+const val REMOVE_FORMULA_NOT_FORMULA_REASON = "RemoveFormula target is not a formula"

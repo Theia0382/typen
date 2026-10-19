@@ -4,6 +4,7 @@ import com.starpiece.docunote.domain.common.logging.Logger
 import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import com.starpiece.docunote.domain.common.logging.identityHex
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.editor.engine.CommandTraits
 import com.starpiece.docunote.domain.editor.engine.CursorNavigation
 import com.starpiece.docunote.domain.editor.engine.EDITOR_ENGINE_LOG_TAG
@@ -22,6 +23,7 @@ import com.starpiece.docunote.domain.editor.engine.traits
 import com.starpiece.docunote.domain.formula.FormulaTypesetter
 import com.starpiece.docunote.domain.formula.UnavailableFormulaTypesetter
 import com.starpiece.docunote.domain.layout.LayoutEngine
+import com.starpiece.docunote.domain.layout.model.PointEMU
 
 /**
  * Editor Spec §4 ~ §10 알고리즘의 표준 구현체 — 명령 실행 진입([execute])과 Undo 기록을 맡고, 명령
@@ -243,6 +245,8 @@ class EditorEngineImpl(
             textEditing.insertFormula(document, cursor, command.piece, command.format)
         is EditorCommand.ReplaceFormula ->
             textEditing.replaceFormula(document, cursor, selection, command.paragraphId, command.charOffset, command.piece)
+        is EditorCommand.RemoveFormula ->
+            textEditing.removeFormula(document, cursor, selection, command.paragraphId, command.charOffset)
 
         is EditorCommand.DeletePage ->
             pageStructure.deletePage(document, cursor, selection, command.pageId)
@@ -262,6 +266,9 @@ class EditorEngineImpl(
     override fun canSelectPageText(document: Document, cursor: Cursor, selection: Selection): Boolean =
         selectionEditing.canSelectPageText(document, cursor, selection)
 
+    override fun formulaAt(document: Document, pageId: PageId, point: PointEMU, basis: LayoutBasis?): FormulaTarget? =
+        selectionEditing.formulaAt(document, pageId, point, basis)
+
     // =================================================================================
     // Composing group 위임 — UndoStack 의 group API 를 EditorEngine 표면에 노출
     // =================================================================================
@@ -269,17 +276,17 @@ class EditorEngineImpl(
     /**
      * [UndoStack.beginGroup] 으로 위임 — IME composing group 시작.
      */
-    override fun beginUndoGroup() = undoStack.beginGroup()
+    override fun beginUndoGroup(owner: UndoGroupOwner) = undoStack.beginGroup(owner)
 
     /**
      * [UndoStack.commitGroup] 으로 위임 — IME composing group 확정.
      */
-    override fun commitUndoGroup() = undoStack.commitGroup()
+    override fun commitUndoGroup(owner: UndoGroupOwner) = undoStack.commitGroup(owner)
 
     /**
      * [UndoStack.cancelGroup] 으로 위임 — IME composing group 취소 + 첫 snapshot 반환.
      */
-    override fun cancelUndoGroup(): DocumentSnapshot? = undoStack.cancelGroup()
+    override fun cancelUndoGroup(owner: UndoGroupOwner): DocumentSnapshot? = undoStack.cancelGroup(owner)
 
     /**
      * [UndoStack.isGroupActive] 으로 위임 — composing group 활성 여부.

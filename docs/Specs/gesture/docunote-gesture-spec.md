@@ -266,7 +266,7 @@ sequenceDiagram
 - **그리기 경로**(§11.1): 손 뗌 판정(`changedToUp` — 미소비 떨어짐만 본다)보다 먼저 같은 판별을 본다 — 손글씨는 라이브 획 취소, 도형은 라이브 도형 취소(도형 도구 무장은 유지 — §11.1), 지우개는 라이브 상태 취소(커서는 경로를 감싼 호출부가 내린다. 손가락 지우개가 판정 대기 동안 미뤄 둔 지우기는 재생하지 않고 버리며 — §9.2 시작 창 · §17, 취소 판정이 재생보다 먼저다 — 이미 지운 획은 프레임마다 확정된 별개 명령이라 되살리지 않는다). 소비 없이 gesture 를 끝내므로 다음 터치는 새 gesture 로 시작한다.
 - **입력 장치 전환**: 포인터가 눌린 동안 MotionEvent 포인터 index 0 의 도구 종류나 입력 소스가 직전 이벤트와 달라지면 Compose 가 진행 gesture 를 취소한다 — 같은 시스템 취소 사상(모든 포인터가 떨어졌고 그 떨어짐이 이미 소비된 합성 이벤트)으로 처분된다. 먼저 닿은 포인터가 떨어져 종류가 다른 포인터가 index 0 을 이으면 그 프레임에서 이 취소가 일어난다(예: 스타일러스 획 중 손바닥을 댄 채 스타일러스를 먼저 뗌).
 - **디버그 앵커**: 엔진 경로는 실 이벤트가 `Cancel` 로 분류된 프레임에 `classify system cancel state=<상태>`, 그리기 경로는 `… system pointer cancel` 을 남긴다.
-- 판별식은 `isSystemPointerCancel` 하나다 — 같은 판별을 색 편집 팝업의 HSV 면 · 팔레트 창 바깥 탭 · 스포이드 카드의 고르기 떼기 · 값 조절 슬라이더 래치도 쓴다([Editor Spec](/Specs/editor/docunote-editor-spec) §18.9 · §29.3).
+- 판별식은 `isSystemPointerCancel` 하나다 — 같은 판별을 색 편집 팝업의 HSV 면 · 모달 카드 창(색상 팔레트 · 수식 편집 패널 공용) 바깥 탭 · 스포이드 카드의 고르기 떼기 · 값 조절 슬라이더 래치도 쓴다([Editor Spec](/Specs/editor/docunote-editor-spec) §18.9 · §29.3 · §35.7).
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:classifyGestureEvent` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:pumpLoop` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:runStrokePath` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:runEraserPath` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:runShapePath` · `app/src/main/java/com/starpiece/docunote/presentation/compose/util/SystemPointerCancel.kt:isSystemPointerCancel`
 
@@ -429,7 +429,7 @@ hit 해상은 `tapCount` 와 무관하다 — 다중 tap 의 보호는 hit 단�
 | 액션 | 어댑터의 실행 | 소비 |
 |---|---|---|
 | `ViewportTransform(centroid, factor, panDelta)` | 무게중심을 viewport 중앙 pivot 기준으로 보정한 zoom → `panDelta` 부호 반전 pan → 경계 제한(`constrainTransform`) 결과를 viewport 콜백으로 반영한다([ADR-0013](/Decisions/ADR-0013-ViewportCenterPivot채택)). viewport 계산기가 배선되지 않았거나 viewport 가 아직 측정되지 않았으면 적용하지 않는다 | 적용했을 때만 — 세는 Touch 포인터(§4.2)가 2개 이상인 프레임은 그 프레임의 변화 전부, 그 밖은 해당 변화 |
-| `TextTap(pos)` | `pos` 를 page-local 로 역변환해 `MoveCursor` 를 dispatch 하고 tap 통지를 올린다. 역변환 실패(문서 주축 범위 밖)나 페이지 사각형 밖(교차축 회색)이면 dispatch 없이 선택을 접고 페이지 밖 통지를 올린다([Editor Spec](/Specs/editor/docunote-editor-spec) §24.5 "여백 tap"). dispatch 했으면 tap 을 기록한다(§10) | 소비 |
+| `TextTap(pos)` | 편집형 칸 확정 훅(문서 조작 직전) 뒤, `pos` 를 page-local 로 역변환한 지점 아래 글자가 수식이면(지점 아래 수식 질의 — [Editor Spec](/Specs/editor/docunote-editor-spec) §35.7) `MoveCursor` 없이 수식 tap 통지(그 수식 자리)만 올린다 — 호출자가 수식 편집 패널을 연다. tap 통지 · 세션 활성 · tap 기록이 없다([ADR-0290](/Decisions/ADR-0290-수식box안손가락tap은caret을놓지않고그수식의편집패널을연다)). 그 밖에는 `pos` 를 page-local 로 역변환해 `MoveCursor` 를 dispatch 하고 tap 통지를 올린다. 역변환 실패(문서 주축 범위 밖)나 페이지 사각형 밖(교차축 회색)이면 dispatch 없이 선택을 접고 페이지 밖 통지를 올린다([Editor Spec](/Specs/editor/docunote-editor-spec) §24.5 "여백 tap"). dispatch 했으면 tap 을 기록한다(§10) | 소비 |
 | `TextLongPress(pos)` | dispatch 직전 훅 → 단어 단위 지점 선택(`SelectWordAt`) → 결과가 `WordSelected` 면 끝(End)을 잡은 드래그를 성립시킨다. 역변환 실패 · 페이지 사각형 밖이면 dispatch 하지 않는다 | 소비(down) |
 | `TextMultiTap(pos, count)` | `count` 2 → 문장, 3 이상 → 문단으로 지점 선택(`SelectTextUnitAt`)을 dispatch 한다. dispatch 했으면 tap 을 기록하고, dispatch 가 없으면(역변환 실패 · 페이지 사각형 밖) `TextTap` 과 같은 단일 tap 처분으로 떨어진다(§10) | 소비 |
 | `SelectionHandleGrab(hit)` | 잡은 끝을 focus 로 맞추는 `AlignSelectionFocus` 를 1회 dispatch 하고, 이 gesture 의 down 위치로 잡기 오프셋을 구해 드래그를 성립시킨다 | 소비 |
@@ -442,7 +442,7 @@ hit 해상은 `tapCount` 와 무관하다 — 다중 tap 의 보호는 hit 단�
 | `ElementTap(hit)` | `ElementGrab` 과 같은 해상 · 개시 뒤 곧바로 확정 — 이동이 없어 문서는 바뀌지 않고 선택만 성립한다 | 없음 |
 | `ElementContextMenu(hit)` | 선택을 선행한 뒤 컨텍스트 메뉴 신호를 올린다(`requestContextMenu`) | 없음 |
 | `ElementDeselect` | element 선택 전부 해제(`deselectAll`) — 커서는 움직이지 않는다 | 없음 |
-| `Deselect` | element 선택 전부 해제 후 up 위치에 `TextTap` 과 같은 처분 | 소비 |
+| `Deselect` | element 선택 전부 해제 후 up 위치에 `TextTap` 과 같은 caret 처분(수식 tap 분기는 없다 — 첫 tap 이 해제, 다음 tap 이 수식 패널) | 소비 |
 | `PlacementStart(pos)` | `pos` 가 페이지 사각형 안이면(문서 주축 범위 안 · 교차축 회색 아님 — 도형 그리기 시작 게이트와 같은 판정) 배치 세션을 열고 그 페이지 · page-local 점으로 고스트 콜백을 올린다. 밖이면 이 gesture 전체를 비활성으로 둔다 — 이후 안으로 끌어 들어와도 고스트를 만들지 않고, 떼도 확정하지 않는다(배치 모드는 유지) | 소비 |
 | `PlacementMove(pos)` | 세션이 활성일 때만 — `pos` 의 주축 band 페이지(교차축 회색이어도 그 줄의 페이지, 문서 주축 범위 밖이면 가까운 끝 페이지 — `InputCoordinateResolver.screenPixelToNearestPageLocalEMU`, [ADR-0172](/Decisions/ADR-0172-문서위아래밖포인터의연속좌표와선택핸들도달성), element 이동과 같은 band 판정)와 그 페이지 기준 **무절단** page-local 점으로 고스트 콜백을 올린다. 페이지를 찾지 못한 프레임은 건너뛴다 | 소비 |
 | `PlacementEnd` | 세션이 활성이면 마지막 고스트 점으로 확정 콜백을 올린다 — 확정은 떼는 순간의 현재 문서로 다시 구한다([Image Spec](/Specs/image/docunote-image-spec) §12.1) | 소비 |
@@ -713,7 +713,7 @@ gesture 의 의도 조작이 끝났는데 손가락이 아직 닿아 있으면 �
 | [ADR-0081](/Decisions/ADR-0081-element선택중본문longpress의해제후단어선택) | 요소 선택 중 본문 길게 누르기의 해제 후 단어 선택 | `TextWithElementSelected` hit 와 `[ElementDeselect, TextLongPress]` 순서(§5.2 · §7.2) |
 | [ADR-0105](/Decisions/ADR-0105-IME세션활성축도입과focus유지세션토글HW무판독페이지밖tap종료) | IME 세션 활성 축 도입 | tap 실행의 통지와 페이지 밖 지점 선택의 무시(§7.1 · §7.3) — 세션 규칙 정본 [Editor Spec](/Specs/editor/docunote-editor-spec) §18.8. 판정으로 거둔 획 · 커서를 비활성 계기에서 빼는 부분은 [ADR-0214](/Decisions/ADR-0214-손가락펜손가락의시간거리의도판정) 로 부분 대체 |
 | [ADR-0114](/Decisions/ADR-0114-텍스트선택핸들드래그확장모델과드래그중메뉴프레임게이트) | 텍스트 선택 핸들 드래그 확장 모델과 드래그 중 메뉴 프레임 게이트 | `SelectionDragging` 상태 · `SelectionHandle` hit · 두 진입점 · 핸들 위 tap/long-press · 승격 · 취소 시 확장 유지(§8.3 · §8.4 · §9.1) |
-| [ADR-0116](/Decisions/ADR-0116-더블탭트리플탭텍스트단위선택escalation과단일tap즉시배치재판정) | 더블탭 · 트리플탭 텍스트 단위 선택 | tap 사슬 규칙, 판정기의 시간 비인지(`tapCount` 정수만), 핸들 위 다중 tap 의 Up 판정(§10) |
+| [ADR-0116](/Decisions/ADR-0116-더블탭트리플탭텍스트단위선택escalation과단일tap즉시배치재판정) | 더블탭 · 트리플탭 텍스트 단위 선택 | tap 사슬 규칙, 판정기의 시간 비인지(`tapCount` 정수만), 핸들 위 다중 tap 의 Up 판정(§10). 단일 tap 즉시 배치의 수식 box 예외(§7.1 `TextTap`)는 [ADR-0290](/Decisions/ADR-0290-수식box안손가락tap은caret을놓지않고그수식의편집패널을연다) 이 부분 대체 |
 | [ADR-0117](/Decisions/ADR-0117-텍스트선택드래그의뷰포트가장자리자동스크롤과커서추종정의역분리) | 텍스트 선택 드래그의 뷰포트 가장자리 자동 스크롤 | tick 재주입(엔진은 tick 을 모른다)과 어댑터 viewport write 예외의 유일성(§4.2) |
 | [ADR-0120](/Decisions/ADR-0120-가장자리자동스크롤tick의시각을주입시계의실경과로) | 가장자리 자동 스크롤 tick 의 시각을 주입 시계의 실 경과로 | tick 재주입 프레임의 시각(§4.2) — 정본 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §22 |
 | [ADR-0121](/Decisions/ADR-0121-그리기지우기drag경로의ownerband구속과이탈프레임skip) | 그리기 · 지우기 drag 경로의 owner band 구속 | 진입 라우팅 뒤 그리기 경로의 지우기 이탈 프레임 처분 — 정본 [Handwriting Spec](/Specs/handwriting/docunote-handwriting-spec) §4.3 |
@@ -734,6 +734,7 @@ gesture 의 의도 조작이 끝났는데 손가락이 아직 닿아 있으면 �
 | [ADR-0261](/Decisions/ADR-0261-제스처진입판정은엔진의대기상태누르기전이하나가내리고그리기진행은그리기경로가소유한다) | 제스처 진입 판정은 엔진의 대기 상태 누르기 전이 하나가 내리고 그리기 진행은 그리기 경로가 소유한다 | §11.1 진입 라우팅 · §6.2 `Idle` 6갈래와 입력 계층의 경로 · §6.4 그리기 상태 셀 흡수 · §7.1 액션 22종 · §9.1 종료 액션 표 · §9.2 핸드오프의 진입 상태 · INV-G10 · INV-G11 · §1.2 1항 |
 | [ADR-0273](/Decisions/ADR-0273-칸확정뒤텍스트좌표조작은화면에그려진확정전레이아웃으로위치를해석한다) | 편집형 칸 확정이 레이아웃을 바꾼 뒤의 텍스트 좌표 조작은 화면에 그려진 확정 전 레이아웃으로 위치를 해석한다 | §5.1 문서 provider 의 예외(한 번의 텍스트 조작이 칸 확정 훅 바로 앞에서 포착 — 손가락 펜 켬의 손가락은 잉크 경로 첫머리) · §17 넘겨받은 tap · long-press 의 해석 문서 · §10 tap 사슬이 잇는 사슬 첫 tap 의 해석 문서 — 해석 규칙 정본 [Editor Spec](/Specs/editor/docunote-editor-spec) §24.1 · §24.10 |
 | [ADR-0276](/Decisions/ADR-0276-이미지자르기모드의회전은croprect를돌리고이미지는화면에고정하며croprect드래그는source안에서옮긴다) | 이미지 자르기 모드의 회전은 crop rect 를 돌리고 이미지는 화면에 고정하며, crop rect 드래그는 source 안에서 옮긴다 | 컨텍스트 `cropSessionActive`(§5.1) · `SingleTouch` Timeout 의 자르기 세션 갈래(§6.2 · §6.3 · §8.2 · §8.5) · 첫 선택 후보에서 선택 중 element 제외(§5.3) |
+| [ADR-0290](/Decisions/ADR-0290-수식box안손가락tap은caret을놓지않고그수식의편집패널을연다) | 수식 box 안 손가락 tap 은 caret 을 놓지 않고 그 수식의 편집 패널을 연다 | §7.1 `TextTap` 실행(수식 tap 분기) · `Deselect` 행(분기 없음) |
 
 ---
 

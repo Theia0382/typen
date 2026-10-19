@@ -37,6 +37,7 @@ import com.starpiece.docunote.domain.common.input.PointerKind
 import com.starpiece.docunote.domain.document.findPage
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.editor.FormulaTarget
 import com.starpiece.docunote.domain.editor.CursorTarget
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.ExecutionOutcome
@@ -243,6 +244,11 @@ private const val TAG = "EditorInputLayer"
  * @param onTapDispatched `TextTap` 의 [EditorCommand.MoveCursor] dispatch 직후 호출되는 callback
  *   (호출자가 세션 활성 · IME 표시 폴백 · buffer reset 수행 — focus 요청은 호스트의 세션 활성
  *   전이 결선이 맡는다). default `{}` (세션 활성화 0).
+ * @param formulaAt 지점 아래 수식 질의 — (page, page-local 점, 해석 문서) 아래 글자가 수식이면 그 자리. 호출자 EditorCanvas 가
+ *   [EditorViewModel.formulaAt] 을 넘긴다. default 는 언제나 null(수식 tap 분기 없음).
+ * @param onFormulaTapped `TextTap` 의 지점 아래 글자가 수식이면 커서 배치 대신 호출되는 callback — 그 수식의 자리를 싣는다
+ *   (호출자가 수식 편집 패널을 연다 — ADR-0290). 그 tap 은 커서를 옮기지 않고 세션을 켜지 않으며 tap 사슬을 남기지 않는다.
+ *   default `{}`.
  * @param onSelectionChanging 문서 조작이 커서 · 텍스트 선택을 바꾸기 **직전** 호출되는 callback — 텍스트 tap ·
  *   element 해제 tap(`Deselect`) · long-press · 다중 tap 선택 · element 잡기 · tap · 컨텍스트 메뉴 · 잉크 획 시작이
  *   부른다(호출자가 focus 를 쥔 편집형 칸의 편집을 그 자리에서 확정 — 칸에 친 값은 편집을 시작할 때의 선택에
@@ -320,6 +326,8 @@ fun EditorInputLayer(
     onTapDispatched: () -> Unit = {},
     onTextSelectionDispatching: () -> Unit = {},
     onTextSelectionDispatched: () -> Unit = {},
+    formulaAt: (PageId, PointEMU, LayoutBasis?) -> FormulaTarget? = { _, _, _ -> null },
+    onFormulaTapped: (FormulaTarget) -> Unit = {},
     onSelectionChanging: () -> Unit = {},
     onViewportTransform: (TransformState) -> Unit = {},
     onTapOutsidePage: () -> Unit = {},
@@ -442,6 +450,8 @@ fun EditorInputLayer(
                             onTapDispatched = onTapDispatched,
                             onTextSelectionDispatching = onTextSelectionDispatching,
                             onTextSelectionDispatched = onTextSelectionDispatched,
+                            formulaAt = formulaAt,
+                            onFormulaTapped = onFormulaTapped,
                             onSelectionChanging = onSelectionChanging,
                             onViewportTransform = onViewportTransform,
                             onTapOutsidePage = onTapOutsidePage,
@@ -515,6 +525,8 @@ fun EditorInputLayer(
                                 onTapDispatched = onTapDispatched,
                                 onTextSelectionDispatching = onTextSelectionDispatching,
                                 onTextSelectionDispatched = onTextSelectionDispatched,
+                                formulaAt = formulaAt,
+                                onFormulaTapped = onFormulaTapped,
                                 onSelectionChanging = onSelectionChanging,
                                 onViewportTransform = onViewportTransform,
                                 onTapOutsidePage = onTapOutsidePage,
@@ -1792,6 +1804,8 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
     onSelectionChanging: () -> Unit,
     onViewportTransform: (TransformState) -> Unit,
     onTapOutsidePage: () -> Unit,
+    formulaAt: (PageId, PointEMU, LayoutBasis?) -> FormulaTarget?,
+    onFormulaTapped: (FormulaTarget) -> Unit,
     imeSessionActiveProvider: () -> Boolean,
     rotationSnapEnabledProvider: () -> Boolean,
     viewportCalculator: ViewportCalculator?,
@@ -1888,6 +1902,8 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
             onTapDispatched = onTapDispatched,
             onTextSelectionDispatching = onTextSelectionDispatching,
             onTextSelectionDispatched = onTextSelectionDispatched,
+            formulaAt = formulaAt,
+            onFormulaTapped = onFormulaTapped,
             onSelectionChanging = onSelectionChanging,
             onViewportTransform = onViewportTransform,
             onTapOutsidePage = onTapOutsidePage,
@@ -2593,6 +2609,38 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
 }
 
 /**
+ * 화면 px 지점 아래 수식 — 지점을 page-local 로 역변환해 [formulaAt] 에 묻는다(역변환은 텍스트 tap 과 같은
+ * [InputCoordinateResolver.screenPixelToPageLocalEMU]). 문서 주축 범위 밖 · 수식이 아닌 글자 · 글자 밖이면 null.
+ *
+ * `internal` — 테스트가 직접 호출한다.
+ *
+ * @param layoutBasis 좌표를 해석할 문서 — 조작 때 화면에 그려져 있던 문서
+ */
+internal fun formulaAtScreenPixel(
+    documentProvider: () -> Document,
+    formulaAt: (PageId, PointEMU, LayoutBasis?) -> FormulaTarget?,
+    inputCoordinateResolver: InputCoordinateResolver,
+    transformStateProvider: () -> TransformState,
+    transformOriginScreenXProvider: () -> Float,
+    transformOriginScreenYProvider: () -> Float,
+    dpi: Float,
+    screenX: Float,
+    screenY: Float,
+    layoutBasis: LayoutBasis?
+): FormulaTarget? {
+    val hit = inputCoordinateResolver.screenPixelToPageLocalEMU(
+        document = documentProvider(),
+        screenX = screenX,
+        screenY = screenY,
+        dpi = dpi,
+        transformStateProvider = transformStateProvider,
+        transformOriginScreenXProvider = transformOriginScreenXProvider,
+        transformOriginScreenYProvider = transformOriginScreenYProvider
+    ) ?: return null
+    return formulaAt(hit.pageId, hit.point, layoutBasis)
+}
+
+/**
  * Touch tap 의 screen pixel 좌표를 page-local EMU 로 변환하고
  * [EditorCommand.MoveCursor] dispatch + [onTapDispatched] callback 호출의 본문을 분리한다.
  * EditorInputLayer(tap 경로) 가 흡수한다. 페이지 밖 tap — 문서 주축 범위 밖(hit == null) 이거나
@@ -3285,6 +3333,8 @@ private fun executeActions(
     onSelectionChanging: () -> Unit,
     onViewportTransform: (TransformState) -> Unit,
     onTapOutsidePage: () -> Unit,
+    formulaAt: (PageId, PointEMU, LayoutBasis?) -> FormulaTarget?,
+    onFormulaTapped: (FormulaTarget) -> Unit,
     imeSessionActiveProvider: () -> Boolean,
     rotationSnapEnabled: Boolean,
     viewportCalculator: ViewportCalculator?,
@@ -3420,6 +3470,24 @@ private fun executeActions(
                 val basis = textSession.inkStartBasis ?: documentProvider()
                 // 커서 이동(여백 tap 이면 선택 접기)보다 먼저 — 편집형 칸의 편집을 지금 선택에 확정한다
                 onSelectionChanging()
+                // 지점 아래 글자가 수식이면 커서를 놓지 않고 그 수식의 편집 패널을 연다(ADR-0290) — 세션 활성 · tap 사슬 없음
+                val formula = formulaAtScreenPixel(
+                    documentProvider = { basis },
+                    formulaAt = formulaAt,
+                    inputCoordinateResolver = inputCoordinateResolver,
+                    transformStateProvider = transformStateProvider,
+                    transformOriginScreenXProvider = transformOriginScreenXProvider,
+                    transformOriginScreenYProvider = transformOriginScreenYProvider,
+                    dpi = dpi,
+                    screenX = action.pos.x,
+                    screenY = action.pos.y,
+                    layoutBasis = LayoutBasis(basis)
+                )
+                if (formula != null) {
+                    onFormulaTapped(formula)
+                    change.consume()
+                    continue
+                }
                 val tapDispatched = dispatchTapAtScreenPixel(
                     documentProvider = { basis },
                     editorViewModel = editorViewModel,

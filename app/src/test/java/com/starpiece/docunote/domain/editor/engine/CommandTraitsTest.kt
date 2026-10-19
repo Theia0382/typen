@@ -60,6 +60,7 @@ class CommandTraitsTest {
             recordsUndo = true,
             bufferable = false
         ),
+        Row(EditorCommand.RemoveFormula(ParagraphId("p"), 0), Plan.NONE, recordsUndo = true, bufferable = false),
         Row(EditorCommand.DeleteBackward, Plan.DELETE_ONLY, recordsUndo = true, bufferable = true),
         Row(EditorCommand.DeleteForward, Plan.DELETE_ONLY, recordsUndo = true, bufferable = true),
         Row(EditorCommand.ReplaceTextBeforeCursor(1, "b", null), Plan.NONE, recordsUndo = true, bufferable = true),
@@ -134,9 +135,9 @@ class CommandTraitsTest {
     }
 
     @Test
-    fun `the table covers all 29 command kinds once`() {
-        assertThat(rows).hasSize(29)
-        assertThat(rows.map { it.command::class }.toSet()).hasSize(29)
+    fun `the table covers all 30 command kinds once`() {
+        assertThat(rows).hasSize(30)
+        assertThat(rows.map { it.command::class }.toSet()).hasSize(30)
     }
 
     @Test

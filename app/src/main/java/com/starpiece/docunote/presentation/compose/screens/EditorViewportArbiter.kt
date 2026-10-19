@@ -52,7 +52,7 @@ internal enum class ViewportWriter {
  * | 방향 전환 | [pageFlowAxis] · [documentId] |
  * | 재-clamp | [cumulativeContentHeightPx] · [cumulativeContentWidthPx] · [viewportSize] · [appliedAxis] |
  * | 페이지 점프 | [pageJumpRequest] · [viewportSize] |
- * | 커서 추종 | [caretFollowKey] |
+ * | 커서 추종 | [caretFollowKey] · [formulaPanelOpen] |
  * | 되돌림 노출 | [revealRequest] · [viewportSize] |
  * | 화면 유지 | [viewportHoldRequest] · [viewportSize] |
  */
@@ -67,6 +67,7 @@ internal data class ViewportWriterInputs(
     val caretFollowKey: CaretFollowKey?,
     val revealRequest: RevealRequest?,
     val viewportHoldRequest: ViewportHoldRequest?,
+    val formulaPanelOpen: Boolean = false,
 )
 
 /**
@@ -228,7 +229,8 @@ internal class EditorViewportArbiter(private val observer: ViewportWriteObserver
                 }
                 ViewportWriter.PAGE_JUMP ->
                     if (changed({ it.pageJumpRequest }, { it.viewportSize })) writePageJump(inputs, documentState, context, callbacks)
-                ViewportWriter.CARET_FOLLOW -> if (changed({ it.caretFollowKey })) writeCaretFollow(inputs, documentState, context)
+                ViewportWriter.CARET_FOLLOW ->
+                    if (changed({ it.caretFollowKey }, { it.formulaPanelOpen })) writeCaretFollow(inputs, documentState, context)
                 ViewportWriter.REVEAL ->
                     if (changed({ it.revealRequest }, { it.viewportSize })) writeReveal(inputs, documentState, context, callbacks)
                 ViewportWriter.VIEWPORT_HOLD ->
@@ -421,13 +423,15 @@ internal class EditorViewportArbiter(private val observer: ViewportWriteObserver
         callbacks.onPageJumpHandled()
     }
 
-    // 커서 추종 — 무동작 규칙 10종을 순서대로 본다(Renderer Spec §20):
+    // 커서 추종 — 무동작 규칙 11종을 순서대로 본다(Renderer Spec §20):
     //   1 키 미해상 · 2 문서당 첫 non-null 관측(arming) · 3 포인터 배치 커서 / 축 전환 표지(소진은 규칙 1 뒤 — 키가 non-null 로 관측된
     //   처리에서만 소비해야 모드 전환 · 문서 전이창의 중간 null 이 표지를 삼키지 않고, 표지가 무한 존속해 정당한 후속 추종을 막지 않는다) ·
     //   4 비-TextInput 모드 · 5 viewport 미측정 · 6 산출 target 이 base 와 같음(write 0 · 래치 0 — 동일값에 래치를 세우면 이후 split-view
     //   재measure 의 초기 center 가 영구 소진된다) · 7 선택 활성 · 8 선택 드래그 · 9 되돌림 요청 미소진(그 처리의 배치는 되돌림 writer
-    //   한 경로만 소유) · 10 화면 유지 요청 미소진(ADR-0234 — 그 처리의 배치는 화면 유지 writer 한 경로만 소유).
-    //   규칙 1~6 의 순서는 규범이고 7~10 은 그 뒤다 — 규칙 6 이 순수 산출이라 그 뒤에 두어도 write 도달 여부는 같다.
+    //   한 경로만 소유) · 10 화면 유지 요청 미소진(ADR-0234 — 그 처리의 배치는 화면 유지 writer 한 경로만 소유) ·
+    //   11 수식 편집 패널 열림(ADR-0289 — 열린 동안 반영이 커서를 옮겨도 dim 아래 문서를 스크롤하지 않아 편집 위치 카드와 수식이
+    //   붙어 있다. 닫힘 전이도 이 writer 의 키라 그 처리에서 지금 커서를 한 번 다시 평가한다).
+    //   규칙 1~6 의 순서는 규범이고 7~11 은 그 뒤다 — 규칙 6 이 순수 산출이라 그 뒤에 두어도 write 도달 여부는 같다.
     private fun writeCaretFollow(inputs: ViewportWriterInputs, documentState: ViewportDocumentState, context: ViewportWriterContext) {
         val pointerOrigin = pointerPlacedCursor != null && pointerPlacedCursor == context.cursor
         val axisSwitchOrigin = axisSwitchFollowMark != null && axisSwitchFollowMark == inputs.caretFollowKey
@@ -457,6 +461,7 @@ internal class EditorViewportArbiter(private val observer: ViewportWriteObserver
         if (context.selectionDragActive) return skipFollow(ViewportSkipReason.FOLLOW_SELECTION_DRAG)      // 규칙 8
         if (inputs.revealRequest != null) return skipFollow(ViewportSkipReason.FOLLOW_REVEAL_PENDING)     // 규칙 9
         if (inputs.viewportHoldRequest != null) return skipFollow(ViewportSkipReason.FOLLOW_HOLD_PENDING) // 규칙 10
+        if (inputs.formulaPanelOpen) return skipFollow(ViewportSkipReason.FOLLOW_FORMULA_PANEL)           // 규칙 11
         val before = transformState
         transformState = target
         userHasTransformed = true
@@ -713,6 +718,9 @@ internal enum class ViewportSkipReason {
 
     /** 추종 규칙 10: 화면 유지 요청이 소진되지 않았다. */
     FOLLOW_HOLD_PENDING,
+
+    /** 추종 규칙 11: 수식 편집 패널이 열려 있다. */
+    FOLLOW_FORMULA_PANEL,
 
     /** 되돌림: 대상 기하 미해상(요청은 소진한다). */
     REVEAL_UNRESOLVED,

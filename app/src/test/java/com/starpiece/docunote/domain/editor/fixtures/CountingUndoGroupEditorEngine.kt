@@ -7,6 +7,7 @@ import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.EditorEngine
 import com.starpiece.docunote.domain.editor.EditorResult
 import com.starpiece.docunote.domain.editor.Selection
+import com.starpiece.docunote.domain.editor.UndoGroupOwner
 import com.starpiece.docunote.domain.layout.LayoutEngine
 
 /**
@@ -39,17 +40,17 @@ class CountingUndoGroupEditorEngine(private val delegate: EditorEngine) : Editor
     override fun rebindLayoutEngine(layoutEngine: LayoutEngine) =
         delegate.rebindLayoutEngine(layoutEngine)
 
-    override fun beginUndoGroup() {
+    override fun beginUndoGroup(owner: UndoGroupOwner) {
         beginCount++
-        delegate.beginUndoGroup()
+        delegate.beginUndoGroup(owner)
     }
 
-    override fun commitUndoGroup() {
+    override fun commitUndoGroup(owner: UndoGroupOwner) {
         commitCount++
-        delegate.commitUndoGroup()
+        delegate.commitUndoGroup(owner)
     }
 
-    override fun cancelUndoGroup(): DocumentSnapshot? = delegate.cancelUndoGroup()
+    override fun cancelUndoGroup(owner: UndoGroupOwner): DocumentSnapshot? = delegate.cancelUndoGroup(owner)
 
     override val isUndoGroupActive: Boolean get() = delegate.isUndoGroupActive
 
