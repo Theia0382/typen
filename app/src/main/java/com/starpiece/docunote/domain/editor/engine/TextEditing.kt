@@ -11,11 +11,12 @@ import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.RunId
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.TextFormat
+import com.starpiece.docunote.domain.document.model.isBlockFormula
+import com.starpiece.docunote.domain.document.model.textLength
 import com.starpiece.docunote.domain.editor.BackspaceImpact
 import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.editor.EditorResult
 import com.starpiece.docunote.domain.editor.ExecutionOutcome
-import com.starpiece.docunote.domain.editor.INSERT_FORMULA_BLOCK_REASON
 import com.starpiece.docunote.domain.editor.INSERT_TEXT_EMPTY_REASON
 import com.starpiece.docunote.domain.editor.REPLACE_FORMULA_NOT_FORMULA_REASON
 import com.starpiece.docunote.domain.editor.Selection
@@ -130,29 +131,31 @@ internal class TextEditing(
     }
 
     /**
-     * cursor 위치에 인라인 수식 Run 하나를 넣는다 — [EditorCommand.InsertFormula].
+     * cursor 위치에 수식 하나를 넣는다 — [EditorCommand.InsertFormula].
      *
-     * [piece] 는 조판이 끝난 조각이고 엔진을 부르지 않는다(ADR-0282). 블록 표시 형식은 받지 않는다(NoOp — 문서 · 커서 ·
-     * 선택 무변경). 넣은 뒤 [insertText] 와 같은 reflow 경로를 타고, 커서는 수식 뒤 · Upstream 이다.
+     * [piece] 는 조판이 끝난 조각이고 엔진을 부르지 않는다(ADR-0282). 인라인이면 커서 자리에 수식 Run 하나를, 블록이면 커서
+     * 자리에 블록 수식 문단을 넣는다([insertBlockFormula]). 넣은 뒤 [insertText] 와 같은 reflow 경로를 타고, 커서는 수식 뒤 ·
+     * Upstream 이다.
      *
      * @param format 넣을 수식 Run 의 서식
-     * @param selection NoOp 결과에 그대로 싣는 선택 — 선택 대체 뒤에는 접합점의 collapsed 선택
      */
     fun insertFormula(
         document: Document,
         cursor: Cursor,
         piece: FormulaPiece,
-        format: TextFormat,
-        selection: Selection = Selection.collapsed(cursor)
+        format: TextFormat
+    ): EditorResult = when (piece.display) {
+        FormulaDisplay.INLINE -> insertInlineFormula(document, cursor, piece, format)
+        FormulaDisplay.BLOCK -> insertBlockFormula(document, cursor, piece, format)
+    }
+
+    /** 커서 자리에 인라인 수식 Run 하나 — [insertFormula] 의 인라인 갈래. */
+    private fun insertInlineFormula(
+        document: Document,
+        cursor: Cursor,
+        piece: FormulaPiece,
+        format: TextFormat
     ): EditorResult {
-        if (piece.display != FormulaDisplay.INLINE) {
-            return noOpResult(
-                document = document,
-                cursor = cursor,
-                selection = selection,
-                reason = INSERT_FORMULA_BLOCK_REASON
-            )
-        }
         val ownerLookup = document.findOwningPermanentPage(cursor.paragraphId)
             ?: return degradeCursorUnresolvable(
                 logger = logger,
@@ -186,9 +189,86 @@ internal class TextEditing(
     }
 
     /**
+     * 커서 자리에 블록 수식 문단을 넣는다 — [insertFormula] 의 블록 갈래(editor Spec §36).
+     *
+     * 커서 문단 `P` · offset `c` · 길이 `L` 에 대해 위에서부터 첫 일치:
+     *
+     * | 조건 | 결과(`P` 자리) |
+     * |---|---|
+     * | `P` 가 블록 수식 문단, `c == 0` | `[새 블록, P]` |
+     * | `P` 가 블록 수식 문단, `c == 1` | `[P, 새 블록]` |
+     * | `L == 0` | `P` 가 블록 수식 문단이 된다(id 유지) |
+     * | `c == 0` | `[새 블록, P]` |
+     * | `c == L` | `[P, 새 블록]` |
+     * | 그 밖 | `P` 를 `c` 에서 나눠 그 사이에 새 블록 |
+     *
+     * 블록 수식 문단의 서식은 [BlockFormulaParagraphs.blockFormat] (`P` 의 서식에서 정렬 가운데 · 첫 줄 들여쓰기 0). 커서는
+     * 블록 수식 문단의 수식 뒤(offset 1) · Upstream 이다.
+     */
+    private fun insertBlockFormula(
+        document: Document,
+        cursor: Cursor,
+        piece: FormulaPiece,
+        format: TextFormat
+    ): EditorResult {
+        val ownerLookup = document.findOwningPermanentPage(cursor.paragraphId)
+            ?: return degradeCursorUnresolvable(
+                logger = logger,
+                document = document,
+                cursor = cursor,
+                selection = Selection.collapsed(cursor),
+                unresolvedParagraphId = cursor.paragraphId,
+                commandName = "InsertFormula"
+            )
+        val ownerPermanentPage = ownerLookup.first
+        val paragraphIndex = ownerLookup.second
+        val host = ownerPermanentPage.flow.paragraphs[paragraphIndex]
+        val offset = cursor.charOffset
+        val length = host.textLength()
+        val formulaRun = Run(id = RunId.generate(), text = Run.FORMULA_CHAR.toString(), format = format, formula = piece)
+        val becomesBlock = length == 0 && !host.isBlockFormula()
+        val block = Paragraph(
+            id = if (becomesBlock) host.id else ParagraphId.generate(),
+            format = BlockFormulaParagraphs.blockFormat(host.format),
+            runs = listOf(formulaRun)
+        )
+
+        val replacement: List<Paragraph> = when {
+            becomesBlock -> listOf(block)
+            offset == 0 -> listOf(block, host)
+            host.isBlockFormula() || offset == length -> listOf(host, block)
+            else -> {
+                val (left, right) = ParagraphRunEdits.splitAt(host, offset)
+                listOf(left, block, right)
+            }
+        }
+
+        val newParagraphs = ownerPermanentPage.flow.paragraphs.toMutableList().apply {
+            removeAt(paragraphIndex)
+            addAll(paragraphIndex, replacement)
+        }
+        val updatedPermanentPage = ownerPermanentPage.copied(flow = TextFlow(paragraphs = newParagraphs.toList()))
+        val updatedDocument = document.replacingPage(ownerPermanentPage.id, updatedPermanentPage)
+
+        val reflowedDocument = layoutEngine().applyTextFlowChange(
+            document = updatedDocument,
+            changedPermanentPageIds = setOf(ownerPermanentPage.id),
+            invalidatedParagraphIds = replacement.map { it.id }.toSet()
+        )
+        val newCursor = Cursor(paragraphId = block.id, charOffset = 1, affinity = CursorAffinity.Upstream)
+        return EditorResult(
+            document = reflowedDocument,
+            cursor = newCursor,
+            selection = Selection.collapsed(newCursor),
+            outcome = ExecutionOutcome.Success
+        )
+    }
+
+    /**
      * [paragraphId] 의 [charOffset] 자리 수식 Run 의 수식 조각을 [piece] 로 바꾼다 — [EditorCommand.ReplaceFormula].
      *
-     * 커서 · 선택은 그대로다. 그 자리가 수식 Run 이 아니거나 [piece] 가 블록 표시 형식이면 NoOp(문서 무변경).
+     * 커서 · 선택은 그대로다. 그 자리가 수식 Run 이 아니거나 그 수식과 [piece] 의 표시 형식이 다르면 NoOp(문서 무변경) —
+     * 인라인 ↔ 블록 전환은 문단 구조를 바꾸므로 이 명령이 하지 않는다.
      */
     fun replaceFormula(
         document: Document,
@@ -200,11 +280,9 @@ internal class TextEditing(
     ): EditorResult {
         val (ownerPermanentPage, paragraphIndex) = document.findOwningPermanentPage(paragraphId)
             ?: return noOpResult(document, cursor, selection, REPLACE_FORMULA_NOT_FORMULA_REASON)
-        val updatedParagraph = if (piece.display == FormulaDisplay.INLINE) {
+        val updatedParagraph =
             ParagraphRunEdits.replaceFormula(ownerPermanentPage.flow.paragraphs[paragraphIndex], charOffset, piece)
-        } else {
-            null
-        } ?: return noOpResult(document, cursor, selection, REPLACE_FORMULA_NOT_FORMULA_REASON)
+                ?: return noOpResult(document, cursor, selection, REPLACE_FORMULA_NOT_FORMULA_REASON)
         val updatedPermanentPage = ownerPermanentPage.replacingParagraph(paragraphIndex, updatedParagraph)
         val updatedDocument = document.replacingPage(ownerPermanentPage.id, updatedPermanentPage)
         val reflowedDocument = layoutEngine().applyTextFlowChange(

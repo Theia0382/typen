@@ -148,12 +148,15 @@ internal object ParagraphRunEdits {
     /**
      * paragraph 의 `[charOffset, charOffset + 1)` 자리 수식 Run 의 수식 조각을 [piece] 로 바꾼 문단 — id · 서식은 그대로.
      *
-     * @return 그 자리가 수식 Run 이 아니면(텍스트 · 범위 밖) null
+     * 그 수식과 [piece] 의 표시 형식이 같을 때만 바꾼다 — 인라인 ↔ 블록 전환은 문단 구조를 바꾸므로(블록 수식은 수식 하나의
+     * 문단, I-PA4) 여기서 하지 않는다.
+     *
+     * @return 그 자리가 수식 Run 이 아니거나(텍스트 · 범위 밖) 표시 형식이 다르면 null
      */
     fun replaceFormula(paragraph: Paragraph, charOffset: Int, piece: FormulaPiece): Paragraph? {
         var runStart = 0
         for ((index, run) in paragraph.runs.withIndex()) {
-            if (run.text.isNotEmpty() && charOffset == runStart && run.isFormula) {
+            if (run.text.isNotEmpty() && charOffset == runStart && run.formula?.display == piece.display) {
                 val runs = paragraph.runs.toMutableList().apply { this[index] = run.withFormula(piece) }
                 return Paragraph(id = paragraph.id, format = paragraph.format, runs = runs)
             }

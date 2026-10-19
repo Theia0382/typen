@@ -53,13 +53,7 @@ const val SELECT_WORD_AT_UNRESOLVABLE_REASON = "SelectWordAt target unresolvable
 const val INSERT_TEXT_EMPTY_REASON = "InsertText with empty text"
 
 /**
- * [EditorCommand.InsertFormula] 의 수식 조각이 블록 표시 형식일 때 [ExecutionOutcome.NoOp.reason] 에 싣는 리터럴 — 인라인
- * 수식 삽입은 블록 수식을 받지 않는다(블록 수식은 수식 하나의 문단이라 문단 규칙이 따로 있다).
+ * [EditorCommand.ReplaceFormula] 의 자리가 수식 Run 이 아니거나(텍스트 · 문단 미발견 · 범위 밖) 그 수식과 새 조각의 표시 형식이
+ * 다를 때 [ExecutionOutcome.NoOp.reason] 에 싣는 리터럴.
  */
-const val INSERT_FORMULA_BLOCK_REASON = "InsertFormula with a block formula"
-
-/**
- * [EditorCommand.ReplaceFormula] 의 자리가 수식 Run 이 아니거나(텍스트 · 문단 미발견 · 범위 밖) 새 조각이 블록 표시 형식일 때
- * [ExecutionOutcome.NoOp.reason] 에 싣는 리터럴.
- */
-const val REPLACE_FORMULA_NOT_FORMULA_REASON = "ReplaceFormula target is not an inline formula"
+const val REPLACE_FORMULA_NOT_FORMULA_REASON = "ReplaceFormula target is not a formula of the same display"

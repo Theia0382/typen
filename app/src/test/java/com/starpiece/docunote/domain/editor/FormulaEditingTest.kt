@@ -254,20 +254,6 @@ class FormulaEditingTest {
     }
 
     @Test
-    fun `블록 InsertFormula 는 선택 위에서 문서와 선택을 바꾸지 않는다`() {
-        val p = paragraph(text("abcd"))
-        val document = documentOf(p)
-        val selection = Selection(Cursor(p.id, 1), Cursor(p.id, 3))
-        val block = FormulaPiece("x", FormulaDisplay.BLOCK, null)
-
-        val result = engine().execute(document, selection.focus, selection, EditorCommand.InsertFormula(block, plain))
-
-        assertThat(result.outcome).isEqualTo(ExecutionOutcome.NoOp(INSERT_FORMULA_BLOCK_REASON))
-        assertThat(result.document).isSameInstanceAs(document)
-        assertThat(result.selection).isEqualTo(selection)
-    }
-
-    @Test
     fun `ReplaceFormula 는 수식 조각을 바꾸고 텍스트 자리 · 블록 조각이면 NoOp 이다`() {
         val p = paragraph(text("ab"), formula())
         val document = documentOf(p)

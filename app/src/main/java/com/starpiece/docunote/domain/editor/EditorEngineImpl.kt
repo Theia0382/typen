@@ -240,7 +240,7 @@ class EditorEngineImpl(
         EditorCommand.InsertParagraphBreak ->
             textEditing.insertParagraphBreak(document, cursor)
         is EditorCommand.InsertFormula ->
-            textEditing.insertFormula(document, cursor, command.piece, command.format, selection)
+            textEditing.insertFormula(document, cursor, command.piece, command.format)
         is EditorCommand.ReplaceFormula ->
             textEditing.replaceFormula(document, cursor, selection, command.paragraphId, command.charOffset, command.piece)
 
