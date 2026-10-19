@@ -20,6 +20,11 @@ import com.starpiece.docunote.domain.editor.engine.deleteFlowCharRange
 import com.starpiece.docunote.domain.editor.engine.remapCursorAfterFlowRangeDeletion
 import com.starpiece.docunote.domain.editor.fixtures.StubLayoutEngine
 import com.starpiece.docunote.domain.formula.FormulaDisplay
+import com.starpiece.docunote.domain.formula.FormulaLayout
+import com.starpiece.docunote.domain.formula.FormulaLayoutKey
+import com.starpiece.docunote.domain.formula.FormulaRequest
+import com.starpiece.docunote.domain.formula.FormulaTypesetResult
+import com.starpiece.docunote.domain.formula.FormulaTypesetter
 import com.starpiece.docunote.domain.layout.model.CursorAffinity
 import org.junit.Test
 
@@ -484,6 +489,38 @@ class BlockFormulaEditingTest {
 
         assertThat(remapCursorAfterFlowRangeDeletion(Cursor(second.id, 3), merged, mergeSpan, joined))
             .isEqualTo(Cursor(first.id, 3))
+    }
+
+    // ── 글자 크기 서식 (봉인) ───────────────────────────────────────────────────────────────────
+
+    @Test
+    fun `블록 수식의 글자 크기 서식은 블록 표시 형식으로 다시 조판하고 문단은 그 Run 하나다 (봉인)`() {
+        val requests = mutableListOf<FormulaRequest>()
+        val typesetter = object : FormulaTypesetter {
+            override fun typeset(request: FormulaRequest): FormulaTypesetResult {
+                requests += request
+                return FormulaTypesetResult.Success(
+                    FormulaLayout(
+                        advance = 30_000L,
+                        ascent = 500L,
+                        descent = 100L,
+                        items = emptyList(),
+                        key = FormulaLayoutKey("d", request.display, request.fontSizeHalfPoints, "f", "typst 0.15.1")
+                    )
+                )
+            }
+        }
+        val b = block("frac(a, b)")
+        val selection = Selection(Cursor(b.id, 0), Cursor(b.id, 1))
+
+        val result = EditorEngineImpl(layoutEngine = StubLayoutEngine(), undoStack = DefaultUndoStack(), formulaTypesetter = typesetter)
+            .execute(documentOf(paragraph("앞"), b), selection.focus, selection, EditorCommand.ApplyTextFormat(TextFormatPatch(fontSize = 30)))
+
+        assertThat(requests).containsExactly(FormulaRequest("frac(a, b)", FormulaDisplay.BLOCK, 30))
+        val resized = result.document.paragraphs()[1]
+        assertThat(resized.shape()).containsExactly(FC to FormulaDisplay.BLOCK)
+        assertThat(resized.runs.single().format.fontSize).isEqualTo(30)
+        assertThat(resized.runs.single().formula!!.layout!!.key.display).isEqualTo(FormulaDisplay.BLOCK)
     }
 
     private companion object {

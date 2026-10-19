@@ -14,7 +14,7 @@ import com.starpiece.docunote.domain.layout.model.FormulaBox
  * 책임:
  * - 텍스트 크기 측정 (폭, 높이) — EMU (English Metric Unit) 반환
  * - 텍스트 baseline offset 산출 (line top 기준)
- * - 인라인 수식 자리의 상자 산출 ([measureFormula] — 산식은 [FormulaBoxes])
+ * - 수식 자리의 상자 산출 ([measureFormula] — 산식은 [FormulaBoxes])
  * - Platform-specific 구현은 Presentation Layer에서 제공
  *
  * 구현:
@@ -110,7 +110,7 @@ interface ITextMeasurement {
     ): Int
 
     /**
-     * 인라인 수식 Run [run] 한 자리의 상자 (EMU)
+     * 수식 Run [run] 한 자리의 상자 (EMU)
      *
      * 유효한 저장 조판 결과면 그 크기와 결과, 결과가 없거나 무효면 자리 표지 크기(결과 null)다. 산식은 [FormulaBoxes.measure]
      * 한 곳이고 구현은 그 함수에 위임한다 — 구현이 정하는 것은 유효 판정에 쓰는 지금의 폰트 digest 뿐이다. 조판 엔진을

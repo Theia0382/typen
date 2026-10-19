@@ -6,7 +6,7 @@ import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.layout.model.FormulaBox
 
 /**
- * 인라인 수식 상자의 산식 — 측정 포트 구현은 모두 이 한 곳에 위임한다.
+ * 수식 상자의 산식 — 측정 포트 구현은 모두 이 한 곳에 위임한다.
  *
  * 레이아웃은 조판 엔진을 부르지 않는다(ADR-0282). 수식 Run 의 저장 결과가 지금 수식에 유효하면 그 크기를 그대로 쓰고
  * (저장 결과는 EMU 정수라 다시 환산하지 않는다 — ADR-0280), 결과가 없거나 무효면 자리 표지 크기를 쓴다(ADR-0287). 자리

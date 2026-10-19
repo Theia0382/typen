@@ -48,9 +48,9 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl
  *
  * @property fontResolver 앱 내장 폰트 해석기 — 측정 풀과 텍스트 렌더러의 래스터 풀이 함께 쓴다
  * @property logger 레이아웃 엔진의 진단 로그 출력처. 기본값이 없다 — 빠뜨리면 컴파일이 잡는다
- * @property formulaFonts 수식 엔진에 등록하는 폰트의 정체 — 텍스트 측정이 인라인 수식의 저장 결과가 지금 폰트에 유효한지
+ * @property formulaFonts 수식 엔진에 등록하는 폰트의 정체 — 텍스트 측정이 수식의 저장 결과가 지금 폰트에 유효한지
  *   가를 때 쓴다(화면 · PDF · 썸네일 공통). 기본값이 없다
- * @property formulaRenderer 텍스트 렌더러가 인라인 수식 결과를 그리는 sub-renderer — 상태가 없어 호출 사이에 공유한다.
+ * @property formulaRenderer 텍스트 렌더러가 수식 결과를 그리는 sub-renderer — 상태가 없어 호출 사이에 공유한다.
  *   기본값이 없다
  */
 class RenderStackAssembler(

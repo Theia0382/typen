@@ -13,21 +13,23 @@ import org.junit.rules.TemporaryFolder
 import java.io.File
 
 /**
- * 시험 문서 생성기(`tools/dnote_testdoc.py --set formula`)가 쓴 4.1 인라인 수식 문서를 앱의 Import 검사 · 표준 읽기로 연다.
+ * 시험 문서 생성기(`tools/dnote_testdoc.py --set formula`)가 쓴 4.1 수식 문서 둘(인라인 · 블록)을 앱의 Import 검사 · 표준
+ * 읽기로 연다.
  *
  * 생성기는 앱 직렬화기와 별개의 writer 라, 두 쪽 wire 가 어긋나면 실기기 검증 전에 여기서 드러난다. 기대값은 생성기의 배치
- * (머리 주석)에서 손으로 센 리터럴이다 — 단락 48 개, 수식 run 113 개, 모두 결과 없음.
+ * (머리 주석)에서 손으로 센 리터럴이다 — 인라인 문서는 단락 48 개 · 수식 run 113 개, 블록 문서는 단락 27 개 · 블록 수식
+ * 문단 6 개(블록 수식 문단은 run 하나 — I-PA4 를 앱 생성자가 검사한다), 모두 결과 없음.
  */
 class FormulaFixtureReadTest {
 
     @get:Rule
     val temp = TemporaryFolder()
 
-    private fun fixtureFile(): File {
-        val bytes = requireNotNull(javaClass.classLoader?.getResourceAsStream("dnote-formula/formula-inline.dnote")) {
-            "시험 입력이 없습니다: dnote-formula/formula-inline.dnote"
+    private fun fixtureFile(name: String = "formula-inline.dnote"): File {
+        val bytes = requireNotNull(javaClass.classLoader?.getResourceAsStream("dnote-formula/$name")) {
+            "시험 입력이 없습니다: dnote-formula/$name"
         }.use { it.readBytes() }
-        return temp.newFile("formula-inline.dnote").apply { writeBytes(bytes) }
+        return temp.newFile(name).apply { writeBytes(bytes) }
     }
 
     @Test
@@ -51,6 +53,27 @@ class FormulaFixtureReadTest {
             val textWithObjectChar = paragraphs[6].runs.filter { Run.FORMULA_CHAR in it.text }
             assertThat(textWithObjectChar).hasSize(1)
             assertThat(textWithObjectChar.single().formula).isNull()
+        }
+    }
+
+    @Test
+    fun `생성기의 블록 수식 문서는 Import 검사를 통과하고 블록 수식 문단을 그대로 연다`() {
+        val file = fixtureFile("formula-block.dnote")
+        DnoteImportInspector.inspect(file)
+
+        DnoteDocumentSerializer(TestImageLodEncoder).open(file, OpenMode.EDIT).use { opened ->
+            val paragraphs = (opened.document.pages.single() as PermanentPage).flow.paragraphs
+            val blockIndices = paragraphs.indices.filter { i -> paragraphs[i].runs.any { it.formula?.display == FormulaDisplay.BLOCK } }
+
+            assertThat(paragraphs).hasSize(27)
+            assertThat(blockIndices).containsExactly(2, 4, 6, 7, 9, 25).inOrder()
+            blockIndices.forEach { i ->
+                assertThat(paragraphs[i].runs).hasSize(1)
+                assertThat(paragraphs[i].format.alignment).isEqualTo(TextAlignment.CENTER)
+            }
+            assertThat(paragraphs[2].runs.single().formula!!.source).isEqualTo("sum_(i=1)^n i = frac(n(n+1), 2)")
+            assertThat(paragraphs[5].runs.mapNotNull { it.formula?.display }).containsExactly(FormulaDisplay.INLINE)
+            assertThat(paragraphs.flatMap { it.runs }.mapNotNull { it.formula }.all { it.layout == null }).isTrue()
         }
     }
 }
