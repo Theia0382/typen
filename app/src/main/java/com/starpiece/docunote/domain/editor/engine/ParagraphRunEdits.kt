@@ -327,7 +327,7 @@ internal object ParagraphRunEdits {
      * paragraph 안 [startOffset, endOffset) 범위에 [patch] 적용 — Run 분할 + format 변경 +
      * 인접 동일 format Run 병합.
      *
-     * 범위 안 인라인 수식 Run 에는 [TextFormatPatch.applyToFormula] 로 글자 크기 · 색만 반영하고 id · 수식 조각을 그대로
+     * 범위 안 수식 Run 에는 [TextFormatPatch.applyToFormula] 로 글자 크기 · 색만 반영하고 id · 수식 조각을 그대로
      * 둔다(병합에서도 빠진다 — [mergeAdjacentSameFormat]).
      *
      * zero-length carrier Run(`text.isEmpty()`)은 `runStart in startOffset..endOffset` 로

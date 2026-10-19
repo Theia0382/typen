@@ -169,7 +169,7 @@ internal fun EditorCommand.traits(): CommandTraits = when (this) {
  *   성공 · 단순 추가 · 격상 실패를 모두 [ExecutionOutcome.OverlayAdded] 로 감싸며, 이 판정은 outcome
  *   클래스로만 가른다(격상 실패도 기록 대상 — 그 갈래는 Document 를 바꾸지 않는다)
  * - **false**: [ExecutionOutcome.NoOp](빈 텍스트 · 미해상 target 등) · [ExecutionOutcome.BackspaceNoOp]
- *   (흐름 경계 Backspace · Delete 차단) · [ExecutionOutcome.PromotionFailed] ·
+ *   (흐름 경계 Backspace · Delete 차단 · 블록 수식 문단 경계의 커서만 이동) · [ExecutionOutcome.PromotionFailed] ·
  *   [ExecutionOutcome.DeletePageFailed](atomic 실패 — Document 무변동) · [ExecutionOutcome.WordSelected] ·
  *   [ExecutionOutcome.WordAbsentCaretPlaced] · [ExecutionOutcome.TextUnitSelected] ·
  *   [ExecutionOutcome.TextUnitAbsentCaretPlaced](커서 · 선택만 변경)

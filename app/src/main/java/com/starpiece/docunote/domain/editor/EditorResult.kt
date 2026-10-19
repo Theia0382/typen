@@ -17,8 +17,9 @@ import com.starpiece.docunote.domain.layout.exception.PromotionFailureException
  * 하위 element (paragraph / Run / overlay 등) 의 인스턴스는 그대로 보존됩니다 (구조적 sharing).
  *
  * **no-op 케이스**:
- * I-FP5 강제로 [EditorCommand.DeleteBackward] 가 no-op 인 경우 [document] 는 입력과 동일한
- * 인스턴스이고 [outcome] 은 [ExecutionOutcome.BackspaceNoOp] 입니다 (변경 없음 + 사유 명시).
+ * [EditorCommand.DeleteBackward] · [EditorCommand.DeleteForward] 가 문서를 바꾸지 않은 경우(I-FP5 흐름 경계 차단 ·
+ * 블록 수식 문단 경계) [document] 는 입력과 동일한 인스턴스이고 [outcome] 은 [ExecutionOutcome.BackspaceNoOp] 입니다
+ * (변경 없음 + 사유 명시). 블록 수식 문단 경계에서는 [cursor] 가 이웃 쪽 경계로 옮겨 있습니다.
  *
  * @property document 새 [Document] 인스턴스.
  * @property cursor 갱신된 [Cursor] (paragraphId / charOffset 재매핑 결과).
@@ -81,12 +82,17 @@ sealed interface ExecutionOutcome {
     data class PromotionFailed(val cause: PromotionFailureException) : ExecutionOutcome
 
     /**
-     * [EditorCommand.DeleteBackward] 가 I-FP5 강제로 no-op 처리된 케이스.
+     * [EditorCommand.DeleteBackward] · [EditorCommand.DeleteForward] 가 문서를 바꾸지 않은 케이스 — 사용자가 화면상
+     * 변화가 없는 이유를 알 수 있도록 [reason] 으로 도메인 사유를 명시 전달합니다. 두 자리에서 발생합니다:
      *
-     * cursor 가 PermanentPage 의 첫 paragraph 의 charOffset == 0 인 상태에서 발생 — 사용자가
-     * 화면상 변화가 없는 이유를 알 수 있도록 [reason] 으로 도메인 사유를 명시 전달합니다.
+     * - **흐름 경계(I-FP5)**: cursor 가 PermanentPage 의 첫 paragraph 의 charOffset == 0(Backspace) · 마지막 paragraph
+     *   의 끝(Delete) — 다른 흐름과 병합하지 않는다. cursor 는 그대로다.
+     * - **블록 수식 문단 경계**: 이으면 블록 수식과 글자가 한 문단에 섞이는 병합 — 잇지 않고 cursor 만 병합하려던 이웃 쪽
+     *   경계로 한 칸 옮긴다(editor Spec §36).
      *
-     * @property reason no-op 사유의 도메인 명명 (예: `"first-char-of-permanent-page"`).
+     * 문서를 바꾸지 않았으므로 Undo 를 쌓지 않는다.
+     *
+     * @property reason no-op 사유의 도메인 명명 (예: `"first-char-of-permanent-page"` · `"block-formula-boundary (caret stepped)"`).
      */
     data class BackspaceNoOp(val reason: String) : ExecutionOutcome
 

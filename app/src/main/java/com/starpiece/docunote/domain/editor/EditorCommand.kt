@@ -58,6 +58,9 @@ sealed interface EditorCommand {
      * 비-collapsed selection 이면 `execute` 의 공통 프롤로그가 범위를 먼저 삭제한 뒤 본
      * 동작을 잇습니다(editor Spec §4.1.4 · §4.2.4).
      *
+     * cursor 가 블록 수식 문단 안(수식 앞 · 뒤)이면 그 앞 · 뒤에 새 문단을 만들어 거기에 넣습니다 —
+     * 블록 수식 문단에는 수식만 둡니다(editor Spec §36).
+     *
      * Editor spec §4.1.
      *
      * @property text 삽입할 문자열. 빈 문자열이면 no-op.
@@ -105,6 +108,9 @@ sealed interface EditorCommand {
      * 결정은 [BackspaceImpact] sealed interface 로 표현되며, [BackspaceImpact.NoOp] 케이스
      * (PermanentPage 첫 char) 에서는 모델 변경이 발생하지 않습니다.
      *
+     * 블록 수식 문단의 수식 뒤에서는 수식을 지우고, 앞 문단과 병합할 자리에 블록 수식 문단이 끼면 맞은편이
+     * 빈 문단일 때만 그 빈 문단을 지우고 아니면 커서만 앞 문단 쪽 경계로 옮깁니다(editor Spec §36).
+     *
      * 비-collapsed selection 이면 `execute` 의 공통 프롤로그가 범위를 먼저 삭제한 뒤 본
      * 동작을 잇습니다(editor Spec §4.1.4 · §4.2.4).
      *
@@ -118,6 +124,9 @@ sealed interface EditorCommand {
      * [DeleteBackward] 와 대칭적으로 동작합니다. cursor.charOffset == paragraph.length 분기로
      * 처리하며, 영향 범위는 owner PermanentPage 안으로 한정됩니다. 마지막 paragraph 의
      * 마지막 char 에서 Delete 는 no-op 입니다.
+     *
+     * 블록 수식 문단의 수식 앞에서는 수식을 지우고, 다음 문단과 병합할 자리에 블록 수식 문단이 끼면 맞은편이
+     * 빈 문단일 때만 그 빈 문단을 지우고 아니면 커서만 다음 문단 쪽 경계로 옮깁니다(editor Spec §36).
      *
      * 비-collapsed selection 이면 `execute` 의 공통 프롤로그가 범위를 먼저 삭제한 뒤 본
      * 동작을 잇습니다(editor Spec §4.1.4 · §4.2.4).
@@ -135,6 +144,9 @@ sealed interface EditorCommand {
      *
      * 비-collapsed selection 이면 `execute` 의 공통 프롤로그가 범위를 먼저 삭제한 뒤 본
      * 동작을 잇습니다(editor Spec §4.1.4 · §4.2.4).
+     *
+     * 블록 수식 문단에서 나누면 수식 앞이면 그 앞, 수식 뒤면 그 뒤에 빈 문단이 생기고, 그 빈 문단은
+     * 블록 수식 문단이 아닌 이웃 문단의 서식을 받습니다(editor Spec §36).
      *
      * Editor spec §4.3.
      */

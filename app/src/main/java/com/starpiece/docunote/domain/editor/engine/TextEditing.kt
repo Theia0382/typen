@@ -13,6 +13,7 @@ import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.document.model.isBlockFormula
 import com.starpiece.docunote.domain.document.model.textLength
+import com.starpiece.docunote.domain.editor.BLOCK_FORMULA_BOUNDARY_REASON
 import com.starpiece.docunote.domain.editor.BackspaceImpact
 import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.editor.EditorResult
@@ -36,6 +37,13 @@ import com.starpiece.docunote.domain.layout.model.CursorAffinity
  * Delete 는 다른 PermanentPage 의 문단과 병합하지 않는다 — Document 무변동 +
  * [ExecutionOutcome.BackspaceNoOp] 으로 보고한다. 흐름을 넘는 문단 병합은 명시 사용자 정책으로만
  * 허용한다(editor Spec §4.2.3).
+ *
+ * # 블록 수식 문단 (editor Spec §36)
+ *
+ * 블록 수식 문단(수식 Run 하나만 담은 문단 — I-PA4)에는 다른 내용을 넣지 않는다. 그 안의 입력은 이웃 새 문단으로 보내고
+ * ([routeOutOfBlockFormula]), 문단 병합은 [BlockFormulaParagraphs.joinOf] 의 처분을 따른다 — 잇지 않는 경계에서는 문서를
+ * 그대로 두고 커서만 옮긴 [ExecutionOutcome.BackspaceNoOp] 이다. 블록 수식 문단에서 갈라져 나왔거나 수식을 잃은 문단은
+ * 이웃 서식([BlockFormulaParagraphs.neighborFormat])을 받는다.
  *
  * @property layoutEngine 호출 시점의 엔진 공급자 — 편집 엔진의 재바인딩을 따르도록 필드에 담지 않는다.
  * @property logger 강등 · 삽입 착지 관측 채널.
@@ -81,6 +89,11 @@ internal class TextEditing(
         // 회피 정합 — 분기 가드 정합).
         if ('\n' in text) {
             return insertTextWithLineBreaks(document, cursor, text, overrideFormat)
+        }
+
+        // 블록 수식 문단 안에서 친 글자는 이웃 새 문단으로 간다(editor Spec §36) — 옮긴 커서는 블록 문단 밖이라 한 번에 끝난다.
+        routeOutOfBlockFormula(document, cursor)?.let { (routedDocument, routedCursor) ->
+            return insertText(routedDocument, routedCursor, text, overrideFormat)
         }
 
         val ownerLookup = document.findOwningPermanentPage(cursor.paragraphId)
@@ -149,13 +162,19 @@ internal class TextEditing(
         FormulaDisplay.BLOCK -> insertBlockFormula(document, cursor, piece, format)
     }
 
-    /** 커서 자리에 인라인 수식 Run 하나 — [insertFormula] 의 인라인 갈래. */
+    /**
+     * 커서 자리에 인라인 수식 Run 하나 — [insertFormula] 의 인라인 갈래. 커서가 블록 수식 문단 안이면 이웃 새 문단에 넣는다
+     * ([routeOutOfBlockFormula]).
+     */
     private fun insertInlineFormula(
         document: Document,
         cursor: Cursor,
         piece: FormulaPiece,
         format: TextFormat
     ): EditorResult {
+        routeOutOfBlockFormula(document, cursor)?.let { (routedDocument, routedCursor) ->
+            return insertInlineFormula(routedDocument, routedCursor, piece, format)
+        }
         val ownerLookup = document.findOwningPermanentPage(cursor.paragraphId)
             ?: return degradeCursorUnresolvable(
                 logger = logger,
@@ -186,6 +205,29 @@ internal class TextEditing(
             selection = Selection.collapsed(newCursor),
             outcome = ExecutionOutcome.Success
         )
+    }
+
+    /**
+     * [cursor] 가 블록 수식 문단 안이면, 그 문단 앞(수식 앞 — offset 0) · 뒤(수식 뒤 — offset 1)에 빈 새 문단을 넣은 문서와
+     * 그 새 문단 머리 커서를 돌려준다 — 블록 수식 문단에는 수식만 둔다(I-PA4 · editor Spec §36).
+     *
+     * 새 문단은 carrier 하나(서식 = 블록 수식 Run 의 서식 — 승계 기준 F)이고, 문단 서식은 이웃 서식
+     * ([BlockFormulaParagraphs.neighborFormat])이다. reflow 는 하지 않는다 — 이어서 넣는 쪽이 한다. 블록 수식 문단이 아니거나
+     * 커서 문단을 찾지 못하면 null.
+     */
+    private fun routeOutOfBlockFormula(document: Document, cursor: Cursor): Pair<Document, Cursor>? {
+        val (ownerPermanentPage, paragraphIndex) = document.findOwningPermanentPage(cursor.paragraphId) ?: return null
+        val block = ownerPermanentPage.flow.paragraphs[paragraphIndex]
+        if (!block.isBlockFormula()) return null
+
+        val insertIndex = if (cursor.charOffset == 0) paragraphIndex else paragraphIndex + 1
+        val carrier = Run(id = RunId.generate(), text = "", format = block.runs.single().format, formula = null)
+        val paragraphs = ownerPermanentPage.flow.paragraphs.toMutableList().apply {
+            add(insertIndex, Paragraph(id = ParagraphId.generate(), format = block.format, runs = listOf(carrier)))
+        }
+        paragraphs[insertIndex] = paragraphs[insertIndex].withFormat(BlockFormulaParagraphs.neighborFormat(paragraphs, insertIndex))
+        val routedPage = ownerPermanentPage.copied(flow = TextFlow(paragraphs = paragraphs.toList()))
+        return document.replacingPage(ownerPermanentPage.id, routedPage) to Cursor(paragraphs[insertIndex].id, 0)
     }
 
     /**
@@ -411,7 +453,8 @@ internal class TextEditing(
      *
      * [resolveBackspaceImpactRange] 의 결과 [BackspaceImpact] 분기:
      *   - [BackspaceImpact.WithinParagraph] → paragraph 안 char 삭제 ([deleteWithinParagraph]).
-     *   - [BackspaceImpact.MergeWithPreviousParagraph] → 직전 paragraph 와 병합 ([mergeWithPreviousParagraph]).
+     *   - [BackspaceImpact.MergeWithPreviousParagraph] → 직전 paragraph 와 병합 ([mergeWithPreviousParagraph] — 블록 수식
+     *     문단이 끼면 [BlockFormulaParagraphs.joinOf] 처분, 잇지 않으면 커서만 옮긴 BackspaceNoOp).
      *   - [BackspaceImpact.NoOp] → I-FP5 강제 no-op (Document 무변동 + BackspaceNoOp outcome).
      *   - [BackspaceImpact.None] → cursor 가 유효 paragraph 에 매핑되지 않음 → [degradeCursorUnresolvable]
      *     로 NoOp 강등 (ADR-0031 규정 4 전반부).
@@ -447,7 +490,8 @@ internal class TextEditing(
      * spec §4.2 — Delete (정방향 삭제) 처리. [deleteBackward] 의 대칭.
      *
      * 1. cursor 가 paragraph 끝 + 마지막 paragraph + 마지막 PermanentPage → no-op.
-     * 2. cursor 가 paragraph 끝 + 같은 PermanentPage 의 다음 paragraph 존재 → 다음 paragraph 와 병합.
+     * 2. cursor 가 paragraph 끝 + 같은 PermanentPage 의 다음 paragraph 존재 → 다음 paragraph 와 병합(블록 수식 문단이
+     *    끼면 [BlockFormulaParagraphs.joinOf] 처분 — 잇지 않으면 커서만 다음 문단 머리로 옮긴 BackspaceNoOp).
      * 3. cursor 가 paragraph 끝 + PermanentPage 의 마지막 paragraph + 다음 PermanentPage 존재 → no-op
      *    (I-FP5 강제 — cross-PermanentPage 병합 차단, Backspace 와 대칭).
      * 4. cursor 가 paragraph 중간 → paragraph 안 char 삭제.
@@ -469,7 +513,7 @@ internal class TextEditing(
 
         // Case A: paragraph 중간 — 단순 char 삭제.
         if (cursor.charOffset < paragraphLength) {
-            val updatedParagraph = ParagraphRunEdits.deleteCharAt(currentParagraph, cursor.charOffset)
+            val updatedParagraph = deleteCharAt(ownerPermanentPage.flow.paragraphs, paragraphIndex, cursor.charOffset)
             val updatedPermanentPage = ownerPermanentPage.replacingParagraph(paragraphIndex, updatedParagraph)
             val updatedDocument = document.replacingPage(ownerPermanentPage.id, updatedPermanentPage)
             val reflowedDocument = layoutEngine().applyTextFlowChange(
@@ -488,12 +532,18 @@ internal class TextEditing(
         // cursor 가 paragraph 끝 (charOffset == paragraphLength).
         val isLastParagraphInPage = paragraphIndex == ownerPermanentPage.flow.paragraphs.lastIndex
 
-        // Case B: paragraph 끝 + 같은 PermanentPage 안 다음 paragraph 존재 → 다음 paragraph 와 병합.
+        // Case B: paragraph 끝 + 같은 PermanentPage 안 다음 paragraph 존재 → 다음 paragraph 와 병합. 블록 수식 문단이 끼면
+        // 처분은 BlockFormulaParagraphs.joinOf 를 따른다(editor Spec §36).
         if (!isLastParagraphInPage) {
             val nextParagraph = ownerPermanentPage.flow.paragraphs[paragraphIndex + 1]
-            val mergedParagraph = ParagraphRunEdits.mergeContent(currentParagraph, nextParagraph)
+            val (keptParagraph, newCursor) = when (BlockFormulaParagraphs.joinOf(currentParagraph, nextParagraph)) {
+                BlockJoin.MERGE -> ParagraphRunEdits.mergeContent(currentParagraph, nextParagraph) to cursor
+                BlockJoin.KEEP_HEAD -> currentParagraph to cursor
+                BlockJoin.KEEP_TAIL -> nextParagraph to Cursor(paragraphId = nextParagraph.id, charOffset = 0)
+                BlockJoin.SEPARATE -> return blockFormulaBoundaryStep(document, Cursor(nextParagraph.id, 0))
+            }
             val newParagraphs = ownerPermanentPage.flow.paragraphs.toMutableList().apply {
-                set(paragraphIndex, mergedParagraph)
+                set(paragraphIndex, keptParagraph)
                 removeAt(paragraphIndex + 1)
             }
             val updatedPermanentPage = ownerPermanentPage.copied(flow = TextFlow(paragraphs = newParagraphs.toList()))
@@ -503,11 +553,12 @@ internal class TextEditing(
                 changedPermanentPageIds = setOf(ownerPermanentPage.id),
                 invalidatedParagraphIds = setOf(currentParagraph.id, nextParagraph.id)
             )
-            // cursor 는 mergedParagraph (currentParagraph.id) 의 paragraphLength 위치 보존.
+            // cursor 는 병합 · 블록 문단 유지면 currentParagraph.id 의 paragraphLength 위치 보존, 앞 빈 문단을 지우고
+            // 다음 블록 문단을 남기면 그 블록 문단의 수식 앞.
             return EditorResult(
                 document = reflowedDocument,
-                cursor = cursor,
-                selection = Selection.collapsed(cursor),
+                cursor = newCursor,
+                selection = Selection.collapsed(newCursor),
                 outcome = ExecutionOutcome.Success
             )
         }
@@ -522,6 +573,20 @@ internal class TextEditing(
                 reason = "last-char-of-permanent-page (I-FP5 enforced for DeleteForward)"
             )
         )
+    }
+
+    /**
+     * [paragraphs] 의 [index] 문단에서 [charOffset] 글자 하나를 지운 문단 — 지운 글자가 블록 수식이면(문단이 블록 수식 문단이
+     * 아니게 된다) 문단 서식을 이웃 서식([BlockFormulaParagraphs.neighborFormat])으로 바꾼다(editor Spec §36).
+     */
+    private fun deleteCharAt(paragraphs: List<Paragraph>, index: Int, charOffset: Int): Paragraph {
+        val original = paragraphs[index]
+        val deleted = ParagraphRunEdits.deleteCharAt(original, charOffset)
+        return if (original.isBlockFormula()) {
+            deleted.withFormat(BlockFormulaParagraphs.neighborFormat(paragraphs, index))
+        } else {
+            deleted
+        }
     }
 
     /**
@@ -585,9 +650,8 @@ internal class TextEditing(
             )
         val ownerPermanentPage = ownerLookup.first
         val paragraphIndex = ownerLookup.second
-        val originalParagraph = ownerPermanentPage.flow.paragraphs[paragraphIndex]
 
-        val updatedParagraph = ParagraphRunEdits.deleteCharAt(originalParagraph, cursor.charOffset - 1)
+        val updatedParagraph = deleteCharAt(ownerPermanentPage.flow.paragraphs, paragraphIndex, cursor.charOffset - 1)
         val updatedPermanentPage = ownerPermanentPage.replacingParagraph(paragraphIndex, updatedParagraph)
         val updatedDocument = document.replacingPage(ownerPermanentPage.id, updatedPermanentPage)
 
@@ -612,6 +676,10 @@ internal class TextEditing(
      * 직전 paragraph 와 현재 paragraph 병합 — paragraph break 삭제 + Run 컬렉션 합산.
      *
      * 병합 후 cursor 는 직전 paragraph 의 끝 (= 직전 paragraph 의 paragraphLength) 으로 이동.
+     *
+     * 블록 수식 문단이 끼면 [BlockFormulaParagraphs.joinOf] 처분을 따른다(editor Spec §36): 직전이 블록이고 현재가 빈 문단이면
+     * 현재를 지우고 커서는 수식 뒤, 직전이 빈 문단이고 현재가 블록이면 직전을 지우고 커서는 수식 앞(블록 문단의 id · 서식
+     * 유지), 그 밖에는 잇지 않고 커서만 직전 paragraph 의 끝으로 옮긴 [ExecutionOutcome.BackspaceNoOp].
      */
     fun mergeWithPreviousParagraph(
         document: Document,
@@ -638,10 +706,17 @@ internal class TextEditing(
         }
 
         val previousLength = previousParagraph.runs.sumOf { it.text.length }
-        val mergedParagraph = ParagraphRunEdits.mergeContent(previousParagraph, currentParagraph)
+        // 블록 수식 문단이 끼면 처분은 BlockFormulaParagraphs.joinOf 를 따른다(editor Spec §36).
+        val (keptParagraph, newCursor) = when (BlockFormulaParagraphs.joinOf(previousParagraph, currentParagraph)) {
+            BlockJoin.MERGE -> ParagraphRunEdits.mergeContent(previousParagraph, currentParagraph) to
+                Cursor(paragraphId = previousParagraph.id, charOffset = previousLength)
+            BlockJoin.KEEP_HEAD -> previousParagraph to Cursor(paragraphId = previousParagraph.id, charOffset = previousLength)
+            BlockJoin.KEEP_TAIL -> currentParagraph to Cursor(paragraphId = currentParagraph.id, charOffset = 0)
+            BlockJoin.SEPARATE -> return blockFormulaBoundaryStep(document, Cursor(previousParagraph.id, previousLength))
+        }
 
         val newParagraphs = ownerPermanentPage.flow.paragraphs.toMutableList().apply {
-            set(previousIndex, mergedParagraph)
+            set(previousIndex, keptParagraph)
             removeAt(previousIndex + 1)
         }
         val updatedPermanentPage = ownerPermanentPage.copied(flow = TextFlow(paragraphs = newParagraphs.toList()))
@@ -653,11 +728,8 @@ internal class TextEditing(
             invalidatedParagraphIds = setOf(previousParagraph.id, currentParagraph.id)
         )
 
-        // cursor 는 병합된 paragraph (previousParagraph.id 보존) 의 previousLength 위치로 이동.
-        val newCursor = Cursor(
-            paragraphId = previousParagraph.id,
-            charOffset = previousLength
-        )
+        // cursor 는 병합 · 앞 블록 문단 유지면 previousParagraph.id 의 previousLength 위치, 앞 빈 문단을 지우고 현재
+        // 블록 문단을 남기면 그 블록 문단의 수식 앞.
         return EditorResult(
             document = reflowedDocument,
             cursor = newCursor,
@@ -665,6 +737,18 @@ internal class TextEditing(
             outcome = ExecutionOutcome.Success
         )
     }
+
+    /**
+     * 블록 수식 문단 경계의 Backspace · Delete 가 문단을 잇지 않을 때의 결과 — 문서는 그대로(같은 인스턴스), 커서만 [caret]
+     * (병합하려던 이웃 쪽 경계)으로 옮긴다. 문서를 바꾸지 않았으므로 [ExecutionOutcome.BackspaceNoOp] 이고 Undo 를 쌓지 않는다
+     * (editor Spec §36).
+     */
+    private fun blockFormulaBoundaryStep(document: Document, caret: Cursor): EditorResult = EditorResult(
+        document = document,
+        cursor = caret,
+        selection = Selection.collapsed(caret),
+        outcome = ExecutionOutcome.BackspaceNoOp(reason = BLOCK_FORMULA_BOUNDARY_REASON)
+    )
 
     /**
      * spec §4.1 변형 — Enter 키 시나리오. cursor 위치에서 paragraph 를 두 paragraph 로 split.
@@ -747,8 +831,11 @@ internal class TextEditing(
         } else {
             splitLeftPart
         }
+        val blockSplit = originalParagraph.isBlockFormula()
         val rightFormat = seedFormat ?: inheritedFormat
         val rightPart = when {
+            // 블록 수식 문단의 수식 앞에서 나누면 오른쪽이 블록 쪽이다 — 그 Run 열은 수식 Run 하나 그대로 둔다(I-PA4).
+            blockSplit && splitRightPart.runs.isNotEmpty() -> splitRightPart
             rightFormat == null -> splitRightPart
             splitRightPart.runs.isEmpty() -> Paragraph(
                 id = splitRightPart.id,
@@ -767,6 +854,14 @@ internal class TextEditing(
         val updatedParagraphs = ownerPermanentPage.flow.paragraphs.toMutableList().apply {
             set(paragraphIndex, leftPart)
             add(paragraphIndex + 1, rightPart)
+        }
+        if (blockSplit) {
+            // 블록 수식 문단에서 갈라져 나온 빈 쪽(수식 앞이면 왼쪽, 수식 뒤면 오른쪽)은 이웃 서식을 받는다 — 블록 문단의
+            // 가운데 정렬이 이어 쓰는 본문으로 번지지 않게(editor Spec §36).
+            val emptyIndex = if (cursor.charOffset == 0) paragraphIndex else paragraphIndex + 1
+            updatedParagraphs[emptyIndex] = updatedParagraphs[emptyIndex].withFormat(
+                BlockFormulaParagraphs.neighborFormat(updatedParagraphs, emptyIndex)
+            )
         }
         val updatedPermanentPage = ownerPermanentPage.copied(flow = TextFlow(paragraphs = updatedParagraphs.toList()))
         val updatedDocument = document.replacingPage(ownerPermanentPage.id, updatedPermanentPage)

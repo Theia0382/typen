@@ -53,6 +53,12 @@ const val SELECT_WORD_AT_UNRESOLVABLE_REASON = "SelectWordAt target unresolvable
 const val INSERT_TEXT_EMPTY_REASON = "InsertText with empty text"
 
 /**
+ * 블록 수식 문단 경계의 Backspace · Delete 가 문단을 잇지 않고 커서만 이웃 쪽 경계로 옮겼을 때
+ * [ExecutionOutcome.BackspaceNoOp.reason] 에 싣는 리터럴 — 이으면 블록 수식과 글자가 한 문단에 섞인다(I-PA4).
+ */
+const val BLOCK_FORMULA_BOUNDARY_REASON = "block-formula-boundary (caret stepped)"
+
+/**
  * [EditorCommand.ReplaceFormula] 의 자리가 수식 Run 이 아니거나(텍스트 · 문단 미발견 · 범위 밖) 그 수식과 새 조각의 표시 형식이
  * 다를 때 [ExecutionOutcome.NoOp.reason] 에 싣는 리터럴.
  */
