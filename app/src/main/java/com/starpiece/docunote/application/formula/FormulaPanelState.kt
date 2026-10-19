@@ -73,6 +73,7 @@ enum class FormulaPanelCloseReason {
 /**
  * 패널 닫힘 완료 신호 — 마지막 반영과 Undo 묶음 확정이 끝난 뒤 한 번 온다.
  *
- * @property resumeImeSession 문서 입력 세션을 다시 켤 것인가 — 열 때 세션이 켜져 있었고 앱 안에서 닫혔을 때만 참(ADR-0291)
+ * @property resumeImeSession 문서 입력 세션을 다시 켤 것인가 — 열 때 세션이 켜져 있었고 앱 안에서 닫혔으며 닫힘 처분 중에 일시정지가
+ *   오지 않았을 때만 참(ADR-0291)
  */
 data class FormulaPanelClosed(val resumeImeSession: Boolean)

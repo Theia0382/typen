@@ -69,7 +69,7 @@ import org.robolectric.util.ReflectionHelpers
 
 /**
  * [PaletteModalWindow] 창 골격의 성질(전체 화면 대화상자 창·창 속성·시스템 제스처 비제외·
- * scrim·바깥 tap 판정·Back·Esc·창 안 focus 유지·일시정지 닫힘)과 카드 배치([placePaletteCard]
+ * scrim·바깥 tap 판정·Back·Esc·창 안 focus 유지·일시정지 닫힘)과 카드 배치([com.starpiece.docunote.presentation.compose.components.placeTriggerAnchoredCard]
  * 결선·키보드 가림)를 실 호스팅으로 봉인한다. 이름·메시지에 결정·방침 ID 를 두지 않는다 —
  * 오라클은 좌표·창 속성·이벤트 목록 리터럴이다.
  *

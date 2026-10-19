@@ -9,6 +9,8 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
@@ -180,12 +182,39 @@ class FormulaPanelCardTest : BaseTest() {
         assertThat(sourceSet).isEmpty()
     }
 
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `대조 — Shift+Enter 는 닫지 않는다`() {
+        setCard(state())
+
+        composeTestRule.onNodeWithTag(FormulaPanelTestTags.SOURCE).performKeyInput { withKeyDown(Key.ShiftLeft) { pressKey(Key.Enter) } }
+
+        assertThat(dismissCount).isEqualTo(0)
+    }
+
+    @Test
+    fun `IME 완료 액션은 닫기다`() {
+        setCard(state())
+
+        composeTestRule.onNodeWithTag(FormulaPanelTestTags.SOURCE).performImeAction()
+
+        assertThat(dismissCount).isEqualTo(1)
+    }
+
     @Test
     fun `닫는 중에는 소스 칸과 닫기 버튼이 입력을 받지 않는다`() {
         setCard(state(closing = true))
 
         composeTestRule.onNodeWithTag(FormulaPanelTestTags.SOURCE).assertIsNotEnabled()
         composeTestRule.onNodeWithTag(FormulaPanelTestTags.CLOSE).assertIsNotEnabled()
+        composeTestRule.onNodeWithTag(FormulaPanelTestTags.INLINE).assertIsNotEnabled()
+        composeTestRule.onNodeWithTag(FormulaPanelTestTags.BLOCK).assertIsNotEnabled()
+    }
+
+    @Test
+    fun `엔진 사정의 실패는 엔진을 쓸 수 없다고 알린다`() {
+        assertThat(failureLabel(FormulaFailureKind.ENGINE_PANIC)).isEqualTo("수식 엔진을 쓸 수 없습니다")
+        assertThat(failureLabel(FormulaFailureKind.ENGINE_UNAVAILABLE)).isEqualTo("수식 엔진을 쓸 수 없습니다")
     }
 
     // ── 진단 범위 표시 ────────────────────────────────────────────────────────────────────────

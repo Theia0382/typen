@@ -14,6 +14,9 @@ import com.starpiece.docunote.presentation.compose.screens.ViewportCallbacks
 import androidx.activity.compose.ManagedActivityResultLauncher
 import android.net.Uri
 import androidx.compose.runtime.MutableState
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Alignment
 import com.starpiece.docunote.application.viewmodel.CurrentPageSettings
 import com.starpiece.docunote.application.viewmodel.RevealRequest
@@ -36,6 +39,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
@@ -1101,6 +1105,15 @@ fun EditorScreen(
             formulaPanelKeyboard?.show()
             imeCoordinator.resetBuffer()
         }
+    }
+    // 재개 대기 중 앱을 떠나면(ON_PAUSE) 표지를 내린다 — 앱 전환은 문서 입력 세션을 되살리지 않는다.
+    val formulaPanelLifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(formulaPanelLifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE) formulaPanelResumePending = false
+        }
+        formulaPanelLifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { formulaPanelLifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
 

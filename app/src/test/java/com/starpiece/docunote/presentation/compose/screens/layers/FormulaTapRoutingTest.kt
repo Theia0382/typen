@@ -24,6 +24,9 @@ import com.starpiece.docunote.domain.document.model.PageSize
 import com.starpiece.docunote.domain.document.model.ParagraphId
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.editor.Cursor
+import com.starpiece.docunote.domain.editor.CursorTarget
+import com.starpiece.docunote.domain.editor.LayoutBasis
+import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.ExecutionOutcome
 import com.starpiece.docunote.domain.editor.FormulaTarget
@@ -35,6 +38,7 @@ import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
 import io.mockk.every
+import io.mockk.slot
 import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -63,6 +67,7 @@ class FormulaTapRoutingTest : BaseTest() {
     private val nodeHeightPx = 1200f
 
     private val tapped = mutableListOf<FormulaTarget>()
+    private val queries = mutableListOf<Triple<PageId, PointEMU, LayoutBasis?>>()
     private var tapDispatchedCount = 0
 
     private fun host(formula: FormulaTarget?): EditorViewModel {
@@ -98,7 +103,7 @@ class FormulaTapRoutingTest : BaseTest() {
                     dpi = dpi,
                     tickClock = { composeTestRule.mainClock.currentTime },
                     onTapDispatched = { tapDispatchedCount++ },
-                    formulaAt = { _, _, _ -> formula },
+                    formulaAt = { pageId, point, basis -> queries += Triple(pageId, point, basis); formula },
                     onFormulaTapped = { tapped += it },
                     viewportCalculator = viewportManager,
                     viewportSizeProvider = { IntSize(nodeWidthPx.toInt(), nodeHeightPx.toInt()) },
@@ -134,10 +139,15 @@ class FormulaTapRoutingTest : BaseTest() {
     @Test
     fun `대조 — 수식이 아닌 자리의 손가락 tap 은 커서를 놓고 패널을 열지 않는다`() {
         val editorViewModel = host(formula = null)
+        val command = slot<EditorCommand>()
+        every { editorViewModel.dispatch(capture(command)) } returns Unit
 
         fingerTap()
 
         assertThat(tapped).isEmpty()
         verify(exactly = 1) { editorViewModel.dispatch(match { it is EditorCommand.MoveCursor }) }
+        // 지점 아래 수식 질의는 커서 배치와 같은 page · page-local 점 · 해석 문서로 물었다(두 경로의 역변환이 같다)
+        val caret = (command.captured as EditorCommand.MoveCursor).target as CursorTarget.Coordinate
+        assertThat(queries).containsExactly(Triple(caret.pageId, caret.pointPageLocal, caret.basis))
     }
 }

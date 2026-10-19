@@ -48,7 +48,7 @@ class DimDefinitionGateTest {
         val DIM_COLOR_CALL_REGEX = Regex("""\bdimColor\(\s*DimLevel\.(\w+)\s*\)""")
 
         val CONSUMERS: Map<String, List<String>> = mapOf(
-            "$PRESENTATION/compose/toolbar/PaletteModalWindow.kt" to listOf("LIGHT"),
+            "$PRESENTATION/compose/components/ModalCardWindow.kt" to listOf("LIGHT"),
             "$PRESENTATION/compose/toolbar/EyedropperCard.kt" to listOf("LIGHT"),
             "$PRESENTATION/compose/screens/EditorContentLayers.kt" to listOf("LIGHT"),
             "$PRESENTATION/compose/screens/layers/ImageLayer.kt" to listOf("STRONG", "LIGHT")

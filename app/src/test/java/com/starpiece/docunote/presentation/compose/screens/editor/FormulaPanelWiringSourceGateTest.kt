@@ -48,6 +48,8 @@ class FormulaPanelWiringSourceGateTest {
         assertWithMessage("세션 재개 효과가 ImeSessionEffects 보다 앞에 선언됐다 — 양보 해제의 선택 접기와 엇갈린다")
             .that(resume).isGreaterThan(sessionEffects)
         assertThat(editorScreen).contains("imeSession.activate(ImeSessionTrigger.FORMULA_PANEL_CLOSED)")
+        assertWithMessage("재개 대기 표지를 ON_PAUSE 에서 내리는 관찰자가 없다 — 앱 전환 뒤 복귀에서 세션이 되살아날 수 있다")
+            .that(editorScreen).containsMatch("""Lifecycle\.Event\.ON_PAUSE\)\s*formulaPanelResumePending\s*=\s*false""")
     }
 
     private companion object {

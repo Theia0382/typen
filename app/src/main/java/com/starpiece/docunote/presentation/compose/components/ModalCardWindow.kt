@@ -195,7 +195,7 @@ internal fun ModalCardWindow(
                 logModalCardDismiss(logTag, "${reason.label}-step-back")
                 shown.onStepBack()
             }
-            else -> dismiss(reason)
+            ModalCardPlacement.BelowTrigger, is ModalCardPlacement.EditAnchored -> dismiss(reason)
         }
     }
 
@@ -415,7 +415,8 @@ internal fun ModalCardWindow(
                                         topLimit = statusBars.getTop(density),
                                         bottomLimit = bottomLimit,
                                     )
-                                    else -> placeTriggerAnchoredCard(
+                                    // 창 전체 카드는 이 갈래에 오지 않는다(카드 배치 없음) — 종류를 빠짐없이 적어 새 배치 방식의 누락을 컴파일이 잡는다.
+                                    ModalCardPlacement.BelowTrigger, is ModalCardPlacement.FullWindow -> placeTriggerAnchoredCard(
                                         anchor = anchorRect,
                                         card = cardSize,
                                         containerWidth = container.width,

@@ -104,6 +104,9 @@ class FormulaPanelViewModel(
     private var documentPiece: FormulaPiece? = null
 
     private var openedWithSession = false
+
+    /** 닫힘 처분 중에 편집 화면이 일시정지됐다 — 앱 안 닫힘이었어도 세션을 다시 켜지 않는다. */
+    private var pausedWhileClosing = false
     private var userEdited = false
     private var groupOpen = false
 
@@ -194,11 +197,15 @@ class FormulaPanelViewModel(
 
     /**
      * 패널을 닫는다 — 마지막 처분(최종 입력의 반영 · 빈 소스 처분)과 Undo 묶음 확정을 끝낸 뒤 [state] 를 null 로 두고 [closed] 를
-     * 낸다. 처분 중의 두 번째 호출 · 닫혀 있을 때의 호출은 무시한다.
+     * 낸다. 닫혀 있을 때의 호출은 무시하고, 처분 중의 두 번째 호출은 처분을 다시 하지 않는다 — 다만 그것이 일시정지면 닫힘 뒤
+     * 세션 재개를 거둔다(앱 전환은 문서 입력 세션을 되살리지 않는다).
      */
     fun close(reason: FormulaPanelCloseReason) {
         val current = _state.value ?: return
-        if (current.closing) return
+        if (current.closing) {
+            if (reason == FormulaPanelCloseReason.PAUSE) pausedWhileClosing = true
+            return
+        }
         _state.value = current.copy(closing = true)
         viewModelScope.launch {
             if (userEdited) settle(current)
@@ -207,7 +214,8 @@ class FormulaPanelViewModel(
                 groupOpen = false
             }
             _state.value = null
-            _closed.tryEmit(FormulaPanelClosed(resumeImeSession = openedWithSession && reason == FormulaPanelCloseReason.DISMISS))
+            val resume = openedWithSession && reason == FormulaPanelCloseReason.DISMISS && !pausedWhileClosing
+            _closed.tryEmit(FormulaPanelClosed(resumeImeSession = resume))
         }
     }
 
@@ -221,6 +229,7 @@ class FormulaPanelViewModel(
         this.target = target
         documentPiece = piece
         openedWithSession = imeSessionActive
+        pausedWhileClosing = false
         userEdited = false
         groupOpen = false
         outcomes.value = null

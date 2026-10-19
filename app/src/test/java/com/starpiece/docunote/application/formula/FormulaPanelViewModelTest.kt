@@ -478,6 +478,34 @@ class FormulaPanelViewModelTest {
     }
 
     @Test
+    fun `닫힘 처분 중에 일시정지가 오면 앱 안 닫힘이어도 세션을 다시 켜지 않는다`() {
+        val p = paragraph(text("ab"))
+        val editor = editorFor(documentOf(p), Cursor(p.id, 2))
+        val gate = CountDownLatch(1)
+        val typesetter = FakeTypesetter(gate)
+        val executor = Executors.newSingleThreadExecutor()
+        try {
+            val panel = panelFor(editor, typesetter, executor.asCoroutineDispatcher())
+            val closedEvents = panel.collectClosed()
+
+            panel.openNew(imeSessionActive = true)
+            panel.onSourceChanged("a")
+            awaitUntil { typesetter.requests.size == 1 }
+            panel.close(FormulaPanelCloseReason.DISMISS)
+            panel.close(FormulaPanelCloseReason.PAUSE) // 처분 중 편집 화면 일시정지 — 처분은 다시 하지 않는다
+            gate.countDown()
+            awaitUntil { closedEvents.isNotEmpty() }
+
+            // 대조는 위 "조판이 끝나기 전에 닫으면…" — 같은 흐름에 일시정지가 없으면 재개가 참이다
+            assertThat(closedEvents).containsExactly(FormulaPanelClosed(resumeImeSession = false))
+            assertThat(editor.document.value.formulaPieces().map { it.source }).containsExactly("a")
+        } finally {
+            gate.countDown()
+            executor.shutdownNow()
+        }
+    }
+
+    @Test
     fun `ViewModel 이 정리돼도 진행 중 조판을 인터럽트하지 않고 그 결과를 반영하지 않는다`() {
         val p = paragraph(text("ab"))
         val document = documentOf(p)
