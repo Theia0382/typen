@@ -28,9 +28,9 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *
  * 세션 활성은 invisible 문서 입력 필드의 readOnly 를 켜고 끈다(ADR-0105) — focus 결선과는 독립된 축이다. 쓰기 경로는
  * [activate] · [deactivate] 둘뿐이며 둘 다 멱등이라 가드 없이 불러도 안전하고, 로그는 실제 전이 때만 찍힌다.
- * 비텍스트 트리거(element 놓음 · 획 놓음 · 지우개 놓음 · 소프트 키보드 하강 · 편집형 양보 · 앱 이탈)의 관측은
- * [ImeSessionEffects] 가 Compose 사실을 이 클래스의 `on…` 메서드로 전한다. 화면 진입 · 재생성마다 비활성으로 시작한다
- * (저장하지 않는다).
+ * 비텍스트 트리거(element 놓음 · 획 놓음 · 지우개 놓음 · 소프트 키보드 하강 · 편집형 양보 · 앱 이탈)와 수식 편집 패널 재개
+ * 조건(활동 창 focus)의 관측은 [ImeSessionEffects] 가 Compose 사실을 이 클래스의 `on…` 메서드로 전하고, 패널 닫힘 신호는
+ * 화면이 [onFormulaPanelClosed] 로 전한다. 화면 진입 · 재생성마다 비활성으로 시작한다(저장하지 않는다).
  *
  * @param finalizeComposing 열린 조합을 text 보존 commit 한다(조합 중 커서 · 선택 변화로 버퍼와 모델이 어긋나지 않게).
  * @param collapseSelection 활성 텍스트 선택을 접는다.
@@ -62,6 +62,9 @@ internal class ImeSessionController(
 
     /** 마지막으로 관측한 활동 창 focus — 첫 관측 전 false. */
     private var lastWindowFocused = false
+
+    /** 마지막으로 처분한 편집형 양보 카운터([onEditableFocusClaims]) — 첫 관측 전 0. */
+    private var lastHandledClaims = 0
 
     /**
      * 세션을 켠다(tap · long-press · 수식 편집 패널의 앱 안 닫힘 — 열 때 켜져 있었을 때). 어느 트리거든 남은 패널 재개 대기를
@@ -147,6 +150,7 @@ internal class ImeSessionController(
         } else if (claims == 0 && !active) {
             collapseSelection()
         }
+        lastHandledClaims = claims
         return resumeFormulaPanelIfReady(claims)
     }
 
@@ -174,8 +178,13 @@ internal class ImeSessionController(
         if (active) deactivate(ImeSessionTrigger.APP_PAUSE)
     }
 
+    /**
+     * 패널 재개 판정 — 양보는 지금 값과 마지막으로 처분한 값이 둘 다 0 이어야 한다. 패널 창 제거로 카운터가 0 이 된 뒤 양보
+     * 관측 효과가 돌기 전에 활동 창 focus · 키보드 관측이 먼저 와도, 양보 해제의 선택 접기보다 앞서 켜지 않는다(ADR-0291).
+     */
     private fun resumeFormulaPanelIfReady(editableFocusClaims: Int): Boolean {
-        if (!shouldResumeImeAfterFormulaPanel(formulaPanelResumePending, editableFocusClaims, lastWindowFocused, lastImeVisible)) {
+        val claims = maxOf(editableFocusClaims, lastHandledClaims)
+        if (!shouldResumeImeAfterFormulaPanel(formulaPanelResumePending, claims, lastWindowFocused, lastImeVisible)) {
             return false
         }
         activate(ImeSessionTrigger.FORMULA_PANEL_CLOSED)

@@ -18,7 +18,7 @@ import org.junit.Test
  * | 키보드 하강 · 앱 이탈 | 비활성 | 무동작(조합 확정도 없음) |
  * | 양보 카운터 | ≥ 1 · 활성 | 선택 접기 없이 비활성화 |
  * | 양보 카운터 | 0 · 비활성 | 선택 접기만 |
- * | 수식 패널 재개 | 대기 ∧ 양보 0 ∧ 활동 창 focus ∧ 키보드 내려감 | 그 조건이 마지막으로 갖춰진 관측에서 켬(반환 true) |
+ * | 수식 패널 재개 | 대기 ∧ 양보 0(해제 처분 뒤) ∧ 활동 창 focus ∧ 키보드 내려감 | 그 조건이 마지막으로 갖춰진 관측에서 켬(반환 true) |
  * | 수식 패널 재개 대기 | tap 활성 · 앱 이탈 · 재개 요청 아닌 닫힘 | 대기 해제 |
  */
 class ImeSessionControllerTest {
@@ -234,6 +234,26 @@ class ImeSessionControllerTest {
 
         assertThat(session.onEditableFocusClaims(0)).isTrue()
 
+        assertThat(calls).containsExactly("collapse(active=false)")
+        assertThat(session.active).isTrue()
+    }
+
+    /**
+     * 패널 창 제거로 양보 카운터는 이미 0 인데 양보 해제 처분(선택 접기)이 아직 돌지 않은 사이에 활동 창 focus 회복이 먼저
+     * 관측되면 켜지 않고, 처분한 그 호출에서 선택을 접은 뒤 켠다.
+     */
+    @Test
+    fun `수식 패널 재개는 양보 해제 처분 전의 focus 관측에서 켜지 않는다`() {
+        val session = controller()
+        session.onEditableFocusClaims(1)
+        session.onImeVisibility(visible = false, editableFocusClaims = 1)
+        session.onWindowFocus(focused = false, editableFocusClaims = 1)
+        session.onFormulaPanelClosed(resumeImeSession = true)
+
+        assertThat(session.onWindowFocus(focused = true, editableFocusClaims = 0)).isFalse()
+        assertThat(session.active).isFalse()
+
+        assertThat(session.onEditableFocusClaims(0)).isTrue()
         assertThat(calls).containsExactly("collapse(active=false)")
         assertThat(session.active).isTrue()
     }
