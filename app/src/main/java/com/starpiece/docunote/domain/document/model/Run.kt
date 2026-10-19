@@ -10,7 +10,7 @@ import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 
 /**
- * Run — [Paragraph] 안의 텍스트 조각 (text + format), 또는 인라인 수식 한 자리.
+ * Run — [Paragraph] 안의 텍스트 조각 (text + format), 또는 수식 한 자리.
  *
  * Page-First Domain Model 의 leaf entity 입니다. 동일한
  * [TextFormat] 을 공유하는 텍스트 조각을 표현합니다. [Paragraph] 가 sealed
@@ -19,9 +19,10 @@ import kotlinx.serialization.encoding.Encoder
  *
  * # 수식 Run
  *
- * [formula] 가 있으면 인라인 수식 한 자리다(ADR-0281) — [text] 는 대체 문자 [FORMULA_CHAR] 정확히 1 자이고, 그 자리의
+ * [formula] 가 있으면 수식 한 자리다(ADR-0281) — [text] 는 대체 문자 [FORMULA_CHAR] 정확히 1 자이고, 그 자리의
  * 측정 · 렌더는 수식 조각이 정한다. 수식인지는 [formula] 하나가 정한다 — [FORMULA_CHAR] 글자만으로는 수식이 아니다(붙여넣기 ·
- * IME · 기존 문서의 U+FFFC 는 텍스트 Run 안의 평범한 글자). 수식 Run 은 이웃 Run 과 병합되지 않는 원자다.
+ * IME · 기존 문서의 U+FFFC 는 텍스트 Run 안의 평범한 글자). 수식 Run 은 이웃 Run 과 병합되지 않는 원자다. 표시 형식이
+ * 인라인이면 문단 안 글자 자리이고, 블록이면 그 Run 하나만 담은 블록 수식 문단이다([Paragraph] 의 I-PA4).
  *
  * # 설계
  *
@@ -56,7 +57,7 @@ import kotlinx.serialization.encoding.Encoder
  * @property text 텍스트 내용 (immutable). 빈 문자열은 빈 [Paragraph] 의 문자 서식 carrier 를
  *   표현합니다 (문단당 최대 1 개). 수식 Run 이면 [FORMULA_CHAR] 1 자.
  * @property format 텍스트 서식 ([TextFormat], immutable). 수식 Run 은 글자 크기 · 색만 수식에 쓴다
- * @property formula 인라인 수식 조각. 텍스트 Run 이면 null
+ * @property formula 수식 조각. 텍스트 Run 이면 null
  *
  * @see Paragraph
  * @see TextFormat
@@ -86,7 +87,7 @@ class Run(
     @TextRunConstructor
     constructor(id: RunId, text: String, format: TextFormat) : this(id, text, format, null)
 
-    /** 인라인 수식 한 자리인가. */
+    /** 수식 한 자리인가 — 표시 형식(인라인 · 블록)과 무관하다. */
     val isFormula: Boolean get() = formula != null
 
     /**
@@ -112,7 +113,7 @@ class Run(
     }
 
     companion object {
-        /** 인라인 수식 자리의 대체 문자 U+FFFC OBJECT REPLACEMENT CHARACTER. */
+        /** 수식 자리의 대체 문자 U+FFFC OBJECT REPLACEMENT CHARACTER. */
         const val FORMULA_CHAR: Char = '\uFFFC'
     }
 }

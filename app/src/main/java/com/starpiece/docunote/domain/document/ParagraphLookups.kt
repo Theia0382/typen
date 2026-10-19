@@ -86,7 +86,7 @@ fun Paragraph.findRunAtOffset(charOffset: Int): Run? =
 fun Paragraph.plainText(): String = runs.joinToString("") { it.text }
 
 /**
- * [charOffset] 의 글자(`[charOffset, charOffset + 1)`)가 인라인 수식 Run 인가 — 수식인지는 Run 의 수식 조각이 정한다(U+FFFC
+ * [charOffset] 의 글자(`[charOffset, charOffset + 1)`)가 수식 Run 인가 — 수식인지는 Run 의 수식 조각이 정한다(U+FFFC
  * 글자만으로는 수식이 아니다). 범위 밖이면 false.
  */
 fun Paragraph.isFormulaCharAt(charOffset: Int): Boolean {

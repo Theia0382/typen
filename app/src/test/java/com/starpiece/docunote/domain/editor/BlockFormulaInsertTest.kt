@@ -91,6 +91,7 @@ class BlockFormulaInsertTest {
         assertThat(paragraphs[1].runs.single().formula).isEqualTo(blockPiece)
         assertThat(paragraphs[1].runs.single().format).isEqualTo(plain)
         assertThat(paragraphs[2].format).isEqualTo(host)
+        assertThat(paragraphs[2].id).isNotEqualTo(p.id)
         assertThat(result.cursor).isEqualTo(Cursor(paragraphs[1].id, 1, CursorAffinity.Upstream))
         assertThat(result.selection).isEqualTo(Selection.collapsed(result.cursor))
     }
@@ -99,15 +100,21 @@ class BlockFormulaInsertTest {
     fun `문단 머리에 넣으면 그 문단 앞 · 끝에 넣으면 그 문단 뒤에 둔다`() {
         val p = paragraph(text("abcd"))
 
-        val atHead = insert(documentOf(p), Cursor(p.id, 0)).document.paragraphs()
+        val headResult = insert(documentOf(p), Cursor(p.id, 0))
+        val atHead = headResult.document.paragraphs()
         assertThat(atHead.map { it.shape() })
             .containsExactly(listOf(FC to FormulaDisplay.BLOCK), listOf("abcd" to null)).inOrder()
         assertThat(atHead[1]).isSameInstanceAs(p)
+        assertThat(atHead[0].format).isEqualTo(expectedBlock)
+        assertThat(headResult.cursor).isEqualTo(Cursor(atHead[0].id, 1, CursorAffinity.Upstream))
 
-        val atEnd = insert(documentOf(p), Cursor(p.id, 4)).document.paragraphs()
+        val endResult = insert(documentOf(p), Cursor(p.id, 4))
+        val atEnd = endResult.document.paragraphs()
         assertThat(atEnd.map { it.shape() })
             .containsExactly(listOf("abcd" to null), listOf(FC to FormulaDisplay.BLOCK)).inOrder()
         assertThat(atEnd[0]).isSameInstanceAs(p)
+        assertThat(atEnd[1].format).isEqualTo(expectedBlock)
+        assertThat(endResult.cursor).isEqualTo(Cursor(atEnd[1].id, 1, CursorAffinity.Upstream))
     }
 
     @Test

@@ -6,7 +6,7 @@ import com.starpiece.docunote.domain.formula.FormulaLayout
 import kotlinx.serialization.Serializable
 
 /**
- * 인라인 수식 한 자리의 내용 — 수식 [Run] 이 담는다(ADR-0281).
+ * 수식 한 자리의 내용 — 수식 [Run] 이 담는다(ADR-0281).
  *
  * [source] 는 편집의 정본(typst 수식 소스, `$` 없이)이고, [layout] 은 문서에 저장되는 그림의 정본이다(ADR-0280). 결과는
  * 무효 판정 키가 지금 수식과 어긋날 때만 버리고 다시 조판한다 — 엔진 판이 달라도 그대로 쓴다. 결과가 없으면(조판 전 ·

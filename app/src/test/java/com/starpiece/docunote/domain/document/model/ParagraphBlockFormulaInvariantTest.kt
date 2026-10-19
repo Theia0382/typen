@@ -69,4 +69,20 @@ class ParagraphBlockFormulaInvariantTest {
         assertThat(extracted.single().isBlockFormula()).isTrue()
         assertThat(remaining.map { it.runs.size }).containsExactly(0, 0).inOrder()
     }
+
+    @Test
+    fun `여러 문단 조각도 블록 문단의 앞 · 뒤 경계에서 통째 또는 빈 조각으로 자른다 (봉인)`() {
+        val first = paragraph(block())
+        val last = paragraph(block())
+
+        val (extracted, remaining, _) = ParagraphRangeSplitter.extractCharRangeWithParagraphSplit(
+            listOf(first, paragraph(text("ab")), last),
+            FlowRange(0, 1, 2, 1)
+        )
+
+        assertThat(extracted.map { it.runs.size }).containsExactly(0, 1, 1).inOrder()
+        assertThat(extracted[2].isBlockFormula()).isTrue()
+        assertThat(remaining.map { it.runs.size }).containsExactly(1, 0).inOrder()
+        assertThat(remaining[0].isBlockFormula()).isTrue()
+    }
 }
