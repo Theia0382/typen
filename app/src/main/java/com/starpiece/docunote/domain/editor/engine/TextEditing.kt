@@ -760,7 +760,8 @@ internal class TextEditing(
      * 2. cursor 가 가리키는 paragraph 를 [ParagraphRunEdits.splitAt] 로 두 paragraph 로 분할.
      *    leftPart 는 원본 [ParagraphId] 승계, rightPart 는 새 [ParagraphId] 발급.
      *    [com.starpiece.docunote.domain.document.model.ParagraphFormat] 은 양쪽 paragraph 모두
-     *    원본 값을 보존.
+     *    원본 값을 보존한다 — 원본이 블록 수식 문단이면 빈 쪽(수식 앞이면 leftPart, 수식 뒤면
+     *    rightPart)만 이웃 서식([BlockFormulaParagraphs.neighborFormat])을 받는다(editor Spec §36).
      * 3. owner [PermanentPage] 의 `flow.paragraphs` 안 paragraphIndex 위치를 leftPart 로 교체 +
      *    paragraphIndex + 1 위치에 rightPart 삽입 (immutable copy-on-write).
      * 4. [LayoutEngine.applyTextFlowChange] 호출 — `invalidatedParagraphIds` 에 leftPart 의
@@ -783,7 +784,8 @@ internal class TextEditing(
      *   비어있지 않게 남는 경우): 유효 서식 = `[seedFormat] ?: 원본 승계값`. `runs.isEmpty()`
      *   이면 그 값으로 carrier 를 시드한다. `runs`가 비어있지 않더라도 그 선두 Run 의 format 이
      *   유효 서식과 다르면(Run 경계 중간 Enter) 선두에 carrier 를 조건부로 시드한다 — Run 내부
-     *   분할이거나 이미 같은 서식이면 무변경.
+     *   분할이거나 이미 같은 서식이면 무변경. 원본이 블록 수식 문단이고 rightPart 가 블록 쪽(수식 앞
+     *   분할)이면 시드하지 않는다 — 블록 수식 문단의 Run 은 수식 하나뿐이다(I-PA4).
      * - 원본 paragraph 가 빈 runs (승계 원천 없음, legacy)면 시드를 생략한다.
      *
      * @param seedFormat non-null 이면 rightPart 시드에 원본 승계값보다 우선 적용한다

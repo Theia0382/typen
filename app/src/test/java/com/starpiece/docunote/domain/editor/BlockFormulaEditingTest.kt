@@ -106,6 +106,22 @@ class BlockFormulaEditingTest {
     }
 
     @Test
+    fun `보낸 글자의 서식은 수식 Run 의 서식을 잇는다`() {
+        val large = TextFormat(fontSize = 30)
+        val b = Paragraph(
+            ParagraphId.generate(),
+            fb15,
+            listOf(Run(RunId.generate(), FC, large, FormulaPiece("x", FormulaDisplay.BLOCK, null)))
+        )
+
+        val after = run(documentOf(paragraph("앞"), b), Cursor(b.id, 1), EditorCommand.InsertText("z"))
+        assertThat(after.document.paragraphs()[2].runs.single().format).isEqualTo(large)
+
+        val before = run(documentOf(paragraph("앞"), b), Cursor(b.id, 0), EditorCommand.InsertText("z"))
+        assertThat(before.document.paragraphs()[1].runs.single().format).isEqualTo(large)
+    }
+
+    @Test
     fun `수식 앞에서 친 글자는 블록 수식 문단 앞 새 문단으로 간다`() {
         val b = block()
 
@@ -456,7 +472,10 @@ class BlockFormulaEditingTest {
 
         assertThat(remapCursorAfterFlowRangeDeletion(Cursor(b.id, 1), separate, separateSpan, separated))
             .isEqualTo(Cursor(b.id, 1))
+    }
 
+    @Test
+    fun `이은 접합 뒤 끝 문단 뒤쪽 커서는 접합 문단 안으로 옮긴다`() {
         val first = paragraph("앞ab")
         val second = paragraph("cdef")
         val merged = listOf(first, second)
