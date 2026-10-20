@@ -12,7 +12,7 @@ import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.document.model.StrokeElement
-import com.starpiece.docunote.domain.document.model.inkBoundsEmu
+import com.starpiece.docunote.domain.document.model.unionInkBoundsEmu
 import com.starpiece.docunote.domain.document.model.translatedBy
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.layout.ElementPagePlacement
@@ -191,7 +191,7 @@ class LassoSelectionController(
     fun beginMove() {
         val selected = _selection.value ?: return
         val elements = elementsOf(editorViewModel.document.value, selected) ?: return
-        val grabVisible = unionInkBounds(elements) ?: return
+        val grabVisible = elements.unionInkBoundsEmu() ?: return
         val page = pageRect(selected.ownerPageId)
         moveSession = MoveSession(
             sourcePageId = selected.ownerPageId,
@@ -290,7 +290,7 @@ class LassoSelectionController(
         elementControllers.deselectAll()
         val selection = BundleSelection(ownerPageId, hits.map { it.id })
         _selection.value = selection
-        _boundsEmu.value = unionInkBounds(hits)
+        _boundsEmu.value = hits.unionInkBoundsEmu()
         _menuRequest.value = true
         return LassoOutcome.Bundle(selection)
     }
@@ -325,7 +325,7 @@ class LassoSelectionController(
         if (elements == null) {
             clear()
         } else {
-            _boundsEmu.value = unionInkBounds(elements)
+            _boundsEmu.value = elements.unionInkBoundsEmu()
         }
     }
 
@@ -337,17 +337,6 @@ class LassoSelectionController(
 
     private fun overlaysOf(document: Document, pageId: PageId): List<PageElement>? =
         (document.findPage(pageId) as? PermanentPage)?.overlays
-
-    private fun unionInkBounds(elements: List<PageElement>): RectEMU? {
-        if (elements.isEmpty()) return null
-        val rects = elements.map { it.inkBoundsEmu() }
-        return RectEMU(
-            left = rects.minOf { it.left },
-            top = rects.minOf { it.top },
-            right = rects.maxOf { it.right },
-            bottom = rects.maxOf { it.bottom }
-        )
-    }
 
     private fun RectEMU.shifted(dx: Long, dy: Long): RectEMU =
         RectEMU(left = left + dx, top = top + dy, right = right + dx, bottom = bottom + dy)

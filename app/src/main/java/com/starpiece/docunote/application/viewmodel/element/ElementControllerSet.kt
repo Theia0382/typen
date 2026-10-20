@@ -125,9 +125,9 @@ class ElementControllerSet(
      * 아닌 element 만 합성 순서 최상위 후보로 받으므로 cross-type 겹침이 합성 순서로 정확히 해소되고, 손글씨가
      * 그 아래 도형·이미지의 hit 를 가리지 않습니다. hit element type 으로 controller 를 선택해
      * 반환합니다(호출자는 [Resolution.select] 로 VM 고유 hook 경유 선택 진입).
-     * [Resolution.select] 는 반대 type 의 선택을 먼저 해제하여 전역 단일 선택을 보장합니다.
-     * 새 [PageElement] 종류는 이 분기에서 hit 결과(controller 와 선택 진입 action, 또는 `null`)를
-     * 정해야 컴파일됩니다.
+     * [Resolution.select] 는 [select] 로 반대 type 의 선택을 먼저 해제하여 전역 단일 선택을 보장합니다.
+     * 종류 분기는 [controllerFor](hit 후보 · controller) 와 [select](선택 진입)가 가진다 — 새 [PageElement] 종류는
+     * 그 두 분기에서 정해야 컴파일됩니다.
      *
      * @param pageId hit 대상 Page 의 [PageId].
      * @param point Page-local EMU 좌표.

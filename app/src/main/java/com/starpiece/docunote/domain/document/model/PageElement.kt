@@ -126,6 +126,22 @@ fun PageElement.inkBoundsEmu(): RectEMU = when (this) {
 }
 
 /**
+ * element 묶음의 **잉크 경계 합집합** — 각 [inkBoundsEmu] 를 모두 덮는 최소 사각형. 올가미 묶음의 이동 벽 · 점선 사각형 · 붙여넣기
+ * 페이지 안 들이기의 배치 판정 입력이다.
+ *
+ * @return 합집합 잉크 경계 (Page-local EMU), 묶음이 비었으면 null.
+ */
+fun Collection<PageElement>.unionInkBoundsEmu(): RectEMU? = map { it.inkBoundsEmu() }.reduceOrNull(RectEMU::union)
+
+/**
+ * element 묶음의 **표시 rect 합집합** — 각 [displayBoundsEmu] 를 모두 덮는 최소 사각형. 붙여넣기가 이 사각형의 중심을 누른 점에
+ * 둔다.
+ *
+ * @return 합집합 표시 rect (Page-local EMU), 묶음이 비었으면 null.
+ */
+fun Collection<PageElement>.unionDisplayBoundsEmu(): RectEMU? = map { it.displayBoundsEmu() }.reduceOrNull(RectEMU::union)
+
+/**
  * 잉크 경계([inkBoundsEmu])를 [page] 사각형 안으로 축별 평행 이동한 element — 용지 크기·방향
  * 변경이 페이지 밖에 놓이게 된 도형·이미지를 같은 명령 안에서 페이지 안으로 들일 때, 그리고 도형 그리기
  * 확정이 시작점 쪽 잉크가 페이지 밖인 도형을 페이지 안으로 들여 추가할 때 쓴다.

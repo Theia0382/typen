@@ -48,6 +48,17 @@ class PageElementInkBoundsTest {
     )
 
     @Test
+    fun `bundle union covers every element ink and display rect`() {
+        // 사각형 잉크 (987 300, 987 300)-(2 012 700, 2 012 700), 테두리 없는 이미지를 오른쪽으로 2 000 000 옮겨 (3 000 000,
+        // 1 000 000)-(4 000 000, 2 000 000).
+        val bundle = listOf(rectangle(), image().translatedBy(2_000_000L, 0L))
+
+        assertThat(bundle.unionInkBoundsEmu()).isEqualTo(RectEMU(987_300L, 987_300L, 4_000_000L, 2_012_700L))
+        assertThat(bundle.unionDisplayBoundsEmu()).isEqualTo(RectEMU(1_000_000L, 1_000_000L, 4_000_000L, 2_000_000L))
+        assertThat(emptyList<PageElement>().unionInkBoundsEmu()).isNull()
+    }
+
+    @Test
     fun `default shape ink widens the display rect by half the line width`() {
         assertThat(rectangle().inkBoundsEmu()).isEqualTo(RectEMU(987_300L, 987_300L, 2_012_700L, 2_012_700L))
     }

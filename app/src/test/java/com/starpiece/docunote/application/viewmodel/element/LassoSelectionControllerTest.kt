@@ -212,9 +212,14 @@ class LassoSelectionControllerTest : BaseTest() {
             .containsExactly(RectEMU(15_000L, 16_000L, 25_000L, 26_000L), RectEMU(35_000L, 21_000L, 45_000L, 31_000L)).inOrder()
         assertThat(lasso.selection.value).isEqualTo(BundleSelection(pageA, listOf(ElementId("s1"), ElementId("s2"))))
         assertThat(lasso.movePreview.value).isNull()
+        // 옮긴 점 범위 (15 000, 16 000)-(45 000, 31 000) 를 반폭 12 700 만큼 넓힘.
+        assertThat(lasso.boundsEmu.value).isEqualTo(RectEMU(2_300L, 3_300L, 57_700L, 43_700L))
 
         editorViewModel.dispatch(EditorCommand.Undo)
         assertThat(editorViewModel.document.value.pages).isEqualTo(before.pages)
+        // Undo 로 제자리에 돌아온 묶음 — 선택은 남고 경계는 원래 자리로.
+        assertThat(lasso.selection.value).isEqualTo(BundleSelection(pageA, listOf(ElementId("s1"), ElementId("s2"))))
+        assertThat(lasso.boundsEmu.value).isEqualTo(RectEMU(-2_700L, -2_700L, 52_700L, 37_700L))
     }
 
     @Test

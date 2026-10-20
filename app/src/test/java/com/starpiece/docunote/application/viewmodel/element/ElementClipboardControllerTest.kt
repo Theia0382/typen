@@ -6,6 +6,8 @@ import com.starpiece.docunote.TestBodies
 import com.starpiece.docunote.application.notice.UserNotice
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.domain.document.body.BodyKeys
+import com.starpiece.docunote.domain.document.body.BodyStore
+import com.starpiece.docunote.domain.document.body.MemoryBodyStore
 import com.starpiece.docunote.domain.document.findPage
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentId
@@ -99,7 +101,11 @@ class ElementClipboardControllerTest : BaseTest() {
         mimeType = "image/png"
     )
 
-    private fun editor(overlays: List<PageElement>, documentId: DocumentId = DocumentId.generate()): EditorViewModel {
+    private fun editor(
+        overlays: List<PageElement>,
+        documentId: DocumentId = DocumentId.generate(),
+        bodies: BodyStore = TestBodies.store
+    ): EditorViewModel {
         val page = PermanentPage(
             id = pageA,
             pageSettings = EditorEngineFixtures.defaultPageSettings(),
@@ -109,7 +115,7 @@ class ElementClipboardControllerTest : BaseTest() {
         )
         val document = Document(id = documentId, pages = listOf<Page>(page), metadata = null)
         val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), undoStack = DefaultUndoStack(bufferWindowMs = 0L))
-        return EditorViewModel(editorEngine = engine, initialDocument = document, initialBodies = TestBodies.store)
+        return EditorViewModel(editorEngine = engine, initialDocument = document, initialBodies = bodies)
     }
 
     private fun controller(editorViewModel: EditorViewModel) = ElementClipboardController(
@@ -161,6 +167,19 @@ class ElementClipboardControllerTest : BaseTest() {
 
         vm.dispatch(EditorCommand.Undo)
         assertThat(vm.document.value.pages).isEqualTo(before.pages)
+    }
+
+    @Test
+    fun `paste without a pressed point centres the bundle on the page`() {
+        val s1 = stroke("s1", 10_000L to 10_000L, 20_000L to 20_000L)
+        val vm = editor(listOf(s1))
+        val clip = controller(vm)
+        clip.copy(pageA, listOf(ElementId("s1")))
+
+        clip.paste(pageA, null)
+
+        // 페이지 (0, 0)-(100 000, 100 000) 의 가운데 (50 000, 50 000).
+        assertThat(overlaysOf(vm).last().bounds).isEqualTo(RectEMU(45_000L, 45_000L, 55_000L, 55_000L))
     }
 
     @Test
@@ -223,6 +242,23 @@ class ElementClipboardControllerTest : BaseTest() {
     }
 
     @Test
+    fun `same document image whose body is not resident is pinned under its own key from the clip`() {
+        val img = image("img", RectEMU(10_000L, 10_000L, 30_000L, 30_000L))
+        val documentId = DocumentId.generate()
+        controller(editor(listOf(img), documentId)).copy(pageA, listOf(ElementId("img")))
+
+        // 같은 문서를 새 세션으로 다시 연 경우 — 그 키의 원본이 아직 저장소에 없다.
+        val reopenedBodies = MemoryBodyStore()
+        val reopened = editor(emptyList(), documentId, reopenedBodies)
+        assertThat(reopenedBodies.peek(img.body)).isNull()
+        controller(reopened).paste(pageA, PointEMU(60_000L, 60_000L))
+
+        val pasted = overlaysOf(reopened).single() as ImageElement
+        assertThat(pasted.body).isSameInstanceAs(img.body)
+        assertThat(reopenedBodies.peek(img.body)).isSameInstanceAs(TestBodies.store.peek(img.body))
+    }
+
+    @Test
     fun `copy failure keeps the clipboard, writes no marker, notifies and skips the cut deletion`() {
         val orphan = StrokeElement(
             id = ElementId("orphan"),
@@ -234,15 +270,20 @@ class ElementClipboardControllerTest : BaseTest() {
             body = BodyKeys.newStroke(), // 저장소에 없는 원본
             lod = stroke("lod-source", 10_000L to 10_000L, 20_000L to 20_000L).lod
         )
-        val vm = editor(listOf(orphan))
+        val s1 = stroke("s1", 40_000L to 40_000L, 50_000L to 50_000L)
+        val vm = editor(listOf(orphan, s1))
         val clip = controller(vm)
+        clip.copy(pageA, listOf(ElementId("s1")))
+        val previous = clipboard.current
+        val previousToken = marker.latest
         var deleted = false
 
         clip.copy(pageA, listOf(ElementId("orphan"))) { deleted = true }
 
+        assertThat(previous).isNotNull()
         assertThat(deleted).isFalse()
-        assertThat(clipboard.current).isNull()
-        assertThat(marker.latest).isNull()
+        assertThat(clipboard.current).isSameInstanceAs(previous)
+        assertThat(marker.latest).isEqualTo(previousToken)
         assertThat(notices).containsExactly(UserNotice.CopyFailed)
     }
 }

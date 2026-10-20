@@ -20,9 +20,9 @@ import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.document.model.StrokeElement
-import com.starpiece.docunote.domain.document.model.displayBoundsEmu
-import com.starpiece.docunote.domain.document.model.inkBoundsEmu
 import com.starpiece.docunote.domain.document.model.translatedBy
+import com.starpiece.docunote.domain.document.model.unionDisplayBoundsEmu
+import com.starpiece.docunote.domain.document.model.unionInkBoundsEmu
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.layout.ElementPagePlacement
 import com.starpiece.docunote.domain.layout.model.PointEMU
@@ -139,11 +139,11 @@ class ElementClipboardController(
         if (clones.isEmpty()) return null
 
         val page = pageRect(pageId)
-        val display = union(clones.map { it.displayBoundsEmu() })
+        val display = clones.unionDisplayBoundsEmu() ?: return null
         val anchor = point ?: page?.let { PointEMU(it.centerX, it.centerY) } ?: PointEMU(display.centerX, display.centerY)
         val toPointX = anchor.x - display.centerX
         val toPointY = anchor.y - display.centerY
-        val ink = union(clones.map { it.inkBoundsEmu() })
+        val ink = clones.unionInkBoundsEmu() ?: return null
         val intoPage = page?.let {
             ElementPagePlacement.translationInto(
                 RectEMU(ink.left + toPointX, ink.top + toPointY, ink.right + toPointX, ink.bottom + toPointY),
@@ -216,11 +216,4 @@ class ElementClipboardController(
             transform = element.transform
         )
     }
-
-    private fun union(rects: List<RectEMU>): RectEMU = RectEMU(
-        left = rects.minOf { it.left },
-        top = rects.minOf { it.top },
-        right = rects.maxOf { it.right },
-        bottom = rects.maxOf { it.bottom }
-    )
 }
