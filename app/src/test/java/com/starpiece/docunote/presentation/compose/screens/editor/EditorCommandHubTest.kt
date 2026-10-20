@@ -54,6 +54,11 @@ class EditorCommandHubTest {
 
     private val calls = mutableListOf<String>()
 
+    /** IME 세션 비활성화 횟수 — 비활성화는 언제나 선택 접기를 부른다(편집형 claim 제외). */
+    private var imeDeactivations = 0
+
+    private val imageViewModel: ImageViewModel = mockk(relaxed = true)
+
     private val pageTarget = MutableStateFlow<DeletePageTarget?>(null)
 
     private val editorViewModel: EditorViewModel = mockk(relaxed = true) {
@@ -79,11 +84,11 @@ class EditorCommandHubTest {
     private val hub = EditorCommandHub(
         editorViewModel = editorViewModel,
         shapeViewModel = mockk<ShapeViewModel>(relaxed = true),
-        imageViewModel = mockk<ImageViewModel>(relaxed = true),
+        imageViewModel = imageViewModel,
         toolState = toolState,
         imeSession = ImeSessionController(
             finalizeComposing = {},
-            collapseSelection = {},
+            collapseSelection = { imeDeactivations++ },
             initialStrokeReleases = 0L,
             initialEraserReleases = 0L,
         ),
@@ -120,6 +125,20 @@ class EditorCommandHubTest {
 
         assertThat(toolState.inputMode).isEqualTo(InputMode.TextInput)
         assertThat(toolState.penConfig.penType).isEqualTo(PenType.HIGHLIGHTER)
+    }
+
+    @Test
+    fun `올가미 도구 선택은 배치 모드를 취소하고 IME 세션을 끄며 이미 올가미 모드면 아무것도 하지 않는다`() {
+        hub.onLassoToolSelected(placementActive = true)
+
+        assertThat(toolState.inputMode).isEqualTo(InputMode.Lasso)
+        verify(exactly = 1) { imageViewModel.cancelPlacement() }
+        assertThat(imeDeactivations).isEqualTo(1)
+
+        hub.onLassoToolSelected(placementActive = true)
+
+        verify(exactly = 1) { imageViewModel.cancelPlacement() }
+        assertThat(imeDeactivations).isEqualTo(1)
     }
 
     @Test

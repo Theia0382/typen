@@ -39,6 +39,7 @@ class DrawTabLassoTest : BaseTest() {
 
     private var inputMode: InputMode by mutableStateOf(InputMode.TextInput)
     private var kinds: Set<LassoKind> by mutableStateOf(LassoKind.entries.toSet())
+    private val penChanges = mutableListOf<PenConfig>()
 
     private fun host() {
         composeRule.setContent {
@@ -47,7 +48,7 @@ class DrawTabLassoTest : BaseTest() {
                     currentInputMode = inputMode,
                     currentPenConfig = PenConfig.default(),
                     fingerAsPenEnabled = false,
-                    onPenConfigChanged = {},
+                    onPenConfigChanged = { penChanges += it },
                     onFingerAsPenEnabledChanged = {},
                     onFocusClaimChanged = {},
                     lassoKinds = kinds,
@@ -71,6 +72,18 @@ class DrawTabLassoTest : BaseTest() {
         assertThat(inputMode).isEqualTo(InputMode.Lasso)
         composeRule.onNodeWithContentDescription("올가미").assertIsSelected()
         composeRule.onNodeWithContentDescription("일반 펜").assertIsNotSelected()
+    }
+
+    @Test
+    fun `in lasso mode the pen button of the current pen type still reports the pen choice`() {
+        // 올가미 모드에서는 펜 버튼이 선택 표시가 아니므로, 지금 펜 종류와 같은 버튼을 눌러도 펜 선택이 나가야 올가미 모드를 떠날 수 있다.
+        inputMode = InputMode.Lasso
+        host()
+
+        composeRule.onNodeWithContentDescription("일반 펜").performClick()
+        composeRule.waitForIdle()
+
+        assertThat(penChanges).containsExactly(PenConfig.default())
     }
 
     @Test

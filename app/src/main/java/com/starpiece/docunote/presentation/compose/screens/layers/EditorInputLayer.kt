@@ -4496,8 +4496,8 @@ private fun executeBundleGrab(
 
 /**
  * 묶음 끌기 한 프레임 — grab 앵커 대비 누적 content-global 변위로 [LassoSelectionController.moveBy] 를 부르고, 포인터 band 가 바뀌는
- * 순간 그 band 가 묶음 소유 페이지와 다르면 원점 차로 [LassoSelectionController.rebaseOwner](단일 element 이동의 페이지 전환과 같은
- * 기준 — [reattributeOwnerToPointerBand]).
+ * 순간 그 band 가 묶음 소유 페이지와 다르면 원점 차로 [LassoSelectionController.rebaseOwner](단일 element 이동과 같은 판정 —
+ * [pointerBandSwitch]).
  */
 private fun executeBundleDrag(
     bundle: LassoSelectionController,
@@ -4523,13 +4523,9 @@ private fun executeBundleDrag(
     bundle.moveBy(curHit.x - grabHit.x, curHit.y - grabHit.y)
     session.previousHit = curHit
 
-    val newBand = pointerBandOf(curHit, documentProvider, inputCoordinateResolver, dpi) ?: return
-    val previousBand = session.pointerBandPageId
-    session.pointerBandPageId = newBand
-    if (previousBand == null || newBand == previousBand) return
-    val oldOwner = bundle.movePreview.value?.ownerPageId ?: return
-    if (newBand == oldOwner) return
-    val delta = inputCoordinateResolver.pageOriginDeltaEmu(documentProvider(), oldOwner, newBand, dpi) ?: return
+    val (newBand, delta) = pointerBandSwitch(
+        session, curHit, bundle.movePreview.value?.ownerPageId, documentProvider, inputCoordinateResolver, dpi
+    ) ?: return
     bundle.rebaseOwner(newBand, delta.x, delta.y)
 }
 
@@ -4824,15 +4820,35 @@ private fun reattributeOwnerToPointerBand(
     inputCoordinateResolver: InputCoordinateResolver,
     dpi: Float
 ) {
-    val newBand = pointerBandOf(pointerGlobal, documentProvider, inputCoordinateResolver, dpi) ?: return
+    val (newBand, delta) = pointerBandSwitch(
+        session, pointerGlobal, controller.ephemeralOwnerPageId.value, documentProvider, inputCoordinateResolver, dpi
+    ) ?: return
+    controller.rebaseOwner(newBand, delta.x, delta.y)
+}
+
+/**
+ * 포인터 band 전환 판정 — 단일 element 이동([reattributeOwnerToPointerBand])과 올가미 묶음 이동([executeBundleDrag])이 함께 쓴다.
+ * [pointerGlobal] 의 band 로 [ElementManipulationSession.pointerBandPageId] 를 갱신하고, band 가 직전 프레임과 달라진 순간 그 band 가
+ * [currentOwner] 와 다르면 새 band 와 Δ원점(`origin(currentOwner) − origin(newBand)` — [InputCoordinateResolver.pageOriginDeltaEmu])을
+ * 돌려준다. 그 밖(band 그대로 · 첫 관측 · owner 와 같은 band · 원점 미해상)은 null.
+ */
+private fun pointerBandSwitch(
+    session: ElementManipulationSession,
+    pointerGlobal: PointEMU,
+    currentOwner: PageId?,
+    documentProvider: () -> Document,
+    inputCoordinateResolver: InputCoordinateResolver,
+    dpi: Float
+): Pair<PageId, PointEMU>? {
+    val newBand = pointerBandOf(pointerGlobal, documentProvider, inputCoordinateResolver, dpi) ?: return null
     val previousBand = session.pointerBandPageId
     session.pointerBandPageId = newBand
-    if (previousBand == null || newBand == previousBand) return
+    if (previousBand == null || newBand == previousBand) return null
 
-    val oldOwner = controller.ephemeralOwnerPageId.value ?: return
-    if (newBand == oldOwner) return
-    val delta = inputCoordinateResolver.pageOriginDeltaEmu(documentProvider(), oldOwner, newBand, dpi) ?: return
-    controller.rebaseOwner(newBand, delta.x, delta.y)
+    val oldOwner = currentOwner ?: return null
+    if (newBand == oldOwner) return null
+    val delta = inputCoordinateResolver.pageOriginDeltaEmu(documentProvider(), oldOwner, newBand, dpi) ?: return null
+    return newBand to delta
 }
 
 /**

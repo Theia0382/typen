@@ -32,6 +32,7 @@ import com.starpiece.docunote.domain.document.model.PageMargins
 import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.PageSize
 import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
@@ -71,6 +72,7 @@ import org.robolectric.annotation.Config
  * | 두 손가락 (시작 창 안) | 경로를 거두고 고르지 않는다 — `selectByLasso` · `selectNothing` 0 |
  * | 묶음 경계 위 손가락 끌기 (100,100) → (150,100) → (200,100) | `beginMove` 1, `moveBy(1,270,000, 0)` 1, `finishMove` 1, 고르기 0 |
  * | 묶음 경계 위 손가락 tap | `requestMenu` 1, 이동 0 |
+ * | A5 두 장, 묶음 위 손가락 (100,500) → (100,560) → (100,700) — 둘째 장은 y 595.28 px(= 7,560,000 EMU)부터 | `rebaseOwner(둘째 장, 0, −7,560,000 ± 1)` 1, `finishMove` 1 |
  * | 묶음 경계 위 스타일러스 (대조) | 올가미 — 작은 올가미 `selectNothing` 1, 이동 0 |
  */
 @RunWith(RobolectricTestRunner::class)
@@ -89,7 +91,12 @@ class LassoRoutingTest : BaseTest() {
     private var longPressMillis = 0L
     private val longPresses = mutableListOf<Pair<PageId, PointEMU>>()
 
-    private class Fixture(val pageId: PageId, val lasso: LassoSelectionController, val hw: HandwritingViewModel)
+    private class Fixture(
+        val pageId: PageId,
+        val lasso: LassoSelectionController,
+        val hw: HandwritingViewModel,
+        val secondPageId: PageId? = null
+    )
 
     @Test
     fun `스타일러스 올가미는 손 뗄 때 누름과 이동 점으로 고른다`() {
@@ -214,6 +221,26 @@ class LassoRoutingTest : BaseTest() {
     }
 
     @Test
+    fun `묶음을 아래 페이지 band 로 끌면 그 페이지 기준으로 재기준한다`() {
+        val f = host(bundleOwnerHit = true, pageCount = 2)
+
+        composeTestRule.onNodeWithTag(tag).performTouchInput {
+            down(0, Offset(100f, 500f))
+            moveTo(0, Offset(100f, 560f))
+            moveTo(0, Offset(100f, 700f))
+            up(0)
+        }
+        composeTestRule.waitForIdle()
+
+        // 위 장 원점 − 아래 장 원점 = (0, −A5 높이 7,560,000) — 주축 원점 차는 px 에서 EMU 로 바꿔 ±1 EMU 반올림 여유.
+        verify(exactly = 1) {
+            f.lasso.rebaseOwner(checkNotNull(f.secondPageId), 0L, match { kotlin.math.abs(it + 7_560_000L) <= 1L })
+        }
+        verify(exactly = 1) { f.lasso.finishMove() }
+        verify(exactly = 0) { f.lasso.cancelMove() }
+    }
+
+    @Test
     fun `대조 - 묶음 경계 위 스타일러스는 올가미다`() {
         val f = host(bundleOwnerHit = true)
 
@@ -268,19 +295,23 @@ class LassoRoutingTest : BaseTest() {
     /**
      * @param bundleOwnerHit true 면 첫 페이지 소유 묶음이 선택돼 있고 어디를 눌러도 그 경계 안이다.
      */
-    private fun host(bundleOwnerHit: Boolean = false): Fixture {
+    private fun host(bundleOwnerHit: Boolean = false, pageCount: Int = 1): Fixture {
         val base = Document.createEmpty().pages.first() as PermanentPage
-        val page = PermanentPage(
-            id = PageId.generate(),
-            pageSettings = PageSettings(
-                pageSize = PageSize.A5,
-                margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
-            ),
-            overlays = emptyList(),
-            flow = base.flow,
-            ephemeralPageIds = emptyList()
-        )
-        val document = Document(id = DocumentId.generate(), pages = listOf<Page>(page), metadata = null)
+        val pages = List(pageCount) { index ->
+            PermanentPage(
+                id = PageId.generate(),
+                pageSettings = PageSettings(
+                    pageSize = PageSize.A5,
+                    margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+                ),
+                overlays = emptyList(),
+                // 둘째 장부터는 빈 흐름 — 문단 id 가 장 사이에 겹치지 않게.
+                flow = if (index == 0) base.flow else TextFlow(paragraphs = emptyList()),
+                ephemeralPageIds = emptyList()
+            )
+        }
+        val page = pages.first()
+        val document = Document(id = DocumentId.generate(), pages = pages.map { it as Page }, metadata = null)
         val editorViewModel = mockk<EditorViewModel>(relaxed = true)
         every { editorViewModel.selection } returns
             MutableStateFlow(Selection.collapsed(Cursor(page.flow.paragraphs.first().id, 0))).asStateFlow()
@@ -289,7 +320,9 @@ class LassoRoutingTest : BaseTest() {
         val lasso = mockk<LassoSelectionController>(relaxed = true)
         val selection = if (bundleOwnerHit) BundleSelection(page.id, listOf(ElementId("a"), ElementId("b"))) else null
         every { lasso.selection } returns MutableStateFlow(selection).asStateFlow()
-        every { lasso.movePreview } returns MutableStateFlow<BundleMovePreview?>(null).asStateFlow()
+        // 이동 중 소유 페이지 — 실 controller 는 beginMove 가 미리보기를 낸다. 묶음은 첫 장 소유.
+        val preview = if (bundleOwnerHit) BundleMovePreview(page.id, emptyList()) else null
+        every { lasso.movePreview } returns MutableStateFlow(preview).asStateFlow()
         every { lasso.contains(any(), any()) } returns bundleOwnerHit
         every { lasso.selectByLasso(any(), any(), any()) } returns LassoOutcome.None
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
@@ -319,6 +352,6 @@ class LassoRoutingTest : BaseTest() {
             }
         }
         composeTestRule.waitForIdle()
-        return Fixture(page.id, lasso, hw)
+        return Fixture(page.id, lasso, hw, pages.getOrNull(1)?.id)
     }
 }
