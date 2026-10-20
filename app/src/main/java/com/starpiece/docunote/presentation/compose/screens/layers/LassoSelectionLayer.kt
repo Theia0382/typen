@@ -226,7 +226,8 @@ internal fun LassoSelectionLayer(
                     residencyEpoch()
                     drawIntoCanvas { composeCanvas ->
                         drawBundleBodies(
-                            composeCanvas.nativeCanvas, d.elements, sourceOrigin, strokeRenderer, shapeRenderer, imageRenderer, mediaContext
+                            composeCanvas.nativeCanvas, d.elements, sourceOrigin,
+                            strokeRenderer, shapeRenderer, imageRenderer, mediaContext
                         )
                     }
                 }

@@ -496,8 +496,9 @@ class ContentCanvasNodeExtentResidueGateTest {
             // native Canvas 의 clip — 인자는 owner page 사각형(`resolveOwnerPageClipPx` → `toMediaRectF`),
             // DrawScope `size` 파생이 아니다.
             "InkPreviewLayer.kt" to "canvas.clipRect(ownerPageClipPx)",
-            // native Canvas 의 clip — 인자는 묶음 소유 page 사각형(`resolveOwnerPageClipPx` — 위와 같은 산출점), DrawScope `size` 파생이 아니다.
-            "LassoSelectionLayer.kt" to "if (ownerPageClipPx != null) canvas.clipRect(ownerPageClipPx)",
+            // native Canvas 의 clip(`clipToOwnerPage`) — 인자는 묶음 소유 page 사각형(`resolveOwnerPageClipPx` — 위와 같은 산출점),
+            // DrawScope `size` 파생이 아니다.
+            "LassoSelectionLayer.kt" to "canvas.clipRect(ownerPageClipPx)",
             // drawCircle 의 명명 인자 `center =` — 인자는 핸들 원 중심(page-local 앵커 환산), DrawScope `center` read 가 아니다.
             "SelectionHandleLayer.kt" to "scope.drawCircle(color = color, radius = spec.radiusPx, center = spec.circleCenter)",
             // drawRect 의 명명 인자 `size =` — DrawScope 크기 read 가 아니다.

@@ -88,9 +88,10 @@ data class LassoPathState(val ownerPageId: PageId, val points: List<PointEMU>)
  *
  * # 이동
  *
- * 조작 중에는 문서를 바꾸지 않고 [movePreview](잡은 element 와 누적 변위 — 끄는 프레임마다 사본을 만들지 않는다)만 낸다. 변위는 [ElementPagePlacement.bundleMoveDelta] 가 정한다 — 페이지 변에
- * 닿은 축만 멈추고, grab 시점에 이미 밖에 걸친 묶음은 밖으로 더 나가지 않는다(잡는 순간 · 놓는 순간 튀지 않음). 포인터가 다른
- * 페이지로 넘어가면 [rebaseOwner] 가 그 페이지 기준으로 다시 잡고 허용 초과량을 0 으로 둔다(그 페이지 안으로 들어온다).
+ * 조작 중에는 문서를 바꾸지 않고 [movePreview](잡은 element 와 누적 변위 — 끄는 프레임마다 사본을 만들지 않는다)만 낸다.
+ * 변위는 [ElementPagePlacement.bundleMoveDelta] 가 정한다 — 페이지 변에 닿은 축만 멈추고, grab 시점에 이미 밖에 걸친 묶음은
+ * 밖으로 더 나가지 않는다(잡는 순간 · 놓는 순간 튀지 않음). 포인터가 다른 페이지로 넘어가면 [rebaseOwner] 가 그 페이지 기준으로
+ * 다시 잡고 허용 초과량을 0 으로 둔다(그 페이지 안으로 들어온다).
  * 놓으면([finishMove]) 같은 페이지는 [EditorCommand.ReplaceOverlays], 전환했으면 [EditorCommand.RelocateOverlays] 한 번 —
  * Undo 항목 하나다. 변위가 0 이면 dispatch 하지 않는다.
  *
