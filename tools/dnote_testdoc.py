@@ -11,6 +11,11 @@
   frame-mixed.dnote      A4 12 페이지, 페이지마다 첫 단락 "프레임 측정 시험 문서 — N 쪽" + 혼합 문장 단락 13 개(12 pt),
                          본문 아래쪽 40 % 에 합성 손글씨 획 20 개, 1 쪽 가운데 위(중심 = 페이지 0.5, 0.45)에 사각형 하나,
                          3 · 7 쪽 본문 위쪽에 합성 사진 1600 × 1200
+  frame-bundle.dnote     A4 2 페이지 — 큰 묶음 끌기 시험. 1 쪽에 첫 단락 "프레임 측정 묶음 시험 문서 — 1 쪽", frame-mixed 와 같은
+                         자리의 사각형 하나(페이지 x 0.345 ~ 0.655 · y 0.377 ~ 0.523), 본문 아래쪽 40 %(페이지 y 0.573 ~ 0.865)에
+                         합성 손글씨 획 120 개(띠를 넘는 줄은 위에서 다시 시작해 겹쳐 쓴다), 그 띠 오른쪽 위에 합성 사진 1600 × 1200
+                         하나(본문 폭 25 % — 페이지 x 0.655 ~ 0.810 · y 0.573 ~ 0.655). 모든 element 는 본문 영역(페이지 x 0.190 ~
+                         0.810) 안이고 사각형과 획 띠 · 사진은 겹치지 않는다. 2 쪽은 첫 단락만
   --set scale — 규모 목표 메모리 측정(사진 축은 memory 묶음의 mem-images 를 함께 쓴다)
   scale-text.dnote       A4 1,000 페이지, 페이지마다 첫 단락 "메모리 측정 시험 문서 — N 쪽" + 혼합 문장 단락 9 개(12 pt) —
                          단락 10,000 개, 한 페이지 본문 안에 드는 분량, 획 · 이미지 없음 (2.7)
@@ -119,6 +124,9 @@ FRAME_IMAGE_PAGES = (3, 7)  # 1 부터 센 쪽 번호
 FRAME_IMAGE_SIZE = (1600, 1200)
 FRAME_NOISE_SIGMA = 2.0  # 장당 0.6 MB 이하가 되는 잡음 세기 — 측정 APK assets 로 커밋하므로 문서를 작게 둔다
 FRAME_MAX_BYTES = 2 * 1024 * 1024
+FRAME_BUNDLE_PAGES = 2
+FRAME_BUNDLE_STROKES = 120
+FRAME_BUNDLE_IMAGE_WIDTH = CONTENT_WIDTH // 4  # 본문 폭의 25 % — 오른쪽 변을 본문 오른쪽 변에 맞춘다
 FRAME_SENTENCES = [
     "강의 노트의 첫 단락은 오늘 다룰 개념을 짧게 정리한다. ",
     "The derivative measures how fast a quantity changes over time. ",
@@ -764,6 +772,42 @@ def build_frame_mixed(rng_seed: int, page_count: int = FRAME_PAGES) -> Built:
     return finish("frame-mixed", ids, pages, media, stats)
 
 
+def frame_bundle_image(ids: Ids, reference_key: str, pixel_w: int, pixel_h: int) -> dict:
+    """묶음 문서의 사진 — 획 띠 위 끝에서 본문 오른쪽 변에 붙여, 본문 폭 25 % 너비 · 원본 비율로 둔다."""
+    width = FRAME_BUNDLE_IMAGE_WIDTH
+    height = width * pixel_h // pixel_w
+    right = CONTENT_LEFT + CONTENT_WIDTH
+    return {
+        "type": "image",
+        "id": ids.new(),
+        "bounds": {"left": right - width, "top": FRAME_STROKE_TOP, "right": right, "bottom": FRAME_STROKE_TOP + height},
+        "zOrder": 0,
+        "referenceKey": reference_key,
+        "mimeType": "image/jpeg",
+        "transform": {"offsetX": 0, "offsetY": 0, "rotation": 0.0, "scaleX": 1.0, "scaleY": 1.0},
+        "style": {"border": None, "crop": None},
+    }
+
+
+def build_frame_bundle(rng_seed: int) -> Built:
+    """큰 묶음 끌기 시험 문서 — 1 쪽에 사각형 · 획 120 · 사진, 2 쪽은 첫 단락만(배치는 머리 docstring)."""
+    rng = random.Random(rng_seed * 1000 + 9)
+    ids = Ids(rng)
+    clock = [TIMESTAMP_START]
+    w, h = FRAME_IMAGE_SIZE
+    key = f"media/img-{ids.new()}.jpg"
+    media = [(key, synthetic_photo(w, h, seed=rng.getrandbits(32), noise_sigma=FRAME_NOISE_SIGMA,
+                                   label=f"frame-bundle p1  {w} x {h}"))]
+    overlays = [frame_rect(ids), frame_bundle_image(ids, key, w, h)]
+    overlays += handwriting_page_strokes(rng, ids, clock, FRAME_BUNDLE_STROKES,
+                                         top=FRAME_STROKE_TOP, height=FRAME_STROKE_HEIGHT)
+    pages = [page(ids, overlays, [text_paragraph(ids, "프레임 측정 묶음 시험 문서 — 1 쪽", RUN_FONT_SIZE)])]
+    pages += [page(ids, [], [text_paragraph(ids, f"프레임 측정 묶음 시험 문서 — {n} 쪽", RUN_FONT_SIZE)])
+              for n in range(2, FRAME_BUNDLE_PAGES + 1)]
+    stats = {"pages": FRAME_BUNDLE_PAGES, "shapes": 1, "images": 1, "strokes": FRAME_BUNDLE_STROKES}
+    return finish("frame-bundle", ids, pages, media, stats)
+
+
 def scale_paragraphs(rng: random.Random, ids: Ids, page_number: int) -> list[dict]:
     """머리 단락 1 + 문장 단락 9 — 문장 단락은 SCALE_PARAGRAPH_MIN_CHARS 자 이상이 될 때까지 문장을 쌓는다(한두 줄)."""
     paragraphs = [text_paragraph(ids, f"메모리 측정 시험 문서 — {page_number} 쪽", RUN_FONT_SIZE)]
@@ -914,7 +958,7 @@ def build_set(name: str, rng_seed: int) -> list[Built]:
         return [build_scale_text(rng_seed), build_scale_handwriting(rng_seed), build_scale_mixed(rng_seed)]
     if name == "formula":
         return [build_formula_inline(rng_seed), build_formula_block(rng_seed)]
-    return [build_frame_mixed(rng_seed)]
+    return [build_frame_mixed(rng_seed), build_frame_bundle(rng_seed)]
 
 
 def build_all(rng_seed: int) -> list[Built]:
@@ -1009,6 +1053,29 @@ def run_self_test() -> int:
               for pt in e["points"]), "프레임 문서 획이 본문 아래쪽 40 % 밖에 있다")
     frame_bytes = len(container_bytes(frame))
     check(frame_bytes <= FRAME_MAX_BYTES, f"프레임 문서 크기 {frame_bytes} B > {FRAME_MAX_BYTES} B")
+
+    # 묶음 끌기 시험 문서 — 결정론 · 통계 · 배치 제약
+    bundle = build_frame_bundle(346)
+    check(build_frame_bundle(346).document_json == bundle.document_json, "묶음 문서: 같은 씨앗의 document.json 이 다르다")
+    bundle_doc = json.loads(bundle.document_json)
+    check(len(bundle_doc["pages"]) == 2 and bundle_doc["pages"][1]["overlays"] == [], "묶음 문서 쪽 수 · 2 쪽 overlay")
+    b_first = bundle_doc["pages"][0]["overlays"]
+    b_strokes = [e for e in b_first if e["type"] == "stroke"]
+    b_shapes = [e for e in b_first if e["type"] == "shape"]
+    b_images = [e for e in b_first if e["type"] == "image"]
+    check(len(b_strokes) == 120 and len(b_shapes) == 1 and len(b_images) == 1, "묶음 문서 획 · 도형 · 이미지 수")
+    check(b_shapes[0]["bounds"] == {"left": 2610000, "top": 4030200, "right": 4950000, "bottom": 5592600},
+          f"묶음 문서 사각형: {b_shapes[0]['bounds']}")
+    check(b_images[0]["bounds"] == {"left": 4950000, "top": 6127200, "right": 6120000, "bottom": 7004700},
+          f"묶음 문서 사진: {b_images[0]['bounds']}")
+    # ① · ③ 모든 element 가 본문 영역 x [1,440,000, 6,120,000] 안
+    check(all(1_440_000 <= e["bounds"]["left"] and e["bounds"]["right"] <= 6_120_000 for e in b_first),
+          "묶음 문서 element 가 본문 영역 밖에 있다")
+    # ② 사각형(y 4,030,200 ~ 5,592,600)과 획 띠 · 사진(y ≥ 6,127,200)이 겹치지 않는다
+    check(all(e["bounds"]["top"] >= 6_127_200 for e in b_strokes + b_images), "묶음 문서 획 · 사진이 사각형 쪽으로 올라왔다")
+    check(all(6_127_200 <= pt["y"] < 9_252_000 for e in b_strokes for pt in e["points"]), "묶음 문서 획이 본문 아래쪽 40 % 밖에 있다")
+    bundle_bytes = len(container_bytes(bundle))
+    check(bundle_bytes <= FRAME_MAX_BYTES, f"묶음 문서 크기 {bundle_bytes} B > {FRAME_MAX_BYTES} B")
 
     run_v3_self_test(check)
     run_formula_self_test(check)
@@ -1107,6 +1174,10 @@ def run_v3_self_test(check) -> None:
     check(sha256_hex(build_frame_mixed(346).document_json) == sha256_hex(fixture_json),
           "T6 프레임 문서의 document.json 이 커밋된 fixture 와 다르다 — 회귀이거나, 획 좌표가 libm 에 따라 끝자리가 어긋나는 "
           "다른 호스트에서 실행한 것이다")
+    with zipfile.ZipFile(fixture.replace("frame-mixed.dnote", "frame-bundle.dnote")) as zf:
+        bundle_fixture_json = zf.read("document.json")
+    check(sha256_hex(build_frame_bundle(346).document_json) == sha256_hex(bundle_fixture_json),
+          "T6 묶음 문서의 document.json 이 커밋된 fixture 와 다르다 — 회귀이거나 다른 호스트에서 실행한 것이다")
 
     # T7 규모
     text = build_scale_text(346)
