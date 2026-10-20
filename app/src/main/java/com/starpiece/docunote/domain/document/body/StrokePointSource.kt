@@ -1,5 +1,6 @@
 package com.starpiece.docunote.domain.document.body
 
+import com.starpiece.docunote.domain.document.model.StrokeElement
 import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.layout.model.PointEMU
 
@@ -58,3 +59,13 @@ object StrokePoints {
         override fun pressure(i: Int): Float = points[i].pressure
     }
 }
+
+/**
+ * [element] 의 점 열(page-local 절대 EMU) — 원본이 이 저장소에 상주하면 원본, 아니면 LOD. 지우개 · 올가미 판정이 함께 쓰는
+ * 단일 규칙이다(원본을 읽어 오지 않는다 — 판정은 상주 여부에 따라 원본 또는 저용량 상세판으로 한다).
+ *
+ * @param element 판정할 획.
+ * @return 점 공급.
+ */
+fun BodyLookup.strokePointsOf(element: StrokeElement): StrokePointSource =
+    peek(element.body)?.let { StrokePoints.of(it, element.origin) } ?: StrokePoints.of(element.lod, element.origin)

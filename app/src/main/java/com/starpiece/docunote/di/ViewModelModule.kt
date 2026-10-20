@@ -27,6 +27,7 @@ import com.starpiece.docunote.presentation.rendering.assembly.RenderStackAssembl
 import com.starpiece.docunote.application.autosave.AutoSaveDeps
 import com.starpiece.docunote.application.residency.ResidencyBudget
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
+import com.starpiece.docunote.application.viewmodel.element.ElementClipboard
 import com.starpiece.docunote.domain.common.logging.Logger
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
 import com.starpiece.docunote.domain.library.repository.RecoverySnapshotStore
@@ -72,6 +73,18 @@ val viewModelModule = module {
  */
  single {
  RecentColorController(get(), get(named("applicationScope")), get())
+ }
+
+ /**
+ * ElementClipboard (Singleton)
+ *
+ * 복사한 element 묶음(마지막 하나)의 앱 수명 보유자 — 편집 화면을 드나들어도 남아 다른 문서에 붙일 수 있다. 문서 단위
+ * [EDITOR_SCOPE_QUALIFIER] 가 아니라 앱 전역 모듈에 둔다.
+ *
+ * @see com.starpiece.docunote.application.viewmodel.element.ElementClipboard
+ */
+ single {
+ ElementClipboard()
  }
 
  /**

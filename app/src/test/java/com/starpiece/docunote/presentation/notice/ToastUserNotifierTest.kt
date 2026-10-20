@@ -74,4 +74,9 @@ class ToastUserNotifierTest : BaseTest() {
         assertThat(shown(UserNotice.RenameFailed)).isEqualTo("이름 변경 실패" to Toast.LENGTH_SHORT)
         assertThat(shown(UserNotice.DeleteFailed)).isEqualTo("삭제 실패" to Toast.LENGTH_SHORT)
     }
+
+    @Test
+    fun `element 복사 실패 문면`() {
+        assertThat(shown(UserNotice.CopyFailed)).isEqualTo("복사하지 못했습니다" to Toast.LENGTH_SHORT)
+    }
 }

@@ -140,19 +140,32 @@ class ElementControllerSet(
             val controller = controllerFor(candidate)
             controller != null && controller.selectedId.value != candidate.id
         } ?: return null
-        return when (element) {
-            is ShapeElement -> Resolution(shapeController, element) {
-                // cross-type 단일 선택 — 반대 type(Image) 선택 해제 후 Shape 선택.
-                onDeselectImage()
-                onSelectShape(element.id)
-            }
-            is ImageElement -> Resolution(imageController, element) {
-                // cross-type 단일 선택 — 반대 type(Shape) 선택 해제 후 Image 선택.
-                onDeselectShape()
-                onSelectImage(element.id)
-            }
-            is StrokeElement -> null
+        val controller = controllerFor(element) ?: return null
+        return Resolution(controller, element) { select(element) }
+    }
+
+    /**
+     * [element] 를 단일 선택한다 — 반대 type 의 선택을 먼저 해제하고 VM 고유 select hook 을 거친다(cross-type 단일 선택).
+     * hit 판정의 선택 진입([Resolution.select])과 올가미 결과의 단일 선택 넘김(도형 · 이미지 하나)이 함께 쓰는 진입점이다.
+     *
+     * 조작 controller 가 없는 종류(획)는 아무것도 하지 않는다 — 획은 단일 선택이 없다(올가미 묶음 선택만).
+     *
+     * @param element 선택할 element.
+     * @return 선택한 element 의 조작 controller(메뉴 요청 등 후속 호출용), 획이면 null.
+     * @see <a href="/Guidelines/element종류추가가이드">element 종류 추가 가이드</a>
+     */
+    fun select(element: PageElement): ElementTransformController<out PageElement>? = when (element) {
+        is ShapeElement -> {
+            onDeselectImage()
+            onSelectShape(element.id)
+            shapeController
         }
+        is ImageElement -> {
+            onDeselectShape()
+            onSelectImage(element.id)
+            imageController
+        }
+        is StrokeElement -> null
     }
 
     /** 두 controller 의 선택을 모두 해제 (빈영역 tap 등) — VM 고유 deselect hook 경유. */

@@ -102,6 +102,40 @@ class SystemTextClipboardHostTest : BaseTest() {
     }
 
     @Test
+    fun `element clip marker is the latest clip with an empty plain text and disables text paste`() {
+        val host = newHost()
+
+        host.write("token-1")
+
+        assertThat(host.latestToken()).isEqualTo("token-1")
+        assertThat(clipboardManager().primaryClip?.getItemAt(0)?.text?.toString()).isEqualTo("")
+        assertThat(host.canPaste()).isFalse()
+    }
+
+    @Test
+    fun `a later text clip replaces the element clip marker`() {
+        val host = newHost()
+        host.write("token-1")
+
+        clipboardManager().setPrimaryClip(ClipData.newPlainText("label", "clip text"))
+
+        assertThat(host.latestToken()).isNull()
+        assertThat(host.canPaste()).isTrue()
+    }
+
+    @Test
+    fun `text paste of the element clip marker inserts nothing`() {
+        val host = newHost()
+        val editorViewModel = mockk<EditorViewModel>(relaxed = true)
+        host.write("token-1")
+
+        host.paste(editorViewModel)
+
+        verify(exactly = 0) { editorViewModel.dispatch(any()) }
+        verify(exactly = 0) { editorViewModel.pasteFragment(any()) }
+    }
+
+    @Test
     fun `copy does not touch clipboard when selection is collapsed`() {
         val host = newHost()
         val editorViewModel = mockk<EditorViewModel>()

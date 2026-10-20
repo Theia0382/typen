@@ -37,6 +37,8 @@ sealed interface UserNotice {
 
     /** 삭제 실패. */
     data object DeleteFailed : UserNotice
+    /** element 복사 실패 — 원본을 읽지 못해 클립보드를 바꾸지 않았다(잘라내기면 지우지도 않았다). */
+    data object CopyFailed : UserNotice
 }
 
 /** 내보내기 형식. */
