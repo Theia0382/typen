@@ -34,7 +34,7 @@ interface BodyLookup {
     suspend fun require(key: MediaBodyKey): MediaBody
 }
 
-/** 원본 본문을 고정하는 쪽의 포트 — 획 확정 · 이미지 배치 준비 · 컨테이너 읽기가 쓴다. */
+/** 원본 본문을 고정하는 쪽의 포트 — 획 확정 · 이미지 배치 준비 · element 붙여넣기 · 컨테이너 읽기가 쓴다. */
 interface BodyPinning {
 
     /**
@@ -55,7 +55,8 @@ interface BodyPinning {
     /**
      * [key] 의 원본이 메모리에 없을 때만(고정 · 상주 어느 쪽에도) [body] 를 고정한다 — 이미 있으면 아무것도 하지 않는다.
      * 있는지 보는 것과 고정하는 것을 저장소 잠금 안에서 한 번에 한다. 같은 키는 언제나 같은 원본이라 이미 있는 쪽을 그대로
-     * 두며, 상주 원본을 고정으로 끌어올리지 않는다.
+     * 두며, 상주 원본을 고정으로 끌어올리지 않는다. 고정했을 때만 [BodyResidency.residencyGeneration] 을 1 올린다(그대로 두면
+     * 올리지 않는다).
      *
      * 이미 있는 키를 다시 쓰는 쪽(같은 문서 안 이미지 붙여넣기)이 쓴다 — "없으면 고정" 을 [BodyLookup.peek] 뒤 [pin] 으로
      * 나눠 부르면 그 사이 상주 적재가 같은 키를 다른 인스턴스로 올려 [pin] 이 실패할 수 있다.
@@ -100,18 +101,19 @@ interface BodyResidency {
     /**
      * 문서 값을 바꾸지 않고 원본의 고정 ↔ 상주 구분이 바뀐 횟수 — 저장의 끌어올림([BodyOrigins.pinRetainedOutside]) ·
      * 재결선([BodyOrigins.rebindTo])이 올린다. 상주 계획은 이 값이 바뀌면 다시 계획한다. [load] · [evictExcept] ·
-     * [BodyPinning.pin] 은 올리지 않는다 — 앞 둘은 계획 자신의 동작이고, 편집이 고정한 원본은 그 키가 문서에 들어오는
-     * 변경(획 확정 · 이미지 배치)이 계획에 넣는다(배치 전 대기 중인 이미지의 고정은 그 변경까지 계획에 반영되지 않는다).
-     * 그런 전환이 없는 저장소는 [NO_PIN_TRANSITIONS] 를 낸다.
+     * [BodyPinning.pin] · [BodyPinning.pinIfAbsent] 는 올리지 않는다 — 앞 둘은 계획 자신의 동작이고, 편집이 고정한 원본은 그
+     * 키가 문서에 들어오는 변경(획 확정 · 이미지 배치 · 붙여넣기)이 계획에 넣는다(배치 전 대기 중인 이미지의 고정은 그 변경까지
+     * 계획에 반영되지 않는다). 그런 전환이 없는 저장소는 [NO_PIN_TRANSITIONS] 를 낸다.
      */
     val pinTransitions: StateFlow<Long>
 
     /**
      * 끌어올림 · 재결선([pinTransitions] 가 센다) 밖에서 고정 · 상주 맵이 바뀌었을 수 있는 호출의 횟수 — [load] 는 호출마다,
-     * [evictExcept] 는 하나 이상 내렸을 때, [BodyPinning.pin] 은 호출마다, 끌어올림은 상주 원본을 고정으로 옮겼을 때 1 씩
-     * 올린다. 읽기(`peek` · `require` · [verify] · 출처 조회 · 무게)와 재결선은 올리지 않는다. 상주 계획은 이 값과
-     * [pinTransitions] 로 자기 기억이 저장소와 맞는지 본다 — 자기 호출 수와 [evictExcept] 반환값만으로 자기 몫을 셀 수 있어야
-     * 하므로 증가는 호출 단위로 정확하다. 맵이 없는 저장소(해제된 세션의 대체 저장소)는 언제나 0.
+     * [evictExcept] 는 하나 이상 내렸을 때, [BodyPinning.pin] 은 호출마다, [BodyPinning.pinIfAbsent] 는 고정했을 때, 끌어올림은
+     * 상주 원본을 고정으로 옮겼을 때 1 씩 올린다. 읽기(`peek` · `require` · [verify] · 출처 조회 · 무게)와 재결선은 올리지
+     * 않는다. 상주 계획은 이 값과 [pinTransitions] 로 자기 기억이 저장소와 맞는지 본다 — 자기 호출 수와 [evictExcept]
+     * 반환값만으로 자기 몫을 셀 수 있어야 하므로 증가는 호출 단위로 정확하다. 맵이 없는 저장소(해제된 세션의 대체 저장소)는
+     * 언제나 0.
      */
     fun residencyGeneration(): Long
 

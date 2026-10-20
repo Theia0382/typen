@@ -38,5 +38,6 @@ class MemoryBodyStoreTest {
 
         assertThat(store.peek(key)).isSameInstanceAs(second)
         assertThat(store.weightOf(key).pinned).isTrue()
+        assertThat(store.residencyGeneration()).isEqualTo(1L)
     }
 }

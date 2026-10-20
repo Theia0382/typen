@@ -53,10 +53,11 @@ data class PastedElements(val pageId: PageId, val elementIds: List<ElementId>)
  * # 붙여넣기
  *
  * 표지가 시스템 클립보드의 최신 클립이고 쥔 묶음의 표지와 같을 때만 붙인다. 붙인 element 는 새 id 이고, 획은 새 원본 키(같은
- * 원본 인스턴스를 새 키로 고정 — 같은 키 획 둘은 저장이 거부한다), 이미지는 같은 문서면 같은 원본 키(이미 상주하지 않을 때만
- * 다시 고정), 다른 문서면 새 키로 고정한다. 묶음 표시 경계의 중심을 누른 점(없으면 페이지 가운데)에 놓고, 합집합 잉크 경계가
- * 페이지를 벗어나면 [ElementPagePlacement.translationInto] 로 최소한 들인다. [EditorCommand.AddOverlays] 한 번 — Undo 항목
- * 하나다. 각 element 는 자기 겹침 층의 맨 위에 원래 상대 순서로 들어간다.
+ * 원본 인스턴스를 새 키로 고정 — 같은 키 획 둘은 저장이 거부한다), 이미지는 같은 문서면 같은 원본 키(그 키의 원본이 메모리 —
+ * 고정 · 상주 — 에 없을 때만 쥔 원본으로 고정, 확인과 고정은 `pinIfAbsent` 한 번), 다른 문서면 새 키로 고정한다. 묶음 표시
+ * 경계의 중심을 누른 점(없으면 페이지 가운데)에 놓고, 합집합 잉크 경계가 페이지를 벗어나면 [ElementPagePlacement.translationInto]
+ * 로 최소한 들인다. [EditorCommand.AddOverlays] 한 번 — Undo 항목 하나다. 각 element 는 자기 겹침 층의 맨 위에 원래 상대
+ * 순서로 들어간다.
  *
  * @param editorViewModel 문서 · 원본 저장소 · 명령 dispatch.
  * @param clipboard 앱 수명 element 클립보드.

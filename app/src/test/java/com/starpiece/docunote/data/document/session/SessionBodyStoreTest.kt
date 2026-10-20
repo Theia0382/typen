@@ -182,17 +182,20 @@ class SessionBodyStoreTest {
         runBlocking { store.load(listOf(fixture.media)) }
         val resident = store.peek(fixture.media)!!
         val other = MediaBody(MediaBytes(mediaV1))
+        val generation = store.residencyGeneration()
 
-        // 상주 원본이 있는 키 — 그대로 둔다(던지지 않고, 고정으로 끌어올리지 않는다)
+        // 상주 원본이 있는 키 — 그대로 둔다(던지지 않고, 고정으로 끌어올리지 않고, 세대도 그대로)
         store.pinIfAbsent(fixture.media, other)
         assertThat(store.peek(fixture.media)).isSameInstanceAs(resident)
         assertThat(store.weightOf(fixture.media).pinned).isFalse()
+        assertThat(store.residencyGeneration()).isEqualTo(generation)
 
-        // 없는 키 — 고정한다
+        // 없는 키 — 고정한다(세대 1 증가)
         val fresh = BodyKeys.newMedia(MediaFormat.PNG)
         store.pinIfAbsent(fresh, other)
         assertThat(store.peek(fresh)).isSameInstanceAs(other)
         assertThat(store.weightOf(fresh).pinned).isTrue()
+        assertThat(store.residencyGeneration()).isEqualTo(generation + 1)
 
         // 대조 — 같은 상황의 pin 은 여전히 던진다
         assertThrows(IllegalStateException::class.java) { store.pin(fixture.media, other) }

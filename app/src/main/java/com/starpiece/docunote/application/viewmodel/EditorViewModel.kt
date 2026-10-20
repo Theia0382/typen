@@ -342,7 +342,7 @@ class EditorViewModel(
 
  /**
  * 현재 문서의 원본 고정 — 부를 때마다 지금 설치된 저장소로 위임하는 고정 인스턴스다. 획 확정 · 이미지 배치
- * 준비가 새 원본을 element 를 문서에 넣기 전에 여기 고정한다.
+ * 준비 · element 붙여넣기가 원본을 element 를 문서에 넣기 전에 여기 고정한다.
  */
  val bodyPinning: BodyPinning = object : BodyPinning {
  override fun pin(key: StrokeBodyKey, body: StrokeBody) = installedBodies.pin(key, body)
