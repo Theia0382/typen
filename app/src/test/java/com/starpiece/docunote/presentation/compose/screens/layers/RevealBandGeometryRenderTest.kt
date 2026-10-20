@@ -317,7 +317,7 @@ class RevealBandGeometryRenderTest : BaseTest() {
      * `FILL` 로 채운다(그리기 시점에 다시 펼치거나 선 스타일로 그리지 않는다). 세 잉크 종류 전부.
      *
      * 이 클래스는 기본 그래픽 모드(LEGACY)라 `Paint.getFillPath` 가 경로를 만들지 않는다 — 펼친 면 경로의 폭 ·
-     * 둥근 끝 · 스타일 갈래(예전 L-S1 의 폭 8 · L-S1b 의 ROUND)는 실 Skia 로 도는 `RevealGlowFillPathTest` 가 bounds ·
+     * 둥근 끝 · 스타일 갈래(펜 총 폭 8 px · ROUND 끝단 · 꺾임)는 실 Skia 로 도는 `RevealGlowFillPathTest` 가 bounds ·
      * 픽셀 리터럴로 본다. 여기서는 항 종류 · 그리기 Paint · 경로 동일성만 본다.
      */
     @Test

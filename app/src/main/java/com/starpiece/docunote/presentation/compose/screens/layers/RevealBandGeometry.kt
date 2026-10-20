@@ -101,6 +101,8 @@ internal fun revealGlowFillPath(
         isAntiAlias = true
         this.style = style
         strokeWidth = strokeWidthPx * precisionScale
+        // 잉크(BrushPathBuilder.configureLivePaint — PEN · HIGHLIGHTER ROUND/ROUND)와 같은 끝단 · 꺾임 — BUTT 이면
+        //   글로우가 중심 경로 끝점에서 잘려 잉크의 둥근 끝이 밖으로 튀어나오고, MITER 이면 필압 펜 outline 모서리에 가시가 돋는다.
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
     }
@@ -309,8 +311,8 @@ internal fun buildRevealDrawItems(
  *
  * `factor <= 0f` 이면(페이드 종료 이후) 아무것도 그리지 않는다(draw 호출 0 —
  * `RevealBandGeometryRenderTest` 의 `L-S5` 가 봉인한다). [peakArgb] 의 알파 성분에 [factor] 를 곱해
- * 이번 프레임의 최종 alpha 를 산출하고, rect·quad·획 항(획은 펼쳐 둔 면 경로를 채운다)은 재사용 [paint] 의 필드만 in-place 갱신해
- * 그린다(할당 0). 도형 항은
+ * 이번 프레임의 최종 alpha 를 산출하고, rect·quad·획 항(획은 펼쳐 둔 면 경로를 채운다)은 재사용 [paint] 의
+ * 필드만 in-place 갱신해 그린다(할당 0). 도형 항은
  * [ShapeRenderer] 가 자기 `Paint` 를 소유하므로 스타일 사본([revealHighlightShapeStyle])과 그것을
  * 실은 [ShapeElement] 사본(명시 생성자 — `id`/`bounds`/`zOrder`/`shapeType`/`geometry`/`transform`
  * 은 원본 인스턴스 그대로, `style` 만 교체)을 프레임마다 구성한다 — `geometry` 인스턴스가 원본과

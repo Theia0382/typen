@@ -127,11 +127,16 @@ class RevealGlowFillPathTest : BaseTest() {
 
     @Test
     fun `a pressure pen like outline is painted once where its fill and its border overlap`() {
-        // 닫힌 사각형 outline (10, 10)-(30, 30) 의 FILL_AND_STROKE — 테두리 띠(8 ~ 12)와 안쪽 채움이 겹친다.
-        val bitmap = render(revealGlowFillPath(square(10f, 10f, 30f, 30f), Paint.Style.FILL_AND_STROKE, 4f), 40, 40)
+        // 볼록하지 않은 닫힌 outline(실 필압 펜 outline 처럼) — L 자 (10, 10) → (50, 10) → (50, 20) → (20, 20) → (20, 50) →
+        //   (10, 50). FILL_AND_STROKE 의 테두리 띠(x 8 ~ 12)와 안쪽 채움이 겹친다. 볼록 outline 은 Skia 가 바깥 윤곽 하나만
+        //   내어 채우기 규칙과 무관해지므로, 겹침 한 번 칠함을 가리려면 볼록하지 않아야 한다.
+        val outline = Path().apply {
+            moveTo(10f, 10f); lineTo(50f, 10f); lineTo(50f, 20f); lineTo(20f, 20f); lineTo(20f, 50f); lineTo(10f, 50f); close()
+        }
+        val bitmap = render(revealGlowFillPath(outline, Paint.Style.FILL_AND_STROKE, 4f), 60, 60)
 
-        val inside = alphaAt(bitmap, 20, 20)
-        val border = alphaAt(bitmap, 10, 20)
+        val inside = alphaAt(bitmap, 15, 35)
+        val border = alphaAt(bitmap, 10, 35)
         assertThat(inside).isGreaterThan(100)
         assertThat(abs(border - inside)).isAtMost(1)
     }
