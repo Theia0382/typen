@@ -8,6 +8,7 @@ import com.starpiece.docunote.domain.document.body.BodyOrigin
 import com.starpiece.docunote.domain.document.body.BodyUnavailableException
 import com.starpiece.docunote.domain.document.body.MediaBody
 import com.starpiece.docunote.domain.document.body.StrokeBody
+import com.starpiece.docunote.domain.document.format.MediaFormat
 import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.image.model.MediaBytes
 import kotlinx.coroutines.runBlocking
@@ -173,6 +174,28 @@ class SessionBodyStoreTest {
         runBlocking { store.load(listOf(fixture.strokeA)) }
         assertThrows(BodyUnavailableException::class.java) { runBlocking { store.load(listOf(fixture.strokeA, fixture.strokeB)) } }
         assertThat(runBlocking { other.require(fixture.strokeB) }.points).hasSize(2)
+    }
+
+    @Test
+    fun pinIfAbsent_leavesAResidentBodyAsIs_andPinsOnlyAMissingKey() {
+        val store = fixture.open(fixture.write(temp.newFile("a.dnote"), mediaV1), retainLoaded = true)
+        runBlocking { store.load(listOf(fixture.media)) }
+        val resident = store.peek(fixture.media)!!
+        val other = MediaBody(MediaBytes(mediaV1))
+
+        // 상주 원본이 있는 키 — 그대로 둔다(던지지 않고, 고정으로 끌어올리지 않는다)
+        store.pinIfAbsent(fixture.media, other)
+        assertThat(store.peek(fixture.media)).isSameInstanceAs(resident)
+        assertThat(store.weightOf(fixture.media).pinned).isFalse()
+
+        // 없는 키 — 고정한다
+        val fresh = BodyKeys.newMedia(MediaFormat.PNG)
+        store.pinIfAbsent(fresh, other)
+        assertThat(store.peek(fresh)).isSameInstanceAs(other)
+        assertThat(store.weightOf(fresh).pinned).isTrue()
+
+        // 대조 — 같은 상황의 pin 은 여전히 던진다
+        assertThrows(IllegalStateException::class.java) { store.pin(fixture.media, other) }
     }
 
     @Test

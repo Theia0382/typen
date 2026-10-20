@@ -36,6 +36,14 @@ class MemoryBodyStore : BodyStore {
 
     override fun pin(key: MediaBodyKey, body: MediaBody) = pinBody(key, body)
 
+    override fun pinIfAbsent(key: MediaBodyKey, body: MediaBody) {
+        synchronized(lock) {
+            if (bodies[key] != null) return
+            bodies[key] = body
+            generation++
+        }
+    }
+
     override suspend fun load(keys: Collection<BodyKey>) {
         synchronized(lock) {
             // 호출마다 정확히 1 — 원본이 없어 던져도(포트 계약).

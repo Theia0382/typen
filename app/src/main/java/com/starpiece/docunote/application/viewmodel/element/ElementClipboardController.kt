@@ -149,10 +149,7 @@ class ElementClipboardController(
         val toPointY = anchor.y - display.centerY
         val ink = clones.unionInkBoundsEmu() ?: return null
         val intoPage = page?.let {
-            ElementPagePlacement.translationInto(
-                RectEMU(ink.left + toPointX, ink.top + toPointY, ink.right + toPointX, ink.bottom + toPointY),
-                it
-            )
+            ElementPagePlacement.translationInto(ink.offset(toPointX, toPointY), it)
         } ?: PointEMU(0L, 0L)
         val placed = clones.map { it.translatedBy(toPointX + intoPage.x, toPointY + intoPage.y) }
 
@@ -192,7 +189,7 @@ class ElementClipboardController(
             val body = clip.mediaBodies[element.body]
             val key = when {
                 body == null -> null
-                sameDocument -> element.body.also { if (editorViewModel.bodies.peek(it) == null) editorViewModel.bodyPinning.pin(it, body) }
+                sameDocument -> element.body.also { editorViewModel.bodyPinning.pinIfAbsent(it, body) }
                 else -> MediaFormat.ofMimeType(element.mimeType)?.let { format ->
                     BodyKeys.newMedia(format).also { editorViewModel.bodyPinning.pin(it, body) }
                 }

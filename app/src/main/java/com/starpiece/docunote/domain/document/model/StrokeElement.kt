@@ -104,12 +104,7 @@ class StrokeElement(
         if (deltaX == 0L && deltaY == 0L) return this
         return StrokeElement(
             id = id,
-            bounds = RectEMU(
-                left = bounds.left + deltaX,
-                top = bounds.top + deltaY,
-                right = bounds.right + deltaX,
-                bottom = bounds.bottom + deltaY
-            ),
+            bounds = bounds.offset(deltaX, deltaY),
             zOrder = zOrder,
             penType = penType,
             color = color,

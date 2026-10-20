@@ -120,15 +120,7 @@ object ElementPagePlacement {
             grabVisible.top, grabVisible.bottom, page.top - allowance.top, page.bottom + allowance.bottom
         )
         val delta = PointEMU(x = intent.x.coerceIn(loX, hiX), y = intent.y.coerceIn(loY, hiY))
-        val shown = Overflow.of(
-            RectEMU(
-                left = grabVisible.left + delta.x,
-                top = grabVisible.top + delta.y,
-                right = grabVisible.right + delta.x,
-                bottom = grabVisible.bottom + delta.y
-            ),
-            page
-        )
+        val shown = Overflow.of(grabVisible.offset(delta.x, delta.y), page)
         return BundleMove(
             delta = delta,
             allowance = Overflow(

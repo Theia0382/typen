@@ -347,6 +347,7 @@ class EditorViewModel(
  val bodyPinning: BodyPinning = object : BodyPinning {
  override fun pin(key: StrokeBodyKey, body: StrokeBody) = installedBodies.pin(key, body)
  override fun pin(key: MediaBodyKey, body: MediaBody) = installedBodies.pin(key, body)
+ override fun pinIfAbsent(key: MediaBodyKey, body: MediaBody) = installedBodies.pinIfAbsent(key, body)
  }
 
  /**

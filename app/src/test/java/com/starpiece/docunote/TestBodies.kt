@@ -57,6 +57,9 @@ object TestBodies {
         override suspend fun require(key: MediaBodyKey): MediaBody = peek(key) ?: throw BodyUnavailableException(key.raw)
         override fun pin(key: StrokeBodyKey, body: StrokeBody) = own.pin(key, body).also { generation.incrementAndGet() }
         override fun pin(key: MediaBodyKey, body: MediaBody) = own.pin(key, body).also { generation.incrementAndGet() }
+        override fun pinIfAbsent(key: MediaBodyKey, body: MediaBody) {
+            if (peek(key) == null) pin(key, body)
+        }
         override suspend fun load(keys: Collection<BodyKey>) {
             // 포트 계약 — 호출마다 세대 1(던져도).
             generation.incrementAndGet()

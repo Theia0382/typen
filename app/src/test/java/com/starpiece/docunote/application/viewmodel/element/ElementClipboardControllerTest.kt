@@ -7,6 +7,8 @@ import com.starpiece.docunote.application.notice.UserNotice
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.domain.document.body.BodyKeys
 import com.starpiece.docunote.domain.document.body.BodyStore
+import com.starpiece.docunote.domain.document.body.MediaBody
+import com.starpiece.docunote.domain.document.body.MediaBodyKey
 import com.starpiece.docunote.domain.document.body.MemoryBodyStore
 import com.starpiece.docunote.domain.document.findPage
 import com.starpiece.docunote.domain.document.model.Document
@@ -33,6 +35,7 @@ import com.starpiece.docunote.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.docunote.domain.editor.fixtures.StubLayoutEngine
 import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.handwriting.model.StrokePoint
+import com.starpiece.docunote.domain.image.model.MediaBytes
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.testCreateStroke
@@ -256,6 +259,32 @@ class ElementClipboardControllerTest : BaseTest() {
         val pasted = overlaysOf(reopened).single() as ImageElement
         assertThat(pasted.body).isSameInstanceAs(img.body)
         assertThat(reopenedBodies.peek(img.body)).isSameInstanceAs(TestBodies.store.peek(img.body))
+    }
+
+    @Test
+    fun `same document image paste keeps a body that became resident between the check and the pin`() {
+        val img = image("img", RectEMU(10_000L, 10_000L, 30_000L, 30_000L))
+        val documentId = DocumentId.generate()
+        controller(editor(listOf(img), documentId)).copy(pageA, listOf(ElementId("img")))
+        val clipped = TestBodies.store.peek(img.body)
+
+        // 경합 창을 고정한 저장소 — 원본 상주가 같은 키를 다른 인스턴스(resident)로 이미 올렸지만, 붙여넣기가 확인하는 순간의
+        //   조회는 아직 비어 있다(상주 적재가 확인과 고정 사이에 낀 경우).
+        val inner = MemoryBodyStore()
+        val resident = MediaBody(MediaBytes(byteArrayOf(1, 2, 3, 4)))
+        inner.pin(img.body, resident)
+        val racy = object : BodyStore by inner {
+            override fun peek(key: MediaBodyKey): MediaBody? = null
+        }
+        val reopened = editor(emptyList(), documentId, racy)
+
+        controller(reopened).paste(pageA, PointEMU(60_000L, 60_000L))
+
+        val pasted = overlaysOf(reopened).single() as ImageElement
+        assertThat(pasted.body).isSameInstanceAs(img.body)
+        // 이미 있던 원본을 바꾸지 않는다 — 클립의 원본으로 덮어쓰거나 실패하지 않는다.
+        assertThat(inner.peek(img.body)).isSameInstanceAs(resident)
+        assertThat(resident).isNotSameInstanceAs(clipped)
     }
 
     @Test

@@ -100,12 +100,7 @@ object ImagePlacement {
         val centered = RectEMU(left = left, top = top, right = left + width, bottom = top + height)
 
         val shift = ElementPagePlacement.translationInto(centered, page)
-        return RectEMU(
-            left = centered.left + shift.x,
-            top = centered.top + shift.y,
-            right = centered.right + shift.x,
-            bottom = centered.bottom + shift.y
-        )
+        return centered.offset(shift.x, shift.y)
     }
 
     /**

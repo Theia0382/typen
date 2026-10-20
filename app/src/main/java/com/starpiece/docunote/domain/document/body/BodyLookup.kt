@@ -51,6 +51,16 @@ interface BodyPinning {
      * @throws IllegalStateException [key] 가 이미 다른 원본 인스턴스로 고정된 경우.
      */
     fun pin(key: MediaBodyKey, body: MediaBody)
+
+    /**
+     * [key] 의 원본이 메모리에 없을 때만(고정 · 상주 어느 쪽에도) [body] 를 고정한다 — 이미 있으면 아무것도 하지 않는다.
+     * 있는지 보는 것과 고정하는 것을 저장소 잠금 안에서 한 번에 한다. 같은 키는 언제나 같은 원본이라 이미 있는 쪽을 그대로
+     * 두며, 상주 원본을 고정으로 끌어올리지 않는다.
+     *
+     * 이미 있는 키를 다시 쓰는 쪽(같은 문서 안 이미지 붙여넣기)이 쓴다 — "없으면 고정" 을 [BodyLookup.peek] 뒤 [pin] 으로
+     * 나눠 부르면 그 사이 상주 적재가 같은 키를 다른 인스턴스로 올려 [pin] 이 실패할 수 있다.
+     */
+    fun pinIfAbsent(key: MediaBodyKey, body: MediaBody)
 }
 
 /** 원본을 메모리에 올리고 내리는 쪽의 포트 — 상주 판단(Application)과 열기 검증이 쓴다. */

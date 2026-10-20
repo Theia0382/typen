@@ -309,7 +309,7 @@ class LassoSelectionController(
 
     private fun publishPreview() {
         val session = moveSession ?: return
-        val grabVisible = session.grabVisible.shifted(session.rebaseX, session.rebaseY)
+        val grabVisible = session.grabVisible.offset(session.rebaseX, session.rebaseY)
         val page = pageRect(session.ownerPageId)
         if (page == null) {
             session.deltaX = session.intentX
@@ -328,7 +328,7 @@ class LassoSelectionController(
         val totalX = session.rebaseX + session.deltaX
         val totalY = session.rebaseY + session.deltaY
         _movePreview.value = BundleMovePreview(session.ownerPageId, session.elements.map { it.translatedBy(totalX, totalY) })
-        _boundsEmu.value = session.grabVisible.shifted(totalX, totalY)
+        _boundsEmu.value = session.grabVisible.offset(totalX, totalY)
     }
 
     private fun refreshBounds(document: Document) {
@@ -349,9 +349,6 @@ class LassoSelectionController(
 
     private fun overlaysOf(document: Document, pageId: PageId): List<PageElement>? =
         (document.findPage(pageId) as? PermanentPage)?.overlays
-
-    private fun RectEMU.shifted(dx: Long, dy: Long): RectEMU =
-        RectEMU(left = left + dx, top = top + dy, right = right + dx, bottom = bottom + dy)
 
     /**
      * 종류 필터 칸 — 포괄 갈래가 없어 새 [PageElement] 종류는 이 분기에서 올가미 칸을 정해야 컴파일된다.
