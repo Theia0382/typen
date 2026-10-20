@@ -88,6 +88,37 @@ class StrokeElement(
         )
     }
 
+    /**
+     * [bounds] 만 ([deltaX], [deltaY]) 평행 이동한 [StrokeElement] — 원본 · LOD 점은 [origin](bounds 좌상단) 기준 상대
+     * 좌표라 그대로 두면 모양이 같은 채로 옮겨진다.
+     *
+     * [body] 키와 [lod] 인스턴스를 **그대로 옮긴다** — 원본을 다시 쓰지 않으므로 저장 레코드 바이트가 바뀌지 않고, 같은 키를
+     * 가진 두 element 가 생기지 않는다(새 element 가 아니라 같은 id 의 위치 교체). 묶음 이동(올가미)이 쓰는 단일 산출점이다.
+     * 이동량이 0 이면 같은 인스턴스를 돌려준다.
+     *
+     * @param deltaX bounds 에 더할 이동량 (EMU).
+     * @param deltaY bounds 에 더할 이동량 (EMU).
+     * @return bounds 만 옮긴 [StrokeElement] (이동량 0 이면 this).
+     */
+    fun translated(deltaX: Long, deltaY: Long): StrokeElement {
+        if (deltaX == 0L && deltaY == 0L) return this
+        return StrokeElement(
+            id = id,
+            bounds = RectEMU(
+                left = bounds.left + deltaX,
+                top = bounds.top + deltaY,
+                right = bounds.right + deltaX,
+                bottom = bounds.bottom + deltaY
+            ),
+            zOrder = zOrder,
+            penType = penType,
+            color = color,
+            baseWidth = baseWidth,
+            body = body,
+            lod = lod
+        )
+    }
+
     companion object {
 
         /**

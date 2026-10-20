@@ -17,9 +17,9 @@ import kotlin.math.sqrt
  * 머문다 — 벽에 닿은 선이 잘리지 않는다. 이 object 는 사각형(과 사각형을 내는 함수)만 받으며, 어떤 경계를
  * 넘길지는 호출측이 정한다(배치 경로는 모두 잉크 경계를 넘긴다).
  *
- * 이동·리사이즈·crop·회전 커밋·스타일 변경 커밋·도형 그리기 확정·용지 변경·이미지 삽입 배치가 모두 이 object 의 함수로만 그 규칙을
- * 판정·집행한다 — 평행 이동([translationInto]), 자르기 모드 crop rect 이동의 허용 변위([translationRegion]),
- * 초과량 비악화 판정([overflowNotIncreased]), 리사이즈·crop 의 벽 따라
+ * 이동·리사이즈·crop·회전 커밋·스타일 변경 커밋·도형 그리기 확정·용지 변경·이미지 삽입 배치·올가미 묶음 이동 · 붙여넣기가 모두 이
+ * object 의 함수로만 그 규칙을 판정·집행한다 — 평행 이동([translationInto]), 자르기 모드 crop rect 이동의 허용 변위([translationRegion]),
+ * 초과량 비악화 판정([overflowNotIncreased]), 묶음 이동의 변별 비악화 벽([bundleMoveDelta]), 리사이즈·crop 의 벽 따라
  * 미끄러짐([wallSlideDelta] 와 그 부품 [solveAxisLine] · [limitMove]). 산식은 이 한 곳에 있으며, 다른 배치 경로도
  * 경계 산식을 따로 두지 않고 이 함수들을 쓴다.
  *
@@ -95,9 +95,76 @@ object ElementPagePlacement {
     }
 
     /**
+     * 올가미 묶음 이동 한 프레임의 표시 변위 — 변마다 **더 넘치지 않게**(editor Spec §38, ADR-0300).
+     *
+     * [intent] 는 손가락을 그대로 따른 grab 기준 누적 변위, [grabVisible] 은 grab 시점(또는 페이지 전환 직후) 묶음의 합집합
+     * 잉크 경계다. 페이지를 변마다 [allowance] 만큼 넓힌 사각형에 [translationInto] 와 같은 축 규칙([axisRange] — 페이지보다
+     * 큰 축은 덮는 범위)을 적용한 허용 구간으로 [intent] 를 축별로 자른다 — 벽에 닿은 축만 멈추고 다른 축은 손가락을 따른다.
+     *
+     * 허용 초과량은 표시 위치의 초과량이 줄어든 만큼 함께 줄어든다(변마다 `min(이전, 지금)`) — 한 번 들어온 만큼은 다시 나가지
+     * 못하고, 다 들어온 변은 0 이 되어 이후 [translationInto] 와 같은 벽이다. 그래서 grab 시점에 이미 밖에 걸친 묶음은 잡는
+     * 순간 튀지 않고(`intent = 0` 이면 변위 0), 밖으로 더 나가지 않는다. [allowance] 가 0 이면 결과는
+     * `intent + translationInto(grabVisible + intent, page)` 와 같다.
+     *
+     * @param grabVisible 묶음 합집합 잉크 경계 — grab 시점 위치 (page-local EMU).
+     * @param page 소유 페이지 사각형 (page-local EMU).
+     * @param intent grab 기준 손가락 누적 변위 (EMU).
+     * @param allowance 변마다 허용하는 초과량 — grab 시점은 [Overflow.of]`(grabVisible, page)`, 페이지 전환 직후는 [Overflow.NONE].
+     * @return 표시 변위와 갱신된 허용 초과량.
+     */
+    fun bundleMoveDelta(grabVisible: RectEMU, page: RectEMU, intent: PointEMU, allowance: Overflow): BundleMove {
+        val (loX, hiX) = axisRange(
+            grabVisible.left, grabVisible.right, page.left - allowance.left, page.right + allowance.right
+        )
+        val (loY, hiY) = axisRange(
+            grabVisible.top, grabVisible.bottom, page.top - allowance.top, page.bottom + allowance.bottom
+        )
+        val delta = PointEMU(x = intent.x.coerceIn(loX, hiX), y = intent.y.coerceIn(loY, hiY))
+        val shown = Overflow.of(
+            RectEMU(
+                left = grabVisible.left + delta.x,
+                top = grabVisible.top + delta.y,
+                right = grabVisible.right + delta.x,
+                bottom = grabVisible.bottom + delta.y
+            ),
+            page
+        )
+        return BundleMove(
+            delta = delta,
+            allowance = Overflow(
+                left = minOf(allowance.left, shown.left),
+                top = minOf(allowance.top, shown.top),
+                right = minOf(allowance.right, shown.right),
+                bottom = minOf(allowance.bottom, shown.bottom)
+            )
+        )
+    }
+
+    /**
+     * 페이지 사각형 네 변 밖으로 넘어간 양(넘지 않았으면 0, EMU) — [bundleMoveDelta] 의 허용 초과량.
+     */
+    data class Overflow(val left: Long, val top: Long, val right: Long, val bottom: Long) {
+        companion object {
+            /** 넘침 없음 — 페이지 전환 직후 묶음은 새 페이지 안으로 들어온다. */
+            val NONE = Overflow(0L, 0L, 0L, 0L)
+
+            /** [rect] 가 [page] 네 변 밖으로 넘어간 양. */
+            fun of(rect: RectEMU, page: RectEMU): Overflow = Overflow(
+                left = overflowLeft(rect, page),
+                top = overflowTop(rect, page),
+                right = overflowRight(rect, page),
+                bottom = overflowBottom(rect, page)
+            )
+        }
+    }
+
+    /** [bundleMoveDelta] 의 결과 — 표시 변위와 다음 프레임에 넘길 허용 초과량. */
+    data class BundleMove(val delta: PointEMU, val allowance: Overflow)
+
+    /**
      * 한 축에서 [visibleStart] ~ [visibleEnd] 를 [pageStart] ~ [pageEnd] 안에 두는 변위의 허용 구간 [lo, hi] — 축이
      * 페이지 이하면 안에 들고, 페이지보다 크면 페이지를 덮는 범위(두 변이 모두 element 안). 두 갈래 모두 `lo ≤ hi` 다.
-     * [translationInto] · [translationRegion] 이 함께 쓰는 축 규칙의 한 곳이다.
+     * [translationInto] · [translationRegion] · [bundleMoveDelta] 가 함께 쓰는 축 규칙의 한 곳이다.
      */
     private fun axisRange(visibleStart: Long, visibleEnd: Long, pageStart: Long, pageEnd: Long): Pair<Long, Long> {
         val inside = visibleEnd - visibleStart <= pageEnd - pageStart

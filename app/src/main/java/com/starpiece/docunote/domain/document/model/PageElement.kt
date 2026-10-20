@@ -1,5 +1,6 @@
 package com.starpiece.docunote.domain.document.model
 
+import com.starpiece.docunote.domain.handwriting.brush.StrokeInkExtent
 import com.starpiece.docunote.domain.layout.ElementPagePlacement
 import com.starpiece.docunote.domain.layout.model.RectEMU
 
@@ -97,7 +98,7 @@ fun PageElement.displayBoundsEmu(): RectEMU = when (this) {
 
 /**
  * element 의 **잉크 경계** — 표시 rect([displayBoundsEmu])를 선 잉크가 그 밖으로 나가는 만큼 넓힌 rect.
- * 도형·이미지를 페이지 안에 두는 배치 판정의 입력이다(벽에 닿은 선이 잘리지 않게).
+ * 도형·이미지를 페이지 안에 두는 배치 판정과 올가미 묶음 이동 · 붙여넣기의 배치 판정 입력이다(벽에 닿은 선이 잘리지 않게).
  *
  * 선택 메뉴 anchor · 되돌림 강조 · 뷰포트 착지 · hit 는 [displayBoundsEmu] 를 그대로 쓴다 — 이 함수는
  * 배치 경계 전용이다.
@@ -107,8 +108,10 @@ fun PageElement.displayBoundsEmu(): RectEMU = when (this) {
  *
  * - [ShapeElement] — 외곽선 돌출량([ShapeElement.inkOutsetEmu])만큼 넓힌다.
  * - [ImageElement] — 테두리 돌출량([ImageElement.inkOutsetEmu])만큼 넓힌다(테두리가 없으면 표시 rect 그대로).
- * - [StrokeElement] — `bounds` 그대로. 손글씨는 배치 판정 대상이 아니다(페이지 밖으로 이어 그리는 것이
- *   허용된 element).
+ * - [StrokeElement] — 점 범위(`bounds`)를 잉크 반폭 상한
+ *   ([com.starpiece.docunote.domain.handwriting.brush.StrokeInkExtent.maxHalfWidthEmu])만큼 넓힌다. 그리기는 페이지 밖으로
+ *   이어 그릴 수 있지만(그리기 경로는 이 함수를 쓰지 않는다), 올가미로 고른 묶음을 옮기거나 붙일 때는 획 잉크도 페이지 안에
+ *   든다.
  *
  * 돌출량 산식(cap · join · miter 한도 · 레거시 배율)은
  * [com.starpiece.docunote.domain.shape.model.LineInkExtent] 가 단일 소유한다.
@@ -117,7 +120,7 @@ fun PageElement.displayBoundsEmu(): RectEMU = when (this) {
  * @see <a href="/Guidelines/element종류추가가이드">element 종류 추가 가이드</a>
  */
 fun PageElement.inkBoundsEmu(): RectEMU = when (this) {
-    is StrokeElement -> bounds
+    is StrokeElement -> bounds.expand(StrokeInkExtent.maxHalfWidthEmu(penType, baseWidth))
     is ShapeElement -> displayBoundsEmu().expand(inkOutsetEmu())
     is ImageElement -> displayBoundsEmu().expand(inkOutsetEmu())
 }
@@ -150,4 +153,24 @@ fun PageElement.translatedIntoPage(page: RectEMU): PageElement = when (this) {
         val shift = ElementPagePlacement.translationInto(inkBoundsEmu(), page)
         if (shift.x == 0L && shift.y == 0L) this else translated(shift.x, shift.y)
     }
+}
+
+/**
+ * element 를 ([deltaX], [deltaY]) 평행 이동한 결과 — 종류별 단일 산출점으로 위임한다(올가미 묶음 이동 · 붙여넣기 위치 맞춤).
+ *
+ * - [StrokeElement] — [StrokeElement.translated](bounds 만 옮김, 원본 키 · LOD 그대로).
+ * - [ShapeElement] / [ImageElement] — `translated`(변형 오프셋 가산 — 표시 rect 가 정확히 그만큼 옮겨진다).
+ *
+ * sealed `when` 으로 종류를 분기하며 `else` 가 없다 — 새 자식이 추가되면 이 함수가 그 종류의 평행 이동을 정하지 않는 한
+ * 컴파일이 실패한다.
+ *
+ * @param deltaX 가로 이동량 (EMU).
+ * @param deltaY 세로 이동량 (EMU).
+ * @return 평행 이동한 element.
+ * @see <a href="/Guidelines/element종류추가가이드">element 종류 추가 가이드</a>
+ */
+fun PageElement.translatedBy(deltaX: Long, deltaY: Long): PageElement = when (this) {
+    is StrokeElement -> translated(deltaX, deltaY)
+    is ShapeElement -> translated(deltaX, deltaY)
+    is ImageElement -> translated(deltaX, deltaY)
 }

@@ -86,7 +86,7 @@ class PageElementInkBoundsTest {
     }
 
     @Test
-    fun `stroke ink is its bounds`() {
+    fun `stroke ink is its point bounds widened by the max half pen width`() {
         val stroke = testStroke(
             id = ElementId.generate(),
             bounds = RectEMU(1_000_000L, 1_000_000L, 2_000_000L, 2_000_000L),
@@ -99,6 +99,7 @@ class PageElementInkBoundsTest {
                 StrokePoint(x = 2_000_000L, y = 2_000_000L, pressure = 1f, timestamp = 1L)
             )
         )
-        assertThat(stroke.inkBoundsEmu()).isEqualTo(stroke.bounds)
+        // PEN 8pt — 최대 굵기 8pt(필압 무관), 반폭 4pt = 4 × 12 700 = 50 800 EMU.
+        assertThat(stroke.inkBoundsEmu()).isEqualTo(RectEMU(949_200L, 949_200L, 2_050_800L, 2_050_800L))
     }
 }

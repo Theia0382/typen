@@ -381,10 +381,12 @@ class StrokePathGenerator(
     ): Boolean {
         if (points.size <= 1) return true
 
+        // 최댓값 초기값은 -Float.MAX_VALUE 다 — Float.MIN_VALUE 는 가장 작은 양수라, 점이 모두 음수 좌표인 획(페이지 왼쪽 · 위
+        // 밖)에서 최댓값이 갱신되지 않아 대각선을 크게 재고, 같은 획이 위치에 따라 점 · 외곽선으로 갈렸다.
         var minX = Float.MAX_VALUE
         var minY = Float.MAX_VALUE
-        var maxX = Float.MIN_VALUE
-        var maxY = Float.MIN_VALUE
+        var maxX = -Float.MAX_VALUE
+        var maxY = -Float.MAX_VALUE
 
         for (p in points) {
             if (p.x < minX) minX = p.x

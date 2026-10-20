@@ -2,6 +2,7 @@ package com.starpiece.docunote.domain.editor.engine
 
 import com.starpiece.docunote.domain.common.logging.Logger
 import com.starpiece.docunote.domain.document.OverlayReorder
+import com.starpiece.docunote.domain.document.findOwnerPageId
 import com.starpiece.docunote.domain.document.findOwningPermanentPage
 import com.starpiece.docunote.domain.document.findPage
 import com.starpiece.docunote.domain.document.model.Document
@@ -24,7 +25,8 @@ import com.starpiece.docunote.domain.layout.exception.PromotionFailureException
 import com.starpiece.docunote.domain.layout.model.PromotionResult
 
 /**
- * overlay 실행부 — 추가 · 제거 · 교체 · 재배치 · 겹침 순서 (editor Spec §5 · §28).
+ * overlay 실행부 — 추가 · 제거 · 교체 · 재배치 · 겹침 순서 (editor Spec §5 · §28), 그리고 그 다건판(묶음 추가 · 제거 ·
+ * 교체 · 재귀속 — editor Spec §38). 다건판은 전부 아니면 무다 — 한 element 라도 조건을 어기면 Document 무변동 NoOp.
  *
  * # 격상 트리거 (I-FP3)
  *
@@ -514,6 +516,214 @@ internal class OverlayEditing(
     }
 
     /**
+     * [EditorCommand.AddOverlays] 본문 — [newOverlays] 를 순서대로 대상 페이지 끝에 넣는다(묶음 붙여넣기).
+     *
+     * 대상 해상 · 폴백 사다리 · 격상은 [add] 와 같다(EphemeralPage 는 한 번 격상 — [promoteEphemeralPage]). 다만 전부
+     * 아니면 무다: [newOverlays] 가 비었거나, 목록 안에 같은 id 가 둘 있거나, 하나라도 이미 문서 어느 페이지에 있으면
+     * (I-D6 — 문서 전역 유일) NoOp 이고 Document 는 무변동이다. 대상 해상보다 먼저 검사하므로 NoOp 은 폴백 관측을
+     * 남기지 않는다.
+     *
+     * @see EditorCommand.AddOverlays
+     */
+    fun addAll(
+        document: Document,
+        cursor: Cursor,
+        selection: Selection,
+        target: EditorCommand.AddOverlay.Target,
+        newOverlays: List<PageElement>
+    ): EditorResult {
+        if (newOverlays.isEmpty() || !newOverlays.hasDistinctIds() ||
+            newOverlays.any { document.findOwnerPageId(it.id) != null }
+        ) {
+            return noOpResult(
+                document = document,
+                cursor = cursor,
+                selection = selection,
+                reason = "add-overlays-invalid(count=${newOverlays.size})"
+            )
+        }
+        val targetPage: Page = when (target) {
+            is EditorCommand.AddOverlay.Target.Page ->
+                document.findPage(target.pageId)
+                    ?: resolveOverlayFallbackPage(
+                        document = document,
+                        cursor = cursor,
+                        danglingPageId = target.pageId
+                    )
+                    ?: return noOpResult(
+                        document = document,
+                        cursor = cursor,
+                        selection = selection,
+                        reason = "add-overlays-target-unresolvable(${target.pageId.raw})"
+                    )
+        }
+        return when (targetPage) {
+            is PermanentPage -> EditorResult(
+                document = document.replacingPage(
+                    targetPage.id,
+                    targetPage.copied(overlays = targetPage.overlays + newOverlays)
+                ),
+                cursor = cursor,
+                selection = selection,
+                outcome = ExecutionOutcome.OverlayAdded(OverlayAddResult.AddedToPermanent)
+            )
+            is EphemeralPage -> promoteEphemeralPage(
+                document = document,
+                cursor = cursor,
+                selection = selection,
+                targetEphemeralPage = targetPage,
+                newOverlay = null,
+                appended = newOverlays
+            )
+        }
+    }
+
+    /**
+     * [EditorCommand.RemoveOverlays] 본문 — [targetElementIds] 전부를 대상 PermanentPage 에서 뺀다(묶음 삭제 · 잘라내기).
+     *
+     * 페이지 해상은 [remove] 와 같다([withOverlayPage] — 부재 · EphemeralPage 는 NoOp). 집합이 비었거나 하나라도 그
+     * 페이지에 없으면 NoOp(Document 무변동).
+     *
+     * @see EditorCommand.RemoveOverlays
+     */
+    fun removeAll(
+        document: Document,
+        cursor: Cursor,
+        selection: Selection,
+        targetPageId: PageId,
+        targetElementIds: Set<ElementId>
+    ): EditorResult {
+        return withOverlayPage(document, cursor, selection, targetPageId) { targetPermanentPage ->
+            val ownedIds = targetPermanentPage.overlays.mapTo(HashSet()) { it.id }
+            if (targetElementIds.isEmpty() || !ownedIds.containsAll(targetElementIds)) {
+                noOpResult(
+                    document = document,
+                    cursor = cursor,
+                    selection = selection,
+                    reason = "remove-overlays-not-all-owned(count=${targetElementIds.size})"
+                )
+            } else {
+                EditorResult(
+                    document = document.replacingPage(
+                        targetPermanentPage.id,
+                        targetPermanentPage.copied(
+                            overlays = targetPermanentPage.overlays.filter { it.id !in targetElementIds }
+                        )
+                    ),
+                    cursor = cursor,
+                    selection = selection,
+                    outcome = ExecutionOutcome.Success
+                )
+            }
+        }
+    }
+
+    /**
+     * [EditorCommand.ReplaceOverlays] 본문 — id 가 같은 element 를 제자리 교체한다(같은 페이지 묶음 이동).
+     *
+     * 리스트 위치를 보존하므로 겹침 층 안 순서가 바뀌지 않는다. 페이지 해상은 [replace] 와 같다. 목록이 비었거나, 같은 id
+     * 가 둘 있거나, 하나라도 그 페이지에 없으면 NoOp(Document 무변동).
+     *
+     * @see EditorCommand.ReplaceOverlays
+     */
+    fun replaceAll(
+        document: Document,
+        cursor: Cursor,
+        selection: Selection,
+        targetPageId: PageId,
+        newElements: List<PageElement>
+    ): EditorResult {
+        return withOverlayPage(document, cursor, selection, targetPageId) { targetPermanentPage ->
+            val byId = newElements.associateBy { it.id }
+            val ownedIds = targetPermanentPage.overlays.mapTo(HashSet()) { it.id }
+            if (newElements.isEmpty() || byId.size != newElements.size || !ownedIds.containsAll(byId.keys)) {
+                noOpResult(
+                    document = document,
+                    cursor = cursor,
+                    selection = selection,
+                    reason = "replace-overlays-not-all-owned(count=${newElements.size})"
+                )
+            } else {
+                EditorResult(
+                    document = document.replacingPage(
+                        targetPermanentPage.id,
+                        targetPermanentPage.copied(overlays = targetPermanentPage.overlays.map { byId[it.id] ?: it })
+                    ),
+                    cursor = cursor,
+                    selection = selection,
+                    outcome = ExecutionOutcome.Success
+                )
+            }
+        }
+    }
+
+    /**
+     * [EditorCommand.RelocateOverlays] 본문 — [elements] 를 [fromPageId] 에서 빼고 [toPageId] 끝에 순서대로 넣는 단일 원자
+     * transaction(묶음의 페이지 전환 이동).
+     *
+     * 처리는 [relocate] 와 같다 — target 존재를 원천 수정 전에 검사하고, target 이 EphemeralPage 면 한 번 격상해 묶음
+     * 전체를 넣는다. 목록이 비었거나, 같은 id 가 둘 있거나, [fromPageId] 가 PermanentPage 가 아니거나 id 를 하나라도
+     * 갖지 않거나, [toPageId] 가 없거나, 둘이 같으면 NoOp(Document 무변동). 좌표는 해석하지 않는다.
+     *
+     * @see EditorCommand.RelocateOverlays
+     */
+    fun relocateAll(
+        document: Document,
+        cursor: Cursor,
+        selection: Selection,
+        fromPageId: PageId,
+        toPageId: PageId,
+        elements: List<PageElement>
+    ): EditorResult {
+        val movedIds = elements.mapTo(HashSet()) { it.id }
+        val fromPage: Page? = document.findPage(fromPageId)
+        if (elements.isEmpty() || movedIds.size != elements.size || fromPageId == toPageId ||
+            fromPage !is PermanentPage || !fromPage.overlays.mapTo(HashSet()) { it.id }.containsAll(movedIds)
+        ) {
+            return noOpResult(
+                document = document,
+                cursor = cursor,
+                selection = selection,
+                reason = "relocate-overlays-source-invalid(${fromPageId.raw})"
+            )
+        }
+        val targetPage: Page = document.findPage(toPageId)
+            ?: return noOpResult(
+                document = document,
+                cursor = cursor,
+                selection = selection,
+                reason = "relocate-overlays-target-not-found(${toPageId.raw})"
+            )
+
+        val documentAfterRemove = document.replacingPage(
+            fromPage.id,
+            fromPage.copied(overlays = fromPage.overlays.filter { it.id !in movedIds })
+        )
+        return when (targetPage) {
+            is PermanentPage -> EditorResult(
+                document = documentAfterRemove.replacingPage(
+                    targetPage.id,
+                    targetPage.copied(overlays = targetPage.overlays + elements)
+                ),
+                cursor = cursor,
+                selection = selection,
+                outcome = ExecutionOutcome.Success
+            )
+            is EphemeralPage -> promoteEphemeralPage(
+                document = documentAfterRemove,
+                cursor = cursor,
+                selection = selection,
+                targetEphemeralPage = targetPage,
+                newOverlay = null,
+                appended = elements
+            )
+        }
+    }
+
+    /** 목록 안 element id 가 서로 다른가 — 다건 명령의 I-P3 사전 검사. */
+    private fun List<PageElement>.hasDistinctIds(): Boolean = mapTo(HashSet()) { it.id }.size == size
+
+    /**
      * [PermanentPage] 에 [newOverlay] 단순 append — 격상 트리거 0.
      *
      * # 정책
@@ -574,6 +784,31 @@ internal class OverlayEditing(
         selection: Selection,
         targetEphemeralPage: EphemeralPage,
         newOverlay: PageElement
+    ): EditorResult = promoteEphemeralPage(
+        document = document,
+        cursor = cursor,
+        selection = selection,
+        targetEphemeralPage = targetEphemeralPage,
+        newOverlay = newOverlay,
+        appended = emptyList()
+    )
+
+    /**
+     * 격상 transaction 공통부 — [LayoutEngine.promote] 로 [targetEphemeralPage] 를 격상하고(그 안에서 [newOverlay] 추가),
+     * 격상된 PermanentPage 끝에 [appended] 를 순서대로 덧붙인 뒤 cursor / selection 을 재매핑한다.
+     *
+     * 단건 추가는 `newOverlay = element, appended = []`, 다건 추가는 `newOverlay = null, appended = elements` 로 부른다 —
+     * 격상 본체([LayoutEngine.promote])의 overlay 인자는 nullable 하나라 다건은 순수 구조 격상 뒤 같은 transaction 안에서
+     * 덧붙인다. EphemeralPage 의 overlays 는 늘 비어 있으므로(I-EP1) 두 형태의 결과 overlays 순서는 같다.
+     * [PromotionFailureException] 이면 Document · cursor · selection 무변동으로 [OverlayAddResult.PromotionFailed].
+     */
+    private fun promoteEphemeralPage(
+        document: Document,
+        cursor: Cursor,
+        selection: Selection,
+        targetEphemeralPage: EphemeralPage,
+        newOverlay: PageElement?,
+        appended: List<PageElement>
     ): EditorResult {
         val promotionResult: PromotionResult = try {
             layoutEngine().promote(
@@ -591,27 +826,36 @@ internal class OverlayEditing(
                 )
             )
         }
+        val promotedDocument = if (appended.isEmpty()) {
+            promotionResult.document
+        } else {
+            val promotedPage = promotionResult.document.findPage(targetEphemeralPage.id) as PermanentPage
+            promotionResult.document.replacingPage(
+                promotedPage.id,
+                promotedPage.copied(overlays = promotedPage.overlays + appended)
+            )
+        }
 
         val remappedCursor = remapCursorAfterPromotion(
             cursor = cursor,
             splitMappings = promotionResult.splitMappings,
-            document = promotionResult.document
+            document = promotedDocument
         )
         val remappedSelection = Selection(
             anchor = remapCursorAfterPromotion(
                 cursor = selection.anchor,
                 splitMappings = promotionResult.splitMappings,
-                document = promotionResult.document
+                document = promotedDocument
             ),
             focus = remapCursorAfterPromotion(
                 cursor = selection.focus,
                 splitMappings = promotionResult.splitMappings,
-                document = promotionResult.document
+                document = promotedDocument
             )
         )
 
         return EditorResult(
-            document = promotionResult.document,
+            document = promotedDocument,
             cursor = remappedCursor,
             selection = remappedSelection,
             outcome = ExecutionOutcome.OverlayAdded(
