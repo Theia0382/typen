@@ -18,29 +18,6 @@ object FlowFragmentLayoutFill {
      *
      * @throws InterruptedException 조판을 기다리는 중 호출 스레드가 인터럽트된 경우(포트 계약)
      */
-    fun fillInvalid(fragment: FlowFragment, typesetter: FormulaTypesetter, fonts: FormulaFontIdentity): FlowFragment {
-        var changed = false
-        val paragraphs = fragment.paragraphs.map { paragraph ->
-            when (paragraph) {
-                is FragmentParagraph.BlockFormula -> {
-                    val filled = FormulaLayoutFill.filledPiece(paragraph.formula, paragraph.format.fontSize, typesetter, fonts)
-                    if (filled === paragraph.formula) paragraph else paragraph.copy(formula = filled).also { changed = true }
-                }
-                is FragmentParagraph.Inline -> {
-                    var paragraphChanged = false
-                    val pieces = paragraph.pieces.map { piece ->
-                        when (piece) {
-                            is FragmentPiece.Text -> piece
-                            is FragmentPiece.Formula -> {
-                                val filled = FormulaLayoutFill.filledPiece(piece.formula, piece.format.fontSize, typesetter, fonts)
-                                if (filled === piece.formula) piece else piece.copy(formula = filled).also { paragraphChanged = true }
-                            }
-                        }
-                    }
-                    if (paragraphChanged) FragmentParagraph.Inline(pieces).also { changed = true } else paragraph
-                }
-            }
-        }
-        return if (changed) FlowFragment(paragraphs) else fragment
-    }
+    fun fillInvalid(fragment: FlowFragment, typesetter: FormulaTypesetter, fonts: FormulaFontIdentity): FlowFragment =
+        fragment.mapFormulas { formula, format -> FormulaLayoutFill.filledPiece(formula, format.fontSize, typesetter, fonts) }
 }

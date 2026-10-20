@@ -380,6 +380,25 @@ class SystemTextClipboardHostTest : BaseTest() {
     }
 
     @Test
+    fun `표현과 항목의 평문은 양쪽 모두 개행을 정규화해 대조한다`() {
+        val host = newHost()
+        // 수식 소스 안의 CRLF(여러 줄 소스)와 문단 경계 — 항목은 다른 쪽 개행으로 실려 와도 같은 내용이다
+        val multiline = FlowFragment(
+            listOf(
+                FragmentParagraph.Inline(listOf(FragmentPiece.Text("가"), FragmentPiece.Formula(alpha, big))),
+                FragmentParagraph.Inline(listOf(FragmentPiece.Formula(FormulaPiece("a\r\nb", FormulaDisplay.INLINE, null), big))),
+            )
+        )
+        clipboardManager().setPrimaryClip(clipWithExtra("가\$x^2\$\r\n\$a\r\nb\$", codec.encode(multiline)))
+        val editorViewModel = mockk<EditorViewModel>(relaxed = true)
+
+        host.paste(editorViewModel)
+
+        verify(exactly = 1) { editorViewModel.pasteFragment(multiline) }
+        verify(exactly = 0) { editorViewModel.dispatch(any()) }
+    }
+
+    @Test
     fun `다른 앱의 달러 텍스트는 수식으로 바꾸지 않고 그대로 넣는다`() {
         val host = newHost()
         clipboardManager().setPrimaryClip(ClipData.newPlainText("other", "\$5 \$10"))

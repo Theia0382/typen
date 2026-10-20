@@ -92,6 +92,7 @@ class FormulaClipboardRoundTripTest : BaseTest() {
         assertWithMessage("붙인 수식의 소스").that(pasted.formula?.source).isEqualTo("x^2")
         assertWithMessage("붙인 수식의 표시 형식").that(pasted.formula?.display).isEqualTo(FormulaDisplay.INLINE)
         assertWithMessage("붙인 수식의 서식 = 복사한 수식 Run 서식").that(pasted.format).isEqualTo(runs.last().format)
+        assertWithMessage("복사한 수식 Run 서식 = 넣은 서식").that(runs.last().format).isEqualTo(big)
     }
 
     @Test

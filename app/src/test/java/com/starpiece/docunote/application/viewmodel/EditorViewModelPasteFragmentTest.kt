@@ -1,7 +1,11 @@
 package com.starpiece.docunote.application.viewmodel
 
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.TestBodies
+import com.starpiece.docunote.domain.document.body.MemoryBodyStore
 import com.starpiece.docunote.domain.document.findParagraph
 import com.starpiece.docunote.domain.document.model.FormulaPiece
 import com.starpiece.docunote.domain.document.model.Run
@@ -65,16 +69,30 @@ class EditorViewModelPasteFragmentTest {
         text: String,
         dispatcher: CoroutineDispatcher,
         fill: (FlowFragment) -> FlowFragment = { it },
+        store: ViewModelStore? = null,
     ): Pair<EditorViewModel, com.starpiece.docunote.domain.document.model.ParagraphId> {
         val built = EditorEngineFixtures.singleParagraphMultiRunDocument(listOf(text to plain))
         val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), undoStack = DefaultUndoStack(bufferWindowMs = 0L))
-        val viewModel = EditorViewModel(
+        fun create() = EditorViewModel(
             editorEngine = engine,
             initialDocument = built.document,
-            initialBodies = TestBodies.store,
+            // 정리(onCleared)가 저장소를 닫으므로 정리되는 ViewModel 은 공용 저장소 대신 제 저장소를 쓴다
+            initialBodies = if (store == null) TestBodies.store else MemoryBodyStore(),
             fragmentLayoutFill = fill,
             pasteDispatcher = dispatcher,
         )
+        val viewModel = if (store == null) {
+            create()
+        } else {
+            // [store] 가 소유한 ViewModel — `store.clear()` 가 정리(onCleared · viewModelScope 취소)를 일으킨다
+            ViewModelProvider(
+                store,
+                object : ViewModelProvider.Factory {
+                    @Suppress("UNCHECKED_CAST")
+                    override fun <T : ViewModel> create(modelClass: Class<T>): T = create() as T
+                },
+            )[EditorViewModel::class.java]
+        }
         return viewModel to built.paragraphIds.first()
     }
 
@@ -96,6 +114,7 @@ class EditorViewModelPasteFragmentTest {
 
         assertThat(viewModel.paragraphText(id)).isEqualTo("a${FC}d")
         assertThat(viewModel.document.value.findParagraph(id)!!.runs[1].formula).isEqualTo(alpha)
+        assertThat(viewModel.cursor.value.charOffset).isEqualTo(2)
     }
 
     @Test
@@ -180,9 +199,28 @@ class EditorViewModelPasteFragmentTest {
             }
             assertThat(names).containsExactly("A", "B").inOrder()
             assertThat(events).containsExactly("start A", "end A", "start B", "end B").inOrder()
+
+            received.forEach(viewModel::applyPreparedPaste)
+            assertThat(viewModel.paragraphText(id)).isEqualTo("abA${FC}B$FC")
         } finally {
             executor.shutdownNow()
         }
+    }
+
+    @Test
+    fun `준비 중 ViewModel 이 정리되면 그 준비는 취소되어 나오지 않는다`() = runTest {
+        var fills = 0
+        val store = ViewModelStore()
+        val (viewModel, id) = viewModel("ab", StandardTestDispatcher(testScheduler), fill = { fills++; it }, store = store)
+        val end = Cursor(id, 2)
+        viewModel.setDocument(viewModel.document.value, end, Selection.collapsed(end))
+
+        viewModel.pasteFragment(formulaFragment(FragmentPiece.Formula(alpha, big)))
+        store.clear()
+        testScheduler.advanceUntilIdle()
+
+        assertThat(fills).isEqualTo(0)
+        assertThat(viewModel.preparedPastes.tryReceive().isSuccess).isFalse()
     }
 
     private companion object {

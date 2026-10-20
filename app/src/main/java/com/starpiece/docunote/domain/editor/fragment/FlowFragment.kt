@@ -48,6 +48,36 @@ data class FlowFragment(val paragraphs: List<FragmentParagraph>) {
             }
         }
     }
+
+    /**
+     * 수식마다 [transform] 을 적용한 조각 — [transform] 은 수식 조각과 그 수식의 서식을 받아 새 수식 조각을 돌려준다(표시 형식은
+     * 그대로 둔다). [transform] 이 모든 수식에 같은 인스턴스를 돌려주면 이 조각 그대로다.
+     */
+    fun mapFormulas(transform: (formula: FormulaPiece, format: TextFormat) -> FormulaPiece): FlowFragment {
+        var changed = false
+        val mapped = paragraphs.map { paragraph ->
+            when (paragraph) {
+                is FragmentParagraph.BlockFormula -> {
+                    val formula = transform(paragraph.formula, paragraph.format)
+                    if (formula === paragraph.formula) paragraph else paragraph.copy(formula = formula).also { changed = true }
+                }
+                is FragmentParagraph.Inline -> {
+                    var piecesChanged = false
+                    val pieces = paragraph.pieces.map { piece ->
+                        when (piece) {
+                            is FragmentPiece.Text -> piece
+                            is FragmentPiece.Formula -> {
+                                val formula = transform(piece.formula, piece.format)
+                                if (formula === piece.formula) piece else piece.copy(formula = formula).also { piecesChanged = true }
+                            }
+                        }
+                    }
+                    if (piecesChanged) FragmentParagraph.Inline(pieces).also { changed = true } else paragraph
+                }
+            }
+        }
+        return if (changed) FlowFragment(mapped) else this
+    }
 }
 
 /** [FlowFragment] 의 문단 하나. */

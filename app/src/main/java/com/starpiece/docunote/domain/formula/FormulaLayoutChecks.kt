@@ -41,9 +41,3 @@ private fun strokeWellFormed(stroke: FormulaStroke): Boolean =
 
 private fun transformWellFormed(transform: FormulaTransform): Boolean =
     transform.sx.isFinite() && transform.ky.isFinite() && transform.kx.isFinite() && transform.sy.isFinite()
-
-/** [FormulaLayout] 의 그룹 중첩 깊이 — 그룹이 없으면 0. [MAX_GROUP_DEPTH] 산정의 실측에 쓴다. */
-internal fun FormulaLayout.groupDepth(): Int = maxGroupDepth(items)
-
-private fun maxGroupDepth(items: List<FormulaItem>): Int =
-    items.maxOfOrNull { if (it is FormulaItem.Group) 1 + maxGroupDepth(it.items) else 0 } ?: 0
