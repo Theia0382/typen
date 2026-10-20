@@ -68,6 +68,7 @@ import androidx.tracing.trace
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.application.viewmodel.DeletePageTarget
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
+import com.starpiece.docunote.application.viewmodel.element.ElementClipMarker
 import com.starpiece.docunote.application.viewmodel.ImageViewModel
 import com.starpiece.docunote.application.viewmodel.PlacementPrepareResult
 import com.starpiece.docunote.application.viewmodel.ShapeViewModel
@@ -347,6 +348,8 @@ internal fun shouldReseedMarginPreset(previousOwnerPageId: PageId?, ownerPageId:
  *   소유자는 [com.starpiece.docunote.presentation.compose.screens.editor.SystemTextClipboardHost.canPaste]) — 텍스트
  *   context menu 의 붙여넣기 항목 활성 여부(`isTextContextMenuActionEnabled`)로 그대로
  *   반영된다(내용 read 아님).
+ * @param elementClipMarker element 묶음 복사의 시스템 클립보드 표지 — 클립보드 host 와 같은 인스턴스(편집 진입 호스트가 지역값으로
+ *   받아 내린다). element 붙여넣기가 최신 클립인지 이것으로 가른다.
  * @param imeShrinkPx 호스트가 소프트 키보드 표출로 **추가로** 소비한 bottom px 를 되읽는 지연
  *   람다. [EditorCanvas] 로 그대로 통과해 초기 center(fit) 기준 높이 산출에 쓰인다 —
  *   본 Composable 은 값을 만들지 않고 중계만 한다. 기본값 `{ 0 }` 은 호출부가 IME 를 인셋에
@@ -380,6 +383,7 @@ fun EditorScreen(
     onPasteAction: () -> Unit,
     onDeleteAction: () -> Unit,
     canPasteFromHost: () -> Boolean,
+    elementClipMarker: ElementClipMarker,
     imeShrinkPx: () -> Int = { 0 },
     modifier: Modifier = Modifier,
     recentColors: List<Int>,
@@ -572,7 +576,7 @@ fun EditorScreen(
     }
 
     // 편집 세션 조립 — 보조 ViewModel 3종(손글씨 · 도형 · 이미지)과 element 제어([rememberEditorSessionParts]).
-    val sessionParts = rememberEditorSessionParts(editorViewModel, editorDependencies)
+    val sessionParts = rememberEditorSessionParts(editorViewModel, editorDependencies, elementClipMarker)
     val handwritingViewModel = sessionParts.handwritingViewModel
     val shapeViewModel = sessionParts.shapeViewModel
     val imageViewModel = sessionParts.imageViewModel
@@ -668,6 +672,7 @@ fun EditorScreen(
         SelectionLifecyclePolicy(
             collapseTextSelection = editorViewModel::collapseSelectionIfActive,
             deselectElements = elementControllers::deselectAll,
+            clearLassoSelection = sessionParts.lassoController::clear,
             switchToTextInput = { inputMode = InputMode.TextInput },
             diagnostics = selectionDiagnostics,
             initialCompletedDrawings = completedDrawings,
@@ -1460,6 +1465,7 @@ private fun EditorScreenBody(
                     shapeViewModel = sessionParts.shapeViewModel,
                     imageViewModel = sessionParts.imageViewModel,
                     elementControllers = sessionParts.elementControllers,
+                    lassoController = sessionParts.lassoController,
                     collaborators = EditorCanvasCollaborators(
                         renderingPipeline = editorDependencies.renderingPipeline,
                         layoutEngine = editorDependencies.layoutEngine,
@@ -1472,8 +1478,14 @@ private fun EditorScreenBody(
                 )
             }
             val eraserTip = eraserTipConfig(penConfig, penToolMemory)
-            val canvasPen = remember(fingerAsPenEnabled, penConfig, eraserTip) {
-                CanvasPenState(fingerAsPenEnabled = fingerAsPenEnabled, penConfig = penConfig, eraserTipConfig = eraserTip)
+            val lassoKinds = toolState.lassoKinds
+            val canvasPen = remember(fingerAsPenEnabled, penConfig, eraserTip, lassoKinds) {
+                CanvasPenState(
+                    fingerAsPenEnabled = fingerAsPenEnabled,
+                    penConfig = penConfig,
+                    eraserTipConfig = eraserTip,
+                    lassoKinds = lassoKinds
+                )
             }
             val canvasElementMenu = remember(
                 activeContextMenuRequest, selectedElementMenuActions, selectedElementMenuActionIsEnabled,
@@ -1772,6 +1784,9 @@ private fun EditorScreenBody(
                 //   configuration change 회복).
                 fingerAsPenEnabled = fingerAsPenEnabled,
                 onFingerAsPenEnabledChanged = { enabled -> commandHub.onFingerAsPenEnabledChanged(enabled, placementActive) },
+                lassoKinds = toolState.lassoKinds,
+                onLassoToolSelected = { commandHub.onLassoToolSelected(placementActive) },
+                onLassoKindToggled = commandHub::onLassoKindToggled,
 
                 // 편집형 양보(claim) 신호 수신 — LayoutTab 사용자 정의 여백 · 용지 mm 필드가 4홉으로,
                 //   HomeTab 줄 간격 칸이 3홉으로 상향한 claim, 색상 팔레트 모달 창이 컴포지션 수명으로 쥐는 claim 을

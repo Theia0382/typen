@@ -39,6 +39,7 @@ import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 import com.starpiece.docunote.TestBodies
+import com.starpiece.docunote.application.viewmodel.element.LassoKind
 
 /**
  * 한글 IME 조합 입력과 커서 서식(대기 서식 · 조합 중 서식 변경)의 종단 가드.
@@ -105,6 +106,7 @@ class ImeComposingFormatEndToEndTest {
                 fingerAsPenEnabled = mutableStateOf(false),
                 penConfig = mutableStateOf(PenConfig.default()),
                 penToolMemory = mutableStateOf(PenToolMemory.default()),
+                lassoKinds = mutableStateOf(LassoKind.entries.toSet()),
             ),
             imeSession = ImeSessionController(
                 finalizeComposing = {},

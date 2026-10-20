@@ -254,6 +254,7 @@ class ImeSessionEntryGuardTest : BaseTest() {
                 CompositionLocalProvider(
                     LocalViewModelStoreOwner provides owner,
                     LocalTextClipboardHost provides FailingTextClipboardHost,
+                    LocalElementClipMarker provides InertElementClipMarker,
                 ) {
                     EditorScreenHost(itemId = PageNavigationGuardHarness.ITEM_ID, onNavigateUp = {})
                 }

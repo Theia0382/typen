@@ -1,6 +1,7 @@
 package com.starpiece.docunote.presentation.compose.screens.editor
 
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
+import com.starpiece.docunote.application.viewmodel.element.ElementClipMarker
 
 /**
  * [TextClipboardHost] fail-fast fake — 테스트 하네스의 기본값.
@@ -70,4 +71,13 @@ internal class RecordingTextClipboardHost : TextClipboardHost {
         canPasteCalls++
         return canPasteResult
     }
+}
+
+/**
+ * [ElementClipMarker] 무동작 fake — 편집 호스트를 띄우는 테스트 하네스의 기본값. 표지가 없으므로(최신 클립 아님) 묶음 붙여넣기
+ * 경로는 열리지 않는다.
+ */
+internal object InertElementClipMarker : ElementClipMarker {
+    override fun write(token: String) = Unit
+    override fun latestToken(): String? = null
 }

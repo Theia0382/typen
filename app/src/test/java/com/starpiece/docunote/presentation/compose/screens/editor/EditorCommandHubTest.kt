@@ -26,6 +26,8 @@ import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Test
+import com.starpiece.docunote.application.viewmodel.element.LassoKind
+import com.starpiece.docunote.domain.handwriting.model.PenType
 
 /**
  * [EditorCommandHub] 의 두 분기 표 가드 — 텍스트 메뉴 동작의 IME 프롤로그 · 에필로그 순서와 페이지 삭제 요청의 세 갈래 —
@@ -66,16 +68,19 @@ class EditorCommandHubTest {
         every { resetBuffer() } answers { calls += "reset" }
     }
 
+    private val toolState = EditorToolState(
+        inputMode = mutableStateOf(InputMode.TextInput),
+        fingerAsPenEnabled = mutableStateOf(false),
+        penConfig = mutableStateOf(PenConfig.default()),
+        penToolMemory = mutableStateOf(PenToolMemory.default()),
+        lassoKinds = mutableStateOf(LassoKind.entries.toSet()),
+    )
+
     private val hub = EditorCommandHub(
         editorViewModel = editorViewModel,
         shapeViewModel = mockk<ShapeViewModel>(relaxed = true),
         imageViewModel = mockk<ImageViewModel>(relaxed = true),
-        toolState = EditorToolState(
-            inputMode = mutableStateOf(InputMode.TextInput),
-            fingerAsPenEnabled = mutableStateOf(false),
-            penConfig = mutableStateOf(PenConfig.default()),
-            penToolMemory = mutableStateOf(PenToolMemory.default()),
-        ),
+        toolState = toolState,
         imeSession = ImeSessionController(
             finalizeComposing = {},
             collapseSelection = {},
@@ -105,6 +110,39 @@ class EditorCommandHubTest {
     )
     private var anchorReads = 0
     private val anchorProvider: () -> ViewportHoldAnchor? = { anchorReads++; anchor }
+
+    @Test
+    fun `올가미 도구를 고르면 올가미 모드가 되고 그 모드에서 펜 종류를 고르면 텍스트 입력으로 돌아간다`() {
+        hub.onLassoToolSelected(placementActive = false)
+        assertThat(toolState.inputMode).isEqualTo(InputMode.Lasso)
+
+        hub.onPenConfigChanged(PenConfig.default().withPenType(PenType.HIGHLIGHTER), placementActive = false)
+
+        assertThat(toolState.inputMode).isEqualTo(InputMode.TextInput)
+        assertThat(toolState.penConfig.penType).isEqualTo(PenType.HIGHLIGHTER)
+    }
+
+    @Test
+    fun `도형 도구 무장 중 펜 설정 변경은 입력 모드를 건드리지 않는다`() {
+        toolState.inputMode = InputMode.ShapeDrawing
+
+        hub.onPenConfigChanged(PenConfig.default().withPenType(PenType.HIGHLIGHTER), placementActive = false)
+
+        assertThat(toolState.inputMode).isEqualTo(InputMode.ShapeDrawing)
+    }
+
+    @Test
+    fun `올가미 종류 칸 토글은 마지막 하나를 끄지 않는다`() {
+        hub.onLassoKindToggled(LassoKind.SHAPE)
+        hub.onLassoKindToggled(LassoKind.IMAGE)
+        assertThat(toolState.lassoKinds).containsExactly(LassoKind.HANDWRITING)
+
+        hub.onLassoKindToggled(LassoKind.HANDWRITING)
+        assertThat(toolState.lassoKinds).containsExactly(LassoKind.HANDWRITING)
+
+        hub.onLassoKindToggled(LassoKind.IMAGE)
+        assertThat(toolState.lassoKinds).containsExactly(LassoKind.HANDWRITING, LassoKind.IMAGE)
+    }
 
     @Test
     fun `전체 선택은 조합을 먼저 확정하고 SelectPageText 를 보낸 뒤 선택을 남긴 채 버퍼를 초기화한다`() {

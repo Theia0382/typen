@@ -11,7 +11,7 @@ import org.junit.Test
  * 벗어나는 즉시 반환해야 한다. 그래야 deadline 을 넘기는 pan · element 끌기 · pinch 가 deadline 에 묶이지 않고 둘째 펌프
  * ([PumpPhase.SecondUnbounded])로 넘어간다. 둘째 펌프는 [GestureState.Idle] 에서만 반환한다.
  *
- * 기대값은 상태 10종 × 단계 2 의 수기 리터럴이다(술어를 다시 계산하지 않는다).
+ * 기대값은 상태 11종 × 단계 2 의 수기 리터럴이다(술어를 다시 계산하지 않는다).
  */
 class PumpDecisionTest {
 
@@ -25,6 +25,7 @@ class PumpDecisionTest {
         Triple(GestureState.ZoomPan, true, false),
         Triple(GestureState.Handwriting, true, false),
         Triple(GestureState.ShapeDrawing, true, false),
+        Triple(GestureState.Lassoing, true, false),
         Triple(GestureState.ElementManipulating, true, false),
         Triple(GestureState.SelectionDragging, true, false),
         Triple(GestureState.ImagePlacing, true, false),
@@ -52,7 +53,7 @@ class PumpDecisionTest {
     @Test
     fun `table covers every state`() {
         // 표가 GestureState 의 종류를 한 번씩 모두 담는다 — 새 상태가 추가되면 그 행이 없어 실패한다.
-        assertWithMessage("진리표 행 수").that(table.size).isEqualTo(10)
+        assertWithMessage("진리표 행 수").that(table.size).isEqualTo(11)
         assertWithMessage("진리표 상태 종류").that(table.map { it.first::class }.toSet())
             .isEqualTo(GestureState::class.sealedSubclasses.toSet())
     }

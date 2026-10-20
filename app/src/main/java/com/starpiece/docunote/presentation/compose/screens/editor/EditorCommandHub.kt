@@ -7,6 +7,7 @@ import com.starpiece.docunote.application.viewmodel.PreparedPaste
 import com.starpiece.docunote.application.viewmodel.ImageViewModel
 import com.starpiece.docunote.application.viewmodel.ShapeViewModel
 import com.starpiece.docunote.application.viewmodel.element.ContextMenuRequest
+import com.starpiece.docunote.application.viewmodel.element.LassoKind
 import com.starpiece.docunote.domain.document.OverlayReorder
 import com.starpiece.docunote.domain.document.model.ImageElement
 import com.starpiece.docunote.domain.document.model.PageSettings
@@ -30,6 +31,7 @@ import com.starpiece.docunote.presentation.compose.screens.model.resolveImageSty
 import com.starpiece.docunote.presentation.compose.screens.model.resolveSelectedElementDeleteTarget
 import com.starpiece.docunote.presentation.compose.screens.model.resolveShapeStyleTarget
 import com.starpiece.docunote.presentation.compose.toolbar.resolvePenConfigChange
+import com.starpiece.docunote.presentation.compose.toolbar.toggledLassoKinds
 import com.starpiece.docunote.presentation.compose.util.ImeInputCoordinator
 import com.starpiece.docunote.presentation.compose.util.applyToolbarTextFormat
 import com.starpiece.docunote.presentation.input.InputMode
@@ -119,6 +121,9 @@ internal class EditorCommandHub(
      */
     fun onPenConfigChanged(newConfig: PenConfig, placementActive: Boolean) {
         if (placementActive) imageViewModel.cancelPlacement()
+        // 올가미 모드에서 펜 · 지우개를 고르면 그 도구로 돌아간다(올가미 모드에서는 색 · 두께 섹션이 숨겨져 있어 이 변경은 펜 종류
+        //   선택뿐이다). 도형 도구 무장 중에는 입력 모드를 건드리지 않는다.
+        if (toolState.inputMode is InputMode.Lasso) toolState.inputMode = InputMode.TextInput
         val (resolvedConfig, updatedMemory) =
             resolvePenConfigChange(toolState.penConfig, newConfig, toolState.penToolMemory)
         toolState.penConfig = resolvedConfig
@@ -148,6 +153,27 @@ internal class EditorCommandHub(
             )
         }
         toolState.fingerAsPenEnabled = enabled
+    }
+
+    /**
+     * 올가미 도구 선택 — 올가미 모드로 들어가며 IME 세션을 끈다(올가미 모드의 한 손가락은 올가미라 텍스트 입력 위치를 놓을 수
+     * 없다). 배치 모드면 먼저 취소한다. 이미 올가미 모드면 아무것도 하지 않는다(펜 · 지우개를 골라야 나간다).
+     *
+     * @param placementActive 화면이 composition 에서 읽은 배치 모드 여부.
+     */
+    fun onLassoToolSelected(placementActive: Boolean) {
+        if (toolState.inputMode is InputMode.Lasso) return
+        if (placementActive) imageViewModel.cancelPlacement()
+        toolState.inputMode = InputMode.Lasso
+        imeSession.deactivate(ImeSessionTrigger.LASSO_TOOL)
+        if (BuildConfig.DEBUG) {
+            AndroidLogger.debug(EDITOR_SCREEN_LOG_TAG, "InputMode → Lasso")
+        }
+    }
+
+    /** 올가미 종류 필터 칸 하나를 켜고 끈다 — 마지막 하나는 끌 수 없다([toggledLassoKinds]). */
+    fun onLassoKindToggled(kind: LassoKind) {
+        toolState.lassoKinds = toggledLassoKinds(toolState.lassoKinds, kind)
     }
 
     // ------------------------------------------------------------------ INSERT

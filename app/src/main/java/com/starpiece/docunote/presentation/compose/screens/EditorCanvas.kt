@@ -356,6 +356,8 @@ internal fun EditorCanvas(
     val fingerAsPenEnabled = pen.fingerAsPenEnabled
     val penConfig = pen.penConfig
     val eraserTipConfig = pen.eraserTipConfig
+    // 올가미 종류 필터 — 입력 계층의 pointerInput key 가 아니다(바뀌어도 입력 코루틴을 다시 시작하지 않는다). 올가미를 다 그린 순간 최신값을 읽는다.
+    val currentLassoKinds by rememberUpdatedState(pen.lassoKinds)
     val selectedElementContextMenuRequest = elementMenu.request
     val selectedElementMenuActions = elementMenu.actions
     val isSelectedElementActionEnabled = elementMenu.isActionEnabled
@@ -1062,6 +1064,8 @@ internal fun EditorCanvas(
             onSelectionDragActiveChanged = { selectionDragActive = it },
             shapeViewModel = shapeViewModel,
             elementControllers = elementControllers,
+            lassoController = session.lassoController,
+            lassoKindsProvider = { currentLassoKinds },
             // 이미지 배치 모드 결선 — provider 는 down 시점에 배치 모드 권위를 직접 읽고, 콜백은 호출
             //   시점의 편집 세대 LayoutEngine(currentLayoutEngine — rememberUpdatedState)을 넘긴다.
             //   pointerInput 은 콜백을 코루틴 시작 시점 값으로 잡으므로(key 재시작 전까지 같은 람다),

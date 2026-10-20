@@ -169,6 +169,13 @@ class LassoSelectionController(
         return applyOutcome(ownerPageId, elements)
     }
 
+    /**
+     * 아무것도 고르지 않은 올가미의 결과 — 묶음 선택과 단일 선택을 모두 푼다(탭 · 작은 올가미 · 페이지 밖에서 시작한 올가미).
+     */
+    fun selectNothing() {
+        clearEverySelection()
+    }
+
     /** 묶음 선택 · 메뉴 · 이동 미리보기를 모두 지운다 (단일 선택은 건드리지 않는다). */
     fun clear() {
         moveSession = null
@@ -276,12 +283,17 @@ class LassoSelectionController(
         _menuRequest.value = false
     }
 
-    private fun applyOutcome(ownerPageId: PageId, hits: List<PageElement>): LassoOutcome {
+    private fun clearEverySelection() {
         clear()
+        elementControllers.deselectAll()
+    }
+
+    private fun applyOutcome(ownerPageId: PageId, hits: List<PageElement>): LassoOutcome {
         if (hits.isEmpty()) {
-            elementControllers.deselectAll()
+            clearEverySelection()
             return LassoOutcome.None
         }
+        clear()
         val single = hits.singleOrNull()
         if (single != null && single !is StrokeElement) {
             elementControllers.select(single)?.requestContextMenu(single.id)

@@ -54,6 +54,12 @@ import com.starpiece.docunote.presentation.rendering.ViewportCalculator
 import io.mockk.mockk
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import com.starpiece.docunote.application.viewmodel.element.LassoSelectionController
+import com.starpiece.docunote.application.viewmodel.element.LassoKind
+import com.starpiece.docunote.domain.document.body.strokePointsOf
+import com.starpiece.docunote.domain.document.findPage
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 
 /**
  * 편집 캔버스([EditorCanvas]) 호스팅 테스트의 인자 생성기 — 프로덕션 시그니처는 묶음 인자 15개에 기본값이 `modifier` 하나뿐이라,
@@ -86,6 +92,7 @@ internal object EditorCanvasTestFixtures {
         shapeViewModel: ShapeViewModel? = null,
         imageViewModel: ImageViewModel? = null,
         elementControllers: ElementControllerSet? = null,
+        lassoController: LassoSelectionController? = null,
         layoutEngine: LayoutEngine? = null,
         shapeRenderer: ShapeRenderer? = null,
         imageRenderer: ImageRenderer? = null,
@@ -105,21 +112,31 @@ internal object EditorCanvasTestFixtures {
             imageIntake = FakeImageIntake(),
             imageLodEncoder = TestImageLodEncoder
         )
+        val controllers = elementControllers ?: ElementControllerSet(
+            shapeController = shapes.transformController,
+            imageController = images.transformController,
+            hitTestOverlay = { pageId, point, isCandidate ->
+                engine.hitTestOverlay(editor.document.value, pageId, point, isCandidate)
+            },
+            onSelectShape = { shapes.selectShape(it) },
+            onSelectImage = { images.selectImage(it) },
+            onDeselectShape = { shapes.deselectShape() },
+            onDeselectImage = { images.deselectImage() }
+        )
         return EditorCanvasSession(
             editorViewModel = editor,
             handwritingViewModel = handwritingViewModel ?: HandwritingViewModel(editor),
             shapeViewModel = shapes,
             imageViewModel = images,
-            elementControllers = elementControllers ?: ElementControllerSet(
-                shapeController = shapes.transformController,
-                imageController = images.transformController,
-                hitTestOverlay = { pageId, point, isCandidate ->
-                    engine.hitTestOverlay(editor.document.value, pageId, point, isCandidate)
+            elementControllers = controllers,
+            lassoController = lassoController ?: LassoSelectionController(
+                editorViewModel = editor,
+                elementControllers = controllers,
+                hitTestLasso = { pageId, lasso, isCandidate ->
+                    engine.hitTestLasso(editor.document.value, pageId, lasso, isCandidate, editor.bodies::strokePointsOf)
                 },
-                onSelectShape = { shapes.selectShape(it) },
-                onSelectImage = { images.selectImage(it) },
-                onDeselectShape = { shapes.deselectShape() },
-                onDeselectImage = { images.deselectImage() }
+                pageRect = { pageId -> editor.document.value.findPage(pageId)?.pageSettings?.pageSize?.toRectEMU() },
+                scope = CoroutineScope(Dispatchers.Unconfined)
             ),
             collaborators = EditorCanvasCollaborators(
                 renderingPipeline = renderingPipeline,
@@ -304,7 +321,7 @@ internal fun TestEditorCanvas(
         imeSessionActive = imeSessionActive,
         pageFlowAxis = pageFlowAxis,
         rotationSnapEnabled = true,
-        pen = CanvasPenState(fingerAsPenEnabled, penConfig, eraserTipConfig),
+        pen = CanvasPenState(fingerAsPenEnabled, penConfig, eraserTipConfig, LassoKind.entries.toSet()),
         elementMenu = ElementMenuBinding(
             request = selectedElementContextMenuRequest,
             actions = selectedElementMenuActions,

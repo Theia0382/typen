@@ -32,6 +32,7 @@ class SelectionLifecyclePolicyTest {
     private fun policy(initialCompletedDrawings: Long = 0L) = SelectionLifecyclePolicy(
         collapseTextSelection = { calls += "collapse" },
         deselectElements = { calls += "deselect" },
+        clearLassoSelection = { calls += "clearLasso" },
         switchToTextInput = { calls += "switchToText" },
         diagnostics = { "" },
         initialCompletedDrawings = initialCompletedDrawings,
@@ -95,6 +96,31 @@ class SelectionLifecyclePolicyTest {
         calls.clear()
         target.onInputMode(InputMode.TextInput)
         assertThat(calls).containsExactly("collapse")
+    }
+
+    @Test
+    fun `올가미 모드 진입은 단일 선택만 풀고 떠날 때는 묶음 선택과 단일 선택을 함께 푼다`() {
+        val target = policy()
+        target.onInputMode(InputMode.TextInput)
+        calls.clear()
+
+        target.onInputMode(InputMode.Lasso)
+        assertThat(calls).containsExactly("deselect", "collapse").inOrder()
+
+        calls.clear()
+        target.onInputMode(InputMode.TextInput)
+        assertThat(calls).containsExactly("clearLasso", "deselect", "collapse").inOrder()
+    }
+
+    @Test
+    fun `올가미 모드가 아닌 모드 사이 전환은 묶음 선택을 건드리지 않는다`() {
+        val target = policy()
+
+        target.onInputMode(InputMode.TextInput)
+        target.onInputMode(shapeDrawing)
+        target.onInputMode(InputMode.TextInput)
+
+        assertThat(calls).doesNotContain("clearLasso")
     }
 
     @Test

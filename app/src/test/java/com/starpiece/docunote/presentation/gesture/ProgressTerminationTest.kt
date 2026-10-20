@@ -28,6 +28,12 @@ class ProgressTerminationTest : BaseTest() {
     }
 
     @Test
+    fun `progress termination maps Lassoing to LassoCancel`() {
+        assertThat(ProgressTermination.actionsFor(GestureState.Lassoing))
+            .containsExactly(GestureAction.LassoCancel)
+    }
+
+    @Test
     fun `progress termination maps ElementManipulating to ElementCancel not ElementRelease`() {
         val actions = ProgressTermination.actionsFor(GestureState.ElementManipulating)
 

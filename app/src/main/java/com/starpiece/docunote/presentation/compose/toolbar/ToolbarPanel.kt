@@ -37,6 +37,7 @@ import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.application.viewstate.FormattingViewState
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
 import com.starpiece.docunote.presentation.logging.AndroidLogger
+import com.starpiece.docunote.application.viewmodel.element.LassoKind
 
 private const val TAG = "ToolbarPanel"
 
@@ -132,6 +133,9 @@ private val PageSizePresetSaver = Saver<PageSizePreset?, String>(
  * @param documentColorSnapshotProvider 색상 팔레트 스포이드용 효과 없는 문서 그림 provider —
  *   편집 화면이 편집 캔버스에서 받아 내린 것을 팔레트까지 그대로 관통한다. null 이면 팔레트에
  *   "스포이드" 항목이 뜨지 않는다
+ * @param lassoKinds DRAW 탭 올가미 종류 필터의 켜진 칸.
+ * @param onLassoToolSelected DRAW 탭 올가미 버튼.
+ * @param onLassoKindToggled DRAW 탭 올가미 종류 필터 칸 토글.
  * @param modifier Modifier
  *
  * @see com.starpiece.docunote.presentation.compose.screens.editor.EditorToolState InputMode State 소유자
@@ -179,6 +183,9 @@ fun ToolbarPanel(
     recentColors: List<Int> = emptyList(),
     onRecentColorUsed: (Int) -> Unit = {},
     documentColorSnapshotProvider: (suspend () -> DocumentColorSnapshot?)? = null,
+    lassoKinds: Set<LassoKind> = LassoKind.entries.toSet(),
+    onLassoToolSelected: () -> Unit = {},
+    onLassoKindToggled: (LassoKind) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var selectedTabIndex by rememberSaveable { mutableStateOf(0) }
@@ -265,6 +272,9 @@ fun ToolbarPanel(
                 recentColors = recentColors,
                 onRecentColorUsed = onRecentColorUsed,
                 documentColorSnapshotProvider = documentColorSnapshotProvider,
+                lassoKinds = lassoKinds,
+                onLassoToolSelected = onLassoToolSelected,
+                onLassoKindToggled = onLassoKindToggled,
                 modifier = Modifier.fillMaxWidth()
             )
             2 -> InsertTab(

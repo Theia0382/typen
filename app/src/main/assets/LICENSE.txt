@@ -616,11 +616,12 @@ Important Recommendations
 PART 2 — Bundled Icons
 ----------------------------------------------------------------
 
-This application includes two icon glyphs from Google's Material
+This application includes three icon glyphs from Google's Material
 Symbols, distributed under the Apache License, Version 2.0:
 
-   - ink_highlighter (Fill) — DRAW tab pen-type "형광펜" segment
-   - ink_eraser (Fill)      — DRAW tab pen-type "지우개" segment
+   - ink_highlighter (Fill)   — DRAW tab pen-type "형광펜" segment
+   - ink_eraser (Fill)        — DRAW tab pen-type "지우개" segment
+   - lasso_select (Outlined)  — DRAW tab tool "올가미" segment
 
    Copyright Google LLC
    Source: https://fonts.google.com/icons

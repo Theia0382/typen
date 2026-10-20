@@ -1,0 +1,324 @@
+package com.starpiece.docunote.presentation.compose.screens.layers
+
+import android.view.InputDevice
+import android.view.MotionEvent
+import android.view.View
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTouchInput
+import com.google.common.truth.Truth.assertThat
+import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.application.viewmodel.EditorViewModel
+import com.starpiece.docunote.application.viewmodel.HandwritingViewModel
+import com.starpiece.docunote.application.viewmodel.element.BundleMovePreview
+import com.starpiece.docunote.application.viewmodel.element.BundleSelection
+import com.starpiece.docunote.application.viewmodel.element.LassoKind
+import com.starpiece.docunote.application.viewmodel.element.LassoOutcome
+import com.starpiece.docunote.application.viewmodel.element.LassoSelectionController
+import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.DocumentId
+import com.starpiece.docunote.domain.document.model.ElementId
+import com.starpiece.docunote.domain.document.model.Page
+import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.document.model.PageMargins
+import com.starpiece.docunote.domain.document.model.PageSettings
+import com.starpiece.docunote.domain.document.model.PageSize
+import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.editor.Cursor
+import com.starpiece.docunote.domain.editor.Selection
+import com.starpiece.docunote.domain.handwriting.model.PenConfig
+import com.starpiece.docunote.domain.handwriting.model.PenType
+import com.starpiece.docunote.domain.layout.PageFlowAxis
+import com.starpiece.docunote.domain.layout.TransformState
+import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.presentation.input.InputMode
+import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.verify
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * 올가미 모드의 입력 라우팅 — 실 [EditorInputLayer] 를 600 × 1200 px 노드에 호스팅하고 올가미 controller 는 mock 이다.
+ *
+ * # 주입 경로
+ *
+ * 손가락은 Compose 테스트 주입기(`performTouchInput`), 스타일러스는 호스트 view 에 `TOOL_TYPE_STYLUS` [MotionEvent] 를 직접
+ * dispatch 한다(Compose 주입기는 도구 종류를 정할 수 없다). 문서는 A5 한 장(여백 0), dpi 72 — 1 px = 12,700 EMU.
+ *
+ * # 오라클
+ *
+ * | 입력 | 기대 |
+ * |---|---|
+ * | 스타일러스 (100,100) → (300,100) → (300,300) → (100,300) → 뗌 | `selectByLasso(page, [4 점], 필터)` 1 회 — 점은 누름 · 이동 3 점의 page-local EMU, 획 시작 0 |
+ * | 스타일러스 제자리 누름 · 뗌 | 작은 올가미 — `selectNothing` 1, `selectByLasso` 0 |
+ * | 손가락 빠른 tap | `selectNothing` 1, `selectByLasso` 0 |
+ * | 손가락 정지 hold (long-press 시간 + 50 ms) 뒤 끌고 뗌 | `onLassoLongPress(page, (3,175,000, 3,810,000))` 1, 고르기 · 해제 0 |
+ * | 두 손가락 (시작 창 안) | 경로를 거두고 고르지 않는다 — `selectByLasso` · `selectNothing` 0 |
+ * | 묶음 경계 위 손가락 끌기 (100,100) → (150,100) → (200,100) | `beginMove` 1, `moveBy(1,270,000, 0)` 1, `finishMove` 1, 고르기 0 |
+ * | 묶음 경계 위 손가락 tap | `requestMenu` 1, 이동 0 |
+ * | 묶음 경계 위 스타일러스 (대조) | 올가미 — 작은 올가미 `selectNothing` 1, 이동 0 |
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(manifest = Config.NONE, qualifiers = "w1000dp-h1600dp")
+class LassoRoutingTest : BaseTest() {
+
+    @get:Rule
+    val composeTestRule = createComposeRule()
+
+    private val dpi = 72f
+    private val nodeWidthPx = 600f
+    private val nodeHeightPx = 1200f
+    private val tag = "inputLayer"
+    private val kinds = setOf(LassoKind.HANDWRITING, LassoKind.SHAPE)
+    private lateinit var hostView: View
+    private var longPressMillis = 0L
+    private val longPresses = mutableListOf<Pair<PageId, PointEMU>>()
+
+    private class Fixture(val pageId: PageId, val lasso: LassoSelectionController, val hw: HandwritingViewModel)
+
+    @Test
+    fun `스타일러스 올가미는 손 뗄 때 누름과 이동 점으로 고른다`() {
+        val f = host()
+
+        stylus(listOf(100f to 100f, 300f to 100f, 300f to 300f, 100f to 300f))
+
+        verify(exactly = 1) {
+            f.lasso.selectByLasso(
+                f.pageId,
+                listOf(
+                    PointEMU(1_270_000L, 1_270_000L),
+                    PointEMU(3_810_000L, 1_270_000L),
+                    PointEMU(3_810_000L, 3_810_000L),
+                    PointEMU(1_270_000L, 3_810_000L)
+                ),
+                kinds
+            )
+        }
+        verify(exactly = 0) { f.lasso.selectNothing() }
+        verify(atLeast = 1) { f.lasso.updateLassoPath(match { it != null }) }
+        verify(atLeast = 1) { f.lasso.updateLassoPath(null) }
+        verify(exactly = 0) { f.hw.startLiveStroke(any(), any()) }
+    }
+
+    @Test
+    fun `스타일러스 제자리 누름은 작은 올가미라 선택을 푼다`() {
+        val f = host()
+
+        stylus(listOf(100f to 100f))
+
+        verify(exactly = 1) { f.lasso.selectNothing() }
+        verify(exactly = 0) { f.lasso.selectByLasso(any(), any(), any()) }
+    }
+
+    @Test
+    fun `손가락 빠른 tap 은 선택을 푼다`() {
+        val f = host()
+
+        composeTestRule.onNodeWithTag(tag).performTouchInput {
+            down(0, Offset(250f, 300f))
+            up(0)
+        }
+        composeTestRule.waitForIdle()
+
+        verify(exactly = 1) { f.lasso.selectNothing() }
+        verify(exactly = 0) { f.lasso.selectByLasso(any(), any(), any()) }
+        verify(exactly = 0) { f.hw.startLiveStroke(any(), any()) }
+    }
+
+    @Test
+    fun `손가락 정지 hold 는 붙여넣기 메뉴를 요청하고 남은 끌기를 흡수한다`() {
+        val f = host()
+
+        composeTestRule.onNodeWithTag(tag).performTouchInput { down(0, Offset(250f, 300f)) }
+        composeTestRule.mainClock.advanceTimeBy(longPressMillis + 50L)
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag(tag).performTouchInput {
+            moveTo(0, Offset(400f, 500f))
+            up(0)
+        }
+        composeTestRule.waitForIdle()
+
+        assertThat(longPresses).containsExactly(f.pageId to PointEMU(3_175_000L, 3_810_000L))
+        verify(atLeast = 1) { f.lasso.updateLassoPath(null) }
+        verify(exactly = 0) { f.lasso.selectByLasso(any(), any(), any()) }
+        verify(exactly = 0) { f.lasso.selectNothing() }
+    }
+
+    @Test
+    fun `두 번째 손가락이 시작 창 안에 오면 올가미를 거두고 고르지 않는다`() {
+        val f = host()
+
+        composeTestRule.onNodeWithTag(tag).performTouchInput {
+            down(0, Offset(250f, 300f))
+            down(1, Offset(350f, 300f))
+            moveTo(0, Offset(230f, 300f))
+            moveTo(1, Offset(380f, 300f))
+            up(1)
+            up(0)
+        }
+        composeTestRule.waitForIdle()
+
+        verify(atLeast = 1) { f.lasso.updateLassoPath(null) }
+        verify(exactly = 0) { f.lasso.selectByLasso(any(), any(), any()) }
+        verify(exactly = 0) { f.lasso.selectNothing() }
+    }
+
+    @Test
+    fun `묶음 경계 위 손가락 끌기는 묶음을 옮긴다`() {
+        val f = host(bundleOwnerHit = true)
+
+        composeTestRule.onNodeWithTag(tag).performTouchInput {
+            down(0, Offset(100f, 100f))
+            moveTo(0, Offset(150f, 100f))
+            moveTo(0, Offset(200f, 100f))
+            up(0)
+        }
+        composeTestRule.waitForIdle()
+
+        verify(exactly = 1) { f.lasso.beginMove() }
+        verify(exactly = 1) { f.lasso.moveBy(1_270_000L, 0L) }
+        verify(exactly = 1) { f.lasso.finishMove() }
+        verify(exactly = 0) { f.lasso.cancelMove() }
+        verify(exactly = 0) { f.lasso.selectByLasso(any(), any(), any()) }
+        verify(exactly = 0) { f.lasso.selectNothing() }
+    }
+
+    @Test
+    fun `묶음 경계 위 손가락 tap 은 메뉴를 다시 띄운다`() {
+        val f = host(bundleOwnerHit = true)
+
+        composeTestRule.onNodeWithTag(tag).performTouchInput {
+            down(0, Offset(100f, 100f))
+            up(0)
+        }
+        composeTestRule.waitForIdle()
+
+        verify(exactly = 1) { f.lasso.requestMenu() }
+        verify(exactly = 0) { f.lasso.beginMove() }
+        verify(exactly = 0) { f.lasso.selectNothing() }
+    }
+
+    @Test
+    fun `대조 - 묶음 경계 위 스타일러스는 올가미다`() {
+        val f = host(bundleOwnerHit = true)
+
+        stylus(listOf(100f to 100f))
+
+        verify(exactly = 1) { f.lasso.selectNothing() }
+        verify(exactly = 0) { f.lasso.beginMove() }
+        verify(exactly = 0) { f.lasso.requestMenu() }
+    }
+
+    // ========================================================================
+    // helpers
+    // ========================================================================
+
+    private var nextDownTime = 1_000L
+
+    /** 스타일러스로 [points] 첫 점 누름 → 나머지 점 이동 → 마지막 점에서 뗌. */
+    private fun stylus(points: List<Pair<Float, Float>>) {
+        val downTime = nextDownTime
+        nextDownTime += 1_000L
+        var t = downTime + 16L
+        val (x0, y0) = points.first()
+        dispatch(MotionEvent.ACTION_DOWN, downTime, t, x0, y0)
+        for ((x, y) in points.drop(1)) {
+            t += 16L
+            dispatch(MotionEvent.ACTION_MOVE, downTime, t, x, y)
+        }
+        val (xl, yl) = points.last()
+        dispatch(MotionEvent.ACTION_UP, downTime, t + 16L, xl, yl)
+    }
+
+    private fun dispatch(action: Int, downTime: Long, eventTime: Long, x: Float, y: Float) {
+        val properties = MotionEvent.PointerProperties().apply {
+            id = 0
+            toolType = MotionEvent.TOOL_TYPE_STYLUS
+        }
+        val coords = MotionEvent.PointerCoords().apply {
+            this.x = x
+            this.y = y
+            pressure = 0.5f
+            size = 1f
+        }
+        val event = MotionEvent.obtain(
+            downTime, eventTime, action, 1, arrayOf(properties), arrayOf(coords),
+            0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_STYLUS, 0
+        )
+        composeTestRule.runOnUiThread { hostView.dispatchTouchEvent(event) }
+        event.recycle()
+        composeTestRule.waitForIdle()
+    }
+
+    /**
+     * @param bundleOwnerHit true 면 첫 페이지 소유 묶음이 선택돼 있고 어디를 눌러도 그 경계 안이다.
+     */
+    private fun host(bundleOwnerHit: Boolean = false): Fixture {
+        val base = Document.createEmpty().pages.first() as PermanentPage
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = PageSettings(
+                pageSize = PageSize.A5,
+                margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+            ),
+            overlays = emptyList(),
+            flow = base.flow,
+            ephemeralPageIds = emptyList()
+        )
+        val document = Document(id = DocumentId.generate(), pages = listOf<Page>(page), metadata = null)
+        val editorViewModel = mockk<EditorViewModel>(relaxed = true)
+        every { editorViewModel.selection } returns
+            MutableStateFlow(Selection.collapsed(Cursor(page.flow.paragraphs.first().id, 0))).asStateFlow()
+        every { editorViewModel.document } returns MutableStateFlow(document).asStateFlow()
+        val hw = mockk<HandwritingViewModel>(relaxed = true)
+        val lasso = mockk<LassoSelectionController>(relaxed = true)
+        val selection = if (bundleOwnerHit) BundleSelection(page.id, listOf(ElementId("a"), ElementId("b"))) else null
+        every { lasso.selection } returns MutableStateFlow(selection).asStateFlow()
+        every { lasso.movePreview } returns MutableStateFlow<BundleMovePreview?>(null).asStateFlow()
+        every { lasso.contains(any(), any()) } returns bundleOwnerHit
+        every { lasso.selectByLasso(any(), any(), any()) } returns LassoOutcome.None
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
+        composeTestRule.setContent {
+            hostView = LocalView.current
+            longPressMillis = LocalViewConfiguration.current.longPressTimeoutMillis
+            val density = LocalDensity.current
+            Box(Modifier.size(with(density) { nodeWidthPx.toDp() }, with(density) { nodeHeightPx.toDp() })) {
+                EditorInputLayer(
+                    documentProvider = { document },
+                    inputMode = InputMode.Lasso,
+                    fingerAsPenEnabled = false,
+                    penConfig = PenConfig(penType = PenType.PEN),
+                    eraserTipConfig = PenConfig(penType = PenType.ERASER),
+                    rotationSnapEnabled = true,
+                    handwritingViewModel = hw,
+                    editorViewModel = editorViewModel,
+                    inputCoordinateResolver = viewportManager,
+                    transformStateProvider = { TransformState.IDENTITY },
+                    dpi = dpi,
+                    tickClock = { composeTestRule.mainClock.currentTime },
+                    lassoController = lasso,
+                    lassoKindsProvider = { kinds },
+                    onLassoLongPress = { pageId, point -> longPresses += pageId to point },
+                    modifier = Modifier.testTag(tag)
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        return Fixture(page.id, lasso, hw)
+    }
+}

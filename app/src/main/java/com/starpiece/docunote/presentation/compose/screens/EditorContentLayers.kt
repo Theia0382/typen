@@ -504,6 +504,10 @@ internal fun EditorContentLayers(
                 // 시각 Layer 영역 비어있음 — ShapeLayer 는 inner `when` 블록 직후 sub-Box
                 //   sibling always-on placement (StateFlow non-null 시 자연 시각화).
             }
+            is InputMode.Lasso -> {
+                // 시각 Layer 영역 비어있음 — 올가미 모드에는 텍스트 caret · 선택 하이라이트가 없다(한 손가락은 올가미).
+                //   올가미 경로 · 묶음 선택 층은 inner `when` 블록 직후 sibling 으로 둔다.
+            }
         }
 
         // ============================================================================

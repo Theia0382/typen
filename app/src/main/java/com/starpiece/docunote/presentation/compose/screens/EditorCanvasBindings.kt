@@ -31,6 +31,8 @@ import com.starpiece.docunote.presentation.rendering.InputCoordinateResolver
 import com.starpiece.docunote.presentation.rendering.RenderingPipeline
 import com.starpiece.docunote.presentation.rendering.ShapeRenderer
 import com.starpiece.docunote.presentation.rendering.ViewportCalculator
+import com.starpiece.docunote.application.viewmodel.element.LassoSelectionController
+import com.starpiece.docunote.application.viewmodel.element.LassoKind
 
 // 편집 캔버스([EditorCanvas])의 인자 묶음. 묶음은 equals 를 정의하지 않는다(참조 동일성) — 호출자(편집 화면 본문)가
 //   `remember` 로 만들고, 키는 묶음이 담는 composition 값 전부다. 키가 빠지면 묶음 안 람다가 옛 값에 고착된다.
@@ -68,6 +70,7 @@ internal class EditorCanvasCollaborators(
  * @property shapeViewModel 도형 그리기 · 선택 · 조작.
  * @property imageViewModel 이미지 선택 · 조작 · 배치.
  * @property elementControllers 도형 · 이미지 조작 입력의 단일 진입점.
+ * @property lassoController 올가미 묶음 선택 · 이동 · 진행 중 경로.
  * @property collaborators 렌더 · 산출 협력자.
  */
 @Immutable
@@ -77,6 +80,7 @@ internal class EditorCanvasSession(
     val shapeViewModel: ShapeViewModel,
     val imageViewModel: ImageViewModel,
     val elementControllers: ElementControllerSet,
+    val lassoController: LassoSelectionController,
     val collaborators: EditorCanvasCollaborators,
 )
 
@@ -86,12 +90,14 @@ internal class EditorCanvasSession(
  * @property fingerAsPenEnabled 손가락 펜 켬.
  * @property penConfig 지금 고른 펜 설정 — 획 입력 · 잉크 미리보기.
  * @property eraserTipConfig 지우개 입력(스타일러스 지우개 끝 · 측면 버튼)의 설정.
+ * @property lassoKinds 올가미 종류 필터 — 올가미를 다 그린 순간 읽는다.
  */
 @Immutable
 internal class CanvasPenState(
     val fingerAsPenEnabled: Boolean,
     val penConfig: PenConfig,
     val eraserTipConfig: PenConfig,
+    val lassoKinds: Set<LassoKind>,
 )
 
 /**

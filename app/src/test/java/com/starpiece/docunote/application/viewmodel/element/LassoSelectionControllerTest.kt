@@ -153,6 +153,23 @@ class LassoSelectionControllerTest : BaseTest() {
     }
 
     @Test
+    fun `select nothing clears both the bundle and the single selection`() {
+        val s1 = stroke("s1", 10_000L to 10_000L, 20_000L to 20_000L)
+        val box = EditorEngineFixtures.newShapeOverlay(elementId = ElementId("box"))
+        build(listOf(s1, box))
+        lasso.selectByLasso(pageA, square(9_000L, 9_000L, 16_000L, 16_000L), all)
+        assertThat(lasso.selection.value).isNotNull()
+
+        lasso.selectNothing()
+        assertThat(lasso.selection.value).isNull()
+        assertThat(lasso.menuRequest.value).isFalse()
+
+        shapeViewModel.selectShape(ElementId("box"))
+        lasso.selectNothing()
+        assertThat(shapeViewModel.transformController.selectedId.value).isNull()
+    }
+
+    @Test
     fun `a single shape is handed to the single selection with its menu`() {
         val box = EditorEngineFixtures.newShapeOverlay(elementId = ElementId("box"))
         build(listOf(box))
