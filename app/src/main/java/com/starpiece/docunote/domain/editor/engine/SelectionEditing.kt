@@ -22,7 +22,8 @@ import com.starpiece.docunote.domain.editor.PageTextSelection
 import com.starpiece.docunote.domain.editor.SELECT_WORD_AT_UNRESOLVABLE_REASON
 import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.editor.SelectionEdge
-import com.starpiece.docunote.domain.editor.SelectionText
+import com.starpiece.docunote.domain.editor.SelectionFragment
+import com.starpiece.docunote.domain.editor.fragment.FlowFragment
 import com.starpiece.docunote.domain.editor.TextBoundaryResolver
 import com.starpiece.docunote.domain.editor.TextUnitRange
 import com.starpiece.docunote.domain.editor.TextSelectionUnit
@@ -446,14 +447,14 @@ internal class SelectionEditing(
             ?: false
 
     /**
-     * editor Spec §24.2 / §13.1 — selection 범위의 plain text 추출.
+     * editor Spec §24.2 / §13.1 — selection 범위의 흐름 조각 추출.
      *
-     * collapsed 면 즉시 `""`. 아니면 [orderSelectionByDocumentPosition] 으로 anchor/focus 를
-     * Document 순서로 정렬한 후 [SelectionText.extract] 순수 함수에 위임한다.
+     * collapsed 면 즉시 null. 아니면 [orderSelectionByDocumentPosition] 으로 anchor/focus 를
+     * Document 순서로 정렬한 후 [SelectionFragment.extract] 순수 함수에 위임한다.
      */
-    fun extractSelectedText(document: Document, selection: Selection): String {
-        if (selection.isCollapsed) return ""
+    fun extractSelectedFragment(document: Document, selection: Selection): FlowFragment? {
+        if (selection.isCollapsed) return null
         val ordered = orderSelectionByDocumentPosition(document, selection)
-        return SelectionText.extract(document, ordered.start, ordered.end)
+        return SelectionFragment.extract(document, ordered.start, ordered.end)
     }
 }

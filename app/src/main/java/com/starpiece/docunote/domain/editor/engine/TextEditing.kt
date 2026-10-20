@@ -23,6 +23,9 @@ import com.starpiece.docunote.domain.editor.INSERT_TEXT_EMPTY_REASON
 import com.starpiece.docunote.domain.editor.REMOVE_FORMULA_NOT_FORMULA_REASON
 import com.starpiece.docunote.domain.editor.REPLACE_FORMULA_NOT_FORMULA_REASON
 import com.starpiece.docunote.domain.editor.Selection
+import com.starpiece.docunote.domain.editor.fragment.FlowFragment
+import com.starpiece.docunote.domain.editor.fragment.FragmentParagraph
+import com.starpiece.docunote.domain.editor.fragment.FragmentPiece
 import com.starpiece.docunote.domain.formula.FormulaDisplay
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.model.CursorAffinity
@@ -213,17 +216,21 @@ internal class TextEditing(
      * [cursor] 가 블록 수식 문단 안이면, 그 문단 앞(수식 앞 — offset 0) · 뒤(수식 뒤 — offset 1)에 빈 새 문단을 넣은 문서와
      * 그 새 문단 머리 커서를 돌려준다 — 블록 수식 문단에는 수식만 둔다(I-PA4 · editor Spec §36).
      *
-     * 새 문단은 carrier 하나(서식 = 블록 수식 Run 의 서식 — 승계 기준 F)이고, 문단 서식은 이웃 서식
+     * 새 문단은 carrier 하나(서식 = [carrierFormat], 없으면 블록 수식 Run 의 서식 — 승계 기준 F)이고, 문단 서식은 이웃 서식
      * ([BlockFormulaParagraphs.neighborFormat])이다. reflow 는 하지 않는다 — 이어서 넣는 쪽이 한다. 블록 수식 문단이 아니거나
      * 커서 문단을 찾지 못하면 null.
      */
-    private fun routeOutOfBlockFormula(document: Document, cursor: Cursor): Pair<Document, Cursor>? {
+    private fun routeOutOfBlockFormula(
+        document: Document,
+        cursor: Cursor,
+        carrierFormat: TextFormat? = null
+    ): Pair<Document, Cursor>? {
         val (ownerPermanentPage, paragraphIndex) = document.findOwningPermanentPage(cursor.paragraphId) ?: return null
         val block = ownerPermanentPage.flow.paragraphs[paragraphIndex]
         if (!block.isBlockFormula()) return null
 
         val insertIndex = if (cursor.charOffset == 0) paragraphIndex else paragraphIndex + 1
-        val carrier = Run(id = RunId.generate(), text = "", format = block.runs.single().format, formula = null)
+        val carrier = Run(id = RunId.generate(), text = "", format = carrierFormat ?: block.runs.single().format, formula = null)
         val paragraphs = ownerPermanentPage.flow.paragraphs.toMutableList().apply {
             add(insertIndex, Paragraph(id = ParagraphId.generate(), format = block.format, runs = listOf(carrier)))
         }
@@ -306,6 +313,117 @@ internal class TextEditing(
             selection = Selection.collapsed(newCursor),
             outcome = ExecutionOutcome.Success
         )
+    }
+
+    /**
+     * 커서 자리에 흐름 조각을 넣는다 — [EditorCommand.InsertFragment] (editor Spec §37).
+     *
+     * 결과 문단 배치는 "조각 문단마다 한 줄인 평문 붙여넣기" 와 같고, 블록 수식 문단은 언제나 혼자 한 문단이다. 텍스트 조각은
+     * 모두 [textFormat] ?: 접합점 착지 서식 하나로 넣는다 — 붙여 넣은 수식 뒤 텍스트가 그 수식 Run 서식을 잇는 착지 규칙
+     * ([ParagraphRunEdits.insert] 의 수식 착지)에 끌려가지 않게 한다. 수식은 조각에 실린 자기 서식이다(ADR-0294). 명령은
+     * 조판하지 않는다(ADR-0282).
+     *
+     * 단계 합성으로 실행한다 — 텍스트는 [insertText], 인라인 수식은 [insertInlineFormula], 줄 사이는 [insertParagraphBreak],
+     * 블록은 [insertBlockFormula]. 블록과 이웃 줄의 경계는 이렇게 잇는다:
+     * - 첫 조각 문단이 블록: 커서 자리에 [insertBlockFormula] 규칙대로 넣는다 — 커서 왼쪽 · 오른쪽 중 빈 쪽은 남기지 않는다
+     * - 줄 → 블록: 그 줄을 끝내는 문단 나눔 뒤, 나뉜 오른쪽 문단 머리에 블록을 넣는다(오른쪽이 비면 그 문단이 블록이 된다)
+     * - 블록 → 블록: 앞 블록 뒤에 넣는다
+     * - 블록 → 줄: 블록이 나눈 오른쪽 문단(넣는 자리 뒤 텍스트)이 있으면 그 머리에서 잇고, 없으면 블록 뒤에 빈 새 문단(carrier
+     *   서식 = 텍스트 서식)을 두고 잇는다
+     *
+     * 단계마다 reflow 한다([insertTextWithLineBreaks] 와 같다). 조각이 빈 줄 하나뿐이면 문서를 바꾸지 않는 NoOp 이다.
+     *
+     * @param textFormat 텍스트 조각의 서식 — 대기 서식 소비분 또는 선택 대체의 지우기 전 범위 첫 글자 서식. null 이면 접합점 착지 서식
+     */
+    fun insertFragment(
+        document: Document,
+        cursor: Cursor,
+        fragment: FlowFragment,
+        textFormat: TextFormat?
+    ): EditorResult {
+        val paragraphs = fragment.paragraphs
+        val only = paragraphs.singleOrNull()
+        if (only is FragmentParagraph.Inline && only.pieces.isEmpty()) {
+            return noOpResult(document, cursor, Selection.collapsed(cursor), INSERT_FRAGMENT_EMPTY_REASON)
+        }
+
+        val (startDocument, startCursor) = routeOutOfBlockFormula(document, cursor) ?: (document to cursor)
+        val (ownerPermanentPage, paragraphIndex) = startDocument.findOwningPermanentPage(startCursor.paragraphId)
+            ?: return degradeCursorUnresolvable(
+                logger = logger,
+                document = document,
+                cursor = cursor,
+                selection = Selection.collapsed(cursor),
+                unresolvedParagraphId = cursor.paragraphId,
+                commandName = "InsertFragment"
+            )
+        val landingFormat = ownerPermanentPage.flow.paragraphs[paragraphIndex].findRunAtOffset(startCursor.charOffset)?.format
+        val format = textFormat ?: landingFormat ?: TextFormat.DOCUMENT_DEFAULT
+
+        var result = EditorResult(startDocument, startCursor, Selection.collapsed(startCursor), ExecutionOutcome.Success)
+        // 직전 블록이 넣는 자리 뒤 텍스트를 블록 바로 다음 문단으로 남겼는가 — 블록 → 줄 경계가 그 문단 머리에서 잇는다.
+        var blockLeftRight = false
+        paragraphs.forEachIndexed { index, paragraph ->
+            val previous = paragraphs.getOrNull(index - 1)
+            when (paragraph) {
+                is FragmentParagraph.Inline -> {
+                    when (previous) {
+                        is FragmentParagraph.Inline -> result = insertParagraphBreak(result.document, result.cursor, seedFormat = format)
+                        is FragmentParagraph.BlockFormula -> result = stepOutOfBlock(result, blockLeftRight, format)
+                        null -> Unit
+                    }
+                    paragraph.pieces.forEach { piece ->
+                        result = when (piece) {
+                            is FragmentPiece.Text -> insertText(result.document, result.cursor, piece.text, format)
+                            is FragmentPiece.Formula ->
+                                insertInlineFormula(result.document, result.cursor, piece.formula, piece.format)
+                        }
+                    }
+                }
+                is FragmentParagraph.BlockFormula -> {
+                    if (previous is FragmentParagraph.Inline) {
+                        result = insertParagraphBreak(result.document, result.cursor, seedFormat = format)
+                    }
+                    blockLeftRight = leavesRightText(result.document, result.cursor)
+                    result = insertBlockFormula(result.document, result.cursor, paragraph.formula, paragraph.format)
+                }
+            }
+        }
+        return result.copy(selection = Selection.collapsed(result.cursor), outcome = ExecutionOutcome.Success)
+    }
+
+    /**
+     * [cursor] 자리에 블록을 넣으면 커서 뒤 텍스트가 블록 바로 다음 문단으로 남는가 — 커서 문단이 블록 수식 문단이 아니고 커서가
+     * 문단 끝 앞이다([insertBlockFormula] 의 `c == 0` · 가운데 갈래).
+     */
+    private fun leavesRightText(document: Document, cursor: Cursor): Boolean {
+        val (ownerPermanentPage, paragraphIndex) = document.findOwningPermanentPage(cursor.paragraphId) ?: return false
+        val paragraph = ownerPermanentPage.flow.paragraphs[paragraphIndex]
+        return !paragraph.isBlockFormula() && cursor.charOffset < paragraph.textLength()
+    }
+
+    /**
+     * 블록 수식 문단 offset 1 의 [current] 에서 다음 줄을 이을 자리로 — [blockLeftRight] 면 블록 바로 다음 문단 머리, 아니면 블록
+     * 뒤에 빈 새 문단(carrier 서식 [carrierFormat])을 두고 그 머리. 새 문단은 이어서 넣을 것이 없어도 결과에 남으므로 여기서
+     * reflow 한다.
+     */
+    private fun stepOutOfBlock(current: EditorResult, blockLeftRight: Boolean, carrierFormat: TextFormat): EditorResult {
+        val document = current.document
+        if (blockLeftRight) {
+            val (ownerPermanentPage, paragraphIndex) = document.findOwningPermanentPage(current.cursor.paragraphId)
+                ?: return current
+            val next = ownerPermanentPage.flow.paragraphs.getOrNull(paragraphIndex + 1) ?: return current
+            val nextCursor = Cursor(next.id, 0)
+            return current.copy(cursor = nextCursor, selection = Selection.collapsed(nextCursor))
+        }
+        val (routedDocument, routedCursor) = routeOutOfBlockFormula(document, current.cursor, carrierFormat) ?: return current
+        val ownerPermanentPage = routedDocument.findOwningPermanentPage(routedCursor.paragraphId)?.first ?: return current
+        val reflowedDocument = layoutEngine().applyTextFlowChange(
+            document = routedDocument,
+            changedPermanentPageIds = setOf(ownerPermanentPage.id),
+            invalidatedParagraphIds = setOf(routedCursor.paragraphId)
+        )
+        return EditorResult(reflowedDocument, routedCursor, Selection.collapsed(routedCursor), ExecutionOutcome.Success)
     }
 
     /**
@@ -935,3 +1053,6 @@ internal class TextEditing(
         )
     }
 }
+
+/** [TextEditing.insertFragment] 가 빈 줄 하나뿐인 조각에 싣는 NoOp 사유. */
+private const val INSERT_FRAGMENT_EMPTY_REASON = "InsertFragment with a single empty line"

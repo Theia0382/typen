@@ -166,10 +166,10 @@ class EditorEngineImplComposingGroupTest {
                 command: EditorCommand
             ): EditorResult = throw NotImplementedError("Not used in this test")
 
-            override fun extractSelectedText(
+            override fun extractSelectedFragment(
                 document: com.starpiece.docunote.domain.document.model.Document,
                 selection: Selection
-            ) = ""
+            ): com.starpiece.docunote.domain.editor.fragment.FlowFragment? = null
 
             override fun rebindLayoutEngine(
                 layoutEngine: com.starpiece.docunote.domain.layout.LayoutEngine

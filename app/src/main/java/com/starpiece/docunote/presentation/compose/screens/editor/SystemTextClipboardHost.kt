@@ -20,7 +20,7 @@ import com.starpiece.docunote.presentation.util.normalizeClipboardLineBreaks
  * 앱 진입 Activity 가 인스턴스를 만들어 합성 루트에서 [LocalTextClipboardHost] 로 provide 한다. 편집 화면은 이
  * 지역값만 읽는다 — 화면은 Activity 타입도 이 클래스도 알지 않는다(ADR-0074).
  *
- * Copy/Cut 은 [EditorViewModel.selectedText] (domain 순수 추출)로 얻은 텍스트를 [clipboardWriter] 로 시스템
+ * Copy/Cut 은 [EditorViewModel.selectedFragment] (domain 순수 추출)로 얻은 조각의 평문을 [clipboardWriter] 로 시스템
  * 클립보드에 쓴다. Cut/Delete 는 [EditorCommand.DeleteSelection] 을 dispatch 해 선택 범위를 삭제한다
  * (editor Spec §4.2.4 — 단일 transaction, reflow 포함). Paste 는 클립보드 개행을 [normalizeClipboardLineBreaks] 로 도메인
  * 개행(`\n` 단일)으로 정규화한 뒤 [EditorCommand.InsertText] 로 dispatch 한다.
@@ -69,7 +69,7 @@ internal class SystemTextClipboardHost(private val context: Context) : TextClipb
      * 내용은 그대로 유지되므로 수용한다.
      */
     override fun cut(editorViewModel: EditorViewModel) {
-        val text = editorViewModel.selectedText()
+        val text = editorViewModel.selectedFragment()?.plainText().orEmpty()
         if (text.isEmpty()) return
         if (!clipboardWriter.write(text)) return
         editorViewModel.dispatch(EditorCommand.DeleteSelection)
@@ -82,13 +82,13 @@ internal class SystemTextClipboardHost(private val context: Context) : TextClipb
     }
 
     /**
-     * Copy — [EditorViewModel.selectedText] 로 추출한 선택 텍스트를 시스템 클립보드에 쓴다.
+     * Copy — [EditorViewModel.selectedFragment] 로 추출한 선택 조각의 평문을 시스템 클립보드에 쓴다.
      *
      * 빈 문자열(선택 없음/collapsed)이면 클립보드를 건드리지 않는다. Android 13(API 33, TIRAMISU) 이상은 시스템이
      * 자체 복사 확인 UI 를 표시하므로 앱 Toast 를 생략해 이중 안내를 피한다.
      */
     override fun copy(editorViewModel: EditorViewModel) {
-        val text = editorViewModel.selectedText()
+        val text = editorViewModel.selectedFragment()?.plainText().orEmpty()
         if (text.isEmpty()) return
         if (!clipboardWriter.write(text)) return
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {

@@ -9,6 +9,9 @@ import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.domain.editor.EditorCommand
+import com.starpiece.docunote.domain.editor.fragment.FlowFragment
+import com.starpiece.docunote.domain.editor.fragment.FragmentParagraph
+import com.starpiece.docunote.domain.editor.fragment.FragmentPiece
 import com.starpiece.docunote.presentation.view.MainActivity
 import io.mockk.every
 import io.mockk.mockk
@@ -37,6 +40,10 @@ class SystemTextClipboardHostTest : BaseTest() {
 
     private fun clipboardManager(): ClipboardManager =
         ApplicationProvider.getApplicationContext<Context>().getSystemService(ClipboardManager::class.java)
+
+    /** 텍스트 한 줄짜리 선택 조각 — 평문이 [text] 그대로다. */
+    private fun textFragment(text: String): FlowFragment =
+        FlowFragment(listOf(FragmentParagraph.Inline(listOf(FragmentPiece.Text(text)))))
 
     /** URI 클립 fixture — `content://` 고정(`file://` 는 API≥24 `prepareToLeaveProcess` 의 StrictMode 경로를 탄다). */
     private fun rawUriClipData(): ClipData =
@@ -78,7 +85,7 @@ class SystemTextClipboardHostTest : BaseTest() {
     fun `copy does not touch clipboard when selection is collapsed`() {
         val host = newHost()
         val editorViewModel = mockk<EditorViewModel>()
-        every { editorViewModel.selectedText() } returns ""
+        every { editorViewModel.selectedFragment() } returns null
 
         host.copy(editorViewModel)
 
@@ -86,17 +93,17 @@ class SystemTextClipboardHostTest : BaseTest() {
     }
 
     @Test
-    fun `copy writes selectedText to clipboard when selection is non-collapsed`() {
+    fun `copy writes selected fragment plain text to clipboard when selection is non-collapsed`() {
         val host = newHost()
         val editorViewModel = mockk<EditorViewModel>()
-        every { editorViewModel.selectedText() } returns "선택된 텍스트"
+        every { editorViewModel.selectedFragment() } returns textFragment("선택된 텍스트")
 
         host.copy(editorViewModel)
 
         val clip = clipboardManager().primaryClip
         assertThat(clip).isNotNull()
         assertThat(clip!!.getItemAt(0).text.toString()).isEqualTo("선택된 텍스트")
-        verify(exactly = 1) { editorViewModel.selectedText() }
+        verify(exactly = 1) { editorViewModel.selectedFragment() }
         verify(exactly = 0) { editorViewModel.dispatch(any()) }
         // API 33(TIRAMISU)+ 는 시스템이 자체 복사 확인 UI 를 표시하므로 앱 Toast 를 생략한다.
         assertThat(ShadowToast.shownToastCount()).isEqualTo(0)
@@ -106,7 +113,7 @@ class SystemTextClipboardHostTest : BaseTest() {
     fun `copy shows no toast and leaves the clipboard untouched when the write fails`() {
         val host = newHost()
         val editorViewModel = mockk<EditorViewModel>()
-        every { editorViewModel.selectedText() } returns "선택된 텍스트"
+        every { editorViewModel.selectedFragment() } returns textFragment("선택된 텍스트")
         host.clipboardWriter = SystemTextClipboardHost.PlainTextClipboardWriter { false }
 
         host.copy(editorViewModel)
@@ -166,7 +173,7 @@ class SystemTextClipboardHostTest : BaseTest() {
     fun `cut writes selection then dispatches DeleteSelection in order`() {
         val host = newHost()
         val editorViewModel = mockk<EditorViewModel>(relaxed = true)
-        every { editorViewModel.selectedText() } returns "선택된 텍스트"
+        every { editorViewModel.selectedFragment() } returns textFragment("선택된 텍스트")
         // 실제 클립보드 쓰기 시점과 dispatch 시점을 하나의 리터럴 순서열에 기록한다 — write 를
         // dispatch 뒤로 옮긴 변형은 이 순서열의 순서가 뒤바뀌어 실패한다(editor Spec §24.4 원자성).
         val order = mutableListOf<String>()
@@ -184,7 +191,7 @@ class SystemTextClipboardHostTest : BaseTest() {
         assertThat(clip).isNotNull()
         assertThat(clip!!.getItemAt(0).text.toString()).isEqualTo("선택된 텍스트")
         verify(exactly = 1) { editorViewModel.dispatch(EditorCommand.DeleteSelection) }
-        // API 33(TIRAMISU)+ 는 잘라내기 Toast 를 생략한다 — `copy writes selectedText to clipboard
+        // API 33(TIRAMISU)+ 는 잘라내기 Toast 를 생략한다 — `copy writes selected fragment plain text to clipboard
         // when selection is non-collapsed` · `delete dispatches DeleteSelection without toast` 와 대칭.
         assertThat(ShadowToast.shownToastCount()).isEqualTo(0)
     }
@@ -204,7 +211,7 @@ class SystemTextClipboardHostTest : BaseTest() {
     fun `cut does not touch clipboard or dispatch when selection is collapsed`() {
         val host = newHost()
         val editorViewModel = mockk<EditorViewModel>(relaxed = true)
-        every { editorViewModel.selectedText() } returns ""
+        every { editorViewModel.selectedFragment() } returns null
 
         host.cut(editorViewModel)
 
@@ -216,7 +223,7 @@ class SystemTextClipboardHostTest : BaseTest() {
     fun `cut skips DeleteSelection when the clipboard write fails`() {
         val host = newHost()
         val editorViewModel = mockk<EditorViewModel>(relaxed = true)
-        every { editorViewModel.selectedText() } returns "선택된 텍스트"
+        every { editorViewModel.selectedFragment() } returns textFragment("선택된 텍스트")
         host.clipboardWriter = SystemTextClipboardHost.PlainTextClipboardWriter { false }
 
         host.cut(editorViewModel)
@@ -244,7 +251,7 @@ class SystemTextClipboardHostTest : BaseTest() {
     fun `copy shows a toast on API below 33`() {
         val host = newHost()
         val editorViewModel = mockk<EditorViewModel>()
-        every { editorViewModel.selectedText() } returns "선택된 텍스트"
+        every { editorViewModel.selectedFragment() } returns textFragment("선택된 텍스트")
 
         host.copy(editorViewModel)
 
@@ -257,7 +264,7 @@ class SystemTextClipboardHostTest : BaseTest() {
     fun `cut shows a toast on API below 33`() {
         val host = newHost()
         val editorViewModel = mockk<EditorViewModel>(relaxed = true)
-        every { editorViewModel.selectedText() } returns "선택된 텍스트"
+        every { editorViewModel.selectedFragment() } returns textFragment("선택된 텍스트")
 
         host.cut(editorViewModel)
 

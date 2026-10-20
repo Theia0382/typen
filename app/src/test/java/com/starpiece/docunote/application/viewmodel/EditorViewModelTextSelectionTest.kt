@@ -10,6 +10,9 @@ import com.starpiece.docunote.domain.editor.ExecutionOutcome
 import com.starpiece.docunote.domain.editor.OverlayAddResult
 import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.editor.TextFormatPatch
+import com.starpiece.docunote.domain.editor.fragment.FlowFragment
+import com.starpiece.docunote.domain.editor.fragment.FragmentParagraph
+import com.starpiece.docunote.domain.editor.fragment.FragmentPiece
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.application.viewmodel.text.TextContextMenuRequest
 import io.mockk.every
@@ -24,13 +27,14 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Before
 import org.junit.Test
 import com.starpiece.docunote.TestBodies
 
 /**
  * [EditorViewModel] 의 텍스트 선택·메뉴 확장([EditorViewModel.textContextMenu] /
- * [EditorViewModel.selectedText] / [EditorViewModel.collapseSelectionIfActive]) 단위 테스트.
+ * [EditorViewModel.selectedFragment] / [EditorViewModel.collapseSelectionIfActive]) 단위 테스트.
  *
  * T-A1: mock [EditorEngine] 이 반환하는 selection·outcome 으로 [EditorViewModel.textContextMenu]
  * 파생을 관찰하고, [EditorViewModel.collapseSelectionIfActive] 의 dispatch 조건 분기·
@@ -117,13 +121,14 @@ class EditorViewModelTextSelectionTest {
  }
 
  @Test
- fun `selectedText delegates to EditorEngine extractSelectedText`() {
- every { editorEngine.extractSelectedText(any(), any()) } returns "hello"
+ fun `selectedFragment delegates to EditorEngine extractSelectedFragment`() {
+ val fragment = FlowFragment(listOf(FragmentParagraph.Inline(listOf(FragmentPiece.Text("hello")))))
+ every { editorEngine.extractSelectedFragment(any(), any()) } returns fragment
 
- val result = viewModel.selectedText()
+ val result = viewModel.selectedFragment()
 
- assertEquals("hello", result)
- verify(exactly = 1) { editorEngine.extractSelectedText(initialDocument, initialSelection) }
+ assertSame(fragment, result)
+ verify(exactly = 1) { editorEngine.extractSelectedFragment(initialDocument, initialSelection) }
  }
 
  @Test

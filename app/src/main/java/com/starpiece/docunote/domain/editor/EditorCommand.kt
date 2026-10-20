@@ -8,6 +8,7 @@ import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.ParagraphId
 import com.starpiece.docunote.domain.document.model.TextFormat
+import com.starpiece.docunote.domain.editor.fragment.FlowFragment
 import com.starpiece.docunote.domain.layout.model.PointEMU
 
 /**
@@ -167,6 +168,21 @@ sealed interface EditorCommand {
      * @property format 넣을 수식 Run 의 서식
      */
     data class InsertFormula(val piece: FormulaPiece, val format: TextFormat) : EditorCommand
+
+    /**
+     * 흐름 조각 넣기 — 클립보드의 앱 전용 표현을 되살리는 붙여넣기(editor Spec §24.4 · ADR-0283).
+     *
+     * [fragment] 의 수식은 결과가 채워져 온다 — 명령은 조판하지 않는다(ADR-0282). 비-collapsed selection 이면 `execute` 의
+     * 공통 프롤로그가 범위를 먼저 지운 뒤 넣는다. 텍스트 조각은 모두 `overrideFormat ?: 접합점 착지 서식` 하나로 넣고, 수식은
+     * 조각에 실린 자기 서식을 쓴다(ADR-0294). 문단 배치는 "조각 문단마다 한 줄인 평문 붙여넣기" 와 같고 블록 수식 문단은 언제나
+     * 혼자 한 문단이다(editor Spec §37). 커서는 넣은 끝 · Upstream, 선택은 collapsed 다.
+     *
+     * Undo: 별도 entry(연속 입력 묶음 대상이 아니다).
+     *
+     * @property fragment 넣을 흐름 조각
+     * @property overrideFormat 텍스트 조각의 서식 — 대기 서식 소비분. null 이면 접합점 착지 서식
+     */
+    data class InsertFragment(val fragment: FlowFragment, val overrideFormat: TextFormat? = null) : EditorCommand
 
     /**
      * 수식 내용 교체 — [paragraphId] 의 [charOffset] 자리 수식 Run 의 수식 조각을 [piece] 로 바꾼다.

@@ -548,7 +548,7 @@ class ImeSessionTriggerGuardTest : BaseTest() {
 
         establishSelectionThenClaimMarginField(editorViewModel)
         assertWithMessage("사전조건(T54) — mm 필드 claim 중에도 선택 텍스트가 \"page1\" 이어야 한다")
-            .that(editorViewModel.selectedText()).isEqualTo("page1")
+            .that(editorViewModel.selectedFragment()?.plainText()).isEqualTo("page1")
 
         composeTestRule.onNodeWithTag(TextContextMenuTestTags.COPY_ITEM).performClick()
         composeTestRule.waitForIdle()

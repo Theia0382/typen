@@ -21,7 +21,7 @@ import com.starpiece.docunote.domain.document.model.textLength
  * - [summarize] — 선택 범위의 필드별 서식 요약. 툴바 서식 표시(editor Spec §11.4.3)가 소비한다.
  * - [summarizeParagraphs] — 선택 범위 문단들의 정렬 · 줄 간격 요약. 툴바의 문단 서식 표시가 소비한다.
  *
- * `SelectionText` / `PageTextSelection` 과 같은 위치 · 가시성(`internal object`) — Domain
+ * `SelectionFragment` / `PageTextSelection` 과 같은 위치 · 가시성(`internal object`) — Domain
  * Layer 순수성 유지(`android.*` 의존 0), [Document] 모델만 읽는다.
  *
  * editor Spec §4.1.4 · §11.4.3.

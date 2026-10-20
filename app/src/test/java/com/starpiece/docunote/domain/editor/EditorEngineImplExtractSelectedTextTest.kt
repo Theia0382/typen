@@ -4,12 +4,14 @@ import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.docunote.domain.editor.fixtures.StubLayoutEngine
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 
 /**
- * 단위 테스트 — [EditorEngine.extractSelectedText] (`EditorEngineImpl` → [SelectionText.extract]
- * 위임).
+ * 단위 테스트 — [EditorEngine.extractSelectedFragment] (`EditorEngineImpl` → [SelectionFragment.extract]
+ * 위임)의 평문([com.starpiece.docunote.domain.editor.fragment.FlowFragment.plainText]). 수식이 없는 문서의 평문이
+ * 텍스트만 뽑던 이전 추출과 글자 단위로 같은지 지키는 회귀 가드다.
  */
 class EditorEngineImplExtractSelectedTextTest {
 
@@ -21,13 +23,13 @@ class EditorEngineImplExtractSelectedTextTest {
     }
 
     @Test
-    fun `collapsed selection extracts empty string`() {
+    fun `collapsed selection extracts no fragment`() {
         val builder = EditorEngineFixtures.singleParagraphDocument("Hello World")
         val cursor = Cursor(builder.paragraphIds[0], 5)
 
-        val extracted = engine.extractSelectedText(builder.document, Selection.collapsed(cursor))
+        val extracted = engine.extractSelectedFragment(builder.document, Selection.collapsed(cursor))
 
-        assertEquals("", extracted)
+        assertNull(extracted)
     }
 
     @Test
@@ -36,7 +38,7 @@ class EditorEngineImplExtractSelectedTextTest {
         val paragraphId = builder.paragraphIds[0]
         val selection = Selection(Cursor(paragraphId, 6), Cursor(paragraphId, 11))
 
-        val extracted = engine.extractSelectedText(builder.document, selection)
+        val extracted = engine.extractSelectedFragment(builder.document, selection)?.plainText()
 
         assertEquals("World", extracted)
     }
@@ -54,7 +56,7 @@ class EditorEngineImplExtractSelectedTextTest {
         // "Hello brave World" — offsets 6..17 span the "brave " / "World" run boundary.
         val selection = Selection(Cursor(paragraphId, 6), Cursor(paragraphId, 17))
 
-        val extracted = engine.extractSelectedText(builder.document, selection)
+        val extracted = engine.extractSelectedFragment(builder.document, selection)?.plainText()
 
         assertEquals("brave World", extracted)
     }
@@ -67,7 +69,7 @@ class EditorEngineImplExtractSelectedTextTest {
             Cursor(builder.paragraphIds[2], 5)
         )
 
-        val extracted = engine.extractSelectedText(builder.document, selection)
+        val extracted = engine.extractSelectedFragment(builder.document, selection)?.plainText()
 
         assertEquals("line\nSecond line\nThird", extracted)
     }
@@ -81,18 +83,18 @@ class EditorEngineImplExtractSelectedTextTest {
             focus = Cursor(builder.paragraphIds[0], 0)
         )
 
-        val extracted = engine.extractSelectedText(builder.document, selection)
+        val extracted = engine.extractSelectedFragment(builder.document, selection)?.plainText()
 
         assertEquals("First line\nSecond", extracted)
     }
 
     // =================================================================================
-    // CLAMP-1~4 — 범위 밖 charOffset clamp (SelectionText.kt:37/:38/:49/:50). 정렬 단계
+    // CLAMP-1~4 — 범위 밖 charOffset clamp (SelectionFragment.kt 의 sliceStart · sliceEnd clamp). 정렬 단계
     // (SelectionOrdering) 는 charOffset 을 검증하지 않아 원시 범위 초과 offset 이 그대로
-    // SelectionText.extract 에 도달한다.
-    // :37 단독 격리 입력은 이 진입 경로에서 성립하지 않는다(정렬이 charOffset 원시 비교라
-    // start 가 범위 밖이면 end 도 범위 밖). :38 변이는 CLAMP-1·CLAMP-2 가 함께 RED 이며,
-    // :37 은 CLAMP-2 가 단독으로 지목한다.
+    // SelectionFragment.extract 에 도달한다.
+    // sliceStart 단독 격리 입력은 이 진입 경로에서 성립하지 않는다(정렬이 charOffset 원시 비교라
+    // start 가 범위 밖이면 end 도 범위 밖). sliceEnd clamp 변이는 CLAMP-1·CLAMP-2 가 함께 RED 이며,
+    // sliceStart clamp 변이는 CLAMP-2 가 단독으로 지목한다.
     // =================================================================================
 
     @Test
@@ -101,7 +103,7 @@ class EditorEngineImplExtractSelectedTextTest {
         val paragraphId = builder.paragraphIds[0]
         val selection = Selection(Cursor(paragraphId, 6), Cursor(paragraphId, 99))
 
-        val extracted = engine.extractSelectedText(builder.document, selection)
+        val extracted = engine.extractSelectedFragment(builder.document, selection)?.plainText()
 
         assertEquals("World", extracted)
     }
@@ -112,7 +114,7 @@ class EditorEngineImplExtractSelectedTextTest {
         val paragraphId = builder.paragraphIds[0]
         val selection = Selection(Cursor(paragraphId, 99), Cursor(paragraphId, 100))
 
-        val extracted = engine.extractSelectedText(builder.document, selection)
+        val extracted = engine.extractSelectedFragment(builder.document, selection)?.plainText()
 
         assertEquals("", extracted)
     }
@@ -125,7 +127,7 @@ class EditorEngineImplExtractSelectedTextTest {
             Cursor(builder.paragraphIds[1], 6)
         )
 
-        val extracted = engine.extractSelectedText(builder.document, selection)
+        val extracted = engine.extractSelectedFragment(builder.document, selection)?.plainText()
 
         assertEquals("\nSecond", extracted)
     }
@@ -138,7 +140,7 @@ class EditorEngineImplExtractSelectedTextTest {
             Cursor(builder.paragraphIds[1], 99)
         )
 
-        val extracted = engine.extractSelectedText(builder.document, selection)
+        val extracted = engine.extractSelectedFragment(builder.document, selection)?.plainText()
 
         assertEquals("line\nSecond line", extracted)
     }
@@ -156,7 +158,7 @@ class EditorEngineImplExtractSelectedTextTest {
         val b0 = fixture.paragraphIds[4] // "World"
         val selection = Selection(Cursor(a0, 2), Cursor(b0, 3))
 
-        val extracted = engine.extractSelectedText(fixture.document, selection)
+        val extracted = engine.extractSelectedFragment(fixture.document, selection)?.plainText()
 
         assertEquals("llo\nAlpha\nMid1\nMid2\nWor", extracted)
     }
@@ -168,7 +170,7 @@ class EditorEngineImplExtractSelectedTextTest {
         val b0 = fixture.paragraphIds[4]
         val selection = Selection(anchor = Cursor(b0, 3), focus = Cursor(a0, 2))
 
-        val extracted = engine.extractSelectedText(fixture.document, selection)
+        val extracted = engine.extractSelectedFragment(fixture.document, selection)?.plainText()
 
         assertEquals("llo\nAlpha\nMid1\nMid2\nWor", extracted)
     }
@@ -180,7 +182,7 @@ class EditorEngineImplExtractSelectedTextTest {
         val m0 = fixture.paragraphIds[2] // "Mid1" 시작
         val selection = Selection(Cursor(a1, 5), Cursor(m0, 0))
 
-        val extracted = engine.extractSelectedText(fixture.document, selection)
+        val extracted = engine.extractSelectedFragment(fixture.document, selection)?.plainText()
 
         assertEquals("\n", extracted)
     }
@@ -197,7 +199,7 @@ class EditorEngineImplExtractSelectedTextTest {
         val b0 = fixture.paragraphIds[3] // A(2) + M(1) + E(0) 뒤 첫 B 문단 "World"
         val selection = Selection(Cursor(a0, 2), Cursor(b0, 3))
 
-        val extracted = engine.extractSelectedText(fixture.document, selection)
+        val extracted = engine.extractSelectedFragment(fixture.document, selection)?.plainText()
 
         assertEquals("llo\nAlpha\n\nWor", extracted)
     }

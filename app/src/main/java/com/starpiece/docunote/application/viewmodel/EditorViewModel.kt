@@ -49,6 +49,7 @@ import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.editor.SelectionFormat
 import com.starpiece.docunote.domain.editor.TextFormatPatch
 import com.starpiece.docunote.domain.editor.UndoGroupOwner
+import com.starpiece.docunote.domain.editor.fragment.FlowFragment
 import com.starpiece.docunote.domain.editor.isMoveCursorCoordinateUnresolvable
 import com.starpiece.docunote.domain.editor.precedingTextSelection
 import com.starpiece.docunote.domain.layout.LayoutEngine
@@ -139,7 +140,7 @@ data class DeletePageTarget(
  * 12. [highlightedPageId] — 사이드바 하이라이트 페이지(화면이 [onHighlightedPageChanged] 로 통지),
  *    페이지 단위 명령의 대상 권위
  *
- * 위 12 종과 별도로 [selectedText] / [canSelectPageText] 는 [StateFlow] 가 아닌 읽기 전용
+ * 위 12 종과 별도로 [selectedFragment] / [canSelectPageText] 는 [StateFlow] 가 아닌 읽기 전용
  * pull 질의다 — 값이 필요한 프레임에서만 즉시 재계산하며 상태를 갱신하지 않는다.
  *
  * # documentVersion 정책 (별도 [MutableStateFlow])
@@ -1283,20 +1284,20 @@ class EditorViewModel(
  // ========================================
 
  /**
- * 현재 [selection] 이 가리키는 텍스트를 평문으로 추출 — 복사 액션의 소스.
+ * 현재 [selection] 이 가리키는 흐름 조각 — 복사 · 잘라내기의 원천(클립보드 평문은 [FlowFragment.plainText]).
  *
  * 읽기 전용 질의다 — Document/Cursor/Selection 어느 것도 갱신하지 않는다.
- * `selection.isCollapsed` 면 빈 문자열.
+ * `selection.isCollapsed` 이거나 범위를 해상하지 못하면 null.
  *
- * editor Spec §13.5(Inbound) / §24.2(선택 텍스트 추출).
+ * editor Spec §13.5(Inbound) / §24.2(선택 조각 추출).
  */
- fun selectedText(): String = editorEngine.extractSelectedText(_document.value, _selection.value)
+ fun selectedFragment(): FlowFragment? = editorEngine.extractSelectedFragment(_document.value, _selection.value)
 
  /**
  * 현재 [document] / [cursor] / [selection] 에서 [EditorCommand.SelectPageText] 가
  * 유효한지 — 메뉴 "전체 선택" 항목 활성 여부의 SSoT.
  *
- * [selectedText] 와 동형인 읽기 전용 pull 질의다 ([EditorEngine.canSelectPageText] 위임,
+ * [selectedFragment] 와 동형인 읽기 전용 pull 질의다 ([EditorEngine.canSelectPageText] 위임,
  * StateFlow 어느 것도 갱신하지 않는다). 값이 필요한 시점은 메뉴 표출 프레임뿐이라 별도
  * eager 파생 [StateFlow] 를 두지 않는다 — 정의는 [EditorEngine.canSelectPageText] 단일
  * 진실 공급원을 그대로 재사용한다.
@@ -1406,7 +1407,7 @@ class EditorViewModel(
  *
  * # 판정 정책
  *
- * - [EditorCommand.InsertText] · [EditorCommand.ReplaceTextBeforeCursor]: **소비** path (Phase 2 에서
+ * - [EditorCommand.InsertText] · [EditorCommand.InsertFragment] · [EditorCommand.ReplaceTextBeforeCursor]: **소비** path (Phase 2 에서
  *   [consumePendingFormatInto] 호출) → 본 메서드에서 false 반환 (해제는 Phase 2 에서 직접 처리).
  *   IME 조합 갱신(자모 → 음절)은 커서 앞 대체 하나로 들어오므로, 갱신 도중 대기 서식이 사용자
  *   삭제 해제 규칙에 걸리지 않는다.
@@ -1431,6 +1432,7 @@ class EditorViewModel(
  private fun shouldClearPendingFormat(command: EditorCommand): Boolean =
  when (command) {
  is EditorCommand.InsertText -> false
+ is EditorCommand.InsertFragment -> false
  is EditorCommand.ReplaceTextBeforeCursor -> false
  is EditorCommand.ApplyTextFormat -> false
  is EditorCommand.ApplyTextFormatToPrecedingText -> false
@@ -1487,6 +1489,8 @@ class EditorViewModel(
  * 돌려준다.
  *
  * - [EditorCommand.InsertText]: base 범위 = 현재 선택(선택이 없으면 커서 위치 — 직전 Run 서식).
+ * - [EditorCommand.InsertFragment]: [EditorCommand.InsertText] 와 같다 — 대기 서식은 조각의 텍스트에만 쓰이고, 수식은 조각에
+ *   실린 자기 서식이다(ADR-0294).
  * - [EditorCommand.ReplaceTextBeforeCursor]: base 범위 = 대체될 커서 앞 `removedCount` 자
  *   ([precedingTextSelection]) — base 는 그 범위의 첫 글자 서식이다. 엔진이 `overrideFormat` 없이
  *   대체할 때 잇는 서식과 같은 범위 · 같은 질의([SelectionFormat.insertionBase])라, 대기 서식은 그
@@ -1500,6 +1504,12 @@ class EditorViewModel(
  if (_pendingFormat.value == null) return command
  return when (command) {
  is EditorCommand.InsertText ->
+ if (command.overrideFormat != null) {
+ command
+ } else {
+ command.copy(overrideFormat = consumePendingFormat(_selection.value))
+ }
+ is EditorCommand.InsertFragment ->
  if (command.overrideFormat != null) {
  command
  } else {

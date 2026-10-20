@@ -590,7 +590,7 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
         composeTestRule.onNodeWithTag(TextContextMenuTestTags.SELECT_ALL_ITEM).performClick()
         composeTestRule.waitForIdle()
         assertWithMessage("전체 선택 직후 선택 범위가 표시 페이지 텍스트 전체여야 한다")
-            .that(editorViewModel.selectedText()).isEqualTo("page1\nsecond")
+            .that(editorViewModel.selectedFragment()?.plainText()).isEqualTo("page1\nsecond")
 
         composeTestRule.onNodeWithTag(TextContextMenuTestTags.CUT_ITEM).performClick()
         composeTestRule.waitForIdle()
@@ -639,7 +639,7 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
         assertWithMessage("Ctrl+A 는 selection 을 collapsed 에서 비-collapsed 로 확장해야 한다")
             .that(editorViewModel.selection.value.isCollapsed).isFalse()
         assertWithMessage("선택 범위는 표시 페이지 텍스트 전체 리터럴이어야 한다")
-            .that(editorViewModel.selectedText()).isEqualTo("page1\nsecond")
+            .that(editorViewModel.selectedFragment()?.plainText()).isEqualTo("page1\nsecond")
         assertWithMessage("Ctrl+A 뒤 메뉴 신호는 Selection 으로 서야 한다")
             .that(editorViewModel.textContextMenu.request.value).isEqualTo(TextContextMenuRequest.Selection)
     }
@@ -694,7 +694,7 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
         assertWithMessage("전체 선택 직후 메뉴 신호가 소거되지 않고 Selection 으로 유지돼야 한다(editor Spec §24.5 의 전체 선택 예외)")
             .that(editorViewModel.textContextMenu.request.value).isEqualTo(TextContextMenuRequest.Selection)
         assertWithMessage("전체 선택 범위는 페이지 텍스트 전체 리터럴이어야 한다(editor Spec §24.8 끝점 정규형 — 문단 break 제외)")
-            .that(editorViewModel.selectedText()).isEqualTo("page1\nsecond")
+            .that(editorViewModel.selectedFragment()?.plainText()).isEqualTo("page1\nsecond")
     }
 
     /**
@@ -1028,10 +1028,10 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
      *
      * # 클립보드 오라클 순서
      *
-     * `editorViewModel.selectedText()` 단언은 COPY 클릭 **이전**에 둔다 — [EditorScreen] 의
+     * `editorViewModel.selectedFragment()?.plainText()` 단언은 COPY 클릭 **이전**에 둔다 — [EditorScreen] 의
      * `onTextContextMenuAction` 은 `onCopyAction()` 직후 조건 없이
      * `editorViewModel.collapseSelectionIfActive()` 를 호출하므로([E2E-S3] 가 이미 확인),
-     * 클릭 이후에는 selection 이 이미 collapse 되어 `selectedText()` 가 빈 문자열로 축퇴한다.
+     * 클릭 이후에는 selection 이 이미 collapse 되어 `selectedFragment()` 가 null 로 축퇴한다.
      * 드래그가 실제로 두 문단 텍스트 전체를 선택했는지는 클릭 전 시점에만 의미 있는 오라클이다.
      */
     @Test
@@ -1096,7 +1096,7 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
         assertWithMessage("비-collapsed selection 파생으로 Selection 신호가 서야 한다")
             .that(editorViewModel.textContextMenu.request.value).isEqualTo(TextContextMenuRequest.Selection)
         assertWithMessage("확장된 선택이 두 문단 텍스트 전체를 포괄해야 한다(줄바꿈 포함)")
-            .that(editorViewModel.selectedText()).isEqualTo("page1\nsecond")
+            .that(editorViewModel.selectedFragment()?.plainText()).isEqualTo("page1\nsecond")
 
         composeTestRule.onNodeWithTag(TextContextMenuTestTags.COPY_ITEM).assertIsDisplayed().performClick()
         composeTestRule.waitForIdle()

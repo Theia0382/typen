@@ -23,6 +23,9 @@ import com.starpiece.docunote.domain.editor.SelectionEdge
 import com.starpiece.docunote.domain.editor.TextFormatPatch
 import com.starpiece.docunote.domain.editor.TextSelectionUnit
 import com.starpiece.docunote.domain.editor.fixtures.EditorEngineFixtures
+import com.starpiece.docunote.domain.editor.fragment.FlowFragment
+import com.starpiece.docunote.domain.editor.fragment.FragmentParagraph
+import com.starpiece.docunote.domain.editor.fragment.FragmentPiece
 import com.starpiece.docunote.domain.formula.FormulaDisplay
 import com.starpiece.docunote.domain.layout.exception.PromotionFailureException
 import com.starpiece.docunote.domain.layout.model.PointEMU
@@ -31,7 +34,7 @@ import org.junit.Test
 /**
  * [traits] · [mutatesForUndo] — 편집 명령의 실행 속성 표.
  *
- * 27종 명령 각각의 선택 대체 본 동작 · Undo 기록 대상 · 연속 입력 묶음 대상을 리터럴로 고정한다.
+ * 31종 명령 각각의 선택 대체 본 동작 · Undo 기록 대상 · 연속 입력 묶음 대상을 리터럴로 고정한다.
  * 기대값은 명령마다 정한 정책 값(선택 대체 대상 · 대체 뒤 연쇄 · Undo 기록 · debounce 묶음)을 손으로
  * 적은 리터럴이다 — 이 표가 바뀌면 Undo 단위 · 선택 대체 동작이 바뀐다.
  *
@@ -39,7 +42,7 @@ import org.junit.Test
  */
 class CommandTraitsTest {
 
-    private enum class Plan { NONE, INSERT, INSERT_FORMULA, PARAGRAPH_BREAK, DELETE_ONLY }
+    private enum class Plan { NONE, INSERT, INSERT_FORMULA, INSERT_FRAGMENT, PARAGRAPH_BREAK, DELETE_ONLY }
 
     private data class Row(val command: EditorCommand, val plan: Plan, val recordsUndo: Boolean, val bufferable: Boolean)
 
@@ -50,10 +53,12 @@ class CommandTraitsTest {
     private val snapshotCursor = EditorEngineFixtures.cursorAt(snapshotBuilder, 0, 0)
 
     private val inlinePiece = FormulaPiece("x", FormulaDisplay.INLINE, null)
+    private val fragment = FlowFragment(listOf(FragmentParagraph.Inline(listOf(FragmentPiece.Text("a")))))
 
     private val rows = listOf(
         Row(EditorCommand.InsertText("a"), Plan.INSERT, recordsUndo = true, bufferable = true),
         Row(EditorCommand.InsertFormula(inlinePiece, TextFormat()), Plan.INSERT_FORMULA, recordsUndo = true, bufferable = false),
+        Row(EditorCommand.InsertFragment(fragment), Plan.INSERT_FRAGMENT, recordsUndo = true, bufferable = false),
         Row(
             EditorCommand.ReplaceFormula(ParagraphId("p"), 0, inlinePiece),
             Plan.NONE,
@@ -130,14 +135,15 @@ class CommandTraitsTest {
         null -> Plan.NONE
         is SelectionReplacementPlan.Insert -> Plan.INSERT
         is SelectionReplacementPlan.InsertFormula -> Plan.INSERT_FORMULA
+        is SelectionReplacementPlan.InsertFragment -> Plan.INSERT_FRAGMENT
         SelectionReplacementPlan.ParagraphBreak -> Plan.PARAGRAPH_BREAK
         SelectionReplacementPlan.DeleteOnly -> Plan.DELETE_ONLY
     }
 
     @Test
-    fun `the table covers all 30 command kinds once`() {
-        assertThat(rows).hasSize(30)
-        assertThat(rows.map { it.command::class }.toSet()).hasSize(30)
+    fun `the table covers all 31 command kinds once`() {
+        assertThat(rows).hasSize(31)
+        assertThat(rows.map { it.command::class }.toSet()).hasSize(31)
     }
 
     @Test
@@ -155,6 +161,14 @@ class CommandTraitsTest {
 
         assertThat(EditorCommand.InsertFormula(inlinePiece, format).traits().replacement)
             .isEqualTo(SelectionReplacementPlan.InsertFormula(inlinePiece, format))
+    }
+
+    @Test
+    fun `an InsertFragment plan carries the fragment and the text override format`() {
+        val format = TextFormat(fontSize = 30, bold = true)
+
+        assertThat(EditorCommand.InsertFragment(fragment, format).traits().replacement)
+            .isEqualTo(SelectionReplacementPlan.InsertFragment(fragment, format))
     }
 
     @Test
