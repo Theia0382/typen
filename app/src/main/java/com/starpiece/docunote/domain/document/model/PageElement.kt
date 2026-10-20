@@ -100,8 +100,8 @@ fun PageElement.displayBoundsEmu(): RectEMU = when (this) {
  * element 의 **잉크 경계** — 표시 rect([displayBoundsEmu])를 선 잉크가 그 밖으로 나가는 만큼 넓힌 rect.
  * 도형·이미지를 페이지 안에 두는 배치 판정과 올가미 묶음 이동 · 붙여넣기의 배치 판정 입력이다(벽에 닿은 선이 잘리지 않게).
  *
- * 선택 메뉴 anchor · 되돌림 강조 · 뷰포트 착지 · hit 는 [displayBoundsEmu] 를 그대로 쓴다 — 이 함수는
- * 배치 경계 전용이다.
+ * 단일 element 의 선택 메뉴 anchor · 되돌림 강조 · 뷰포트 착지 · 탭 hit 는 [displayBoundsEmu] 를 그대로 쓴다. 이 함수의
+ * 다른 소비자는 올가미 판정의 사전 필터(보이는 잉크가 이 사각형 밖에 없으므로 겹치지 않으면 정밀 판정을 건너뛴다)다.
  *
  * sealed `when` 으로 종류를 분기하며 `else` 가 없다 — 새 자식이 추가되면 이 함수가 그 종류의 잉크를
  * 정하지 않는 한 컴파일이 실패한다.

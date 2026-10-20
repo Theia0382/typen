@@ -456,7 +456,7 @@ interface LayoutEngine : TextGeometryQuery {
     ): PageElement? = null
 
     /**
-     * LayoutEngine Spec §25 — 올가미 판정: 닫힌 다각형 [lasso](page-local EMU, 마지막 점 → 첫 점을 잇는다)에 보이는 잉크가
+     * layout-engine Spec §11.4 — 올가미 판정: 닫힌 다각형 [lasso](page-local EMU, 마지막 점 → 첫 점을 잇는다)에 보이는 잉크가
      * 일부라도 걸친 element 를 [pageId] 페이지 overlays 의 합성 순서로 돌려준다(ADR-0299).
      *
      * 걸침은 보이는 형상 기준이다 — 획은 중심선 + 잉크 반폭, 도형은 선(직선 · 화살표) · 윤곽(채우기 없는 닫힌 도형) · 면(채운

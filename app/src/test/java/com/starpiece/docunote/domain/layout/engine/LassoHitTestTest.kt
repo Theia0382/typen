@@ -20,6 +20,7 @@ import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.handwriting.model.StrokePoint
+import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.shape.model.FillStyle
@@ -33,11 +34,12 @@ import com.starpiece.docunote.testMedia
 import org.junit.Test
 
 /**
- * [LassoHitTest] — 올가미에 보이는 잉크가 일부라도 걸친 element 를 고른다(D1 = B · D14 = B · P14, ADR-0299).
+ * [LassoHitTest] — 올가미에 보이는 잉크가 일부라도 걸친 element 를 고른다(ADR-0299).
  *
  * 올가미는 page-local (0, 0)-(10 000, 10 000) EMU 정사각형. 획은 PEN 1pt — 반폭 0.5pt = 6 350 EMU(필압 무관, 손 계산).
  * 기대값은 element id 리터럴이다. 대조 leg: 표시 사각형(bounds)으로는 걸치지만 보이는 형상은 멀리 있는 도형(사선 직선 ·
- * 채우기 없는 큰 사각형 · 큰 타원)은 고르지 않는다 — 사각형 판정(D14 = A)이었다면 골랐을 경우들이다.
+ * 채우기 없는 큰 사각형 · 큰 타원 · 돌려서 멀어진 막대)과 잉크 경계 사각형만 겹치는 획은 고르지 않는다 — 사각형으로
+ * 판정했다면 골랐을 경우들이다.
  */
 class LassoHitTestTest {
 
@@ -63,7 +65,13 @@ class LassoHitTestTest {
         )
     }
 
-    private fun shape(id: String, type: ShapeType, vararg vertices: Pair<Long, Long>, filled: Boolean = false): ShapeElement {
+    private fun shape(
+        id: String,
+        type: ShapeType,
+        vararg vertices: Pair<Long, Long>,
+        filled: Boolean = false,
+        rotation: Float = 0f
+    ): ShapeElement {
         val geometry = ShapeGeometry(vertices = vertices.map { (x, y) -> PointEMU(x, y) })
         return ShapeElement(
             id = ElementId(id),
@@ -71,7 +79,8 @@ class LassoHitTestTest {
             zOrder = StackingTier.GRAPHICS.zOrder,
             shapeType = type,
             geometry = geometry,
-            style = if (filled) ShapeStyle(fillStyle = FillStyle(type = FillType.SOLID)) else ShapeStyle()
+            style = if (filled) ShapeStyle(fillStyle = FillStyle(type = FillType.SOLID)) else ShapeStyle(),
+            transform = ElementTransform(rotation = rotation)
         )
     }
 
@@ -122,6 +131,16 @@ class LassoHitTestTest {
     }
 
     @Test
+    fun `stroke passing the lasso corner diagonally is selected only within the half width`() {
+        // 두 획 모두 잉크 경계 사각형은 올가미와 겹친다. 모서리 (10 000, 10 000) 에서 중심선까지
+        // x + y = 28 000 은 8 000 / √2 ≈ 5 657 (반폭 6 350 이내), x + y = 30 000 은 10 000 / √2 ≈ 7 071 (밖).
+        val corner = stroke("corner", 12_000L to 16_000L, 16_000L to 12_000L)
+        val past = stroke("past", 13_000L to 17_000L, 17_000L to 13_000L)
+
+        assertThat(select(listOf(corner, past))).containsExactly("corner")
+    }
+
+    @Test
     fun `unfilled rectangle around the lasso is not selected but a filled one is`() {
         val frame = shape("frame", ShapeType.RECTANGLE, -50_000L to -50_000L, 60_000L to 60_000L)
         val solid = shape("solid", ShapeType.RECTANGLE, -50_000L to -50_000L, 60_000L to 60_000L, filled = true)
@@ -147,6 +166,17 @@ class LassoHitTestTest {
         val around = shape("around", ShapeType.ELLIPSE, -45_000L to -45_000L, 55_000L to 55_000L)
 
         assertThat(select(listOf(crossing, around))).containsExactly("crossing")
+    }
+
+    @Test
+    fun `rotation about the bounds center decides which bar reaches the lasso`() {
+        // 중심 (50 000, 5 000) 의 가로 막대(x 5 000 ~ 95 000)를 90° 돌리면 세로 막대(x 49 000 ~ 51 000)가 되어 올가미에서
+        // 39 000 떨어진다 — 돌리기 전 bounds 만 올가미에 걸친다.
+        val turnedAway = shape("away", ShapeType.RECTANGLE, 5_000L to 4_000L, 95_000L to 6_000L, rotation = 90f)
+        // 같은 중심의 세로 막대(y −40 000 ~ 50 000)를 90° 돌리면 가로 막대(x 5 000 ~ 95 000)가 되어 왼쪽 끝이 올가미 안이다.
+        val turnedIn = shape("in", ShapeType.RECTANGLE, 49_000L to -40_000L, 51_000L to 50_000L, rotation = 90f)
+
+        assertThat(select(listOf(turnedAway, turnedIn))).containsExactly("in")
     }
 
     @Test

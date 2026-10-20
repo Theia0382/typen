@@ -36,8 +36,10 @@ import org.junit.Test
  * 1. **정상 갈래** — 결과 overlays 순서(같은 겹침 층 안 순서 = 리스트 순서)와 outcome.
  * 2. **전부 아니면 무** — 조건을 하나라도 어기면 NoOp 이고 Document 가 입력 인스턴스 그대로다([assertSame]).
  * 3. **Undo 한 단위** — 다건 명령 1회가 Undo 항목 1개다: Undo 한 번으로 실행 전 Document 인스턴스로 돌아가고, 바로
- *    다음 Undo 는 스택이 비어 NoOp 이다(Stub 의 `layoutDocument` 는 항등이라 복원 문서가 snapshot 인스턴스 그대로).
+ *    다음 Undo 는 스택이 비어 NoOp 이다(Stub 의 `layoutDocument` 는 항등이라 복원 문서가 snapshot 인스턴스 그대로). Redo
+ *    한 번은 명령 결과 Document 인스턴스로 되돌린다. NoOp 은 Undo 항목을 남기지 않는다.
  * 4. **격상** — EphemeralPage 대상은 `promote` 1회(overlay 인자 `null` — 순수 구조 격상) 뒤 묶음을 순서대로 덧붙인다.
+ *    격상이 실패하면 입력 Document 그대로다 — 재배치는 원천에서도 빼지 않는다.
  *
  * 오라클은 fixture element 인스턴스 · 고정 id 리터럴이다(산식 재유도 없음).
  */
@@ -90,6 +92,18 @@ class EditorEngineImplOverlayBatchTest {
     }
 
     @Test
+    fun `AddOverlays to EphemeralPage with promotion failure keeps the input document`() {
+        val s = scenario(sourceOverlays = emptyList())
+        stubLayoutEngine.shouldFailPromotion = true
+        val x = EditorEngineFixtures.newShapeOverlay(elementId = ElementId("x"))
+
+        val result = s.run(EditorCommand.AddOverlays(EditorCommand.AddOverlay.Target.Page(s.ephemeralPageId), listOf(x)))
+
+        assertTrue((result.outcome as ExecutionOutcome.OverlayAdded).result is OverlayAddResult.PromotionFailed)
+        assertSame(s.document, result.document)
+    }
+
+    @Test
     fun `AddOverlays is NoOp when an id already exists anywhere in the document`() {
         val s = scenario(sourceOverlays = listOf(a))
         val clash = EditorEngineFixtures.newShapeOverlay(elementId = ElementId("a"))
@@ -114,6 +128,7 @@ class EditorEngineImplOverlayBatchTest {
         assertSame(s.document, empty.document)
         assertTrue(dup.outcome is ExecutionOutcome.NoOp)
         assertSame(s.document, dup.document)
+        assertNoUndoEntry(s)
     }
 
     // ── RemoveOverlays ──────────────────────────────────────────────────────────
@@ -137,6 +152,7 @@ class EditorEngineImplOverlayBatchTest {
 
         assertTrue(result.outcome is ExecutionOutcome.NoOp)
         assertSame(s.document, result.document)
+        assertNoUndoEntry(s)
     }
 
     @Test
@@ -217,6 +233,18 @@ class EditorEngineImplOverlayBatchTest {
     }
 
     @Test
+    fun `RelocateOverlays to EphemeralPage with promotion failure keeps the bundle on its source`() {
+        val s = scenario(sourceOverlays = listOf(a, b))
+        stubLayoutEngine.shouldFailPromotion = true
+
+        val result = s.run(EditorCommand.RelocateOverlays(s.sourcePageId, s.ephemeralPageId, listOf(a, b)))
+
+        assertTrue((result.outcome as ExecutionOutcome.OverlayAdded).result is OverlayAddResult.PromotionFailed)
+        assertSame("원천에서 빼지도 않은 입력 Document", s.document, result.document)
+        assertEquals(listOf("a", "b"), result.document.overlayIds(s.sourcePageId))
+    }
+
+    @Test
     fun `RelocateOverlays is NoOp for missing source id, missing target, same page or empty list`() {
         val s = scenario(sourceOverlays = listOf(a, b))
         val stranger = EditorEngineFixtures.newShapeOverlay(elementId = ElementId("stranger"))
@@ -233,17 +261,30 @@ class EditorEngineImplOverlayBatchTest {
             assertSame(s.document, result.document)
         }
         assertEquals(0, stubLayoutEngine.promoteCalls.size)
+        assertNoUndoEntry(s)
     }
 
     // ── helpers ─────────────────────────────────────────────────────────────────
 
-    /** 다건 명령 1회 = Undo 항목 1개 — Undo 한 번에 실행 전 Document 인스턴스, 다음 Undo 는 NoOp(스택 빔). */
+    /**
+     * 다건 명령 1회 = Undo 항목 1개 — Undo 한 번에 실행 전 Document 인스턴스, 다음 Undo 는 NoOp(스택 빔), Redo 한 번에 명령
+     * 결과 Document 인스턴스.
+     */
     private fun assertUndoRestoresOnce(s: Scenario, afterCommand: EditorResult) {
         val undone = engine.execute(afterCommand.document, afterCommand.cursor, afterCommand.selection, EditorCommand.Undo)
         assertEquals(ExecutionOutcome.Success, undone.outcome)
         assertSame("Undo 1회로 실행 전 Document", s.document, undone.document)
         val again = engine.execute(undone.document, undone.cursor, undone.selection, EditorCommand.Undo)
         assertTrue("다건 명령은 Undo 항목 하나", again.outcome is ExecutionOutcome.NoOp)
+        val redone = engine.execute(undone.document, undone.cursor, undone.selection, EditorCommand.Redo)
+        assertEquals(ExecutionOutcome.Success, redone.outcome)
+        assertSame("Redo 1회로 명령 결과 Document", afterCommand.document, redone.document)
+    }
+
+    /** NoOp 은 Undo 항목을 남기지 않는다 — 바로 Undo 하면 스택이 비어 NoOp. */
+    private fun assertNoUndoEntry(s: Scenario) {
+        val undo = engine.execute(s.document, s.cursor, s.selection, EditorCommand.Undo)
+        assertTrue("NoOp 은 Undo 항목 0", undo.outcome is ExecutionOutcome.NoOp)
     }
 
     private fun Document.overlayIds(pageId: PageId): List<String> =

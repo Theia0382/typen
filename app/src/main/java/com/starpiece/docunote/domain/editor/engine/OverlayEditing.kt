@@ -441,7 +441,8 @@ internal class OverlayEditing(
      * 4. target 분기:
      *    - [PermanentPage] → `overlays` 단순 append (격상 트리거 0), [ExecutionOutcome.Success].
      *    - [EphemeralPage] → [promoteEphemeralPageAndAddOverlay] 로 격상 트리거 발동
-     *      ([EditorCommand.AddOverlay] 대칭, I-EP1 보존), [ExecutionOutcome.OverlayAdded].
+     *      ([EditorCommand.AddOverlay] 대칭, I-EP1 보존), [ExecutionOutcome.OverlayAdded]. 격상이 실패하면
+     *      3 의 제거도 함께 버리고 입력 Document 그대로 [OverlayAddResult.PromotionFailed] 다.
      *
      * # 좌표 무해석 (도메인 순수성)
      *
@@ -510,7 +511,8 @@ internal class OverlayEditing(
                 cursor = cursor,
                 selection = selection,
                 targetEphemeralPage = targetPage,
-                newOverlay = element
+                newOverlay = element,
+                documentOnFailure = document
             )
         }
     }
@@ -662,7 +664,7 @@ internal class OverlayEditing(
      * transaction(묶음의 페이지 전환 이동).
      *
      * 처리는 [relocate] 와 같다 — target 존재를 원천 수정 전에 검사하고, target 이 EphemeralPage 면 한 번 격상해 묶음
-     * 전체를 넣는다. 목록이 비었거나, 같은 id 가 둘 있거나, [fromPageId] 가 PermanentPage 가 아니거나 id 를 하나라도
+     * 전체를 넣는다(격상이 실패하면 원천 제거까지 버린 입력 Document 그대로 [OverlayAddResult.PromotionFailed]). 목록이 비었거나, 같은 id 가 둘 있거나, [fromPageId] 가 PermanentPage 가 아니거나 id 를 하나라도
      * 갖지 않거나, [toPageId] 가 없거나, 둘이 같으면 NoOp(Document 무변동). 좌표는 해석하지 않는다.
      *
      * @see EditorCommand.RelocateOverlays
@@ -715,7 +717,8 @@ internal class OverlayEditing(
                 selection = selection,
                 targetEphemeralPage = targetPage,
                 newOverlay = null,
-                appended = elements
+                appended = elements,
+                documentOnFailure = document
             )
         }
     }
@@ -770,27 +773,32 @@ internal class OverlayEditing(
      * # 격상 실패 처리
      *
      * [LayoutEngine.promote] 가 [PromotionFailureException] throw 시 본 helper 가 catch 하여
-     * Document 무변동 + [OverlayAddResult.PromotionFailed] outcome 으로 보고. cursor / selection
+     * [documentOnFailure] + [OverlayAddResult.PromotionFailed] outcome 으로 보고. cursor / selection
      * 도 무변동. 부분 성공 상태는 atomic transaction 성격상 불가능 — 모든 stage 변경이 폐기됨.
      *
      * # cascading reflow
      *
      * [LayoutEngine.promote] 본문이 atomic transaction 의 마지막 step 으로 cascading reflow
      * (`applyTextFlowChange`) 를 직접 수행하므로 본 helper 에서 추가 reflow 호출 불필요.
+     *
+     * @param documentOnFailure 격상 실패 시 돌려줄 Document — 명령의 입력 Document. 재배치는 원천 제거를 마친 중간
+     *   Document 를 [document] 로 넘기므로 이 값으로 원천 제거까지 버린다(추가는 [document] 와 같다).
      */
     private fun promoteEphemeralPageAndAddOverlay(
         document: Document,
         cursor: Cursor,
         selection: Selection,
         targetEphemeralPage: EphemeralPage,
-        newOverlay: PageElement
+        newOverlay: PageElement,
+        documentOnFailure: Document = document
     ): EditorResult = promoteEphemeralPage(
         document = document,
         cursor = cursor,
         selection = selection,
         targetEphemeralPage = targetEphemeralPage,
         newOverlay = newOverlay,
-        appended = emptyList()
+        appended = emptyList(),
+        documentOnFailure = documentOnFailure
     )
 
     /**
@@ -800,7 +808,8 @@ internal class OverlayEditing(
      * 단건 추가는 `newOverlay = element, appended = []`, 다건 추가는 `newOverlay = null, appended = elements` 로 부른다 —
      * 격상 본체([LayoutEngine.promote])의 overlay 인자는 nullable 하나라 다건은 순수 구조 격상 뒤 같은 transaction 안에서
      * 덧붙인다. EphemeralPage 의 overlays 는 늘 비어 있으므로(I-EP1) 두 형태의 결과 overlays 순서는 같다.
-     * [PromotionFailureException] 이면 Document · cursor · selection 무변동으로 [OverlayAddResult.PromotionFailed].
+     * [PromotionFailureException] 이면 [documentOnFailure](명령의 입력 Document) · cursor · selection 그대로
+     * [OverlayAddResult.PromotionFailed] — 재배치가 앞서 마친 원천 제거도 함께 버려 전부 아니면 무다.
      */
     private fun promoteEphemeralPage(
         document: Document,
@@ -808,7 +817,8 @@ internal class OverlayEditing(
         selection: Selection,
         targetEphemeralPage: EphemeralPage,
         newOverlay: PageElement?,
-        appended: List<PageElement>
+        appended: List<PageElement>,
+        documentOnFailure: Document = document
     ): EditorResult {
         val promotionResult: PromotionResult = try {
             layoutEngine().promote(
@@ -818,7 +828,7 @@ internal class OverlayEditing(
             )
         } catch (promotionFailure: PromotionFailureException) {
             return EditorResult(
-                document = document,
+                document = documentOnFailure,
                 cursor = cursor,
                 selection = selection,
                 outcome = ExecutionOutcome.OverlayAdded(

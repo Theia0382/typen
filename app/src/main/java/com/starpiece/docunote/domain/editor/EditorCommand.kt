@@ -608,7 +608,8 @@ sealed interface EditorCommand {
      * [elements] 를 이 순서대로 넣는 단일 원자 transaction ([RelocateOverlay] 의 다건판 — 묶음의 페이지 전환 이동).
      *
      * 대상 처분은 [RelocateOverlay] 와 같다: [toPageId] 가 PermanentPage 면 append([ExecutionOutcome.Success]),
-     * EphemeralPage 면 한 번 격상해 묶음 전체를 넣는다([ExecutionOutcome.OverlayAdded]). 좌표는 해석하지 않는다 —
+     * EphemeralPage 면 한 번 격상해 묶음 전체를 넣는다([ExecutionOutcome.OverlayAdded] — 격상이 실패하면 원천에서도 빼지
+     * 않은 채 [OverlayAddResult.PromotionFailed]). 좌표는 해석하지 않는다 —
      * [elements] 의 effective 위치가 [toPageId] page-local 로 정합해 있어야 한다.
      *
      * **전부 아니면 무** — [elements] 가 비었거나, 같은 id 가 둘 있거나, [fromPageId] 가 그 id 를 하나라도 갖지 않거나

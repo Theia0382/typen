@@ -7,7 +7,7 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
 import org.junit.Test
 
 /**
- * [ElementPagePlacement.bundleMoveDelta] — 올가미 묶음 이동의 변별 비악화 벽(D10 = B, ADR-0300).
+ * [ElementPagePlacement.bundleMoveDelta] — 올가미 묶음 이동의 변별 비악화 벽(ADR-0300).
  *
  * 페이지 (0, 0)-(10 000, 10 000) EMU. 기대 변위 · 허용 초과량은 손으로 계산한 리터럴이다. 대조 leg: 허용 초과량 0 이면
  * 단일 element 이동의 [ElementPagePlacement.translationInto] 와 같은 벽이다.
@@ -81,6 +81,16 @@ class ElementPagePlacementBundleMoveTest {
 
         assertThat(ElementPagePlacement.bundleMoveDelta(grab, page, PointEMU(-50L, 0L), allowance).delta.x).isEqualTo(0L)
         assertThat(ElementPagePlacement.bundleMoveDelta(grab, page, PointEMU(50L, 0L), allowance).delta.x).isEqualTo(0L)
+    }
+
+    @Test
+    fun `bundle wider than the page with zero allowance covers the page`() {
+        // 폭 11 000 > 페이지 10 000 — 허용 0 이면 페이지를 덮는 범위 dx ∈ [10 000 − 11 200, 0 − 200] = [−1 200, −200].
+        val grab = RectEMU(200L, 0L, 11_200L, 100L)
+
+        assertThat(ElementPagePlacement.bundleMoveDelta(grab, page, PointEMU(0L, 0L), Overflow.NONE).delta.x).isEqualTo(-200L)
+        assertThat(ElementPagePlacement.bundleMoveDelta(grab, page, PointEMU(-5_000L, 0L), Overflow.NONE).delta.x)
+            .isEqualTo(-1_200L)
     }
 
     @Test

@@ -23,9 +23,9 @@ import kotlin.math.roundToLong
 import kotlin.math.sin
 
 /**
- * 올가미 판정 — 닫힌 다각형에 **보이는 잉크가 일부라도 걸친** element 를 고른다(LayoutEngine Spec §25, ADR-0299).
+ * 올가미 판정 — 닫힌 다각형에 **보이는 잉크가 일부라도 걸친** element 를 고른다(layout-engine Spec §11.4, ADR-0299).
  *
- * # 걸침의 정의 (D1 = B · D14 = B · P14)
+ * # 걸침의 정의
  *
  * 올가미 다각형([lasso] — 마지막 점에서 첫 점으로 닫는다)과 element 의 보이는 형상이 겹치거나, 형상의 선이 올가미 변에서
  * 잉크 반폭 이내에 있으면 걸침이다.
