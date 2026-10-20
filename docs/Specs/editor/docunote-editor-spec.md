@@ -795,7 +795,7 @@ HOME 툴바(ToolbarPanel → HomeTab)는 선택이 없을 때 cursor 위치의 �
 
 EphemeralPage `E` 의 `overlays` 에 비텍스트 `PageElement` (`StrokeElement` / `ShapeElement` / `ImageElement`) 가 추가되려는 시점에 격상 트리거가 발동합니다. Editor 가 이 이벤트를 catch 하여 LayoutEngine.promote 를 호출합니다.
 
-[Domain Model invariant I-EP1](/Specs/domain-model/docunote-domain-model-spec) 은 EphemeralPage 의 `overlays.isEmpty()` 를 강제하므로, Editor 는 EphemeralPage 의 overlays 에 element 를 직접 추가할 수 없습니다. 추가 의도가 발생하면 반드시 격상 transaction 으로 변환됩니다.
+[Domain Model invariant I-EP1](/Specs/domain-model/docunote-domain-model-spec) 은 EphemeralPage 의 `overlays.isEmpty()` 를 강제하므로, Editor 는 EphemeralPage 의 overlays 에 element 를 직접 추가할 수 없습니다. 추가 의도가 발생하면 반드시 격상 transaction 으로 변환됩니다. 여러 element 를 한 번에 넣는 다건 명령(붙여넣기 · 묶음의 페이지 전환 이동)도 같은 트리거로 한 번 격상한다 — 다건 명령의 격상 · 폴백 · 실패 처분은 §38.1 이 정한다.
 
 ### 5.2 LayoutEngine.promote 호출 [목표 설계]
 
@@ -1954,6 +1954,20 @@ sealed interface EditorCommand {
         val reorder: OverlayReorder
     ) : EditorCommand
 
+    /**
+     * 다건 overlay 명령 4종 — 단건 명령(AddOverlay · RemoveOverlay · ReplaceOverlay · RelocateOverlay)과 같은 대상 해상 ·
+     * 격상 · 순서 규칙을 여러 element 에 한 transaction · Undo entry 하나로 적용한다. 전부 아니면 무 — 조건이 하나라도
+     * 어긋나면 NoOp(입력 Document 그대로). 계약은 §38.1.
+     */
+    data class AddOverlays(val target: AddOverlay.Target, val elements: List<PageElement>) : EditorCommand
+    data class RemoveOverlays(val pageId: PageId, val elementIds: Set<ElementId>) : EditorCommand
+    data class ReplaceOverlays(val pageId: PageId, val elements: List<PageElement>) : EditorCommand
+    data class RelocateOverlays(
+        val fromPageId: PageId,
+        val toPageId: PageId,
+        val elements: List<PageElement>
+    ) : EditorCommand
+
     /** 새 페이지 추가 (anchor 페이지 다음). 첫 문단 서식 원천은 selection · cursor (§8.1). */
     data class InsertNewPageAfter(val anchorPageId: PageId) : EditorCommand
 
@@ -2731,6 +2745,10 @@ selection 이 흐름(PermanentPage) 경계를 넘을 수 있는지는 정책 설
 | TextContextMenu (텍스트 컨텍스트 메뉴 렌더) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/components/TextContextMenu.kt` |
 | TextContextMenuAction (액션 모델) / TextContextMenuAnchor (anchor 산식) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/TextContextMenuAction.kt` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/TextContextMenuAnchor.kt` |
 | TextContextMenuActions (종류별 항목·활성 여부 산출) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/TextContextMenuActions.kt` |
+| LassoSelectionController (올가미 묶음 선택 · 이동 · 삭제 · 진행 경로) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/LassoSelectionController.kt` |
+| ElementClipboardController · ElementClipboard · ElementClipMarker (element 복사 · 붙여넣기 · 앱 수명 클립보드 · 표지 포트) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementClipboardController.kt` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementClipboard.kt` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementClipMarker.kt` |
+| ElementEditActions (element 잘라내기 · 복사 · 붙여넣기 · 삭제의 화면 실행) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/ElementEditActions.kt` |
+| BundleMenuAction · LassoContextMenus (묶음 메뉴 · 올가미 붙여넣기 메뉴) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/BundleMenuAction.kt` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/components/LassoContextMenus.kt` |
 | ShapeViewModel | `app/src/main/java/com/starpiece/docunote/application/viewmodel/ShapeViewModel.kt` |
 | ElementTransformController | `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformController.kt` |
 | AutoSaveController (자동 저장 오케스트레이션 SSoT) | `app/src/main/java/com/starpiece/docunote/application/autosave/AutoSaveController.kt` |
@@ -2917,6 +2935,10 @@ selection 이 흐름(PermanentPage) 경계를 넘을 수 있는지는 정책 설
 | [ADR-0294](/Decisions/ADR-0294-붙여넣은수식은복사한수식의서식을유지하고같이붙인텍스트는넣는자리서식을따른다) | 붙여 넣은 수식은 복사한 수식의 서식을 유지하고 같이 붙인 텍스트는 넣는 자리 서식을 따른다 | §24.2(조각의 수식 서식) · §37.3 |
 | [ADR-0295](/Decisions/ADR-0295-수식이든조각의붙여넣기는작업스레드에서준비하고메인에서적용한다) | 수식이 든 조각의 붙여넣기는 작업 스레드에서 준비하고 메인에서 적용한다 | §37.4(준비 · 적용 · 진입 기준 · IME 규율) |
 | [ADR-0296](/Decisions/ADR-0296-붙여넣기표현의조판결과는해독때구조를검사하고어긋난결과만버려다시조판한다) | 붙여넣기 표현의 조판 결과는 해독 때 구조를 검사하고 어긋난 결과만 버려 다시 조판한다 | §37.5 |
+| [ADR-0298](/Decisions/ADR-0298-올가미는입력모드이고올가미모드에서스타일러스는언제나올가미를그리며선택조작은손가락이한다) | 올가미는 입력 모드이고 올가미 모드에서 스타일러스는 언제나 올가미를 그리며 선택 조작은 손가락이 한다 | §38.2 · §18.8(올가미 도구 선택 행) |
+| [ADR-0299](/Decisions/ADR-0299-올가미는보이는잉크에일부라도걸친element를고르고종류필터는후보술어로만작동한다) | 올가미는 보이는 잉크에 일부라도 걸친 element 를 고르고 종류 필터는 후보 술어로만 작동한다 | §38.3 |
+| [ADR-0300](/Decisions/ADR-0300-묶음선택은한페이지소유이며이동은비악화벽과포인터기준페이지전환을따르고변경은다건원자명령하나다) | 묶음 선택은 한 페이지 소유이며 이동은 비악화 벽과 포인터 기준 페이지 전환을 따르고 변경은 다건 원자 명령 하나다 | §38.1 · §38.4 · §30(손글씨 묶음 이동 문면) |
+| [ADR-0301](/Decisions/ADR-0301-element클립보드는앱안문서간이고시스템클립보드표지로최신클립을가른다) | element 클립보드는 앱 안 문서 간이고 시스템 클립보드 표지로 최신 클립을 가른다 | §38.5 · §38.6 · §24.4(Caret 붙여넣기 · 표지 클립 처분) · §18.8(element 경로 키) · §28.3(단일 메뉴 잘라내기 · 복사) |
 
 ---
 
@@ -3038,7 +3060,8 @@ IME 기본 focus 소유자(§18.1)의 focus 보유와 독립된 **IME 세션 활
 | 트리거 | 시점 |
 |---|---|
 | 도형 도구 선택 | `InputMode.ShapeDrawing` 진입 갈래 — 즉시 |
-| element 선택·조작 | 선택은 성립하고 변형은 비활성인 프레임(release, 또는 조작 없이 끝난 첫 선택 tap). 재-grab·resize·rotate 도 변형 활성 왕복으로 release 에 재발화(멱등) |
+| 올가미 도구 선택 | `InputMode.Lasso` 진입 갈래 — 즉시(올가미 모드의 한 손가락은 올가미라 커서를 놓을 수 없다, §38.2) |
+| element 선택·조작 | 선택(도형 · 이미지 단일 선택, 또는 올가미 묶음 선택 — §38.3)은 성립하고 변형(묶음 이동 포함)은 비활성인 프레임(release, 또는 조작 없이 끝난 첫 선택 tap). 재-grab·resize·rotate 도 변형 활성 왕복으로 release 에 재발화(멱등) |
 | 손글씨 스트로크 | 획 **놓음** — 진행 중 stroke 의 확정(점이 모자라 버려져도)·취소. 손글씨 모듈이 세는 놓음 횟수가 늘면 끈다 — 한 프레임 안에 시작·확정된 획(펜 점 하나)도 놓치지 않는다. 손가락 펜 켬의 손가락 판정이 tap·long-press 로 나 **거둔** 획은 놓음이 아니어서 끄지 않는다(같은 gesture 의 tap·long-press 가 켠 세션과 만든 선택이 남는다 — [Gesture Spec](/Specs/gesture/docunote-gesture-spec) §17) |
 | 지우개 | 지우개 커서 **소멸** — release·cancel **또는 owner band 이탈 프레임**. 손글씨 모듈이 세는 소멸 횟수가 늘면 끈다. band 복귀 뒤 재소멸 시 재전이는 멱등. 손가락 지우개 판정이 tap·long-press 로 나 거둔 커서는 소멸이 아니다 |
 | 페이지 밖 tap | 페이지 사각형 밖(문서 주축 범위 밖 — hit miss, 또는 hit 성립하되 교차축 회색) — §24.5 "여백 tap" ① |
@@ -3052,7 +3075,7 @@ IME 기본 focus 소유자(§18.1)의 focus 보유와 독립된 **IME 세션 활
 
 **caret 결합**: `imeSessionActive` 가 false 면 caret 은 그려지지 않는다([Renderer Spec](/Specs/renderer/docunote-renderer-spec) §12.1) — 선택 하이라이트는 이 축과 무관해 세션 비활성 중에도 진행 중인 선택은 그대로 보인다.
 
-**비활성 키 처분**: 세션 비활성 · 편집형 필드 미focus · KeyDown 조건에서만 조상 `onPreviewKeyEvent` 선행 블록이 `resolveInactiveSessionKeyDisposition` 으로 판정한다.
+**비활성 키 처분**: 세션 비활성 · 편집형 필드 미focus · KeyDown 조건에서만 조상 `onPreviewKeyEvent` 선행 블록이 `resolveInactiveSessionKeyDisposition` 으로 판정한다. 그보다 먼저 element 경로 키(element 선택 중 잘라내기 · 복사 · Delete · Backspace, 최신 element 클립의 붙여넣기 — §38.6)를 가르고, 해당하면 element 동작으로 소비한다 — 그래서 element 선택 중 그 키들은 아래 "삼킴" 이 아니다. 두 판정은 같은 Ctrl · bare 라우팅 산출을 함께 쓴다.
 
 | 처분 | 대상 | 처리 |
 |---|---|---|
@@ -3468,6 +3491,11 @@ carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단�
 | 순서 조정 활성 집합 | 선택 element 가 지금 받을 수 있는 순서 조정 동작의 집합 — 선택이 없으면 없음(`null`), 조작 중이면 빈 집합, 그 밖에는 명령의 `NoOp` 조건과 같은 판정으로 산출한다. 두 진입 표면이 이 한 값을 공유한다(§28.2) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformController.kt:enabledReorders` |
 | 최근 사용 색 | 커스텀 색 편집 팝업에서 확정해 그 팝업이 닫힐 때 대상에 남은 색, 색상 팔레트 팝업의 최근 사용 색 행에서 다시 고른 색, 스포이드 카드로 고른 색의 앱 전역 목록 — RGB 24비트 · 최신 우선 · 최대 6개이며 문서 · 표면과 무관하게 하나다. 각 표면은 자기 알파로 합성하고 자기 팔레트에 이미 있는 색을 뺀 결과를 팝업의 한 행으로 보인다. 문서 상태가 아니어서 편집 명령 · Undo · 자동 저장과 무관하다(§29) | `app/src/main/java/com/starpiece/docunote/domain/preferences/RecentColorPolicy.kt:RecentColorPolicy` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/RecentColorRow.kt:RecentColorRow` |
 | 색상 팔레트 모달 창 | 색상 팔레트의 세 카드(색상 팔레트 팝업 · 커스텀 색 편집 팝업 · 스포이드 카드)가 뜨는 focus 를 갖는 전체 화면 대화상자 창 — 트리거 아래에 뜨는 두 팝업은 창 밖 전체를, 스포이드 카드는 고를 영역 밖을 dim 하고, 모든 입력을 막으며, 열린 동안 편집형 양보 1 을 쥐어 문서 IME 세션을 끝내되 선택을 보존한다. 세 카드는 창을 바꾸지 않고 카드만 교체된다(§18.9). §18.7 의 focus 무보유 규범의 명시 예외다 | `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/PaletteModalWindow.kt:PaletteModalWindow` |
+| 올가미 모드 | DRAW 탭의 다섯째 도구 "올가미" 를 고른 입력 모드(`InputMode.Lasso`) — 스타일러스는 언제나 올가미를 그리고, 한 손가락은 현재 선택 위가 아니면 올가미를 그린다(§38.2) | `app/src/main/java/com/starpiece/docunote/presentation/input/InputMode.kt:InputMode` |
+| 올가미 | 올가미 모드에서 그린 닫힌 경로 — 손을 떼면 보이는 잉크에 일부라도 걸친 element 를 고른다. 화면 길이가 touch slop 이하인 작은 올가미 · 손가락 tap 은 아무것도 고르지 않는 올가미다(§38.3) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/LassoSelectionController.kt:LassoSelectionController` |
+| 묶음 선택 | 올가미가 고른 element 가 둘 이상이거나 손글씨를 포함한 결과 — 한 페이지(올가미를 시작한 페이지) 소유이고 이동 · 삭제 · 잘라내기 · 복사만 받는다. 도형 · 이미지 하나면 묶음이 아니라 기존 단일 선택이다(§38.3) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/LassoSelectionController.kt:BundleSelection` |
+| element 클립보드 | 복사 · 잘라내기한 element 와 그 원본을 쥐는 앱 수명 저장소 — 마지막 복사 하나, 앱 안 문서 사이에 붙인다(§38.5) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementClipboard.kt:ElementClipboard` |
+| 클립보드 표지 | element 를 복사할 때 시스템 클립보드에 쓰는 빈 평문 클립과 그 클립 설명 extras 의 값 — element 클립보드의 값과 같으면 시스템 클립보드의 최신이 element 클립이다(§38.5) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementClipMarker.kt:ElementClipMarker` |
 | 수식 편집 패널 | 수식을 넣고 고치는 편집 위치 카드 모달 창 — 색상 팔레트 모달 창과 같은 창 골격, 카드 위 미리보기 그림 · 아래 typst 소스 칸, 성공한 조판마다 문서의 그 수식을 고치고 패널 세션이 되돌리기 1 단위다(§35.7) | `app/src/main/java/com/starpiece/docunote/application/formula/FormulaPanelViewModel.kt:FormulaPanelViewModel` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/FormulaPanelHost.kt:FormulaPanelHost` |
 | 색상 팔레트 팝업 | 색 선택 표면의 트리거가 여는 첫 팝업 — 스와치 그리드 · 최근 사용 색 행(§29) · "사용자 지정…" 항목과, 편집 화면이 문서 그림 공급자를 내려 줄 때 "스포이드" 항목을 담는다. 스와치 · 최근 행 tap 은 1 탭 커밋 뒤 팝업을 닫는다(§18.9) | `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/ColorPalettePopup.kt:ColorPalettePopup` |
 | 커스텀 색 편집 팝업 | 색상 팔레트 팝업의 "사용자 지정…" 이 같은 자리에 교체해 여는 팝업 — 헤더(라벨 · 닫기 버튼) · 미리보기 칩 · 색 고르기 면 · 색상 코드 칸만 담는다. 확정(손을 떼어 끝낸 색 고르기 면 제스처 · 색상 코드 유효 6자리 — 시스템 터치 취소로 끝난 제스처는 확정이 아니다)은 즉시 대상에 적용되고, 팝업이 닫힐 때 마지막 확정값 1 건이 최근 사용 색으로 기록된다(§18.9 · §29.3) | `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/CustomColorPickerPopup.kt:CustomColorPickerPopup` |
@@ -3716,9 +3744,9 @@ fragment 의 rect 는 page-local EMU 다. 위치 합성 함수 `pageLocalRectToC
 
 **클립보드 상태로 항목을 제거하지 않는다.** 붙여넣기 항목은 언제나 노출하고, 클립보드에 텍스트가 없으면 그 항목을 비활성(Material 3 disabled content 색)으로 표시하며 tap 을 무시한다. 따라서 `Caret` 메뉴는 클립보드 상태와 무관하게 항상 표출된다. 노출 항목 목록(`resolveTextContextMenuActions`)과 항목별 활성 여부(`isTextContextMenuActionEnabled`)가 분리된 두 산출인 것이 이 정책의 형태이며, 메뉴 표면의 원칙은 "노출 = 실동작" 이 아니라 **"활성 항목 = 실동작"** 이다.
 
-활성 술어: **잘라내기·복사·삭제는 항상 활성**이다(`Selection` 갈래는 항상 비-collapsed selection 을 전제하므로 "활성 항목 = 실동작" 이 그대로 성립한다). 붙여넣기는 host 술어를 그대로 반영한다 — host 술어는 `hasPrimaryClip()` 과 `primaryClipDescription` 이 `text/plain` 또는 `text/html` MIME 타입을 보유하는지만 본다. 표준 생성자(`ClipData.newPlainText` / `newHtmlText`)로 만든 클립에서는 활성 여부와 실동작(첫 항목의 `text` 존재)이 정합하며, URI·Intent 클립(`text/uri-list` 등)은 두 MIME 을 모두 갖지 않아 술어가 비활성으로 처분한다. 그런 클립은 첫 항목에 `text` 도 없으므로 이 처분은 실동작과 정합한다. 정합이 깨지는 경우는 둘이며 모두 수용한다 — 표준 생성자를 쓰지 않고 description 에 `text/plain` 을 직접 선언한 클립은 활성이지만 첫 항목에 `text` 가 없어 무동작일 수 있고, 비표준 text 서브타입(`text/csv` 등)에 텍스트를 실은 클립은 실동작이 가능하나 비활성으로 처분된다. 어느 쪽도 클립보드 **내용**을 읽지 않고는 판별할 수 없다. 이 조회는 내용을 읽지 않으므로 플랫폼의 클립보드 접근 알림을 유발하지 않는다. 수식 앱 전용 표현을 실은 Docunote 클립(아래 액션 실동작)도 평문 항목 클립이라 `text/plain` 으로 활성이다. **전체 선택은 `EditorViewModel.canSelectPageText()`(도메인 `EditorEngine.canSelectPageText` 위임)를 표출 프레임에 평가한 값** — 대상 범위(선택이 텍스트를 두 장 이상의 시각 페이지에 걸쳐 있으면 걸친 장 전부, 아니면 표시 페이지 한 장)에 선택할 텍스트가 없거나 이미 전부 선택되어 있으면 비활성(흐림 표시, 항목 제거 아님 — 붙여넣기와 같은 처분, §24.8).
+활성 술어: **잘라내기·복사·삭제는 항상 활성**이다(`Selection` 갈래는 항상 비-collapsed selection 을 전제하므로 "활성 항목 = 실동작" 이 그대로 성립한다). 붙여넣기는 host 술어를 그대로 반영한다 — host 술어는 `hasPrimaryClip()` 과 `primaryClipDescription` 이 `text/plain` 또는 `text/html` MIME 타입을 보유하는지만 본다. 표준 생성자(`ClipData.newPlainText` / `newHtmlText`)로 만든 클립에서는 활성 여부와 실동작(첫 항목의 `text` 존재)이 정합하며, URI·Intent 클립(`text/uri-list` 등)은 두 MIME 을 모두 갖지 않아 술어가 비활성으로 처분한다. 그런 클립은 첫 항목에 `text` 도 없으므로 이 처분은 실동작과 정합한다. 정합이 깨지는 경우는 둘이며 모두 수용한다 — 표준 생성자를 쓰지 않고 description 에 `text/plain` 을 직접 선언한 클립은 활성이지만 첫 항목에 `text` 가 없어 무동작일 수 있고, 비표준 text 서브타입(`text/csv` 등)에 텍스트를 실은 클립은 실동작이 가능하나 비활성으로 처분된다. 어느 쪽도 클립보드 **내용**을 읽지 않고는 판별할 수 없다. 이 조회는 내용을 읽지 않으므로 플랫폼의 클립보드 접근 알림을 유발하지 않는다. 수식 앱 전용 표현을 실은 Docunote 클립(아래 액션 실동작)도 평문 항목 클립이라 `text/plain` 으로 활성이다. element 클립 표지(§38.5)를 실은 클립은 host 술어가 비활성으로 처분한다(표지 클립의 빈 평문이 본문에 들어가지 않게 — 설명 extras 만 본다). 다만 `Caret` 메뉴의 붙여넣기는 element 클립이 시스템 클립보드의 최신이면 활성이다 — 그때 붙여넣기는 누른 점에 element 를 붙인다(§38.6). **전체 선택은 `EditorViewModel.canSelectPageText()`(도메인 `EditorEngine.canSelectPageText` 위임)를 표출 프레임에 평가한 값** — 대상 범위(선택이 텍스트를 두 장 이상의 시각 페이지에 걸쳐 있으면 걸친 장 전부, 아니면 표시 페이지 한 장)에 선택할 텍스트가 없거나 이미 전부 선택되어 있으면 비활성(흐림 표시, 항목 제거 아님 — 붙여넣기와 같은 처분, §24.8).
 
-액션 실동작: 복사는 §24.2 의 추출 조각을 시스템 클립보드에 쓴다 — 평문(`FlowFragment.plainText()`) 항목 하나이고, 조각에 수식이 있으면 그 조각을 직렬화한 **앱 전용 표현**을 같은 클립의 설명 extras(`com.starpiece.docunote.clip.fragment` 키)에 싣는다(둘째 항목은 두지 않는다 — [ADR-0283](/Decisions/ADR-0283-수식이섞인선택의복사는한클립에앱전용표현과평문typst소스를함께싣는다) · [ADR-0293](/Decisions/ADR-0293-수식이섞인선택의앱전용표현은클립설명의extras에싣는다)). 수식이 없는 조각은 평문만 싣는다. 표현을 실은 쓰기가 실패하면(표현이 큰 선택이 시스템 클립보드 서비스로 넘기는 거래 크기 한도를 넘는 경우 등) 평문만으로 한 번 더 쓴다 — 그 복사는 앱 안에서도 평문으로 붙는다. 평문이 빈 문자열이면 클립보드를 건드리지 않는다. **잘라내기**는 같은 쓰기가 성공했을 때만 `DeleteSelection` 을 dispatch 한다(쓰기 실패 시 삭제를 생략 — 원자성). **삭제**는 `DeleteSelection` 을 dispatch 한다(§4.2.4). **붙여넣기**는 클립 첫 항목 텍스트를 개행 정규화한 뒤, **같은 클립 객체**의 설명 extras 표현이 해독되고(판 · 조각 불변식 · 조판 결과 형상 검사 — 형상이 어긋난 조판 결과는 그 결과만 버린다, [ADR-0296](/Decisions/ADR-0296-붙여넣기표현의조판결과는해독때구조를검사하고어긋난결과만버려다시조판한다)) 그 조각에 수식이 있으며 조각의 평문(개행 정규화)이 항목 평문과 같을 때만 흐름 조각 붙여넣기(§37 — `EditorViewModel.pasteFragment`)로, 그 밖에는 `InsertText` 로 dispatch 한다 — 다른 앱에서 온 평문의 `$…$` 는 수식으로 해석하지 않는다. 선택 범위가 있으면 §4.1.4 의 선택 대체 프롤로그가 그 범위를 대체한다. 소프트 키보드의 클립보드 기능(최근 복사 제안 · 기록)으로 넣는 글자는 이 host 를 거치지 않는 IME 입력이라 평문 그대로 들어간다(범위 밖 — 수식 보존은 이 host 의 붙여넣기 경로뿐이다). **전체 선택**은 `SelectPageText` 를 dispatch 한다(§24.8) — 클립보드 host 무관, Toast 없음, 이어지는 소거 호출 없음(§24.5). 복사 성공 확인 Toast 는 API 33(TIRAMISU) 미만에서만 표출하며 **잘라내기도 동형**이다 — 33 이상은 플랫폼이 자체 복사 확인 UI 를 띄우므로 이중 안내가 된다. API 33 미만의 잘라내기 확인 Toast 는 `DeleteSelection` dispatch 의 결과(outcome)를 보지 않고 표출한다 — 쓰기 성공 뒤 삭제가 강등되는 경우(해상 불가 selection 뿐이라 실사용 노출이 없다)에도 뜬다. **붙여넣기는 확인 Toast 를 두지 않는다** — 삽입 텍스트의 가시화와 커서 추종이 곧 피드백이다. 삭제·전체 선택도 별도 확인 Toast 를 두지 않는다 — 선택 하이라이트의 소멸/성립이 곧 결과 피드백이다. 잘라내기의 쓰기 성공 후 삭제 강등(위 역방향)에서는 클립보드에 쓴 내용이 그대로 유지된다 — 삭제되지 않은 원문과 클립보드가 함께 남으므로 데이터 손실은 없다. 클립보드 쓰기 자체가 예외를 던지는 갈래(클립보드 host 구현 `SystemTextClipboardHost` 의 `clipboardWriter` 기본 구현이 런타임 예외를 잡아 `false` 로 강등하는 갈래)는 이 계약의 자동 검증 범위 밖이다 — manual 확인 잔여로 남는다.
+액션 실동작: 복사는 §24.2 의 추출 조각을 시스템 클립보드에 쓴다 — 평문(`FlowFragment.plainText()`) 항목 하나이고, 조각에 수식이 있으면 그 조각을 직렬화한 **앱 전용 표현**을 같은 클립의 설명 extras(`com.starpiece.docunote.clip.fragment` 키)에 싣는다(둘째 항목은 두지 않는다 — [ADR-0283](/Decisions/ADR-0283-수식이섞인선택의복사는한클립에앱전용표현과평문typst소스를함께싣는다) · [ADR-0293](/Decisions/ADR-0293-수식이섞인선택의앱전용표현은클립설명의extras에싣는다)). 수식이 없는 조각은 평문만 싣는다. 표현을 실은 쓰기가 실패하면(표현이 큰 선택이 시스템 클립보드 서비스로 넘기는 거래 크기 한도를 넘는 경우 등) 평문만으로 한 번 더 쓴다 — 그 복사는 앱 안에서도 평문으로 붙는다. 평문이 빈 문자열이면 클립보드를 건드리지 않는다. **잘라내기**는 같은 쓰기가 성공했을 때만 `DeleteSelection` 을 dispatch 한다(쓰기 실패 시 삭제를 생략 — 원자성). **삭제**는 `DeleteSelection` 을 dispatch 한다(§4.2.4). **붙여넣기**는 `Caret` 메뉴에서 element 클립이 최신이면 길게 누른 점에 element 를 붙이고(§38.6 — 마무리의 선택 접기 · IME 버퍼 초기화는 같다), 그 밖에는 클립 첫 항목 텍스트를 개행 정규화한 뒤, **같은 클립 객체**의 설명 extras 표현이 해독되고(판 · 조각 불변식 · 조판 결과 형상 검사 — 형상이 어긋난 조판 결과는 그 결과만 버린다, [ADR-0296](/Decisions/ADR-0296-붙여넣기표현의조판결과는해독때구조를검사하고어긋난결과만버려다시조판한다)) 그 조각에 수식이 있으며 조각의 평문(개행 정규화)이 항목 평문과 같을 때만 흐름 조각 붙여넣기(§37 — `EditorViewModel.pasteFragment`)로, 그 밖에는 `InsertText` 로 dispatch 한다 — 다른 앱에서 온 평문의 `$…$` 는 수식으로 해석하지 않는다. 선택 범위가 있으면 §4.1.4 의 선택 대체 프롤로그가 그 범위를 대체한다. 소프트 키보드의 클립보드 기능(최근 복사 제안 · 기록)으로 넣는 글자는 이 host 를 거치지 않는 IME 입력이라 평문 그대로 들어간다(범위 밖 — 수식 보존은 이 host 의 붙여넣기 경로뿐이다). **전체 선택**은 `SelectPageText` 를 dispatch 한다(§24.8) — 클립보드 host 무관, Toast 없음, 이어지는 소거 호출 없음(§24.5). 복사 성공 확인 Toast 는 API 33(TIRAMISU) 미만에서만 표출하며 **잘라내기도 동형**이다 — 33 이상은 플랫폼이 자체 복사 확인 UI 를 띄우므로 이중 안내가 된다. API 33 미만의 잘라내기 확인 Toast 는 `DeleteSelection` dispatch 의 결과(outcome)를 보지 않고 표출한다 — 쓰기 성공 뒤 삭제가 강등되는 경우(해상 불가 selection 뿐이라 실사용 노출이 없다)에도 뜬다. **붙여넣기는 확인 Toast 를 두지 않는다** — 삽입 텍스트의 가시화와 커서 추종이 곧 피드백이다. 삭제·전체 선택도 별도 확인 Toast 를 두지 않는다 — 선택 하이라이트의 소멸/성립이 곧 결과 피드백이다. 잘라내기의 쓰기 성공 후 삭제 강등(위 역방향)에서는 클립보드에 쓴 내용이 그대로 유지된다 — 삭제되지 않은 원문과 클립보드가 함께 남으므로 데이터 손실은 없다. 클립보드 쓰기 자체가 예외를 던지는 갈래(클립보드 host 구현 `SystemTextClipboardHost` 의 `clipboardWriter` 기본 구현이 런타임 예외를 잡아 `false` 로 강등하는 갈래)는 이 계약의 자동 검증 범위 밖이다 — manual 확인 잔여로 남는다.
 
 화면 조립은 클립보드 host 를 구체 타입으로 알지 않는다 — 위 액션과 활성 술어는 `TextClipboardHost` 계약으로 라우팅되며, `MainActivity` 가 `setContent` 에서 그 구현(`SystemTextClipboardHost` — 앱 전용 표현 코덱 포트 `FlowFragmentCodec` 을 받는다)을 provide 하고 편집 화면 호스트는 `LocalTextClipboardHost` 를 읽어 결선한다. 흐름 조각 붙여넣기의 준비가 끝나면 편집 화면이 그것을 수집해 적용한다(§37.4) — host 계약은 그 적용을 알지 않는다. `EditorScreenHost` 를 호스팅하는 모든 지점이 구현 provide 의무를 지며, 미제공은 편집 화면 합성 시점에 즉시 실패한다.
 
@@ -4092,7 +4120,7 @@ Editor 좌측 페이지 패널은 페이지별 용지 · 방향을 반영하지 
 
 ## 27. element 선택 chrome 의 화면 상수 규격 [계약]
 
-선택된 도형·이미지 위에 그려지는 편집 표면(선택 chrome)과 그 판정 반경, 선택 element 컨텍스트 메뉴의 세로 gap 은 전부 **화면 dp** 규격이다 — 화면 배율(zoom)이 몇이든 화면에서 같은 크기로 보이고 같은 면적으로 잡힌다. 텍스트 선택 핸들이 §24.9 에서 쓰는 규약(dp 가 SSoT · 겹침은 최근접)을 element 축으로 확장한 것이며, 두 계열의 dp 상수는 값이 같아도 서로 독립이다.
+선택된 도형·이미지 위에 그려지는 편집 표면(선택 chrome)과 그 판정 반경, 선택 element 컨텍스트 메뉴의 세로 gap 은 전부 **화면 dp** 규격이다 — 화면 배율(zoom)이 몇이든 화면에서 같은 크기로 보이고 같은 면적으로 잡힌다. 텍스트 선택 핸들이 §24.9 에서 쓰는 규약(dp 가 SSoT · 겹침은 최근접)을 element 축으로 확장한 것이며, 두 계열의 dp 상수는 값이 같아도 서로 독립이다. 올가미 경로 · 묶음 경계 점선은 선 두께만 이 표의 선택 bounding box 테두리 두께를 쓰고, 점선 간격은 자기 규격(§38.7)이다.
 
 ### 27.1 dp 규격과 세 소비자 [계약]
 
@@ -4231,7 +4259,7 @@ UI 가 어느 동작을 누를 수 있게 둘지는 **명령이 NoOp 이 되는�
 | 표면 | 위치 · 모양 | 노출 | 실행 후 |
 |---|---|---|---|
 | INSERT 탭 "순서" 섹션 (주 진입) | 도형 종류 선택 grid 다음 · 선택 스타일 블록(이미지 테두리 · 자르기 / 도형 스타일) 앞. 구분선 + "순서" 라벨 + 아이콘 버튼 4개 한 줄(맨 앞으로 · 앞으로 · 뒤로 · 맨 뒤로). 버튼의 접근성 설명은 메뉴 항목 라벨과 같은 문자열 | 도형 · 이미지를 선택했을 때만 섹션이 있다 — 선택이 없으면 섹션 자체가 없다. 도형 · 이미지 선택 모두 같은 자리 | 탭이 그대로 열려 있다 — 반복 조정은 이 표면이 맡는다 |
-| 선택 element 컨텍스트 메뉴 (보조 진입) | long-press 메뉴의 수직 행 4개(아이콘 + 라벨). 이미지는 [자르기 · 맨 앞으로 · 앞으로 · 뒤로 · 맨 뒤로 · 삭제] 6행, 도형은 [맨 앞으로 · 앞으로 · 뒤로 · 맨 뒤로 · 삭제] 5행 | 메뉴가 뜨면 네 항목이 항상 있다 | 메뉴가 닫힌다 |
+| 선택 element 컨텍스트 메뉴 (보조 진입) | long-press 메뉴의 수직 행 4개(아이콘 + 라벨). 이미지는 [잘라내기 · 복사 · 자르기 · 맨 앞으로 · 앞으로 · 뒤로 · 맨 뒤로 · 삭제] 8행, 도형은 [잘라내기 · 복사 · 맨 앞으로 · 앞으로 · 뒤로 · 맨 뒤로 · 삭제] 7행(잘라내기 · 복사는 §38.6) | 메뉴가 뜨면 네 항목이 항상 있다 | 메뉴가 닫힌다 |
 
 **비활성은 숨기지 않고 흐리게 한다** — 활성 집합에 없는 동작은 두 표면 모두 항목을 그대로 두고 흐린 모양(Material 3 disabled content alpha 0.38)으로 표시하며 탭을 무시한다. 노출 목록과 실행 가능 여부를 분리하는 규약은 텍스트 컨텍스트 메뉴의 붙여넣기 항목(§24.4)과 같고, 두 메뉴는 disabled alpha 상수 하나를 공유한다. 조작 중(crop 세션 포함)에는 네 동작이 모두 흐리다.
 
@@ -4351,7 +4379,7 @@ UI 가 어느 동작을 누를 수 있게 둘지는 **명령이 NoOp 이 되는�
 
 ## 30. 도형·이미지 배치 경계 [계약]
 
-도형·이미지는 **잉크 경계**(`inkBoundsEmu` — 회전·이동이 반영된 축 정렬 경계 상자에 도형 외곽선 · 이미지 테두리의 선 잉크 돌출량을 더한 경계)가 **owner 페이지 사각형 안**에 머문다 — 페이지보다 큰 축은 페이지를 덮는 범위 안에 머문다([Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §5.2 I-P6). 그래서 벽에 닿은 선이 페이지 경계에서 잘리지 않는다. 돌출량 산식은 [Shape Spec](/Specs/shape/docunote-shape-spec) 의 `LineInkExtent` 가 소유한다(화살표 머리 날개는 넣지 않는다). 선택 메뉴 anchor · 되돌림 강조 · 뷰포트 착지는 표시 rect(`displayBoundsEmu`)를 그대로 쓴다. 이 규칙은 모델 검증이 아니라 아래 조작 · 커밋 경계에서 집행하며, 판정·평행 이동·벽 따라 미끄러짐 산식은 [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) §19 의 `ElementPagePlacement` 한 곳이다. 손글씨는 이 절의 대상이 아니다(선택·이동할 수 없고, 페이지 밖으로 이어 그리는 것이 허용된다 — [Handwriting Spec](/Specs/handwriting/docunote-handwriting-spec)). 도형 그리기의 끝점 clamp 와 확정 평행 이동은 [Shape Spec](/Specs/shape/docunote-shape-spec) §4.4 가 소유한다.
+도형·이미지는 **잉크 경계**(`inkBoundsEmu` — 회전·이동이 반영된 축 정렬 경계 상자에 도형 외곽선 · 이미지 테두리의 선 잉크 돌출량을 더한 경계)가 **owner 페이지 사각형 안**에 머문다 — 페이지보다 큰 축은 페이지를 덮는 범위 안에 머문다([Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §5.2 I-P6). 그래서 벽에 닿은 선이 페이지 경계에서 잘리지 않는다. 돌출량 산식은 [Shape Spec](/Specs/shape/docunote-shape-spec) 의 `LineInkExtent` 가 소유한다(화살표 머리 날개는 넣지 않는다). 선택 메뉴 anchor · 되돌림 강조 · 뷰포트 착지는 표시 rect(`displayBoundsEmu`)를 그대로 쓴다. 이 규칙은 모델 검증이 아니라 아래 조작 · 커밋 경계에서 집행하며, 판정·평행 이동·벽 따라 미끄러짐 산식은 [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) §19 의 `ElementPagePlacement` 한 곳이다. 손글씨는 그릴 때 이 절의 대상이 아니다(페이지 밖으로 이어 그리는 것이 허용된다 — [Handwriting Spec](/Specs/handwriting/docunote-handwriting-spec)). 올가미로 고른 묶음(손글씨 포함)의 이동은 같은 벽 산식의 비악화 갈래를 따른다(§38.4 — 획의 잉크 경계는 점 범위에 잉크 반폭을 더한 상자다). 도형 그리기의 끝점 clamp 와 확정 평행 이동은 [Shape Spec](/Specs/shape/docunote-shape-spec) §4.4 가 소유한다.
 
 ### 30.1 이동 — 페이지 변은 벽이다 [계약]
 
@@ -4726,6 +4754,118 @@ ViewModel 이 해제되면(`onCleared`) 설치된 저장소의 보유를 닫고 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/editor/fragment/FlowFragmentCodec.kt:FlowFragmentCodec`
 
 관련 ADR: [ADR-0283](/Decisions/ADR-0283-수식이섞인선택의복사는한클립에앱전용표현과평문typst소스를함께싣는다) · [ADR-0293](/Decisions/ADR-0293-수식이섞인선택의앱전용표현은클립설명의extras에싣는다) · [ADR-0294](/Decisions/ADR-0294-붙여넣은수식은복사한수식의서식을유지하고같이붙인텍스트는넣는자리서식을따른다) · [ADR-0295](/Decisions/ADR-0295-수식이든조각의붙여넣기는작업스레드에서준비하고메인에서적용한다) · [ADR-0296](/Decisions/ADR-0296-붙여넣기표현의조판결과는해독때구조를검사하고어긋난결과만버려다시조판한다)(§17)
+
+## 38. 올가미 선택 · 묶음 조작 · element 클립보드 [계약]
+
+손글씨 · 도형 · 이미지를 올가미로 골라 한꺼번에 옮기고 지우며, element 를 복사해 앱 안 문서 사이에 붙인다. 손글씨는 이 경로로만 선택된다 — 탭 첫 선택의 후보는 도형 · 이미지 그대로다(§28.4 · [ADR-0133](/Decisions/ADR-0133-첫선택hit의합성역순과선택가능후보한정) 후속 기록). 결정 근거는 [ADR-0298](/Decisions/ADR-0298-올가미는입력모드이고올가미모드에서스타일러스는언제나올가미를그리며선택조작은손가락이한다)(입력 모드 · 포인터 분리) · [ADR-0299](/Decisions/ADR-0299-올가미는보이는잉크에일부라도걸친element를고르고종류필터는후보술어로만작동한다)(판정) · [ADR-0300](/Decisions/ADR-0300-묶음선택은한페이지소유이며이동은비악화벽과포인터기준페이지전환을따르고변경은다건원자명령하나다)(묶음 · 이동 · 다건 명령) · [ADR-0301](/Decisions/ADR-0301-element클립보드는앱안문서간이고시스템클립보드표지로최신클립을가른다)(클립보드)이다.
+
+### 38.1 다건 overlay 명령 [계약]
+
+`AddOverlays` · `RemoveOverlays` · `ReplaceOverlays` · `RelocateOverlays` 는 단건 명령(§5 · §13)과 같은 대상 해상 · 폴백 사다리 · 격상 · 리스트 위치 규칙을 여러 element 에 적용하는 한 transaction 이다 — Success 1회 = Undo entry 1개(연속 입력 묶음 대상 아님), 실행 속성은 단건과 같다(`EditorCommand.traits()`). **전부 아니면 무**: 목록이 비었거나, 목록 안에 같은 id 가 둘 있거나, 하나라도 조건에 어긋나면(추가 — 이미 문서 어느 페이지에 있는 id, 제거 · 교체 — 그 페이지에 없는 id, 재배치 — 원천이 PermanentPage 가 아니거나 id 를 하나라도 갖지 않음 · 대상 부재 · 원천과 대상이 같음) NoOp 이고 입력 Document 그대로다. 조건 검사는 대상 해상보다 먼저라 NoOp 은 폴백 관측을 남기지 않는다.
+
+| 명령 | 쓰임 | 처리 |
+|---|---|---|
+| `AddOverlays(target, elements)` | 붙여넣기 | 대상 페이지 끝에 목록 순서대로 넣는다. 대상이 EphemeralPage 면 한 번 격상해 전부 넣는다(`OverlayAdded`) |
+| `RemoveOverlays(pageId, ids)` | 묶음 삭제 · 잘라내기 | 그 페이지에서 전부 뺀다 |
+| `ReplaceOverlays(pageId, elements)` | 같은 페이지 묶음 이동 | id 가 같은 element 를 제자리 교체 — 겹침 층 안 순서가 바뀌지 않는다 |
+| `RelocateOverlays(from, to, elements)` | 묶음의 페이지 전환 이동 | 원천에서 빼고 대상 끝에 목록 순서대로 넣는다. 대상 존재를 원천 수정 전에 검사한다 |
+
+**재배치의 격상 실패**: 대상이 EphemeralPage 이고 격상이 실패하면 원천 제거까지 버린 **입력 Document 그대로** `OverlayAdded(PromotionFailed)` 다 — 단건 `RelocateOverlay` 도 같다(격상 실패로 element 가 사라지지 않는다). 좌표는 해석하지 않는다 — element 는 이미 대상 page-local 로 정합된 채 들어온다.
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:AddOverlays` · `app/src/main/java/com/starpiece/docunote/domain/editor/engine/OverlayEditing.kt:addAll` · `app/src/main/java/com/starpiece/docunote/domain/editor/engine/OverlayEditing.kt:removeAll` · `app/src/main/java/com/starpiece/docunote/domain/editor/engine/OverlayEditing.kt:replaceAll` · `app/src/main/java/com/starpiece/docunote/domain/editor/engine/OverlayEditing.kt:relocateAll` · `app/src/main/java/com/starpiece/docunote/domain/editor/engine/OverlayEditing.kt:relocate`
+
+### 38.2 올가미 모드와 입력 [계약]
+
+올가미 도구는 DRAW 탭의 다섯째 도구(펜 · 필압 펜 · 형광펜 · 지우개 다음)이고, 고르면 입력 모드가 `InputMode.Lasso` 가 된다(이미 올가미 모드면 무동작, 이미지 배치 모드는 취소, IME 세션 종료 — §18.8). 올가미 모드인 동안 DRAW 탭은 색 · 두께 대신 **종류 필터**(손글씨 · 도형 · 이미지 세 칸 — 처음엔 셋 모두 켜짐, 마지막 하나는 끌 수 없다)를 보이고, 펜 버튼은 선택 표시가 꺼진다 — 펜 · 지우개 버튼을 누르면 그 도구로 돌아가며 입력 모드는 텍스트 입력이 된다(도형 도구 무장 중의 펜 설정 변경은 입력 모드를 건드리지 않는다).
+
+| 입력 | 올가미 모드에서 |
+|---|---|
+| 스타일러스 | 언제나 올가미를 그린다 — 현재 선택 위에서 시작해도 새 올가미다. 길게 눌러도 메뉴가 없다 |
+| 한 손가락 — 현재 선택(묶음 경계 · 선택된 도형 · 이미지의 핸들 · 본체) 위 | 그 선택의 조작 — 끌면 이동(단일 선택은 크기 · 회전 핸들 포함), 떼거나 길게 누르면 메뉴를 다시 띄운다 |
+| 한 손가락 — 그 밖 | 올가미를 그린다. 정지 길게 누르기는 element 클립이 최신일 때 붙여넣기 메뉴(§38.6) |
+| 두 손가락(그리기 시작 창 안) | 확대 · 이동 — 진행 중 올가미는 거두고 아무것도 고르지 않는다 |
+| 지우개 입력(지우개 끝 · 측면 버튼) | 지운다(입력 모드 무관 — [Gesture Spec](/Specs/gesture/docunote-gesture-spec) §11.1) |
+
+판정은 제스처 엔진의 진입 판정 하나가 내린다([Gesture Spec](/Specs/gesture/docunote-gesture-spec) §11.1 · §6). 올가미 모드를 떠나면(다른 모드로 — 펜 버튼 · 도형 도구 · 이미지 배치 진입 등) 그 모드에서 만든 묶음 선택과 올가미가 넘긴 단일 선택을 함께 푼다. 올가미 모드에 들어갈 때는 기존 단일 선택을 푼다(`ModeSelectionGuard` — 텍스트 입력 밖 모드 진입 규칙 그대로).
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/presentation/input/InputMode.kt:InputMode` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorCommandHub.kt:onLassoToolSelected` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/LassoKindToggle.kt:toggledLassoKinds` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/SelectionLifecyclePolicy.kt:SelectionLifecyclePolicy`
+
+### 38.3 올가미 판정과 결과 [계약]
+
+올가미는 손을 뗄 때 판정한다. 점은 올가미를 시작한 페이지(소유 페이지) 기준 page-local EMU 로 잘림 없이 누적되고(페이지 밖으로 이어 그릴 수 있다), 경로는 닫힌 다각형으로 본다. 시작이 페이지 사각형 밖 · 문서 밖이거나, 화면 경로 길이가 touch slop 이하인 작은 올가미이거나, 손가락 판정이 tap · 점이면 아무것도 고르지 않는다(선택을 모두 푼다).
+
+element 는 **보이는 잉크에 일부라도 걸치면** 고른다 — 획은 잉크 경로(점 사이 선분까지 · 잉크 반폭 포함), 도형은 보이는 형상(채우기 없는 닫힌 도형은 테두리만), 이미지는 회전 사각형 면. 후보는 소유 페이지의 element 중 종류 필터가 켠 종류뿐이다(필터는 후보 술어로만 작동한다). 판정 산식은 [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) §11.4 가 소유한다.
+
+| 고른 결과 | 처분 |
+|---|---|
+| 없음 | 선택을 모두 푼다 |
+| 도형 · 이미지 하나(손글씨 없음) | 기존 단일 선택으로 넘기고 그 메뉴를 띄운다 — 조작은 단일 선택 규칙(§30) |
+| 그 밖(둘 이상, 또는 손글씨 포함) | 묶음 선택 — 소유 페이지와 고른 id 를 쥐고 묶음 메뉴를 띄운다 |
+
+묶음 선택은 고른 element 가 문서에서 하나라도 사라지면(Undo · 다른 경로의 삭제) 풀린다. 묶음의 경계는 고른 element 잉크 경계의 합집합이다(획 = 점 범위 + 잉크 반폭 — [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §10).
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/LassoSelectionController.kt:selectByLasso` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/LassoSelectionController.kt:selectNothing` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:hitTestLasso` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:runLassoPath`
+
+### 38.4 묶음 이동 · 삭제 [계약]
+
+손가락이 묶음 경계를 화면 hit 반경(element 핸들 hit 반경과 같은 24 dp)만큼 넓힌 사각형 안에 내려와 끌면 묶음이 이동한다 — 고른 element 의 상대 위치를 유지한 채 같은 변위로 옮긴다.
+
+- **비악화 벽**: 잡은 순간 묶음 합집합 잉크 경계가 페이지 밖으로 넘친 양을 허용량으로 잡고, 이동 결과가 그보다 더 넘치지 않게 축별로 멈춘다 — 밖에 걸친 채 잡은 묶음은 더 나가지 않고 들어오는 쪽으로만 자유롭다. 다 들어온 뒤에는 단일 element 와 같은 벽이다(§30.1). 산식은 [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) §19.7 의 `bundleMoveDelta` 다.
+- **페이지 전환**: 포인터 band 가 바뀌는 순간 그 band 가 묶음 소유 페이지와 다르면 묶음 전체를 그 페이지 소유로 옮기고 허용량을 0 으로 — 그 순간 새 페이지 안으로 들어온다(판정 기준은 단일 element 와 같은 포인터 band, §30.2).
+- **놓기**: 같은 페이지면 `ReplaceOverlays`, 전환했으면 `RelocateOverlays` 한 번 — Undo 1회로 원위치. 변위가 0 이면 dispatch 하지 않는다. 취소(두 손가락 승격 · 시스템 취소)는 문서를 바꾸지 않는다.
+- **삭제 · 잘라내기**: `RemoveOverlays` 한 번 뒤 선택을 지운다.
+
+묶음에는 크기 조절 · 회전 · 겹침 순서가 없다.
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/LassoSelectionController.kt:beginMove` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/LassoSelectionController.kt:moveBy` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/LassoSelectionController.kt:rebaseOwner` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/LassoSelectionController.kt:finishMove` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/LassoSelectionController.kt:delete` · `app/src/main/java/com/starpiece/docunote/domain/layout/ElementPagePlacement.kt:bundleMoveDelta`
+
+### 38.5 element 클립보드 [계약]
+
+**복사**: 고른 element(묶음 · 단일 선택)를 합성 순서로 모으고, 획 · 이미지 원본을 작업 디스패처에서 꺼내(문서 원본 조회의 `require`) 앱 수명 클립보드에 쥔다 — 마지막 복사 하나. 이어 시스템 클립보드에 **표지**를 쓴다: 빈 평문 클립과 그 클립 설명 extras(`com.starpiece.docunote.clip.elements` 키)의 값(쥔 클립의 값과 같은 임의 문자열). 원본을 읽지 못하면 클립보드 · 표지를 바꾸지 않고 "복사하지 못했습니다" 를 알린다. **잘라내기**는 복사가 성공한 뒤 그 선택이 그대로일 때만 삭제 경로(묶음 `RemoveOverlays`, 단일 선택은 메뉴 "삭제" 와 같은 경로)를 탄다 — 복사가 실패하면 지우지 않는다.
+
+**최신 판정**: 시스템 클립보드의 최신 클립 설명의 표지가 쥔 클립의 값과 같을 때만 element 클립이 최신이다 — 그 뒤 다른 앱 · 앱 안에서 텍스트를 복사하면 텍스트 붙여넣기가 된다. 판정은 클립 설명만 읽는다(내용 read 알림 없음). 표지 클립은 텍스트 붙여넣기 술어가 비활성으로 처분한다(§24.4).
+
+**붙여넣기**: element 클립이 최신일 때만 붙인다.
+
+1. 사본 — 모든 element 에 새 id. 획은 새 원본 키를 같은 원본으로 고정한다(같은 키 획 둘은 저장이 거부한다). 이미지는 같은 문서면 같은 원본 키(이미 상주 · 고정되어 있지 않을 때만 쥔 원본으로 다시 고정), 다른 문서면 새 키로 고정한다. 고정은 dispatch 보다 먼저다.
+2. 위치 — 사본 합집합 **표시** 경계의 중심을 누른 점(없으면 대상 페이지 가운데)에 놓고, 합집합 **잉크** 경계가 페이지 밖이면 최소한으로 들인다(`ElementPagePlacement.translationInto`).
+3. `AddOverlays` 한 번 — Undo 1회. 각 element 는 원래 zOrder(겹침 층)와 상대 순서를 지킨다.
+4. 결과 선택 — 입력 모드를 올가미로 바꾸고 붙인 결과를 §38.3 결과 규칙으로 선택한다(도형 · 이미지 하나면 단일 선택). 이미 올가미 모드면 곧바로, 아니면 모드 전환이 선택 수명 정책에 반영된 뒤(정책의 모드 진입 처분이 같은 프레임에 만든 선택을 풀지 않게) 적용한다. 붙이지 못했으면(최신 아님 · NoOp · 격상 실패) 모드도 바꾸지 않는다.
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementClipboardController.kt:copy` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementClipboardController.kt:paste` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementClipboardController.kt:hasLatestClip` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementClipboard.kt:ClippedElements` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/SystemTextClipboardHost.kt:SystemTextClipboardHost` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/ElementEditActions.kt:onInputModeApplied`
+
+### 38.6 메뉴 · 붙여넣기 진입 · 키 [계약]
+
+| 표면 | 항목 · 동작 |
+|---|---|
+| 묶음 메뉴 | 잘라내기 · 복사 · 삭제. 올가미 직후 자동으로 뜨고, 묶음 위 손가락 떼기 · 길게 누르기로 다시 뜬다. 합집합 잉크 경계 위(공간이 없으면 아래)에 4 dp 떨어져 뜨고, 밖을 누르면 닫힌다(선택은 남는다). 이동을 시작하면 닫힌다 |
+| 단일 선택 메뉴 | 잘라내기 · 복사를 맨 앞에 더한다(도형 7행 · 이미지 8행 — §28.3). 복제(클립보드를 거치지 않는 즉시 사본)는 없다 |
+| `Caret` 메뉴(텍스트 입력 모드의 빈 곳 길게 누르기) | 붙여넣기 — element 클립이 최신이면 길게 누른 점에 붙인다(§24.4) |
+| 올가미 붙여넣기 메뉴 | 올가미 모드에서 손가락 정지 길게 누르기 — element 클립이 최신일 때만 그 점에 "붙여넣기" 하나를 띄운다. 나머지 끌기는 흡수한다 |
+
+**키**: 편집형 필드가 focus 를 쥐지 않은 KeyDown 에서 텍스트 경로 · 비활성 세션 처분(§18.8)보다 먼저 판정한다.
+
+| 키 | 조건 | 동작 |
+|---|---|---|
+| Ctrl+X · Ctrl+C · `Key.Cut` · `Key.Copy` | element 선택(묶음 또는 단일)이 있다 | 잘라내기 · 복사 |
+| Delete · Backspace | element 선택이 있다 | 삭제 |
+| Ctrl+V · `Key.Paste` | element 클립이 최신이다(선택 · 세션 무관 — 텍스트 편집 중에도 먼저) | 하이라이트 페이지(페이지 명령 대상) 가운데에 붙여넣기 |
+
+element 조작(묶음 이동 포함) 중에는 element 경로로 보내지 않는다(Ctrl 단축키는 소비만 — 기존 처분). 그 밖의 키는 기존 경로다.
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorKeyRouting.kt:resolveElementKeyAction` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/ElementEditActions.kt:ElementEditActions` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/BundleMenuAction.kt:BundleMenuAction` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/SelectedElementMenuAction.kt:selectedElementMenuActionsFor` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/text/TextContextMenuController.kt:CaretPress`
+
+### 38.7 표시 [계약]
+
+- 진행 중 올가미 — 소유 페이지 위 점선(화면 1.5 dp 두께 · 6 dp / 4 dp 간격, 파란색).
+- 묶음 선택 — 고른 element 마다 되돌림 강조와 같은 형상 · 색을 피크 알파로 고정해 칠하고(페이드 없음 — [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §23 의 형상 · 색 재사용, 되돌림 강조와 별도 상태), 합집합 잉크 경계를 같은 규격의 점선 사각형으로 그린다.
+- 이동 중 — 옮긴 사본을 기존 획 · 도형 · 이미지 렌더러로 소유 페이지 사각형 안에 잘라 그리고(문서 커밋 렌더와 같은 clip — 끄는 동안만 밖의 잉크가 드러나지 않게), 문서 합성은 그 id 를 건너뛴다. 강조와 점선 사각형도 사본 위치를 따른다.
+
+화면 전용 표시라 PDF · 썸네일에 나오지 않는다. 층 배치는 [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §14 가 소유한다.
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/LassoSelectionLayer.kt:LassoSelectionLayer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/LassoPreviewLayer.kt:LassoPreviewLayer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/LassoSelectionLayer.kt:movingBundleIds`
+
+관련 ADR: [ADR-0298](/Decisions/ADR-0298-올가미는입력모드이고올가미모드에서스타일러스는언제나올가미를그리며선택조작은손가락이한다) · [ADR-0299](/Decisions/ADR-0299-올가미는보이는잉크에일부라도걸친element를고르고종류필터는후보술어로만작동한다) · [ADR-0300](/Decisions/ADR-0300-묶음선택은한페이지소유이며이동은비악화벽과포인터기준페이지전환을따르고변경은다건원자명령하나다) · [ADR-0301](/Decisions/ADR-0301-element클립보드는앱안문서간이고시스템클립보드표지로최신클립을가른다)(§17)
 
 ---
 

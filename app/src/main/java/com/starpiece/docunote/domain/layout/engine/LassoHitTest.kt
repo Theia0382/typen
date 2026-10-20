@@ -82,6 +82,12 @@ internal object LassoHitTest {
         }
     }
 
+    /**
+     * 보이는 형상이 올가미에 일부라도 걸치는가. 포괄 갈래가 없어 새 [PageElement] 종류는 이 분기에서 접촉 판정을 정해야
+     * 컴파일된다.
+     *
+     * @see <a href="/Guidelines/element종류추가가이드">element 종류 추가 가이드</a>
+     */
     private fun touches(
         element: PageElement,
         lasso: Polygon,

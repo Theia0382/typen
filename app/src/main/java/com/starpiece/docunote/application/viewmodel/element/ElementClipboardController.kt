@@ -85,7 +85,11 @@ class ElementClipboardController(
     /**
      * [ownerPageId] 페이지의 [elementIds] 를 복사한다. 끝나면(성공) [onCopied] — 잘라내기는 여기서 삭제한다.
      *
+     * 원본을 element 밖에 두는 종류는 작업 스레드의 종류 분기가 그 원본을 클립에 담는다 — 포괄 갈래가 없어 새 [PageElement]
+     * 종류는 이 분기에서 담을 원본을 정해야 컴파일된다.
+     *
      * @param onCopied 복사가 성공한 뒤 메인에서 부른다.
+     * @see <a href="/Guidelines/element종류추가가이드">element 종류 추가 가이드</a>
      */
     fun copy(ownerPageId: PageId, elementIds: List<ElementId>, onCopied: () -> Unit = {}) {
         val document = editorViewModel.document.value

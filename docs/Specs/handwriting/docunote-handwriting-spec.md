@@ -39,6 +39,7 @@ Handwriting Module은 손글씨 입력 처리, 벡터 기반 결정론적 Brush 
 - 결정론적 Brush 알고리즘으로 동일 입력에 대해 항상 동일한 시각 결과 보장
 - 실시간 live preview와 영구 stroke 렌더링의 시각 동등성 보장
 - 지우개 (ERASER) 기능: 지우개 원이 획의 보이는 잉크(중심선 ± 잉크 반폭)에 닿으면 그 StrokeElement 삭제 — 크기는 사용자가 조절하고, 필압 반영은 선택
+- 획 잉크 반폭 산식(`StrokeInkExtent`)을 지우개 · 올가미 판정과 획 잉크 경계에 공급한다. 획의 선택 · 이동 · 복사는 탭이 아니라 올가미로만 한다 — 그 계약은 [Editor Spec](/Specs/editor/docunote-editor-spec) §38 이 소유한다
 
 다른 모듈이 담당하는 영역과 본 모듈이 소비하는 그 API 는 §2.9 Outbound 참고.
 
@@ -280,7 +281,7 @@ YELLOW / GREEN / PINK / ORANGE / BLUE / PURPLE - 모두 alpha 0x80 (128).
 | `PenConfig.eraserPressureEnabled` | `val eraserPressureEnabled: Boolean`(기본 `false`) | 지우개 반경에 필압을 반영하는지 — 입력 어댑터가 읽어 `EraserSize.radiusEmu` 에 필압을 넘길지 정하고, DRAW 탭 스위치가 바꾼다. `withPenType` · `withColor` · `withWidth` 가 `copy` 라 도구를 바꿔도 유지된다 (§2.4 · §2.10) |
 | `BrushProfile` | `data class BrushProfile(minWidthFactor, maxWidthFactor, widthMultiplier, alpha, usePressure)` | PenType별 결정론적 렌더링 파라미터 값 타입 (§2.5) |
 | `EraserSize` (object) | `radiusPt(size)` / `diameterPt(size)` / `radiusEmu(size, pressure?)` | 지우개 크기 값 → 반경 · 지름 · 필압 반경 산식 SSoT — 입력 어댑터(지우기 히트 · 시각 커서에 같은 값)와 DRAW 탭 크기 라벨이 소비 (§2.10) |
-| `StrokeInkExtent` (object) | `halfWidthEmu(penType, baseWidth, pressure)` / `maxHalfWidthEmu(penType, baseWidth)` | 획 잉크 반폭(EMU) — `DeterministicBrush` 굵기 산식 위임, 지우개 히트 판정이 소비 (§4.5) |
+| `StrokeInkExtent` (object) | `halfWidthEmu(penType, baseWidth, pressure)` / `maxHalfWidthEmu(penType, baseWidth)` | 획 잉크 반폭(EMU) — `DeterministicBrush` 굵기 산식 위임, 지우개 · 올가미 히트 판정과 획 잉크 경계(`PageElement.inkBoundsEmu` — 상한)가 소비 (§4.5) |
 | `HandwritingViewModel.strokeReleases` · `eraserReleases` | `StateFlow<Long>` | 획 놓음 · 지우개 커서 소멸 횟수 — Editor 화면이 증가를 관찰해 IME 세션을 끈다([Editor Spec](/Specs/editor/docunote-editor-spec) §18.8). 거둠은 세지 않는다 (§4.3) |
 | `HandwritingViewModel.withdrawLiveStroke` · `withdrawEraserCursor` | `fun withdrawLiveStroke()` / `fun withdrawEraserCursor()` | 판정이 그리기가 아니라고 정한 진행 획 · 지우개 커서를 문서에 남기지 않고 비운다 — 놓음 · 소멸 횟수를 늘리지 않는다. 입력 어댑터의 손가락 펜 판정(tap · long-press)만 부른다 ([Gesture Spec](/Specs/gesture/docunote-gesture-spec) §17, §4.3) |
 
@@ -891,7 +892,7 @@ graph TD
 | tangent-continuous cap | 외곽선 끝에서 접선 방향을 따라가는 `cubicTo` 캡(`k = distance * 0.75`) — variable-width outline path 양 끝의 G1 연속(접선 연속)을 보장한다 (§5.3.4) |
 | 지우개 크기 | 지우개를 고른 동안의 `PenConfig.baseWidth` 값(pt). 반경 = 크기 값 × 2, 지름 = 반경 × 2 — 기본 15 → 반경 30pt · 지름 60pt. DRAW 탭 라벨은 지름을 보인다 (§2.3·§2.10) |
 | 획 원본 · 획 LOD | 획의 점 목록(`StrokeBody` — 원점 기준 상대 EMU, 본문 저장소가 원본 키로 쥔다)과 그로부터 만든 솎은 정수 점 열(`StrokeLod` — element 가 가진다). 정본은 [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §12 (§2.1) |
-| 잉크 반폭 | 획 중심선에서 보이는 잉크 가장자리까지의 거리 — 렌더 굵기 산식(`DeterministicBrush.calculateWidth`)의 절반, 점마다 필압으로 다르다(압력 펜) (§4.5) |
+| 잉크 반폭 | 획 중심선에서 보이는 잉크 가장자리까지의 거리 — 렌더 굵기 산식(`DeterministicBrush.calculateWidth`)의 절반, 점마다 필압으로 다르다(압력 펜) (§4.5). 지우개 · 올가미 판정이 같은 값을 쓴다 |
 
 컨텍스트 횡단 용어(결정론적 브러시 등)의 정의는 [Overview](/Overview) §5.6 이 소유하며 여기서 중복 정의하지 않는다 — 본 표는 모듈 고유 용어만 싣는다.
 
@@ -924,6 +925,8 @@ graph TD
 | [ADR-0254](/Decisions/ADR-0254-pagelocal좌표를content픽셀에놓는위치계산은공개위치합성함수하나가맡는다) | page-local 좌표를 content 픽셀에 놓는 위치 계산은 공개 위치 합성 함수 하나가 맡는다 | §5.5 ERASER 커서 중심이 위치 합성 함수로 놓이고 반경이 같은 레이어 dpi 로 환산되는 근거 |
 | [ADR-0255](/Decisions/ADR-0255-렌더경로의dpi는매체문맥하나에서읽고렌더러는dpi를생성인자로받지않는다) | 렌더 경로의 dpi 는 매체 문맥 하나에서 읽고 렌더러는 dpi 를 생성 인자로 받지 않는다 | §5.2 `HandwritingRenderer` 가 생성 인자 없이 매체 문맥 dpi 로 경로를 만들고 생성기를 dpi 가 바뀔 때만 교체하는 근거, §7 DI 등록 |
 | [ADR-0272](/Decisions/ADR-0272-로그는로깅포트와Android구현객체하나로내고비디버그빌드는info이상을낸다) | 로그는 로깅 포트와 Android 구현 객체 하나로 내고 비디버그 빌드는 info 이상을 낸다 | 손글씨 ViewModel 이 로깅 포트를 생성자로 받는 근거(§2.9 · §7.1) |
+| [ADR-0299](/Decisions/ADR-0299-올가미는보이는잉크에일부라도걸친element를고르고종류필터는후보술어로만작동한다) | 올가미는 보이는 잉크에 일부라도 걸친 element 를 고르고 종류 필터는 후보 술어로만 작동한다 | 올가미의 획 판정이 지우개와 같은 잉크 반폭(`StrokeInkExtent`) · 판정 점(원본 상주면 원본, 아니면 LOD)을 쓰는 근거 |
+| [ADR-0300](/Decisions/ADR-0300-묶음선택은한페이지소유이며이동은비악화벽과포인터기준페이지전환을따르고변경은다건원자명령하나다) | 묶음 선택은 한 페이지 소유이며 이동은 비악화 벽과 포인터 기준 페이지 전환을 따르고 변경은 다건 원자 명령 하나다 | 획이 올가미로 선택 · 이동되고(원본 키 · LOD 그대로 옮긴다) 획 잉크 경계가 점 범위 + 잉크 반폭 상한이 되는 근거 |
 
 ---
 
@@ -941,7 +944,7 @@ graph TD
 | `app/src/main/java/com/starpiece/docunote/domain/handwriting/model/PenColors.kt` | 펜 / 형광펜 색상 팔레트 (§2.6) |
 | `app/src/main/java/com/starpiece/docunote/domain/handwriting/brush/DeterministicBrush.kt` | 결정론적 선 굵기 산출 알고리즘 (§3) |
 | `app/src/main/java/com/starpiece/docunote/domain/handwriting/model/EraserSize.kt` | 지우개 크기 값 → 반경 · 지름 · 필압 반경 산식 (§2.10) |
-| `app/src/main/java/com/starpiece/docunote/domain/handwriting/brush/StrokeInkExtent.kt` | 획 잉크 반폭(EMU) — 지우개 잉크 가장자리 판정 입력 (§4.5) |
+| `app/src/main/java/com/starpiece/docunote/domain/handwriting/brush/StrokeInkExtent.kt` | 획 잉크 반폭(EMU) — 지우개 · 올가미 잉크 가장자리 판정과 획 잉크 경계의 입력 (§4.5) |
 | `app/src/main/java/com/starpiece/docunote/application/viewmodel/HandwritingViewModel.kt` | 실시간 stroke 수집 + 지우개 처리 (§4) |
 | `app/src/main/java/com/starpiece/docunote/application/viewmodel/LiveStrokePoints.kt` | 진행 중 획의 덧붙이기 전용 점 목록 (§4.3) |
 | `app/src/main/java/com/starpiece/docunote/presentation/rendering/StrokeRenderer.kt` | 손글씨 sub-renderer interface (§5.1) |

@@ -1151,6 +1151,34 @@ Editor 의 일반적인 호출 패턴 (참고용):
 
 이 우선순위 자체는 Editor spec 영역. LayoutEngine 은 두 API 를 독립적으로 제공.
 
+### 11.4 (PageId, 올가미) → [PageElement] (보이는 잉크 일부 걸침) [계약]
+
+올가미(닫힌 다각형 — 마지막 점에서 첫 점으로 잇는다)에 **보이는 잉크가 일부라도 걸친** element 를 그 페이지 overlays 의 합성 순서로 돌려준다([ADR-0299](/Decisions/ADR-0299-올가미는보이는잉크에일부라도걸친element를고르고종류필터는후보술어로만작동한다)). 쓰는 곳은 올가미 선택이다([Editor Spec](/Specs/editor/docunote-editor-spec) §38.3).
+
+```
+fun hitTestLasso(
+    document: Document, pageId: PageId, lasso: List<PointEMU>,
+    isCandidate: (PageElement) -> Boolean,          // 기본값 없음 — 종류 필터
+    strokePoints: (StrokeElement) -> List<StrokePoint>   // 획 판정 점 — 원본 상주 시 원본, 아니면 LOD
+): List<PageElement>
+```
+
+**걸침** — 올가미 다각형과 element 의 보이는 형상이 겹치거나, 형상의 선이 올가미 변에서 잉크 반폭 이내면 걸침이다.
+
+| element | 보이는 형상 · 반폭 |
+|---|---|
+| 획 | 중심선의 인접 두 점 선분마다 — 선분이 올가미 안 점을 가지거나 변과 교차하거나 변까지 거리가 잉크 반폭(두 끝점 필압의 반폭 중 큰 값 — 지우개 판정과 같은 산식 `StrokeInkExtent`) 이내. 점 하나짜리 획은 그 점 |
+| 도형 | 렌더와 같은 꼭짓점 출처를 element 변환(pivot = bounds 중심)으로 page 좌표에 옮긴 형상 — 직선 · 화살표는 선분(머리 제외), 사각형 · 텍스트 상자는 네 변, 타원은 내접 64 분할 다각형, 다각형은 닫힌 꼭짓점 열. 반폭은 선 잉크 돌출(`ShapeElement.inkOutsetEmu`). 채운 도형 · 텍스트 상자는 면도 본다 — 채우기 없는 닫힌 도형은 테두리만 |
+| 이미지 | 변환된 네 꼭짓점 사각형의 면 + 테두리 반폭(`ImageElement.inkOutsetEmu`) |
+
+**후보** — `isCandidate` 가 거짓인 element 는 보지 않는다(§11.2 와 같은 후보 술어 형태 · 기본값 없음 — 어떤 종류가 후보인지는 호출자가 정한다). 잉크 경계가 올가미 bbox 와 겹치지 않는 element 는 정밀 판정 전에 건너뛴다.
+
+**default body** — 빈 목록(§13.1 — "아무것도 걸치지 않음"). 올가미 점이 3개 미만이거나 페이지가 EphemeralPage · 부재면 빈 목록이다.
+
+**결정론** — 교차 · 안팎 판정의 외적은 Long 정수 산술이고(페이지 좌표 범위에서 넘치지 않는다), 거리는 Double 이며 결과가 Boolean 이라 같은 입력은 같은 결과다. 타원 분할점은 각도 `2πk/64` 의 고정 산식이다.
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:hitTestLasso` · `app/src/main/java/com/starpiece/docunote/domain/layout/engine/LassoHitTest.kt:LassoHitTest`
+
 ---
 
 ## 12. 캐싱 정책 [목표 설계]
@@ -1712,6 +1740,8 @@ interface ILineBreaker {
 | 이동 한도 | 벽 따라 미끄러짐의 한 프레임 결과 변위가 직전 결과에서 움직이는 거리의 상한 — 포인터 이동의 2배. 걸린 동안 표시 결과가 규칙 결과보다 뒤처진다 (§19.5) | `app/src/main/java/com/starpiece/docunote/domain/layout/ElementPagePlacement.kt:limitMove` |
 | 역할 타입 | 엔진 계약을 소비 용도별로 나눈 인터페이스 — 페이지 텍스트 배치 조회 `PageTextLayout` 과 그것을 포함한 텍스트 기하 질의 `TextGeometryQuery`. 합성 `LayoutEngine` 이 둘을 포함하며, 조회 · 질의만 쓰는 소비자는 쓰는 역할 타입만 받는다 (§13.1) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:PageTextLayout` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:TextGeometryQuery` |
 | 회전 스냅 · 허용각 | 회전 조작 중 화면상 각도(고유 축 + 저장 회전)가 가까운 목표(90° 배수)와 허용각 이하로 떨어져 있으면 화면상 각도를 그 목표로 붙이는 것, 그 거리 상한(경계 포함). 밖이면 포인터를 그대로 따른다 (§20) | `app/src/main/java/com/starpiece/docunote/domain/layout/RotationSnap.kt:snappedRotation` · `:TOLERANCE_DEGREES` |
+| 올가미 판정 | 닫힌 다각형에 보이는 잉크가 일부라도 걸친 element 를 합성 순서로 고르는 질의(§11.4) — 걸침은 보이는 형상 + 잉크 반폭 기준이고 후보는 호출자의 술어가 정한다 | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:hitTestLasso` |
+| 허용 초과량 (묶음 이동) | 묶음 이동이 변마다 더 넘치지 않게 지키는 초과량 — grab 시점의 넘침에서 시작해 들어온 만큼 줄고 다시 늘지 않는다(§19.7) | `app/src/main/java/com/starpiece/docunote/domain/layout/ElementPagePlacement.kt:Overflow` |
 
 컨텍스트 횡단 용어 (EMU, page-local 좌표, 결정론성 등) 의 정의는 [Overview](/Overview) 가 소유하며 여기서 중복 정의하지 않습니다.
 
@@ -1772,6 +1802,8 @@ interface ILineBreaker {
 | [ADR-0277](/Decisions/ADR-0277-이미지crop은source분율공간의평행사변형으로표현하고형식을40으로올리며committed렌더를한경로로둔다) | 이미지 crop 은 source 분율 공간의 평행사변형으로 표현하고 형식을 4.0 으로 올리며 committed 렌더를 한 경로로 둔다 | §21 이 crop 평행사변형 산식의 제약 투영 도구인 근거 |
 | [ADR-0281](/Decisions/ADR-0281-수식은텍스트흐름안의원자이고인라인은대체문자1자블록은수식하나의문단이며수식끼리독립이다) | 수식은 텍스트 흐름 안의 원자이고 인라인은 대체 문자 1 자, 블록은 수식 하나의 문단이며 수식끼리 독립이다 | §22 — 수식 Run 은 1 문자 segment, 수식 위 hit 는 앞 · 뒤 둘 중 하나 |
 | [ADR-0287](/Decisions/ADR-0287-결과가없거나무효인수식은편집화면열기에서만채우고다음편집저장에싣는다) | 결과가 없거나 무효인 수식은 편집 화면 열기에서만 채우고 다음 편집 저장에 싣는다 | §22 — 레이아웃은 유효한 저장 결과만 쓰고 아니면 결정적 자리 표지(편집 화면 밖 경로도 같은 산식) |
+| [ADR-0299](/Decisions/ADR-0299-올가미는보이는잉크에일부라도걸친element를고르고종류필터는후보술어로만작동한다) | 올가미는 보이는 잉크에 일부라도 걸친 element 를 고르고 종류 필터는 후보 술어로만 작동한다 | §11.4 올가미 판정(걸침 정의 · 후보 술어 · 빈 결과) |
+| [ADR-0300](/Decisions/ADR-0300-묶음선택은한페이지소유이며이동은비악화벽과포인터기준페이지전환을따르고변경은다건원자명령하나다) | 묶음 선택은 한 페이지 소유이며 이동은 비악화 벽과 포인터 기준 페이지 전환을 따르고 변경은 다건 원자 명령 하나다 | §19.7 묶음 이동 산식(허용 초과량 · 페이지 전환 뒤 0) |
 
 ---
 
@@ -1830,6 +1862,16 @@ interface ILineBreaker {
 자르기 모드 crop rect 이동이 쓴다 — crop rect 산식(`ImageCropGeometry.translateCropRect`)이 이 영역과 source 안 영역의 교집합에서 손가락 변위에 가장 가까운 점(§21)을 고르고, 교집합이 비면 source 안 영역만 쓴다([ADR-0276](/Decisions/ADR-0276-이미지자르기모드의회전은croprect를돌리고이미지는화면에고정하며croprect드래그는source안에서옮긴다)).
 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/layout/ElementPagePlacement.kt:translationRegion`
+
+### 19.7 `bundleMoveDelta(grabVisible, page, intent, allowance): BundleMove` [계약]
+
+올가미 묶음 이동 한 프레임의 표시 변위 — 변마다 **더 넘치지 않게** 자른다([ADR-0300](/Decisions/ADR-0300-묶음선택은한페이지소유이며이동은비악화벽과포인터기준페이지전환을따르고변경은다건원자명령하나다), [Editor Spec](/Specs/editor/docunote-editor-spec) §38.4). `intent` 는 손가락을 그대로 따른 grab 기준 누적 변위, `grabVisible` 은 grab 시점(또는 페이지 전환 직후) 묶음의 합집합 잉크 경계다. 페이지를 변마다 `allowance` 만큼 넓힌 사각형에 §19.1 과 같은 축 규칙(페이지보다 큰 축은 덮는 범위)을 적용한 허용 구간으로 `intent` 를 축별로 자른다 — 벽에 닿은 축만 멈추고 다른 축은 손가락을 따른다.
+
+- **허용 초과량** `Overflow(left, top, right, bottom)` — grab 시점은 `Overflow.of(grabVisible, page)`(그 순간 넘친 양), 페이지 전환 직후는 `Overflow.NONE`. 결과의 허용 초과량은 표시 위치의 초과량이 줄어든 만큼 함께 줄어든다(변마다 `min(이전, 지금)`) — 한 번 들어온 만큼은 다시 나가지 못하고, 다 들어온 변은 0 이 되어 이후 §19.1 과 같은 벽이다.
+- 그래서 grab 시점에 이미 밖에 걸친 묶음은 잡는 순간 튀지 않고(`intent = 0` 이면 변위 0) 밖으로 더 나가지 않는다. `allowance` 가 0 이면 결과는 `intent + translationInto(grabVisible + intent, page)` 와 같다.
+- 결과 `BundleMove(delta, allowance)` — 호출자(올가미 controller)가 다음 프레임에 `allowance` 를 넘긴다.
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/layout/ElementPagePlacement.kt:bundleMoveDelta` · `app/src/main/java/com/starpiece/docunote/domain/layout/ElementPagePlacement.kt:Overflow` · `app/src/main/java/com/starpiece/docunote/domain/layout/ElementPagePlacement.kt:BundleMove`
 
 ## 20. 회전 스냅 산식 (`RotationSnap`) [계약]
 

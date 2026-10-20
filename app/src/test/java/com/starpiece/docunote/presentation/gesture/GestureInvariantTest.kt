@@ -22,7 +22,7 @@ import org.junit.Test
  * - **I1**(전역 closure): 66 셀 모두 예외 없이 non-null [GestureTransition] 을 반환한다.
  * - **I2**(미정의 입력 보존): 각 arm 의 `else→noOp` 가 흡수하는 미정의 이벤트 셀은 `prev` 를
  *   유지하고 `[None]` 만 산출한다.
- * - **I5**(terminal action ⟹ Idle, 단방향 — gesture Spec INV-G11): terminal 액션 12개 중 하나라도 산출하는 셀은
+ * - **I5**(terminal action ⟹ Idle, 단방향 — gesture Spec INV-G12): terminal 액션 12개 중 하나라도 산출하는 셀은
  *   `newState is Idle` 이다. 역방향(Idle ⟹ terminal)은 단언하지 않는다. long-press 유지 드래그
  *   진입(`TextLongPress`)과 element 선택 해제만(`ElementDeselect`)은 [GestureState.SelectionDragging]
  *   진입 신호이고, element 컨텍스트 메뉴(`ElementContextMenu`)는 잔여 대기 [GestureState.Lingering] 진입
