@@ -91,7 +91,7 @@ import com.starpiece.docunote.presentation.rendering.StrokePathGenerator
  * - **EditorInputLayer** (tap 경로 + stroke 경로):
  *   pointer event 추적 + [HandwritingViewModel.startLiveStroke] / continueLiveStroke /
  *   endLiveStroke / cancelLiveStroke / eraseStrokeElementsAt / updateEraserCursor /
- *   clearEraserCursor dispatch.
+ *   clearEraserCursor / withdrawEraserCursor / endErasing dispatch.
  * - **InkPreviewLayer (본 Composable)**: [HandwritingViewModel.liveStroke] +
  *   [HandwritingViewModel.eraserCursor] 구독 + owner 원점·owner page 사각형 clip 해석 +
  *   [BrushPathBuilder] 활용 path / paint 산출 + 위치 계산 + drawIntoCanvas →
