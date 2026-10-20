@@ -1,6 +1,7 @@
 package com.starpiece.docunote.presentation.compose.screens.layers
 
 import android.graphics.Canvas
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import com.starpiece.docunote.domain.document.model.ImageElement
@@ -12,6 +13,7 @@ import com.starpiece.docunote.domain.document.model.displayBoundsEmu
 import com.starpiece.docunote.domain.handwriting.brush.DeterministicBrush
 import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.layout.CoordinateSystem
+import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.domain.layout.model.RectEMU
@@ -59,14 +61,54 @@ internal sealed interface RevealBandShape {
  *
  * 기본 펜 `baseWidth = 2.0pt` 기준 총 8pt(≈2.8mm) 띠가 되어, 잉크가 남은 되돌림(이동·스타일
  * undo)에서는 잉크 밖으로 띠가 보이고 잉크가 사라진 되돌림(삽입 Undo)에서도 인지 가능한 폭의
- * 발광 띠가 남는다. 획은 이 값을 draw 항의 선 두께에 직접 싣고([buildRevealDrawItems]), 도형은
- * 원본 스타일 그대로 [ShapeRenderer.render] 의 `strokeWidthMarginPt` 로 넘겨 렌더러가 두께에만
- * 더한다([drawRevealHighlightContent]). 본 파일이 단독 소유 — 실기기 검증 뒤 조정이 필요하면 이
- * 상수만 바꾸고, 같은 값을 손계산 리터럴로 봉인한 `RevealBandGeometryRenderTest` 의 기대값(획 두께
- * `8f`, 도형 렌더러에 넘기는 여유 `6f`, 실 렌더러로 그린 도형 두께 `8.0`, 상수 단언)과
- * renderer Spec §23.4 의 현행 값 문면을 함께 고친다.
+ * 발광 띠가 남는다. 획은 이 값을 글로우 선 폭에 실어 산출 때 면 경로로 펼치고([buildRevealDrawItems] ·
+ * [revealGlowFillPath]), 도형은 원본 스타일 그대로 [ShapeRenderer.render] 의 `strokeWidthMarginPt` 로
+ * 넘겨 렌더러가 두께에만 더한다([drawRevealHighlightContent]). 본 파일이 단독 소유 — 실기기 검증 뒤
+ * 조정이 필요하면 이 상수만 바꾸고, 같은 값을 손계산 리터럴로 봉인한 테스트의 기대값(펜 획 글로우 면
+ * 경로 bounds — 총 폭 `8` px @ 72 dpi, `RevealGlowFillPathTest`, 도형 렌더러에 넘기는 여유 `6f`, 실
+ * 렌더러로 그린 도형 두께 `8.0`, 상수 단언 — `RevealBandGeometryRenderTest`)과 renderer Spec §23.4 의
+ * 현행 값 문면을 함께 고친다.
  */
 internal const val REVEAL_GLOW_MARGIN_PT: Float = 6f
+
+/**
+ * 획 글로우 면 경로의 근사 해상도 배율 — 화면 최대 배율([TransformState.MAX_SCALE])과 같다. 펼친 경로는
+ * 그리는 시점의 배율과 무관하게 고정되므로, 가장 크게 확대해 그려도 곡선 근사가 거칠어지지 않는 해상도로
+ * 펼친다([revealGlowFillPath]).
+ */
+internal const val REVEAL_GLOW_FILL_PRECISION: Float = TransformState.MAX_SCALE
+
+/**
+ * 선 스타일 글로우([style] · [strokeWidthPx], 끝단 · 꺾임 ROUND — 잉크와 같다)를 면 경로로 펼친다 — 그리기는
+ * 펼친 경로를 채우기만 하면 된다(그리는 쪽이 프레임마다 선을 면으로 바꾸지 않는다). 곡선 근사는
+ * [precisionScale] 배 해상도로 한다: 경로를 그만큼 키워 같은 비율로 키운 선 폭으로 펼친 뒤 되돌린다.
+ * [path] 는 바꾸지 않는다. 산출 시점 함수다 — `Paint` · `Matrix` · `Path` 를 호출마다 만든다.
+ *
+ * @param path 잉크 경로(PEN · HIGHLIGHTER 는 중심 경로, PRESSURE_PEN 은 outline).
+ * @param style [Paint.Style.STROKE](중심 경로) 또는 [Paint.Style.FILL_AND_STROKE](outline 을 바깥으로 부풀림).
+ * @param strokeWidthPx 글로우 선 폭(px).
+ * @param precisionScale 근사 해상도 배율.
+ * @return 펼친 면 경로(page-local px).
+ */
+internal fun revealGlowFillPath(
+    path: Path,
+    style: Paint.Style,
+    strokeWidthPx: Float,
+    precisionScale: Float = REVEAL_GLOW_FILL_PRECISION
+): Path {
+    val scaled = Path(path).apply { transform(Matrix().apply { setScale(precisionScale, precisionScale) }) }
+    val paint = Paint().apply {
+        isAntiAlias = true
+        this.style = style
+        strokeWidth = strokeWidthPx * precisionScale
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+    val fill = Path()
+    paint.getFillPath(scaled, fill)
+    fill.transform(Matrix().apply { setScale(1f / precisionScale, 1f / precisionScale) })
+    return fill
+}
 
 /**
  * [elements] 각각을 종류별 표시 형상으로 분류한다 — sealed `when` 에 `else` 가 없어 [PageElement]
@@ -138,7 +180,7 @@ internal fun revealHighlightShapeStyle(source: ShapeStyle, argb: Int): ShapeStyl
  * `remember` 가 보존해 프레임마다 재변환하지 않는다).
  *
  * [RectItem] 은 [rect] 에 owner page 원점이 이미 가산돼 있다([computePageLocalContentRects] 와
- * 같은 관용구). [StrokeItem]/[QuadItem]/[ShapeItem] 의 `path`/`element` 좌표는 page-local(owner
+ * 같은 관용구). [GlowItem]/[QuadItem]/[ShapeItem] 의 `path`/`element` 좌표는 page-local(owner
  * page 원점 미가산)이며, [drawRevealHighlightContent] 가 `canvas.translate` 로 그 차이를 흡수한다
  * ([InkPreviewLayer]/[ShapeLayer] 와 같은 관용구).
  */
@@ -147,16 +189,11 @@ internal sealed interface RevealDrawItem {
     data class RectItem(val rect: RectPx) : RevealDrawItem
 
     /**
-     * 획 글로우 — 잉크 path 를 [paintStyle]/[strokeWidthPx] 로 그린다(PEN/HIGHLIGHTER 는
-     * `STROKE` + 잉크 폭 + 여유, PRESSURE_PEN 은 이미 필압이 인코딩된 outline path 를
-     * `FILL_AND_STROKE` + 여유 폭만으로 바깥으로 부풀린다).
+     * 획 글로우 — 산출 때 면으로 펼쳐 둔 경로([revealGlowFillPath], page-local px). 그리기는 채우기만 한다.
+     * 펼치기 전 형상은 PEN/HIGHLIGHTER 가 중심 경로의 `STROKE` + 잉크 폭 + 여유, PRESSURE_PEN 이 이미 필압이
+     * 인코딩된 outline 의 `FILL_AND_STROKE` + 여유 폭(바깥으로 부풀림)이다.
      */
-    data class StrokeItem(
-        val path: Path,
-        val paintStyle: Paint.Style,
-        val strokeWidthPx: Float,
-        val ownerPageOriginContentPx: PointPx
-    ) : RevealDrawItem
+    data class GlowItem(val fillPath: Path, val ownerPageOriginContentPx: PointPx) : RevealDrawItem
 
     /** 도형 — draw 시점에 [ShapeRenderer.render] 로 위임한다. */
     data class ShapeItem(
@@ -171,7 +208,8 @@ internal sealed interface RevealDrawItem {
 /**
  * page-local EMU 좌표 [bands] 를 [drawRevealHighlightContent] 가 그릴 수 있는 content pixel
  * 항([RevealDrawItem])으로 1회 변환한다 — [RevealHighlightLayer] 의 `remember` 가 호출해 프레임마다
- * 재변환하지 않는다.
+ * 재변환하지 않는다. 획 글로우를 면 경로로 펼치는 일([revealGlowFillPath])도 이때 한 번 한다 — 그리기는
+ * 채우기만 한다.
  *
  * page-local EMU → content pixel 변환은 모두 [dpi] 하나를 쓴다 — rect 항(본문 영역 · 텍스트 줄 ·
  * 획 폴백 · 도형 폴백 사각형)은 위치 계산 권위 [pageLocalRectToContentPx] 로 band page 원점 위에 놓고,
@@ -224,20 +262,20 @@ internal fun buildRevealDrawItems(
                         RevealDrawItem.RectItem(pageLocalRectToContentPx(element.displayBoundsEmu(), origin, dpi))
                     } else if (element.penType == PenType.PRESSURE_PEN) {
                         // 이미 필압이 인코딩된 outline path — FILL_AND_STROKE + 여유 폭만으로
-                        // 바깥으로 부풀린다(편측 확장량을 PEN/HIGHLIGHTER 경로와 맞춘다).
-                        RevealDrawItem.StrokeItem(
-                            path = path,
-                            paintStyle = Paint.Style.FILL_AND_STROKE,
-                            strokeWidthPx = CoordinateSystem.pointToPixel(REVEAL_GLOW_MARGIN_PT, dpi),
+                        // 바깥으로 부풀린다(편측 확장량을 PEN/HIGHLIGHTER 경로와 맞춘다). 면으로 미리 펼친다.
+                        RevealDrawItem.GlowItem(
+                            fillPath = revealGlowFillPath(
+                                path, Paint.Style.FILL_AND_STROKE, CoordinateSystem.pointToPixel(REVEAL_GLOW_MARGIN_PT, dpi)
+                            ),
                             ownerPageOriginContentPx = origin
                         )
                     } else {
                         val profile = DeterministicBrush.getProfile(element.penType)
                         val inkWidth = DeterministicBrush.calculateWidth(profile, element.baseWidth, 0f)
-                        RevealDrawItem.StrokeItem(
-                            path = path,
-                            paintStyle = Paint.Style.STROKE,
-                            strokeWidthPx = CoordinateSystem.pointToPixel(inkWidth + REVEAL_GLOW_MARGIN_PT, dpi),
+                        RevealDrawItem.GlowItem(
+                            fillPath = revealGlowFillPath(
+                                path, Paint.Style.STROKE, CoordinateSystem.pointToPixel(inkWidth + REVEAL_GLOW_MARGIN_PT, dpi)
+                            ),
                             ownerPageOriginContentPx = origin
                         )
                     }
@@ -271,7 +309,7 @@ internal fun buildRevealDrawItems(
  *
  * `factor <= 0f` 이면(페이드 종료 이후) 아무것도 그리지 않는다(draw 호출 0 —
  * `RevealBandGeometryRenderTest` 의 `L-S5` 가 봉인한다). [peakArgb] 의 알파 성분에 [factor] 를 곱해
- * 이번 프레임의 최종 alpha 를 산출하고, rect·quad·획 항은 재사용 [paint] 의 필드만 in-place 갱신해
+ * 이번 프레임의 최종 alpha 를 산출하고, rect·quad·획 항(획은 펼쳐 둔 면 경로를 채운다)은 재사용 [paint] 의 필드만 in-place 갱신해
  * 그린다(할당 0). 도형 항은
  * [ShapeRenderer] 가 자기 `Paint` 를 소유하므로 스타일 사본([revealHighlightShapeStyle])과 그것을
  * 실은 [ShapeElement] 사본(명시 생성자 — `id`/`bounds`/`zOrder`/`shapeType`/`geometry`/`transform`
@@ -312,21 +350,16 @@ internal fun drawRevealHighlightContent(
                 canvas.drawRect(item.rect.left, item.rect.top, item.rect.right, item.rect.bottom, paint)
             }
 
-            is RevealDrawItem.StrokeItem -> {
+            is RevealDrawItem.GlowItem -> {
+                // 산출 때 면으로 펼쳐 둔 글로우 — 채우기만 한다(선 폭 · 끝단 · 꺾임은 펼칠 때 반영됐다).
                 canvas.save()
                 canvas.translate(item.ownerPageOriginContentPx.x, item.ownerPageOriginContentPx.y)
                 paint.reset()
                 paint.isAntiAlias = true
-                paint.style = item.paintStyle
-                paint.strokeWidth = item.strokeWidthPx
-                // 잉크(BrushPathBuilder.configureLivePaint — PEN·HIGHLIGHTER ROUND/ROUND)와 같은
-                // 끝단·꺾임 — BUTT 이면 글로우가 center path 끝점에서 잘려 잉크의 둥근 끝이 밖으로
-                // 튀어나오고, MITER 이면 PRESSURE_PEN outline 모서리에 가시가 돋는다.
-                paint.strokeCap = Paint.Cap.ROUND
-                paint.strokeJoin = Paint.Join.ROUND
+                paint.style = Paint.Style.FILL
                 paint.color = scaledArgb
                 paint.alpha = scaledAlpha
-                canvas.drawPath(item.path, paint)
+                canvas.drawPath(item.fillPath, paint)
                 canvas.restore()
             }
 

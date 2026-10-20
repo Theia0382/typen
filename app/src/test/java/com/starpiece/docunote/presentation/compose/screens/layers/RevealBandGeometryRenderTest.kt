@@ -312,52 +312,36 @@ class RevealBandGeometryRenderTest : BaseTest() {
         verify(exactly = 0) { canvas.drawRect(any(), any(), any(), any(), any()) }
     }
 
-    @Test
-    fun `L-S1 PEN 획은 잉크 폭 플러스 여유 폭으로 drawPath 된다`() {
-        val stroke = strokeAt(
-            RectEMU(left = 0L, top = 0L, right = 100_000L, bottom = 100_000L),
-            penType = PenType.PEN,
-            baseWidth = 2f
-        )
-        val band = RevealHighlightBand(pageId, revealBandShapes(listOf(stroke)))
-        val items = buildRevealDrawItems(listOf(band), pageViewports, dpi, bodies = TestBodies.store)
-
-        val paint = Paint()
-        val canvas = mockk<Canvas>(relaxed = true)
-        drawRevealHighlightContent(canvas, items, factor = 1f, peakArgb, paint, unusedShapeRenderer, mediaContext)
-
-        verify(exactly = 1) { canvas.translate(0f, ownerTopPx) }
-        verify(exactly = 1) { canvas.drawPath(any(), any()) }
-        verify(exactly = 0) { canvas.drawRect(any(), any(), any(), any(), any()) }
-        // 손계산: PEN 폭배율 1 × baseWidth 2pt + 여유 6pt = 8pt, dpi 72 에서 8px.
-        assertThat(paint.style).isEqualTo(Paint.Style.STROKE)
-        assertThat(paint.strokeWidth).isEqualTo(8f)
-    }
-
     /**
-     * L-S1b — 획 글로우의 끝단·꺾임은 잉크와 같은 ROUND cap/join 이다. 확정 잉크는
-     * `BrushPathBuilder.configureLivePaint` 가 PEN·HIGHLIGHTER 에 ROUND/ROUND 를 준다 — 글로우가
-     * `Paint.reset()` 기본값(BUTT cap · MITER join)에 머물면 center path 끝점에서 잘려 잉크의 둥근
-     * 끝(잉크 폭 절반)이 글로우 밖으로 튀어나오고, PRESSURE_PEN outline 의 모서리에는 miter 가시가
-     * 돋는다. 세 잉크 종류 전부를 판별한다.
+     * L-S1 — 획 글로우는 산출 때 면으로 펼쳐 둔 [RevealDrawItem.GlowItem] 이고, 그리기는 그 경로 인스턴스를 그대로
+     * `FILL` 로 채운다(그리기 시점에 다시 펼치거나 선 스타일로 그리지 않는다). 세 잉크 종류 전부.
+     *
+     * 이 클래스는 기본 그래픽 모드(LEGACY)라 `Paint.getFillPath` 가 경로를 만들지 않는다 — 펼친 면 경로의 폭 ·
+     * 둥근 끝 · 스타일 갈래(예전 L-S1 의 폭 8 · L-S1b 의 ROUND)는 실 Skia 로 도는 `RevealGlowFillPathTest` 가 bounds ·
+     * 픽셀 리터럴로 본다. 여기서는 항 종류 · 그리기 Paint · 경로 동일성만 본다.
      */
     @Test
-    fun `L-S1b 획 글로우는 잉크와 같은 ROUND cap·join 으로 끝단까지 감싼다`() {
+    fun `L-S1 획 글로우는 미리 펼친 면 경로를 그대로 FILL 로 채운다`() {
         listOf(PenType.PEN, PenType.HIGHLIGHTER, PenType.PRESSURE_PEN).forEach { penType ->
             val stroke = strokeAt(
                 RectEMU(left = 0L, top = 0L, right = 100_000L, bottom = 100_000L),
-                penType = penType
+                penType = penType,
+                baseWidth = 2f
             )
             val band = RevealHighlightBand(pageId, revealBandShapes(listOf(stroke)))
             val items = buildRevealDrawItems(listOf(band), pageViewports, dpi, bodies = TestBodies.store)
+            val glow = items.single() as RevealDrawItem.GlowItem
 
             val paint = Paint()
+            val pathSlot = slot<Path>()
             val canvas = mockk<Canvas>(relaxed = true)
             drawRevealHighlightContent(canvas, items, factor = 1f, peakArgb, paint, unusedShapeRenderer, mediaContext)
 
-            verify(exactly = 1) { canvas.drawPath(any(), any()) }
-            assertThat(paint.strokeCap).isEqualTo(Paint.Cap.ROUND)
-            assertThat(paint.strokeJoin).isEqualTo(Paint.Join.ROUND)
+            verify(exactly = 1) { canvas.translate(0f, ownerTopPx) }
+            verify(exactly = 1) { canvas.drawPath(capture(pathSlot), any()) }
+            verify(exactly = 0) { canvas.drawRect(any(), any(), any(), any(), any()) }
+            assertThat(pathSlot.captured).isSameInstanceAs(glow.fillPath)
+            assertThat(paint.style).isEqualTo(Paint.Style.FILL)
         }
     }
 
@@ -491,8 +475,8 @@ class RevealBandGeometryRenderTest : BaseTest() {
     @Test
     fun `L-S7 글로우 폭 상수는 REVEAL_GLOW_MARGIN_PT 6pt 단독 소유`() {
         assertThat(REVEAL_GLOW_MARGIN_PT).isEqualTo(6f)
-        // 획 8f = baseWidth(2f) + 여유(6f) — 획은 draw 시점 in-place paint 갱신이라 두 값의 합이
-        // strokeWidth 리터럴(L-S1)로 직접 드러난다. 도형은 원본 폭(예: 2f) + 렌더러 입력 6f 를
+        // 획 8 = baseWidth(2) + 여유(6) — 획은 이 합을 선 폭으로 면 경로를 펼치므로, 두 값의 합이 펜 획 글로우 면
+        // 경로의 bounds 리터럴(RevealGlowFillPathTest — 반폭 4 px @ dpi 72)로 드러난다. 도형은 원본 폭(예: 2f) + 렌더러 입력 6f 를
         // 렌더러가 두께로 합성한다(L-A0·L-A1 의 8.0, ShapeRendererImplStrokeWidthMarginTest) — 스타일
         // 사본은 원본 폭을 그대로 옮길 뿐이다(L-S2).
         assertThat(2f + REVEAL_GLOW_MARGIN_PT).isEqualTo(8f)
