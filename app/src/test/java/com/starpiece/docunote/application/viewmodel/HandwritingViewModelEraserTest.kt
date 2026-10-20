@@ -45,9 +45,9 @@ import com.starpiece.docunote.TestBodies
  *
  * # 검증 패턴
  *
- * - [EditorViewModel] 은 mockk(relaxed = true) — `dispatch` 호출만 verify.
- * - `editorViewModel.document` StateFlow 는 [MutableStateFlow] backed 로 stub —
- * [HandwritingViewModel] init 시점의 `stateIn` eager subscription 정합.
+ * - [EditorViewModel] 은 mockk(relaxed = true) — `dispatch` 와 지우개 group 여닫기 호출만 verify.
+ * - `editorViewModel.document` StateFlow 는 [MutableStateFlow] backed 로 stub — 각 test 가 지우기 전 문서를
+ * [documentWithOverlays] 로 넣는다.
  * - eraser 좌표는 Page-local EMU. fixture stroke 는 명시 좌표로 교차 / 비교차 영역 분리.
  *
  * # 검증 시나리오 매트릭스
@@ -62,6 +62,9 @@ import com.starpiece.docunote.TestBodies
  * 7. **잉크 가장자리 히트** (G2-1 ~ G2-4) — 지우개 원이 획의 보이는 잉크에 닿는지의 경계를 손으로 계산한
  * 리터럴 거리로 잰다: 형광펜 잉크 안·밖(G2-1 · G2-2), 압력 펜 선분은 양끝 반폭 중 큰 값(G2-3), 그 여유는
  * 획 전체가 아니라 선분마다 정해진다(G2-4).
+ * 8. **지우개 Undo group 여닫기** — 교차가 있으면 첫 dispatch 직전 group 열기, 교차가 없으면 열지 않음, 문지르기 끝은
+ * group 확정. Main 을 멈춘 dispatcher 로 바꿔도 지우기 호출이 돌아오기 전에 열기 · dispatch 가 끝난다(대조: 같은
+ * dispatcher 를 비운 뒤에도 각 1 회).
  *
  * # 비검증 영역 (책임 분리)
  *
@@ -81,11 +84,11 @@ class HandwritingViewModelEraserTest : BaseTest() {
 
  @Before
  fun setUp() {
- // viewModelScope (Dispatchers.Main) → UnconfinedTestDispatcher 로 교체.
+ // Main 은 즉시 실행 dispatcher — Main 을 멈춘 dispatcher 로 바꾸는 Test 8 의 기준 상태다.
  Dispatchers.setMain(UnconfinedTestDispatcher())
 
  editorViewModel = mockk(relaxed = true)
- // documentFlow 는 mutable. 각 test 가 startingDocument(...) 헬퍼로 초기화.
+ // documentFlow 는 mutable. 각 test 가 documentWithOverlays(...) 헬퍼로 초기화.
  documentFlow = MutableStateFlow(emptyDocument())
  every { editorViewModel.document } returns documentFlow.asStateFlow()
  // 획 원본은 테스트 공용 저장소에서 찾고 고정한다.
@@ -485,6 +488,24 @@ class HandwritingViewModelEraserTest : BaseTest() {
  documentFlow.value = documentWithOverlays(listOf(stroke))
 
  handwritingViewModel.eraseStrokeElementsAt(pageId = pageId, eraserCenterX = 50L, eraserCenterY = 50L, eraserRadius = 100L)
+
+ verify(exactly = 1) { editorViewModel.beginEraseGroup() }
+ verify(exactly = 1) { editorViewModel.dispatch(EditorCommand.RemoveOverlay(pageId, stroke.id)) }
+ }
+
+ /**
+ * 대조 — 같은 멈춘 dispatcher 를 비운 뒤에도 열기 · dispatch 는 각 1 회다. 위 테스트가 반환 시점 말고 다른 이유(교차 판정 ·
+ * fixture)로 실패하지 않음을 가른다.
+ */
+ @Test
+ fun `대조 - Main 을 비운 뒤에도 group 열기와 dispatch 는 각 1 회다`() {
+ val main = StandardTestDispatcher()
+ Dispatchers.setMain(main)
+ val stroke = strokeElementAt(startX = 0L, startY = 0L, endX = 100L, endY = 100L)
+ documentFlow.value = documentWithOverlays(listOf(stroke))
+
+ handwritingViewModel.eraseStrokeElementsAt(pageId = pageId, eraserCenterX = 50L, eraserCenterY = 50L, eraserRadius = 100L)
+ main.scheduler.advanceUntilIdle()
 
  verify(exactly = 1) { editorViewModel.beginEraseGroup() }
  verify(exactly = 1) { editorViewModel.dispatch(EditorCommand.RemoveOverlay(pageId, stroke.id)) }

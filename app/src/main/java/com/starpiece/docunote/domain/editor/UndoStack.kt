@@ -13,7 +13,7 @@ package com.starpiece.docunote.domain.editor
  * # Composing group API
  *
  * IME composing (한글 자모 조합 등) 중 여러 mutation command 가 발생하더라도 단일 Undo entry
- * 로 묶기 위한 group 인프라를 제공합니다. 수식 편집 패널 세션도 같은 group 으로 묶습니다 — group 은
+ * 로 묶기 위한 group 인프라를 제공합니다. 수식 편집 패널 세션 · 지우개 문지르기도 같은 group 으로 묶습니다 — group 은
  * 하나뿐이고, 연 쪽([UndoGroupOwner])만 확정 · 취소합니다.
  *
  * - [beginGroup]: group 시작 마킹. 이후 [push] 호출의 첫 snapshot 만 group 복원 지점으로

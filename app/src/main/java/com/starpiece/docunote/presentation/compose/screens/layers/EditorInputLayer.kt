@@ -205,7 +205,7 @@ private const val TAG = "EditorInputLayer"
  *   — 배선 누락이 컴파일에서 드러나게 하기 위해서다.
  * @param handwritingViewModel [HandwritingViewModel] 인스턴스 — [runStrokePath] / [runEraserPath] 의
  *   startLiveStroke / continueLiveStroke / endLiveStroke / cancelLiveStroke / eraseStrokeElementsAt /
- *   updateEraserCursor / clearEraserCursor 진입점.
+ *   updateEraserCursor / clearEraserCursor / withdrawEraserCursor / endErasing 진입점.
  * @param editorViewModel [EditorViewModel] 인스턴스 — `TextTap` 의 [EditorCommand.MoveCursor] dispatch
  *   진입점, `TextLongPress` 의 [EditorCommand.SelectWordAt] dispatch 진입점, 잉크 스트로크 시작(손글씨 ·
  *   지우개 경로)·여백 tap 의 `EditorViewModel.collapseSelectionIfActive` 진입점.
@@ -2375,7 +2375,8 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
  *   `documentProvider()` 로 역참조하고 지역 고정하지 않는다.
  * @param penConfig 현재 [PenConfig] (penType=ERASER 가정 — caller 가 분기 보장).
  * @param handwritingViewModel [HandwritingViewModel] 인스턴스 — eraseStrokeElementsAt /
- *   cancelLiveStroke / updateEraserCursor / clearEraserCursor dispatch 진입점.
+ *   cancelLiveStroke / updateEraserCursor / clearEraserCursor / withdrawEraserCursor dispatch 진입점. 문지르기 끝
+ *   확정([HandwritingViewModel.endErasing])은 이 경로를 감싼 호출부([runStrokePath])의 `finally` 가 부른다.
  * @param inputCoordinateResolver [InputCoordinateResolver] 인스턴스.
  * @param transformStateProvider 현재 [TransformState] 를 제공하는 lambda (snapshot
  *   `transformState: TransformState` 인자 대신 매 호출 fresh read 를 보장). [InputCoordinateResolver.screenPixelToPageLocalEMU] 의 inverse

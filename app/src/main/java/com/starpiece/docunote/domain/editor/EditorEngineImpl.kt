@@ -292,7 +292,7 @@ class EditorEngineImpl(
     override fun cancelUndoGroup(owner: UndoGroupOwner): DocumentSnapshot? = undoStack.cancelGroup(owner)
 
     /**
-     * [UndoStack.isGroupActive] 으로 위임 — composing group 활성 여부.
+     * [UndoStack.isGroupActive] 으로 위임 — 소유자와 무관한 group 활성 여부.
      */
     override val isUndoGroupActive: Boolean get() = undoStack.isGroupActive
 

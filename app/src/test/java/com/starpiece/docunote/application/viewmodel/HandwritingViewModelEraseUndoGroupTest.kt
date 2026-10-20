@@ -20,6 +20,7 @@ import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.resetMain
 import org.junit.Before
 import org.junit.Test
@@ -40,6 +41,7 @@ import org.robolectric.annotation.Config
  * - **조합과 분리**: 한글 조합 중 지우면 조합 글자와 지운 획이 각각 한 단위다.
  * - **도중 Undo**: 문지르는 도중 Undo 가 지우개 묶음을 확정하면, 같은 문지르기의 이후 지움은 새 한 단위다.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE)
 class HandwritingViewModelEraseUndoGroupTest : BaseTest() {
