@@ -108,11 +108,11 @@ class DefaultGestureEngine : GestureEngine {
      *    (`None`) — 입력 모드보다 먼저(도형 도구가 무장돼 있어도 지운다).
      * 2. [InputMode.ShapeDrawing] 모드 & `shapeAvailable` → [GestureState.ShapeDrawing] (`None`) — 포인터 종류 무관(지우개
      *    입력은 1 이 먼저 받는다), 배치 모드보다 먼저.
-     * 3. [InputMode.Lasso] 모드 → 스타일러스는 [GestureState.Lassoing](언제나 올가미 — 선택 위에서 시작해도), 손가락은
+     * 2′. [InputMode.Lasso] 모드 → 스타일러스는 [GestureState.Lassoing](언제나 올가미 — 선택 위에서 시작해도), 손가락은
      *    현재 선택 위(묶음 경계 · 선택된 element 핸들 · 본체 — [routesToSelection])면 [GestureState.SingleTouch](조작 · 메뉴),
      *    아니면 [GestureState.Lassoing](한 손가락은 올가미), 그 밖 포인터는 [GestureState.Idle] (모두 `None`).
      *    배치 모드에 들어가면 화면이 입력 모드를 텍스트 입력으로 되돌리므로 배치 모드와 함께 성립하지 않는다.
-     * 3'. [GestureContext.placementActive] → [GestureState.ImagePlacing] (`PlacementStart`) — 포인터 종류 무관.
+     * 3. [GestureContext.placementActive] → [GestureState.ImagePlacing] (`PlacementStart`) — 포인터 종류 무관.
      * 4. 손글씨(Stylus / 손가락-펜 — 손가락-펜 손가락은 hit 가 직행 대상이 아닐 때) → [GestureState.Handwriting] (`None`).
      * 5. Touch & (!손가락-펜, 또는 손가락-펜이고 hit 가 직행 대상 — 텍스트 선택 핸들 · 선택된 element,
      *    [FingerPenTouch.routesToEngine]) → [GestureState.SingleTouch] (의도 미확정 대기, 액션 없음).
