@@ -11,7 +11,7 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalDensity
 import com.starpiece.docunote.application.viewmodel.element.LassoPathState
 import com.starpiece.docunote.domain.document.model.Document
-import com.starpiece.docunote.domain.layout.CoordinateSystem
+import com.starpiece.docunote.presentation.layout.pageLocalToContentPx
 import com.starpiece.docunote.presentation.rendering.InputCoordinateResolver
 
 /**
@@ -46,9 +46,9 @@ internal fun LassoPreviewLayer(
         drawIntoCanvas { canvas ->
             path.rewind()
             state.points.forEachIndexed { index, point ->
-                val x = origin.x + CoordinateSystem.emuToPixel(point.x, dpi)
-                val y = origin.y + CoordinateSystem.emuToPixel(point.y, dpi)
-                if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                // page-local 점 → content px 는 위치 합성 함수 하나로(원점 가산을 여기서 조립하지 않는다).
+                val p = pageLocalToContentPx(point, origin, dpi)
+                if (index == 0) path.moveTo(p.x, p.y) else path.lineTo(p.x, p.y)
             }
             applyDash(paint, chrome)
             canvas.nativeCanvas.drawPath(path, paint)

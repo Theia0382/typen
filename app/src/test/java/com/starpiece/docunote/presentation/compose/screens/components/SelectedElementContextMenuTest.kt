@@ -41,9 +41,10 @@ import org.robolectric.annotation.Config
  * | SCM-5 | actions = [Crop, Delete] 전달 | 자르기 · 삭제 항목 노출 |
  * | SCM-6 | 자르기 항목 tap | onAction(Crop) 1회 |
  * | SCM-7 | actions = [Delete] (도형) | 자르기 항목 부재 |
- * | T-S6-2 | 이미지 6항목 전달 | 노드 순서 = 목록 순서 (자르기 → 맨 앞으로 → 앞으로 → 뒤로 → 맨 뒤로 → 삭제) |
+ * | T-S6-2 | 이미지 8항목 전달 | 노드 순서 = 목록 순서 (잘라내기 → 복사 → 자르기 → 맨 앞으로 → 앞으로 → 뒤로 → 맨 뒤로 → 삭제) |
  * | T-S6-3 | `isActionEnabled` 가 "맨 앞으로" 만 false | 그 항목 비활성 + tap 무시, 나머지 활성 + tap 1회 전달 |
  * | T-S6-4 | "맨 뒤로" tap | onAction(SendToBack) 1회 |
+ * | — | 도형 목록의 잘라내기 · 복사 tap | onAction(Cut) · onAction(Copy) 각 1회, 그 순서 |
  *
  * SCM-4 는 호출부 ([com.starpiece.docunote.presentation.compose.screens.EditorCanvas]) 가
  * `if (request != null)` conditional 로 메뉴를 표시하는 라이프사이클의 닫힘 측을 재현한다 —
