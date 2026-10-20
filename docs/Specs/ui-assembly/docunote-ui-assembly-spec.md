@@ -201,7 +201,7 @@ sequenceDiagram
 
 | 의존 API | 소유 모듈 (Spec) | 코드 대응 |
 |---|---|---|
-| 편집 명령 단일 관문 `dispatch` · 편집 상태 흐름(문서 · 문서 버전 · 커서 · 선택 · 최근 명령 결과 등) · 선택 텍스트 추출 `selectedText` | 명령 dispatch · 화면 상태 — [Editor Spec](/Specs/editor/docunote-editor-spec) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:dispatch` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:selectedText` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:lastOutcome` |
+| 편집 명령 단일 관문 `dispatch` · 편집 상태 흐름(문서 · 문서 버전 · 커서 · 선택 · 최근 명령 결과 등) · 선택 조각 추출 `selectedFragment` · 흐름 조각 붙여넣기 준비 · 적용 `pasteFragment` · `preparedPastes` · `applyPreparedPaste` | 명령 dispatch · 화면 상태 — [Editor Spec](/Specs/editor/docunote-editor-spec) §24.2 · §37.4 | `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:dispatch` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:selectedFragment` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:pasteFragment` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:applyPreparedPaste` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:lastOutcome` |
 | 편집 세션 주입 `installDocument` · `installRecoveredDocument` 와 재생성 채택 `adoptRelayout` | [Editor Spec](/Specs/editor/docunote-editor-spec) §21.4 · [Overview](/Overview) §5.2 (렌더 · install 대상 문서 산출 행) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:installDocument` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:installRecoveredDocument` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:adoptRelayout` |
 | 편집 명령 어휘 `EditorCommand` · 명령 결과 `ExecutionOutcome` | [Editor Spec](/Specs/editor/docunote-editor-spec) §11.1 | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:EditorCommand` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorResult.kt:ExecutionOutcome` |
 | 서식 토글 종류 `TextFormatToggle` · 그 필드 하나만 채운 패치 `patch` — HOME 탭 토글 콜백의 종류 어휘이자 서식 토글 허브(§12.2)의 패치 산출 | [Editor Spec](/Specs/editor/docunote-editor-spec) §11.4.1 · §13.5 | `app/src/main/java/com/starpiece/docunote/domain/editor/TextFormatToggle.kt:TextFormatToggle` · `app/src/main/java/com/starpiece/docunote/domain/editor/TextFormatToggle.kt:patch` |
@@ -293,7 +293,7 @@ UI-INV9 의 형태다. 상위 Composable 이 프레임 단위 상태를 구독�
 
 onCreate 의 순서는 ① 창 decor 의 시스템 인셋 맞춤을 끈다(edge-to-edge — 인셋은 앱 콘텐츠가 처리한다) ② API 34 이하에서 상태 바 · 내비게이션 바 색을 고정 어두운 색(`status_bar_background`)으로 두고(API 35 이상은 edge-to-edge 강제로 창의 바 색 지정이 무효라 하지 않는다), 모든 버전에서 두 바의 밝은 모양을 끈다 — 이 설정은 테마의 명암 모드를 따르지 않는다 ③ 저장 상태가 없을 때만 시작 intent 에서 문서 열기를 캡처해 가져오기를 제출한다(§6.2) ④ 합성 루트를 세운다(§4.2). back 콜백은 등록하지 않는다(§4.4).
 
-Activity 필드는 텍스트 클립보드 host 구현 객체(§4.5)와, 외부 열기 제출에 쓰는 앱 수명 실행기 · SAF 결선 컴포넌트 · 외부 열기 대기열의 Koin 지연 주입이다. Activity 수준 ViewModel 은 없다.
+Activity 필드는 텍스트 클립보드 host 구현 객체(§4.5 — 생성 때 앱 전용 표현 코덱을 Koin 에서 조회해 넘긴다)와, 외부 열기 제출에 쓰는 앱 수명 실행기 · SAF 결선 컴포넌트 · 외부 열기 대기열의 Koin 지연 주입이다. Activity 수준 ViewModel 은 없다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/view/MainActivity.kt:onCreate` · `app/src/main/java/com/starpiece/docunote/presentation/view/MainActivity.kt:setupSystemUI` · `app/src/main/java/com/starpiece/docunote/presentation/view/MainActivity.kt:textClipboardHost`
 
@@ -336,12 +336,12 @@ Library 루트(백 스택 항목 1개)에서 back 을 누르면 활성 처리기
 
 ### 4.5 텍스트 클립보드 host [계약]
 
-Editor 화면의 클립보드 동작(잘라내기 · 복사 · 붙여넣기 · 삭제 · 붙여넣기 가능 여부)의 구현은 `SystemTextClipboardHost` 다 — `TextClipboardHost` 다섯 메서드를 직접 구현한다. Activity 는 그 인스턴스를 만들어 합성 루트에서 provide 하고(§4.2), 편집 진입 호스트는 `LocalTextClipboardHost` 를 읽어 결선한다 — 편집 화면은 Activity 타입도 구현 클래스도 알지 않는다([ADR-0074](/Decisions/ADR-0074-텍스트클립보드host결선의CompositionLocalseam채택)).
+Editor 화면의 클립보드 동작(잘라내기 · 복사 · 붙여넣기 · 삭제 · 붙여넣기 가능 여부)의 구현은 `SystemTextClipboardHost` 다 — `TextClipboardHost` 다섯 메서드를 직접 구현한다. Activity 는 그 인스턴스를 앱 전용 표현 코덱 포트(`FlowFragmentCodec` — 구현은 [Storage Spec](/Specs/storage/docunote-storage-spec))와 함께 만들어 합성 루트에서 provide 하고(§4.2), 편집 진입 호스트는 `LocalTextClipboardHost` 를 읽어 결선한다 — 편집 화면은 Activity 타입도 구현 클래스도 알지 않는다([ADR-0074](/Decisions/ADR-0074-텍스트클립보드host결선의CompositionLocalseam채택)).
 
-- 동작의 의미(선택 텍스트 추출 · 잘라내기의 쓰기 성공 뒤 삭제 · 붙여넣기의 선택 대체 · 붙여넣기 활성 술어의 MIME 판정)는 [Editor Spec](/Specs/editor/docunote-editor-spec) §24.4 · §4.1.4 · §4.2.4 가 규정한다. 구현은 그 의미대로 편집 ViewModel 에 `DeleteSelection` · `InsertText` 를 dispatch 한다(UI-INV1).
-- 붙여넣기는 시스템 클립보드 첫 항목의 텍스트를 `normalizeClipboardLineBreaks` 로 정규화한 뒤 dispatch 한다(§8).
+- 동작의 의미(선택 조각 추출 · 수식이 있으면 클립 설명 extras 의 앱 전용 표현 · 잘라내기의 쓰기 성공 뒤 삭제 · 붙여넣기의 표현 판별과 선택 대체 · 붙여넣기 활성 술어의 MIME 판정)는 [Editor Spec](/Specs/editor/docunote-editor-spec) §24.4 · §37 · §4.1.4 · §4.2.4 가 규정한다. 구현은 그 의미대로 편집 ViewModel 에 `DeleteSelection` · `InsertText` 를 dispatch 하거나 흐름 조각 붙여넣기 준비 `pasteFragment` 를 부른다(UI-INV1 — 준비가 끝난 적용은 편집 화면 수집이 맡는다, §12.2).
+- 붙여넣기는 시스템 클립보드 첫 항목의 텍스트를 `normalizeClipboardLineBreaks` 로 정규화하고, 같은 클립 객체의 설명 extras 표현은 해독한 조각의 평문을 같은 정규화로 맞춰 항목 평문과 대조한다(§8 · [ADR-0293](/Decisions/ADR-0293-수식이섞인선택의앱전용표현은클립설명의extras에싣는다)).
 - 잘라내기 · 복사의 확인 Toast 는 Android 13 미만에서만 띄운다 — Android 13 이상은 시스템이 복사 확인 UI 를 표시한다.
-- 클립보드 쓰기는 구현 안의 교체 가능한 쓰기 seam(`clipboardWriter`)을 거친다 — 테스트가 쓰기 실패를 주입하기 위한 seam 이다([ADR-0051](/Decisions/ADR-0051-테스트가요구하는프로덕션seam허용원칙)).
+- 클립보드 쓰기는 구현 안의 교체 가능한 쓰기 seam(`clipboardWriter` — 평문 · 표현 두 인자)을 거친다 — 테스트가 쓰기 실패를 주입하기 위한 seam 이다([ADR-0051](/Decisions/ADR-0051-테스트가요구하는프로덕션seam허용원칙)). 표현을 실은 쓰기가 실패하면 평문만으로 한 번 더 쓴다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/view/MainActivity.kt:textClipboardHost` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/SystemTextClipboardHost.kt:SystemTextClipboardHost` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/SystemTextClipboardHost.kt:cut` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/SystemTextClipboardHost.kt:paste` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/SystemTextClipboardHost.kt:canPaste` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/SystemTextClipboardHost.kt:clipboardWriter` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/TextClipboardHost.kt:TextClipboardHost`
 
@@ -750,7 +750,7 @@ Editor 화면의 편집 세션 부품 조립(`rememberEditorSessionParts`)이 �
 | 툴바 | 탭 입력 → 툴바 패널 → Editor 화면 허브(§12.2) | `dispatch` · 내부에서 dispatch 하는 ViewModel 메서드 · IME coordinator 의 조합 구간 서식 적용(서식 · 크기 · 색 허브가 조합 중일 때 — §13.4) · IME coordinator 의 재기준선 dispatch(정렬 · 줄 간격 허브 — §13.4) · 보조 ViewModel 메서드 · Editor 화면 지역 상태 · 앱 수명 보유자(최근 사용 색 기록 — 기록 콜백은 허브를 거치지 않고 호스트 파라미터가 툴바 패널로 통과한다) |
 | 컨텍스트 메뉴 | 메뉴 항목 → Editor 화면 허브 | 클립보드 host · `dispatch` · 선택 접기 · 보조 ViewModel 메서드 |
 | 앱 바 | 호스트 결선 | 편집 ViewModel `undo` · `redo`(내부 dispatch) · 즉시 저장 · PDF 내보내기 |
-| 클립보드 host | Activity 구현(§4.5) | `dispatch` |
+| 클립보드 host | Activity 구현(§4.5) | `dispatch` · 흐름 조각 붙여넣기 준비 `pasteFragment`(적용은 편집 화면 수집 → 허브, §12.2) |
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorKeyRouting.kt:handleEditorPreviewKey` · `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeInputCoordinator.kt:onImeValueChange` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:EditorInputLayer` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:undo` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:redo`
 
@@ -765,6 +765,7 @@ Editor 화면의 편집 세션 부품 조립(`rememberEditorSessionParts`)이 �
 | element 순서 조정 | INSERT 탭 "순서" · element 메뉴 | 두 ViewModel 의 선택 순서 조정을 모두 부른다(선택이 없는 쪽은 무동작). 메뉴 경로만 이어서 두 메뉴 신호를 지운다 |
 | element 메뉴 닫기 | element 메뉴 밖 tap · back | 두 메뉴 신호를 지운다 |
 | 텍스트 메뉴 항목 | 텍스트 메뉴 | 잘라내기 · 복사 · 붙여넣기 · 삭제는 클립보드 host 로, 전체 선택은 `SelectPageText` dispatch 로 간다. 전체 선택이 아니면 이어서 선택을 접는다 |
+| 준비된 붙여넣기 적용 | 편집 화면의 준비 수집(`preparedPastes` — 허브와 ViewModel 을 열쇠로 한 수집, 허브가 다시 만들어지면 수집도 새 허브로) | 조합 확정 → `applyPreparedPaste` → IME 버퍼 초기화 — 키 경로의 클립보드 동작과 같은 IME 규율([Editor Spec](/Specs/editor/docunote-editor-spec) §37.4 · [ADR-0295](/Decisions/ADR-0295-수식이든조각의붙여넣기는작업스레드에서준비하고메인에서적용한다)) |
 | 텍스트 메뉴 닫기 | 텍스트 메뉴의 닫기 요청 | 선택을 접는다. 텍스트 메뉴는 밖 tap 으로 스스로 닫히지 않아(§14.4) 이 요청은 실사용 경로에서 발화하지 않는다. back 은 이 허브를 거치지 않고 back 처리기가 같은 선택 접기를 직접 부른다(§4.4) |
 | 서식 토글 | HOME 굵게 · 기울임 · 밑줄 · 취소선 | 탭이 올린 (토글 종류, 값)을 그 토글 필드 하나만 채운 패치(`TextFormatToggle.patch`)로 만들어 툴바 서식 라우팅 `applyToolbarTextFormat` 에 넘긴다 — 조합 중이면 조합 중인 글자에 바로 적용되고(coordinator 의 조합 구간 적용 — [Editor Spec](/Specs/editor/docunote-editor-spec) §4.3.3.5), 아니면 `ApplyTextFormat` 으로 dispatch 된다. 값은 툴바에 보이는 켜짐 여부의 반대다. 선택 범위가 있으면 범위 안 텍스트의 그 필드만 바뀌고 다른 문자 서식(글꼴 · 크기 · 색 · 나머지 토글)은 보존된다. 섞인 범위는 꺼짐으로 보이므로 누르면 범위 전체가 켜진다([Editor Spec](/Specs/editor/docunote-editor-spec) §11.4, [ADR-0187](/Decisions/ADR-0187-선택범위서식의툴바표시와혼합규칙)) |
 | 글자 크기 · 글자 색 | HOME | 그 필드 하나만 채운 패치를 `applyToolbarTextFormat` 에 넘긴다 — 서식 토글과 같은 두 갈래(조합 중이면 조합 구간, 아니면 `ApplyTextFormat`). 팔레트 창에서 고른 색은 창이 열릴 때 조합이 먼저 확정되므로 언제나 `ApplyTextFormat` 갈래다([Editor Spec](/Specs/editor/docunote-editor-spec) §4.3.3.5, [ADR-0192](/Decisions/ADR-0192-IME조합갱신의단일대체명령과조합중서식변경의조합구간즉시적용)) |
@@ -781,7 +782,7 @@ Editor 화면의 편집 세션 부품 조립(`rememberEditorSessionParts`)이 �
 
 문서를 바꾸는 허브는 전부 `dispatch` 또는 내부에서 dispatch 하는 ViewModel · controller 메서드에 도달한다(UI-INV1). 명령의 의미는 [Editor Spec](/Specs/editor/docunote-editor-spec)(서식 §4.3 · 페이지 §8 · 텍스트 메뉴 §24.4 · 전체 선택 §24.8 · 순서 조정 §28)과 [Shape Spec](/Specs/shape/docunote-shape-spec) · [Image Spec](/Specs/image/docunote-image-spec) 이 소유한다.
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorCommandHub.kt:EditorCommandHub` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorCommandHub.kt:onSelectedElementDelete` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorCommandHub.kt:onSelectedElementCrop` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorCommandHub.kt:onSelectedElementReorder` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorCommandHub.kt:onSelectedElementMenuReorder` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorCommandHub.kt:onSelectedElementDismiss` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorCommandHub.kt:onTextContextMenuAction` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorCommandHub.kt:onTextContextMenuDismiss` · `app/src/main/java/com/starpiece/docunote/domain/editor/TextFormatToggle.kt:patch` · `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ToolbarTextFormatRouting.kt:applyToolbarTextFormat` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:insertNewPageAfterCurrentPage` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:deletePage` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:applyPageSettingsToCurrentPage`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorCommandHub.kt:EditorCommandHub` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorCommandHub.kt:onPreparedPaste` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorCommandHub.kt:onSelectedElementDelete` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorCommandHub.kt:onSelectedElementCrop` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorCommandHub.kt:onSelectedElementReorder` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorCommandHub.kt:onSelectedElementMenuReorder` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorCommandHub.kt:onSelectedElementDismiss` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorCommandHub.kt:onTextContextMenuAction` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorCommandHub.kt:onTextContextMenuDismiss` · `app/src/main/java/com/starpiece/docunote/domain/editor/TextFormatToggle.kt:patch` · `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ToolbarTextFormatRouting.kt:applyToolbarTextFormat` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:insertNewPageAfterCurrentPage` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:deletePage` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:applyPageSettingsToCurrentPage`
 
 ### 12.3 스타일 · 삭제 라우터 [계약]
 
@@ -1331,6 +1332,8 @@ dp 규격 값의 정본은 `ElementHandleMetrics` · `SelectionHandleMetrics` �
 | [ADR-0290](/Decisions/ADR-0290-수식box안손가락tap은caret을놓지않고그수식의편집패널을연다) | 수식 box 안 손가락 tap 은 caret 을 놓지 않고 그 수식의 편집 패널을 연다 | §18.4 패널 행의 여는 자리 · §14.4 |
 | [ADR-0291](/Decisions/ADR-0291-수식편집패널이앱안에서닫히면연시점에켜져있던문서입력세션을다시켠다) | 수식 편집 패널이 앱 안에서 닫히면 연 시점에 켜져 있던 문서 입력 세션을 다시 켠다 | §13.3 패널 닫힘 트리거 행 · §11.1 IME 세션 상태기계 행(재개 대기) |
 | [ADR-0292](/Decisions/ADR-0292-수식편집패널이열린동안편집화면크기를연순간그대로고정해키보드로줄지않게한다) | 수식 편집 패널이 열린 동안 편집 화면 크기를 연 순간 그대로 고정해 키보드로 줄지 않게 한다 | §10.3 예외 · §9.5 패널 열림 → 콘텐츠 인셋 고정 행 · §11.1 호스트 지역 상태 행 |
+| [ADR-0293](/Decisions/ADR-0293-수식이섞인선택의앱전용표현은클립설명의extras에싣는다) | 수식이 섞인 선택의 앱 전용 표현은 클립 설명의 extras 에 싣는다 | 클립보드 host 의 쓰기 · 읽기 · 코덱 주입(§4.5) |
+| [ADR-0295](/Decisions/ADR-0295-수식이든조각의붙여넣기는작업스레드에서준비하고메인에서적용한다) | 수식이 든 조각의 붙여넣기는 작업 스레드에서 준비하고 메인에서 적용한다 | 준비된 붙여넣기 적용 허브 · 편집 화면 수집(§12.2) |
 
 ---
 
