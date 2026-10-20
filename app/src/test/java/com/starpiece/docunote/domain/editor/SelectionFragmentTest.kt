@@ -27,7 +27,7 @@ import org.junit.Test
  * 선택 조각 추출(editor Spec §24.2)과 흐름 조각의 평문 · 불변식.
  *
  * 수식이 섞인 선택에서 텍스트 · 인라인 수식 · 블록 수식 문단이 조각으로 나뉘는지, 평문이 typst 표기(`$소스$` · `$ 소스 $`)를
- * 쓰는지를 손으로 적은 리터럴로 단언한다. 수식이 없는 문서의 평문은 [EditorEngineImplExtractSelectedTextTest] 가 지킨다.
+ * 쓰는지를 손으로 적은 리터럴로 단언한다. 수식이 없는 문서의 평문은 [EditorEngineImplExtractSelectedFragmentTest] 가 지킨다.
  */
 class SelectionFragmentTest {
 

@@ -81,7 +81,7 @@ fun Paragraph.findRunAtOffset(charOffset: Int): Run? =
 /**
  * [Paragraph] 의 전체 plain text — `runs` 를 순서대로 이어붙인 문자열.
  *
- * Run 경계를 넘는 char offset 산식(단어 경계 탐색, 선택 텍스트 추출)의 공용 입력이다.
+ * Run 경계를 넘는 char offset 산식(단어 경계 탐색, hit 기준 문서 대조)의 공용 입력이다.
  * 빈 `runs` 또는 모든 Run 이 빈 문자열이면 `""` 를 반환한다.
  */
 fun Paragraph.plainText(): String = runs.joinToString("") { it.text }

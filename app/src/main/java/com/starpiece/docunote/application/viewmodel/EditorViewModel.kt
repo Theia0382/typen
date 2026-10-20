@@ -467,10 +467,10 @@ class EditorViewModel(
  * - **설정**: collapsed [EditorCommand.ApplyTextFormat] dispatch 시 [EditorEngine] 이
  *   [ExecutionOutcome.NoOp] 반환 → ViewModel 이 patch 를 본 state 에 저장 (또는 기존
  *   pending 에 [mergePendingFormat] 로 누적).
- * - **소비**: 삽입 계열 — [EditorCommand.InsertText] 와 IME 조합 갱신의 커서 앞 대체
+ * - **소비**: 삽입 계열 — [EditorCommand.InsertText] · 붙여넣기 [EditorCommand.InsertFragment] 와 IME 조합 갱신의 커서 앞 대체
  *   [EditorCommand.ReplaceTextBeforeCursor] — dispatch 시 [consumePendingFormatInto] 가 base
  *   서식 위에 patch 를 얹은 [TextFormat] 을 명령의 `overrideFormat` 으로 전달한 뒤 null 해제.
- *   base 는 `InsertText` 면 커서 위치(선택이 있으면 선택 첫 글자) 서식, 커서 앞 대체면 대체될
+ *   base 는 `InsertText` · `InsertFragment` 면 커서 위치(선택이 있으면 선택 첫 글자) 서식, 커서 앞 대체면 대체될
  *   범위의 첫 글자 서식이다.
  * - **해제**: [EditorCommand.MoveCursor] / [EditorCommand.ExtendSelection] /
  *   사용자 삭제 [EditorCommand.DeleteBackward] / [EditorCommand.DeleteForward] /
@@ -923,7 +923,7 @@ class EditorViewModel(
  * `resumesEditing` 값에 따라 예외 여부가 갈린다(재개 배치는 보존, 통상 이동은 해제).
  *
  * **Phase 2**: 두 독립 command 재작성을 순서대로 적용.
- * - 삽입 계열([EditorCommand.InsertText] · [EditorCommand.ReplaceTextBeforeCursor])이고
+ * - 삽입 계열([EditorCommand.InsertText] · [EditorCommand.InsertFragment] · [EditorCommand.ReplaceTextBeforeCursor])이고
  *   [pendingFormat] 이 non-null 이면 [consumePendingFormatInto] 가 base 서식 위에 patch 를 얹어
  *   명령의 `overrideFormat` 을 채운다. 변환 후 [_pendingFormat] 은 null 해제 (1회 소비 보장).
  * - [EditorCommand.MoveCursor] 또는 [EditorCommand.ExtendSelection] 의 target 이

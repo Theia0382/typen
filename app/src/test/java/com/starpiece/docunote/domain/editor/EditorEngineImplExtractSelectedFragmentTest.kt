@@ -11,9 +11,9 @@ import org.junit.Test
 /**
  * 단위 테스트 — [EditorEngine.extractSelectedFragment] (`EditorEngineImpl` → [SelectionFragment.extract]
  * 위임)의 평문([com.starpiece.docunote.domain.editor.fragment.FlowFragment.plainText]). 수식이 없는 문서의 평문이
- * 텍스트만 뽑던 이전 추출과 글자 단위로 같은지 지키는 회귀 가드다.
+ * 선택 범위의 문단 텍스트를 문단 경계마다 `"\n"` 1 자로 이은 것과 글자 단위로 같은지 지킨다.
  */
-class EditorEngineImplExtractSelectedTextTest {
+class EditorEngineImplExtractSelectedFragmentTest {
 
     private lateinit var engine: EditorEngineImpl
 

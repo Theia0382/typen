@@ -60,7 +60,7 @@ internal class SystemTextClipboardHost(private val context: Context) : TextClipb
     private fun clipboardManager(): ClipboardManager = context.getSystemService(ClipboardManager::class.java)
 
     /**
-     * Cut — 선택 텍스트를 클립보드에 쓴 뒤 [EditorCommand.DeleteSelection] 을 dispatch 한다.
+     * Cut — 선택 조각의 평문을 클립보드에 쓴 뒤 [EditorCommand.DeleteSelection] 을 dispatch 한다.
      *
      * 순서(쓰기 → dispatch)가 원자성 근거다 — 쓰기가 실패하면 삭제를 생략해 "클립보드는 비어 있는데 원문이
      * 삭제됨" 을 막는다. 반대로 쓰기는 성공했는데 문서가 바뀌지 않는 경로가 둘 있다 — 해상 불가 selection

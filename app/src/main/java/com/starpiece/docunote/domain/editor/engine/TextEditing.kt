@@ -327,7 +327,7 @@ internal class TextEditing(
      * 블록은 [insertBlockFormula]. 블록과 이웃 줄의 경계는 이렇게 잇는다:
      * - 첫 조각 문단이 블록: 커서 자리에 [insertBlockFormula] 규칙대로 넣는다 — 커서 왼쪽 · 오른쪽 중 빈 쪽은 남기지 않는다
      * - 줄 → 블록: 그 줄을 끝내는 문단 나눔 뒤, 나뉜 오른쪽 문단 머리에 블록을 넣는다(오른쪽이 비면 그 문단이 블록이 된다)
-     * - 블록 → 블록: 앞 블록 뒤에 넣는다
+     * - 블록 → 블록: 앞 블록 뒤에 넣는다 — 넣는 자리 뒤 텍스트는 이어진 블록들의 마지막 블록 바로 다음 문단으로 그대로 남는다
      * - 블록 → 줄: 블록이 나눈 오른쪽 문단(넣는 자리 뒤 텍스트)이 있으면 그 머리에서 잇고, 없으면 블록 뒤에 빈 새 문단(carrier
      *   서식 = 텍스트 서식)을 두고 잇는다
      *
@@ -361,7 +361,8 @@ internal class TextEditing(
         val format = textFormat ?: landingFormat ?: TextFormat.DOCUMENT_DEFAULT
 
         var result = EditorResult(startDocument, startCursor, Selection.collapsed(startCursor), ExecutionOutcome.Success)
-        // 직전 블록이 넣는 자리 뒤 텍스트를 블록 바로 다음 문단으로 남겼는가 — 블록 → 줄 경계가 그 문단 머리에서 잇는다.
+        // 이어진 블록들이 넣는 자리 뒤 텍스트를 마지막 블록 바로 다음 문단으로 남겼는가 — 블록 → 줄 경계가 그 문단 머리에서 잇는다.
+        // 이어진 블록의 둘째부터는 앞 블록 뒤에 들어가 그 문단을 밀어낼 뿐이므로 첫 블록의 판정을 잇는다.
         var blockLeftRight = false
         paragraphs.forEachIndexed { index, paragraph ->
             val previous = paragraphs.getOrNull(index - 1)
@@ -384,7 +385,9 @@ internal class TextEditing(
                     if (previous is FragmentParagraph.Inline) {
                         result = insertParagraphBreak(result.document, result.cursor, seedFormat = format)
                     }
-                    blockLeftRight = leavesRightText(result.document, result.cursor)
+                    if (previous !is FragmentParagraph.BlockFormula) {
+                        blockLeftRight = leavesRightText(result.document, result.cursor)
+                    }
                     result = insertBlockFormula(result.document, result.cursor, paragraph.formula, paragraph.format)
                 }
             }

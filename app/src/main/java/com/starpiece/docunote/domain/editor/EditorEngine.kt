@@ -14,7 +14,7 @@ import com.starpiece.docunote.domain.layout.model.PointEMU
  * # 책임
  *
  * 본 인터페이스는 [EditorCommand] 의 dispatch(Undo / Redo 도 [EditorCommand.Undo] /
- * [EditorCommand.Redo] 명령으로 들어온다), IME 조합 Undo 그룹, Undo / Redo 가능 여부, 선택 텍스트
+ * [EditorCommand.Redo] 명령으로 들어온다), IME 조합 Undo 그룹, Undo / Redo 가능 여부, 선택 조각
  * 추출 · 전체 선택 활성 질의, 재-layout 채택 시 협력자([LayoutEngine]) 참조 재바인딩을 정의합니다 —
  * 프로덕션 소비자(`EditorViewModel`)가 쓰는 멤버만 둡니다. caret · 선택 영역의 화면 좌표는 화면이
  * [LayoutEngine] 질의로 직접 산출하고, 좌표 → 커서 매핑은 좌표를 실은 명령(좌표 목표의

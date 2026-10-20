@@ -34,7 +34,7 @@ import com.starpiece.docunote.domain.layout.model.PointEMU
 
 /**
  * 텍스트 선택 표면 실행부 — 지점 기반 단어 · 문장 · 문단 선택, 끝점 정렬, 접기, 선택 범위 삭제, 전체
- * 선택과 그 활성 술어, 선택 텍스트 추출 (editor Spec §24 · §4.2.4).
+ * 선택과 그 활성 술어, 선택 조각 추출 (editor Spec §24 · §4.2.4).
  *
  * @property layoutEngine 호출 시점의 엔진 공급자 — 편집 엔진의 재바인딩을 따르도록 필드에 담지 않는다.
  * @property logger 강등 관측 채널.

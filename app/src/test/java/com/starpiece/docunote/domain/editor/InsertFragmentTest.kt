@@ -175,6 +175,48 @@ class InsertFragmentTest {
     }
 
     @Test
+    fun `블록 둘 뒤의 끝줄은 커서 뒤 텍스트 앞에 잇는다`() {
+        val p = paragraph(text("XYZ"))
+
+        val result = paste(
+            documentOf(p),
+            Cursor(p.id, 2),
+            fragmentOf(FragmentParagraph.BlockFormula(beta, big), FragmentParagraph.BlockFormula(beta, plain), inline(t("k")))
+        )
+
+        val paragraphs = result.document.paragraphs()
+        assertThat(paragraphs.map { it.shape() }).containsExactly(
+            listOf("XY" to null),
+            listOf(FC to FormulaDisplay.BLOCK),
+            listOf(FC to FormulaDisplay.BLOCK),
+            listOf("kZ" to null),
+        ).inOrder()
+        assertThat(result.cursor.paragraphId).isEqualTo(paragraphs[3].id)
+        assertThat(result.cursor.charOffset).isEqualTo(1)
+    }
+
+    @Test
+    fun `블록 둘 뒤의 끝줄은 커서 뒤 텍스트가 없으면 블록 뒤 새 문단이다`() {
+        val p = paragraph(text("XY"))
+
+        val result = paste(
+            documentOf(p),
+            Cursor(p.id, 2),
+            fragmentOf(FragmentParagraph.BlockFormula(beta, big), FragmentParagraph.BlockFormula(beta, plain), inline(t("k")))
+        )
+
+        val paragraphs = result.document.paragraphs()
+        assertThat(paragraphs.map { it.shape() }).containsExactly(
+            listOf("XY" to null),
+            listOf(FC to FormulaDisplay.BLOCK),
+            listOf(FC to FormulaDisplay.BLOCK),
+            listOf("k" to null),
+        ).inOrder()
+        assertThat(result.cursor.paragraphId).isEqualTo(paragraphs[3].id)
+        assertThat(result.cursor.charOffset).isEqualTo(1)
+    }
+
+    @Test
     fun `커서가 블록 수식 문단 안이면 이웃 새 문단에 넣는다`() {
         val block = blockParagraph()
 
