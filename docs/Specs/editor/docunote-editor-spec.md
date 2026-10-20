@@ -1582,8 +1582,8 @@ interface UndoStack {
 - `beginGroup()`: group 시작. 이후 `push()` 의 첫 snapshot 만 group 복원 지점으로 보존하고 나머지는 폐기. 이미 활성이면 기존 group 을 `commitGroup()` 으로 암묵 확정 후 새 group 시작 (이중 begin 방어). group 활성 중에는 debounce buffering 이 무시됩니다 (group 이 debounce 보다 우선).
 - `commitGroup()`: group 종료. 보존된 첫 snapshot 을 undoStack 에 단일 entry 로 push. group 이 비활성이면 no-op. group 내 push 가 한 번도 발생하지 않았으면 (빈 group) undoStack push 없이 group 만 해제. 아울러 group 종료 시 barrier-after 를 확정한다 (`lastPushChainable = false` · `lastPushTimeMs = now`) — 이후 첫 bufferable push 는 이 entry 로 흡수되지 않는다. 빈 group 이면 entry 만 만들지 않을 뿐 barrier 확정은 동일하다.
 - `cancelGroup()`: group 취소. 보존된 첫 snapshot 반환 (호출자가 `RollbackToSnapshot` 으로 복원). undoStack 변동 없음. group 비활성 또는 빈 group 이면 null 반환.
-- `activeGroupOwner`: 열린 group 의 소유자, 없으면 null. `isGroupActive` 는 소유자와 무관한 활성 여부(`activeGroupOwner != null`)다.
-- `isGroupActive`: group 활성 여부 query. `beginGroup()` 호출 후 `commitGroup()` / `cancelGroup()` / `clear()` 호출 전까지 true.
+- `activeGroupOwner`: 열린 group 의 소유자, 없으면 null.
+- `isGroupActive`: 소유자와 무관한 group 활성 여부 query(`activeGroupOwner != null`). `beginGroup()` 호출 후 `commitGroup()` / `cancelGroup()` / `clear()` 호출 전까지 true.
 
 **Undo / Redo 와 group 상호작용**: group 활성 중 `undo()` / `redo()` 호출 시 자동 `commitGroup()` 후 진행.
 
@@ -1697,7 +1697,7 @@ fun push(snapshot: DocumentSnapshot, bufferable: Boolean = true, chainable: Bool
 
 **결과**: 사용자가 '간' 을 입력하는 과정 (ㄱ → 가 → 간) 에서 발생하는 3 개의 EditorCommand(`InsertText("ㄱ")` · `ReplaceTextBeforeCursor(1, "가")` · `ReplaceTextBeforeCursor(1, "간")`)가 단일 Undo entry 로 기록됩니다. 조합 도중의 서식 변경(`ApplyTextFormatToPrecedingText` — §4.3.3.5)도 같은 group 안에서 실행되어 그 entry 에 포함됩니다. Undo 시 composing 시작 직전 상태 (입력 전) 로 한 번에 복원됩니다.
 
-**소유자**: 조합 경로의 시작 · 확정 · 취소는 소유자 IME 조합(`UndoGroupOwner.COMPOSING` — 인자 기본값)으로 부른다. 수식 편집 패널이 열어 둔 group(소유자 `FORMULA_PANEL` — §10.6) 위에서는 조합 끝의 확정 · 취소가 무동작이라 패널 group 을 닫지 못한다.
+**소유자**: 조합 경로의 시작 · 확정 · 취소는 소유자 IME 조합(`UndoGroupOwner.COMPOSING` — 인자 기본값)으로 부른다. 수식 편집 패널이 열어 둔 group(소유자 `FORMULA_PANEL` — §10.6) · 지우개 문지르기 group(소유자 `ERASER` — §10.7) 위에서는 조합 끝의 확정 · 취소가 무동작이라 그 group 을 닫지 못한다. 지우개 group 이 열린 동안 시작한 조합은 조합 group 을 따로 열지 않는다(§10.7).
 
 **재편입 entry 의 분리 원인**: 조합이 문단 경계를 넘어 착지한 뒤(예: Enter 로 새 문단이 갈라진 뒤 이어지는 입력) 그 자리에서 새로 시작되는 조합은 앞선 group 과 별도 entry 로 기록된다. 원인은 group 경계 자체가 아니라 `DefaultUndoStack` 의 `lastPushChainable` 이다 — `commitGroup` 이 group 종료 시(보존 snapshot 유무와 무관하게) `lastPushChainable = false` · `lastPushTimeMs = now` 로 부기를 세워 그 경계를 **barrier-after 확정**하기 때문이다(§10.2.2). 그래서 group 이 닫힌 뒤 첫 push 는 직전 push 의 `bufferable` 값이 무엇이었든 흡수될 수 없다 — "시간차" 가 아니라 이 부기가 분리의 실제 귀속 지점이다.
 
@@ -1776,7 +1776,7 @@ Undo / Redo 의 복원 결과는 **무엇이 바뀌었는가** 를 함께 운반
 
 - **지우기 자체는 그대로**: 지우개는 입력 프레임마다 닿은 획마다 `RemoveOverlay` 를 dispatch 해 지운 획이 화면에서 바로 사라진다. 묶음은 Undo 기록만 합친다.
 - **여는 때**: 문지르기 안에서 실제로 획을 지우는 첫 순간 직전에 소유자 `ERASER` 의 group 을 연다. 이미 지우개 group 이 열려 있으면(`EditorEngine.activeUndoGroupOwner == ERASER`) 다시 열지 않는다 — 판정은 Undo 스택의 소유자 상태를 읽고, ViewModel 쪽 사본을 두지 않는다. 아무것도 지우지 않은 문지르기는 group 을 열지 않으므로 Undo 이력도, 타자 디바운스 사슬(barrier-after)도 건드리지 않는다.
-- **확정**: 지우개 경로가 끝나는 모든 지점 — 손 뗌 · 시스템 터치 취소 · 두 번째 손가락 양보 · 손가락 펜 판정의 tap · long-press · 입력 코루틴 취소 — 에서 확정한다(`commitGroup(ERASER)`). 취소로 끝나도 취소(`cancelGroup`)가 아니라 확정이다 — 이미 지운 획은 되살리지 않고 그 문지르기의 한 단위로 남는다. 지우개 group 이 열려 있지 않으면 확정은 무동작이다. 앞으로 지우개 경로를 도중에 끝내는 새 경로(예: 획 도중 입력 종류 전환)도 그 끝에서 확정해야 한다.
+- **확정**: 지우개 경로가 끝나는 모든 지점 — 손 뗌 · 시스템 터치 취소 · 두 번째 손가락 양보 · 손가락 펜 판정의 tap · long-press · 입력 코루틴 취소 — 에서 확정한다(`commitGroup(ERASER)`). 취소로 끝나도 취소(`cancelGroup`)가 아니라 확정이다 — 이미 지운 획은 되살리지 않고 그 문지르기의 한 단위로 남는다. 지우개 group 이 열려 있지 않으면 확정은 무동작이다. 지우개 경로를 도중에 끝내는 어떤 경로(예: 획 도중 입력 종류 전환)도 그 끝에서 확정한다.
 - **실행 순서**: 지우기 함수는 코루틴 없이 호출 스레드에서 바로 실행되고, 지우기 명령의 반영은 dispatch 동기 완주(§11.6 `I-EE9`)로 호출이 돌아오기 전에 끝난다. 그래서 열기 → 지우기 기록 → 끝 확정이 호출 순서대로 일어난다.
 - **다른 group 과의 관계**(§10.6 의 소유자 규칙 그대로): 지우개 group 시작은 열린 IME 조합 group 을 먼저 확정한다 — 조합 중 지우면 조합 글자까지와 지운 획이 각각 한 단위가 된다. 수식 편집 패널은 전체 화면 모달 창이라 그 group 과 지우개 group 은 함께 열리지 않는다. 문지르는 도중 Undo · Redo 는 열린 지우개 group 을 먼저 확정하고, 같은 문지르기에서 그 뒤 다시 지우면 새 지우개 group 이 열린다.
 - **지우개 group 동안의 다른 기록 명령**: group 은 소유자를 가리지 않고 그동안의 Undo 기록을 모두 흡수한다. 지우개를 누른 채 하드웨어 키로 입력하면 그 입력도 지우개 단위에 들어가고, 그동안 IME 조합이 시작되면 조합 시작은 열린 group 이 있어(`isUndoGroupActive`) 조합 group 을 열지 않으므로 조합 입력도 지우개 group 에 흡수된다. 동시 조작이 드물어 수용한다.
@@ -2328,6 +2328,7 @@ val panelImageStyle by remember(selectedImageElementState) {
 | 5 | 전체 선택 메뉴의 collapse 예외 | `SelectPageText` dispatch 가 반환 전에 비-collapsed selection 을 세워 둔다 | §24.5 |
 | 6 | 앱 일시정지 때의 선택 접기 착지 | `ON_PAUSE` 에서 동기로 부른 선택 접기의 dispatch 가 pause 반환 전에 착지한다 — 본문이 그 자리에서 시작해 중단 없이 끝난다 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/TextSelectionPauseCollapseEffect.kt:TextSelectionPauseCollapseEffect` |
 | 7 | element 조작 layer 게이트 | 놓는 순간의 커밋이 mode 전이와 같은 입력 처리 안에서 반영되므로 게이트는 조작 mode 하나다 | §28.6 |
+| 8 | 지우개 문지르기 묶음 | 포인터 입력 처리에서 부른 지우기의 `RemoveOverlay` dispatch 가 반환 전에 Undo 기록까지 끝나, 경로 끝의 확정이 그 문지르기의 지움을 모두 담는다 | §10.7 |
 
 **가드**: 실 main 루퍼에서 dispatch 반환 직후 반영을 단언하는 가드 두 벌이 이 규칙을 봉인한다. 하나는 텍스트 명령용이다 — IME 라우팅 하네스가 dispatch 반환 직후 cursor · `documentVersion` 이 이미 전진해 있음을 단언한다. 다른 하나는 element release 커밋용이다 — 같은 페이지 안 놓기 · 페이지 간 이동 · crop 커밋이 반환 직후 문서에 반영돼 있음을 단언하고, 커밋 없는 종료(취소)가 문서를 바꾸지 않음을 대조한다.
 
