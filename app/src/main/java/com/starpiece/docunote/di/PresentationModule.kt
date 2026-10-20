@@ -111,7 +111,8 @@ val presentationModule = module {
 
  /**
  * 수식 조판 포트 (Singleton) — typst 엔진 어댑터. 엔진 작업자 · World 를 앱 수명 동안 한 곳이 소유한다(첫 요청에 적재).
- * 소비자: 편집 엔진(글자 크기 서식의 명령 안 재조판) · 편집 화면 열기의 결과 채움.
+ * 소비자: 편집 엔진(글자 크기 서식의 명령 안 재조판) · 편집 화면 열기의 결과 채움 · 수식 편집 패널(미리보기 단계 조판) ·
+ * 붙여넣기 준비의 조각 결과 채움.
  */
  single<FormulaTypesetter> { TypstFormulaTypesetter(fonts = get(), logger = get()) }
 

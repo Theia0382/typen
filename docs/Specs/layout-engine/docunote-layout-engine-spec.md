@@ -1874,7 +1874,7 @@ interface ILineBreaker {
 
 ## 22. 인라인 수식 레이아웃 [계약]
 
-인라인 수식은 문단 텍스트의 개체 대체 문자(U+FFFC) 1 자이고 그 Run 의 수식 조각이 크기를 정한다([Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §3.8). 레이아웃은 조판 엔진을 부르지 않는다([수식 Spec](/Specs/formula/docunote-formula-spec) FML-INV16). 블록 수식 문단(블록 표시 형식 수식 Run 하나만 담은 문단 — Domain Model §3.7)도 같은 수식 상자 · 줄 높이 · hit 규칙을 따른다 — 레이아웃은 표시 형식을 가리지 않는다(§22.5).
+인라인 수식은 문단 텍스트의 개체 대체 문자(U+FFFC) 1 자이고 그 Run 의 수식 조각이 크기를 정한다([Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §3.8). 레이아웃은 조판 엔진을 부르지 않는다([수식 Spec](/Specs/formula/docunote-formula-spec) FML-INV17). 블록 수식 문단(블록 표시 형식 수식 Run 하나만 담은 문단 — Domain Model §3.7)도 같은 수식 상자 · 줄 높이 · hit 규칙을 따른다 — 레이아웃은 표시 형식을 가리지 않는다(§22.5).
 
 ### 22.1 수식 상자 [계약]
 

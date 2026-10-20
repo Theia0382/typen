@@ -179,7 +179,7 @@ class EditorEngineImplSelectPageTextTest {
         override fun execute(document: Document, cursor: Cursor, selection: Selection, command: EditorCommand): EditorResult =
             throw NotImplementedError("Not used in this test")
 
-        override fun extractSelectedText(document: Document, selection: Selection): String = ""
+        override fun extractSelectedFragment(document: Document, selection: Selection): com.starpiece.docunote.domain.editor.fragment.FlowFragment? = null
 
         override fun rebindLayoutEngine(layoutEngine: LayoutEngine) = throw NotImplementedError("Not used in this test")
     }

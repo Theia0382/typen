@@ -1,6 +1,7 @@
 package com.starpiece.docunote.domain.document
 
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.FormulaPiece
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.Run
@@ -13,9 +14,10 @@ import com.starpiece.docunote.domain.formula.FormulaTypesetter
 /**
  * 문서 안 수식 Run 의 조판 결과 채움 — 레이아웃 · 편집 명령 밖에서 조판 포트를 부르는 문서 단위 변환.
  *
- * 조판 결과는 문서에 저장되는 그림의 정본이라 무효 판정 키가 어긋날 때만 다시 조판한다(ADR-0280). 결과가 없거나 무효인
- * 수식을 채우는 자리는 편집 화면 열기 · 복구 읽기뿐이고(ADR-0287), 글자 크기를 바꾸는 서식 명령은 크기가 바뀐 수식만 그
- * 명령 안에서 다시 조판한다(ADR-0282). 조판에 실패한 수식은 결과 없음으로 남는다 — 실패 상태는 저장하지 않는다.
+ * 조판 결과는 문서에 저장되는 그림의 정본이라 무효 판정 키가 어긋날 때만 다시 조판한다(ADR-0280). 문서에 든 수식 중 결과가
+ * 없거나 무효인 것을 채우는 자리는 편집 화면 열기 · 복구 읽기뿐이고(ADR-0287), 글자 크기를 바꾸는 서식 명령은 크기가 바뀐
+ * 수식만 그 명령 안에서 다시 조판한다(ADR-0282). 문서에 들어가기 전의 클립보드 조각은 붙여넣기 준비가 같은 판정 · 조판
+ * ([filledPiece])으로 채운다(ADR-0295). 조판에 실패한 수식은 결과 없음으로 남는다 — 실패 상태는 저장하지 않는다.
  *
  * # identity 보존
  *
@@ -45,9 +47,8 @@ object FormulaLayoutFill {
             val paragraphs = page.flow.paragraphs.map { paragraph ->
                 fillParagraph(paragraph) { run ->
                     val piece = run.formula ?: return@fillParagraph run
-                    if (piece.validLayout(run.format.fontSize) { fonts.fontDigest } != null) return@fillParagraph run
-                    beforeEach()
-                    retypeset(run, typesetter)
+                    val filled = filledPiece(piece, run.format.fontSize, typesetter, fonts, beforeEach)
+                    if (filled === piece) run else run.withFormula(filled)
                 }
             }
             if (paragraphs.indices.all { paragraphs[it] === page.flow.paragraphs[it] }) return@map page
@@ -73,10 +74,39 @@ object FormulaLayoutFill {
      */
     fun retypeset(run: Run, typesetter: FormulaTypesetter): Run {
         val piece = run.formula ?: return run
-        val result = typesetter.typeset(FormulaRequest(piece.source, piece.display, run.format.fontSize))
+        val typeset = typesetPiece(piece, run.format.fontSize, typesetter)
+        return if (typeset === piece) run else run.withFormula(typeset)
+    }
+
+    /**
+     * 글자 크기 [fontSizeHalfPoints] 에서 결과가 유효한 [piece] — 유효하면 [piece] 그대로, 결과가 없거나 무효면 그 크기로 조판한
+     * 조각(실패면 결과 없음). 결과 없는 조각이 다시 실패하면 [piece] 그대로다.
+     *
+     * 유효 판정은 [com.starpiece.docunote.domain.document.model.FormulaPiece.validLayout] 이고 [fonts] 의 폰트 digest 는 결과가 있을
+     * 때만 읽는다. 문서 채움([fillInvalid])과 붙여넣기 준비의 조각 채움이 이 판정 · 조판을 함께 쓴다. 레이아웃 · 편집 명령 안에서
+     * 부르지 않는다(작업 스레드).
+     *
+     * @param beforeTypeset 조판하기 직전에 부른다 — 호출자의 취소 확인 자리(던지면 그대로 전파)
+     * @throws InterruptedException 조판을 기다리는 중 호출 스레드가 인터럽트된 경우(포트 계약)
+     */
+    fun filledPiece(
+        piece: FormulaPiece,
+        fontSizeHalfPoints: Int,
+        typesetter: FormulaTypesetter,
+        fonts: FormulaFontIdentity,
+        beforeTypeset: () -> Unit = {},
+    ): FormulaPiece {
+        if (piece.validLayout(fontSizeHalfPoints) { fonts.fontDigest } != null) return piece
+        beforeTypeset()
+        return typesetPiece(piece, fontSizeHalfPoints, typesetter)
+    }
+
+    /** [piece] 를 [fontSizeHalfPoints] 로 조판한 조각 — 성공이면 결과 교체, 실패면 결과 없음. 결과 없는 조각이 다시 실패하면 [piece] 그대로. */
+    private fun typesetPiece(piece: FormulaPiece, fontSizeHalfPoints: Int, typesetter: FormulaTypesetter): FormulaPiece {
+        val result = typesetter.typeset(FormulaRequest(piece.source, piece.display, fontSizeHalfPoints))
         val layout = (result as? FormulaTypesetResult.Success)?.layout
-        if (layout == null && piece.layout == null) return run
-        return run.withFormula(piece.withLayout(layout))
+        if (layout == null && piece.layout == null) return piece
+        return piece.withLayout(layout)
     }
 
     /** 문서 안에 수식 Run 이 하나라도 있는가. */

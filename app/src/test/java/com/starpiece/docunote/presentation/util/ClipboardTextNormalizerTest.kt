@@ -26,13 +26,13 @@ import org.junit.Test
  *
  * # T13b — 왕복 원문 복원
  *
- * [SelectionText.extract]([EditorEngineImpl.extractSelectedText] 위임)로 추출한 텍스트를
+ * [EditorEngineImpl.extractSelectedFragment] 로 추출한 조각의 평문을
  * [normalizeClipboardLineBreaks] 로 정규화한 뒤 같은 위치에 [EditorCommand.DeleteSelection] →
- * [EditorCommand.InsertText] 로 되붙이면, `extractSelectedText`(문단 `\n` join)와
+ * [EditorCommand.InsertText] 로 되붙이면, 조각 평문(문단 `\n` join)과
  * `TextEditing.insertTextWithLineBreaks`(`split('\n')`)가 순수 대칭이라 결과 plainText 가 원문과
  * 리터럴 동일해야 한다.
  *
- * 이 왕복 경로에서 [normalizeClipboardLineBreaks] 는 항등 연산이다 — `extractSelectedText` 는
+ * 이 왕복 경로에서 [normalizeClipboardLineBreaks] 는 항등 연산이다 — 조각 평문은
  * 문단을 `\n` 으로만 join 하므로 CR 이 산출될 수 없다. 정규화 함수 자체의 실질 거동(CRLF/CR
  * 치환)은 CN-1~CN-5 가 소유하며, 이 테스트는 왕복 대칭성만 측정한다.
  */
@@ -80,7 +80,7 @@ class ClipboardTextNormalizerTest {
             focus = EditorEngineFixtures.cursorAt(builder, 2, 3)
         )
 
-        val extracted = engine.extractSelectedText(builder.document, selection)
+        val extracted = engine.extractSelectedFragment(builder.document, selection)!!.plainText()
         val clipboardText = normalizeClipboardLineBreaks(extracted)
         val deleted = engine.execute(builder.document, selection.anchor, selection, EditorCommand.DeleteSelection)
         val restored = engine.execute(

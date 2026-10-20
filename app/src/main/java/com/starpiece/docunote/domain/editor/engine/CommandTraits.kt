@@ -4,6 +4,7 @@ import com.starpiece.docunote.domain.document.model.FormulaPiece
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.ExecutionOutcome
+import com.starpiece.docunote.domain.editor.fragment.FlowFragment
 
 /**
  * 비-collapsed 선택 위에서 명령이 선택 삭제 뒤 이어 할 본 동작 (editor Spec §4.1.4 · §4.2.4).
@@ -27,6 +28,15 @@ internal sealed interface SelectionReplacementPlan {
      * 수식 삽입은 연속 입력 묶음 대상이 아니므로 대체 뒤 후속 타이핑 entry 흡수를 허용하지 않는다.
      */
     data class InsertFormula(val piece: FormulaPiece, val format: TextFormat) : SelectionReplacementPlan {
+        override val chainsAfterReplacement: Boolean get() = false
+    }
+
+    /**
+     * 접합점에 흐름 조각 넣기 — 텍스트 서식은 `overrideFormat ?: 지우기 전 범위 첫 글자의 서식`, 수식은 조각의 자기 서식.
+     *
+     * 붙여넣기는 연속 입력 묶음 대상이 아니므로 대체 뒤 후속 타이핑 entry 흡수를 허용하지 않는다.
+     */
+    data class InsertFragment(val fragment: FlowFragment, val overrideFormat: TextFormat?) : SelectionReplacementPlan {
         override val chainsAfterReplacement: Boolean get() = false
     }
 
@@ -72,14 +82,14 @@ internal data class CommandTraits(
 )
 
 /**
- * 명령 → 실행 속성. `EditorCommand` 27종을 `else` 없이 모두 열거한다 — 새 명령은 이 `when` 에서 세
+ * 명령 → 실행 속성. `EditorCommand` 31종을 `else` 없이 모두 열거한다 — 새 명령은 이 `when` 에서 세
  * 속성을 정하지 않으면 컴파일되지 않는다.
  *
  * # 선택 대체 대상
  *
  * 비-collapsed 선택 위의 [EditorCommand.InsertText](text 가 빈 문자열이 아닐 때) ·
- * [EditorCommand.DeleteBackward] · [EditorCommand.DeleteForward] · [EditorCommand.InsertParagraphBreak]
- * 넷뿐이다. 빈 [EditorCommand.InsertText] 는 대상이 아니다 — 대체하면 "문서는 바뀌었는데 Undo push 0"
+ * [EditorCommand.DeleteBackward] · [EditorCommand.DeleteForward] · [EditorCommand.InsertParagraphBreak] ·
+ * [EditorCommand.InsertFormula] · [EditorCommand.InsertFragment] 여섯뿐이다. 빈 [EditorCommand.InsertText] 는 대상이 아니다 — 대체하면 "문서는 바뀌었는데 Undo push 0"
  * 구멍이 생기므로 빈 텍스트 삽입의 NoOp 계약을 그대로 둔다. [EditorCommand.ReplaceTextBeforeCursor]
  * 는 실행부 안에서 커서 앞 범위를 선택으로 만들어 같은 대체 경로를 타지만, 사전조건이 collapsed
  * 선택이라 최상위 대체 대상은 아니다.
@@ -101,7 +111,7 @@ internal data class CommandTraits(
  *   [EditorCommand.SelectTextUnitAt] · [EditorCommand.AlignSelectionFocus] ·
  *   [EditorCommand.CollapseSelection] · [EditorCommand.SelectPageText](Document 무변동 — Undo 대상이
  *   아닌 사용자 동작)
- * - **recordsUndo = true**: 그 밖의 17종 — Document 를 바꿀 수 있는 명령. 실제 기록은 결과 outcome 이
+ * - **recordsUndo = true**: 그 밖의 21종 — Document 를 바꿀 수 있는 명령. 실제 기록은 결과 outcome 이
  *   [mutatesForUndo] 일 때만이다
  */
 internal fun EditorCommand.traits(): CommandTraits = when (this) {
@@ -124,6 +134,12 @@ internal fun EditorCommand.traits(): CommandTraits = when (this) {
     // 나눠 블록 수식 문단으로 — editor Spec §36).
     is EditorCommand.InsertFormula -> CommandTraits(
         replacement = SelectionReplacementPlan.InsertFormula(piece, format),
+        recordsUndo = true,
+        bufferable = false
+    )
+    // 붙여넣기(흐름 조각) — 선택 대체 대상, 별도 Undo entry. 텍스트 · 수식 · 문단 나눔을 한 transaction 으로 넣는다(editor Spec §37).
+    is EditorCommand.InsertFragment -> CommandTraits(
+        replacement = SelectionReplacementPlan.InsertFragment(fragment, overrideFormat),
         recordsUndo = true,
         bufferable = false
     )

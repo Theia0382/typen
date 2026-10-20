@@ -29,7 +29,8 @@ import com.starpiece.docunote.domain.document.model.Run
  * - **TextEditing.insertText**: 착지 서식 계측(관측 로그) — 삽입 직후 착지 Run
  *   조회를 [findRunIndexAtOffset] 기반 착지 산출과 동일한 조회로 재사용
  *
- * plainText() 의 사용처는 텍스트 단위 경계 탐색(TextBoundaryResolver)과 선택 텍스트 추출(SelectionText)이다.
+ * plainText() 의 사용처는 텍스트 단위 경계 탐색(TextBoundaryResolver)과 hit 기준 문서 대조(TextHitResolution)다. 선택 조각 추출
+ * (SelectionFragment)은 수식 Run 을 구분해야 해 이 평문 대신 Run 을 직접 순회한다.
  *
  * # invariant 가정
  *
@@ -80,7 +81,7 @@ fun Paragraph.findRunAtOffset(charOffset: Int): Run? =
 /**
  * [Paragraph] 의 전체 plain text — `runs` 를 순서대로 이어붙인 문자열.
  *
- * Run 경계를 넘는 char offset 산식(단어 경계 탐색, 선택 텍스트 추출)의 공용 입력이다.
+ * Run 경계를 넘는 char offset 산식(단어 경계 탐색, hit 기준 문서 대조)의 공용 입력이다.
  * 빈 `runs` 또는 모든 Run 이 빈 문자열이면 `""` 를 반환한다.
  */
 fun Paragraph.plainText(): String = runs.joinToString("") { it.text }

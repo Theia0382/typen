@@ -34,8 +34,8 @@ class CountingUndoGroupEditorEngine(private val delegate: EditorEngine) : Editor
         command: EditorCommand
     ): EditorResult = delegate.execute(document, cursor, selection, command)
 
-    override fun extractSelectedText(document: Document, selection: Selection): String =
-        delegate.extractSelectedText(document, selection)
+    override fun extractSelectedFragment(document: Document, selection: Selection): com.starpiece.docunote.domain.editor.fragment.FlowFragment? =
+        delegate.extractSelectedFragment(document, selection)
 
     override fun rebindLayoutEngine(layoutEngine: LayoutEngine) =
         delegate.rebindLayoutEngine(layoutEngine)

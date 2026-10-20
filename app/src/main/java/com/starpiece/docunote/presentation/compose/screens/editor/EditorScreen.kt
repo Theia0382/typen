@@ -765,6 +765,13 @@ fun EditorScreen(
         )
     }
 
+    // 준비가 끝난 흐름 조각 붙여넣기의 적용 — hub 가 조합 확정 → 적용 → IME 버퍼 초기화로 감싼다(ADR-0295). 열쇠에 hub 를
+    //   넣는다 — hub 는 IME coordinator 등이 바뀌면 다시 만들어지고, ViewModel 만 열쇠로 두면 수집이 옛 hub(옛 coordinator)를
+    //   붙든다. 수집이 다시 시작돼도 채널이 준비분을 들고 있어 잃지 않는다.
+    LaunchedEffect(editorViewModel, commandHub) {
+        for (prepared in editorViewModel.preparedPastes) commandHub.onPreparedPaste(prepared)
+    }
+
     // ============================================================================
     // 선택 element context menu 신호 통합 collect (single-collect SSoT).
     //

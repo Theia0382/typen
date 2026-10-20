@@ -20,6 +20,7 @@ import com.starpiece.docunote.domain.editor.engine.deleteFlowCharRange
 import com.starpiece.docunote.domain.editor.engine.mutatesForUndo
 import com.starpiece.docunote.domain.editor.engine.noOpResult
 import com.starpiece.docunote.domain.editor.engine.traits
+import com.starpiece.docunote.domain.editor.fragment.FlowFragment
 import com.starpiece.docunote.domain.formula.FormulaTypesetter
 import com.starpiece.docunote.domain.formula.UnavailableFormulaTypesetter
 import com.starpiece.docunote.domain.layout.LayoutEngine
@@ -39,9 +40,9 @@ import com.starpiece.docunote.domain.layout.model.PointEMU
  *
  * | 협력 객체 | 맡는 명령 · 질의 | editor Spec |
  * |---|---|---|
- * | [TextEditing] | InsertText · DeleteBackward · DeleteForward · InsertParagraphBreak | §4.1 · §4.2 |
+ * | [TextEditing] | InsertText · DeleteBackward · DeleteForward · InsertParagraphBreak · InsertFormula · ReplaceFormula · RemoveFormula · InsertFragment | §4.1 · §4.2 · §35 · §36 · §37 |
  * | [SelectionReplacer] | 비-collapsed 선택 위 입력의 선택 대체 · ReplaceTextBeforeCursor | §4.1.4 · §4.2.4 |
- * | [SelectionEditing] | SelectWordAt · SelectTextUnitAt · AlignSelectionFocus · CollapseSelection · DeleteSelection · SelectPageText · [extractSelectedText] · [canSelectPageText] | §24 |
+ * | [SelectionEditing] | SelectWordAt · SelectTextUnitAt · AlignSelectionFocus · CollapseSelection · DeleteSelection · SelectPageText · [extractSelectedFragment] · [canSelectPageText] | §24 |
  * | [CursorNavigation] | MoveCursor · ExtendSelection · 좌표 → 커서 | §23 · §6 |
  * | [Formatting] | ApplyTextFormat · ApplyTextFormatToPrecedingText · ApplyParagraphFormat · ApplyPageSettings | §4.3 · §8.6 |
  * | [OverlayEditing] | AddOverlay · RemoveOverlay · ReplaceOverlay · RelocateOverlay · ReorderOverlay | §5 · §28 |
@@ -243,6 +244,8 @@ class EditorEngineImpl(
             textEditing.insertParagraphBreak(document, cursor)
         is EditorCommand.InsertFormula ->
             textEditing.insertFormula(document, cursor, command.piece, command.format)
+        is EditorCommand.InsertFragment ->
+            textEditing.insertFragment(document, cursor, command.fragment, command.overrideFormat)
         is EditorCommand.ReplaceFormula ->
             textEditing.replaceFormula(document, cursor, selection, command.paragraphId, command.charOffset, command.piece)
         is EditorCommand.RemoveFormula ->
@@ -258,9 +261,9 @@ class EditorEngineImpl(
         EditorCommand.Redo -> history.redo(document, cursor, selection)
     }
 
-    /** editor Spec §24.2 — [SelectionEditing.extractSelectedText] 위임. */
-    override fun extractSelectedText(document: Document, selection: Selection): String =
-        selectionEditing.extractSelectedText(document, selection)
+    /** editor Spec §24.2 — [SelectionEditing.extractSelectedFragment] 위임. */
+    override fun extractSelectedFragment(document: Document, selection: Selection): FlowFragment? =
+        selectionEditing.extractSelectedFragment(document, selection)
 
     /** editor Spec §24.8 — [SelectionEditing.canSelectPageText] 위임. */
     override fun canSelectPageText(document: Document, cursor: Cursor, selection: Selection): Boolean =

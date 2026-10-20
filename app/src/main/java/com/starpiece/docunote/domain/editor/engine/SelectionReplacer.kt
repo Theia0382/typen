@@ -59,6 +59,7 @@ internal class SelectionReplacer(
      * |---|---|---|
      * | [SelectionReplacementPlan.Insert] | 접합점에 삽입 | `plan.overrideFormat ?: inheritedFormat` |
      * | [SelectionReplacementPlan.InsertFormula] | 접합점에 수식 삽입(인라인은 수식 Run, 블록은 블록 수식 문단) | `plan.format` |
+     * | [SelectionReplacementPlan.InsertFragment] | 접합점에 흐름 조각 넣기 | 텍스트 `plan.overrideFormat ?: inheritedFormat` · 수식은 조각의 서식 |
      * | [SelectionReplacementPlan.ParagraphBreak] | 접합점에서 문단 분리 | `seedFormat = inheritedFormat` |
      * | [SelectionReplacementPlan.DeleteOnly] | 없음(항등) | — |
      *
@@ -83,6 +84,12 @@ internal class SelectionReplacer(
                 deletion.cursor,
                 plan.piece,
                 plan.format
+            )
+            is SelectionReplacementPlan.InsertFragment -> textEditing.insertFragment(
+                deletion.document,
+                deletion.cursor,
+                plan.fragment,
+                plan.overrideFormat ?: inheritedFormat
             )
             SelectionReplacementPlan.ParagraphBreak -> textEditing.insertParagraphBreak(
                 deletion.document,

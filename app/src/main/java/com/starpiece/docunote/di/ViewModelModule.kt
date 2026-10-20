@@ -1,6 +1,10 @@
 package com.starpiece.docunote.di
 
 import com.starpiece.docunote.application.formula.FormulaOpenFill
+import com.starpiece.docunote.domain.editor.fragment.FlowFragment
+import com.starpiece.docunote.domain.editor.fragment.FlowFragmentLayoutFill
+import com.starpiece.docunote.domain.formula.FormulaFontIdentity
+import com.starpiece.docunote.domain.formula.FormulaTypesetter
 import com.starpiece.docunote.application.library.LibraryViewModel
 import com.starpiece.docunote.application.library.PageFlowAxisController
 import com.starpiece.docunote.application.library.ViewportAnchorController
@@ -339,6 +343,9 @@ val viewModelModule = module {
  * root Koin 의 app singleton, `itemId` 는 호출 site([EditorScreenHost])가 `parametersOf` 로
  * 명시 전달.
  * - residencyBudgetBytes — 앱 힙 상한에 비례한 원본 상주 예산([ResidencyBudget]).
+ * - fragmentLayoutFill — 붙여넣기 준비의 조각 결과 채움([FlowFragmentLayoutFill.fillInvalid]) — root Koin 의 조판 포트 ·
+ *   폰트 정체(편집 화면 열기의 결과 채움과 같은 인스턴스)로 묶는다. 생성자 기본값(항등)이 있어 여기서 빠뜨리면 붙여넣기
+ *   채움만 조용히 사라진다 — `FormulaWiringSourceGateTest` 가 이 결선을 고정한다.
  *
  * 만든 ViewModel 을 편집 비트맵 캐시([ImageBitmapCache])의 지금 세션으로 알리고(`begin` — 표지는 ViewModel 의 원본 조회
  * `bodies`), 해제될 때(백 스택에서 빠질 때) 그 세션을 끝내도록(`release`) 생성 때 한 번 등록한다 — Activity 재생성은
@@ -364,6 +371,12 @@ val viewModelModule = module {
  ),
  logger = get<Logger>(),
  residencyBudgetBytes = ResidencyBudget.bytesFor(Runtime.getRuntime().maxMemory()),
+ fragmentLayoutFill = run {
+ val typesetter = get<FormulaTypesetter>()
+ val fonts = get<FormulaFontIdentity>()
+ val fill: (FlowFragment) -> FlowFragment = { fragment -> FlowFragmentLayoutFill.fillInvalid(fragment, typesetter, fonts) }
+ fill
+ },
  ).also { editorViewModel ->
  // 편집 세션 표지 = 이 ViewModel 의 원본 조회(화면 매체 문맥의 bodies 와 같은 인스턴스) — 생성 때 시작, 해제 때 끝낸다
  val imageBitmapCache = get<ImageBitmapCache>()

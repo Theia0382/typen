@@ -2,6 +2,7 @@ package com.starpiece.docunote.domain.editor
 
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.editor.fragment.FlowFragment
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.model.PointEMU
 
@@ -13,7 +14,7 @@ import com.starpiece.docunote.domain.layout.model.PointEMU
  * # 책임
  *
  * 본 인터페이스는 [EditorCommand] 의 dispatch(Undo / Redo 도 [EditorCommand.Undo] /
- * [EditorCommand.Redo] 명령으로 들어온다), IME 조합 Undo 그룹, Undo / Redo 가능 여부, 선택 텍스트
+ * [EditorCommand.Redo] 명령으로 들어온다), IME 조합 Undo 그룹, Undo / Redo 가능 여부, 선택 조각
  * 추출 · 전체 선택 활성 질의, 재-layout 채택 시 협력자([LayoutEngine]) 참조 재바인딩을 정의합니다 —
  * 프로덕션 소비자(`EditorViewModel`)가 쓰는 멤버만 둡니다. caret · 선택 영역의 화면 좌표는 화면이
  * [LayoutEngine] 질의로 직접 산출하고, 좌표 → 커서 매핑은 좌표를 실은 명령(좌표 목표의
@@ -85,20 +86,19 @@ interface EditorEngine {
     ): EditorResult
 
     /**
-     * selection 범위의 plain text 추출 — 복사 등 텍스트 소비 시 호출.
+     * selection 범위의 흐름 조각 추출 — 복사 · 잘라내기의 유일한 원천.
      *
-     * [selection] 이 [Selection.isCollapsed] 이면 빈 문자열을 반환합니다. cross-paragraph
-     * selection 은 문단 경계를 `"\n"` 으로 join 합니다. selection 이 여러 PermanentPage(흐름)에
-     * 걸치면 흐름 경계도 같은 `"\n"` 1자로 이어지고, 문단이 없는 흐름은 아무것도 보태지
-     * 않습니다(editor Spec §24.2).
+     * 문단마다 텍스트 · 인라인 수식 조각, 또는 블록 수식 하나를 담는다. 문단 경계와 흐름 경계(selection 이 여러
+     * PermanentPage 에 걸칠 때)는 모두 문단 경계 하나이고, 문단이 없는 흐름은 아무것도 보태지 않는다. 클립보드 평문은
+     * [FlowFragment.plainText] 가 이 조각에서 만든다(editor Spec §24.2).
      *
      * editor Spec §24.2 / §13.5(Inbound).
      *
      * @param document 현재 [Document] 인스턴스.
      * @param selection 추출 대상 [Selection].
-     * @return selection 범위의 plain text (collapsed 면 `""`).
+     * @return selection 범위의 조각. collapsed 이거나 범위를 해상하지 못하면 null.
      */
-    fun extractSelectedText(document: Document, selection: Selection): String
+    fun extractSelectedFragment(document: Document, selection: Selection): FlowFragment?
 
     // =================================================================================
     // Composing group 위임 API
