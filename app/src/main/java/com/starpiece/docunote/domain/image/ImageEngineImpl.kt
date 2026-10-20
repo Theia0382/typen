@@ -24,9 +24,9 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  * - 본 builder 는 받은 삽입 사각형을 bounds 로 쓸 뿐 크기 환산·위치 산출을 하지 않는다 — 원본 크기
  *   환산과 삽입 위치는 [ImagePlacement] 가 정한다 (실 이미지 픽셀은 원본 바이트 디코딩 단계에서 결정).
  * - Page.overlays 추가는 호출자 dispatch 책임이다 (Document / Paragraph 인자 의존 없음).
- * - 모든 조회 / 변경은 호출자 (ViewModel) 가 [com.starpiece.docunote.domain.document.model.Document]
- *   / [com.starpiece.docunote.domain.document.model.Page] immutable copy-on-write 로 직접
- *   수행한다 (HandwritingViewModel.eraseStrokeElementsAt 패턴 정합).
+ * - 문서 변경은 호출자 (ViewModel) 가 [com.starpiece.docunote.domain.editor.EditorCommand] 로 dispatch 해
+ *   [com.starpiece.docunote.domain.editor.EditorEngine] 의 transaction 을 거친다 — 본 builder 는 문서를 읽거나
+ *   고치지 않는다.
  */
 class ImageEngineImpl : ImageEngine {
 

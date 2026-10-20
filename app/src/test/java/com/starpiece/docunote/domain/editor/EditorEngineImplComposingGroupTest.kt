@@ -20,6 +20,7 @@ import org.junit.Test
  * - [EditorEngine.commitUndoGroup] → [UndoStack.commitGroup] 위임 확인.
  * - [EditorEngine.cancelUndoGroup] → [UndoStack.cancelGroup] 위임 확인 (snapshot 반환).
  * - [EditorEngine.isUndoGroupActive] → [UndoStack.isGroupActive] 위임 확인.
+ * - [EditorEngine.activeUndoGroupOwner] → [UndoStack.activeGroupOwner] 위임 확인.
  * - composing group 라이프사이클 통합 (beginGroup → execute mutations → commitGroup → undo
  *   로 단일 entry 복원).
  * - cancelGroup 후 snapshot 반환으로 RollbackToSnapshot 가능 확인.
@@ -54,6 +55,17 @@ class EditorEngineImplComposingGroupTest {
         assertTrue(engine.isUndoGroupActive)
         engine.commitUndoGroup()
         assertFalse("Group should be inactive after commitUndoGroup", engine.isUndoGroupActive)
+    }
+
+    @Test
+    fun `activeUndoGroupOwner reports the owner of the open group`() {
+        assertNull("No group — owner null", engine.activeUndoGroupOwner)
+        engine.beginUndoGroup(UndoGroupOwner.ERASER)
+        assertEquals(UndoGroupOwner.ERASER, engine.activeUndoGroupOwner)
+        engine.commitUndoGroup(UndoGroupOwner.ERASER)
+        assertNull("Committed — owner null", engine.activeUndoGroupOwner)
+        engine.beginUndoGroup(UndoGroupOwner.COMPOSING)
+        assertEquals(UndoGroupOwner.COMPOSING, engine.activeUndoGroupOwner)
     }
 
     // =================================================================================
@@ -181,5 +193,6 @@ class EditorEngineImplComposingGroupTest {
         minimalEngine.commitUndoGroup() // no-op
         assertNull(minimalEngine.cancelUndoGroup())
         assertFalse(minimalEngine.isUndoGroupActive)
+        assertNull(minimalEngine.activeUndoGroupOwner)
     }
 }

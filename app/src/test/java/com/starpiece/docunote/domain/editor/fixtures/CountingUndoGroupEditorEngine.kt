@@ -54,6 +54,8 @@ class CountingUndoGroupEditorEngine(private val delegate: EditorEngine) : Editor
 
     override val isUndoGroupActive: Boolean get() = delegate.isUndoGroupActive
 
+    override val activeUndoGroupOwner: UndoGroupOwner? get() = delegate.activeUndoGroupOwner
+
     override val canUndo: Boolean get() = delegate.canUndo
 
     override val canRedo: Boolean get() = delegate.canRedo
