@@ -34,7 +34,8 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
-import com.starpiece.docunote.testImageMedia
+import com.starpiece.docunote.testMedia
+import com.starpiece.docunote.testImage
 
 /**
  * [ElementControllerSet] hit 단일 권위 단위 테스트.
@@ -43,7 +44,7 @@ import com.starpiece.docunote.testImageMedia
  *
  * - **단일 hitTestOverlay 호출 + type-dispatch**: resolve 가 콜백 1회 호출 후 element type 으로
  *   올바른 controller 선택 (per-type narrowing 없음). 합성 순서·후보 판정 자체는
- *   [com.starpiece.docunote.domain.layout.LayoutEngineImpl] 가 소유(가드
+ *   `OverlayHitTest`(레이아웃 엔진 협력 객체)가 소유(가드
  *   `ElementControllerSetCandidateGuardTest`) — 본 파일은 hit 결과의 type-dispatch 만 검증한다.
  * - **miss / 미배선**: 콜백 null → resolve null.
  * - **deselectAll**: 두 controller 선택 해제.
@@ -350,11 +351,11 @@ class ElementControllerSetTest : BaseTest() {
         )
 
     private fun imageAt(left: Int, top: Int, right: Int, bottom: Int, zOrder: Int): ImageElement =
-        ImageElement(
+        testImage(
             id = ElementId.generate(),
             bounds = RectEMU(left.toLong(), top.toLong(), right.toLong(), bottom.toLong()),
             zOrder = zOrder,
-            media = testImageMedia("media/img-${ElementId.generate().raw}.png"),
+            media = testMedia("media/img-${ElementId.generate().raw}.png"),
             mimeType = "image/png",
             transform = ElementTransform.IDENTITY
         )

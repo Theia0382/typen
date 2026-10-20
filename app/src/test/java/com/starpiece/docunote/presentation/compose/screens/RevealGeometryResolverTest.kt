@@ -42,7 +42,9 @@ import com.starpiece.docunote.domain.shape.model.ShapeType
 import com.starpiece.docunote.presentation.compose.screens.layers.RevealBandShape
 import com.starpiece.docunote.presentation.compose.screens.layers.RevealHighlightBand
 import org.junit.Test
-import com.starpiece.docunote.testImageMedia
+import com.starpiece.docunote.testMedia
+import com.starpiece.docunote.testStroke
+import com.starpiece.docunote.testImage
 
 /**
  * 단위 테스트 — [resolveRevealGeometry].
@@ -110,7 +112,7 @@ class RevealGeometryResolverTest {
             transform = transform
         )
 
-    private fun strokeAt(bounds: RectEMU): StrokeElement = StrokeElement(
+    private fun strokeAt(bounds: RectEMU): StrokeElement = testStroke(
         id = ElementId.generate(),
         bounds = bounds,
         zOrder = 0,
@@ -121,11 +123,11 @@ class RevealGeometryResolverTest {
     )
 
     private fun imageAt(bounds: RectEMU, transform: ElementTransform = ElementTransform.IDENTITY): ImageElement =
-        ImageElement(
+        testImage(
             id = ElementId.generate(),
             bounds = bounds,
             zOrder = 0,
-            media = testImageMedia("media/img-test.png"),
+            media = testMedia("media/img-test.png"),
             mimeType = "image/png",
             transform = transform
         )
@@ -191,7 +193,7 @@ class RevealGeometryResolverTest {
                 bandPageId = pageId,
                 bandRect = rect,
                 bands = listOf(
-                    RevealHighlightBand(pageId, listOf(RevealBandShape.Shape(element, fallbackRect = rect)))
+                    RevealHighlightBand(pageId, listOf(RevealBandShape.Shape(element)))
                 ),
                 resolution = RevealResolution.OVERLAY
             )

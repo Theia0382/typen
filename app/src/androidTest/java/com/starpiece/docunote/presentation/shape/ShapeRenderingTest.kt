@@ -22,6 +22,7 @@ import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import com.starpiece.docunote.domain.document.body.MemoryBodyStore
 
 /**
  * ShapeRendererImpl 렌더링 통합 테스트
@@ -72,11 +73,12 @@ class ShapeRenderingTest {
     /**
      * render(canvas, element, mediaContext) 호출용 Screen 매체 컨텍스트.
      *
-     * dpi 는 renderer 의 [TEST_DPI] 와 일치 — render 의 mediaContext.dpi == renderer.dpi 가정 정합.
+     * dpi 는 [TEST_DPI] — renderer 는 이 문맥의 dpi 로 환산한다.
      */
     private val screenMediaContext = RenderMediaContext(
         target = RenderTarget.Screen,
-        dpi = TEST_DPI
+        dpi = TEST_DPI,
+        bodies = MemoryBodyStore()
     )
 
     @Before
@@ -84,7 +86,7 @@ class ShapeRenderingTest {
         bitmap = Bitmap.createBitmap(BITMAP_WIDTH, BITMAP_HEIGHT, Bitmap.Config.ARGB_8888)
         canvas = Canvas(bitmap)
         canvas.drawColor(BACKGROUND_COLOR)
-        renderer = ShapeRendererImpl(TEST_DPI)
+        renderer = ShapeRendererImpl()
     }
 
     @After
@@ -116,7 +118,7 @@ class ShapeRenderingTest {
         )
 
         // When
-        renderer.renderShapeElement(canvas, shapeElement)
+        renderer.renderShapeElement(canvas, shapeElement, TEST_DPI)
 
         // Then: 도형 중심부에 빨간색 채우기가 존재
         val centerX = emuToPx(300000).toInt()
@@ -152,7 +154,7 @@ class ShapeRenderingTest {
         )
 
         // When
-        renderer.renderShapeElement(canvas, shapeElement)
+        renderer.renderShapeElement(canvas, shapeElement, TEST_DPI)
 
         // Then: 도형 중심부는 흰색 (채우기 없음)
         val centerX = emuToPx(300000).toInt()
@@ -192,7 +194,7 @@ class ShapeRenderingTest {
         )
 
         // When
-        renderer.renderShapeElement(canvas, shapeElement)
+        renderer.renderShapeElement(canvas, shapeElement, TEST_DPI)
 
         // Then: 선 중간 지점에 검정 픽셀 존재
         val midX = emuToPx(300000).toInt()
@@ -232,7 +234,7 @@ class ShapeRenderingTest {
         )
 
         // When
-        renderer.renderShapeElement(canvas, shapeElement)
+        renderer.renderShapeElement(canvas, shapeElement, TEST_DPI)
 
         // Then: 타원 중심에 파란색 픽셀
         val centerX = emuToPx(300000).toInt()
@@ -273,7 +275,7 @@ class ShapeRenderingTest {
         )
 
         // When
-        renderer.renderShapeElement(canvas, shapeElement)
+        renderer.renderShapeElement(canvas, shapeElement, TEST_DPI)
 
         // Then: 화살표 본체 중간에 검정 픽셀
         val midX = emuToPx(300000).toInt()
@@ -318,7 +320,7 @@ class ShapeRenderingTest {
         )
 
         // When
-        renderer.renderShapeElement(canvas, shapeElement)
+        renderer.renderShapeElement(canvas, shapeElement, TEST_DPI)
 
         // Then: 삼각형 무게중심 ((100+500+300)/3, (100+100+500)/3) = (300000, 233333)
         val centroidX = emuToPx(300000).toInt()
@@ -393,7 +395,7 @@ class ShapeRenderingTest {
         val end = PointEMU(400000, 400000)
 
         // When
-        renderer.renderLiveShape(canvas, ShapeType.RECTANGLE, start, end, style)
+        renderer.renderLiveShape(canvas, ShapeType.RECTANGLE, start, end, style, screenMediaContext)
 
         // Then: 프리뷰 중심부에 적색 계열 픽셀 (반투명 채우기로 흰색과 혼합)
         val centerX = emuToPx(250000).toInt()
@@ -435,7 +437,7 @@ class ShapeRenderingTest {
         )
 
         // When & Then: 크래시 없이 완료
-        renderer.renderShapeElement(canvas, shapeElement)
+        renderer.renderShapeElement(canvas, shapeElement, TEST_DPI)
 
         // 캔버스가 변경되지 않았는지 확인 (빈 도형이므로)
         // 중심 픽셀은 여전히 흰색
@@ -463,8 +465,8 @@ class ShapeRenderingTest {
             style = ShapeStyle.DEFAULT.withLineColor(Color.BLACK)
         )
 
-        // When — 화면 dp 규격을 표시 시점 배율(scale 1)로 역보정한 chrome 명시 주입(Planning §3.3 Stage 3
-        //   지시). 반지름·테두리 두께는 구 하드코딩 상수와 동값(8f/2f/1.5f), 회전 오프셋은 40dp @
+        // When — 화면 dp 규격을 표시 시점 배율(scale 1)로 역보정한 chrome 을 명시 주입한다.
+        //   반지름·테두리 두께는 구 하드코딩 상수와 동값(8f/2f/1.5f), 회전 오프셋은 40dp @
         //   dpi160(신 화면 상수) — 본 테스트는 좌상단 코너 핸들만 검사해 오프셋 변경과 무관하다.
         renderer.renderHandles(
             canvas,
@@ -474,7 +476,8 @@ class ShapeRenderingTest {
                 handleStrokeWidthPx = 2f,
                 boundsBorderStrokeWidthPx = 1.5f,
                 rotationHandleOffsetEmu = 228_600L
-            )
+            ),
+            screenMediaContext
         )
 
         // Then: 좌상단 핸들 위치에 파란색 픽셀 존재
@@ -550,7 +553,7 @@ class ShapeRenderingTest {
         )
 
         // When
-        renderer.renderShapeElement(canvas, shapeElement)
+        renderer.renderShapeElement(canvas, shapeElement, TEST_DPI)
 
         // Then: 중심부에 노란색 픽셀
         val centerX = emuToPx(250000).toInt()

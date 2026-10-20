@@ -70,21 +70,21 @@ class PageRectClampTest : BaseTest() {
     }
 
     /**
-     * X 하한 — 기존 `ViewportManagerPageExtentTest.contentPixelToPageLocalEMU_clampsOnlyOnNarrowerPageBand_andRoundTrips`
+     * X 하한 — 기존 `ViewportManagerPageExtentTest.screenPixelToPageLocalEMU_clampsOnlyOnNarrowerPageBand_andRoundTrips`
      * ⓒ leg 는 X 상한(`7,560,000`)만 봉인한다. 음수 content 좌표가 page-local `0` 으로
      * clamp 되는지는 그 가드가 관측하지 않던 축이라 여기서 추가한다.
      */
     @Test
-    fun contentPixelToPageLocalEMU_clampsXToZero_whenContentXNegative() {
+    fun screenPixelToPageLocalEMU_clampsXToZero_whenContentXNegative() {
         val document = buildSinglePageA5Document()
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val identityState = { TransformState.IDENTITY }
         val zeroPivot = { 0f }
 
-        val hit = viewportManager.contentPixelToPageLocalEMU(
+        val hit = viewportManager.screenPixelToPageLocalEMU(
             document = document,
-            contentX = -50f,
-            contentY = 500f,
+            screenX = -50f,
+            screenY = 500f,
             dpi = CoordinateSystem.DEFAULT_DPI,
             transformStateProvider = identityState,
             transformOriginScreenXProvider = zeroPivot,

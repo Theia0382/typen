@@ -152,6 +152,7 @@ class SelectionHandleDragAdapterTest : BaseTest() {
                     fingerAsPenEnabled = false,
                     penConfig = PenConfig(),
                     eraserTipConfig = PenConfig(penType = PenType.ERASER),
+                    rotationSnapEnabled = true,
                     handwritingViewModel = handwritingViewModel,
                     editorViewModel = editorViewModel,
                     inputCoordinateResolver = viewportManager,
@@ -211,6 +212,84 @@ class SelectionHandleDragAdapterTest : BaseTest() {
         assertThat(dragActiveEvents).containsExactly(true, false).inOrder()
     }
 
+    /**
+     * 핸들 위에서 누른 뒤 [moveSteps] 만큼 끌고 뗀다 — 커서 · 선택 변경 직전 훅(`onSelectionChanging`)과 dispatch 를 한
+     * 순서 기록에 남긴다. [imeSessionActive] 는 입력 계층이 읽는 IME 세션 활성 축의 값이다.
+     */
+    private fun runHandleGesture(moveSteps: List<Offset>, imeSessionActive: Boolean = true): List<String> {
+        val document = a5PageDoc()
+        val pageId = document.pages.first().id
+        val events = mutableListOf<String>()
+        val editorViewModel = mockk<EditorViewModel>(relaxed = true)
+        val selectionFlow = MutableStateFlow(
+            Selection(anchor = Cursor(ParagraphId.generate(), 0), focus = Cursor(ParagraphId.generate(), 5))
+        )
+        every { editorViewModel.selection } returns selectionFlow.asStateFlow()
+        every { editorViewModel.dispatch(any()) } answers { events += "dispatch:${firstArg<EditorCommand>()::class.simpleName}" }
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
+        val handwritingViewModel = mockk<HandwritingViewModel>(relaxed = true)
+
+        composeTestRule.setContent {
+            val density = LocalDensity.current
+            val wDp = with(density) { nodeWidthPx.toDp() }
+            val hDp = with(density) { nodeHeightPx.toDp() }
+            Box(Modifier.size(wDp, hDp)) {
+                EditorInputLayer(
+                    documentProvider = { document },
+                    inputMode = InputMode.TextInput,
+                    fingerAsPenEnabled = false,
+                    penConfig = PenConfig(),
+                    eraserTipConfig = PenConfig(penType = PenType.ERASER),
+                    rotationSnapEnabled = true,
+                    handwritingViewModel = handwritingViewModel,
+                    editorViewModel = editorViewModel,
+                    inputCoordinateResolver = viewportManager,
+                    transformStateProvider = { TransformState.IDENTITY },
+                    dpi = dpi,
+                    tickClock = { composeTestRule.mainClock.currentTime },
+                    imeSessionActiveProvider = { imeSessionActive },
+                    onSelectionChanging = { events += "selectionChanging" },
+                    selectionHandleAnchorsProvider = { endHandleAnchors(pageId) },
+                    modifier = Modifier.testTag(tag)
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithTag(tag).performTouchInput {
+            down(Offset(downX, downY))
+            moveSteps.forEach { moveBy(it) }
+            up()
+        }
+        composeTestRule.waitForIdle()
+        return events
+    }
+
+    @Test
+    fun `handle grab and drag do not call the selection change hook`() {
+        val events = runHandleGesture(listOf(Offset(30f, 0f), Offset(10f, 0f)))
+
+        // 핸들 잡기 · 끌기는 편집형 칸을 확정하지 않는다 — 정렬 · 확장만 나간다. 끌기 프레임이 실제로 돌았음을 함께 확인한다.
+        assertThat(events).doesNotContain("selectionChanging")
+        assertThat(events.first()).isEqualTo("dispatch:AlignSelectionFocus")
+        assertThat(events).contains("dispatch:ExtendSelection")
+    }
+
+    @Test
+    fun `handle drag while the IME session is inactive neither calls the hook nor extends the selection`() {
+        // 편집형 칸이 focus 를 쥔 동안처럼 IME 세션이 꺼져 있으면, 잡기는 정렬까지 가고 끌기는 첫 진행 프레임의
+        //   외부 소거 관측(세션 비활성)에서 접혀 선택을 넓히지 않는다 — 칸 편집은 그대로 이어진다.
+        val events = runHandleGesture(listOf(Offset(30f, 0f), Offset(10f, 0f), Offset(10f, 0f)), imeSessionActive = false)
+
+        assertThat(events).containsExactly("dispatch:AlignSelectionFocus")
+    }
+
+    @Test
+    fun `handle tap without movement does not call the selection change hook`() {
+        val events = runHandleGesture(emptyList())
+
+        assertThat(events).isEmpty()
+    }
+
     @Test
     fun `tap on handle without movement does not dispatch MoveCursor or ExtendSelection`() {
         val document = a5PageDoc()
@@ -238,6 +317,7 @@ class SelectionHandleDragAdapterTest : BaseTest() {
                     fingerAsPenEnabled = false,
                     penConfig = PenConfig(),
                     eraserTipConfig = PenConfig(penType = PenType.ERASER),
+                    rotationSnapEnabled = true,
                     handwritingViewModel = handwritingViewModel,
                     editorViewModel = editorViewModel,
                     inputCoordinateResolver = viewportManager,
@@ -295,6 +375,7 @@ class SelectionHandleDragAdapterTest : BaseTest() {
                     fingerAsPenEnabled = false,
                     penConfig = PenConfig(),
                     eraserTipConfig = PenConfig(penType = PenType.ERASER),
+                    rotationSnapEnabled = true,
                     handwritingViewModel = handwritingViewModel,
                     editorViewModel = editorViewModel,
                     inputCoordinateResolver = viewportManager,
@@ -357,6 +438,7 @@ class SelectionHandleDragAdapterTest : BaseTest() {
                     fingerAsPenEnabled = false,
                     penConfig = PenConfig(),
                     eraserTipConfig = PenConfig(penType = PenType.ERASER),
+                    rotationSnapEnabled = true,
                     handwritingViewModel = handwritingViewModel,
                     editorViewModel = editorViewModel,
                     inputCoordinateResolver = viewportManager,
@@ -426,6 +508,7 @@ class SelectionHandleDragAdapterTest : BaseTest() {
                     fingerAsPenEnabled = false,
                     penConfig = PenConfig(),
                     eraserTipConfig = PenConfig(penType = PenType.ERASER),
+                    rotationSnapEnabled = true,
                     handwritingViewModel = handwritingViewModel,
                     editorViewModel = editorViewModel,
                     inputCoordinateResolver = viewportManager,
@@ -503,6 +586,7 @@ class SelectionHandleDragAdapterTest : BaseTest() {
                     fingerAsPenEnabled = false,
                     penConfig = PenConfig(),
                     eraserTipConfig = PenConfig(penType = PenType.ERASER),
+                    rotationSnapEnabled = true,
                     handwritingViewModel = handwritingViewModel,
                     editorViewModel = editorViewModel,
                     inputCoordinateResolver = viewportManager,
@@ -574,6 +658,7 @@ class SelectionHandleDragAdapterTest : BaseTest() {
                     fingerAsPenEnabled = false,
                     penConfig = PenConfig(),
                     eraserTipConfig = PenConfig(penType = PenType.ERASER),
+                    rotationSnapEnabled = true,
                     handwritingViewModel = handwritingViewModel,
                     editorViewModel = editorViewModel,
                     inputCoordinateResolver = viewportManager,

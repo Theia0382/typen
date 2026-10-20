@@ -25,28 +25,34 @@ internal const val PLACEMENT_GHOST_ALPHA = 0.5f
  * 옮겨 page-local 기하를 그 페이지 위로 올리고, 이미지 본체는 committed 합성과 같은 [ImageRenderer.render] 로
  * 그린다 — 렌더러 계약은 그대로이고 반투명은 오프스크린 레이어([PLACEMENT_GHOST_ALPHA])가 입힌다.
  *
- * 고스트 element 는 갱신마다 새 id 로 만들어지므로 이 레이어는 element id 를 key 로 쓰지 않는다(매 합성의
- * 인자를 그대로 그린다). 비트맵은 referenceKey 로 캐시되므로 끌기 중 다시 디코딩하지 않는다.
+ * 고스트 element 는 갱신마다 새 id 로 만들어지므로 이 레이어는 element id 를 key 로 쓰지 않는다(그리기마다
+ * provider 가 주는 값을 그대로 그린다). 고스트는 끄는 프레임마다 바뀌므로 provider 로 받아 그리기 단계에서 읽는다 —
+ * 값이 바뀌면 이 레이어(와 부모)가 다시 구성되지 않고 이 Canvas 만 다시 그린다. 비트맵은 원본 키(대기 이미지와 고스트가 같은 인스턴스)로 캐시되므로 끌기 중 다시 디코딩하지
+ * 않는다.
  *
- * @param ghostElement 고스트 이미지 — null 이면 아무것도 그리지 않는다.
+ * @param ghostElement 고스트 이미지 provider — 그리기 단계에서 부른다. null 이면 아무것도 그리지 않는다.
  * @param ghostPageOriginContentPx 고스트 페이지의 content 원점 — null 이면 아무것도 그리지 않는다.
  * @param mediaContext 렌더 매체 문맥(화면 dpi).
  * @param imageRenderer 이미지 렌더러.
+ * @param originalBitmapEpoch 원본 이미지 비트맵 준비 신호 — 그리기 단계에서 읽는다. 고스트 원본 비트맵이 준비 전이면 LOD 로
+ *   그리고, 준비되면 이 값이 올라 이 Canvas 만 다시 그린다. 기본 `{ 0L }`(신호 없음).
  * @param modifier 배치 modifier (호출자가 fillMaxSize · zIndex 를 준다).
  */
 @Composable
 internal fun ImagePlacementGhostLayer(
-    ghostElement: ImageElement?,
+    ghostElement: () -> ImageElement?,
     ghostPageOriginContentPx: PointPx?,
     mediaContext: RenderMediaContext,
     imageRenderer: ImageRenderer,
+    originalBitmapEpoch: () -> Long = { 0L },
     modifier: Modifier = Modifier
 ) {
     Canvas(modifier = modifier) {
+        originalBitmapEpoch()
         drawIntoCanvas { canvas ->
             drawPlacementGhost(
                 canvas = canvas.nativeCanvas,
-                ghostElement = ghostElement,
+                ghostElement = ghostElement(),
                 ghostPageOriginContentPx = ghostPageOriginContentPx,
                 mediaContext = mediaContext,
                 imageRenderer = imageRenderer

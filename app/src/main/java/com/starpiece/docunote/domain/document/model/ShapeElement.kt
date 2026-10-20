@@ -10,6 +10,7 @@ import com.starpiece.docunote.domain.shape.model.ShapeType
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlin.math.abs
+import kotlin.math.atan2
 
 /**
  * 도형 element ([PageElement] 의 sealed 자식 2/3).
@@ -26,7 +27,8 @@ import kotlin.math.abs
  * **inline 필드**: [shapeType] / [geometry] / [style] / [transform] 4 필드를 보유한다.
  * 좌표계는 모두 Page-local EMU.
  *
- * 직렬화: `@SerialName("shape")` 으로 [PageElement] sealed polymorphism discriminator 부여.
+ * 직렬화: 도형은 자기 serializer 그대로 쓴다. `document.json` 의 overlay 갈래 이름 `"shape"` 은 Data 의 overlay
+ * 직렬화기가 붙인다(`@SerialName("shape")` 은 그 이름과 같은 값을 적어 둔 것).
  *
  * **SSoT 정책**:
  * - [geometry] (꼭짓점 / 제어점) 가 도형의 **단일 진실 공급원 (SSoT)**.
@@ -115,49 +117,6 @@ class ShapeElement(
     }
 
     /**
-     * Y 축 평행 이동된 새 [ShapeElement] 반환 ([PageElement.translatedY] override).
-     *
-     * **평행 이동 대상 좌표** (Page-local 절대 EMU 좌표 보유):
-     * - [bounds] 의 `top` / `bottom` 만 [deltaY] 만큼 이동.
-     * - [geometry] 의 `vertices` / `controlPoints` 모든 점의 `y` 좌표를 [deltaY] 만큼 이동
-     *   ([ShapeGeometry.calculateBounds] 가 vertices 로 bounds 를 산출하는 구조에서
-     *   vertices 가 Page-local 절대 좌표임이 입증). [ShapeGeometry.translatedY] helper 사용.
-     *
-     * **bounds-geometry 동기화**: bounds 와 geometry 에 동일한 [deltaY] 를 병행 적용하므로
-     * I-SE1 invariant (bounds ≈ geometry.calculateBounds()) 가 자동 보존됩니다.
-     *
-     * **transform 보존 근거**: [transform] ([com.starpiece.docunote.domain.layout.model.ElementTransform])
-     * 은 base geometry 위에 적용되는 보조 affine 변환 (Scale → Rotate → Translate). offsetX /
-     * offsetY 는 base 좌표 위 추가 이동량이므로 base geometry / bounds 가 Y 평행 이동된
-     * 상태에서도 그대로 적용 가능 (transform 자체는 평행 이동 보조량을 변경하지 않음).
-     *
-     * **inline 필드 보존**: [id] / [zOrder] / [shapeType] / [style] / [transform] 모두 보존.
-     *
-     * [bounds] (RectEMU, Long) 및 [geometry] ([ShapeGeometry.translatedY] Long 시그니처)
-     * 모두 Long 자연 처리.
-     *
-     * @param deltaY Y 방향 평행 이동량 (EMU). 양수 = 아래로, 음수 = 위로.
-     * @return 좌표가 평행 이동된 새 [ShapeElement] (id / zOrder / shape 속성 보존).
-     */
-    override fun translatedY(deltaY: Long): ShapeElement {
-        // bounds / geometry 모두 Long 자연 처리.
-        val translatedBounds = bounds.copy(
-            top = bounds.top + deltaY,
-            bottom = bounds.bottom + deltaY
-        )
-        val translatedGeometry = geometry.translatedY(deltaY)
-        return ShapeElement(
-            id = id,
-            bounds = translatedBounds,
-            zOrder = zOrder,
-            shapeType = shapeType,
-            geometry = translatedGeometry,
-            style = style,
-            transform = transform
-        )
-    }
-
-    /**
      * 겹침 층 값만 바꾼 [ShapeElement] 반환 ([PageElement.withZOrder] override).
      *
      * [zOrder] 가 현재 값과 같으면 this 를 반환한다. 아니면 [id] / [bounds] / [shapeType] /
@@ -184,8 +143,7 @@ class ShapeElement(
      *
      * [bounds]·[geometry] 는 그대로 두고 [transform] offset 에만 누적한다. offset 은 스케일·회전 뒤에
      * 더해지므로 표시 rect([displayBoundsEmu])가 정확히 ([deltaX], [deltaY]) 만큼 옮겨진다. 나머지 필드는
-     * 모두 보존한다. [bounds]·[geometry] 자체를 옮기는 [translatedY](페이지 분할·결합의 좌표계 변환)와
-     * 달리 이동의 표현이며, 조작 중 이동(application rebuilder)과 용지 변경 · 도형 그리기 확정의 페이지 안
+     * 모두 보존한다. 조작 중 이동(application rebuilder)과 용지 변경 · 도형 그리기 확정의 페이지 안
      * 밀어 넣기([translatedIntoPage])가 함께 쓰는 단일 산출점이다.
      *
      * @param deltaX offset X 에 더할 이동량 (EMU).
@@ -215,4 +173,33 @@ class ShapeElement(
         line = style.lineStyle,
         scale = maxOf(abs(transform.scaleX), abs(transform.scaleY))
     )
+
+    /**
+     * 회전을 얹기 전 도형 고유 축의 화면상 각도(도, 시계 방향) — 화면상 기울기 = 이 값 + `transform.rotation`.
+     *
+     * 선([ShapeType.LINE]) · 화살표([ShapeType.ARROW])는 base 정점 0 → 1 방향이다 — 그린 방향 그대로 정점에 담기므로
+     * `rotation` 이 0 이어도 화면에서 기울어 있다. `transform` 의 scale 을 반영한다([ElementTransform.apply] 는 Scale
+     * 뒤 Rotate 라, 비균일 scale 이 남은 선은 정점 방향과 화면 방향이 다르다). 길이 0 선(과 정점이 둘 미만인 선)은
+     * 방향이 없어 0 이다. 그 밖의 종류는 고유 축이 없거나(다각형) `rotation` 이 곧 화면상 기울기라(사각형 · 타원 ·
+     * 텍스트 상자) 0 이다.
+     *
+     * 로컬 좌표는 Y 가 아래로 자라고 [ElementTransform.apply] 의 회전은 화면에서 시계 방향이 양수라, `atan2(dy, dx)`
+     * 의 부호가 `rotation` 과 같다.
+     *
+     * @return 고유 축 각도(도, [−180, 180] — 음수 scaleY 가 수평 정점 차를 `−0.0` 으로 만들면 왼쪽 방향은 −180).
+     */
+    fun baseAxisDegrees(): Double = when (shapeType) {
+        ShapeType.LINE, ShapeType.ARROW -> {
+            val start = geometry.vertices.getOrNull(0)
+            val end = geometry.vertices.getOrNull(1)
+            if (start == null || end == null) {
+                0.0
+            } else {
+                val dx = (end.x - start.x) * transform.scaleX.toDouble()
+                val dy = (end.y - start.y) * transform.scaleY.toDouble()
+                if (dx == 0.0 && dy == 0.0) 0.0 else Math.toDegrees(atan2(dy, dx))
+            }
+        }
+        ShapeType.RECTANGLE, ShapeType.ELLIPSE, ShapeType.POLYGON, ShapeType.TEXT_BOX -> 0.0
+    }
 }

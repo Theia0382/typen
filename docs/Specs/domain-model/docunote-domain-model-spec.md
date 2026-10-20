@@ -20,7 +20,7 @@
   - **[목표 설계]** — 설계 의도. 코드와 일치하지 않을 수 있으며, 구현 근거로 인용해서는 안 된다.
   - **[위임]** — 정본을 타 문서로 넘기거나 참조 목록만 담는 절. 자체 규범을 갖지 않는다.
 - 절 번호는 개정 간 안정 유지한다. 재배열·번호 재사용 금지, 신설 절은 말미 추가. (코드 KDoc 의 무버전 인용 "Domain Model Spec §N" 이 성립하기 위한 전제)
-- 본 문서가 정의하는 모델 invariant ID(`I-D…` / `I-P…` / `I-PP…` / `I-EP…` / `I-TF…` / `I-PA…` / `I-R…` / `I-PE…` / `I-FP…`, §5)는 문서 이력 전체에서 전역 유일하다. 의미가 바뀌면 재정의하지 않고 새 ID 를 부여한다.
+- 본 문서가 정의하는 모델 invariant ID(`I-D…` / `I-P…` / `I-PP…` / `I-EP…` / `I-TF…` / `I-PA…` / `I-R…` / `I-PE…` / `I-FP…` / `I-BK…` / `I-SP…` / `I-LOD…`, §5)는 문서 이력 전체에서 전역 유일하다. 의미가 바뀌면 재정의하지 않고 새 ID 를 부여한다.
 - 타 모듈의 책임을 서술하지 않는다. 책임 분배의 정본은 [Overview](/Overview) 의 모듈 지도이며, 본 문서는 자기 모듈의 의존 관계를 §10.2 Outbound 로만 표현한다.
 - 코드 대응 앵커는 심볼 기반 (`{경로.kt:심볼}`) 으로 적고 라인 번호는 적지 않는다. 경로는 코드 저장소 루트 기준이다 (`app/src/main/java/com/starpiece/docunote/…`).
 
@@ -52,7 +52,7 @@ Docunote 의 **Domain Model 정적 구조**를 정의합니다. 본 명세는 Do
 - **Permanent-scoped TextFlow**: 텍스트 흐름은 PermanentPage 단위로 격리. PermanentPage 간 텍스트 영향 없음. EphemeralPage 는 부모 흐름의 viewport.
 - **Sealed class 분기**: Page 의 분류는 `sealed class Page` + `PermanentPage` / `EphemeralPage` 로 표현. **enum 으로 분류 표현하지 않음**. 직렬화 discriminator 는 `@Serializable` + `@SerialName("permanent")` / `@SerialName("ephemeral")` 자동 생성.
 - **단방향 부모→자식 참조**: Page → 자식 EphemeralPage 는 `PageId` 기반 단방향. 자식 → 부모 참조 미보유. 부모 도출이 필요하면 호출자가 컨텍스트 명시 인자로 전달.
-- **Domain Layer 순수성**: Domain Layer 는 `android.graphics.*` 등 플랫폼 타입에 의존하지 않음. 자체 EMU 좌표 타입 (`RectEMU` / `PointEMU` / `StrokePoint`, §3.13.1 / §3.13.2 / §3.13.3) 과 Pixel 좌표 타입 (`RectPx` / `PointPx`, §3.13.4 / §3.13.5 — 코드 소재는 Layout 모듈 패키지) 만 사용. EMU ↔ Pixel 변환 책임은 Layout 모듈의 `app/src/main/java/com/starpiece/docunote/domain/layout/PositionCalculator.kt:PositionCalculator` 와 `app/src/main/java/com/starpiece/docunote/presentation/layout/AndroidGeometryConversions.kt` 에 위임.
+- **Domain Layer 순수성**: Domain Layer 는 `android.graphics.*` 등 플랫폼 타입에 의존하지 않음. 자체 EMU 좌표 타입 (`RectEMU` / `PointEMU` / `StrokePoint`, §3.13.1 / §3.13.2 / §3.13.3) 과 Pixel 좌표 타입 (`RectPx` / `PointPx`, §3.13.4 / §3.13.5 — 코드 소재는 Layout 모듈 패키지) 만 사용. EMU ↔ Pixel 변환 책임은 Layout 모듈의 `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:CoordinateSystem`(스칼라 · 길이 환산) · `app/src/main/java/com/starpiece/docunote/presentation/layout/PageLocalContentConversions.kt:pageLocalToContentPx`(page-local 점 · 사각형을 page 원점 위 content px 로 놓는 위치 합성) 와 `app/src/main/java/com/starpiece/docunote/presentation/layout/AndroidGeometryConversions.kt` 에 위임.
 - **EMU 단위**: 모든 좌표 / 기하 값은 ISO/IEC 29500 EMU 단위 (`914,400 EMU = 1 inch`).
 - **식별자 = value class**: 모든 ID 는 `@JvmInline value class` 로 컴파일 타임 typing 강화 + 런타임 box 비용 0.
 
@@ -132,9 +132,15 @@ classDiagram
         +Int zOrder
     }
 
-    class StrokeElement
+    class StrokeElement {
+        +StrokeBodyKey body
+        +StrokeLod lod
+    }
     class ShapeElement
-    class ImageElement
+    class ImageElement {
+        +MediaBodyKey body
+        +ImageLod lod
+    }
 
     Document "1" *-- "*" Page : pages
     Page <|-- PermanentPage
@@ -331,17 +337,26 @@ class Paragraph(
 
 `runs[i].text` 의 길이 합 (`runs.sumOf { it.text.length }`) 을 paragraph 의 **textLength** 라 합니다. EphemeralPage 의 `flowRange.startCharInPara` / `endCharInPara` 가 가리킬 수 있는 char offset 의 상한은 textLength 입니다 (§5.4 I-EP4).
 
-**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/document/model/Paragraph.kt:Paragraph`
+**블록 수식 문단** — 표시 형식이 블록인 수식 Run 하나만 담은 단락이다(I-PA4, [ADR-0281](/Decisions/ADR-0281-수식은텍스트흐름안의원자이고인라인은대체문자1자블록은수식하나의문단이며수식끼리독립이다)). 텍스트 흐름 안의 독립 줄 수식이며, 다른 단락처럼 단락 서식(정렬 · 줄 간격)을 갖고 본문 흐름 · 페이지 넘김을 따른다. 판정은 `isBlockFormula()`(Run 이 블록 수식 Run 하나뿐) 한 곳이다. 그 단락을 만들고 잇는 편집 규칙(넣는 자리 · 안의 입력 · 나누기 · 병합 · 서식)은 [editor Spec](/Specs/editor/docunote-editor-spec) §36 · [ADR-0288](/Decisions/ADR-0288-블록수식문단은커서자리에넣고안의입력은이웃새문단으로보내며경계병합은빈쪽만지우고서식은넣은자리서식에서가운데정렬로둔다) 이 소유한다.
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/document/model/Paragraph.kt:Paragraph` · `app/src/main/java/com/starpiece/docunote/domain/document/model/Paragraph.kt:isBlockFormula`
 
 ### 3.8 Run [계약]
 
-단일 서식 (`TextFormat`) 으로 일관된 텍스트 조각.
+단일 서식 (`TextFormat`) 으로 일관된 텍스트 조각 — 또는 수식 하나.
 
 ```kotlin
 class Run(
     val id: RunId,
     val text: String,
-    val format: TextFormat
+    val format: TextFormat,
+    val formula: FormulaPiece?   // 수식 Run 이면 수식 조각, 텍스트 Run 이면 null
+)
+
+data class FormulaPiece(
+    val source: String,          // typst 수식 소스
+    val display: FormulaDisplay, // INLINE / BLOCK
+    val layout: FormulaLayout?   // 저장된 조판 결과 — 없으면 null
 )
 ```
 
@@ -350,12 +365,15 @@ class Run(
 | `id` | `RunId` | Run 식별자 (Document 안 유일 — I-D8) |
 | `text` | `String` | 텍스트 내용 (빈 문자열 허용 — 빈 문단의 문자 서식 carrier 로 쓰이며 `.dnote` 에 그대로 실린다. 문단당 최대 1개, 비어있지 않은 문단에서는 차기 삽입 시 정리된다) |
 | `format` | `TextFormat` | bold / italic / underline / strikethrough / color / fontFamily / fontSize 등. 승계 원천이 없는 낙하값의 SSoT 는 `TextFormat.DOCUMENT_DEFAULT` (12pt, [Overview §5.2](/Overview) 지정) 다 |
+| `formula` | `FormulaPiece?` | 수식 조각 — 있으면 수식 Run 이고 `text` 는 개체 대체 문자(U+FFFC) 1 자다(I-R3). 생성자의 필수 인자라 Run 을 다시 만드는 모든 자리가 값을 정한다(텍스트 Run 만 만드는 테스트 전용 생성자는 main 에서 쓰면 컴파일 오류) |
 
 RunId 는 Document 차원에서 유일하므로 (I-D8) 어느 paragraph 의 어느 run 인지를 식별자만으로 결정할 수 있습니다 (ParagraphId 와 동일한 Document-level 유일성 패턴, I-D7 / I-D6 와 일관).
 
 carrier 용도(빈 문단의 문자 서식 운반체)와 그 승계·정리 규칙의 계약은 [editor Spec §20](/Specs/editor/docunote-editor-spec) 이 소유하며, 여기서는 `text` 필드가 그 용도를 수용한다는 사실만 명시한다.
 
-**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/document/model/Run.kt:Run`
+**수식 Run** — 수식은 문단 텍스트 안의 원자 1 자다([ADR-0281](/Decisions/ADR-0281-수식은텍스트흐름안의원자이고인라인은대체문자1자블록은수식하나의문단이며수식끼리독립이다)). 수식인지는 `formula` 필드만으로 정한다 — 텍스트 Run 의 `text` 에 U+FFFC 가 있어도 그 글자는 수식이 아니다. 표시 형식이 인라인이면 단락 안 글자 자리이고, 블록이면 그 Run 하나만 담은 블록 수식 문단이다(§3.7 · I-PA4). 수식 조각은 다른 수식 · 문서 설정을 참조하지 않는다. `layout` 은 수식 조판 결과의 정본이며 무효 판정 키(소스 digest · 표시 형식 · 글자 크기 · 폰트 digest)가 지금 수식 · 그 Run 의 글자 크기 · 폰트와 같을 때만 유효하다(`FormulaPiece.validLayout`, [수식 Spec](/Specs/formula/docunote-formula-spec) FML-INV13). Run 을 나누는 · 서식을 바꾸는 사본(`slice` · `withFormat`)은 수식 조각을 그대로 옮긴다. 결과가 없거나 무효인 수식을 문서 단위로 다시 조판하는 변환은 `FormulaLayoutFill` 이다(바뀐 수식이 없는 문단 · 페이지 · 문서는 같은 인스턴스, overlay 는 언제나 같은 인스턴스). `.dnote` wire 는 Run 의 선택 키 `formula` 다([dnote Format Spec](/Specs/dnote/dnote-format-spec) §6.5.2).
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/document/model/Run.kt:Run` · `app/src/main/java/com/starpiece/docunote/domain/document/model/FormulaPiece.kt:FormulaPiece` · `app/src/main/java/com/starpiece/docunote/domain/document/FormulaLayoutFill.kt:FormulaLayoutFill`
 
 ### 3.9 PageElement (sealed interface) [계약]
 
@@ -367,7 +385,6 @@ sealed interface PageElement {
     val bounds: RectEMU      // Page-local EMU
     val zOrder: Int          // 겹침 층 값
 
-    fun translatedY(deltaY: Long): PageElement
     fun withZOrder(zOrder: Int): PageElement
 }
 ```
@@ -378,9 +395,7 @@ sealed interface PageElement {
 | `bounds` | `RectEMU` | Page-local 절대 좌표 (EMU). Page 좌상단 = `(0, 0)` 기준. `transform` 을 갖는 자식(`ShapeElement` / `ImageElement`)에서는 **변환 이전 기준 사각형**이다 — 이동·회전·스케일은 `bounds` 를 바꾸지 않고 `transform` 에 누적되므로 화면에 보이는 자리가 아니다 |
 | `zOrder` | `Int` | 겹침 층 값 — 같은 Page overlay 안 합성 순서의 1차 키 (작을수록 아래). 값은 element 종류가 속한 겹침 층이 정하고(I-PE3), 같은 값끼리의 앞뒤는 `overlays` 리스트 순서가 정한다(I-PE4) |
 
-`translatedY(deltaY: Long): PageElement` — Y 좌표를 EMU 단위로 평행 이동한 새 인스턴스를 반환하는 공개 멤버. `id` / `zOrder` / 좌표 외 필드는 보존되며, 자식 3 종이 각자 구현합니다 (§3.9.1 / §3.9.2 / §3.9.3).
-
-`withZOrder(zOrder: Int): PageElement` — `zOrder` 만 바꾼 인스턴스를 반환하는 공개 추상 멤버. 요청 값이 현재 값과 같으면 **같은 인스턴스**를 반환하고, 다르면 `zOrder` 외 전 필드를 보존한 새 인스턴스를 반환한다 — `StrokeElement` 는 `points` 리스트를 복제하지 않고 참조를 그대로 옮긴다. 자식 3 종이 각자 구현하며, 추상 멤버이므로 새 자식 종류는 이 멤버를 구현하기 전까지 컴파일되지 않는다. 소비자는 아래 "로드 정규화" 하나다.
+`withZOrder(zOrder: Int): PageElement` — `zOrder` 만 바꾼 인스턴스를 반환하는 공개 추상 멤버. 요청 값이 현재 값과 같으면 **같은 인스턴스**를 반환하고, 다르면 `zOrder` 외 전 필드를 보존한 새 인스턴스를 반환한다 — 획 · 이미지는 원본 키(`body`)와 LOD(`lod`) 참조를 그대로 옮긴다(원본은 복제되지 않는다 — §12). 자식 3 종이 각자 구현하며, 추상 멤버이므로 새 자식 종류는 이 멤버를 구현하기 전까지 컴파일되지 않는다. 소비자는 아래 "로드 정규화" 하나다.
 
 `PageElement.displayBoundsEmu(): RectEMU` — element 가 화면에 실제로 보이는 **표시 rect**(축 정렬 외접 사각형, Page-local EMU)를 반환하는 공개 확장 함수. `StrokeElement` 는 `transform` 이 없어 `bounds` 그대로이고, `ShapeElement` / `ImageElement` 는 `bounds` 네 꼭짓점에 `transform` 을 적용한 점들의 외접 사각형이다 — 꼭짓점 변환 산식은 `ElementTransform.transformedAabb` 가 단일 소유하며 ([Shape Spec](/Specs/shape/docunote-shape-spec) §2.6) 이 함수는 자식 종류별 분기만 담당한다. 사용자가 보는 위치가 필요한 소비자(되돌림 노출의 착지 사각형 — [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §23.2)는 `bounds` 가 아니라 이 값을 읽는다. 분기에 포괄 갈래가 없으므로 새 자식 종류는 이 함수가 그 종류를 다루기 전까지 컴파일되지 않으며, 변환이 없는 종류의 최소 구현은 `bounds` 를 그대로 반환하는 것이다.
 
@@ -391,13 +406,13 @@ sealed interface PageElement {
 - **겹침 층 배정** — `StackingTier` 가 두 층과 그 `zOrder` 값의 단일 권위다: `GRAPHICS`(도형·이미지 층) = 0, `HANDWRITING`(손글씨 층) = 1. element 종류 → 층 분류는 `StackingTier.of(element)` 하나이며, 포괄 갈래 없는 분기라 새 자식 종류는 층을 정하기 전까지 컴파일되지 않는다. element 를 새로 만드는 생산자(손글씨 확정 `StrokeElement.create`, 도형 builder, 이미지 builder)는 자기 종류의 층 값을 쓰며, 호출자가 `zOrder` 를 지정하는 인자를 두지 않는다 — 층을 깨는 값을 넣을 통로를 만들지 않는다.
 - **합성 순서** — `List<PageElement>.inCompositionOrder()` 가 아래 → 위 순서의 단일 정의다: `zOrder` 오름차순, 같은 값끼리는 리스트 순서를 보존한다(stable). 렌더(이 순서대로 아래부터 그림) · overlay hit-test(역순에서 첫 후보 — [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) §11.2) · 순서 연산 · 로드 정규화 · 되돌림 대상 대조([Renderer Spec](/Specs/renderer/docunote-renderer-spec) §23.2)가 이 함수를 공유하며, 각자 정렬 규칙을 따로 두지 않는다.
 - **순서 연산** — `OverlayReorder`(`TO_FRONT` 맨 앞으로 · `FORWARD` 앞으로 · `BACKWARD` 뒤로 · `TO_BACK` 맨 뒤로)는 element 하나를 **같은 겹침 층 안에서만** 옮기는 의미 연산이다. 이웃은 합성 순서(`inCompositionOrder` 결과)에서 대상과 같은 `zOrder` 를 가진 원소만 걸러 낸 부분열이며, 네 연산은 이 부분열 안에서 대상 하나를 층 맨 위(`TO_FRONT`) · 한 칸 위(`FORWARD`) · 한 칸 아래(`BACKWARD`) · 층 맨 아래(`TO_BACK`)로 옮긴다. 대상 외 원소의 상대 순서는 바뀌지 않는다 — 다른 층 원소는 리스트 인덱스만 밀릴 수 있다. `List<PageElement>.canReorder(elementId, reorder)` 는 대상이 리스트에 있고 옮길 자리가 있을 때만 참이며(위로 가는 두 연산은 대상이 부분열 끝, 아래로 가는 두 연산은 부분열 처음이면 거짓), `reordered(elementId, reorder)` 는 같은 판정이 참일 때만 새 리스트를, 거짓이면 `null` 을 반환한다. `Document.enabledReorders(elementId)` 는 대상의 owner page 안에서 지금 가능한 연산 집합이며(대상 부재 · 층 안 단독이면 빈 집합), 순서 조정 UI 의 활성 판정이 이 질의를 직접 소비한다 — 명령의 무동작 조건과 UI 활성 판정이 같은 술어다. 연산은 element 종류를 해석하지 않으며, 도형·이미지로의 한정은 선택 표면이 진다. 이 연산을 문서에 적용하는 명령(`EditorCommand.ReorderOverlay`)의 계약은 [Editor Spec](/Specs/editor/docunote-editor-spec) §28 이 소유한다(연산별 자리는 §28.1, 활성 집합은 §28.2).
-- **로드 정규화** — `Document.normalizedStacking()` / `PermanentPage.normalizedStacking()` 은 겹침 층 값을 지키지 않은 문서(모든 element 를 `zOrder` 0 으로 쓴 구 writer 의 문서 · 층 규칙을 모르는 외래 writer 의 문서)를 겹침 층 규칙으로 옮기는 순수 함수다. 파일의 `zOrder` 로 구한 합성 순서 — 그 문서를 쓴 앱이 그리던 겹침 — 를 층별로 보존한 채 리스트를 그 순서로 다시 쓰고, 각 element 의 `zOrder` 를 자기 층 값으로 둔다(`withZOrder`). 모든 element 가 이미 층 값이면 같은 page 인스턴스를, 바뀐 page 가 없으면 같은 `Document` 인스턴스를 반환하며, 값이 바뀌지 않은 element 도 인스턴스를 유지한다. `EphemeralPage` 는 대상이 아니다(I-EP1). 적용 지점은 `.dnote` reader 한 곳이고 결과를 파일에 다시 쓰지 않는다 — 적용 지점과 wire 호환 분류의 정본은 [.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) §8.2 · §8.3 이다.
+- **로드 정규화** — `Document.normalizedStacking()` / `PermanentPage.normalizedStacking()` 은 겹침 층 값을 지키지 않은 문서(모든 element 를 `zOrder` 0 으로 쓴 구 writer 의 문서 · 층 규칙을 모르는 외래 writer 의 문서)를 겹침 층 규칙으로 옮기는 순수 함수다. 파일의 `zOrder` 로 구한 합성 순서 — 그 문서를 쓴 앱이 그리던 겹침 — 를 층별로 보존한 채 리스트를 그 순서로 다시 쓰고, 각 element 의 `zOrder` 를 자기 층 값으로 둔다(`withZOrder`). 모든 element 가 이미 층 값이면 같은 page 인스턴스를, 바뀐 page 가 없으면 같은 `Document` 인스턴스를 반환하며, 값이 바뀌지 않은 element 도 인스턴스를 유지한다. `EphemeralPage` 는 대상이 아니다(I-EP1). 적용 지점은 `.dnote` reader(두 판 각각의 `document.json` 해석 직후)이고 결과를 파일에 다시 쓰지 않는다 — 적용 지점과 wire 호환 분류의 정본은 [.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) §8.2 · §8.3 이다.
 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:PageElement` · `:withZOrder` · `:displayBoundsEmu` · `:inkBoundsEmu` · `app/src/main/java/com/starpiece/docunote/domain/document/model/ShapeElement.kt:inkOutsetEmu` · `app/src/main/java/com/starpiece/docunote/domain/document/model/ImageElement.kt:inkOutsetEmu` · `app/src/main/java/com/starpiece/docunote/domain/document/model/StackingTier.kt:StackingTier` · `app/src/main/java/com/starpiece/docunote/domain/document/OverlayComposition.kt:inCompositionOrder` · `app/src/main/java/com/starpiece/docunote/domain/document/OverlayReorder.kt:OverlayReorder` · `:canReorder` · `:reordered` · `:enabledReorders` · `app/src/main/java/com/starpiece/docunote/domain/document/OverlayStackNormalization.kt:normalizedStacking`
 
 #### 3.9.1 StrokeElement [계약]
 
-손글씨 스트로크 element.
+손글씨 스트로크 element. 머리(id · bounds · 겹침 층 · 펜 속성)와 원본 키 · LOD 만 가진다 — 점(원본)은 본문 저장소가 원본 키로 쥔다(§12).
 
 ```kotlin
 class StrokeElement(
@@ -407,11 +422,24 @@ class StrokeElement(
     val penType: PenType,
     val color: Int,
     val baseWidth: Float,
-    val points: List<StrokePoint>,                    // §3.13.3 참조
-) : PageElement
+    val body: StrokeBodyKey,     // 원본 키 (기본값 없음) — 원본은 StrokeBody (§12.2)
+    val lod: StrokeLod,          // 저용량 상세판 (기본값 없음) — §12.3
+) : PageElement {
+    val origin: PointEMU         // 계산 — originOf(bounds) = bounds 좌상단
+}
 ```
 
-**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/document/model/StrokeElement.kt:StrokeElement`
+| 속성 | 타입 | 의미 |
+|------|------|------|
+| `body` | `StrokeBodyKey` | 원본 키 — 이 획의 점 목록(`StrokeBody`)을 본문 저장소에서 찾는 키. 같음은 인스턴스 정체성이다(§12.1). 기본값 없음 |
+| `lod` | `StrokeLod` | 원본에서 만든 저용량 상세판 — 원본이 메모리에 없을 때 화면 · 지우개가 쓴다. 원본이 생기는 순간 만든다([ADR-0220](/Decisions/ADR-0220-LOD는원본이생기는순간만든다)). 기본값 없음 |
+| `origin` | `PointEMU` (계산) | 원본 · LOD 점의 기준 원점 — `bounds` 좌상단(`originOf(bounds)`). 필드로 두지 않는다 — `bounds` 가 정본이라 둘이 어긋날 수 없다 |
+
+**점의 좌표 공간**: 원본 · LOD 의 점은 `origin` 기준 상대 EMU 다. 점의 page-local 절대 위치는 `origin` 과 상대 좌표를 `Long` 으로 한 번 더한 값이다(I-SP1).
+
+**생성**: `StrokeElement.create(points, penType, color, baseWidth): NewStroke` — `points` 는 page-local 절대 EMU(비어 있으면 안 된다). `bounds` 는 점의 최소 · 최대(한 축 폭이 0 이면 `RectEMU.EPSILON` 덧댐), 원본은 `StrokeBody.fromAbsolute(points, originOf(bounds))`, 원본 키는 `BodyKeys.newStroke()`, LOD 는 `LodFactory.strokeLod(원본)` 이고, `zOrder` 는 손글씨 층 값이다. 반환값 `NewStroke(element, body)` 의 원본을 호출자가 그 element 의 키로 본문 저장소에 고정한 뒤 element 를 문서에 넣는다. 점 범위가 너무 넓어 상대 좌표가 `Long` · `Int` 를 넘으면 `IllegalArgumentException` 이다.
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/document/model/StrokeElement.kt:StrokeElement` · `:originOf` · `app/src/main/java/com/starpiece/docunote/domain/document/model/StrokeElement.kt:NewStroke`
 
 #### 3.9.2 ShapeElement [계약]
 
@@ -442,15 +470,16 @@ class ShapeElement(
 
 #### 3.9.3 ImageElement [계약]
 
-이미지 element. 모델은 참조 키와 원본 바이트를 함께 가진 미디어 값(`media`)을 보유합니다 — 바이트의 수명은 그 element 를 쥔 문서 값의 도달성과 같습니다([Image Spec](/Specs/image/docunote-image-spec) §13). `.dnote` 에서는 이미지 바이너리가 media 파트로 분리되고 element 는 참조 키 문자열만 싣습니다. 실 이미지 픽셀 크기는 바이트 디코딩 시점에 결정되며, 모델은 `bounds` (Page-local EMU 시각 크기) 만 보유합니다.
+이미지 element. 모델은 원본 키(`body`)와 LOD(`lod`)를 보유합니다 — 원본 바이트(`MediaBody`)는 본문 저장소가 원본 키로 쥐고, 키를 쥔 값이 모두 사라지면 풀립니다(§12, [Image Spec](/Specs/image/docunote-image-spec) §13). `.dnote` 에서는 이미지 바이너리가 media 파트로 분리되고 element 는 참조 키 문자열(원본 키의 `raw`)만 싣습니다. 실 이미지 픽셀 크기는 바이트 디코딩 시점에 결정되며, 모델은 `bounds` (Page-local EMU 시각 크기) 만 보유합니다.
 
 ```kotlin
 class ImageElement(
     override val id: ElementId,
     override val bounds: RectEMU,
     override val zOrder: Int,
-    @SerialName("referenceKey") @Contextual val media: ImageMedia,   // 참조 키 + 원본 바이트 (기본값 없음). wire 는 참조 키 문자열
-    val mimeType: String,            // "image/png" / "image/jpeg" / "image/webp"
+    val body: MediaBodyKey,          // 원본 키 (기본값 없음) — raw = .dnote media 항목 이름
+    val mimeType: String,            // 새로 넣는 이미지는 "image/png" / "image/jpeg" / "image/webp" (기존 문서는 그 밖 문자열도)
+    val lod: ImageLod,               // 저용량 상세판 (기본값 없음) — §12.3
     val transform: ElementTransform = ElementTransform.IDENTITY,
     val style: ImageStyle = ImageStyle.DEFAULT
 ) : PageElement
@@ -458,9 +487,9 @@ class ImageElement(
 
 | 속성 | 타입 | 의미 |
 |------|------|------|
-| `media` | `ImageMedia` | 이미지 미디어 — 참조 키(`.dnote` media/ 파트 entry key, 예: `media/img-{uuid}.png`) + 원본 바이트. 기본값 없음 — 바이트 없는 이미지 element 는 만들 수 없다 ([Image Spec](/Specs/image/docunote-image-spec) §13) |
-| `referenceKey` | `String` (계산) | `media.referenceKey` |
-| `mimeType` | `String` | MIME 타입 (`image/png` / `image/jpeg` / `image/webp`) |
+| `body` | `MediaBodyKey` | 원본 키 — 이 이미지의 원본 바이트(`MediaBody`)를 본문 저장소에서 찾는 키. `raw` 가 `.dnote` media/ 파트 entry key(예: `media/img-{uuid}.png`)다. 같음은 인스턴스 정체성이다(§12.1). 같은 원본을 공유하는 배치들은 키 하나를 공유한다. 기본값 없음 |
+| `mimeType` | `String` | MIME 타입 — 새로 넣는 이미지는 `MediaFormat` 셋(`image/png` / `image/jpeg` / `image/webp`) 중 하나. 기존 문서의 element 는 그 밖 문자열도 담는다(reader 무검사 — [.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) §7.2) |
+| `lod` | `ImageLod` | 저용량 상세판 — 긴 변을 줄여 인코딩한 이미지(`Encoded`) 또는 디코드 불가 표지(`Undecodable`). 원본이 메모리에 없거나 원본 비트맵이 준비되기 전에 화면이 쓴다. 원본이 생기는 순간 만든다([ADR-0220](/Decisions/ADR-0220-LOD는원본이생기는순간만든다)). 기본값 없음 |
 | `transform` | `ElementTransform` | 보조 affine 변환 (Scale → Rotate → Translate). 기본값: `ElementTransform.IDENTITY` |
 | `style` | `ImageStyle` | 이미지 시각 스타일 (테두리 + crop). 기본값: `ImageStyle.DEFAULT` |
 
@@ -482,15 +511,17 @@ data class ImageCrop(
     val left: Float = 0f,
     val top: Float = 0f,
     val right: Float = 1f,
-    val bottom: Float = 1f
+    val bottom: Float = 1f,
+    val topRightDy: Float = 0f,
+    val bottomLeftDx: Float = 0f
 )
 ```
 
 - `border` 는 `domain/shape/model` 의 `LineStyle` 을 재사용합니다 (Shape 외곽선과 동일 타입 — color(ARGB Int) / width(Points) / dashPattern / capStyle / joinStyle). `null` 이 "테두리 없음" 상태를 표현합니다.
-- `crop` 은 소스 이미지 crop 영역이며 렌더링 · crop 편집 · 비-throw advisory 검증에 실제로 적용됩니다. 좌표는 정규화 분율 (0.0 ~ 1.0, 전체 이미지 = `(0, 0, 1, 1)`) 로 소스 픽셀 해상도와 무관합니다 — 의미 계약(부등식)·강제 정책·소비 경로의 정본은 [Image Spec](/Specs/image/docunote-image-spec) §2.4·§5.4 입니다.
+- `crop` 은 crop 평행사변형 — crop rect(`bounds`)의 왼쪽 위 · 오른쪽 위 · 왼쪽 아래 꼭짓점이 놓인 source 분율(이미지 원본 전체를 0..1 로 정규화) 좌표이며 렌더링 · crop 편집 · 비-throw advisory 검증에 실제로 적용됩니다. 두 오프셋이 0 이면 축 정렬 사각형(전체 이미지 = `(0, 0, 1, 1)`)이고 소스 픽셀 해상도와 무관합니다 — 의미 계약(덮임)·허용 오차·강제 정책·소비 경로의 정본은 [Image Spec](/Specs/image/docunote-image-spec) §2.4 · §5.1 입니다.
 - `ImageStyle` 은 불변 패턴이며 `withBorder` / `withBorderColor` / `withBorderWidth` / `withBorderDash` builder 로 복사본을 생성합니다 (color / width / dash builder 는 테두리 없음 상태에서 기본 `LineStyle` 로 활성 후 적용).
 
-`referenceKey` 형식은 [.dnote 형식 Spec §7](/Specs/dnote/dnote-format-spec) 의 명명 규칙을 따릅니다. wire 형상 (`style` 키 항상 기록 + `border` / `crop` 부재의 명시적 `null` 직렬화) 은 [.dnote 형식 Spec §6.6.4](/Specs/dnote/dnote-format-spec) 를 따릅니다.
+참조 키(원본 키의 `raw`) 형식은 [.dnote 형식 Spec §7](/Specs/dnote/dnote-format-spec) 의 명명 규칙을 따릅니다. wire 형상 (`style` 키 항상 기록 + `border` / `crop` 부재의 명시적 `null` 직렬화) 은 [.dnote 형식 Spec §6.6.4](/Specs/dnote/dnote-format-spec) 를 따릅니다.
 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/document/model/ImageElement.kt:ImageElement`
 
@@ -690,10 +721,6 @@ data class RectEMU(
     fun intersects(other: RectEMU): Boolean
     fun isEmpty(): Boolean
 
-    // 유효성 검증
-    fun validate()       // 위반 시 IllegalArgumentException (Fail-Fast)
-    fun isValid(): Boolean
-
     // 파생 연산
     fun expand(delta: Long): RectEMU
     fun intersect(other: RectEMU): RectEMU
@@ -719,11 +746,7 @@ data class RectEMU(
 
 **책임**: Page-local 사각형 표현 + **hit test SSoT** (EMU 도메인의 `RectEMU.contains` 가 단일 진입점. Pixel 도메인의 `RectPx` 는 `contains` 를 제공하지 않음 — §3.13.4).
 
-**유효성 검증**: `validate()` 는 다음 항목을 모두 검증합니다 — 위반 시 `IllegalArgumentException` 을 throw 하는 Fail-Fast 정책. `isValid()` 는 동일 검증을 boolean 으로 반환합니다 (복구 가능 경로용).
-
-1. 좌표 음수 금지 (`left >= 0L && top >= 0L && right >= 0L && bottom >= 0L`)
-2. 좌표 순서 (`left <= right && top <= bottom`)
-3. 최대값 (`<= MAX_EMU_COORDINATE`, `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateValidator.kt:CoordinateValidator`)
+**유효성 검증**: 값 범위를 검증하지 않습니다 — element 는 owner page 왼쪽 · 위로 돌출할 수 있어(음수 page-local EMU) 음수 좌표도 그대로 담습니다. 폭 · 높이가 0 인 사각형을 양수로 보정하는 것은 `ensurePositive()` 이며, 모델 불변식(§5)의 검사는 각 모델의 `init` 블록과 `DocumentValidator` 가 맡습니다.
 
 **기하 연산**:
 - `contains(x, y)`: **반열림 구간** — `left <= x < right && top <= y < bottom` (인접 영역 hit test 중복 방지)
@@ -777,17 +800,17 @@ data class PointEMU(
 
 #### 3.13.3 StrokePoint [목표 설계]
 
-손글씨 스트로크 점 (필압 정보 포함). 각 터치 이벤트에서 하나의 `StrokePoint` 가 생성됩니다. Page-local EMU 좌표 + Float 필압 + Long 밀리초 timestamp 로 구성됩니다.
+손글씨 스트로크 점 (필압 정보 포함). 각 터치 이벤트에서 하나의 `StrokePoint` 가 생성됩니다. Long EMU 좌표 + Float 필압 + Long 밀리초 timestamp 로 구성됩니다. 좌표가 어느 공간인지는 이 값을 담는 쪽이 정합니다 — 진행 중 획과 `.dnote` wire 는 page-local 절대 EMU, 획 원본(`StrokeBody` — §12.2)은 그 획 element 원점 기준 상대 EMU 입니다.
 
 ```kotlin
 /**
  * 스트로크 포인트 (필압 정보 포함). 각 터치 이벤트에서 하나의 StrokePoint 가 생성.
- * Page-local EMU 좌표계로 저장. dnote-format-spec §6.6.2 정합 — x / y 는 Long EMU.
+ * x / y 는 Long EMU — 좌표 공간은 담는 쪽이 정한다(진행 중 획 · wire = page-local 절대, 획 원본 = element 원점 기준 상대).
  */
 @Serializable
 data class StrokePoint(
-    val x: Long,                                      // Page-local EMU 좌표 X
-    val y: Long,                                      // Page-local EMU 좌표 Y
+    val x: Long,                                      // EMU 좌표 X
+    val y: Long,                                      // EMU 좌표 Y
     val pressure: Float,                              // 0.0 ~ 1.0
     val timestamp: Long = System.currentTimeMillis()  // milliseconds
 ) {
@@ -798,14 +821,14 @@ data class StrokePoint(
 
 | 속성 | 타입 | 단위 | 의미 |
 |------|------|------|------|
-| `x` | `Long` | EMU (Page-local) | Page-local X 좌표 (`Long.MIN_VALUE` ~ `Long.MAX_VALUE`) |
-| `y` | `Long` | EMU (Page-local) | Page-local Y 좌표 |
+| `x` | `Long` | EMU | X 좌표 (`Long.MIN_VALUE` ~ `Long.MAX_VALUE`) — 공간은 담는 쪽이 정한다 |
+| `y` | `Long` | EMU | Y 좌표 |
 | `pressure` | `Float` | (0.0 ~ 1.0) | 필압 (0.0 = 압력 없음, 1.0 = 최대 압력) |
 | `timestamp` | `Long` | ms | 생성 시각 (`System.currentTimeMillis()` 기본) |
 
-**좌표계**: Page-local EMU 좌표계 (Page 좌상단 = `(0L, 0L)`).
+**좌표계**: 진행 중 획 · wire 는 Page-local EMU 좌표계 (Page 좌상단 = `(0L, 0L)`), 획 원본은 element 원점 기준 상대 EMU (§3.9.1).
 
-**책임**: `StrokeElement.points: List<StrokePoint>` 의 점 sequence 단위 SSoT — 손글씨 입력 hot path 의 단일 진입점.
+**책임**: 진행 중 획과 획 원본(`StrokeBody.points`)의 점 sequence 단위 SSoT — 손글씨 입력 hot path 의 단일 진입점.
 
 **유효성 검증**: `validate()` 는 `pressure in 0.0f..1.0f` 를 검증. 좌표 자체는 별도 검증 없음 (`Long.MIN_VALUE` ~ `Long.MAX_VALUE` 전 범위 허용).
 
@@ -845,7 +868,7 @@ data class RectPx(
 
 | 속성 | 타입 | 단위 | 의미 |
 |------|------|------|------|
-| `left` | `Float` | Pixel | 왼쪽 X 좌표 (Screen pixel space) |
+| `left` | `Float` | Pixel | 왼쪽 X 좌표 (content pixel space) |
 | `top` | `Float` | Pixel | 위쪽 Y 좌표 |
 | `right` | `Float` | Pixel | 오른쪽 X 좌표 |
 | `bottom` | `Float` | Pixel | 아래쪽 Y 좌표 |
@@ -855,9 +878,9 @@ data class RectPx(
 | `centerY` (파생) | `Float` | Pixel | `(top + bottom) / 2f` |
 | `center` (파생) | `PointPx` | Pixel | `PointPx(centerX, centerY)` |
 
-**좌표계**: Screen pixel space (DPI 변환 후). Domain Layer 는 EMU (`RectEMU`) 가 SSoT 이며, Pixel 표현이 필요한 경계 (Renderer / Compose 등) 에서 `RectPx` 사용.
+**좌표계**: content pixel space (DPI 변환 후 · 페이지 원점 가산 — 뷰포트 확대 · 이동 전의 캔버스 좌표), 또는 page 원점으로 평행 이동한 캔버스의 page-local px(`contentRectToPageLocalPx` 의 반환 — 원점만 뺀 같은 단위). 픽셀 타입은 공간을 구분하지 않는다. Domain Layer 는 EMU (`RectEMU`) 가 SSoT 이며, Pixel 표현이 필요한 경계 (Renderer / Compose 등) 에서 `RectPx` 사용.
 
-**책임**: 픽셀 사각형 표현 — `PositionCalculator.documentToScreenRect` 의 반환 SSoT(`app/src/main/java/com/starpiece/docunote/domain/layout/PositionCalculator.kt:documentToScreenRect`). Hit test 는 **제공하지 않음** — `RectEMU.contains` (EMU 도메인) 가 hit test SSoT.
+**책임**: 픽셀 사각형 표현 — 위치 합성 함수 `pageLocalRectToContentPx` 의 반환 타입(`app/src/main/java/com/starpiece/docunote/presentation/layout/PageLocalContentConversions.kt:pageLocalRectToContentPx`)이자 그 위치 몫의 역 `contentRectToPageLocalPx` 의 입력 · 반환 타입(`app/src/main/java/com/starpiece/docunote/presentation/layout/PageLocalContentConversions.kt:contentRectToPageLocalPx`). Hit test 는 **제공하지 않음** — `RectEMU.contains` (EMU 도메인) 가 hit test SSoT.
 
 **Platform-agnostic**: `android.graphics.*` 의존 0. `android.graphics.RectF` / `Rect` 변환은 Presentation Layer extension 이 담당.
 
@@ -896,12 +919,12 @@ data class PointPx(
 
 | 속성 | 타입 | 단위 | 의미 |
 |------|------|------|------|
-| `x` | `Float` | Pixel | X 좌표 (Screen pixel space) |
+| `x` | `Float` | Pixel | X 좌표 (좌표 공간은 아래 "좌표계") |
 | `y` | `Float` | Pixel | Y 좌표 |
 
-**좌표계**: Screen pixel space (DPI 변환 후).
+**좌표계**: 타입이 좌표 공간을 정하지 않고 쓰는 쪽이 정한다 — 위치 합성 함수의 반환과 페이지 원점은 content pixel space(DPI 변환 후 · 페이지 원점 가산), 입력 포인터 위치(입력 어댑터가 Compose `Offset` 을 그대로 옮겨 제스처 엔진에 넘기는 값 — `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/GestureBoundaryConversions.kt:toPointPx`)는 screen pixel space(viewport 좌표)다.
 
-**책임**: `PositionCalculator.documentToScreenPixel` 의 반환 SSoT(`app/src/main/java/com/starpiece/docunote/domain/layout/PositionCalculator.kt:documentToScreenPixel`). content↔screen 변환은 `TransformState.contentToScreen` / `screenToContent`(`app/src/main/java/com/starpiece/docunote/domain/layout/TransformState.kt:TransformState`) 가 `Float` 쌍으로 다루며 `PointPx` 를 반환하지 않는다. `screenToDocumentPixel` 은 없다. `RectPx.center` 반환 타입.
+**책임**: 위치 합성 함수 `pageLocalToContentPx` 의 반환 타입(`app/src/main/java/com/starpiece/docunote/presentation/layout/PageLocalContentConversions.kt:pageLocalToContentPx`) · 페이지 원점(`pageOriginContentPx`)의 값 타입. content↔screen 변환은 `TransformState.contentToScreen` / `screenToContent`(`app/src/main/java/com/starpiece/docunote/domain/layout/TransformState.kt:TransformState`) 가 `Float` 쌍으로 다루며 `PointPx` 를 반환하지 않는다. `screenToDocumentPixel` 은 없다. `RectPx.center` 반환 타입.
 
 **Platform-agnostic**: `android.graphics.*` 의존 0. `android.graphics.PointF` 변환은 Presentation Layer extension 이 담당.
 
@@ -924,25 +947,37 @@ data class PointPx(
 |------|-----|
 | 좌표 타입 (EMU) | **`Long`** — `RectEMU` / `PointEMU` / `StrokePoint` |
 | 좌표 타입 (Pixel) | `Float` — `RectPx` / `PointPx` |
-| 좌표 범위 (Long) | `Long.MIN_VALUE` ~ `Long.MAX_VALUE` (StrokePoint 전 범위 허용. `RectEMU` 는 `validate()` 로 `[0, MAX_EMU_COORDINATE]` 제한) |
-| 좌표 범위 (Float) | `Float.MIN_VALUE` ~ `Float.MAX_VALUE` (Screen pixel space — 비음수 권장, 강제 검증 없음) |
+| 좌표 범위 (Long) | `Long.MIN_VALUE` ~ `Long.MAX_VALUE` (`RectEMU` · `PointEMU` · `StrokePoint` 모두 범위 검증 없음 — 음수는 owner page 밖 돌출) |
+| 좌표 범위 (Float) | `Float` 전 범위 — 음수 포함 (`RectPx` · `PointPx` 강제 검증 없음 — 음수는 화면 밖 포인터 · owner page 밖 돌출) |
 | 변환 상수 | `EMU_PER_INCH: Int = 914,400`, `EMU_PER_CM: Int = 360,000`, `EMU_PER_PT: Int = 12,700` (`app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:CoordinateSystem`) |
-| 변환 함수 | `CoordinateSystem.emuToPixel(emu: Long, dpi: Float): Float`, `CoordinateSystem.pixelToEMU(pixel: Float, dpi: Float): Long`, `CoordinateSystem.pointToEMU(point: Float): Long` 등 |
-| 최대 좌표 (EMU) | `MAX_EMU_COORDINATE` (`app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateValidator.kt:MAX_EMU_COORDINATE`, `Long`) |
+| 변환 함수 | `CoordinateSystem.emuToPixel(emu: Long, dpi: Float): Float`, `CoordinateSystem.pixelToEMU(pixel: Float, dpi: Float): Long`, `CoordinateSystem.pointToEMU(point: Float): Long`, `CoordinateSystem.pointToEMURounded(point: Double): Long`(부호 있는 pt → 가장 가까운 EMU, 정확히 .5 는 0 에서 먼 쪽 — 대칭. 수식 조판 결과처럼 baseline 기준 음수 위치를 담는 값이 쓴다 — [수식 Spec](/Specs/formula/docunote-formula-spec) FML-INV4), `CoordinateSystem.emuToPointRounded(emu: Long): Long`(가장 가까운 정수 point, 정확히 .5 는 올림 — Float 를 거치지 않는 정수 산식. PDF 페이지 박스가 쓴다 — [Export Spec](/Specs/export/docunote-export-spec) INV-EX7), `CoordinateSystem.pointToPixel(points: Float, dpi: Float): Float` — 입력 정의역은 아래 소표 |
 | 좌표 원점 (Page-local EMU) | Page 좌상단 = `(0L, 0L)` — `RectEMU` / `PointEMU` / `StrokePoint` |
-| 좌표 원점 (Screen Pixel) | Screen 좌상단 = `(0f, 0f)` — `RectPx` / `PointPx` |
+| 좌표 원점 (Pixel) | content px = 콘텐츠 캔버스 좌상단 `(0f, 0f)` — `RectPx` / `PointPx`(위치 합성 반환 · 페이지 원점), screen px = viewport 좌상단 `(0f, 0f)` — `PointPx`(입력 포인터 위치) |
+
+**환산 입력 정의역** — 위 변환 함수는 아래 정의역 밖 입력을 IllegalArgumentException 으로 거부한다. 환산은 좌표 공간을 바꾸지 않는 스칼라 · 길이 비례식이라 위치와 길이 어디에나 쓰이고, 위치 좌표(page-local EMU · content px · screen px)의 부호 · 크기는 검사하지 않는다(위 "좌표 범위" 행). 거부를 매체 경계에서 어떻게 다루는지는 각 매체 계약이 정한다.
+
+| 함수 | 입력 정의역 (밖이면 거부) | 코드 |
+|------|------|------|
+| `pixelToEMU(pixel, dpi)` | pixel 유한 (NaN · 무한 거부, 부호 · 상한 무검사 — content px 는 화면 크기를 넘는다) · dpi 는 아래 DPI 정의역 | `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:pixelToEMU` |
+| `emuToPixel(emu, dpi)` | emu 무검사 (음수 허용) · dpi 는 DPI 정의역 | `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:emuToPixel` |
+| `pointToPixel(points, dpi)` | points 무검사 · dpi 는 DPI 정의역 | `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:pointToPixel` |
+| `pointToEMU(point)` | 유한 · 0 이상 · 10000 이하 | `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:pointToEMU` |
+| `pointToEMURounded(point)` | 유한 · 절댓값 10000 이하 (음수 허용) | `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:pointToEMURounded` |
+| `emuToPointRounded(emu)` | 0 이상 | `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:emuToPointRounded` |
+| DPI 정의역 (dpi 를 받는 위 3 함수 공통) | 유한 · 72 이상 · 800 이하 (DPI 0 은 하한으로 거부). 들어오는 DPI 는 매체 래스터 DPI(화면 density × 160 · PDF · 썸네일 72 — [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §8.2), 텍스트 측정의 정준 DPI 72, 이미지 삽입 원본 크기 DPI 96 이며 값과 권위는 [Overview](/Overview) §5.2 표가 지정한다 | `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateValidator.kt:requireValidDPI` |
 
 **2 좌표계 요약** (본 절은 타입 관점만 다룬다 — page-local ↔ TextBlock-local ↔ … 의 전체 좌표 공간 체인 정본은 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §1.5):
 
 1. **Page-local EMU** (`Long`) — `RectEMU` / `PointEMU` / `StrokePoint` — Page 좌상단 = `(0L, 0L)`
-2. **Screen Pixel** (`Float`) — `RectPx` / `PointPx` — Screen 좌상단 = `(0f, 0f)`, DPI 변환 후
+2. **Pixel** (`Float`) — `RectPx` / `PointPx` — content px(콘텐츠 캔버스 좌상단 = `(0f, 0f)`, DPI 변환 · 페이지 원점 가산 후) 또는 screen px(viewport 좌상단 = `(0f, 0f)` — `PointPx` 의 입력 포인터 위치). 픽셀 타입은 공간을 구분하지 않는다
 
 **상세 구현 위치**:
 
 - EMU (Page-local): `app/src/main/java/com/starpiece/docunote/domain/layout/model/RectEMU.kt:RectEMU`, `app/src/main/java/com/starpiece/docunote/domain/layout/model/PointEMU.kt:PointEMU`, `app/src/main/java/com/starpiece/docunote/domain/handwriting/model/StrokePoint.kt:StrokePoint`
 - Pixel: `app/src/main/java/com/starpiece/docunote/domain/layout/model/RectPx.kt:RectPx`, `app/src/main/java/com/starpiece/docunote/domain/layout/model/PointPx.kt:PointPx`
 - 변환 상수 SSoT: `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:CoordinateSystem`
-- 검증: `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateValidator.kt:CoordinateValidator`
+- 위치 합성: `app/src/main/java/com/starpiece/docunote/presentation/layout/PageLocalContentConversions.kt:pageLocalToContentPx`
+- DPI 인자 검증: `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateValidator.kt:CoordinateValidator`
 - Presentation 변환: `app/src/main/java/com/starpiece/docunote/presentation/layout/AndroidGeometryConversions.kt`
 
 ---
@@ -1073,10 +1108,11 @@ I-P1 은 코드 ID 문자열 없음 — `Document`/`PageElement` 등의 컴파�
 | **I-PA1** | `runs` 는 비어있을 수 있다 (코드 ID 문자열 없음) |
 | **I-PA2** | `runs` 안 RunId 유일 |
 | **I-PA3** | `format` 유효 (alignment 값 enum 안 등) (코드 ID 문자열 없음) |
+| **I-PA4** | 표시 형식이 블록인 수식 Run 이 든 단락은 Run 이 그 하나뿐이다(빈 carrier 도 두지 않는다 — 블록 수식 문단) |
 
 I-PA1 / I-PA3 은 코드 ID 문자열 없음 — `Paragraph` 의 `runs: List<Run>` 타입(빈 리스트 허용)과 `ParagraphFormat` 의 모델 정의로 성립한다.
 
-**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/document/model/Paragraph.kt:Paragraph` (I-PA2, `init` 블록)
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/document/model/Paragraph.kt:Paragraph` (I-PA2 · I-PA4, `init` 블록 — 역직렬화도 이 생성자를 거쳐 I-PA4 위반 문서는 열리지 않는다)
 
 ### 5.7 Run 전용 [계약]
 
@@ -1084,6 +1120,7 @@ I-PA1 / I-PA3 은 코드 ID 문자열 없음 — `Paragraph` 의 `runs: List<Run
 |----|-----------|
 | **I-R1** | `text` 는 빈 문자열 가능 — 빈 문단의 문자 서식 carrier 로 쓰이며 `.dnote` 에 그대로 실린다(문단당 최대 1개). carrier 를 유지·시드·정리하는 절차 불변식은 [editor Spec I-EE1 (§20)](/Specs/editor/docunote-editor-spec) 이 소유한다 — 본 항은 값 허용 범위만 규정한다 |
 | **I-R2** | `format` 유효 |
+| **I-R3** | `formula` 가 있으면 `text` 는 정확히 U+FFFC 1 자다 — 위반은 생성 시점에 `DomainInvariantViolation`(불변식 ID `I-R3`)으로 거부한다(문서 열기에서는 로드 실패) |
 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/document/model/Run.kt:Run`
 
@@ -1094,6 +1131,15 @@ I-PA1 / I-PA3 은 코드 ID 문자열 없음 — `Paragraph` 의 `runs: List<Run
 | **I-PE1** | `bounds.width > 0 && bounds.height > 0` |
 | **I-PE3** | writer 는 각 element 의 `zOrder` 를 그 종류가 속한 겹침 층 값(`StackingTier.of(element).zOrder` — 도형·이미지 0 · 손글씨 1)으로 기록한다. 모델과 검증기는 이 값을 강제하지 않으며, 층 값을 어긴 문서는 `.dnote` reader 가 로드 시 관용 정규화한다(§3.9 로드 정규화) (코드 ID 문자열 없음) |
 | **I-PE4** | 같은 겹침 층(같은 `zOrder`) 안의 합성 순서는 `overlays` 리스트 순서다 — 앞 원소가 아래. 합성 순서 전체는 `inCompositionOrder` 가 정의한다(§3.9) (코드 ID 문자열 없음) |
+| **I-BK1** | 같은 원본 키 인스턴스는 한 본문 저장소 안에서 언제나 같은 원본이다 — 원본이 바뀌면 새 키를 발급한다. 이미 다른 원본 인스턴스로 고정된 키에 고정하면 `IllegalStateException`, 같은 인스턴스면 고정 상태는 그대로(§12.4) (코드 ID 문자열 없음) |
+| **I-BK2** | 한 번의 읽기(컨테이너 하나를 여는 호출) 안에서 같은 참조 키(`raw`)는 원본 키 인스턴스 하나다 — 같은 이미지의 여러 배치가 키 · 원본을 공유한다(§12.1) (코드 ID 문자열 없음) |
+| **I-BK3** | 원본 키는 본문 저장소 · 캐시 밖에서 같음의 근거가 아니다 — `equals` · `hashCode` 를 재정의하지 않고(인스턴스 정체성), 생성은 `BodyKeys` 만 한다(§12.1) (코드 ID 문자열 없음) |
+| **I-BK4** | 본문 저장소 · 비트맵 캐시는 원본 키를 약하게 쥔다 — 키를 쥔 값(문서 값 · Undo/redo 스냅샷 · 진행 중인 작업)이 모두 사라지면 그 원본이 풀린다(§12.4) (코드 ID 문자열 없음) |
+| **I-BK5** | 컨테이너 원본을 상주로 올려 두는 것은 `load` 뿐이다(고정은 `pin` · `pinRetainedOutside`) — `require` · `verify` · 저장의 출처 조회(`originOf`)는 읽은 원본을 남기지 않는다. `evictExcept` 는 올려 둔 원본만 내리고 고정 원본은 건드리지 않으며 내린 수를 돌려준다(§12.4) (코드 ID 문자열 없음) |
+| **I-SP1** | 획 점의 page-local 절대 위치는 원점(`bounds` 좌상단)과 상대 좌표를 `Long` 으로 한 번 더한 값이며, 픽셀 변환은 그 절대 값에 한 번 한다 — 원점 · 상대를 따로 변환해 더하지 않는다(§12.2) (코드 ID 문자열 없음) |
+| **I-LOD1** | 같은 원본 → 같은 획 LOD — 생성 산식은 정수 · IEEE 기본 산술(`+` · `−` · `×`) · 비교 · 반올림만 쓴다(§12.3). 이미지 LOD 는 기기 코덱에 따라 바이트가 다를 수 있다 (코드 ID 문자열 없음) |
+
+I-BK1 ~ I-BK4 · I-SP1 · I-LOD1 은 `DocumentValidator` 가 검증하지 않는다 — 원본 키 · 저장소 · LOD 생성기의 구조와 단위 가드가 성립시킨다.
 
 I-PE3 / I-PE4 는 코드 ID 문자열 없음 — I-PE3 은 생산자 세 곳(`StrokeElement.create` · 도형 builder · 이미지 builder)이 `StackingTier` 값을 쓰는 writer 정책이고 reader 의 관용 정규화(`normalizedStacking`)가 짝을 이루며, I-PE4 는 `inCompositionOrder` 의 stable 정렬로 성립한다. 두 항목 모두 `DocumentValidator` 가 검증하지 않는다 — 층 값을 어긴 모델 인스턴스도 생성·검증을 통과한다.
 
@@ -1144,6 +1190,7 @@ I-FP2 / I-FP4 는 코드 ID 문자열 없음 — 절차는 [layout-engine Spec �
 | Domain document model | `app/src/main/java/com/starpiece/docunote/domain/document/model/` |
 | Domain layout model (좌표 / PageSettings 컴포넌트) | `app/src/main/java/com/starpiece/docunote/domain/layout/model/` |
 | 좌표 변환 SSoT | `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:CoordinateSystem` |
+| 원본 키 · 원본 · LOD · 본문 저장소 (§12) | `app/src/main/java/com/starpiece/docunote/domain/document/body/` |
 
 ### 8.2 관련 명세 [위임]
 
@@ -1173,7 +1220,26 @@ I-FP2 / I-FP4 는 코드 ID 문자열 없음 — 절차는 [layout-engine Spec �
 | [ADR-0162](/Decisions/ADR-0162-도형이미지배치경계의owner페이지사각형한정과포인터기준페이지전환) | 도형·이미지 배치 경계의 owner 페이지 사각형 한정과 포인터 기준 페이지 전환 | §5.2 I-P5(폐기) · I-P6 의 조작 쪽 집행 — 도형·이미지의 배치 경계를 owner 페이지 사각형 안에 두는 규칙의 근거(판정 입력을 표시 rect 로 두던 적용 형태 2항은 ADR-0168 이 부분 대체) |
 | [ADR-0163](/Decisions/ADR-0163-용지변경시도형이미지페이지안밀어넣기와손글씨로드무보정) | 용지 변경 시 도형·이미지 페이지 안 밀어 넣기와 손글씨·로드 무보정 | §5.2 I-P6 의 용지 변경 쪽 집행(`translatedIntoPage`)과, 손글씨 제외 · 로드 무보정(모델이 페이지 밖 좌표를 그대로 표현)의 근거 — I-P4 폐기의 결정 근거 |
 | [ADR-0168](/Decisions/ADR-0168-배치판정입력의잉크경계와선폭반영) | 배치 판정 입력의 잉크 경계와 선 폭 반영 | §3.9 `inkBoundsEmu` 와 §5.2 I-P6(I-P5 폐기)의 근거 — 판정 입력을 표시 rect 에서 잉크 경계로 바꾸고, 표시 rect 와 그 소비자는 그대로 둔 결정 |
-| [ADR-0203](/Decisions/ADR-0203-이미지원본바이트의문서값운반과도달성회수) | 이미지 원본 바이트의 문서 값 운반과 도달성 회수 | `ImageElement` 가 참조 키 문자열 대신 참조 키와 원본 바이트를 함께 가진 미디어 값(`media`, 기본값 없음)을 보유하는 근거 — wire 형상은 참조 키 문자열 그대로다 |
+| [ADR-0203](/Decisions/ADR-0203-이미지원본바이트의문서값운반과도달성회수) | 이미지 원본 바이트의 문서 값 운반과 도달성 회수 | (부분 대체 — [ADR-0215](/Decisions/ADR-0215-문서원본의문서값밖보유와페이지단위컨테이너형식30)) 원본 해제를 앱 수명 저장소가 아니라 도달성으로 하는 원칙(§12.4 I-BK4)이 유지된 항의 근거. element 가 바이트를 직접 갖던 형태는 대체되었다 |
+| [ADR-0215](/Decisions/ADR-0215-문서원본의문서값밖보유와페이지단위컨테이너형식30) | 문서 원본의 문서 값 밖 보유와 페이지 단위 컨테이너 형식 3.0 | §3.9.1 · §3.9.3 · §12 의 머리 · 원본 분리 — 획 · 이미지 element 가 원본 대신 원본 키와 LOD 를 갖고, 원본은 본문 저장소가 쥐며, 정체성 단위가 원본 키 인스턴스라는 규정의 근거. §12.4 의 끌어올림 · 재결선(3항 — 교체 뒤 출처 전환 · 이력이 쥔 옛 원본 고정)과 보유 공유(`share` — 6항 컨테이너 세션)의 근거 |
+| [ADR-0216](/Decisions/ADR-0216-획LOD의element별벡터형태) | 획 LOD 의 element 별 벡터 형태 | §12.3 획 LOD(element 마다 솎은 점 · 정수 상대 좌표 · 필압 단계)의 근거 |
+| [ADR-0217](/Decisions/ADR-0217-원본상주범위와LOD표시) | 원본 상주 범위와 LOD 표시 | §12.3 LOD 를 원본이 메모리에 없을 때 화면이 쓰고 PDF · 썸네일은 원본으로만 그린다는 규정(이미지의 "원본이 없을 때만" 은 ADR-0247 이 부분 대체), §12.4 `evictExcept` 가 고정 원본을 내리지 않는다는 규정, §12.5 상주 계획(보이는 페이지 언제나 · 거리순 · 예산)의 근거 |
+| [ADR-0218](/Decisions/ADR-0218-Undo이력원본의메모리보유와Undo깊이상한) | Undo 이력 원본의 메모리 보유와 Undo 깊이 상한 | §12.4 I-BK4 의 "Undo/redo 스냅샷이 쥔 키의 원본은 남는다" 의 근거 |
+| [ADR-0220](/Decisions/ADR-0220-LOD는원본이생기는순간만든다) | LOD 는 원본이 생기는 순간 만든다 | §3.9.1 · §3.9.3 의 `lod` 가 기본값 없는 필수 값이고, 획 확정 · 이미지 고름 · 2.x 읽기에서 만든다는 §12.3 규정의 근거 |
+| [ADR-0221](/Decisions/ADR-0221-원본조회는렌더매체문맥이운반한다) | 원본 조회는 렌더 매체 문맥이 운반한다 | §12.4 원본 조회 포트(`BodyLookup`)를 모델 · 렌더러가 주입받지 않고 렌더 문맥 · 호출 인자로 받는 결선의 근거 |
+| [ADR-0224](/Decisions/ADR-0224-저장은메모리에있는원본을새로부호화하고메모리에없는원본만옮겨쓴다) | 저장은 메모리에 있는 원본을 새로 부호화하고 메모리에 없는 원본만 옮겨 쓴다 | §12.4 `BodyOrigins.originOf` 의 출처 규칙 — 메모리(고정 · 상주)에 있으면 `InMemory`, 메모리에 없는 컨테이너 출처만 `Stored` — 의 근거 |
+| [ADR-0225](/Decisions/ADR-0225-원본상주바이트예산은힙상한의16분의1) | 원본 상주 바이트 예산은 힙 상한의 1/16 | §12.5 상주 계획의 예산 입력 값의 근거 — 고정 원본도 예산에 센다 |
+| [ADR-0226](/Decisions/ADR-0226-편집화면진입은전본문항목을검증만하고손상이면열지않는다) | 편집 화면 진입은 전 본문 항목을 검증만 하고 손상이면 열지 않는다 | §12.4 `verify`(읽어 검증만 하고 남기지 않음)가 포트에 있는 근거 |
+| [ADR-0231](/Decisions/ADR-0231-상주재계획계기는원본구성변화와저장소의고정전환신호다) | 상주 재계획 계기는 원본 구성 변화와 저장소의 고정 전환 신호다 | §12.4 `pinTransitions`(문서 변경 없는 고정 ↔ 상주 전환 횟수)가 포트에 있는 근거 |
+| [ADR-0232](/Decisions/ADR-0232-상주계획은지연계획과저장소세대로검증하는페이지기억을쓴다) | 상주 계획은 지연 계획과 저장소 세대로 검증하는 페이지 기억을 쓴다 | §12.4 `residencyGeneration` · `evictExcept` 반환값, §12.5 무게 함수 · `pinnedTotal` 입력이 있는 근거 |
+| [ADR-0247](/Decisions/ADR-0247-편집화면원본이미지비트맵은그리기밖에서디코드하고준비전에는LOD를그린다) | 편집 화면 원본 이미지 비트맵은 그리기 밖에서 디코드하고 준비 전에는 LOD 를 그린다 | §12.3 이미지 LOD 를 원본 비트맵이 준비되기 전에도 화면이 쓴다는 쓰임, §3.9.3 `ImageElement.lod` 행 · §11 LOD 용어의 쓰임 문면 |
+| [ADR-0254](/Decisions/ADR-0254-pagelocal좌표를content픽셀에놓는위치계산은공개위치합성함수하나가맡는다) | page-local 좌표를 content 픽셀에 놓는 위치 계산은 공개 위치 합성 함수 하나가 맡는다 | §3.13.1 `RectEMU` 에 값 범위 검증이 없고(음수 = owner page 밖 돌출) §3.13.6 에 최대 EMU 좌표가 없는 근거, §3.13.4 · §3.13.5 픽셀 타입이 위치 합성 함수의 반환 타입인 근거 |
+| [ADR-0259](/Decisions/ADR-0259-Run분할산식은공용함수하나가맡고서로게이트경계보정은호출자가경계정책인자로고른다) | Run 분할 산식은 공용 함수 하나가 맡고 서로게이트 경계 보정은 호출자가 경계 정책 인자로 고른다 | §10.1 의 Run 분할 행 — 산식이 모델 모듈(`domain/document`)에 있고 두 엔진이 경계 정책 인자만 달리해 부르는 근거 |
+| [ADR-0263](/Decisions/ADR-0263-PDF페이지박스는실효치수를정수반올림한pt다) | PDF 페이지 박스는 실효 치수를 정수 반올림한 pt 다 | §3.13.6 변환 함수 `CoordinateSystem.emuToPointRounded` — EMU → 정수 point 반올림 환산을 좌표계 환산 객체가 맡는 근거(박스 정책은 [Export Spec](/Specs/export/docunote-export-spec) INV-EX7) |
+| [ADR-0270](/Decisions/ADR-0270-삽입이미지의원본형식은PNGJPEGWebP로닫고바이트로판별하며그밖형식은다시부호화한다) | 삽입 이미지의 원본 형식은 PNG · JPEG · WebP 로 닫고 바이트로 판별하며 그 밖 형식은 다시 부호화한다 | §12 `BodyKeys.newMedia(format)` 가 형식(`MediaFormat`)을 받아 이름의 확장자를 정하는 근거, `ImageElement.mimeType` 의 새 이미지 값 집합 |
+| [ADR-0281](/Decisions/ADR-0281-수식은텍스트흐름안의원자이고인라인은대체문자1자블록은수식하나의문단이며수식끼리독립이다) | 수식은 텍스트 흐름 안의 원자이고 인라인은 대체 문자 1 자, 블록은 수식 하나의 문단이며 수식끼리 독립이다 | §3.8 수식 Run · §5.7 I-R3 · §3.7 블록 수식 문단 · §5.6 I-PA4 |
+| [ADR-0286](/Decisions/ADR-0286-수식조각은Run의선택키로싣고형식을41로올린다) | 수식 조각은 Run 의 선택 키로 싣고 형식을 4.1 로 올린다 | §3.8 `formula` 필드(메모리 형상은 넷째 필드 — wire 의 선택 키와 이어 주는 것은 Run 직렬화기 한 곳) |
+| [ADR-0288](/Decisions/ADR-0288-블록수식문단은커서자리에넣고안의입력은이웃새문단으로보내며경계병합은빈쪽만지우고서식은넣은자리서식에서가운데정렬로둔다) | 블록 수식 문단은 커서 자리에서 나눠 넣고 그 안에서 친 글자는 이웃 새 문단으로 보낸다 | §3.7 블록 수식 문단 — 그 단락을 만들고 잇는 편집 규칙의 결정(규칙의 계약은 editor Spec §36) |
 
 ---
 
@@ -1191,13 +1257,21 @@ I-FP2 / I-FP4 는 코드 ID 문자열 없음 — 절차는 [layout-engine Spec �
 | `Page` / `PermanentPage` / `EphemeralPage` | §3.2 / §3.3 / §3.4 | `app/src/main/java/com/starpiece/docunote/domain/document/model/Page.kt:Page` |
 | `TextFlow` / `FlowRange` | §3.5 / §3.6 | `app/src/main/java/com/starpiece/docunote/domain/document/model/TextFlow.kt:TextFlow` |
 | `Paragraph` / `Run` | §3.7 / §3.8 | `app/src/main/java/com/starpiece/docunote/domain/document/model/Paragraph.kt:Paragraph` |
+| `FormulaPiece` (`validLayout` · `withLayout`) · `Run.FORMULA_CHAR` · `Run.withFormula` | §3.8 · §5.7 I-R3 | `app/src/main/java/com/starpiece/docunote/domain/document/model/FormulaPiece.kt:FormulaPiece` · `app/src/main/java/com/starpiece/docunote/domain/document/model/Run.kt:FORMULA_CHAR` |
+| `FormulaLayoutFill` (`fillInvalid` · `retypeset` · `containsFormula` — 문서 단위 수식 결과 채움) | §3.8 | `app/src/main/java/com/starpiece/docunote/domain/document/FormulaLayoutFill.kt:FormulaLayoutFill` |
 | `PageElement` (+ `StrokeElement` / `ShapeElement` / `ImageElement`) | §3.9 | `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:PageElement` |
+| `StrokeElement.create` → `NewStroke` · `StrokeElement.originOf` | §3.9.1 | `app/src/main/java/com/starpiece/docunote/domain/document/model/StrokeElement.kt:NewStroke` · `app/src/main/java/com/starpiece/docunote/domain/document/model/StrokeElement.kt:originOf` |
+| `BodyKey` / `StrokeBodyKey` / `MediaBodyKey` · `BodyKeys` · `BodyKeyInterner` (원본 키 발급) | §12.1 | `app/src/main/java/com/starpiece/docunote/domain/document/body/BodyKey.kt:BodyKeys` · `app/src/main/java/com/starpiece/docunote/domain/document/body/BodyKey.kt:BodyKeyInterner` |
+| `Body` / `StrokeBody` (`fromAbsolute`) / `MediaBody` · `StrokePointSource` / `StrokePoints` (원본 · 점 열) | §12.2 | `app/src/main/java/com/starpiece/docunote/domain/document/body/Body.kt:StrokeBody` · `app/src/main/java/com/starpiece/docunote/domain/document/body/StrokePointSource.kt:StrokePoints` |
+| `StrokeLod` / `ImageLod` · `LodFactory` · `ImageLodEncoder` (LOD · 생성기 · 이미지 인코더 포트) | §12.3 | `app/src/main/java/com/starpiece/docunote/domain/document/body/LodFactory.kt:LodFactory` · `app/src/main/java/com/starpiece/docunote/domain/document/body/ImageLod.kt:ImageLod` · `app/src/main/java/com/starpiece/docunote/domain/document/body/ImageLodEncoder.kt:ImageLodEncoder` |
+| `BodyLookup` / `BodyPinning` / `BodyResidency` / `BodyOrigins` / `BodyStore` · `BodyWeight` · `MemoryBodyStore` · `BodyUnavailableException` · `Document.bodyKeys` · `Page.bodyKeys` · `Body.memoryWeight` · `ResidencyPlanner` · `PageWeight` · `ResidencyPlan` (원본 조회 · 고정 · 적재 · 검증 · 축출 · 무게 · 고정 전환 · 상주 세대 · 출처 · 보유 공유 포트 · 메모리 저장소 · 원본 키 집합 · 상주 계획) | §12.1 · §12.4 · §12.5 | `app/src/main/java/com/starpiece/docunote/domain/document/body/BodyLookup.kt:BodyStore` · `app/src/main/java/com/starpiece/docunote/domain/document/body/MemoryBodyStore.kt:MemoryBodyStore` |
 | `translatedIntoPage` (페이지 안 평행 이동 — 도형·이미지, 손글씨는 그대로) · `ShapeElement.translated` / `ImageElement.translated` (offset 이동 사본) | §5.2 I-P6 | `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:translatedIntoPage` · `app/src/main/java/com/starpiece/docunote/domain/document/model/ShapeElement.kt:translated` · `app/src/main/java/com/starpiece/docunote/domain/document/model/ImageElement.kt:translated` |
 | `inkBoundsEmu` (잉크 경계 — 배치 판정 입력) · `ShapeElement.inkOutsetEmu` / `ImageElement.inkOutsetEmu` (선 잉크 돌출량) | §3.9 · §5.2 I-P6 | `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:inkBoundsEmu` · `app/src/main/java/com/starpiece/docunote/domain/document/model/ShapeElement.kt:inkOutsetEmu` · `app/src/main/java/com/starpiece/docunote/domain/document/model/ImageElement.kt:inkOutsetEmu` |
 | `StackingTier` (겹침 층 배정) | §3.9 · §5.8 | `app/src/main/java/com/starpiece/docunote/domain/document/model/StackingTier.kt:StackingTier` |
 | `inCompositionOrder` (합성 순서) | §3.9 · §5.8 | `app/src/main/java/com/starpiece/docunote/domain/document/OverlayComposition.kt:inCompositionOrder` |
 | `OverlayReorder` / `canReorder` / `reordered` / `enabledReorders` (순서 연산 · 활성 질의) | §3.9 | `app/src/main/java/com/starpiece/docunote/domain/document/OverlayReorder.kt:OverlayReorder` · `:canReorder` · `:reordered` · `:enabledReorders` |
 | `normalizedStacking` (겹침 층 로드 정규화) | §3.9 · §5.8 | `app/src/main/java/com/starpiece/docunote/domain/document/OverlayStackNormalization.kt:normalizedStacking` |
+| `splitRunsAtCharOffset` / `RunSplitBoundary` / `adjustForSurrogatePair` (Run 분할 산식 — 편집 엔진의 문단 분할과 레이아웃 엔진의 격상 문단 범위 추출이 함께 쓴다. 분할 위치 규칙은 호출자가 고른다: 편집 `RunSplitBoundary.CodeUnit` · 레이아웃 `RunSplitBoundary.SurrogatePairSafe`) | §3.8 | `app/src/main/java/com/starpiece/docunote/domain/document/RunSplit.kt:splitRunsAtCharOffset` · `app/src/main/java/com/starpiece/docunote/domain/document/RunSplit.kt:RunSplitBoundary` · `app/src/main/java/com/starpiece/docunote/domain/document/RunSplit.kt:adjustForSurrogatePair` |
 | `PageSettings` / `DocumentMetadata` | §3.10 / §3.11 | `app/src/main/java/com/starpiece/docunote/domain/document/model/PageSettings.kt:PageSettings` |
 | `DocumentId` / `PageId` / `ElementId` / `ParagraphId` / `RunId` | §3.12 | `app/src/main/java/com/starpiece/docunote/domain/document/model/Identifiers.kt:ParagraphId` |
 | `RectEMU` / `PointEMU` | §3.13.1 / §3.13.2 | `app/src/main/java/com/starpiece/docunote/domain/layout/model/RectEMU.kt:RectEMU` · `app/src/main/java/com/starpiece/docunote/domain/layout/model/PointEMU.kt:PointEMU` (코드 소재는 `domain/layout`, 정의 정본은 본 문서 — [Overview](/Overview) §4.2) |
@@ -1210,13 +1284,15 @@ I-FP2 / I-FP4 는 코드 ID 문자열 없음 — 절차는 [layout-engine Spec �
 | 타입 | 소유 모듈 (정의 정본) | 코드 대응 |
 |---|---|---|
 | `PenType` / `StrokePoint` | Handwriting ([Handwriting Spec](/Specs/handwriting/docunote-handwriting-spec)) | `app/src/main/java/com/starpiece/docunote/domain/handwriting/model/PenType.kt:PenType` · `app/src/main/java/com/starpiece/docunote/domain/handwriting/model/StrokePoint.kt:StrokePoint` |
+| `MediaBytes` (원본 바이트 래퍼 — `MediaBody` · `ImageLod.Encoded` 가 보유) | Image ([Image Spec](/Specs/image/docunote-image-spec) §13) | `app/src/main/java/com/starpiece/docunote/domain/image/model/MediaBytes.kt:MediaBytes` |
 | `ImageStyle` / `ImageCrop` | Image ([Image Spec](/Specs/image/docunote-image-spec) §2.4) | `app/src/main/java/com/starpiece/docunote/domain/image/model/ImageStyle.kt:ImageStyle` · `app/src/main/java/com/starpiece/docunote/domain/image/model/ImageStyle.kt:ImageCrop` |
 | `ShapeType` / `ShapeGeometry` / `ShapeStyle` | Shape ([Shape Spec](/Specs/shape/docunote-shape-spec)) | `app/src/main/java/com/starpiece/docunote/domain/shape/model/ShapeType.kt:ShapeType` · `app/src/main/java/com/starpiece/docunote/domain/shape/model/ShapeGeometry.kt:ShapeGeometry` · `app/src/main/java/com/starpiece/docunote/domain/shape/model/ShapeStyle.kt:ShapeStyle` |
 | `RectEMU` / `ElementTransform` | Layout (코드 소재) — `RectEMU` 의 정의 정본은 본 문서 §3.13.1, `ElementTransform` 은 [Shape Spec](/Specs/shape/docunote-shape-spec) §2.6·§2.7 | `app/src/main/java/com/starpiece/docunote/domain/layout/model/RectEMU.kt:RectEMU` · `app/src/main/java/com/starpiece/docunote/domain/layout/model/ElementTransform.kt:ElementTransform` |
 | `ElementPagePlacement` (배치 경계의 페이지 사각형 평행 이동 산식) | Layout ([LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) §19) | `app/src/main/java/com/starpiece/docunote/domain/layout/ElementPagePlacement.kt:ElementPagePlacement` |
 | `LineInkExtent` (선 잉크 돌출량 산식) | Shape ([Shape Spec](/Specs/shape/docunote-shape-spec) §2.8) | `app/src/main/java/com/starpiece/docunote/domain/shape/model/LineInkExtent.kt:LineInkExtent` |
+| `FormulaDisplay` / `FormulaLayout` / `FormulaDigests` (수식 조각의 필드 · 유효 판정) · `FormulaTypesetter` / `FormulaFontIdentity` (결과 채움의 조판 포트 · 폰트 정체) | 수식 ([수식 Spec](/Specs/formula/docunote-formula-spec) §2.1) | `app/src/main/java/com/starpiece/docunote/domain/formula/FormulaLayout.kt:FormulaLayout` · `app/src/main/java/com/starpiece/docunote/domain/formula/FormulaTypesetter.kt:FormulaTypesetter` · `app/src/main/java/com/starpiece/docunote/domain/formula/FormulaFontIdentity.kt:FormulaFontIdentity` |
 
-`RectPx` / `PointPx` (§3.13.4 / §3.13.5) 는 본 문서가 정의 정본이나 `domain/document` 코드가 import 하지 않으므로 Outbound 가 아니다. `PositionCalculator` / `TransformState` 도 import 0 건이며, `PositionCalculator` 의 규정은 [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec), `TransformState` 의 규정은 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §8.6·§20 소관이다.
+`RectPx` / `PointPx` (§3.13.4 / §3.13.5) 는 본 문서가 정의 정본이나 `domain/document` 코드가 import 하지 않으므로 Outbound 가 아니다. `TransformState` 도 import 0 건이며, 위치 합성 함수의 규정은 [Overview](/Overview) §5.2 · [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §8.5.1, `TransformState` 의 규정은 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §8.6·§20 소관이다.
 
 `domain/model`(`FontSizePresets`) 과 `domain/exception` 계열도 import 되나, [Overview](/Overview) §4.2 모듈 지도가 두 패키지를 본 모듈(Document Model)에 배정하므로 Outbound 가 아니다. `Logger` 등 로깅 추상에 대한 의존은 없다 (`domain/document` 는 로깅을 호출하지 않는다).
 
@@ -1230,10 +1306,78 @@ I-FP2 / I-FP4 는 코드 ID 문자열 없음 — 절차는 [layout-engine Spec �
 | flowRange | EphemeralPage 가 부모 PermanentPage 의 `flow.paragraphs` 안에서 가리키는 char-level 범위(§3.6) — 표시 경계의 정본이 아니라 cold·로드 경로에서 재-layout 으로 대체되는 파생 힌트다 ([ADR-0038](/Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅)) | `app/src/main/java/com/starpiece/docunote/domain/document/model/FlowRange.kt:FlowRange` |
 | 실효 치수 (effective page size) | `PageSettings.pageSize` 가 보유하는 페이지의 실제 너비·높이(§3.10) — 가로 page 는 `widthEmu > heightEmu` 로 저장되며 방향을 담는 별도 필드가 없다. 방향은 `PageSize.isWide` 파생이고 정사각은 wide 가 아니다 | `app/src/main/java/com/starpiece/docunote/domain/document/model/PageSettings.kt:PageSize` |
 | carrier Run | 빈 문단의 문자 서식을 운반하는 빈 `text` Run(§3.8 · §5.7 I-R1) — 문단당 최대 1개, 시드·정리 절차는 [editor Spec §20](/Specs/editor/docunote-editor-spec) 소유 | `app/src/main/java/com/starpiece/docunote/domain/document/model/Run.kt:Run` |
-| invariant ID 체계 | `I-{접두}{번호}` 형식의 모델 불변식 식별자(§5) — 접두는 소속 클래스를 가리키며(`I-D` Document / `I-P` Page 공통 / `I-PP` PermanentPage / `I-EP` EphemeralPage / `I-TF` TextFlow / `I-PA` Paragraph / `I-R` Run / `I-PE` PageElement / `I-FP` Promotion), 문서 이력 전체에서 전역 유일하다(§0) | `app/src/main/java/com/starpiece/docunote/domain/document/exception/DomainInvariantViolation.kt:DomainInvariantViolation` |
+| 수식 Run | `formula` 가 있는 Run — `text` 는 U+FFFC 1 자, 문단 텍스트 안 원자 하나(§3.8 · I-R3). 수식인지는 `formula` 필드만으로 정한다 | `app/src/main/java/com/starpiece/docunote/domain/document/model/Run.kt:Run` |
+| 블록 수식 문단 | 표시 형식이 블록인 수식 Run 하나만 담은 단락(§3.7 · I-PA4 — 빈 carrier 도 두지 않는다). 텍스트 흐름 안 독립 줄의 수식이며 편집 규칙은 [editor Spec](/Specs/editor/docunote-editor-spec) §36 소유 | `app/src/main/java/com/starpiece/docunote/domain/document/model/Paragraph.kt:isBlockFormula` |
+| invariant ID 체계 | `I-{접두}{번호}` 형식의 모델 불변식 식별자(§5) — 접두는 소속 클래스를 가리키며(`I-D` Document / `I-P` Page 공통 / `I-PP` PermanentPage / `I-EP` EphemeralPage / `I-TF` TextFlow / `I-PA` Paragraph / `I-R` Run / `I-PE` PageElement / `I-FP` Promotion / `I-BK` 원본 키 / `I-SP` 획 점 / `I-LOD` LOD), 문서 이력 전체에서 전역 유일하다(§0) | `app/src/main/java/com/starpiece/docunote/domain/document/exception/DomainInvariantViolation.kt:DomainInvariantViolation` |
 | 겹침 층 (stacking tier) | overlay element 의 합성 1차 키가 되는 두 층(§3.9) — 도형·이미지 층(`zOrder` 0)이 아래, 손글씨 층(`zOrder` 1)이 위다. 층은 element 종류가 정하고, 같은 층 안의 앞뒤는 `overlays` 리스트 순서가 정한다. 이 두 키로 정렬한 아래 → 위 순서를 **합성 순서**라 하며(`inCompositionOrder`), 텍스트는 overlay 블록 아래에 그려지므로 페이지 전체 겹침은 텍스트 < 도형·이미지 < 손글씨다 | `app/src/main/java/com/starpiece/docunote/domain/document/model/StackingTier.kt:StackingTier` |
 | 잉크 경계 (ink bounds) | 표시 rect 를 도형 외곽선 · 이미지 테두리의 선 잉크가 그 밖으로 나가는 축 방향 최대 돌출량(보수적 상한)만큼 사방으로 넓힌 사각형(Page-local EMU, §3.9) — 도형·이미지를 페이지 안에 두는 배치 판정의 입력이다(I-P6). 손글씨는 `bounds` 그대로 | `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:inkBoundsEmu` |
+| 머리 (head) | 획 · 이미지 element 가 문서 값으로 직접 가진 필드 — id · bounds · 겹침 층 · 종류별 속성 · 원본 키 · LOD(§3.9.1 · §3.9.3). 원본은 머리에 없다 | `app/src/main/java/com/starpiece/docunote/domain/document/model/StrokeElement.kt:StrokeElement` |
+| 원본 (body) | 획의 점 목록(`StrokeBody`) · 이미지의 원본 바이트(`MediaBody`) — 머리 밖, 본문 저장소가 원본 키로 쥔다(§12.2) | `app/src/main/java/com/starpiece/docunote/domain/document/body/Body.kt:Body` |
+| 원본 키 (body key) | 원본 하나를 가리키는 키 — 같음은 인스턴스 정체성이고 `raw`(항목 이름 · 로그용)는 같음의 근거가 아니다(§12.1, I-BK3) | `app/src/main/java/com/starpiece/docunote/domain/document/body/BodyKey.kt:BodyKey` |
+| 본문 저장소 (body store) | 원본 키 → 원본을 쥐는 문서 하나(한 열기)의 저장소 — 키를 약하게 쥐고(I-BK4), 문서 값과 열기마다 한 쌍이다(§12.4) | `app/src/main/java/com/starpiece/docunote/domain/document/body/BodyLookup.kt:BodyStore` |
+| 고정 전환 (pin transition) | 문서 값을 바꾸지 않고 원본의 고정 ↔ 상주 구분이 바뀌는 일 — 저장의 끌어올림 · 재결선. 본문 저장소가 그 횟수를 `pinTransitions` 로 내고 상주 계획은 그 변화에 다시 계획한다(§12.4) | `app/src/main/java/com/starpiece/docunote/domain/document/body/BodyLookup.kt:BodyResidency` |
+| 상주 세대 (residency generation) | 본문 저장소의 고정 · 상주 맵이 고정 전환(끌어올림 · 재결선) 밖에서 바뀌었을 수 있는 호출의 횟수 — 적재 · 하나 이상 내린 축출 · 고정 · 상주를 고정으로 옮긴 끌어올림이 올리고 읽기는 올리지 않는다. 상주 계획은 이 값이 자기 동작으로 기대한 값과 같을 때만 앞 계획의 페이지 기억을 다시 쓴다(§12.4) | `app/src/main/java/com/starpiece/docunote/domain/document/body/BodyLookup.kt:BodyResidency` |
+| LOD (level of detail) | 원본에서 만든 저용량 상세판 — 획은 솎은 정수 상대 점 · 필압 단계, 이미지는 긴 변을 줄여 인코딩한 이미지 또는 디코드 불가 표지. 원본이 메모리에 없을 때(이미지는 원본 비트맵이 준비되기 전에도) 화면이 쓴다(§12.3). 횡단 용어 — [Overview](/Overview) §5 | `app/src/main/java/com/starpiece/docunote/domain/document/body/LodFactory.kt:LodFactory` |
 | 표시 rect (display bounds) | element 가 화면에 실제로 보이는 축 정렬 외접 사각형(Page-local EMU, §3.9) — `bounds` 네 꼭짓점에 `transform` 을 적용한 점들의 외접 사각형이며, 변환이 없는 `StrokeElement` 에서는 `bounds` 와 같다. `bounds`(변환 이전 기준 사각형)와 다른 좌표 사실이므로 사용자가 보는 위치가 필요한 소비자는 이 값을 읽는다 | `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:displayBoundsEmu` |
+
+---
+
+## 12. 원본 키 · 원본 · LOD [계약]
+
+획 · 이미지 element 의 원본(획 점 목록 · 이미지 원본 바이트)은 element 밖에 두고, element 는 원본 키와 LOD 를 갖는다(§3.9.1 · §3.9.3, [ADR-0215](/Decisions/ADR-0215-문서원본의문서값밖보유와페이지단위컨테이너형식30)). 원본 키 · 원본 · LOD · 본문 저장소 포트 · 메모리 저장소는 `domain/document/body` 에 있고 Android 비의존이다. 열린 3.0 파일의 원본을 필요할 때 읽는 세션 저장소는 Data 의 구현이다([Storage Spec](/Specs/storage/docunote-storage-spec) §13). 무엇을 언제 메모리에 둘지는 소비자가 정한다 — 편집 화면은 진입 때 전 원본을 읽어 검증만 하고, 메모리에 둘 원본은 편집 세션의 원본 상주 관리자가 상주 계획(§12.5)으로 정한다([Editor Spec](/Specs/editor/docunote-editor-spec) §33).
+
+### 12.1 원본 키 [계약]
+
+- `BodyKey`(sealed) · `StrokeBodyKey` · `MediaBodyKey` — 원본 하나를 가리키는 키. `equals` · `hashCode` 를 재정의하지 않는다 — 같음은 인스턴스 정체성이다(I-BK3). `raw` 는 `.dnote` 항목 이름 · 로그용이며 같음의 근거가 아니다.
+- 발급은 `BodyKeys` 한 곳이다(생성자는 모듈 밖에서 부를 수 없다): `newStroke()` — `raw` = `stroke-{UUID}`(wire 에 실리지 않는다), `newMedia(format: MediaFormat)` — `raw` = `media/img-{UUID}.{ext}`(확장자는 `format.extension` — 형식별 값 표는 [.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) §7.2. 이름 규칙의 정의는 `domain/document/format` 의 `DnoteMedia`, 형식 집합은 `MediaFormat` — [.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) §7, [ADR-0270](/Decisions/ADR-0270-삽입이미지의원본형식은PNGJPEGWebP로닫고바이트로판별하며그밖형식은다시부호화한다)), `interner()` — 컨테이너를 한 번 읽는 동안 같은 `raw` 를 한 인스턴스로 모으는 읽기 지역 표(I-BK2 — 이미지는 `media(raw)`, 3.0 의 획은 `stroke(raw)`). 표를 읽기 사이에 공유하지 않는다 — 다른 열기의 원본이 같은 키로 묶인다. 표는 중복을 막지 않는다 — 3.0 에서 두 획이 같은 `raw` 를 가지면 손상으로 거부하는 것은 reader 다(앱은 획 키를 공유하지 않는다).
+- 원본이 바뀌면 새 키다(I-BK1) — 편집은 원본을 고치지 않고 새 원본 · 새 키를 만든다.
+
+- 문서의 원본 키 집합 `Document.bodyKeys()` — 모든 페이지 overlay 의 획 · 이미지 원본 키(인스턴스 정체성 기준, 같은 키는 한 번). 페이지 하나 몫은 `Page.bodyKeys()` 이고 문서 집합은 페이지마다 그것을 모은다 — 종류 분기는 `Page.bodyKeys()` 한 곳이며 포괄 갈래가 없다. 열기의 키 등록 · 편집 화면 진입 검증 · 원본 상주 계획 · 저장 전 끌어올림 · Import 선검증이 쓴다.
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/document/body/BodyKey.kt:BodyKey` · `app/src/main/java/com/starpiece/docunote/domain/document/body/BodyKey.kt:BodyKeys` · `app/src/main/java/com/starpiece/docunote/domain/document/body/BodyKey.kt:BodyKeyInterner` · `app/src/main/java/com/starpiece/docunote/domain/document/body/DocumentBodyKeys.kt:bodyKeys`
+
+### 12.2 원본 · 점 열 [계약]
+
+- `StrokeBody(points)` — 획 원본. 점은 그 획 element 의 원점(`bounds` 좌상단 — `StrokeElement.originOf`) 기준 상대 EMU 다. 빈 목록을 허용한다 — 점 없는 획을 실은 파일도 열리며, 렌더 · 지우개는 점이 모자란 획을 건너뛴다. `StrokeBody.fromAbsolute(points, origin)` 이 절대 → 상대 변환의 한 곳이다(점마다 `Long` 뺄셈 한 번, 넘치면 `ArithmeticException` — 호출자가 자기 문맥의 예외로 바꾼다).
+- `MediaBody(bytes)` — 이미지 원본. `bytes` 는 `MediaBytes`(원본 배열을 내보내지 않는 래퍼 — [Image Spec](/Specs/image/docunote-image-spec) §13).
+- `StrokePointSource` — 그릴 점 열(`size` · `xEmu(i)` · `yEmu(i)` · `pressure(i)`). `xEmu` · `yEmu` 는 page-local 절대 EMU 이고, 원점 덧셈은 점 열 안에서 `Long` 으로 끝난다(I-SP1). 만드는 곳은 `StrokePoints` 한 곳이다: `of(body, origin)`(원본) · `of(lod, origin)`(LOD) · `ofAbsolute(points)`(진행 중 획 — 절대 점 그대로). 경로 생성 · 지우개 · 직렬화(상대 → 절대)가 같은 점 열을 쓴다.
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/document/body/Body.kt:StrokeBody` · `app/src/main/java/com/starpiece/docunote/domain/document/body/Body.kt:MediaBody` · `app/src/main/java/com/starpiece/docunote/domain/document/body/StrokePointSource.kt:StrokePointSource` · `app/src/main/java/com/starpiece/docunote/domain/document/body/StrokePointSource.kt:StrokePoints`
+
+### 12.3 LOD [계약]
+
+- **획 LOD** `StrokeLod` — `LodFactory.strokeLod(body)` 가 만든다. Ramer–Douglas–Peucker 점 솎기(두 끝점 보존, 허용 오차 `LodFactory.STROKE_TOLERANCE_EMU` — 값과 선정 근거는 그 상수의 KDoc, 가장 먼 점이 같으면 앞 점, 거리 비교는 나눗셈 없이 `cross² ≤ tol² × len²`) 뒤 남은 점의 상대 좌표를 `Int` 로, 필압을 `LodFactory.PRESSURE_STEPS` 단계(`round(clamp(p, 0, 1) × PRESSURE_STEPS)`)로 담는다. 산술은 정수 · IEEE 기본 연산(`+` · `−` · `×`) · 비교 · 반올림뿐이고 나눗셈 · 제곱근 · 초월 함수를 쓰지 않아 같은 원본 → 같은 LOD 다(I-LOD1). 상대 좌표가 `Int` 를 넘는 점이 있으면 `IllegalArgumentException` — 잘라서 모양을 바꾸지 않는다(`.dnote` 읽기는 이를 손상 문서로 거부한다 — [Storage Spec](/Specs/storage/docunote-storage-spec)). 빈 원본 → 빈 LOD.
+- **이미지 LOD** `ImageLod` — `Encoded(bytes, widthPx, heightPx)`(긴 변 `ImageLod.MAX_DIMENSION` 이하로 줄여 인코딩한 이미지 — 값과 근거는 그 상수의 KDoc) 또는 `Undecodable`(원본을 디코드할 수 없음 — 화면은 원본 디코드 실패와 같은 대체 표시를 그리고, 문서는 그대로 열린다). 만드는 포트는 `ImageLodEncoder.encode(body)` 이고 구현(디코드 · 축소 · 인코딩)은 Presentation 이 소유한다([Image Spec](/Specs/image/docunote-image-spec)) — 기기 코덱에 따라 바이트가 다를 수 있다.
+- **생성 시점** — 원본이 생기는 순간이다: 획 확정(`StrokeElement.create`), 이미지 고름(배치 준비), `.dnote` 2.x 읽기([ADR-0220](/Decisions/ADR-0220-LOD는원본이생기는순간만든다)). `.dnote` 3.0 은 LOD 를 파일에 담으므로 읽기가 그 LOD 를 그대로 단다. 그래서 element 의 `lod` 는 언제나 채워진 값이고 기본값이 없다.
+- **쓰임** — 원본이 메모리에 없을 때 화면 렌더와 지우개 판정이 쓴다. 이미지는 원본이 메모리에 있어도 화면의 원본 비트맵이 그리기 밖에서 준비되기 전에는 화면 렌더가 LOD 를 쓴다([ADR-0247](/Decisions/ADR-0247-편집화면원본이미지비트맵은그리기밖에서디코드하고준비전에는LOD를그린다)). PDF · 썸네일은 원본으로만 그린다([ADR-0217](/Decisions/ADR-0217-원본상주범위와LOD표시) — 매체별 처분은 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §26).
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/document/body/StrokeLod.kt:StrokeLod` · `app/src/main/java/com/starpiece/docunote/domain/document/body/LodFactory.kt:LodFactory` · `app/src/main/java/com/starpiece/docunote/domain/document/body/ImageLod.kt:ImageLod` · `app/src/main/java/com/starpiece/docunote/domain/document/body/ImageLodEncoder.kt:ImageLodEncoder`
+
+### 12.4 원본 조회 · 고정 · 본문 저장소 [계약]
+
+- `BodyLookup` — 읽는 쪽 포트. `peek(key)` 는 원본이 지금 메모리에 있으면 돌려주고 없으면 `null`(IO 없음 — 렌더 프레임에서 불러도 된다), `suspend require(key)` 는 원본을 돌려주며(메모리에 없으면 읽어 오되 남기지 않는다 — I-BK5) 얻을 수 없으면 `BodyUnavailableException`.
+- `BodyPinning` — 고정하는 쪽 포트. `pin(key, body)` 는 원본을 고정하고, 이미 다른 원본 인스턴스로 고정된 키면 `IllegalStateException`, 같은 인스턴스로 다시 고정하면 고정 상태는 그대로다(I-BK1 — 상주 세대는 이 호출도 센다, 아래 `BodyResidency`).
+- `BodyResidency` — 올리고 내리는 쪽 포트(원본 상주 관리 · 열기 검증). `suspend load(keys)` 는 키들의 원본을 읽어 검증한다 — 상주 저장소(편집 세션)는 메모리에 올려 두고, 단발 연산 저장소는 검증만 하고 남기지 않으며, 메모리에만 있는 저장소는 원본이 있는지만 확인한다. `suspend verify(keys)` 는 어느 저장소든 읽어 검증만 하고 남기지 않는다(메모리에 있는 원본은 읽지 않고 통과). 둘 다 얻을 수 없는 원본이 있으면 `BodyUnavailableException`. `evictExcept(keep): Int` 는 올려 둔 원본 가운데 `keep` 밖을 내리고 내린 수를 돌려준다 — 고정 원본은 건드리지 않는다(내린 원본은 다시 읽을 수 있지만 고정 원본은 읽을 곳이 없다). `weightOf(key)` 는 원본을 읽지 않고 아는 메모리 무게 추정과 고정 여부 `BodyWeight(bytes, pinned)` 를(모르는 키는 `BodyWeight.NONE`), `pinnedBytes()` 는 지금 고정된 원본 전체의 무게 합을 돌려준다 — 둘 다 IO 없음. 메모리에 있는 원본의 무게는 `Body.memoryWeight()`(획 점 수 × `StrokeBody.MEMORY_BYTES_PER_POINT`, 이미지 원본 바이트 수) 한 곳이다. `pinTransitions: StateFlow<Long>` 은 문서 값을 바꾸지 않고 원본의 고정 ↔ 상주 구분이 바뀐 횟수다 — 저장의 끌어올림(`pinRetainedOutside`)이 실제로 옮긴 원본이 있을 때와 재결선(`rebindTo`)이 올리고, `load` · `evictExcept`(계획 자신의 동작) · `pin` 은 올리지 않는다(편집이 고정한 원본은 그 키가 문서에 들어오는 변경 — 획 확정 · 이미지 배치 — 이 계획에 넣는다. 배치 전 대기 중인 이미지의 고정은 그 변경까지 계획에 반영되지 않는다). 상주 계획은 이 값이 바뀌면 다시 계획한다([ADR-0231](/Decisions/ADR-0231-상주재계획계기는원본구성변화와저장소의고정전환신호다)). 그런 전환이 없는 저장소(메모리 저장소 · 해제된 세션의 대체 저장소)는 추상 멤버를 빠짐없이 구현해 언제나 0 인 `BodyResidency.NO_PIN_TRANSITIONS` 를 낸다. `residencyGeneration(): Long` 은 끌어올림 · 재결선 밖에서 고정 · 상주 맵이 바뀌었을 수 있는 호출의 횟수다 — `load` 는 호출마다(남긴 것이 없어도 · 실패해도), `evictExcept` 는 하나 이상 내렸을 때, `pin` 은 호출마다, 끌어올림은 상주 원본을 고정으로 옮겼을 때 1 씩 올리고, 읽기(`peek` · `require` · `verify` · 출처 조회 · 무게)와 재결선은 올리지 않는다. 상주 계획은 자기 `load` 호출 수와 `evictExcept` 반환값으로 자기 몫을 세어, 이 값이 기대값과 같을 때만 앞 계획의 페이지 기억을 다시 쓴다([ADR-0232](/Decisions/ADR-0232-상주계획은지연계획과저장소세대로검증하는페이지기억을쓴다)). 맵이 없는 저장소(해제된 세션의 대체 저장소)는 언제나 0 이다.
+- `BodyOrigins` — 쓰는 쪽 포트(저장 · 복구 기록). `originOf(key)` 는 원본이 메모리에 있으면 `BodyOrigin.InMemory(원본)`, 컨테이너에만 있으면 `BodyOrigin.Stored(EncodedBody)` — 옛 컨테이너의 부호 바이트를 해석 없이 옮겨 쓸 수 있는 형태(부호 판 · 길이 · CRC-32 · `writeTo(out)`)다. `suspend pinRetainedOutside(kept)` 는 컨테이너 출처 키 가운데 `kept` 밖이지만 아직 누가 쥔 키의 원본을 메모리에 고정한다(끌어올림 — 파일을 교체하면 다시 읽을 곳이 없어진다). `rebindTo(path, saved)` 는 `saved` 를 `path` 에 썼으니 이후 읽기는 그 파일이라고 알린다(재결선). 쓰기는 이 포트만 보고 구현 형으로 하향 변환하지 않는다.
+- `BodyStore` = `BodyLookup` + `BodyPinning` + `BodyResidency` + `BodyOrigins` + `AutoCloseable` — 한 열기(편집 세션 또는 Library 단발 연산)의 저장소 **보유** 하나. 닫는 책임은 받은 쪽에 있다. `share()` 는 같은 저장소의 보유를 하나 더 만든다 — 모든 보유가 닫혀야 저장소가 컨테이너를 놓는다. 닫힌 보유는 컨테이너를 더 읽지 않는다(컨테이너를 읽어야 하는 `require` · `load` · `verify` · `originOf` 는 `BodyUnavailableException`, `share` 는 IllegalStateException — 메모리에 있는 원본은 여전히 `peek` 된다). 키는 그 키를 만든 저장소에서만 찾을 수 있으므로 문서 값과 저장소는 한 쌍으로만 쓴다(열기 결과 `OpenedDocument(document, bodies)` — [Storage Spec](/Specs/storage/docunote-storage-spec)).
+- `MemoryBodyStore` — 모든 원본을 고정하는 저장소. 맵은 `WeakHashMap`(키 비교는 인스턴스 정체성, 키는 약하게) 이고 읽기 · 쓰기를 한 잠금 안에서 한다. 원본의 수명은 키 인스턴스의 도달성이다 — 문서 값 · Undo/redo 스냅샷 · 진행 중 저장이 키를 모두 놓으면 GC 가 키를 거두고, 그 뒤 저장소를 처음 읽거나 쓸 때 항목이 정리되어 원본도 풀린다(I-BK4, [ADR-0218](/Decisions/ADR-0218-Undo이력원본의메모리보유와Undo깊이상한)). 보유를 나누지 않는다 — `share` 는 자기 자신이고 `close` · `pinRetainedOutside` · `rebindTo` 는 아무것도 하지 않으며, `originOf` 는 언제나 `InMemory`(없으면 `BodyUnavailableException`)다. 모든 원본이 고정이라 `evictExcept` 는 내릴 것이 없고, `verify` 는 `load` 와 같은 확인을 하되 상주 세대를 올리지 않으며, `weightOf` 는 메모리 무게 · `pinned = true` 다.
+- 원본 조회는 모델 · 렌더러에 주입하지 않는다 — 렌더 매체 문맥과 호출 인자가 운반한다([ADR-0221](/Decisions/ADR-0221-원본조회는렌더매체문맥이운반한다)).
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/document/body/BodyLookup.kt:BodyLookup` · `app/src/main/java/com/starpiece/docunote/domain/document/body/BodyLookup.kt:BodyPinning` · `app/src/main/java/com/starpiece/docunote/domain/document/body/BodyLookup.kt:BodyResidency` · `app/src/main/java/com/starpiece/docunote/domain/document/body/BodyLookup.kt:BodyStore` · `app/src/main/java/com/starpiece/docunote/domain/document/body/BodyOrigins.kt:BodyOrigins` · `app/src/main/java/com/starpiece/docunote/domain/document/body/BodyOrigins.kt:BodyOrigin` · `app/src/main/java/com/starpiece/docunote/domain/document/body/BodyOrigins.kt:EncodedBody` · `app/src/main/java/com/starpiece/docunote/domain/document/body/BodyLookup.kt:BodyUnavailableException` · `app/src/main/java/com/starpiece/docunote/domain/document/body/MemoryBodyStore.kt:MemoryBodyStore`
+
+### 12.5 상주 계획 [계약]
+
+`ResidencyPlanner.plan(pages, visible, budgetBytes, pinnedTotal, weightOf): ResidencyPlan` 은 원본을 메모리에 둘 페이지 집합을 정하는 순수 함수다(편집 세션의 실행 규칙은 [Editor Spec](/Specs/editor/docunote-editor-spec) §33, [ADR-0217](/Decisions/ADR-0217-원본상주범위와LOD표시) · [ADR-0232](/Decisions/ADR-0232-상주계획은지연계획과저장소세대로검증하는페이지기억을쓴다)). 입력은 페이지 순서 · 보이는 페이지 · 예산 · 저장소에 고정된 원본 전체의 무게(`pinnedTotal` — 여러 페이지에 배치된 같은 원본도 한 번) · 페이지의 원본 무게를 묻는 함수(`weightOf: (PageId) -> PageWeight(pageId, evictableBytes, pinnedBytes)`)다. 결과 `ResidencyPlan(keep, pinnedElsewhere)` 는 남길 페이지와 예산에서 먼저 뺀 보이지 않는 곳의 고정 무게다.
+
+- 보이는 페이지는 무게와 무관하게 언제나 넣는다.
+- 보이지 않는 곳의 고정 = max(0, `pinnedTotal` − 보이는 페이지들의 `pinnedBytes` 합), 남은 예산 = max(0, 예산 − 그 값) — 고정 원본은 내릴 수 없으므로 넘친 채 둔다. 안쪽 하한은 고정 원본 하나가 보이는 페이지 둘 이상에 걸려도 남은 예산이 예산을 넘지 않게 한다.
+- `weightOf` 는 보이는 페이지와 거리순으로 방문한 페이지에만, 페이지마다 한 번 불린다 — 무게 조회는 문서의 원본 키 수가 아니라 예산 창에 묶인다(방문 순서를 정하는 정렬은 페이지 수에 비례한다).
+- 보이지 않는 페이지를 가장 가까운 보이는 페이지까지의 순번 거리순으로, 같은 거리면 순번이 큰 쪽 먼저 본다. `evictableBytes` 가 남은 예산 이하면 넣고 차감하고, 넘으면 거기서 멈춘다 — 결과는 언제나 "거리 d 이하 전부" 꼴의 창 하나다.
+- 보이는 페이지가 `pages` 와 겹치지 않으면 빈 집합이다 — 호출자는 이때 아무것도 내리지 않는다.
+- 돌려준 집합의 순회 순서는 보이는 페이지(`pages` 순서) → 넣은 순서(거리순)다.
+- 배율은 입력이 아니다.
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/document/body/ResidencyPlanner.kt:ResidencyPlanner` · `app/src/main/java/com/starpiece/docunote/domain/document/body/ResidencyPlanner.kt:PageWeight` · `app/src/main/java/com/starpiece/docunote/domain/document/body/ResidencyPlanner.kt:ResidencyPlan` · `app/src/test/java/com/starpiece/docunote/domain/document/body/ResidencyPlannerTest.kt`
 
 ---
 

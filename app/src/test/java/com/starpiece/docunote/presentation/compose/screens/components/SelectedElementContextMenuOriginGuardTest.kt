@@ -43,7 +43,6 @@ import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.layout.PageFlowAxis
-import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
@@ -51,7 +50,7 @@ import com.starpiece.docunote.domain.shape.ShapeEngine
 import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
-import com.starpiece.docunote.presentation.compose.screens.EditorCanvas
+import com.starpiece.docunote.presentation.compose.screens.TestEditorCanvas
 import com.starpiece.docunote.presentation.compose.screens.EditorCanvasTestTags
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
@@ -156,7 +155,7 @@ import kotlinx.coroutines.Dispatchers
  *
  * L1-b/L1-c 의 절대 리터럴(130 / 1020)이 실측과 어긋나면, 위 하네스 구성 상수(캔버스 rect 4 변)
  * 에서 재유도만 허용하고 프로덕션 배치 산식(`AnchorPositionProvider`)에서 역산한 값으로 대체하지
- * 않는다(replica 전락 차단 — Planning §4.7.1 사후 조정 규율).
+ * 않는다(replica 전락 차단).
  *
  * @see EditorInsetSingleCountGuardTest 캔버스 rect 4 변의 실값 봉인 (본 클래스가 상수로 인용)
  * @see SelectedElementContextMenuPopupPlumbingProbeTest 측정 경로(B) 단독 채택의 근거 — plumbing 규약 가드
@@ -179,30 +178,18 @@ class SelectedElementContextMenuOriginGuardTest : BaseTest() {
         val document = Document.createEmpty()
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val pipeline = NoOpRenderingPipeline()
-        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
-
         composeTestRule.setContent {
             Box(
                 Modifier
                     .offset(x = BASE_START_DP, y = BASE_TOP_DP)
                     .requiredSize(width = CANVAS_WIDTH_DP, height = CANVAS_HEIGHT_DP)
             ) {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = document,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = pipeline,
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    positionCalculator = positionCalculator,
-                    handwritingViewModel = null,
-                    cursor = null,
-                    editorViewModel = null,
-                    layoutEngine = null,
-                    shapeViewModel = null,
-                    imageViewModel = null,
-                    elementControllers = null,
-                    shapeRenderer = null,
-                    imageRenderer = null,
                     modifier = Modifier.fillMaxSize()
                 )
             }
@@ -258,31 +245,21 @@ class SelectedElementContextMenuOriginGuardTest : BaseTest() {
         val request = ContextMenuRequest(elementId = shape.id)
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val pipeline = NoOpRenderingPipeline()
-        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
-
         composeTestRule.setContent {
             Box(
                 Modifier
                     .offset(x = offsetStart, y = offsetTop)
                     .requiredSize(width = CANVAS_WIDTH_DP, height = CANVAS_HEIGHT_DP)
             ) {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = document,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = pipeline,
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    positionCalculator = positionCalculator,
-                    handwritingViewModel = null,
-                    cursor = null,
                     editorViewModel = editorViewModel,
-                    layoutEngine = null,
                     shapeViewModel = shapeViewModel,
-                    imageViewModel = null,
-                    elementControllers = null,
                     selectedElementContextMenuRequest = request,
-                    shapeRenderer = null,
-                    imageRenderer = null,
                     modifier = Modifier.fillMaxSize()
                 )
             }
@@ -507,31 +484,21 @@ class SelectedElementContextMenuOriginGuardTest : BaseTest() {
         val request = ContextMenuRequest(elementId = requestElementId)
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val pipeline = NoOpRenderingPipeline()
-        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
-
         composeTestRule.setContent {
             Box(
                 Modifier
                     .offset(x = offsetStartDp, y = offsetTopDp)
                     .requiredSize(width = CANVAS_WIDTH_DP, height = CANVAS_HEIGHT_DP)
             ) {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = document,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = pipeline,
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    positionCalculator = positionCalculator,
-                    handwritingViewModel = null,
-                    cursor = null,
                     editorViewModel = editorViewModel,
-                    layoutEngine = null,
                     shapeViewModel = shapeViewModel,
-                    imageViewModel = null,
-                    elementControllers = null,
                     selectedElementContextMenuRequest = request,
-                    shapeRenderer = null,
-                    imageRenderer = null,
                     modifier = Modifier.fillMaxSize()
                 )
             }

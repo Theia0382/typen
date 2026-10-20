@@ -28,7 +28,6 @@ import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.PageFlowAxis
-import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.rendering.RenderingPipeline
 import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
@@ -58,7 +57,7 @@ import org.robolectric.annotation.Config
  * 본 테스트는 그 대신 **호스팅된 실 [EditorCanvasTestTags.CONTENT_ANCHOR] 노드** (= 첫 페이지
  * content origin 에 anchored 된 Box) 의 transform-aware 화면 위치를
  * `LayoutCoordinates.localToRoot(Offset.Zero)` / `localToRoot(size)` 로 측정한다. 이 값은
- * graphicsLayer 의 scale / translation / transformOrigin pivot **그리고** padded inner Box 의
+ * graphicsLayer 의 scale / translation / pivot **그리고** padded inner Box 의
  * layout placement 까지 모두 합성된 진짜 화면 좌표다. 따라서 production 이 페이지를 화면 밖으로
  * 보내면 이 측정이 음수 마진으로 그것을 포착한다 (forward 모델이 못 잡던 결함).
  *
@@ -72,11 +71,9 @@ import org.robolectric.annotation.Config
  *
  * # DI 없이 실 EditorCanvas 호스팅이 가능한 이유
  *
- * EditorCanvas 의 ViewModel 의존(handwritingViewModel / cursor / editorViewModel / layoutEngine /
- * shapeViewModel / imageViewModel / shapeRenderer / imageRenderer)은 모두 nullable + default null
- * 이며, 각 시각 Layer / [com.starpiece.docunote.presentation.compose.screens.layers.EditorInputLayer]
- * 진입은 non-null guard 로 보호된다. 따라서 이들을 모두 null 로 두면 Koin/DI 결합 없이도 다음
- * 비-null 필수 의존만으로 실 EditorCanvas 가 호스팅된다:
+ * EditorCanvas 의 협력자(ViewModel 4종 · 레이아웃 엔진 · 도형 · 이미지 렌더러 · 원본 비트맵)는 [TestEditorCanvas]
+ * 어댑터가 [EditorCanvasTestFixtures] 로 DI 없이 실물 · 대역을 만들어 채운다(커서는 첫 문단 시작). 테스트는 다음
+ * 의존만 직접 준다:
  *
  * - [ViewportManagerImpl] — `viewportCalculator` 와 `inputCoordinateResolver` 를 **동시 구현**
  *   (단일 인스턴스가 두 인터페이스를 충족). computeCumulativeContentWidthPx / getPageViewports /
@@ -84,12 +81,10 @@ import org.robolectric.annotation.Config
  * - no-op [RenderingPipeline] — 페이지 본문 draw 경로는 가로/세로 위치에 무관 (X/Y agnostic)
  *   하므로, 실제 glyph draw 없이도 배치 토폴로지 (graphicsLayer scale/translation/pivot) 는 100%
  *   실 프로덕션 코드로 구동된다. 따라서 본 테스트의 페이지 위치 단언은 충실하다.
- * - relaxed mock [PositionCalculator] — cursor/layoutEngine 이 null 이라 CursorLayer 진입 0,
- *   handwritingViewModel 이 null 이라 InkPreviewLayer 진입 0 → 호출되지 않음(구조 인자로만 전달).
  *
  * # 측정 기준점 (CONTENT_ANCHOR = 첫 페이지 content origin)
  *
- * CONTENT_ANCHOR 노드는 graphicsLayer 안에서 `.offset(visibleW, visibleH)` 로 padded inner Box
+ * CONTENT_ANCHOR 노드는 변환 layer 안에서 content origin 배치(여백 = viewport ÷ 최소 배율)로 padded inner Box
  * 의 content origin 위치에 놓이고 `.size(cumulativeW, cumulativeH)` 로 content 영역 크기를
  * 가진다. 즉 그 노드의 root top-left = 첫 페이지 (content (0,0)) 의 화면 위치, bottom-right =
  * (content (cumW, cumH)) 의 화면 위치다. `localToRoot` 가 graphicsLayer transform 까지 합성하므로
@@ -122,8 +117,6 @@ class EditorCanvasRealHostingPlacementTest : BaseTest() {
         val document = buildSinglePagePortraitA4Document()
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val pipeline = NoOpRenderingPipeline()
-        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
-
         val viewportWidth = 2000
         val viewportHeight = 1400
 
@@ -131,7 +124,6 @@ class EditorCanvasRealHostingPlacementTest : BaseTest() {
             document = document,
             viewportManager = viewportManager,
             pipeline = pipeline,
-            positionCalculator = positionCalculator,
             viewportWidth = viewportWidth,
             viewportHeight = viewportHeight
         )
@@ -193,7 +185,6 @@ class EditorCanvasRealHostingPlacementTest : BaseTest() {
         document: Document,
         viewportManager: ViewportManagerImpl,
         pipeline: RenderingPipeline,
-        positionCalculator: PositionCalculator,
         viewportWidth: Int,
         viewportHeight: Int
     ): RealPagePlacement {
@@ -207,22 +198,12 @@ class EditorCanvasRealHostingPlacementTest : BaseTest() {
                     height = with(density) { viewportHeight.toDp() }
                 )
             ) {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = document,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = pipeline,
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    positionCalculator = positionCalculator,
-                    handwritingViewModel = null,
-                    cursor = null,
-                    editorViewModel = null,
-                    layoutEngine = null,
-                    shapeViewModel = null,
-                    imageViewModel = null,
-                    elementControllers = null,
-                    shapeRenderer = null,
-                    imageRenderer = null,
                     modifier = Modifier
                         .requiredSize(
                             width = with(density) { viewportWidth.toDp() },
@@ -263,7 +244,6 @@ class EditorCanvasRealHostingPlacementTest : BaseTest() {
         val document = buildSinglePagePortraitA4Document()
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val pipeline = NoOpRenderingPipeline()
-        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
         val viewportWidth = 2000
         val viewportHeight = 1400
         val hostChildPosition = AtomicReference<Offset>(Offset.Unspecified)
@@ -278,22 +258,12 @@ class EditorCanvasRealHostingPlacementTest : BaseTest() {
                     height = with(density) { viewportHeight.toDp() }
                 )
             ) {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = document,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = pipeline,
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    positionCalculator = positionCalculator,
-                    handwritingViewModel = null,
-                    cursor = null,
-                    editorViewModel = null,
-                    layoutEngine = null,
-                    shapeViewModel = null,
-                    imageViewModel = null,
-                    elementControllers = null,
-                    shapeRenderer = null,
-                    imageRenderer = null,
                     modifier = Modifier
                         .requiredSize(
                             width = with(density) { viewportWidth.toDp() },
@@ -366,7 +336,7 @@ class EditorCanvasRealHostingPlacementTest : BaseTest() {
     }
 
     // ==============================
-    // Fixture (EditorCanvasCenterWiringDiagnosticTest 와 동일 패턴)
+    // Fixture — 단일 A4 세로 페이지(빈 문단 하나)
     // ==============================
 
     private fun buildSinglePagePortraitA4Document(

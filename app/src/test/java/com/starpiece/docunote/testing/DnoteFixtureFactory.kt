@@ -16,6 +16,8 @@ import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import java.io.ByteArrayOutputStream
 import java.io.File
+import com.starpiece.docunote.serialize
+import com.starpiece.docunote.TestImageLodEncoder
 
 /**
  * .dnote ZIP 컨테이너 fixture 생성 헬퍼.
@@ -23,51 +25,23 @@ import java.io.File
  * # 책임
  *
  * - 테스트 케이스가 필요로 하는 valid / corrupt .dnote 파일(또는 byte 배열)을 단일 호출로 생성한다.
- * - DnoteFormatVersion 1.1 스펙(`manifest.json` + `document.json` + `mimetype` + 선택적 `media/`)을
- *   준수하기 위해, 실제 production [DnoteDocumentSerializer] 를 재사용한다
- *   ZIP 직렬화 경로를 새로 만들지 않는다).
+ * - valid fixture 는 production [DnoteDocumentSerializer] 를 그대로 써서 현행 .dnote 형식
+ *   ([com.starpiece.docunote.data.serializer.dnote.DnoteFormat.CURRENT_FORMAT_VERSION])으로 직렬화한다 —
+ *   fixture 전용 ZIP 직렬화 경로를 두지 않는다.
  * - 직렬화 결과의 바이트는 호출자가 자유롭게 (a) tempDir 의 파일에 쓰거나, (b) [java.net.URI] 로 노출하거나,
  *   (c) `Uri.fromFile()` 로 ACTION_VIEW intent 에 첨부하는 등 사용처에 맞춰 재사용한다.
  *
- * 본 helper 의 모델 구성 DSL 은 [Document] / [PermanentPage] / [TextFlow] / [Paragraph] /
- * [Run] 시그니처에 맞게 재작성되었습니다:
+ * 문서는 내부 빌더 DSL(DocumentBuilder → PermanentPageBuilder → TextFlowBuilder → ParagraphBuilder)로
+ * immutable [Document] / [PermanentPage] / [TextFlow] / [Paragraph] / [Run] 을 만든다.
  *
- * | DSL | legacy 구조 | 현행 구조 |
- * |-----|---------|---------|
- * | DocumentBuilder | `Document().addSection(*)` | `Document(id, pages, metadata)` immutable |
- * | SectionBuilder | (있음) — Section 자체 폐기 | **폐기** — PermanentPageBuilder + TextFlowBuilder |
- * | PermanentPageBuilder | (없음) | 신설 — flow / overlays / ephemeralPageIds |
- * | TextFlowBuilder | (없음) | 신설 — paragraphs immutable list |
- * | ParagraphBuilder | `Paragraph().addElement(Run)` | `Paragraph(id, format, runs)` immutable |
+ * # JVM 전용
  *
- * `createMinimalDnote` / `createDnoteWithText` / `createDnoteWithMultipleParagraphs` 의 외부
- * 시그니처는 변경되지 않으며, helper 호출처는 자동 흡수 영역에 속합니다.
+ * `androidx.*` 의존 없이 `File` · `ByteArrayOutputStream` 만 쓴다. [Document.createEmpty] 도
+ * [SimpleTextFormat] 만 쓰는 순수 도메인 모델이라 JVM 단위 테스트에서 그대로 부를 수 있다.
  *
- * # DnoteDocumentSerializer 호출 정책
+ * # 손상 fixture
  *
- * `DnoteDocumentSerializer.serialize(document, out, displayName)` 호출 자체는 legacy 시그니처를
- * 그대로 유지합니다. 본 production serializer 의 모델 호환은 자식 이슈 (144-B) 책임 영역
- * 으로, 본 Stage 종료 시점 production serializer 가 legacy model 의 부재로 break 되는 것은
- * **허용**됩니다 (이후 144-B 가 흡수). 본 fixture factory 는 시그니처 layer 만 로 갱신.
- *
- * # 재사용 정책 (Planning §3.3.3, YAGNI)
- *
- * - Tier 1 / Tier 2 에서 in-memory ByteArray 또는 tempDir File 두 형태 모두 사용한다.
- * - Tier 3 instrumented 에서 동일 helper 를 `app/src/androidTest/` 에서도 사용해야 하므로,
- *   본 클래스는 의도적으로 `androidx.*` Android-only 의존성을 사용하지 않는다 (`File` / `ByteArrayOutputStream`
- *   만 사용). androidTest 에서는 동일 패키지 + 동일 시그니처로 호출 가능 (단, source set 은 분리됨 —
- *   현재 Tier 1/2 영역만 src/test 에 작성하고, Tier 3 진입 시 동일 코드를 androidTest 에
- *   필요한 경우 별도 제공).
- *
- * # 주의 — Tier 3 한정 사용 시
- *
- * Robolectric 환경 외에서 [createMinimalDnote] 등을 호출하려면 Document 의 [Document.createEmpty]
- * 가 Android API (e.g., 폰트 로딩) 에 직접 의존하지 않는지 확인이 필요하다. 현재 [Document.createEmpty]
- * 는 [SimpleTextFormat] 만 사용하여 순수 도메인 모델만 생성하므로 JVM-only 환경에서도 안전하다.
- *
- * # 손상 fixture 정책 (Planning §3.2.x — 손상 케이스)
- *
- * 손상 fixture 는 [createCorruptDnote] 가 직접 ZIP 헤더 없는 byte 시퀀스 (예: random / truncated)를
+ * [createCorruptDnote] 가 ZIP 헤더 없는 byte 시퀀스 (예: random / truncated)를
  * 반환한다. ActionViewE2ETest 의 `av5_corruptDnoteActionView_*` 케이스와 동일한 패턴.
  *
  * @see DnoteDocumentSerializer
@@ -75,7 +49,7 @@ import java.io.File
  */
 object DnoteFixtureFactory {
 
-    private val serializer: DnoteDocumentSerializer by lazy { DnoteDocumentSerializer() }
+    private val serializer: DnoteDocumentSerializer by lazy { DnoteDocumentSerializer(TestImageLodEncoder) }
 
     /**
      * 최소 유효 .dnote 파일을 byte 배열로 생성한다.
@@ -84,7 +58,7 @@ object DnoteFixtureFactory {
      * ZIP 으로 직렬화. [Document.createEmpty] 시그니처 사용.
      *
      * @param displayName manifest.displayName 값. 빈 문자열 허용.
-     * @return DnoteFormatVersion 1.1 ZIP 바이트 (mimetype + manifest.json + document.json)
+     * @return 현행 .dnote 형식의 ZIP 바이트
      */
     fun createMinimalDnote(displayName: String = "Test Document"): ByteArray {
         val document = Document.createEmpty()
@@ -117,8 +91,6 @@ object DnoteFixtureFactory {
 
     /**
      * 다수의 Paragraph 를 가진 valid .dnote 파일을 byte 배열로 생성한다.
-     *
-     * EmptyState/Scroll-Perf 시나리오 fixture 다양화에 사용한다.
      *
      * 구조: PermanentPage 1 → TextFlow → Paragraph N → Run("Paragraph #...")
      *
@@ -190,13 +162,12 @@ object DnoteFixtureFactory {
      *
      * # displayName SSoT 동기화
      *
-     * 2-arg `serialize(doc, out, displayName)` 오버로드가 폐기되어 ,
-     * displayName 은 [Document.metadata]?.[DocumentMetadata.displayName] 에 사전 반영한 뒤
-     * 1-arg `serialize(doc, out)` 을 호출합니다. manifest.displayName 은 serializer 가
-     * 자동으로 metadata 에서 추출하여 영속화합니다 (직렬화 사본).
+     * serializer 는 표시명 인자를 받지 않는다 — displayName 은 [Document.metadata]?.[DocumentMetadata.displayName]
+     * 에 사전 반영한 뒤 테스트 어댑터 `serialize(doc, out)`(원본 저장소로 `TestBodies.store` 를 넘긴다)을
+     * 호출합니다. manifest.displayName 은 serializer 가 자동으로 metadata 에서 추출하여 영속화합니다 (직렬화 사본).
      */
     private fun serialize(document: Document, displayName: String): ByteArray {
-        // displayName SSoT — Document.metadata.displayName 에 반영한 뒤 1-arg serialize 호출.
+        // displayName SSoT — Document.metadata.displayName 에 반영한 뒤 표시명 인자 없는 serialize 호출.
         val previousMetadata = document.metadata
         val withDisplayName = if (previousMetadata?.displayName == displayName) {
             document
@@ -229,14 +200,13 @@ object DnoteFixtureFactory {
     /**
      * Document 빌더 — immutable list 기반.
      *
-     * legacy mutable `Document().addSection(*)` 패턴을 대체하여, 빌더 자체가 누적한 page
-     * 리스트를 [build] 시점에 한 번에 [Document] 생성자에 주입합니다.
+     * 빌더가 누적한 page 리스트를 [build] 시점에 한 번에 [Document] 생성자에 주입합니다.
      */
     private class DocumentBuilder {
         private val pages = mutableListOf<PermanentPage>()
 
         /**
-         * 신설 DSL — 단일 PermanentPage 를 누적합니다.
+         * 단일 PermanentPage 를 누적합니다.
          *
          * Permanent-scoped TextFlow 모델이므로 픽스처는 통상 1 개만 호출합니다.
          */
@@ -260,7 +230,7 @@ object DnoteFixtureFactory {
     }
 
     /**
-     * PermanentPage 빌더 — 신설.
+     * PermanentPage 빌더.
      *
      * 단일 [TextFlow] 를 owned 로 보유하며, ephemeral 자식이 없는 단순 형태만 빌드합니다
      * (테스트 fixture 영역). [TextFlow] 가 명시되지 않은 경우 빈 [TextFlow] 로 fallback.
@@ -287,7 +257,7 @@ object DnoteFixtureFactory {
     }
 
     /**
-     * TextFlow 빌더 — 신설.
+     * TextFlow 빌더.
      *
      * 다중 Paragraph 를 누적하여 immutable [TextFlow] 로 조립합니다.
      */
@@ -304,11 +274,9 @@ object DnoteFixtureFactory {
     }
 
     /**
-     * Paragraph 빌더 — 갱신 (immutable).
+     * Paragraph 빌더 — immutable.
      *
-     * legacy `Paragraph().addElement(Run)` mutable 패턴을 현재 `Paragraph(id, format, runs)`
-     * immutable 패턴으로 갱신. 누적된 Run 리스트를 [build] 시점에 한 번에 [Paragraph]
-     * 생성자에 주입합니다.
+     * 누적된 Run 리스트를 [build] 시점에 한 번에 `Paragraph(id, format, runs)` 생성자에 주입합니다.
      */
     private class ParagraphBuilder {
         private val runs = mutableListOf<Run>()
@@ -326,7 +294,7 @@ object DnoteFixtureFactory {
 
         fun build(): Paragraph {
             // 비어 있는 Paragraph 는 빈 Run 을 자동 추가하여 도메인 invariant 를 만족시킨다.
-            // (legacy 동일 정책 — Document.createEmpty 의 빈 Run 1 패턴과 일치)
+            // (Document.createEmpty 의 빈 Run 1 패턴과 일치)
             val resolvedRuns = if (runs.isEmpty()) {
                 val format = SimpleTextFormat().toTextFormat()
                 listOf(

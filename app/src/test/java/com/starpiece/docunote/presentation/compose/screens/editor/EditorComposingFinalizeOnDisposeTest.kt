@@ -10,7 +10,6 @@ import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.EditorEngine
-import com.starpiece.docunote.presentation.compose.editor.ComposingFinalizeOnDisposeEffect
 import com.starpiece.docunote.presentation.compose.util.ImeInputCoordinator
 import com.starpiece.docunote.presentation.compose.util.imeModelObserver
 import io.mockk.every
@@ -28,6 +27,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.starpiece.docunote.TestBodies
 
 /**
  * [ComposingFinalizeOnDisposeEffect] 행위 하네스 — composition 이탈 시 열린 composing Undo group
@@ -84,12 +84,11 @@ class EditorComposingFinalizeOnDisposeTest : BaseTest() {
         editorEngine = mockk(relaxed = false)
         every { editorEngine.canUndo } returns false
         every { editorEngine.canRedo } returns false
-        every { editorEngine.resolveDisplayPageId(any(), any(), any()) } returns null
         every { editorEngine.isUndoGroupActive } answers { undoGroupActive }
         every { editorEngine.beginUndoGroup() } answers { undoGroupActive = true }
         every { editorEngine.commitUndoGroup() } answers { undoGroupActive = false }
 
-        viewModel = EditorViewModel(editorEngine = editorEngine, initialDocument = Document.createEmpty())
+        viewModel = EditorViewModel(editorEngine = editorEngine, initialDocument = Document.createEmpty(), initialBodies = TestBodies.store)
     }
 
     @After

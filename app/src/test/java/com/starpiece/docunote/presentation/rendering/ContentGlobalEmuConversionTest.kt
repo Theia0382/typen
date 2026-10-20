@@ -31,18 +31,19 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import com.starpiece.docunote.testImageMedia
+import com.starpiece.docunote.testMedia
+import com.starpiece.docunote.testImage
 
 /**
- * `contentPixelToContentGlobalEMU`(inverse) + `pageLocalToContentGlobalEMU`(forward) —
+ * `screenPixelToContentGlobalEMU`(inverse) + `pageLocalToContentGlobalEMU`(forward) —
  * content-global unzoomed EMU 변환 단위 검증.
  *
  * 네 성질을 봉인한다:
- * - **연속성**: page 경계를 넘는 content pixel 이 좌표공간 전환 없이 단조 연속 EMU 를 낸다
- *   (per-page banding 이 있는 `contentPixelToPageLocalEMU` 는 경계에서 pageId 전환 + local Y
+ * - **연속성**: page 경계를 넘는 screen pixel 이 좌표공간 전환 없이 단조 연속 EMU 를 낸다
+ *   (per-page banding 이 있는 `screenPixelToPageLocalEMU` 는 경계에서 pageId 전환 + local Y
  *   리셋으로 불연속임을 대비 관측).
  * - **round-trip**: forward(`pageLocalToContentGlobalEMU`) ∘ inverse 산출점이 inverse
- *   (`contentPixelToContentGlobalEMU`) 와 동일 content-global EMU 를 복원 (cumulativeTop 대칭).
+ *   (`screenPixelToContentGlobalEMU`) 와 동일 content-global EMU 를 복원 (cumulativeTop 대칭).
  * - **clamp 미적용**: page 폭을 넘는 X 가 `pageWidthEmu` 로 절단되지 않고 raw EMU 유지
  *   (page-local 변환의 clamp 와 대비).
  * - **null 경계**: 빈 pages 만 null. 문서 위 · 아래 밖도 연속 좌표(음수 Y · 문서 높이 이상 Y)다.
@@ -58,7 +59,7 @@ class ContentGlobalEmuConversionTest : BaseTest() {
 
     private val dpi = CoordinateSystem.DEFAULT_DPI
 
-    /** scale = 1.0 → screenToContent 이 identity (pivot 항 0) — content pixel == content 좌표. */
+    /** scale = 1.0 → screenToContent 이 identity (pivot 항 0) — screen pixel == content 좌표. */
     private val identity = TransformState.IDENTITY
 
     @Before
@@ -71,11 +72,11 @@ class ContentGlobalEmuConversionTest : BaseTest() {
     // ==============================
 
     /**
-     * A4→A5 이종 두 page 경계를 넘는 두 content pixel 이 content-global EMU 에서 단조 연속.
-     * 동일 지점에서 `contentPixelToPageLocalEMU` 는 pageId 전환 + local Y 리셋(불연속)임을 대비 관측.
+     * A4→A5 이종 두 page 경계를 넘는 두 screen pixel 이 content-global EMU 에서 단조 연속.
+     * 동일 지점에서 `screenPixelToPageLocalEMU` 는 pageId 전환 + local Y 리셋(불연속)임을 대비 관측.
      */
     @Test
-    fun `contentPixelToContentGlobalEMU stays continuous across page boundary`() {
+    fun `screenPixelToContentGlobalEMU stays continuous across page boundary`() {
         val document = twoPageDocument(PageSize.A4, PageSize.A5)
         val page0HeightPx = CoordinateSystem.emuToPixel(PageSize.A4.heightEmu, dpi)
         val delta = 500f
@@ -109,7 +110,7 @@ class ContentGlobalEmuConversionTest : BaseTest() {
     /**
      * 두 번째 page (cumulativeTop > 0) strict-interior 지점: 기존 inverse 로 얻은 page-local hit 을
      * forward(`pageLocalToContentGlobalEMU`) 로 content-global 화하면 동일 pixel 의 inverse
-     * (`contentPixelToContentGlobalEMU`) 와 동일 content-global EMU 를 복원한다.
+     * (`screenPixelToContentGlobalEMU`) 와 동일 content-global EMU 를 복원한다.
      */
     @Test
     fun `pageLocalToContentGlobalEMU forward matches inverse on second page`() {
@@ -122,10 +123,10 @@ class ContentGlobalEmuConversionTest : BaseTest() {
         val screenX = 786f
         val screenY = 1000f
 
-        val localHit = viewportManager.contentPixelToPageLocalEMU(
+        val localHit = viewportManager.screenPixelToPageLocalEMU(
             document = document,
-            contentX = screenX,
-            contentY = screenY,
+            screenX = screenX,
+            screenY = screenY,
             dpi = dpi,
             transformStateProvider = { state },
             transformOriginScreenXProvider = { pivot.x },
@@ -140,10 +141,10 @@ class ContentGlobalEmuConversionTest : BaseTest() {
             localPoint = localHit.point,
             dpi = dpi
         )
-        val inverseGlobal = viewportManager.contentPixelToContentGlobalEMU(
+        val inverseGlobal = viewportManager.screenPixelToContentGlobalEMU(
             document = document,
-            contentX = screenX,
-            contentY = screenY,
+            screenX = screenX,
+            screenY = screenY,
             dpi = dpi,
             transformStateProvider = { state },
             transformOriginScreenXProvider = { pivot.x },
@@ -217,7 +218,7 @@ class ContentGlobalEmuConversionTest : BaseTest() {
      * page 폭을 넘는 X: content-global 은 raw EMU 유지, 기존 page-local 은 `pageWidthEmu` 로 절단.
      */
     @Test
-    fun `contentPixelToContentGlobalEMU does not clamp X beyond page width`() {
+    fun `screenPixelToContentGlobalEMU does not clamp X beyond page width`() {
         val document = twoPageDocument(PageSize.A4, PageSize.A5)
         val pageWidthEmu = PageSize.A4.widthEmu
         val pageWidthPx = CoordinateSystem.emuToPixel(pageWidthEmu, dpi)
@@ -242,7 +243,7 @@ class ContentGlobalEmuConversionTest : BaseTest() {
      * 재도입하는 회귀를 RED 로 관측한다 (element 를 page 좌측 밖으로 끄는 좌표역).
      */
     @Test
-    fun `contentPixelToContentGlobalEMU does not clamp negative X below page origin`() {
+    fun `screenPixelToContentGlobalEMU does not clamp negative X below page origin`() {
         val document = twoPageDocument(PageSize.A4, PageSize.A5)
         // page 좌측 origin 이전을 확실히 넘는 음수 X, page 0 세로 band 안 Y.
         val cx = -800f
@@ -265,17 +266,17 @@ class ContentGlobalEmuConversionTest : BaseTest() {
 
     /** 빈 Document.pages → null. */
     @Test
-    fun `contentPixelToContentGlobalEMU returns null for empty document`() {
+    fun `screenPixelToContentGlobalEMU returns null for empty document`() {
         val emptyDocument = Document(
             id = DocumentId.generate(),
             pages = emptyList(),
             metadata = null
         )
 
-        val result = viewportManager.contentPixelToContentGlobalEMU(
+        val result = viewportManager.screenPixelToContentGlobalEMU(
             document = emptyDocument,
-            contentX = 100f,
-            contentY = 100f,
+            screenX = 100f,
+            screenY = 100f,
             dpi = dpi
         )
 
@@ -287,7 +288,7 @@ class ContentGlobalEmuConversionTest : BaseTest() {
      * 아래 (100, 3300) px → (571,500, 18,859,500). 1 px = 5,715 EMU(160 dpi).
      */
     @Test
-    fun `contentPixelToContentGlobalEMU continues below cumulative extent`() {
+    fun `screenPixelToContentGlobalEMU continues below cumulative extent`() {
         val document = twoPageDocument(PageSize.A4, PageSize.A5)
 
         val result = globalAt(document, 100f, 3300f)
@@ -297,7 +298,7 @@ class ContentGlobalEmuConversionTest : BaseTest() {
 
     /** 누적 세로 extent 위(첫 page 상단 위)도 연속 좌표다 — (100, −100) px → (571,500, −571,500). */
     @Test
-    fun `contentPixelToContentGlobalEMU continues above cumulative extent`() {
+    fun `screenPixelToContentGlobalEMU continues above cumulative extent`() {
         val document = twoPageDocument(PageSize.A4, PageSize.A5)
 
         val result = globalAt(document, 100f, -100f)
@@ -331,32 +332,32 @@ class ContentGlobalEmuConversionTest : BaseTest() {
     // Helpers
     // ==============================
 
-    /** IDENTITY (scale = 1) inverse — content pixel == content 좌표 (pivot 항 0). */
+    /** IDENTITY (scale = 1) inverse — screen pixel == content 좌표 (pivot 항 0). */
     private fun globalAt(document: Document, cx: Float, cy: Float): PointEMU? =
-        viewportManager.contentPixelToContentGlobalEMU(
+        viewportManager.screenPixelToContentGlobalEMU(
             document = document,
-            contentX = cx,
-            contentY = cy,
+            screenX = cx,
+            screenY = cy,
             dpi = dpi,
             transformStateProvider = { identity }
         )
 
-    /** IDENTITY (scale = 1) page-local inverse — content pixel == content 좌표 (pivot 항 0). */
+    /** IDENTITY (scale = 1) page-local inverse — screen pixel == content 좌표 (pivot 항 0). */
     private fun localAt(document: Document, cx: Float, cy: Float): PageLocalHit? =
-        viewportManager.contentPixelToPageLocalEMU(
+        viewportManager.screenPixelToPageLocalEMU(
             document = document,
-            contentX = cx,
-            contentY = cy,
+            screenX = cx,
+            screenY = cy,
             dpi = dpi,
             transformStateProvider = { identity }
         )
 
     private fun imageOverlay(id: ElementId): ImageElement =
-        ImageElement(
+        testImage(
             id = id,
             bounds = RectEMU(0L, 0L, 1_000_000L, 1_000_000L),
             zOrder = 0,
-            media = testImageMedia("media/img-test.png"),
+            media = testMedia("media/img-test.png"),
             mimeType = "image/png",
             transform = ElementTransform.IDENTITY
         )

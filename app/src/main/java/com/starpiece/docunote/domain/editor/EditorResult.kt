@@ -1,9 +1,7 @@
 package com.starpiece.docunote.domain.editor
 
 import com.starpiece.docunote.domain.document.model.Document
-import com.starpiece.docunote.domain.layout.exception.MergeFailureException
 import com.starpiece.docunote.domain.layout.exception.PromotionFailureException
-import com.starpiece.docunote.domain.layout.exception.SplitFailureException
 
 /**
  * `EditorEngine.execute(command)` 의 결과 — 새 [Document] / [Cursor] / [Selection] + outcome.
@@ -19,8 +17,9 @@ import com.starpiece.docunote.domain.layout.exception.SplitFailureException
  * 하위 element (paragraph / Run / overlay 등) 의 인스턴스는 그대로 보존됩니다 (구조적 sharing).
  *
  * **no-op 케이스**:
- * I-FP5 강제로 [EditorCommand.DeleteBackward] 가 no-op 인 경우 [document] 는 입력과 동일한
- * 인스턴스이고 [outcome] 은 [ExecutionOutcome.BackspaceNoOp] 입니다 (변경 없음 + 사유 명시).
+ * [EditorCommand.DeleteBackward] · [EditorCommand.DeleteForward] 가 문서를 바꾸지 않은 경우(I-FP5 흐름 경계 차단 ·
+ * 블록 수식 문단 경계) [document] 는 입력과 동일한 인스턴스이고 [outcome] 은 [ExecutionOutcome.BackspaceNoOp] 입니다
+ * (변경 없음 + 사유 명시). 블록 수식 문단 경계에서는 [cursor] 가 이웃 쪽 경계로 옮겨 있습니다.
  *
  * @property document 새 [Document] 인스턴스.
  * @property cursor 갱신된 [Cursor] (paragraphId / charOffset 재매핑 결과).
@@ -73,23 +72,27 @@ sealed interface ExecutionOutcome {
     data class OverlayAdded(val result: OverlayAddResult) : ExecutionOutcome
 
     /**
-     * 격상 / Split / Merge 등의 atomic transaction 이 실패한 경우 — Document 무변동.
+     * 격상 atomic transaction 이 실패한 경우 — Document 무변동.
      *
      * [OverlayAdded] 의 [OverlayAddResult.PromotionFailed] 와 다른 점: 본 outcome 은 다른 경로
-     * 에서 발생한 격상 실패 (예: 별도 명령이 트리거한 격상) 또는 Split / Merge 실패의
-     * 통합 표현입니다.
+     * 에서 발생한 격상 실패 (예: 별도 명령이 트리거한 격상) 의 표현입니다.
      *
      * @property cause 실패 원인 [PromotionFailureException].
      */
     data class PromotionFailed(val cause: PromotionFailureException) : ExecutionOutcome
 
     /**
-     * [EditorCommand.DeleteBackward] 가 I-FP5 강제로 no-op 처리된 케이스.
+     * [EditorCommand.DeleteBackward] · [EditorCommand.DeleteForward] 가 문서를 바꾸지 않은 케이스 — 사용자가 화면상
+     * 변화가 없는 이유를 알 수 있도록 [reason] 으로 도메인 사유를 명시 전달합니다. 두 자리에서 발생합니다:
      *
-     * cursor 가 PermanentPage 의 첫 paragraph 의 charOffset == 0 인 상태에서 발생 — 사용자가
-     * 화면상 변화가 없는 이유를 알 수 있도록 [reason] 으로 도메인 사유를 명시 전달합니다.
+     * - **흐름 경계(I-FP5)**: cursor 가 PermanentPage 의 첫 paragraph 의 charOffset == 0(Backspace) · 마지막 paragraph
+     *   의 끝(Delete) — 다른 흐름과 병합하지 않는다. cursor 는 그대로다.
+     * - **블록 수식 문단 경계**: 이으면 블록 수식과 글자가 한 문단에 섞이는 병합 — 잇지 않고 cursor 만 병합하려던 이웃 쪽
+     *   경계로 한 칸 옮긴다(editor Spec §36).
      *
-     * @property reason no-op 사유의 도메인 명명 (예: `"first-char-of-permanent-page"`).
+     * 문서를 바꾸지 않았으므로 Undo 를 쌓지 않는다.
+     *
+     * @property reason no-op 사유의 도메인 명명 (예: `"first-char-of-permanent-page"` · `"block-formula-boundary (caret stepped)"`).
      */
     data class BackspaceNoOp(val reason: String) : ExecutionOutcome
 
@@ -104,38 +107,6 @@ sealed interface ExecutionOutcome {
      * @property reason no-op 사유의 도메인 명명.
      */
     data class NoOp(val reason: String) : ExecutionOutcome
-
-    /**
-     * 페이지 나누기 atomic transaction 실패 — Document 무변동, cursor / selection 보존.
-     *
-     * Editor spec §8.4 / §13.1. [EditorCommand.SplitPageAtCursor] dispatch 결과 발생하는
-     * 실패 outcome 입니다. 발생원은 둘입니다 — (1) LayoutEngine 의 split atomic transaction
-     * 실패(자식 EphemeralPage 경계 정렬 사전조건 위반 등), (2) Editor 진입부의 재해석 최종
-     * 국면(`cursor.paragraphId` 가 Document 안에 없는 경우 — ADR-0031). 두 경우 모두
-     * Document / cursor / selection 은 입력 인자 그대로 보존되며, UI 는 [cause] 의 메시지를
-     * 토대로 분할 실패 안내를 표시할 수 있습니다.
-     *
-     * SplitPerformed 정보 풍부화는 미도입 (단순화). 성공 시 outcome 은
-     * [Success] 로 단일화되고, 실패 시에만 본 outcome 으로 분기됩니다.
-     *
-     * @property cause 실패 원인 [SplitFailureException].
-     */
-    data class SplitFailed(val cause: SplitFailureException) : ExecutionOutcome
-
-    /**
-     * 페이지 합치기 atomic transaction 실패 — Document 무변동, cursor / selection 보존.
-     *
-     * Editor spec §8.5 / §13.1. [EditorCommand.MergeAdjacentPages] dispatch 결과
-     * LayoutEngine 의 merge atomic transaction 이 실패한 경우 ViewModel 에 보고하기 위한
-     * outcome 입니다. Document / cursor / selection 모두 입력 인자 그대로 보존되며, UI 는
-     * [cause] 의 메시지를 토대로 합치기 실패 안내를 표시할 수 있습니다.
-     *
-     * 성공 시 outcome 은 [Success] 로 단일화되고, 실패 시에만 본 outcome 으로
-     * 분기됩니다.
-     *
-     * @property cause 실패 원인 [MergeFailureException].
-     */
-    data class MergeFailed(val cause: MergeFailureException) : ExecutionOutcome
 
     /**
      * 페이지 삭제 atomic transaction 실패 — Document 무변동, cursor / selection 보존.
@@ -176,7 +147,7 @@ sealed interface ExecutionOutcome {
      * 단위를 selection 으로 설정함.
      *
      * cursor 는 범위 끝(focus)에 위치하고, selection 은 그 범위입니다. `Word` 단위는 이 갈래가
-     * 아니라 [WordSelected] 로 귀결됩니다(어휘 동등, `executeSelectTextUnit` 공용 위임).
+     * 아니라 [WordSelected] 로 귀결됩니다(어휘 동등, `SelectionEditing.selectTextUnit` 공용 위임).
      *
      * editor Spec §24.10 / §24.1(단어 공용 게이트) 결과 갈래, ADR-0116.
      *

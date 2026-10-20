@@ -6,7 +6,6 @@ import com.starpiece.docunote.domain.document.model.PageMargins
 import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.PageSize
 import com.starpiece.docunote.domain.layout.CoordinateSystem
-import com.starpiece.docunote.domain.layout.CoordinateValidator
 import com.starpiece.docunote.domain.layout.model.MarginPreset
 import com.starpiece.docunote.domain.layout.model.PageSizePreset
 import org.junit.Test
@@ -313,25 +312,17 @@ class LayoutTabMarginClampTest {
     }
 
     /**
-     * 용지 치수 범위 상수는 제품 실용 범위(100mm ~ 1,500mm) 값이지만, 기술 봉투
-     * ([CoordinateSystem.EMU_PER_PT] 이상 · [CoordinateValidator.MAX_EMU_COORDINATE] 이하)
-     * 안에 들어야 한다는 사실은 여전히 봉인 대상이다.
+     * 용지 치수 하한 상수는 제품 실용 범위(100mm) 값이지만, PDF 1pt([CoordinateSystem.EMU_PER_PT]) 이상이어야
+     * 한다는 기술 하한은 여전히 봉인 대상이다. 상한(1,500mm)은 UI 입력 범위일 뿐 좌표계 상한이 없다.
      */
     @Test
-    fun `MIN_PAGE_DIMENSION_EMU and MAX_PAGE_DIMENSION_EMU stay within the technical envelope`() {
+    fun `MIN_PAGE_DIMENSION_EMU stays at or above the PDF 1pt floor`() {
         assertWithMessage(
             "MIN_PAGE_DIMENSION_EMU(${MIN_PAGE_DIMENSION_EMU})가 EMU_PER_PT" +
                 "(${CoordinateSystem.EMU_PER_PT}) 이상이어야 한다(PDF 1pt 하한 이상)"
         )
             .that(MIN_PAGE_DIMENSION_EMU)
             .isAtLeast(CoordinateSystem.EMU_PER_PT.toLong())
-
-        assertWithMessage(
-            "MAX_PAGE_DIMENSION_EMU(${MAX_PAGE_DIMENSION_EMU})가 MAX_EMU_COORDINATE" +
-                "(${CoordinateValidator.MAX_EMU_COORDINATE}) 이하여야 한다(좌표계 상한을 넘지 않음)"
-        )
-            .that(MAX_PAGE_DIMENSION_EMU)
-            .isAtMost(CoordinateValidator.MAX_EMU_COORDINATE)
     }
 
     // ===== T13 (Stage 23 동반) — MIN_CONTENT_EXTENT_EMU 정합 =====
@@ -365,7 +356,7 @@ class LayoutTabMarginClampTest {
             .isAtMost(MIN_PAGE_DIMENSION_EMU)
     }
 
-    // ===== 요구 ② (D14 교체) — 프리셋 전수 항등 · 새 하한 무접힘 (T61) =====
+    // ===== 요구 ② (용지 치수 범위 100mm ~ 1,500mm) — 프리셋 전수 항등 · 새 하한 무접힘 (T61) =====
 
     /**
      * 프리셋 전수(CUSTOM 제외)의 카탈로그 치수가 새 범위 [100mm, 1,500mm] 안에 전부 들어

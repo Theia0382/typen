@@ -52,7 +52,8 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
-import com.starpiece.docunote.testImageMedia
+import com.starpiece.docunote.testMedia
+import com.starpiece.docunote.testImage
 
 /**
  * owner≠band element 이동 정합 통합 가드 — 실 [ViewportManagerImpl] resolver 를
@@ -125,7 +126,7 @@ class ElementDragAlignmentTest : BaseTest() {
         val ctx = grabContext(document, backgroundScope)
         ctx.selectShape(shape.id)
 
-        // grab content pixel (page0 band 내부).
+        // grab screen pixel (page0 band 내부).
         val frames = listOf(
             PointPx(300f, 1600f),
             PointPx(300f, page0HeightPx - 40f),
@@ -219,7 +220,7 @@ class ElementDragAlignmentTest : BaseTest() {
         val ctx = grabContext(document, backgroundScope)
         ctx.selectShape(shape.id)
 
-        // grab band = page1 (owner≠band), page1 band content pixel 로 drag.
+        // grab band = page1 (owner≠band), page1 band screen pixel 로 drag.
         val down = PointPx(300f, page0HeightPx + 200f)
         val frames = listOf(down, PointPx(360f, page0HeightPx + 320f), PointPx(420f, page0HeightPx + 460f))
         ctx.grab(document, shape.id, pageId = document.pages[1].id, downPx = down)
@@ -255,7 +256,7 @@ class ElementDragAlignmentTest : BaseTest() {
         val ctx = grabContext(document, backgroundScope)
         ctx.selectShape(shape.id)
 
-        // owner=page1 band content pixel (owner cumulativeTop>0 이라 seed cumulativeTop 누락 회귀 RED).
+        // owner=page1 band screen pixel (owner cumulativeTop>0 이라 seed cumulativeTop 누락 회귀 RED).
         val baseY = page0HeightPx + 300f
         val down = PointPx(500f, baseY)
         val frames = listOf(down, PointPx(560f, baseY + 60f), PointPx(640f, baseY + 140f))
@@ -276,7 +277,7 @@ class ElementDragAlignmentTest : BaseTest() {
 
     /**
      * modality (ii) rotate owner≠band: owner=page1 shape 의 rotation handle 이 owner 위쪽 band(page0)로
-     * 돌출한 상태에서 grab. down content-pixel 은 page0 band 에 물리적으로 놓이나(page-out 핸들 = 버그 Y),
+     * 돌출한 상태에서 grab. down screen-pixel 은 page0 band 에 물리적으로 놓이나(page-out 핸들 = 버그 Y),
      * 실 [resolveSelfHandle] 은 핸들 grab 의 `grabBase.pageId` 를 **owner(page1)** 로 seed 한다
      * (`GrabBase(ownerPageId, ownerLocal)`, ownerPageId = [ElementTransformController.ephemeralOwnerPageId]).
      * 즉 핸들 grab 의 grabBase 는 band 가 아니라 owner 다 — [executeElementGrab] 의 grab seed·rotation
@@ -300,14 +301,14 @@ class ElementDragAlignmentTest : BaseTest() {
         val ctx = grabContext(document, backgroundScope)
         ctx.selectShape(shape.id)
 
-        // down content-pixel 은 page0 band 에 놓이나(owner=page1 위쪽 돌출 = page-out 핸들), 핸들 grab 은
+        // down screen-pixel 은 page0 band 에 놓이나(owner=page1 위쪽 돌출 = page-out 핸들), 핸들 grab 은
         // resolveSelfHandle 과 동형으로 grabBase.pageId = owner(page1) 를 seed 한다. rotation center 주위를
         // 도는 궤적 — 각도 frame-delta 비영.
         val down = PointPx(700f, 200f)
         // page-out 전제 봉인: down 은 물리적으로 owner(page1) 밖 band(page0)에 놓인다(owner≠band). 좌표/page
         // 높이 변경으로 down 이 owner band 안으로 들어와 owner=band 로 붕괴하면 값-oracle(Y>page0 높이)이 조용히
         // GREEN 이 되므로, 실 band pageId 가 owner 와 다름을 여기서 못박는다.
-        val downBand = viewportManager.contentPixelToPageLocalEMU(document, down.x, down.y, dpi)
+        val downBand = viewportManager.screenPixelToPageLocalEMU(document, down.x, down.y, dpi)
         assertThat(downBand).isNotNull()
         assertThat(downBand!!.pageId).isNotEqualTo(document.pages[1].id)
         val frames = listOf(down, PointPx(760f, 300f), PointPx(700f, 400f))
@@ -318,7 +319,7 @@ class ElementDragAlignmentTest : BaseTest() {
         frames.forEach { ctx.drag(document, it) }
 
         // 활성: seed 경로 존재 → 매 프레임 rotate.
-        verify(exactly = frames.size) { ctx.shapeSpy.rotate(any()) }
+        verify(exactly = frames.size) { ctx.shapeSpy.rotate(any(), any()) }
         // 값 판별: rotationCenter 가 owner(page1) cumulativeTop 기준 → content-global Y 가 page0 높이(A4)만큼
         //   앞섬. owner cumulativeTop 누락 승격(drop 또는 first-page 승격) 회귀면 Y < page0 높이 → RED.
         val page0HeightGlobalEmu = CoordinateSystem.pixelToEMU(page0HeightPx, dpi)
@@ -514,7 +515,8 @@ class ElementDragAlignmentTest : BaseTest() {
     /**
      * G16-3 회전 — 회전 핸들을 잡고 포인터를 문서 밖으로 돌린다. 회전 중심은 도형 중심 (1,500,000, 600,000)
      * = (262.47, 104.99) px. 포인터 (262.5, 20) → (320, −40) → (380, −60): 중심에서 본 각이 −90° → 약 −68.4°
-     * → 약 −54.5° 로 매 프레임 회전이 이어진다(합 약 +35.5°).
+     * → 약 −54.5° 로 매 프레임 회전이 이어진다. 넘기는 값은 grab 이후 sweep 이라 첫 프레임(down 자신)은 0, 마지막 프레임은
+     * 약 +35.5° 다.
      */
     @Test
     fun `G16-3 rotation keeps turning while the pointer is above the first page`() = runTest {
@@ -532,8 +534,30 @@ class ElementDragAlignmentTest : BaseTest() {
         )
         frames.forEach { ctx.drag(document, it) }
 
-        verify(exactly = frames.size) { ctx.shapeSpy.rotate(any()) }
-        assertThat(ctx.rotateDeltas.sum().toDouble()).isWithin(0.5).of(35.5)
+        verify(exactly = frames.size) { ctx.shapeSpy.rotate(any(), any()) }
+        assertThat(ctx.rotateSweeps.first()).isWithin(1e-9).of(0.0)
+        assertThat(ctx.rotateSweeps.last()).isWithin(0.5).of(35.5)
+    }
+
+    /** 회전 프레임은 받은 스냅 여부를 그대로 controller 에 넘긴다 — 끔이면 모든 프레임이 false, 켬이면 true. */
+    @Test
+    fun `rotation frames pass the snap flag through to the controller`() = runTest {
+        val shape = shapeAt(1_000_000, 100_000, 2_000_000, 1_100_000)
+        val document = twoPageDoc(shape, ownerIndex = 0)
+        documentFlow.value = document
+        val ctx = grabContext(document, backgroundScope)
+        ctx.selectShape(shape.id)
+
+        val down = PointPx(262.5f, 20f)
+        ctx.grabHandleOwner(
+            document, shape.id, ownerPageId = document.pages[0].id, downPx = down,
+            handle = HandlePosition.ROTATION
+        )
+        ctx.drag(document, down, rotationSnap = false)
+        ctx.drag(document, PointPx(320f, -40f), rotationSnap = false)
+        ctx.drag(document, PointPx(380f, -60f), rotationSnap = true)
+
+        assertThat(ctx.rotateSnaps).containsExactly(false, false, true).inOrder()
     }
 
     /**
@@ -565,11 +589,11 @@ class ElementDragAlignmentTest : BaseTest() {
      */
     @Test
     fun `G16-11 crop handle dragged above the first page follows to the frame edge`() = runTest {
-        val image = ImageElement(
+        val image = testImage(
             id = ElementId.generate(),
             bounds = RectEMU(1_000_000L, 600_000L, 3_000_000L, 1_100_000L),
             zOrder = 0,
-            media = testImageMedia("media/img.png"),
+            media = testMedia("media/img.png"),
             mimeType = "image/png",
             style = ImageStyle(crop = ImageCrop(0f, 0.5f, 1f, 1f))
         )
@@ -611,7 +635,7 @@ class ElementDragAlignmentTest : BaseTest() {
 
     /**
      * grab-loop 구동 컨텍스트 — controller spy + set + session + move Δ 캡처를 묶어 seam 을 구동한다.
-     * IDENTITY transform (scale=1) 에서 content pixel == content 좌표라 origin pivot 항이 0 이다.
+     * IDENTITY transform (scale=1) 에서 screen pixel == content 좌표라 origin pivot 항이 0 이다.
      */
     private inner class GrabContext(
         val shapeSpy: ElementTransformController<ShapeElement>,
@@ -623,7 +647,8 @@ class ElementDragAlignmentTest : BaseTest() {
         val moveDeltaY = mutableListOf<Long>()
         val resizeDeltaX = mutableListOf<Long>()
         val resizeDeltaY = mutableListOf<Long>()
-        val rotateDeltas = mutableListOf<Float>()
+        val rotateSweeps = mutableListOf<Double>()
+        val rotateSnaps = mutableListOf<Boolean>()
 
         /** grab 이 seed 한 회전 중심 content-global 앵커 (owner-pageId 승격 값-oracle 관찰용). */
         val rotationCenter: PointEMU? get() = session.rotationCenter
@@ -639,10 +664,10 @@ class ElementDragAlignmentTest : BaseTest() {
         ) {
             // 실 band-resolution 구동 — 손 산식 복제(cumulativeTop 감산) 대신 실 resolver 로 band-local
             // seed 를 얻는다. IDENTITY transform 이라 origin pivot 항 0 (resolver default).
-            val resolved = viewportManager.contentPixelToPageLocalEMU(
+            val resolved = viewportManager.screenPixelToPageLocalEMU(
                 document = document,
-                contentX = downPx.x,
-                contentY = downPx.y,
+                screenX = downPx.x,
+                screenY = downPx.y,
                 dpi = dpi
             )
             // 의도한 band 를 실 resolver 가 산출하는지 봉인 — banding(cumulativeTop 감산) 산식 회귀 시 RED.
@@ -655,7 +680,7 @@ class ElementDragAlignmentTest : BaseTest() {
         /**
          * 핸들 grab 을 실 [resolveSelfHandle] 산출과 동형으로 구동한다 — grabBase.pageId 를 band 가 아니라
          * **owner** 로 seed 한다(`GrabBase(ownerPageId, ownerLocal)`). owner-local down 은 실
-         * [ViewportManagerImpl.contentPixelToOwnerPageLocalEMU](unclamped, page-out 허용)로 사상한다.
+         * [ViewportManagerImpl.screenPixelToOwnerPageLocalEMU](unclamped, page-out 허용)로 사상한다.
          * body/first-select grab([grab])과 달리 핸들 grab 은 owner pageId 를 grabBase 에 실으므로,
          * [executeElementGrab] 의 grab seed·rotation center owner 소스가 이 단일 owner grabBase 로 통일된다.
          */
@@ -666,10 +691,10 @@ class ElementDragAlignmentTest : BaseTest() {
             downPx: PointPx,
             handle: HandlePosition
         ) {
-            val ownerLocal = viewportManager.contentPixelToOwnerPageLocalEMU(
+            val ownerLocal = viewportManager.screenPixelToOwnerPageLocalEMU(
                 document = document,
-                contentX = downPx.x,
-                contentY = downPx.y,
+                screenX = downPx.x,
+                screenY = downPx.y,
                 ownerPageId = ownerPageId,
                 dpi = dpi
             )
@@ -690,10 +715,10 @@ class ElementDragAlignmentTest : BaseTest() {
             downPx: PointPx,
             handle: HandlePosition
         ) {
-            val ownerLocal = viewportManager.contentPixelToOwnerPageLocalEMU(
+            val ownerLocal = viewportManager.screenPixelToOwnerPageLocalEMU(
                 document = document,
-                contentX = downPx.x,
-                contentY = downPx.y,
+                screenX = downPx.x,
+                screenY = downPx.y,
                 ownerPageId = ownerPageId,
                 dpi = dpi
             )
@@ -703,7 +728,7 @@ class ElementDragAlignmentTest : BaseTest() {
             executeElementGrab(hit, set, session, { document }, viewportManager, dpi)
         }
 
-        fun drag(document: Document, pos: PointPx) {
+        fun drag(document: Document, pos: PointPx, rotationSnap: Boolean = true) {
             executeElementDrag(
                 documentProvider = { document },
                 pos = pos,
@@ -712,7 +737,8 @@ class ElementDragAlignmentTest : BaseTest() {
                 transformStateProvider = { TransformState.IDENTITY },
                 transformOriginScreenXProvider = { 0f },
                 transformOriginScreenYProvider = { 0f },
-                dpi = dpi
+                dpi = dpi,
+                rotationSnap = rotationSnap
             )
         }
     }
@@ -731,7 +757,7 @@ class ElementDragAlignmentTest : BaseTest() {
         every {
             shapeSpy.resize(any(), capture(ctx.resizeDeltaX), capture(ctx.resizeDeltaY))
         } answers { callOriginal() }
-        every { shapeSpy.rotate(capture(ctx.rotateDeltas)) } answers { callOriginal() }
+        every { shapeSpy.rotate(capture(ctx.rotateSweeps), capture(ctx.rotateSnaps)) } answers { callOriginal() }
         return ctx
     }
 

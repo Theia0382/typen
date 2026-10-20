@@ -18,10 +18,13 @@ import java.io.File
  *   사용자가 저장 화면에서 기존 파일을 골라 "바꾸기" 하면 새 내용 뒤에 기존 파일의 꼬리 바이트가 남는다
  * - **G-4 (`.dnote` 선택기 MIME)**: Library 화면의 `.dnote` 내보내기 선택기는
  *   [com.starpiece.docunote.presentation.compose.screens.library.DNOTE_GENERIC_MIME_TYPE] 을
- *   요청하고 형식 MIME(`DnoteFormat.MIME_TYPE`)을 요청하지 않는다 — 형식 MIME 은 시스템에 등록돼 있지 않아
- *   문서 제공자가 이름 충돌 번호를 확장자 뒤에 붙인다(`새 문서.dnote (1)`)
- * - **G-5 (결과 안내 결선)**: 세 경로가 모두 결과 문서의 실제 이름을 조회해([queryDisplayName]) 결과 안내
- *   ([exportResultNotice])를 만든다 — Library 화면 두 곳, Editor 호스트 한 곳
+ *   요청하고 형식 MIME(`DnoteFileType.MIME_TYPE` — 직렬화 계층의 `DnoteFormat.MIME_TYPE` 도 같은 값)을 요청하지
+ *   않는다 — 형식 MIME 은 시스템에 등록돼 있지 않아 문서 제공자가 이름 충돌 번호를 확장자 뒤에 붙인다
+ *   (`새 문서.dnote (1)`)
+ * - **G-5 (결과 안내 결선)**: 결과 문서의 실제 이름 조회는 SAF 결선 컴포넌트
+ *   ([com.starpiece.docunote.presentation.saf.SafDocumentTransfers])가, 그 이름과 제안 이름을 견준 결과 안내
+ *   ([exportResultNotice])는 알림 구현([com.starpiece.docunote.presentation.notice.ToastUserNotifier])이 맡는다 —
+ *   Library 화면 · Editor 호스트는 결과 안내를 직접 만들지 않고 결선 컴포넌트에 넘긴다
  *
  * 판별 규칙 · 문면 자체는 [ExportResultNoticeTest] 가, 열기 모드와 폴백은 [SafDocumentsTest] 가 실행으로 본다.
  * 이 게이트는 결선이 그 함수들을 부르는지만 본다.
@@ -83,7 +86,7 @@ class ExportWiringSourceGateTest {
 
     @Test
     fun G5_everyExportPathBuildsResultNotice() {
-        for ((path, expected) in listOf(LIBRARY_SCREEN to 2, EDITOR_HOST to 1)) {
+        for ((path, expected) in listOf(LIBRARY_SCREEN to 0, EDITOR_HOST to 0)) {
             val code = source(path)
             assertWithMessage("$path 의 exportResultNotice 호출 수")
                 .that(EXPORT_RESULT_NOTICE.findAll(code).count())
@@ -92,6 +95,12 @@ class ExportWiringSourceGateTest {
                 .that(QUERY_DISPLAY_NAME.findAll(code).count())
                 .isEqualTo(expected)
         }
+        assertWithMessage("SAF 결선 컴포넌트의 결과 문서 이름 조회(내보내기 완료 알림에 싣는다)")
+            .that(SAF_QUERY_DISPLAY_NAME.findAll(source(TRANSFERS)).count())
+            .isAtLeast(1)
+        assertWithMessage("알림 구현의 exportResultNotice 호출")
+            .that(EXPORT_RESULT_NOTICE.findAll(source(NOTIFIER)).count())
+            .isAtLeast(1)
     }
 
     @Test
@@ -142,14 +151,18 @@ class ExportWiringSourceGateTest {
         const val HELPER_FILE = "presentation/util/SafDocuments.kt"
         const val LIBRARY_SCREEN = "presentation/compose/screens/library/LibraryScreen.kt"
         const val EDITOR_HOST = "presentation/compose/screens/editor/EditorScreenHost.kt"
+        const val TRANSFERS = "presentation/saf/SafDocumentTransfers.kt"
+        const val NOTIFIER = "presentation/notice/ToastUserNotifier.kt"
 
         /** 스캔 파일 수 하한(도입 시점 실측 378 — 범위가 통째로 비는 공허 통과만 막는다). */
         const val MIN_SCANNED_FILES = 300
 
         val OPEN_OUTPUT_STREAM = Regex("""\bopenOutputStream\s*\(""")
         val CREATE_DOCUMENT_GENERIC = Regex("""\bCreateDocument\s*\(\s*DNOTE_GENERIC_MIME_TYPE\s*\)""")
-        val CREATE_DOCUMENT_FORMAT = Regex("""\bCreateDocument\s*\(\s*DnoteFormat\s*\.\s*MIME_TYPE\s*\)""")
+        val CREATE_DOCUMENT_FORMAT = Regex("""\bCreateDocument\s*\(\s*(DnoteFormat|DnoteFileType)\s*\.\s*MIME_TYPE\s*\)""")
         val EXPORT_RESULT_NOTICE = Regex("""\bexportResultNotice\s*\(""")
         val QUERY_DISPLAY_NAME = Regex("""\bqueryDisplayName\s*\(""")
+        /** 내보내기 대상(`target`)의 실제 이름 조회 — 가져오기 원본(`source`)의 표시명 조회는 세지 않는다. */
+        val SAF_QUERY_DISPLAY_NAME = Regex("""\bsaf\s*\.\s*queryDisplayName\s*\(\s*target\s*\)""")
     }
 }

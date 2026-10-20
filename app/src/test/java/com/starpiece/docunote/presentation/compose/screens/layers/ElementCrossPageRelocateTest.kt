@@ -56,7 +56,8 @@ import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import kotlin.math.abs
-import com.starpiece.docunote.testImageMedia
+import com.starpiece.docunote.testMedia
+import com.starpiece.docunote.testImage
 
 /**
  * cross-page element 이동 통합 정합 가드 (relocate commit · 포인터 기준 페이지 전환).
@@ -70,7 +71,7 @@ import com.starpiece.docunote.testImageMedia
  * commit 하면, 대상 page(P2)에 element id 가 부재하여 engine 이 NoOp 이 되거나(cross-page relocate
  * 불가) committed owner(P1)에 P2-local geometry 를 박제하여 element 가 owner page 를 가로지르지 못한다.
  *
- * # 관측 (D6 독립 리터럴 + guard-first pre-fix RED)
+ * # 관측 (독립 리터럴 + guard-first pre-fix RED)
  *
  * 실 [ViewportManagerImpl] resolver 를 [resolveHit] → [executeElementGrab] → [executeElementDrag]
  * seam 에 결합해 owner=P1 element 를 P2 로 넘기는 mid-drag 를 실제로 구동한다([ElementSelfHitGrabSeedTest]
@@ -323,7 +324,7 @@ class ElementCrossPageRelocateTest : BaseTest() {
     /**
      * shape 케이스와 대칭 — owner=P1 ImageElement 를 P2 로 mid-drag → release relocate owner==P2 +
      * 종착 geometry P2-local 리터럴. relocate/rebase/finishTransform 는 [ElementTransformController]<E>
-     * generic 이므로 image 도 shape 와 동일 경로를 타야 함을 봉인한다(Planning §2.6 shape·image 대칭).
+     * generic 이므로 image 도 shape 와 동일 경로를 타야 함을 봉인한다.
      */
     @Test
     fun `image dragged across band relocates owner to crossed band on release`() = runTest {
@@ -389,15 +390,15 @@ class ElementCrossPageRelocateTest : BaseTest() {
     }
 
     /**
-     * off-center crop ImageElement 의 cross-band 재귀속 — 새 page 로 들이는 기준이 가시 crop-window
+     * off-center crop ImageElement 의 cross-band 재귀속 — 새 page 로 들이는 기준이 crop rect
      * (`bounds` + offset)임을 봉인한다. off-center crop 은 원본 frame F 의 중심이 가시 중심과 다르므로,
      * 회귀로 기준이 F 로 되돌아가면 전환 직후 가시 top 이 0 에서 어긋난다 — 본 가드는 (i) 회전 pivot
      * SSoT([ElementTransformController.rotationCenter])가 가시 중심이고 F 중심과 상이함을 실측하고,
-     * (ii) 포인터 기준으로 P2 로 전환된 뒤 가시 crop-window 가 P2 위쪽 변(top = 0)에 들어와 relocate
+     * (ii) 포인터 기준으로 P2 로 전환된 뒤 crop rect 가 P2 위쪽 변(top = 0)에 들어와 relocate
      * 가 P2 로 귀속됨을 봉인한다.
      */
     @Test
-    fun `off-center crop image dragged across band relocates into crossed page by visible crop-window`() = runTest {
+    fun `off-center crop image dragged across band relocates into crossed page by visible crop rect`() = runTest {
         val image = imageAtCropped(
             left = 1_000_000, top = 10_000_000, right = 1_400_000, bottom = 10_400_000,
             crop = ImageCrop(left = 0.1f, top = 0.2f, right = 0.5f, bottom = 0.6f)
@@ -408,13 +409,14 @@ class ElementCrossPageRelocateTest : BaseTest() {
         val ctx = context(backgroundScope, document, useImage = true)
         ctx.controller.select(image.id)
 
-        // (i) 회전 pivot SSoT = 가시 crop-window 중심(bounds.center + offset), F 중심 아님.
+        // (i) 회전 pivot SSoT = crop rect 중심(bounds.center + offset), F 중심 아님.
         val visibleCenter = ctx.controller.rotationCenter()!!
         assertThat(visibleCenter.x).isEqualTo(1_200_000L)   // bounds.center.x + offset(0).
         assertThat(visibleCenter.y).isEqualTo(10_200_000L)  // bounds.center.y + offset(0).
-        val fFrame = ImageCropGeometry.uncrop(image.bounds, image.style.crop)
-        // off-center crop 판별력 — F 중심이 가시 중심과 실제로 다름(가드 teeth 확보).
-        assertThat(abs(fFrame.centerY - visibleCenter.y)).isGreaterThan(geomTolEmu)
+        val source = ImageCropGeometry.sourcePlacement(image.bounds, image.style.crop)
+        val sourceCenterY = (source.origin.y + source.yAxis.y / 2).toLong()
+        // off-center crop 판별력 — source rect 중심이 가시 중심과 실제로 다름(가드 teeth 확보).
+        assertThat(abs(sourceCenterY - visibleCenter.y)).isGreaterThan(geomTolEmu)
 
         val downX = CoordinateSystem.emuToPixel(1_200_000, dpi)
         val downY = CoordinateSystem.emuToPixel(10_200_000, dpi)
@@ -434,7 +436,7 @@ class ElementCrossPageRelocateTest : BaseTest() {
         ctx.grab(element, document)
         frames.forEach { ctx.drag(document, it) }
 
-        // (ii) 포인터 기준 band 크로싱 → P2 재귀속 + 가시 crop-window 가 P2 안.
+        // (ii) 포인터 기준 band 크로싱 → P2 재귀속 + crop rect 가 P2 안.
         assertThat(ctx.rebaseCount).isEqualTo(1)
         assertThat(ctx.controller.ephemeralOwnerPageId.value).isEqualTo(page2.id)
         // ① 전환 프레임에서 새 page 안 — 전환 직후 가시 top 이 P2-local 0 (전환 전 위치 그대로면
@@ -508,7 +510,8 @@ class ElementCrossPageRelocateTest : BaseTest() {
                 transformStateProvider = { TransformState.IDENTITY },
                 transformOriginScreenXProvider = { 0f },
                 transformOriginScreenYProvider = { 0f },
-                dpi = dpi
+                dpi = dpi,
+                rotationSnap = true
             )
     }
 
@@ -580,11 +583,11 @@ class ElementCrossPageRelocateTest : BaseTest() {
         )
 
     private fun imageAt(left: Int, top: Int, right: Int, bottom: Int): ImageElement =
-        ImageElement(
+        testImage(
             id = ElementId.generate(),
             bounds = RectEMU(left.toLong(), top.toLong(), right.toLong(), bottom.toLong()),
             zOrder = 0,
-            media = testImageMedia("media/test-image.png"),
+            media = testMedia("media/test-image.png"),
             mimeType = "image/png",
             transform = ElementTransform.IDENTITY
         )
@@ -592,11 +595,11 @@ class ElementCrossPageRelocateTest : BaseTest() {
     private fun imageAtCropped(
         left: Int, top: Int, right: Int, bottom: Int, crop: ImageCrop
     ): ImageElement =
-        ImageElement(
+        testImage(
             id = ElementId.generate(),
             bounds = RectEMU(left.toLong(), top.toLong(), right.toLong(), bottom.toLong()),
             zOrder = 0,
-            media = testImageMedia("media/test-image-cropped.png"),
+            media = testMedia("media/test-image-cropped.png"),
             mimeType = "image/png",
             transform = ElementTransform.IDENTITY,
             style = ImageStyle(border = null, crop = crop)

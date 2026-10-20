@@ -33,7 +33,7 @@ data class PageTextSlice(
  * @property visibleLines [ParagraphLineLayout.lines] 안 표시 line 범위 (inclusive). 빈 범위의
  *                         표현은 [IntRange.EMPTY] 하나로 고정된다 (역순 range 로 빈 범위를
  *                         표현하지 않는다 — 생산자
- *                         [com.starpiece.docunote.domain.layout.LayoutEngineImpl.buildParagraphSliceEntries]
+ *                         `PageLayoutMetrics.buildParagraphSliceEntries`
  *                         가 보장). 두 경우에 발생한다: ⑴ 문단의 line 이 하나도 없음
  *                         (`lines.isEmpty()`) ⑵ 이 문단의 구간이 경계 스냅 후 이 line 격자에서
  *                         완전히 비게 절단됨 — 외래(다른 격자) char 경계가 이 격자의 어떤

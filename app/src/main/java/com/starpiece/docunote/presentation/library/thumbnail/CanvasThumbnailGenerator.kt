@@ -3,17 +3,22 @@ package com.starpiece.docunote.presentation.library.thumbnail
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
-import android.util.Log
+import android.graphics.PorterDuff
+import com.starpiece.docunote.domain.document.body.BodyLookup
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.Page
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.PageSurfaceGeometry
 import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.domain.library.thumbnail.ThumbnailGenerator
+import com.starpiece.docunote.presentation.logging.AndroidLogger
 import com.starpiece.docunote.presentation.rendering.ColorSpaceHint
 import com.starpiece.docunote.presentation.rendering.PageViewport
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.RenderTarget
+import com.starpiece.docunote.presentation.rendering.assembly.RenderStack
+import com.starpiece.docunote.presentation.rendering.assembly.RenderStackAssembler
+import com.starpiece.docunote.presentation.rendering.pageScopedBodies
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -25,7 +30,7 @@ import java.io.FileOutputStream
  *
  * # 책임
  *
- * 격리된 [ThumbnailRenderingStack] 으로 [Document] 의 첫 페이지를
+ * [RenderStackAssembler.assembleIsolated] 로 만든 격리 렌더 스택으로 [Document] 의 첫 페이지를
  * `Bitmap` 에 렌더링한 뒤 WEBP_LOSSY 로 압축하여 저장한다.
  *
  * # 결정
@@ -34,6 +39,9 @@ import java.io.FileOutputStream
  * - **포맷**: [Bitmap.CompressFormat.WEBP_LOSSY] q=[webpQuality] (기본 85)
  *   - PNG 대비 ~30% 디스크 절감, API 30+ 보장 (Docunote minSdk=31)
  * - **첫 페이지만**: 다중 페이지 문서는 첫 페이지만 렌더링
+ * - **페이지 밖 투명**: 표면을 투명으로 시작하고 페이지 영역만 흰 용지가 칠한다 — 페이지를 표면과 구분하는 그림자 ·
+ *   테두리는 화면 전용 표시라 그리지 않으므로, 페이지 모양은 썸네일을 놓는 Library 카드의 바탕이 드러낸다
+ *   (알파는 WEBP 가 담는다)
  *
  * # 메모리 안전성
  *
@@ -50,14 +58,14 @@ import java.io.FileOutputStream
  * `withContext(dispatcher)` 로 컨텍스트 전환 (기본 [Dispatchers.Default]).
  * 호출자는 임의의 코루틴 컨텍스트에서 호출 가능.
  *
- * @property stackFactory 격리된 렌더링 스택 팩토리
+ * @property renderStackAssembler 렌더 스택 조립 함수 — 생성마다 격리 조립한다(새 이미지 비트맵 캐시)
  * @property width 출력 비트맵 너비 (px, 기본 400)
  * @property height 출력 비트맵 높이 (px, 기본 560)
  * @property webpQuality WEBP 압축 품질 (0~100, 기본 85)
  * @property dispatcher 코루틴 디스패처 (기본 [Dispatchers.Default])
  */
 class CanvasThumbnailGenerator(
-    private val stackFactory: ThumbnailRenderingStackFactory,
+    private val renderStackAssembler: RenderStackAssembler,
     private val width: Int = DEFAULT_WIDTH,
     private val height: Int = DEFAULT_HEIGHT,
     private val webpQuality: Int = DEFAULT_WEBP_QUALITY,
@@ -70,18 +78,23 @@ class CanvasThumbnailGenerator(
         require(webpQuality in 0..100) { "webpQuality must be in 0..100: $webpQuality" }
     }
 
-    override suspend fun generate(document: Document, outputFile: File): Boolean = withContext(dispatcher) {
+    override suspend fun generate(document: Document, bodies: BodyLookup, outputFile: File): Boolean = withContext(dispatcher) {
         var bitmap: Bitmap? = null
         try {
-            // 1. 격리된 렌더링 스택 생성 — create() 내부에서 이미 재-layout 을 수행해
+            // 1. 격리된 렌더 스택 생성 — 조립 안에서 이미 재-layout 을 수행해
             //    stack.document 에 laid-out 산출(Layout 캐시 warm 포함)을 실어 반환한다.
-            val stack = stackFactory.create(document)
+            val stack = renderStackAssembler.assembleIsolated(document)
+
+            // 1'. 첫 페이지의 획 · 이미지 원본만 확보해 쥔 조회 — 썸네일은 첫 페이지 원본으로 그리고, 다른 페이지의 본문은
+            //     읽지 않는다. 얻을 수 없으면 비트맵을 만들기 전에 실패한다.
+            //     페이지가 없는 문서는 그릴 원본이 없다(아래 렌더가 표면을 투명으로 지우기만 한다).
+            val firstPageBodies = stack.document.pages.firstOrNull()?.let { pageScopedBodies(bodies, it) } ?: bodies
 
             // 2. 비트맵 + 캔버스 준비 + 첫 페이지 렌더링 — renderToCanvas seam 에 위임.
             //    렌더 대상은 항상 stack.document (표시 경계 자기정합).
             bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(bitmap)
-            renderToCanvas(canvas, stack.document, stack)
+            renderToCanvas(canvas, stack.document, stack, firstPageBodies)
 
             // 3. 출력 디렉토리 자동 생성 + WEBP 압축 저장
             outputFile.parentFile?.mkdirs()
@@ -89,11 +102,11 @@ class CanvasThumbnailGenerator(
                 bitmap.compress(Bitmap.CompressFormat.WEBP_LOSSY, webpQuality, out)
             }
 
-            Log.d(TAG, "Thumbnail generated: ${outputFile.absolutePath} (${outputFile.length()} bytes)")
+            AndroidLogger.debug(TAG, "Thumbnail generated: ${outputFile.absolutePath} (${outputFile.length()} bytes)")
             true
         } catch (e: Throwable) {
             // 모든 예외 흡수 → false + 로그
-            Log.w(TAG, "Thumbnail generation failed for ${outputFile.absolutePath}", e)
+            AndroidLogger.warning(TAG, "Thumbnail generation failed for ${outputFile.absolutePath}", e)
             false
         } finally {
             // 메모리 누수 방지 — Bitmap 즉시 회수
@@ -137,12 +150,15 @@ class CanvasThumbnailGenerator(
      *   mock [Canvas] 를 넘긴다.
      * @param document 렌더링 대상 문서 — 첫 페이지([Document.pages] 의 첫 원소)만 그린다.
      *   호출자는 반드시 `stack.document` 를 넘긴다. 재-layout 전 원본을 넘기면 [stack] 이
-     *   보유한 `positionCalculator` 의 laid-out 문서와 렌더 대상이 갈려 교차 엔진 경계
+     *   보유한 `layoutEngine` 의 격자로 재-layout 된 문서와 렌더 대상이 갈려 교차 엔진 경계
      *   불일치가 재발한다.
-     * @param stack [ThumbnailRenderingStackFactory.create] 가 생성한 격리 스택.
+     * @param stack [RenderStackAssembler.assembleIsolated] 가 만든 격리 스택.
+     * @param bodies [document] 의 원본 본문 조회 — 렌더는 원본으로만 그린다.
      */
-    internal fun renderToCanvas(canvas: Canvas, document: Document, stack: ThumbnailRenderingStack) {
-        canvas.drawColor(Color.WHITE)
+    internal fun renderToCanvas(canvas: Canvas, document: Document, stack: RenderStack, bodies: BodyLookup) {
+        // 표면은 투명으로 시작한다 — 페이지 밖(contain-fit 여백)은 투명으로 남고 페이지 영역만 흰 용지가 칠한다.
+        //   [generate] 의 새 비트맵은 이미 투명이지만, 이 seam 은 바깥 Canvas 도 받으므로 명시해 지운다.
+        canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
 
         // [RenderingPipeline.renderViewport] 는 viewportPages list 를 인자로 받아
         // 각 페이지를 page-local origin 으로 그린다 (DefaultPageRenderer 가 합성 결정론).
@@ -151,10 +167,11 @@ class CanvasThumbnailGenerator(
         if (firstPage != null) {
             // 래스터(EMU→px) 변환 전용 dpi — 텍스트 줄바꿈은 stack 생성 시 정준 DPI 측정
             // 풀로 이미 재-layout 되어 있으므로 이 값과 무관하다.
-            val dpi = stack.positionCalculator.getDPI()
+            val dpi = THUMBNAIL_DPI
             val mediaContext = RenderMediaContext(
                 target = RenderTarget.Thumbnail,
                 dpi = dpi,
+                bodies = bodies,
                 reservedColor = ColorSpaceHint.SRGB,
                 dirtyRect = null
             )
@@ -202,5 +219,15 @@ class CanvasThumbnailGenerator(
 
         /** 기본 WEBP 품질 85 (시각 품질 vs 디스크 균형) */
         const val DEFAULT_WEBP_QUALITY: Int = 85
+
+        /**
+         * 썸네일 래스터 DPI = 72f — 첫 페이지의 EMU 를 page-local px 로 환산하는 스칼라. 표면(400 × 560)에 맞추는 fit 은
+         * 이 값과 별개로 [renderToCanvas] 의 contain-fit 배율이 맡는다.
+         *
+         * [com.starpiece.docunote.domain.layout.CoordinateValidator.MIN_DPI] 경계값에서 독립 도출된 썸네일 매체 고유 상수다 —
+         * PDF 래스터 DPI([com.starpiece.docunote.presentation.export.PdfFormat.RASTER_DPI])와 값은 같지만 서로 다른 SSoT 이며,
+         * 썸네일은 그 상수를 import 하지 않는다(Library → Export 횡단 의존 금지).
+         */
+        const val THUMBNAIL_DPI: Float = 72f
     }
 }

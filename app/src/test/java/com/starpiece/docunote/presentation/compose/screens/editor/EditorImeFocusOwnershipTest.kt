@@ -39,10 +39,6 @@ import com.starpiece.docunote.domain.editor.CursorTarget
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.MoveDirection
 import com.starpiece.docunote.domain.editor.MoveGranularity
-import com.starpiece.docunote.presentation.compose.editor.ImeFocusReclaimEffect
-import com.starpiece.docunote.presentation.compose.editor.PageNavRequest
-import com.starpiece.docunote.presentation.compose.editor.handleEditorPreviewKey
-import com.starpiece.docunote.presentation.compose.editor.isEditableFieldFocused
 import com.starpiece.docunote.presentation.compose.util.rememberEditableFocusClaimState
 import com.starpiece.docunote.testing.compose.keyDown
 import org.junit.Rule
@@ -227,7 +223,7 @@ class EditorImeFocusOwnershipTest : BaseTest() {
     private val nonEditableTag = "nonEditable"
 
     /**
-     * [handleEditorPreviewKey](D2) 결선 3 콜백의 호출을 기록하는 spy — C-8/C-9 오라클.
+     * [handleEditorPreviewKey] 결선 3 콜백의 호출을 기록하는 spy — C-8/C-9 오라클.
      *
      * 부수효과가 전부 콜백 인자로 노출되는 production 소유 순수 함수를 하네스 Box 에 직접
      * 결선하므로(P31), 이 spy 는 실 노드 그래프 위에서 발화한 부수효과를 그대로 관측한다.
@@ -271,8 +267,8 @@ class EditorImeFocusOwnershipTest : BaseTest() {
      * 않고 claim SSoT 를 직접 조작한다 — 4홉 배관 자체의 무단선은 2차 통합 하네스
      * (`MarginFocusClaimIntegrationTest`, C-5/C-5b)가 별도로 검증한다.
      *
-     * 조상 Box 의 `onPreviewKeyEvent` 는 production [handleEditorPreviewKey](D2) 를 그대로
-     * 결선한다(C-8/C-9 — Stage 7 산출물) — `editableFieldFocused` 인자는 매 호출마다
+     * 조상 Box 의 `onPreviewKeyEvent` 는 production [handleEditorPreviewKey] 를 그대로
+     * 결선한다(C-8/C-9) — `editableFieldFocused` 인자는 매 호출마다
      * [isEditableFieldFocused](claimState.claims, imeHasFocus) 로 산출되어 production 결선과
      * 동형이다. victim 은 `"ab"`(커서 말미) 초기값의 실 [TextFieldValue] 상태를 가져 Backspace
      * pass-through 가 victim 자신의 내장 KeyMapping 으로 실제 편집을 유발함을(C-8) 노드 텍스트로
@@ -512,7 +508,7 @@ class EditorImeFocusOwnershipTest : BaseTest() {
     }
 
     // ================================================================================
-    // C-8 / C-9 — [handleEditorPreviewKey](D2) 실노드 키 하이재킹 재현 (Stage 7)
+    // C-8 / C-9 — [handleEditorPreviewKey] 실노드 키 하이재킹 재현
     // ================================================================================
 
     /**

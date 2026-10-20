@@ -1,10 +1,14 @@
 package com.starpiece.docunote.application.viewmodel
 
-import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.starpiece.docunote.BuildConfig
+import com.starpiece.docunote.domain.common.logging.Logger
+import com.starpiece.docunote.domain.common.logging.NoOpLogger
+import com.starpiece.docunote.domain.document.body.StrokePointSource
+import com.starpiece.docunote.domain.document.body.StrokePoints
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.NewStroke
 import com.starpiece.docunote.domain.document.model.Page
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.StrokeElement
@@ -15,11 +19,8 @@ import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlin.math.sqrt
 
@@ -36,6 +37,7 @@ import kotlin.math.sqrt
  *   [ownerPageId] 기준 연속 사상이다 — 호출자([com.starpiece.docunote.presentation.compose.screens.layers.EditorInputLayer])
  *   가 owner band 를 벗어난 프레임도 무clamp 로 그대로 넘긴다(페이지 밖·음수 좌표 허용). 첫 점은
  *   페이지 사각형 안(시작 게이트)이고, 표시는 committed·프리뷰 모두 owner page 사각형으로 잘린다.
+ *   값은 [LiveStrokePoints] 다 — 점을 덧붙여도 이미 내보낸 목록은 바뀌지 않는다.
  */
 data class LiveStrokeState(
     val ownerPageId: PageId,
@@ -72,7 +74,6 @@ data class EraserCursorState(
  *   [EditorCommand.AddOverlay] dispatch 로 통합 — 격상 atomic transaction 트리거 가능).
  * - 진행 중 stroke 의 owner page(그린 밴드) + point 원자 결합 상태 누적 ([liveStroke],
  *   [LiveStrokeState]) — `StateFlow<LiveStrokeState?>` 기반 immutable 누적.
- * - Document 의 모든 [StrokeElement] 집계 ([allStrokeElements]) — UI 렌더링 source.
  * - 지우개 처리 (선분-원 교차 감지) — Page.overlays 안 [StrokeElement] 삭제.
  *
  * # 도메인 모델
@@ -86,8 +87,8 @@ data class EraserCursorState(
  * # StrokeSerializerUtil 폐기
  *
  * 본 ViewModel 은 직렬화 utility 를 직접 호출하지 않습니다 — 모든 .dnote 직렬화는
- * [com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer] 의 PageElement
- * polymorphic 직렬화 (`@SerialName("stroke")` discriminator) 가 자동 처리합니다.
+ * [com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer] 의 overlay 직렬화기가 처리합니다
+ * (획은 원본 저장소에서 점을 찾아 `"stroke"` 갈래로 쓴다).
  *
  * # Compose live preview
  *
@@ -105,13 +106,15 @@ data class EraserCursorState(
  * 좌표는 모두 Page-local EMU. 대상은 Page.overlays 안 [StrokeElement].
  *
  * @property editorViewModel [EditorCommand] dispatch + [Document] / [Cursor] 상태 SSoT.
+ * @property logger 획 · 지우개 진행과 실패를 남기는 로깅 포트.
  *
  * @see StrokeElement
  * @see EditorCommand.AddOverlay
  * @see EditorViewModel
  */
 class HandwritingViewModel(
-    private val editorViewModel: EditorViewModel
+    private val editorViewModel: EditorViewModel,
+    private val logger: Logger = NoOpLogger,
 ) : ViewModel() {
 
     /**
@@ -160,20 +163,6 @@ class HandwritingViewModel(
     val eraserReleases: StateFlow<Long> = _eraserReleases.asStateFlow()
 
     /**
-     * Document 의 모든 [StrokeElement] 집계 (UI 렌더링 source).
-     *
-     * [editorViewModel.document] 의 모든 [Page.overlays] 를 traversal 하여 [StrokeElement] 만
-     * 추출한 List. Document 인스턴스 변경 시 (immutable copy-on-write) 자동으로 재계산.
-     */
-    val allStrokeElements: StateFlow<List<StrokeElement>> = editorViewModel.document
-        .map { document -> collectAllStrokeElements(document) }
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.Eagerly,
-            initialValue = collectAllStrokeElements(editorViewModel.document.value)
-        )
-
-    /**
      * 진행 중 stroke 시작 — UI 펜 입력 (touch down) 진입점.
      *
      * @param ownerPageId stroke 를 그리기 시작한 owner page(그린 밴드) — first-hit band 를
@@ -182,10 +171,10 @@ class HandwritingViewModel(
      * @param point page-local EMU 좌표 + 필압 정보가 담긴 [StrokePoint].
      */
     fun startLiveStroke(ownerPageId: PageId, point: StrokePoint) {
-        _liveStroke.value = LiveStrokeState(ownerPageId = ownerPageId, points = listOf(point))
+        _liveStroke.value = LiveStrokeState(ownerPageId = ownerPageId, points = LiveStrokePoints.of(point))
 
         if (BuildConfig.DEBUG) {
-            Log.d(
+            logger.debug(
                 TAG,
                 "startLiveStroke at (${point.x}, ${point.y}) pressure=${point.pressure}, " +
                     "owner=${ownerPageId.raw}"
@@ -196,14 +185,15 @@ class HandwritingViewModel(
     /**
      * 진행 중 stroke 점 추가 — UI 펜 입력 (touch move) 진입점.
      *
-     * Compose State immutable 누적 패턴 — 새 [LiveStrokeState] 인스턴스로 갱신(owner 는 보존).
-     * 상태가 `null`(진행 중 stroke 없음)이면 no-op — [startLiveStroke] 없는 point 축적을
-     * 구조적으로 불가능화한다.
+     * 새 [LiveStrokeState] 를 내보내되(owner 는 보존) 점 목록은 [LiveStrokePoints] 로 덧붙인다 — 목록 전체를
+     * 복사하지 않고, 이미 내보낸 목록은 바뀌지 않는다. 상태가 `null`(진행 중 stroke 없음)이면 no-op —
+     * [startLiveStroke] 없는 point 축적을 구조적으로 불가능화한다.
      *
      * @param point 추가할 [StrokePoint].
      */
     fun continueLiveStroke(point: StrokePoint) {
-        _liveStroke.value = _liveStroke.value?.let { it.copy(points = it.points + point) }
+        // 점 목록의 생산자는 이 클래스뿐(startLiveStroke · continueLiveStroke)이라 언제나 LiveStrokePoints 다.
+        _liveStroke.value = _liveStroke.value?.let { it.copy(points = (it.points as LiveStrokePoints) + point) }
     }
 
     /**
@@ -211,8 +201,8 @@ class HandwritingViewModel(
      *
      * # live preview 종료
      *
-     * 누적된 [_liveStroke] 의 [LiveStrokeState.points] 로 [StrokeElement] 를 산출하고,
-     * [EditorCommand.AddOverlay] 를 [LiveStrokeState.ownerPageId](그리기 시작 시점 각인값) target
+     * 누적된 [_liveStroke] 의 [LiveStrokeState.points] 로 [StrokeElement] 와 그 원본을 산출해 원본을 현재 문서의 본문
+     * 저장소에 고정한 뒤([EditorViewModel.bodyPinning]), [EditorCommand.AddOverlay] 를 [LiveStrokeState.ownerPageId](그리기 시작 시점 각인값) target
      * 으로 [editorViewModel.dispatch] 위임합니다. EphemeralPage 가 대상이면 LayoutEngine 의
      * 격상 atomic transaction (I-FP3 PageId 승계) 이 자동 트리거됩니다. dispatch 직후 [_liveStroke]
      * 가 `null` 로 reset 됩니다. 호출자가 별도 pageId 를 전달하지 않으므로 각인된 상태와 어긋나는
@@ -238,12 +228,16 @@ class HandwritingViewModel(
             _liveStroke.value = null
             _strokeReleases.value += 1
             if (BuildConfig.DEBUG) {
-                Log.d(TAG, "endLiveStroke: discarded (point count=${points.size})")
+                logger.debug(TAG, "endLiveStroke: discarded (point count=${points.size})")
             }
             return null
         }
 
-        val element = buildStrokeElement(points, penType, color, baseWidth)
+        // 원본에는 정확한 크기의 새 목록을 넣는다 — 진행 중 목록의 저장소(여분 용량)를 원본이 쥐지 않게.
+        val created = buildStrokeElement((points as LiveStrokePoints).toCommittedList(), penType, color, baseWidth)
+        val element = created.element
+        // 원본을 문서에 넣기 전에 고정한다 — 문서 값이 키를 쥐는 순간부터 원본을 찾을 수 있어야 한다.
+        editorViewModel.bodyPinning.pin(element.body, created.body)
         editorViewModel.dispatch(
             EditorCommand.AddOverlay(EditorCommand.AddOverlay.Target.Page(state.ownerPageId), element)
         )
@@ -253,10 +247,10 @@ class HandwritingViewModel(
         _strokeReleases.value += 1
 
         if (BuildConfig.DEBUG) {
-            Log.d(
+            logger.debug(
                 TAG,
                 "endLiveStroke: dispatched AddOverlay(target=page(${state.ownerPageId.raw}), " +
-                    "elementId=${element.id.raw}, points=${element.points.size})"
+                    "elementId=${element.id.raw}, points=${created.body.points.size})"
             )
         }
         return element
@@ -271,7 +265,7 @@ class HandwritingViewModel(
         }
         _liveStroke.value = null
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "cancelLiveStroke")
+            logger.debug(TAG, "cancelLiveStroke")
         }
     }
 
@@ -284,7 +278,7 @@ class HandwritingViewModel(
     fun withdrawLiveStroke() {
         _liveStroke.value = null
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "withdrawLiveStroke")
+            logger.debug(TAG, "withdrawLiveStroke")
         }
     }
 
@@ -321,7 +315,7 @@ class HandwritingViewModel(
         if (_eraserCursor.value != null) {
             _eraserReleases.value += 1
             if (BuildConfig.DEBUG) {
-                Log.d(TAG, "clearEraserCursor")
+                logger.debug(TAG, "clearEraserCursor")
             }
         }
         _eraserCursor.value = null
@@ -335,7 +329,7 @@ class HandwritingViewModel(
     fun withdrawEraserCursor() {
         _eraserCursor.value = null
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "withdrawEraserCursor")
+            logger.debug(TAG, "withdrawEraserCursor")
         }
     }
 
@@ -382,9 +376,7 @@ class HandwritingViewModel(
                 val document = editorViewModel.document.value
                 val page = document.pages.firstOrNull { it.id == pageId }
                 if (page == null) {
-                    if (BuildConfig.DEBUG) {
-                        Log.w(TAG, "Page not found: ${pageId.raw}")
-                    }
+                    logger.warning(TAG, "Page not found: ${pageId.raw}")
                     return@launch
                 }
 
@@ -406,18 +398,16 @@ class HandwritingViewModel(
                 }
 
                 if (BuildConfig.DEBUG) {
-                    Log.d(TAG, "Erased ${elementsToRemove.size} stroke elements")
-                    Log.d(TAG, "  - Page ID: ${pageId.raw}")
-                    Log.d(
+                    logger.debug(TAG, "Erased ${elementsToRemove.size} stroke elements")
+                    logger.debug(TAG, "  - Page ID: ${pageId.raw}")
+                    logger.debug(
                         TAG,
                         "  - Eraser center: ($eraserCenterX, $eraserCenterY) EMU"
                     )
-                    Log.d(TAG, "  - Eraser radius: $eraserRadius EMU")
+                    logger.debug(TAG, "  - Eraser radius: $eraserRadius EMU")
                 }
             } catch (e: Exception) {
-                if (BuildConfig.DEBUG) {
-                    Log.e(TAG, "Failed to erase stroke elements", e)
-                }
+                logger.error(TAG, "Failed to erase stroke elements", e)
             }
         }
     }
@@ -425,22 +415,7 @@ class HandwritingViewModel(
     // ==================== Private helpers ====================
 
     /**
-     * Document 의 모든 [Page.overlays] 안 [StrokeElement] 를 수집합니다.
-     */
-    private fun collectAllStrokeElements(document: Document): List<StrokeElement> {
-        val result = mutableListOf<StrokeElement>()
-        for (page in document.pages) {
-            for (overlay in page.overlays) {
-                if (overlay is StrokeElement) {
-                    result.add(overlay)
-                }
-            }
-        }
-        return result
-    }
-
-    /**
-     * 누적된 point list 로부터 immutable [StrokeElement] 를 산출합니다.
+     * 누적된 point list 로부터 새 획(element 와 그 원본)을 산출합니다.
      *
      * [StrokeElement.Companion.create] factory 에 위임 (SSoT).
      */
@@ -449,7 +424,7 @@ class HandwritingViewModel(
         penType: PenType,
         color: Int,
         baseWidth: Float
-    ): StrokeElement = StrokeElement.create(points, penType, color, baseWidth)
+    ): NewStroke = StrokeElement.create(points, penType, color, baseWidth)
 
     /**
      * [StrokeElement] 의 보이는 잉크가 지우개 원과 닿는지 확인합니다 (2-단계 교차 감지).
@@ -485,6 +460,8 @@ class HandwritingViewModel(
      *
      * 선분마다 판정 반경 = [radius] + 양끝 점 잉크 반폭 중 큰 값. 굵기가 점마다 다른 압력 펜 획에서 선분 안쪽
      * 반폭은 양끝 사이 값이므로 큰 쪽을 쓰면 잉크보다 넓게 잡는 쪽이다.
+     *
+     * 점은 원본이 메모리에 있으면 원본, 없으면 그 획의 LOD 다([strokePointsOf]).
      */
     private fun strokeIntersectsCircle(
         element: StrokeElement,
@@ -492,20 +469,18 @@ class HandwritingViewModel(
         centerY: Long,
         radius: Long
     ): Boolean {
-        val points = element.points
+        val points = strokePointsOf(element)
         if (points.size < 2) return false
 
         for (i in 0 until points.size - 1) {
-            val p1 = points[i]
-            val p2 = points[i + 1]
             val inkHalfWidth = maxOf(
-                StrokeInkExtent.halfWidthEmu(element.penType, element.baseWidth, p1.pressure),
-                StrokeInkExtent.halfWidthEmu(element.penType, element.baseWidth, p2.pressure)
+                StrokeInkExtent.halfWidthEmu(element.penType, element.baseWidth, points.pressure(i)),
+                StrokeInkExtent.halfWidthEmu(element.penType, element.baseWidth, points.pressure(i + 1))
             )
 
             if (segmentIntersectsCircle(
-                    p1.x, p1.y,
-                    p2.x, p2.y,
+                    points.xEmu(i), points.yEmu(i),
+                    points.xEmu(i + 1), points.yEmu(i + 1),
                     centerX, centerY,
                     radius + inkHalfWidth
                 )
@@ -516,6 +491,13 @@ class HandwritingViewModel(
 
         return false
     }
+
+    /**
+     * [element] 의 점 열(page-local 절대 EMU) — 원본이 메모리에 있으면 원본, 없으면 LOD.
+     */
+    private fun strokePointsOf(element: StrokeElement): StrokePointSource =
+        editorViewModel.bodies.peek(element.body)?.let { StrokePoints.of(it, element.origin) }
+            ?: StrokePoints.of(element.lod, element.origin)
 
     /**
      * 선분-원 교차 알고리즘.

@@ -69,6 +69,7 @@ graph TB
 
     subgraph Application["Application Layer"]
         ShapeViewModel["viewmodel/ShapeViewModel.kt<br/>상태 머신 + 도형 편집"]
+        ShapeController["viewmodel/element/ElementTransformController.kt<br/>공통 조작 controller"]
     end
 
     subgraph Presentation["Presentation Layer"]
@@ -93,7 +94,9 @@ graph TB
     ShapeGeometry -->|has| PointEMU
 
     ShapeViewModel -->|uses| ShapeEngine
-    ShapeViewModel -->|dispatches| EditorCommand["EditorCommand.AddOverlay<br/>EditorCommand.RemoveOverlay"]
+    ShapeViewModel -->|owns| ShapeController
+    ShapeViewModel -->|dispatches, 그리기 확정 전용| EditorCommand["EditorCommand.AddOverlay"]
+    ShapeController -->|dispatches| TransformCommand["EditorCommand.ReplaceOverlay<br/>EditorCommand.RelocateOverlay<br/>EditorCommand.RemoveOverlay<br/>EditorCommand.ReorderOverlay"]
 
     ShapeRendererImplClass -->|implements| ShapeRendererInterface
     ShapeRendererImplClass -->|uses| HandleRendererUtil
@@ -127,7 +130,7 @@ sequenceDiagram
         User->>InputLayer: Touch Move
         InputLayer->>ShapeVM: updateDrawing(currentEMU)
         ShapeVM->>ShapeVM: liveShapeState.end 갱신
-        ShapeLayer->>Renderer: renderLiveShape(canvas, type, start, end, style)
+        ShapeLayer->>Renderer: renderLiveShape(canvas, type, start, end, style, mediaContext)
         Note right of Renderer: 실시간 프리뷰<br/>(캐시 미사용)
     end
 
@@ -206,13 +209,13 @@ init {
 }
 ```
 
-**translatedY(deltaY: Long)**: LayoutEngine의 Split/Merge 시 overlay 좌표계 변환에 사용됩니다. `bounds`의 top/bottom과 `geometry`의 모든 점을 동일 deltaY로 병행 이동하여 I-SE1을 자동 보존합니다.
-
 **withZOrder(zOrder: Int)**: 겹침 층 값만 바꾼 인스턴스를 반환합니다 — 값이 현재와 같으면 같은 인스턴스, 다르면 `zOrder` 외 전 필드(`geometry` / `style` / `transform` 포함)를 보존한 새 인스턴스. `.dnote` reader 의 겹침 층 로드 정규화 전용입니다 (Domain Model Spec §3.9).
 
-**translated(deltaX: Long, deltaY: Long)**: 이동량을 `transform` 의 offset 에 더한 새 인스턴스를 반환합니다 — `bounds` · `geometry` 는 그대로이고(이동은 변환에 누적된다) 나머지 필드도 보존합니다. 기하 자체를 옮기는 `translatedY`(Split/Merge 의 좌표계 변환)와 달리 이동의 표현이며, 조작 중 이동(`ShapeElementRebuilder.rebuildMoved` 가 위임)과 페이지 안 평행 이동(`translatedIntoPage` — 용지 변경 · 도형 그리기 확정, Domain Model Spec §5.2 I-P6)이 함께 쓰는 단일 산출점입니다.
+**translated(deltaX: Long, deltaY: Long)**: 이동량을 `transform` 의 offset 에 더한 새 인스턴스를 반환합니다 — `bounds` · `geometry` 는 그대로이고(이동은 변환에 누적된다) 나머지 필드도 보존합니다. 기하 자체가 아니라 이동의 표현이며, 조작 중 이동(`ShapeElementRebuilder.rebuildMoved` 가 위임)과 페이지 안 평행 이동(`translatedIntoPage` — 용지 변경 · 도형 그리기 확정, Domain Model Spec §5.2 I-P6)이 함께 쓰는 단일 산출점입니다.
 
 **inkOutsetEmu()**: 외곽선 잉크가 표시 rect 밖으로 나가는 축 방향 최대 돌출량(EMU)을 반환합니다 — 잉크 경계(`inkBoundsEmu`, Domain Model Spec §3.9)의 확장 폭입니다. 산식은 `LineInkExtent.shapeOutsetEmu`(§2.8)에 위임하며, 종류 · base 정점(`geometry.vertices`) · `style.lineStyle` · 레거시 배율(`max(|scaleX|, |scaleY|)`)을 넘깁니다.
+
+**baseAxisDegrees()**: 회전을 얹기 전 도형 고유 축의 화면상 각도(도, 시계 방향)를 반환합니다 — 화면상 기울기 = 이 값 + `transform.rotation`. 선(LINE) · 화살표(ARROW)는 base 정점 0 → 1 방향이며(그린 방향 그대로 정점에 담기므로 `rotation` 이 0 이어도 기울어 있다) `transform` 의 scale 을 반영합니다(Scale 뒤 Rotate — 비균일 scale 이 남은 선은 정점 방향과 화면 방향이 다르다). 길이 0 선과 정점이 둘 미만인 선, 그 밖의 종류(사각형 · 타원 · 텍스트 상자는 `rotation` 이 곧 화면상 기울기, 다각형은 고유 축이 없음)는 0 입니다. 범위는 [−180, 180] 입니다(`atan2` — 음수 scaleY 의 수평선은 −180 이 나올 수 있다). 회전 스냅이 선 · 화살표를 화면상 방향으로 붙이는 데 씁니다([Editor Spec](/Specs/editor/docunote-editor-spec) §34).
 
 ### 2.2 ShapeGeometry [목표 설계]
 
@@ -236,7 +239,6 @@ data class ShapeGeometry(
 | `validate(shapeType)` | `Boolean` | 꼭짓점 수가 `shapeType.minVertices` 이상인지 검증 |
 | `calculateBounds()` | `RectEMU` | 모든 꼭짓점을 포함하는 최소 바운딩 박스 산출 |
 | `normalizedVertices()` | `List<PointEMU>` | 2-vertex 도형의 경우 vertices[0]=좌상단, vertices[1]=우하단으로 정규화 |
-| `translatedY(deltaY)` | `ShapeGeometry` | Y축 평행 이동 (vertices + controlPoints 모든 점) |
 
 **도형별 꼭짓점 해석**:
 
@@ -471,11 +473,12 @@ class ShapeEngineImpl : ShapeEngine {
 
 ### 3.3 Inbound — 제공하는 API [계약]
 
-Shape Module 이 제공하는 공개 API는 builder 메서드(§3.1)와 선 잉크 돌출량 산식(§2.8)입니다.
+Shape Module 이 제공하는 공개 API는 builder 메서드(§3.1)와 선 잉크 돌출량 산식(§2.8), 도형 고유 축(§2.1 `baseAxisDegrees`)입니다.
 
 | API | 계약 요약 | 코드 대응 |
 |---|---|---|
 | `LineInkExtent.outsetEmu(line, cornerMiterRatio, open, scale)` · `.shapeOutsetEmu(shapeType, vertices, line, scale)` · `.polygonMiterRatio(vertices)` · `MITER_LIMIT` | 선 잉크의 축 방향 최대 돌출량(보수적 상한, §2.8). 소비자: `ShapeElement` · `ImageElement` 의 `inkOutsetEmu`(잉크 경계), `ShapeViewModel.updateDrawing`(그리기 끝점 clamp), `LinePaintConfigurator`(miter 한도) | `app/src/main/java/com/starpiece/docunote/domain/shape/model/LineInkExtent.kt:LineInkExtent` |
+| `ShapeElement.baseAxisDegrees()` | 회전을 얹기 전 도형 고유 축의 화면상 각도(도) — 선 · 화살표는 그린 방향(scale 반영), 그 밖과 길이 0 선은 0 (§2.1). 소비자: `ShapeElementRebuilder.baseAxisDegrees`(회전 스냅의 화면상 각도) | `app/src/main/java/com/starpiece/docunote/domain/document/model/ShapeElement.kt:baseAxisDegrees` |
 | `buildShape(type, startEMU, endEMU, style)` | 시작점 · 끝점 · 도형 타입 · 스타일로부터 immutable `ShapeElement` 산출. geometry → bounds 파생 후 `ensurePositive()` 로 I-PE1 보장, 새 `ElementId` 발급, `zOrder` 는 도형·이미지 겹침 층 값(0) 고정 — 호출자 지정 인자 없음(§3.1). Document mutation(Page.overlays 추가)은 호출자(`ShapeViewModel.commitShape`, §4.4)가 `EditorCommand.AddOverlay` 로 dispatch 한다 | `app/src/main/java/com/starpiece/docunote/domain/shape/ShapeEngine.kt:buildShape` |
 
 ### 3.4 Outbound — 의존하는 타 모듈 API [계약]
@@ -487,12 +490,12 @@ Shape Module 이 의존하는 타 모듈 API입니다. §1.1 이 열거하던 "�
 | `CoordinateSystem.emuToPixel` / `pointToPixel` (EMU ↔ pixel 변환) | [Layout Engine Spec](/Specs/layout-engine/docunote-layout-engine-spec) | `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:CoordinateSystem` |
 | `DnoteDocumentSerializer` (.dnote 직렬화 / 영속화) | [.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) | `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:DnoteDocumentSerializer` |
 | `DefaultPageRenderer` (텍스트 / 손글씨 / 이미지 sub-renderer 합성) | [Renderer Spec](/Specs/renderer/docunote-renderer-spec) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/DefaultPageRenderer.kt:DefaultPageRenderer` |
-| `EditorInputLayer` (포인터 입력 어댑터 — 도형 그리기 입력을 `ShapeViewModel.startDrawing` / `updateDrawing` / `commitShape` / `cancelDrawing` 으로 넘긴다. 호출 방향은 어댑터 → 도형이며 도형 모듈 코드는 어댑터에 의존하지 않는다) | 판정 — [Gesture Spec](/Specs/gesture/docunote-gesture-spec) §11.1 (pre-gate 의 도형 그리기 경로) · §9.2 (그리기 경로의 두 번째 손가락 핸드오프), 배치 — [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §14 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:EditorInputLayer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:runShapePath` |
+| `EditorInputLayer` (포인터 입력 어댑터 — 도형 그리기 입력을 `ShapeViewModel.startDrawing` / `updateDrawing` / `commitShape` / `cancelDrawing` 으로 넘긴다. 호출 방향은 어댑터 → 도형이며 도형 모듈 코드는 어댑터에 의존하지 않는다) | 판정 — [Gesture Spec](/Specs/gesture/docunote-gesture-spec) §11.1 (진입 라우팅의 도형 그리기 경로) · §9.2 (그리기 경로의 두 번째 손가락 핸드오프), 배치 — [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §14 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:EditorInputLayer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:runShapePath` |
 | `EditorEngine` / `EditorCommand` (Document mutation — Page.overlays 추가 / 교체 / 제거 / 순서 조정) | [Editor Spec](/Specs/editor/docunote-editor-spec) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:EditorEngine` |
-| `LayoutEngine` (페이지 나누기 / 합치기 시 overlay 좌표계 변환) | [Layout Engine Spec](/Specs/layout-engine/docunote-layout-engine-spec) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:LayoutEngine` |
 | `LayoutEngine.hitTestOverlay(document, pageId, pointPageLocal, isCandidate)` (첫 선택 hit — 합성 순서의 역순에서 후보 술어를 만족하는 첫 element. 후보 술어는 기본값 없는 필수 인자, §4.6) | [Layout Engine Spec](/Specs/layout-engine/docunote-layout-engine-spec) §11.2 | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:hitTestOverlay` |
 | `StackingTier` (도형이 배정받는 겹침 층 값의 단일 권위) · `OverlayReorder` (순서 연산 종류) | [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §3.9 | `app/src/main/java/com/starpiece/docunote/domain/document/model/StackingTier.kt:StackingTier` · `app/src/main/java/com/starpiece/docunote/domain/document/OverlayReorder.kt:OverlayReorder` |
 | `PageElement.translatedIntoPage(page)` (그리기 확정이 잉크 경계가 owner 페이지 밖인 도형을 페이지 안으로 평행 이동 — §4.4) | [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §5.2 I-P6 · §10.1 | `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:translatedIntoPage` |
+| 로깅 포트 `Logger` — 도형 ViewModel 이 생성자로 받는다(기본값 무동작 구현, DI 결선이 실 구현을 넘긴다) | [Foundation Spec](/Specs/foundation/docunote-foundation-spec) §5.3 · §3 FND-INV7 | `app/src/main/java/com/starpiece/docunote/domain/common/logging/Logger.kt:Logger` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ShapeViewModel.kt:ShapeViewModel` |
 
 Shape Module 이 제공하는 API(Inbound)는 §3.3 입니다.
 
@@ -511,7 +514,7 @@ Shape Module 이 제공하는 API(Inbound)는 §3.3 입니다.
 - **선택 / 해제 wrap** (`selectShape` / `deselectShape`) — controller 의 선택/해제를 도형 고유 스타일 백업/복원으로 감쌉니다
 - **선택 element 스타일 변경** (`updateSelectedStyle`) — 도형 고유 액션, 내용-동일 dirty-guard 포함 (§4.5)
 
-히트 테스트는 본 ViewModel 이 소유하지 않습니다 — Outbound 의존 `LayoutEngine.hitTestOverlay`(§3.4)를 `ElementControllerSet.resolve` 가 소비합니다 (§4.6). 이동 / 크기 조절 / 회전 / 삭제 / 순서 조정은 controller 표면(§4.5)을 그대로 forward 하며 도형 고유 로직을 추가하지 않습니다.
+히트 테스트는 본 ViewModel 이 소유하지 않습니다 — Outbound 의존 `LayoutEngine.hitTestOverlay`(§3.4)를 `ElementControllerSet.resolve` 가 소비합니다 (§4.6). 삭제 / 순서 조정은 controller 표면(§4.5)을 그대로 forward 하며 도형 고유 로직을 추가하지 않고, 이동 / 크기 조절 / 회전은 ViewModel 을 거치지 않고 입력 레이어가 controller 를 직접 구동합니다(§4.5).
 
 **생성자 의존성**:
 
@@ -592,7 +595,7 @@ data class LiveShapeState(
 **흐름**:
 
 1. **`startDrawing(ownerPageId, startEMU)`**: mode = DRAWING, `LiveShapeState` 생성 (start == end == startEMU, `ownerPageId` 1회 각인). 시작은 페이지 사각형 안 down 만 — 밖 down 은 [Editor Spec](/Specs/editor/docunote-editor-spec) §24.5 여백 tap ① 처분이며 `startDrawing` 이 호출되지 않는다
-2. **`updateDrawing(currentEMU)`**: `liveShapeState.end` 갱신 (Compose recomposition 트리거, `ownerPageId` 는 보존). `end` 는 `ownerPageId` 기준 page-local 이며 owner 페이지 사각형에서 **선 잉크 돌출량만큼 안쪽** 사각형으로 축별 clamp 된다(이탈 축만 경계 고정, 다른 축은 포인터 추종 — 안쪽 사각형 안은 항등) — 그리는 도형의 선이 페이지 변에서 잘리지 않는다. 호출자(입력 어댑터)가 owner 기준으로 무clamp 사상한 점을 owner 사각형에 clamp 해 넘기고, `updateDrawing` 이 그 값을 live 도형의 돌출량(`LineInkExtent.shapeOutsetEmu` — 종류 · 그리는 기하 · 스타일, §2.8)만큼 안쪽으로 한 번 더 clamp 한다(owner 페이지를 찾지 못하면 받은 값 그대로). 다각형의 모서리 각은 clamp 전 끝점의 기하로 재므로 clamp 로 각이 바뀌어 남는 몇 EMU 초과는 확정의 평행 이동이 들인다. 문서 밖(문서 주축 범위 밖 — 상하 배열은 문서 위 · 아래, 좌우 배열은 문서 왼쪽 · 오른쪽) 프레임도 같은 owner 사상 · 축별 clamp 를 거친다 — 벗어난 축만 경계에 머물고 다른 축은 포인터를 따른다. 건너뛰는 프레임은 owner page 가 문서에서 조회되지 않는 방어 경로뿐이다(그 동안 `end` 는 마지막 점에 머물고 같은 live 상태에 이어진다)
+2. **`updateDrawing(currentEMU)`**: `liveShapeState.end` 갱신 (도형 레이어가 그리기 단계에서 읽어 다시 그린다 — 편집 화면은 이 값으로 다시 구성되지 않는다, [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) UI-INV9. `ownerPageId` 는 보존). `end` 는 `ownerPageId` 기준 page-local 이며 owner 페이지 사각형에서 **선 잉크 돌출량만큼 안쪽** 사각형으로 축별 clamp 된다(이탈 축만 경계 고정, 다른 축은 포인터 추종 — 안쪽 사각형 안은 항등) — 그리는 도형의 선이 페이지 변에서 잘리지 않는다. 호출자(입력 어댑터)가 owner 기준으로 무clamp 사상한 점을 owner 사각형에 clamp 해 넘기고, `updateDrawing` 이 그 값을 live 도형의 돌출량(`LineInkExtent.shapeOutsetEmu` — 종류 · 그리는 기하 · 스타일, §2.8)만큼 안쪽으로 한 번 더 clamp 한다(owner 페이지를 찾지 못하면 받은 값 그대로). 다각형의 모서리 각은 clamp 전 끝점의 기하로 재므로 clamp 로 각이 바뀌어 남는 몇 EMU 초과는 확정의 평행 이동이 들인다. 문서 밖(문서 주축 범위 밖 — 상하 배열은 문서 위 · 아래, 좌우 배열은 문서 왼쪽 · 오른쪽) 프레임도 같은 owner 사상 · 축별 clamp 를 거친다 — 벗어난 축만 경계에 머물고 다른 축은 포인터를 따른다. 건너뛰는 프레임은 owner page 가 문서에서 조회되지 않는 방어 경로뿐이다(그 동안 `end` 는 마지막 점에 머물고 같은 live 상태에 이어진다)
 3. **`commitShape()`**:
    - 최소 크기 검증 (`start.distanceTo(end) < MIN_SHAPE_SIZE_EMU` → 91440 EMU, 약 1mm)
    - `shapeEngine.buildShape()` 호출 — 만든 도형의 잉크 경계가 owner 페이지 밖이면(시작점이 벽에서 돌출량 거리 안에서 시작) 페이지 안으로 평행 이동한다(`translatedIntoPage`, 이미 안이면 같은 인스턴스). 페이지 폭 전체에 걸친 두꺼운 도형은 잉크가 페이지보다 커 덮기 규칙이 적용되어 한쪽 선 바깥이 잘릴 수 있다
@@ -604,11 +607,11 @@ data class LiveShapeState(
 
 ### 4.5 도형 선택/편집 [목표 설계]
 
-공통 조작(이동 / 크기 조절 / 회전 / 삭제)은 `ElementTransformController` 의 `beginTransform` → 조작(`move`/`resize`/`rotate`) → `finishTransform` 라이프사이클을 단발 호출로 수행해 단일 `EditorCommand.ReplaceOverlay` dispatch 로 정합됩니다(삭제는 `RemoveOverlay`). dispatch 규범 자체는 [Overview](/Overview) §5.4 · [Editor Spec](/Specs/editor/docunote-editor-spec) §11 이 소유하며 본 절은 재선언하지 않습니다. `setDocument()` 직접 호출로 Document 를 치환하는 우회는 SSoT 위반으로 금지됩니다 (Undo / Redo / snapshot / Auto-save 통합 손실).
+이동 / 크기 조절 / 회전은 `ShapeViewModel` 메서드가 아닙니다 — 입력 레이어가 `transformController` 를 grab 에서 `beginTransform`, 프레임마다 `move` · `resize` · `rotate`(ephemeral 갱신, dispatch 0), release 에서 `finishTransform` 으로 구동하고, 변환이 있었으면 단일 `EditorCommand.ReplaceOverlay`(조작 중 owner 페이지가 바뀐 이동은 `EditorCommand.RelocateOverlay`)로 커밋합니다(변환 0 이면 dispatch 0). 삭제는 `deleteSelectedShape` → `RemoveOverlay` 입니다. dispatch 규범 자체는 [Overview](/Overview) §5.4 · [Editor Spec](/Specs/editor/docunote-editor-spec) §11 이 소유하며 본 절은 재선언하지 않습니다. `setDocument()` 직접 호출로 Document 를 치환하는 우회는 SSoT 위반으로 금지됩니다 (Undo / Redo / snapshot / Auto-save 통합 손실).
 
 **스타일 변경** (`updateSelectedStyle`, 도형 고유 액션): 선택 도형의 style만 교체한 새 `ShapeElement` 를 산출해 `controller.replace()` 로 교체합니다. 현재 style 과 내용 동일이면 dispatch 를 생략합니다(내용-동일 dirty-guard). `replace` 는 커밋 직전 새 스타일의 잉크 경계를 owner 페이지 안으로 평행 이동합니다 — 두께 · cap · join 변경으로 선이 벽 밖이 되면 안으로 옮겨지고, 잉크가 이미 밖이던 도형은 색만 바꿔도 들어옵니다([Editor Spec](/Specs/editor/docunote-editor-spec) §30.6).
 
-**이동 / 크기 조절 / 회전**: geometry 산술은 `ShapeElementRebuilder`(`rebuildMoved` / `rebuildResized` / `rebuildRotated`) 가 전담합니다 — `ShapeViewModel` 은 산식을 갖지 않습니다. `rebuildMoved` 는 domain `ShapeElement.translated`(§2.1)에 위임합니다. `rebuildResized` 는 `HandlePosition` 기반으로 geometry 를 재계산하고(POLYGON 전용 비례 리사이즈 — 끄는 변이 맞은편 변을 넘으면 폭 · 높이가 음수가 되어 정점이 거울상으로 뒤집히고, 사각형 · 타원처럼 뒤집힌 모양으로 이어 갑니다. 폭이나 높이가 정확히 0 인 프레임은 정점이 한 줄로 납작해지며 bounds 는 아래 `ensurePositive` 가 1 EMU 로 폅니다), `newGeometry.calculateBounds().ensurePositive()` 로 새 bounds 를 산출하며, 회전된 도형은 `ElementTransform.compensatedForCenterShift` 로 시각적 밀림을 보정합니다(Image resize/crop 과 공유하는 산식 — SSoT).
+**이동 / 크기 조절 / 회전**: geometry 산술은 `ShapeElementRebuilder`(`rebuildMoved` / `rebuildResized` / `rebuildRotated`) 가 전담합니다 — `ShapeViewModel` 은 산식을 갖지 않습니다. `rebuildMoved` 는 domain `ShapeElement.translated`(§2.1)에 위임합니다. `rebuildRotated` 는 회전을 받은 값으로 둡니다(결합이 아니라 값 지정 — 결과 회전은 controller 가 grab 시점 element 에서 다시 계산해 넘긴다). 회전 스냅에 쓰는 저장 회전 읽기 `rotationDegrees` 와 고유 축 `baseAxisDegrees`(`ShapeElement.baseAxisDegrees` 위임)도 이 rebuilder 가 제공합니다 — 회전 산출 · 스냅 · 커밋 생략의 규칙은 [Editor Spec](/Specs/editor/docunote-editor-spec) §34 가 소유합니다. `rebuildResized` 는 `HandlePosition` 기반으로 geometry 를 재계산하고(POLYGON 전용 비례 리사이즈 — 끄는 변이 맞은편 변을 넘으면 폭 · 높이가 음수가 되어 정점이 거울상으로 뒤집히고, 사각형 · 타원처럼 뒤집힌 모양으로 이어 갑니다. 폭이나 높이가 정확히 0 인 프레임은 정점이 한 줄로 납작해지며 bounds 는 아래 `ensurePositive` 가 1 EMU 로 폅니다), `newGeometry.calculateBounds().ensurePositive()` 로 새 bounds 를 산출하며, 회전된 도형은 `ElementTransform.compensatedForCenterShift` 로 시각적 밀림을 보정합니다(Image resize/crop 과 공유하는 산식 — SSoT).
 
 **페이지 경계**: 판정은 잉크 경계(외곽선 잉크 돌출량을 더한 경계, §2.8)로 합니다 — 벽에 닿은 선이 잘리지 않습니다. 이동은 잉크가 owner 페이지 변에 닿은 축에서 멈추고, 리사이즈 핸들은 변에 닿으면 벽 쪽으로 미는 손가락 성분만 멈추고 다른 성분은 손가락을 따르며(회전 없는 도형 · 선·화살표 끝점은 닿은 축만 멈춤, 회전 도형은 벽을 따라 미끄러지고 뒤집힘 구간도 그대로 통과 — 두 곳에 막히면 모서리에서 멈춤), 회전은 놓는 순간 페이지 안으로 평행 이동합니다. 규칙과 집행의 정본은 [Editor Spec](/Specs/editor/docunote-editor-spec) §30 이며 판정 산식은 `ElementPagePlacement`([LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) §19)입니다. 그리기의 끝점 clamp(§4.4)와 같은 잉크 경계입니다.
 
@@ -618,14 +621,14 @@ data class LiveShapeState(
 
 **순서 조정** (`reorderSelectedShape(reorder)`): `controller.reorder()` 위임 — 선택이 없거나 조작 중이면 no-op, 그 밖에는 선택 도형의 owner page 를 해상해 단일 `EditorCommand.ReorderOverlay` 를 dispatch 한다. 도형은 도형·이미지 겹침 층 안에서만 움직이며(손글씨 위로 올라가지 않는다), 선택은 id 로 유지된다. 명령의 연산 정의 · 무동작 조건 · Undo 입도와 진입 표면(INSERT 탭 순서 섹션 · 컨텍스트 메뉴)의 계약은 [Editor Spec](/Specs/editor/docunote-editor-spec) §28 이 소유한다.
 
-**코드 대응**: `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ShapeElementRebuilder.kt:ShapeElementRebuilder` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ShapeViewModel.kt:reorderSelectedShape`.
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ShapeElementRebuilder.kt:ShapeElementRebuilder` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformController.kt:finishTransform` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ShapeViewModel.kt:reorderSelectedShape`.
 
 ### 4.6 히트 테스트 [계약]
 
 `ShapeViewModel` 은 히트 테스트를 자체 구현하지 않습니다 — 과거 보유했던 bounds 비교 기반 자체 구현은 폐기되었습니다. 현재 계약:
 
 1. Outbound 의존 `LayoutEngine.hitTestOverlay(document, pageId, pointPageLocal, isCandidate)`(§3.4)가 Page-local 좌표에서 합성 순서([Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §3.9)의 **역순**으로 훑어, 후보 술어 `isCandidate` 를 만족하는 첫 `PageElement` 1개를 반환한다 — 렌더와 같은 순서를 쓰므로 같은 겹침 층에서 겹친 지점은 시각상 위(나중에 그려진) element 가 잡힌다.
-2. `ElementControllerSet.resolve(pageId, point)` 가 이 콜백을 **단 1회** 호출하며, 후보 술어로 "조작 controller 를 가진 종류"(도형 · 이미지)를 넘긴다 — 손글씨는 후보가 아니므로 위 층에 있어도 그 아래 도형 · 이미지의 첫 선택을 가리지 않는다. 반환된 element 의 타입(`ShapeElement` / `ImageElement`)으로 담당 controller 를 선택한다 — controller 별 narrowing hit test 를 두면 합성 순서 정합이 깨지므로(예: Image 가 Shape 위에 겹친 지점에서 ShapeController 가 hit 을 가로챔), 판정은 이 set 1곳에 캡슐화된다. 후보 술어에는 기본값이 없어 누락은 컴파일 오류다.
+2. `ElementControllerSet.resolve(pageId, point)` 가 이 콜백을 **단 1회** 호출하며, 후보 술어로 "조작 controller 를 가진 종류(도형 · 이미지)이면서 그 controller 가 지금 선택 중이 아닌 element" 를 넘긴다 — 선택 중인 element 의 hit 는 입력 레이어의 라이브 기하(핸들 · 본체) 판정이 먼저 정하므로 결과는 같다. 손글씨는 후보가 아니므로 위 층에 있어도 그 아래 도형 · 이미지의 첫 선택을 가리지 않는다. 반환된 element 의 타입(`ShapeElement` / `ImageElement`)으로 담당 controller 를 선택한다 — controller 별 narrowing hit test 를 두면 합성 순서 정합이 깨지므로(예: Image 가 Shape 위에 겹친 지점에서 ShapeController 가 hit 을 가로챔), 판정은 이 set 1곳에 캡슐화된다. 후보 술어에는 기본값이 없어 누락은 컴파일 오류다.
 3. 선택된 controller 의 선택 콜백(Shape 는 `ShapeViewModel.selectShape` wrap, §4.1)이 호출된다.
 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:hitTestOverlay`, `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementControllerSet.kt:resolve`.
@@ -641,8 +644,8 @@ data class LiveShapeState(
 ```kotlin
 interface ShapeRenderer {
     fun render(canvas: Canvas, element: ShapeElement, mediaContext: RenderMediaContext, strokeWidthMarginPt: Float = 0f)
-    fun renderLiveShape(canvas: Canvas, type: ShapeType, start: PointEMU, end: PointEMU, style: ShapeStyle)
-    fun renderHandles(canvas: Canvas, element: ShapeElement, chrome: ResolvedHandleChrome)
+    fun renderLiveShape(canvas: Canvas, type: ShapeType, start: PointEMU, end: PointEMU, style: ShapeStyle, mediaContext: RenderMediaContext)
+    fun renderHandles(canvas: Canvas, element: ShapeElement, chrome: ResolvedHandleChrome, mediaContext: RenderMediaContext)
     fun invalidatePath(id: ElementId)
 }
 ```
@@ -669,20 +672,22 @@ interface ShapeRenderer {
 **파일**: `app/src/main/java/com/starpiece/docunote/presentation/shape/rendering/ShapeRendererImpl.kt`
 
 ```kotlin
-class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer
+class ShapeRendererImpl : ShapeRenderer
 ```
+
+dpi 는 생성 인자가 아니라 세 진입점(`render` · `renderLiveShape` · `renderHandles`)이 받는 매체 문맥의 `dpi` 다 — 아래 환산의 `dpi` 는 모두 그 값이다.
 
 **성능 최적화**:
 
 | 기법 | 구현 | 효과 |
 |------|------|------|
-| **Path 캐시** | `id` + geometry 서명 합성 key 의 LRU 캐시(상한 100). 값은 약한 참조로 보관해 메모리 압박 시 GC 회수를 허용(`getOrCreatePath`) | 동일 geometry Path 재생성 방지 — geometry 가 바뀌면(리사이즈) key 가 달라져 구조적 auto-miss |
+| **Path 캐시** | `id` + geometry 서명 + dpi 합성 key 의 LRU 캐시(상한 100). 값은 약한 참조로 보관해 메모리 압박 시 GC 회수를 허용(`getOrCreatePath`) | 동일 geometry Path 재생성 방지 — geometry 나 dpi 가 바뀌면(리사이즈 · 다른 dpi 매체 문맥) key 가 달라져 구조적 auto-miss. 같은 도형 항목은 하나라 dpi 가 번갈아 오면 서로 밀어낸다 |
 | **Paint 풀링** | `linePaint` / `fillPaint` 재사용 | GC 압력 제거 |
 
 **렌더링 순서** (renderShapeElement):
 
 1. 선 폭 여유 음수 거부 후 Geometry 유효성 검증 (`geometry.validate(shapeType)`)
-2. Path 캐시 조회 또는 생성 (`getOrCreatePath`)
+2. Path 캐시 조회 또는 생성 (`getOrCreatePath(element, dpi)`)
 3. `CanvasTransformHelper.withElementTransform()` 적용 (pivot = bounds 중심)
 4. 채우기 렌더링 (닫힌 도형 + SOLID 채우기인 경우)
 5. 선 렌더링 — 원본 `lineStyle` 로 선 Paint 를 구성한 뒤 두께에만 선 폭 여유를 더한다
@@ -711,7 +716,7 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer
 
 **renderLiveShape**: 캐시 미사용, 채우기 alpha 50% 감소 (`alpha * 0.5`).
 
-**renderHandles**: `HandleRenderer.renderHandles(canvas, bounds, transform, dpi, chrome)` 위임 — 받은 `chrome` 을 그대로 통과시키고 자체 가공하지 않는다. 핸들 좌표는 `HandlePosition.boundsHandlePositions(bounds, chrome.rotationHandleOffsetEmu)` 에서 EMU 로 계산하며, 회전 핸들 오프셋도 `chrome` 이 실어 온다 (렌더가 그리는 회전 핸들 자리와 hit 판정이 읽는 자리가 같은 값을 공유한다).
+**renderHandles**: `HandleRenderer.renderHandles(canvas, bounds, transform, dpi, chrome, includeEdgeMidpoints = true)` 위임(도형은 변 중점을 늘 그린다 — 변 중점을 빼는 것은 기운 crop 의 이미지뿐) — 받은 `chrome` 을 그대로 통과시키고 자체 가공하지 않는다. 핸들 좌표는 `HandlePosition.boundsHandlePositions(bounds, chrome.rotationHandleOffsetEmu, includeEdgeMidpoints = true)` 에서 EMU 로 계산하며, 회전 핸들 오프셋도 `chrome` 이 실어 온다 (렌더가 그리는 회전 핸들 자리와 hit 판정이 읽는 자리가 같은 값을 공유한다).
 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/presentation/shape/rendering/ShapeRendererImpl.kt:ShapeRendererImpl`.
 
@@ -722,20 +727,19 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer
 ```kotlin
 @Composable
 fun ShapeLayer(
-    liveShapeState: LiveShapeState?,
+    liveShapeState: () -> LiveShapeState?,
     liveShapeOwnerPageOriginContentPx: PointPx?,
-    selectedShapeElement: ShapeElement?,
+    selectedShapeElement: () -> ShapeElement?,
     shapeEphemeralActive: Boolean,
     ownerPageOriginContentPx: PointPx?,
     mediaContext: RenderMediaContext,
     shapeRenderer: ShapeRenderer,
-    transformState: TransformState = TransformState.IDENTITY,
     scaleProvider: () -> Float,
     modifier: Modifier = Modifier
 )
 ```
 
-`liveShapeOwnerPageOriginContentPx` / `ownerPageOriginContentPx` 는 각각 진행 중 프리뷰 / 선택 핸들의 owner 페이지 원점(content pixel, 가로 · 세로 2 차원 — 주축은 앞 page 주축 길이 누적, 교차축은 문서 최대 교차축 길이 중심축 정렬. 상하 배열이면 가로는 문서 최대 폭 중심축 정렬, 세로는 앞 page 높이 누적)이며, 각 블록은 그 값을 `translate(origin.x, origin.y)` 단일 항으로 주입한다. owner 귀속 판정 · null(owner 미해결) 처리(원점 fallback 금지) · 재정합 규약의 정본은 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §18 이다. `shapeEphemeralActive` 는 조작 중(이동 · 리사이즈 · 회전 — 선택 controller mode 의 `isTransforming`) 한정으로 선택 도형 본체를 ephemeral 소스로 함께 그릴지를 게이팅한다.
+`liveShapeOwnerPageOriginContentPx` / `ownerPageOriginContentPx` 는 각각 진행 중 프리뷰 / 선택 핸들의 owner 페이지 원점(content pixel, 가로 · 세로 2 차원 — 주축은 앞 page 주축 길이 누적, 교차축은 문서 최대 교차축 길이 중심축 정렬. 상하 배열이면 가로는 문서 최대 폭 중심축 정렬, 세로는 앞 page 높이 누적)이며, 각 블록은 그 값을 `translate(origin.x, origin.y)` 단일 항으로 주입한다. owner 귀속 판정 · null(owner 미해결) 처리(원점 fallback 금지) · 재정합 규약의 정본은 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §18 이다. `shapeEphemeralActive` 는 조작 중(이동 · 리사이즈 · 회전 — 선택 controller mode 의 `isTransforming`) 한정으로 선택 도형 본체를 ephemeral 소스로 함께 그릴지를 게이팅한다. `liveShapeState` · `selectedShapeElement` 는 드래그 점마다 새 값이 되므로 provider 로 받아 Canvas draw 블록에서 부른다 — 값이 바뀌면 이 Layer 와 부모가 다시 구성되지 않고 이 Canvas 만 다시 그린다([UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) UI-INV9).
 
 **Z-Order**: `zIndex(2.5f)` -- InkLayer(Z=2) 위, ImageLayer(Z=2.7) · SelectionLayer(Z=2.8) · CursorLayer(Z=3) 아래.
 
@@ -743,18 +747,18 @@ fun ShapeLayer(
 
 | 대상 | 조건 | 호출 메서드 |
 |------|------|------------|
-| 실시간 프리뷰 | `liveShapeState != null` **&&** `liveShapeOwnerPageOriginContentPx != null` | `shapeRenderer.renderLiveShape()` |
-| 편집 핸들 | `selectedShapeElement != null` **&&** `ownerPageOriginContentPx != null` | `shapeRenderer.renderHandles()` — chrome 은 draw 시점에 해상 |
+| 실시간 프리뷰 | `liveShapeState() != null` **&&** `liveShapeOwnerPageOriginContentPx != null` | `shapeRenderer.renderLiveShape()` |
+| 편집 핸들 | `selectedShapeElement() != null` **&&** `ownerPageOriginContentPx != null` | `shapeRenderer.renderHandles()` — chrome 은 draw 시점에 해상 |
 
 **렌더링하지 않는 대상**: 완성된 도형 (RenderingPipeline -> DefaultPageRenderer 경로에서 처리).
 
-**`scaleProvider` 의 역할**: 표시 시점 viewport 배율을 **draw 시점에** 읽는 lambda 이며 기본값을 두지 않는다. Canvas draw 블록은 `Density` 를 함께 갖고 있으므로 그 자리에서 화면 dp 규격을 배율 역보정해 핸들 chrome 으로 해상한다 — 배율을 Composable 인자로 직접 읽으면 zoom 프레임마다 recomposition 이 발생하므로 read 지점을 draw 로 미룬다. `transformState` 와 역할이 다르다: `transformState` 는 이 Layer 자신의 Canvas 변환을 끄기 위한 명시 고정 (IDENTITY — 배율은 상위 `graphicsLayer` 가 단독 전담) 이고, 배율값은 오직 chrome 크기 역보정에만 쓰인다. 기본값을 두면 배선 누락이 컴파일을 통과해 핸들이 다시 배율에 비례해 확대되므로 필수 인자다. 규격 정본은 [Editor Spec](/Specs/editor/docunote-editor-spec) §27.
+**`scaleProvider` 의 역할**: 표시 시점 viewport 배율을 **draw 시점에** 읽는 lambda 이며 기본값을 두지 않는다. Canvas draw 블록은 `Density` 를 함께 갖고 있으므로 그 자리에서 화면 dp 규격을 배율 역보정해 핸들 chrome 으로 해상한다 — 배율을 Composable 인자로 직접 읽으면 zoom 프레임마다 recomposition 이 발생하므로 read 지점을 draw 로 미룬다. 이 Layer 는 뷰포트 변환을 받지 않는다 — 콘텐츠 캔버스의 변환 layer 안에서 content px 로 그리므로 줌 · 패닝은 상위 변환 layer 가 단독 전담하고, 배율값은 오직 chrome 크기 역보정에만 쓰인다. 기본값을 두면 배선 누락이 컴파일을 통과해 핸들이 다시 배율에 비례해 확대되므로 필수 인자다. 규격 정본은 [Editor Spec](/Specs/editor/docunote-editor-spec) §27.
 
-**Canvas Transform**: `CanvasTransformHelper.withViewportTransform(canvas, transformState)` 사용. Content EMU -> Screen Pixel 좌표 변환.
+**Canvas Transform**: 레이어 Canvas 는 content px 좌표계다 — 뷰포트 변환(content px → screen px)은 콘텐츠 캔버스의 변환 layer 가 적용하고, 레이어는 owner 원점 translate 와 element transform(`CanvasTransformHelper.withElementTransform`)만 적용한다.
 
-**Compose 최적화**: 각 블록은 자기 상태(`liveShapeState` / `selectedShapeElement`)가 null 이거나 자기 owner 원점 항이 null 이면 그리기를 스킵한다 — 두 조건이 결합(conjunctive) 진입 조건이며, 정본은 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §18 이다.
+**Compose 최적화**: 각 블록은 자기 상태(`liveShapeState()` / `selectedShapeElement()` — draw 시점 값)가 null 이거나 자기 owner 원점 항이 null 이면 그리기를 스킵한다 — 두 조건이 결합(conjunctive) 진입 조건이며, 정본은 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §18 이다.
 
-**패턴**: `InkPreviewLayer` 패턴 참조 (Canvas.nativeCanvas + TransformState + Box + fillMaxSize).
+**패턴**: `InkPreviewLayer` 패턴 참조 (Canvas.nativeCanvas + Box + fillMaxSize).
 
 ### 5.4 RenderingPipeline 통합 [목표 설계]
 
@@ -804,7 +808,6 @@ geometry (SSoT)
 **I-SE1 보존 전략**:
 - **생성 시**: `ShapeEngineImpl.buildShape()`가 `geometry.calculateBounds().ensurePositive()`로 bounds 산출
 - **이동 시**: `ElementTransform.offsetX/Y`로 처리 (geometry/bounds 불변)
-- **Y 평행 이동 시**: `translatedY()`가 bounds와 geometry 모두 동일 deltaY 적용 (자동 보존)
 - **크기 조절 시**: `ShapeElementRebuilder.rebuildResized()`(§4.5)가 `calculateResizedGeometry()`로 newGeometry 산출 후 `newGeometry.calculateBounds().ensurePositive()`로 newBounds 산출
 - **회전 시**: `ElementTransform.rotation`으로 처리 (geometry/bounds 불변)
 
@@ -818,22 +821,27 @@ geometry (SSoT)
 
 ## 7. DI Configuration [목표 설계]
 
-**파일**: `app/src/main/java/com/starpiece/docunote/di/ViewModelModule.kt`, `app/src/main/java/com/starpiece/docunote/di/EditorDependencies.kt`
+**파일**: `app/src/main/java/com/starpiece/docunote/di/ViewModelModule.kt`, `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorDependencies.kt`, `app/src/main/java/com/starpiece/docunote/presentation/rendering/assembly/RenderStackAssembler.kt`
 
 ```mermaid
 graph TB
-    subgraph "EditorScope (NavBackStackEntry-scoped)"
+    subgraph "편집 스코프 (편집 콘텐츠 composition 수명)"
         EditorDeps["EditorDependencies"]
+    end
+
+    subgraph "viewModel (백 스택 항목 수명)"
         ShapeVM["ShapeViewModel"]
         EditorVM["EditorViewModel"]
     end
 
     subgraph "Factory (매번 새 인스턴스)"
         ShapeEngineFactory["ShapeEngine<br/>factory { ShapeEngineImpl() }"]
-        ShapeRendererFactory["ShapeRendererImpl<br/>factory { (dpi) -> ShapeRendererImpl(dpi) }"]
     end
 
-    EditorDeps -->|property| ShapeEngineFactory
+    subgraph "렌더 스택 조립 (스택마다 새 인스턴스)"
+        ShapeRendererFactory["ShapeRendererImpl<br/>RenderStackAssembler.assemble 이 생성"]
+    end
+
     EditorDeps -->|property| ShapeRendererFactory
 
     ShapeVM -->|constructor| ShapeEngineFactory
@@ -850,7 +858,7 @@ graph TB
     end
 
     ShapeLayerUI -->|param| ShapeRendererFactory
-    ShapeLayerUI -->|collectAsState| ShapeVM
+    ShapeLayerUI -->|provider · 캔버스가 State 로 수집| ShapeVM
 ```
 
 **DI 등록 상세**:
@@ -858,22 +866,21 @@ graph TB
 | 컴포넌트 | Scope | 등록 | 의존성 |
 |----------|-------|------|--------|
 | `ShapeEngine` | `factory` | `factory<ShapeEngine> { ShapeEngineImpl() }` | 없음 (stateless) |
-| `ShapeRendererImpl` | `factory` | `factory { (dpi: Float) -> ShapeRendererImpl(dpi) }` | `dpi` (매체별 주입) |
-| `ShapeViewModel` | EditorScope | `scoped` viewModel | `ShapeEngine`, `EditorViewModel` |
-| `DefaultPageRenderer` | EditorScope | `factory { parametersOf(...) }` | `ShapeRenderer` (ShapeRendererImpl as) |
+| `ShapeRendererImpl` | DI 정의 없음 | 렌더 스택 조립 함수(`RenderStackAssembler`)가 스택마다 만든다 — 편집 화면 · PDF · 썸네일 공통 | 없음 — dpi 는 렌더 시점의 매체 문맥에서 읽는다 |
+| `ShapeViewModel` | viewModel (백 스택 항목 — 편집 스코프 밖) | `viewModel { (editorViewModel) -> ShapeViewModel(…) }` — 편집 세션 부품 조립이 `koinViewModel` 로 얻는다 | `ShapeEngine`, `EditorViewModel`, `Logger` |
+| `DefaultPageRenderer` | DI 정의 없음 | 렌더 스택 조립 함수가 이름 인자로 만든다(`shapeRenderer = shapeRenderer`) | `ShapeRenderer` |
 
 **EditorDependencies** (Presentation Layer 의존성 묶음):
 
 ```kotlin
 class EditorDependencies(
     // ...
-    val shapeEngine: ShapeEngine,
     val shapeRenderer: ShapeRenderer,
     // ...
 )
 ```
 
-`shapeRenderer`는 `ShapeRendererImpl`을 `ShapeRenderer` interface로 upcast하여 주입합니다.
+`shapeRenderer` 는 렌더 스택 조립 산출(`RenderStack.shapeRenderer`)을 그대로 담는다 — 파이프라인 안의 도형 렌더러와 같은 인스턴스라 미리보기 · 핸들 · 되돌림 강조가 영구 렌더와 같은 렌더러로 그려진다. `ShapeEngine` 은 묶음에 없다 — `ShapeViewModel` 이 DI 에서 따로 받는다.
 
 ---
 
@@ -883,8 +890,8 @@ class EditorDependencies(
 |------|------|
 | [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) | ShapeElement / PageElement sealed 계층, I-PE1 / I-SE1 invariant, 겹침 층 · 합성 순서 · 순서 연산 (§3.9) |
 | [Renderer Spec](/Specs/renderer/docunote-renderer-spec) | ShapeRenderer interface, DefaultPageRenderer 통합, RenderMediaContext |
-| [Editor Spec](/Specs/editor/docunote-editor-spec) | EditorCommand.AddOverlay / RemoveOverlay / ReplaceOverlay / ReorderOverlay, EditorEngine 4-step atomic, element 순서 조정 (§28) |
-| [Layout Engine Spec](/Specs/layout-engine/docunote-layout-engine-spec) | translatedY (Split/Merge), CoordinateSystem, PointEMU / RectEMU, hitTestOverlay |
+| [Editor Spec](/Specs/editor/docunote-editor-spec) | EditorCommand.AddOverlay / RemoveOverlay / ReplaceOverlay / RelocateOverlay / ReorderOverlay, EditorEngine 4-step atomic, element 순서 조정 (§28) |
+| [Layout Engine Spec](/Specs/layout-engine/docunote-layout-engine-spec) | CoordinateSystem, PointEMU / RectEMU, hitTestOverlay |
 | [Handwriting Spec](/Specs/handwriting/docunote-handwriting-spec) | 동일 PageElement 패턴 (StrokeElement), HandwritingViewModel copy-on-write 패턴 |
 
 ---
@@ -895,6 +902,7 @@ class EditorDependencies(
 |------|------|------|
 | `ShapeGeometry` | 도형의 SSoT — 꼭짓점(`vertices`)과 제어점(`controlPoints`)을 보유하며 `ShapeElement.bounds` 는 이로부터 파생되는 캐시 값이다 (§2.2, I-SE1) | `app/src/main/java/com/starpiece/docunote/domain/shape/model/ShapeGeometry.kt:ShapeGeometry` |
 | builder-only | `ShapeEngine` 이 element 산출만 담당하고 Document mutation(overlay 추가/교체/제거)은 하지 않는다는 책임 경계 — mutation 은 호출자가 `EditorCommand` 로 dispatch 한다 (§3.1) | `app/src/main/java/com/starpiece/docunote/domain/shape/ShapeEngine.kt:ShapeEngine` |
+| 고유 축 (base axis) | 회전을 얹기 전 도형 자체의 화면상 방향 — 선 · 화살표는 그린 방향, 그 밖은 0. 화면상 기울기 = 고유 축 + 저장 회전이며 회전 스냅이 이 화면상 각도를 목표에 붙인다 (§2.1) | `app/src/main/java/com/starpiece/docunote/domain/document/model/ShapeElement.kt:baseAxisDegrees` |
 | 잉크 돌출량 (ink outset) | 선이 기하(선 중심)에 걸쳐 그려져 표시 rect 밖으로 나가는 잉크의 축 방향 최대 폭 — 선 폭 절반에 cap · join 배수와 레거시 배율을 곱한 보수적 상한(§2.8). 표시 rect 를 이만큼 넓힌 것이 잉크 경계다 | `app/src/main/java/com/starpiece/docunote/domain/shape/model/LineInkExtent.kt:LineInkExtent` |
 | liveShape | 그리기(draw-drag) 진행 중 상태 전체를 원자 결합한 프리뷰 payload — `LiveShapeState`. 시작 owner page(`ownerPageId`)를 1회 각인해 진행 중 프리뷰 owner 해석과 커밋 dispatch target 이 같은 값을 소비하게 한다 (§4.4) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/ShapeViewModel.kt:LiveShapeState` |
 | `ensurePositive()` | 단일 점/정지 도형처럼 폭 또는 높이가 0인 `RectEMU` 에 `EPSILON`(1 EMU) padding 을 적용해 I-PE1(`width > 0 && height > 0`) 을 보장하는 `RectEMU` public 메서드 — `ShapeEngineImpl`·`ShapeElementRebuilder`·`StrokeElement`·`ImageElement` 가 공유(DRY) (§2.7) | `app/src/main/java/com/starpiece/docunote/domain/layout/model/RectEMU.kt:ensurePositive` |
@@ -913,7 +921,7 @@ class EditorDependencies(
 | [ADR-0127](/Decisions/ADR-0127-그리기drag의owner기준연속사상과페이지사각형시작게이트) | 그리기 drag 의 owner 기준 연속 사상 — 손글씨는 page 밖으로 연장하고 표시만 자르며, 도형은 owner 사각형으로 축별 clamp 하고, 시작은 페이지 사각형 안에서만 | §4.4 의 `LiveShapeState.end` 가 `ownerPageId` 기준 page-local 이며 owner 페이지 사각형으로 축별 clamp 된다는 전제와 시작 정의역(페이지 사각형 안 down 만 — 여백 tap ① 처분)의 결정 근거 |
 | [ADR-0128](/Decisions/ADR-0128-element선택chrome의화면dp고정과핸들겹침최근접판정) | element 선택 chrome 의 화면 dp 고정과 핸들 겹침 최근접 판정 — hit 24 dp · 회전 오프셋 40 dp · 메뉴 gap 비대칭 · 고배율 hit 하한 폐기 | §5.1 `renderHandles` 의 `chrome` 인자와 §5.2 위임 서술의 `rotationHandleOffsetEmu` 소비, §5.3 `scaleProvider` 필수 인자의 결정 근거 — 도형 선택 chrome 의 크기 규격이 content px · EMU 상수에서 화면 dp 원천으로 옮겨졌다. 규격 정본은 [Editor Spec](/Specs/editor/docunote-editor-spec) §27 이며 [ADR-0114](/Decisions/ADR-0114-텍스트선택핸들드래그확장모델과드래그중메뉴프레임게이트) 의 **부분 확장** (대체 아님) 이다. `ShapeElement` 모델 · 좌표 계약 · 렌더 순서는 이 결정으로 바뀌지 않는다 |
 | [ADR-0132](/Decisions/ADR-0132-overlay겹침순서의겹침층모델과구문서reader관용정규화) | overlay 겹침 순서의 겹침 층 모델 — zOrder = 층 값(도형·이미지 0 · 손글씨 1) + 층 안 리스트 순서, 구 문서의 reader 관용 정규화 | §2.1 의 `zOrder`(도형·이미지 겹침 층 값)와 `withZOrder`, §3.1 · §3.3 의 `buildShape` 가 층 값을 고정 배정하고 `zOrder` 인자를 두지 않는 근거, §4.5 의 순서 조정이 도형을 도형·이미지 층 안에서만 옮기는 근거 — 도형은 손글씨 위로 올라가지 않는다. 조작 중인 선택 도형 본체와 그리기 중 실시간 프리뷰는 §5.3 `ShapeLayer` 가 합성 캔버스 위 layer 에 그리므로 그동안만 손글씨 위로 보이고 조작 종료 · 확정 시 손글씨 아래로 들어가는데, 합성 분할을 두지 않고 이 표시를 받아들인 것도 이 결정의 귀결이다. `ShapeElement` 의 필드 · geometry · 렌더 경로 · wire 형상은 이 결정으로 바뀌지 않는다 |
-| [ADR-0133](/Decisions/ADR-0133-첫선택hit의합성역순과선택가능후보한정) | 첫 선택 hit 의 합성 역순과 선택 가능 후보 한정 — 손글씨는 가림막이 아니다 | §4.6 의 hit 계약 — `hitTestOverlay` 가 합성 순서의 역순으로 훑고, `ElementControllerSet.resolve` 가 "조작 controller 를 가진 종류" 를 기본값 없는 후보 술어로 넘겨 손글씨 아래 도형의 첫 선택을 막지 않는다는 규정의 결정 근거. 이미 선택된 element 의 재-grab 우선([ADR-0122](/Decisions/ADR-0122-선택element의pageagnostic조작도달성과첫선택의페이지사각형한정))은 이 결정으로 바뀌지 않는다 |
+| [ADR-0133](/Decisions/ADR-0133-첫선택hit의합성역순과선택가능후보한정) | 첫 선택 hit 의 합성 역순과 선택 가능 후보 한정 — 손글씨는 가림막이 아니다 | §4.6 의 hit 계약 — `hitTestOverlay` 가 합성 순서의 역순으로 훑고, `ElementControllerSet.resolve` 가 "조작 controller 를 가진 종류이면서 선택 중이 아닌 element" 를 기본값 없는 후보 술어로 넘겨 손글씨 아래 도형의 첫 선택을 막지 않는다는 규정의 결정 근거. 이미 선택된 element 의 재-grab 우선([ADR-0122](/Decisions/ADR-0122-선택element의pageagnostic조작도달성과첫선택의페이지사각형한정))은 이 결정으로 바뀌지 않는다 |
 | [ADR-0139](/Decisions/ADR-0139-되돌림강조형상의element종류별정책과표시기하합성층소유) | 되돌림 강조 형상의 element 종류별 정책과 표시 기하의 합성층 소유 | §2.6 의 `transformedCorners` / `transformedAabb` 가 변환 꼭짓점 · 외접 사각형 산식의 단일 소유 지점인 근거와, 되돌림 강조가 §5.1 `render` 에 강조 스타일 사본을 넘겨 도형의 자기 윤곽을 그리는 재사용의 근거 — 경로 산출을 복제하지 않으며, 원본과 같은 요소 식별자 · 기하를 넘기므로 §5.2 의 Path 캐시를 공유한다. Decision Outcome 3항 도형 항의 "renderer 인터페이스를 넓히지 않고" 부분은 [ADR-0141](/Decisions/ADR-0141-도형renderer의선폭여유입력과강조의원본기하유지) 이 부분 대체한다(강조 스타일 사본 · 경로 산출 비복제 · 경로 캐시 공유는 무역전). 강조 형상 정책의 정본은 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §23.4 이며, `ShapeElement` 모델 · 렌더 순서 · wire 형상은 이 결정으로 바뀌지 않는다 |
 | [ADR-0141](/Decisions/ADR-0141-도형renderer의선폭여유입력과강조의원본기하유지) | 도형 renderer 의 선 폭 여유 입력 — 되돌림 강조는 원본 기하에 두께만 더한다 | §5.1 `render` 의 `strokeWidthMarginPt` 입력 · 선 폭 여유 계약 · 호출자 표의 되돌림 강조 Layer 행, §5.2 의 두께 가산 지점(원본 선 스타일로 Paint 를 구성한 뒤)과 화살표 머리 길이의 원본 선 폭 기준의 결정 근거 — 선 폭에 종속된 기하(화살표 머리 길이 · dash 간격)의 권위를 도형 renderer 에 둔 채, 두께만 넓히는 통로를 렌더 호출의 선택 입력으로 연 결정이다. [ADR-0139](/Decisions/ADR-0139-되돌림강조형상의element종류별정책과표시기하합성층소유) 의 3항 도형 항 중 "renderer 인터페이스를 넓히지 않고" 부분을 부분 대체한다. 기존 호출(`DefaultPageRenderer` · `ShapeLayer`)은 여유를 넘기지 않아 매체 출력과 선택 도형 렌더는 이 결정의 영향을 받지 않으며, `ShapeElement` 모델 · Path 캐시 key · wire 형상도 바뀌지 않는다 |
 | [ADR-0145](/Decisions/ADR-0145-폭이다른페이지의가로중심축정렬과페이지원점2D단일권위) | 폭이 다른 페이지의 가로 중심축 정렬과 페이지 원점 2D 단일 권위 | §5.3 `ShapeLayer` 의 두 owner 원점 인자(`liveShapeOwnerPageOriginContentPx` · `ownerPageOriginContentPx`)가 가로 · 세로 2 차원 값이고 각 블록이 단일 `translate` 로 주입하는 근거와, §4.3 `shapeEphemeralOwnerPageId` 의 cross-page 재귀속이 두 page 원점의 가로 · 세로 차를 함께 누적해 좌표계를 옮기는 근거(재귀속의 판정 기준과 전환 뒤 절대 위치 보존은 [ADR-0162](/Decisions/ADR-0162-도형이미지배치경계의owner페이지사각형한정과포인터기준페이지전환) 가 부분 대체) — 폭이 다른 page 는 Editor 화면에서 문서 최대 폭 중심축에 가로 중앙 정렬되므로 원점의 가로 성분이 0 이 아닐 수 있다. 이 결정은 상하 배열의 규칙이고, 좌우 배열은 그 거울(최대 높이 중심축 세로 정렬)이라 두 성분을 함께 쓰는 위 두 근거가 배열과 무관하게 성립한다([ADR-0200](/Decisions/ADR-0200-페이지배열축의선택과영속과전환)). 원점의 산출 규약과 배치 기하의 정본은 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §18 · §21 이다. `ShapeElement` 의 owner page-local 절대 EMU 좌표계 · `renderLiveShape` 시그니처 · 렌더 순서 · 매체(PDF · 썸네일) 출력 · wire 형상은 이 결정으로 바뀌지 않는다 |
@@ -926,8 +934,11 @@ class EditorDependencies(
 | [ADR-0200](/Decisions/ADR-0200-페이지배열축의선택과영속과전환) | 페이지 배열 축(상하 · 좌우)의 선택 · 영속 · 전환 | §4.3 `shapeEphemeralOwnerPageId` 의 포인터 band 가 주축 기준이고 §4.4 `updateDrawing` 의 문서 밖이 문서 주축 범위 밖인 근거 — 좌우 배열은 상하 배열의 거울이다. 도형 모델 · 렌더 · 축별 clamp 산식은 축과 무관하다 |
 | [ADR-0208](/Decisions/ADR-0208-그리기경로와조기종결뒤남은포인터의엔진승격양보) | 그리기 경로와 조기 종결 뒤 남은 포인터의 엔진 승격 양보 | §4.4 `cancelDrawing` 의 두 번째 손가락 계기 — 손가락으로 그리는 중이면 시작 창 안의 두 번째 손가락에서 제스처 엔진이 낸 도형 취소, 같은 gesture 가 viewport 조작으로 이어진다(창이 닫힌 뒤 손가락은 무시) |
 | [ADR-0210](/Decisions/ADR-0210-도형도구1회성무장의그리기완결소비와취소유지) | 도형 도구 1회성 무장의 그리기 완결 소비와 취소 유지 | §4.2 완결 횟수 `completedDrawings` · §4.3 StateFlow · §4.4 완결 / 취소의 구별 |
+| [ADR-0255](/Decisions/ADR-0255-렌더경로의dpi는매체문맥하나에서읽고렌더러는dpi를생성인자로받지않는다) | 렌더 경로의 dpi 는 매체 문맥 하나에서 읽고 렌더러는 dpi 를 생성 인자로 받지 않는다 | §5.1 `renderLiveShape` · `renderHandles` 의 매체 문맥 인자, §5.2 생성 인자 없는 `ShapeRendererImpl` 과 Path 캐시 key 의 dpi, §7 DI 등록 |
+| [ADR-0272](/Decisions/ADR-0272-로그는로깅포트와Android구현객체하나로내고비디버그빌드는info이상을낸다) | 로그는 로깅 포트와 Android 구현 객체 하나로 내고 비디버그 빌드는 info 이상을 낸다 | 도형 ViewModel 이 로깅 포트를 생성자로 받는 근거(§3.4 · §7) |
+| [ADR-0274](/Decisions/ADR-0274-도형이미지회전은화면상각도를90도배수에자석형으로붙이고Shift와설정으로끈다) | 도형 · 이미지 회전은 화면상 각도를 90° 배수에 자석형으로 붙이고 Shift 와 설정으로 끈다 | §2.1 `baseAxisDegrees`(선 · 화살표의 화면상 방향 기준)와 §4.5 `rebuildRotated` 의 값 지정 계약의 근거 — 규칙의 정본은 [Editor Spec](/Specs/editor/docunote-editor-spec) §34 |
 
-그리기 drag 의 owner 기준 clamp 와 시작 정의역은 ADR-0127 이, 선택 chrome 의 화면 dp 규격은 ADR-0128 이, 도형의 겹침 층 배정과 층 안 순서 조정은 ADR-0132 가, 첫 선택 hit 의 합성 역순과 후보 한정은 ADR-0133 이, 변환 꼭짓점 산식의 단일 소유와 되돌림 강조의 도형 renderer 재사용은 ADR-0139 가, `render` 의 선 폭 여유 입력은 ADR-0141 이, 조작 중 표시의 owner 페이지 원점 2 차원 주입과 재귀속의 원점 차(가로 · 세로) 누적은 ADR-0145 가, 도형의 페이지 경계(이동 · 놓는 순간 평행 이동 · 포인터 기준 페이지 전환)는 ADR-0162 가, 리사이즈 핸들의 벽 따라 미끄러짐은 ADR-0169 가, 다각형 리사이즈의 거울상 뒤집힘은 ADR-0170 이, 판정 입력의 잉크 경계 · 돌출량 산식 · 그리기와 스타일 변경 커밋의 잉크 집행은 ADR-0168 이, 용지 변경의 밀어 넣기와 `translated` 는 ADR-0163 이 규정한다. 문서 밖 그리기 끝점의 축별 clamp 는 ADR-0172 가, 포인터 band 와 문서 밖이 페이지 배열 축의 주축 기준이라는 점은 ADR-0200 이, 손가락으로 그리는 중이면 시작 창 안의 두 번째 손가락이 진행 도형을 거두고 viewport 조작으로 잇는 것은 ADR-0208 이, 도형 도구의 1회성 무장이 그리기 완결에서만 풀리는 것은 ADR-0210 이 규정한다. 그 밖에 Shape 모듈을 직접 규정하는 ADR 은 없다.
+그리기 drag 의 owner 기준 clamp 와 시작 정의역은 ADR-0127 이, 선택 chrome 의 화면 dp 규격은 ADR-0128 이, 도형의 겹침 층 배정과 층 안 순서 조정은 ADR-0132 가, 첫 선택 hit 의 합성 역순과 후보 한정은 ADR-0133 이, 변환 꼭짓점 산식의 단일 소유와 되돌림 강조의 도형 renderer 재사용은 ADR-0139 가, `render` 의 선 폭 여유 입력은 ADR-0141 이, 조작 중 표시의 owner 페이지 원점 2 차원 주입과 재귀속의 원점 차(가로 · 세로) 누적은 ADR-0145 가, 도형의 페이지 경계(이동 · 놓는 순간 평행 이동 · 포인터 기준 페이지 전환)는 ADR-0162 가, 리사이즈 핸들의 벽 따라 미끄러짐은 ADR-0169 가, 다각형 리사이즈의 거울상 뒤집힘은 ADR-0170 이, 판정 입력의 잉크 경계 · 돌출량 산식 · 그리기와 스타일 변경 커밋의 잉크 집행은 ADR-0168 이, 용지 변경의 밀어 넣기와 `translated` 는 ADR-0163 이 규정한다. 문서 밖 그리기 끝점의 축별 clamp 는 ADR-0172 가, 포인터 band 와 문서 밖이 페이지 배열 축의 주축 기준이라는 점은 ADR-0200 이, 손가락으로 그리는 중이면 시작 창 안의 두 번째 손가락이 진행 도형을 거두고 viewport 조작으로 잇는 것은 ADR-0208 이, 도형 도구의 1회성 무장이 그리기 완결에서만 풀리는 것은 ADR-0210 이, 회전 스냅(선 · 화살표의 화면상 방향 기준 · 회전의 값 지정)은 ADR-0274 가 규정한다. 그 밖에 Shape 모듈을 직접 규정하는 ADR 은 없다.
 
 ---
 

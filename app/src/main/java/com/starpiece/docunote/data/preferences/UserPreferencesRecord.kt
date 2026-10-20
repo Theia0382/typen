@@ -2,6 +2,7 @@ package com.starpiece.docunote.data.preferences
 
 import com.starpiece.docunote.data.serializer.PageFlowAxisWire
 import com.starpiece.docunote.domain.preferences.DefaultPageFlowAxisPolicy
+import com.starpiece.docunote.domain.preferences.RotationSnapPolicy
 import kotlinx.serialization.Serializable
 
 /**
@@ -18,9 +19,11 @@ import kotlinx.serialization.Serializable
  * @property defaultPageFlowAxis 앱 기본 페이지 배열 축의 저장 문자열([PageFlowAxisWire]) — 문서별 값이 없는
  *   문서를 여는 축. enum 이 아니라 문자열인 이유와 모르는 값의 처분은 [PageFlowAxisWire] 참조. 기본값은
  *   [DefaultPageFlowAxisPolicy.INITIAL] 의 저장 문자열이다.
+ * @property rotationSnapEnabled 도형 · 이미지 회전 스냅이 켜져 있는가. 기본값은 [RotationSnapPolicy.INITIAL] 이다.
  */
 @Serializable
 data class UserPreferencesRecord(
     val recentColors: List<Int> = emptyList(),
     val defaultPageFlowAxis: String = PageFlowAxisWire.encode(DefaultPageFlowAxisPolicy.INITIAL),
+    val rotationSnapEnabled: Boolean = RotationSnapPolicy.INITIAL,
 )

@@ -5,7 +5,6 @@ import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.layout.LayoutEngineImpl
 import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
-import com.starpiece.docunote.domain.layout.fixtures.LayoutEngineV2Fixtures
 import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
 import org.junit.Test
@@ -84,21 +83,9 @@ class LayoutEngineEndToEndTest {
 
         engine.layoutDocument(doc)
 
-        val metric = engine.getBoundaryMetric(pageId)
+        val metric = engine.metrics.getBoundaryMetric(pageId)
         assertThat(metric).isNotNull()
         assertThat(metric!!.pageId).isEqualTo(pageId)
-    }
-
-    @Test
-    fun `layoutDocument with empty paragraph yields paragraphTopOffsets size matching paragraphs size`() {
-        val engine = newEngine()
-        val doc = Document.createEmpty()
-
-        engine.layoutDocument(doc)
-
-        val perm = doc.pages[0] as PermanentPage
-        val metric = engine.getBoundaryMetric(perm.id)
-        assertThat(metric!!.paragraphTopOffsets).hasSize(perm.flow.paragraphs.size)
     }
 
     @Test

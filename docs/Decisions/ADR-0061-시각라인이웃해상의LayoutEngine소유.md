@@ -2,7 +2,7 @@
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | Accepted (Decision Outcome 의 "wrap 경계 caret 상한" 조항 — [ADR-0108](/Decisions/ADR-0108-시각라인caret상한의endCharOffset승격) 로 부분 대체 · 2항의 역매핑 산출 조항은 [ADR-0064](/Decisions/ADR-0064-시각라인이웃산출커서의표시페이지정합보정) 로 이미 부분 대체 · 나머지 조항은 유효) |
+| 상태 | Accepted (Decision Outcome 의 "wrap 경계 caret 상한" 조항 — [ADR-0108](/Decisions/ADR-0108-시각라인caret상한의endCharOffset승격) 로 부분 대체 · 2항의 역매핑 산출 조항은 [ADR-0064](/Decisions/ADR-0064-시각라인이웃산출커서의표시페이지정합보정) 로 이미 부분 대체 · 계약 문면의 목표 X 성립 전제 조항("contentArea-local 은 모든 줄이 `contentArea.left` 에서 시작하므로 라인 시작 기준과 같은 값") — [ADR-0264](/Decisions/ADR-0264-줄가로배치는도메인단일산식이정하고렌더와레이아웃질의가같은값을소비한다) 로 부분 대체 · 나머지 조항은 유효) |
 | 결정일 | 2026-09-02 |
 | 이슈 | DOCUNOTE-261 |
 | 관련 모듈 | Layout, Text Editor |

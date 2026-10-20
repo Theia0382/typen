@@ -25,15 +25,16 @@ import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.PageFlowAxis
-import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.domain.layout.model.RectPx
 import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
+import com.starpiece.docunote.presentation.rendering.CropDim
 import com.starpiece.docunote.presentation.rendering.ImageRenderer
 import com.starpiece.docunote.presentation.rendering.PageRenderer
 import com.starpiece.docunote.presentation.rendering.PageViewport
@@ -54,7 +55,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import com.starpiece.docunote.testImageMedia
+import com.starpiece.docunote.testMedia
+import com.starpiece.docunote.testImage
+import com.starpiece.docunote.TestBodies
 
 /**
  * F1 정합 가드 — owner≠첫-page element 의 ephemeral 렌더 레이어(ShapeLayer/ImageLayer)가 owner
@@ -63,8 +66,8 @@ import com.starpiece.docunote.testImageMedia
  *
  * # 결함 (pre-fix)
  *
- * ephemeral 레이어([drawShapeLayerContent] / [drawImageLayerContent])는 `transformState=IDENTITY`
- * + 원점 미가산이라, owner≠첫-page element 는 **선택 순간부터**(핸들 상시 렌더) 그리고 조작 중
+ * ephemeral 레이어([drawShapeLayerContent] / [drawImageLayerContent])는 뷰포트 변환 없이 content 좌표로 그리면서
+ * 원점을 더하지 않아, owner≠첫-page element 는 **선택 순간부터**(핸들 상시 렌더) 그리고 조작 중
  * (본체 렌더) 잘못된 위치에 그려졌다. committed 경로([RenderingPipelineImpl.renderViewport])는
  * per-page `canvas.translate(origin.x, origin.y)` 로 원점을 이미 가산하므로, ephemeral 만
  * 원점이 누락되어 핸들/본체가 owner page 밖으로 어긋났다(증상 B).
@@ -133,7 +136,7 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
      *  두 항 혼동(liveShape 블록이 선택 도형 항을 잘못 참조)을 판별한다. */
     private val liveShapeOriginPx = PointPx(12.5f, 37.5f)
 
-    private val mediaContext = RenderMediaContext(target = RenderTarget.Screen, dpi = dpi)
+    private val mediaContext = RenderMediaContext(target = RenderTarget.Screen, dpi = dpi, bodies = TestBodies.store)
 
     /** 본 파일의 오라클(owner 원점 translate)과 무관한 임의 chrome 리터럴 — 값 자체는 검증 대상이
      * 아니고 신설 필수 인자 배선만 확인한다. */
@@ -145,7 +148,7 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
     )
 
     /** [handleChrome] 과 동일 근거의 임의 crop chrome 리터럴. */
-    private val cropChrome = ResolvedCropChrome(outlineStrokeWidthPx = 1.5f, markLengthPx = 16f, markThicknessPx = 3f)
+    private val cropChrome = ResolvedCropChrome(outlineStrokeWidthPx = 1.5f, markLengthPx = 16f, edgeMarkLengthPx = 28f, markThicknessPx = 3f, markBackdropRadiusPx = 14f)
 
     // ==================== ShapeLayer ephemeral 렌더 ====================
 
@@ -164,7 +167,6 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
             ownerPageOriginContentPx = ownerP2OriginPx,
             mediaContext = mediaContext,
             shapeRenderer = shapeRenderer,
-            transformState = TransformState.IDENTITY,
             handleChrome = handleChrome
         )
 
@@ -173,7 +175,7 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
             canvas.save()
             canvas.translate(ownerP2LeftPx, ownerP2TopPx)
             shapeRenderer.render(canvas, shape, mediaContext)
-            shapeRenderer.renderHandles(canvas, shape, handleChrome)
+            shapeRenderer.renderHandles(canvas, shape, handleChrome, mediaContext)
             canvas.restore()
         }
         assertCapturedOrigin(canvas)
@@ -195,14 +197,13 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
             ownerPageOriginContentPx = ownerP2OriginPx,
             mediaContext = mediaContext,
             shapeRenderer = shapeRenderer,
-            transformState = TransformState.IDENTITY,
             handleChrome = handleChrome
         )
 
         verifyOrder {
             canvas.save()
             canvas.translate(ownerP2LeftPx, ownerP2TopPx)
-            shapeRenderer.renderHandles(canvas, shape, handleChrome)
+            shapeRenderer.renderHandles(canvas, shape, handleChrome, mediaContext)
             canvas.restore()
         }
         // 본체는 그리지 않는다(선택 순간엔 핸들만).
@@ -231,14 +232,13 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
             ownerPageOriginContentPx = null,
             mediaContext = mediaContext,
             shapeRenderer = shapeRenderer,
-            transformState = TransformState.IDENTITY,
             handleChrome = handleChrome
         )
 
         verifyOrder {
             canvas.save()
             canvas.translate(liveShapeOriginPx.x, liveShapeOriginPx.y)
-            shapeRenderer.renderLiveShape(canvas, liveState.shapeType, liveState.start, liveState.end, liveState.style)
+            shapeRenderer.renderLiveShape(canvas, liveState.shapeType, liveState.start, liveState.end, liveState.style, mediaContext)
             canvas.restore()
         }
     }
@@ -269,20 +269,19 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
             ownerPageOriginContentPx = selectedOriginPx,
             mediaContext = mediaContext,
             shapeRenderer = shapeRenderer,
-            transformState = TransformState.IDENTITY,
             handleChrome = handleChrome
         )
 
         // liveShape 블록은 liveShapeOwnerPageOriginContentPx(liveShapeOriginPx)만 소비.
         verifyOrder {
             canvas.translate(liveShapeOriginPx.x, liveShapeOriginPx.y)
-            shapeRenderer.renderLiveShape(canvas, liveState.shapeType, liveState.start, liveState.end, liveState.style)
+            shapeRenderer.renderLiveShape(canvas, liveState.shapeType, liveState.start, liveState.end, liveState.style, mediaContext)
         }
         // 선택 블록은 ownerPageOriginContentPx(selectedOriginPx)만 소비 — liveShape 항과 값이 달라
         //   블록 혼동 시 이 순서가 성립하지 않는다.
         verifyOrder {
             canvas.translate(selectedOriginPx.x, selectedOriginPx.y)
-            shapeRenderer.renderHandles(canvas, selected, handleChrome)
+            shapeRenderer.renderHandles(canvas, selected, handleChrome, mediaContext)
         }
     }
 
@@ -305,11 +304,10 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
             ownerPageOriginContentPx = null,
             mediaContext = mediaContext,
             shapeRenderer = shapeRenderer,
-            transformState = TransformState.IDENTITY,
             handleChrome = handleChrome
         )
 
-        verify(exactly = 0) { shapeRenderer.renderLiveShape(any(), any(), any(), any(), any()) }
+        verify(exactly = 0) { shapeRenderer.renderLiveShape(any(), any(), any(), any(), any(), any()) }
     }
 
     // ==================== InkPreviewLayer 프리뷰 (D5-(iii) — 손글씨 축) ====================
@@ -317,7 +315,8 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
     /**
      * PEN 계열 draw 본체([drawInkPreviewContent]) — owner 원점 translate + owner page 사각형
      * clip 을 실 draw 경로로 봉인한다. reusablePath/reusablePaint 는
-     * [BrushPathBuilder.buildPath] / [BrushPathBuilder.configureLivePaint] 가 in-place 로 채우는
+     * [com.starpiece.docunote.presentation.handwriting.rendering.BrushPathBuilder.buildPath] /
+     * [com.starpiece.docunote.presentation.handwriting.rendering.BrushPathBuilder.configureLivePaint] 가 in-place 로 채우는
      * 그 인스턴스이므로, `canvas.drawPath` 캡처가 동일 참조로 호출됨을 함께 확인한다.
      *
      * clip rect 리터럴([ownerA4ClipPx]) 은 A4 실효 치수(210·297 mm)를 dpi 160 으로 독립 변환한
@@ -367,42 +366,37 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
      * ERASER 커서 draw 본체([drawEraserCursorContent]) — owner 원점(X·Y) 가산 + 히트 반경 그대로
      * 소비를 한 단언 안에서 동시 검사한다.
      *
-     * **기대값 규율**: 반경 기대값은 [CoordinateSystem.emuToPixel] 단일 변환 리터럴을 허용한다 —
-     * 금지 대상은 누적 loop 재유도·프로덕션 산출점 재호출이지 단일 변환이 아니다([ownerP2OriginPx] 와
-     * 동형).
-     * **dpi 단일 권위 확인**: [positionCalculator] 의 `getDPI()` 가 이 테스트의 [dpi] 필드와 같은
-     * 값을 반환하도록 stub 해, 중심 y 와 반경이 같은 dpi 기준으로 동시 성립함을 이 한 캡처
-     * 안에서 검사한다 — 서로 다른 dpi 권위였다면 이 값들이 우연히 일치할 근거가 없다.
+     * **기대값 규율**: 중심 · 반경 기대값은 손계산 float32 리터럴이다 — 중심 합성(환산 + owner 원점 가산)이
+     * 곧 검사 대상이라 그 산식을 테스트 안에서 다시 세우지 않는다. 손계산(dpi 160, 1 px = 914,400 ÷ 160 EMU):
+     * 중심 x = 500,000 EMU → 87.48906 px + [ownerP2LeftPx] 195.27557 = 282.76465, 중심 y = 300,000 EMU →
+     * 52.493435 px + [ownerP2TopPx](A4 높이 10,692,000 EMU → 1870.8661 px) = 1923.3595, 반경 101,600 EMU →
+     * 17.777777 px. 중심 · 원점 · 반경이 한 인자 [dpi] 를 쓰므로 세 값이 같은 dpi 위에서 동시 성립한다.
      */
     @Test
     fun inkPreview_eraserCursor_drawsAtOwnerOriginWithHitRadius() {
         val canvas = mockk<Canvas>(relaxed = true)
-        val positionCalculator = mockk<PositionCalculator>()
         val reusablePaint = android.graphics.Paint()
         val cursor = EraserCursorState(
             ownerPageId = PageId.generate(),
             center = PointEMU(500_000L, 300_000L),
             radiusEmu = 101_600L
         )
-        val centerPx = PointPx(x = 123.4f, y = 56.7f)
-        every {
-            positionCalculator.documentToScreenPixel(cursor.center.x, cursor.center.y)
-        } returns centerPx
-        every { positionCalculator.getDPI() } returns dpi
-        val expectedRadiusPx = CoordinateSystem.emuToPixel(cursor.radiusEmu, dpi)
+        val expectedCenterX = 282.76465f
+        val expectedCenterY = 1923.3595f
+        val expectedRadiusPx = 17.777777f
 
         drawEraserCursorContent(
             canvas = canvas,
             eraserCursor = cursor,
             ownerPageOriginContentPx = ownerP2OriginPx,
-            positionCalculator = positionCalculator,
+            dpi = dpi,
             reusablePaint = reusablePaint
         )
 
         verify {
             canvas.drawCircle(
-                centerPx.x + ownerP2LeftPx,
-                centerPx.y + ownerP2TopPx,
+                expectedCenterX,
+                expectedCenterY,
                 expectedRadiusPx,
                 reusablePaint
             )
@@ -424,16 +418,17 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
             ownerPageOriginContentPx = ownerP2OriginPx,
             mediaContext = mediaContext,
             imageRenderer = imageRenderer,
-            transformState = TransformState.IDENTITY,
             handleChrome = handleChrome,
-            cropChrome = cropChrome
+            cropChrome = cropChrome,
+            cropDim = null,
+            cropRotationDrag = null
         )
 
         verifyOrder {
             canvas.save()
             canvas.translate(ownerP2LeftPx, ownerP2TopPx)
             imageRenderer.render(canvas, image, mediaContext)
-            imageRenderer.renderHandles(canvas, image, handleChrome)
+            imageRenderer.renderHandles(canvas, image, handleChrome, mediaContext)
             canvas.restore()
         }
         assertCapturedOrigin(canvas)
@@ -452,19 +447,55 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
             ownerPageOriginContentPx = ownerP2OriginPx,
             mediaContext = mediaContext,
             imageRenderer = imageRenderer,
-            transformState = TransformState.IDENTITY,
             handleChrome = handleChrome,
-            cropChrome = cropChrome
+            cropChrome = cropChrome,
+            cropDim = null,
+            cropRotationDrag = null
         )
 
         verifyOrder {
             canvas.save()
             canvas.translate(ownerP2LeftPx, ownerP2TopPx)
-            imageRenderer.renderHandles(canvas, image, handleChrome)
+            imageRenderer.renderHandles(canvas, image, handleChrome, mediaContext)
             canvas.restore()
         }
         verify(exactly = 0) { imageRenderer.render(any(), any(), any()) }
         assertCapturedOrigin(canvas)
+    }
+
+    /**
+     * crop 모드 — 레이어가 content px 로 받은 dim 바깥 사각형을 owner 원점을 뺀 page-local px 로 렌더러에 넘긴다(렌더러는 owner
+     * 원점으로 평행 이동한 캔버스에 그린다). 원점 (100, 1200) · 바깥 (−500, 300)-(2500, 4000) → (−600, −900)-(2400, 2800)
+     * (손계산). 원점을 빼지 않으면 content px 그대로라 RED.
+     */
+    @Test
+    fun imageLayer_cropPreview_passesDimOuterRectInPageLocalPx() {
+        val canvas = mockk<Canvas>(relaxed = true)
+        val imageRenderer = mockk<ImageRenderer>(relaxed = true)
+        val image = imageAt(0, 0, 1000, 1000)
+        val origin = PointPx(100f, 1200f)
+        val dim = slot<CropDim>()
+
+        drawImageLayerContent(
+            canvas = canvas,
+            selectedImageElement = image,
+            imageEphemeralActive = true,
+            ownerPageOriginContentPx = origin,
+            mediaContext = mediaContext,
+            imageRenderer = imageRenderer,
+            cropPreviewActive = true,
+            handleChrome = handleChrome,
+            cropChrome = cropChrome,
+            cropDim = CropDimContent(RectPx(-500f, 300f, 2500f, 4000f), strongArgb = 0x7F000000, lightArgb = 0x33000000),
+            cropRotationDrag = null
+        )
+
+        verify(exactly = 1) {
+            imageRenderer.renderCropPreview(canvas, image, mediaContext, cropChrome, handleChrome, capture(dim), null)
+        }
+        assertThat(dim.captured.outerPx).isEqualTo(RectPx(-600f, -900f, 2400f, 2800f))
+        assertThat(dim.captured.strongArgb).isEqualTo(0x7F000000)
+        assertThat(dim.captured.lightArgb).isEqualTo(0x33000000)
     }
 
     // ==================== committed 正本 reference (독립 리터럴, 상호 대조 없음) ====================
@@ -562,11 +593,11 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
         )
 
     private fun imageAt(left: Int, top: Int, right: Int, bottom: Int): ImageElement =
-        ImageElement(
+        testImage(
             id = ElementId.generate(),
             bounds = RectEMU(left.toLong(), top.toLong(), right.toLong(), bottom.toLong()),
             zOrder = 0,
-            media = testImageMedia("media/img-test.png"),
+            media = testMedia("media/img-test.png"),
             mimeType = "image/png",
             transform = ElementTransform.IDENTITY
         )

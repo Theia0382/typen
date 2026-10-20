@@ -33,16 +33,19 @@ import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.handwriting.model.HighlighterColors
 import com.starpiece.docunote.presentation.compose.components.ModeHintBannerTestTags
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * [ColorPaletteSelector] 의 스포이드 흐름 — 격자 카드의 "스포이드" 항목 → 스포이드 카드 → 고르기
- * 적용 · 최근 색 기록 → 격자 카드 복귀, 취소(배너 · Back · Esc) → 격자 카드, 그림 해제, 양보 유지.
+ * 적용 · 최근 색 기록 → 격자 카드 복귀, 취소(배너 · Back · Esc) → 격자 카드, 그림 해제, 양보 유지, 그림을 늦게
+ * 내는 provider 의 기다림(격자 카드 유지 · 다시 누름 무시 · 기다리는 사이 닫으면 그림을 쓰지 않고 해제).
  *
  * # 호스팅
  *
@@ -75,7 +78,7 @@ class ColorPaletteEyedropperFlowTest : BaseTest() {
     private val snapshots = mutableListOf<DocumentColorSnapshot>()
     private val lifecycleOwner = FlowTestLifecycleOwner().apply { registry.currentState = Lifecycle.State.RESUMED }
 
-    private fun host(provider: (() -> DocumentColorSnapshot?)? = { greenSnapshot().also { snapshots += it } }) {
+    private fun host(provider: (suspend () -> DocumentColorSnapshot?)? = { greenSnapshot().also { snapshots += it } }) {
         composeRule.setContent {
             DocunoteTheme {
                 CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
@@ -237,6 +240,45 @@ class ColorPaletteEyedropperFlowTest : BaseTest() {
         composeRule.onAllNodesWithTag("paletteModal-root").assertCountEquals(0)
     }
 
+    @Test
+    fun `그림을 기다리는 동안 격자 카드에 머물고 다시 누른 요청은 무시한다`() {
+        val gate = CompletableDeferred<Unit>()
+        val calls = AtomicInteger()
+        host(provider = gatedProvider(gate, calls))
+        enterEyedropper()
+
+        assertGridShownAndCardGone()
+        composeRule.onNodeWithTag("palettePicker-eyedropper").performClick()
+        composeRule.waitForIdle()
+        assertWithMessage("기다리는 중 다시 누른 요청이 provider 를 또 불렀다").that(calls.get()).isEqualTo(1)
+
+        gate.complete(Unit)
+        composeRule.waitForIdle()
+
+        assertThat(snapshots).hasSize(1)
+        composeRule.onAllNodesWithTag(EyedropperCardTestTags.CARD).assertCountEquals(1)
+    }
+
+    @Test
+    fun `그림을 기다리는 사이 팔레트를 닫으면 스포이드 카드로 다시 열지 않고 그림을 해제한다`() {
+        val gate = CompletableDeferred<Unit>()
+        host(provider = gatedProvider(gate, AtomicInteger()))
+        enterEyedropper()
+
+        // 기다리는 사이 격자 스와치를 골라 팔레트가 닫혔다.
+        composeRule.onNodeWithTag("palettePopup-content").performTouchInput { click(Offset(36f, 36f)) }
+        composeRule.waitForIdle()
+        composeRule.onAllNodesWithTag("paletteModal-root").assertCountEquals(0)
+
+        gate.complete(Unit)
+        composeRule.waitForIdle()
+
+        assertWithMessage("전제 — provider 가 그림을 냈다").that(snapshots).hasSize(1)
+        composeRule.onAllNodesWithTag("paletteModal-root").assertCountEquals(0)
+        composeRule.onAllNodesWithTag(EyedropperCardTestTags.CARD).assertCountEquals(0)
+        assertWithMessage("쓰지 않은 그림은 해제한다").that(snapshots[0].bitmap.isRecycled).isTrue()
+    }
+
     /** 같은 창 안 카드 교체 — 격자 → 스포이드 → 격자 왕복 동안 양보는 끊기지 않는다. */
     @Test
     fun `스포이드 왕복 동안 양보 이벤트는 열림 한 번뿐이다`() {
@@ -245,6 +287,13 @@ class ColorPaletteEyedropperFlowTest : BaseTest() {
         tapCardCenter()
 
         assertWithMessage("격자 → 스포이드 → 격자 왕복 중 양보 이벤트").that(claims).containsExactly(true)
+    }
+
+    /** [gate] 가 열릴 때까지 그림을 내지 않는 provider — 보이는 페이지 원본을 기다리는 동안의 모사. 부른 횟수를 [calls] 에 센다. */
+    private fun gatedProvider(gate: CompletableDeferred<Unit>, calls: AtomicInteger): suspend () -> DocumentColorSnapshot? = {
+        calls.incrementAndGet()
+        gate.await()
+        greenSnapshot().also { snapshots += it }
     }
 
     /** 균일 초록 2000 × 1200 스냅샷 — 원점 (0, 0), 고를 영역 전체. */

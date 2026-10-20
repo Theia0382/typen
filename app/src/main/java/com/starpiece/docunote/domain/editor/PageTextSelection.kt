@@ -1,6 +1,5 @@
 package com.starpiece.docunote.domain.editor
 
-import com.starpiece.docunote.domain.document.findOwningPermanentPage
 import com.starpiece.docunote.domain.document.findPage
 import com.starpiece.docunote.domain.document.findParentPermanentPage
 import com.starpiece.docunote.domain.document.flowSegmentsBetween
@@ -16,7 +15,7 @@ import com.starpiece.docunote.domain.layout.model.CursorAffinity
  * "표시 페이지가 담는 텍스트 전체" 또는 "선택이 걸친 시각 페이지 전 구간" 을 [Selection] 으로
  * 산출하는 순수 함수 모음 — 전체 선택([EditorCommand.SelectPageText])의 범위 SSoT.
  *
- * `SelectionText` / `SelectionOrdering` 과 같은 위치·가시성(`internal object`) — Domain Layer
+ * `SelectionFragment` / `SelectionOrdering` 과 같은 위치·가시성(`internal object`) — Domain Layer
  * 순수성 유지(`android.*` 의존 0), [Document] 모델만 읽습니다. 표시 페이지의 정체(어느
  * [PageId] 가 화면에 보이는 페이지인가) 는 호출자([EditorEngineImpl])가
  * `LayoutEngine.resolveCaretPosition` 으로 산출해 [rangeOf] 에 넘깁니다 — [spannedRange] 는
@@ -27,16 +26,16 @@ import com.starpiece.docunote.domain.layout.model.CursorAffinity
 internal object PageTextSelection {
 
     /**
-     * 선택 인지 표시 페이지(페이지 삭제 대상)·전체 선택 범위·`CollapseSelection` 착지가
-     * 공유하는 기준점 — editor Spec §24.5·§24.8.
+     * 선택 인지 표시 페이지(전체 선택 범위)·`CollapseSelection` 착지가 공유하는 기준점 —
+     * editor Spec §24.5·§24.8.
      *
      * [selection] 이 collapsed 면 [cursor] 그대로(affinity 포함 보존). 아니면
      * [orderSelectionByDocumentPosition] 으로 Document 순서 정렬한 start 를 `affinity =
      * Downstream` 으로 정규화해 반환한다 — cursor(= focus)가 아니라 시작점을 기준으로 삼는
      * 이유는 focus 가 페이지 경계 tuple 에 놓일 수 있어 그 표시 페이지가 다음 페이지로
      * 귀속될 수 있기 때문이다(시작 tuple 은 항상 그 페이지 자신으로 귀속된다). Downstream
-     * 정규화는 하이라이트 시작(반개구간 첫 글자)이 그려지는 페이지와 표시 페이지
-     * 판정이 갈리지 않게 한다(ADR-0093 "하이라이트된 장 = 파괴되는 장").
+     * 정규화는 선택 하이라이트 시작(반개구간 첫 글자)이 그려지는 페이지와 표시 페이지
+     * 판정이 갈리지 않게 한다.
      */
     fun anchorPoint(document: Document, cursor: Cursor, selection: Selection): Cursor =
         if (selection.isCollapsed) {
@@ -44,20 +43,6 @@ internal object PageTextSelection {
         } else {
             orderSelectionByDocumentPosition(document, selection).start.copy(affinity = CursorAffinity.Downstream)
         }
-
-    /**
-     * 선택 중 페이지 단위 비파괴 명령(LAYOUT 표시·적용·새 [PermanentPage] 삽입의 anchor)의
-     * 대상 — [anchorPoint] 가 가리키는 문단의 소유 [PermanentPage].
-     *
-     * [selection] 이 collapsed 면 [cursor] 소유 페이지, 흐름을 걸친 선택이면 언제나 선택
-     * 시작점(Document 순서 정렬 start) 소유 페이지다 — focus 가 어느 흐름에 있든 대상은
-     * 하나로 고정된다. [anchorPoint] 자체가 [Document] 와 [Selection] 만으로 닫혀 있으므로
-     * `LayoutEngine` 을 부르지 않는다.
-     *
-     * @see <a href="/Decisions/ADR-0135-선택중페이지단위비파괴명령의대상은선택시작점소유페이지">ADR-0135</a>
-     */
-    fun anchorOwner(document: Document, cursor: Cursor, selection: Selection): PermanentPage? =
-        document.findOwningPermanentPage(anchorPoint(document, cursor, selection).paragraphId)?.first
 
     /**
      * [rangeOf] 의 페이지 정규형 산식 본체 — owner + owner-local `(문단 index, char offset)`
@@ -153,7 +138,7 @@ internal object PageTextSelection {
      * `null` 이다.
      *
      * [selection] 이 collapsed 이거나 정렬·흐름 구간 분해([Document.flowSegmentsBetween])가
-     * 미해상이면 `null` — 호출자([EditorEngineImpl.resolveSelectAllRange])가 표시 페이지 단위로
+     * 미해상이면 `null` — 호출자(`SelectionEditing.resolveSelectAllRange`)가 표시 페이지 단위로
      * 낙하한다.
      *
      * 걸침 판정은 각 흐름 구간의 owner 가 가진 시각 페이지(owner 자신 + `ephemeralPageIds`

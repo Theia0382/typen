@@ -1,18 +1,32 @@
 package com.starpiece.docunote.presentation.compose.util
 
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
+import com.starpiece.docunote.application.viewmodel.ImageViewModel
+import com.starpiece.docunote.application.viewmodel.ShapeViewModel
 import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.document.model.TextAlignment
 import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.editor.DefaultUndoStack
+import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.EditorEngineImpl
+import com.starpiece.docunote.domain.editor.ParagraphFormatPatch
 import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.editor.TextFormatPatch
 import com.starpiece.docunote.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.docunote.domain.editor.fixtures.StubLayoutEngine
+import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.layout.model.CaretPosition
 import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.presentation.compose.screens.editor.EditorClipboardActions
+import com.starpiece.docunote.presentation.compose.screens.editor.EditorCommandHub
+import com.starpiece.docunote.presentation.compose.screens.editor.EditorToolState
+import com.starpiece.docunote.presentation.compose.screens.editor.ImeSessionController
+import com.starpiece.docunote.presentation.compose.toolbar.PenToolMemory
+import com.starpiece.docunote.presentation.input.InputMode
+import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -20,9 +34,11 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.docunote.TestBodies
 
 /**
  * 한글 IME 조합 입력과 커서 서식(대기 서식 · 조합 중 서식 변경)의 종단 가드.
@@ -34,7 +50,9 @@ import org.junit.Test
  * [EditorEngineImpl] + [StubLayoutEngine], [UnconfinedTestDispatcher](프로덕션 `Main.immediate` 동기
  * 완주 재현). IME 값은 [ImeInputCoordinator.onImeValueChange] 에 `TextFieldValue(text, 끝 선택,
  * composition)` 으로 넣는다. 툴바 서식 변경은 화면과 같은 진입점 [applyToolbarTextFormat] 을 부른다
- * (`EditorScreen` 이 `editorViewModel::dispatch` 를 넘기는 것과 같이 `viewModel::dispatch` 를 넘긴다).
+ * (`EditorScreen` 이 `editorViewModel::dispatch` 를 넘기는 것과 같이 `viewModel::dispatch` 를 넘긴다). 문단 정렬 변경은
+ * 화면과 같은 진입점인 명령 허브([EditorCommandHub.onAlignmentChanged])를 부른다 — 허브는 실 VM · 실 코디네이터로 만들고
+ * 나머지 의존은 relaxed mock 이다.
  *
  * # 오라클
  *
@@ -47,12 +65,15 @@ import org.junit.Test
  *   유지돼야 한다(조합 중인 글자를 선택된 텍스트처럼 다룬다).
  * - **G3**: 조합 중 서식 변경 직후의 조합 갱신이 거부되지 않아 조합이 이어진다.
  * - **L** (대조): 결함 조건(문단에 다른 글자가 있음 · 조합 중에 켬)만 비켜 간 이웃 입력.
+ * - **P** (문단 정렬 · 줄 간격): 텍스트 · 커서를 바꾸지 않는 문단 서식 변경 직후, 조합 갱신과 확정된 글자의 IME 삭제처럼
+ *   제거를 동반한 다음 IME 값이 거부되지 않는다. 밖에서 모델이 이미 바뀐 상태면 문단 서식 변경이 그 어긋남을 덮지 않는다.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ImeComposingFormatEndToEndTest {
 
     private lateinit var viewModel: EditorViewModel
     private lateinit var coordinator: ImeInputCoordinator
+    private lateinit var hub: EditorCommandHub
 
     @Before
     fun setUp() {
@@ -67,12 +88,33 @@ class ImeComposingFormatEndToEndTest {
         }
         viewModel = EditorViewModel(
             editorEngine = EditorEngineImpl(stubLayoutEngine, DefaultUndoStack(bufferWindowMs = 0L)),
-            initialDocument = built.document
+            initialDocument = built.document,
+            initialBodies = TestBodies.store
         )
         coordinator = ImeInputCoordinator(
             dispatch = viewModel::dispatch,
             notifyComposing = viewModel::notifyComposingStateChanged,
             observeModel = viewModel.imeModelObserver(),
+        )
+        hub = EditorCommandHub(
+            editorViewModel = viewModel,
+            shapeViewModel = mockk<ShapeViewModel>(relaxed = true),
+            imageViewModel = mockk<ImageViewModel>(relaxed = true),
+            toolState = EditorToolState(
+                inputMode = mutableStateOf(InputMode.TextInput),
+                fingerAsPenEnabled = mutableStateOf(false),
+                penConfig = mutableStateOf(PenConfig.default()),
+                penToolMemory = mutableStateOf(PenToolMemory.default()),
+            ),
+            imeSession = ImeSessionController(
+                finalizeComposing = {},
+                collapseSelection = {},
+                initialStrokeReleases = 0L,
+                initialEraserReleases = 0L,
+            ),
+            imeCoordinator = coordinator,
+            clipboard = { EditorClipboardActions(cut = {}, copy = {}, paste = {}, delete = {}) },
+            diagnostics = { "" },
         )
     }
 
@@ -300,5 +342,62 @@ class ImeComposingFormatEndToEndTest {
         ime("가나", null)
 
         assertEquals(listOf("가나" to true), boldRuns())
+    }
+
+    // ---------------------------------------------------------------- P 문단 서식(텍스트 중립)
+
+    @Test
+    fun `P1 조합 중 정렬을 바꿔도 조합 갱신이 이어진다`() {
+        ime("ㄱ", TextRange(0, 1))
+        ime("가", TextRange(0, 1))
+        hub.onAlignmentChanged(TextAlignment.CENTER)
+        ime("각", TextRange(0, 1))
+
+        assertEquals("각", paragraphText())
+        assertEquals(TextAlignment.CENTER, paragraph().format.alignment)
+        assertNotNull("조합 구간 표지가 사라졌다", coordinator.composingRange())
+    }
+
+    @Test
+    fun `P1 대조 조합 중 글자 색을 바꿔도 조합 갱신이 이어진다`() {
+        ime("ㄱ", TextRange(0, 1))
+        ime("가", TextRange(0, 1))
+        toolbar(TextFormatPatch(color = 0xFFFF0000.toInt()))
+        ime("각", TextRange(0, 1))
+
+        assertEquals("각", paragraphText())
+    }
+
+    @Test
+    fun `P2 확정된 글자 뒤에서 정렬을 바꾼 직후 IME 삭제가 글자를 지운다`() {
+        ime("ㄱ", TextRange(0, 1))
+        ime("가", TextRange(0, 1))
+        ime("가", null)
+        hub.onAlignmentChanged(TextAlignment.CENTER)
+        ime("", null)
+
+        assertEquals("", paragraphText())
+    }
+
+    @Test
+    fun `P2 대조 정렬을 바꾸지 않은 IME 삭제가 글자를 지운다`() {
+        ime("ㄱ", TextRange(0, 1))
+        ime("가", TextRange(0, 1))
+        ime("가", null)
+        ime("", null)
+
+        assertEquals("", paragraphText())
+    }
+
+    @Test
+    fun `P3 밖에서 모델이 이미 바뀌었으면 문단 서식 변경이 그 어긋남을 덮지 않는다`() {
+        ime("ㄱ", TextRange(0, 1))
+        ime("가", TextRange(0, 1))
+        // 코디네이터를 거치지 않은 문서 변경 — 직전 재기준선이 관측과 어긋난다
+        viewModel.dispatch(EditorCommand.ApplyParagraphFormat(ParagraphFormatPatch(lineSpacing = 2.0f)))
+        coordinator.dispatchTextNeutral(EditorCommand.ApplyParagraphFormat(ParagraphFormatPatch(alignment = TextAlignment.CENTER)))
+        ime("각", TextRange(0, 1))
+
+        assertEquals("밖의 변경 위의 제거 동반 편집은 거부돼야 한다", "가", paragraphText())
     }
 }

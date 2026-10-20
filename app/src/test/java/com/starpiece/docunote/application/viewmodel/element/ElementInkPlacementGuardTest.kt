@@ -39,7 +39,8 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
-import com.starpiece.docunote.testImageMedia
+import com.starpiece.docunote.testMedia
+import com.starpiece.docunote.testImage
 
 /**
  * 배치 판정 입력이 **잉크 경계**(표시 rect + 선 잉크 돌출량)인지 가드한다 — 벽에 닿은 도형 외곽선 ·
@@ -204,7 +205,7 @@ class ElementInkPlacementGuardTest : BaseTest() {
         val controller = shapeController(backgroundScope)
         controller.select(shape.id)
         controller.beginTransform()
-        controller.rotate(45f)
+        controller.rotate(45.0, true)
         val captured = slot<EditorCommand.ReplaceOverlay>()
         every { editorViewModel.dispatch(capture(captured)) } returns Unit
 
@@ -223,12 +224,12 @@ class ElementInkPlacementGuardTest : BaseTest() {
      * 테두리 벽에서 멈춰 창 right = 7,560,000 − 22,225 = 7,537,775.
      */
     @Test
-    fun `G10-6 widening a bordered crop window stops the border at the wall`() = runTest {
-        val image = ImageElement(
+    fun `G10-6 widening a bordered crop rect stops the border at the wall`() = runTest {
+        val image = testImage(
             id = ElementId.generate(),
             bounds = RectEMU(6_000_000L, 1_000_000L, 7_000_000L, 2_000_000L),
             zOrder = 0,
-            media = testImageMedia("media/img-crop-border.png"),
+            media = testMedia("media/img-crop-border.png"),
             mimeType = "image/png",
             transform = ElementTransform.IDENTITY,
             style = ImageStyle(border = LineStyle(width = 3.5f), crop = ImageCrop(0f, 0f, 0.5f, 1f))
@@ -280,11 +281,11 @@ class ElementInkPlacementGuardTest : BaseTest() {
         )
 
     private fun image(left: Int, top: Int, right: Int, bottom: Int, style: ImageStyle): ImageElement =
-        ImageElement(
+        testImage(
             id = ElementId.generate(),
             bounds = RectEMU(left.toLong(), top.toLong(), right.toLong(), bottom.toLong()),
             zOrder = 0,
-            media = testImageMedia("media/img-fixture.png"),
+            media = testMedia("media/img-fixture.png"),
             mimeType = "image/png",
             transform = ElementTransform.IDENTITY,
             style = style

@@ -26,7 +26,6 @@ import com.starpiece.docunote.domain.document.model.PageSize
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.StackingTier
 import com.starpiece.docunote.domain.layout.PageFlowAxis
-import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.presentation.compose.components.ModeHintBannerTestTags
@@ -44,7 +43,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import com.starpiece.docunote.testImageMedia
+import com.starpiece.docunote.testMedia
+import com.starpiece.docunote.testImage
+import com.starpiece.docunote.ImageLodForTest
 
 /**
  * 편집 캔버스의 이미지 배치 모드 결선 — 실 [EditorCanvas] 호스팅.
@@ -111,11 +112,11 @@ class EditorCanvasImagePlacementWiringTest : BaseTest() {
         val secondPage = document.pages[1].id
         val ghost = PlacementGhost(
             pageId = secondPage,
-            element = ImageElement(
+            element = testImage(
                 id = ElementId.generate(),
                 bounds = RectEMU(914_400L, 914_400L, 1_828_800L, 1_828_800L),
                 zOrder = StackingTier.GRAPHICS.zOrder,
-                media = testImageMedia("media/img-pending.png"),
+                media = testMedia("media/img-pending.png"),
                 mimeType = "image/png"
             )
         )
@@ -146,13 +147,12 @@ class EditorCanvasImagePlacementWiringTest : BaseTest() {
                     height = with(density) { viewportHeight.toDp() }
                 )
             ) {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = document,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = NoOpRenderingPipeline(),
                     viewportCalculatorFor = { recording.delegate },
                     inputCoordinateResolverFor = { recording },
-                    positionCalculator = mockk<PositionCalculator>(relaxed = true),
                     imageViewModel = imageViewModel,
                     imageRenderer = mockk<ImageRenderer>(relaxed = true),
                     modifier = Modifier.requiredSize(
@@ -175,7 +175,8 @@ class EditorCanvasImagePlacementWiringTest : BaseTest() {
         }
 
     private fun pendingImage() = PendingImagePlacement(
-        media = testImageMedia("media/img-pending.png"),
+        body = testMedia("media/img-pending.png").key,
+        lod = ImageLodForTest,
         mimeType = "image/png",
         natural = RectEMU(0L, 0L, 914_400L, 914_400L)
     )

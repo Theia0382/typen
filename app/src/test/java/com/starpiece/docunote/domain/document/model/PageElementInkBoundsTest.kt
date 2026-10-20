@@ -13,7 +13,9 @@ import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
 import org.junit.Test
-import com.starpiece.docunote.testImageMedia
+import com.starpiece.docunote.testMedia
+import com.starpiece.docunote.testStroke
+import com.starpiece.docunote.testImage
 
 /**
  * [inkBoundsEmu] 단위 테스트 — 표시 rect 를 선 잉크 돌출량만큼 넓힌 배치 판정 경계.
@@ -36,11 +38,11 @@ class PageElementInkBoundsTest {
             transform = transform
         )
 
-    private fun image(style: ImageStyle = ImageStyle.DEFAULT) = ImageElement(
+    private fun image(style: ImageStyle = ImageStyle.DEFAULT) = testImage(
         id = ElementId.generate(),
         bounds = RectEMU(1_000_000L, 1_000_000L, 2_000_000L, 2_000_000L),
         zOrder = StackingTier.GRAPHICS.zOrder,
-        media = testImageMedia("media/fixture.png"),
+        media = testMedia("media/fixture.png"),
         mimeType = "image/png",
         style = style
     )
@@ -85,7 +87,7 @@ class PageElementInkBoundsTest {
 
     @Test
     fun `stroke ink is its bounds`() {
-        val stroke = StrokeElement(
+        val stroke = testStroke(
             id = ElementId.generate(),
             bounds = RectEMU(1_000_000L, 1_000_000L, 2_000_000L, 2_000_000L),
             zOrder = StackingTier.HANDWRITING.zOrder,

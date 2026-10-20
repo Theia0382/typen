@@ -73,7 +73,7 @@ import org.robolectric.annotation.Config
  *
  * # 하네스
  *
- * IDENTITY transform (scale=1) → content pixel == content 좌표. 노드 크기를 [LocalDensity] 로
+ * IDENTITY transform (scale=1) → screen pixel == content 좌표. 노드 크기를 [LocalDensity] 로
  * px 고정해 density 무관하게 주입 좌표가 정확히 content px 가 되도록 한다. dpi=72 에서 A5 page0
  * 높이(px)는 약 595px 이므로 y≈800px 주입은 page1 band 에 사상된다. 손가락 펜 켬의 손가락은 slop 이내 짧은 끌기를 tap 으로
  * 판정하므로(잉크를 거둔다) 주입 끌기는 slop 을 넘는 (40, 40) px 다 — 끝점 (340, 840) 도 page1 band 안이다.
@@ -266,7 +266,7 @@ class ElementCreationAttributionTest : BaseTest() {
         handwritingViewModel: HandwritingViewModel,
         editorViewModel: EditorViewModel
     ) {
-        // EditorInputLayer 손글씨 pre-gate 의 디버그 로그 분기가 이 레이어에 첫 VM selection
+        // EditorInputLayer 잉크 경로의 디버그 로그 분기가 이 레이어에 첫 VM selection
         //   read 를 만든다. relaxed mock 은 StateFlow<Selection> 반환을
         //   스스로 유도하지 못하므로 여기서 명시 스텁한다.
         val firstParagraphId = (document.pages[0] as PermanentPage).flow.paragraphs.first().id
@@ -286,6 +286,7 @@ class ElementCreationAttributionTest : BaseTest() {
                     fingerAsPenEnabled = true,
                     penConfig = penConfig,
                     eraserTipConfig = PenConfig(penType = PenType.ERASER),
+                    rotationSnapEnabled = true,
                     handwritingViewModel = handwritingViewModel,
                     editorViewModel = editorViewModel,
                     inputCoordinateResolver = viewportManager,

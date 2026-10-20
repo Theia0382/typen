@@ -9,30 +9,24 @@ import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.testStroke
 
 /**
  * 손글씨 모듈 통합 테스트 픽스처 — Page-First Domain Model 정합.
  *
- * # helper UPDATE 재설계
+ * 문서는 immutable 구조([Document] → [PermanentPage] → TextFlow → Paragraph → Run, 획은 Page
+ * overlays 안 [StrokeElement])로 만든다.
  *
- * legacy mutable 패턴 (`Section()` + `document.addSection(section)`) 은 현재 폐기되었습니다.
- * 본 파일은 immutable 구조 ([Document] → [PermanentPage] → TextFlow → Paragraph → Run +
- * Page overlays 안 [StrokeElement]) 로 재설계되었습니다.
- *
- * ## legacy → 매핑 (Planning §5)
- *
- * | legacy helper | helper |
+ * | helper | 만드는 것 |
  * |-----------|-----------|
- * | `createEmptyDocument()` — Section() + addSection | `createEmptyDocument()` — [createSimpleDocument]("") wrap |
- * | `createDocumentWithParagraphs(count: Int)` — Section + addParagraph(*) | `createDocumentWithParagraphs(count: Int)` — [createSimpleDocument] + 추가 paragraph (Page-First path) |
- * | `createDrawingElement(strokeCount)` — DrawingElement (폐기) | `createStrokeElement(...)` — [StrokeElement] (PageElement sealed 자식 1/3) |
- * | (없음) | `createTestDocumentWithStroke(text, strokeCount)` — 신설 (overlays 포함 single page) |
+ * | `createEmptyDocument()` | 빈 텍스트 Run 하나를 가진 단일 PermanentPage 문서 — [createSimpleDocument]("") |
+ * | `createDocumentWithParagraphs(paragraphCount: Int)` | 단일 PermanentPage 의 TextFlow 에 Paragraph `paragraphCount` 개 |
+ * | `createStrokeElement(...)` | [StrokeElement] 하나 |
+ * | `createTestDocumentWithStroke(text, strokeCount)` | 텍스트 문단과 overlays 의 획 `strokeCount` 개를 가진 단일 PermanentPage 문서 |
  *
- * ## 보존 정책
- *
- * - `DEFAULT_DPI`, `DEFAULT_SCREEN_DENSITY`, `DEFAULT_PEN_CONFIG`, `PRESSURE_PEN_CONFIG`,
- *   `HIGHLIGHTER_CONFIG` 상수와 좌표 시퀀스 (`SAMPLE_SCREEN_COORDINATES`,
- *   `ZIGZAG_SCREEN_COORDINATES`, `PRESSURE_VARYING_COORDINATES`) 는 와 무관하므로 그대로 보존.
+ * 펜 설정 상수(`DEFAULT_PEN_CONFIG` · `PRESSURE_PEN_CONFIG` · `HIGHLIGHTER_CONFIG`), 밀도 상수
+ * (`DEFAULT_DPI` · `DEFAULT_SCREEN_DENSITY`), 좌표 시퀀스(`SAMPLE_SCREEN_COORDINATES` ·
+ * `ZIGZAG_SCREEN_COORDINATES` · `PRESSURE_VARYING_COORDINATES`)는 문서 구조와 무관한 입력 값이다.
  *
  * @see com.starpiece.docunote.domain.handwriting.HandwritingTestUtils
  * @see com.starpiece.docunote.createSimpleDocument
@@ -93,11 +87,8 @@ object HandwritingTestFixtures {
     fun createEmptyDocument(): Document = createSimpleDocument("")
 
     /**
-     * 테스트용 [Document] 생성 (여러 Paragraph 포함, 정합).
-     *
-     * legacy 에서는 단일 [com.starpiece.docunote.domain.document.model.Section] 안에 여러 Paragraph
-     * 를 보유했습니다. 현재는 단일 [PermanentPage] 의 [com.starpiece.docunote.domain.document.model.TextFlow]
-     * 안 다중 Paragraph 가 동등 구조입니다.
+     * 테스트용 [Document] 생성 — 단일 [PermanentPage] 의 [com.starpiece.docunote.domain.document.model.TextFlow]
+     * 안에 Paragraph 여러 개.
      *
      * @param paragraphCount Paragraph 개수 (>= 1)
      * @return [Document] 인스턴스 (PermanentPage 1 + Paragraph N + Run N)
@@ -112,14 +103,13 @@ object HandwritingTestFixtures {
 
     /**
      * 테스트용 [StrokeElement] 생성 — [com.starpiece.docunote.domain.document.model.PageElement]
-     * sealed 자식 1/3 (Stroke 클래스 폐기, D4 결정 정합).
+     * sealed 자식.
      *
-     * legacy `DrawingElement` 는 폐기되었으며, 현재 [StrokeElement] 가 손글씨 점 sequence 를
-     * inline 으로 보유합니다 (`points: List<StrokePoint>`).
+     * 획 하나는 점 sequence 하나다 — 점은 `testStroke` 가 테스트 공용 본문 저장소에 원본으로 고정하고, element 는
+     * 머리 · 원본 키 · LOD 를 갖는다.
      *
-     * @param strokeCount 사용되지 않음 (legacy 호환 시그니처 — DrawingElement 가 다중 stroke 보유 패턴이었음).
-     *                    는 [StrokeElement] 당 단일 점 sequence — 다중 stroke 가 필요하면 호출 측에서
-     *                    여러 [StrokeElement] 를 [PermanentPage.overlays] 에 추가.
+     * @param strokeCount 1 이상이어야 하며 값은 쓰지 않는다 — [StrokeElement] 하나가 획 하나라, 획이 여러 개
+     *                    필요하면 호출 측에서 여러 [StrokeElement] 를 [PermanentPage.overlays] 에 추가.
      * @param pointCount 단일 stroke 의 점 개수 (>= 2 — invariant I-PE1: bounds.width > 0 / height > 0 자연 만족 위해)
      * @param startX 시작 X 좌표 (Long EMU)
      * @param startY 시작 Y 좌표 (Long EMU)
@@ -142,7 +132,7 @@ object HandwritingTestFixtures {
         )
         val xs = points.map { it.x }
         val ys = points.map { it.y }
-        return StrokeElement(
+        return testStroke(
             id = ElementId.generate(),
             bounds = RectEMU(
                 left = xs.min(),
@@ -159,7 +149,7 @@ object HandwritingTestFixtures {
     }
 
     /**
-     * 텍스트 + [StrokeElement] overlay 를 보유하는 [Document] 생성 — 신설.
+     * 텍스트 + [StrokeElement] overlay 를 보유하는 [Document] 생성.
      *
      * 구조: [Document] → 단일 [PermanentPage] (text Run + overlays 에 [StrokeElement] N 개).
      *
@@ -235,11 +225,5 @@ object HandwritingTestFixtures {
 // ============================================================================
 //
 // `createStrokeElement` 는 [HandwritingTestUtils.createStrokePointSequence] 를 사용하여
-// invariant I-PE1 (bounds.width / height > 0) 을 자연 만족합니다. StrokePoint 클래스 자체는
-// legacy / 시그니처 변화 없음 (Domain Model spec §3.9.1 정합).
-//
-// 만약 Stroke (단독 클래스) 객체가 필요한 호출처가 있었다면, 현재는 [StrokeElement] 가
-// strokes 를 inline 보유하므로 (D4 결정), Stroke 클래스 자체를 우회합니다.
-//
-// 본 Worklog:
+// invariant I-PE1 (bounds.width / height > 0) 을 자연 만족합니다.
 // ============================================================================

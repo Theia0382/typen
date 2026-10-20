@@ -9,6 +9,7 @@ import com.starpiece.docunote.domain.editor.ExecutionOutcome
 import com.starpiece.docunote.domain.editor.MoveDirection
 import com.starpiece.docunote.domain.editor.MoveGranularity
 import com.starpiece.docunote.domain.editor.Selection
+import com.starpiece.docunote.domain.editor.fixtures.caretOf
 import com.starpiece.docunote.domain.layout.fixtures.LayoutEngineV2Fixtures
 import com.starpiece.docunote.domain.layout.fixtures.segmentedLineLayout
 import com.starpiece.docunote.domain.layout.model.CursorAffinity
@@ -146,7 +147,7 @@ class LayoutEngineImplImprintEngineOracleTest {
         assertThat(up.outcome).isEqualTo(ExecutionOutcome.Success)
         assertThat(up.cursor.paragraphId).isEqualTo(chain.p2.id)
         assertThat(up.cursor.charOffset).isEqualTo(6)
-        assertThat(editorB.queryCaretScreenPosition(up.document, up.cursor)!!.pageId).isEqualTo(chain.middleChild.id)
+        assertThat(chain.engineB.caretOf(up.document, up.cursor)!!.pageId).isEqualTo(chain.middleChild.id)
         val lineIndexAt6AfterUp = chain.engineA.locateVisualLine(
             up.document, chain.p2.id, 6, CursorAffinity.Downstream
         )!!.lineIndex

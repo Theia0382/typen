@@ -14,8 +14,8 @@ import com.starpiece.docunote.domain.document.model.Page
  * [com.starpiece.docunote.presentation.library.thumbnail.CanvasThumbnailGenerator] 가
  * 호출하는 매체 무관 단일 진입점이다. 본 interface 는 다음을 책임진다:
  *
- * - 단일 [Page] 렌더링 ([renderPage]) — `PermanentPage` / `EphemeralPage` 분기 결정
- * - 전체 [Document] 의 평탄 페이지 sequence 순회 ([renderDocument]) — PDF Export 등 전체 출력 매체
+ * - 단일 [Page] 렌더링 ([renderPage]) — `PermanentPage` / `EphemeralPage` 분기 결정. 여러 페이지 출력 매체(PDF)는
+ *   페이지 루프를 호출자가 돌며 페이지마다 부른다 — 페이지마다 다른 매체 문맥(그 페이지 원본만 쥔 조회)을 넘기기 위해서다
  * - 가시 영역 (viewport) 안 페이지만 렌더링 ([renderViewport]) — Screen 매체 최적화 진입점
  *
  * 본 interface 는 다음을 명시적으로 책임지지 않는다 (책임 분리):
@@ -89,37 +89,6 @@ interface RenderingPipeline {
     )
 
     /**
-     * [Document] 의 모든 페이지를 순서대로 그린다.
-     *
-     * PDF Export 등 전체 출력 매체에서 호출된다. `Document.pages` 의 평탄 sequence
-     * (PermanentPage + EphemeralPage 순서대로) 를 그대로 순회하며, 각 페이지는 [renderPage]
-     * 와 동일한 합성 순서로 그려진다.
-     *
-     * # 매체별 setup / teardown 위임
-     *
-     * 매체별 페이지 setup / teardown 은 호출자가 [onPageBegin] / [onPageEnd] 콜백으로 제공한다.
-     * 본 interface 는 매체 (PDF / Bitmap / 화면) 와 무관하게 동작한다.
-     *
-     * - **PDF**: [onPageBegin] 에서 `PdfDocument.startPage()` 호출 후 [Canvas] 반환,
-     *   [onPageEnd] 에서 `PdfDocument.finishPage()` 호출.
-     * - **Bitmap**: [onPageBegin] 에서 매 페이지 별도 Bitmap 생성 후 그 Canvas 반환,
-     *   [onPageEnd] 에서 Bitmap encode / 저장.
-     * - **화면**: 일반적으로 [renderViewport] 가 더 적절. 전체 페이지 강제 출력이 필요한
-     *   경우에만 본 메서드를 사용.
-     *
-     * @param document 렌더링 대상 [Document].
-     * @param mediaContext 매체별 DPI / 색상 공간 / target context.
-     * @param onPageBegin 매 페이지 그리기 직전 호출. 매체별 setup 수행 후 그릴 [Canvas] 반환.
-     * @param onPageEnd 매 페이지 그리기 직후 호출. 매체별 teardown 수행.
-     */
-    fun renderDocument(
-        document: Document,
-        mediaContext: RenderMediaContext,
-        onPageBegin: (page: Page, pageIndex: Int) -> Canvas,
-        onPageEnd: (page: Page, pageIndex: Int) -> Unit
-    )
-
-    /**
      * 가시 영역 (viewport) 안 페이지만 그린다.
      *
      * Screen 매체 최적화 진입점이다. [viewportPages] 는 ViewModel / Compose 가 scroll state
@@ -144,7 +113,7 @@ interface RenderingPipeline {
      * @param skipElementIds committed overlays 중 본 set 에 포함된 [ElementId] 는 합성에서
      *   skip 한다. 조작 중인 element 의 본체를 Editor 가 ephemeral 소스로 직접 그리는 동안
      *   committed document 의 동일 element 를 이중 렌더하지 않기 위한 Screen 매체 전용 인자다.
-     *   기본값 `emptySet()` 이면 모든 overlay 를 그린다 — [renderPage] / [renderDocument]
+     *   기본값 `emptySet()` 이면 모든 overlay 를 그린다 — [renderPage]
      *   (PDF / Thumbnail) 경로는 본 인자를 미전달하여 매체 무관성을 보존한다.
      */
     fun renderViewport(

@@ -14,7 +14,7 @@ import java.io.File
  * # 왜 소스 텍스트 게이트인가
  *
  * `resumesEditing` 값에 따른 pendingFormat 해제/보존 처분은 hosted 가드([ImeSessionColorSurfaceGuardTest]
- * T46)가 값으로 봉인하지만, `EditorCanvas` → `EditorInputLayer` → `dispatchTapAtContentPixel` 3단
+ * T46)가 값으로 봉인하지만, `EditorCanvas` → `EditorInputLayer` → `dispatchTapAtScreenPixel` 3단
  * 배관이 리터럴/상수(`{ true }` 고정 등)로 퇴화해도 hosted 가드 자신이 구성한 좌표(재개 tap 프렐류드)
  * 에서는 값이 달라지지 않는 결선 이음매다 — 선례 [ImeSessionWiringSourceGateTest] 와 같은 공백을
  * 같은 방식으로 메운다.
@@ -54,7 +54,7 @@ class ImeSessionResumeWiringSourceGateTest {
 
     /**
      * ② `EditorInputLayer.kt` 에 `resumesEditing = !imeSessionActiveProvider()` 결선이 정확히
-     * 3건(`dispatchTapAtContentPixel` 의 `Deselect` · `TextTap` 호출부, 그리고 `TextMultiTap` 의
+     * 3건(`dispatchTapAtScreenPixel` 의 `Deselect` · `TextTap` 호출부, 그리고 `TextMultiTap` 의
      * 미발생 낙하 — 지점 기반 단위 선택이 hit null·페이지 사각형 밖으로 불성립하면 단일 tap
      * 처분으로 낙하하는 같은 함수 호출부, editor Spec §24.10) 존재한다.
      */
@@ -72,15 +72,15 @@ class ImeSessionResumeWiringSourceGateTest {
     }
 
     /**
-     * ③ `dispatchTapAtContentPixel` 함수 본문이 `EditorCommand.MoveCursor(…)` 생성에
+     * ③ `dispatchTapAtScreenPixel` 함수 본문이 `EditorCommand.MoveCursor(…)` 생성에
      * `resumesEditing = resumesEditing` 파라미터를 실제로 싣는다(파라미터 유실 방지).
      */
     @Test
-    fun dispatchTapAtContentPixelBodyThreadsResumesEditingIntoMoveCursor() {
-        val body = extractFunctionBodyBlock("fun dispatchTapAtContentPixel")
+    fun dispatchTapAtScreenPixelBodyThreadsResumesEditingIntoMoveCursor() {
+        val body = extractFunctionBodyBlock("fun dispatchTapAtScreenPixel")
 
         assertWithMessage(
-            "EditorInputLayer 소스의 dispatchTapAtContentPixel 함수 본문에서" +
+            "EditorInputLayer 소스의 dispatchTapAtScreenPixel 함수 본문에서" +
                 " EditorCommand.MoveCursor(…resumesEditing = resumesEditing 결선을 찾지 못했다 —" +
                 " 파라미터가 MoveCursor 생성에 실리지 않고 유실됐다. 실제 본문=$body"
         )
@@ -145,7 +145,7 @@ class ImeSessionResumeWiringSourceGateTest {
 
     /**
      * [declAnchor] 로 찾은 함수 선언의 파라미터 목록(괄호) 뒤 본문(중괄호)을 깊이 계수로
-     * 잘라낸다 — [ImeSessionWiringSourceGateTest.extractDeactivateImeSessionBlock] 동형.
+     * 잘라낸다 — [ImeSessionWiringSourceGateTest.extractFunctionBlock] 동형.
      */
     private fun extractFunctionBodyBlock(declAnchor: String): String {
         val declIndex = editorInputLayerSource.indexOf(declAnchor)
@@ -215,7 +215,7 @@ class ImeSessionResumeWiringSourceGateTest {
         /** ② EditorInputLayer 안 resumesEditing 배관(정확히 3건). */
         private val RESUMES_EDITING_WIRING_REGEX = Regex("""resumesEditing\s*=\s*!imeSessionActiveProvider\(\)""")
 
-        /** ③ dispatchTapAtContentPixel 본문의 MoveCursor 생성 배관. */
+        /** ③ dispatchTapAtScreenPixel 본문의 MoveCursor 생성 배관. */
         private const val MOVE_CURSOR_RESUMES_EDITING_REGEX =
             """EditorCommand\.MoveCursor\([\s\S]{0,200}?resumesEditing\s*=\s*resumesEditing"""
     }

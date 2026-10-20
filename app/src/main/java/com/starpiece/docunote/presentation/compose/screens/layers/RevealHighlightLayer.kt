@@ -18,7 +18,6 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.testTag
 import com.starpiece.docunote.domain.document.model.PageId
-import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.presentation.rendering.PageViewport
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.ShapeRenderer
@@ -141,13 +140,11 @@ object RevealHighlightLayerTestTags {
  * 모드 무관 발화(도형 도구 무장 중에도 Undo/Redo 강조가 뜬다)가 이 배치로 보장된다.
  *
  * 1. **page-local EMU → content pixel 변환** ([buildRevealDrawItems] 위임, 1회 산출 — [remember]
- *    가 프레임마다 재변환하지 않는다). rect 항·이미지 quad 꼭짓점은 [positionCalculator] 의 dpi
- *    ([PositionCalculator.getDPI]), 획 path·글로우 폭은 [dpi] 를 권위로 쓰고, 도형은 [shapeRenderer]
- *    가 자기 dpi 로 그린다. [dpi] 는 호출자가 `DpiConstants.densityToDpi(LocalDensity.current.density)`
- *    로 얻은 값이고 [PositionCalculator.getDPI] 는 같은 함수에 `resources.displayMetrics.density` 를
- *    넣은 값이라 두 권위는 구성상 같다. element 표시 기하는 owner page 밖(음수 page-local EMU)
- *    으로 돌출할 수 있으므로 음수를 거부하는 [PositionCalculator.documentToScreenRect] 경로는 쓰지
- *    않는다([buildRevealDrawItems] KDoc).
+ *    가 프레임마다 재변환하지 않는다). rect 항 · 이미지 quad 꼭짓점 · 획 path · 글로우 폭이 모두
+ *    [dpi] 하나를 쓰고, 도형은 [shapeRenderer] 가 매체 문맥([mediaContext])의 dpi 로 그린다 — 콘텐츠 캔버스가 같은 dpi
+ *    로 둘을 만든다. element 표시 기하는 owner page
+ *    밖(음수 page-local EMU)으로 돌출할 수 있고, 그 환산은 음수를 자르거나 거부하지 않는다
+ *    ([buildRevealDrawItems] KDoc).
  * 2. **시간 축 구동** — `LaunchedEffect(highlight?.sequence)` 안 `withFrameNanos` 프레임 클록
  *    루프가 [revealFadeFactor](정책 층)를 매 프레임 상태(`factor`)에 반영한다(구동 층). 새
  *    요청이 오면(sequence 변경) 진행 중 코루틴이 **취소**되고 즉시 재시작하며, 재시작은
@@ -171,13 +168,12 @@ object RevealHighlightLayerTestTags {
  *
  * @param highlight 현재 강조 대상(없으면 `null` — 아무것도 그리지 않는다).
  * @param pageViewports 현재 가시 영역 안 [PageViewport] list.
- * @param positionCalculator [PositionCalculator] 인스턴스 — rect 항·이미지 quad 꼭짓점 변환의 dpi
- *   권위([PositionCalculator.getDPI]).
- * @param dpi 매체 dpi — 획 path·글로우 폭의 권위. 호출자
+ * @param dpi 매체 dpi — rect · quad · 획 path · 글로우 폭 환산의 dpi. 호출자
  *   ([com.starpiece.docunote.presentation.compose.screens.EditorCanvas])의 `dpi` 를 그대로
  *   받는다.
- * @param shapeRenderer 도형 항 렌더 위임 대상. `null` 이면 도형도 사각형 폴백으로 그린다.
- * @param mediaContext [shapeRenderer] 호출에 그대로 전달하는 매체 컨텍스트.
+ * @param shapeRenderer 도형 항 렌더 위임 대상.
+ * @param mediaContext [shapeRenderer] 호출에 그대로 전달하는 매체 컨텍스트 — 강조하는 획의 원본도 그 본문
+ *   조회([RenderMediaContext.bodies])에서 읽는다.
  * @param onFadeEnd 페이드가 **자연 종료**될 때(코루틴 취소로 중단된 경우는 호출되지 않는다)
  *   호출되는 콜백 — 호출자가 [highlight] 를 `null` 로 되돌리는 신호로 쓴다.
  * @param modifier Compose [Modifier] (호출자가 [Modifier.fillMaxSize] 등으로 layout 결정).
@@ -199,9 +195,8 @@ object RevealHighlightLayerTestTags {
 internal fun RevealHighlightLayer(
     highlight: RevealHighlight?,
     pageViewports: List<PageViewport>,
-    positionCalculator: PositionCalculator,
     dpi: Float,
-    shapeRenderer: ShapeRenderer?,
+    shapeRenderer: ShapeRenderer,
     mediaContext: RenderMediaContext,
     onFadeEnd: () -> Unit,
     modifier: Modifier = Modifier
@@ -226,8 +221,8 @@ internal fun RevealHighlightLayer(
         onFadeEnd()
     }
 
-    val items = remember(highlight, pageViewports, positionCalculator, dpi) {
-        buildRevealDrawItems(highlight?.bands.orEmpty(), pageViewports, positionCalculator, dpi)
+    val items = remember(highlight, pageViewports, dpi, mediaContext.bodies) {
+        buildRevealDrawItems(highlight?.bands.orEmpty(), pageViewports, dpi, mediaContext.bodies)
     }
 
     // 피크(factor=1) 색을 composition 에서 한 번만 읽는다 — theme(`tertiary`) 의존 부분만

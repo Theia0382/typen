@@ -2,7 +2,6 @@ package com.starpiece.docunote.domain.document.model
 
 import com.starpiece.docunote.domain.layout.ElementPagePlacement
 import com.starpiece.docunote.domain.layout.model.RectEMU
-import kotlinx.serialization.Serializable
 
 /**
  * Page overlay element (자유 배치 element) 의 sealed super type.
@@ -12,7 +11,7 @@ import kotlinx.serialization.Serializable
  * 약속으로 가집니다.
  *
  * 현행 자식: [StrokeElement] / [ShapeElement] / [ImageElement] (3 종).
- * 새 자식 종류는 추상 멤버([translatedY] · [withZOrder])를 구현하고 포괄 갈래(`else`) 없는
+ * 새 자식 종류는 추상 멤버([withZOrder])를 구현하고 포괄 갈래(`else`) 없는
  * 종류 `when` 들에서 자기 갈래를 정해야 컴파일되며, 컴파일이 가리키지 않는 참여 지점까지 담은
  * 절차는 element 종류 추가 가이드(아래 `@see`)에 있습니다.
  *
@@ -24,7 +23,8 @@ import kotlinx.serialization.Serializable
  * Domain Layer 순수성 원칙에 따라 본 sealed interface 와 모든 자식은
  * `android.*` / `androidx.*` 의존을 가지지 않습니다.
  *
- * 직렬화: kotlinx.serialization sealed polymorphism (`@SerialName` discriminator) 사용.
+ * 직렬화: 이 타입은 직렬화 어노테이션을 갖지 않는다 — Page 의 `overlays` 는 contextual 값이고, `.dnote` wire
+ * (`"type"` 갈래 + 종류별 필드)는 Data 층의 overlay 직렬화기가 쓰고 읽는다.
  *
  * @property id element 식별자 ([ElementId], Document 안 유일 — I-D6)
  * @property bounds Page-local EMU 절대 좌표 (Page 좌상단 = `(0, 0)` 기준).
@@ -32,53 +32,18 @@ import kotlinx.serialization.Serializable
  * @property zOrder 겹침 층 값(합성 1차 키, [StackingTier] 배정 — 작을수록 아래)
  *
  * @see <a href="/Specs/domain-model/docunote-domain-model-spec">Domain Model spec §3.9 / §5.8</a>
- * @see <a href="/Specs/layout-engine/docunote-layout-engine-spec">LayoutEngine spec §8.3 Step 4 / §9.3 Step 4 (translatedY 사용처)</a>
  * @see <a href="/Guidelines/element종류추가가이드">element 종류 추가 가이드</a>
  */
-@Serializable
 sealed interface PageElement {
     val id: ElementId
     val bounds: RectEMU
     val zOrder: Int
 
     /**
-     * Page-local Y 축 평행 이동 — overlay 좌표계 변환 전용 메서드.
-     *
-     * Y 방향으로 [deltaY] EMU 만큼 평행 이동된 새 [PageElement] 인스턴스를 반환합니다.
-     * 자식 sealed 자식 3 종 ([StrokeElement] / [ShapeElement] / [ImageElement]) 이 각자
-     * 자기 좌표 표현 (bounds + 도형 안 점 sequence / Stroke 점 sequence) 을 일관 평행
-     * 이동합니다.
-     *
-     * **사용 시나리오** (LayoutEngine spec):
-     * - **Split** (§8.3 Step 4): 분할 후 newPermanentPage 측 overlay 좌표계 변환 —
-     *   `overlay.translatedY(-splitLineY)` (위로 이동, 분할선이 새 page 의 (0, 0) 이 됨).
-     * - **Merge** (§9.3 Step 4): merged 측 overlay 를 anchor 좌표계로 결합 —
-     *   `overlay.translatedY(deltaY)` (아래로 이동, deltaY > 0 — merged 의 (0, 0) 이
-     *   anchor 의 (0, deltaY) 가 됨).
-     *
-     * **invariant 보존**:
-     * - **I-PE1**: bounds 평행 이동은 width / height 를 변경하지 않으므로 자동 보존.
-     * - **id / zOrder / 자식 inline 필드** 모두 보존 (좌표 외 모든 필드 불변).
-     *
-     * **deltaY 타입**:
-     * - 시그니처는 `Long` 으로 선언 — Spec §9.3 Step 1 의 `deltaY` 산출 공식 (overlay
-     *   배치 / contentArea 산출 등) 이 의미 단위로 long-safe (오버플로우 0).
-     * - 자식 구현체 안에서 [RectEMU] (Int 보유) 와 [com.starpiece.docunote.domain.handwriting.model.StrokePoint]
-     *   (Int 좌표 보유) 평행 이동 시 `Int` 로 narrow conversion. 단일 페이지 height 가
-     *   Int 안전 영역에 충분 (PermanentPage height 최댓값 << Int.MAX_VALUE).
-     *
-     * @param deltaY Y 방향 평행 이동량 (EMU). 양수 = 아래로, 음수 = 위로. 0 이면 동등 의미
-     *               의 인스턴스를 반환합니다 (idempotent).
-     * @return Y 좌표가 [deltaY] 만큼 이동된 새 [PageElement] 인스턴스. id / zOrder / 좌표
-     *         외 inline 필드는 모두 보존.
-     */
-    fun translatedY(deltaY: Long): PageElement
-
-    /**
      * 겹침 층 값([zOrder])만 바꾼 [PageElement] 를 반환합니다 — 로드 정규화 전용 메서드.
      *
-     * [translatedY] 와 같은 방식으로 sealed 자식 3 종 ([StrokeElement] / [ShapeElement] /
-     * [ImageElement]) 이 각자 전 필드를 재생성해 구현합니다. 추상 멤버이므로 새 자식이
+     * sealed 자식 3 종 ([StrokeElement] / [ShapeElement] / [ImageElement]) 이 각자 전 필드를
+     * 재생성해 구현합니다. 추상 멤버이므로 새 자식이
      * 추가되면 이 메서드를 구현하기 전까지 컴파일이 실패합니다.
      *
      * **사용 시나리오**: `.dnote` reader 의 로드 정규화
@@ -88,9 +53,9 @@ sealed interface PageElement {
      * **identity 보존**: 요청한 값이 현재 [zOrder] 와 같으면 **같은 인스턴스**를 반환합니다
      * (이미 정규형인 element 를 다시 만들지 않음 — 되돌림 강조의 identity 대조 보호).
      *
-     * **inline 필드 보존**: [id] / [bounds] / 자식 inline 필드 모두 보존. [StrokeElement] 는
-     * `points` 리스트를 복제하지 않고 **참조를 그대로 옮깁니다** (획이 많은 문서의 로드
-     * 재생성이 점 리스트 전체를 복제하지 않도록).
+     * **inline 필드 보존**: [id] / [bounds] / 자식 inline 필드 모두 보존. [StrokeElement] 와
+     * [ImageElement] 는 원본 키(`body`) · LOD(`lod`) 인스턴스를 **그대로 옮기고** 원본을 읽지 않습니다
+     * (획이 많은 문서의 로드 재생성이 점을 복제하거나 원본을 조회하지 않도록).
      *
      * @param zOrder 새로 배정할 겹침 층 값.
      * @return [zOrder] 를 가진 [PageElement] — 값이 같으면 this, 아니면 zOrder 외 필드를
@@ -111,8 +76,8 @@ sealed interface PageElement {
  * 이 함수가 그 종류를 다루지 않는 한 컴파일이 실패합니다. 표시 경로가 필요 없는 종류라면
  * `bounds` 를 그대로 반환하는 한 줄이 최소 구현입니다.
  *
- * - [StrokeElement] — `transform` 필드가 없으므로(손글씨는 좌표 자체가 `points` 에 절대
- *   Page-local EMU 로 저장됨) `bounds` 를 그대로 반환합니다.
+ * - [StrokeElement] — `transform` 필드가 없으므로(획의 위치는 점 자체가 정하고, 그 범위가 `bounds`
+ *   다) `bounds` 를 그대로 반환합니다.
  * - [ShapeElement] / [ImageElement] — `transform.transformedAabb(bounds)`
  *   ([com.starpiece.docunote.domain.layout.model.ElementTransform.transformedAabb]) 로,
  *   변환이 반영된 축 정렬 경계 상자를 반환합니다.

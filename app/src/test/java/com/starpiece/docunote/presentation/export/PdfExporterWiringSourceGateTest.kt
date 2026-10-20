@@ -12,7 +12,7 @@ import java.io.File
  *
  * `pdfPageSizePt` 는 순수 함수라 단위 오라클(`PdfExporterPageSizeTest`)이 EMU→pt 계산 자체는
  * 봉인한다. 그러나 `PdfDocument`/`PageInfo` 는 android graphics 타입이라 `export` 본문의
- * `onPageBegin` 결선(콜백이 전달하는 `Page` 를 실제로 바인딩해 `pdfPageSizePt` 로 넘기는가)은
+ * 페이지 루프 결선(루프가 넘기는 `Page` 를 실제로 바인딩해 `pdfPageSizePt` 로 넘기는가)은
  * 그 오라클이 덮지 못한다 — "함수는 추출했는데 배선을 잊은" 결함이 T13 GREEN 을 그대로 얻는다.
  * 그 공백을 소스 텍스트의 구조적 정규식으로 메운다 (선례
  * `EditorFocusWiringSourceGateTest` — 같은 파일을 같은 방식으로 스캔한다).
@@ -24,51 +24,53 @@ import java.io.File
  *
  * # XP-3 — 재-layout 채택 결선 (약한 증거)
  *
- * [PdfRenderingStackFactoryRelayoutGuardTest](XP-1) 가 `create()` 산출의 행동을 실측하지만,
- * "그 산출이 실제로 렌더에 쓰이는가"(`renderDocument` 결선)는 소스 텍스트로만 값싸게 pin 할
+ * [com.starpiece.docunote.presentation.rendering.assembly.RenderStackAssemblerRelayoutGuardTest](XP-1) 가 격리 조립
+ * (`assembleIsolated`) 산출의 행동을 실측하지만,
+ * "그 산출이 실제로 렌더에 쓰이는가"(페이지 루프 · `renderPage` 결선)는 소스 텍스트로만 값싸게 pin 할
  * 수 있다.
  */
 class PdfExporterWiringSourceGateTest {
 
     private val pdfExporterImplSource: String by lazy { File(PDF_EXPORTER_IMPL_SOURCE_PATH).readText() }
 
-    /** onPageBegin 콜백이 Page 파라미터를 실제로 바인딩한다 (더 이상 `_` 로 폐기하지 않는다). */
+    /** 페이지 루프 람다가 Page 파라미터를 실제로 바인딩한다 (`_` 로 폐기하지 않는다). */
     @Test
-    fun onPageBeginBindsThePageParameter() {
+    fun pageLoopBindsThePageParameter() {
         assertWithMessage(
-            "PdfExporterImpl 소스에서 onPageBegin = { page, 형태의 결선을 찾지 못했다 — Page" +
-                " 파라미터가 여전히 `_` 로 폐기되고 있거나 콜백 형태가 이탈했다"
+            "PdfExporterImpl 소스에서 renderPagesScoped(stack.document.pages, bodies) { page, 형태의 결선을 찾지 못했다 —" +
+                " Page 파라미터가 `_` 로 폐기되고 있거나 루프 형태가 이탈했다"
         )
             .that(pdfExporterImplSource)
-            .containsMatch("""onPageBegin\s*=\s*\{\s*page\s*,""")
+            .containsMatch(PAGE_LOOP_MARKER.pattern)
     }
 
     /**
-     * `onPageBegin` 콜백 블록 안에서 `pdfPageSizePt(page)` 결선이 `PageInfo.Builder` 조립과
+     * 페이지 루프 블록 안에서 `pdfPageSizePt(page)` 결선이 `PageInfo.Builder` 조립과
      * 같은 블록에 있다 — 둘 사이 중첩(호출 인자로 직접 전달)까지는 요구하지 않는다. 순수
      * fun 을 destructure 해 named val 로 넘기는 형태도, 매 호출마다 재계산하는 형태도 둘 다
      * "결선됨" 이며 이 둘을 가르는 것은 구현 취향이지 결함 여부가 아니다.
      *
      * 블록 추출은 `PageSettingsWiringSourceGateTest` 의 G-I 와 동일한 종결자 기반 관용구다 —
-     * 고정 문자 수 창(과거 `{0,600}?`)이 아니라 실제 종결 지점(20칸 들여쓰기 `},`)까지 인덱스로
-     * 잘라낸다. 콜백 본문이 길어져도 근거 없이 잘리거나 매치 자체가 실패하지 않는다.
+     * 고정 문자 수 창이 아니라 실제 종결 지점(16칸 들여쓰기 `}`)까지 인덱스로
+     * 잘라낸다. 루프 본문이 길어져도 근거 없이 잘리거나 매치 자체가 실패하지 않는다. 같은 블록 안에서 그 페이지를
+     * 페이지 단위 조회(`scoped`)로 `renderPage` 하는 결선도 본다 — 문서 전체 조회로 그리면 페이지 단위 원본 확보가 무의미해진다.
      */
     @Test
     fun pageInfoBuilderIsWiredToPdfPageSizePt() {
-        val marker = Regex("""onPageBegin\s*=\s*\{\s*page\s*,""").find(pdfExporterImplSource)
+        val marker = PAGE_LOOP_MARKER.find(pdfExporterImplSource)
         assertWithMessage(
-            "PdfExporterImpl 소스에서 onPageBegin = { page, 형태의 결선 시작점을 찾지 못했다 —" +
-                " Page 파라미터가 여전히 `_` 로 폐기되고 있거나 콜백 형태가 이탈했다"
+            "PdfExporterImpl 소스에서 renderPagesScoped(stack.document.pages, bodies) { page, 형태의 결선 시작점을 찾지 못했다" +
+                " — Page 파라미터가 `_` 로 폐기되고 있거나 루프 형태가 이탈했다"
         ).that(marker).isNotNull()
 
         val startIdx = marker?.range?.first ?: -1
         val blockEnd = if (startIdx >= 0) {
-            pdfExporterImplSource.indexOf("\n                    },", startIdx)
+            pdfExporterImplSource.indexOf("\n                }", startIdx)
         } else {
             -1
         }
         assertWithMessage(
-            "onPageBegin = { page, ... }, 콜백 블록의 종결 지점(20칸 들여쓰기 닫는 중괄호+콤마)을" +
+            "renderPagesScoped(...) { page, ... } 루프 블록의 종결 지점(16칸 들여쓰기 닫는 중괄호)을" +
                 " 찾지 못했다 — 블록 형태가 이탈했다"
         ).that(blockEnd).isAtLeast(0)
 
@@ -78,19 +80,19 @@ class PdfExporterWiringSourceGateTest {
             pdfExporterImplSource.substring(startIdx, blockEnd)
         }
         assertWithMessage(
-            "PdfExporterImpl 소스에서 onPageBegin = { page, ... }, 콜백 블록 전체를 찾지 못했다" +
-                " — 형태(들여쓰기 20칸 닫힘)가 이탈했다"
+            "PdfExporterImpl 소스에서 renderPagesScoped(...) { page, ... } 루프 블록 전체를 찾지 못했다" +
+                " — 형태(들여쓰기 16칸 닫힘)가 이탈했다"
         ).that(block).isNotNull()
 
         assertWithMessage(
-            "onPageBegin 콜백 블록 안에 pdfPageSizePt(page) 결선이 없다 — 순수 fun 은 추출됐어도" +
+            "페이지 루프 블록 안에 pdfPageSizePt(page) 결선이 없다 — 순수 fun 은 추출됐어도" +
                 " 실제 조립에 쓰이지 않으면 첫 페이지 고정 산출과 동일한 결함이다 — 실제 블록=$block"
         )
             .that(block)
             .containsMatch("""pdfPageSizePt\(\s*page\s*\)""")
 
         assertWithMessage(
-            "onPageBegin 콜백 블록 안에 PdfDocument.PageInfo.Builder( 조립이 없다 — 실제 블록=$block"
+            "페이지 루프 블록 안에 PdfDocument.PageInfo.Builder( 조립이 없다 — 실제 블록=$block"
         )
             .that(block)
             .containsMatch("""PdfDocument\.PageInfo\.Builder\(""")
@@ -103,6 +105,13 @@ class PdfExporterWiringSourceGateTest {
         )
             .that(block)
             .containsMatch("""PdfDocument\.PageInfo\.Builder\(\s*pageWidthPt\s*,\s*pageHeightPt\s*,""")
+
+        assertWithMessage(
+            "페이지 루프 블록 안에서 그 페이지를 stack.document · 페이지 단위 조회(mediaContext.copy(bodies = scoped))로" +
+                " renderPage 하지 않는다 — 실제 블록=$block"
+        )
+            .that(block)
+            .containsMatch("""renderPage\(\s*[^,]+,\s*stack\.document\s*,\s*page\s*,\s*mediaContext\.copy\(\s*bodies\s*=\s*scoped\s*\)""")
     }
 
     /**
@@ -125,7 +134,7 @@ class PdfExporterWiringSourceGateTest {
     }
 
     /**
-     * XP-3⑴ — `PdfExporterImpl.kt` 전역에서 `renderDocument(document = stack.document` 결선을
+     * XP-3⑴ — `PdfExporterImpl.kt` 전역에서 페이지 루프가 `stack.document` 의 페이지를 도는 결선을
      * 찾고, legacy 재-layout warm-up wrapper 문자열이 부재함을 확인한다 (KDoc 산문 포함 —
      * 재-layout warm-up 잔여 호출이 되돌아오면 즉시 걸린다).
      *
@@ -142,18 +151,18 @@ class PdfExporterWiringSourceGateTest {
      * `LayoutEngine.kt`/`LayoutEngineImpl.kt` 쪽이 소유한다.
      */
     @Test
-    fun renderDocumentIsWiredToStackDocumentAndLegacyRecalculationWrapperIsAbsent() {
+    fun pageLoopIsWiredToStackDocumentAndLegacyRecalculationWrapperIsAbsent() {
         assertWithMessage(
-            "PdfExporterImpl.kt 소스에서 renderDocument(document = stack.document 결선을 찾지" +
+            "PdfExporterImpl.kt 소스에서 renderPagesScoped(stack.document.pages 결선을 찾지" +
                 " 못했다 — 렌더 대상이 stack.document(laid-out 산출)가 아니게 됐다"
         )
             .that(pdfExporterImplSource)
-            .containsMatch("""renderDocument\s*\(\s*document\s*=\s*stack\.document""")
+            .containsMatch(PAGE_LOOP_MARKER.pattern)
 
         assertWithMessage(
             "PdfExporterImpl.kt 소스에 legacy 재계산 wrapper($LEGACY_WRAPPER_SYMBOL) 문자열이" +
                 " 잔존한다 — 재-layout warm-up 을 스택 밖에서 재호출하는 잉여 코드가 되돌아왔다" +
-                " (create() 내부가 이미 수행한다)"
+                " (격리 조립 안이 이미 수행한다)"
         )
             .that(pdfExporterImplSource)
             .doesNotContain(LEGACY_WRAPPER_SYMBOL)
@@ -163,6 +172,10 @@ class PdfExporterWiringSourceGateTest {
         // 심볼을 문자 조각으로 분리 조립 — 이 파일 원시 텍스트에 연속 토큰으로 남지 않게 하기
         // 위함이다 (클래스 KDoc "zero-residue family ⓐ 자기지시 회피" 참조).
         private val LEGACY_WRAPPER_SYMBOL: String = listOf("calculate", "Layout").joinToString(separator = "")
+
+        /** 페이지 루프 시작 — `stack.document` 의 페이지를 돌고 람다가 Page 를 바인딩한다. */
+        private val PAGE_LOOP_MARKER =
+            Regex("""renderPagesScoped\(\s*stack\.document\.pages\s*,\s*bodies\s*\)\s*\{\s*page\s*,""")
 
         private const val PDF_EXPORTER_IMPL_SOURCE_PATH =
             "src/main/java/com/starpiece/docunote/presentation/export/PdfExporterImpl.kt"

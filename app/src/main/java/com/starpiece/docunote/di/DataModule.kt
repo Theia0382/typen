@@ -9,15 +9,17 @@ import com.starpiece.docunote.data.library.SidecarPageFlowAxisStore
 import com.starpiece.docunote.data.library.SidecarRecoverySnapshotStore
 import com.starpiece.docunote.data.library.SidecarViewportAnchorStore
 import com.starpiece.docunote.data.library.index.LibraryIndexStore
-import com.starpiece.docunote.data.library.thumbnail.ThumbnailCache
 import com.starpiece.docunote.data.preferences.DataStoreDefaultPageFlowAxisRepository
 import com.starpiece.docunote.data.preferences.DataStoreRecentColorRepository
+import com.starpiece.docunote.data.preferences.DataStoreRotationSnapRepository
 import com.starpiece.docunote.data.preferences.UserPreferencesRecord
 import com.starpiece.docunote.data.preferences.createUserPreferencesDataStore
 import com.starpiece.docunote.data.repository.LocalDocumentRepository
 import com.starpiece.docunote.data.serializer.DocumentSerializer
+import com.starpiece.docunote.data.serializer.clipboard.JsonFlowFragmentCodec
 import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
 import com.starpiece.docunote.domain.document.repository.DocumentRepository
+import com.starpiece.docunote.domain.editor.fragment.FlowFragmentCodec
 import com.starpiece.docunote.domain.library.naming.DefaultFileNameGenerator
 import com.starpiece.docunote.domain.library.naming.DefaultFileNameGeneratorImpl
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
@@ -28,6 +30,7 @@ import com.starpiece.docunote.domain.library.repository.SaveFailureStore
 import com.starpiece.docunote.domain.library.repository.ViewportAnchorStore
 import com.starpiece.docunote.domain.preferences.DefaultPageFlowAxisRepository
 import com.starpiece.docunote.domain.preferences.RecentColorRepository
+import com.starpiece.docunote.domain.preferences.RotationSnapRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -46,7 +49,7 @@ import java.io.File
  * # 책임 범위
  *
  * - 외부 데이터 소스 (파일 시스템, .dnote 직렬화, 라이브러리 인덱스)
- * - PDF Export 관련 컴포넌트 (PdfExporter / PdfRenderingStackFactory) 는
+ * - PDF Export 관련 컴포넌트 (PdfExporter / RenderStackAssembler) 는
  * [presentationModule] 소관 — 본 모듈은 외부 데이터 소스 책임만 보유.
  *
  * Clean Architecture 준수:
@@ -72,7 +75,7 @@ import java.io.File
  * │ ├── Json (named "dnoteManifestJson", ignoreUnknownKeys=true)
  * │ └── baseDirProvider: () -> File
  * ├── CoroutineScope (named "applicationScope", SupervisorJob+IO)
- * ├── ThumbnailGenerator / ThumbnailCache
+ * ├── ThumbnailGenerator
  * ├── File (named "appCacheDir", Context.cacheDir SSoT)
  * ├── DefaultFileNameGenerator
  * ├── PdfExporter (presentationModule 에서 등록)
@@ -93,6 +96,11 @@ import java.io.File
  * ↑ 구현
  * DataStoreDefaultPageFlowAxisRepository
  * └── DataStore<UserPreferencesRecord> (위와 같은 인스턴스 — 같은 파일의 다른 필드)
+ *
+ * RotationSnapRepository (Domain Interface)
+ * ↑ 구현
+ * DataStoreRotationSnapRepository
+ * └── DataStore<UserPreferencesRecord> (위와 같은 인스턴스 — 같은 파일의 다른 필드)
  * ```
  *
  * # 라이브러리 영속화 의존성
@@ -112,7 +120,7 @@ val dataModule = module {
  * `getDefaultDirectory` · `generateLibraryFileName` 등 [FileManager] 표면 밖 보조
  * 메서드에 접근하는 소비자(storage Spec §3 INV-ST6)도 같은 인스턴스를 얻습니다.
  */
- single<LocalFileManager> { LocalFileManager(androidContext()) }
+ single<LocalFileManager> { LocalFileManager(androidContext(), logger = get()) }
 
  /**
  * FileManager alias (동일 [LocalFileManager] 인스턴스).
@@ -124,15 +132,16 @@ val dataModule = module {
  /**
  * DnoteDocumentSerializer 구체 타입 (Singleton).
  *
- * [SidecarRecoverySnapshotStore] 가 복구 스냅샷 payload 기록/읽기(`serialize` /
- * `deserializeForRecovery`)를 위해 구체 타입에 직접 의존합니다 — 두 메서드 모두 포트
- * `DocumentSerializer` 표면에 없는 구체 전용 API 입니다. SRP 위반 최소 — 그 저장소는
- * 본질적으로 .dnote 컨테이너 전용 책임이므로 수용 가능.
+ * [SidecarRecoverySnapshotStore] 가 복구 스냅샷 payload 읽기(`openForRecovery` — 관계 불변식 검증을 생략하는 복구 전용
+ * 읽기)를 위해 구체 타입에 직접 의존합니다 — 포트 `DocumentSerializer` 표면에 없는 구체 전용 API 입니다. SRP 위반 최소 —
+ * 그 저장소는 본질적으로 .dnote 컨테이너 전용 책임이므로 수용 가능.
  *
- * 이미지 원본 바이트는 문서의 이미지 element 가 가지므로 직렬화기는 바이트 출처를 주입받지 않는다 —
- * 저장은 그 문서 값에서 바이트를 읽고, 로드는 컨테이너의 media 항목 바이트를 element 에 붙인다.
+ * 획 · 이미지 원본은 문서 값 밖 본문 저장소가 쥔다 — 저장은 호출자가 넘긴 원본 출처에서 원본을 얻고(메모리 원본은 부호화,
+ * 옛 컨테이너 원본은 옮겨 쓰기), 읽기는 3.x 판이면 구조 · LOD 만 읽어 원본을 지연 읽는 세션 저장소를, 2.x 면 모든 원본을 고정한
+ * 저장소를 돌려준다. 2.x 이미지 LOD 는 플랫폼 코덱이 필요해 Presentation 의
+ * [com.starpiece.docunote.domain.document.body.ImageLodEncoder] 구현을 주입받는다.
  */
- single { DnoteDocumentSerializer() }
+ single { DnoteDocumentSerializer(imageLodEncoder = get(), logger = get()) }
 
  /**
  * DocumentSerializer alias (동일 [DnoteDocumentSerializer] 인스턴스).
@@ -141,6 +150,12 @@ val dataModule = module {
  * 동일 인스턴스를 재사용하여 메모리 효율 + Json 인스턴스 공유.
  */
  single<DocumentSerializer> { get<DnoteDocumentSerializer>() }
+
+ /**
+ * 흐름 조각 클립 표현 코덱 (Singleton) — 클립보드 앱 전용 표현(클립 설명 extras)의 JSON 해독 · 부호화(ADR-0293).
+ * 상태가 없다. 클립보드 host 가 Activity 에서 얻는다.
+ */
+ single<FlowFragmentCodec> { JsonFlowFragmentCodec() }
 
  /**
  * DocumentRepository (Singleton)
@@ -214,10 +229,12 @@ val dataModule = module {
  }
 
  /**
- * applicationScope (Singleton).
+ * applicationScope (Singleton) — 앱 수명 스코프.
  *
- * SupervisorJob + Dispatchers.IO. [LocalLibraryRepository] init 비동기 로드용.
- * Koin single + SupervisorJob 으로 앱 종료까지 유지됩니다.
+ * SupervisorJob + Dispatchers.IO. 화면 · ViewModel 수명과 무관하게 끝까지 가야 하는 작업을 띄우는 스코프다.
+ * 예외 처리기가 없어 자식에서 새는 예외는 앱을 종료시킨다 — 이 스코프에 작업을 띄우는 자리가 예외를 흡수한다.
+ * 작업을 띄우는 자리와 각 자리의 예외 흡수는 foundation Spec §3 FND-INV5 가 정본이다.
+ * 프로덕션 코드는 이 스코프를 취소하지 않아 앱 프로세스와 함께 끝난다.
  */
  single<CoroutineScope>(named("applicationScope")) {
  CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -256,31 +273,9 @@ val dataModule = module {
  fileManager = get(),
  json = get(named("libraryIndexJson")),
  manifestJson = get(named("dnoteManifestJson")),
- baseDirProvider = { File(get<LocalFileManager>().getDefaultDirectory()) }
+ baseDirProvider = { File(get<LocalFileManager>().getDefaultDirectory()) },
+ logger = get(),
  )
- }
-
- // ============================================================
- // 썸네일 캐시
- // ============================================================
-
- /**
- * ThumbnailCache (Singleton).
- *
- * 라이브러리 화면이 표시할 비트맵을 메모리에 LRU 캐싱합니다 (기본 32 항목).
- * 디스크 → 메모리 디코딩 자체와 UI 표시는 이 캐시의 책임이 아닙니다.
- *
- * # 위치 근거
- *
- * 항목 id 를 키로 한 비트맵 메모리 보관(LRU)은 Data Layer 의 캐시 책임이라 본 모듈이
- * 등록합니다.
- *
- * 썸네일 렌더는 Presentation Layer 의
- * [com.starpiece.docunote.presentation.library.thumbnail.CanvasThumbnailGenerator] 가
- * 맡으며 [presentationModule] 에서 등록됩니다.
- */
- single<ThumbnailCache> {
- ThumbnailCache()
  }
 
  // ============================================================
@@ -317,6 +312,7 @@ val dataModule = module {
  fileManager = get(),
  json = get(named("saveFailureJson")),
  baseDirProvider = { File(get<LocalFileManager>().getDefaultDirectory()) },
+ logger = get(),
  )
  }
 
@@ -338,6 +334,7 @@ val dataModule = module {
  json = get(named("saveFailureJson")),
  baseDirProvider = { File(get<LocalFileManager>().getDefaultDirectory()) },
  mainFileNameProvider = get<LocalFileManager>()::generateLibraryFileName,
+ logger = get(),
  )
  }
 
@@ -352,6 +349,7 @@ val dataModule = module {
  fileManager = get(),
  json = get(named("saveFailureJson")),
  baseDirProvider = { File(get<LocalFileManager>().getDefaultDirectory()) },
+ logger = get(),
  )
  }
 
@@ -366,6 +364,7 @@ val dataModule = module {
  fileManager = get(),
  json = get(named("saveFailureJson")),
  baseDirProvider = { File(get<LocalFileManager>().getDefaultDirectory()) },
+ logger = get(),
  )
  }
 
@@ -393,7 +392,6 @@ val dataModule = module {
  indexStore = get(),
  applicationScope = get(named("applicationScope")),
  thumbnailGenerator = get(),
- thumbnailCache = get(),
  // context = androidContext() → cacheDir 직접 주입
  cacheDir = get(named("appCacheDir")),
  defaultFileNameGenerator = get(),
@@ -402,6 +400,7 @@ val dataModule = module {
  recoverySnapshotStore = get(),
  viewportAnchorStore = get(),
  pageFlowAxisStore = get(),
+ logger = get(),
  )
  }
 
@@ -445,5 +444,15 @@ val dataModule = module {
  */
  single<DefaultPageFlowAxisRepository> {
  DataStoreDefaultPageFlowAxisRepository(get())
+ }
+
+ /**
+ * RotationSnapRepository (Singleton).
+ *
+ * [com.starpiece.docunote.data.preferences.DataStoreRotationSnapRepository] 가 위 DataStore 위에서
+ * 구현한다(최근 사용 색 · 기본 페이지 배열 축과 같은 파일의 다른 필드).
+ */
+ single<RotationSnapRepository> {
+ DataStoreRotationSnapRepository(get())
  }
 }

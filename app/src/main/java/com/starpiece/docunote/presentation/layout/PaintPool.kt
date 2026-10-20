@@ -48,7 +48,7 @@ import com.starpiece.docunote.domain.layout.CoordinateSystem
  * [PaintPoolRole.MEASUREMENT] 풀은 [companion] 의 [measurement] 로만 만들며 [init] 이
  * `dpi == `[CanonicalLayoutDpi.DPI] 를 강제한다 — 줄바꿈·fit·caret 측정은 매체 DPI 와
  * 무관한 정준 격자에서만 이뤄진다. [PaintPoolRole.RASTER] 풀은 [raster] 로 만들며 매체 DPI
- * (화면 densityDpi / PDF·썸네일 targetDPI)를 그대로 받는다.
+ * (렌더 시점의 매체 문맥 dpi — 텍스트 렌더러가 그 dpi 로 만든다)를 그대로 받는다.
  *
  * @property role 이 풀의 역할 — [PaintPoolRole.MEASUREMENT] 는 DPI 가 정준값으로 고정된다
  * @property dpi 이 풀의 DPI (측정 풀은 항상 [CanonicalLayoutDpi.DPI], 래스터 풀은 매체 DPI)
@@ -86,7 +86,7 @@ class PaintPool(
             PaintPool(PaintPoolRole.MEASUREMENT, CanonicalLayoutDpi.DPI, fontResolver)
 
         /**
-         * 매체 래스터 전용 풀을 만든다. [dpi] 는 화면 densityDpi 또는 PDF·썸네일 targetDPI —
+         * 매체 래스터 전용 풀을 만든다. [dpi] 는 렌더 시점의 매체 문맥 dpi(화면 · PDF · 썸네일) —
          * 매체마다 다른 값을 받는다.
          */
         fun raster(dpi: Float, fontResolver: FontResolver): PaintPool =
@@ -260,6 +260,49 @@ class PaintPool(
     }
 
     /**
+     * 글자용 Paint 획득 — [acquirePaint] 와 같은 설정에서 밑줄 · 취소선 플래그만 끈 Paint.
+     *
+     * 양쪽 정렬 줄은 분배 단위마다 글자를 따로 그리므로 플래그 장식이 단위 글자 폭만큼 끊긴다 —
+     * 렌더러는 이 Paint 로 글자를 그리고 장식은 [decorationLines] 의 치수로 segment 구간에 한 번 긋는다.
+     * [acquirePaint] 와 같은 링 버퍼 슬롯을 하나 소비하므로 같은 수명 계약(이후 `maxPoolSize` 회 획득까지만
+     * 유효)을 따른다 — segment 마다 한 번 받아 그 segment 의 글자 전부에 쓴다.
+     *
+     * @param format 텍스트 서식
+     * @return 장식 플래그를 끈 Paint
+     */
+    fun acquireGlyphPaint(format: TextFormat): Paint {
+        val paint = acquirePaint(format)
+        paint.isUnderlineText = false
+        paint.isStrikeThruText = false
+        return paint
+    }
+
+    /**
+     * [format] 의 밑줄 · 취소선 선 치수 — 장식 여부 · 위치 · 두께 · 색의 단일 정의.
+     *
+     * 위치는 Android `Paint.underlinePosition` · `strikeThruPosition` 의 의미 그대로 "선의 윗변과 baseline
+     * 사이 거리, 아래가 양수" 다(밑줄 > 0, 취소선 < 0) — 선 사각형의 top = baseline + [TextDecorationLine.offsetFromBaselinePx].
+     * 두께는 `underlineThickness` · `strikeThruThickness`. 둘 다 이 풀의 dpi 로 정한 글자 크기의 픽셀 값이다.
+     * 장식이 없으면 빈 목록. 장식이 있으면 치수를 읽으려고 [acquirePaint] 와 같은 링 버퍼 슬롯을 하나 소비한다 —
+     * 앞서 받은 Paint 는 같은 수명 계약(이후 `maxPoolSize` 회 획득까지만 유효)을 따른다.
+     *
+     * @param format 텍스트 서식
+     * @return 밑줄 → 취소선 순서의 선 목록
+     */
+    fun decorationLines(format: TextFormat): List<TextDecorationLine> {
+        if (!format.underline && !format.strikethrough) return emptyList()
+        val paint = acquirePaint(format)
+        val lines = ArrayList<TextDecorationLine>(2)
+        if (format.underline) {
+            lines += TextDecorationLine(paint.underlinePosition, paint.underlineThickness, format.color)
+        }
+        if (format.strikethrough) {
+            lines += TextDecorationLine(paint.strikeThruPosition, paint.strikeThruThickness, format.color)
+        }
+        return lines
+    }
+
+    /**
      * Paint 반환 (No-op)
      *
      * 순환 재사용 방식이므로 명시적 반환 불필요.
@@ -337,7 +380,9 @@ class PaintPool(
         // half-point 단위 정책은 TextFormat.getFontSizeInPoints() 에서
         // 단일 진실 공급원으로 응집. 변경 시 TextFormat 1 곳만 수정.
         val fontSizeInPoints = format.getFontSizeInPoints()
-        // dpi 필드 직접 사용 (getDPI() 호출 불필요)
+        // CoordinateSystem.pointToPixel 과 같은 pt → px 를 Float 연산 순서만 달리 쓴다 — 측정 풀(정준 DPI 72)에서는
+        // 반 포인트 단위 글자 크기에 대해 두 식의 결과가 같고, 래스터 풀(매체 dpi)에서는 1 ulp 다를 수 있다.
+        // 화면(dpi 72 가 아닌 매체)의 그리기 글자 크기를 바꾸지 않으려고 이 식을 그대로 둔다
         paint.textSize = fontSizeInPoints * (dpi / CoordinateSystem.POINTS_PER_INCH)
 
         // 색상 설정
@@ -457,6 +502,19 @@ class PaintPool(
         )
     }
 }
+
+/**
+ * 밑줄 · 취소선 선 하나의 치수 ([PaintPool.decorationLines] 산출).
+ *
+ * @property offsetFromBaselinePx 선 윗변 − baseline (px, 아래가 양수 — 밑줄 > 0, 취소선 < 0)
+ * @property thicknessPx 선 두께 (px)
+ * @property color 선 색 (ARGB — 글자 색과 같다)
+ */
+data class TextDecorationLine(
+    val offsetFromBaselinePx: Float,
+    val thicknessPx: Float,
+    val color: Int
+)
 
 /**
  * Typeface 캐시 키

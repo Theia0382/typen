@@ -24,6 +24,7 @@ import io.mockk.mockk
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import com.starpiece.docunote.TestBodies
 
 /**
  * [ShapeRendererImpl] 의 선 Paint 위임 관측 테스트.
@@ -71,12 +72,13 @@ class ShapeRendererImplLinePaintDelegationTest : BaseTest() {
         target = RenderTarget.Screen,
         dpi = dpi,
         dirtyRect = null,
-        reservedColor = ColorSpaceHint.SRGB
+        reservedColor = ColorSpaceHint.SRGB,
+        bodies = TestBodies.store
     )
 
     @Test
     fun `SLD-1 — 2pt DASH 선이 160dpi 에서 4_444444px DASH Paint 로 그려진다`() {
-        val renderer = ShapeRendererImpl(dpi = 160f)
+        val renderer = ShapeRendererImpl()
         val snapshots = mutableListOf<PaintSnapshot>()
         val canvas = mockk<Canvas>(relaxed = true)
         every { canvas.drawPath(any<Path>(), any()) } answers {

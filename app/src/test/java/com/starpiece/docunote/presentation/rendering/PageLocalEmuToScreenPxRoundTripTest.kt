@@ -31,13 +31,14 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import com.starpiece.docunote.testImageMedia
+import com.starpiece.docunote.testMedia
+import com.starpiece.docunote.testImage
 
 /**
  * TC-2 — `pageLocalEmuToScreenPx`(N3) + `TransformState.contentToScreen` pivot overload(N4)
  * round-trip 검증.
  *
- * forward(`pageLocalEmuToScreenPx`) ∘ inverse(`contentPixelToPageLocalEMU`) == identity 임을
+ * forward(`pageLocalEmuToScreenPx`) ∘ inverse(`screenPixelToPageLocalEMU`) == identity 임을
  * **strict-interior anchor**(`0 < x < pageWidthEmu`, `0 < y < pageHeightEmu`)에서 봉인한다.
  * boundary/exterior anchor 는 inverse 의 page-bound clamp(ViewportManager.kt) 정의역 외이므로
  * 제외한다.
@@ -111,10 +112,10 @@ class PageLocalEmuToScreenPxRoundTripTest : BaseTest() {
         )
         assertThat(screen).isNotNull()
 
-        val recovered = viewportManager.contentPixelToPageLocalEMU(
+        val recovered = viewportManager.screenPixelToPageLocalEMU(
             document = document,
-            contentX = screen!!.x,
-            contentY = screen.y,
+            screenX = screen!!.x,
+            screenY = screen.y,
             dpi = dpi,
             transformStateProvider = { state },
             transformOriginScreenXProvider = { pivot.x },
@@ -227,7 +228,7 @@ class PageLocalEmuToScreenPxRoundTripTest : BaseTest() {
     }
 
     /**
-     * pageId overload 의 forward 결과를 inverse(`contentPixelToPageLocalEMU`)로 되돌려 동일
+     * pageId overload 의 forward 결과를 inverse(`screenPixelToPageLocalEMU`)로 되돌려 동일
      * pageId·anchor 를 복원한다 (round-trip, elementId 버전 기존 케이스와 동일 tolerance 정책).
      */
     @Test
@@ -250,10 +251,10 @@ class PageLocalEmuToScreenPxRoundTripTest : BaseTest() {
         )
         assertThat(screen).isNotNull()
 
-        val recovered = viewportManager.contentPixelToPageLocalEMU(
+        val recovered = viewportManager.screenPixelToPageLocalEMU(
             document = document,
-            contentX = screen!!.x,
-            contentY = screen.y,
+            screenX = screen!!.x,
+            screenY = screen.y,
             dpi = dpi,
             transformStateProvider = { state },
             transformOriginScreenXProvider = { pivot.x },
@@ -358,10 +359,10 @@ class PageLocalEmuToScreenPxRoundTripTest : BaseTest() {
         )
         assertThat(screen).isNotNull()
 
-        val recovered = viewportManager.contentPixelToPageLocalEMU(
+        val recovered = viewportManager.screenPixelToPageLocalEMU(
             document = document,
-            contentX = screen!!.x,
-            contentY = screen.y,
+            screenX = screen!!.x,
+            screenY = screen.y,
             dpi = dpi,
             transformStateProvider = { state },
             transformOriginScreenXProvider = { pivot.x },
@@ -377,11 +378,11 @@ class PageLocalEmuToScreenPxRoundTripTest : BaseTest() {
     }
 
     private fun imageOverlay(id: ElementId): ImageElement =
-        ImageElement(
+        testImage(
             id = id,
             bounds = RectEMU(0L, 0L, 1_000_000L, 1_000_000L),
             zOrder = 0,
-            media = testImageMedia("media/img-test.png"),
+            media = testMedia("media/img-test.png"),
             mimeType = "image/png",
             transform = ElementTransform.IDENTITY
         )

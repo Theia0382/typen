@@ -5,11 +5,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
@@ -30,7 +33,6 @@ import com.starpiece.docunote.domain.document.model.RunId
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.layout.PageFlowAxis
-import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.presentation.compose.screens.editor.PageNavigationGuardHarness
 import com.starpiece.docunote.presentation.input.InputMode
@@ -42,6 +44,7 @@ import com.starpiece.docunote.testing.compose.assertClippedAreaIsPositive
 import com.starpiece.docunote.testing.compose.assertNoClipOwningAncestors
 import com.starpiece.docunote.testing.compose.assertViewportBoxMatchesRect
 import com.starpiece.docunote.testing.compose.clippedBoundsInRoot
+import com.starpiece.docunote.testing.compose.ClipObservationGraphicsLayerScope
 import com.starpiece.docunote.testing.compose.collectAncestorClipObservations
 import com.starpiece.docunote.testing.compose.rectsWithinTolerance
 import com.starpiece.docunote.testing.compose.unclippedBoundsInRoot
@@ -66,11 +69,11 @@ import org.robolectric.annotation.Config
  * (`ViewportClipEntryVerticalGuardTest`, full-assembly) = **실 조립 정합 감시**(과도 절단·clip 면
  * 드리프트 검출). 두 접두어는 진입 상태 어휘(fit-floor 로 바닥 고정 / 실 조립에 그대로 진입)일 뿐
  * 역할 어휘가 아니다 — 클래스명만으로 역할이 갈리지 않으므로 이 규약을 두 가드 KDoc 에 병기한다.
- * `ViewportClipEntryVerticalGuardTest` 는 `EditorScreenHost` 전체 조립에서 outer Box 위쪽 조상
- * (내부 Scaffold Surface)이 결선과 무관하게 세로를 선점해 결선 판별력이 0 이다 — 판별력의 한정
- * 사실(어떤 호스트에서 레이아웃 오라클이 판별력을 갖는가)은 그 클래스 KDoc 이 정본이며 실증
- * 사례도 그쪽이 소유한다. 본 클래스는 클래스명 지목으로만 참조하고 그 문면을 복제하지 않는다.
- * 직접 호스팅(clipping 조상 0 실측)인 본 클래스만 결선 제거 시 상·하 담지 변이 실제로 반전되어
+ * `ViewportClipEntryVerticalGuardTest` 는 `EditorScreenHost` 전체 조립에서 outer Box 위쪽 조상의
+ * clip 면이 viewport 와 한 변 이상 겹쳐 결선 판별력이 변마다 갈린다 — 판별력의 한정 사실(어떤
+ * 호스트 · 어느 변에서 레이아웃 오라클이 판별력을 갖는가)은 그 클래스 KDoc 이 정본이며 실증 사례도
+ * 그쪽이 소유한다. 본 클래스는 클래스명 지목으로만 참조하고 그 문면을 복제하지 않는다.
+ * 직접 호스팅(clipping 조상 0 실측)인 본 클래스만 결선 제거 시 상·하 담지 변이 모두 실제로 반전되어
  * 세로 축 결선의 1차 자동 증거가 된다.
  * **ADR-0026 귀결(캔버스 콘텐츠의 viewport 경계 클리핑 소유) :54 "레이아웃 계층 오라클이 판별력을
  * 갖는다" 는 무조건 서술이 아니다 — 해당 항은 조상 clip 면이 측정 축에서 viewport 와 겹치지 않는
@@ -78,7 +81,7 @@ import org.robolectric.annotation.Config
  *
  * # 세로 재현 절차 (본 클래스가 단독 소유 — 공용 추출·봉인 부착 완료 후 새 스택 앵커로 재실측)
  *
- * `main:EditorCanvas.kt:772` 의 `.clipToBounds()` 1행을 제거 → 이 클래스를 재실행 → 판별 등식이
+ * `EditorCanvas` 의 viewport Box(outer Box) `.clipToBounds()` 1행을 제거 → 이 클래스를 재실행 → 판별 등식이
  * FAIL 해야 한다. 유효 RED 시그니처: 상변 −73.0(기대 104.0)·하변 1427.0(기대 1250.0), 편차 ±177
  * 대칭 — 담지 변(top/bottom)에만 나타난다(어긋난 변 목록에 left/right 없음). 좌·우변 편차는
  * 0(325.0 / 825.0, 가로 가드 RED 의 정확한 거울상). 실패 스택 앵커는 오라클 공용 정의처
@@ -160,30 +163,18 @@ class ViewportClipFitFloorVerticalGuardTest : BaseTest() {
         val document = tallFixtureDocument()
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val pipeline = NoOpRenderingPipeline()
-        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
-
         composeTestRule.setContent {
             Box(
                 Modifier
                     .offset(x = BASE_START_DP, y = BASE_TOP_DP)
                     .requiredSize(width = CANVAS_WIDTH_DP, height = CANVAS_HEIGHT_DP)
             ) {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = document,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = pipeline,
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    positionCalculator = positionCalculator,
-                    handwritingViewModel = null,
-                    cursor = null,
-                    editorViewModel = null,
-                    layoutEngine = null,
-                    shapeViewModel = null,
-                    imageViewModel = null,
-                    elementControllers = null,
-                    shapeRenderer = null,
-                    imageRenderer = null,
                     modifier = Modifier.fillMaxSize()
                 )
             }
@@ -377,8 +368,8 @@ class ViewportClipFitFloorVerticalGuardTest : BaseTest() {
      *
      * 조상 한정이다. VIEWPORT_BOX **자신의** clip 은 이 봉인이 아니라 가로 가드의 B 단언(값
      * 동치)이 소유한다 — 세로 가드 단독으로는 미봉인. caller 주입 clip 은 조상이 아니라
-     * VIEWPORT_BOX 자기 체인이라 반경 밖이다. 그 밖의 관측 사각(람다형 `graphicsLayer` 는 판정불능
-     * FAIL 로 처분, `placeWithLayer` 는 원리상 관측 불가)의 일반 논거는
+     * VIEWPORT_BOX 자기 체인이라 반경 밖이다. 그 밖의 관측 사각(람다형 `graphicsLayer` 는 블록을 관측 scope 에서
+     * 실행해 clip 값으로 분류하고 실행하지 못하면 판정불능 FAIL, `placeWithLayer` 는 원리상 관측 불가)의 일반 논거는
      * [com.starpiece.docunote.testing.compose.assertNoClipOwningAncestors] KDoc 이 소유한다.
      */
     @Test
@@ -426,47 +417,84 @@ class ViewportClipFitFloorVerticalGuardTest : BaseTest() {
     }
 
     /**
-     * 조상 clip 봉인 판정불능 대조 — 세로 가드 단독 소유(공용 분기의 생존 증명이라 파일마다 반복할
-     * 필요가 없다, DRY). 최소 조립(람다형 `Modifier.graphicsLayer { clip = true }` 조상
-     * 1개 + 자손 프로브)에서 (i) [collectAncestorClipObservations] 가 그 조상을 `indeterminate`
-     * 로 분류하고(`BlockGraphicsLayerElement` 는 clip 값이 관측 불가라 판정불능 처리 —
-     * [assertNoClipOwningAncestors] KDoc 의 사각 열거 (i)), (ii) 그 단언이 처분 안내
-     * 문구("판정 불능")와 판정불능 원소 열거(`판정불능=`)를 담아 **보수적으로 FAIL** 함을
-     * 확인한다. 이 레그가 없으면 `inspectableProperties` 가 clip 을 싣지 않는다는 바이트코드
-     * 실측의 유일한 실행 확인이 사라진다.
+     * 람다형 graphicsLayer 조상의 분류 대조 — 세로 가드 단독 소유(공용 분기의 생존 증명이라 파일마다 반복할 필요가 없다,
+     * DRY). 람다형 `Modifier.graphicsLayer { … }` 는 clip 값을 inspector 값으로 싣지 않아, 판별식은 그 블록을 조상 노드의
+     * 크기 · 밀도를 실은 관측 scope 에서 실행해 clip 값을 읽는다([assertNoClipOwningAncestors] KDoc 의 사각 열거 (i)).
+     * 네 레그가 그 분류의 네 갈래를 같은 최소 조립(람다형 graphicsLayer 조상 1개 + 자손 프로브)으로 확인한다:
+     * ① `clip = true` → clip 소유 + 봉인 FAIL ② clip 을 켜지 않는 블록 → 무해 + 봉인 GREEN ③ 관측 scope 에서만 예외를
+     * 던지는 블록 → 판정불능 + 처분 안내를 담은 보수적 FAIL ④ 노드 크기에 기대어 clip 을 켜는 블록 → clip 소유(관측
+     * scope 가 노드 크기를 싣는지).
      */
     @Test
-    fun `조상 clip 봉인 판정불능 대조`() {
-        composeTestRule.setContent {
-            Box(Modifier.graphicsLayer { clip = true }) {
-                Box(Modifier.testTag(ANCESTOR_CLIP_SEAL_INDETERMINATE_PROBE_TAG))
-            }
+    fun `람다형 graphicsLayer 조상 ① clip 을 켜는 블록은 clip 소유로 검출되어 봉인이 FAIL 한다`() {
+        val node = hostBlockAncestorProbe { clip = true }
+
+        val observations = collectAncestorClipObservations(node)
+        assertWithMessage("블록 실행 결과 clip=true 인 조상이 clip 소유로 검출되지 않았다. 관측=$observations")
+            .that(observations.count { it.clipOwningElements.isNotEmpty() }).isEqualTo(1)
+        val failure = assertThrows(AssertionError::class.java) { assertNoClipOwningAncestors("PROBE", node) }
+        assertWithMessage("봉인 FAIL 이 위반 조상의 clip 표명 원소(clip표명=)를 싣지 않는다. message=${failure.message}")
+            .that(failure.message.orEmpty()).contains("clip표명=")
+    }
+
+    @Test
+    fun `람다형 graphicsLayer 조상 ② clip 을 켜지 않는 블록은 무해로 분류되어 봉인이 통과한다`() {
+        val node = hostBlockAncestorProbe { alpha = 0.5f }
+
+        val observations = collectAncestorClipObservations(node)
+        assertWithMessage("전제 — 람다형 graphicsLayer 조상이 관측되어야 아래 '없음' 단언이 공허하지 않다. 관측=$observations")
+            .that(observations.count { "graphicsLayer" in it.nodeDescription }).isEqualTo(1)
+        assertWithMessage("clip 을 켜지 않는 블록의 조상이 clip 소유 · 판정불능으로 분류됐다. 관측=$observations")
+            .that(observations.filter { it.clipOwningElements.isNotEmpty() || it.indeterminateElements.isNotEmpty() })
+            .isEmpty()
+        assertNoClipOwningAncestors("PROBE", node)
+    }
+
+    @Test
+    fun `람다형 graphicsLayer 조상 ③ 블록을 실행하지 못하면 판정불능으로 보수적 FAIL 한다`() {
+        // 실제 layer 갱신의 scope 는 관측 scope 타입이 아니므로 조립은 정상이고, 관측 실행만 예외를 던진다
+        val node = hostBlockAncestorProbe {
+            if (this is ClipObservationGraphicsLayerScope) error("관측 scope 에서만 던진다")
+            clip = true
         }
-        composeTestRule.waitForIdle()
-        val node = composeTestRule.onNodeWithTag(ANCESTOR_CLIP_SEAL_INDETERMINATE_PROBE_TAG)
-            .fetchSemanticsNode()
+
+        val observations = collectAncestorClipObservations(node)
+        assertWithMessage("블록 실행이 실패한 조상이 판정불능으로 분류되지 않았다. 관측=$observations")
+            .that(observations.count { it.indeterminateElements.isNotEmpty() }).isEqualTo(1)
+        val failure = assertThrows(AssertionError::class.java) { assertNoClipOwningAncestors("PROBE", node) }
+        assertWithMessage("판정불능 FAIL 이 처분 안내 문구를 담지 않는다. message=${failure.message}")
+            .that(failure.message.orEmpty()).contains("판정 불능")
+        assertWithMessage(
+            "판정불능 FAIL 이 체인 열거에 판정불능 원소(판정불능=)를 싣지 않는다 — 어느 조상이 판정불능인지 지목되지 않으면" +
+                " 처분 안내가 무의미하다. message=${failure.message}"
+        ).that(failure.message.orEmpty()).contains("판정불능=")
+    }
+
+    @Test
+    fun `람다형 graphicsLayer 조상 ④ 노드 크기에 기대어 clip 을 켜는 블록도 clip 소유로 검출된다`() {
+        val node = hostBlockAncestorProbe { clip = size.width > 0f }
 
         val observations = collectAncestorClipObservations(node)
         assertWithMessage(
-            "판별자가 최소 조립의 람다형 graphicsLayer 조상을 판정불능으로 분류하지 못했다 — " +
-                "정확히 1건이어야 한다. 관측=$observations"
-        ).that(observations.count { it.indeterminateElements.isNotEmpty() }).isEqualTo(1)
+            "노드 크기에 기대어 clip 을 켜는 블록이 clip 소유로 검출되지 않았다 — 관측 scope 가 노드 크기를 싣지 않으면" +
+                " 크기가 지정되지 않아 clip=false 로 조용히 지나간다. 관측=$observations"
+        ).that(observations.count { it.clipOwningElements.isNotEmpty() }).isEqualTo(1)
+    }
 
-        val failure = assertThrows(AssertionError::class.java) {
-            assertNoClipOwningAncestors("PROBE", node)
+    /** 람다형 graphicsLayer([block]) 조상 1개 + 크기 있는 자손 프로브를 조립하고 프로브 노드를 돌려준다. */
+    private fun hostBlockAncestorProbe(block: GraphicsLayerScope.() -> Unit): SemanticsNode {
+        composeTestRule.setContent {
+            Box(Modifier.size(40.dp).graphicsLayer(block)) {
+                Box(Modifier.size(10.dp).testTag(ANCESTOR_CLIP_SEAL_BLOCK_PROBE_TAG))
+            }
         }
-        assertWithMessage(
-            "판정불능 FAIL 이 처분 안내 문구를 담지 않는다. message=${failure.message}"
-        ).that(failure.message.orEmpty()).contains("판정 불능")
-        assertWithMessage(
-            "판정불능 FAIL 이 체인 열거에 판정불능 원소(판정불능=)를 싣지 않는다 — 어느 조상이" +
-                " 판정불능인지 지목되지 않으면 처분 안내가 무의미하다. message=${failure.message}"
-        ).that(failure.message.orEmpty()).contains("판정불능=")
+        composeTestRule.waitForIdle()
+        return composeTestRule.onNodeWithTag(ANCESTOR_CLIP_SEAL_BLOCK_PROBE_TAG).fetchSemanticsNode()
     }
 
     private companion object {
         private const val ANCESTOR_CLIP_SEAL_POSITIVE_PROBE_TAG = "ancestorClipSealPositiveProbeV"
-        private const val ANCESTOR_CLIP_SEAL_INDETERMINATE_PROBE_TAG = "ancestorClipSealIndeterminateProbeV"
+        private const val ANCESTOR_CLIP_SEAL_BLOCK_PROBE_TAG = "ancestorClipSealBlockProbeV"
 
         /** 인셋 가드 선례가 봉인한 캔버스 rect 원점 — 좌 130dp(10 인셋+120 패널) / 상 104dp(40 인셋+64 AppBar). */
         private val BASE_START_DP = 130.dp

@@ -25,6 +25,8 @@ import com.starpiece.docunote.domain.editor.EditorEngineImpl
 import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.editor.fixtures.RecordingLogger
 import com.starpiece.docunote.domain.editor.fixtures.StubLayoutEngine
+import com.starpiece.docunote.domain.layout.ViewportAnchor
+import com.starpiece.docunote.domain.layout.ViewportHoldAnchor
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.TextHitResult
 import kotlinx.coroutines.Dispatchers
@@ -42,11 +44,13 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.docunote.TestBodies
 
 /**
- * [EditorViewModel.currentPageSettings] / [EditorViewModel.applyPageSettingsToCurrentPage] —
- * LAYOUT 탭이 선택 시작점(선택이 없으면 커서) 소유 [PermanentPage] 만을 대상으로 표시·적용함을
- * 검증하는 guard-first 단위 가드 (T1~T11: 선택 없음, T-1~T-4: 흐름 횡단 선택 — ADR-0135).
+ * [EditorViewModel.currentPageSettings] / [EditorViewModel.applyPageSettingsToCurrentPage] /
+ * [EditorViewModel.insertNewPageAfterCurrentPage] — LAYOUT 탭과 새 페이지 삽입이 사이드바 하이라이트
+ * 페이지([EditorViewModel.highlightedPageId])의 소유 [PermanentPage] 만을 대상으로 삼고, 커서 ·
+ * selection 은 대상에 관여하지 않음을 검증하는 단위 가드(ADR-0233).
  *
  * # 하네스
  *
@@ -83,7 +87,8 @@ class EditorViewModelCurrentPageSettingsTest {
         return EditorViewModel(
             editorEngine = engine,
             initialDocument = initialDocument,
-            logger = recordingLogger
+            logger = recordingLogger,
+            initialBodies = TestBodies.store
         )
     }
 
@@ -116,163 +121,112 @@ class EditorViewModelCurrentPageSettingsTest {
     private fun cursorAt(page: PermanentPage, paragraphIndex: Int = 0): Cursor =
         Cursor(paragraphId = page.flow.paragraphs[paragraphIndex].id, charOffset = 0)
 
+    /** 문서를 설치하고 커서를 [cursorPage] 첫 문단에, 하이라이트를 [highlighted] 에 둔다. */
+    private fun install(vm: EditorViewModel, doc: Document, cursorPage: PermanentPage, highlighted: PageId) {
+        val cursor = cursorAt(cursorPage)
+        vm.setDocument(doc, cursor, Selection.collapsed(cursor))
+        vm.onHighlightedPageChanged(highlighted)
+    }
+
+    /** owner(문단 "fit" · "band") + 그 자식 EphemeralPage(밴드 = 둘째 문단). */
+    private fun ownerWithBand(pageSettings: PageSettings = PageSettings.DEFAULT): Pair<PermanentPage, EphemeralPage> {
+        val ephemeralId = PageId.generate()
+        val owner = buildPermanentPage("fit", "band", pageSettings = pageSettings, ephemeralPageIds = listOf(ephemeralId))
+        val ephemeralPage = EphemeralPage(
+            id = ephemeralId,
+            pageSettings = pageSettings,
+            overlays = emptyList(),
+            flowRange = FlowRange(startParaIndex = 1, startCharInPara = 0, endParaIndex = 2, endCharInPara = 0)
+        )
+        return owner to ephemeralPage
+    }
+
     // ========================================
-    // T1 — 다중 PermanentPage, 커서 2페이지 대상 적용
+    // 적용 대상 — 하이라이트 페이지의 소유 PermanentPage
     // ========================================
 
     @Test
-    fun `T1 다중 PermanentPage 문서 — 커서 2페이지 대상 적용, 1페이지 불변`() = runTest {
+    fun `T1 커서 1페이지 · 하이라이트 2페이지 — 2페이지에 적용되고 1페이지는 불변`() = runTest {
         val page1 = buildPermanentPage("P1")
         val page2 = buildPermanentPage("P2")
         val doc = Document(id = DocumentId.generate(), pages = listOf(page1, page2), metadata = null)
-        val cursor = cursorAt(page2)
         val vm = newViewModel(doc)
-        vm.setDocument(doc, cursor, Selection.collapsed(cursor))
+        install(vm, doc, cursorPage = page1, highlighted = page2.id)
 
-        val newSettings = a5Settings()
-        vm.applyPageSettingsToCurrentPage(basePageSettings = page2.pageSettings, newPageSettings = newSettings)
+        vm.applyPageSettingsToCurrentPage(basePageSettings = page2.pageSettings, newPageSettings = a5Settings())
 
         val resultDoc = vm.document.value
-        assertEquals("2페이지만 새 설정으로 변경", newSettings, (resultDoc.pages[1] as PermanentPage).pageSettings)
-        assertEquals("1페이지는 불변", PageSettings.DEFAULT, (resultDoc.pages[0] as PermanentPage).pageSettings)
+        assertEquals("2페이지만 새 설정으로 변경", a5Settings(), (resultDoc.pages[1] as PermanentPage).pageSettings)
+        assertEquals("1페이지(커서 장)는 불변", PageSettings.DEFAULT, (resultDoc.pages[0] as PermanentPage).pageSettings)
         assertTrue("독립 Undo 엔트리로 canUndo true", vm.canUndo.value)
     }
 
-    // ========================================
-    // T2 — Ephemeral 밴드 커서 → 부모 PermanentPage 대상 적용
-    // ========================================
-
     @Test
-    fun `T2 Ephemeral 밴드 커서 — 부모 PermanentPage 대상 적용`() = runTest {
-        val ephemeralId = PageId.generate()
-        val owner = buildPermanentPage("fit", "band", ephemeralPageIds = listOf(ephemeralId))
-        val bandParagraphId = owner.flow.paragraphs[1].id
-        val ephemeralPage = EphemeralPage(
-            id = ephemeralId,
-            pageSettings = PageSettings.DEFAULT,
-            overlays = emptyList(),
-            flowRange = FlowRange(
-                startParaIndex = 1,
-                startCharInPara = 0,
-                endParaIndex = 2,
-                endCharInPara = 0
-            )
-        )
-        val doc = Document(id = DocumentId.generate(), pages = listOf(owner, ephemeralPage), metadata = null)
-        val cursorInBand = Cursor(paragraphId = bandParagraphId, charOffset = 0)
+    fun `T2 하이라이트가 EphemeralPage — 소유 PermanentPage 에 적용`() = runTest {
+        val page1 = buildPermanentPage("P1")
+        val (owner, band) = ownerWithBand()
+        val doc = Document(id = DocumentId.generate(), pages = listOf(page1, owner, band), metadata = null)
         val vm = newViewModel(doc)
-        vm.setDocument(doc, cursorInBand, Selection.collapsed(cursorInBand))
+        install(vm, doc, cursorPage = page1, highlighted = band.id)
 
-        val newSettings = a5Settings()
-        vm.applyPageSettingsToCurrentPage(basePageSettings = owner.pageSettings, newPageSettings = newSettings)
+        vm.applyPageSettingsToCurrentPage(basePageSettings = owner.pageSettings, newPageSettings = a5Settings())
 
         val resultDoc = vm.document.value
-        assertEquals(
-            "owner PermanentPage 가 대상 — band 커서가 부모로 정규화된다",
-            newSettings,
-            (resultDoc.pages[0] as PermanentPage).pageSettings
-        )
+        assertEquals("owner 가 대상 — 밴드 하이라이트가 부모로 정규화된다", a5Settings(), (resultDoc.pages[1] as PermanentPage).pageSettings)
+        assertEquals("커서 장은 불변", PageSettings.DEFAULT, (resultDoc.pages[0] as PermanentPage).pageSettings)
     }
 
-    // ========================================
-    // T3 — 단일 PermanentPage 문서 (무회귀 가드)
-    // ========================================
-
     @Test
-    fun `T3 단일 PermanentPage 문서 — 그 페이지 적용 (무회귀)`() = runTest {
+    fun `T3 단일 PermanentPage 문서 — 초기 하이라이트(첫 페이지)에 적용`() = runTest {
         val page = buildPermanentPage("Only")
         val doc = Document(id = DocumentId.generate(), pages = listOf(page), metadata = null)
-        val cursor = cursorAt(page)
         val vm = newViewModel(doc)
-        vm.setDocument(doc, cursor, Selection.collapsed(cursor))
 
-        val newSettings = a5Settings()
-        vm.applyPageSettingsToCurrentPage(basePageSettings = page.pageSettings, newPageSettings = newSettings)
+        vm.applyPageSettingsToCurrentPage(basePageSettings = page.pageSettings, newPageSettings = a5Settings())
 
-        assertEquals(newSettings, (vm.document.value.pages[0] as PermanentPage).pageSettings)
+        assertEquals(a5Settings(), (vm.document.value.pages[0] as PermanentPage).pageSettings)
     }
 
     // ========================================
-    // T4 — computeCurrentPageSettings: owner 산출 3케이스
+    // 표시 — currentPageSettings 의 owner 산출
     // ========================================
 
     @Test
-    fun `T4 커서 1페이지 — owner 는 1페이지`() = runTest {
+    fun `T4 하이라이트 1페이지 — owner 는 1페이지 (커서 2페이지)`() = runTest {
         val page1 = buildPermanentPage("P1", pageSettings = a5Settings())
         val page2 = buildPermanentPage("P2")
         val doc = Document(id = DocumentId.generate(), pages = listOf(page1, page2), metadata = null)
-        val cursor = cursorAt(page1)
         val vm = newViewModel(doc)
-        vm.setDocument(doc, cursor, Selection.collapsed(cursor))
+        install(vm, doc, cursorPage = page2, highlighted = page1.id)
 
         assertEquals(CurrentPageSettings(page1.id, page1.pageSettings), vm.currentPageSettings.value)
     }
 
     @Test
-    fun `T4 커서 2페이지 — owner 는 2페이지`() = runTest {
+    fun `T4 하이라이트 2페이지 — owner 는 2페이지 (커서 1페이지)`() = runTest {
         val page1 = buildPermanentPage("P1", pageSettings = a5Settings())
         val page2 = buildPermanentPage("P2")
         val doc = Document(id = DocumentId.generate(), pages = listOf(page1, page2), metadata = null)
-        val cursor = cursorAt(page2)
         val vm = newViewModel(doc)
-        vm.setDocument(doc, cursor, Selection.collapsed(cursor))
+        install(vm, doc, cursorPage = page1, highlighted = page2.id)
 
         assertEquals(CurrentPageSettings(page2.id, page2.pageSettings), vm.currentPageSettings.value)
     }
 
-    @Test
-    fun `T4 Ephemeral 밴드 커서 — owner 는 부모 PermanentPage`() = runTest {
-        val ephemeralId = PageId.generate()
-        val owner = buildPermanentPage("fit", "band", pageSettings = a5Settings(), ephemeralPageIds = listOf(ephemeralId))
-        val bandParagraphId = owner.flow.paragraphs[1].id
-        val ephemeralPage = EphemeralPage(
-            id = ephemeralId,
-            pageSettings = a5Settings(),
-            overlays = emptyList(),
-            flowRange = FlowRange(startParaIndex = 1, startCharInPara = 0, endParaIndex = 2, endCharInPara = 0)
-        )
-        val doc = Document(id = DocumentId.generate(), pages = listOf(owner, ephemeralPage), metadata = null)
-        val cursorInBand = Cursor(paragraphId = bandParagraphId, charOffset = 0)
-        val vm = newViewModel(doc)
-        vm.setDocument(doc, cursorInBand, Selection.collapsed(cursorInBand))
-
-        assertEquals(CurrentPageSettings(owner.id, owner.pageSettings), vm.currentPageSettings.value)
-    }
-
     /**
-     * T4 추가 케이스 — owner PermanentPage 가 `pages[0]` 이 아닌 국면의 Ephemeral 밴드 커서.
-     * 위 두 T4 Ephemeral 테스트는 owner 가 우연히 `pages[0]` 이라, Ephemeral 정규화(owner 조회)와
-     * 첫 페이지 폴백(`pages.first()`/`pages[0]`)이 같은 값을 반환해 구조적으로 구별되지 않는다.
-     * 이 케이스는 owner 를 `pages[1]` 로 둬 그 축을 분리한다.
+     * owner 를 `pages[1]` 에 둬 EphemeralPage 정규화(소유 페이지 조회)와 첫 페이지 폴백이 같은 값을
+     * 내지 않게 한다.
      */
     @Test
-    fun `T4 다중 PermanentPage 안 Ephemeral 밴드 커서 — owner 는 pages 0 이 아닌 소속 PermanentPage`() = runTest {
+    fun `T4 하이라이트가 pages 0 이 아닌 owner 의 EphemeralPage — owner 는 그 소속 PermanentPage`() = runTest {
         val page1 = buildPermanentPage("P1")
-        val ephemeralId = PageId.generate()
-        val page2 = buildPermanentPage(
-            "fit",
-            "band",
-            pageSettings = a5Settings(),
-            ephemeralPageIds = listOf(ephemeralId)
-        )
-        val bandParagraphId = page2.flow.paragraphs[1].id
-        val ephemeralPage = EphemeralPage(
-            id = ephemeralId,
-            pageSettings = a5Settings(),
-            overlays = emptyList(),
-            flowRange = FlowRange(startParaIndex = 1, startCharInPara = 0, endParaIndex = 2, endCharInPara = 0)
-        )
-        val doc = Document(id = DocumentId.generate(), pages = listOf(page1, page2, ephemeralPage), metadata = null)
-        val cursorInBand = Cursor(paragraphId = bandParagraphId, charOffset = 0)
+        val (owner, band) = ownerWithBand(pageSettings = a5Settings())
+        val doc = Document(id = DocumentId.generate(), pages = listOf(page1, owner, band), metadata = null)
         val vm = newViewModel(doc)
-        vm.setDocument(doc, cursorInBand, Selection.collapsed(cursorInBand))
+        install(vm, doc, cursorPage = page1, highlighted = band.id)
 
         val state = vm.currentPageSettings.value
-        assertEquals(
-            "owner 는 page2(pages[1]) — Ephemeral 정규화가 소속 PermanentPage 를 정확히 가리킨다",
-            CurrentPageSettings(page2.id, page2.pageSettings),
-            state
-        )
+        assertEquals(CurrentPageSettings(owner.id, owner.pageSettings), state)
         assertNotEquals(
             "page1(pages[0])의 설정과 달라야 한다 — 첫 페이지 폴백이었다면 이 값과 같아진다",
             CurrentPageSettings(page1.id, page1.pageSettings),
@@ -281,81 +235,62 @@ class EditorViewModelCurrentPageSettingsTest {
     }
 
     // ========================================
-    // T5 — new == 대상 현재값 (무변동 guard)
+    // guard
     // ========================================
 
     @Test
-    fun `T5 new 가 대상 현재값과 동일 — dispatch 0, canUndo 유지, unchanged debug 채록`() = runTest {
+    fun `T5 new 가 대상 현재값과 동일 — dispatch 0, 화면 유지 요청 없음, unchanged debug 채록`() = runTest {
         val page = buildPermanentPage("Only")
         val doc = Document(id = DocumentId.generate(), pages = listOf(page), metadata = null)
-        val cursor = cursorAt(page)
         val vm = newViewModel(doc)
-        vm.setDocument(doc, cursor, Selection.collapsed(cursor))
+        install(vm, doc, cursorPage = page, highlighted = page.id)
 
-        vm.applyPageSettingsToCurrentPage(basePageSettings = page.pageSettings, newPageSettings = page.pageSettings)
+        vm.applyPageSettingsToCurrentPage(
+            basePageSettings = page.pageSettings,
+            newPageSettings = page.pageSettings,
+            viewportHold = holdAnchor(page.id)
+        )
 
         assertSame("document 인스턴스 불변", doc, vm.document.value)
         assertFalse("무변동 dispatch 는 canUndo 를 true 로 만들지 않는다", vm.canUndo.value)
-        assertTrue(
-            "unchanged debug 채록",
-            recordingLogger.debugs.any { it.message.contains("unchanged") }
-        )
+        assertNull("dispatch 하지 않았으니 화면 유지 요청도 없다", vm.viewportHoldRequest.value)
+        assertTrue("unchanged debug 채록", recordingLogger.debugs.any { it.message.contains("unchanged") })
     }
 
-    // ========================================
-    // T6 — 1페이지 A5 · 2페이지 DEFAULT, new = 1페이지와 동일해지는 값 (2차 삼킴 방지)
-    // ========================================
-
     @Test
-    fun `T6 new 가 1페이지 값과 우연히 같아도 커서 2페이지 기준으로 dispatch 된다`() = runTest {
+    fun `T6 new 가 1페이지 값과 우연히 같아도 하이라이트 2페이지 기준으로 dispatch 된다`() = runTest {
         val page1 = buildPermanentPage("P1", pageSettings = a5Settings())
         val page2 = buildPermanentPage("P2", pageSettings = PageSettings.DEFAULT)
         val doc = Document(id = DocumentId.generate(), pages = listOf(page1, page2), metadata = null)
-        val cursor = cursorAt(page2)
         val vm = newViewModel(doc)
-        vm.setDocument(doc, cursor, Selection.collapsed(cursor))
+        install(vm, doc, cursorPage = page1, highlighted = page2.id)
 
-        // new 는 1페이지의 현재값(A5)과 우연히 같다 — 첫 페이지 기준 guard 였다면 삼켜졌을 케이스.
+        // new 는 1페이지(커서 장)의 현재값(A5)과 우연히 같다 — 커서 기준 guard 였다면 삼켜졌을 케이스.
         vm.applyPageSettingsToCurrentPage(basePageSettings = page2.pageSettings, newPageSettings = a5Settings())
 
-        val resultDoc = vm.document.value
-        assertEquals(a5Settings(), (resultDoc.pages[1] as PermanentPage).pageSettings)
+        assertEquals(a5Settings(), (vm.document.value.pages[1] as PermanentPage).pageSettings)
         assertTrue("2페이지 기준 실제 변경이므로 dispatch 발생", vm.canUndo.value)
     }
-
-    // ========================================
-    // T7 — stale base (조립 세대 어긋남)
-    // ========================================
 
     @Test
     fun `T7 base 가 대상 현재값과 다름 — dispatch 0, stale base warning 채록`() = runTest {
         val page = buildPermanentPage("Only")
         val doc = Document(id = DocumentId.generate(), pages = listOf(page), metadata = null)
-        val cursor = cursorAt(page)
         val vm = newViewModel(doc)
-        vm.setDocument(doc, cursor, Selection.collapsed(cursor))
+        install(vm, doc, cursorPage = page, highlighted = page.id)
 
-        val staleBase = a5Settings()
-        vm.applyPageSettingsToCurrentPage(basePageSettings = staleBase, newPageSettings = PageSettings.DEFAULT)
+        vm.applyPageSettingsToCurrentPage(basePageSettings = a5Settings(), newPageSettings = PageSettings.DEFAULT)
 
         assertSame("document 인스턴스 불변", doc, vm.document.value)
-        assertTrue(
-            "stale base warning 채록",
-            recordingLogger.warnings.any { it.message.contains("stale base") }
-        )
+        assertTrue("stale base warning 채록", recordingLogger.warnings.any { it.message.contains("stale base") })
     }
 
-    // ========================================
-    // T8 — owner 해상 실패 (존재하지 않는 paragraphId)
-    // ========================================
-
     @Test
-    fun `T8 owner 해상 실패 — dispatch 0, owner unresolved warning 채록`() = runTest {
+    fun `T8 하이라이트 페이지가 문서에 없음 — dispatch 0, owner unresolved warning 채록`() = runTest {
         val page = buildPermanentPage("Only")
         val doc = Document(id = DocumentId.generate(), pages = listOf(page), metadata = null)
-        val danglingCursor = Cursor(paragraphId = ParagraphId.generate(), charOffset = 0)
         val vm = newViewModel(doc)
-        vm.setDocument(doc, danglingCursor, Selection.collapsed(danglingCursor))
+        install(vm, doc, cursorPage = page, highlighted = PageId.generate())
 
         vm.applyPageSettingsToCurrentPage(basePageSettings = PageSettings.DEFAULT, newPageSettings = a5Settings())
 
@@ -366,17 +301,12 @@ class EditorViewModelCurrentPageSettingsTest {
         )
     }
 
-    // ========================================
-    // T9 — compute: 해상 실패 입력 → (null, DEFAULT)
-    // ========================================
-
     @Test
-    fun `T9 owner 해상 실패 입력 — currentPageSettings 는 (null, DEFAULT)`() = runTest {
+    fun `T9 하이라이트 페이지가 문서에 없음 — currentPageSettings 는 (null, DEFAULT)`() = runTest {
         val page = buildPermanentPage("Only")
         val doc = Document(id = DocumentId.generate(), pages = listOf(page), metadata = null)
-        val danglingCursor = Cursor(paragraphId = ParagraphId.generate(), charOffset = 0)
         val vm = newViewModel(doc)
-        vm.setDocument(doc, danglingCursor, Selection.collapsed(danglingCursor))
+        install(vm, doc, cursorPage = page, highlighted = PageId.generate())
 
         val state = vm.currentPageSettings.value
         assertNull("owner 해상 실패 시 ownerPageId 는 null", state.ownerPageId)
@@ -384,17 +314,32 @@ class EditorViewModelCurrentPageSettingsTest {
     }
 
     // ========================================
-    // T10 — Turbine: MoveCursor 로 2페이지 이동 → currentPageSettings 방출
+    // 방출 — 하이라이트가 바뀌면 방출하고, 커서 이동은 방출하지 않는다
     // ========================================
 
     @Test
-    fun `T10 MoveCursor 로 2페이지 이동 — currentPageSettings 가 2페이지 값을 방출`() = runTest {
-        val page1 = buildPermanentPage("P1a", "P1b")
+    fun `T10 하이라이트를 2페이지로 옮기면 currentPageSettings 가 2페이지 값을 방출`() = runTest {
+        val page1 = buildPermanentPage("P1")
         val page2 = buildPermanentPage("P2", pageSettings = a5Settings())
         val doc = Document(id = DocumentId.generate(), pages = listOf(page1, page2), metadata = null)
-        val cursor = cursorAt(page1, paragraphIndex = 0)
         val vm = newViewModel(doc)
-        vm.setDocument(doc, cursor, Selection.collapsed(cursor))
+        install(vm, doc, cursorPage = page1, highlighted = page1.id)
+
+        vm.currentPageSettings.test {
+            assertEquals(CurrentPageSettings(page1.id, page1.pageSettings), awaitItem())
+            vm.onHighlightedPageChanged(page2.id)
+            assertEquals(CurrentPageSettings(page2.id, page2.pageSettings), awaitItem())
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `T11 커서가 다른 페이지로 옮겨가도 하이라이트가 그대로면 currentPageSettings 무방출`() = runTest {
+        val page1 = buildPermanentPage("P1")
+        val page2 = buildPermanentPage("P2", pageSettings = a5Settings())
+        val doc = Document(id = DocumentId.generate(), pages = listOf(page1, page2), metadata = null)
+        val vm = newViewModel(doc)
+        install(vm, doc, cursorPage = page1, highlighted = page1.id)
 
         vm.currentPageSettings.test {
             assertEquals(CurrentPageSettings(page1.id, page1.pageSettings), awaitItem())
@@ -412,46 +357,8 @@ class EditorViewModelCurrentPageSettingsTest {
                     CursorTarget.Coordinate(pageId = page2.id, pointPageLocal = PointEMU(0L, 0L))
                 )
             )
-
-            assertEquals(CurrentPageSettings(page2.id, page2.pageSettings), awaitItem())
-            cancelAndIgnoreRemainingEvents()
-        }
-    }
-
-    // ========================================
-    // T11 — 같은 페이지 내 커서 이동 → flow 무방출
-    // ========================================
-
-    @Test
-    fun `T11 같은 페이지 내 커서 이동 — currentPageSettings 무방출 (StateFlow conflation)`() = runTest {
-        val page1 = buildPermanentPage("P1a", "P1b")
-        val page2 = buildPermanentPage("P2")
-        val doc = Document(id = DocumentId.generate(), pages = listOf(page1, page2), metadata = null)
-        val cursor = cursorAt(page1, paragraphIndex = 0)
-        val vm = newViewModel(doc)
-        vm.setDocument(doc, cursor, Selection.collapsed(cursor))
-
-        vm.currentPageSettings.test {
-            assertEquals(CurrentPageSettings(page1.id, page1.pageSettings), awaitItem())
-
-            val samePageParagraphId = page1.flow.paragraphs[1].id
-            layoutEngine.stubTextHitResult = TextHitResult(
-                paragraphId = samePageParagraphId,
-                paragraphIndex = 1,
-                lineIndex = 0,
-                segmentIndex = 0,
-                charOffset = 0
-            )
-            vm.dispatch(
-                EditorCommand.MoveCursor(
-                    CursorTarget.Coordinate(pageId = page1.id, pointPageLocal = PointEMU(0L, 0L))
-                )
-            )
-
-            // 전건: 커서가 실제로 같은 페이지 안 다른 Paragraph 로 이동했음을 고정한다.
-            // 스텁이 빗나가거나 MoveCursor 가 미해상 no-op 이 되어도 expectNoEvents() 만으로는
-            // 통과하므로(공허 통과), 이동 자체를 먼저 단정한다.
-            assertEquals(samePageParagraphId, vm.cursor.value.paragraphId)
+            // non-vacuity — 커서가 실제로 2페이지로 옮겨갔다.
+            assertEquals(targetParagraphId, vm.cursor.value.paragraphId)
 
             expectNoEvents()
             cancelAndIgnoreRemainingEvents()
@@ -459,24 +366,17 @@ class EditorViewModelCurrentPageSettingsTest {
     }
 
     // ========================================
-    // T-1~T-4 — 흐름 횡단 선택 중 대상은 선택 시작점 소유 페이지(ADR-0135)
+    // selection 무관 · 새 페이지 삽입 · 화면 유지 요청
     // ========================================
 
-    /** T-1~T-4 공용: PA(기본 설정) · PB(A5) 2 PermanentPage 문서. */
-    private fun twoPageDocForCrossFlowTarget(): Triple<Document, PermanentPage, PermanentPage> {
+    /** 흐름 횡단 선택(PA → PB)이 있어도 대상은 하이라이트(PB) — 선택 시작점(PA)이 아니다. */
+    @Test
+    fun `T12 흐름 횡단 선택 중에도 대상은 하이라이트 페이지`() = runTest {
         val pageA = buildPermanentPage("A0text")
         val pageB = buildPermanentPage("B0text", pageSettings = a5Settings())
         val doc = Document(id = DocumentId.generate(), pages = listOf(pageA, pageB), metadata = null)
-        return Triple(doc, pageA, pageB)
-    }
-
-    @Test
-    fun `T-1 forward 흐름 횡단 선택 중 대상은 anchor(선택 시작점) 소유 PA — focus(PB) 아님`() = runTest {
-        val (doc, pageA, pageB) = twoPageDocForCrossFlowTarget()
-        val cursorA1 = Cursor(paragraphId = pageA.flow.paragraphs[0].id, charOffset = 1)
         val vm = newViewModel(doc)
-        vm.setDocument(doc, cursorA1, Selection.collapsed(cursorA1))
-
+        install(vm, doc, cursorPage = pageA, highlighted = pageB.id)
         layoutEngine.stubTextHitResult = TextHitResult(
             paragraphId = pageB.flow.paragraphs[0].id,
             paragraphIndex = 0,
@@ -489,115 +389,49 @@ class EditorViewModelCurrentPageSettingsTest {
                 target = CursorTarget.Coordinate(pageId = pageB.id, pointPageLocal = PointEMU(0L, 0L))
             )
         )
-        // non-vacuity 선행 단언 — 선택이 실제로 흐름을 넘었다(anchor 는 PA, focus 는 PB 문단).
-        assertEquals(cursorA1, vm.selection.value.anchor)
+        // non-vacuity — 선택이 실제로 흐름을 넘었다(anchor 는 PA, focus 는 PB 문단).
+        assertEquals(cursorAt(pageA), vm.selection.value.anchor)
         assertEquals(Cursor(paragraphId = pageB.flow.paragraphs[0].id, charOffset = 3), vm.selection.value.focus)
 
-        val state = vm.currentPageSettings.value
-        assertEquals(
-            "대상은 선택 시작점(anchor, PA) 소유 페이지다 — cursor(focus, PB) 가 아니다",
-            pageA.id,
-            state.ownerPageId
-        )
-        assertEquals(pageA.pageSettings, state.pageSettings)
+        assertEquals(CurrentPageSettings(pageB.id, pageB.pageSettings), vm.currentPageSettings.value)
     }
 
+    /** 커서 PA · 하이라이트 PB 에서 새 페이지는 PB 뒤에 선다. */
     @Test
-    fun `T-2 T-1 상태에서 applyPageSettingsToCurrentPage 는 PA 만 바꾸고 PB·warning 0`() = runTest {
-        val (doc, pageA, pageB) = twoPageDocForCrossFlowTarget()
-        val cursorA1 = Cursor(paragraphId = pageA.flow.paragraphs[0].id, charOffset = 1)
+    fun `T13 insertNewPageAfterCurrentPage 는 하이라이트 페이지 뒤에 삽입한다`() = runTest {
+        val pageA = buildPermanentPage("A0text")
+        val pageB = buildPermanentPage("B0text")
+        val doc = Document(id = DocumentId.generate(), pages = listOf(pageA, pageB), metadata = null)
         val vm = newViewModel(doc)
-        vm.setDocument(doc, cursorA1, Selection.collapsed(cursorA1))
-        layoutEngine.stubTextHitResult = TextHitResult(
-            paragraphId = pageB.flow.paragraphs[0].id,
-            paragraphIndex = 0,
-            lineIndex = 0,
-            segmentIndex = 0,
-            charOffset = 3
-        )
-        vm.dispatch(
-            EditorCommand.ExtendSelection(
-                target = CursorTarget.Coordinate(pageId = pageB.id, pointPageLocal = PointEMU(0L, 0L))
-            )
-        )
-        // non-vacuity 선행 단언 — 선택이 실제로 흐름을 넘었다(anchor 는 PA, focus 는 PB 문단).
-        assertEquals(cursorA1, vm.selection.value.anchor)
-        assertEquals(Cursor(paragraphId = pageB.flow.paragraphs[0].id, charOffset = 3), vm.selection.value.focus)
-
-        vm.applyPageSettingsToCurrentPage(basePageSettings = pageA.pageSettings, newPageSettings = a5Settings())
-
-        val resultDoc = vm.document.value
-        assertEquals("PA 만 A5 로 바뀐다", a5Settings(), (resultDoc.pages[0] as PermanentPage).pageSettings)
-        assertEquals("PB 는 불변", pageB.pageSettings, (resultDoc.pages[1] as PermanentPage).pageSettings)
-        assertTrue(
-            "stale base warning 이 없어야 한다 — base 는 실제 대상(PA) 의 현재값과 같다",
-            recordingLogger.warnings.isEmpty()
-        )
-    }
-
-    @Test
-    fun `T-3 T-1 상태에서 insertNewPageAfterCurrentPage 는 PA 뒤에 삽입한다`() = runTest {
-        val (doc, pageA, pageB) = twoPageDocForCrossFlowTarget()
-        val cursorA1 = Cursor(paragraphId = pageA.flow.paragraphs[0].id, charOffset = 1)
-        val vm = newViewModel(doc)
-        vm.setDocument(doc, cursorA1, Selection.collapsed(cursorA1))
-        layoutEngine.stubTextHitResult = TextHitResult(
-            paragraphId = pageB.flow.paragraphs[0].id,
-            paragraphIndex = 0,
-            lineIndex = 0,
-            segmentIndex = 0,
-            charOffset = 3
-        )
-        vm.dispatch(
-            EditorCommand.ExtendSelection(
-                target = CursorTarget.Coordinate(pageId = pageB.id, pointPageLocal = PointEMU(0L, 0L))
-            )
-        )
-        // non-vacuity 선행 단언 — 선택이 실제로 흐름을 넘었다(anchor 는 PA, focus 는 PB 문단).
-        assertEquals(cursorA1, vm.selection.value.anchor)
-        assertEquals(Cursor(paragraphId = pageB.flow.paragraphs[0].id, charOffset = 3), vm.selection.value.focus)
+        install(vm, doc, cursorPage = pageA, highlighted = pageB.id)
 
         vm.insertNewPageAfterCurrentPage()
 
         val pages = vm.document.value.pages
         assertEquals(3, pages.size)
         assertEquals(pageA.id, pages[0].id)
-        assertTrue(
-            "새 페이지는 PA 바로 뒤(index 1)에 선다 — PB 뒤가 아니다",
-            pages[1].id != pageA.id && pages[1].id != pageB.id
-        )
-        assertEquals("PB 는 새 페이지 뒤로 밀린다", pageB.id, pages[2].id)
+        assertEquals(pageB.id, pages[1].id)
+        assertTrue("새 페이지는 PB 뒤(index 2)에 선다", pages[2].id != pageA.id && pages[2].id != pageB.id)
     }
 
-    /**
-     * 대조(◇) — backward 확장은 focus 가 언제나 선택 시작점이라, 대상 owner 전이(PB→PA)가
-     * anchor 기준·cursor 기준 양쪽에서 같은 결과를 낸다(회귀 무관 leg).
-     */
+    private fun holdAnchor(pageId: PageId): ViewportHoldAnchor =
+        ViewportHoldAnchor(page = ViewportAnchor(pageId, 0, PointEMU(3_000L, 4_000L)), text = null)
+
+    /** 적용이 성공하면 받은 앵커로 화면 유지 요청을 낸다. */
     @Test
-    fun `T-4 backward 흐름 횡단 선택 확장 중 대상은 PB 에서 PA 로 전이한다`() = runTest {
-        val (doc, pageA, pageB) = twoPageDocForCrossFlowTarget()
-        val cursorB0 = Cursor(paragraphId = pageB.flow.paragraphs[0].id, charOffset = 3)
+    fun `T14 적용이 성공하면 앵커로 화면 유지 요청을 낸다`() = runTest {
+        val page = buildPermanentPage("Only")
+        val doc = Document(id = DocumentId.generate(), pages = listOf(page), metadata = null)
         val vm = newViewModel(doc)
-        vm.setDocument(doc, cursorB0, Selection.collapsed(cursorB0))
-        assertEquals("확장 전 대상은 PB", pageB.id, vm.currentPageSettings.value.ownerPageId)
+        install(vm, doc, cursorPage = page, highlighted = page.id)
+        val anchor = holdAnchor(page.id)
 
-        layoutEngine.stubTextHitResult = TextHitResult(
-            paragraphId = pageA.flow.paragraphs[0].id,
-            paragraphIndex = 0,
-            lineIndex = 0,
-            segmentIndex = 0,
-            charOffset = 1
-        )
-        vm.dispatch(
-            EditorCommand.ExtendSelection(
-                target = CursorTarget.Coordinate(pageId = pageA.id, pointPageLocal = PointEMU(0L, 0L))
-            )
+        vm.applyPageSettingsToCurrentPage(
+            basePageSettings = page.pageSettings,
+            newPageSettings = a5Settings(),
+            viewportHold = anchor
         )
 
-        assertEquals(
-            "focus 가 PA 로 넘어가는 순간 대상도 PA 로 전이한다(backward 선택의 시작점 = focus)",
-            pageA.id,
-            vm.currentPageSettings.value.ownerPageId
-        )
+        assertEquals(ViewportHoldRequest(1L, anchor), vm.viewportHoldRequest.value)
     }
 }

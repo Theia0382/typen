@@ -42,12 +42,12 @@ fun PointerType.toPointerKind(): PointerKind = when (this) {
  *
  * 측면 버튼(`BUTTON_STYLUS_PRIMARY`)을 누른 채 닿은 스타일러스는 [PointerKind.Eraser](지우개 입력)다 — 지우개 끝과 같이
  * 지운다. 그 밖은 [toPointerKind] 의 1:1 변환이다. Compose `isPrimaryPressed` 는 마우스 좌클릭(`BUTTON_PRIMARY`)도 참이라
- * 스타일러스일 때만 측면 버튼으로 읽는다. 둘째 버튼(`BUTTON_STYLUS_SECONDARY`)은 보지 않는다. 획 도중 버튼 변화는 다루지
- * 않는다 — 첫 down 한 번만 해상한다.
+ * 스타일러스일 때만 측면 버튼으로 읽는다. 둘째 버튼(`BUTTON_STYLUS_SECONDARY`)은 보지 않는다. 첫 down 한 번만 해상한다 —
+ * 획 도중 측면 버튼을 누르거나 떼도 그 gesture 는 손 뗄 때까지 첫 down 의 종류로 간다.
  *
  * @param type 첫 down 의 플랫폼 포인터 종류
  * @param buttons 첫 down 프레임의 버튼 상태
- * @return 엔진 · pre-gate 가 쓰는 포인터 종류
+ * @return 엔진 진입 판정과 실행 인자 선택(지우개 끝 설정 · 손가락 판정 추적기)이 쓰는 포인터 종류
  */
 fun resolveInputPointerKind(type: PointerType, buttons: PointerButtons): PointerKind =
     if (type == PointerType.Stylus && buttons.isPrimaryPressed) PointerKind.Eraser else type.toPointerKind()

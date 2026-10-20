@@ -7,7 +7,6 @@ import com.starpiece.docunote.application.autosave.AutoSaveController
 import com.starpiece.docunote.application.autosave.SavingState
 import com.starpiece.docunote.data.file.LocalFileManager
 import com.starpiece.docunote.data.library.index.LibraryIndexStore
-import com.starpiece.docunote.data.library.thumbnail.ThumbnailCache
 import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.repository.DocumentRepository
@@ -48,6 +47,13 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import com.starpiece.docunote.TestBodies
+import com.starpiece.docunote.openDocumentForTest
+import com.starpiece.docunote.generate
+import com.starpiece.docunote.saveDocument
+import com.starpiece.docunote.domain.document.body.BodyLookup
+import com.starpiece.docunote.domain.document.repository.OpenedDocument
+import com.starpiece.docunote.domain.document.body.MemoryBodyStore
 
 /**
  * 화면 이탈 flush 와 Library 저장소 잠금 보유자의 교착 가드 — 실제 Android Main looper 위에서 잰다.
@@ -123,15 +129,16 @@ class LibraryRepositoryLockMainHolderDeadlockGuardTest : BaseTest() {
 
         val documentRepository: DocumentRepository = mockk(relaxed = true)
         coEvery { documentRepository.createDocument() } returns Document.createEmpty()
-        coEvery { documentRepository.loadDocument(any()) } coAnswers {
+        // 이름 변경은 단발 연산으로 연다
+        coEvery { documentRepository.openForOperation(any()) } coAnswers {
             if (holdNextLoad) {
                 holdNextLoad = false
                 loadEntered.countDown()
                 withContext(Dispatchers.IO) { holdLatch.await() }
             }
-            Document.createEmpty()
+            OpenedDocument(Document.createEmpty(), MemoryBodyStore())
         }
-        coEvery { documentRepository.saveDocument(any(), any()) } coAnswers {
+        coEvery { documentRepository.saveDocument(any(), any(), any()) } coAnswers {
             val document = firstArg<Document>()
             savedBodies.add(SavedBody(document, document.metadata?.displayName))
         }
@@ -149,7 +156,7 @@ class LibraryRepositoryLockMainHolderDeadlockGuardTest : BaseTest() {
         )
         applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val thumbnailGenerator = object : ThumbnailGenerator {
-            override suspend fun generate(document: Document, outputFile: File): Boolean {
+            override suspend fun generate(document: Document, bodies: BodyLookup, outputFile: File): Boolean {
                 outputFile.parentFile?.mkdirs()
                 outputFile.writeBytes(byteArrayOf(0x52, 0x49, 0x46, 0x46))
                 return true
@@ -161,7 +168,6 @@ class LibraryRepositoryLockMainHolderDeadlockGuardTest : BaseTest() {
             indexStore = indexStore,
             applicationScope = applicationScope,
             thumbnailGenerator = thumbnailGenerator,
-            thumbnailCache = ThumbnailCache(),
             cacheDir = context.cacheDir,
             defaultFileNameGenerator = DefaultFileNameGeneratorImpl(),
             pdfExporter = mockk(relaxed = true),
@@ -267,6 +273,7 @@ class LibraryRepositoryLockMainHolderDeadlockGuardTest : BaseTest() {
             saveFailureStore = NoOpSaveFailureStore,
             recoverySnapshotStore = NoOpRecoverySnapshotStore,
             logger = NoOpLogger,
+            bodyStore = { TestBodies.store },
         )
         val (scope, rename) = startRenameHeld(itemId, Dispatchers.Main.immediate)
         try {

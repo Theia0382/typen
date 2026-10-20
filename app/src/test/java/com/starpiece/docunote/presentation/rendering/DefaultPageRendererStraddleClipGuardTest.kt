@@ -34,6 +34,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.starpiece.docunote.TestBodies
 
 /**
  * [DefaultPageRenderer] 의 걸침 문단(페이지 경계에 걸친 paragraph) 이중 렌더 방지 가드.
@@ -320,7 +321,8 @@ class DefaultPageRendererStraddleClipGuardTest : BaseTest() {
         target = RenderTarget.Screen,
         dpi = dpi,
         dirtyRect = null,
-        reservedColor = ColorSpaceHint.SRGB
+        reservedColor = ColorSpaceHint.SRGB,
+        bodies = TestBodies.store
     )
 
     private fun makeParagraph(

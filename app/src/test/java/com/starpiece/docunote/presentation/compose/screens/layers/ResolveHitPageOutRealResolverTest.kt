@@ -55,7 +55,8 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import com.starpiece.docunote.testImageMedia
+import com.starpiece.docunote.testMedia
+import com.starpiece.docunote.testImage
 
 /**
  * 버그 Y 재발방지 가드 — 실 [ViewportManagerImpl] resolver + 실
@@ -82,7 +83,7 @@ import com.starpiece.docunote.testImageMedia
  *
  * # oracle 정합
  *
- * down content-pixel 은 target 핸들의 **시각(post-transform) content-global** 위치를 표준 EMU↔pixel
+ * down screen-pixel 은 IDENTITY transform 이라 content px 와 같아, target 핸들의 **시각(post-transform) content-global** 위치를 표준 EMU↔pixel
  * 변환([CoordinateSystem.emuToPixel])으로 배치한다(입력 배치 — 재유도 아님). 단언 대상은 독립 리터럴
  * [HandlePosition] 과 [HitTarget] 타입이며, 실 resolver·실 findHandleAt 가 산출한 결과를 검증한다.
  * pre-fix RED 는 [resolveHit] step1(page-agnostic 핸들 grab)을 일시 제거(baseline resolveHit 복원)
@@ -265,8 +266,8 @@ class ResolveHitPageOutRealResolverTest : BaseTest() {
         assertEquals(HandlePosition.BOTTOM_RIGHT, element.grabbedHandle)
         assertEquals(p2, element.grabBase.pageId)
         // 동치 oracle: 동일 down 의 실 page-local firstHit 과 owner-local grabBase 가 ≤2 EMU 이내.
-        val pageLocal = resolver.contentPixelToPageLocalEMU(
-            document = doc, contentX = down.x, contentY = down.y, dpi = dpi,
+        val pageLocal = resolver.screenPixelToPageLocalEMU(
+            document = doc, screenX = down.x, screenY = down.y, dpi = dpi,
             transformStateProvider = { TransformState.IDENTITY }
         )
         assertEquals(p2, pageLocal!!.pageId)
@@ -285,8 +286,8 @@ class ResolveHitPageOutRealResolverTest : BaseTest() {
         val element = assertElement(result, shape.id)
         assertEquals(HandlePosition.BOTTOM_RIGHT, element.grabbedHandle)
         assertEquals(p2, element.grabBase.pageId)
-        val pageLocal = resolver.contentPixelToPageLocalEMU(
-            document = doc, contentX = down.x, contentY = down.y, dpi = dpi,
+        val pageLocal = resolver.screenPixelToPageLocalEMU(
+            document = doc, screenX = down.x, screenY = down.y, dpi = dpi,
             transformStateProvider = { TransformState.IDENTITY }
         )
         assertEquals(p2, pageLocal!!.pageId)
@@ -395,7 +396,7 @@ class ResolveHitPageOutRealResolverTest : BaseTest() {
     // Helpers
     // ========================================
 
-    /** owner(두 번째) page 의 시각(post-transform) local 좌표를 down content-pixel 로 배치한다. */
+    /** owner(두 번째) page 의 시각(post-transform) local 좌표를 down screen-pixel 로 배치한다. */
     private fun downAtOwnerVisual(visualLocalXEmu: Long, visualLocalYEmu: Long): PointPx =
         PointPx(
             x = CoordinateSystem.emuToPixel(visualLocalXEmu, dpi),
@@ -515,11 +516,11 @@ class ResolveHitPageOutRealResolverTest : BaseTest() {
     private fun imageAt(
         left: Long, top: Long, right: Long, bottom: Long,
         offsetX: Long = 0L, offsetY: Long = 0L
-    ): ImageElement = ImageElement(
+    ): ImageElement = testImage(
         id = ElementId.generate(),
         bounds = RectEMU(left, top, right, bottom),
         zOrder = 0,
-        media = testImageMedia("media/img-${ElementId.generate().raw}.png"),
+        media = testMedia("media/img-${ElementId.generate().raw}.png"),
         mimeType = "image/png",
         transform = ElementTransform(offsetX = offsetX, offsetY = offsetY)
     )

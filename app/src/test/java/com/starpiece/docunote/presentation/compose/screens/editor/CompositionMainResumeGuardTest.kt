@@ -1,5 +1,7 @@
 package com.starpiece.docunote.presentation.compose.screens.editor
 
+import com.starpiece.docunote.domain.document.body.BodyOrigins
+import com.starpiece.docunote.domain.document.body.BodyStore
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -44,6 +46,11 @@ import org.robolectric.annotation.Config
 import java.io.InputStream
 import java.io.OutputStream
 import java.util.concurrent.atomic.AtomicInteger
+import com.starpiece.docunote.record
+import com.starpiece.docunote.saveDocument
+import com.starpiece.docunote.domain.document.body.BodyLookup
+import com.starpiece.docunote.domain.document.repository.OpenedDocument
+import com.starpiece.docunote.TestBodies
 
 /**
  * Editor 진입 호스트가 composition 범위 코루틴에서 메인이 아닌 스레드에서 끝나는 작업을 기다린 뒤,
@@ -129,11 +136,11 @@ class CompositionMainResumeGuardTest : BaseTest() {
     /** 제시 가능한 복구 스냅샷 [meta] 를 즉시 돌려주고, 본문 읽기는 IO 에서 [SLOW_COMPLETION_MS] 뒤 [document] 를 돌려준다. */
     private fun recoveryStore(meta: RecoverySnapshotMeta, document: Document): RecoverySnapshotStore =
         object : RecoverySnapshotStore {
-            override suspend fun record(itemId: String, document: Document, failedAt: Long, reason: SaveFailureReason) = Unit
+            override suspend fun record(itemId: String, document: Document, origins: BodyOrigins, failedAt: Long, reason: SaveFailureReason) = Unit
             override suspend fun findProposable(itemId: String): RecoverySnapshotMeta? = meta
-            override suspend fun readDocument(itemId: String): Document? = withContext(Dispatchers.IO) {
+            override suspend fun readDocument(itemId: String): OpenedDocument? = withContext(Dispatchers.IO) {
                 Thread.sleep(SLOW_COMPLETION_MS)
-                document
+                OpenedDocument(document, TestBodies.store)
             }
             override suspend fun clear(itemId: String) = Unit
             override suspend fun <T> rewriteMainPreservingLineage(itemId: String, write: suspend () -> T): T = write()
@@ -367,11 +374,12 @@ class CompositionMainResumeGuardTest : BaseTest() {
         val saveCount = AtomicInteger(0)
 
         override fun observeAll(): Flow<List<LibraryItem>> = items
+        override suspend fun awaitLoaded() = Unit
         override suspend fun get(itemId: String): LibraryItem? = item
         override suspend fun createDocument(displayName: String?): LibraryItem = item
         override suspend fun delete(itemId: String): Boolean = true
         override suspend fun rename(itemId: String, newName: String): Boolean = true
-        override suspend fun saveDocument(itemId: String, document: Document): SaveDocumentOutcome {
+        override suspend fun saveDocument(itemId: String, document: Document, bodies: BodyStore): SaveDocumentOutcome {
             saveCount.incrementAndGet()
             return SaveDocumentOutcome.SAVED
         }

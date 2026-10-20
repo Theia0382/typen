@@ -49,22 +49,27 @@ object LinePaintConfigurator {
         paint.color = lineStyle.color
         paint.strokeWidth = CoordinateSystem.pointToPixel(lineStyle.width, dpi)
 
-        paint.strokeCap = when (lineStyle.capStyle) {
-            LineCap.BUTT -> Paint.Cap.BUTT
-            LineCap.ROUND -> Paint.Cap.ROUND
-            LineCap.SQUARE -> Paint.Cap.SQUARE
-        }
-
-        paint.strokeJoin = when (lineStyle.joinStyle) {
-            LineJoin.MITER -> Paint.Join.MITER
-            LineJoin.ROUND -> Paint.Join.ROUND
-            LineJoin.BEVEL -> Paint.Join.BEVEL
-        }
+        paint.strokeCap = paintCap(lineStyle.capStyle)
+        paint.strokeJoin = paintJoin(lineStyle.joinStyle)
         // 배치 판정의 잉크 돌출 산식과 같은 miter 한도(domain SSoT)를 쓴다.
         paint.strokeMiter = LineInkExtent.MITER_LIMIT
 
         paint.pathEffect = dashIntervals(lineStyle.dashPattern, paint.strokeWidth)
             ?.let { DashPathEffect(it, 0f) }
+    }
+
+    /** 선 끝 모양 → [Paint.Cap] 대응의 유일한 정의 — 도형 · 이미지 테두리 · 수식 선이 함께 쓴다. */
+    fun paintCap(cap: LineCap): Paint.Cap = when (cap) {
+        LineCap.BUTT -> Paint.Cap.BUTT
+        LineCap.ROUND -> Paint.Cap.ROUND
+        LineCap.SQUARE -> Paint.Cap.SQUARE
+    }
+
+    /** 선 연결 모양 → [Paint.Join] 대응의 유일한 정의 — 도형 · 이미지 테두리 · 수식 선이 함께 쓴다. */
+    fun paintJoin(join: LineJoin): Paint.Join = when (join) {
+        LineJoin.MITER -> Paint.Join.MITER
+        LineJoin.ROUND -> Paint.Join.ROUND
+        LineJoin.BEVEL -> Paint.Join.BEVEL
     }
 
     /**

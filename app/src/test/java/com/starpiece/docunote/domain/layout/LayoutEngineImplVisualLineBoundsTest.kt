@@ -70,7 +70,7 @@ class LayoutEngineImplVisualLineBoundsTest {
 
     /**
      * ADR-0106 — 같은 경계 offset(4) 을 [CursorAffinity.Upstream] 으로 조회하면 line 0(그 줄의
-     * upstream 경계)으로 그려진다. `xInContent` 는 caret X 와 같은 `computeXOffsetInLine` 산식을
+     * upstream 경계)으로 그려진다. `xInContent` 는 caret X 와 같은 `xInContentAt` 산식을
      * 지나 — line 0 이 4 문자 전부를 채우므로 그 값이 곧 line 0 의 끝 X(4,000) 다(별도 산식
      * 없음).
      */

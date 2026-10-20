@@ -6,10 +6,11 @@ import android.graphics.Path
 import com.starpiece.docunote.domain.document.model.StrokeElement
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.handwriting.model.PenType
-import com.starpiece.docunote.presentation.compose.screens.layers.BrushPathBuilder
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.StrokePathGenerator
 import com.starpiece.docunote.presentation.rendering.StrokeRenderer
+import com.starpiece.docunote.presentation.rendering.allowsLod
+import com.starpiece.docunote.presentation.rendering.strokePointsToDraw
 
 /**
  * 손글씨 렌더러 — Page-First Domain Model.
@@ -18,13 +19,13 @@ import com.starpiece.docunote.presentation.rendering.StrokeRenderer
  *
  * # 책임
  *
- * - [StrokeElement] → Android [Path] 변환
+ * - [StrokeElement] → Android [Path] 변환 — 점은 원본(렌더 매체 문맥의 본문 조회)이 있으면 원본, 없으면 화면에서만 LOD
  * - 영구 스트로크 렌더링 (완성된 stroke)
  * - 펜 타입별 렌더링 (PEN / PRESSURE_PEN / HIGHLIGHTER / ERASER)
  *
  * # 도메인 모델
  *
- * 본 renderer 는 [StrokeElement] 만 입력으로 받습니다 (PageElement sealed polymorphism).
+ * 본 renderer 는 [StrokeElement] 만 입력으로 받습니다 (PageElement 종류 분기는 페이지 렌더러가 한다).
  * DeterministicBrush 알고리즘 (Catmull-Rom + variable-width + tangent-continuous caps k=0.75
  * + 4 brush 종류) 을 사용하며, 각 손글씨 stroke 는 독립된 [StrokeElement] 로서
  * [Page.overlays] 안에 직접 보유됩니다 (Page-First 정합). 호출자 (DefaultPageRenderer) 는
@@ -48,15 +49,14 @@ import com.starpiece.docunote.presentation.rendering.StrokeRenderer
  * - Paint 풀 (per-PenType reusable [Paint]) GC 압력 0
  * - [reusablePath] in-place reset 활용으로 Path 인스턴스 생성 0
  *
- * @property dpi 매체 DPI (화면 densityDpi / PDF·썸네일 targetDPI = 72f). EMU → Pixel 변환용.
+ * DPI 는 생성 인자로 받지 않는다 — 진입점마다 매체 문맥([RenderMediaContext.dpi])에서 읽는다(화면 · PDF ·
+ * 썸네일이 같은 클래스를 쓰고, 한 프레임의 dpi 출처가 매체 문맥 하나다).
  *
  * @see StrokeElement
  * @see StrokeRenderer
  * @see BrushPathBuilder
  */
-class HandwritingRenderer(
-    private val dpi: Float
-) : StrokeRenderer {
+class HandwritingRenderer : StrokeRenderer {
 
     /**
      * [StrokeRenderer] interface override — 영구 stroke 렌더링 진입점.
@@ -90,20 +90,27 @@ class HandwritingRenderer(
      *
      * # mediaContext 흡수
      *
-     * [RenderMediaContext.dpi] 가 EMU → pixel 변환의 단일 스칼라. [StrokePathGenerator] 인스턴스는
-     * 생성자 주입 dpi 기반이므로 본 method 는 본 클래스의 `dpi` 필드와 [mediaContext.dpi] 가
-     * 동일함을 가정한다 — DI wiring 에서 매체별 DPI 가 정확히 주입되도록 보장한다.
+     * [RenderMediaContext.dpi] 가 EMU → pixel 변환의 단일 스칼라다 — 경로 생성기([strokePathGeneratorFor])와
+     * Paint 두께가 같은 값을 쓴다.
      *
      * @param canvas 렌더링 대상 [Canvas]. 호출자가 page-local 좌표계로 정렬한 상태.
-     * @param element 렌더링할 [StrokeElement] (penType / color / baseWidth / points).
-     * @param mediaContext 매체별 DPI / 색상 공간 / target context.
+     * # 원본 / LOD
+     *
+     * 점은 [RenderMediaContext.bodies] 에 원본이 있으면 원본, 없으면 화면([RenderMediaContext.target] = Screen)에서만
+     * 그 획의 LOD 다. PDF · 썸네일에서 원본이 없으면
+     * [com.starpiece.docunote.domain.document.body.BodyUnavailableException] 을 던진다 — 그 매체는 언제나 원본으로
+     * 그린다.
+     *
+     * @param element 렌더링할 [StrokeElement] (penType / color / baseWidth / 원본 키 / LOD).
+     * @param mediaContext 매체별 DPI / 색상 공간 / target / 본문 조회.
      */
     override fun render(
         canvas: Canvas,
         element: StrokeElement,
         mediaContext: RenderMediaContext
     ) {
-        if (element.points.isEmpty()) return
+        val points = strokePointsToDraw(element, mediaContext.bodies, mediaContext.target.allowsLod)
+        if (points.size == 0) return
 
         // Step 1 — Path 산출 (BrushPathBuilder helper).
         //   PEN / HIGHLIGHTER → generateCenterPath (Catmull-Rom)
@@ -112,8 +119,10 @@ class HandwritingRenderer(
         //
         //   reusablePath in-place reset 활용 — GC 압력 최소화.
         val path = BrushPathBuilder.buildPath(
-            strokeElement = element,
-            strokePathGenerator = strokePathGenerator,
+            points = points,
+            penType = element.penType,
+            baseWidth = element.baseWidth,
+            strokePathGenerator = strokePathGeneratorFor(mediaContext.dpi),
             reusePath = reusablePath
         ) ?: return  // ERASER 분기 — buildPath null → 본 영구 stroke 진입점에서 도달 0.
 
@@ -169,13 +178,25 @@ class HandwritingRenderer(
     private val reusablePath: Path = Path()
 
     /**
-     * Catmull-Rom 보간 + variable-width outline Path 생성기.
+     * Catmull-Rom 보간 + variable-width outline Path 생성기 — 마지막으로 쓴 매체 dpi 의 인스턴스.
      *
-     * [BrushPathBuilder.buildPath] 에 전달되어 PenType 별 Path 를 생성합니다.
+     * [BrushPathBuilder.buildPath] 에 전달되어 PenType 별 Path 를 생성합니다. 생성기는 dpi 를 생성 인자로
+     * 받으므로, 매체 문맥의 dpi 가 바뀔 때만 다시 만든다([strokePathGeneratorFor]) — 프레임마다 할당하지 않는다.
      *
      * @see StrokePathGenerator
      */
-    private val strokePathGenerator = StrokePathGenerator(dpi)
+    private var strokePathGenerator: StrokePathGenerator? = null
+    private var strokePathGeneratorDpi: Float = Float.NaN
+
+    /** [dpi] 의 [StrokePathGenerator] — 직전과 같은 dpi 면 그 인스턴스를 그대로 쓴다. */
+    private fun strokePathGeneratorFor(dpi: Float): StrokePathGenerator {
+        val cached = strokePathGenerator
+        if (cached != null && strokePathGeneratorDpi == dpi) return cached
+        return StrokePathGenerator(dpi).also {
+            strokePathGenerator = it
+            strokePathGeneratorDpi = dpi
+        }
+    }
 
     /**
      * Paint 객체 풀 (재사용).

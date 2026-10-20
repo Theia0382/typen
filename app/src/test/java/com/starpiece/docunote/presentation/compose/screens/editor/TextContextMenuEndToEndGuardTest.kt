@@ -24,7 +24,6 @@ import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.application.viewmodel.ShapeViewModel
 import com.starpiece.docunote.application.viewmodel.text.TextContextMenuRequest
-import com.starpiece.docunote.di.EditorDependencies
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentId
 import com.starpiece.docunote.domain.document.model.ElementId
@@ -81,7 +80,7 @@ import org.robolectric.shadows.ShadowLog
  * 사다리 B0, 그리고 그 좌표를 직접 `dispatch` 하는 사다리 B 를 이 클래스 저작 중 각 1회(B0)·
  * 2회(B, 글리프 `[0,1)`·`[1,2)`)씩 시도했다 — 둘 다 **직접 관측으로 불성립**을 확인했다.
  *
- * 이 사다리 A 후퇴는 **메뉴 신호 수립** 용도에 한정된다 — `E2E-X1-b`(D18 라우팅 확인 케이스)는
+ * 이 사다리 A 후퇴는 **메뉴 신호 수립** 용도에 한정된다 — `E2E-X1-b`(element 선택 중 long-press 라우팅 확인 케이스)는
  * 사다리를 우회하지 않고 실 pointer down + `longPressTimeout` 가상시간 경과를 그대로 쓴다
  * (글자 위 갈래의 measurement 퇴화만 여전히 남는다).
  *
@@ -94,10 +93,10 @@ import org.robolectric.shadows.ShadowLog
  * 이 environment 에서 서로 다른 폭 기준으로 어긋난다 — 좌표 유도측(이 테스트)의 결함이 아니라
  * 하네스가 로드하는 실 폰트 자산의 Robolectric 실측이 퇴화(문자당 1px)해 벌어지는 환경 한계다.
  *
- * Planning §2.2.2 R34 규약대로 이 불성립은 AC1 ②(long-press 기점 종단)를 승격하지 않는다 — 신호는
+ * 이 불성립을 long-press 기점 종단의 자동 검증으로 승격하지 않는다 — 신호는
  * [establishSelectionMenu](사다리 A, `ExtendSelection` dispatch → selection 파생 관측)/
  * [establishCaretMenu](사다리 A, `applyOutcome` 직접 주입 — Caret 은 정의상 파생 불가)로 세운다.
- * AC1 ②는 실기기 확인으로 남는다(자동 충족 상한 23/28).
+ * long-press 기점 종단은 실기기 확인으로 남는다(자동 충족 상한 23/28).
  *
  * # Caret 갈래
  *
@@ -498,7 +497,7 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
 
     /**
      * [TextClipboardHost] 로컬 fake — 아래 `E2E-S12` 전용. [RecordingTextClipboardHost] 는 호출
-     * 횟수만 기록하고 문서를 건드리지 않으므로(host 는 프로덕션에서 `MainActivity` 가 클립보드
+     * 횟수만 기록하고 문서를 건드리지 않으므로(host 는 프로덕션에서 `SystemTextClipboardHost` 가 클립보드
      * 기록 뒤 별도로 `EditorCommand.DeleteSelection` 을 dispatch 한다), 그 host 만으로는 키
      * 사슬을 관통한 뒤의 선택 collapse·텍스트 소실을 관측할 수 없다. 이 fake 는 호출 기록에 더해
      * 프로덕션 host 와 동형으로 `DeleteSelection` 을 직접 dispatch 해, 사슬 종단 뒤의 문서
@@ -534,7 +533,7 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
      * 버튼에는 `SetText` 액션이 없다 — 그 배제가 무너지는 회귀와 텍스트 필드를 섞지 않는다).
      *
      * 사슬 관통의 오라클은 `host.cutCalls == 1` 하나뿐이다 — 뒤따르는 선택 collapse·텍스트
-     * 소실 2단언은 프로덕션이 아니라 [CuttingTextClipboardHost] 가 `MainActivity.handleCutFromHost`
+     * 소실 2단언은 프로덕션이 아니라 [CuttingTextClipboardHost] 가 `SystemTextClipboardHost.cut`
      * 를 모사해 dispatch 한 [EditorCommand.DeleteSelection] 의 귀결(host 계약의 재현 확인)이다.
      */
     @OptIn(ExperimentalTestApi::class)
@@ -591,7 +590,7 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
         composeTestRule.onNodeWithTag(TextContextMenuTestTags.SELECT_ALL_ITEM).performClick()
         composeTestRule.waitForIdle()
         assertWithMessage("전체 선택 직후 선택 범위가 표시 페이지 텍스트 전체여야 한다")
-            .that(editorViewModel.selectedText()).isEqualTo("page1\nsecond")
+            .that(editorViewModel.selectedFragment()?.plainText()).isEqualTo("page1\nsecond")
 
         composeTestRule.onNodeWithTag(TextContextMenuTestTags.CUT_ITEM).performClick()
         composeTestRule.waitForIdle()
@@ -640,7 +639,7 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
         assertWithMessage("Ctrl+A 는 selection 을 collapsed 에서 비-collapsed 로 확장해야 한다")
             .that(editorViewModel.selection.value.isCollapsed).isFalse()
         assertWithMessage("선택 범위는 표시 페이지 텍스트 전체 리터럴이어야 한다")
-            .that(editorViewModel.selectedText()).isEqualTo("page1\nsecond")
+            .that(editorViewModel.selectedFragment()?.plainText()).isEqualTo("page1\nsecond")
         assertWithMessage("Ctrl+A 뒤 메뉴 신호는 Selection 으로 서야 한다")
             .that(editorViewModel.textContextMenu.request.value).isEqualTo(TextContextMenuRequest.Selection)
     }
@@ -695,7 +694,7 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
         assertWithMessage("전체 선택 직후 메뉴 신호가 소거되지 않고 Selection 으로 유지돼야 한다(editor Spec §24.5 의 전체 선택 예외)")
             .that(editorViewModel.textContextMenu.request.value).isEqualTo(TextContextMenuRequest.Selection)
         assertWithMessage("전체 선택 범위는 페이지 텍스트 전체 리터럴이어야 한다(editor Spec §24.8 끝점 정규형 — 문단 break 제외)")
-            .that(editorViewModel.selectedText()).isEqualTo("page1\nsecond")
+            .that(editorViewModel.selectedFragment()?.plainText()).isEqualTo("page1\nsecond")
     }
 
     /**
@@ -730,7 +729,7 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
 
         composeTestRule.onNodeWithTag(TextContextMenuTestTags.PASTE_ITEM).assertIsDisplayed()
         composeTestRule.onNodeWithTag(TextContextMenuTestTags.COPY_ITEM).assertDoesNotExist()
-        // D6 — Caret 메뉴는 클립보드 상태와 무관하게 표출되나(항목 제거 아님), 항목 자체는
+        // Caret 메뉴는 클립보드 상태와 무관하게 표출되나(항목 제거 아님), 항목 자체는
         //   host 술어대로 비활성이다.
         composeTestRule.onNodeWithTag(TextContextMenuTestTags.PASTE_ITEM).assertIsNotEnabled()
     }
@@ -925,9 +924,9 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
             "long-press 가 page hit 성공으로 SelectWordAt 을 엔진까지 통과시켜야 한다 — 실측 lastOutcome=$lastOutcome"
         ).that(lastOutcome).isAnyOf(ExecutionOutcome.WordAbsentCaretPlaced, ExecutionOutcome.WordSelected)
 
-        assertWithMessage("D18 — element 선택이 해제돼야 한다")
+        assertWithMessage("element 선택 중 long-press 는 element 선택을 해제해야 한다")
             .that(shapeViewModel.selectedShapeId.value).isNull()
-        assertWithMessage("P81 — deselect() 가 element 메뉴 신호도 함께 소거해야 한다(단일 소유자)")
+        assertWithMessage("deselect() 가 element 메뉴 신호도 함께 소거해야 한다(단일 소유자)")
             .that(shapeViewModel.transformController.contextMenuRequest.value).isNull()
 
         when (lastOutcome) {
@@ -973,12 +972,12 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
             .that(editorViewModel.textContextMenu.request.value).isNull()
     }
 
-    // E2E-D1(dismiss 축 스파이크, Planning §2.2.3, 1 회 한정) — Selection 메뉴 표출 상태에서 메인 콘텐츠
+    // E2E-D1(dismiss 축 스파이크, 1 회 한정) — Selection 메뉴 표출 상태에서 메인 콘텐츠
     //   root(Popup 은 Robolectric 이 별도 root 로 보고해 `isRoot()` 로 구분) 하단 모서리를 tap 해
     //   `onDismissRequest` 라우팅 여부를 확인했다. **불성립을 직접 관측**했다 — 신호(`request.value`)
     //   가 `Selection` 으로 남았다(관측: `AssertionErrorWithFacts: expected: null but was: Selection`).
     //   팝업 자체 dismiss 결선은 설계상 소거 경로가 아니다(dismissOnClickOutside=false); 밖 tap
-    //   소거는 D15 어댑터 경로(G7)가 봉인한다. 실측 채록은 Stage Worklog 참조.
+    //   소거는 입력 어댑터 경로의 몫이다.
 
     /**
      * G21 — E2E-H1(실 호스팅, 세로 오라클). [documentWithTwoParagraphs] 위에서 사다리 A 로
@@ -1029,10 +1028,10 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
      *
      * # 클립보드 오라클 순서
      *
-     * `editorViewModel.selectedText()` 단언은 COPY 클릭 **이전**에 둔다 — [EditorScreen] 의
+     * `editorViewModel.selectedFragment()?.plainText()` 단언은 COPY 클릭 **이전**에 둔다 — [EditorScreen] 의
      * `onTextContextMenuAction` 은 `onCopyAction()` 직후 조건 없이
      * `editorViewModel.collapseSelectionIfActive()` 를 호출하므로([E2E-S3] 가 이미 확인),
-     * 클릭 이후에는 selection 이 이미 collapse 되어 `selectedText()` 가 빈 문자열로 축퇴한다.
+     * 클릭 이후에는 selection 이 이미 collapse 되어 `selectedFragment()` 가 null 로 축퇴한다.
      * 드래그가 실제로 두 문단 텍스트 전체를 선택했는지는 클릭 전 시점에만 의미 있는 오라클이다.
      */
     @Test
@@ -1097,7 +1096,7 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
         assertWithMessage("비-collapsed selection 파생으로 Selection 신호가 서야 한다")
             .that(editorViewModel.textContextMenu.request.value).isEqualTo(TextContextMenuRequest.Selection)
         assertWithMessage("확장된 선택이 두 문단 텍스트 전체를 포괄해야 한다(줄바꿈 포함)")
-            .that(editorViewModel.selectedText()).isEqualTo("page1\nsecond")
+            .that(editorViewModel.selectedFragment()?.plainText()).isEqualTo("page1\nsecond")
 
         composeTestRule.onNodeWithTag(TextContextMenuTestTags.COPY_ITEM).assertIsDisplayed().performClick()
         composeTestRule.waitForIdle()
@@ -1572,7 +1571,7 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
      * 실 [EditorScreenHost] 는 `onTextSelectionDispatching`/`onTextSelectionDispatched` 콜백을
      * 테스트에 노출하지 않는다(그 결선은 [com.starpiece.docunote.presentation.compose.screens.layers.TextMultiTapRoutingTest]
      * 가 mockk 로 직접 관측한다). 이 실 호스팅 leg 은 그 결선이 실제로 완주함을 IME 세션
-     * 활성(`onTextSelectionDispatched` 가 `activateImeSession` 을 호출해야 도달)으로 간접
+     * 활성(`onTextSelectionDispatched` 가 `imeSession.activate` 를 호출해야 도달)으로 간접
      * 확인한다 — `TextLongPress` 와 같은 두 훅을 재사용하는 설계라 세션 활성이
      * 관측되면 `onTextSelectionDispatching`(composing finalize) → dispatch →
      * `onTextSelectionDispatched`(buffer reset·세션 활성) 순서가 깨지지 않았다는 뜻이다.

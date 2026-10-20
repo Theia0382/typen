@@ -25,10 +25,6 @@ import com.starpiece.docunote.domain.editor.CursorTarget
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.MoveDirection
 import com.starpiece.docunote.domain.editor.MoveGranularity
-import com.starpiece.docunote.presentation.compose.editor.InactiveSessionKeyDisposition
-import com.starpiece.docunote.presentation.compose.editor.handleEditorPreviewKey
-import com.starpiece.docunote.presentation.compose.editor.resolveBareKeyRoute
-import com.starpiece.docunote.presentation.compose.editor.resolveInactiveSessionKeyDisposition
 import com.starpiece.docunote.presentation.compose.screens.EditorCanvasTestTags
 import com.starpiece.docunote.presentation.compose.screens.layers.CursorLayerTestTags
 import com.starpiece.docunote.testing.compose.keyDown
@@ -516,7 +512,7 @@ class ImeSessionHwKeyGuardTest : BaseTest() {
     // ================================================================================
 
     /**
-     * T13(a) — 순수 함수: Back 은 bare 라우팅에서 [com.starpiece.docunote.presentation.compose.editor.BareKeyRoute.PassThrough]
+     * T13(a) — 순수 함수: Back 은 bare 라우팅에서 [com.starpiece.docunote.presentation.compose.screens.editor.BareKeyRoute.PassThrough]
      * 다(어느 분기에도 걸리지 않음) → [resolveInactiveSessionKeyDisposition] 은
      * [InactiveSessionKeyDisposition.Untouched]. [handleEditorPreviewKey] 에 직접 Back
      * KeyDown 을 넘기면 미소비(false)를 반환한다(`HandleEditorPreviewKeyTest` C-6d 와 동형 —
@@ -545,7 +541,7 @@ class ImeSessionHwKeyGuardTest : BaseTest() {
 
     /**
      * T13(b) — 실호스팅: VolumeUp(라우팅표 밖 키)만 주입해도 IME 필드의 `SetText` 액션 유무·
-     * 문서·cursor·selection 이 전부 무변화다. Back 은 `BackHandler` 가 비활성(`EditorScreen.kt:991`)
+     * 문서·cursor·selection 이 전부 무변화다. Back 은 메뉴 닫기 `BackHandler`(`EditorScreen` 루트)가 메뉴 신호가 없어 비활성
      * 이라 Activity 기본 `onBackPressed` 로 흘러 finish 될 수 있어 "무변화" 가 finish 동결과
      * 구분되지 않으므로 실호스팅에 넣지 않는다.
      */

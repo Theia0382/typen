@@ -1,8 +1,9 @@
 package com.starpiece.docunote.data.library
 
-import android.util.Log
 import com.starpiece.docunote.data.file.FileManager
 import com.starpiece.docunote.data.serializer.PageFlowAxisWire
+import com.starpiece.docunote.domain.common.logging.Logger
+import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.library.repository.PageFlowAxisStore
 import kotlinx.serialization.Serializable
@@ -22,11 +23,13 @@ import java.io.File
  * @param fileManager atomic write 위임 대상([FileManager.writeAtomic])
  * @property json payload 직렬화용 Json
  * @param baseDirProvider 라이브러리 .dnote 디렉토리 제공자 — 경로 SSoT 를 주입으로 공유한다
+ * @property logger 모르는 축 값 · 사이드카 파일 연산 실패를 남기는 로깅 포트
  */
 class SidecarPageFlowAxisStore(
     fileManager: FileManager,
     private val json: Json,
     baseDirProvider: () -> File,
+    private val logger: Logger = NoOpLogger,
 ) : PageFlowAxisStore {
 
     private companion object {
@@ -42,6 +45,7 @@ class SidecarPageFlowAxisStore(
         suffix = PAGE_FLOW_SUFFIX,
         logTag = TAG,
         label = "page flow axis",
+        logger = logger,
     )
 
     /** 손상 payload · 모르는 축 값 · 읽기 실패는 모두 `null` 로 축약한다([PageFlowAxisStore.read] 계약). */
@@ -49,7 +53,7 @@ class SidecarPageFlowAxisStore(
         val wire = json.decodeFromString(PageFlowAxisWirePayload.serializer(), text)
         PageFlowAxisWire.decode(wire.axis).also {
             if (it == null) {
-                Log.w(TAG, "Unknown page flow axis '${wire.axis}', treating as absent: ${files.file(itemId).absolutePath}")
+                logger.warning(TAG, "Unknown page flow axis '${wire.axis}', treating as absent: ${files.file(itemId).absolutePath}")
             }
         }
     }

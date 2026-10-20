@@ -1,6 +1,5 @@
 package com.starpiece.docunote.presentation.compose.screens.components
 
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Crop
 import androidx.compose.material.icons.filled.Delete
@@ -8,17 +7,10 @@ import androidx.compose.material.icons.filled.FlipToBack
 import androidx.compose.material.icons.filled.FlipToFront
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import com.starpiece.docunote.R
 import com.starpiece.docunote.presentation.compose.screens.model.SelectedElementMenuAction
 
@@ -76,233 +68,68 @@ fun SelectedElementContextMenu(
         onDismiss = onDismiss,
         modifier = modifier
     ) {
+        val surfaceColor = MaterialTheme.colorScheme.onSurface
+        val destructiveColor = MaterialTheme.colorScheme.error
         actions.forEach { action ->
-            val enabled = isActionEnabled(action)
-            when (action) {
-                SelectedElementMenuAction.Crop -> CropMenuItem(
-                    enabled = enabled,
-                    onClick = { onAction(SelectedElementMenuAction.Crop) }
-                )
-                SelectedElementMenuAction.BringToFront -> BringToFrontMenuItem(
-                    enabled = enabled,
-                    onClick = { onAction(SelectedElementMenuAction.BringToFront) }
-                )
-                SelectedElementMenuAction.BringForward -> BringForwardMenuItem(
-                    enabled = enabled,
-                    onClick = { onAction(SelectedElementMenuAction.BringForward) }
-                )
-                SelectedElementMenuAction.SendBackward -> SendBackwardMenuItem(
-                    enabled = enabled,
-                    onClick = { onAction(SelectedElementMenuAction.SendBackward) }
-                )
-                SelectedElementMenuAction.SendToBack -> SendToBackMenuItem(
-                    enabled = enabled,
-                    onClick = { onAction(SelectedElementMenuAction.SendToBack) }
-                )
-                SelectedElementMenuAction.Delete -> DeleteMenuItem(
-                    enabled = enabled,
-                    onClick = { onAction(SelectedElementMenuAction.Delete) }
-                )
-            }
+            ContextMenuItem(
+                spec = action.menuItemSpec(),
+                baseColor = when (action) {
+                    SelectedElementMenuAction.Delete -> destructiveColor
+                    SelectedElementMenuAction.Crop,
+                    SelectedElementMenuAction.BringToFront,
+                    SelectedElementMenuAction.BringForward,
+                    SelectedElementMenuAction.SendBackward,
+                    SelectedElementMenuAction.SendToBack -> surfaceColor
+                },
+                enabled = isActionEnabled(action),
+                onClick = { onAction(action) }
+            )
         }
     }
 }
 
 /**
- * 항목 활성 여부에 따른 content color — Material 3 disabled content alpha([CONTEXT_MENU_DISABLED_ALPHA])
- * 를 [baseColor] 에 적용한다. 본 파일의 메뉴 항목 전용.
- */
-@Composable
-private fun selectedElementMenuItemColor(enabled: Boolean, baseColor: Color): Color =
-    if (enabled) baseColor else baseColor.copy(alpha = CONTEXT_MENU_DISABLED_ALPHA)
-
-/**
- * 자르기 메뉴 항목 (아이콘 + 라벨). [SelectedElementContextMenu] 내부 전용. 이미지 crop 편집
- * 진입의 보조 경로다.
+ * 선택 element 메뉴 액션의 표시 어휘.
  *
- * @param enabled false 면 흐리게 표시되고 tap 이 무시된다([TextButton] 의 `enabled` 가 클릭
- *   처리를 차단 — 별도 no-op 래핑 불필요). [SelectedElementMenuAction.isEnabledFor] 상 자르기는
- *   항상 활성이라 실제로는 언제나 `true` 로 호출된다.
+ * - 자르기 — 이미지 crop 편집 진입의 보조 경로다. [SelectedElementMenuAction.isEnabledFor] 상 항상 활성이다
+ * - 맨 앞으로 · 앞으로 — 대상이 이미 겹침 층의 맨 위(합성 순서상 마지막)일 때 호출부가 비활성으로 내려보낸다
+ * - 뒤로 · 맨 뒤로 — 대상이 이미 겹침 층의 맨 아래(합성 순서상 처음)일 때 호출부가 비활성으로 내려보낸다
+ * - 삭제 — [SelectedElementMenuAction.isEnabledFor] 상 항상 활성이며, 파괴적 동작이라 `error` 색으로 그린다
  */
-@Composable
-private fun CropMenuItem(enabled: Boolean, onClick: () -> Unit) {
-    val color = selectedElementMenuItemColor(enabled, MaterialTheme.colorScheme.onSurface)
-    TextButton(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = Modifier.testTag(SelectedElementContextMenuTestTags.CROP_ITEM)
-    ) {
-        Icon(
-            imageVector = Icons.Filled.Crop,
-            contentDescription = null,
-            tint = color
-        )
-        Text(
-            text = stringResource(id = R.string.menu_crop),
-            color = color,
-            modifier = Modifier.padding(start = 8.dp)
-        )
-    }
-}
-
-/**
- * "맨 앞으로" 순서 조정 메뉴 항목 (아이콘 + 라벨). [SelectedElementContextMenu] 내부 전용 —
- * [SelectedElementMenuAction.BringToFront] 에 대응.
- *
- * @param enabled false 면 흐리게 표시되고 tap 이 무시된다 — 대상이 이미 겹침 층의 맨 위(합성
- *   순서상 마지막)일 때 호출부가 `false` 를 내려보낸다.
- */
-@Composable
-private fun BringToFrontMenuItem(enabled: Boolean, onClick: () -> Unit) {
-    val color = selectedElementMenuItemColor(enabled, MaterialTheme.colorScheme.onSurface)
-    TextButton(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = Modifier.testTag(SelectedElementContextMenuTestTags.BRING_TO_FRONT_ITEM)
-    ) {
-        Icon(
-            imageVector = Icons.Filled.FlipToFront,
-            contentDescription = null,
-            tint = color
-        )
-        Text(
-            text = stringResource(id = R.string.menu_bring_to_front),
-            color = color,
-            modifier = Modifier.padding(start = 8.dp)
-        )
-    }
-}
-
-/**
- * "앞으로" 순서 조정 메뉴 항목 (아이콘 + 라벨). [SelectedElementContextMenu] 내부 전용 —
- * [SelectedElementMenuAction.BringForward] 에 대응.
- *
- * @param enabled false 면 흐리게 표시되고 tap 이 무시된다 — 대상이 이미 겹침 층의 맨 위일 때
- *   호출부가 `false` 를 내려보낸다.
- */
-@Composable
-private fun BringForwardMenuItem(enabled: Boolean, onClick: () -> Unit) {
-    val color = selectedElementMenuItemColor(enabled, MaterialTheme.colorScheme.onSurface)
-    TextButton(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = Modifier.testTag(SelectedElementContextMenuTestTags.BRING_FORWARD_ITEM)
-    ) {
-        Icon(
-            imageVector = Icons.Filled.KeyboardArrowUp,
-            contentDescription = null,
-            tint = color
-        )
-        Text(
-            text = stringResource(id = R.string.menu_bring_forward),
-            color = color,
-            modifier = Modifier.padding(start = 8.dp)
-        )
-    }
-}
-
-/**
- * "뒤로" 순서 조정 메뉴 항목 (아이콘 + 라벨). [SelectedElementContextMenu] 내부 전용 —
- * [SelectedElementMenuAction.SendBackward] 에 대응.
- *
- * @param enabled false 면 흐리게 표시되고 tap 이 무시된다 — 대상이 이미 겹침 층의 맨 아래(합성
- *   순서상 처음)일 때 호출부가 `false` 를 내려보낸다.
- */
-@Composable
-private fun SendBackwardMenuItem(enabled: Boolean, onClick: () -> Unit) {
-    val color = selectedElementMenuItemColor(enabled, MaterialTheme.colorScheme.onSurface)
-    TextButton(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = Modifier.testTag(SelectedElementContextMenuTestTags.SEND_BACKWARD_ITEM)
-    ) {
-        Icon(
-            imageVector = Icons.Filled.KeyboardArrowDown,
-            contentDescription = null,
-            tint = color
-        )
-        Text(
-            text = stringResource(id = R.string.menu_send_backward),
-            color = color,
-            modifier = Modifier.padding(start = 8.dp)
-        )
-    }
-}
-
-/**
- * "맨 뒤로" 순서 조정 메뉴 항목 (아이콘 + 라벨). [SelectedElementContextMenu] 내부 전용 —
- * [SelectedElementMenuAction.SendToBack] 에 대응.
- *
- * @param enabled false 면 흐리게 표시되고 tap 이 무시된다 — 대상이 이미 겹침 층의 맨 아래일 때
- *   호출부가 `false` 를 내려보낸다.
- */
-@Composable
-private fun SendToBackMenuItem(enabled: Boolean, onClick: () -> Unit) {
-    val color = selectedElementMenuItemColor(enabled, MaterialTheme.colorScheme.onSurface)
-    TextButton(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = Modifier.testTag(SelectedElementContextMenuTestTags.SEND_TO_BACK_ITEM)
-    ) {
-        Icon(
-            imageVector = Icons.Filled.FlipToBack,
-            contentDescription = null,
-            tint = color
-        )
-        Text(
-            text = stringResource(id = R.string.menu_send_to_back),
-            color = color,
-            modifier = Modifier.padding(start = 8.dp)
-        )
-    }
-}
-
-/**
- * 삭제 메뉴 항목 (아이콘 + 라벨). [SelectedElementContextMenu] 내부 전용.
- *
- * @param enabled false 면 흐리게 표시되고 tap 이 무시된다. [SelectedElementMenuAction.isEnabledFor]
- *   상 삭제는 항상 활성이라 실제로는 언제나 `true` 로 호출된다.
- */
-@Composable
-private fun DeleteMenuItem(enabled: Boolean, onClick: () -> Unit) {
-    val color = selectedElementMenuItemColor(enabled, MaterialTheme.colorScheme.error)
-    TextButton(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = Modifier.testTag(SelectedElementContextMenuTestTags.DELETE_ITEM)
-    ) {
-        Icon(
-            imageVector = Icons.Filled.Delete,
-            contentDescription = null,
-            tint = color
-        )
-        Text(
-            text = stringResource(id = R.string.menu_delete),
-            color = color,
-            modifier = Modifier.padding(start = 8.dp)
-        )
-    }
+private fun SelectedElementMenuAction.menuItemSpec(): ContextMenuItemSpec = when (this) {
+    SelectedElementMenuAction.Crop ->
+        ContextMenuItemSpec(Icons.Filled.Crop, R.string.menu_crop, SelectedElementContextMenuTestTags.CROP_ITEM)
+    SelectedElementMenuAction.BringToFront ->
+        ContextMenuItemSpec(Icons.Filled.FlipToFront, R.string.menu_bring_to_front, SelectedElementContextMenuTestTags.BRING_TO_FRONT_ITEM)
+    SelectedElementMenuAction.BringForward ->
+        ContextMenuItemSpec(Icons.Filled.KeyboardArrowUp, R.string.menu_bring_forward, SelectedElementContextMenuTestTags.BRING_FORWARD_ITEM)
+    SelectedElementMenuAction.SendBackward ->
+        ContextMenuItemSpec(Icons.Filled.KeyboardArrowDown, R.string.menu_send_backward, SelectedElementContextMenuTestTags.SEND_BACKWARD_ITEM)
+    SelectedElementMenuAction.SendToBack ->
+        ContextMenuItemSpec(Icons.Filled.FlipToBack, R.string.menu_send_to_back, SelectedElementContextMenuTestTags.SEND_TO_BACK_ITEM)
+    SelectedElementMenuAction.Delete ->
+        ContextMenuItemSpec(Icons.Filled.Delete, R.string.menu_delete, SelectedElementContextMenuTestTags.DELETE_ITEM)
 }
 
 /**
  * [SelectedElementContextMenu] 항목 노드 조회용 test tag.
  */
 object SelectedElementContextMenuTestTags {
-    /** 자르기 메뉴 항목([CropMenuItem]) 태그. */
+    /** 자르기 메뉴 항목([SelectedElementMenuAction.Crop]) 태그. */
     const val CROP_ITEM: String = "selected_element_menu_crop"
 
-    /** "맨 앞으로" 메뉴 항목([BringToFrontMenuItem]) 태그. */
+    /** "맨 앞으로" 메뉴 항목([SelectedElementMenuAction.BringToFront]) 태그. */
     const val BRING_TO_FRONT_ITEM: String = "selected_element_menu_bring_to_front"
 
-    /** "앞으로" 메뉴 항목([BringForwardMenuItem]) 태그. */
+    /** "앞으로" 메뉴 항목([SelectedElementMenuAction.BringForward]) 태그. */
     const val BRING_FORWARD_ITEM: String = "selected_element_menu_bring_forward"
 
-    /** "뒤로" 메뉴 항목([SendBackwardMenuItem]) 태그. */
+    /** "뒤로" 메뉴 항목([SelectedElementMenuAction.SendBackward]) 태그. */
     const val SEND_BACKWARD_ITEM: String = "selected_element_menu_send_backward"
 
-    /** "맨 뒤로" 메뉴 항목([SendToBackMenuItem]) 태그. */
+    /** "맨 뒤로" 메뉴 항목([SelectedElementMenuAction.SendToBack]) 태그. */
     const val SEND_TO_BACK_ITEM: String = "selected_element_menu_send_to_back"
 
-    /** 삭제 메뉴 항목([DeleteMenuItem]) 태그. */
+    /** 삭제 메뉴 항목([SelectedElementMenuAction.Delete]) 태그. */
     const val DELETE_ITEM: String = "selected_element_menu_delete"
 }

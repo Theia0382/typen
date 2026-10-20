@@ -26,7 +26,8 @@ import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
 import org.junit.Test
-import com.starpiece.docunote.testImageMedia
+import com.starpiece.docunote.testMedia
+import com.starpiece.docunote.testImage
 
 /**
  * `LayoutEngineImpl.hitTestOverlay` 동률 zOrder 정렬 안정성 가드 — 같은 겹침 층(zOrder) 안
@@ -71,11 +72,11 @@ class OverlayHitCompositionOrderGuardTest {
         transform = ElementTransform.IDENTITY
     )
 
-    private fun image(bounds: RectEMU, zOrder: Int): ImageElement = ImageElement(
+    private fun image(bounds: RectEMU, zOrder: Int): ImageElement = testImage(
         id = ElementId.generate(),
         bounds = bounds,
         zOrder = zOrder,
-        media = testImageMedia("media/guard-test-image"),
+        media = testMedia("media/guard-test-image"),
         mimeType = "image/png",
         transform = ElementTransform.IDENTITY
     )

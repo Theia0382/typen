@@ -25,7 +25,7 @@ import kotlin.math.abs
 
 /**
  * [DrawTab] 루트가 세로 스크롤 조상을 갖는지 + 펜 타입 4종의 낭독 명칭이 실노드에 살아
- * 있는지 검증하는 앱 구조 테스트 (D7 / D4=A).
+ * 있는지 검증하는 앱 구조 테스트.
  *
  * INSERT([InsertTab])·LAYOUT([LayoutTab]) 은 이미 `verticalScroll` 을 가져 좁은 패널 높이에서도
  * 콘텐츠 전량이 스크롤로 도달 가능하나, DRAW 만 없어 HIGHLIGHTER + 두께 조절 + Stylus 토글

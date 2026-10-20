@@ -119,7 +119,7 @@ class EditorEngineImplPrecedingTextCommandsTest {
     /**
      * E5 — 선택 위 첫 글자 입력(선택 대체 entry) 뒤 대체 명령은 묶음 창 안이면 그 entry 에 흡수된다.
      *
-     * 대체 명령의 연속 입력 묶음 대상 여부(`isBufferable`)를 판별한다 — 묶음 창이 0 이면 흡수가 일어나지
+     * 대체 명령의 연속 입력 묶음 대상 여부(명령 속성 `traits().bufferable`)를 판별한다 — 묶음 창이 0 이면 흡수가 일어나지
      * 않아 판별할 수 없으므로 창 800ms 에 시간을 주입한다. 대조 leg 는 둘째 명령을 창이 지난 뒤
      * 보내 Undo 1회가 선택 대체 직후 상태로 가는 것을 본다.
      */

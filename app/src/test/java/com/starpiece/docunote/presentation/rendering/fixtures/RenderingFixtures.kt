@@ -1,6 +1,7 @@
 package com.starpiece.docunote.presentation.rendering.fixtures
 
 import android.graphics.Canvas
+import com.starpiece.docunote.application.viewmodel.element.CropRotationDrag
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentId
 import com.starpiece.docunote.domain.document.model.ElementId
@@ -34,6 +35,7 @@ import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
 import com.starpiece.docunote.presentation.rendering.BackgroundRenderer
 import com.starpiece.docunote.presentation.rendering.ColorSpaceHint
+import com.starpiece.docunote.presentation.rendering.CropDim
 import com.starpiece.docunote.presentation.rendering.ImageRenderer
 import com.starpiece.docunote.presentation.rendering.PageRenderer
 import com.starpiece.docunote.presentation.rendering.PageViewport
@@ -45,7 +47,10 @@ import com.starpiece.docunote.presentation.rendering.ResolvedHandleChrome
 import com.starpiece.docunote.presentation.rendering.ShapeRenderer
 import com.starpiece.docunote.presentation.rendering.StrokeRenderer
 import com.starpiece.docunote.presentation.rendering.TextRenderer
-import com.starpiece.docunote.testImageMedia
+import com.starpiece.docunote.testMedia
+import com.starpiece.docunote.testStroke
+import com.starpiece.docunote.testImage
+import com.starpiece.docunote.TestBodies
 
 /**
  * RenderingFixtures.
@@ -95,7 +100,8 @@ object RenderingFixtures {
         target = target,
         dpi = dpi,
         dirtyRect = dirtyRect,
-        reservedColor = reservedColor
+        reservedColor = reservedColor,
+        bodies = TestBodies.store
     )
 
     // ============================================================
@@ -264,7 +270,7 @@ object RenderingFixtures {
     fun buildStrokeOverlay(
         zOrder: Int = 0,
         bounds: RectEMU = RectEMU(left = 0, top = 0, right = 1000, bottom = 1000)
-    ): StrokeElement = StrokeElement(
+    ): StrokeElement = testStroke(
         id = ElementId.generate(),
         bounds = bounds,
         zOrder = zOrder,
@@ -309,11 +315,11 @@ object RenderingFixtures {
     fun buildImageOverlay(
         zOrder: Int = 0,
         bounds: RectEMU = RectEMU(left = 0, top = 0, right = 1000, bottom = 1000)
-    ): ImageElement = ImageElement(
+    ): ImageElement = testImage(
         id = ElementId.generate(),
         bounds = bounds,
         zOrder = zOrder,
-        media = testImageMedia("media/img-${ElementId.generate().raw}.png"),
+        media = testMedia("media/img-${ElementId.generate().raw}.png"),
         mimeType = "image/png"
     )
 
@@ -408,12 +414,18 @@ object RenderingFixtures {
             type: ShapeType,
             start: PointEMU,
             end: PointEMU,
-            style: ShapeStyle
+            style: ShapeStyle,
+            mediaContext: RenderMediaContext
         ) {
             // no-op for testing
         }
 
-        override fun renderHandles(canvas: Canvas, element: ShapeElement, chrome: ResolvedHandleChrome) {
+        override fun renderHandles(
+            canvas: Canvas,
+            element: ShapeElement,
+            chrome: ResolvedHandleChrome,
+            mediaContext: RenderMediaContext
+        ) {
             // no-op for testing
         }
 
@@ -445,7 +457,12 @@ object RenderingFixtures {
             callHistory.add(element)
         }
 
-        override fun renderHandles(canvas: Canvas, element: ImageElement, chrome: ResolvedHandleChrome) {
+        override fun renderHandles(
+            canvas: Canvas,
+            element: ImageElement,
+            chrome: ResolvedHandleChrome,
+            mediaContext: RenderMediaContext
+        ) {
             // no-op for testing
         }
 
@@ -453,7 +470,10 @@ object RenderingFixtures {
             canvas: Canvas,
             element: ImageElement,
             mediaContext: RenderMediaContext,
-            cropChrome: ResolvedCropChrome
+            cropChrome: ResolvedCropChrome,
+            handleChrome: ResolvedHandleChrome,
+            dim: CropDim,
+            rotationDrag: CropRotationDrag?
         ) {
             // no-op for testing
         }
@@ -520,12 +540,10 @@ object RenderingFixtures {
     }
 
     /**
-     * Spy [RenderingPipeline] — 3 진입점 각각 호출 카운트 보존.
+     * Spy [RenderingPipeline] — 2 진입점 각각 호출 카운트 보존.
      */
     class MockRenderingPipeline : RenderingPipeline {
         var renderPageCallCount: Int = 0
-            private set
-        var renderDocumentCallCount: Int = 0
             private set
         var renderViewportCallCount: Int = 0
             private set
@@ -537,20 +555,6 @@ object RenderingFixtures {
             mediaContext: RenderMediaContext
         ) {
             renderPageCallCount++
-        }
-
-        override fun renderDocument(
-            document: Document,
-            mediaContext: RenderMediaContext,
-            onPageBegin: (page: com.starpiece.docunote.domain.document.model.Page, pageIndex: Int) -> Canvas,
-            onPageEnd: (page: com.starpiece.docunote.domain.document.model.Page, pageIndex: Int) -> Unit
-        ) {
-            renderDocumentCallCount++
-            // onPageBegin / onPageEnd 람다 자체 검증을 위해 호출자가 mock 인 경우 페이지 순회 simulation 가능.
-            document.pages.forEachIndexed { index, page ->
-                onPageBegin(page, index)
-                onPageEnd(page, index)
-            }
         }
 
         override fun renderViewport(
@@ -565,7 +569,6 @@ object RenderingFixtures {
 
         fun reset() {
             renderPageCallCount = 0
-            renderDocumentCallCount = 0
             renderViewportCallCount = 0
         }
     }

@@ -10,9 +10,8 @@ import kotlinx.serialization.Serializable
  * - **Minor**: backward-compatible 추가/변경. 같은 Major 내에서는 forward 호환됩니다
  *   (`ignoreUnknownKeys=true` 와 결합하여 reader가 newer minor도 로드 가능).
  *
- * 호환성 정책 (Loose):
- * - reader.isCompatibleWith(file) → reader.major == file.major
- * - 즉 같은 Major면 Minor 차이 무관하게 호환
+ * 호환성 정책 (Loose): 앱은 파일의 Major 로 reader 를 고른다 — 2 는 2.x reader(전체 읽기), 3 · 4 는 3.x 판 reader(지연 읽기 — 컨테이너 구조가 같다), 그 밖은 거부.
+ * 같은 Major 안에서는 Minor 차이와 무관하게 읽는다(판정의 자리는 `.dnote` 직렬화기의 판 분기).
  *
  * 순서 비교 (Comparable):
  * - Major 우선, Minor 보조
@@ -40,17 +39,6 @@ data class DnoteFormatVersion(
         require(major >= 0) { "major must be non-negative: $major" }
         require(minor >= 0) { "minor must be non-negative: $minor" }
     }
-
-    /**
-     * 호환성 판정 (Loose, Major 일치).
-     *
-     * `this`(reader)가 `other`(file)를 로드할 수 있는지 판정합니다.
-     *
-     * @param other 비교 대상 (일반적으로 파일에서 읽은 formatVersion)
-     * @return Major가 일치하면 true
-     */
-    fun isCompatibleWith(other: DnoteFormatVersion): Boolean =
-        this.major == other.major
 
     /**
      * 순서 비교 (Major 우선, Minor 보조).
@@ -134,8 +122,22 @@ data class DnoteFormatVersion(
          *   키 부재를 기본값으로 읽어 같은 실효 치수를 그대로 그린다(forward).
          *   2.0 / 2.1 / 2.3 / 2.4 / 2.5 / 2.6 / 2.7 은 같은 Major 이므로 Loose 호환
          *   (forward / backward).
+         * - **v3.0**: 페이지 단위 컨테이너. 획 점은 `document.json` 밖 페이지별 `pages/{pageId}/strokes` 항목(이진 레코드),
+         *   획 LOD 는 `pages/{pageId}/lod`, 이미지 LOD 는 `lod/…webp` 항목에 두고, `document.json` 에는 element 머리와 원본
+         *   키 이름만 남는다. 본문 · LOD 항목은 STORED 라 저장이 바뀌지 않은 원본을 바이트 그대로 옮겨 쓴다. 2.x reader 는
+         *   Major 불일치로 3.0 을 거부하고, 3.0 앱은 2.x 를 전체 읽기로 열어 다음 저장에 3.0 으로 쓴다.
+         * - **v4.0**: `ImageCrop` 이 crop rect 를 source 분율 공간의 평행사변형으로 담는다 — 오프셋 `topRightDy` ·
+         *   `bottomLeftDx` 추가와 함께 `right` · `bottom` 의 뜻이 "오른 변 · 아래 변" 에서 "TR 꼭짓점 x · BL 꼭짓점 y" 로
+         *   바뀌고 `left < right` · `top < bottom` 계약이 풀린다(source 가 180° 돌면 `left = 1 · right = 0`). 기존 필드의
+         *   뜻이 바뀌므로 major 다. 컨테이너 구조는 3.0 과 같아 같은 reader 가 Major 3 · 4 를 읽고, 3.0 문서는 오프셋 키가
+         *   없어 0 으로 읽힌 뒤 다음 저장에 4.0 으로 쓴다. 3.x 앱은 Major 불일치로 4.0 을 거부한다(기운 crop 을 지금
+         *   산식으로 잘못 그리거나 편집 때 값을 바꾸어 저장하지 않도록).
+         * - **v4.1**: Run 의 선택 키 `formula` — 수식 조각(typst 소스 · 표시 형식 · 저장된 조판 결과 — 블록 표시 형식은 블록 수식 문단에만). 텍스트 Run 은
+         *   키를 쓰지 않아 4.0 과 같은 바이트이고, 4.0 문서는 키가 없어 텍스트 Run 으로 읽힌다. 기본값 있는 필드 추가라
+         *   minor 다 — 같은 Major 의 4.0 reader 는 키를 버리고 수식 자리를 U+FFFC 글자로 그리며, 그 문서를 다시 저장하면
+         *   수식 조각이 사라진다(ADR-0286).
          */
-        val CURRENT: DnoteFormatVersion = DnoteFormatVersion(2, 7)
+        val CURRENT: DnoteFormatVersion = DnoteFormatVersion(4, 1)
 
         /**
          * "Major.Minor" 형식 정규식.

@@ -22,12 +22,12 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * D14 — 툴바 탭 전환이 활성 텍스트 selection 을 실제로 소거하는지, 실
+ * 툴바 탭 전환이 활성 텍스트 selection 을 실제로 소거하는지, 실
  * [PageNavigationGuardHarness] 호스팅 + 실 [EditorViewModel] 오라클로 확인한다.
  *
  * ## G2 — 4탭 순회(왕복 포함)
  *
- * 탭 전환은 어느 탭 사이든(D14 "전 탭·방향 불문") 소거 트리거이므로, 두 탭만 재면 네
+ * 탭 전환은 어느 탭 사이든(전 탭·방향 불문) 소거 트리거이므로, 두 탭만 재면 네
  * `Tab(onClick)` 중 일부만 결선하는 부분 결선이 통과할 수 있다 — 홈에서 출발해 그리기 →
  * 삽입 → 레이아웃 → 홈으로 순회해 4 개 전환 전부를 확인한다("왕복 포함" — 마지막 전환이
  * 출발 지점으로 되돌아온다).

@@ -61,8 +61,8 @@ class TextSelectionHighlightLifecycleGuardTest : BaseTest() {
         val store = PageNavigationGuardHarness.hostEditor(composeTestRule)
         val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
 
-        // 탭 전환 — InsertTab 진입을 selection 성립보다 앞에 둔다(D14 로 이 클릭 자체가
-        //   collapse 를 유발하므로, 이 뒤에서 재는 것을 P17-② 단독 효과로 만든다).
+        // 탭 전환 — InsertTab 진입을 selection 성립보다 앞에 둔다(툴바 탭 전환은 이 클릭 자체가
+        //   collapse 를 유발하므로, 이 뒤에서 재는 것을 InputMode 전환 단독 효과로 만든다).
         composeTestRule.onNodeWithContentDescription("삽입").performClick()
         composeTestRule.waitForIdle()
 

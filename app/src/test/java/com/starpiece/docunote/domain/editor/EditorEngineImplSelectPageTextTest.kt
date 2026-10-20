@@ -8,9 +8,7 @@ import com.starpiece.docunote.domain.editor.fixtures.StubLayoutEngine
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.model.CaretPosition
 import com.starpiece.docunote.domain.layout.model.CursorAffinity
-import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
-import com.starpiece.docunote.domain.layout.model.SelectionFragment
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -21,9 +19,8 @@ import org.junit.Test
 
 /**
  * 단위 테스트 — [EditorEngineImpl] 의 [EditorCommand.SelectPageText] 본문 + 활성 술어
- * [EditorEngineImpl.canSelectPageText] (editor Spec §24.8), 그리고 그 둘과
- * [EditorCommand.DeletePage] 가 공유하는 대상 해상 [EditorEngineImpl.resolveDisplayPageId]
- * (editor Spec §24.8, 참고: editor Spec §8.7.1). A-1~A-6 은 선택이 텍스트를 걸친 시각
+ * [EditorEngineImpl.canSelectPageText] (editor Spec §24.8), 그리고 그 둘이 쓰는 대상 해상
+ * `SelectionEditing.resolveDisplayPageId` (editor Spec §24.8). A-1~A-6 은 선택이 텍스트를 걸친 시각
  * 페이지가 2장 이상일 때 대상이 그 전 구간으로 확장되는 갈래(ADR-0136)를 다룬다.
  *
  * [StubLayoutEngine.stubCaretPosition] 으로 표시 페이지를 지정하고, 호출 인자는
@@ -182,19 +179,7 @@ class EditorEngineImplSelectPageTextTest {
         override fun execute(document: Document, cursor: Cursor, selection: Selection, command: EditorCommand): EditorResult =
             throw NotImplementedError("Not used in this test")
 
-        override fun undo(currentDocument: Document, currentCursor: Cursor, currentSelection: Selection): EditorResult =
-            throw NotImplementedError("Not used in this test")
-
-        override fun redo(currentDocument: Document, currentCursor: Cursor, currentSelection: Selection): EditorResult =
-            throw NotImplementedError("Not used in this test")
-
-        override fun queryCaretScreenPosition(document: Document, cursor: Cursor): CaretPosition? = null
-
-        override fun querySelectionBounds(document: Document, selection: Selection): List<SelectionFragment> = emptyList()
-
-        override fun extractSelectedText(document: Document, selection: Selection): String = ""
-
-        override fun resolveCursorAtPoint(document: Document, pageId: PageId, pointPageLocal: PointEMU): Cursor? = null
+        override fun extractSelectedFragment(document: Document, selection: Selection): com.starpiece.docunote.domain.editor.fragment.FlowFragment? = null
 
         override fun rebindLayoutEngine(layoutEngine: LayoutEngine) = throw NotImplementedError("Not used in this test")
     }
@@ -260,36 +245,8 @@ class EditorEngineImplSelectPageTextTest {
     }
 
     // =================================================================================
-    // ⑧ DeletePage 대상 해상 — SelectPageText 와 같은 anchorPoint(document-order start) 공유
-    // =================================================================================
-
-    /**
-     * [EditorCommand.DeletePage] 의 대상 해상은 [cursor] 단독이 아니라
-     * [EditorEngineImpl.resolveDisplayPageId] 로 [EditorCommand.SelectPageText] 와 같은
-     * anchorPoint(정렬 start)를 공유한다(ADR-0093, 참고: editor Spec §8.7.1). backward
-     * 비-collapsed 선택 + 그 둘 중 어느 쪽도 아닌 별도 cursor 로 DeletePage 를 실행해,
-     * 기록된 질의 인자가 cursor 도 anchor(field) 도 아닌 정렬 start 뿐임을 가른다.
-     */
-    @Test
-    fun `⑧ DeletePage resolves its target via the document-order start point, not the raw cursor`() {
-        val builder = EditorEngineFixtures.twoPermanentPagesDocument("Alpha", "Beta")
-        stubCaretOn(builder.permanentPageIds[0])
-        val startPoint = EditorEngineFixtures.cursorAt(builder, 0, 0)
-        val endPoint = EditorEngineFixtures.cursorAt(builder, 1, 2)
-        // backward selection — anchor(field) 는 정렬 start 보다 뒤(end), focus 가 정렬 start.
-        val selection = Selection(anchor = endPoint, focus = startPoint)
-
-        engine.execute(builder.document, endPoint, selection, EditorCommand.DeletePage)
-
-        assertEquals(
-            listOf(StubLayoutEngine.ParagraphOffsetCall(startPoint.paragraphId, startPoint.charOffset)),
-            stubLayoutEngine.resolveCaretPositionCalls
-        )
-    }
-
-    // =================================================================================
-    // ⑨ ADR-0107 — collapsed 커서의 Upstream affinity 가 SelectPageText·DeletePage 의 표시 페이지
-    // 해상 질의로 그대로 전달된다 (caret 이 보이는 페이지 = 대상 페이지, ADR-0093).
+    // ⑨ ADR-0107 — collapsed 커서의 Upstream affinity 가 SelectPageText 의 표시 페이지 해상
+    // 질의로 그대로 전달된다 (caret 이 보이는 페이지 = 대상 페이지).
     // =================================================================================
 
     @Test
@@ -300,23 +257,6 @@ class EditorEngineImplSelectPageTextTest {
         val selection = Selection.collapsed(cursor)
 
         engine.execute(builder.document, cursor, selection, EditorCommand.SelectPageText)
-
-        assertEquals(
-            listOf(
-                StubLayoutEngine.ParagraphOffsetCall(cursor.paragraphId, cursor.charOffset, CursorAffinity.Upstream)
-            ),
-            stubLayoutEngine.resolveCaretPositionCalls
-        )
-    }
-
-    @Test
-    fun `⑨ DeletePage passes a collapsed cursor's Upstream affinity through to resolveCaretPosition (ADR-0107)`() {
-        val builder = EditorEngineFixtures.singlePagePhraseDocument(listOf("Hello", "World"))
-        stubCaretOn(builder.permanentPageIds.first())
-        val cursor = EditorEngineFixtures.cursorAt(builder, 0, 5).copy(affinity = CursorAffinity.Upstream)
-        val selection = Selection.collapsed(cursor)
-
-        engine.execute(builder.document, cursor, selection, EditorCommand.DeletePage)
 
         assertEquals(
             listOf(

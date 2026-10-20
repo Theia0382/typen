@@ -38,8 +38,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * [LayoutTab] 여백/용지 크기 프리셋 드롭다운 회귀 가드 — G1·G1-b(AC1)·G2(AC1 괄호)·G3(AC2)·
- * G4·G5-a·G5-b(D3 clamp 결선 UI 경유)·G5-c(프리셋 적용 방향 유지 결선)·T4(탭 전환 상태 생존).
+ * [LayoutTab] 여백/용지 크기 프리셋 드롭다운 회귀 가드 — G1·G1-b(여백 "사용자 정의" 선택)·
+ * G2(CUSTOM sticky)·G3(용지 크기 열거)·G4·G5-a·G5-b(clamp 결선 UI 경유)·G5-c(프리셋 적용 방향 유지 결선)·T4(탭 전환 상태 생존).
  *
  * # G1 / G1-b — 여백 "사용자 정의" 선택 (AC1)
  *
@@ -71,7 +71,7 @@ import org.robolectric.annotation.Config
  * 금지 — entry 이름을 손으로 적는다) + 비프리셋 용지 문서의 앵커 표시("사용자 정의")
  * 유지·CUSTOM 항목 존재·폭·높이 mm 필드 표출 동시 성립(G3-3)을 단언한다.
  *
- * # G4 / G5-a / G5-b — clamp 결선의 UI 경유 가드 (D3 (i)(ii)(iii))
+ * # G4 / G5-a / G5-b — clamp 결선의 UI 경유 가드 (경로 (i)(ii)(iii))
  *
  * G4 는 (i) mm 직접 commit 경로다. A5 용지(148 × 210mm) + 명시 CUSTOM 하네스에서 좌측
  * 100mm 를 먼저 commit 하면 본문 20mm 보장 상한 `148mm - 40mm - 20mm = 3,168,000 EMU` 로
@@ -436,7 +436,7 @@ class LayoutTabPresetDropdownTest : BaseTest() {
 
         composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ITEM_PREFIX + "A4").assertExists()
         composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ITEM_PREFIX + "CUSTOM").assertExists(
-            "비프리셋 용지 문서에서도 열거에 CUSTOM 항목이 있어야 한다(D8)"
+            "비프리셋 용지 문서에서도 열거에 CUSTOM 항목이 있어야 한다"
         )
     }
 
@@ -640,6 +640,7 @@ class LayoutTabPresetDropdownTest : BaseTest() {
                     onFormatToggled = { _, _ -> },
                     onFontSizeChanged = {},
                     onAlignmentChanged = {},
+                    onLineSpacingChanged = {},
                     onColorSelected = {},
                     onPenConfigChanged = {},
                     currentPageSettings = settings,
@@ -729,6 +730,7 @@ class LayoutTabPresetDropdownTest : BaseTest() {
                     onFormatToggled = { _, _ -> },
                     onFontSizeChanged = {},
                     onAlignmentChanged = {},
+                    onLineSpacingChanged = {},
                     onColorSelected = {},
                     onPenConfigChanged = {},
                     currentPageSettings = settings,

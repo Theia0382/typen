@@ -65,7 +65,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
-import com.starpiece.docunote.testImageMedia
+import com.starpiece.docunote.testMedia
+import com.starpiece.docunote.testImage
 
 /**
  * [resolveHit] 단위 테스트 — down 시점 [HitTarget] 산출 + select 부작용 0 검증.
@@ -109,13 +110,13 @@ class ResolveHitTest : BaseTest() {
 
     private fun stubResolver(hit: PageLocalHit?) {
         every {
-            resolver.contentPixelToPageLocalEMU(any(), any(), any(), any(), any(), any(), any())
+            resolver.screenPixelToPageLocalEMU(any(), any(), any(), any(), any(), any(), any())
         } returns hit
         // page-agnostic 핸들 grab 경로(resolveSelfHandle)는 owner-page-local unclamped 사상을 쓴다.
         // owner==band(단일 page) 최빈 케이스에서 owner-local 은 page-local 과 ≤1 EMU 동치이므로
         // hit.point 로 스텁한다. page-out 확장 케이스는 개별 테스트에서 이 스텁을 override 한다.
         every {
-            resolver.contentPixelToOwnerPageLocalEMU(
+            resolver.screenPixelToOwnerPageLocalEMU(
                 any(), any(), any(), any(), any(), any(), any(), any()
             )
         } returns hit?.point
@@ -740,6 +741,54 @@ class ResolveHitTest : BaseTest() {
     // TC-D3-SUCCEED / TC-D3-GREEN 이 봉인한다.
 
     // ========================================
+    // 자르기 세션 — 선택 이미지는 라이브 crop rect 로만 잡힌다 (실 LayoutEngineImpl.hitTestOverlay 결합)
+    //
+    // 자르기 세션은 커밋(세션 종료)까지 문서를 바꾸지 않는다 — 커밋된 문서의 이미지는 진입 시점 bounds(crop 없는 이미지면
+    // source rect 전체) 그대로이고, crop 마크로 줄인 crop rect 는 controller 의 라이브 기하에만 있다. 리터럴: 이미지
+    // (0,0)-(4_000_000,3_000_000), crop 마크 BOTTOM_RIGHT 를 (2_000_000,2_000_000) 으로 끌어 crop rect (0,0)-(2_000_000,2_000_000).
+    // 점 (3_500_000,2_500_000) 은 crop rect 밖 · 진입 bounds 안, (1_000_000,1_000_000) 은 crop rect 안이다(핸들 반경 24 px =
+    // 137_160 EMU 밖).
+    // ========================================
+
+    private fun croppingImageSet(scope: kotlinx.coroutines.CoroutineScope): ElementControllerSet {
+        val image = imageAt(0, 0, 4_000_000, 3_000_000, zOrder = 0)
+        val (document, _) = singlePageDocument(listOf(image))
+        documentFlow.value = document
+        val sc = shapeController(scope)
+        val ic = imageController(scope)
+        ic.select(image.id)
+        ic.enterCropMode()
+        ic.beginTransform()
+        ic.crop(HandlePosition.CROP_BOTTOM_RIGHT, PointEMU(4_000_000, 3_000_000), PointEMU(2_000_000, 2_000_000))
+        ic.finishTransform()
+        // 전제 — 라이브 crop rect 는 줄었고 문서는 진입 시점 그대로다.
+        assertEquals(RectEMU(0, 0, 2_000_000, 2_000_000), ic.selectedElement.value!!.bounds)
+        return ElementControllerSet(sc, ic, hitTestOverlay = realHitTestOverlay { documentFlow.value })
+    }
+
+    @Test
+    fun `resolveHit — 자르기 세션의 crop rect 밖 · 진입 bounds 안 down 은 선택 밖`() = runTest {
+        val set = croppingImageSet(backgroundScope)
+        stubResolver(PageLocalHit(documentFlow.value.pages.first().id, PointEMU(3_500_000, 2_500_000)))
+
+        assertEquals(HitTarget.TextWithElementSelected, resolve(set))
+    }
+
+    /** 대조 leg — crop rect 안 down 은 선택 이미지 본체다. */
+    @Test
+    fun `resolveHit — 자르기 세션의 crop rect 안 down 은 선택 이미지 본체`() = runTest {
+        val set = croppingImageSet(backgroundScope)
+        stubResolver(PageLocalHit(documentFlow.value.pages.first().id, PointEMU(1_000_000, 1_000_000)))
+
+        val result = resolve(set)
+
+        assertTrue(result is HitTarget.Element)
+        val element = result as HitTarget.Element
+        assertNull(element.grabbedHandle)
+        assertTrue(element.selected)
+    }
+
+    // ========================================
     // D3 false-green 재앵커링 (실 LayoutEngineImpl.hitTestOverlay + 실 document 결합)
     //
     // 직전 self-hit 테스트들은 hitTestOverlay = { _, _, _ -> shape/null } stub 으로 pageId 를
@@ -898,7 +947,7 @@ class ResolveHitTest : BaseTest() {
     /** owner-page-local 좌표 스텁 override — page-local(null 등)과 독립으로 핸들 좌표를 주입한다. */
     private fun stubOwnerLocal(point: PointEMU?) {
         every {
-            resolver.contentPixelToOwnerPageLocalEMU(
+            resolver.screenPixelToOwnerPageLocalEMU(
                 any(), any(), any(), any(), any(), any(), any(), any()
             )
         } returns point
@@ -1008,10 +1057,10 @@ class ResolveHitTest : BaseTest() {
     }
 
     @Test
-    fun `resolveHit — 저배율(scale 0_4) 회전 중심 tap 은 겹침 최근접 판정으로 ROTATION (D2 = A, 258 K 재현)`() = runTest {
+    fun `resolveHit — 저배율(scale 0_4) 회전 중심 tap 은 겹침 최근접 판정으로 ROTATION (258 K 재현)`() = runTest {
         // ROTATION handle = (centerX, top - 오프셋). scale 0.4 · dpi 160 에서 오프셋 40 dp/0.4 = 571,500
         //   EMU → (500000, -571500). 반경 24 dp/0.4 = 342,900 EMU 안에 다른 핸들이 들지 않으므로
-        //   (TOP_CENTER 거리 571,500 > 342,900) 후보는 ROTATION 하나뿐이지만, D2 = A 최근접 판정(거리
+        //   (TOP_CENTER 거리 571,500 > 342,900) 후보는 ROTATION 하나뿐이지만, 겹침 최근접 판정(거리
         //   0)이 여전히 정확히 ROTATION 을 반환함을 저배율에서도 봉인한다(258 K 재현 — G5 의 3-zoom
         //   불변식과 같은 계약을 단일 leg 로 재확인).
         val image = imageAt(0, 0, 1_000_000, 1_000_000, zOrder = 0)
@@ -1089,7 +1138,7 @@ class ResolveHitTest : BaseTest() {
         assertEquals(HitTarget.Text, resolve(set))
         // 선택 없음 → resolveSelfHandle 즉시 skip(owner-local 사상 미호출) 봉인.
         verify(exactly = 0) {
-            resolver.contentPixelToOwnerPageLocalEMU(
+            resolver.screenPixelToOwnerPageLocalEMU(
                 any(), any(), any(), any(), any(), any(), any(), any()
             )
         }
@@ -1226,11 +1275,11 @@ class ResolveHitTest : BaseTest() {
         )
 
     private fun imageAt(left: Int, top: Int, right: Int, bottom: Int, zOrder: Int): ImageElement =
-        ImageElement(
+        testImage(
             id = ElementId.generate(),
             bounds = RectEMU(left.toLong(), top.toLong(), right.toLong(), bottom.toLong()),
             zOrder = zOrder,
-            media = testImageMedia("media/img-${ElementId.generate().raw}.png"),
+            media = testMedia("media/img-${ElementId.generate().raw}.png"),
             mimeType = "image/png",
             transform = ElementTransform.IDENTITY
         )

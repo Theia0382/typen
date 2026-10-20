@@ -13,8 +13,9 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  *
  * # 원본 크기 ([naturalSize])
  *
- * 이미지 픽셀 크기를 화면 DPI 로 EMU 환산한 원점 사각형이다. 환산은 [CoordinateSystem.pixelToEMU]
- * (Float 곱 뒤 버림) 하나로만 한다 — 호출자는 이 값을 한 번 구해 보관하고 [place] 에 넘긴다.
+ * 이미지 픽셀 크기를 고정 DPI [NATURAL_SIZE_DPI] 로 EMU 환산한 원점 사각형이다 — 기기 화면 밀도 · 표시 크기 설정과
+ * 무관하므로 같은 이미지는 어느 기기에서 넣어도 같은 크기다. 환산은 [CoordinateSystem.pixelToEMU](Float 곱 뒤 버림)
+ * 하나로만 한다 — 호출자는 이 값을 한 번 구해 보관하고 [place] 에 넘긴다.
  *
  * # 삽입 사각형 ([place])
  *
@@ -43,25 +44,31 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
 object ImagePlacement {
 
     /**
-     * 이미지의 원본 크기 — 픽셀 크기를 [dpi] 로 EMU 환산한 원점 사각형 `(0, 0, 폭, 높이)`.
+     * 원본 크기 환산 DPI — 기기 · 표시 크기 설정과 무관한 고정값 96(CSS px 관례, ADR-0269). 화면 · PDF · 썸네일
+     * 래스터 DPI 나 텍스트 측정 정준 DPI 와 값이 같거나 비슷해도 역할이 다른 별개 권위다 — 서로 참조하지 않는다.
      *
-     * 각 축은 [CoordinateSystem.pixelToEMU] 결과이며 최소 1 EMU 다.
+     * 914,400 ÷ 96 = 9,525 EMU/px 로 정수다. 긴 변 상한(2,048 px) 안에서는 곱이 2²⁴ 이하인 픽셀 수(1,761 이하)와 짝수
+     * 픽셀 수의 Float 곱이 정확하고, 그보다 큰 홀수 픽셀 수는 Float 반올림으로 정확한 곱과 1 EMU 다르다(예: 2,047 px →
+     * 19,497,676 EMU). Float 연산이 IEEE 754 단정도라 같은 픽셀 수는 어느 기기에서도 같은 값이다.
+     */
+    const val NATURAL_SIZE_DPI: Float = 96f
+
+    /**
+     * 이미지의 원본 크기 — 픽셀 크기를 [NATURAL_SIZE_DPI] 로 EMU 환산한 원점 사각형 `(0, 0, 폭, 높이)`.
+     *
+     * 각 축은 [CoordinateSystem.pixelToEMU] 결과다 — 픽셀 1 당 9,525 EMU 라 1 px 이상이면 축마다 9,525 EMU 이상이다.
      *
      * @param widthPixels 이미지 픽셀 너비 (1 이상).
      * @param heightPixels 이미지 픽셀 높이 (1 이상).
-     * @param dpi 환산 DPI — [CoordinateSystem.pixelToEMU] 가 받는 범위
-     *   ([com.starpiece.docunote.domain.layout.CoordinateValidator.MIN_DPI] ~
-     *   [com.starpiece.docunote.domain.layout.CoordinateValidator.MAX_DPI]).
      * @return 원점 사각형 (page-local EMU).
-     * @throws IllegalArgumentException 픽셀 크기나 DPI 가 유효하지 않은 경우.
+     * @throws IllegalArgumentException 픽셀 크기가 1 미만인 경우.
      */
-    fun naturalSize(widthPixels: Int, heightPixels: Int, dpi: Float): RectEMU {
+    fun naturalSize(widthPixels: Int, heightPixels: Int): RectEMU {
         require(widthPixels >= 1) { "widthPixels must be >= 1 (got $widthPixels)" }
         require(heightPixels >= 1) { "heightPixels must be >= 1 (got $heightPixels)" }
-        require(dpi > 0f) { "dpi must be > 0 (got $dpi)" }
 
-        val widthEmu = CoordinateSystem.pixelToEMU(widthPixels.toFloat(), dpi).coerceAtLeast(1L)
-        val heightEmu = CoordinateSystem.pixelToEMU(heightPixels.toFloat(), dpi).coerceAtLeast(1L)
+        val widthEmu = CoordinateSystem.pixelToEMU(widthPixels.toFloat(), NATURAL_SIZE_DPI)
+        val heightEmu = CoordinateSystem.pixelToEMU(heightPixels.toFloat(), NATURAL_SIZE_DPI)
         return RectEMU(left = 0L, top = 0L, right = widthEmu, bottom = heightEmu)
     }
 

@@ -65,10 +65,10 @@ import org.robolectric.annotation.Config
  *
  * # SAF / PdfExporter 결선 검증 범위 외
  *
- * 본 테스트는 [EditorAppBar] 의 시그니처 + 메뉴 결선만 검증한다. SAF launcher / PdfExporter
- * 호출 흐름은 [com.starpiece.docunote.presentation.compose.screens.editor.EditorScreenHost]
- * 의 책임 (Robolectric 의 SAF mock 한계로 단위 테스트 범위 밖 — 별도 통합
- * 테스트). Undo/Redo 의 host end-to-end (StateFlow → dispatch → 원복) 도 동일하게
+ * 본 테스트는 [EditorAppBar] 의 시그니처 + 메뉴 결선만 검증한다. PDF 선택기를 띄우는 것은
+ * [com.starpiece.docunote.presentation.compose.screens.editor.EditorScreenHost], 선택기 결과의 PDF 출력은
+ * SAF 결선 컴포넌트([com.starpiece.docunote.presentation.saf.SafDocumentTransfers])의 몫이다 — 그 결선은 이
+ * 테스트의 범위 밖이다. Undo/Redo 의 host end-to-end (StateFlow → dispatch → 원복) 도 동일하게
  * 별도 instrumented/manual 검증 영역이며, 본 테스트는 enabled-gating 바인딩 + 클릭 콜백만
  * 검증한다.
  *
@@ -104,6 +104,8 @@ class EditorAppBarTest : BaseTest() {
                     defaultPageFlowAxis = PageFlowAxis.VERTICAL,
                     onPageFlowAxisSelected = {},
                     onSetPageFlowAxisAsDefault = {},
+                    rotationSnapEnabled = true,
+                    onRotationSnapEnabledChange = {},
                 )
             }
         }
@@ -140,6 +142,8 @@ class EditorAppBarTest : BaseTest() {
                     defaultPageFlowAxis = PageFlowAxis.VERTICAL,
                     onPageFlowAxisSelected = {},
                     onSetPageFlowAxisAsDefault = {},
+                    rotationSnapEnabled = true,
+                    onRotationSnapEnabledChange = {},
                 )
             }
         }
@@ -181,6 +185,8 @@ class EditorAppBarTest : BaseTest() {
                     defaultPageFlowAxis = PageFlowAxis.VERTICAL,
                     onPageFlowAxisSelected = {},
                     onSetPageFlowAxisAsDefault = {},
+                    rotationSnapEnabled = true,
+                    onRotationSnapEnabledChange = {},
                 )
             }
         }
@@ -216,6 +222,8 @@ class EditorAppBarTest : BaseTest() {
                     defaultPageFlowAxis = PageFlowAxis.VERTICAL,
                     onPageFlowAxisSelected = {},
                     onSetPageFlowAxisAsDefault = {},
+                    rotationSnapEnabled = true,
+                    onRotationSnapEnabledChange = {},
                 )
             }
         }
@@ -250,6 +258,8 @@ class EditorAppBarTest : BaseTest() {
                     defaultPageFlowAxis = PageFlowAxis.VERTICAL,
                     onPageFlowAxisSelected = {},
                     onSetPageFlowAxisAsDefault = {},
+                    rotationSnapEnabled = true,
+                    onRotationSnapEnabledChange = {},
                 )
             }
         }
@@ -290,6 +300,8 @@ class EditorAppBarTest : BaseTest() {
                     defaultPageFlowAxis = PageFlowAxis.VERTICAL,
                     onPageFlowAxisSelected = {},
                     onSetPageFlowAxisAsDefault = {},
+                    rotationSnapEnabled = true,
+                    onRotationSnapEnabledChange = {},
                 )
             }
         }
@@ -331,6 +343,8 @@ class EditorAppBarTest : BaseTest() {
                     defaultPageFlowAxis = PageFlowAxis.VERTICAL,
                     onPageFlowAxisSelected = {},
                     onSetPageFlowAxisAsDefault = {},
+                    rotationSnapEnabled = true,
+                    onRotationSnapEnabledChange = {},
                 )
             }
         }
@@ -366,6 +380,8 @@ class EditorAppBarTest : BaseTest() {
                     defaultPageFlowAxis = PageFlowAxis.VERTICAL,
                     onPageFlowAxisSelected = {},
                     onSetPageFlowAxisAsDefault = {},
+                    rotationSnapEnabled = true,
+                    onRotationSnapEnabledChange = {},
                 )
             }
         }
@@ -403,6 +419,8 @@ class EditorAppBarTest : BaseTest() {
                     defaultPageFlowAxis = PageFlowAxis.VERTICAL,
                     onPageFlowAxisSelected = {},
                     onSetPageFlowAxisAsDefault = {},
+                    rotationSnapEnabled = true,
+                    onRotationSnapEnabledChange = {},
                 )
             }
         }
@@ -438,6 +456,8 @@ class EditorAppBarTest : BaseTest() {
                     defaultPageFlowAxis = PageFlowAxis.VERTICAL,
                     onPageFlowAxisSelected = {},
                     onSetPageFlowAxisAsDefault = {},
+                    rotationSnapEnabled = true,
+                    onRotationSnapEnabledChange = {},
                 )
             }
         }
@@ -479,6 +499,8 @@ class EditorAppBarTest : BaseTest() {
                     defaultPageFlowAxis = PageFlowAxis.VERTICAL,
                     onPageFlowAxisSelected = {},
                     onSetPageFlowAxisAsDefault = {},
+                    rotationSnapEnabled = true,
+                    onRotationSnapEnabledChange = {},
                 )
             }
         }
@@ -521,6 +543,8 @@ class EditorAppBarTest : BaseTest() {
                     defaultPageFlowAxis = PageFlowAxis.VERTICAL,
                     onPageFlowAxisSelected = {},
                     onSetPageFlowAxisAsDefault = {},
+                    rotationSnapEnabled = true,
+                    onRotationSnapEnabledChange = {},
                 )
             }
         }
@@ -557,6 +581,8 @@ class EditorAppBarTest : BaseTest() {
                     defaultPageFlowAxis = PageFlowAxis.VERTICAL,
                     onPageFlowAxisSelected = {},
                     onSetPageFlowAxisAsDefault = {},
+                    rotationSnapEnabled = true,
+                    onRotationSnapEnabledChange = {},
                 )
             }
         }
@@ -597,6 +623,8 @@ class EditorAppBarTest : BaseTest() {
                     defaultPageFlowAxis = PageFlowAxis.VERTICAL,
                     onPageFlowAxisSelected = {},
                     onSetPageFlowAxisAsDefault = {},
+                    rotationSnapEnabled = true,
+                    onRotationSnapEnabledChange = {},
                 )
             }
         }
@@ -646,6 +674,8 @@ class EditorAppBarTest : BaseTest() {
                     defaultPageFlowAxis = PageFlowAxis.VERTICAL,
                     onPageFlowAxisSelected = {},
                     onSetPageFlowAxisAsDefault = {},
+                    rotationSnapEnabled = true,
+                    onRotationSnapEnabledChange = {},
                 )
             }
         }
@@ -697,6 +727,8 @@ class EditorAppBarTest : BaseTest() {
                     defaultPageFlowAxis = PageFlowAxis.VERTICAL,
                     onPageFlowAxisSelected = {},
                     onSetPageFlowAxisAsDefault = {},
+                    rotationSnapEnabled = true,
+                    onRotationSnapEnabledChange = {},
                 )
             }
         }
@@ -742,6 +774,8 @@ class EditorAppBarTest : BaseTest() {
                     defaultPageFlowAxis = PageFlowAxis.VERTICAL,
                     onPageFlowAxisSelected = {},
                     onSetPageFlowAxisAsDefault = {},
+                    rotationSnapEnabled = true,
+                    onRotationSnapEnabledChange = {},
                 )
             }
         }
@@ -798,6 +832,8 @@ class EditorAppBarTest : BaseTest() {
                     defaultPageFlowAxis = PageFlowAxis.VERTICAL,
                     onPageFlowAxisSelected = {},
                     onSetPageFlowAxisAsDefault = {},
+                    rotationSnapEnabled = true,
+                    onRotationSnapEnabledChange = {},
                 )
             }
         }

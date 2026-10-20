@@ -1,11 +1,15 @@
 package com.starpiece.docunote.presentation.compose.shape
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -21,7 +25,6 @@ import com.starpiece.docunote.application.viewmodel.LiveShapeState
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.ShapeElement
-import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.PointPx
@@ -37,6 +40,8 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import com.starpiece.docunote.domain.document.body.MemoryBodyStore
+import com.google.common.truth.Truth.assertWithMessage
 
 /**
  * ShapeLayer Compose UI 테스트
@@ -62,19 +67,15 @@ class ShapeLayerTest {
     /**
      * 테스트용 ShapeRendererImpl 생성
      *
-     * Instrumentation 환경의 DPI를 사용하여 ShapeRendererImpl을 생성합니다.
+     * 렌더러는 dpi 를 받지 않는다 — 렌더 dpi 는 ShapeLayer 에 넘기는 매체 컨텍스트([testMediaContext])가 나른다.
      */
-    private fun createTestRenderer(): ShapeRendererImpl {
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val dpi = context.resources.displayMetrics.density * 160f
-        return ShapeRendererImpl(dpi)
-    }
+    private fun createTestRenderer(): ShapeRendererImpl = ShapeRendererImpl()
 
     /** ephemeral-body render 에 전달하는 테스트용 RenderMediaContext(Screen 매체). */
     private fun testMediaContext(): RenderMediaContext {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val dpi = context.resources.displayMetrics.density * 160f
-        return RenderMediaContext(target = RenderTarget.Screen, dpi = dpi)
+        return RenderMediaContext(target = RenderTarget.Screen, dpi = dpi, bodies = MemoryBodyStore())
     }
 
     // ========================================================================
@@ -95,14 +96,13 @@ class ShapeLayerTest {
         composeTestRule.setContent {
             Box(modifier = Modifier.fillMaxSize().testTag("container")) {
                 ShapeLayer(
-                    liveShapeState = null,
+                    liveShapeState = { null },
                     liveShapeOwnerPageOriginContentPx = null,
-                    selectedShapeElement = null,
+                    selectedShapeElement = { null },
                     shapeEphemeralActive = false,
                     ownerPageOriginContentPx = PointPx.ORIGIN,
                     mediaContext = testMediaContext(),
                     shapeRenderer = renderer,
-                    transformState = TransformState.IDENTITY,
                     scaleProvider = { 1f },
                     modifier = Modifier.testTag("shapeLayer")
                 )
@@ -137,14 +137,13 @@ class ShapeLayerTest {
         composeTestRule.setContent {
             Box(modifier = Modifier.fillMaxSize().testTag("container")) {
                 ShapeLayer(
-                    liveShapeState = liveState,
+                    liveShapeState = { liveState },
                     liveShapeOwnerPageOriginContentPx = PointPx.ORIGIN,
-                    selectedShapeElement = null,
+                    selectedShapeElement = { null },
                     shapeEphemeralActive = false,
                     ownerPageOriginContentPx = PointPx.ORIGIN,
                     mediaContext = testMediaContext(),
                     shapeRenderer = renderer,
-                    transformState = TransformState.IDENTITY,
                     scaleProvider = { 1f },
                     modifier = Modifier.testTag("shapeLayer")
                 )
@@ -177,14 +176,13 @@ class ShapeLayerTest {
         composeTestRule.setContent {
             Box(modifier = Modifier.fillMaxSize().testTag("container")) {
                 ShapeLayer(
-                    liveShapeState = null,
+                    liveShapeState = { null },
                     liveShapeOwnerPageOriginContentPx = null,
-                    selectedShapeElement = selectedShape,
+                    selectedShapeElement = { selectedShape },
                     shapeEphemeralActive = false,
                     ownerPageOriginContentPx = PointPx.ORIGIN,
                     mediaContext = testMediaContext(),
                     shapeRenderer = renderer,
-                    transformState = TransformState.IDENTITY,
                     scaleProvider = { 1f },
                     modifier = Modifier.testTag("shapeLayer")
                 )
@@ -226,63 +224,13 @@ class ShapeLayerTest {
         composeTestRule.setContent {
             Box(modifier = Modifier.fillMaxSize().testTag("container")) {
                 ShapeLayer(
-                    liveShapeState = liveState,
+                    liveShapeState = { liveState },
                     liveShapeOwnerPageOriginContentPx = PointPx.ORIGIN,
-                    selectedShapeElement = selectedShape,
+                    selectedShapeElement = { selectedShape },
                     shapeEphemeralActive = false,
                     ownerPageOriginContentPx = PointPx.ORIGIN,
                     mediaContext = testMediaContext(),
                     shapeRenderer = renderer,
-                    transformState = TransformState.IDENTITY,
-                    scaleProvider = { 1f },
-                    modifier = Modifier.testTag("shapeLayer")
-                )
-            }
-        }
-
-        composeTestRule.onNodeWithTag("container").assertIsDisplayed()
-    }
-
-    // ========================================================================
-    // Test 5: TransformState 적용
-    // ========================================================================
-
-    /**
-     * TransformState (zoom/pan)가 적용된 상태에서 크래시 없이 렌더링
-     *
-     * Given: 2배 줌 + 오프셋이 적용된 TransformState
-     * When: ShapeLayer에 전달하여 렌더링
-     * Then: 크래시 없이 Composable이 표시됨
-     */
-    @Test
-    fun shapeLayer_withTransformState_rendersWithoutCrash() {
-        val renderer = createTestRenderer()
-
-        val liveState = LiveShapeState(
-            shapeType = ShapeType.LINE,
-            start = PointEMU(100000, 100000),
-            end = PointEMU(500000, 500000),
-            style = ShapeStyle.DEFAULT,
-            ownerPageId = PageId.generate()
-        )
-
-        val transformState = TransformState(
-            scale = 2.0f,
-            offsetX = 50f,
-            offsetY = 30f
-        )
-
-        composeTestRule.setContent {
-            Box(modifier = Modifier.fillMaxSize().testTag("container")) {
-                ShapeLayer(
-                    liveShapeState = liveState,
-                    liveShapeOwnerPageOriginContentPx = PointPx.ORIGIN,
-                    selectedShapeElement = null,
-                    shapeEphemeralActive = false,
-                    ownerPageOriginContentPx = PointPx.ORIGIN,
-                    mediaContext = testMediaContext(),
-                    shapeRenderer = renderer,
-                    transformState = transformState,
                     scaleProvider = { 1f },
                     modifier = Modifier.testTag("shapeLayer")
                 )
@@ -300,38 +248,48 @@ class ShapeLayerTest {
      * 6가지 ShapeType 각각에 대한 liveShape 프리뷰가 크래시 없이 렌더링
      *
      * Given: 각 ShapeType의 LiveShapeState
-     * When: ShapeLayer에 순차적으로 전달
-     * Then: 모든 타입에서 크래시 없이 표시됨
+     * When: ShapeLayer에 순차적으로 전달 — 한 composition 에서 도형 종류 상태를 바꿔 다시 그린다(테스트 규칙은 한 테스트에서
+     *   setContent 를 한 번만 허용한다)
+     * Then: 모든 타입에서 크래시 없이 표시되고 그려짐 — 컨테이너 태그가 종류를 담으므로 태그 단언은 그 종류로 다시
+     *   구성(recompose)됐음을 확인하고, 종류마다 captureToImage(draw 를 강제한다 — 테스트의 idle 은 draw 를 기다리지
+     *   않는다)로 캡처한 화면에 본체 선(검정) 픽셀이 있음을 단언해 그 종류의 프리뷰가 실제로 그려졌음을 확인한다
+     *   (기본 스타일의 선은 검정이고 6 종 모두 선을 그린다)
      */
     @Test
     fun shapeLayer_allShapeTypes_renderWithoutCrash() {
         val renderer = createTestRenderer()
+        val current = mutableStateOf(ShapeType.entries.first())
 
-        for (type in ShapeType.entries) {
-            composeTestRule.setContent {
-                Box(modifier = Modifier.fillMaxSize().testTag("container_${type.name}")) {
-                    ShapeLayer(
-                        liveShapeState = LiveShapeState(
+        composeTestRule.setContent {
+            val type = current.value
+            MeasurementSurface("container_${type.name}") {
+                ShapeLayer(
+                    liveShapeState = {
+                        LiveShapeState(
                             shapeType = type,
                             start = PointEMU(100000, 100000),
                             end = PointEMU(400000, 400000),
                             style = ShapeStyle.DEFAULT,
                             ownerPageId = PageId.generate()
-                        ),
-                        liveShapeOwnerPageOriginContentPx = PointPx.ORIGIN,
-                        selectedShapeElement = null,
-                        shapeEphemeralActive = false,
-                        ownerPageOriginContentPx = PointPx.ORIGIN,
-                        mediaContext = testMediaContext(),
-                        shapeRenderer = renderer,
-                        transformState = TransformState.IDENTITY,
-                        scaleProvider = { 1f },
-                        modifier = Modifier.testTag("shapeLayer_${type.name}")
-                    )
-                }
+                        )
+                    },
+                    liveShapeOwnerPageOriginContentPx = PointPx.ORIGIN,
+                    selectedShapeElement = { null },
+                    shapeEphemeralActive = false,
+                    ownerPageOriginContentPx = PointPx.ORIGIN,
+                    mediaContext = testMediaContext(),
+                    shapeRenderer = renderer,
+                    scaleProvider = { 1f },
+                    modifier = Modifier.testTag("shapeLayer_${type.name}")
+                )
             }
+        }
 
+        for (type in ShapeType.entries) {
+            composeTestRule.runOnIdle { current.value = type }
             composeTestRule.onNodeWithTag("container_${type.name}").assertIsDisplayed()
+            assertWithMessage("${type.name} 프리뷰를 그린 화면에 본체 선 픽셀이 없다")
+                .that(bodyPixelBounds("container_${type.name}")).isNotNull()
         }
     }
 
@@ -358,14 +316,13 @@ class ShapeLayerTest {
         composeTestRule.setContent {
             Box(modifier = Modifier.fillMaxSize().testTag("container")) {
                 ShapeLayer(
-                    liveShapeState = null,
+                    liveShapeState = { null },
                     liveShapeOwnerPageOriginContentPx = null,
-                    selectedShapeElement = lineShape,
+                    selectedShapeElement = { lineShape },
                     shapeEphemeralActive = false,
                     ownerPageOriginContentPx = PointPx.ORIGIN,
                     mediaContext = testMediaContext(),
                     shapeRenderer = renderer,
-                    transformState = TransformState.IDENTITY,
                     scaleProvider = { 1f },
                     modifier = Modifier.testTag("shapeLayer")
                 )
@@ -393,19 +350,19 @@ class ShapeLayerTest {
     // 그려지지만 본체는 캐시된 Path 를 따르므로, 본체 검정 bbox 가 신 geometry 의 extent 를 추종하는지
     // 가 곧 캐시가 geometry 변화를 cache miss 로 흡수해 fresh Path 를 재생성하는지의 직접 측정이다.
     //
-    // 좌표계: dpi 를 디바이스 무관 320f 로 고정(renderer + RenderMediaContext 동일)하고 TransformState
-    // 와 ShapeElement.transform 을 IDENTITY 로 두어, EMU (0,0) 기준 도형이 픽셀 (0,0) 에서 시작한다.
+    // 좌표계: 매체 컨텍스트의 dpi 를 디바이스 무관 320f 로 고정하고([fixedMediaContext] — 레이어는 content
+    // 좌표로 그린다) ShapeElement.transform 을 IDENTITY 로 두어, EMU (0,0) 기준 도형이 픽셀 (0,0) 에서 시작한다.
     // 기대 extent 는 독립 리터럴(EMU / 914_400 * 320)로 직접 산출한다.
 
     /** 디바이스 무관 고정 dpi — 본체 픽셀 extent 의 독립 리터럴 기대값 산출용. */
     private val fixedDpi = 320f
 
-    /** [fixedDpi] 고정 renderer (committed·ephemeral 공유 단일 인스턴스 모사). */
-    private fun fixedRenderer(): ShapeRendererImpl = ShapeRendererImpl(dpi = fixedDpi)
+    /** committed·ephemeral 이 공유하는 단일 renderer 인스턴스 모사 — dpi 고정은 [fixedMediaContext] 가 한다. */
+    private fun fixedRenderer(): ShapeRendererImpl = ShapeRendererImpl()
 
     /** [fixedDpi] 고정 Screen 매체 컨텍스트. */
     private fun fixedMediaContext(): RenderMediaContext =
-        RenderMediaContext(target = RenderTarget.Screen, dpi = fixedDpi)
+        RenderMediaContext(target = RenderTarget.Screen, dpi = fixedDpi, bodies = MemoryBodyStore())
 
     /**
      * 좌상단 (0,0) ~ (sizeEmu,sizeEmu) 정사각 RECTANGLE [ShapeElement].
@@ -430,7 +387,7 @@ class ShapeLayerTest {
     private fun emuToPixelExpected(emu: Long): Float = emu.toFloat() / 914_400f * fixedDpi
 
     /**
-     * [container] testTag 노드를 captureToImage 로 캡처해, 본체(검정 near-black) 픽셀의
+     * [tag] testTag 노드(기본 `container`)를 captureToImage 로 캡처해, 본체(검정 near-black) 픽셀의
      * bounding box 폭/높이를 반환한다. 본체 픽셀이 없으면 null.
      *
      * near-black 판정: R/G/B 가 모두 낮은 픽셀(파랑/흰색 핸들 제외). 안티에일리어싱 경계의
@@ -447,9 +404,11 @@ class ShapeLayerTest {
      *   안티에일리어싱 회색 오염을 줄이기 위해 테두리를 얇게 유지한다).
      * - 캡처 surface 는 fillMaxSize container 라 측정 가능 영역이 surface 폭에 의존한다. 호출부가 기대
      *   extent + 여유 이상의 폭을 사전 확인한 뒤 bbox 를 측정한다(타깃 10인치 landscape tablet 에서 여유).
+     * - container 는 불투명 흰 바탕([MeasurementSurface])이어야 한다. 투명이면 그 뒤의 바탕 · 창 배경이 함께
+     *   캡처되어, 어두운 바탕(다크 모드 창 배경 등)이 본체로 세어지고 bbox 가 캡처 전체가 된다.
      */
-    private fun bodyPixelBounds(): Pair<Int, Int>? {
-        val image = composeTestRule.onNodeWithTag("container").captureToImage()
+    private fun bodyPixelBounds(tag: String = "container"): Pair<Int, Int>? {
+        val image = composeTestRule.onNodeWithTag(tag).captureToImage()
         val pixelMap = image.toPixelMap()
         var minX = Int.MAX_VALUE
         var minY = Int.MAX_VALUE
@@ -518,16 +477,15 @@ class ShapeLayerTest {
         val selected = mutableStateOf(squareAt(id, 457_200L))
         composeTestRule.setContent {
             CompositionLocalProvider(LocalDensity provides Density(2f)) {
-                Box(modifier = Modifier.fillMaxSize().testTag("container")) {
+                MeasurementSurface("container") {
                     ShapeLayer(
-                        liveShapeState = null,
+                        liveShapeState = { null },
                         liveShapeOwnerPageOriginContentPx = null,
-                        selectedShapeElement = selected.value,
+                        selectedShapeElement = { selected.value },
                         shapeEphemeralActive = true,
                         ownerPageOriginContentPx = PointPx.ORIGIN,
                         mediaContext = media,
                         shapeRenderer = renderer,
-                        transformState = TransformState.IDENTITY,
                         scaleProvider = { 1f },
                         modifier = Modifier.testTag("shapeLayer")
                     )
@@ -581,16 +539,15 @@ class ShapeLayerTest {
         val selected = mutableStateOf(squareAt(id, 914_400L))
         composeTestRule.setContent {
             CompositionLocalProvider(LocalDensity provides Density(2f)) {
-                Box(modifier = Modifier.fillMaxSize().testTag("container")) {
+                MeasurementSurface("container") {
                     ShapeLayer(
-                        liveShapeState = null,
+                        liveShapeState = { null },
                         liveShapeOwnerPageOriginContentPx = null,
-                        selectedShapeElement = selected.value,
+                        selectedShapeElement = { selected.value },
                         shapeEphemeralActive = true,
                         ownerPageOriginContentPx = PointPx.ORIGIN,
                         mediaContext = media,
                         shapeRenderer = renderer,
-                        transformState = TransformState.IDENTITY,
                         scaleProvider = { 1f },
                         modifier = Modifier.testTag("shapeLayer")
                     )
@@ -626,4 +583,58 @@ class ShapeLayerTest {
             assertThat(b.first).isLessThan(400)
         }
     }
+
+    // ========================================================================
+    // Test 10: 측정 바탕 비계수
+    // ========================================================================
+
+    /**
+     * 픽셀 측정 화면의 바탕이 본체로 세어지지 않는다.
+     *
+     * Given: [MeasurementSurface](어두운 바탕 위 불투명 흰 container) 안의 빈 ShapeLayer(도형 없음)
+     * When: container 를 캡처해 [bodyPixelBounds] 로 본체 픽셀을 센다
+     * Then: 본체 픽셀이 없다(null) — 흰 container 가 바탕을 가리므로 어두운 바탕이 세어지지 않는다.
+     *   흰 container 가 투명해지면 바탕 전체가 본체로 세어져 non-null 이 되므로, 기기 테마와 무관하게 실패한다
+     */
+    @Test
+    fun shapeLayer_measurementSurface_backdropIsNotCountedAsBody() {
+        val renderer = createTestRenderer()
+
+        composeTestRule.setContent {
+            MeasurementSurface("container") {
+                ShapeLayer(
+                    liveShapeState = { null },
+                    liveShapeOwnerPageOriginContentPx = null,
+                    selectedShapeElement = { null },
+                    shapeEphemeralActive = false,
+                    ownerPageOriginContentPx = PointPx.ORIGIN,
+                    mediaContext = testMediaContext(),
+                    shapeRenderer = renderer,
+                    scaleProvider = { 1f },
+                    modifier = Modifier.testTag("shapeLayer")
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        assertThat(bodyPixelBounds()).isNull()
+    }
+
+    /**
+     * 픽셀 측정 화면 — 어두운 바탕 위에 불투명 흰 container([tag])를 둔다. [bodyPixelBounds] 는 container
+     * 노드 영역만 캡처하므로 흰 바탕 위의 검정 본체만 센다. 바탕을 본체 판정 임계(0.35) 아래의 불투명 색으로
+     * 일부러 깔아, container 가 투명해지면 기기 테마와 무관하게 바탕이 본체로 세어져 측정이 실패하게 한다.
+     */
+    @Composable
+    private fun MeasurementSurface(tag: String, content: @Composable BoxScope.() -> Unit) {
+        Box(Modifier.fillMaxSize().background(MEASUREMENT_BACKDROP)) {
+            Box(Modifier.fillMaxSize().background(Color.White).testTag(tag), content = content)
+        }
+    }
 }
+
+/**
+ * 측정 바탕 — 채널값 약 0.07(본체 판정 임계 0.35 미만, 불투명). 다크 모드 창 배경(DayNight 테마 night 판의
+ * `colorBackground`)과 같은 값이다.
+ */
+private val MEASUREMENT_BACKDROP = Color(0xFF121212)

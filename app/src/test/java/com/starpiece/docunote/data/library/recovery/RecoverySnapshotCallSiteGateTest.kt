@@ -8,11 +8,11 @@ import java.io.File
 
 /**
  * DOCUNOTE-249 T-AC4-1 — 무검증 직렬화 표면(I-1)의 실호출 지점을 허용 집합으로 고정하는
- * 구조 게이트 (Planning §4.1.1 오라클 명세를 그대로 따른다).
+ * 구조 게이트 (판정 규칙은 아래 "오라클 명세" 절).
  *
  * # 왜 개수 오라클이 아니라 구조 게이트인가
  *
- * `DnoteDocumentSerializer.serialize` / `deserializeForRecovery` 는 각각 도메인 검증
+ * `DnoteDocumentSerializer.serialize` / `openForRecovery` 는 각각 도메인 검증
  * ([com.starpiece.docunote.domain.document.validation.DocumentValidator.validate]) 을 거치지
  * 않는다 — [com.starpiece.docunote.data.repository.LocalDocumentRepository] (validate 선행
  * 게이트 뒤) 와 [com.starpiece.docunote.data.library.SidecarRecoverySnapshotStore] (복구 사슬
@@ -45,19 +45,17 @@ import java.io.File
  *    않도록 `fun ` 은 부정 lookbehind 로 명시 제외). `\s*`가 개행도 포함하므로(전체 파일
  *    텍스트에 매치) 줄바꿈된 호출(`serializer\n    .serialize(...)`)도 놓치지 않는다. 부정
  *    lookbehind 는 더 긴 식별자의 일부로 우연히 걸리는 것을 막는다.
- *    **Planning §4.1.1(3) 이 규정한 것은 식별자 수신자 앵커뿐이다 — 체이닝·무점 두 형태는
- *    Stage 검증(A2-3/A3-3, 수신자 누수창 지적)을 반영해 구현이 명세보다 넓힌 지점이다.**
  * 4. **판정은 저장소 상대 경로 등호**: 허용 집합을 파일명(basename)이 아니라 저장소 상대
  *    경로로 고정한다 — basename 판정은 다른 위치에 같은 이름의 새 파일이 생기면 그 파일의
  *    무검증 실호출이 자동 면제되는 구멍을 연다. 위반 시 실패 메시지에 `경로:라인:본문` 전량을
  *    출력한다.
- * 5. `deserializeForRecovery` 축은 동일 규율로 허용 집합만 다르다
+ * 5. `openForRecovery` 축은 동일 규율로 허용 집합만 다르다
  *    ([com.starpiece.docunote.data.library.SidecarRecoverySnapshotStore] 1곳).
  *
  * # false-RED 차단 (자기검사)
  *
  * 패턴이 선언부(`fun serialize(document: Document, output: OutputStream)`), kotlinx
- * override(`override fun serialize(encoder: Encoder, ...)`), 그리고 `deserialize(` 호출을
+ * override(`override fun serialize(encoder: Encoder, ...)`), 그리고 표준 열기 `open(` 호출을
  * 매치하지 않음을 별도 테스트로 고정한다 — 그러지 않으면 이 게이트 자신이 정당한 코드를
  * 위반으로 오판(false-RED)해 denylist 로 수습하려는 압력을 만든다.
  */
@@ -95,31 +93,31 @@ class RecoverySnapshotCallSiteGateTest {
     }
 
     @Test
-    fun `deserializeForRecovery 실호출은 허용 집합 밖 0건이다`() {
-        val violations = findCallSites(mainKotlinFiles, DESERIALIZE_FOR_RECOVERY_CALL_PATTERN)
-            .filterNot { it.relativePath in DESERIALIZE_FOR_RECOVERY_ALLOWED_PATHS }
+    fun `openForRecovery 실호출은 허용 집합 밖 0건이다`() {
+        val violations = findCallSites(mainKotlinFiles, OPEN_FOR_RECOVERY_CALL_PATTERN)
+            .filterNot { it.relativePath in OPEN_FOR_RECOVERY_ALLOWED_PATHS }
 
         assertWithMessage(
-            "허용 집합($DESERIALIZE_FOR_RECOVERY_ALLOWED_PATHS) 밖에서 검증 우회 read" +
-                " (deserializeForRecovery) 실호출이 발견됐다 (I-1 위반) — 위반 목록:\n" +
+            "허용 집합($OPEN_FOR_RECOVERY_ALLOWED_PATHS) 밖에서 검증 우회 read" +
+                " (openForRecovery) 실호출이 발견됐다 (I-1 위반) — 위반 목록:\n" +
                 violations.joinToString("\n") { it.describe() }
         ).that(violations).isEmpty()
     }
 
     /**
-     * 패턴 자체가 선언부·override·deserialize 호출을 매치하지 않고, 식별자·체이닝·무점(無點)
+     * 패턴 자체가 선언부·override·표준 열기 호출을 매치하지 않고, 식별자·체이닝·무점(無點)
      * 세 수신자 형태 + 줄바꿈 호출은 매치함을 고정한다(false-RED 차단 + 수신자 누수창 회귀 가드
      * — A2-3/A3-3).
      */
     @Test
-    fun `패턴은 선언부·override·deserialize 호출을 매치하지 않고 식별자·체이닝·무점·줄바꿈 호출은 매치한다`() {
+    fun `패턴은 선언부·override·표준 열기 호출을 매치하지 않고 식별자·체이닝·무점·줄바꿈 호출은 매치한다`() {
         assertThat(
-            SERIALIZE_CALL_PATTERN.containsMatchIn("fun serialize(document: Document, output: OutputStream)")
+            SERIALIZE_CALL_PATTERN.containsMatchIn("fun serialize(document: Document, origins: BodyOrigins, output: OutputStream)")
         ).isFalse()
         assertThat(
             SERIALIZE_CALL_PATTERN.containsMatchIn("override fun serialize(encoder: Encoder, value: String) {")
         ).isFalse()
-        assertThat(SERIALIZE_CALL_PATTERN.containsMatchIn("serializer.deserialize(input)")).isFalse()
+        assertThat(SERIALIZE_CALL_PATTERN.containsMatchIn("serializer.open(file, mode)")).isFalse()
         // 리터럴 수신자 고정이 아니므로 임의 식별자 수신자를 모두 매치한다.
         assertThat(SERIALIZE_CALL_PATTERN.containsMatchIn("mySerializer.serialize(document, output)")).isTrue()
         assertThat(SERIALIZE_CALL_PATTERN.containsMatchIn("dnoteSerializer.serialize(document, output)")).isTrue()
@@ -138,22 +136,22 @@ class RecoverySnapshotCallSiteGateTest {
         ).isTrue()
 
         assertThat(
-            DESERIALIZE_FOR_RECOVERY_CALL_PATTERN.containsMatchIn(
-                "fun deserializeForRecovery(input: InputStream): Document"
+            OPEN_FOR_RECOVERY_CALL_PATTERN.containsMatchIn(
+                "fun openForRecovery(file: File): OpenedDocument"
             )
         ).isFalse()
-        assertThat(DESERIALIZE_FOR_RECOVERY_CALL_PATTERN.containsMatchIn("serializer.deserialize(input)")).isFalse()
+        assertThat(OPEN_FOR_RECOVERY_CALL_PATTERN.containsMatchIn("serializer.open(file, mode)")).isFalse()
         assertThat(
-            DESERIALIZE_FOR_RECOVERY_CALL_PATTERN.containsMatchIn("serializer.deserializeForRecovery(input)")
+            OPEN_FOR_RECOVERY_CALL_PATTERN.containsMatchIn("serializer.openForRecovery(file)")
         ).isTrue()
         assertThat(
-            DESERIALIZE_FOR_RECOVERY_CALL_PATTERN.containsMatchIn(
-                "factory.create().deserializeForRecovery(input)"
+            OPEN_FOR_RECOVERY_CALL_PATTERN.containsMatchIn(
+                "factory.create().openForRecovery(file)"
             )
         ).isTrue()
         assertThat(
-            DESERIALIZE_FOR_RECOVERY_CALL_PATTERN.containsMatchIn(
-                "with(serializer) { deserializeForRecovery(input) }"
+            OPEN_FOR_RECOVERY_CALL_PATTERN.containsMatchIn(
+                "with(serializer) { openForRecovery(file) }"
             )
         ).isTrue()
     }
@@ -167,9 +165,9 @@ class RecoverySnapshotCallSiteGateTest {
         val serializeHitPaths = findCallSites(mainKotlinFiles, SERIALIZE_CALL_PATTERN).map { it.relativePath }.toSet()
         assertThat(serializeHitPaths).isEqualTo(SERIALIZE_ALLOWED_PATHS)
 
-        val deserializeForRecoveryHitPaths =
-            findCallSites(mainKotlinFiles, DESERIALIZE_FOR_RECOVERY_CALL_PATTERN).map { it.relativePath }.toSet()
-        assertThat(deserializeForRecoveryHitPaths).isEqualTo(DESERIALIZE_FOR_RECOVERY_ALLOWED_PATHS)
+        val openForRecoveryHitPaths =
+            findCallSites(mainKotlinFiles, OPEN_FOR_RECOVERY_CALL_PATTERN).map { it.relativePath }.toSet()
+        assertThat(openForRecoveryHitPaths).isEqualTo(OPEN_FOR_RECOVERY_ALLOWED_PATHS)
     }
 
     private data class CallSite(val relativePath: String, val line: Int, val text: String) {
@@ -263,15 +261,15 @@ class RecoverySnapshotCallSiteGateTest {
 
         private val SERIALIZE_CALL_PATTERN = Regex(RECEIVER_PREFIX_OPTIONAL + """serialize\(""")
 
-        private val DESERIALIZE_FOR_RECOVERY_CALL_PATTERN =
-            Regex(RECEIVER_PREFIX_OPTIONAL + """deserializeForRecovery\(""")
+        private val OPEN_FOR_RECOVERY_CALL_PATTERN =
+            Regex(RECEIVER_PREFIX_OPTIONAL + """openForRecovery\(""")
 
         private val SERIALIZE_ALLOWED_PATHS = setOf(
             "app/src/main/java/com/starpiece/docunote/data/repository/LocalDocumentRepository.kt",
             "app/src/main/java/com/starpiece/docunote/data/library/SidecarRecoverySnapshotStore.kt",
         )
 
-        private val DESERIALIZE_FOR_RECOVERY_ALLOWED_PATHS = setOf(
+        private val OPEN_FOR_RECOVERY_ALLOWED_PATHS = setOf(
             "app/src/main/java/com/starpiece/docunote/data/library/SidecarRecoverySnapshotStore.kt",
         )
     }

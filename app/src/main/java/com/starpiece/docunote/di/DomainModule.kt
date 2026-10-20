@@ -31,12 +31,13 @@ val domainModule = module {
  /**
  * Logger (Singleton)
  *
- * Domain Layer의 Logger 인터페이스를 Presentation Layer의 AndroidLogger로 구현합니다.
+ * Domain Layer의 Logger 인터페이스를 Presentation Layer의 AndroidLogger 객체로 구현합니다.
  * Clean Architecture DIP (Dependency Inversion Principle) 준수:
  * - Domain Layer는 Logger 인터페이스에 의존
  * - Presentation Layer에서 AndroidLogger 구현 제공
  *
- * 상태가 없으므로 Singleton으로 공유합니다.
+ * AndroidLogger 는 앱의 로그 출력 지점인 단일 객체라 그대로 넘깁니다 — presentation 이 직접 부르는
+ * 객체와 같은 인스턴스입니다.
  */
- single<Logger> { AndroidLogger() }
+ single<Logger> { AndroidLogger }
 }

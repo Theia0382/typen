@@ -6,6 +6,7 @@ import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
 import kotlinx.serialization.json.Json
 import org.koin.core.context.stopKoin
 import java.io.File
+import com.starpiece.docunote.TestImageLodEncoder
 
 /**
  * [SidecarRecoverySnapshotStore] 단위 테스트([SidecarRecoverySnapshotStoreTest])와 격리
@@ -42,7 +43,7 @@ internal class RecoverySidecarTestFixture {
 
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         fileManager = LocalFileManager(context)
-        serializer = DnoteDocumentSerializer()
+        serializer = DnoteDocumentSerializer(TestImageLodEncoder)
         json = Json {
             prettyPrint = false
             ignoreUnknownKeys = true

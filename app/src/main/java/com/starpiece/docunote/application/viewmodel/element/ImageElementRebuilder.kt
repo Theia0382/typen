@@ -10,7 +10,8 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
 /**
  * [ImageElement] 변환 산술 전략 — bounds 기반.
  *
- * 이동/회전은 [ElementTransform.combine] 으로 transform 을 결합하고(bounds 불변), 크기 조절은
+ * 이동은 [ImageElement.translated] 로 transform offset 을 옮기고 회전은 transform 의 회전 값을 지정하며(둘 다 bounds
+ * 불변), 크기 조절은
  * 잡은 핸들 정점을 이동시켜 **bounds 모서리를 재산출**하고(반대편 정점 고정), `transform.scale` 은
  * identity 로 유지합니다(bounds 가 크기 SSoT). 변 중점 핸들은 해당 1축만 자유(직교 축 불변)라
  * 종횡비를 강제하지 않고, 꼭짓점 핸들은 드래그 성장량을 대각선에 투영한 균일 스케일로 원본 bounds
@@ -22,7 +23,7 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  *
  * # 보존 계약
  *
- * 각 rebuild 메서드는 transform 산술 외 inline 필드(media / mimeType / style) 를 전부
+ * 각 rebuild 메서드는 transform 산술 외 inline 필드(body / mimeType / lod / style) 를 전부
  * 보존합니다 — [ImageElement] 는 plain class 라 명시 재생성 시 필드를 누락해도 컴파일이
  * 통과하므로(기본값으로 silent reset), 보존은 단위 테스트가 회귀 방어선입니다.
  *
@@ -66,31 +67,34 @@ class ImageElementRebuilder : ElementRebuilder<ImageElement> {
             id = grabSnapshot.id,
             bounds = newBounds,
             zOrder = grabSnapshot.zOrder,
-            media = grabSnapshot.media,
+            body = grabSnapshot.body,
             mimeType = grabSnapshot.mimeType,
+            lod = grabSnapshot.lod,
             transform = identityScaleTransform,
             style = grabSnapshot.style
         )
     }
 
-    override fun rebuildRotated(element: ImageElement, angleDelta: Float): ImageElement {
-        val rotateTransform = ElementTransform(rotation = angleDelta)
-        val combined = element.transform.combine(rotateTransform)
-        return ImageElement(
-            id = element.id,
-            bounds = element.bounds,
-            zOrder = element.zOrder,
-            media = element.media,
-            mimeType = element.mimeType,
-            transform = combined,
-            style = element.style
-        )
-    }
+    override fun rebuildRotated(element: ImageElement, rotationDegrees: Float): ImageElement = ImageElement(
+        id = element.id,
+        bounds = element.bounds,
+        zOrder = element.zOrder,
+        body = element.body,
+        mimeType = element.mimeType,
+        lod = element.lod,
+        transform = element.transform.copy(rotation = rotationDegrees),
+        style = element.style
+    )
+
+    override fun transform(element: ImageElement): ElementTransform = element.transform
+
+    /** 이미지는 회전이 곧 화면상 기울기다 — 고유 축 0. */
+    override fun baseAxisDegrees(element: ImageElement): Double = 0.0
 
     override fun rotationCenter(element: ImageElement): PointEMU {
-        // 가시(applied) 중심 = 가시 crop-window 중심(bounds.center) + transform.offset.
-        // crop 이미지의 회전 pivot 을 가시 crop-window 중심(bounds.center)으로 통일해 편집 프리뷰·
-        // committed 본체·핸들 렌더·hit 와 정합시킨다(무-crop 이면 bounds 가 곧 full frame 이라 동일).
+        // 가시(applied) 중심 = crop rect 중심(bounds.center) + transform.offset.
+        // crop 이미지의 회전 pivot 을 crop rect 중심(bounds.center)으로 통일해 편집 프리뷰·
+        // committed 본체·핸들 렌더·hit 와 정합시킨다(무-crop 이면 crop rect 가 곧 source rect 라 동일).
         // ElementTransform.apply 순서가 Scale -> Rotate(pivot=bounds 중심) -> Translate(offset) 이므로,
         // 회전 핸들이 실제로 그려지는 가시 중심은 bounds 중심에 offset 을 더한 좌표다. scale 은 중심을
         // 불변으로 두므로 offset 만 가산하면 충분하며, offset 을 누락하면 한 번이라도 이동된
@@ -102,11 +106,11 @@ class ImageElementRebuilder : ElementRebuilder<ImageElement> {
     }
 
     override fun inverseTransformPoint(element: ImageElement, point: PointEMU): PointEMU {
-        // hit 역변환 pivot 을 가시 crop-window 중심(bounds.center)으로 통일한다 — 편집 프리뷰·committed
+        // hit 역변환 pivot 을 crop rect 중심(bounds.center)으로 통일한다 — 편집 프리뷰·committed
         // 본체·핸들 렌더가 모두 bounds 중심 pivot 으로 그려지므로, hit 판정도 동일 bounds 중심이어야
         // 핸들 마커·본체·hit 가 세션/재로드 무관하게 정합한다. Shape 와 동일한 공용 경로
         // inverseApplyWithBounds(bounds 중심)를 재사용한다(DRY, mode 무관 단일 pivot). crop==null 이면
-        // bounds 가 곧 full frame 이라 무-crop 경로와 동일 pivot 이다.
+        // crop rect 가 곧 source rect 라 무-crop 경로와 동일 pivot 이다.
         return element.transform.inverseApplyWithBounds(point, element.bounds)
     }
 
@@ -117,13 +121,13 @@ class ImageElementRebuilder : ElementRebuilder<ImageElement> {
         newBounds: RectEMU,
         newCrop: ImageCrop?
     ): ImageElement {
-        // committed-form crop 반영 — bounds 는 crop window 로, style.crop 은 소스 분율로 재산출하고
-        // crop 외 필드(id / zOrder / media / mimeType / border)는 전부 보존한다 (ImageElement 는
+        // committed-form crop 반영 — bounds 는 crop rect 로, style.crop 은 source 분율 평행사변형으로 재산출하고
+        // crop 외 필드(id / zOrder / body / mimeType / lod / border)는 전부 보존한다 (ImageElement 는
         // plain class 라 필드 누락이 silent reset 으로 컴파일 통과 — 보존은 단위 테스트가 회귀 방어선).
         // style.withCrop 은 copy() 로 border 를 보존한다.
         //
-        // transform 은 연속 보상 병진 δ 를 offset 에 baking 한다. pivot 이 가시 crop-window 중심
-        // (bounds.center)이므로, crop 창 중심이 새 중심 − 옛 중심만큼 이동하면 δ = (M − I)·중심차 를
+        // transform 은 연속 보상 병진 δ 를 offset 에 baking 한다. pivot 이 crop rect 중심
+        // (bounds.center)이므로, crop rect 중심이 새 중심 − 옛 중심만큼 이동하면 δ = (M − I)·중심차 를
         // offset 에 더해 가시 본체를 화면상 정지시킨다(M = base 선형부 R_θ·S). resize 회전보정과 동일
         // 공유 orchestration [ElementTransform.compensatedForCenterShift] 를 재사용한다(SSoT). 이로써
         // ephemeral 이 자기완결(pivot=bounds.center, offset=baked)이 되어 편집-중 본체 정지·커밋 무점프가
@@ -136,8 +140,9 @@ class ImageElementRebuilder : ElementRebuilder<ImageElement> {
             id = base.id,
             bounds = newBounds,
             zOrder = base.zOrder,
-            media = base.media,
+            body = base.body,
             mimeType = base.mimeType,
+            lod = base.lod,
             transform = bakedTransform,
             style = base.style.withCrop(newCrop)
         )

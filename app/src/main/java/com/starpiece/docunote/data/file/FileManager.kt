@@ -3,7 +3,7 @@ package com.starpiece.docunote.data.file
 import com.starpiece.docunote.domain.exception.FileNotFoundException
 import com.starpiece.docunote.domain.exception.InsufficientStorageException
 import com.starpiece.docunote.domain.exception.IOException
-import java.io.InputStream
+import java.io.File
 import java.io.OutputStream
 
 /**
@@ -15,7 +15,7 @@ import java.io.OutputStream
  * # Path 전용 포트
  *
  * 본 interface 는 **로컬 파일 path 기반** Stream API 만 제공합니다. SAF Uri ↔
- * 스트림 변환은 호출자(Presentation Layer 의 SAF launcher)가 맡습니다 — Import 와
+ * 스트림 변환은 호출자(Presentation Layer 의 SAF 결선 컴포넌트)가 맡습니다 — Import 와
  * `.dnote` · PDF 내보내기는 호출자가 연 스트림을 Library 가 받아 처리합니다.
  *
  * 인터페이스는 Path 기반 API 만 노출하여 순수성을 유지합니다 (Uri 오버로드 없음).
@@ -104,7 +104,7 @@ interface FileManager {
  * 예시:
  * ```kotlin
  * fileManager.writeAtomic("/path/to/document.dnote") { output ->
- * serializer.serialize(document, output)
+ * serializer.serialize(document, bodies, output)
  * }
  * ```
  */
@@ -112,28 +112,19 @@ interface FileManager {
  suspend fun writeAtomic(path: String, writer: (OutputStream) -> Unit)
 
  /**
- * Stream 기반 읽기 — 로컬 파일 path 기반.
+ * 파일 기반 읽기 — 로컬 파일 path 기반. 존재 · 종류를 검사한 뒤 콜백에 [File] 을 넘긴다 — 콜백이 스스로 연다(임의 접근 읽기).
  *
- * # 자원 관리 책임
- *
- * `reader`에 전달되는 InputStream은 콜백 종료 시 FileManager가 자동으로 close합니다.
- * 호출자는 InputStream을 직접 close하지 않아야 합니다.
+ * 콜백 안에서 난 표준 입출력 예외는 도메인 예외로 바꾸고(없는 파일 → [FileNotFoundException], 그 밖 → [IOException]),
+ * 콜백이 던진 도메인 예외(DeserializationException 등)는 그대로 나간다.
  *
  * @param path 파일 절대 경로
- * @param reader InputStream을 받아 결과를 반환하는 콜백 (자동 close)
+ * @param reader 파일을 받아 결과를 반환하는 콜백
  * @return reader 콜백의 반환값
  * @throws FileNotFoundException 파일이 존재하지 않는 경우
  * @throws IOException 읽기 실패 (path가 디렉토리인 경우 등)
- *
- * 예시:
- * ```kotlin
- * val document = fileManager.readStream("/path/to/document.dnote") { input ->
- * serializer.deserialize(input)
- * }
- * ```
  */
  @Throws(FileNotFoundException::class, IOException::class)
- suspend fun <T> readStream(path: String, reader: (InputStream) -> T): T
+ suspend fun <T> readFile(path: String, reader: (File) -> T): T
 
  /**
  * 파일 삭제 (path 전용).

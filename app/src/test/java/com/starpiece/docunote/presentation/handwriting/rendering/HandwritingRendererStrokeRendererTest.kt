@@ -18,6 +18,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.starpiece.docunote.testStroke
+import com.starpiece.docunote.TestBodies
 
 /**
  * [HandwritingRenderer] 의 신규 [StrokeRenderer] interface 시그니처 정합 테스트
@@ -52,22 +54,22 @@ class HandwritingRendererStrokeRendererTest : BaseTest() {
      */
     @Test
     fun hri1_implementsStrokeRendererInterface() {
-        val renderer: StrokeRenderer = HandwritingRenderer(dpi = 320f)
+        val renderer: StrokeRenderer = HandwritingRenderer()
         assertThat(renderer).isInstanceOf(HandwritingRenderer::class.java)
     }
 
     /**
-     * HRI-2: 빈 [StrokeElement.points] → 즉시 return (canvas.drawPath 호출 0).
+     * HRI-2: 점 0 개 원본의 획 → 즉시 return (canvas.drawPath 호출 0).
      *
-     * 본 테스트는 defensive 분기를 검증한다 — points.isEmpty() 일 때 path / paint 인스턴스
-     * 도 생성되지 않아야 함. (StrokeElement init 가 bounds.width / height > 0 만 검증하므로
-     * empty points 자체는 도메인 invariant 위반이 아님.)
+     * 본 테스트는 defensive 분기를 검증한다 — 그릴 점 열의 크기가 0 일 때 path / paint 인스턴스
+     * 도 생성되지 않아야 함. (StrokeElement init 가 bounds.width / height > 0 만 검증하고 원본은 빈 점 목록을
+     * 허용하므로 점 0 개 자체는 도메인 invariant 위반이 아님.)
      */
     @Test
     fun hri2_emptyPoints_doesNothing() {
         val canvas = mockk<Canvas>(relaxed = true)
-        val renderer: StrokeRenderer = HandwritingRenderer(dpi = 320f)
-        val element = StrokeElement(
+        val renderer: StrokeRenderer = HandwritingRenderer()
+        val element = testStroke(
             id = ElementId("stroke-empty"),
             bounds = RectEMU(0, 0, 100_000, 100_000),
             zOrder = 0,
@@ -85,14 +87,14 @@ class HandwritingRendererStrokeRendererTest : BaseTest() {
     /**
      * HRI-3: non-empty points + PEN penType → canvas.drawPath 정확히 1 회 호출.
      *
-     * StrokeElement.points 가 2 개 이상이면 단일 [android.graphics.Path] 가 합성되고
+     * 획 원본의 점이 2 개 이상이면 단일 [android.graphics.Path] 가 합성되고
      * canvas.drawPath 로 1 회 호출되어야 함을 검증.
      */
     @Test
     fun hri3_nonEmptyPoints_drawPathCalledOnce() {
         val canvas = mockk<Canvas>(relaxed = true)
-        val renderer: StrokeRenderer = HandwritingRenderer(dpi = 320f)
-        val element = StrokeElement(
+        val renderer: StrokeRenderer = HandwritingRenderer()
+        val element = testStroke(
             id = ElementId("stroke-pen"),
             bounds = RectEMU(0, 0, 100_000, 100_000),
             zOrder = 0,
@@ -116,6 +118,7 @@ class HandwritingRendererStrokeRendererTest : BaseTest() {
         target = RenderTarget.Screen,
         dpi = 320f,
         dirtyRect = null,
-        reservedColor = ColorSpaceHint.SRGB
+        reservedColor = ColorSpaceHint.SRGB,
+        bodies = TestBodies.store
     )
 }

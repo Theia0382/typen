@@ -1,6 +1,7 @@
 package com.starpiece.docunote.domain.document.model
 
 import com.starpiece.docunote.domain.document.exception.DomainInvariantViolation
+import kotlinx.serialization.Contextual
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -74,7 +75,7 @@ import kotlinx.serialization.Serializable
 class PermanentPage(
     override val id: PageId,
     override val pageSettings: PageSettings,
-    override val overlays: List<PageElement>,
+    override val overlays: List<@Contextual PageElement>,
     val flow: TextFlow,
     val ephemeralPageIds: List<PageId> = emptyList()
 ) : Page() {

@@ -153,7 +153,7 @@ class DefaultUndoStackTest {
         val redone = stack.redo(dummySnapshot)
 
         assertSame(
-            "redo should return currentSnapshot injected at prior undo (옵션 B)",
+            "redo should return currentSnapshot injected at prior undo",
             currentAtUndo,
             redone
         )
@@ -847,5 +847,133 @@ class DefaultUndoStackTest {
 
         assertNull("cancelGroup with no pushes should return null", cancelled)
         assertFalse("isGroupActive should be false", stack.isGroupActive)
+    }
+
+    // =================================================================================
+    // group 소유자 — 수식 편집 패널 group 은 조합 끝 알림이 닫지 못한다 (ADR-0289)
+    // =================================================================================
+
+    @Test
+    fun `formula panel group is not committed or cancelled by the composing owner`() {
+        val snapshotA = makeSnapshot("A-first")
+        val snapshotB = makeSnapshot("B-mid")
+
+        stack.beginGroup(UndoGroupOwner.FORMULA_PANEL)
+        stack.push(snapshotA)
+        stack.commitGroup(UndoGroupOwner.COMPOSING) // 다른 소유자 — no-op
+        assertNull(stack.cancelGroup(UndoGroupOwner.COMPOSING)) // 다른 소유자 — no-op
+        stack.push(snapshotB)
+
+        assertEquals(UndoGroupOwner.FORMULA_PANEL, stack.activeGroupOwner)
+        assertTrue(stack.isGroupActive)
+        assertFalse("group 안 push 는 entry 를 만들지 않는다", stack.canUndo)
+
+        stack.commitGroup(UndoGroupOwner.FORMULA_PANEL)
+
+        assertNull(stack.activeGroupOwner)
+        assertSame(snapshotA, stack.undo(dummySnapshot))
+        assertFalse("패널 group 은 entry 하나", stack.canUndo)
+    }
+
+    @Test
+    fun `formula panel group cancel by its owner returns the first snapshot without an entry`() {
+        val snapshotA = makeSnapshot("A-first")
+
+        stack.beginGroup(UndoGroupOwner.FORMULA_PANEL)
+        stack.push(snapshotA)
+        stack.push(makeSnapshot("B-mid"))
+
+        assertSame(snapshotA, stack.cancelGroup(UndoGroupOwner.FORMULA_PANEL))
+        assertNull(stack.activeGroupOwner)
+        assertFalse(stack.canUndo)
+    }
+
+    @Test
+    fun `beginGroup of another owner implicitly commits the open group`() {
+        val composingFirst = makeSnapshot("composing-first")
+        val panelFirst = makeSnapshot("panel-first")
+
+        stack.beginGroup() // COMPOSING
+        stack.push(composingFirst)
+        stack.beginGroup(UndoGroupOwner.FORMULA_PANEL) // 조합 group 암묵 확정
+        stack.push(panelFirst)
+        stack.commitGroup(UndoGroupOwner.FORMULA_PANEL)
+
+        assertSame(panelFirst, stack.undo(dummySnapshot))
+        assertSame(composingFirst, stack.undo(dummySnapshot))
+        assertFalse(stack.canUndo)
+    }
+
+    // =================================================================================
+    // 깊이 상한 — 기본 상한 100 (ADR-0218)
+    // =================================================================================
+
+    /** [count] 개의 서로 다른 스냅샷을 디바운스 없이 하나씩 push 하고, push 순서대로 돌려준다. */
+    private fun pushDistinct(count: Int): List<DocumentSnapshot> =
+        (1..count).map { index ->
+            makeSnapshot("entry $index").also { stack.push(it, bufferable = false) }
+        }
+
+    /** undo 를 null 이 나올 때까지 반복해, 돌려받은 스냅샷을 받은 순서대로 돌려준다. */
+    private fun undoAll(): List<DocumentSnapshot> {
+        val undone = mutableListOf<DocumentSnapshot>()
+        while (true) {
+            undone += stack.undo(dummySnapshot) ?: return undone
+        }
+    }
+
+    @Test
+    fun `depth cap - 101 pushes keep only the latest 100 entries and drop the oldest`() {
+        val pushed = pushDistinct(101)
+
+        val undone = undoAll()
+
+        assertEquals("Undo 는 100 단계에서 멈춘다", 100, undone.size)
+        assertSame("가장 오래 남은 항목은 두 번째로 push 한 스냅샷이다", pushed[1], undone.last())
+    }
+
+    @Test
+    fun `depth cap control - 100 pushes keep every entry including the first`() {
+        val pushed = pushDistinct(100)
+
+        val undone = undoAll()
+
+        assertEquals(100, undone.size)
+        assertSame("상한 이하면 첫 항목이 남는다", pushed[0], undone.last())
+    }
+
+    @Test
+    fun `depth cap - a committed group entry beyond the cap drops the oldest entry`() {
+        val pushed = pushDistinct(100)
+        stack.beginGroup()
+        stack.push(makeSnapshot("group start"))
+        stack.commitGroup()
+
+        val undone = undoAll()
+
+        assertEquals("그룹 확정도 상한을 지킨다", 100, undone.size)
+        assertSame("첫 push 스냅샷은 버려지고 두 번째가 가장 오래 남는다", pushed[1], undone.last())
+    }
+
+    @Test
+    fun `depth cap control - a committed group entry within the cap keeps the first entry`() {
+        val pushed = pushDistinct(99)
+        stack.beginGroup()
+        stack.push(makeSnapshot("group start"))
+        stack.commitGroup()
+
+        val undone = undoAll()
+
+        assertEquals(100, undone.size)
+        assertSame(pushed[0], undone.last())
+    }
+
+    @Test
+    fun `depth cap - undo then redo round trip stays within the cap`() {
+        pushDistinct(100)
+        repeat(30) { stack.undo(dummySnapshot) }
+        repeat(30) { stack.redo(dummySnapshot) }
+
+        assertEquals("redo 로 돌아와도 Undo 는 100 단계", 100, undoAll().size)
     }
 }

@@ -23,7 +23,8 @@ import kotlin.math.abs
  *
  * - **선택 영역 테두리**: `renderHandles` 가 bounds 4변 테두리(drawRect)를 정확히 1회 그린다.
  * - **편집 핸들**: 8 ResizeHandle + 1 RotationHandle = 9 핸들, 각 핸들이 흰 채우기 + 파란 테두리
- *   2 원(drawCircle)을 그려 총 18 회 호출.
+ *   2 원(drawCircle)을 그려 총 18 회 호출. 변 중점을 빼면(`includeEdgeMidpoints = false` — 기운 crop 의 이미지)
+ *   꼭짓점 4 + 회전 = 5 핸들, 10 회.
  * - **회전 정합**: 회전 transform 시 테두리/핸들이 모두 `withElementTransform` 블록 안에서
  *   그려지므로(save/restore) 테두리 사각형도 핸들과 함께 회전된다 — save/restore 1쌍 검증.
  *
@@ -60,7 +61,7 @@ class HandleRendererTest : BaseTest() {
         val canvas = mockk<Canvas>(relaxed = true)
         val renderer = HandleRenderer()
 
-        renderer.renderHandles(canvas, bounds, ElementTransform.IDENTITY, dpi, legacyChrome)
+        renderer.renderHandles(canvas, bounds, ElementTransform.IDENTITY, dpi, legacyChrome, includeEdgeMidpoints = true)
 
         verify(exactly = 1) {
             canvas.drawRect(any<Float>(), any(), any(), any(), any<Paint>())
@@ -75,11 +76,32 @@ class HandleRendererTest : BaseTest() {
         val canvas = mockk<Canvas>(relaxed = true)
         val renderer = HandleRenderer()
 
-        renderer.renderHandles(canvas, bounds, ElementTransform.IDENTITY, dpi, legacyChrome)
+        renderer.renderHandles(canvas, bounds, ElementTransform.IDENTITY, dpi, legacyChrome, includeEdgeMidpoints = true)
 
         verify(exactly = 18) {
             canvas.drawCircle(any(), any(), any(), any())
         }
+    }
+
+    /**
+     * 변 중점을 빼면(기운 crop 의 이미지) 핸들 5개(꼭짓점 4 + 회전) × 원 2 = 10 회 drawCircle 이고, 원 중심이 꼭짓점 · 회전
+     * 핸들 자리다. 리터럴(160 dpi — px = EMU × 160 / 914_400, 0.1 px 반올림): bounds (0,0)-(1_000_000,800_000) → px
+     * (0,0)-(174.98, 139.98) ≈ (175, 140), 회전 오프셋 180_000 EMU → 31.50 px 위 → 회전 핸들 (87.49, −31.50) ≈ (87.5, −31.5).
+     */
+    @Test
+    fun renderHandles_withoutEdgeMidpoints_drawsCornersAndRotationOnly() {
+        val canvas = mockk<Canvas>(relaxed = true)
+        val renderer = HandleRenderer()
+        val xs = mutableListOf<Float>()
+        val ys = mutableListOf<Float>()
+
+        renderer.renderHandles(canvas, bounds, ElementTransform.IDENTITY, dpi, legacyChrome, includeEdgeMidpoints = false)
+
+        verify(exactly = 10) { canvas.drawCircle(capture(xs), capture(ys), any(), any()) }
+        val centers = xs.zip(ys).map { (x, y) -> Math.round(x * 10f) / 10f to Math.round(y * 10f) / 10f }.toSet()
+        assertThat(centers).containsExactly(
+            0f to 0f, 175f to 0f, 0f to 140f, 175f to 140f, 87.5f to -31.5f
+        )
     }
 
     /**
@@ -92,7 +114,7 @@ class HandleRendererTest : BaseTest() {
         val renderer = HandleRenderer()
         val rotated = ElementTransform.IDENTITY.copy(rotation = 30f)
 
-        renderer.renderHandles(canvas, bounds, rotated, dpi, legacyChrome)
+        renderer.renderHandles(canvas, bounds, rotated, dpi, legacyChrome, includeEdgeMidpoints = true)
 
         // 비-항등 transform → save/restore 1쌍 안에서 테두리 + 핸들이 함께 그려진다.
         verify(exactly = 1) { canvas.save() }
@@ -120,7 +142,7 @@ class HandleRendererTest : BaseTest() {
             rotationHandleOffsetEmu = 268_605L
         )
 
-        renderer.renderHandles(canvas, bounds, ElementTransform.IDENTITY, dpi, chrome)
+        renderer.renderHandles(canvas, bounds, ElementTransform.IDENTITY, dpi, chrome, includeEdgeMidpoints = true)
 
         // 9 핸들 × 2 원 = 18 회 모두 주입된 반지름(3.5)으로 그려진다.
         verify(exactly = 18) {
@@ -156,7 +178,7 @@ class HandleRendererTest : BaseTest() {
             rotationHandleOffsetEmu = 268_605L
         )
 
-        renderer.renderHandles(canvas, bounds, ElementTransform.IDENTITY, dpi, chrome)
+        renderer.renderHandles(canvas, bounds, ElementTransform.IDENTITY, dpi, chrome, includeEdgeMidpoints = true)
 
         // 선택 테두리(drawRect)는 boundsBorderStrokeWidthPx 로 그려진다.
         val borderPaint = slot<Paint>()

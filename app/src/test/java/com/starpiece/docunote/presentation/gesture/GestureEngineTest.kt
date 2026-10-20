@@ -16,7 +16,7 @@ import org.junit.Test
  * [DefaultGestureEngine] 의 순수 FSM 전이 단위 테스트.
  *
  * 10 상태 × 6 이벤트 = 60 셀 전이 매트릭스를 빠짐없이 덮고(상태별 그룹), 분기 조건이 있는 셀
- * (`SingleTouch` 의 hit / pointerKind / inputMode / fingerAsPen / tapCount)은 전수 검증한다. 또한
+ * (`Idle` down 의 포인터 종류 / inputMode / fingerAsPen / placement, `SingleTouch` 의 hit / tapCount)은 전수 검증한다. 또한
  * 참조 투명성(동일 입력 → 동일 출력)을 property 로 검증한다.
  *
  * 엔진은 순수 함수이므로 Robolectric / mock 이 불필요하다.
@@ -45,34 +45,32 @@ class GestureEngineTest : BaseTest() {
 
     private fun ctx(
         inputMode: InputMode = InputMode.TextInput,
-        pointerKind: PointerKind = PointerKind.Touch,
         fingerAsPenEnabled: Boolean = false,
         shapeAvailable: Boolean = false,
         hitTarget: HitTarget = HitTarget.Empty,
         touchSlop: Float = slop,
         tapCount: Int = 1,
-        placementActive: Boolean = false
+        placementActive: Boolean = false,
+        cropSessionActive: Boolean = false
     ) = GestureContext(
         inputMode = inputMode,
-        pointerKind = pointerKind,
         fingerAsPenEnabled = fingerAsPenEnabled,
         shapeAvailable = shapeAvailable,
         hitTarget = hitTarget,
         touchSlop = touchSlop,
         tapCount = tapCount,
-        placementActive = placementActive
+        placementActive = placementActive,
+        cropSessionActive = cropSessionActive
     )
 
     private fun down(
         pos: PointPx = p0,
-        kind: PointerKind = PointerKind.Touch,
-        id: Long = 1L,
-        pressure: Float = 0.5f
-    ) = GestureEvent.PointerDown(pos, kind, id, pressure)
+        kind: PointerKind = PointerKind.Touch
+    ) = GestureEvent.PointerDown(pos, kind)
 
-    private fun move(pos: PointPx, pressure: Float = 0.5f) = GestureEvent.PointerMove(pos, pressure)
+    private fun move(pos: PointPx) = GestureEvent.PointerMove(pos)
     private fun up(pos: PointPx = p0) = GestureEvent.PointerUp(pos)
-    private fun timeout(pos: PointPx = p0) = GestureEvent.Timeout(TimeoutKind.LONG_PRESS, pos)
+    private val timeout = GestureEvent.Timeout
     private fun multi(
         centroid: PointPx = p10,
         zoom: Float = 1.2f,
@@ -80,14 +78,14 @@ class GestureEngineTest : BaseTest() {
     ) = GestureEvent.MultiFingerMove(centroid, zoom, pan)
 
     // 진행 상태 fixture
-    private val singleTouch = GestureState.SingleTouch(p0, PointerKind.Touch, 1L)
+    private val singleTouch = GestureState.SingleTouch(p0)
     private val panning = GestureState.Panning(p0)
-    private val zoomPan = GestureState.ZoomPan(p0)
-    private val handwriting = GestureState.Handwriting(p0, PointerKind.Stylus)
-    private val shapeDrawing = GestureState.ShapeDrawing(p0, p0)
-    private val elementManipulating = GestureState.ElementManipulating(elementHit(), p0)
-    private val selectionDragging = GestureState.SelectionDragging(SelectionEdge.End, p0)
-    private val imagePlacing = GestureState.ImagePlacing(p0, p0)
+    private val zoomPan = GestureState.ZoomPan
+    private val handwriting = GestureState.Handwriting
+    private val shapeDrawing = GestureState.ShapeDrawing
+    private val elementManipulating = GestureState.ElementManipulating
+    private val selectionDragging = GestureState.SelectionDragging
+    private val imagePlacing = GestureState.ImagePlacing
 
     // ════════════════════════════════════════════════════════════════════════════
     //  상태 1 — Idle (× 6 이벤트)
@@ -101,8 +99,8 @@ class GestureEngineTest : BaseTest() {
             ctx(inputMode = InputMode.ShapeDrawing, shapeAvailable = true)
         )
 
-        assertThat(t.newState).isEqualTo(GestureState.ShapeDrawing(p10, p10))
-        assertThat(t.actions).containsExactly(GestureAction.ShapeDrawStart(p10))
+        assertThat(t.newState).isEqualTo(GestureState.ShapeDrawing)
+        assertThat(t.actions).containsExactly(GestureAction.None)
     }
 
     @Test
@@ -121,37 +119,37 @@ class GestureEngineTest : BaseTest() {
     fun `Idle + PointerDown Stylus begins Handwriting (G1)`() {
         val t = engine.process(
             GestureState.Idle,
-            down(p10, PointerKind.Stylus, pressure = 0.7f),
-            ctx(pointerKind = PointerKind.Stylus)
+            down(p10, PointerKind.Stylus),
+            ctx()
         )
 
-        assertThat(t.newState).isEqualTo(GestureState.Handwriting(p10, PointerKind.Stylus))
-        assertThat(t.actions).containsExactly(GestureAction.StrokeStart(p10, 0.7f))
+        assertThat(t.newState).isEqualTo(GestureState.Handwriting)
+        assertThat(t.actions).containsExactly(GestureAction.None)
     }
 
     @Test
     fun `Idle + PointerDown Eraser begins Handwriting (G2)`() {
         val t = engine.process(
             GestureState.Idle,
-            down(p10, PointerKind.Eraser, pressure = 1f),
-            ctx(pointerKind = PointerKind.Eraser)
+            down(p10, PointerKind.Eraser),
+            ctx()
         )
 
-        assertThat(t.newState).isEqualTo(GestureState.Handwriting(p10, PointerKind.Eraser))
-        assertThat(t.actions).containsExactly(GestureAction.StrokeStart(p10, 1f))
+        assertThat(t.newState).isEqualTo(GestureState.Handwriting)
+        assertThat(t.actions).containsExactly(GestureAction.None)
     }
 
     @Test
     fun `Idle + PointerDown Eraser in ShapeDrawing mode begins Handwriting before ShapeDrawing`() {
-        // 지우개 끝은 입력 모드보다 먼저 — 도형 도구가 무장돼 있어도 지운다(어댑터 pre-gate 순서와 같다).
+        // 지우개 끝은 입력 모드보다 먼저 — 도형 도구가 무장돼 있어도 지운다.
         val t = engine.process(
             GestureState.Idle,
-            down(p10, PointerKind.Eraser, pressure = 1f),
-            ctx(inputMode = InputMode.ShapeDrawing, pointerKind = PointerKind.Eraser, shapeAvailable = true)
+            down(p10, PointerKind.Eraser),
+            ctx(inputMode = InputMode.ShapeDrawing, shapeAvailable = true)
         )
 
-        assertThat(t.newState).isEqualTo(GestureState.Handwriting(p10, PointerKind.Eraser))
-        assertThat(t.actions).containsExactly(GestureAction.StrokeStart(p10, 1f))
+        assertThat(t.newState).isEqualTo(GestureState.Handwriting)
+        assertThat(t.actions).containsExactly(GestureAction.None)
     }
 
     @Test
@@ -159,12 +157,12 @@ class GestureEngineTest : BaseTest() {
         // 대조 — 지우개 끝이 아닌 스타일러스는 도형 도구를 따른다.
         val t = engine.process(
             GestureState.Idle,
-            down(p10, PointerKind.Stylus, pressure = 1f),
-            ctx(inputMode = InputMode.ShapeDrawing, pointerKind = PointerKind.Stylus, shapeAvailable = true)
+            down(p10, PointerKind.Stylus),
+            ctx(inputMode = InputMode.ShapeDrawing, shapeAvailable = true)
         )
 
-        assertThat(t.newState).isEqualTo(GestureState.ShapeDrawing(p10, p10))
-        assertThat(t.actions).containsExactly(GestureAction.ShapeDrawStart(p10))
+        assertThat(t.newState).isEqualTo(GestureState.ShapeDrawing)
+        assertThat(t.actions).containsExactly(GestureAction.None)
     }
 
     @Test
@@ -172,11 +170,11 @@ class GestureEngineTest : BaseTest() {
         val t = engine.process(
             GestureState.Idle,
             down(p10, PointerKind.Touch),
-            ctx(pointerKind = PointerKind.Touch, fingerAsPenEnabled = true)
+            ctx(fingerAsPenEnabled = true)
         )
 
-        assertThat(t.newState).isEqualTo(GestureState.Handwriting(p10, PointerKind.Touch))
-        assertThat(t.actions).containsExactly(GestureAction.StrokeStart(p10, 0.5f))
+        assertThat(t.newState).isEqualTo(GestureState.Handwriting)
+        assertThat(t.actions).containsExactly(GestureAction.None)
     }
 
     // 손가락 펜 손가락의 직행 hit(텍스트 선택 핸들 · 선택된 element 의 핸들 · 본체)는 손글씨가 아니라 의도 미확정 대기다 —
@@ -186,11 +184,11 @@ class GestureEngineTest : BaseTest() {
     fun `손가락 펜 Touch 가 선택된 element 본체에 내려오면 SingleTouch 로 대기한다`() {
         val t = engine.process(
             GestureState.Idle,
-            down(p10, PointerKind.Touch, id = 4L),
-            ctx(pointerKind = PointerKind.Touch, fingerAsPenEnabled = true, hitTarget = elementHit(selected = true))
+            down(p10, PointerKind.Touch),
+            ctx(fingerAsPenEnabled = true, hitTarget = elementHit(selected = true))
         )
 
-        assertThat(t.newState).isEqualTo(GestureState.SingleTouch(p10, PointerKind.Touch, 4L))
+        assertThat(t.newState).isEqualTo(GestureState.SingleTouch(p10))
         assertThat(t.actions).containsExactly(GestureAction.None)
     }
 
@@ -198,15 +196,14 @@ class GestureEngineTest : BaseTest() {
     fun `손가락 펜 Touch 가 선택된 element 핸들에 내려오면 SingleTouch 로 대기한다`() {
         val t = engine.process(
             GestureState.Idle,
-            down(p10, PointerKind.Touch, id = 4L),
+            down(p10, PointerKind.Touch),
             ctx(
-                pointerKind = PointerKind.Touch,
                 fingerAsPenEnabled = true,
                 hitTarget = elementHit(handle = HandlePosition.TOP_LEFT)
             )
         )
 
-        assertThat(t.newState).isEqualTo(GestureState.SingleTouch(p10, PointerKind.Touch, 4L))
+        assertThat(t.newState).isEqualTo(GestureState.SingleTouch(p10))
         assertThat(t.actions).containsExactly(GestureAction.None)
     }
 
@@ -214,15 +211,14 @@ class GestureEngineTest : BaseTest() {
     fun `손가락 펜 Touch 가 텍스트 선택 핸들에 내려오면 SingleTouch 로 대기한다`() {
         val t = engine.process(
             GestureState.Idle,
-            down(p10, PointerKind.Touch, id = 4L),
+            down(p10, PointerKind.Touch),
             ctx(
-                pointerKind = PointerKind.Touch,
                 fingerAsPenEnabled = true,
                 hitTarget = HitTarget.SelectionHandle(SelectionEdge.Start)
             )
         )
 
-        assertThat(t.newState).isEqualTo(GestureState.SingleTouch(p10, PointerKind.Touch, 4L))
+        assertThat(t.newState).isEqualTo(GestureState.SingleTouch(p10))
         assertThat(t.actions).containsExactly(GestureAction.None)
     }
 
@@ -231,11 +227,11 @@ class GestureEngineTest : BaseTest() {
         val t = engine.process(
             GestureState.Idle,
             down(p10, PointerKind.Touch),
-            ctx(pointerKind = PointerKind.Touch, fingerAsPenEnabled = true, hitTarget = elementHit(selected = false))
+            ctx(fingerAsPenEnabled = true, hitTarget = elementHit(selected = false))
         )
 
-        assertThat(t.newState).isEqualTo(GestureState.Handwriting(p10, PointerKind.Touch))
-        assertThat(t.actions).containsExactly(GestureAction.StrokeStart(p10, 0.5f))
+        assertThat(t.newState).isEqualTo(GestureState.Handwriting)
+        assertThat(t.actions).containsExactly(GestureAction.None)
     }
 
     @Test
@@ -243,11 +239,11 @@ class GestureEngineTest : BaseTest() {
         val t = engine.process(
             GestureState.Idle,
             down(p10, PointerKind.Touch),
-            ctx(pointerKind = PointerKind.Touch, fingerAsPenEnabled = true, hitTarget = HitTarget.Text)
+            ctx(fingerAsPenEnabled = true, hitTarget = HitTarget.Text)
         )
 
-        assertThat(t.newState).isEqualTo(GestureState.Handwriting(p10, PointerKind.Touch))
-        assertThat(t.actions).containsExactly(GestureAction.StrokeStart(p10, 0.5f))
+        assertThat(t.newState).isEqualTo(GestureState.Handwriting)
+        assertThat(t.actions).containsExactly(GestureAction.None)
     }
 
     @Test
@@ -255,22 +251,22 @@ class GestureEngineTest : BaseTest() {
         val t = engine.process(
             GestureState.Idle,
             down(p10, PointerKind.Stylus),
-            ctx(pointerKind = PointerKind.Stylus, hitTarget = elementHit(selected = true))
+            ctx(hitTarget = elementHit(selected = true))
         )
 
-        assertThat(t.newState).isEqualTo(GestureState.Handwriting(p10, PointerKind.Stylus))
-        assertThat(t.actions).containsExactly(GestureAction.StrokeStart(p10, 0.5f))
+        assertThat(t.newState).isEqualTo(GestureState.Handwriting)
+        assertThat(t.actions).containsExactly(GestureAction.None)
     }
 
     @Test
     fun `Idle + PointerDown Touch on Element waits in SingleTouch (deferred grab)`() {
         val t = engine.process(
             GestureState.Idle,
-            down(p10, PointerKind.Touch, id = 3L),
-            ctx(pointerKind = PointerKind.Touch, hitTarget = elementHit())
+            down(p10, PointerKind.Touch),
+            ctx(hitTarget = elementHit())
         )
 
-        assertThat(t.newState).isEqualTo(GestureState.SingleTouch(p10, PointerKind.Touch, 3L))
+        assertThat(t.newState).isEqualTo(GestureState.SingleTouch(p10))
         assertThat(t.actions).containsExactly(GestureAction.None)
     }
 
@@ -278,11 +274,11 @@ class GestureEngineTest : BaseTest() {
     fun `Idle + PointerDown Touch on Text waits in SingleTouch`() {
         val t = engine.process(
             GestureState.Idle,
-            down(p10, PointerKind.Touch, id = 5L),
-            ctx(pointerKind = PointerKind.Touch, hitTarget = HitTarget.Text)
+            down(p10, PointerKind.Touch),
+            ctx(hitTarget = HitTarget.Text)
         )
 
-        assertThat(t.newState).isEqualTo(GestureState.SingleTouch(p10, PointerKind.Touch, 5L))
+        assertThat(t.newState).isEqualTo(GestureState.SingleTouch(p10))
         assertThat(t.actions).containsExactly(GestureAction.None)
     }
 
@@ -291,7 +287,7 @@ class GestureEngineTest : BaseTest() {
         val t = engine.process(
             GestureState.Idle,
             down(p10, PointerKind.Mouse),
-            ctx(pointerKind = PointerKind.Mouse)
+            ctx()
         )
 
         assertThat(t.newState).isEqualTo(GestureState.Idle)
@@ -303,7 +299,7 @@ class GestureEngineTest : BaseTest() {
         val t = engine.process(
             GestureState.Idle,
             down(p10, PointerKind.Unknown),
-            ctx(pointerKind = PointerKind.Unknown)
+            ctx()
         )
 
         assertThat(t.newState).isEqualTo(GestureState.Idle)
@@ -326,16 +322,16 @@ class GestureEngineTest : BaseTest() {
 
     @Test
     fun `Idle + Timeout is no-op`() {
-        val t = engine.process(GestureState.Idle, timeout(), ctx())
+        val t = engine.process(GestureState.Idle, timeout, ctx())
         assertThat(t.newState).isEqualTo(GestureState.Idle)
         assertThat(t.actions).containsExactly(GestureAction.None)
     }
 
     @Test
-    fun `Idle + MultiFingerMove promotes to ZoomPan with no conflict action (G16)`() {
+    fun `Idle + MultiFingerMove promotes to ZoomPan with no termination action (G16)`() {
         val t = engine.process(GestureState.Idle, multi(centroid = p10), ctx())
 
-        assertThat(t.newState).isEqualTo(GestureState.ZoomPan(p10))
+        assertThat(t.newState).isEqualTo(GestureState.ZoomPan)
         assertThat(t.actions).containsExactly(
             GestureAction.ViewportTransform(p10, factor = 1.2f, panDelta = PointPx(2f, 0f))
         )
@@ -366,7 +362,7 @@ class GestureEngineTest : BaseTest() {
         val hit = elementHit()
         val t = engine.process(singleTouch, move(pFar), ctx(hitTarget = hit))
 
-        assertThat(t.newState).isEqualTo(GestureState.ElementManipulating(hit, pFar))
+        assertThat(t.newState).isEqualTo(GestureState.ElementManipulating)
         assertThat(t.actions).containsExactly(
             GestureAction.ElementGrab(hit),
             GestureAction.ElementDragTo(pFar)
@@ -378,7 +374,7 @@ class GestureEngineTest : BaseTest() {
         val hit = elementHit(handle = HandlePosition.BOTTOM_RIGHT)
         val t = engine.process(singleTouch, move(pFar), ctx(hitTarget = hit))
 
-        assertThat(t.newState).isEqualTo(GestureState.ElementManipulating(hit, pFar))
+        assertThat(t.newState).isEqualTo(GestureState.ElementManipulating)
         assertThat((t.actions[0] as GestureAction.ElementGrab).hit.grabbedHandle)
             .isEqualTo(HandlePosition.BOTTOM_RIGHT)
     }
@@ -391,7 +387,7 @@ class GestureEngineTest : BaseTest() {
         for (count in listOf(1, 2)) {
             val t = engine.process(singleTouch, move(pFar), ctx(hitTarget = hit, tapCount = count))
 
-            assertThat(t.newState).isEqualTo(GestureState.SelectionDragging(SelectionEdge.Start, pFar))
+            assertThat(t.newState).isEqualTo(GestureState.SelectionDragging)
             assertThat(t.actions).containsExactly(
                 GestureAction.SelectionHandleGrab(hit),
                 GestureAction.SelectionDragTo(pFar)
@@ -443,26 +439,80 @@ class GestureEngineTest : BaseTest() {
     @Test
     fun `SingleTouch + Timeout on Element requests context menu and lingers without pan (G13)`() {
         val hit = elementHit()
-        val t = engine.process(singleTouch, timeout(), ctx(hitTarget = hit))
+        val t = engine.process(singleTouch, timeout, ctx(hitTarget = hit))
 
         assertThat(t.newState).isEqualTo(GestureState.Lingering(p0, panEligible = false))
         assertThat(t.actions).containsExactly(GestureAction.ElementContextMenu(hit))
     }
 
+    // 자르기 세션 — 자르는 이미지(선택 element)의 long-press 는 메뉴 없이 의도 미확정 대기를 잇는다.
+    @Test
+    fun `crop session — Timeout on the selected image body stays SingleTouch without context menu`() {
+        val hit = elementHit(selected = true)
+        val t = engine.process(singleTouch, timeout, ctx(hitTarget = hit, cropSessionActive = true))
+
+        assertThat(t.newState).isEqualTo(singleTouch)
+        assertThat(t.actions).containsExactly(GestureAction.None)
+    }
+
+    @Test
+    fun `crop session — Timeout on a crop mark or the rotation handle stays SingleTouch without context menu`() {
+        for (handle in listOf(HandlePosition.CROP_TOP_LEFT, HandlePosition.ROTATION)) {
+            val t = engine.process(singleTouch, timeout, ctx(hitTarget = elementHit(handle = handle), cropSessionActive = true))
+
+            assertThat(t.newState).isEqualTo(singleTouch)
+            assertThat(t.actions).containsExactly(GestureAction.None)
+        }
+    }
+
+    @Test
+    fun `crop session — after the long-press wait a drag grabs the element and a release taps it`() {
+        val hit = elementHit(selected = true)
+        val c = ctx(hitTarget = hit, cropSessionActive = true)
+        val held = engine.process(singleTouch, timeout, c).newState
+
+        val dragged = engine.process(held, move(pFar), c)
+        assertThat(dragged.newState).isEqualTo(GestureState.ElementManipulating)
+        assertThat(dragged.actions).containsExactly(GestureAction.ElementGrab(hit), GestureAction.ElementDragTo(pFar)).inOrder()
+
+        val released = engine.process(held, up(p0), c)
+        assertThat(released.newState).isEqualTo(GestureState.Idle)
+        assertThat(released.actions).containsExactly(GestureAction.ElementTap(hit))
+    }
+
+    /** 대조 leg — 자르기 세션이어도 다른 element(선택 아님)의 long-press 는 세션 밖과 같이 메뉴다. */
+    @Test
+    fun `crop session — Timeout on another element still requests context menu`() {
+        val hit = elementHit(id = "el-other", selected = false)
+        val t = engine.process(singleTouch, timeout, ctx(hitTarget = hit, cropSessionActive = true))
+
+        assertThat(t.newState).isEqualTo(GestureState.Lingering(p0, panEligible = false))
+        assertThat(t.actions).containsExactly(GestureAction.ElementContextMenu(hit))
+    }
+
+    /** 대조 leg — 자르기 세션의 선택 밖(crop rect 밖) long-press 는 해제 + 텍스트 처분 그대로다. */
+    @Test
+    fun `crop session — Timeout on TextWithElementSelected still deselects and long-presses text`() {
+        val t = engine.process(singleTouch, timeout, ctx(hitTarget = HitTarget.TextWithElementSelected, cropSessionActive = true))
+
+        assertThat(t.newState).isEqualTo(GestureState.SelectionDragging)
+        assertThat(t.actions).containsExactly(GestureAction.ElementDeselect, GestureAction.TextLongPress(p0)).inOrder()
+    }
+
     @Test
     fun `SingleTouch + Timeout on Text enters SelectionDragging and signals TextLongPress (G7)`() {
-        // long-press deadline 은 이제 Idle 로 종결하지 않고 SelectionDragging(End) 으로 진입해
+        // long-press deadline 은 Idle 로 종결하지 않고 SelectionDragging 으로 진입해
         // 잡은 채 대기한다(느리게 손을 뗀 뒤 드래그로 확장하는 조작이 죽지 않는다).
-        val st = GestureState.SingleTouch(p10, PointerKind.Touch, 1L)
-        val t = engine.process(st, timeout(p10), ctx(hitTarget = HitTarget.Text))
+        val st = GestureState.SingleTouch(p10)
+        val t = engine.process(st, timeout, ctx(hitTarget = HitTarget.Text))
 
-        assertThat(t.newState).isEqualTo(GestureState.SelectionDragging(SelectionEdge.End, p10))
+        assertThat(t.newState).isEqualTo(GestureState.SelectionDragging)
         assertThat(t.actions).containsExactly(GestureAction.TextLongPress(p10))
     }
 
     @Test
     fun `SingleTouch + Timeout on Empty lingers with pan and no action`() {
-        val t = engine.process(singleTouch, timeout(), ctx(hitTarget = HitTarget.Empty))
+        val t = engine.process(singleTouch, timeout, ctx(hitTarget = HitTarget.Empty))
 
         assertThat(t.newState).isEqualTo(GestureState.Lingering(p0, panEligible = true))
         assertThat(t.actions).containsExactly(GestureAction.None)
@@ -470,10 +520,10 @@ class GestureEngineTest : BaseTest() {
 
     @Test
     fun `SingleTouch + Timeout on TextWithElementSelected deselects then signals TextLongPress in order and enters SelectionDragging (ADR-0081)`() {
-        val st = GestureState.SingleTouch(p10, PointerKind.Touch, 1L)
-        val t = engine.process(st, timeout(p10), ctx(hitTarget = HitTarget.TextWithElementSelected))
+        val st = GestureState.SingleTouch(p10)
+        val t = engine.process(st, timeout, ctx(hitTarget = HitTarget.TextWithElementSelected))
 
-        assertThat(t.newState).isEqualTo(GestureState.SelectionDragging(SelectionEdge.End, p10))
+        assertThat(t.newState).isEqualTo(GestureState.SelectionDragging)
         assertThat(t.actions).containsExactly(
             GestureAction.ElementDeselect,
             GestureAction.TextLongPress(p10)
@@ -482,12 +532,12 @@ class GestureEngineTest : BaseTest() {
 
     @Test
     fun `SingleTouch + Timeout on SelectionHandle enters SelectionDragging with grab signal`() {
-        val st = GestureState.SingleTouch(p10, PointerKind.Touch, 1L)
+        val st = GestureState.SingleTouch(p10)
         val hit = HitTarget.SelectionHandle(SelectionEdge.Start)
-        val t = engine.process(st, timeout(p10), ctx(hitTarget = hit))
+        val t = engine.process(st, timeout, ctx(hitTarget = hit))
 
         // 핸들 위에서 느리게 눌러도 잡은 채 대기 — TextTap/TextLongPress 어느 것도 내지 않는다.
-        assertThat(t.newState).isEqualTo(GestureState.SelectionDragging(SelectionEdge.Start, p10))
+        assertThat(t.newState).isEqualTo(GestureState.SelectionDragging)
         assertThat(t.actions).containsExactly(GestureAction.SelectionHandleGrab(hit))
     }
 
@@ -567,10 +617,10 @@ class GestureEngineTest : BaseTest() {
     }
 
     @Test
-    fun `SingleTouch + MultiFingerMove promotes to ZoomPan with no conflict`() {
+    fun `SingleTouch + MultiFingerMove promotes to ZoomPan with no termination action`() {
         val t = engine.process(singleTouch, multi(centroid = p10), ctx())
 
-        assertThat(t.newState).isEqualTo(GestureState.ZoomPan(p10))
+        assertThat(t.newState).isEqualTo(GestureState.ZoomPan)
         assertThat(t.actions).containsExactly(
             GestureAction.ViewportTransform(p10, factor = 1.2f, panDelta = PointPx(2f, 0f))
         )
@@ -613,17 +663,17 @@ class GestureEngineTest : BaseTest() {
 
     @Test
     fun `Panning + Timeout is no-op`() {
-        val t = engine.process(panning, timeout(), ctx())
+        val t = engine.process(panning, timeout, ctx())
         assertThat(t.newState).isEqualTo(panning)
         assertThat(t.actions).containsExactly(GestureAction.None)
     }
 
     @Test
-    fun `Panning + MultiFingerMove promotes to ZoomPan with no conflict (continuity)`() {
+    fun `Panning + MultiFingerMove promotes to ZoomPan with no termination action (continuity)`() {
         val t = engine.process(panning, multi(centroid = p10), ctx())
 
-        assertThat(t.newState).isEqualTo(GestureState.ZoomPan(p10))
-        // Panning conflict = empty → viewport 만
+        assertThat(t.newState).isEqualTo(GestureState.ZoomPan)
+        // Panning 의 종료 액션 = empty → viewport 만
         assertThat(t.actions).containsExactly(
             GestureAction.ViewportTransform(p10, factor = 1.2f, panDelta = PointPx(2f, 0f))
         )
@@ -663,7 +713,7 @@ class GestureEngineTest : BaseTest() {
 
     @Test
     fun `ZoomPan + Timeout is no-op`() {
-        val t = engine.process(zoomPan, timeout(), ctx())
+        val t = engine.process(zoomPan, timeout, ctx())
         assertThat(t.newState).isEqualTo(zoomPan)
         assertThat(t.actions).containsExactly(GestureAction.None)
     }
@@ -672,7 +722,7 @@ class GestureEngineTest : BaseTest() {
     fun `ZoomPan + MultiFingerMove continues zoom (G16)`() {
         val t = engine.process(zoomPan, multi(centroid = pFar, zoom = 0.9f, pan = PointPx(1f, 1f)), ctx())
 
-        assertThat(t.newState).isEqualTo(GestureState.ZoomPan(pFar))
+        assertThat(t.newState).isEqualTo(GestureState.ZoomPan)
         assertThat(t.actions).containsExactly(
             GestureAction.ViewportTransform(pFar, factor = 0.9f, panDelta = PointPx(1f, 1f))
         )
@@ -697,24 +747,22 @@ class GestureEngineTest : BaseTest() {
     }
 
     @Test
-    fun `Handwriting + PointerMove emits StrokeMove and preserves pointerKind (G1)`() {
-        val hw = GestureState.Handwriting(p0, PointerKind.Stylus)
-        val t = engine.process(hw, move(p10, pressure = 0.6f), ctx())
-
-        assertThat(t.newState).isEqualTo(GestureState.Handwriting(p10, PointerKind.Stylus))
-        assertThat(t.actions).containsExactly(GestureAction.StrokeMove(p10, 0.6f))
+    fun `Handwriting + PointerMove is absorbed (drawing progress belongs to the drawing path)`() {
+        val t = engine.process(handwriting, move(p10), ctx())
+        assertThat(t.newState).isEqualTo(handwriting)
+        assertThat(t.actions).containsExactly(GestureAction.None)
     }
 
     @Test
-    fun `Handwriting + PointerUp ends stroke (G1)`() {
+    fun `Handwriting + PointerUp is absorbed (drawing progress belongs to the drawing path)`() {
         val t = engine.process(handwriting, up(p10), ctx())
-        assertThat(t.newState).isEqualTo(GestureState.Idle)
-        assertThat(t.actions).containsExactly(GestureAction.StrokeEnd)
+        assertThat(t.newState).isEqualTo(handwriting)
+        assertThat(t.actions).containsExactly(GestureAction.None)
     }
 
     @Test
     fun `Handwriting + Timeout is no-op`() {
-        val t = engine.process(handwriting, timeout(), ctx())
+        val t = engine.process(handwriting, timeout, ctx())
         assertThat(t.newState).isEqualTo(handwriting)
         assertThat(t.actions).containsExactly(GestureAction.None)
     }
@@ -723,7 +771,7 @@ class GestureEngineTest : BaseTest() {
     fun `Handwriting + MultiFingerMove cancels stroke then promotes (G3)`() {
         val t = engine.process(handwriting, multi(centroid = p10), ctx())
 
-        assertThat(t.newState).isEqualTo(GestureState.ZoomPan(p10))
+        assertThat(t.newState).isEqualTo(GestureState.ZoomPan)
         assertThat(t.actions).containsExactly(
             GestureAction.StrokeCancel,
             GestureAction.ViewportTransform(p10, factor = 1.2f, panDelta = PointPx(2f, 0f))
@@ -749,24 +797,22 @@ class GestureEngineTest : BaseTest() {
     }
 
     @Test
-    fun `ShapeDrawing + PointerMove emits ShapeDrawMove and preserves startPos (G4)`() {
-        val sd = GestureState.ShapeDrawing(p0, p0)
-        val t = engine.process(sd, move(p10), ctx())
-
-        assertThat(t.newState).isEqualTo(GestureState.ShapeDrawing(p0, p10))
-        assertThat(t.actions).containsExactly(GestureAction.ShapeDrawMove(p10))
+    fun `ShapeDrawing + PointerMove is absorbed (drawing progress belongs to the drawing path)`() {
+        val t = engine.process(shapeDrawing, move(p10), ctx())
+        assertThat(t.newState).isEqualTo(shapeDrawing)
+        assertThat(t.actions).containsExactly(GestureAction.None)
     }
 
     @Test
-    fun `ShapeDrawing + PointerUp commits shape (G4)`() {
+    fun `ShapeDrawing + PointerUp is absorbed (drawing progress belongs to the drawing path)`() {
         val t = engine.process(shapeDrawing, up(p10), ctx())
-        assertThat(t.newState).isEqualTo(GestureState.Idle)
-        assertThat(t.actions).containsExactly(GestureAction.ShapeDrawEnd)
+        assertThat(t.newState).isEqualTo(shapeDrawing)
+        assertThat(t.actions).containsExactly(GestureAction.None)
     }
 
     @Test
     fun `ShapeDrawing + Timeout is no-op`() {
-        val t = engine.process(shapeDrawing, timeout(), ctx())
+        val t = engine.process(shapeDrawing, timeout, ctx())
         assertThat(t.newState).isEqualTo(shapeDrawing)
         assertThat(t.actions).containsExactly(GestureAction.None)
     }
@@ -775,13 +821,11 @@ class GestureEngineTest : BaseTest() {
     fun `ShapeDrawing + MultiFingerMove cancels shape then promotes (G5)`() {
         val t = engine.process(shapeDrawing, multi(centroid = p10), ctx())
 
-        assertThat(t.newState).isEqualTo(GestureState.ZoomPan(p10))
+        assertThat(t.newState).isEqualTo(GestureState.ZoomPan)
         assertThat(t.actions).containsExactly(
             GestureAction.ShapeDrawCancel,
             GestureAction.ViewportTransform(p10, factor = 1.2f, panDelta = PointPx(2f, 0f))
         ).inOrder()
-        // commit 과 구별
-        assertThat(t.actions).doesNotContain(GestureAction.ShapeDrawEnd)
     }
 
     @Test
@@ -789,7 +833,6 @@ class GestureEngineTest : BaseTest() {
         val t = engine.process(shapeDrawing, GestureEvent.Cancel, ctx())
         assertThat(t.newState).isEqualTo(GestureState.Idle)
         assertThat(t.actions).containsExactly(GestureAction.ShapeDrawCancel)
-        assertThat(t.actions).doesNotContain(GestureAction.ShapeDrawEnd)
     }
 
     // ════════════════════════════════════════════════════════════════════════════
@@ -804,12 +847,10 @@ class GestureEngineTest : BaseTest() {
     }
 
     @Test
-    fun `ElementManipulating + PointerMove drags and preserves hit (G10)`() {
-        val hit = elementHit()
-        val em = GestureState.ElementManipulating(hit, p0)
-        val t = engine.process(em, move(p10), ctx())
+    fun `ElementManipulating + PointerMove drags (G10)`() {
+        val t = engine.process(elementManipulating, move(p10), ctx())
 
-        assertThat(t.newState).isEqualTo(GestureState.ElementManipulating(hit, p10))
+        assertThat(t.newState).isEqualTo(GestureState.ElementManipulating)
         assertThat(t.actions).containsExactly(GestureAction.ElementDragTo(p10))
     }
 
@@ -822,7 +863,7 @@ class GestureEngineTest : BaseTest() {
 
     @Test
     fun `ElementManipulating + Timeout is no-op`() {
-        val t = engine.process(elementManipulating, timeout(), ctx())
+        val t = engine.process(elementManipulating, timeout, ctx())
         assertThat(t.newState).isEqualTo(elementManipulating)
         assertThat(t.actions).containsExactly(GestureAction.None)
     }
@@ -831,7 +872,7 @@ class GestureEngineTest : BaseTest() {
     fun `ElementManipulating + MultiFingerMove cancels element then promotes (G14)`() {
         val t = engine.process(elementManipulating, multi(centroid = p10), ctx())
 
-        assertThat(t.newState).isEqualTo(GestureState.ZoomPan(p10))
+        assertThat(t.newState).isEqualTo(GestureState.ZoomPan)
         assertThat(t.actions).containsExactly(
             GestureAction.ElementCancel,
             GestureAction.ViewportTransform(p10, factor = 1.2f, panDelta = PointPx(2f, 0f))
@@ -860,11 +901,10 @@ class GestureEngineTest : BaseTest() {
     }
 
     @Test
-    fun `SelectionDragging + PointerMove drags and preserves edge`() {
-        val sd = GestureState.SelectionDragging(SelectionEdge.Start, p0)
-        val t = engine.process(sd, move(p10), ctx())
+    fun `SelectionDragging + PointerMove drags`() {
+        val t = engine.process(selectionDragging, move(p10), ctx())
 
-        assertThat(t.newState).isEqualTo(GestureState.SelectionDragging(SelectionEdge.Start, p10))
+        assertThat(t.newState).isEqualTo(GestureState.SelectionDragging)
         assertThat(t.actions).containsExactly(GestureAction.SelectionDragTo(p10))
     }
 
@@ -877,7 +917,7 @@ class GestureEngineTest : BaseTest() {
 
     @Test
     fun `SelectionDragging + Timeout is no-op`() {
-        val t = engine.process(selectionDragging, timeout(), ctx())
+        val t = engine.process(selectionDragging, timeout, ctx())
         assertThat(t.newState).isEqualTo(selectionDragging)
         assertThat(t.actions).containsExactly(GestureAction.None)
     }
@@ -886,7 +926,7 @@ class GestureEngineTest : BaseTest() {
     fun `SelectionDragging + MultiFingerMove ends drag then promotes`() {
         val t = engine.process(selectionDragging, multi(centroid = p10), ctx())
 
-        assertThat(t.newState).isEqualTo(GestureState.ZoomPan(p10))
+        assertThat(t.newState).isEqualTo(GestureState.ZoomPan)
         assertThat(t.actions).containsExactly(
             GestureAction.SelectionDragEnd,
             GestureAction.ViewportTransform(p10, factor = 1.2f, panDelta = PointPx(2f, 0f))
@@ -923,7 +963,7 @@ class GestureEngineTest : BaseTest() {
             down(p10, PointerKind.Touch),
             move(p10),
             up(p10),
-            timeout(),
+            timeout,
             multi(),
             GestureEvent.Cancel
         )
@@ -934,7 +974,7 @@ class GestureEngineTest : BaseTest() {
             ctx(hitTarget = elementHit()),
             ctx(hitTarget = HitTarget.SelectionHandle(SelectionEdge.Start)),
             ctx(inputMode = InputMode.ShapeDrawing, shapeAvailable = true),
-            ctx(pointerKind = PointerKind.Stylus),
+            ctx(fingerAsPenEnabled = true),
             ctx(hitTarget = HitTarget.Text, tapCount = 2),
             ctx(placementActive = true)
         )
@@ -967,7 +1007,7 @@ class GestureEngineTest : BaseTest() {
             lingeringPan,
             lingeringHold
         )
-        val events = listOf(down(p10), move(pFar), up(p10), timeout(), multi(), GestureEvent.Cancel)
+        val events = listOf(down(p10), move(pFar), up(p10), timeout, multi(), GestureEvent.Cancel)
         val contexts = listOf(ctx(hitTarget = elementHit()), ctx(placementActive = true))
 
         for (s in states) {
@@ -988,7 +1028,7 @@ class GestureEngineTest : BaseTest() {
     fun `Idle + PointerDown in placement mode begins ImagePlacing for Touch`() {
         val t = engine.process(GestureState.Idle, down(p10, PointerKind.Touch), ctx(placementActive = true))
 
-        assertThat(t.newState).isEqualTo(GestureState.ImagePlacing(p10, p10))
+        assertThat(t.newState).isEqualTo(GestureState.ImagePlacing)
         assertThat(t.actions).containsExactly(GestureAction.PlacementStart(p10))
     }
 
@@ -997,10 +1037,10 @@ class GestureEngineTest : BaseTest() {
         val t = engine.process(
             GestureState.Idle,
             down(p10, PointerKind.Stylus),
-            ctx(pointerKind = PointerKind.Stylus, placementActive = true)
+            ctx(placementActive = true)
         )
 
-        assertThat(t.newState).isEqualTo(GestureState.ImagePlacing(p10, p10))
+        assertThat(t.newState).isEqualTo(GestureState.ImagePlacing)
         assertThat(t.actions).containsExactly(GestureAction.PlacementStart(p10))
     }
 
@@ -1009,15 +1049,16 @@ class GestureEngineTest : BaseTest() {
         val t = engine.process(
             GestureState.Idle,
             down(p10, PointerKind.Mouse),
-            ctx(pointerKind = PointerKind.Mouse, placementActive = true)
+            ctx(placementActive = true)
         )
 
-        assertThat(t.newState).isEqualTo(GestureState.ImagePlacing(p10, p10))
+        assertThat(t.newState).isEqualTo(GestureState.ImagePlacing)
         assertThat(t.actions).containsExactly(GestureAction.PlacementStart(p10))
     }
 
     @Test
-    fun `Idle + PointerDown in placement mode wins over ShapeDrawing mode and finger-as-pen`() {
+    fun `Idle + PointerDown in ShapeDrawing mode wins over placement mode and finger-as-pen`() {
+        // 진입 순서는 지우개 입력(배치 아님) → 도형 → 배치 → 손글씨 — 도형 모드가 배치 모드보다 먼저다.
         val t = engine.process(
             GestureState.Idle,
             down(p10, PointerKind.Touch),
@@ -1029,7 +1070,19 @@ class GestureEngineTest : BaseTest() {
             )
         )
 
-        assertThat(t.newState).isEqualTo(GestureState.ImagePlacing(p10, p10))
+        assertThat(t.newState).isEqualTo(GestureState.ShapeDrawing)
+        assertThat(t.actions).containsExactly(GestureAction.None)
+    }
+
+    @Test
+    fun `Idle + PointerDown in placement mode wins over finger-as-pen when not in shape mode`() {
+        val t = engine.process(
+            GestureState.Idle,
+            down(p10, PointerKind.Touch),
+            ctx(fingerAsPenEnabled = true, placementActive = true)
+        )
+
+        assertThat(t.newState).isEqualTo(GestureState.ImagePlacing)
         assertThat(t.actions).containsExactly(GestureAction.PlacementStart(p10))
     }
 
@@ -1040,16 +1093,16 @@ class GestureEngineTest : BaseTest() {
         val stylus = engine.process(
             GestureState.Idle,
             down(p10, PointerKind.Stylus),
-            ctx(pointerKind = PointerKind.Stylus)
+            ctx()
         )
         val mouse = engine.process(
             GestureState.Idle,
             down(p10, PointerKind.Mouse),
-            ctx(pointerKind = PointerKind.Mouse)
+            ctx()
         )
 
-        assertThat(touch.newState).isEqualTo(GestureState.SingleTouch(p10, PointerKind.Touch, 1L))
-        assertThat(stylus.newState).isEqualTo(GestureState.Handwriting(p10, PointerKind.Stylus))
+        assertThat(touch.newState).isEqualTo(GestureState.SingleTouch(p10))
+        assertThat(stylus.newState).isEqualTo(GestureState.Handwriting)
         assertThat(mouse.newState).isEqualTo(GestureState.Idle)
         assertThat(mouse.actions).containsExactly(GestureAction.None)
     }
@@ -1063,16 +1116,16 @@ class GestureEngineTest : BaseTest() {
     }
 
     @Test
-    fun `ImagePlacing + PointerMove moves the ghost and keeps the start position`() {
+    fun `ImagePlacing + PointerMove moves the ghost`() {
         val t = engine.process(imagePlacing, move(pFar), ctx())
 
-        assertThat(t.newState).isEqualTo(GestureState.ImagePlacing(p0, pFar))
+        assertThat(t.newState).isEqualTo(GestureState.ImagePlacing)
         assertThat(t.actions).containsExactly(GestureAction.PlacementMove(pFar))
     }
 
     @Test
     fun `ImagePlacing + PointerUp commits the placement and returns to Idle`() {
-        val t = engine.process(GestureState.ImagePlacing(p0, pFar), up(pFar), ctx())
+        val t = engine.process(GestureState.ImagePlacing, up(pFar), ctx())
 
         assertThat(t.newState).isEqualTo(GestureState.Idle)
         assertThat(t.actions).containsExactly(GestureAction.PlacementEnd)
@@ -1080,7 +1133,7 @@ class GestureEngineTest : BaseTest() {
 
     @Test
     fun `ImagePlacing + Timeout is no-op`() {
-        val t = engine.process(imagePlacing, timeout(), ctx())
+        val t = engine.process(imagePlacing, timeout, ctx())
 
         assertThat(t.newState).isEqualTo(imagePlacing)
         assertThat(t.actions).containsExactly(GestureAction.None)
@@ -1090,7 +1143,7 @@ class GestureEngineTest : BaseTest() {
     fun `ImagePlacing + MultiFingerMove cancels the ghost then promotes to ZoomPan`() {
         val t = engine.process(imagePlacing, multi(), ctx())
 
-        assertThat(t.newState).isEqualTo(GestureState.ZoomPan(p10))
+        assertThat(t.newState).isEqualTo(GestureState.ZoomPan)
         assertThat(t.actions).hasSize(2)
         assertThat(t.actions[0]).isEqualTo(GestureAction.PlacementCancel)
         assertThat(t.actions[1]).isEqualTo(GestureAction.ViewportTransform(p10, 1.2f, PointPx(2f, 0f)))
@@ -1161,11 +1214,11 @@ class GestureEngineTest : BaseTest() {
     }
 
     @Test
-    fun `Lingering + two-finger promotes to ZoomPan without a conflict action`() {
+    fun `Lingering + two-finger promotes to ZoomPan without a termination action`() {
         for (state in listOf(lingeringPan, lingeringHold)) {
             val t = engine.process(state, multi(), ctx())
 
-            assertThat(t.newState).isEqualTo(GestureState.ZoomPan(p10))
+            assertThat(t.newState).isEqualTo(GestureState.ZoomPan)
             assertThat(t.actions).containsExactly(
                 GestureAction.ViewportTransform(centroid = p10, factor = 1.2f, panDelta = PointPx(2f, 0f))
             )
@@ -1185,7 +1238,7 @@ class GestureEngineTest : BaseTest() {
     @Test
     fun `Lingering + down or timeout stays`() {
         for (state in listOf(lingeringPan, lingeringHold)) {
-            for (event in listOf(down(), timeout())) {
+            for (event in listOf(down(), timeout)) {
                 val t = engine.process(state, event, ctx())
 
                 assertThat(t.newState).isEqualTo(state)

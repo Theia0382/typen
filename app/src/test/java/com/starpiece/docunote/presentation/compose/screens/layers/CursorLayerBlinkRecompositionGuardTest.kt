@@ -19,15 +19,15 @@ import com.starpiece.docunote.createMockTextMeasurement
 import com.starpiece.docunote.createSimpleDocument
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.editor.Cursor
-import com.starpiece.docunote.domain.layout.PositionCalculator
-import com.starpiece.docunote.domain.layout.PositionCalculatorImpl
 import com.starpiece.docunote.domain.layout.model.CaretPosition
 import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.domain.layout.model.RectEMU
-import com.starpiece.docunote.domain.layout.model.RectPx
+import com.starpiece.docunote.presentation.compose.screens.fixtures.CompositionCountTracer
 import com.starpiece.docunote.presentation.rendering.PageViewport
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.delay
+import org.junit.After
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -36,23 +36,18 @@ import org.robolectric.annotation.Config
 
 /**
  * [CursorLayer] 의 caret blink 토글이 CursorLayer 자신의 recomposition 을 유발하지 않음을
- * (draw-only invalidation 성질) composition-phase 협력자 호출 수 counting 으로 봉인하는 가드.
+ * (draw-only invalidation 성질) composable 본문 실행 수 counting 으로 봉인하는 가드.
  *
- * # 계측점 — `positionCalculator.documentToScreenRect`
+ * # 계측점 — Compose 추적 후크의 `CursorLayer` 본문 시작
  *
- * [CursorLayer] 는 caret 의 화면 좌표를 **`remember` 밖(composition-phase)에서 수행되는 유일한
- * `positionCalculator.documentToScreenRect` 호출**(Step 3 — page culling early-return 통과 직후)로
- * 산출한다 — 이 호출은 caret Canvas 배치 전 composable 본문 실행마다 정확히 1 회 일어나므로,
- * 그 호출 수가 CursorLayer recomposition 수와 등가다. 본 가드는 [PositionCalculator] 를 실
- * [PositionCalculatorImpl] 에 위임하는 counting wrapper 로 감싸 이 등가성을 관측한다(값 왜곡
- * 0 — 계측만).
+ * [CompositionCountTracer] 가 Compose 런타임의 추적 후크로 [CursorLayer] 본문이 시작될 때마다 센다 —
+ * 컴파일러가 restartable composable 본문마다 넣는 추적 호출이 그 함수의 FQN 을 싣는다. 이 수가 곧
+ * CursorLayer recomposition 수다. 프로덕션 코드에 후크를 두지 않는다.
  *
- * **주의**: 이 등가 전제는 해당 호출이 `remember` 로 감싸이지 않았다는 사실에 의존한다. 향후
- * 그 호출을 memoize 하는 최적화를 도입하면 본 가드의 계측점이 소멸하므로, 그 변경은 본 가드의
- * 재설계를 동반해야 한다.
+ * # 네 레그 구성 (vacuous 차단)
  *
- * # 세 레그 구성 (vacuous 차단)
- *
+ * 0. **관측 비공허 레그**: 최초 composition 뒤 계측 수가 1 이상이다(`c0 ≥ 1`) — 테스트 빌드에 추적
+ *    호출이 없어 계측이 늘 0 이면 여기서 실패한다.
  * 1. **핵심 단언**: `mainClock.advanceTimeBy(1600)` (blink 토글 3 회 결정론 구동 —
  *    [BlinkIdiomVirtualTimeProbeTest] 실측) 전후로 계측점 호출 수가 불변이다(`c1 == c0`).
  * 2. **토글 실발생 레그**(vacuous 차단 의무 ①): `c1 == c0` 만으로는 "그 구간에 토글이 0 회였다"
@@ -113,24 +108,13 @@ class CursorLayerBlinkRecompositionGuardTest : BaseTest() {
     /** caret blink 관용구의 반주기(ms) — CursorLayer 의 실제 상수값과 동일 (500ms). */
     private val HALF_PERIOD_MS = 500L
 
-    /**
-     * [PositionCalculator] 를 실 [PositionCalculatorImpl] 에 위임(값 왜곡 0)하며
-     * `documentToScreenRect` 호출 수만 별도 counting 하는 wrapper.
-     */
-    private class CountingPositionCalculator(
-        private val delegate: PositionCalculator
-    ) : PositionCalculator by delegate {
+    private val tracer = CompositionCountTracer(listOf(CURSOR_LAYER_FQN))
 
-        private val count = AtomicInteger(0)
+    @Before
+    fun installTracer() = tracer.install()
 
-        val documentToScreenRectCallCount: Int
-            get() = count.get()
-
-        override fun documentToScreenRect(rect: RectEMU): RectPx {
-            count.incrementAndGet()
-            return delegate.documentToScreenRect(rect)
-        }
-    }
+    @After
+    fun uninstallTracer() = tracer.uninstall()
 
     @Test
     fun blink_toggle_does_not_recompose_cursor_layer() {
@@ -146,11 +130,6 @@ class CursorLayerBlinkRecompositionGuardTest : BaseTest() {
             baselineOffsetEmu = 160_000L
         )
 
-        val realPositionCalculator = PositionCalculatorImpl(
-            screenDensity = 1f
-        )
-        val countingPositionCalculator = CountingPositionCalculator(realPositionCalculator)
-
         val pageViewports = listOf(PageViewport(page = page, pageOriginContentPx = PointPx.ORIGIN))
 
         val cursorState = mutableStateOf(cursorA)
@@ -161,7 +140,7 @@ class CursorLayerBlinkRecompositionGuardTest : BaseTest() {
                 cursor = cursorState.value,
                 caretPosition = caretPosition,
                 pageViewports = pageViewports,
-                positionCalculator = countingPositionCalculator
+                dpi = 160f
             )
 
             // 토글 실발생 대조 노드(vacuous 차단 의무 ①) — CursorLayer 와 별개로 동일 관용구를
@@ -175,12 +154,14 @@ class CursorLayerBlinkRecompositionGuardTest : BaseTest() {
         // (계측 단언과 분리 배치 — 엉뚱한 이유의 RED 를 유효 RED 로 계상하지 않는다).
         composeTestRule.onNodeWithTag(CursorLayerTestTags.CARET_CANVAS).assertExists()
 
-        val c0 = countingPositionCalculator.documentToScreenRectCallCount
+        val c0 = tracer.count(CURSOR_LAYER_FQN)
+        // 관측 비공허 레그 — 계측이 실제 composition 을 관측한다.
+        assertThat(c0).isAtLeast(1)
 
         // blink 토글 3 회 결정론 구동 (BlinkIdiomVirtualTimeProbeTest 실측 전제).
         composeTestRule.mainClock.advanceTimeBy(1600L)
         composeTestRule.waitForIdle()
-        val c1 = countingPositionCalculator.documentToScreenRectCallCount
+        val c1 = tracer.count(CURSOR_LAYER_FQN)
 
         // 토글 실발생 레그 — 같은 구간에 토글이 실제로 3 회 이상 일어났음을 독립 확증.
         assertThat(toggleCount.get()).isAtLeast(3)
@@ -192,7 +173,7 @@ class CursorLayerBlinkRecompositionGuardTest : BaseTest() {
         // counter 가 이를 정확히 센다는 자기 증명.
         composeTestRule.runOnIdle { cursorState.value = cursorB }
         composeTestRule.waitForIdle()
-        val c2 = countingPositionCalculator.documentToScreenRectCallCount
+        val c2 = tracer.count(CURSOR_LAYER_FQN)
         assertThat(c2).isGreaterThan(c1)
     }
 }
@@ -202,8 +183,8 @@ class CursorLayerBlinkRecompositionGuardTest : BaseTest() {
  * 를 동형으로 재조립한 대조 노드 — `advanceTimeBy` 가 delay 루프를 실제로 구동함을 독립 확증한다.
  *
  * 자체 restart group 을 갖도록 별도 composable 로 분리한다 — 호스트 루트 스코프에 상태를 두면
- * 이후 그 상태를 composition 에서 read 하게 될 때 루트가 재구성되어 계측점(CursorLayer 의
- * `documentToScreenRect` 호출 수)이 격리 회귀와 무관한 이유로 증가한다.
+ * 이후 그 상태를 composition 에서 read 하게 될 때 루트가 재구성되어 계측점(CursorLayer 본문
+ * 실행 수)이 격리 회귀와 무관한 이유로 증가한다.
  *
  * 카운팅은 draw 람다가 아닌 상태 변이 지점에서 한다(근거는
  * [CursorLayerBlinkRecompositionGuardTest] KDoc 실측).
@@ -223,3 +204,5 @@ private fun BlinkIdiomReplica(halfPeriodMs: Long, toggleCount: AtomicInteger) {
         drawRect(color = Color.Black)
     }
 }
+
+private const val CURSOR_LAYER_FQN = "com.starpiece.docunote.presentation.compose.screens.layers.CursorLayer"

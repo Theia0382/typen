@@ -37,7 +37,7 @@ import org.junit.Test
  * - NoOp 3종 — Page not found / EphemeralPage 입력 / 이웃 부분열 끝 원소(더 옮길 곳 없음).
  *   NoOp 은 `result.document` 가 입력과 같은 인스턴스이고 `canUndo` 가 바뀌지 않는다.
  * - Undo → 원 리스트로 원복, Redo → 재적용.
- * - 연속 두 번의 ReorderOverlay 는 각각 별도 Undo entry (`isBufferable` = false — buffer
+ * - 연속 두 번의 ReorderOverlay 는 각각 별도 Undo entry (명령 속성 `traits().bufferable` = false — buffer
  *   대상이 아님). buffer window 가 열린 스택에서 판정하고, 같은 조건의 InsertText 두 번이
  *   entry 1 로 흡수되는 대조 leg 를 함께 둔다.
  *
@@ -226,7 +226,7 @@ class EditorEngineImplReorderOverlayTest {
     // T-S4-8 — 연속 두 번의 ReorderOverlay → 별도 Undo entry 2 (buffer 비대상)
     //
     // buffer window 가 열린 스택(800ms · 두 dispatch 간격 100ms)에서 돌린다 — window 0 스택에서는
-    // bufferable 명령도 흡수되지 않아 `isBufferable` arm 이 true 여도 entry 2 가 되므로 이 판정의
+    // bufferable 명령도 흡수되지 않아 `traits().bufferable` 이 true 여도 entry 2 가 되므로 이 판정의
     // 판별력이 없다. 대조 leg(같은 스택 조건의 InsertText 두 번 → entry 1)가 창이 실제로 흡수함을
     // 같은 자리에서 보인다.
     // =================================================================================

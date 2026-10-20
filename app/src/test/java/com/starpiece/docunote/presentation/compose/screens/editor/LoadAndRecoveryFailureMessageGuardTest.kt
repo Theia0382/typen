@@ -30,6 +30,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
 import java.io.RandomAccessFile
+import com.starpiece.docunote.TestBodies
+import com.starpiece.docunote.openDocumentForTest
+import com.starpiece.docunote.saveDocument
+import com.starpiece.docunote.TestImageLodEncoder
 
 /**
  * 로드 실패 다이얼로그 · 복구 제안 modal 문면 가드 — 실 저장 스택이 만든 실패를 문면 함수에 넣는다.
@@ -60,7 +64,7 @@ class LoadAndRecoveryFailureMessageGuardTest : BaseTest() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         fileManager = LocalFileManager(context)
         baseDir = File(fileManager.getDefaultDirectory()).apply { mkdirs() }
-        val serializer = DnoteDocumentSerializer()
+        val serializer = DnoteDocumentSerializer(TestImageLodEncoder)
         documentRepository = LocalDocumentRepository(fileManager, serializer)
         val json = Json {
             prettyPrint = false
@@ -93,7 +97,7 @@ class LoadAndRecoveryFailureMessageGuardTest : BaseTest() {
         documentRepository.saveDocument(Document.createEmpty(), file.absolutePath)
         RandomAccessFile(file, "rw").use { it.setLength(file.length() / 2) }
 
-        val failure = runCatching { documentRepository.loadDocument(file.absolutePath) }.exceptionOrNull()
+        val failure = runCatching { documentRepository.openDocumentForTest(file.absolutePath) }.exceptionOrNull()
         assertWithMessage("손상 파일 로드가 실패하지 않았다").that(failure).isNotNull()
 
         val reason = formatLoadFailureReason(failure!!)
@@ -148,7 +152,7 @@ class LoadAndRecoveryFailureMessageGuardTest : BaseTest() {
             File(baseDir, fileManager.generateLibraryFileName(itemId)).absolutePath,
         )
         val libraryRepository = mockk<LibraryRepository>()
-        coEvery { libraryRepository.saveDocument(any(), any()) } throws DomainIOException(
+        coEvery { libraryRepository.saveDocument(any(), any(), any()) } throws DomainIOException(
             "Failed to move temporary file to target: /data/user/0/com.starpiece.docunote/files/library/$itemId.dnote.",
         )
         AutoSaveController(
@@ -159,6 +163,7 @@ class LoadAndRecoveryFailureMessageGuardTest : BaseTest() {
             saveFailureStore = saveFailureStore,
             recoverySnapshotStore = recoverySnapshotStore,
             logger = NoOpLogger,
+            bodyStore = { TestBodies.store },
         ).flushNow()
     }
 }

@@ -2,9 +2,7 @@ package com.starpiece.docunote.domain.layout
 
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.domain.document.model.PageId
-import com.starpiece.docunote.domain.document.model.PageMargins
 import com.starpiece.docunote.domain.document.model.PageSettings
-import com.starpiece.docunote.domain.document.model.PageSize
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.ParagraphFormat
 import com.starpiece.docunote.domain.document.model.ParagraphId
@@ -240,8 +238,7 @@ class LayoutEngineImplCacheTest {
             pageId = pageId,
             contentArea = RectEMU(0, 0, 1_000_000, 1_000_000),
             lastFitParaIndex = 0,
-            lastFitCharInPara = 0,
-            paragraphTopOffsets = emptyList()
+            lastFitCharInPara = 0
         )
 
     /** [PageBoundaryCache.put] 의 산출 원본 인자용 — 이 파일의 LRU/무효화 시나리오는 원본
@@ -338,9 +335,9 @@ class LayoutEngineImplCacheTest {
     fun `PageBoundaryMetric data class equality compares all fields`() {
         val pId = PageId.generate()
         val area = RectEMU(0, 0, 100, 100)
-        val m1 = PageBoundaryMetric(pId, area, 1, 0, listOf(0))
-        val m2 = PageBoundaryMetric(pId, area, 1, 0, listOf(0))
-        val m3 = PageBoundaryMetric(pId, area, 2, 0, listOf(0))
+        val m1 = PageBoundaryMetric(pId, area, 1, 0)
+        val m2 = PageBoundaryMetric(pId, area, 1, 0)
+        val m3 = PageBoundaryMetric(pId, area, 2, 0)
 
         assertThat(m1).isEqualTo(m2)
         assertThat(m1).isNotEqualTo(m3)
@@ -352,8 +349,7 @@ class LayoutEngineImplCacheTest {
             pageId = PageId.generate(),
             contentArea = RectEMU(0, 0, 100, 100),
             lastFitParaIndex = -1,
-            lastFitCharInPara = 0,
-            paragraphTopOffsets = emptyList()
+            lastFitCharInPara = 0
         )
     }
 
@@ -393,7 +389,7 @@ class LayoutEngineImplCacheTest {
         // populate caches
         engine.layoutDocument(doc)
         // sanity: Tier 3 cache populate 검증
-        assertThat(engine.getBoundaryMetric(page.id)).isNotNull()
+        assertThat(engine.metrics.getBoundaryMetric(page.id)).isNotNull()
         // Tier 1 cache 가 populate 됐음 — 두 번째 호출 callCount 증가 X (cache hit)
         engine.getLineLayout(doc, para.id, contentWidthEmu = page.pageSettings.pageSize.widthEmu - 2 * page.pageSettings.margins.left)
         val callCountBefore = counting.callCount
@@ -402,14 +398,14 @@ class LayoutEngineImplCacheTest {
         engine.invalidateAllCaches()
 
         // Tier 3 evict
-        assertThat(engine.getBoundaryMetric(page.id)).isNull()
+        assertThat(engine.metrics.getBoundaryMetric(page.id)).isNull()
         // Tier 1 evict — 다음 getLineLayout 호출 시 lineBreaker 재호출
         engine.getLineLayout(doc, para.id, contentWidthEmu = page.pageSettings.pageSize.widthEmu - 2 * page.pageSettings.margins.left)
         assertThat(counting.callCount).isGreaterThan(callCountBefore)
     }
 
     // ============================================================
-    // LayoutEngineImpl invalidateLineLayoutForParagraphs — Tier 1 정확 evict
+    // PageLayoutMetrics invalidateLineLayoutForParagraphs — Tier 1 정확 evict
     // ============================================================
 
     @Test
@@ -434,7 +430,7 @@ class LayoutEngineImplCacheTest {
         assertThat(counting.callCount).isEqualTo(callCountAfterPopulate)
 
         // paraA 만 invalidate
-        engine.invalidateLineLayoutForParagraphs(setOf(paraA.id))
+        engine.metrics.invalidateLineLayoutForParagraphs(setOf(paraA.id))
 
         // paraA 다시 호출 → miss (callCount 증가)
         engine.getLineLayout(doc, paraA.id, contentWidthEmu = page.pageSettings.pageSize.widthEmu - 2 * page.pageSettings.margins.left)
@@ -446,7 +442,7 @@ class LayoutEngineImplCacheTest {
     }
 
     // ============================================================
-    // LayoutEngineImpl invalidatePageBoundaryFor — Tier 3 정확 evict
+    // PageLayoutMetrics invalidatePageBoundaryFor — Tier 3 정확 evict
     // ============================================================
 
     @Test
@@ -465,14 +461,14 @@ class LayoutEngineImplCacheTest {
 
         // populate Tier 3
         engine.layoutDocument(doc)
-        assertThat(engine.getBoundaryMetric(page1.id)).isNotNull()
-        assertThat(engine.getBoundaryMetric(page2.id)).isNotNull()
+        assertThat(engine.metrics.getBoundaryMetric(page1.id)).isNotNull()
+        assertThat(engine.metrics.getBoundaryMetric(page2.id)).isNotNull()
 
         // page1 만 invalidate
-        engine.invalidatePageBoundaryFor(setOf(page1.id))
+        engine.metrics.invalidatePageBoundaryFor(setOf(page1.id))
 
-        assertThat(engine.getBoundaryMetric(page1.id)).isNull()
-        assertThat(engine.getBoundaryMetric(page2.id)).isNotNull()
+        assertThat(engine.metrics.getBoundaryMetric(page1.id)).isNull()
+        assertThat(engine.metrics.getBoundaryMetric(page2.id)).isNotNull()
     }
 
     // ============================================================

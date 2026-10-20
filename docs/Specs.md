@@ -10,11 +10,12 @@ Status 와 등급 표기는 **다른 축**이다. Status 는 문서가 스스로
 
 | 도메인 | 현행 문서 | Status | 등급 표기 |
 |---|---|---|---|
-| dnote | [.dnote 파일 형식 Spec](/Specs/dnote/dnote-format-spec) | Stable | **도입** (절 75개 전건 표기) |
-| domain-model | [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) | Stable | **도입** (절 56개 전건 표기) |
+| dnote | [.dnote 파일 형식 Spec](/Specs/dnote/dnote-format-spec) | Stable | **도입** (절 85개 전건 표기) |
+| domain-model | [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) | Stable | **도입** (절 61개 전건 표기) |
 | editor | [Editor Spec](/Specs/editor/docunote-editor-spec) | Draft | **도입** (절 235개 전건 표기) |
 | export | [Export Spec](/Specs/export/docunote-export-spec) | Draft | **도입** (절 17개 전건 표기) |
 | foundation | [Foundation Spec](/Specs/foundation/docunote-foundation-spec) | Draft | **도입** (절 19개 전건 표기) |
+| formula | [수식 Spec](/Specs/formula/docunote-formula-spec) | Draft | **도입** (절 28개 전건 표기) |
 | gesture | [Gesture Spec](/Specs/gesture/docunote-gesture-spec) | Draft | **도입** (절 42개 전건 표기) |
 | handwriting | [Handwriting Spec](/Specs/handwriting/docunote-handwriting-spec) | Draft | **도입** (절 55개 전건 표기) |
 | image | [Image Spec](/Specs/image/docunote-image-spec) | Draft | **도입** (절 66개 전건 표기) |
@@ -23,7 +24,7 @@ Status 와 등급 표기는 **다른 축**이다. Status 는 문서가 스스로
 | preferences | [사용자 설정 Spec](/Specs/preferences/docunote-preferences-spec) | Draft | **도입** (절 21개 전건 표기) |
 | renderer | [Renderer Spec](/Specs/renderer/docunote-renderer-spec) | Draft | **도입** (전건 표기) |
 | shape | [Shape Spec](/Specs/shape/docunote-shape-spec) | Draft | **도입** (절 39개 전건 표기) |
-| storage | [Storage Spec](/Specs/storage/docunote-storage-spec) | Draft | **도입** (절 34개 전건 표기) |
+| storage | [Storage Spec](/Specs/storage/docunote-storage-spec) | Draft | **도입** (절 38개 전건 표기) |
 | ui-assembly | [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) | Draft | **도입** (절 79개 전건 표기) |
 
 ### 두 열의 뜻

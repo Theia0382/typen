@@ -29,7 +29,7 @@ import java.io.File
 /**
  * LIB-INT-LIFECYCLE-1 — 다중 문서 라이프사이클 + ActivityScenario.recreate.
  *
- * # 책임 (Planning §3.2.4)
+ * # 책임
  *
  * D2 (다중 문서 라이프사이클 자동화 = Robolectric + Instrumented + Manual) 의 Instrumented
  * 분담 영역. Robolectric (Tier 2) 가 검증할 수 없는 다음 항목을 자동화한다:
@@ -52,17 +52,17 @@ import java.io.File
  * | OQ-4 | ActionViewLifecycleTest 패턴 | `ActivityScenario.launch<MainActivity>` + `onActivity { activity.recreate() }` |
  * | R7 | createAndroidComposeRule + Koin 충돌 | **회피** — `ActivityScenario` 단독 사용 (createAndroidComposeRule 미도입) |
  *
- * # R7 위험 회피 (Planning §3.7 R7)
+ * # createAndroidComposeRule + Koin 충돌 위험 회피
  *
  * `createAndroidComposeRule<MainActivity>` 는 `DocunoteApplication.onCreate` 의 startKoin
  * 과 충돌 가능성이 있다 (OQ-7). 본 클래스는 [ActionViewE2ETest] 의 검증된 패턴을 채택하여
  * `ActivityScenario.launch<MainActivity>` + `GlobalContext.get()` 만 사용한다 — Compose
  * semantics 검증은 본 Stage 비범위 (Tier 2 가 담당).
  *
- * # AutoSaveEffect(AutoSaveController 위임) 자동화 한계 (OQ-1, R3 — Planning §3.7)
+ * # AutoSaveEffect(AutoSaveController 위임) 자동화 한계
  *
  * 텍스트 mutation 자동화는 production 의 `findEditorDocumentManager` / `findNavController`
- * helper 부재로 본 Stage 에서 직접 수행하기 어렵다 (Planning §3.2.4 위험). 대신 본 클래스는
+ * helper 부재로 이 테스트에서 직접 수행하기 어렵다. 대신 본 클래스는
  * `LibraryRepository.rename()` 로 modifiedAt mutation 을 흉내내고, recreate 전후 Repository
  * 상태가 일관된지 검증한다 (정량적 onDispose flush 검증은 실 디바이스 수동 확인이 필요하다).
  *
@@ -82,16 +82,16 @@ class LibraryLifecycleTest {
 
     @Before
     fun setup() {
-        // D5 — 실 Koin 등록 인스턴스 (mock/spy 금지)
+        // 실 Koin 등록 인스턴스 (mock/spy 금지)
         repository = GlobalContext.get().get()
-        // D7 — 메서드 단위 cleanup (테스트 간 격리)
+        // 메서드 단위 cleanup (테스트 간 격리)
         device.pressHome()
         helper.clearLibraryDir()
     }
 
     @After
     fun tearDown() {
-        // D7 — 메서드 단위 cleanup. helper 가 추적한 항목/임시 파일만 정리.
+        // 메서드 단위 cleanup. helper 가 추적한 항목/임시 파일만 정리.
         helper.cleanupAll()
     }
 
@@ -109,7 +109,7 @@ class LibraryLifecycleTest {
      * - (c) recreate 후 Activity 가 다시 RESUMED 로 복귀
      * - (d) recreate 후 Repository state (count / itemId) 가 보존됨
      *
-     * 이 케이스는 Planning §3.2.4 시나리오 #5 의 "라이브러리 항목 영속성" 회귀 가드.
+     * 이 케이스는 라이프사이클(recreate) 시나리오의 "라이브러리 항목 영속성" 회귀 가드.
      */
     @Test
     fun lifecycle1A_singleDocument_recreate_preservesLibraryCard() = runBlocking {
@@ -178,9 +178,9 @@ class LibraryLifecycleTest {
      *
      * # OQ-1 자동화 한계 우회 근거
      *
-     * Planning §3.2.4 는 EditorScreenHost 텍스트 mutation 후 popBackStack →
-     * AutoSaveEffect(AutoSaveController.flushNow 위임) onDispose runBlocking flush 검증을
-     * 권고하지만, production 의 NavController/DocumentManager 접근 helper 가 부재. 따라서
+     * 직접적인 검증은 EditorScreenHost 텍스트 mutation 후 popBackStack →
+     * AutoSaveEffect(AutoSaveController.flushNow 위임) onDispose runBlocking flush 를 보는
+     * 것이지만, production 의 NavController/DocumentManager 접근 helper 가 부재. 따라서
      * 본 케이스는 LibraryRepository 자체의 상태 영속성 (rename → 인덱스 atomic write) 을
      * 통한 동등 회귀 가드로 대체한다.
      *
@@ -461,9 +461,8 @@ class LibraryLifecycleTest {
                 Lifecycle.State.RESUMED,
                 scenario.state,
             )
-            // recreate 처리 안정화를 위해 짧은 대기 (AppNavHost LaunchedEffect 의 collectAsStateWithLifecycle
-            // 가 onResume 후 emit 처리 — pendingViewIntent 는 MainActivity 의 onCreate 에서
-            // savedInstanceState != null 가드로 set 되지 않음)
+            // recreate 처리 안정화를 위해 짧은 대기 (재생성된 onCreate 는 savedInstanceState != null 가드로
+            // 외부 열기를 다시 제출하지 않는다)
             delay(1_000L)
 
             // (d) 동일 intent 재처리 안 함 — count 변화 0
@@ -498,7 +497,8 @@ class LibraryLifecycleTest {
      * file:// URI 기반 ACTION_VIEW intent 생성 ([ActionViewE2ETest.createActionViewIntent] 패턴).
      *
      * AndroidManifest 가 file scheme 을 지원하므로 content:// 와 동등 매칭.
-     * 인스트루멘테이션 프로세스 내부 호출이라 StrictMode 미적용.
+     * `ActivityScenario.launch` 는 인텐트에 명시 component 를 붙여 보내 패키지를 떠나지 않으므로 file Uri 노출
+     * 검사가 돌지 않는다.
      */
     private fun createActionViewIntent(file: File, mimeType: String): Intent {
         val uri: Uri = Uri.fromFile(file)

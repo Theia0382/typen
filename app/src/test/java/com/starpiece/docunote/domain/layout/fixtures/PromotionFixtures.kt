@@ -22,6 +22,7 @@ import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.testStroke
 
 /**
  *   — 격상 (Promotion) 시나리오 표준 fixture ( 권장 A — 별도 파일).
@@ -48,7 +49,6 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  * - LayoutEngine 일반 fixture — [LayoutEngineV2Fixtures]
  * - Hit Test 시나리오 fixture —  단위 테스트 (`LayoutEngineImplHitTestTest`)
  * - cursor / selection query fixture —  단위 테스트 (`LayoutEngineImplCursorQueryTest`)
- * - Split / Merge fixture —  영역
  *
  * # Domain Layer 순수성
  *
@@ -120,7 +120,7 @@ internal object PromotionFixtures {
         id: ElementId = ElementId.generate(),
         bounds: RectEMU = RectEMU(left = 100, top = 100, right = 200, bottom = 200),
         zOrder: Int = 0
-    ): PageElement = StrokeElement(
+    ): PageElement = testStroke(
         id = id,
         bounds = bounds,
         zOrder = zOrder,

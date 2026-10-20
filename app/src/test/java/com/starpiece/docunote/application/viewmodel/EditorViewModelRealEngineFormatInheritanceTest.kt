@@ -22,6 +22,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.docunote.TestBodies
 
 /**
  * [EditorViewModel] + 실 [EditorEngineImpl] 통합 — Bold 토글 → Enter → 입력의 종단 서식
@@ -85,7 +86,8 @@ class EditorViewModelRealEngineFormatInheritanceTest {
         )
         val viewModel = EditorViewModel(
             editorEngine = engine,
-            initialDocument = built.document
+            initialDocument = built.document,
+            initialBodies = TestBodies.store
         )
         // 초기 cursor 는 EditorViewModel 생성자가 첫 paragraph offset 0 으로 계산 — 본
         // 시나리오가 필요로 하는 문단 끝 위치(offset 5)로 명시 재설정한다.
@@ -98,10 +100,10 @@ class EditorViewModelRealEngineFormatInheritanceTest {
         // Bold 토글 — collapsed selection 이므로 EditorEngineImpl 이 NoOp 반환 → pendingFormat 설정.
         viewModel.dispatch(EditorCommand.ApplyTextFormat(TextFormatPatch(bold = true)))
 
-        // Enter — 문단 끝 분할. rightPart 는 carrier 시드 대상 (D1).
+        // Enter — 문단 끝 분할. rightPart 에는 직전 Run 서식을 승계하는 zero-length carrier 가 시드된다.
         viewModel.dispatch(EditorCommand.InsertParagraphBreak)
 
-        // 입력 — pendingFormat 이 생존했다면(D2) base(직전 Run 서식) 위에 overlay 되어 소비된다.
+        // 입력 — pendingFormat 이 Enter 를 넘어 생존했다면 base(직전 Run 서식) 위에 overlay 되어 소비된다.
         viewModel.dispatch(EditorCommand.InsertText("x"))
 
         val finalDocument = viewModel.document.value

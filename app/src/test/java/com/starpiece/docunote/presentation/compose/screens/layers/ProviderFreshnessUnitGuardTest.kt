@@ -19,14 +19,14 @@ import org.junit.Test
 import java.io.File
 
 /**
- * DOCUNOTE-228 T4 대체 가드 **(b)** — `documentProvider` 최신성 단위 가드 (AC6/AC3).
+ * `documentProvider` 최신성 단위 가드 — 입력 계층이 문서를 provider 로 받아 호출 시점에 평가하는지 순수 단위로 잰다.
  *
- * # 왜 별도 가드인가 (§2.9 T4 규율)
+ * # 왜 별도 가드인가
  *
- * [com.starpiece.docunote.presentation.compose.screens.editor.GrowthPageTapCursorGuardTest] (a) 는
+ * [com.starpiece.docunote.presentation.compose.screens.editor.GrowthPageTapCursorGuardTest] 는
  * 실 `EditorScreenHost` 조립 위에서 "탭 → 커서 귀속" **사슬 전체**를 재므로, RED 가 나도 원인이
  * provider staleness 인지 hit-test 좌표·성장 실패인지 단독으로 가려내지 못한다(그 클래스 KDoc
- * "강등 사유" 참조). 본 클래스는 D1=B 의 계약축
+ * "pinch 대신 세운 대체 가드" 절이 이 클래스를 짝 가드로 적는다). 본 클래스는 provider 최신성 계약축
  * (**"provider 는 호출 시점에 평가된다"**) 만 Robolectric 없이 순수 단위로 분리해 봉인한다.
  *
  * # 두 leg
@@ -34,14 +34,15 @@ import java.io.File
  * - **leg A (동작)** — 하나의 provider 인스턴스가 호출마다 다른 [Document] 를 돌려주도록 두고
  *   [resolveHit] 를 두 번 호출한다. 두 번째 호출 결과가 **두 번째 문서**에 귀속돼야 한다.
  *   resolver 스텁이 "인자로 받은 document" 로부터 답을 만들어내므로, 관측된 `pageId` 가 곧
- *   *hop 사슬이 leaf 인자 위치에 실제로 넘긴 문서*의 신원이다(§2.2.1). 검출 범위는 **호출 간
+ *   *hop 사슬이 leaf 인자 위치에 실제로 넘긴 문서*의 신원이다. 검출 범위는 **호출 간
  *   캐시(메모이즈) 회귀**로 한정된다 — `resolveHit` 호출 자체를 캐싱해 두 번째 호출이 첫 문서
  *   page 로 귀속되면 RED 가 된다. `resolveHit` 내부 단일 호출 안에서만 벌어지는 지역 고정
- *   (§2.2.3 (b))은 leg A 로는 가려지지 않는다 — 그 판별은 leg B 소관이다.
- * - **leg B (구조)** — Planning §2.2.5 구조적 오라클을 grep 이 아니라 **실행되는 테스트**로
- *   고정한다. 값형 파라미터 잔존 0 / 지역 고정 잔존 0 / `EditorCanvas` 결선의 backing source 가
- *   Compose State 역참조([androidx.compose.runtime.rememberUpdatedState]) 라는 세 축이다.
- *   leg B 의 세 번째 축은 DP8 재현 절차가 되돌리는 바로 그 한 행을 겨눈다 — 실제로 그 행을
+ *   은 leg A 로는 가려지지 않는다 — 그 판별은 leg B 소관이다.
+ * - **leg B (구조)** — 구조적 오라클을 grep 이 아니라 **실행되는 테스트**로
+ *   고정한다. 값형 파라미터 잔존 0 / 지역 · 멤버 대입 고정 잔존 0(문서화된 해석 기준 포착 형태만 예외) /
+ *   `EditorCanvas` 결선의 backing source 가 Compose State 역참조([androidx.compose.runtime.rememberUpdatedState])
+ *   라는 세 축이다.
+ *   leg B 의 세 번째 축은 `DocumentGrowthPanGuardTest` 의 pre-fix RED 재현 절차가 되돌리는 바로 그 한 행을 겨눈다 — 실제로 그 행을
  *   `documentProvider = { document }` 로 되돌려 RED 를 실측했다(ADR-0024 회귀축).
  *
  * # 오라클 독립성
@@ -76,7 +77,7 @@ class ProviderFreshnessUnitGuardTest : BaseTest() {
         val handedToLeaf = mutableListOf<PageId>()
         val resolver = mockk<InputCoordinateResolver>(relaxed = true)
         every {
-            resolver.contentPixelToPageLocalEMU(any(), any(), any(), any(), any(), any(), any())
+            resolver.screenPixelToPageLocalEMU(any(), any(), any(), any(), any(), any(), any())
         } answers {
             val handed = firstArg<Document>()
             handedToLeaf += handed.pages.first().id
@@ -93,7 +94,7 @@ class ProviderFreshnessUnitGuardTest : BaseTest() {
             .containsExactly(HitTarget.Text, HitTarget.Text)
 
         assertWithMessage(
-            "DOCUNOTE-228 D1=B — 사슬이 documentProvider 를 호출 시점에 재평가하지 않는다" +
+            "provider 호출 시점 평가 회귀 — 사슬이 documentProvider 를 호출 시점에 재평가하지 않는다" +
                 "(지역 고정·메모이즈 회귀). leaf 인자 위치에 넘어간 문서가 호출 간 갱신되지 않았다"
         )
             .that(handedToLeaf)
@@ -102,7 +103,7 @@ class ProviderFreshnessUnitGuardTest : BaseTest() {
     }
 
     // ============================================================
-    // leg B — 구조 (Planning §2.2.5 오라클의 실행 가능 고정)
+    // leg B — 구조 (구조적 오라클의 실행 가능 고정)
     // ============================================================
 
     @Test
@@ -118,7 +119,7 @@ class ProviderFreshnessUnitGuardTest : BaseTest() {
             RegexOption.MULTILINE
         ).findAll(source).map { it.value.trim() }.toList()
         assertWithMessage(
-            "D1=B 전면 승격 회귀 — EditorInputLayer 에 값형 `<symbol>: Document` 파라미터가 " +
+            "provider 승격 회귀 — EditorInputLayer 에 값형 `<symbol>: Document` 파라미터가 " +
                 "되살아났다(심볼명은 결속하지 않는다 — `document` 가 아닌 다른 이름으로 되살아나도 " +
                 "동일 회귀다). 값형이면 pointerInput handler coroutine 이 기동 시점 문서에 " +
                 "고정된다 (잔존=$valueFormParams)"
@@ -129,22 +130,64 @@ class ProviderFreshnessUnitGuardTest : BaseTest() {
         //   · 구조분해 선언(`val (a, b) = …`) · `documentProvider().pages` 류 파생·체이닝형이
         //   모두 동일한 지역 고정이다. denylist 가 아닌 구조적 정규식 family — "지역 선언의
         //   초기식이 documentProvider() 호출(그 파생 포함)이다" 는 형태 자체를 겨눈다.
+        //   elvis 대체값(`val d = a ?: documentProvider()`)도 같은 지역 고정이라 초기식 앞에 `… ?:` 를 허용한다.
         //   합법형(`someLeaf(documentProvider())` 처럼 leaf 인자 위치 역참조, 명명 인자
         //   `document = documentProvider()`)은 초기식 시작 앵커 때문에 검출되지 않는다.
         val localPins = Regex(
-            """va[lr]\s+(?:\([^)]*\)|\w+)(?:\s*:\s*[\w<>?., ]+)?\s*=\s*""" +
-                """(?:\w+\s*\{\s*)?documentProvider\(\)(?:\s*\.\s*\w+(?:\([^)]*\))?)*"""
+            """va[lr]\s+(?:\([^)]*\)|\w+)(?:\s*:\s*[\w<>?., ]+)?\s*=\s*""" + PIN_INITIALIZER
         ).findAll(source).map { it.value }.toList()
+            // 예외 — 끌기에 걸치지 않는 한 번의 텍스트 조작(tap · 해제 tap · long-press · 다중 tap)은 편집형 칸 확정 훅
+            //   (`onSelectionChanging()`) 앞에서 화면에 그려진 문서를 한 번 잡아 해석 기준으로 쓴다(EditorInputLayer
+            //   `@param documentProvider` KDoc 의 예외). 다중 tap 은 사슬 첫 tap 이 잡은 문서가, 손가락 펜 켬의 손가락이
+            //   넘긴 tap · 해제 tap · long-press 는 잉크 경로 첫머리가 잡은 문서가 먼저다. 그 형태(`BASIS_CAPTURE` 바로 뒤
+            //   훅 호출)만 뺀다.
+            .filterNot { BASIS_CAPTURE.matches(it) }
+        // 멤버 대입으로 고정하는 형태 — 지역 변수 대신 객체 필드(`session.doc = documentProvider()`)에 문서를 넣어 두는 것도
+        //   같은 동결이다. 명명 인자 `document = documentProvider()` 는 왼쪽에 점이 없어 검출되지 않는다.
+        val memberPins = Regex("""\b\w+(?:\.\w+)+\s*=\s*""" + PIN_INITIALIZER)
+            .findAll(source).map { it.value }.toList()
+        assertWithMessage("잉크 경로 첫머리의 해석 기준 포착(`$INK_START_CAPTURE`)은 정확히 한 곳이다 (멤버 대입=$memberPins)")
+            .that(memberPins.count { it == INK_START_CAPTURE }).isEqualTo(1)
         assertWithMessage(
-            "D1=B 회귀 — documentProvider() (또는 그 파생·체이닝 결과)를 지역 변수로 고정했다. " +
+            "잉크 경로 첫머리의 해석 기준 포착(`$INK_START_CAPTURE`)은 편집형 칸 확정 훅 바로 앞에 둔다"
+        ).that(
+            Regex(Regex.escape(INK_START_CAPTURE) + """\s*\n\s*(?://[^\n]*\n\s*)*onSelectionChanging\(\)""")
+                .findAll(source).count()
+        ).isEqualTo(1)
+        val memberPinResidue = memberPins.filterNot { it == INK_START_CAPTURE }
+        assertWithMessage(
+            "provider 멤버 고정 회귀 — documentProvider() (또는 그 파생·체이닝 결과)를 객체 필드에 대입해 고정했다. 문서화된 예외는 " +
+                "잉크 경로 첫머리 포착 하나뿐이다 (잔존=$memberPinResidue)"
+        ).that(memberPinResidue).isEmpty()
+        val basisCaptures = BASIS_CAPTURE.findAll(source).count()
+        assertWithMessage(
+            "해석 기준 포착(`${BASIS_CAPTURE.pattern}`)은 한 번의 텍스트 조작 네 갈래(tap · 해제 tap · long-press · 다중 tap)에 하나씩이다"
+        ).that(basisCaptures).isEqualTo(BASIS_CAPTURE_COUNT)
+        val basisCapturesBeforeHook = Regex(BASIS_CAPTURE.pattern + """\s*\n\s*(?://[^\n]*\n\s*)*onSelectionChanging\(\)""")
+            .findAll(source).count()
+        assertWithMessage(
+            "해석 기준 포착(`${BASIS_CAPTURE.pattern}`)은 편집형 칸 확정 훅 바로 앞에만 둔다 — 포착 수와 훅 앞 포착 수가 다르다"
+        ).that(basisCapturesBeforeHook).isEqualTo(basisCaptures)
+        assertWithMessage("다중 tap 은 사슬 첫 tap 이 잡은 해석 기준 문서를 잇는다 — 사슬 기준 포착이 한 곳이어야 한다")
+            .that(Regex(Regex.escape("val basis = textSession.chainBasis ?: documentProvider()")).findAll(source).count())
+            .isEqualTo(1)
+        assertWithMessage(
+            "손가락 펜 켬의 손가락이 넘긴 tap · 해제 tap · long-press 는 잉크 경로 첫머리가 잡은 문서로 해석한다 — " +
+                "잉크 시작 기준 포착이 세 곳이어야 한다"
+        )
+            .that(Regex(Regex.escape("val basis = textSession.inkStartBasis ?: documentProvider()")).findAll(source).count())
+            .isEqualTo(3)
+        assertWithMessage(
+            "provider 지역 고정 회귀 — documentProvider() (또는 그 파생·체이닝 결과)를 지역 변수로 고정했다. " +
                 "지역 고정은 값형 파라미터와 동일한 stale 을 되살린다 — 역참조는 leaf 인자 " +
-                "위치에서만 한다(§2.2.1) (잔존=$localPins)"
+                "위치에서만 한다 (잔존=$localPins)"
         ).that(localPins).isEmpty()
 
-        // positive — 승격 자체가 살아있는지(전건 삭제로 위 두 단언이 vacuous GREEN 이 되는 것을 차단).
+        // positive — 승격 자체가 살아있는지(전건 삭제로 위 세 '잔존 0' 단언 — 값형 파라미터 · 멤버 고정 · 지역 고정 — 이
+        //   vacuous GREEN 이 되는 것을 차단).
         val providerParams = Regex("""documentProvider: \(\) -> Document""").findAll(source).count()
         assertWithMessage(
-            "provider 파라미터가 하나도 없다 — 위 두 '잔존 0' 단언이 vacuous GREEN 이 된다"
+            "provider 파라미터가 하나도 없다 — 위 세 '잔존 0' 단언이 vacuous GREEN 이 된다"
         ).that(providerParams).isAtLeast(1)
         val leafDerefs = Regex("""documentProvider\(\)""").findAll(source).count()
         assertWithMessage("leaf 역참조가 하나도 없다 — provider 가 실제로 소비되지 않는다")
@@ -168,8 +211,8 @@ class ProviderFreshnessUnitGuardTest : BaseTest() {
                 "ADR-0024 회귀 — documentProvider 결선 #$index 의 backing source 가 Compose State " +
                     "역참조가 아니라 composable 파라미터 `$backingSymbol` 직접 캡처다. 이 형태는 " +
                     "provider 형이어도 pointerInput handler coroutine 이 기동 시점 값에 고정돼 값형 " +
-                    "전달과 등가로 stale 이 된다(§2.2.3 (c) 금지형 — DP8 재현 절차가 되돌리는 바로 " +
-                    "그 지점)"
+                    "전달과 등가로 stale 이 된다(composable 파라미터 직접 캡처 금지형 — DocumentGrowthPanGuardTest 의 " +
+                    "pre-fix RED 재현 절차가 되돌리는 바로 그 지점)"
             ).that(backingSymbol).isNotEqualTo("document")
 
             assertWithMessage(
@@ -215,6 +258,29 @@ class ProviderFreshnessUnitGuardTest : BaseTest() {
     }
 
     private companion object {
+        /**
+         * 지역 · 멤버 고정의 초기식 — `documentProvider()` 호출(wrapper 경유 · 파생 · 체이닝 포함), 앞에 elvis 대체값
+         * (`a ?: `)이 붙은 형태 포함.
+         */
+        const val PIN_INITIALIZER =
+            """(?:[\w.]+\s*\?:\s*)?(?:\w+\s*\{\s*)?documentProvider\(\)(?:\s*\.\s*\w+(?:\([^)]*\))?)*"""
+
+        /**
+         * 한 번의 텍스트 조작이 편집형 칸 확정 훅 앞에서 해석 기준 문서를 잡는 형태 — 지역 고정 금지의 문서화된 예외.
+         * 다중 tap 은 사슬 첫 tap 이 잡은 문서(`textSession.chainBasis`)가, tap · 해제 tap · long-press 는 잉크 경로
+         * 첫머리가 잡은 문서(`textSession.inkStartBasis`)가 있으면 그것을 쓴다.
+         */
+        val BASIS_CAPTURE = Regex("""val basis = textSession\.(?:chainBasis|inkStartBasis) \?: documentProvider\(\)""")
+
+        /**
+         * 잉크 경로 첫머리가 편집형 칸 확정 훅 앞에서 해석 기준 문서를 gesture 세션에 잡는 형태 — 멤버 고정 금지의 문서화된
+         * 예외. 손가락 펜 켬의 손가락은 그리기 경로의 판정(tap · long-press)이 훅 뒤 프레임에 난다.
+         */
+        const val INK_START_CAPTURE = "textSession.inkStartBasis = documentProvider()"
+
+        /** [BASIS_CAPTURE] 를 두는 실행 갈래 수 — tap · 해제 tap · long-press · 다중 tap. */
+        const val BASIS_CAPTURE_COUNT = 4
+
         const val EDITOR_INPUT_LAYER_SOURCE_PATH =
             "src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt"
         const val EDITOR_CANVAS_SOURCE_PATH =

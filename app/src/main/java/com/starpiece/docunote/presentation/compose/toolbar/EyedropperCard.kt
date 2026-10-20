@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,7 +27,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -45,7 +45,11 @@ import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.starpiece.docunote.R
+import com.starpiece.docunote.presentation.compose.components.LocalModalCardWindowOriginOnScreen
 import com.starpiece.docunote.presentation.compose.components.ModeHintBanner
+import com.starpiece.docunote.presentation.compose.theme.DimLevel
+import com.starpiece.docunote.presentation.compose.theme.dimColor
+import com.starpiece.docunote.presentation.rendering.util.DimOverlay
 import com.starpiece.docunote.presentation.compose.util.isSystemPointerCancel
 import kotlin.math.roundToInt
 
@@ -69,7 +73,7 @@ private const val LoupeSourcePixels = 15
  * # 좌표
  *
  * 창 좌표 ↔ 스냅샷 좌표는 화면 좌표 차로 옮긴다 — 스냅샷 원점(편집 캔버스 viewport 의 화면 좌상단)
- * 에서 창 콘텐츠 루트의 화면 좌표([LocalPaletteWindowOriginOnScreen] — 골격이 이미 잰 값)를 빼고,
+ * 에서 창 콘텐츠 루트의 화면 좌표([LocalModalCardWindowOriginOnScreen] — 골격이 이미 잰 값)를 빼고,
  * 가장 가까운 정수로 반올림해 화소 단위 차로 쓴다(두 창 원점이 같다고 가정하지 않는다). 창 원점이
  * 아직 없으면 그림 · dim · 돋보기를 그리지 않고 고르기 입력도 받지 않는다(안내 배너만 뜨고 나머지
  * 자리는 투명 — 아래 화면 그대로). 카드는 언제나 격자 카드에서 들어오므로 실제로는 교체 첫 프레임부터
@@ -77,8 +81,8 @@ private const val LoupeSourcePixels = 15
  *
  * # 그리기
  *
- * 1. 상태바 아래 창 전체를 팔레트와 같은 dim(테마 scrim × [PaletteModalScrimAlpha])으로 덮되 고를
- *    영역은 구멍을 뚫는다(EvenOdd).
+ * 1. 상태바 아래 창 전체를 팔레트와 같은 1단계 dim([DimLevel.LIGHT])으로 덮되 고를 영역은 구멍을 뚫는다
+ *    ([DimOverlay] — EvenOdd).
  * 2. 고를 영역마다 스냅샷의 같은 부분을 같은 자리에 그린다 — 페이지 안은 선택 하이라이트 · 핸들
  *    같은 효과가 없는 문서, 밖은 dim 너머의 실화면이다.
  * 3. 누르는 동안 돋보기 — 스냅샷의 누른 점 주변 [LoupeSourcePixels] × [LoupeSourcePixels] 화소를
@@ -112,7 +116,7 @@ internal fun EyedropperCard(
     onPicked: (rgb: Int) -> Unit,
     onCancel: () -> Unit,
 ) {
-    val windowOrigin = LocalPaletteWindowOriginOnScreen.current
+    val windowOrigin = LocalModalCardWindowOriginOnScreen.current
     val delta: IntOffset? = if (windowOrigin.isSpecified) {
         IntOffset(
             x = (snapshot.originOnScreen.x - windowOrigin.x).roundToInt(),
@@ -125,7 +129,8 @@ internal fun EyedropperCard(
     val image = remember(snapshot) { snapshot.bitmap.asImageBitmap() }
     var pressPosition by remember(snapshot) { mutableStateOf<Offset?>(null) }
     var cardSize by remember { mutableStateOf(IntSize.Zero) }
-    val dimColor = MaterialTheme.colorScheme.scrim.copy(alpha = PaletteModalScrimAlpha)
+    val dimArgb = dimColor(DimLevel.LIGHT).toArgb()
+    val dimOverlay = remember { DimOverlay() }
     val density = LocalDensity.current
     val statusBarTopPx = WindowInsets.statusBars.getTop(density).toFloat()
 
@@ -187,7 +192,13 @@ internal fun EyedropperCard(
     ) {
         if (delta != null) {
             Canvas(modifier = Modifier.fillMaxSize()) {
-                drawDimWithHoles(snapshot.pickableRects, delta, statusBarTopPx, dimColor)
+                // 상태바 아래 창 전체 dim — 고를 영역(창 좌표로 옮긴 사각형)은 구멍.
+                dimOverlay.draw(
+                    drawContext.canvas.nativeCanvas,
+                    DimOverlay.rectPath(0f, statusBarTopPx, size.width, size.height),
+                    pickableHoles(snapshot.pickableRects, delta, Rect(0f, statusBarTopPx, size.width, size.height)),
+                    dimArgb
+                )
                 snapshot.pickableRects.forEach { rect ->
                     drawImage(
                         image = image,
@@ -244,29 +255,17 @@ private suspend fun AwaitPointerEventScope.consumeUntilAllUp() {
     }
 }
 
-/** 상태바 아래 창 전체 dim — 고를 영역(창 좌표로 옮긴 사각형)은 구멍. */
-private fun DrawScope.drawDimWithHoles(
-    pickableRects: List<IntRect>,
-    delta: IntOffset,
-    statusBarTopPx: Float,
-    color: Color,
-) {
-    val outer = Rect(0f, statusBarTopPx, size.width, size.height)
-    val path = Path().apply {
-        fillType = PathFillType.EvenOdd
-        addRect(outer)
-        pickableRects.forEach { rect ->
-            val hole = Rect(
-                left = (rect.left + delta.x).toFloat(),
-                top = (rect.top + delta.y).toFloat(),
-                right = (rect.right + delta.x).toFloat(),
-                bottom = (rect.bottom + delta.y).toFloat(),
-            ).intersect(outer)
-            if (!hole.isEmpty) addRect(hole)
-        }
+/** dim 의 구멍 — 고를 영역을 창 좌표로 옮겨 [outer] 와 겹친 사각형(빈 것은 뺀다). */
+private fun pickableHoles(pickableRects: List<IntRect>, delta: IntOffset, outer: Rect): List<android.graphics.Path> =
+    pickableRects.mapNotNull { rect ->
+        val hole = Rect(
+            left = (rect.left + delta.x).toFloat(),
+            top = (rect.top + delta.y).toFloat(),
+            right = (rect.right + delta.x).toFloat(),
+            bottom = (rect.bottom + delta.y).toFloat(),
+        ).intersect(outer)
+        if (hole.isEmpty) null else DimOverlay.rectPath(hole.left, hole.top, hole.right, hole.bottom)
     }
-    drawPath(path, color)
-}
 
 /**
  * 돋보기 한 장 — 원 안에 스냅샷 [sourceCenter] 주변 화소를 보간 없이 키우고, 가운데 화소 십자 테두리와

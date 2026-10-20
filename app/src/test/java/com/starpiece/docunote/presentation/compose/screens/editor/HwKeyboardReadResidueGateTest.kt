@@ -22,9 +22,9 @@ import java.io.File
  *   재도입 유혹이 되므로 제외하지 않는다). `InputDevice` 는 단어 경계 없이 매치해
  *   `InputDeviceCompat` 등 파생 식별자도 잡고, `configuration\.keyboard\b` 가지가 대소문자 무시라
  *   수신자 소문자 형태(`resources.configuration.keyboard`)도 부분 문자열로 함께 잡는다.
- * - **`nativeKeyEvent.repeatCount` pin** — `EditorScreen.kt` 안 정확히 [EXPECTED_REPEAT_COUNT_HITS]
- *   (2)행. `handleEditorPreviewKey` 의 Ctrl 갈래 1행 + 비활성 세션 처분을 위해 조상 Box 람다가
- *   `resolveCtrlShortcut` 를 한 번 더 호출하는 선행 블록 1행 — 두 행 모두 `isRepeat =` 인자
+ * - **`nativeKeyEvent.repeatCount` pin** — 파일별 정확히 1행([EXPECTED_REPEAT_COUNT_HITS_BY_FILE]).
+ *   `EditorKeyRouting.kt` 는 `handleEditorPreviewKey` 의 Ctrl 갈래 1행, `EditorScreen.kt` 는 비활성 세션
+ *   처분을 위해 조상 Box 람다가 `resolveCtrlShortcut` 를 한 번 더 호출하는 선행 블록 1행 — 두 행 모두 `isRepeat =` 인자
  *   위치 문맥으로 앵커한다(단순 텍스트 출현이 아니라 실제 `isRepeat` 인자로 쓰이는 지점만
  *   센다). `repeatCount` 자체는 이 family 가 금지하는 HW 연결 판독이 아니라 — key-repeat
  *   여부(같은 키의 반복 발화)는 연결된 키보드 종류/유무와 무관한 정보다.
@@ -109,18 +109,22 @@ class HwKeyboardReadResidueGateTest {
     }
 
     @Test
-    fun `nativeKeyEvent repeatCount 가 EditorScreen 안에 isRepeat 인자 위치로 정확히 2행이다`() {
-        val editorScreenFile = scannedFiles.firstOrNull { it.name == EDITOR_SCREEN_FILE_NAME }
-            ?: error("$EDITOR_SCREEN_FILE_NAME 을 app/src/main 스캔 우주에서 찾지 못했다 — 파일이 옮겨졌을 수 있다")
+    fun `nativeKeyEvent repeatCount 가 키 결선 두 파일에 isRepeat 인자 위치로 1행씩이다`() {
+        // 비활성 세션 처분 선행 블록은 EditorScreen 의 조상 Box 결선에, handleEditorPreviewKey 의 Ctrl
+        //   갈래는 EditorKeyRouting 에 있다 — 파일마다 정확히 1행이어야 한다(어느 쪽이 사라지거나 늘어도 RED).
+        EXPECTED_REPEAT_COUNT_HITS_BY_FILE.forEach { (fileName, expected) ->
+            val file = scannedFiles.firstOrNull { it.name == fileName }
+                ?: error("$fileName 을 app/src/main 스캔 우주에서 찾지 못했다 — 파일이 옮겨졌을 수 있다")
 
-        val hits = linesMatchingIn(editorScreenFile, REPEAT_COUNT_ISREPEAT_ARG_REGEX)
+            val hits = linesMatchingIn(file, REPEAT_COUNT_ISREPEAT_ARG_REGEX)
 
-        assertWithMessage(
-            "$EDITOR_SCREEN_FILE_NAME 안 isRepeat 인자 위치의 nativeKeyEvent.repeatCount 출현 수" +
-                "(${hits.size})가 ${EXPECTED_REPEAT_COUNT_HITS} 가 아니다 — handleEditorPreviewKey 의" +
-                " Ctrl 갈래 1행 + 비활성 세션 처분 선행 블록 1행이어야 한다. 실제=" +
-                hits.map { it.describe() }
-        ).that(hits).hasSize(EXPECTED_REPEAT_COUNT_HITS)
+            assertWithMessage(
+                "$fileName 안 isRepeat 인자 위치의 nativeKeyEvent.repeatCount 출현 수" +
+                    "(${hits.size})가 $expected 가 아니다 — EditorScreen.kt 는 비활성 세션 처분 선행 블록 1행," +
+                    " EditorKeyRouting.kt 는 handleEditorPreviewKey 의 Ctrl 갈래 1행이어야 한다. 실제=" +
+                    hits.map { it.describe() }
+            ).that(hits).hasSize(expected)
+        }
     }
 
     @Test
@@ -148,8 +152,7 @@ class HwKeyboardReadResidueGateTest {
 
     private companion object {
         private const val MIN_SCANNED_MAIN_KT_FILES = 250
-        private const val EDITOR_SCREEN_FILE_NAME = "EditorScreen.kt"
-        private const val EXPECTED_REPEAT_COUNT_HITS = 2
+        private val EXPECTED_REPEAT_COUNT_HITS_BY_FILE = mapOf("EditorScreen.kt" to 1, "EditorKeyRouting.kt" to 1)
 
         /**
          * HW 키보드 연결 여부 판독 family(대소문자 무시) — `LocalConfiguration`·`.keyboardHidden`·

@@ -2,6 +2,7 @@ package com.starpiece.docunote.application.viewmodel
 
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentId
+import com.starpiece.docunote.domain.document.model.FormulaPiece
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.Paragraph
@@ -22,6 +23,7 @@ import com.starpiece.docunote.domain.editor.MoveDirection
 import com.starpiece.docunote.domain.editor.MoveGranularity
 import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.editor.TextFormatPatch
+import com.starpiece.docunote.domain.formula.FormulaDisplay
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import io.mockk.every
 import io.mockk.mockk
@@ -37,6 +39,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.docunote.TestBodies
 
 /**
  * [EditorViewModel.consumePendingFormat] 의 base 산출 위임([com.starpiece.docunote.domain.editor.SelectionFormat.insertionBase],
@@ -88,9 +91,8 @@ class EditorViewModelSelectionPendingFormatTest {
         editorEngine = mockk(relaxed = false)
         every { editorEngine.canUndo } returns false
         every { editorEngine.canRedo } returns false
-        every { editorEngine.resolveDisplayPageId(any(), any(), any()) } returns null
 
-        viewModel = EditorViewModel(editorEngine = editorEngine, initialDocument = document)
+        viewModel = EditorViewModel(editorEngine = editorEngine, initialDocument = document, initialBodies = TestBodies.store)
         // EditorViewModel 초기 cursor 는 document 첫 paragraph 시작(offset 0) — Run 경계로
         // 재설치한다.
         viewModel.setDocument(document, cursorAtBoundary, selectionAtBoundary)
@@ -211,5 +213,29 @@ class EditorViewModelSelectionPendingFormatTest {
         viewModel.dispatch(EditorCommand.DeleteSelection)
 
         assertNull(viewModel.pendingFormat.value)
+    }
+
+    @Test
+    fun `④ pending 은 InsertFormula · ReplaceFormula dispatch 에서 해제된다`() = runTest {
+        val piece = FormulaPiece("x", FormulaDisplay.INLINE, null)
+
+        setPendingFormat(TextFormatPatch(bold = true))
+        assertEquals(TextFormatPatch(bold = true), viewModel.pendingFormat.value)
+        every {
+            editorEngine.execute(any(), any(), any(), any())
+        } returns EditorResult(document, cursorAtBoundary, Selection.collapsed(cursorAtBoundary), ExecutionOutcome.Success)
+        viewModel.dispatch(EditorCommand.InsertFormula(piece, TextFormat()))
+        assertNull("InsertFormula 는 서식을 명시로 받으므로 pending 을 소비하지 않고 해제한다", viewModel.pendingFormat.value)
+
+        setPendingFormat(TextFormatPatch(italic = true))
+        assertEquals(TextFormatPatch(italic = true), viewModel.pendingFormat.value)
+        every {
+            editorEngine.execute(any(), any(), any(), any())
+        } returns EditorResult(document, cursorAtBoundary, Selection.collapsed(cursorAtBoundary), ExecutionOutcome.Success)
+        viewModel.dispatch(EditorCommand.ReplaceFormula(cursorAtBoundary.paragraphId, 0, piece))
+        assertNull(viewModel.pendingFormat.value)
+
+        // InsertFormula 의 서식은 그대로 엔진에 간다 — pending patch 가 덧입혀지지 않는다
+        verify { editorEngine.execute(any(), any(), any(), EditorCommand.InsertFormula(piece, TextFormat())) }
     }
 }

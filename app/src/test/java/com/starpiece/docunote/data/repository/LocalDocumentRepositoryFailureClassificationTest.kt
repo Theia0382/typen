@@ -7,8 +7,14 @@ import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.data.file.FileManager
 import com.starpiece.docunote.data.file.LocalFileManager
+import com.starpiece.docunote.createPermanentPage
 import com.starpiece.docunote.data.serializer.DocumentSerializer
+import com.starpiece.docunote.data.serializer.OpenMode
+import com.starpiece.docunote.domain.document.body.BodyOrigins
+import com.starpiece.docunote.domain.document.body.BodyStore
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.DocumentId
+import com.starpiece.docunote.domain.exception.InvalidDocumentException
 import com.starpiece.docunote.domain.exception.IOException as DomainIOException
 import com.starpiece.docunote.domain.exception.InsufficientStorageException
 import com.starpiece.docunote.domain.exception.SerializationException as DomainSerializationException
@@ -26,8 +32,12 @@ import org.koin.core.context.stopKoin
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
-import java.io.InputStream
 import java.io.OutputStream
+import com.starpiece.docunote.openDocumentForTest
+import com.starpiece.docunote.saveDocument
+import com.starpiece.docunote.serialize
+import com.starpiece.docunote.domain.document.repository.OpenedDocument
+import com.starpiece.docunote.domain.document.body.MemoryBodyStore
 
 /**
  * [LocalDocumentRepository] 의 실패 분류 가드 — 실 [LocalFileManager] 결선.
@@ -101,8 +111,8 @@ class LocalDocumentRepositoryFailureClassificationTest : BaseTest() {
         val port = mockk<FileManager>()
         coEvery { port.writeAtomic(any(), any()) } throws java.io.IOException("raw port failure")
         val repository = LocalDocumentRepository(port, object : DocumentSerializer {
-            override fun serialize(document: Document, output: OutputStream) = Unit
-            override fun deserialize(input: InputStream): Document = error("이 가드에서 쓰지 않는다")
+            override fun serialize(document: Document, origins: BodyOrigins, output: OutputStream) = Unit
+            override fun open(file: File, mode: OpenMode): OpenedDocument = error("이 가드에서 쓰지 않는다")
         })
 
         var thrown: Throwable? = null
@@ -136,13 +146,13 @@ class LocalDocumentRepositoryFailureClassificationTest : BaseTest() {
         val repository = LocalDocumentRepository(
             fileManager,
             object : DocumentSerializer {
-                override fun serialize(document: Document, output: OutputStream) {
+                override fun serialize(document: Document, origins: BodyOrigins, output: OutputStream) {
                     serializeCalls++
                     output.write(WRITTEN_CONTENT.toByteArray(Charsets.UTF_8))
                     job.cancel()
                 }
 
-                override fun deserialize(input: InputStream): Document = error("이 가드에서 쓰지 않는다")
+                override fun open(file: File, mode: OpenMode): OpenedDocument = error("이 가드에서 쓰지 않는다")
             },
         )
         var thrown: Throwable? = null
@@ -169,11 +179,11 @@ class LocalDocumentRepositoryFailureClassificationTest : BaseTest() {
         val repository = LocalDocumentRepository(
             fileManager,
             object : DocumentSerializer {
-                override fun serialize(document: Document, output: OutputStream) {
+                override fun serialize(document: Document, origins: BodyOrigins, output: OutputStream) {
                     serializeCalls++
                 }
 
-                override fun deserialize(input: InputStream): Document = error("이 가드에서 쓰지 않는다")
+                override fun open(file: File, mode: OpenMode): OpenedDocument = error("이 가드에서 쓰지 않는다")
             },
         )
         var thrown: Throwable? = null
@@ -194,26 +204,27 @@ class LocalDocumentRepositoryFailureClassificationTest : BaseTest() {
 
     /** G-C2: 읽기 중 취소 → 호출자는 CancellationException */
     @Test
-    fun loadDocument_cancelledDuringRead_propagatesCancellation() = runTest {
+    fun openDocument_cancelledDuringRead_propagatesCancellation() = runTest {
         val source = File(workDir, "cancel-during-read.dnote").apply { writeText("bytes") }
         lateinit var job: Job
         var deserializeCalls = 0
+        val bodies = CloseCountingStore()
         val repository = LocalDocumentRepository(
             fileManager,
             object : DocumentSerializer {
-                override fun serialize(document: Document, output: OutputStream) = Unit
+                override fun serialize(document: Document, origins: BodyOrigins, output: OutputStream) = Unit
 
-                override fun deserialize(input: InputStream): Document {
+                override fun open(file: File, mode: OpenMode): OpenedDocument {
                     deserializeCalls++
                     job.cancel()
-                    return Document.createEmpty()
+                    return OpenedDocument(Document.createEmpty(), bodies)
                 }
             },
         )
         var thrown: Throwable? = null
         job = launch {
             try {
-                repository.loadDocument(source.absolutePath)
+                repository.openDocumentForTest(source.absolutePath)
             } catch (e: Throwable) {
                 thrown = e
             }
@@ -222,34 +233,64 @@ class LocalDocumentRepositoryFailureClassificationTest : BaseTest() {
 
         assertThat(deserializeCalls).isEqualTo(1)
         assertThat(thrown).isInstanceOf(CancellationException::class.java)
+        // 취소가 연 결과를 버렸다 — 연 문서(파일 핸들을 쥘 수 있는 저장소)는 저장소가 닫는다
+        assertThat(bodies.closes).isEqualTo(1)
     }
 
-    /** G-C2 대조 leg: 취소 없는 로드 → 역직렬화 결과 반환 */
+    /** G-C2 대조 leg: 취소 없는 로드 → 역직렬화 결과 반환, 연 문서는 받은 쪽 몫이라 닫지 않는다 */
     @Test
-    fun loadDocument_notCancelled_returnsDeserializedDocument() = runTest {
+    fun openDocument_notCancelled_returnsDeserializedDocument() = runTest {
         val source = File(workDir, "read.dnote").apply { writeText("bytes") }
         val expected = Document.createEmpty()
+        val bodies = CloseCountingStore()
         val repository = LocalDocumentRepository(
             fileManager,
             object : DocumentSerializer {
-                override fun serialize(document: Document, output: OutputStream) = Unit
-                override fun deserialize(input: InputStream): Document = expected
+                override fun serialize(document: Document, origins: BodyOrigins, output: OutputStream) = Unit
+                override fun open(file: File, mode: OpenMode): OpenedDocument = OpenedDocument(expected, bodies)
             },
         )
 
-        assertThat(repository.loadDocument(source.absolutePath)).isEqualTo(expected)
+        assertThat(repository.openDocumentForTest(source.absolutePath)).isEqualTo(expected)
+        assertThat(bodies.closes).isEqualTo(0)
+    }
+
+    /** 연 뒤 관계 불변식 검증이 실패하면 연 문서를 닫고 [InvalidDocumentException] 을 던진다. */
+    @Test
+    fun openDocument_validationFailsAfterOpening_closesTheOpenedDocument() = runTest {
+        val source = File(workDir, "invalid.dnote").apply { writeText("bytes") }
+        val page = createPermanentPage("same page twice")
+        val invalid = Document(id = DocumentId.generate(), pages = listOf(page, page))
+        val bodies = CloseCountingStore()
+        val repository = LocalDocumentRepository(
+            fileManager,
+            object : DocumentSerializer {
+                override fun serialize(document: Document, origins: BodyOrigins, output: OutputStream) = Unit
+                override fun open(file: File, mode: OpenMode): OpenedDocument = OpenedDocument(invalid, bodies)
+            },
+        )
+
+        var thrown: Throwable? = null
+        try {
+            repository.openDocument(source.absolutePath)
+        } catch (e: Throwable) {
+            thrown = e
+        }
+
+        assertThat(thrown).isInstanceOf(InvalidDocumentException::class.java)
+        assertThat(bodies.closes).isEqualTo(1)
     }
 
     private fun repositoryThrowingOnSerialize(failure: () -> Throwable): LocalDocumentRepository =
         LocalDocumentRepository(
             fileManager,
             object : DocumentSerializer {
-                override fun serialize(document: Document, output: OutputStream) {
+                override fun serialize(document: Document, origins: BodyOrigins, output: OutputStream) {
                     output.write("partial".toByteArray(Charsets.UTF_8))
                     throw failure()
                 }
 
-                override fun deserialize(input: InputStream): Document =
+                override fun open(file: File, mode: OpenMode): OpenedDocument =
                     error("deserialize 는 이 가드에서 쓰지 않는다")
             },
         )
@@ -265,6 +306,14 @@ class LocalDocumentRepositoryFailureClassificationTest : BaseTest() {
         assertWithMessage("saveDocument 가 실패하지 않았다").that(thrown).isNotNull()
         assertWithMessage("실패한 저장이 목적지를 만들었다").that(target.exists()).isFalse()
         return thrown!!
+    }
+
+    /** 닫힌 횟수를 세는 저장소 — 원본 조회 · 고정은 빈 메모리 저장소에 맡긴다. */
+    private class CloseCountingStore(private val delegate: BodyStore = MemoryBodyStore()) : BodyStore by delegate {
+        var closes = 0
+        override fun close() {
+            closes++
+        }
     }
 
     private companion object {

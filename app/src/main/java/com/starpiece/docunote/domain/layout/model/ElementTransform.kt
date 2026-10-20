@@ -1,5 +1,6 @@
 package com.starpiece.docunote.domain.layout.model
 
+import com.starpiece.docunote.domain.layout.Vec2
 import kotlinx.serialization.Serializable
 import kotlin.math.cos
 import kotlin.math.sin
@@ -189,7 +190,7 @@ data class ElementTransform(
      * (`M·v` 선형부 이미지가 아니라 `(M − I)·v`)이므로, 소비자가 별도로 `−v` 를 재차 처리할 필요가
      * 없습니다.
      *
-     * 이미지 crop-window 중심 이동 보상과 회전 element resize 중심-이동 보정이 동일 형식을 사용하므로,
+     * 이미지 crop rect 중심 이동 보상과 회전 element resize 중심-이동 보정이 동일 형식을 사용하므로,
      * 단일 정의로 수렴시켜 이중 정의·부호 오차를 차단합니다(SSoT). [apply] 의 선형부(Scale → Rotate
      * 순서)와 동형이며 offset·pivot 은 관여하지 않습니다.
      *
@@ -197,7 +198,22 @@ data class ElementTransform(
      * @return 보상 병진 `(M − I)·v` (EMU).
      */
     fun linearDelta(v: PointEMU): PointEMU {
-        // 선형부 M = R_θ · S 적용 (Scale 먼저, Rotate 나중 — apply 순서와 동형).
+        val mv = linear(Vec2(v.x.toDouble(), v.y.toDouble()))
+        // (M − I)·v = M·v − v.
+        return PointEMU((mv.x - v.x).toLong(), (mv.y - v.y).toLong())
+    }
+
+    /**
+     * 선형부 `M = R_θ · S` 만 적용한 벡터 — offset · pivot 무관(Scale 먼저, Rotate 나중 — [apply] 순서와 동형).
+     *
+     * element 로컬 변위가 화면(page-local)에서 얼마만큼의 변위가 되는지를 Double 로 낸다 — pivot 을 지키는 재구성
+     * (bounds 중심 이동분을 offset 에 굽는 [compensatedForCenterShift])에서 bounds 를 [v] 만큼 옮기면 가시 내용은 `M·v`
+     * 만큼 옮겨진다. [linearDelta] 가 같은 연산 순서를 쓴다.
+     *
+     * @param v element 로컬 변위 (EMU).
+     * @return 화면(page-local) 변위 `M·v` (EMU, Double).
+     */
+    fun linear(v: Vec2): Vec2 {
         var x = v.x * scaleX.toDouble()
         var y = v.y * scaleY.toDouble()
         if (rotation != 0f) {
@@ -209,8 +225,7 @@ data class ElementTransform(
             x = rx
             y = ry
         }
-        // (M − I)·v = M·v − v.
-        return PointEMU((x - v.x).toLong(), (y - v.y).toLong())
+        return Vec2(x, y)
     }
 
     /**
@@ -218,7 +233,7 @@ data class ElementTransform(
      * [oldCenter]→[newCenter] 로 이동할 때 가시 내용을 화면상 고정(anchor)하기 위해, 보상 병진
      * `(M − I)·(newCenter − oldCenter)` 를 [offset] 에 더한 새 변환을 반환합니다.
      *
-     * 이미지 resize 회전보정 · 이미지 crop-window 중심 이동 baking · 도형 resize 회전보정이 모두
+     * 이미지 resize 회전보정 · 이미지 crop rect 중심 이동 baking · 도형 resize 회전보정이 모두
      * 동일 orchestration(중심차 → [linearDelta] → offset 가산)을 공유하므로 단일 경로로 수렴시켜
      * 이중 정의를 차단합니다(SSoT). 보상량이 0(중심 불변 또는 선형부 항등)이면 원본 변환을 그대로
      * 반환합니다(무회귀).

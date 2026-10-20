@@ -6,8 +6,9 @@ import java.io.File
 
 /**
  * 툴바 텍스트 서식 변경의 **단일 라우팅 결선** 소스 게이트 — 서식 명령(`EditorCommand.ApplyTextFormat`)을
- * 만드는 곳이 `applyToolbarTextFormat` 한 곳뿐이고, `EditorScreen` 의 툴바 서식 콜백 세 개(서식 토글 ·
- * 글자 크기 · 글자 색)가 모두 그 함수를 부르는지를 잰다.
+ * 만드는 곳이 `applyToolbarTextFormat` 한 곳뿐이고, 툴바 서식 콜백 세 개(서식 토글 · 글자 크기 · 글자 색)가
+ * 모두 그 함수를 부르는지를 잰다 — 콜백은 `EditorScreen` 이 툴바에 명령 허브(`EditorCommandHub`) 메서드로 넘기고, 허브
+ * 메서드가 라우팅 함수를 부른다.
  *
  * # 왜 소스 텍스트 게이트인가
  *
@@ -25,8 +26,12 @@ import java.io.File
  * (`ApplyTextFormat(`) · 패키지 전체 한정 이름을 한 정규식 묶음으로 잡는다 — 단어 경계 뒤의
  * `ApplyTextFormat(` 이면 앞이 `.` 이든 공백이든 걸린다. 선언(`data class ApplyTextFormat(`)은 앞의
  * `class ` 로, KDoc 링크(`[EditorCommand.ApplyTextFormat]`)는 뒤에 `(` 가 없어서, 이름이 더 긴
- * 식별자(`executeApplyTextFormat(` · `ApplyTextFormatToPrecedingText(`)는 단어 경계 · `(` 위치가
- * 맞지 않아서 걸리지 않는다.
+ * 식별자(`ApplyTextFormatToPrecedingText(`)는 단어 경계 · `(` 위치가 맞지 않아서, 소문자로 시작하는
+ * 실행부 이름(`applyTextFormat(`)은 대소문자가 달라서 걸리지 않는다.
+ *
+ * 문단 서식 콜백 두 개(정렬 · 줄 간격)는 라우팅 함수를 거치지 않고 허브가 문단 서식 명령을 직접 보낸다 — 허브가
+ * 보내는 명령은 `EditorCommandHubTest` 가 재고, 이 게이트는 `EditorScreen` 이 두 콜백을 허브의 같은 이름 메서드로
+ * 넘기는지만 잰다(결선이 빠지면 툴바 버튼 · 칸이 문서에 닿지 않아도 모든 행위 가드가 통과한다).
  */
 class EditorToolbarFormatRoutingSourceGateTest {
 
@@ -52,15 +57,34 @@ class EditorToolbarFormatRoutingSourceGateTest {
         ).that(producers).containsExactly(ROUTING_FILE_NAME)
     }
 
-    /** EditorScreen 의 툴바 서식 콜백 세 개가 모두 라우팅 함수를 부른다. */
+    /** 툴바 서식 콜백 세 개가 명령 허브 메서드로 결선되고, 허브가 그 세 메서드에서 라우팅 함수를 부른다. */
     @Test
     fun editorScreenToolbarFormatCallbacksUseTheRouting() {
         val editorScreen = mainSources.single { it.name == EDITOR_SCREEN_FILE_NAME }.readText()
-        val calls = ROUTING_CALL.findAll(editorScreen).count()
+        for (callback in listOf("onFormatToggled", "onFontSizeChanged", "onColorSelected")) {
+            assertWithMessage(
+                "EditorScreen 이 툴바의 $callback 을 명령 허브의 같은 이름 메서드로 넘기지 않는다 — 툴바 서식 콜백" +
+                    " 결선이 바뀌었다"
+            ).that(editorScreen).containsMatch("""(?m)^ +\Q$callback = commandHub::$callback,\E$""")
+        }
+        val hub = mainSources.single { it.name == COMMAND_HUB_FILE_NAME }.readText()
+        val calls = ROUTING_CALL.findAll(hub).count()
         assertWithMessage(
-            "EditorScreen 에서 applyToolbarTextFormat( 호출이 3건(서식 토글 · 글자 크기 · 글자 색)이" +
+            "EditorCommandHub 에서 applyToolbarTextFormat( 호출이 3건(서식 토글 · 글자 크기 · 글자 색)이" +
                 " 아니다 — 툴바 서식 콜백 결선이 바뀌었다. 실제=$calls"
         ).that(calls).isEqualTo(3)
+    }
+
+    /** 문단 서식 콜백 두 개가 명령 허브의 같은 이름 메서드로 결선된다. */
+    @Test
+    fun editorScreenParagraphFormatCallbacksUseTheHub() {
+        val editorScreen = mainSources.single { it.name == EDITOR_SCREEN_FILE_NAME }.readText()
+        for (callback in listOf("onAlignmentChanged", "onLineSpacingChanged")) {
+            assertWithMessage(
+                "EditorScreen 이 툴바의 $callback 을 명령 허브의 같은 이름 메서드로 넘기지 않는다 — 문단 서식 콜백" +
+                    " 결선이 바뀌었다"
+            ).that(editorScreen).containsMatch("""(?m)^ +\Q$callback = commandHub::$callback,\E$""")
+        }
     }
 
     private companion object {
@@ -68,6 +92,7 @@ class EditorToolbarFormatRoutingSourceGateTest {
         private const val MIN_SCANNED_FILES = 300
         private const val ROUTING_FILE_NAME = "ToolbarTextFormatRouting.kt"
         private const val EDITOR_SCREEN_FILE_NAME = "EditorScreen.kt"
+        private const val COMMAND_HUB_FILE_NAME = "EditorCommandHub.kt"
         private val APPLY_TEXT_FORMAT_CONSTRUCTION = Regex("""(?<!class )\bApplyTextFormat\(""")
         private val ROUTING_CALL = Regex("""\bapplyToolbarTextFormat\(""")
     }

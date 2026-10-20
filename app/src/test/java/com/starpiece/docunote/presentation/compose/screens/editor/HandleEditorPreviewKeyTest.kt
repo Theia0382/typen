@@ -8,10 +8,6 @@ import com.starpiece.docunote.domain.editor.CursorTarget
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.MoveDirection
 import com.starpiece.docunote.domain.editor.MoveGranularity
-import com.starpiece.docunote.presentation.compose.editor.ClipboardAction
-import com.starpiece.docunote.presentation.compose.editor.PageNavRequest
-import com.starpiece.docunote.presentation.compose.editor.handleEditorPreviewKey
-import com.starpiece.docunote.presentation.compose.editor.isEditableFieldFocused
 import com.starpiece.docunote.testing.compose.keyDown
 import com.starpiece.docunote.testing.compose.keyUp
 import org.junit.Test
@@ -52,7 +48,7 @@ import org.robolectric.annotation.Config
  * |---|---|---|
  * | **C-10a** | bare PageDown/PageUp | `onPageNavigate` 1회 발화(NEXT_PAGE/PREVIOUS_PAGE) + 소비(true) + `onCommand`/`onFinalizeComposing`/`onResetBuffer` 호출 0회(문서 불변 조작) |
  * | **C-10b** | Ctrl+Home/End | `onPageNavigate` 1회 발화(FIRST_PAGE/LAST_PAGE) + 소비(true) + 나머지 3 콜백 호출 0회 |
- * | **C-10c** | `editableFieldFocused=true` 의 PageDown/Ctrl+End | 반환 false + 4 콜백 호출 0회(D2 부수효과 0) |
+ * | **C-10c** | `editableFieldFocused=true` 의 PageDown/Ctrl+End | 반환 false + 4 콜백 호출 0회(pass-through — 부수효과 0) |
  *
  * # 검증 시나리오 — bare Home/End 결선 + composing guard bare 한정(D7, P20, 신설)
  *
@@ -60,8 +56,8 @@ import org.robolectric.annotation.Config
  * |---|---|---|
  * | **C-11a** | bare DirectionUp/DirectionDown | `onFinalizeComposing` 1회 + `onCommand` 1회([MoveDirection.Up]/[MoveDirection.Down], [MoveGranularity.Line]) + `onResetBuffer` 1회 + 소비(true) — `navigationOrControlKeys` 무변경 회귀 봉인 |
  * | **C-11b** | bare Home/End | `onFinalizeComposing` 1회(bare 전용 guard) + `onCommand` 1회([MoveDirection.LineStart]/[MoveDirection.LineEnd], [MoveGranularity.Line]) + `onResetBuffer` 1회 + 소비(true) |
- * | **C-11c** | `editableFieldFocused=true` 의 bare Home | 반환 false + 3 콜백 호출 0회(D2 부수효과 0) |
- * | **C-11d** | Ctrl+DirectionLeft | `onFinalizeComposing` 1회 유지(무조건 원소) + `onCommand` 0회 + 소비(true) — P20 최소안이 기존 8키 판정을 바꾸지 않음을 잠근다 |
+ * | **C-11c** | `editableFieldFocused=true` 의 bare Home | 반환 false + 3 콜백 호출 0회(pass-through — 부수효과 0) |
+ * | **C-11d** | Ctrl+DirectionLeft | `onFinalizeComposing` 1회 유지(무조건 원소) + `onCommand` 0회 + 소비(true) — composing guard 의 bare 한정이 기존 8키 판정을 바꾸지 않음을 잠근다 |
  *
  * # 검증 시나리오 — Shift+방향키 ExtendSelection · Ctrl+X/C/V 클립보드(editor Spec §24.4 · 참고: §9.4·§23.5, 신설)
  *

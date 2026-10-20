@@ -61,6 +61,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.starpiece.docunote.TestBodies
 
 /**
  * `TextLongPress` 어댑터 결선 — 실 [EditorInputLayer] pointerInput pump 를
@@ -342,7 +343,7 @@ class TextLongPressExecuteGuardTest : BaseTest() {
                 }
             )
         }
-        // ElementDeselect 분기가 Deselect(=deselectAll + dispatchTapAtContentPixel) 로
+        // ElementDeselect 분기가 Deselect(=deselectAll + dispatchTapAtScreenPixel) 로
         // 라우팅되지 않음을 봉인. 단어 선택 뒤 선택이 다시 접히지 않는지는 EditorScreen 소관이라 이 하네스 밖이다.
         verify(exactly = 0) { editorViewModel.collapseSelectionIfActive() }
         assertThat(sc.selectedId.value).isNull()
@@ -419,6 +420,7 @@ class TextLongPressExecuteGuardTest : BaseTest() {
                     fingerAsPenEnabled = false,
                     penConfig = PenConfig(),
                     eraserTipConfig = PenConfig(penType = PenType.ERASER),
+                    rotationSnapEnabled = true,
                     handwritingViewModel = handwritingViewModel,
                     editorViewModel = editorViewModel,
                     inputCoordinateResolver = viewportManager,

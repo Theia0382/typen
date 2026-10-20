@@ -89,7 +89,7 @@ class TextContextMenuActionsResolveTest {
 
     /**
      * GATE-T 진리표 행 — `expected` 는 element 신호가 non-null 이면 항상 `null`, element 신호가
-     * null 이면 `textRequest` 그대로다(Planning §2.4.1 진리표 정의를 그대로 리터럴화).
+     * null 이면 `textRequest` 그대로다(이 정의를 행마다 리터럴로 적는다).
      */
     private data class Row(
         val label: String,

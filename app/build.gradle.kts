@@ -6,14 +6,24 @@ plugins {
     jacoco
 }
 
+// 수식 엔진(Rust 크레이트 docunote-formula) 경로 — 아래 cargo 작업과 단위 테스트 배선이 함께 쓴다
+val formulaCrateDir = layout.projectDirectory.dir("src/main/rust/docunote-formula")
+val formulaCargoTargetDir = layout.buildDirectory.dir("rust/target").get().asFile
+/** 호스트용 수식 엔진 라이브러리(cargoBuildHost 산출) — 엔진 통합 테스트가 적재한다. */
+val formulaHostLibrary = formulaCargoTargetDir.resolve("release/libdocunote_formula.so")
+/** 수식 엔진 World 에 넣는 폰트가 있는 앱 자산 디렉터리 — Rust 테스트와 엔진 통합 테스트가 읽는다. */
+val formulaFontDir = layout.projectDirectory.dir("src/main/assets/fonts")
+
 android {
     namespace = "com.starpiece.docunote"
-    compileSdk = 36
+    compileSdk = libs.versions.compileSdk.get().toInt()
+    // 수식 엔진(Rust) 교차 빌드에 쓰는 NDK — 16KB 페이지 정렬은 r28 이상 기본
+    ndkVersion = "30.0.16248370"
 
     defaultConfig {
         applicationId = "com.starpiece.docunote"
-        minSdk = 31
-        targetSdk = 36
+        minSdk = libs.versions.minSdk.get().toInt()
+        targetSdk = libs.versions.targetSdk.get().toInt()
         versionCode = 1
         versionName = "1.0"
 
@@ -28,6 +38,15 @@ android {
                 "proguard-rules.pro"
             )
         }
+        // 프레임 측정 빌드(Macrobenchmark 대상) — release 와 같은 코드(R8 없음)를 비디버그 · profileable 로 만든다.
+        // debug 앱과 나란히 설치되도록 applicationId 를 분리한다. 판정 정의 · 쓰임은 QA 문서 "프레임 성능 측정".
+        create("benchmark") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("release")
+            isDebuggable = false
+            applicationIdSuffix = ".benchmark"
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
@@ -40,6 +59,11 @@ android {
     buildFeatures {
         buildConfig = true  // Enable BuildConfig generation
         compose = true      // Enable Jetpack Compose
+    }
+
+    // 프레임 측정 시험 문서(측정 모듈 assets)를 단위 테스트 클래스패스에 연결한다 — 커밋된 바이트를 import 테스트가 그대로 읽는다
+    sourceSets {
+        getByName("test").resources.directories.add("../benchmark/src/main/assets")
     }
 
     testOptions {
@@ -76,6 +100,43 @@ android {
                     logger.lifecycle("단위 테스트 JVM: ${metadata.javaRuntimeVersion} (${metadata.installationPath})")
                 }
 
+                // 소스 게이트(소스 텍스트를 읽는 테스트 — 순수성 게이트 · 결선 게이트)와 고지 가드(의존 선언 · 고지 파일을
+                // 대조하는 테스트)가 읽는 파일을 테스트 태스크 입력으로 배선한다. 바이트코드를 바꾸지 않는 변경(주석 · KDoc ·
+                // 의존 선언 문면 · 고지 문면)에도 테스트가 최신이 아니게 되어 게이트가 다시 돈다(stale-pass 차단). 경로는 구성
+                // 시점 값이다(configuration cache 직렬화 제약은 아래 gc 주석과 같다).
+                it.inputs.dir(project.layout.projectDirectory.dir("src/main/java"))
+                    .withPropertyName("sourceGateMainSources")
+                    .withPathSensitivity(PathSensitivity.RELATIVE)
+                it.inputs.file(project.layout.projectDirectory.file("build.gradle.kts"))
+                    .withPropertyName("licenseGuardBuildScript")
+                    .withPathSensitivity(PathSensitivity.RELATIVE)
+                it.inputs.file(project.layout.projectDirectory.file("src/main/assets/LICENSE.txt"))
+                    .withPropertyName("licenseGuardNotice")
+                    .withPathSensitivity(PathSensitivity.RELATIVE)
+                it.inputs.files(
+                    formulaCrateDir.file("Cargo.lock"),
+                    formulaCrateDir.file("notice-excluded.txt"),
+                ).withPropertyName("licenseGuardRustCrates").withPathSensitivity(PathSensitivity.RELATIVE)
+                // 엔진 판 고정 가드가 읽는 크레이트 선언 · 엔진 판 문면 — 라이브러리 바이트가 그대로인 판 지정 변경에도 다시 돈다
+                it.inputs.files(
+                    formulaCrateDir.file("Cargo.toml"),
+                    formulaCrateDir.file("src/lib.rs"),
+                ).withPropertyName("formulaPinGuardCrate").withPathSensitivity(PathSensitivity.RELATIVE)
+
+                // 수식 엔진 통합 테스트가 읽는 호스트용 네이티브 라이브러리 — 만드는 작업(아래 cargoBuildHost)과 Rust 테스트
+                // (cargoTestHost)를 먼저 돌리고, 라이브러리를 입력으로 배선해 엔진이 바뀌면 테스트가 다시 돈다(stale-pass 차단).
+                // 탐색 경로는 덮어쓰지 않고 앞에 더한다
+                it.dependsOn("cargoBuildHost", "cargoTestHost")
+                it.inputs.file(formulaHostLibrary)
+                    .withPropertyName("formulaHostLibrary")
+                    .withPathSensitivity(PathSensitivity.NONE)
+                it.systemProperty(
+                    "java.library.path",
+                    listOfNotNull(formulaHostLibrary.parentFile.absolutePath, System.getProperty("java.library.path"))
+                        .joinToString(File.pathSeparator)
+                )
+                it.systemProperty("docunote.formula.fontDir", formulaFontDir.asFile.absolutePath)
+
                 // Heap Dump 자동 생성 (OOM 발생 시)
                 it.jvmArgs(
                     "-XX:+HeapDumpOnOutOfMemoryError",
@@ -105,6 +166,83 @@ android {
             }
         }
     }
+}
+
+// 텍스트 Run 의 세 인자 생성자(표지 TextRunConstructor — 테스트 전용)는 테스트 컴파일에만 허용한다. main 에서 부르면
+// opt-in 오류라, Run 을 다시 만드는 main 코드는 수식 조각 인자를 명시해야 한다.
+tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+    if (name.contains("UnitTest") || name.contains("AndroidTest")) {
+        compilerOptions.optIn.add("com.starpiece.docunote.domain.document.model.TextRunConstructor")
+    }
+}
+
+// ── 수식 엔진(Rust 크레이트 docunote-formula) 빌드 ─────────────────────────────────────────────────────────────
+// Android 대상(arm64-v8a)은 cargo-ndk 로 빌드해 빌드 유형마다 jniLibs 생성 원천으로 싣고, 호스트 대상은 엔진 통합 테스트와
+// Rust 테스트용으로 빌드한다. Rust 는 debug 앱에서도 release 프로필로 빌드한다(조판 시간 실측은 최적화한 엔진의 값이어야
+// 한다). 툴체인 판은 크레이트의 rust-toolchain.toml 이 고정한다. cargo · cargo-ndk 는 ~/.cargo/bin 을 먼저 찾는다 —
+// Gradle daemon 의 PATH 에 그 디렉터리가 없을 수 있다.
+
+/** cargo-ndk 로 Android 라이브러리를 빌드해 [jniLibsDir]/<ABI>/ 에 놓는 작업 — 출력 디렉터리는 AGP 가 정한다. */
+abstract class CargoNdkBuild : Exec() {
+    @get:OutputDirectory
+    abstract val jniLibsDir: DirectoryProperty
+}
+
+val cargoBinDir = File(providers.environmentVariable("HOME").get(), ".cargo/bin")
+val cargoExecutable = cargoBinDir.resolve("cargo").takeIf { it.canExecute() }?.absolutePath ?: "cargo"
+val cargoSearchPath = listOf(cargoBinDir.absolutePath, providers.environmentVariable("PATH").getOrElse(""))
+    .joinToString(File.pathSeparator)
+val formulaCrateInputs = listOf("src", "Cargo.toml", "Cargo.lock", "rust-toolchain.toml").map { formulaCrateDir.file(it).asFile }
+val androidNdkDir = androidComponents.sdkComponents.ndkDirectory
+
+androidComponents {
+    onVariants { variant ->
+        val cargoBuildAndroid = tasks.register<CargoNdkBuild>(
+            "cargoBuildAndroid${variant.name.replaceFirstChar { it.uppercase() }}"
+        ) {
+            description = "수식 엔진 Rust 라이브러리를 arm64-v8a 로 빌드한다 (${variant.name})"
+            workingDir = formulaCrateDir.asFile
+            executable = cargoExecutable
+            environment("CARGO_TARGET_DIR", formulaCargoTargetDir.absolutePath)
+            environment("PATH", cargoSearchPath)
+            inputs.files(formulaCrateInputs).withPropertyName("formulaCrate").withPathSensitivity(PathSensitivity.RELATIVE)
+            val outDir = jniLibsDir
+            val ndkDir = androidNdkDir
+            // cargo-ndk 의 선택지는 cargo 인자 앞에 와야 하므로 인자 전체를 실행 시점 값으로 만든다
+            argumentProviders.add(CommandLineArgumentProvider {
+                listOf(
+                    "ndk", "-t", "arm64-v8a", "--platform", "31", "-o", outDir.get().asFile.absolutePath,
+                    "build", "--release", "--locked",
+                )
+            })
+            doFirst { (this as Exec).environment("ANDROID_NDK_HOME", ndkDir.get().asFile.absolutePath) }
+        }
+        variant.sources.jniLibs?.addGeneratedSourceDirectory(cargoBuildAndroid, CargoNdkBuild::jniLibsDir)
+    }
+}
+
+tasks.register<Exec>("cargoBuildHost") {
+    description = "수식 엔진 Rust 라이브러리를 호스트용으로 빌드한다 (엔진 통합 테스트 입력, 테스트 진입점 포함)"
+    workingDir = formulaCrateDir.asFile
+    commandLine(cargoExecutable, "build", "--release", "--locked", "--features", "test-hooks")
+    environment("CARGO_TARGET_DIR", formulaCargoTargetDir.absolutePath)
+    environment("PATH", cargoSearchPath)
+    inputs.files(formulaCrateInputs).withPropertyName("formulaCrate").withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.file(formulaHostLibrary)
+}
+
+tasks.register<Exec>("cargoTestHost") {
+    description = "수식 엔진 Rust 단위 테스트를 돌린다 (단위 테스트 전체 실행에 함께 걸린다)"
+    workingDir = formulaCrateDir.asFile
+    commandLine(cargoExecutable, "test", "--release", "--locked", "--features", "test-hooks")
+    environment("CARGO_TARGET_DIR", formulaCargoTargetDir.absolutePath)
+    environment("PATH", cargoSearchPath)
+    inputs.files(formulaCrateInputs).withPropertyName("formulaCrate").withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.dir(formulaFontDir).withPropertyName("formulaFonts")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    val okMarker = layout.buildDirectory.file("rust/host/cargo-test.ok").get().asFile
+    outputs.file(okMarker)
+    doLast { okMarker.writeText("ok\n") }
 }
 
 tasks.register<JacocoReport>("jacocoTestReport") {
@@ -200,7 +338,13 @@ dependencies {
     implementation(libs.koin.android)
     implementation(libs.koin.androidx.compose)
 
-    // Navigation Compose (DOCUNOTE-132)
+    // 프레임 측정 trace 구간의 trace {} (구간 이름 · 비용은 domain/common/tracing/TraceSectionNames)
+    implementation(libs.androidx.tracing.ktx)
+
+    // 기준 프로필 설치 — 프레임 측정의 CompilationMode 가 API 34 이상 기기에서 1.4.0 이상을 요구한다(Compose 전이 판은 1.3.1)
+    implementation(libs.androidx.profileinstaller)
+
+    // Navigation Compose
     implementation(libs.androidx.navigation.compose)
 
     // Testing
@@ -220,7 +364,7 @@ dependencies {
     // UI Testing (추가)
     androidTestImplementation("androidx.test.espresso:espresso-contrib:3.5.1")
     androidTestImplementation("androidx.test.espresso:espresso-intents:3.5.1")
-    androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")
+    androidTestImplementation(libs.androidx.test.uiautomator)
 
     // Robolectric (빠른 UI 테스트)
     testImplementation("org.robolectric:robolectric:4.17")

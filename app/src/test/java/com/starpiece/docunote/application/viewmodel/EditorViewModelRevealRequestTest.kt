@@ -30,6 +30,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.docunote.testStroke
+import com.starpiece.docunote.TestBodies
 
 /**
  * [EditorViewModel.revealRequest] 요청 채널 — 연속 번호 부여([RevealRequest.sequence]) ·
@@ -54,7 +56,7 @@ class EditorViewModelRevealRequestTest {
  ownerPageId = PageId("page-reveal-req"),
  area = RevealArea.Overlays(
  listOf(
- StrokeElement(
+ testStroke(
  id = ElementId.generate(),
  bounds = RectEMU(0L, 0L, 100L, 100L),
  zOrder = 0,
@@ -75,7 +77,6 @@ class EditorViewModelRevealRequestTest {
  every { editorEngine.canUndo } returns false
  every { editorEngine.canRedo } returns false
  justRun { editorEngine.rebindLayoutEngine(any()) }
- every { editorEngine.resolveDisplayPageId(any(), any(), any()) } returns null
 
  initialDocument = Document.createEmpty()
  val firstPage = initialDocument.pages.first() as PermanentPage
@@ -85,7 +86,8 @@ class EditorViewModelRevealRequestTest {
 
  viewModel = EditorViewModel(
  editorEngine = editorEngine,
- initialDocument = initialDocument
+ initialDocument = initialDocument,
+ initialBodies = TestBodies.store
  )
  }
 

@@ -30,7 +30,7 @@ import org.robolectric.annotation.Config
  * | TCM-2 | 복사 항목 tap | onAction(Copy) 1회 |
  * | TCM-3 | actions = [Paste] 전달 | 복사 항목 부재 + 붙여넣기 항목 표시 |
  * | TCM-4 | 신호 null 전이 (닫힘) | 메뉴 conditional 소멸 |
- * | TCM-5 | isActionEnabled(Paste)=false | 붙여넣기 항목 disabled 렌더 + tap 무반응(D6) |
+ * | TCM-5 | isActionEnabled(Paste)=false | 붙여넣기 항목 disabled 렌더 + tap 무반응 |
  * | TCM-6 | isActionEnabled 기본값(전 항목 true) | 붙여넣기 항목 enabled 렌더 |
  * | TCM-7 | (대조군) actions = [Paste], isActionEnabled 기본값 상태에서 붙여넣기 tap | onAction(Paste) 1회 |
  * | TCM-8 | actions = [Cut, Copy, Paste, Delete] 전달 | 4항목 태그 노드가 각각 "잘라내기"/"복사"/"붙여넣기"/"삭제" 라벨 보유 |

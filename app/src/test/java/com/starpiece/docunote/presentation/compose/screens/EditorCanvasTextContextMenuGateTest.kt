@@ -28,7 +28,6 @@ import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.editor.fixtures.StubLayoutEngine
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.layout.PageFlowAxis
-import com.starpiece.docunote.domain.layout.PositionCalculatorImpl
 import com.starpiece.docunote.domain.layout.model.CaretPosition
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.layout.model.SelectionFragment
@@ -252,9 +251,9 @@ class EditorCanvasTextContextMenuGateTest : BaseTest() {
             selection = Selection(anchor = cursor, focus = cursor),
             textContextMenuRequest = TextContextMenuRequest.Caret,
             textContextMenuActions = listOf(TextContextMenuAction.Paste),
-            // D6 — 붙여넣기 항목은 술어가 false 를 돌려줘도 제거되지 않고 비활성으로 렌더된다.
-            // isTextContextMenuActionEnabled 전달이 삭제되면 EditorCanvas 의 기본값 { true } 로
-            // 축퇴해 이 단언이 실패한다.
+            // 붙여넣기 항목은 술어가 false 를 돌려줘도 제거되지 않고 비활성으로 렌더된다.
+            // isTextContextMenuActionEnabled 전달이 삭제되면 어댑터 기본값 { true } 로 축퇴해 이 단언이
+            // 실패한다(술어가 캔버스의 메뉴 항목 활성에 닿는다는 대조).
             isTextContextMenuActionEnabled = { it != TextContextMenuAction.Paste }
         )
 
@@ -305,7 +304,6 @@ class EditorCanvasTextContextMenuGateTest : BaseTest() {
     ) {
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val pipeline = NoOpRenderingPipeline()
-        val positionCalculator = PositionCalculatorImpl(screenDensity = 1.0f)
 
         composeTestRule.setContent {
             val density = LocalDensity.current
@@ -315,26 +313,18 @@ class EditorCanvasTextContextMenuGateTest : BaseTest() {
                     height = with(density) { viewportHeight.toDp() }
                 )
             ) {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = document,
                     inputMode = inputMode,
                     renderingPipeline = pipeline,
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    positionCalculator = positionCalculator,
-                    handwritingViewModel = null,
                     cursor = cursor,
-                    editorViewModel = null,
                     layoutEngine = layoutEngine,
                     selection = selection,
                     textContextMenuRequest = textContextMenuRequest,
                     textContextMenuActions = textContextMenuActions,
                     isTextContextMenuActionEnabled = isTextContextMenuActionEnabled,
-                    shapeViewModel = null,
-                    imageViewModel = null,
-                    elementControllers = null,
-                    shapeRenderer = null,
-                    imageRenderer = null,
                     modifier = Modifier
                         .requiredSize(
                             width = with(density) { viewportWidth.toDp() },

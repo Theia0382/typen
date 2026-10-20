@@ -20,7 +20,8 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.starpiece.docunote.testImageMedia
+import com.starpiece.docunote.testMedia
+import com.starpiece.docunote.testImage
 
 /**
  * [ElementRebuilder] 산술 골든 + 누적 동치 단위 테스트.
@@ -28,15 +29,15 @@ import com.starpiece.docunote.testImageMedia
  * # 검증 영역
  *
  * - **골든 동치**: rebuilder 출력이 기존 ViewModel 산식 (ShapeViewModel /
- *   ImageViewModel 의 move / resize / rotate) 과 동일 입력에 동일 결과를 산출(산술 이식
- *   무손실). resize 골든 값은 [com.starpiece.docunote.application.viewmodel.ShapeViewModel]
+ *   ImageViewModel 의 move / resize) 과 동일 입력에 동일 결과를 산출(산술 이식
+ *   무손실). rotate 는 결합이 아니라 값 지정이다 — 준 회전이 그대로 저장 회전이 된다. resize 골든 값은 [com.starpiece.docunote.application.viewmodel.ShapeViewModel]
  *   단위 테스트의 BOTTOM_RIGHT delta(100,100) 케이스와 동일.
  * - **자식 필드 보존**: Shape(geometry/style/shapeType) / Image(referenceKey/mimeType/style).
  *   Image style 은 비기본(border 설정) fixture 로 3 변환(move/resize/rotate) 각각 보존을 검증
  *   — 기본값 fixture 만으로는 명시 재생성의 style 누락(기본값 silent reset)이 통과해 버리는
  *   false-green 을 차단.
- * - **누적 동치 (R8 — UX 격상)**: N-프레임 시퀀스 구동 결과 == 동일 총변위 단일 call.
- *   - move / rotate: frame-증분 additive 누적 == 단일 total.
+ * - **누적 동치**: N-프레임 시퀀스 구동 결과 == 동일 총변위 단일 call.
+ *   - move: frame-증분 additive 누적 == 단일 total.
  *   - resize: grab-base total-delta == 단일 total. Image resize 는 잡은 정점만 이동해 bounds 모서리를
  *     재산출(반대편 정점 고정)하고 `transform.scale` 을 identity 로 유지하므로(bounds 가 크기 SSoT)
  *     산술이 가법이라 곱산 drift 가 구조적으로 부재하며, grab-base 는 Shape resize 와의 규약 통일 목적.
@@ -64,7 +65,7 @@ class ElementRebuilderTest : BaseTest() {
     }
 
     @Test
-    fun `Shape rebuildRotated — combine(rotation)`() {
+    fun `Shape rebuildRotated — 회전을 그 값으로 둔다`() {
         val shape = squareShape()
         val rotated = shapeRebuilder.rebuildRotated(shape, 45f)
 
@@ -74,7 +75,7 @@ class ElementRebuilderTest : BaseTest() {
 
     @Test
     fun `Shape rebuildResized — BOTTOM_RIGHT geometry∕bounds 재산출 골든`() {
-        // ShapeViewModelTest Test 7 과 동일 골든.
+        // BOTTOM_RIGHT (100, 100) 확대 — 맞은편 정점 (0, 0) 고정.
         val shape = squareShape()
         val resized = shapeRebuilder.rebuildResized(shape, HandlePosition.BOTTOM_RIGHT, 100, 100)
 
@@ -89,7 +90,7 @@ class ElementRebuilderTest : BaseTest() {
 
     @Test
     fun `Shape rebuildResized — CROP_ 핸들은 도형 geometry 불변 (D5=A 격리)`() {
-        // crop 핸들은 이미지 crop 창 전용 — 도형 리사이즈에 적용되지 않아 geometry/bounds 불변.
+        // crop 핸들은 이미지 crop rect 전용 — 도형 리사이즈에 적용되지 않아 geometry/bounds 불변.
         val shape = squareShape()
 
         val cropped = shapeRebuilder.rebuildResized(shape, HandlePosition.CROP_TOP_LEFT, 100, 100)
@@ -163,13 +164,13 @@ class ElementRebuilderTest : BaseTest() {
 
         assertEquals(ElementTransform(offsetX = 300, offsetY = -200), moved.transform)
         assertEquals(image.bounds, moved.bounds)
-        assertEquals(image.referenceKey, moved.referenceKey)
-        assertSame(image.media, moved.media)
+        assertEquals(image.body.raw, moved.body.raw)
+        assertSame(image.body, moved.body)
         assertEquals(image.mimeType, moved.mimeType)
     }
 
     @Test
-    fun `Image rebuildRotated — combine(rotation)`() {
+    fun `Image rebuildRotated — 회전을 그 값으로 둔다`() {
         val image = squareImage()
         val rotated = imageRebuilder.rebuildRotated(image, 30f)
 
@@ -245,16 +246,39 @@ class ElementRebuilderTest : BaseTest() {
         assertEquals(single.transform, ephemeral.transform)
     }
 
+    /**
+     * 회전은 결합이 아니라 값 지정이다 — 회전 30 · offset (400, 0) 인 도형에 75 를 주면 75(결합이면 105), offset · scale · bounds ·
+     * geometry 는 그대로다.
+     */
     @Test
-    fun `Shape rotate 누적 동치 — N-프레임 증분 == 단일 total`() {
-        val shape = squareShape()
+    fun `Shape rebuildRotated — 기존 회전에 더하지 않고 값으로 둔다`() {
+        val shape = shapeRebuilder.rebuildRotated(shapeRebuilder.rebuildMoved(squareShape(), 400, 0), 30f)
 
-        var ephemeral = shape
-        repeat(3) { ephemeral = shapeRebuilder.rebuildRotated(ephemeral, 15f) }
+        val rotated = shapeRebuilder.rebuildRotated(shape, 75f)
 
-        val single = shapeRebuilder.rebuildRotated(shape, 45f)
+        assertEquals(ElementTransform(offsetX = 400, offsetY = 0, rotation = 75f), rotated.transform)
+        assertEquals(shape.bounds, rotated.bounds)
+        assertEquals(shape.geometry, rotated.geometry)
+    }
 
-        assertEquals(single.transform.rotation, ephemeral.transform.rotation, 1e-4f)
+    @Test
+    fun `rotationDegrees · baseAxisDegrees — 저장 회전과 고유 축을 그대로 읽는다`() {
+        val image = imageRebuilder.rebuildRotated(squareImage(), 450f)
+        val lineGeometry = ShapeGeometry(vertices = listOf(PointEMU(0, 0), PointEMU(0, 1000)))
+        val line = ShapeElement(
+            id = ElementId.generate(),
+            bounds = lineGeometry.calculateBounds().ensurePositive(),
+            zOrder = 0,
+            shapeType = ShapeType.LINE,
+            geometry = lineGeometry,
+            style = ShapeStyle.DEFAULT,
+            transform = ElementTransform(rotation = 12f)
+        )
+
+        assertEquals(450f, imageRebuilder.rotationDegrees(image))
+        assertEquals(0.0, imageRebuilder.baseAxisDegrees(image), 0.0)
+        assertEquals(12f, shapeRebuilder.rotationDegrees(line))
+        assertEquals(90.0, shapeRebuilder.baseAxisDegrees(line), 0.0)
     }
 
     @Test
@@ -291,7 +315,7 @@ class ElementRebuilderTest : BaseTest() {
 
     @Test
     fun `Image resize — bounds 재산출은 가법이라 scale 곱산 drift 부재 (identity SSoT)`() {
-        // 옛 설계는 frame-증분 scale 곱산이 drift 했다(1.05 * 1.05 = 1.1025 ≠ 1.1). D1 은 scale 을
+        // frame-증분 scale 곱산이면 drift 한다(1.05 * 1.05 = 1.1025 ≠ 1.1). 이미지 resize 는 scale 을
         // 생산하지 않고 bounds 를 가법 재산출하므로, frame-증분 체이닝도 grab-base total 과 동일
         // bounds 로 수렴하고 scale 은 항상 identity — 곱산 drift 가 구조적으로 부재한다.
         val image = squareImage()
@@ -330,26 +354,26 @@ class ElementRebuilderTest : BaseTest() {
     }
 
     // ========================================
-    // inverseTransformPoint — uniform bounds 중심 pivot (가시 crop-window 중심 / mode 무관)
+    // inverseTransformPoint — uniform bounds 중심 pivot (crop rect 중심 / mode 무관)
     // ========================================
 
     @Test
     fun `Image inverseTransformPoint — cropped 이미지는 bounds 중심 pivot (F 중심과 상이)`() {
-        // 비-항등 transform(scale 2배) + off-center crop → bounds 중심(가시 crop-window 중심) pivot 이
+        // 비-항등 transform(scale 2배) + off-center crop → bounds 중심(crop rect 중심) pivot 이
         // F 중심과 상이해야 어느 pivot 이 적용됐는지 화면점으로 판별할 수 있다(항등/정중앙 crop 은
         // 두 pivot 이 동일해 false-green).
         // bounds = (200,200)-(600,600), 중심 (400,400).
-        // crop = (0.2,0.2,0.6,0.6) → cw=ch=0.4. F = uncrop:
+        // crop = (0.2,0.2,0.6,0.6) → cw=ch=0.4. F = source rect:
         //   fullW = 400/0.4 = 1000, fullH = 1000. fullLeft = 200 - 0.2*1000 = 0, fullTop = 0.
         //   F = (0,0,1000,1000), F 중심 (500,500). → bounds 중심(400,400) ≠ F 중심(500,500).
         val bounds = RectEMU(200, 200, 600, 600)
         val crop = ImageCrop(0.2f, 0.2f, 0.6f, 0.6f)
         val transform = ElementTransform(scaleX = 2f, scaleY = 2f)
-        val image = ImageElement(
+        val image = testImage(
             id = ElementId.generate(),
             bounds = bounds,
             zOrder = 0,
-            media = testImageMedia("media/img-test.png"),
+            media = testMedia("media/img-test.png"),
             mimeType = "image/png",
             transform = transform,
             style = ImageStyle(crop = crop)
@@ -370,11 +394,11 @@ class ElementRebuilderTest : BaseTest() {
     fun `Image inverseTransformPoint — crop=null 이면 bounds 중심 (비-crop 무회귀)`() {
         // crop==null → F==bounds → pivot 이 bounds 중심으로 환원(비-crop 무회귀).
         val transform = ElementTransform(scaleX = 2f, scaleY = 2f)
-        val image = ImageElement(
+        val image = testImage(
             id = ElementId.generate(),
             bounds = RectEMU(0, 0, 1000, 1000),
             zOrder = 0,
-            media = testImageMedia("media/img-test.png"),
+            media = testMedia("media/img-test.png"),
             mimeType = "image/png",
             transform = transform,
             style = ImageStyle.DEFAULT
@@ -393,14 +417,14 @@ class ElementRebuilderTest : BaseTest() {
     @Test
     fun `rotationCenter — cropped 이미지는 bounds 중심 + offset (F 중심과 상이)`() {
         // off-center crop 으로 bounds 중심(400,400)이 F 중심(500,500)과 상이. transform.offset(30,-40)
-        // 가산 → 가시 중심 (430,360). crop 이미지의 회전 pivot 이 가시 crop-window 중심(bounds 중심)과
+        // 가산 → 가시 중심 (430,360). crop 이미지의 회전 pivot 이 crop rect 중심(bounds 중심)과
         // 정합함을 입증한다(F 중심 500,500 + offset = 530,460 이면 RED — false-green 차단).
         // bounds=(200,200,600,600) 중심(400,400). crop=(0.2,0.2,0.6,0.6) → F=(0,0,1000,1000) 중심(500,500).
-        val image = ImageElement(
+        val image = testImage(
             id = ElementId.generate(),
             bounds = RectEMU(200, 200, 600, 600),
             zOrder = 0,
-            media = testImageMedia("media/img-test.png"),
+            media = testMedia("media/img-test.png"),
             mimeType = "image/png",
             transform = ElementTransform(offsetX = 30, offsetY = -40),
             style = ImageStyle(crop = ImageCrop(0.2f, 0.2f, 0.6f, 0.6f))
@@ -435,11 +459,11 @@ class ElementRebuilderTest : BaseTest() {
         )
     }
 
-    private fun squareImage(): ImageElement = ImageElement(
+    private fun squareImage(): ImageElement = testImage(
         id = ElementId.generate(),
         bounds = RectEMU(0, 0, 1000, 1000),
         zOrder = 0,
-        media = testImageMedia("media/img-test.png"),
+        media = testMedia("media/img-test.png"),
         mimeType = "image/png",
         transform = ElementTransform.IDENTITY
     )
@@ -450,11 +474,11 @@ class ElementRebuilderTest : BaseTest() {
      * [ImageStyle.DEFAULT] 와 내용 상이한 border 를 설정해, 명시 재생성에서 style 인자가
      * 누락(기본값 silent reset)되면 보존 단언이 RED 가 되도록 구성.
      */
-    private fun borderedImage(): ImageElement = ImageElement(
+    private fun borderedImage(): ImageElement = testImage(
         id = ElementId.generate(),
         bounds = RectEMU(0, 0, 1000, 1000),
         zOrder = 0,
-        media = testImageMedia("media/img-test.png"),
+        media = testMedia("media/img-test.png"),
         mimeType = "image/png",
         transform = ElementTransform.IDENTITY,
         style = ImageStyle(

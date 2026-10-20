@@ -26,70 +26,70 @@ class ColorPaletteSurfaceSourceGateTest {
     private val editorScreenHostSource: String by lazy { File(EDITOR_SCREEN_HOST_SOURCE_PATH).readText() }
 
     /**
-     * (a) `PaletteModalWindow` 가 `DialogProperties(usePlatformDefaultWidth = false,
+     * (a) 팔레트 창의 골격 `ModalCardWindow` 가 `DialogProperties(usePlatformDefaultWidth = false,
      * decorFitsSystemWindows = false, dismissOnClickOutside = false)` 를 채택하는 유일한 창
      * 속성 지정점이고(창 속성 일곱 — dim 끔 · 전이 0 · `ADJUST_NOTHING` · `fitInsetsTypes` ·
      * 창 크기 `MATCH_PARENT × MATCH_PARENT` · gravity `TOP | START` · 시스템 바 배경 그리기
-     * (`FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS`) — 은 `configurePaletteModalWindow` 한 곳이 공개
+     * (`FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS`) — 은 `configureModalCardWindow` 한 곳이 공개
      * `Window` API 로 건다), 이 파일 비주석 행에
      * `Popup(`/`PopupProperties(`/`SideEffect` 가 없고 `Dialog(` 호출이 1회뿐이며, 두 카드
      * 콘텐츠 파일 + [RecentColorRow] + [ColorPaletteSelector] + 스포이드 카드([EyedropperCard]) 어디에도
      * `Popup(`/`DropdownMenu(`/`Dialog(`/`PopupProperties(`/`DialogProperties(` 호출이 없다 —
-     * 카드는 창을 만들지 않는다(창은 [PaletteModalWindow] 한 곳뿐이다).
+     * 카드는 창을 만들지 않는다(창은 [PaletteModalWindow] 가 쓰는 골격 `ModalCardWindow` 한 곳뿐이다).
      */
     @Test
     fun paletteModalWindowIsTheSoleWindowPropertySite() {
         val block = DIALOG_PROPERTIES_REGEX.find(paletteModalWindowSource)?.groupValues?.get(1)
         assertWithMessage(
-            "PaletteModalWindow.kt 소스에서 DialogProperties( 호출 블록을 찾지 못했다 — 결선이" +
+            "ModalCardWindow.kt 소스에서 DialogProperties( 호출 블록을 찾지 못했다 — 결선이" +
                 " 제거됐거나 형태가 이탈했다"
         ).that(block).isNotNull()
 
         assertWithMessage(
-            "PaletteModalWindow 의 DialogProperties 가 usePlatformDefaultWidth = false 를 채택하지" +
+            "ModalCardWindow 의 DialogProperties 가 usePlatformDefaultWidth = false 를 채택하지" +
                 " 않는다 — 콘텐츠가 플랫폼 기본 폭으로 좁아진다 — 실제 블록=$block"
         ).that(block).containsMatch("""usePlatformDefaultWidth\s*=\s*false""")
         assertWithMessage(
-            "PaletteModalWindow 의 DialogProperties 가 decorFitsSystemWindows = false 를 채택하지" +
+            "ModalCardWindow 의 DialogProperties 가 decorFitsSystemWindows = false 를 채택하지" +
                 " 않는다 — 창 frame 이 화면 전체로 넓어지지 않아 fitInsetsTypes 조정을 건너뛰지" +
                 " 못한다 — 실제 블록=$block"
         ).that(block).containsMatch("""decorFitsSystemWindows\s*=\s*false""")
         assertWithMessage(
-            "PaletteModalWindow 의 DialogProperties 가 dismissOnClickOutside = false 를 채택하지" +
+            "ModalCardWindow 의 DialogProperties 가 dismissOnClickOutside = false 를 채택하지" +
                 " 않는다 — 창 자신의 바깥 클릭 판정이 루트 pointerInput 판정과 겹친다 — 실제" +
                 " 블록=$block"
         ).that(block).containsMatch("""dismissOnClickOutside\s*=\s*false""")
 
         val ownSource = paletteModalWindowSource.stripCommentLines()
-        assertWithMessage("PaletteModalWindow.kt 비주석 행에 Popup( 호출이 남아 있다")
+        assertWithMessage("ModalCardWindow.kt 비주석 행에 Popup( 호출이 남아 있다")
             .that(ownSource).doesNotContainMatch("""(?<![A-Za-z0-9_])Popup\(""")
-        assertWithMessage("PaletteModalWindow.kt 비주석 행에 PopupProperties( 호출이 남아 있다")
+        assertWithMessage("ModalCardWindow.kt 비주석 행에 PopupProperties( 호출이 남아 있다")
             .that(ownSource).doesNotContain("PopupProperties(")
         assertWithMessage(
-            "PaletteModalWindow.kt 비주석 행에 SideEffect 가 남아 있다 — 창 속성은 재구성마다" +
+            "ModalCardWindow.kt 비주석 행에 SideEffect 가 남아 있다 — 창 속성은 재구성마다" +
                 " 다시 걸면 안 된다(DisposableEffect 로 1회)"
         ).that(ownSource).doesNotContain("SideEffect")
         val dialogCallCount = Regex("""(?<![A-Za-z0-9_])Dialog\(""").findAll(ownSource).count()
         assertWithMessage(
-            "PaletteModalWindow.kt 비주석 행의 Dialog( 호출이 1회가 아니다(실측=$dialogCallCount)"
+            "ModalCardWindow.kt 비주석 행의 Dialog( 호출이 1회가 아니다(실측=$dialogCallCount)"
         ).that(dialogCallCount).isEqualTo(1)
 
-        assertWithMessage("PaletteModalWindow.kt 에 FLAG_DIM_BEHIND 해제가 없다")
+        assertWithMessage("ModalCardWindow.kt 에 FLAG_DIM_BEHIND 해제가 없다")
             .that(ownSource).contains("FLAG_DIM_BEHIND")
-        assertWithMessage("PaletteModalWindow.kt 에 SOFT_INPUT_ADJUST_NOTHING 이 없다")
+        assertWithMessage("ModalCardWindow.kt 에 SOFT_INPUT_ADJUST_NOTHING 이 없다")
             .that(ownSource).contains("SOFT_INPUT_ADJUST_NOTHING")
-        assertWithMessage("PaletteModalWindow.kt 에 fitInsetsTypes 지정이 없다")
+        assertWithMessage("ModalCardWindow.kt 에 fitInsetsTypes 지정이 없다")
             .that(ownSource).contains("fitInsetsTypes")
         assertWithMessage(
-            "PaletteModalWindow.kt 비주석 행에 setLayout(MATCH_PARENT, MATCH_PARENT) 호출이 없다" +
+            "ModalCardWindow.kt 비주석 행에 setLayout(MATCH_PARENT, MATCH_PARENT) 호출이 없다" +
                 " — 창 크기를 화면 전체로 고정하지 않는다"
         ).that(ownSource).containsMatch(
             """setLayout\(\s*[\w.]*MATCH_PARENT\s*,\s*[\w.]*MATCH_PARENT\s*\)"""
         )
-        assertWithMessage("PaletteModalWindow.kt 비주석 행에 setGravity( 호출이 없다")
+        assertWithMessage("ModalCardWindow.kt 비주석 행에 setGravity( 호출이 없다")
             .that(ownSource).containsMatch("""setGravity\(""")
         assertWithMessage(
-            "PaletteModalWindow.kt 에 창 전이 0 지정(setWindowAnimations(0) 또는" +
+            "ModalCardWindow.kt 에 창 전이 0 지정(setWindowAnimations(0) 또는" +
                 " windowAnimations = 0)이 없다"
         ).that(ownSource).containsMatch("""setWindowAnimations\(0\)|windowAnimations\s*=\s*0""")
 
@@ -107,12 +107,12 @@ class ColorPaletteSurfaceSourceGateTest {
             assertWithMessage(
                 "$path 소스에 Popup(/DropdownMenu(/Dialog(/PopupProperties(/DialogProperties(" +
                     " 호출이 있다 — 카드 콘텐츠·셀렉터는 창을 만들지 않는다(창은" +
-                    " PaletteModalWindow.kt 한 곳) — 실측=$matches"
+                    " ModalCardWindow.kt 한 곳) — 실측=$matches"
             ).that(matches).isEmpty()
         }
 
         assertWithMessage(
-            "PaletteModalWindow.kt 비주석 행에 addFlags(…FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS) 호출이" +
+            "ModalCardWindow.kt 비주석 행에 addFlags(…FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS) 호출이" +
                 " 없다 — 창 관리자가 이 창을 상태바·내비게이션 바 배경 창으로 잡을 때마다 그 바를" +
                 " 불투명으로 바꾸는 것을 막는 플래그가 없다"
         ).that(ownSource).containsMatch(
@@ -167,7 +167,7 @@ class ColorPaletteSurfaceSourceGateTest {
 
     /**
      * (d) `HexColorField` 소스에 `.editableFocusClaim(` 결선이 없고(별도 focus 창 안이라
-     * 문서 재획득과 경쟁하지 않는다), `PaletteModalWindow` 가 `EditableFocusClaimHold(` 로
+     * 문서 재획득과 경쟁하지 않는다), `PaletteModalWindow` 의 골격 `ModalCardWindow` 가 `EditableFocusClaimHold(` 로
      * 컴포지션 수명 양보를 쥔다.
      */
     @Test
@@ -182,7 +182,7 @@ class ColorPaletteSurfaceSourceGateTest {
             .doesNotContainMatch("""\.editableFocusClaim\(""")
 
         assertWithMessage(
-            "PaletteModalWindow.kt 소스에서 EditableFocusClaimHold( 호출을 찾지 못했다 — 모달 창이" +
+            "ModalCardWindow.kt 소스에서 EditableFocusClaimHold( 호출을 찾지 못했다 — 모달 창이" +
                 " 컴포지션에 존재하는 동안 양보 1을 쥐지 못하면 열린 동안 문서 IME 세션이 끝나지 않는다"
         )
             .that(paletteModalWindowSource)
@@ -309,10 +309,15 @@ class ColorPaletteSurfaceSourceGateTest {
 
         val editorScreenCanvasBlock = extractCallBlock(editorScreenSource, "EditorCanvas(")
         assertWithMessage(
-            "EditorScreen.kt 의 EditorCanvas( 호출이 onDocumentColorSnapshotProviderChanged 로 받은 provider 를" +
-                " documentColorSnapshotProvider 상태에 쓰지 않는다" +
+            "EditorScreen.kt 의 EditorCanvas( 호출이 뷰포트 콜백 묶음(canvasViewportCallbacks)을 넘기지 않는다" +
                 " (블록 길이=${editorScreenCanvasBlock.length})"
-        ).that(editorScreenCanvasBlock).containsMatch(SNAPSHOT_PROVIDER_REGISTRATION)
+        ).that(editorScreenCanvasBlock).containsMatch("""viewportCallbacks\s*=\s*canvasViewportCallbacks""")
+        val viewportCallbacksBlock = extractCallBlock(editorScreenSource, "ViewportCallbacks(")
+        assertWithMessage(
+            "EditorScreen.kt 의 뷰포트 콜백 묶음(ViewportCallbacks()이 onDocumentColorSnapshotProviderChanged 로 받은 provider 를" +
+                " documentColorSnapshotProvider 상태에 쓰지 않는다" +
+                " (블록 길이=${viewportCallbacksBlock.length})"
+        ).that(viewportCallbacksBlock).containsMatch(SNAPSHOT_PROVIDER_REGISTRATION)
     }
 
     /**
@@ -341,7 +346,7 @@ class ColorPaletteSurfaceSourceGateTest {
      */
     @Test
     fun wiringRegexesMatchPositiveLiteralsAndRejectNegativeOnes() {
-        // (a) 단일행·다중행 양성·음성 — PaletteModalWindow.kt 의 실 형상은 다중행이다. 블록
+        // (a) 단일행·다중행 양성·음성 — ModalCardWindow.kt 의 실 형상은 다중행이다. 블록
         // 추출([DIALOG_PROPERTIES_REGEX])은 `DialogProperties(...)` 존재 자체만 재므로,
         // 값 판정은 추출된 블록에 각 값 정규식을 다시 먹여야 한다(판정 (a) 가 실제로 쓰는
         // 2단 구조와 동일).
@@ -520,14 +525,15 @@ class ColorPaletteSurfaceSourceGateTest {
             "src/main/java/com/starpiece/docunote/presentation/compose/toolbar/CustomColorPickerPopup.kt"
         private const val EYEDROPPER_CARD_SOURCE_PATH =
             "src/main/java/com/starpiece/docunote/presentation/compose/toolbar/EyedropperCard.kt"
+        // 창 속성 지정점 · 양보 보유는 팔레트 창이 쓰는 모달 창 골격(ModalCardWindow.kt) 한 곳이다.
         private const val PALETTE_MODAL_WINDOW_SOURCE_PATH =
-            "src/main/java/com/starpiece/docunote/presentation/compose/toolbar/PaletteModalWindow.kt"
+            "src/main/java/com/starpiece/docunote/presentation/compose/components/ModalCardWindow.kt"
         private const val HOME_TAB_SOURCE_PATH =
-            "src/main/java/com/starpiece/docunote/presentation/compose/screens/HomeTab.kt"
+            "src/main/java/com/starpiece/docunote/presentation/compose/toolbar/HomeTab.kt"
         private const val DRAW_TAB_SOURCE_PATH =
-            "src/main/java/com/starpiece/docunote/presentation/compose/screens/DrawTab.kt"
+            "src/main/java/com/starpiece/docunote/presentation/compose/toolbar/DrawTab.kt"
         private const val INSERT_TAB_SOURCE_PATH =
-            "src/main/java/com/starpiece/docunote/presentation/compose/screens/InsertTab.kt"
+            "src/main/java/com/starpiece/docunote/presentation/compose/toolbar/InsertTab.kt"
         /** 최근 사용 색 값 관통 — 같은 이름 인자를 그대로 넘기는 형상. */
         private const val RECENT_COLORS_PASS_THROUGH = """recentColors\s*=\s*recentColors"""
 
@@ -540,7 +546,7 @@ class ColorPaletteSurfaceSourceGateTest {
          * 쓰는 형상. 인자만 있고 상태에 쓰지 않는 콜백(`= {}`)은 다섯 표면의 항목을 모두 지우므로 통과시키지 않는다.
          */
         private const val SNAPSHOT_PROVIDER_REGISTRATION =
-            """onDocumentColorSnapshotProviderChanged\s*=\s*\{\s*documentColorSnapshotProvider\s*=\s*it\s*\}"""
+            """onDocumentColorSnapshotProviderChanged\s*=\s*\{\s*documentColorSnapshotProviderState\.value\s*=\s*it\s*\}"""
 
         /** 최근 사용 색 기록 콜백 관통 — 같은 이름 인자를 그대로 넘기는 형상. */
         private const val RECENT_COLOR_USED_PASS_THROUGH = """onRecentColorUsed\s*=\s*onRecentColorUsed"""
@@ -562,16 +568,16 @@ class ColorPaletteSurfaceSourceGateTest {
         private const val RECENT_COLOR_ROW_SOURCE_PATH =
             "src/main/java/com/starpiece/docunote/presentation/compose/toolbar/RecentColorRow.kt"
         private const val TOOLBAR_PANEL_SOURCE_PATH =
-            "src/main/java/com/starpiece/docunote/presentation/compose/screens/ToolbarPanel.kt"
+            "src/main/java/com/starpiece/docunote/presentation/compose/toolbar/ToolbarPanel.kt"
         private const val EDITOR_SCREEN_SOURCE_PATH =
-            "src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt"
+            "src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreen.kt"
         private const val EDITOR_SCREEN_HOST_SOURCE_PATH =
             "src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt"
 
         /**
          * `DialogProperties(` 블록 추출 — 중첩 괄호가 없는 전제([DialogProperties] 의 인자에
          * 함수 호출이 없다)를 쓰는 이 판정식은 단일행·다중행 양 형상을 수용한다(문자 클래스
-         * `[^()]` 가 개행도 포함하므로 `PaletteModalWindow.kt` 의 실제 다중행 형상에도 매치된다).
+         * `[^()]` 가 개행도 포함하므로 `ModalCardWindow.kt` 의 실제 다중행 형상에도 매치된다).
          */
         private val DIALOG_PROPERTIES_REGEX = Regex("""DialogProperties\(([^()]{0,200}?)\)""")
 

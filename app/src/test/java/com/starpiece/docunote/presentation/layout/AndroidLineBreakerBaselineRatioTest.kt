@@ -170,7 +170,7 @@ class AndroidLineBreakerBaselineRatioTest : BaseTest() {
         // When: 양쪽 모듈이 동일 SSoT 를 사용 (LayoutConstants.BASELINE_OFFSET_RATIO)
         // - LayoutEngineImpl#createSingleLineLayout 산술
         val expectedFromLayoutEngine = (height * LayoutConstants.BASELINE_OFFSET_RATIO).toInt()
-        // - AndroidLineBreaker#createEmptyParagraphLayout / finishLine else 분기 산술 (D9 후)
+        // - AndroidLineBreaker#createEmptyParagraphLayout / finishLine else 분기 산술
         val expectedFromAndroidLineBreaker = (height * LayoutConstants.BASELINE_OFFSET_RATIO).toInt()
 
         // Then: 100% 산술 동등성 — typography 일관성 회귀 차단

@@ -39,14 +39,14 @@ import org.robolectric.annotation.Config
  *
  * # 관측 범위 — 레이아웃 대리 관측
  *
- * 이 가드가 재는 것은 CONTENT_ANCHOR 의 clipped **layout bounds** 이며, 실제로 흰 용지·그림자를
- * 그리는 본문 Canvas 는 CONTENT_ANCHOR 의 형제 노드다. "패널을 덮는 화면이 실제로 잘려 그려진다"
+ * 이 가드가 재는 것은 CONTENT_ANCHOR 의 clipped **layout bounds** 이며, 실제로 흰 용지를 그리는
+ * 본문 Canvas 와 그림자 · 테두리를 그리는 페이지 chrome 레이어는 CONTENT_ANCHOR 의 형제 노드다. "패널을 덮는 화면이 실제로 잘려 그려진다"
  * 는 명제는 이 가드가 직접 관측하지 않으며, 공통 조상의 clip 면을 공유한다는 사실로만 연결된다 —
  * 래스터(픽셀) 효력의 1차 근거는 실기기 확인이다.
  *
  * # 목적 — 결선 판별이 아니라 실 조립 정합 감시
  *
- * 이 클래스는 outer Box 의 clip 결선 유무를 판별하지 않는다. 세로 축 결선 판별의 재현 절차와
+ * 이 클래스의 목적은 outer Box 의 clip 결선 판별이 아니다. 세로 축 결선 판별의 재현 절차와
  * 자동 증거는 직접 호스팅(clipping 조상 0) 위에서 도는 `ViewportClipFitFloorVerticalGuardTest`
  * KDoc 이 단독 소유한다. 이 클래스가 `EditorScreenHost` 전체 조립 위에서 감시하는 것은
  * **과도 절단**(이탈하지 않은 변까지 잘리는 회귀)과 **clip 면 드리프트**(호출자 padding 삽입 등
@@ -54,39 +54,33 @@ import org.robolectric.annotation.Config
  *
  * # 세로 축 clipping 조상 — 확정 사실 (실측)
  *
- * `EditorScreenHost` 전체 조립에서 CONTENT_ANCHOR 위쪽에 clip 하는 조상은 둘이다:
- *
- * 1. **내부** Scaffold(`EditorScreen` 내부)의 Material3 Surface — clip 면 (0,64)-(1280,1280).
- *    세로 선점의 주체이며 CONTENT_ANCHOR 의 clipped top(64)·bottom(1280) 을 그대로 만든다.
- * 2. **외곽** Scaffold(`EditorScreenHost` 최외곽)의 Surface — clip 면 (0,0)-(1280,1280),
- *    화면 전체.
- *
- * root LayoutNode 자신은 clip 하지 않는다(`isClipping=false`, 실측). 두 조상 clip 면의 하변이
- * 모두 1280 인 것은 우연이다 — 담지 변은 내부 Surface 의 clip 면이지 root 경계가 아니다.
+ * `EditorScreenHost` 전체 조립에서 CONTENT_ANCHOR 위쪽에 clip 하는 조상은 **외곽** Scaffold
+ * (`EditorScreenHost` 최외곽)의 Surface 하나다 — clip 면 (0,0)-(1280,1280), 화면 전체. 편집 화면 루트는
+ * clip 하지 않는 Box(본문과 Snackbar)라 그 아래에 세로를 자르는 조상이 없다.
+ * root LayoutNode 자신은 clip 하지 않는다(`isClipping=false`, 실측).
  *
  * 위 clip 면 수치는 이 클래스의 `@Config` 측정 환경(`w1280dp-h1280dp-land-mdpi`, 전역
- * SDK, density 1.0) 기준이다 — bottom inset 이 있는 호스트에서는 두 clip 면의 하변이 갈린다. 축을
- * 가르는 구조(내부 Surface 가 세로를 선점한다)는 그대로이나 수치는 환경 산물이므로, qualifier
- * 를 바꾸면 clip 면부터 재실측한다.
+ * SDK, density 1.0) 기준이다 — bottom inset 이 있는 호스트에서는 clip 면과 viewport 의 하변이 갈린다.
+ * 수치는 환경 산물이므로 qualifier 를 바꾸면 clip 면부터 재실측한다.
  *
- * # 한정 사실 — 판별력 0 의 구조 (정본)
+ * # 한정 사실 — 변별 판별력 (정본)
  *
- * 레이아웃 오라클의 판별력은 조상 clip 면이 측정 축에서 viewport 와 겹치지 않는 호스트에 한한다.
- * 이 클래스가 서는 full-assembly 세로 축은 viewport 세로 구간과 내부 Surface clip 면 세로 구간이
- * 기하적으로 항등이라, outer Box 의 clip 결선을 걷어내도 CONTENT_ANCHOR 의 clipped 값이 조금도
- * 바뀌지 않는다 — 이 클래스가 그 구조의 실증 사례다. ADR-0026 귀결(레이아웃 계층 오라클이
- * 판별력을 갖는다)의 해당 항은 이 사실에 비추어 호스트 조건부다.
+ * 레이아웃 오라클의 판별력은 조상 clip 면이 측정 변에서 viewport 와 겹치지 않는 경우에 한한다.
+ * 이 측정 환경의 viewport 세로 구간은 64..1280 이고 외곽 Surface clip 면은 0..1280 이다:
+ * - 상변(64 ≠ 0) — 판별력이 있다. outer Box 의 `.clipToBounds()` 1행을 제거하면 pageJump 상태 leg 가
+ *   clipped top 0.0(기대 64.0)으로 FAIL 한다
+ * - 하변(1280 = 1280) — 판별력이 0 이다. 같은 변이에서 진입 상태 leg 는 GREEN 을 유지한다 — 하변의 절단이
+ *   viewport clip 때문인지 외곽 Surface clip 면 때문인지 구조적으로 구분되지 않는다
+ *
+ * ADR-0026 귀결(레이아웃 계층 오라클이 판별력을 갖는다)의 해당 항은 이 사실에 비추어 호스트 조건부다.
  *
  * # 재현 절차 — 이 클래스가 아니라 `ViewportClipFitFloorVerticalGuardTest` 가 소유한다
  *
  * **명명 규약**: `ViewportClipFitFloor*`(가로·세로 쌍, 직접 호스팅) = 결선 판별 /
  * `ViewportClipEntry*`(본 클래스, full-assembly) = 실 조립 정합 감시. 두 접두어 모두 진입 상태
  * (fit-floor 진입 / 조립 진입)를 가리키는 어휘일 뿐 역할을 가르지 않으므로, 회귀 조사자는 위
- * 목적 절과 이 규약으로 역할을 분해한다.
- *
- * outer Box 의 `.clipToBounds()` 1행을 제거해도 이 클래스의 두 테스트는 GREEN 을 유지한다 — 내부
- * Surface clip 면의 세로 구간이 viewport 세로 구간(이 측정 환경에서 64..1280)과 같아 세로를 이미
- * 제한하므로, 교집합 등식이 결선과 무관하게 성립한다.
+ * 목적 절과 이 규약으로 역할을 분해한다. 이 클래스 상변 leg 의 판별은 위 한정 사실의 부산물이며 결선
+ * 판별의 정본이 아니다 — 조립이 바뀌어 상변에 조상 clip 면이 다시 겹치면 사라진다.
  *
  * @see PageNavigationGuardHarness
  */
@@ -103,15 +97,11 @@ class ViewportClipEntryVerticalGuardTest : BaseTest() {
      * clamp 비개입)이므로 상변은 viewport 상변보다 (viewportHeight − PAGE_HEIGHT_PX)/2 아래(viewport
      * 안)에 놓이고, 누적 높이(2700)가 그 아래로 viewport 를 넘어 하변만 이탈한다.
      *
-     * 클래스 KDoc "세로 축 clipping 조상 — 확정 사실" 참조 — 내부 Surface clip 이 이미 하변을
-     * viewportRect 하변으로 제한하므로, 이 테스트가 감시하는 것은 결선 유무가 아니라 과도 절단·
-     * clip 면 드리프트다.
-     *
-     * 이 fixture 에서는 그와 **별개로** 하변이 담지 변이 될 수 없다 — `w1280dp-h1280dp` qualifier
-     * 아래 실측 `viewportRect.bottom` 이 내부 Surface clip 면 하변(1280)과 정확히 일치해, 하변의
-     * 절단이 viewport clip 때문인지 그 조상 clip 면 때문인지 구조적으로 구분되지 않는다(창 경계는
-     * 경쟁 원인이 아니다 — root LayoutNode 는 clip 하지 않아 layout bounds 를 자르지 못한다).
-     * qualifier 나 화면 구성을 바꾸면 이 판별 지위가 달라지므로 그때 재평가한다.
+     * 클래스 KDoc "한정 사실" 참조 — 이 테스트가 감시하는 것은 결선 유무가 아니라 과도 절단 · clip 면
+     * 드리프트다. `w1280dp-h1280dp` qualifier 아래 실측 `viewportRect.bottom` 이 외곽 Surface clip 면
+     * 하변(1280)과 정확히 일치해, 하변의 절단이 viewport clip 때문인지 그 조상 clip 면 때문인지 구조적으로
+     * 구분되지 않는다(창 경계는 경쟁 원인이 아니다 — root LayoutNode 는 clip 하지 않아 layout bounds 를
+     * 자르지 못한다). qualifier 나 화면 구성을 바꾸면 이 판별 지위가 달라지므로 그때 재평가한다.
      */
     @Test
     fun `진입 상태 — 하변이 viewport 를 벗어나고 교집합 등식이 성립해야 한다`() {
@@ -161,9 +151,9 @@ class ViewportClipEntryVerticalGuardTest : BaseTest() {
 
     /**
      * pageJump 상태(사이드바 2번째 항목 클릭) — 상변 봉인. pageJump 는 offsetY 전용 경로라 pan
-     * 구동 없이 세로 이탈 상태를 조성한다. 클래스 KDoc "세로 축 clipping 조상 — 확정 사실" 참조 —
-     * 내부 Surface clip 이 이미 상변을 viewportRect 상변으로 제한하므로, 이 테스트도 결선 유무가
-     * 아니라 과도 절단·clip 면 드리프트를 감시한다.
+     * 구동 없이 세로 이탈 상태를 조성한다. 감시 대상은 과도 절단 · clip 면 드리프트다. 상변에서는 외곽
+     * Surface clip 면(0)이 viewportRect 상변(64)보다 위라, outer Box 의 viewport clip 이 빠지면 이 leg 가
+     * clipped top 0 으로 FAIL 한다(클래스 KDoc "한정 사실").
      */
     @Test
     fun `pageJump 상태 — 상변이 viewport 를 벗어나고 교집합 등식이 성립해야 한다`() {

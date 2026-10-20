@@ -10,7 +10,7 @@ import java.io.File
  *
  * # 왜 소스 텍스트 게이트인가
  *
- * 세 좌석 모두 `Log.d` + `BuildConfig.DEBUG` 조합으로 실제 값을 재는 도메인 채록(`logger.debug`
+ * 세 좌석 모두 `AndroidLogger.debug` + `BuildConfig.DEBUG` 조합으로 실제 값을 재는 도메인 채록(`logger.debug`
  * 경유, `EditorEngineImplKeyMoveObservabilityTest`·`LayoutEngineImplVerticalNeighborObservabilityTest`
  * 가 봉인)과 달리 Compose 결선 지점(콜백 lambda·`DisposableEffect`·`remember` 블록)이라 Android
  * 프레임워크 의존 없이는 JVM 단위 테스트로 직접 기동해 **값**을 재지 못한다. `ShadowLog` 로
@@ -32,12 +32,15 @@ class KeyPathObservabilityWiringSourceGateTest {
     private val editorScreenHostSource: String by lazy { File(EDITOR_SCREEN_HOST_SOURCE_PATH).readText() }
     private val editorCanvasSource: String by lazy { File(EDITOR_CANVAS_SOURCE_PATH).readText() }
 
-    /** ⑴ `EditorScreen.kt` — `onCommand` 결선 lambda 안에 `BuildConfig.DEBUG` 게이트로 감싼 `Log.d("EditorScreen", "Key dispatched: …")` 채록. */
+    /**
+     * ⑴ `EditorScreen.kt` — `onCommand` 결선 lambda 안에 `BuildConfig.DEBUG` 게이트로 감싼
+     * `AndroidLogger.debug(EDITOR_SCREEN_LOG_TAG, "Key dispatched: …")` 채록, 그리고 그 태그 상수의 값이 로그 앵커 태그 `"EditorScreen"` 이다.
+     */
     @Test
     fun keyDispatchSeatLogsWithinOnCommandLambda() {
         assertWithMessage(
             "EditorScreen 소스에서 onCommand 결선 lambda 안 BuildConfig.DEBUG 게이트 + " +
-                "Log.d(\"EditorScreen\", \"Key dispatched: …\") 채록 뒤 원래 dispatch 결선" +
+                "AndroidLogger.debug(EDITOR_SCREEN_LOG_TAG, \"Key dispatched: …\") 채록 뒤 원래 dispatch 결선" +
                 "(editorViewModel.dispatch(command))이 보존된 형태를 찾지 못했다 — 키 dispatch " +
                 "계측 좌석(⑴)이 결선되지 않았거나 DEBUG 게이트 밖으로 벗어났거나, 채록만 남고 실제" +
                 " dispatch 호출을 잃었다"
@@ -45,9 +48,16 @@ class KeyPathObservabilityWiringSourceGateTest {
             .that(editorScreenSource)
             .containsMatch(
                 """onCommand\s*=\s*\{\s*command\s*->\s*if\s*\(\s*BuildConfig\.DEBUG\s*\)\s*\{""" +
-                    """\s*Log\.d\(\s*"EditorScreen",\s*"Key dispatched""" +
+                    """\s*AndroidLogger\.debug\(\s*EDITOR_SCREEN_LOG_TAG,\s*"Key dispatched""" +
                     """[\s\S]{0,400}?editorViewModel\.dispatch\(\s*command\s*\)"""
             )
+
+        assertWithMessage(
+            "EditorScreen 소스에서 internal const val EDITOR_SCREEN_LOG_TAG = \"EditorScreen\" 선언을 찾지 못했다 —" +
+                " 편집 화면 로그 태그가 실기기 검증 로그 앵커의 태그와 갈렸다"
+        )
+            .that(editorScreenSource)
+            .containsMatch("""(?m)^internal const val EDITOR_SCREEN_LOG_TAG = "EditorScreen"$""")
     }
 
     /**
@@ -73,7 +83,7 @@ class KeyPathObservabilityWiringSourceGateTest {
         ).that(debugGateStart).isAtLeast(onCommandStart)
 
         val debugGateBodyStart = debugGateStart + "if (BuildConfig.DEBUG) {".length
-        // 게이트 본문(Log.d 채록)에는 중첩 "{" 가 없으므로 그 뒤 첫 "}" 가 게이트를 닫는다.
+        // 게이트 본문(AndroidLogger.debug 채록)에는 중첩 "{" 가 없으므로 그 뒤 첫 "}" 가 게이트를 닫는다.
         val debugGateEnd = editorScreenSource.indexOf("}", debugGateBodyStart)
         assertWithMessage(
             "EditorScreen 소스에서 BuildConfig.DEBUG 게이트를 닫는 } 를 찾지 못했다"
@@ -97,7 +107,7 @@ class KeyPathObservabilityWiringSourceGateTest {
         )
             .that(editorScreenHostSource)
             .containsMatch(
-                """if\s*\(\s*BuildConfig\.DEBUG\s*\)\s*\{\s*Log\.d\(TAG,\s*"adoptRelayout:""" +
+                """if\s*\(\s*BuildConfig\.DEBUG\s*\)\s*\{\s*AndroidLogger\.debug\(TAG,\s*"adoptRelayout:""" +
                     """[^\n]*identityHex\("""
             )
 
@@ -109,17 +119,17 @@ class KeyPathObservabilityWiringSourceGateTest {
             .isEqualTo(1)
     }
 
-    /** ⑸ `EditorCanvas.kt` — caret 해상 hoist `.also` 채록이 `BuildConfig.DEBUG` 게이트 안에서 `Log.d("EditorCanvas", …)` 와 `identityHex(` 를 함께 싣는다. */
+    /** ⑸ `EditorCanvas.kt` — caret 해상 hoist `.also` 채록이 `BuildConfig.DEBUG` 게이트 안에서 `AndroidLogger.debug(EDITOR_CANVAS_LOG_TAG, …)` 와 `identityHex(` 를 함께 싣는다. */
     @Test
     fun caretResolveHoistSeatLogsGenerationIdentity() {
         assertWithMessage(
-            "EditorCanvas 소스에서 BuildConfig.DEBUG 게이트 안 Log.d(\"EditorCanvas\", …) 채록이 " +
+            "EditorCanvas 소스에서 BuildConfig.DEBUG 게이트 안 AndroidLogger.debug(EDITOR_CANVAS_LOG_TAG, …) 채록이 " +
                 "identityHex( 를 싣는 결선을 찾지 못했다 — caret 해상 hoist 계측 좌석(⑸)이 세대 식별자를" +
                 " 남기지 않는다"
         )
             .that(editorCanvasSource)
             .containsMatch(
-                """if\s*\(\s*BuildConfig\.DEBUG\s*\)\s*\{\s*Log\.d\(\s*"EditorCanvas",""" +
+                """if\s*\(\s*BuildConfig\.DEBUG\s*\)\s*\{\s*AndroidLogger\.debug\(\s*EDITOR_CANVAS_LOG_TAG,""" +
                     """(?:[^\n]*\n){0,4}[^\n]*identityHex\("""
             )
 
@@ -133,7 +143,7 @@ class KeyPathObservabilityWiringSourceGateTest {
 
     private companion object {
         private const val EDITOR_SCREEN_SOURCE_PATH =
-            "src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt"
+            "src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreen.kt"
         private const val EDITOR_SCREEN_HOST_SOURCE_PATH =
             "src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt"
         private const val EDITOR_CANVAS_SOURCE_PATH =

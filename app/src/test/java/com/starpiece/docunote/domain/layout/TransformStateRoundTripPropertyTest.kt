@@ -41,8 +41,7 @@ class TransformStateRoundTripPropertyTest : BaseTest() {
 
     // ========================================================================
     // 이관된 round-trip 4 케이스 (origin=0 동치 경로 — pivot (0,0) 4-arg 직접 호출).
-    // PositionCalculatorTransformTest 의 IDENTITY / zoom / pan / zoom+pan 을
-    // PositionCalculatorImpl thin wrapper 가 아닌 TransformState 4-arg 직접 호출로 재작성.
+    // IDENTITY / zoom / pan / zoom+pan 을 TransformState 4-arg 직접 호출로 검증한다.
     // ========================================================================
 
     @Test

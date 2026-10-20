@@ -12,14 +12,16 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  * Viewport 산출 + transform clamp + cumulative content size 산출 interface.
  *
  * [EditorCanvas][com.starpiece.docunote.presentation.compose.screens.EditorCanvas] 를 주 소비자로
- * 하는 10 메서드를 분리한 ISP (Interface Segregation Principle) 정합 interface.
+ * 하는 12 메서드를 분리한 ISP (Interface Segregation Principle) 정합 interface.
  *
  * # 책임
  *
  * 0. **페이지 배열 축** ([axis]) -- 이 산출점이 묶인 축(상하 / 좌우). 아래 모든 산출이 이 축의
  *    주축(page 누적) · 교차축(중심축 정렬) 역할로 계산된다. 화면은 현재 축의 산출점을 고른다.
  * 1. **가시 page 산출** ([getPageViewports]) -- [TransformState] + viewport pixel size 인자 ->
- *    가시 [PageViewport] list 산출.
+ *    가시 [PageViewport] list 산출. 두 단계로도 쓴다 — 화면이 덮는 주축 구간([visibleMainRangeContentPx])과
+ *    주축 구간에 걸친 page 산출([getPageViewportsInMainRange]). 편집 화면의 원본 비트맵 보존 범위가 화면 구간을
+ *    넓힌 띠의 page 를 이 둘로 얻는다(가시 page culling 과 같은 산식).
  * 2. **transform boundary clamp** ([constrainTransform]) -- Document content 영역 +
  *    viewport size 기반으로 [TransformState] 의 scale / offset 을 clamp.
  * 3. **content 세로 크기 산출** ([computeCumulativeContentHeightPx]) -- 상하는 page height
@@ -35,28 +37,31 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  * 8. **사각형 bring-into-view transform 산출** ([computeBringIntoViewTransform]) -- page-local
  *    EMU 사각형을 여백 밴드(각 축 양 끝 [TransformState.FOLLOW_EDGE_INSET_FACTOR] 만큼 들여놓은
  *    가시 영역) 안으로 축별 최소 이동으로 들여오는 transform + clamp 를 합성한 얇은 위임.
- * 8-b. **축 전환 transform 산출** ([computeAxisSwitchTransform]) -- 전환 직전 화면 중앙 앵커를 이
- *    축 배치의 화면 중앙에 두고 배율을 유지하는 transform + clamp.
+ * 8-b. **앵커 중앙 배치 transform 산출** ([computeAnchorCenteredTransform]) -- 화면 중앙 앵커를 이
+ *    축 배치의 화면 중앙에 두고 배율을 유지하는 transform + clamp (방향 전환 · 페이지 명령 뒤 화면 유지).
  * 9. **중심축 보존 재-clamp** ([constrainTransformKeepingCenterAxis]) -- 문서 교차축 최대 길이가
  *    바뀐 확대 상태에서, 옛 길이 기준 교차축 offset 을 새 중심축으로 이동시키는 보정을 더한 뒤
  *    [constrainTransform] 으로 clamp 하는 얇은 위임.
  *
  * # ISP 소비자 매트릭스 (수용된 긴장)
  *
- * [EditorCanvas] 는 10 메서드 모두를 소비한다([computeAxisSwitchTransform] 은 방향 전환 writer).
+ * 편집 캔버스([EditorCanvas])가 고른 한 인스턴스를 캔버스와 그 뷰포트 중재기
+ * ([EditorViewportArbiter][com.starpiece.docunote.presentation.compose.screens.EditorViewportArbiter])가 나눠 12 메서드
+ * 모두를 소비한다 — 캔버스는 축 · 가시 page · 누적 크기 · fit 상자를, 중재기는 변환 산출 · clamp 를 부른다
+ * ([computeAnchorCenteredTransform] 은 방향 전환 writer 와 페이지 명령 뒤 화면 유지 writer).
  * [constrainTransform] 의 직접 호출자는 셋이다 —
  * [EditorInputLayer]
  * [com.starpiece.docunote.presentation.compose.screens.layers.EditorInputLayer] (제스처 cascade
- * 경유 — pan/zoom 판정 결과를 clamp), [EditorCanvas] 자신의 재-clamp write effect (문서·viewport
+ * 경유 — pan/zoom 판정 결과를 clamp), 뷰포트 중재기의 재-clamp writer (문서·viewport
  * 기하 변화 시 사용자 조작과 무관하게 clamp 를 재적용 — 단 문서 교차축 최대 길이가 바뀐 사용자 변형
  * 상태에서는 [constrainTransformKeepingCenterAxis] 가 중심축 보정 뒤 이 메서드를 대신 경유한다),
- * 그리고 [EditorCanvas] 자신의 초기 center
- * write (`LaunchedEffect` 안 [computeInitialTransform] 호출 결과를 유효 viewport 로 한 번 더
+ * 그리고 뷰포트 중재기의 초기 배치
+ * writer ([computeInitialTransform] 호출 결과를 유효 viewport 로 한 번 더
  * clamp 합성 — basis 높이로 산출된 fit 결과를 유효 밴드 안으로 접어 넣는다). [EditorInputLayer] 는
- * 그 한 메서드만을 목적으로 본 인터페이스에 의존한다 — content-pixel -> page-local EMU 변환
- * ([InputCoordinateResolver.contentPixelToPageLocalEMU]) 은 별도로 [InputCoordinateResolver] 를
+ * 그 한 메서드만을 목적으로 본 인터페이스에 의존한다 — screen-pixel -> page-local EMU 변환
+ * ([InputCoordinateResolver.screenPixelToPageLocalEMU]) 은 별도로 [InputCoordinateResolver] 를
  * 사용하지만, transform clamp 자체는 본 인터페이스가 유일한 공급원이기 때문이다 (ISP 긴장은
- * [EditorInputLayer] 쪽에만 남는다 — [EditorCanvas] 는 10 메서드 전부의 실 소비자). 단일
+ * [EditorInputLayer] 쪽에만 남는다 — 캔버스와 중재기가 함께 12 메서드 전부의 실 소비자). 단일
  * [ViewportManagerImpl] 이 두 interface 를 구현하며, 이 긴장은 추가 인터페이스 분할 없이 수용한다
  * (구현체 단일 — LSP 대체 후보 0, 분할 시 DI/배선/fake 3중화 비용이 ISP 순도보다 크다).
  *
@@ -86,6 +91,35 @@ interface ViewportCalculator {
         document: Document,
         transformState: TransformState,
         viewportSize: IntSize,
+        dpi: Float
+    ): List<PageViewport>
+
+    /**
+     * 화면이 덮는 주축 구간 (content px) — [getPageViewports] 의 culling 구간. 시작은 화면 시작 변, 끝은 화면 끝 변의
+     * 주축 content 좌표다(viewport 중앙 pivot 정합 · 배율은 [TransformState.MIN_SCALE] ~ [TransformState.MAX_SCALE] 로
+     * 묶는다).
+     *
+     * @param transformState 현재 transform 상태 — 주축 offset · 배율의 source.
+     * @param viewportSize viewport 의 pixel 크기.
+     * @return 주축 구간, viewport 가 비면(폭 · 높이 0 이하) `null`.
+     */
+    fun visibleMainRangeContentPx(
+        transformState: TransformState,
+        viewportSize: IntSize
+    ): ClosedFloatingPointRange<Float>?
+
+    /**
+     * 주축 구간 [range] 와 겹치는(교차 길이 > 0) page 들을 각 page 의 content space 원점과 함께 산출한다 — 원점 규칙은
+     * [getPageViewports] 와 같다.
+     *
+     * @param document 대상 [Document].
+     * @param range 주축 구간 (content px).
+     * @param dpi 매체 dpi.
+     * @return 구간에 걸친 [PageViewport] list (문서 순서).
+     */
+    fun getPageViewportsInMainRange(
+        document: Document,
+        range: ClosedFloatingPointRange<Float>,
         dpi: Float
     ): List<PageViewport>
 
@@ -248,8 +282,9 @@ interface ViewportCalculator {
      * 커서 추종과 Undo/Redo 되돌림 노출의 공통 산출점이다. 두 페이지 배열 축 모두 가로 · 세로 양축으로
      * 움직인다.
      *
-     * 사각형 px = page 원점([pageOriginContentPx][InputCoordinateResolver.pageOriginContentPx] 의 2D 값) +
-     * `emuLongToPixel(rectPageLocal 의 네 변, dpi)` (page 치수 환산과 동일 dpi 권위).
+     * 사각형 px = 위치 계산 권위 [pageLocalRectToContentPx][com.starpiece.docunote.presentation.layout.pageLocalRectToContentPx]
+     * 로 rectPageLocal 을 page 원점([pageOriginContentPx][InputCoordinateResolver.pageOriginContentPx] 의 2D 값)
+     * 위에 놓은 content px(page 치수 환산과 같은 dpi).
      * [TransformState.bringRectIntoViewOffset] 에 사각형 px + viewport 크기 +
      * [ViewportPivot.center][com.starpiece.docunote.presentation.layout.ViewportPivot.center] pivot 을
      * 전달해 축별 정렬 offset 을 얻고, 이탈한 축의 offset 만 바꾼 뒤(scale 보존) [constrainTransform] 으로
@@ -296,17 +331,23 @@ interface ViewportCalculator {
     ): TransformState
 
     /**
-     * 페이지 배열 축을 바꾼 직후의 배치 — [anchor] 지점을 **이 산출점의 축** 배치에서 화면 중앙에 두고
-     * 배율은 [scale] 그대로 쓴다. 호출자는 전환 전 축의 산출점으로 화면 중앙을 캡처한 앵커
-     * ([InputCoordinateResolver.captureViewportAnchor] — 축과 무관한 page-local 값)를 전환 뒤 축의
-     * 산출점에 넘긴다.
+     * 앵커 중앙 배치 — [anchor] 지점을 **이 산출점의 축** 배치에서 화면 중앙에 두고 배율은 [scale]
+     * 그대로 쓴다. 호출자는 둘이다:
+     *
+     * - 페이지 배열 축 전환 — 전환 전 축의 산출점으로 화면 중앙을 캡처한 앵커
+     *   ([InputCoordinateResolver.captureViewportAnchor] — 축과 무관한 page-local 값)를 전환 뒤 축의
+     *   산출점에 넘긴다.
+     * - 페이지 명령(삭제 · LAYOUT 적용) 뒤 화면 유지 — 명령 직전 화면 중앙 앵커
+     *   ([InputCoordinateResolver.captureViewportAnchorOn], 내용 기준이면 새 문서에서 다시 해상한 값)를
+     *   같은 축의 산출점에 명령 뒤 문서와 함께 넘긴다. 앵커 페이지가 사라졌으면 평탄 순번 폴백이 그
+     *   슬롯의 페이지를 가리킨다.
      *
      * 앵커 해상과 목표점 산식은 [computeInitialTransform] 의 앵커 갈래와 같다(pageId → pageIndex 폴백 →
      * page 사각형 clamp → 주축 끝 1 px 안쪽 → content px, 목표점 = pivot). 결과는 [constrainTransform] 을
      * 지난다 — 앵커 지점이 문서 교차축 끝 가까이면 교차축 clamp 가 그 점을 중앙에서 비켜 놓을 수 있다.
      *
      * @param document 대상 [Document].
-     * @param anchor 전환 직전 화면 중앙의 [ViewportAnchor].
+     * @param anchor 화면 중앙에 둘 [ViewportAnchor].
      * @param scale 유지할 배율 (`[MIN_SCALE, MAX_SCALE]` 로 자른다).
      * @param viewportSize viewport pixel 크기 (유효 크기 — 소프트 키보드 반영). width 또는 height <= 0 이면
      *   [TransformState.IDENTITY].
@@ -316,7 +357,7 @@ interface ViewportCalculator {
      *
      * @see computeInitialTransform
      */
-    fun computeAxisSwitchTransform(
+    fun computeAnchorCenteredTransform(
         document: Document,
         anchor: ViewportAnchor,
         scale: Float,
@@ -335,8 +376,8 @@ interface ViewportCalculator {
      * 수렴하는 구간(문서가 끝단 여유까지 viewport 교차축 안에 드는 상태로 전이)에서는 보정값이 clamp 결과에 흡수되어
      * 무관해진다.
      *
-     * 호출 여부(사용자 변형 상태·같은 문서·같은 dpi·폭 변화 게이트)는 호출자([EditorCanvas] 재-clamp
-     * effect)가 정한다 — 본 메서드 자신은 무조건 보정을 더한다.
+     * 호출 여부(사용자 변형 상태·같은 문서·같은 dpi·폭 변화 게이트)는 호출자(뷰포트 중재기의 재-clamp
+     * writer)가 정한다 — 본 메서드 자신은 무조건 보정을 더한다.
      *
      * @param document 렌더링 대상 [Document] (새 교차축 최대 길이 산출 source).
      * @param transformState 보정 + clamp 대상 [TransformState].

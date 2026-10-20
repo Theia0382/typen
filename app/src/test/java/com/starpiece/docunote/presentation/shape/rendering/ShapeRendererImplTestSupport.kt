@@ -36,15 +36,15 @@ object ShapeRendererImplTestSupport {
         .apply { isAccessible = true }
 
     private val cacheKeyMethod = ShapeRendererImpl::class.java
-        .getDeclaredMethod("cacheKey", ShapeElement::class.java)
+        .getDeclaredMethod("cacheKey", ShapeElement::class.java, Float::class.javaPrimitiveType)
         .apply { isAccessible = true }
 
     private val createPathForElementMethod = ShapeRendererImpl::class.java
-        .getDeclaredMethod("createPathForElement", ShapeElement::class.java)
+        .getDeclaredMethod("createPathForElement", ShapeElement::class.java, Float::class.javaPrimitiveType)
         .apply { isAccessible = true }
 
     private val getOrCreatePathMethod = ShapeRendererImpl::class.java
-        .getDeclaredMethod("getOrCreatePath", ShapeElement::class.java)
+        .getDeclaredMethod("getOrCreatePath", ShapeElement::class.java, Float::class.javaPrimitiveType)
         .apply { isAccessible = true }
 
     private val pathCacheField = ShapeRendererImpl::class.java
@@ -64,14 +64,14 @@ object ShapeRendererImplTestSupport {
     fun geometrySignature(renderer: ShapeRendererImpl, element: ShapeElement): String =
         geometrySignatureMethod.invoke(renderer, element) as String
 
-    fun cacheKey(renderer: ShapeRendererImpl, element: ShapeElement): String =
-        cacheKeyMethod.invoke(renderer, element) as String
+    fun cacheKey(renderer: ShapeRendererImpl, element: ShapeElement, dpi: Float): String =
+        cacheKeyMethod.invoke(renderer, element, dpi) as String
 
-    fun createPathForElement(renderer: ShapeRendererImpl, element: ShapeElement): Path =
-        createPathForElementMethod.invoke(renderer, element) as Path
+    fun createPathForElement(renderer: ShapeRendererImpl, element: ShapeElement, dpi: Float): Path =
+        createPathForElementMethod.invoke(renderer, element, dpi) as Path
 
-    fun getOrCreatePath(renderer: ShapeRendererImpl, element: ShapeElement): Path =
-        getOrCreatePathMethod.invoke(renderer, element) as Path
+    fun getOrCreatePath(renderer: ShapeRendererImpl, element: ShapeElement, dpi: Float): Path =
+        getOrCreatePathMethod.invoke(renderer, element, dpi) as Path
 
     @Suppress("UNCHECKED_CAST")
     fun pathCache(renderer: ShapeRendererImpl): LruCache<String, WeakReference<Path>> =

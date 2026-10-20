@@ -28,13 +28,6 @@ class NoOpRenderingPipeline : RenderingPipeline {
         mediaContext: RenderMediaContext
     ) { /* no-op */ }
 
-    override fun renderDocument(
-        document: Document,
-        mediaContext: RenderMediaContext,
-        onPageBegin: (page: Page, pageIndex: Int) -> Canvas,
-        onPageEnd: (page: Page, pageIndex: Int) -> Unit
-    ) { /* no-op */ }
-
     override fun renderViewport(
         canvas: Canvas,
         document: Document,

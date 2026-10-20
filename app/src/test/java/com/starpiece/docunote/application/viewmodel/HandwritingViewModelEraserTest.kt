@@ -26,6 +26,9 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.docunote.testStroke
+import com.starpiece.docunote.testCreateStroke
+import com.starpiece.docunote.TestBodies
 
 /**
  * [HandwritingViewModel.eraseStrokeElementsAt] 단위 테스트
@@ -58,7 +61,7 @@ import org.junit.Test
  *
  * # 비검증 영역 (책임 분리)
  *
- * - **`executeRemoveOverlay` outcome** (EphemeralPage NoOp / Element not found NoOp 등) —
+ * - **`OverlayEditing.remove` outcome** (EphemeralPage NoOp / Element not found NoOp 등) —
  * `EditorEngineImpl` 의 책임 영역. 본 test 는 ViewModel dispatch 정확성만 검증.
  * - 1 ~ 6 은 fixture 좌표로 교차/비교차를 명백히 분리해 판정 경계를 피한다 — 경계는 7 이 잰다.
  */
@@ -81,6 +84,9 @@ class HandwritingViewModelEraserTest : BaseTest() {
  // documentFlow 는 mutable. 각 test 가 startingDocument(...) 헬퍼로 초기화.
  documentFlow = MutableStateFlow(emptyDocument())
  every { editorViewModel.document } returns documentFlow.asStateFlow()
+ // 획 원본은 테스트 공용 저장소에서 찾고 고정한다.
+ every { editorViewModel.bodies } returns TestBodies.store
+ every { editorViewModel.bodyPinning } returns TestBodies.store
 
  handwritingViewModel = HandwritingViewModel(editorViewModel)
  }
@@ -267,16 +273,18 @@ class HandwritingViewModelEraserTest : BaseTest() {
  // Arrange — Long.MAX_VALUE / 4 영역 안 eraser center + stroke 정합
  // eraser center = (Long.MAX_VALUE / 4, Long.MAX_VALUE / 4)
  // eraser radius = Long.MAX_VALUE / 8 (보장: eraserBounds 산술 안 +-radius 안 overflow 안전)
- // stroke endpoints = eraser center 근방 (Long boundary 영역 안 교차 보장)
+ // stroke endpoints = eraser center 에서 strokeOffset 떨어진 짧은 획 (Long boundary 영역 안 교차 보장)
  val boundaryCenter: Long = Long.MAX_VALUE / 4
  val boundaryRadius: Long = Long.MAX_VALUE / 8
- // stroke endpoints — eraser center 근방 (radius 안 충분히 내포)
+ // stroke 시작점 — eraser center 에서 radius 의 절반 떨어진 곳(radius 안 — 교차 보장, 중심과의 차가 Long 큰 값)
  val strokeOffset: Long = boundaryRadius / 2 // < radius — 교차 보장
+ // 획 길이 — 획 원본은 원점(bounds 좌상단) 기준 상대 좌표라 Int 범위 안이어야 한다
+ val strokeLength: Long = 1_000_000L
  val intersecting = strokeElementAt(
  startX = boundaryCenter - strokeOffset,
  startY = boundaryCenter - strokeOffset,
- endX = boundaryCenter + strokeOffset,
- endY = boundaryCenter + strokeOffset
+ endX = boundaryCenter - strokeOffset + strokeLength,
+ endY = boundaryCenter - strokeOffset + strokeLength
  )
  documentFlow.value = documentWithOverlays(listOf(intersecting))
 
@@ -391,7 +399,7 @@ class HandwritingViewModelEraserTest : BaseTest() {
  */
  @Test
  fun `G2-4 ink allowance is per segment not the whole stroke maximum`() = runTest {
- fun thinThenThickStroke() = StrokeElement.create(
+ fun thinThenThickStroke() = testCreateStroke(
  points = listOf(
  StrokePoint(x = 1_000_000L, y = 1_000_000L, pressure = 0.0f, timestamp = 0L),
  StrokePoint(x = 2_000_000L, y = 1_000_000L, pressure = 0.0f, timestamp = 1L),
@@ -447,7 +455,7 @@ class HandwritingViewModelEraserTest : BaseTest() {
  require(endX > startX) { "endX > startX 필요 — I-PE1 정합" }
  require(endY > startY) { "endY > startY 필요 — I-PE1 정합" }
 
- return StrokeElement(
+ return testStroke(
  id = ElementId.generate(),
  bounds = RectEMU(left = startX, top = startY, right = endX, bottom = endY),
  zOrder = 0,
@@ -470,7 +478,7 @@ class HandwritingViewModelEraserTest : BaseTest() {
  baseWidth: Float,
  startPressure: Float,
  endPressure: Float
- ): StrokeElement = StrokeElement.create(
+ ): StrokeElement = testCreateStroke(
  points = listOf(
  StrokePoint(x = 1_000_000L, y = 1_000_000L, pressure = startPressure, timestamp = 0L),
  StrokePoint(x = 2_000_000L, y = 1_000_000L, pressure = endPressure, timestamp = 1L)

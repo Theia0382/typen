@@ -19,7 +19,7 @@ import io.mockk.verify
 import org.junit.Test
 
 /**
- * [dispatchTapAtContentPixel] 의 여백(페이지 밖, `hit == null`) tap 소거 결선 + 페이지 사각형 밖
+ * [dispatchTapAtScreenPixel] 의 여백(페이지 밖, `hit == null`) tap 소거 결선 + 페이지 사각형 밖
  * (editor Spec §24.5 ①, `hit` 는 성립하되 좌우 회색) tap 소거 결선 단위 검증 — `EditorInputLayer` pointer pump
  * 전체를 호스팅하지 않고, resolver 를 stub 해 이 함수 하나만 관측한다([SelectWordAtDispatchTest]
  * 동형).
@@ -44,10 +44,10 @@ class TapOutsidePageCollapseGuardTest : BaseTest() {
         every { resolver.axis } returns PageFlowAxis.VERTICAL
         val editorViewModel = mockk<EditorViewModel>(relaxed = true)
         every {
-            resolver.contentPixelToPageLocalEMU(
+            resolver.screenPixelToPageLocalEMU(
                 document = document,
-                contentX = any(),
-                contentY = any(),
+                screenX = any(),
+                screenY = any(),
                 dpi = dpi,
                 transformStateProvider = any(),
                 transformOriginScreenXProvider = any(),
@@ -58,7 +58,7 @@ class TapOutsidePageCollapseGuardTest : BaseTest() {
         var onTapDispatchedCalls = 0
         var onTapOutsidePageCalls = 0
 
-        dispatchTapAtContentPixel(
+        dispatchTapAtScreenPixel(
             documentProvider = { document },
             editorViewModel = editorViewModel,
             inputCoordinateResolver = resolver,
@@ -66,8 +66,8 @@ class TapOutsidePageCollapseGuardTest : BaseTest() {
             transformOriginScreenXProvider = { 0f },
             transformOriginScreenYProvider = { 0f },
             dpi = dpi,
-            contentX = 999f,
-            contentY = 999f,
+            screenX = 999f,
+            screenY = 999f,
             pointerType = PointerType.Touch,
             onTapDispatched = { onTapDispatchedCalls++ },
             onTapOutsidePage = { onTapOutsidePageCalls++ },
@@ -87,10 +87,10 @@ class TapOutsidePageCollapseGuardTest : BaseTest() {
         every { resolver.axis } returns PageFlowAxis.VERTICAL
         val editorViewModel = mockk<EditorViewModel>(relaxed = true)
         every {
-            resolver.contentPixelToPageLocalEMU(
+            resolver.screenPixelToPageLocalEMU(
                 document = document,
-                contentX = 40f,
-                contentY = 50f,
+                screenX = 40f,
+                screenY = 50f,
                 dpi = dpi,
                 transformStateProvider = any(),
                 transformOriginScreenXProvider = any(),
@@ -98,10 +98,10 @@ class TapOutsidePageCollapseGuardTest : BaseTest() {
             )
         } returns PageLocalHit(pageId, expectedPoint)
         every {
-            resolver.contentPixelToOwnerPageLocalEMU(
+            resolver.screenPixelToOwnerPageLocalEMU(
                 document = document,
-                contentX = 40f,
-                contentY = 50f,
+                screenX = 40f,
+                screenY = 50f,
                 ownerPageId = pageId,
                 dpi = dpi,
                 transformStateProvider = any(),
@@ -113,7 +113,7 @@ class TapOutsidePageCollapseGuardTest : BaseTest() {
         var onTapDispatchedCalls = 0
         var onTapOutsidePageCalls = 0
 
-        dispatchTapAtContentPixel(
+        dispatchTapAtScreenPixel(
             documentProvider = { document },
             editorViewModel = editorViewModel,
             inputCoordinateResolver = resolver,
@@ -121,8 +121,8 @@ class TapOutsidePageCollapseGuardTest : BaseTest() {
             transformOriginScreenXProvider = { 0f },
             transformOriginScreenYProvider = { 0f },
             dpi = dpi,
-            contentX = 40f,
-            contentY = 50f,
+            screenX = 40f,
+            screenY = 50f,
             pointerType = PointerType.Touch,
             onTapDispatched = { onTapDispatchedCalls++ },
             onTapOutsidePage = { onTapOutsidePageCalls++ },
@@ -147,10 +147,10 @@ class TapOutsidePageCollapseGuardTest : BaseTest() {
         every { resolver.axis } returns PageFlowAxis.VERTICAL
         val editorViewModel = mockk<EditorViewModel>(relaxed = true)
         every {
-            resolver.contentPixelToPageLocalEMU(
+            resolver.screenPixelToPageLocalEMU(
                 document = document,
-                contentX = -10f,
-                contentY = 100f,
+                screenX = -10f,
+                screenY = 100f,
                 dpi = dpi,
                 transformStateProvider = any(),
                 transformOriginScreenXProvider = any(),
@@ -158,10 +158,10 @@ class TapOutsidePageCollapseGuardTest : BaseTest() {
             )
         } returns PageLocalHit(pageId, PointEMU(0L, 500_000L))
         every {
-            resolver.contentPixelToOwnerPageLocalEMU(
+            resolver.screenPixelToOwnerPageLocalEMU(
                 document = document,
-                contentX = -10f,
-                contentY = 100f,
+                screenX = -10f,
+                screenY = 100f,
                 ownerPageId = pageId,
                 dpi = dpi,
                 transformStateProvider = any(),
@@ -173,7 +173,7 @@ class TapOutsidePageCollapseGuardTest : BaseTest() {
         var onTapDispatchedCalls = 0
         var onTapOutsidePageCalls = 0
 
-        dispatchTapAtContentPixel(
+        dispatchTapAtScreenPixel(
             documentProvider = { document },
             editorViewModel = editorViewModel,
             inputCoordinateResolver = resolver,
@@ -181,8 +181,8 @@ class TapOutsidePageCollapseGuardTest : BaseTest() {
             transformOriginScreenXProvider = { 0f },
             transformOriginScreenYProvider = { 0f },
             dpi = dpi,
-            contentX = -10f,
-            contentY = 100f,
+            screenX = -10f,
+            screenY = 100f,
             pointerType = PointerType.Touch,
             onTapDispatched = { onTapDispatchedCalls++ },
             onTapOutsidePage = { onTapOutsidePageCalls++ },
@@ -201,10 +201,10 @@ class TapOutsidePageCollapseGuardTest : BaseTest() {
         every { resolver.axis } returns PageFlowAxis.VERTICAL
         val editorViewModel = mockk<EditorViewModel>(relaxed = true)
         every {
-            resolver.contentPixelToPageLocalEMU(
+            resolver.screenPixelToPageLocalEMU(
                 document = document,
-                contentX = 40f,
-                contentY = 100f,
+                screenX = 40f,
+                screenY = 100f,
                 dpi = dpi,
                 transformStateProvider = any(),
                 transformOriginScreenXProvider = any(),
@@ -212,10 +212,10 @@ class TapOutsidePageCollapseGuardTest : BaseTest() {
             )
         } returns PageLocalHit(pageId, PointEMU(100_000L, 500_000L))
         every {
-            resolver.contentPixelToOwnerPageLocalEMU(
+            resolver.screenPixelToOwnerPageLocalEMU(
                 document = document,
-                contentX = 40f,
-                contentY = 100f,
+                screenX = 40f,
+                screenY = 100f,
                 ownerPageId = pageId,
                 dpi = dpi,
                 transformStateProvider = any(),
@@ -227,7 +227,7 @@ class TapOutsidePageCollapseGuardTest : BaseTest() {
         var onTapDispatchedCalls = 0
         var onTapOutsidePageCalls = 0
 
-        dispatchTapAtContentPixel(
+        dispatchTapAtScreenPixel(
             documentProvider = { document },
             editorViewModel = editorViewModel,
             inputCoordinateResolver = resolver,
@@ -235,8 +235,8 @@ class TapOutsidePageCollapseGuardTest : BaseTest() {
             transformOriginScreenXProvider = { 0f },
             transformOriginScreenYProvider = { 0f },
             dpi = dpi,
-            contentX = 40f,
-            contentY = 100f,
+            screenX = 40f,
+            screenY = 100f,
             pointerType = PointerType.Touch,
             onTapDispatched = { onTapDispatchedCalls++ },
             onTapOutsidePage = { onTapOutsidePageCalls++ },

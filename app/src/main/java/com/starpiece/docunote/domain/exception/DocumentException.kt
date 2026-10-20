@@ -15,10 +15,10 @@ package com.starpiece.docunote.domain.exception
  * - DeserializationException: 역직렬화 오류
  *
  * 이 클래스는 `sealed` 이지만 같은 패키지의 다른 파일에서도 직접 상속할 수 있다 — 같은
- * `domain.exception` 패키지의 `DnoteException.kt` 가 `.dnote` 컨테이너 형식 위반을 다루는
+ * `domain.exception` 패키지의 `DnoteException.kt` 가 `.dnote` 컨테이너 입력을 다루는
  * `InvalidDnoteFormatException` / `CorruptedContainerException` /
- * `UnsupportedFormatVersionException` 3종을 이 클래스의 하위 타입으로 더 정의한다 — 전체
- * 하위 타입은 9종이다.
+ * `UnsupportedFormatVersionException` / `InputTooLargeException` 4종을 이 클래스의 하위 타입으로 더 정의한다 — 전체
+ * 하위 타입은 10종이다.
  *
  * @param message 예외 메시지
  * @param cause 원인 예외 (nullable)

@@ -1,5 +1,6 @@
 package com.starpiece.docunote.presentation.compose.util
 
+import com.starpiece.docunote.domain.formula.FormulaFontIdentity
 import android.text.InputType
 import android.view.KeyEvent as NativeKeyEvent
 import android.view.View
@@ -33,7 +34,7 @@ import com.starpiece.docunote.domain.editor.CursorPrecedingText
 import com.starpiece.docunote.domain.editor.DefaultUndoStack
 import com.starpiece.docunote.domain.editor.EditorEngineImpl
 import com.starpiece.docunote.domain.layout.LayoutEngineImpl
-import com.starpiece.docunote.presentation.compose.editor.handleEditorPreviewKey
+import com.starpiece.docunote.presentation.compose.screens.editor.handleEditorPreviewKey
 import com.starpiece.docunote.presentation.layout.AndroidLineBreaker
 import com.starpiece.docunote.presentation.layout.AndroidTextMeasurement
 import com.starpiece.docunote.presentation.layout.FontResolver
@@ -41,6 +42,7 @@ import com.starpiece.docunote.presentation.layout.PaintPool
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import com.starpiece.docunote.domain.document.body.MemoryBodyStore
 
 /**
  * [ImeInputCoordinator] 의 실 `InputConnection` 종단 주입 instrumented 하니스.
@@ -145,7 +147,7 @@ class ImeInputCoordinatorInputConnectionTest {
         // 측정 전용 풀 — 정준 DPI 고정. 이 하네스는 텍스트 측정/줄바꿈만 구동하므로 매체
         // (화면) DPI 는 필요 없다.
         val paintPool = PaintPool.measurement(fontResolver)
-        val textMeasurement = AndroidTextMeasurement(paintPool)
+        val textMeasurement = AndroidTextMeasurement(paintPool, object : FormulaFontIdentity { override val fontDigest: String = "instrumented-formula-font" })
         val lineBreaker = AndroidLineBreaker(textMeasurement)
         val layoutEngine = LayoutEngineImpl(textMeasurement, lineBreaker)
 
@@ -157,7 +159,7 @@ class ImeInputCoordinatorInputConnectionTest {
             undoStack = DefaultUndoStack(bufferWindowMs = policy.insertBufferWindowMs)
         )
 
-        viewModel = EditorViewModel(editorEngine = editorEngine, initialDocument = document)
+        viewModel = EditorViewModel(editorEngine = editorEngine, initialDocument = document, initialBodies = MemoryBodyStore())
         coordinator = ImeInputCoordinator(
             dispatch = viewModel::dispatch,
             notifyComposing = viewModel::notifyComposingStateChanged,

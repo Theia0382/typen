@@ -15,6 +15,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.domain.document.model.TextAlignment
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
 import org.junit.Rule
@@ -52,7 +53,10 @@ class HomeTabScrollStructureTest : BaseTest() {
                     customStartColor = SimpleTextFormat().color,
                     onFormatToggled = { _, _ -> },
                     onFontSizeChanged = {},
+                    currentAlignment = TextAlignment.LEFT,
+                    currentLineSpacing = 1.0f,
                     onAlignmentChanged = {},
+                    onLineSpacingChanged = {},
                     onColorSelected = {},
                     onFocusClaimChanged = {},
                     modifier = modifier
@@ -71,8 +75,11 @@ class HomeTabScrollStructureTest : BaseTest() {
         )
         scrollAxisNode.assertExists("HomeTab 트리에 VerticalScrollAxisRange semantics 를 가진 노드가 없다 — verticalScroll 조상 부재")
 
+        // 세로 스크롤 조상의 ScrollBy — 줄 간격 칸(상태 기반 한 줄 칸)도 자기 가로 스크롤의 ScrollBy 를 내므로
+        // 세로 축 범위를 함께 가진 노드로 좁힌다
         val scrollByNode = composeRule.onNode(
-            SemanticsMatcher.keyIsDefined(SemanticsActions.ScrollBy)
+            SemanticsMatcher.keyIsDefined(SemanticsActions.ScrollBy) and
+                SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
         )
         scrollByNode.assertExists("HomeTab 트리에 ScrollBy 액션을 가진 노드가 없다 — verticalScroll 조상 부재")
     }

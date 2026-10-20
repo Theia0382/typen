@@ -32,7 +32,6 @@ import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.PageFlowAxis
-import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
 import com.starpiece.docunote.presentation.rendering.fixtures.NoOpRenderingPipeline
@@ -45,14 +44,14 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * DOCUNOTE-228 T10 — 점프 effect 측정 게이트·base 분기 봉인 (R4/R5, AC1/AC5).
+ * 페이지 점프 writer 의 측정 게이트·base 분기 봉인.
  *
  * 최초 컴포지션부터 `pageJumpRequest` 가 non-null 인 상태로 실 production [EditorCanvas] 를
  * 단독 호스팅한다(EditorScreenHost 불요 — 채널 자체는 EditorCanvas 파라미터 3종만으로 완결된다).
  *
  * # 2 stage 구성
  *
- * - **stage 0** `(fullW, 0)` — height=0 이므로 소비 effect 의 측정 게이트
+ * - **stage 0** `(fullW, 0)` — height=0 이므로 점프 writer 의 측정 게이트
  *   (`viewportSize.width<=0 || viewportSize.height<=0`) 가 차단한다. 이 stage 에서:
  *   - (a-1) `onPageJumpHandled` 호출 0 (보류 — clear 아님).
  *   - (a-2) `transformState` 는 IDENTITY 그대로다 — [EditorCanvasTestTags.CONTENT_ANCHOR] 의
@@ -91,7 +90,6 @@ class PageJumpEffectGateGuardTest : BaseTest() {
         val targetPageId = document.pages[1].id
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val pipeline = NoOpRenderingPipeline()
-        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
         val dpi = CoordinateSystem.DEFAULT_DPI
 
         val editorCanvasRootX = AtomicReference<Float>(Float.NaN)
@@ -107,22 +105,12 @@ class PageJumpEffectGateGuardTest : BaseTest() {
             val wDp: Dp = with(density) { stageWidthPx.toDp() }
             val hDp: Dp = with(density) { stageHeightPx.toDp() }
             Box(modifier = Modifier.requiredSize(width = wDp, height = hDp)) {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = document,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = pipeline,
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    positionCalculator = positionCalculator,
-                    handwritingViewModel = null,
-                    cursor = null,
-                    editorViewModel = null,
-                    layoutEngine = null,
-                    shapeViewModel = null,
-                    imageViewModel = null,
-                    elementControllers = null,
-                    shapeRenderer = null,
-                    imageRenderer = null,
                     pageJumpRequest = pageJumpRequest,
                     onPageJumpHandled = {
                         handledCount++

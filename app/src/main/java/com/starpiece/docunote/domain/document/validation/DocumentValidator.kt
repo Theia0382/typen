@@ -31,7 +31,7 @@ import com.starpiece.docunote.domain.image.model.ImageCrop
  *
  * 본 검증기는 **시그니처 + 본문 + 단위 테스트**만 책임지며, 호출 site 강제는 각 모듈의 책임입니다:
  * - `.dnote` Reader: deserialize 직후 [validate] 호출 (자동 호출 정책)
- * - LayoutEngine: 격상 / Split / Merge 트랜잭션 종료 후 [validate] 호출
+ * - LayoutEngine: 격상 트랜잭션 종료 후 [validate] 호출
  *
  * # 검증 정책 (First-fail)
  *
@@ -125,7 +125,7 @@ object DocumentValidator {
      * # 진단 계약
      *
      * [ImageStyle.crop] 이 non-null 인 모든 [ImageElement] 를 순회하며 의미 계약
-     * (`0.0 <= left < right <= 1.0`, `0.0 <= top < bottom <= 1.0`) 위반 시 [CropAdvisory] 를
+     * (네 꼭짓점 `[0, 1]²` 안 · 변 길이와 넓이가 0 이 아님 · 유한 — [cropContractIssue]) 위반 시 [CropAdvisory] 를
      * 누적합니다. crop == null (무-crop) 및 계약 만족 crop 은 advisory 를 발생시키지 않습니다.
      * 어떤 입력에도 예외를 throw 하지 않습니다.
      *
@@ -138,7 +138,7 @@ object DocumentValidator {
             for (element in page.overlays) {
                 if (element !is ImageElement) continue
                 val crop = element.style.crop ?: continue
-                val issue = cropContractIssue(crop)
+                val issue = cropContractIssue(crop, ImageCrop.contractTolerance(element.bounds.width, element.bounds.height))
                 if (issue != null) {
                     advisories.add(CropAdvisory(element.id, crop, issue))
                 }
@@ -150,21 +150,38 @@ object DocumentValidator {
     /**
      * [ImageCrop] 의미 계약 위반 사유를 반환합니다. 위반 없으면 null.
      *
-     * 계약: `0.0 <= left < right <= 1.0`, `0.0 <= top < bottom <= 1.0`.
+     * 계약([ImageCrop] — crop rect 를 source 분율 공간으로 옮긴 평행사변형): 여섯 값이 유한하고, 네 꼭짓점(TL · TR · BL ·
+     * BR)이 모두 `[0, 1]²` 안이며([tolerance] 이내의 넘침은 안 — element 의 crop rect 크기로 정한 [ImageCrop.contractTolerance]), 두 변 벡터(TR − TL · BL − TL)의 길이가 0 이 아니고 넓이(외적)가 0 이 아니다. 두 오프셋이
+     * 0 이면 네 값이 `[0, 1]` 안이고 `left ≠ right` · `top ≠ bottom` 인지의 판정이다 — 꼭짓점이 방향을 담으므로 순서가
+     * 뒤집힌 값(source 가 180° 돈 `left = 1 · right = 0` 등)은 위반이 아니다.
      */
-    private fun cropContractIssue(crop: ImageCrop): String? {
-        val reasons = mutableListOf<String>()
-        if (crop.left < 0f || crop.left >= crop.right || crop.right > 1f) {
-            reasons.add(
-                "x range invalid (left=${crop.left}, right=${crop.right}; " +
-                    "expected 0.0 <= left < right <= 1.0)"
-            )
+    private fun cropContractIssue(crop: ImageCrop, tolerance: Float): String? {
+        val values = floatArrayOf(crop.left, crop.top, crop.right, crop.bottom, crop.topRightDy, crop.bottomLeftDx)
+        if (values.any { !it.isFinite() }) {
+            return "non-finite value ($crop)"
         }
-        if (crop.top < 0f || crop.top >= crop.bottom || crop.bottom > 1f) {
-            reasons.add(
-                "y range invalid (top=${crop.top}, bottom=${crop.bottom}; " +
-                    "expected 0.0 <= top < bottom <= 1.0)"
-            )
+        val reasons = mutableListOf<String>()
+        // 변 벡터 — TR − TL, BL − TL (source 분율).
+        val xAxisX = crop.right - crop.left
+        val xAxisY = crop.topRightDy
+        val yAxisX = crop.bottomLeftDx
+        val yAxisY = crop.bottom - crop.top
+        val corners = listOf(
+            "TL" to (crop.left to crop.top),
+            "TR" to (crop.right to crop.top + xAxisY),
+            "BL" to (crop.left + yAxisX to crop.bottom),
+            "BR" to (crop.right + yAxisX to crop.bottom + xAxisY)
+        )
+        for ((name, corner) in corners) {
+            val (x, y) = corner
+            if (x < -tolerance || x > 1f + tolerance || y < -tolerance || y > 1f + tolerance) {
+                reasons.add("$name corner outside source (x=$x, y=$y; expected within [0, 1])")
+            }
+        }
+        if ((xAxisX == 0f && xAxisY == 0f) || (yAxisX == 0f && yAxisY == 0f)) {
+            reasons.add("degenerate edge (zero-length edge vector)")
+        } else if (xAxisX * yAxisY - xAxisY * yAxisX == 0f) {
+            reasons.add("degenerate area (edge vectors are parallel)")
         }
         return if (reasons.isEmpty()) null else reasons.joinToString("; ")
     }

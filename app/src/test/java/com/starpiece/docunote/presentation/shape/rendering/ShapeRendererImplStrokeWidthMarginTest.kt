@@ -28,6 +28,7 @@ import io.mockk.unmockkObject
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import com.starpiece.docunote.TestBodies
 
 /**
  * [ShapeRendererImpl.render] 의 `strokeWidthMarginPt` 계약 테스트.
@@ -53,7 +54,8 @@ class ShapeRendererImplStrokeWidthMarginTest : BaseTest() {
         target = RenderTarget.Screen,
         dpi = dpi,
         dirtyRect = null,
-        reservedColor = ColorSpaceHint.SRGB
+        reservedColor = ColorSpaceHint.SRGB,
+        bodies = TestBodies.store
     )
 
     private fun arrowElement(width: Float): ShapeElement = ShapeElement(
@@ -107,7 +109,7 @@ class ShapeRendererImplStrokeWidthMarginTest : BaseTest() {
 
     @Test
     fun `L-W1 ARROW 여유 6pt 는 선 머리 두께를 8pt 로 키우되 머리 길이는 원본 폭 기준`() {
-        val renderer = ShapeRendererImpl(dpi = 72f)
+        val renderer = ShapeRendererImpl()
         val snapshots = mutableListOf<DrawSnapshot>()
         val canvas = capturingCanvas(snapshots)
 
@@ -132,7 +134,7 @@ class ShapeRendererImplStrokeWidthMarginTest : BaseTest() {
 
     @Test
     fun `L-W2 3 인자 호출은 기본값 여유 0 이라 현행 거동과 동일`() {
-        val renderer = ShapeRendererImpl(dpi = 72f)
+        val renderer = ShapeRendererImpl()
         val snapshots = mutableListOf<DrawSnapshot>()
         val canvas = capturingCanvas(snapshots)
 
@@ -157,7 +159,7 @@ class ShapeRendererImplStrokeWidthMarginTest : BaseTest() {
      */
     @Test
     fun `L-W3 RECTANGLE DASH 는 여유가 두께에만 더해지고 dash 효과는 유지된다`() {
-        val renderer = ShapeRendererImpl(dpi = 72f)
+        val renderer = ShapeRendererImpl()
         val snapshots = mutableListOf<DrawSnapshot>()
         val canvas = capturingCanvas(snapshots)
 
@@ -189,7 +191,7 @@ class ShapeRendererImplStrokeWidthMarginTest : BaseTest() {
                 baseWidths += secondArg<Float>()
                 callOriginal()
             }
-            val renderer = ShapeRendererImpl(dpi = 72f)
+            val renderer = ShapeRendererImpl()
             val snapshots = mutableListOf<DrawSnapshot>()
 
             renderer.render(
@@ -211,7 +213,7 @@ class ShapeRendererImplStrokeWidthMarginTest : BaseTest() {
 
     @Test
     fun `L-W4 dpi 160 에서 여유 6pt 는 pt-to-px 환산된 두께로 반영된다`() {
-        val renderer = ShapeRendererImpl(dpi = 160f)
+        val renderer = ShapeRendererImpl()
         val snapshots = mutableListOf<DrawSnapshot>()
         val canvas = capturingCanvas(snapshots)
 
@@ -229,7 +231,7 @@ class ShapeRendererImplStrokeWidthMarginTest : BaseTest() {
 
     @Test(expected = IllegalArgumentException::class)
     fun `L-W5 음수 여유는 IllegalArgumentException`() {
-        val renderer = ShapeRendererImpl(dpi = 72f)
+        val renderer = ShapeRendererImpl()
         val canvas = mockk<Canvas>(relaxed = true)
 
         renderer.render(

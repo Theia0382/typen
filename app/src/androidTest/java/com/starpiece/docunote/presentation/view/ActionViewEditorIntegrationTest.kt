@@ -29,40 +29,40 @@ import java.io.File
  * AV-EDITOR-1 — ACTION_VIEW + Library import + Editor 백 스택 + 라이프사이클 통합
  *.
  *
- * # 책임 (Planning §3.2.9 — 시나리오 #4 + #1 + #5 통합)
+ * # 책임 (시나리오 #4 + #1 + #5 통합)
  *
  * 본 클래스는 **ActionViewE2ETest** 와 **ActionViewLifecycleTest** 의 검증 영역을 직교적으로
  * 보강하여, ACTION_VIEW 외부 진입이 Library 인덱스 + Editor 백 스택을 자연스럽게 구성하고
  * 라이프사이클 변동 (recreate) 후에도 보존되는지를 검증한다.
  *
- * - **시나리오 #4 (ACTION_VIEW)**: 외부 .dnote → MainActivity ACTION_VIEW → AppNavHost
- *   LaunchedEffect → `LibraryRepository.importFromStream` → `navController.navigate(editor/{id})`
+ * - **시나리오 #4 (ACTION_VIEW)**: 외부 .dnote → MainActivity ACTION_VIEW → SAF 결선 컴포넌트의 앱 수명
+ *   가져오기(`LibraryRepository.importFromStream`) → 외부 열기 대기열 → AppNavHost 가 Library 위로 교체해 editor 진입
  * - **시나리오 #1 (Library 라운드트립)**: import 후 Library Repository 에 새 itemId 존재 +
  *   sourceUri 디스크 실재
  * - **시나리오 #5 (라이프사이클)**: ACTION_VIEW 진입 → `scenario.recreate()` → Library 항목
  *   보존 (R6 가드 — savedInstanceState != null → ACTION_VIEW 재처리 안 함)
  *
- * # 사용자 결정 적용 (Planning §2)
+ * # 테스트 구성 정책
  *
- * | ID | 결정 | 본 클래스 적용 |
+ * | 항목 | 정책 | 본 클래스 적용 |
  * |---|---|---|
- * | **D1** | Tier 3 = Instrumented (ADB) | `@LargeTest` + `ActivityScenario.launch<MainActivity>(intent)` |
- * | **D3** | AV-EDITOR-1 신설 (#4+#1+#5 통합) | 본 클래스 자체가 D3 산출물 |
- * | **D5** | Tier 3 = `GlobalContext.get<LibraryRepository>()` 통합 패턴 | mock/spy 0건, 실 Koin singleton |
- * | **D7** | 메서드 단위 cleanup | `@Before clearLibraryDir() + device.pressHome()` + `@After helper.cleanupAll()` |
- * | **D8** | `@LargeTest` 분리 | 클래스 레벨 어노테이션 |
- * | **R5** | 환경 의존성 (Tier 3 ADB) | `@LargeTest` 가시화 + 사용자 1회 실행 정책 |
- * | **R7** | createAndroidComposeRule + Koin 충돌 회피 | **회피** — 옵션 C 채택: `ActivityScenario` 단독 (createAndroidComposeRule 미도입) |
- * | **R8** | tempFiles + tempItemIds cleanup race | `helper.cleanupAll()` (idempotent — `MainActivityTestHelper.cleanupInstalledItems` + `cleanupTempFiles` 일괄) |
+ * | **실행 계층** | Tier 3 = Instrumented (ADB) | `@LargeTest` + `ActivityScenario.launch<MainActivity>(intent)` |
+ * | **시나리오 통합** | AV-EDITOR-1 신설 (#4+#1+#5 통합) | 본 클래스 자체 |
+ * | **Test Double** | Tier 3 = `GlobalContext.get<LibraryRepository>()` 통합 패턴 | mock/spy 0건, 실 Koin singleton |
+ * | **격리** | 메서드 단위 cleanup | `@Before clearLibraryDir() + device.pressHome()` + `@After helper.cleanupAll()` |
+ * | **분류** | `@LargeTest` 분리 | 클래스 레벨 어노테이션 |
+ * | **환경 의존성** | Tier 3 ADB | `@LargeTest` 가시화 + 사용자 1회 실행 정책 |
+ * | **Compose rule 충돌** | createAndroidComposeRule + Koin 충돌 회피 | **회피** — `ActivityScenario` 단독 (createAndroidComposeRule 미도입) |
+ * | **cleanup race** | tempFiles + tempItemIds cleanup race | `helper.cleanupAll()` (idempotent — `MainActivityTestHelper.cleanupInstalledItems` + `cleanupTempFiles` 일괄) |
  *
- * # R7 회피 패턴 채택 사유
+ * # Compose rule 충돌 회피 패턴 채택 사유
  *
  * LibraryNewDocumentE2ETest 가 `createAndroidComposeRule<MainActivity>` 첫 본격 도입을
- * 통해 R7 검증 결과를 두 단계로 정리했다:
+ * 통해 createAndroidComposeRule + Koin 충돌 검증 결과를 두 단계로 정리했다:
  *
- * - **R7 1차** (startKoin 자체 충돌): ✅ 없음 — `createAndroidComposeRule` + `GlobalContext.get`
+ * - **1차** (startKoin 자체 충돌): ✅ 없음 — `createAndroidComposeRule` + `GlobalContext.get`
  *   동시 사용 가능.
- * - **R7 2차** (FAB UI 클릭 → `navController.navigate(editor/{id})` lifecycle race): ⚠️ 발생 —
+ * - **2차** (FAB UI 클릭 → `navController.navigate(editor/{id})` lifecycle race): ⚠️ 발생 —
  *   `EditorScreenHost.produceState` 가 IO 로드 시작 (INITIALIZED 상태) → `composeRule` 의
  *   ActivityTestRule 이 testcase 종료 시 즉시 Activity teardown → `NavController` 가
  *   editor backstack entry 의 lifecycle 을 `INITIALIZED → DESTROYED` 강제 전이 →
@@ -71,12 +71,12 @@ import java.io.File
  *   worker thread Toast NPE 연쇄.
  *
  * 본 클래스 (AV-EDITOR-1) 는 ACTION_VIEW intent 를 트리거로 **직접** Editor 라우트로 진입한다 —
- * `composeRule` UI 클릭이 아니라 `AppNavHost` LaunchedEffect 가 자동 navigate. 이 흐름에서도
- * R7 2차 race 가 재현될 가능성이 있으므로, **옵션 C (ActivityScenario 단독)** 를
+ * `composeRule` UI 클릭이 아니라 `AppNavHost` 의 외부 열기 대기열 소비가 자동 navigate. 이 흐름에서도
+ * 2차 race 가 재현될 가능성이 있으므로, **`ActivityScenario` 단독** 을
  * 채택한다:
  *
  * - `ActivityScenario.launch<MainActivity>(viewIntent).use { ... }` — `use` 의 `close` 가 명시적
- *   dispose 시퀀스를 보장하여 R7 2차 race 발생 안 함 (ActionViewE2ETest 가 3 testcase 모두 PASS
+ *   dispose 시퀀스를 보장하여 2차 race 발생 안 함 (ActionViewE2ETest 가 3 testcase 모두 PASS
  *   로 검증 완료).
  * - Compose semantics 검증 (assertIsDisplayed 등) 은 본 Stage 비범위 — Library count 변화 +
  *   Repository state + Activity Lifecycle.State (RESUMED/CREATED) 로 동등 검증.
@@ -95,40 +95,35 @@ import java.io.File
  * | AV-8: cold start RESUMED | — | ✅ (av8) | — | — (중복 회피, cross-link) |
  * | AV-9: recreate 시 동일 intent 재처리 안 함 (count 동일) | — | ✅ (av9) | — | — (중복 회피, cross-link) |
  * | AV-10: file scheme 폴백 | — | — | ✅ | — (중복 회피, cross-link) |
- * | **AV-EDITOR-1-A**: ACTION_VIEW import → 신규 itemId 발급 + sourceUri 디스크 실재 + LibraryRepository.get 일관 | — | — | — | ✅ (대표 — D3 #4+#1 통합) |
- * | **AV-EDITOR-1-B**: ACTION_VIEW import → recreate → Library 항목/sourceUri/displayName 보존 | — | — | — | ✅ (D3 #4+#5 통합) |
- * | **AV-EDITOR-1-C**: 손상 ACTION_VIEW → recreate → Library 잔존 + Repository state 일관 | — | — | — | ✅ (보강 — Planning §3.8.9 corrupt) |
+ * | **AV-EDITOR-1-A**: ACTION_VIEW import → 신규 itemId 발급 + sourceUri 디스크 실재 + LibraryRepository.get 일관 | — | — | — | ✅ (대표 — #4+#1 통합) |
+ * | **AV-EDITOR-1-B**: ACTION_VIEW import → recreate → Library 항목/sourceUri/displayName 보존 | — | — | — | ✅ (#4+#5 통합) |
+ * | **AV-EDITOR-1-C**: 손상 ACTION_VIEW → recreate → Library 잔존 + Repository state 일관 | — | — | — | ✅ (보강 — 손상 파일) |
  *
  * **직교성**: 기존 ActionView* 가 "import 발생 / count 변화" 또는 "백스택 잔존" 단위로 검증한다면,
  * 본 클래스는 **import 결과 LibraryItem 의 자세한 필드 (id / sourceUri / displayName) 의
  * Repository 영속성 + 라이프사이클 보존** 단위 검증으로 한 단계 deep 한 보강.
  *
- * # AppNavHost 흐름 인용 (production 코드)
+ * # 외부 열기 흐름 (production 코드)
  *
  * ```
- * LaunchedEffect(viewIntent) {
- *     val intent = viewIntent ?: return@LaunchedEffect
- *     val uri = intent.data ?: ...
- *     try {
- *         val item = resolver.openInputStream(uri).use { stream ->
- *             libraryRepository.importFromStream(stream, safDisplayName)  // (a) Library +1
- *         }
- *         navController.navigate(AppRoutes.editor(item.id))  // (b) editor 진입
- *     } catch (t: Throwable) {
- *         // (c) Toast(importFailureMessage(t)) + library 잔존
- *     } finally {
- *         onViewIntentConsumed()  // (d) MainActivity.pendingViewIntent.value = null
+ * MainActivity.submitExternalOpen(intent)            // cold: savedInstanceState == null 일 때만
+ *   → operations.launch {                            // 앱 수명 — Activity 가 사라져도 끝까지
+ *         transfers.importForOpen(uri)               // (a) Library +1 (실패면 알림 + null)
+ *             ?.let { externalOpenRequests.offer(it.id) }
  *     }
+ * AppNavHost: LaunchedEffect(pending) {
+ *     navController.openEditorReplacingStack(head)  // (b) [library, editor(id)]
+ *     externalOpenRequests.consumed(head)            // (c) 연 그 id 만 꺼낸다
  * }
  * ```
  *
- * 본 클래스는 (a), (b), (d) 영속 결과만 Repository 인스턴스 단위로 검증 — `composeRule` 미사용.
+ * 본 클래스는 (a), (b), (c) 영속 결과만 Repository 인스턴스 단위로 검증 — `composeRule` 미사용.
  *
  * # 검증 SSoT
  *
- * ActionViewE2ETest (Lines 39~43) 와 동일한 SSoT 정책 + 한 단계 deep 보강:
+ * ActionViewE2ETest 클래스 KDoc "테스트 전략" 절과 동일한 SSoT 정책 + 한 단계 deep 보강:
  * - "import 가 실제로 발생했는가?" → Library item count 변화 + Repository 가 캡처한 fileSize > 0
- *   (LocalLibraryRepository L548 의 `safeLength()` 측정값)
+ *   (LocalLibraryRepository 의 `safeLength()` 측정값)
  * - "Editor 진입은 일어났는가?" → 백 스택 [library, editor] 의 결과 (Activity 잔존, AV-6) — 본
  *   클래스는 직접 검증 X (ActionViewE2ETest 의 av6 가 담당)
  * - "라이프사이클 변동 후 보존되는가?" → recreate 전후 Repository state 동일 + RESUMED 복귀 +
@@ -161,9 +156,10 @@ import java.io.File
  * @see com.starpiece.docunote.presentation.view.ActionViewLifecycleTest av7/av8/av9 lifecycle baseline
  * @see com.starpiece.docunote.presentation.view.ActionViewIntentMatchingTest av1/av2/av3/av10 manifest matching
  * @see com.starpiece.docunote.presentation.view.LibraryLifecycleTest recreate 베이스라인
- * @see com.starpiece.docunote.presentation.view.LibraryNewDocumentE2ETest R7 본격 검증
+ * @see com.starpiece.docunote.presentation.view.LibraryNewDocumentE2ETest createAndroidComposeRule + Koin 충돌 본격 검증
  * @see com.starpiece.docunote.testing.MainActivityTestHelper Tier 3 helper
- * @see com.starpiece.docunote.presentation.compose.navigation.AppNavHost L101~135 — ACTION_VIEW LaunchedEffect
+ * @see com.starpiece.docunote.presentation.compose.navigation.AppNavHost 외부 열기 대기열 소비
+ * @see com.starpiece.docunote.presentation.saf.SafDocumentTransfers.importForOpen 외부 열기 가져오기
  */
 @RunWith(AndroidJUnit4::class)
 @LargeTest
@@ -178,9 +174,9 @@ class ActionViewEditorIntegrationTest {
 
     @Before
     fun setup() {
-        // D5 — 실 Koin 등록 인스턴스 (mock/spy 금지)
+        // 실 Koin 등록 인스턴스 (mock/spy 금지)
         repository = GlobalContext.get().get()
-        // D7 — 메서드 단위 cleanup. ACTION_VIEW 흐름은 cold start 가 핵심 → 테스트 간 Activity stack 정리
+        // 메서드 단위 cleanup. ACTION_VIEW 흐름은 cold start 가 핵심 → 테스트 간 Activity stack 정리
         device.pressHome()
         helper.clearLibraryDir()
     }
@@ -196,8 +192,8 @@ class ActionViewEditorIntegrationTest {
     // ─────────────────────────────────────────────────────────────
 
     /**
-     * AV-EDITOR-1-A: ACTION_VIEW intent → AppNavHost LaunchedEffect → importFromStream 성공 →
-     * 신규 LibraryItem (id / sourceUri / displayName) 의 Repository 영속성 검증 (D3 #4+#1).
+     * AV-EDITOR-1-A: ACTION_VIEW intent → 앱 수명 가져오기(importFromStream) 성공 →
+     * 신규 LibraryItem (id / sourceUri / displayName) 의 Repository 영속성 검증 (시나리오 #4+#1).
      *
      * # 검증 흐름
      *
@@ -280,14 +276,14 @@ class ActionViewEditorIntegrationTest {
                 newSourceFile.absolutePath.startsWith(baseDir.absolutePath),
             )
 
-            // import 결과 fileSize > 0 — Repository SSoT (LocalLibraryRepository L548 의
+            // import 결과 fileSize > 0 — Repository SSoT (LocalLibraryRepository 의
             // `safeLength()` 측정 결과). 디스크 파일 직접 stat 은 회귀 실행 환경에서 다른 테스트의
             // cleanup race (initialized 가드 + 인덱스 atomic write rename 도중 baseDir 재삭제)
             // 영향 가능성이 있어, Repository 가 import 시점에 캡처한 fileSize 를 SSoT 로 채택한다.
-            // ActionViewE2ETest.av4 의 SSoT 정책 (Lines 39~43, "import 가 실제로 발생했는가? → count 변화") 의
+            // ActionViewE2ETest.av4 의 SSoT 정책 (클래스 KDoc "테스트 전략" 절, "import 가 실제로 발생했는가? → count 변화") 의
             // 한 단계 deep 보강.
-            // LibraryItem.fileSize 는 Long? (LibraryItem.kt L47) — null 은 측정 미수행 (legacy
-            // 인덱스 호환), 측정된 경우 >= 0 (LibraryItem.kt L57~58).
+            // LibraryItem.fileSize 는 Long? — null 은 측정 미수행 (legacy
+            // 인덱스 호환), 측정된 경우 >= 0 (LibraryItem init 의 require).
             // import 흐름 (importFromStream 의 fileSize 측정 단계) 은 항상 `safeLength()` 로 측정한 값을
             // 채워 넣으므로 본 테스트에서는 non-null + > 0 을 기대한다.
             val newFileSize = newItem.fileSize
@@ -333,7 +329,7 @@ class ActionViewEditorIntegrationTest {
 
     /**
      * AV-EDITOR-1-B: ACTION_VIEW import 완료 → `scenario.recreate()` (configuration change 흉내) →
-     * Library 항목 / sourceUri / displayName / 디스크 파일 보존 검증 (D3 #4+#5).
+     * Library 항목 / sourceUri / displayName / 디스크 파일 보존 검증 (시나리오 #4+#5).
      *
      * # 검증 흐름
      *
@@ -436,8 +432,8 @@ class ActionViewEditorIntegrationTest {
             )
 
             // Repository SSoT — fileSize > 0 보존 (Repository 영속성).
-            // strict equality 가 아닌 delta 허용: recreate 시 LibraryScreen 의 LaunchedEffect 가
-            // 재구성되며 인덱스 atomic write rewrite 가 발생하여 fileSize 가 byte 수준 변동 가능
+            // strict equality 가 아닌 delta 허용: recreate 뒤 인덱스 atomic write rewrite 가 관측됐고
+            // (재기록의 원인은 특정하지 않았다) fileSize 가 byte 수준 변동 가능
             // (modifiedAt 변동 메커니즘 — 관찰값 ~1 byte).
             // fileSize 본질은 "byte 가 정상 전달되어 측정 가능한가" 이므로
             // 본 케이스는 (a) non-null + (b) 양수 + (c) 변동이 ±1 KB 이내 인지를 검증한다.
@@ -468,13 +464,13 @@ class ActionViewEditorIntegrationTest {
 
     /**
      * AV-EDITOR-1-C: 손상된 .dnote (random bytes — ZIP 헤더 없음) ACTION_VIEW → import 실패 →
-     * `scenario.recreate()` → Library 잔존 + Repository state 일관 검증 (Planning §3.8.9 corrupt).
+     * `scenario.recreate()` → Library 잔존 + Repository state 일관 검증 (손상 파일 경로).
      *
      * # 검증 흐름
      *
      * 1. 손상된 fixture (`createTempFixture` + 임의 byte) 생성 — ActionViewE2ETest.av5 패턴
      * 2. ACTION_VIEW intent → cold start
-     * 3. catch 블록 실행 대기 (Toast + onViewIntentConsumed) — 2초 margin
+     * 3. 가져오기 실패 처리 대기 (실패 알림) — 2초 margin
      * 4. count 변화 0 확인 (import 실패)
      * 5. **`scenario.recreate()`** (configuration change)
      * 6. recreate 후 RESUMED 복귀 + count 변화 0 유지 확인
@@ -486,7 +482,7 @@ class ActionViewEditorIntegrationTest {
      */
     @Test
     fun avEditor1C_corruptActionViewThenRecreate_preservesLibraryWithoutImport() = runBlocking {
-        // (1) 손상된 fixture (ZIP 헤더 없음 → magic 게이트에서 NOT_A_ZIP 거부)
+        // (1) 손상된 fixture (ZIP 헤더 없음 → 스테이징 복사의 앞부분 판정에서 NOT_A_ZIP 거부)
         val corruptFile = helper.createTempFixture(
             name = "av-editor-1-c-corrupt.dnote",
             bytes = byteArrayOf(0x00, 0x01, 0x02, 0x03, 0x99.toByte(), 0xFF.toByte()),
@@ -504,7 +500,7 @@ class ActionViewEditorIntegrationTest {
                 scenario.state,
             )
 
-            // (3) catch 블록 실행 대기 (Toast + onViewIntentConsumed) — av5 와 동일 정책
+            // (3) 가져오기 실패 처리 대기 (실패 알림) — av5 와 동일 정책
             Thread.sleep(2_000L)
 
             // (4) count 변화 0 — import 실패
@@ -555,9 +551,9 @@ class ActionViewEditorIntegrationTest {
     }
 
     /**
-     * file:// URI 기반 ACTION_VIEW intent 생성. AndroidManifest 가 file scheme 을 지원하므로 (D7
-     * — AndroidManifest.xml L39, L49) content:// 와 동등하게 매칭되며, 인스트루멘테이션 프로세스
-     * 내부 호출이라 StrictMode FileUriExposed 도 미적용 — ActionViewE2ETest L240~250 동일 패턴.
+     * file:// URI 기반 ACTION_VIEW intent 생성. AndroidManifest 가 file scheme 을 지원하므로
+     * content:// 와 동등하게 매칭되며, `ActivityScenario.launch` 는 인텐트에 명시 component 를 붙여 보내 패키지를
+     * 떠나지 않으므로 file Uri 노출 검사가 돌지 않는다 — ActionViewE2ETest 의 같은 이름 함수와 같은 패턴.
      */
     private fun createActionViewIntent(file: File, mimeType: String): Intent {
         val uri: Uri = Uri.fromFile(file)

@@ -1,19 +1,21 @@
 package com.starpiece.docunote.presentation.compose.screens.editor
 
 import com.google.common.truth.Truth.assertWithMessage
+import com.starpiece.docunote.testing.stripKotlinComments
 import org.junit.Test
 import java.io.File
 
 /**
- * 화면 로드 경로의 **결선** 소스 드리프트 게이트 (ADR-0038 규정 1) — `ViewModelModule` scoped factory 의
- * 재-layout 채택 반환과 `EditorScreenHost` 의 install 대상 교체가 실제로 이어져 있는가를 잡는다.
+ * 화면 로드 경로의 **결선** 소스 드리프트 게이트 (ADR-0038 규정 1) — 렌더 스택 조립 함수의 재-layout 채택 반환,
+ * `ViewModelModule` scoped factory 가 그 산출을 `EditorDependencies` 로 넘기는 결선, `EditorScreenHost` 의 install
+ * 대상 교체가 실제로 이어져 있는가를 잡는다.
  *
  * # 왜 소스 텍스트 게이트인가
  *
  * `LayoutEngine.layoutDocument` 자체의 계약(PermanentPage id·flow 보존, 자식 chain 재생성)은
  * 단위 오라클(`LayoutEngineImplLayoutTest`)이 봉인하고, `EditorViewModel.adoptRelayout` 이 chain
  * 형상을 통째로 재구성해도 cursor·selection 을 불변으로 유지함(재정착 부작용 0)은
- * `EditorViewModelTest`(XL-1)가 봉인한다. `ViewModelModule` scoped factory·`viewModel` 정의의
+ * `EditorViewModelTest`(XL-1)가 봉인한다. 조립 함수 · `ViewModelModule` scoped factory·`viewModel` 정의의
  * W1~W3 결선은 `EditorScopeRelayoutAdoptionGuardTest`(XE-1)가 Koin 실그래프를 그대로 태워 값·
  * 형상으로도 봉인하지만, `EditorScreenHost` 의 install 결선(Compose `DisposableEffect` —
  * `installTarget`·`installDocument`·no-op 분기의 `adoptRelayout` 호출)은 Android/Compose
@@ -29,7 +31,7 @@ import java.io.File
  *
  * "결선이 재-layout 산출 심볼을 실제로 이어받는가" 만 재고 값·동작은 재지 않는다(그건 위
  * 오라클 소관). denylist 가 아니라 구조적 형태 매칭이므로 **약한 증거**다 — 실질 판정은 코드
- * 리뷰(diff 확인)와 실기기 N5 가 담당한다.
+ * 리뷰(diff 확인)와 실기기 검증이 담당한다.
  *
  * # legacy wrapper 부재 검사의 자기지시 회피
  *
@@ -43,28 +45,49 @@ import java.io.File
 class EditorLoadWiringSourceGateTest {
 
     private val viewModelModuleSource: String by lazy { File(VIEW_MODEL_MODULE_SOURCE_PATH).readText() }
+    // 주석을 걷고 읽는다 — KDoc 의 조립 순서 서술이 실제 생성 위치로 오인되지 않는다.
+    private val renderStackAssemblerSource: String by lazy {
+        stripKotlinComments(File(RENDER_STACK_ASSEMBLER_SOURCE_PATH).readText())
+    }
     private val editorScreenHostSource: String by lazy { File(EDITOR_SCREEN_HOST_SOURCE_PATH).readText() }
 
     /**
-     * `ViewModelModule` EditorDependencies scoped factory — `layoutEngine.layoutDocument(document)`
-     * 산출이 `EditorDependencies(document = ...)` 로 반환되는 결선.
+     * 렌더 스택 조립 함수가 `layoutEngine.layoutDocument(document)` 산출을 렌더러 생성보다 먼저 만들어
+     * `RenderStack(document = ...)` 로 반환하고, `ViewModelModule` EditorDependencies scoped factory 가 그 조립 산출의
+     * 문서를 `EditorDependencies(document = ...)` 로 넘기는 결선.
      */
     @Test
     fun editorDependenciesScopedFactoryReturnsTheRelaidDocument() {
+        val relayout = Regex("""val\s+laidOutDocument\s*=\s*layoutEngine\.layoutDocument\(\s*document\s*\)""")
+            .find(renderStackAssemblerSource)
         assertWithMessage(
-            "ViewModelModule 소스에서 layoutEngine.layoutDocument(document) 호출을 찾지 못했다 —" +
-                " scoped factory 가 재-layout 산출을 만들지 않는다"
-        )
-            .that(viewModelModuleSource)
-            .containsMatch("""val\s+laidOutDocument\s*=\s*layoutEngine\.layoutDocument\(\s*document\s*\)""")
+            "RenderStackAssembler 소스에서 layoutEngine.layoutDocument(document) 호출을 찾지 못했다 —" +
+                " 조립 함수가 재-layout 산출을 만들지 않는다"
+        ).that(relayout).isNotNull()
+
+        val firstRendererConstruction = Regex(
+            """\b(?:TextRendererImpl\s*\{|(?:HandwritingRenderer|ShapeRendererImpl|ImageRendererImpl|BackgroundRendererImpl|""" +
+                """DefaultPageRenderer|RenderingPipelineImpl)\s*\()"""
+        ).find(renderStackAssemblerSource)
+        assertWithMessage("RenderStackAssembler 소스에서 렌더러 생성을 찾지 못했다")
+            .that(firstRendererConstruction).isNotNull()
+        assertWithMessage(
+            "재-layout 이 렌더러 생성보다 뒤에 있다 — 렌더러를 조립하기 전에 렌더 대상 문서를 확정해야 한다"
+        ).that(relayout!!.range.first).isLessThan(firstRendererConstruction!!.range.first)
 
         assertWithMessage(
-            "ViewModelModule 소스에서 EditorDependencies(document = laidOutDocument, 결선을 찾지" +
-                " 못했다 — 재-layout 산출을 만들어도 EditorDependencies 가 디스크 원본 document 를" +
-                " 그대로 반환하면 그 산출은 폐기된 계산이다"
+            "RenderStackAssembler 소스에서 RenderStack(document = laidOutDocument, 결선을 찾지 못했다 — 재-layout" +
+                " 산출을 만들어도 스택이 입력 document 를 그대로 반환하면 그 산출은 폐기된 계산이다"
+        )
+            .that(renderStackAssemblerSource)
+            .containsMatch("""RenderStack\(\s*document\s*=\s*laidOutDocument\s*,""")
+
+        assertWithMessage(
+            "ViewModelModule 소스에서 EditorDependencies(document = stack.document, 결선을 찾지 못했다 —" +
+                " 조립 산출의 재-layout 문서를 버리고 디스크 원본 document 를 넘기면 화면이 다른 엔진의 chain 을 그린다"
         )
             .that(viewModelModuleSource)
-            .containsMatch("""EditorDependencies\(\s*document\s*=\s*laidOutDocument\s*,""")
+            .containsMatch("""EditorDependencies\(\s*document\s*=\s*stack\.document\s*,""")
     }
 
     /**
@@ -131,6 +154,8 @@ class EditorLoadWiringSourceGateTest {
 
         private const val VIEW_MODEL_MODULE_SOURCE_PATH =
             "src/main/java/com/starpiece/docunote/di/ViewModelModule.kt"
+        private const val RENDER_STACK_ASSEMBLER_SOURCE_PATH =
+            "src/main/java/com/starpiece/docunote/presentation/rendering/assembly/RenderStackAssembler.kt"
         private const val EDITOR_SCREEN_HOST_SOURCE_PATH =
             "src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt"
     }
@@ -140,11 +165,10 @@ class EditorLoadWiringSourceGateTest {
  * 저장 실패 복구 제안·표출 결선의 소스 드리프트 게이트 (T-AC2-6, 7항목) — 저장 실패 표출
  * seam([SaveFailureSnackbarEffect])의 소스도 함께 스캔한다.
  *
- * `LoadResult` 가 `EditorScreenHost.kt` 의 `private sealed interface` 라 Compose 프레임워크
- * 의존 없이는 JVM 런타임 오라클을 세울 수 없다 — AC2(제시·복구)·I-6(미선택 무통보 소거
- * 금지)의 1차 근거는 실기기(M3/M4/M9)이고, 본 게이트는 "결선이 실제로 이어져 있는가" 만
- * 재는 **약한 증거**다(Planning §4 표). 값·동작 판정은 그 실기기 매트릭스와 값 오라클
- * ([EditorScreenHostRecoveryMessageTest])이 담당한다.
+ * 화면 분기 판정은 순수 함수 [resolveEditorEntryScreen] 이 하고 그 분기표는 JVM 실행 오라클
+ * [EditorEntryDecisionTest] 가, 분기별 실제 화면 · 처분은 호스트 행동 테스트([EditorEntryRecoveryBranchTest] 등)가
+ * 잰다. 본 게이트는 호스트가 판정 결과를 어떻게 그리는지("결선이 실제로 이어져 있는가")만 재는 **보조 증거**다.
+ * 문면 값 판정은 값 오라클([EditorScreenHostRecoveryMessageTest])이 담당한다.
  */
 class EditorRecoveryGateWiringSourceGateTest {
 
@@ -222,7 +246,7 @@ class EditorRecoveryGateWiringSourceGateTest {
 
         assertWithMessage(
             """SaveFailureSnackbarEffect 소스에서 actionLabel 할당 근방에 "지금 저장" 을 찾지""" +
-                " 못했다 — 사용자 개시 수동 저장 action(D8) 이 결선되지 않았다"
+                " 못했다 — 사용자 개시 수동 저장 action 이 결선되지 않았다"
         )
             .that(saveFailureSnackbarEffectSource)
             .containsMatch("""actionLabel\s*=[\s\S]{0,80}?"지금 저장"""")
@@ -328,19 +352,20 @@ class EditorRecoveryGateWiringSourceGateTest {
 
     /**
      * 항목 없음 로드 실패 다이얼로그 문면 — 고정 문구 "항목을 찾을 수 없습니다" 그대로이고 항목 ID 를 덧붙이지
-     * 않는다(ADR-0189 — 사용자 문면에 내부 ID 를 싣지 않는다, 항목 ID 는 로그 몫). `LoadResult` 가 이 파일의
-     * private 타입이라 이 분기의 문면은 JVM 실행 오라클로 잴 수 없어 소스 문면으로 고정한다(보조 등급).
+     * 않는다(ADR-0189 — 사용자 문면에 내부 ID 를 싣지 않는다, 항목 ID 는 로그 몫). 문면은 호스트가 판정 결과
+     * `EditorEntryScreen.NotFound` 를 그리는 자리에 있어 소스 문면으로 고정한다(보조 등급 — 화면에 그 문면이 뜨는지는
+     * [EditorEntryRecoveryBranchTest] 가 잰다).
      */
     @Test
     fun notFoundLoadFailureDialogShowsFixedTextWithoutItemId() {
         assertWithMessage(
-            "EditorScreenHost 소스에서 LoadResult.NotFound 분기의 LoadFailedDialog(reason = \"항목을 찾을 수" +
+            "EditorScreenHost 소스에서 EditorEntryScreen.NotFound 분기의 LoadFailedDialog(reason = \"항목을 찾을 수" +
                 " 없습니다\", 결선을 찾지 못했다 — 항목 없음 다이얼로그 문면이 고정 문구가 아니거나 항목 ID 같은" +
                 " 내부 식별자를 덧붙이고 있을 수 있다"
         )
             .that(editorScreenHostSource)
             .containsMatch(
-                """LoadResult\.NotFound\s*->\s*\{\s*LoadFailedDialog\(\s*reason\s*=\s*"항목을 찾을 수 없습니다"\s*,"""
+                """EditorEntryScreen\.NotFound\s*->\s*\{\s*LoadFailedDialog\(\s*reason\s*=\s*"항목을 찾을 수 없습니다"\s*,"""
             )
     }
 
@@ -484,11 +509,11 @@ class EditorRecoveryGateWiringSourceGateTest {
             )
 
         assertWithMessage(
-            "SaveFailureSnackbarEffect 소스에서 while (true) { 표출 블록 안에 D22 tracker" +
+            "SaveFailureSnackbarEffect 소스에서 while (true) { 표출 블록 안에 억제 기준선 tracker" +
                 "(launch { suppressionIdentities.collect { … } }) 가 showSnackbar( 호출보다" +
                 " 앞서 시작되는 구조를 찾지 못했다 — tracker 가 표출 블록 밖으로 옮겨지면" +
-                " 표출 기간 동안 착지하는 확정 판별자를 억제 기준선에 반영할 수 없다(D22 —" +
-                " 억제 기준선의 표출 기간 추적)"
+                " 표출 기간 동안 착지하는 확정 판별자를 억제 기준선에 반영할 수 없다(억제 기준선의" +
+                " 표출 기간 추적)"
         )
             .that(saveFailureSnackbarEffectSource)
             .containsMatch(
@@ -817,44 +842,48 @@ class EditorRecoveryGateWiringSourceGateTest {
     }
 
     /**
-     * ⑦ (I-6) 미선택 분기(`recoveryChoice == null`)가 `EditorContent` 를 composition 하지
-     * 않는다.
+     * ⑦ (I-6) 복구 제안 화면(`EditorEntryScreen.RecoveryProposal` — 미선택 분기의 판정 결과)이 편집 화면을
+     * composition 하지 않는다. 미선택이 이 화면으로 가는 판정 자체는 [EditorEntryDecisionTest] 가 잰다.
      *
-     * 정확한 AST 분기 경계 없이 소스 텍스트만으로 완전한 판정은 불가능하다 — 대신 소스에서
-     * `recoveryChoice == null` 조건이 등장하는 지점부터, 그 branch 자신의 `->` 화살표 뒤 첫
+     * 정확한 AST 분기 경계 없이 소스 텍스트만으로 완전한 판정은 불가능하다 — 대신 호스트 소스에서
+     * `is EditorEntryScreen.RecoveryProposal` 갈래가 등장하는 지점부터, 그 branch 자신의 `->` 화살표 뒤 첫
      * `{` 부터 중괄호 균형이 0 이 되는 지점까지를 이 branch 의 본문으로 근사한다
      * ([branchBodyByBraceBalance]). 인자 있는 람다(`{ x -> ... }`)가 본문 안에 등장해도
      * 중괄호 균형만으로 경계를 잡으므로 "본문에 `->` 가 없다" 는 전제에 기대지 않는다 — 그
      * 전제 자체가 깨지지 않음은 [branchBodyByBraceBalanceHandlesArgumentLambdaInsideBody]
-     * 가 합성 입력으로 별도 고정한다. 그 구간에 `EditorContent(` 호출이 없고
+     * 가 합성 입력으로 별도 고정한다. 그 구간에 편집 화면 진입(`EditorContent(` · `enterEditor(`) 호출이 없고
      * `RecoveryProposalDialog(` 호출이 있음을 검사한다.
      */
     @Test
-    fun recoveryChoiceNullBranchesRenderProposalDialogNotEditorContent() {
+    fun recoveryProposalScreenRendersProposalDialogNotEditorContent() {
         val text = editorScreenHostSource
-        val guardMatches = Regex("""recoveryChoice\s*==\s*null""").findAll(text).toList()
+        val guardMatches = Regex("""is\s+EditorEntryScreen\.RecoveryProposal\b""").findAll(text).toList()
 
         assertWithMessage(
-            "EditorScreenHost 소스에 recoveryChoice == null 조건이 없다 — 미선택 게이트 분기" +
-                " 자체가 삭제됐을 수 있다"
+            "EditorScreenHost 소스에 is EditorEntryScreen.RecoveryProposal 갈래가 없다 — 복구 제안 화면" +
+                " 분기 자체가 삭제됐을 수 있다"
         ).that(guardMatches).isNotEmpty()
 
         for (guard in guardMatches) {
             val armArrow = text.indexOf("->", guard.range.last)
             assertWithMessage(
-                "recoveryChoice == null 조건 뒤에서 이 branch 자신의 -> 화살표를 찾지 못했다" +
+                "RecoveryProposal 갈래 뒤에서 이 branch 자신의 -> 화살표를 찾지 못했다" +
                     " (offset=${guard.range.last})"
             ).that(armArrow).isGreaterThan(-1)
 
             val body = branchBodyByBraceBalance(text, armArrow)
 
             assertWithMessage(
-                "recoveryChoice == null 분기 본문에 EditorContent( 호출이 있다 — 미선택 상태에서" +
+                "RecoveryProposal 분기 본문에 EditorContent( 호출이 있다 — 미선택 상태에서" +
                     " EditorContent 가 composition 될 수 있다(I-6 위반). 본문:\n$body"
             ).that(body).doesNotContain("EditorContent(")
+            assertWithMessage(
+                "RecoveryProposal 분기 본문에 enterEditor( 호출이 있다 — 미선택 상태에서" +
+                    " 편집 화면이 composition 될 수 있다(I-6 위반). 본문:\n$body"
+            ).that(body).doesNotContain("enterEditor(")
 
             assertWithMessage(
-                "recoveryChoice == null 분기 본문에 RecoveryProposalDialog( 호출이 없다 — 미선택" +
+                "RecoveryProposal 분기 본문에 RecoveryProposalDialog( 호출이 없다 — 미선택" +
                     " 상태에서 아무 것도 렌더하지 않을 수 있다. 본문:\n$body"
             ).that(body).contains("RecoveryProposalDialog(")
         }

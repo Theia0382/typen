@@ -7,7 +7,7 @@ import kotlinx.serialization.Serializable
  * 편집 핸들 위치
  *
  * 선택/변환 가능한 요소(도형, 이미지 등)의 크기 조절/회전 핸들 위치를 나타냅니다.
- * 바운딩 박스의 8방향 + 회전 핸들 + 선형 도형의 시작/끝점 + crop 편집 mode(CROPPING)의 crop 창
+ * 바운딩 박스의 8방향 + 회전 핸들 + 선형 도형의 시작/끝점 + crop 편집 mode(CROPPING)의 crop rect
  * 8방향(CROP_\*)으로 구성됩니다.
  *
  * 각 핸들은 [deltaXSign], [deltaYSign] 프로퍼티를 통해 드래그 방향 정보를 제공합니다.
@@ -20,7 +20,7 @@ import kotlinx.serialization.Serializable
  *   `ElementTransformController.findHandleAt` 에 전달(라우팅)
  * - [com.starpiece.docunote.application.viewmodel.element.ElementTransformController]:
  *   그 역보정 EMU 값으로 [Companion.findHandleAt] · [Companion.boundsHandlePositions] ·
- *   [Companion.cropHandlePositions] 를 호출해 핸들 판정(hit test)과 드래그 시 크기 조절/
+ *   [Companion.cropModeHandlePositions] 를 호출해 핸들 판정(hit test)과 드래그 시 크기 조절/
  *   회전/crop 처리를 수행(실행)
  * - [com.starpiece.docunote.presentation.rendering.util.HandleRenderer] (ShapeRendererImpl/
  *   ImageRendererImpl 이 위임): [Companion.boundsHandlePositions] · [Companion.cropHandlePositions]
@@ -111,7 +111,7 @@ enum class HandlePosition(
      *
      * 회전 핸들, 선형 도형 핸들, crop 핸들은 크기 조절 핸들이 아닙니다.
      * crop 핸들은 [deltaXSign]/[deltaYSign] 부호를 resize 핸들과 공유하지만
-     * bounds 크기 조절이 아닌 crop 창(window) 조정에 사용되므로 별도로 분리합니다.
+     * bounds 크기 조절이 아닌 crop rect 조정에 사용되므로 별도로 분리합니다.
      *
      * @return 크기 조절 핸들이면 true
      */
@@ -130,7 +130,7 @@ enum class HandlePosition(
     /**
      * crop 핸들인지 확인
      *
-     * crop 편집 mode(CROPPING)에서 crop 창(window)의 8방향 조정 핸들 여부를 판별합니다.
+     * crop 편집 mode(CROPPING)에서 crop rect의 8방향 조정 핸들 여부를 판별합니다.
      * resize 핸들과 좌표·시각·라우팅이 분리되며, drag 라우팅에서 resize 분기보다 앞서
      * crop 분기로 보내는 판별자로 사용됩니다.
      *
@@ -145,7 +145,7 @@ enum class HandlePosition(
         /**
          * crop 핸들 집합 (8방향)
          *
-         * crop 편집 mode(CROPPING)에서 노출되는 crop 창 조정 핸들의 집합입니다.
+         * crop 편집 mode(CROPPING)에서 노출되는 crop rect 조정 핸들의 집합입니다.
          * [isCropHandle] 판별과 [cropHandlePositions] 좌표 계산의 단일 정의원(SSoT)입니다.
          */
         val CROP_HANDLES: Set<HandlePosition> = setOf(
@@ -157,45 +157,94 @@ enum class HandlePosition(
         // ========== 공유 함수 (#1, #2) ==========
 
         /**
-         * 바운딩 박스 기반 8방향 + 회전 핸들 좌표 계산 (#1)
+         * 바운딩 박스 기반 선택 핸들(꼭짓점 · 변 중점 · 회전) 좌표 계산 (#1)
          *
-         * 닫힌 도형(RECTANGLE, ELLIPSE, POLYGON, TEXT_BOX)과 이미지에 공통으로 적용되는
-         * 핸들 좌표 계산 로직입니다. 바운딩 박스의 꼭짓점, 변 중점, 회전 핸들을 반환합니다.
-         *
-         * 선형 도형(LINE, ARROW)은 이 함수 대신 LINE_START/LINE_END 핸들을 직접 계산합니다.
+         * 도형 6종(선 · 화살표 포함)과 이미지에 공통으로 적용되는 핸들 좌표 계산 로직입니다. 바운딩 박스의
+         * 꼭짓점, 변 중점([includeEdgeMidpoints] 일 때), 회전 핸들을 반환합니다. [LINE_START] / [LINE_END] 는 이 집합에
+         * 들지 않습니다 — 선택 핸들의 렌더 · hit 판정은 선 · 화살표에도 이 핸들만 씁니다. 순회 순서는 꼭짓점 · 변 중점이
+         * 섞인 아래 순서에서 변 중점만 빠지는 것이라, 겹침 최근접 판정([findHandleAt])의 동률 순서 의미가 유지됩니다.
          *
          * @param bounds 요소의 바운딩 박스 (EMU 좌표)
          * @param rotationHandleOffsetEmu 회전 핸들을 바운딩 박스 상단에서 위로 띄우는 오프셋
          *   (EMU). 기본값을 두지 않는다 — 렌더 축과 hit 축 중 한쪽이 배선을 잊어도 컴파일이
          *   통과하면 "보이는 자리 ≠ 잡히는 자리" 회귀가 조용히 되살아난다. 호출자가 화면
          *   상수(dp)를 표시 시점 배율로 보정한 EMU 값을 주입한다.
-         * @return HandlePosition -> PointEMU 매핑 (9개: 8방향 + ROTATION)
+         * @param includeEdgeMidpoints 변 중점 4 핸들을 넣는가 — 도형과 이미지 축에 나란한 crop 의 이미지는 참, 기운 crop 의
+         *   이미지는 거짓(한 축 리사이즈가 이미지를 전단하므로 — 판정 술어 `ImageCrop?.isAlignedToImageAxes`). 기본값을 두지
+         *   않는다 — 판정과 그림 중 한쪽이 배선을 잊어도 컴파일이 통과하면 보이는 핸들과 잡히는 핸들이 갈라진다.
+         * @return HandlePosition -> PointEMU 매핑 (참이면 9개: 8방향 + ROTATION, 거짓이면 5개: 꼭짓점 4 + ROTATION)
          */
         fun boundsHandlePositions(
             bounds: RectEMU,
-            rotationHandleOffsetEmu: Long
+            rotationHandleOffsetEmu: Long,
+            includeEdgeMidpoints: Boolean
         ): Map<HandlePosition, PointEMU> {
-            return mapOf(
-                TOP_LEFT to PointEMU(bounds.left, bounds.top),
-                TOP_CENTER to PointEMU(bounds.centerX, bounds.top),
-                TOP_RIGHT to PointEMU(bounds.right, bounds.top),
-                MIDDLE_LEFT to PointEMU(bounds.left, bounds.centerY),
-                MIDDLE_RIGHT to PointEMU(bounds.right, bounds.centerY),
-                BOTTOM_LEFT to PointEMU(bounds.left, bounds.bottom),
-                BOTTOM_CENTER to PointEMU(bounds.centerX, bounds.bottom),
-                BOTTOM_RIGHT to PointEMU(bounds.right, bounds.bottom),
-                ROTATION to PointEMU(bounds.centerX, bounds.top - rotationHandleOffsetEmu)
-            )
+            val positions = LinkedHashMap<HandlePosition, PointEMU>(9)
+            positions[TOP_LEFT] = PointEMU(bounds.left, bounds.top)
+            if (includeEdgeMidpoints) positions[TOP_CENTER] = PointEMU(bounds.centerX, bounds.top)
+            positions[TOP_RIGHT] = PointEMU(bounds.right, bounds.top)
+            if (includeEdgeMidpoints) {
+                positions[MIDDLE_LEFT] = PointEMU(bounds.left, bounds.centerY)
+                positions[MIDDLE_RIGHT] = PointEMU(bounds.right, bounds.centerY)
+            }
+            positions[BOTTOM_LEFT] = PointEMU(bounds.left, bounds.bottom)
+            if (includeEdgeMidpoints) positions[BOTTOM_CENTER] = PointEMU(bounds.centerX, bounds.bottom)
+            positions[BOTTOM_RIGHT] = PointEMU(bounds.right, bounds.bottom)
+            positions[ROTATION] = rotationHandlePosition(bounds, rotationHandleOffsetEmu)
+            return positions
         }
+
+        /**
+         * 회전 핸들의 정지 자리 — [bounds] 상단 중앙에서 [rotationHandleOffsetEmu] 만큼 위.
+         *
+         * 일반 선택 핸들([boundsHandlePositions])과 자르기 모드 판정 집합([cropModeHandlePositions])이 같은 점을
+         * 쓴다 — 자르기 모드에 들어가고 나와도 회전 핸들 자리가 같다(자르기 모드에서 crop rect 를 돌린 뒤 놓으면 그 crop rect 의 이 자리).
+         *
+         * @param bounds 요소(자르기 모드면 crop rect)의 바운딩 박스 (EMU 좌표).
+         * @param rotationHandleOffsetEmu 상단에서 위로 띄우는 오프셋 (EMU) — 화면 상수(dp)를 표시 배율로 보정한 값.
+         * @return 회전 핸들 중심 (EMU 좌표).
+         */
+        fun rotationHandlePosition(bounds: RectEMU, rotationHandleOffsetEmu: Long): PointEMU =
+            PointEMU(bounds.centerX, bounds.top - rotationHandleOffsetEmu)
+
+        /**
+         * 자르기 모드에서 회전 핸들을 끄는 동안의 자리 — [center] 에서 위로 `grabHalfHeightEmu + rotationHandleOffsetEmu`
+         * 인 element 로컬 점. 화면의 회전은 element 변환이 준다(자르기 모드 회전은 crop rect 를 돌려 element 회전을 바꾼다).
+         *
+         * 끄는 동안 crop rect 가 줄어도 핸들이 손가락 반지름에 남도록, 반지름은 grab 시점 crop rect 의 반높이로 고정한다.
+         * 정지 자리([rotationHandlePosition])와의 차이는 이 반지름뿐이다 — 놓으면 줄어든 crop rect 상단 위로 돌아간다.
+         *
+         * @param center crop rect 중심 (EMU 좌표 — 회전축).
+         * @param grabHalfHeightEmu grab 시점 crop rect 높이의 절반 (EMU).
+         * @param rotationHandleOffsetEmu 상단에서 위로 띄우는 오프셋 (EMU).
+         * @return 회전 핸들 중심 (EMU 좌표, element 로컬).
+         */
+        fun rotationHandleWhileDragging(
+            center: PointEMU,
+            grabHalfHeightEmu: Long,
+            rotationHandleOffsetEmu: Long
+        ): PointEMU = PointEMU(center.x, center.y - grabHalfHeightEmu - rotationHandleOffsetEmu)
+
+        /**
+         * 자르기 모드의 판정 핸들 집합 — crop rect 8방향 crop 핸들([cropHandlePositions]) + 회전 핸들 정지 자리
+         * ([rotationHandlePosition]). 겹치면 최근접, 동률이면 이 순서(CROP_TOP_LEFT → … → CROP_BOTTOM_RIGHT → ROTATION)다.
+         *
+         * @param cropRect crop rect (EMU 좌표).
+         * @param rotationHandleOffsetEmu 회전 핸들 오프셋 (EMU).
+         * @return HandlePosition -> PointEMU 매핑 (9개: crop 8방향 + ROTATION)
+         */
+        fun cropModeHandlePositions(cropRect: RectEMU, rotationHandleOffsetEmu: Long): Map<HandlePosition, PointEMU> =
+            cropHandlePositions(cropRect) + (ROTATION to rotationHandlePosition(cropRect, rotationHandleOffsetEmu))
 
         /**
          * crop rect 기반 8방향 crop 핸들 좌표 계산
          *
-         * crop 편집 mode(CROPPING)에서 crop 창(window)의 8방향(꼭짓점 4 + 변 중점 4) 조정
-         * 핸들 좌표를 계산합니다. [boundsHandlePositions] 와 좌표 규칙(꼭짓점/변 중점)은 동일하나
-         * 회전 핸들을 포함하지 않으며(crop 은 회전 없음) resize 핸들과 hit·시각이 분리됩니다.
+         * crop 편집 mode(CROPPING)에서 crop rect 의 8방향(꼭짓점 4 + 변 중점 4) 조정 핸들 좌표를 계산합니다.
+         * [boundsHandlePositions] 와 좌표 규칙(꼭짓점/변 중점)은 동일하고, resize 핸들과 hit·시각이 분리됩니다. 회전
+         * 핸들은 이 집합에 들지 않는다 — 자르기 모드의 판정 집합은 여기에 회전 핸들을 더한 [cropModeHandlePositions] 이고,
+         * crop 마크 그리기는 이 8 점만 쓴다.
          *
-         * @param cropRect crop 창의 바운딩 박스 (EMU 좌표)
+         * @param cropRect crop rect 의 바운딩 박스 (EMU 좌표)
          * @return HandlePosition -> PointEMU 매핑 (8개: 8방향, 회전 없음)
          */
         fun cropHandlePositions(cropRect: RectEMU): Map<HandlePosition, PointEMU> {
@@ -218,16 +267,16 @@ enum class HandlePosition(
          * 반경 안에 있는 후보가 여럿이면 거리가 가장 짧은(최근접) 핸들을 반환합니다 — 판정
          * 원의 겹침을 단순 순회 순서(첫 매치)가 아니라 최근접으로 가른다. 거리가 동률이면
          * [handles] 의 순회 순서상 먼저 나온 핸들을 반환합니다([boundsHandlePositions] 는
-         * TOP_LEFT → … → BOTTOM_RIGHT → ROTATION, [cropHandlePositions] 는 CROP_TOP_LEFT →
-         * … → CROP_BOTTOM_RIGHT 순으로 그 순서가 tie-break 규칙이 됩니다).
+         * TOP_LEFT → … → BOTTOM_RIGHT → ROTATION, [cropModeHandlePositions] 는 CROP_TOP_LEFT →
+         * … → CROP_BOTTOM_RIGHT → ROTATION 순으로 그 순서가 tie-break 규칙이 됩니다).
          *
          * 호출자는 역변환(inverseTransformPoint)을 수행한 후의 좌표를 전달해야 합니다.
          * 즉, 이 함수는 원본 geometry 공간의 좌표를 기대합니다.
          *
          * @param x 검사할 X 좌표 (EMU, Long — 역변환 완료된 좌표)
          * @param y 검사할 Y 좌표 (EMU, Long — 역변환 완료된 좌표)
-         * @param handles 핸들 위치 맵 ([boundsHandlePositions] resize 핸들 / [cropHandlePositions]
-         *                crop 핸들 / 커스텀 핸들) — 호출자가 mode 에 따라 선택해 전달
+         * @param handles 핸들 위치 맵 ([boundsHandlePositions] resize 핸들 / [cropModeHandlePositions]
+         *                crop 핸들 + 회전 / 커스텀 핸들) — 호출자가 mode 에 따라 선택해 전달
          * @param radius 핸들 판정 반경 (EMU 길이, Int). 기본값을 두지 않는다 — 호출자가 화면
          *   상수(dp)를 표시 시점 배율로 보정한 EMU 값을 명시 주입해야 한다.
          * @return 해당 위치의 HandlePosition, 없으면 null

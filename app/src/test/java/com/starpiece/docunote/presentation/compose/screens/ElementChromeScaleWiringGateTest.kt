@@ -26,9 +26,9 @@ import java.io.File
  *
  * - **①** — `app/src/main` 전역에서 `scaleProvider = <식>` **바인딩** 코드 행(선언
  *   `scaleProvider: () -> Float` 는 우주 밖)이 정확히 [EXPECTED_SCALE_PROVIDER_BINDINGS] 행이고,
- *   전부 `EditorCanvas.kt` 안에서 [LIVE_SCALE_BINDING] 하나로 수렴한다 — 세 소비자
+ *   전부 `EditorContentLayers.kt`(편집 캔버스의 콘텐츠 레이어) 안에서 [LIVE_SCALE_BINDING] 하나로 수렴한다 — 세 소비자
  *   (`SelectionHandleLayer` 텍스트 핸들 · `ShapeLayer` · `ImageLayer`)가 같은 라이브 배율 SSoT
- *   (`transformState.scale`)를 공유한다는 뜻이다. 상수·리터럴 바인딩이 하나라도 생기면 RED.
+ *   (`transformState().scale` — 콘텐츠 레이어가 받는 변환 읽기 람다, 편집 캔버스가 뷰포트 중재기의 변환으로 결선)를 공유한다는 뜻이다. 상수·리터럴 바인딩이 하나라도 생기면 RED.
  * - **②** — `elementHandleChrome(`/`elementCropChrome(` **호출형** 코드 행(선언 `fun element…`
  *   제외)이 정확히 [EXPECTED_CHROME_CALL_SITES] 행이고 소유부 2파일(`ShapeLayer.kt` 1 ·
  *   `ImageLayer.kt` 2)에만 있으며, 어느 행도 배율 인자를 숫자 리터럴로 주지 않는다. 두 Layer 는
@@ -102,7 +102,7 @@ class ElementChromeScaleWiringGateTest {
     }
 
     @Test
-    fun `① scaleProvider 바인딩이 EditorCanvas 의 라이브 배율 하나로 수렴한다`() {
+    fun `① scaleProvider 바인딩이 편집 캔버스의 라이브 배율 하나로 수렴한다`() {
         val hits = mainFiles.flatMap { nonCommentLinesMatching(it, SCALE_PROVIDER_BINDING_REGEX) }
 
         assertWithMessage(
@@ -124,6 +124,18 @@ class ElementChromeScaleWiringGateTest {
                 " 되돌리면 핸들이 다시 zoom 비례로 확대된다\n" +
                 hits.joinToString("\n") { it.describe() }
         ).that(boundExpressions).containsExactly(LIVE_SCALE_BINDING)
+
+        // 두 번째 홉 — 콘텐츠 레이어의 변환 읽기 람다는 편집 캔버스가 뷰포트 중재기의 변환으로 결선한다.
+        val canvas = mainFiles.single { it.name == CANVAS_FILE }
+        val canvasText = canvas.readText(Charsets.UTF_8)
+        val layersCall = Regex("""EditorContentLayers\(([\s\S]*?)\n {8}\)""").find(canvasText)?.groupValues?.get(1)
+        assertWithMessage("$CANVAS_FILE 에서 EditorContentLayers( 호출 블록을 찾지 못했다(닫는 괄호 8칸)")
+            .that(layersCall).isNotNull()
+        assertWithMessage(
+            "$CANVAS_FILE 이 콘텐츠 레이어의 변환 읽기 람다를 라이브 변환(`transformState = { transformState }`)으로 넘기지 않는다"
+        ).that(layersCall).containsMatch("""(?m)^\s*transformState = \{ transformState \},$""")
+        assertWithMessage("$CANVAS_FILE 의 transformState 가 뷰포트 중재기 변환의 위임이 아니다")
+            .that(canvasText).contains("val transformState by arbiter::transformState")
     }
 
     @Test
@@ -198,7 +210,7 @@ class ElementChromeScaleWiringGateTest {
     fun `①②의 판별식이 위조 양성 샘플을 매치하고 음성 샘플은 미매치한다`() {
         assertThat(SCALE_PROVIDER_BINDING_REGEX.containsMatchIn("scaleProvider = { 1f },")).isTrue()
         assertThat(
-            SCALE_PROVIDER_BINDING_REGEX.find("    scaleProvider = { transformState.scale },")!!
+            SCALE_PROVIDER_BINDING_REGEX.find("    scaleProvider = { transformState().scale },")!!
                 .groupValues[1].trim()
         ).isEqualTo(LIVE_SCALE_BINDING)
         // 선언(파라미터 타입)은 바인딩이 아니다.
@@ -233,10 +245,13 @@ class ElementChromeScaleWiringGateTest {
         private const val MIN_SCANNED_MAIN_KT_FILES = 250
 
         /** 라이브 배율 SSoT 바인딩 — Viewport 변환 keystone 의 `TransformState.scale`. */
-        private const val LIVE_SCALE_BINDING = "{ transformState.scale }"
+        private const val LIVE_SCALE_BINDING = "{ transformState().scale }"
 
         /** scaleProvider 바인딩 소유 파일 — 세 소비자 Layer 가 전부 여기서 배선된다. */
-        private const val SCALE_PROVIDER_OWNER_FILE = "EditorCanvas.kt"
+        private const val SCALE_PROVIDER_OWNER_FILE = "EditorContentLayers.kt"
+
+        /** 콘텐츠 레이어의 변환 읽기 람다를 결선하는 편집 캔버스 파일. */
+        private const val CANVAS_FILE = "EditorCanvas.kt"
 
         /** SelectionHandleLayer 1 + ShapeLayer 1 + ImageLayer 1 = 3 (2026-09 실측). */
         private const val EXPECTED_SCALE_PROVIDER_BINDINGS = 3

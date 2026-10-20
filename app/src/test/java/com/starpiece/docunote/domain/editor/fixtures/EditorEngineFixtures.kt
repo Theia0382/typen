@@ -27,12 +27,9 @@ import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.document.model.ParagraphId as ParagraphIdAlias
-import com.starpiece.docunote.domain.layout.exception.MergeFailureException
 import com.starpiece.docunote.domain.layout.exception.PromotionFailureException
-import com.starpiece.docunote.domain.layout.exception.SplitFailureException
 import com.starpiece.docunote.domain.layout.model.CaretPosition
 import com.starpiece.docunote.domain.layout.model.CursorAffinity
-import com.starpiece.docunote.domain.layout.model.PageBoundaryMetric
 import com.starpiece.docunote.domain.layout.model.ParagraphLineLayout
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.PromotionResult
@@ -44,7 +41,9 @@ import com.starpiece.docunote.domain.layout.model.VisualLineNeighbor
 import com.starpiece.docunote.domain.layout.model.VisualLineBounds
 import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeType
-import com.starpiece.docunote.testImageMedia
+import com.starpiece.docunote.testMedia
+import com.starpiece.docunote.testStroke
+import com.starpiece.docunote.testImage
 
 /**
  * EditorEngineImpl 단위 테스트 표준 fixture (A — 별도 파일).
@@ -467,7 +466,7 @@ internal object EditorEngineFixtures {
     fun newStrokeOverlay(
         elementId: ElementId = ElementId.generate(),
         bounds: RectEMU = RectEMU(left = 100, top = 100, right = 200, bottom = 200)
-    ): StrokeElement = StrokeElement(
+    ): StrokeElement = testStroke(
         id = elementId,
         bounds = bounds,
         zOrder = 0,
@@ -513,11 +512,11 @@ internal object EditorEngineFixtures {
         elementId: ElementId = ElementId.generate(),
         bounds: RectEMU = RectEMU(left = 600, top = 100, right = 800, bottom = 400),
         referenceKey: String = "media/test-image.png"
-    ): ImageElement = ImageElement(
+    ): ImageElement = testImage(
         id = elementId,
         bounds = bounds,
         zOrder = 0,
-        media = testImageMedia(referenceKey),
+        media = testMedia(referenceKey),
         mimeType = "image/png"
     )
 
@@ -747,7 +746,6 @@ internal data class DocumentBuilderResult(
  *
  * - Auto-Creation / Auto-Disposal / Reflow 시뮬레이션 — [LayoutEngineV2Fixtures]
  * - 격상 시뮬레이션 — [com.starpiece.docunote.domain.layout.fixtures.PromotionFixtures]
- * - Split / Merge 시뮬레이션 — [com.starpiece.docunote.domain.layout.fixtures.SplitMergeFixtures]
  */
 internal class StubLayoutEngine : LayoutEngine {
 
@@ -811,22 +809,6 @@ internal class StubLayoutEngine : LayoutEngine {
     var layoutDocumentTransform: (Document) -> Document = { it }
 
     /**
-     * `split` 호출 기록 — 단위 테스트가 verify 시 사용 (§8.4
-     * SplitPageAtCursor 의 LayoutEngine 위임 검증 영역).
-     *
-     * 호출 시점의 5-tuple 인자를 [SplitCall] 로 보존 — AC4 (5 인자 정확성) 검증에 사용.
-     */
-    val splitCalls: MutableList<SplitCall> = mutableListOf()
-
-    /**
-     * `merge` 호출 기록 — 단위 테스트가 verify 시 사용 (§8.5
-     * MergeAdjacentPages 의 LayoutEngine 위임 검증 영역).
-     *
-     * 호출 시점의 3-tuple 인자를 [MergeCall] 로 보존 — AC1 (3 인자 정확성) 검증에 사용.
-     */
-    val mergeCalls: MutableList<MergeCall> = mutableListOf()
-
-    /**
      * `promote` 호출 시 [PromotionFailureException] throw 여부 — failure path 시뮬레이션.
      *
      * - false (default): happy path — EphemeralPage 를 PermanentPage 로 격상 + overlay 추가
@@ -856,54 +838,18 @@ internal class StubLayoutEngine : LayoutEngine {
     var stubSelectionBounds: List<SelectionFragment> = emptyList()
 
     /**
+     * 범위별 `resolveSelectionBounds` 응답 — non-null 이면 [stubSelectionBounds] 대신 `(startCharOffset, endCharOffset)` 로 이
+     * 함수의 값을 돌려준다. 글자마다 box 가 다른 hit 판정(수식 폭 절반 뒤 hit 등)을 검증할 때 쓴다.
+     */
+    var stubSelectionBoundsFor: ((startCharOffset: Int, endCharOffset: Int) -> List<SelectionFragment>)? = null
+
+    /**
      * `hitTestText` 의 시뮬레이션된 응답 — Editor 의 resolveCursorAtPoint 분기 검증용.
      *
      * - null (default): 빈 영역 클릭 시뮬레이션 (cursor 매핑 불가).
      * - non-null: 호출 시 항상 본 인스턴스를 반환 (paragraphId / charOffset 으로 Cursor 매핑).
      */
     var stubTextHitResult: TextHitResult? = null
-
-    /**
-     * `split` 호출 시 [SplitFailureException] throw 여부 — failure path 시뮬레이션
-     * ( 영역).
-     *
-     * - false (default): happy path — [splitDocumentResult] 가 설정되어 있으면 그 Document
-     *   를 반환, 미설정이면 단순 simulation 결과 (anchor paragraph split + 새 PermanentPage
-     *   삽입) 반환.
-     * - true: split atomic transaction 위반 시뮬레이션 — [SplitFailureException] throw.
-     */
-    var shouldFailSplit: Boolean = false
-
-    /**
-     * `split` 의 시뮬레이션된 응답 — 사용자 정의 결과 Document ( 영역).
-     *
-     * - null (default): 단순 simulation (anchor 의 paragraph split + 새 PermanentPage 삽입,
-     *   anchor 의 자식 EphemeralPage 들과 overlays 는 anchor 에 그대로 보존, 새 P' 의
-     *   ephemeralPageIds / overlays 는 emptyList).
-     * - non-null: 호출 시 본 Document 인스턴스를 그대로 반환.
-     */
-    var splitDocumentResult: Document? = null
-
-    /**
-     * `merge` 호출 시 [MergeFailureException] throw 여부 — failure path 시뮬레이션
-     * ( 영역).
-     *
-     * - false (default): happy path — [mergeDocumentResult] 가 설정되어 있으면 그 Document
-     *   를 반환, 미설정이면 단순 simulation 결과 (anchor 의 flow.paragraphs ++
-     *   merged.flow.paragraphs 결합 + ephemeralPageIds / overlays 결합 + merged 인스턴스
-     *   제거) 반환.
-     * - true: merge atomic transaction 위반 시뮬레이션 — [MergeFailureException] throw.
-     */
-    var shouldFailMerge: Boolean = false
-
-    /**
-     * `merge` 의 시뮬레이션된 응답 — 사용자 정의 결과 Document ( 영역).
-     *
-     * - null (default): 단순 simulation (anchor 의 flow.paragraphs ++ merged.flow.paragraphs
-     *   + ephemeralPageIds 결합 + overlays 결합 + merged 인스턴스 제거).
-     * - non-null: 호출 시 본 Document 인스턴스를 그대로 반환.
-     */
-    var mergeDocumentResult: Document? = null
 
     /**
      * `applyTextFlowChange` 한 번의 호출 정보.
@@ -987,36 +933,6 @@ internal class StubLayoutEngine : LayoutEngine {
         val pointPageLocal: PointEMU
     )
 
-    /**
-     * `split` 한 번의 호출 정보 — 영역 (LayoutEngine.split 5-tuple 인자 검증).
-     *
-     * @property document 호출 시점의 document 인자 (paragraph 정렬 후 정합 검증용).
-     * @property permanentPageId 호출 시점의 permanentPageId 인자 (anchor PermanentPage).
-     * @property splitParaIndex 호출 시점의 splitParaIndex 인자 (분할 시작 paragraph index).
-     * @property splitOriginPageId 호출 시점의 splitOriginPageId 인자 (cursor 의 원본 PageId).
-     * @property cursorCharOffset 호출 시점의 cursorCharOffset 인자.
-     */
-    data class SplitCall(
-        val document: Document,
-        val permanentPageId: PageId,
-        val splitParaIndex: Int,
-        val splitOriginPageId: PageId,
-        val cursorCharOffset: Int
-    )
-
-    /**
-     * `merge` 한 번의 호출 정보 — 영역 (LayoutEngine.merge 3-tuple 인자 검증).
-     *
-     * @property document 호출 시점의 document 인자.
-     * @property anchorPermanentPageId 호출 시점의 anchorPermanentPageId 인자 (결합 anchor).
-     * @property mergedPermanentPageId 호출 시점의 mergedPermanentPageId 인자 (결합 대상 — 흡수 후 제거).
-     */
-    data class MergeCall(
-        val document: Document,
-        val anchorPermanentPageId: PageId,
-        val mergedPermanentPageId: PageId
-    )
-
     override fun layoutDocument(document: Document): Document {
         layoutDocumentCalls.add(document)
         return layoutDocumentTransform(document)
@@ -1051,7 +967,7 @@ internal class StubLayoutEngine : LayoutEngine {
         // Editor 가 cache 무효화를 직접 호출하지는 않으나, no-op 으로 안전 통과.
     }
 
-    // ==================== 본 Stage 외 — Editor 가 호출하지 않음 (호출 시 즉시 fail) ====================
+    // ==================== 시험 대상 밖 — Editor 가 호출하지 않음 (호출 시 즉시 fail) ====================
 
     /**
      * `promote` 시뮬레이션 — 영역 (AC2 검증).
@@ -1138,199 +1054,6 @@ internal class StubLayoutEngine : LayoutEngine {
     }
 
     /**
-     * 영역 — `split` 시뮬레이션.
-     *
-     * # 동작
-     *
-     * 1. 호출 정보를 [splitCalls] 에 기록 (spy 카운트 / 인자 검증용).
-     * 2. [shouldFailSplit] 이 true 면 [SplitFailureException] throw 시뮬레이션.
-     * 3. [splitDocumentResult] 가 non-null 이면 그 Document 를 그대로 반환.
-     * 4. happy path (default): 단순 simulation — anchor [PermanentPage] 의 `flow.paragraphs`
-     *    `[0, splitParaIndex)` 를 anchor 에 잔존시키고, `[splitParaIndex, end)` 를 새
-     *    [PermanentPage] (PageId.generate, anchor.pageSettings 사본) 의 `flow.paragraphs` 로
-     *    이동. anchor 의 [PermanentPage.ephemeralPageIds] 와 [PermanentPage.overlays] 는
-     *    anchor 에 그대로 보존, 새 P' 의 ephemeralPageIds / overlays 는 emptyList. 새 P'
-     *    는 anchor 의 자식 EphemeralPage chain 직후 위치 (`anchorIndex + 1 +
-     *    anchor.ephemeralPageIds.size`) 에 삽입.
-     *
-     * # 단순화 정책
-     *
-     * 본 stub 은 분할 결과의 *형태* 만 시뮬레이션 (paragraph 분배 + 새 PermanentPage 삽입)
-     * 하며, overlay 분배 / 자식 Ephemeral 분배 / cascading reflow 는 시뮬레이션하지
-     * 않습니다 (Editor 단위 테스트 영역의 책임이 아님 — 의 LayoutEngine
-     * 통합 테스트 영역).
-     */
-    override fun split(
-        document: Document,
-        permanentPageId: PageId,
-        splitParaIndex: Int,
-        splitOriginPageId: PageId,
-        cursorCharOffset: Int
-    ): Document {
-        splitCalls.add(
-            SplitCall(
-                document = document,
-                permanentPageId = permanentPageId,
-                splitParaIndex = splitParaIndex,
-                splitOriginPageId = splitOriginPageId,
-                cursorCharOffset = cursorCharOffset
-            )
-        )
-
-        if (shouldFailSplit) {
-            throw SplitFailureException(
-                message = "StubLayoutEngine.split — simulated failure (shouldFailSplit=true)"
-            )
-        }
-
-        // 사용자 정의 결과 우선.
-        splitDocumentResult?.let { return it }
-
-        // 기본 simulation — anchor paragraph 분배 + 새 PermanentPage 삽입.
-        val anchorIndex = document.pages.indexOfFirst { it.id == permanentPageId }
-        require(anchorIndex >= 0) {
-            "StubLayoutEngine.split: anchor PermanentPage ${permanentPageId.raw} not found"
-        }
-        val anchorPage = document.pages[anchorIndex]
-        require(anchorPage is PermanentPage) {
-            "StubLayoutEngine.split: ${permanentPageId.raw} must be PermanentPage " +
-                "(actual: ${anchorPage.javaClass.simpleName})"
-        }
-        require(splitParaIndex in 1 until anchorPage.flow.paragraphs.size) {
-            "StubLayoutEngine.split: splitParaIndex $splitParaIndex out of range " +
-                "[1, ${anchorPage.flow.paragraphs.size}) for anchor ${permanentPageId.raw}"
-        }
-
-        val anchorParagraphsRetained = anchorPage.flow.paragraphs.subList(0, splitParaIndex)
-        val anchorParagraphsMoved = anchorPage.flow.paragraphs.subList(
-            splitParaIndex, anchorPage.flow.paragraphs.size
-        )
-
-        val updatedAnchor = PermanentPage(
-            id = anchorPage.id,
-            pageSettings = anchorPage.pageSettings,
-            overlays = anchorPage.overlays,
-            flow = TextFlow(paragraphs = anchorParagraphsRetained.toList()),
-            ephemeralPageIds = anchorPage.ephemeralPageIds
-        )
-        val newPermanentPage = PermanentPage(
-            id = PageId.generate(),
-            pageSettings = anchorPage.pageSettings,
-            overlays = emptyList(),
-            flow = TextFlow(paragraphs = anchorParagraphsMoved.toList()),
-            ephemeralPageIds = emptyList()
-        )
-
-        // 삽입 위치 — anchor 의 자식 EphemeralPage chain 직후 (I-D4 정합).
-        val insertIndex = anchorIndex + 1 + anchorPage.ephemeralPageIds.size
-        val updatedPages = document.pages.toMutableList().apply {
-            // anchor 인스턴스 교체.
-            set(anchorIndex, updatedAnchor)
-            // 새 PermanentPage 삽입.
-            add(insertIndex, newPermanentPage)
-        }
-        return Document(
-            id = document.id,
-            pages = updatedPages.toList(),
-            metadata = document.metadata
-        )
-    }
-
-    /**
-     * 영역 — `merge` 시뮬레이션.
-     *
-     * # 동작
-     *
-     * 1. 호출 정보를 [mergeCalls] 에 기록 (spy 카운트 / 인자 검증용).
-     * 2. [shouldFailMerge] 이 true 면 [MergeFailureException] throw 시뮬레이션.
-     * 3. [mergeDocumentResult] 가 non-null 이면 그 Document 를 그대로 반환.
-     * 4. happy path (default): 단순 simulation —
-     *    - anchor [PermanentPage] 의 `flow.paragraphs` 에 merged [PermanentPage] 의
-     *      `flow.paragraphs` 를 append.
-     *    - anchor 의 [PermanentPage.ephemeralPageIds] 에 merged 의 ephemeralPageIds 를 append.
-     *    - anchor 의 [PermanentPage.overlays] 에 merged 의 overlays 를 append.
-     *    - merged PermanentPage 인스턴스를 Document.pages 에서 제거 (merged 자체 + merged 의
-     *      자식 EphemeralPage 들도 함께 제거).
-     *    - anchor 의 pageSettings 보존 (I-FP3).
-     *
-     * # 단순화 정책
-     *
-     * 본 stub 은 결합 결과의 *형태* 만 시뮬레이션 (paragraphs / ephemeralPageIds / overlays
-     * 결합 + merged 제거) 하며, paragraph Y 좌표 평행 이동 / cascading reflow 등은 시뮬레이션
-     * 하지 않습니다 (Editor 단위 테스트 영역의 책임이 아님 — 의 LayoutEngine
-     * 통합 테스트 영역).
-     */
-    override fun merge(
-        document: Document,
-        anchorPermanentPageId: PageId,
-        mergedPermanentPageId: PageId
-    ): Document {
-        mergeCalls.add(
-            MergeCall(
-                document = document,
-                anchorPermanentPageId = anchorPermanentPageId,
-                mergedPermanentPageId = mergedPermanentPageId
-            )
-        )
-
-        if (shouldFailMerge) {
-            throw MergeFailureException(
-                message = "StubLayoutEngine.merge — simulated failure (shouldFailMerge=true)"
-            )
-        }
-
-        // 사용자 정의 결과 우선.
-        mergeDocumentResult?.let { return it }
-
-        // 기본 simulation — anchor 의 flow.paragraphs / ephemeralPageIds / overlays 에 merged 의
-        // 동일 항목 append + merged 인스턴스 + merged 의 자식 EphemeralPage 제거.
-        val anchorPage = document.pages.firstOrNull { it.id == anchorPermanentPageId }
-        require(anchorPage is PermanentPage) {
-            "StubLayoutEngine.merge: anchor ${anchorPermanentPageId.raw} must be PermanentPage " +
-                "(actual: ${anchorPage?.javaClass?.simpleName})"
-        }
-        val mergedPage = document.pages.firstOrNull { it.id == mergedPermanentPageId }
-        require(mergedPage is PermanentPage) {
-            "StubLayoutEngine.merge: merged ${mergedPermanentPageId.raw} must be PermanentPage " +
-                "(actual: ${mergedPage?.javaClass?.simpleName})"
-        }
-
-        val combinedParagraphs = anchorPage.flow.paragraphs + mergedPage.flow.paragraphs
-        val combinedEphemeralPageIds = anchorPage.ephemeralPageIds + mergedPage.ephemeralPageIds
-        val combinedOverlays = anchorPage.overlays + mergedPage.overlays
-        val updatedAnchor = PermanentPage(
-            id = anchorPage.id,
-            pageSettings = anchorPage.pageSettings,
-            overlays = combinedOverlays,
-            flow = TextFlow(paragraphs = combinedParagraphs),
-            ephemeralPageIds = combinedEphemeralPageIds
-        )
-
-        // merged 자체 + merged 의 자식 EphemeralPage 들 제거.
-        val mergedChildEphemeralIds = mergedPage.ephemeralPageIds.toSet()
-        val updatedPages = document.pages.mapNotNull { page ->
-            when {
-                page.id == anchorPage.id -> updatedAnchor
-                page.id == mergedPage.id -> null
-                page.id in mergedChildEphemeralIds -> null
-                else -> page
-            }
-        }
-        return Document(
-            id = document.id,
-            pages = updatedPages,
-            metadata = document.metadata
-        )
-    }
-
-    override fun queryCursorPageLocalPosition(
-        document: Document,
-        pageId: PageId,
-        paragraphId: ParagraphIdAlias,
-        charOffset: Int
-    ): PointEMU? = null
-
-    /**
      * 영역 — 호출 인자 기록 + [stubCaretPosition] 반환.
      *
      * # 단순화 정책
@@ -1377,7 +1100,7 @@ internal class StubLayoutEngine : LayoutEngine {
                 endCharOffset = endCharOffset
             )
         )
-        return stubSelectionBounds
+        return stubSelectionBoundsFor?.invoke(startCharOffset, endCharOffset) ?: stubSelectionBounds
     }
 
     /**
@@ -1386,7 +1109,7 @@ internal class StubLayoutEngine : LayoutEngine {
      * # 단순화 정책
      *
      * 본 stub 은 실 hit test 알고리즘을 수행하지 않습니다. 단위 테스트가 [stubTextHitResult] 를
-     * 사전 설정한 후 [com.starpiece.docunote.domain.editor.EditorEngine.resolveCursorAtPoint] 의
+     * 사전 설정한 후 좌표 커서 이동(`CursorNavigation.resolveCursorAtPoint`) 의
      * 결과 (Cursor 매핑 또는 null) 를 검증합니다.
      */
     override fun hitTestText(
@@ -1486,13 +1209,13 @@ internal class RecordingLogger : Logger {
 
     override fun verbose(tag: String, message: String) {}
 
-    override fun debug(tag: String, message: String) {
+    override fun debug(tag: String, message: String, throwable: Throwable?) {
         debugs += DebugCall(tag, message)
     }
 
     override fun info(tag: String, message: String) {}
 
-    override fun warning(tag: String, message: String) {
+    override fun warning(tag: String, message: String, throwable: Throwable?) {
         warnings += WarningCall(tag, message)
     }
 

@@ -25,12 +25,11 @@ import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.LayoutEngineImpl
 import com.starpiece.docunote.domain.layout.PageFlowAxis
-import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
 import com.starpiece.docunote.domain.layout.model.RectEMU
-import com.starpiece.docunote.presentation.compose.screens.EditorCanvas
+import com.starpiece.docunote.presentation.compose.screens.TestEditorCanvas
 import com.starpiece.docunote.presentation.compose.screens.EditorCanvasTestTags
 import com.starpiece.docunote.presentation.compose.screens.layers.CursorLayerTestTags
 import com.starpiece.docunote.presentation.input.InputMode
@@ -42,6 +41,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.starpiece.docunote.testCreateStroke
 
 /**
  * DOCUNOTE-252 커서 추종 스크롤 — [EditorCanvas] 직접 호스팅 guard-first 가드(D1~D6). 추종 결선이
@@ -52,9 +52,7 @@ import org.robolectric.annotation.Config
  * Koin·[PageNavigationGuardHarness] 를 경유하지 않는다. `layoutEngine` 은 실 [LayoutEngineImpl]
  * (측정은 [MockTextMeasurement]/[MockSingleLineBreaker] — 모든 paragraph 를 정확히 1 줄로
  * 취급해 line-wrap 변수를 소거한다). `cursor` 는 [androidx.compose.runtime.MutableState] 로 두어
- * 커서 변화를 프레임 단위로 구동한다. `editorViewModel = null` 이라 [EditorInputLayer] 는
- * 호스팅되지 않는다(3-파라미터 `handwritingViewModel`/`cursor`/`editorViewModel` 동시 non-null 인
- * `EditorInputLayer` 진입 게이트) — 이 클래스는 gesture 를 전혀 쓰지 않고 state 대입으로만
+ * 커서 변화를 프레임 단위로 구동한다. 이 클래스는 gesture 를 전혀 쓰지 않고 state 대입으로만
  * 구동한다. [PageNavigationGuardHarness.hostEditor] 를 경유하지 않으므로 그 헬퍼가 여는
  * density=1.0 전제도 이 클래스는 스스로 봉인한다 — 각 leg 가 `setContent` 직후
  * [PageNavigationGuardHarness.assertDensityIsOne] 을 호출한다.
@@ -158,26 +156,16 @@ class CaretFollowLatchGuardTest : BaseTest() {
         var cursorState by mutableStateOf<Cursor?>(Cursor(paragraphId = page0.flow.paragraphs.first().id, charOffset = 0))
         var boxHeightPx by mutableStateOf(1000f)
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
-        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
-
         composeTestRule.setContent {
             Box(Modifier.requiredSize(width = 500.dp, height = boxHeightPx.dp)) {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = document,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = NoOpRenderingPipeline(),
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    positionCalculator = positionCalculator,
-                    handwritingViewModel = null,
                     cursor = cursorState,
-                    editorViewModel = null,
                     layoutEngine = layoutEngine,
-                    shapeViewModel = null,
-                    imageViewModel = null,
-                    elementControllers = null,
-                    shapeRenderer = null,
-                    imageRenderer = null
                 )
             }
         }
@@ -223,26 +211,16 @@ class CaretFollowLatchGuardTest : BaseTest() {
         var cursorState by mutableStateOf<Cursor?>(Cursor(paragraphId = page0.flow.paragraphs.first().id, charOffset = 0))
         var boxHeightPx by mutableStateOf(1200f)
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
-        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
-
         composeTestRule.setContent {
             Box(Modifier.requiredSize(width = 500.dp, height = boxHeightPx.dp)) {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = document,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = NoOpRenderingPipeline(),
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    positionCalculator = positionCalculator,
-                    handwritingViewModel = null,
                     cursor = cursorState,
-                    editorViewModel = null,
                     layoutEngine = layoutEngine,
-                    shapeViewModel = null,
-                    imageViewModel = null,
-                    elementControllers = null,
-                    shapeRenderer = null,
-                    imageRenderer = null
                 )
             }
         }
@@ -286,10 +264,10 @@ class CaretFollowLatchGuardTest : BaseTest() {
     }
 
     // ============================================================
-    // D7 — IME 축 vs 분할화면 축 분리 (D12=B). 두 leg 은 동일 기하 축소(Box 1200→930)를 재는
+    // D7 — IME 축 vs 분할화면 축 분리. 두 leg 은 동일 기하 축소(Box 1200→930)를 재는
     //   대조쌍이다 — imeShrinkPx 만 다르다. a 는 축소가 IME 원천(basis 불변 → 초기 center
     //   재적용 억제)이고, b 는 분할화면 원천(basis 도 함께 줄어 재-fit 이 살아 있어야 한다) 이다.
-    //   R35 프레임 스큐는 이 leg(D7-a) 의 판별 범위 밖(실기기 M9″ 전용) — 이 테스트는 basis 값을
+    //   프레임 스큐는 이 leg(D7-a) 의 판별 범위 밖(실기기 전용) — 이 테스트는 basis 값을
     //   직접 주입해 정적으로 검증하므로 애니메이션 프레임 간 스큐를 재현하지 않는다.
     // ============================================================
 
@@ -305,26 +283,16 @@ class CaretFollowLatchGuardTest : BaseTest() {
         //   재현하려면 마운트는 IME 없는 상태(0)여야 한다. 이후 리사이즈와 함께 270 으로 올린다.
         var imeShrinkPxState by mutableStateOf(0)
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
-        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
-
         composeTestRule.setContent {
             Box(Modifier.requiredSize(width = 500.dp, height = boxHeightPx.dp)) {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = document,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = NoOpRenderingPipeline(),
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    positionCalculator = positionCalculator,
-                    handwritingViewModel = null,
                     cursor = cursorState,
-                    editorViewModel = null,
                     layoutEngine = layoutEngine,
-                    shapeViewModel = null,
-                    imageViewModel = null,
-                    elementControllers = null,
-                    shapeRenderer = null,
-                    imageRenderer = null,
                     imeShrinkPx = { imeShrinkPxState }
                 )
             }
@@ -357,26 +325,16 @@ class CaretFollowLatchGuardTest : BaseTest() {
         val cursorState = Cursor(paragraphId = page0.flow.paragraphs.first().id, charOffset = 0)
         var boxHeightPx by mutableStateOf(1200f)
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
-        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
-
         composeTestRule.setContent {
             Box(Modifier.requiredSize(width = 500.dp, height = boxHeightPx.dp)) {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = document,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = NoOpRenderingPipeline(),
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    positionCalculator = positionCalculator,
-                    handwritingViewModel = null,
                     cursor = cursorState,
-                    editorViewModel = null,
                     layoutEngine = layoutEngine,
-                    shapeViewModel = null,
-                    imageViewModel = null,
-                    elementControllers = null,
-                    shapeRenderer = null,
-                    imageRenderer = null,
                     // 분할화면 원천 — 캔버스가 IME 증분을 받지 않는다(기본값과 동치, 대조 목적상 명시).
                     imeShrinkPx = { 0 }
                 )
@@ -402,11 +360,11 @@ class CaretFollowLatchGuardTest : BaseTest() {
     }
 
     // ============================================================
-    // D3 — D5=A 모드 게이트
+    // D3 — 모드 게이트(모드 전환은 비발화, TextInput 에서만 추종)
     // ============================================================
 
     @Test
-    fun `D3 D5=A 모드 게이트 — 모드 전환은 비발화, TextInput 복귀 후 키 변화는 추종한다`() {
+    fun `D3 모드 게이트 — 모드 전환은 비발화, TextInput 복귀 후 키 변화는 추종한다`() {
         val layoutEngine = newLayoutEngine()
         val document = layoutEngine.layoutDocument(PageNavigationGuardHarness.buildStaticDocument(3))
         val page0 = document.pages[0] as PermanentPage
@@ -416,26 +374,16 @@ class CaretFollowLatchGuardTest : BaseTest() {
         var cursorState by mutableStateOf<Cursor?>(Cursor(paragraphId = page0.flow.paragraphs.first().id, charOffset = 0))
         var inputModeState by mutableStateOf<InputMode>(InputMode.ShapeDrawing)
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
-        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
-
         composeTestRule.setContent {
             Box(Modifier.requiredSize(width = 500.dp, height = 1000.dp)) {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = document,
                     inputMode = inputModeState,
                     renderingPipeline = NoOpRenderingPipeline(),
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    positionCalculator = positionCalculator,
-                    handwritingViewModel = null,
                     cursor = cursorState,
-                    editorViewModel = null,
                     layoutEngine = layoutEngine,
-                    shapeViewModel = null,
-                    imageViewModel = null,
-                    elementControllers = null,
-                    shapeRenderer = null,
-                    imageRenderer = null
                 )
             }
         }
@@ -485,7 +433,7 @@ class CaretFollowLatchGuardTest : BaseTest() {
     }
 
     // ============================================================
-    // D4 — 점프 후 첫 입력 (AC3-b)
+    // D4 — 점프 후 첫 입력
     // ============================================================
 
     @Test
@@ -502,26 +450,16 @@ class CaretFollowLatchGuardTest : BaseTest() {
         var cursorState by mutableStateOf<Cursor?>(Cursor(paragraphId = page2.flow.paragraphs.first().id, charOffset = 0))
         var pageJumpRequestState by mutableStateOf<PageId?>(null)
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
-        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
-
         composeTestRule.setContent {
             Box(Modifier.requiredSize(width = 500.dp, height = 1000.dp)) {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = document,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = NoOpRenderingPipeline(),
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    positionCalculator = positionCalculator,
-                    handwritingViewModel = null,
                     cursor = cursorState,
-                    editorViewModel = null,
                     layoutEngine = layoutEngine,
-                    shapeViewModel = null,
-                    imageViewModel = null,
-                    elementControllers = null,
-                    shapeRenderer = null,
-                    imageRenderer = null,
                     pageJumpRequest = pageJumpRequestState,
                     onPageJumpHandled = { pageJumpRequestState = null }
                 )
@@ -564,7 +502,7 @@ class CaretFollowLatchGuardTest : BaseTest() {
     }
 
     // ============================================================
-    // D5 — 마운트 arming (AC3-e)
+    // D5 — 마운트 arming
     // ============================================================
 
     @Test
@@ -576,26 +514,16 @@ class CaretFollowLatchGuardTest : BaseTest() {
 
         var cursorState by mutableStateOf<Cursor?>(page2Cursor)
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
-        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
-
         composeTestRule.setContent {
             Box(Modifier.requiredSize(width = 500.dp, height = 1000.dp)) {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = document,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = NoOpRenderingPipeline(),
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    positionCalculator = positionCalculator,
-                    handwritingViewModel = null,
                     cursor = cursorState,
-                    editorViewModel = null,
                     layoutEngine = layoutEngine,
-                    shapeViewModel = null,
-                    imageViewModel = null,
-                    elementControllers = null,
-                    shapeRenderer = null,
-                    imageRenderer = null
                 )
             }
         }
@@ -634,11 +562,11 @@ class CaretFollowLatchGuardTest : BaseTest() {
     }
 
     // ============================================================
-    // D6 — R15 비-TextInput 무해
+    // D6 — 비-TextInput 모드 무해
     // ============================================================
 
     @Test
-    fun `D6 R15 비-TextInput 무해 — overlay 추가에 크래시 0 · rootY 불변 · caret 노드 부재`() {
+    fun `D6 비-TextInput 모드 무해 — overlay 추가에 크래시 0 · rootY 불변 · caret 노드 부재`() {
         val layoutEngine = newLayoutEngine()
         val document = layoutEngine.layoutDocument(PageNavigationGuardHarness.buildStaticDocument(3))
         val page2 = document.pages[2] as PermanentPage
@@ -646,26 +574,16 @@ class CaretFollowLatchGuardTest : BaseTest() {
 
         var documentState by mutableStateOf(document)
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
-        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
-
         composeTestRule.setContent {
             Box(Modifier.requiredSize(width = 500.dp, height = 1000.dp)) {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = documentState,
                     inputMode = InputMode.ShapeDrawing,
                     renderingPipeline = NoOpRenderingPipeline(),
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    positionCalculator = positionCalculator,
-                    handwritingViewModel = null,
                     cursor = cursor,
-                    editorViewModel = null,
                     layoutEngine = layoutEngine,
-                    shapeViewModel = null,
-                    imageViewModel = null,
-                    elementControllers = null,
-                    shapeRenderer = null,
-                    imageRenderer = null
                 )
             }
         }
@@ -677,7 +595,7 @@ class CaretFollowLatchGuardTest : BaseTest() {
             composeTestRule.onAllNodesWithTag(CursorLayerTestTags.CARET_CANVAS).fetchSemanticsNodes()
         ).isEmpty()
 
-        val overlayStroke = StrokeElement.create(
+        val overlayStroke = testCreateStroke(
             points = listOf(
                 StrokePoint(x = 0L, y = 0L, pressure = 0.5f),
                 StrokePoint(x = 5_000L, y = 5_000L, pressure = 0.5f)

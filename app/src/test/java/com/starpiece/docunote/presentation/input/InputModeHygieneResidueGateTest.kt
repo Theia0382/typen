@@ -137,7 +137,7 @@ class InputModeHygieneResidueGateTest {
         assertThat(STALE_UI_PACKAGE_REGEX.containsMatchIn(" * @see com.starpiece.docunote.ui.editor.EditorScreen")).isTrue()
         assertThat(
             STALE_UI_PACKAGE_REGEX.containsMatchIn(
-                " * @see com.starpiece.docunote.presentation.compose.editor.EditorScreen"
+                " * @see com.starpiece.docunote.presentation.compose.screens.editor.EditorScreen"
             )
         ).isFalse()
 

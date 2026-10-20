@@ -5,7 +5,6 @@ import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.data.file.LocalFileManager
 import com.starpiece.docunote.data.library.LocalLibraryRepository
 import com.starpiece.docunote.data.library.index.LibraryIndexStore
-import com.starpiece.docunote.data.library.thumbnail.ThumbnailCache
 import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentId
@@ -43,6 +42,10 @@ import org.mockito.kotlin.mock
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import com.starpiece.docunote.generate
+import com.starpiece.docunote.saveDocument
+import com.starpiece.docunote.TestImageLodEncoder
+import com.starpiece.docunote.domain.document.body.BodyLookup
 
 /**
  * 자동 저장 본문 영속화 경로의 직렬화/flush 시간 측정 벤치.
@@ -63,14 +66,14 @@ import java.io.File
  * 통과시킬 수 있으므로 budget/ANR 가드는 max 기준이 타당하다. JUnit `assertTrue` 는 `-ea` 플래그와
  * 무관하게 무조건 평가되므로, 예산 위반 시 fail-loud 가 실제로 동작한다.
  *
- * # 한계 — fsync(D7=B) 비용은 이 벤치가 재지 못한다
+ * # 한계 — fsync 비용은 이 벤치가 재지 못한다
  *
  * `LocalFileManager.writeAtomic` 이 rename 전 `os.fd.sync()` 로 tmp 파일 내용을 디스크에
- * 내구성 확정하는데(D7=B), 여기서 사용하는 Robolectric 환경의 `filesDir`/`cacheDir` 는
+ * 내구성 확정하는데, 여기서 사용하는 Robolectric 환경의 `filesDir`/`cacheDir` 는
  * (에뮬레이터·실기기와 달리) 임시 파일시스템 위에 있어 물리 디스크로의 flush 비용을 재현하지
  * 않는다 — 즉 이 벤치의 GREEN 은 fsync 를 포함한 저장 예산(<1.5초 / ANR 5초) 충족의 근거가
- * **아니다**(false-green — Planning §3 R1/R9). 회귀 감지 하한(직렬화 로직 자체의 성능 퇴화)으로는
- * 계속 유효하므로 존치하며, fsync 를 포함한 실측 예산 판정은 실기기 검증(Planning §4.2 M7)이
+ * **아니다**(false-green). 회귀 감지 하한(직렬화 로직 자체의 성능 퇴화)으로는
+ * 계속 유효하므로 존치하며, fsync 를 포함한 실측 예산 판정은 실기기 검증이
  * 1차 근거다.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -125,7 +128,7 @@ class SaveDocumentSerializationBenchmark : BaseTest() {
     private fun newDocumentRepository(): Pair<LocalDocumentRepository, File> {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val fileManager = LocalFileManager(context)
-        val repo = LocalDocumentRepository(fileManager, DnoteDocumentSerializer())
+        val repo = LocalDocumentRepository(fileManager, DnoteDocumentSerializer(TestImageLodEncoder))
         val target = File(context.filesDir, "library/bench-${System.nanoTime()}.dnote")
         target.parentFile?.mkdirs()
         return repo to target
@@ -140,7 +143,7 @@ class SaveDocumentSerializationBenchmark : BaseTest() {
     private fun newLibraryRepository(): Triple<LocalLibraryRepository, String, CoroutineScope> {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val fileManager = LocalFileManager(context)
-        val documentRepository = LocalDocumentRepository(fileManager, DnoteDocumentSerializer())
+        val documentRepository = LocalDocumentRepository(fileManager, DnoteDocumentSerializer(TestImageLodEncoder))
 
         val itemId = java.util.UUID.randomUUID().toString()
         val fileName = fileManager.generateLibraryFileName(itemId)
@@ -179,7 +182,7 @@ class SaveDocumentSerializationBenchmark : BaseTest() {
 
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val thumbnailGenerator = object : ThumbnailGenerator {
-            override suspend fun generate(document: Document, outputFile: File): Boolean = false
+            override suspend fun generate(document: Document, bodies: BodyLookup, outputFile: File): Boolean = false
         }
         val repo = LocalLibraryRepository(
             fileManager = fileManager,
@@ -187,7 +190,6 @@ class SaveDocumentSerializationBenchmark : BaseTest() {
             indexStore = indexStore,
             applicationScope = scope,
             thumbnailGenerator = thumbnailGenerator,
-            thumbnailCache = ThumbnailCache(),
             cacheDir = context.cacheDir,
             defaultFileNameGenerator = DefaultFileNameGeneratorImpl(),
             pdfExporter = mock<PdfExporter>(),

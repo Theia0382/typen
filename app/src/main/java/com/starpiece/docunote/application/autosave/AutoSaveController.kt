@@ -2,6 +2,8 @@ package com.starpiece.docunote.application.autosave
 
 import com.starpiece.docunote.domain.common.logging.Logger
 import com.starpiece.docunote.domain.common.logging.NoOpLogger
+import com.starpiece.docunote.domain.document.body.BodyStore
+import com.starpiece.docunote.domain.document.body.MemoryBodyStore
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.library.model.LibraryItem
 import com.starpiece.docunote.domain.library.model.SaveFailureReason
@@ -142,6 +144,9 @@ import java.io.OutputStream
  * @property itemId 저장 대상 [LibraryItem.id]
  * @property documentVersion Document 인스턴스 변경 counter (읽기 전용 구독)
  * @property currentDocument 저장 시점의 최신 [Document] 스냅샷을 얻는 콜백
+ * @property bodyStore 지금 설치된 편집 세션 본문 저장소를 돌려주는 제공자 — 문서 값 보유자가 주며 부르는 순간 설치된 저장소를
+ *   본다. 저장 시도마다 그 보유를 하나 더 얻어([BodyStore.share]) 저장 · 복구 기록에 넘기고 시도가 끝나면 닫는다. 이미 닫힌
+ *   저장소면 그 시도는 저장 없이 끝난다
  * @property libraryRepository 본문 영속화 대상
  * @property saveFailureStore 저장 실패 사실의 영속 기록 포트
  * @property recoverySnapshotStore 저장 실패 시점 편집 스냅샷의 격리 보존 포트
@@ -153,6 +158,7 @@ class AutoSaveController(
     private val itemId: String,
     private val documentVersion: StateFlow<Long>,
     private val currentDocument: () -> Document,
+    private val bodyStore: () -> BodyStore,
     private val libraryRepository: LibraryRepository,
     private val saveFailureStore: SaveFailureStore,
     private val recoverySnapshotStore: RecoverySnapshotStore,
@@ -178,6 +184,9 @@ class AutoSaveController(
         private const val LOCK_OUTCOME_FAILED = "FAILED"
         private const val LOCK_OUTCOME_CANCELLED = "CANCELLED"
 
+        /** [noOp] 의 본문 저장소 — 저장이 일어나지 않으므로 비어 있다. */
+        private val NO_OP_BODIES: () -> BodyStore = MemoryBodyStore().let { store -> { store } }
+
         /**
          * 저장 재료가 없을 때([com.starpiece.docunote.application.autosave.AutoSaveDeps] 가
          * `null`) 사용하는 no-op controller.
@@ -193,6 +202,7 @@ class AutoSaveController(
             itemId = "",
             documentVersion = MutableStateFlow(0L).asStateFlow(),
             currentDocument = { Document.createEmpty() },
+            bodyStore = NO_OP_BODIES,
             libraryRepository = UnreachableLibraryRepository,
             saveFailureStore = NoOpSaveFailureStore,
             recoverySnapshotStore = NoOpRecoverySnapshotStore,
@@ -293,9 +303,29 @@ class AutoSaveController(
      * 를 갖지 않으므로 감싸지 않으면 rethrow 된 [kotlinx.coroutines.CancellationException] 외의
      * 예외가 scope 밖으로 탈출한다. [lastFailedVersion] 재진입 경계를 우회한다 — 명시
      * 호출은 마지막 기회(dispose 시점 또는 사용자 개시)이므로 항상 재시도한다.
+     *
+     * @param reserved [reserveFlush] 로 미리 얻은 편집 세션 저장소 보유 — 있으면 이 저장이 그 보유에서 보유를 얻는다(편집
+     *   화면의 보유가 그 사이 닫혔어도 저장이 원본을 읽는다). 닫는 것은 호출자다. 없으면 지금 설치된 저장소에서 얻는다
      */
-    suspend fun flushNow() {
-        saveOnce(ENTRY_FLUSH)
+    suspend fun flushNow(reserved: BodyStore? = null) {
+        saveOnce(ENTRY_FLUSH, reserved)
+    }
+
+    /**
+     * 화면 이탈 flush 를 예약한다 — 부르는 순간 편집 세션 저장소의 보유를 하나 더 얻어 돌려준다. 받은 쪽이
+     * [flushNow] 에 넘기고 그 뒤 닫는다.
+     *
+     * 화면 이탈(`ON_PAUSE`)의 flush 는 앱 수명 범위에서 늦게 시작할 수 있다 — 그 사이 ViewModel 이 정리되며 편집 화면의
+     * 보유를 닫아도, 이 예약 보유가 세션을 열어 둬 늦은 저장이 메모리에 없는 원본을 컨테이너에서 옮겨 쓸 수 있다. Main 에서
+     * 부르므로 같은 Main 의 ViewModel 정리보다 앞선다.
+     *
+     * @return 예약 보유. 편집 세션 저장소가 이미 닫혔으면 `null` — 그때는 예약 없이 flush 한다(저장 없이 끝난다)
+     */
+    fun reserveFlush(): BodyStore? = try {
+        bodyStore().share()
+    } catch (e: IllegalStateException) {
+        logger.warning(TAG, "flush reservation skipped: editor body store already closed: itemId=$itemId")
+        null
     }
 
     /**
@@ -344,8 +374,9 @@ class AutoSaveController(
      * (화면 이탈 시점에 잠금을 누가 쥐었는지와 보유 시간의 판정 근거).
      *
      * @param entry 보유자 식별 — [ENTRY_LOOP] 또는 [ENTRY_FLUSH](로그 전용)
+     * @param reserved 저장이 보유를 얻을 예약 보유([flushNow]) — 없으면 지금 설치된 저장소
      */
-    private suspend fun saveOnce(entry: String) = withContext(lockDispatcher) {
+    private suspend fun saveOnce(entry: String, reserved: BodyStore? = null) = withContext(lockDispatcher) {
         saveMutex.withLock {
             val acquiredAt = System.nanoTime()
             val versionAtAcquire = documentVersion.value
@@ -355,7 +386,7 @@ class AutoSaveController(
             )
             var lockOutcome = LOCK_OUTCOME_CANCELLED
             try {
-                lockOutcome = saveLocked()
+                lockOutcome = saveLocked(reserved)
             } finally {
                 logger.debug(
                     TAG,
@@ -371,23 +402,40 @@ class AutoSaveController(
      *
      * @return 잠금 해제 로그의 결과 라벨 — 저장 없음 · 저장 성공 · 실패 전이
      */
-    private suspend fun saveLocked(): String {
+    private suspend fun saveLocked(reserved: BodyStore?): String {
         if (targetAbsent) return LOCK_OUTCOME_NOOP
         val version = documentVersion.value
         if (version <= savedVersion.value) return LOCK_OUTCOME_NOOP
         val document = currentDocument()
+        // 이 시도가 끝날 때까지 편집 세션 저장소를 쥔다 — 저장 · 복구 기록이 메모리에 없는 원본을 컨테이너에서 옮겨 쓰는 동안
+        // 화면이 닫혀 세션의 다른 보유가 모두 닫혀도 컨테이너가 열려 있다.
+        val hold = try {
+            (reserved ?: bodyStore()).share()
+        } catch (e: IllegalStateException) {
+            // 세션이 이미 정리됐다 — 남은 저장은 화면 이탈 때 예약한 flush 가 맡는다.
+            logger.warning(TAG, "save skipped: editor body store already closed: itemId=$itemId")
+            return LOCK_OUTCOME_NOOP
+        }
+        try {
+            return saveWith(version, document, hold)
+        } finally {
+            hold.close()
+        }
+    }
 
+    /** [saveLocked] 의 저장 · 실패 처분 — [bodies] 는 이 시도가 쥔 편집 세션 저장소 보유다. */
+    private suspend fun saveWith(version: Long, document: Document, bodies: BodyStore): String {
         val stateBeforeSave = _savingState.value
         _savingState.value = SavingState.Saving
         val outcome = try {
-            libraryRepository.saveDocument(itemId, document)
+            libraryRepository.saveDocument(itemId, document, bodies)
         } catch (e: CancellationException) {
             // 취소된 시도는 "저장하지 않았다" — Saving 고착을 남기지 않고 직전 상태로 복원.
             _savingState.value = stateBeforeSave
             logger.warning(TAG, "save cancelled mid-save (landing=saveDocument): itemId=$itemId")
             throw e
         } catch (e: Throwable) {
-            handleSaveFailure(version, document, SaveFailureCause.Thrown(e))
+            handleSaveFailure(version, document, bodies, SaveFailureCause.Thrown(e))
             null
         }
 
@@ -402,7 +450,7 @@ class AutoSaveController(
                 LOCK_OUTCOME_SAVED
             }
             SaveDocumentOutcome.TARGET_ABSENT -> {
-                handleSaveFailure(version, document, SaveFailureCause.TargetAbsent)
+                handleSaveFailure(version, document, bodies, SaveFailureCause.TargetAbsent)
                 LOCK_OUTCOME_FAILED
             }
             null -> LOCK_OUTCOME_FAILED // 이미 위 catch 분기에서 handleSaveFailure 로 처리됨
@@ -449,7 +497,7 @@ class AutoSaveController(
      * "보존 성공/실패" 축을 씌우면 오도이기 때문). 확정 재전이를 건너뛰므로 1차 전이에서
      * `settled = true` 로 세운다(아래 구현의 `SaveFailureCause.TargetAbsent` 분기 참조).
      */
-    private suspend fun handleSaveFailure(version: Long, document: Document, cause: SaveFailureCause) {
+    private suspend fun handleSaveFailure(version: Long, document: Document, bodies: BodyStore, cause: SaveFailureCause) {
         val reason = when (cause) {
             is SaveFailureCause.Thrown -> SaveFailureReason.from(cause.throwable)
             SaveFailureCause.TargetAbsent -> SaveFailureReason.TARGET_ABSENT
@@ -471,7 +519,7 @@ class AutoSaveController(
                     recordedFailureVersion.value = version
                 }
                 val preserved = if (recordedSnapshotVersion.value != version) {
-                    val ok = recordSnapshot(document, failedAt, reason)
+                    val ok = recordSnapshot(document, bodies, failedAt, reason)
                     if (ok) recordedSnapshotVersion.value = version
                     ok
                 } else {
@@ -563,9 +611,9 @@ class AutoSaveController(
      *   재전이의 `snapshotPreserved` 축으로 그대로 표출하고, 성공했을 때만
      *   [recordedSnapshotVersion] 을 갱신한다
      */
-    private suspend fun recordSnapshot(document: Document, failedAt: Long, reason: SaveFailureReason): Boolean {
+    private suspend fun recordSnapshot(document: Document, bodies: BodyStore, failedAt: Long, reason: SaveFailureReason): Boolean {
         return try {
-            recoverySnapshotStore.record(itemId, document, failedAt, reason)
+            recoverySnapshotStore.record(itemId, document, bodies, failedAt, reason)
             true
         } catch (e: CancellationException) {
             logger.warning(TAG, "recovery snapshot record aborted by cancellation (landing=recordSnapshot): itemId=$itemId")
@@ -602,11 +650,12 @@ private object UnreachableLibraryRepository : LibraryRepository {
     )
 
     override fun observeAll(): Flow<List<LibraryItem>> = unreachable()
+    override suspend fun awaitLoaded(): Unit = unreachable()
     override suspend fun get(itemId: String): LibraryItem? = unreachable()
     override suspend fun createDocument(displayName: String?): LibraryItem = unreachable()
     override suspend fun delete(itemId: String): Boolean = unreachable()
     override suspend fun rename(itemId: String, newName: String): Boolean = unreachable()
-    override suspend fun saveDocument(itemId: String, document: Document): SaveDocumentOutcome = unreachable()
+    override suspend fun saveDocument(itemId: String, document: Document, bodies: BodyStore): SaveDocumentOutcome = unreachable()
     override suspend fun importFromStream(input: InputStream, displayName: String?): LibraryItem = unreachable()
     override suspend fun exportToStream(itemId: String, output: OutputStream): Boolean = unreachable()
     override suspend fun exportToPdfStream(itemId: String, output: OutputStream): Boolean = unreachable()

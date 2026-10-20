@@ -25,6 +25,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import com.starpiece.docunote.readDocumentForTest
+import com.starpiece.docunote.record
+import com.starpiece.docunote.saveDocument
 
 /**
  * DOCUNOTE-249 T-AC4-3/T-AC4-4 — AC4(격리) 통합 시나리오.
@@ -88,7 +91,7 @@ class RecoverySnapshotIsolationIntegrationTest : BaseTest() {
      * [com.starpiece.docunote.data.serializer.dnote.DeserializeForRecoveryTest] 의 fixture
      * 패턴 승계. 관계 invariant 위반이라 표준 저장 게이트
      * ([com.starpiece.docunote.domain.document.validation.DocumentValidator.validate])는
-     * 이를 거부하지만, 무검증 표면(serialize/deserializeForRecovery)은 그대로 통과시킨다.
+     * 이를 거부하지만, 무검증 표면(serialize/openForRecovery)은 그대로 통과시킨다.
      */
     private fun invalidDocument(): Document {
         val ephemeral = EphemeralPage(
@@ -116,10 +119,10 @@ class RecoverySnapshotIsolationIntegrationTest : BaseTest() {
             assertThat(originalBytes).isNotEmpty()
 
             // Given: 관계 invariant 위반 문서가 (무검증 표면을 통해) 사이드카에 기록·복원된다 —
-            // 실패 트리거 기록(D1/D2) → 복구 선택 후 readDocument(D3) 를 시뮬레이션.
+            // 실패 트리거 기록 → 복구 선택 후 readDocument 를 시뮬레이션.
             val invalid = invalidDocument()
             recoveryStore.record(itemId, invalid, failedAt = 1L, reason = SaveFailureReason(SaveFailureKind.INTERNAL, "disk full"))
-            val recovered = recoveryStore.readDocument(itemId)
+            val recovered = recoveryStore.readDocumentForTest(itemId)
             assertThat(recovered).isNotNull()
             assertThat(recovered?.id).isEqualTo(invalid.id)
 
@@ -135,7 +138,7 @@ class RecoverySnapshotIsolationIntegrationTest : BaseTest() {
             // 남기지 않는다 (AC4 격리).
             assertThat(mainFile(itemId).readBytes()).isEqualTo(originalBytes)
 
-            // Then: 그 실패가 유실되지 않고 사이드카에 재기록된다 (D3 확정 문면 — 재-layout 으로
+            // Then: 그 실패가 유실되지 않고 사이드카에 재기록된다 (재-layout 으로
             // 치유되지 않는 위반은 재저장이 다시 실패하고, 그 실패가 다시 사이드카에 잡힌다).
             // 본 파일이 이 사이의 어떤 저장에도 갱신되지 않았으므로 baseline mtime 이 그대로
             // 성립해 재기록된 스냅샷이 다시 제시 가능하다.
@@ -154,7 +157,7 @@ class RecoverySnapshotIsolationIntegrationTest : BaseTest() {
         val mainPath = mainFile(itemId).absolutePath
 
         // Given: 본 파일이 실제 저장 경로로 최초 기록되고, mtime 을 결정론적 리터럴로 고정한다
-        // (동일 ms 안에서 두 write 가 겹치는 flaky 를 차단 — Planning §4.1 T-AC4-4).
+        // (동일 ms 안에서 두 write 가 겹치는 flaky 를 차단).
         documentRepository.saveDocument(Document.createEmpty(), mainPath)
         mainFile(itemId).setLastModified(1_000_000L)
 

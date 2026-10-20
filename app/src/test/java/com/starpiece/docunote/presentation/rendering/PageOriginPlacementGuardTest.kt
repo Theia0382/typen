@@ -32,6 +32,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import kotlin.math.abs
+import com.starpiece.docunote.TestBodies
 
 /**
  * 폭이 다른 페이지가 문서 최대 폭 중심축에 가로 정렬됨을 실측하는 오라클.
@@ -127,7 +128,7 @@ class PageOriginPlacementGuardTest : BaseTest() {
             viewportSize = IntSize(4000, 8000),
             dpi = dpi
         )
-        val mediaContext = RenderMediaContext(target = RenderTarget.Screen, dpi = dpi)
+        val mediaContext = RenderMediaContext(target = RenderTarget.Screen, dpi = dpi, bodies = TestBodies.store)
         pipeline.renderViewport(canvas, document, viewportPages, mediaContext)
         return translateCalls
     }
@@ -172,7 +173,7 @@ class PageOriginPlacementGuardTest : BaseTest() {
     }
 
     // ==============================
-    // contentPixelToOwnerPageLocalEMU 의 X EMU 감산(convert-then-subtract, inverse)
+    // screenPixelToOwnerPageLocalEMU 의 X EMU 감산(convert-then-subtract, inverse)
     // ==============================
 
     /**
@@ -182,15 +183,15 @@ class PageOriginPlacementGuardTest : BaseTest() {
      * pre/post 동일(GREEN 인접) — 값 자체(10,287,000 → 8,721,000) 는 원점 감산으로 달라진다.
      */
     @Test
-    fun contentPixelToOwnerPageLocalEMU_subtractsPageOriginXInEmuDomain() {
+    fun screenPixelToOwnerPageLocalEMU_subtractsPageOriginXInEmuDomain() {
         val document = buildDocument(PageSize.A4, PageSize(widthEmu = 10_692_000L, heightEmu = 7_560_000L))
         val page0Id = document.pages[0].id
         val page0WidthEmu = PageSize.A4.widthEmu
 
-        val hitAtLeft = viewportManager.contentPixelToOwnerPageLocalEMU(
+        val hitAtLeft = viewportManager.screenPixelToOwnerPageLocalEMU(
             document = document,
-            contentX = 0f,
-            contentY = 500f,
+            screenX = 0f,
+            screenY = 500f,
             ownerPageId = page0Id,
             dpi = dpi,
             transformStateProvider = identityState,
@@ -200,10 +201,10 @@ class PageOriginPlacementGuardTest : BaseTest() {
         assertThat(hitAtLeft).isNotNull()
         assertWithinEmu(hitAtLeft!!.x, -1_566_000L)
 
-        val hitAtRight = viewportManager.contentPixelToOwnerPageLocalEMU(
+        val hitAtRight = viewportManager.screenPixelToOwnerPageLocalEMU(
             document = document,
-            contentX = 1800f,
-            contentY = 500f,
+            screenX = 1800f,
+            screenY = 500f,
             ownerPageId = page0Id,
             dpi = dpi,
             transformStateProvider = identityState,
@@ -214,10 +215,10 @@ class PageOriginPlacementGuardTest : BaseTest() {
         assertWithinEmu(hitAtRight!!.x, 8_721_000L)
         assertThat(isPageLocalOutsideSpan(hitAtRight.x, page0WidthEmu)).isTrue()
 
-        val hitNearLeft = viewportManager.contentPixelToOwnerPageLocalEMU(
+        val hitNearLeft = viewportManager.screenPixelToOwnerPageLocalEMU(
             document = document,
-            contentX = 100f,
-            contentY = 500f,
+            screenX = 100f,
+            screenY = 500f,
             ownerPageId = page0Id,
             dpi = dpi,
             transformStateProvider = identityState,
@@ -267,10 +268,10 @@ class PageOriginPlacementGuardTest : BaseTest() {
         val document = buildDocument(PageSize.A4, PageSize.A4)
         val page0Id = document.pages[0].id
 
-        val hitTest = viewportManager.contentPixelToPageLocalEMU(
+        val hitTest = viewportManager.screenPixelToPageLocalEMU(
             document = document,
-            contentX = 500f,
-            contentY = 500f,
+            screenX = 500f,
+            screenY = 500f,
             dpi = dpi,
             transformStateProvider = identityState,
             transformOriginScreenXProvider = zeroPivot,
@@ -292,10 +293,10 @@ class PageOriginPlacementGuardTest : BaseTest() {
         assertThat(forwardScreen).isNotNull()
         assertThat(forwardScreen!!.x).isEqualTo(174.97812f)
 
-        val ownerLocal = viewportManager.contentPixelToOwnerPageLocalEMU(
+        val ownerLocal = viewportManager.screenPixelToOwnerPageLocalEMU(
             document = document,
-            contentX = 500f,
-            contentY = 500f,
+            screenX = 500f,
+            screenY = 500f,
             ownerPageId = page0Id,
             dpi = dpi,
             transformStateProvider = identityState,

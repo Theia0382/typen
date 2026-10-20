@@ -29,7 +29,7 @@ import org.robolectric.annotation.Config
  * 기억의 배선 레벨 가드 — 순수 함수 자체는 [PenToolMemory] 계열 테스트가 담당하고, 여기서는 UI
  * 클릭이 그 함수를 거쳐 실제로 기억색을 복원하는지를 검증한다.
  *
- * 호출부([EditorScreen])의 `onPenConfigChanged` 배선을 그대로 재현한다: 콜백에서
+ * 호출부(편집 화면 명령 허브 `EditorCommandHub.onPenConfigChanged`)의 배선을 그대로 재현한다: 콜백에서
  * [resolvePenConfigChange] 를 호출해 [penConfig]/[penToolMemory] state 를 갱신한다
  * (선례 [InsertTabSliderCommitTest]).
  */
@@ -79,32 +79,46 @@ class DrawTabColorMemoryWiringTest : BaseTest() {
     }
 
     /**
-     * 위 테스트는 호출부 배선을 **재현**하므로, 실 `EditorScreen` 이 그 위임을 잃어도 GREEN 이다
-     * — 도구별 기억이 실제로 사는 지점은 `EditorScreen` 의 `onPenConfigChanged` 콜백이다.
-     * 그 위임이 소스에 존속하는지를 소스 게이트로 별도 봉인한다(단위 테스트 작업 디렉터리는
-     * `app/` 이다).
+     * 위 테스트는 호출부 배선을 **재현**하므로, 실 편집 화면이 그 위임을 잃어도 GREEN 이다 — 도구별 기억이 실제로 사는
+     * 지점은 편집 화면 도구 상태(`EditorToolState.kt` 의 `rememberEditorToolState`)와 툴바의 `onPenConfigChanged` 를 받는
+     * 명령 허브(`EditorCommandHub.onPenConfigChanged`)다. 그 위임이 소스에 존속하는지를 소스 게이트로 별도 봉인한다(단위
+     * 테스트 작업 디렉터리는 `app/` 이다).
      *
-     * 검사 대상은 세 요소다: (a) hoist 된 `penToolMemory` state, (b) `resolvePenConfigChange`
-     * 위임 호출, (c) 그 산출로 두 state 를 모두 갱신하는 대입. 하나라도 빠지면 UI 클릭이
-     * 기억색을 복원하지 못한다.
+     * 검사 대상은 네 요소다: (a) 화면 재생성에 보존되는 `penToolMemory` state, (b) 편집 화면이 툴바의 `onPenConfigChanged` 를
+     * 허브 메서드에 결선, (c) 허브의 `resolvePenConfigChange` 위임 호출, (d) 그 산출로 두 state 를 모두 갱신하는 대입. 하나라도
+     * 빠지면 UI 클릭이 기억색을 복원하지 못한다.
      */
     @Test
     fun `EditorScreen delegates pen config changes to resolvePenConfigChange`() {
-        val editorScreenSource = File(
-            "src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt"
-        ).readText()
+        val toolStateSource = File("$EDITOR_PACKAGE_DIR/EditorToolState.kt").readText()
+        val editorScreenSource = File("$EDITOR_PACKAGE_DIR/EditorScreen.kt").readText()
+        val commandHubSource = File("$EDITOR_PACKAGE_DIR/EditorCommandHub.kt").readText()
 
-        assertWithMessage("EditorScreen 이 penToolMemory 를 rememberSaveable 로 hoist 하지 않는다 — 도구별 기억 상태 소실")
-            .that(editorScreenSource)
+        assertWithMessage("편집 화면 도구 상태가 penToolMemory 를 rememberSaveable 로 보존하지 않는다 — 도구별 기억 상태 소실")
+            .that(toolStateSource)
             .contains("rememberSaveable(stateSaver = PenToolMemory.Saver)")
 
-        assertWithMessage("EditorScreen 의 onPenConfigChanged 가 resolvePenConfigChange 로 위임하지 않는다 — 도구별 기억 배선 소실")
-            .that(Regex("""resolvePenConfigChange\(penConfig, newConfig, penToolMemory\)""")
-                .findAll(editorScreenSource).count())
+        assertWithMessage("EditorScreen 이 툴바의 onPenConfigChanged 를 명령 허브에 결선하지 않는다 — 도구별 기억 배선 소실")
+            .that(editorScreenSource)
+            .contains("onPenConfigChanged = { newConfig -> commandHub.onPenConfigChanged(newConfig, placementActive) },")
+
+        assertWithMessage("명령 허브의 onPenConfigChanged 가 resolvePenConfigChange 로 위임하지 않는다 — 도구별 기억 배선 소실")
+            .that(
+                Regex("""resolvePenConfigChange\(toolState\.penConfig, newConfig, toolState\.penToolMemory\)""")
+                    .findAll(commandHubSource).count()
+            )
             .isEqualTo(1)
 
-        assertWithMessage("EditorScreen 이 resolvePenConfigChange 산출로 penToolMemory 를 갱신하지 않는다 — 기억이 누적되지 않는다")
-            .that(Regex("""penToolMemory = updatedMemory""").findAll(editorScreenSource).count())
-            .isEqualTo(1)
+        assertWithMessage("명령 허브가 resolvePenConfigChange 산출로 펜 설정 · penToolMemory 를 갱신하지 않는다 — 기억이 누적되지 않는다")
+            .that(
+                Regex("""toolState\.penConfig = resolvedConfig""").findAll(commandHubSource).count() == 1 &&
+                    Regex("""toolState\.penToolMemory = updatedMemory""").findAll(commandHubSource).count() == 1
+            )
+            .isTrue()
+    }
+
+    private companion object {
+        private const val EDITOR_PACKAGE_DIR =
+            "src/main/java/com/starpiece/docunote/presentation/compose/screens/editor"
     }
 }

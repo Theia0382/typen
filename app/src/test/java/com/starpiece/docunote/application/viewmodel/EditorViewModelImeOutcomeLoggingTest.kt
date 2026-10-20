@@ -29,6 +29,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.docunote.TestBodies
 
 /**
  * [EditorViewModel.applyResult] 의 IME 관련 dispatch outcome 관측성 채록(OL-1~3) 가드.
@@ -71,7 +72,8 @@ class EditorViewModelImeOutcomeLoggingTest {
  val vm = EditorViewModel(
  editorEngine = engine,
  initialDocument = fixture.document,
- logger = loggerMock
+ logger = loggerMock,
+ initialBodies = TestBodies.store
  )
  layoutEngine.stubTextHitResult = TextHitResult(
  paragraphId = fixture.paragraphIds[1],
@@ -109,7 +111,8 @@ class EditorViewModelImeOutcomeLoggingTest {
  val vm = EditorViewModel(
  editorEngine = engine,
  initialDocument = fixture.document,
- logger = loggerMock
+ logger = loggerMock,
+ initialBodies = TestBodies.store
  )
 
  vm.dispatch(EditorCommand.DeleteBackward)
@@ -136,7 +139,8 @@ class EditorViewModelImeOutcomeLoggingTest {
  val vm = EditorViewModel(
  editorEngine = engine,
  initialDocument = fixture.document,
- logger = loggerMock
+ logger = loggerMock,
+ initialBodies = TestBodies.store
  )
 
  vm.dispatch(EditorCommand.InsertText(""))
@@ -165,7 +169,8 @@ class EditorViewModelImeOutcomeLoggingTest {
  val vm = EditorViewModel(
  editorEngine = engine,
  initialDocument = fixture.document,
- logger = loggerMock
+ logger = loggerMock,
+ initialBodies = TestBodies.store
  )
 
  vm.dispatch(
@@ -182,7 +187,7 @@ class EditorViewModelImeOutcomeLoggingTest {
  /**
  * OL-5 — 활성 selection 위에서 미해상 tap 이 발생하면 그 selection 을 Document 순서
  * 시작점으로 접는다. `hitTestText` 미해상은 OL-4 와 동형(default null)이지만, 여기서는
- * 그 직전에 비-collapsed selection 을 세워 접힘 갈래([executeCollapseSelection] 위임)를
+ * 그 직전에 비-collapsed selection 을 세워 접힘 갈래(`SelectionEditing.collapseSelection` 위임)를
  * 재현한다 — 관측 채록(info 1회, debug 0회)은 OL-4 와 동일하게 유지되어야 한다.
  */
  @Test
@@ -196,7 +201,8 @@ class EditorViewModelImeOutcomeLoggingTest {
  val vm = EditorViewModel(
  editorEngine = engine,
  initialDocument = fixture.document,
- logger = loggerMock
+ logger = loggerMock,
+ initialBodies = TestBodies.store
  )
 
  vm.dispatch(

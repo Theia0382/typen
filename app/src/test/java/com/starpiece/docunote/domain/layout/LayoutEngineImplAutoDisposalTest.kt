@@ -68,7 +68,7 @@ class LayoutEngineImplAutoDisposalTest {
     )
 
     // ============================================================
-    // 빈 char range 자동 소멸 (D10 트리거)
+    // 빈 char range 자동 소멸 (layout-engine Spec §5.1 트리거)
     // ============================================================
 
     @Test
@@ -81,7 +81,7 @@ class LayoutEngineImplAutoDisposalTest {
         )
         val doc = LayoutEngineV2Fixtures.document(pages = listOf(parent, emptyChild))
 
-        val result = engine.autoDisposeForPermanentPage(doc, parent)
+        val result = engine.pagination.autoDisposeForPermanentPage(doc, parent)
 
         // 자식 EphemeralPage 가 Document.pages 에서 제거됨
         assertThat(result.pages).hasSize(1)
@@ -106,7 +106,7 @@ class LayoutEngineImplAutoDisposalTest {
         )
         val doc = LayoutEngineV2Fixtures.document(pages = listOf(parent, nonEmptyChild))
 
-        val result = engine.autoDisposeForPermanentPage(doc, parent)
+        val result = engine.pagination.autoDisposeForPermanentPage(doc, parent)
 
         // 자식 EphemeralPage 가 Document.pages 에 보존됨 (no-op)
         assertThat(result.pages).hasSize(2)
@@ -133,7 +133,7 @@ class LayoutEngineImplAutoDisposalTest {
         )
         val doc = LayoutEngineV2Fixtures.document(pages = listOf(parent, empty1, empty2, empty3))
 
-        val result = engine.autoDisposeForPermanentPage(doc, parent)
+        val result = engine.pagination.autoDisposeForPermanentPage(doc, parent)
 
         assertThat(result.pages).hasSize(1)  // PermanentPage 만 남음
         val updatedParent = result.pages[0] as PermanentPage
@@ -152,7 +152,7 @@ class LayoutEngineImplAutoDisposalTest {
         )
         val doc = LayoutEngineV2Fixtures.document(pages = listOf(parent))
 
-        val result = engine.autoDisposeForPermanentPage(doc, parent)
+        val result = engine.pagination.autoDisposeForPermanentPage(doc, parent)
 
         // 변경 없음 — 인스턴스 그대로
         assertThat(result).isSameInstanceAs(doc)
@@ -180,7 +180,7 @@ class LayoutEngineImplAutoDisposalTest {
         )
         val doc = LayoutEngineV2Fixtures.document(pages = listOf(parent, nonEmpty, empty))
 
-        val result = engine.autoDisposeForPermanentPage(doc, parent)
+        val result = engine.pagination.autoDisposeForPermanentPage(doc, parent)
 
         // 비어있지 않은 자식만 보존
         assertThat(result.pages).hasSize(2)
@@ -204,7 +204,7 @@ class LayoutEngineImplAutoDisposalTest {
         )
         val doc = LayoutEngineV2Fixtures.document(pages = listOf(parent, emptyChild))
 
-        val result = engine.autoDisposeForPermanentPage(doc, parent)
+        val result = engine.pagination.autoDisposeForPermanentPage(doc, parent)
 
         val updatedParent = result.pages[0] as PermanentPage
         // 정합성: pages 안의 EphemeralPage IDs == ephemeralPageIds
@@ -231,7 +231,7 @@ class LayoutEngineImplAutoDisposalTest {
         )
         val doc = LayoutEngineV2Fixtures.document(pages = listOf(parent, nonEmptyChild))
 
-        val result = engine.autoDisposeForPermanentPage(doc, parent)
+        val result = engine.pagination.autoDisposeForPermanentPage(doc, parent)
 
         // 변경 없음 — 인스턴스 그대로 반환
         assertThat(result).isSameInstanceAs(doc)
@@ -247,7 +247,7 @@ class LayoutEngineImplAutoDisposalTest {
         )
         val doc = LayoutEngineV2Fixtures.document(pages = listOf(parent, emptyChild))
 
-        val result = engine.autoDisposeForPermanentPage(doc, parent)
+        val result = engine.pagination.autoDisposeForPermanentPage(doc, parent)
 
         // 변경 있음 — 새 인스턴스
         assertThat(result).isNotSameInstanceAs(doc)
@@ -280,7 +280,7 @@ class LayoutEngineImplAutoDisposalTest {
         )
         val doc = LayoutEngineV2Fixtures.document(pages = listOf(p1, emptyChild, p2, nonEmptyChild))
 
-        val result = engine.autoDisposeForPermanentPage(doc, p1)
+        val result = engine.pagination.autoDisposeForPermanentPage(doc, p1)
 
         // P2 와 자식은 그대로 보존 (인스턴스 동일성)
         val resultP2 = result.pages.first { it.id == p2.id } as PermanentPage

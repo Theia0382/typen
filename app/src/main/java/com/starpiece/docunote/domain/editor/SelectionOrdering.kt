@@ -17,8 +17,7 @@ internal data class OrderedSelection(val start: Cursor, val end: Cursor)
  * 비교를 안전 수행. cross-PermanentPage selection 이 항상 허용되므로(ADR-0134) 본 helper 는
  * cross 케이스를 정규 입력으로 처리합니다.
  *
- * `EditorEngineImpl.querySelectionBounds` / `SelectionText.extract`(editor Spec §24.2) 의 정렬
- * 전처리와, 화면이 조립한 `LayoutEngine` 으로 선택 기하를 질의하는 presentation 소비자
+ * 선택 조각 추출 `SelectionFragment.extract`(editor Spec §24.2) 의 정렬 전처리와, 화면이 조립한 `LayoutEngine` 으로 선택 기하를 질의하는 presentation 소비자
  * (editor Spec §24.3) 가 공유하는 단일 정렬 SSoT — 소비자가 여럿이라 top-level 함수로
  * 승격되었다.
  */
@@ -33,7 +32,7 @@ internal fun orderSelectionByDocumentPosition(
  * [orderSelectionByDocumentPosition] 의 null 전파 변형 — anchor / focus 중 하나라도 어느
  * PermanentPage 에도 미해상이면 anchor 우선 fallback 대신 `null` 을 돌려준다.
  *
- * 파괴 연산(`EditorEngineImpl.orderSelectionEndpoints` — DeleteSelection · ApplyTextFormat ·
+ * 파괴 연산([orderSelectionEndpoints] — DeleteSelection · ApplyTextFormat ·
  * ApplyParagraphFormat 의 정렬 전처리)이 미해상을 강등 사유로 다뤄야 할 때 쓴다. 각 끝점의
  * [absoluteParagraphIndex] 는 여기서 한 번만 계산되며, 정렬 산식은
  * [orderSelectionByDocumentPosition] 과 공유한다 — 호출자가 null 검사를 위해 index 를 별도로
@@ -72,4 +71,33 @@ internal fun absoluteParagraphIndex(
         }
     }
     return null
+}
+
+/**
+ * selection 의 anchor / focus 를 Document 의 paragraph 순서로 정렬 — 작은 쪽이 start.
+ *
+ * 동일 paragraph 면 charOffset 비교(단축 갈래 — owner 해상을 하지 않고도 non-null 을
+ * 반환하므로, 파괴 연산 호출자는 이 non-null 을 owner 해상 보장으로 여기지 말고 각자
+ * [com.starpiece.docunote.domain.document.findOwningPermanentPage] 로 명시 재검사해야
+ * 한다). 다른 paragraph 면 [orderSelectionByDocumentPositionOrNull] 에 위임한다 — 그
+ * 변형이 anchor / focus 각각의 Document 전역 paragraph index([absoluteParagraphIndex])를
+ * 한 번씩만 구해 어느 한쪽이라도 미해상(어느 PermanentPage 에도 없음)이면 `null` 을
+ * 돌려주므로, 본 함수는 정렬 산식도 null 검사용 index 계산도 이중 정의하지 않는다(SSoT).
+ * anchor / focus 중 하나라도 미해상이면 `null` — 정렬 helper 는 명령 결과를 모르므로(SRP),
+ * 강등은 호출자가 `degradeCursorUnresolvable` 로 수행한다 (ADR-0031 규정 4 전반부).
+ */
+internal fun orderSelectionEndpoints(
+    document: Document,
+    selection: Selection
+): Pair<Cursor, Cursor>? {
+    if (selection.anchor.paragraphId == selection.focus.paragraphId) {
+        return if (selection.anchor.charOffset <= selection.focus.charOffset) {
+            selection.anchor to selection.focus
+        } else {
+            selection.focus to selection.anchor
+        }
+    }
+
+    val ordered = orderSelectionByDocumentPositionOrNull(document, selection) ?: return null
+    return ordered.start to ordered.end
 }

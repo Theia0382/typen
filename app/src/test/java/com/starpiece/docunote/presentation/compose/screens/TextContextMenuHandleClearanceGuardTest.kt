@@ -37,7 +37,6 @@ import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.editor.fixtures.StubLayoutEngine
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.layout.PageFlowAxis
-import com.starpiece.docunote.domain.layout.PositionCalculatorImpl
 import com.starpiece.docunote.domain.layout.model.CaretPosition
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.layout.model.SelectionFragment
@@ -185,7 +184,6 @@ class TextContextMenuHandleClearanceGuardTest : BaseTest() {
 
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val pipeline = NoOpRenderingPipeline()
-        val positionCalculator = PositionCalculatorImpl(screenDensity = 1.0f)
         // 두 메뉴에 같은 항목 목록을 주입한다 — Popup 높이가 같아야 사다리 분기가 같고, 차이가
         //   하단 anchor 여유 하나로 귀속된다.
         val actions = listOf(TextContextMenuAction.Copy, TextContextMenuAction.Paste)
@@ -196,25 +194,17 @@ class TextContextMenuHandleClearanceGuardTest : BaseTest() {
                     .offset(x = CANVAS_START_DP, y = CANVAS_TOP_DP)
                     .requiredSize(width = CANVAS_WIDTH_DP, height = CANVAS_HEIGHT_DP)
             ) {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = document,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = pipeline,
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    positionCalculator = positionCalculator,
-                    handwritingViewModel = null,
                     cursor = Cursor(paragraphId, 3),
-                    editorViewModel = null,
                     layoutEngine = layoutEngine,
                     selection = Selection(anchor = Cursor(paragraphId, 0), focus = Cursor(paragraphId, 3)),
                     textContextMenuRequest = request,
                     textContextMenuActions = actions,
-                    shapeViewModel = null,
-                    imageViewModel = null,
-                    elementControllers = null,
-                    shapeRenderer = null,
-                    imageRenderer = null,
                     modifier = Modifier.fillMaxSize()
                 )
             }

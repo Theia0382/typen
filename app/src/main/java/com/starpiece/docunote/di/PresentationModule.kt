@@ -1,11 +1,31 @@
 package com.starpiece.docunote.di
 
+import com.starpiece.docunote.application.notice.UserNotifier
+import com.starpiece.docunote.domain.document.body.ImageLodEncoder
+import com.starpiece.docunote.domain.image.ImageIntake
 import com.starpiece.docunote.domain.export.PdfExporter
+import com.starpiece.docunote.domain.formula.FormulaFontIdentity
+import com.starpiece.docunote.domain.formula.FormulaTypesetter
 import com.starpiece.docunote.domain.library.thumbnail.ThumbnailGenerator
+import com.starpiece.docunote.presentation.compose.navigation.ExternalOpenRequests
+import com.starpiece.docunote.presentation.compose.screens.library.ThumbnailBitmapCache
 import com.starpiece.docunote.presentation.export.PdfExporterImpl
-import com.starpiece.docunote.presentation.export.PdfRenderingStackFactory
+import com.starpiece.docunote.presentation.formula.FormulaFontAssets
+import com.starpiece.docunote.presentation.formula.FormulaFontSource
+import com.starpiece.docunote.presentation.formula.TypstFormulaTypesetter
+import com.starpiece.docunote.presentation.formula.rendering.FormulaGlyphFonts
+import com.starpiece.docunote.presentation.formula.rendering.FormulaRendererImpl
+import com.starpiece.docunote.presentation.image.intake.BitmapImageIntake
+import com.starpiece.docunote.presentation.image.lod.BitmapImageLodEncoder
 import com.starpiece.docunote.presentation.library.thumbnail.CanvasThumbnailGenerator
-import com.starpiece.docunote.presentation.library.thumbnail.ThumbnailRenderingStackFactory
+import com.starpiece.docunote.presentation.notice.ToastUserNotifier
+import com.starpiece.docunote.presentation.rendering.FormulaRenderer
+import com.starpiece.docunote.presentation.rendering.assembly.RenderStackAssembler
+import com.starpiece.docunote.presentation.saf.AndroidSafDocumentResolver
+import com.starpiece.docunote.presentation.saf.SafDocumentResolver
+import com.starpiece.docunote.presentation.saf.SafDocumentTransfers
+import org.koin.android.ext.koin.androidContext
+import org.koin.dsl.binds
 import org.koin.dsl.module
 
 /**
@@ -19,14 +39,13 @@ import org.koin.dsl.module
  * Layer 일관성 추구 — Presentation Layer 컴포넌트의 DI 등록을 [dataModule] 에서
  * 분리하여 모듈 위치 ↔ 아키텍처 Layer 의 응집성을 향상합니다.
  *
- * PDF Export 관련 의존성과 Thumbnail Rendering (CanvasThumbnailGenerator,
- * ThumbnailRenderingStackFactory) 이 본 모듈에 등록됩니다 — Cache (ThumbnailCache)
- * 는 Data Layer 에 잔존합니다 (메타데이터 양방향 캐시 책임).
+ * 렌더 스택 조립 함수(RenderStackAssembler)와 PDF Export · Thumbnail Rendering(CanvasThumbnailGenerator), 썸네일 비트맵
+ * 메모리 캐시(ThumbnailBitmapCache)가 본 모듈에 등록됩니다.
  *
  * # ViewModelModule 와의 차이
  *
- * - [viewModelModule]: ViewModel + ViewModel 내부 의존성 (FontResolver, PaintPool 등)
- * - [presentationModule]: 매체별 격리 렌더링 스택 + Repository 가 의존하는 Presentation 컴포넌트
+ * - [viewModelModule]: ViewModel + ViewModel 내부 의존성 (FontResolver, 도형 · 이미지 엔진, 편집 비트맵 캐시, 편집 스코프 등)
+ * - [presentationModule]: 렌더 스택 조립 함수 + 매체 출력 + Repository 가 의존하는 Presentation 컴포넌트
  *
  * 향후 본 모듈이 비대화하면 ExportModule / ThumbnailModule 등으로 분리 검토 가능 (KISS / YAGNI).
  *
@@ -36,8 +55,9 @@ import org.koin.dsl.module
  * PdfExporter (Domain interface, single)
  * ↑ bind
  * PdfExporterImpl (Presentation, single)
- * └── PdfRenderingStackFactory (Presentation, single)
- * └── FontResolver (ViewModelModule, single)
+ * └── RenderStackAssembler (Presentation, single)
+ *     ├── FontResolver (ViewModelModule, single)
+ *     └── Logger (DomainModule, single)
  * ```
  *
  * Koin 은 모든 모듈을 동시 등록 후 lazy 해결하므로 모듈 등록 순서는 무관합니다.
@@ -47,40 +67,72 @@ import org.koin.dsl.module
 val presentationModule = module {
 
  // ============================================================
- // PDF Export
+ // Render Stack Assembly
  // ============================================================
 
  /**
- * PdfRenderingStackFactory (Singleton).
+ * RenderStackAssembler (Singleton).
  *
- * PDF Export 시마다 격리된 RenderingPipeline 그래프를 생성하는 팩토리.
- * Editor 의 활성 RenderingPipeline 인스턴스 재사용을 회피하여 viewport / scale
- * 상태 오염을 방지합니다
+ * 렌더 스택 조립의 유일한 자리 — 편집 스코프 · PDF 내보내기 · 썸네일 생성이 모두 이 인스턴스로 스택을 만든다.
+ * 상태가 없고(폰트 해석기 · 로거만 쥔다) 호출마다 새 인스턴스 그래프를 만든다.
  *
  * 의존성:
- * - FontResolver: PaintPool 의존성, 앱 내장 폰트 + fallback chain
- *
- * 이미지 원본 바이트는 내보내는 문서의 이미지 element 가 가지므로 주입하지 않는다.
+ * - FontResolver: 측정 · 래스터 Paint 풀의 앱 내장 폰트 해석 (ViewModelModule single)
+ * - Logger: 레이아웃 엔진 진단 로그 (DomainModule single)
+ * - FormulaFontIdentity: 수식 저장 결과의 유효 판정 기준 폰트 digest (아래 수식 폰트 원천 single)
+ * - FormulaRenderer: 텍스트 렌더러가 수식 결과를 그리는 sub-renderer (아래 single)
  */
- single<PdfRenderingStackFactory> {
- PdfRenderingStackFactory(
- fontResolver = get(), // PaintPool 의존성
+ single {
+ RenderStackAssembler(
+ fontResolver = get(),
+ logger = get(),
+ formulaFonts = get(),
+ formulaRenderer = get(),
  )
  }
+
+ // ============================================================
+ // Formula
+ // ============================================================
+
+ /**
+ * 수식 엔진 World 폰트 원천 (Singleton) — 앱 자산의 수식 폰트 · 본문 폰트 바이트와 그 digest.
+ *
+ * 한 인스턴스가 [FormulaFontSource](조판 어댑터가 결과 키에 싣는 digest)와 [FormulaFontIdentity](레이아웃이 저장 결과의
+ * 유효를 가르는 digest)로 함께 쓰인다 — 두 값이 같은 lazy 값이어야 저장 결과가 유효로 읽힌다.
+ */
+ single { FormulaFontAssets(androidContext().assets) } binds arrayOf(FormulaFontSource::class, FormulaFontIdentity::class)
+
+ /** 수식 글리프 폰트 (Singleton) — 수식 엔진에 등록한 폰트와 같은 자산의 [android.graphics.fonts.Font], 처음 쓸 때 만든다. */
+ single { FormulaGlyphFonts(androidContext().assets) }
+
+ /** 수식 렌더러 (Singleton) — 상태가 없어 화면 · PDF · 썸네일이 함께 쓴다. */
+ single<FormulaRenderer> { FormulaRendererImpl(get()) }
+
+ /**
+ * 수식 조판 포트 (Singleton) — typst 엔진 어댑터. 엔진 작업자 · World 를 앱 수명 동안 한 곳이 소유한다(첫 요청에 적재).
+ * 소비자: 편집 엔진(글자 크기 서식의 명령 안 재조판) · 편집 화면 열기의 결과 채움 · 수식 편집 패널(미리보기 단계 조판) ·
+ * 붙여넣기 준비의 조각 결과 채움.
+ */
+ single<FormulaTypesetter> { TypstFormulaTypesetter(fonts = get(), logger = get()) }
+
+ // ============================================================
+ // PDF Export
+ // ============================================================
 
  /**
  * PdfExporter (Singleton).
  *
  * Document → PDF 변환을 담당하는 Domain interface 의 구현체. Android `PdfDocument`
- * API 와 격리된 [PdfRenderingStackFactory] 를 사용하여 화면과 시각적으로 동등한
+ * API 와 [RenderStackAssembler] 의 격리 조립 스택을 사용하여 화면과 시각적으로 동등한
  * 벡터 PDF 를 생성합니다.
  *
  * # OutputStream 추상화
  *
- * 본 구현체는 [java.io.OutputStream] 을 직접 수신합니다. 호출자
- * (LocalLibraryRepository.exportToPdfStream) 는 본 stream 을 그대로 위임받아 PdfExporter 에
- * 전달합니다. SAF Uri ↔ OutputStream 변환 (ContentResolver.openOutputStream + use block)
- * 책임은 다시 그 호출자 (Presentation Layer SAF launcher — LibraryScreen) 가 가집니다
+ * 본 구현체는 [java.io.OutputStream] 을 직접 수신합니다. 호출자는 둘입니다 — Library 항목의 PDF
+ * 내보내기는 LocalLibraryRepository.exportToPdfStream 이 받은 stream 을 그대로 넘기고, Editor 의 PDF
+ * 내보내기는 SafDocumentTransfers.exportDocumentPdf 가 직접 부릅니다. SAF Uri ↔ OutputStream 변환
+ * (출력 열기 + use block)은 두 경로 모두 SafDocumentTransfers 가 맡습니다.
  *
  *
  * # Context 의존 제거
@@ -89,39 +141,17 @@ val presentationModule = module {
  * KISS / SRP 정합을 위한 구성입니다.
  *
  * 의존성:
- * - PdfRenderingStackFactory: 격리된 RenderingPipeline 생성
+ * - RenderStackAssembler: 내보내기마다 격리 조립한 렌더 스택 (획 · 이미지 원본은 export 가 받은 저장소가 매체 문맥으로 운반)
  */
  single<PdfExporter> {
  PdfExporterImpl(
- pdfRenderingStackFactory = get(),
+ renderStackAssembler = get(),
  )
  }
 
  // ============================================================
  // Thumbnail Rendering
  // ============================================================
-
- /**
- * ThumbnailRenderingStackFactory (Singleton).
- *
- * Editor 의 활성 RenderingPipeline 인스턴스를 재사용하지 않도록 호출 시마다 격리된
- * 렌더링 스택을 생성하는 팩토리. Koin DSL 우회하여 직접 생성합니다
- *
- * # Layer 이동 근거
- *
- * Document → Bitmap 변환은 Presentation Layer 의 시각 출력 책임 — Canvas / Paint
- * 등 Android UI primitive 의존이 본 Layer 정합. PdfRenderingStackFactory 와 동일한 패턴입니다.
- *
- * 의존성:
- * - FontResolver: PaintPool 의존성, 앱 내장 폰트 + fallback chain
- *
- * 이미지 원본 바이트는 렌더하는 문서의 이미지 element 가 가지므로 주입하지 않는다.
- */
- single<ThumbnailRenderingStackFactory> {
- ThumbnailRenderingStackFactory(
- fontResolver = get(), // PaintPool 의존성
- )
- }
 
  /**
  * ThumbnailGenerator (Singleton).
@@ -131,13 +161,60 @@ val presentationModule = module {
  *
  * # Layer 이동 근거
  *
- * Bitmap 렌더링 책임은 Presentation Layer 정합 — Cache (ThumbnailCache) 만 Data Layer
- * 에 잔존합니다. LocalLibraryRepository 는 Domain interface (ThumbnailGenerator) 에 의존하므로
+ * Bitmap 렌더링 책임은 Presentation Layer 정합. LocalLibraryRepository 는 Domain interface (ThumbnailGenerator) 에 의존하므로
  * Layer 이동에도 호출자 변경 0 (DIP 보존).
+ *
+ * 의존성:
+ * - RenderStackAssembler: 생성마다 격리 조립한 렌더 스택 (획 · 이미지 원본은 generate 가 받은 저장소가 매체 문맥으로 운반)
  */
  single<ThumbnailGenerator> {
  CanvasThumbnailGenerator(
- stackFactory = get(),
+ renderStackAssembler = get(),
  )
  }
+
+ /**
+ * ImageLodEncoder (Domain port, single) — Bitmap 코덱으로 이미지 LOD 를 만드는 Presentation 구현.
+ *
+ * 소비자는 `.dnote` 읽기(Data 의 직렬화기 — 파일을 읽을 때 이미지 LOD 생성)와 이미지 배치 준비(ImageViewModel —
+ * 고르는 순간 LOD 생성)다. 상태가 없어 앱 하나로 충분하다.
+ */
+ single<ImageLodEncoder> { BitmapImageLodEncoder() }
+
+ /**
+ * ImageIntake (Domain port, single) — 고른 이미지 바이트의 형식을 판별하고 PNG · JPEG · WebP 밖의 형식을 다시 부호화하는
+ * Presentation 구현. 소비자는 이미지 배치 준비(ImageViewModel)다. 상태가 없어 앱 하나로 충분하다.
+ */
+ single<ImageIntake> { BitmapImageIntake() }
+
+ /**
+ * UserNotifier (Singleton)
+ *
+ * 연산 결과 알림 포트의 Toast 구현 — 애플리케이션 문맥이라 지금 보이는 화면 위에 뜬다. 알림 문면의 단일 위치다.
+ */
+ single<UserNotifier> { ToastUserNotifier(androidContext()) }
+
+ /**
+ * SafDocumentResolver · SafDocumentTransfers (Singleton)
+ *
+ * 문서 선택기 · 외부 열기 문서의 제공자 호출 경계와, 그 위의 가져오기 · 내보내기 결선. 진입점(Library 가져오기 · 두 내보내기 ·
+ * 외부 열기 · Editor PDF)이 모두 결선 컴포넌트를 부르고, 연산은 앱 수명 실행기에서 끝까지 돈다.
+ */
+ single<SafDocumentResolver> { AndroidSafDocumentResolver(androidContext().contentResolver) }
+ single { SafDocumentTransfers(get(), get(), get(), get(), get()) }
+
+ /**
+ * ExternalOpenRequests (Singleton)
+ *
+ * 외부 열기로 등재된 항목 id 의 앱 수명 대기열 — MainActivity 가 넣고 내비게이션 호스트가 연다.
+ */
+ single { ExternalOpenRequests() }
+
+ /**
+ * ThumbnailBitmapCache (Singleton)
+ *
+ * Library 카드 썸네일 비트맵의 메모리 LRU — 키에 썸네일 완료 시각을 넣어, 썸네일이 다시 만들어지면 옛 비트맵을 돌려주지
+ * 않는다(저장소의 무효화 호출 없음).
+ */
+ single { ThumbnailBitmapCache() }
 }

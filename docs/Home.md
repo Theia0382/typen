@@ -67,12 +67,13 @@ flowchart TB
 | [Specs 인덱스](/Specs) | 2층 인덱스 | 도메인별 현행 Spec 과 Status, Spec 없는 모듈 목록 |
 | [dnote Spec](/Specs/dnote/dnote-format-spec) | 2층 | `.dnote` 컨테이너와 `document.json` schema, 다형 직렬화 정책 |
 | [domain-model Spec](/Specs/domain-model/docunote-domain-model-spec) | 2층 | 문서 모델의 정적 구조 — 클래스·시그니처·불변식·책임 분배 |
-| [editor Spec](/Specs/editor/docunote-editor-spec) | 2층 | 편집 동적 동작 — 입력 반영·격상·페이지 나누기/합치기·IME·Undo/Redo·명령 dispatch, Editor 화면 focus 계약, 툴바 탭 패널 정적 구조 계약, 저장 실패 스냅샷 격리 보존·복구 제안 계약 |
+| [editor Spec](/Specs/editor/docunote-editor-spec) | 2층 | 편집 동적 동작 — 입력 반영·격상·페이지 삽입/삭제·IME·Undo/Redo·명령 dispatch, Editor 화면 focus 계약, 툴바 탭 패널 정적 구조 계약, 저장 실패 스냅샷 격리 보존·복구 제안 계약 |
 | [export Spec](/Specs/export/docunote-export-spec) | 2층 | PDF 출력 — 출력 포트 계약 · 내보내기마다 조립하는 격리 렌더 스택과 재-layout 렌더 대상 · 페이지 박스 산출 · PDF 생성 시퀀스 · 스레드·실패·취소·자원 처분 |
 | [foundation Spec](/Specs/foundation/docunote-foundation-spec) | 2층 | DI·로깅 기반 — 컨테이너 기동 · 정의 종류별 인스턴스 수명 배치 · 편집 스코프와 앱 수명 코루틴 스코프의 계약 · 이름 붙은 한정자 · 로깅 포트와 그 Android 구현의 빌드별 출력 · 계층별 로깅 수단 |
-| [gesture Spec](/Specs/gesture/docunote-gesture-spec) | 2층 | 포인터 입력의 순수 판정 — 상태 기계·전이표·2-finger 승격·충돌 해소·tap 사슬·입력 모드와 pre-gate, 엔진-어댑터 경계 계약 |
+| [formula Spec](/Specs/formula/docunote-formula-spec) | 2층 | 수식 — 조판 포트와 엔진과 무관한 조판 결과 모델, 내장 typst 엔진 어댑터(감싸기 · 샌드박스 · 작업자 · 시간 제한 · 실패 종류), 수식 렌더러, 엔진 판 · 수식 폰트 고정과 엔진 고지 생성 |
+| [gesture Spec](/Specs/gesture/docunote-gesture-spec) | 2층 | 포인터 입력의 순수 판정 — 상태 기계·전이표·2-finger 승격·진행 조작 종료·tap 사슬·입력 모드와 진입 라우팅, 엔진-어댑터 경계 계약 |
 | [handwriting Spec](/Specs/handwriting/docunote-handwriting-spec) | 2층 | 스트로크 모델과 결정론적 Brush 알고리즘, 손글씨 렌더 |
-| [image Spec](/Specs/image/docunote-image-spec) | 2층 | 이미지 element 모델·미디어 값·변형/crop·렌더 |
+| [image Spec](/Specs/image/docunote-image-spec) | 2층 | 이미지 element 모델·원본 · LOD·변형/crop·렌더 |
 | [layout-engine Spec](/Specs/layout-engine/docunote-layout-engine-spec) | 2층 | 레이아웃 계산·EphemeralPage 생성/소멸·격상 atomicity·Hit Test·캐싱 |
 | [library Spec](/Specs/library/docunote-library-spec) | 2층 | 다중 문서 관리 — 저장소 연산별 실패 계약 · 저장소 레이아웃 · 인덱스 영속과 자가 복구 · 썸네일 수명 · Import 게이트 · 저장 실패 산출물 저장소(마커 · 복구 사이드카) · 항목별 사이드카 저장소(뷰포트 앵커 · 페이지 배열 축) · 동시성, Library 화면의 행동 계약 |
 | [preferences Spec](/Specs/preferences/docunote-preferences-spec) | 2층 | 사용자 설정 — 앱 전역 설정의 영속(사용자 설정 파일 · 손상 교체 · 쓰기 직렬화), 최근 사용 색 목록 규칙, 앱 기본 페이지 배열 축의 저장 · 읽기 규칙, 관찰 공유 · 기록 수명 · 입출력 예외 흡수를 맡는 설정별 앱 수명 보유자 |
@@ -81,9 +82,11 @@ flowchart TB
 | [storage Spec](/Specs/storage/docunote-storage-spec) | 2층 | 저장·직렬화 구현 — 문서 저장소와 파일 연산의 계약 · 원자 쓰기와 검증 게이트 · 문서 예외의 발생과 매핑 · 스레딩과 호출자 직렬화 · 원자 쓰기 소비자 · 로드 파이프라인 · 이미지 바이트 결선 · 입력 견고성. wire 형식은 dnote Spec |
 | [ui-assembly Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) | 2층 | 화면 조립 — 앱 셸(단일 Activity·합성 루트·라우트와 백 스택·외부 열기·테마·표시 서식 유틸)과 Editor 화면 조립(편집 진입 호스트·컴포지션 트리·상태 소유·명령 경로·IME 배치·콘텐츠 캔버스 레이어 스택·뷰포트 writer 중재·툴바 호스팅·표면 목록). 화면의 행동 계약은 기능 Spec 에 위임 |
 | [Decisions 인덱스](/Decisions) | 원장 | 아키텍처 결정 원장 — 주제별 · 번호순 (ADR 개별 문서는 이 원장이 등재) |
-| [QA 인덱스](/QA) | How-to | 테스트 실행·검증 문서 인덱스 — 테스트 실행 정책 · 테스트 전략 등재, 현행 수동 검증 문서 없음 |
+| [QA 인덱스](/QA) | How-to | 테스트 실행·검증 문서 인덱스 — 테스트 실행 정책 · 테스트 전략 · 프레임 성능 측정 · 메모리 측정 등재, 현행 수동 검증 문서 없음 |
 | [테스트 실행 정책](/QA/테스트실행정책) | How-to | JVM 단위 테스트 전체 실행의 격리 경계·hang 상한·정상 완주 기준선 |
 | [테스트 전략](/QA/테스트전략) | How-to | 무엇을 테스트 증거로 인정하는가 — 테스트 계층별 역할·증거 등급·guard-first·오라클 규약·false-green 차단·결과 보고·커버리지 |
+| [프레임 성능 측정](/QA/프레임성능측정) | How-to | 120Hz 목표의 판정 정의·측정 조건·시나리오와 유효성 구간·재구성 구간(기록)·결과 해석·비게이트 쓰임·현행 기준선 |
+| [메모리 측정](/QA/메모리측정) | How-to | 메모리 목표의 지표 정의(유휴 대비 증분 PSS)·측정 조건·기준 문서·시나리오·누수 판정·결과 해석·비게이트 쓰임·현행 기준선 |
 | [Guidelines 인덱스](/Guidelines) | How-to | 개발 가이드 목록 |
 | [에러 처리 가이드](/Guidelines/에러처리가이드) | How-to | 레이어별 예외 타입·Fail-Fast·계약 문서화 관용구 |
 | [element 종류 추가 가이드](/Guidelines/element종류추가가이드) | How-to | PageElement 새 종류의 편집·결정 지점과 누락 증상, 검출 기제(컴파일·테스트·침묵) |

@@ -69,7 +69,7 @@ internal class LineLayoutCache(private val maxEntries: Int) {
      * 해시. 콘텐츠가 바뀌면 키가 (거의 항상) 달라져 자동 miss→재계산된다. hit 판정은 해시 동치만
      * 으로 이뤄지고 콘텐츠 값을 비교하지 않으므로, ~2^-32 확률의 해시 충돌 시에 한해 stale 콘텐츠를
      * 반환할 이론적 여지가 있으나 표준 해시 캐시 관행상 무시 가능한 수준이다. 해시 조립 범위 (커버
-     * 필드) 의 유일 의미 권위는 `LayoutEngineImpl.lineLayoutContentHash` 이다 — 여기서 재서술하지
+     * 필드) 의 유일 의미 권위는 `PageLayoutMetrics.lineLayoutContentHash` 이다 — 여기서 재서술하지
      * 않는다 (DRY).
      */
     data class Key(

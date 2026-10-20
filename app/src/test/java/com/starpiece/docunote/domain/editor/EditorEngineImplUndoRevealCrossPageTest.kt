@@ -16,10 +16,11 @@ import com.starpiece.docunote.presentation.compose.screens.RevealResolution
 import com.starpiece.docunote.presentation.compose.screens.resolveRevealGeometry
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.docunote.testStroke
 
 /**
- * 단위 테스트 — [computeRevealTarget] 이 EphemeralPage 격상·강등을 가로지르는 [EditorEngineImpl.undo]
- * / [EditorEngineImpl.redo] 사슬 위에서 올바른 대상을 산출하는지, 그리고 페이지 신설·삭제(구조
+ * 단위 테스트 — [computeRevealTarget] 이 EphemeralPage 격상·강등을 가로지르는 [com.starpiece.docunote.domain.editor.engine.UndoHistory.undo]
+ * / [com.starpiece.docunote.domain.editor.engine.UndoHistory.redo] 사슬 위에서 올바른 대상을 산출하는지, 그리고 페이지 신설·삭제(구조
  * 변경) entry 에서는 overlay 우선 탐색이 개입하지 않고 현행 페이지 순서 규칙(페이지 전체 강조)이
  * 유지되는지를 검증한다.
  *
@@ -47,7 +48,7 @@ class EditorEngineImplUndoRevealCrossPageTest {
 
     private fun newStrokeOverlay(): StrokeElement {
         val bounds = RectEMU(left = 100L, top = 100L, right = 200L, bottom = 200L)
-        return StrokeElement(
+        return testStroke(
             id = ElementId.generate(),
             bounds = bounds,
             zOrder = 0,
@@ -188,7 +189,7 @@ class EditorEngineImplUndoRevealCrossPageTest {
 
         val elementId = ElementId.generate()
         val bounds = RectEMU(left = 0L, top = 0L, right = 100L, bottom = 100L)
-        val s0 = StrokeElement(
+        val s0 = testStroke(
             id = elementId, bounds = bounds, zOrder = 0, penType = PenType.PEN,
             color = 0xFF000000.toInt(), baseWidth = 1f,
             points = listOf(
@@ -201,7 +202,7 @@ class EditorEngineImplUndoRevealCrossPageTest {
             EditorCommand.AddOverlay(target = EditorCommand.AddOverlay.Target.Page(parentId), element = s0)
         )
 
-        val s1 = StrokeElement(
+        val s1 = testStroke(
             id = elementId, bounds = bounds, zOrder = 0, penType = PenType.PEN,
             color = 0xFF000000.toInt(), baseWidth = 1f,
             points = listOf(
@@ -236,7 +237,7 @@ class EditorEngineImplUndoRevealCrossPageTest {
 
         val elementId = ElementId.generate()
         val bounds = RectEMU(left = 0L, top = 0L, right = 100L, bottom = 100L)
-        val s0 = StrokeElement(
+        val s0 = testStroke(
             id = elementId, bounds = bounds, zOrder = 0, penType = PenType.PEN,
             color = 0xFF000000.toInt(), baseWidth = 1f,
             points = listOf(
@@ -248,7 +249,7 @@ class EditorEngineImplUndoRevealCrossPageTest {
             laid, cursor0, selection0,
             EditorCommand.AddOverlay(target = EditorCommand.AddOverlay.Target.Page(parentId), element = s0)
         )
-        val s1 = StrokeElement(
+        val s1 = testStroke(
             id = elementId, bounds = bounds, zOrder = 0, penType = PenType.PEN,
             color = 0xFF000000.toInt(), baseWidth = 1f,
             points = listOf(
@@ -298,7 +299,7 @@ class EditorEngineImplUndoRevealCrossPageTest {
             laid, cursorD, selectionD,
             EditorCommand.AddOverlay(target = EditorCommand.AddOverlay.Target.Page(dPage.id), element = newStrokeOverlay())
         )
-        val afterDelete = engine.execute(afterAdd.document, cursorD, selectionD, EditorCommand.DeletePage)
+        val afterDelete = engine.execute(afterAdd.document, cursorD, selectionD, EditorCommand.DeletePage(dPage.id))
 
         val afterUndo = engine.execute(afterDelete.document, afterDelete.cursor, afterDelete.selection, EditorCommand.Undo)
         assertThat(afterUndo.revealTarget).isEqualTo(RevealTarget(ownerPageId = dPage.id, area = RevealArea.WholePage))
@@ -327,7 +328,7 @@ class EditorEngineImplUndoRevealCrossPageTest {
             laid, cursor0, selection0,
             EditorCommand.AddOverlay(target = EditorCommand.AddOverlay.Target.Page(parentId), element = newStrokeOverlay())
         )
-        val afterDelete = engine.execute(afterAdd.document, cursor0, selection0, EditorCommand.DeletePage)
+        val afterDelete = engine.execute(afterAdd.document, cursor0, selection0, EditorCommand.DeletePage(parentId))
         // 전제 — 첫 자식이 실제로 격상되어 원 parentId 자리를 승계했다.
         assertThat(afterDelete.document.pages.first { it.id == e1Id }).isInstanceOf(PermanentPage::class.java)
 

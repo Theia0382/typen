@@ -19,16 +19,14 @@ import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.editor.TextFormatPatch
 import com.starpiece.docunote.domain.layout.LayoutEngineImpl
 import com.starpiece.docunote.domain.layout.PageFlowAxis
-import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.docunote.domain.layout.fixtures.LayoutEngineV2Fixtures
 import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
-import com.starpiece.docunote.presentation.compose.screens.EditorCanvas
+import com.starpiece.docunote.presentation.compose.screens.TestEditorCanvas
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
 import com.starpiece.docunote.presentation.rendering.fixtures.NoOpRenderingPipeline
-import io.mockk.mockk
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -125,8 +123,8 @@ class EphemeralIdReflowNotificationGuardTest : BaseTest() {
     /**
      * [EditorCanvas] 단독 호스팅 조립 — Koin·`PageNavigationGuardHarness` 무경유(DP-5). 문서 /
      * 점프 요청 provider 와 통지 콜백을 인자로 받아, 이 조립 형태를 재사용하는 모든 leg(축 2
-     * 통지 가드 + 점프 소비 경합 가드)가 동일한 [ViewportManagerImpl] / [NoOpRenderingPipeline] /
-     * [PositionCalculator] mock 구성을 공유하게 한다(중복 배선 방지).
+     * 통지 가드 + 점프 소비 경합 가드)가 동일한 [ViewportManagerImpl] / [NoOpRenderingPipeline]
+     * 구성을 공유하게 한다(중복 배선 방지).
      */
     private fun hostEditorCanvas(
         documentProvider: () -> Document,
@@ -136,26 +134,14 @@ class EphemeralIdReflowNotificationGuardTest : BaseTest() {
     ) {
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val pipeline = NoOpRenderingPipeline()
-        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
-
         composeTestRule.setContent {
             Box(modifier = Modifier.requiredSize(width = 500.dp, height = 250.dp)) {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = documentProvider(),
                     inputMode = InputMode.TextInput,
                     renderingPipeline = pipeline,
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    positionCalculator = positionCalculator,
-                    handwritingViewModel = null,
-                    cursor = null,
-                    editorViewModel = null,
-                    layoutEngine = null,
-                    shapeViewModel = null,
-                    imageViewModel = null,
-                    elementControllers = null,
-                    shapeRenderer = null,
-                    imageRenderer = null,
                     pageJumpRequest = pageJumpRequestProvider(),
                     onPageJumpHandled = onPageJumpHandled,
                     onCurrentPageChanged = onCurrentPageChanged
@@ -266,7 +252,7 @@ class EphemeralIdReflowNotificationGuardTest : BaseTest() {
     fun `개행(InsertText 개행 경유, 페이지 불변 reflow) 은 뷰포트 중앙 자식 id 를 안정시켜 추가 통지 0 이어야 한다`() {
         val s = setUpCenteredOnChild()
 
-        // InsertText("\n") → executeInsertTextWithLineBreaks 경유. 문단 수 +1 이지만 remaining
+        // InsertText("\n") → TextEditing.insertTextWithLineBreaks 경유. 문단 수 +1 이지만 remaining
         // paragraphs 가 여전히 4/child 로 나뉘어 chain 길이는 불변(10→11, 자식 2개 유지).
         val result = s.editorEngine.execute(
             document = s.documentState.value,
@@ -355,8 +341,8 @@ class EphemeralIdReflowNotificationGuardTest : BaseTest() {
         ).that(recordedPages.lastOrNull()).isEqualTo(targetChildId)
     }
 
-    // 구조 확인 — EditorScreen.kt 의 `onCurrentPageChanged = { currentPageId = it }` 배선
-    // (`EditorScreen.kt:1159`) 실존 확인은 소스 문면 직접 열람으로 수행한다(§2.4 축 2 —
+    // 구조 확인 — EditorScreen.kt 의 `onCurrentPageChanged = { currentPageIdState.value = it }` 배선
+    // (`EditorScreenBody` 의 `EditorCanvas` 호출) 실존 확인은 소스 문면 직접 열람으로 수행한다(§2.4 축 2 —
     // 이 조립에는 EditorScreen 이 없어 단위 가드로 표현할 대상이 아니다). 확인 결과는 가드
     // 설치 근거 Worklog 에 file:line 근거로 기록한다 — 여기 vacuous placeholder 테스트를
     // 두지 않는다.

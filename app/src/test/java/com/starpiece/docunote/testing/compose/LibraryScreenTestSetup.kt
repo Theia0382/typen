@@ -6,30 +6,28 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.unit.dp
-import com.starpiece.docunote.data.library.thumbnail.ThumbnailCache
+import com.starpiece.docunote.application.library.LibraryUiState
 import com.starpiece.docunote.domain.library.model.LibraryItem
 import com.starpiece.docunote.presentation.compose.screens.library.LibraryScreenContent
+import com.starpiece.docunote.presentation.compose.screens.library.ThumbnailBitmapCache
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
 import io.mockk.every
 import io.mockk.mockk
 
 /**
- * Tier 2 (Robolectric Compose) 시나리오 — [LibraryScreenContent] 진입점 setup helper
- * (UDQ-3 적용).
+ * Robolectric Compose 시나리오 — [LibraryScreenContent] 를 직접 합성하는 setup helper.
  *
- * # 책임 / 진입점 정책 (UDQ-3 — 결정: B 안 — `LibraryScreenContent` 일관)
+ * # 책임 / 진입점
  *
- * Tier 2 의 모든 Library Compose 시나리오는 [LibraryScreenContent] 를 직접 호출한다.
- * `LibraryScreen` 자체의 SAF launcher / Dialog 결선은 Tier 3 (instrumented) 또는 Tier 4 (manual) 영역.
+ * 표시 · 콜백만 보는 Library Compose 시나리오가 [LibraryScreenContent] 를 상태 · 콜백 인자로 직접 합성할 때 쓴다.
+ * 실제 [com.starpiece.docunote.presentation.compose.screens.library.LibraryScreen] 의 결선(대화상자 → 상태 보유자,
+ * 새 문서, 가져오기 선택기 → SAF 결선 컴포넌트)을 보는 시나리오는 [LibraryScreenHarness] 를 쓴다.
  *
- * 본 helper 는 LibraryScreenTest 의 setUp + setContent 패턴 (Lines 95~166 인용)을 재사용 가능한
- * 형태로 추출한다 (DRY).
+ * 본 helper 는 LibraryScreenTest 의 setUp + setContent 패턴을 재사용 가능한 형태로 추출한다 (DRY).
  *
- * # 1280×800 dp Tablet Viewport
+ * # 태블릿 크기 상자
  *
- * Robolectric 의 `ComposeRoot` 는 기본 화면 사이즈가 0×0 으로 떨어질 수 있어 `LazyVerticalGrid` 가
- * 자식을 측정하지 못한다. 본 helper 는 [LibraryScreenTest.TabletViewport] (Lines 124~138 인용) 와
- * 동일한 800×1280 dp Box 로 [LibraryScreenContent] 를 래핑하여 일관된 측정 결과를 보장한다.
+ * [LibraryScreenContent] 를 [LibraryTabletViewport] 로 감싸 `LazyVerticalGrid` 가 칸을 배치하게 한다.
  *
  * # 사용 패턴
  *
@@ -56,17 +54,17 @@ import io.mockk.mockk
  *
  * # 의존성 (mockk relaxed)
  *
- * - [ThumbnailCache] 는 `mockk(relaxed = true)` 기본값. 메모리 cache lookup 은 항상 null
+ * - [ThumbnailBitmapCache] 는 `mockk(relaxed = true)` 기본값. 메모리 cache lookup 은 항상 null
  *   (placeholder 렌더). `onEnsureThumbnail` 콜백은 기본값 `{ null }` — 호출자가 필요 시 override 가능.
  */
 object LibraryScreenTestSetup {
 
     /**
-     * [LibraryScreenContent] 를 [DocunoteTheme] + 1280×800 dp Box 로 래핑하여 [rule.setContent]
+     * [LibraryScreenContent] 를 [DocunoteTheme] + [LibraryTabletViewport] 로 래핑하여 [rule.setContent]
      * 에 설치한다.
      *
      * @param rule Compose 테스트 룰 (`createComposeRule()` 결과)
-     * @param items LibraryScreenContent 의 items 파라미터
+     * @param items 표시 순서대로의 목록 — `LibraryUiState.Ready(items)` 로 감싸 [LibraryScreenContent] 의 `uiState` 로 넘긴다
      * @param callbacks 콜백 모음. 미지정 콜백은 no-op 기본값.
      * @param thumbnailCache 미지정 시 `mockk(relaxed = true)` (메모리 미스 강제)
      * @param onEnsureThumbnail 미지정 시 항상 `null` 반환 (Repository 를 거치지 않는다)
@@ -75,17 +73,18 @@ object LibraryScreenTestSetup {
         rule: ComposeContentTestRule,
         items: List<LibraryItem>,
         callbacks: LibraryScreenCallbacks = LibraryScreenCallbacks(),
-        thumbnailCache: ThumbnailCache = defaultThumbnailCache(),
+        thumbnailCache: ThumbnailBitmapCache = defaultThumbnailCache(),
         onEnsureThumbnail: suspend (String) -> String? = { null },
     ) {
         rule.setContent {
             DocunoteTheme {
-                TabletViewport {
+                LibraryTabletViewport {
                     LibraryScreenContent(
-                        items = items,
+                        uiState = LibraryUiState.Ready(items),
                         onOpenEditor = callbacks.onOpenEditor,
                         onCreateDocument = callbacks.onCreateDocument,
                         onImport = callbacks.onImport,
+                        onOpenLicenses = callbacks.onOpenLicenses,
                         onRename = callbacks.onRename,
                         onExport = callbacks.onExport,
                         onPdfExport = callbacks.onPdfExport,
@@ -99,23 +98,26 @@ object LibraryScreenTestSetup {
     }
 
     /**
-     * 기본 [ThumbnailCache] mockk — 모든 lookup 이 null 을 반환 (placeholder 렌더 유지, R4).
+     * 기본 [ThumbnailBitmapCache] mockk — 모든 lookup 이 null 을 반환해 썸네일 자리를 빈 영역으로 둔다.
      */
-    private fun defaultThumbnailCache(): ThumbnailCache {
-        val cache = mockk<ThumbnailCache>(relaxed = true)
-        every { cache.get(any()) } returns null
+    private fun defaultThumbnailCache(): ThumbnailBitmapCache {
+        val cache = mockk<ThumbnailBitmapCache>(relaxed = true)
+        every { cache.get(any(), any()) } returns null
         return cache
     }
+}
 
-    /**
-     * Robolectric 환경에서 LazyVerticalGrid 의 viewport 측정을 안정화하는 800×1280 dp Box 래퍼
-     * (LibraryScreenTest.TabletViewport — Lines 124~138 와 동일).
-     */
-    @Composable
-    private fun TabletViewport(content: @Composable () -> Unit) {
-        Box(modifier = Modifier.size(width = 1280.dp, height = 800.dp)) {
-            content()
-        }
+/**
+ * Library 화면 테스트의 태블릿 크기 상자 — 가로 1280 dp × 세로 800 dp(10인치 태블릿 가로 모드).
+ *
+ * Robolectric 의 `ComposeRoot` 는 측정 단계에서 기본 화면 크기가 0×0 으로 떨어질 수 있어, 크기를 정하지 않으면
+ * `LazyVerticalGrid` 의 viewport 가 0 이 되어 첫 칸조차 배치되지 않는다. Library 화면을 합성하는 테스트는 모두 이 상자에
+ * 화면을 넣는다.
+ */
+@Composable
+fun LibraryTabletViewport(content: @Composable () -> Unit) {
+    Box(modifier = Modifier.size(width = 1280.dp, height = 800.dp)) {
+        content()
     }
 }
 
@@ -125,6 +127,7 @@ object LibraryScreenTestSetup {
  * @property onOpenEditor 카드 클릭 → editor 진입 (default: no-op)
  * @property onCreateDocument FAB 클릭 → 새 문서 생성 (default: no-op)
  * @property onImport AppBar Import 버튼 클릭 → SAF OpenDocument 런칭 (default: no-op)
+ * @property onOpenLicenses AppBar 더보기 → "오픈소스 라이선스" 클릭 → 라이선스 화면 이동 (default: no-op)
  * @property onRename 카드 ⋮ → "이름 변경" 클릭 (default: no-op)
  * @property onExport 카드 ⋮ → ".dnote 내보내기" 클릭 (default: no-op)
  * @property onPdfExport 카드 ⋮ → "PDF로 내보내기" 클릭 (default: no-op)
@@ -134,6 +137,7 @@ data class LibraryScreenCallbacks(
     val onOpenEditor: (itemId: String) -> Unit = {},
     val onCreateDocument: () -> Unit = {},
     val onImport: () -> Unit = {},
+    val onOpenLicenses: () -> Unit = {},
     val onRename: (LibraryItem) -> Unit = {},
     val onExport: (LibraryItem) -> Unit = {},
     val onPdfExport: (LibraryItem) -> Unit = {},

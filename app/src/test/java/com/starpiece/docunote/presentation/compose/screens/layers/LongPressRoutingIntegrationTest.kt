@@ -7,7 +7,6 @@ import com.starpiece.docunote.application.viewmodel.element.ElementControllerSet
 import com.starpiece.docunote.application.viewmodel.element.ElementTransformController
 import com.starpiece.docunote.application.viewmodel.element.ImageElementRebuilder
 import com.starpiece.docunote.application.viewmodel.element.ShapeElementRebuilder
-import com.starpiece.docunote.domain.common.input.PointerKind
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentId
 import com.starpiece.docunote.domain.document.model.ElementId
@@ -45,7 +44,6 @@ import com.starpiece.docunote.presentation.gesture.GestureContext
 import com.starpiece.docunote.presentation.gesture.GestureEvent
 import com.starpiece.docunote.presentation.gesture.GestureState
 import com.starpiece.docunote.presentation.gesture.HitTarget
-import com.starpiece.docunote.presentation.gesture.TimeoutKind
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.rendering.InputCoordinateResolver
 import com.starpiece.docunote.presentation.rendering.PageLocalHit
@@ -123,13 +121,13 @@ class LongPressRoutingIntegrationTest : BaseTest() {
 
     private fun stubResolver(hit: PageLocalHit?) {
         every {
-            resolver.contentPixelToPageLocalEMU(any(), any(), any(), any(), any(), any(), any())
+            resolver.screenPixelToPageLocalEMU(any(), any(), any(), any(), any(), any(), any())
         } returns hit
         // page-agnostic 핸들 grab 경로(resolveSelfHandle)가 owner-page-local unclamped 사상을 쓴다.
         // owner==band(단일 page) 최빈 케이스에서 owner-local 은 page-local 과 ≤1 EMU 동치이므로
         // hit.point 로 스텁한다(미스텁 시 relaxed mock 이 (0,0) 을 반환해 origin element 핸들 오검출).
         every {
-            resolver.contentPixelToOwnerPageLocalEMU(
+            resolver.screenPixelToOwnerPageLocalEMU(
                 any(), any(), any(), any(), any(), any(), any(), any()
             )
         } returns hit?.point
@@ -151,7 +149,6 @@ class LongPressRoutingIntegrationTest : BaseTest() {
     /** down 시점 baking 된 [GestureContext](Touch, long-press 직전 SingleTouch 진입 전제). */
     private fun ctx(hit: HitTarget): GestureContext = GestureContext(
         inputMode = InputMode.TextInput,
-        pointerKind = PointerKind.Touch,
         fingerAsPenEnabled = false,
         shapeAvailable = false,
         hitTarget = hit,
@@ -160,21 +157,20 @@ class LongPressRoutingIntegrationTest : BaseTest() {
 
     /** SingleTouch(대기) 상태에서 long-press Timeout 을 흘려 산출 액션 1개를 반환. */
     private fun longPressActions(hit: HitTarget): List<GestureAction> {
-        val singleTouch = GestureState.SingleTouch(PointPx(0f, 0f), PointerKind.Touch, 1L)
-        val timeout = GestureEvent.Timeout(TimeoutKind.LONG_PRESS, PointPx(0f, 0f))
-        return engine.process(singleTouch, timeout, ctx(hit)).actions
+        val singleTouch = GestureState.SingleTouch(PointPx(0f, 0f))
+        return engine.process(singleTouch, GestureEvent.Timeout, ctx(hit)).actions
     }
 
     // =============================================================
-    // TC-F2b — 빈 영역 long-press (선택 상태) → element 해제 + 단어 선택 (D18, P9 철회)
+    // TC-F2b — 빈 영역 long-press (선택 상태) → element 해제 + 단어 선택
     // =============================================================
 
     @Test
-    fun `TC-F2b 선택 상태 빈 영역 long-press — resolveHit TextWithElementSelected → Timeout ElementDeselect+TextLongPress 순서 방출 (D18)`() = runTest {
+    fun `TC-F2b 선택 상태 빈 영역 long-press — resolveHit TextWithElementSelected → Timeout ElementDeselect+TextLongPress 순서 방출`() = runTest {
         // 선택된 shape 가 있고 탭점이 element body 밖(self-hit containsBody false + hitTestOverlay
-        // null) → resolveHit 가 TextWithElementSelected(D18). SingleTouch + Timeout 전이에서
+        // null) → resolveHit 가 TextWithElementSelected. SingleTouch + Timeout 전이에서
         // [ElementDeselect, TextLongPress] 를 순서대로 방출해 element 해제 후 단어 선택으로 흐름을
-        // 입증한다(P9 철회 — 선택 상태 long-press 는 더 이상 no-op 이 아니다).
+        // 입증한다(선택 상태 long-press 는 no-op 이 아니다).
         val shape = shapeAt(0, 0, 1_000_000, 1_000_000)
         documentFlow.value = documentWith(listOf(shape))
         // bounds(0,0~1000000,1000000) 밖 점 — containsBody false + 모든 handle 반경 밖 + body miss.

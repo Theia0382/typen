@@ -15,7 +15,6 @@ import androidx.core.view.ViewCompat
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
-import com.starpiece.docunote.di.EditorDependencies
 import com.starpiece.docunote.domain.document.findOwningPermanentPage
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.EphemeralPage
@@ -32,7 +31,6 @@ import com.starpiece.docunote.domain.editor.ExecutionOutcome
 import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.editor.TextSelectionUnit
 import com.starpiece.docunote.domain.editor.isMoveCursorCoordinateUnresolvable
-import com.starpiece.docunote.domain.layout.DpiConstants
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.CaretPosition
 import com.starpiece.docunote.presentation.compose.screens.EditorCanvasTestTags
@@ -81,9 +79,9 @@ import org.robolectric.shadows.ShadowLog
  * # arming leg (L12 전반 / L13) 의 판별력
  *
  * 규칙 2(arming) 를 실제로 제거한 대조군에서 이 두 leg("전반" 단언 — L12 전반·L13 2프레임째)는
- * **RED** 로 측정됐다([DOCUNOTE-252 Stage 5 §4](https://starpiecenet.atlassian.net/browse/DOCUNOTE-252))
- * — 두 leg 이 문서 전환 축의 arming 판별자다. 문서 전환 reset(`EditorCanvas.kt` 의
- * `LaunchedEffect(document.id) { userHasTransformed = false }`)은 래치를 되돌릴 뿐 그 프레임의
+ * **RED** 로 측정됐다([DOCUNOTE-252](https://starpiecenet.atlassian.net/browse/DOCUNOTE-252))
+ * — 두 leg 이 문서 전환 축의 arming 판별자다. 문서 전환 reset(뷰포트 중재기의 문서 전환 writer —
+ * `userHasTransformed = false`)은 래치를 되돌릴 뿐 그 프레임의
  * write 자체를 막지 못하므로, 이 판별력은 그 reset 과 독립이다. 판별력이 없는 것은
  * `CaretFollowLatchGuardTest` D5 전반뿐이다 — 규칙 5(측정 게이트)가 먼저 걸려 규칙 2 유무와
  * 무관해진다(그 클래스 KDoc 참조). 마운트·복구·재생성 축의 arming 검증만 실기기 확인으로 이관한다.
@@ -111,7 +109,7 @@ class CaretFollowScrollGuardTest : BaseTest() {
      * 의 첫 문단으로 설정)에서만 유효하다. L6(성장 후 caret, 삽입된 60 개 빈 단락 중 마지막 것이
      * 페이지 경계와 무관하게 배치)·L9(화면 경계를 straddle 하는 임의 줄을 탭)처럼 caret 이 애초에
      * 페이지 첫 줄일 근거가 없는 leg 는 [expectFirstLine] = false 로 이 전제만 건너뛴다 — 오라클
-     * (§2.2 산식)은 `rect.top`/`rect.bottom` 실측값만 쓰고 0 을 전제하지 않으므로 이 전제 생략이
+     * (edge 정렬 추종 산식)은 `rect.top`/`rect.bottom` 실측값만 쓰고 0 을 전제하지 않으므로 이 전제 생략이
      * 오라클 정합성을 해치지 않는다. (b) lineHeight 는 [expectFirstLine] 값과 무관하게 항상
      * 산출해 실패 메시지에 남긴다.
      */
@@ -550,6 +548,12 @@ class CaretFollowScrollGuardTest : BaseTest() {
         ).that(actualRootY.toDouble()).isWithin(1.0).of(expectedRootY.toDouble())
     }
 
+    /**
+     * 화면 유지 요청 없는 페이지 삭제(앵커 provider 미등록 경로 — 측정 전 등)는 커서 좌표 변화로
+     * 추종한다. 편집 화면의 삭제는 provider 가 있으면 언제나 화면 유지 요청을 실어 추종을 건너뛰므로
+     * (그 갈래의 가드는 `ViewportHoldGuardTest`), 이 leg 는 [EditorViewModel.dispatch] 로 요청 없이
+     * 지워 추종 계약 자체를 본다.
+     */
     @Test
     fun `L8b AC2-c 삭제`() {
         val document = PageNavigationGuardHarness.buildStaticDocument(4)
@@ -571,7 +575,7 @@ class CaretFollowScrollGuardTest : BaseTest() {
         assertWithMessage("전제 — pan 최하단 도달 실패(실측=$rootYAtBottom)")
             .that(rootYAtBottom.toDouble()).isWithin(1.0).of((viewportRect.top - maxOffsetYBefore).toDouble())
 
-        editorViewModel.dispatch(EditorCommand.DeletePage)
+        editorViewModel.dispatch(EditorCommand.DeletePage(page0.id))
         composeTestRule.waitForIdle()
 
         val shrunkDocument = editorViewModel.document.value
@@ -690,13 +694,13 @@ class CaretFollowScrollGuardTest : BaseTest() {
     }
 
     // ============================================================
-    // L10 / L11 — 구조 증거·전제 봉인
+    // L10 — 구조 증거
     // ============================================================
 
     /**
      * followup ② (L10 재설계) — 구 leg 은 `page[1]` 첫 문단(offset0)에 커서를 두었는데, 그 밴드는
      * L3 이 "여백 밴드 안" 전제로 단언하는 바로 그 밴드라 추종이 애초에 발화하지 않는 무-write
-     * 프레임을 쟀다(판별력 0, DP8 대조군 GREEN 으로 실측 확인). L2 동형(`page[2]` 첫 문단, bottom
+     * 프레임을 쟀다(판별력 0, 추종 결선을 되돌린 대조군이 GREEN 인 것으로 실측 확인). L2 동형(`page[2]` 첫 문단, bottom
      * 정렬)으로 바꿔 **추종이 실제로 발화하는** 프레임에서 `documentVersion`/`canUndo` 불변을 잰다.
      *
      * 기준선은 [EditorViewModel.setDocument] 반환 **직후**에 포착한다 — 그 함수 자체가
@@ -741,20 +745,6 @@ class CaretFollowScrollGuardTest : BaseTest() {
             .that(documentVersionAfterIdle).isEqualTo(documentVersionRightAfter)
         assertWithMessage("L10 AC3-d — waitForIdle(추종 반영) 전후로 canUndo 가 달라졌다")
             .that(canUndoAfterIdle).isEqualTo(canUndoRightAfter)
-    }
-
-    @Test
-    fun `L11 C16 등식`() {
-        val document = PageNavigationGuardHarness.buildStaticDocument(3)
-        PageNavigationGuardHarness.startTestKoin(document)
-        PageNavigationGuardHarness.hostEditor(composeTestRule)
-
-        val scope = GlobalContext.get().getScopeOrNull("editor-${PageNavigationGuardHarness.ITEM_ID}")
-            ?: error("전제 — editor scope 를 찾지 못했다")
-        val positionCalculator = scope.get<EditorDependencies>().positionCalculator
-        val expectedDpi = DpiConstants.densityToDpi(composeTestRule.density.density)
-        assertWithMessage("L11 자명 GREEN(전제 봉인) — dpi 단일 권위(C16) 가 어긋난다")
-            .that(positionCalculator.getDPI()).isEqualTo(expectedDpi)
     }
 
     // ============================================================
@@ -959,7 +949,7 @@ class CaretFollowScrollGuardTest : BaseTest() {
     }
 
     // ============================================================
-    // L16 / L17 — DOCUNOTE-242 병합 시점 교차 결함 (D26 / D27)
+    // L16 / L17 — DOCUNOTE-242 병합 시점 교차 결함 (long-press 커서 배치 · 선택 활성 프레임)
     // ============================================================
 
     /**
@@ -970,7 +960,7 @@ class CaretFollowScrollGuardTest : BaseTest() {
      * # 이 leg 이 필요한 이유 (병합 교차 결함)
      *
      * DOCUNOTE-252 는 포인터 배치 마크를 `onTapDispatched` 래핑에서만 세웠고, DOCUNOTE-242 의
-     * long-press 경로는 `onTapDispatched` 를 호출하지 않는다(`dispatchSelectWordAtContentPixel` 은
+     * long-press 경로는 `onTapDispatched` 를 호출하지 않는다(`dispatchSelectTextAtScreenPixel` 은
      * `onTextSelectionDispatching`/`onTextSelectionDispatched` 만 호출하며, 242 의 `TextLongPress`
      * 라우팅 가드가 "`onTapDispatched` 0 회"를 명시 단언한다). 그런데 `SelectWordAt` 은 커서를
      * 이동시키므로(`WordSelected` 면 단어 끝, `WordAbsentCaretPlaced` 면 hit 지점) 마크 없이는
@@ -987,7 +977,7 @@ class CaretFollowScrollGuardTest : BaseTest() {
      * # 무동작이 vacuous 가 아님을 세우는 전제
      *
      * "움직이지 않았다"는 밴드가 애초에 여백 밴드 안이면 자명하게 참이다. 그래서 long-press 가
-     * 놓은 caret 의 추종 목표 offsetY(§2.2 산식 — 검증 대상 함수 미호출, 실 LayoutEngine 재질의
+     * 놓은 caret 의 추종 목표 offsetY(edge 정렬 추종 산식 — 검증 대상 함수 미호출, 실 LayoutEngine 재질의
      * 결과만 사용)를 손계산해 **진입 offsetY 보다 크다**(= 추종이 결선됐다면 화면이 실제로 움직였을
      * 밴드)를 먼저 단언한다.
      */
@@ -1029,7 +1019,7 @@ class CaretFollowScrollGuardTest : BaseTest() {
 
         val outcome = editorViewModel.lastOutcome.value
         assertWithMessage(
-            "전제(판별력) — 글자 밖 long-press 가 WordAbsentCaretPlaced 로 귀결돼야 규칙 7(D27)이" +
+            "전제(판별력) — 글자 밖 long-press 가 WordAbsentCaretPlaced 로 귀결돼야 규칙 7 이" +
                 " 이 leg 을 가리지 않는다. 실측 outcome=$outcome"
         ).that(outcome).isEqualTo(ExecutionOutcome.WordAbsentCaretPlaced)
         assertWithMessage("전제(판별력) — 선택이 collapsed 여야 규칙 7 이 발화할 수 없다")
@@ -1361,7 +1351,7 @@ class CaretFollowScrollGuardTest : BaseTest() {
      * 낙하하고, 그 낙하는 IME 세션을 비활성화한다(254 `tapOutsidePage_deactivates` 동형).
      * 첫 tap 은 페이지 우측 안쪽(세션 활성 + 사슬 시작)에 두고, 둘째 tap 은 그로부터 80px
      * (< 슬롭 100px) 떨어진 우 회색을 사슬 창 안에서 두드린다 — `TextMultiTap` 이 산출되어
-     * `dispatchSelectTextAtContentPixel` 이 미발생으로 낙하하는 경로를 실제로 태운다(mock VM
+     * `dispatchSelectTextAtScreenPixel` 이 미발생으로 낙하하는 경로를 실제로 태운다(mock VM
      * leg 은 [com.starpiece.docunote.presentation.compose.screens.layers.TextMultiTapRoutingTest]
      * 가 담당).
      */

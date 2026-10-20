@@ -14,7 +14,7 @@ import org.junit.Test
  * `["Mid1","Mid2"]` · E(빈 흐름) · B `["World","Beta"]`) 위에서 Shift+방향키(Direction) 와
  * 핸들 드래그(Coordinate) 두 경로 모두 clamp 없이 흐름을 횡단한다 — 확장(E-1~E-3)·역방향과
  * 빈 흐름 건너뜀(E-4·E-5)·경계 너머로의 축소(E-6)·anchor 앞뒤 교차(E-7) 모두 같다.
- * `executeExtendSelection` 은 `selection.anchor.paragraphId` 가 어느 PermanentPage 에도 없을
+ * `CursorNavigation.extendSelection` 은 `selection.anchor.paragraphId` 가 어느 PermanentPage 에도 없을
  * 때만 NoOp 로 강등되고, 그 외에는 focus 의 흐름 소속과 무관하게 항상 `Success` 다(ADR-0134).
  */
 class EditorEngineImplCrossFlowExtendSelectionTest {

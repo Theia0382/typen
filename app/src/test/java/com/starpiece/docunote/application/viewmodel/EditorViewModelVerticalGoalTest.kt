@@ -25,6 +25,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.docunote.TestBodies
 
 /**
  * [EditorViewModel] 의 `verticalGoal` 슬롯 — `dispatch` Phase 2 주입 / Phase 5 갱신 계약을
@@ -38,7 +39,7 @@ import org.junit.Test
  * 관통 시나리오(goal X 열 보존의 실제 산출값)는
  * [EditorViewModelVerticalGoalIntegrationTest](T-V2) 소관으로 분리한다.
  *
- * # 시나리오 ⓐ~ⓔ (Planning §2.5.1 T-P3)
+ * # 시나리오 ⓐ~ⓔ
  *
  * ⓐ 첫 Down — 슬롯이 비어있어 `goalXInContent == null` 로 전달, 결과 goalX 10,000 → 슬롯 설정.
  * ⓑ 둘째 Down(document·cursor 동일) — 슬롯의 goalX 10,000 이 주입.
@@ -69,7 +70,6 @@ class EditorViewModelVerticalGoalTest {
         editorEngine = mockk(relaxed = false)
         every { editorEngine.canUndo } returns false
         every { editorEngine.canRedo } returns false
-        every { editorEngine.resolveDisplayPageId(any(), any(), any()) } returns null
 
         initialDocument = Document.createEmpty()
         val firstPage = initialDocument.pages.first() as PermanentPage
@@ -77,7 +77,7 @@ class EditorViewModelVerticalGoalTest {
         initialCursor = Cursor(paragraphId = firstParagraph.id, charOffset = 0)
         initialSelection = Selection.collapsed(initialCursor)
 
-        viewModel = EditorViewModel(editorEngine = editorEngine, initialDocument = initialDocument)
+        viewModel = EditorViewModel(editorEngine = editorEngine, initialDocument = initialDocument, initialBodies = TestBodies.store)
     }
 
     @After

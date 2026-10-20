@@ -1,5 +1,7 @@
 package com.starpiece.docunote
 
+import com.starpiece.docunote.domain.formula.FormulaFontIdentity
+import com.starpiece.docunote.domain.layout.FormulaBoxes
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentId
 import com.starpiece.docunote.domain.document.model.PageId
@@ -97,7 +99,20 @@ fun createMockTextMeasurement(): ITextMeasurement {
             val availableChars = (maxWidthEmu / charWidthEmu).toInt()
             minOf(availableChars, end - start)
         }
+
+        // 수식 상자: 운영과 같은 산식(FormulaBoxes) — 폰트 digest 는 테스트 상수
+        every { measureFormula(any()) } answers {
+            FormulaBoxes.measure(it.invocation.args[0] as Run, { TEST_FORMULA_FONT_DIGEST }, it.invocation.self as ITextMeasurement)
+        }
     }
+}
+
+/** 테스트 측정 구현이 수식 결과의 유효 판정에 쓰는 폰트 digest — 테스트 결과 키의 `fontDigest` 를 이 값으로 두면 유효하다. */
+const val TEST_FORMULA_FONT_DIGEST = "test-formula-font"
+
+/** [TEST_FORMULA_FONT_DIGEST] 를 내는 수식 폰트 정체 — 렌더 스택 조립 · 실제 텍스트 측정을 만드는 테스트가 쓴다. */
+object TestFormulaFonts : FormulaFontIdentity {
+    override val fontDigest: String = TEST_FORMULA_FONT_DIGEST
 }
 
 /**
@@ -248,7 +263,6 @@ fun createParagraph(vararg runs: Run): Paragraph =
 /**
  * 단일 Paragraph + 단일 Run 으로 [PermanentPage] 생성.
  *
- * legacy [createSection] 의 대체 helper 입니다. 현재는 Section 이 폐기되었고
  * [PermanentPage] 가 자기 [TextFlow] 의 owner 로서 paragraph 시퀀스를 보유합니다.
  *
  * 결과 PermanentPage 의 구조:
@@ -291,7 +305,6 @@ fun createPermanentPage(text: String): PermanentPage {
  * 단일 PermanentPage 문서 생성.
  *
  * 시그니처: [Document] → [PermanentPage] → [TextFlow] → [Paragraph] → [Run].
- * legacy Section 단계를 PermanentPage 로 대체합니다.
  *
  * 사용 예:
  * ```kotlin
@@ -314,8 +327,6 @@ fun createSimpleDocument(text: String): Document {
  * 다수의 Paragraph 를 가진 단일 PermanentPage 문서 생성.
  *
  * 시그니처: 단일 PermanentPage 의 [TextFlow.paragraphs] 에 여러 Paragraph 를 보유합니다.
- * legacy 에서는 단일 Section 안에 여러 Paragraph 를 보유했지만, Section 이 폐기되었으므로
- * 동등한 구조는 단일 PermanentPage 의 TextFlow 안 다중 Paragraph 입니다.
  *
  * 사용 예:
  * ```kotlin
@@ -352,16 +363,6 @@ fun createDocumentWithParagraphs(vararg texts: String): Document {
         metadata = null
     )
 }
-
-// ============================================================================
-// 폐기된 helper
-// ============================================================================
-//
-// `createSection(text: String)` — Section 폐기. 대체: [createPermanentPage].
-//
-// `TextEditorEngine.setCursorToEnd(paragraph: Paragraph)` — `parentSection` 양방향
-// 참조에 의존했으나 현재 도메인 모델에서는 양방향 참조가 폐기되었습니다.
-// ============================================================================
 
 /**
  * Point 를 EMU 로 변환

@@ -10,7 +10,7 @@ import com.starpiece.docunote.domain.document.model.Page
  *
  * # 책임 (Renderer spec §11.1)
  *
- * 본 클래스는 [RenderingPipeline] 의 3 메서드 ([renderPage] / [renderDocument] /
+ * 본 클래스는 [RenderingPipeline] 의 2 메서드 ([renderPage] /
  * [renderViewport]) 를 구현하는 표준 진입점이다. 한 [Page] 의
  * 합성 (Background → TextFlow → overlays) 은 본 클래스가 직접 수행하지 않고
  * [PageRenderer] 로 위임한다 — 책임 분리 (Renderer spec §11.1 / §11.2).
@@ -40,9 +40,8 @@ import com.starpiece.docunote.domain.document.model.Page
  *
  * 본 클래스의 메서드들은 호출자가 [Canvas] 좌표계를 다음과 같이 정렬한 상태를 가정한다:
  *
- * - [renderPage]: page-local origin 으로 정렬 (페이지 좌상단 = (0, 0)).
- * - [renderDocument]: 매체별 setup ([onPageBegin]) 이 매 페이지마다 새 Canvas 를 반환하므로,
- *   본 메서드는 각 Canvas 가 page-local origin 으로 정렬된다고 가정한다.
+ * - [renderPage]: page-local origin 으로 정렬 (페이지 좌상단 = (0, 0)). 여러 페이지 매체(PDF)는 페이지마다 새 Canvas 를
+ *   page-local origin 으로 준비해 부른다.
  * - [renderViewport]: 호출자가 multi-page 격자 변환 (페이지 간 vertical advance) 을
  *   미리 적용한 상태. 본 메서드는 가시 페이지 list 를 순회하며 [PageRenderer.render]
  *   를 위임 호출한다.
@@ -67,19 +66,6 @@ class RenderingPipelineImpl(
         pageRenderer.render(canvas, document, page, mediaContext)
     }
 
-    override fun renderDocument(
-        document: Document,
-        mediaContext: RenderMediaContext,
-        onPageBegin: (page: Page, pageIndex: Int) -> Canvas,
-        onPageEnd: (page: Page, pageIndex: Int) -> Unit
-    ) {
-        document.pages.forEachIndexed { pageIndex, page ->
-            val canvas = onPageBegin(page, pageIndex)
-            pageRenderer.render(canvas, document, page, mediaContext)
-            onPageEnd(page, pageIndex)
-        }
-    }
-
     override fun renderViewport(
         canvas: Canvas,
         document: Document,
@@ -92,8 +78,8 @@ class RenderingPipelineImpl(
         // (PageViewport.pageOriginContentPx). page A 의 translate 가 page B 에 누적되지 않도록
         // save / restore 로 transform 격리한다.
         //
-        // skipElementIds 는 Screen 매체 전용 — renderPage / renderDocument (PDF / Thumbnail)
-        // 경로는 본 인자를 미전달하므로 매체 무관성이 보존된다 (default emptySet).
+        // skipElementIds 는 편집 화면 전용 — PDF 의 renderPage 와 썸네일 · 스포이드 그림의
+        // renderViewport 호출은 본 인자를 넘기지 않으므로 매체 무관성이 보존된다 (default emptySet).
         viewportPages.forEach { viewport ->
             val origin = viewport.pageOriginContentPx
             canvas.save()

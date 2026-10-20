@@ -10,7 +10,7 @@ import java.lang.ref.WeakReference
  * 1. 아무도 쥐지 않은 객체는 상한 안에 해제된다.
  * 2. 강하게 쥔 객체는 같은 상한 동안 해제되지 않는다.
  *
- * 둘 중 하나라도 깨지면 이 오라클을 쓰는 가드(이미지 미디어 회수 가드)의 GREEN · RED 는 근거가 없다.
+ * 둘 중 하나라도 깨지면 이 오라클을 쓰는 가드(원본 키 · 원본 회수 가드)의 GREEN · RED 는 근거가 없다.
  */
 class ReachabilityProbeTest {
 

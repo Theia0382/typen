@@ -5,7 +5,6 @@ import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentId
 import com.starpiece.docunote.domain.document.model.EphemeralPage
 import com.starpiece.docunote.domain.document.model.FlowRange
-import com.starpiece.docunote.domain.document.model.PageElement
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageMargins
 import com.starpiece.docunote.domain.document.model.PageSettings
@@ -21,11 +20,9 @@ import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
-import com.starpiece.docunote.domain.layout.model.CaretPosition
 import com.starpiece.docunote.domain.layout.model.ParagraphLineLayout
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
-import com.starpiece.docunote.domain.layout.model.SelectionFragment
 import com.starpiece.docunote.domain.layout.model.TextHitResult
 import org.junit.Test
 
@@ -579,10 +576,10 @@ class LayoutEngineImplHitTestIntegrationTest {
     /**
      * 통합 테스트 영역 helper — interface default body fallback 검증을 위한 minimal LayoutEngine
      * 추상 클래스. override 한 메서드는 simple no-op, override 하지 않은 메서드는 interface 의
-     * default body(error / null / emptyList)로 진입한다 (production 에서 호출되지 않는 helper).
+     * default body(error / null / emptyList / 0)로 진입한다 (production 에서 호출되지 않는 helper).
      *
      * 본 helper 는 본 테스트 클래스 안에서만 사용되며, default body 진입을 강제하기 위해
-     * **9 메서드 모두 override 0** (interface 의 default body 가 직접 진입).
+     * **7 메서드 모두 override 0** (interface 의 default body 가 직접 진입).
      */
     private abstract class MinimalLayoutEngine : LayoutEngine {
         // ===== 구현 영역 (책임 A/B/C/D/H(시각 라인 질의)/J/K) — production 진입 0, 단순 no-op =====
@@ -605,7 +602,7 @@ class LayoutEngineImplHitTestIntegrationTest {
         ): ParagraphLineLayout? = null
 
         // 시각 라인 질의 2종은 interface default body 가 없는 완전 본문 abstract 라 (책임 H,
-        // P15) 이 helper 도 반드시 override 해야 한다 — 9 메서드의 "의도적 누락" 과는 다른
+        // P15) 이 helper 도 반드시 override 해야 한다 — 7 메서드의 "의도적 누락" 과는 다른
         // 처분이다. 단순 no-op(null 반환).
         override fun locateVisualLine(
             document: Document,
@@ -627,9 +624,10 @@ class LayoutEngineImplHitTestIntegrationTest {
             // no-op
         }
 
-        // ===== 본 영역 9 메서드 — override 의도적 누락 =====
-        // promote / split / merge / queryCursorPageLocalPosition / resolveCaretPosition /
-        // resolveSelectionBounds / hitTestText / hitTestOverlay / computePageTextSlice 의
+        // ===== 본 영역 7 메서드 — override 의도적 누락 =====
+        // promote / resolveCaretPosition /
+        // resolveSelectionBounds / hitTestText / hitTestOverlay / computePageTextSlice /
+        // measureRunsWidth 의
         // override 누락 → interface 의 default body 가 진입한다 (fallback 정책 검증 영역).
     }
 }

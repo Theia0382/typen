@@ -8,6 +8,7 @@ import com.starpiece.docunote.domain.exception.DeserializationException
 import com.starpiece.docunote.domain.exception.FileNotFoundException
 import com.starpiece.docunote.domain.exception.IOException
 import com.starpiece.docunote.domain.exception.InsufficientStorageException
+import com.starpiece.docunote.domain.exception.InputTooLargeException
 import com.starpiece.docunote.domain.exception.InvalidDnoteFormatException
 import com.starpiece.docunote.domain.exception.InvalidDocumentException
 import com.starpiece.docunote.domain.exception.SerializationException
@@ -60,6 +61,14 @@ class SaveFailureReasonTest {
                 UnsupportedFormatVersionException(requiredMajor = 2, actualVersion = DnoteFormatVersion(3, 0)),
             ).kind,
         ).isEqualTo(SaveFailureKind.INTERNAL)
+    }
+
+    @Test
+    fun from_inputTooLarge_classifiesAsInternal() {
+        // 저장 경로는 이 예외를 던지지 않는다 — Import 게이트 전용. exhaustive 분류에서 형식 예외와 같은 자리
+        val cause = InputTooLargeException(InputTooLargeException.Limit.ENTRY_SIZE, "x")
+        assertThat(SaveFailureReason.from(cause))
+            .isEqualTo(SaveFailureReason(SaveFailureKind.INTERNAL, "InputTooLargeException"))
     }
 
     @Test

@@ -4,27 +4,28 @@ import com.starpiece.docunote.data.serializer.dnote.io.NoCloseInputStream
 import com.starpiece.docunote.domain.exception.InvalidDnoteFormatException
 import java.io.BufferedInputStream
 import java.io.InputStream
+import java.util.zip.ZipEntry
 import java.util.zip.ZipException
 import java.util.zip.ZipInputStream
 
 /**
- * .dnote 형식 자동 감지 유틸 (Stateless object).
+ * .dnote 형식 식별 — ZIP 로컬 헤더 서명 · 첫 항목 이름 · mimetype 내용(magic bytes, EPUB 방식) 검사 (Stateless object).
  *
- * 정책:
- * - 확장자 우선 (빠른 경로, I/O 없음)
- * - 확장자 폴백 시 magic bytes 검증 (정확한 경로, EPUB 방식)
+ * 파일 이름 · 확장자는 보지 않는다 — 식별 문맥(Import 의 스테이징 파일 · 3.x 판 열기)은 이름을 믿지 않는다.
  *
  * 본 object는 형식 식별만 수행하며,
  * 직렬화/역직렬화는 [com.starpiece.docunote.data.serializer.dnote] 패키지의
  * `DnoteDocumentSerializer` 책임입니다.
  *
+ * 첫 항목 판정은 [verifyFirstEntry] 한 지점이다 — 이름을 내용보다 먼저 보고, mimetype 내용은 판정에 필요한
+ * 만큼([MIMETYPE_READ_LIMIT])만 읽는다. [verifyMagic] 과 2.x reader 가 함께 쓴다.
+ *
  * 자원 관리 계약:
- * - [detect] 는 [InputStream] 을 close 하지 않음 (호출자 책임)
+ * - 받은 [InputStream] 을 close 하지 않음 (호출자 책임)
  * - 내부적으로 [BufferedInputStream] 으로 자동 래핑하므로 호출자는 mark 지원 여부 신경 X
  *
  * 예외 정책:
- * - 확장자가 .dnote면 magic 검증 생략 → 항상 [DocumentFormat.DNOTE]
- * - 확장자가 다르면 magic 검증 진입 → 실패 시 [InvalidDnoteFormatException] throw
+ * - 검사 실패는 [InvalidDnoteFormatException] (Reason 포함)
  * - 진정한 I/O 실패 (디스크 오류 등) 는 [java.io.IOException] 그대로 전파
  */
 object FormatDetector {
@@ -35,88 +36,46 @@ object FormatDetector {
  /** ZIP 로컬 파일 헤더 시그니처 (PK\x03\x04) */
  private val ZIP_LOCAL_HEADER: ByteArray = byteArrayOf(0x50, 0x4B, 0x03, 0x04)
 
- /**
- * 복합 형식 감지 (확장자 우선, magic 폴백).
- *
- * 동작:
- * 1. 확장자가 .dnote면 즉시 [DocumentFormat.DNOTE] 반환 (magic 미검사, 빠른 경로)
- * 2. 확장자가 다르면 magic bytes 검증 진입
- * - 실패 시 [InvalidDnoteFormatException] throw (Reason 포함)
- * - 성공 시 [DocumentFormat.DNOTE] 반환
- *
- * 사용 예:
- * ```kotlin
- * val format = FormatDetector.detect("doc.dnote", inputStream)
- * // → DocumentFormat.DNOTE (확장자 신뢰)
- *
- * val format = FormatDetector.detect("doc.json", inputStream) // 실제로는 .dnote ZIP
- * // → DocumentFormat.DNOTE (magic 폴백으로 자동 복구)
- * ```
- *
- * @param filename 파일명 또는 path/URI (예: "doc.dnote", "/sdcard/x.json", "content://.../doc.dnote")
- * @param input magic 검사용 [InputStream]. 확장자가 .dnote면 사용되지 않음. 호출자가 close 책임.
- * @return [DocumentFormat.DNOTE] (정상)
- * @throws InvalidDnoteFormatException magic 검증 실패 시 (확장자가 .dnote가 아니고 magic도 .dnote가 아님)
- * @throws java.io.IOException 진정한 I/O 실패 시 (디스크 오류 등)
- */
- fun detect(filename: String, input: InputStream): DocumentFormat {
- if (detectByExtension(filename) == DocumentFormat.DNOTE) {
- return DocumentFormat.DNOTE
- }
- return detectByMagic(input)
- }
+ /** ZIP 로컬 파일 헤더의 고정 부분 길이 — 이름은 그 뒤에 온다. */
+ private const val LOCAL_HEADER_FIXED_SIZE: Int = 30
+
+ /** 로컬 파일 헤더 안 이름 길이(little-endian 2 바이트)의 위치. */
+ private const val LOCAL_HEADER_NAME_LENGTH_OFFSET: Int = 26
+
+ /** 첫 항목 이름(`mimetype`)의 바이트. */
+ private val MIMETYPE_NAME_BYTES: ByteArray = DnoteFormat.MIMETYPE_ENTRY_NAME.toByteArray(Charsets.UTF_8)
 
  /**
- * 확장자 기반 형식 감지 (I/O 없음).
- *
- * 마지막 '.' 이후 부분을 확장자로 간주하며, 대소문자를 무시합니다.
- * '/'를 포함하면 마지막 '/' 이후 부분만 사용합니다 (path/URI 지원).
- *
- * Edge case:
- * - 빈 문자열 → UNKNOWN
- * - "." 없음 → UNKNOWN
- * - dot로 시작 (".dnote") → UNKNOWN (hidden file 간주)
- * - dot로 끝 ("foo.") → UNKNOWN
- *
- * @param filename 파일명 또는 path/URI
- * @return 확장자가 [DnoteFormat.EXTENSION] (대소문자 무관) 이면 [DocumentFormat.DNOTE], 그 외 [DocumentFormat.UNKNOWN]
+ * mimetype 항목 내용을 읽는 최대 바이트 — vendor MIME 길이 + 개행 여유(CR LF). 내용이 이보다 길면 MIME 문자열과 같을 수
+ * 없으므로 더 읽지 않고 내용 불일치로 판정한다.
  */
- internal fun detectByExtension(filename: String): DocumentFormat {
- val basename = filename.substringAfterLast('/')
- val lastDot = basename.lastIndexOf('.')
- // hidden file (".dnote") 또는 확장자 없는 파일 ("foo.")은 UNKNOWN으로 간주
- if (lastDot <= 0 || lastDot == basename.length - 1) return DocumentFormat.UNKNOWN
- val ext = basename.substring(lastDot + 1)
- return if (ext.equals(DnoteFormat.EXTENSION, ignoreCase = true)) {
- DocumentFormat.DNOTE
- } else {
- DocumentFormat.UNKNOWN
- }
- }
+ internal val MIMETYPE_READ_LIMIT: Int = DnoteFormat.MIME_TYPE.toByteArray(Charsets.UTF_8).size + 2
+
+ /** [verifyHead] 가 첫 항목 이름까지 판정하는 데 필요한 앞부분 길이 — 로컬 헤더 고정부 + `mimetype` 이름. */
+ internal val HEAD_PROBE_SIZE: Int = LOCAL_HEADER_FIXED_SIZE + MIMETYPE_NAME_BYTES.size
 
  /**
- * Magic bytes 기반 형식 감지 (EPUB 방식).
+ * Magic bytes 검사 (EPUB 방식).
  *
  * 절차:
  * 1. ZIP 로컬 헤더 (PK\x03\x04, 4 bytes) 검증
- * 2. 첫 entry 이름이 [DnoteFormat.MIMETYPE_ENTRY_NAME] ("mimetype") 인지 확인
- * 3. 첫 entry 내용이 [DnoteFormat.MIME_TYPE] 인지 확인 (UTF-8, 끝 개행 trim)
+ * 2. 첫 entry 를 [verifyFirstEntry] 로 판정 — 이름이 [DnoteFormat.MIMETYPE_ENTRY_NAME] 인지 먼저, 그다음 내용이
+ *    [DnoteFormat.MIME_TYPE] 인지 (UTF-8, 끝 개행 trim, [MIMETYPE_READ_LIMIT] 바이트까지만 읽음)
  *
  * 자원 관리:
  * - [input] 을 close 하지 않음 (호출자 책임)
  * - [ZipInputStream] 사용 시 [NoCloseInputStream] 으로 underlying 보호
  * - [ZipInputStream] 자체는 try-finally로 명시적 close
  *
- * import 게이트는 본 메서드로 mimetype 을 검증하고, `deserialize` 는
- * [com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer.readAllEntries] 로 별도
- * 검증한다 — 두 산식은 ZIP 로컬 헤더 값 일치 검사 유무에서 다르다 (본 메서드만 수행).
+ * Import 게이트([DnoteImportInspector])와 3.x 판 reader([com.starpiece.docunote.data.serializer.dnote.v3.DnoteV3Reader])가
+ * 본 메서드로 mimetype 을 검증하고, 2.x 순차 reader([com.starpiece.docunote.data.serializer.dnote.v2.DnoteV2Reader])는
+ * 항목을 읽으며 [verifyFirstEntry] 로 같은 판정을 한다 — 로컬 헤더 서명 값 검사는 본 메서드만 한다.
  *
  * @param input 검사할 [InputStream]. mark 미지원 시 자동 [BufferedInputStream] 래핑.
- * @return [DocumentFormat.DNOTE] (정상)
  * @throws InvalidDnoteFormatException 검증 실패 시 (Reason 포함)
  * @throws java.io.IOException 진정한 I/O 실패 시
  */
- internal fun detectByMagic(input: InputStream): DocumentFormat {
+ internal fun verifyMagic(input: InputStream) {
  val buffered: InputStream = if (input.markSupported()) {
  input
  } else {
@@ -135,7 +94,7 @@ object FormatDetector {
  }
  buffered.reset()
 
- // Step 2-3: ZipInputStream으로 첫 entry 검증
+ // Step 2: ZipInputStream으로 첫 entry 검증
  // NoCloseInputStream으로 underlying stream 보호 (호출자 close 권한 유지)
  val zipIn = try {
  ZipInputStream(NoCloseInputStream(buffered))
@@ -158,45 +117,86 @@ object FormatDetector {
  InvalidDnoteFormatException.Reason.MISSING_MIMETYPE_ENTRY
  )
 
- if (entry.name != DnoteFormat.MIMETYPE_ENTRY_NAME) {
- throw InvalidDnoteFormatException(
- InvalidDnoteFormatException.Reason.MISSING_MIMETYPE_ENTRY
- )
- }
-
- val content = try {
- zipIn.readBytes().toString(Charsets.UTF_8).trimEnd('\n', '\r')
+ try {
+ verifyFirstEntry(entry, zipIn)
  } catch (e: ZipException) {
  throw InvalidDnoteFormatException(
  InvalidDnoteFormatException.Reason.NOT_A_ZIP,
  cause = e
  )
  }
-
- if (content != DnoteFormat.MIME_TYPE) {
- throw InvalidDnoteFormatException(
- InvalidDnoteFormatException.Reason.MIMETYPE_CONTENT_MISMATCH
- )
- }
-
- return DocumentFormat.DNOTE
  } finally {
  // ZipInputStream만 close (NoCloseInputStream이 underlying buffered 보호)
  zipIn.close()
  }
  }
-}
 
-/**
- * 문서 형식 식별 결과.
+ /**
+ * 스테이징 복사가 받은 앞부분 [head] 의 첫 [length] 바이트로 ZIP 로컬 헤더 서명과 첫 항목 이름을 검사한다 — 입력을 끝까지
+ * 복사하기 전에 `.dnote` 가 아닌 입력을 거부하는 조기 판정. 판정 reason 은 같은 입력에 대한 [verifyMagic] 과 같다.
  *
- * 현재는 `.dnote` 단일 + [UNKNOWN] 두 값만 가진다(`.docx` 등 다른 형식은 지원하지 않는다 —
- * ADR-0004).
+ * - 서명(앞 4 바이트)이 다르면 거부한다. 4 바이트를 받기 전에 입력이 끝났으면([ended]) 빈 파일로 거부한다
+ * - 로컬 헤더의 이름 길이 · 이름이 `mimetype` 이 아니면 거부한다 — 이름까지 아직 받지 못했으면(길이 < [HEAD_PROBE_SIZE])
+ *   받은 데까지만 보고 통과시킨다. 나머지(첫 항목 내용)는 복사 뒤 [verifyMagic] 이 한다
  *
- * - [DNOTE]: Docunote 독자 형식 (.dnote, ZIP 컨테이너)
- * - [UNKNOWN]: 식별되지 않은 형식
+ * @param head 앞부분 버퍼.
+ * @param length [head] 에서 유효한 바이트 수.
+ * @param ended 입력이 [length] 바이트에서 끝났는가.
+ * @throws InvalidDnoteFormatException 서명 불일치(`NOT_A_ZIP`) · 4 바이트 미만으로 끝남(`EMPTY_FILE`) · 첫 이름이 mimetype 아님
+ *   (`MISSING_MIMETYPE_ENTRY`)
  */
-enum class DocumentFormat {
- DNOTE,
- UNKNOWN
+ internal fun verifyHead(head: ByteArray, length: Int, ended: Boolean) {
+ if (length < ZIP_LOCAL_HEADER.size) {
+ if (ended) throw InvalidDnoteFormatException(InvalidDnoteFormatException.Reason.EMPTY_FILE)
+ return
+ }
+ for (i in ZIP_LOCAL_HEADER.indices) {
+ if (head[i] != ZIP_LOCAL_HEADER[i]) {
+ throw InvalidDnoteFormatException(InvalidDnoteFormatException.Reason.NOT_A_ZIP)
+ }
+ }
+ if (length < LOCAL_HEADER_FIXED_SIZE) return
+ val nameLength = (head[LOCAL_HEADER_NAME_LENGTH_OFFSET].toInt() and 0xFF) or
+ ((head[LOCAL_HEADER_NAME_LENGTH_OFFSET + 1].toInt() and 0xFF) shl 8)
+ if (nameLength != MIMETYPE_NAME_BYTES.size) {
+ throw InvalidDnoteFormatException(InvalidDnoteFormatException.Reason.MISSING_MIMETYPE_ENTRY)
+ }
+ val available = minOf(length - LOCAL_HEADER_FIXED_SIZE, nameLength)
+ for (i in 0 until available) {
+ if (head[LOCAL_HEADER_FIXED_SIZE + i] != MIMETYPE_NAME_BYTES[i]) {
+ throw InvalidDnoteFormatException(InvalidDnoteFormatException.Reason.MISSING_MIMETYPE_ENTRY)
+ }
+ }
+ }
+
+ /**
+ * 첫 항목 [entry] 가 mimetype 인지 이름부터 보고, 내용을 [MIMETYPE_READ_LIMIT] + 1 바이트까지만 읽어 판정한다 — 첫 항목이
+ * 크거나 이름이 틀린 입력을 끝까지 읽기 전에 거부한다.
+ *
+ * @param entry [zipIn] 이 방금 연 첫 항목.
+ * @param zipIn 첫 항목에 놓인 스트림 — 내용을 최대 [MIMETYPE_READ_LIMIT] + 1 바이트 소비한다.
+ * @return 읽은 mimetype 내용 바이트(판정을 통과했으면 [MIMETYPE_READ_LIMIT] 이하).
+ * @throws InvalidDnoteFormatException 이름이 mimetype 아님(`MISSING_MIMETYPE_ENTRY`) · 내용 불일치(`MIMETYPE_CONTENT_MISMATCH`)
+ * @throws ZipException 항목 데이터를 풀지 못한 경우 — 호출자가 자기 문맥의 예외로 바꾼다
+ */
+ internal fun verifyFirstEntry(entry: ZipEntry, zipIn: ZipInputStream): ByteArray {
+ if (entry.name != DnoteFormat.MIMETYPE_ENTRY_NAME) {
+ throw InvalidDnoteFormatException(InvalidDnoteFormatException.Reason.MISSING_MIMETYPE_ENTRY)
+ }
+ val buffer = ByteArray(MIMETYPE_READ_LIMIT + 1)
+ var count = 0
+ while (count < buffer.size) {
+ val read = zipIn.read(buffer, count, buffer.size - count)
+ if (read < 0) break
+ count += read
+ }
+ if (count > MIMETYPE_READ_LIMIT) {
+ throw InvalidDnoteFormatException(InvalidDnoteFormatException.Reason.MIMETYPE_CONTENT_MISMATCH)
+ }
+ val content = buffer.copyOf(count)
+ if (content.toString(Charsets.UTF_8).trimEnd('\n', '\r') != DnoteFormat.MIME_TYPE) {
+ throw InvalidDnoteFormatException(InvalidDnoteFormatException.Reason.MIMETYPE_CONTENT_MISMATCH)
+ }
+ return content
+ }
 }

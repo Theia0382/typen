@@ -6,7 +6,7 @@ import com.starpiece.docunote.domain.editor.TextFormatPatch
 /**
  * 툴바 텍스트 서식 변경(서식 토글 · 글자 크기 · 글자 색)의 단일 라우팅 지점.
  *
- * `EditorScreen` 의 툴바 서식 콜백은 서식 명령을 직접 만들지 않고 이 함수를 부른다 — 툴바 서식
+ * 편집 화면의 툴바 서식 콜백(명령 허브 `EditorCommandHub`)은 서식 명령을 직접 만들지 않고 이 함수를 부른다 — 툴바 서식
  * 변경이 어느 명령으로 문서에 닿는지는 이 함수 한 곳이 정한다.
  *
  * - **조합 중**(IME 가 아직 확정하지 않은 글자가 있음): [ImeInputCoordinator.applyFormatToComposition] 이

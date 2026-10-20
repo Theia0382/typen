@@ -60,7 +60,7 @@ import org.robolectric.annotation.Config
  * 회색이다. 문서 위 띠는 표시를 200 px 내린 transform(`offsetY = −200`)으로 만든다 — 노드 y 100 이 content
  * y −100 이 된다. 기대 좌표는 전부 `px × 12,700` 으로 손 계산한 리터럴이다.
  *
- * 손가락-펜을 켠 채로 두어(손가락 down 이 손글씨 경로로 가는 설정) 배치 모드가 손글씨 pre-gate 를 건너뛰는지를
+ * 손가락-펜을 켠 채로 두어(손가락 down 이 손글씨 경로로 가는 설정) 배치 모드가 손글씨 갈래보다 먼저 서는지를
  * 함께 잰다 — 대조 leg 는 배치 모드를 끈 같은 입력이 손글씨로 가는 것을 보인다.
  *
  * 검증 항목:
@@ -292,7 +292,7 @@ class PlacementRoutingTest : BaseTest() {
         fingerAsPenEnabled: MutableState<Boolean> = mutableStateOf(true)
     ) {
         val editorViewModel = mockk<EditorViewModel>(relaxed = true)
-        // 손글씨 pre-gate 가 선택을 읽으므로 relaxed mock 이 만들지 못하는 StateFlow<Selection> 을 스텁한다.
+        // 잉크 경로가 선택을 읽으므로 relaxed mock 이 만들지 못하는 StateFlow<Selection> 을 스텁한다.
         val firstParagraphId = (document.pages[0] as PermanentPage).flow.paragraphs.first().id
         every { editorViewModel.selection } returns MutableStateFlow(Selection.collapsed(Cursor(firstParagraphId, 0)))
 
@@ -309,6 +309,7 @@ class PlacementRoutingTest : BaseTest() {
                     fingerAsPenEnabled = fingerAsPenEnabled.value,
                     penConfig = PenConfig(penType = PenType.PEN),
                     eraserTipConfig = PenConfig(penType = PenType.ERASER),
+                    rotationSnapEnabled = true,
                     handwritingViewModel = handwritingViewModel,
                     editorViewModel = editorViewModel,
                     inputCoordinateResolver = viewportManager,

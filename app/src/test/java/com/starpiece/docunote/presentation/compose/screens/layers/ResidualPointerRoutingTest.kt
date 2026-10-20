@@ -362,6 +362,7 @@ class ResidualPointerRoutingTest : BaseTest() {
                     fingerAsPenEnabled = fingerAsPen,
                     penConfig = PenConfig(),
                     eraserTipConfig = PenConfig(penType = PenType.ERASER),
+                    rotationSnapEnabled = true,
                     handwritingViewModel = hw,
                     editorViewModel = editorViewModel,
                     inputCoordinateResolver = viewportManager,

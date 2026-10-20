@@ -250,4 +250,26 @@ class ImageStyleTest : BaseTest() {
         assertThat(crop.right).isEqualTo(0.75f)
         assertThat(crop.bottom).isEqualTo(0.9f)
     }
+
+    // ========================================
+    // isAlignedToImageAxes — crop rect 가 이미지 축에 나란한가
+    // ========================================
+
+    @Test
+    fun `isAlignedToImageAxes is true for no crop and for crops parallel to the image at 0 90 180 degrees`() {
+        assertThat((null as ImageCrop?).isAlignedToImageAxes()).isTrue()
+        assertThat(ImageCrop(0.25f, 0.25f, 0.75f, 0.75f).isAlignedToImageAxes()).isTrue()
+        // 180° — 꼭짓점 대응이 뒤집혀도 두 오프셋은 0.
+        assertThat(ImageCrop(1f, 1f, 0f, 0f).isAlignedToImageAxes()).isTrue()
+        // 90° — 4:3 이미지의 crop rect 를 90° 돌린 결과(left == right · top == bottom, 오프셋이 두 변을 담는다).
+        assertThat(ImageCrop(0.78125f, 0f, 0.78125f, 0f, topRightDy = 1f, bottomLeftDx = -0.5625f).isAlignedToImageAxes()).isTrue()
+    }
+
+    @Test
+    fun `isAlignedToImageAxes is false for a tilted crop and for a sheared parallelogram`() {
+        // 기운 crop — 두 오프셋이 0 이 아니고 left != right.
+        assertThat(ImageCrop(0.2f, 0.1f, 0.7f, 0.8f, topRightDy = 0.15f, bottomLeftDx = -0.1f).isAlignedToImageAxes()).isFalse()
+        // 전단 — 위 변은 나란하지만(topRightDy 0) 왼 변이 기운다(구 문서 비균일 scale 의 평행사변형).
+        assertThat(ImageCrop(0.3125f, 0.25f, 0.6875f, 0.75f, topRightDy = 0f, bottomLeftDx = -0.125f).isAlignedToImageAxes()).isFalse()
+    }
 }

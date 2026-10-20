@@ -2,41 +2,33 @@ package com.starpiece.docunote.domain.editor
 
 import com.starpiece.docunote.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.docunote.domain.editor.fixtures.StubLayoutEngine
-import com.starpiece.docunote.domain.layout.model.CaretPosition
 import com.starpiece.docunote.domain.layout.model.PointEMU
-import com.starpiece.docunote.domain.layout.model.RectEMU
-import com.starpiece.docunote.domain.layout.model.SelectionFragment
 import com.starpiece.docunote.domain.layout.model.TextHitResult
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
 /**
- * 단위 테스트 — EditorEngineImpl 의 §6 cursor / selection 위치 보존
- * + §11.1 MoveCursor / ExtendSelection + §3.3 / §10 / §11 query 메서드 위임.
+ * 단위 테스트 — EditorEngineImpl 의 §6 cursor / selection 위치 보존 + §11.1 MoveCursor / ExtendSelection.
  *
- * # 검증 영역 (AC4 핵심 — identifier-based lookup)
+ * # 검증 영역
  *
- * - **queryCaretScreenPosition** — [com.starpiece.docunote.domain.layout.LayoutEngine.resolveCaretPosition]
- *   호출 (paragraphId / charOffset 전달) — AC4 핵심.
- * - **querySelectionBounds** — collapsed 시 emptyList / non-collapsed 시 LayoutEngine.resolveSelectionBounds
- *   호출 (정렬된 start / end 전달).
- * - **resolveCursorAtPoint** — LayoutEngine.hitTestText 호출 + null 처리 + Cursor 매핑.
+ * - **좌표 → 커서** — `MoveCursor(CursorTarget.Coordinate)` 가 LayoutEngine.hitTestText 결과의
+ *   paragraphId / charOffset 으로 커서를 놓는지, 히트가 없으면 커서를 그대로 두고 NoOp 으로 보고하는지.
  * - **MoveCursor** — Coordinate / Direction (Character Left / Right / DocumentStart / DocumentEnd
  *   / ParagraphStart / ParagraphEnd) 단위 이동.
  * - **ExtendSelection** — anchor 보존 / focus 이동, PermanentPage 경계를 넘어도 clamp 없이
  *   `Success` (ADR-0134).
  *
- * # AC4 핵심 — identifier-based lookup
+ * # 식별자 기반 lookup
  *
- * Editor 의 query 메서드는 모두 [com.starpiece.docunote.domain.editor.Cursor.paragraphId] /
- * [com.starpiece.docunote.domain.editor.Cursor.charOffset] 를 SSoT 식별자로 LayoutEngine 에
- * 위임합니다. [Cursor] 는 페이지 정체를 보유하지 않으며, query 결과 [CaretPosition.pageId] 가
- * 표시 페이지의 유일 권위입니다 (ADR-0031, ADR-0037).
+ * 커서는 [com.starpiece.docunote.domain.editor.Cursor.paragraphId] /
+ * [com.starpiece.docunote.domain.editor.Cursor.charOffset] 만 SSoT 식별자로 갖고 페이지 정체를
+ * 보유하지 않는다 — 표시 페이지는 소비 시점에 LayoutEngine 질의 결과의 pageId 가 권위다
+ * (ADR-0031, ADR-0037).
  */
 class EditorEngineImplCursorTest {
 
@@ -50,128 +42,15 @@ class EditorEngineImplCursorTest {
     }
 
     // =================================================================================
-    // queryCaretScreenPosition — AC4 핵심 (identifier-based lookup)
+    // 좌표 → 커서 (MoveCursor Coordinate)
     // =================================================================================
 
     /**
-     * AC4 핵심 — queryCaretScreenPosition 은 LayoutEngine.resolveCaretPosition 에 정확히
-     * (paragraphId, charOffset) 를 전달해야 합니다 (PageId 는 query 결과의 권위 응답).
+     * 좌표 커서 이동은 LayoutEngine.hitTestText 결과의 paragraphId / charOffset 을 SSoT 로 사용하여
+     * 커서를 놓는다. PageId 는 hit test 입력일 뿐 결과 커서는 페이지 정체를 보유하지 않는다.
      */
     @Test
-    fun `queryCaretScreenPosition delegates to LayoutEngine resolveCaretPosition with paragraphId and charOffset`() {
-        val builder = EditorEngineFixtures.singleParagraphDocument("Hello")
-        val cursor = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 3)
-        val expectedCaretPosition = CaretPosition(
-            pageId = builder.permanentPageIds.first(),
-            rect = RectEMU(left = 100, top = 200, right = 110, bottom = 220),
-            baselineOffsetEmu = 18
-        )
-        stubLayoutEngine.stubCaretPosition = expectedCaretPosition
-
-        val result = engine.queryCaretScreenPosition(builder.document, cursor)
-
-        assertEquals(expectedCaretPosition, result)
-        assertEquals(1, stubLayoutEngine.resolveCaretPositionCalls.size)
-        val recordedCall = stubLayoutEngine.resolveCaretPositionCalls.first()
-        assertEquals(builder.paragraphIds[0], recordedCall.paragraphId)
-        assertEquals(3, recordedCall.charOffset)
-    }
-
-    /**
-     * paragraph 가 Document 에서 제거된 시뮬레이션 (stub 이 null 반환) → null 반환.
-     */
-    @Test
-    fun `queryCaretScreenPosition returns null when LayoutEngine cannot resolve paragraph`() {
-        val builder = EditorEngineFixtures.singleParagraphDocument("Hello")
-        val cursor = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 0)
-        stubLayoutEngine.stubCaretPosition = null
-
-        val result = engine.queryCaretScreenPosition(builder.document, cursor)
-
-        assertNull(result)
-        assertEquals(1, stubLayoutEngine.resolveCaretPositionCalls.size)
-    }
-
-    // =================================================================================
-    // querySelectionBounds — AC4 핵심
-    // =================================================================================
-
-    /**
-     * collapsed selection — emptyList 반환, LayoutEngine 호출 0.
-     */
-    @Test
-    fun `querySelectionBounds returns empty list when selection is collapsed`() {
-        val builder = EditorEngineFixtures.singleParagraphDocument("Hello")
-        val cursor = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 2)
-        val selection = Selection.collapsed(cursor)
-
-        val result = engine.querySelectionBounds(builder.document, selection)
-
-        assertTrue("Result must be empty list for collapsed selection", result.isEmpty())
-        assertEquals(0, stubLayoutEngine.resolveSelectionBoundsCalls.size)
-    }
-
-    /**
-     * AC4 핵심 — querySelectionBounds 은 LayoutEngine.resolveSelectionBounds 에 정렬된 start /
-     * end 의 (paragraphId, charOffset) pair 를 전달.
-     */
-    @Test
-    fun `querySelectionBounds delegates to LayoutEngine resolveSelectionBounds with ordered start and end`() {
-        val builder = EditorEngineFixtures.singlePagePhraseDocument(listOf("Hello", "World"))
-        val anchor = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 2)
-        val focus = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 1, charOffset = 4)
-        val selection = Selection(anchor = anchor, focus = focus)
-        val expectedFragment = SelectionFragment(
-            pageId = builder.permanentPageIds.first(),
-            rects = listOf(RectEMU(left = 100, top = 200, right = 300, bottom = 220))
-        )
-        stubLayoutEngine.stubSelectionBounds = listOf(expectedFragment)
-
-        val result = engine.querySelectionBounds(builder.document, selection)
-
-        assertEquals(1, result.size)
-        assertEquals(expectedFragment, result.first())
-        assertEquals(1, stubLayoutEngine.resolveSelectionBoundsCalls.size)
-        val recordedCall = stubLayoutEngine.resolveSelectionBoundsCalls.first()
-        assertEquals(builder.paragraphIds[0], recordedCall.startParagraphId)
-        assertEquals(2, recordedCall.startCharOffset)
-        assertEquals(builder.paragraphIds[1], recordedCall.endParagraphId)
-        assertEquals(4, recordedCall.endCharOffset)
-    }
-
-    /**
-     * anchor / focus 가 역방향 (focus < anchor) 일 때 — orderSelectionByDocumentPosition 이
-     * 정렬하여 LayoutEngine 에는 (start, end) 순서로 전달되어야 함.
-     */
-    @Test
-    fun `querySelectionBounds passes ordered start and end when anchor follows focus`() {
-        val builder = EditorEngineFixtures.singlePagePhraseDocument(listOf("Hello", "World"))
-        // anchor 는 paragraph 1 의 끝 (뒤), focus 는 paragraph 0 의 시작 (앞).
-        val anchor = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 1, charOffset = 5)
-        val focus = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 0)
-        val selection = Selection(anchor = anchor, focus = focus)
-        stubLayoutEngine.stubSelectionBounds = emptyList()
-
-        engine.querySelectionBounds(builder.document, selection)
-
-        val recordedCall = stubLayoutEngine.resolveSelectionBoundsCalls.first()
-        // start 는 paragraph 0 의 charOffset == 0 (앞), end 는 paragraph 1 의 charOffset == 5 (뒤).
-        assertEquals(builder.paragraphIds[0], recordedCall.startParagraphId)
-        assertEquals(0, recordedCall.startCharOffset)
-        assertEquals(builder.paragraphIds[1], recordedCall.endParagraphId)
-        assertEquals(5, recordedCall.endCharOffset)
-    }
-
-    // =================================================================================
-    // resolveCursorAtPoint — AC4 핵심
-    // =================================================================================
-
-    /**
-     * AC4 핵심 — resolveCursorAtPoint 은 LayoutEngine.hitTestText 결과의 paragraphId / charOffset
-     * 를 SSoT 로 사용하여 Cursor 를 생성. PageId 는 입력 인자로부터 보존.
-     */
-    @Test
-    fun `resolveCursorAtPoint delegates to LayoutEngine hitTestText and maps to Cursor`() {
+    fun `coordinate cursor move maps the LayoutEngine hitTestText result to the cursor`() {
         val builder = EditorEngineFixtures.singleParagraphDocument("Hello World")
         val targetPageId = builder.permanentPageIds.first()
         val targetParagraphId = builder.paragraphIds.first()
@@ -183,17 +62,19 @@ class EditorEngineImplCursorTest {
             segmentIndex = 0,
             charOffset = 6
         )
+        val startCursor = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 0)
 
-        val resolvedCursor = engine.resolveCursorAtPoint(
-            document = builder.document,
-            pageId = targetPageId,
-            pointPageLocal = pointPageLocal
-        )
+        val resolvedCursor = engine.execute(
+            builder.document,
+            startCursor,
+            Selection.collapsed(startCursor),
+            EditorCommand.MoveCursor(CursorTarget.Coordinate(targetPageId, pointPageLocal))
+        ).cursor
 
         assertNotNull(resolvedCursor)
         // paragraphId 단언이 fixture 상 소유 페이지(targetPageId 1 개뿐)를 유일 확정하므로
         // pageId 에코 단언은 중복 — Cursor 는 페이지 정체를 보유하지 않는다(ADR-0037).
-        assertEquals(targetParagraphId, resolvedCursor!!.paragraphId)
+        assertEquals(targetParagraphId, resolvedCursor.paragraphId)
         assertEquals(6, resolvedCursor.charOffset)
         assertEquals(1, stubLayoutEngine.hitTestTextCalls.size)
         val recordedCall = stubLayoutEngine.hitTestTextCalls.first()
@@ -202,21 +83,24 @@ class EditorEngineImplCursorTest {
     }
 
     /**
-     * hit test 가 빈 영역 클릭 시뮬레이션 (null 반환) → resolveCursorAtPoint 도 null.
+     * hit test 가 빈 영역 클릭 시뮬레이션 (null 반환) → 커서는 그대로이고 outcome 은 좌표 미해상 NoOp.
      */
     @Test
-    fun `resolveCursorAtPoint returns null when LayoutEngine hitTestText returns null`() {
+    fun `coordinate cursor move keeps the cursor when LayoutEngine hitTestText returns null`() {
         val builder = EditorEngineFixtures.singleParagraphDocument("Hello")
         val targetPageId = builder.permanentPageIds.first()
         stubLayoutEngine.stubTextHitResult = null
+        val startCursor = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 2)
 
-        val resolvedCursor = engine.resolveCursorAtPoint(
-            document = builder.document,
-            pageId = targetPageId,
-            pointPageLocal = PointEMU(x = 9999, y = 9999)
+        val result = engine.execute(
+            builder.document,
+            startCursor,
+            Selection.collapsed(startCursor),
+            EditorCommand.MoveCursor(CursorTarget.Coordinate(targetPageId, PointEMU(x = 9999, y = 9999)))
         )
 
-        assertNull(resolvedCursor)
+        assertEquals(ExecutionOutcome.NoOp(MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON), result.outcome)
+        assertEquals(startCursor, result.cursor)
         assertEquals(1, stubLayoutEngine.hitTestTextCalls.size)
     }
 
@@ -225,7 +109,7 @@ class EditorEngineImplCursorTest {
     // =================================================================================
 
     /**
-     * MoveCursor (Coordinate) — resolveCursorAtPoint 위임 + selection collapse.
+     * MoveCursor (Coordinate) — hitTestText 해상 + selection collapse.
      */
     @Test
     fun `moveCursor with Coordinate target delegates to hitTestText and collapses selection`() {

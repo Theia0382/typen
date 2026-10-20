@@ -9,8 +9,8 @@ import com.starpiece.docunote.domain.document.model.PageSettings
  *
  * # 책임 (Renderer spec §11.3)
  *
- * Page-First Domain Model 의 [PageSettings] 를 입력으로 받아 단일 페이지의 배경 (그림자,
- * 흰색 용지, 테두리 등) 을 page-local 좌표계 안에서 단일 책임으로 렌더링한다.
+ * Page-First Domain Model 의 [PageSettings] 를 입력으로 받아 단일 페이지의 용지 면(배경) 을
+ * page-local 좌표계 안에서 단일 책임으로 렌더링한다.
  *
  * 본 interface 는 다음을 명시적으로 책임지지 않는다 (책임 분리):
  *
@@ -18,6 +18,8 @@ import com.starpiece.docunote.domain.document.model.PageSettings
  * - Multi-page 격자 / 페이지 간 vertical advance — `LayoutEngine` / `RenderingPipeline` 책임
  * - 페이지 콘텐츠 (텍스트 / 손글씨 / 도형 / 이미지) — 별도 sub-renderer 책임
  * - 페이지 번호 표시 — 별도 책임 영역으로 분리될 수 있다.
+ * - 페이지를 캔버스 배경과 구분하는 표시 (그림자 · 테두리) — 문서가 아니라 화면 전용 표시 효과다.
+ *   편집 화면의 페이지 chrome 레이어가 렌더 파이프라인 밖에서 그린다 (Renderer spec §27).
  *
  * # 좌표 계약
  *
@@ -29,8 +31,8 @@ import com.starpiece.docunote.domain.document.model.PageSettings
  *
  * # 매체 시각 동등성
  *
- * Editor / Thumbnail / PDF 매체 모두 동일 [PageSettings] 입력에 대해 시각 동등 결과를
- * 보장한다. PDF Export 시에는 vector path operator 로 출력된다.
+ * Editor / Thumbnail / PDF 매체 모두 동일 [PageSettings] 입력에 대해 같은 용지를 그린다.
+ * PDF Export 시에는 vector path operator 로 출력된다.
  *
  * 본 interface 의 표준 구현은 [BackgroundRendererImpl] 이다.
  *

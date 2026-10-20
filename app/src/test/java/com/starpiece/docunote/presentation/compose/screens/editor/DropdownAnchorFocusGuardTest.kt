@@ -5,6 +5,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -13,6 +14,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.PageSettings
+import com.starpiece.docunote.domain.document.model.TextAlignment
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
 import com.starpiece.docunote.presentation.compose.toolbar.HomeTab
@@ -107,7 +109,10 @@ class DropdownAnchorFocusGuardTest : BaseTest() {
                     customStartColor = SimpleTextFormat().color,
                     onFormatToggled = { _, _ -> },
                     onFontSizeChanged = {},
+                    currentAlignment = TextAlignment.LEFT,
+                    currentLineSpacing = 1.0f,
                     onAlignmentChanged = {},
+                    onLineSpacingChanged = {},
                     onColorSelected = {},
                     onFocusClaimChanged = {},
                     modifier = Modifier.width(240.dp)
@@ -116,15 +121,16 @@ class DropdownAnchorFocusGuardTest : BaseTest() {
         }
         composeRule.waitForIdle()
 
-        val editableTextMatcher = SemanticsMatcher("EditableText 보유") {
+        // HomeTab 의 편집 가능 텍스트는 폰트 크기 앵커와 줄 간격 칸 둘이다 — 폰트 크기 앵커("12 pt")만 고른다
+        val fontSizeAnchorMatcher = SemanticsMatcher("EditableText 보유") {
             it.config.contains(SemanticsProperties.EditableText)
-        }
-        composeRule.onNode(editableTextMatcher)
+        } and hasText("12 pt")
+        composeRule.onNode(fontSizeAnchorMatcher)
             .performScrollTo()
             .performClick()
         composeRule.waitForIdle()
 
-        composeRule.onNode(editableTextMatcher).assertIsNotFocused()
+        composeRule.onNode(fontSizeAnchorMatcher).assertIsNotFocused()
         composeRule.onNodeWithText("14 pt").assertExists()
     }
 }

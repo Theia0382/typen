@@ -1164,12 +1164,12 @@ class ViewportManagerTest : BaseTest() {
      * 서로 다른 값으로 누적되지 않음 — 1회 적용 등가).
      *
      * **범위 한정**: 본 테스트는 computeInitialTransform 의 pure 함수 결정성만 봉인한다.
-     * '동일 프레임 reset→center 순서 보장' 은 EditorCanvas
-     * LaunchedEffect(document.id)/LaunchedEffect(viewportSize) 의 Compose recomposition
+     * '동일 프레임 reset→center 순서 보장' 은 편집 캔버스의 뷰포트 중재기(문서 전환 writer)와
+     * 초기 배치 수집(`LaunchedEffect(Unit)` + `snapshotFlow`)의 Compose recomposition
      * 의미에 귀속되며, Compose recomposition 부재인 본 ViewportManagerTest 에서는
      * exercise 불가하다 — 실제 순서 보장은 EditorCanvas 통합 / 사용자 확인 영역이다.
      * 아래 inline if 는 프로덕션 3중 가드 (width>0 && contentWidthPx>0f && !userHasTransformed,
-     * EditorCanvas) 의 부분 mirror 로, center 산출 진입만 재현한다.
+     * 뷰포트 중재기의 초기 배치 writer) 의 부분 mirror 로, center 산출 진입만 재현한다.
      */
     @Test
     fun `computeInitialTransform is deterministic for identical document switch inputs`() {
@@ -2177,7 +2177,7 @@ class ViewportManagerTest : BaseTest() {
     }
 
     // ==============================
-    // contentPixelToPageLocalEMU hit-test (T10 — 양축 정합, R1)
+    // screenPixelToPageLocalEMU hit-test (T10 — 양축 정합, R1)
     //
     // viewport 중앙 screen pivot forward 모델
     //   screenX = (contentX − offsetX)·scale + Px·(1 − scale)   (Px = viewportW/2)
@@ -2203,7 +2203,7 @@ class ViewportManagerTest : BaseTest() {
     }
 
     @Test
-    fun `contentPixelToPageLocalEMU recovers page-local EMU across scale with center pivot supply`() {
+    fun `screenPixelToPageLocalEMU recovers page-local EMU across scale with center pivot supply`() {
         // T10 — Px/Py 공급 하에 hit-test inverse 가 scale 전반 정확한 page-local EMU 산출 (R1).
         val document = buildSinglePagePortraitA4Document()
         val dpi = CoordinateSystem.DEFAULT_DPI // 160f
@@ -2226,10 +2226,10 @@ class ViewportManagerTest : BaseTest() {
             val screenX = forwardScreen(targetEmuX, dpi, offsetX, px, scale)
             val screenY = forwardScreen(targetEmuY, dpi, offsetY, py, scale)
 
-            val hit = viewportManager.contentPixelToPageLocalEMU(
+            val hit = viewportManager.screenPixelToPageLocalEMU(
                 document = document,
-                contentX = screenX,
-                contentY = screenY,
+                screenX = screenX,
+                screenY = screenY,
                 dpi = dpi,
                 transformStateProvider = { state },
                 transformOriginScreenXProvider = { px },
@@ -2247,7 +2247,7 @@ class ViewportManagerTest : BaseTest() {
     }
 
     @Test
-    fun `contentPixelToPageLocalEMU zero-pivot supply mismatches forward at non-unit scale (R1 negative oracle)`() {
+    fun `screenPixelToPageLocalEMU zero-pivot supply mismatches forward at non-unit scale (R1 negative oracle)`() {
         // T10 negative oracle — pivot (Px/Py) 을 공급하지 않으면 (0 공급) 동일 화면 입력이
         // scale ≠ 1.0 에서 다른 page-local EMU 를 산출함을 단정 (pivot 항이 inverse 에 실재).
         val document = buildSinglePagePortraitA4Document()
@@ -2265,20 +2265,20 @@ class ViewportManagerTest : BaseTest() {
         val screenY = forwardScreen(targetEmuY, dpi, offsetY, py, scale)
 
         // 올바른 pivot 공급: 타겟 복원.
-        val correct = viewportManager.contentPixelToPageLocalEMU(
+        val correct = viewportManager.screenPixelToPageLocalEMU(
             document = document,
-            contentX = screenX,
-            contentY = screenY,
+            screenX = screenX,
+            screenY = screenY,
             dpi = dpi,
             transformStateProvider = { state },
             transformOriginScreenXProvider = { px },
             transformOriginScreenYProvider = { py }
         )
         // 잘못된 0 pivot 공급: 타겟에서 벗어남.
-        val wrong = viewportManager.contentPixelToPageLocalEMU(
+        val wrong = viewportManager.screenPixelToPageLocalEMU(
             document = document,
-            contentX = screenX,
-            contentY = screenY,
+            screenX = screenX,
+            screenY = screenY,
             dpi = dpi,
             transformStateProvider = { state },
             transformOriginScreenXProvider = { 0f },

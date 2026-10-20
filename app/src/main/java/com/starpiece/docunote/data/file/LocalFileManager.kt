@@ -1,16 +1,15 @@
 package com.starpiece.docunote.data.file
 
 import android.content.Context
-import android.util.Log
 import com.starpiece.docunote.data.serializer.dnote.DnoteFormat
+import com.starpiece.docunote.domain.common.logging.Logger
+import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import com.starpiece.docunote.domain.exception.FileNotFoundException
 import com.starpiece.docunote.domain.exception.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.io.FileInputStream
 import java.io.FileOutputStream
-import java.io.InputStream
 import java.io.OutputStream
 import java.util.UUID
 
@@ -23,7 +22,7 @@ import java.util.UUID
  * # Path 전용 포트
  *
  * Path-only Stream API 만 제공합니다. SAF Uri ↔ 스트림 변환은 호출자(Presentation
- * Layer 의 SAF launcher)가 맡습니다. Atomic 정책 봉인 메커니즘: tmp 디렉토리 / 신규
+ * Layer 의 SAF 결선 컴포넌트)가 맡습니다. Atomic 정책 봉인 메커니즘: tmp 디렉토리 / 신규
  * tmp 파일 발급은 [newTmpFile] / [tmpDir] (private, `writeAtomic` 내부 전용).
  *
  * # MVP 기능
@@ -83,9 +82,11 @@ import java.util.UUID
  * 동기화 실패도 공간 부족 판별 대상입니다.
  *
  * @param context Android Context (Application Context 권장)
+ * @param logger 원자 쓰기 실패 정리 · 원자 이동 폴백 로그를 남기는 로깅 포트
  */
 class LocalFileManager(
- private val context: Context
+ private val context: Context,
+ private val logger: Logger = NoOpLogger,
 ) : FileManager {
 
  private companion object {
@@ -163,7 +164,7 @@ class LocalFileManager(
  // 만들지 않는다).
  if (!moved) {
  val deleted = tmp.delete()
- Log.d(TAG, "writeAtomic failed, tmp cleanup best-effort (deleted=$deleted): ${tmp.absolutePath}")
+ logger.debug(TAG, "writeAtomic failed, tmp cleanup best-effort (deleted=$deleted): ${tmp.absolutePath}")
  }
  }
  }
@@ -179,9 +180,9 @@ class LocalFileManager(
  *
  * 교체 절차 자체는 [moveReplacingAtomically] 단일 정의에 위임한다 (Data 계층 SSoT).
  */
- private fun moveAtomically(tmp: File, target: File) = moveReplacingAtomically(tmp, target)
+ private fun moveAtomically(tmp: File, target: File) = moveReplacingAtomically(tmp, target, logger)
 
- override suspend fun <T> readStream(path: String, reader: (InputStream) -> T): T {
+ override suspend fun <T> readFile(path: String, reader: (File) -> T): T {
  return withContext(Dispatchers.IO) {
  val file = File(path)
 
@@ -193,7 +194,7 @@ class LocalFileManager(
  }
 
  try {
- FileInputStream(file).use { input -> reader(input) }
+ reader(file)
  } catch (e: FileNotFoundException) {
  throw e
  } catch (e: IOException) {

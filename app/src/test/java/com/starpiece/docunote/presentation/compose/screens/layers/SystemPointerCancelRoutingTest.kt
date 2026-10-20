@@ -63,7 +63,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import com.starpiece.docunote.testImageMedia
+import com.starpiece.docunote.testMedia
+import com.starpiece.docunote.testImage
 
 /**
  * 편집 캔버스 입력 계층의 시스템 터치 취소 처분 — 실 [EditorInputLayer] 노드에 "누르기 → 끌기 → 취소" 를
@@ -84,7 +85,7 @@ import com.starpiece.docunote.testImageMedia
  *
  * 검증 항목:
  * 1. 미선택 도형 본체를 바로 끌다 취소 — 변형 확정 dispatch 0, 기하는 끌기 전, 선택은 남음 / 대조: 떼면 확정
- * 2. crop 세션의 crop 핸들을 끌다 취소 — crop 창이 끌기 전, 세션 유지 / 대조: 떼면 끈 창이 남음
+ * 2. crop 세션의 crop 핸들을 끌다 취소 — crop rect 가 끌기 전, 세션 유지 / 대조: 떼면 끈 창이 남음
  * 3. tap 대기 — 텍스트 위 누름 취소: 커서 이동 0 / 미선택 도형 위 누름 취소: 선택 없음 / 도형 선택 중 텍스트 위
  *    누름 취소: 선택 유지. 대조: 각각 떼면 기존 처분
  * 4. 손글씨 — 그리던 획을 버리고(확정 없음), 이어진 tap 이 새 획으로 시작한다 / 대조: 떼면 확정
@@ -127,17 +128,17 @@ class SystemPointerCancelRoutingTest : BaseTest() {
     )
 
     // 이미지 — px (100,300)~(300,450).
-    private val image = ImageElement(
+    private val image = testImage(
         id = ElementId.generate(),
         bounds = RectEMU(1_270_000L, 3_810_000L, 3_810_000L, 5_715_000L),
         zOrder = 0,
-        media = testImageMedia("media/img-test.png"),
+        media = testMedia("media/img-test.png"),
         mimeType = "image/png",
         transform = ElementTransform.IDENTITY,
         style = ImageStyle.DEFAULT
     )
 
-    // 이미지의 오른쪽 아래 crop 핸들을 (-40, -40) px 끈 crop 창 — 오른쪽 · 아래 변이 40 × 12,700 = 508,000 EMU 씩
+    // 이미지의 오른쪽 아래 crop 핸들을 (-40, -40) px 끈 crop rect — 오른쪽 · 아래 변이 40 × 12,700 = 508,000 EMU 씩
     // 안으로: right 3,810,000 − 508,000 = 3,302,000 · bottom 5,715,000 − 508,000 = 5,207,000.
     private val cropDraggedBounds = RectEMU(1_270_000L, 3_810_000L, 3_302_000L, 5_207_000L)
 
@@ -180,7 +181,7 @@ class SystemPointerCancelRoutingTest : BaseTest() {
     // ========================================================================
 
     @Test
-    fun `crop 핸들을 끌다 시스템 취소 - crop 창은 끌기 전으로, crop 세션은 유지된다`() {
+    fun `crop 핸들을 끌다 시스템 취소 - crop rect 는 끌기 전으로, crop 세션은 유지된다`() {
         val h = elementHarness(overlays = listOf(image))
         h.images.select(image.id)
         h.images.enterCropMode()
@@ -188,7 +189,7 @@ class SystemPointerCancelRoutingTest : BaseTest() {
 
         // 오른쪽 아래 crop 핸들(px 300, 450)을 안쪽으로 끈다.
         touch { down(Offset(300f, 450f)); moveTo(Offset(280f, 430f)); moveTo(Offset(260f, 410f)) }
-        // 취소 전 — crop 창이 끈 만큼(-40 px = -508,000 EMU, 두 축) 줄어 있다.
+        // 취소 전 — crop rect 가 끈 만큼(-40 px = -508,000 EMU, 두 축) 줄어 있다.
         assertThat(h.images.selectedElement.value).isNotEqualTo(beforeDrag)
         assertThat(h.images.selectedElement.value?.bounds).isEqualTo(cropDraggedBounds)
 
@@ -202,7 +203,7 @@ class SystemPointerCancelRoutingTest : BaseTest() {
     }
 
     @Test
-    fun `대조 - crop 핸들을 끌어 떼면 끈 crop 창이 남고 세션은 유지된다`() {
+    fun `대조 - crop 핸들을 끌어 떼면 끈 crop rect 가 남고 세션은 유지된다`() {
         val h = elementHarness(overlays = listOf(image))
         h.images.select(image.id)
         h.images.enterCropMode()
@@ -486,7 +487,7 @@ class SystemPointerCancelRoutingTest : BaseTest() {
     ) {
         val document = Document(id = DocumentId.generate(), pages = listOf<Page>(a5Page(emptyList())), metadata = null)
         val editorViewModel = mockk<EditorViewModel>(relaxed = true)
-        // 손글씨 pre-gate 가 선택을 읽으므로 relaxed mock 이 만들지 못하는 StateFlow<Selection> 을 스텁한다.
+        // 잉크 경로가 선택을 읽으므로 relaxed mock 이 만들지 못하는 StateFlow<Selection> 을 스텁한다.
         val firstParagraphId = (document.pages[0] as PermanentPage).flow.paragraphs.first().id
         every { editorViewModel.selection } returns MutableStateFlow(Selection.collapsed(Cursor(firstParagraphId, 0)))
         host(
@@ -523,6 +524,7 @@ class SystemPointerCancelRoutingTest : BaseTest() {
                     fingerAsPenEnabled = fingerAsPenEnabled,
                     penConfig = penConfig,
                     eraserTipConfig = PenConfig(penType = PenType.ERASER),
+                    rotationSnapEnabled = true,
                     handwritingViewModel = handwritingViewModel,
                     editorViewModel = editorViewModel,
                     inputCoordinateResolver = viewportManager,

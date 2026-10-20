@@ -5,13 +5,13 @@ import com.starpiece.docunote.domain.layout.CoordinateSystem
 /**
  * PDF 파일 형식 상수 정의.
  *
- * Docunote 의 PDF Export 결과물에 대한 식별자, MIME 타입, EMU↔point 변환 함수를
+ * Docunote 의 PDF Export 결과물에 대한 식별자, MIME 타입, 래스터 DPI, 페이지 박스 환산을
  * 정의합니다. PDF 는 단방향 출력 (Presentation 매체 — 화면 렌더링과 동질) 이므로
  * `presentation/export/` 에 배치합니다. `.dnote` 의
  * [com.starpiece.docunote.data.serializer.dnote.DnoteFormat] 은 양방향 (read + write —
  * 외부 데이터 소스) 이므로 위치 비대칭은 본질 차이로 정당화됩니다.
  *
- * 본 object 는 상수 + 변환 함수만 보유하며, PDF 직렬화 로직은
+ * 본 object 는 상수 + 페이지 박스 정책만 보유하며, PDF 직렬화 로직은
  * [PdfExporterImpl] 가 담당합니다 (SRP).
  *
  * # 참고 사양
@@ -27,9 +27,6 @@ object PdfFormat {
 
     // ─────────── 파일 확장자 ───────────
 
-    /** 확장자 (dot 제외): "pdf" */
-    const val EXTENSION: String = "pdf"
-
     /** 확장자 (dot 포함): ".pdf" — PDF 내보내기의 제안 파일명 접미(Editor · Library 진입점) */
     const val EXTENSION_WITH_DOT: String = ".pdf"
 
@@ -43,35 +40,43 @@ object PdfFormat {
      */
     const val MIME_TYPE: String = "application/pdf"
 
-    // ─────────── 단위 변환 ───────────
+    // ─────────── 래스터 DPI ───────────
 
     /**
-     * EMU → PDF point 변환.
+     * PDF 매체의 래스터 DPI = 72f — PDF 좌표계는 1 point = 1/72 inch 라, EMU → 매체 단위 환산을 72 dpi 로 하면 매체 단위가 곧
+     * point 다.
      *
-     * PDF 좌표계는 1 point = 1/72 inch 표준을 사용합니다.
-     * - 1 inch = 914,400 EMU ([CoordinateSystem.EMU_PER_INCH])
-     * - 1 point = 12,700 EMU ([CoordinateSystem.EMU_PER_PT])
+     * [PdfExporterImpl] 이 이 값을 렌더 매체 문맥의 dpi 에 싣고, 렌더러는 그 dpi 로 좌표 · 두께 · 글자 크기를 환산한다. 텍스트
+     * 측정 격자는 이 값에서 파생하지 않는다 — 측정 정준 DPI([com.starpiece.docunote.presentation.layout.CanonicalLayoutDpi.DPI])
+     * 와 썸네일 래스터 DPI 는 값만 같은 별개 권위다.
+     */
+    const val RASTER_DPI: Float = 72f
+
+    // ─────────── 페이지 박스 ───────────
+
+    /**
+     * 실효 치수(EMU) 한 변 → PDF 페이지 박스의 정수 point.
      *
-     * # 변환 정확도
+     * `android.graphics.pdf.PdfDocument.PageInfo.Builder` 는 페이지 폭 · 높이를 정수 point 로만 받으므로 실효 치수를
+     * 정수로 맞춰야 한다. 그 정책은 **가장 가까운 정수(정확히 .5 는 올림)** 다 — 환산과 반올림 산식은
+     * [CoordinateSystem.emuToPointRounded] 에 위임하고 여기서는 손으로 나누지 않는다.
      *
-     * Int 나눗셈 (버림). EMU 가 12,700 의 배수가 아니면 1 point 미만이 잘려 PDF 페이지
-     * 박스가 그만큼 작아진다. A4 는 가로 7,560,000 EMU = 595.28 pt → 595 pt(0.28 pt ≈
-     * 0.1 mm 손실), 세로 10,692,000 EMU = 841.89 pt → 841 pt(0.89 pt ≈ 0.31 mm 손실)다.
-     *
-     * # 예시
+     * 렌더는 같은 치수를 72 dpi 실수로 환산해 그리므로 박스와 렌더 extent 는 한 변에서 0.5 pt 이하로 어긋날 수 있다 —
+     * 소수부가 0.5 미만인 변은 그만큼 박스 밖으로 잘리고(A4 폭 595.2756 → 595, 0.28 pt), 0.5 이상인 변은 박스가
+     * (1 − 소수부)만큼 커져 아무것도 그려지지 않는 띠가 남는다(A4 높이 841.8898 → 842, 0.11 pt).
      *
      * ```kotlin
-     * // A4 페이지 크기 (ISO 216)
-     * PdfFormat.emuToPoint(7_560_000)  // = 595 (210 mm 가로)
-     * PdfFormat.emuToPoint(10_692_000) // = 841 (297 mm 세로)
-     *
-     * // A5 페이지 크기 (ISO 216)
-     * PdfFormat.emuToPoint(5_328_000)  // = 419 (148 mm 가로)
-     * PdfFormat.emuToPoint(7_560_000)  // = 595 (210 mm 세로)
+     * PdfFormat.pageBoxPoint(7_560_000)  // = 595 (A4 폭 210 mm)
+     * PdfFormat.pageBoxPoint(10_692_000) // = 842 (A4 높이 297 mm)
+     * PdfFormat.pageBoxPoint(5_328_000)  // = 420 (A5 폭 148 mm)
+     * PdfFormat.pageBoxPoint(7_772_400)  // = 612 (Letter 폭 8.5 inch — 정수 point)
      * ```
      *
-     * @param emu EMU 값 (Int)
-     * @return PDF point 값 (Int, 버림)
+     * @param emu 페이지 실효 치수 한 변 (EMU, 0 이상)
+     * @return 정수 point
+     * @throws IllegalArgumentException [emu] 가 음수인 경우
+     * @throws ArithmeticException 결과가 `Int` 를 넘는 경우(약 2.7 × 10¹³ EMU 이상 — 실재 용지 범위 밖). 잘린 박스를
+     *   조용히 쓰지 않고 실패한다
      */
-    fun emuToPoint(emu: Int): Int = emu / CoordinateSystem.EMU_PER_PT
+    fun pageBoxPoint(emu: Long): Int = Math.toIntExact(CoordinateSystem.emuToPointRounded(emu))
 }

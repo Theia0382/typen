@@ -1,7 +1,6 @@
 package com.starpiece.docunote.presentation.compose.screens.editor
 
 import android.net.Uri
-import android.util.Log
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -24,9 +23,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -34,21 +34,22 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.application.autosave.SavingState
+import com.starpiece.docunote.application.formula.FormulaOpenFill
 import com.starpiece.docunote.application.library.PageFlowAxisController
 import com.starpiece.docunote.application.library.ViewportAnchorController
 import com.starpiece.docunote.application.preferences.DefaultPageFlowAxisController
 import com.starpiece.docunote.application.preferences.RecentColorController
+import com.starpiece.docunote.application.preferences.RotationSnapController
+import com.starpiece.docunote.application.residency.EditorBodyVerification
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
-import com.starpiece.docunote.di.EDITOR_SCOPE_QUALIFIER
-import com.starpiece.docunote.di.EditorDependencies
 import com.starpiece.docunote.domain.common.logging.identityHex
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.repository.DocumentRepository
+import com.starpiece.docunote.domain.document.repository.OpenedDocument
 import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.exception.failureDiagnosticCode
-import com.starpiece.docunote.domain.export.PdfExporter
 import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.ViewportAnchor
 import com.starpiece.docunote.domain.library.model.LibraryItem
@@ -58,30 +59,31 @@ import com.starpiece.docunote.domain.library.repository.RecoverySnapshotMeta
 import com.starpiece.docunote.domain.library.repository.RecoverySnapshotStore
 import com.starpiece.docunote.domain.library.repository.SaveFailureRecord
 import com.starpiece.docunote.domain.library.repository.SaveFailureStore
-import com.starpiece.docunote.presentation.compose.editor.EditorScreen
 import com.starpiece.docunote.presentation.compose.util.withMainResume
 import com.starpiece.docunote.presentation.export.PdfFormat
-import com.starpiece.docunote.presentation.util.exportResultNotice
+import com.starpiece.docunote.presentation.logging.AndroidLogger
+import com.starpiece.docunote.presentation.saf.SafDocumentTransfers
 import com.starpiece.docunote.presentation.util.loadFailureReasonText
-import com.starpiece.docunote.presentation.util.openExportOutputStream
-import com.starpiece.docunote.presentation.util.queryDisplayName
 import com.starpiece.docunote.presentation.util.sanitizeForFileName
 import com.starpiece.docunote.presentation.util.saveFailureReasonText
-import com.starpiece.docunote.presentation.util.showExportResultToast
 import com.starpiece.docunote.presentation.util.withDiagnostic
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.androidx.compose.koinViewModel
-import org.koin.core.context.GlobalContext
+import org.koin.compose.getKoin
+import org.koin.compose.koinInject
 import org.koin.core.parameter.parametersOf
 import org.koin.core.qualifier.named
 import java.text.SimpleDateFormat
+import java.util.Collections
 import java.util.Date
+import java.util.IdentityHashMap
 import java.util.Locale
 
 private const val TAG = "EditorScreenHost"
@@ -137,30 +139,37 @@ fun EditorScreenHost(
     modifier: Modifier = Modifier,
 ) {
     if (BuildConfig.DEBUG) {
-        Log.d(TAG, "EditorScreenHost composed - itemId=$itemId")
+        AndroidLogger.debug(TAG, "EditorScreenHost composed - itemId=$itemId")
     }
 
-    val koin = remember { GlobalContext.get() }
-    val libraryRepository: LibraryRepository = remember { koin.get() }
-    val documentRepository: DocumentRepository = remember { koin.get() }
-    val recoverySnapshotStore: RecoverySnapshotStore = remember { koin.get() }
-    val saveFailureStore: SaveFailureStore = remember { koin.get() }
-    val viewportAnchorController: ViewportAnchorController = remember { koin.get() }
-    val pageFlowAxisController: PageFlowAxisController = remember { koin.get() }
-    val defaultPageFlowAxisController: DefaultPageFlowAxisController = remember { koin.get() }
-    val applicationScope: CoroutineScope = remember {
-        koin.get(named("applicationScope"))
-    }
+    val libraryRepository: LibraryRepository = koinInject()
+    val documentRepository: DocumentRepository = koinInject()
+    val recoverySnapshotStore: RecoverySnapshotStore = koinInject()
+    val saveFailureStore: SaveFailureStore = koinInject()
+    val viewportAnchorController: ViewportAnchorController = koinInject()
+    val pageFlowAxisController: PageFlowAxisController = koinInject()
+    val defaultPageFlowAxisController: DefaultPageFlowAxisController = koinInject()
+    val applicationScope: CoroutineScope = koinInject(named("applicationScope"))
+    val formulaOpenFill: FormulaOpenFill = koinInject()
 
-    // 복구 제안에 대한 사용자 선택 — "accepted" / "declined" / null(미선택). itemId 를 Bundle
+    // 복구 제안에 대한 사용자 선택 — [RecoveryChoice] / null(미선택). itemId 를 Bundle
     // key 로 사용해 재진입 시에도 선택을 복원한다(Activity 재생성 엣지, editor Spec §21.4). 선택 전에는
     // EditorContent 가 composition 되지 않으므로 자동 저장이 기동하지 않는다. 다만 Library
     // 이름 변경이 본 파일 수정 시각을 바꾸면 다음 진입의 제시 판정이 미선택 사이드카를 지운다.
-    var recoveryChoice by rememberSaveable(key = itemId) { mutableStateOf<String?>(null) }
+    var recoveryChoice by rememberSaveable(key = itemId) { mutableStateOf<RecoveryChoice?>(null) }
+
+    // 0. 연 문서(본문 저장소 보유)의 소유 — 편집 화면에 넘긴 열기는 설치되면 ViewModel 이 가져가고(편집 세션 수명), 설치되지
+    //    않으면 편집 화면이 닫는다. 그 어느 쪽에도 닿지 않은 열기(복구를 고른 뒤의 디스크 본 · 복구 제안 중 이탈 · 설치 전에
+    //    버려진 결과)는 이 호스트가 닫는다 — 열린 컨테이너 핸들을 남기지 않는다. 같은 열기를 두 번 닫지 않게 처분을 기록한다.
+    val settledOpenings = remember(itemId) { Collections.newSetFromMap(IdentityHashMap<OpenedDocument, Boolean>()) }
+    val settle: (OpenedDocument) -> Unit = remember(settledOpenings) { { opened -> settledOpenings += opened } }
+    val closeUnsettled: (OpenedDocument) -> Unit = remember(settledOpenings) {
+        { opened -> if (settledOpenings.add(opened)) opened.close() }
+    }
 
     // 1. itemId → LoadResult — domain 포트(DocumentRepository)만을 경유하는 단일 로드 경로.
     //    Presentation 계층이 FileManager/DocumentSerializer 를 직접 조립하지 않음으로써
-    //    레이어 방향(Presentation → Domain)을 지키고, LocalDocumentRepository.loadDocument
+    //    레이어 방향(Presentation → Domain)을 지키고, LocalDocumentRepository.openDocument
     //    와 로드 로직이 두 곳에 중복되지 않게 한다. LibraryItem 조회 실패와 문서 로드 실패를
     //    분리해, 후자만 제시 가능한 복구 스냅샷([RecoverySnapshotStore.findProposable])을
     //    함께 싣는다 — 판정(본 파일 존재·세대 대조)은 저장소 내부에 봉인되어 있다.
@@ -168,8 +177,10 @@ fun EditorScreenHost(
         initialValue = LoadResult.Loading,
         key1 = itemId,
     ) {
+        // 연 문서 — 열린 뒤 Main 복귀 전에 취소되면 withContext 가 돌려줄 값을 버린다(즉시 취소 보장). 그때 여기서 닫는다.
+        var pending: OpenedDocument? = null
         // 결과 반영은 메인 스레드 — IO 완료 뒤 재개를 메인으로 되돌린다(ui-assembly Spec UI-INV7).
-        value = withMainResume {
+        try { value = withMainResume {
             withContext(Dispatchers.IO) {
                 // 취소(화면 이탈로 producer 가 끝남)는 로드 실패가 아니다 — 실패 로그 없이 그대로 전파한다.
                 val item = try {
@@ -177,13 +188,13 @@ fun EditorScreenHost(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Throwable) {
-                    Log.e(TAG, "Failed to load document: itemId=$itemId", e)
+                    AndroidLogger.error(TAG, "Failed to load document: itemId=$itemId", e)
                     // 항목이 없어 편집 콘텐츠를 합성하지 않는 갈래 — 축은 쓰이지 않는다.
                     return@withContext LoadResult.Error(e, item = null, recovery = null, anchor = null, pageFlowAxis = PageFlowAxis.VERTICAL)
                 }
                 if (item == null) {
                     // 항목 ID 는 로그에만 남긴다 — 다이얼로그 문면에는 싣지 않는다(내부 식별자).
-                    Log.w(TAG, "Library item not found: itemId=$itemId")
+                    AndroidLogger.warning(TAG, "Library item not found: itemId=$itemId")
                     return@withContext LoadResult.NotFound
                 }
                 // 항목별 마지막 뷰포트 앵커 — 문서 로드와 같은 IO 경로에서 읽어 캔버스 합성 전에
@@ -193,15 +204,33 @@ fun EditorScreenHost(
                 // 페이지 넘김 방향 — 앵커와 같은 이유로 같은 IO 경로에서 캔버스 합성 전에 확정한다.
                 val pageFlowAxis = resolveEntryPageFlowAxis(itemId, pageFlowAxisController, defaultPageFlowAxisController)
                 try {
-                    val document = documentRepository.loadDocument(item.sourceUri)
-                    LoadResult.Success(item, document, recoverySnapshotStore.findProposable(itemId), anchor, pageFlowAxis)
+                    // 설치 전에 전 원본 항목을 읽어 검증만 한다(메모리에 남기지 않는다) — 원본을 읽을 수 없으면 연 문서를 닫고
+                    // 열기 실패다. 메모리에 둘 원본은 설치 뒤 상주 관리자가 보이는 페이지부터 올린다.
+                    val verified = EditorBodyVerification.verified(documentRepository.openDocument(item.sourceUri))
+                    pending = verified
+                    // 결과가 없거나 무효인 수식을 편집 화면의 첫 레이아웃 전에 채운다(ADR-0287) — 같은 본문 저장소를 쥔
+                    // 열기로 바꾼다(두 열기가 같은 저장소를 쥐어 닫기는 한 번). 채움 중 취소면 아래 catch 가 저장소를 닫는다.
+                    val opened = OpenedDocument(formulaOpenFill.fill(verified.document), verified.bodies)
+                    pending = opened
+                    LoadResult.Success(item, opened, recoverySnapshotStore.findProposable(itemId), anchor, pageFlowAxis)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Throwable) {
-                    Log.e(TAG, "Failed to load document: itemId=$itemId", e)
+                    // 연 뒤 단계(수식 채움 등)의 실패 — 연 문서는 실패 결과에 실리지 않으므로 여기서 닫는다
+                    pending?.close()
+                    pending = null
+                    AndroidLogger.error(TAG, "Failed to load document: itemId=$itemId", e)
                     LoadResult.Error(e, item, recoverySnapshotStore.findProposable(itemId), anchor, pageFlowAxis)
                 }
             }
+        } } catch (e: CancellationException) {
+            pending?.close()
+            throw e
+        }
+        // 수식이 든 문서면 엔진 적재 · World 생성을 작업 스레드에서 미리 끝낸다 — 글자 크기 서식의 명령 안 재조판(메인 스레드)이
+        // 엔진 첫 호출 비용을 떠안지 않게. 열기 결과 반영을 기다리게 하지 않는다.
+        (value as? LoadResult.Success)?.let { loaded ->
+            launch(Dispatchers.IO) { formulaOpenFill.warmUp(loaded.opened.document) }
         }
     }
 
@@ -211,12 +240,7 @@ fun EditorScreenHost(
     //    saveFailureStore.get 을 호출하므로, 절대다수인 표준 진입 경로에서 이 조회를 생략해도
     //    표출이 빠지지 않는다.
     val failureMarkerState = produceState<SaveFailureRecord?>(initialValue = null, key1 = itemId, key2 = loadState.value) {
-        val recoveryPresent = when (val state = loadState.value) {
-            is LoadResult.Success -> state.recovery != null
-            is LoadResult.Error -> state.recovery != null
-            else -> false
-        }
-        value = if (recoveryPresent) {
+        value = if (loadState.value.entryRecovery != null) {
             withMainResume { withContext(Dispatchers.IO) { saveFailureStore.get(itemId) } }
         } else {
             null
@@ -224,231 +248,184 @@ fun EditorScreenHost(
     }
 
     // 3. "복구" 선택 후 사이드카 본문 읽기 — 복구 선택 시에만 동작한다. 손상 payload
-    //    (readDocument == null)는 저장소가 이미 cull 을 끝낸 상태이며, 여기서는 표출만 한다.
+    //    (readDocument == null)는 저장소가 본문 항목까지 검증해 cull 을 끝낸 상태이며, 여기서는 표출만 한다.
     val recoveredSnapshotState = produceState<RecoveredSnapshotResult?>(
         initialValue = null,
         key1 = itemId,
         key2 = recoveryChoice,
     ) {
-        value = if (recoveryChoice == "accepted") {
-            withMainResume {
+        // 읽은 복구 문서 — 열린 뒤 Main 복귀 전에 취소되거나 수식 채움이 실패하면 값이 버려진다. 그때 여기서 닫는다.
+        var pending: OpenedDocument? = null
+        value = if (recoveryChoice == RecoveryChoice.ACCEPTED) {
+            try { withMainResume {
                 withContext(Dispatchers.IO) {
-                    val document = recoverySnapshotStore.readDocument(itemId)
-                    if (document != null) {
-                        RecoveredSnapshotResult.Loaded(document)
+                    // 저장소가 본문 항목까지 검증하고 원본을 남기지 않은 채 돌려준다 — 진입 검증을 다시 하지 않는다. 메모리에 둘
+                    // 원본은 설치 뒤 상주 관리자가 보이는 페이지부터 올린다.
+                    val read = recoverySnapshotStore.readDocument(itemId)
+                    if (read != null) {
+                        pending = read
+                        // 열기와 같이 결과가 없거나 무효인 수식을 첫 레이아웃 전에 채운다(ADR-0287)
+                        val opened = OpenedDocument(formulaOpenFill.fill(read.document), read.bodies)
+                        pending = opened
+                        RecoveredSnapshotResult.Loaded(opened)
                     } else {
                         RecoveredSnapshotResult.Corrupted
                     }
                 }
+            } } catch (e: Throwable) {
+                pending?.close()
+                throw e
             }
         } else {
             null
         }
     }
 
-    when (val state = loadState.value) {
-        LoadResult.Loading -> {
+    // 3-b. 설치되지 않은 채 버려지는 열기의 닫기 — 결과가 바뀌거나 화면이 사라질 때 편집 화면이 처분하지 않은 열기를 닫는다
+    //      (복구 제안 중 이탈 · 복구 진입에서 읽기 결과를 쓰지 않음 등). 설치된 열기는 ViewModel 이 닫는다.
+    val loadedForDisposal = loadState.value
+    DisposableEffect(loadedForDisposal) {
+        onDispose { if (loadedForDisposal is LoadResult.Success) closeUnsettled(loadedForDisposal.opened) }
+    }
+    val recoveredForDisposal = recoveredSnapshotState.value
+    DisposableEffect(recoveredForDisposal) {
+        onDispose { if (recoveredForDisposal is RecoveredSnapshotResult.Loaded) closeUnsettled(recoveredForDisposal.opened) }
+    }
+
+    // 4. 화면 분기 — 판정은 [resolveEditorEntryScreen] 한 곳이 하고, 여기서는 그 화면을 그린다.
+    val state = loadState.value
+    val recovered = recoveredSnapshotState.value
+    // 편집 화면 진입 공통 인자 — 디스크 본 · 복구본 진입은 연 문서 · 복구 진입 여부 · 정착 처분만 달리한다.
+    val enterEditor: @Composable (opened: OpenedDocument, recoveredEntry: Boolean, onSettled: (OpenedDocument) -> Unit) -> Unit =
+        { opened, recoveredEntry, onSettled ->
+            EditorContent(
+                item = checkNotNull(state.entryItem) { "편집 진입은 항목을 아는 로드 결과에서만 일어난다" },
+                opened = opened,
+                recoveredEntry = recoveredEntry,
+                onSettled = onSettled,
+                libraryRepository = libraryRepository,
+                saveFailureStore = saveFailureStore,
+                applicationScope = applicationScope,
+                viewportAnchorController = viewportAnchorController,
+                pageFlowAxisController = pageFlowAxisController,
+                defaultPageFlowAxisController = defaultPageFlowAxisController,
+                restoreAnchor = state.entryAnchor,
+                initialPageFlowAxis = checkNotNull(state.entryPageFlowAxis),
+                onNavigateUp = onNavigateUp,
+                modifier = modifier,
+            )
+        }
+    when (val screen = resolveEditorEntryScreen(state, recoveryChoice, recovered)) {
+        EditorEntryScreen.Loading, EditorEntryScreen.ReadingRecovery -> {
             Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator()
             }
         }
-        LoadResult.NotFound -> {
+        EditorEntryScreen.NotFound -> {
             LoadFailedDialog(
                 reason = "항목을 찾을 수 없습니다",
                 onDismiss = onNavigateUp,
             )
         }
-        is LoadResult.Success -> {
-            when {
-                state.recovery != null && recoveryChoice == null -> {
-                    val info = resolveRecoveryFailureInfo(failureMarkerState.value, state.recovery)
-                    Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
-                        RecoveryProposalDialog(
-                            message = composeRecoveryProposalMessage(
-                                failedAt = info.failedAt,
-                                reason = info.reason,
-                                loadFailureReason = null,
-                            ),
-                            onRecover = { recoveryChoice = "accepted" },
-                            onDiscard = {
-                                applicationScope.launch { runCatching { recoverySnapshotStore.clear(itemId) } }
-                                recoveryChoice = "declined"
-                            },
-                        )
-                    }
-                }
-                state.recovery != null && recoveryChoice == "accepted" -> {
-                    RecoveredSnapshotContent(
-                        itemId = itemId,
-                        recovered = recoveredSnapshotState.value,
-                        modifier = modifier,
-                        corruptedFallback = {
-                            EditorContent(
-                                item = state.item,
-                                document = state.document,
-                                recoveredEntry = false,
-                                libraryRepository = libraryRepository,
-                                saveFailureStore = saveFailureStore,
-                                applicationScope = applicationScope,
-                                viewportAnchorController = viewportAnchorController,
-                                pageFlowAxisController = pageFlowAxisController,
-                                defaultPageFlowAxisController = defaultPageFlowAxisController,
-                                restoreAnchor = state.anchor,
-                                initialPageFlowAxis = state.pageFlowAxis,
-                                onNavigateUp = onNavigateUp,
-                                modifier = modifier,
-                            )
-                        },
-                    ) { recoveredDocument ->
-                        EditorContent(
-                            item = state.item,
-                            document = recoveredDocument,
-                            recoveredEntry = true,
-                            libraryRepository = libraryRepository,
-                            saveFailureStore = saveFailureStore,
-                            applicationScope = applicationScope,
-                            viewportAnchorController = viewportAnchorController,
-                            pageFlowAxisController = pageFlowAxisController,
-                            defaultPageFlowAxisController = defaultPageFlowAxisController,
-                            restoreAnchor = state.anchor,
-                            initialPageFlowAxis = state.pageFlowAxis,
-                            onNavigateUp = onNavigateUp,
-                            modifier = modifier,
-                        )
-                    }
-                }
-                else -> {
-                    EditorContent(
-                        item = state.item,
-                        document = state.document,
-                        recoveredEntry = false,
-                        libraryRepository = libraryRepository,
-                        saveFailureStore = saveFailureStore,
-                        applicationScope = applicationScope,
-                        viewportAnchorController = viewportAnchorController,
-                        pageFlowAxisController = pageFlowAxisController,
-                        defaultPageFlowAxisController = defaultPageFlowAxisController,
-                        restoreAnchor = state.anchor,
-                        initialPageFlowAxis = state.pageFlowAxis,
-                        onNavigateUp = onNavigateUp,
-                        modifier = modifier,
-                    )
-                }
+        is EditorEntryScreen.RecoveryProposal -> {
+            val info = resolveRecoveryFailureInfo(
+                failureMarkerState.value,
+                checkNotNull(state.entryRecovery) { "복구 제안은 제시할 복구본이 있을 때만 그린다" },
+            )
+            Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+                RecoveryProposalDialog(
+                    message = composeRecoveryProposalMessage(
+                        failedAt = info.failedAt,
+                        reason = info.reason,
+                        loadFailureReason = screen.loadFailure?.let(::formatLoadFailureReason),
+                    ),
+                    onRecover = { recoveryChoice = RecoveryChoice.ACCEPTED },
+                    onDiscard = {
+                        applicationScope.launch { runCatching { recoverySnapshotStore.clear(itemId) } }
+                        recoveryChoice = RecoveryChoice.DECLINED
+                        // 디스크 본을 열지 못한 분기는 버리면 들어갈 문서가 없다 — 화면을 떠난다.
+                        if (screen.loadFailure != null) onNavigateUp()
+                    },
+                )
             }
         }
-        is LoadResult.Error -> {
-            when {
-                state.item != null && state.recovery != null && recoveryChoice == null -> {
-                    val info = resolveRecoveryFailureInfo(failureMarkerState.value, state.recovery)
-                    Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
-                        RecoveryProposalDialog(
-                            message = composeRecoveryProposalMessage(
-                                failedAt = info.failedAt,
-                                reason = info.reason,
-                                loadFailureReason = formatLoadFailureReason(state.cause),
-                            ),
-                            onRecover = { recoveryChoice = "accepted" },
-                            onDiscard = {
-                                applicationScope.launch { runCatching { recoverySnapshotStore.clear(itemId) } }
-                                recoveryChoice = "declined"
-                                onNavigateUp()
-                            },
-                        )
-                    }
-                }
-                state.item != null && state.recovery != null && recoveryChoice == "accepted" -> {
-                    val item = state.item
-                    RecoveredSnapshotContent(
-                        itemId = itemId,
-                        recovered = recoveredSnapshotState.value,
-                        modifier = modifier,
-                        corruptedFallback = {
-                            LoadFailedDialog(
-                                reason = formatLoadFailureReason(state.cause),
-                                onDismiss = onNavigateUp,
-                            )
-                        },
-                    ) { recoveredDocument ->
-                        EditorContent(
-                            item = item,
-                            document = recoveredDocument,
-                            recoveredEntry = true,
-                            libraryRepository = libraryRepository,
-                            saveFailureStore = saveFailureStore,
-                            applicationScope = applicationScope,
-                            viewportAnchorController = viewportAnchorController,
-                            pageFlowAxisController = pageFlowAxisController,
-                            defaultPageFlowAxisController = defaultPageFlowAxisController,
-                            restoreAnchor = state.anchor,
-                            initialPageFlowAxis = state.pageFlowAxis,
-                            onNavigateUp = onNavigateUp,
-                            modifier = modifier,
-                        )
-                    }
-                }
-                else -> {
-                    LoadFailedDialog(
-                        reason = formatLoadFailureReason(state.cause),
-                        onDismiss = onNavigateUp,
-                    )
-                }
+        is EditorEntryScreen.DiskEditor -> {
+            if (screen.recoveryCorrupted) CorruptedRecoveryNotice(itemId)
+            enterEditor((state as LoadResult.Success).opened, false, settle)
+        }
+        is EditorEntryScreen.RecoveredEditor -> {
+            val recoveredDocument = (recovered as RecoveredSnapshotResult.Loaded).opened
+            val onSettled: (OpenedDocument) -> Unit = if (screen.closesDiskOpening) {
+                // 복구를 골라 디스크 본은 쓰지 않는다 — 복구본이 정착하면 디스크 본 열기를 닫는다.
+                { settledOpening -> settle(settledOpening); closeUnsettled((state as LoadResult.Success).opened) }
+            } else {
+                settle
             }
+            enterEditor(recoveredDocument, true, onSettled)
+        }
+        is EditorEntryScreen.LoadFailed -> {
+            if (screen.recoveryCorrupted) CorruptedRecoveryNotice(itemId)
+            LoadFailedDialog(
+                reason = formatLoadFailureReason(screen.cause),
+                onDismiss = onNavigateUp,
+            )
         }
     }
 }
 
 /**
- * 복구 스냅샷 읽기 결과 gate — 로딩 중(null) / 손상([Corrupted]) / 정상([Loaded]) 3분기를
- * 공통 렌더한다. 손상 시에는 저장소가 이미 cull 을 끝낸 상태이므로 host 는 Toast 표출만
- * 담당하고 [corruptedFallback] (디스크 본 진입 또는 [LoadFailedDialog] — 호출자가 결정)으로
- * 폴백한다.
+ * 복구 스냅샷 손상 안내 — 손상이면 저장소가 사이드카 소거까지 끝냈으므로 host 는 Toast 표출만 담당한다. 대체 화면(디스크 본
+ * 편집 또는 로드 실패 대화상자)은 호출부가 함께 그린다.
  *
- * @param itemId Toast [LaunchedEffect] 의 key 겸 [RecoverySnapshotStore] 조회 키
- * @param recovered [RecoveredSnapshotResult] — `null` 이면 아직 읽는 중
- * @param modifier 로딩 중 배경(Box) 에 적용하는 Compose Modifier
- * @param corruptedFallback 손상 시 표시할 대체 콘텐츠
- * @param content 정상 읽기 시 복구된 [Document] 로 호출된다 (`recoveredEntry = true` 진입)
+ * @param itemId Toast [LaunchedEffect] 의 key — 같은 항목 진입에서 한 번만 띄운다
  */
 @Composable
-private fun RecoveredSnapshotContent(
-    itemId: String,
-    recovered: RecoveredSnapshotResult?,
-    modifier: Modifier,
-    corruptedFallback: @Composable () -> Unit,
-    content: @Composable (document: Document) -> Unit,
-) {
-    when (recovered) {
-        null -> {
-            Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
-            }
-        }
-        RecoveredSnapshotResult.Corrupted -> {
-            val context = LocalContext.current
-            LaunchedEffect(itemId) {
-                Toast.makeText(context, "스냅샷이 손상되어 복구할 수 없습니다", Toast.LENGTH_SHORT).show()
-            }
-            corruptedFallback()
-        }
-        is RecoveredSnapshotResult.Loaded -> {
-            content(recovered.document)
-        }
+private fun CorruptedRecoveryNotice(itemId: String) {
+    val context = LocalContext.current
+    LaunchedEffect(itemId) {
+        Toast.makeText(context, "스냅샷이 손상되어 복구할 수 없습니다", Toast.LENGTH_SHORT).show()
     }
 }
 
-/** [RecoverySnapshotStore.readDocument] 결과 — 손상 payload 는 저장소가 이미 소거를 끝낸 상태다. */
-private sealed interface RecoveredSnapshotResult {
-    data class Loaded(val document: Document) : RecoveredSnapshotResult
-    data object Corrupted : RecoveredSnapshotResult
-}
+/** 편집 진입 항목 — 디스크 본을 열었거나, 열지 못했어도 항목은 아는 로드 결과의 항목. */
+private val LoadResult.entryItem: LibraryItem?
+    get() = when (this) {
+        is LoadResult.Success -> item
+        is LoadResult.Error -> item
+        LoadResult.Loading, LoadResult.NotFound -> null
+    }
+
+/** 제시할 복구 스냅샷. */
+private val LoadResult.entryRecovery: RecoverySnapshotMeta?
+    get() = when (this) {
+        is LoadResult.Success -> recovery
+        is LoadResult.Error -> recovery
+        LoadResult.Loading, LoadResult.NotFound -> null
+    }
+
+/** 재열기 뷰포트 앵커. */
+private val LoadResult.entryAnchor: ViewportAnchor?
+    get() = when (this) {
+        is LoadResult.Success -> anchor
+        is LoadResult.Error -> anchor
+        LoadResult.Loading, LoadResult.NotFound -> null
+    }
+
+/** 진입 페이지 넘김 방향. */
+private val LoadResult.entryPageFlowAxis: PageFlowAxis?
+    get() = when (this) {
+        is LoadResult.Success -> pageFlowAxis
+        is LoadResult.Error -> pageFlowAxis
+        LoadResult.Loading, LoadResult.NotFound -> null
+    }
 
 @Composable
 private fun EditorContent(
     item: LibraryItem,
-    document: Document,
+    opened: OpenedDocument,
     recoveredEntry: Boolean,
+    onSettled: (OpenedDocument) -> Unit,
     libraryRepository: LibraryRepository,
     saveFailureStore: SaveFailureStore,
     applicationScope: CoroutineScope,
@@ -460,16 +437,16 @@ private fun EditorContent(
     onNavigateUp: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
+    // 문서 값과 그 원본 본문 저장소는 한 쌍이다 — 문서는 화면 의존 묶음 · ViewModel 에, 저장소는 ViewModel 에 함께 넘긴다.
+    val document = opened.document
     val clipboardHost = LocalTextClipboardHost.current
-    val coroutineScope = rememberCoroutineScope()
 
-    val koin = remember { GlobalContext.get() }
-    val pdfExporter: PdfExporter = remember { koin.get() }
+    val koin = getKoin()
+    val transfers: SafDocumentTransfers = koinInject()
 
     // 1-b. 최근 사용 색 앱 수명 보유자 — 문서·scope 와 무관한 앱 전역 singleton 이므로 item.id
-    //   재구성에도 재조회하지 않는다(remember(Unit) 동형의 무열쇠 remember).
-    val recentColorController: RecentColorController = remember { koin.get() }
+    //   재구성에도 재조회하지 않는다(koinInject 는 첫 구성의 조회 결과를 기억한다).
+    val recentColorController: RecentColorController = koinInject()
     //    최근 사용 색은 앱 수명 스코프(IO)에서 갱신되므로 수집 문맥을 메인으로 둔다(ui-assembly Spec UI-INV7).
     val recentColors by recentColorController.recentColors.collectAsStateWithLifecycle(context = Dispatchers.Main.immediate)
 
@@ -479,6 +456,13 @@ private fun EditorContent(
     //   문맥을 메인으로 둔다(ui-assembly Spec UI-INV7). 두 보유자는 호스트가 로드 경로에서 쓴 것과 같은 인스턴스다.
     var pageFlowAxis by remember(item.id) { mutableStateOf(initialPageFlowAxis) }
     val defaultPageFlowAxis by defaultPageFlowAxisController.defaultAxis
+        .collectAsStateWithLifecycle(context = Dispatchers.Main.immediate)
+
+    // 1-d. 회전 스냅 설정 — 최근 사용 색과 같은 앱 전역 singleton 보유자이고 로드 경로가 쓰지 않으므로 여기서 주입한다.
+    //   앱 수명 스코프에서 갱신되므로 수집 문맥을 메인으로 둔다(ui-assembly Spec UI-INV7). 값은 캔버스의 입력 계층까지 내려가
+    //   회전 핸들 drag 의 스냅 여부를 정하고, 앱 바 더보기 메뉴의 "회전 90° 맞춤" 이 체크 표시와 켬 · 끔 기록에 쓴다.
+    val rotationSnapController: RotationSnapController = koinInject()
+    val rotationSnapEnabled by rotationSnapController.enabled
         .collectAsStateWithLifecycle(context = Dispatchers.Main.immediate)
 
     // 2. Koin custom scope 생성
@@ -494,7 +478,7 @@ private fun EditorContent(
 
     // 4. EditorViewModel 단일 주입 (itemId — AutoSaveController 조립 재료)
     val editorViewModel: EditorViewModel = koinViewModel(
-        parameters = { parametersOf(editorDeps, item.id) }
+        parameters = { parametersOf(editorDeps, item.id, opened.bodies) }
     )
 
     // 5. 로드된 Document 를 EditorViewModel 에 명시 적용 — installDocument/installRecoveredDocument
@@ -509,7 +493,7 @@ private fun EditorContent(
     //    한 세대를 공유한다.
     DisposableEffect(editorViewModel, document) {
         val installTarget = editorDeps.document
-        Log.d(TAG, "EditorScreenHost install: itemId=${item.id} pages=${editorDeps.document.pages.size}")
+        AndroidLogger.debug(TAG, "EditorScreenHost install: itemId=${item.id} pages=${editorDeps.document.pages.size}")
         val firstPage = installTarget.pages.first()
         val firstPermanentPage =
             firstPage as? PermanentPage
@@ -521,17 +505,21 @@ private fun EditorContent(
         )
         val initialSelection = Selection.collapsed(initialCursor)
         val installed = if (recoveredEntry) {
-            editorViewModel.installRecoveredDocument(item.id, installTarget, initialCursor, initialSelection)
+            editorViewModel.installRecoveredDocument(item.id, installTarget, opened.bodies, initialCursor, initialSelection)
         } else {
-            editorViewModel.installDocument(item.id, installTarget, initialCursor, initialSelection)
+            editorViewModel.installDocument(item.id, installTarget, opened.bodies, initialCursor, initialSelection)
         }
+        if (installed) onSettled(opened)
         if (!installed) {
             editorViewModel.adoptRelayout(
                 document = editorDeps.layoutEngine.layoutDocument(editorViewModel.document.value),
                 layoutEngine = editorDeps.layoutEngine
             )
+            // 이 열기는 설치되지 않았다(Activity 재생성 — ViewModel 이 지금 쥔 문서 · 저장소를 그대로 쓴다) — 닫는다.
+            opened.close()
+            onSettled(opened)
             if (BuildConfig.DEBUG) {
-                Log.d(TAG, "adoptRelayout: scopeId=$scopeId engine=${identityHex(editorDeps.layoutEngine)} documentVersion=${editorViewModel.documentVersion.value}")
+                AndroidLogger.debug(TAG, "adoptRelayout: scopeId=$scopeId engine=${identityHex(editorDeps.layoutEngine)} documentVersion=${editorViewModel.documentVersion.value}")
             }
         }
         onDispose { /* no-op */ }
@@ -541,7 +529,7 @@ private fun EditorContent(
     DisposableEffect(scopeId, editorViewModel) {
         onDispose {
             if (BuildConfig.DEBUG) {
-                Log.d(TAG, "Closing editor scope: scopeId=$scopeId")
+                AndroidLogger.debug(TAG, "Closing editor scope: scopeId=$scopeId")
             }
             editorScope.close()
         }
@@ -632,10 +620,10 @@ private fun EditorContent(
     val canRedo by editorViewModel.canRedo.collectAsStateWithLifecycle()
 
     // 10. PDF Export launcher
-    //   제안 파일 이름을 대기 칸에 두었다가 결과 문서의 실제 이름과 비교해 이름 충돌 안내를 정한다. 콜백 진입
-    //   즉시 비운다(선택을 취소해도 비워진다). 대기 이름이 없으면(재생성 등) 안내 판별 없이 완료 문면을 쓴다.
-    //   출력 대상은 openExportOutputStream(잘라 내기 모드)으로 연다 — 저장 화면에서 기존 PDF 를 골라
-    //   "바꾸기" 하면 그 기존 문서가 대상이 된다.
+    //   제안 파일 이름을 대기 칸에 두었다가 선택기 결과와 함께 결선 컴포넌트에 넘긴다 — 실제 저장 이름과 견줘 이름 충돌을
+    //   알린다. 콜백 진입 즉시 비운다(선택을 취소해도 비워진다). 대기 이름이 없으면(재생성 등) 완료 문면만 쓴다.
+    //   내보내기는 앱 수명에서 끝까지 간다 — 문서 값과 본문 저장소 보유를 이 Main 콜백에서 한 쌍으로 얻어 넘기므로,
+    //   내보내기 중 위로 이동해 이 ViewModel 이 정리돼도 보유가 원본을 붙든다(보유는 결선 컴포넌트가 닫는다).
     var pendingPdfExportName by remember { mutableStateOf<String?>(null) }
     val pdfExportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument(PdfFormat.MIME_TYPE),
@@ -643,34 +631,7 @@ private fun EditorContent(
         val suggestedName = pendingPdfExportName
         pendingPdfExportName = null
         if (uri == null) return@rememberLauncherForActivityResult
-        val currentDocument = editorViewModel.document.value
-        coroutineScope.launch {
-            val notice = try {
-                val outputStream = openExportOutputStream(context.contentResolver, uri)
-                if (outputStream == null) {
-                    Log.w(TAG, "PDF Export failed (Editor): cannot open OutputStream uri=$uri")
-                    null
-                } else {
-                    val ok = outputStream.use { stream ->
-                        withMainResume { pdfExporter.export(currentDocument, stream) }.isSuccess
-                    }
-                    if (ok) {
-                        // 대기 이름이 없으면 실제 이름을 조회하지 않는다 — 판별할 기준이 없어 완료 문면이 된다
-                        exportResultNotice(
-                            "PDF 내보내기 완료",
-                            suggestedName.orEmpty(),
-                            suggestedName?.let { queryDisplayName(context.contentResolver, uri) },
-                        )
-                    } else {
-                        null
-                    }
-                }
-            } catch (t: Throwable) {
-                Log.w(TAG, "PDF Export failed (Editor)", t)
-                null
-            }
-            showExportResultToast(context, notice, failureMessage = "PDF 내보내기 실패")
-        }
+        transfers.exportDocumentPdf(editorViewModel.document.value, editorViewModel.shareBodies(), uri, suggestedName)
     }
 
     // 소프트 키보드가 뜨면 에디터 전체(이 호스트가 감싸는 화면 전부)가 그 위로
@@ -681,9 +642,25 @@ private fun EditorContent(
     //   baseInsets/contentInsets 를 val 로 hoist 하는 것은 아래 imeShrinkPx 파생이 같은
     //   union 표현식을 다시 쓰지 않고 그 결과를 그대로 재사용하도록 하기 위해서다 (SSoT — union
     //   을 add 등으로 바꾸면 파생값도 자동으로 따라간다).
+    //   수식 편집 패널이 열린 동안은 하단을 연 순간 적용 중이던 값으로 고정해 편집 화면이 키보드로 줄거나 펴지지 않게 하고,
+    //   닫힌 뒤 활동 창 IME 하단이 그 값 이하로 내려오면 푼다(ADR-0292 — 카드 앵커는 열 때 한 번 정하므로 열린 동안 문서가
+    //   움직이면 카드와 수식이 떨어진다).
     val baseInsets = ScaffoldDefaults.contentWindowInsets
-    val contentInsets = baseInsets.union(WindowInsets.ime)
+    val imeInsets = WindowInsets.ime
+    var formulaPanelOpen by remember { mutableStateOf(false) }
+    var frozenContentBottomPx by remember { mutableStateOf<Int?>(null) }
+    val contentInsets = editorContentInsets(baseInsets, imeInsets, frozenContentBottomPx)
     val density = LocalDensity.current
+    val currentContentInsets by rememberUpdatedState(contentInsets)
+    LaunchedEffect(formulaPanelOpen, frozenContentBottomPx) {
+        val frozen = frozenContentBottomPx ?: return@LaunchedEffect
+        if (formulaPanelOpen) return@LaunchedEffect
+        snapshotFlow { shouldReleaseFrozenContentInset(false, frozen, imeInsets.getBottom(density)) }.first { it }
+        if (BuildConfig.DEBUG) {
+            AndroidLogger.debug(TAG, "contentInset released ime=${imeInsets.getBottom(density)}")
+        }
+        frozenContentBottomPx = null
+    }
     // 호스트가 IME 로 인해 **추가로** 소비한 bottom px — EditorCanvas 의 초기 center(fit) 기준
     //   높이가 IME 인셋 이전 측정 높이를 쓰도록 지연 람다로 하향한다. union 은 각 변의
     //   max 이므로 증분은 항상 0 이상이고, ime.bottom 이 systemBars.bottom 이하인 애니메이션
@@ -732,6 +709,8 @@ private fun EditorContent(
                     pageFlowAxisController.record(item.id, axis)
                 },
                 onSetPageFlowAxisAsDefault = { defaultPageFlowAxisController.set(pageFlowAxis) },
+                rotationSnapEnabled = rotationSnapEnabled,
+                onRotationSnapEnabledChange = rotationSnapController::set,
             )
         },
         snackbarHost = {
@@ -744,18 +723,11 @@ private fun EditorContent(
     ) { padding ->
         EditorScreen(
             // 인셋 소비 신호 게시 — padding 은 공간 축소일 뿐 소비 신호가 아니므로,
-            //   consumeWindowInsets(padding) 으로 4변 소비를 신고한다. EditorScreen 내부
-            //   Scaffold(topBar/bottomBar/FAB 없음)는 이 신호를 onConsumedWindowInsetsChanged
-            //   로 수신해 자신의 contentWindowInsets(systemBars)를 exclude 하는 자기보정을
-            //   수행한다 — 이 결선이 없으면 내부 Scaffold 가 topBar 부재로 systemBars 원값을
-            //   그대로 재계상해 4변 인셋이 이중 계상된다.
-            //   성립 근거는 material3 1.3.0 / foundation-layout 1.7.3 (BOM 2024.09.03) 구현이며,
-            //   BOM 상향으로 이 자기보정 거동이 바뀌면 EditorInsetSingleCountGuardTest 가
-            //   콘텐츠 원점 4변 실측으로 감지한다 (소스 텍스트가 아니라 기하를 잰다).
-            //   전제: EditorScreen 은 받은 modifier 를 내부 Scaffold 에 그대로 싣는다 — 소비
-            //   신고 노드가 내부 Scaffold 의 onConsumedWindowInsetsChanged 콜백보다 상류에
-            //   있어야 자기보정이 성립한다. EditorScreen 이 향후 이 modifier 를 내부 Box 등
-            //   하류로 옮기면 소비 신호가 밀려 조용히 회귀할 수 있다.
+            //   consumeWindowInsets(padding) 으로 4변 소비를 신고한다. 편집 화면(본문과 Snackbar 를 담은
+            //   루트 Box) 아래에는 창 인셋을 여백으로 더하는 노드가 없다 — 소비 신고는 하류에 그런
+            //   노드가 생겨도 같은 인셋을 다시 계상하지 않게 하는 경계다.
+            //   콘텐츠 원점이 인셋을 한 번만 반영하는지는 EditorInsetSingleCountGuardTest 가 콘텐츠 원점
+            //   4변 실측으로 잰다 (소스 텍스트가 아니라 기하를 잰다).
             modifier = Modifier
                 .padding(padding)
                 .consumeWindowInsets(padding),
@@ -775,28 +747,43 @@ private fun EditorContent(
             initialViewportAnchor = restoreAnchor,
             onViewportAnchorCaptured = { viewportAnchorController.record(item.id, it) },
             pageFlowAxis = pageFlowAxis,
+            rotationSnapEnabled = rotationSnapEnabled,
+            onFormulaPanelOpenChanged = { open ->
+                formulaPanelOpen = open
+                // 연 순간 적용 중인 하단을 구독 없이 한 번 읽는다. 닫힌 뒤 해제 전에 다시 열리면 지금 고정값을 이어 쓴다.
+                if (open && frozenContentBottomPx == null) {
+                    val frozen = currentContentInsets.getBottom(density)
+                    frozenContentBottomPx = frozen
+                    if (BuildConfig.DEBUG) {
+                        AndroidLogger.debug(TAG, "contentInset frozen=$frozen")
+                    }
+                }
+            },
         )
     }
 }
 
-private sealed interface LoadResult {
-    data object Loading : LoadResult
-    data class Success(
-        val item: LibraryItem,
-        val document: Document,
-        val recovery: RecoverySnapshotMeta?,
-        val anchor: ViewportAnchor?,
-        val pageFlowAxis: PageFlowAxis,
-    ) : LoadResult
-    data object NotFound : LoadResult
-    data class Error(
-        val cause: Throwable,
-        val item: LibraryItem?,
-        val recovery: RecoverySnapshotMeta?,
-        val anchor: ViewportAnchor?,
-        val pageFlowAxis: PageFlowAxis,
-    ) : LoadResult
-}
+/**
+ * 편집 화면 콘텐츠 인셋 — 기본 인셋 ∪ IME. 하단 고정값이 있으면(수식 편집 패널이 열린 동안과 닫힌 뒤 해제 전) 기본 인셋 ∪ 그
+ * 하단이라 편집 화면이 키보드로 줄거나 펴지지 않는다(ADR-0292). 단위는 활동 창 화면 px 다.
+ *
+ * @param baseInsets Scaffold 기본 콘텐츠 인셋(시스템 바)
+ * @param ime 활동 창 IME 인셋
+ * @param frozenBottomPx 고정한 하단(px) — 고정하지 않으면 null
+ */
+internal fun editorContentInsets(baseInsets: WindowInsets, ime: WindowInsets, frozenBottomPx: Int?): WindowInsets =
+    if (frozenBottomPx == null) baseInsets.union(ime) else baseInsets.union(WindowInsets(bottom = frozenBottomPx))
+
+/**
+ * 콘텐츠 인셋 하단 고정을 풀 것인가 — 수식 편집 패널이 닫혔고 활동 창 IME 하단 인셋이 고정값 이하로 내려왔다. 열 때 키보드가
+ * 없었으면 닫힘 뒤 패널 키보드가 다 내려간 다음에, 열 때 키보드가 있었으면 닫히자마자 풀린다.
+ *
+ * @param formulaPanelOpen 패널이 열려 있는가(닫힘 처분 중 포함)
+ * @param frozenBottomPx 고정한 하단(px)
+ * @param liveImeBottomPx 지금 활동 창 IME 하단 인셋(px)
+ */
+internal fun shouldReleaseFrozenContentInset(formulaPanelOpen: Boolean, frozenBottomPx: Int, liveImeBottomPx: Int): Boolean =
+    !formulaPanelOpen && liveImeBottomPx <= frozenBottomPx
 
 /**
  * 편집 진입 시 [itemId] 문서를 열 페이지 넘김 방향 — 문서별 값이 있으면 그것, 없으면 앱 기본값이다. 두 보유자
@@ -818,7 +805,7 @@ internal suspend fun resolveEntryPageFlowAxis(
  * 사유는 [loadFailureReasonText] 가 원인 사슬에서 고르고, 진단 코드는 [failureDiagnosticCode] 가 원인 사슬의
  * 클래스 이름 · 불변식 ID 로 만든다 — 예외 메시지(절대 경로 · 문서 ID 가 섞일 수 있다)는 화면에 싣지 않는다.
  * 문서 저장소는 불변식 위반을 `DeserializationException` 으로 감싸 내보내지만, 그 `invariantId` 는 진단
- * 코드에 남는다. 진단에 필요한 전문은 호출 지점의 `Log.e` 가 stack 과 함께 보존한다.
+ * 코드에 남는다. 진단에 필요한 전문은 호출 지점의 `AndroidLogger.error` 가 stack 과 함께 보존한다.
  *
  * @param cause [LoadResult.Error.cause]
  * @return 사용자 표시용 실패 사유 문구

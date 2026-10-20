@@ -29,7 +29,6 @@ import com.starpiece.docunote.domain.document.model.RunId
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.layout.PageFlowAxis
-import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.presentation.compose.screens.editor.PageNavigationGuardHarness
 import com.starpiece.docunote.presentation.input.InputMode
@@ -84,8 +83,8 @@ import org.robolectric.annotation.Config
  *
  * # 관측 범위 — 레이아웃 대리 관측
  *
- * 이 가드가 재는 것은 CONTENT_ANCHOR 의 clipped **layout bounds** 다. 실제로 흰 용지·그림자를
- * 그리는 본문 Canvas 는 CONTENT_ANCHOR 의 형제 노드이며, 그 래스터가 실제로 잘려 그려지는지는
+ * 이 가드가 재는 것은 CONTENT_ANCHOR 의 clipped **layout bounds** 다. 실제로 흰 용지를 그리는
+ * 본문 Canvas 와 그림자 · 테두리를 그리는 페이지 chrome 레이어는 CONTENT_ANCHOR 의 형제 노드이며, 그 래스터가 실제로 잘려 그려지는지는
  * 이 가드가 직접 관측하지 않는다 — 공통 조상의 clip 면을 공유한다는 사실로만 연결된다. 또한 이
  * 가드가 봉인하는 이탈 상태는 fit-floor(scale=[TransformState.MIN_SCALE]) 진입 상태뿐이다 —
  * 확대(pinch, scale>1) 후 가로 pan 으로 만들어지는 이탈은 2-finger 제스처를 구동할 수 없는
@@ -93,7 +92,7 @@ import org.robolectric.annotation.Config
  *
  * # 재현 절차 (A·B 공통 — 공용 추출·봉인 부착 완료 후 새 스택 앵커로 재실측)
  *
- * `main:EditorCanvas.kt:772` 의 `.clipToBounds()` 1행을 제거 → 이 클래스를 재실행 → 두 테스트가
+ * `EditorCanvas` 의 viewport Box(outer Box) `.clipToBounds()` 1행을 제거 → 이 클래스를 재실행 → 두 테스트가
  * 모두 FAIL 해야 한다. 실측 FAIL 형태: A 는 담지 변만 어긋난다(`clipped.left = -175.0`(기대
  * 130.0) / `clipped.right = 1325.0`(기대 1020.0), top·bottom 은 어긋난 변 목록에 없음 — 음성
  * 대조 유지) — 실패 스택 앵커는 오라클 공용 정의처 `ViewportClipGuardAssertionsKt`
@@ -106,7 +105,7 @@ import org.robolectric.annotation.Config
  * 실행 실측 — import·인접 주석은 무변경이었다). 다른 변까지 어긋나거나 전제 단언이 먼저 깨지면
  * clip 결선이 아니라 fixture 도달·측정 경로가 무너진 것이므로 유효 RED 로 계상하지 않는다. 같은
  * 실행에서 조상 clip 봉인 상시 단언·양성 대조(본 클래스 2건)도 GREEN 을 유지해야 한다 — 봉인은
- * 결선 명제가 아니다(P6 분리, [assertNoClipOwningAncestors] 참조).
+ * 결선 명제가 아니다([assertNoClipOwningAncestors] 참조).
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w1280dp-h1280dp-land-mdpi")
@@ -119,30 +118,18 @@ class ViewportClipFitFloorHorizontalGuardTest : BaseTest() {
         val document = wideFixtureDocument()
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val pipeline = NoOpRenderingPipeline()
-        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
-
         composeTestRule.setContent {
             Box(
                 Modifier
                     .offset(x = BASE_START_DP, y = BASE_TOP_DP)
                     .requiredSize(width = CANVAS_WIDTH_DP, height = CANVAS_HEIGHT_DP)
             ) {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = document,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = pipeline,
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    positionCalculator = positionCalculator,
-                    handwritingViewModel = null,
-                    cursor = null,
-                    editorViewModel = null,
-                    layoutEngine = null,
-                    shapeViewModel = null,
-                    imageViewModel = null,
-                    elementControllers = null,
-                    shapeRenderer = null,
-                    imageRenderer = null,
                     modifier = Modifier.fillMaxSize()
                 )
             }
@@ -264,9 +251,9 @@ class ViewportClipFitFloorHorizontalGuardTest : BaseTest() {
      * `GraphicsLayerModifierKt.graphicsLayer` 를 clip 만 비-기본값으로 호출), `GraphicsLayerElement`
      * 의 `equals` 는 필드별 값 비교다 — 따라서 결선을 `graphicsLayer(clip = true)` 나
      * `clip(RectangleShape)` 로 바꿔 써도 값이 같아 이 단언은 **GREEN 을 유지한다**(표기 형태는
-     * 봉인 대상이 아니다). 반면 clip 을 inner `graphicsLayer` 호출에 접어 넣는 재작성은 소유 노드와
-     * 파라미터 조합이 모두 달라 RED 가 된다 — inner graphicsLayer 인자 삽입 금지 조건의 실효
-     * 근거는 이쪽이다.
+     * 봉인 대상이 아니다). 반면 clip 을 변환 노드(inner Box)로 옮기는 재작성은 소유 노드가 달라
+     * RED 가 된다. 변환 노드의 명시 변환 layer 에 clip 을 켜는 회귀는 이 단언이 아니라
+     * `ContentTransformLayerSealTest` 가 잡는다.
      *
      * 위 별칭 관계와 `equals` 값 비교는 **Compose UI 1.7.3 전제**다. BOM 상향 시 이 단언의 의미가
      * 유지되는지 재확인한다.

@@ -110,7 +110,7 @@ class LayoutEngineImplDegenerateContentAreaTest {
         // hitTestText 가 내부에서 ensurePageBoundaryMetric → computeFitRange 를 이미 구동했으므로
         // Tier 3 캐시에서 그 산출 결과를 직접 관측한다 (computeFitRange 자체는 private).
         // 강제 1줄 배치가 paragraph 전체(단일 line)를 통째로 덮어 boundary = (1, 0).
-        val metric = engine.getBoundaryMetric(page.id)
+        val metric = engine.metrics.getBoundaryMetric(page.id)
         assertThat(metric).isNotNull()
         assertThat(metric!!.lastFitParaIndex).isEqualTo(1)
         assertThat(metric.lastFitCharInPara).isEqualTo(0)
@@ -121,7 +121,7 @@ class LayoutEngineImplDegenerateContentAreaTest {
      * 와 대칭이다. `contentWidthEmu` 를 1 글자 advance(100,000 EMU, [createMockTextMeasurement])
      * 미만으로 주면 [AndroidLineBreaker] 가 그 1문자를 강제로 배치하고, 그 line 의 `width`
      * 는 `contentWidthEmu` 로 clamp 되지 않고 실측 advance 그대로 남는다 — 적중 게이트의
-     * x 성분(문단 전체 `maxLineWidth`, P95)이 이 성질을 그대로 소비한다.
+     * x 성분(가시 줄 상자 `[startX, startX + visualWidth)` 의 합집합)이 이 성질을 그대로 소비한다.
      *
      * `MockSingleLineBreaker`(폭 = 길이 × 1,000, `contentWidthEmu` 무관) 로는 "line 폭이
      * `contentWidthEmu` 를 넘는다" 는 성질 자체가 항상 참이라 이 계약을 반증하지 못한다 —

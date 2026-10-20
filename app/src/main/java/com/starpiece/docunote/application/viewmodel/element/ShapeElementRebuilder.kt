@@ -12,7 +12,8 @@ import com.starpiece.docunote.domain.shape.model.ShapeType
 /**
  * [ShapeElement] 변환 산술 전략 — geometry 기반.
  *
- * 이동/회전은 [ElementTransform.combine] 으로 transform 을 결합하고(geometry / bounds 불변),
+ * 이동은 [ShapeElement.translated] 로 transform offset 을 옮기고 회전은 transform 의 회전 값을 지정하며(둘 다
+ * geometry / bounds 불변),
  * 크기 조절은 geometry 정점을 재산출 + bounds 재파생 + 회전 보정합니다. resize 는 grab 시점
  * 스냅샷 geometry 를 base 로 누적 total-delta 를 적용합니다(geometry additive 이므로 결과는
  * 증분 누적과 동치이나, [ImageElementRebuilder] 와 시그니처 규약을 통일하기 위해 grab-base).
@@ -60,19 +61,19 @@ class ShapeElementRebuilder : ElementRebuilder<ShapeElement> {
         )
     }
 
-    override fun rebuildRotated(element: ShapeElement, angleDelta: Float): ShapeElement {
-        val rotateTransform = ElementTransform(rotation = angleDelta)
-        val combined = element.transform.combine(rotateTransform)
-        return ShapeElement(
-            id = element.id,
-            bounds = element.bounds,
-            zOrder = element.zOrder,
-            shapeType = element.shapeType,
-            geometry = element.geometry,
-            style = element.style,
-            transform = combined
-        )
-    }
+    override fun rebuildRotated(element: ShapeElement, rotationDegrees: Float): ShapeElement = ShapeElement(
+        id = element.id,
+        bounds = element.bounds,
+        zOrder = element.zOrder,
+        shapeType = element.shapeType,
+        geometry = element.geometry,
+        style = element.style,
+        transform = element.transform.copy(rotation = rotationDegrees)
+    )
+
+    override fun transform(element: ShapeElement): ElementTransform = element.transform
+
+    override fun baseAxisDegrees(element: ShapeElement): Double = element.baseAxisDegrees()
 
     override fun rotationCenter(element: ShapeElement): PointEMU {
         // 가시(applied) 중심 = geometry bounds 중심 + transform.offset.
@@ -88,7 +89,7 @@ class ShapeElementRebuilder : ElementRebuilder<ShapeElement> {
     }
 
     override fun inverseTransformPoint(element: ShapeElement, point: PointEMU): PointEMU =
-        // 도형·이미지 공히 pivot 은 가시 crop-window 중심(= bounds 중심)이다. 도형은 crop 이 없어
+        // 도형·이미지 공히 pivot 은 crop rect 중심(= bounds 중심)이다. 도형은 crop 이 없어
         // bounds 가 곧 geometry.calculateBounds() 이므로 이를 pivot 으로 쓴다.
         element.transform.inverseApplyWithBounds(point, element.geometry.calculateBounds())
 
@@ -198,7 +199,7 @@ class ShapeElementRebuilder : ElementRebuilder<ShapeElement> {
             HandlePosition.CROP_BOTTOM_LEFT,
             HandlePosition.CROP_BOTTOM_CENTER,
             HandlePosition.CROP_BOTTOM_RIGHT -> {
-                // crop 핸들은 이미지 crop 창 조정 전용으로 도형 리사이즈에 적용되지 않습니다.
+                // crop 핸들은 이미지 crop rect 조정 전용으로 도형 리사이즈에 적용되지 않습니다.
                 return shape.geometry
             }
         }

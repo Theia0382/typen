@@ -10,7 +10,7 @@ package com.starpiece.docunote.domain.layout.model
  *
  * 용도:
  * - 화면 픽셀 좌표 사각형 표현
- * - PositionCalculator 반환 타입
+ * - page-local → content px 위치 계산(`presentation/layout/PageLocalContentConversions.kt`)의 반환 타입
  * - 선택 영역, Context Menu 위치 계산
  *
  * 변환 (Presentation Layer 책임):
@@ -21,11 +21,11 @@ package com.starpiece.docunote.domain.layout.model
  * 사용 예:
  * ```kotlin
  * // Domain Layer (변환 없음)
- * val screenRect: RectPx = positionCalculator.documentToScreenRect(emuRect)
+ * val pxRect = RectPx(left = 0f, top = 0f, right = 160f, bottom = 80f)
  *
  * // Presentation Layer (extension import 후 변환)
  * import com.starpiece.docunote.presentation.layout.toAndroidRectF
- * val androidRect: RectF = screenRect.toAndroidRectF()
+ * val androidRect: RectF = pxRect.toAndroidRectF()
  * ```
  *
  * @property left 왼쪽 X 좌표 (픽셀)

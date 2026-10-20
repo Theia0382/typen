@@ -32,7 +32,6 @@ import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.PageFlowAxis
-import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
 import com.starpiece.docunote.presentation.rendering.fixtures.NoOpRenderingPipeline
@@ -73,7 +72,7 @@ import org.robolectric.annotation.Config
  * 각 full-viewport 단계에서 첫 페이지 [EditorCanvasTestTags.CONTENT_ANCHOR] 노드의
  * transform-합성 화면 위치(`LayoutCoordinates.localToRoot`)를 host frame (EditorCanvas root) 기준
  * 으로 환산해 첫 페이지 4-edge 를 직접 측정한다. 이 값은 graphicsLayer 의 scale / translation /
- * transformOrigin pivot **그리고** padded inner Box 의 layout placement 까지 모두 합성된 진짜
+ * pivot **그리고** padded inner Box 의 layout placement 까지 모두 합성된 진짜
  * 화면 좌표다. **4-edge 모두 viewport 안 + 좌우 마진 대칭 AND 상하 마진 대칭** 을 단언한다 —
  * production 이 첫 페이지를 화면 밖으로 보내면 음수 마진으로 그것을 포착한다 (forward 모델
  * 재유도가 못 잡던 결함). graphicsLayer 노드의 root left X(`getUnclippedBoundsInRoot`)는
@@ -270,7 +269,7 @@ class EditorCanvasStagedMeasurePlacementTest : BaseTest() {
     // =====================================================================================
     // 시퀀스 4 — document async load 모사 (produceState swap).
     //   초기에 빈 문서(contentW=0 → 가드 차단)로 컴포지션 → full viewport 측정 완료 → 이후
-    //   document 를 실 A4 문서로 swap. document.id 변경 시 LaunchedEffect(document.id) 가
+    //   document 를 실 A4 문서로 swap. document.id 변경 시 뷰포트 중재기의 문서 전환 writer 가
     //   userHasTransformed=false 로 reset + snapshotFlow 의 documentId 필드 변경으로 distinct
     //   재방출 → 새 문서 기준 center commit 기대. 이전(빈 문서) transform 누출 / 좌상단 잔존이면 재현.
     // =====================================================================================
@@ -280,8 +279,6 @@ class EditorCanvasStagedMeasurePlacementTest : BaseTest() {
         val loadedDocument = buildSinglePagePortraitA4Document()
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val pipeline = NoOpRenderingPipeline()
-        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
-
         val editorCanvasRootX = AtomicReference<Float>(Float.NaN)
         val editorCanvasRootY = AtomicReference<Float>(Float.NaN)
         var currentDoc by mutableStateOf(emptyDocument)
@@ -291,22 +288,12 @@ class EditorCanvasStagedMeasurePlacementTest : BaseTest() {
             val wDp: Dp = with(density) { fullW.toDp() }
             val hDp: Dp = with(density) { fullH.toDp() }
             Box(modifier = Modifier.requiredSize(width = wDp, height = hDp)) {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = currentDoc,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = pipeline,
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    positionCalculator = positionCalculator,
-                    handwritingViewModel = null,
-                    cursor = null,
-                    editorViewModel = null,
-                    layoutEngine = null,
-                    shapeViewModel = null,
-                    imageViewModel = null,
-                    elementControllers = null,
-                    shapeRenderer = null,
-                    imageRenderer = null,
                     modifier = Modifier
                         .requiredSize(width = wDp, height = hDp)
                         .onGloballyPositioned { coords ->
@@ -370,8 +357,6 @@ class EditorCanvasStagedMeasurePlacementTest : BaseTest() {
         val document = buildSinglePagePortraitA4Document()
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val pipeline = NoOpRenderingPipeline()
-        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
-
         var densityCaptured = Float.NaN
         val editorCanvasRootX = AtomicReference<Float>(Float.NaN)
         val editorCanvasRootY = AtomicReference<Float>(Float.NaN)
@@ -387,23 +372,13 @@ class EditorCanvasStagedMeasurePlacementTest : BaseTest() {
             val hDp: Dp = with(density) { stageHeightPx.toDp() }
             // host outer Box 를 stage 크기로 강제 → 실 EditorCanvas 의 onSizeChanged 가 그 크기로 발화.
             Box(modifier = Modifier.requiredSize(width = wDp, height = hDp)) {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = document,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = pipeline,
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    positionCalculator = positionCalculator,
                     // 모든 ViewModel/Renderer = null → 시각 Layer / EditorInputLayer 진입 0 (DI 불요).
-                    handwritingViewModel = null,
-                    cursor = null,
-                    editorViewModel = null,
-                    layoutEngine = null,
-                    shapeViewModel = null,
-                    imageViewModel = null,
-                    elementControllers = null,
-                    shapeRenderer = null,
-                    imageRenderer = null,
                     // EditorCanvas 의 onSizeChanged 가 outer Box(자기 자신) 크기를 측정하도록
                     //   modifier 로 동일 stage 크기 강제 (fillMaxSize 대신 명시 size — Robolectric
                     //   에서 0-constraint 접힘 방지). onGloballyPositioned 로 EditorCanvas root X

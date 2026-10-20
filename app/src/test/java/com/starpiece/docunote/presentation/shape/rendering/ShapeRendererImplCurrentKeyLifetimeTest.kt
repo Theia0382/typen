@@ -14,6 +14,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.lang.ref.WeakReference
+import com.starpiece.docunote.TestBodies
 
 /**
  * [ShapeRendererImpl.currentKeyById] 자립 수명(self-bound) 단위 검증.
@@ -35,13 +36,14 @@ import java.lang.ref.WeakReference
 @RunWith(RobolectricTestRunner::class)
 class ShapeRendererImplCurrentKeyLifetimeTest : BaseTest() {
 
-    private val renderer = ShapeRendererImpl(dpi = 320f)
+    private val renderer = ShapeRendererImpl()
 
     private val mediaContext = RenderMediaContext(
         target = RenderTarget.Screen,
         dpi = 320f,
         dirtyRect = null,
-        reservedColor = ColorSpaceHint.SRGB
+        reservedColor = ColorSpaceHint.SRGB,
+        bodies = TestBodies.store
     )
 
     /** [ShapeRendererImpl] 의 companion `PATH_CACHE_SIZE` 상수(=100). */
@@ -54,7 +56,7 @@ class ShapeRendererImplCurrentKeyLifetimeTest : BaseTest() {
         ShapeRendererImplTestSupport.rectShape(id, left, top, right, bottom)
 
     private fun cacheKey(element: ShapeElement): String =
-        ShapeRendererImplTestSupport.cacheKey(renderer, element)
+        ShapeRendererImplTestSupport.cacheKey(renderer, element, 320f)
 
     private fun pathCache(): LruCache<String, WeakReference<Path>> =
         ShapeRendererImplTestSupport.pathCache(renderer)

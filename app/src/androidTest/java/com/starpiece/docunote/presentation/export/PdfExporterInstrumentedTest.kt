@@ -1,5 +1,8 @@
 package com.starpiece.docunote.presentation.export
 
+import com.starpiece.docunote.presentation.formula.rendering.FormulaRendererImpl
+import com.starpiece.docunote.presentation.formula.rendering.FormulaGlyphFonts
+import com.starpiece.docunote.domain.formula.FormulaFontIdentity
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
@@ -10,6 +13,8 @@ import androidx.test.filters.LargeTest
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
+import com.starpiece.docunote.domain.common.logging.NoOpLogger
+import com.starpiece.docunote.domain.document.body.MemoryBodyStore
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.EphemeralPage
 import com.starpiece.docunote.domain.document.model.FontFamily
@@ -24,15 +29,15 @@ import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.presentation.layout.FontResolver
-import com.starpiece.docunote.presentation.rendering.BackgroundRendererImpl
+import com.starpiece.docunote.presentation.rendering.assembly.RenderStackAssembler
+import java.io.File
+import java.io.FileOutputStream
+import kotlin.system.measureTimeMillis
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.File
-import java.io.FileOutputStream
-import kotlin.system.measureTimeMillis
 
 /**
  * [PdfExporterImpl] 실 디바이스/에뮬레이터 검증.
@@ -40,7 +45,7 @@ import kotlin.system.measureTimeMillis
  * # 본 테스트의 위치
  *
  * Robolectric JVM 스위트(`PdfExporterWiringSourceGateTest` — 결선 소스 게이트,
- * `PdfRenderingStackFactoryTest` / `PdfRenderingStackFactoryRelayoutGuardTest` — 팩토리
+ * `RenderStackAssemblerTest` / `RenderStackAssemblerRelayoutGuardTest` — 조립 함수
  * 조립·재-layout 채택 가드, 모두 `app/src/test` 별도 소스셋 — 본 KDoc 에서는 링크로
  * 해석되지 않는다)는 순수 산술 / 소스 텍스트 매칭 / 빈 문서 DI wiring 만 검증하며
  * 실 Paint 측정을 구동하지 않는다. 본 클래스가 실 Android 런타임에서 실 텍스트 측정과 PDF
@@ -48,22 +53,22 @@ import kotlin.system.measureTimeMillis
  * 정책에 따라 본 이슈에는 핵심 수용 기준만 포함하고, 정밀 폰트 임베딩 시각 회귀는 후속
  * 이슈로 분리한다.
  *
- * # 시나리오 (PEI-1 ~ PEI-6, PEI-S1)
+ * # 시나리오 (PEI-1 ~ PEI-6, PEI-S1, PEI-EDGE)
  *
  * | # | 시나리오 | 검증 내용 |
  * |:-:|---|---|
  * | PEI-1 | 실 디바이스 PDF export | 출력 파일 존재 + [PdfRenderer] 페이지 수 검증 |
- * | PEI-2 | 한글 텍스트 export | [PdfRenderer] 페이지 비트맵 픽셀 검증 (검은 픽셀 > 1%) |
+ * | PEI-2 | 한글 텍스트 export | [PdfRenderer] 페이지 비트맵 픽셀 검증 (비-흰색 표본 비율 > [GLYPH_INK_MIN_RATIO]) |
  * | PEI-3 | MONOSPACE 한글 fallback | NotoSansKR fallback chain 작동 (R7) |
  * | PEI-4 | 10페이지 < 3초 | Jira 수용 기준 — `assertThat(durationMs).isLessThan(3000)` |
- * | PEI-5 | A4 페이지 크기 | [PdfFormat.emuToPoint] 595 x 841 |
+ * | PEI-5 | A4 페이지 크기 | 실 PDF 페이지 박스 595 x 842 (실효 치수 595.2756 x 841.8898 pt 의 정수 반올림) |
  * | PEI-6 | 손글씨 + 텍스트 통합 | 회귀 — 본 이슈는 텍스트 중심, 손글씨 통합 검증은 회귀 차원 |
  * | PEI-S1 | 걸침 문단 — cold 경로 정합 | 각 페이지 마지막 ink Y ≤ contentArea 하단 + `pageCount` == cold 재-layout chain 페이지 수 |
+ * | PEI-EDGE | 빈 A4 페이지 가장자리 | 래스터 네 변의 모든 화소가 흰색 — 페이지 그림자 · 테두리는 화면 전용이라 PDF 에 없다. 비-흰색 표본 비율 0(글리프 하한의 대조) |
  *
  * # PDF 검증 도구
  *
- * Android Framework `PdfRenderer` (API 21+) — 의존성 0, 페이지 수 + Bitmap 렌더 가능
- * (Planning §8 사용자 결정).
+ * Android Framework `PdfRenderer` (API 21+) — 의존성 0, 페이지 수 + Bitmap 렌더 가능.
  *
  * # DevContainer 제약
  *
@@ -81,7 +86,7 @@ class PdfExporterInstrumentedTest {
 
     private lateinit var context: Context
     private lateinit var fontResolver: FontResolver
-    private lateinit var factory: PdfRenderingStackFactory
+    private lateinit var assembler: RenderStackAssembler
     private lateinit var exporter: PdfExporterImpl
     private lateinit var tempDir: File
 
@@ -89,12 +94,15 @@ class PdfExporterInstrumentedTest {
     fun setUp() {
         context = InstrumentationRegistry.getInstrumentation().targetContext
         fontResolver = FontResolver(context.assets)
-        factory = PdfRenderingStackFactory(
+        assembler = RenderStackAssembler(
             fontResolver = fontResolver,
+            logger = NoOpLogger,
+            formulaFonts = object : FormulaFontIdentity { override val fontDigest: String = "instrumented-formula-font" },
+            formulaRenderer = FormulaRendererImpl(FormulaGlyphFonts(context.assets)),
         )
-        // Context ctor 인자 제거 (factory 에 위임)
+        // 내보내기마다 조립 함수가 격리 스택을 만든다
         exporter = PdfExporterImpl(
-            pdfRenderingStackFactory = factory,
+            renderStackAssembler = assembler,
         )
         tempDir = File(context.cacheDir, "pdf-exporter-instrumented").apply {
             if (exists()) deleteRecursively()
@@ -124,7 +132,7 @@ class PdfExporterInstrumentedTest {
 
         // FileOutputStream 으로 export — close 책임은 호출자
         val result = FileOutputStream(outputFile).use { stream ->
-            exporter.export(document, stream)
+            exporter.export(document, MemoryBodyStore(), stream)
         }
 
         assertThat(result.isSuccess).isTrue()
@@ -143,8 +151,8 @@ class PdfExporterInstrumentedTest {
      * # 검증
      *
      * - 한글 + 영문 혼합 문서 → PDF 출력 성공
-     * - [PdfRenderer] 가 첫 페이지를 비트맵으로 렌더 → 검은 픽셀 비율 > 1%
-     *   (글리프가 실제로 그려졌음을 보장 — tofu / blank 페이지 미발생)
+     * - [PdfRenderer] 가 첫 페이지를 비트맵으로 렌더 → 비-흰색 표본 비율 > [GLYPH_INK_MIN_RATIO]
+     *   (빈 페이지가 아니라 잉크가 그려졌음을 본다 — 없는 글자 대신 그려지는 tofu 상자도 잉크라 이 지표로는 가르지 못한다)
      *
      * # 한계 (사용자 결정 §2.3)
      *
@@ -163,19 +171,18 @@ class PdfExporterInstrumentedTest {
 
         // FileOutputStream export
         val result = FileOutputStream(outputFile).use { stream ->
-            exporter.export(document, stream)
+            exporter.export(document, MemoryBodyStore(), stream)
         }
         assertThat(result.isSuccess).isTrue()
 
         openPdfRenderer(outputFile).use { renderer ->
             assertThat(renderer.pageCount).isAtLeast(1)
             renderer.openPage(0).use { page ->
-                val bitmap = Bitmap.createBitmap(page.width, page.height, Bitmap.Config.ARGB_8888)
-                page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                val bitmap = renderOnWhitePaper(page)
                 val nonWhiteRatio = countNonWhitePixels(bitmap).toDouble() / sampledPixelCount(bitmap)
                 bitmap.recycle()
-                // 글리프가 실제로 렌더됨을 보장 — 1% 이상 비-흰색 픽셀
-                assertThat(nonWhiteRatio).isGreaterThan(0.01)
+                // 글리프가 실제로 렌더됨을 보장 — 빈 페이지(0)와 가르는 잉크 하한
+                assertThat(nonWhiteRatio).isGreaterThan(GLYPH_INK_MIN_RATIO)
             }
         }
     }
@@ -186,7 +193,7 @@ class PdfExporterInstrumentedTest {
      * # 검증
      *
      * - MONOSPACE family 로 한글 텍스트 export → NotoSansMono → NotoSansKR fallback 작동
-     * - PEI-2 와 동일하게 검은 픽셀 비율 > 1% (한글 글리프 미실종)
+     * - PEI-2 와 동일하게 비-흰색 표본 비율 > [GLYPH_INK_MIN_RATIO] (빈 페이지가 아님 — tofu 상자와는 가르지 못한다)
      *
      * # R7 (사용자 결정 §2.3)
      *
@@ -204,18 +211,17 @@ class PdfExporterInstrumentedTest {
 
         // FileOutputStream export
         val result = FileOutputStream(outputFile).use { stream ->
-            exporter.export(document, stream)
+            exporter.export(document, MemoryBodyStore(), stream)
         }
         assertThat(result.isSuccess).isTrue()
 
         openPdfRenderer(outputFile).use { renderer ->
             renderer.openPage(0).use { page ->
-                val bitmap = Bitmap.createBitmap(page.width, page.height, Bitmap.Config.ARGB_8888)
-                page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                val bitmap = renderOnWhitePaper(page)
                 val nonWhiteRatio = countNonWhitePixels(bitmap).toDouble() / sampledPixelCount(bitmap)
                 bitmap.recycle()
-                // fallback 정상 작동 → tofu 미발생 → 검은 픽셀 존재
-                assertThat(nonWhiteRatio).isGreaterThan(0.01)
+                // 빈 페이지가 아니라 잉크가 그려짐 — tofu 상자도 잉크라 fallback 성공 여부는 이 지표로 가르지 못한다
+                assertThat(nonWhiteRatio).isGreaterThan(GLYPH_INK_MIN_RATIO)
             }
         }
     }
@@ -245,7 +251,7 @@ class PdfExporterInstrumentedTest {
         val durationMs = measureTimeMillis {
             val result = runBlocking {
                 FileOutputStream(outputFile).use { stream ->
-                    exporter.export(document, stream)
+                    exporter.export(document, MemoryBodyStore(), stream)
                 }
             }
             assertThat(result.isSuccess).isTrue()
@@ -266,8 +272,8 @@ class PdfExporterInstrumentedTest {
      * # 검증
      *
      * - 기본 [com.starpiece.docunote.domain.document.model.PageSettings] = A4 (7,560,000 × 10,692,000 EMU)
-     * - PDF point 변환 = 595 × 841 (PE-6 회귀)
-     * - [PdfRenderer] page.width/height 와 일치 (Int 버림 정책 일관)
+     * - 실효 치수 595.2756 × 841.8898 pt 를 정수 반올림한 페이지 박스 = 595 × 842
+     * - [PdfRenderer] page.width/height 가 그 박스와 일치
      */
     @Test
     fun pei5_a4PageSize_matchesIso216Standard() = runBlocking {
@@ -276,13 +282,9 @@ class PdfExporterInstrumentedTest {
 
         // FileOutputStream export
         val result = FileOutputStream(outputFile).use { stream ->
-            exporter.export(document, stream)
+            exporter.export(document, MemoryBodyStore(), stream)
         }
         assertThat(result.isSuccess).isTrue()
-
-        // PdfFormat 변환 검증 (단위 테스트 PE-6 회귀)
-        assertThat(PdfFormat.emuToPoint(7_560_000)).isEqualTo(595)
-        assertThat(PdfFormat.emuToPoint(10_692_000)).isEqualTo(841)
 
         // 실 PDF 페이지 크기 검증
         openPdfRenderer(outputFile).use { renderer ->
@@ -290,7 +292,7 @@ class PdfExporterInstrumentedTest {
             renderer.openPage(0).use { page ->
                 // PDF point 단위 — Android PdfRenderer 는 page.width/height 를 point 로 반환
                 assertThat(page.width).isEqualTo(595)
-                assertThat(page.height).isEqualTo(841)
+                assertThat(page.height).isEqualTo(842)
             }
         }
     }
@@ -310,18 +312,61 @@ class PdfExporterInstrumentedTest {
 
         // FileOutputStream export
         val result = FileOutputStream(outputFile).use { stream ->
-            exporter.export(document, stream)
+            exporter.export(document, MemoryBodyStore(), stream)
         }
         assertThat(result.isSuccess).isTrue()
 
         openPdfRenderer(outputFile).use { renderer ->
             assertThat(renderer.pageCount).isAtLeast(1)
             renderer.openPage(0).use { page ->
-                val bitmap = Bitmap.createBitmap(page.width, page.height, Bitmap.Config.ARGB_8888)
-                page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                val bitmap = renderOnWhitePaper(page)
                 val nonWhitePixels = countNonWhitePixels(bitmap)
                 bitmap.recycle()
                 assertThat(nonWhitePixels).isGreaterThan(0)
+            }
+        }
+    }
+
+    /**
+     * PEI-EDGE: PDF 페이지 가장자리에 페이지 테두리 · 그림자가 출력되지 않는다.
+     *
+     * 페이지를 캔버스 배경과 구분하는 그림자 · 테두리는 편집 화면 전용 표시라 렌더 파이프라인이 그리지 않는다
+     * (Renderer Spec §27). 빈 A4 문서를 내보내 [PdfRenderer] 로 래스터화하면 네 변의 모든 화소가 흰 용지다 —
+     * 페이지 가장자리 중심선의 1 pt 테두리가 출력되면 안쪽 절반이 가장자리 화소를 회색으로 물들인다.
+     *
+     * 같은 래스터에서 글리프 판정 지표(비-흰색 표본 비율)가 0 임도 본다 — PEI-2 · PEI-3 · PEI-PAGE-2 의 하한
+     * [GLYPH_INK_MIN_RATIO] 가 빈 페이지를 통과시키지 않는다는 대조다.
+     */
+    @Test
+    fun peiEdge_blankA4_pageEdgesAreWhitePaper() = runBlocking {
+        val document = Document.createEmpty()
+        val outputFile = File(tempDir, "pei-edge-blank.pdf")
+
+        val result = FileOutputStream(outputFile).use { stream ->
+            exporter.export(document, MemoryBodyStore(), stream)
+        }
+        assertThat(result.isSuccess).isTrue()
+
+        openPdfRenderer(outputFile).use { renderer ->
+            renderer.openPage(0).use { page ->
+                val bitmap = renderOnWhitePaper(page)
+                val lastX = bitmap.width - 1
+                val lastY = bitmap.height - 1
+                val nonWhiteEdge = mutableListOf<String>()
+                for (x in 0..lastX) {
+                    if (bitmap.getPixel(x, 0) != Color.WHITE) nonWhiteEdge += "($x,0)"
+                    if (bitmap.getPixel(x, lastY) != Color.WHITE) nonWhiteEdge += "($x,$lastY)"
+                }
+                for (y in 0..lastY) {
+                    if (bitmap.getPixel(0, y) != Color.WHITE) nonWhiteEdge += "(0,$y)"
+                    if (bitmap.getPixel(lastX, y) != Color.WHITE) nonWhiteEdge += "($lastX,$y)"
+                }
+                // 글리프 판정 지표의 대조 — 빈 페이지는 비-흰색 표본 비율이 0 이라 GLYPH_INK_MIN_RATIO 아래다
+                val blankInkRatio = countNonWhitePixels(bitmap).toDouble() / sampledPixelCount(bitmap)
+                bitmap.recycle()
+                assertWithMessage("흰색이 아닌 가장자리 화소 (앞 10개): ${nonWhiteEdge.take(10)}")
+                    .that(nonWhiteEdge).isEmpty()
+                assertWithMessage("빈 A4 의 비-흰색 표본 비율").that(blankInkRatio).isEqualTo(0.0)
             }
         }
     }
@@ -332,8 +377,7 @@ class PdfExporterInstrumentedTest {
      *
      * # 핵심 회귀 검증
      *
-     * `renderDocument` 직접 호출로 모든 PDF page 가 첫 페이지 콘텐츠와
-     * 동일하게 렌더된 버그가 재발하면 본 테스트가 즉시 실패한다.
+     * 모든 PDF page 가 첫 페이지 콘텐츠와 동일하게 렌더되면 본 테스트가 즉시 실패한다.
      *
      * # 검증 흐름
      *
@@ -356,7 +400,7 @@ class PdfExporterInstrumentedTest {
 
         // FileOutputStream export
         val result = FileOutputStream(outputFile).use { stream ->
-            exporter.export(document, stream)
+            exporter.export(document, MemoryBodyStore(), stream)
         }
         assertThat(result.isSuccess).isTrue()
 
@@ -375,7 +419,7 @@ class PdfExporterInstrumentedTest {
     /**
      * PEI-COORD-1 (좌표 버그 fix):
      * 단일 paragraph 1 페이지 export → PdfRenderer 재오픈 → 첫 검은 픽셀 y 좌표가
-     * contentArea 상단 근방(페이지 chrome 배제)에 위치 검증.
+     * contentArea 상단 근방에 위치 검증(비트맵 전체 스캔 — PDF 에는 페이지 테두리가 없다, PEI-EDGE).
      *
      * # 핵심 회귀 검증
      *
@@ -387,7 +431,7 @@ class PdfExporterInstrumentedTest {
      *
      * 1. 단일 paragraph 문서 → export 성공 + pageCount == 1
      * 2. PdfRenderer 로 첫 페이지 비트맵 렌더 (DPI=72f → bitmap 크기 = pageWidth × pageHeight pt)
-     * 3. [findFirstNonWhitePixelY] (페이지 chrome 배제 스캔) → 첫 검은 픽셀 y 가
+     * 3. [findFirstNonWhitePixelY] (비트맵 전체 스캔) → 첫 검은 픽셀 y 가
      *    [contentAreaTopPt] 근방([LINE_TOP_ALLOWANCE_PT] 이내)에 위치함을 검증
      * 4. SSoT 위반 (160f) 시 첫 검은 픽셀 y 가 그 허용 폭을 훌쩍 넘거나 페이지 밖
      */
@@ -398,7 +442,7 @@ class PdfExporterInstrumentedTest {
 
         // FileOutputStream export
         val result = FileOutputStream(outputFile).use { stream ->
-            exporter.export(document, stream)
+            exporter.export(document, MemoryBodyStore(), stream)
         }
         assertThat(result.isSuccess).isTrue()
 
@@ -409,8 +453,7 @@ class PdfExporterInstrumentedTest {
             assertThat(renderer.pageCount).isEqualTo(1)
             renderer.openPage(0).use { page ->
                 // PdfRenderer 는 page.width/height 를 pt 단위로 반환 (DPI=72f 환경).
-                val bitmap = Bitmap.createBitmap(page.width, page.height, Bitmap.Config.ARGB_8888)
-                page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                val bitmap = renderOnWhitePaper(page)
 
                 val firstBlackY = findFirstNonWhitePixelY(bitmap)
                 bitmap.recycle()
@@ -451,7 +494,7 @@ class PdfExporterInstrumentedTest {
 
         // FileOutputStream export
         val result = FileOutputStream(outputFile).use { stream ->
-            exporter.export(document, stream)
+            exporter.export(document, MemoryBodyStore(), stream)
         }
         assertThat(result.isSuccess).isTrue()
 
@@ -470,7 +513,7 @@ class PdfExporterInstrumentedTest {
             // 검증: 페이지 0, 1 의 첫 검은 픽셀 y 가 비슷한 절대 위치 (±10pt)
             // SSoT 위반 시 비례 누적 어긋남 발생 — 페이지별 차이가 큼
             assertThat(kotlin.math.abs(firstBlackY1 - firstBlackY0)).isLessThan(10)
-            // 추가 검증: 둘 다 contentArea 상단 근방 (chrome 배제 스캔 기준)
+            // 추가 검증: 둘 다 contentArea 상단 근방 (비트맵 전체 스캔 기준)
             assertThat(firstBlackY0.toFloat()).isAtLeast(expectedTopPt - 2f)
             assertThat(firstBlackY0.toFloat()).isLessThan(expectedTopPt + LINE_TOP_ALLOWANCE_PT)
             assertThat(firstBlackY1.toFloat()).isAtLeast(expectedTopPt - 2f)
@@ -490,7 +533,7 @@ class PdfExporterInstrumentedTest {
      * # 검증 흐름
      *
      * 1. 5 단락 문서 (충분히 페이지 차지) → 1 페이지 export
-     * 2. [findFirstNonWhitePixelY]/[findLastNonWhitePixelY] (페이지 chrome 배제 스캔)로
+     * 2. [findFirstNonWhitePixelY]/[findLastNonWhitePixelY] (비트맵 전체 스캔)로
      *    첫 ink 는 contentArea 상단 근방, 마지막 ink 는 그보다 충분히 아래에 위치함을 검증
      * 3. SSoT 위반 시 모든 콘텐츠가 페이지 상단부 (y/2.222 정도) 로 압축 → 두 값의 차이가 작아짐
      */
@@ -502,7 +545,7 @@ class PdfExporterInstrumentedTest {
 
         // FileOutputStream export
         val result = FileOutputStream(outputFile).use { stream ->
-            exporter.export(document, stream)
+            exporter.export(document, MemoryBodyStore(), stream)
         }
         assertThat(result.isSuccess).isTrue()
 
@@ -511,8 +554,7 @@ class PdfExporterInstrumentedTest {
         openPdfRenderer(outputFile).use { renderer ->
             assertThat(renderer.pageCount).isAtLeast(1)
             renderer.openPage(0).use { page ->
-                val bitmap = Bitmap.createBitmap(page.width, page.height, Bitmap.Config.ARGB_8888)
-                page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                val bitmap = renderOnWhitePaper(page)
 
                 val firstBlackY = findFirstNonWhitePixelY(bitmap)
                 val lastBlackY = findLastNonWhitePixelY(bitmap)
@@ -525,8 +567,8 @@ class PdfExporterInstrumentedTest {
                 assertThat(firstBlackY.toFloat()).isAtLeast(expectedTopPt - 2f)
                 assertThat(firstBlackY.toFloat()).isLessThan(expectedTopPt + LINE_TOP_ALLOWANCE_PT)
                 // 검증: 마지막 픽셀이 첫 픽셀보다 충분히 아래 (> 50pt 차이)
-                // SSoT 위반 시 모든 콘텐츠가 압축되어 차이가 작아짐. chrome 배제 스캔이라
-                // 테두리에 의한 항진(과거 결함)이 아니라 실 콘텐츠 분포를 잰다.
+                // SSoT 위반 시 모든 콘텐츠가 압축되어 차이가 작아짐. PDF 에는 페이지 테두리가
+                // 없어(PEI-EDGE) 스캔이 실 콘텐츠 분포를 잰다.
                 assertThat(lastBlackY - firstBlackY).isAtLeast(50)
             }
         }
@@ -539,11 +581,11 @@ class PdfExporterInstrumentedTest {
      * # 검증
      *
      * - 단일 단락 문서 → export 성공 + pageCount == 1
-     * - 첫 페이지의 검은 픽셀 비율 > 1% (글리프 정상 렌더)
+     * - 첫 페이지의 비-흰색 표본 비율 > [GLYPH_INK_MIN_RATIO] (글리프 정상 렌더)
      *
-     * # 의의 (D5)
+     * # 의의
      *
-     * PDF 경로는 `renderDocument` 가 페이지마다 새 Canvas 를 page-local origin 그대로 사용하므로
+     * PDF 경로는 페이지 루프가 페이지마다 새 Canvas 를 page-local origin 그대로 사용하므로
      * (별도 translate 없음), 1 페이지 문서 콘텐츠 (0..pageHeightPx) 가 캔버스 영역과 정확히
      * 일치한다 — 텍스트 블록 contentArea clip(순차 2블록 중 첫 블록)이 적용되어도 회귀 발생
      * 가능성 0. 본 테스트는 "fix 가 1 페이지 문서를 깨뜨리지 않았음" 의 회귀 0 검증.
@@ -555,7 +597,7 @@ class PdfExporterInstrumentedTest {
 
         // FileOutputStream export
         val result = FileOutputStream(outputFile).use { stream ->
-            exporter.export(document, stream)
+            exporter.export(document, MemoryBodyStore(), stream)
         }
         assertThat(result.isSuccess).isTrue()
 
@@ -564,12 +606,11 @@ class PdfExporterInstrumentedTest {
             assertThat(renderer.pageCount).isEqualTo(1)
 
             renderer.openPage(0).use { page ->
-                val bitmap = Bitmap.createBitmap(page.width, page.height, Bitmap.Config.ARGB_8888)
-                page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                val bitmap = renderOnWhitePaper(page)
                 val nonWhiteRatio = countNonWhitePixels(bitmap).toDouble() / sampledPixelCount(bitmap)
                 bitmap.recycle()
-                // 글리프 정상 렌더 — 1% 이상 비-흰색 픽셀 (PEI-2 동등 기준)
-                assertThat(nonWhiteRatio).isGreaterThan(0.01)
+                // 글리프 정상 렌더 — PEI-2 와 같은 잉크 하한
+                assertThat(nonWhiteRatio).isGreaterThan(GLYPH_INK_MIN_RATIO)
             }
         }
     }
@@ -595,7 +636,7 @@ class PdfExporterInstrumentedTest {
      *    에서 시작함을 [com.starpiece.docunote.domain.layout.LayoutEngine.computePageTextSlice]
      *    로 직접 확인한다 (필러 문단이 우연히 페이지 경계와 정렬돼 걸침 자체가 발생하지 않으면
      *    이하 단언이 전부 공허해지므로, 그 상태를 통과가 아니라 실패로 표면화한다)
-     * 3. `renderer.pageCount` == 같은 문서를 독립적으로 [PdfRenderingStackFactory.create] 한
+     * 3. `renderer.pageCount` == 같은 문서를 독립적으로 [RenderStackAssembler.assembleIsolated] 한
      *    `stack.document.pages.size` (AC1 의 "쪽수 = cold chain 수")
      * 4. 각 페이지: 마지막 ink Y ≤ contentArea 하단(pt) + 첫 ink Y 는 contentArea 상단 근방
      */
@@ -612,17 +653,17 @@ class PdfExporterInstrumentedTest {
         val outputFile = File(tempDir, "pei-s1-straddle.pdf")
 
         val result = FileOutputStream(outputFile).use { stream ->
-            exporter.export(document, stream)
+            exporter.export(document, MemoryBodyStore(), stream)
         }
         assertThat(result.isSuccess).isTrue()
 
         // 같은 문서를 독립적으로 cold 재-layout 한 스택 — pageCount·contentArea 대조 기준.
         // layoutDocument 는 결정론이므로 export() 내부 산출과 페이지 수가 일치해야 한다.
-        val stack = factory.create(document)
+        val stack = assembler.assembleIsolated(document)
         val pageSettings = stack.document.pages.first().pageSettings
         val contentArea = stack.layoutEngine.computeContentArea(pageSettings)
-        val contentAreaTopPt = CoordinateSystem.emuToPoint(contentArea.top)
-        val contentAreaBottomPt = CoordinateSystem.emuToPoint(contentArea.bottom)
+        val contentAreaTopPt = emuToPdfPoint(contentArea.top)
+        val contentAreaBottomPt = emuToPdfPoint(contentArea.bottom)
 
         // sanity — 걸침 유도가 실제로 문단 중간에서 페이지를 끊었는지. 어떤 EphemeralPage 도
         // 문단 중간(visibleLines.first > 0)에서 시작하지 않으면 이하 ①③ 단언은 걸침 유무와
@@ -650,21 +691,20 @@ class PdfExporterInstrumentedTest {
 
             for (pageIndex in 0 until renderer.pageCount) {
                 renderer.openPage(pageIndex).use { page ->
-                    val bitmap = Bitmap.createBitmap(page.width, page.height, Bitmap.Config.ARGB_8888)
-                    page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                    val bitmap = renderOnWhitePaper(page)
                     val firstBlackY = findFirstNonWhitePixelY(bitmap)
                     val lastBlackY = findLastNonWhitePixelY(bitmap)
                     bitmap.recycle()
 
                     assertThat(firstBlackY).isAtLeast(0)
                     assertThat(lastBlackY).isAtLeast(0)
-                    // PEI-S1 ③ — 첫 ink 는 contentArea 상단 근방 (chrome 배제 스캔 기준).
+                    // PEI-S1 ③ — 첫 ink 는 contentArea 상단 근방 (비트맵 전체 스캔 기준).
                     assertThat(firstBlackY.toFloat()).isAtLeast(contentAreaTopPt - 2f)
                     assertThat(firstBlackY.toFloat()).isLessThan(contentAreaTopPt + LINE_TOP_ALLOWANCE_PT)
                     // PEI-S1 ① — 마지막 ink Y 가 contentArea 하단을 넘지 않는다 (실기기 결함
                     // 신호 — baseline 731.408pt > contentArea 하단 728.504pt — 의 직접 봉인).
-                    // Float 정밀 경계(≈728.504pt) 사용 — PdfFormat.emuToPoint 의 Int 버림(728)이
-                    // 아니라 CoordinateSystem.emuToPoint(Long) 로 소수점을 보존해 오탐을 없앤다.
+                    // Float 정밀 경계(≈728.504pt) 사용 — 정수로 맞춘 값이 아니라 emuToPdfPoint 의 Float 나눗셈으로
+                    // 소수점을 보존해 오탐을 없앤다.
                     assertThat(lastBlackY.toDouble()).isAtMost(contentAreaBottomPt.toDouble())
                 }
             }
@@ -681,11 +721,10 @@ class PdfExporterInstrumentedTest {
      *
      * # 본 helper 의 위치
      *
-     * 11 @Test 가 공유하는 단일 Document fixture 진입점입니다. v1 의 `Document().apply { ... }`
-     * mutator chain (`Document` / `Section` / `Paragraph` no-arg + `addElement` / `addParagraph` /
-     * `addSection`) 영역을 v2 immutable ctor (`PermanentPage` + `TextFlow` + `Paragraph(id, format, runs)`)
-     * 로 정정합니다. 호출 site (11 testcase) 의 호출 형태는 변경 0 — 본 helper 내부 정정만으로
-     * cluster D-cluster-6=A (호출 site 변경 최소) 정합.
+     * 단락 텍스트로 문서를 만드는 테스트들이 공유하는 Document fixture 진입점입니다(빈 A4 문서만
+     * 쓰는 테스트는 [Document.createEmpty] 를 직접 씁니다). 호출 site 는 단락 텍스트 목록만 넘기고,
+     * immutable 생성자(`PermanentPage` + `TextFlow` + `Paragraph(id, format, runs)`) 조립은 이
+     * helper 가 맡습니다.
      *
      * # PageSettings 기본값
      *
@@ -735,6 +774,21 @@ class PdfExporterInstrumentedTest {
     }
 
     /**
+     * [page] 를 흰 바탕을 먼저 채운 ARGB 비트맵에 그려 돌려준다 — PDF 뷰어가 페이지 바탕을 용지색으로 보이는 방식과 같다.
+     *
+     * 페이지 박스는 실효 치수를 정수 point 로 반올림하므로 소수부가 0.5 이상인 변(A4 높이 841.8898 → 842)은 박스가 렌더
+     * extent 보다 0.5 pt 이하만큼 크고, 그 띠는 문서가 그리지 않는다. 투명 비트맵에 그리면 그 띠의 화소가 투명 · 반투명으로 남아
+     * 페이지 가장자리 · 마지막 잉크 행 판정이 문서 내용과 무관하게 흔들린다. 흰 바탕 위에서도 테두리 · 그림자 · 글리프는
+     * 비-흰색 화소로 그대로 드러난다.
+     */
+    private fun renderOnWhitePaper(page: PdfRenderer.Page): Bitmap {
+        val bitmap = Bitmap.createBitmap(page.width, page.height, Bitmap.Config.ARGB_8888)
+        bitmap.eraseColor(Color.WHITE)
+        page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+        return bitmap
+    }
+
+    /**
      * Bitmap 의 비-흰색/비-투명 픽셀 카운트 (sampling step=4 — 성능 최적화).
      */
     private fun countNonWhitePixels(bitmap: Bitmap): Int {
@@ -760,7 +814,7 @@ class PdfExporterInstrumentedTest {
     /**
      * PEI-PAGE-1 헬퍼: 특정 페이지를 비트맵으로 렌더 후 단순 픽셀 hash 반환.
      *
-     * # 의도 (Planning §5.3 D3 옵션 A)
+     * # 의도 (페이지별 픽셀 hash 비교)
      *
      * 기존 버그 시 모든 PDF page 의 콘텐츠가 동일하므로 hash 도 동일.
      * fix 후 페이지별 콘텐츠가 다르면 hash 도 달라야 한다.
@@ -772,8 +826,7 @@ class PdfExporterInstrumentedTest {
      */
     private fun renderPageHash(renderer: PdfRenderer, pageIndex: Int): Long {
         return renderer.openPage(pageIndex).use { page ->
-            val bitmap = Bitmap.createBitmap(page.width, page.height, Bitmap.Config.ARGB_8888)
-            page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+            val bitmap = renderOnWhitePaper(page)
             var hash = 0L
             for (y in 0 until bitmap.height step 4) {
                 for (x in 0 until bitmap.width step 4) {
@@ -790,24 +843,16 @@ class PdfExporterInstrumentedTest {
     /**
      * PEI-COORD-1, 3 / PEI-S1 헬퍼: 비트맵 상단부터 스캔하여 첫 비-흰색 픽셀의 y 좌표 반환.
      *
-     * # 페이지 chrome 배제
-     *
-     * [BackgroundRendererImpl] 이 매체 무분기로 `(0,0)`~`(pageWidth,pageHeight)` 외곽선을
-     * 긋는다(`BORDER_COLOR_HEX` #DDDDDD, 비-흰색). PDF_DPI=72f 정합으로 bitmap 1px == 1pt 라
-     * 그 테두리가 x=0 열·y=0 행 근방에 그대로 검은 픽셀로 잡힌다 — inset 없이 스캔하면
-     * 콘텐츠 유무와 무관하게 상단 테두리만으로 firstBlackY 가 항상 0 근방으로 공허해진다.
-     * [INK_SCAN_INSET_PX] 만큼 x·y 양방향 inset 해 테두리 stroke 폭(anti-alias 없는 1px
-     * stroke 는 중심선 기준으로 그려져 절반이 페이지 안쪽을 침범)을 스캔 창 밖으로 배제한다.
+     * PDF 에는 페이지 테두리 · 그림자가 출력되지 않으므로(PEI-EDGE) 비트맵 전체를 스캔한다 — 첫 비-흰색 화소는
+     * 콘텐츠다.
      *
      * @return 첫 비-흰색 픽셀 y 좌표 (pt). 발견 실패 시 -1.
      *
      * PDF DPI=72f 정합 -> bitmap 좌표가 곧 pt 좌표 (1:1).
      */
     private fun findFirstNonWhitePixelY(bitmap: Bitmap): Int {
-        val insetX = INK_SCAN_INSET_PX
-        val insetY = INK_SCAN_INSET_PX
-        for (y in insetY until (bitmap.height - insetY)) {
-            for (x in insetX until (bitmap.width - insetX) step 2) {
+        for (y in 0 until bitmap.height) {
+            for (x in 0 until bitmap.width step 2) {
                 val pixel = bitmap.getPixel(x, y)
                 if (pixel != Color.TRANSPARENT && pixel != Color.WHITE) {
                     return y
@@ -820,17 +865,14 @@ class PdfExporterInstrumentedTest {
     /**
      * PEI-COORD-3 / PEI-S1 헬퍼: 비트맵 하단부터 스캔하여 마지막 비-흰색 픽셀의 y 좌표 반환.
      *
-     * [findFirstNonWhitePixelY] 와 동일하게 [INK_SCAN_INSET_PX] 로 페이지 chrome(하단 테두리)
-     * 을 스캔 창 밖으로 배제한다 — inset 없이는 lastBlackY 가 콘텐츠 유무와 무관하게 항상
-     * 페이지 하단 테두리 근방(≈ pageHeight-1)으로 공허해진다.
+     * [findFirstNonWhitePixelY] 와 같이 비트맵 전체를 스캔한다 — PDF 에는 페이지 테두리가 없어 마지막 비-흰색
+     * 화소는 콘텐츠다.
      *
      * @return 마지막 비-흰색 픽셀 y 좌표 (pt). 발견 실패 시 -1.
      */
     private fun findLastNonWhitePixelY(bitmap: Bitmap): Int {
-        val insetX = INK_SCAN_INSET_PX
-        val insetY = INK_SCAN_INSET_PX
-        for (y in (bitmap.height - 1 - insetY) downTo insetY) {
-            for (x in insetX until (bitmap.width - insetX) step 2) {
+        for (y in (bitmap.height - 1) downTo 0) {
+            for (x in 0 until bitmap.width step 2) {
                 val pixel = bitmap.getPixel(x, y)
                 if (pixel != Color.TRANSPARENT && pixel != Color.WHITE) {
                     return y
@@ -845,8 +887,7 @@ class PdfExporterInstrumentedTest {
      */
     private fun renderPageFirstBlackY(renderer: PdfRenderer, pageIndex: Int): Int {
         return renderer.openPage(pageIndex).use { page ->
-            val bitmap = Bitmap.createBitmap(page.width, page.height, Bitmap.Config.ARGB_8888)
-            page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+            val bitmap = renderOnWhitePaper(page)
             val firstBlackY = findFirstNonWhitePixelY(bitmap)
             bitmap.recycle()
             firstBlackY
@@ -854,7 +895,7 @@ class PdfExporterInstrumentedTest {
     }
 
     /**
-     * 문서를 [factory] 로 독립적으로 cold 재-layout 한 스택에서 contentArea 상단 pt 값을
+     * 문서를 [assembler] 로 독립적으로 cold 재-layout 한 스택에서 contentArea 상단 pt 값을
      * 산출한다 (PEI-S1 이 이미 쓰던 "독립 스택 → contentArea" 패턴을 PEI-COORD-* 로 공유).
      *
      * "페이지 상단 영역" 판정의 근거를 하드코딩 매직넘버가 아니라 실제
@@ -862,21 +903,29 @@ class PdfExporterInstrumentedTest {
      * 필요가 없다.
      */
     private fun contentAreaTopPt(document: Document): Float {
-        val stack = factory.create(document)
+        val stack = assembler.assembleIsolated(document)
         val contentArea = stack.layoutEngine.computeContentArea(stack.document.pages.first().pageSettings)
-        return CoordinateSystem.emuToPoint(contentArea.top)
+        return emuToPdfPoint(contentArea.top)
     }
+
+    /**
+     * EMU 를 소수점을 보존한 PDF point 로 환산한다 — `emu / EMU_PER_PT` 의 Float 나눗셈.
+     *
+     * 정수 point 만 내는 [CoordinateSystem.emuToPointRounded] 로는 contentArea 경계(≈728.504pt)의
+     * 소수점이 사라져 경계 근방 ink 판정이 오탐한다.
+     */
+    private fun emuToPdfPoint(emu: Long): Float = emu.toFloat() / CoordinateSystem.EMU_PER_PT.toFloat()
 
     companion object {
         /**
-         * ink 스캔 시 x·y 양방향으로 배제하는 페이지 가장자리 폭 (px == pt, PDF_DPI=72f).
+         * 글리프가 그려졌다고 보는 비-흰색 표본 비율의 하한 — [countNonWhitePixels] / [sampledPixelCount].
          *
-         * [BackgroundRendererImpl.BORDER_STROKE_WIDTH_PX] (1f, 중심선 기준 stroke) 를 올림한
-         * 값에 1px 여유를 더한다 — anti-alias 없는 stroke 의 경계 픽셀까지 스캔 창 밖으로
-         * 확실히 밀어낸다.
+         * PDF 에는 페이지 테두리 · 그림자가 없으므로 빈 페이지의 비율은 0 이다(PEI-EDGE). 짧은 한두 줄 문서의 글자 잉크는
+         * 실기기(2026-10-11)에서 0.11 ~ 0.46 % 였다 — 하한은 그 최솟값의 절반 아래인 0.05 % 로 둔다. 1 % 같은 하한은
+         * 글자 잉크만으로는 넘지 못한다(4 칸 표본이 0 행 · 0 열을 늘 포함해, 페이지 가장자리에 무엇이 그려지면 그것만으로
+         * 1 % 를 넘긴다).
          */
-        private val INK_SCAN_INSET_PX: Int =
-            kotlin.math.ceil(BackgroundRendererImpl.BORDER_STROKE_WIDTH_PX).toInt() + 1
+        private const val GLYPH_INK_MIN_RATIO: Double = 0.0005
 
         /**
          * contentArea 상단부터 첫 ink 가 나타날 것으로 기대하는 허용 폭 (pt) — 기본 12pt 안팎

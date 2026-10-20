@@ -7,7 +7,7 @@ import androidx.compose.ui.text.font.FontWeight
 import com.starpiece.docunote.presentation.layout.FontResolver
 
 /**
- * assets/fonts 의 Noto Sans CJK KR(Regular/Bold) 로 chrome UI 전용 Compose SANS [FontFamily] 를 구성합니다.
+ * assets/fonts 의 Noto Sans KR(Regular/Bold) 로 chrome UI 전용 Compose SANS [FontFamily] 를 구성합니다.
  *
  * 경로 상수는 [FontResolver] 의 콘텐츠/캔버스 Typeface 브리지와 동일 자산 파일을 공유합니다(폰트 단일 소스).
  * chrome 타이포스케일은 M3 관례상 단일 UI 폰트(SANS)만 사용하므로, SERIF/MONOSPACE 는 이 파일이

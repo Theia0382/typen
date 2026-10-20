@@ -200,7 +200,7 @@ class ImeSessionTriggerGuardTest : BaseTest() {
             .that(shapeViewModel.selectedShapeId.value).isEqualTo(fixture.shapeId)
 
         // ①′ 갈래 — 선택된 element 가 있는 채로 페이지 사각형 밖(우 회색) tap 하면 선택이
-        //   해제되고, 세션은 계속 비활성이다(어댑터 `dispatchTapAtContentPixel` 의 deselect).
+        //   해제되고, 세션은 계속 비활성이다(어댑터 `dispatchTapAtScreenPixel` 의 deselect).
         val touchX = pageLeftX + PageNavigationGuardHarness.PAGE_WIDTH_PX + 30f
         val touchY = pageTopY + 100f
         composeTestRule.onRoot().performTouchInput { click(Offset(touchX, touchY)) }
@@ -548,7 +548,7 @@ class ImeSessionTriggerGuardTest : BaseTest() {
 
         establishSelectionThenClaimMarginField(editorViewModel)
         assertWithMessage("사전조건(T54) — mm 필드 claim 중에도 선택 텍스트가 \"page1\" 이어야 한다")
-            .that(editorViewModel.selectedText()).isEqualTo("page1")
+            .that(editorViewModel.selectedFragment()?.plainText()).isEqualTo("page1")
 
         composeTestRule.onNodeWithTag(TextContextMenuTestTags.COPY_ITEM).performClick()
         composeTestRule.waitForIdle()

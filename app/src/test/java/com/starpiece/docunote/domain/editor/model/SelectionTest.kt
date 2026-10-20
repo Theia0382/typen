@@ -21,7 +21,7 @@ import org.junit.Test
  *
  * legacy `getSelectedText()` / `contains(offset)` / `length` / `isEmpty` / `normalize()`
  * 등의 메서드 동작은 현재 `Document` 와 `Selection` 을 받는 외부 helper 또는
- * `EditorEngine.querySelectionBounds(...)` 의 `SelectionFragment` 산출 영역으로 위임
+ * `LayoutEngine.resolveSelectionBounds(...)` 의 `SelectionFragment` 산출 영역으로 위임
  * 됩니다 — Selection entity 단독 책임이 아닙니다 (Domain Layer 순수성).
  *
  * 본 테스트는 Selection 의 핵심 invariant 만 검증합니다:

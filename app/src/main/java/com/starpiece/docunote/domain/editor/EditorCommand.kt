@@ -2,10 +2,13 @@ package com.starpiece.docunote.domain.editor
 
 import com.starpiece.docunote.domain.document.OverlayReorder
 import com.starpiece.docunote.domain.document.model.ElementId
+import com.starpiece.docunote.domain.document.model.FormulaPiece
 import com.starpiece.docunote.domain.document.model.PageElement
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageSettings
+import com.starpiece.docunote.domain.document.model.ParagraphId
 import com.starpiece.docunote.domain.document.model.TextFormat
+import com.starpiece.docunote.domain.editor.fragment.FlowFragment
 import com.starpiece.docunote.domain.layout.model.PointEMU
 
 /**
@@ -17,7 +20,7 @@ import com.starpiece.docunote.domain.layout.model.PointEMU
  * 메서드에 dispatch 합니다. 각 [EditorCommand] dispatch 는 다음 4 단계의 단일 transaction
  * 입니다:
  * 1. 모델 변경 (Document 갱신).
- * 2. LayoutEngine 호출 (reflow / 격상 / Split / Merge — 필요 시).
+ * 2. LayoutEngine 호출 (reflow / 격상 — 필요 시).
  * 3. cursor / selection state 갱신 (재매핑).
  * 4. UndoStack snapshot 추가 (Undo/Redo/RollbackToSnapshot 제외).
  *
@@ -55,6 +58,9 @@ sealed interface EditorCommand {
      *
      * 비-collapsed selection 이면 `execute` 의 공통 프롤로그가 범위를 먼저 삭제한 뒤 본
      * 동작을 잇습니다(editor Spec §4.1.4 · §4.2.4).
+     *
+     * cursor 가 블록 수식 문단 안(수식 앞 · 뒤)이면 그 앞 · 뒤에 새 문단을 만들어 거기에 넣습니다 —
+     * 블록 수식 문단에는 수식만 둡니다(editor Spec §36).
      *
      * Editor spec §4.1.
      *
@@ -103,6 +109,9 @@ sealed interface EditorCommand {
      * 결정은 [BackspaceImpact] sealed interface 로 표현되며, [BackspaceImpact.NoOp] 케이스
      * (PermanentPage 첫 char) 에서는 모델 변경이 발생하지 않습니다.
      *
+     * 블록 수식 문단의 수식 뒤에서는 수식을 지우고, 앞 문단과 병합할 자리에 블록 수식 문단이 끼면 맞은편이
+     * 빈 문단일 때만 그 빈 문단을 지우고 아니면 커서만 앞 문단 쪽 경계로 옮깁니다(editor Spec §36).
+     *
      * 비-collapsed selection 이면 `execute` 의 공통 프롤로그가 범위를 먼저 삭제한 뒤 본
      * 동작을 잇습니다(editor Spec §4.1.4 · §4.2.4).
      *
@@ -116,6 +125,9 @@ sealed interface EditorCommand {
      * [DeleteBackward] 와 대칭적으로 동작합니다. cursor.charOffset == paragraph.length 분기로
      * 처리하며, 영향 범위는 owner PermanentPage 안으로 한정됩니다. 마지막 paragraph 의
      * 마지막 char 에서 Delete 는 no-op 입니다.
+     *
+     * 블록 수식 문단의 수식 앞에서는 수식을 지우고, 다음 문단과 병합할 자리에 블록 수식 문단이 끼면 맞은편이
+     * 빈 문단일 때만 그 빈 문단을 지우고 아니면 커서만 다음 문단 쪽 경계로 옮깁니다(editor Spec §36).
      *
      * 비-collapsed selection 이면 `execute` 의 공통 프롤로그가 범위를 먼저 삭제한 뒤 본
      * 동작을 잇습니다(editor Spec §4.1.4 · §4.2.4).
@@ -134,9 +146,73 @@ sealed interface EditorCommand {
      * 비-collapsed selection 이면 `execute` 의 공통 프롤로그가 범위를 먼저 삭제한 뒤 본
      * 동작을 잇습니다(editor Spec §4.1.4 · §4.2.4).
      *
+     * 블록 수식 문단에서 나누면 수식 앞이면 그 앞, 수식 뒤면 그 뒤에 빈 문단이 생기고, 그 빈 문단은
+     * 블록 수식 문단이 아닌 이웃 문단의 서식을 받습니다(editor Spec §36).
+     *
      * Editor spec §4.3.
      */
     data object InsertParagraphBreak : EditorCommand
+
+    /**
+     * 수식 삽입 — 커서 자리에 수식 하나를 넣는다(ADR-0281).
+     *
+     * [piece] 는 조판이 끝난 수식 조각이다 — 명령은 엔진을 부르지 않는다(ADR-0282). [format] 은 넣을 수식 Run 의 서식이고,
+     * 수식 조각의 결과는 그 글자 크기로 조판한 것이어야 유효하다(아니면 자리 표지로 그려지고 편집 화면을 다시 열 때 채워진다).
+     * 커서는 넣은 수식 뒤로 간다. 비-collapsed selection 이면 `execute` 의 공통 프롤로그가 범위를 먼저 삭제한 뒤 넣는다.
+     *
+     * 인라인 표시 형식이면 커서 자리에 수식 Run 하나, 블록 표시 형식([com.starpiece.docunote.domain.formula.FormulaDisplay.BLOCK])
+     * 이면 커서 자리에서 문단을 나눠 그 사이에 블록 수식 문단(수식 하나만 담은 문단 — 커서가 문단 머리면 그 앞, 끝이면 뒤, 빈
+     * 문단이면 그 문단)을 넣는다(editor Spec §36 · ADR-0288).
+     *
+     * @property piece 넣을 수식 조각
+     * @property format 넣을 수식 Run 의 서식
+     */
+    data class InsertFormula(val piece: FormulaPiece, val format: TextFormat) : EditorCommand
+
+    /**
+     * 흐름 조각 넣기 — 클립보드의 앱 전용 표현을 되살리는 붙여넣기(editor Spec §24.4 · ADR-0283).
+     *
+     * [fragment] 의 수식은 결과가 채워져 온다 — 명령은 조판하지 않는다(ADR-0282). 비-collapsed selection 이면 `execute` 의
+     * 공통 프롤로그가 범위를 먼저 지운 뒤 넣는다. 텍스트 조각은 모두 `overrideFormat ?: 접합점 착지 서식` 하나로 넣고, 수식은
+     * 조각에 실린 자기 서식을 쓴다(ADR-0294). 문단 배치는 "조각 문단마다 한 줄인 평문 붙여넣기" 와 같고 블록 수식 문단은 언제나
+     * 혼자 한 문단이다(editor Spec §37). 커서는 넣은 끝 · Upstream, 선택은 collapsed 다.
+     *
+     * Undo: 별도 entry(연속 입력 묶음 대상이 아니다).
+     *
+     * @property fragment 넣을 흐름 조각
+     * @property overrideFormat 텍스트 조각의 서식 — 대기 서식 소비분. null 이면 접합점 착지 서식
+     */
+    data class InsertFragment(val fragment: FlowFragment, val overrideFormat: TextFormat? = null) : EditorCommand
+
+    /**
+     * 수식 내용 교체 — [paragraphId] 의 [charOffset] 자리 수식 Run 의 수식 조각을 [piece] 로 바꾼다.
+     *
+     * [piece] 는 조판이 끝난 조각이다 — 명령은 엔진을 부르지 않는다(ADR-0282). 그 자리가 수식 Run 이 아니면 NoOp 이다.
+     * 표시 형식이 같으면 Run 의 id · 서식 · 커서 · 선택은 그대로다. 표시 형식이 다르면 전환한다 — 그 수식을 지운 자리에 원 Run
+     * 서식으로 [piece] 를 [InsertFormula] 와 같은 규칙으로 넣고(인라인 → 블록은 문단을 나누고, 블록 → 인라인은 빈 문단이 된 그
+     * 문단에 인라인 수식), 커서는 새 수식 뒤 · 선택은 collapsed 다(editor Spec §35.1 · ADR-0289).
+     *
+     * @property paragraphId 수식이 든 문단
+     * @property charOffset 수식 글자의 문단 안 offset
+     * @property piece 새 수식 조각
+     */
+    data class ReplaceFormula(
+        val paragraphId: ParagraphId,
+        val charOffset: Int,
+        val piece: FormulaPiece
+    ) : EditorCommand
+
+    /**
+     * 수식 삭제 — [paragraphId] 의 [charOffset] 자리 수식 1 자를 지운다.
+     *
+     * 결과는 그 수식 뒤에 커서를 두고 [DeleteBackward] 한 것과 같다 — 인라인은 1 자가 빠지고, 블록 수식이면 그 문단이 빈 문단
+     * (이웃 서식)이 된다(editor Spec §36.5). 커서는 지운 자리, 선택은 collapsed 다. 그 자리가 수식 Run 이 아니면 NoOp 이다.
+     * 수식 편집 패널이 재편집 소스를 비운 채 닫을 때 쓴다(ADR-0289).
+     *
+     * @property paragraphId 수식이 든 문단
+     * @property charOffset 수식 글자의 문단 안 offset
+     */
+    data class RemoveFormula(val paragraphId: ParagraphId, val charOffset: Int) : EditorCommand
 
     /**
      * TextFormat 적용 — selection 범위에 partial format 적용.
@@ -226,8 +302,13 @@ sealed interface EditorCommand {
      *
      * @property pageId 히트 테스트 대상 [PageId].
      * @property pointPageLocal 히트 지점의 page-local EMU 좌표.
+     * @property basis 지점을 해석할 문서 — 조작 때 화면에 그려져 있던 문서. `null` 이면 지금 문서([LayoutBasis]).
      */
-    data class SelectWordAt(val pageId: PageId, val pointPageLocal: PointEMU) : EditorCommand
+    data class SelectWordAt(
+        val pageId: PageId,
+        val pointPageLocal: PointEMU,
+        val basis: LayoutBasis? = null
+    ) : EditorCommand
 
     /**
      * 지점 기반 텍스트 단위 선택 — 더블탭(문장) · 트리플탭(문단) escalation.
@@ -245,11 +326,13 @@ sealed interface EditorCommand {
      * @property pageId 히트 테스트 대상 [PageId].
      * @property pointPageLocal 히트 지점의 page-local EMU 좌표.
      * @property unit 산출할 범위 단위.
+     * @property basis 지점을 해석할 문서 — 조작 때 화면에 그려져 있던 문서. `null` 이면 지금 문서([LayoutBasis]).
      */
     data class SelectTextUnitAt(
         val pageId: PageId,
         val pointPageLocal: PointEMU,
-        val unit: TextSelectionUnit
+        val unit: TextSelectionUnit,
+        val basis: LayoutBasis? = null
     ) : EditorCommand
 
     /**
@@ -277,8 +360,8 @@ sealed interface EditorCommand {
     data class AlignSelectionFocus(val edge: SelectionEdge) : EditorCommand
 
     /**
-     * selection 을 Document 순서 시작점(`PageTextSelection.anchorPoint` — 페이지 삭제·전체
-     * 선택과 같은 기준점)으로 collapse 하고 cursor 도 그 지점에 둔다 — Document 무변동.
+     * selection 을 Document 순서 시작점(`PageTextSelection.anchorPoint` — 전체 선택과 같은
+     * 기준점)으로 collapse 하고 cursor 도 그 지점에 둔다 — Document 무변동.
      *
      * element 선택 전이·InputMode 전환 시 활성 텍스트 selection 을 걷어내는 chrome 발 소거
      * 트리거의 단일 진입점입니다.
@@ -534,53 +617,13 @@ sealed interface EditorCommand {
     data class InsertNewPageAfter(val anchorPageId: PageId) : EditorCommand
 
     /**
-     * 페이지 나누기 — cursor 위치에서 PermanentPage 를 두 PermanentPage 로 분할.
+     * 페이지 삭제 — [pageId] 페이지를 파괴적으로 삭제 (참고: editor Spec §8.7).
      *
-     * Editor spec §8.4. cursor 가 EphemeralPage 안이면 부모 PermanentPage 로 자동 resolve
-     * 됩니다. paragraph 중간 cursor 면 paragraph split 선행 후 LayoutEngine.split 호출.
-     * 분할 후 cursor 는 새 PermanentPage 의 첫 paragraph 의 charOffset 0 으로 이동합니다.
-     * selection 활성 시 새 cursor 하나로 접힙니다.
-     *
-     * **invariant**:
-     * - I-FP1 (PermanentPage 단조 증가): 새 PermanentPage 의 PageId 는 단조증가.
-     * - I-FP3 (PageSettings 보존): 분할 결과 두 PermanentPage 모두 anchor 의 PageSettings 승계.
-     *
-     * 실패 시 [EditorResult.outcome] 은 [ExecutionOutcome.SplitFailed] (Document 무변동).
-     */
-    data object SplitPageAtCursor : EditorCommand
-
-    /**
-     * 페이지 합치기 — 인접한 두 PermanentPage 결합.
-     *
-     * Editor spec §8.5. 사용자 명시 인자로 anchor / merged 두 PermanentPage 를 받습니다.
-     * [anchorPermanentPageId] 의 PermanentPage 는 결합 후에도 정체성 / pageSettings 가
-     * 보존되며, [mergedPermanentPageId] 의 PermanentPage 는 anchor 에 흡수되어 Document 에서
-     * 제거됩니다.
-     *
-     * cursor 가 anchor 안이면 그대로 유지, merged 안이면 anchor.id 로 갱신 (paragraphId 보존).
-     * selection 활성 시 해제.
-     *
-     * **invariant**:
-     * - I-FP3 (PageSettings 보존): 결합 결과 anchor 의 PageSettings 가 유지됨.
-     * - I-TF3 (ParagraphId 유일성): 결합 후 paragraphs 내 ParagraphId 충돌 0.
-     *
-     * 실패 시 [EditorResult.outcome] 은 [ExecutionOutcome.MergeFailed] (Document 무변동).
-     *
-     * @property anchorPermanentPageId 결합 대상 anchor (앞 PermanentPage) — 정체성 / pageSettings 보존.
-     * @property mergedPermanentPageId 결합 대상 merged (뒤 PermanentPage) — anchor 에 흡수되어 제거.
-     */
-    data class MergeAdjacentPages(
-        val anchorPermanentPageId: PageId,
-        val mergedPermanentPageId: PageId
-    ) : EditorCommand
-
-    /**
-     * 페이지 삭제 — 선택 인지 표시 페이지를 파괴적으로 삭제 (참고: editor Spec §8.7).
-     *
-     * 무인자 command — 대상은 dispatch 시점의 선택 인지 표시 페이지다: collapsed selection
-     * 이면 커서, 아니면 선택 시작점(Document 순서 시작점) 을 `EditorEngine.resolveDisplayPageId` 가
-     * 해상한다 ([com.starpiece.docunote.domain.document.findOwningPermanentPage] 로의 owner
-     * 정규화 폴백은 없음, 참고: editor Spec §8.7). 대상 타입에 따라 거동이 갈린다:
+     * 대상은 호출자가 정한다 — 편집 화면은 사이드바가 하이라이트하는 페이지를 싣는다(참고:
+     * editor Spec §8.7.1). 커서 · selection 은 대상 해상에 쓰이지 않는다. [pageId] 가 문서에 없으면
+     * [ExecutionOutcome.NoOp] 이고, [pageId] 를 그대로 대상으로 삼는다 —
+     * [com.starpiece.docunote.domain.document.findOwningPermanentPage] 로의 owner 정규화 폴백은
+     * 없다(EphemeralPage 면 그 밴드 자체가 대상). 대상 타입에 따라 거동이 갈린다:
      *
      * - 대상이 [com.starpiece.docunote.domain.document.model.PermanentPage] 이고 자식
      *   [com.starpiece.docunote.domain.document.model.EphemeralPage] 를 보유하면, 첫 자식을
@@ -595,12 +638,16 @@ sealed interface EditorCommand {
      *   가 완전히 비게 되므로 차단 — [com.starpiece.docunote.domain.document.canDeletePage]
      *   단일 정의).
      *
+     * 삭제 뒤 커서는 지워지는 범위 밖이면 같은 글자 앞에 남고(격상 · 접합으로 문단 id 가 바뀌면
+     * 재사상), 범위 안이면 삭제 자리로 옮겨진다 — selection 은 그 커서에서 collapsed.
+     *
      * 실패 시 [EditorResult.outcome] 은 [ExecutionOutcome.DeletePageFailed]
      * (Document / cursor / selection 무변동).
      *
+     * @property pageId 삭제할 페이지.
      * @see <a href="/Specs/editor/docunote-editor-spec">editor Spec §8.7</a>
      */
-    data object DeletePage : EditorCommand
+    data class DeletePage(val pageId: PageId) : EditorCommand
 
     /**
      * Undo — UndoStack 의 직전 snapshot 으로 rollback.
@@ -631,10 +678,10 @@ sealed interface EditorCommand {
      * reflow.
      *
      * editor Spec §11.1 의 single dispatch 진입점 정합. EditorViewModel 의 페이지 설정 적용
-     * 헬퍼가 선택 시작점(선택이 없으면 커서) 소유 PermanentPage 를 해상해 본 command 로
+     * 헬퍼가 사이드바 하이라이트 페이지의 소유 PermanentPage 를 해상해 본 command 로
      * dispatch 합니다.
      *
-     * **처리 (executeApplyPageSettings)**:
+     * **처리 (`Formatting.applyPageSettings`)**:
      * 1. [pageId] 의 [com.starpiece.docunote.domain.document.model.Page] 검색
      *    ([com.starpiece.docunote.domain.document.findPage]) — 미발견 시 [ExecutionOutcome.NoOp]
      *    + Document 무변동.

@@ -10,9 +10,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /**
- * [toSaveFailurePresentations] 접기 체인 — 순수 JVM. Planning §4.2 접기 표 7행을 방출 시퀀스로
+ * [toSaveFailurePresentations] 접기 체인 — 순수 JVM. 접기 규칙 7행(#1~#7)을 방출 시퀀스로
  * 1:1 단언한다. 이 테스트는 투영 함수의 접기 규칙만 검증한다 — 실 결선(recomposition conflation)
- * 은 seam 실행 하네스가 담당한다 (§4.2 적용 경계, §9.3).
+ * 은 seam 실행 하네스가 담당한다.
  */
 class SaveFailurePresentationTest {
 

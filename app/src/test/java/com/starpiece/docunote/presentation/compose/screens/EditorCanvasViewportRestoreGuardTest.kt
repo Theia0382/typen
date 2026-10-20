@@ -1,5 +1,6 @@
 package com.starpiece.docunote.presentation.compose.screens
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.runtime.getValue
@@ -32,7 +33,6 @@ import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.layout.LayoutEngineImpl
 import com.starpiece.docunote.domain.layout.PageFlowAxis
-import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.ViewportAnchor
 import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
@@ -48,7 +48,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowLog
 
 /**
  * 실 production [EditorCanvas] 를 직접 호스팅하여, [restoreAnchor][EditorCanvas] 가 초기 배치의
@@ -71,6 +70,12 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
 
     @get:Rule
     val composeTestRule = createComposeRule()
+
+    private val recorder = ViewportWriteRecorder()
+
+    /** 초기 배치가 쓴 기록 — 변환과 부가 관측(기준 크기 · 적용 축 · 복원 앵커). */
+    private fun initialPlacements(): List<Pair<ViewportWriteOutcome.Wrote, ViewportWriteDetail.InitialPlacement>> =
+        recorder.wrote(ViewportWriter.INITIAL_PLACEMENT).map { it to (it.detail as ViewportWriteDetail.InitialPlacement) }
 
     private val fullW = 2000
     private val fullH = 1400
@@ -111,36 +116,36 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
         val document = buildF5Document()
         val anchor = buildF5AnchorForPageTwo(document)
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
-        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
         val hostRootX = AtomicReference(0f)
         val hostRootY = AtomicReference(0f)
 
         composeTestRule.setContent {
-            val density = LocalDensity.current
-            Box(
-                modifier = Modifier.requiredSize(
-                    width = with(density) { fullW.toDp() },
-                    height = with(density) { fullH.toDp() }
-                )
-            ) {
-                EditorCanvas(
-                    document = document,
-                    inputMode = InputMode.TextInput,
-                    renderingPipeline = NoOpRenderingPipeline(),
-                    viewportCalculatorFor = { viewportManager },
-                    inputCoordinateResolverFor = { viewportManager },
-                    positionCalculator = positionCalculator,
-                    restoreAnchor = anchor,
-                    modifier = Modifier
-                        .requiredSize(
-                            width = with(density) { fullW.toDp() },
-                            height = with(density) { fullH.toDp() }
-                        )
-                        .onGloballyPositioned { coords ->
-                            hostRootX.set(coords.positionInRoot().x)
-                            hostRootY.set(coords.positionInRoot().y)
-                        }
-                )
+            CompositionLocalProvider(LocalViewportWriteObserver provides recorder) {
+                val density = LocalDensity.current
+                Box(
+                    modifier = Modifier.requiredSize(
+                        width = with(density) { fullW.toDp() },
+                        height = with(density) { fullH.toDp() }
+                    )
+                ) {
+                    TestEditorCanvas(
+                        document = document,
+                        inputMode = InputMode.TextInput,
+                        renderingPipeline = NoOpRenderingPipeline(),
+                        viewportCalculatorFor = { viewportManager },
+                        inputCoordinateResolverFor = { viewportManager },
+                        restoreAnchor = anchor,
+                        modifier = Modifier
+                            .requiredSize(
+                                width = with(density) { fullW.toDp() },
+                                height = with(density) { fullH.toDp() }
+                            )
+                            .onGloballyPositioned { coords ->
+                                hostRootX.set(coords.positionInRoot().x)
+                                hostRootY.set(coords.positionInRoot().y)
+                            }
+                    )
+                }
             }
         }
         composeTestRule.waitForIdle()
@@ -155,55 +160,53 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
     }
 
     // ============================================================
-    // 복원 배치 commit 로그 — fit-whole 선행 commit 없이 앵커 배치 1회로 남는다
+    // 복원 배치 commit 기록 — fit-whole 선행 commit 없이 앵커 배치 1회로 남는다
     // ============================================================
 
     @Test
-    fun `복원 배치 commit 로그는 fit-whole 선행 없이 앵커 배치로만 남고 저장된 순번을 담는다`() {
-        ShadowLog.clear()
+    fun `복원 배치 commit 기록은 fit-whole 선행 없이 앵커 배치로만 남고 저장된 순번을 담는다`() {
+        recorder.clear()
         val document = buildF5Document()
         val anchor = buildF5AnchorForPageTwo(document)
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
-        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
-
         composeTestRule.setContent {
-            val density = LocalDensity.current
-            Box(
-                modifier = Modifier.requiredSize(
-                    width = with(density) { fullW.toDp() },
-                    height = with(density) { fullH.toDp() }
-                )
-            ) {
-                EditorCanvas(
-                    document = document,
-                    inputMode = InputMode.TextInput,
-                    renderingPipeline = NoOpRenderingPipeline(),
-                    viewportCalculatorFor = { viewportManager },
-                    inputCoordinateResolverFor = { viewportManager },
-                    positionCalculator = positionCalculator,
-                    restoreAnchor = anchor,
+            CompositionLocalProvider(LocalViewportWriteObserver provides recorder) {
+                val density = LocalDensity.current
+                Box(
                     modifier = Modifier.requiredSize(
                         width = with(density) { fullW.toDp() },
                         height = with(density) { fullH.toDp() }
                     )
-                )
+                ) {
+                    TestEditorCanvas(
+                        document = document,
+                        inputMode = InputMode.TextInput,
+                        renderingPipeline = NoOpRenderingPipeline(),
+                        viewportCalculatorFor = { viewportManager },
+                        inputCoordinateResolverFor = { viewportManager },
+                        restoreAnchor = anchor,
+                        modifier = Modifier.requiredSize(
+                            width = with(density) { fullW.toDp() },
+                            height = with(density) { fullH.toDp() }
+                        )
+                    )
+                }
             }
         }
         composeTestRule.waitForIdle()
 
-        val centerBasisLogs = ShadowLog.getLogsForTag("EditorCanvas").count { it.msg.startsWith("center basis=") }
-        val restoreAnchorLogs = ShadowLog.getLogsForTag("EditorCanvas")
-            .filter { it.msg.startsWith("restore anchor ") }
+        val placements = initialPlacements()
+        val restorePlacements = placements.mapNotNull { it.second.restoreAnchor }
 
-        assertWithMessage("center basis 채록이 1회 이상이어야 한다").that(centerBasisLogs).isAtLeast(1)
-        assertWithMessage("restore anchor 채록 수가 center basis 채록 수와 같아야 한다(fit-whole 선행 commit 없음)")
-            .that(restoreAnchorLogs.size).isEqualTo(centerBasisLogs)
-        assertWithMessage("모든 restore anchor 채록이 저장된 순번(page#=3)을 담아야 한다")
-            .that(restoreAnchorLogs.all { it.msg.contains("page#=3") }).isTrue()
+        assertWithMessage("초기 배치 기록이 1회 이상이어야 한다").that(placements.size).isAtLeast(1)
+        assertWithMessage("복원 앵커를 실은 초기 배치 기록 수가 초기 배치 기록 수와 같아야 한다(fit-whole 선행 commit 없음)")
+            .that(restorePlacements.size).isEqualTo(placements.size)
+        assertWithMessage("모든 복원 배치 기록이 저장된 순번(page#=3)을 담아야 한다")
+            .that(restorePlacements.all { it.pageIndex + 1 == 3 }).isTrue()
     }
 
     /**
-     * 복원 채록은 두 축의 앵커 성분 · 산출 offset 과 적용 축을 함께 싣는다 — 상하 배치. 앵커 X 리터럴 3780000 은
+     * 복원 배치 기록은 두 축의 앵커 성분 · 산출 offset 과 적용 축을 함께 싣는다 — 상하 배치. 앵커 X 리터럴 3780000 은
      * [buildF5AnchorForPageTwo] 의 `PointEMU(3_780_000L, …)` 를 다시 적은 것이다.
      *
      * offset 은 F5 EMU 값에서 손 계산한 독립 리터럴이다(@160dpi, 화면 2000 × 1400 의 중앙 (1000, 700)) — 앵커 X =
@@ -211,18 +214,19 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
      * = −338.582677. 앵커 content Y = 4091.688539 px → offsetY = 4091.688539 − 700 = 3391.688539.
      */
     @Test
-    fun `상하 배치의 복원 채록은 축과 두 축 성분을 담는다`() {
-        val restoreAnchorLogs = composeAndCollectRestoreLogs(PageFlowAxis.VERTICAL)
+    fun `상하 배치의 복원 배치 기록은 축과 두 축 성분을 담는다`() {
+        val restorePlacements = composeAndCollectRestorePlacements(PageFlowAxis.VERTICAL)
 
-        assertWithMessage("restore anchor 채록이 1회 이상이어야 한다").that(restoreAnchorLogs).isNotEmpty()
-        restoreAnchorLogs.forEach { msg ->
-            assertWithMessage("채록에 적용 축이 실려야 한다: $msg").that(msg).contains(" axis=VERTICAL ")
-            assertWithMessage("채록에 앵커 X 가 실려야 한다: $msg").that(msg).contains(" x=3780000 ")
-            assertWithMessage("채록에 앵커 Y 가 실려야 한다: $msg").that(msg).contains(" y=2000000 ")
-            assertWithMessage("채록의 offsetX 가 교차축 산출값이어야 한다: $msg")
-                .that(logField(msg, "offsetX")).isWithin(1.0).of(-338.582677)
-            assertWithMessage("채록의 offsetY 가 주축 산출값이어야 한다: $msg")
-                .that(logField(msg, "offsetY")).isWithin(1.0).of(3391.688539)
+        assertWithMessage("복원 배치 기록이 1회 이상이어야 한다").that(restorePlacements).isNotEmpty()
+        restorePlacements.forEach { (wrote, detail) ->
+            val anchor = detail.restoreAnchor!!
+            assertWithMessage("기록에 적용 축이 실려야 한다: $detail").that(detail.axis).isEqualTo(PageFlowAxis.VERTICAL)
+            assertWithMessage("기록에 앵커 X 가 실려야 한다: $detail").that(anchor.point.x).isEqualTo(3_780_000L)
+            assertWithMessage("기록에 앵커 Y 가 실려야 한다: $detail").that(anchor.point.y).isEqualTo(2_000_000L)
+            assertWithMessage("기록의 offsetX 가 교차축 산출값이어야 한다: $wrote")
+                .that(wrote.after.offsetX.toDouble()).isWithin(1.0).of(-338.582677)
+            assertWithMessage("기록의 offsetY 가 주축 산출값이어야 한다: $wrote")
+                .that(wrote.after.offsetY.toDouble()).isWithin(1.0).of(3391.688539)
         }
     }
 
@@ -234,102 +238,94 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
      * 2307.086614(문서 주축 한가운데라 이동 범위 제한에 걸리지 않는다).
      */
     @Test
-    fun `좌우 배치의 복원 채록은 좌우 축과 X 성분을 담는다`() {
-        val restoreAnchorLogs = composeAndCollectRestoreLogs(PageFlowAxis.HORIZONTAL)
+    fun `좌우 배치의 복원 배치 기록은 좌우 축과 X 성분을 담는다`() {
+        val restorePlacements = composeAndCollectRestorePlacements(PageFlowAxis.HORIZONTAL)
 
-        assertWithMessage("restore anchor 채록이 1회 이상이어야 한다").that(restoreAnchorLogs).isNotEmpty()
-        restoreAnchorLogs.forEach { msg ->
-            assertWithMessage("채록에 적용 축이 실려야 한다: $msg").that(msg).contains(" axis=HORIZONTAL ")
-            assertWithMessage("채록에 앵커 X 가 실려야 한다: $msg").that(msg).contains(" x=3780000 ")
-            assertWithMessage("채록의 offsetX 가 주축 산출값이어야 한다: $msg")
-                .that(logField(msg, "offsetX")).isWithin(1.0).of(2307.086614)
-            assertWithMessage("채록이 저장된 순번(page#=3)을 담아야 한다: $msg").that(msg).contains("page#=3")
+        assertWithMessage("복원 배치 기록이 1회 이상이어야 한다").that(restorePlacements).isNotEmpty()
+        restorePlacements.forEach { (wrote, detail) ->
+            val anchor = detail.restoreAnchor!!
+            assertWithMessage("기록에 적용 축이 실려야 한다: $detail").that(detail.axis).isEqualTo(PageFlowAxis.HORIZONTAL)
+            assertWithMessage("기록에 앵커 X 가 실려야 한다: $detail").that(anchor.point.x).isEqualTo(3_780_000L)
+            assertWithMessage("기록의 offsetX 가 주축 산출값이어야 한다: $wrote")
+                .that(wrote.after.offsetX.toDouble()).isWithin(1.0).of(2307.086614)
+            assertWithMessage("기록이 저장된 순번(page#=3)을 담아야 한다: $detail").that(anchor.pageIndex + 1).isEqualTo(3)
         }
     }
 
-    /** 채록 [msg] 의 ` [name]=<수>` 필드 값. 필드가 없으면 실패한다. */
-    private fun logField(msg: String, name: String): Double {
-        val match = Regex(" $name=(-?[0-9.]+(?:E-?[0-9]+)?)").find(msg)
-        assertWithMessage("채록에 $name 필드가 실려야 한다: $msg").that(match).isNotNull()
-        return match!!.groupValues[1].toDouble()
-    }
-
-    /** [axis] 배치의 F5 문서를 page[2] 앵커로 열고 `restore anchor ` 채록 문구를 모은다. */
-    private fun composeAndCollectRestoreLogs(axis: PageFlowAxis): List<String> {
-        ShadowLog.clear()
+    /** [axis] 배치의 F5 문서를 page[2] 앵커로 열고 복원 앵커를 실은 초기 배치 기록을 모은다. */
+    private fun composeAndCollectRestorePlacements(
+        axis: PageFlowAxis
+    ): List<Pair<ViewportWriteOutcome.Wrote, ViewportWriteDetail.InitialPlacement>> {
+        recorder.clear()
         val document = buildF5Document()
         val anchor = buildF5AnchorForPageTwo(document)
         val viewportManager = ViewportManagerImpl(axis)
-        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
-
         composeTestRule.setContent {
-            val density = LocalDensity.current
-            Box(
-                modifier = Modifier.requiredSize(
-                    width = with(density) { fullW.toDp() },
-                    height = with(density) { fullH.toDp() }
-                )
-            ) {
-                EditorCanvas(
-                    document = document,
-                    inputMode = InputMode.TextInput,
-                    renderingPipeline = NoOpRenderingPipeline(),
-                    viewportCalculatorFor = { viewportManager },
-                    inputCoordinateResolverFor = { viewportManager },
-                    positionCalculator = positionCalculator,
-                    pageFlowAxis = axis,
-                    restoreAnchor = anchor,
+            CompositionLocalProvider(LocalViewportWriteObserver provides recorder) {
+                val density = LocalDensity.current
+                Box(
                     modifier = Modifier.requiredSize(
                         width = with(density) { fullW.toDp() },
                         height = with(density) { fullH.toDp() }
                     )
-                )
+                ) {
+                    TestEditorCanvas(
+                        document = document,
+                        inputMode = InputMode.TextInput,
+                        renderingPipeline = NoOpRenderingPipeline(),
+                        viewportCalculatorFor = { viewportManager },
+                        inputCoordinateResolverFor = { viewportManager },
+                        pageFlowAxis = axis,
+                        restoreAnchor = anchor,
+                        modifier = Modifier.requiredSize(
+                            width = with(density) { fullW.toDp() },
+                            height = with(density) { fullH.toDp() }
+                        )
+                    )
+                }
             }
         }
         composeTestRule.waitForIdle()
 
-        return ShadowLog.getLogsForTag("EditorCanvas")
-            .map { it.msg }
-            .filter { it.startsWith("restore anchor ") }
+        return initialPlacements().filter { it.second.restoreAnchor != null }
     }
 
-    /** 대조 — 앵커가 없으면 restore anchor 채록이 0 이고 center basis 채록만 남는다. */
+    /** 대조 — 앵커가 없으면 초기 배치 기록이 복원 앵커를 싣지 않는다. */
     @Test
-    fun `앵커가 없으면 복원 배치 로그가 남지 않는다`() {
-        ShadowLog.clear()
+    fun `앵커가 없으면 복원 배치 기록이 남지 않는다`() {
+        recorder.clear()
         val document = buildF5Document()
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
-        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
-
         composeTestRule.setContent {
-            val density = LocalDensity.current
-            Box(
-                modifier = Modifier.requiredSize(
-                    width = with(density) { fullW.toDp() },
-                    height = with(density) { fullH.toDp() }
-                )
-            ) {
-                EditorCanvas(
-                    document = document,
-                    inputMode = InputMode.TextInput,
-                    renderingPipeline = NoOpRenderingPipeline(),
-                    viewportCalculatorFor = { viewportManager },
-                    inputCoordinateResolverFor = { viewportManager },
-                    positionCalculator = positionCalculator,
+            CompositionLocalProvider(LocalViewportWriteObserver provides recorder) {
+                val density = LocalDensity.current
+                Box(
                     modifier = Modifier.requiredSize(
                         width = with(density) { fullW.toDp() },
                         height = with(density) { fullH.toDp() }
                     )
-                )
+                ) {
+                    TestEditorCanvas(
+                        document = document,
+                        inputMode = InputMode.TextInput,
+                        renderingPipeline = NoOpRenderingPipeline(),
+                        viewportCalculatorFor = { viewportManager },
+                        inputCoordinateResolverFor = { viewportManager },
+                        modifier = Modifier.requiredSize(
+                            width = with(density) { fullW.toDp() },
+                            height = with(density) { fullH.toDp() }
+                        )
+                    )
+                }
             }
         }
         composeTestRule.waitForIdle()
 
-        val centerBasisLogs = ShadowLog.getLogsForTag("EditorCanvas").count { it.msg.startsWith("center basis=") }
-        val restoreAnchorLogs = ShadowLog.getLogsForTag("EditorCanvas").count { it.msg.startsWith("restore anchor ") }
+        val placements = initialPlacements()
 
-        assertWithMessage("center basis 채록이 1회 이상이어야 한다").that(centerBasisLogs).isAtLeast(1)
-        assertWithMessage("앵커가 없으면 restore anchor 채록이 없어야 한다").that(restoreAnchorLogs).isEqualTo(0)
+        assertWithMessage("초기 배치 기록이 1회 이상이어야 한다").that(placements.size).isAtLeast(1)
+        assertWithMessage("앵커가 없으면 초기 배치 기록이 복원 앵커를 싣지 않아야 한다")
+            .that(placements.map { it.second.restoreAnchor }.all { it == null }).isTrue()
     }
 
     // ============================================================
@@ -345,36 +341,36 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
             point = PointEMU(25_717_500L, 5_346_000L)
         )
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
-        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
         val hostRootX = AtomicReference(0f)
         val hostRootY = AtomicReference(0f)
 
         composeTestRule.setContent {
-            val density = LocalDensity.current
-            Box(
-                modifier = Modifier.requiredSize(
-                    width = with(density) { fullW.toDp() },
-                    height = with(density) { fullH.toDp() }
-                )
-            ) {
-                EditorCanvas(
-                    document = document,
-                    inputMode = InputMode.TextInput,
-                    renderingPipeline = NoOpRenderingPipeline(),
-                    viewportCalculatorFor = { viewportManager },
-                    inputCoordinateResolverFor = { viewportManager },
-                    positionCalculator = positionCalculator,
-                    restoreAnchor = anchor,
-                    modifier = Modifier
-                        .requiredSize(
-                            width = with(density) { fullW.toDp() },
-                            height = with(density) { fullH.toDp() }
-                        )
-                        .onGloballyPositioned { coords ->
-                            hostRootX.set(coords.positionInRoot().x)
-                            hostRootY.set(coords.positionInRoot().y)
-                        }
-                )
+            CompositionLocalProvider(LocalViewportWriteObserver provides recorder) {
+                val density = LocalDensity.current
+                Box(
+                    modifier = Modifier.requiredSize(
+                        width = with(density) { fullW.toDp() },
+                        height = with(density) { fullH.toDp() }
+                    )
+                ) {
+                    TestEditorCanvas(
+                        document = document,
+                        inputMode = InputMode.TextInput,
+                        renderingPipeline = NoOpRenderingPipeline(),
+                        viewportCalculatorFor = { viewportManager },
+                        inputCoordinateResolverFor = { viewportManager },
+                        restoreAnchor = anchor,
+                        modifier = Modifier
+                            .requiredSize(
+                                width = with(density) { fullW.toDp() },
+                                height = with(density) { fullH.toDp() }
+                            )
+                            .onGloballyPositioned { coords ->
+                                hostRootX.set(coords.positionInRoot().x)
+                                hostRootY.set(coords.positionInRoot().y)
+                            }
+                    )
+                }
             }
         }
         composeTestRule.waitForIdle()
@@ -395,36 +391,36 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
         val document = buildF5Document()
         val anchor = buildF5AnchorForPageTwo(document)
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
-        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
         val hostRootX = AtomicReference(0f)
         val hostRootY = AtomicReference(0f)
 
         composeTestRule.setContent {
-            val density = LocalDensity.current
-            Box(
-                modifier = Modifier.requiredSize(
-                    width = with(density) { fullW.toDp() },
-                    height = with(density) { fullH.toDp() }
-                )
-            ) {
-                EditorCanvas(
-                    document = document,
-                    inputMode = InputMode.TextInput,
-                    renderingPipeline = NoOpRenderingPipeline(),
-                    viewportCalculatorFor = { viewportManager },
-                    inputCoordinateResolverFor = { viewportManager },
-                    positionCalculator = positionCalculator,
-                    restoreAnchor = anchor,
-                    modifier = Modifier
-                        .requiredSize(
-                            width = with(density) { fullW.toDp() },
-                            height = with(density) { fullH.toDp() }
-                        )
-                        .onGloballyPositioned { coords ->
-                            hostRootX.set(coords.positionInRoot().x)
-                            hostRootY.set(coords.positionInRoot().y)
-                        }
-                )
+            CompositionLocalProvider(LocalViewportWriteObserver provides recorder) {
+                val density = LocalDensity.current
+                Box(
+                    modifier = Modifier.requiredSize(
+                        width = with(density) { fullW.toDp() },
+                        height = with(density) { fullH.toDp() }
+                    )
+                ) {
+                    TestEditorCanvas(
+                        document = document,
+                        inputMode = InputMode.TextInput,
+                        renderingPipeline = NoOpRenderingPipeline(),
+                        viewportCalculatorFor = { viewportManager },
+                        inputCoordinateResolverFor = { viewportManager },
+                        restoreAnchor = anchor,
+                        modifier = Modifier
+                            .requiredSize(
+                                width = with(density) { fullW.toDp() },
+                                height = with(density) { fullH.toDp() }
+                            )
+                            .onGloballyPositioned { coords ->
+                                hostRootX.set(coords.positionInRoot().x)
+                                hostRootY.set(coords.positionInRoot().y)
+                            }
+                    )
+                }
             }
         }
         composeTestRule.waitForIdle()
@@ -444,32 +440,32 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
         val document = buildF5Document()
         val anchor = buildF5AnchorForPageTwo(document)
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
-        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
         val hostRootX = AtomicReference(0f)
         val hostRootY = AtomicReference(0f)
         var stageWidthPx by mutableStateOf(fullW)
         var stageHeightPx by mutableStateOf(fullH)
 
         composeTestRule.setContent {
-            val density = LocalDensity.current
-            val wDp: Dp = with(density) { stageWidthPx.toDp() }
-            val hDp: Dp = with(density) { stageHeightPx.toDp() }
-            Box(modifier = Modifier.requiredSize(width = wDp, height = hDp)) {
-                EditorCanvas(
-                    document = document,
-                    inputMode = InputMode.TextInput,
-                    renderingPipeline = NoOpRenderingPipeline(),
-                    viewportCalculatorFor = { viewportManager },
-                    inputCoordinateResolverFor = { viewportManager },
-                    positionCalculator = positionCalculator,
-                    restoreAnchor = anchor,
-                    modifier = Modifier
-                        .requiredSize(width = wDp, height = hDp)
-                        .onGloballyPositioned { coords ->
-                            hostRootX.set(coords.positionInRoot().x)
-                            hostRootY.set(coords.positionInRoot().y)
-                        }
-                )
+            CompositionLocalProvider(LocalViewportWriteObserver provides recorder) {
+                val density = LocalDensity.current
+                val wDp: Dp = with(density) { stageWidthPx.toDp() }
+                val hDp: Dp = with(density) { stageHeightPx.toDp() }
+                Box(modifier = Modifier.requiredSize(width = wDp, height = hDp)) {
+                    TestEditorCanvas(
+                        document = document,
+                        inputMode = InputMode.TextInput,
+                        renderingPipeline = NoOpRenderingPipeline(),
+                        viewportCalculatorFor = { viewportManager },
+                        inputCoordinateResolverFor = { viewportManager },
+                        restoreAnchor = anchor,
+                        modifier = Modifier
+                            .requiredSize(width = wDp, height = hDp)
+                            .onGloballyPositioned { coords ->
+                                hostRootX.set(coords.positionInRoot().x)
+                                hostRootY.set(coords.positionInRoot().y)
+                            }
+                    )
+                }
             }
         }
         composeTestRule.waitForIdle()
@@ -500,32 +496,32 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
         val document = buildF5Document()
         val anchor = buildF5AnchorForPageTwo(document)
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
-        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
         val hostRootX = AtomicReference(0f)
         val hostRootY = AtomicReference(0f)
         var stageWidthPx by mutableStateOf(fullW)
         var stageHeightPx by mutableStateOf(1)
 
         composeTestRule.setContent {
-            val density = LocalDensity.current
-            val wDp: Dp = with(density) { stageWidthPx.toDp() }
-            val hDp: Dp = with(density) { stageHeightPx.toDp() }
-            Box(modifier = Modifier.requiredSize(width = wDp, height = hDp)) {
-                EditorCanvas(
-                    document = document,
-                    inputMode = InputMode.TextInput,
-                    renderingPipeline = NoOpRenderingPipeline(),
-                    viewportCalculatorFor = { viewportManager },
-                    inputCoordinateResolverFor = { viewportManager },
-                    positionCalculator = positionCalculator,
-                    restoreAnchor = anchor,
-                    modifier = Modifier
-                        .requiredSize(width = wDp, height = hDp)
-                        .onGloballyPositioned { coords ->
-                            hostRootX.set(coords.positionInRoot().x)
-                            hostRootY.set(coords.positionInRoot().y)
-                        }
-                )
+            CompositionLocalProvider(LocalViewportWriteObserver provides recorder) {
+                val density = LocalDensity.current
+                val wDp: Dp = with(density) { stageWidthPx.toDp() }
+                val hDp: Dp = with(density) { stageHeightPx.toDp() }
+                Box(modifier = Modifier.requiredSize(width = wDp, height = hDp)) {
+                    TestEditorCanvas(
+                        document = document,
+                        inputMode = InputMode.TextInput,
+                        renderingPipeline = NoOpRenderingPipeline(),
+                        viewportCalculatorFor = { viewportManager },
+                        inputCoordinateResolverFor = { viewportManager },
+                        restoreAnchor = anchor,
+                        modifier = Modifier
+                            .requiredSize(width = wDp, height = hDp)
+                            .onGloballyPositioned { coords ->
+                                hostRootX.set(coords.positionInRoot().x)
+                                hostRootY.set(coords.positionInRoot().y)
+                            }
+                    )
+                }
             }
         }
         composeTestRule.waitForIdle()
@@ -548,7 +544,7 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
 
     @Test
     fun `진입 커서의 추종 arming 이 복원 뷰포트를 끌어가지 않는다`() {
-        ShadowLog.clear()
+        recorder.clear()
         val document = buildF5Document()
         val anchor = buildF5AnchorForPageTwo(document)
         val cursor = Cursor(paragraphId = (document.pages[0] as PermanentPage).flow.paragraphs.first().id, charOffset = 0)
@@ -558,49 +554,51 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
             cacheConfig = LayoutCacheConfig.default()
         )
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
-        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
         val hostRootX = AtomicReference(0f)
         val hostRootY = AtomicReference(0f)
 
         composeTestRule.setContent {
-            val density = LocalDensity.current
-            Box(
-                modifier = Modifier.requiredSize(
-                    width = with(density) { fullW.toDp() },
-                    height = with(density) { fullH.toDp() }
-                )
-            ) {
-                EditorCanvas(
-                    document = document,
-                    inputMode = InputMode.TextInput,
-                    renderingPipeline = NoOpRenderingPipeline(),
-                    viewportCalculatorFor = { viewportManager },
-                    inputCoordinateResolverFor = { viewportManager },
-                    positionCalculator = positionCalculator,
-                    cursor = cursor,
-                    layoutEngine = layoutEngine,
-                    restoreAnchor = anchor,
-                    modifier = Modifier
-                        .requiredSize(
-                            width = with(density) { fullW.toDp() },
-                            height = with(density) { fullH.toDp() }
-                        )
-                        .onGloballyPositioned { coords ->
-                            hostRootX.set(coords.positionInRoot().x)
-                            hostRootY.set(coords.positionInRoot().y)
-                        }
-                )
+            CompositionLocalProvider(LocalViewportWriteObserver provides recorder) {
+                val density = LocalDensity.current
+                Box(
+                    modifier = Modifier.requiredSize(
+                        width = with(density) { fullW.toDp() },
+                        height = with(density) { fullH.toDp() }
+                    )
+                ) {
+                    TestEditorCanvas(
+                        document = document,
+                        inputMode = InputMode.TextInput,
+                        renderingPipeline = NoOpRenderingPipeline(),
+                        viewportCalculatorFor = { viewportManager },
+                        inputCoordinateResolverFor = { viewportManager },
+                        cursor = cursor,
+                        layoutEngine = layoutEngine,
+                        restoreAnchor = anchor,
+                        modifier = Modifier
+                            .requiredSize(
+                                width = with(density) { fullW.toDp() },
+                                height = with(density) { fullH.toDp() }
+                            )
+                            .onGloballyPositioned { coords ->
+                                hostRootX.set(coords.positionInRoot().x)
+                                hostRootY.set(coords.positionInRoot().y)
+                            }
+                    )
+                }
             }
         }
         composeTestRule.waitForIdle()
 
         val pageTop = measureContentPoint(hostRootX.get(), hostRootY.get(), 0f, 0f)
-        val followLogs = ShadowLog.getLogsForTag("EditorCanvas").count { it.msg.startsWith("follow offsetY ") }
+        val followWrites = recorder.wrote(ViewportWriter.CARET_FOLLOW).size
+        val armingSkips = recorder.skipped(ViewportWriter.CARET_FOLLOW).count { it.reason == ViewportSkipReason.FOLLOW_ARMING }
 
         assertWithMessage("진입 커서의 arming 소진 전에 추종이 발화해 복원 배치를 끌어갔다")
             .that(pageTop.y.toDouble()).isWithin(1.0).of(-2116.93)
-        assertWithMessage("진입 커서 관측은 arming 으로 소진되어 추종 write 가 발화하지 않아야 한다")
-            .that(followLogs).isEqualTo(0)
+        assertWithMessage("진입 커서 관측은 arming 으로 소진되어야 한다(실측 기록=${recorder.records})")
+            .that(armingSkips).isEqualTo(1)
+        assertWithMessage("진입 커서 관측은 추종 write 를 발화하지 않아야 한다").that(followWrites).isEqualTo(0)
     }
 
     // ==============================

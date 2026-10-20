@@ -60,7 +60,7 @@ import org.junit.runner.RunWith
  *
  * # pre-fix RED
  *
- * `TextMultiTap` 분기가 `Log.w` 만 남기는 defensive no-op placeholder 이고 `nextTapCount` 가
+ * `TextMultiTap` 분기가 경고 로그만 남기는 defensive no-op placeholder 이고 `nextTapCount` 가
  * 결선되지 않아 `GestureContext.tapCount` 가 항상 기본값 1 로 baking 되는 구현에서는 그 상태에서
  * 두 번째 tap 도 `ctx.tapCount == 1` 이라 엔진이 `TextMultiTap` 대신 `TextTap` 을 냈고,
  * `dispatch(MoveCursor)` 만 두 차례 관측되어 `verify(exactly = 1) { dispatch(SelectTextUnitAt(...)) }`
@@ -151,6 +151,7 @@ class TextMultiTapRoutingTest : BaseTest() {
                     fingerAsPenEnabled = false,
                     penConfig = PenConfig(),
                     eraserTipConfig = PenConfig(penType = PenType.ERASER),
+                    rotationSnapEnabled = true,
                     handwritingViewModel = handwritingViewModel,
                     editorViewModel = editorViewModel,
                     inputCoordinateResolver = viewportManager,
@@ -196,7 +197,10 @@ class TextMultiTapRoutingTest : BaseTest() {
         val expectedPoint = PointEMU(3_810_000L, 3_810_000L)
         verify(exactly = 1) {
             harness.editorViewModel.dispatch(
-                EditorCommand.SelectTextUnitAt(pageId, expectedPoint, TextSelectionUnit.Sentence)
+                match {
+                    it is EditorCommand.SelectTextUnitAt && it.pageId == pageId && it.pointPageLocal == expectedPoint &&
+                        it.unit == TextSelectionUnit.Sentence && it.basis != null
+                }
             )
         }
         assertThat(harness.dispatched.count { it is EditorCommand.MoveCursor }).isEqualTo(1)
@@ -217,7 +221,10 @@ class TextMultiTapRoutingTest : BaseTest() {
         val expectedPoint = PointEMU(3_810_000L, 3_810_000L)
         verify(exactly = 1) {
             harness.editorViewModel.dispatch(
-                EditorCommand.SelectTextUnitAt(pageId, expectedPoint, TextSelectionUnit.Paragraph)
+                match {
+                    it is EditorCommand.SelectTextUnitAt && it.pageId == pageId && it.pointPageLocal == expectedPoint &&
+                        it.unit == TextSelectionUnit.Paragraph && it.basis != null
+                }
             )
         }
     }
@@ -260,7 +267,10 @@ class TextMultiTapRoutingTest : BaseTest() {
         val expectedPoint = PointEMU(3_810_000L, 3_810_000L)
         verify(exactly = 1) {
             harness.editorViewModel.dispatch(
-                EditorCommand.SelectTextUnitAt(pageId, expectedPoint, TextSelectionUnit.Paragraph)
+                match {
+                    it is EditorCommand.SelectTextUnitAt && it.pageId == pageId && it.pointPageLocal == expectedPoint &&
+                        it.unit == TextSelectionUnit.Paragraph && it.basis != null
+                }
             )
         }
         verify(exactly = 0) { harness.editorViewModel.dispatch(match { it is EditorCommand.AlignSelectionFocus }) }
@@ -307,7 +317,7 @@ class TextMultiTapRoutingTest : BaseTest() {
      * 그래서 이 down/up 은 실제로 엔진의 `TextMultiTap(count=2)` 분기까지 도달하고,
      * `isTapOutsidePageRect` 가 이 x 를 페이지 사각형 밖으로 판정해 그 안의 null 낙하 경로
      * (else 블록)로 떨어진다. 같은 두 술어(hit null · 페이지 사각형 밖)라
-     * `dispatchTapAtContentPixel` 도 동일하게 낙하해 단일 tap 처분(`collapseSelectionIfActive`
+     * `dispatchTapAtScreenPixel` 도 동일하게 낙하해 단일 tap 처분(`collapseSelectionIfActive`
      * + `onTapOutsidePage`)에 이른다. `SelectTextUnitAt` dispatch 는 0 이고, 낙하는 tap 사슬을
      * 잇지 않는다 — 셋째 tap 을 둘째 tap 과 70px(slop 안) 거리의 페이지 안(x=380)에 두어,
      * 낙하가 사슬을 이었다면 tapCount 2 → `SelectTextUnitAt` 이 나와 `MoveCursor` 계수 2 가
@@ -342,11 +352,8 @@ class TextMultiTapRoutingTest : BaseTest() {
 
     /**
      * tap 사슬 즉시 소비(ADR-0116) — 첫 tap 뒤 사슬 창 안에서 `pointerKind != Touch` 인 gesture
-     * (여기서는 Mouse — Robolectric 의 2-finger/Stylus 합성은 이 프로젝트에서 이미 불안정성이
-     * 확인돼 있어 [StrokeDownSelectionCollapseGuardTest] 가 이미 채택한 대체 수단 판단을
-     * 그대로 따른다)가
-     * 벌어지면 그 gesture 는 pre-gate (2)의 Mouse/Unknown skip 으로 즉시
-     * `return@awaitEachGesture` 해 tap 사슬의 자연 종료 지점(`EditorInputLayer` 가 tap 으로 끝난 gesture 의 `tapNote` 를 기록하는 곳)을 거치지
+     * (여기서는 Mouse)가 벌어지면 그 gesture 는 진입 라우팅의 무시(Mouse/Unknown — 엔진 진입 전이 `Idle`)로 끝나
+     * tap 사슬의 자연 종료 지점(`EditorInputLayer` 가 tap 으로 끝난 gesture 의 `tapNote` 를 기록하는 곳)을 거치지
      * 않는다. `awaitFirstDown` 직후 사슬을 소비하지 않으면 이 gesture 가 무엇을 했든 stale
      * chain 이 살아남아, 뒤이은 단일 tap 이 부당하게 tapCount 2(`SelectTextUnitAt`)로
      * escalate 한다.

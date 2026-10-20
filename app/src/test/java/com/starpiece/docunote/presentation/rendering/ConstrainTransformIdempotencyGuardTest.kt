@@ -295,7 +295,7 @@ class ConstrainTransformIdempotencyGuardTest : BaseTest() {
         )
 
         assertWithMessage(
-            "이중 적용 동치 위반 — f(f(x)) != f(x) (once=$once, twice=$twice) — 재-clamp effect 를 " +
+            "이중 적용 동치 위반 — f(f(x)) != f(x) (once=$once, twice=$twice) — 재-clamp writer 를 " +
                 "재적용해도 무해해야 한다는 안전성 전제가 깨진다."
         ).that(twice).isEqualTo(once)
     }

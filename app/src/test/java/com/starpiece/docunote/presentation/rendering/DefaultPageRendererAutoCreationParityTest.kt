@@ -36,6 +36,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.starpiece.docunote.TestBodies
 
 /**
  * Auto-Creation (실 [LayoutEngineImpl] 구동) 산출 [EphemeralPage] 를 [DefaultPageRenderer] 로
@@ -138,7 +139,8 @@ class DefaultPageRendererAutoCreationParityTest : BaseTest() {
         target = RenderTarget.Screen,
         dpi = 320f,
         dirtyRect = null,
-        reservedColor = ColorSpaceHint.SRGB
+        reservedColor = ColorSpaceHint.SRGB,
+        bodies = TestBodies.store
     )
 
     /** [overflowedParentAndChildren] 반환 — [engine] 은 [layoutDocument] 로 이미 warm 된 실 인스턴스. */
@@ -578,7 +580,7 @@ class DefaultPageRendererAutoCreationParityTest : BaseTest() {
 
     /**
      * c-6: spaceBefore>0 걸침 — 걸침 자식의 첫(유일) entry 는 `contentArea.top +
-     * spaceBefore` 다(`LayoutEngineImpl.kt` `buildParagraphSliceEntries` — 비-EMPTY entry
+     * spaceBefore` 다(`PageLayoutMetrics.kt` `buildParagraphSliceEntries` — 비-EMPTY entry
      * 진입 시 `acc += fmt.spaceBefore` 가산, 자식은 `acc` 가 0 에서 시작). 렌더
      * (`paragraphTopPageLocal.y`)와 caret(`resolveCaretPosition(...).rect.top`)을 **각각**
      * 독립 리터럴(`spaceBefore`)과 대조한다 — 두 값을 서로 비교하는 형태는 항진이 되므로

@@ -494,4 +494,66 @@ class ElementPagePlacementTest : BaseTest() {
         assertThat(ElementPagePlacement.limitMove(previous, near) { _, _ -> true }).isEqualTo(near)
         assertThat(ElementPagePlacement.limitMove(null, far) { _, _ -> true }).isEqualTo(far)
     }
+
+    // ==================== translationRegion — crop rect 이동의 허용 변위 ====================
+
+    @Test
+    fun `translationRegion — 축 정렬이면 페이지 변에 닿는 축만 멈춘다`() {
+        // visible (100,100)-(300,200), 페이지 (0,0)-(1000,1000) → x 변위 ≤ 700 · y 변위 ≤ 800. 목표 (2000, 50) → (700, 50).
+        val region = ElementPagePlacement.translationRegion(
+            RectEMU(100, 100, 300, 200), RectEMU(0, 0, 1000, 1000), Vec2(1.0, 0.0), Vec2(0.0, 1.0)
+        )
+
+        assertThat(region.nearestPoint(Vec2(2000.0, 50.0))).isEqualTo(Vec2(700.0, 50.0))
+    }
+
+    @Test
+    fun `translationRegion — 페이지보다 큰 축은 페이지를 덮는 범위`() {
+        // 폭 1200 > 페이지 1000, visible x −100 ~ 1100 → 허용 x 변위 [1000 − 1100, 0 − (−100)] = [−100, 100].
+        val region = ElementPagePlacement.translationRegion(
+            RectEMU(-100, 0, 1100, 100), RectEMU(0, 0, 1000, 1000), Vec2(1.0, 0.0), Vec2(0.0, 1.0)
+        )
+
+        assertThat(region.nearestPoint(Vec2(500.0, 0.0))).isEqualTo(Vec2(100.0, 0.0))
+        assertThat(region.nearestPoint(Vec2(-500.0, 0.0))).isEqualTo(Vec2(-100.0, 0.0))
+    }
+
+    @Test
+    fun `translationRegion — 로컬 축이 돌아 있으면 로컬 x 변위가 페이지 y 변위가 된다`() {
+        // element 90° — 로컬 (1, 0) 이 페이지 (0, 1). visible (100,100)-(300,200) 의 페이지 y 여유 800 → 로컬 x ≤ 800.
+        val region = ElementPagePlacement.translationRegion(
+            RectEMU(100, 100, 300, 200), RectEMU(0, 0, 1000, 1000), Vec2(0.0, 1.0), Vec2(-1.0, 0.0)
+        )
+
+        val p = region.nearestPoint(Vec2(2000.0, 0.0))!!
+        assertThat(p.x).isWithin(1e-6).of(800.0)
+        assertThat(p.y).isWithin(1e-6).of(0.0)
+        // 로컬 y 변위 1 은 페이지 x 변위 −1 — 페이지 x 여유 [−100, 700] 이 로컬 y 를 [−700, 100] 로 묶는다. 목표 (0, 2000) → (0, 100).
+        val q = region.nearestPoint(Vec2(0.0, 2000.0))!!
+        assertThat(q.x).isWithin(1e-6).of(0.0)
+        assertThat(q.y).isWithin(1e-6).of(100.0)
+    }
+
+    @Test
+    fun `translationInto 는 축 정렬 translationRegion 에서 0 변위에 가장 가까운 점과 같다 — 두 함수가 같은 축 규칙`() {
+        // 작은 축(오른쪽 · 왼쪽으로 넘침) · 큰 축(왼쪽 변 안쪽 · 오른쪽 변 안쪽 · 덮음) 다섯 갈래, 페이지 (0,0)-(1000,1000).
+        // 손계산 — 작은 축 x 800 ~ 1100 → −100, −50 ~ 150 → 50; 큰 축 x 100 ~ 1300 → −100, −300 ~ 900 → 100, −10 ~ 1010 → 0.
+        val page = RectEMU(0, 0, 1000, 1000)
+        val cases = listOf(
+            RectEMU(800, 0, 1100, 100) to -100L,
+            RectEMU(-50, 0, 150, 100) to 50L,
+            RectEMU(100, 0, 1300, 100) to -100L,
+            RectEMU(-300, 0, 900, 100) to 100L,
+            RectEMU(-10, 0, 1010, 100) to 0L
+        )
+        for ((visible, expectedX) in cases) {
+            val into = ElementPagePlacement.translationInto(visible, page)
+            val nearest = ElementPagePlacement.translationRegion(visible, page, Vec2(1.0, 0.0), Vec2(0.0, 1.0))
+                .nearestPoint(Vec2(0.0, 0.0))!!
+
+            assertThat(into).isEqualTo(PointEMU(expectedX, 0L))
+            assertThat(nearest.x).isWithin(1e-6).of(expectedX.toDouble())
+            assertThat(nearest.y).isWithin(1e-6).of(0.0)
+        }
+    }
 }

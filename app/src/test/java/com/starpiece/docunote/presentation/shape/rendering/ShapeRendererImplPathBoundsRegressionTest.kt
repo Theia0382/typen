@@ -17,6 +17,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.lang.ref.WeakReference
+import com.starpiece.docunote.TestBodies
 
 /**
  * 리사이즈 stale-Path 회귀 oracle — 같은 id·다른 geometry·no-evict 경로의 반환 Path bounds 가
@@ -30,7 +31,7 @@ import java.lang.ref.WeakReference
  *
  * 본 oracle 은 그 공백을 메운다 — render(같은 id, 다른 geometry) 가 반환·캐시한 Path 를 reflection 으로
  * 관찰해 [Path.computeBounds] 로 실 extent 를 측정하고, **신 geometry 의 픽셀 extent** 와 비교한다.
- * 기대값은 독립 리터럴(생성자 dpi 와 EMU 좌표로부터 직접 계산한 픽셀 폭/높이)이며, production 의 합성
+ * 기대값은 독립 리터럴(매체 문맥 dpi 와 EMU 좌표로부터 직접 계산한 픽셀 폭/높이)이며, production 의 합성
  * key·서명 산식을 재유도하지 않는다.
  *
  * pathCache / currentKeyById 는 private 이므로 reflection 으로 관찰한다(기존 회귀 suite 와 동일 패턴).
@@ -39,13 +40,14 @@ import java.lang.ref.WeakReference
 class ShapeRendererImplPathBoundsRegressionTest : BaseTest() {
 
     private val dpi = 320f
-    private val renderer = ShapeRendererImpl(dpi = dpi)
+    private val renderer = ShapeRendererImpl()
 
     private val mediaContext = RenderMediaContext(
         target = RenderTarget.Screen,
         dpi = dpi,
         dirtyRect = null,
-        reservedColor = ColorSpaceHint.SRGB
+        reservedColor = ColorSpaceHint.SRGB,
+        bodies = TestBodies.store
     )
 
     private fun rectShape(

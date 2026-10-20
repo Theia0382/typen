@@ -1,7 +1,6 @@
 package com.starpiece.docunote.domain.layout
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.docunote.domain.document.exception.DomainInvariantViolation
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentId
 import com.starpiece.docunote.domain.document.model.ElementId
@@ -30,6 +29,7 @@ import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import org.junit.Test
 import org.junit.Assert.assertThrows
+import com.starpiece.docunote.testStroke
 
 /**
  *   — `LayoutEngineImpl.promote` 6-step atomic transaction 단위 테스트.
@@ -46,7 +46,7 @@ import org.junit.Assert.assertThrows
  * | 6 | I-FP3 PageId 승계 검증 | promotedPermanent.id == ephemeralPage.id |
  * | 7 | 부모 PermanentPage 는 격상 대상 이후 형제를 전량 잃는다 (동반 이관, 소유자 축) | 부모 ephemeralPageIds = preceding 단독 + 후행 형제는 promoted 에 흡수 |
  * | 8 | newOverlay 가 promoted PermanentPage 의 overlays 에 포함 | promotedPermanent.overlays 에 newOverlay 존재 |
- * | 9 | PageSettings deep copy (D9) | promotedPermanent.pageSettings 가 ephemeralPage.pageSettings 와 equal |
+ * | 9 | PageSettings deep copy | promotedPermanent.pageSettings 가 ephemeralPage.pageSettings 와 equal |
  * | 10 | Pre-condition 위반 — ephemeralPageId 가 Document 안에 없음 | PromotionFailureException throw |
  * | 11 | Pre-condition 위반 — ephemeralPageId 가 PermanentPage | PromotionFailureException throw |
  * | 12 | Pre-condition 위반 — orphan EphemeralPage (부모 없음) | PromotionFailureException throw |
@@ -57,7 +57,7 @@ import org.junit.Assert.assertThrows
  *
  * # 본 영역 외
  *
- * - paragraph split helper 자체 검증 — `LayoutEngineImplParagraphSplitTest`
+ * - paragraph split helper 자체 검증 — `ParagraphRangeSplitterTest`
  * - Step 2 자식 번역 산식(평행 이동 + char 원점 보정) 자체 검증 —
  *   `LayoutEngineImplPromotedChildTranslationTest` (internal helper 직접 호출)
  * - 실물 오버플로 문서에서의 슬롯 보존·자식 생존 분기 — `LayoutEngineImplPromoteSlotPreservationTest`
@@ -106,7 +106,7 @@ class LayoutEngineImplPromoteTest {
     /**
      * 격상 트리거 element 생성 — StrokeElement (실제 사용 시 가장 흔한 케이스).
      */
-    private fun newStrokeOverlay(id: ElementId = ElementId.generate()): PageElement = StrokeElement(
+    private fun newStrokeOverlay(id: ElementId = ElementId.generate()): PageElement = testStroke(
         id = id,
         bounds = RectEMU(left = 100, top = 100, right = 200, bottom = 200),
         zOrder = 0,
@@ -271,8 +271,9 @@ class LayoutEngineImplPromoteTest {
      * (`endCharInPara > 0`)에서의 char-level split 은 더 이상 발생하지 않는다 — 그 경계를
      * 넘어서는 후행 콘텐츠까지 promoted 로 통째로 흡수되기 때문이다(end-side split 소멸은
      * EphemeralPage 렌더가 원래 끝 문단을 통째로 그리던 표시와 정합하는 개선이다). helper
-     * 층위의 end-side split 커버리지는 [LayoutEngineImplParagraphSplitTest] 가 별도로 보유
-     * 하므로(Case B end-side, :186-187) 이 재작성으로 인한 커버리지 손실은 없다.
+     * 층위의 end-side split 커버리지는 `ParagraphRangeSplitterTest` 가 별도로 보유하므로
+     * (`Case B end side split issues new ParagraphId for end paragraph only`) 이 재작성으로 인한
+     * 커버리지 손실은 없다.
      */
     @Test
     fun `Case B end side promotion does not split at the original end boundary`() {
@@ -350,7 +351,8 @@ class LayoutEngineImplPromoteTest {
      * 격상 추출 범위가 `[E.start, flow 끝)` 으로 넓혀지므로, 시작 경계(char 2)의 split 은
      * 그대로 발생하지만 원래의 end 경계(char 3)에서의 split 은 더 이상 발생하지 않는다 —
      * 그 경계를 넘어서는 "World" 전체가 promoted 로 통째로 흡수된다. helper 층위의 both-side
-     * split 커버리지는 [LayoutEngineImplParagraphSplitTest] 가 별도로 보유한다(:224-225).
+     * split 커버리지는 `ParagraphRangeSplitterTest` 가 별도로 보유한다
+     * (`Case B start and end side split issues new ParagraphId for both`).
      */
     @Test
     fun `Case B start-side split promotion leaves the end boundary unsplit`() {
@@ -622,11 +624,11 @@ class LayoutEngineImplPromoteTest {
     }
 
     // =============================================================
-    // Test 9 — PageSettings deep copy (D9)
+    // Test 9 — PageSettings deep copy
     // =============================================================
 
     @Test
-    fun `Promoted PermanentPage pageSettings equals ephemeralPage pageSettings (D9 deep copy)`() {
+    fun `Promoted PermanentPage pageSettings equals ephemeralPage pageSettings (deep copy)`() {
         val engine = newEngine()
         val originalDocument = fixtureCaseABoundaryAligned()
         val ephemeralBefore = originalDocument.pages.filterIsInstance<EphemeralPage>().last()

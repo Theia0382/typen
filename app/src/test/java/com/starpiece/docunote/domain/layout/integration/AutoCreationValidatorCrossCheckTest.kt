@@ -31,22 +31,22 @@ import org.junit.Test
  * 입력은 [MockTextMeasurement] + [MockSingleLineBreaker] 로 구동한 실 [LayoutEngineImpl]
  * 산출물만 사용합니다 (측정 double 은 도메인 인터페이스의 대역일 뿐 문서 픽스처가 아닙니다 —
  * `LayoutEngineImplAutoCreationTest.kt:41-47` 선례). 손조립 strict cover 전제 stub 을 보유한
- * 기존 promote / split / merge 시나리오 fixture 는 재사용하지 않습니다 (엔진 산출물과 형태가
+ * 기존 promote 시나리오 fixture 는 재사용하지 않습니다 (엔진 산출물과 형태가
  * 달라 false-green 재생산 — 별도 fixture 신설 없이 [LayoutEngineV2Fixtures] 만으로 충분).
  *
  * # 검증 범위
  *
  * - 경로 (a): [LayoutEngineImpl.applyTextFlowChange] — 텍스트 편집 reflow.
- * - 경로 (b): [LayoutEngineImpl.layoutDocument] — 전체 재계산 (`EditorEngineImpl.undo` /
- *   `.redo` / `.executeRollbackToSnapshot` 모두 이 호출로 위임되므로 여기서 대표 검증).
+ * - 경로 (b): [LayoutEngineImpl.layoutDocument] — 전체 재계산 (`UndoHistory.undo` /
+ *   `.redo` / `.rollbackTo` 모두 이 호출로 위임되므로 여기서 대표 검증).
  * - 경로 (c): [EditorEngineImpl.execute] 의 [EditorCommand.AddOverlay] — 비텍스트 mutation
  *   (손글씨 / 도형 / 이미지 3 종) 을 오버플로 문서의 PermanentPage 대상에 추가. EphemeralPage
  *   대상 추가는 격상(promote) 트리거 분기라 텍스트 흐름과 별개 경로이므로 본 가드 영역 외
- *   (`EditorEngineImpl.kt:41,:86` KDoc §5).
+ *   (`OverlayEditing` 클래스 KDoc 의 격상 트리거 절).
  *
  * # 본 영역 외
  *
- * - promote / split / merge 적용 후 재검증 (경로 c 의 격상 파급) — 별도 가드 영역
+ * - promote 적용 후 재검증 (경로 c 의 격상 파급) — 별도 가드 영역
  * - 렌더 정합 축 — `presentation/rendering` 의 `DefaultPageRendererTest` 계열
  */
 class AutoCreationValidatorCrossCheckTest {
@@ -99,11 +99,11 @@ class AutoCreationValidatorCrossCheckTest {
     }
 
     // ============================================================
-    // 경로 (c) — executeAddOverlay 비텍스트 mutation (Stroke / Shape / Image)
+    // 경로 (c) — AddOverlay 비텍스트 mutation (Stroke / Shape / Image)
     // ============================================================
 
     @Test
-    fun `path c — executeAddOverlay non-text mutation on overflow PermanentPage preserves DocumentValidator pass`() {
+    fun `path c — AddOverlay non-text mutation on overflow PermanentPage preserves DocumentValidator pass`() {
         val engine = newEngine()
         val (doc, pageId) = overflowDocument()
         val overflowed = engine.layoutDocument(doc)

@@ -12,7 +12,8 @@ import io.mockk.verify
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
-import com.starpiece.docunote.testImageMedia
+import com.starpiece.docunote.testMedia
+import com.starpiece.docunote.testImage
 
 /**
  * insert 탭 Image 스타일 패널 라우팅 / 표시값 derive 순수 helper 단위 테스트.
@@ -40,11 +41,11 @@ class SelectedImageStyleRouterTest : BaseTest() {
     )
 
     /** 비기본 style 의 ImageElement fixture. */
-    private fun selectedElement(): ImageElement = ImageElement(
+    private fun selectedElement(): ImageElement = testImage(
         id = ElementId.generate(),
         bounds = RectEMU(left = 0L, top = 0L, right = 1000L, bottom = 1000L),
         zOrder = 0,
-        media = testImageMedia("img-fixture"),
+        media = testMedia("img-fixture"),
         mimeType = "image/png",
         style = elementStyle
     )

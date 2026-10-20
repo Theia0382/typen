@@ -30,6 +30,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.docunote.TestBodies
 
 /**
  * [ImeInputCoordinator.composingRange] 의 종단 가드 — 조합 중인 글자의 모델 범위.
@@ -79,7 +80,8 @@ class ImeInputCoordinatorComposingRangeTest {
         }
         viewModel = EditorViewModel(
             editorEngine = EditorEngineImpl(stubLayoutEngine, DefaultUndoStack(bufferWindowMs = 0L)),
-            initialDocument = built.document
+            initialDocument = built.document,
+            initialBodies = TestBodies.store
         )
         coordinator = ImeInputCoordinator(
             dispatch = viewModel::dispatch,

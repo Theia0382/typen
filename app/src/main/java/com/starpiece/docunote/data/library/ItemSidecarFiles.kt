@@ -1,7 +1,7 @@
 package com.starpiece.docunote.data.library
 
-import android.util.Log
 import com.starpiece.docunote.data.file.FileManager
+import com.starpiece.docunote.domain.common.logging.Logger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -27,6 +27,7 @@ import java.io.File
  * @property suffix 사이드카 파일 접미사(값의 소유자는 각 저장소)
  * @property logTag 로그 태그(각 저장소의 태그)
  * @property label 로그 문구의 사이드카 이름(예: `"viewport anchor"`)
+ * @property logger 사이드카 읽기 · 삭제 실패를 남기는 로깅 포트(각 저장소가 받은 포트)
  */
 internal class ItemSidecarFiles(
     private val fileManager: FileManager,
@@ -34,6 +35,7 @@ internal class ItemSidecarFiles(
     private val suffix: String,
     private val logTag: String,
     private val label: String,
+    private val logger: Logger,
 ) {
 
     /** [itemId] 의 사이드카 파일 경로. */
@@ -55,7 +57,7 @@ internal class ItemSidecarFiles(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
-            Log.w(logTag, "Unreadable $label sidecar, treating as absent: ${file.absolutePath}", e)
+            logger.warning(logTag, "Unreadable $label sidecar, treating as absent: ${file.absolutePath}", e)
             null
         }
     }
@@ -71,7 +73,7 @@ internal class ItemSidecarFiles(
     suspend fun clear(itemId: String): Unit = withContext(Dispatchers.IO) {
         val file = file(itemId)
         if (file.exists() && !file.delete()) {
-            Log.w(logTag, "Failed to delete $label sidecar: ${file.absolutePath}")
+            logger.warning(logTag, "Failed to delete $label sidecar: ${file.absolutePath}")
         }
     }
 
@@ -85,7 +87,7 @@ internal class ItemSidecarFiles(
             .forEach { orphanId ->
                 val file = file(orphanId)
                 if (file.exists() && !file.delete()) {
-                    Log.w(logTag, "Failed to delete orphan $label sidecar: ${file.absolutePath}")
+                    logger.warning(logTag, "Failed to delete orphan $label sidecar: ${file.absolutePath}")
                 }
             }
     }

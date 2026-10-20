@@ -1,5 +1,6 @@
 package com.starpiece.docunote.data.serializer.dnote
 
+import com.starpiece.docunote.TestBodies
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentId
@@ -19,7 +20,6 @@ import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.document.model.StrokeElement
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.TextFormat
-import com.starpiece.docunote.domain.document.version.DnoteFormatVersion
 import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.layout.model.ElementTransform
@@ -33,6 +33,11 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.time.Instant
 import java.util.zip.ZipInputStream
+import com.starpiece.docunote.testStroke
+import com.starpiece.docunote.deserializeDocument
+import com.starpiece.docunote.serialize
+import com.starpiece.docunote.TestImageLodEncoder
+import com.starpiece.docunote.absolutePoints
 
 /**
  * .dnote round-trip 통합 시나리오 단위 테스트
@@ -54,9 +59,10 @@ import java.util.zip.ZipInputStream
  * | 6 | [ForwardCompatTest] | document.json `ignoreUnknownKeys` + sealed unknown strict-fail |
  * | 6 | [DocumentValidatorAutoInvocationTest] | deserialize 시 DocumentValidator 자동 호출 |
  *
- * 본 테스트는 위 *단일 component* 단위 검증을 결합한 **end-to-end ZIP 외피
- * round-trip** 시나리오를 봉인합니다 — 즉 `DnoteDocumentSerializer.serialize` →
- * ZIP byte → `DnoteDocumentSerializer.deserialize` 의 모델 동등성을 검증합니다.
+ * 본 테스트는 위 *단일 component* 단위 검증을 결합한 **wire 2.x end-to-end ZIP 외피
+ * round-trip** 시나리오를 봉인합니다 — 2.7 테스트 writer([Dnote27TestWriter]) → ZIP byte → 앱의 2.x 읽기 경로
+ * (`DnoteDocumentSerializer.open` 의 Major 2 갈래)의 모델 동등성을 검증합니다. 앱은 2.x 를 쓰지 않으므로(쓰기는 현행 형식 하나)
+ * 쓰기 쪽은 테스트 writer 이고, 검증 대상은 2.x 문서를 여는 생산 reader 다. 3.x 판 왕복은 `v3` 패키지 테스트 몫이다.
  *
  * # 검증 매트릭스
  *
@@ -67,7 +73,7 @@ import java.util.zip.ZipInputStream
  * | 3. PermanentPage 1 + overlays (Stroke + Shape + Image) + zOrder | 다형 + zOrder 순서 보존 | #1 |
  * | 4. 다중 PermanentPage (흐름 분리, ephemeral 자식 혼재) | pages 시퀀스 + 흐름 owner 보존 | #1 |
  * | 5. paragraph 1 개를 두 EphemeralPage 의 char range 로 분할 () | char-level FlowRange 4 필드 wire format 보존 | #1 |
- * | 6. manifest.formatVersion = "2.7" wire format (— v2.6 → v2.7 minor bump) | writer 가 "2.7" 출력 + reader 정상 round-trip | #1 |
+ * | 6. manifest.formatVersion = "2.7" wire format | 2.7 테스트 writer 가 "2.7" 출력 + 2.x reader 정상 round-trip | #1 |
  * | 7. RectEMU / PointEMU Long 좌표 round-trip () | v2.4 wire format Long 좌표 보존 | #1 |
  * | 5종 Identifier round-trip | 5종 value class id 모두 raw String round-trip | #1 |
  * | DocumentMetadata round-trip (Instant + displayName) | metadata 3 필드 보존 | #1, #2 |
@@ -82,16 +88,14 @@ import java.util.zip.ZipInputStream
  *
  * # 테스트 정책
  *
- * production [DnoteDocumentSerializer] 를 직접 호출 (`createForTest` 도 동일 동작) 하여
+ * 2.7 테스트 writer 와 production [DnoteDocumentSerializer] 의 읽기를 짝지어
  * 실 ZIP 외피 (mimetype + manifest + document.json + media) round-trip 을 봉인합니다.
  * 본 정책으로 wire format 단위 검증과 ZIP 외피 / SHA-256 / DocumentValidator 호출
  * 흐름의 결합부 회귀 안전망이 성립합니다.
  *
- * 본 테스트의 모든 시나리오는 미디어 (image binary) 가 비어있는 .dnote 만 다룹니다 —
- * 외부 media 바이너리 주입은 (LibraryRepository) 영역으로 분리됩니다.
- * `ImageElement` 가 등장하는 시나리오는 [DnoteV2EndToEndTest] 의 미디어
- * 누락 시 행위 (CorruptedContainerException) 검증과 분리됩니다 — 본 테스트는 image
- * 가 *없는* 시나리오만 round-trip 검증.
+ * 본 테스트의 모든 시나리오는 media 항목이 없는 .dnote 만 다룹니다 — 이미지 element 의 ZIP round-trip 은
+ * [ShapeImageElementRoundTripTest], media 항목 누락 시 거부(CorruptedContainerException)는
+ * [ImageMediaContainerGuardTest] 가 검증합니다.
  *
  * @see DnoteDocumentSerializer
  * @see Document
@@ -110,7 +114,7 @@ import java.util.zip.ZipInputStream
  */
 class DnoteV2RoundtripTest {
 
- private val serializer = DnoteDocumentSerializer()
+ private val serializer = DnoteDocumentSerializer(TestImageLodEncoder)
 
  // ============================================================
  // 시나리오 1 — 빈 Document (createEmpty)
@@ -123,8 +127,8 @@ class DnoteV2RoundtripTest {
 
  // When: serialize → ZIP byte → deserialize
  val out = ByteArrayOutputStream()
- serializer.serialize(original, out)
- val restored = serializer.deserialize(ByteArrayInputStream(out.toByteArray()))
+ Dnote27TestWriter.write(original, TestBodies.store, out)
+ val restored = serializer.deserializeDocument(ByteArrayInputStream(out.toByteArray()))
 
  // Then: pages 시퀀스 + DocumentId 보존
  assertThat(restored.id.raw).isEqualTo(original.id.raw)
@@ -204,8 +208,8 @@ class DnoteV2RoundtripTest {
 
  // When
  val out = ByteArrayOutputStream()
- serializer.serialize(original, out)
- val restored = serializer.deserialize(ByteArrayInputStream(out.toByteArray()))
+ Dnote27TestWriter.write(original, TestBodies.store, out)
+ val restored = serializer.deserializeDocument(ByteArrayInputStream(out.toByteArray()))
 
  // Then: 페이지 시퀀스 (perm + 자식 2) + 부모-자식 PageId 매칭 + 두 자식 flowRange 보존
  assertThat(restored.pages).hasSize(3)
@@ -242,7 +246,7 @@ class DnoteV2RoundtripTest {
  @Test
  fun `시나리오 3 - overlays (Stroke + Shape + Image 각 1) 가 ZIP round-trip 후 zOrder 순서 보존된다`() {
  // Given: 하나의 PermanentPage 에 3 종 overlay 혼재 + zOrder 명시
- val stroke = StrokeElement(
+ val stroke = testStroke(
  id = ElementId("elem-stroke-s3"),
  bounds = RectEMU(left = 100, top = 100, right = 1100, bottom = 1100),
  zOrder = 10,
@@ -266,10 +270,8 @@ class DnoteV2RoundtripTest {
  style = ShapeStyle.DEFAULT,
  transform = ElementTransform.IDENTITY
  )
- // ImageElement 의 referenceKey 검증을 위해 manifest.parts 에 미디어 entry 가 필요하나,
- // 가 외부 media 바이너리 주입 hook 를 제공하기 전이므로, 본 시나리오에서는
- // ImageElement 가 *없는* 형태로 검증 (ImageElement round-trip 자체는 의
- // PolymorphicPageElementSerializationTest 가 Json 만으로 봉인 — 중복 회피).
+ // 본 시나리오는 ImageElement 가 *없는* 형태로 검증한다 (ImageElement round-trip 은
+ // ShapeImageElementRoundTripTest · PolymorphicPageElementSerializationTest 가 봉인 — 중복 회피).
  // 시나리오 3 의 핵심은 *다형 List + 구 실효 순서 보존*(zOrder 값은 로드 시 겹침 층 값으로
  // 재배정) 이며 image 는 다음 시나리오에서 제외.
  val perm = PermanentPage(
@@ -289,8 +291,8 @@ class DnoteV2RoundtripTest {
 
  // When
  val out = ByteArrayOutputStream()
- serializer.serialize(original, out)
- val restored = serializer.deserialize(ByteArrayInputStream(out.toByteArray()))
+ Dnote27TestWriter.write(original, TestBodies.store, out)
+ val restored = serializer.deserializeDocument(ByteArrayInputStream(out.toByteArray()))
 
  // Then: 다형 overlays 가 type 보존 + zOrder 정렬 보존
  val restoredPage = restored.pages.first() as PermanentPage
@@ -305,8 +307,8 @@ class DnoteV2RoundtripTest {
  assertThat(restoredStroke.penType).isEqualTo(PenType.PRESSURE_PEN)
  assertThat(restoredStroke.color).isEqualTo(0xFF112233.toInt())
  assertThat(restoredStroke.baseWidth).isEqualTo(2.5f)
- assertThat(restoredStroke.points).hasSize(3)
- assertThat(restoredStroke.points[1].pressure).isEqualTo(0.7f)
+ assertThat(restoredStroke.absolutePoints).hasSize(3)
+ assertThat(restoredStroke.absolutePoints[1].pressure).isEqualTo(0.7f)
 
  val restoredShape = restoredPage.overlays[1] as ShapeElement
  assertThat(restoredShape.id).isEqualTo(ElementId("elem-shape-s3"))
@@ -383,8 +385,8 @@ class DnoteV2RoundtripTest {
 
  // When
  val out = ByteArrayOutputStream()
- serializer.serialize(original, out)
- val restored = serializer.deserialize(ByteArrayInputStream(out.toByteArray()))
+ Dnote27TestWriter.write(original, TestBodies.store, out)
+ val restored = serializer.deserializeDocument(ByteArrayInputStream(out.toByteArray()))
 
  // Then: 4-page 시퀀스 + 흐름 owner 분리 보존
  assertThat(restored.pages).hasSize(4)
@@ -470,8 +472,8 @@ class DnoteV2RoundtripTest {
 
  // When
  val out = ByteArrayOutputStream()
- serializer.serialize(original, out)
- val restored = serializer.deserialize(ByteArrayInputStream(out.toByteArray()))
+ Dnote27TestWriter.write(original, TestBodies.store, out)
+ val restored = serializer.deserializeDocument(ByteArrayInputStream(out.toByteArray()))
 
  // Then: 5종 식별자 모두 raw 동등
  assertThat(restored.id).isEqualTo(docId)
@@ -505,8 +507,8 @@ class DnoteV2RoundtripTest {
 
  // When
  val out = ByteArrayOutputStream()
- serializer.serialize(original, out)
- val restored = serializer.deserialize(ByteArrayInputStream(out.toByteArray()))
+ Dnote27TestWriter.write(original, TestBodies.store, out)
+ val restored = serializer.deserializeDocument(ByteArrayInputStream(out.toByteArray()))
 
  // Then: metadata 3 필드 보존 (Instant 정밀도 포함)
  assertThat(restored.metadata).isNotNull()
@@ -525,8 +527,8 @@ class DnoteV2RoundtripTest {
 
  // When
  val out = ByteArrayOutputStream()
- serializer.serialize(original, out)
- val restored = serializer.deserialize(ByteArrayInputStream(out.toByteArray()))
+ Dnote27TestWriter.write(original, TestBodies.store, out)
+ val restored = serializer.deserializeDocument(ByteArrayInputStream(out.toByteArray()))
 
  // Then: metadata 가 null 그대로 (encodeDefaults=true + 모든 metadata 필드 nullable 자동 처리)
  // 단, kotlinx.serialization 의 encodeDefaults 정책상 null 디폴트가 명시 인코딩될 수 있어
@@ -603,8 +605,8 @@ class DnoteV2RoundtripTest {
 
  // When: serialize → ZIP byte → deserialize (DocumentValidator.validate 자동 호출 — 신규 invariant 통과)
  val out = ByteArrayOutputStream()
- serializer.serialize(original, out)
- val restored = serializer.deserialize(ByteArrayInputStream(out.toByteArray()))
+ Dnote27TestWriter.write(original, TestBodies.store, out)
+ val restored = serializer.deserializeDocument(ByteArrayInputStream(out.toByteArray()))
 
  // Then: 4 필드 wire format 보존 + 사전적 비교 invariant 통과
  assertThat(restored.pages).hasSize(3)
@@ -628,18 +630,17 @@ class DnoteV2RoundtripTest {
 
  // ============================================================
  // 시나리오 6 — manifest.formatVersion = "2.7" wire format 검증
- // (— DnoteFormatVersion CURRENT 2.6 → 2.7 minor bump 봉인,
- // PageSettings.orientation 필드 제거·실효 치수 저장의 wire format 차원 격상)
+ // (2.7 테스트 writer 의 manifest 와 2.x reader 의 2.7 처리)
  // ============================================================
 
  @Test
  fun `시나리오 6 - writer 가 manifest_formatVersion = 2_7 출력하고 reader 가 2_7 정상 처리`() {
- // Given: createEmpty Document (v2.6 → v2.7 minor bump 후 writer 의 기본 동작 검증)
+ // Given: createEmpty Document
  val original = Document.createEmpty()
 
- // When: serialize → manifest.formatVersion 추출 (writer 가 CURRENT="2.7" 주입)
+ // When: serialize → manifest.formatVersion 추출 (2.7 테스트 writer 는 "2.7" 을 쓴다)
  val out = ByteArrayOutputStream()
- serializer.serialize(original, out)
+ Dnote27TestWriter.write(original, TestBodies.store, out)
  val zipBytes = out.toByteArray()
 
  // manifest.json entry 만 추출하여 raw JSON 검증 (writer 의 wire format 봉인)
@@ -661,11 +662,8 @@ class DnoteV2RoundtripTest {
  assertThat(manifestJson).isNotNull()
  assertThat(manifestJson!!).contains("\"formatVersion\":\"2.7\"")
 
- // CURRENT 회귀 가드 — DnoteFormatVersion.CURRENT 가 2.7 임을 봉인
- assertThat(DnoteFormatVersion.CURRENT).isEqualTo(DnoteFormatVersion(2, 7))
-
  // reader 가 동일 file 정상 round-trip (Loose Major 정책 — 같은 major)
- val restored = serializer.deserialize(ByteArrayInputStream(zipBytes))
+ val restored = serializer.deserializeDocument(ByteArrayInputStream(zipBytes))
  assertThat(restored.pages).hasSize(1)
  assertThat(restored.pages.first()).isInstanceOf(PermanentPage::class.java)
  }
@@ -729,8 +727,8 @@ class DnoteV2RoundtripTest {
 
  // When: serialize → ZIP byte → deserialize
  val out = ByteArrayOutputStream()
- serializer.serialize(original, out)
- val restored = serializer.deserialize(ByteArrayInputStream(out.toByteArray()))
+ Dnote27TestWriter.write(original, TestBodies.store, out)
+ val restored = serializer.deserializeDocument(ByteArrayInputStream(out.toByteArray()))
 
  // Then: Long 좌표가 모두 raw 동등 round-trip
  val restoredPage = restored.pages.first() as PermanentPage
@@ -774,9 +772,7 @@ class DnoteV2RoundtripTest {
  * - kotlinx-serialization JSON 안 Long 직렬 표현 정합 (수치 literal 그대로) 보장
  * - overflow 안 안전성 — JSON encode/decode 양방향에서 wider Long 영역 보존
  *
- * **(PageElementTranslatedYTest) 와 분리**: 은 in-memory translatedY
- * 산술 안 Long 자연 영역 검증. 본 testcase 는 .dnote ZIP 외피 round-trip 안 Long boundary
- * 영역 wire format 보존 검증.
+ * 본 testcase 는 .dnote ZIP 외피 round-trip 안 Long boundary 영역 wire format 보존 검증.
  */
  @Test
  fun `시나리오 8 - StrokePoint Long boundary 좌표가 ZIP round-trip 후 보존된다`() {
@@ -786,7 +782,7 @@ class DnoteV2RoundtripTest {
  val boundaryX2: Long = Long.MAX_VALUE / 4 + 1_000_000L
  val boundaryY2: Long = Long.MAX_VALUE / 4 - 2_000_000L
 
- val stroke = StrokeElement(
+ val stroke = testStroke(
  id = ElementId("elem-stroke-s8"),
  // bounds Long 영역 — RectEMU 도 Long 정합 (163 )
  bounds = RectEMU(
@@ -821,18 +817,18 @@ class DnoteV2RoundtripTest {
 
  // When: serialize → ZIP byte → deserialize
  val out = ByteArrayOutputStream()
- serializer.serialize(original, out)
- val restored = serializer.deserialize(ByteArrayInputStream(out.toByteArray()))
+ Dnote27TestWriter.write(original, TestBodies.store, out)
+ val restored = serializer.deserializeDocument(ByteArrayInputStream(out.toByteArray()))
 
  // Then: Long boundary 좌표 모두 raw 동등 round-trip (Int narrow truncation 회피 검증)
  val restoredPage = restored.pages.first() as PermanentPage
  val restoredStroke = restoredPage.overlays.first() as StrokeElement
- assertThat(restoredStroke.points).hasSize(2)
+ assertThat(restoredStroke.absolutePoints).hasSize(2)
  // 본질적 회귀 검증 — Long.MAX_VALUE / 4 영역 안 raw 동등 (Int 격상 후 영역 회귀 발생 시 fail)
- assertThat(restoredStroke.points[0].x).isEqualTo(boundaryX1)
- assertThat(restoredStroke.points[0].y).isEqualTo(boundaryY1)
- assertThat(restoredStroke.points[1].x).isEqualTo(boundaryX2)
- assertThat(restoredStroke.points[1].y).isEqualTo(boundaryY2)
+ assertThat(restoredStroke.absolutePoints[0].x).isEqualTo(boundaryX1)
+ assertThat(restoredStroke.absolutePoints[0].y).isEqualTo(boundaryY1)
+ assertThat(restoredStroke.absolutePoints[1].x).isEqualTo(boundaryX2)
+ assertThat(restoredStroke.absolutePoints[1].y).isEqualTo(boundaryY2)
  // bounds Long 영역 동반 검증
  assertThat(restoredStroke.bounds.left).isEqualTo(boundaryX1 - 100L)
  assertThat(restoredStroke.bounds.right).isEqualTo(boundaryX2 + 100L)
@@ -859,7 +855,7 @@ class DnoteV2RoundtripTest {
  * - 일반적인 Int 영역 좌표 (`x: 100, y: 200` 등 Int.MAX_VALUE 이내) 가 Long 격상 후에도
  * 동일 wire format 으로 정상 round-trip 됨 — 즉 wire format 회귀 0.
  * - 본질적 회귀 검증 path: kotlinx-serialization 의 deserialization 안 expected type
- * Long 안 Int literal 자동 widening 정합 (Planning §2.3.4 R1 완화 path).
+ * Long 안 Int literal 자동 widening 정합.
  */
  @Test
  fun `시나리오 9 - pre-164 Int 영역 좌표 dnote 가 Long decode 시 정상 round-trip 된다`() {
@@ -871,7 +867,7 @@ class DnoteV2RoundtripTest {
  val intRangeX2: Long = 1_000L
  val intRangeY2: Long = 2_000L
 
- val stroke = StrokeElement(
+ val stroke = testStroke(
  id = ElementId("elem-stroke-s9"),
  bounds = RectEMU(left = 100, top = 200, right = 1_000, bottom = 2_000),
  zOrder = 0,
@@ -900,7 +896,7 @@ class DnoteV2RoundtripTest {
 
  // When: serialize → ZIP byte → deserialize
  val out = ByteArrayOutputStream()
- serializer.serialize(original, out)
+ Dnote27TestWriter.write(original, TestBodies.store, out)
  val zipBytes = out.toByteArray()
 
  // manifest.json formatVersion 검증 — writer 는 CURRENT 를 주입한다 (본 시나리오의 좌표
@@ -919,7 +915,7 @@ class DnoteV2RoundtripTest {
  found
  }
  assertThat(manifestJson).isNotNull()
- // v2.7 wire format — CURRENT 가 2.7 이므로 writer 의 기본 동작은 "2.7" 출력
+ // v2.7 wire format — 2.7 테스트 writer 는 "2.7" 을 출력
  assertThat(manifestJson!!).contains("\"formatVersion\":\"2.7\"")
 
  // document.json 안 StrokePoint x/y 가 Int 영역 number literal 로 인코딩됨 (kotlinx-serialization
@@ -944,14 +940,14 @@ class DnoteV2RoundtripTest {
  assertThat(documentJson).contains("\"y\":200")
 
  // Then: Long decode 안 정상 round-trip 보장 (kotlinx-serialization Int↔Long JSON 호환)
- val restored = serializer.deserialize(ByteArrayInputStream(zipBytes))
+ val restored = serializer.deserializeDocument(ByteArrayInputStream(zipBytes))
  val restoredPage = restored.pages.first() as PermanentPage
  val restoredStroke = restoredPage.overlays.first() as StrokeElement
- assertThat(restoredStroke.points).hasSize(2)
- assertThat(restoredStroke.points[0].x).isEqualTo(intRangeX1)
- assertThat(restoredStroke.points[0].y).isEqualTo(intRangeY1)
- assertThat(restoredStroke.points[1].x).isEqualTo(intRangeX2)
- assertThat(restoredStroke.points[1].y).isEqualTo(intRangeY2)
+ assertThat(restoredStroke.absolutePoints).hasSize(2)
+ assertThat(restoredStroke.absolutePoints[0].x).isEqualTo(intRangeX1)
+ assertThat(restoredStroke.absolutePoints[0].y).isEqualTo(intRangeY1)
+ assertThat(restoredStroke.absolutePoints[1].x).isEqualTo(intRangeX2)
+ assertThat(restoredStroke.absolutePoints[1].y).isEqualTo(intRangeY2)
  }
 
  // ============================================================

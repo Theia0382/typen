@@ -4,6 +4,12 @@ import java.util.ArrayDeque
 import java.util.Deque
 
 /**
+ * Undo 항목 수 상한 — [DefaultUndoStack.push] · [DefaultUndoStack.commitGroup] 이 만드는 항목을 센다. 넘치면 가장
+ * 오래된 항목을 버린다(ADR-0218).
+ */
+const val UNDO_MAX_DEPTH: Int = 100
+
+/**
  * [UndoStack] 의 표준 구현 — 두 개의 LIFO [Deque] (undoStack / redoStack) + composing group
  * 상태 + time-based debounce buffering.
  *
@@ -24,6 +30,7 @@ import java.util.Deque
  * - [commitGroup] : group 종료. 보존된 첫 snapshot 을 undoStack 에 push하며 barrier-after 를
  *   함께 확정 (빈 group 도 동일 — entry 만 만들지 않을 뿐 barrier 는 확정).
  * - [cancelGroup] : group 취소. 보존된 첫 snapshot 반환 (호출자가 RollbackToSnapshot 사용).
+ * - [commitGroup] · [cancelGroup] 은 활성 group 의 소유자([UndoGroupOwner])와 같을 때만 닫는다.
  * - group 활성 중에는 debounce buffering 이 무시됩니다 (group 이 debounce 보다 우선).
  *
  * # Debounce buffering
@@ -42,6 +49,11 @@ import java.util.Deque
  * 인스턴스 동일성이 보존되므로, 연속 mutation 으로 N 개의 snapshot 이 stack 에 쌓여도 실제
  * 메모리 증가량은 변경된 부분 트리만큼만 발생합니다.
  *
+ * Undo 항목 수는 [maxDepth] 를 넘지 않습니다 — 넘치면 가장 오래된 스냅샷을 버리고, 그 스냅샷만 쥐던 element ·
+ * 원본은 도달 불가가 되어 해제됩니다. 상한은 새 항목을 만드는 두 곳([push] · [commitGroup])에서 검사합니다.
+ * [undo] · [redo] 는 한쪽에서 한 항목을 꺼낸 만큼 다른 쪽에 한 항목(현재 상태)을 넣어 Undo · Redo 합을 바꾸지
+ * 않고, 그 두 곳 뒤에는 Redo 가 비어 있으므로 Undo · Redo 합도 상한을 넘지 않습니다.
+ *
  * # Domain Layer 순수성
  *
  * 본 클래스는 `java.util.ArrayDeque` 만 사용 — JVM 표준 라이브러리 의존, `android.*` /
@@ -58,14 +70,21 @@ import java.util.Deque
  *   ([CursorPolicy.insertBufferWindowMs] 주입 권장).
  * @param timeProvider 현재 시각 (epoch ms) 제공 함수. 테스트에서 시간을 제어하기 위해
  *   생성자 주입합니다.
+ * @param maxDepth Undo 항목 수 상한 (1 이상). default [UNDO_MAX_DEPTH].
+ * @throws IllegalArgumentException [maxDepth] 가 1 미만인 경우.
  *
  * @see UndoStack
  * @see DocumentSnapshot
  */
 class DefaultUndoStack(
     private val bufferWindowMs: Long = 800L,
-    private val timeProvider: () -> Long = { System.currentTimeMillis() }
+    private val timeProvider: () -> Long = { System.currentTimeMillis() },
+    private val maxDepth: Int = UNDO_MAX_DEPTH
 ) : UndoStack {
+
+    init {
+        require(maxDepth >= 1) { "maxDepth must be >= 1 (got $maxDepth)" }
+    }
 
     private val undoDeque: Deque<DocumentSnapshot> = ArrayDeque()
     private val redoDeque: Deque<DocumentSnapshot> = ArrayDeque()
@@ -80,8 +99,8 @@ class DefaultUndoStack(
      */
     private var groupStartSnapshot: DocumentSnapshot? = null
 
-    private var _isGroupActive: Boolean = false
-    override val isGroupActive: Boolean get() = _isGroupActive
+    private var groupOwner: UndoGroupOwner? = null
+    override val activeGroupOwner: UndoGroupOwner? get() = groupOwner
 
     // =========================================================================
     // Debounce buffering 상태
@@ -112,7 +131,7 @@ class DefaultUndoStack(
     // =========================================================================
 
     override fun push(snapshot: DocumentSnapshot, bufferable: Boolean, chainable: Boolean) {
-        if (_isGroupActive) {
+        if (groupOwner != null) {
             // group 활성: 첫 push 의 snapshot 만 group 복원 지점으로 보존.
             if (groupStartSnapshot == null) {
                 groupStartSnapshot = snapshot
@@ -137,7 +156,7 @@ class DefaultUndoStack(
         }
 
         // 일반 push.
-        undoDeque.push(snapshot)
+        pushUndoEntry(snapshot)
         redoDeque.clear()
         lastPushTimeMs = now
         lastPushChainable = chainable
@@ -148,14 +167,14 @@ class DefaultUndoStack(
     // =========================================================================
 
     override fun undo(currentSnapshot: DocumentSnapshot): DocumentSnapshot? {
-        if (_isGroupActive) commitGroup()
+        groupOwner?.let(::commitGroup)
         val snapshot = undoDeque.pollFirst() ?: return null
         redoDeque.push(currentSnapshot)
         return snapshot
     }
 
     override fun redo(currentSnapshot: DocumentSnapshot): DocumentSnapshot? {
-        if (_isGroupActive) commitGroup()
+        groupOwner?.let(::commitGroup)
         val snapshot = redoDeque.pollFirst() ?: return null
         undoDeque.push(currentSnapshot)
         return snapshot
@@ -166,7 +185,7 @@ class DefaultUndoStack(
     // =========================================================================
 
     override fun clear() {
-        _isGroupActive = false
+        groupOwner = null
         groupStartSnapshot = null
         lastPushTimeMs = 0L
         lastPushChainable = false
@@ -178,35 +197,45 @@ class DefaultUndoStack(
     // Composing group API
     // =========================================================================
 
-    override fun beginGroup() {
-        // 이미 활성이면 기존 group 을 암묵 commit 후 새 group 시작.
-        if (_isGroupActive) {
-            commitGroup()
-        }
-        _isGroupActive = true
+    override fun beginGroup(owner: UndoGroupOwner) {
+        // 이미 활성이면(소유자 무관) 기존 group 을 암묵 commit 후 새 group 시작.
+        groupOwner?.let(::commitGroup)
+        groupOwner = owner
         groupStartSnapshot = null
     }
 
-    override fun commitGroup() {
-        if (!_isGroupActive) return
+    override fun commitGroup(owner: UndoGroupOwner) {
+        if (groupOwner != owner) return
         val startSnapshot = groupStartSnapshot
         if (startSnapshot != null) {
-            undoDeque.push(startSnapshot)
+            pushUndoEntry(startSnapshot)
         }
         // barrier-after 확정 — group entry 뒤의 첫 push 가 이 entry 로 흡수되지 않는다.
         // 부기 소유자를 이 한 곳으로 닫아 group 경계를 새어 나가는 chainable 상태(예: 선택
         // 대체 뒤 열린 group)를 여기서 끊는다.
         lastPushChainable = false
         lastPushTimeMs = timeProvider()
-        _isGroupActive = false
+        groupOwner = null
         groupStartSnapshot = null
     }
 
-    override fun cancelGroup(): DocumentSnapshot? {
-        if (!_isGroupActive) return null
+    override fun cancelGroup(owner: UndoGroupOwner): DocumentSnapshot? {
+        if (groupOwner != owner) return null
         val snapshot = groupStartSnapshot
-        _isGroupActive = false
+        groupOwner = null
         groupStartSnapshot = null
         return snapshot
+    }
+
+    // =========================================================================
+    // 상한
+    // =========================================================================
+
+    /** 새 Undo 항목을 넣고, 항목 수가 [maxDepth] 를 넘으면 가장 오래된 항목(덱 꼬리)부터 버린다. */
+    private fun pushUndoEntry(snapshot: DocumentSnapshot) {
+        undoDeque.push(snapshot)
+        while (undoDeque.size > maxDepth) {
+            undoDeque.removeLast()
+        }
     }
 }

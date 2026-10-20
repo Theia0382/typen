@@ -22,6 +22,9 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.security.MessageDigest
 import java.util.zip.ZipInputStream
+import com.starpiece.docunote.deserializeDocument
+import com.starpiece.docunote.serialize
+import com.starpiece.docunote.TestImageLodEncoder
 
 /**
  * .dnote end-to-end 통합 테스트
@@ -64,7 +67,7 @@ import java.util.zip.ZipInputStream
  */
 class DnoteV2EndToEndTest {
 
- private val serializer = DnoteDocumentSerializer()
+ private val serializer = DnoteDocumentSerializer(TestImageLodEncoder)
  private val parserJson: Json = DnoteDocumentSerializer.createDefaultJson()
 
  // ============================================================
@@ -147,7 +150,7 @@ class DnoteV2EndToEndTest {
  val out = ByteArrayOutputStream()
  serializer.serialize(original, out)
  val zipBytes = out.toByteArray()
- val restored = serializer.deserialize(ByteArrayInputStream(zipBytes))
+ val restored = serializer.deserializeDocument(ByteArrayInputStream(zipBytes))
 
  // Then: pages / paragraphs / runs / id / metadata 모두 보존
  assertThat(restored.id).isEqualTo(original.id)
@@ -252,9 +255,9 @@ class DnoteV2EndToEndTest {
 
  // When: serialize → load → serialize → load → serialize
  val firstZip = ByteArrayOutputStream().also { serializer.serialize(original, it) }.toByteArray()
- val firstLoaded = serializer.deserialize(ByteArrayInputStream(firstZip))
+ val firstLoaded = serializer.deserializeDocument(ByteArrayInputStream(firstZip))
  val secondZip = ByteArrayOutputStream().also { serializer.serialize(firstLoaded, it) }.toByteArray()
- val secondLoaded = serializer.deserialize(ByteArrayInputStream(secondZip))
+ val secondLoaded = serializer.deserializeDocument(ByteArrayInputStream(secondZip))
  val thirdZip = ByteArrayOutputStream().also { serializer.serialize(secondLoaded, it) }.toByteArray()
 
  // Then: 3 cycle 후에도 document.json 의 SHA-256 일치 (데이터 손실 0)

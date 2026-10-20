@@ -27,6 +27,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.docunote.TestBodies
 
 /**
  * [HandwritingViewModel] 손글씨 생성(creation) owner SSoT 단위 가드 — 획 시작이 각인한 owner 가 확정 dispatch 의 대상이다.
@@ -44,6 +45,9 @@ import org.junit.Test
  * 전이(update / clear) 도 본 test 가 다룬다. 각인 seam(EditorInputLayer)과 draw 본체
  * seam([com.starpiece.docunote.presentation.compose.screens.layers.drawEraserCursorContent])
  * 사이의 상태 보유 계층이라, 이 전이가 봉인되지 않으면 두 끝만 검증되고 가운데가 비게 된다.
+ *
+ * 점 누적도 본 test 가 다룬다 — [HandwritingViewModel.continueLiveStroke] 가 점마다 목록 전체를 복사하지 않고
+ * (점 100,000 개 규모 · 시간 제한), 이미 내보낸 상태의 점 목록이 뒤의 덧붙임에 바뀌지 않는다.
  *
  * # 비검증 영역
  *
@@ -71,6 +75,9 @@ class HandwritingViewModelLiveStrokeTest : BaseTest() {
         editorViewModel = mockk(relaxed = true)
         documentFlow = MutableStateFlow(emptyDocument())
         every { editorViewModel.document } returns documentFlow.asStateFlow()
+        // 획 원본은 테스트 공용 저장소에서 찾고 고정한다.
+        every { editorViewModel.bodies } returns TestBodies.store
+        every { editorViewModel.bodyPinning } returns TestBodies.store
 
         handwritingViewModel = HandwritingViewModel(editorViewModel)
     }
@@ -323,6 +330,48 @@ class HandwritingViewModelLiveStrokeTest : BaseTest() {
 
         assertNull(handwritingViewModel.eraserCursor.value)
         assertEquals(0L, handwritingViewModel.eraserReleases.value)
+    }
+
+    // ========================================
+    // 점 누적 비용 · 내보낸 목록 불변
+    // ========================================
+
+    /**
+     * 점을 더할 때마다 목록 전체를 복사하면 점 100,000 개 획은 원소 복사 약 5 × 10⁹ 번이라 제한 시간을 넘는다.
+     * 덧붙이기 전용 누적이면 복사는 용량을 늘릴 때뿐이다.
+     */
+    @Test(timeout = 3_000)
+    fun `점 100,000 개 누적이 목록 전체 복사 없이 끝난다`() {
+        handwritingViewModel.startLiveStroke(pageId, strokePoint(0L, 0L))
+        for (i in 1L until 100_000L) {
+            handwritingViewModel.continueLiveStroke(strokePoint(i, i * 2))
+        }
+
+        val points = handwritingViewModel.liveStroke.value!!.points
+        assertEquals(100_000, points.size)
+        assertEquals(0L, points.first().x)
+        assertEquals(0L, points.first().y)
+        assertEquals(99_999L, points.last().x)
+        assertEquals(199_998L, points.last().y)
+    }
+
+    /** 이미 내보낸 상태의 점 목록은 그 뒤 점을 더해도 바뀌지 않는다. */
+    @Test
+    fun `내보낸 점 목록은 뒤에 점을 더해도 바뀌지 않는다`() {
+        val p0 = strokePoint(0L, 0L)
+        val p1 = strokePoint(10L, 10L)
+        val p2 = strokePoint(20L, 20L)
+        handwritingViewModel.startLiveStroke(pageId, p0)
+        handwritingViewModel.continueLiveStroke(p1)
+        handwritingViewModel.continueLiveStroke(p2)
+        val published = handwritingViewModel.liveStroke.value!!.points
+
+        handwritingViewModel.continueLiveStroke(strokePoint(30L, 30L))
+        handwritingViewModel.continueLiveStroke(strokePoint(40L, 40L))
+
+        assertEquals(3, published.size)
+        assertEquals(listOf(p0, p1, p2), published)
+        assertEquals(5, handwritingViewModel.liveStroke.value!!.points.size)
     }
 
     // ========================================

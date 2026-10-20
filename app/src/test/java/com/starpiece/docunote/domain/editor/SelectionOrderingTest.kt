@@ -10,8 +10,8 @@ import org.junit.Test
  * 단위 테스트 — [orderSelectionByDocumentPosition] / [orderSelectionByDocumentPositionOrNull]
  * (`SelectionOrdering.kt`).
  *
- * `EditorEngineImpl.querySelectionBounds` 안에 있던 본문이 top-level 함수로 승격된 대상 —
- * 동작 자체는 변경 없음(`EditorEngineImplCursorTest.kt` 의 기존 가드가 그 회귀를 봉인).
+ * 선택 조각 추출 · 화면의 선택 기하 질의가 함께 쓰는 top-level 정렬 함수 — 정순 · 역순 선택이
+ * 같은 (start, end) 로 정렬되는지를 이 클래스가 직접 고정한다.
  * null 전파 변형은 미해상 끝점에서 `null`, 양 끝점 해상 시 비-null 변형과 동일 결과를 낸다.
  */
 class SelectionOrderingTest {

@@ -1,17 +1,14 @@
 package com.starpiece.docunote.domain.editor.fixtures
 
 import com.starpiece.docunote.domain.document.model.Document
-import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.editor.DocumentSnapshot
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.EditorEngine
 import com.starpiece.docunote.domain.editor.EditorResult
 import com.starpiece.docunote.domain.editor.Selection
+import com.starpiece.docunote.domain.editor.UndoGroupOwner
 import com.starpiece.docunote.domain.layout.LayoutEngine
-import com.starpiece.docunote.domain.layout.model.CaretPosition
-import com.starpiece.docunote.domain.layout.model.PointEMU
-import com.starpiece.docunote.domain.layout.model.SelectionFragment
 
 /**
  * 실 [EditorEngine] 구현체를 감싸는 delegating counting decorator — 모든 호출을 실 impl 로
@@ -37,52 +34,23 @@ class CountingUndoGroupEditorEngine(private val delegate: EditorEngine) : Editor
         command: EditorCommand
     ): EditorResult = delegate.execute(document, cursor, selection, command)
 
-    override fun undo(
-        currentDocument: Document,
-        currentCursor: Cursor,
-        currentSelection: Selection
-    ): EditorResult = delegate.undo(currentDocument, currentCursor, currentSelection)
-
-    override fun redo(
-        currentDocument: Document,
-        currentCursor: Cursor,
-        currentSelection: Selection
-    ): EditorResult = delegate.redo(currentDocument, currentCursor, currentSelection)
-
-    override fun queryCaretScreenPosition(document: Document, cursor: Cursor): CaretPosition? =
-        delegate.queryCaretScreenPosition(document, cursor)
-
-    override fun querySelectionBounds(
-        document: Document,
-        selection: Selection
-    ): List<SelectionFragment> = delegate.querySelectionBounds(document, selection)
-
-    override fun extractSelectedText(document: Document, selection: Selection): String =
-        delegate.extractSelectedText(document, selection)
-
-    override fun resolveCursorAtPoint(
-        document: Document,
-        pageId: PageId,
-        pointPageLocal: PointEMU
-    ): Cursor? = delegate.resolveCursorAtPoint(document, pageId, pointPageLocal)
-
-    override fun resolveDisplayPageId(document: Document, cursor: Cursor, selection: Selection): PageId? =
-        delegate.resolveDisplayPageId(document, cursor, selection)
+    override fun extractSelectedFragment(document: Document, selection: Selection): com.starpiece.docunote.domain.editor.fragment.FlowFragment? =
+        delegate.extractSelectedFragment(document, selection)
 
     override fun rebindLayoutEngine(layoutEngine: LayoutEngine) =
         delegate.rebindLayoutEngine(layoutEngine)
 
-    override fun beginUndoGroup() {
+    override fun beginUndoGroup(owner: UndoGroupOwner) {
         beginCount++
-        delegate.beginUndoGroup()
+        delegate.beginUndoGroup(owner)
     }
 
-    override fun commitUndoGroup() {
+    override fun commitUndoGroup(owner: UndoGroupOwner) {
         commitCount++
-        delegate.commitUndoGroup()
+        delegate.commitUndoGroup(owner)
     }
 
-    override fun cancelUndoGroup(): DocumentSnapshot? = delegate.cancelUndoGroup()
+    override fun cancelUndoGroup(owner: UndoGroupOwner): DocumentSnapshot? = delegate.cancelUndoGroup(owner)
 
     override val isUndoGroupActive: Boolean get() = delegate.isUndoGroupActive
 

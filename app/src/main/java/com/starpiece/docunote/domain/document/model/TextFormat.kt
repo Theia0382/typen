@@ -1,6 +1,7 @@
 package com.starpiece.docunote.domain.document.model
 
 import com.starpiece.docunote.domain.model.FontSizePresets
+import com.starpiece.docunote.domain.model.LineSpacingPresets
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -102,7 +103,7 @@ data class ParagraphFormat(
     val leftIndent: Long = 0L, // EMU 단위
     val rightIndent: Long = 0L, // EMU 단위
     val firstLineIndent: Long = 0L, // EMU 단위 (음수 가능: 내어쓰기)
-    val lineSpacing: Float = 1.0f, // 배수 (1.0 = 단일 간격)
+    val lineSpacing: Float = LineSpacingPresets.DEFAULT, // 배수 (1.0 = 단일 간격)
     val spaceBefore: Long = 0L, // EMU 단위
     val spaceAfter: Long = 0L // EMU 단위
 )
@@ -133,8 +134,8 @@ enum class TextAlignment {
     RIGHT,
 
     /**
-     * 양쪽 정렬
-     * 현재 LEFT와 동일하게 동작하며 향후 구현됩니다.
+     * 양쪽 정렬 — 문단의 마지막 줄을 뺀 각 줄의 남는 폭을 글자(분배 단위) 사이에 똑같이 나눠
+     * 줄 양끝을 본문 좌우 끝에 맞춘다. 마지막 줄은 왼쪽 정렬과 같다.
      */
     @SerialName("JUSTIFY")
     JUSTIFY

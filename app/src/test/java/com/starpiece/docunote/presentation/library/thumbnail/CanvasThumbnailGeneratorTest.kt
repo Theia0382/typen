@@ -1,8 +1,11 @@
 package com.starpiece.docunote.presentation.library.thumbnail
 
+import com.starpiece.docunote.presentation.rendering.fixtures.RecordingFormulaRenderer
+import com.starpiece.docunote.TestFormulaFonts
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
@@ -11,12 +14,16 @@ import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.TestBodies
+import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentId
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.ImageElement
 import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.document.model.PageMargins
 import com.starpiece.docunote.domain.document.model.PageSettings
+import com.starpiece.docunote.domain.document.model.PageSize
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.ParagraphFormat
 import com.starpiece.docunote.domain.document.model.ParagraphId
@@ -31,16 +38,22 @@ import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.image.model.ImageCrop
 import com.starpiece.docunote.domain.image.model.ImageStyle
-import com.starpiece.docunote.domain.document.model.PageMargins
-import com.starpiece.docunote.domain.document.model.PageSize
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
+import com.starpiece.docunote.generate
 import com.starpiece.docunote.presentation.layout.FontResolver
+import com.starpiece.docunote.presentation.rendering.assembly.RenderStack
+import com.starpiece.docunote.presentation.rendering.assembly.RenderStackAssembler
+import com.starpiece.docunote.testImage
+import com.starpiece.docunote.testMedia
+import com.starpiece.docunote.testStroke
 import io.mockk.every
 import io.mockk.mockk
+import java.io.ByteArrayOutputStream
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -50,9 +63,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.ByteArrayOutputStream
-import java.io.File
-import com.starpiece.docunote.testImageMedia
 
 /**
  * [CanvasThumbnailGenerator] 단위 테스트
@@ -132,7 +142,7 @@ import com.starpiece.docunote.testImageMedia
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class CanvasThumbnailGeneratorTest : BaseTest() {
 
-    private lateinit var stackFactory: ThumbnailRenderingStackFactory
+    private lateinit var stackAssembler: RenderStackAssembler
     private lateinit var generator: CanvasThumbnailGenerator
     private lateinit var fitGenerator: CanvasThumbnailGenerator
     private lateinit var tempDir: File
@@ -143,18 +153,16 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
         // Robolectric 환경에서 실제 FontResolver 사용
         // (isIncludeAndroidResources = true 로 main assets 공유)
         val fontResolver = FontResolver(context.assets)
-        stackFactory = ThumbnailRenderingStackFactory(
-            fontResolver = fontResolver,
-        )
+        stackAssembler = RenderStackAssembler(fontResolver = fontResolver, logger = NoOpLogger, formulaFonts = TestFormulaFonts, formulaRenderer = RecordingFormulaRenderer())
         generator = CanvasThumbnailGenerator(
-            stackFactory = stackFactory,
+            renderStackAssembler = stackAssembler,
             width = 100,    // 테스트 속도 위해 작은 사이즈
             height = 140,
             webpQuality = 85,
             dispatcher = Dispatchers.Unconfined,
         )
         // 계열 β (CTG-FIT/CTG-EQ) 는 실 결선 구동 치수 400×560 고정(§2.14 4항) — 부록 A 리터럴 전제.
-        fitGenerator = CanvasThumbnailGenerator(stackFactory = stackFactory, dispatcher = Dispatchers.Unconfined)
+        fitGenerator = CanvasThumbnailGenerator(renderStackAssembler = stackAssembler, dispatcher = Dispatchers.Unconfined)
         tempDir = File(context.cacheDir, "test-thumbnails").apply { mkdirs() }
     }
 
@@ -208,25 +216,25 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
     /** TG-6: 잘못된 width → IllegalArgumentException */
     @Test(expected = IllegalArgumentException::class)
     fun TG6_zeroWidthThrows() {
-        CanvasThumbnailGenerator(stackFactory, width = 0)
+        CanvasThumbnailGenerator(stackAssembler, width = 0)
     }
 
     /** TG-6: 잘못된 height → IllegalArgumentException */
     @Test(expected = IllegalArgumentException::class)
     fun TG6_negativeHeightThrows() {
-        CanvasThumbnailGenerator(stackFactory, height = -1)
+        CanvasThumbnailGenerator(stackAssembler, height = -1)
     }
 
     /** TG-6: 잘못된 webpQuality (>100) → IllegalArgumentException */
     @Test(expected = IllegalArgumentException::class)
     fun TG6_excessiveQualityThrows() {
-        CanvasThumbnailGenerator(stackFactory, webpQuality = 101)
+        CanvasThumbnailGenerator(stackAssembler, webpQuality = 101)
     }
 
     /** TG-6: 잘못된 webpQuality (<0) → IllegalArgumentException */
     @Test(expected = IllegalArgumentException::class)
     fun TG6_negativeQualityThrows() {
-        CanvasThumbnailGenerator(stackFactory, webpQuality = -1)
+        CanvasThumbnailGenerator(stackAssembler, webpQuality = -1)
     }
 
     /**
@@ -281,13 +289,13 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
     private val pageBoundsClip = RectF(0f, 0f, 595.2756f, 841.8898f)
 
     /**
-     * CTG-DPI-1: 배경 흰 용지 `drawRect` 기록 [1] 과 2블록 clip 을 72dpi page-local 리터럴로
+     * CTG-DPI-1: 배경 흰 용지 `drawRect` 기록 [0] 과 2블록 clip 을 72dpi page-local 리터럴로
      * 봉인한다 — `clipRect` 는 [0] 텍스트 블록 다음 [1] element 블록 순으로 정확히 2회
      * 기록되며, 두 블록 모두 page bounds 로 clip extent 가 같다(D17=A) — extent 만으로는
      * 2블록 구조가 관측되지 않으므로 `hasSize(2)` 가 유일 판별자다.
      *
-     * 배경 `drawRect` 3회(그림자[0] / 흰 용지[1] / 테두리[2]) 중 [1] 의 4성분이 A4 세로
-     * 595.2756×841.8898px 리터럴과 일치함을 함께 봉인해, page-local px 좌표계(72dpi) 자체가
+     * 배경 `drawRect` 는 흰 용지 1회다(페이지 그림자 · 테두리는 화면 전용이라 렌더 파이프라인이 그리지
+     * 않는다). 그 4성분이 A4 세로 595.2756×841.8898px 리터럴과 일치함을 함께 봉인해, page-local px 좌표계(72dpi) 자체가
      * 흔들리면 clip 리터럴과 배경 리터럴이 동시에 깨지도록 한다.
      *
      * # pre-fix RED
@@ -298,7 +306,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
     @Test
     fun CTG_DPI_1_backgroundAndClipRect_match72dpiPageLocalLiterals() {
         val document = Document.createEmpty() // A4 Portrait + 40mm margin (PageSettings.DEFAULT)
-        val stack = stackFactory.create(document)
+        val stack = stackAssembler.assembleIsolated(document)
 
         val backgroundRects = mutableListOf<RectF>()
         val clipRects = mutableListOf<RectF>()
@@ -314,12 +322,11 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
         }
 
         // 구동 치수는 실 결선 400×560 로 고정한다 (§2.14 4항) — 100×140 은 인코딩 스모크 전용.
-        fitGenerator.renderToCanvas(canvas, stack.document, stack)
+        fitGenerator.renderToCanvas(canvas, stack.document, stack, bodies = TestBodies.store)
 
-        // 배경 drawRect 는 그림자[0] / 흰 용지[1] / 테두리[2] 순 3회 — 기록 [1] 대조
-        // (§2.14 배경 drawRect 호출 식별 규칙 — 첫 호출[0]은 SHADOW_OFFSET_PX 만큼 offset 되어 있다).
-        assertThat(backgroundRects).hasSize(3)
-        val whitePaper = backgroundRects[1]
+        // 배경 drawRect 는 흰 용지 1회 — 그림자 · 테두리(화면 전용)는 썸네일에 그려지지 않는다.
+        assertThat(backgroundRects).hasSize(1)
+        val whitePaper = backgroundRects[0]
         assertThat(whitePaper.left).isWithin(0.01f).of(0f)
         assertThat(whitePaper.top).isWithin(0.01f).of(0f)
         assertThat(whitePaper.right).isWithin(0.01f).of(595.2756f)
@@ -363,7 +370,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
             format = ParagraphFormat(),
             runs = listOf(Run(id = RunId.generate(), text = "Docunote", format = TextFormat()))
         )
-        val stroke = StrokeElement(
+        val stroke = testStroke(
             id = ElementId("stroke-ctg-mod-1"),
             bounds = RectEMU(left = 203_200, top = 203_200, right = 406_400, bottom = 406_400),
             zOrder = 0,
@@ -388,11 +395,11 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
             ),
             style = ShapeStyle.DEFAULT
         )
-        val image = ImageElement(
+        val image = testImage(
             id = ElementId("image-ctg-mod-1"),
             bounds = RectEMU(left = 812_800, top = 812_800, right = 1_016_000, bottom = 1_016_000),
             zOrder = 2,
-            media = testImageMedia(imageReferenceKey, imageBytes),
+            media = testMedia(imageReferenceKey, imageBytes),
             mimeType = "image/png"
         )
         val page = PermanentPage(
@@ -427,7 +434,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
     fun CTG_MOD_1_fourModalities_dispatchWithinExpectedClips() {
         val referenceKey = "media/img-ctg-mod-1.png"
         val document = fourModalityDocument(referenceKey, realPngBytes(width = 40, height = 40))
-        val stack = stackFactory.create(document)
+        val stack = stackAssembler.assembleIsolated(document)
 
         val textCalls = mutableListOf<RectF>() // (x, x, y, y) 형태로 point 를 RectF 에 재사용
         val pathBoundsList = mutableListOf<RectF>()
@@ -451,8 +458,8 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
             bitmapDstRects += RectF(thirdArg<RectF>())
         }
 
-        val generatorUnderTest = CanvasThumbnailGenerator(stackFactory = stackFactory, dispatcher = Dispatchers.Unconfined)
-        generatorUnderTest.renderToCanvas(canvas, stack.document, stack)
+        val generatorUnderTest = CanvasThumbnailGenerator(renderStackAssembler = stackAssembler, dispatcher = Dispatchers.Unconfined)
+        generatorUnderTest.renderToCanvas(canvas, stack.document, stack, bodies = TestBodies.store)
 
         fun assertWithinClip(rect: RectF, label: String, clip: RectF) {
             // label 을 실패 메시지에 실어 어느 modality 가 clip 을 벗어났는지 구분한다.
@@ -505,32 +512,36 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
     }
 
     /**
-     * CTG-CROP-1: crop 적용 이미지 — `drawBitmap` 의 src Rect(crop 사상) + dst 좌표를
-     * 독립 리터럴과 대조한다.
+     * CTG-CROP-1: crop 적용 이미지 — committed crop 그리기(crop rect clip → source 배치 행렬 → 부분 비트맵)를 그 그리기가
+     * 받은 `clipRect` · `concat` · `drawBitmap` 값으로 독립 리터럴과 대조한다.
      *
      * # 리터럴 출처 (수기 산출 — production 산식 재유도 아님)
      *
-     * fixture PNG 는 본 테스트가 직접 만든 200×100 픽셀 고정 치수([realPngBytes]). crop
-     * 분율 (0.25, 0.25, 0.75, 0.75) 을 그 고정 치수에 곱하면 `src = Rect(50, 25, 150, 75)`
-     * — 반올림이 개입하지 않는 정수 값이라 fixture 선택만으로 리터럴이 고정된다.
-     * dst EMU 는 12,700 의 배수로 선택해 72dpi 환산 시 정수 px 리터럴이 되도록 했다.
+     * fixture PNG 는 본 테스트가 직접 만든 200×100 픽셀 고정 치수([realPngBytes]). bounds(= crop rect) EMU 는 12,700 의
+     * 배수라 72 dpi 환산 시 정수 px (200, 200)~(300, 350)이다.
      *
-     * # pre-fix RED
+     * - **clip** = crop rect px `(200, 200, 300, 350)`.
+     * - **행렬**(비트맵 픽셀 → element 로컬 px): crop (0.25, 0.25, 0.75, 0.75) 이므로 crop rect 폭 100 px 가 source 폭의 0.5,
+     *   높이 150 px 가 source 높이의 0.5 — source 는 200 × 300 px, 원점 (200 − 0.25·200, 200 − 0.25·300) = (150, 125). 비트맵
+     *   픽셀 (50, 25) = 분율 (0.25, 0.25) → (200, 200), (150, 75) = 분율 (0.75, 0.75) → (300, 350).
+     * - **src** = crop 분율 × 비트맵 치수 `Rect(50, 25, 150, 75)`, **dst** = 행렬이 crop rect 로 보내므로 비트맵 픽셀 좌표 그대로
+     *   `RectF(50, 25, 150, 75)`.
      *
-     * dst 는 DPI 민감(재구성 이전 160dpi 에서 약 2.22배 큰 px 로 기록되어 리터럴과 불일치).
-     * src 는 crop 분율 × 픽셀 치수로만 정해져 DPI 와 무관하므로 pre-fix 에도 일치한다
-     * (Planning worklog §2.14 CTG-CROP-1 의 "RED — dst 가 160dpi 좌표" 서술과 정합).
+     * # DPI 이빨
+     *
+     * 썸네일은 72 dpi 매체다. 160 dpi 로 그렸다면 clip 이 (444.4, 444.4, 666.7, 777.8) 이고 행렬도 같은 배율로 커져 clip ·
+     * 행렬 리터럴이 어긋난다. src · dst 는 비트맵 픽셀 좌표라 DPI 와 무관하다.
      */
     @Test
-    fun CTG_CROP_1_croppedImage_srcAndDstMatchLiterals() {
+    fun CTG_CROP_1_croppedImage_clipMatrixSrcAndDstMatchLiterals() {
         val referenceKey = "media/img-ctg-crop-1.png"
 
-        val imageElement = ImageElement(
+        val imageElement = testImage(
             id = ElementId("image-ctg-crop-1"),
             // 12,700 의 배수 EMU — 72dpi 환산 시 정수 px (200,200)~(300,350).
             bounds = RectEMU(left = 2_540_000, top = 2_540_000, right = 3_810_000, bottom = 4_445_000),
             zOrder = 0,
-            media = testImageMedia(referenceKey, realPngBytes(width = 200, height = 100)),
+            media = testMedia(referenceKey, realPngBytes(width = 200, height = 100)),
             mimeType = "image/png",
             style = ImageStyle(crop = ImageCrop(left = 0.25f, top = 0.25f, right = 0.75f, bottom = 0.75f))
         )
@@ -541,22 +552,55 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
             flow = TextFlow(paragraphs = emptyList())
         )
         val document = Document(id = DocumentId.generate(), pages = listOf(page), metadata = null)
-        val stack = stackFactory.create(document)
+        val stack = stackAssembler.assembleIsolated(document)
 
+        // drawBitmap 직전에 마지막으로 건 clip · 행렬을 그 그리기에 묶어 기록한다(페이지 · fit 의 다른 clip 과 섞이지 않게).
+        // mock Canvas 의 `any<Matrix>()` 매처는 네이티브 포인터 없는 Matrix 를 만들어 이 클래스의 NATIVE 그래픽 모드에서 JVM
+        // 을 죽이므로, 실제 Canvas 를 상속해 호출을 기록한다.
+        val clips = mutableListOf<RectF?>()
+        val matrices = mutableListOf<Matrix?>()
         val srcRects = mutableListOf<Rect?>()
         val dstRects = mutableListOf<RectF>()
-        val canvas = mockk<Canvas>(relaxed = true)
-        every {
-            canvas.drawBitmap(any<Bitmap>(), any(), any<RectF>(), any<Paint>())
-        } answers {
-            srcRects += secondArg<Rect?>()?.let { Rect(it) }
-            dstRects += RectF(thirdArg<RectF>())
+        val canvas = object : Canvas(Bitmap.createBitmap(600, 900, Bitmap.Config.ARGB_8888)) {
+            var lastClip: RectF? = null
+            var lastMatrix: Matrix? = null
+
+            override fun clipRect(rect: RectF): Boolean {
+                lastClip = RectF(rect)
+                return super.clipRect(rect)
+            }
+
+            override fun concat(matrix: Matrix?) {
+                lastMatrix = matrix?.let { Matrix(it) }
+                super.concat(matrix)
+            }
+
+            override fun drawBitmap(bitmap: Bitmap, src: Rect?, dst: RectF, paint: Paint?) {
+                clips += lastClip
+                matrices += lastMatrix
+                srcRects += src?.let { Rect(it) }
+                dstRects += RectF(dst)
+                super.drawBitmap(bitmap, src, dst, paint)
+            }
         }
 
-        val generatorUnderTest = CanvasThumbnailGenerator(stackFactory = stackFactory, dispatcher = Dispatchers.Unconfined)
-        generatorUnderTest.renderToCanvas(canvas, stack.document, stack)
+        val generatorUnderTest = CanvasThumbnailGenerator(renderStackAssembler = stackAssembler, dispatcher = Dispatchers.Unconfined)
+        generatorUnderTest.renderToCanvas(canvas, stack.document, stack, bodies = TestBodies.store)
 
-        assertThat(srcRects).hasSize(1)
+        assertThat(clips).hasSize(1)
+        val clip = clips[0]!!
+        assertThat(clip.left).isWithin(0.01f).of(200f)
+        assertThat(clip.top).isWithin(0.01f).of(200f)
+        assertThat(clip.right).isWithin(0.01f).of(300f)
+        assertThat(clip.bottom).isWithin(0.01f).of(350f)
+
+        val mapped = floatArrayOf(50f, 25f, 150f, 75f)
+        matrices[0]!!.mapPoints(mapped)
+        assertThat(mapped[0]).isWithin(0.01f).of(200f)
+        assertThat(mapped[1]).isWithin(0.01f).of(200f)
+        assertThat(mapped[2]).isWithin(0.01f).of(300f)
+        assertThat(mapped[3]).isWithin(0.01f).of(350f)
+
         val src = srcRects[0]
         assertThat(src).isNotNull()
         assertThat(src!!.left).isEqualTo(50)
@@ -564,12 +608,11 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
         assertThat(src.right).isEqualTo(150)
         assertThat(src.bottom).isEqualTo(75)
 
-        assertThat(dstRects).hasSize(1)
         val dst = dstRects[0]
-        assertThat(dst.left).isWithin(0.01f).of(200f)
-        assertThat(dst.top).isWithin(0.01f).of(200f)
-        assertThat(dst.right).isWithin(0.01f).of(300f)
-        assertThat(dst.bottom).isWithin(0.01f).of(350f)
+        assertThat(dst.left).isWithin(0.01f).of(50f)
+        assertThat(dst.top).isWithin(0.01f).of(25f)
+        assertThat(dst.right).isWithin(0.01f).of(150f)
+        assertThat(dst.bottom).isWithin(0.01f).of(75f)
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -628,7 +671,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
      * origin.y)` 를 한 번 더 호출한다(썸네일은 원점이 `PointPx.ORIGIN` 이라 항등).
      * 표면-정합 변환은 그 이전, 즉 **첫 `translate`/`scale` 호출**이므로 이후 호출은 무시한다.
      */
-    private fun recordTransform(document: Document, stack: ThumbnailRenderingStack): RecordedTransform {
+    private fun recordTransform(document: Document, stack: RenderStack): RecordedTransform {
         val callSequence = mutableListOf<String>()
         val scaleCalls = mutableListOf<Pair<Float, Float>>()
         val translateCalls = mutableListOf<Pair<Float, Float>>()
@@ -641,7 +684,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
             callSequence += "translate"
             translateCalls += firstArg<Float>() to secondArg<Float>()
         }
-        fitGenerator.renderToCanvas(canvas, stack.document, stack)
+        fitGenerator.renderToCanvas(canvas, stack.document, stack, bodies = TestBodies.store)
         return RecordedTransform(
             scaleX = scaleCalls.firstOrNull()?.first,
             scaleY = scaleCalls.firstOrNull()?.second,
@@ -664,7 +707,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
     @Test
     fun CTG_ORDER_1_surfaceTransformIsTranslateThenScaleExactlyOnce() {
         val document = Document.createEmpty()
-        val stack = stackFactory.create(document)
+        val stack = stackAssembler.assembleIsolated(document)
 
         val recorded = recordTransform(document, stack)
 
@@ -700,7 +743,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
                 margins = PageMargins.DEFAULT_40MM
             )
         )
-        val stack = stackFactory.create(document)
+        val stack = stackAssembler.assembleIsolated(document)
 
         val recorded = recordTransform(document, stack)
 
@@ -725,7 +768,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
     @Test
     fun CTG_FIT_1_a4Portrait_scaleAndTranslateMatchLiterals() {
         val document = Document.createEmpty() // A4 Portrait + 40mm margin
-        val stack = stackFactory.create(document)
+        val stack = stackAssembler.assembleIsolated(document)
 
         val recorded = recordTransform(document, stack)
 
@@ -753,7 +796,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
         val document = minimalDocument(
             PageSettings(pageSize = PageSize.A5, margins = PageMargins.DEFAULT_40MM)
         )
-        val stack = stackFactory.create(document)
+        val stack = stackAssembler.assembleIsolated(document)
 
         val recorded = recordTransform(document, stack)
 
@@ -790,7 +833,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
         val document = minimalDocument(
             PageSettings(pageSize = PageSize(widthEmu = 10_692_000L, heightEmu = 7_560_000L), margins = PageMargins.DEFAULT_40MM)
         )
-        val stack = stackFactory.create(document)
+        val stack = stackAssembler.assembleIsolated(document)
 
         val backgroundRects = mutableListOf<RectF>()
         val clipRects = mutableListOf<RectF>()
@@ -822,7 +865,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
             }
         }
 
-        fitGenerator.renderToCanvas(canvas, stack.document, stack)
+        fitGenerator.renderToCanvas(canvas, stack.document, stack, bodies = TestBodies.store)
 
         assertThat(scaleX).isNotNull()
         assertThat(scaleY).isNotNull()
@@ -833,8 +876,8 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
         assertThat(dx!!).isWithin(0.01f).of(0f)
         assertThat(dy!!).isWithin(0.01f).of(138.5859f)
 
-        assertThat(backgroundRects).hasSize(3)
-        val whitePaper = backgroundRects[1]
+        assertThat(backgroundRects).hasSize(1)
+        val whitePaper = backgroundRects[0]
         assertThat(whitePaper.left).isWithin(0.01f).of(0f)
         assertThat(whitePaper.top).isWithin(0.01f).of(0f)
         assertThat(whitePaper.right).isWithin(0.01f).of(841.8898f)
@@ -871,7 +914,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
         val document = minimalDocument(
             PageSettings(pageSize = PageSize(widthEmu = 7_200_000L, heightEmu = 7_200_000L), margins = PageMargins.DEFAULT_40MM)
         )
-        val stack = stackFactory.create(document)
+        val stack = stackAssembler.assembleIsolated(document)
 
         val backgroundRects = mutableListOf<RectF>()
         var scaleX: Float? = null
@@ -897,7 +940,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
             }
         }
 
-        fitGenerator.renderToCanvas(canvas, stack.document, stack)
+        fitGenerator.renderToCanvas(canvas, stack.document, stack, bodies = TestBodies.store)
 
         assertThat(scaleX).isNotNull()
         assertThat(scaleY).isNotNull()
@@ -908,8 +951,8 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
         assertThat(dx!!).isWithin(0.01f).of(0f)
         assertThat(dy!!).isWithin(0.01f).of(80.0f)
 
-        assertThat(backgroundRects).hasSize(3)
-        val whitePaper = backgroundRects[1]
+        assertThat(backgroundRects).hasSize(1)
+        val whitePaper = backgroundRects[0]
         assertThat(whitePaper.left).isWithin(0.01f).of(0f)
         assertThat(whitePaper.top).isWithin(0.01f).of(0f)
         assertThat(whitePaper.right).isWithin(0.01f).of(566.9291f)
@@ -920,7 +963,8 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
      * CTG-EQ: P1 등식 가드 — **기록된 `scale` 인자**(production 산출) × 독립 리터럴 페이지
      * 높이 `841.8898f` == 비트맵 높이 독립 리터럴 `560.0f` (±0.01). 리터럴×리터럴 항등식이
      * 아니라 좌변이 실제로 recording-canvas 가 관측한 production 값이라는 점이 핵심이다.
-     * 72f DPI 파생 증명 자체는 TRSF-DPI-1 소유 — 본 가드는 세로 binding 등식만 확인한다.
+     * 썸네일 래스터 dpi 72 자체는 CTG-DPI-1 의 72dpi page-local 리터럴이 봉인한다 — 본 가드는 세로 binding
+     * 등식만 확인한다.
      *
      * # pre-fix RED
      *
@@ -929,7 +973,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
     @Test
     fun CTG_EQ_recordedScale_timesLiteralPageHeight_matchesBitmapHeightLiteral() {
         val document = Document.createEmpty() // A4 Portrait — 세로 binding 케이스
-        val stack = stackFactory.create(document)
+        val stack = stackAssembler.assembleIsolated(document)
 
         val recorded = recordTransform(document, stack)
 
@@ -959,7 +1003,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
      * # 두 표본의 역할
      *
      * - **element 표본**: 채움 사각형 중심 → [Color.RED] 순색. "흰색이 아님" 이 아니라 채움
-     *   색과의 동등성을 요구해, 테두리·그림자 등 다른 비-흰색 산출에 걸리는 통과를 배제한다.
+     *   색과의 동등성을 요구해, 다른 비-흰색 산출에 걸리는 통과를 배제한다.
      * - **대조 표본**: 같은 페이지의 빈 contentArea 지점(page-local `(150, 300)px`) → 흰 용지.
      *   전면 도색류 회귀(clip 소멸로 페이지 전체가 채워지는 구현)를 배제한다.
      *
@@ -988,7 +1032,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
             flow = TextFlow(paragraphs = emptyList())
         )
         val document = Document(id = DocumentId.generate(), pages = listOf(page), metadata = null)
-        val stack = stackFactory.create(document)
+        val stack = stackAssembler.assembleIsolated(document)
 
         val bitmap = Bitmap.createBitmap(400, 560, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
@@ -1001,7 +1045,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
         val blankSurfaceX = (150f * 0.665170f + 2.0202f).toInt()
         val blankSurfaceY = (300f * 0.665170f).toInt()
 
-        fitGenerator.renderToCanvas(canvas, stack.document, stack)
+        fitGenerator.renderToCanvas(canvas, stack.document, stack, bodies = TestBodies.store)
 
         val samplePixel = bitmap.getPixel(sampleSurfaceX, sampleSurfaceY)
         val blankPixel = bitmap.getPixel(blankSurfaceX, blankSurfaceY)
@@ -1012,23 +1056,23 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
     }
 
     /**
-     * G5 (저장 뒤 썸네일): 이미지 바이트가 문서 값에만 있는 문서를 썸네일 스택으로 렌더하면 그 이미지가 실제 픽셀로
-     * 그려진다 — 대체 표시가 아니다.
+     * G5 (저장 뒤 썸네일): 이미지 원본이 문서와 한 쌍인 원본 조회에 있는 문서를 썸네일 스택으로 렌더하면 그 이미지가
+     * 실제 픽셀로 그려진다 — 대체 표시가 아니다.
      *
-     * 저장 직후의 썸네일 생성은 편집 화면을 떠난 뒤 앱 수명 스코프에서 그 문서 값으로 렌더한다. 바이트를 문서 밖
-     * 저장소에서 찾던 구조에서는 그 저장소를 비운 뒤의 렌더가 이미지 자리를 대체 표시로 그렸다(빈칸 썸네일). 이
-     * 가드는 썸네일 스택이 렌더하는 문서의 이미지 element 에서 바이트를 읽는다는 것을 픽셀로 본다.
+     * 저장 직후의 썸네일 생성은 편집 화면을 떠난 뒤 앱 수명 스코프에서 그 문서 값과 원본 조회로 렌더한다. 이 가드는
+     * 썸네일 렌더가 넘겨받은 원본 조회(`bodies`)에서 이미지 원본 바이트를 찾아 그린다는 것을 픽셀로 본다(LOD 는
+     * `Undecodable` 이라 원본이 아니면 빨강이 나오지 않는다).
      *
      * fixture: CTG-VIS-1 과 같은 여백 사각형 자리(page-local EMU 300_000~1_200_000)에 40×40 빨강 단색 PNG 이미지.
      * 표본 좌표는 CTG-VIS-1 의 표면 환산 리터럴을 그대로 쓴다.
      */
     @Test
-    fun CTG_G5_imageBytesOnlyInDocument_renderAsRealPixels() {
-        val image = ImageElement(
+    fun CTG_G5_imageBytesInPairedBodies_renderAsRealPixels() {
+        val image = testImage(
             id = ElementId("image-ctg-g5"),
             bounds = RectEMU(left = 300_000, top = 300_000, right = 1_200_000, bottom = 1_200_000),
             zOrder = 0,
-            media = testImageMedia("media/img-ctg-g5.png", realPngBytes(width = 40, height = 40, color = Color.RED)),
+            media = testMedia("media/img-ctg-g5.png", realPngBytes(width = 40, height = 40, color = Color.RED)),
             mimeType = "image/png"
         )
         val page = PermanentPage(
@@ -1038,7 +1082,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
             flow = TextFlow(paragraphs = emptyList())
         )
         val document = Document(id = DocumentId.generate(), pages = listOf(page), metadata = null)
-        val stack = stackFactory.create(document)
+        val stack = stackAssembler.assembleIsolated(document)
 
         val bitmap = Bitmap.createBitmap(400, 560, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
@@ -1048,7 +1092,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
         val blankSurfaceX = (150f * 0.665170f + 2.0202f).toInt()
         val blankSurfaceY = (300f * 0.665170f).toInt()
 
-        fitGenerator.renderToCanvas(canvas, stack.document, stack)
+        fitGenerator.renderToCanvas(canvas, stack.document, stack, bodies = TestBodies.store)
 
         val samplePixel = bitmap.getPixel(sampleSurfaceX, sampleSurfaceY)
         val blankPixel = bitmap.getPixel(blankSurfaceX, blankSurfaceY)
@@ -1056,7 +1100,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
 
         // 대조 표본을 먼저 단언한다 — 이미지 표본이 실패하는 실행에서도 대조 표본의 통과가 함께 기록된다.
         assertWithMessage("이미지 밖 대조 표본").that(blankPixel).isEqualTo(Color.WHITE)
-        assertWithMessage("문서 값의 이미지 바이트가 그려진 표본").that(samplePixel).isEqualTo(Color.RED)
+        assertWithMessage("원본 조회의 이미지 바이트가 그려진 표본").that(samplePixel).isEqualTo(Color.RED)
     }
 
     /**
@@ -1064,19 +1108,17 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
      * 보이지 않는다 (AC1 — page 경계 **상한** 방향의 픽셀 증거, CTG-VIS-1 의 대칭 케이스).
      *
      * fixture: page-local `(-78.74, 472.44)`~`(511.81, 669.29)`px 채움 RECTANGLE — page
-     * **좌측** 경계(`x = 0`)를 넘어 page 밖(음수 page-local x)까지 뻗어 있다. 우측 경계
-     * 밖(`x > 595.2756`)은 [BackgroundRendererImpl] 의 그림자(`(4,4)` ~
-     * `(pageWidth+4, pageHeight+4)`, `SHADOW_OFFSET_PX = 4f`)가 무clip 으로 먼저 깔려
-     * 있어(P2/R11) 표본이 항상 회색이 되므로, 그림자가 닿지 않는 좌측(`x < 4`)을 택했다.
+     * **좌측** 경계(`x = 0`)를 넘어 page 밖(음수 page-local x)까지 뻗어 있다.
      *
      * # 표본 좌표 산출 (독립 리터럴 — production 산식 미호출)
      *
-     * page 원점을 막 벗어난 page-local `x = -3f`(< 0, element 범위 안이자 그림자 범위
-     * `x ≥ 4` 밖) 를 CTG-FIT-1 표면 리터럴(`scale = 0.665170f`, `translate = (2.0202f,
+     * page 원점을 막 벗어난 page-local `x = -3f`(< 0, element 범위 안) 를 CTG-FIT-1 표면 리터럴(`scale = 0.665170f`, `translate = (2.0202f,
      * 0f)`)로 환산하면 표면 `x ≈ 0px` — 400px 폭 안에 남는 극히 좁은 contain-fit **좌측
      * 여백 밴드**(약 2.02px, [CanvasThumbnailGenerator.renderToCanvas] 의
      * `computeContainPlacement` 산출) 안이다. `y = 550f` 는 element 세로 범위 안에서
      * 임의로 고른 값이다.
+     *
+     * 표면은 투명으로 시작하고 페이지 영역만 흰 용지가 칠하므로, 잘린 초과분 자리의 여백 밴드 표본은 투명이다.
      *
      * # 검출력 (본 가드는 216 수정 이후 추가된 보강 가드라 pre-fix RED 대상이 아니다)
      *
@@ -1104,22 +1146,101 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
             flow = TextFlow(paragraphs = emptyList())
         )
         val document = Document(id = DocumentId.generate(), pages = listOf(page), metadata = null)
-        val stack = stackFactory.create(document)
+        val stack = stackAssembler.assembleIsolated(document)
 
         val bitmap = Bitmap.createBitmap(400, 560, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         // page 좌측 경계(x=0)를 막 벗어난 page-local 표본 → CTG-FIT-1 표면 리터럴로 환산한
-        // 표면 px 는 여전히 400px 폭 안(contain-fit 좌측 여백 밴드, 그림자 미도달 구간)이다.
+        // 표면 px 는 여전히 400px 폭 안(contain-fit 좌측 여백 밴드)이다.
         val marginBandPageLocalX = -3f
         val marginBandPageLocalY = 550f
         val bandSurfaceX = (marginBandPageLocalX * 0.665170f + 2.0202f).toInt()
         val bandSurfaceY = (marginBandPageLocalY * 0.665170f).toInt()
 
-        fitGenerator.renderToCanvas(canvas, stack.document, stack)
+        fitGenerator.renderToCanvas(canvas, stack.document, stack, bodies = TestBodies.store)
 
         val bandPixel = bitmap.getPixel(bandSurfaceX, bandSurfaceY)
         bitmap.recycle()
 
-        assertWithMessage("page 경계 밖 contain-fit 여백 밴드 표본").that(bandPixel).isEqualTo(Color.WHITE)
+        assertWithMessage("page 경계 밖 contain-fit 여백 밴드 표본").that(bandPixel).isEqualTo(Color.TRANSPARENT)
+    }
+
+    /**
+     * CTG-SURF-1: 썸네일 표면은 페이지 밖이 투명이고 페이지 영역만 흰 용지다 — 페이지를 표면과 구분하는 그림자 ·
+     * 테두리가 없으므로, Library 카드의 바탕이 페이지 모양을 드러낸다.
+     *
+     * 가로 A4(10,692,000 × 7,560,000 EMU = 72 dpi 841.8898 × 595.2756 px)를 400 × 560 표면에 contain-fit 하면
+     * CTG-FIT-3 리터럴대로 scale 0.475122 · translate (0, 138.5859) — 페이지는 표면 행 138.59 ~ 421.41 이다.
+     * - 위 여백 표본 (200, 20) · 아래 여백 표본 (200, 540): 투명 `0x00000000`
+     * - 페이지 안 표본 (200, 280): 흰 용지 `0xFFFFFFFF`
+     */
+    @Test
+    fun CTG_SURF_1_wideA4_marginsTransparentAndPageWhite() {
+        val document = Document(
+            id = DocumentId.generate(),
+            pages = listOf(
+                PermanentPage(
+                    id = PageId.generate(),
+                    pageSettings = PageSettings(
+                        pageSize = PageSize(widthEmu = 10_692_000L, heightEmu = 7_560_000L),
+                        margins = PageMargins.DEFAULT_40MM
+                    ),
+                    overlays = emptyList(),
+                    flow = TextFlow(paragraphs = emptyList())
+                )
+            ),
+            metadata = null
+        )
+        val stack = stackAssembler.assembleIsolated(document)
+        val bitmap = Bitmap.createBitmap(400, 560, Bitmap.Config.ARGB_8888)
+
+        fitGenerator.renderToCanvas(Canvas(bitmap), stack.document, stack, bodies = TestBodies.store)
+
+        val top = bitmap.getPixel(200, 20)
+        val bottom = bitmap.getPixel(200, 540)
+        val page = bitmap.getPixel(200, 280)
+        bitmap.recycle()
+        assertWithMessage("페이지 안 (200,280)").that(page).isEqualTo(0xFFFFFFFF.toInt())
+        assertWithMessage("위 여백 (200,20)").that(top).isEqualTo(0x00000000)
+        assertWithMessage("아래 여백 (200,540)").that(bottom).isEqualTo(0x00000000)
+    }
+
+    /**
+     * CTG-SURF-2: 투명 여백은 WEBP 손실 부호화 뒤에도 투명이다 — 생성 파일을 다시 디코드해 CTG-SURF-1 의 표본을 읽는다.
+     *
+     * 손실 부호화라 페이지 안 색은 정확히 흰색이 아닐 수 있어 불투명(알파 `0xFF`)과 RGB 각 채널 `0xF0` 이상으로
+     * 본다. 여백은 알파 0 이어야 한다 — 알파가 버려지면 카드 바탕이 페이지 모양을 드러내지 못한다.
+     */
+    @Test
+    fun CTG_SURF_2_encodedThumbnail_keepsTransparentMargins() = runTest {
+        val document = Document(
+            id = DocumentId.generate(),
+            pages = listOf(
+                PermanentPage(
+                    id = PageId.generate(),
+                    pageSettings = PageSettings(
+                        pageSize = PageSize(widthEmu = 10_692_000L, heightEmu = 7_560_000L),
+                        margins = PageMargins.DEFAULT_40MM
+                    ),
+                    overlays = emptyList(),
+                    flow = TextFlow(paragraphs = emptyList())
+                )
+            ),
+            metadata = null
+        )
+        val outputFile = File(tempDir, "wide-surface.webp")
+
+        assertThat(fitGenerator.generate(document, TestBodies.store, outputFile)).isTrue()
+
+        val decoded = android.graphics.BitmapFactory.decodeFile(outputFile.absolutePath)
+        assertWithMessage("생성 파일이 디코드돼야 한다").that(decoded).isNotNull()
+        val top = decoded.getPixel(200, 20)
+        val page = decoded.getPixel(200, 280)
+        decoded.recycle()
+        assertWithMessage("페이지 안 (200,280) 알파").that(Color.alpha(page)).isEqualTo(0xFF)
+        assertWithMessage("페이지 안 (200,280) 빨강").that(Color.red(page)).isAtLeast(0xF0)
+        assertWithMessage("페이지 안 (200,280) 초록").that(Color.green(page)).isAtLeast(0xF0)
+        assertWithMessage("페이지 안 (200,280) 파랑").that(Color.blue(page)).isAtLeast(0xF0)
+        assertWithMessage("위 여백 (200,20) 알파").that(Color.alpha(top)).isEqualTo(0)
     }
 }

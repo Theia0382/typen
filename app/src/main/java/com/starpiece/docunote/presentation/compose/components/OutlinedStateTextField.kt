@@ -52,14 +52,14 @@ private val OutlinedStateTextFieldLabelTopPadding = 8.sp
  * 명령이 오면 버퍼에 남은 이전 텍스트가 다시 올라와 편집이 사라진다. 상태 기반 필드는 붙여넣기 ·
  * IME · 하드웨어 키 · 되돌리기가 모두 한 상태를 편집하고 IME 연결이 그 상태를 직접 읽고 쓰므로 그
  * 경로가 구조적으로 없다. 앱의 편집 가능한 한 줄 텍스트 입력 칸(LAYOUT 탭 mm 필드 · 이름 바꾸기
- * 칸 · 색상 코드 칸)은 이 결선을 쓴다 — 편집이 없는 드롭다운 앵커와, 칸이 아니라 문서 편집의 IME
+ * 칸 · 색상 코드 칸 · HOME 탭 줄 간격 칸)은 이 결선을 쓴다 — 편집이 없는 드롭다운 앵커와, 칸이 아니라 문서 편집의 IME
  * 통로인 보이지 않는 필드는 대상이 아니다.
  *
  * **외형** — Material 3 1.3 에는 [TextFieldState] 를 받는 외곽선 필드가 없어 결선을 재현한다:
  * 공유 [MutableInteractionSource] 하나를 [BasicTextField] · [OutlinedTextFieldDefaults.DecorationBox]
  * · focus 색 판정이 함께 쓰고, 글꼴은 [LocalTextStyle] 에 텍스트 색(오류 · focus · 기본 순, 이 칸은
  * 늘 활성이라 비활성 색 분기가 없다)을 병합하며, 커서 색은 오류 여부로 고르고, 선택 색을 제공한다.
- * 라벨 위 여백은 [OutlinedStateTextFieldLabelTopPadding] 으로 Material 3 외곽선 필드와 같은 자리를
+ * 라벨이 있으면 라벨 위 여백은 [OutlinedStateTextFieldLabelTopPadding] 으로 Material 3 외곽선 필드와 같은 자리를
  * 비운다. 의미 속성은 칸 하나로 병합해(라벨 글자로 칸을 찾을 수 있다) 오류 상태면 [errorMessage]
  * 를 오류 의미 속성 · 보조 문구로 함께 단다.
  *
@@ -67,7 +67,7 @@ private val OutlinedStateTextFieldLabelTopPadding = 8.sp
  * 완료 처리)은 호출부가 정한다.
  *
  * @param state 칸의 텍스트 상태.
- * @param label 떠오르는 라벨 문구.
+ * @param label 떠오르는 라벨 문구. `null` 이면 라벨이 없다(칸 위에 제목을 따로 둔 칸).
  * @param modifier 칸 노드에 적용할 [Modifier] — 폭 · 테스트 태그 등.
  * @param inputTransformation 사용자 조작에 적용할 변환 — 텍스트가 바뀐 편집(입력 · 붙여넣기 · IME)뿐
  *   아니라 텍스트는 그대로이고 선택만 바뀐 조작(tap 커서 배치 · 화살표 키 · 전체 선택 · focus 상실의
@@ -79,12 +79,13 @@ private val OutlinedStateTextFieldLabelTopPadding = 8.sp
  * @param isError 오류 표시 여부 — 오류 색 · 오류 의미 속성 · 보조 문구를 켠다.
  * @param errorMessage 오류일 때의 보조 문구 · 오류 의미 속성 문구. `null` 이면 보조 문구를 두지 않는다.
  * @param prefix 값 앞에 붙는 접두 문구(예: `#`). `null` 이면 접두가 없다.
+ * @param trailingIcon 칸 끝 자리에 둘 컴포저블(예: 프리셋 메뉴를 여는 버튼). `null` 이면 끝 자리가 없다.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun OutlinedStateTextField(
     state: TextFieldState,
-    label: String,
+    label: String?,
     modifier: Modifier = Modifier,
     inputTransformation: InputTransformation? = null,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
@@ -92,6 +93,7 @@ internal fun OutlinedStateTextField(
     isError: Boolean = false,
     errorMessage: String? = null,
     prefix: String? = null,
+    trailingIcon: (@Composable () -> Unit)? = null,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val colors = OutlinedTextFieldDefaults.colors()
@@ -113,7 +115,8 @@ internal fun OutlinedStateTextField(
             modifier = modifier
                 .semantics(mergeDescendants = true) {}
                 .layout { measurable, constraints ->
-                    val top = OutlinedStateTextFieldLabelTopPadding.roundToPx()
+                    // 라벨이 없으면 떠오를 라벨도 없어 위 여백을 두지 않는다(Material 3 외곽선 필드와 같다)
+                    val top = if (label != null) OutlinedStateTextFieldLabelTopPadding.roundToPx() else 0
                     val placeable = measurable.measure(constraints.offset(vertical = -top))
                     layout(
                         constraints.constrainWidth(placeable.width),
@@ -143,8 +146,9 @@ internal fun OutlinedStateTextField(
                     visualTransformation = VisualTransformation.None,
                     interactionSource = interactionSource,
                     isError = isError,
-                    label = { Text(label) },
+                    label = label?.let { { Text(it) } },
                     prefix = prefix?.let { { Text(it) } },
+                    trailingIcon = trailingIcon,
                     supportingText = shownErrorMessage?.let { { Text(it) } },
                     colors = colors,
                 )

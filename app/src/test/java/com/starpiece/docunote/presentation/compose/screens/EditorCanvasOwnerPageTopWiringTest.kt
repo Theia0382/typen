@@ -24,7 +24,6 @@ import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.PageFlowAxis
-import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.PointPx
@@ -46,7 +45,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import com.starpiece.docunote.testImageMedia
+import com.starpiece.docunote.testMedia
+import com.starpiece.docunote.testImage
 
 /**
  * 배선 봉인 — element 레이어(ShapeLayer/ImageLayer)에 하향할 `ownerPageOriginContentPx` 를 산출하는
@@ -68,10 +68,10 @@ import com.starpiece.docunote.testImageMedia
  * 는 `drawShapeLayerContent` / `drawImageLayerContent` 에 `ownerPageOriginContentPx` 를 **직접
  * 주입** 해 draw translate 를 검증한다 — remember-블록(effective owner 해석 → pageOriginContentPx
  * 산출)을 **우회** 한다. 같은 파일의 배선 가드는 resolver 를 **고립** 호출한다.
- * [EditorCanvasRealHostingPlacementTest] 는 shape/imageViewModel·renderer 를 전부 null 로 두어
- * element 레이어를 **미구동** 한다.
+ * [EditorCanvasRealHostingPlacementTest] 는 선택 도형 · 이미지가 없어 element 레이어의 owner 해석을
+ * **미구동** 한다.
  *
- * 본 테스트는 그 세 seam 사이의 **합성 경로** 를 봉인한다: 실 EditorCanvas 를 비-null
+ * 본 테스트는 그 세 seam 사이의 **합성 경로** 를 봉인한다: 실 EditorCanvas 를 선택 상태를 쥔
  * shapeViewModel/imageViewModel + renderer 로 호스팅하고, remember-블록이 **선택 element /
  * ephemeral override 로부터** owner 를 해석해 resolver 를 그 owner 로 호출하도록 구동한다.
  *
@@ -242,7 +242,7 @@ class EditorCanvasOwnerPageTopWiringTest : BaseTest() {
         )
     }
 
-    // ==================== liveShape 배선 (D4 — 원천 관측 + skip 정합) ====================
+    // ==================== liveShape 배선 (원천 관측 + skip 정합) ====================
 
     /**
      * liveShape 프리뷰의 owner 원점 산출점([EditorCanvas] 의 liveShape remember-블록)이
@@ -332,15 +332,16 @@ class EditorCanvasOwnerPageTopWiringTest : BaseTest() {
                     height = with(density) { viewportHeight.toDp() }
                 )
             ) {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = document,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = NoOpRenderingPipeline(),
                     viewportCalculatorFor = { recording.delegate },
                     inputCoordinateResolverFor = { recording },
-                    positionCalculator = mockk<PositionCalculator>(relaxed = true),
                     shapeViewModel = shapeViewModel,
                     shapeRenderer = shapeRenderer,
+                    // 캐럿 없음 — 캐럿 추종 키의 caret 페이지 원점 호출이 owner 호출 기록에 섞이지 않게 한다.
+                    cursor = EditorCanvasTestFixtures.unplacedCursor(),
                     modifier = Modifier.requiredSize(
                         width = with(density) { viewportWidth.toDp() },
                         height = with(density) { viewportHeight.toDp() }
@@ -366,15 +367,16 @@ class EditorCanvasOwnerPageTopWiringTest : BaseTest() {
                     height = with(density) { viewportHeight.toDp() }
                 )
             ) {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = document,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = NoOpRenderingPipeline(),
                     viewportCalculatorFor = { recording.delegate },
                     inputCoordinateResolverFor = { recording },
-                    positionCalculator = mockk<PositionCalculator>(relaxed = true),
                     imageViewModel = imageViewModel,
                     imageRenderer = mockk<ImageRenderer>(relaxed = true),
+                    // 캐럿 없음 — 캐럿 추종 키의 caret 페이지 원점 호출이 owner 호출 기록에 섞이지 않게 한다.
+                    cursor = EditorCanvasTestFixtures.unplacedCursor(),
                     modifier = Modifier.requiredSize(
                         width = with(density) { viewportWidth.toDp() },
                         height = with(density) { viewportHeight.toDp() }
@@ -493,11 +495,11 @@ class EditorCanvasOwnerPageTopWiringTest : BaseTest() {
         )
 
     private fun imageAt(left: Int, top: Int, right: Int, bottom: Int): ImageElement =
-        ImageElement(
+        testImage(
             id = ElementId.generate(),
             bounds = RectEMU(left.toLong(), top.toLong(), right.toLong(), bottom.toLong()),
             zOrder = 0,
-            media = testImageMedia("media/img-test.png"),
+            media = testMedia("media/img-test.png"),
             mimeType = "image/png",
             transform = ElementTransform.IDENTITY
         )

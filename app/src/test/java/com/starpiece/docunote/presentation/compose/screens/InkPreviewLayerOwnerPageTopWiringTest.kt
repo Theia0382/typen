@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.IntSize
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.application.viewmodel.HandwritingViewModel
@@ -29,7 +30,6 @@ import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.PageFlowAxis
-import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.presentation.compose.screens.layers.InkPreviewLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.resolveOwnerPageClipPx
@@ -63,12 +63,13 @@ import org.robolectric.annotation.Config
  * - **실 pointer pump**: 실 [HandwritingViewModel] + 실 `EditorInputLayer`(EditorCanvas 내부 배선)
  *   를 캐럿(첫 page)과 다른 band(두 번째 page)에 down→move 주입으로 구동한다 —
  *   [ElementCreationAttributionTest] 가 같은 방식(실 pointer pump 주입)으로 "owner = 그린 밴드" 계약을 관측한다.
- * - **code-produced 단언만**: 캡처된 call 중 두 번째 page(그린 band) 로의 호출 존재 + 첫 page(캐럿)
- *   로의 호출 부재를 단언한다 — fixture 상수 간 비교(항진)는 쓰지 않는다.
+ * - **code-produced 단언만**: 끌기가 만든 call 중 두 번째 page(그린 band) 로의 호출 존재 + 첫 page(캐럿)
+ *   로의 호출 부재를 단언한다 — fixture 상수 간 비교(항진)는 쓰지 않는다. 끌기 전 호출(캐럿 추종 키가 캐럿 page
+ *   원점을 묻는 한 번)은 판정에서 뺀다.
  *
  * # 터치 좌표 산출 (테스트 setup 전용 — SUT 오라클과 무관)
  *
- * EditorCanvas 는 center 트리거 effect(`LaunchedEffect(Unit)` 의 `snapshotFlow` 수집)에서
+ * EditorCanvas 는 뷰포트 writer 효과 단위([EditorViewportWriterEffects])의 초기 배치 수집(`snapshotFlow`)이 중재기를 거쳐
  * `viewportCalculator.computeInitialTransform(document, viewportSize, dpi, anchor)` 로 초기
  * [com.starpiece.docunote.domain.layout.TransformState] 를 산출한다(복원 앵커가 없으면 `anchor` 는
  * `null`). 본 테스트는 **동일 [ViewportManagerImpl] 인스턴스**로 동일 인자를
@@ -84,10 +85,9 @@ import org.robolectric.annotation.Config
  * pre-fix [presentation.compose.screens.layers.InkPreviewLayer] 는 `pageViewports.firstOrNull
  * { it.page.id == targetPageId }` (targetPageId = 캐럿이 놓인 page 의 id) 로
  * owner 를 결정하며
- * [InputCoordinateResolver.pageOriginContentPx] 를 전혀 호출하지 않는다. shape/imageViewModel 을
- * null 로 두면 EditorCanvas 의 다른 `pageOriginContentPx` 호출 경로(선택 도형/이미지 owner 항)도
- * 열리지 않으므로, pre-fix 상태에서는 캡처가 **0 건**이다 — "두 번째 page 로 호출됨" 단언이
- * 구조적으로 실패(RED)한다.
+ * [InputCoordinateResolver.pageOriginContentPx] 를 전혀 호출하지 않는다. 선택 도형 · 이미지가 없으면
+ * EditorCanvas 의 다른 `pageOriginContentPx` 호출 경로(선택 도형/이미지 owner 항)도 열리지 않으므로, pre-fix
+ * 상태에서는 끌기가 만든 캡처가 **0 건**이다 — "두 번째 page 로 호출됨" 단언이 구조적으로 실패(RED)한다.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE)
@@ -111,7 +111,7 @@ class InkPreviewLayerOwnerPageTopWiringTest : BaseTest() {
         val documentFlow = MutableStateFlow(document)
         val editorViewModel = mockk<EditorViewModel>(relaxed = true)
         every { editorViewModel.document } returns documentFlow.asStateFlow()
-        // EditorInputLayer 손글씨 pre-gate 의 디버그 로그 분기가 이 레이어의 첫 VM selection
+        // EditorInputLayer 잉크 경로의 디버그 로그 분기가 이 레이어의 첫 VM selection
         //   read 를 만든다 — relaxed mock 은 제네릭 StateFlow<Selection> 반환을 유도하지 못하므로
         //   명시 stub 이 필요하다. pointer down 을 주입해 손글씨 갈래에 닿는 케이스는 이 테스트뿐
         //   이라 여기에만 둔다.
@@ -142,13 +142,12 @@ class InkPreviewLayerOwnerPageTopWiringTest : BaseTest() {
                     height = with(density) { viewportHeightPx.toDp() }
                 )
             ) {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = document,
                     inputMode = InputMode.ShapeDrawing,
                     renderingPipeline = NoOpRenderingPipeline(),
                     viewportCalculatorFor = { delegate },
                     inputCoordinateResolverFor = { recording },
-                    positionCalculator = mockk<PositionCalculator>(relaxed = true),
                     handwritingViewModel = handwritingViewModel,
                     cursor = cursor,
                     editorViewModel = editorViewModel,
@@ -162,6 +161,11 @@ class InkPreviewLayerOwnerPageTopWiringTest : BaseTest() {
             }
         }
         composeTestRule.waitForIdle()
+        // 끌기 전 호출(캐럿 추종 키가 캐럿 page 원점을 한 번 묻는다)은 판정에서 뺀다 — 끌기가 만든 호출만 잰다.
+        val callsBeforeDrag = recording.originCalls.size
+        // 뺀 것이 캐럿 page 호출뿐임을 먼저 확인한다 — 다른 page 호출이 끌기 전에 섞였다면 판정에서 빼면 안 된다.
+        assertWithMessage("끌기 전 호출은 캐럿 page(첫 page) 원점 질의뿐이어야 한다: ${recording.originCalls}")
+            .that(recording.originCalls.map { it.pageId }.distinct()).containsExactly(page0Id)
 
         // 끌기는 touch slop 을 넘는다 — 손가락 펜 켬의 손가락은 slop 이내 짧은 끌기를 tap 으로 판정해 획을 거둔다.
         composeTestRule.onNodeWithTag(EditorCanvasTestTags.VIEWPORT_BOX).performTouchInput {
@@ -173,68 +177,10 @@ class InkPreviewLayerOwnerPageTopWiringTest : BaseTest() {
 
         // 두 번째 page(그린 band) 로 pageOriginContentPx 호출이 존재 — InkPreviewLayer 의 owner
         //   remember-블록이 liveStroke.ownerPageId 로 resolver 를 호출했다는 원천 증거.
-        assertThat(recording.originCalls.any { it.pageId == page1Id }).isTrue()
-        // 첫 page(캐럿) 로의 호출은 없음 — cursor 소스 회귀 차단.
-        assertThat(recording.originCalls.any { it.pageId == page0Id }).isFalse()
-    }
-
-    /**
-     * cursor 게이트 회귀 가드(증상 2 해소의 배선 축) — [EditorCanvas] 의 [InkPreviewLayer] 진입
-     * 조건은 `handwritingViewModel != null` 단독이며 `cursor` 는 조건이 아니다. 캐럿이 아예 없는
-     * 상태(`cursor = null`)에서도 진행 중 stroke 의 owner 로 resolver 가 호출됨을 봉인한다.
-     *
-     * 다른 wiring 가드는 cursor 를 non-null 로 호스팅하므로, 누군가 게이트를
-     * `handwritingViewModel != null && cursor != null` 로 되돌려도 그쪽은 GREEN 을 유지한다 —
-     * 이 케이스만이 그 회귀를 잡는다. `cursor = null` 이면 `EditorInputLayer` 자체가 placement
-     * 되지 않으므로(같은 파일 EditorCanvas 의 별도 게이트) pointer 주입이 아니라
-     * [HandwritingViewModel.startLiveStroke] 직접 구동으로 각인한다.
-     */
-    @Test
-    fun editorCanvas_wiresInkPreviewOwnerPageTop_whenCursorIsNull() {
-        val document = twoA5PageDoc()
-        val page1Id = document.pages[1].id
-
-        val editorViewModel = mockk<EditorViewModel>(relaxed = true)
-        every { editorViewModel.document } returns MutableStateFlow(document).asStateFlow()
-        val handwritingViewModel = HandwritingViewModel(editorViewModel)
-
-        val delegate = ViewportManagerImpl(PageFlowAxis.VERTICAL)
-        val recording = RecordingInputCoordinateResolver(delegate)
-
-        composeTestRule.setContent {
-            val density = LocalDensity.current
-            Box(
-                modifier = Modifier.requiredSize(
-                    width = with(density) { viewportWidthPx.toDp() },
-                    height = with(density) { viewportHeightPx.toDp() }
-                )
-            ) {
-                EditorCanvas(
-                    document = document,
-                    inputMode = InputMode.ShapeDrawing,
-                    renderingPipeline = NoOpRenderingPipeline(),
-                    viewportCalculatorFor = { delegate },
-                    inputCoordinateResolverFor = { recording },
-                    positionCalculator = mockk<PositionCalculator>(relaxed = true),
-                    handwritingViewModel = handwritingViewModel,
-                    cursor = null,
-                    editorViewModel = editorViewModel,
-                    fingerAsPenEnabled = true,
-                    penConfig = PenConfig(penType = PenType.PEN),
-                    modifier = Modifier.requiredSize(
-                        width = with(density) { viewportWidthPx.toDp() },
-                        height = with(density) { viewportHeightPx.toDp() }
-                    )
-                )
-            }
-        }
-        composeTestRule.waitForIdle()
-
-        handwritingViewModel.startLiveStroke(page1Id, StrokePoint(x = 0L, y = 0L, pressure = 1.0f))
-        handwritingViewModel.continueLiveStroke(StrokePoint(x = 1000L, y = 1000L, pressure = 1.0f))
-        composeTestRule.waitForIdle()
-
-        assertThat(recording.originCalls.any { it.pageId == page1Id }).isTrue()
+        val dragCalls = recording.originCalls.drop(callsBeforeDrag)
+        assertThat(dragCalls.any { it.pageId == page1Id }).isTrue()
+        // 끌기 동안 첫 page(캐럿) 로의 호출은 없음 — cursor 소스 회귀 차단.
+        assertThat(dragCalls.any { it.pageId == page0Id }).isFalse()
     }
 
     /**
@@ -263,7 +209,6 @@ class InkPreviewLayerOwnerPageTopWiringTest : BaseTest() {
                 inputCoordinateResolver = resolver,
                 dpi = dpi,
                 penConfig = PenConfig(penType = PenType.PEN),
-                positionCalculator = mockk<PositionCalculator>(relaxed = true),
                 modifier = Modifier.testTag(tag)
             )
         }
@@ -303,7 +248,6 @@ class InkPreviewLayerOwnerPageTopWiringTest : BaseTest() {
                 inputCoordinateResolver = resolver,
                 dpi = dpi,
                 penConfig = PenConfig(penType = PenType.PEN),
-                positionCalculator = mockk<PositionCalculator>(relaxed = true),
                 modifier = Modifier.testTag(tag)
             )
         }

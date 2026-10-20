@@ -7,10 +7,6 @@ import com.starpiece.docunote.domain.editor.CursorTarget
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.MoveDirection
 import com.starpiece.docunote.domain.editor.MoveGranularity
-import com.starpiece.docunote.presentation.compose.editor.BareKeyRoute
-import com.starpiece.docunote.presentation.compose.editor.ClipboardAction
-import com.starpiece.docunote.presentation.compose.editor.PageNavRequest
-import com.starpiece.docunote.presentation.compose.editor.resolveBareKeyRoute
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -18,7 +14,7 @@ import org.robolectric.annotation.Config
 
 /**
  * bare-key(Ctrl 미눌림) 라우팅 판정 SSoT 단위 테스트 — 하드웨어 키보드 한글 IME 우회 회귀 게이트
- * + 편집형 양보 claim 보유자 focus 중 전 키 pass-through(D2) 게이트.
+ * + 편집형 양보 claim 보유자 focus 중 전 키 pass-through 게이트.
  *
  * EditorScreen 의 조상 Box `onPreviewKeyEvent` when-block 이 실제로 호출하는 순수 판정 함수
  * [resolveBareKeyRoute] 를 **직접** 호출한다 (forward replica 가 아니라 production 이 소비하는

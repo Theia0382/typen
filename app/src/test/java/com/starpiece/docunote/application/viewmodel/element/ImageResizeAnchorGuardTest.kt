@@ -14,7 +14,8 @@ import com.starpiece.docunote.domain.shape.model.ShapeType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.starpiece.docunote.testImageMedia
+import com.starpiece.docunote.testMedia
+import com.starpiece.docunote.testImage
 
 /**
  * 이미지 resize anchor 가드 (AC1) — 이미지 리사이즈가 **반대편 고정 · 변=1축 · 꼭짓점=종횡비 유지**
@@ -198,11 +199,11 @@ class ImageResizeAnchorGuardTest : BaseTest() {
     fun `AC1-A3 — 회전(30°) image BOTTOM_RIGHT resize 후 반대편 정점 화면 불변 + 원본 종횡비(2대1) 유지`() {
         // 비-정방 회전 base (0,0,2000,1000) 종횡비 2:1, θ=30°. corner 드래그의 종횡비 유지는
         // 이미지 로컬(비회전) 좌표계에서 성립해야 한다(사용자가 인지하는 이미지 비율).
-        val base = ImageElement(
+        val base = testImage(
             id = ElementId.generate(),
             bounds = RectEMU(0, 0, 2000, 1000),
             zOrder = 0,
-            media = testImageMedia("media/img-rot.png"),
+            media = testMedia("media/img-rot.png"),
             mimeType = "image/png",
             transform = ElementTransform(rotation = 30f)
         )
@@ -230,7 +231,7 @@ class ImageResizeAnchorGuardTest : BaseTest() {
     // ─────────────────────────────────────────────────────────────────────────
 
     @Test
-    fun `AC1-A4 — 회전(90°) Shape BOTTOM_RIGHT resize 후 반대편 정점 화면 좌표 불변 (D1 이 정합할 오라클)`() {
+    fun `AC1-A4 — 회전(90°) Shape BOTTOM_RIGHT resize 후 반대편 정점 화면 좌표 불변 (회전 이미지 resize 가 정합할 오라클)`() {
         val base = ShapeElement(
             id = ElementId.generate(),
             bounds = RectEMU(0, 0, 1000, 1000),
@@ -317,11 +318,11 @@ class ImageResizeAnchorGuardTest : BaseTest() {
         //   → 새 폭/높이 = 900/900 → bounds (0,0,900,900), 중심차 dc = (450−500, 450−500) = (−50,−50).
         // δ = (M−I)·dc, M=R(90)·S(2)=[0,−2;2,0], M−I=[−1,−2;2,−1] → δ=(150,−50).
         // (scale 1 이면 M=R(90)=[0,−1;1,0], M−I=[−1,−1;1,−1] → δ=(100,0) — δ.x·δ.y 양측이 scale 판별.)
-        val legacy = ImageElement(
+        val legacy = testImage(
             id = ElementId.generate(),
             bounds = RectEMU(0, 0, 1000, 1000),
             zOrder = 0,
-            media = testImageMedia("media/img-rot-scale.png"),
+            media = testMedia("media/img-rot-scale.png"),
             mimeType = "image/png",
             transform = ElementTransform(rotation = 90f, scaleX = 2f, scaleY = 2f)
         )
@@ -342,30 +343,30 @@ class ImageResizeAnchorGuardTest : BaseTest() {
     // Fixtures
     // ─────────────────────────────────────────────────────────────────────────
 
-    private fun scaledImage(scale: Float): ImageElement = ImageElement(
+    private fun scaledImage(scale: Float): ImageElement = testImage(
         id = ElementId.generate(),
         bounds = RectEMU(0, 0, 1000, 1000),
         zOrder = 0,
-        media = testImageMedia("media/img-scaled.png"),
+        media = testMedia("media/img-scaled.png"),
         mimeType = "image/png",
         transform = ElementTransform(scaleX = scale, scaleY = scale)
     )
 
-    private fun squareImage(): ImageElement = ImageElement(
+    private fun squareImage(): ImageElement = testImage(
         id = ElementId.generate(),
         bounds = RectEMU(0, 0, 1000, 1000),
         zOrder = 0,
-        media = testImageMedia("media/img-test.png"),
+        media = testMedia("media/img-test.png"),
         mimeType = "image/png",
         transform = ElementTransform.IDENTITY
     )
 
     /** 비-정방(2:1) 이미지 — 꼭짓점 종횡비 유지 판별용(정방이면 종횡비 유지/2축자유가 구분 안 됨). */
-    private fun rectImage(): ImageElement = ImageElement(
+    private fun rectImage(): ImageElement = testImage(
         id = ElementId.generate(),
         bounds = RectEMU(0, 0, 2000, 1000),
         zOrder = 0,
-        media = testImageMedia("media/img-rect.png"),
+        media = testMedia("media/img-rect.png"),
         mimeType = "image/png",
         transform = ElementTransform.IDENTITY
     )

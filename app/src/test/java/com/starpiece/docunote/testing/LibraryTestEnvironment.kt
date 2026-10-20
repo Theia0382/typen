@@ -8,7 +8,7 @@ import java.nio.file.Files
  *
  * # 책임
  *
- * - 테스트 메서드 단위로 격리된 `filesDir` / `cacheDir` 임시 디렉터리를 생성한다 (D7 — 테스트 메서드 단위 cleanup).
+ * - 테스트 메서드 단위로 격리된 `filesDir` / `cacheDir` 임시 디렉터리를 생성한다 (테스트 간 격리).
  * - 사용 후 [cleanup] 호출만으로 모든 임시 자원을 회수한다.
  * - LibraryRepository / LocalFileManager / LibraryIndexStore 가 의존하는 file 시스템 격리에 사용한다.
  *
@@ -46,7 +46,7 @@ import java.nio.file.Files
  * }
  * ```
  *
- * # Robolectric 통합 정책 (Planning §3.3.1)
+ * # Robolectric 통합 정책
  *
  * 본 helper 는 의도적으로 [android.content.Context] 에 의존하지 않는다.
  * Robolectric 환경에서는 `ApplicationProvider.getApplicationContext()` 의 `filesDir` /
@@ -62,7 +62,7 @@ import java.nio.file.Files
  *   ├── files/         (filesDir 모방, library 항목 .dnote 저장 위치)
  *   │   └── library/   (LocalFileManager.baseDir 모방)
  *   └── cache/         (cacheDir 모방, 썸네일 / dnote-tmp 위치)
- *       └── library/   (ThumbnailCache 디스크 캐시 모방)
+ *       └── library/   (썸네일 디스크 캐시 모방)
  * ```
  *
  * @param namePrefix `Files.createTempDirectory` prefix (디버깅 친화)

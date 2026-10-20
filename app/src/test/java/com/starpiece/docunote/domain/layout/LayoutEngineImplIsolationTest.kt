@@ -150,7 +150,7 @@ class LayoutEngineImplIsolationTest {
 
         // 1차: layoutDocument 로 양쪽 모두 cache populate
         engine.layoutDocument(doc)
-        val p2MetricBefore = engine.getBoundaryMetric(p2.id)
+        val p2MetricBefore = engine.metrics.getBoundaryMetric(p2.id)
         assertThat(p2MetricBefore).isNotNull()
 
         // 2차: P1 만 reflow
@@ -160,7 +160,7 @@ class LayoutEngineImplIsolationTest {
         )
 
         // P2 의 boundary metric cache entry 그대로 (값 동일)
-        val p2MetricAfter = engine.getBoundaryMetric(p2.id)
+        val p2MetricAfter = engine.metrics.getBoundaryMetric(p2.id)
         assertThat(p2MetricAfter).isEqualTo(p2MetricBefore)
     }
 
@@ -220,17 +220,14 @@ class LayoutEngineImplIsolationTest {
 
         engine.layoutDocument(doc)
 
-        val p1Metric = engine.getBoundaryMetric(p1.id)
-        val p2Metric = engine.getBoundaryMetric(p2.id)
+        val p1Metric = engine.metrics.getBoundaryMetric(p1.id)
+        val p2Metric = engine.metrics.getBoundaryMetric(p2.id)
 
         // 두 PermanentPage 모두 cache 에 entry 존재 — 서로 독립
         assertThat(p1Metric).isNotNull()
         assertThat(p2Metric).isNotNull()
         assertThat(p1Metric!!.pageId).isEqualTo(p1.id)
         assertThat(p2Metric!!.pageId).isEqualTo(p2.id)
-        // paragraphTopOffsets size 는 각자 paragraph 수와 일치
-        assertThat(p1Metric.paragraphTopOffsets).hasSize(3)
-        assertThat(p2Metric.paragraphTopOffsets).hasSize(2)
     }
 
     // ============================================================
@@ -264,7 +261,7 @@ class LayoutEngineImplIsolationTest {
         val doc = LayoutEngineV2Fixtures.document(pages = listOf(p1, p2, p2Child))
 
         // P1 만 Auto-Create 트리거
-        val result = engine.autoCreateForPermanentPage(doc, p1)
+        val result = engine.pagination.autoCreateForPermanentPage(doc, p1)
 
         // P2 와 P2Child 인스턴스 그대로 보존
         val p2Result = result.pages.first { it.id == p2.id }

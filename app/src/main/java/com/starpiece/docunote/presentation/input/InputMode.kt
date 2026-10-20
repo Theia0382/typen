@@ -26,14 +26,12 @@ package com.starpiece.docunote.presentation.input
  * ```kotlin
  * @Composable
  * fun EditorScreen() {
- *     // State Hoisting: EditorScreen이 소유
- *     var inputMode by rememberSaveable(stateSaver = InputModeSaver) {
- *         mutableStateOf(InputMode.TextInput)
- *     }
+ *     // State Hoisting: 편집 화면의 도구 상태가 소유(화면 재생성에 보존)
+ *     val toolState = rememberEditorToolState(initialInputMode = InputMode.TextInput)
  *
  *     // State를 자식에 전달
- *     EditorCanvas(inputMode = inputMode)
- *     ToolbarPanel(currentInputMode = inputMode)
+ *     EditorCanvas(inputMode = toolState.inputMode)
+ *     ToolbarPanel(currentInputMode = toolState.inputMode)
  * }
  * ```
  *
@@ -43,7 +41,7 @@ package com.starpiece.docunote.presentation.input
  * 아니라 [TextInput] 모드에서 hit 우선(hit-first) 판정으로 흡수합니다 — Touch 가 element 위에
  * 내려오면 제스처 엔진이 선택·이동·크기 조절·회전·context menu 신호로 라우팅합니다.
  *
- * @see com.starpiece.docunote.presentation.compose.editor.EditorScreen State Hoisting 구현
+ * @see com.starpiece.docunote.presentation.compose.screens.editor.EditorToolState State Hoisting 구현
  * @see com.starpiece.docunote.presentation.compose.screens.EditorCanvas inputMode 파라미터 사용
  * @see com.starpiece.docunote.presentation.compose.toolbar.ToolbarPanel currentInputMode 파라미터 사용
  */

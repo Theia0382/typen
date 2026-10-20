@@ -19,13 +19,13 @@ Docunote 는 정형화된 텍스트 편집과 자유로운 손글씨를 하나�
 | 목표 | 수치·기준 | 근거 ADR |
 |---|---|---|
 | 멀티 디바이스 시각 일관성 | 같은 문서는 기기·매체(화면 / PDF / 썸네일)와 무관하게 동일한 시각 결과 | [ADR-0005](/Decisions/ADR-0005-자체벡터브러시엔진채택), [ADR-0007](/Decisions/ADR-0007-앱내장폰트채택) |
-| 렌더 성능 | 120Hz (프레임 예산 8.3ms) — **목표치이며 종단 측정 체계는 아직 없다** | — |
-| 메모리 | 200MB 미만 — 위와 같이 목표치 | — |
+| 렌더 성능 | 120Hz (프레임 예산 8.3ms) — 시나리오별 실기기 측정으로 판정한다(판정 정의 · 기준선: [프레임 성능 측정](/QA/프레임성능측정)). 현행 기준선은 120Hz 가 유지된 시나리오 모두 미달이다 | [ADR-0235](/Decisions/ADR-0235-프레임시간측정은Macrobenchmark와비디버그profileable측정빌드로한다), [ADR-0236](/Decisions/ADR-0236-120Hz목표판정은시나리오별frameOverrunMsP95와측정중120Hz유지다) |
+| 메모리 | 같은 회차 Library 유휴 대비 증분 PSS(GC 직후) 512 MiB 이하 — 기준 문서의 측정 시점마다 판정한다(판정 정의 · 측정 조건 · 기준선: [메모리 측정](/QA/메모리측정)). 현행 기준선은 달성이다 | [ADR-0251](/Decisions/ADR-0251-메모리품질목표의지표는Library유휴대비증분PSS이고수치는기준선뒤에정한다), [ADR-0252](/Decisions/ADR-0252-메모리측정은dumpsysmeminfo와반복전후힙덤프의호스트비교로한다) |
 | 오프라인 데이터 무결성 | 네트워크 의존 0(권한 선언 0건), 저장은 원자적 쓰기 + 체크섬 | [ADR-0004](/Decisions/ADR-0004-dnote자체포맷채택), [ADR-0006](/Decisions/ADR-0006-SAF앱전용내부저장소) |
 | 좌표 재현성 | 정수 EMU 단일 단위 — 부동소수 누적 오차 없음 | [ADR-0009](/Decisions/ADR-0009-EMU정수좌표단위채택), [ADR-0010](/Decisions/ADR-0010-element좌표owner페이지로컬EMU) |
 | 구조 유지보수성 | 레이어 의존 단방향 + keystone 계약 2건(§5.4)의 단일 권위 유지 | [ADR-0001](/Decisions/ADR-0001-클린아키텍처MVVM채택), [ADR-0011](/Decisions/ADR-0011-가역Viewport변환계약), [ADR-0012](/Decisions/ADR-0012-명령dispatchSSoT) |
 
-성능 두 항목은 설계가 지향하는 목표이지 실측 결과가 아니다. 이 문서는 측정되지 않은 값을 달성으로 적지 않는다.
+렌더 성능은 측정 체계와 기준선이 있으나 목표에 미달이고, 메모리는 측정 체계와 기준선이 있고 현행 기준선(기준 기기)이 증분 PSS 목표를 달성한다. 이 문서는 측정되지 않은 값을 달성으로 적지 않는다.
 
 ### 1.3 제약
 
@@ -36,7 +36,7 @@ Docunote 는 정형화된 텍스트 편집과 자유로운 손글씨를 하나�
 | 입력 | 스타일러스 펜 + 하드웨어 키보드 전제 |
 | 네트워크 | 없음 — 매니페스트에 권한 선언이 하나도 없다 |
 | 배포 | 단일 APK · 단일 프로세스 · 로컬 전용 (컨테이너·서버 구성 없음) |
-| 자산 | 앱 내장 폰트 6종(약 25MB, SIL OFL 1.1) |
+| 자산 | 앱 내장 폰트 6종(약 25MB, SIL OFL 1.1) · 수식 폰트 New Computer Modern Math Book 1종(약 1.4MB, GUST Font License) · 수식 엔진 네이티브 라이브러리(typst 0.15.1 을 담은 Rust 라이브러리, `arm64-v8a` 하나 · 약 20MB — 다른 ABI 의 기기에서는 수식 조판이 "엔진 없음" 으로 실패한다) |
 | 구성 변경 | 회전·화면 크기와 하드웨어 키보드 연결/해제(D-pad 클래스로 분류되는 키보드 커버가 함께 바꾸는 navigation 축 포함 — `configChanges="orientation\|screenSize\|keyboard\|keyboardHidden\|navigation"`)는 Activity 가 자체 처리해 재생성하지 않는다. 그 밖의 구성 변경(시스템 글꼴 크기·언어·야간 모드·density 등)은 재생성을 수용하며, 그때 보장되는 것은 ViewModel 보유 상태와 `rememberSaveable` 상태다 — 뷰포트 위치는 Library 가 영속한 뷰포트 앵커로 초기 배치에서 복원되고(배율은 진입 맞춤), 그 밖의 composition 상태(뷰포트 배율·IME 조합 버퍼 등)는 보장 밖 ([ADR-0055](/Decisions/ADR-0055-Activity구성변경처리정책과잔여재생성경로보장범위) · [ADR-0104](/Decisions/ADR-0104-Dpad클래스키보드navigation축자체처리와관측축선언경계적용) · [ADR-0155](/Decisions/ADR-0155-잔여재생성경로뷰포트위치의재열기영속경로복원)) |
 
 ---
@@ -94,11 +94,13 @@ flowchart LR
 |---|---|---|
 | 시각 일관성 | 시스템 폰트를 쓰지 않고 폰트를 앱에 내장한다 (OEM 별 폰트 차이 제거) | [ADR-0007](/Decisions/ADR-0007-앱내장폰트채택) |
 | 시각 일관성 | 손글씨를 플랫폼 잉크 API 가 아니라 결정론적 벡터 브러시로 생성한다 (같은 입력 → 같은 path) | [ADR-0005](/Decisions/ADR-0005-자체벡터브러시엔진채택) |
+| 시각 일관성 | 수식은 고정 판 typst 공식 엔진을 앱에 내장해 조판하고, 엔진과 무관한 조판 결과를 앱 렌더러가 그린다 — 같은 엔진 판 · 같은 폰트 바이트면 같은 결과다 | [ADR-0279](/Decisions/ADR-0279-수식은고정버전typst공식엔진을네이티브로내장해조판하고Frame을앱렌더러가그린다) |
 | 시각 일관성 | 화면 · PDF · 썸네일이 같은 렌더 파이프라인을 매체별 스택으로 재사용하고, 텍스트 측정은 정준 DPI 로 고정하며 매체 차이는 래스터 DPI 스칼라 하나로 국한한다 (§5.2) | [ADR-0123](/Decisions/ADR-0123-레이아웃측정정준DPI72f채택과측정래스터PaintPool역할분리) |
 | 데이터 무결성 | 문서 구조를 표현할 수 있는 자체 ZIP 컨테이너(`.dnote`)를 쓰고, 알 수 없는 키를 무시하는 Loose 호환으로 스키마를 진화시킨다 | [ADR-0004](/Decisions/ADR-0004-dnote자체포맷채택), [ADR-0003](/Decisions/ADR-0003-KotlinxSerialization채택) |
 | 데이터 무결성 | 쓰기는 임시 파일 → 최종 위치 이동의 원자적 절차 + 체크섬으로 부분 기록을 배제한다 | [ADR-0006](/Decisions/ADR-0006-SAF앱전용내부저장소) |
 | 좌표 재현성 | 전 모듈이 정수 EMU 하나만 쓰고, 변환 상수와 위치 계산을 단일 권위에 모은다 (§5.2) | [ADR-0009](/Decisions/ADR-0009-EMU정수좌표단위채택) |
 | 좌표 재현성 | element 기하는 소유 페이지 기준 page-local 절대 EMU 로 저장한다 | [ADR-0010](/Decisions/ADR-0010-element좌표owner페이지로컬EMU) |
+| 메모리 | 획 · 이미지 원본을 문서 값 밖 본문 저장소에 두고 element 는 원본 키 · LOD 만 갖는다 — 원본이 메모리에 없어도 화면은 LOD 로 그린다. 편집 화면은 3.0 원본을 열 때 올리지 않고(진입은 검증만 — 2.x 는 열 때 전부 고정이고 편집이 현행 형식으로 저장된 뒤부터 내릴 수 있다) 보이는 페이지는 언제나 원본, 그 밖은 힙 상한의 1/16 예산 안에서 가까운 순으로 원본을 메모리에 두며, 편집 세션이 끝나면 원본과 편집 비트맵 캐시를 놓는다. `.dnote` 3.0 컨테이너(현행 형식 4.1 이 그대로 쓴다)는 원본을 페이지 단위 항목으로 두어 열 때 구조 · LOD 만 읽고 원본은 열린 파일에서 필요할 때 읽으며, 저장은 메모리에 없는 원본의 옛 항목 바이트를 옮긴다. 2.x 는 읽기만 한다 | [ADR-0215](/Decisions/ADR-0215-문서원본의문서값밖보유와페이지단위컨테이너형식30), [ADR-0220](/Decisions/ADR-0220-LOD는원본이생기는순간만든다), [ADR-0221](/Decisions/ADR-0221-원본조회는렌더매체문맥이운반한다), [ADR-0222](/Decisions/ADR-0222-획본문LOD의이진부호와무압축항목), [ADR-0224](/Decisions/ADR-0224-저장은메모리에있는원본을새로부호화하고메모리에없는원본만옮겨쓴다), [ADR-0217](/Decisions/ADR-0217-원본상주범위와LOD표시), [ADR-0225](/Decisions/ADR-0225-원본상주바이트예산은힙상한의16분의1), [ADR-0226](/Decisions/ADR-0226-편집화면진입은전본문항목을검증만하고손상이면열지않는다), [ADR-0230](/Decisions/ADR-0230-편집비트맵캐시는편집세션해제때비운다) |
 | 렌더 성능 | 가시 viewport 만 렌더하고, 줄 레이아웃 · 페이지 경계 · Paint / Typeface 를 캐시·풀링한다 (§5.5) | — |
 | 유지보수성 | 레이어 의존을 단방향으로 두고 도메인에 Android 의존을 두지 않는다 | [ADR-0001](/Decisions/ADR-0001-클린아키텍처MVVM채택) |
 | 유지보수성 | 뷰포트 변환과 편집 명령을 각각 단일 권위로 고정한다 (keystone 계약 2건, §5.4) | [ADR-0011](/Decisions/ADR-0011-가역Viewport변환계약), [ADR-0012](/Decisions/ADR-0012-명령dispatchSSoT) |
@@ -129,6 +131,7 @@ flowchart TB
         IM["Image<br/>이미지 element·crop"]
         LB["Library<br/>다중 문서 관리·썸네일"]
         PF["사용자 설정<br/>앱 전역 설정 영속"]
+        FM["수식<br/>조판 포트·typst 엔진·수식 렌더러"]
     end
     subgraph DAT["Data"]
         DS["저장·직렬화<br/>.dnote 컨테이너·파일 I/O"]
@@ -143,6 +146,7 @@ flowchart TB
     UI --> HW
     UI --> SH
     UI --> LB
+    UI --> FM
     GE --> LY
     APP --> DM
     APP --> LY
@@ -154,7 +158,6 @@ flowchart TB
     RP --> LY
     RP --> SH
     EX --> RP
-    EX --> LY
     EX --> DM
     LB --> RP
     LB --> LY
@@ -171,17 +174,23 @@ flowchart TB
     IM --> RP
     IM --> DM
     DS --> DM
+    FM --> LY
+    FM --> RP
+    FM --> DM
+    FM --> ED
+    DM --> FM
 ```
 
 ### 4.1 지도를 읽는 법
 
 - **화살표는 실측 import 의존이다.** 코드 저장소의 `import com.starpiece.docunote.*` 를 모듈 단위로 집계해 그렸다. 화살표는 의존이 **있다**는 사실만 뜻하며, 관계의 성격(제공 / 소비 / 준수 등)을 분류하지 않는다.
-- **가독을 위해 모듈 쌍 import 5건 이상만 그린다.** 임계 미만 의존이 28쌍(각 1~4건) 더 있다 — 예: 렌더 파이프라인 → 손글씨·이미지(렌더 위임), Export → 손글씨·도형·이미지, UI 조립 → Export·저장·사용자 설정. 의존 관계의 정본은 코드이며 지도는 조망용 요약이다.
-- **사용자 설정은 화살표가 없다.** 모듈 밖에서 이 모듈을 import 하는 것은 UI 조립(편집 화면 호스트가 최근 사용 색 · 앱 기본 페이지 배열 축의 앱 수명 보유자를 얻는 2건)과 배선 모듈뿐이고, 이 모듈이 모듈 밖에서 import 하는 것은 로깅 추상과 페이지 배열 축 — Layout 의 축 값 타입(3건) · 저장·직렬화의 축 저장 문자열 사상(2건) — 이며 모두 임계 미만이다. 순수 정책 · 저장소 포트(Domain)를 저장소 구현(Data)과 앱 수명 보유자(Application)가 쓰는 관계는 모듈 내부 구조라 그리지 않는다.
+- **가독을 위해 모듈 쌍 import 5건 이상만 그린다.** 임계 미만 의존(각 1~4건)이 더 있다 — 예: 렌더 파이프라인 → 손글씨·이미지(렌더 스택 조립 함수가 구현을 만든다), Export → Layout(페이지 박스 환산), UI 조립 → Export·사용자 설정, Library → UI 조립(Library 화면 상태 보유자가 앱 수명 연산 실행기 · 결과 알림 포트를 쓴다). 의존 관계의 정본은 코드이며 지도는 조망용 요약이다.
+- **사용자 설정은 화살표가 없다.** 모듈 밖에서 이 모듈을 import 하는 것은 UI 조립(편집 화면 호스트가 최근 사용 색 · 앱 기본 페이지 배열 축의 앱 수명 보유자를 얻는 2건, 콘텐츠 캔버스가 앱 기본 축의 초기값을 기본 인자로 쓰는 1건)과 배선 모듈뿐이고, 이 모듈이 모듈 밖에서 import 하는 것은 로깅 추상과 페이지 배열 축 — Layout 의 축 값 타입(3건) · 저장·직렬화의 축 저장 문자열 사상(2건) — 이며 모두 임계 미만이다. 순수 정책 · 저장소 포트(Domain)를 저장소 구현(Data)과 앱 수명 보유자(Application)가 쓰는 관계는 모듈 내부 구조라 그리지 않는다.
+- **수식은 인라인 수식과 블록 수식 문단으로 결선되어 있다.** 모듈 밖에서 수식을 import 하는 것은 Document Model(수식 조각의 필드 · 유효 판정 · 블록 수식 문단 판정 · 문서 단위 결과 채움 — 8건, DM → FM), Editor(글자 크기 서식의 명령 안 재조판 포트 · 표시 형식 — 4건, 임계 미만이라 ED → FM 은 그리지 않는다), Layout(수식 상자의 결과 · 측정의 폰트 정체 2건), 렌더 파이프라인(수식 sub-renderer interface · 조립기의 폰트 정체 2건), UI 조립(편집 화면 열기 채움 · 수식 편집 패널의 보유자 · 상태 · 카드 결선 — 9건, UI → FM)과 배선 모듈이다. 수식이 import 하는 것은 Layout(좌표 환산 · 폰트 자산 경로 · 래스터 역할 · 패널 미리보기의 dpi 환산 — 8건, FM → LY), Editor(수식 편집 패널의 반영 명령 · 결과 · 수식 자리 · 선택 순서 — 7건, FM → ED. 편집 ViewModel 을 받는 1건은 명령 dispatch 쪽), 렌더 파이프라인(sub-renderer interface · 매체 문맥 · 선 Paint 구성 · 패널 미리보기의 수식 렌더러 — 6건, FM → RP), Document Model(반 포인트 환산 · 열기 채움의 문서 값 · 결과 채움 · 패널의 수식 조각 · 서식 — 5건, FM → DM), Shape(선 끝 · 연결 어휘 4건) · 로깅 추상이다. Document Model ↔ 수식은 양방향이다 — 문서 모델이 수식의 결과 모델을 필드로 들고, 수식의 열기 채움 · 편집 패널(`application/formula`)이 문서 값을 받는다. Editor 와도 양방향이다 — 편집 엔진이 글자 크기 서식에서 조판 포트를 부르고(4건, 임계 미만이라 ED → FM 은 그리지 않는다), 수식 편집 패널이 편집 명령으로 문서에 반영한다.
 - **APP → LB 는 자동 저장 오케스트레이션이 만든다.** `application/autosave` 의 `AutoSaveController`/`AutoSaveDeps`/`SavingState` 가 `LibraryRepository`·`SaveFailureStore`·`RecoverySnapshotStore`(저장 실패 시점 편집 스냅샷의 격리 보존 포트)·`LibraryItem`·`SaveFailureReason`(저장 실패 원인 — 분류 · 진단 코드) 을 import 한다(13건).
 - **DI·로깅 기반은 화살표를 그리지 않는다.** 배선 모듈은 거의 모든 모듈을 참조하므로 선을 그리면 지도가 읽히지 않는다.
 - **Layout ↔ Document Model 은 양방향이다.** 문서 모델이 Layout 의 좌표 값 타입과 변형 표현을 쓰고, Layout 이 문서 구조를 읽는다 (좌표 값 타입·변형 표현의 정의 정본은 §4.2 하단 참조 — 각각 Domain Model Spec §3.13 · Shape Spec §2.6).
-- **일부 모듈은 여러 레이어에 걸친다** (Library · Image · Handwriting · Shape · Export · 사용자 설정 · Layout · 제스처 엔진). 지도에서는 주 소재 레이어에 두고, 실제 분포는 아래 표의 코드 패키지 경로 열이 보여준다.
+- **일부 모듈은 여러 레이어에 걸친다** (Library · Image · Handwriting · Shape · Export · 사용자 설정 · Layout · 제스처 엔진 · 수식). 지도에서는 주 소재 레이어에 두고, 실제 분포는 아래 표의 코드 패키지 경로 열이 보여준다.
 - 모듈 내부 구조(클래스 · 협력 관계)는 그리지 않는다. 그 지식은 모듈 Spec 과 코드가 소유한다.
 
 ### 4.2 모듈 표
@@ -190,21 +199,22 @@ flowchart TB
 
 | 모듈 | 책임 요약 | 코드 패키지 경로 | 문서 |
 |---|---|---|---|
-| UI 조립 | 화면 조립 · 내비게이션 · 진입점 · IME 연동 · 표시 서식 유틸 | `presentation/compose`, `presentation/view`, `presentation/util` | [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) (합성 · 상태 소유 · 명령 경로 · 결선). 화면의 행동 계약은 기능 Spec 이 소유하며 위임 목록은 그 문서 §1.2 가 가진다 — 그중 색상 팔레트 최근 사용 색(팝업 행의 표시 · 탭 커밋 · 커스텀 색 편집 팝업 닫힘과 스포이드 고르기의 기록)은 [Editor Spec](/Specs/editor/docunote-editor-spec) §29 가 규정 |
-| 제스처 엔진 | 포인터 입력의 순수 판정(잡기 · 이동 · 확정 · 충돌 해소). 액션 실행은 하지 않는다 | `presentation/gesture`, `presentation/input`, `domain/common/input` | [Gesture Spec](/Specs/gesture/docunote-gesture-spec) |
-| 렌더 파이프라인 | 텍스트 · 손글씨 · 도형 · 이미지의 z-order 합성, viewport / 페이지 / 문서 단위 렌더, 뷰포트 변환 소비 | `presentation/rendering` | [Renderer Spec](/Specs/renderer/docunote-renderer-spec) |
-| Export | 문서를 PDF 로 출력 — 격리된 렌더 스택으로 화면과 시각 동등성 유지 | `domain/export`, `presentation/export` | [Export Spec](/Specs/export/docunote-export-spec) |
-| 명령 dispatch·화면 상태 | 모든 편집 · 변형 · 서식 변경이 통과하는 단일 관문과 화면 상태 보유, element 변형 제어, 자동 저장 오케스트레이션(dirty 판정 · debounce · 직렬화 · 실패 표면화) | `application/viewmodel`, `application/viewstate`, `application/autosave` | [Editor Spec](/Specs/editor/docunote-editor-spec) (dispatch · ViewModel 통합 범위, §12 auto-save 협력) |
+| UI 조립 | 화면 조립 · 내비게이션 · 진입점 · IME 연동 · 표시 서식 유틸 · 문서 선택기 · 외부 열기의 가져오기 · 내보내기 결선 · 사용자가 확인한 문서 연산의 앱 수명 실행과 결과 알림 | `presentation/compose`, `presentation/view`, `presentation/util`, `presentation/saf`, `presentation/notice`, `application/operation`, `application/notice` | [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) (합성 · 상태 소유 · 명령 경로 · 결선). 화면의 행동 계약은 기능 Spec 이 소유하며 위임 목록은 그 문서 §1.2 가 가진다 — 그중 색상 팔레트 최근 사용 색(팝업 행의 표시 · 탭 커밋 · 커스텀 색 편집 팝업 닫힘과 스포이드 고르기의 기록)은 [Editor Spec](/Specs/editor/docunote-editor-spec) §29 가 규정 |
+| 제스처 엔진 | 포인터 입력의 순수 판정(잡기 · 이동 · 확정 · 진행 조작 종료). 액션 실행은 하지 않는다 | `presentation/gesture`, `presentation/input`, `domain/common/input` | [Gesture Spec](/Specs/gesture/docunote-gesture-spec) |
+| 렌더 파이프라인 | 텍스트 · 손글씨 · 도형 · 이미지의 z-order 합성, viewport / 페이지 / 문서 단위 렌더, 뷰포트 변환 소비, 렌더 스택 조립(화면 · PDF · 썸네일이 함께 쓰는 조립 함수 하나) | `presentation/rendering` | [Renderer Spec](/Specs/renderer/docunote-renderer-spec) |
+| Export | 문서를 PDF 로 출력 — 렌더 스택 조립 함수의 격리 조립으로 화면과 시각 동등성 유지, 페이지 박스 정책 | `domain/export`, `presentation/export` | [Export Spec](/Specs/export/docunote-export-spec) |
+| 명령 dispatch·화면 상태 | 모든 편집 · 변형 · 서식 변경이 통과하는 단일 관문과 화면 상태 보유, element 변형 제어, 자동 저장 오케스트레이션(dirty 판정 · debounce · 직렬화 · 실패 표면화), 편집 화면의 원본 상주 관리(보이는 페이지와 바이트 예산으로 원본을 올리고 내림 · 진입 검증) | `application/viewmodel`, `application/viewstate`, `application/autosave`, `application/residency` | [Editor Spec](/Specs/editor/docunote-editor-spec) (dispatch · ViewModel 통합 범위, §12 auto-save 협력) |
 | Editor | 텍스트 편집 동작, 커서 · 선택 영역, 격상 트리거 판정, Undo / Redo 대상 명령 처리 | `domain/editor` | [Editor Spec](/Specs/editor/docunote-editor-spec) |
 | Layout | 좌표 변환 · 페이지 분배 · hit test 계산의 SSoT, 그리고 그 Android 구현(텍스트 측정 · 줄바꿈 · Paint / Typeface 자원) | `domain/layout`, `presentation/layout` | [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) |
-| Document Model | 문서 구조(Document → Page → 텍스트 흐름 → 오버레이)와 불변식 · 검증의 소유 | `domain/document`, `domain/model`, `domain/exception` | [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) |
+| Document Model | 문서 구조(Document → Page → 텍스트 흐름 → 오버레이)와 불변식 · 검증의 소유, 획 · 이미지 원본의 원본 키 · LOD · 본문 저장소(`domain/document/body`) | `domain/document`, `domain/model`, `domain/exception` | [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) |
 | Handwriting | 스트로크 모델 · 브러시 종류 · 필압 처리 · 결정론적 path 생성과 렌더 | `domain/handwriting`, `presentation/handwriting` | [Handwriting Spec](/Specs/handwriting/docunote-handwriting-spec) |
 | Shape | 도형 6종 모델 · 스타일(선 · 채우기 · cap / join) · 변형 · 렌더 | `domain/shape`, `presentation/shape` | [Shape Spec](/Specs/shape/docunote-shape-spec) |
-| Image | 이미지 element 모델 · 미디어 값(원본 바이트 운반) · crop · 테두리 · 비트맵 캐시 | `domain/image`, `presentation/image` | [Image Spec](/Specs/image/docunote-image-spec) |
-| Library | 다중 문서 관리(CRUD · Import / Export) · 자가 복구 인덱스 · 썸네일 생성과 캐시 · 저장 실패 사실 기록(SaveFailureStore) · 저장 실패 시점 편집 스냅샷 격리 보존(RecoverySnapshotStore — 본 `.dnote` 와 분리된 사이드카) · 항목별 마지막 뷰포트 앵커의 앱 로컬 영속(ViewportAnchorStore — 본 `.dnote` 와 분리된 사이드카)과 그 앱 수명 보유(ViewportAnchorController) · 항목별 페이지 배열 축(이 문서만의 방향)의 앱 로컬 영속(PageFlowAxisStore — 사이드카)과 그 앱 수명 보유(PageFlowAxisController) | `domain/library`, `data/library`, `application/library`, `presentation/library` | [Library Spec](/Specs/library/docunote-library-spec) — 저장 실패 스냅샷 복구 사슬의 재진입 게이트·표출 계약은 [Editor Spec](/Specs/editor/docunote-editor-spec) §21 이, 뷰포트 앵커의 캡처·초기 배치 복원은 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §24 가 규정 |
-| 저장·직렬화 | `.dnote` 컨테이너 읽기 / 쓰기, 원자적 쓰기 · 체크섬, 경로 기반 파일 I/O, 문서 저장소 구현 | `data/serializer`, `data/file`, `data/repository` | [Storage Spec](/Specs/storage/docunote-storage-spec) (문서 저장소 · 파일 연산 · 원자 쓰기 · 직렬화기 구현). wire 형식은 [.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) |
+| Image | 이미지 element 모델 · 이미지 원본 · LOD(원본은 본문 저장소) · crop · 테두리 · 비트맵 캐시 | `domain/image`, `presentation/image` | [Image Spec](/Specs/image/docunote-image-spec) |
+| Library | 다중 문서 관리(CRUD · Import / Export) · 자가 복구 인덱스 · 썸네일 생성과 캐시 · 저장 실패 사실 기록(SaveFailureStore) · 저장 실패 시점 편집 스냅샷 격리 보존(RecoverySnapshotStore — 본 `.dnote` 와 분리된 사이드카) · 항목별 마지막 뷰포트 앵커의 앱 로컬 영속(ViewportAnchorStore — 본 `.dnote` 와 분리된 사이드카)과 그 앱 수명 보유(ViewportAnchorController) · 항목별 페이지 배열 축(이 문서만의 방향)의 앱 로컬 영속(PageFlowAxisStore — 사이드카)과 그 앱 수명 보유(PageFlowAxisController) | `domain/library`, `data/library`, `application/library`(Library 화면 상태 보유자 포함), `presentation/library`, 썸네일 메모리 캐시는 Library 화면 패키지 `presentation/compose/screens/library` | [Library Spec](/Specs/library/docunote-library-spec) — 저장 실패 스냅샷 복구 사슬의 재진입 게이트·표출 계약은 [Editor Spec](/Specs/editor/docunote-editor-spec) §21 이, 뷰포트 앵커의 캡처·초기 배치 복원은 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §24 가 규정 |
+| 저장·직렬화 | `.dnote` 컨테이너 읽기 / 쓰기(4.1 쓰기 · 2.x / 3.x · 4.x 읽기 — 4.x 는 3.0 컨테이너), 원자적 쓰기 · 체크섬, 경로 기반 파일 I/O, 문서 저장소 구현, 열린 3.0 컨테이너의 세션과 세션 본문 저장소, 클립보드 앱 전용 표현(흐름 조각) 직렬화 | `data/serializer`, `data/file`, `data/repository`, `data/document` | [Storage Spec](/Specs/storage/docunote-storage-spec) (문서 저장소 · 파일 연산 · 원자 쓰기 · 직렬화기 구현). wire 형식은 [.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) |
 | 사용자 설정 | 문서와 무관하게 앱 재시작을 넘어 유지되는 앱 전역 값의 영속(팔레트 최근 사용 색 · 문서별 값이 없는 문서를 여는 앱 기본 페이지 배열 축) — 목록 규칙의 순수 정책과 설정별 저장소 포트, 사용자 설정 파일의 typed DataStore 구현, 관찰 공유 · 기록 수명 · I/O 예외 흡수를 맡는 설정별 앱 수명 보유자. 문서 상태가 아니며 편집 명령을 거치지 않는다 | `domain/preferences`, `data/preferences`, `application/preferences` | [사용자 설정 Spec](/Specs/preferences/docunote-preferences-spec) (목록 규칙 · 영속 · 앱 수명 보유자). 팔레트 최근 사용 색의 표시 · 기록 시점 · 공급 경로는 [Editor Spec](/Specs/editor/docunote-editor-spec) §29 가 규정 |
 | DI·로깅 기반 | Koin 모듈 배선과 편집기 스코프, 로깅 추상과 그 Android 구현 | `di`, `domain/common/logging`, `presentation/logging` | [Foundation Spec](/Specs/foundation/docunote-foundation-spec) |
+| 수식 | typst 수식 소스 하나를 엔진과 무관한 조판 결과로 바꾸는 조판 포트와 결과 모델 · 폰트 정체 · digest 산식, 내장 typst 엔진(Rust 네이티브 라이브러리 — 샌드박스 · 작업자 · 시간 제한 · 실패 종류)을 감싼 어댑터, 조판 결과를 Canvas 에 그리는 수식 렌더러, 편집 화면 열기의 결과 채움 · 엔진 선적재, 수식 편집 패널(미리보기 단계 조판 · 문서 반영 보유자와 카드), 엔진 판 · 수식 폰트 고정과 엔진 고지 생성. 인라인 수식 · 블록 수식 문단의 문서 모델 · 레이아웃 · 렌더 · 편집 계약은 각 모듈 Spec 이 소유한다 | `domain/formula`, `presentation/formula`, `application/formula`, Rust 크레이트 `app/src/main/rust/docunote-formula` | [수식 Spec](/Specs/formula/docunote-formula-spec) |
 
 문서 열의 "문서 없음" 은 공백의 명시다 — 공백은 지도에 있어야 발견된다. 그런 모듈의 정본은 코드와 KDoc 뿐이며, Spec 신설은 [Specs 인덱스](/Specs)가 관리한다.
 
@@ -228,7 +238,7 @@ flowchart TB
 
 **뷰포트 writer 는 배열 축을 역할(주축 · 교차축)로 읽는다.** 이동 범위 제한(pan 경계)은 주축으로는 화면 중앙이 문서 주축 범위 안에 있게 하고(page 가장자리가 화면 중앙까지 온다 — 배율 무관), 교차축으로는 문서가 화면 교차축 길이의 `CROSS_AXIS_EDGE_MARGIN_FACTOR`(12%) 여유를 두고 들어가면 가운데에 고정하고 아니면 양 끝에 그만큼 회색이 보이는 자리까지 민다 ([ADR-0201](/Decisions/ADR-0201-pan경계의주축화면중앙과교차축여유중앙수렴)). 페이지 점프는 대상 page 를 주축 가운데에 두고 교차축 위치와 배율을 보존한다. 커서 추종과 되돌림 노출은 대상 사각형을 두 축 모두에서 여백 밴드 안으로 최소 이동시키고 배율을 보존한다 ([ADR-0202](/Decisions/ADR-0202-커서추종과되돌림노출의양축최소이동)). 모든 writer 의 결과는 이동 범위 제한을 거친다. 산식의 정본은 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §11.9.1(이동 범위 제한) · §16.1(점프) · §20(추종) · §23(되돌림 노출)이며 여기서 중복 정의하지 않는다.
 
-**element 기하는 소유 페이지 기준 page-local 절대 EMU 다** — 저장 표현은 조작 중에도 이 공간을 유지한다 ([ADR-0010](/Decisions/ADR-0010-element좌표owner페이지로컬EMU)).
+**element 기하는 소유 페이지 기준 page-local 절대 EMU 다** — 저장 표현은 조작 중에도 이 공간을 유지한다 ([ADR-0010](/Decisions/ADR-0010-element좌표owner페이지로컬EMU)). 예외는 손글씨 획의 점이다 — 점은 element 밖 원본(과 LOD)에 그 획의 원점(`bounds` 좌상단) 기준 상대 EMU 로 저장되고, 절대 위치는 원점과 상대 좌표를 `Long` 으로 한 번 더한 값이며 픽셀 변환은 그 절대 값에 한 번 한다([Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §12.2 I-SP1). `.dnote` 2.x wire 의 점은 page-local 절대 EMU 이고, 3.0 은 원본의 상대 EMU 를 페이지 레코드 항목에 그대로 담는다.
 
 조작 중(커밋 전) 프리뷰 렌더도 같은 공간 규약을 따른다 — 진행 중 stroke·도형 프리뷰와 ERASER 시각 커서의 geometry 는 owner page-local 절대 EMU 이고, owner 페이지 원점은 렌더 시점에 §5.2 가 지정한 산출원에서 별도 주입된다 (정본: Renderer Spec §18).
 
@@ -242,14 +252,17 @@ flowchart TB
 |---|---|---|
 | EMU 변환 상수 (inch / cm / mm / pt) | `CoordinateSystem` | `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:CoordinateSystem` |
 | density ↔ DPI 등식 (× 160) | `DpiConstants` | `app/src/main/java/com/starpiece/docunote/domain/layout/DpiConstants.kt:DpiConstants` |
-| 위치 계산 (문서 좌표 산출 — EMU → 화면 픽셀 변환) | `PositionCalculator` | `app/src/main/java/com/starpiece/docunote/domain/layout/PositionCalculator.kt:PositionCalculator` |
-| 텍스트 hit test (화면 좌표 → 커서 위치) | `LayoutEngine.hitTestText` | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:hitTestText` |
+| 위치 계산 (page-local EMU 점 · 사각형을 그 page 원점 위 content px 에 놓는 합성 — 원점 가산과 EMU → px 환산을 한 번에. 그 역방향으로 content px 사각형을 page 원점으로 옮긴 캔버스의 page-local px 로 — 원점 빼기만. 스칼라 · 길이 환산은 위 `CoordinateSystem`) ([ADR-0254](/Decisions/ADR-0254-pagelocal좌표를content픽셀에놓는위치계산은공개위치합성함수하나가맡는다)) | 위치 합성 함수 `pageLocalToContentPx` · `pageLocalRectToContentPx` · `contentRectToPageLocalPx` | `app/src/main/java/com/starpiece/docunote/presentation/layout/PageLocalContentConversions.kt:pageLocalToContentPx` |
+| 텍스트 hit test (page-local EMU 점 → 커서 위치) | `LayoutEngine.hitTestText` | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:hitTestText` |
 | 레이아웃 측정 정준 DPI (72) — 텍스트 줄바꿈 · fit · caret 측정 격자, 화면 · PDF · 썸네일 공통 | `CanonicalLayoutDpi.DPI` (PDF · 썸네일 래스터 DPI 와 값이 같으나 역할이 다른 별개 권위 — 서로 import 하지 않는다) | `app/src/main/java/com/starpiece/docunote/presentation/layout/CanonicalLayoutDpi.kt:CanonicalLayoutDpi` |
-| PDF 래스터 DPI (72) | `PdfRenderingStackFactory.PDF_DPI` | `app/src/main/java/com/starpiece/docunote/presentation/export/PdfRenderingStackFactory.kt:PDF_DPI` |
-| 썸네일 래스터 DPI (72) | `ThumbnailRenderingStackFactory.THUMBNAIL_DPI` | `app/src/main/java/com/starpiece/docunote/presentation/library/thumbnail/ThumbnailRenderingStackFactory.kt:THUMBNAIL_DPI` |
-| EMU → PDF point 변환 | `PdfFormat.emuToPoint` (EMU 상수는 `CoordinateSystem` 위임) | `app/src/main/java/com/starpiece/docunote/presentation/export/PdfFormat.kt:emuToPoint` |
+| PDF 래스터 DPI (72) | `PdfFormat.RASTER_DPI` | `app/src/main/java/com/starpiece/docunote/presentation/export/PdfFormat.kt:RASTER_DPI` |
+| 썸네일 래스터 DPI (72) | `CanvasThumbnailGenerator.THUMBNAIL_DPI` | `app/src/main/java/com/starpiece/docunote/presentation/library/thumbnail/CanvasThumbnailGenerator.kt:THUMBNAIL_DPI` |
+| 이미지 삽입 원본 크기 DPI (96) — 고른 이미지의 픽셀 크기를 문서 안 크기(EMU)로 환산하는 고정값, 기기 · 표시 크기 설정과 무관. 래스터 · 측정 DPI 와 역할이 다른 별개 권위다 ([ADR-0269](/Decisions/ADR-0269-이미지삽입원본크기는기기와무관한고정96dpi로환산한다)) | `ImagePlacement.NATURAL_SIZE_DPI` | `app/src/main/java/com/starpiece/docunote/domain/image/ImagePlacement.kt:NATURAL_SIZE_DPI` |
+| 화면 래스터 DPI (density × 160 — 편집 화면 렌더 경로의 유일한 dpi 출처. 렌더러는 dpi 를 생성 인자로 받지 않고 매 렌더의 매체 문맥 dpi 를 읽는다) ([ADR-0255](/Decisions/ADR-0255-렌더경로의dpi는매체문맥하나에서읽고렌더러는dpi를생성인자로받지않는다)) | 콘텐츠 캔버스가 `LocalDensity` 로 산출해 매체 문맥(`RenderMediaContext.dpi`)에 싣는 값 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas` |
+| PDF 페이지 박스 (실효 치수 EMU → 정수 point — 가장 가까운 정수, 정확히 .5 는 올림) ([ADR-0263](/Decisions/ADR-0263-PDF페이지박스는실효치수를정수반올림한pt다)) | `PdfFormat.pageBoxPoint` (정수 반올림 환산은 `CoordinateSystem.emuToPointRounded`) | `app/src/main/java/com/starpiece/docunote/presentation/export/PdfFormat.kt:pageBoxPoint` · `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:emuToPointRounded` |
+| 렌더 스택 조립 (측정 사슬 · 재-layout · sub-renderer · 페이지 렌더러 · 파이프라인의 구성 — 화면 · PDF · 썸네일 공통, 매체 차이는 이미지 비트맵 캐시 인자 하나) ([ADR-0262](/Decisions/ADR-0262-렌더스택조립은Rendering모듈의조립함수하나가맡고매체차이는이미지비트맵캐시인자로만표현한다)) | `RenderStackAssembler` (편집 화면 `assemble`, PDF · 썸네일 `assembleIsolated`) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/assembly/RenderStackAssembler.kt:RenderStackAssembler` |
 | 뷰포트 정변환 (zoom · pan) | `TransformState` | `app/src/main/java/com/starpiece/docunote/domain/layout/TransformState.kt:TransformState` |
-| 화면 길이 → page-local EMU 환산 (표시 시점 배율 나눗셈 — 텍스트 컨텍스트 메뉴 하단 핸들 여유 · element 핸들 hit 반경 · 회전 핸들 오프셋 · element 메뉴 세로 gap 공통. 화면 dp 로 규정된 길이를 문서 좌표계에 놓아야 하는 소비자는 전부 이 함수를 거친다 — 점 좌표의 역변환이 아니라 **길이** 환산이므로 viewport offset · transformOrigin 항은 개입하지 않는다) | `screenLengthToPageLocalEmu` | `app/src/main/java/com/starpiece/docunote/presentation/layout/ScreenLengthEmuConversions.kt:screenLengthToPageLocalEmu` |
+| 화면 길이 환산 (표시 시점 배율 나눗셈 — 화면 dp 로 규정된 길이를 content 좌표계에 그리는 소비자(텍스트 선택 핸들 · element 선택 핸들과 테두리 · crop chrome)는 content px 로, 문서 좌표계에 놓는 소비자(텍스트 컨텍스트 메뉴 하단 핸들 여유 · element 핸들 hit 반경 · 회전 핸들 오프셋 · element 메뉴 세로 gap)는 page-local EMU 로 받는다 — EMU 환산은 content px 환산 결과를 EMU 로 바꾼다. 점 좌표의 역변환이 아니라 **길이** 환산이므로 viewport offset · transformOrigin 항은 개입하지 않는다) | `screenLengthToContentPx` · `screenLengthToPageLocalEmu` | `app/src/main/java/com/starpiece/docunote/presentation/layout/ScreenLengthConversions.kt:screenLengthToContentPx` · `app/src/main/java/com/starpiece/docunote/presentation/layout/ScreenLengthConversions.kt:screenLengthToPageLocalEmu` |
 | 시스템 터치 취소 판별 (모든 포인터가 떨어졌고 그 떨어짐이 이미 소비된 이벤트 — 편집 캔버스 입력 어댑터 · 그리기 경로 · 팔레트 창 · 스포이드 카드 · 값 조절 슬라이더 래치가 공유하며, 소비자는 판정식을 따로 두지 않는다. 시스템 취소는 진행 중 조작을 확정하지 않는다 — [ADR-0174](/Decisions/ADR-0174-시스템터치취소의진행조작비확정과소비표지단일판별)) | `isSystemPointerCancel` | `app/src/main/java/com/starpiece/docunote/presentation/compose/util/SystemPointerCancel.kt:isSystemPointerCancel` |
 | 편집 명령 진입점 | `EditorViewModel.dispatch` | `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:dispatch` |
 | element 기하 공간 | `PageElement.bounds` (owner page-local 절대 EMU) | `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:bounds` |
@@ -258,18 +271,21 @@ flowchart TB
 | 페이지 표면 extent (실효 치수 — 방향은 `widthEmu > heightEmu` 파생, 화면 · PDF · 썸네일 전 매체 공통) | `PageSettings.pageSize` | `app/src/main/java/com/starpiece/docunote/domain/document/model/PageSettings.kt:PageSize` |
 | 도형·이미지 배치 경계 (잉크 경계를 페이지 사각형 안으로 넣는 최소 평행 이동 · 리사이즈·crop 의 초과량 비악화 판정과 벽 따라 미끄러짐(벽 쪽으로 미는 성분만 멈추는 축 기준 풀이) — 조작 · 스타일 변경 커밋 · 도형 그리기 확정 · 이미지 삽입 배치 · 용지 변경이 소비하며, 도형·이미지를 페이지에 놓는 소비자는 경계 산식을 따로 두지 않는다) | `ElementPagePlacement` | `app/src/main/java/com/starpiece/docunote/domain/layout/ElementPagePlacement.kt:ElementPagePlacement` |
 | 선 잉크 돌출량 (도형 외곽선 · 이미지 테두리 잉크가 표시 rect 밖으로 나가는 폭의 보수적 상한 — 배치 판정 입력인 잉크 경계 `inkBoundsEmu` 와 그리기 끝점 clamp 가 쓰며, miter 한도는 렌더러 Paint 구성이 같은 상수를 쓴다) | `LineInkExtent` | `app/src/main/java/com/starpiece/docunote/domain/shape/model/LineInkExtent.kt:LineInkExtent` |
-| 페이지 원점 (content px 2D — 주축 누적 · 교차축 문서 최대 교차축 길이 중심축 정렬, 상하 배열이면 세로 누적 · 가로 최대 폭 중심축 정렬. committed 렌더 · 입력 정·역변환 · 진행 중 프리뷰 owner 원점 · 조작 중 element 의 page 재귀속 원점 차 · 커서 추종과 되돌림 노출의 목표 사각형 · 뷰포트 앵커의 초기 배치와 배열 전환 목표점이 공통으로 소비하며, 소비자는 원점을 손으로 누적하거나 원점 차를 손으로 환산하지 않는다. 페이지 점프는 주축 성분만 쓰고, 커서 추종 · 되돌림 노출은 두 성분을 함께 쓴다) | `ViewportManagerImpl` 의 단일 순회가 산출한다(캐시 없음 — 배열 축은 생성 인자이며 축마다 불변 인스턴스 하나) — 가시 page 에는 `PageViewport` 가 운반하고, 비가시 page 를 포함한 조회는 `InputCoordinateResolver.pageOriginContentPx` 가, 두 page 원점의 차는 `InputCoordinateResolver.pageOriginDeltaEmu` 가 노출한다. 세 값은 같은 순회에서 나온다 | `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportManager.kt:ViewportManagerImpl` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:pageOriginContentPx` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:pageOriginDeltaEmu` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/PageViewport.kt:PageViewport` |
+| 페이지 원점 (content px 2D — 주축 누적 · 교차축 문서 최대 교차축 길이 중심축 정렬, 상하 배열이면 세로 누적 · 가로 최대 폭 중심축 정렬. committed 렌더 · 입력 정·역변환 · 진행 중 프리뷰 owner 원점 · 조작 중 element 의 page 재귀속 원점 차 · 커서 추종과 되돌림 노출의 목표 사각형 · 뷰포트 앵커의 초기 배치 · 배열 전환 · 페이지 명령 뒤 화면 유지 목표점이 공통으로 소비하며, 소비자는 원점을 손으로 누적하거나 원점 차를 손으로 환산하지 않는다. 페이지 점프는 주축 성분만 쓰고, 커서 추종 · 되돌림 노출은 두 성분을 함께 쓴다) | `ViewportManagerImpl` 의 단일 순회가 산출한다(캐시 없음 — 배열 축은 생성 인자이며 축마다 불변 인스턴스 하나) — 가시 page 에는 `PageViewport` 가 운반하고, 비가시 page 를 포함한 조회는 `InputCoordinateResolver.pageOriginContentPx` 가, 두 page 원점의 차는 `InputCoordinateResolver.pageOriginDeltaEmu` 가 노출한다. 세 값은 같은 순회에서 나온다 | `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportManager.kt:ViewportManagerImpl` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:pageOriginContentPx` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:pageOriginDeltaEmu` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/PageViewport.kt:PageViewport` |
 | 문서 불변식 검증 | `DocumentValidator` | `app/src/main/java/com/starpiece/docunote/domain/document/validation/DocumentValidator.kt:DocumentValidator` |
 | `.dnote` wire 버전 | `DnoteFormatVersion` | `app/src/main/java/com/starpiece/docunote/domain/document/version/DnoteFormatVersion.kt:DnoteFormatVersion` |
 | 폰트 해석 (Typeface · fallback chain) | `FontResolver` | `app/src/main/java/com/starpiece/docunote/presentation/layout/FontResolver.kt:FontResolver` |
-| EphemeralPage 식별자 수명 (reflow 간 안정성) | `LayoutEngineImpl.autoCreateForPermanentPage` | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:autoCreateForPermanentPage` |
+| 수식 폰트 자산 경로 (수식 엔진에 등록하는 폰트 바이트와 수식 렌더러의 글리프 폰트가 함께 읽는 경로 — 같은 바이트여야 글리프 ID 가 맞는다) | `FontResolver.ASSET_FORMULA_MATH` · `FontResolver.ASSET_NOTO_SANS_CJK_REGULAR` | `app/src/main/java/com/starpiece/docunote/presentation/layout/FontResolver.kt:ASSET_FORMULA_MATH` |
+| 부호 있는 pt → EMU 반올림 (0.5 는 0 에서 먼 쪽 — 수식 조판 결과처럼 baseline 기준 음수 위치를 담는 값. 음수를 거부하는 `pointToEMU` 와 별개 계약이고 상수 `EMU_PER_PT` 를 공유한다) | `CoordinateSystem.pointToEMURounded` | `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:pointToEMURounded` |
+| EphemeralPage 식별자 수명 (reflow 간 안정성) | `FlowPagination.autoCreateForPermanentPage` (LayoutEngine 구현 협력 객체) | `app/src/main/java/com/starpiece/docunote/domain/layout/engine/FlowPagination.kt:autoCreateForPermanentPage` |
 | 시각 페이지 순서 (화면 · PDF · 썸네일 · 페이지 번호) | `Document.pages` 리스트 인덱스 | `app/src/main/java/com/starpiece/docunote/domain/document/model/Document.kt:pages` |
-| cursor 표시 페이지 권위 산출 (paragraphId → 표시 페이지 사상 — caret 렌더 · 커서 추종 목표 밴드 · 소비 시점 산출. 커서는 페이지 필드를 보유하지 않는다(논리 위치 2-tuple + 시각 축 1비트 힌트). 문서 좌표 산출은 위 `PositionCalculator` 행 소관) | `LayoutEngine.resolveCaretPosition` | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveCaretPosition` |
-| 페이지 표시 슬라이스 산출 (page → 표시 문단의 line 범위 · 배치 Y · 부분 높이 — 렌더 · hit test · caret/selection 이 공유하는 생산자. 위 `resolveCaretPosition` 행이 소비하는 배치 Y 자체가 이 행의 산출물이며, `PositionCalculator` 행의 위치 계산과는 층위가 다르다. TextBlock-local → page-local 가산의 권위(§5.1)) | `LayoutEngine.computePageTextSlice` | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:computePageTextSlice` |
+| cursor 표시 페이지 권위 산출 (paragraphId → 표시 페이지 사상 — caret 렌더 · 커서 추종 목표 밴드 · 소비 시점 산출. 커서는 페이지 필드를 보유하지 않는다(논리 위치 2-tuple + 시각 축 1비트 힌트). page-local → content px 위치는 위 위치 계산 행 소관) | `LayoutEngine.resolveCaretPosition` | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveCaretPosition` |
+| 페이지 표시 슬라이스 산출 (page → 표시 문단의 line 범위 · 배치 Y · 부분 높이 — 렌더 · hit test · caret/selection 이 공유하는 생산자. 위 `resolveCaretPosition` 행이 소비하는 배치 Y 자체가 이 행의 산출물이며, 위치 계산 행(위치 합성 함수)과는 층위가 다르다. TextBlock-local → page-local 가산의 권위(§5.1)) | `LayoutEngine.computePageTextSlice` | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:computePageTextSlice` |
 | char 경계 → line 경계 변환 (fit 생산 · 표시 슬라이스 소비 · 이음매 감지가 공유) | `ParagraphLineLayout.findLineBoundaryIndex` | `app/src/main/java/com/starpiece/docunote/domain/layout/model/ParagraphLineLayout.kt:findLineBoundaryIndex` |
-| 시각 라인 이웃 해상과 목표 X 역매핑 (표시 슬라이스 순회로 위/아래 인접 시각 라인을 찾아 goal X 를 그 라인의 charOffset 으로 역매핑 — 위 `hitTestText` 행(화면 좌표 입력)·`resolveCaretPosition` 행(표시 페이지 권위)과 층위가 다르다. 이 행은 라인 격자 안 이동만 소유하고 페이지 정체·Y 는 산출하지 않는다 — 다만 산출 charOffset 의 **표시 페이지 정합**을 같은 엔진 인스턴스 안에서 재확인해, 위 `resolveCaretPosition` 행의 권위가 고르는 같은 표시 페이지로 해상되도록 후보 라인 안에서 보정한다(재확인은 귀속 불일치 전건에 발동하고 보장은 경계 스냅 EMPTY 축에서 성립한다 — 격자 발산의 dup/loss 축은 역매핑값 그대로. 편집·렌더 엔진은 재생성 시 재바인딩으로 같은 인스턴스를 공유하므로 '다른 인스턴스의 해상' 은 아래 렌더·install 행이 소유한다). 권위를 소비할 뿐 신설하지 않는다. goal X 의 보유처는 Application 의 transient 슬롯이며 이 표의 권위 대상이 아니다) | `LayoutEngine.resolveVerticalNeighbor` | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveVerticalNeighbor` |
-| 렌더·install 대상 문서 산출 (매체 export·화면 로드 진입점이 재-layout 산출을 폐기하지 않고 그대로 렌더·hold·install 대상으로 채택 — 진입점마다 다른 엔진이 만든 `flowRange` chain 을 그대로 그려 생기는 교차 엔진 이중 렌더·결락을 구조로 배제한다. 재생성 시 신규 scope 엔진으로 재-layout 한 산출을 `adoptRelayout` 으로 채택하면서 편집 엔진의 `LayoutEngine` 참조를 같은 엔진으로 재바인딩해 편집·질의·렌더가 한 세대를 공유한다([ADR-0066](/Decisions/ADR-0066-편집엔진LayoutEngine참조의재생성시재바인딩)). 세션 안에서 편집 세대와 렌더 세대가 갈리는 구간은 재생성 직후 첫 composition 1프레임(신세대 렌더 × 구세대 각인 문서)뿐이다. 부모 boundary metric 의 산출 원본 자기 검증([layout-engine Spec §3.4.2](/Specs/layout-engine/docunote-layout-engine-spec))은 같은 측정 밀도 안의 정합 장치이며 격자 발산의 처분이 아니다) | 각 매체 스택 팩토리 `create` · Editor scope 의 두 경로 — 로드(`EditorDependencies` factory 산출을 install 대상으로 채택) 와 재생성(같은 scope 재진입 시 `EditorScreenHost` 가 신규 scope 엔진으로 재-layout 한 산출을 `adoptRelayout` 으로 채택) | `app/src/main/java/com/starpiece/docunote/presentation/export/PdfRenderingStackFactory.kt:create` · `app/src/main/java/com/starpiece/docunote/presentation/library/thumbnail/ThumbnailRenderingStackFactory.kt:create` · `app/src/main/java/com/starpiece/docunote/di/EditorDependencies.kt:EditorDependencies` (조립은 `app/src/main/java/com/starpiece/docunote/di/ViewModelModule.kt` 의 scoped factory) · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:EditorScreenHost` → `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:adoptRelayout` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:rebindLayoutEngine` |
-| import 수용 / 거부(형식) 판정 권위 (SAF · ACTION_VIEW 두 진입 채널 공통 — magic → manifest → 본문 3단 게이트를 파일 복사 이전에 통과한 것만 라이브러리에 등재된다. 진입 채널의 MIME allowlist · 확장자 선언은 안내이지 판정이 아니다) | `LocalLibraryRepository.importFromStream` | `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:importFromStream` |
+| 줄 가로 배치 (줄 시작 X — 정렬 기준 폭 = 본문 폭 · 첫 줄 들여쓰기, 양쪽 정렬 분배 단위와 간격. 줄 레이아웃 생성 지점이 줄바꿈 직후 한 번 적용하고, 렌더러(화면 · PDF · 썸네일) · caret · 선택 · hit test · 상하 이웃 · 적중 게이트가 같은 값을 소비하며 소비자는 정렬 산식을 따로 두지 않는다 — [ADR-0264](/Decisions/ADR-0264-줄가로배치는도메인단일산식이정하고렌더와레이아웃질의가같은값을소비한다)) | `LineHorizontalPlacement` | `app/src/main/java/com/starpiece/docunote/domain/layout/engine/LineHorizontalPlacement.kt:LineHorizontalPlacement` |
+| 시각 라인 이웃 해상과 목표 X 역매핑 (표시 슬라이스 순회로 위/아래 인접 시각 라인을 찾아 goal X — 줄 가로 배치를 포함한 contentArea-local 시각 열 — 를 그 라인의 charOffset 으로 역매핑 — 위 `hitTestText` 행(page-local EMU 점 입력)·`resolveCaretPosition` 행(표시 페이지 권위)과 층위가 다르다. 이 행은 라인 격자 안 이동만 소유하고 페이지 정체·Y 는 산출하지 않는다 — 다만 산출 charOffset 의 **표시 페이지 정합**을 같은 엔진 인스턴스 안에서 재확인해, 위 `resolveCaretPosition` 행의 권위가 고르는 같은 표시 페이지로 해상되도록 후보 라인 안에서 보정한다(재확인은 귀속 불일치 전건에 발동하고 보장은 경계 스냅 EMPTY 축에서 성립한다 — 격자 발산의 dup/loss 축은 역매핑값 그대로. 편집·렌더 엔진은 재생성 시 재바인딩으로 같은 인스턴스를 공유하므로 '다른 인스턴스의 해상' 은 아래 렌더·install 행이 소유한다). 권위를 소비할 뿐 신설하지 않는다. goal X 의 보유처는 Application 의 transient 슬롯이며 이 표의 권위 대상이 아니다) | `LayoutEngine.resolveVerticalNeighbor` | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveVerticalNeighbor` |
+| 렌더·install 대상 문서 산출 (매체 export·화면 로드 진입점이 재-layout 산출을 폐기하지 않고 그대로 렌더·hold·install 대상으로 채택 — 진입점마다 다른 엔진이 만든 `flowRange` chain 을 그대로 그려 생기는 교차 엔진 이중 렌더·결락을 구조로 배제한다. 재생성 시 신규 scope 엔진으로 재-layout 한 산출을 `adoptRelayout` 으로 채택하면서 편집 엔진의 `LayoutEngine` 참조를 같은 엔진으로 재바인딩해 편집·질의·렌더가 한 세대를 공유한다([ADR-0066](/Decisions/ADR-0066-편집엔진LayoutEngine참조의재생성시재바인딩)). 세션 안에서 편집 세대와 렌더 세대가 갈리는 구간은 재생성 직후 첫 composition 1프레임(신세대 렌더 × 구세대 각인 문서)뿐이다. 부모 boundary metric 의 산출 원본 자기 검증([layout-engine Spec §3.4.2](/Specs/layout-engine/docunote-layout-engine-spec))은 같은 측정 밀도 안의 정합 장치이며 격자 발산의 처분이 아니다) | 렌더 스택 조립 함수(`RenderStackAssembler` — 매체마다 재-layout 산출을 스택의 렌더 대상으로 싣는다) · Editor scope 의 두 경로 — 로드(`EditorDependencies` factory 가 조립 산출의 문서를 담고 그것을 install 대상으로 채택) 와 재생성(같은 scope 재진입 시 `EditorScreenHost` 가 신규 scope 엔진으로 재-layout 한 산출을 `adoptRelayout` 으로 채택) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/assembly/RenderStackAssembler.kt:assemble` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorDependencies.kt:EditorDependencies` (조립은 `app/src/main/java/com/starpiece/docunote/di/ViewModelModule.kt` 의 scoped factory) · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:EditorScreenHost` → `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:adoptRelayout` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:rebindLayoutEngine` |
+| import 수용 / 거부(형식) 판정 권위 (SAF · ACTION_VIEW 두 진입 채널 공통 — 스테이징 복사의 앞부분 판정 → ZIP 검사 게이트(두 ZIP 해석 대조 · 선언 크기 정직성 · 이름 · 앱이 메모리에 올릴 수 없는 크기의 기술 상한) → 열기 → 본문 선검증을 라이브러리 쓰기 이전에 통과한 것만, 열린 문서를 현행 형식으로 다시 써서 등재된다. 정상 문서를 거르는 크기 정책은 없다. 진입 채널의 MIME allowlist · 확장자 선언은 안내이지 판정이 아니다) | `LocalLibraryRepository.importFromStream` | `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:importFromStream` |
 | 문서 기본 문자 서식 (12pt) | `TextFormat.DOCUMENT_DEFAULT` | `app/src/main/java/com/starpiece/docunote/domain/document/model/TextFormat.kt:DOCUMENT_DEFAULT` |
 | 콘텐츠 캔버스 노드 extent 예산 (Compose `Constraints` 비트 한계) | `ContentCanvasNodeExtentBudget` | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/ContentCanvasNodeExtentBudget.kt:ContentCanvasNodeExtentBudget` |
 
@@ -279,15 +295,19 @@ Import 의 선택 게이트와 형식 판정을 분리하는 정책의 근거는
 
 ### 5.3 결정론성
 
-같은 입력은 어느 기기에서도 같은 시각 결과를 내야 한다. 이를 위해 텍스트는 **앱 내장 폰트**만 쓰고(시스템 폰트 미사용), 손글씨는 **결정론적 벡터 브러시**가 입력점에서 path 를 생성한다(플랫폼 잉크 API 미사용). 두 축이 함께 성립해야 PDF Export 와 썸네일이 화면과 같은 그림이 된다 — 어느 한쪽이 기기 의존이면 결정론은 무너진다.
+같은 입력은 어느 기기에서도 같은 시각 결과를 내야 한다. 이를 위해 텍스트는 **앱 내장 폰트**만 쓰고(시스템 폰트 미사용), 손글씨는 **결정론적 벡터 브러시**가 입력점에서 path 를 생성한다(플랫폼 잉크 API 미사용). 두 축이 함께 성립해야 PDF Export 와 썸네일이 화면과 같은 그림이 된다 — 어느 한쪽이 기기 의존이면 결정론은 무너진다. 매체가 공유하는 것은 렌더 파이프라인이 그리는 문서뿐이다 — 페이지 그림자 · 테두리 · 선택 · caret 같은 화면 표시 효과는 편집 화면의 형제 레이어가 그리며 PDF · 썸네일에 나타나지 않는다(경계 규칙의 정본: [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §27, [ADR-0238](/Decisions/ADR-0238-렌더파이프라인은문서만그리고화면표시효과는형제레이어가그린다)).
 
-텍스트 줄바꿈 · 페이지네이션은 **정준 측정 DPI 와 선형 advance** 로 기기 · 매체 무관하다 — 같은 문서는 어느 기기 · 매체(화면 · PDF · 썸네일)에서도 같은 line 격자와 쪽수를 낸다 ([ADR-0123](/Decisions/ADR-0123-레이아웃측정정준DPI72f채택과측정래스터PaintPool역할분리), [ADR-0124](/Decisions/ADR-0124-텍스트측정래스터Paint의선형advance채택)). 예외는 앱 내장 폰트 서브셋 밖 글리프(시스템 fallback)와 단어 분절축([ADR-0073](/Decisions/ADR-0073-단어경계산식의플랫폼BreakIterator위임재등재))이다.
+텍스트 줄바꿈 · 페이지네이션은 **정준 측정 DPI 와 선형 advance** 로 기기 · 매체 무관하다 — 같은 문서는 어느 기기 · 매체(화면 · PDF · 썸네일)에서도 같은 line 격자와 쪽수를 낸다 ([ADR-0123](/Decisions/ADR-0123-레이아웃측정정준DPI72f채택과측정래스터PaintPool역할분리), [ADR-0124](/Decisions/ADR-0124-텍스트측정래스터Paint의선형advance채택)). 예외는 앱 내장 폰트 서브셋 밖 글리프(시스템 fallback)와 단어 분절축([ADR-0073](/Decisions/ADR-0073-단어경계산식의플랫폼BreakIterator위임재등재))이다. 줄 가로 배치(정렬 · 첫 줄 들여쓰기 · 양쪽 정렬 간격)도 이 격자 위의 정수 산술이라 같은 범위에서 기기 · 매체 무관하다 — 양쪽 정렬 분배 단위의 결합 표지 판정만 서브셋 밖 글리프 예외와 같은 범위에서 갈릴 수 있다([ADR-0264](/Decisions/ADR-0264-줄가로배치는도메인단일산식이정하고렌더와레이아웃질의가같은값을소비한다)).
+
+수식은 고정 판 typst 엔진이 조판한다 — 같은 수식 요청 · 같은 엔진 판 · 같은 폰트 바이트면 같은 조판 결과다([ADR-0279](/Decisions/ADR-0279-수식은고정버전typst공식엔진을네이티브로내장해조판하고Frame을앱렌더러가그린다)). 호스트(x86_64)와 기기(arm64)의 결과가 같다는 것은 관측 사실이지 보장이 아니다. 조판 시간 제한은 기기 속도에 따라 갈리는 실패(시간 초과)를 만든다([수식 Spec](/Specs/formula/docunote-formula-spec) §3 FML-INV7 · FML-INV8). 수식이 든 줄의 격자는 문서에 저장된 조판 결과의 EMU 로 정한다 — 레이아웃은 엔진을 부르지 않고, 결과가 유효하면 그 크기, 결과가 없거나 무효면 결정적 자리 표지(소스 텍스트를 정준 측정 격자로 잰 크기)를 쓴다. 그래서 같은 문서는 조판 완료 시점 · 매체와 무관하게 같은 줄 격자 · 쪽수를 낸다 — 편집 화면 열기가 결과 없는 수식을 채우면 그 문서 값이 바뀌므로 격자도 바뀔 수 있다([ADR-0287](/Decisions/ADR-0287-결과가없거나무효인수식은편집화면열기에서만채우고다음편집저장에싣는다), [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) §22).
+
+이미지를 넣을 때의 기본 크기도 기기 · 표시 크기 설정과 무관하다 — 픽셀 크기를 고정 96 dpi 로 환산한다([ADR-0269](/Decisions/ADR-0269-이미지삽입원본크기는기기와무관한고정96dpi로환산한다)).
 
 ### 5.4 keystone 계약 2건
 
 두 계약은 모듈을 가로지르며, 위반이 조용한 시각 · 상태 붕괴로 나타나므로 단일 권위를 문서와 테스트가 함께 강제한다.
 
-- **가역 Viewport 변환** — 뷰포트 정변환의 유일 권위는 `TransformState` 이고, 렌더 합성 · 입력 좌표 해석 · 컬링은 모두 이 권위를 소비한다. 역변환은 정변환의 역이어야 하며 가역성은 단위 테스트가 강제한다. 합성층 노드 치수는 플랫폼 예산으로 절사된 파생값이고 좌표 공간 자체는 절사되지 않는다 — 정변환 권위가 그 절사값을 padded · fraction 양쪽에 같은 값으로 인코딩한다. → [ADR-0011](/Decisions/ADR-0011-가역Viewport변환계약), [ADR-0013](/Decisions/ADR-0013-ViewportCenterPivot채택)(pivot 정책), [ADR-0099](/Decisions/ADR-0099-콘텐츠캔버스노드extent예산절사채택)(노드 extent 예산)
+- **가역 Viewport 변환** — 뷰포트 정변환의 유일 권위는 `TransformState` 이고, 렌더 합성 · 입력 좌표 해석 · 컬링은 모두 이 권위를 소비한다. 역변환은 정변환의 역이어야 하며 가역성은 단위 테스트가 강제한다. 합성층 노드 치수는 플랫폼 예산으로 절사된 파생값이고 좌표 공간 자체는 절사되지 않는다 — 변환 layer 의 원점(pivot)은 노드 치수와 무관한 화면 px 라 절사가 정변환에 닿지 않는다. → [ADR-0011](/Decisions/ADR-0011-가역Viewport변환계약), [ADR-0013](/Decisions/ADR-0013-ViewportCenterPivot채택)(pivot 정책), [ADR-0099](/Decisions/ADR-0099-콘텐츠캔버스노드extent예산절사채택)(노드 extent 예산)
 - **명령 dispatch SSoT** — 모든 편집 · 변형 · 스타일 변경은 명령으로 표현되어 `EditorViewModel.dispatch` 단일 관문을 통과한다. 제스처 엔진은 판정만 하고 실행은 Application 이 명령으로 수행한다. 이 관문을 우회하면 Undo / 스냅숏 / 자동 저장 통합이 손실된다. → [ADR-0012](/Decisions/ADR-0012-명령dispatchSSoT), [ADR-0014](/Decisions/ADR-0014-제스처엔진presentation귀속)
 
 ### 5.5 캐싱과 원자적 쓰기
@@ -297,14 +317,15 @@ Import 의 선택 게이트와 형식 판정을 분리하는 정책의 근거는
 | 줄 레이아웃 캐시 | `app/src/main/java/com/starpiece/docunote/domain/layout/cache/LineLayoutCache.kt:LineLayoutCache` |
 | 페이지 경계 캐시 | `app/src/main/java/com/starpiece/docunote/domain/layout/cache/PageBoundaryCache.kt:PageBoundaryCache` |
 | Paint 풀 · Typeface LRU | `app/src/main/java/com/starpiece/docunote/presentation/layout/PaintPool.kt:PaintPool` |
-| 이미지 비트맵 캐시 | `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:ImageBitmapCache` |
-| 썸네일 메모리 캐시 (항목별 비트맵 LRU) | `app/src/main/java/com/starpiece/docunote/data/library/thumbnail/ThumbnailCache.kt:ThumbnailCache` |
+| 이미지 비트맵 캐시 (원본 · LOD 비트맵 — hit 는 원본 키 인스턴스 정체성) | `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:ImageBitmapCache` |
+| 본문 저장소 (획 · 이미지 원본 — 원본 키를 약하게 쥐고 고정, 문서와 한 쌍인 열기 수명) | `app/src/main/java/com/starpiece/docunote/domain/document/body/MemoryBodyStore.kt:MemoryBodyStore` |
+| 썸네일 메모리 캐시 (Library 화면 소유 — 항목 id · 썸네일 완료 시각을 키로 한 비트맵 LRU) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/library/ThumbnailBitmapCache.kt:ThumbnailBitmapCache` |
 | 썸네일 디스크 캐시 (Library 저장소 소유 — 항목별 부호화 파일) | `app/src/main/java/com/starpiece/docunote/data/library/thumbnail/LibraryThumbnailLifecycle.kt:thumbnailDir` |
 | 원자적 파일 이동 (tmp → 최종) | `app/src/main/java/com/starpiece/docunote/data/file/AtomicFileMove.kt:moveReplacingAtomically` |
 | 원자적 쓰기 내구성 (rename 전 파일 fsync) | `app/src/main/java/com/starpiece/docunote/data/file/LocalFileManager.kt:writeAtomic` |
 | 사용자 설정 원자적 쓰기 (DataStore 자체 경로 — scratch 기록 → 파일 fsync → 원자 이동) | `app/src/main/java/com/starpiece/docunote/data/preferences/UserPreferencesDataStore.kt:createUserPreferencesDataStore` |
 
-캐시는 전부 파생 데이터다 — 비워도 정확성이 달라지지 않아야 하며, 달라진다면 그것은 캐시가 아니라 숨은 상태다. 썸네일 두 캐시의 생성 · 무효화 · 확보는 [Library Spec](/Specs/library/docunote-library-spec) §6 이 정한다.
+캐시는 전부 파생 데이터다 — 비워도 정확성이 달라지지 않아야 하며, 달라진다면 그것은 캐시가 아니라 숨은 상태다. 화면처럼 캐시가 채워질 때까지 다른 표현(편집 화면 이미지의 LOD)으로 그리고 채워지면 다시 그리는 경우는 정지 화면 단위로 읽는다 — 비우면 다시 채워질 때까지의 프레임이 달라지고 정지 화면은 같다([ADR-0247](/Decisions/ADR-0247-편집화면원본이미지비트맵은그리기밖에서디코드하고준비전에는LOD를그린다)). 썸네일 두 캐시의 생성 · 무효화 · 확보는 [Library Spec](/Specs/library/docunote-library-spec) §6 이 정한다.
 
 **원자적 쓰기 내구성**: `writeAtomic` 은 tmp 파일에 쓴 내용을 rename 하기 전 `fsync` 로 디스크 내구성을 확정한다(`AtomicFile.finishWrite` 순서 동형) — 본문 · 인덱스 · 마커 · 복구 스냅샷 사이드카 · 뷰포트 앵커 사이드카 등 이 경로를 공유하는 소비자 전체에 일괄 적용된다. 보장 범위는 **파일 내용 1 회 fsync 뿐**이며, 디렉터리 엔트리(rename) 자체의 durability 는 목표 밖이다(과잉 주장 방지). SAF 사용자 URI 로의 export 복사(`.dnote` Export)는 `ContentResolver` 스트림 API 한계로 이 원자 교체 정책을 공유하지 않는다 — 별도 경로다. 원자 쓰기의 절차와 소비자 전체 목록, 원자 교체만 쓰는 경로(썸네일), 원자 쓰기를 거치지 않는 파일 쓰기의 정본은 [Storage Spec](/Specs/storage/docunote-storage-spec) §6 이다.
 
@@ -318,7 +339,11 @@ Import 의 선택 게이트와 형식 판정을 분리하는 정책의 근거는
 |---|---|---|
 | EMU | 전 모듈 공통 정수 좌표 단위 (1 inch = 914,400) | `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:CoordinateSystem` |
 | page-local 좌표 | 소유 페이지의 좌상단을 원점으로 하는 절대 EMU 좌표 | `app/src/main/java/com/starpiece/docunote/domain/layout/model/RectEMU.kt:RectEMU` |
+| 원본 · 원본 키 | 획의 점 목록 · 이미지의 원본 바이트(원본)와 그것을 가리키는 키 — 원본은 element 밖 본문 저장소가 원본 키로 쥐고, element 는 원본 키와 LOD 만 가진다. 원본 키의 같음은 인스턴스 정체성이다 (정의 정본: [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §12 · §11) | `app/src/main/java/com/starpiece/docunote/domain/document/body/BodyKey.kt:BodyKey` |
+| LOD | 원본에서 만든 저용량 상세판 — 획은 솎은 정수 상대 점 · 필압 단계, 이미지는 긴 변을 줄여 인코딩한 이미지 또는 디코드 불가 표지. 원본이 생기는 순간 만들고, 원본이 메모리에 없을 때(이미지는 원본 비트맵이 준비되기 전에도) 화면만 쓴다(PDF · 썸네일은 원본으로만) (정의 정본: [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §12.3) | `app/src/main/java/com/starpiece/docunote/domain/document/body/LodFactory.kt:LodFactory` |
+| 원본 상주 관리자 · 상주 계획 | 편집 세션에서 어느 페이지의 원본을 메모리에 둘지 정하고 저장소에 내리기 · 올리기를 시키는 관리자(편집 ViewModel 소유)와, 그 판단인 순수 함수 — 보이는 페이지는 언제나 원본, 그 밖은 가까운 순으로 바이트 예산까지. 3.0 열기 · 편집 진입은 원본을 올리지 않는다 (정의 정본: [Editor Spec](/Specs/editor/docunote-editor-spec) §33 · [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §12.5) | `app/src/main/java/com/starpiece/docunote/application/residency/ResidencyController.kt:ResidencyController` · `app/src/main/java/com/starpiece/docunote/domain/document/body/ResidencyPlanner.kt:ResidencyPlanner` |
 | 페이지 원점 | page-local `(0, 0)` 이 Editor 화면의 content px 공간에서 갖는 위치 — 주축 성분은 앞 page 주축 길이의 누적, 교차축 성분은 문서 최대 교차축 길이 중심축 정렬(`(M − m) / 2`)이다(상하 배열이면 가로 `(W − w) / 2` · 세로 높이 누적). page-local 좌표에 더하면 content-global 좌표가 된다 (§5.1, 산출 권위 §5.2, 계약 정본: [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §3.4) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:pageOriginContentPx` |
+| 위치 합성 함수 | page-local EMU 점 · 사각형을 그 페이지 원점 위 content px 에 놓는 순수 함수 — 원점과 dpi 를 인자로 받아 EMU → px 환산과 원점 가산을 한 번에 하며, 음수 page-local(owner page 밖 돌출)을 거부하지 않는다. 역방향(content px 사각형 → page 원점으로 옮긴 캔버스의 page-local px, 원점 빼기만)도 같은 파일의 함수 하나가 맡는다. 화면 레이어의 위치 계산은 모두 이것을 부르고, 원점이 필요 없는 스칼라 · 길이 환산은 `CoordinateSystem` 을 쓴다 (§5.2) | `app/src/main/java/com/starpiece/docunote/presentation/layout/PageLocalContentConversions.kt:pageLocalToContentPx` |
 | 페이지 배열 축 | Editor 화면에서 page 가 이어지는 방향 — 상하(위에서 아래로) · 좌우(왼쪽에서 오른쪽으로) 두 값이며 사용자가 고르는 스크롤 방향이다. 화면 배치(원점 · 컬링 · 소속 판정 · 이동 범위 제한 · 페이지 점프 · 현재 페이지)에만 쓰이고, page-local 좌표 · 문서 모델 · PDF · 썸네일 · 페이지 패널은 축과 무관하다. 유효 축은 문서별 값이 있으면 그것, 없으면 앱 기본값이다 (§5.1, [ADR-0200](/Decisions/ADR-0200-페이지배열축의선택과영속과전환), 배치 정본: [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §21) | `app/src/main/java/com/starpiece/docunote/domain/layout/PageFlowAxis.kt:PageFlowAxis` |
 | 주축 · 교차축 | 페이지 배열 축에서 page 가 누적되는 축(**주축**)과 그에 직교하는 축(**교차축**) — 상하 배열은 주축 Y · 교차축 X, 좌우 배열은 주축 X · 교차축 Y. **문서 주축 범위 밖**은 page 소속 판정이 실패하는 문서 양 끝 바깥이고, **교차축 회색**은 소속은 성립하나 교차축이 작은 page 옆이라 페이지 사각형 밖인 곳이다 | `app/src/main/java/com/starpiece/docunote/domain/layout/PageFlowAxis.kt:PageFlowAxis` |
 | 실효 치수 | 페이지가 보유하는 실제 너비 · 높이. 가로 페이지는 `widthEmu > heightEmu` 로 저장되며 방향은 별도 필드가 아니라 `PageSize.isWide` 파생이다 (정의 정본: [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §3.10 · §11) | `app/src/main/java/com/starpiece/docunote/domain/document/model/PageSettings.kt:PageSize` |
@@ -336,7 +361,7 @@ Import 의 선택 게이트와 형식 판정을 분리하는 정책의 근거는
 | keystone 계약 | 모듈을 가로지르며 위반이 조용한 붕괴로 나타나 단일 권위를 문서와 테스트가 함께 강제하는 계약 (§5.4) | — |
 | SSoT | 어떤 값 · 규약의 정의가 존재하는 유일한 위치 (§5.2) | — |
 | 측정 정준 DPI | 텍스트 줄바꿈 · fit · caret 측정에 쓰는 Paint 격자의 DPI (72) — 기기 · 매체와 무관하게 고정된 값이며 래스터 DPI 와 역할이 다르다 (§5.2) | `app/src/main/java/com/starpiece/docunote/presentation/layout/CanonicalLayoutDpi.kt:CanonicalLayoutDpi` |
-| 래스터 DPI | EMU → 매체 단위(화면 px · PDF point · 썸네일 px) 래스터 변환에 쓰는 매체별 DPI — 화면은 density × 160, PDF · 썸네일은 72. 측정 격자에는 관여하지 않는다 (§5.2) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderMediaContext.kt:RenderMediaContext` |
+| 래스터 DPI | EMU → 매체 단위(화면 px · PDF point · 썸네일 px) 래스터 변환에 쓰는 매체별 DPI — 화면은 density × 160, PDF · 썸네일은 72. 렌더러는 이 값을 생성 인자로 받지 않고 매 렌더의 매체 문맥에서 읽는다. 측정 격자에는 관여하지 않는다 (§5.2) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderMediaContext.kt:RenderMediaContext` |
 | 시스템 터치 취소 | 플랫폼이 진행 중 포인터를 끊은 것(HOME · 최근 앱 · 시스템 제스처 · 손바닥 거부 등) — 실제 손 뗌과 달리 떨어짐이 이미 소비된 채 도착하며, 진행 중 조작을 확정하지 않는다 (판별 §5.2, 정의 정본: [Gesture Spec](/Specs/gesture/docunote-gesture-spec) §4.3 · §13) | `app/src/main/java/com/starpiece/docunote/presentation/compose/util/SystemPointerCancel.kt:isSystemPointerCancel` |
 
 ### 5.7 element 종류 확장

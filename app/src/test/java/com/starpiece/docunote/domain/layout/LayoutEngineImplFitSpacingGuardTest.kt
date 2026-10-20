@@ -17,7 +17,7 @@ import org.junit.Test
 /**
  * `computeFitRange` 의 spacing regime 계약 가드.
  *
- * `computeFitRange` 는 private 이므로 [LayoutEngineImpl.layoutDocument] 를 구동해 그 결과로
+ * `PageLayoutMetrics.computeFitRange` 를 직접 부르지 않고 [LayoutEngineImpl.layoutDocument] 를 구동해 그 결과로
  * 생성되는 첫 자식 [EphemeralPage.flowRange] 리터럴을 통해 간접 관측한다. 부분 fit line 예산은
  * 그 문단 자신의 spaceBefore 를 먼저 차감한 값이고, spaceAfter 만으로 경계를 넘는 문단은 통째
  * 표시된 뒤 다음 문단 시작 `(i+1, 0)` 으로 경계가 난다.

@@ -8,7 +8,7 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 /**
- * [CursorPrecedingText.textBefore] 단위 테스트 (CP-1~CP-8, Planning §2.4 / §3.2 S2).
+ * [CursorPrecedingText.textBefore] 단위 테스트 (CP-1~CP-8).
  *
  * 전부 순수 JVM 테스트 — Android / Compose 의존 0, `EditorEngineFixtures` 의 Document
  * builder 만 사용한다.

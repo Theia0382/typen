@@ -35,7 +35,7 @@ import java.util.Collections
  * [SaveFailureSnackbarEffect] 실행 하네스 — 실 composition 위에서 D12(applicationScope
  * 위임)·D14(seam 표출)·D15(투영 접기) 가 합류하는 자기취소 폐쇄·상주 표출·비간섭을 실측한다.
  *
- * 실 [SaveFailureSnackbarHost] 를 composition 한다(D14 적용형 — action 이 host content 를
+ * 실 [SaveFailureSnackbarHost] 를 composition 한다(action 이 host content 를
  * 거쳐 hoist 위임을 직접 호출하므로, `SnackbarData` 의 액션 실행 메서드로는 그 경로를 재현할
  * 수 없다). 탭은 실 노드 [androidx.compose.ui.test.performClick] 으로 합성한다 —
  * [awaitActionEnabled] 배리어로 `enabled = manualSaveEnabled` 게이팅 구간을 지난 뒤에만
@@ -444,7 +444,7 @@ class SaveFailureSnackbarEffectExecutionTest : BaseTest() {
             h.snackbarHostState.currentSnackbarData == null
         }
 
-        // 즉시 재표출 없음 — v2 까지 통지된 편집분은 dismiss 로 함께 억제된다(D22).
+        // 즉시 재표출 없음 — v2 까지 통지된 편집분은 dismiss 로 함께 억제된다.
         Thread.sleep(200)
         h.composeTestRule.waitForIdle()
         assertThat(h.snackbarHostState.currentSnackbarData).isNull()

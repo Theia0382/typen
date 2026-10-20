@@ -99,7 +99,7 @@ class ViewportManagerPageExtentTest : BaseTest() {
     }
 
     /**
-     * ⓒ/ⓓ — 같은 [A4 세로, A4 wide] 문서에서 `contentPixelToPageLocalEMU` (scale 1, offset 0,
+     * ⓒ/ⓓ — 같은 [A4 세로, A4 wide] 문서에서 `screenPixelToPageLocalEMU` (scale 1, offset 0,
      * pivot 0 — 항등 변환이라 content px == screen px 입력) 이 page2(wide) 대역에서는 X 를
      * clamp 하지 않고, 같은 X 를 page1(세로) 대역에 넣으면 clamp 됨을 단언한다. 이어 그 결과를
      * `pageLocalEmuToScreenPx` 로 되돌려 원 content px 를 복원함으로써(round-trip) forward·
@@ -114,7 +114,7 @@ class ViewportManagerPageExtentTest : BaseTest() {
      * 8,721,000 이 되고, `coerceIn(0, 7,560,000)` 으로 7,560,000 clamp.
      */
     @Test
-    fun contentPixelToPageLocalEMU_clampsOnlyOnNarrowerPageBand_andRoundTrips() {
+    fun screenPixelToPageLocalEMU_clampsOnlyOnNarrowerPageBand_andRoundTrips() {
         val document = buildDocument(
             PageSize(widthEmu = 7_560_000L, heightEmu = 10_692_000L), // A4 세로 (page1)
             PageSize(widthEmu = 10_692_000L, heightEmu = 7_560_000L) // A4 wide (page2)
@@ -124,10 +124,10 @@ class ViewportManagerPageExtentTest : BaseTest() {
         val identityState = { TransformState.IDENTITY }
         val zeroPivot = { 0f }
 
-        val hitOnWidePage = viewportManager.contentPixelToPageLocalEMU(
+        val hitOnWidePage = viewportManager.screenPixelToPageLocalEMU(
             document = document,
-            contentX = 1800f,
-            contentY = 2500f,
+            screenX = 1800f,
+            screenY = 2500f,
             dpi = dpi,
             transformStateProvider = identityState,
             transformOriginScreenXProvider = zeroPivot,
@@ -138,10 +138,10 @@ class ViewportManagerPageExtentTest : BaseTest() {
         assertThat(hitOnWidePage.point.x).isEqualTo(10_287_000L)
         assertThat(hitOnWidePage.point.y).isEqualTo(3_595_500L)
 
-        val hitOnPortraitPage = viewportManager.contentPixelToPageLocalEMU(
+        val hitOnPortraitPage = viewportManager.screenPixelToPageLocalEMU(
             document = document,
-            contentX = 1800f,
-            contentY = 500f,
+            screenX = 1800f,
+            screenY = 500f,
             dpi = dpi,
             transformStateProvider = identityState,
             transformOriginScreenXProvider = zeroPivot,
@@ -158,10 +158,10 @@ class ViewportManagerPageExtentTest : BaseTest() {
         //   cx 100 → 571,500 − 1,566,000 < 0 → 0 clamp. cx 1800 leg(위)는 중앙 정렬 후에도
         //   clamp 되어(8,721,000 > page1 폭 7,560,000) 원점 무지 구현도 우연히 통과하므로 판별력이
         //   없다 — 이 leg 들이 그 판별력을 복원한다.
-        val hitNearLeftOfPortraitPage = viewportManager.contentPixelToPageLocalEMU(
+        val hitNearLeftOfPortraitPage = viewportManager.screenPixelToPageLocalEMU(
             document = document,
-            contentX = 500f,
-            contentY = 500f,
+            screenX = 500f,
+            screenY = 500f,
             dpi = dpi,
             transformStateProvider = identityState,
             transformOriginScreenXProvider = zeroPivot,
@@ -171,10 +171,10 @@ class ViewportManagerPageExtentTest : BaseTest() {
         assertThat(hitNearLeftOfPortraitPage!!.pageId).isEqualTo(page1Id)
         assertThat(hitNearLeftOfPortraitPage.point.x).isEqualTo(1_291_500L)
 
-        val hitMidOfPortraitPage = viewportManager.contentPixelToPageLocalEMU(
+        val hitMidOfPortraitPage = viewportManager.screenPixelToPageLocalEMU(
             document = document,
-            contentX = 1500f,
-            contentY = 500f,
+            screenX = 1500f,
+            screenY = 500f,
             dpi = dpi,
             transformStateProvider = identityState,
             transformOriginScreenXProvider = zeroPivot,
@@ -184,10 +184,10 @@ class ViewportManagerPageExtentTest : BaseTest() {
         assertThat(hitMidOfPortraitPage!!.pageId).isEqualTo(page1Id)
         assertThat(hitMidOfPortraitPage.point.x).isEqualTo(7_006_500L)
 
-        val hitLeftGrayOfPortraitPage = viewportManager.contentPixelToPageLocalEMU(
+        val hitLeftGrayOfPortraitPage = viewportManager.screenPixelToPageLocalEMU(
             document = document,
-            contentX = 100f,
-            contentY = 500f,
+            screenX = 100f,
+            screenY = 500f,
             dpi = dpi,
             transformStateProvider = identityState,
             transformOriginScreenXProvider = zeroPivot,

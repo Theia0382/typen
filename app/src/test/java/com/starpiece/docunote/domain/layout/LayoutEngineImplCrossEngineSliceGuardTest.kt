@@ -233,7 +233,7 @@ class LayoutEngineImplCrossEngineSliceGuardTest {
 
     /**
      * 빈 문단·spacing 문단 축 — [buildExtendedFixture] 의 확장 chain 에서 스냅과 무관하게
-     * 성립하는 정정 오라클(§2.8.1 fixture 리터럴 규정 2). XE-5a 의 발산 축이 fail-fast 하더라도
+     * 성립하는 정정 오라클(fixture 를 손으로 정한 리터럴). XE-5a 의 발산 축이 fail-fast 하더라도
      * 이 축이 독립적으로 관측되도록 별도 @Test 로 분리한다.
      */
     @Test
@@ -241,7 +241,7 @@ class LayoutEngineImplCrossEngineSliceGuardTest {
         val extended = buildExtendedFixture()
         val lastSlice = extended.engine.computePageTextSlice(extended.document, extended.lastChild.id)!!
 
-        // 빈 문단(p3) — 정정 오라클(§2.8.1 fixture 리터럴 규정 2): visibleLines == 0..0 +
+        // 빈 문단(p3) — 정정 오라클(fixture 를 손으로 정한 리터럴): visibleLines == 0..0 +
         // partialHeight == 그 line 의 lineHeight (lines.isEmpty() 분기가 아니라 segments 0 인
         // 단일 line 분기 — production AndroidLineBreaker 와 동형). 이 축은 스냅과 무관 — GREEN.
         val p3Entry = lastSlice.entries.first { it.paraIndex == 3 }
@@ -255,7 +255,7 @@ class LayoutEngineImplCrossEngineSliceGuardTest {
     }
 
     /**
-     * hitTest 가로채기 축 — 스냅이 만드는 EMPTY entry(§2.2.1) 가 그 앞 spacing 간격의 탭을
+     * hitTest 가로채기 축 — 스냅이 만드는 EMPTY entry(spacing 을 소비하지 않는다) 가 그 앞 spacing 간격의 탭을
      * 가로채지 않고 fallback clamp(마지막 비-EMPTY entry) 로 정확히 떨어짐을 요구하는 post-fix
      * 계약. 스냅(`findLineBoundaryIndex`) 만으로는 이 축이 GREEN 이 되지 않는다 — hitTest
      * 주 loop 의 명시 skip이 함께 있어야 한다. 스냅 이전엔 이 regime 의 EMPTY entry 자체가
@@ -306,11 +306,11 @@ class LayoutEngineImplCrossEngineSliceGuardTest {
     )
 
     /**
-     * legacy 퇴화 경계(pre-F8 `(i, 문단전체char)`, Investigation §3.7) 재현 — Permanent(p_intro
+     * legacy 퇴화 경계(pre-F8 `(i, 문단전체char)`) 재현 — Permanent(p_intro
      * 만) → EphemeralA("부모", p0 전체) → EphemeralB("자식", p0 의 퇴화 잔여 + p1).
      * EphemeralB.flowRange.startCharInPara = textLength(p0)(퇴화, B ≥ textLength) 를 손으로
      * 심는다 — 현재 `computeFitRange` 는 문단이 완전히 fit 하면 `(paraIndex+1, 0)` 으로
-     * 정규화하고 이 형상을 더는 산출하지 않으므로(§2.1.2 실측), 구식 .dnote 로딩만 이 경로에
+     * 정규화하고 이 형상을 더는 산출하지 않으므로(실측), 구식 .dnote 로딩만 이 경로에
      * 도달한다. `findParagraphLocation` 이 p0 를 "완전히 P fit 안" 으로 판정하면(parent 가
      * p0 를 fit 하는 경우) 캐럿·선택 질의가 EphemeralB 를 전혀 경유하지 않으므로, parent 는
      * p_intro 만 fit 하고 p0 는 전혀 fit 하지 않게 만들어 caret/selection 질의가
@@ -400,8 +400,8 @@ class LayoutEngineImplCrossEngineSliceGuardTest {
         }
 
         // 예외 타입만으로는 resolveCaretPosition 의 다른 fail-loud 경로(slice null / entry
-        // 부재 — LayoutEngineImpl.kt:4310-4317)와 구분되지 않는다. EMPTY entry 사유를
-        // 메시지로 지목함을 함께 단언한다 (LayoutEngineImpl.kt:4324-4327 의 실제 메시지).
+        // 부재 — `CaretQueries.resolveCaretPosition` 의 slice · entry 조회)와 구분되지 않는다. EMPTY entry
+        // 사유를 메시지로 지목함을 함께 단언한다 (같은 함수의 EMPTY entry 실패 메시지).
         assertThat(exception.message).contains("empty visibleLines")
     }
 

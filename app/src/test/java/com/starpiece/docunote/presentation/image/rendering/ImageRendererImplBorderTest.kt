@@ -12,7 +12,6 @@ import com.starpiece.docunote.domain.image.model.ImageStyle
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.shape.model.LineDash
 import com.starpiece.docunote.domain.shape.model.LineStyle
-import com.starpiece.docunote.presentation.image.cache.ImageBitmapCache
 import com.starpiece.docunote.presentation.rendering.ColorSpaceHint
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.RenderTarget
@@ -22,7 +21,9 @@ import io.mockk.verify
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import com.starpiece.docunote.testImageMedia
+import com.starpiece.docunote.testMedia
+import com.starpiece.docunote.testImage
+import com.starpiece.docunote.TestBodies
 
 /**
  * [ImageRendererImpl] 사용자 테두리 렌더링 단위 테스트.
@@ -68,11 +69,11 @@ class ImageRendererImplBorderTest : BaseTest() {
         dashPattern = LineDash.SOLID
     )
 
-    private fun imageElement(id: String, border: LineStyle?): ImageElement = ImageElement(
+    private fun imageElement(id: String, border: LineStyle?): ImageElement = testImage(
         id = ElementId(id),
         bounds = RectEMU(left = 0L, top = 0L, right = 914_400L, bottom = 914_400L),
         zOrder = 0,
-        media = testImageMedia("media/img-$id.png"),
+        media = testMedia("media/img-$id.png"),
         mimeType = "image/png",
         style = ImageStyle(border = border)
     )
@@ -81,7 +82,8 @@ class ImageRendererImplBorderTest : BaseTest() {
         target = RenderTarget.Screen,
         dpi = screenDpi,
         dirtyRect = null,
-        reservedColor = ColorSpaceHint.SRGB
+        reservedColor = ColorSpaceHint.SRGB,
+        bodies = TestBodies.store
     )
 
     /** drawRect 호출 시점 Paint snapshot 을 기록하는 relaxed Canvas mock. */
@@ -100,12 +102,6 @@ class ImageRendererImplBorderTest : BaseTest() {
             )
         }
         return canvas
-    }
-
-    private fun rendererWithBitmap(bitmap: Bitmap?): ImageRendererImpl {
-        val cache = mockk<ImageBitmapCache>()
-        every { cache.get(any()) } returns bitmap
-        return ImageRendererImpl(imageBitmapCache = cache, dpi = screenDpi)
     }
 
     // ─────────────────────────────────────────────────────────────────────────

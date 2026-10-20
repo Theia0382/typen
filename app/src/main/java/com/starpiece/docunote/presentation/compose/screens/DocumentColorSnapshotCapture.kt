@@ -2,7 +2,6 @@ package com.starpiece.docunote.presentation.compose.screens
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.util.Log
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
@@ -12,6 +11,7 @@ import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.presentation.compose.toolbar.DocumentColorSnapshot
 import com.starpiece.docunote.presentation.layout.ViewportPivot
+import com.starpiece.docunote.presentation.logging.AndroidLogger
 import com.starpiece.docunote.presentation.rendering.InputCoordinateResolver
 import com.starpiece.docunote.presentation.rendering.PageViewport
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
@@ -30,8 +30,8 @@ private const val TAG = "Eyedropper"
  * 캔버스는 배율 1 의 content px 로 그리고 graphicsLayer 가 확대 · 이동을 맡으므로, 같은 사상을
  * 캔버스 변환으로 건다 — `screen = content · scale + contentToScreen(0, 0, pivot)`, pivot 은
  * [ViewportPivot.center](편집 캔버스 정변환과 같은 출처). 배율을 [mediaContext] 의 dpi 로 주지
- * 않는다 — dpi 를 바꾸면 매체 dpi 를 읽는 용지 · 텍스트만 배율을 따르고, 생성자 DPI 로 고정된
- * 도형 · 이미지 · 획 경로와 어긋난다.
+ * 않는다 — 가시 페이지의 content 원점([viewportPages])은 편집 캔버스 dpi 로 산출된 값이라, dpi 만
+ * 바꾸면 페이지 안 내용은 배율을 따르고 페이지 원점은 따르지 않아 둘이 어긋난다.
  *
  * 렌더 파이프라인은 문서(용지 · 텍스트 · 손글씨 · 도형 · 이미지)만 그린다 — 선택 하이라이트 ·
  * 핸들 · caret · 되돌림 강조 같은 화면 효과는 편집 캔버스의 형제 레이어라 그림에 들어가지 않는다.
@@ -79,7 +79,7 @@ internal fun captureDocumentColorSnapshot(
 ): DocumentColorSnapshot? {
     if (viewportSize.width <= 0 || viewportSize.height <= 0 || viewportPages.isEmpty()) {
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "capture skipped: viewport=${viewportSize.width}x${viewportSize.height} pages=${viewportPages.size}")
+            AndroidLogger.debug(TAG, "capture skipped: viewport=${viewportSize.width}x${viewportSize.height} pages=${viewportPages.size}")
         }
         return null
     }
@@ -103,7 +103,7 @@ internal fun captureDocumentColorSnapshot(
         inner.intersect(viewportRect).takeIf { it.width > 0 && it.height > 0 }
     }
     if (pickableRects.isEmpty()) {
-        if (BuildConfig.DEBUG) Log.d(TAG, "capture skipped: no pickable page area pages=${viewportPages.size}")
+        if (BuildConfig.DEBUG) AndroidLogger.debug(TAG, "capture skipped: no pickable page area pages=${viewportPages.size}")
         return null
     }
 
@@ -121,13 +121,13 @@ internal fun captureDocumentColorSnapshot(
             mediaContext = mediaContext,
         )
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "capture ms=${(System.nanoTime() - startNanos) / 1_000_000} size=${viewportSize.width}x${viewportSize.height}")
+            AndroidLogger.debug(TAG, "capture ms=${(System.nanoTime() - startNanos) / 1_000_000} size=${viewportSize.width}x${viewportSize.height}")
         }
         DocumentColorSnapshot(bitmap, viewportOriginOnScreen, pickableRects)
     } catch (e: RuntimeException) {
         bitmap.recycle()
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "capture failed: size=${viewportSize.width}x${viewportSize.height} pages=${viewportPages.size}", e)
+            AndroidLogger.debug(TAG, "capture failed: size=${viewportSize.width}x${viewportSize.height} pages=${viewportPages.size}", e)
         }
         null
     }

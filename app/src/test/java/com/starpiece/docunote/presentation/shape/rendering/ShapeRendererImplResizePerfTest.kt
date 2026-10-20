@@ -19,9 +19,10 @@ import com.starpiece.docunote.presentation.rendering.RenderTarget
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import com.starpiece.docunote.TestBodies
 
 /**
- * 리사이즈 매 프레임 Path 재생성 성능 측정 oracle (D3 / T-PERF).
+ * 리사이즈 매 프레임 Path 재생성 성능 측정 oracle (T-PERF).
  *
  * 합성 key 격상(geometry 가 cache key 에 포함됨) 이후, 리사이즈 드래그 중에는 매 tick geometry 가
  * 바뀌어 [getOrCreatePath] 가 구조적 cache miss → [createPathForElement] 재생성 + [geometrySignature]
@@ -48,13 +49,14 @@ import org.robolectric.RobolectricTestRunner
 class ShapeRendererImplResizePerfTest : BaseTest() {
 
     private val dpi = 320f
-    private val renderer = ShapeRendererImpl(dpi = dpi)
+    private val renderer = ShapeRendererImpl()
 
     private val mediaContext = RenderMediaContext(
         target = RenderTarget.Screen,
         dpi = dpi,
         dirtyRect = null,
-        reservedColor = ColorSpaceHint.SRGB
+        reservedColor = ColorSpaceHint.SRGB,
+        bodies = TestBodies.store
     )
 
     private val canvas = Canvas()
@@ -65,13 +67,13 @@ class ShapeRendererImplResizePerfTest : BaseTest() {
     // ========== reflection 접근 (공통 support 위임) ==========
 
     private fun createPathForElement(element: ShapeElement): Path =
-        ShapeRendererImplTestSupport.createPathForElement(renderer, element)
+        ShapeRendererImplTestSupport.createPathForElement(renderer, element, dpi)
 
     private fun geometrySignature(element: ShapeElement): String =
         ShapeRendererImplTestSupport.geometrySignature(renderer, element)
 
     private fun getOrCreatePath(element: ShapeElement): Path =
-        ShapeRendererImplTestSupport.getOrCreatePath(renderer, element)
+        ShapeRendererImplTestSupport.getOrCreatePath(renderer, element, dpi)
 
     // ========== ShapeElement 빌더 (리사이즈 프레임 모사) ==========
 

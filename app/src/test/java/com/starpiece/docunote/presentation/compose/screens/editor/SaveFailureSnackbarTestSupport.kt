@@ -1,5 +1,6 @@
 package com.starpiece.docunote.presentation.compose.screens.editor
 
+import com.starpiece.docunote.domain.document.body.BodyStore
 import com.starpiece.docunote.application.autosave.AutoSaveController
 import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import com.starpiece.docunote.domain.document.model.Document
@@ -15,6 +16,9 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.util.Collections
 import java.util.concurrent.atomic.AtomicInteger
+import com.starpiece.docunote.TestBodies
+import com.starpiece.docunote.saveDocument
+import com.starpiece.docunote.domain.document.body.BodyLookup
 
 /**
  * [ScriptedGateRepository] 호출 계수 스냅샷 — 델타 계산용.
@@ -45,7 +49,7 @@ internal class ScriptedGateRepository : LibraryRepository {
     fun deltaFrom(baseline: RepoCounts): RepoCounts =
         RepoCounts(entryCount.get() - baseline.entry, completionCount.get() - baseline.completion)
 
-    override suspend fun saveDocument(itemId: String, document: Document): SaveDocumentOutcome {
+    override suspend fun saveDocument(itemId: String, document: Document, bodies: BodyStore): SaveDocumentOutcome {
         val callIndex = entryCount.getAndIncrement()
         val behavior = synchronized(behaviors) { behaviors.getOrNull(callIndex) ?: behaviors.last() }
         try {
@@ -62,6 +66,7 @@ internal class ScriptedGateRepository : LibraryRepository {
 
     private fun unused(): Nothing = error("SaveFailureSnackbarEffect 테스트 영역 밖 호출")
     override fun observeAll(): Flow<List<LibraryItem>> = unused()
+    override suspend fun awaitLoaded() = Unit
     override suspend fun get(itemId: String): LibraryItem? = unused()
     override suspend fun createDocument(displayName: String?): LibraryItem = unused()
     override suspend fun delete(itemId: String): Boolean = unused()
@@ -88,4 +93,5 @@ internal fun buildScriptedAutoSaveController(
     saveFailureStore = NoOpSaveFailureStore,
     recoverySnapshotStore = NoOpRecoverySnapshotStore,
     logger = NoOpLogger,
+    bodyStore = { TestBodies.store },
 )

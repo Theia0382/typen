@@ -30,7 +30,7 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class ShapeRendererImplGeometrySignatureBoundaryTest : BaseTest() {
 
-    private val renderer = ShapeRendererImpl(dpi = 320f)
+    private val renderer = ShapeRendererImpl()
 
     /**
      * geometry 만 다르게 하여 서명 경계를 검증하기 위한 최소 [ShapeElement].

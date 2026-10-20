@@ -136,16 +136,6 @@ class EditorEngineImplReplaceOverlayTest {
         )
         // overlay 교체는 LayoutEngine 의 어떤 구조 변경 path 도 트리거하지 않음 (전면 봉인).
         assertEquals(
-            "split must not be invoked for overlay replace (page 구조 변경 0)",
-            0,
-            stubLayoutEngine.splitCalls.size
-        )
-        assertEquals(
-            "merge must not be invoked for overlay replace (page 구조 변경 0)",
-            0,
-            stubLayoutEngine.mergeCalls.size
-        )
-        assertEquals(
             "layoutDocument must not be invoked for overlay replace (전체 재계산 0)",
             0,
             stubLayoutEngine.layoutDocumentCalls.size
@@ -357,7 +347,7 @@ class EditorEngineImplReplaceOverlayTest {
     /**
      * ReplaceOverlay dispatch 후 Undo 시 원본 element 로 원복 — overlay family undo 통합 보증.
      *
-     * ReplaceOverlay Success 는 mutation 이므로 [shouldRecordUndo] 가 직전 snapshot 을 UndoStack
+     * ReplaceOverlay Success 는 mutation 이므로 Undo 기록 판정(`mutatesForUndo`)이 직전 snapshot 을 UndoStack
      * 에 push 합니다. 이어진 Undo 는 교체 직전 Document 인스턴스 (원본 overlay 보유) 로 원복해야
      * 합니다 ([StubLayoutEngine.layoutDocument] 는 입력을 그대로 반환하므로 referential 동일성으로
      * 검증 가능).

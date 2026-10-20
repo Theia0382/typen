@@ -220,7 +220,7 @@ class RobolectricSdkPinSourceGateTest {
         /** 사유가 있는 개별 고정 — 새로 둘 때는 사유와 함께 여기에 올린다. */
         private val ALLOWED_PINS = listOf(
             AllowedPin(
-                fileName = "MainActivityClipboardHostTest.kt",
+                fileName = "SystemTextClipboardHostTest.kt",
                 attribute = "sdk",
                 value = "[32]",
                 count = 3,

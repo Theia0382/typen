@@ -13,14 +13,15 @@ package com.starpiece.docunote.domain.editor
  * # Composing group API
  *
  * IME composing (한글 자모 조합 등) 중 여러 mutation command 가 발생하더라도 단일 Undo entry
- * 로 묶기 위한 group 인프라를 제공합니다.
+ * 로 묶기 위한 group 인프라를 제공합니다. 수식 편집 패널 세션도 같은 group 으로 묶습니다 — group 은
+ * 하나뿐이고, 연 쪽([UndoGroupOwner])만 확정 · 취소합니다.
  *
  * - [beginGroup]: group 시작 마킹. 이후 [push] 호출의 첫 snapshot 만 group 복원 지점으로
  *   보존하고 나머지는 폐기.
  * - [commitGroup]: group 종료. 보존된 첫 snapshot 을 undoStack 에 단일 entry 로 push.
  * - [cancelGroup]: group 취소. 보존된 첫 snapshot 반환 (호출자가 RollbackToSnapshot 으로
  *   복원). undoStack 변동 없음.
- * - [isGroupActive]: group 활성 여부 query.
+ * - [isGroupActive] · [activeGroupOwner]: group 활성 여부 · 소유자 query.
  *
  * # Debounce buffering
  *
@@ -105,7 +106,7 @@ interface UndoStack {
      * state (`currentSnapshot`) 를 인자로 주입**하면 본 메서드는 그 인자를 RedoStack 에 push 하여
      * forward semantics 를 보장합니다.
      *
-     * **호출 시점**: `EditorEngine.undo(currentDocument, currentCursor, currentSelection)` 본문 —
+     * **호출 시점**: `UndoHistory.undo(currentDocument, currentCursor, currentSelection)` 본문([EditorCommand.Undo] 실행) —
      * 호출 직전 호출자는 `DocumentSnapshot(currentDocument, currentCursor, currentSelection)` 으로
      * mutation 직후의 state 를 capture 한 후 본 메서드의 인자로 전달.
      *
@@ -132,7 +133,7 @@ interface UndoStack {
      * [undo] 와 대칭 — **호출자가 mutation 직전의 현재 state (`currentSnapshot`) 를 인자로
      * 주입**하면 본 메서드는 그 인자를 UndoStack 에 push 하여 backward semantics 를 보장합니다.
      *
-     * **호출 시점**: `EditorEngine.redo(currentDocument, currentCursor, currentSelection)` 본문 —
+     * **호출 시점**: `UndoHistory.redo(currentDocument, currentCursor, currentSelection)` 본문([EditorCommand.Redo] 실행) —
      * 호출 직전 호출자는 `DocumentSnapshot(currentDocument, currentCursor, currentSelection)` 으로
      * mutation 직전의 state 를 capture 한 후 본 메서드의 인자로 전달.
      *
@@ -185,8 +186,13 @@ interface UndoStack {
      * 방어).
      *
      * group 활성 중에는 debounce buffering 이 무시됩니다 (group 이 debounce 보다 우선).
+     *
+     * [owner] 는 group 을 연 쪽이다 — [commitGroup] · [cancelGroup] 은 같은 소유자일 때만 group 을 닫는다. 다른 소유자의
+     * group 이 열려 있으면 그것을 먼저 암묵 확정한다.
+     *
+     * @param owner group 을 여는 쪽 — 기본은 IME 조합
      */
-    fun beginGroup()
+    fun beginGroup(owner: UndoGroupOwner = UndoGroupOwner.COMPOSING)
 
     /**
      * Composing group 확정 — 보존된 첫 snapshot 을 undoStack 에 단일 entry 로 push.
@@ -199,8 +205,12 @@ interface UndoStack {
      * bufferable 이더라도) 이 entry 로 흡수되지 않고 별도 entry 를 생성합니다. 빈 group 도
      * entry 만 만들지 않을 뿐 barrier 는 동일하게 확정됩니다 (조합 세션이 열렸다 닫힌 사실
      * 자체가 입력 경계).
+     *
+     * 활성 group 의 소유자가 [owner] 와 다르면 no-op 이다 — 뒤늦은 조합 끝 알림이 수식 편집 패널의 group 을 닫지 못한다.
+     *
+     * @param owner 닫는 쪽 — 기본은 IME 조합
      */
-    fun commitGroup()
+    fun commitGroup(owner: UndoGroupOwner = UndoGroupOwner.COMPOSING)
 
     /**
      * Composing group 취소 — 보존된 첫 snapshot 반환, undoStack 변동 없음.
@@ -212,16 +222,33 @@ interface UndoStack {
      * group 이 비활성이면 null 반환. group 내 push 가 한 번도 발생하지 않았으면 null 반환
      * + group 해제.
      *
-     * @return group 의 첫 push snapshot (composing 시작 직전 상태), group 비활성 또는 빈
+     * 활성 group 의 소유자가 [owner] 와 다르면 아무것도 하지 않고 null 이다.
+     *
+     * @param owner 취소하는 쪽 — 기본은 IME 조합
+     * @return group 의 첫 push snapshot (composing 시작 직전 상태), group 비활성 · 다른 소유자 · 빈
      *   group 이면 null.
      */
-    fun cancelGroup(): DocumentSnapshot?
+    fun cancelGroup(owner: UndoGroupOwner = UndoGroupOwner.COMPOSING): DocumentSnapshot?
+
+    /** 활성 group 의 소유자 — group 이 없으면 null. */
+    val activeGroupOwner: UndoGroupOwner?
 
     /**
-     * Composing group 활성 여부.
+     * Composing group 활성 여부 — 소유자와 무관하게 group 이 열려 있으면 true.
      *
      * EditorViewModel 이 composing 상태를 동기화할 때 사용합니다. [beginGroup] 호출 후
      * [commitGroup] / [cancelGroup] / [clear] 호출 전까지 true.
      */
-    val isGroupActive: Boolean
+    val isGroupActive: Boolean get() = activeGroupOwner != null
+}
+
+/**
+ * Undo group 을 연 쪽 — group 은 하나뿐이라 소유자가 다른 쪽의 확정 · 취소를 막는다.
+ */
+enum class UndoGroupOwner {
+    /** IME 조합(한글 자모 조합 등) — 조합 하나를 Undo 1 단위로 묶는다. */
+    COMPOSING,
+
+    /** 수식 편집 패널 — 패널을 연 동안의 반영 전체를 Undo 1 단위로 묶는다(ADR-0289). */
+    FORMULA_PANEL,
 }

@@ -19,6 +19,8 @@ import org.koin.core.context.stopKoin
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import com.starpiece.docunote.serialize
+import com.starpiece.docunote.TestImageLodEncoder
 
 /**
  * [LibraryIndexStore] 단위 테스트
@@ -63,7 +65,7 @@ class LibraryIndexStoreTest : BaseTest() {
 
  val context = ApplicationProvider.getApplicationContext<android.content.Context>()
  fileManager = LocalFileManager(context)
- dnoteSerializer = DnoteDocumentSerializer()
+ dnoteSerializer = DnoteDocumentSerializer(TestImageLodEncoder)
 
  indexJson = Json {
  prettyPrint = true
@@ -133,7 +135,7 @@ class LibraryIndexStoreTest : BaseTest() {
  * 빈 .dnote 파일을 baseDir 에 작성 (manifest displayName 포함).
  *
  * — 2-arg overload 폐기에 따라
- * `Document.metadata.displayName` 사전 갱신 후 1-arg `serialize` 호출.
+ * `Document.metadata.displayName` 사전 갱신 후 표시명 인자 없는 `serialize` 호출.
  */
  private suspend fun writeDnoteFile(id: String, displayName: String): File {
  val fileName = fileManager.generateLibraryFileName(id)

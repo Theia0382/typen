@@ -20,7 +20,7 @@ import org.junit.Test
  * # 오라클 규율
  *
  * 입력은 [MockTextMeasurement] + [MockSingleLineBreaker] 로 구동한 실 [LayoutEngineImpl]
- * 산출물만 사용한다 — 손조립 stub 금지 (`PromoteSplitMergeValidatorCrossCheckTest.kt:28-32`
+ * 산출물만 사용한다 — 손조립 stub 금지 (`PromoteValidatorCrossCheckTest` KDoc "오라클 규율"
  * 규율 승계).
  *
  * # 검증 대상

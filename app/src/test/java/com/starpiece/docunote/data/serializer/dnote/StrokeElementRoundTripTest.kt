@@ -25,6 +25,11 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import com.starpiece.docunote.testStroke
+import com.starpiece.docunote.deserializeDocument
+import com.starpiece.docunote.serialize
+import com.starpiece.docunote.TestImageLodEncoder
+import com.starpiece.docunote.absolutePoints
 
 /**
  * [StrokeElement] (PageElement sealed 자식 1/3) 도메인 모델 round-trip 단위 테스트
@@ -38,7 +43,7 @@ import java.io.ByteArrayOutputStream
  * - **4 brush 종류 round-trip**: PEN / PRESSURE_PEN / HIGHLIGHTER / ERASER 직렬화 + 역직렬화
  * 후 [PenType] / color / baseWidth 보존.
  * - **StrokePoint 필드 보존**: x / y / pressure / timestamp 보존.
- * - **PageElement polymorphic discriminator**: `@SerialName("stroke")` 직접 wire 검증.
+ * - **PageElement 갈래 이름**: overlay 직렬화기가 쓰는 `"type": "stroke"` 직접 wire 검증.
  * - **legacy .dnote forward compat (Loose)**: legacy 알려지지 않은 fields 가 ignored.
  *
  * # 비중복 영역 (다른 테스트 책임)
@@ -58,8 +63,7 @@ import java.io.ByteArrayOutputStream
  */
 class StrokeElementRoundTripTest {
 
- private val serializer = DnoteDocumentSerializer()
- private val json: Json = DnoteDocumentSerializer.createDefaultJson()
+ private val serializer = DnoteDocumentSerializer(TestImageLodEncoder)
 
  // ============================================================
  // 4 brush 종류 별 round-trip — PEN / PRESSURE_PEN / HIGHLIGHTER / ERASER
@@ -92,8 +96,8 @@ class StrokeElementRoundTripTest {
  assertStrokeElementEqual(restored, original)
 
  // PRESSURE_PEN 필압 변동 — 4 자릿수 정밀도 보존 (Float byte-level 동등성).
- assertThat(restored.points.map { it.pressure })
- .isEqualTo(original.points.map { it.pressure })
+ assertThat(restored.absolutePoints.map { it.pressure })
+ .isEqualTo(original.absolutePoints.map { it.pressure })
  }
 
  @Test
@@ -135,7 +139,7 @@ class StrokeElementRoundTripTest {
  StrokePoint(x = 1200, y = 2200, pressure = 0.75f, timestamp = 1700000000032L),
  StrokePoint(x = 1300, y = 2300, pressure = 1.00f, timestamp = 1700000000048L)
  )
- val original = StrokeElement(
+ val original = testStroke(
  id = ElementId.generate(),
  bounds = RectEMU(left = 1000, top = 2000, right = 1300, bottom = 2300),
  zOrder = 0,
@@ -147,10 +151,10 @@ class StrokeElementRoundTripTest {
 
  val restored = roundTripStroke(original)
 
- assertThat(restored.points).hasSize(knownPoints.size)
+ assertThat(restored.absolutePoints).hasSize(knownPoints.size)
  for (i in knownPoints.indices) {
  val expected = knownPoints[i]
- val actual = restored.points[i]
+ val actual = restored.absolutePoints[i]
  assertThat(actual.x).isEqualTo(expected.x)
  assertThat(actual.y).isEqualTo(expected.y)
  assertThat(actual.pressure).isEqualTo(expected.pressure)
@@ -159,7 +163,7 @@ class StrokeElementRoundTripTest {
  }
 
  // ============================================================
- // wire format discriminator — @SerialName("stroke") 직접 검증 (Json only)
+ // wire format 갈래 이름 — overlay 직렬화기의 "stroke" 직접 검증 (Json only)
  // ============================================================
 
  @Test
@@ -170,7 +174,7 @@ class StrokeElementRoundTripTest {
  baseWidth = 2.0f,
  pointCount = 2
  )
- val output = json.encodeToString(PageElement.serializer(), element)
+ val output = testOverlayWriteJson().encodeToString(PageElementSerializer, element)
  val tree = Json.parseToJsonElement(output).jsonObject
 
  assertThat(tree.containsKey("type")).isTrue()
@@ -184,23 +188,23 @@ class StrokeElementRoundTripTest {
  @Test
  fun `Page overlays 안 4 종류 brush 가 zOrder 순서로 보존된다`() {
  val pen = makeStrokeElement(PenType.PEN, 0xFF000000.toInt(), 2.0f, 3, idHint = "pen-0").let {
- StrokeElement(it.id, it.bounds, zOrder = 0, it.penType, it.color, it.baseWidth, it.points)
+ testStroke(it.id, it.bounds, zOrder = 0, it.penType, it.color, it.baseWidth, it.absolutePoints)
  }
  val pressurePen = makeStrokeElement(PenType.PRESSURE_PEN, 0xFF0000FF.toInt(), 3.0f, 3, idHint = "pp-1").let {
- StrokeElement(it.id, it.bounds, zOrder = 1, it.penType, it.color, it.baseWidth, it.points)
+ testStroke(it.id, it.bounds, zOrder = 1, it.penType, it.color, it.baseWidth, it.absolutePoints)
  }
  val highlighter = makeStrokeElement(PenType.HIGHLIGHTER, 0x80FFFF00.toInt(), 10.0f, 3, idHint = "hl-2").let {
- StrokeElement(it.id, it.bounds, zOrder = 2, it.penType, it.color, it.baseWidth, it.points)
+ testStroke(it.id, it.bounds, zOrder = 2, it.penType, it.color, it.baseWidth, it.absolutePoints)
  }
  val eraser = makeStrokeElement(PenType.ERASER, 0xFF000000.toInt(), 15.0f, 3, idHint = "er-3").let {
- StrokeElement(it.id, it.bounds, zOrder = 3, it.penType, it.color, it.baseWidth, it.points)
+ testStroke(it.id, it.bounds, zOrder = 3, it.penType, it.color, it.baseWidth, it.absolutePoints)
  }
 
  val document = wrapInDocument(listOf(pen, pressurePen, highlighter, eraser))
 
  val baos = ByteArrayOutputStream()
  serializer.serialize(document, baos)
- val restored = serializer.deserialize(ByteArrayInputStream(baos.toByteArray()))
+ val restored = serializer.deserializeDocument(ByteArrayInputStream(baos.toByteArray()))
 
  val restoredPage = restored.pages.first() as PermanentPage
  assertThat(restoredPage.overlays).hasSize(4)
@@ -241,12 +245,12 @@ class StrokeElementRoundTripTest {
  """.trimIndent()
 
  // Loose 정책 — decode 에 실패하지 않아야 함.
- val restored: PageElement = json.decodeFromString(PageElement.serializer(), jsonWithUnknownField)
+ val restored: PageElement = testOverlayReadJson().decodeFromString(PageElementSerializer, jsonWithUnknownField)
  assertThat(restored).isInstanceOf(StrokeElement::class.java)
 
  val stroke = restored as StrokeElement
  assertThat(stroke.penType).isEqualTo(PenType.PEN)
- assertThat(stroke.points).hasSize(2)
+ assertThat(stroke.absolutePoints).hasSize(2)
  }
 
  // ============================================================
@@ -271,7 +275,7 @@ class StrokeElementRoundTripTest {
  }
  val xs = points.map { it.x }
  val ys = points.map { it.y }
- return StrokeElement(
+ return testStroke(
  id = ElementId(idHint + "-" + java.util.UUID.randomUUID().toString().take(8)),
  bounds = RectEMU(
  left = xs.min(),
@@ -292,7 +296,7 @@ class StrokeElementRoundTripTest {
 
  val baos = ByteArrayOutputStream()
  serializer.serialize(document, baos)
- val restored = serializer.deserialize(ByteArrayInputStream(baos.toByteArray()))
+ val restored = serializer.deserializeDocument(ByteArrayInputStream(baos.toByteArray()))
 
  val restoredPage = restored.pages.first() as PermanentPage
  return restoredPage.overlays.first() as StrokeElement
@@ -334,10 +338,10 @@ class StrokeElementRoundTripTest {
  assertThat(actual.penType).isEqualTo(expected.penType)
  assertThat(actual.color).isEqualTo(expected.color)
  assertThat(actual.baseWidth).isEqualTo(expected.baseWidth)
- assertThat(actual.points.size).isEqualTo(expected.points.size)
- for (i in expected.points.indices) {
- val e = expected.points[i]
- val a = actual.points[i]
+ assertThat(actual.absolutePoints.size).isEqualTo(expected.absolutePoints.size)
+ for (i in expected.absolutePoints.indices) {
+ val e = expected.absolutePoints[i]
+ val a = actual.absolutePoints[i]
  assertThat(a.x).isEqualTo(e.x)
  assertThat(a.y).isEqualTo(e.y)
  assertThat(a.pressure).isEqualTo(e.pressure)

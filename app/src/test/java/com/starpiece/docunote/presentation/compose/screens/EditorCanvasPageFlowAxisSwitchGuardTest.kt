@@ -32,7 +32,6 @@ import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.PageFlowAxis
-import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.ViewportAnchor
 import com.starpiece.docunote.domain.layout.model.CaretPosition
 import com.starpiece.docunote.domain.layout.model.PointEMU
@@ -90,13 +89,12 @@ class EditorCanvasPageFlowAxisSwitchGuardTest : BaseTest() {
         var jump by mutableStateOf<PageId?>(null)
         composeTestRule.setContent {
             Host {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = doc,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = NoOpRenderingPipeline(),
                     viewportCalculatorFor = { managers.getValue(it) },
                     inputCoordinateResolverFor = { managers.getValue(it) },
-                    positionCalculator = mockk<PositionCalculator>(relaxed = true),
                     pageFlowAxis = PageFlowAxis.HORIZONTAL,
                     pageJumpRequest = jump,
                     onPageJumpHandled = { jump = null },
@@ -121,13 +119,12 @@ class EditorCanvasPageFlowAxisSwitchGuardTest : BaseTest() {
         var jump by mutableStateOf<PageId?>(null)
         composeTestRule.setContent {
             Host {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = doc,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = NoOpRenderingPipeline(),
                     viewportCalculatorFor = { managers.getValue(it) },
                     inputCoordinateResolverFor = { managers.getValue(it) },
-                    positionCalculator = mockk<PositionCalculator>(relaxed = true),
                     pageFlowAxis = PageFlowAxis.VERTICAL,
                     pageJumpRequest = jump,
                     onPageJumpHandled = { jump = null },
@@ -163,13 +160,12 @@ class EditorCanvasPageFlowAxisSwitchGuardTest : BaseTest() {
         composeTestRule.setContent {
             Host {
                 if (hosted) {
-                    EditorCanvas(
+                    TestEditorCanvas(
                         document = doc,
                         inputMode = InputMode.TextInput,
                         renderingPipeline = NoOpRenderingPipeline(),
                         viewportCalculatorFor = { managers.getValue(it) },
                         inputCoordinateResolverFor = { managers.getValue(it) },
-                        positionCalculator = mockk<PositionCalculator>(relaxed = true),
                         pageFlowAxis = axis,
                         restoreAnchor = ViewportAnchor(doc.pages[1].id, 1, PointEMU(3_780_000L, 5_346_000L)),
                         onViewportAnchorCaptured = { captured += it },
@@ -229,13 +225,12 @@ class EditorCanvasPageFlowAxisSwitchGuardTest : BaseTest() {
         var axis by mutableStateOf(PageFlowAxis.VERTICAL)
         composeTestRule.setContent {
             Host {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = doc,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = NoOpRenderingPipeline(),
                     viewportCalculatorFor = { managers.getValue(it) },
                     inputCoordinateResolverFor = { managers.getValue(it) },
-                    positionCalculator = mockk<PositionCalculator>(relaxed = true),
                     cursor = Cursor(paragraphIdOf(caretPage), 0),
                     layoutEngine = engine,
                     pageFlowAxis = axis,
@@ -275,13 +270,12 @@ class EditorCanvasPageFlowAxisSwitchGuardTest : BaseTest() {
         var axis by mutableStateOf(PageFlowAxis.VERTICAL)
         composeTestRule.setContent {
             Host {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = doc,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = NoOpRenderingPipeline(),
                     viewportCalculatorFor = { managers.getValue(it) },
                     inputCoordinateResolverFor = { managers.getValue(it) },
-                    positionCalculator = mockk<PositionCalculator>(relaxed = true),
                     cursor = cursor,
                     layoutEngine = engine,
                     pageFlowAxis = axis,
@@ -335,13 +329,12 @@ class EditorCanvasPageFlowAxisSwitchGuardTest : BaseTest() {
         var axis by mutableStateOf(PageFlowAxis.VERTICAL)
         composeTestRule.setContent {
             Host {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = doc,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = NoOpRenderingPipeline(),
                     viewportCalculatorFor = { managers.getValue(it) },
                     inputCoordinateResolverFor = { managers.getValue(it) },
-                    positionCalculator = mockk<PositionCalculator>(relaxed = true),
                     pageFlowAxis = axis,
                     modifier = Modifier
                         .requiredSize(viewportW.dp(), viewportH.dp())

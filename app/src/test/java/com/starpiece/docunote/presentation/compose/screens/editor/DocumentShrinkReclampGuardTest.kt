@@ -34,52 +34,47 @@ import com.starpiece.docunote.domain.editor.EditorEngineImpl
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.layout.LayoutEngineImpl
 import com.starpiece.docunote.domain.layout.PageFlowAxis
-import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
-import com.starpiece.docunote.presentation.compose.screens.EditorCanvas
+import com.starpiece.docunote.presentation.compose.screens.EditorCanvasTestFixtures
+import com.starpiece.docunote.presentation.compose.screens.TestEditorCanvas
 import com.starpiece.docunote.presentation.compose.screens.EditorCanvasTestTags
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
 import com.starpiece.docunote.presentation.rendering.fixtures.NoOpRenderingPipeline
-import io.mockk.mockk
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.starpiece.docunote.TestBodies
 
 /**
- * DOCUNOTE-264 P5 재-clamp compose 가드 — 문서·viewport 기하 변화가 [EditorCanvas] 의 재-clamp
- * write effect(`presentation/compose/screens/EditorCanvas.kt` 의 `constrainTransform` 직접
- * 호출 [androidx.compose.runtime.LaunchedEffect])를 통해 transform 을 새 clamp 밴드로 정합시키는지
+ * DOCUNOTE-264 P5 재-clamp compose 가드 — 문서·viewport 기하 변화가 편집 캔버스 뷰포트 중재기의 재-clamp
+ * writer(`presentation/compose/screens/EditorViewportArbiter.kt` 의 `constrainTransform` 직접 호출 — 누적 콘텐츠
+ * 치수 · viewport 크기 · 적용 축이 바뀐 처리에서 실행)를 통해 transform 을 새 clamp 밴드로 정합시키는지
  * 검증하는 guard-first compose 가드 (AC2, §3.8-3 ②).
  *
  * # 조립 경계 — "중간 조립"
  *
- * `EditorScreenHost`(Koin 전체 그래프)도, `handwritingViewModel`/`cursor` 모두 non-null 인 완전
- * 조립도 아니다. `editorViewModel` 만 non-null(실물)로 두고 `handwritingViewModel`/`cursor` 는
- * null 로 둔다 — `EditorCanvas` 의 [EditorInputLayer][com.starpiece.docunote.presentation.compose.screens.layers.EditorInputLayer]
- * 호스팅 게이트가 3-파라미터(`handwritingViewModel`/`cursor`/`editorViewModel`) 동시 non-null
- * 이므로(`EditorCanvas.kt:1203`), `cursor = null` 만으로 그 Layer 가 미호스팅되어
- * [DocumentGrowthPanGuardTest] 가 규율한 `pointerInput` 지연 기동·미재시작 제약(4-key stale
- * closure)을 원천 회피한다 — 이 가드는 gesture 를 전혀 쓰지 않고 `editorViewModel.dispatch(...)`
- * 직접 호출로만 구동한다.
+ * `EditorScreenHost`(Koin 전체 그래프)가 아니다. 편집 ViewModel 만 실물로 주입하고 캔버스에는 문서에 없는 문단을
+ * 가리키는 커서([EditorCanvasTestFixtures.unplacedCursor])를 넘긴다 — 캐럿 위치가 해석되지 않아 캐럿 추종 writer 가
+ * 발화하지 않으므로, 관측되는 viewport 변화는 재-clamp writer(와 전제 단계의 페이지 점프)의 것뿐이다. 이 가드는 gesture 를
+ * 전혀 쓰지 않고 `editorViewModel.dispatch(...)` 직접 호출로만 구동한다.
  *
  * # 하네스 배선 2건 (Verify 차단 정정 흡수)
  *
- * 1. **커서 배치는 viewport 배치와 별개 축이다.** `DeletePage` 는 대상을
- *    [LayoutEngine.resolveCaretPosition][com.starpiece.docunote.domain.layout.LayoutEngine.resolveCaretPosition]
- *    `(cursor.paragraphId, cursor.charOffset)` 로 해상하므로([EditorEngineImpl] 의 private
- *    `executeDeletePage`), 커서를 말미 빈 [PermanentPage] 로 옮기려면
+ * 1. **커서 배치는 viewport 배치와 별개 축이다.** `DeletePage` 는 명령이 실은 페이지를 지운다
+ *    (편집 엔진의 `PageStructureEditing.deletePage` — 커서는 대상 해상에 쓰이지 않는다). 지울 말미
+ *    빈 [PermanentPage] 를 만들고 커서를 그리로 옮기려면
  *    [EditorCommand.InsertNewPageAfter] 를 dispatch 한다 — 그 결과 cursor 가 새 페이지의 첫
- *    문단으로 자동 이동한다([EditorEngineImpl] 의 private `executeInsertNewPageAfter` 가 새
+ *    문단으로 자동 이동한다(편집 엔진의 `PageStructureEditing.insertNewPageAfter` 가 새
  *    첫 문단 id 로 `Cursor` 를 조립해 `EditorResult` 에 싣는다). `pageJumpRequest` 는 viewport
- *    만 옮길 뿐 커서는 옮기지 않는다(`EditorScreen.kt:1229-1230` — `pageJumpRequest` 하향 +
+ *    만 옮길 뿐 커서는 옮기지 않는다(`EditorScreenBody` 의 `EditorCanvas` 호출 — `pageJumpRequest` 하향 +
  *    `onPageJumpHandled` 리셋 콜백).
  * 2. **`document` 재투입 결선.** `EditorCanvas` 는 `document` 를 평범한 파라미터로 받으므로
- *    (`EditorCanvas.kt:317`), `editorViewModel.document` 를 `collectAsState()` 로
+ *    (`EditorCanvas` 시그니처의 `document` 파라미터), `editorViewModel.document` 를 `collectAsState()` 로
  *    `EditorCanvas(document = …)` 에 직접 결선한다 — 결선 없이는 dispatch 결과가 컴포지션에
  *    반영되지 않아 "기하 변화 없음" 이라는 무의미한 이유로 가드가 항상 GREEN 이 된다.
  *
@@ -87,7 +82,7 @@ import org.robolectric.annotation.Config
  *
  * post-fix 기대값은 전부 [ViewportManagerImpl.constrainTransform] 의 손계산 리터럴(선례
  * `ViewportManagerTest` / `DocumentGrowthPanGuardTest` R8 규율 승계)이다 — 검증 대상인 재-clamp
- * effect 가 호출하는 그 함수를 테스트가 재호출해 기대값을 만들지 않는다. 각 leg 의 viewport /
+ * writer 가 호출하는 그 함수를 테스트가 재호출해 기대값을 만들지 않는다. 각 leg 의 viewport /
  * page 치수는 `TransformState.computeFitScale` 이 정확히 1.0 을 산출하도록(폭·높이 raw fit 비율이
  * 모두 [com.starpiece.docunote.domain.layout.TransformState.MARGIN_FACTOR] 역수 이상) 선택했다 —
  * ②-b 만 예외로, 유일 광폭 페이지
@@ -105,12 +100,11 @@ import org.robolectric.annotation.Config
  *
  * # userHasTransformed 래치
  *
- * 기존 center effect(`EditorCanvas.kt:566-599`)는 `contentWidthPx`/`viewportSize` 변화에도
- * 재발화한다(`!userHasTransformed` 게이트). 이 가드가 검증 대상으로 삼는 것은 그 기존 effect 가
- * 아니라 신설 재-clamp effect 이므로, 각 leg 는 `pageJumpRequest` 로 1 회 점프해
- * `userHasTransformed = true` 를 래치(`EditorCanvas.kt:691` — `pageJumpRequest` 를 소비하는
- * `LaunchedEffect(pageJumpRequest, viewportSize)` 안의 방침 6 래치)한 뒤에만 폭·viewport 변경을
- * dispatch 한다 — 래치 없이 변경하면 기존 center effect 가 재발화해 재-clamp effect 유무와
+ * 초기 배치(center) writer([com.starpiece.docunote.presentation.compose.screens.EditorViewportArbiter.onInitialPlacementTrigger])는
+ * `contentWidthPx`/`viewportSize` 변화에도 재발화한다(`!userHasTransformed` 게이트). 이 가드가 검증 대상으로 삼는 것은 그
+ * 초기 배치가 아니라 재-clamp writer 이므로, 각 leg 는 `pageJumpRequest` 로 1 회 점프해 `userHasTransformed = true` 를
+ * 래치(중재기의 페이지 점프 writer — 점프 요청을 소비하며 래치를 세운다)한 뒤에만 폭·viewport 변경을
+ * dispatch 한다 — 래치 없이 변경하면 초기 배치가 재발화해 재-clamp writer 유무와
  * 무관하게 항상 올바른 값이 나와(vacuous) 가드가 무의미해진다.
  *
  * # pre-fix RED
@@ -130,7 +124,6 @@ class DocumentShrinkReclampGuardTest : BaseTest() {
     /** dpi=160 (mdpi, `@Config` 에 qualifiers 미지정 시 기본 density=1.0) 환산 — 1 px = 914_400/160 EMU. */
     private val emuPerPx = 5_715L
 
-    private val positionCalculator = mockk<PositionCalculator>(relaxed = true)
 
     // ============================================================
     // ②-a — Y leg: 페이지 삭제(문서 세로 축소) → 재-clamp
@@ -151,17 +144,14 @@ class DocumentShrinkReclampGuardTest : BaseTest() {
         composeTestRule.setContent {
             val doc by editorViewModel.document.collectAsState()
             Box(Modifier.requiredSize(width = viewportWidthDp, height = viewportHeightPx.dp)) {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = doc,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = NoOpRenderingPipeline(),
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    positionCalculator = positionCalculator,
-                    handwritingViewModel = null,
-                    cursor = null,
+                    cursor = EditorCanvasTestFixtures.unplacedCursor(),
                     editorViewModel = editorViewModel,
-                    layoutEngine = null,
                     pageJumpRequest = pageJumpRequest,
                     onPageJumpHandled = { pageJumpRequest = null }
                 )
@@ -184,8 +174,9 @@ class DocumentShrinkReclampGuardTest : BaseTest() {
 
         val sizeBeforeDelete = contentAnchorSize(composeTestRule)
 
-        // 순 -1 페이지 dispatch.
-        editorViewModel.deleteCurrentPage()
+        // 순 -1 페이지 dispatch — 방금 삽입한 말미 페이지(커서 · 점프 대상)를 지운다. 화면 유지 요청
+        //   없이(앵커 null) 현행 재-clamp 경로를 본다.
+        editorViewModel.deletePage(grownDocument.pages.last().id)
         composeTestRule.waitForIdle()
 
         val shrunkDocument = editorViewModel.document.value
@@ -217,7 +208,7 @@ class DocumentShrinkReclampGuardTest : BaseTest() {
         assertWithMessage(
             "본 단언 — 페이지 삭제 후 CONTENT_ANCHOR root Y 가 새 clamp 상한(오프셋=" +
                 "$expectedOffsetYPostFix, rootY=$expectedRootY) 으로 재-clamp 되지 않았다 " +
-                "(실측 rootY=$actualRootY) — 재-clamp effect 부재 시 stale 오프셋에 고착된다."
+                "(실측 rootY=$actualRootY) — 재-clamp writer 부재 시 stale 오프셋에 고착된다."
         ).that(actualRootY.toDouble()).isWithin(1.0).of(expectedRootY.toDouble())
     }
 
@@ -241,17 +232,14 @@ class DocumentShrinkReclampGuardTest : BaseTest() {
         composeTestRule.setContent {
             val doc by editorViewModel.document.collectAsState()
             Box(Modifier.requiredSize(width = viewportWidthPx.dp, height = viewportHeightDp)) {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = doc,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = NoOpRenderingPipeline(),
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    positionCalculator = positionCalculator,
-                    handwritingViewModel = null,
-                    cursor = null,
+                    cursor = EditorCanvasTestFixtures.unplacedCursor(),
                     editorViewModel = editorViewModel,
-                    layoutEngine = null,
                     pageJumpRequest = pageJumpRequest,
                     onPageJumpHandled = { pageJumpRequest = null }
                 )
@@ -259,7 +247,7 @@ class DocumentShrinkReclampGuardTest : BaseTest() {
         }
         composeTestRule.waitForIdle()
 
-        // userHasTransformed 래치 (동일 페이지로 점프 — 기존 center effect 재발화 차단).
+        // userHasTransformed 래치 (동일 페이지로 점프 — 초기 배치 재발화 차단).
         pageJumpRequest = document.pages.first().id
         composeTestRule.waitForIdle()
 
@@ -303,7 +291,7 @@ class DocumentShrinkReclampGuardTest : BaseTest() {
         assertWithMessage(
             "본 단언 — 폭 축소 후 CONTENT_ANCHOR root X 가 새 중앙값(offsetX=-400, rootX=" +
                 "$expectedRootXAfterShrink) 으로 갱신되지 않았다 (실측=$actualRootXAfterShrink) — " +
-                "재-clamp effect 부재 시 옛 폭 기준 값(420)에 고착된다."
+                "재-clamp writer 부재 시 옛 폭 기준 값(420)에 고착된다."
         ).that(actualRootXAfterShrink.toDouble()).isWithin(1.0).of(expectedRootXAfterShrink.toDouble())
     }
 
@@ -326,17 +314,14 @@ class DocumentShrinkReclampGuardTest : BaseTest() {
         composeTestRule.setContent {
             val doc by editorViewModel.document.collectAsState()
             Box(Modifier.requiredSize(width = stageWidthDp, height = stageHeightDp)) {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = doc,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = NoOpRenderingPipeline(),
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    positionCalculator = positionCalculator,
-                    handwritingViewModel = null,
-                    cursor = null,
+                    cursor = EditorCanvasTestFixtures.unplacedCursor(),
                     editorViewModel = editorViewModel,
-                    layoutEngine = null,
                     pageJumpRequest = pageJumpRequest,
                     onPageJumpHandled = { pageJumpRequest = null }
                 )
@@ -371,7 +356,7 @@ class DocumentShrinkReclampGuardTest : BaseTest() {
         ).that(actualRoot.x.toDouble()).isWithin(1.0).of(expectedRootX.toDouble())
         assertWithMessage(
             "본 단언(Y) — viewport 축소 후 CONTENT_ANCHOR root Y 가 새 clamp 하한(-100) 으로 " +
-                "재-clamp 되지 않았다 (기대=$expectedRootY, 실측=${actualRoot.y}) — 재-clamp effect " +
+                "재-clamp 되지 않았다 (기대=$expectedRootY, 실측=${actualRoot.y}) — 재-clamp writer " +
                 "부재 시 옛(1200 높이 기준) center 오프셋(-150, 새 [-100,800] 밴드 밖)에 고착된다."
         ).that(actualRoot.y.toDouble()).isWithin(1.0).of(expectedRootY.toDouble())
     }
@@ -393,17 +378,13 @@ class DocumentShrinkReclampGuardTest : BaseTest() {
         composeTestRule.setContent {
             val doc by editorViewModel.document.collectAsState()
             Box(Modifier.requiredSize(width = viewportPx.dp, height = viewportPx.dp)) {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = doc,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = NoOpRenderingPipeline(),
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    positionCalculator = positionCalculator,
-                    handwritingViewModel = null,
-                    cursor = null,
                     editorViewModel = editorViewModel,
-                    layoutEngine = null
                 )
             }
         }
@@ -419,12 +400,12 @@ class DocumentShrinkReclampGuardTest : BaseTest() {
 
         assertWithMessage(
             "초기 조립 직후 CONTENT_ANCHOR root X 가 center 산출값(450) 을 벗어났다 — 재-clamp " +
-                "effect 가 기존 center effect 의 결과와 충돌한다 (기대=$expectedRootX, " +
+                "writer 가 초기 배치의 결과와 충돌한다 (기대=$expectedRootX, " +
                 "실측=${actualRoot.x})"
         ).that(actualRoot.x.toDouble()).isWithin(1.0).of(expectedRootX.toDouble())
         assertWithMessage(
             "초기 조립 직후 CONTENT_ANCHOR root Y 가 center 산출값(450) 을 벗어났다 — 재-clamp " +
-                "effect 가 기존 center effect 의 결과와 충돌한다 (기대=$expectedRootY, " +
+                "writer 가 초기 배치의 결과와 충돌한다 (기대=$expectedRootY, " +
                 "실측=${actualRoot.y})"
         ).that(actualRoot.y.toDouble()).isWithin(1.0).of(expectedRootY.toDouble())
     }
@@ -444,17 +425,14 @@ class DocumentShrinkReclampGuardTest : BaseTest() {
         composeTestRule.setContent {
             val doc by editorViewModel.document.collectAsState()
             Box(Modifier.requiredSize(width = viewportWidthDp, height = viewportHeightPx.dp)) {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = doc,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = NoOpRenderingPipeline(),
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    positionCalculator = positionCalculator,
-                    handwritingViewModel = null,
-                    cursor = null,
+                    cursor = EditorCanvasTestFixtures.unplacedCursor(),
                     editorViewModel = editorViewModel,
-                    layoutEngine = null,
                     pageJumpRequest = pageJumpRequest,
                     onPageJumpHandled = { pageJumpRequest = null }
                 )
@@ -495,12 +473,12 @@ class DocumentShrinkReclampGuardTest : BaseTest() {
         val rootAfterGrowth = contentAnchorRoot(composeTestRule)
         assertWithMessage(
             "본 단언(X) — 문서 성장 후 CONTENT_ANCHOR root X 가 무변경(450) 이 아니다 (실측=" +
-                "${rootAfterGrowth.x}) — 재-clamp effect 가 유효 범위 안 transform 을 불필요하게 " +
+                "${rootAfterGrowth.x}) — 재-clamp writer 가 유효 범위 안 transform 을 불필요하게 " +
                 "움직였다."
         ).that(rootAfterGrowth.x.toDouble()).isWithin(1.0).of(expectedRootXBeforeGrowth.toDouble())
         assertWithMessage(
             "본 단언(Y) — 문서 성장 후 CONTENT_ANCHOR root Y 가 무변경(150) 이 아니다 (실측=" +
-                "${rootAfterGrowth.y}) — 재-clamp effect 가 유효 범위 안 transform 을 불필요하게 " +
+                "${rootAfterGrowth.y}) — 재-clamp writer 가 유효 범위 안 transform 을 불필요하게 " +
                 "움직였다."
         ).that(rootAfterGrowth.y.toDouble()).isWithin(1.0).of(expectedRootYBeforeGrowth.toDouble())
     }
@@ -517,7 +495,7 @@ class DocumentShrinkReclampGuardTest : BaseTest() {
 
     private fun newEditorViewModel(document: Document): EditorViewModel {
         val engine = EditorEngineImpl(layoutEngine = newRealLayoutEngine())
-        return EditorViewModel(editorEngine = engine, initialDocument = document)
+        return EditorViewModel(editorEngine = engine, initialDocument = document, initialBodies = TestBodies.store)
     }
 
     private fun buildPermanentPage(widthPx: Int, heightPx: Int): PermanentPage {

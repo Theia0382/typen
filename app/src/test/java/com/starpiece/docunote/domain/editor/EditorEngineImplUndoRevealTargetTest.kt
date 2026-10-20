@@ -30,7 +30,7 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * 단위 테스트 — [EditorEngineImpl.undo] / [EditorEngineImpl.redo] 가 [EditorResult.revealTarget]
+ * 단위 테스트 — [com.starpiece.docunote.domain.editor.engine.UndoHistory.undo] / [com.starpiece.docunote.domain.editor.engine.UndoHistory.redo] 가 [EditorResult.revealTarget]
  * 을 싣는 결선.
  *
  * [computeRevealTarget] 자신의 알고리즘 정확성은 [RevealTargetScannerTest] 가 전담한다(순수
@@ -147,7 +147,7 @@ class EditorEngineImplUndoRevealTargetTest {
     // =================================================================================
 
     /**
-     * 되돌림 형태(`layoutDocument(snapshot.document)` + `Success`)는 [EditorEngineImpl.undo]
+     * 되돌림 형태(`layoutDocument(snapshot.document)` + `Success`)는 [com.starpiece.docunote.domain.editor.engine.UndoHistory.undo]
      * 와 동일하지만, [EditorCommand.RollbackToSnapshot] 은 문단 텍스트가 실제로 바뀌는
      * 시나리오(만약 이 경로가 `undo`였다면 비어있지 않은 [RevealTarget] 을 냈을 조건)에서도
      * `revealTarget == null` 이어야 한다 — vacuous 회피를 위해 diff 가 실제로 성립하는
@@ -181,7 +181,7 @@ class EditorEngineImplUndoRevealTargetTest {
     // =================================================================================
 
     /**
-     * [EditorEngineImpl.undo] 의 `revealTarget` 계산이 `after = snapshot.document`(재계산 전)
+     * [com.starpiece.docunote.domain.editor.engine.UndoHistory.undo] 의 `revealTarget` 계산이 `after = snapshot.document`(재계산 전)
      * 를 쓰는지 `after = recalculatedDocument`(재계산 후)를 쓰는지는 일반 fixture 로는
      * 구별되지 않는다(두 인자 선택이 같은 diff 결과를 낸다). [StubLayoutEngine.layoutDocumentTransform]
      * 에 **항등이 아닌 변환**(PermanentPage 하나를 문서 맨 앞에 덧붙이는 변환)을 주입해

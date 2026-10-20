@@ -14,6 +14,7 @@ import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.EditorEngineImpl
 import com.starpiece.docunote.domain.editor.ExecutionOutcome
 import com.starpiece.docunote.domain.editor.MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON
+import com.starpiece.docunote.domain.editor.fixtures.caretOf
 import com.starpiece.docunote.domain.editor.fixtures.RecordingLogger
 import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.layout.LayoutEngineImpl
@@ -36,21 +37,25 @@ import org.junit.Test
  *
  * [com.starpiece.docunote.domain.editor.EditorEngineImplDeletePageTest] /
  * [com.starpiece.docunote.domain.editor.EditorEngineImplDeletePageEphemeralTest] 의
- * `StubLayoutEngine` 기반 케이스는 `resolveCaretPosition` 이 입력과 무관한 고정 응답을
- * 반환하므로 대상 해상의 실제 fit 계산을 표현할 수 없다. (b) 경로는 `LayoutEngine.promote` 가
- * 실제로 paragraph 를 이관해야 의미 있는 검증이 되고, (c) 경로는 `resolveCaretPosition` 이
- * 커서를 실제로 EphemeralPage 로 해상해야 (D1(c) 대상) 가드가 무의미해지지 않는다
- * (`StubLayoutEngine.stubCaretPosition` 의 default 는 null — Planning worklog §2.9 T18 근거).
+ * `StubLayoutEngine` 기반 케이스는 `promote` · `resolveCaretPosition` 이 실제 fit 계산 없이
+ * 단순화된 응답을 돌려주므로 fit · 밴드 경계를 표현할 수 없다. (b) 경로는 `LayoutEngine.promote` 가
+ * 실제로 paragraph 를 이관해야 의미 있는 검증이 되고, (c) 경로는 실제 fit 이 만든 밴드
+ * `flowRange` 를 지워야 가드가 무의미해지지 않는다.
  * 본 파일은 [LayoutEngineV2Fixtures.overflowDocumentSingleChild] / [LayoutEngineV2Fixtures.overflowDocument]
  * (Auto-Creation 오버플로 fixture — 단일 진실 공급원) 와, 단일 paragraph 가 페이지 높이를
  * 초과해 char-level [com.starpiece.docunote.domain.document.model.FlowRange] 로 분할되는
  * [MockMultiLineBreaker] 조합 fixture 를 실 [LayoutEngineImpl] 로 경유시켜 T16/T20(b)/T30
  * ((b) 경로) 와 T18/T20(c)/T22(해당분) ((c) 경로) 를 봉인한다. T22 의 (b) 분은 본 파일의 T16
  * (승계 페이지 선두) 과 [com.starpiece.docunote.domain.editor.EditorEngineImplDeletePageTest]
- * 의 T17 (무자식 다음 페이지 선두 / 마지막 삭제 → document end) 이 나눠 봉인한다. T-V 는
- * `SelectPageText` 로 만든 비-collapsed 선택 위에서 `DeletePage` 를 실행해, 대상 해상이
- * 선택의 boundary focus cursor 가 아니라 anchorPoint(document-order 시작점)를 따름을
- * 봉인한다(ADR-0093, 참고: editor Spec §8.7.1).
+ * 의 T17 (무자식 다음 페이지 선두 / 마지막 삭제 → document end) 이 나눠 봉인한다.
+ *
+ * 삭제 대상은 명령이 싣는 `PageId` 다(커서 · selection 은 대상 해상에 쓰이지 않는다, editor
+ * Spec §8.7.1). 커서가 보이는 페이지를 지우는 시나리오는 그 페이지를 커서 지점의 caret 질의
+ * (`LayoutEngine.resolveCaretPosition` 의 pageId)로 구해 싣는다 — 단언은 삭제 결과(페이지 ·
+ * 텍스트 · 커서)의 리터럴이다. `SelectPageText` 로 만든 비-collapsed 선택의 표시 페이지가 boundary
+ * focus cursor 가 아니라 anchorPoint(document-order 시작점)의 페이지(parent)임은 전체 선택 결과로
+ * 관측하고(다시 전체 선택하면 이미 전부 선택된 NoOp, 접은 뒤 전체 선택하면 parent 범위), 그
+ * parent 를 실은 `DeletePage` 가 자식 승계 경로로 parent fit 만 지움을 본다.
  *
  * # Domain Layer 순수성
  *
@@ -106,7 +111,7 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
             document = materializedDocument,
             cursor = cursor,
             selection = selection,
-            command = EditorCommand.DeletePage
+            command = EditorCommand.DeletePage(layoutEngine.caretOf(materializedDocument, cursor)!!.pageId)
         )
 
         assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
@@ -141,7 +146,7 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
     /**
      * (b) 경로의 **다자식** 케이스 + overlays 파괴/복원 + R3(생존 페이지 질의 정상) 봉인.
      *
-     * `executeDeletePagePermanent` KDoc 은 "[target] 이 자식을 몇 개 보유했든 첫 자식 1 회 격상
+     * `PageStructureEditing.deletePagePermanent` KDoc 은 "[target] 이 자식을 몇 개 보유했든 첫 자식 1 회 격상
      * 호출로 자식 0 상태에 도달한다"([LayoutEngine.promote] 가 후행 형제 전량을 함께 이관)를
      * 하중 있는 계약으로 선언하는데, T16 fixture 는 자식이 정확히 1 개라 그 계약을 측정하지
      * 못한다. 본 가드는 자식 2 개 fixture 로 그 계약을 직접 태운다.
@@ -185,7 +190,7 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
             document = materializedDocument,
             cursor = cursor,
             selection = Selection.collapsed(cursor),
-            command = EditorCommand.DeletePage
+            command = EditorCommand.DeletePage(layoutEngine.caretOf(materializedDocument, cursor)!!.pageId)
         )
 
         assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
@@ -228,13 +233,13 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
     }
 
     /**
-     * `isBufferable = false` 봉인 — 타이핑 직후 `DeletePage` → `Undo` 1 회가 **삭제만** 되돌리고
-     * 직전 타이핑은 유지한다 (구조 변경 명령은 타이핑 group 에 흡수되지 않는 별도 entry).
+     * 연속 입력 묶음 제외(명령 속성 `traits().bufferable = false`) 봉인 — 타이핑 직후 `DeletePage` →
+     * `Undo` 1 회가 **삭제만** 되돌리고 직전 타이핑은 유지한다 (구조 변경 명령은 타이핑 group 에
+     * 흡수되지 않는 별도 entry).
      *
-     * `EditorEngineImpl.isBufferable` 의 `EditorCommand.DeletePage -> false` arm 은 sealed
-     * exhaustive when 이라 **누락**은 컴파일러가 잡지만 **잘못된 값(`true`)** 은 잡지 못하고,
-     * `isBufferable` 은 테스트 스위트 어디서도 직접 참조되지 않는다 — 값 자체를 행동으로
-     * 봉인하는 유일한 가드가 본 테스트다.
+     * `traits()` 의 `DeletePage` 행은 `else` 없는 `when` 이라 **누락**은 컴파일러가 잡고, **값**은
+     * `CommandTraitsTest` 의 속성 표가 리터럴로 고정한다. 이 테스트는 그 값이 실 레이아웃 엔진 위의
+     * Undo 묶음 행동으로 이어지는지를 고정한다.
      */
     @Test
     fun `타이핑 직후 DeletePage 의 Undo 1회는 삭제만 되돌리고 직전 타이핑은 유지한다`() {
@@ -262,7 +267,7 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
             document = afterTyping.document,
             cursor = afterTyping.cursor,
             selection = afterTyping.selection,
-            command = EditorCommand.DeletePage
+            command = EditorCommand.DeletePage(layoutEngine.caretOf(afterTyping.document, afterTyping.cursor)!!.pageId)
         )
         assertThat(afterDelete.outcome).isEqualTo(ExecutionOutcome.Success)
         assertThat(afterDelete.document.pages.any { it.id == parentId }).isFalse()
@@ -306,7 +311,7 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
             document = materializedDocument,
             cursor = cursor,
             selection = selection,
-            command = EditorCommand.DeletePage
+            command = EditorCommand.DeletePage(layoutEngine.caretOf(materializedDocument, cursor)!!.pageId)
         )
         assertThat(afterDelete.outcome).isEqualTo(ExecutionOutcome.Success)
         // non-vacuity 선행 단언 — Undo 가 아무것도 안 해도 우연히 통과하지 않도록.
@@ -353,13 +358,12 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
      * 커서가 owner 의 fit 경계 tuple (= 첫 자식 [EphemeralPage.flowRange] 의 start 와 동일
      * tuple) 에 있을 때: (1) [LayoutEngine.resolveCaretPosition] 은 규약대로 후행(자식)
      * 페이지로 해상하고, 경계 바로 앞(owner 자신의 fit 마지막 paragraph 끝)은 owner 로
-     * 해상된다(대조군). (2) 그 경계 커서로 `DeletePage` 를 dispatch 하면 (b) 경로가 아니라
+     * 해상된다(대조군). (2) 그 경계 커서가 보이는 자식을 실은 `DeletePage` 는 (b) 경로가 아니라
      * (c) 경로로 진입해 [ExecutionOutcome.Success] 로 귀결된다 — owner
      * [PermanentPage]([parentId]) 는 제거되지 않고 그대로 생존하며(자식 승계 promote 도
      * 미호출), 오직 그 자식이 표시하던 P5/P6 콘텐츠만 owner flow 에서 소멸한다. (b) 경로였다면
      * owner 자체가 제거되고 자식이 그 PageId 를 승계했을 것이므로, owner 의 생존이 곧
-     * "반대 경로 미발동"의 증거다 (Stage 5 의 [NotImplementedError] 증거를 Stage 6 의 (c) 구현
-     * 완료로 구조적 증거로 교체).
+     * "반대 경로 미발동"의 증거다.
      */
     @Test
     fun `T30 - fit 경계 offset 는 후행 자식 페이지로 해상되고 b 경로는 발동하지 않는다`() {
@@ -392,8 +396,9 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
         assertThat(ownerCaret).isNotNull()
         assertThat(ownerCaret!!.pageId).isEqualTo(parentId)
 
-        // (2) 반대 경로 미발동 — 경계 커서의 DeletePage 는 (c) 경로로 귀결되어 owner
-        // (parentId) 가 생존해야 한다. (b) 경로로 귀결되면(=owner 소멸) R17 오삭제 재발이다.
+        // (2) 반대 경로 미발동 — 경계 커서가 보이는 자식(childId)을 지우면 (c) 경로로 귀결되어
+        // owner(parentId) 가 생존해야 한다. (b) 경로로 귀결되면(=owner 소멸) 밴드 삭제가 owner
+        // 삭제로 번진 것이다.
         val boundaryCursor = Cursor(
             paragraphId = boundaryParagraph.id,
             charOffset = child.flowRange.startCharInPara
@@ -404,7 +409,7 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
             document = materializedDocument,
             cursor = boundaryCursor,
             selection = boundarySelection,
-            command = EditorCommand.DeletePage
+            command = EditorCommand.DeletePage(childId)
         )
 
         assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
@@ -441,7 +446,7 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
      * 성립한다.
      *
      * 삭제 후: P5~P8(자식이 표시하던 4 개 paragraph)이 소멸하고, head(P5, sc=0 이라 빈 runs)와
-     * tail(P9, ec=0 이라 전체)이 [EditorEngineImpl.mergeParagraphContent] 로 접합되어 P5 의
+     * tail(P9, ec=0 이라 전체)이 [com.starpiece.docunote.domain.editor.engine.ParagraphRunEdits.mergeContent] 로 접합되어 P5 의
      * [ParagraphId] 를 승계한 채 "P9" 콘텐츠를 담는다 (§2.1.4 접합 규칙). owner flow 는
      * [P1,P2,P3,P4,(P5 id·"P9" 콘텐츠),P10] 6 개로 줄고, 자식 chain 은 표준 reflow
      * (Auto-Disposal + Auto-Creation) 가 전체 재계산해 1 개로 수렴(6 개 남은 paragraph 중
@@ -477,7 +482,7 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
             document = materializedDocument,
             cursor = cursor,
             selection = selection,
-            command = EditorCommand.DeletePage
+            command = EditorCommand.DeletePage(layoutEngine.caretOf(materializedDocument, cursor)!!.pageId)
         )
 
         assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
@@ -541,7 +546,7 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
             document = materializedDocument,
             cursor = cursor,
             selection = selection,
-            command = EditorCommand.DeletePage
+            command = EditorCommand.DeletePage(layoutEngine.caretOf(materializedDocument, cursor)!!.pageId)
         )
         assertThat(afterDelete.outcome).isEqualTo(ExecutionOutcome.Success)
         // non-vacuity 선행 단언 — Undo 가 아무것도 안 해도 우연히 통과하지 않도록.
@@ -610,7 +615,7 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
             document = materializedDocument,
             cursor = cursor,
             selection = selection,
-            command = EditorCommand.DeletePage
+            command = EditorCommand.DeletePage(multiLineEngine.caretOf(materializedDocument, cursor)!!.pageId)
         )
 
         assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
@@ -665,7 +670,7 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
             document = materializedDocument,
             cursor = cursor,
             selection = selection,
-            command = EditorCommand.DeletePage
+            command = EditorCommand.DeletePage(multiLineEngine.caretOf(materializedDocument, cursor)!!.pageId)
         )
 
         assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
@@ -691,21 +696,20 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
     }
 
     // =================================================================================
-    // T-V — SelectPageText 뒤 DeletePage 대상 (ADR-0093 — anchorPoint 권위, boundary cursor 아님)
+    // T-V — SelectPageText 뒤 표시 페이지 (anchorPoint 권위, boundary cursor 아님) 와 그 페이지 삭제
     // =================================================================================
 
     /**
      * parent 자기 fit 안(char 5)에서 `SelectPageText` 를 실행하면 표시
      * 페이지 전체(anchor=`(para,0)`, focus=`(para,20)` — 경계 tuple)가 선택되고 cursor 는
-     * focus 에 놓인다. 그 결과 위에서 `DeletePage` 를 실행할 때, 대상은 그 focus(경계
-     * tuple — 후행 자식으로 자연 해상돼 첫 자식만 지워지는 (c) 경로)가 아니라 선택의
-     * document-order 시작점(anchorPoint, 여기선 anchor 와 같은 `(para,0)`)의 표시 페이지 —
-     * 곧 parent 자신 — 이어야 한다(ADR-0093, 참고: editor Spec §8.7.1). parent 삭제는 (b)
-     * 경로로 귀속되어 parent 의 자기 fit 분량(`chars[0,20)`)만 소멸하고 두 자식
-     * (`[20,40)`·`[40,50)`)이 승계 체인으로 생존한다.
+     * focus 에 놓인다. 그 선택의 표시 페이지(전체 선택이 대상 범위를 정하는 기준)는
+     * 그 focus(경계 tuple — 후행 자식으로 자연 해상)가 아니라 선택의 document-order
+     * 시작점(anchorPoint, 여기선 anchor 와 같은 `(para,0)`)의 페이지 — 곧 parent 자신 — 이다
+     * (editor Spec §24.8). 그 parent 를 실은 `DeletePage` 는 (b) 경로로 귀속되어 parent 의 자기
+     * fit 분량(`chars[0,20)`)만 소멸하고 두 자식(`[20,40)`·`[40,50)`)이 승계 체인으로 생존한다.
      */
     @Test
-    fun `T-V DeletePage after SelectPageText targets the selection start page, not the boundary focus cursor`() {
+    fun `T-V after SelectPageText the display page is the selection start page, and deleting it keeps both children`() {
         val multiLineEngine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
             lineBreaker = MockMultiLineBreaker(linesPerParagraph = 5, lineHeight = 50_000L),
@@ -742,12 +746,18 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
             Selection(Cursor(paragraph.id, 0), Cursor(paragraph.id, 20))
         )
         assertThat(selectResult.cursor).isEqualTo(selectResult.selection.focus)
+        // 표시 페이지가 parent 면 전체 선택 대상 범위가 이 경계 선택 자체라 이미 전부 선택돼 있다.
+        assertThat(
+            multiLineEditorEngine.execute(
+                selectResult.document, selectResult.cursor, selectResult.selection, EditorCommand.SelectPageText
+            ).outcome
+        ).isEqualTo(ExecutionOutcome.NoOp("SelectPageText already fully selected"))
 
         val result = multiLineEditorEngine.execute(
             document = selectResult.document,
             cursor = selectResult.cursor,
             selection = selectResult.selection,
-            command = EditorCommand.DeletePage
+            command = EditorCommand.DeletePage(parentPageId)
         )
 
         assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
@@ -758,17 +768,18 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
     }
 
     /**
-     * T-V 에 `CollapseSelection` 을 중간 단계로 끼워 넣은 확장 — `SelectPageText` →
-     * `CollapseSelection` → `DeletePage` 3단. `SelectPageText` 결과는 T-V 와 같은 경계
+     * 바로 위 테스트에 `CollapseSelection` 을 중간 단계로 끼워 넣은 확장 — `SelectPageText` →
+     * `CollapseSelection` → `DeletePage` 3단. `SelectPageText` 결과는 위 테스트와 같은 경계
      * selection(anchor=`(para,0)`, focus=`(para,20)`, cursor=focus)이며, 이 selection 을
      * 접으면 착지는 Document 순서 시작점인 anchor `(para,0)` 이어야 한다 — focus(경계
      * tuple, `charOffset==20`)는 후행 자식 fit 으로 귀속되므로 착지가 cursor 그대로였다면
-     * 접힌 뒤 `DeletePage` 의 대상이 parent 가 아니라 첫 자식으로 갈린다. 접기 전후
-     * `resolveDisplayPageId` 가 같은 parent 를 가리켜야(불변) `DeletePage` 도 T-V 와 같은
-     * (b) 경로로 parent 만 소멸시키고 두 자식이 생존한다.
+     * 접힌 뒤 표시 페이지가 parent 가 아니라 첫 자식으로 갈린다. 접기 전후
+     * 표시 페이지가 같은 parent 다(불변 — 접기 전 다시 전체 선택하면 이미 전부 선택된 NoOp, 접은 뒤
+     * 전체 선택하면 parent 범위). 그 parent 를 실은 `DeletePage` 는 위 테스트와 같은 자식 승계 경로로
+     * parent 만 소멸시키고 두 자식이 생존한다.
      */
     @Test
-    fun `SelectPageText then CollapseSelection then DeletePage targets the same page before and after the collapse`() {
+    fun `SelectPageText then CollapseSelection keeps the display page, and deleting it keeps both children`() {
         val multiLineEngine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
             lineBreaker = MockMultiLineBreaker(linesPerParagraph = 5, lineHeight = 50_000L),
@@ -804,12 +815,13 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
         )
         assertThat(selectResult.cursor).isEqualTo(selectResult.selection.focus)
 
-        val displayPageBeforeCollapse = multiLineEditorEngine.resolveDisplayPageId(
+        val selectAllBeforeCollapse = multiLineEditorEngine.execute(
             document = selectResult.document,
             cursor = selectResult.cursor,
-            selection = selectResult.selection
+            selection = selectResult.selection,
+            command = EditorCommand.SelectPageText
         )
-        assertThat(displayPageBeforeCollapse).isEqualTo(parentPageId)
+        assertThat(selectAllBeforeCollapse.outcome).isEqualTo(ExecutionOutcome.NoOp("SelectPageText already fully selected"))
 
         val collapseResult = multiLineEditorEngine.execute(
             document = selectResult.document,
@@ -822,18 +834,21 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
         assertThat(collapseResult.cursor).isEqualTo(landing)
         assertThat(collapseResult.selection).isEqualTo(Selection.collapsed(landing))
 
-        val displayPageAfterCollapse = multiLineEditorEngine.resolveDisplayPageId(
+        val selectAllAfterCollapse = multiLineEditorEngine.execute(
             document = collapseResult.document,
             cursor = collapseResult.cursor,
-            selection = collapseResult.selection
+            selection = collapseResult.selection,
+            command = EditorCommand.SelectPageText
         )
-        assertThat(displayPageAfterCollapse).isEqualTo(parentPageId)
+        assertThat(selectAllAfterCollapse.selection).isEqualTo(
+            Selection(Cursor(paragraph.id, 0), Cursor(paragraph.id, 20))
+        )
 
         val result = multiLineEditorEngine.execute(
             document = collapseResult.document,
             cursor = collapseResult.cursor,
             selection = collapseResult.selection,
-            command = EditorCommand.DeletePage
+            command = EditorCommand.DeletePage(parentPageId)
         )
 
         assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
@@ -846,13 +861,14 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
     /**
      * `SelectPageText` 뒤 `MoveCursor(Coordinate)` 가 contentArea 밖(하단 여백 — y ==
      * contentArea 하한, `RectEMU.contains` 제외)을 찍어 텍스트로 해상되지 않는 갈래 —
-     * 위 두 테스트와 같은 경계 selection 을 이 미해상 tap 이 접어도 `DeletePage` 대상이
+     * 위 두 테스트와 같은 경계 selection 을 이 미해상 tap 이 접어도 표시 페이지가
      * 여전히 parent 다. `MoveCursor` 는 히트 실패와 달리 selection 을 접기만 할 뿐
-     * `resolveDisplayPageId` 를 바꾸지 않아야 한다 — anchor(문단 시작)가 parent 소유이므로
-     * 접힌 뒤에도 parent 를 가리켜야 한다.
+     * 표시 페이지를 바꾸지 않아야 한다 — anchor(문단 시작)가 parent 소유이므로 접힌 뒤에도 parent 를
+     * 가리켜야 한다(접힌 뒤 전체 선택하면 parent 범위). 그 parent 를 실은 `DeletePage` 는 parent fit
+     * 만 지운다.
      */
     @Test
-    fun `MoveCursor Coordinate landing on unresolved bottom margin after SelectPageText still targets the parent for DeletePage`() {
+    fun `MoveCursor Coordinate landing on unresolved bottom margin after SelectPageText keeps the display page at the parent`() {
         val multiLineEngine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
             lineBreaker = MockMultiLineBreaker(linesPerParagraph = 5, lineHeight = 50_000L),
@@ -884,7 +900,11 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
         assertThat(selectResult.selection).isEqualTo(
             Selection(Cursor(paragraph.id, 0), Cursor(paragraph.id, 20))
         )
-        assertThat(multiLineEditorEngine.resolveDisplayPageId(document = selectResult.document, cursor = selectResult.cursor, selection = selectResult.selection)).isEqualTo(parentPageId)
+        assertThat(
+            multiLineEditorEngine.execute(
+                selectResult.document, selectResult.cursor, selectResult.selection, EditorCommand.SelectPageText
+            ).outcome
+        ).isEqualTo(ExecutionOutcome.NoOp("SelectPageText already fully selected"))
 
         // 하단 여백 tap — parent 의 pageSettings 는 margin 0 · heightEmu 100_000 이므로
         // y == 100_000 은 contentArea 상한(exclusive)에 걸려 히트가 텍스트로 해상되지 않는다.
@@ -902,18 +922,21 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
         assertThat(tapResult.cursor).isEqualTo(landing)
         assertThat(tapResult.selection).isEqualTo(Selection.collapsed(landing))
 
-        val displayPageAfterTap = multiLineEditorEngine.resolveDisplayPageId(
+        val selectAllAfterTap = multiLineEditorEngine.execute(
             document = tapResult.document,
             cursor = tapResult.cursor,
-            selection = tapResult.selection
+            selection = tapResult.selection,
+            command = EditorCommand.SelectPageText
         )
-        assertThat(displayPageAfterTap).isEqualTo(parentPageId)
+        assertThat(selectAllAfterTap.selection).isEqualTo(
+            Selection(Cursor(paragraph.id, 0), Cursor(paragraph.id, 20))
+        )
 
         val result = multiLineEditorEngine.execute(
             document = tapResult.document,
             cursor = tapResult.cursor,
             selection = tapResult.selection,
-            command = EditorCommand.DeletePage
+            command = EditorCommand.DeletePage(parentPageId)
         )
 
         assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
@@ -924,7 +947,7 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
     }
 
     /**
-     * `executeDeletePage` 의 대상 · 유형 · selection · 페이지 수 계측이 정확히 debug 로그 1행으로
+     * `PageStructureEditing.deletePage` 의 대상 · 유형 · selection · 페이지 수 계측이 정확히 debug 로그 1행으로
      * 남고 대상 페이지 id 8자 접두는 포함하되 paragraph 본문은 새지 않는다 — 이 형상은 마지막
      * 페이지 가드로 강등되지 않아야 로그가 실제로 남는다(`T62`(`EditorEngineImplRunBoundaryLandingTest`)
      * 와 동형 가드).
@@ -949,7 +972,7 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
             document = materializedDocument,
             cursor = cursorInParent,
             selection = Selection.collapsed(cursorInParent),
-            command = EditorCommand.DeletePage
+            command = EditorCommand.DeletePage(multiLineEngine.caretOf(materializedDocument, cursorInParent)!!.pageId)
         )
 
         assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
@@ -1001,7 +1024,7 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
             document = materializedDocument,
             cursor = cursor,
             selection = Selection.collapsed(cursor),
-            command = EditorCommand.DeletePage
+            command = EditorCommand.DeletePage(layoutEngine.caretOf(materializedDocument, cursor)!!.pageId)
         )
 
         assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
@@ -1027,9 +1050,109 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
             document = result.document,
             cursor = result.cursor,
             selection = result.selection,
-            command = EditorCommand.DeletePage
+            command = EditorCommand.DeletePage(layoutEngine.caretOf(result.document, result.cursor)!!.pageId)
         )
         assertThat(secondResult.outcome).isInstanceOf(ExecutionOutcome.NoOp::class.java)
         assertThat(secondResult.document).isSameInstanceAs(result.document)
+    }
+
+    /**
+     * 자식 보유 PermanentPage 삭제(경로 1)에서 커서가 격상될 자식 밴드 쪽 글자에 있으면, 격상이
+     * 문단을 둘로 나눠 id 를 다시 발급해도 커서는 같은 글자 앞에 남는다(editor Spec §8.7.5).
+     *
+     * 문단 하나("A"×10 … "E"×10, 5줄 × 10자 격자)가 세 장에 걸친다. 커서를 offset 45 — 마지막
+     * 'E' 다섯 글자 앞 — 에 두고 첫 장(부모)을 지운다. 격상 뒤 그 글자는 우측 재발급 문단에 있고,
+     * 커서 뒤 글은 여전히 "EEEEE" 다.
+     */
+    @Test
+    fun `자식 보유 페이지 삭제에서 자식 밴드의 커서는 격상 split 재발급 문단의 같은 글자 앞에 남는다`() {
+        val multiLineEngine = LayoutEngineImpl(
+            textMeasurement = MockTextMeasurement(),
+            lineBreaker = MockMultiLineBreaker(linesPerParagraph = 5, lineHeight = 50_000L),
+            cacheConfig = LayoutCacheConfig.default()
+        )
+        val multiLineEditorEngine = EditorEngineImpl(layoutEngine = multiLineEngine)
+        val blockText = "A".repeat(10) + "B".repeat(10) + "C".repeat(10) + "D".repeat(10) + "E".repeat(10)
+        val (rawDocument, paragraph) = LayoutEngineV2Fixtures.midParagraphBoundaryDocument(text = blockText)
+        val parentPageId = rawDocument.pages.single().id
+        val materializedDocument = multiLineEngine.layoutDocument(rawDocument)
+        val parent = materializedDocument.pages.first { it.id == parentPageId } as PermanentPage
+        // non-vacuity — 자식이 있어야 경로 1 의 격상 갈래다.
+        assertThat(parent.ephemeralPageIds).isNotEmpty()
+        val promotedPageId = parent.ephemeralPageIds.first()
+
+        val cursor = Cursor(paragraphId = paragraph.id, charOffset = 45)
+        val result = multiLineEditorEngine.execute(
+            document = materializedDocument,
+            cursor = cursor,
+            selection = Selection.collapsed(cursor),
+            command = EditorCommand.DeletePage(parentPageId)
+        )
+
+        assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
+        val promoted = result.document.pages.first { it.id == promotedPageId } as PermanentPage
+        val carried = promoted.flow.paragraphs.first { it.id == result.cursor.paragraphId }
+        assertThat(carried.plainText().substring(result.cursor.charOffset)).isEqualTo("EEEEE")
+        assertThat(result.selection).isEqualTo(Selection.collapsed(result.cursor))
+    }
+
+    /** 위 시나리오의 대조 — 커서가 지워지는 부모 fit 안이면 격상 페이지 선두로 옮긴다(현행 착지). */
+    @Test
+    fun `자식 보유 페이지 삭제에서 부모 fit 의 커서는 격상 페이지 선두로 옮긴다`() {
+        val multiLineEngine = LayoutEngineImpl(
+            textMeasurement = MockTextMeasurement(),
+            lineBreaker = MockMultiLineBreaker(linesPerParagraph = 5, lineHeight = 50_000L),
+            cacheConfig = LayoutCacheConfig.default()
+        )
+        val multiLineEditorEngine = EditorEngineImpl(layoutEngine = multiLineEngine)
+        val blockText = "A".repeat(10) + "B".repeat(10) + "C".repeat(10) + "D".repeat(10) + "E".repeat(10)
+        val (rawDocument, paragraph) = LayoutEngineV2Fixtures.midParagraphBoundaryDocument(text = blockText)
+        val parentPageId = rawDocument.pages.single().id
+        val materializedDocument = multiLineEngine.layoutDocument(rawDocument)
+        val promotedPageId = (materializedDocument.pages.first { it.id == parentPageId } as PermanentPage)
+            .ephemeralPageIds.first()
+
+        val cursor = Cursor(paragraphId = paragraph.id, charOffset = 3)
+        val result = multiLineEditorEngine.execute(
+            document = materializedDocument,
+            cursor = cursor,
+            selection = Selection.collapsed(cursor),
+            command = EditorCommand.DeletePage(parentPageId)
+        )
+
+        assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
+        val promoted = result.document.pages.first { it.id == promotedPageId } as PermanentPage
+        assertThat(result.cursor).isEqualTo(Cursor(paragraphId = promoted.flow.paragraphs.first().id, charOffset = 0))
+    }
+
+    /**
+     * 밴드 삭제(경로 2)에서 커서가 밴드 끝 문단 뒤의 문단에 있으면 그 문단은 id · 내용 그대로
+     * 남으므로 커서도 그대로다(editor Spec §8.7.5). [LayoutEngineV2Fixtures.overflowDocument]
+     * (P1~P10, 자식 [4,8)·[8,10)) 의 첫 자식을 지우고, 커서는 P10 의 offset 2('0' 앞)에 둔다.
+     */
+    @Test
+    fun `밴드 삭제에서 밴드 끝 문단 뒤 문단의 커서는 그대로 남는다`() {
+        val (rawDocument, parentId) = LayoutEngineV2Fixtures.overflowDocument()
+        val materializedDocument = layoutEngine.layoutDocument(rawDocument)
+        val parent = materializedDocument.pages.first { it.id == parentId } as PermanentPage
+        val firstChildId = parent.ephemeralPageIds[0]
+        val p10Paragraph = parent.flow.paragraphs[9]
+        assertThat(p10Paragraph.plainText()).isEqualTo("P10")
+
+        val cursor = Cursor(paragraphId = p10Paragraph.id, charOffset = 2)
+        val result = editorEngine.execute(
+            document = materializedDocument,
+            cursor = cursor,
+            selection = Selection.collapsed(cursor),
+            command = EditorCommand.DeletePage(firstChildId)
+        )
+
+        assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
+        val survivingOwner = result.document.pages.first { it.id == parentId } as PermanentPage
+        assertThat(survivingOwner.flow.paragraphs.map { it.plainText() })
+            .containsExactly("P1", "P2", "P3", "P4", "P9", "P10")
+            .inOrder()
+        assertThat(result.cursor).isEqualTo(Cursor(paragraphId = p10Paragraph.id, charOffset = 2))
+        assertThat(result.selection).isEqualTo(Selection.collapsed(result.cursor))
     }
 }

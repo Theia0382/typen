@@ -1,5 +1,16 @@
 package com.starpiece.docunote.presentation.compose.screens
 
+import com.starpiece.docunote.domain.formula.FormulaFontIdentity
+import com.starpiece.docunote.domain.document.format.MediaFormat
+import androidx.compose.runtime.remember
+import com.starpiece.docunote.application.viewmodel.HandwritingViewModel
+import com.starpiece.docunote.application.viewmodel.element.ElementControllerSet
+import com.starpiece.docunote.domain.editor.Selection
+import com.starpiece.docunote.domain.handwriting.model.PenConfig
+import com.starpiece.docunote.domain.handwriting.model.PenType
+import com.starpiece.docunote.domain.layout.LayoutEngine
+import com.starpiece.docunote.presentation.image.cache.ImageBitmapCache
+import com.starpiece.docunote.presentation.image.rendering.ImageRendererImpl
 import android.graphics.Canvas
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
@@ -27,10 +38,8 @@ import com.starpiece.docunote.domain.editor.DefaultUndoStack
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.EditorEngineImpl
 import com.starpiece.docunote.domain.image.ImageEngineImpl
-import com.starpiece.docunote.domain.layout.DpiConstants
 import com.starpiece.docunote.domain.layout.LayoutEngineImpl
 import com.starpiece.docunote.domain.layout.PageFlowAxis
-import com.starpiece.docunote.domain.layout.PositionCalculatorImpl
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.shape.ShapeEngineImpl
@@ -53,7 +62,13 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import com.starpiece.docunote.testing.testImageMedia
+import com.starpiece.docunote.domain.document.body.BodyKeys
+import com.starpiece.docunote.domain.document.body.ImageLod
+import com.starpiece.docunote.domain.document.body.MediaBody
+import com.starpiece.docunote.domain.document.body.MemoryBodyStore
+import com.starpiece.docunote.domain.image.model.MediaBytes
+import com.starpiece.docunote.presentation.image.intake.BitmapImageIntake
+import com.starpiece.docunote.presentation.image.lod.BitmapImageLodEncoder
 
 /**
  * 놓은 뒤(release/crop 커밋)에도 조작 layer 게이트가 유지되지 않고 합성 순서(committed 문서) 로
@@ -124,6 +139,7 @@ class EditorCanvasReleaseGateInstrumentedTest {
     private lateinit var editorViewModel: EditorViewModel
     private lateinit var shapeViewModel: ShapeViewModel
     private lateinit var imageViewModel: ImageViewModel
+    private lateinit var layoutEngine: LayoutEngine
     private lateinit var recordingPipeline: RecordingRenderingPipeline
     private lateinit var recordingShapeRenderer: RecordingShapeRenderer
 
@@ -140,22 +156,24 @@ class EditorCanvasReleaseGateInstrumentedTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val fontResolver = FontResolver(context.assets)
         val paintPool = PaintPool.measurement(fontResolver)
-        val textMeasurement = AndroidTextMeasurement(paintPool)
+        val textMeasurement = AndroidTextMeasurement(paintPool, object : FormulaFontIdentity { override val fontDigest: String = "instrumented-formula-font" })
         val lineBreaker = AndroidLineBreaker(textMeasurement)
-        val layoutEngine = LayoutEngineImpl(textMeasurement, lineBreaker)
+        layoutEngine = LayoutEngineImpl(textMeasurement, lineBreaker)
         val document = layoutEngine.layoutDocument(Document.createEmpty())
 
         val editorEngine = EditorEngineImpl(
             layoutEngine = layoutEngine,
             undoStack = DefaultUndoStack(bufferWindowMs = 0L)
         )
-        editorViewModel = EditorViewModel(editorEngine = editorEngine, initialDocument = document)
+        val bodies = MemoryBodyStore()
+        editorViewModel = EditorViewModel(editorEngine = editorEngine, initialDocument = document, initialBodies = bodies)
         shapeViewModel = ShapeViewModel(shapeEngine = ShapeEngineImpl(), editorViewModel = editorViewModel)
         imageViewModel = ImageViewModel(
             imageEngine = ImageEngineImpl(),
             editorViewModel = editorViewModel,
             contentResolver = context.contentResolver,
-            dpi = 160f
+            imageIntake = BitmapImageIntake(),
+            imageLodEncoder = BitmapImageLodEncoder()
         )
 
         val firstPageId: PageId = (editorViewModel.document.value.pages.first() as PermanentPage).id
@@ -169,12 +187,15 @@ class EditorCanvasReleaseGateInstrumentedTest {
             vertices = listOf(PointEMU(400_000L, 400_000L), PointEMU(600_000L, 600_000L)),
             style = ShapeStyle.DEFAULT
         )
+        val imageKey = BodyKeys.newMedia(MediaFormat.PNG)
+        bodies.pin(imageKey, MediaBody(MediaBytes(byteArrayOf(1, 2, 3, 4))))
         image = ImageElement(
             id = ElementId.generate(),
             bounds = RectEMU(left = 800_000L, top = 800_000L, right = 1_000_000L, bottom = 1_100_000L),
             zOrder = 0,
-            media = testImageMedia("media/test-image.png"),
-            mimeType = "image/png"
+            body = imageKey,
+            mimeType = "image/png",
+            lod = ImageLod.Undecodable
         )
         editorViewModel.dispatch(
             EditorCommand.AddOverlay(EditorCommand.AddOverlay.Target.Page(firstPageId), s1)
@@ -191,29 +212,76 @@ class EditorCanvasReleaseGateInstrumentedTest {
     fun setUp() {
         composeTestRule.runOnUiThread { buildPipelineAndSeedOverlays() }
 
-        val dpi = DpiConstants.densityToDpi(composeTestRule.density.density)
         recordingPipeline = RecordingRenderingPipeline()
-        recordingShapeRenderer = RecordingShapeRenderer(ShapeRendererImpl(dpi))
+        recordingShapeRenderer = RecordingShapeRenderer(ShapeRendererImpl())
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
-        val positionCalculator = PositionCalculatorImpl(composeTestRule.density.density)
 
         composeTestRule.setContent {
             val document by editorViewModel.document.collectAsState()
             Box(modifier = Modifier.requiredSize(width = 800.dp, height = 1000.dp)) {
+                // 편집 세션 — 기록 파이프라인 · 기록 도형 렌더러와 실 ViewModel · 실 이미지 렌더러(원본 비트맵 캐시)로 조립한다.
+                val session = remember {
+                    val bitmaps = ImageBitmapCache()
+                    EditorCanvasSession(
+                        editorViewModel = editorViewModel,
+                        handwritingViewModel = HandwritingViewModel(editorViewModel),
+                        shapeViewModel = shapeViewModel,
+                        imageViewModel = imageViewModel,
+                        elementControllers = ElementControllerSet(
+                            shapeController = shapeViewModel.transformController,
+                            imageController = imageViewModel.transformController,
+                            hitTestOverlay = { pageId, point, isCandidate ->
+                                layoutEngine.hitTestOverlay(editorViewModel.document.value, pageId, point, isCandidate)
+                            },
+                            onSelectShape = { shapeViewModel.selectShape(it) },
+                            onSelectImage = { imageViewModel.selectImage(it) },
+                            onDeselectShape = { shapeViewModel.deselectShape() },
+                            onDeselectImage = { imageViewModel.deselectImage() }
+                        ),
+                        collaborators = EditorCanvasCollaborators(
+                            renderingPipeline = recordingPipeline,
+                            layoutEngine = layoutEngine,
+                            shapeRenderer = recordingShapeRenderer,
+                            imageRenderer = ImageRendererImpl(bitmaps),
+                            screenOriginalBitmaps = bitmaps,
+                            viewportCalculatorFor = { viewportManager },
+                            inputCoordinateResolverFor = { viewportManager },
+                        ),
+                    )
+                }
+                val cursor = editorViewModel.cursor.value
                 EditorCanvas(
+                    session = session,
                     document = document,
+                    cursor = cursor,
+                    selection = Selection.collapsed(cursor),
+                    composingRange = null,
                     inputMode = InputMode.TextInput,
-                    renderingPipeline = recordingPipeline,
-                    viewportCalculatorFor = { viewportManager },
-                    inputCoordinateResolverFor = { viewportManager },
-                    positionCalculator = positionCalculator,
-                    handwritingViewModel = null,
-                    cursor = null,
-                    editorViewModel = editorViewModel,
-                    shapeViewModel = shapeViewModel,
-                    imageViewModel = imageViewModel,
-                    shapeRenderer = recordingShapeRenderer,
-                    imageRenderer = null,
+                    imeSessionActive = true,
+                    pageFlowAxis = PageFlowAxis.VERTICAL,
+                    rotationSnapEnabled = true,
+                    pen = CanvasPenState(
+                        fingerAsPenEnabled = false,
+                        penConfig = PenConfig.default(),
+                        eraserTipConfig = PenConfig.default().withPenType(PenType.ERASER)
+                    ),
+                    elementMenu = ElementMenuBinding(
+                        request = null, actions = emptyList(), isActionEnabled = { true },
+                        onDelete = {}, onCrop = {}, onReorder = {}, onDismiss = {}
+                    ),
+                    textMenu = TextMenuBinding(
+                        request = null, actions = emptyList(), isActionEnabled = { true }, onAction = {}, onDismiss = {}
+                    ),
+                    input = CanvasInputCallbacks(
+                        onTapDispatched = {}, onTapOutsidePage = {}, onSelectionChanging = {}, onTextSelectionDispatching = {},
+                        onTextSelectionDispatched = {}, onFormulaTapped = {}
+                    ),
+                    viewportRequests = ViewportRequests(pageJump = null, reveal = null, hold = null, restoreAnchor = null),
+                    viewportCallbacks = ViewportCallbacks(
+                        onPageJumpHandled = {}, onRevealHandled = {}, onViewportHoldHandled = {},
+                        onViewportAnchorProviderChanged = {}, onCurrentPageChanged = {}, onViewportAnchorCaptured = {},
+                        onDocumentColorSnapshotProviderChanged = {}, imeShrinkPx = { 0 }
+                    ),
                     modifier = Modifier.requiredSize(width = 800.dp, height = 1000.dp)
                 )
             }
@@ -290,9 +358,8 @@ class EditorCanvasReleaseGateInstrumentedTest {
      *
      * 이미지 I 선택 → crop 세션 진입(`lastSkip == {I}`, C-5 crop 보존 — `[전제]`) → 무변경 커밋. 이
      * 시나리오는 dispatch 를 내지 않으므로(변경 없음), 게이트 해제가 mode 전이 자체(SELECTED
-     * 복귀)에서 오는지를 별도로 확인한다. `imageRenderer = null` 이라 [ImageLayer] 는 합성되지
-     * 않는다 — skip 은 [ImageViewModel] 의 mode 만으로 산출된다는 사실이 이 시나리오가 보이는
-     * 것이다.
+     * 복귀)에서 오는지를 별도로 확인한다 — skip 은 [ImageViewModel] 의 mode 만으로 산출된다는 사실이 이
+     * 시나리오가 보이는 것이다.
      */
     @Test
     fun gS11_2_cropCommitWithoutChange_gateReturnsToCommittedCompositingOrder() {
@@ -459,15 +526,6 @@ private class RecordingRenderingPipeline : RenderingPipeline {
         // 본 가드는 renderViewport 경로만 관측한다 — 전체 페이지 강제 출력 경로는 미사용.
     }
 
-    override fun renderDocument(
-        document: Document,
-        mediaContext: RenderMediaContext,
-        onPageBegin: (page: com.starpiece.docunote.domain.document.model.Page, pageIndex: Int) -> Canvas,
-        onPageEnd: (page: com.starpiece.docunote.domain.document.model.Page, pageIndex: Int) -> Unit
-    ) {
-        // 본 가드는 renderViewport 경로만 관측한다 — 전체 문서 출력 경로는 미사용.
-    }
-
     override fun renderViewport(
         canvas: Canvas,
         document: Document,
@@ -514,15 +572,21 @@ private class RecordingShapeRenderer(private val delegate: ShapeRenderer) : Shap
         type: ShapeType,
         start: PointEMU,
         end: PointEMU,
-        style: ShapeStyle
+        style: ShapeStyle,
+        mediaContext: RenderMediaContext
     ) {
-        delegate.renderLiveShape(canvas, type, start, end, style)
+        delegate.renderLiveShape(canvas, type, start, end, style, mediaContext)
     }
 
-    override fun renderHandles(canvas: Canvas, element: ShapeElement, chrome: ResolvedHandleChrome) {
+    override fun renderHandles(
+        canvas: Canvas,
+        element: ShapeElement,
+        chrome: ResolvedHandleChrome,
+        mediaContext: RenderMediaContext
+    ) {
         lastFrameDrewBody = bodyInFrame
         bodyInFrame = false
-        delegate.renderHandles(canvas, element, chrome)
+        delegate.renderHandles(canvas, element, chrome, mediaContext)
     }
 
     override fun invalidatePath(id: ElementId) {

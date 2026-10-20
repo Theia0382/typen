@@ -70,3 +70,4 @@
 - Worklog: [Iter01 Investigation 01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-280) — 원인(조합 구간 → 본문 화면 표시 경로 부재), 표시 경로 · 판정 방침, 모양 · 세로 위치 선택지
 - Worklog: [Iter01 Planning 01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-280) — 설계(읽기 전용 범위 질의 · 화면 레이어 · 공유 표지 스타일 · 매체 잔존 게이트 축)
 - 사용자 확정(2026-10-05, 승인 게이트 ①): 모양 A · 세로 위치 A · 정밀화 AC 승인
+- 후속 기록 ([DOCUNOTE-316](https://starpiecenet.atlassian.net/browse/DOCUNOTE-316)): 문단 줄 간격 조절이 들어오며 줄 간격으로 늘어난 공간은 줄 박스 **위쪽**에 두기로 했다([ADR-0266](/Decisions/ADR-0266-줄간격으로늘어난공간은글자위에두고caret은글자높이선택은줄박스를쓴다)) — 줄 박스 아래 끝이 글자 아래 끝과 같은 자리에 남으므로 세로 위치 A(줄 박스 아래 끝) 결정은 바꾸지 않고, 귀결 (−) 의 "줄 간격이 1.0 보다 커지면 밑줄이 글자에서 더 멀어진다" 는 생기지 않는다.
