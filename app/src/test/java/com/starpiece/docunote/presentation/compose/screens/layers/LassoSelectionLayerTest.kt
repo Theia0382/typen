@@ -16,7 +16,7 @@ import com.starpiece.docunote.domain.document.model.PageMargins
 import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.PageSize
 import com.starpiece.docunote.domain.document.model.PermanentPage
-import com.starpiece.docunote.domain.document.model.translatedBy
+import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.presentation.rendering.ImageRenderer
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
@@ -32,9 +32,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * 올가미 표시 층의 순수 부분 — 표시 대상 선택([bundleDisplay]), 이동 중 문서 합성 제외 집합([movingBundleIds]), 이동 미리보기
- * 본체 그리기 순서와 페이지 자르기([drawBundleBodies]), 점선 규격의 화면 dp 고정([lassoDashChrome]). Robolectric 은 Compose
- * Canvas 의 그리기 람다를 돌리지 않으므로 층의 그리기 결선은 이 함수들과 실기기로 본다.
+ * 올가미 표시 층의 순수 부분 — 표시 대상 선택([bundleDisplay] — 이동 중에는 변위와 무관한 값), 이동 중 문서 합성 제외 집합
+ * ([movingBundleIds]), 이동 레이어 값([bundleLayerTranslationPx]), 본체 그리기 순서([drawBundleBodies])와 소유 페이지 자르기
+ * ([clipToOwnerPage]), 점선 규격의 화면 dp 고정([lassoDashChrome]). Robolectric 은 Compose Canvas 의 그리기 람다를 돌리지 않으므로
+ * 층의 그리기 결선(끄는 프레임마다 다시 기록되지 않는지 포함)은 이 함수들과 실기기 · 프레임 측정으로 본다.
  *
  * 오라클은 손으로 계산한 리터럴이다. 페이지 clip 사각형 자체의 산출은 기존 `resolveOwnerPageClipPx` 소관이라 여기서는 넘긴 사각형으로
  * 자르는지만 본다(`RectF` 를 쓰므로 Robolectric).
@@ -70,18 +71,17 @@ class LassoSelectionLayerTest : BaseTest() {
     }
 
     @Test
-    fun `display follows the move preview and its owner page while moving`() {
+    fun `display while moving is the grabbed elements on the source page whatever the offset or owner`() {
         val doc = document(listOf(stroke))
-        val moved = stroke.translatedBy(1_000L, 0L)
-        val other = PageId("q")
+        val grabbed = listOf(stroke)
+        val selection = BundleSelection(pageId, listOf(stroke.id))
 
-        val display = bundleDisplay(
-            doc,
-            BundleSelection(pageId, listOf(stroke.id)),
-            BundleMovePreview(other, listOf(moved))
-        )
+        val early = bundleDisplay(doc, selection, BundleMovePreview(pageId, pageId, grabbed, PointEMU(1_000L, 0L)))
+        val switched = bundleDisplay(doc, selection, BundleMovePreview(pageId, PageId("q"), grabbed, PointEMU(5_000L, -90_000L)))
 
-        assertThat(display).isEqualTo(BundleDisplay(other, listOf(moved), moving = true))
+        // 변위 · 소유 페이지가 달라도 같은 값 — 끄는 프레임마다 층을 다시 구성하지 않는다(변위는 레이어 이동 값이 맡는다).
+        assertThat(early).isEqualTo(BundleDisplay(pageId, grabbed, moving = true))
+        assertThat(switched).isEqualTo(early)
     }
 
     @Test
@@ -97,13 +97,13 @@ class LassoSelectionLayerTest : BaseTest() {
         val selection = BundleSelection(pageId, listOf(stroke.id, shape.id))
 
         assertThat(movingBundleIds(selection, movePreview = null)).isEmpty()
-        assertThat(movingBundleIds(selection, BundleMovePreview(pageId, listOf(stroke, shape))))
+        assertThat(movingBundleIds(selection, BundleMovePreview(pageId, pageId, listOf(stroke, shape), PointEMU(0L, 0L))))
             .containsExactly(stroke.id, shape.id)
-        assertThat(movingBundleIds(null, BundleMovePreview(pageId, listOf(stroke)))).isEmpty()
+        assertThat(movingBundleIds(null, BundleMovePreview(pageId, pageId, listOf(stroke), PointEMU(0L, 0L)))).isEmpty()
     }
 
     @Test
-    fun `moving bodies are drawn at the owner origin clipped to the owner page in order with each renderer`() {
+    fun `moving bodies are drawn at the given origin in order with each renderer and are not clipped here`() {
         val canvas = mockk<Canvas>(relaxed = true)
         val strokeRenderer = mockk<StrokeRenderer>(relaxed = true)
         val shapeRenderer = mockk<ShapeRenderer>(relaxed = true)
@@ -111,29 +111,56 @@ class LassoSelectionLayerTest : BaseTest() {
         val media = mockk<RenderMediaContext>(relaxed = true)
         val elements = listOf(shape, stroke, image)
 
-        val clip = RectF(0f, 0f, 100f, 200f)
-        drawBundleBodies(canvas, elements, PointPx(30f, 40f), clip, strokeRenderer, shapeRenderer, imageRenderer, media)
+        drawBundleBodies(canvas, elements, PointPx(30f, 40f), strokeRenderer, shapeRenderer, imageRenderer, media)
 
         verifyOrder {
             canvas.translate(30f, 40f)
-            canvas.clipRect(clip)
             shapeRenderer.render(canvas, shape, media, 0f)
             strokeRenderer.render(canvas, stroke, media)
             imageRenderer.render(canvas, image, media)
             canvas.restoreToCount(any())
         }
+        verify(exactly = 0) { canvas.clipRect(any<RectF>()) }
     }
 
     @Test
-    fun `without a page rect the moving bodies are not clipped`() {
+    fun `owner page clip is applied at the owner origin and the origin move is undone`() {
         val canvas = mockk<Canvas>(relaxed = true)
+        val clip = RectF(0f, 0f, 100f, 200f)
 
-        drawBundleBodies(
-            canvas, listOf(stroke), PointPx(0f, 0f), null,
-            mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true)
+        clipToOwnerPage(canvas, PointPx(30f, 40f), clip)
+
+        verifyOrder {
+            canvas.translate(30f, 40f)
+            canvas.clipRect(clip)
+            canvas.translate(-30f, -40f)
+        }
+    }
+
+    @Test
+    fun `layer translation on the same page is the offset in content px`() {
+        // 914 400 EMU = 1 inch = 160 px @ 160 dpi.
+        val origin = PointPx(37.5f, 100f)
+
+        val t = bundleLayerTranslationPx(PointEMU(914_400L, 0L), ownerOrigin = origin, sourceOrigin = origin, dpi = 160f)
+
+        assertThat(t.x).isWithin(0.01f).of(160f)
+        assertThat(t.y).isWithin(0.01f).of(0f)
+        val zero = bundleLayerTranslationPx(PointEMU(0L, 0L), origin, origin, 160f)
+        assertThat(zero.x).isWithin(0.01f).of(0f)
+        assertThat(zero.y).isWithin(0.01f).of(0f)
+    }
+
+    @Test
+    fun `layer translation after a page switch puts the bundle half an inch below the new page top`() {
+        // 원천 1 쪽 원점 (20, 0) · 소유 2 쪽 원점 (20, 1 600) — 1 쪽 높이 1 600 px = 9 144 000 EMU @ 160 dpi. 변위는 원점 차
+        // −9 144 000 에 0.5 inch(457 200) 아래를 더한 −8 686 800 → 2 쪽 원점 + (−1 520 px) = y 80 → 레이어 이동 (0, 80).
+        val t = bundleLayerTranslationPx(
+            PointEMU(0L, -8_686_800L), ownerOrigin = PointPx(20f, 1_600f), sourceOrigin = PointPx(20f, 0f), dpi = 160f
         )
 
-        verify(exactly = 0) { canvas.clipRect(any<RectF>()) }
+        assertThat(t.x).isWithin(0.01f).of(0f)
+        assertThat(t.y).isWithin(0.01f).of(80f)
     }
 
     @Test

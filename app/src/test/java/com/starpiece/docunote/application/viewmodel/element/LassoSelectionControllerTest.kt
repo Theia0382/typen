@@ -221,7 +221,7 @@ class LassoSelectionControllerTest : BaseTest() {
 
         lasso.beginMove()
         lasso.moveBy(5_000L, 6_000L)
-        assertThat(lasso.movePreview.value?.elements?.map { it.bounds })
+        assertThat(lasso.movePreview.value?.movedElements()?.map { it.bounds })
             .containsExactly(RectEMU(15_000L, 16_000L, 25_000L, 26_000L), RectEMU(35_000L, 21_000L, 45_000L, 31_000L)).inOrder()
         lasso.finishMove()
 
@@ -240,6 +240,32 @@ class LassoSelectionControllerTest : BaseTest() {
     }
 
     @Test
+    fun `move preview keeps the grabbed elements and carries only the offset`() {
+        val s1 = stroke("s1", 10_000L to 10_000L, 20_000L to 20_000L)
+        val s2 = stroke("s2", 30_000L to 15_000L, 40_000L to 25_000L)
+        build(listOf(s1, s2))
+        lasso.selectByLasso(pageA, square(0L, 0L, 50_000L, 50_000L), all)
+        val inDocument = overlaysOf(pageA)
+
+        lasso.beginMove()
+        lasso.moveBy(100L, 0L)
+        val first = lasso.movePreview.value!!
+        lasso.moveBy(200L, 0L)
+        val second = lasso.movePreview.value!!
+
+        // 끄는 프레임마다 사본을 만들지 않는다 — 잡은 목록은 같은 인스턴스이고 문서의 element 그대로다.
+        assertThat(second.grabbed).isSameInstanceAs(first.grabbed)
+        assertThat(second.grabbed[0]).isSameInstanceAs(inDocument[0])
+        assertThat(second.grabbed[1]).isSameInstanceAs(inDocument[1])
+        assertThat(second.offsetEmu).isEqualTo(PointEMU(200L, 0L))
+        assertThat(second.sourcePageId).isEqualTo(pageA)
+        assertThat(second.ownerPageId).isEqualTo(pageA)
+        assertThat(second.movedElements().map { it.bounds })
+            .containsExactly(RectEMU(10_200L, 10_000L, 20_200L, 20_000L), RectEMU(30_200L, 15_000L, 40_200L, 25_000L)).inOrder()
+        lasso.cancelMove()
+    }
+
+    @Test
     fun `bundle stops at the page wall per axis and a zero move commits nothing`() {
         val s1 = stroke("s1", 10_000L to 10_000L, 20_000L to 20_000L)
         build(listOf(s1))
@@ -249,7 +275,8 @@ class LassoSelectionControllerTest : BaseTest() {
         lasso.beginMove()
         // 잉크 왼쪽 · 위 = 10 000 − 12 700 = −2 700 — grab 시점에 이미 2 700 밖. 더 왼쪽은 막히고 아래로는 따른다.
         lasso.moveBy(-20_000L, 3_000L)
-        assertThat(lasso.movePreview.value?.elements?.single()?.bounds).isEqualTo(RectEMU(10_000L, 13_000L, 20_000L, 23_000L))
+        assertThat(lasso.movePreview.value?.movedElements()?.single()?.bounds).isEqualTo(RectEMU(10_000L, 13_000L, 20_000L, 23_000L))
+        assertThat(lasso.movePreview.value?.offsetEmu).isEqualTo(PointEMU(0L, 3_000L))
         lasso.cancelMove()
         assertThat(editorViewModel.document.value).isSameInstanceAs(before)
 
@@ -270,6 +297,11 @@ class LassoSelectionControllerTest : BaseTest() {
         lasso.moveBy(0L, 10_000L)
         // 아래 페이지 기준: 위 페이지 원점 − 아래 페이지 원점 = (0, −100 000).
         lasso.rebaseOwner(pageB, 0L, -100_000L)
+        // 전환 뒤에도 잡은 element 는 원천 페이지 기준 그대로 — 소유 페이지와 변위(원점 차 포함)만 바뀐다.
+        val preview = lasso.movePreview.value!!
+        assertThat(preview.sourcePageId).isEqualTo(pageA)
+        assertThat(preview.ownerPageId).isEqualTo(pageB)
+        assertThat(preview.grabbed.single().bounds).isEqualTo(s1.bounds)
         lasso.finishMove()
 
         assertThat(overlaysOf(pageA)).isEmpty()

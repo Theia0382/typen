@@ -321,7 +321,7 @@ class LassoRoutingTest : BaseTest() {
         val selection = if (bundleOwnerHit) BundleSelection(page.id, listOf(ElementId("a"), ElementId("b"))) else null
         every { lasso.selection } returns MutableStateFlow(selection).asStateFlow()
         // 이동 중 소유 페이지 — 실 controller 는 beginMove 가 미리보기를 낸다. 묶음은 첫 장 소유.
-        val preview = if (bundleOwnerHit) BundleMovePreview(page.id, emptyList()) else null
+        val preview = if (bundleOwnerHit) BundleMovePreview(page.id, page.id, emptyList(), PointEMU(0L, 0L)) else null
         every { lasso.movePreview } returns MutableStateFlow(preview).asStateFlow()
         every { lasso.contains(any(), any()) } returns bundleOwnerHit
         every { lasso.selectByLasso(any(), any(), any()) } returns LassoOutcome.None

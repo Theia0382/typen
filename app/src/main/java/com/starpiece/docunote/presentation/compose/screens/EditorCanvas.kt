@@ -1399,9 +1399,12 @@ private fun SelectedElementContextMenuHost(
 /**
  * 올가미 묶음 메뉴 — 메뉴 신호 · 묶음 경계 · 선택을 이 스코프 안에서 읽어 anchor 를 산출한다. anchor 는 합집합 잉크 경계의 위 ·
  * 아래 변 가운데에서 화면 dp 여유([ElementHandleMetrics.MENU_GAP_MARGIN_DP] — 묶음에는 핸들이 없다)만큼 떨어진 점이다.
+ *
+ * 경계 · 선택 값은 메뉴 신호가 켜졌을 때만 읽는다 — 메뉴가 닫힌 이동 중에는 끄는 프레임마다 바뀌는 경계가 이 스코프를 다시
+ * 구성하지 않는다.
  */
 @Composable
-private fun BundleContextMenuHost(
+internal fun BundleContextMenuHost(
     lassoController: LassoSelectionController,
     document: Document,
     dpi: Float,
@@ -1412,11 +1415,11 @@ private fun BundleContextMenuHost(
     onDismiss: () -> Unit,
 ) {
     val menuRequested by lassoController.menuRequest.collectAsState()
-    val selection by lassoController.selection.collectAsState()
-    val bounds by lassoController.boundsEmu.collectAsState()
+    val selectionState = lassoController.selection.collectAsState()
+    val boundsState = lassoController.boundsEmu.collectAsState()
     if (!menuRequested) return
-    val owner = selection?.ownerPageId ?: return
-    val rect = bounds ?: return
+    val owner = selectionState.value?.ownerPageId ?: return
+    val rect = boundsState.value ?: return
     val density = LocalDensity.current
     val gapEmu = screenLengthToPageLocalEmu(
         screenPx = with(density) { ElementHandleMetrics.MENU_GAP_MARGIN_DP.dp.toPx() },

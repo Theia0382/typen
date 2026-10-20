@@ -49,12 +49,25 @@ sealed interface LassoOutcome {
 }
 
 /**
- * 묶음 이동 중 표시 — 소유 페이지와 옮긴 완성 element(그리기용). 커밋 전이라 문서에는 아직 없다.
+ * 묶음 이동 중 표시 — 잡은 element 와 누적 변위. 커밋 전이라 문서에는 아직 없다.
  *
+ * 끄는 동안 옮긴 사본 목록을 만들지 않는다 — [grabbed] 는 이동 내내 같은 목록 인스턴스이고, 바뀌는 것은 [offsetEmu] · [ownerPageId]
+ * 뿐이다. 표시 층은 잡은 element 를 원천 페이지 자리에 한 번 그려 두고 변위만큼 레이어를 옮긴다.
+ *
+ * @property sourcePageId 잡은 element 의 페이지 ([grabbed] 좌표의 기준).
  * @property ownerPageId 지금 소유 페이지 (포인터 기준 전환 뒤면 새 페이지).
- * @property elements 옮긴 element — [ownerPageId] page-local.
+ * @property grabbed 잡은 시점의 element — [sourcePageId] page-local.
+ * @property offsetEmu [grabbed] 를 [ownerPageId] page-local 로 옮기는 총 변위 (EMU — 페이지 전환의 원점 차 포함).
  */
-data class BundleMovePreview(val ownerPageId: PageId, val elements: List<PageElement>)
+data class BundleMovePreview(
+    val sourcePageId: PageId,
+    val ownerPageId: PageId,
+    val grabbed: List<PageElement>,
+    val offsetEmu: PointEMU
+) {
+    /** 옮긴 element — [ownerPageId] page-local. 그리기에는 쓰지 않는다(판정 · 테스트용). */
+    fun movedElements(): List<PageElement> = grabbed.map { it.translatedBy(offsetEmu.x, offsetEmu.y) }
+}
 
 /**
  * 진행 중 올가미 경로 — 미리보기 층이 점선으로 그린다.
@@ -75,7 +88,7 @@ data class LassoPathState(val ownerPageId: PageId, val points: List<PointEMU>)
  *
  * # 이동
  *
- * 조작 중에는 문서를 바꾸지 않고 [movePreview] 만 낸다. 변위는 [ElementPagePlacement.bundleMoveDelta] 가 정한다 — 페이지 변에
+ * 조작 중에는 문서를 바꾸지 않고 [movePreview](잡은 element 와 누적 변위 — 끄는 프레임마다 사본을 만들지 않는다)만 낸다. 변위는 [ElementPagePlacement.bundleMoveDelta] 가 정한다 — 페이지 변에
  * 닿은 축만 멈추고, grab 시점에 이미 밖에 걸친 묶음은 밖으로 더 나가지 않는다(잡는 순간 · 놓는 순간 튀지 않음). 포인터가 다른
  * 페이지로 넘어가면 [rebaseOwner] 가 그 페이지 기준으로 다시 잡고 허용 초과량을 0 으로 둔다(그 페이지 안으로 들어온다).
  * 놓으면([finishMove]) 같은 페이지는 [EditorCommand.ReplaceOverlays], 전환했으면 [EditorCommand.RelocateOverlays] 한 번 —
@@ -327,7 +340,7 @@ class LassoSelectionController(
         }
         val totalX = session.rebaseX + session.deltaX
         val totalY = session.rebaseY + session.deltaY
-        _movePreview.value = BundleMovePreview(session.ownerPageId, session.elements.map { it.translatedBy(totalX, totalY) })
+        _movePreview.value = BundleMovePreview(session.sourcePageId, session.ownerPageId, session.elements, PointEMU(totalX, totalY))
         _boundsEmu.value = session.grabVisible.offset(totalX, totalY)
     }
 
