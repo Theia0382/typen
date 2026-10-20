@@ -15,6 +15,8 @@ import java.io.File
  * 3. 편집 화면 열기 · 복구 읽기가 첫 레이아웃 전에 결과를 채우고(ADR-0287), 열기 뒤 엔진을 선적재한다.
  * 4. 연 뒤 단계(수식 채움 등)가 실패하면 열기 · 복구 읽기 모두 연 문서(본문 저장소)를 닫는다 — 실패 결과에는 연 문서가 실리지
  *    않아 다른 자리가 닫지 않는다.
+ * 5. 편집 ViewModel 의 `fragmentLayoutFill` 은 기본값이 항등이라, DI 가 넘기지 않으면 붙여넣기 준비가 결과 없는 수식을 채우지
+ *    않아 붙여 넣은 수식이 자리 표지로 남는다 — DI 블록이 조각 결과 채움을 넘긴다.
  */
 class FormulaWiringSourceGateTest {
 
@@ -48,7 +50,17 @@ class FormulaWiringSourceGateTest {
     }
 
     @Test
+    fun `DI 의 편집 ViewModel 블록이 붙여넣기 조각 결과 채움을 넘긴다`() {
+        val block = EDITOR_VIEW_MODEL_BLOCK.find(source(VIEW_MODEL_MODULE))?.groupValues?.get(1)
+        assertWithMessage("ViewModelModule 소스에서 EditorViewModel( 블록을 찾지 못했다").that(block).isNotNull()
+        assertWithMessage("편집 ViewModel 의 fragmentLayoutFill 결선 — 실제 블록=$block").that(block).containsMatch(FRAGMENT_FILL.pattern)
+    }
+
+    @Test
     fun `대조 - 판정식은 결선 형태를 잡고 퇴화 형태는 잡지 않는다`() {
+        assertThat(FRAGMENT_FILL.containsMatchIn("fragmentLayoutFill = run {\n val fill = { f -> FlowFragmentLayoutFill.fillInvalid(f, t, s) }")).isTrue()
+        assertThat(FRAGMENT_FILL.containsMatchIn("residencyBudgetBytes = 1L,\n)")).isFalse()
+        assertThat(FRAGMENT_FILL.containsMatchIn("fragmentLayoutFill = { it }")).isFalse()
         assertThat(TYPESETTER_LOOKUP.containsMatchIn("logger = get(),\n formulaTypesetter = get()")).isTrue()
         assertThat(TYPESETTER_LOOKUP.containsMatchIn("logger = get()\n")).isFalse()
         assertThat(TYPESETTER_LOOKUP.containsMatchIn("formulaTypesetter = UnavailableFormulaTypesetter")).isFalse()
@@ -65,6 +77,9 @@ class FormulaWiringSourceGateTest {
 
         /** DI 의 `EditorEngineImpl(` 생성부터 닫는 괄호 줄까지. */
         val EDITOR_ENGINE_BLOCK = Regex("""EditorEngineImpl\(([\s\S]{0,400}?)\n\s*\)""")
+        /** DI 의 `EditorViewModel(` 생성부터 `).also` 까지. */
+        val EDITOR_VIEW_MODEL_BLOCK = Regex("""EditorViewModel\(([\s\S]{0,1500}?)\n\s*\)\.also""")
+        val FRAGMENT_FILL = Regex("""fragmentLayoutFill\s*=[\s\S]{0,300}?FlowFragmentLayoutFill\.fillInvalid\(""")
         val TYPESETTER_LOOKUP = Regex("""formulaTypesetter\s*=\s*get\(\s*\)""")
         val TYPESETTER_REGISTRATION = Regex("""single<FormulaTypesetter>\s*\{\s*TypstFormulaTypesetter\(""")
         val OPEN_FILL = Regex("""OpenedDocument\(\s*formulaOpenFill\.fill\(\s*verified\.document\s*\)\s*,\s*verified\.bodies\s*\)""")

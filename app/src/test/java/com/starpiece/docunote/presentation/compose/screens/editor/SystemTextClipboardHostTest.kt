@@ -4,14 +4,19 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.net.Uri
+import android.os.PersistableBundle
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
+import com.starpiece.docunote.data.serializer.clipboard.JsonFlowFragmentCodec
+import com.starpiece.docunote.domain.document.model.FormulaPiece
+import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.fragment.FlowFragment
 import com.starpiece.docunote.domain.editor.fragment.FragmentParagraph
 import com.starpiece.docunote.domain.editor.fragment.FragmentPiece
+import com.starpiece.docunote.domain.formula.FormulaDisplay
 import com.starpiece.docunote.presentation.view.MainActivity
 import io.mockk.every
 import io.mockk.mockk
@@ -25,9 +30,9 @@ import org.robolectric.shadows.ShadowToast
 
 /**
  * [SystemTextClipboardHost] — Cut/Copy/Paste/Delete(Cut/Delete 는 [EditorCommand.DeleteSelection] dispatch, Cut/Copy 는
- * [SystemTextClipboardHost.clipboardWriter] seam 경유 원자적 쓰기, Paste 는 `normalizeClipboardLineBreaks` 정규화)·붙여넣기
- * 활성 술어(`canPaste` — `text/plain` ∨ `text/html`) 단위 검증, 그리고 [MainActivity] 가 합성 루트에 provide 하는 host
- * 가 이 구현인지.
+ * [SystemTextClipboardHost.clipboardWriter] seam 경유 원자적 쓰기 — 수식이 있으면 설명 extras 에 앱 전용 표현, Paste 는
+ * `normalizeClipboardLineBreaks` 정규화 뒤 표현이 맞으면 조각 붙여넣기)·붙여넣기 활성 술어(`canPaste` — `text/plain` ∨
+ * `text/html`) 단위 검증, 그리고 [MainActivity] 가 합성 루트에 provide 하는 host 가 이 구현인지.
  *
  * host 는 애플리케이션 문맥으로 만든다 — 클립보드 서비스 조회와 확인 Toast 만 문맥을 쓰고, 동작은 그 서비스와 인자로
  * 받는 [EditorViewModel] mock 만으로 완결된다.
@@ -35,8 +40,23 @@ import org.robolectric.shadows.ShadowToast
 @RunWith(RobolectricTestRunner::class)
 class SystemTextClipboardHostTest : BaseTest() {
 
+    /** 실제 코덱 — fake 코덱이면 해독 경로(판 · 불변식 · 형상 검사)를 우회한다. */
+    private val codec = JsonFlowFragmentCodec()
+    private val big = TextFormat(fontSize = 40)
+    private val alpha = FormulaPiece("x^2", FormulaDisplay.INLINE, null)
+
+    /** `가α나` — 인라인 수식이 섞인 한 줄 조각. 평문은 `가$x^2$나`. */
+    private val formulaFragment = FlowFragment(
+        listOf(FragmentParagraph.Inline(listOf(FragmentPiece.Text("가"), FragmentPiece.Formula(alpha, big), FragmentPiece.Text("나"))))
+    )
+
+    /** 평문 [text] 항목 하나 + 설명 extras 에 [extra] 를 실은 클립. */
+    private fun clipWithExtra(text: String, extra: String): ClipData = ClipData.newPlainText("Docunote", text).apply {
+        description.extras = PersistableBundle().apply { putString(SystemTextClipboardHost.FRAGMENT_EXTRA_KEY, extra) }
+    }
+
     private fun newHost(): SystemTextClipboardHost =
-        SystemTextClipboardHost(ApplicationProvider.getApplicationContext<Context>())
+        SystemTextClipboardHost(ApplicationProvider.getApplicationContext<Context>(), codec)
 
     private fun clipboardManager(): ClipboardManager =
         ApplicationProvider.getApplicationContext<Context>().getSystemService(ClipboardManager::class.java)
@@ -114,7 +134,7 @@ class SystemTextClipboardHostTest : BaseTest() {
         val host = newHost()
         val editorViewModel = mockk<EditorViewModel>()
         every { editorViewModel.selectedFragment() } returns textFragment("선택된 텍스트")
-        host.clipboardWriter = SystemTextClipboardHost.PlainTextClipboardWriter { false }
+        host.clipboardWriter = SystemTextClipboardHost.ClipboardWriter { _, _ -> false }
 
         host.copy(editorViewModel)
 
@@ -177,7 +197,7 @@ class SystemTextClipboardHostTest : BaseTest() {
         // 실제 클립보드 쓰기 시점과 dispatch 시점을 하나의 리터럴 순서열에 기록한다 — write 를
         // dispatch 뒤로 옮긴 변형은 이 순서열의 순서가 뒤바뀌어 실패한다(editor Spec §24.4 원자성).
         val order = mutableListOf<String>()
-        host.clipboardWriter = SystemTextClipboardHost.PlainTextClipboardWriter { text ->
+        host.clipboardWriter = SystemTextClipboardHost.ClipboardWriter { text, _ ->
             order += "write:$text"
             clipboardManager().setPrimaryClip(ClipData.newPlainText("Docunote", text))
             true
@@ -224,7 +244,7 @@ class SystemTextClipboardHostTest : BaseTest() {
         val host = newHost()
         val editorViewModel = mockk<EditorViewModel>(relaxed = true)
         every { editorViewModel.selectedFragment() } returns textFragment("선택된 텍스트")
-        host.clipboardWriter = SystemTextClipboardHost.PlainTextClipboardWriter { false }
+        host.clipboardWriter = SystemTextClipboardHost.ClipboardWriter { _, _ -> false }
 
         host.cut(editorViewModel)
 
@@ -283,6 +303,126 @@ class SystemTextClipboardHostTest : BaseTest() {
 
         verify(exactly = 1) { editorViewModel.dispatch(EditorCommand.InsertText("선택된 텍스트")) }
         assertThat(ShadowToast.shownToastCount()).isEqualTo(0)
+    }
+
+    // ── 수식 조각 클립 ──────────────────────────────────────────────────────────────────────────
+
+    @Test
+    fun `수식이 든 선택의 복사는 평문 항목 하나와 설명 extras 표현을 쓴다`() {
+        val host = newHost()
+        val editorViewModel = mockk<EditorViewModel>()
+        every { editorViewModel.selectedFragment() } returns formulaFragment
+
+        host.copy(editorViewModel)
+
+        val clip = clipboardManager().primaryClip!!
+        assertThat(clip.itemCount).isEqualTo(1)
+        assertThat(clip.getItemAt(0).text.toString()).isEqualTo("가\$x^2\$나")
+        val extra = clip.description.extras?.getString(SystemTextClipboardHost.FRAGMENT_EXTRA_KEY)
+        assertThat(codec.decode(extra!!)).isEqualTo(formulaFragment)
+    }
+
+    @Test
+    fun `수식이 없는 선택의 복사는 extras 를 싣지 않는다`() {
+        val host = newHost()
+        val editorViewModel = mockk<EditorViewModel>()
+        every { editorViewModel.selectedFragment() } returns textFragment("가나")
+
+        host.copy(editorViewModel)
+
+        val clip = clipboardManager().primaryClip!!
+        assertThat(clip.getItemAt(0).text.toString()).isEqualTo("가나")
+        assertThat(clip.description.extras?.getString(SystemTextClipboardHost.FRAGMENT_EXTRA_KEY)).isNull()
+    }
+
+    @Test
+    fun `표현을 실은 쓰기가 실패하면 평문만으로 다시 써 잘라내기가 이어진다`() {
+        val host = newHost()
+        val editorViewModel = mockk<EditorViewModel>(relaxed = true)
+        every { editorViewModel.selectedFragment() } returns formulaFragment
+        val writes = mutableListOf<Boolean>()
+        host.clipboardWriter = SystemTextClipboardHost.ClipboardWriter { text, extra ->
+            writes += extra != null
+            if (extra != null) return@ClipboardWriter false
+            clipboardManager().setPrimaryClip(ClipData.newPlainText("Docunote", text))
+            true
+        }
+
+        host.cut(editorViewModel)
+
+        assertThat(writes).containsExactly(true, false).inOrder()
+        assertThat(clipboardManager().primaryClip!!.getItemAt(0).text.toString()).isEqualTo("가\$x^2\$나")
+        verify(exactly = 1) { editorViewModel.dispatch(EditorCommand.DeleteSelection) }
+    }
+
+    @Test
+    fun `대조 - 두 쓰기가 모두 실패하면 잘라내기는 삭제하지 않는다`() {
+        val host = newHost()
+        val editorViewModel = mockk<EditorViewModel>(relaxed = true)
+        every { editorViewModel.selectedFragment() } returns formulaFragment
+        host.clipboardWriter = SystemTextClipboardHost.ClipboardWriter { _, _ -> false }
+
+        host.cut(editorViewModel)
+
+        verify(exactly = 0) { editorViewModel.dispatch(any()) }
+    }
+
+    @Test
+    fun `표현이 맞는 클립의 붙여넣기는 조각 붙여넣기로 간다`() {
+        val host = newHost()
+        clipboardManager().setPrimaryClip(clipWithExtra("가\$x^2\$나", codec.encode(formulaFragment)))
+        val editorViewModel = mockk<EditorViewModel>(relaxed = true)
+
+        host.paste(editorViewModel)
+
+        verify(exactly = 1) { editorViewModel.pasteFragment(formulaFragment) }
+        verify(exactly = 0) { editorViewModel.dispatch(any()) }
+    }
+
+    @Test
+    fun `다른 앱의 달러 텍스트는 수식으로 바꾸지 않고 그대로 넣는다`() {
+        val host = newHost()
+        clipboardManager().setPrimaryClip(ClipData.newPlainText("other", "\$5 \$10"))
+        val editorViewModel = mockk<EditorViewModel>(relaxed = true)
+
+        host.paste(editorViewModel)
+
+        verify(exactly = 1) { editorViewModel.dispatch(EditorCommand.InsertText("\$5 \$10")) }
+        verify(exactly = 0) { editorViewModel.pasteFragment(any()) }
+    }
+
+    @Test
+    fun `표현의 평문이 항목 평문과 다르면 평문으로 넣는다`() {
+        val host = newHost()
+        clipboardManager().setPrimaryClip(clipWithExtra("y", codec.encode(formulaFragment)))
+        val editorViewModel = mockk<EditorViewModel>(relaxed = true)
+
+        host.paste(editorViewModel)
+
+        verify(exactly = 1) { editorViewModel.dispatch(EditorCommand.InsertText("y")) }
+        verify(exactly = 0) { editorViewModel.pasteFragment(any()) }
+    }
+
+    @Test
+    fun `해독할 수 없는 표현이나 수식 없는 조각은 평문으로 넣는다`() {
+        val host = newHost()
+        val editorViewModel = mockk<EditorViewModel>(relaxed = true)
+
+        clipboardManager().setPrimaryClip(clipWithExtra("가나", "not json"))
+        host.paste(editorViewModel)
+        clipboardManager().setPrimaryClip(clipWithExtra("가나", codec.encode(textFragment("가나"))))
+        host.paste(editorViewModel)
+
+        verify(exactly = 2) { editorViewModel.dispatch(EditorCommand.InsertText("가나")) }
+        verify(exactly = 0) { editorViewModel.pasteFragment(any()) }
+    }
+
+    @Test
+    fun `수식 조각 클립도 붙여넣기 항목이 활성이다`() {
+        val host = newHost()
+        clipboardManager().setPrimaryClip(clipWithExtra("가\$x^2\$나", codec.encode(formulaFragment)))
+
+        assertThat(host.canPaste()).isTrue()
     }
 
     @Test

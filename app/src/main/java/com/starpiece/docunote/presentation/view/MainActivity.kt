@@ -26,6 +26,7 @@ import com.starpiece.docunote.presentation.compose.screens.editor.TextClipboardH
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
 import com.starpiece.docunote.presentation.logging.AndroidLogger
 import com.starpiece.docunote.presentation.saf.SafDocumentTransfers
+import org.koin.android.ext.android.get
 import org.koin.android.ext.android.inject
 
 /**
@@ -67,7 +68,7 @@ class MainActivity : ComponentActivity() {
     /**
      * 합성 루트에서 provide 하는 텍스트 클립보드 host — 구현 본체는 [SystemTextClipboardHost] 다.
      */
-    internal val textClipboardHost: TextClipboardHost = SystemTextClipboardHost(this)
+    internal val textClipboardHost: TextClipboardHost = SystemTextClipboardHost(this, fragmentCodec = get())
 
     // testTagsAsResourceId (Compose UI 1.7.3 실험 API) — Compose 루트 semantics 한 곳
     @OptIn(ExperimentalComposeUiApi::class)

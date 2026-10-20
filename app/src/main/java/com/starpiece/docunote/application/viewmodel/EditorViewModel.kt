@@ -62,7 +62,14 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /**
  * LAYOUT 탭 표시·재-seed 판정용 파생값 — 사이드바 하이라이트 페이지의 소유 PermanentPage 의
@@ -214,6 +221,9 @@ data class DeletePageTarget(
  *   설정 적용 guard([applyPageSettingsToCurrentPage]), 페이지 구조·문단 수 전이
  *   ([logPageCountChangeIfAny]), IME 경로 no-op 진단([logImeRelevantOutcomeIfAny])을 채록한다.
  *   기본값 [NoOpLogger] — 관측성과 무관한 단위 테스트는 주입을 생략할 수 있다.
+ * @param fragmentLayoutFill 붙여넣기 준비가 조각 안 수식의 결과가 없거나 무효인 것을 채우는 함수(조판 포트 호출 —
+ *   [pasteDispatcher] 위에서 부른다). 기본값(항등)은 수식 없는 단위 테스트용이고, 편집 화면 DI 는 조판 포트로 채우는 함수를 넘긴다.
+ * @param pasteDispatcher 붙여넣기 준비(결과 채움)를 돌리는 작업 디스패처(ADR-0295). 테스트가 시험 디스패처로 바꾼다.
  *
  * @see EditorEngine
  * @see EditorCommand
@@ -228,6 +238,8 @@ class EditorViewModel(
  autoSaveDeps: AutoSaveDeps? = null,
  private val logger: Logger = NoOpLogger,
  residencyBudgetBytes: Long = Long.MAX_VALUE,
+ private val fragmentLayoutFill: (FlowFragment) -> FlowFragment = { it },
+ private val pasteDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
 
  companion object {
@@ -984,10 +996,18 @@ class EditorViewModel(
  /**
  * [dispatch] 의 Phase 1 ~ 5 본문 — 지금 스레드(메인)에서 명령을 실행 · 반영하고 결과를 돌려준다.
  *
- * [dispatch] 는 이것을 `viewModelScope` 안에서 부르고, [dispatchFormulaEdit] 는 결과 커서로 수식 자리를 추적하려고 직접
- * 부른다. 중단 함수가 없어 한 번에 끝난다.
+ * [dispatch] 는 이것을 `viewModelScope` 안에서 부르고, [dispatchFormulaEdit] 는 결과 커서로 수식 자리를 추적하려고, [applyPreparedPaste]
+ * 는 붙여넣기 진입 시점의 커서 · 선택 위에서 실행하려고 직접 부른다. 중단 함수가 없어 한 번에 끝난다.
+ *
+ * @param cursor 명령을 실행할 커서 — 기본값은 지금 커서
+ * @param selection 명령을 실행할 선택 — 기본값은 지금 선택
  */
- private fun executeAndApply(command: EditorCommand, viewportHold: ViewportHoldAnchor?): EditorResult {
+ private fun executeAndApply(
+ command: EditorCommand,
+ viewportHold: ViewportHoldAnchor?,
+ cursor: Cursor = _cursor.value,
+ selection: Selection = _selection.value,
+ ): EditorResult {
  _viewportHoldRequest.value = null
 
  // Phase 1: pending format 해제 판정 (command 별 정책).
@@ -1000,7 +1020,7 @@ class EditorViewModel(
  // 쌍 결합. granularity 는 여기서 게이트하지 않는다 — Line 이외 granularity 에도 주입되지만
  // EditorEngine 이 그 값을 사용하지 않으므로 무해하다.
  val validGoalX: Long? = verticalGoal
- ?.takeIf { it.document === _document.value && it.cursor == _cursor.value }
+ ?.takeIf { it.document === _document.value && it.cursor == cursor }
  ?.goalXInContent
  val effectiveCommand = validGoalX?.let { injectGoalX(pendingFormatApplied, it) } ?: pendingFormatApplied
 
@@ -1008,8 +1028,8 @@ class EditorViewModel(
  val result: EditorResult = trace(TraceSectionNames.DISPATCH) {
  editorEngine.execute(
  document = _document.value,
- cursor = _cursor.value,
- selection = _selection.value,
+ cursor = cursor,
+ selection = selection,
  command = effectiveCommand
  )
  }
@@ -1018,7 +1038,7 @@ class EditorViewModel(
  if (
  command is EditorCommand.ApplyTextFormat &&
  result.outcome is ExecutionOutcome.NoOp &&
- _selection.value.isCollapsed
+ selection.isCollapsed
  ) {
  _pendingFormat.value = mergePendingFormat(_pendingFormat.value, command.patch)
  } else if (shouldClearPending) {
@@ -1034,6 +1054,60 @@ class EditorViewModel(
  _viewportHoldRequest.value = ViewportHoldRequest(++holdSequence, viewportHold)
  }
  return result
+ }
+
+ // ========================================
+ // 붙여넣기 진입점 — 흐름 조각 (ADR-0295)
+ // ========================================
+
+ /** 준비가 끝난 붙여넣기 — [preparedPastes] 로 나간다. 진입 순서를 지키려고 준비를 하나씩 돌린다. */
+ private val preparedPasteChannel = Channel<PreparedPaste>(Channel.UNLIMITED)
+ private val pasteMutex = Mutex()
+
+ /**
+ * 준비가 끝난 붙여넣기 — 편집 화면이 수집해 [applyPreparedPaste] 로 적용한다(조합 확정 → 적용 → IME 버퍼 초기화로 감싸서).
+ *
+ * [pasteFragment] 를 부른 순서대로 나온다. ViewModel 이 정리되면 진행 중인 준비는 `viewModelScope` 와 함께 취소되고, 아직
+ * 적용하지 않은 것은 편집 화면과 함께 버려진다.
+ */
+ val preparedPastes: ReceiveChannel<PreparedPaste> get() = preparedPasteChannel
+
+ /**
+ * 흐름 조각 붙여넣기의 준비 — 진입 시점을 기록하고, 조각 안 수식의 결과 채움을 작업 디스패처에서 돌린 뒤 [preparedPastes] 로
+ * 내보낸다(editor Spec §24.4 · ADR-0295).
+ *
+ * 진입 기록은 지금 문서 판([documentVersion]) · 커서 · 선택, 그리고 대기 서식이 있으면 그것을 지금 선택 기준으로 소비한 텍스트
+ * 서식이다 — 대기 서식은 여기서 비운다(붙여넣기가 소비하는 동작이고, 준비 중 메뉴 경로의 선택 접기가 대기 서식을 지우기 전에
+ * 잡는다). 결과 채움([fragmentLayoutFill])은 유효 판정의 폰트 digest 읽기까지 메인 밖에서 한다. 이 호출은 문서를 바꾸지 않는다.
+ */
+ fun pasteFragment(fragment: FlowFragment) {
+ val entryVersion = _documentVersion.value
+ val entryCursor = _cursor.value
+ val entrySelection = _selection.value
+ val overrideFormat = _pendingFormat.value?.let { consumePendingFormat(entrySelection) }
+ viewModelScope.launch {
+ pasteMutex.withLock {
+ val filled = withContext(pasteDispatcher) { fragmentLayoutFill(fragment) }
+ preparedPasteChannel.send(PreparedPaste(filled, overrideFormat, entryVersion, entryCursor, entrySelection))
+ }
+ }
+ }
+
+ /**
+ * 준비가 끝난 붙여넣기를 적용한다 — [EditorCommand.InsertFragment] 를 [dispatch] 와 같은 실행 · 반영 경로로 지금 스레드(메인)에서
+ * 실행한다.
+ *
+ * 문서 판이 진입 때와 같으면 진입 시점의 커서 · 선택 위에서 실행한다 — 커서 · 선택만 바꾸는 명령(메뉴 경로의 직후 선택 접기 ·
+ * 탭)은 문서 판을 올리지 않으므로 진입 때 고른 범위가 그대로 대체된다. 문서가 바뀌었으면 진입 시점 자리가 더는 같은 자리가 아닐
+ * 수 있어 지금 커서 · 선택 위에서 실행한다.
+ */
+ fun applyPreparedPaste(prepared: PreparedPaste) {
+ val command = EditorCommand.InsertFragment(prepared.fragment, prepared.overrideFormat)
+ if (_documentVersion.value == prepared.entryVersion) {
+ executeAndApply(command, viewportHold = null, cursor = prepared.entryCursor, selection = prepared.entrySelection)
+ } else {
+ executeAndApply(command, viewportHold = null)
+ }
  }
 
  // ========================================
