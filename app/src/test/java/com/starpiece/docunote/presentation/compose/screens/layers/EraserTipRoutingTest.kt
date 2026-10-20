@@ -38,6 +38,7 @@ import io.mockk.clearMocks
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import io.mockk.verifyOrder
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Rule
 import org.junit.Test
@@ -278,6 +279,64 @@ class EraserTipRoutingTest : BaseTest() {
 
         verify(atLeast = 1) { hw.eraseStrokeElementsAt(any(), 1_270_000L, 2_540_000L, 254_000L) }
         verify(exactly = 0) { hw.startLiveStroke(any(), any()) }
+    }
+
+    @Test
+    fun `지우개 도구를 고른 스타일러스로 문질러 떼면 마지막 지움 뒤에 문지르기 끝을 한 번 알린다`() {
+        val hw = mockk<HandwritingViewModel>(relaxed = true)
+        host(
+            hw,
+            eraserTip = mutableStateOf(PenConfig(penType = PenType.ERASER, baseWidth = 10f)),
+            penConfig = PenConfig(penType = PenType.ERASER, baseWidth = 10f)
+        )
+
+        eraserStroke(tool = MotionEvent.TOOL_TYPE_STYLUS, buttonState = 0)
+
+        verify(exactly = 1) { hw.endErasing() }
+        // 마지막 지움 = 이동점 (100, 150) px = (1,270,000, 1,905,000) EMU.
+        verifyOrder {
+            hw.eraseStrokeElementsAt(any(), 1_270_000L, 1_905_000L, 254_000L)
+            hw.endErasing()
+        }
+    }
+
+    @Test
+    fun `지우개 끝으로 문질러 떼면 마지막 지움 뒤에 문지르기 끝을 한 번 알린다`() {
+        val hw = mockk<HandwritingViewModel>(relaxed = true)
+        host(hw, eraserTip = mutableStateOf(PenConfig(penType = PenType.ERASER, baseWidth = 10f)))
+
+        eraserStroke()
+
+        verify(exactly = 1) { hw.endErasing() }
+        verifyOrder {
+            hw.eraseStrokeElementsAt(any(), 1_270_000L, 1_905_000L, 254_000L)
+            hw.endErasing()
+        }
+    }
+
+    @Test
+    fun `측면 버튼을 누른 스타일러스로 문질러 떼면 마지막 지움 뒤에 문지르기 끝을 한 번 알린다`() {
+        val hw = mockk<HandwritingViewModel>(relaxed = true)
+        host(hw, eraserTip = mutableStateOf(PenConfig(penType = PenType.ERASER, baseWidth = 10f)))
+
+        eraserStroke(tool = MotionEvent.TOOL_TYPE_STYLUS, buttonState = MotionEvent.BUTTON_STYLUS_PRIMARY)
+
+        verify(exactly = 1) { hw.endErasing() }
+        verifyOrder {
+            hw.eraseStrokeElementsAt(any(), 1_270_000L, 1_905_000L, 254_000L)
+            hw.endErasing()
+        }
+    }
+
+    @Test
+    fun `대조 - 측면 버튼 없는 스타일러스 획은 문지르기 끝을 알리지 않는다`() {
+        val hw = mockk<HandwritingViewModel>(relaxed = true)
+        host(hw, eraserTip = mutableStateOf(PenConfig(penType = PenType.ERASER, baseWidth = 10f)))
+
+        eraserStroke(tool = MotionEvent.TOOL_TYPE_STYLUS, buttonState = 0)
+
+        verify(exactly = 1) { hw.endLiveStroke(any(), any(), any()) }
+        verify(exactly = 0) { hw.endErasing() }
     }
 
     // ========================================================================

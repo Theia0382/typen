@@ -362,6 +362,7 @@ class SystemPointerCancelRoutingTest : BaseTest() {
         // 취소 전 — 지우기가 진행 중이다(첫 이동이 slop 을 넘어 판정이 잉크로 나며 첫 down 점 재생 + 이동 두 번).
         verify(exactly = 3) { hw.eraseStrokeElementsAt(pageId, any(), any(), any()) }
         verify(exactly = 0) { hw.clearEraserCursor() }
+        verify(exactly = 0) { hw.endErasing() }
 
         touch { cancel() }
 
@@ -369,6 +370,8 @@ class SystemPointerCancelRoutingTest : BaseTest() {
         verify(exactly = 1) { hw.cancelLiveStroke() }
         // 이미 지운 획은 되살리지 않는다 — 취소 뒤 지우기 호출이 늘지도 않는다.
         verify(exactly = 3) { hw.eraseStrokeElementsAt(pageId, any(), any(), any()) }
+        // 취소로 끝나도 문지르기 끝을 한 번 알려 지운 세 번을 한 단위로 확정한다.
+        verify(exactly = 1) { hw.endErasing() }
     }
 
     @Test

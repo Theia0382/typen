@@ -148,6 +148,9 @@ class GestureCoroutineCancelCleanupTest : BaseTest() {
         // 손을 떼기 전 — 내림은 입력 코루틴 취소에서만 올 수 있다.
         verify(atLeast = 1) { hw.clearEraserCursor() }
         verify(exactly = 0) { hw.startLiveStroke(any(), any()) }
+        // 입력 코루틴 취소로 끝나도 문지르기 끝을 한 번 알려 그때까지 지운 획을 한 단위로 확정한다.
+        verify(atLeast = 1) { hw.eraseStrokeElementsAt(any(), any(), any(), any()) }
+        verify(exactly = 1) { hw.endErasing() }
         touch { up() }
     }
 

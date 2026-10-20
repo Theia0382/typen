@@ -297,6 +297,11 @@ class EditorEngineImpl(
     override val isUndoGroupActive: Boolean get() = undoStack.isGroupActive
 
     /**
+     * [UndoStack.activeGroupOwner] 로 위임 — 열린 group 의 소유자.
+     */
+    override val activeUndoGroupOwner: UndoGroupOwner? get() = undoStack.activeGroupOwner
+
+    /**
      * [UndoStack.canUndo] 로 위임 — Undo 스택 비어 있지 않으면 true.
      */
     override val canUndo: Boolean get() = undoStack.canUndo

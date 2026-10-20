@@ -1999,7 +1999,10 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
  * 4. **시스템 터치 취소 프레임**([isSystemPointerCancel]) — [HandwritingViewModel.cancelLiveStroke] 후
  *    gesture 종료. 커서는 ERASER 분기를 감싼 `finally` 의 [HandwritingViewModel.clearEraserCursor] 가
  *    내린다. 쌓아 둔 지우기는 버리고, 이미 지운 획(스타일러스 · 지우개 입력의 즉시 지우기, 손가락 지우개는 판정이 잉크로 난
- *    뒤의 지우기)은 프레임마다 확정된 별개 명령이라 되살리지 않는다.
+ *    뒤의 지우기)은 되살리지 않는다 — 아래 "문지르기 끝 확정" 으로 이 문지르기의 한 단위로 남는다.
+ * 5. **문지르기 끝 확정** — ERASER 분기를 감싼 `finally` 가 커서 정리 뒤 [HandwritingViewModel.endErasing] 을 부른다. 손 뗌 ·
+ *    시스템 터치 취소 · 두 번째 손가락 양보 · 손가락 펜 tap · long-press · 입력 코루틴 취소 모두 이 `finally` 를 지나므로, 어느
+ *    경로로 끝나든 이 문지르기에서 지운 획 전체가 Undo 1 단위로 확정된다(ADR-0297). 지운 획이 없으면 아무 일도 없다.
  *
  * **반경 산출**: [EraserSize.radiusEmu]`(penConfig.baseWidth, 필압?)` — 지우개 크기 값(pt)에서 반경을 내는
  * 산식은 [EraserSize] 하나다. 필압 반영([PenConfig.eraserPressureEnabled])이 꺼져 있으면 필압을 넘기지 않아
@@ -2128,6 +2131,9 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
         //   always-on placement 라 그 상태가 그대로 계속 그려지므로(커서 원 잔상), 정상 종료·취소
         //   무관하게 finally 로 커서를 내린다. clearEraserCursor 는 StateFlow 대입뿐이라 취소된
         //   coroutine 안에서도 안전하며, 정상 경로의 중복 호출도 무해하다(idempotent).
+        //   같은 finally 가 문지르기 끝을 알린다(endErasing — ADR-0297) — 손 뗌 · 시스템 취소 · 양보 · tap · long-press ·
+        //   코루틴 취소 어느 끝이든 이 문지르기에서 지운 획을 Undo 1 단위로 확정한다(되살리지 않는다). 동기 엔진 호출이라 취소된
+        //   coroutine 안에서도 안전하다.
         return try {
             runEraserPath(
                 firstDown = firstDown,
@@ -2145,6 +2151,7 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
             )
         } finally {
             handwritingViewModel.clearEraserCursor()
+            handwritingViewModel.endErasing()
         }
     }
 
@@ -2343,8 +2350,8 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
  *      [HandwritingViewModel.clearEraserCursor])을 실행하고 같은 gesture 를 viewport 조작으로 잇는다.
  *    - **시스템 터치 취소**([isSystemPointerCancel] — 손 뗌 판정보다 먼저 본다) →
  *      쌓아 둔 지우기를 버리고 [HandwritingViewModel.cancelLiveStroke] + gesture 종료. 커서는 호출부([runStrokePath]
- *      ERASER 분기)의 `finally` 가 내리고, 이미 지운 획(손가락 지우개는 판정이 잉크로 난 뒤의 지우기)은 프레임마다 확정된
- *      별개 명령이라 되살리지 않는다.
+ *      ERASER 분기)의 `finally` 가 내리고, 이미 지운 획(손가락 지우개는 판정이 잉크로 난 뒤의 지우기)은 되살리지 않는다 — 같은
+ *      `finally` 의 끝 확정([HandwritingViewModel.endErasing])으로 이 문지르기의 한 단위로 남는다.
  *    - **손가락 펜 판정** — 잉크면 쌓아 둔 지우기를 입력 순서대로 재생(이 프레임의 hit 와 무관)하고 이후 즉시 지운다. tap ·
  *      long-press 면 버리고 커서를 거둔 뒤 [DrawPathEnd.Tap](손 뗌 프레임, 소비하지 않음) · [DrawPathEnd.LongPress].
  *    - **drag, hit.pageId == targetPageId** → 매 frame `radiusFor(change.pressure)` 를 한 번 계산해 같은 입력 프레임의
@@ -2514,7 +2521,8 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
 
         // 시스템 터치 취소 → 쌓아 둔 지우기를 버리고(진행 조작 비확정) 라이브 상태를 정리한 뒤 gesture 종료. 재생보다 먼저
         //   본다 — 취소 프레임이 판정을 잉크로 낼 만큼 움직였어도 버린다. 지우개 커서는 이 경로를 감싼 호출부의 finally 가
-        //   내린다. 이미 지운 획(손가락 지우개는 판정이 잉크로 난 뒤의 지우기)은 프레임마다 확정된 별개 명령이라 되살리지 않는다.
+        //   내린다. 이미 지운 획(손가락 지우개는 판정이 잉크로 난 뒤의 지우기)은 되살리지 않고, 같은 finally 의 끝 확정으로 이
+        //   문지르기의 한 단위로 남는다.
         if (event.isSystemPointerCancel()) {
             discardDeferred("system cancel")
             handwritingViewModel.cancelLiveStroke()

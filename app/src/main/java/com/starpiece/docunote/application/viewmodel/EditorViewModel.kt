@@ -1154,6 +1154,31 @@ class EditorViewModel(
  sampleUndoAvailability()
  }
 
+ // ========================================
+ // 지우개 문지르기 Undo group (ADR-0297)
+ // ========================================
+
+ /**
+ * 지우개 문지르기의 Undo group 을 연다 — 이미 지우개 group 이 열려 있으면 아무것도 하지 않는다.
+ *
+ * 한 문지르기에서 실제로 지우는 첫 순간 직전에 부른다. 다른 소유자의 group(IME 조합)이 열려 있으면 그것을 먼저
+ * 확정한다(group 은 하나뿐). 문지르는 도중 Undo · Redo 가 지우개 group 을 확정했으면 다음 지움에서 새로 연다.
+ */
+ fun beginEraseGroup() {
+ if (editorEngine.activeUndoGroupOwner == UndoGroupOwner.ERASER) return
+ editorEngine.beginUndoGroup(UndoGroupOwner.ERASER)
+ sampleUndoAvailability()
+ }
+
+ /**
+ * 지우개 문지르기의 Undo group 을 확정한다 — 지운 획이 있었으면 되돌리기 항목 하나. 지우개 group 이 열려 있지 않으면
+ * (지운 획이 없는 문지르기) 아무것도 하지 않는다.
+ */
+ fun commitEraseGroup() {
+ editorEngine.commitUndoGroup(UndoGroupOwner.ERASER)
+ sampleUndoAvailability()
+ }
+
  /**
  * 새 수식의 서식 — 넣는 자리 base([SelectionFormat.insertionBase])에 대기 서식 patch 를 얹은 값. 대기 서식을 소비하지 않는다
  * (대기 서식 해제는 [EditorCommand.InsertFormula] dispatch 가 한다).

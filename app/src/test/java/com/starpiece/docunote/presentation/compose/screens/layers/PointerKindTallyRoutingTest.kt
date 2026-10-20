@@ -37,6 +37,7 @@ import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import io.mockk.verifyOrder
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Rule
 import org.junit.Test
@@ -158,6 +159,33 @@ class PointerKindTallyRoutingTest : BaseTest() {
         // 손가락 합류 뒤 지우개 끝 점 (100, 200) px = (1,270,000, 2,540,000) EMU 에서 지운다.
         verify(atLeast = 1) { hw.eraseStrokeElementsAt(any(), 1_270_000L, 2_540_000L, any()) }
         assertWithMessage("지우개 끝이 눌린 동안 손가락 둘이 viewport 를 움직였다").that(transforms).isEmpty()
+    }
+
+    @Test
+    fun `지우개 끝으로 지우다 손가락 둘을 댄 채 펜을 먼저 떼도 문지르기 끝을 한 번 알린다`() {
+        val hw = mockk<HandwritingViewModel>(relaxed = true)
+        host(hw, fingerAsPen = false)
+
+        val eraser = Pointer(id = 0, tool = MotionEvent.TOOL_TYPE_ERASER)
+        val f1 = Pointer(id = 1, tool = MotionEvent.TOOL_TYPE_FINGER)
+        val f2 = Pointer(id = 2, tool = MotionEvent.TOOL_TYPE_FINGER)
+        down(eraser at (100f to 100f))
+        move(listOf(eraser at (100f to 120f)))
+        pointerDown(listOf(eraser at (100f to 120f), f1 at (250f to 300f)), actionIndex = 1)
+        pointerDown(listOf(eraser at (100f to 120f), f1 at (250f to 300f), f2 at (350f to 300f)), actionIndex = 2)
+        // 펜을 먼저 뗀다 — 손가락 둘은 남는다.
+        pointerUp(listOf(eraser at (100f to 120f), f1 at (250f to 300f), f2 at (350f to 300f)), actionIndex = 0)
+        move(listOf(f1 at (200f to 300f), f2 at (400f to 300f)))
+        pointerUp(listOf(f1 at (200f to 300f), f2 at (400f to 300f)), actionIndex = 1)
+        up(f1 at (200f to 300f))
+
+        // 지운 프레임이 있었고, 끝 경로와 무관하게 문지르기 끝은 마지막 지움 뒤에 한 번이다.
+        verify(atLeast = 1) { hw.eraseStrokeElementsAt(any(), any(), any(), any()) }
+        verify(exactly = 1) { hw.endErasing() }
+        verifyOrder {
+            hw.eraseStrokeElementsAt(any(), 1_270_000L, 1_524_000L, any())
+            hw.endErasing()
+        }
     }
 
     @Test

@@ -251,4 +251,7 @@ enum class UndoGroupOwner {
 
     /** 수식 편집 패널 — 패널을 연 동안의 반영 전체를 Undo 1 단위로 묶는다(ADR-0289). */
     FORMULA_PANEL,
+
+    /** 지우개 — 한 번의 문지르기(내림 ~ 끝)에서 지운 획 전체를 Undo 1 단위로 묶는다(ADR-0297). */
+    ERASER,
 }

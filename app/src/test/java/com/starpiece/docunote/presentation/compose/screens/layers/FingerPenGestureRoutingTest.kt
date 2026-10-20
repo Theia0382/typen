@@ -54,6 +54,7 @@ import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import io.mockk.verifyOrder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -379,6 +380,8 @@ class FingerPenGestureRoutingTest : BaseTest() {
         verify(exactly = 1) { fixture.editorViewModel.dispatch(match { it is EditorCommand.MoveCursor }) }
         verify(exactly = 0) { fixture.hw.eraseStrokeElementsAt(any(), any(), any(), any()) }
         verify(exactly = 1) { fixture.hw.withdrawEraserCursor() }
+        // tap 으로 끝나도 문지르기 끝은 한 번 알린다 — 지운 획이 없어 확정할 것이 없다.
+        verify(exactly = 1) { fixture.hw.endErasing() }
     }
 
     @Test
@@ -412,6 +415,12 @@ class FingerPenGestureRoutingTest : BaseTest() {
         verify(exactly = 1) { fixture.hw.eraseStrokeElementsAt(any(), 3_175_000L, 3_810_000L, any()) }
         verify(exactly = 1) { fixture.hw.eraseStrokeElementsAt(any(), any(), any(), any()) }
         verify(exactly = 0) { fixture.editorViewModel.dispatch(match { it is EditorCommand.MoveCursor }) }
+        // 손 뗌에서 재생한 지움 뒤에 문지르기 끝을 한 번 알린다 — 재생한 지움도 같은 한 단위다.
+        verify(exactly = 1) { fixture.hw.endErasing() }
+        verifyOrder {
+            fixture.hw.eraseStrokeElementsAt(any(), 3_175_000L, 3_810_000L, any())
+            fixture.hw.endErasing()
+        }
     }
 
     @Test
@@ -425,6 +434,8 @@ class FingerPenGestureRoutingTest : BaseTest() {
         verify(exactly = 1) { fixture.editorViewModel.dispatch(match { it is EditorCommand.SelectWordAt }) }
         verify(exactly = 0) { fixture.hw.eraseStrokeElementsAt(any(), any(), any(), any()) }
         verify(exactly = 1) { fixture.hw.withdrawEraserCursor() }
+        // long-press 로 끝난 지우개 경로도 문지르기 끝을 한 번 알린다(지운 획 없음).
+        verify(exactly = 1) { fixture.hw.endErasing() }
         composeTestRule.onNodeWithTag(tag).performTouchInput { up(0) }
         composeTestRule.waitForIdle()
     }
@@ -442,6 +453,7 @@ class FingerPenGestureRoutingTest : BaseTest() {
 
         verify(atLeast = 1) { fixture.hw.eraseStrokeElementsAt(any(), any(), any(), any()) }
         verify(exactly = 0) { fixture.editorViewModel.dispatch(match { it is EditorCommand.MoveCursor }) }
+        verify(exactly = 1) { fixture.hw.endErasing() }
     }
 
     // ========================================================================
