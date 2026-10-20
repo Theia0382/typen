@@ -3,6 +3,7 @@ package com.starpiece.docunote.presentation.compose.screens.editor
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.application.viewmodel.DeletePageTarget
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
+import com.starpiece.docunote.application.viewmodel.PreparedPaste
 import com.starpiece.docunote.application.viewmodel.ImageViewModel
 import com.starpiece.docunote.application.viewmodel.ShapeViewModel
 import com.starpiece.docunote.application.viewmodel.element.ContextMenuRequest
@@ -364,6 +365,21 @@ internal class EditorCommandHub(
         //   완주하므로 이 시점에는 이미 비-collapsed selection 이 서 있고, 조건 없이 collapse 를 부르면 그 선택이 즉시 접힌다.
         if (action != TextContextMenuAction.SelectAll) editorViewModel.collapseSelectionIfActive()
         if (action != TextContextMenuAction.Copy) imeCoordinator.resetBuffer()
+    }
+
+    /**
+     * 준비가 끝난 흐름 조각 붙여넣기의 적용 — 키 경로의 클립보드 동작과 같은 IME 규율로 감싼다(editor Spec §24.4 · ADR-0295).
+     *
+     * 적용 직전 조합을 확정하고(준비 중 사용자가 조합을 시작했어도 그 글자가 먼저 문서에 확정된다), 적용 뒤 IME 버퍼를 초기화해
+     * 재기준선이 붙여 넣은 문서를 보게 한다 — 이 초기화가 없으면 문서 밖 변경으로 기대 모델이 어긋나 다음 IME 제거 편집이
+     * 거부될 수 있다. 메뉴 · 키 경로의 직후 선택 접기 · 버퍼 초기화는 진입(`paste()`) 직후에 이미 돌았다 — 적용은 진입 시점
+     * 선택을 쓰므로 그 접힘이 범위 대체를 막지 않는다.
+     */
+    fun onPreparedPaste(prepared: PreparedPaste) {
+        imeCoordinator.finalizeComposingIfActive()
+        editorViewModel.applyPreparedPaste(prepared)
+        imeCoordinator.resetBuffer()
+        log("preparedPaste")
     }
 
     /** 텍스트 컨텍스트 메뉴 닫기 — 선택을 접는다. */

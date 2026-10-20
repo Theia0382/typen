@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.CropSquare
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.FlipToBack
 import androidx.compose.material.icons.filled.FlipToFront
+import androidx.compose.material.icons.filled.Functions
 import androidx.compose.material.icons.filled.HorizontalRule
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -73,7 +74,7 @@ import com.starpiece.docunote.presentation.input.InputMode
  * INSERT 탭 컨텐츠 (도형 도구)
  *
  * DrawTab의 UI 패턴(State Hoisting, Immutable Config, Material 3 컴포넌트)을 따라
- * 도형 타입 선택, 선 색상/두께/패턴, 채우기 설정을 제공합니다.
+ * 도형 타입 선택, 선 색상/두께/패턴, 채우기 설정을 제공합니다. 위쪽에는 페이지 · 이미지 · 수식 넣기 진입이 있습니다.
  *
  * ## UI 섹션:
  * - Section 1: 도형 타입 선택 (FlowRow + ShapeTypeButton, 3x2 그리드)
@@ -96,8 +97,8 @@ import com.starpiece.docunote.presentation.input.InputMode
  *
  * `selectedImageStyle != null` (Image 선택 중) 이면 Section 2~5 Shape 스타일 그룹이
  * Image 테두리 섹션(토글/색상/두께 Slider/패턴)으로 전환됩니다 — "패널은 현재 선택
- * 대상의 스타일을 보여준다" 단일 멘탈 모델. 새 페이지 삽입 / 페이지 삭제 / 이미지 삽입
- * 버튼 / Section 1 도형 타입 grid 는 스타일 편집과 직교한 액션·도구 진입이므로 잔존합니다.
+ * 대상의 스타일을 보여준다" 단일 멘탈 모델. 새 페이지 삽입 / 페이지 삭제 / 이미지 삽입 /
+ * 수식 넣기 버튼 / Section 1 도형 타입 grid 는 스타일 편집과 직교한 액션·도구 진입이므로 잔존합니다.
  * Image 선택 중 grid 탭 시 ShapeDrawing 진입 → element 선택 해제(ModeSelectionGuard)
  * → 패널 Shape 모드 자연 복귀 — 모드 전이 불변에 기대며 이 전환을 위한 별도 게이트 코드는 없습니다.
  * 모든 Image 테두리 컨트롤의 emit base 는 항상 selectedImageStyle (표시 = base
@@ -131,6 +132,8 @@ import com.starpiece.docunote.presentation.input.InputMode
  * @param onEnterCrop crop 편집 진입 콜백 (crop 토글 off→on)
  * @param onCommitCrop crop 편집 종료·커밋 콜백 (crop 토글 on→off)
  * @param onImageInsertRequested 이미지 삽입 요청 콜백 (SAF 갤러리 열기)
+ * @param onFormulaInsertRequested "수식 넣기" 요청 콜백 — 호출자가 수식 편집 패널을 연다(수식 하나만 고른 상태면 그 수식의
+ *   재편집 — ADR-0289)
  * @param onPageInsertRequested 새 페이지 삽입 요청 콜백 (사이드바 하이라이트 페이지의 소유
  *   PermanentPage chain 뒤에 삽입)
  * @param onPageDeleteRequested 페이지 삭제 요청 콜백 (사이드바 하이라이트 페이지 파괴적 삭제 — 참고: editor Spec §8.7.1) — [canDeleteCurrentPage]
@@ -170,6 +173,7 @@ fun InsertTab(
     onEnterCrop: () -> Unit = {},
     onCommitCrop: () -> Unit = {},
     onImageInsertRequested: () -> Unit = {},
+    onFormulaInsertRequested: () -> Unit = {},
     onPageInsertRequested: () -> Unit = {},
     onPageDeleteRequested: () -> Unit = {},
     canDeleteCurrentPage: Boolean = false,
@@ -246,6 +250,28 @@ fun InsertTab(
         }
 
         // ===== 구분선 =====
+        HorizontalDivider()
+
+        // ===== 수식 섹션 — 편집 위치에 수식 편집 패널을 연다 =====
+        Text(
+            text = "수식",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        OutlinedButton(
+            onClick = onFormulaInsertRequested,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Functions,
+                contentDescription = "수식 넣기",
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text("수식 넣기")
+        }
+
         HorizontalDivider()
 
         // ===== Section 1: 도형 타입 선택 (FlowRow 3x2 그리드) =====

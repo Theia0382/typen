@@ -2,7 +2,7 @@
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | Accepted |
+| 상태 | Accepted (Decision Outcome "단일 tap 은 지연 없이 지금 그대로다" 항 — 수식 box 안 손가락 tap 은 caret · 세션 · 사슬 대신 편집 패널, [ADR-0290](/Decisions/ADR-0290-수식box안손가락tap은caret을놓지않고그수식의편집패널을연다) 로 부분 대체 · 그 밖은 유효) |
 | 결정일 | 2026-09-18 |
 | 이슈 | DOCUNOTE-278 |
 | 관련 모듈 | Gesture, Text Editor, UI 조립 (Editor) |

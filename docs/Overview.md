@@ -36,7 +36,7 @@ Docunote 는 정형화된 텍스트 편집과 자유로운 손글씨를 하나�
 | 입력 | 스타일러스 펜 + 하드웨어 키보드 전제 |
 | 네트워크 | 없음 — 매니페스트에 권한 선언이 하나도 없다 |
 | 배포 | 단일 APK · 단일 프로세스 · 로컬 전용 (컨테이너·서버 구성 없음) |
-| 자산 | 앱 내장 폰트 6종(약 25MB, SIL OFL 1.1) |
+| 자산 | 앱 내장 폰트 6종(약 25MB, SIL OFL 1.1) · 수식 폰트 New Computer Modern Math Book 1종(약 1.4MB, GUST Font License) · 수식 엔진 네이티브 라이브러리(typst 0.15.1 을 담은 Rust 라이브러리, `arm64-v8a` 하나 · 약 20MB — 다른 ABI 의 기기에서는 수식 조판이 "엔진 없음" 으로 실패한다) |
 | 구성 변경 | 회전·화면 크기와 하드웨어 키보드 연결/해제(D-pad 클래스로 분류되는 키보드 커버가 함께 바꾸는 navigation 축 포함 — `configChanges="orientation\|screenSize\|keyboard\|keyboardHidden\|navigation"`)는 Activity 가 자체 처리해 재생성하지 않는다. 그 밖의 구성 변경(시스템 글꼴 크기·언어·야간 모드·density 등)은 재생성을 수용하며, 그때 보장되는 것은 ViewModel 보유 상태와 `rememberSaveable` 상태다 — 뷰포트 위치는 Library 가 영속한 뷰포트 앵커로 초기 배치에서 복원되고(배율은 진입 맞춤), 그 밖의 composition 상태(뷰포트 배율·IME 조합 버퍼 등)는 보장 밖 ([ADR-0055](/Decisions/ADR-0055-Activity구성변경처리정책과잔여재생성경로보장범위) · [ADR-0104](/Decisions/ADR-0104-Dpad클래스키보드navigation축자체처리와관측축선언경계적용) · [ADR-0155](/Decisions/ADR-0155-잔여재생성경로뷰포트위치의재열기영속경로복원)) |
 
 ---
@@ -94,12 +94,13 @@ flowchart LR
 |---|---|---|
 | 시각 일관성 | 시스템 폰트를 쓰지 않고 폰트를 앱에 내장한다 (OEM 별 폰트 차이 제거) | [ADR-0007](/Decisions/ADR-0007-앱내장폰트채택) |
 | 시각 일관성 | 손글씨를 플랫폼 잉크 API 가 아니라 결정론적 벡터 브러시로 생성한다 (같은 입력 → 같은 path) | [ADR-0005](/Decisions/ADR-0005-자체벡터브러시엔진채택) |
+| 시각 일관성 | 수식은 고정 판 typst 공식 엔진을 앱에 내장해 조판하고, 엔진과 무관한 조판 결과를 앱 렌더러가 그린다 — 같은 엔진 판 · 같은 폰트 바이트면 같은 결과다 | [ADR-0279](/Decisions/ADR-0279-수식은고정버전typst공식엔진을네이티브로내장해조판하고Frame을앱렌더러가그린다) |
 | 시각 일관성 | 화면 · PDF · 썸네일이 같은 렌더 파이프라인을 매체별 스택으로 재사용하고, 텍스트 측정은 정준 DPI 로 고정하며 매체 차이는 래스터 DPI 스칼라 하나로 국한한다 (§5.2) | [ADR-0123](/Decisions/ADR-0123-레이아웃측정정준DPI72f채택과측정래스터PaintPool역할분리) |
 | 데이터 무결성 | 문서 구조를 표현할 수 있는 자체 ZIP 컨테이너(`.dnote`)를 쓰고, 알 수 없는 키를 무시하는 Loose 호환으로 스키마를 진화시킨다 | [ADR-0004](/Decisions/ADR-0004-dnote자체포맷채택), [ADR-0003](/Decisions/ADR-0003-KotlinxSerialization채택) |
 | 데이터 무결성 | 쓰기는 임시 파일 → 최종 위치 이동의 원자적 절차 + 체크섬으로 부분 기록을 배제한다 | [ADR-0006](/Decisions/ADR-0006-SAF앱전용내부저장소) |
 | 좌표 재현성 | 전 모듈이 정수 EMU 하나만 쓰고, 변환 상수와 위치 계산을 단일 권위에 모은다 (§5.2) | [ADR-0009](/Decisions/ADR-0009-EMU정수좌표단위채택) |
 | 좌표 재현성 | element 기하는 소유 페이지 기준 page-local 절대 EMU 로 저장한다 | [ADR-0010](/Decisions/ADR-0010-element좌표owner페이지로컬EMU) |
-| 메모리 | 획 · 이미지 원본을 문서 값 밖 본문 저장소에 두고 element 는 원본 키 · LOD 만 갖는다 — 원본이 메모리에 없어도 화면은 LOD 로 그린다. 편집 화면은 3.0 원본을 열 때 올리지 않고(진입은 검증만 — 2.x 는 열 때 전부 고정이고 편집이 현행 형식으로 저장된 뒤부터 내릴 수 있다) 보이는 페이지는 언제나 원본, 그 밖은 힙 상한의 1/16 예산 안에서 가까운 순으로 원본을 메모리에 두며, 편집 세션이 끝나면 원본과 편집 비트맵 캐시를 놓는다. `.dnote` 3.0 컨테이너(현행 형식 4.0 이 그대로 쓴다)는 원본을 페이지 단위 항목으로 두어 열 때 구조 · LOD 만 읽고 원본은 열린 파일에서 필요할 때 읽으며, 저장은 메모리에 없는 원본의 옛 항목 바이트를 옮긴다. 2.x 는 읽기만 한다 | [ADR-0215](/Decisions/ADR-0215-문서원본의문서값밖보유와페이지단위컨테이너형식30), [ADR-0220](/Decisions/ADR-0220-LOD는원본이생기는순간만든다), [ADR-0221](/Decisions/ADR-0221-원본조회는렌더매체문맥이운반한다), [ADR-0222](/Decisions/ADR-0222-획본문LOD의이진부호와무압축항목), [ADR-0224](/Decisions/ADR-0224-저장은메모리에있는원본을새로부호화하고메모리에없는원본만옮겨쓴다), [ADR-0217](/Decisions/ADR-0217-원본상주범위와LOD표시), [ADR-0225](/Decisions/ADR-0225-원본상주바이트예산은힙상한의16분의1), [ADR-0226](/Decisions/ADR-0226-편집화면진입은전본문항목을검증만하고손상이면열지않는다), [ADR-0230](/Decisions/ADR-0230-편집비트맵캐시는편집세션해제때비운다) |
+| 메모리 | 획 · 이미지 원본을 문서 값 밖 본문 저장소에 두고 element 는 원본 키 · LOD 만 갖는다 — 원본이 메모리에 없어도 화면은 LOD 로 그린다. 편집 화면은 3.0 원본을 열 때 올리지 않고(진입은 검증만 — 2.x 는 열 때 전부 고정이고 편집이 현행 형식으로 저장된 뒤부터 내릴 수 있다) 보이는 페이지는 언제나 원본, 그 밖은 힙 상한의 1/16 예산 안에서 가까운 순으로 원본을 메모리에 두며, 편집 세션이 끝나면 원본과 편집 비트맵 캐시를 놓는다. `.dnote` 3.0 컨테이너(현행 형식 4.1 이 그대로 쓴다)는 원본을 페이지 단위 항목으로 두어 열 때 구조 · LOD 만 읽고 원본은 열린 파일에서 필요할 때 읽으며, 저장은 메모리에 없는 원본의 옛 항목 바이트를 옮긴다. 2.x 는 읽기만 한다 | [ADR-0215](/Decisions/ADR-0215-문서원본의문서값밖보유와페이지단위컨테이너형식30), [ADR-0220](/Decisions/ADR-0220-LOD는원본이생기는순간만든다), [ADR-0221](/Decisions/ADR-0221-원본조회는렌더매체문맥이운반한다), [ADR-0222](/Decisions/ADR-0222-획본문LOD의이진부호와무압축항목), [ADR-0224](/Decisions/ADR-0224-저장은메모리에있는원본을새로부호화하고메모리에없는원본만옮겨쓴다), [ADR-0217](/Decisions/ADR-0217-원본상주범위와LOD표시), [ADR-0225](/Decisions/ADR-0225-원본상주바이트예산은힙상한의16분의1), [ADR-0226](/Decisions/ADR-0226-편집화면진입은전본문항목을검증만하고손상이면열지않는다), [ADR-0230](/Decisions/ADR-0230-편집비트맵캐시는편집세션해제때비운다) |
 | 렌더 성능 | 가시 viewport 만 렌더하고, 줄 레이아웃 · 페이지 경계 · Paint / Typeface 를 캐시·풀링한다 (§5.5) | — |
 | 유지보수성 | 레이어 의존을 단방향으로 두고 도메인에 Android 의존을 두지 않는다 | [ADR-0001](/Decisions/ADR-0001-클린아키텍처MVVM채택) |
 | 유지보수성 | 뷰포트 변환과 편집 명령을 각각 단일 권위로 고정한다 (keystone 계약 2건, §5.4) | [ADR-0011](/Decisions/ADR-0011-가역Viewport변환계약), [ADR-0012](/Decisions/ADR-0012-명령dispatchSSoT) |
@@ -130,6 +131,7 @@ flowchart TB
         IM["Image<br/>이미지 element·crop"]
         LB["Library<br/>다중 문서 관리·썸네일"]
         PF["사용자 설정<br/>앱 전역 설정 영속"]
+        FM["수식<br/>조판 포트·typst 엔진·수식 렌더러"]
     end
     subgraph DAT["Data"]
         DS["저장·직렬화<br/>.dnote 컨테이너·파일 I/O"]
@@ -144,6 +146,7 @@ flowchart TB
     UI --> HW
     UI --> SH
     UI --> LB
+    UI --> FM
     GE --> LY
     APP --> DM
     APP --> LY
@@ -171,6 +174,11 @@ flowchart TB
     IM --> RP
     IM --> DM
     DS --> DM
+    FM --> LY
+    FM --> RP
+    FM --> DM
+    FM --> ED
+    DM --> FM
 ```
 
 ### 4.1 지도를 읽는 법
@@ -178,10 +186,11 @@ flowchart TB
 - **화살표는 실측 import 의존이다.** 코드 저장소의 `import com.starpiece.docunote.*` 를 모듈 단위로 집계해 그렸다. 화살표는 의존이 **있다**는 사실만 뜻하며, 관계의 성격(제공 / 소비 / 준수 등)을 분류하지 않는다.
 - **가독을 위해 모듈 쌍 import 5건 이상만 그린다.** 임계 미만 의존(각 1~4건)이 더 있다 — 예: 렌더 파이프라인 → 손글씨·이미지(렌더 스택 조립 함수가 구현을 만든다), Export → Layout(페이지 박스 환산), UI 조립 → Export·사용자 설정, Library → UI 조립(Library 화면 상태 보유자가 앱 수명 연산 실행기 · 결과 알림 포트를 쓴다). 의존 관계의 정본은 코드이며 지도는 조망용 요약이다.
 - **사용자 설정은 화살표가 없다.** 모듈 밖에서 이 모듈을 import 하는 것은 UI 조립(편집 화면 호스트가 최근 사용 색 · 앱 기본 페이지 배열 축의 앱 수명 보유자를 얻는 2건, 콘텐츠 캔버스가 앱 기본 축의 초기값을 기본 인자로 쓰는 1건)과 배선 모듈뿐이고, 이 모듈이 모듈 밖에서 import 하는 것은 로깅 추상과 페이지 배열 축 — Layout 의 축 값 타입(3건) · 저장·직렬화의 축 저장 문자열 사상(2건) — 이며 모두 임계 미만이다. 순수 정책 · 저장소 포트(Domain)를 저장소 구현(Data)과 앱 수명 보유자(Application)가 쓰는 관계는 모듈 내부 구조라 그리지 않는다.
+- **수식은 인라인 수식과 블록 수식 문단으로 결선되어 있다.** 모듈 밖에서 수식을 import 하는 것은 Document Model(수식 조각의 필드 · 유효 판정 · 블록 수식 문단 판정 · 문서 단위 결과 채움 — 8건, DM → FM), Editor(글자 크기 서식의 명령 안 재조판 포트 · 표시 형식 — 4건, 임계 미만이라 ED → FM 은 그리지 않는다), Layout(수식 상자의 결과 · 측정의 폰트 정체 2건), 렌더 파이프라인(수식 sub-renderer interface · 조립기의 폰트 정체 2건), UI 조립(편집 화면 열기 채움 · 수식 편집 패널의 보유자 · 상태 · 카드 결선 — 9건, UI → FM)과 배선 모듈이다. 수식이 import 하는 것은 Layout(좌표 환산 · 폰트 자산 경로 · 래스터 역할 · 패널 미리보기의 dpi 환산 — 8건, FM → LY), Editor(수식 편집 패널의 반영 명령 · 결과 · 수식 자리 · 선택 순서 — 7건, FM → ED. 편집 ViewModel 을 받는 1건은 명령 dispatch 쪽), 렌더 파이프라인(sub-renderer interface · 매체 문맥 · 선 Paint 구성 · 패널 미리보기의 수식 렌더러 — 6건, FM → RP), Document Model(반 포인트 환산 · 열기 채움의 문서 값 · 결과 채움 · 패널의 수식 조각 · 서식 — 5건, FM → DM), Shape(선 끝 · 연결 어휘 4건) · 로깅 추상이다. Document Model ↔ 수식은 양방향이다 — 문서 모델이 수식의 결과 모델을 필드로 들고, 수식의 열기 채움 · 편집 패널(`application/formula`)이 문서 값을 받는다. Editor 와도 양방향이다 — 편집 엔진이 글자 크기 서식에서 조판 포트를 부르고(4건, 임계 미만이라 ED → FM 은 그리지 않는다), 수식 편집 패널이 편집 명령으로 문서에 반영한다.
 - **APP → LB 는 자동 저장 오케스트레이션이 만든다.** `application/autosave` 의 `AutoSaveController`/`AutoSaveDeps`/`SavingState` 가 `LibraryRepository`·`SaveFailureStore`·`RecoverySnapshotStore`(저장 실패 시점 편집 스냅샷의 격리 보존 포트)·`LibraryItem`·`SaveFailureReason`(저장 실패 원인 — 분류 · 진단 코드) 을 import 한다(13건).
 - **DI·로깅 기반은 화살표를 그리지 않는다.** 배선 모듈은 거의 모든 모듈을 참조하므로 선을 그리면 지도가 읽히지 않는다.
 - **Layout ↔ Document Model 은 양방향이다.** 문서 모델이 Layout 의 좌표 값 타입과 변형 표현을 쓰고, Layout 이 문서 구조를 읽는다 (좌표 값 타입·변형 표현의 정의 정본은 §4.2 하단 참조 — 각각 Domain Model Spec §3.13 · Shape Spec §2.6).
-- **일부 모듈은 여러 레이어에 걸친다** (Library · Image · Handwriting · Shape · Export · 사용자 설정 · Layout · 제스처 엔진). 지도에서는 주 소재 레이어에 두고, 실제 분포는 아래 표의 코드 패키지 경로 열이 보여준다.
+- **일부 모듈은 여러 레이어에 걸친다** (Library · Image · Handwriting · Shape · Export · 사용자 설정 · Layout · 제스처 엔진 · 수식). 지도에서는 주 소재 레이어에 두고, 실제 분포는 아래 표의 코드 패키지 경로 열이 보여준다.
 - 모듈 내부 구조(클래스 · 협력 관계)는 그리지 않는다. 그 지식은 모듈 Spec 과 코드가 소유한다.
 
 ### 4.2 모듈 표
@@ -202,9 +211,10 @@ flowchart TB
 | Shape | 도형 6종 모델 · 스타일(선 · 채우기 · cap / join) · 변형 · 렌더 | `domain/shape`, `presentation/shape` | [Shape Spec](/Specs/shape/docunote-shape-spec) |
 | Image | 이미지 element 모델 · 이미지 원본 · LOD(원본은 본문 저장소) · crop · 테두리 · 비트맵 캐시 | `domain/image`, `presentation/image` | [Image Spec](/Specs/image/docunote-image-spec) |
 | Library | 다중 문서 관리(CRUD · Import / Export) · 자가 복구 인덱스 · 썸네일 생성과 캐시 · 저장 실패 사실 기록(SaveFailureStore) · 저장 실패 시점 편집 스냅샷 격리 보존(RecoverySnapshotStore — 본 `.dnote` 와 분리된 사이드카) · 항목별 마지막 뷰포트 앵커의 앱 로컬 영속(ViewportAnchorStore — 본 `.dnote` 와 분리된 사이드카)과 그 앱 수명 보유(ViewportAnchorController) · 항목별 페이지 배열 축(이 문서만의 방향)의 앱 로컬 영속(PageFlowAxisStore — 사이드카)과 그 앱 수명 보유(PageFlowAxisController) | `domain/library`, `data/library`, `application/library`(Library 화면 상태 보유자 포함), `presentation/library`, 썸네일 메모리 캐시는 Library 화면 패키지 `presentation/compose/screens/library` | [Library Spec](/Specs/library/docunote-library-spec) — 저장 실패 스냅샷 복구 사슬의 재진입 게이트·표출 계약은 [Editor Spec](/Specs/editor/docunote-editor-spec) §21 이, 뷰포트 앵커의 캡처·초기 배치 복원은 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §24 가 규정 |
-| 저장·직렬화 | `.dnote` 컨테이너 읽기 / 쓰기(4.0 쓰기 · 2.x / 3.x · 4.x 읽기 — 4.0 은 3.0 컨테이너), 원자적 쓰기 · 체크섬, 경로 기반 파일 I/O, 문서 저장소 구현, 열린 3.0 컨테이너의 세션과 세션 본문 저장소 | `data/serializer`, `data/file`, `data/repository`, `data/document` | [Storage Spec](/Specs/storage/docunote-storage-spec) (문서 저장소 · 파일 연산 · 원자 쓰기 · 직렬화기 구현). wire 형식은 [.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) |
+| 저장·직렬화 | `.dnote` 컨테이너 읽기 / 쓰기(4.1 쓰기 · 2.x / 3.x · 4.x 읽기 — 4.x 는 3.0 컨테이너), 원자적 쓰기 · 체크섬, 경로 기반 파일 I/O, 문서 저장소 구현, 열린 3.0 컨테이너의 세션과 세션 본문 저장소, 클립보드 앱 전용 표현(흐름 조각) 직렬화 | `data/serializer`, `data/file`, `data/repository`, `data/document` | [Storage Spec](/Specs/storage/docunote-storage-spec) (문서 저장소 · 파일 연산 · 원자 쓰기 · 직렬화기 구현). wire 형식은 [.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) |
 | 사용자 설정 | 문서와 무관하게 앱 재시작을 넘어 유지되는 앱 전역 값의 영속(팔레트 최근 사용 색 · 문서별 값이 없는 문서를 여는 앱 기본 페이지 배열 축) — 목록 규칙의 순수 정책과 설정별 저장소 포트, 사용자 설정 파일의 typed DataStore 구현, 관찰 공유 · 기록 수명 · I/O 예외 흡수를 맡는 설정별 앱 수명 보유자. 문서 상태가 아니며 편집 명령을 거치지 않는다 | `domain/preferences`, `data/preferences`, `application/preferences` | [사용자 설정 Spec](/Specs/preferences/docunote-preferences-spec) (목록 규칙 · 영속 · 앱 수명 보유자). 팔레트 최근 사용 색의 표시 · 기록 시점 · 공급 경로는 [Editor Spec](/Specs/editor/docunote-editor-spec) §29 가 규정 |
 | DI·로깅 기반 | Koin 모듈 배선과 편집기 스코프, 로깅 추상과 그 Android 구현 | `di`, `domain/common/logging`, `presentation/logging` | [Foundation Spec](/Specs/foundation/docunote-foundation-spec) |
+| 수식 | typst 수식 소스 하나를 엔진과 무관한 조판 결과로 바꾸는 조판 포트와 결과 모델 · 폰트 정체 · digest 산식, 내장 typst 엔진(Rust 네이티브 라이브러리 — 샌드박스 · 작업자 · 시간 제한 · 실패 종류)을 감싼 어댑터, 조판 결과를 Canvas 에 그리는 수식 렌더러, 편집 화면 열기의 결과 채움 · 엔진 선적재, 수식 편집 패널(미리보기 단계 조판 · 문서 반영 보유자와 카드), 엔진 판 · 수식 폰트 고정과 엔진 고지 생성. 인라인 수식 · 블록 수식 문단의 문서 모델 · 레이아웃 · 렌더 · 편집 계약은 각 모듈 Spec 이 소유한다 | `domain/formula`, `presentation/formula`, `application/formula`, Rust 크레이트 `app/src/main/rust/docunote-formula` | [수식 Spec](/Specs/formula/docunote-formula-spec) |
 
 문서 열의 "문서 없음" 은 공백의 명시다 — 공백은 지도에 있어야 발견된다. 그런 모듈의 정본은 코드와 KDoc 뿐이며, Spec 신설은 [Specs 인덱스](/Specs)가 관리한다.
 
@@ -265,6 +275,8 @@ flowchart TB
 | 문서 불변식 검증 | `DocumentValidator` | `app/src/main/java/com/starpiece/docunote/domain/document/validation/DocumentValidator.kt:DocumentValidator` |
 | `.dnote` wire 버전 | `DnoteFormatVersion` | `app/src/main/java/com/starpiece/docunote/domain/document/version/DnoteFormatVersion.kt:DnoteFormatVersion` |
 | 폰트 해석 (Typeface · fallback chain) | `FontResolver` | `app/src/main/java/com/starpiece/docunote/presentation/layout/FontResolver.kt:FontResolver` |
+| 수식 폰트 자산 경로 (수식 엔진에 등록하는 폰트 바이트와 수식 렌더러의 글리프 폰트가 함께 읽는 경로 — 같은 바이트여야 글리프 ID 가 맞는다) | `FontResolver.ASSET_FORMULA_MATH` · `FontResolver.ASSET_NOTO_SANS_CJK_REGULAR` | `app/src/main/java/com/starpiece/docunote/presentation/layout/FontResolver.kt:ASSET_FORMULA_MATH` |
+| 부호 있는 pt → EMU 반올림 (0.5 는 0 에서 먼 쪽 — 수식 조판 결과처럼 baseline 기준 음수 위치를 담는 값. 음수를 거부하는 `pointToEMU` 와 별개 계약이고 상수 `EMU_PER_PT` 를 공유한다) | `CoordinateSystem.pointToEMURounded` | `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:pointToEMURounded` |
 | EphemeralPage 식별자 수명 (reflow 간 안정성) | `FlowPagination.autoCreateForPermanentPage` (LayoutEngine 구현 협력 객체) | `app/src/main/java/com/starpiece/docunote/domain/layout/engine/FlowPagination.kt:autoCreateForPermanentPage` |
 | 시각 페이지 순서 (화면 · PDF · 썸네일 · 페이지 번호) | `Document.pages` 리스트 인덱스 | `app/src/main/java/com/starpiece/docunote/domain/document/model/Document.kt:pages` |
 | cursor 표시 페이지 권위 산출 (paragraphId → 표시 페이지 사상 — caret 렌더 · 커서 추종 목표 밴드 · 소비 시점 산출. 커서는 페이지 필드를 보유하지 않는다(논리 위치 2-tuple + 시각 축 1비트 힌트). page-local → content px 위치는 위 위치 계산 행 소관) | `LayoutEngine.resolveCaretPosition` | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveCaretPosition` |
@@ -286,6 +298,8 @@ Import 의 선택 게이트와 형식 판정을 분리하는 정책의 근거는
 같은 입력은 어느 기기에서도 같은 시각 결과를 내야 한다. 이를 위해 텍스트는 **앱 내장 폰트**만 쓰고(시스템 폰트 미사용), 손글씨는 **결정론적 벡터 브러시**가 입력점에서 path 를 생성한다(플랫폼 잉크 API 미사용). 두 축이 함께 성립해야 PDF Export 와 썸네일이 화면과 같은 그림이 된다 — 어느 한쪽이 기기 의존이면 결정론은 무너진다. 매체가 공유하는 것은 렌더 파이프라인이 그리는 문서뿐이다 — 페이지 그림자 · 테두리 · 선택 · caret 같은 화면 표시 효과는 편집 화면의 형제 레이어가 그리며 PDF · 썸네일에 나타나지 않는다(경계 규칙의 정본: [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §27, [ADR-0238](/Decisions/ADR-0238-렌더파이프라인은문서만그리고화면표시효과는형제레이어가그린다)).
 
 텍스트 줄바꿈 · 페이지네이션은 **정준 측정 DPI 와 선형 advance** 로 기기 · 매체 무관하다 — 같은 문서는 어느 기기 · 매체(화면 · PDF · 썸네일)에서도 같은 line 격자와 쪽수를 낸다 ([ADR-0123](/Decisions/ADR-0123-레이아웃측정정준DPI72f채택과측정래스터PaintPool역할분리), [ADR-0124](/Decisions/ADR-0124-텍스트측정래스터Paint의선형advance채택)). 예외는 앱 내장 폰트 서브셋 밖 글리프(시스템 fallback)와 단어 분절축([ADR-0073](/Decisions/ADR-0073-단어경계산식의플랫폼BreakIterator위임재등재))이다. 줄 가로 배치(정렬 · 첫 줄 들여쓰기 · 양쪽 정렬 간격)도 이 격자 위의 정수 산술이라 같은 범위에서 기기 · 매체 무관하다 — 양쪽 정렬 분배 단위의 결합 표지 판정만 서브셋 밖 글리프 예외와 같은 범위에서 갈릴 수 있다([ADR-0264](/Decisions/ADR-0264-줄가로배치는도메인단일산식이정하고렌더와레이아웃질의가같은값을소비한다)).
+
+수식은 고정 판 typst 엔진이 조판한다 — 같은 수식 요청 · 같은 엔진 판 · 같은 폰트 바이트면 같은 조판 결과다([ADR-0279](/Decisions/ADR-0279-수식은고정버전typst공식엔진을네이티브로내장해조판하고Frame을앱렌더러가그린다)). 호스트(x86_64)와 기기(arm64)의 결과가 같다는 것은 관측 사실이지 보장이 아니다. 조판 시간 제한은 기기 속도에 따라 갈리는 실패(시간 초과)를 만든다([수식 Spec](/Specs/formula/docunote-formula-spec) §3 FML-INV7 · FML-INV8). 수식이 든 줄의 격자는 문서에 저장된 조판 결과의 EMU 로 정한다 — 레이아웃은 엔진을 부르지 않고, 결과가 유효하면 그 크기, 결과가 없거나 무효면 결정적 자리 표지(소스 텍스트를 정준 측정 격자로 잰 크기)를 쓴다. 그래서 같은 문서는 조판 완료 시점 · 매체와 무관하게 같은 줄 격자 · 쪽수를 낸다 — 편집 화면 열기가 결과 없는 수식을 채우면 그 문서 값이 바뀌므로 격자도 바뀔 수 있다([ADR-0287](/Decisions/ADR-0287-결과가없거나무효인수식은편집화면열기에서만채우고다음편집저장에싣는다), [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) §22).
 
 이미지를 넣을 때의 기본 크기도 기기 · 표시 크기 설정과 무관하다 — 픽셀 크기를 고정 96 dpi 로 환산한다([ADR-0269](/Decisions/ADR-0269-이미지삽입원본크기는기기와무관한고정96dpi로환산한다)).
 

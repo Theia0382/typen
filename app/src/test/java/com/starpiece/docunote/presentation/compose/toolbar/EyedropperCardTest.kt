@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.presentation.compose.components.LocalModalCardWindowOriginOnScreen
 import com.starpiece.docunote.presentation.compose.components.ModeHintBannerTestTags
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
 import androidx.compose.ui.test.assertCountEquals
@@ -34,7 +35,7 @@ import org.robolectric.annotation.GraphicsMode
  * # 호스팅
  *
  * 카드를 1000 × 600dp(`mdpi` — 1dp = 1px) Box 에 직접 호스팅하고, 팔레트 창 골격이 주는 창 원점을
- * [LocalPaletteWindowOriginOnScreen] 로 `(0, 0)` 으로 준다. 스냅샷 원점은 `(100, 50)` — 창 원점과의
+ * [LocalModalCardWindowOriginOnScreen] 로 `(0, 0)` 으로 준다. 스냅샷 원점은 `(100, 50)` — 창 원점과의
  * 차가 `(100, 50)` 이라 카드 좌표 `(x, y)` 는 스냅샷 좌표 `(x − 100, y − 50)` 이다.
  *
  * 스냅샷 = 400 × 300 2색 Bitmap(x < 150 초록 `0xFF00FF00`, 그 밖 빨강 `0xFFFF0000`), 고를 영역
@@ -71,7 +72,7 @@ class EyedropperCardTest : BaseTest() {
     private fun hostCard(snapshot: DocumentColorSnapshot = twoColorSnapshot()) {
         composeTestRule.setContent {
             DocunoteTheme {
-                CompositionLocalProvider(LocalPaletteWindowOriginOnScreen provides Offset(0f, 0f)) {
+                CompositionLocalProvider(LocalModalCardWindowOriginOnScreen provides Offset(0f, 0f)) {
                     Box(Modifier.size(1000.dp, 600.dp)) {
                         EyedropperCard(
                             snapshot = snapshot,

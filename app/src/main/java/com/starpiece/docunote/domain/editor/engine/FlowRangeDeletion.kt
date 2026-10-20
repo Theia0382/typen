@@ -8,6 +8,7 @@ import com.starpiece.docunote.domain.document.model.ParagraphId
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.RunId
+import com.starpiece.docunote.domain.document.model.isBlockFormula
 import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.layout.LayoutEngine
 
@@ -36,10 +37,13 @@ internal data class FlowCharSpan(
 internal data class JoinPoint(val paragraphId: ParagraphId, val charOffset: Int)
 
 /**
- * [deleteFlowCharRange] 결과 — 삭제 후 paragraph 리스트 / 접합점 / Tier-1 캐시 무효화 대상.
+ * [deleteFlowCharRange] 결과 — 삭제 후 paragraph 리스트 / 접합점 / 끝 문단 잔여의 자리 / Tier-1 캐시 무효화 대상.
  *
  * @property newParagraphs 삭제·접합 완료된 paragraph 리스트 (owner flow 전체 교체용).
- * @property joinPoint 삭제 접합 지점 — 페이지 삭제(EphemeralPage 대상)가 커서 착지에 쓴다([remapCursorAfterFlowRangeDeletion]).
+ * @property joinPoint 삭제 접합 지점 — 삭제 뒤 커서가 착지하는 자리(선택 삭제 · 페이지 삭제의 커서,
+ *   [remapCursorAfterFlowRangeDeletion]).
+ * @property tailPlacement 끝 문단의 끝 offset 뒤 내용이 놓인 자리 — 그 내용의 첫 글자가 이 문단 · offset 이다. 앞 · 뒤
+ *   잔여를 이으면 [joinPoint] 와 같고, 블록 수식 문단 때문에 잇지 않으면 끝 문단의 머리다.
  * @property invalidatedParagraphIds runs 가 바뀐 단락 id 집합 — [LayoutEngine.applyTextFlowChange]
  *   에 명시 전달한다. `LineLayoutCache.Key` 의 `contentHash` 가 콘텐츠 변경을 자동으로
  *   반영해 무효화 없이도 (거의 항상) miss 로 재계산되므로, 이 명시 전달은 stale entry 의
@@ -48,6 +52,7 @@ internal data class JoinPoint(val paragraphId: ParagraphId, val charOffset: Int)
 internal data class DeleteFlowRangeResult(
     val newParagraphs: List<Paragraph>,
     val joinPoint: JoinPoint,
+    val tailPlacement: JoinPoint,
     val invalidatedParagraphIds: Set<ParagraphId>
 )
 
@@ -100,8 +105,7 @@ internal fun normalizeBandForDeletion(paragraphs: List<Paragraph>, range: FlowRa
 
 /**
  * [paragraphs] 안에서 [span] (char-level `[start, end)`, owner-local paragraph 인덱스
- * 좌표계) 에 해당하는 콘텐츠를 삭제하고, 삭제 범위 앞뒤로 남은 잔여를 단일 paragraph 로
- * 접합한다.
+ * 좌표계) 에 해당하는 콘텐츠를 삭제하고, 삭제 범위 앞뒤로 남은 잔여를 잇는다.
  *
  * 정규화 없는 순수 코어다 — 호출자가 이미 정규화한 좌표([span])를 그대로 소비한다.
  * DeletePage 전용 선행 break 소비 정규화는 [normalizeBandForDeletion] 이 호출 전에
@@ -111,10 +115,19 @@ internal fun normalizeBandForDeletion(paragraphs: List<Paragraph>, range: FlowRa
  *
  * [ParagraphRunEdits.splitAt] 을 시작 paragraph(`span.startParaIndex`)에
  * `span.startCharInPara` 로, 끝 paragraph(`span.endParaIndex`)에 `span.endCharInPara`
- * 로 각 1회 적용해 head 잔여(좌측 보존)와 tail 잔여(우측 보존)를 추출하고, 중간 paragraph
- * 전량을 드롭한 뒤 head 잔여와 tail 잔여를 [ParagraphRunEdits.mergeContent] 로 접합한다. 접합
- * paragraph 의 id / format 은 head 의 값을 승계한다 (신규 run 수술 0 — 기성 helper
- * 재사용, [ParagraphRunEdits.splitAt] 이 이미 leftPart 에서 원본 id 를 보존한다).
+ * 로 각 1회 적용해 head 잔여(좌측 보존 — 시작 paragraph 의 id)와 tail 잔여(우측 보존 — 끝
+ * paragraph 의 id 를 되살린다)를 추출하고, 중간 paragraph 전량을 드롭한다. head · tail 잔여를
+ * 어떻게 잇는지는 [BlockFormulaParagraphs.joinOf] 가 정한다(editor Spec §36):
+ *
+ * | 처분 | 결과 paragraph | [DeleteFlowRangeResult.joinPoint] | `tailPlacement` |
+ * |---|---|---|---|
+ * | [BlockJoin.MERGE] | [ParagraphRunEdits.mergeContent] 로 접합(id / format = head) | head · 시작 offset | 같음 |
+ * | [BlockJoin.KEEP_HEAD] | head 잔여(블록 수식 문단)만 — 빈 tail 은 지운다 | head · 시작 offset | 같음 |
+ * | [BlockJoin.KEEP_TAIL] | tail 잔여(블록 수식 문단, 끝 paragraph 의 id · format)만 — 빈 head 는 지운다 | tail 머리 | 같음 |
+ * | [BlockJoin.SEPARATE] | head · tail 잔여 두 paragraph — 이으면 블록 수식과 글자가 섞인다(I-PA4) | 블록 수식 문단이 아닌 쪽의 이음 자리(head 가 블록이면 tail 머리, 아니면 head · 시작 offset) | tail 머리 |
+ *
+ * 시작 paragraph 가 블록 수식 문단이었는데 접합 결과가 블록이 아니면(수식이 범위에 들어 지워졌다) 그 paragraph 는 이웃 서식
+ * ([BlockFormulaParagraphs.neighborFormat])을 받는다.
  *
  * # 경계 케이스
  *
@@ -122,20 +135,20 @@ internal fun normalizeBandForDeletion(paragraphs: List<Paragraph>, range: FlowRa
  * 2. `startCharInPara == 0` — head 잔여가 빈 runs (시작 paragraph 전체가 삭제 범위에 포함).
  * 3. `endCharInPara == 0 ∧ endParaIndex < paragraphs.size` — 끝 경계 paragraph 전체가
  *    tail 로 접합.
- * 4. `endParaIndex == paragraphs.size` (flow 끝) — 접합 상대 없음, head 잔여만 남는다.
+ * 4. `endParaIndex == paragraphs.size` (flow 끝) — 접합 상대 없음, head 잔여만 남는다. 처분 판정도 없다.
  *
  * `startParaIndex == endParaIndex` (단일 paragraph 안에서만 삭제 — 그 paragraph 가 단일
  * 페이지에 fit 하지 못해 char range 로 slice 된 경우) 도 별도 분기 없이 위 조립으로
- * 자연히 처리된다 — 두 split 이 동일 원본 paragraph 위에서 각각 독립 수행되기 때문이다.
+ * 자연히 처리된다 — 두 split 이 동일 원본 paragraph 위에서 각각 독립 수행되기 때문이다(블록 수식 문단 안의 범위는 head ·
+ * tail 이 모두 비어 [BlockJoin.MERGE] 다).
  *
  * # 캐시 무효화
  *
- * 삭제 효과는 항상 접합 paragraph(head 의 id 승계) 한 곳으로 수렴한다 — 그 앞의
- * paragraph 들은 무변경, 그 뒤(중간 + 끝 경계 paragraph)는 리스트에서 완전히 제거되므로
- * 무효화 대상이 아니다. 따라서 [DeleteFlowRangeResult.invalidatedParagraphIds] 는 항상
- * 접합 paragraph id 단일 원소 집합이다 — `LineLayoutCache.Key` 의 `contentHash` 로 이미
- * 자동 miss 되므로 이 값의 실질 역할은 stale entry 의 eager evict(LRU 위생)다(선행 break
- * 소비 경로에서는 그 paragraph 의 runs 가 실제로는 무변경이라 더 무해하다).
+ * 삭제 효과는 남은 head · tail 잔여 paragraph 로 수렴한다 — 그 앞의 paragraph 들은 무변경, 지워진 중간 paragraph 는 리스트에서
+ * 완전히 제거되므로 무효화 대상이 아니다. 따라서 [DeleteFlowRangeResult.invalidatedParagraphIds] 는 남은 잔여 paragraph 의
+ * id 집합(잇거나 한쪽만 남기면 하나, 따로 두면 둘)이다 — `LineLayoutCache.Key` 의 `contentHash` 로 이미 자동 miss 되므로
+ * 이 값의 실질 역할은 stale entry 의 eager evict(LRU 위생)다(선행 break 소비 경로에서는 그 paragraph 의 runs 가 실제로는
+ * 무변경이라 더 무해하다).
  *
  * @param paragraphs owner [PermanentPage.flow] 의 paragraph 리스트.
  * @param span 삭제 대상 owner-local char-level 범위 — 정규화 완료([normalizeBandForDeletion] 참고).
@@ -151,63 +164,83 @@ internal fun deleteFlowCharRange(
 
     val startParagraph = paragraphs[startParaIndex]
     val (headRemainder, _) = ParagraphRunEdits.splitAt(startParagraph, startCharInPara)
+    val headJoinPoint = JoinPoint(paragraphId = headRemainder.id, charOffset = startCharInPara)
 
-    val rawJoined: Paragraph
     if (atFlowEnd) {
         // 케이스 4 — flow 끝. 접합 상대 없음, 중간~끝 paragraph 전량 드롭.
-        rawJoined = headRemainder
-    } else {
-        val endParagraph = paragraphs[span.endParaIndex]
-        val (_, tailRemainder) = ParagraphRunEdits.splitAt(endParagraph, span.endCharInPara)
-        rawJoined = ParagraphRunEdits.mergeContent(headRemainder, tailRemainder)
+        val joined = seedCarrierIfEmpty(headRemainder, startParagraph, startCharInPara)
+        val newParagraphs = reformatIfUnblocked(paragraphs.subList(0, startParaIndex) + joined, startParaIndex, startParagraph)
+        return DeleteFlowRangeResult(newParagraphs, headJoinPoint, headJoinPoint, setOf(joined.id))
     }
 
-    // 접합 결과 문단이 완전히 비면(atFlowEnd 의 접합 상대 없는 분기 / 접합 분기 양쪽
-    // 공통) 삭제 시작점의 실효 서식으로 carrier 를 시드한다 — 이후 같은 위치의 재입력이
-    // 삭제된 텍스트의 선두 서식을 승계하도록 한다. legacy(무 carrier) 형상에서
-    // startParagraph 에 해당 offset 의 Run 이 없으면 시드를 생략한다.
-    val joined = if (rawJoined.runs.isEmpty()) {
-        val inheritedFormat = startParagraph.findRunAtOffset(startCharInPara)?.format
-        if (inheritedFormat != null) {
-            Paragraph(
-                id = rawJoined.id,
-                format = rawJoined.format,
-                runs = listOf(Run(RunId.generate(), "", inheritedFormat))
+    val endParagraph = paragraphs[span.endParaIndex]
+    val (_, tailSplit) = ParagraphRunEdits.splitAt(endParagraph, span.endCharInPara)
+    val tailRemainder = Paragraph(id = endParagraph.id, format = endParagraph.format, runs = tailSplit.runs)
+    val tailHead = JoinPoint(paragraphId = endParagraph.id, charOffset = 0)
+    val before = paragraphs.subList(0, startParaIndex)
+    val after = paragraphs.subList(span.endParaIndex + 1, paragraphs.size)
+
+    return when (BlockFormulaParagraphs.joinOf(headRemainder, tailRemainder)) {
+        BlockJoin.MERGE -> {
+            // 접합 결과 문단이 완전히 비면 삭제 시작점의 실효 서식으로 carrier 를 시드한다 — 이후 같은 위치의 재입력이
+            // 삭제된 텍스트의 선두 서식을 승계하도록 한다.
+            val joined = seedCarrierIfEmpty(
+                ParagraphRunEdits.mergeContent(headRemainder, tailRemainder), startParagraph, startCharInPara
             )
-        } else {
-            rawJoined
+            val newParagraphs = reformatIfUnblocked(before + joined + after, startParaIndex, startParagraph)
+            DeleteFlowRangeResult(newParagraphs, headJoinPoint, headJoinPoint, setOf(joined.id))
         }
-    } else {
-        rawJoined
+        BlockJoin.KEEP_HEAD ->
+            DeleteFlowRangeResult(before + headRemainder + after, headJoinPoint, headJoinPoint, setOf(headRemainder.id))
+        BlockJoin.KEEP_TAIL ->
+            DeleteFlowRangeResult(before + tailRemainder + after, tailHead, tailHead, setOf(tailRemainder.id))
+        BlockJoin.SEPARATE -> DeleteFlowRangeResult(
+            newParagraphs = before + headRemainder + tailRemainder + after,
+            joinPoint = if (headRemainder.isBlockFormula()) tailHead else headJoinPoint,
+            tailPlacement = tailHead,
+            invalidatedParagraphIds = setOf(headRemainder.id, tailRemainder.id)
+        )
     }
+}
 
-    val newParagraphs = if (atFlowEnd) {
-        paragraphs.subList(0, startParaIndex) + joined
-    } else {
-        paragraphs.subList(0, startParaIndex) +
-            joined +
-            paragraphs.subList(span.endParaIndex + 1, paragraphs.size)
-    }
-
-    return DeleteFlowRangeResult(
-        newParagraphs = newParagraphs,
-        joinPoint = JoinPoint(paragraphId = joined.id, charOffset = startCharInPara),
-        invalidatedParagraphIds = setOf(joined.id)
+/**
+ * [paragraph] 가 완전히 비면 [source] 의 [charOffset] 자리 실효 서식으로 carrier 를 시드한 paragraph — legacy(무 carrier)
+ * 형상에서 그 자리 Run 이 없으면 그대로 둔다.
+ */
+private fun seedCarrierIfEmpty(paragraph: Paragraph, source: Paragraph, charOffset: Int): Paragraph {
+    if (paragraph.runs.isNotEmpty()) return paragraph
+    val inheritedFormat = source.findRunAtOffset(charOffset)?.format ?: return paragraph
+    return Paragraph(
+        id = paragraph.id,
+        format = paragraph.format,
+        runs = listOf(Run(RunId.generate(), "", inheritedFormat, formula = null))
     )
+}
+
+/**
+ * 블록 수식 문단이던 [original] 이 [index] 자리에서 블록이 아니게 됐으면 그 paragraph 에 이웃 서식을 준 [paragraphs] —
+ * 블록 수식 문단의 가운데 정렬이 남은 글자로 번지지 않게 한다(editor Spec §36). 그 밖에는 그대로.
+ */
+private fun reformatIfUnblocked(paragraphs: List<Paragraph>, index: Int, original: Paragraph): List<Paragraph> {
+    if (!original.isBlockFormula() || paragraphs[index].isBlockFormula()) return paragraphs
+    return paragraphs.toMutableList().apply {
+        set(index, this[index].withFormat(BlockFormulaParagraphs.neighborFormat(paragraphs, index)))
+    }
 }
 
 /**
  * 페이지 삭제(EphemeralPage 대상) 뒤 커서 — 삭제 전 [cursor] 를 [deleteFlowCharRange] 결과의
  * 문단 좌표로 옮긴다.
  *
- * [deleteFlowCharRange] 는 [span] 시작 문단 앞의 문단과 끝 문단 뒤의 문단을 id 그대로 두고,
- * 시작 문단의 head 잔여와 끝 문단의 tail 잔여를 head 의 id 로 접합한다. 따라서 커서 위치
+ * [deleteFlowCharRange] 는 [span] 시작 문단 앞의 문단과 끝 문단 뒤의 문단을 id 그대로 두고, 시작 문단의 head 잔여와 끝
+ * 문단의 tail 잔여를 [DeleteFlowRangeResult] 의 처분대로 남긴다. 따라서 커서 위치
  * `(p, c)`(owner flow 문단 인덱스 · 문단 안 offset)에 따라:
  *
  * - 커서 문단이 owner flow 밖이거나 `(p, c)` 가 [span] 시작보다 앞 → 그대로.
- * - `(p, c)` 가 [span] 안 또는 끝 경계 → [joinPoint] (지워진 범위의 커서는 삭제 자리로).
- * - `p` 가 끝 문단이고 `c` 가 끝 offset 뒤 → 접합 문단의 `joinPoint.charOffset + (c − 끝 offset)`
- *   (tail 잔여가 head 뒤에 붙는다). affinity 는 승계한다.
+ * - `(p, c)` 가 [span] 안 또는 끝 경계 → [DeleteFlowRangeResult.joinPoint] (지워진 범위의 커서는 삭제 자리로).
+ * - `p` 가 끝 문단이고 `c` 가 끝 offset 뒤 → [DeleteFlowRangeResult.tailPlacement] 의 문단 ·
+ *   `tailPlacement.charOffset + (c − 끝 offset)` (tail 잔여가 놓인 자리 — 이으면 head 뒤, 따로 두면 끝 문단 머리부터).
+ *   affinity 는 승계한다.
  * - `p` 가 끝 문단 뒤 → 그대로.
  *
  * [span] 이 flow 끝까지면(`endParaIndex == ownerParagraphs.size` — 선행 break 소비 정규화 포함)
@@ -216,15 +249,16 @@ internal fun deleteFlowCharRange(
  * @param cursor 삭제 전 커서.
  * @param ownerParagraphs 삭제 전 owner flow 의 문단 리스트.
  * @param span [deleteFlowCharRange] 에 넘긴 정규화 범위.
- * @param joinPoint [deleteFlowCharRange] 의 접합 지점.
+ * @param deletion [deleteFlowCharRange] 의 결과.
  * @return 삭제 후 문서 기준 커서.
  */
 internal fun remapCursorAfterFlowRangeDeletion(
     cursor: Cursor,
     ownerParagraphs: List<Paragraph>,
     span: FlowCharSpan,
-    joinPoint: JoinPoint
+    deletion: DeleteFlowRangeResult
 ): Cursor {
+    val joinPoint = deletion.joinPoint
     val joinCursor = Cursor(paragraphId = joinPoint.paragraphId, charOffset = joinPoint.charOffset)
     val p = ownerParagraphs.indexOfFirst { it.id == cursor.paragraphId }
     if (p < 0) return cursor
@@ -235,8 +269,8 @@ internal fun remapCursorAfterFlowRangeDeletion(
     if (withinOrAtEnd) return joinCursor
     if (p == span.endParaIndex) {
         return cursor.copy(
-            paragraphId = joinPoint.paragraphId,
-            charOffset = joinPoint.charOffset + (c - span.endCharInPara)
+            paragraphId = deletion.tailPlacement.paragraphId,
+            charOffset = deletion.tailPlacement.charOffset + (c - span.endCharInPara)
         )
     }
     return cursor

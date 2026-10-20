@@ -1,5 +1,7 @@
 package com.starpiece.docunote
 
+import com.starpiece.docunote.domain.formula.FormulaFontIdentity
+import com.starpiece.docunote.domain.layout.FormulaBoxes
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentId
 import com.starpiece.docunote.domain.document.model.PageId
@@ -97,7 +99,20 @@ fun createMockTextMeasurement(): ITextMeasurement {
             val availableChars = (maxWidthEmu / charWidthEmu).toInt()
             minOf(availableChars, end - start)
         }
+
+        // 수식 상자: 운영과 같은 산식(FormulaBoxes) — 폰트 digest 는 테스트 상수
+        every { measureFormula(any()) } answers {
+            FormulaBoxes.measure(it.invocation.args[0] as Run, { TEST_FORMULA_FONT_DIGEST }, it.invocation.self as ITextMeasurement)
+        }
     }
+}
+
+/** 테스트 측정 구현이 수식 결과의 유효 판정에 쓰는 폰트 digest — 테스트 결과 키의 `fontDigest` 를 이 값으로 두면 유효하다. */
+const val TEST_FORMULA_FONT_DIGEST = "test-formula-font"
+
+/** [TEST_FORMULA_FONT_DIGEST] 를 내는 수식 폰트 정체 — 렌더 스택 조립 · 실제 텍스트 측정을 만드는 테스트가 쓴다. */
+object TestFormulaFonts : FormulaFontIdentity {
+    override val fontDigest: String = TEST_FORMULA_FONT_DIGEST
 }
 
 /**

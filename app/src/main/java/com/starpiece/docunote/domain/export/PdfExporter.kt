@@ -51,10 +51,10 @@ import java.io.OutputStream
  * [com.starpiece.docunote.domain.document.model.PageSettings] + 줄 단위 자동 분할이 이렇게
  * 처리됩니다. 본 인터페이스 구현은 페이지별 startPage/finishPage 만 담당합니다.
  *
- * # 정책 미지원 요소
+ * # 요소별 출력
  *
  * - **도형 / 이미지**: `RenderingPipeline` 자동 통합 → PDF 에 자연 출력
- * - **수식**: 향후 도입 예정 (현재 미지원, MathElement 미존재)
+ * - **수식**: 수식(인라인 · 블록 수식 문단)은 텍스트 줄 안에서 저장된 조판 결과를 벡터(글리프 · 경로)로 — 결과가 없으면 자리 표지 텍스트
  * - **선택 영역 / 커서**: `selection = null` → PDF 는 영속 콘텐츠만 출력
  *
  * # 스레드 / 예외 정책

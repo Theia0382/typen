@@ -16,8 +16,10 @@ import com.starpiece.docunote.data.preferences.UserPreferencesRecord
 import com.starpiece.docunote.data.preferences.createUserPreferencesDataStore
 import com.starpiece.docunote.data.repository.LocalDocumentRepository
 import com.starpiece.docunote.data.serializer.DocumentSerializer
+import com.starpiece.docunote.data.serializer.clipboard.JsonFlowFragmentCodec
 import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
 import com.starpiece.docunote.domain.document.repository.DocumentRepository
+import com.starpiece.docunote.domain.editor.fragment.FlowFragmentCodec
 import com.starpiece.docunote.domain.library.naming.DefaultFileNameGenerator
 import com.starpiece.docunote.domain.library.naming.DefaultFileNameGeneratorImpl
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
@@ -148,6 +150,12 @@ val dataModule = module {
  * 동일 인스턴스를 재사용하여 메모리 효율 + Json 인스턴스 공유.
  */
  single<DocumentSerializer> { get<DnoteDocumentSerializer>() }
+
+ /**
+ * 흐름 조각 클립 표현 코덱 (Singleton) — 클립보드 앱 전용 표현(클립 설명 extras)의 JSON 해독 · 부호화(ADR-0293).
+ * 상태가 없다. 클립보드 host 가 Activity 에서 얻는다.
+ */
+ single<FlowFragmentCodec> { JsonFlowFragmentCodec() }
 
  /**
  * DocumentRepository (Singleton)

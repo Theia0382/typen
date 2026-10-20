@@ -1,5 +1,7 @@
 package com.starpiece.docunote.presentation.export
 
+import com.starpiece.docunote.presentation.rendering.fixtures.RecordingFormulaRenderer
+import com.starpiece.docunote.TestFormulaFonts
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -68,7 +70,7 @@ class PdfMediaPageEdgeTest : BaseTest() {
     @Before
     fun setup() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        assembler = RenderStackAssembler(fontResolver = FontResolver(context.assets), logger = NoOpLogger)
+        assembler = RenderStackAssembler(fontResolver = FontResolver(context.assets), logger = NoOpLogger, formulaFonts = TestFormulaFonts, formulaRenderer = RecordingFormulaRenderer())
     }
 
     @Test

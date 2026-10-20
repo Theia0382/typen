@@ -1,5 +1,6 @@
 package com.starpiece.docunote.presentation.compose.screens.editor
 
+import com.starpiece.docunote.application.formula.FormulaPanelViewModel
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
@@ -17,6 +18,7 @@ import org.koin.core.parameter.parametersOf
  * @property handwritingViewModel 손글씨 입력 · 지우개.
  * @property shapeViewModel 도형 그리기 · 선택 · 스타일.
  * @property imageViewModel 이미지 삽입 · 배치 · 선택 · crop.
+ * @property formulaPanelViewModel 수식 편집 패널 상태 보유자(ADR-0289).
  * @property elementControllers 도형 · 이미지 조작 입력의 단일 진입점.
  */
 @Immutable
@@ -24,11 +26,12 @@ internal class EditorSessionParts(
     val handwritingViewModel: HandwritingViewModel,
     val shapeViewModel: ShapeViewModel,
     val imageViewModel: ImageViewModel,
+    val formulaPanelViewModel: FormulaPanelViewModel,
     val elementControllers: ElementControllerSet,
 )
 
 /**
- * 편집 세션 조립 — 보조 ViewModel 3종을 손글씨 · 도형 · 이미지 순으로 만들고 element 제어를 조립한다. VM 수명(EditorScope ·
+ * 편집 세션 조립 — 보조 ViewModel 4종을 손글씨 · 도형 · 이미지 · 수식 편집 패널 순으로 만들고 element 제어를 조립한다. VM 수명(EditorScope ·
  * koinViewModel)은 바꾸지 않는다.
  *
  * # ViewModel 주입
@@ -69,6 +72,9 @@ internal fun rememberEditorSessionParts(
     val imageViewModel: ImageViewModel = koinViewModel(
         parameters = { parametersOf(editorViewModel) }
     )
+    val formulaPanelViewModel: FormulaPanelViewModel = koinViewModel(
+        parameters = { parametersOf(editorViewModel) }
+    )
     val elementControllers = remember(
         shapeViewModel,
         imageViewModel,
@@ -92,7 +98,7 @@ internal fun rememberEditorSessionParts(
             onDeselectImage = { imageViewModel.deselectImage() }
         )
     }
-    return remember(handwritingViewModel, shapeViewModel, imageViewModel, elementControllers) {
-        EditorSessionParts(handwritingViewModel, shapeViewModel, imageViewModel, elementControllers)
+    return remember(handwritingViewModel, shapeViewModel, imageViewModel, formulaPanelViewModel, elementControllers) {
+        EditorSessionParts(handwritingViewModel, shapeViewModel, imageViewModel, formulaPanelViewModel, elementControllers)
     }
 }

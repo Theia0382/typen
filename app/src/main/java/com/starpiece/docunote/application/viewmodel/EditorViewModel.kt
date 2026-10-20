@@ -13,7 +13,9 @@ import com.starpiece.docunote.domain.common.logging.Logger
 import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import com.starpiece.docunote.domain.document.canDeletePage
 import com.starpiece.docunote.domain.document.exception.invariantIdOrNull
+import com.starpiece.docunote.domain.document.findParagraph
 import com.starpiece.docunote.domain.document.findParentPermanentPage
+import com.starpiece.docunote.domain.document.formulaRunAt
 import com.starpiece.docunote.domain.document.isPageContentEmpty
 import com.starpiece.docunote.domain.document.pageNumberOf
 import com.starpiece.docunote.domain.document.body.BodyLookup
@@ -26,6 +28,7 @@ import com.starpiece.docunote.domain.document.body.StrokeBody
 import com.starpiece.docunote.domain.document.body.StrokeBodyKey
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.EphemeralPage
+import com.starpiece.docunote.domain.document.model.FormulaPiece
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.PermanentPage
@@ -36,17 +39,22 @@ import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.EditorEngine
 import com.starpiece.docunote.domain.editor.EditorResult
 import com.starpiece.docunote.domain.editor.ExecutionOutcome
+import com.starpiece.docunote.domain.editor.FormulaTarget
 import com.starpiece.docunote.domain.editor.INSERT_TEXT_EMPTY_REASON
+import com.starpiece.docunote.domain.editor.LayoutBasis
 import com.starpiece.docunote.domain.editor.MOVE_CURSOR_TARGET_UNRESOLVABLE_REASON
 import com.starpiece.docunote.domain.editor.MoveDirection
 import com.starpiece.docunote.domain.editor.OverlayAddResult
 import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.editor.SelectionFormat
 import com.starpiece.docunote.domain.editor.TextFormatPatch
+import com.starpiece.docunote.domain.editor.UndoGroupOwner
+import com.starpiece.docunote.domain.editor.fragment.FlowFragment
 import com.starpiece.docunote.domain.editor.isMoveCursorCoordinateUnresolvable
 import com.starpiece.docunote.domain.editor.precedingTextSelection
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.ViewportHoldAnchor
+import com.starpiece.docunote.domain.layout.model.PointEMU
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -54,7 +62,14 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /**
  * LAYOUT 탭 표시·재-seed 판정용 파생값 — 사이드바 하이라이트 페이지의 소유 PermanentPage 의
@@ -132,7 +147,7 @@ data class DeletePageTarget(
  * 12. [highlightedPageId] — 사이드바 하이라이트 페이지(화면이 [onHighlightedPageChanged] 로 통지),
  *    페이지 단위 명령의 대상 권위
  *
- * 위 12 종과 별도로 [selectedText] / [canSelectPageText] 는 [StateFlow] 가 아닌 읽기 전용
+ * 위 12 종과 별도로 [selectedFragment] / [canSelectPageText] 는 [StateFlow] 가 아닌 읽기 전용
  * pull 질의다 — 값이 필요한 프레임에서만 즉시 재계산하며 상태를 갱신하지 않는다.
  *
  * # documentVersion 정책 (별도 [MutableStateFlow])
@@ -206,6 +221,9 @@ data class DeletePageTarget(
  *   설정 적용 guard([applyPageSettingsToCurrentPage]), 페이지 구조·문단 수 전이
  *   ([logPageCountChangeIfAny]), IME 경로 no-op 진단([logImeRelevantOutcomeIfAny])을 채록한다.
  *   기본값 [NoOpLogger] — 관측성과 무관한 단위 테스트는 주입을 생략할 수 있다.
+ * @param fragmentLayoutFill 붙여넣기 준비가 조각 안 수식의 결과가 없거나 무효인 것을 채우는 함수(조판 포트 호출 —
+ *   [pasteDispatcher] 위에서 부른다). 기본값(항등)은 수식 없는 단위 테스트용이고, 편집 화면 DI 는 조판 포트로 채우는 함수를 넘긴다.
+ * @param pasteDispatcher 붙여넣기 준비(결과 채움)를 돌리는 작업 디스패처(ADR-0295). 테스트가 시험 디스패처로 바꾼다.
  *
  * @see EditorEngine
  * @see EditorCommand
@@ -220,6 +238,8 @@ class EditorViewModel(
  autoSaveDeps: AutoSaveDeps? = null,
  private val logger: Logger = NoOpLogger,
  residencyBudgetBytes: Long = Long.MAX_VALUE,
+ private val fragmentLayoutFill: (FlowFragment) -> FlowFragment = { it },
+ private val pasteDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
 
  companion object {
@@ -459,10 +479,10 @@ class EditorViewModel(
  * - **설정**: collapsed [EditorCommand.ApplyTextFormat] dispatch 시 [EditorEngine] 이
  *   [ExecutionOutcome.NoOp] 반환 → ViewModel 이 patch 를 본 state 에 저장 (또는 기존
  *   pending 에 [mergePendingFormat] 로 누적).
- * - **소비**: 삽입 계열 — [EditorCommand.InsertText] 와 IME 조합 갱신의 커서 앞 대체
+ * - **소비**: 삽입 계열 — [EditorCommand.InsertText] · 붙여넣기 [EditorCommand.InsertFragment] 와 IME 조합 갱신의 커서 앞 대체
  *   [EditorCommand.ReplaceTextBeforeCursor] — dispatch 시 [consumePendingFormatInto] 가 base
  *   서식 위에 patch 를 얹은 [TextFormat] 을 명령의 `overrideFormat` 으로 전달한 뒤 null 해제.
- *   base 는 `InsertText` 면 커서 위치(선택이 있으면 선택 첫 글자) 서식, 커서 앞 대체면 대체될
+ *   base 는 `InsertText` · `InsertFragment` 면 커서 위치(선택이 있으면 선택 첫 글자) 서식, 커서 앞 대체면 대체될
  *   범위의 첫 글자 서식이다.
  * - **해제**: [EditorCommand.MoveCursor] / [EditorCommand.ExtendSelection] /
  *   사용자 삭제 [EditorCommand.DeleteBackward] / [EditorCommand.DeleteForward] /
@@ -915,7 +935,7 @@ class EditorViewModel(
  * `resumesEditing` 값에 따라 예외 여부가 갈린다(재개 배치는 보존, 통상 이동은 해제).
  *
  * **Phase 2**: 두 독립 command 재작성을 순서대로 적용.
- * - 삽입 계열([EditorCommand.InsertText] · [EditorCommand.ReplaceTextBeforeCursor])이고
+ * - 삽입 계열([EditorCommand.InsertText] · [EditorCommand.InsertFragment] · [EditorCommand.ReplaceTextBeforeCursor])이고
  *   [pendingFormat] 이 non-null 이면 [consumePendingFormatInto] 가 base 서식 위에 patch 를 얹어
  *   명령의 `overrideFormat` 을 채운다. 변환 후 [_pendingFormat] 은 null 해제 (1회 소비 보장).
  * - [EditorCommand.MoveCursor] 또는 [EditorCommand.ExtendSelection] 의 target 이
@@ -969,6 +989,25 @@ class EditorViewModel(
  */
  private fun dispatch(command: EditorCommand, viewportHold: ViewportHoldAnchor?) {
  viewModelScope.launch {
+ executeAndApply(command, viewportHold)
+ }
+ }
+
+ /**
+ * [dispatch] 의 Phase 1 ~ 5 본문 — 지금 스레드(메인)에서 명령을 실행 · 반영하고 결과를 돌려준다.
+ *
+ * [dispatch] 는 이것을 `viewModelScope` 안에서 부르고, [dispatchFormulaEdit] 는 결과 커서로 수식 자리를 추적하려고, [applyPreparedPaste]
+ * 는 붙여넣기 진입 시점의 커서 · 선택 위에서 실행하려고 직접 부른다. 중단 함수가 없어 한 번에 끝난다.
+ *
+ * @param cursor 명령을 실행할 커서 — 기본값은 지금 커서
+ * @param selection 명령을 실행할 선택 — 기본값은 지금 선택
+ */
+ private fun executeAndApply(
+ command: EditorCommand,
+ viewportHold: ViewportHoldAnchor?,
+ cursor: Cursor = _cursor.value,
+ selection: Selection = _selection.value,
+ ): EditorResult {
  _viewportHoldRequest.value = null
 
  // Phase 1: pending format 해제 판정 (command 별 정책).
@@ -981,7 +1020,7 @@ class EditorViewModel(
  // 쌍 결합. granularity 는 여기서 게이트하지 않는다 — Line 이외 granularity 에도 주입되지만
  // EditorEngine 이 그 값을 사용하지 않으므로 무해하다.
  val validGoalX: Long? = verticalGoal
- ?.takeIf { it.document === _document.value && it.cursor == _cursor.value }
+ ?.takeIf { it.document === _document.value && it.cursor == cursor }
  ?.goalXInContent
  val effectiveCommand = validGoalX?.let { injectGoalX(pendingFormatApplied, it) } ?: pendingFormatApplied
 
@@ -989,8 +1028,8 @@ class EditorViewModel(
  val result: EditorResult = trace(TraceSectionNames.DISPATCH) {
  editorEngine.execute(
  document = _document.value,
- cursor = _cursor.value,
- selection = _selection.value,
+ cursor = cursor,
+ selection = selection,
  command = effectiveCommand
  )
  }
@@ -999,7 +1038,7 @@ class EditorViewModel(
  if (
  command is EditorCommand.ApplyTextFormat &&
  result.outcome is ExecutionOutcome.NoOp &&
- _selection.value.isCollapsed
+ selection.isCollapsed
  ) {
  _pendingFormat.value = mergePendingFormat(_pendingFormat.value, command.patch)
  } else if (shouldClearPending) {
@@ -1014,7 +1053,133 @@ class EditorViewModel(
  if (viewportHold != null && result.outcome is ExecutionOutcome.Success) {
  _viewportHoldRequest.value = ViewportHoldRequest(++holdSequence, viewportHold)
  }
+ return result
  }
+
+ // ========================================
+ // 붙여넣기 진입점 — 흐름 조각 (ADR-0295)
+ // ========================================
+
+ /** 준비가 끝난 붙여넣기 — [preparedPastes] 로 나간다. 진입 순서를 지키려고 준비를 하나씩 돌린다. */
+ private val preparedPasteChannel = Channel<PreparedPaste>(Channel.UNLIMITED)
+ private val pasteMutex = Mutex()
+
+ /**
+ * 준비가 끝난 붙여넣기 — 편집 화면이 수집해 [applyPreparedPaste] 로 적용한다(조합 확정 → 적용 → IME 버퍼 초기화로 감싸서).
+ *
+ * [pasteFragment] 를 부른 순서대로 나온다. ViewModel 이 정리되면 진행 중인 준비는 `viewModelScope` 와 함께 취소되고, 아직
+ * 적용하지 않은 것은 편집 화면과 함께 버려진다.
+ */
+ val preparedPastes: ReceiveChannel<PreparedPaste> get() = preparedPasteChannel
+
+ /**
+ * 흐름 조각 붙여넣기의 준비 — 진입 시점을 기록하고, 조각 안 수식의 결과 채움을 작업 디스패처에서 돌린 뒤 [preparedPastes] 로
+ * 내보낸다(editor Spec §24.4 · ADR-0295).
+ *
+ * 진입 기록은 지금 문서 판([documentVersion]) · 커서 · 선택, 그리고 대기 서식이 있으면 그것을 지금 선택 기준으로 소비한 텍스트
+ * 서식이다 — 대기 서식은 여기서 비운다(붙여넣기가 소비하는 동작이고, 준비 중 메뉴 경로의 선택 접기가 대기 서식을 지우기 전에
+ * 잡는다). 결과 채움([fragmentLayoutFill])은 유효 판정의 폰트 digest 읽기까지 메인 밖에서 한다. 이 호출은 문서를 바꾸지 않는다.
+ */
+ fun pasteFragment(fragment: FlowFragment) {
+ val entryVersion = _documentVersion.value
+ val entryCursor = _cursor.value
+ val entrySelection = _selection.value
+ val overrideFormat = _pendingFormat.value?.let { consumePendingFormat(entrySelection) }
+ viewModelScope.launch {
+ pasteMutex.withLock {
+ val filled = withContext(pasteDispatcher) { fragmentLayoutFill(fragment) }
+ preparedPasteChannel.send(PreparedPaste(filled, overrideFormat, entryVersion, entryCursor, entrySelection))
+ }
+ }
+ }
+
+ /**
+ * 준비가 끝난 붙여넣기를 적용한다 — [EditorCommand.InsertFragment] 를 [dispatch] 와 같은 실행 · 반영 경로로 지금 스레드(메인)에서
+ * 실행한다.
+ *
+ * 문서 판이 진입 때와 같으면 진입 시점의 커서 · 선택 위에서 실행한다 — 커서 · 선택만 바꾸는 명령(메뉴 경로의 직후 선택 접기 ·
+ * 탭)은 문서 판을 올리지 않으므로 진입 때 고른 범위가 그대로 대체된다. 문서가 바뀌었으면 진입 시점 자리가 더는 같은 자리가 아닐
+ * 수 있어 지금 커서 · 선택 위에서 실행한다.
+ */
+ fun applyPreparedPaste(prepared: PreparedPaste) {
+ val command = EditorCommand.InsertFragment(prepared.fragment, prepared.overrideFormat)
+ if (_documentVersion.value == prepared.entryVersion) {
+ executeAndApply(command, viewportHold = null, cursor = prepared.entryCursor, selection = prepared.entrySelection)
+ } else {
+ executeAndApply(command, viewportHold = null)
+ }
+ }
+
+ // ========================================
+ // 수식 편집 패널 진입점 (ADR-0289)
+ // ========================================
+
+ /**
+ * 수식 편집 패널의 반영 — [command] 를 지금 스레드(메인)에서 실행 · 반영하고 결과를 돌려준다.
+ *
+ * 패널이 반영 직후 결과 커서로 고칠 수식의 자리를 추적한다([EditorCommand.InsertFormula] · 전환 [EditorCommand.ReplaceFormula]
+ * 뒤 커서는 새 수식 바로 뒤). 일반 명령은 [dispatch] 를 쓴다 — 동기 경로가 패널 밖으로 새지 않게 받는 명령을 셋으로 막는다.
+ *
+ * @throws IllegalArgumentException [command] 가 InsertFormula · ReplaceFormula · RemoveFormula 가 아닐 때
+ */
+ fun dispatchFormulaEdit(command: EditorCommand): EditorResult {
+ require(
+ command is EditorCommand.InsertFormula ||
+ command is EditorCommand.ReplaceFormula ||
+ command is EditorCommand.RemoveFormula
+ ) { "dispatchFormulaEdit takes formula panel commands only: $command" }
+ return executeAndApply(command, viewportHold = null)
+ }
+
+ /** 수식 편집 패널 세션의 Undo group 을 연다 — 패널을 연 동안의 반영 전체가 되돌리기 1 단위다. */
+ fun beginFormulaEditGroup() {
+ editorEngine.beginUndoGroup(UndoGroupOwner.FORMULA_PANEL)
+ sampleUndoAvailability()
+ }
+
+ /** 수식 편집 패널 세션의 Undo group 을 확정한다 — 반영이 있었으면 되돌리기 항목 하나. */
+ fun commitFormulaEditGroup() {
+ editorEngine.commitUndoGroup(UndoGroupOwner.FORMULA_PANEL)
+ sampleUndoAvailability()
+ }
+
+ /**
+ * 수식 편집 패널 세션의 Undo group 을 취소하고 첫 반영 직전 문서 · 커서 · 선택으로 되돌린다 — 되돌리기 항목을 남기지 않는다.
+ *
+ * 새 수식을 넣었다가 소스를 비운 채 닫을 때 쓴다(넣지 않은 것과 같은 결과). group 이 비었으면 아무것도 하지 않는다.
+ */
+ fun cancelFormulaEditGroup() {
+ val snapshot = editorEngine.cancelUndoGroup(UndoGroupOwner.FORMULA_PANEL)
+ if (snapshot != null) executeAndApply(EditorCommand.RollbackToSnapshot(snapshot), viewportHold = null)
+ sampleUndoAvailability()
+ }
+
+ /**
+ * 새 수식의 서식 — 넣는 자리 base([SelectionFormat.insertionBase])에 대기 서식 patch 를 얹은 값. 대기 서식을 소비하지 않는다
+ * (대기 서식 해제는 [EditorCommand.InsertFormula] dispatch 가 한다).
+ */
+ fun formulaInsertionFormat(): TextFormat = insertionFormat(_selection.value, _pendingFormat.value)
+
+ /** 지점 아래 수식 — 지금 문서에서 [EditorEngine.formulaAt] 위임. */
+ fun formulaAt(pageId: PageId, point: PointEMU, basis: LayoutBasis?): FormulaTarget? =
+ editorEngine.formulaAt(_document.value, pageId, point, basis)
+
+ /** [target] 자리 수식의 조각과 그 Run 서식 — 수식이 아니면 null. */
+ fun formulaPieceAt(target: FormulaTarget): Pair<FormulaPiece, TextFormat>? {
+ val run = _document.value.findParagraph(target.paragraphId)?.formulaRunAt(target.charOffset) ?: return null
+ val piece = run.formula ?: return null
+ return piece to run.format
+ }
+
+ /** 지금 선택이 수식 1 자와 정확히 같으면 그 자리 — 수식 하나를 고른 채 INSERT "수식 넣기" 가 재편집으로 연다. */
+ fun selectedFormula(): FormulaTarget? {
+ val selection = _selection.value
+ if (selection.isCollapsed || selection.anchor.paragraphId != selection.focus.paragraphId) return null
+ val start = minOf(selection.anchor.charOffset, selection.focus.charOffset)
+ val end = maxOf(selection.anchor.charOffset, selection.focus.charOffset)
+ if (end - start != 1) return null
+ val target = FormulaTarget(selection.anchor.paragraphId, start)
+ return target.takeIf { formulaPieceAt(it) != null }
  }
 
  /**
@@ -1193,20 +1358,20 @@ class EditorViewModel(
  // ========================================
 
  /**
- * 현재 [selection] 이 가리키는 텍스트를 평문으로 추출 — 복사 액션의 소스.
+ * 현재 [selection] 이 가리키는 흐름 조각 — 복사 · 잘라내기의 원천(클립보드 평문은 [FlowFragment.plainText]).
  *
  * 읽기 전용 질의다 — Document/Cursor/Selection 어느 것도 갱신하지 않는다.
- * `selection.isCollapsed` 면 빈 문자열.
+ * `selection.isCollapsed` 이거나 범위를 해상하지 못하면 null.
  *
- * editor Spec §13.5(Inbound) / §24.2(선택 텍스트 추출).
+ * editor Spec §13.5(Inbound) / §24.2(선택 조각 추출).
  */
- fun selectedText(): String = editorEngine.extractSelectedText(_document.value, _selection.value)
+ fun selectedFragment(): FlowFragment? = editorEngine.extractSelectedFragment(_document.value, _selection.value)
 
  /**
  * 현재 [document] / [cursor] / [selection] 에서 [EditorCommand.SelectPageText] 가
  * 유효한지 — 메뉴 "전체 선택" 항목 활성 여부의 SSoT.
  *
- * [selectedText] 와 동형인 읽기 전용 pull 질의다 ([EditorEngine.canSelectPageText] 위임,
+ * [selectedFragment] 와 동형인 읽기 전용 pull 질의다 ([EditorEngine.canSelectPageText] 위임,
  * StateFlow 어느 것도 갱신하지 않는다). 값이 필요한 시점은 메뉴 표출 프레임뿐이라 별도
  * eager 파생 [StateFlow] 를 두지 않는다 — 정의는 [EditorEngine.canSelectPageText] 단일
  * 진실 공급원을 그대로 재사용한다.
@@ -1316,7 +1481,7 @@ class EditorViewModel(
  *
  * # 판정 정책
  *
- * - [EditorCommand.InsertText] · [EditorCommand.ReplaceTextBeforeCursor]: **소비** path (Phase 2 에서
+ * - [EditorCommand.InsertText] · [EditorCommand.InsertFragment] · [EditorCommand.ReplaceTextBeforeCursor]: **소비** path (Phase 2 에서
  *   [consumePendingFormatInto] 호출) → 본 메서드에서 false 반환 (해제는 Phase 2 에서 직접 처리).
  *   IME 조합 갱신(자모 → 음절)은 커서 앞 대체 하나로 들어오므로, 갱신 도중 대기 서식이 사용자
  *   삭제 해제 규칙에 걸리지 않는다.
@@ -1341,6 +1506,7 @@ class EditorViewModel(
  private fun shouldClearPendingFormat(command: EditorCommand): Boolean =
  when (command) {
  is EditorCommand.InsertText -> false
+ is EditorCommand.InsertFragment -> false
  is EditorCommand.ReplaceTextBeforeCursor -> false
  is EditorCommand.ApplyTextFormat -> false
  is EditorCommand.ApplyTextFormatToPrecedingText -> false
@@ -1377,9 +1543,17 @@ class EditorViewModel(
  private fun consumePendingFormat(baseSelection: Selection): TextFormat {
  val patch = _pendingFormat.value ?: return TextFormat.DOCUMENT_DEFAULT
  _pendingFormat.value = null
+ return insertionFormat(baseSelection, patch)
+ }
 
+ /**
+ * [baseSelection] 의 넣는 자리 base([SelectionFormat.insertionBase] — 미해상이면 [TextFormat.DOCUMENT_DEFAULT])에 [patch] 를
+ * 얹은 서식 — [patch] 가 null 이면 base. 대기 서식 소비([consumePendingFormat])와 새 수식의 서식([formulaInsertionFormat])이
+ * 함께 쓰는 산식이다.
+ */
+ private fun insertionFormat(baseSelection: Selection, patch: TextFormatPatch?): TextFormat {
  val baseFormat = SelectionFormat.insertionBase(_document.value, baseSelection) ?: TextFormat.DOCUMENT_DEFAULT
- return patch.applyTo(baseFormat)
+ return patch?.applyTo(baseFormat) ?: baseFormat
  }
 
  /**
@@ -1389,6 +1563,8 @@ class EditorViewModel(
  * 돌려준다.
  *
  * - [EditorCommand.InsertText]: base 범위 = 현재 선택(선택이 없으면 커서 위치 — 직전 Run 서식).
+ * - [EditorCommand.InsertFragment]: [EditorCommand.InsertText] 와 같다 — 대기 서식은 조각의 텍스트에만 쓰이고, 수식은 조각에
+ *   실린 자기 서식이다(ADR-0294).
  * - [EditorCommand.ReplaceTextBeforeCursor]: base 범위 = 대체될 커서 앞 `removedCount` 자
  *   ([precedingTextSelection]) — base 는 그 범위의 첫 글자 서식이다. 엔진이 `overrideFormat` 없이
  *   대체할 때 잇는 서식과 같은 범위 · 같은 질의([SelectionFormat.insertionBase])라, 대기 서식은 그
@@ -1402,6 +1578,12 @@ class EditorViewModel(
  if (_pendingFormat.value == null) return command
  return when (command) {
  is EditorCommand.InsertText ->
+ if (command.overrideFormat != null) {
+ command
+ } else {
+ command.copy(overrideFormat = consumePendingFormat(_selection.value))
+ }
+ is EditorCommand.InsertFragment ->
  if (command.overrideFormat != null) {
  command
  } else {

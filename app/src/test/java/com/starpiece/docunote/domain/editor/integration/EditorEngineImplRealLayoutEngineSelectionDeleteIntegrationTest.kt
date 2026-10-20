@@ -192,7 +192,7 @@ class EditorEngineImplRealLayoutEngineSelectionDeleteIntegrationTest {
         assertThat(result.selection.focus).isEqualTo(Cursor(paragraphs[7].id, 2))
         assertThat(result.cursor).isEqualTo(result.selection.focus)
 
-        val extracted = editorEngine.extractSelectedText(result.document, result.selection)
+        val extracted = editorEngine.extractSelectedFragment(result.document, result.selection)?.plainText()
         assertThat(extracted).isEqualTo("P5\nP6\nP7\nP8")
     }
 

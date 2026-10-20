@@ -1,5 +1,6 @@
 package com.starpiece.docunote.presentation.rendering
 
+import com.starpiece.docunote.presentation.rendering.fixtures.RecordingFormulaRenderer
 import android.graphics.Canvas
 import android.graphics.Paint
 import com.google.common.truth.Truth.assertThat
@@ -88,7 +89,7 @@ class ParagraphAlignmentRenderGuardTest : BaseTest() {
         val engine = LayoutEngineImpl(MockTextMeasurement(), AndroidLineBreaker(MockTextMeasurement()))
         val renderer = DefaultPageRenderer(
             layoutEngine = engine,
-            textRenderer = TextRendererImpl(rasterPoolFor = { paintPool }),
+            textRenderer = TextRendererImpl(rasterPoolFor = { paintPool }, formulaRenderer = RecordingFormulaRenderer()),
             strokeRenderer = mockk(relaxed = true),
             shapeRenderer = mockk(relaxed = true),
             imageRenderer = mockk(relaxed = true),

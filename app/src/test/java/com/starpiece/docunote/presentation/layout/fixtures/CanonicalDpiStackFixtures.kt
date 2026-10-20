@@ -1,5 +1,6 @@
 package com.starpiece.docunote.presentation.layout.fixtures
 
+import com.starpiece.docunote.TestFormulaFonts
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.starpiece.docunote.domain.document.model.Document
@@ -54,7 +55,7 @@ internal object CanonicalDpiStackFixtures {
     fun screenLikeChain(document: Document): LayoutChainDigest {
         val fontResolver = FontResolver(ApplicationProvider.getApplicationContext<Context>().assets)
         val measurementPaintPool = PaintPool.measurement(fontResolver)
-        val textMeasurement = AndroidTextMeasurement(measurementPaintPool)
+        val textMeasurement = AndroidTextMeasurement(measurementPaintPool, TestFormulaFonts)
         val lineBreaker = AndroidLineBreaker(textMeasurement)
         val layoutEngine: LayoutEngine = LayoutEngineImpl(
             textMeasurement = textMeasurement,
@@ -73,7 +74,7 @@ internal object CanonicalDpiStackFixtures {
      */
     fun measurementStack(fontResolver: FontResolver): LayoutEngine {
         val measurementPaintPool = PaintPool.measurement(fontResolver)
-        val textMeasurement = AndroidTextMeasurement(measurementPaintPool)
+        val textMeasurement = AndroidTextMeasurement(measurementPaintPool, TestFormulaFonts)
         val lineBreaker = AndroidLineBreaker(textMeasurement)
         return LayoutEngineImpl(textMeasurement = textMeasurement, lineBreaker = lineBreaker)
     }

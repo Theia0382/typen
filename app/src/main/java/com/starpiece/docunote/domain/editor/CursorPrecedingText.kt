@@ -22,14 +22,13 @@ import com.starpiece.docunote.domain.document.model.textLength
  * 못하는 사이 모델이 문단 경계를 넘어 바뀌었다"는 손상을 탐지한다. 따라서 본 함수는 이전
  * 문단의 텍스트를 이어 붙이지 않는다 — 문단 지역(paragraph-local) 조회다.
  *
- * # `SelectionText.extract` 와의 의미론 차이
+ * # `SelectionFragment.extract` 와의 의미론 차이
  *
- * 선택 영역 평문 추출([SelectionText.extract], `Paragraph.plainText()` 를 소비)은 여러 문단에
- * 걸친 선택을 `"\n"` 으로 이어 붙여 **문서 조각**을 만드는 것이 목적이라 문단
- * 경계를 넘어야 한다. 본 함수는 반대로 **단일 문단 안의 국소 창**만 필요하다 — 목적이 다르므로
- * 경계 취급이 의도적으로 갈린다. offset 을 문단 길이로 clamp 하는 하한/상한 처리(coerce)
- * 의미론은 두 구현이 동일해야 하므로, 이 조회 또는 `SelectionText.extract` 중 하나를
- * 개정한다면 다른 쪽의 clamp 규칙과 어긋나지 않는지 함께 확인한다. 성능상 창 순회를 유지할
+ * 선택 조각 추출([SelectionFragment.extract])은 여러 문단에 걸친 선택을 문단 목록으로 모아
+ * **문서 조각**을 만드는 것이 목적이라 문단 경계를 넘어야 한다. 본 함수는 반대로 **단일 문단
+ * 안의 국소 창**만 필요하다 — 목적이 다르므로 경계 취급이 의도적으로 갈린다. offset 을 문단
+ * 길이로 clamp 하는 하한/상한 처리(coerce) 의미론은 두 구현이 동일해야 하므로, 이 조회 또는
+ * `SelectionFragment.extract` 중 하나를 개정한다면 다른 쪽의 clamp 규칙과 어긋나지 않는지 함께 확인한다. 성능상 창 순회를 유지할
  * 근거(매 키 입력 호출)가 사라지면 문단 평문 헬퍼에 `takeLast(maxChars)` 를 위임하는 형태로
  * 두 구현을 하나로 모을 수 있다.
  *

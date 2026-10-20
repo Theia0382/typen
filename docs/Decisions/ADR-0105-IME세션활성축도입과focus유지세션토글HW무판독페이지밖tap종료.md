@@ -2,7 +2,7 @@
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | Accepted (Decision Outcome 비활성 전이·비트리거 2항 — [ADR-0109](/Decisions/ADR-0109-소프트키보드하강의세션즉시종료와서식표면IME중립화) 로 부분 대체 · 비활성 전이 항의 색상 팔레트 모달 창 열림 추가 — [ADR-0153](/Decisions/ADR-0153-색상팔레트두팝업의창모달과팔레트IME중립철회) 로 부분 대체 · 비활성 전이 항의 펜 스트로크 cancel · 지우개 시각 커서 소멸 계기에서 손가락 펜 판정(tap · long-press)으로 거둔 잠정 잉크 · 커서를 뺌 — [ADR-0214](/Decisions/ADR-0214-손가락펜손가락의시간거리의도판정) 로 부분 대체) |
+| 상태 | Accepted (Decision Outcome 비활성 전이·비트리거 2항 — [ADR-0109](/Decisions/ADR-0109-소프트키보드하강의세션즉시종료와서식표면IME중립화) 로 부분 대체 · 비활성 전이 항의 색상 팔레트 모달 창 열림 추가 — [ADR-0153](/Decisions/ADR-0153-색상팔레트두팝업의창모달과팔레트IME중립철회) 로 부분 대체 · 비활성 전이 항의 펜 스트로크 cancel · 지우개 시각 커서 소멸 계기에서 손가락 펜 판정(tap · long-press)으로 거둔 잠정 잉크 · 커서를 뺌 — [ADR-0214](/Decisions/ADR-0214-손가락펜손가락의시간거리의도판정) 로 부분 대체 · 활성 전이 항에 수식 편집 패널의 앱 안 닫힘(연 시점 활성일 때) 추가 — [ADR-0291](/Decisions/ADR-0291-수식편집패널이앱안에서닫히면연시점에켜져있던문서입력세션을다시켠다) 로 부분 대체) |
 | 결정일 | 2026-09-17 |
 | 이슈 | DOCUNOTE-254 |
 | 관련 모듈 | UI 조립 (Editor), Rendering (EditorCanvas caret 게이트), Gesture 어댑터 (EditorInputLayer), Text Editor (키 라우팅) |

@@ -1,6 +1,8 @@
 package com.starpiece.docunote.presentation.compose.screens
 
 import androidx.compose.runtime.Immutable
+import com.starpiece.docunote.application.formula.FormulaPanelCloseReason
+import com.starpiece.docunote.application.formula.FormulaPanelState
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.application.viewmodel.HandwritingViewModel
 import com.starpiece.docunote.application.viewmodel.ImageViewModel
@@ -12,15 +14,18 @@ import com.starpiece.docunote.application.viewmodel.element.ElementControllerSet
 import com.starpiece.docunote.application.viewmodel.text.TextContextMenuRequest
 import com.starpiece.docunote.domain.document.OverlayReorder
 import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.editor.FormulaTarget
+import com.starpiece.docunote.domain.formula.FormulaDisplay
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
-import com.starpiece.docunote.domain.layout.TextGeometryQuery
 import com.starpiece.docunote.domain.layout.PageFlowAxis
+import com.starpiece.docunote.domain.layout.TextGeometryQuery
 import com.starpiece.docunote.domain.layout.ViewportAnchor
 import com.starpiece.docunote.domain.layout.ViewportHoldAnchor
 import com.starpiece.docunote.presentation.compose.screens.model.SelectedElementMenuAction
 import com.starpiece.docunote.presentation.compose.screens.model.TextContextMenuAction
 import com.starpiece.docunote.presentation.compose.toolbar.DocumentColorSnapshot
 import com.starpiece.docunote.presentation.image.cache.ScreenOriginalBitmaps
+import com.starpiece.docunote.presentation.rendering.FormulaRenderer
 import com.starpiece.docunote.presentation.rendering.ImageRenderer
 import com.starpiece.docunote.presentation.rendering.InputCoordinateResolver
 import com.starpiece.docunote.presentation.rendering.RenderingPipeline
@@ -130,6 +135,26 @@ internal class TextMenuBinding(
 )
 
 /**
+ * 수식 편집 패널 결선 — 상태와 카드 입력 · 닫기 콜백(ADR-0289).
+ *
+ * @property state 열린 패널의 표시 상태 — null 이면 패널 없음.
+ * @property formulaRenderer 미리보기를 그리는 수식 렌더러(문서와 같은 렌더러).
+ * @property onSourceChanged 소스 칸이 바뀌었다.
+ * @property onDisplayChanged 인라인 / 블록 선택이 바뀌었다.
+ * @property onClose 닫기 — 닫힌 까닭(앱 안 닫기 / 일시정지)을 싣는다.
+ * @property onFocusClaimChanged 패널 창이 컴포지션에 있는 동안의 양보(claim) 신호.
+ */
+@Immutable
+internal class FormulaPanelBinding(
+    val state: FormulaPanelState?,
+    val formulaRenderer: FormulaRenderer,
+    val onSourceChanged: (String) -> Unit,
+    val onDisplayChanged: (FormulaDisplay) -> Unit,
+    val onClose: (FormulaPanelCloseReason) -> Unit,
+    val onFocusClaimChanged: (Boolean) -> Unit,
+)
+
+/**
  * 입력 계층 상향 콜백 — 탭 · 페이지 밖 탭 · long-press 선택 dispatch 의 직전 · 직후 IME 동기 훅과 커서 · 선택이 바뀌기 직전 훅.
  *
  * @property onTapDispatched 탭이 커서를 옮긴 직후.
@@ -138,6 +163,7 @@ internal class TextMenuBinding(
  *   선택을 바꾸기 직전.
  * @property onTextSelectionDispatching long-press 선택 dispatch 직전.
  * @property onTextSelectionDispatched long-press 선택 dispatch 직후.
+ * @property onFormulaTapped 탭 지점 아래 글자가 수식 — 커서 배치 대신 그 수식의 자리를 싣는다(수식 편집 패널 재편집 — ADR-0290).
  */
 @Immutable
 internal class CanvasInputCallbacks(
@@ -146,6 +172,7 @@ internal class CanvasInputCallbacks(
     val onSelectionChanging: () -> Unit,
     val onTextSelectionDispatching: () -> Unit,
     val onTextSelectionDispatched: () -> Unit,
+    val onFormulaTapped: (FormulaTarget) -> Unit,
 )
 
 /**

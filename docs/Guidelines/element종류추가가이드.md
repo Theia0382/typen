@@ -29,7 +29,7 @@
 
 - **대상** — `PageElement`(sealed)의 새 자식 종류. 페이지 위에 자유 배치되는 overlay element 다.
 - **범위 밖**
-  - 텍스트 흐름(`Paragraph` / `Run`) 안의 새 요소 종류(인라인 수식 등). 편집 · 레이아웃 · 직렬화 경로가 overlay 와 달라 이 문서의 행이 적용되지 않으며, 별도의 지점 목록이 필요하다.
+  - 텍스트 흐름(`Paragraph` / `Run`) 안의 새 요소 종류. 편집 · 레이아웃 · 직렬화 경로가 overlay 와 달라 §2 ~ §6 의 행이 적용되지 않는다 — 텍스트 흐름 원자의 참여 지점은 선례인 수식 Run(인라인 수식 · 블록 수식 문단)으로 §10 이 따로 적는다.
   - 기존 종류 고유 기능의 확장 — 이미지 자르기(crop)와 그 진단, 도형 · 이미지 스타일 편집 패널. 새 종류가 같은 능력을 가져야 하면 그 기능 자체를 선례로 삼아 새로 만든다.
   - 새 겹침 층의 신설. 이 문서는 층을 배정하는 결정 지점(A3)만 가리킨다 — 새 층의 규칙은 [ADR-0132](/Decisions/ADR-0132-overlay겹침순서의겹침층모델과구문서reader관용정규화)의 개정 사안이다.
 
@@ -186,4 +186,24 @@ git -C <저장소 루트>/docs -c core.quotePath=false grep -nE '도형 ?[·/,] 
 - **검출 열** — 한 지점의 검출 기제가 바뀌면(쌍 열거를 포괄 갈래 없는 종류 분기로 바꾸는 등) 그 행의 검출 열을 고친다.
 - **앵커** — 이 문서는 `§0 표기 규약` 을 가지므로 문서 게이트 G3 의 검사 대상이다. 행이 가리키는 심볼이 사라지거나 이름이 바뀌면 error 로 드러난다.
 - **경로** — 컴파일 강제 지점의 KDoc · 주석과 트립와이어의 실패 메시지가 이 문서의 경로(`Guidelines/element종류추가가이드`)를 가리킨다. 파일명을 바꾸면 그 링크도 함께 고친다.
-- **행 ID** — 폐지한 행은 결번으로 두고, 새 행은 해당 프로필의 다음 번호를 쓴다(§0).
+- **행 ID** — 폐지한 행은 결번으로 두고, 새 행은 해당 프로필의 다음 번호를 쓴다(§0). §10 의 행은 접두 `T` 를 쓴다.
+
+## 10. 텍스트 흐름 원자 — 수식 Run 의 참여 지점 [계약]
+
+수식은 overlay element 가 아니라 문단 텍스트 안의 원자 1 자(U+FFFC)이고(블록 수식은 그 원자 하나만 담은 문단), 그 Run 이 수식 조각을 싣는다([domain-model Spec §3.8](/Specs/domain-model/docunote-domain-model-spec)). 원자인지는 Run 의 필드(`formula`) 하나로만 정한다 — 같은 대체 문자가 텍스트 Run 에 있으면 글자다. 텍스트 흐름에 새 원자 종류를 더하거나 수식 Run 의 동작을 바꿀 때 아래 지점을 함께 본다. 행 형식 · 검출 어휘는 §0 과 같고 ID 접두는 `T` 다.
+
+| ID | 지점 (앵커) | 할 일 · 결정 | 빠뜨리면 (증상) | 검출 | 계약 정본 |
+|---|---|---|---|---|---|
+| T1 | Run 재구성 — `app/src/main/java/com/starpiece/docunote/domain/document/model/Run.kt:Run` (생성자 넷째 인자) · `:slice` · `:withFormat` | Run 을 다시 만드는 자리는 원자 필드를 명시하거나 필드를 옮기는 사본(`slice` · `withFormat`)을 쓴다. 텍스트 Run 만 만드는 3 인자 생성자는 테스트 전용이다(main 에서 쓰면 컴파일 오류) | 필드를 버리면 Run 을 다시 만드는 편집(분할 · 서식)에서 수식이 글자가 된다 | 컴파일 | [domain-model Spec §3.8](/Specs/domain-model/docunote-domain-model-spec) |
+| T2 | 이웃 Run 병합 — `app/src/main/java/com/starpiece/docunote/domain/editor/engine/ParagraphRunEdits.kt:mergeAdjacentSameFormat` | 원자 Run 은 같은 서식 이웃과 합치지 않는다 | 원자와 이웃 글자가 한 Run 이 되어 수식 조각이 사라진다 | 단위 테스트 | [editor Spec §35.2](/Specs/editor/docunote-editor-spec) |
+| T3 | 경계 입력 — `app/src/main/java/com/starpiece/docunote/domain/editor/engine/ParagraphRunEdits.kt:insert` | 착지 Run 이 원자면 그 Run 에 끼워 넣지 않고 그 서식을 이은 새 텍스트 Run 으로 넣는다 | 수식 뒤에서 친 글자가 수식 Run 의 텍스트에 섞이고, 그 Run 이 수식 조각 없이 다시 만들어져 수식이 조용히 글자로 바뀐다 | 단위 테스트 | [editor Spec §35.2](/Specs/editor/docunote-editor-spec) |
+| T4 | 측정 질의 — `app/src/main/java/com/starpiece/docunote/domain/layout/ITextMeasurement.kt:measureFormula` · `app/src/main/java/com/starpiece/docunote/domain/layout/FormulaBoxes.kt:measure` | 원자의 크기(advance · ascent · descent)를 측정 포트로 낸다 — 엔진을 부르지 않고 저장된 결과 또는 결정적 자리 표지 | 추상 멤버라 구현마다 빌드되지 않는다 | 컴파일 | [layout-engine Spec §22.1](/Specs/layout-engine/docunote-layout-engine-spec) |
+| T5 | 줄바꿈 · 줄 높이 — `app/src/main/java/com/starpiece/docunote/presentation/layout/AndroidLineBreaker.kt:calculateLineLayout` · `:finishLine` | 원자는 상자 하나의 segment(`LineSegment.formula`)로 끊고, 원자가 든 줄만 baseline 위 · 아래를 따로 모아 높이를 정한다 | 원자가 U+FFFC 글자 폭 · 텍스트 높이로 잡혀 줄이 겹치거나 잘린다 | 단위 테스트 | [layout-engine Spec §22.2](/Specs/layout-engine/docunote-layout-engine-spec) |
+| T6 | hit · X 사상 · run 폭 합 — `app/src/main/java/com/starpiece/docunote/domain/layout/engine/LineXGeometry.kt:locateXInLine` · `:measureRunsWidth` | 원자 위 X 는 앞 · 뒤 둘 중 하나(폭의 절반 기준), 폭 합은 상자 advance | 원자 가운데로 caret 이 들어가거나 caret X 가 그림과 어긋난다 | 단위 테스트 | [layout-engine Spec §22.3](/Specs/layout-engine/docunote-layout-engine-spec) |
+| T7 | 줄 캐시 해시 — `app/src/main/java/com/starpiece/docunote/domain/layout/engine/PageLayoutMetrics.kt:lineLayoutContentHash` | 원자의 크기를 바꾸는 필드(수식은 소스 digest · 표시 형식 · 결과 키)를 해시 입력에 넣는다 | 원자를 고쳐도 옛 줄 레이아웃이 남아 폭 · 높이가 틀린 채 그려진다 | 단위 테스트 | [layout-engine Spec §22.4](/Specs/layout-engine/docunote-layout-engine-spec) |
+| T8 | 렌더 두 경로 — `app/src/main/java/com/starpiece/docunote/presentation/rendering/TextRendererImpl.kt:renderParagraph` · `:drawJustifiedLine` · `:drawFormula` | 일반 · 양쪽 정렬 두 경로 모두 원자 segment 를 글자 대신 그리고 장식을 건너뛴다 | 한 경로에서 원자가 U+FFFC 글자로 그려지거나 뒤 글자 위치가 밀린다 | 단위 테스트 | [renderer Spec §5.1](/Specs/renderer/docunote-renderer-spec) |
+| T9 | 서식 적용 · 선택 서식 집계 — `app/src/main/java/com/starpiece/docunote/domain/editor/TextFormatPatch.kt:applyToFormula` · `app/src/main/java/com/starpiece/docunote/domain/editor/SelectionFormat.kt:summarize` | 원자에 쓰는 문자 서식만 반영하고, 툴바 요약도 그 필드만 원자로 센다 | 수식 하나가 섞인 범위의 굵게 표시가 늘 혼합으로 나오거나, 원자에 쓰지 않는 서식이 저장된다 | 단위 테스트 | [editor Spec §35.3](/Specs/editor/docunote-editor-spec) |
+| T10 | 단위 선택 — `app/src/main/java/com/starpiece/docunote/domain/editor/engine/SelectionEditing.kt:selectTextUnit` | hit 가 절반 규칙으로 원자 뒤에 붙었을 때 지점 아래 글자를 원자로 삼는다 | 수식 오른쪽 절반을 길게 누르면 선택 대신 caret 만 놓인다 | 단위 테스트 | [editor Spec §35.5](/Specs/editor/docunote-editor-spec) |
+| T11 | wire — `app/src/main/java/com/starpiece/docunote/domain/document/model/Run.kt:RunSerializer` | 원자 필드를 선택 키로 싣고 없으면 키를 쓰지 않는다(텍스트 Run 의 wire 무변경). 형식 판 · 구 앱 처분은 §4.1 과 같은 결정이다 | 다시 열면 원자가 글자가 되거나, 텍스트 Run 의 wire 가 바뀌어 구 앱 호환이 깨진다 | 단위 테스트 | [dnote Spec §6.5.2](/Specs/dnote/dnote-format-spec) |
+| T12 | 결과 채움 — `app/src/main/java/com/starpiece/docunote/domain/document/FormulaLayoutFill.kt:fillInvalid` | 원자의 그림을 만드는 외부 계산(수식 조판)은 레이아웃 · 명령 밖에서 채우고, 바뀐 것이 없으면 인스턴스를 유지한다 | 결과 없는 수식이 편집 화면에서도 자리 표지로만 보인다 | 단위 테스트 | [수식 Spec §2.1](/Specs/formula/docunote-formula-spec) |
+| T13 | 블록 수식 문단 — `app/src/main/java/com/starpiece/docunote/domain/document/model/Paragraph.kt:isBlockFormula` · `app/src/main/java/com/starpiece/docunote/domain/editor/engine/BlockFormulaParagraphs.kt:joinOf` · `app/src/main/java/com/starpiece/docunote/domain/editor/engine/TextEditing.kt:insertText` | 문단 하나를 통째 차지하는 원자(블록 수식 — 그 Run 하나만 담은 문단, `Paragraph` 생성자의 I-PA4)를 둘 때, 문단을 만들거나 잇는 편집 경로(삽입 · 문단 나누기 · 한 글자 삭제 · 문단 병합 · 범위 접합)가 블록 판정을 거쳐 처분을 따른다(`BlockFormulaParagraphs`) | 블록 수식과 다른 글자가 한 문단에 섞이는 편집이 I-PA4 예외로 끝나 앱이 멈춘다 | 단위 테스트 | [editor Spec §36](/Specs/editor/docunote-editor-spec) |

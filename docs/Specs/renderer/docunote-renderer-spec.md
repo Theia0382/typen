@@ -517,11 +517,13 @@ fun renderParagraph(
 
 **서식 적용의 단일 소재**: underline / strikethrough / fake italic / color / typeface 와 장식 치수(여부 · 위치 · 두께 · 색)는 전부 §9.1 의 `PaintPool` 이 단일 책임으로 정합니다. 간격이 없는 줄은 `acquirePaint(format)` 의 Paint 플래그 장식을 그대로 쓰고 렌더러는 밑줄 · 취소선을 긋지 않습니다. **양쪽 정렬 줄에서만** 글자를 분배 단위마다 따로 그리므로 플래그 장식이 단위마다 끊기는 것을 막으려고, 렌더러가 장식 플래그를 끈 `acquireGlyphPaint` 로 글자를 그리고 `decorationLines` 가 낸 치수로 segment 시각 구간(첫 단위 X ~ 다음 segment 시작 X, 마지막 segment 는 줄 시각 끝)에 사각형 하나를 긋습니다 — 간격 위로 장식이 이어집니다([ADR-0264](/Decisions/ADR-0264-줄가로배치는도메인단일산식이정하고렌더와레이아웃질의가같은값을소비한다)). 단위 위치는 segment 시작(측정 EMU) + segment 안 래스터 advance 라 세그먼트 그리기와 같은 오차 구조를 따릅니다([ADR-0125](/Decisions/ADR-0125-측정래스터드리프트의세그먼트drawText유지와상한봉인) 보존). `emuToMedia(emu, mediaContext)` 는 §8 의 변환 함수입니다.
 
+**수식 segment**(`segment.formula` 가 있는 segment — 인라인 수식 · 블록 수식 문단 공통 — [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) §22): 두 경로 모두 그 segment 의 글자를 `drawText` 하지 않고 segment 시작 X · 줄 baseline 을 원점으로 수식을 그린 뒤 `widthEMU` 만큼 전진한다 — 유효 결과가 있으면 수식 렌더러(§5.7)에 결과 · 원점 · 그 Run 의 글자 색 · 매체 문맥을 넘기고, 없으면 자리 표지 문자열을 자리 표지 서식(글자 크기만 이은 기본 서식)에 오류 색 `0xFFC62828` · 밑줄을 얹은 Paint 로 그린다. 양쪽 정렬 줄의 수식 segment 는 단위 분배 · 래스터 advance 를 거치지 않고, 밑줄 · 취소선 장식 사각형도 긋지 않는다(수식에 쓰는 문자 서식은 글자 크기 · 색뿐). 텍스트 Run 안의 U+FFFC 는 수식이 아니라 글자로 그린다.
+
 **Italic 처리**(§9.1 위임): `TextFormat.italic = true` 이고 폰트가 native italic 미보유 시 `paint.textSkewX = -0.25f` (fake italic). 본 정책은 Domain Model 의 폰트 SSoT 정의에 따릅니다.
 
 **Color 처리**(§9.1 위임): `TextFormat.color` 를 `paint.color` 에 적용. 색공간은 sRGB.
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/TextRendererImpl.kt:renderParagraph` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/TextRendererImpl.kt:drawJustifiedLine` · `app/src/main/java/com/starpiece/docunote/presentation/layout/PaintPool.kt:acquireGlyphPaint` · `app/src/main/java/com/starpiece/docunote/presentation/layout/PaintPool.kt:decorationLines`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/TextRendererImpl.kt:renderParagraph` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/TextRendererImpl.kt:drawJustifiedLine` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/TextRendererImpl.kt:drawFormula` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/TextRendererImpl.kt:FORMULA_ERROR_COLOR` · `app/src/main/java/com/starpiece/docunote/presentation/layout/PaintPool.kt:acquireGlyphPaint` · `app/src/main/java/com/starpiece/docunote/presentation/layout/PaintPool.kt:decorationLines`
 
 ### 5.2 StrokeRenderer (DeterministicBrush) [목표 설계]
 
@@ -660,6 +662,8 @@ fun render(canvas: Canvas, pageSettings: PageSettings, mediaContext: RenderMedia
 ```kotlin
 object LinePaintConfigurator {
     fun configure(paint: Paint, lineStyle: LineStyle, dpi: Float)
+    fun paintCap(cap: LineCap): Paint.Cap
+    fun paintJoin(join: LineJoin): Paint.Join
     fun dashIntervals(dashPattern: LineDash, strokeWidthPx: Float): FloatArray?
 }
 ```
@@ -670,7 +674,7 @@ object LinePaintConfigurator {
 |------|------|
 | `color` | `lineStyle.color` (ARGB Int) 그대로 |
 | `strokeWidth` | Points → Pixel (`CoordinateSystem.pointToPixel(lineStyle.width, dpi)`) — 단일 변환 지점 |
-| `strokeCap` / `strokeJoin` | `LineCap` / `LineJoin` enum 매핑 (Android 의존 변환을 Domain enum 에서 분리하여 본 유틸이 처리) |
+| `strokeCap` / `strokeJoin` | `LineCap` / `LineJoin` enum 매핑 (Android 의존 변환을 Domain enum 에서 분리하여 본 유틸이 처리) — 대응 표는 `paintCap` · `paintJoin` 두 함수 하나씩이고 `configure` 와 수식 렌더러(§5.7)가 함께 쓴다 |
 | `strokeMiter` | `LineInkExtent.MITER_LIMIT`(4 — Android 기본값과 같다) 명시 설정 — 배치 판정의 선 잉크 돌출량 산식([Shape Spec](/Specs/shape/docunote-shape-spec) §2.8)과 같은 miter 한도를 쓰게 하는 SSoT 결선. 값이 기본과 같아 화면 · PDF · 썸네일 결과는 바뀌지 않는다 |
 | `pathEffect` | `dashIntervals` 산식 (strokeWidth 배수 — DASH `[4sw, 2sw]` / DOT `[sw, 2sw]` / DASH_DOT `[4sw, 2sw, sw, 2sw]`) 으로 `DashPathEffect` 생성. SOLID 는 `null` 해제 |
 
@@ -680,6 +684,13 @@ object LinePaintConfigurator {
 
 - **ShapeRenderer**: `ShapeRendererImpl` 의 선 Paint 구성이 본 유틸로 위임됩니다 (thin wrapper — 호출처 거동 동일). 화살표 head 의 `pathEffect = null` 후처리는 ShapeRenderer 측 후속 처리입니다.
 - **ImageRenderer**: `style.border` 테두리 Paint 구성 (§5.4).
+- **FormulaRenderer**: 수식 선의 선 끝 · 연결만 `paintCap` · `paintJoin` 으로 (§5.7) — 선 두께 · 점선은 수식 조판 결과의 값이다.
+
+### 5.7 FormulaRenderer [계약]
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/presentation/rendering/FormulaRenderer.kt:FormulaRenderer` · `app/src/main/java/com/starpiece/docunote/presentation/formula/rendering/FormulaRendererImpl.kt:FormulaRendererImpl`
+
+수식 조판 결과 하나를 Canvas 에 그리는 sub-renderer 다. 원점(수식 왼쪽 baseline 점)은 호출자가 그 Canvas 의 좌표(매체 px)로 주고, 수식 안 EMU 는 매체 문맥의 dpi 로 px 가 된다 — 화면 · PDF · 썸네일 공통이고 상태가 없다. 그리기 규칙(글리프 `drawGlyphs` · 선과 곡선 `drawPath` · 그룹 변환 · clip · 칠)의 정본은 [수식 Spec](/Specs/formula/docunote-formula-spec) §7 이다. **소비자는 텍스트 renderer 하나다** — 텍스트 renderer 가 유효 결과가 있는 수식 segment 를 넘긴다(§5.1). 렌더러는 상태가 없어 DI 가 앱 수명 single 로 만들고(글리프 폰트 대응과 함께), 렌더 스택 조립 함수(§11.10)는 생성자로 받은 그 인스턴스를 텍스트 renderer 에 넘긴다 — 렌더 부품 생성의 "조립 함수 파일 하나" 규칙은 렌더 인터페이스 일곱(텍스트 · 손글씨 · 도형 · 이미지 · 배경 · 페이지 · 파이프라인)에 대한 것이고, 이 결선은 조립기 소스 게이트가 따로 고정한다.
 
 ---
 
@@ -864,6 +875,7 @@ PDF 매체는 zoom/pan 이 없으므로 content px = 매체 point 로, `Transfor
 - TextRenderer 의 `Canvas.drawText` 는 PDF 에서 vector text 로 기록됨 (Android PdfDocument API 정책).
 - StrokeRenderer / ShapeRenderer 의 `Canvas.drawPath` 는 PDF 에서 vector path 로 기록됨.
 - ImageRenderer 만 raster (Bitmap → PDF image stream).
+- FormulaRenderer(§5.7)의 글리프는 `Canvas.drawGlyphs`, 선 · 곡선은 `drawPath` 로 기록된다 — 글리프는 임베딩된 서브셋 Type 3 폰트로 기록되고 이미지가 없다(수식 Spec §7.2).
 
 **폰트 임베딩**: 앱 내장 폰트 (Noto Sans KR / Noto Serif KR / Noto Sans Mono) 를 PDF 에 임베딩. Android PdfDocument API 가 자동 처리 (Typeface.CustomFallbackBuilder 결과의 글리프만 임베딩).
 
@@ -1153,6 +1165,7 @@ ReplaceOverlay (editor-spec §5.5) 가 다루는 element 의 EMU 좌표는 §8.5
 | StrokeRenderer | 자체 보유 상수 `Paint` 필드 (brush 종류별) — 풀 미경유 |
 | ShapeRenderer | 자체 보유 `Paint` 필드 (line / fill) 를 style 별로 재설정 — 풀 미경유 |
 | ImageRenderer | 자체 보유 `Paint` 필드 (bitmap / border / crop) — 풀 미경유 |
+| FormulaRenderer | 렌더 호출 안의 지역 `Paint` 하나 — 풀 미경유. 글리프 Paint 의 텍스트 플래그는 래스터 역할 값(`PaintPoolRole.RASTER` — 선형 advance + 서브픽셀 위치)을 그대로 쓴다 |
 
 Stroke / Shape / Image 는 서식 조합의 카디널리티가 낮아 인스턴스 수명 동안 유지되는 소수의 `Paint` 필드로 충분합니다. 풀링은 line 마다 서식이 갈리는 텍스트 축에만 필요합니다.
 
@@ -1177,6 +1190,8 @@ Stroke / Shape / Image 는 서식 조합의 카디널리티가 낮아 인스턴�
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/presentation/layout/PaintPool.kt:PaintPool` · `app/src/main/java/com/starpiece/docunote/presentation/layout/FontResolver.kt:FontResolver`
 
 두 캐시 모두 `PaintPool` 내부에 있습니다 — 별도 클래스가 아닙니다. §9.1 의 링 버퍼가 설정 결과를 보존하지 않으므로, 반복 설정 비용을 실제로 걷어내는 것은 이 두 캐시입니다.
+
+`FontResolver` 의 자산 경로 상수에는 수식 폰트 `ASSET_FORMULA_MATH`(New Computer Modern Math Book)도 있다 — 수식 엔진에 등록하는 폰트 바이트와 수식 렌더러의 글리프 폰트가 함께 읽는 유일한 경로이고, 문자 서식의 `FontFamily` 해석에는 쓰지 않는다(`app/src/main/java/com/starpiece/docunote/presentation/layout/FontResolver.kt:ASSET_FORMULA_MATH`, 수식 Spec §3 FML-INV12).
 
 | 캐시 | 키 | 크기 | 값 |
 |---|---|---|---|
@@ -1366,6 +1381,17 @@ interface BackgroundRenderer {
 ```
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/TextRenderer.kt:TextRenderer` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/StrokeRenderer.kt:StrokeRenderer` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ShapeRenderer.kt:ShapeRenderer` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ImageRenderer.kt:ImageRenderer` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/BackgroundRenderer.kt:BackgroundRenderer` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/DefaultPageRenderer.kt:dispatchOverlayElement`
+
+수식 sub-renderer interface 도 이 패키지에 있다 — 페이지 렌더러가 직접 쓰지 않고 텍스트 renderer 가 수식 segment 를 넘긴다(§5.1 · §5.7).
+
+```kotlin
+interface FormulaRenderer {
+    /** 수식 조판 결과를 원점(그 Canvas 의 px — 왼쪽 baseline 점)에 그린다. 칠이 "색을 정하지 않음" 인 글리프 · 선 · 채움은 runColor. */
+    fun render(canvas: Canvas, layout: FormulaLayout, originX: Float, baselineY: Float, runColor: Int, mediaContext: RenderMediaContext)
+}
+```
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/FormulaRenderer.kt:FormulaRenderer`
 
 ### 11.4 RenderMediaContext data class [목표 설계]
 
@@ -1872,7 +1898,8 @@ class ViewportManagerImpl(override val axis: PageFlowAxis) : ViewportCalculator,
 | `ShapeRenderer.render(canvas, element, mediaContext, strokeWidthMarginPt = 0f)` | ShapeElement 렌더 (§5.3) — 선 폭 여유는 선 두께에만 더하고 경로 · 화살촉 길이 · dash 간격은 원본 선 폭으로 산출 (§5.3 · §23.4) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/ShapeRenderer.kt:render` |
 | `ImageRenderer.render(canvas, element, mediaContext)` | ImageElement 렌더 (§5.4) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/ImageRenderer.kt:render` |
 | `BackgroundRenderer.render(canvas, pageSettings, mediaContext)` | Page 배경 렌더 (§5.5) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/BackgroundRenderer.kt:render` |
-| `RenderStackAssembler.assemble(document, imageBitmapCache)` · `assembleIsolated(document)` → `RenderStack` | 렌더 스택 조립의 유일한 자리 — 측정 Paint 풀(정준 DPI) → 텍스트 측정 → 줄바꿈 → LayoutEngine(DI 의 로거) → 입력 문서 재-layout → sub-renderer 5종 → `DefaultPageRenderer` → `RenderingPipelineImpl` 을 호출마다 새로 엮는다. 재-layout 은 렌더러 생성보다 먼저이고 그 산출이 스택의 유일한 렌더 대상(`RenderStack.document`)이다. 편집 화면은 앱 수명 이미지 비트맵 캐시를 넘기고(`assemble` — 산출의 도형 · 이미지 렌더러를 파이프라인 밖에서도 쓴다), PDF · 썸네일은 호출마다 새 캐시로 조립한다(`assembleIsolated`). dpi 는 받지 않는다 — 렌더 시점 매체 문맥이 운반한다. 렌더 부품을 생성하는 생산 파일은 이 조립 함수 파일 하나다([ADR-0262](/Decisions/ADR-0262-렌더스택조립은Rendering모듈의조립함수하나가맡고매체차이는이미지비트맵캐시인자로만표현한다)) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/assembly/RenderStackAssembler.kt:assemble` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/assembly/RenderStackAssembler.kt:assembleIsolated` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/assembly/RenderStackAssembler.kt:RenderStack` · `app/src/test/java/com/starpiece/docunote/presentation/rendering/assembly/RenderStackAssemblySourceGateTest.kt:RenderStackAssemblySourceGateTest` |
+| `FormulaRenderer.render(canvas, layout, originX, baselineY, runColor, mediaContext)` | 수식 조판 결과 렌더 (§5.7) — 소비자는 텍스트 renderer(§5.1) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/FormulaRenderer.kt:render` |
+| `RenderStackAssembler.assemble(document, imageBitmapCache)` · `assembleIsolated(document)` → `RenderStack` | 렌더 스택 조립의 유일한 자리 — 생성자로 폰트 해석 · 로거 · 수식 폰트 정체 · 수식 렌더러를 받는다(DI). 측정 Paint 풀(정준 DPI) → 텍스트 측정(수식 폰트 정체 — 수식 결과의 유효 판정) → 줄바꿈 → LayoutEngine(DI 의 로거) → 입력 문서 재-layout → sub-renderer 5종(텍스트 renderer 에 수식 렌더러) → `DefaultPageRenderer` → `RenderingPipelineImpl` 을 호출마다 새로 엮는다. 재-layout 은 렌더러 생성보다 먼저이고 그 산출이 스택의 유일한 렌더 대상(`RenderStack.document`)이다. 편집 화면은 앱 수명 이미지 비트맵 캐시를 넘기고(`assemble` — 산출의 도형 · 이미지 렌더러를 파이프라인 밖에서도 쓴다), PDF · 썸네일은 호출마다 새 캐시로 조립한다(`assembleIsolated`). dpi 는 받지 않는다 — 렌더 시점 매체 문맥이 운반한다. 렌더 부품을 생성하는 생산 파일은 이 조립 함수 파일 하나다([ADR-0262](/Decisions/ADR-0262-렌더스택조립은Rendering모듈의조립함수하나가맡고매체차이는이미지비트맵캐시인자로만표현한다)) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/assembly/RenderStackAssembler.kt:assemble` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/assembly/RenderStackAssembler.kt:assembleIsolated` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/assembly/RenderStackAssembler.kt:RenderStack` · `app/src/test/java/com/starpiece/docunote/presentation/rendering/assembly/RenderStackAssemblySourceGateTest.kt:RenderStackAssemblySourceGateTest` |
 | `ViewportCalculator.axis` + 12 메서드 (`getPageViewports` / `visibleMainRangeContentPx` / `getPageViewportsInMainRange` / `constrainTransform` / `computeCumulativeContentHeightPx` / `computeCumulativeContentWidthPx` / `computeFitBoxPx` / `computeInitialTransform` / `computePageJumpTransform` / `computeBringIntoViewTransform` / `computeAnchorCenteredTransform` / `constrainTransformKeepingCenterAxis`) | 페이지 배열 축(§25)에 묶인 viewport 산출(가시 page 와 그 페이지 원점) + transform clamp(pan 경계 — 주축 화면 중앙 · 교차축 여유 중앙 수렴, 교차축 최대 길이 변화 시 중심축 보존 보정 포함) + fit 상자 + 배치 transform 산출 (초기·점프·추종/되돌림·방향 전환·화면 유지, §11.9.1·§16.1·§20.3·§25·§24.8 — 초기 배치 · 방향 전환 · 화면 유지는 뷰포트 앵커를 목표점 입력으로 받는다, §24.4) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportCalculator.kt:ViewportCalculator` |
 | `InputCoordinateResolver.screenPixelToPageLocalEMU(...)` | screen px → page-local EMU 입력 역변환 (§11.9.2) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:screenPixelToPageLocalEMU` |
 | `InputCoordinateResolver.pageLocalEmuToScreenPx(document, pageId, anchor, dpi, …)` — `elementId` 키 overload 포함 2 선언 | page-local EMU anchor → viewport-local px 정변환 — element 핸들·컨텍스트 메뉴 anchor 배치의 유일 산출원 (§11.9.2) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:pageLocalEmuToScreenPx` |
@@ -2217,6 +2244,11 @@ currentPage 는 **뷰포트 중앙점을 포함하는 page** 로 정의됩니다
 | [ADR-0263](/Decisions/ADR-0263-PDF페이지박스는실효치수를정수반올림한pt다) | PDF 페이지 박스는 실효 치수를 정수 반올림한 pt 다 | §6.2 의 박스 표기(가로 A4 842 × 595)와 박스 · 렌더 extent 어긋남 서술의 근거 — 규칙의 정본은 Export Spec INV-EX7 |
 | [ADR-0264](/Decisions/ADR-0264-줄가로배치는도메인단일산식이정하고렌더와레이아웃질의가같은값을소비한다) | 줄 가로 배치는 도메인 단일 산식이 정하고 렌더와 레이아웃 질의가 같은 값을 소비한다 | §5.1 의 렌더러가 정렬 산식을 갖지 않고 `LineInfo.startX` 로 그리는 근거와, 양쪽 정렬 줄의 분배 단위별 그리기 · 장식 구간 긋기(§5.1 · §9.1 `acquireGlyphPaint` · `decorationLines`) — [ADR-0125](/Decisions/ADR-0125-측정래스터드리프트의세그먼트drawText유지와상한봉인) 의 세그먼트 그리기를 양쪽 정렬 줄에 한해 단위 그리기로 넓히되 오차 구조 · 상한 봉인은 보존 |
 | [ADR-0266](/Decisions/ADR-0266-줄간격으로늘어난공간은글자위에두고caret은글자높이선택은줄박스를쓴다) | 줄 간격으로 늘어난 공간은 글자 위에 두고 caret 은 글자 높이, 선택은 줄 박스를 쓴다 | §5.1 의 baseline 이 `line.baselineOffset`(줄 간격으로 늘어난 공간 포함)이라 줄 간격 > 1.0 에서 글자가 줄 박스 아래쪽에 그려지는 근거 |
+| [ADR-0279](/Decisions/ADR-0279-수식은고정버전typst공식엔진을네이티브로내장해조판하고Frame을앱렌더러가그린다) | 수식은 고정 버전 typst 공식 엔진을 네이티브로 내장해 조판하고 Frame 을 앱 렌더러가 그린다 | §5.7 수식 sub-renderer · §6.2 수식 글리프 기록 · §9.2 수식 폰트 자산 경로 |
+| [ADR-0284](/Decisions/ADR-0284-수식소스가정한색은그색으로그리고색을정하지않은부분만글자색을따른다) | 수식 소스가 정한 색은 그 색으로 그리고 색을 정하지 않은 부분만 글자 색을 따른다 | §5.7 · §11.3 의 `runColor` 인자 의미 |
+| [ADR-0287](/Decisions/ADR-0287-결과가없거나무효인수식은편집화면열기에서만채우고다음편집저장에싣는다) | 결과가 없거나 무효인 수식은 편집 화면 열기에서만 채우고 다음 편집 저장에 싣는다 | §5.1 수식 segment — 결과 없는 수식의 자리 표지(오류 색 · 밑줄)가 화면 · PDF · 썸네일에 같은 모양으로 그려진다 |
+| [ADR-0289](/Decisions/ADR-0289-수식편집패널은성공한조판마다문서에반영하고패널세션을되돌리기한단위로묶는다) | 수식 편집 패널은 성공한 조판마다 문서에 반영하고 패널 세션을 되돌리기 한 단위로 묶는다 | §20.1 수식 편집 패널 항(열린 동안 추종 정지 · 닫힘 전이 재평가) · §20.4 8 항 ⑪ |
+| [ADR-0292](/Decisions/ADR-0292-수식편집패널이열린동안편집화면크기를연순간그대로고정해키보드로줄지않게한다) | 수식 편집 패널이 열린 동안 편집 화면 크기를 연 순간 그대로 고정해 키보드로 줄지 않게 한다 | §20.1 수식 편집 패널 항(열린 동안 viewport 크기 불변 — 닫힘 전이 평가는 고정 크기로) |
 
 ---
 
@@ -2323,6 +2355,8 @@ owner 는 **입력 시작 시점의 first-hit band 가 1회 각인**되고 진�
 
 **제외 경로 — 페이지 명령 화면 유지**: 페이지 삭제 · LAYOUT 적용이 성공한 프레임의 배치는 화면 유지(§24.8)가 전담합니다 — 커서 장보다 앞선 장의 삭제 · 용지 변경이 커서 장 원점을 옮겨 키가 바뀌어도, 그 프레임은 화면 유지 요청이 미소진이라 추종이 write 하지 않습니다(§20.4 8 항 ⑩). 명령의 대상이 커서가 아니라 사이드바 하이라이트 페이지이므로([ADR-0233](/Decisions/ADR-0233-페이지단위명령의대상은사이드바하이라이트페이지)), 추종이 그 프레임을 덮으면 화면과 하이라이트(곧 다음 명령의 대상)가 커서 장으로 끌려갑니다([ADR-0234](/Decisions/ADR-0234-페이지명령뒤커서보존과적용전화면중앙자리유지)). 앵커가 없는 명령(측정 전 등)은 이 제외에 들지 않고 키 변화대로 추종합니다.
 
+**수식 편집 패널 — 열린 동안 정지 · 닫힘 전이 재평가**: 수식 편집 패널([Editor Spec](/Specs/editor/docunote-editor-spec) §35.7)이 열린 동안의 반영(수식 넣기 · 교체 · 전환)은 커서를 옮겨 키를 바꾸지만 추종은 write 하지 않습니다(§20.4 8 항 ⑪). 패널 카드는 열 때의 편집 위치에 고정되므로(패널이 열린 동안 편집 화면 크기도 연 순간 그대로다 — [ADR-0292](/Decisions/ADR-0292-수식편집패널이열린동안편집화면크기를연순간그대로고정해키보드로줄지않게한다)), 추종이 dim 아래 문서를 스크롤하면 카드와 수식이 떨어집니다. 그래서 패널 열림 여부도 추종의 계기입니다 — 열림 → 닫힘 전이는 키가 그대로여도 평가를 한 번 돌려, 그때의 커서(새 수식 · 전환은 수식 뒤)가 viewport 밖이면 정렬합니다. 그 평가는 그 순간의 viewport 로 합니다 — 편집 화면 크기 고정이 아직 풀리지 않았으면 고정 크기라, 열 때 키보드가 없던 아래쪽 줄의 caret 은 뒤이어 뜨는 재개 키보드 뒤에 남을 수 있고 다음 입력이 줄어든 viewport 기준으로 정정합니다(§20.4 `viewportSize` 행 — 키보드 축소는 계기가 아닙니다). 닫힘 → 열림 전이의 평가는 ⑪ 이 write 없이 끝냅니다([ADR-0289](/Decisions/ADR-0289-수식편집패널은성공한조판마다문서에반영하고패널세션을되돌리기한단위로묶는다)).
+
 **억제 프레임**: 문서당 **첫 non-null 키 관측**은 평가하지 않고 다음 관측부터 활성화합니다. 로드·복구 주입·재생성(새 composition)·문서 전환 프레임의 배치 권위는 초기 배치(§16.3 3항)에 있으며, 추종이 그 프레임을 덮으면 진입 배치가 소실됩니다. **null 관측은 활성화를 소진하지 않습니다** — 문서 교체 직후의 (신문서, 구커서) 전이창이 내는 null 이 활성화를 삼키면 실제 초기 프레임이 추종 대상이 됩니다.
 
 **모드 한정과 비대칭**: 발화는 `InputMode.TextInput` 에 한정합니다 — caret 이 그려지지 않는 비-`InputMode.TextInput`(도형 그리기) 모드에서 뷰포트가 움직이면 사용자에게 인과가 없는 이동이며, 스타일러스·finger-as-pen 손글씨(InputMode 무관)의 진행 중 stroke 도 망칩니다. 반면 **caret 해상 자체는 모드와 무관하게 상시** 수행됩니다. 이 비대칭은 의도된 것입니다 — 해상을 모드로 가르면 키가 모드에 따라 `null` ↔ non-null 로 오가며 **모드 복귀 프레임 자체가 발화**하게 되어 "모드 전환은 발화 계기가 아니다" 가 깨집니다. 모드 한정의 대가(비-`InputMode.TextInput` 모드에서 커서가 화면 밖에 남는 것)는 복귀 후 첫 타건이 정정합니다.
@@ -2394,7 +2428,7 @@ insetEnd      = visibleStart + visibleLen - p
 5. **동일값 무write·무래치** — 산출 결과가 base 와 같으면 (두 축 모두 여백 밴드 안 · pan 경계가 정렬 목표를 현재 값으로 되돌림 — 예: 교차축 중앙 수렴) write 도 래치도 하지 않습니다. 무동작 프레임에 사용자 변형 의미를 부여하면 이후 재측정 (분할 화면 진입 등) 의 초기 배치가 영구 소진됩니다.
 6. **래치** — write 가 실제로 일어난 프레임에서만 초기 배치 재적용 가드를 사용자 변형과 동급으로 set 합니다 (§16.3 5항과 동형). 사용자가 뷰포트를 옮긴 뒤에도 **첫 입력이 즉시 추종**하며, 억제 상태나 억제 창을 두지 않습니다 ([ADR-0071](/Decisions/ADR-0071-커서추종스크롤의트리거범위와포인터배치제외)) — 방향 전환의 억제 표지(§20.1)는 전환 프레임 한 번의 키 변화에만 걸리는 일회성 값이며 억제 창이 아닙니다.
 7. **dispatch 비관여** — 추종은 `EditorCommand` 를 신설하지 않고 편집 명령 진입점을 경유하지 않습니다. 문서 모델·Undo 이력·문서 버전·자동 저장 dirty 어디에도 영향이 없습니다.
-8. **무동작 규칙의 순서** — 평가 본문은 다음 10 규칙을 이 순서로 통과할 때만 write 에 도달합니다. ① 키 미해상(caret 미해상 — §20.1) ② 문서당 첫 non-null 키 관측(arming — 그 프레임의 배치 권위는 초기 배치, §20.1) ③ 포인터 배치 커서(§20.1 제외 경로) — 같은 자리에서 방향 전환 억제 표지(§20.1)가 지금 키와 같으면 write 하지 않습니다 ④ 비 `InputMode.TextInput` 모드(§20.1 모드 한정) ⑤ viewport 미측정(§20.3 no-op ①) ⑥ 산출 결과가 base 와 동일(위 5항) ⑦ 선택 활성 — 비-collapsed 선택의 `SelectionFragment` 가 비어 있지 않음(§18.1 의 `SelectionLayer` 공급원과 **같은 값**). 두 선후는 **규범**이며 재배열은 계약 위반입니다. **포인터 배치 마크와 방향 전환 억제 표지의 소진은 ① 통과 직후**입니다(둘의 관측은 ① 앞에서 함께 읽습니다) — §20.1 이 규정한 두 실패(앞당기면 중간 프레임의 미해상이 마크를 삼켜 포인터 배치가 뒤늦게 추종으로 새고, 미루면 잔류 마크가 같은 커서의 정당한 후속 rect 변화를 영구 억제)가 각각 그 앞뒤에 있습니다. **arming(②)은 ③④⑤ 세 게이트보다 앞**입니다 — 뒤로 옮기면 포인터 배치·비 `InputMode.TextInput`·미측정 프레임이 arming 을 소진하지 않아, 그 뒤에 오는 **정당한 첫 입력 프레임**이 arming 을 대신 소진하며 조용히 억제됩니다. **⑦ 은 열거의 말미**입니다 — ①~⑥ 의 선후가 규범이므로 그 사이에 끼우지 않으며, ⑥ 이 순수 산출(write 0)이라 뒤에 두어도 write 도달 여부가 달라지지 않습니다. 선택이 활성인 프레임은 caret 이 그려지지 않아 추종의 시각 목표가 없고, 그 프레임에서 정렬하면 **보이지 않는 밴드**를 향해 화면이 움직입니다. 술어는 caret 비표시 판정과 **같은 값**(선택 fragment)에서 파생합니다 — 상관이 아니라 동일이므로 한쪽만 바뀌어 어긋나지 않습니다. **⑧ 선택 드래그 진행** — 텍스트 선택 핸들 grab 또는 long-press 유지 드래그가 진행 중인 프레임([Editor Spec](/Specs/editor/docunote-editor-spec) §24.9)에도 write 를 건너뜁니다. 술어는 ⑦ 이 참조하는 선택 fragment 신호가 아니라 그 진행 자체를 EditorCanvas 가 hoist 한 별도 신호이며(추가 상태는 그 하나뿐, 새 판정 산식은 없습니다), 선택 양 끝이 교차해 통과하는 순간의 영-길이 selection 프레임에서 caret 이 잠깐 다시 그려지는 틈이 생겨도 그 틈을 계기로 화면이 움직이지 않도록 봉쇄합니다. **선택 드래그 중 뷰포트 이동은 본 절의 추종이 아니라 §22 의 write 입니다** — 정의역이 분리되며, 그 write 는 이 10 규칙의 어느 것도 거치지 않습니다. **⑨ Undo·Redo 프레임** — 되돌림 지점 노출 요청(§23)이 미소진인 프레임에는 write 를 건너뜁니다. 그 프레임의 배치 권위는 §23 에 있으며, 복원된 caret 밴드와 되돌림 영역 밴드가 다를 때(예: 여러 문단 범위의 되돌림) 두 경로가 같은 프레임에 서로 다른 목표로 write 하는 것을 막습니다. 두 경로가 같은 프레임에 순차로 쓰면 §20.3 출발점 무관성 때문에 **착지값은 대개 같아지지만**, 추종의 write 는 래치(위 6항)를 동반하므로 이 절의 "동일값 무write·무래치"(5항)가 §23 의 무이동 프레임에서 깨집니다 — ⑨ 는 그 깨짐을 막습니다. ⑧ 과 같은 **말미 추가**이며 ①~⑧ 의 선후는 재배열하지 않습니다. **⑩ 페이지 명령 화면 유지 프레임** — 화면 유지 요청(§24.8)이 미소진인 프레임에는 write 를 건너뜁니다. 그 프레임의 배치 권위는 화면 유지 writer 에 있으며, 명령이 커서를 옮기지 않았는데도(대상은 하이라이트 페이지) 커서 장 원점 이동으로 바뀐 키가 화면을 커서 장으로 끌고 가는 것을 막습니다([ADR-0234](/Decisions/ADR-0234-페이지명령뒤커서보존과적용전화면중앙자리유지)). ⑨ 와 같은 형태(같은 처리 안 요청 읽기 · 무동작 사유 기록)의 **말미 추가**이며 ①~⑨ 의 선후는 재배열하지 않습니다.
+8. **무동작 규칙의 순서** — 평가 본문은 다음 11 규칙을 이 순서로 통과할 때만 write 에 도달합니다. ① 키 미해상(caret 미해상 — §20.1) ② 문서당 첫 non-null 키 관측(arming — 그 프레임의 배치 권위는 초기 배치, §20.1) ③ 포인터 배치 커서(§20.1 제외 경로) — 같은 자리에서 방향 전환 억제 표지(§20.1)가 지금 키와 같으면 write 하지 않습니다 ④ 비 `InputMode.TextInput` 모드(§20.1 모드 한정) ⑤ viewport 미측정(§20.3 no-op ①) ⑥ 산출 결과가 base 와 동일(위 5항) ⑦ 선택 활성 — 비-collapsed 선택의 `SelectionFragment` 가 비어 있지 않음(§18.1 의 `SelectionLayer` 공급원과 **같은 값**). 두 선후는 **규범**이며 재배열은 계약 위반입니다. **포인터 배치 마크와 방향 전환 억제 표지의 소진은 ① 통과 직후**입니다(둘의 관측은 ① 앞에서 함께 읽습니다) — §20.1 이 규정한 두 실패(앞당기면 중간 프레임의 미해상이 마크를 삼켜 포인터 배치가 뒤늦게 추종으로 새고, 미루면 잔류 마크가 같은 커서의 정당한 후속 rect 변화를 영구 억제)가 각각 그 앞뒤에 있습니다. **arming(②)은 ③④⑤ 세 게이트보다 앞**입니다 — 뒤로 옮기면 포인터 배치·비 `InputMode.TextInput`·미측정 프레임이 arming 을 소진하지 않아, 그 뒤에 오는 **정당한 첫 입력 프레임**이 arming 을 대신 소진하며 조용히 억제됩니다. **⑦ 은 열거의 말미**입니다 — ①~⑥ 의 선후가 규범이므로 그 사이에 끼우지 않으며, ⑥ 이 순수 산출(write 0)이라 뒤에 두어도 write 도달 여부가 달라지지 않습니다. 선택이 활성인 프레임은 caret 이 그려지지 않아 추종의 시각 목표가 없고, 그 프레임에서 정렬하면 **보이지 않는 밴드**를 향해 화면이 움직입니다. 술어는 caret 비표시 판정과 **같은 값**(선택 fragment)에서 파생합니다 — 상관이 아니라 동일이므로 한쪽만 바뀌어 어긋나지 않습니다. **⑧ 선택 드래그 진행** — 텍스트 선택 핸들 grab 또는 long-press 유지 드래그가 진행 중인 프레임([Editor Spec](/Specs/editor/docunote-editor-spec) §24.9)에도 write 를 건너뜁니다. 술어는 ⑦ 이 참조하는 선택 fragment 신호가 아니라 그 진행 자체를 EditorCanvas 가 hoist 한 별도 신호이며(추가 상태는 그 하나뿐, 새 판정 산식은 없습니다), 선택 양 끝이 교차해 통과하는 순간의 영-길이 selection 프레임에서 caret 이 잠깐 다시 그려지는 틈이 생겨도 그 틈을 계기로 화면이 움직이지 않도록 봉쇄합니다. **선택 드래그 중 뷰포트 이동은 본 절의 추종이 아니라 §22 의 write 입니다** — 정의역이 분리되며, 그 write 는 이 11 규칙의 어느 것도 거치지 않습니다. **⑨ Undo·Redo 프레임** — 되돌림 지점 노출 요청(§23)이 미소진인 프레임에는 write 를 건너뜁니다. 그 프레임의 배치 권위는 §23 에 있으며, 복원된 caret 밴드와 되돌림 영역 밴드가 다를 때(예: 여러 문단 범위의 되돌림) 두 경로가 같은 프레임에 서로 다른 목표로 write 하는 것을 막습니다. 두 경로가 같은 프레임에 순차로 쓰면 §20.3 출발점 무관성 때문에 **착지값은 대개 같아지지만**, 추종의 write 는 래치(위 6항)를 동반하므로 이 절의 "동일값 무write·무래치"(5항)가 §23 의 무이동 프레임에서 깨집니다 — ⑨ 는 그 깨짐을 막습니다. ⑧ 과 같은 **말미 추가**이며 ①~⑧ 의 선후는 재배열하지 않습니다. **⑩ 페이지 명령 화면 유지 프레임** — 화면 유지 요청(§24.8)이 미소진인 프레임에는 write 를 건너뜁니다. 그 프레임의 배치 권위는 화면 유지 writer 에 있으며, 명령이 커서를 옮기지 않았는데도(대상은 하이라이트 페이지) 커서 장 원점 이동으로 바뀐 키가 화면을 커서 장으로 끌고 가는 것을 막습니다([ADR-0234](/Decisions/ADR-0234-페이지명령뒤커서보존과적용전화면중앙자리유지)). ⑨ 와 같은 형태(같은 처리 안 요청 읽기 · 무동작 사유 기록)의 **말미 추가**이며 ①~⑨ 의 선후는 재배열하지 않습니다. **⑪ 수식 편집 패널 열림** — 패널이 열린 프레임에는 write 를 건너뜁니다(§20.1 수식 편집 패널 항). ⑩ 과 같은 **말미 추가**이며 ①~⑩ 의 선후는 재배열하지 않습니다 — ⑥ 뒤 건너뜀은 모두 순수 산출 뒤라 자리에 따라 write 도달 여부가 달라지지 않고 기록되는 무동작 사유만 다릅니다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorViewportArbiter.kt:InitialPlacementBaseDecision`(1 항 판정 술어) · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:EditorInputLayer`(⑧ 신호원 — `onSelectionDragActiveChanged`)
 

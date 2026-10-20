@@ -21,7 +21,7 @@ import com.starpiece.docunote.domain.document.model.textLength
  * - [summarize] — 선택 범위의 필드별 서식 요약. 툴바 서식 표시(editor Spec §11.4.3)가 소비한다.
  * - [summarizeParagraphs] — 선택 범위 문단들의 정렬 · 줄 간격 요약. 툴바의 문단 서식 표시가 소비한다.
  *
- * `SelectionText` / `PageTextSelection` 과 같은 위치 · 가시성(`internal object`) — Domain
+ * `SelectionFragment` / `PageTextSelection` 과 같은 위치 · 가시성(`internal object`) — Domain
  * Layer 순수성 유지(`android.*` 의존 0), [Document] 모델만 읽는다.
  *
  * editor Spec §4.1.4 · §11.4.3.
@@ -68,7 +68,9 @@ internal object SelectionFormat {
      * 빈 문단 carrier 등 길이 0 Run 은 보이는 글자가 없어 세지 않는다(서식 적용은 carrier 에도
      * 패치를 적용하지만 표시는 보이는 글자만 따른다).
      *
-     * 센 Run 들의 서식이 필드마다 모두 같으면 그 값, 하나라도 다르면 `null`(혼합)이다.
+     * 센 Run 들의 서식이 필드마다 모두 같으면 그 값, 하나라도 다르면 `null`(혼합)이다. 수식 Run 은
+     * 글자 크기 · 색만 수식에 쓰므로 그 두 필드에만 센다 — 글꼴 · 굵게 · 기울임 · 밑줄 · 취소선은 텍스트 Run 으로만
+     * 모으고, 범위의 보이는 글자가 수식뿐일 때만 수식 Run 들의 값으로 낸다.
      * [TextFormatSummary.leading] 은 범위의 첫 보이는 글자(Document 순서)의 서식이다. 일곱 필드가
      * 모두 혼합이 되면 뒤 Run 은 결과를 바꿀 수 없으므로 순회를 멈춘다.
      *
@@ -104,7 +106,7 @@ internal object SelectionFormat {
                 for (run in paragraph.runs) {
                     val runEnd = runStart + run.text.length
                     if (run.text.isNotEmpty() && runStart < rangeEnd && rangeStart < runEnd) {
-                        accumulator.add(run.format)
+                        accumulator.add(run.format, isFormula = run.isFormula)
                         if (accumulator.allMixed) break@scan
                     }
                     runStart = runEnd
@@ -114,7 +116,7 @@ internal object SelectionFormat {
         accumulator.result()?.let { return it }
 
         val base = insertionBase(document, selection) ?: return null
-        return SummaryAccumulator().apply { add(base) }.result()
+        return SummaryAccumulator().apply { add(base, isFormula = false) }.result()
     }
 
     /**
@@ -154,54 +156,82 @@ internal object SelectionFormat {
     /**
      * [summarize] 의 필드별 누적기 — 첫 서식이 초기값이자 `leading`, 이후 다른 값이 오면 그
      * 필드는 혼합(`null`)으로 굳는다.
+     *
+     * 수식 Run 은 글자 크기 · 색만 수식에 쓰므로(ADR-0281) 그 둘만 보이는 글자 전체로 모으고, 글꼴 · 굵게 · 기울임 · 밑줄 ·
+     * 취소선은 텍스트 Run 으로만 모은다. 범위의 보이는 글자가 수식뿐이면 그 다섯 필드는 수식 Run 들의 값으로 낸다(빈 집계를
+     * 내지 않는다).
      */
     private class SummaryAccumulator {
         private var leading: TextFormat? = null
-        private var fontFamily: FontFamily? = null
         private var fontSize: Int? = null
-        private var bold: Boolean? = null
-        private var italic: Boolean? = null
-        private var underline: Boolean? = null
-        private var strikethrough: Boolean? = null
         private var color: Int? = null
+        private val text = OtherFields()
+        private val formula = OtherFields()
 
         val allMixed: Boolean
-            get() = leading != null && fontFamily == null && fontSize == null && bold == null &&
-                italic == null && underline == null && strikethrough == null && color == null
+            get() = leading != null && fontSize == null && color == null && text.allMixed
 
-        fun add(format: TextFormat) {
+        fun add(format: TextFormat, isFormula: Boolean) {
             if (leading == null) {
                 leading = format
-                fontFamily = format.fontFamily
                 fontSize = format.fontSize
-                bold = format.bold
-                italic = format.italic
-                underline = format.underline
-                strikethrough = format.strikethrough
                 color = format.color
-                return
+            } else {
+                if (fontSize != format.fontSize) fontSize = null
+                if (color != format.color) color = null
             }
-            if (fontFamily != format.fontFamily) fontFamily = null
-            if (fontSize != format.fontSize) fontSize = null
-            if (bold != format.bold) bold = null
-            if (italic != format.italic) italic = null
-            if (underline != format.underline) underline = null
-            if (strikethrough != format.strikethrough) strikethrough = null
-            if (color != format.color) color = null
+            (if (isFormula) formula else text).add(format)
         }
 
         fun result(): TextFormatSummary? {
             val first = leading ?: return null
+            val other = if (text.started) text else formula
             return TextFormatSummary(
-                fontFamily = fontFamily,
+                fontFamily = other.fontFamily,
                 fontSize = fontSize,
-                bold = bold,
-                italic = italic,
-                underline = underline,
-                strikethrough = strikethrough,
+                bold = other.bold,
+                italic = other.italic,
+                underline = other.underline,
+                strikethrough = other.strikethrough,
                 color = color,
                 leading = first
             )
+        }
+    }
+
+    /** [SummaryAccumulator] 의 글자 크기 · 색 밖 다섯 필드 — 첫 값이 초기값, 다른 값이 오면 혼합(`null`). */
+    private class OtherFields {
+        var started = false
+            private set
+        var fontFamily: FontFamily? = null
+            private set
+        var bold: Boolean? = null
+            private set
+        var italic: Boolean? = null
+            private set
+        var underline: Boolean? = null
+            private set
+        var strikethrough: Boolean? = null
+            private set
+
+        val allMixed: Boolean
+            get() = started && fontFamily == null && bold == null && italic == null && underline == null && strikethrough == null
+
+        fun add(format: TextFormat) {
+            if (!started) {
+                started = true
+                fontFamily = format.fontFamily
+                bold = format.bold
+                italic = format.italic
+                underline = format.underline
+                strikethrough = format.strikethrough
+                return
+            }
+            if (fontFamily != format.fontFamily) fontFamily = null
+            if (bold != format.bold) bold = null
+            if (italic != format.italic) italic = null
+            if (underline != format.underline) underline = null
+            if (strikethrough != format.strikethrough) strikethrough = null
         }
     }
 
@@ -227,7 +257,8 @@ internal object SelectionFormat {
 /**
  * 선택 범위의 필드별 서식 요약 — [SelectionFormat.summarize] 의 반환값.
  *
- * 각 서식 필드는 범위 안 보이는 글자들의 값이 모두 같으면 그 값, 섞였으면 `null`(혼합)이다.
+ * 각 서식 필드는 범위 안 보이는 글자들의 값이 모두 같으면 그 값, 섞였으면 `null`(혼합)이다. 수식은
+ * 글자 크기 · 색에만 들고, 나머지 다섯 필드는 범위에 텍스트 글자가 있으면 텍스트 글자들의 값이다.
  * 툴바가 혼합을 어떻게 보이는지(굵게 등은 꺼짐 · 글자 크기는 빈 칸 · 글자 색은 "정해진 색
  * 없음")는 표시 쪽 규칙이다(ADR-0187).
  *

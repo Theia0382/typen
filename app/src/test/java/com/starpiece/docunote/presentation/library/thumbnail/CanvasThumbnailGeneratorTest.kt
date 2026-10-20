@@ -1,5 +1,7 @@
 package com.starpiece.docunote.presentation.library.thumbnail
 
+import com.starpiece.docunote.presentation.rendering.fixtures.RecordingFormulaRenderer
+import com.starpiece.docunote.TestFormulaFonts
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -151,7 +153,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
         // Robolectric 환경에서 실제 FontResolver 사용
         // (isIncludeAndroidResources = true 로 main assets 공유)
         val fontResolver = FontResolver(context.assets)
-        stackAssembler = RenderStackAssembler(fontResolver = fontResolver, logger = NoOpLogger)
+        stackAssembler = RenderStackAssembler(fontResolver = fontResolver, logger = NoOpLogger, formulaFonts = TestFormulaFonts, formulaRenderer = RecordingFormulaRenderer())
         generator = CanvasThumbnailGenerator(
             renderStackAssembler = stackAssembler,
             width = 100,    // 테스트 속도 위해 작은 사이즈

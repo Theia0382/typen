@@ -75,6 +75,17 @@ class RenderStackAssemblySourceGateTest {
     }
 
     @Test
+    fun `조립 함수는 수식의 폰트 정체를 측정에 · 수식 렌더러를 텍스트 렌더러에 넘기고 DI 가 둘을 준다`() {
+        val assemblerCode = mainSources.getValue(ASSEMBLER_FILE)
+        assertWithMessage("$ASSEMBLER_FILE 의 측정 생성 — 수식 저장 결과의 유효 판정 폰트")
+            .that(assemblerCode).containsMatch(MEASUREMENT_WITH_FORMULA_FONTS.pattern)
+        assertWithMessage("$ASSEMBLER_FILE 의 텍스트 렌더러 생성 — 수식 segment 를 그리는 렌더러")
+            .that(assemblerCode).containsMatch(TEXT_RENDERER_WITH_FORMULA_RENDERER.pattern)
+        val diCode = mainSources.getValue(PRESENTATION_MODULE_FILE)
+        assertWithMessage("$PRESENTATION_MODULE_FILE 의 조립기 등록").that(diCode).containsMatch(DI_ASSEMBLER_FORMULA_ARGS.pattern)
+    }
+
+    @Test
     fun `대조 - 뽑은 렌더러 구현은 알려진 일곱 클래스를 포함한다`() {
         assertWithMessage("main 선언에서 뽑은 렌더 인터페이스 구현 클래스")
             .that(rendererImplementations).containsAtLeastElementsIn(KNOWN_RENDERER_IMPLEMENTATIONS)
@@ -153,6 +164,12 @@ class RenderStackAssemblySourceGateTest {
         val MEASUREMENT_CHAIN_CLASSES = listOf("LayoutEngineImpl", "AndroidTextMeasurement", "AndroidLineBreaker")
 
         val PAINT_POOL_MEASUREMENT = Regex("""\bPaintPool\.measurement\(""")
+
+        const val PRESENTATION_MODULE_FILE = "di/PresentationModule.kt"
+
+        val MEASUREMENT_WITH_FORMULA_FONTS = Regex("""AndroidTextMeasurement\(\s*measurementPaintPool\s*,\s*formulaFonts\s*\)""")
+        val TEXT_RENDERER_WITH_FORMULA_RENDERER = Regex("""TextRendererImpl\(.*\bformulaRenderer\s*=\s*formulaRenderer\s*\)""")
+        val DI_ASSEMBLER_FORMULA_ARGS = Regex("""(?s)RenderStackAssembler\(.*?formulaFonts\s*=\s*get\(\)\s*,\s*formulaRenderer\s*=\s*get\(\)""")
 
         val ASSEMBLE_ISOLATED_CALL = Regex("""\.assembleIsolated\(\s*document\s*\)""")
         val EDITOR_ASSEMBLE_CALL = Regex("""get<RenderStackAssembler>\(\)\.assemble\(\s*document\s*,\s*imageBitmapCache\s*\)""")

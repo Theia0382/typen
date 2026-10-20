@@ -4,6 +4,7 @@ import com.starpiece.docunote.domain.common.logging.Logger
 import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import com.starpiece.docunote.domain.common.logging.identityHex
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.editor.engine.CommandTraits
 import com.starpiece.docunote.domain.editor.engine.CursorNavigation
 import com.starpiece.docunote.domain.editor.engine.EDITOR_ENGINE_LOG_TAG
@@ -19,7 +20,11 @@ import com.starpiece.docunote.domain.editor.engine.deleteFlowCharRange
 import com.starpiece.docunote.domain.editor.engine.mutatesForUndo
 import com.starpiece.docunote.domain.editor.engine.noOpResult
 import com.starpiece.docunote.domain.editor.engine.traits
+import com.starpiece.docunote.domain.editor.fragment.FlowFragment
+import com.starpiece.docunote.domain.formula.FormulaTypesetter
+import com.starpiece.docunote.domain.formula.UnavailableFormulaTypesetter
 import com.starpiece.docunote.domain.layout.LayoutEngine
+import com.starpiece.docunote.domain.layout.model.PointEMU
 
 /**
  * Editor Spec §4 ~ §10 알고리즘의 표준 구현체 — 명령 실행 진입([execute])과 Undo 기록을 맡고, 명령
@@ -35,9 +40,9 @@ import com.starpiece.docunote.domain.layout.LayoutEngine
  *
  * | 협력 객체 | 맡는 명령 · 질의 | editor Spec |
  * |---|---|---|
- * | [TextEditing] | InsertText · DeleteBackward · DeleteForward · InsertParagraphBreak | §4.1 · §4.2 |
+ * | [TextEditing] | InsertText · DeleteBackward · DeleteForward · InsertParagraphBreak · InsertFormula · ReplaceFormula · RemoveFormula · InsertFragment | §4.1 · §4.2 · §35 · §36 · §37 |
  * | [SelectionReplacer] | 비-collapsed 선택 위 입력의 선택 대체 · ReplaceTextBeforeCursor | §4.1.4 · §4.2.4 |
- * | [SelectionEditing] | SelectWordAt · SelectTextUnitAt · AlignSelectionFocus · CollapseSelection · DeleteSelection · SelectPageText · [extractSelectedText] · [canSelectPageText] | §24 |
+ * | [SelectionEditing] | SelectWordAt · SelectTextUnitAt · AlignSelectionFocus · CollapseSelection · DeleteSelection · SelectPageText · [extractSelectedFragment] · [canSelectPageText] | §24 |
  * | [CursorNavigation] | MoveCursor · ExtendSelection · 좌표 → 커서 | §23 · §6 |
  * | [Formatting] | ApplyTextFormat · ApplyTextFormatToPrecedingText · ApplyParagraphFormat · ApplyPageSettings | §4.3 · §8.6 |
  * | [OverlayEditing] | AddOverlay · RemoveOverlay · ReplaceOverlay · RelocateOverlay · ReorderOverlay | §5 · §28 |
@@ -70,6 +75,9 @@ import com.starpiece.docunote.domain.layout.LayoutEngine
  * @property logger 협력 객체가 함께 쓰는 관측 채널 (예: [OverlayEditing.add] 의 stale pageId 폴백
  *                  경고 · 강등 경고). default [NoOpLogger] — logger 를 넘기지 않는 조립은 관측 없이
  *                  동작한다.
+ * @property formulaTypesetter 글자 크기를 바꾸는 서식 명령이 크기가 바뀐 수식을 명령 안에서 다시 조판하는 포트 —
+ *                  편집 명령이 엔진을 부르는 유일한 자리다(ADR-0282). default [UnavailableFormulaTypesetter](엔진 없음 —
+ *                  다시 조판한 수식은 결과 없음). 운영 조립은 DI 가 실제 조판기를 넘긴다.
  *
  * @see EditorEngine
  * @see UndoStack
@@ -79,7 +87,8 @@ import com.starpiece.docunote.domain.layout.LayoutEngine
 class EditorEngineImpl(
     private var layoutEngine: LayoutEngine,
     private val undoStack: UndoStack = DefaultUndoStack(),
-    private val logger: Logger = NoOpLogger
+    private val logger: Logger = NoOpLogger,
+    private val formulaTypesetter: FormulaTypesetter = UnavailableFormulaTypesetter
 ) : EditorEngine {
 
     /**
@@ -92,7 +101,7 @@ class EditorEngineImpl(
     private val selectionEditing = SelectionEditing(currentLayoutEngine, logger)
     private val selectionReplacer = SelectionReplacer(selectionEditing, textEditing, logger)
     private val cursorNavigation = CursorNavigation(currentLayoutEngine, logger, selectionEditing)
-    private val formatting = Formatting(currentLayoutEngine, logger)
+    private val formatting = Formatting(currentLayoutEngine, formulaTypesetter, logger)
     private val overlayEditing = OverlayEditing(currentLayoutEngine, logger)
     private val pageStructure = PageStructureEditing(currentLayoutEngine, logger)
     private val history = UndoHistory(undoStack, currentLayoutEngine)
@@ -233,6 +242,14 @@ class EditorEngineImpl(
             pageStructure.insertNewPageAfter(document, cursor, selection, command.anchorPageId)
         EditorCommand.InsertParagraphBreak ->
             textEditing.insertParagraphBreak(document, cursor)
+        is EditorCommand.InsertFormula ->
+            textEditing.insertFormula(document, cursor, command.piece, command.format)
+        is EditorCommand.InsertFragment ->
+            textEditing.insertFragment(document, cursor, command.fragment, command.overrideFormat)
+        is EditorCommand.ReplaceFormula ->
+            textEditing.replaceFormula(document, cursor, selection, command.paragraphId, command.charOffset, command.piece)
+        is EditorCommand.RemoveFormula ->
+            textEditing.removeFormula(document, cursor, selection, command.paragraphId, command.charOffset)
 
         is EditorCommand.DeletePage ->
             pageStructure.deletePage(document, cursor, selection, command.pageId)
@@ -244,13 +261,16 @@ class EditorEngineImpl(
         EditorCommand.Redo -> history.redo(document, cursor, selection)
     }
 
-    /** editor Spec §24.2 — [SelectionEditing.extractSelectedText] 위임. */
-    override fun extractSelectedText(document: Document, selection: Selection): String =
-        selectionEditing.extractSelectedText(document, selection)
+    /** editor Spec §24.2 — [SelectionEditing.extractSelectedFragment] 위임. */
+    override fun extractSelectedFragment(document: Document, selection: Selection): FlowFragment? =
+        selectionEditing.extractSelectedFragment(document, selection)
 
     /** editor Spec §24.8 — [SelectionEditing.canSelectPageText] 위임. */
     override fun canSelectPageText(document: Document, cursor: Cursor, selection: Selection): Boolean =
         selectionEditing.canSelectPageText(document, cursor, selection)
+
+    override fun formulaAt(document: Document, pageId: PageId, point: PointEMU, basis: LayoutBasis?): FormulaTarget? =
+        selectionEditing.formulaAt(document, pageId, point, basis)
 
     // =================================================================================
     // Composing group 위임 — UndoStack 의 group API 를 EditorEngine 표면에 노출
@@ -259,17 +279,17 @@ class EditorEngineImpl(
     /**
      * [UndoStack.beginGroup] 으로 위임 — IME composing group 시작.
      */
-    override fun beginUndoGroup() = undoStack.beginGroup()
+    override fun beginUndoGroup(owner: UndoGroupOwner) = undoStack.beginGroup(owner)
 
     /**
      * [UndoStack.commitGroup] 으로 위임 — IME composing group 확정.
      */
-    override fun commitUndoGroup() = undoStack.commitGroup()
+    override fun commitUndoGroup(owner: UndoGroupOwner) = undoStack.commitGroup(owner)
 
     /**
      * [UndoStack.cancelGroup] 으로 위임 — IME composing group 취소 + 첫 snapshot 반환.
      */
-    override fun cancelUndoGroup(): DocumentSnapshot? = undoStack.cancelGroup()
+    override fun cancelUndoGroup(owner: UndoGroupOwner): DocumentSnapshot? = undoStack.cancelGroup(owner)
 
     /**
      * [UndoStack.isGroupActive] 으로 위임 — composing group 활성 여부.

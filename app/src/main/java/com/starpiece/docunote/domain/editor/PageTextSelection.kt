@@ -15,7 +15,7 @@ import com.starpiece.docunote.domain.layout.model.CursorAffinity
  * "표시 페이지가 담는 텍스트 전체" 또는 "선택이 걸친 시각 페이지 전 구간" 을 [Selection] 으로
  * 산출하는 순수 함수 모음 — 전체 선택([EditorCommand.SelectPageText])의 범위 SSoT.
  *
- * `SelectionText` / `SelectionOrdering` 과 같은 위치·가시성(`internal object`) — Domain Layer
+ * `SelectionFragment` / `SelectionOrdering` 과 같은 위치·가시성(`internal object`) — Domain Layer
  * 순수성 유지(`android.*` 의존 0), [Document] 모델만 읽습니다. 표시 페이지의 정체(어느
  * [PageId] 가 화면에 보이는 페이지인가) 는 호출자([EditorEngineImpl])가
  * `LayoutEngine.resolveCaretPosition` 으로 산출해 [rangeOf] 에 넘깁니다 — [spannedRange] 는

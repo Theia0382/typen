@@ -48,6 +48,9 @@ import com.starpiece.docunote.domain.editor.CursorTarget
 import com.starpiece.docunote.domain.editor.OverlayAddResult
 import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.editor.TextFormatPatch
+import com.starpiece.docunote.domain.editor.fragment.FlowFragment
+import com.starpiece.docunote.domain.editor.fragment.FragmentParagraph
+import com.starpiece.docunote.domain.editor.fragment.FragmentPiece
 import com.starpiece.docunote.domain.layout.exception.PromotionFailureException
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.editor.DocumentSnapshot
@@ -1011,6 +1014,42 @@ class EditorViewModelTest {
  assertEquals("a", insertCommand.text)
  assertNotNull(insertCommand.overrideFormat)
  assertEquals(true, insertCommand.overrideFormat?.bold)
+ }
+
+ /**
+ * T-V3b: collapsed ApplyTextFormat → InsertFragment dispatch → pending 소비 (InsertText 와 같은 소비 경로).
+ *
+ * 조각 붙여넣기도 대기 서식을 텍스트 override 로 소비하고 pending 을 비운다 — 수식은 조각의 자기 서식이라 이 override 를
+ * 쓰지 않는다(엔진 단위 테스트가 확인).
+ */
+ @Test
+ fun `T-V3b collapsed ApplyTextFormat → InsertFragment — pending 소비`() = runTest {
+ every { editorEngine.execute(any(), any(), any(), any<EditorCommand.ApplyTextFormat>()) } returns
+ EditorResult(
+ document = initialDocument,
+ cursor = initialCursor,
+ selection = initialSelection,
+ outcome = ExecutionOutcome.NoOp("ApplyTextFormat with collapsed selection (cursor.format pending)")
+ )
+ viewModel.dispatch(EditorCommand.ApplyTextFormat(TextFormatPatch(bold = true)))
+ assertNotNull(viewModel.pendingFormat.value)
+
+ val commandSlot = slot<EditorCommand>()
+ every { editorEngine.execute(any(), any(), any(), capture(commandSlot)) } returns
+ EditorResult(
+ document = Document.createEmpty(),
+ cursor = initialCursor.copy(charOffset = 1),
+ selection = Selection.collapsed(initialCursor.copy(charOffset = 1)),
+ outcome = ExecutionOutcome.Success
+ )
+ val fragment = FlowFragment(listOf(FragmentParagraph.Inline(listOf(FragmentPiece.Text("a")))))
+
+ viewModel.dispatch(EditorCommand.InsertFragment(fragment))
+
+ assertNull(viewModel.pendingFormat.value)
+ val captured = commandSlot.captured as EditorCommand.InsertFragment
+ assertEquals(fragment, captured.fragment)
+ assertEquals(true, captured.overrideFormat?.bold)
  }
 
  /**

@@ -51,3 +51,21 @@ const val SELECT_WORD_AT_UNRESOLVABLE_REASON = "SelectWordAt target unresolvable
  * 각자 리터럴을 복제하지 않도록 이 상수를 단일 정의(SSoT)로 공유한다.
  */
 const val INSERT_TEXT_EMPTY_REASON = "InsertText with empty text"
+
+/**
+ * 블록 수식 문단 경계의 Backspace · Delete 가 문단을 잇지 않고 커서만 이웃 쪽 경계로 옮겼을 때
+ * [ExecutionOutcome.BackspaceNoOp.reason] 에 싣는 리터럴 — 이으면 블록 수식과 글자가 한 문단에 섞인다(I-PA4).
+ */
+const val BLOCK_FORMULA_BOUNDARY_REASON = "block-formula-boundary (caret stepped)"
+
+/**
+ * [EditorCommand.ReplaceFormula] 의 자리가 수식 Run 이 아닐 때(텍스트 · 문단 미발견 · 범위 밖) [ExecutionOutcome.NoOp.reason] 에
+ * 싣는 리터럴. 표시 형식이 다른 조각은 NoOp 이 아니라 전환이다.
+ */
+const val REPLACE_FORMULA_NOT_FORMULA_REASON = "ReplaceFormula target is not a formula"
+
+/**
+ * [EditorCommand.RemoveFormula] 의 자리가 수식 Run 이 아닐 때(텍스트 · 문단 미발견 · 범위 밖) [ExecutionOutcome.NoOp.reason] 에
+ * 싣는 리터럴.
+ */
+const val REMOVE_FORMULA_NOT_FORMULA_REASON = "RemoveFormula target is not a formula"

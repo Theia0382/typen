@@ -66,4 +66,17 @@ data class TextFormatPatch(
         strikethrough = strikethrough ?: base.strikethrough,
         color = color ?: base.color
     )
+
+    /**
+     * 수식 Run 서식 [base] 에 본 patch 를 적용한 새 [TextFormat] — 글자 크기 · 색만 바꾸고 나머지 필드는 [base] 그대로다.
+     *
+     * 수식에 쓰는 문자 서식은 글자 크기 · 색뿐이라(ADR-0281) 굵게 · 기울임 · 밑줄 · 취소선 · 글꼴 토글은 수식 자리를 건너뛴다.
+     *
+     * @param base 수식 Run 의 [TextFormat].
+     * @return [base] 에 본 patch 의 `fontSize` · `color` 만 overlay 한 새 [TextFormat].
+     */
+    fun applyToFormula(base: TextFormat): TextFormat = base.copy(
+        fontSize = fontSize ?: base.fontSize,
+        color = color ?: base.color
+    )
 }

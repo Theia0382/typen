@@ -1,5 +1,7 @@
 package com.starpiece.docunote.presentation.rendering.assembly
 
+import com.starpiece.docunote.presentation.rendering.FormulaRenderer
+import com.starpiece.docunote.domain.formula.FormulaFontIdentity
 import com.starpiece.docunote.domain.common.logging.Logger
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.layout.LayoutEngine
@@ -42,14 +44,20 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl
  * # 격리
  *
  * 호출마다 측정 풀부터 파이프라인까지 새 인스턴스 그래프를 만든다. 두 호출이 공유하는 것은 생성 때 받은 [fontResolver] ·
- * [logger] 와, [assemble] 에 같은 캐시를 넘긴 경우의 그 캐시뿐이다.
+ * [logger] · [formulaFonts] · [formulaRenderer] 와, [assemble] 에 같은 캐시를 넘긴 경우의 그 캐시뿐이다.
  *
  * @property fontResolver 앱 내장 폰트 해석기 — 측정 풀과 텍스트 렌더러의 래스터 풀이 함께 쓴다
  * @property logger 레이아웃 엔진의 진단 로그 출력처. 기본값이 없다 — 빠뜨리면 컴파일이 잡는다
+ * @property formulaFonts 수식 엔진에 등록하는 폰트의 정체 — 텍스트 측정이 수식의 저장 결과가 지금 폰트에 유효한지
+ *   가를 때 쓴다(화면 · PDF · 썸네일 공통). 기본값이 없다
+ * @property formulaRenderer 텍스트 렌더러가 수식 결과를 그리는 sub-renderer — 상태가 없어 호출 사이에 공유한다.
+ *   기본값이 없다
  */
 class RenderStackAssembler(
     private val fontResolver: FontResolver,
     private val logger: Logger,
+    private val formulaFonts: FormulaFontIdentity,
+    private val formulaRenderer: FormulaRenderer,
 ) {
 
     /**
@@ -63,7 +71,7 @@ class RenderStackAssembler(
      */
     fun assemble(document: Document, imageBitmapCache: ImageBitmapCache): RenderStack {
         val measurementPaintPool = PaintPool.measurement(fontResolver)
-        val textMeasurement = AndroidTextMeasurement(measurementPaintPool)
+        val textMeasurement = AndroidTextMeasurement(measurementPaintPool, formulaFonts)
         val lineBreaker = AndroidLineBreaker(textMeasurement)
         val layoutEngine: LayoutEngine = LayoutEngineImpl(
             textMeasurement = textMeasurement,
@@ -72,7 +80,7 @@ class RenderStackAssembler(
         )
         val laidOutDocument = layoutEngine.layoutDocument(document)
 
-        val textRenderer = TextRendererImpl { dpi -> PaintPool.raster(dpi, fontResolver) }
+        val textRenderer = TextRendererImpl(rasterPoolFor = { dpi -> PaintPool.raster(dpi, fontResolver) }, formulaRenderer = formulaRenderer)
         val handwritingRenderer = HandwritingRenderer()
         val shapeRenderer = ShapeRendererImpl()
         val imageRenderer = ImageRendererImpl(imageBitmapCache)

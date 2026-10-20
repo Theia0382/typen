@@ -81,7 +81,7 @@ class ImeSessionColorSurfaceGuardTest : BaseTest() {
         assertWithMessage("사전조건 — 비-collapsed selection(\"page1\")이 성립해야 한다")
             .that(editorViewModel.selection.value.isCollapsed).isFalse()
         assertWithMessage("사전조건 — 선택 텍스트가 \"page1\" 이어야 한다")
-            .that(editorViewModel.selectedText()).isEqualTo("page1")
+            .that(editorViewModel.selectedFragment()?.plainText()).isEqualTo("page1")
 
         composeTestRule.onNodeWithTag("paletteTrigger-textColor").performClick()
         composeTestRule.waitForIdle()
@@ -218,7 +218,7 @@ class ImeSessionColorSurfaceGuardTest : BaseTest() {
         // 선택 범위 = 첫 문단 전체("page1") — 아래 "문단의 run 전건이 그 색" 판정이 곧 "선택 범위가
         // 그 색" 판정이 되는 근거다.
         assertWithMessage("사전조건 — 선택 텍스트가 \"page1\" 이어야 한다")
-            .that(editorViewModel.selectedText()).isEqualTo("page1")
+            .that(editorViewModel.selectedFragment()?.plainText()).isEqualTo("page1")
 
         composeTestRule.onNodeWithTag("paletteTrigger-textColor").performClick()
         composeTestRule.waitUntil(timeoutMillis = 5_000) {

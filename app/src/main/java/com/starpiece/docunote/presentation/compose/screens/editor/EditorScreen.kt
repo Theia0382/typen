@@ -6,6 +6,9 @@ import com.starpiece.docunote.presentation.compose.screens.CanvasPenState
 import com.starpiece.docunote.presentation.compose.screens.ElementMenuBinding
 import com.starpiece.docunote.presentation.compose.screens.TextMenuBinding
 import com.starpiece.docunote.presentation.compose.screens.CanvasInputCallbacks
+import com.starpiece.docunote.presentation.compose.screens.FormulaPanelBinding
+import com.starpiece.docunote.presentation.rendering.FormulaRenderer
+import org.koin.compose.koinInject
 import com.starpiece.docunote.presentation.compose.screens.ViewportRequests
 import com.starpiece.docunote.presentation.compose.screens.ViewportCallbacks
 import androidx.activity.compose.ManagedActivityResultLauncher
@@ -121,6 +124,8 @@ import com.starpiece.docunote.presentation.compose.util.IME_PRECEDING_TEXT_WINDO
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.input.ShapeToolRelease
 import com.starpiece.docunote.presentation.logging.AndroidLogger
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
@@ -361,6 +366,8 @@ internal fun shouldReseedMarginPreset(previousOwnerPageId: PageId?, ownerPageId:
  *   정한 유효 축을 빠뜨리면 컴파일이 잡는다.
  * @param rotationSnapEnabled [EditorCanvas] 로 그대로 중계되는 회전 스냅 설정 — [EditorCanvas] 의 `rotationSnapEnabled`
  *   참조. 값은 호출자가 앱 전역 설정 보유자에서 수집해 내리고 이 Composable 은 만들지 않는다. 기본값 없음.
+ * @param onFormulaPanelOpenChanged 수식 편집 패널 열림 여부가 바뀔 때마다(닫힘 처분 중도 열림) — 호스트가 열린 동안 편집 화면
+ *   크기를 연 순간 그대로 고정한다(ADR-0292).
  */
 @Composable
 fun EditorScreen(
@@ -381,6 +388,7 @@ fun EditorScreen(
     onViewportAnchorCaptured: (ViewportAnchor?) -> Unit,
     pageFlowAxis: PageFlowAxis,
     rotationSnapEnabled: Boolean,
+    onFormulaPanelOpenChanged: (Boolean) -> Unit = {},
 ) {
     // 재구성 계측 — 이 본문이 실행될 때마다 구간 하나(프레임 측정 · 재구성 가드가 센다)
     trace(TraceSectionNames.COMPOSE_EDITOR_SCREEN) {}
@@ -757,6 +765,13 @@ fun EditorScreen(
         )
     }
 
+    // 준비가 끝난 흐름 조각 붙여넣기의 적용 — hub 가 조합 확정 → 적용 → IME 버퍼 초기화로 감싼다(ADR-0295). 열쇠에 hub 를
+    //   넣는다 — hub 는 IME coordinator 등이 바뀌면 다시 만들어지고, ViewModel 만 열쇠로 두면 수집이 옛 hub(옛 coordinator)를
+    //   붙든다. 수집이 다시 시작돼도 채널이 준비분을 들고 있어 잃지 않는다.
+    LaunchedEffect(editorViewModel, commandHub) {
+        for (prepared in editorViewModel.preparedPastes) commandHub.onPreparedPaste(prepared)
+    }
+
     // ============================================================================
     // 선택 element context menu 신호 통합 collect (single-collect SSoT).
     //
@@ -1013,8 +1028,8 @@ fun EditorScreen(
     // - `.onFocusChanged` → `imeHasFocus` state → [ImeFocusReclaimEffect] — 재획득은 Compose
     //   focus 축만 본다. window focus 축은 재획득 대상이 아니며 별도 window 표면 대부분(컨텍스트
     //   메뉴 Popup 등)은 non-focusable 로 두어 IME 타깃·키 채널이 Activity window 를 떠나지
-    //   않게 한다(editor Spec §18.7). 색상 팔레트 모달 창(`PaletteModalWindow`)은 이 전제의
-    //   명시 예외다 — focus 를 갖는 전체 창이라, 열린 동안 키·IME 는 그 창이 받고 활동 window
+    //   않게 한다(editor Spec §18.7). 모달 카드 창(`ModalCardWindow` — 색상 팔레트 · 수식 편집
+    //   패널)은 이 전제의 명시 예외다 — focus 를 갖는 전체 창이라, 열린 동안 키·IME 는 그 창이 받고 활동 window
     //   의 재획득은 억제된다(컴포지션 수명 양보 — 아래 편집형 claim 절 참조). 조상 Box
     //   onPreviewKeyEvent 는 항상 focus 를 쥔 자손이 있어야 발화하므로, "IME 기본 focus 소유자
     //   또는 양보(claim) 요청 중인 편집형 필드나 별도 focus 창이 항상 focus 를 쥔다" 가 키
@@ -1043,13 +1058,14 @@ fun EditorScreen(
     val imeHasFocusState = remember { mutableStateOf(false) }
     val imeHasFocus by imeHasFocusState
 
-    // 편집형 양보(claim) 신호 — SSoT. 생산자는 두 갈래다: LayoutTab 의 여백 4면·용지 CUSTOM
+    // 편집형 양보(claim) 신호 — SSoT. 생산자는 세 갈래다: LayoutTab 의 여백 4면·용지 CUSTOM
     // 2필드가 4홉 콜백(MmTextField→MarginInputFields/PageSizeInputFields→LayoutTab→
     // ToolbarPanel→EditorScreen)으로, HomeTab 의 줄 간격 칸이 3홉 콜백(LineSpacingField→HomeTab→
     // ToolbarPanel→EditorScreen)으로 focus 실전이형 관용구(Modifier.editableFocusClaim)를 쓰고,
     // 색상 팔레트 모달 창(HomeTab/DrawTab/InsertTab→ColorPaletteSelector→PaletteModalWindow)이
-    // 컴포지션 수명형 관용구(EditableFocusClaimHold)로 같은 카운터에 합류한다(창이 열린 동안
-    // 내내 양보 1 — 하단 ToolbarPanel 호출부 참조). 카운터는 호스트가 만든 진입 홀더에 있다 —
+    // 컴포지션 수명형 관용구(EditableFocusClaimHold)로, 수식 편집 패널 창(EditorCanvas 의
+    // FormulaPanelBinding.onFocusClaimChanged → FormulaPanelHost → ModalCardWindow)이 같은 관용구로
+    // 같은 카운터에 합류한다(창이 열린 동안 내내 양보 1 — 하단 ToolbarPanel · EditorCanvas 호출부 참조). 카운터는 호스트가 만든 진입 홀더에 있다 —
     // 호스트의 진입 리다이렉트도 같은 카운터로 진입을 판정한다.
     val editableFocusClaimState = focusEntry.claimState
 
@@ -1066,6 +1082,7 @@ fun EditorScreen(
     // IME 세션 활성 축(editor Spec §18.8) — 세션 객체([ImeSessionController])는 명령 허브와 함께 위에서 만든다. 비텍스트 트리거
     //   관측은 [ImeSessionEffects] 가 이 자리(루트 본문, 선택 수명 효과 뒤)에서 controller 에 전한다.
     val imeSessionActive = imeSession.active
+    val formulaPanelKeyboard = LocalSoftwareKeyboardController.current
     ImeSessionEffects(
         controller = imeSession,
         sessionActive = imeSessionActive,
@@ -1079,7 +1096,24 @@ fun EditorScreen(
         strokeReleases = strokeReleases,
         eraserReleases = eraserReleases,
         density = LocalDensity.current,
+        onFormulaPanelResumed = {
+            formulaPanelKeyboard?.show()
+            imeCoordinator.resetBuffer()
+        },
     )
+    // 수식 편집 패널이 앱 안에서 닫히면(열 때 세션이 켜져 있었을 때) 문서 입력 세션을 다시 켠다(ADR-0291). 닫힘 신호는 세션
+    //   상태기계에 재개 대기만 세운다 — 켜는 판정(양보 0 · 활동 창 focus · 패널 키보드 하강 관측)과 해제 규칙은 상태기계가,
+    //   켠 직후의 키보드 표출 · 버퍼 초기화는 위 효과 열의 콜백이 한다.
+    val formulaPanelViewModel = sessionParts.formulaPanelViewModel
+    LaunchedEffect(formulaPanelViewModel) {
+        formulaPanelViewModel.closed.collect { closed -> imeSession.onFormulaPanelClosed(closed.resumeImeSession) }
+    }
+    // 패널 열림 여부를 호스트에 알린다 — 호스트가 열린 동안 편집 화면 크기를 연 순간 그대로 고정한다(ADR-0292). 열림 여부
+    //   흐름만 수집해 패널 입력(소스 칸 글자마다 바뀌는 상태)이 이 루트를 재구성하지 않게 한다. 닫힘 처분 중도 열림이다.
+    val currentOnFormulaPanelOpenChanged by rememberUpdatedState(onFormulaPanelOpenChanged)
+    LaunchedEffect(formulaPanelViewModel) {
+        formulaPanelViewModel.state.map { it != null }.distinctUntilChanged().collect { open -> currentOnFormulaPanelOpenChanged(open) }
+    }
 
 
     // 화면 트리 — 본문([EditorScreenBody])과 하단 중앙 Snackbar. 편집 진입 호스트의 Scaffold 가 창 인셋을 이미 소비하므로
@@ -1506,6 +1540,22 @@ private fun EditorScreenBody(
                         imeCoordinator.resetBuffer()
                         imeSession.activate(ImeSessionTrigger.LONG_PRESS)
                     },
+                    // 수식 tap — 커서 배치 대신 그 수식의 편집 패널(ADR-0290). 닫힐 때 세션 재개 여부는 지금 세션 상태로 정한다.
+                    onFormulaTapped = { target -> sessionParts.formulaPanelViewModel.openEdit(target, imeSession.active) },
+                )
+            }
+            // 수식 편집 패널 결선 — 상태 · 카드 입력 · 닫기 · 패널 창의 양보(편집형 양보 카운터로 올린다).
+            val formulaPanelState by sessionParts.formulaPanelViewModel.state.collectAsState()
+            val formulaRenderer: FormulaRenderer = koinInject()
+            val canvasFormulaPanel = remember(formulaPanelState, sessionParts.formulaPanelViewModel, formulaRenderer, editableFocusClaimState) {
+                val panel = sessionParts.formulaPanelViewModel
+                FormulaPanelBinding(
+                    state = formulaPanelState,
+                    formulaRenderer = formulaRenderer,
+                    onSourceChanged = panel::onSourceChanged,
+                    onDisplayChanged = panel::onDisplayChanged,
+                    onClose = panel::close,
+                    onFocusClaimChanged = editableFocusClaimState::onClaimChanged,
                 )
             }
             val canvasViewportRequests = remember(pageJumpRequest, revealRequest, viewportHoldRequest, initialViewportAnchor) {
@@ -1549,6 +1599,7 @@ private fun EditorScreenBody(
                 input = canvasInput,
                 viewportRequests = canvasViewportRequests,
                 viewportCallbacks = canvasViewportCallbacks,
+                formulaPanel = canvasFormulaPanel,
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
@@ -1668,6 +1719,14 @@ private fun EditorScreenBody(
                 onEnterCrop = { imageViewModel.beginImageCrop() },
                 onCommitCrop = { imageViewModel.commitImageCrop() },
 
+                // "수식 넣기" — 수식 하나만 고른 상태면 그 수식의 재편집, 아니면 넣는 자리에 새 수식(ADR-0289). 넣는 자리는 텍스트
+                //   커서라 도형 도구가 무장돼 있으면 텍스트 입력으로 돌린다.
+                onFormulaInsertRequested = {
+                    if (inputMode != InputMode.TextInput) toolState.inputMode = InputMode.TextInput
+                    val panel = sessionParts.formulaPanelViewModel
+                    val selectedFormula = editorViewModel.selectedFormula()
+                    if (selectedFormula != null) panel.openEdit(selectedFormula, imeSessionActive) else panel.openNew(imeSessionActive)
+                },
                 onImageInsertRequested = {
                     imagePickerLauncher.launch("image/*")
                     if (BuildConfig.DEBUG) {

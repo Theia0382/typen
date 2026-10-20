@@ -1,5 +1,6 @@
 package com.starpiece.docunote.presentation.rendering
 
+import com.starpiece.docunote.presentation.rendering.fixtures.RecordingFormulaRenderer
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -95,7 +96,7 @@ class TextRendererJustifyRasterGuardTest : BaseTest() {
         every { canvas.drawText(any<String>(), any<Float>(), any<Float>(), any<Paint>()) } answers {
             calls += DrawCall(arg(2), arg(1), firstArg())
         }
-        val renderer = TextRendererImpl(rasterPoolFor = { PaintPool.raster(it, fontResolver) })
+        val renderer = TextRendererImpl(rasterPoolFor = { PaintPool.raster(it, fontResolver) }, formulaRenderer = RecordingFormulaRenderer())
         renderer.renderParagraph(
             canvas,
             paragraph,

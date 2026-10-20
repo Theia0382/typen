@@ -2,10 +2,13 @@ package com.starpiece.docunote.domain.editor
 
 import com.starpiece.docunote.domain.document.OverlayReorder
 import com.starpiece.docunote.domain.document.model.ElementId
+import com.starpiece.docunote.domain.document.model.FormulaPiece
 import com.starpiece.docunote.domain.document.model.PageElement
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageSettings
+import com.starpiece.docunote.domain.document.model.ParagraphId
 import com.starpiece.docunote.domain.document.model.TextFormat
+import com.starpiece.docunote.domain.editor.fragment.FlowFragment
 import com.starpiece.docunote.domain.layout.model.PointEMU
 
 /**
@@ -56,6 +59,9 @@ sealed interface EditorCommand {
      * 비-collapsed selection 이면 `execute` 의 공통 프롤로그가 범위를 먼저 삭제한 뒤 본
      * 동작을 잇습니다(editor Spec §4.1.4 · §4.2.4).
      *
+     * cursor 가 블록 수식 문단 안(수식 앞 · 뒤)이면 그 앞 · 뒤에 새 문단을 만들어 거기에 넣습니다 —
+     * 블록 수식 문단에는 수식만 둡니다(editor Spec §36).
+     *
      * Editor spec §4.1.
      *
      * @property text 삽입할 문자열. 빈 문자열이면 no-op.
@@ -103,6 +109,9 @@ sealed interface EditorCommand {
      * 결정은 [BackspaceImpact] sealed interface 로 표현되며, [BackspaceImpact.NoOp] 케이스
      * (PermanentPage 첫 char) 에서는 모델 변경이 발생하지 않습니다.
      *
+     * 블록 수식 문단의 수식 뒤에서는 수식을 지우고, 앞 문단과 병합할 자리에 블록 수식 문단이 끼면 맞은편이
+     * 빈 문단일 때만 그 빈 문단을 지우고 아니면 커서만 앞 문단 쪽 경계로 옮깁니다(editor Spec §36).
+     *
      * 비-collapsed selection 이면 `execute` 의 공통 프롤로그가 범위를 먼저 삭제한 뒤 본
      * 동작을 잇습니다(editor Spec §4.1.4 · §4.2.4).
      *
@@ -116,6 +125,9 @@ sealed interface EditorCommand {
      * [DeleteBackward] 와 대칭적으로 동작합니다. cursor.charOffset == paragraph.length 분기로
      * 처리하며, 영향 범위는 owner PermanentPage 안으로 한정됩니다. 마지막 paragraph 의
      * 마지막 char 에서 Delete 는 no-op 입니다.
+     *
+     * 블록 수식 문단의 수식 앞에서는 수식을 지우고, 다음 문단과 병합할 자리에 블록 수식 문단이 끼면 맞은편이
+     * 빈 문단일 때만 그 빈 문단을 지우고 아니면 커서만 다음 문단 쪽 경계로 옮깁니다(editor Spec §36).
      *
      * 비-collapsed selection 이면 `execute` 의 공통 프롤로그가 범위를 먼저 삭제한 뒤 본
      * 동작을 잇습니다(editor Spec §4.1.4 · §4.2.4).
@@ -134,9 +146,73 @@ sealed interface EditorCommand {
      * 비-collapsed selection 이면 `execute` 의 공통 프롤로그가 범위를 먼저 삭제한 뒤 본
      * 동작을 잇습니다(editor Spec §4.1.4 · §4.2.4).
      *
+     * 블록 수식 문단에서 나누면 수식 앞이면 그 앞, 수식 뒤면 그 뒤에 빈 문단이 생기고, 그 빈 문단은
+     * 블록 수식 문단이 아닌 이웃 문단의 서식을 받습니다(editor Spec §36).
+     *
      * Editor spec §4.3.
      */
     data object InsertParagraphBreak : EditorCommand
+
+    /**
+     * 수식 삽입 — 커서 자리에 수식 하나를 넣는다(ADR-0281).
+     *
+     * [piece] 는 조판이 끝난 수식 조각이다 — 명령은 엔진을 부르지 않는다(ADR-0282). [format] 은 넣을 수식 Run 의 서식이고,
+     * 수식 조각의 결과는 그 글자 크기로 조판한 것이어야 유효하다(아니면 자리 표지로 그려지고 편집 화면을 다시 열 때 채워진다).
+     * 커서는 넣은 수식 뒤로 간다. 비-collapsed selection 이면 `execute` 의 공통 프롤로그가 범위를 먼저 삭제한 뒤 넣는다.
+     *
+     * 인라인 표시 형식이면 커서 자리에 수식 Run 하나, 블록 표시 형식([com.starpiece.docunote.domain.formula.FormulaDisplay.BLOCK])
+     * 이면 커서 자리에서 문단을 나눠 그 사이에 블록 수식 문단(수식 하나만 담은 문단 — 커서가 문단 머리면 그 앞, 끝이면 뒤, 빈
+     * 문단이면 그 문단)을 넣는다(editor Spec §36 · ADR-0288).
+     *
+     * @property piece 넣을 수식 조각
+     * @property format 넣을 수식 Run 의 서식
+     */
+    data class InsertFormula(val piece: FormulaPiece, val format: TextFormat) : EditorCommand
+
+    /**
+     * 흐름 조각 넣기 — 클립보드의 앱 전용 표현을 되살리는 붙여넣기(editor Spec §24.4 · ADR-0283).
+     *
+     * [fragment] 의 수식은 결과가 채워져 온다 — 명령은 조판하지 않는다(ADR-0282). 비-collapsed selection 이면 `execute` 의
+     * 공통 프롤로그가 범위를 먼저 지운 뒤 넣는다. 텍스트 조각은 모두 `overrideFormat ?: 접합점 착지 서식` 하나로 넣고, 수식은
+     * 조각에 실린 자기 서식을 쓴다(ADR-0294). 문단 배치는 "조각 문단마다 한 줄인 평문 붙여넣기" 와 같고 블록 수식 문단은 언제나
+     * 혼자 한 문단이다(editor Spec §37). 커서는 넣은 끝 · Upstream, 선택은 collapsed 다.
+     *
+     * Undo: 별도 entry(연속 입력 묶음 대상이 아니다).
+     *
+     * @property fragment 넣을 흐름 조각
+     * @property overrideFormat 텍스트 조각의 서식 — 대기 서식 소비분. null 이면 접합점 착지 서식
+     */
+    data class InsertFragment(val fragment: FlowFragment, val overrideFormat: TextFormat? = null) : EditorCommand
+
+    /**
+     * 수식 내용 교체 — [paragraphId] 의 [charOffset] 자리 수식 Run 의 수식 조각을 [piece] 로 바꾼다.
+     *
+     * [piece] 는 조판이 끝난 조각이다 — 명령은 엔진을 부르지 않는다(ADR-0282). 그 자리가 수식 Run 이 아니면 NoOp 이다.
+     * 표시 형식이 같으면 Run 의 id · 서식 · 커서 · 선택은 그대로다. 표시 형식이 다르면 전환한다 — 그 수식을 지운 자리에 원 Run
+     * 서식으로 [piece] 를 [InsertFormula] 와 같은 규칙으로 넣고(인라인 → 블록은 문단을 나누고, 블록 → 인라인은 빈 문단이 된 그
+     * 문단에 인라인 수식), 커서는 새 수식 뒤 · 선택은 collapsed 다(editor Spec §35.1 · ADR-0289).
+     *
+     * @property paragraphId 수식이 든 문단
+     * @property charOffset 수식 글자의 문단 안 offset
+     * @property piece 새 수식 조각
+     */
+    data class ReplaceFormula(
+        val paragraphId: ParagraphId,
+        val charOffset: Int,
+        val piece: FormulaPiece
+    ) : EditorCommand
+
+    /**
+     * 수식 삭제 — [paragraphId] 의 [charOffset] 자리 수식 1 자를 지운다.
+     *
+     * 결과는 그 수식 뒤에 커서를 두고 [DeleteBackward] 한 것과 같다 — 인라인은 1 자가 빠지고, 블록 수식이면 그 문단이 빈 문단
+     * (이웃 서식)이 된다(editor Spec §36.5). 커서는 지운 자리, 선택은 collapsed 다. 그 자리가 수식 Run 이 아니면 NoOp 이다.
+     * 수식 편집 패널이 재편집 소스를 비운 채 닫을 때 쓴다(ADR-0289).
+     *
+     * @property paragraphId 수식이 든 문단
+     * @property charOffset 수식 글자의 문단 안 offset
+     */
+    data class RemoveFormula(val paragraphId: ParagraphId, val charOffset: Int) : EditorCommand
 
     /**
      * TextFormat 적용 — selection 범위에 partial format 적용.

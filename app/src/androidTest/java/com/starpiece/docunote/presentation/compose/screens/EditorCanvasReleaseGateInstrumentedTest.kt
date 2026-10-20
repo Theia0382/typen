@@ -1,5 +1,6 @@
 package com.starpiece.docunote.presentation.compose.screens
 
+import com.starpiece.docunote.domain.formula.FormulaFontIdentity
 import com.starpiece.docunote.domain.document.format.MediaFormat
 import androidx.compose.runtime.remember
 import com.starpiece.docunote.application.viewmodel.HandwritingViewModel
@@ -155,7 +156,7 @@ class EditorCanvasReleaseGateInstrumentedTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val fontResolver = FontResolver(context.assets)
         val paintPool = PaintPool.measurement(fontResolver)
-        val textMeasurement = AndroidTextMeasurement(paintPool)
+        val textMeasurement = AndroidTextMeasurement(paintPool, object : FormulaFontIdentity { override val fontDigest: String = "instrumented-formula-font" })
         val lineBreaker = AndroidLineBreaker(textMeasurement)
         layoutEngine = LayoutEngineImpl(textMeasurement, lineBreaker)
         val document = layoutEngine.layoutDocument(Document.createEmpty())
@@ -273,7 +274,7 @@ class EditorCanvasReleaseGateInstrumentedTest {
                     ),
                     input = CanvasInputCallbacks(
                         onTapDispatched = {}, onTapOutsidePage = {}, onSelectionChanging = {}, onTextSelectionDispatching = {},
-                        onTextSelectionDispatched = {}
+                        onTextSelectionDispatched = {}, onFormulaTapped = {}
                     ),
                     viewportRequests = ViewportRequests(pageJump = null, reveal = null, hold = null, restoreAnchor = null),
                     viewportCallbacks = ViewportCallbacks(

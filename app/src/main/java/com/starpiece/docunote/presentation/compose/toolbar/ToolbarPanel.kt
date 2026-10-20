@@ -101,6 +101,7 @@ private val PageSizePresetSaver = Saver<PageSizePreset?, String>(
  * @param onEnterCrop crop 편집 진입 콜백 (INSERT 탭용)
  * @param onCommitCrop crop 편집 종료·커밋 콜백 (INSERT 탭용)
  * @param onImageInsertRequested 이미지 삽입 요청 콜백 (INSERT 탭용)
+ * @param onFormulaInsertRequested "수식 넣기" 요청 콜백 (INSERT 탭용)
  * @param onPageInsertRequested 새 페이지 삽입 요청 콜백 (INSERT 탭용)
  * @param onPageDeleteRequested 페이지 삭제 요청 콜백 (INSERT 탭용)
  * @param canDeleteCurrentPage 페이지 삭제 버튼 활성 여부 (INSERT 탭용, VM 파생 상태 단순 중계)
@@ -158,6 +159,7 @@ fun ToolbarPanel(
     onEnterCrop: () -> Unit = {},
     onCommitCrop: () -> Unit = {},
     onImageInsertRequested: () -> Unit = {},
+    onFormulaInsertRequested: () -> Unit = {},
     onPageInsertRequested: () -> Unit = {},
     onPageDeleteRequested: () -> Unit = {},
     canDeleteCurrentPage: Boolean = false,
@@ -277,6 +279,7 @@ fun ToolbarPanel(
                 onEnterCrop = onEnterCrop,
                 onCommitCrop = onCommitCrop,
                 onImageInsertRequested = onImageInsertRequested,
+                onFormulaInsertRequested = onFormulaInsertRequested,
                 onPageInsertRequested = onPageInsertRequested,
                 onPageDeleteRequested = onPageDeleteRequested,
                 canDeleteCurrentPage = canDeleteCurrentPage,

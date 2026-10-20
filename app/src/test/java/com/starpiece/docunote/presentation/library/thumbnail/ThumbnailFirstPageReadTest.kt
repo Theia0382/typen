@@ -1,5 +1,7 @@
 package com.starpiece.docunote.presentation.library.thumbnail
 
+import com.starpiece.docunote.presentation.rendering.fixtures.RecordingFormulaRenderer
+import com.starpiece.docunote.TestFormulaFonts
 import com.starpiece.docunote.domain.document.format.MediaFormat
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
@@ -74,7 +76,7 @@ class ThumbnailFirstPageReadTest : BaseTest() {
         val opened = serializer.open(file, OpenMode.SINGLE_OPERATION)
         val reads = (opened.bodies as SessionBodyStore).containerForTest!!.entryReads
         val generator = CanvasThumbnailGenerator(
-            renderStackAssembler = RenderStackAssembler(fontResolver = FontResolver(context.assets), logger = NoOpLogger),
+            renderStackAssembler = RenderStackAssembler(fontResolver = FontResolver(context.assets), logger = NoOpLogger, formulaFonts = TestFormulaFonts, formulaRenderer = RecordingFormulaRenderer()),
             width = 100,
             height = 140,
             dispatcher = Dispatchers.Unconfined,

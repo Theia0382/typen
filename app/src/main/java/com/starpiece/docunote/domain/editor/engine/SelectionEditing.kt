@@ -6,31 +6,35 @@ import com.starpiece.docunote.domain.document.findParagraph
 import com.starpiece.docunote.domain.document.flowSegmentsBetween
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.ParagraphId
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.textLength
+import com.starpiece.docunote.domain.document.isFormulaCharAt
 import com.starpiece.docunote.domain.document.plainText
 import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.EditorResult
 import com.starpiece.docunote.domain.editor.ExecutionOutcome
+import com.starpiece.docunote.domain.editor.FormulaTarget
 import com.starpiece.docunote.domain.editor.LayoutBasis
 import com.starpiece.docunote.domain.editor.PageTextSelection
 import com.starpiece.docunote.domain.editor.SELECT_WORD_AT_UNRESOLVABLE_REASON
 import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.editor.SelectionEdge
-import com.starpiece.docunote.domain.editor.SelectionText
+import com.starpiece.docunote.domain.editor.SelectionFragment
+import com.starpiece.docunote.domain.editor.fragment.FlowFragment
 import com.starpiece.docunote.domain.editor.TextBoundaryResolver
+import com.starpiece.docunote.domain.editor.TextUnitRange
 import com.starpiece.docunote.domain.editor.TextSelectionUnit
 import com.starpiece.docunote.domain.editor.orderSelectionByDocumentPosition
 import com.starpiece.docunote.domain.editor.orderSelectionEndpoints
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.model.PointEMU
-import com.starpiece.docunote.domain.layout.model.TextHitResult
 
 /**
  * 텍스트 선택 표면 실행부 — 지점 기반 단어 · 문장 · 문단 선택, 끝점 정렬, 접기, 선택 범위 삭제, 전체
- * 선택과 그 활성 술어, 선택 텍스트 추출 (editor Spec §24 · §4.2.4).
+ * 선택과 그 활성 술어, 선택 조각 추출 (editor Spec §24 · §4.2.4).
  *
  * @property layoutEngine 호출 시점의 엔진 공급자 — 편집 엔진의 재바인딩을 따르도록 필드에 담지 않는다.
  * @property logger 강등 관측 채널.
@@ -48,7 +52,9 @@ internal class SelectionEditing(
      *
      * [pointPageLocal] 을 [LayoutEngine.hitTestText] 로 hit test 한 후, 그 위치가 실제 글자
      * box 안이면([isPointOnGlyphAt] — 세 단위가 공유하는 게이트, ADR-0116) [TextBoundaryResolver]
-     * 로 [unit] 에 대응하는 범위(단어 / 문장 / 문단)를 산출해 selection 을 그 범위로 설정한다.
+     * 로 [unit] 에 대응하는 범위(단어 / 문장 / 문단)를 산출해 selection 을 그 범위로 설정한다. 수식 위 hit 는 수식
+     * 폭의 절반 기준으로 수식 앞 / 뒤에 붙으므로, hit offset 직전 글자가 수식이고 지점이 그 수식 box 안이면 그 수식
+     * 글자를 기준으로 판정한다. `Word` 단위는 수식 위에서 그 수식 하나를 고른다(1 자 원자 — ADR-0281).
      * hit test 실패(적중 게이트 밖(텍스트 extent 밖 여백) / page 미발견 / 빈 슬라이스) 또는
      * hit 된 paragraph 가 Document 에서 발견되지 않으면 입력을 그대로 보존한
      * [ExecutionOutcome.NoOp] 을 반환한다. 범위가 없으면(공백 · 구두점 · 빈 문단 · 글자 box
@@ -94,13 +100,18 @@ internal class SelectionEditing(
                 reason = SELECT_WORD_AT_UNRESOLVABLE_REASON
             )
         val hitCursor = Cursor(hit.paragraphId, hit.charOffset, hit.affinity)
-        val onGlyph = isPointOnGlyphAt(hitDocument, pageId, hit, pointPageLocal)
-        val range = if (onGlyph) {
+        val glyphOffset = glyphOffsetUnderPoint(hitDocument, paragraph, pageId, hit.charOffset, pointPageLocal)
+        val range = if (glyphOffset != null) {
             when (unit) {
                 TextSelectionUnit.Word ->
-                    TextBoundaryResolver.wordRangeAt(paragraph.plainText(), hit.charOffset)
+                    // 수식은 1 자 원자라 그 수식 하나가 단어다(ADR-0281) — 단어 경계 탐색은 U+FFFC 를 단어로 보지 않는다
+                    if (paragraph.isFormulaCharAt(glyphOffset)) {
+                        TextUnitRange(glyphOffset, glyphOffset + 1)
+                    } else {
+                        TextBoundaryResolver.wordRangeAt(paragraph.plainText(), glyphOffset)
+                    }
                 TextSelectionUnit.Sentence ->
-                    TextBoundaryResolver.sentenceRangeAt(paragraph.plainText(), hit.charOffset)
+                    TextBoundaryResolver.sentenceRangeAt(paragraph.plainText(), glyphOffset)
                 TextSelectionUnit.Paragraph ->
                     TextBoundaryResolver.paragraphRange(paragraph.plainText())
             }
@@ -184,10 +195,44 @@ internal class SelectionEditing(
     }
 
     /**
+     * 지점 [pointPageLocal] 아래 수식 — 그 지점 아래 글자([glyphOffsetUnderPoint])가 수식이면 그 자리, 아니면 null
+     * ([EditorEngine.formulaAt]).
+     *
+     * [basis] 가 있으면 그 문서(조작 때 화면에 그려져 있던 문서)의 레이아웃으로 해석한다 — 해석 규칙은 [resolveTextHit] 하나.
+     * 단위 선택이 수식 하나를 고르는 지점과 같은 지점에서 값을 낸다(산식 공유).
+     */
+    fun formulaAt(document: Document, pageId: PageId, pointPageLocal: PointEMU, basis: LayoutBasis?): FormulaTarget? {
+        val resolution = resolveTextHit(layoutEngine(), document, basis, pageId, pointPageLocal)
+        val hit = resolution.hit ?: return null
+        val paragraph = resolution.document.findParagraph(hit.paragraphId) ?: return null
+        val glyphOffset = glyphOffsetUnderPoint(resolution.document, paragraph, pageId, hit.charOffset, pointPageLocal)
+            ?: return null
+        return if (paragraph.isFormulaCharAt(glyphOffset)) FormulaTarget(hit.paragraphId, glyphOffset) else null
+    }
+
+    /**
+     * 지점 아래 글자의 offset — hit offset [hitOffset] 의 글자, 또는 수식 hit 가 절반 기준으로 수식 뒤(k + 1)에 붙은 경우의 그
+     * 수식 글자(k). 어느 글자 box 에도 들지 않으면 null(글자 밖). 단위 선택 · 지점 아래 수식이 함께 쓰는 산식이다.
+     */
+    private fun glyphOffsetUnderPoint(
+        document: Document,
+        paragraph: Paragraph,
+        pageId: PageId,
+        hitOffset: Int,
+        pointPageLocal: PointEMU
+    ): Int? = when {
+        isPointOnGlyphAt(document, pageId, paragraph.id, hitOffset, pointPageLocal) -> hitOffset
+        hitOffset > 0 &&
+            paragraph.isFormulaCharAt(hitOffset - 1) &&
+            isPointOnGlyphAt(document, pageId, paragraph.id, hitOffset - 1, pointPageLocal) -> hitOffset - 1
+        else -> null
+    }
+
+    /**
      * [hit] 의 charOffset 이 가리키는 글자의 실제 selection box 안에 [pointPageLocal] 이 있는지
      * 판정 — "본문 빈 공간" 위 long-press 를 caret 배치로 귀결시키는 술어다.
      *
-     * `[hit.charOffset, hit.charOffset + 1)` 구간의 [LayoutEngine.resolveSelectionBounds] 로
+     * `[charOffset, charOffset + 1)` 구간의 [LayoutEngine.resolveSelectionBounds] 로
      * 그 글자의 box 를 얻고, 같은 [pageId] fragment 의 rect 중 하나라도 점을 포함하면 글자
      * 위로 판정한다. 마지막 줄 아래(Y 밖) · 줄 끝 오른쪽(빈 range → rect 없음) · wrap 줄 끝
      * (다음 글자가 다음 줄) · 빈 문단 · 들여쓰기 왼쪽 여백이 모두 이 검사 하나로 걸러진다.
@@ -195,15 +240,16 @@ internal class SelectionEditing(
     private fun isPointOnGlyphAt(
         document: Document,
         pageId: PageId,
-        hit: TextHitResult,
+        paragraphId: ParagraphId,
+        charOffset: Int,
         pointPageLocal: PointEMU
     ): Boolean {
         val fragments = layoutEngine().resolveSelectionBounds(
             document = document,
-            startParagraphId = hit.paragraphId,
-            startCharOffset = hit.charOffset,
-            endParagraphId = hit.paragraphId,
-            endCharOffset = hit.charOffset + 1
+            startParagraphId = paragraphId,
+            startCharOffset = charOffset,
+            endParagraphId = paragraphId,
+            endCharOffset = charOffset + 1
         )
         val rects = fragments.filter { it.pageId == pageId }.flatMap { it.rects }
         return rects.any { it.contains(pointPageLocal.x, pointPageLocal.y) }
@@ -251,9 +297,10 @@ internal class SelectionEditing(
      * 구조를 그대로 보존하며, reflow 는 바뀐 흐름 전부를 한 번의
      * [LayoutEngine.applyTextFlowChange] 로 요청한다(흐름 격리, ADR-0134 3항). 흐름 경계만
      * 덮어 실제 삭제 구간이 없는 선택은 입력 문서 인스턴스를 그대로 돌리는
-     * [ExecutionOutcome.Success] 다(ADR-0134 6항). 성공 시 커서는 언제나 정렬된
-     * 시작점(= 시작 흐름 구간의 접합점과 같은 값, [deleteFlowCharRange] 와 동형)에 놓이고
-     * selection 은 그 지점에서 collapse 된다 — 시작 흐름의 구간이 버려져도 같은 식이 성립한다.
+     * [ExecutionOutcome.Success] 다(ADR-0134 6항). 성공 시 커서는 시작 흐름 구간 삭제의
+     * 접합점([DeleteFlowRangeResult.joinPoint])에 놓이고 selection 은 그 지점에서 collapse 된다 — 대개 정렬된 시작점이고,
+     * 블록 수식 문단 때문에 앞 빈 잔여를 지우거나 잇지 않으면 블록 수식 문단이 아닌 쪽의 이음 자리다(editor Spec §36).
+     * 시작 흐름의 구간이 비어 버려지면(시작점이 그 흐름 끝) 정렬된 시작점이다.
      *
      * 끝점 해상은 [orderSelectionEndpoints] 의 non-null 반환에 기대지 않고 본 함수가 각각
      * [findOwningPermanentPage] 로 명시 검사한다 — 정렬 helper 의 동일 문단 단축 갈래는 owner
@@ -290,18 +337,19 @@ internal class SelectionEditing(
         val nonEmptySegments = segments.filterNot {
             it.startParaIndex == it.endParaIndex && it.startCharOffset == it.endCharOffset
         }
-        val newCursor = Cursor(start.paragraphId, start.charOffset)
+        val startCursor = Cursor(start.paragraphId, start.charOffset)
         if (nonEmptySegments.isEmpty()) {
             // 흐름 경계만 덮은 선택(구간이 전부 비어 있음) — 실 삭제가 없으므로 입력
             // document 인스턴스를 그대로 돌린다.
             return EditorResult(
                 document = document,
-                cursor = newCursor,
-                selection = Selection.collapsed(newCursor),
+                cursor = startCursor,
+                selection = Selection.collapsed(startCursor),
                 outcome = ExecutionOutcome.Success
             )
         }
 
+        var newCursor = startCursor
         var updatedDocument = document
         val changedOwnerIds = mutableSetOf<PageId>()
         val invalidatedParagraphIds = mutableSetOf<ParagraphId>()
@@ -314,6 +362,9 @@ internal class SelectionEditing(
             updatedDocument = updatedDocument.replacingPage(segment.owner.id, updatedOwner)
             changedOwnerIds += segment.owner.id
             invalidatedParagraphIds += deletion.invalidatedParagraphIds
+            if (segment === segments.first()) {
+                newCursor = Cursor(deletion.joinPoint.paragraphId, deletion.joinPoint.charOffset)
+            }
         }
 
         val reflowed = layoutEngine().applyTextFlowChange(
@@ -396,14 +447,14 @@ internal class SelectionEditing(
             ?: false
 
     /**
-     * editor Spec §24.2 / §13.1 — selection 범위의 plain text 추출.
+     * editor Spec §24.2 / §13.1 — selection 범위의 흐름 조각 추출.
      *
-     * collapsed 면 즉시 `""`. 아니면 [orderSelectionByDocumentPosition] 으로 anchor/focus 를
-     * Document 순서로 정렬한 후 [SelectionText.extract] 순수 함수에 위임한다.
+     * collapsed 면 즉시 null. 아니면 [orderSelectionByDocumentPosition] 으로 anchor/focus 를
+     * Document 순서로 정렬한 후 [SelectionFragment.extract] 순수 함수에 위임한다.
      */
-    fun extractSelectedText(document: Document, selection: Selection): String {
-        if (selection.isCollapsed) return ""
+    fun extractSelectedFragment(document: Document, selection: Selection): FlowFragment? {
+        if (selection.isCollapsed) return null
         val ordered = orderSelectionByDocumentPosition(document, selection)
-        return SelectionText.extract(document, ordered.start, ordered.end)
+        return SelectionFragment.extract(document, ordered.start, ordered.end)
     }
 }

@@ -1,6 +1,7 @@
 package com.starpiece.docunote.domain.editor.engine
 
 import com.starpiece.docunote.domain.common.logging.Logger
+import com.starpiece.docunote.domain.document.FormulaLayoutFill
 import com.starpiece.docunote.domain.document.findOwningPermanentPage
 import com.starpiece.docunote.domain.document.findPage
 import com.starpiece.docunote.domain.document.flowSegmentsBetween
@@ -26,6 +27,7 @@ import com.starpiece.docunote.domain.editor.TextFormatPatch
 import com.starpiece.docunote.domain.editor.orderSelectionEndpoints
 import com.starpiece.docunote.domain.editor.paragraphFormatTargets
 import com.starpiece.docunote.domain.editor.precedingTextSelection
+import com.starpiece.docunote.domain.formula.FormulaTypesetter
 import com.starpiece.docunote.domain.layout.LayoutEngine
 
 /**
@@ -37,10 +39,12 @@ import com.starpiece.docunote.domain.layout.LayoutEngine
  * 격리, ADR-0134 4항).
  *
  * @property layoutEngine 호출 시점의 엔진 공급자 — 편집 엔진의 재바인딩을 따르도록 필드에 담지 않는다.
+ * @property formulaTypesetter 글자 크기 서식이 크기가 바뀐 수식을 명령 안에서 다시 조판하는 포트(ADR-0282).
  * @property logger 강등 관측 채널.
  */
 internal class Formatting(
     private val layoutEngine: () -> LayoutEngine,
+    private val formulaTypesetter: FormulaTypesetter,
     private val logger: Logger
 ) {
 
@@ -117,7 +121,10 @@ internal class Formatting(
                     } else {
                         paragraph.runs.sumOf { it.text.length }
                     }
-                    ParagraphRunEdits.applyTextFormat(paragraph, rangeStart, rangeEnd, patch)
+                    retypesetResizedFormulas(
+                        before = paragraph,
+                        after = ParagraphRunEdits.applyTextFormat(paragraph, rangeStart, rangeEnd, patch)
+                    )
                 }
             }
             val updatedOwner = segment.owner.copied(flow = TextFlow(paragraphs = newParagraphs))
@@ -140,6 +147,28 @@ internal class Formatting(
             selection = selection,
             outcome = ExecutionOutcome.Success
         )
+    }
+
+    /**
+     * 서식 적용 전 [before] · 뒤 [after] 문단에서 글자 크기가 바뀐 수식 Run 만 새 크기로 다시 조판한 문단.
+     *
+     * 수식은 실제 크기로 조판하므로(크기가 무효 판정 키에 든다) 크기가 바뀐 수식의 저장 결과는 무효다. 레이아웃은 엔진을 부르지
+     * 않으므로 이 명령 안에서 조판을 끝낸다 — 글자 크기 서식은 편집 명령이 엔진을 부르는 유일한 예외다(ADR-0282). 실패한
+     * 수식은 결과 없음으로 남는다. 크기가 그대로인 수식(색 · 굵게 등만 바뀜)은 엔진을 부르지 않는다. 수식 Run 은 서식
+     * 적용에서 id 를 유지하므로 id 로 전후를 맞춘다.
+     */
+    private fun retypesetResizedFormulas(before: Paragraph, after: Paragraph): Paragraph {
+        if (after === before) return after
+        val sizesBefore = before.runs.filter { it.isFormula }.associate { it.id to it.format.fontSize }
+        if (sizesBefore.isEmpty()) return after
+        return FormulaLayoutFill.fillParagraph(after) { run ->
+            val sizeBefore = sizesBefore[run.id]
+            if (run.isFormula && sizeBefore != null && sizeBefore != run.format.fontSize) {
+                FormulaLayoutFill.retypeset(run, formulaTypesetter)
+            } else {
+                run
+            }
+        }
     }
 
     /**

@@ -68,20 +68,8 @@ internal fun splitRunsAtCharOffset(
                     RunSplitBoundary.CodeUnit -> splitCharInRun
                     RunSplitBoundary.SurrogatePairSafe -> adjustForSurrogatePair(run.text, splitCharInRun)
                 }
-                leftRuns.add(
-                    Run(
-                        id = RunId.generate(),
-                        text = run.text.substring(0, safeSplitCharInRun),
-                        format = run.format
-                    )
-                )
-                rightRuns.add(
-                    Run(
-                        id = RunId.generate(),
-                        text = run.text.substring(safeSplitCharInRun),
-                        format = run.format
-                    )
-                )
+                leftRuns.add(run.slice(0, safeSplitCharInRun, RunId.generate()))
+                rightRuns.add(run.slice(safeSplitCharInRun, run.text.length, RunId.generate()))
             }
         }
         accumulatedTextLength = runEnd

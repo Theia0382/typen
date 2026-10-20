@@ -7,6 +7,10 @@ import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentId
 import com.starpiece.docunote.domain.document.model.EphemeralPage
 import com.starpiece.docunote.domain.document.model.FlowRange
+import com.starpiece.docunote.domain.document.model.FormulaPiece
+import com.starpiece.docunote.domain.document.exception.invariantIdOrNull
+import com.starpiece.docunote.domain.formula.FormulaDisplay
+import com.starpiece.docunote.presentation.util.loadFailureReasonText
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageMargins
 import com.starpiece.docunote.domain.document.model.PageSettings
@@ -22,6 +26,7 @@ import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.document.validation.DocumentValidator
 import com.starpiece.docunote.domain.exception.DeserializationException
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
@@ -79,6 +84,8 @@ import com.starpiece.docunote.TestImageLodEncoder
  * | manifest.json 미정의 필드 | top-level field 추가 | 정상 로드 (ignoreUnknownKeys) |
  * | unknown Page discriminator | `pages[]` 에 `"chart"` Page | [DeserializationException] |
  * | unknown PageElement discriminator | `overlays[]` 에 `"chart"` element | [DeserializationException] |
+ * | 수식 Run (형식 4.1) | 첫 Run 을 U+FFFC + `formula` 키로 | 수식 Run 으로 로드 |
+ * | 수식 Run I-R3 위반 | 첫 Run 을 다른 텍스트 + `formula` 키로 | 원인 사슬 I-R3 · "문서 구조 검증" 문면 |
  * | 레거시 Landscape 부모/자식 컨테이너 (deserialize) | `pageSettings.orientation` 키 주입 | 전치+clamp 정규화 로드 |
  * | 레거시 Landscape 컨테이너 (deserializeForRecovery) | 상동 (복구 경로) | 상동 |
  * | 정사각 page 왕복 (AC6-c) | 컨테이너 직렬화 → 역직렬화 | pageSize 원값 그대로 보존 |
@@ -398,6 +405,52 @@ class ForwardCompatTest {
 
  // Then: 미등록 PageElement discriminator → strict-fail
  assertThat(ex).isInstanceOf(DeserializationException::class.java)
+ }
+
+ // ============================================================
+ // 수식 Run (형식 4.1 — Run 의 선택 키 formula) — 컨테이너 읽기와 I-R3
+ // ============================================================
+
+ /** 첫 PermanentPage 첫 문단의 첫 Run 에 [text] 와 결과 없는 수식 조각 `x` 를 단다. */
+ private fun withFormulaOnFirstRun(original: ByteArray, text: String): ByteArray =
+ rewriteDocumentJson(original) { doc ->
+ val pages = doc["pages"]!!.jsonArray
+ val page = pages[0].jsonObject
+ val flow = page["flow"]!!.jsonObject
+ val paragraphs = flow["paragraphs"]!!.jsonArray
+ val paragraph = paragraphs[0].jsonObject
+ val runs = paragraph["runs"]!!.jsonArray
+ val formula = rebuildJson.parseToJsonElement("""{"source":"x","display":"INLINE","layout":null}""")
+ val run = JsonObject(runs[0].jsonObject + mapOf("text" to JsonPrimitive(text), "formula" to formula))
+ val newParagraph = JsonObject(paragraph + ("runs" to JsonArray(listOf(run) + runs.drop(1))))
+ val newFlow = JsonObject(flow + ("paragraphs" to JsonArray(listOf(newParagraph) + paragraphs.drop(1))))
+ val newPage = JsonObject(page + ("flow" to newFlow))
+ JsonObject(doc + ("pages" to JsonArray(listOf(newPage) + pages.drop(1))))
+ }
+
+ @Test
+ fun `formula 키를 단 U+FFFC Run 은 컨테이너에서 수식 Run 으로 읽힌다 (대조)`() {
+ val tampered = withFormulaOnFirstRun(buildSampleDnote(), "\uFFFC")
+
+ val restored = serializer.deserializeDocument(ByteArrayInputStream(tampered))
+
+ val run = (restored.pages.first() as PermanentPage).flow.paragraphs.first().runs.single()
+ assertThat(run.formula).isEqualTo(FormulaPiece("x", FormulaDisplay.INLINE, null))
+ }
+
+ @Test
+ fun `formula 키를 단 Run 의 텍스트가 U+FFFC 1 자가 아니면 I-R3 위반으로 문서 구조 검증 실패다`() {
+ val tampered = withFormulaOnFirstRun(buildSampleDnote(), "ab")
+
+ val ex = runCatching {
+ serializer.deserializeDocument(ByteArrayInputStream(tampered))
+ }.exceptionOrNull()
+
+ // 문서 저장소는 역직렬화 실패를 DeserializationException 으로 감싸 내보낸다 — 사유 문면은 그 원인 사슬로 정해진다
+ assertThat(ex).isNotNull()
+ assertThat(ex!!.invariantIdOrNull).isEqualTo("I-R3")
+ val surfaced = ex as? DeserializationException ?: DeserializationException("Failed to deserialize document", ex)
+ assertThat(loadFailureReasonText(surfaced)).isEqualTo("문서 구조 검증에 실패했습니다")
  }
 
  // ============================================================

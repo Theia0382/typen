@@ -61,7 +61,7 @@ class EditorCommandTest {
     }
 
     @Test
-    fun `sealed interface exhaustive when covers all 27 commands`() {
+    fun `sealed interface exhaustive when covers all 31 commands`() {
         // Compile-time exhaustive when 검증 — 누락된 분기가 있으면 컴파일 실패.
         val sampleCommand: EditorCommand = EditorCommand.InsertParagraphBreak
         val branchName: String = when (sampleCommand) {
@@ -70,6 +70,10 @@ class EditorCommandTest {
             is EditorCommand.DeleteBackward -> "DeleteBackward"
             is EditorCommand.DeleteForward -> "DeleteForward"
             is EditorCommand.InsertParagraphBreak -> "InsertParagraphBreak"
+            is EditorCommand.InsertFormula -> "InsertFormula"
+            is EditorCommand.InsertFragment -> "InsertFragment"
+            is EditorCommand.ReplaceFormula -> "ReplaceFormula"
+            is EditorCommand.RemoveFormula -> "RemoveFormula"
             is EditorCommand.ApplyTextFormat -> "ApplyTextFormat"
             is EditorCommand.ApplyTextFormatToPrecedingText -> "ApplyTextFormatToPrecedingText"
             is EditorCommand.ApplyParagraphFormat -> "ApplyParagraphFormat"
