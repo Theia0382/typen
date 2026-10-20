@@ -791,7 +791,7 @@ def frame_bundle_image(ids: Ids, reference_key: str, pixel_w: int, pixel_h: int)
 
 def build_frame_bundle(rng_seed: int) -> Built:
     """큰 묶음 끌기 시험 문서 — 1 쪽에 사각형 · 획 120 · 사진, 2 쪽은 첫 단락만(배치는 머리 docstring)."""
-    rng = random.Random(rng_seed * 1000 + 9)
+    rng = random.Random(rng_seed * 1000 + 10)
     ids = Ids(rng)
     clock = [TIMESTAMP_START]
     w, h = FRAME_IMAGE_SIZE
