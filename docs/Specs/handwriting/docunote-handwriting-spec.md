@@ -283,8 +283,9 @@ YELLOW / GREEN / PINK / ORANGE / BLUE / PURPLE - 모두 alpha 0x80 (128).
 | `StrokeInkExtent` (object) | `halfWidthEmu(penType, baseWidth, pressure)` / `maxHalfWidthEmu(penType, baseWidth)` | 획 잉크 반폭(EMU) — `DeterministicBrush` 굵기 산식 위임, 지우개 히트 판정이 소비 (§4.5) |
 | `HandwritingViewModel.strokeReleases` · `eraserReleases` | `StateFlow<Long>` | 획 놓음 · 지우개 커서 소멸 횟수 — Editor 화면이 증가를 관찰해 IME 세션을 끈다([Editor Spec](/Specs/editor/docunote-editor-spec) §18.8). 거둠은 세지 않는다 (§4.3) |
 | `HandwritingViewModel.withdrawLiveStroke` · `withdrawEraserCursor` | `fun withdrawLiveStroke()` / `fun withdrawEraserCursor()` | 판정이 그리기가 아니라고 정한 진행 획 · 지우개 커서를 문서에 남기지 않고 비운다 — 놓음 · 소멸 횟수를 늘리지 않는다. 입력 어댑터의 손가락 펜 판정(tap · long-press)만 부른다 ([Gesture Spec](/Specs/gesture/docunote-gesture-spec) §17, §4.3) |
+| `HandwritingViewModel.eraseStrokeElementsAt` · `endErasing` | `fun eraseStrokeElementsAt(pageId, eraserCenterX, eraserCenterY, eraserRadius)` / `fun endErasing()` | 지우기 한 프레임 · 지우개 문지르기 끝. 지우기는 호출 스레드에서 바로 실행되어 돌아오기 전에 끝나고, 닿은 획이 있을 때만 첫 dispatch 직전 지우개 group 을 연다(이미 열려 있으면 그대로). 끝은 입력 어댑터가 지우개 경로의 모든 끝에서 한 번 부르며, 이 문지르기에서 지운 획 전체를 되돌리기 1 단위로 확정한다(지운 획이 없으면 무동작 — [Editor Spec](/Specs/editor/docunote-editor-spec) §10.7, §4.5) |
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/application/viewmodel/HandwritingViewModel.kt:strokeReleases` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/HandwritingViewModel.kt:eraserReleases` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/HandwritingViewModel.kt:withdrawLiveStroke` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/HandwritingViewModel.kt:withdrawEraserCursor` · `app/src/main/java/com/starpiece/docunote/domain/document/model/StrokeElement.kt:StrokeElement` · `app/src/main/java/com/starpiece/docunote/domain/handwriting/model/PenType.kt:PenType` · `app/src/main/java/com/starpiece/docunote/domain/handwriting/model/PenConfig.kt:PenConfig` · `app/src/main/java/com/starpiece/docunote/domain/handwriting/model/BrushProfile.kt:BrushProfile` · `app/src/main/java/com/starpiece/docunote/domain/handwriting/model/EraserSize.kt:EraserSize` · `app/src/main/java/com/starpiece/docunote/domain/handwriting/brush/StrokeInkExtent.kt:StrokeInkExtent`
+코드 대응: `app/src/main/java/com/starpiece/docunote/application/viewmodel/HandwritingViewModel.kt:strokeReleases` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/HandwritingViewModel.kt:eraserReleases` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/HandwritingViewModel.kt:withdrawLiveStroke` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/HandwritingViewModel.kt:withdrawEraserCursor` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/HandwritingViewModel.kt:eraseStrokeElementsAt` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/HandwritingViewModel.kt:endErasing` · `app/src/main/java/com/starpiece/docunote/domain/document/model/StrokeElement.kt:StrokeElement` · `app/src/main/java/com/starpiece/docunote/domain/handwriting/model/PenType.kt:PenType` · `app/src/main/java/com/starpiece/docunote/domain/handwriting/model/PenConfig.kt:PenConfig` · `app/src/main/java/com/starpiece/docunote/domain/handwriting/model/BrushProfile.kt:BrushProfile` · `app/src/main/java/com/starpiece/docunote/domain/handwriting/model/EraserSize.kt:EraserSize` · `app/src/main/java/com/starpiece/docunote/domain/handwriting/brush/StrokeInkExtent.kt:StrokeInkExtent`
 
 ### 2.9 Outbound — 의존하는 타 모듈 API [계약]
 
@@ -301,6 +302,7 @@ YELLOW / GREEN / PINK / ORANGE / BLUE / PURPLE - 모두 alpha 0x80 (128).
 | 위치 합성 `pageLocalToContentPx` | Layout (`presentation/layout`) | ERASER 커서 중심을 owner 페이지 원점 위 content px 로 (§5.5) |
 | `InputCoordinateResolver.pageOriginContentPx` | Rendering (`presentation/rendering`) | owner page 의 페이지 원점(content px 2 차원 값 — 주축은 앞 page 주축 길이 누적, 교차축은 문서 최대 교차축 길이 중심축 정렬. 상하 배열이면 세로 누적 · 가로 최대 폭 중심축 정렬) 해석 — 계약 정본은 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §18.1 (§5.5) |
 | `EditorViewModel.dispatch` + `EditorCommand.AddOverlay` / `RemoveOverlay` | Editor (`application/viewmodel`, `domain/editor`) | live stroke commit / 지우개 삭제의 유일 dispatch 진입점 (§4.2·§4.3·§4.5) |
+| `EditorViewModel.beginEraseGroup` · `commitEraseGroup` | Editor (`application/viewmodel` — [Editor Spec](/Specs/editor/docunote-editor-spec) §10.7) | 지우개 문지르기 group 의 열기(첫 실제 지움 직전) · 확정(`endErasing`) (§4.5) |
 | 로깅 포트 `Logger` — 손글씨 ViewModel 이 생성자로 받는다(기본값 무동작 구현, DI 결선이 실 구현을 넘긴다) | [Foundation Spec](/Specs/foundation/docunote-foundation-spec) §5.3 · §3 FND-INV7 | `app/src/main/java/com/starpiece/docunote/domain/common/logging/Logger.kt:Logger` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/HandwritingViewModel.kt:HandwritingViewModel` |
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:PageElement` · `app/src/main/java/com/starpiece/docunote/domain/document/model/Identifiers.kt:ElementId` · `app/src/main/java/com/starpiece/docunote/domain/document/model/StackingTier.kt:StackingTier` · `app/src/main/java/com/starpiece/docunote/domain/layout/model/RectEMU.kt:RectEMU` · `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:CoordinateSystem` · `app/src/main/java/com/starpiece/docunote/presentation/layout/PageLocalContentConversions.kt:pageLocalToContentPx` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:pageOriginContentPx` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/HandwritingViewModel.kt:HandwritingViewModel`
@@ -478,7 +480,7 @@ withdrawEraserCursor()                             → _eraserCursor = null (era
 
 - `radiusEmu` 는 `eraseStrokeElementsAt` 에 넘어가는 값을 **그대로** 운반한다 — 시각 원과 실제 지워지는 범위가 산식 공유가 아니라 **동일 값 소비**로 일치한다 (SSoT — 산식 이중화 0). 값의 산출원은 `EraserSize.radiusEmu`(§2.10)이며 입력 어댑터가 프레임마다 한 번 계산해 지우기와 커서에 함께 넘긴다 — 필압 반영이 꺼져 있으면 제스처 내내 같은 값이고, 켜져 있으면 그 프레임의 필압으로 정해진다. 획마다의 잉크 반폭 여유는 지우기 판정 안에서 더해지며(§4.5) 이 값에 들어가지 않는다 — 커서는 지우개 원 자체를 그린다.
 - `ownerPageId` 는 ERASER drag 를 시작한 first-hit band 로 고정된다(시작은 손글씨와 같은 게이트 — 페이지 사각형 안 down 만). drag 가 그 band 를 벗어난 프레임에서는 지우기와 커서 갱신을 모두 건너뛰고 `clearEraserCursor()` 로 **숨긴다** — 다른 page 의 page-local 좌표를 이 owner 의 페이지 원점 위에 얹으면 owner page-local 절대 EMU 계약이 깨져 커서가 이전 page 상단으로 튀기 때문이며, 정지한 잔상보다 즉시 숨김이 정직하다. 지우기 대상 page 는 첫 hit band 로 고정되며 그 band 안의 프레임에만 적용된다 — 실제 지우기는 시각 커서가 갱신된 프레임의 같은 값으로만 일어나고(손가락 지우개는 손가락 펜 판정이 잉크 · 점으로 날 때까지 지우기를 미뤘다가 입력 순서대로 재생하므로 그동안은 커서가 지우기보다 먼저이고, 미룬 지우기를 버리는 경우 — tap · long-press 판정 · 두 번째 손가락 · 취소 — 에는 커서가 지나간 자리도 지우지 않는다 — [Gesture Spec](/Specs/gesture/docunote-gesture-spec) §9.2 · §17), 다른 page 의 stroke 를 지우려면 펜을 떼고 그 page 에서 다시 시작한다.
-- clear 는 drag 종료(up) / 두 번째 손가락(입력 어댑터가 진행 상태를 제스처 엔진에 넘기고 엔진이 낸 획 취소를 실행할 때 — [Gesture Spec](/Specs/gesture/docunote-gesture-spec) §9.2) / band 이탈 프레임에서 일어나며, 시스템 터치 취소로 끝난 경로([Gesture Spec](/Specs/gesture/docunote-gesture-spec) §4.3 — 진행 중 지우기만 끝내고 이미 지운 stroke 는 남는다. 손가락 지우개가 판정 대기 동안 미뤄 둔 지우기는 버린다)와 gesture coroutine 이 중도 취소되는 경로에서는 호출자가 `finally` 로 clear 를 보장한다 (커서 잔상 차단). 손가락 펜 판정이 tap · long-press 로 나면 clear 가 아니라 `withdrawEraserCursor` 로 거둔다(소멸 아님).
+- clear 는 drag 종료(up) / 두 번째 손가락(입력 어댑터가 진행 상태를 제스처 엔진에 넘기고 엔진이 낸 획 취소를 실행할 때 — [Gesture Spec](/Specs/gesture/docunote-gesture-spec) §9.2) / band 이탈 프레임에서 일어나며, 시스템 터치 취소로 끝난 경로([Gesture Spec](/Specs/gesture/docunote-gesture-spec) §4.3 — 진행 중 지우기만 끝내고 이미 지운 stroke 는 남는다. 손가락 지우개가 판정 대기 동안 미뤄 둔 지우기는 버린다)와 gesture coroutine 이 중도 취소되는 경로에서는 호출자가 `finally` 로 clear 를 보장한다 (커서 잔상 차단). 손가락 펜 판정이 tap · long-press 로 나면 clear 가 아니라 `withdrawEraserCursor` 로 거둔다(소멸 아님). 커서를 정리하는 그 `finally` 가 이어서 `endErasing()` 을 불러, 어느 끝이든 이 문지르기에서 지운 획을 되돌리기 1 단위로 확정한다(§4.5 · [Editor Spec](/Specs/editor/docunote-editor-spec) §10.7).
 
 ### 4.4 문서 전체 획 집계 (폐지) [위임]
 
@@ -497,7 +499,7 @@ withdrawEraserCursor()                             → _eraserCursor = null (era
 
 선분은 점 사이 직선이고 렌더는 Catmull-Rom 곡선이며, 획 끝 캡은 반폭보다 조금 더 나간다 — 판정은 이 근사 안에서 보이는 잉크를 따른다.
 
-교차하는 각 StrokeElement에 대해 `EditorCommand.RemoveOverlay`를 개별 dispatch합니다 (fine-grained undo 보장).
+교차하는 각 StrokeElement 에 대해 `EditorCommand.RemoveOverlay` 를 dispatch 한다 — 지운 획은 화면에서 바로 사라진다. 되돌리기 기록은 지우개 문지르기 하나가 한 단위다: 닿은 획이 있을 때만 첫 dispatch 직전 `EditorViewModel.beginEraseGroup()` 으로 지우개 group 을 열고(이미 열려 있으면 그대로), 문지르기 끝에 입력 어댑터가 `endErasing()` 으로 확정한다([Editor Spec](/Specs/editor/docunote-editor-spec) §10.7). 본문은 코루틴 없이 호출 스레드에서 바로 실행된다 — 열기 · 지우기 · 끝 확정이 호출 순서대로 일어난다.
 
 **선분-원 교차 알고리즘** (`segmentIntersectsCircle`):
 
@@ -892,6 +894,7 @@ graph TD
 | 지우개 크기 | 지우개를 고른 동안의 `PenConfig.baseWidth` 값(pt). 반경 = 크기 값 × 2, 지름 = 반경 × 2 — 기본 15 → 반경 30pt · 지름 60pt. DRAW 탭 라벨은 지름을 보인다 (§2.3·§2.10) |
 | 획 원본 · 획 LOD | 획의 점 목록(`StrokeBody` — 원점 기준 상대 EMU, 본문 저장소가 원본 키로 쥔다)과 그로부터 만든 솎은 정수 점 열(`StrokeLod` — element 가 가진다). 정본은 [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §12 (§2.1) |
 | 잉크 반폭 | 획 중심선에서 보이는 잉크 가장자리까지의 거리 — 렌더 굵기 산식(`DeterministicBrush.calculateWidth`)의 절반, 점마다 필압으로 다르다(압력 펜) (§4.5) |
+| 지우개 문지르기 | 지우개를 댄 때부터 지우개 경로가 끝날 때까지(손 뗌 · 시스템 터치 취소 · 두 번째 손가락 양보 · 손가락 펜 tap · long-press · 입력 코루틴 취소) 한 번. 그동안 지운 획 전체가 되돌리기 1 단위다 — 지운 획이 없으면 이력에 남지 않는다 ([Editor Spec](/Specs/editor/docunote-editor-spec) §10.7, §4.5) |
 
 컨텍스트 횡단 용어(결정론적 브러시 등)의 정의는 [Overview](/Overview) §5.6 이 소유하며 여기서 중복 정의하지 않는다 — 본 표는 모듈 고유 용어만 싣는다.
 
@@ -924,6 +927,7 @@ graph TD
 | [ADR-0254](/Decisions/ADR-0254-pagelocal좌표를content픽셀에놓는위치계산은공개위치합성함수하나가맡는다) | page-local 좌표를 content 픽셀에 놓는 위치 계산은 공개 위치 합성 함수 하나가 맡는다 | §5.5 ERASER 커서 중심이 위치 합성 함수로 놓이고 반경이 같은 레이어 dpi 로 환산되는 근거 |
 | [ADR-0255](/Decisions/ADR-0255-렌더경로의dpi는매체문맥하나에서읽고렌더러는dpi를생성인자로받지않는다) | 렌더 경로의 dpi 는 매체 문맥 하나에서 읽고 렌더러는 dpi 를 생성 인자로 받지 않는다 | §5.2 `HandwritingRenderer` 가 생성 인자 없이 매체 문맥 dpi 로 경로를 만들고 생성기를 dpi 가 바뀔 때만 교체하는 근거, §7 DI 등록 |
 | [ADR-0272](/Decisions/ADR-0272-로그는로깅포트와Android구현객체하나로내고비디버그빌드는info이상을낸다) | 로그는 로깅 포트와 Android 구현 객체 하나로 내고 비디버그 빌드는 info 이상을 낸다 | 손글씨 ViewModel 이 로깅 포트를 생성자로 받는 근거(§2.9 · §7.1) |
+| [ADR-0297](/Decisions/ADR-0297-지우개한번의문지르기를되돌리기한단위로묶는다) | 지우개 한 번의 문지르기를 되돌리기 한 단위로 묶는다 | §4.5 지우기의 되돌리기 단위(첫 지움 직전 group 열기 · 동기 실행) · §4.3 끝 경로의 끝 확정 · §2.8 `endErasing` |
 
 ---
 

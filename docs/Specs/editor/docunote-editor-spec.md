@@ -1564,11 +1564,12 @@ interface UndoStack {
     val canUndo: Boolean
     val canRedo: Boolean
 
-    // Composing group API
-    fun beginGroup()
-    fun commitGroup()
-    fun cancelGroup(): DocumentSnapshot?
-    val isGroupActive: Boolean
+    // Composing group API — 소유자(UndoGroupOwner: IME 조합 · 수식 편집 패널 · 지우개)가 연 group 하나
+    fun beginGroup(owner: UndoGroupOwner = UndoGroupOwner.COMPOSING)
+    fun commitGroup(owner: UndoGroupOwner = UndoGroupOwner.COMPOSING)
+    fun cancelGroup(owner: UndoGroupOwner = UndoGroupOwner.COMPOSING): DocumentSnapshot?
+    val activeGroupOwner: UndoGroupOwner?
+    val isGroupActive: Boolean get() = activeGroupOwner != null
 }
 ```
 
@@ -1576,11 +1577,12 @@ interface UndoStack {
 
 **push 시그니처**: `push(snapshot, bufferable, chainable)`. 두 축은 독립입니다 — `bufferable` 은 **전방** 축으로, 이번 push 가 직전 entry 로 흡수될 수 있는가를 말합니다(true 면 debounce buffer window 내에서 직전 entry 가 chainable 을 남겼을 때 skip, false 면 barrier-before 로 별도 entry 를 강제). `chainable` 은 **후방** 축으로, 이번 push 가 만든(또는 유지한) entry 로 **후속** bufferable push 가 흡수될 수 있는가를 말합니다(false 면 barrier-after 로 사슬을 여기서 끊습니다). `chainable` 의 기본값은 `bufferable` 이므로, 지정하지 않으면 종전 한 축 의미와 정확히 같습니다.
 
-**Composing group API**: IME composing (한글 자모 조합 등) 의 자모 단위 text diff (§9.2) 가 매 `onValueChange` 마다 개별 EditorCommand 로 dispatch 되므로, composing 시작 ~ commit 사이를 단일 Undo entry 로 묶기 위한 group 인프라입니다.
+**Composing group API**: IME composing (한글 자모 조합 등) 의 자모 단위 text diff (§9.2) 가 매 `onValueChange` 마다 개별 EditorCommand 로 dispatch 되므로, composing 시작 ~ commit 사이를 단일 Undo entry 로 묶기 위한 group 인프라입니다. 수식 편집 패널 세션(§10.6)과 지우개 문지르기(§10.7)도 같은 group 을 쓴다 — group 은 하나뿐이고, 연 쪽(`owner`)만 확정 · 취소한다(소유자가 다르면 `commitGroup` 은 무동작, `cancelGroup` 은 null).
 
 - `beginGroup()`: group 시작. 이후 `push()` 의 첫 snapshot 만 group 복원 지점으로 보존하고 나머지는 폐기. 이미 활성이면 기존 group 을 `commitGroup()` 으로 암묵 확정 후 새 group 시작 (이중 begin 방어). group 활성 중에는 debounce buffering 이 무시됩니다 (group 이 debounce 보다 우선).
 - `commitGroup()`: group 종료. 보존된 첫 snapshot 을 undoStack 에 단일 entry 로 push. group 이 비활성이면 no-op. group 내 push 가 한 번도 발생하지 않았으면 (빈 group) undoStack push 없이 group 만 해제. 아울러 group 종료 시 barrier-after 를 확정한다 (`lastPushChainable = false` · `lastPushTimeMs = now`) — 이후 첫 bufferable push 는 이 entry 로 흡수되지 않는다. 빈 group 이면 entry 만 만들지 않을 뿐 barrier 확정은 동일하다.
 - `cancelGroup()`: group 취소. 보존된 첫 snapshot 반환 (호출자가 `RollbackToSnapshot` 으로 복원). undoStack 변동 없음. group 비활성 또는 빈 group 이면 null 반환.
+- `activeGroupOwner`: 열린 group 의 소유자, 없으면 null. `isGroupActive` 는 소유자와 무관한 활성 여부(`activeGroupOwner != null`)다.
 - `isGroupActive`: group 활성 여부 query. `beginGroup()` 호출 후 `commitGroup()` / `cancelGroup()` / `clear()` 호출 전까지 true.
 
 **Undo / Redo 와 group 상호작용**: group 활성 중 `undo()` / `redo()` 호출 시 자동 `commitGroup()` 후 진행.
@@ -1609,7 +1611,7 @@ snapshot 은 Document 가 immutable 이므로 reference 보유만으로 충분�
 | `DeleteSelection` | 단일 entry(§4.2.4) | `push(previousSnapshot)` → redoStack.clear |
 | `ApplyTextFormat / ApplyParagraphFormat` | 단일 entry | `push(previousSnapshot)` → redoStack.clear |
 | `AddOverlay(...)` (격상 포함) | 단일 entry | `push(previousSnapshot)` → redoStack.clear |
-| **`RemoveOverlay(...)`** | **단일 entry — element 1개당 단일 dispatch** | `push(previousSnapshot)` → redoStack.clear |
+| **`RemoveOverlay(...)`** | **단일 entry — element 1개당 단일 dispatch. 단 지우개가 한 번의 문지르기에서 낸 것은 지우개 group 으로 묶여 문지르기 전체가 한 entry(§10.7)** | `push(previousSnapshot)` → redoStack.clear (지우개 group 안이면 첫 snapshot 만 보존 → 끝 확정 때 `commitGroup(ERASER)`) |
 | **`ReplaceOverlay(...)`** | **단일 entry — element 1개 조작 = 단일 dispatch** | `push(previousSnapshot)` → redoStack.clear |
 | `InsertNewPageAfter(...)` | 단일 entry | `push(previousSnapshot)` → redoStack.clear |
 | `InsertParagraphBreak` (Enter) | 단일 entry | `push(previousSnapshot)` → redoStack.clear |
@@ -1767,6 +1769,20 @@ Undo / Redo 의 복원 결과는 **무엇이 바뀌었는가** 를 함께 운반
 수식 편집 패널을 연 동안의 반영(넣기 · 교체 · 전환 · 삭제)은 되돌리기 1 단위다(§35.7 · [ADR-0289](/Decisions/ADR-0289-수식편집패널은성공한조판마다문서에반영하고패널세션을되돌리기한단위로묶는다)). 패널이 첫 반영 직전 소유자 `FORMULA_PANEL` 의 group 을 열고 닫힘의 마지막 처분 뒤 확정한다. group 은 하나뿐이고 소유자가 다른 확정 · 취소는 무동작이라, 패널이 열린 동안 IME 조합 끝 알림(소유자 IME 조합)이 패널 group 을 닫지 못한다. 다른 소유자의 group 위 시작은 지금처럼 그것을 먼저 확정하고, Undo · Redo 는 소유자와 무관하게 열린 group 을 먼저 확정한다. 새 수식을 넣었다가 소스를 비운 채 닫으면 패널 group 을 취소하고 그 첫 snapshot(연 시점 문서 · 커서 · 선택)으로 되돌린다 — 되돌리기 항목을 남기지 않는다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/domain/editor/UndoStack.kt:UndoGroupOwner` · `app/src/main/java/com/starpiece/docunote/domain/editor/DefaultUndoStack.kt:commitGroup` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:cancelFormulaEditGroup`
+
+### 10.7 지우개 문지르기 묶음 [계약]
+
+지우개 한 번의 문지르기 — 지우개를 댄 때부터 지우개 경로가 끝날 때까지 — 에서 지운 획 전체는 되돌리기 1 단위다([ADR-0297](/Decisions/ADR-0297-지우개한번의문지르기를되돌리기한단위로묶는다)). 지우개 도구 · 스타일러스 지우개 끝 · 측면 버튼 지우개 입력 · 손가락 펜 켬의 손가락 지우개가 모두 같은 단위를 따른다.
+
+- **지우기 자체는 그대로**: 지우개는 입력 프레임마다 닿은 획마다 `RemoveOverlay` 를 dispatch 해 지운 획이 화면에서 바로 사라진다. 묶음은 Undo 기록만 합친다.
+- **여는 때**: 문지르기 안에서 실제로 획을 지우는 첫 순간 직전에 소유자 `ERASER` 의 group 을 연다. 이미 지우개 group 이 열려 있으면(`EditorEngine.activeUndoGroupOwner == ERASER`) 다시 열지 않는다 — 판정은 Undo 스택의 소유자 상태를 읽고, ViewModel 쪽 사본을 두지 않는다. 아무것도 지우지 않은 문지르기는 group 을 열지 않으므로 Undo 이력도, 타자 디바운스 사슬(barrier-after)도 건드리지 않는다.
+- **확정**: 지우개 경로가 끝나는 모든 지점 — 손 뗌 · 시스템 터치 취소 · 두 번째 손가락 양보 · 손가락 펜 판정의 tap · long-press · 입력 코루틴 취소 — 에서 확정한다(`commitGroup(ERASER)`). 취소로 끝나도 취소(`cancelGroup`)가 아니라 확정이다 — 이미 지운 획은 되살리지 않고 그 문지르기의 한 단위로 남는다. 지우개 group 이 열려 있지 않으면 확정은 무동작이다. 앞으로 지우개 경로를 도중에 끝내는 새 경로(예: 획 도중 입력 종류 전환)도 그 끝에서 확정해야 한다.
+- **실행 순서**: 지우기 함수는 코루틴 없이 호출 스레드에서 바로 실행되고, 지우기 명령의 반영은 dispatch 동기 완주(§11.6 `I-EE9`)로 호출이 돌아오기 전에 끝난다. 그래서 열기 → 지우기 기록 → 끝 확정이 호출 순서대로 일어난다.
+- **다른 group 과의 관계**(§10.6 의 소유자 규칙 그대로): 지우개 group 시작은 열린 IME 조합 group 을 먼저 확정한다 — 조합 중 지우면 조합 글자까지와 지운 획이 각각 한 단위가 된다. 수식 편집 패널은 전체 화면 모달 창이라 그 group 과 지우개 group 은 함께 열리지 않는다. 문지르는 도중 Undo · Redo 는 열린 지우개 group 을 먼저 확정하고, 같은 문지르기에서 그 뒤 다시 지우면 새 지우개 group 이 열린다.
+- **지우개 group 동안의 다른 기록 명령**: group 은 소유자를 가리지 않고 그동안의 Undo 기록을 모두 흡수한다. 지우개를 누른 채 하드웨어 키로 입력하면 그 입력도 지우개 단위에 들어가고, 그동안 IME 조합이 시작되면 조합 시작은 열린 group 이 있어(`isUndoGroupActive`) 조합 group 을 열지 않으므로 조합 입력도 지우개 group 에 흡수된다. 동시 조작이 드물어 수용한다.
+- **되돌림 지점**: 묶음 Undo · Redo 의 되돌림 지점은 복원 전후 문서 diff(§10.4)로 산출되어, 그 페이지에서 지운 획 전부가 대상이 된다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/editor/UndoStack.kt:UndoGroupOwner` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:activeUndoGroupOwner` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:beginEraseGroup` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:commitEraseGroup` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/HandwritingViewModel.kt:eraseStrokeElementsAt` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/HandwritingViewModel.kt:endErasing` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:runStrokePath`
 
 ---
 
@@ -2474,7 +2490,7 @@ interface EditorEngine {
      */
     fun rebindLayoutEngine(layoutEngine: LayoutEngine)
 
-    // Undo group 위임 API (연속 mutation 을 단일 Undo entry 로 묶음 — IME 조합 §10.2.3 · 수식 편집 패널 §10.6).
+    // Undo group 위임 API (연속 mutation 을 단일 Undo entry 로 묶음 — IME 조합 §10.2.3 · 수식 편집 패널 §10.6 · 지우개 문지르기 §10.7).
     // default 구현은 no-op / false / null — 기존 테스트 호환. owner 기본값은 IME 조합.
 
     /** group 시작. 이미 활성이면(소유자 무관) 기존 group 을 암묵 확정 후 새 group 시작. */
@@ -2491,6 +2507,9 @@ interface EditorEngine {
 
     /** group 활성 여부 — 소유자와 무관하게 beginUndoGroup 후 commitUndoGroup/cancelUndoGroup 전까지 true. */
     val isUndoGroupActive: Boolean get() = false
+
+    /** 열린 group 의 소유자 — group 이 없으면 null. 같은 소유자의 group 이 이미 열려 있는지 가른다(지우개 문지르기 §10.7). */
+    val activeUndoGroupOwner: UndoGroupOwner? get() = null
 
     /** 지점 아래 수식 — 지점 아래 글자가 수식이면 그 자리, 아니면 null(§35.7). */
     fun formulaAt(document: Document, pageId: PageId, point: PointEMU, basis: LayoutBasis? = null): FormulaTarget? = null
@@ -2624,7 +2643,7 @@ selection 이 흐름(PermanentPage) 경계를 넘을 수 있는지는 정책 설
 | API | 계약 요약 | 코드 대응 |
 |---|---|---|
 | `EditorEngine.execute(document, cursor, selection, command)` | `EditorCommand` 실행 — 단일 사용자 액션 = 단일 transaction (§13.1). Undo / Redo 도 `EditorCommand.Undo` / `Redo` 로 이 진입점만 거친다 — 복원 결과에 되돌림 대상(`EditorResult.revealTarget`)을 동반하고, 빈 stack `NoOp` 과 `RollbackToSnapshot` 은 `null` (§10 · §10.4) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:execute` |
-| `EditorEngine.beginUndoGroup` / `EditorEngine.commitUndoGroup` / `EditorEngine.cancelUndoGroup` / `EditorEngine.isUndoGroupActive` | 연속 mutation 을 단일 Undo entry 로 묶는 group 위임 API — 시작 / 확정(단일 entry push) / 취소(첫 snapshot 반환, UndoStack 무변동) / 활성 여부. 소유자(`UndoGroupOwner` — IME 조합 · 수식 편집 패널, 기본 IME 조합)가 다르면 확정 · 취소는 무동작이다 (§10.2.3 · §10.6) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:beginUndoGroup` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:commitUndoGroup` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:cancelUndoGroup` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:isUndoGroupActive` |
+| `EditorEngine.beginUndoGroup` / `EditorEngine.commitUndoGroup` / `EditorEngine.cancelUndoGroup` / `EditorEngine.isUndoGroupActive` / `EditorEngine.activeUndoGroupOwner` | 연속 mutation 을 단일 Undo entry 로 묶는 group 위임 API — 시작 / 확정(단일 entry push) / 취소(첫 snapshot 반환, UndoStack 무변동) / 활성 여부 / 열린 group 의 소유자. 소유자(`UndoGroupOwner` — IME 조합 · 수식 편집 패널 · 지우개, 기본 IME 조합)가 다르면 확정 · 취소는 무동작이다 (§10.2.3 · §10.6 · §10.7) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:beginUndoGroup` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:commitUndoGroup` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:cancelUndoGroup` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:isUndoGroupActive` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:activeUndoGroupOwner` |
 | `EditorEngine.canUndo` / `EditorEngine.canRedo` | Undo / Redo 가능 여부 — UndoStack / RedoStack 이 비어 있지 않으면 `true` (default `false`, §13.1) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:canUndo` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:canRedo` |
 | `EditorEngine.extractSelectedFragment(document, selection)` / `FlowFragment.plainText()` | selection 범위의 흐름 조각 추출 — collapsed · 해상 불가면 `null`, 문단 경계와 흐름(PermanentPage) 경계는 문단 경계 하나, 평문은 조각에서 파생(인라인 수식 `$소스$` · 블록 `$ 소스 $`) (§24.2 · §37.1) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:extractSelectedFragment` · `app/src/main/java/com/starpiece/docunote/domain/editor/fragment/FlowFragment.kt:plainText` |
 | `EditorCommand.InsertFragment(fragment, overrideFormat)` | 흐름 조각 넣기 — 한 transaction · 별도 Undo entry, 선택 대체 대상, 텍스트는 한 서식 · 수식은 조각 서식, 블록 수식 문단은 혼자 한 문단, 명령 안 조판 없음 (§37.2 · §37.3) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:InsertFragment` |
@@ -2643,6 +2662,7 @@ selection 이 흐름(PermanentPage) 경계를 넘을 수 있는지는 정책 설
 | `EditorCommand.RemoveFormula(paragraphId, charOffset)` | 수식 1 자 삭제 — 그 수식 뒤 Backspace 와 같은 결과(블록이면 빈 문단 · 이웃 서식), 커서는 지운 자리, 수식이 아니면 `NoOp`, Undo 1단위(§35.1) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:RemoveFormula` |
 | `EditorEngine.formulaAt(document, pageId, point, basis)` / `FormulaTarget` | 지점 아래 수식 — 단위 선택이 수식 하나를 고르는 판정과 같은 산식으로, 지점 아래 글자가 수식이면 그 자리(문단 id · offset), 아니면 `null`(§35.7) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:formulaAt` · `app/src/main/java/com/starpiece/docunote/domain/editor/FormulaTarget.kt:FormulaTarget` |
 | `EditorViewModel.dispatchFormulaEdit` · `beginFormulaEditGroup` · `commitFormulaEditGroup` · `cancelFormulaEditGroup` · `formulaInsertionFormat` · `formulaAt` · `formulaPieceAt` · `selectedFormula` | 수식 편집 패널의 진입점 — 패널 반영 명령(넣기 · 교체 · 삭제)만 받는 동기 dispatch(결과 반환), 패널 세션 group, 새 수식 서식, 수식 조회(§35.7) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:dispatchFormulaEdit` |
+| `EditorViewModel.beginEraseGroup` · `commitEraseGroup` | 지우개 문지르기 group 의 여닫기 — 열기는 지우개 group 이 이미 열려 있으면 무동작(첫 실제 지움 직전에 손글씨 ViewModel 이 부른다), 확정은 지우개 group 이 없으면 무동작. 둘 다 Undo / Redo 가용 상태를 다시 읽는다(§10.7) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:beginEraseGroup` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:commitEraseGroup` |
 | `EditorEngineImpl(…, formulaTypesetter)` | 글자 크기 서식의 수식 재조판 포트 — 기본값은 엔진 없는 조판기(언제나 "엔진 없음" 실패 — 크기가 바뀐 수식은 결과 없음), 앱 DI 는 typst 어댑터를 넘긴다 (§35.4) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:EditorEngineImpl` · `app/src/main/java/com/starpiece/docunote/di/ViewModelModule.kt:viewModelModule` |
 | `ElementTransformController.enabledReorders` / `ElementTransformController.reorder(reorder)` · `ShapeViewModel.shapeEnabledReorders` / `ShapeViewModel.reorderSelectedShape(reorder)` · `ImageViewModel.imageEnabledReorders` / `ImageViewModel.reorderSelectedImage(reorder)` | 선택 element 의 순서 조정 활성 집합(선택 없음 `null` · 조작 중 빈 집합 · 그 밖 도메인 `enabledReorders` 위임)과 단일 `ReorderOverlay` dispatch 진입 — 두 ViewModel 은 controller 로의 얇은 전달이다 (§28.2) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformController.kt:enabledReorders` · `:reorder` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ShapeViewModel.kt:shapeEnabledReorders` · `:reorderSelectedShape` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:imageEnabledReorders` · `:reorderSelectedImage` |
 | `ElementControllerSet.resolve(pageId, point)` | element 첫 선택의 body hit 해상 — 합성 순서의 역순에서 조작 controller 를 가진 type(도형 · 이미지)이면서 그 controller 가 지금 선택 중이 아닌 element 만 후보로 삼아 첫 element 와 그 controller 를 돌려준다. 손글씨 · 선택 중인 element 는 후보가 아니다 (§28.4) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementControllerSet.kt:resolve` |
@@ -2917,6 +2937,7 @@ selection 이 흐름(PermanentPage) 경계를 넘을 수 있는지는 정책 설
 | [ADR-0294](/Decisions/ADR-0294-붙여넣은수식은복사한수식의서식을유지하고같이붙인텍스트는넣는자리서식을따른다) | 붙여 넣은 수식은 복사한 수식의 서식을 유지하고 같이 붙인 텍스트는 넣는 자리 서식을 따른다 | §24.2(조각의 수식 서식) · §37.3 |
 | [ADR-0295](/Decisions/ADR-0295-수식이든조각의붙여넣기는작업스레드에서준비하고메인에서적용한다) | 수식이 든 조각의 붙여넣기는 작업 스레드에서 준비하고 메인에서 적용한다 | §37.4(준비 · 적용 · 진입 기준 · IME 규율) |
 | [ADR-0296](/Decisions/ADR-0296-붙여넣기표현의조판결과는해독때구조를검사하고어긋난결과만버려다시조판한다) | 붙여넣기 표현의 조판 결과는 해독 때 구조를 검사하고 어긋난 결과만 버려 다시 조판한다 | §37.5 |
+| [ADR-0297](/Decisions/ADR-0297-지우개한번의문지르기를되돌리기한단위로묶는다) | 지우개 한 번의 문지르기를 되돌리기 한 단위로 묶는다 | §10.7(지우개 group — 여는 때 · 모든 끝에서 확정 · 소유자 판정) · §10.2.1(`RemoveOverlay` 행) · §10.1(소유자 질의) |
 
 ---
 
