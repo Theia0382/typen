@@ -446,11 +446,11 @@ class ContentCanvasNodeExtentResidueGateTest {
          */
         private val NON_DRAWING_LAYER_FILE_NAMES = setOf("EditorInputLayer.kt")
 
-        /** F4 자식 시각 Layer 실측 목록(2026-10 — 11종). 발견 집합과 정확히 같아야 한다. */
+        /** F4 자식 시각 Layer 실측 목록(2026-10 — 13종, 올가미 경로 · 묶음 선택 층 포함). 발견 집합과 정확히 같아야 한다. */
         private val EXPECTED_F4_LAYER_FILE_NAMES = listOf(
             "ComposingUnderlineLayer.kt", "CursorLayer.kt", "ImageLayer.kt", "ImagePlacementDimLayer.kt",
-            "ImagePlacementGhostLayer.kt", "InkPreviewLayer.kt", "PageChromeLayer.kt", "RevealHighlightLayer.kt",
-            "SelectionHandleLayer.kt", "SelectionLayer.kt", "ShapeLayer.kt"
+            "ImagePlacementGhostLayer.kt", "InkPreviewLayer.kt", "LassoPreviewLayer.kt", "LassoSelectionLayer.kt",
+            "PageChromeLayer.kt", "RevealHighlightLayer.kt", "SelectionHandleLayer.kt", "SelectionLayer.kt", "ShapeLayer.kt"
         )
 
         // ---- F1 ----
@@ -496,6 +496,8 @@ class ContentCanvasNodeExtentResidueGateTest {
             // native Canvas 의 clip — 인자는 owner page 사각형(`resolveOwnerPageClipPx` → `toMediaRectF`),
             // DrawScope `size` 파생이 아니다.
             "InkPreviewLayer.kt" to "canvas.clipRect(ownerPageClipPx)",
+            // native Canvas 의 clip — 인자는 묶음 소유 page 사각형(`resolveOwnerPageClipPx` — 위와 같은 산출점), DrawScope `size` 파생이 아니다.
+            "LassoSelectionLayer.kt" to "if (ownerPageClipPx != null) canvas.clipRect(ownerPageClipPx)",
             // drawCircle 의 명명 인자 `center =` — 인자는 핸들 원 중심(page-local 앵커 환산), DrawScope `center` read 가 아니다.
             "SelectionHandleLayer.kt" to "scope.drawCircle(color = color, radius = spec.radiusPx, center = spec.circleCenter)",
             // drawRect 의 명명 인자 `size =` — DrawScope 크기 read 가 아니다.

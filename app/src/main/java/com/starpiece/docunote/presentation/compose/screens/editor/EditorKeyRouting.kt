@@ -547,3 +547,50 @@ internal fun resolveInactiveSessionKeyDisposition(
     }
     else -> InactiveSessionKeyDisposition.Untouched
 }
+
+// ====================================================================================
+// helper — element 선택 · element 클립 키 처분 (조상 Box.onPreviewKeyEvent 맨 앞)
+// ====================================================================================
+
+/** element 경로로 가는 키 동작(editor Spec §38). */
+internal enum class ElementKeyAction { Cut, Copy, Paste, Delete }
+
+/**
+ * KeyDown 이 element 경로로 가는지 — 텍스트 경로 · 비활성 세션 처분보다 먼저 판정한다(세션이 꺼져 있어도 element 선택의 키가
+ * 삼켜지지 않게).
+ *
+ * - 잘라내기 · 복사(Ctrl+X/C, `Key.Cut`/`Key.Copy`) · Delete · Backspace: element 선택(묶음 또는 단일)이 있을 때.
+ * - 붙여넣기(Ctrl+V, `Key.Paste`): element 클립이 시스템 클립보드의 최신일 때 — 선택 유무와 무관하고 세션이 켜져 있어도 텍스트
+ *   붙여넣기보다 먼저다. [latestClip] 은 붙여넣기 키일 때만 부른다(시스템 클립보드 조회).
+ * - element 조작 중([transformActive])에는 element 경로로 보내지 않는다(Ctrl 단축키의 소비만 처분과 같다).
+ *
+ * Ctrl 조합은 [ctrl]([resolveCtrlShortcut] 결과), 그 밖은 [bare]([resolveBareKeyRoute] 결과)로 받는다 — 호출부가 정확히 하나를
+ * non-null 로 넘긴다. Delete · Backspace 는 bare 라우팅이 문서 명령으로 사상하는 키 그대로([key])를 본다.
+ *
+ * @return element 경로 동작, 아니면 null(기존 처분으로 간다).
+ */
+internal fun resolveElementKeyAction(
+    ctrl: CtrlShortcutAction?,
+    bare: BareKeyRoute?,
+    key: Key,
+    transformActive: Boolean,
+    elementSelected: Boolean,
+    latestClip: () -> Boolean,
+): ElementKeyAction? {
+    if (transformActive) return null
+    val clipboardAction = when {
+        ctrl == CtrlShortcutAction.Cut -> ClipboardAction.Cut
+        ctrl == CtrlShortcutAction.Copy -> ClipboardAction.Copy
+        ctrl == CtrlShortcutAction.Paste -> ClipboardAction.Paste
+        bare is BareKeyRoute.Clipboard -> bare.action
+        else -> null
+    }
+    return when {
+        clipboardAction == ClipboardAction.Cut -> if (elementSelected) ElementKeyAction.Cut else null
+        clipboardAction == ClipboardAction.Copy -> if (elementSelected) ElementKeyAction.Copy else null
+        clipboardAction == ClipboardAction.Paste -> if (latestClip()) ElementKeyAction.Paste else null
+        bare is BareKeyRoute.Handle && (key == Key.Delete || key == Key.Backspace) ->
+            if (elementSelected) ElementKeyAction.Delete else null
+        else -> null
+    }
+}

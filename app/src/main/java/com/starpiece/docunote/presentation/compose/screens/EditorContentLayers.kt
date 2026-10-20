@@ -69,10 +69,15 @@ import com.starpiece.docunote.presentation.rendering.InputCoordinateResolver
 import com.starpiece.docunote.presentation.rendering.ShapeRenderer
 import com.starpiece.docunote.presentation.rendering.ViewportCalculator
 import kotlin.math.roundToInt
+import com.starpiece.docunote.application.viewmodel.element.LassoSelectionController
+import com.starpiece.docunote.presentation.rendering.StrokeRenderer
+import com.starpiece.docunote.presentation.compose.screens.layers.LassoPreviewLayer
+import com.starpiece.docunote.presentation.compose.screens.layers.LassoSelectionLayer
 
 /**
  * 편집 캔버스의 콘텐츠 레이어 — 명시 변환 layer 를 가진 inner Box 하나와 그 안의 시각 레이어(페이지 chrome · 콘텐츠 Canvas ·
- * 선택 · 선택 핸들 · 조합 밑줄 · caret · 잉크 미리보기 · 도형 · 이미지 · 배치 dim / 고스트 · 되돌림 강조).
+ * 선택 · 선택 핸들 · 조합 밑줄 · caret · 잉크 미리보기 · 도형 · 이미지 · 배치 dim / 고스트 · 올가미 묶음 선택 · 되돌림 강조 ·
+ * 올가미 경로).
  *
  * [EditorCanvas] 의 outer Box(viewport) 안에서 불리며, 레이아웃 노드를 새로 만들지 않는다 — 본문이 곧 inner Box 하나다(노드 구조 ·
  * testTag · zIndex · modifier 체인 순서는 편집 캔버스 봉인 테스트가 잰다).
@@ -123,6 +128,8 @@ internal fun EditorContentLayers(
     shapeOwnerPageOriginContentPx: PointPx?,
     imageViewModel: ImageViewModel,
     imageRenderer: ImageRenderer,
+    strokeRenderer: StrokeRenderer,
+    lassoController: LassoSelectionController,
     selectedImageElementState: State<ImageElement?>,
     imageEphemeralActive: Boolean,
     imageCropPreviewActive: Boolean,
@@ -506,7 +513,7 @@ internal fun EditorContentLayers(
             }
             is InputMode.Lasso -> {
                 // 시각 Layer 영역 비어있음 — 올가미 모드에는 텍스트 caret · 선택 하이라이트가 없다(한 손가락은 올가미).
-                //   올가미 경로 · 묶음 선택 층은 inner `when` 블록 직후 sibling 으로 둔다.
+                //   올가미 경로 · 묶음 선택 층은 always-on sibling 이다(아래 [LassoSelectionLayer] · [LassoPreviewLayer]).
             }
         }
 
@@ -658,6 +665,49 @@ internal fun EditorContentLayers(
                     .zIndex(2.72f)
             )
         }
+
+        // ============================================================================
+        // [LassoSelectionLayer] (Z=2.73) · [LassoPreviewLayer] (Z=2.76) always-on placement — sub-Box sibling.
+        //
+        // 묶음 선택 층: 고른 element 마다 되돌림 강조와 같은 형상 · 색(피크 알파 고정) + 합집합 잉크 경계 점선 사각형, 이동 중이면
+        //   옮긴 사본 본체(소유 페이지 사각형으로 자름 — 문서 합성은 그 id 를 건너뛴다, skipElementIds). 입력 모드와 무관하게 둔다 —
+        //   묶음은 올가미 모드에서만 생기고 모드를 떠나면 선택 수명 정책이 지운다. element 핸들(2.7) 위 · 되돌림 강조(2.75) 아래.
+        // 올가미 경로 층: 진행 중 올가미 점선 — 되돌림 강조 위(그리는 중인 손의 피드백이 가려지지 않게) · 텍스트 선택(2.8) 아래.
+        //   선택 · 경계 · 미리보기 · 경로는 State 로 수집해 provider 로 넘긴다 — 이동 · 그리기 프레임마다 바뀌는 값이 이 본문을 다시
+        //   구성하지 않는다.
+        // ============================================================================
+        val lassoSelectionState = lassoController.selection.collectAsState()
+        val lassoBoundsState = lassoController.boundsEmu.collectAsState()
+        val lassoMovePreviewState = lassoController.movePreview.collectAsState()
+        val lassoPathState = lassoController.lassoPath.collectAsState()
+        LassoSelectionLayer(
+            selection = { lassoSelectionState.value },
+            boundsEmu = { lassoBoundsState.value },
+            movePreview = { lassoMovePreviewState.value },
+            document = document,
+            pageViewports = viewportPages,
+            inputCoordinateResolver = inputCoordinateResolver,
+            dpi = dpi,
+            strokeRenderer = strokeRenderer,
+            shapeRenderer = shapeRenderer,
+            imageRenderer = imageRenderer,
+            mediaContext = mediaContext,
+            scaleProvider = { transformState().scale },
+            originalBitmapEpoch = { originalBitmapEpoch.value },
+            modifier = Modifier
+                .fillMaxSize()
+                .zIndex(2.73f)
+        )
+        LassoPreviewLayer(
+            lassoPath = { lassoPathState.value },
+            document = document,
+            inputCoordinateResolver = inputCoordinateResolver,
+            dpi = dpi,
+            scaleProvider = { transformState().scale },
+            modifier = Modifier
+                .fillMaxSize()
+                .zIndex(2.76f)
+        )
 
         // ============================================================================
         // [RevealHighlightLayer] (Z=2.75) always-on placement — sub-Box sibling.

@@ -73,6 +73,7 @@ import com.starpiece.docunote.application.viewmodel.element.LassoSelectionContro
 import com.starpiece.docunote.application.viewmodel.element.LassoKind
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import com.starpiece.docunote.presentation.handwriting.rendering.HandwritingRenderer
 
 /**
  * 놓은 뒤(release/crop 커밋)에도 조작 layer 게이트가 유지되지 않고 합성 순서(committed 문서) 로
@@ -253,6 +254,7 @@ class EditorCanvasReleaseGateInstrumentedTest {
                         collaborators = EditorCanvasCollaborators(
                             renderingPipeline = recordingPipeline,
                             layoutEngine = layoutEngine,
+                            strokeRenderer = HandwritingRenderer(),
                             shapeRenderer = recordingShapeRenderer,
                             imageRenderer = ImageRendererImpl(bitmaps),
                             screenOriginalBitmaps = bitmaps,
@@ -280,7 +282,11 @@ class EditorCanvasReleaseGateInstrumentedTest {
                     ),
                     elementMenu = ElementMenuBinding(
                         request = null, actions = emptyList(), isActionEnabled = { true },
-                        onDelete = {}, onCrop = {}, onReorder = {}, onDismiss = {}
+                        onDelete = {}, onCrop = {}, onReorder = {}, onDismiss = {}, onCut = {}, onCopy = {}
+                    ),
+                    lassoMenu = LassoMenuBinding(
+                        onBundleAction = {}, onBundleDismiss = {}, pasteMenuAt = null, onPaste = {}, onPasteDismiss = {},
+                        onLongPress = { _, _ -> }
                     ),
                     textMenu = TextMenuBinding(
                         request = null, actions = emptyList(), isActionEnabled = { true }, onAction = {}, onDismiss = {}

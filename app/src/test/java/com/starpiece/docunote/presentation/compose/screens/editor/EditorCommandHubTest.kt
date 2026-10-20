@@ -102,7 +102,9 @@ class EditorCommandHubTest {
             )
         },
         diagnostics = { "" },
+        elementPasteAtCaret = { calls += "elementPaste?"; elementPasteHandled },
     )
+    private var elementPasteHandled = false
 
     private val anchor = ViewportHoldAnchor(
         page = ViewportAnchor(pageId = PageId("p2"), pageIndex = 1, point = PointEMU(10L, 20L)),
@@ -185,9 +187,18 @@ class EditorCommandHubTest {
 
         assertThat(calls).containsExactly(
             "cut", "collapse", "reset",
-            "paste", "collapse", "reset",
+            "elementPaste?", "paste", "collapse", "reset",
             "delete", "collapse", "reset",
         ).inOrder()
+    }
+
+    @Test
+    fun `Caret 메뉴 붙여넣기를 element 붙여넣기가 처리하면 텍스트 붙여넣기는 부르지 않고 같은 마무리를 한다`() {
+        elementPasteHandled = true
+
+        hub.onTextContextMenuAction(TextContextMenuAction.Paste)
+
+        assertThat(calls).containsExactly("elementPaste?", "collapse", "reset").inOrder()
     }
 
     @Test

@@ -136,6 +136,8 @@ internal fun logSelectionLifecycleTrigger(trigger: String, diagnostics: () -> St
  * @param textMenuRequest 텍스트 컨텍스트 메뉴 신호 — 메뉴 효과의 키에만 쓴다(판정은 element 메뉴 신호만).
  * @param inputMode 입력 모드.
  * @param placementActive 이미지 배치 모드인가.
+ * @param onInputModeApplied 정책이 입력 모드 전환을 반영한 직후(같은 효과 안) — 모드를 바꾸며 미뤄 둔 선택(붙여넣기 결과)을 이
+ *   시점에 적용하면 정책의 모드 진입 처분에 풀리지 않는다.
  */
 @Composable
 internal fun SelectionLifecycleEffects(
@@ -147,6 +149,7 @@ internal fun SelectionLifecycleEffects(
     textMenuRequest: TextContextMenuRequest?,
     inputMode: InputMode,
     placementActive: Boolean,
+    onInputModeApplied: (InputMode) -> Unit = {},
 ) {
     // ============================================================================
     // element 선택 전이 시 텍스트 selection·메뉴 소거.
@@ -217,6 +220,7 @@ internal fun SelectionLifecycleEffects(
     // ============================================================================
     LaunchedEffect(inputMode) {
         policy.onInputMode(inputMode)
+        onInputModeApplied(inputMode)
     }
 
     // ============================================================================

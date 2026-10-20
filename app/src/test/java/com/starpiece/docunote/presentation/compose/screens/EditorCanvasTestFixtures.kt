@@ -141,6 +141,7 @@ internal object EditorCanvasTestFixtures {
             collaborators = EditorCanvasCollaborators(
                 renderingPipeline = renderingPipeline,
                 layoutEngine = engine,
+                strokeRenderer = mockk(relaxed = true),
                 shapeRenderer = shapeRenderer ?: mockk(relaxed = true),
                 imageRenderer = imageRenderer ?: mockk(relaxed = true),
                 screenOriginalBitmaps = screenOriginalBitmaps ?: NoOpScreenOriginalBitmaps(),
@@ -169,6 +170,18 @@ internal object EditorCanvasTestFixtures {
         onCrop = {},
         onReorder = {},
         onDismiss = {},
+        onCut = {},
+        onCopy = {},
+    )
+
+    /** 붙여넣기 메뉴 없는 올가미 메뉴(실행 · 닫기 무동작). */
+    fun noLassoMenu(): LassoMenuBinding = LassoMenuBinding(
+        onBundleAction = {},
+        onBundleDismiss = {},
+        pasteMenuAt = null,
+        onPaste = {},
+        onPasteDismiss = {},
+        onLongPress = { _, _ -> },
     )
 
     /** 메뉴 신호 없는 텍스트 메뉴. */
@@ -251,6 +264,7 @@ internal fun TestEditorCanvas(
     shapeViewModel: ShapeViewModel? = null,
     imageViewModel: ImageViewModel? = null,
     elementControllers: ElementControllerSet? = null,
+    lassoController: LassoSelectionController? = null,
     selectedElementContextMenuRequest: ContextMenuRequest? = null,
     selectedElementMenuActions: List<SelectedElementMenuAction> = listOf(SelectedElementMenuAction.Delete),
     isSelectedElementActionEnabled: (SelectedElementMenuAction) -> Boolean = { true },
@@ -287,7 +301,7 @@ internal fun TestEditorCanvas(
     val currentViewportCalculatorFor by rememberUpdatedState(viewportCalculatorFor)
     val currentInputCoordinateResolverFor by rememberUpdatedState(inputCoordinateResolverFor)
     val session = remember(
-        editorViewModel, handwritingViewModel, shapeViewModel, imageViewModel, elementControllers, layoutEngine,
+        editorViewModel, handwritingViewModel, shapeViewModel, imageViewModel, elementControllers, lassoController, layoutEngine,
         shapeRenderer, screenOriginalBitmaps
     ) {
         EditorCanvasTestFixtures.session(
@@ -300,6 +314,7 @@ internal fun TestEditorCanvas(
             shapeViewModel = shapeViewModel,
             imageViewModel = imageViewModel,
             elementControllers = elementControllers,
+            lassoController = lassoController,
             layoutEngine = layoutEngine,
             shapeRenderer = shapeRenderer,
             imageRenderer = imageRenderer,
@@ -330,7 +345,10 @@ internal fun TestEditorCanvas(
             onCrop = onSelectedElementCrop,
             onReorder = onSelectedElementReorder,
             onDismiss = onSelectedElementDismiss,
+            onCut = {},
+            onCopy = {},
         ),
+        lassoMenu = EditorCanvasTestFixtures.noLassoMenu(),
         textMenu = TextMenuBinding(
             request = textContextMenuRequest,
             actions = textContextMenuActions,

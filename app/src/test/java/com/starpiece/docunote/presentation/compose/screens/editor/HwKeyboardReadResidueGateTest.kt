@@ -23,8 +23,8 @@ import java.io.File
  *   `InputDeviceCompat` 등 파생 식별자도 잡고, `configuration\.keyboard\b` 가지가 대소문자 무시라
  *   수신자 소문자 형태(`resources.configuration.keyboard`)도 부분 문자열로 함께 잡는다.
  * - **`nativeKeyEvent.repeatCount` pin** — 파일별 정확히 1행([EXPECTED_REPEAT_COUNT_HITS_BY_FILE]).
- *   `EditorKeyRouting.kt` 는 `handleEditorPreviewKey` 의 Ctrl 갈래 1행, `EditorScreen.kt` 는 비활성 세션
- *   처분을 위해 조상 Box 람다가 `resolveCtrlShortcut` 를 한 번 더 호출하는 선행 블록 1행 — 두 행 모두 `isRepeat =` 인자
+ *   `EditorKeyRouting.kt` 는 `handleEditorPreviewKey` 의 Ctrl 갈래 1행, `EditorScreen.kt` 는 element 경로 · 비활성 세션
+ *   처분이 함께 쓰도록 조상 Box 람다가 `resolveCtrlShortcut` 를 한 번 더 호출하는 선행 블록 1행 — 두 행 모두 `isRepeat =` 인자
  *   위치 문맥으로 앵커한다(단순 텍스트 출현이 아니라 실제 `isRepeat` 인자로 쓰이는 지점만
  *   센다). `repeatCount` 자체는 이 family 가 금지하는 HW 연결 판독이 아니라 — key-repeat
  *   여부(같은 키의 반복 발화)는 연결된 키보드 종류/유무와 무관한 정보다.

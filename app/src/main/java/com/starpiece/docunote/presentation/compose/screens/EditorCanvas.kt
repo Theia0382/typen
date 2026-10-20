@@ -98,6 +98,12 @@ import com.starpiece.docunote.presentation.rendering.InputCoordinateResolver
 import com.starpiece.docunote.presentation.rendering.ViewportCalculator
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
+import com.starpiece.docunote.presentation.compose.screens.layers.movingBundleIds
+import com.starpiece.docunote.presentation.compose.screens.components.BundleContextMenu
+import com.starpiece.docunote.presentation.compose.screens.components.LassoPasteMenu
+import com.starpiece.docunote.presentation.compose.screens.model.BundleMenuAction
+import com.starpiece.docunote.presentation.compose.screens.model.PageAnchoredPoint
+import com.starpiece.docunote.application.viewmodel.element.LassoSelectionController
 
 /**
  * 편집 캔버스 · 뷰포트 중재기의 DEBUG 로그 태그 — 실기기 검증의 로그 앵커(caret 해상 · 뷰포트 writer 기록 · 이탈 캡처)가 이 태그로
@@ -333,6 +339,7 @@ internal fun EditorCanvas(
     rotationSnapEnabled: Boolean,
     pen: CanvasPenState,
     elementMenu: ElementMenuBinding,
+    lassoMenu: LassoMenuBinding,
     textMenu: TextMenuBinding,
     input: CanvasInputCallbacks,
     viewportRequests: ViewportRequests,
@@ -348,8 +355,10 @@ internal fun EditorCanvas(
     val elementControllers = session.elementControllers
     val renderingPipeline = session.collaborators.renderingPipeline
     val layoutEngine = session.collaborators.layoutEngine
+    val strokeRenderer = session.collaborators.strokeRenderer
     val shapeRenderer = session.collaborators.shapeRenderer
     val imageRenderer = session.collaborators.imageRenderer
+    val lassoController = session.lassoController
     val screenOriginalBitmaps = session.collaborators.screenOriginalBitmaps
     val viewportCalculatorFor = session.collaborators.viewportCalculatorFor
     val inputCoordinateResolverFor = session.collaborators.inputCoordinateResolverFor
@@ -365,6 +374,10 @@ internal fun EditorCanvas(
     val onSelectedElementCrop = elementMenu.onCrop
     val onSelectedElementReorder = elementMenu.onReorder
     val onSelectedElementDismiss = elementMenu.onDismiss
+    val onSelectedElementCut = elementMenu.onCut
+    val onSelectedElementCopy = elementMenu.onCopy
+    // 올가미 길게 누르기 콜백 — 입력 코루틴은 pointerInput key 로만 재시작하므로 최신 콜백을 호출 시점에 읽는다.
+    val currentOnLassoLongPress by rememberUpdatedState(lassoMenu.onLongPress)
     val textContextMenuRequest = textMenu.request
     val textContextMenuActions = textMenu.actions
     val isTextContextMenuActionEnabled = textMenu.isActionEnabled
@@ -573,15 +586,26 @@ internal fun EditorCanvas(
         ownerId?.let { inputCoordinateResolver.pageOriginContentPx(document, it, dpi) }
     }
 
+    // 올가미 묶음 이동 중이면 그 id — 이동 미리보기가 본체를 인계한다. 미리보기 값은 프레임마다 바뀌므로 "이동 중인 묶음 id" 만
+    //   파생 상태로 읽는다(시작 · 끝에만 바뀌어 끄는 프레임마다 이 본문을 다시 구성하지 않는다).
+    val lassoSelectionState = lassoController.selection.collectAsState()
+    val lassoMovePreviewState = lassoController.movePreview.collectAsState()
+    val movingBundleIds: Set<ElementId> by remember(lassoSelectionState, lassoMovePreviewState) {
+        derivedStateOf { movingBundleIds(lassoSelectionState.value, lassoMovePreviewState.value) }
+    }
+
     // committed 합성에서 제외할 element id set — ephemeral-active 동안 해당 선택 element id 를
     //   포함한다. ephemeral-body 가 본체를 인계하는 구간이므로 committed 합성에서 제외(이중 렌더 회피).
+    //   올가미 묶음은 이동 미리보기 동안 그 id 전부.
     val skipElementIds: Set<ElementId> = remember(
         shapeEphemeralActive, selectedShapeId,
-        imageEphemeralActive, selectedImageId
+        imageEphemeralActive, selectedImageId,
+        movingBundleIds
     ) {
         buildSet {
             if (shapeEphemeralActive) selectedShapeId?.let { add(it) }
             if (imageEphemeralActive) selectedImageId?.let { add(it) }
+            addAll(movingBundleIds)
         }
     }
 
@@ -992,6 +1016,8 @@ internal fun EditorCanvas(
             shapeOwnerPageOriginContentPx = shapeOwnerPageOriginContentPx,
             imageViewModel = imageViewModel,
             imageRenderer = imageRenderer,
+            strokeRenderer = strokeRenderer,
+            lassoController = lassoController,
             selectedImageElementState = selectedImageElementState,
             imageEphemeralActive = imageEphemeralActive,
             imageCropPreviewActive = imageCropPreviewActive,
@@ -1066,6 +1092,7 @@ internal fun EditorCanvas(
             elementControllers = elementControllers,
             lassoController = session.lassoController,
             lassoKindsProvider = { currentLassoKinds },
+            onLassoLongPress = { pageId, point -> currentOnLassoLongPress(pageId, point) },
             // 이미지 배치 모드 결선 — provider 는 down 시점에 배치 모드 권위를 직접 읽고, 콜백은 호출
             //   시점의 편집 세대 LayoutEngine(currentLayoutEngine — rememberUpdatedState)을 넘긴다.
             //   pointerInput 은 콜백을 코루틴 시작 시점 값으로 잡으므로(key 재시작 전까지 같은 람다),
@@ -1146,6 +1173,36 @@ internal fun EditorCanvas(
                 onDelete = onSelectedElementDelete,
                 onReorder = onSelectedElementReorder,
                 onDismiss = onSelectedElementDismiss,
+                onCut = onSelectedElementCut,
+                onCopy = onSelectedElementCopy,
+            )
+        }
+
+        // ============================================================================
+        // 올가미 메뉴 Popup — 묶음 메뉴(잘라내기 · 복사 · 삭제)는 올가미 controller 의 메뉴 신호가 서 있는 동안 합집합 잉크
+        //   경계 위(공간이 없으면 아래)에, 붙여넣기 메뉴는 손가락으로 길게 누른 점에 뜬다. 신호 · 경계 · 배율은 host 안에서
+        //   읽는다(이 본문을 다시 구성하지 않게).
+        // ============================================================================
+        BundleContextMenuHost(
+            lassoController = session.lassoController,
+            document = document,
+            dpi = dpi,
+            inputCoordinateResolver = inputCoordinateResolver,
+            transformState = { transformState },
+            viewportSize = { viewportSize },
+            onAction = lassoMenu.onBundleAction,
+            onDismiss = lassoMenu.onBundleDismiss,
+        )
+        lassoMenu.pasteMenuAt?.let { at ->
+            LassoPasteMenuHost(
+                at = at,
+                document = document,
+                dpi = dpi,
+                inputCoordinateResolver = inputCoordinateResolver,
+                transformState = { transformState },
+                viewportSize = { viewportSize },
+                onPaste = lassoMenu.onPaste,
+                onDismiss = lassoMenu.onPasteDismiss,
             )
         }
 
@@ -1263,6 +1320,8 @@ private fun SelectedElementContextMenuHost(
     onDelete: () -> Unit,
     onReorder: (OverlayReorder) -> Unit,
     onDismiss: () -> Unit,
+    onCut: () -> Unit,
+    onCopy: () -> Unit,
 ) {
     val density = LocalDensity.current
     val geo: Pair<RectEMU, ElementTransform>? =
@@ -1317,6 +1376,8 @@ private fun SelectedElementContextMenuHost(
                 isActionEnabled = isActionEnabled,
                 onAction = { action ->
                     when (action) {
+                        SelectedElementMenuAction.Cut -> onCut()
+                        SelectedElementMenuAction.Copy -> onCopy()
                         SelectedElementMenuAction.Crop -> onCrop()
                         SelectedElementMenuAction.Delete -> onDelete()
                         SelectedElementMenuAction.BringToFront ->
@@ -1333,6 +1394,78 @@ private fun SelectedElementContextMenuHost(
             )
         }
     }
+}
+
+/**
+ * 올가미 묶음 메뉴 — 메뉴 신호 · 묶음 경계 · 선택을 이 스코프 안에서 읽어 anchor 를 산출한다. anchor 는 합집합 잉크 경계의 위 ·
+ * 아래 변 가운데에서 화면 dp 여유([ElementHandleMetrics.MENU_GAP_MARGIN_DP] — 묶음에는 핸들이 없다)만큼 떨어진 점이다.
+ */
+@Composable
+private fun BundleContextMenuHost(
+    lassoController: LassoSelectionController,
+    document: Document,
+    dpi: Float,
+    inputCoordinateResolver: InputCoordinateResolver,
+    transformState: () -> TransformState,
+    viewportSize: () -> IntSize,
+    onAction: (BundleMenuAction) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val menuRequested by lassoController.menuRequest.collectAsState()
+    val selection by lassoController.selection.collectAsState()
+    val bounds by lassoController.boundsEmu.collectAsState()
+    if (!menuRequested) return
+    val owner = selection?.ownerPageId ?: return
+    val rect = bounds ?: return
+    val density = LocalDensity.current
+    val gapEmu = screenLengthToPageLocalEmu(
+        screenPx = with(density) { ElementHandleMetrics.MENU_GAP_MARGIN_DP.dp.toPx() },
+        scale = transformState().scale,
+        dpi = dpi
+    )
+    val top = inputCoordinateResolver.pageLocalEmuToScreenPx(
+        document = document,
+        pageId = owner,
+        anchor = PointEMU(rect.centerX, rect.top - gapEmu),
+        dpi = dpi,
+        transformStateProvider = transformState,
+        transformOriginScreenXProvider = { ViewportPivot.center(viewportSize()).x },
+        transformOriginScreenYProvider = { ViewportPivot.center(viewportSize()).y }
+    ) ?: return
+    val bottom = inputCoordinateResolver.pageLocalEmuToScreenPx(
+        document = document,
+        pageId = owner,
+        anchor = PointEMU(rect.centerX, rect.bottom + gapEmu),
+        dpi = dpi,
+        transformStateProvider = transformState,
+        transformOriginScreenXProvider = { ViewportPivot.center(viewportSize()).x },
+        transformOriginScreenYProvider = { ViewportPivot.center(viewportSize()).y }
+    )
+    BundleContextMenu(anchorScreenPx = top, anchorBottomScreenPx = bottom, onAction = onAction, onDismiss = onDismiss)
+}
+
+/** 올가미 붙여넣기 메뉴 — 누른 점을 화면 좌표로 옮겨 그 자리에 띄운다. */
+@Composable
+private fun LassoPasteMenuHost(
+    at: PageAnchoredPoint,
+    document: Document,
+    dpi: Float,
+    inputCoordinateResolver: InputCoordinateResolver,
+    transformState: () -> TransformState,
+    viewportSize: () -> IntSize,
+    onPaste: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val anchor = inputCoordinateResolver.pageLocalEmuToScreenPx(
+        document = document,
+        pageId = at.pageId,
+        anchor = at.point,
+        dpi = dpi,
+        transformStateProvider = transformState,
+        transformOriginScreenXProvider = { ViewportPivot.center(viewportSize()).x },
+        transformOriginScreenYProvider = { ViewportPivot.center(viewportSize()).y }
+    ) ?: return
+    LassoPasteMenu(anchorScreenPx = anchor, onPaste = onPaste, onDismiss = onDismiss)
 }
 
 /**

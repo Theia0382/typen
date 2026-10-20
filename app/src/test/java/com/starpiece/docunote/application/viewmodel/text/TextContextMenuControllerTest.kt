@@ -1,6 +1,8 @@
 package com.starpiece.docunote.application.viewmodel.text
 
+import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.ParagraphId
+import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.editor.ExecutionOutcome
 import com.starpiece.docunote.domain.editor.OverlayAddResult
@@ -128,5 +130,25 @@ class TextContextMenuControllerTest {
         )
 
         assertEquals(TextContextMenuRequest.Selection, controller.request.value)
+    }
+
+    @Test
+    fun `caret request keeps the press point and every other request clears it`() {
+        val controller = TextContextMenuController()
+        val press = CaretPress(PageId("p"), PointEMU(1_000L, 2_000L))
+
+        controller.applyOutcome(ExecutionOutcome.WordAbsentCaretPlaced, collapsedSelection, press)
+        assertEquals(TextContextMenuRequest.Caret, controller.request.value)
+        assertEquals(press, controller.caretPress)
+
+        // 단어를 고르면(비-collapsed) Selection 신호 — 누른 점은 버린다.
+        controller.applyOutcome(ExecutionOutcome.WordSelected, nonCollapsedSelection, press)
+        assertNull(controller.caretPress)
+
+        // Caret 를 다시 세운 뒤 닫으면 누른 점도 사라진다.
+        controller.applyOutcome(ExecutionOutcome.WordAbsentCaretPlaced, collapsedSelection, press)
+        controller.dismissCaret()
+        assertNull(controller.request.value)
+        assertNull(controller.caretPress)
     }
 }

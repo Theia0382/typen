@@ -321,6 +321,7 @@ val viewModelModule = module {
  EditorDependencies(
  document = stack.document,
  layoutEngine = stack.layoutEngine,
+ strokeRenderer = stack.strokeRenderer,
  shapeRenderer = stack.shapeRenderer,
  imageRenderer = stack.imageRenderer,
  screenOriginalBitmaps = imageBitmapCache,

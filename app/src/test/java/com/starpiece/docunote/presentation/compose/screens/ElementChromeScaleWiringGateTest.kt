@@ -26,8 +26,8 @@ import java.io.File
  *
  * - **①** — `app/src/main` 전역에서 `scaleProvider = <식>` **바인딩** 코드 행(선언
  *   `scaleProvider: () -> Float` 는 우주 밖)이 정확히 [EXPECTED_SCALE_PROVIDER_BINDINGS] 행이고,
- *   전부 `EditorContentLayers.kt`(편집 캔버스의 콘텐츠 레이어) 안에서 [LIVE_SCALE_BINDING] 하나로 수렴한다 — 세 소비자
- *   (`SelectionHandleLayer` 텍스트 핸들 · `ShapeLayer` · `ImageLayer`)가 같은 라이브 배율 SSoT
+ *   전부 `EditorContentLayers.kt`(편집 캔버스의 콘텐츠 레이어) 안에서 [LIVE_SCALE_BINDING] 하나로 수렴한다 — 다섯 소비자
+ *   (`SelectionHandleLayer` 텍스트 핸들 · `ShapeLayer` · `ImageLayer` · 올가미 묶음 선택 · 올가미 경로 점선)가 같은 라이브 배율 SSoT
  *   (`transformState().scale` — 콘텐츠 레이어가 받는 변환 읽기 람다, 편집 캔버스가 뷰포트 중재기의 변환으로 결선)를 공유한다는 뜻이다. 상수·리터럴 바인딩이 하나라도 생기면 RED.
  * - **②** — `elementHandleChrome(`/`elementCropChrome(` **호출형** 코드 행(선언 `fun element…`
  *   제외)이 정확히 [EXPECTED_CHROME_CALL_SITES] 행이고 소유부 2파일(`ShapeLayer.kt` 1 ·
@@ -253,8 +253,8 @@ class ElementChromeScaleWiringGateTest {
         /** 콘텐츠 레이어의 변환 읽기 람다를 결선하는 편집 캔버스 파일. */
         private const val CANVAS_FILE = "EditorCanvas.kt"
 
-        /** SelectionHandleLayer 1 + ShapeLayer 1 + ImageLayer 1 = 3 (2026-09 실측). */
-        private const val EXPECTED_SCALE_PROVIDER_BINDINGS = 3
+        /** SelectionHandleLayer 1 + ShapeLayer 1 + ImageLayer 1 + LassoSelectionLayer 1 + LassoPreviewLayer 1 = 5 (2026-10 실측). */
+        private const val EXPECTED_SCALE_PROVIDER_BINDINGS = 5
 
         /** ShapeLayer 1(handle) + ImageLayer 2(handle + crop) = 3 (2026-09 실측). */
         private const val EXPECTED_CHROME_CALL_SITES = 3

@@ -279,12 +279,14 @@ class SelectedElementContextMenuTest : BaseTest() {
     }
 
     /**
-     * T-S6-2 — actions = 이미지 전체 6항목([selectedElementMenuActionsFor] IMAGE) 전달 시, 노드
-     * 순서가 목록 순서(자르기 → 맨 앞으로 → 앞으로 → 뒤로 → 맨 뒤로 → 삭제)와 같다.
+     * T-S6-2 — actions = 이미지 전체 8항목([selectedElementMenuActionsFor] IMAGE) 전달 시, 노드
+     * 순서가 목록 순서(잘라내기 → 복사 → 자르기 → 맨 앞으로 → 앞으로 → 뒤로 → 맨 뒤로 → 삭제)와 같다.
      */
     @Test
-    fun `6항목 전달 시 노드 순서가 목록 순서와 같다`() {
+    fun `8항목 전달 시 노드 순서가 목록 순서와 같다`() {
         val expectedOrder = listOf(
+            SelectedElementContextMenuTestTags.CUT_ITEM,
+            SelectedElementContextMenuTestTags.COPY_ITEM,
             SelectedElementContextMenuTestTags.CROP_ITEM,
             SelectedElementContextMenuTestTags.BRING_TO_FRONT_ITEM,
             SelectedElementContextMenuTestTags.BRING_FORWARD_ITEM,
@@ -392,5 +394,29 @@ class SelectedElementContextMenuTest : BaseTest() {
 
         assertThat(actioned).isEqualTo(SelectedElementMenuAction.SendToBack)
         assertThat(actionCount).isEqualTo(1)
+    }
+
+    /**
+     * 잘라내기 · 복사 항목 tap 은 각각 `onAction(Cut)` · `onAction(Copy)` 를 한 번 낸다.
+     */
+    @Test
+    fun `잘라내기 · 복사 탭 시 onAction 에 Cut · Copy 전달`() {
+        val actioned = mutableListOf<SelectedElementMenuAction>()
+
+        composeRule.setContent {
+            DocunoteTheme {
+                SelectedElementContextMenu(
+                    anchorScreenPx = Offset(100f, 100f),
+                    actions = selectedElementMenuActionsFor(SelectedElementDeleteTarget.SHAPE),
+                    onAction = { actioned += it },
+                    onDismiss = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag(SelectedElementContextMenuTestTags.CUT_ITEM).performClick()
+        composeRule.onNodeWithTag(SelectedElementContextMenuTestTags.COPY_ITEM).performClick()
+
+        assertThat(actioned).containsExactly(SelectedElementMenuAction.Cut, SelectedElementMenuAction.Copy).inOrder()
     }
 }

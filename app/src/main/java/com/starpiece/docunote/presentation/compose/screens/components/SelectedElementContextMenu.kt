@@ -13,12 +13,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import com.starpiece.docunote.R
 import com.starpiece.docunote.presentation.compose.screens.model.SelectedElementMenuAction
+import androidx.compose.material.icons.filled.ContentCut
+import androidx.compose.material.icons.filled.ContentCopy
 
 /**
  * 선택 element (도형 / 이미지) 위에 떠오르는 floating context menu.
  *
  * [AnchoredContextMenuPopup] 공용 골격 위에 `actions` 로 주입된 항목을 수직 스택으로 노출한다
- * (도형은 순서 4항목 + 삭제, 이미지는 자르기 + 순서 4항목 + 삭제를 호출부가 구성한다 —
+ * (도형은 잘라내기 · 복사 + 순서 4항목 + 삭제, 이미지는 잘라내기 · 복사 + 자르기 + 순서 4항목 + 삭제를 호출부가 구성한다 —
  * [com.starpiece.docunote.presentation.compose.screens.model.selectedElementMenuActionsFor]).
  * 항목의 실행 가능 여부는 [isActionEnabled] 술어가 결정한다 — 순서 4항목은 대상이 겹침 층 안에서
  * 그 방향으로 더 옮길 곳이 없거나([com.starpiece.docunote.domain.document.enabledReorders]) 조작
@@ -34,9 +36,8 @@ import com.starpiece.docunote.presentation.compose.screens.model.SelectedElement
  * context menu([TextContextMenu], editor Spec §24.4)도 같은 골격을 공유해 동일한 3분할을 재사용한다.
  *
  * @param anchorScreenPx 상단 anchor 의 viewport-local px 좌표 (캔버스 outer Box 국소 좌표).
- * @param actions 노출할 액션 목록. 도형은 순서 4항목 + [SelectedElementMenuAction.Delete], 이미지는
- *   [SelectedElementMenuAction.Crop] + 순서 4항목 + [SelectedElementMenuAction.Delete] 를 호출부가
- *   구성한다.
+ * @param actions 노출할 액션 목록 — 종류별 구성은 호출부가
+ *   [com.starpiece.docunote.presentation.compose.screens.model.selectedElementMenuActionsFor] 로 정한다.
  * @param onAction 활성 상태인 액션 항목 tap 시 호출 (선택된 [SelectedElementMenuAction] 전달).
  *   비활성 항목은 tap 이 무시되어 호출되지 않는다. Composable 은 dispatch 를 직접 호출하지 않고
  *   본 callback 으로 상위 hub 에 위임한다.
@@ -75,6 +76,8 @@ fun SelectedElementContextMenu(
                 spec = action.menuItemSpec(),
                 baseColor = when (action) {
                     SelectedElementMenuAction.Delete -> destructiveColor
+                    SelectedElementMenuAction.Cut,
+                    SelectedElementMenuAction.Copy,
                     SelectedElementMenuAction.Crop,
                     SelectedElementMenuAction.BringToFront,
                     SelectedElementMenuAction.BringForward,
@@ -91,12 +94,17 @@ fun SelectedElementContextMenu(
 /**
  * 선택 element 메뉴 액션의 표시 어휘.
  *
+ * - 잘라내기 · 복사 — element 클립보드 경로다. 항상 활성이다
  * - 자르기 — 이미지 crop 편집 진입의 보조 경로다. [SelectedElementMenuAction.isEnabledFor] 상 항상 활성이다
  * - 맨 앞으로 · 앞으로 — 대상이 이미 겹침 층의 맨 위(합성 순서상 마지막)일 때 호출부가 비활성으로 내려보낸다
  * - 뒤로 · 맨 뒤로 — 대상이 이미 겹침 층의 맨 아래(합성 순서상 처음)일 때 호출부가 비활성으로 내려보낸다
  * - 삭제 — [SelectedElementMenuAction.isEnabledFor] 상 항상 활성이며, 파괴적 동작이라 `error` 색으로 그린다
  */
 private fun SelectedElementMenuAction.menuItemSpec(): ContextMenuItemSpec = when (this) {
+    SelectedElementMenuAction.Cut ->
+        ContextMenuItemSpec(Icons.Filled.ContentCut, R.string.menu_cut, SelectedElementContextMenuTestTags.CUT_ITEM)
+    SelectedElementMenuAction.Copy ->
+        ContextMenuItemSpec(Icons.Filled.ContentCopy, R.string.menu_copy, SelectedElementContextMenuTestTags.COPY_ITEM)
     SelectedElementMenuAction.Crop ->
         ContextMenuItemSpec(Icons.Filled.Crop, R.string.menu_crop, SelectedElementContextMenuTestTags.CROP_ITEM)
     SelectedElementMenuAction.BringToFront ->
@@ -115,6 +123,12 @@ private fun SelectedElementMenuAction.menuItemSpec(): ContextMenuItemSpec = when
  * [SelectedElementContextMenu] 항목 노드 조회용 test tag.
  */
 object SelectedElementContextMenuTestTags {
+    /** 잘라내기 메뉴 항목([SelectedElementMenuAction.Cut]) 태그. */
+    const val CUT_ITEM: String = "selected_element_menu_cut"
+
+    /** 복사 메뉴 항목([SelectedElementMenuAction.Copy]) 태그. */
+    const val COPY_ITEM: String = "selected_element_menu_copy"
+
     /** 자르기 메뉴 항목([SelectedElementMenuAction.Crop]) 태그. */
     const val CROP_ITEM: String = "selected_element_menu_crop"
 

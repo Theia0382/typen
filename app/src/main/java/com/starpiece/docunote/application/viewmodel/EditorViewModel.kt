@@ -70,6 +70,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import com.starpiece.docunote.application.viewmodel.text.CaretPress
 
 /**
  * LAYOUT 탭 표시·재-seed 판정용 파생값 — 사이드바 하이라이트 페이지의 소유 PermanentPage 의
@@ -1046,7 +1047,7 @@ class EditorViewModel(
  }
 
  // Phase 5: result 파생 5 StateFlow 갱신 + canUndo/canRedo 재-sampling.
- applyResult(result)
+ applyResult(result, command.caretPressOrNull())
  result.goalXInContent?.let { goalX ->
  verticalGoal = VerticalGoal(result.document, result.cursor, goalX)
  }
@@ -1651,7 +1652,7 @@ class EditorViewModel(
  * [pendingFormat] 은 본 메서드의 책임 밖입니다 — [dispatch] 의 Phase 2 / Phase 4 에서
  * 직접 관리됩니다.
  */
- private fun applyResult(result: EditorResult) {
+ private fun applyResult(result: EditorResult, press: CaretPress? = null) {
  val previousDocument = _document.value
  // Document 인스턴스 변경 시만 documentVersion ++
  if (result.document !== _document.value) {
@@ -1661,7 +1662,7 @@ class EditorViewModel(
  _cursor.value = result.cursor
  _selection.value = result.selection
  _lastOutcome.value = result.outcome
- textContextMenu.applyOutcome(result.outcome, result.selection)
+ textContextMenu.applyOutcome(result.outcome, result.selection, press)
  logger.debug(
  TAG,
  "selLifecycle signal outcome=${result.outcome::class.simpleName} " +
@@ -1858,4 +1859,11 @@ internal fun injectGoalX(command: EditorCommand, goalX: Long): EditorCommand = w
  (command.target as? CursorTarget.Direction)?.takeIf { it.isVerticalMove() }
  ?.let { command.copy(target = it.copy(goalXInContent = goalX)) } ?: command
  else -> command
+}
+
+/** 누른 점을 싣는 명령(단어 · 단위 선택)이면 그 점 — Caret 메뉴의 element 붙여넣기 위치. */
+private fun EditorCommand.caretPressOrNull(): CaretPress? = when (this) {
+ is EditorCommand.SelectWordAt -> CaretPress(pageId, pointPageLocal)
+ is EditorCommand.SelectTextUnitAt -> CaretPress(pageId, pointPageLocal)
+ else -> null
 }
