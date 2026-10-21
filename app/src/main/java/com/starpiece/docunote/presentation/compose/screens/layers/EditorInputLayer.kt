@@ -995,17 +995,21 @@ internal sealed interface DrawPathEnd {
 }
 
 /**
- * 그리기 경로의 시작 창 latch — 손가락으로 그릴 때([applies]) 프레임마다 [DrawingYieldWindow.isOpen] 을 누적 논리곱으로 붙들어,
- * 한 번 닫히면 그 gesture 에서 다시 열리지 않게 한다. 추적 포인터가 Touch 가 아니면(스타일러스 · 지우개 입력 · 마우스 · Unknown)
- * 열린 채다(스타일러스 · 지우개 입력은 두 손가락 판정이 손가락을 세지 않고, 도형 경로의 마우스 · Unknown 은 두 손가락에서 시점과
- * 무관하게 양보한다). 손가락 지우개의 지우기 지연은 이 창이 아니라 손가락 판정([FingerPenJudge])이 끝낸다([runEraserPath]).
+ * 그리기 경로의 시작 창 latch — 손가락으로 그릴 때([applies]) 프레임마다 [DrawingYieldWindow.isOpen](올가미는
+ * [DrawingYieldWindow.isOpenForLasso])을 누적 논리곱으로 붙들어, 한 번 닫히면 그 gesture 에서 다시 열리지 않게 한다. 추적 포인터가
+ * Touch 가 아니면(스타일러스 · 지우개 입력 · 마우스 · Unknown) 열린 채다(스타일러스 · 지우개 입력은 두 손가락 판정이 손가락을 세지
+ * 않고, 도형 경로의 마우스 · Unknown 은 두 손가락에서 시점과 무관하게 양보한다). 손가락 지우개의 지우기 지연은 이 창이 아니라 손가락
+ * 판정([FingerPenJudge])이 끝낸다([runEraserPath]).
  *
  * @param firstDown 그리기를 시작한 첫 down — 경과 시간 · 이동의 기준이고, 그 포인터 종류가 [applies] 를 정한다
  * @param touchSlop touch slop(화면 px)
+ * @param slopCloses slop 을 넘은 이동도 창을 닫는지 — 잉크를 남기는 경로는 `true`, 올가미는 `false`(시간만 — 잉크가 없어 그리던
+ *   올가미를 거둬도 잃는 것이 없다)
  */
 private class DrawingStartWindow(
     private val firstDown: PointerInputChange,
-    private val touchSlop: Float
+    private val touchSlop: Float,
+    private val slopCloses: Boolean = true
 ) {
     /** 창을 적용하는지 — 추적 포인터(첫 down)가 손가락(Touch)일 때. 창 적용 판정은 이 술어 하나다. */
     val applies: Boolean = firstDown.type == PointerType.Touch
@@ -1022,7 +1026,11 @@ private class DrawingStartWindow(
         elapsedMillis = tracked.uptimeMillis - firstDown.uptimeMillis
         movedPx = pos.distanceTo(downPos)
         if (applies) {
-            open = open && DrawingYieldWindow.isOpen(elapsedMillis, downPos, pos, touchSlop)
+            open = open && if (slopCloses) {
+                DrawingYieldWindow.isOpen(elapsedMillis, downPos, pos, touchSlop)
+            } else {
+                DrawingYieldWindow.isOpenForLasso(elapsedMillis)
+            }
         }
         return open
     }
@@ -2348,7 +2356,8 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
 /**
  * 그리기 시작점 해상 — 첫 down 을 page-local EMU 로 옮기고(어느 페이지에도 닿지 않으면 null), 그 점이 페이지 사각형 밖(교차축
  * 회색)이면 [onTapOutsidePage] 를 부르고 null 이다(여백 tap ① 과 같은 처분). 손글씨 · 지우개 · 올가미 경로가 함께 쓰는 시작
- * 게이트다 — 그 지점의 페이지가 그 그리기의 소유 페이지가 된다.
+ * 게이트다 — 그 지점의 페이지가 그 그리기의 소유 페이지가 된다. 올가미 경로는 [onTapOutsidePage] 로 회색 여부만 기록하고 처분은
+ * 두 번째 손가락이 올 수 있는 동안 미룬다([awaitOutsideStartOrSettle]).
  *
  * 변환은 [InputCoordinateResolver.screenPixelToPageLocalEMU] 가 호출 시점의 변환 상태 · pivot 을 fresh read 해 한다(closure 의
  * stale capture 없음).
@@ -2405,11 +2414,13 @@ private fun resolveDrawingStart(
  * 밖으로 이어 그릴 수 있다 — 손글씨 경로와 같은 사상), 진행 중 경로를 [LassoSelectionController.updateLassoPath] 로 미리보기에
  * 낸다. 손을 떼면 [LassoSelectionController.selectByLasso] 로 고른다.
  *
- * - 시작: [resolveDrawingStart] — 페이지 밖 · 문서 밖에서 시작하면 선택을 모두 푼다(아무것도 고르지 않은 올가미).
+ * - 시작: [resolveDrawingStart] — 페이지 밖(회색) · 문서 밖에서 시작하면 선택을 모두 풀고(아무것도 고르지 않은 올가미) 회색이면 IME 도
+ *   끈다. 손가락이면 그 처분을 시작 창 동안 미룬다([awaitOutsideStartOrSettle]) — 창 안에 두 번째 손가락이 오면 처분 없이 viewport 로.
  * - 작은 올가미: 손 뗄 때 화면 px 경로 길이가 touch slop 이하이면 고르지 않고 선택을 모두 푼다(탭과 같다).
  * - 손가락([fingerPenJudge] 있음): 판정이 tap · 점이면 작은 올가미와 같고, 정지 long-press 면 경로를 거두고 [onLongPress](소유 페이지 ·
  *   첫 점)를 부른 뒤 손 뗄 때까지 이 gesture 의 나머지 이벤트를 흡수한다. 스타일러스는 판정이 없다(길게 눌러도 메뉴 없음).
  * - 두 번째 손가락: 시작 창 안이면 [DrawPathEnd.YieldToViewport] — 엔진의 2-finger 승격이 낸 `LassoCancel` 이 경로를 거둔다.
+ *   올가미의 시작 창은 시간만 본다([DrawingYieldWindow.isOpenForLasso]) — 첫 손가락이 slop 을 넘어 그리기 시작했어도 창 안이면 넘긴다.
  * - 시스템 터치 취소 · 입력 코루틴 취소: 경로를 거두고 고르지 않는다.
  *
  * @param lassoKindsProvider 손 뗄 때 읽는 종류 필터.
@@ -2431,6 +2442,7 @@ private suspend fun AwaitPointerEventScope.runLassoPath(
     fingerPenJudge: FingerPenJudge?,
     onLongPress: (PageId, PointEMU) -> Unit
 ): DrawPathEnd {
+    var outsidePage = false
     val firstHit = resolveDrawingStart(
         firstDown = firstDown,
         documentProvider = documentProvider,
@@ -2439,11 +2451,12 @@ private suspend fun AwaitPointerEventScope.runLassoPath(
         transformOriginScreenXProvider = transformOriginScreenXProvider,
         transformOriginScreenYProvider = transformOriginScreenYProvider,
         dpi = dpi,
-        onTapOutsidePage = onTapOutsidePage,
+        // 게이트는 처분하지 않고 회색 여부만 기록한다 — 처분은 두 번째 손가락이 올 수 있는 동안 미룬다.
+        onTapOutsidePage = { outsidePage = true },
         logLabel = "runLassoPath"
-    ) ?: run {
+    ) ?: return awaitOutsideStartOrSettle(firstDown, touchSlop) {
+        if (outsidePage) onTapOutsidePage()
         lassoController.selectNothing()
-        return DrawPathEnd.Finished
     }
     val owner = firstHit.pageId
     val points = ArrayList<PointEMU>().apply { add(firstHit.point) }
@@ -2452,7 +2465,7 @@ private suspend fun AwaitPointerEventScope.runLassoPath(
     lassoController.updateLassoPath(LassoPathState(owner, points.toList()))
 
     var settled = false
-    val startWindow = DrawingStartWindow(firstDown, touchSlop)
+    val startWindow = DrawingStartWindow(firstDown, touchSlop, slopCloses = false)
 
     fun withdraw() {
         lassoController.updateLassoPath(null)
@@ -2542,6 +2555,64 @@ private suspend fun AwaitPointerEventScope.runLassoPath(
         }
     } finally {
         if (!settled) withdraw()
+    }
+}
+
+/**
+ * 올가미의 시작 게이트를 통과하지 못한 down(페이지 밖 회색 · 문서 밖)의 처분 [settle] — 손가락이면 올가미 시작 창
+ * ([DrawingYieldWindow.isOpenForLasso]) 동안 미룬다. 첫 down 프레임에는 포인터가 하나라 두 손가락 확대 · 이동인지 아직 알 수 없다 —
+ * 곧바로 처분하면 회색에서 시작한 두 손가락 조작이 선택을 잃는다.
+ *
+ * - 창 안에 세는 Touch 가 둘 이상: [DrawPathEnd.YieldToViewport] — 처분하지 않는다(엔진 승격이 viewport 조작으로 잇는다).
+ * - 추적 포인터 손 뗌(tap): [settle] 뒤 [DrawPathEnd.Finished].
+ * - 창이 닫힘(시간 — 입력 프레임으로 잰다): [settle] 뒤 [DrawPathEnd.Finished]. 이 프레임은 소비하지 않는다 — 남은 포인터는 다음
+ *   프레임부터 잔여 대기가 받는다.
+ * - 시스템 터치 취소: 처분 없이 [DrawPathEnd.Finished](취소는 처분하지 않는다).
+ * - 스타일러스 · 그 밖 포인터: 두 손가락 판정이 없으므로 곧바로 [settle].
+ *
+ * 회색 · 문서 밖에서는 올가미 점을 쌓지 않는다.
+ */
+private suspend fun AwaitPointerEventScope.awaitOutsideStartOrSettle(
+    firstDown: PointerInputChange,
+    touchSlop: Float,
+    settle: () -> Unit
+): DrawPathEnd {
+    val window = DrawingStartWindow(firstDown, touchSlop, slopCloses = false)
+    if (!window.applies) {
+        logOutsideStart("settle(reason=nonTouch)")
+        settle()
+        return DrawPathEnd.Finished
+    }
+    while (true) {
+        val event = awaitPointerEvent(PointerEventPass.Main)
+        val open = window.observe(event.trackedChange(firstDown.id))
+        if (event.countedTouchCount(firstDown.id) >= 2 && open) {
+            logOutsideStart("yield")
+            return DrawPathEnd.YieldToViewport(event)
+        }
+        if (event.isSystemPointerCancel()) {
+            logOutsideStart("cancel")
+            return DrawPathEnd.Finished
+        }
+        val change = event.trackedChange(firstDown.id)
+        if (change.changedToUp()) {
+            logOutsideStart("settle(reason=up)")
+            settle()
+            change.consume()
+            return DrawPathEnd.Finished
+        }
+        if (!open) {
+            logOutsideStart("settle(reason=window)")
+            settle()
+            return DrawPathEnd.Finished
+        }
+        change.consume()
+    }
+}
+
+private fun logOutsideStart(outcome: String) {
+    if (BuildConfig.DEBUG) {
+        AndroidLogger.debug(TAG, "runLassoPath outside start: $outcome")
     }
 }
 

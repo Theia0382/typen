@@ -74,6 +74,11 @@ import org.robolectric.annotation.Config
  * | 묶음 경계 위 손가락 tap | `requestMenu` 1, 이동 0 |
  * | A5 두 장, 묶음 위 손가락 (100,500) → (100,560) → (100,700) — 둘째 장은 y 595.28 px(= 7,560,000 EMU)부터 | `rebaseOwner(둘째 장, 0, −7,560,000 ± 1)` 1, `finishMove` 1 |
  * | 묶음 경계 위 스타일러스 (대조) | 올가미 — 작은 올가미 `selectNothing` 1, 이동 0 |
+ * | 회색(페이지 밖 — A5 폭 419.53 px 오른쪽) (500,300) 손가락 둘 | 처분 없음 — `selectNothing` · `onTapOutsidePage` · `selectByLasso` 0 |
+ * | 회색 손가락 tap / 문서 밖(페이지 아래 — 높이 595.28 px 밖) (200,900) 손가락 tap | `selectNothing` 1 · `onTapOutsidePage` 1 / 1 · 0 |
+ * | 회색 손가락 뒤 150 ms(창 밖) 두 번째 손가락 / 50 ms(창 안) | 처분 1 · 1 / 0 · 0 |
+ * | 페이지 위 손가락이 slop 을 넘은 뒤 창 안 두 번째 손가락 / 150 ms 뒤 | 경로를 거두고 고르지 않음 / `selectByLasso` 1 |
+ * | 회색 스타일러스 누름 · 뗌 | 곧바로 처분 — `selectNothing` 1 · `onTapOutsidePage` 1 |
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, qualifiers = "w1000dp-h1600dp")
@@ -89,6 +94,8 @@ class LassoRoutingTest : BaseTest() {
     private val kinds = setOf(LassoKind.HANDWRITING, LassoKind.SHAPE)
     private lateinit var hostView: View
     private var longPressMillis = 0L
+    private var touchSlop = 0f
+    private var outsidePageTaps = 0
     private val longPresses = mutableListOf<Pair<PageId, PointEMU>>()
 
     private class Fixture(
@@ -183,6 +190,135 @@ class LassoRoutingTest : BaseTest() {
         verify(atLeast = 1) { f.lasso.updateLassoPath(null) }
         verify(exactly = 0) { f.lasso.selectByLasso(any(), any(), any()) }
         verify(exactly = 0) { f.lasso.selectNothing() }
+    }
+
+    @Test
+    fun `회색에서 시작한 두 손가락은 선택과 IME 를 그대로 두고 viewport 로 넘긴다`() {
+        val f = host()
+
+        composeTestRule.onNodeWithTag(tag).performTouchInput {
+            down(0, Offset(500f, 300f))
+            down(1, Offset(560f, 300f))
+            moveTo(0, Offset(480f, 300f))
+            moveTo(1, Offset(590f, 300f))
+            up(1)
+            up(0)
+        }
+        composeTestRule.waitForIdle()
+
+        verify(exactly = 0) { f.lasso.selectNothing() }
+        verify(exactly = 0) { f.lasso.selectByLasso(any(), any(), any()) }
+        assertThat(outsidePageTaps).isEqualTo(0)
+    }
+
+    @Test
+    fun `대조 - 회색 손가락 tap 은 선택을 풀고 IME 를 끈다`() {
+        val f = host()
+
+        composeTestRule.onNodeWithTag(tag).performTouchInput {
+            down(0, Offset(500f, 300f))
+            up(0)
+        }
+        composeTestRule.waitForIdle()
+
+        verify(exactly = 1) { f.lasso.selectNothing() }
+        assertThat(outsidePageTaps).isEqualTo(1)
+    }
+
+    @Test
+    fun `대조 - 문서 밖 손가락 tap 은 선택만 풀고 IME 는 그대로다`() {
+        val f = host()
+
+        composeTestRule.onNodeWithTag(tag).performTouchInput {
+            down(0, Offset(200f, 900f))
+            up(0)
+        }
+        composeTestRule.waitForIdle()
+
+        verify(exactly = 1) { f.lasso.selectNothing() }
+        assertThat(outsidePageTaps).isEqualTo(0)
+    }
+
+    @Test
+    fun `회색 시작 뒤 창이 닫힌 다음 온 두 번째 손가락은 처분을 막지 못한다`() {
+        val f = host()
+
+        composeTestRule.onNodeWithTag(tag).performTouchInput {
+            down(0, Offset(500f, 300f))
+            advanceEventTime(150L)
+            down(1, Offset(560f, 300f))
+            up(1)
+            up(0)
+        }
+        composeTestRule.waitForIdle()
+
+        verify(exactly = 1) { f.lasso.selectNothing() }
+        assertThat(outsidePageTaps).isEqualTo(1)
+    }
+
+    @Test
+    fun `대조 - 회색 시작 뒤 50 ms 에 온 두 번째 손가락은 처분하지 않는다`() {
+        val f = host()
+
+        composeTestRule.onNodeWithTag(tag).performTouchInput {
+            down(0, Offset(500f, 300f))
+            advanceEventTime(50L)
+            down(1, Offset(560f, 300f))
+            up(1)
+            up(0)
+        }
+        composeTestRule.waitForIdle()
+
+        verify(exactly = 0) { f.lasso.selectNothing() }
+        assertThat(outsidePageTaps).isEqualTo(0)
+    }
+
+    @Test
+    fun `페이지 위 손가락이 slop 을 넘은 뒤에도 창 안 두 번째 손가락이면 올가미를 거둔다`() {
+        val f = host()
+
+        composeTestRule.onNodeWithTag(tag).performTouchInput {
+            down(0, Offset(250f, 300f))
+            moveTo(0, Offset(250f + touchSlop + 10f, 300f))
+            down(1, Offset(400f, 300f))
+            moveTo(0, Offset(250f + touchSlop + 30f, 300f))
+            moveTo(1, Offset(420f, 300f))
+            up(1)
+            up(0)
+        }
+        composeTestRule.waitForIdle()
+
+        verify(atLeast = 1) { f.lasso.updateLassoPath(null) }
+        verify(exactly = 0) { f.lasso.selectByLasso(any(), any(), any()) }
+        verify(exactly = 0) { f.lasso.selectNothing() }
+    }
+
+    @Test
+    fun `대조 - 창이 닫힌 뒤 온 두 번째 손가락은 올가미를 거두지 않는다`() {
+        val f = host()
+
+        composeTestRule.onNodeWithTag(tag).performTouchInput {
+            down(0, Offset(250f, 300f))
+            moveTo(0, Offset(250f + touchSlop + 10f, 300f))
+            advanceEventTime(150L)
+            down(1, Offset(400f, 300f))
+            moveTo(0, Offset(250f + touchSlop + 30f, 300f))
+            up(1)
+            up(0)
+        }
+        composeTestRule.waitForIdle()
+
+        verify(exactly = 1) { f.lasso.selectByLasso(any(), any(), any()) }
+    }
+
+    @Test
+    fun `대조 - 회색 스타일러스는 곧바로 선택을 풀고 IME 를 끈다`() {
+        val f = host()
+
+        stylus(listOf(500f to 300f))
+
+        verify(exactly = 1) { f.lasso.selectNothing() }
+        assertThat(outsidePageTaps).isEqualTo(1)
     }
 
     @Test
@@ -329,6 +465,7 @@ class LassoRoutingTest : BaseTest() {
         composeTestRule.setContent {
             hostView = LocalView.current
             longPressMillis = LocalViewConfiguration.current.longPressTimeoutMillis
+            touchSlop = LocalViewConfiguration.current.touchSlop
             val density = LocalDensity.current
             Box(Modifier.size(with(density) { nodeWidthPx.toDp() }, with(density) { nodeHeightPx.toDp() })) {
                 EditorInputLayer(
@@ -347,6 +484,7 @@ class LassoRoutingTest : BaseTest() {
                     lassoController = lasso,
                     lassoKindsProvider = { kinds },
                     onLassoLongPress = { pageId, point -> longPresses += pageId to point },
+                    onTapOutsidePage = { outsidePageTaps++ },
                     modifier = Modifier.testTag(tag)
                 )
             }
