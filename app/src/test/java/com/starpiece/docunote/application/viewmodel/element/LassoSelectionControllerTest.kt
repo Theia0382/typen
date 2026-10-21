@@ -52,8 +52,9 @@ import org.robolectric.annotation.Config
 /**
  * [LassoSelectionController] — 올가미 결과 규칙 · 묶음 이동(벽 · 페이지 전환) · 삭제 · 문서 관찰을 실 [EditorViewModel] 위에서 본다.
  *
- * 문서: PermanentPage 두 장(`page-a` · `page-b`), 페이지 사각형은 테스트 고정 (0, 0)-(100 000, 100 000) EMU. 획은 PEN 2pt —
- * 잉크 반폭 1pt = 12 700 EMU(손 계산). 기대 좌표는 손으로 더한 리터럴, Undo 한 단위는 Undo 1회 뒤 문서 인스턴스 동일성으로 본다.
+ * 문서: PermanentPage 두 장(`page-a` · `page-b`), 페이지 사각형은 테스트 고정 (0, 0)-(100 000, 100 000) EMU. 획은 PEN 2pt 의 두 점
+ * 직선 — 잉크 반폭 1pt = 12 700 EMU, 잉크 경계는 점 범위를 반폭 + LOD 허용 오차 1 440 = 14 140 만큼 넓힌 것(손 계산 — 내부 점이
+ * 없어 곡선 돌출 몫이 없다). 기대 좌표는 손으로 더한 리터럴, Undo 한 단위는 Undo 1회 뒤 문서 인스턴스 동일성으로 본다.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE)
@@ -194,8 +195,8 @@ class LassoSelectionControllerTest : BaseTest() {
 
         val both = lasso.selectByLasso(pageA, square(0L, 0L, 50_000L, 50_000L), all)
         assertThat(both).isEqualTo(LassoOutcome.Bundle(BundleSelection(pageA, listOf(ElementId("s1"), ElementId("s2")))))
-        // 점 범위 (10 000, 10 000)-(40 000, 25 000) 를 반폭 12 700 만큼 넓힘.
-        assertThat(lasso.boundsEmu.value).isEqualTo(RectEMU(-2_700L, -2_700L, 52_700L, 37_700L))
+        // 점 범위 (10 000, 10 000)-(40 000, 25 000) 를 14 140 만큼 넓힘.
+        assertThat(lasso.boundsEmu.value).isEqualTo(RectEMU(-4_140L, -4_140L, 54_140L, 39_140L))
         assertThat(lasso.menuRequest.value).isTrue()
     }
 
@@ -229,14 +230,14 @@ class LassoSelectionControllerTest : BaseTest() {
             .containsExactly(RectEMU(15_000L, 16_000L, 25_000L, 26_000L), RectEMU(35_000L, 21_000L, 45_000L, 31_000L)).inOrder()
         assertThat(lasso.selection.value).isEqualTo(BundleSelection(pageA, listOf(ElementId("s1"), ElementId("s2"))))
         assertThat(lasso.movePreview.value).isNull()
-        // 옮긴 점 범위 (15 000, 16 000)-(45 000, 31 000) 를 반폭 12 700 만큼 넓힘.
-        assertThat(lasso.boundsEmu.value).isEqualTo(RectEMU(2_300L, 3_300L, 57_700L, 43_700L))
+        // 옮긴 점 범위 (15 000, 16 000)-(45 000, 31 000) 를 14 140 만큼 넓힘.
+        assertThat(lasso.boundsEmu.value).isEqualTo(RectEMU(860L, 1_860L, 59_140L, 45_140L))
 
         editorViewModel.dispatch(EditorCommand.Undo)
         assertThat(editorViewModel.document.value.pages).isEqualTo(before.pages)
         // Undo 로 제자리에 돌아온 묶음 — 선택은 남고 경계는 원래 자리로.
         assertThat(lasso.selection.value).isEqualTo(BundleSelection(pageA, listOf(ElementId("s1"), ElementId("s2"))))
-        assertThat(lasso.boundsEmu.value).isEqualTo(RectEMU(-2_700L, -2_700L, 52_700L, 37_700L))
+        assertThat(lasso.boundsEmu.value).isEqualTo(RectEMU(-4_140L, -4_140L, 54_140L, 39_140L))
     }
 
     @Test
@@ -305,9 +306,9 @@ class LassoSelectionControllerTest : BaseTest() {
         lasso.finishMove()
 
         assertThat(overlaysOf(pageA)).isEmpty()
-        // 새 페이지 기준 잉크 경계 (−2 700, −22 700)-(32 700, 7 700), 허용 0 — 가로는 왼쪽 2 700 이 들어오고, 세로는 의도
-        // 10 000 이 위쪽 밖 22 700 보다 작아 22 700 이 된다. 점 범위 = (10 000 + 2 700, 90 000 − 100 000 + 22 700) …
-        assertThat(overlaysOf(pageB).single().bounds).isEqualTo(RectEMU(12_700L, 12_700L, 22_700L, 17_700L))
+        // 새 페이지 기준 점 범위 (10 000, 0)-(20 000, 5 000) — 잉크 경계 (−4 140, −14 140)-(34 140, 19 140) 의 왼쪽 · 위가 페이지 밖이라
+        // 축마다 그만큼(4 140 · 14 140) 들인다. 점 범위 = (10 000 + 4 140, 0 + 14 140) …
+        assertThat(overlaysOf(pageB).single().bounds).isEqualTo(RectEMU(14_140L, 14_140L, 24_140L, 19_140L))
         assertThat(lasso.selection.value).isEqualTo(BundleSelection(pageB, listOf(ElementId("s1"))))
     }
 
@@ -357,9 +358,9 @@ class LassoSelectionControllerTest : BaseTest() {
         build(listOf(s1))
         lasso.selectByLasso(pageA, square(0L, 0L, 30_000L, 30_000L), all)
 
-        // 잉크 경계 (−2 700, −2 700)-(32 700, 32 700).
-        assertThat(lasso.contains(PointEMU(32_700L, 0L), marginEmu = 0L)).isTrue()
-        assertThat(lasso.contains(PointEMU(33_000L, 0L), marginEmu = 0L)).isFalse()
-        assertThat(lasso.contains(PointEMU(33_000L, 0L), marginEmu = 500L)).isTrue()
+        // 잉크 경계 (−4 140, −4 140)-(34 140, 34 140).
+        assertThat(lasso.contains(PointEMU(34_140L, 0L), marginEmu = 0L)).isTrue()
+        assertThat(lasso.contains(PointEMU(34_500L, 0L), marginEmu = 0L)).isFalse()
+        assertThat(lasso.contains(PointEMU(34_500L, 0L), marginEmu = 500L)).isTrue()
     }
 }

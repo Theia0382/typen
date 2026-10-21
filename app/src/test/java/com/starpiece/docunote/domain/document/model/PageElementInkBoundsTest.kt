@@ -97,7 +97,7 @@ class PageElementInkBoundsTest {
     }
 
     @Test
-    fun `stroke ink is its point bounds widened by the max half pen width`() {
+    fun `stroke ink is its curve box widened by the max half pen width and the lod tolerance`() {
         val stroke = testStroke(
             id = ElementId.generate(),
             bounds = RectEMU(1_000_000L, 1_000_000L, 2_000_000L, 2_000_000L),
@@ -110,7 +110,8 @@ class PageElementInkBoundsTest {
                 StrokePoint(x = 2_000_000L, y = 2_000_000L, pressure = 1f, timestamp = 1L)
             )
         )
-        // PEN 8pt — 최대 굵기 8pt(필압 무관), 반폭 4pt = 4 × 12 700 = 50 800 EMU.
-        assertThat(stroke.inkBoundsEmu()).isEqualTo(RectEMU(949_200L, 949_200L, 2_050_800L, 2_050_800L))
+        // PEN 8pt — 최대 굵기 8pt(필압 무관), 반폭 4pt = 4 × 12 700 = 50 800 EMU. 점 둘(내부 점 없음)이라 곡선 상자는 점 범위이고,
+        // 그 상자를 반폭 + LOD 허용 오차 1 440 = 52 240 만큼 넓힌다(점 범위를 반폭만큼 넓힌 사각형을 포함한다).
+        assertThat(stroke.inkBoundsEmu()).isEqualTo(RectEMU(947_760L, 947_760L, 2_052_240L, 2_052_240L))
     }
 }

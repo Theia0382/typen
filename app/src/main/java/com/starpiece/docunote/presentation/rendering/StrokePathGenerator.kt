@@ -4,6 +4,7 @@ import android.graphics.Path
 import android.graphics.PointF
 import com.starpiece.docunote.domain.document.body.StrokePointSource
 import com.starpiece.docunote.domain.handwriting.brush.DeterministicBrush
+import com.starpiece.docunote.domain.handwriting.brush.StrokeCurveGeometry
 import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import kotlin.math.sqrt
@@ -78,26 +79,27 @@ class StrokePathGenerator(
          * - 0.0에 가까울수록 직선에 가까움
          * - 1.0에 가까울수록 타이트한 곡선
          *
-         * Catmull-Rom -> Bezier 변환 시 실제 계수: `tau / 3.0`
+         * Catmull-Rom -> Bezier 변환 시 실제 계수: `tau / 3.0`. 값은 [StrokeCurveGeometry.TENSION] — 잉크 경계 산출과 같다.
          */
-        const val DEFAULT_TENSION: Float = 0.5f
+        const val DEFAULT_TENSION: Float = StrokeCurveGeometry.TENSION
 
         /**
          * 최소 세그먼트 거리 (Pixel)
          *
          * 이 거리 미만의 연속 포인트는 중복으로 간주하여 필터링합니다.
-         * 법선 벡터 계산 시 영벡터를 방지합니다.
+         * 법선 벡터 계산 시 영벡터를 방지합니다. 값은 [StrokeCurveGeometry.MIN_SEGMENT_DISTANCE_PX] — 잉크 경계 산출과 같다.
          */
-        const val MIN_SEGMENT_DISTANCE: Float = 0.5f
+        const val MIN_SEGMENT_DISTANCE: Float = StrokeCurveGeometry.MIN_SEGMENT_DISTANCE_PX
 
         /**
          * halfWidth 대비 최소 세그먼트 거리 비율
          *
          * 큰 halfWidth를 가진 포인트 근처에서는 외곽선 오프셋이 크므로,
          * 인접 포인트 간 공간 거리도 비례하여 커야 외곽선이 안정적입니다.
-         * 동적 최소 거리 = max(MIN_SEGMENT_DISTANCE, maxHalfWidth * 이 비율)
+         * 동적 최소 거리 = max(MIN_SEGMENT_DISTANCE, maxHalfWidth * 이 비율). 값은
+         * [StrokeCurveGeometry.HALF_WIDTH_DISTANCE_RATIO] — 잉크 경계 산출과 같다.
          */
-        const val HALF_WIDTH_DISTANCE_RATIO: Float = 0.5f
+        const val HALF_WIDTH_DISTANCE_RATIO: Float = StrokeCurveGeometry.HALF_WIDTH_DISTANCE_RATIO
 
         /**
          * 영벡터 판정 임계값
@@ -578,7 +580,7 @@ class StrokePathGenerator(
      * - to에서의 접선: normalize(toNext - to) (다음 외곽선이 출발할 방향의 역방향)
      * - CP1 = from + tangentFrom * k (접선 방향으로 진행)
      * - CP2 = to - tangentTo * k (도착 방향에서 역방향으로 진입)
-     * - k = distance(from, to) * 0.45 (둥근 정도, 반원에 가까운 값)
+     * - k = distance(from, to) * [StrokeCurveGeometry.CAP_CONTROL_RATIO](0.75 — 둥근 정도, 반원에 가까운 값)
      *
      * @param path 대상 Path
      * @param from 캡 시작점 (직전 외곽선의 마지막 점)
@@ -604,8 +606,8 @@ class StrokePathGenerator(
             return
         }
 
-        // 제어점 오프셋 크기 (둥근 정도)
-        val k = dist * 0.75f
+        // 제어점 오프셋 크기 (둥근 정도) — 잉크 경계 산출과 같은 비율
+        val k = dist * StrokeCurveGeometry.CAP_CONTROL_RATIO
 
         // from에서의 접선: 외곽선이 도착한 방향의 연장
         val ftx = from.x - fromPrev.x

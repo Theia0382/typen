@@ -1,6 +1,5 @@
 package com.starpiece.docunote.domain.document.model
 
-import com.starpiece.docunote.domain.handwriting.brush.StrokeInkExtent
 import com.starpiece.docunote.domain.layout.ElementPagePlacement
 import com.starpiece.docunote.domain.layout.model.RectEMU
 
@@ -101,17 +100,17 @@ fun PageElement.displayBoundsEmu(): RectEMU = when (this) {
  * 도형·이미지를 페이지 안에 두는 배치 판정과 올가미 묶음 이동 · 붙여넣기의 배치 판정 입력이다(벽에 닿은 선이 잘리지 않게).
  *
  * 단일 element 의 선택 메뉴 anchor · 되돌림 강조 · 뷰포트 착지 · 탭 hit 는 [displayBoundsEmu] 를 그대로 쓴다. 이 함수의
- * 다른 소비자는 올가미 판정의 사전 필터(보이는 잉크가 이 사각형 밖에 없으므로 겹치지 않으면 정밀 판정을 건너뛴다)다.
+ * 다른 소비자는 올가미 묶음의 메뉴 anchor · 손가락 재-grab hit · 점선 사각형(묶음 경계 — [unionInkBoundsEmu])과 올가미 판정의
+ * 사전 필터(보이는 잉크가 이 사각형 밖에 없으므로 겹치지 않으면 정밀 판정을 건너뛴다)다.
  *
  * sealed `when` 으로 종류를 분기하며 `else` 가 없다 — 새 자식이 추가되면 이 함수가 그 종류의 잉크를
  * 정하지 않는 한 컴파일이 실패한다.
  *
  * - [ShapeElement] — 외곽선 돌출량([ShapeElement.inkOutsetEmu])만큼 넓힌다.
  * - [ImageElement] — 테두리 돌출량([ImageElement.inkOutsetEmu])만큼 넓힌다(테두리가 없으면 표시 rect 그대로).
- * - [StrokeElement] — 점 범위(`bounds`)를 잉크 반폭 상한
- *   ([com.starpiece.docunote.domain.handwriting.brush.StrokeInkExtent.maxHalfWidthEmu])만큼 넓힌다. 그리기는 페이지 밖으로
- *   이어 그릴 수 있지만(그리기 경로는 이 함수를 쓰지 않는다), 올가미로 고른 묶음을 옮기거나 붙일 때는 획 잉크도 페이지 안에
- *   든다.
+ * - [StrokeElement] — 렌더 곡선(점 사이 보간 · 끝 캡)과 반폭이 넘지 않는 상한([strokeInkBoundsEmu] — 점 범위 · LOD · 펜
+ *   종류 · 굵기만으로 산출, 점 범위를 반폭 상한만큼 넓힌 사각형을 언제나 포함). 그리기는 페이지 밖으로 이어 그릴 수
+ *   있지만(그리기 경로는 이 함수를 쓰지 않는다), 올가미로 고른 묶음을 옮기거나 붙일 때는 획 잉크도 페이지 안에 든다.
  *
  * 돌출량 산식(cap · join · miter 한도 · 레거시 배율)은
  * [com.starpiece.docunote.domain.shape.model.LineInkExtent] 가 단일 소유한다.
@@ -120,7 +119,7 @@ fun PageElement.displayBoundsEmu(): RectEMU = when (this) {
  * @see <a href="/Guidelines/element종류추가가이드">element 종류 추가 가이드</a>
  */
 fun PageElement.inkBoundsEmu(): RectEMU = when (this) {
-    is StrokeElement -> bounds.expand(StrokeInkExtent.maxHalfWidthEmu(penType, baseWidth))
+    is StrokeElement -> strokeInkBoundsEmu()
     is ShapeElement -> displayBoundsEmu().expand(inkOutsetEmu())
     is ImageElement -> displayBoundsEmu().expand(inkOutsetEmu())
 }

@@ -194,8 +194,9 @@ class ElementClipboardControllerTest : BaseTest() {
 
         clip.paste(pageA, PointEMU(99_000L, 50_000L))
 
-        // 중심 99 000 → 점 범위 (94 000, 104 000), 잉크 오른쪽 116 700 이 100 000 을 16 700 넘어 그만큼 들인다.
-        assertThat(overlaysOf(vm).last().bounds).isEqualTo(RectEMU(77_300L, 45_000L, 87_300L, 55_000L))
+        // 중심 99 000 → 점 범위 (94 000, 104 000), 잉크 경계는 점 범위를 반폭 12 700 + LOD 허용 오차 1 440 = 14 140 만큼 넓힌 것 —
+        // 오른쪽 118 140 이 100 000 을 18 140 넘어 그만큼 들인다.
+        assertThat(overlaysOf(vm).last().bounds).isEqualTo(RectEMU(75_860L, 45_000L, 85_860L, 55_000L))
     }
 
     @Test
