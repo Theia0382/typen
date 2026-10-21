@@ -200,7 +200,7 @@ class ElementPagePlacementBoundaryTest {
 
     @Test
     fun `drawingEndpoint - 페이지 밖 끝점은 돌출량 안쪽에 멈추고 넘은 변이 막힌다`() {
-        // 옛 두 단계: 어댑터가 (7 560 000, 5 000 000) 으로 자르고, 돌출 20 000 안쪽 사각형 [20 000, 7 540 000] 으로 다시 자른다.
+        // 두 단계: 페이지로 (7 560 000, 5 000 000) 에 자르고, 돌출 20 000 안쪽 사각형 [20 000, 7 540 000] 으로 다시 자른다.
         val result = ElementPagePlacement.drawingEndpoint(PointEMU(8_000_000L, 5_000_000L), a4) { 20_000L }
 
         assertThat(result.point).isEqualTo(PointEMU(7_540_000L, 5_000_000L))

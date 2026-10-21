@@ -209,17 +209,22 @@ object ElementPagePlacement {
     fun drawingEndpoint(pointer: PointEMU, page: RectEMU, outsetAt: (PointEMU) -> Long): DrawingEndpoint {
         val onPage = pointer.clampTo(page)
         val outset = outsetAt(onPage)
+        // 돌출량 안쪽 사각형 — 퇴화하면 시작 쪽 변에서 돌출량 안쪽 한 자리로 접는다.
         val minX = page.left + outset
-        val maxX = maxOf(minX, page.right - outset)
         val minY = page.top + outset
-        val maxY = maxOf(minY, page.bottom - outset)
+        val inner = RectEMU(
+            left = minX,
+            top = minY,
+            right = maxOf(minX, page.right - outset),
+            bottom = maxOf(minY, page.bottom - outset)
+        )
         return DrawingEndpoint(
-            point = PointEMU(x = onPage.x.coerceIn(minX, maxX), y = onPage.y.coerceIn(minY, maxY)),
+            point = onPage.clampTo(inner),
             blocked = PageSides(
-                left = pointer.x < minX,
-                top = pointer.y < minY,
-                right = pointer.x > maxX,
-                bottom = pointer.y > maxY
+                left = pointer.x < inner.left,
+                top = pointer.y < inner.top,
+                right = pointer.x > inner.right,
+                bottom = pointer.y > inner.bottom
             )
         )
     }
@@ -373,7 +378,7 @@ object ElementPagePlacement {
     /**
      * 이동 한도 — [rule] 의 변위가 [previous] 변위에서 포인터 이동(두 결과의 `pointer` 사이 거리)의
      * [MOVE_LIMIT_RATIO] 배보다 멀면, 직전 변위에서 그 거리만큼 떨어진 점까지의 선분 위 가장 먼 허용점으로 바꾼다.
-     * 모드 · 주 제약 · 멈춘 성분은 [rule] 의 것을 둔다. 첫 프레임([previous] = null)이면 그대로다.
+     * 모드 · 주 제약 · 멈춘 성분 · 막힌 변은 [rule] 의 것을 둔다. 첫 프레임([previous] = null)이면 그대로다.
      *
      * 한도가 걸린 동안 결과는 규칙의 변위보다 뒤처지고, 포인터가 멈추면(이동 0) 그 자리에 머문다.
      *

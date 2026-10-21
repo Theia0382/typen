@@ -35,6 +35,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -145,6 +146,23 @@ class ElementTransformControllerBoundaryBlockTest : BaseTest() {
         assertEquals(controller.selectedElement.value!!.inkBoundsEmu(), block.contactBounds)
     }
 
+    /**
+     * 30° 회전 이미지(표시 사각형 (5 000 000, 4 000 000)-(7 000 000, 5 000 000), 잉크 경계 오른쪽 ≈ 7 116 025)를 오른쪽 가운데
+     * 핸들로 3 000 000 끌면 벽 적용 전 후보의 잉크 경계 오른쪽이 페이지 오른 변을 넘는다 — 아래 끝은 ≈ 6 730 000 까지만
+     * 내려와 오른쪽 변만 막힌다. 접촉 경계는 벽을 따라 줄인 결과의 잉크 경계다.
+     */
+    @Test
+    fun `회전 이미지 리사이즈가 오른쪽 벽에 막히면 오른쪽 변만 막힌다`() = runTest {
+        val controller = grabbed(image(RectEMU(5_000_000L, 4_000_000L, 7_000_000L, 5_000_000L), rotation = 30f))
+
+        controller.resize(HandlePosition.MIDDLE_RIGHT, 3_000_000L, 0L)
+
+        val block = controller.boundaryBlock.value!!
+        assertEquals(right, block.sides)
+        assertEquals(controller.selectedElement.value!!.inkBoundsEmu(), block.contactBounds)
+        assertTrue(block.contactBounds.right in 7_116_026L..7_560_000L)
+    }
+
     @Test
     fun `crop 마크를 페이지 밖으로 넓히면 오른쪽 변이 막힌다`() = runTest {
         // crop rect 폭 1 400 000 · crop 0.25~0.75 → source 폭 2 800 000, x 5 300 000 ~ 8 100 000 — crop rect 를 넓힐 여지는
@@ -172,6 +190,24 @@ class ElementTransformControllerBoundaryBlockTest : BaseTest() {
 
         controller.translateCrop(PointEMU(7_000_000L, 1_500_000L), PointEMU(5_000_000L, 1_500_000L))
         assertEquals(RectEMU(6_060_000L, 1_000_000L, 7_060_000L, 2_000_000L), controller.selectedElement.value!!.bounds)
+        assertNull(controller.boundaryBlock.value)
+    }
+
+    /**
+     * 페이지 오른 변 밖에 걸친 crop rect (7 000 000 ~ 8 000 000, crop 왼쪽 분율 0 → source x 7 000 000 ~ 9 000 000) — 페이지
+     * 안에 들려면 −440 000 이하로 가야 하는데 source 는 왼쪽으로 한 칸도 허용하지 않아 두 영역의 교집합이 빈다. 그때 결과는
+     * source 만 지킨 자리(+300 000)이고 페이지가 결과를 바꾸지 않았으므로 막힘이 아니다(후보가 페이지 밖이어도).
+     */
+    @Test
+    fun `crop rect 이동에서 페이지 영역과 source 영역이 겹치지 않으면 막힘이 아니다`() = runTest {
+        val controller = cropping(
+            croppedImage(RectEMU(7_000_000L, 1_000_000L, 8_000_000L, 2_000_000L), ImageCrop(0f, 0.25f, 0.5f, 0.75f))
+        )
+        controller.beginTransform()
+
+        controller.translateCrop(PointEMU(7_500_000L, 1_500_000L), PointEMU(7_800_000L, 1_500_000L))
+
+        assertEquals(RectEMU(7_300_000L, 1_000_000L, 8_300_000L, 2_000_000L), controller.selectedElement.value!!.bounds)
         assertNull(controller.boundaryBlock.value)
     }
 
@@ -304,24 +340,27 @@ class ElementTransformControllerBoundaryBlockTest : BaseTest() {
         scope = scope
     )
 
-    private fun image(bounds: RectEMU): ImageElement = testImage(
+    private fun image(bounds: RectEMU, rotation: Float = 0f): ImageElement = testImage(
         id = ElementId.generate(),
         bounds = bounds,
         zOrder = 0,
         media = testMedia("media/img-boundary.png"),
         mimeType = "image/png",
-        transform = ElementTransform.IDENTITY,
+        transform = ElementTransform(rotation = rotation),
         style = ImageStyle.DEFAULT
     )
 
-    private fun croppedImage(bounds: RectEMU): ImageElement = testImage(
+    private fun croppedImage(
+        bounds: RectEMU,
+        crop: ImageCrop = ImageCrop(0.25f, 0.25f, 0.75f, 0.75f)
+    ): ImageElement = testImage(
         id = ElementId.generate(),
         bounds = bounds,
         zOrder = 0,
         media = testMedia("media/img-boundary-cropped.png"),
         mimeType = "image/png",
         transform = ElementTransform.IDENTITY,
-        style = ImageStyle(crop = ImageCrop(0.25f, 0.25f, 0.75f, 0.75f))
+        style = ImageStyle(crop = crop)
     )
 
     /** page1 에 [overlays] 를 둔 A4 두 장 문서. */
