@@ -140,6 +140,17 @@ data class RectEMU(
     }
 
     /**
+     * 평행 이동
+     *
+     * 네 변을 같은 양만큼 옮깁니다. 크기는 그대로입니다.
+     *
+     * @param dx 가로 이동량 (EMU)
+     * @param dy 세로 이동량 (EMU)
+     * @return 이동한 새 영역
+     */
+    fun offset(dx: Long, dy: Long): RectEMU = RectEMU(left + dx, top + dy, right + dx, bottom + dy)
+
+    /**
      * 두 영역의 교집합 계산
      *
      * @param other 다른 영역

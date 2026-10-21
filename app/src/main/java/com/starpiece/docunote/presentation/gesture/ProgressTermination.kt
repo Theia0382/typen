@@ -14,6 +14,7 @@ object ProgressTermination {
      *
      * - [GestureState.Handwriting] → `StrokeCancel`
      * - [GestureState.ShapeDrawing] → `ShapeDrawCancel` (진행 도형 폐기)
+     * - [GestureState.Lassoing] → `LassoCancel` (진행 올가미 경로 폐기 — 아무것도 고르지 않는다)
      * - [GestureState.ElementManipulating] → `ElementCancel` (조작 원복)
      * - [GestureState.SelectionDragging] → `SelectionDragEnd` (원복 없음 — release 와 공용)
      * - [GestureState.ImagePlacing] → `PlacementCancel` (고스트만 거둠 — 배치 모드는 유지)
@@ -29,6 +30,7 @@ object ProgressTermination {
     fun actionsFor(prev: GestureState): List<GestureAction> = when (prev) {
         GestureState.Handwriting -> listOf(GestureAction.StrokeCancel)
         GestureState.ShapeDrawing -> listOf(GestureAction.ShapeDrawCancel)
+        GestureState.Lassoing -> listOf(GestureAction.LassoCancel)
         GestureState.ElementManipulating -> listOf(GestureAction.ElementCancel)
         GestureState.SelectionDragging -> listOf(GestureAction.SelectionDragEnd)
         GestureState.ImagePlacing -> listOf(GestureAction.PlacementCancel)

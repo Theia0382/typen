@@ -45,7 +45,7 @@ import com.starpiece.docunote.domain.layout.model.PointEMU
  * | [SelectionEditing] | SelectWordAt · SelectTextUnitAt · AlignSelectionFocus · CollapseSelection · DeleteSelection · SelectPageText · [extractSelectedFragment] · [canSelectPageText] | §24 |
  * | [CursorNavigation] | MoveCursor · ExtendSelection · 좌표 → 커서 | §23 · §6 |
  * | [Formatting] | ApplyTextFormat · ApplyTextFormatToPrecedingText · ApplyParagraphFormat · ApplyPageSettings | §4.3 · §8.6 |
- * | [OverlayEditing] | AddOverlay · RemoveOverlay · ReplaceOverlay · RelocateOverlay · ReorderOverlay | §5 · §28 |
+ * | [OverlayEditing] | AddOverlay · RemoveOverlay · ReplaceOverlay · RelocateOverlay · ReorderOverlay · AddOverlays · RemoveOverlays · ReplaceOverlays · RelocateOverlays | §5 · §28 · §38 |
  * | [PageStructureEditing] | InsertNewPageAfter · DeletePage | §8.1 · §8.7 |
  * | [UndoHistory] | Undo · Redo · RollbackToSnapshot | §10 · §11.1 |
  *
@@ -208,6 +208,35 @@ class EditorEngineImpl(
             fromPageId = command.fromPageId,
             toPageId = command.toPageId,
             element = command.element
+        )
+        is EditorCommand.AddOverlays -> overlayEditing.addAll(
+            document = document,
+            cursor = cursor,
+            selection = selection,
+            target = command.target,
+            newOverlays = command.elements
+        )
+        is EditorCommand.RemoveOverlays -> overlayEditing.removeAll(
+            document = document,
+            cursor = cursor,
+            selection = selection,
+            targetPageId = command.pageId,
+            targetElementIds = command.elementIds
+        )
+        is EditorCommand.ReplaceOverlays -> overlayEditing.replaceAll(
+            document = document,
+            cursor = cursor,
+            selection = selection,
+            targetPageId = command.pageId,
+            newElements = command.elements
+        )
+        is EditorCommand.RelocateOverlays -> overlayEditing.relocateAll(
+            document = document,
+            cursor = cursor,
+            selection = selection,
+            fromPageId = command.fromPageId,
+            toPageId = command.toPageId,
+            elements = command.elements
         )
         is EditorCommand.ReorderOverlay -> overlayEditing.reorder(
             document = document,

@@ -83,6 +83,9 @@ import com.starpiece.docunote.presentation.rendering.ViewportCalculator
 import com.starpiece.docunote.presentation.rendering.clampTo
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.atan2
+import com.starpiece.docunote.application.viewmodel.element.LassoSelectionController
+import com.starpiece.docunote.application.viewmodel.element.LassoKind
+import com.starpiece.docunote.application.viewmodel.element.LassoPathState
 
 private const val TAG = "EditorInputLayer"
 
@@ -113,15 +116,17 @@ private const val TAG = "EditorInputLayer"
  *   대기([GestureState.SingleTouch])에서 손 뗌 · 타임아웃으로 잇는다(판정 규칙은 [FingerPenTouch]). 지우개 끝 설정 · 판정
  *   추적기는 포인터 종류로 고르는 **실행 인자**이지 경로 판정이 아니다.
  * - [GestureState.ShapeDrawing] → [runShapePath].
+ * - [GestureState.Lassoing] (올가미 모드의 스타일러스, 또는 현재 선택 밖에 내려온 손가락) → [runLassoPath] — 손가락이면 판정
+ *   추적기를 붙인다(tap · 점 = 선택 해제, 정지 long-press = 붙여넣기 메뉴 요청).
  * - [GestureState.SingleTouch] · [GestureState.ImagePlacing] → 엔진 펌프(아래).
  * - [GestureState.Idle] (Mouse / Unknown) → 처리하지 않는다(소비하지 않음) — 포인터가 남아 있으면 잔여 대기.
  *
  * 첫 프레임에 이미 두 손가락(세는 Touch 포인터 2개 이상 — `PointerTally.kt` `countedTouchCount`)이면 진입 라우팅보다 먼저
- * 엔진 펌프로 간다. 두 그리기 path 는 진행 중 두 번째 손가락이 닿으면 — 손가락으로 그리는 중이면 시작 창([DrawingYieldWindow])
+ * 엔진 펌프로 간다. 그리기 path 는 진행 중 두 번째 손가락이 닿으면 — 손가락으로 그리는 중이면 시작 창([DrawingYieldWindow])
  * 안일 때만, 스타일러스 · 지우개 입력으로 그리는 중이면 손가락을 세지 않아 양보하지 않는다 — 그리기를 스스로 취소하지 않고 그
  * 프레임([DrawPathEnd.YieldToViewport])을 돌려준다 — 본문이 진입 판정이 낸 그리기 상태와 그 프레임으로 엔진 펌프를 열어, 엔진의
  * 2-finger 승격이 그리기 취소와 viewport 변형을 함께 낸다. 그리기 진행(이동 · 손 뗌 · 확정)은 그리기 path 가 소유하고 엔진은
- * 그리기 상태에서 승격 · 취소만 받는다. 두 path 가 시작 게이트 미통과 · hit miss 로 일찍 끝났거나 Mouse / Unknown 포인터를
+ * 그리기 상태에서 승격 · 취소만 받는다. 그리기 path 가 시작 게이트 미통과 · hit miss 로 일찍 끝났거나 Mouse / Unknown 포인터를
  * 무시했는데 이 gesture 의 포인터가 남아 있으면, 본문이 잔여 대기([GestureState.Lingering])로 엔진 펌프를 열어 두 번째 손가락을
  * viewport 조작으로 받는다(한 손가락 잔여 이동은 흡수 — 스타일러스 · 지우개 입력이 눌린 동안 닿은 손가락은 세지 않는다).
  *
@@ -265,7 +270,8 @@ private const val TAG = "EditorInputLayer"
  * @param onTapOutsidePage 페이지 사각형 밖(문서 주축 범위 밖, 또는 주축으로는 페이지 안이나 교차축 회색) tap
  *   시 호출되는 callback(호출자가 IME 세션 비활성화 수행) — [onTapDispatched] 와 상호배타(같은 tap
  *   에서 둘 다 호출되지 않는다). 그리기·지우기 도구의 첫 down 이 페이지 사각형 밖이면(시작 게이트)
- *   그 down 도 아무 것도 시작하지 않고 이 callback 으로 통지된다 — 여백 tap 과 같은 처분. default `{}`.
+ *   그 down 도 아무 것도 시작하지 않고 이 callback 으로 통지된다 — 여백 tap 과 같은 처분. 올가미의 손가락은
+ *   이 통지를 시작 창 동안 미루고, 창 안에 두 번째 손가락이 닿으면 부르지 않는다(확대 · 이동). default `{}`.
  * @param imeSessionActiveProvider 현재 IME 세션 활성 축의 fresh read lambda. `TextTap` /
  *   `Deselect` 의 [EditorCommand.MoveCursor] dispatch 가 이 값의 부정을 `resumesEditing` 에
  *   싣는다 — 세션이 없는 상태(false)의 tap 은 이동이 아니라 배치이므로 `resumesEditing` 이
@@ -338,6 +344,9 @@ fun EditorInputLayer(
     onSelectionDragActiveChanged: (Boolean) -> Unit = {},
     shapeViewModel: ShapeViewModel? = null,
     elementControllers: ElementControllerSet? = null,
+    lassoController: LassoSelectionController? = null,
+    lassoKindsProvider: () -> Set<LassoKind> = { LassoKind.entries.toSet() },
+    onLassoLongPress: (PageId, PointEMU) -> Unit = { _, _ -> },
     placementActiveProvider: () -> Boolean = { false },
     onPlacementGhost: (PageId, PointEMU) -> Unit = { _, _ -> },
     onPlacementGhostClear: () -> Unit = {},
@@ -358,7 +367,7 @@ fun EditorInputLayer(
             // key 에 추가하면 gesture 진행 중 awaitEachGesture coroutine 이 self-cancel 된다.
             // 페이지 배열 축은 key 다 — 축이 바뀌면 산출점 인스턴스(inputCoordinateResolver · viewportCalculator)가
             //   바뀌므로 입력 세션을 새 인스턴스로 재시작한다(진행 중 제스처는 inputMode 변경과 같은 처분).
-            .pointerInput(fingerAsPenEnabled, inputMode, penConfig, elementControllers, inputCoordinateResolver.axis) {
+            .pointerInput(fingerAsPenEnabled, inputMode, penConfig, elementControllers, lassoController, inputCoordinateResolver.axis) {
                 // touchSlop SSoT — PointerInputScope 가 노출하는 ViewConfiguration.
                 val touchSlop = viewConfiguration.touchSlop
                 val longPressTimeoutMillis = viewConfiguration.longPressTimeoutMillis
@@ -384,7 +393,8 @@ fun EditorInputLayer(
                         handwritingViewModel.cancelLiveStroke()
                         handwritingViewModel.clearEraserCursor()
                     },
-                    onShapeCancel = { shapeViewModel?.cancelDrawing() }
+                    onShapeCancel = { shapeViewModel?.cancelDrawing() },
+                    onLassoCancel = { lassoController?.updateLassoPath(null) }
                 )
 
                 awaitEachGesture {
@@ -467,7 +477,8 @@ fun EditorInputLayer(
                             phase = phase,
                             trackedId = firstDown.id,
                             firstEvent = firstEvent,
-                            drawingCancel = drawingCancel
+                            drawingCancel = drawingCancel,
+                            lassoController = lassoController
                         )
 
                         // 잔여 펌프 — 조기 종결 뒤 이 gesture 의 포인터가 남아 있으면(눌린 Touch 포인터, 또는 Touch 가 아닌 추적
@@ -540,7 +551,8 @@ fun EditorInputLayer(
                                 textSession = textSession,
                                 placementSession = placementSession,
                                 drawingCancel = drawingCancel,
-                                trackedId = firstDown.id
+                                trackedId = firstDown.id,
+                                lassoController = lassoController
                             )
                         }
 
@@ -682,9 +694,9 @@ fun EditorInputLayer(
                         //   hit 는 배치 모드가 아닌 손가락 down 에서만 해상한다 — 엔진 진입 판정이 hit 를 읽는 곳은 손가락 펜 손가락의
                         //   직행 판정과 의도 미확정 대기의 손가락 규칙뿐이다. 스타일러스 · 지우개 입력 · 마우스와 배치 모드의 누르기는
                         //   element · 텍스트 hit 과 무관하다.
-                        val hitTarget = if (placementActive || pointerKind != PointerKind.Touch) {
-                            HitTarget.Empty
-                        } else {
+                        //   올가미 모드의 손가락은 현재 선택(묶음 경계 · 선택된 element)만 본다 — 그 밖은 올가미라 텍스트 · 첫 선택 hit 가
+                        //   필요 없다([resolveLassoModeHit]).
+                        val generalHit = {
                             resolveHit(
                                 documentProvider = documentProvider,
                                 downPosition = downPos,
@@ -699,7 +711,29 @@ fun EditorInputLayer(
                                 anchorsProvider = selectionHandleAnchorsProvider,
                                 selectionHandleSizePx = selectionHandleSizePx,
                                 selectionHandleHitRadiusPx = selectionHandleHitRadiusPx
+                            )
+                        }
+                        val hitTarget = if (placementActive || pointerKind != PointerKind.Touch) {
+                            HitTarget.Empty
+                        } else if (inputMode is InputMode.Lasso) {
+                            resolveLassoModeHit(
+                                lassoController = lassoController,
+                                documentProvider = documentProvider,
+                                downPosition = downPos,
+                                inputCoordinateResolver = inputCoordinateResolver,
+                                transformStateProvider = transformStateProvider,
+                                transformOriginScreenXProvider = transformOriginScreenXProvider,
+                                transformOriginScreenYProvider = transformOriginScreenYProvider,
+                                dpi = dpi,
+                                bundleHitRadiusPx = elementHandleHitRadiusPx,
+                                generalHit = generalHit
                             ).also {
+                                if (BuildConfig.DEBUG) {
+                                    AndroidLogger.debug(TAG, "downHit lasso target=$it")
+                                }
+                            }
+                        } else {
+                            generalHit().also {
                                 if (BuildConfig.DEBUG) {
                                     AndroidLogger.debug(TAG, "downHit target=$it")
                                 }
@@ -758,6 +792,34 @@ fun EditorInputLayer(
                                     dpi = dpi,
                                     touchSlop = touchSlop,
                                     onTapOutsidePage = onTapOutsidePage
+                                )
+                                continueAfterDrawing(end, seed = routed)
+                            }
+
+                            GestureState.Lassoing -> {
+                                // 올가미 — 스타일러스, 또는 현재 선택 밖에 내려온 손가락. 손가락은 판정 추적기를 붙인다(tap · 점 = 선택
+                                //   해제, 정지 long-press = 붙여넣기 메뉴 요청, 이동 = 올가미).
+                                onSelectionChanging()
+                                editorViewModel.collapseSelectionIfActive()
+                                firstDown.consume()
+                                val end = runLassoPath(
+                                    firstDown = firstDown,
+                                    documentProvider = documentProvider,
+                                    lassoController = checkNotNull(lassoController) { "올가미 controller 없이 올가미로 진입" },
+                                    lassoKindsProvider = lassoKindsProvider,
+                                    inputCoordinateResolver = inputCoordinateResolver,
+                                    transformStateProvider = transformStateProvider,
+                                    transformOriginScreenXProvider = transformOriginScreenXProvider,
+                                    transformOriginScreenYProvider = transformOriginScreenYProvider,
+                                    dpi = dpi,
+                                    touchSlop = touchSlop,
+                                    onTapOutsidePage = onTapOutsidePage,
+                                    fingerPenJudge = if (pointerKind == PointerKind.Touch) {
+                                        FingerPenJudge(firstDown, touchSlop, longPressTimeoutMillis)
+                                    } else {
+                                        null
+                                    },
+                                    onLongPress = onLassoLongPress
                                 )
                                 continueAfterDrawing(end, seed = routed)
                             }
@@ -821,6 +883,8 @@ fun EditorInputLayer(
                         // 진행 중 element 변형(이동 · 크기 · 회전 · crop 핸들)을 끌기 전으로 되돌린다. 손을 떼어 확정했거나
                         //   이미 취소된 변형은 잡기 기준이 비어 있어 무동작이다.
                         elementSession.activeController?.cancelTransform()
+                        // 진행 중 묶음 이동도 끌기 전으로 되돌린다(문서는 놓을 때만 바뀌므로 미리보기만 거둔다).
+                        elementSession.bundle?.cancelMove()
                     }
                 }
             }
@@ -901,14 +965,15 @@ internal class PlacementGestureSession(
 }
 
 /**
- * 그리기 경로([runStrokePath] · [runEraserPath] · [runShapePath])가 끝난 사유.
+ * 그리기 경로([runStrokePath] · [runEraserPath] · [runShapePath] · [runLassoPath])가 끝난 사유.
  *
  * - [Finished] — 손 뗌 · 시스템 터치 취소 · 시작 게이트 미통과 · hit miss. 그리기 경로가 할 일을 마쳤다.
  * - [YieldToViewport] — 세는 Touch 포인터(`PointerTally.kt` `countedTouchCount`)가 2개 이상인 프레임 — 손가락으로
- *   그리는 중이면 시작 창([DrawingYieldWindow]) 안일 때만. 그리기 경로는 진행 중 그리기를 스스로 취소하지 않고
+ *   그리는 중이면 시작 창([DrawingYieldWindow]) 안일 때만(올가미는 시작 게이트를 통과하지 못한 손가락의 처분 대기 중에도 —
+ *   [awaitOutsideStartOrSettle]). 그리기 경로는 진행 중 그리기를 스스로 취소하지 않고
  *   아직 처리하지 않은 그 프레임([YieldToViewport.event])을 돌려준다. 호출자는 이 down 의 진입 판정이 낸 그리기 상태와
- *   이 프레임으로 엔진 펌프를 연다 — 엔진의 2-finger 승격이 `[StrokeCancel 또는 ShapeDrawCancel, ViewportTransform]` 을
- *   내고 같은 gesture 가 viewport 조작으로 이어진다.
+ *   이 프레임으로 엔진 펌프를 연다 — 엔진의 2-finger 승격이 `[StrokeCancel · ShapeDrawCancel · LassoCancel 가운데 하나,
+ *   ViewportTransform]` 을 내고 같은 gesture 가 viewport 조작으로 이어진다.
  * - [Tap] · [LongPress] — 손가락 펜 켬의 손가락 판정([FingerPenTouch])이 tap · long-press 로 났다. 그리기 경로는 그리던
  *   획 · 지우개 커서를 거두고(놓음이 아니다 — [HandwritingViewModel.withdrawLiveStroke] ·
  *   [HandwritingViewModel.withdrawEraserCursor]) 미룬 지우기를 버린 뒤 돌려준다. 호출자는 같은 gesture 를 엔진의 의도 미확정
@@ -934,17 +999,21 @@ internal sealed interface DrawPathEnd {
 }
 
 /**
- * 그리기 경로의 시작 창 latch — 손가락으로 그릴 때([applies]) 프레임마다 [DrawingYieldWindow.isOpen] 을 누적 논리곱으로 붙들어,
- * 한 번 닫히면 그 gesture 에서 다시 열리지 않게 한다. 추적 포인터가 Touch 가 아니면(스타일러스 · 지우개 입력 · 마우스 · Unknown)
- * 열린 채다(스타일러스 · 지우개 입력은 두 손가락 판정이 손가락을 세지 않고, 도형 경로의 마우스 · Unknown 은 두 손가락에서 시점과
- * 무관하게 양보한다). 손가락 지우개의 지우기 지연은 이 창이 아니라 손가락 판정([FingerPenJudge])이 끝낸다([runEraserPath]).
+ * 그리기 경로의 시작 창 latch — 손가락으로 그릴 때([applies]) 프레임마다 [DrawingYieldWindow.isOpen](올가미는
+ * [DrawingYieldWindow.isOpenForLasso])을 누적 논리곱으로 붙들어, 한 번 닫히면 그 gesture 에서 다시 열리지 않게 한다. 추적 포인터가
+ * Touch 가 아니면(스타일러스 · 지우개 입력 · 마우스 · Unknown) 열린 채다(스타일러스 · 지우개 입력은 두 손가락 판정이 손가락을 세지
+ * 않고, 도형 경로의 마우스 · Unknown 은 두 손가락에서 시점과 무관하게 양보한다). 손가락 지우개의 지우기 지연은 이 창이 아니라 손가락
+ * 판정([FingerPenJudge])이 끝낸다([runEraserPath]).
  *
  * @param firstDown 그리기를 시작한 첫 down — 경과 시간 · 이동의 기준이고, 그 포인터 종류가 [applies] 를 정한다
  * @param touchSlop touch slop(화면 px)
+ * @param slopCloses slop 을 넘은 이동도 창을 닫는지 — 잉크를 남기는 경로는 `true`, 올가미는 `false`(시간만 — 잉크가 없어 그리던
+ *   올가미를 거둬도 잃는 것이 없다)
  */
 private class DrawingStartWindow(
     private val firstDown: PointerInputChange,
-    private val touchSlop: Float
+    private val touchSlop: Float,
+    private val slopCloses: Boolean = true
 ) {
     /** 창을 적용하는지 — 추적 포인터(첫 down)가 손가락(Touch)일 때. 창 적용 판정은 이 술어 하나다. */
     val applies: Boolean = firstDown.type == PointerType.Touch
@@ -961,7 +1030,11 @@ private class DrawingStartWindow(
         elapsedMillis = tracked.uptimeMillis - firstDown.uptimeMillis
         movedPx = pos.distanceTo(downPos)
         if (applies) {
-            open = open && DrawingYieldWindow.isOpen(elapsedMillis, downPos, pos, touchSlop)
+            open = open && if (slopCloses) {
+                DrawingYieldWindow.isOpen(elapsedMillis, downPos, pos, touchSlop)
+            } else {
+                DrawingYieldWindow.isOpenForLasso(elapsedMillis)
+            }
         }
         return open
     }
@@ -1031,17 +1104,20 @@ private class FingerPenJudge(
 }
 
 /**
- * 엔진이 낸 그리기 취소 액션의 실행처 — `StrokeCancel` 은 [onStrokeCancel], `ShapeDrawCancel` 은 [onShapeCancel].
+ * 엔진이 낸 그리기 취소 액션의 실행처 — `StrokeCancel` 은 [onStrokeCancel], `ShapeDrawCancel` 은 [onShapeCancel], `LassoCancel` 은
+ * [onLassoCancel].
  *
  * 그리기 경로 핸드오프에서만 산출된다. 입력 계층이 입력 코루틴 수명에 하나 만들어 모든 펌프와 액션 실행에 넘긴다 —
  * 기본값이 없어 배선을 빠뜨린 호출부는 컴파일되지 않는다.
  *
  * @property onStrokeCancel 진행 획과 지우개 커서를 거둔다.
  * @property onShapeCancel 진행 도형을 거둔다.
+ * @property onLassoCancel 진행 올가미 경로를 거둔다(아무것도 고르지 않는다).
  */
 internal class DrawingCancelHooks(
     val onStrokeCancel: () -> Unit,
-    val onShapeCancel: () -> Unit
+    val onShapeCancel: () -> Unit,
+    val onLassoCancel: () -> Unit
 )
 
 /**
@@ -1063,6 +1139,8 @@ internal class DrawingCancelHooks(
  * @property pointerBandPageId 직전 프레임 포인터가 놓였던 band(주축 누적으로 고른 page) — 이동
  *   중 페이지 전환을 "포인터 band 가 바뀌는 순간" 으로 판정하는 기준. grab 시점의 grab 지점 band 로
  *   seed 한다([reattributeOwnerToPointerBand]).
+ * @property bundle 올가미 묶음을 끄는 중이면 그 controller(묶음 grab 이 seed) — 진행 · 놓기 · 취소 액션이 단일 element 대신 묶음으로
+ *   간다. 단일 element 조작이면 null.
  */
 internal class ElementManipulationSession {
     var activeController: ElementTransformController<*>? = null
@@ -1071,6 +1149,7 @@ internal class ElementManipulationSession {
     var previousHit: PointEMU? = null
     var rotationCenter: PointEMU? = null
     var pointerBandPageId: PageId? = null
+    var bundle: LassoSelectionController? = null
 }
 
 /**
@@ -1818,7 +1897,8 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
     phase: PumpPhase = PumpPhase.SecondUnbounded,
     trackedId: PointerId,
     firstEvent: PointerEvent? = null,
-    drawingCancel: DrawingCancelHooks
+    drawingCancel: DrawingCancelHooks,
+    lassoController: LassoSelectionController? = null
 ): GestureState {
     var state = initial
     // 이미 받은 프레임 — 그리기 경로 핸드오프 · 첫 프레임 동시 두 손가락이 넘긴다. 첫 반복이 기다리지 않고 분류한다.
@@ -1918,6 +1998,7 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
             placementSession = placementSession,
             drawingCancel = drawingCancel,
             trackedId = trackedId,
+            lassoController = lassoController,
             event = event
         )
         state = transition.newState
@@ -2073,46 +2154,19 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
     onTapOutsidePage: () -> Unit,
     fingerPenJudge: FingerPenJudge?
 ): DrawPathEnd {
-    // first hit — screen-pixel → page-local EMU 변환.
-    //   outer pointerInput Layer(이 EditorInputLayer — outer Box 직접 자식) 좌표 = screen space (zoomed)
-    //   → InputCoordinateResolver.screenPixelToPageLocalEMU
-    //   의 본문 첫 줄 `transformStateProvider()` invoke 가 fresh TransformState 산출 +
-    //   `transformOriginScreenXProvider()` / `transformOriginScreenYProvider()` invoke 가 fresh
-    //   screen-px pivot (Px/Py) 산출 → screenToContent inverse 정확 적용 (closure stale capture 차단).
-    val firstHit: PageLocalHit = inputCoordinateResolver.screenPixelToPageLocalEMU(
-        document = documentProvider(),
-        screenX = firstDown.position.x,
-        screenY = firstDown.position.y,
-        dpi = dpi,
+    // first hit + 시작 게이트 — 그리기 시작점의 공통 해상([resolveDrawingStart]). 페이지 사각형 밖 down 은 그리기 · 지우기를
+    //   시작하지 않는다(ERASER 분기 진입 앞이므로 지우개도 함께 덮인다 — 여백 tap ① 과 같은 처분).
+    val firstHit: PageLocalHit = resolveDrawingStart(
+        firstDown = firstDown,
+        documentProvider = documentProvider,
+        inputCoordinateResolver = inputCoordinateResolver,
         transformStateProvider = transformStateProvider,
         transformOriginScreenXProvider = transformOriginScreenXProvider,
-        transformOriginScreenYProvider = transformOriginScreenYProvider
-    ) ?: run {
-        // 어느 page 에도 hit 안 함 (cumulative content 영역 밖) — gesture 종료.
-        if (BuildConfig.DEBUG) {
-            AndroidLogger.debug(
-                TAG,
-                "runStrokePath: firstHit miss at content " +
-                    "(${firstDown.position.x}, ${firstDown.position.y}) — gesture 종료"
-            )
-        }
-        return DrawPathEnd.Finished
-    }
-
-    // 시작 게이트 — first hit 이 성립해도 그 지점이 페이지 사각형 밖(교차축 회색)이면 그리기·
-    //   지우기를 시작하지 않는다. ERASER 분기 진입 앞이므로 지우개도 함께 덮인다(여백 tap
-    //   ① 과 같은 처분으로 정렬, onTapOutsidePage 로 IME 세션 종료 통지).
-    if (isTapOutsidePageRect(documentProvider, inputCoordinateResolver, firstHit.pageId, firstDown.position.x, firstDown.position.y, dpi, transformStateProvider, transformOriginScreenXProvider, transformOriginScreenYProvider)) {
-        if (BuildConfig.DEBUG) {
-            AndroidLogger.debug(
-                TAG,
-                "runStrokePath: start gated (outside page rect) at content " +
-                    "(${firstDown.position.x}, ${firstDown.position.y}) penType=${penConfig.penType} — 여백 tap ① 처분"
-            )
-        }
-        onTapOutsidePage()
-        return DrawPathEnd.Finished
-    }
+        transformOriginScreenYProvider = transformOriginScreenYProvider,
+        dpi = dpi,
+        onTapOutsidePage = onTapOutsidePage,
+        logLabel = "runStrokePath penType=${penConfig.penType}"
+    ) ?: return DrawPathEnd.Finished
 
     // ============================================================================
     // PenType.ERASER 분기 — 라인 지우개
@@ -2307,6 +2361,279 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
         if (!settled) {
             handwritingViewModel.cancelLiveStroke()
         }
+    }
+}
+
+/**
+ * 그리기 시작점 해상 — 첫 down 을 page-local EMU 로 옮기고(어느 페이지에도 닿지 않으면 null), 그 점이 페이지 사각형 밖(교차축
+ * 회색)이면 [onTapOutsidePage] 를 부르고 null 이다(여백 tap ① 과 같은 처분). 손글씨 · 지우개 · 올가미 경로가 함께 쓰는 시작
+ * 게이트다 — 그 지점의 페이지가 그 그리기의 소유 페이지가 된다. 올가미 경로는 [onTapOutsidePage] 로 회색 여부만 기록하고 처분은
+ * 두 번째 손가락이 올 수 있는 동안 미룬다([awaitOutsideStartOrSettle]).
+ *
+ * 변환은 [InputCoordinateResolver.screenPixelToPageLocalEMU] 가 호출 시점의 변환 상태 · pivot 을 fresh read 해 한다(closure 의
+ * stale capture 없음).
+ *
+ * @param logLabel DEBUG 로그의 경로 이름.
+ * @return 시작점(소유 페이지 + page-local EMU), 시작하지 않으면 null.
+ */
+private fun resolveDrawingStart(
+    firstDown: PointerInputChange,
+    documentProvider: () -> Document,
+    inputCoordinateResolver: InputCoordinateResolver,
+    transformStateProvider: () -> TransformState,
+    transformOriginScreenXProvider: () -> Float,
+    transformOriginScreenYProvider: () -> Float,
+    dpi: Float,
+    onTapOutsidePage: () -> Unit,
+    logLabel: String
+): PageLocalHit? {
+    val firstHit = inputCoordinateResolver.screenPixelToPageLocalEMU(
+        document = documentProvider(),
+        screenX = firstDown.position.x,
+        screenY = firstDown.position.y,
+        dpi = dpi,
+        transformStateProvider = transformStateProvider,
+        transformOriginScreenXProvider = transformOriginScreenXProvider,
+        transformOriginScreenYProvider = transformOriginScreenYProvider
+    )
+    if (firstHit == null) {
+        // 어느 page 에도 hit 안 함 (cumulative content 영역 밖) — gesture 종료.
+        if (BuildConfig.DEBUG) {
+            AndroidLogger.debug(
+                TAG,
+                "$logLabel: firstHit miss at content (${firstDown.position.x}, ${firstDown.position.y}) — gesture 종료"
+            )
+        }
+        return null
+    }
+    if (isTapOutsidePageRect(documentProvider, inputCoordinateResolver, firstHit.pageId, firstDown.position.x, firstDown.position.y, dpi, transformStateProvider, transformOriginScreenXProvider, transformOriginScreenYProvider)) {
+        if (BuildConfig.DEBUG) {
+            AndroidLogger.debug(
+                TAG,
+                "$logLabel: start gated (outside page rect) at content " +
+                    "(${firstDown.position.x}, ${firstDown.position.y}) — 여백 tap ① 처분"
+            )
+        }
+        onTapOutsidePage()
+        return null
+    }
+    return firstHit
+}
+
+/**
+ * 올가미 경로 — 첫 down 의 페이지를 소유 페이지로 삼아 경로 점을 그 페이지 기준 page-local EMU 로 매 프레임 무clamp 누적하고(페이지
+ * 밖으로 이어 그릴 수 있다 — 손글씨 경로와 같은 사상), 진행 중 경로를 [LassoSelectionController.updateLassoPath] 로 미리보기에
+ * 낸다. 손을 떼면 [LassoSelectionController.selectByLasso] 로 고른다.
+ *
+ * - 시작: [resolveDrawingStart] — 페이지 밖(회색) · 문서 밖에서 시작하면 선택을 모두 풀고(아무것도 고르지 않은 올가미) 회색이면 IME 도
+ *   끈다. 손가락이면 그 처분을 시작 창 동안 미룬다([awaitOutsideStartOrSettle]) — 창 안에 두 번째 손가락이 오면 처분 없이 viewport 로.
+ * - 작은 올가미: 손 뗄 때 화면 px 경로 길이가 touch slop 이하이면 고르지 않고 선택을 모두 푼다(탭과 같다).
+ * - 손가락([fingerPenJudge] 있음): 판정이 tap · 점이면 작은 올가미와 같고, 정지 long-press 면 경로를 거두고 [onLongPress](소유 페이지 ·
+ *   첫 점)를 부른 뒤 손 뗄 때까지 이 gesture 의 나머지 이벤트를 흡수한다. 스타일러스는 판정이 없다(길게 눌러도 메뉴 없음).
+ * - 두 번째 손가락: 시작 창 안이면 [DrawPathEnd.YieldToViewport] — 엔진의 2-finger 승격이 낸 `LassoCancel` 이 경로를 거둔다.
+ *   올가미의 시작 창은 시간만 본다([DrawingYieldWindow.isOpenForLasso]) — 첫 손가락이 slop 을 넘어 그리기 시작했어도 창 안이면 넘긴다.
+ * - 시스템 터치 취소 · 입력 코루틴 취소: 경로를 거두고 고르지 않는다.
+ *
+ * @param lassoKindsProvider 손 뗄 때 읽는 종류 필터.
+ * @param onLongPress 손가락 정지 long-press — 소유 페이지와 첫 점(page-local EMU).
+ * @return [DrawPathEnd.YieldToViewport] 또는 [DrawPathEnd.Finished].
+ */
+private suspend fun AwaitPointerEventScope.runLassoPath(
+    firstDown: PointerInputChange,
+    documentProvider: () -> Document,
+    lassoController: LassoSelectionController,
+    lassoKindsProvider: () -> Set<LassoKind>,
+    inputCoordinateResolver: InputCoordinateResolver,
+    transformStateProvider: () -> TransformState,
+    transformOriginScreenXProvider: () -> Float,
+    transformOriginScreenYProvider: () -> Float,
+    dpi: Float,
+    touchSlop: Float,
+    onTapOutsidePage: () -> Unit,
+    fingerPenJudge: FingerPenJudge?,
+    onLongPress: (PageId, PointEMU) -> Unit
+): DrawPathEnd {
+    var outsidePage = false
+    val firstHit = resolveDrawingStart(
+        firstDown = firstDown,
+        documentProvider = documentProvider,
+        inputCoordinateResolver = inputCoordinateResolver,
+        transformStateProvider = transformStateProvider,
+        transformOriginScreenXProvider = transformOriginScreenXProvider,
+        transformOriginScreenYProvider = transformOriginScreenYProvider,
+        dpi = dpi,
+        // 게이트는 처분하지 않고 회색 여부만 기록한다 — 처분은 두 번째 손가락이 올 수 있는 동안 미룬다.
+        onTapOutsidePage = { outsidePage = true },
+        logLabel = "runLassoPath"
+    ) ?: return awaitOutsideStartOrSettle(firstDown, touchSlop) {
+        if (outsidePage) onTapOutsidePage()
+        lassoController.selectNothing()
+    }
+    val owner = firstHit.pageId
+    val points = ArrayList<PointEMU>().apply { add(firstHit.point) }
+    var screenLength = 0f
+    var lastScreen = firstDown.position
+    lassoController.updateLassoPath(LassoPathState(owner, points.toList()))
+
+    var settled = false
+    val startWindow = DrawingStartWindow(firstDown, touchSlop, slopCloses = false)
+
+    fun withdraw() {
+        lassoController.updateLassoPath(null)
+    }
+
+    try {
+        while (true) {
+            // 손가락 판정 대기 중이면 다음 프레임을 long-press deadline 까지만 기다린다 — 오지 않으면 정지 hold 의 long-press.
+            val event = if (fingerPenJudge != null && fingerPenJudge.pending) {
+                withTimeoutOrNull(fingerPenJudge.remainingMillis()) { awaitPointerEvent(PointerEventPass.Main) }
+            } else {
+                awaitPointerEvent(PointerEventPass.Main)
+            }
+            if (event == null) {
+                fingerPenJudge?.onDeadline()
+                withdraw()
+                settled = true
+                if (BuildConfig.DEBUG) {
+                    AndroidLogger.debug(TAG, "runLassoPath long-press: owner=${owner.raw} point=${firstHit.point}")
+                }
+                onLongPress(owner, firstHit.point)
+                absorbUntilUp(firstDown)
+                return DrawPathEnd.Finished
+            }
+            val windowOpen = startWindow.observe(event.trackedChange(firstDown.id))
+            val pressedCount = event.countedTouchCount(firstDown.id)
+            if (pressedCount >= 2 && !windowOpen) {
+                startWindow.noteIgnored("runLassoPath")
+            }
+            if (pressedCount >= 2 && windowOpen) {
+                settled = true
+                return DrawPathEnd.YieldToViewport(event)
+            }
+            if (event.isSystemPointerCancel()) {
+                withdraw()
+                settled = true
+                return DrawPathEnd.Finished
+            }
+
+            val change = event.trackedChange(firstDown.id)
+            val verdict = fingerPenJudge?.let { if (it.pending) it.observe(change) else it.verdict }
+            if (verdict == FingerPenTouch.Verdict.LONG_PRESS) {
+                withdraw()
+                settled = true
+                onLongPress(owner, firstHit.point)
+                absorbUntilUp(firstDown)
+                return DrawPathEnd.Finished
+            }
+
+            if (change.changedToUp()) {
+                withdraw()
+                val small = verdict == FingerPenTouch.Verdict.TAP || verdict == FingerPenTouch.Verdict.DOT ||
+                    screenLength <= touchSlop
+                if (small) {
+                    lassoController.selectNothing()
+                } else {
+                    val outcome = lassoController.selectByLasso(owner, points, lassoKindsProvider())
+                    if (BuildConfig.DEBUG) {
+                        AndroidLogger.debug(
+                            TAG,
+                            "runLassoPath select: owner=${owner.raw} points=${points.size} lengthPx=$screenLength outcome=$outcome"
+                        )
+                    }
+                }
+                change.consume()
+                settled = true
+                return DrawPathEnd.Finished
+            }
+
+            val ownerLocal = inputCoordinateResolver.screenPixelToOwnerPageLocalEMU(
+                document = documentProvider(),
+                screenX = change.position.x,
+                screenY = change.position.y,
+                ownerPageId = owner,
+                dpi = dpi,
+                transformStateProvider = transformStateProvider,
+                transformOriginScreenXProvider = transformOriginScreenXProvider,
+                transformOriginScreenYProvider = transformOriginScreenYProvider
+            )
+            if (ownerLocal != null) {
+                points += ownerLocal
+                lassoController.updateLassoPath(LassoPathState(owner, points.toList()))
+            }
+            screenLength += (change.position - lastScreen).getDistance()
+            lastScreen = change.position
+            change.consume()
+        }
+    } finally {
+        if (!settled) withdraw()
+    }
+}
+
+/**
+ * 올가미의 시작 게이트를 통과하지 못한 down(페이지 밖 회색 · 문서 밖)의 처분 [settle] — 손가락이면 올가미 시작 창
+ * ([DrawingYieldWindow.isOpenForLasso]) 동안 미룬다. 첫 down 프레임에는 포인터가 하나라 두 손가락 확대 · 이동인지 아직 알 수 없다 —
+ * 곧바로 처분하면 회색에서 시작한 두 손가락 조작이 선택을 잃는다.
+ *
+ * - 창 안에 세는 Touch 가 둘 이상: [DrawPathEnd.YieldToViewport] — 처분하지 않는다(엔진 승격이 viewport 조작으로 잇는다).
+ * - 추적 포인터 손 뗌(tap): [settle] 뒤 [DrawPathEnd.Finished].
+ * - 창이 닫힘(시간 — 입력 프레임으로 잰다): [settle] 뒤 [DrawPathEnd.Finished]. 이 프레임은 소비하지 않는다 — 남은 포인터는 다음
+ *   프레임부터 잔여 대기가 받는다.
+ * - 시스템 터치 취소: 처분 없이 [DrawPathEnd.Finished](취소는 처분하지 않는다).
+ * - 스타일러스 · 그 밖 포인터: 두 손가락 판정이 없으므로 곧바로 [settle].
+ *
+ * 회색 · 문서 밖에서는 올가미 점을 쌓지 않는다.
+ */
+private suspend fun AwaitPointerEventScope.awaitOutsideStartOrSettle(
+    firstDown: PointerInputChange,
+    touchSlop: Float,
+    settle: () -> Unit
+): DrawPathEnd {
+    val window = DrawingStartWindow(firstDown, touchSlop, slopCloses = false)
+    if (!window.applies) {
+        logOutsideStart("settle(reason=nonTouch)")
+        settle()
+        return DrawPathEnd.Finished
+    }
+    while (true) {
+        val event = awaitPointerEvent(PointerEventPass.Main)
+        val open = window.observe(event.trackedChange(firstDown.id))
+        if (event.countedTouchCount(firstDown.id) >= 2 && open) {
+            logOutsideStart("yield")
+            return DrawPathEnd.YieldToViewport(event)
+        }
+        if (event.isSystemPointerCancel()) {
+            logOutsideStart("cancel")
+            return DrawPathEnd.Finished
+        }
+        val change = event.trackedChange(firstDown.id)
+        if (change.changedToUp()) {
+            logOutsideStart("settle(reason=up)")
+            settle()
+            change.consume()
+            return DrawPathEnd.Finished
+        }
+        if (!open) {
+            logOutsideStart("settle(reason=window)")
+            settle()
+            return DrawPathEnd.Finished
+        }
+        change.consume()
+    }
+}
+
+private fun logOutsideStart(outcome: String) {
+    if (BuildConfig.DEBUG) {
+        AndroidLogger.debug(TAG, "runLassoPath outside start: $outcome")
+    }
+}
+
+/** 추적 포인터를 뗄 때까지 이 gesture 의 이벤트를 흡수한다(소비) — 올가미의 long-press 뒤 남은 끌기가 아무것도 하지 않게. */
+private suspend fun AwaitPointerEventScope.absorbUntilUp(firstDown: PointerInputChange) {
+    while (true) {
+        val event = awaitPointerEvent(PointerEventPass.Main)
+        val change = event.trackedChange(firstDown.id)
+        event.changes.forEach { it.consume() }
+        if (change.changedToUp() || event.isSystemPointerCancel() || event.changes.none { it.pressed }) return
     }
 }
 
@@ -3355,6 +3682,7 @@ private fun executeActions(
     placementSession: PlacementGestureSession,
     drawingCancel: DrawingCancelHooks,
     trackedId: PointerId,
+    lassoController: LassoSelectionController? = null,
     event: PointerEvent? = null
 ) {
     for (action in actions) {
@@ -3376,7 +3704,36 @@ private fun executeActions(
                 }
             }
 
+            is GestureAction.BundleGrab -> {
+                if (lassoController != null) {
+                    onSelectionChanging()
+                    executeBundleGrab(action.hit, lassoController, session, documentProvider, inputCoordinateResolver, dpi)
+                    change.consume()
+                }
+            }
+
+            GestureAction.BundleContextMenu -> {
+                // 묶음 위 손가락의 손 뗌 · long-press — 메뉴를 (다시) 띄운다. consume 0 — Timeout 경로의 change 는 이미 받은 down 이다.
+                lassoController?.requestMenu()
+            }
+
             is GestureAction.ElementDragTo -> {
+                val bundle = session.bundle
+                if (bundle != null) {
+                    executeBundleDrag(
+                        bundle = bundle,
+                        documentProvider = documentProvider,
+                        pos = action.pos,
+                        session = session,
+                        inputCoordinateResolver = inputCoordinateResolver,
+                        transformStateProvider = transformStateProvider,
+                        transformOriginScreenXProvider = transformOriginScreenXProvider,
+                        transformOriginScreenYProvider = transformOriginScreenYProvider,
+                        dpi = dpi
+                    )
+                    change.consume()
+                    continue
+                }
                 executeElementDrag(
                     documentProvider = documentProvider,
                     pos = action.pos,
@@ -3392,14 +3749,26 @@ private fun executeActions(
             }
 
             is GestureAction.ElementRelease -> {
-                session.activeController?.finishTransform()
+                val bundle = session.bundle
+                if (bundle != null) {
+                    session.bundle = null
+                    bundle.finishMove()
+                } else {
+                    session.activeController?.finishTransform()
+                }
                 change.consume()
             }
 
             is GestureAction.ElementCancel -> {
                 // 2-finger 승격 · 시스템 터치 취소 — 원복. consume 0 — 2-finger 승격이면 같은 프레임 합성
                 //   ViewportTransform 이 consume, 시스템 취소면 떨어짐이 이미 소비된 채 도착한다.
-                session.activeController?.cancelTransform()
+                val bundle = session.bundle
+                if (bundle != null) {
+                    session.bundle = null
+                    bundle.cancelMove()
+                } else {
+                    session.activeController?.cancelTransform()
+                }
             }
 
             is GestureAction.ElementTap -> {
@@ -3589,6 +3958,7 @@ private fun executeActions(
             //   consume 0 — 같은 프레임의 ViewportTransform 이 입력을 consume 한다.
             GestureAction.StrokeCancel -> drawingCancel.onStrokeCancel()
             GestureAction.ShapeDrawCancel -> drawingCancel.onShapeCancel()
+            GestureAction.LassoCancel -> drawingCancel.onLassoCancel()
 
             // ── Image placement (배치 모드 고스트 끌기) ─────────────────────────────────
             is GestureAction.PlacementStart -> {
@@ -4143,6 +4513,107 @@ private fun executeViewportTransform(
 }
 
 /**
+ * 올가미 모드의 손가락 down hit — 현재 선택만 본다(올가미 모드에는 탭 첫 선택 · 텍스트 처분이 없다).
+ *
+ * 1. 묶음 선택이 있고 down 이 묶음 경계(합집합 잉크 경계)를 화면 hit 반경([bundleHitRadiusPx] — element 핸들 hit 반경과 같은 화면
+ *    dp 고정)만큼 넓힌 사각형 안이면 [HitTarget.Bundle](소유 페이지 기준 점). 가로 한 획만 고른 묶음도 손가락으로 잡을 수 있게 넓힌다.
+ * 2. 아니면 [generalHit](편집 모드의 down hit 해상)의 결과 중 선택된 element(핸들 · 본체 — 올가미가 넘긴 단일 선택)만 그대로, 그 밖은
+ *    [HitTarget.Empty].
+ */
+private fun resolveLassoModeHit(
+    lassoController: LassoSelectionController?,
+    documentProvider: () -> Document,
+    downPosition: PointPx,
+    inputCoordinateResolver: InputCoordinateResolver,
+    transformStateProvider: () -> TransformState,
+    transformOriginScreenXProvider: () -> Float,
+    transformOriginScreenYProvider: () -> Float,
+    dpi: Float,
+    bundleHitRadiusPx: Float,
+    generalHit: () -> HitTarget
+): HitTarget {
+    val owner = lassoController?.selection?.value?.ownerPageId
+    if (lassoController != null && owner != null) {
+        val ownerLocal = inputCoordinateResolver.screenPixelToOwnerPageLocalEMU(
+            document = documentProvider(),
+            screenX = downPosition.x,
+            screenY = downPosition.y,
+            ownerPageId = owner,
+            dpi = dpi,
+            transformStateProvider = transformStateProvider,
+            transformOriginScreenXProvider = transformOriginScreenXProvider,
+            transformOriginScreenYProvider = transformOriginScreenYProvider
+        )
+        val marginEmu = screenLengthToPageLocalEmu(bundleHitRadiusPx, transformStateProvider().scale, dpi)
+        if (ownerLocal != null && lassoController.contains(ownerLocal, marginEmu)) {
+            return HitTarget.Bundle(GrabBase(owner, ownerLocal))
+        }
+    }
+    val hit = generalHit()
+    return if (hit is HitTarget.Element && hit.selected) hit else HitTarget.Empty
+}
+
+/**
+ * 묶음 grab — 조작 세션에 묶음을 seed 하고 이동을 시작한다. grab 앵커는 단일 element grab 과 같은 content-global EMU 이고, 페이지
+ * 전환 판정 기준은 grab 지점의 band 다([executeElementGrab] 과 같은 규칙).
+ */
+private fun executeBundleGrab(
+    hit: HitTarget.Bundle,
+    lassoController: LassoSelectionController,
+    session: ElementManipulationSession,
+    documentProvider: () -> Document,
+    inputCoordinateResolver: InputCoordinateResolver,
+    dpi: Float
+) {
+    val grabGlobal = inputCoordinateResolver.pageLocalToContentGlobalEMU(
+        document = documentProvider(),
+        pageId = hit.grabBase.pageId,
+        localPoint = hit.grabBase.point,
+        dpi = dpi
+    )
+    session.bundle = lassoController
+    session.grabHit = grabGlobal
+    session.previousHit = grabGlobal
+    session.pointerBandPageId = pointerBandOf(grabGlobal, documentProvider, inputCoordinateResolver, dpi)
+    lassoController.beginMove()
+}
+
+/**
+ * 묶음 끌기 한 프레임 — grab 앵커 대비 누적 content-global 변위로 [LassoSelectionController.moveBy] 를 부르고, 포인터 band 가 바뀌는
+ * 순간 그 band 가 묶음 소유 페이지와 다르면 원점 차로 [LassoSelectionController.rebaseOwner](단일 element 이동과 같은 판정 —
+ * [pointerBandSwitch]).
+ */
+private fun executeBundleDrag(
+    bundle: LassoSelectionController,
+    documentProvider: () -> Document,
+    pos: PointPx,
+    session: ElementManipulationSession,
+    inputCoordinateResolver: InputCoordinateResolver,
+    transformStateProvider: () -> TransformState,
+    transformOriginScreenXProvider: () -> Float,
+    transformOriginScreenYProvider: () -> Float,
+    dpi: Float
+) {
+    val grabHit = session.grabHit ?: return
+    val curHit = inputCoordinateResolver.screenPixelToContentGlobalEMU(
+        document = documentProvider(),
+        screenX = pos.x,
+        screenY = pos.y,
+        dpi = dpi,
+        transformStateProvider = transformStateProvider,
+        transformOriginScreenXProvider = transformOriginScreenXProvider,
+        transformOriginScreenYProvider = transformOriginScreenYProvider
+    ) ?: return
+    bundle.moveBy(curHit.x - grabHit.x, curHit.y - grabHit.y)
+    session.previousHit = curHit
+
+    val (newBand, delta) = pointerBandSwitch(
+        session, curHit, bundle.movePreview.value?.ownerPageId, documentProvider, inputCoordinateResolver, dpi
+    ) ?: return
+    bundle.rebaseOwner(newBand, delta.x, delta.y)
+}
+
+/**
  * `ElementGrab` 실행 — controller 획득 + (body grab 시) select 선행 +
  * [ElementTransformController.beginTransform] + drag-loop 가드([ElementManipulationSession]) 초기화.
  *
@@ -4433,15 +4904,35 @@ private fun reattributeOwnerToPointerBand(
     inputCoordinateResolver: InputCoordinateResolver,
     dpi: Float
 ) {
-    val newBand = pointerBandOf(pointerGlobal, documentProvider, inputCoordinateResolver, dpi) ?: return
+    val (newBand, delta) = pointerBandSwitch(
+        session, pointerGlobal, controller.ephemeralOwnerPageId.value, documentProvider, inputCoordinateResolver, dpi
+    ) ?: return
+    controller.rebaseOwner(newBand, delta.x, delta.y)
+}
+
+/**
+ * 포인터 band 전환 판정 — 단일 element 이동([reattributeOwnerToPointerBand])과 올가미 묶음 이동([executeBundleDrag])이 함께 쓴다.
+ * [pointerGlobal] 의 band 로 [ElementManipulationSession.pointerBandPageId] 를 갱신하고, band 가 직전 프레임과 달라진 순간 그 band 가
+ * [currentOwner] 와 다르면 새 band 와 Δ원점(`origin(currentOwner) − origin(newBand)` — [InputCoordinateResolver.pageOriginDeltaEmu])을
+ * 돌려준다. 그 밖(band 그대로 · 첫 관측 · owner 와 같은 band · 원점 미해상)은 null.
+ */
+private fun pointerBandSwitch(
+    session: ElementManipulationSession,
+    pointerGlobal: PointEMU,
+    currentOwner: PageId?,
+    documentProvider: () -> Document,
+    inputCoordinateResolver: InputCoordinateResolver,
+    dpi: Float
+): Pair<PageId, PointEMU>? {
+    val newBand = pointerBandOf(pointerGlobal, documentProvider, inputCoordinateResolver, dpi) ?: return null
     val previousBand = session.pointerBandPageId
     session.pointerBandPageId = newBand
-    if (previousBand == null || newBand == previousBand) return
+    if (previousBand == null || newBand == previousBand) return null
 
-    val oldOwner = controller.ephemeralOwnerPageId.value ?: return
-    if (newBand == oldOwner) return
-    val delta = inputCoordinateResolver.pageOriginDeltaEmu(documentProvider(), oldOwner, newBand, dpi) ?: return
-    controller.rebaseOwner(newBand, delta.x, delta.y)
+    val oldOwner = currentOwner ?: return null
+    if (newBand == oldOwner) return null
+    val delta = inputCoordinateResolver.pageOriginDeltaEmu(documentProvider(), oldOwner, newBand, dpi) ?: return null
+    return newBand to delta
 }
 
 /**

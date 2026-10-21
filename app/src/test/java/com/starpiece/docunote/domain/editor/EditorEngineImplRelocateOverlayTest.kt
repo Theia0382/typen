@@ -42,7 +42,8 @@ import org.junit.Test
  * 2. **NoOp — source 미소유** (fromPage 가 element 를 소유한 PermanentPage 아님) — Document 무변동.
  * 3. **NoOp — target not found** — remove 미수행(source 무훼손) + Document 무변동.
  * 4. **EphemeralPage-target** ([ExecutionOutcome.OverlayAdded] / [OverlayAddResult.PromotedAndAdded])
- *    — 격상 트리거 발동 ([AddOverlay] 대칭, R6 analog).
+ *    — 격상 트리거 발동 ([AddOverlay] 대칭, R6 analog). 격상이 실패하면 source 제거까지 버려 Document 무변동
+ *    ([OverlayAddResult.PromotionFailed]).
  *
  * # oracle 원칙
  *
@@ -212,6 +213,33 @@ class EditorEngineImplRelocateOverlayTest {
         // source 에서 element 제거됨 (remove → 격상 add 의 원자 transaction).
         val sourceOverlays = (result.document.findPage(scenario.sourcePageId) as PermanentPage).overlays
         assertTrue("source 에서 element 제거", sourceOverlays.none { it.id == elementId })
+    }
+
+    /**
+     * EphemeralPage-target 격상 실패 — [OverlayAddResult.PromotionFailed] 이고 Document 는 입력 인스턴스 그대로다
+     * (source 에서 빼지도 않는다 — 원자 transaction).
+     */
+    @Test
+    fun `relocate to EphemeralPage target with promotion failure keeps the element on its source`() {
+        val element = EditorEngineFixtures.newShapeOverlay(elementId = ElementId("element-relocate"))
+        val scenario = relocateScenario(sourceOverlays = listOf(element))
+        stubLayoutEngine.shouldFailPromotion = true
+
+        val result = engine.execute(
+            document = scenario.document,
+            cursor = scenario.cursor,
+            selection = scenario.selection,
+            command = EditorCommand.RelocateOverlay(
+                fromPageId = scenario.sourcePageId,
+                toPageId = scenario.ephemeralPageId,
+                element = element
+            )
+        )
+
+        val outcome = result.outcome
+        assertTrue(outcome is ExecutionOutcome.OverlayAdded)
+        assertTrue((outcome as ExecutionOutcome.OverlayAdded).result is OverlayAddResult.PromotionFailed)
+        assertSame("격상 실패 — source 제거까지 버린 입력 Document", scenario.document, result.document)
     }
 
     // =================================================================================

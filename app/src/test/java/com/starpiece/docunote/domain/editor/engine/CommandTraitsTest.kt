@@ -34,7 +34,7 @@ import org.junit.Test
 /**
  * [traits] · [mutatesForUndo] — 편집 명령의 실행 속성 표.
  *
- * 31종 명령 각각의 선택 대체 본 동작 · Undo 기록 대상 · 연속 입력 묶음 대상을 리터럴로 고정한다.
+ * 35종 명령 각각의 선택 대체 본 동작 · Undo 기록 대상 · 연속 입력 묶음 대상을 리터럴로 고정한다.
  * 기대값은 명령마다 정한 정책 값(선택 대체 대상 · 대체 뒤 연쇄 · Undo 기록 · debounce 묶음)을 손으로
  * 적은 리터럴이다 — 이 표가 바뀌면 Undo 단위 · 선택 대체 동작이 바뀐다.
  *
@@ -89,6 +89,20 @@ class CommandTraitsTest {
         Row(EditorCommand.ReplaceOverlay(pageId, element), Plan.NONE, recordsUndo = true, bufferable = false),
         Row(EditorCommand.RelocateOverlay(pageId, PageId.generate(), element), Plan.NONE, recordsUndo = true, bufferable = false),
         Row(
+            EditorCommand.AddOverlays(EditorCommand.AddOverlay.Target.Page(pageId), listOf(element)),
+            Plan.NONE,
+            recordsUndo = true,
+            bufferable = false
+        ),
+        Row(EditorCommand.RemoveOverlays(pageId, setOf(ElementId.generate())), Plan.NONE, recordsUndo = true, bufferable = false),
+        Row(EditorCommand.ReplaceOverlays(pageId, listOf(element)), Plan.NONE, recordsUndo = true, bufferable = false),
+        Row(
+            EditorCommand.RelocateOverlays(pageId, PageId.generate(), listOf(element)),
+            Plan.NONE,
+            recordsUndo = true,
+            bufferable = false
+        ),
+        Row(
             EditorCommand.ReorderOverlay(pageId, ElementId.generate(), OverlayReorder.FORWARD),
             Plan.NONE,
             recordsUndo = true,
@@ -141,9 +155,9 @@ class CommandTraitsTest {
     }
 
     @Test
-    fun `the table covers all 31 command kinds once`() {
-        assertThat(rows).hasSize(31)
-        assertThat(rows.map { it.command::class }.toSet()).hasSize(31)
+    fun `the table covers all 35 command kinds once`() {
+        assertThat(rows).hasSize(35)
+        assertThat(rows.map { it.command::class }.toSet()).hasSize(35)
     }
 
     @Test

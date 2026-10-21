@@ -57,6 +57,14 @@ sealed interface GestureState {
      */
     data object ShapeDrawing : GestureState
 
+    /**
+     * 올가미 그리기 — 올가미 모드의 진입 판정 결과(스타일러스, 또는 현재 선택 밖에 내려온 손가락).
+     *
+     * 경로의 진행(점 누적 · 손가락 판정 · 손 뗌의 고르기)은 어댑터의 올가미 경로가 소유한다. 엔진에서 이 상태는 2-finger
+     * 승격 · 취소만 받고(그리기 시작 창의 양보) 나머지 이벤트는 흡수한다.
+     */
+    data object Lassoing : GestureState
+
     /** element 조작(이동 / 리사이즈 / 회전) 진행 — 잡은 element 와 grab base 는 액션과 어댑터의 조작 세션이 싣는다. */
     data object ElementManipulating : GestureState
 

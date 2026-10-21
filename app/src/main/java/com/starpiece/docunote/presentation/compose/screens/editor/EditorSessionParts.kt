@@ -8,7 +8,19 @@ import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.application.viewmodel.HandwritingViewModel
 import com.starpiece.docunote.application.viewmodel.ImageViewModel
 import com.starpiece.docunote.application.viewmodel.ShapeViewModel
+import androidx.compose.runtime.rememberCoroutineScope
+import com.starpiece.docunote.application.notice.UserNotifier
+import com.starpiece.docunote.application.viewmodel.element.ElementClipMarker
+import com.starpiece.docunote.application.viewmodel.element.ElementClipboard
+import com.starpiece.docunote.application.viewmodel.element.ElementClipboardController
 import com.starpiece.docunote.application.viewmodel.element.ElementControllerSet
+import com.starpiece.docunote.application.viewmodel.element.LassoSelectionController
+import com.starpiece.docunote.domain.document.body.strokePointsOf
+import com.starpiece.docunote.domain.document.findPage
+import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.layout.model.RectEMU
+import kotlinx.coroutines.Dispatchers
+import org.koin.compose.koinInject
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
 
@@ -20,6 +32,8 @@ import org.koin.core.parameter.parametersOf
  * @property imageViewModel 이미지 삽입 · 배치 · 선택 · crop.
  * @property formulaPanelViewModel 수식 편집 패널 상태 보유자(ADR-0289).
  * @property elementControllers 도형 · 이미지 조작 입력의 단일 진입점.
+ * @property lassoController 올가미 묶음 선택 · 이동 · 삭제 · 메뉴 신호 · 진행 중 경로.
+ * @property clipboardController element 복사 · 잘라내기 · 붙여넣기.
  */
 @Immutable
 internal class EditorSessionParts(
@@ -28,6 +42,8 @@ internal class EditorSessionParts(
     val imageViewModel: ImageViewModel,
     val formulaPanelViewModel: FormulaPanelViewModel,
     val elementControllers: ElementControllerSet,
+    val lassoController: LassoSelectionController,
+    val clipboardController: ElementClipboardController,
 )
 
 /**
@@ -55,13 +71,22 @@ internal class EditorSessionParts(
  *   read 라 document 가 바뀌어도 다시 만들지 않는다 — 입력 계층의 `pointerInput` 키에 이 묶음이 들어가므로 gesture coroutine 의
  *   불필요한 재시작을 막는다
  *
+ * # 올가미 · element 클립보드 조립
+ *
+ * - 올가미: 판정 콜백은 element hit 와 같이 [EditorDependencies.layoutEngine] 의 `hitTestLasso` 를 현재 document 와 결합하고, 획 판정
+ *   점은 [EditorViewModel.bodies] 의 원본 상주 여부로 고른다(지우개와 같은 규칙). 벽은 그 페이지의 용지 사각형이다
+ * - 클립보드: 복사한 묶음은 앱 수명 [ElementClipboard](Koin single)가 쥐고, 표지는 [elementClipMarker](시스템 클립보드 host),
+ *   복사 실패 알림은 앱 [UserNotifier] 다. 원본을 꺼내는 작업은 IO 디스패처에서 돌고 수명은 이 composition 이다
+ *
  * @param editorViewModel 편집 세션 ViewModel.
- * @param dependencies 편집 화면 의존 묶음(element hit 판정의 레이아웃 엔진).
+ * @param dependencies 편집 화면 의존 묶음(element hit · 올가미 판정의 레이아웃 엔진).
+ * @param elementClipMarker element 묶음 복사의 시스템 클립보드 표지.
  */
 @Composable
 internal fun rememberEditorSessionParts(
     editorViewModel: EditorViewModel,
     dependencies: EditorDependencies,
+    elementClipMarker: ElementClipMarker,
 ): EditorSessionParts {
     val handwritingViewModel: HandwritingViewModel = koinViewModel(
         parameters = { parametersOf(editorViewModel) }
@@ -98,7 +123,57 @@ internal fun rememberEditorSessionParts(
             onDeselectImage = { imageViewModel.deselectImage() }
         )
     }
-    return remember(handwritingViewModel, shapeViewModel, imageViewModel, formulaPanelViewModel, elementControllers) {
-        EditorSessionParts(handwritingViewModel, shapeViewModel, imageViewModel, formulaPanelViewModel, elementControllers)
+    val pageRect: (PageId) -> RectEMU? = remember(editorViewModel) {
+        { pageId -> editorViewModel.document.value.findPage(pageId)?.pageSettings?.pageSize?.toRectEMU() }
+    }
+    val sessionScope = rememberCoroutineScope()
+    val lassoController = remember(elementControllers, dependencies.layoutEngine, editorViewModel) {
+        LassoSelectionController(
+            editorViewModel = editorViewModel,
+            elementControllers = elementControllers,
+            hitTestLasso = { pageId, lasso, isCandidate ->
+                dependencies.layoutEngine.hitTestLasso(
+                    editorViewModel.document.value,
+                    pageId,
+                    lasso,
+                    isCandidate,
+                    editorViewModel.bodies::strokePointsOf
+                )
+            },
+            pageRect = pageRect,
+            scope = sessionScope
+        )
+    }
+    val elementClipboard: ElementClipboard = koinInject()
+    val userNotifier: UserNotifier = koinInject()
+    val clipboardController = remember(editorViewModel, elementClipboard, elementClipMarker, userNotifier) {
+        ElementClipboardController(
+            editorViewModel = editorViewModel,
+            clipboard = elementClipboard,
+            marker = elementClipMarker,
+            notifier = userNotifier,
+            pageRect = pageRect,
+            scope = sessionScope,
+            workDispatcher = Dispatchers.IO
+        )
+    }
+    return remember(
+        handwritingViewModel,
+        shapeViewModel,
+        imageViewModel,
+        formulaPanelViewModel,
+        elementControllers,
+        lassoController,
+        clipboardController
+    ) {
+        EditorSessionParts(
+            handwritingViewModel,
+            shapeViewModel,
+            imageViewModel,
+            formulaPanelViewModel,
+            elementControllers,
+            lassoController,
+            clipboardController
+        )
     }
 }

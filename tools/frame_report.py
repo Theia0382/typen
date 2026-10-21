@@ -64,6 +64,9 @@ SCENARIO_SECTIONS: dict[str, tuple[list[str], list[str]]] = {
     "s5PinchZoom": ([PAGE_VIEWPORTS], [DISPATCH]),
     "s6KeyTyping": ([DISPATCH], []),
     "s7Idle": ([], [DISPATCH]),
+    # 묶음 문서 — 손가락이 묶음 · 사각형을 잡아 놓기 커밋(dispatch)까지 가야 유효(빗나가 올가미 · pan 이 되면 0)
+    "s8BundleDrag": ([DISPATCH], []),
+    "s9BundleDocElementDrag": ([DISPATCH], []),
 }
 
 # 120 Hz 유지 판정 구간(ms) — 8.33 의 약 ±4 %. 90 Hz 는 11.1, 60 Hz 는 16.7 이라 확실히 갈린다
@@ -248,6 +251,10 @@ def run_self_test() -> int:
          _bench("s2PenStroke", counts={INK_PREVIEW: 40, RENDER_VIEWPORT: 0}), INVALID),
         ("필수 구간 둘이 다 있으면 판정까지 간다",
          _bench("s2PenStroke", counts={INK_PREVIEW: 40, RENDER_VIEWPORT: 3}), PASS),
+        ("묶음 끌기가 놓기 커밋에 닿지 않으면 무효", _bench("s8BundleDrag", counts={DISPATCH: 0}), INVALID),
+        ("묶음 끌기가 놓기 커밋까지 가면 판정까지 간다", _bench("s8BundleDrag", p95=3.0, counts={DISPATCH: 2}), FAIL),
+        ("묶음 문서 단일 끌기가 놓기 커밋까지 가면 판정까지 간다",
+         _bench("s9BundleDocElementDrag", p95=0.0, counts={DISPATCH: 2}), PASS),
     ]
     for description, bench, expected in cases:
         got = rows({"benchmarks": [bench]})

@@ -291,4 +291,18 @@ class RectEMUTest : BaseTest() {
         assertThat(rect.contains(1_000_000_000L, 2_000_000_000L)).isTrue()  // left/top closed
         assertThat(rect.contains(3_000_000_000L, 4_000_000_000L)).isFalse() // right/bottom open
     }
+
+    // ============================================================================
+    // offset — 네 변을 같은 양만큼 옮긴다
+    // ============================================================================
+
+    @Test
+    fun `offset moves all four edges by the same amount and keeps the size`() {
+        assertThat(RectEMU(10L, 20L, 110L, 220L).offset(5L, -7L)).isEqualTo(RectEMU(15L, 13L, 115L, 213L))
+    }
+
+    @Test
+    fun `offset by zero returns an equal rect`() {
+        assertThat(RectEMU(10L, 20L, 110L, 220L).offset(0L, 0L)).isEqualTo(RectEMU(10L, 20L, 110L, 220L))
+    }
 }

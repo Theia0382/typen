@@ -48,6 +48,17 @@ class PageElementInkBoundsTest {
     )
 
     @Test
+    fun `bundle union covers every element ink and display rect`() {
+        // 사각형 잉크 (987 300, 987 300)-(2 012 700, 2 012 700), 테두리 없는 이미지를 오른쪽으로 2 000 000 옮겨 (3 000 000,
+        // 1 000 000)-(4 000 000, 2 000 000).
+        val bundle = listOf(rectangle(), image().translatedBy(2_000_000L, 0L))
+
+        assertThat(bundle.unionInkBoundsEmu()).isEqualTo(RectEMU(987_300L, 987_300L, 4_000_000L, 2_012_700L))
+        assertThat(bundle.unionDisplayBoundsEmu()).isEqualTo(RectEMU(1_000_000L, 1_000_000L, 4_000_000L, 2_000_000L))
+        assertThat(emptyList<PageElement>().unionInkBoundsEmu()).isNull()
+    }
+
+    @Test
     fun `default shape ink widens the display rect by half the line width`() {
         assertThat(rectangle().inkBoundsEmu()).isEqualTo(RectEMU(987_300L, 987_300L, 2_012_700L, 2_012_700L))
     }
@@ -86,7 +97,7 @@ class PageElementInkBoundsTest {
     }
 
     @Test
-    fun `stroke ink is its bounds`() {
+    fun `stroke ink is its curve box widened by the max half pen width and the lod tolerance`() {
         val stroke = testStroke(
             id = ElementId.generate(),
             bounds = RectEMU(1_000_000L, 1_000_000L, 2_000_000L, 2_000_000L),
@@ -99,6 +110,8 @@ class PageElementInkBoundsTest {
                 StrokePoint(x = 2_000_000L, y = 2_000_000L, pressure = 1f, timestamp = 1L)
             )
         )
-        assertThat(stroke.inkBoundsEmu()).isEqualTo(stroke.bounds)
+        // PEN 8pt — 최대 굵기 8pt(필압 무관), 반폭 4pt = 4 × 12 700 = 50 800 EMU. 점 둘(내부 점 없음)이라 곡선 상자는 점 범위이고,
+        // 그 상자를 반폭 + LOD 허용 오차 1 440 = 52 240 만큼 넓힌다(점 범위를 반폭만큼 넓힌 사각형을 포함한다).
+        assertThat(stroke.inkBoundsEmu()).isEqualTo(RectEMU(947_760L, 947_760L, 2_052_240L, 2_052_240L))
     }
 }

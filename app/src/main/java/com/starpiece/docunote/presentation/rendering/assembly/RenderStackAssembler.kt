@@ -21,6 +21,7 @@ import com.starpiece.docunote.presentation.rendering.RenderingPipelineImpl
 import com.starpiece.docunote.presentation.rendering.ShapeRenderer
 import com.starpiece.docunote.presentation.rendering.TextRendererImpl
 import com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl
+import com.starpiece.docunote.presentation.rendering.StrokeRenderer
 
 /**
  * 렌더 스택 조립의 유일한 자리 — 측정 사슬 · 재-layout · sub-renderer 5종 · 페이지 렌더러 · 파이프라인을 한 구성으로 엮는다.
@@ -99,6 +100,7 @@ class RenderStackAssembler(
             document = laidOutDocument,
             layoutEngine = layoutEngine,
             pipeline = RenderingPipelineImpl(pageRenderer),
+            strokeRenderer = handwritingRenderer,
             shapeRenderer = shapeRenderer,
             imageRenderer = imageRenderer,
             measurementPaintPool = measurementPaintPool,
@@ -125,6 +127,7 @@ class RenderStackAssembler(
  * @property document 입력 문서를 [layoutEngine] 으로 재-layout 한 산출 — 이 스택의 유일한 렌더 대상
  * @property layoutEngine 재-layout · 렌더 · 질의가 함께 쓰는 엔진(합성 타입 그대로 쥔다)
  * @property pipeline 매체 무관 렌더 진입점
+ * @property strokeRenderer 파이프라인 안의 획 렌더러와 같은 인스턴스 — 편집 화면이 올가미 묶음 이동 미리보기에 쓴다
  * @property shapeRenderer 파이프라인 안의 도형 렌더러와 같은 인스턴스 — 편집 화면이 미리보기 · 핸들 · 되돌림 강조에 쓴다
  * @property imageRenderer 파이프라인 안의 이미지 렌더러와 같은 인스턴스 — 편집 화면이 핸들 · crop 미리보기 · 배치 고스트에 쓴다
  * @property measurementPaintPool 측정 Paint 풀 — 가드 관측 전용이다. 측정은 [layoutEngine] 의 텍스트 측정 경유로만 하고, 이
@@ -134,6 +137,7 @@ class RenderStack internal constructor(
     val document: Document,
     val layoutEngine: LayoutEngine,
     val pipeline: RenderingPipeline,
+    val strokeRenderer: StrokeRenderer,
     val shapeRenderer: ShapeRenderer,
     val imageRenderer: ImageRenderer,
     internal val measurementPaintPool: PaintPool,

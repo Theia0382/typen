@@ -235,7 +235,10 @@ class EditorInsetSingleCountGuardTest : BaseTest() {
         val koin = GlobalContext.get()
         composeTestRule.setContent {
             KoinContext(context = koin) {
-                CompositionLocalProvider(LocalTextClipboardHost provides FailingTextClipboardHost) {
+                CompositionLocalProvider(
+                    LocalTextClipboardHost provides FailingTextClipboardHost,
+                    LocalElementClipMarker provides InertElementClipMarker,
+                ) {
                     capturedView = LocalView.current
                     EditorScreenHost(itemId = ITEM_ID, onNavigateUp = {})
                 }
@@ -342,7 +345,10 @@ class EditorInsetSingleCountGuardTest : BaseTest() {
                 // 위 systemBars leg 와 동형으로 `LocalTextClipboardHost` 를 provide 한다 —
                 //   `EditorScreenHost` 를 호스팅하는 모든 사이트의 provide 의무(TextClipboardHost.kt
                 //   의 fail-fast 기본값)는 이 leg 에도 그대로 적용된다.
-                CompositionLocalProvider(LocalTextClipboardHost provides FailingTextClipboardHost) {
+                CompositionLocalProvider(
+                    LocalTextClipboardHost provides FailingTextClipboardHost,
+                    LocalElementClipMarker provides InertElementClipMarker,
+                ) {
                     capturedView = LocalView.current
                     EditorScreenHost(itemId = ITEM_ID, onNavigateUp = {})
                 }

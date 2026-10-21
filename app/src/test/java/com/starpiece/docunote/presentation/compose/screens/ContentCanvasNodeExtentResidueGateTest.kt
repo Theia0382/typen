@@ -21,7 +21,7 @@ import java.io.File
  *   `requireValidPixelCoordinate` 선언이 `main` 에 남지 않아야 한다(px 좌표 값 검증은
  *   [com.starpiece.docunote.domain.layout.CoordinateSystem.pixelToEMU] 의 인라인 NaN/Infinite 검사가 맡는다).
  * - **F4** — 자식 시각 Layer 전부 + 콘텐츠 레이어(`EditorContentLayers.kt`)의 CONTENT_CANVAS 본문이 자기 노드의 DrawScope
- *   크기(`size`/`drawContext`/`center`/`clipRect`/`clipPath`)를 읽지 않는다는 구조 family 판정.
+ *   크기(`size`/`drawContext`/`center`/`clipRect`/`clipOutRect`/`clipPath`)를 읽지 않는다는 구조 family 판정.
  *   denylist 가 아니라 family 정규식이며, 허용 예외는 개수까지 pin 한다. 자식 시각 Layer 는 고정
  *   목록이 아니라 `presentation/compose/screens/layers/` 의 `*Layer.kt` 를 스캔 우주에서 발견해
  *   얻는다(입력 어댑터 `EditorInputLayer.kt` 는 그리지 않으므로 제외). 발견된 집합은 실측 이름
@@ -374,6 +374,7 @@ class ContentCanvasNodeExtentResidueGateTest {
         assertThat(DRAWSCOPE_SIZE_FAMILY_REGEX.containsMatchIn("drawContext.canvas.save()")).isTrue()
         assertThat(DRAWSCOPE_SIZE_FAMILY_REGEX.containsMatchIn("clipRect(0f, 0f, w, h) { }")).isTrue()
         assertThat(DRAWSCOPE_SIZE_FAMILY_REGEX.containsMatchIn("clipPath(outline) { }")).isTrue()
+        assertThat(DRAWSCOPE_SIZE_FAMILY_REGEX.containsMatchIn("canvas.clipOutRect(0f, 0f, w, h)")).isTrue()
         assertThat(DRAWSCOPE_SIZE_FAMILY_REGEX.containsMatchIn("val pageSize = PageSize.A4")).isFalse()
         assertThat(DRAWSCOPE_SIZE_FAMILY_REGEX.containsMatchIn("val recenter = false")).isFalse()
     }
@@ -446,11 +447,11 @@ class ContentCanvasNodeExtentResidueGateTest {
          */
         private val NON_DRAWING_LAYER_FILE_NAMES = setOf("EditorInputLayer.kt")
 
-        /** F4 자식 시각 Layer 실측 목록(2026-10 — 11종). 발견 집합과 정확히 같아야 한다. */
+        /** F4 자식 시각 Layer 실측 목록(2026-10 — 13종, 올가미 경로 · 묶음 선택 층 포함). 발견 집합과 정확히 같아야 한다. */
         private val EXPECTED_F4_LAYER_FILE_NAMES = listOf(
             "ComposingUnderlineLayer.kt", "CursorLayer.kt", "ImageLayer.kt", "ImagePlacementDimLayer.kt",
-            "ImagePlacementGhostLayer.kt", "InkPreviewLayer.kt", "PageChromeLayer.kt", "RevealHighlightLayer.kt",
-            "SelectionHandleLayer.kt", "SelectionLayer.kt", "ShapeLayer.kt"
+            "ImagePlacementGhostLayer.kt", "InkPreviewLayer.kt", "LassoPreviewLayer.kt", "LassoSelectionLayer.kt",
+            "PageChromeLayer.kt", "RevealHighlightLayer.kt", "SelectionHandleLayer.kt", "SelectionLayer.kt", "ShapeLayer.kt"
         )
 
         // ---- F1 ----
@@ -473,7 +474,7 @@ class ContentCanvasNodeExtentResidueGateTest {
          * 지나친다.
          */
         private val DRAWSCOPE_SIZE_FAMILY_REGEX =
-            Regex("""[^.A-Za-z0-9_]size\b|\bdrawContext\.|[^.A-Za-z0-9_]center\b|clipRect\(|clipPath\(""")
+            Regex("""[^.A-Za-z0-9_]size\b|\bdrawContext\.|[^.A-Za-z0-9_]center\b|clip(?:Out)?(?:Rect|Path)\(""")
 
         /**
          * 그리기 구문 — Compose `Canvas(` 노드 · `DrawScope` 수신 · `drawBehind`/`drawWithContent`/
@@ -496,6 +497,9 @@ class ContentCanvasNodeExtentResidueGateTest {
             // native Canvas 의 clip — 인자는 owner page 사각형(`resolveOwnerPageClipPx` → `toMediaRectF`),
             // DrawScope `size` 파생이 아니다.
             "InkPreviewLayer.kt" to "canvas.clipRect(ownerPageClipPx)",
+            // native Canvas 의 clip-out(`drawOffPageStrokeBodies`) — 인자는 묶음 기준 page 사각형(`toMediaRectF` — 위와 같은 산출점),
+            // DrawScope `size` 파생이 아니다.
+            "LassoSelectionLayer.kt" to "canvas.clipOutRect(pageRectEmu.toMediaRectF(dpi))",
             // drawCircle 의 명명 인자 `center =` — 인자는 핸들 원 중심(page-local 앵커 환산), DrawScope `center` read 가 아니다.
             "SelectionHandleLayer.kt" to "scope.drawCircle(color = color, radius = spec.radiusPx, center = spec.circleCenter)",
             // drawRect 의 명명 인자 `size =` — DrawScope 크기 read 가 아니다.

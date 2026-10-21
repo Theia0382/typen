@@ -262,7 +262,7 @@ object ImageCropGeometry {
             ?: Vec2.ZERO
         val dx = Math.round(d.x)
         val dy = Math.round(d.y)
-        return RectEMU(base.left + dx, base.top + dy, base.right + dx, base.bottom + dy)
+        return base.offset(dx, dy)
     }
 
     /**

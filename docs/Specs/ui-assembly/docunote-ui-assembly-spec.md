@@ -206,11 +206,12 @@ sequenceDiagram
 | 편집 명령 어휘 `EditorCommand` · 명령 결과 `ExecutionOutcome` | [Editor Spec](/Specs/editor/docunote-editor-spec) §11.1 | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:EditorCommand` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorResult.kt:ExecutionOutcome` |
 | 서식 토글 종류 `TextFormatToggle` · 그 필드 하나만 채운 패치 `patch` — HOME 탭 토글 콜백의 종류 어휘이자 서식 토글 허브(§12.2)의 패치 산출 | [Editor Spec](/Specs/editor/docunote-editor-spec) §11.4.1 · §13.5 | `app/src/main/java/com/starpiece/docunote/domain/editor/TextFormatToggle.kt:TextFormatToggle` · `app/src/main/java/com/starpiece/docunote/domain/editor/TextFormatToggle.kt:patch` |
 | element 변형 제어 묶음 `ElementControllerSet` | 명령 dispatch · 화면 상태 — [Editor Spec](/Specs/editor/docunote-editor-spec) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementControllerSet.kt:ElementControllerSet` |
+| 올가미 묶음 선택 `LassoSelectionController` · element 클립보드 `ElementClipboardController` · 앱 수명 클립 `ElementClipboard` · 시스템 클립보드 표지 포트 `ElementClipMarker` · 획 판정 점 `strokePointsOf` | [Editor Spec](/Specs/editor/docunote-editor-spec) §38 · [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §12.2 | `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/LassoSelectionController.kt:LassoSelectionController` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementClipboardController.kt:ElementClipboardController` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementClipMarker.kt:ElementClipMarker` · `app/src/main/java/com/starpiece/docunote/domain/document/body/StrokePointSource.kt:strokePointsOf` |
 | 손글씨 · 도형 · 이미지의 화면 상태 보유자 | [Handwriting Spec](/Specs/handwriting/docunote-handwriting-spec) · [Shape Spec](/Specs/shape/docunote-shape-spec) · [Image Spec](/Specs/image/docunote-image-spec) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/HandwritingViewModel.kt:HandwritingViewModel` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ShapeViewModel.kt:ShapeViewModel` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:ImageViewModel` |
 | 뷰포트 정변환 `TransformState` · 입력 역변환 `InputCoordinateResolver` · 가시 페이지 산출 `ViewportCalculator` · 렌더 `RenderingPipeline` · 뷰포트 앵커 `ViewportAnchor`(재열기 복원 단위 — 캡처 `captureViewportAnchor` · 초기 배치 입력 `computeInitialTransform`) · 앵커 중앙 배치 산출 `computeAnchorCenteredTransform`(방향 전환 · 페이지 명령 뒤 화면 유지) · 지정 페이지 기준 화면 중앙 캡처 `captureViewportAnchorOn` · 문서 밖 점의 최근접 페이지 해상 `screenPixelToNearestPageLocalEMU` · 페이지 원점 차 `pageOriginDeltaEmu` | [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §8.6 · §11.9 · §12.1 · §24 · §25 | `app/src/main/java/com/starpiece/docunote/domain/layout/TransformState.kt:TransformState` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:InputCoordinateResolver` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportCalculator.kt:ViewportCalculator` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderingPipeline.kt:RenderingPipeline` · `app/src/main/java/com/starpiece/docunote/domain/layout/ViewportAnchor.kt:ViewportAnchor` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportCalculator.kt:computeAnchorCenteredTransform` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:captureViewportAnchorOn` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:screenPixelToNearestPageLocalEMU` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:pageOriginDeltaEmu` |
 | 페이지 배열 축 값 타입 `PageFlowAxis`(상하 · 좌우 — 주축 · 교차축 성분 선택) | Layout(`domain/layout`) — 의미는 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) | `app/src/main/java/com/starpiece/docunote/domain/layout/PageFlowAxis.kt:PageFlowAxis` |
 | 위치 합성 `pageLocalToContentPx` · `pageLocalRectToContentPx`(page-local EMU 점 · 사각형을 page 원점 위 content px 에) · `contentRectToPageLocalPx`(content px 사각형을 page 원점으로 옮긴 캔버스의 page-local px 로 — 원점을 빼는 방향) | Layout — [Overview](/Overview) §5.2 (위치 계산 행) | `app/src/main/java/com/starpiece/docunote/presentation/layout/PageLocalContentConversions.kt:pageLocalToContentPx` · `app/src/main/java/com/starpiece/docunote/presentation/layout/PageLocalContentConversions.kt:pageLocalRectToContentPx` · `app/src/main/java/com/starpiece/docunote/presentation/layout/PageLocalContentConversions.kt:contentRectToPageLocalPx` |
-| caret · 선택 경계 해상 `resolveCaretPosition` · `resolveSelectionBounds`(콘텐츠 캔버스가 역할 타입 `TextGeometryQuery` 로 받는다) · overlay hit `hitTestOverlay`(합성 `LayoutEngine`) | [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveCaretPosition` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveSelectionBounds` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:hitTestOverlay` |
+| caret · 선택 경계 해상 `resolveCaretPosition` · `resolveSelectionBounds`(콘텐츠 캔버스가 역할 타입 `TextGeometryQuery` 로 받는다) · overlay hit `hitTestOverlay` · 올가미 판정 `hitTestLasso`(합성 `LayoutEngine`) | [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveCaretPosition` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveSelectionBounds` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:hitTestOverlay` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:hitTestLasso` |
 | 화면 길이 환산 `screenLengthToContentPx`(→ content px — 표시 배율을 벗긴 길이) · `screenLengthToPageLocalEmu`(→ page-local EMU) | Layout — [Overview](/Overview) §5.2 (화면 길이 환산 행) | `app/src/main/java/com/starpiece/docunote/presentation/layout/ScreenLengthConversions.kt:screenLengthToContentPx` · `app/src/main/java/com/starpiece/docunote/presentation/layout/ScreenLengthConversions.kt:screenLengthToPageLocalEmu` |
 | 앱 내장 폰트 자산 경로 상수 | [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §9.2 | `app/src/main/java/com/starpiece/docunote/presentation/layout/FontResolver.kt:ASSET_NOTO_SANS_CJK_REGULAR` · `app/src/main/java/com/starpiece/docunote/presentation/layout/FontResolver.kt:ASSET_NOTO_SANS_CJK_BOLD` |
 | 포인터 입력 판정(제스처 엔진) · 입력 모드 `InputMode` | [Gesture Spec](/Specs/gesture/docunote-gesture-spec) | `app/src/main/java/com/starpiece/docunote/presentation/gesture/GestureEngine.kt:GestureEngine` · `app/src/main/java/com/starpiece/docunote/presentation/input/InputMode.kt:InputMode` |
@@ -341,6 +342,7 @@ Editor 화면의 클립보드 동작(잘라내기 · 복사 · 붙여넣기 · �
 - 동작의 의미(선택 조각 추출 · 수식이 있으면 클립 설명 extras 의 앱 전용 표현 · 잘라내기의 쓰기 성공 뒤 삭제 · 붙여넣기의 표현 판별과 선택 대체 · 붙여넣기 활성 술어의 MIME 판정)는 [Editor Spec](/Specs/editor/docunote-editor-spec) §24.4 · §37 · §4.1.4 · §4.2.4 가 규정한다. 구현은 그 의미대로 편집 ViewModel 에 `DeleteSelection` · `InsertText` 를 dispatch 하거나 흐름 조각 붙여넣기 준비 `pasteFragment` 를 부른다(UI-INV1 — 준비가 끝난 적용은 편집 화면 수집이 맡는다, §12.2).
 - 붙여넣기는 시스템 클립보드 첫 항목의 텍스트를 `normalizeClipboardLineBreaks` 로 정규화하고, 같은 클립 객체의 설명 extras 표현은 해독한 조각의 평문을 같은 정규화로 맞춰 항목 평문과 대조한다(§8 · [ADR-0293](/Decisions/ADR-0293-수식이섞인선택의앱전용표현은클립설명의extras에싣는다)).
 - 잘라내기 · 복사의 확인 Toast 는 Android 13 미만에서만 띄운다 — Android 13 이상은 시스템이 복사 확인 UI 를 표시한다.
+- 같은 인스턴스가 element 클립 표지 포트(`ElementClipMarker` — application 포트, 쓰기 · 최신 표지 읽기)도 구현한다 — 시스템 클립보드 접근은 이 한 클래스다. Activity 는 그 인스턴스를 `LocalElementClipMarker` 로도 provide 하고(기본값은 미제공 즉시 실패), 편집 진입 호스트가 읽어 Editor 화면 인자로 내린다. 표지 클립(빈 평문 + 클립 설명 extras 의 표지)은 텍스트 붙여넣기 술어가 비활성으로 처분한다([Editor Spec](/Specs/editor/docunote-editor-spec) §38.5 · [ADR-0301](/Decisions/ADR-0301-element클립보드는앱안문서간이고시스템클립보드표지로최신클립을가른다)).
 - 클립보드 쓰기는 구현 안의 교체 가능한 쓰기 seam(`clipboardWriter` — 평문 · 표현 두 인자)을 거친다 — 테스트가 쓰기 실패를 주입하기 위한 seam 이다([ADR-0051](/Decisions/ADR-0051-테스트가요구하는프로덕션seam허용원칙)). 표현을 실은 쓰기가 실패하면 평문만으로 한 번 더 쓴다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/view/MainActivity.kt:textClipboardHost` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/SystemTextClipboardHost.kt:SystemTextClipboardHost` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/SystemTextClipboardHost.kt:cut` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/SystemTextClipboardHost.kt:paste` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/SystemTextClipboardHost.kt:canPaste` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/SystemTextClipboardHost.kt:clipboardWriter` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/TextClipboardHost.kt:TextClipboardHost`
@@ -702,11 +704,12 @@ Editor 화면의 편집 세션 부품 조립(`rememberEditorSessionParts`)이 �
 | 편집 스코프 보유자 상태 흐름 | 수식 편집 패널 보유자(`FormulaPanelViewModel` — 편집 세션 부품, 편집 스코프 수명) | Editor 화면이 구독 — 패널 상태(닫히면 null — 소스 · 표시 형식 · 미리보기 · 실패 · 앵커 · 닫힘 처분 중) · 닫힘 완료 사건(세션 재개 여부) | 보존 안 됨 — 새 스코프면 닫힌 채로 시작한다(스코프가 끝나기 전에 일시정지 닫힘이 먼저 온다. 처분이 끝나기 전에 보유자가 정리되면 처분은 일어나지 않고 열린 되돌리기 묶음만 확정한다) |
 | 앱 수명 보유자 영속 대기 칸 | 뷰포트 앵커 보유자 | 호스트가 로드 경로에서 읽고 이탈 통지로 기록 — 영속이 아직 끝나지 않은 항목별 뷰포트 앵커(끝난 값은 Library 사이드카에 있다) | 보존(앱 수명 single · 사이드카) |
 | 〃 | 문서별 페이지 배열 축 보유자 | 호스트가 로드 경로에서 읽고 메뉴의 방향 선택으로 기록 — 영속이 아직 끝나지 않은 항목별 페이지 배열 축(끝난 값은 Library 사이드카에 있다) | 보존(앱 수명 single · 사이드카) |
+| 앱 수명 보유자 | element 클립보드(`ElementClipboard` — Koin single) | 마지막으로 복사한 element 와 그 원본 · 표지 값 — 문서 · 편집 화면을 넘어 붙여넣기에 쓴다([Editor Spec](/Specs/editor/docunote-editor-spec) §38.5) | 보존(앱 수명 single — 프로세스가 끝나면 사라진다) |
 | 앱 수명 대기열 | 외부 열기 대기열 | 내비게이션 호스트가 구독 — 가져오기가 등재했으나 아직 열지 않은 항목 id(§6.3) | 보존(앱 수명 single) |
-| 저장 · 복원 상태(`rememberSaveable`) | Editor 화면 | 도구 상태(`rememberEditorToolState` — 입력 모드 · 손가락 펜 · 펜 설정(지우개 필압 반영 포함) · 펜 종류별 색 · 두께 기억) · 여백 프리셋 의도 · 직전 여백 seed owner | 복원 |
+| 저장 · 복원 상태(`rememberSaveable`) | Editor 화면 | 도구 상태(`rememberEditorToolState` — 입력 모드(올가미 포함) · 손가락 펜 · 펜 설정(지우개 필압 반영 포함) · 펜 종류별 색 · 두께 기억 · 올가미 종류 필터(모르는 이름은 버리고 비면 셋 모두)) · 여백 프리셋 의도 · 직전 여백 seed owner | 복원 |
 | 〃 | 툴바 패널 | 선택 탭 · 용지 프리셋 의도(owner 페이지 · 용지 치수를 키로 — 둘 중 하나가 바뀌면 초기화) | 복원 |
 | 〃 | 편집 진입 호스트 | 복구 제안 선택(항목 id 키) | 복원 |
-| composition 상태(`remember`) | Editor 화면 | 삭제 확인 대상(버튼 tap 시점 스냅숏) · 화면 유지 앵커 provider · 페이지 점프 요청 · 현재 페이지 id · 현재 페이지 번호 캐시 · IME coordinator(조합 버퍼) · IME 필드 focus 여부 · IME 세션 상태기계(활성) · 명령 허브 · 선택 수명 정책 · element 조작 묶음 | 리셋 |
+| composition 상태(`remember`) | Editor 화면 | 삭제 확인 대상(버튼 tap 시점 스냅숏) · 화면 유지 앵커 provider · 페이지 점프 요청 · 현재 페이지 id · 현재 페이지 번호 캐시 · IME coordinator(조합 버퍼) · IME 필드 focus 여부 · IME 세션 상태기계(활성) · 명령 허브 · 선택 수명 정책 · element 조작 묶음 · 올가미 선택 controller(묶음 선택 · 경계 · 이동 미리보기 · 메뉴 신호 · 진행 경로) · element 클립보드 controller · element 편집 실행(`ElementEditActions` — 올가미 붙여넣기 메뉴 위치 · 미룬 붙여넣기 결과 선택) | 리셋 |
 | 〃 | 편집 진입 호스트 | focus 진입 홀더 — IME focus 요청자 · 편집형 양보 카운터(Editor 화면에 넘겨 함께 쓴다, §13.2) | 리셋 |
 | 〃 | 편집 진입 호스트(편집 콘텐츠) | 유효 페이지 배열 축 — 항목 id 를 키로 로드 결과의 축으로 시작하고, 메뉴의 방향 선택이 바꾼다 | 리셋 — 새 composition 의 로드 경로가 문서별 값 · 앱 기본값으로 같은 축을 다시 정한다(UI-INV5) |
 | 〃 | 편집 진입 호스트(편집 콘텐츠) | PDF 내보내기 대기 칸 — 선택기를 열 때 둔 제안 파일명(§9.5) | 리셋 — 재생성 뒤 도착한 선택기 결과는 이름 충돌 판별 없이 완료 문면으로 알린다 |
@@ -716,7 +719,7 @@ Editor 화면의 편집 세션 부품 조립(`rememberEditorSessionParts`)이 �
 | 〃 | 편집 진입 호스트(편집 콘텐츠) | 수식 편집 패널 열림 · 콘텐츠 인셋 하단 고정값(§10.3) | 리셋 |
 | 〃 | 콘텐츠 캔버스 — 문서별 뷰포트 상태(문서 id 를 키로 새로 만든다) | 적용 페이지 배열 축(유효 축으로 시작 — §15.2 방향 전환 writer 가 바꾼다) · 커서 추종 arming · 초기 배치 commit 기록 · 재-clamp 기준 | 리셋 |
 | 〃 | 입력 어댑터 | tap 사슬 — 포인터 입력 코루틴의 지역 상태라 입력 키가 바뀌어도 리셋된다 | 리셋 |
-| Koin 편집 스코프 | 편집 진입 호스트 | 스코프 공유 의존(렌더 스택 조립 산출 — 재-layout 문서 · LayoutEngine · 렌더 파이프라인 · 도형 · 이미지 렌더러 — 와 좌표 해석기) | 새 스코프 |
+| Koin 편집 스코프 | 편집 진입 호스트 | 스코프 공유 의존(렌더 스택 조립 산출 — 재-layout 문서 · LayoutEngine · 렌더 파이프라인 · 획 · 도형 · 이미지 렌더러 — 와 좌표 해석기) | 새 스코프 |
 
 - 뷰포트 변환은 콘텐츠 캔버스가 쥔 뷰포트 중재기의 UI 전용 상태다([Renderer Spec](/Specs/renderer/docunote-renderer-spec) §12.1 · UI-INV2 · §15). ViewModel 이 갖지 않는다. 재생성에서 변환 상태 자체(배율 포함)는 리셋되고, 위치는 이탈 캡처가 뷰포트 앵커 보유자에 남긴 앵커를 새 composition 의 로드 경로(§9.1)가 읽어 초기 배치에서 복원한다(UI-INV5 · [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §24) — 변환에 저장 · 복원(`rememberSaveable`) 경로는 없다.
 - IME 조합 버퍼의 단일 소유자는 IME coordinator 이고([Editor Spec](/Specs/editor/docunote-editor-spec) §2.3.3 · §25), coordinator 는 Editor 화면 composition 수명이다. IME 세션은 새 composition 마다 비활성으로 시작한다([Editor Spec](/Specs/editor/docunote-editor-spec) §18.8).
@@ -727,7 +730,7 @@ Editor 화면의 편집 세션 부품 조립(`rememberEditorSessionParts`)이 �
 
 ### 11.2 하향과 상향 [계약]
 
-- 상태는 Editor 화면이 구독해 값으로 내려 보내고, 사용자 입력은 콜백으로 올라온다. 툴바 탭 · 페이지 패널 · 대화상자 · 메뉴 Composable 은 ViewModel 을 받지 않는다. ViewModel 을 직접 받는 하위는 셋이다 — 콘텐츠 캔버스(편집 세션 묶음 `EditorCanvasSession` — 편집 · 손글씨 · 도형 · 이미지 ViewModel 과 element 조작 묶음 · 렌더 · 산출 협력자, 콜백 시점 최신값 읽기와 하위 레이어 결선), 잉크 미리보기 레이어(손글씨 ViewModel — 라이브 획 · 지우개 커서를 레이어 안에서 구독), 입력 어댑터(편집 · 손글씨 · 도형 ViewModel — 액션 실행).
+- 상태는 Editor 화면이 구독해 값으로 내려 보내고, 사용자 입력은 콜백으로 올라온다. 툴바 탭 · 페이지 패널 · 대화상자 · 메뉴 Composable 은 ViewModel 을 받지 않는다. ViewModel 을 직접 받는 하위는 셋이다 — 콘텐츠 캔버스(편집 세션 묶음 `EditorCanvasSession` — 편집 · 손글씨 · 도형 · 이미지 ViewModel 과 element 조작 묶음 · 올가미 선택 controller · 렌더 · 산출 협력자, 콜백 시점 최신값 읽기와 하위 레이어 결선), 잉크 미리보기 레이어(손글씨 ViewModel — 라이브 획 · 지우개 커서를 레이어 안에서 구독), 입력 어댑터(편집 · 손글씨 · 도형 ViewModel — 액션 실행).
 - 장수명 효과와 포인터 입력 코루틴이 읽는 값(문서 · 커서 · 입력 모드 · 선택 fragment · IME 세션 활성 · 되돌림 요청 · LayoutEngine · 지우개 끝 설정 등)은 `rememberUpdatedState` 홀더를 거쳐 읽는다. 입력 어댑터에 넘기는 문서도 이 홀더를 역참조하는 provider 다([ADR-0024](/Decisions/ADR-0024-gesture경로document신선도의provider승격)). 뷰포트 변환 · viewport 크기 · 변환 원점도 입력 어댑터에는 provider 로 넘기고 포인터 입력 키에 넣지 않는다 — 키가 바뀌면 진행 중 gesture 가 재시작된다.
 - 이미지 배치 모드의 입력 결선은 Editor 화면의 인자 하향이 아니라 콘텐츠 캔버스 안에서 이뤄진다 — 캔버스가 받은 이미지 ViewModel 과 LayoutEngine 홀더로 입력 어댑터에 배치 모드 provider 와 배치 콜백 3종(고스트 · 고스트 거두기 · 확정)을 넘긴다. provider 는 대기 이미지를 호출 시점에 읽고, 고스트 · 확정 콜백은 LayoutEngine 홀더를 호출 시점에 읽어 현 편집 세대 엔진을 이미지 ViewModel 에 인자로 넘긴다 — 포인터 입력 코루틴은 콜백을 시작 시점 값으로 잡으므로 람다 캡처로는 세대가 바뀐 엔진을 받지 못한다. 이미지 ViewModel 은 엔진을 보관하지 않는다([Image Spec](/Specs/image/docunote-image-spec) §4.1).
 - 요청 채널은 "요청 state 하향 + 처리 콜백 상향" 이다. 페이지 점프 요청은 Editor 화면이 소유하고 처리 통지를 받아 비운다. 되돌림 노출 요청은 편집 ViewModel 이 소유하고 처리 통지를 ViewModel 메서드로 넘겨 비운다. 현재 페이지는 콘텐츠 캔버스가 파생해 올려 보낸다(§15.4). 채널 프로토콜은 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §16.3 · §23.1 이 규정한다.
@@ -744,7 +747,7 @@ Editor 화면의 편집 세션 부품 조립(`rememberEditorSessionParts`)이 �
 
 | 경로 | 결선 | 도착 |
 |---|---|---|
-| 하드웨어 키 | 공통 조상 Box → 배치 모드 Esc → 비활성 세션 키 처분 → `handleEditorPreviewKey` | `dispatch` · 페이지 점프 요청(명령이 아니다 — §15.2) · 클립보드 host · IME coordinator 의 조합 확정 · 버퍼 초기화(§13.4) |
+| 하드웨어 키 | 공통 조상 Box → 배치 모드 Esc → element 경로 키(element 선택 · 최신 element 클립 — `ElementEditActions`, [Editor Spec](/Specs/editor/docunote-editor-spec) §38.6) → 비활성 세션 키 처분 → `handleEditorPreviewKey` | `dispatch` · 페이지 점프 요청(명령이 아니다 — §15.2) · 클립보드 host · IME coordinator 의 조합 확정 · 버퍼 초기화(§13.4) |
 | IME | IME 통로 필드 값 변경 → IME coordinator | 판정이 dispatch 일 때만 `dispatch`([Editor Spec](/Specs/editor/docunote-editor-spec) §2.3.3) |
 | 포인터 | 입력 어댑터 → 제스처 엔진 판정 → 액션 실행 | `dispatch` · 손글씨 · 도형 ViewModel · element 조작 묶음 · 뷰포트 writer · 배치 콜백(이미지 ViewModel 배치 API — §11.2) — 액션별 실행처는 [Gesture Spec](/Specs/gesture/docunote-gesture-spec) §7.1 |
 | 툴바 | 탭 입력 → 툴바 패널 → Editor 화면 허브(§12.2) | `dispatch` · 내부에서 dispatch 하는 ViewModel 메서드 · IME coordinator 의 조합 구간 서식 적용(서식 · 크기 · 색 허브가 조합 중일 때 — §13.4) · IME coordinator 의 재기준선 dispatch(정렬 · 줄 간격 허브 — §13.4) · 보조 ViewModel 메서드 · Editor 화면 지역 상태 · 앱 수명 보유자(최근 사용 색 기록 — 기록 콜백은 허브를 거치지 않고 호스트 파라미터가 툴바 패널로 통과한다) |
@@ -764,7 +767,9 @@ Editor 화면의 편집 세션 부품 조립(`rememberEditorSessionParts`)이 �
 | element 자르기 | element 메뉴 | 이미지 crop 편집에 들어간 뒤 두 메뉴 신호를 지운다 |
 | element 순서 조정 | INSERT 탭 "순서" · element 메뉴 | 두 ViewModel 의 선택 순서 조정을 모두 부른다(선택이 없는 쪽은 무동작). 메뉴 경로만 이어서 두 메뉴 신호를 지운다 |
 | element 메뉴 닫기 | element 메뉴 밖 tap · back | 두 메뉴 신호를 지운다 |
-| 텍스트 메뉴 항목 | 텍스트 메뉴 | 잘라내기 · 복사 · 붙여넣기 · 삭제는 클립보드 host 로, 전체 선택은 `SelectPageText` dispatch 로 간다. 전체 선택이 아니면 이어서 선택을 접는다 |
+| element 잘라내기 · 복사 · 붙여넣기 · 삭제 | element 메뉴(잘라내기 · 복사) · 묶음 메뉴 · 올가미 붙여넣기 메뉴 · Caret 메뉴 붙여넣기 · element 경로 키 | 허브가 아니라 Editor 화면이 기억하는 element 편집 실행 `ElementEditActions` 가 한다 — 선택 대상(묶음 우선, 아니면 단일)을 가르고 element 클립보드 controller 의 복사 · 붙여넣기와 올가미 controller 의 삭제를 부른다. 단일 선택 삭제는 element 삭제 허브와 같은 함수(`deleteSelectedElement`)다. 붙여넣기 결과 선택은 올가미 모드 전환이 선택 수명 정책에 반영된 뒤 적용한다(§12.4 · [Editor Spec](/Specs/editor/docunote-editor-spec) §38.5) |
+| 올가미 도구 · 종류 필터 | DRAW 다섯째 도구 · 필터 칸 | 배치 모드면 취소하고 입력 모드를 올가미로 바꾼 뒤 IME 세션을 끈다(이미 올가미 모드면 무동작). 필터 칸은 토글 함수(`toggledLassoKinds` — 마지막 하나는 끄지 않는다)로 도구 상태를 바꾼다 |
+| 텍스트 메뉴 항목 | 텍스트 메뉴 | 잘라내기 · 복사 · 붙여넣기 · 삭제는 클립보드 host 로, 전체 선택은 `SelectPageText` dispatch 로 간다 — 단 붙여넣기는 먼저 element 붙여넣기 갈래(허브 인자 `elementPasteAtCaret` — Caret 메뉴에서 element 클립이 최신이면 누른 점에 element 를 붙인다)를 묻는다. 전체 선택이 아니면 이어서 선택을 접는다 |
 | 준비된 붙여넣기 적용 | 편집 화면의 준비 수집(`preparedPastes` — 허브와 ViewModel 을 열쇠로 한 수집, 허브가 다시 만들어지면 수집도 새 허브로) | 조합 확정 → `applyPreparedPaste` → IME 버퍼 초기화 — 키 경로의 클립보드 동작과 같은 IME 규율([Editor Spec](/Specs/editor/docunote-editor-spec) §37.4 · [ADR-0295](/Decisions/ADR-0295-수식이든조각의붙여넣기는작업스레드에서준비하고메인에서적용한다)) |
 | 텍스트 메뉴 닫기 | 텍스트 메뉴의 닫기 요청 | 선택을 접는다. 텍스트 메뉴는 밖 tap 으로 스스로 닫히지 않아(§14.4) 이 요청은 실사용 경로에서 발화하지 않는다. back 은 이 허브를 거치지 않고 back 처리기가 같은 선택 접기를 직접 부른다(§4.4) |
 | 서식 토글 | HOME 굵게 · 기울임 · 밑줄 · 취소선 | 탭이 올린 (토글 종류, 값)을 그 토글 필드 하나만 채운 패치(`TextFormatToggle.patch`)로 만들어 툴바 서식 라우팅 `applyToolbarTextFormat` 에 넘긴다 — 조합 중이면 조합 중인 글자에 바로 적용되고(coordinator 의 조합 구간 적용 — [Editor Spec](/Specs/editor/docunote-editor-spec) §4.3.3.5), 아니면 `ApplyTextFormat` 으로 dispatch 된다. 값은 툴바에 보이는 켜짐 여부의 반대다. 선택 범위가 있으면 범위 안 텍스트의 그 필드만 바뀌고 다른 문자 서식(글꼴 · 크기 · 색 · 나머지 토글)은 보존된다. 섞인 범위는 꺼짐으로 보이므로 누르면 범위 전체가 켜진다([Editor Spec](/Specs/editor/docunote-editor-spec) §11.4, [ADR-0187](/Decisions/ADR-0187-선택범위서식의툴바표시와혼합규칙)) |
@@ -776,7 +781,7 @@ Editor 화면의 편집 세션 부품 조립(`rememberEditorSessionParts`)이 �
 | crop 토글 · 이미지 삽입 | INSERT | crop 편집 진입 · 커밋 / 시스템 이미지 선택기(§18.4)의 결과를 이미지 ViewModel 의 배치 준비(`prepareImagePlacement`)에 넘긴다 — 문서는 바뀌지 않고 배치 모드가 열린다. 삽입은 사용자가 캔버스를 누르고 떼는 확정이 한다([Image Spec](/Specs/image/docunote-image-spec) §12). 고른 이미지를 받아들이지 못하면 배치 모드가 열리지 않고 Snackbar 로 알린다(§18.3) |
 | 새 페이지 · 페이지 삭제 | INSERT | `insertNewPageAfterCurrentPage`(하이라이트 페이지의 소유 PermanentPage chain 뒤) / 버튼 tap 시점의 `deletePageTarget` 을 스냅숏해 비어 있으면 `deletePage(대상, 화면 유지 앵커)` 를 즉시, 아니면 그 스냅숏으로 삭제 확인 대화상자(§18.2)를 연다 — 대상은 사이드바 하이라이트 페이지다(§18.5 · [ADR-0233](/Decisions/ADR-0233-페이지단위명령의대상은사이드바하이라이트페이지)) |
 | 페이지 설정 | LAYOUT | 표시 중인 페이지 설정(하이라이트 페이지의 소유 PermanentPage)을 기준값으로 `applyPageSettingsToCurrentPage(기준값, 새 값, 화면 유지 앵커)` 를 부른다 — 기준값은 합성 시점에 고정한 값이고, 앵커는 dispatch 직전 캔버스 provider 로 캡처한다(§15.2 · [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §24.8) |
-| 의도 채널 · 모드 · 펜 | LAYOUT 여백 프리셋 · DRAW | Editor 화면 지역 상태를 갱신한다(§17.3) — dispatch 없음. 펜 설정 변경 · 손가락-펜 전환은 배치 모드면 먼저 배치를 취소한다 |
+| 의도 채널 · 모드 · 펜 | LAYOUT 여백 프리셋 · DRAW | Editor 화면 지역 상태를 갱신한다(§17.3) — dispatch 없음. 펜 설정 변경 · 손가락-펜 전환은 배치 모드면 먼저 배치를 취소한다. 올가미 모드에서 펜 설정을 바꾸면(펜 · 지우개 버튼) 입력 모드를 텍스트 입력으로 돌린다 — 도형 도구 무장 중의 펜 설정 변경은 입력 모드를 건드리지 않는다 |
 | 수식 넣기 | INSERT "수식 넣기" | Editor 화면이 직접 결선한다(허브 메서드 아님) — 입력 모드가 텍스트 입력이 아니면 텍스트 입력으로 돌린 뒤, 선택이 수식 1 자와 정확히 같으면 그 수식의 재편집, 아니면 새 수식으로 수식 편집 패널을 연다(열 때의 세션 활성을 넘긴다 — [Editor Spec](/Specs/editor/docunote-editor-spec) §35.7) |
 | 탭 전환 | 툴바 패널 | 선택을 접는다 — 배치 모드는 유지한다 |
 
@@ -790,7 +795,7 @@ Editor 화면의 편집 세션 부품 조립(`rememberEditorSessionParts`)이 �
 |---|---|---|
 | `resolveShapeStyleTarget` | 선택 도형 | 있으면 선택 element — 선택 도형의 스타일을 교체하는 명령 dispatch. 없으면 다음 그리기 — 도형 ViewModel 의 기본 스타일 갱신(dispatch 없음) |
 | `resolveImageStyleTarget` | 선택 이미지 | 있으면 선택 element — 선택 이미지의 스타일 교체. 없으면 무동작 |
-| `resolveSelectedElementDeleteTarget` | 도형 · 이미지 메뉴 신호 | 도형 신호가 있으면 도형, 아니면 이미지 신호가 있으면 이미지, 둘 다 없으면 없음. element 메뉴 항목 목록도 같은 판정으로 고른다 |
+| `resolveSelectedElementDeleteTarget` | 도형 · 이미지 메뉴 신호 | 도형 신호가 있으면 도형, 아니면 이미지 신호가 있으면 이미지, 둘 다 없으면 없음. element 메뉴 항목 목록도 같은 판정으로 고른다. 삭제 실행은 `deleteSelectedElement`(라우터 판정 → 그쪽 ViewModel 선택 삭제 → 두 메뉴 신호 지움) 한 함수이고 element 삭제 허브와 element 편집 실행(잘라내기 · 키 삭제 — 메뉴 신호가 없으면 선택 id 로 신호 값을 만든다)이 함께 쓴다 |
 
 패널 표시값(`resolvePanelShapeStyle` · `resolvePanelShapeType` · `resolvePanelImageStyle`)과 라우팅 판정은 한 번 구독한 같은 선택 element 값에서 파생된다 — 표시와 적용 대상이 갈라지지 않는다. 스타일 패널 표시값 파생의 정본은 [Editor Spec](/Specs/editor/docunote-editor-spec) §11.5 다. 라우터는 Compose 에 의존하지 않는 순수 함수다.
 
@@ -805,7 +810,7 @@ Editor 화면의 편집 세션 부품 조립(`rememberEditorSessionParts`)이 �
 | 도형 · 이미지 선택 id 의 변화로 element 선택 성립 | 텍스트 선택 · 메뉴 접기 |
 | 비어 있지 않은 텍스트 선택 성립 | element 선택 모두 해제([ADR-0115](/Decisions/ADR-0115-비collapsed텍스트선택성립시element선택대칭해제)) |
 | element 메뉴 신호 성립 | 텍스트 선택 · 메뉴 접기 |
-| 입력 모드 변화 | 텍스트 입력이 아닌 모드로 들어가면 element 선택 해제(`ModeSelectionGuard`), 방향과 무관하게 텍스트 선택 접기 |
+| 입력 모드 변화 | 직전 모드가 올가미이고 새 모드가 아니면 올가미 묶음 선택과 element 선택을 함께 해제(정책이 직전 모드를 기억한다). 텍스트 입력이 아닌 모드로 들어가면 element 선택 해제(`ModeSelectionGuard`), 방향과 무관하게 텍스트 선택 접기. 같은 효과 안에서 이어 모드 반영 콜백(`onInputModeApplied`)을 부른다 — element 편집 실행이 미뤄 둔 붙여넣기 결과 선택을 여기서 적용해 진입 해제에 풀리지 않는다 |
 | 도형 그리기 완결 횟수(`ShapeViewModel.completedDrawings`)가 늘고 입력 모드가 도형 그리기(`ShapeToolRelease.shouldRelease`) | 입력 모드를 텍스트 입력으로 되돌린다 — 완결(확정 · 너무 작음 폐기 · 확정 실패 복귀)만 해당하고, 취소(두 번째 손가락 · 시스템 터치 취소 · 입력 코루틴 취소)는 도형 도구 무장을 남긴다([ADR-0210](/Decisions/ADR-0210-도형도구1회성무장의그리기완결소비와취소유지)) |
 | 툴바 탭 전환 | 텍스트 선택 접기 |
 | 이미지 배치 모드 진입(대기 이미지가 없다가 생김) | element 선택 모두 해제 · 텍스트 선택 접기 · 입력 모드가 텍스트 입력이 아니면 텍스트 입력으로 되돌린다. 배치 모드가 끝날 때는 아무것도 하지 않는다 — 확정 직후 선택된 새 이미지를 지우지 않는다([Image Spec](/Specs/image/docunote-image-spec) §12.3) |
@@ -857,8 +862,9 @@ IME 세션 활성 상태는 Editor 화면이 기억하는 IME 세션 상태기�
 | long-press · 다중 tap 단위 선택 | 활성 | 캔버스의 텍스트 선택 dispatch 완료 콜백 — 버퍼 초기화 · 활성화 |
 | 수식 편집 패널 닫힘 | 활성 | 패널 보유자의 닫힘 완료 사건을 화면이 상태기계의 `onFormulaPanelClosed` 로 전한다 — 재개 요청이면 재개 대기를 세우고 아니면 남은 대기를 내린다. 켜는 판정은 상태기계 안 한 술어(대기 ∧ 양보 해제 처분 완료 ∧ 활동 창 focus ∧ 활동 창 키보드 내려감)이고, 효과 열의 세 관측(키보드 가시성 수집 — 하강 처리 직후 · 양보 관측 — 선택 접기 직후 · 활동 창 focus 수집)이 각자 처분 뒤 같은 호출에서 판정한다. 그래서 패널 창 제거의 키보드 하강은 언제나 재개보다 먼저 처리된다. 켰으면 효과 열 콜백이 소프트 키보드 표출 요청 · 버퍼 초기화를 한다. 대기는 켬 · `ON_PAUSE` · 다른 트리거의 활성 · 재개 요청이 아닌 닫힘에서 내린다 — 앱 전환은 세션을 되살리지 않는다([Editor Spec](/Specs/editor/docunote-editor-spec) §18.8 · [ADR-0291](/Decisions/ADR-0291-수식편집패널이앱안에서닫히면연시점에켜져있던문서입력세션을다시켠다)) |
 | 도형 도구 선택 | 비활성 | 도형 도구 허브(§12.2) |
+| 올가미 도구 선택 | 비활성 | 올가미 도구 허브(§12.2) |
 | 페이지 밖 tap | 비활성 | 캔버스의 페이지 밖 tap 콜백 |
-| element 선택 · 조작 release | 비활성 | (선택 있음 · 조작 없음) 관측 효과 |
+| element 선택 · 조작 release | 비활성 | (선택 있음 · 조작 없음) 관측 효과 — 선택은 도형 · 이미지 선택 id 와 올가미 묶음 선택, 조작은 도형 · 이미지 조작 mode 와 묶음 이동 중(둘 다 화면이 파생 상태로 읽어 끄는 프레임마다 재구성하지 않는다) |
 | 손글씨 스트로크 · 지우개(2종) | 비활성 | 손글씨 ViewModel 의 획 놓음 횟수 · 지우개 커서 소멸 횟수가 직전 관측값보다 느는 것을 각각 관측하는 효과 — 첫 composition 의 값은 기준점이라 발화하지 않는다. 판정으로 거둔 획 · 커서는 횟수를 늘리지 않는다(세는 규칙은 [Handwriting Spec](/Specs/handwriting/docunote-handwriting-spec) §4.3) |
 | 소프트 키보드 하강 | 비활성 | IME 인셋 애니메이션 목표값 관측 효과 — 인셋 값은 snapshot 흐름 안에서만 읽어 인셋 프레임마다 재구성하지 않는다 |
 | 편집형 양보 획득 | 비활성 | 양보 카운터 관측 효과 — 카운터가 0 으로 돌아왔을 때 세션이 비활성이면 선택을 접는다 |
@@ -902,7 +908,7 @@ IME 세션 활성 상태는 Editor 화면이 기억하는 IME 세션 상태기�
 4. **본문 Canvas** — 콘텐츠 앵커 노드와 같은 배치(여백 offset · 누적 콘텐츠 치수를 노드 extent 예산으로 절사한 크기)로 놓여 노드 원점이 콘텐츠 원점이고, draw 무효화 격리 layer 를 가진다([ADR-0028](/Decisions/ADR-0028-caret무효화격리철회및소비측단독격리)). 원점을 옮기지 않고 `renderViewport` 에 문서 · 가시 페이지 · 화면 매체(원본 조회는 편집 ViewModel 의 `bodies`) · 합성 제외 element(§14.3)를 넘겨 문서(용지 · 본문)를 그린다. 노드 크기와 그리기 입력이 배율 · pan 위치와 무관하고 가시 페이지 목록은 같은 페이지 · 같은 원점이면 같은 인스턴스라, 가시 페이지가 그대로인 pan · 확대에서는 본문을 다시 기록하지 않는다([ADR-0240](/Decisions/ADR-0240-콘텐츠Canvas재기록은가시페이지집합과문서변경으로한정한다)).
 5. **콘텐츠 앵커 노드** — 본문 Canvas · 페이지 chrome 레이어와 같은 배치 값을 쓴다. 변환 노드의 여백(viewport 를 최소 배율로 나눈 정수 px — 배율 무관, [ADR-0250](/Decisions/ADR-0250-편집화면변환노드의여백은viewport를최소배율로나눈값으로배율과무관하게둔다))만큼 offset 하고(composition 이 아니라 layout 블록의 측정 람다가 그 값만의 파생 상태를 읽고, 배치 블록은 배치 layer 를 더 만들지 않는 `placeRelative` 만 한다), 크기는 누적 콘텐츠 치수를 노드 extent 예산으로 절사한 값이다. 그 안에 맞춤 상자 측정 앵커 노드(그리지 않는다 — 크기는 상하 배열이면 문서 최대 폭 × 첫 페이지 높이, 좌우 배열이면 첫 페이지 폭 × 문서 최대 높이)와 시각 레이어(§14.2)가 놓인다.
 6. **입력 어댑터** — 변환 노드 밖, viewport 노드의 직접 자식이다(화면 px).
-7. **컨텍스트 메뉴** 두 종 — viewport 노드 안에서 화면 px anchor 로 연다(§14.4).
+7. **컨텍스트 메뉴** 네 종 — viewport 노드 안에서 화면 px anchor 로 연다(§14.4).
 8. **이미지 배치 안내 배너** — 배치 모드인 동안만 viewport 노드의 마지막 자식으로 상단 중앙에 내용 크기로 놓인다. 변환 노드 밖이라 zoom · pan 과 무관하게 제자리이고, 입력 어댑터보다 나중 자식이라 자기 영역의 터치를 먼저 받는다(배너 밖은 입력 어댑터가 받는다) — 일시 모드 공용 배너(`compose/components/` — 스포이드 카드와 같은 컴포저블)에 배치 문구 · 취소 라벨을 넘긴다. 문구 · 취소의 정본은 [Image Spec](/Specs/image/docunote-image-spec) §12.4.
 
 누적 콘텐츠 치수의 원값은 좌표 · pan 경계 · 컬링 · 재배치 트리거가 쓰고, 절사값은 노드 치수 인자에만 쓴다([ADR-0099](/Decisions/ADR-0099-콘텐츠캔버스노드extent예산절사채택) · [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §21).
@@ -920,15 +926,17 @@ IME 세션 활성 상태는 Editor 화면이 기억하는 IME 세션 상태기�
 | 2.7 | `ImageLayer` | 항상 | 선택 이미지 chrome · 조작 중 본체 · crop 미리보기 — crop 미리보기의 두 단계 dim(§7.4)이 이 레이어 안에서 그려진다. 2단계 dim 의 바깥 사각형은 배치 dim 과 같은 사각형(누적 콘텐츠 치수 원값 + viewport 여유)이라 아래 레이어 전체를 덮고, 위 레이어(되돌림 강조 · 텍스트 선택 · 핸들 · 조합 밑줄 · caret)는 덮지 않는다 — crop 세션 중에는 element 선택으로 텍스트 선택이 해제되고 IME 세션이 꺼져 있어 위 텍스트 레이어가 그려지지 않는다 |
 | 2.71 | `ImagePlacementDimLayer` | 배치 모드(대기 이미지 있음) | 페이지 바깥 1단계 dim(§7.4) — 가시 페이지 사각형 전체(여백 포함)를 뚫는다. 바깥 사각형은 누적 콘텐츠 치수 원값 + viewport 여유에서 직접 잡는다(노드 치수 절사와 무관 — 긴 문서의 주축 끝까지 덮는다) |
 | 2.72 | `ImagePlacementGhostLayer` | 위와 같음 — 그리기는 배치 고스트가 있을 때만 | 배치 고스트 — 고스트 페이지 원점으로 옮겨 이미지 렌더러로 반투명하게 그린다([Image Spec](/Specs/image/docunote-image-spec) §12.4) |
+| 2.73 | `LassoSelectionLayer` | 항상 — 그리기는 묶음 선택이 있을 때만 | 묶음 선택 강조(되돌림 강조와 같은 형상 · 색, 피크 알파 고정) · 합집합 잉크 경계 점선 사각형 · 본체 — 이동 중이면 잡은 element 전부(자르지 않음), 멈춰 있으면 고른 획 가운데 페이지 밖에 걸친 획의 기준 페이지 밖 몫만(페이지 사각형 밖 clip — 페이지 안 몫은 본문 Canvas 가 그린다, [ADR-0307](/Decisions/ADR-0307-고른획의페이지밖몫은묶음선택층이같은잉크로그린다)). 층 안 세 노드(본체 · 강조 · 점선)는 원천 페이지 자리에 한 번 그리고 변위는 레이어 이동 값으로만 따른다 — 그리기 람다는 표시 대상 · 두 원본 신호(`originalBitmapEpoch` · `residencyEpoch`) · 점선의 배율만 읽는다([ADR-0302](/Decisions/ADR-0302-묶음이동미리보기는grab시점기하를한번기록하고레이어이동으로옮기며비용은같은문서단일element끌기대비로판정한다)). 선택 · 미리보기는 State 로 수집해 provider 로 넘긴다([Editor Spec](/Specs/editor/docunote-editor-spec) §38.7) |
 | 2.75 | `RevealHighlightLayer` | 항상 | 되돌림 강조 — 강조가 없으면 그리지 않는다. 입력 모드와 무관하다([ADR-0131](/Decisions/ADR-0131-되돌림강조의채움페이드형상과시간축Layer소유)) |
+| 2.76 | `LassoPreviewLayer` | 항상 — 그리기는 진행 중 올가미가 있을 때만 | 진행 중 올가미 점선(소유 페이지 원점 + 위치 합성 함수) |
 | 2.8 | `SelectionLayer` | 텍스트 입력 모드 ∧ 선택 fragment 가 있음 | 선택 하이라이트([ADR-0070](/Decisions/ADR-0070-선택하이라이트렌더의전용레이어귀속과화면엔진세대결속)) |
 | 2.9 | `SelectionHandleLayer` | 위와 같음 — IME 세션과 무관 | 선택 핸들 |
 | 2.95 | `ComposingUnderlineLayer` | 텍스트 입력 모드 ∧ 조합 fragment 가 있음 | 조합 구간 표지 — 조합 중인 글자 아래 줄 박스 아래 끝에 caret 과 같은 색 · 두께의 밑줄([Editor Spec](/Specs/editor/docunote-editor-spec) §32, [ADR-0193](/Decisions/ADR-0193-IME조합구간표지의화면전용레이어와caret동형밑줄)) |
 | 3 | `CursorLayer` | 텍스트 입력 모드 ∧ 커서와 caret 위치가 해상됨 ∧ 선택 fragment 가 없음 ∧ IME 세션 활성 | caret |
 | 변환 노드 밖 | `EditorInputLayer` | 항상 | — (포인터 입력) |
 
-- 도형 그리기 모드에는 그 모드 전용 레이어가 없다 — 텍스트 입력 전용 네 레이어가 빠질 뿐이다.
-- 콘텐츠 캔버스의 인자는 16개이고 기본값은 `modifier` 하나다 — 편집 세션 협력자(ViewModel 4종 · element 조작 묶음 · 렌더 · 산출 협력자)는 세션 묶음 `EditorCanvasSession` 으로, 펜 · 두 메뉴 · 입력 콜백 · 뷰포트 요청 · 뷰포트 처리 콜백은 각 묶음으로 받는다. 협력자가 빠진 조립은 컴파일되지 않으므로 레이어가 조용히 마운트되지 않는 경로가 없다. Editor 화면(본문)은 묶음마다 그것이 담는 composition 값 전부를 키로 기억해 만든다 — 키가 빠지면 묶음 안 람다가 옛 값에 고착되고, 키 없이 매 구성 새로 만들면 캔버스가 재구성을 건너뛰지 못한다(묶음은 참조 동일성으로 비교한다). 프레임 값(변환 · viewport 크기)은 어느 묶음에도 들지 않는다(UI-INV9).
+- 도형 그리기 모드와 올가미 모드에는 그 모드 전용 레이어가 없다 — 텍스트 입력 전용 네 레이어가 빠질 뿐이다(올가미 두 레이어는 입력 모드와 무관하게 마운트되고, 묶음 선택은 올가미 모드에서만 생긴다).
+- 콘텐츠 캔버스의 인자는 18개이고 기본값은 수식 패널 묶음 · `modifier` 둘이다 — 편집 세션 협력자(ViewModel 4종 · element 조작 묶음 · 올가미 선택 controller · 렌더 · 산출 협력자 — 획 렌더러 포함)는 세션 묶음 `EditorCanvasSession` 으로, 펜(올가미 종류 필터 포함) · 세 메뉴(element · 올가미 · 텍스트) · 입력 콜백 · 뷰포트 요청 · 뷰포트 처리 콜백은 각 묶음으로 받는다. 협력자가 빠진 조립은 컴파일되지 않으므로 레이어가 조용히 마운트되지 않는 경로가 없다. Editor 화면(본문)은 묶음마다 그것이 담는 composition 값 전부를 키로 기억해 만든다 — 키가 빠지면 묶음 안 람다가 옛 값에 고착되고, 키 없이 매 구성 새로 만들면 캔버스가 재구성을 건너뛰지 못한다(묶음은 참조 동일성으로 비교한다). 프레임 값(변환 · viewport 크기)은 어느 묶음에도 들지 않는다(UI-INV9).
 - 선택 fragment · 조합 fragment 와 caret 위치는 캔버스가 편집 스코프의 LayoutEngine 에 직접 질의해 한 곳에서 산출한다(조합 fragment 는 선택 fragment 와 같은 질의 함수로 조합 범위를 질의한다) — ViewModel 파생 상태를 두지 않는다([Editor Spec](/Specs/editor/docunote-editor-spec) §24.3). caret 위치는 입력 모드와 무관하게 늘 산출된다(커서 추종 키의 원천 — §15.2).
 - chrome 을 그리는 레이어는 배율을 draw 시점에 provider 로 읽는다(§16.2). 도형 · 이미지 레이어는 뷰포트 변환을 받지 않는다 — 변환 노드 안에서 content px 로 그린다([Shape Spec](/Specs/shape/docunote-shape-spec) §5.3 · [Image Spec](/Specs/image/docunote-image-spec) §5.4).
 
@@ -936,7 +944,7 @@ IME 세션 활성 상태는 Editor 화면이 기억하는 IME 세션 상태기�
 
 ### 14.3 조작 중 element 의 렌더 인계 [계약]
 
-선택 element 가 조작(이동 · 크기 · 회전 · crop) 중이면 그 본체는 도형 · 이미지 레이어가 조작 중 값으로 그리고, 본문 Canvas 는 같은 id 를 합성에서 제외한다. 게이트는 도형 · 이미지 조작 mode 의 "조작 중" 여부 하나이며, 레이어와 합성 제외 목록이 이 값을 함께 읽는다([ADR-0143](/Decisions/ADR-0143-명령dispatch본문의동기완주계약과비동기전환여지폐기)). 놓는 순간의 커밋은 mode 전이와 같은 입력 처리 안에서 반영되므로, 게이트가 꺼지는 재구성은 커밋된 문서를 본다([Editor Spec](/Specs/editor/docunote-editor-spec) §11.6). crop 편집도 조작 중에 포함되며, 그 동안 이미지 레이어는 편집 전용 미리보기를 그린다.
+선택 element 가 조작(이동 · 크기 · 회전 · crop) 중이면 그 본체는 도형 · 이미지 레이어가 조작 중 값으로 그리고, 본문 Canvas 는 같은 id 를 합성에서 제외한다. 올가미 묶음 이동 중에는 묶음 선택 id 전부를 제외하고 묶음 선택 레이어가 잡은 element 를 레이어 이동으로 옮겨 자르지 않고 그린다(`movingBundleIds` — 미리보기가 있는 동안만, 화면이 파생 상태로 읽는다). 멈춘 묶음 선택은 제외하지 않는다 — 본문 Canvas 가 페이지 안 몫을, 묶음 선택 레이어가 고른 획의 페이지 밖 몫만 그린다. 도형 · 이미지의 게이트는 조작 mode 의 "조작 중" 여부 하나이며, 레이어와 합성 제외 목록이 이 값을 함께 읽는다([ADR-0143](/Decisions/ADR-0143-명령dispatch본문의동기완주계약과비동기전환여지폐기)). 놓는 순간의 커밋은 mode 전이와 같은 입력 처리 안에서 반영되므로, 게이트가 꺼지는 재구성은 커밋된 문서를 본다([Editor Spec](/Specs/editor/docunote-editor-spec) §11.6). crop 편집도 조작 중에 포함되며, 그 동안 이미지 레이어는 편집 전용 미리보기를 그린다.
 
 조작 중 본체와 도형 그리기 미리보기를 그릴 owner 페이지 원점은 조작 중 owner(페이지 경계를 넘는 재귀속)를 먼저, 없으면 문서상 owner 를 써서 `pageOriginContentPx` 로 얻는다. owner 페이지를 찾지 못하면 원점을 null 로 넘기고 레이어는 그 프레임을 그리지 않는다.
 
@@ -947,9 +955,11 @@ IME 세션 활성 상태는 Editor 화면이 기억하는 IME 세션 상태기�
 | 메뉴 | 표출 조건 | anchor |
 |---|---|---|
 | element 메뉴 | element 메뉴 신호가 있고, 신호의 element 가 현재 선택 도형 또는 선택 이미지이며, 두 anchor 가 화면 px 로 해상됨 | 선택 element 의 bounds · 변형과 화면 dp 세로 gap(§16.2)으로 page-local anchor 둘을 정하고 `pageLocalEmuToScreenPx` 로 정변환한다 |
+| 묶음 메뉴 | 올가미 controller 의 메뉴 신호가 있고 묶음 선택 · 경계가 있음(이동을 시작하면 신호가 꺼진다). 메뉴 host 는 신호가 켜졌을 때만 선택 · 경계 값을 읽는다 — 메뉴가 닫힌 이동 중에는 끄는 프레임마다 바뀌는 경계가 host 를 다시 구성하지 않는다 | 합집합 잉크 경계의 위 · 아래 변 가운데에서 화면 4 dp(`MENU_GAP_MARGIN_DP`) 떨어진 page-local anchor 둘을 소유 페이지 기준 `pageLocalEmuToScreenPx` 로 정변환한다. 신호 · 경계 · 배율은 메뉴 host 안에서 읽는다 |
+| 올가미 붙여넣기 메뉴 | element 편집 실행의 붙여넣기 메뉴 위치가 있음(올가미 모드 손가락 길게 누르기 · element 클립 최신) | 누른 점을 정변환한다 |
 | 텍스트 메뉴 | 렌더 게이트를 통과한 신호가 있고(element 메뉴 신호가 있으면 비워진다), 텍스트 입력 모드이며, 항목이 있고, 선택 드래그 중이 아니며, anchor 가 해상되고, 기준 rect 중 하나가 viewport 와 교차 | 선택이면 선택 fragment rect 에, caret 이면 caret rect 에서 anchor 둘을 정하고(선택이면 하단에 화면 dp 핸들 여유를 더한다) 정변환한다 |
 
-두 메뉴는 focus 를 갖지 않는 공용 Popup 골격을 공유하고([Editor Spec](/Specs/editor/docunote-editor-spec) §18.7 · [ADR-0078](/Decisions/ADR-0078-컨텍스트메뉴Popup의nonfocusable전역규약)), 밖 tap 으로 스스로 닫히는 것은 element 메뉴뿐이다. 표출 조건 가운데 신호 유무 · 입력 모드 · 항목 · 선택 드래그는 캔버스 본문이 판정하고, 기하 대조 · anchor 해상 · 뷰포트 교차(텍스트 메뉴)는 메뉴마다 자기 재구성 스코프(메뉴 host)에서 판정 · 산출한다 — 선택 element 값 · 배율 · 변환을 그 스코프에서 읽어, 텍스트 메뉴가 열린 채 pan · pinch 해도 캔버스 본문이 다시 구성되지 않는다(UI-INV9). host 는 레이아웃 노드를 만들지 않으므로 Popup 의 기준 노드는 캔버스의 viewport Box 그대로다. 항목 · 활성 · 소거의 계약은 [Editor Spec](/Specs/editor/docunote-editor-spec) §24.4 · §24.5 · §28.3 이 규정한다.
+네 메뉴는 focus 를 갖지 않는 공용 Popup 골격을 공유하고([Editor Spec](/Specs/editor/docunote-editor-spec) §18.7 · [ADR-0078](/Decisions/ADR-0078-컨텍스트메뉴Popup의nonfocusable전역규약)), 밖 tap 으로 스스로 닫히는 것은 element 메뉴 · 묶음 메뉴 · 올가미 붙여넣기 메뉴다(텍스트 메뉴만 아니다). 표출 조건 가운데 신호 유무 · 입력 모드 · 항목 · 선택 드래그는 캔버스 본문이 판정하고, 기하 대조 · anchor 해상 · 뷰포트 교차(텍스트 메뉴)는 메뉴마다 자기 재구성 스코프(메뉴 host)에서 판정 · 산출한다 — 선택 element 값 · 배율 · 변환을 그 스코프에서 읽어, 텍스트 메뉴가 열린 채 pan · pinch 해도 캔버스 본문이 다시 구성되지 않는다(UI-INV9). host 는 레이아웃 노드를 만들지 않으므로 Popup 의 기준 노드는 캔버스의 viewport Box 그대로다. 항목 · 활성 · 소거의 계약은 [Editor Spec](/Specs/editor/docunote-editor-spec) §24.4 · §24.5 · §28.3 이 규정한다.
 
 수식 편집 패널 창은 이 표의 메뉴가 아니지만 콘텐츠 캔버스가 띄운다 — 캔버스가 패널 상태의 앵커(새 수식은 열 때 커서, 재편집은 그 수식 자리)로 텍스트 메뉴와 같은 page-local anchor 산출과 `pageLocalEmuToScreenPx` 정변환을 거쳐 편집 위치 사각형을 얻고, 그 사각형 아래에 카드를 붙인다(넘치면 위로 뒤집되, 뒤집은 아랫변인 사각형 윗변도 아랫변 한계(화면 하단 여백 · 카드 안 focus 동안의 키보드 윗변) 안일 때만 — 아니면 아랫변을 그 한계에 맞춘다). 앵커 사각형은 패널 상태의 앵커가 바뀔 때(열 때)만 다시 구하고, 구하지 못하면 창을 띄우지 않는다(패널 상태는 열린 채다). 창은 색상 팔레트 모달 창과 같은 골격(§18.4)이다.
 
@@ -1087,7 +1097,7 @@ dp 규격 값의 정본은 `ElementHandleMetrics` · `SelectionHandleMetrics` �
 | 탭 | 입력 | Editor 화면 결선 |
 |---|---|---|
 | HOME | 글자 크기 · 서식 토글 4종 · 문단 정렬 · 줄 간격 · 글자 색 · 사용자 지정 색 편집 시작 색 · 최근 사용 색 목록 · 기록 콜백 · 편집형 양보 | 표시값은 Editor 화면의 서식 표시 상태(선택이 있으면 선택 범위 서식 요약 — 섞이면 토글 꺼짐 · 크기 칸 빈 칸 · 글자 색 "현재 색 없음", [Editor Spec](/Specs/editor/docunote-editor-spec) §11.4 · §18.9) · 서식 · 크기 · 색 허브(§12.2) · 최근 사용 색은 호스트 파라미터 통과([Editor Spec](/Specs/editor/docunote-editor-spec) §29.6). 문단 정렬 · 줄 간격은 서식 표시 상태의 `currentAlignment` · `currentLineSpacing`(범위 문단이 섞이면 `null` — 정렬 버튼 모두 꺼짐 · 줄 간격 칸 빈 칸, [Editor Spec](/Specs/editor/docunote-editor-spec) §11.4.5)으로 그리고 정렬 · 줄 간격 허브로 올린다. 줄 간격 칸은 편집형 양보 생산자이며, 그 칸이 focus 를 쥔 동안 글꼴 크기 앵커 · 프리셋 버튼을 열면 칸의 편집을 focus 를 놓지 않고 확정한다([Editor Spec](/Specs/editor/docunote-editor-spec) §18.9). 칸은 편집 중 바깥 값 변화로 입력한 글자를 잃지 않고 고치지 않은 글자만 바깥 값을 따라간다. 프리셋 메뉴 팝업은 focus 를 갖지 않고, 열린 동안 뒤로 가기는 메뉴만 닫는다 |
-| DRAW | 펜 종류 · 펜 색 · 펜 두께 / 지우개 크기(라벨은 지우개 원의 지름 — `EraserSize.diameterPt`) · 지우개 필압 반영 스위치 · 손가락 펜 스위치 · 최근 사용 색 목록 · 기록 콜백 · 편집형 양보 | 펜 설정(펜 종류별 색 · 두께 기억과 함께 갱신 — 이미 고른 도구 버튼을 다시 누르면 현재 설정을 그대로 올려 두께 · 크기가 유지된다. 값은 같아도 펜 설정 변경으로 올라가므로 그에 걸린 배치 모드 취소(§12.2)는 일어난다) · 손가락 펜 — Editor 화면 저장 · 복원 상태(§17.3). 두께 · 크기 슬라이더는 끄는 동안 thumb · 숫자만 따라가고 손을 뗄 때 한 번 올리며, 시스템 터치 취소로 끝난 끌기는 올리지 않는다 · 최근 사용 색은 호스트 파라미터 통과([Editor Spec](/Specs/editor/docunote-editor-spec) §29.6) |
+| DRAW | 펜 종류 · 올가미 도구(다섯째 버튼 — 올가미 모드면 색 · 두께 · 지우개 필압 대신 종류 필터 칸 셋: 손글씨 · 도형 · 이미지, 펜 버튼 선택 표시 꺼짐) · 펜 색 · 펜 두께 / 지우개 크기(라벨은 지우개 원의 지름 — `EraserSize.diameterPt`) · 지우개 필압 반영 스위치 · 손가락 펜 스위치 · 최근 사용 색 목록 · 기록 콜백 · 편집형 양보 | 올가미 도구 · 종류 필터 허브(§12.2) · 펜 설정(펜 종류별 색 · 두께 기억과 함께 갱신 — 이미 고른 도구 버튼을 다시 누르면 현재 설정을 그대로 올려 두께 · 크기가 유지된다. 값은 같아도 펜 설정 변경으로 올라가므로 그에 걸린 배치 모드 취소(§12.2)는 일어난다) · 손가락 펜 — Editor 화면 저장 · 복원 상태(§17.3). 두께 · 크기 슬라이더는 끄는 동안 thumb · 숫자만 따라가고 손을 뗄 때 한 번 올리며, 시스템 터치 취소로 끝난 끌기는 올리지 않는다 · 최근 사용 색은 호스트 파라미터 통과([Editor Spec](/Specs/editor/docunote-editor-spec) §29.6) |
 | INSERT | 도형 도구 · 도형 스타일 · 이미지 스타일(이미지 선택 중에는 이미지 섹션으로 전환 — crop 토글 포함) · 이미지 삽입 · 수식 넣기 · 새 페이지 · 페이지 삭제(삭제 가능 여부로 활성) · 순서 조정(선택 element 가 있을 때만 섹션 표시) · 최근 사용 색 목록 · 기록 콜백 · 편집형 양보 | 도형 · 이미지 · 페이지 · 순서 허브 · 수식 넣기 결선(§12.2) · 최근 사용 색은 호스트 파라미터 통과([Editor Spec](/Specs/editor/docunote-editor-spec) §29.6) |
 | LAYOUT | 표시 페이지 설정(방향 · 용지 · 여백) · 용지 프리셋 의도 · 여백 프리셋 의도 · 편집형 양보 | 페이지 설정 허브(§12.2) · 의도 채널(§17.3) |
 
@@ -1221,6 +1231,8 @@ dp 규격 값의 정본은 `ElementHandleMetrics` · `SelectionHandleMetrics` �
 | 축 전환 추종 억제 표지 | 방향 전환만으로 바뀐 커서 추종 키가 추종을 일으키지 않게, 전환 writer 가 남기고 커서 추종이 같은 키를 관측하면 소비하는 일회성 표지(§15.2 — 정의 정본은 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §20.1) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorViewportArbiter.kt:axisSwitchFollowMark` |
 | 사용자 변형 래치 | 방향 전환 · 페이지 점프 · 커서 추종 · 되돌림 노출 · 제스처 중 하나가 뷰포트를 옮긴 적이 있는지 기록하는 불리언 — 문서가 바뀌면 거짓으로 돌아가고, 참이면 초기 배치가 쓰지 않는다(§15.3) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:userHasTransformed` |
 | 뷰포트 앵커 | 재열기 · 재생성 뷰포트 위치 복원의 저장 단위 — 뷰포트 중앙이 가리키던 페이지 지점(페이지 id · 평탄 순번 · page-local EMU 점, 배율 없음). 본 모듈은 로드 경로에서 읽어 초기 배치 입력으로 하향하고 콘텐츠 캔버스의 이탈 캡처 판정을 보유자 기록으로 결선한다(§9.1 · §9.5). 정의 정본은 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §24 | `app/src/main/java/com/starpiece/docunote/domain/layout/ViewportAnchor.kt:ViewportAnchor` |
+| element 편집 실행 | element 잘라내기 · 복사 · 붙여넣기 · 삭제를 표면(묶음 · 단일 메뉴 · Caret 메뉴 · 올가미 붙여넣기 메뉴 · 키)과 무관하게 한 곳에서 하는 Editor 화면의 실행 객체 — 선택 대상 갈림, 복사 성공 뒤 잘라내기 삭제, 붙여넣기 결과 선택의 미룸(§12.2 · §12.4) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/ElementEditActions.kt:ElementEditActions` |
+| 모드 반영 콜백 | 선택 수명 효과 열이 입력 모드 변화에서 정책 처분 직후 부르는 콜백 — 모드를 바꾸며 미룬 선택을 그 처분에 풀리지 않게 적용하는 자리(§12.4) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/SelectionLifecyclePolicy.kt:SelectionLifecycleEffects` |
 
 ---
 
@@ -1334,6 +1346,11 @@ dp 규격 값의 정본은 `ElementHandleMetrics` · `SelectionHandleMetrics` �
 | [ADR-0292](/Decisions/ADR-0292-수식편집패널이열린동안편집화면크기를연순간그대로고정해키보드로줄지않게한다) | 수식 편집 패널이 열린 동안 편집 화면 크기를 연 순간 그대로 고정해 키보드로 줄지 않게 한다 | §10.3 예외 · §9.5 패널 열림 → 콘텐츠 인셋 고정 행 · §11.1 호스트 지역 상태 행 |
 | [ADR-0293](/Decisions/ADR-0293-수식이섞인선택의앱전용표현은클립설명의extras에싣는다) | 수식이 섞인 선택의 앱 전용 표현은 클립 설명의 extras 에 싣는다 | 클립보드 host 의 쓰기 · 읽기 · 코덱 주입(§4.5) |
 | [ADR-0295](/Decisions/ADR-0295-수식이든조각의붙여넣기는작업스레드에서준비하고메인에서적용한다) | 수식이 든 조각의 붙여넣기는 작업 스레드에서 준비하고 메인에서 적용한다 | 준비된 붙여넣기 적용 허브 · 편집 화면 수집(§12.2) |
+| [ADR-0298](/Decisions/ADR-0298-올가미는입력모드이고올가미모드에서스타일러스는언제나올가미를그리며선택조작은손가락이한다) | 올가미는 입력 모드이고 올가미 모드에서 스타일러스는 언제나 올가미를 그리며 선택 조작은 손가락이 한다 | 도구 상태의 올가미 모드 · 종류 필터(§11.1), 올가미 도구 · 필터 허브와 올가미 모드의 펜 버튼(§12.2), 올가미 모드 이탈 해제(§12.4), IME 세션 올가미 도구 트리거(§13.3), DRAW 탭(§17.2) |
+| [ADR-0300](/Decisions/ADR-0300-묶음선택은한페이지소유이며이동은비악화벽과포인터기준페이지전환을따르고변경은다건원자명령하나다) | 묶음 선택은 한 페이지 소유이며 이동은 비악화 벽과 포인터 기준 페이지 전환을 따르고 변경은 다건 원자 명령 하나다 | 올가미 controller 의 composition 소유(§11.1), 묶음 선택 · 이동 미리보기 레이어와 이동 중 합성 제외(§14.2 · §14.3), 묶음 메뉴(§14.4), IME 관측의 묶음 선택 · 이동(§13.3) |
+| [ADR-0301](/Decisions/ADR-0301-element클립보드는앱안문서간이고시스템클립보드표지로최신클립을가른다) | element 클립보드는 앱 안 문서 간이고 시스템 클립보드 표지로 최신 클립을 가른다 | 표지 포트의 클립보드 host 겸 구현 · `LocalElementClipMarker`(§4.5), 앱 수명 element 클립보드(§11.1), element 편집 실행 · Caret 붙여넣기 허브 갈래(§12.2), element 경로 키(§12.1), 붙여넣기 결과 선택의 모드 반영 콜백(§12.4), 올가미 붙여넣기 메뉴(§14.4) |
+| [ADR-0302](/Decisions/ADR-0302-묶음이동미리보기는grab시점기하를한번기록하고레이어이동으로옮기며비용은같은문서단일element끌기대비로판정한다) | 묶음 이동 미리보기는 grab 시점 기하를 한 번 기록하고 레이어 이동으로 옮기며 비용은 같은 문서 단일 element 끌기 대비로 판정한다 | 묶음 선택 층의 세 노드 · 레이어 이동 · 원본 신호(§14.2), 묶음 메뉴 host 의 경계 읽기(§14.4) |
+| [ADR-0307](/Decisions/ADR-0307-고른획의페이지밖몫은묶음선택층이같은잉크로그린다) | 고른 획의 페이지 밖 몫은 묶음 선택 층이 같은 잉크로 그린다 | §14.2 2.73 층 본체 노드 · §14.3 이동 중 렌더 인계(자르지 않음) · 멈춘 묶음의 페이지 밖 몫 |
 
 ---
 
@@ -1367,6 +1384,8 @@ dp 규격 값의 정본은 `ElementHandleMetrics` · `SelectionHandleMetrics` �
 | 페이지 패널 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/PageThumbnailPanel.kt` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/ThumbnailItem.kt` |
 | 텍스트 메뉴 항목 산출 · 렌더 게이트 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/TextContextMenuActions.kt` |
 | IME · focus 유틸 · 포인터 시스템 터치 취소 판별 · 슬라이더 취소 래치 · composition 코루틴의 메인 복귀 | `app/src/main/java/com/starpiece/docunote/presentation/compose/util/` |
+| 올가미 · element 클립보드 결선(세션 조립 · 편집 실행 · 표지 지역값) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorSessionParts.kt` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/ElementEditActions.kt` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/TextClipboardHost.kt` |
+| 올가미 레이어 · 메뉴 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/LassoSelectionLayer.kt` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/LassoPreviewLayer.kt` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/components/LassoContextMenus.kt` |
 
 ---
 

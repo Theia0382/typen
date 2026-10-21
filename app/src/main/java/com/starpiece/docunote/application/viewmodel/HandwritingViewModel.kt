@@ -5,7 +5,7 @@ import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.domain.common.logging.Logger
 import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import com.starpiece.docunote.domain.document.body.StrokePointSource
-import com.starpiece.docunote.domain.document.body.StrokePoints
+import com.starpiece.docunote.domain.document.body.strokePointsOf
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.NewStroke
 import com.starpiece.docunote.domain.document.model.Page
@@ -506,9 +506,7 @@ class HandwritingViewModel(
     /**
      * [element] 의 점 열(page-local 절대 EMU) — 원본이 메모리에 있으면 원본, 없으면 LOD.
      */
-    private fun strokePointsOf(element: StrokeElement): StrokePointSource =
-        editorViewModel.bodies.peek(element.body)?.let { StrokePoints.of(it, element.origin) }
-            ?: StrokePoints.of(element.lod, element.origin)
+    private fun strokePointsOf(element: StrokeElement): StrokePointSource = editorViewModel.bodies.strokePointsOf(element)
 
     /**
      * 선분-원 교차 알고리즘.

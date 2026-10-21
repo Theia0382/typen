@@ -34,6 +34,8 @@ internal object ReleasedBodyStore : BodyStore {
 
     override fun pin(key: MediaBodyKey, body: MediaBody) = released()
 
+    override fun pinIfAbsent(key: MediaBodyKey, body: MediaBody) = released()
+
     override suspend fun load(keys: Collection<BodyKey>) = unavailable(keys)
 
     override suspend fun verify(keys: Collection<BodyKey>) = unavailable(keys)

@@ -69,6 +69,11 @@ import com.starpiece.docunote.domain.document.body.MemoryBodyStore
 import com.starpiece.docunote.domain.image.model.MediaBytes
 import com.starpiece.docunote.presentation.image.intake.BitmapImageIntake
 import com.starpiece.docunote.presentation.image.lod.BitmapImageLodEncoder
+import com.starpiece.docunote.application.viewmodel.element.LassoSelectionController
+import com.starpiece.docunote.application.viewmodel.element.LassoKind
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import com.starpiece.docunote.presentation.handwriting.rendering.HandwritingRenderer
 
 /**
  * 놓은 뒤(release/crop 커밋)에도 조작 layer 게이트가 유지되지 않고 합성 순서(committed 문서) 로
@@ -222,25 +227,34 @@ class EditorCanvasReleaseGateInstrumentedTest {
                 // 편집 세션 — 기록 파이프라인 · 기록 도형 렌더러와 실 ViewModel · 실 이미지 렌더러(원본 비트맵 캐시)로 조립한다.
                 val session = remember {
                     val bitmaps = ImageBitmapCache()
+                    val controllers = ElementControllerSet(
+                        shapeController = shapeViewModel.transformController,
+                        imageController = imageViewModel.transformController,
+                        hitTestOverlay = { pageId, point, isCandidate ->
+                            layoutEngine.hitTestOverlay(editorViewModel.document.value, pageId, point, isCandidate)
+                        },
+                        onSelectShape = { shapeViewModel.selectShape(it) },
+                        onSelectImage = { imageViewModel.selectImage(it) },
+                        onDeselectShape = { shapeViewModel.deselectShape() },
+                        onDeselectImage = { imageViewModel.deselectImage() }
+                    )
                     EditorCanvasSession(
                         editorViewModel = editorViewModel,
                         handwritingViewModel = HandwritingViewModel(editorViewModel),
                         shapeViewModel = shapeViewModel,
                         imageViewModel = imageViewModel,
-                        elementControllers = ElementControllerSet(
-                            shapeController = shapeViewModel.transformController,
-                            imageController = imageViewModel.transformController,
-                            hitTestOverlay = { pageId, point, isCandidate ->
-                                layoutEngine.hitTestOverlay(editorViewModel.document.value, pageId, point, isCandidate)
-                            },
-                            onSelectShape = { shapeViewModel.selectShape(it) },
-                            onSelectImage = { imageViewModel.selectImage(it) },
-                            onDeselectShape = { shapeViewModel.deselectShape() },
-                            onDeselectImage = { imageViewModel.deselectImage() }
+                        elementControllers = controllers,
+                        lassoController = LassoSelectionController(
+                            editorViewModel = editorViewModel,
+                            elementControllers = controllers,
+                            hitTestLasso = { _, _, _ -> emptyList() },
+                            pageRect = { null },
+                            scope = CoroutineScope(Dispatchers.Main.immediate)
                         ),
                         collaborators = EditorCanvasCollaborators(
                             renderingPipeline = recordingPipeline,
                             layoutEngine = layoutEngine,
+                            strokeRenderer = HandwritingRenderer(),
                             shapeRenderer = recordingShapeRenderer,
                             imageRenderer = ImageRendererImpl(bitmaps),
                             screenOriginalBitmaps = bitmaps,
@@ -263,11 +277,16 @@ class EditorCanvasReleaseGateInstrumentedTest {
                     pen = CanvasPenState(
                         fingerAsPenEnabled = false,
                         penConfig = PenConfig.default(),
-                        eraserTipConfig = PenConfig.default().withPenType(PenType.ERASER)
+                        eraserTipConfig = PenConfig.default().withPenType(PenType.ERASER),
+                        lassoKinds = LassoKind.entries.toSet()
                     ),
                     elementMenu = ElementMenuBinding(
                         request = null, actions = emptyList(), isActionEnabled = { true },
-                        onDelete = {}, onCrop = {}, onReorder = {}, onDismiss = {}
+                        onDelete = {}, onCrop = {}, onReorder = {}, onDismiss = {}, onCut = {}, onCopy = {}
+                    ),
+                    lassoMenu = LassoMenuBinding(
+                        onBundleAction = {}, onBundleDismiss = {}, pasteMenuAt = null, onPaste = {}, onPasteDismiss = {},
+                        onLongPress = { _, _ -> }
                     ),
                     textMenu = TextMenuBinding(
                         request = null, actions = emptyList(), isActionEnabled = { true }, onAction = {}, onDismiss = {}

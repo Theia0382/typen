@@ -238,7 +238,7 @@ flowchart TB
 
 **뷰포트 writer 는 배열 축을 역할(주축 · 교차축)로 읽는다.** 이동 범위 제한(pan 경계)은 주축으로는 화면 중앙이 문서 주축 범위 안에 있게 하고(page 가장자리가 화면 중앙까지 온다 — 배율 무관), 교차축으로는 문서가 화면 교차축 길이의 `CROSS_AXIS_EDGE_MARGIN_FACTOR`(12%) 여유를 두고 들어가면 가운데에 고정하고 아니면 양 끝에 그만큼 회색이 보이는 자리까지 민다 ([ADR-0201](/Decisions/ADR-0201-pan경계의주축화면중앙과교차축여유중앙수렴)). 페이지 점프는 대상 page 를 주축 가운데에 두고 교차축 위치와 배율을 보존한다. 커서 추종과 되돌림 노출은 대상 사각형을 두 축 모두에서 여백 밴드 안으로 최소 이동시키고 배율을 보존한다 ([ADR-0202](/Decisions/ADR-0202-커서추종과되돌림노출의양축최소이동)). 모든 writer 의 결과는 이동 범위 제한을 거친다. 산식의 정본은 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §11.9.1(이동 범위 제한) · §16.1(점프) · §20(추종) · §23(되돌림 노출)이며 여기서 중복 정의하지 않는다.
 
-**element 기하는 소유 페이지 기준 page-local 절대 EMU 다** — 저장 표현은 조작 중에도 이 공간을 유지한다 ([ADR-0010](/Decisions/ADR-0010-element좌표owner페이지로컬EMU)). 예외는 손글씨 획의 점이다 — 점은 element 밖 원본(과 LOD)에 그 획의 원점(`bounds` 좌상단) 기준 상대 EMU 로 저장되고, 절대 위치는 원점과 상대 좌표를 `Long` 으로 한 번 더한 값이며 픽셀 변환은 그 절대 값에 한 번 한다([Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §12.2 I-SP1). `.dnote` 2.x wire 의 점은 page-local 절대 EMU 이고, 3.0 은 원본의 상대 EMU 를 페이지 레코드 항목에 그대로 담는다.
+**element 기하는 소유 페이지 기준 page-local 절대 EMU 다** — 저장 표현은 조작 중에도 이 공간을 유지한다 ([ADR-0010](/Decisions/ADR-0010-element좌표owner페이지로컬EMU)). 예외는 손글씨 획의 점이다 — 점은 element 밖 원본(과 LOD)에 그 획의 원점(`bounds` 좌상단) 기준 상대 EMU 로 저장되고, 절대 위치는 원점과 상대 좌표를 `Long` 으로 한 번 더한 값이며 픽셀 변환은 그 절대 값에 한 번 한다 — 화면 전용 강조 글로우만 원점을 따로 옮겨 그린다([Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §12.2 I-SP2). `.dnote` 2.x wire 의 점은 page-local 절대 EMU 이고, 3.0 은 원본의 상대 EMU 를 페이지 레코드 항목에 그대로 담는다.
 
 조작 중(커밋 전) 프리뷰 렌더도 같은 공간 규약을 따른다 — 진행 중 stroke·도형 프리뷰와 ERASER 시각 커서의 geometry 는 owner page-local 절대 EMU 이고, owner 페이지 원점은 렌더 시점에 §5.2 가 지정한 산출원에서 별도 주입된다 (정본: Renderer Spec §18).
 

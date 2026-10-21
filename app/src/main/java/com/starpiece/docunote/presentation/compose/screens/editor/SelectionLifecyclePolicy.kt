@@ -20,6 +20,7 @@ import com.starpiece.docunote.presentation.logging.AndroidLogger
  *
  * @param collapseTextSelection 활성 텍스트 선택을 접는다(메뉴 dismiss 포함).
  * @param deselectElements 도형 · 이미지 선택을 해제한다(editor dispatch 를 내지 않는다).
+ * @param clearLassoSelection 올가미 묶음 선택 · 메뉴를 지운다(editor dispatch 를 내지 않는다).
  * @param switchToTextInput 입력 모드를 텍스트 입력으로 돌린다.
  * @param diagnostics DEBUG 로그의 "inputMode=… collapsedBefore=…" 문면 공급.
  * @param initialCompletedDrawings 첫 구성의 도형 그리기 완결 횟수 — 기준점이라 발화하지 않는다.
@@ -27,11 +28,15 @@ import com.starpiece.docunote.presentation.logging.AndroidLogger
 internal class SelectionLifecyclePolicy(
     private val collapseTextSelection: () -> Unit,
     private val deselectElements: () -> Unit,
+    private val clearLassoSelection: () -> Unit,
     private val switchToTextInput: () -> Unit,
     private val diagnostics: () -> String,
     initialCompletedDrawings: Long,
 ) {
     private var lastCompletedDrawings = initialCompletedDrawings
+
+    /** 직전에 관측한 입력 모드 — 올가미 모드를 떠나는 전이를 가른다(첫 관측 전에는 null). */
+    private var lastInputMode: InputMode? = null
 
     /**
      * 도형 그리기 완결 — 완결 횟수가 늘었고 도형 도구가 무장 중이면 텍스트 입력으로 돌린다([ShapeToolRelease.shouldRelease]).
@@ -69,9 +74,15 @@ internal class SelectionLifecyclePolicy(
 
     /**
      * 입력 모드 전환 — [ModeSelectionGuard] 가 그 모드 진입 때 element 선택을 풀어야 한다고 판정하면 풀고(조작할 수 없는
-     * 선택이 핸들만 남는 누수 차단), 방향과 무관하게 텍스트 선택을 접는다.
+     * 선택이 핸들만 남는 누수 차단), 방향과 무관하게 텍스트 선택을 접는다. 올가미 모드를 떠나면(다른 모드로) 그 모드에서
+     * 만든 선택 — 묶음 선택과 올가미가 넘긴 단일 선택 — 을 함께 푼다(올가미 모드의 선택은 그 모드 안에서만 산다).
      */
     fun onInputMode(mode: InputMode) {
+        if (lastInputMode is InputMode.Lasso && mode !is InputMode.Lasso) {
+            clearLassoSelection()
+            deselectElements()
+        }
+        lastInputMode = mode
         if (ModeSelectionGuard.shouldDeselectOnEnter(mode)) deselectElements()
         log("inputMode")
         collapseTextSelection()
@@ -125,6 +136,8 @@ internal fun logSelectionLifecycleTrigger(trigger: String, diagnostics: () -> St
  * @param textMenuRequest 텍스트 컨텍스트 메뉴 신호 — 메뉴 효과의 키에만 쓴다(판정은 element 메뉴 신호만).
  * @param inputMode 입력 모드.
  * @param placementActive 이미지 배치 모드인가.
+ * @param onInputModeApplied 정책이 입력 모드 전환을 반영한 직후(같은 효과 안) — 모드를 바꾸며 미뤄 둔 선택(붙여넣기 결과)을 이
+ *   시점에 적용하면 정책의 모드 진입 처분에 풀리지 않는다.
  */
 @Composable
 internal fun SelectionLifecycleEffects(
@@ -136,6 +149,7 @@ internal fun SelectionLifecycleEffects(
     textMenuRequest: TextContextMenuRequest?,
     inputMode: InputMode,
     placementActive: Boolean,
+    onInputModeApplied: (InputMode) -> Unit = {},
 ) {
     // ============================================================================
     // element 선택 전이 시 텍스트 selection·메뉴 소거.
@@ -206,6 +220,7 @@ internal fun SelectionLifecycleEffects(
     // ============================================================================
     LaunchedEffect(inputMode) {
         policy.onInputMode(inputMode)
+        onInputModeApplied(inputMode)
     }
 
     // ============================================================================

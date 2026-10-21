@@ -26,6 +26,8 @@ import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Test
+import com.starpiece.docunote.application.viewmodel.element.LassoKind
+import com.starpiece.docunote.domain.handwriting.model.PenType
 
 /**
  * [EditorCommandHub] 의 두 분기 표 가드 — 텍스트 메뉴 동작의 IME 프롤로그 · 에필로그 순서와 페이지 삭제 요청의 세 갈래 —
@@ -52,6 +54,11 @@ class EditorCommandHubTest {
 
     private val calls = mutableListOf<String>()
 
+    /** IME 세션 비활성화 횟수 — 비활성화는 언제나 선택 접기를 부른다(편집형 claim 제외). */
+    private var imeDeactivations = 0
+
+    private val imageViewModel: ImageViewModel = mockk(relaxed = true)
+
     private val pageTarget = MutableStateFlow<DeletePageTarget?>(null)
 
     private val editorViewModel: EditorViewModel = mockk(relaxed = true) {
@@ -66,19 +73,22 @@ class EditorCommandHubTest {
         every { resetBuffer() } answers { calls += "reset" }
     }
 
+    private val toolState = EditorToolState(
+        inputMode = mutableStateOf(InputMode.TextInput),
+        fingerAsPenEnabled = mutableStateOf(false),
+        penConfig = mutableStateOf(PenConfig.default()),
+        penToolMemory = mutableStateOf(PenToolMemory.default()),
+        lassoKinds = mutableStateOf(LassoKind.entries.toSet()),
+    )
+
     private val hub = EditorCommandHub(
         editorViewModel = editorViewModel,
         shapeViewModel = mockk<ShapeViewModel>(relaxed = true),
-        imageViewModel = mockk<ImageViewModel>(relaxed = true),
-        toolState = EditorToolState(
-            inputMode = mutableStateOf(InputMode.TextInput),
-            fingerAsPenEnabled = mutableStateOf(false),
-            penConfig = mutableStateOf(PenConfig.default()),
-            penToolMemory = mutableStateOf(PenToolMemory.default()),
-        ),
+        imageViewModel = imageViewModel,
+        toolState = toolState,
         imeSession = ImeSessionController(
             finalizeComposing = {},
-            collapseSelection = {},
+            collapseSelection = { imeDeactivations++ },
             initialStrokeReleases = 0L,
             initialEraserReleases = 0L,
         ),
@@ -92,7 +102,9 @@ class EditorCommandHubTest {
             )
         },
         diagnostics = { "" },
+        elementPasteAtCaret = { calls += "elementPaste?"; elementPasteHandled },
     )
+    private var elementPasteHandled = false
 
     private val anchor = ViewportHoldAnchor(
         page = ViewportAnchor(pageId = PageId("p2"), pageIndex = 1, point = PointEMU(10L, 20L)),
@@ -105,6 +117,53 @@ class EditorCommandHubTest {
     )
     private var anchorReads = 0
     private val anchorProvider: () -> ViewportHoldAnchor? = { anchorReads++; anchor }
+
+    @Test
+    fun `올가미 도구를 고르면 올가미 모드가 되고 그 모드에서 펜 종류를 고르면 텍스트 입력으로 돌아간다`() {
+        hub.onLassoToolSelected(placementActive = false)
+        assertThat(toolState.inputMode).isEqualTo(InputMode.Lasso)
+
+        hub.onPenConfigChanged(PenConfig.default().withPenType(PenType.HIGHLIGHTER), placementActive = false)
+
+        assertThat(toolState.inputMode).isEqualTo(InputMode.TextInput)
+        assertThat(toolState.penConfig.penType).isEqualTo(PenType.HIGHLIGHTER)
+    }
+
+    @Test
+    fun `올가미 도구 선택은 배치 모드를 취소하고 IME 세션을 끄며 이미 올가미 모드면 아무것도 하지 않는다`() {
+        hub.onLassoToolSelected(placementActive = true)
+
+        assertThat(toolState.inputMode).isEqualTo(InputMode.Lasso)
+        verify(exactly = 1) { imageViewModel.cancelPlacement() }
+        assertThat(imeDeactivations).isEqualTo(1)
+
+        hub.onLassoToolSelected(placementActive = true)
+
+        verify(exactly = 1) { imageViewModel.cancelPlacement() }
+        assertThat(imeDeactivations).isEqualTo(1)
+    }
+
+    @Test
+    fun `도형 도구 무장 중 펜 설정 변경은 입력 모드를 건드리지 않는다`() {
+        toolState.inputMode = InputMode.ShapeDrawing
+
+        hub.onPenConfigChanged(PenConfig.default().withPenType(PenType.HIGHLIGHTER), placementActive = false)
+
+        assertThat(toolState.inputMode).isEqualTo(InputMode.ShapeDrawing)
+    }
+
+    @Test
+    fun `올가미 종류 칸 토글은 마지막 하나를 끄지 않는다`() {
+        hub.onLassoKindToggled(LassoKind.SHAPE)
+        hub.onLassoKindToggled(LassoKind.IMAGE)
+        assertThat(toolState.lassoKinds).containsExactly(LassoKind.HANDWRITING)
+
+        hub.onLassoKindToggled(LassoKind.HANDWRITING)
+        assertThat(toolState.lassoKinds).containsExactly(LassoKind.HANDWRITING)
+
+        hub.onLassoKindToggled(LassoKind.IMAGE)
+        assertThat(toolState.lassoKinds).containsExactly(LassoKind.HANDWRITING, LassoKind.IMAGE)
+    }
 
     @Test
     fun `전체 선택은 조합을 먼저 확정하고 SelectPageText 를 보낸 뒤 선택을 남긴 채 버퍼를 초기화한다`() {
@@ -128,9 +187,18 @@ class EditorCommandHubTest {
 
         assertThat(calls).containsExactly(
             "cut", "collapse", "reset",
-            "paste", "collapse", "reset",
+            "elementPaste?", "paste", "collapse", "reset",
             "delete", "collapse", "reset",
         ).inOrder()
+    }
+
+    @Test
+    fun `Caret 메뉴 붙여넣기를 element 붙여넣기가 처리하면 텍스트 붙여넣기는 부르지 않고 같은 마무리를 한다`() {
+        elementPasteHandled = true
+
+        hub.onTextContextMenuAction(TextContextMenuAction.Paste)
+
+        assertThat(calls).containsExactly("elementPaste?", "collapse", "reset").inOrder()
     }
 
     @Test

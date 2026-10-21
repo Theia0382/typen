@@ -198,6 +198,36 @@ class DnoteV3ContainerTest {
         reopened.close()
     }
 
+    /**
+     * 같은 페이지 안에서 평행 이동한 획은 원본 레코드를 다시 쓰지 않는다 — 페이지 획 항목의 바이트가 이동 전과 같고, 다시 열면
+     * 절대 점이 이동량만큼 옮겨져 있다(원본 점은 bounds 좌상단 기준 상대 좌표).
+     */
+    @Test
+    fun strokeTranslatedWithinItsPage_keepsItsBodyRecordBytes_andReopensShifted() {
+        val (v2Document, v2Bodies) = v2Fixture()
+        val before = temp.newFile("before.dnote")
+        FileOutputStream(before).use { serializer.serialize(v2Document, v2Bodies, it) }
+        val pageA = v2Document.pages[0] as PermanentPage
+        val a1 = pageA.overlays.filterIsInstance<StrokeElement>().first { it.id.raw == "a1" }
+        val moved = Document(
+            id = v2Document.id,
+            pages = listOf(page(pageA, pageA.overlays.map { if (it === a1) a1.translated(500L, -700L) else it }), v2Document.pages[1]),
+            metadata = v2Document.metadata,
+        )
+        val after = temp.newFile("after.dnote")
+        FileOutputStream(after).use { serializer.serialize(moved, v2Bodies, it) }
+
+        val entry = DnoteV3Entries.pageStrokes(pageA.id)
+        assertThat(entryBytes(after, entry).contentEquals(entryBytes(before, entry))).isTrue()
+
+        val reopened = serializer.open(after, OpenMode.EDIT)
+        val reopenedA1 = reopened.document.pages[0].overlays.filterIsInstance<StrokeElement>().first { it.id.raw == "a1" }
+        assertThat(reopened.bodies.peek(reopenedA1.body)).isNull()
+        assertThat(absolute(runBlocking { reopened.bodies.require(reopenedA1.body) }, reopenedA1))
+            .containsExactly(StrokePoint(1_500, 1_300, 0.5f, 100), StrokePoint(1_800, 1_900, 0.625f, 108)).inOrder()
+        reopened.close()
+    }
+
     @Test
     fun writer_rejectsTwoStrokesWithTheSameBodyKey() {
         val key = BodyKeys.newStroke()
@@ -362,6 +392,10 @@ class DnoteV3ContainerTest {
     private fun absolute(body: StrokeBody, stroke: StrokeElement): List<StrokePoint> {
         val source = StrokePoints.of(body, stroke.origin)
         return body.points.mapIndexed { i, p -> p.copy(x = source.xEmu(i), y = source.yEmu(i)) }
+    }
+
+    private fun entryBytes(file: File, name: String): ByteArray = ZipFile(file).use { zip ->
+        zip.getInputStream(zip.getEntry(name)).use { it.readBytes() }
     }
 
     private fun manifestOf(file: File): DnoteManifest = ZipFile(file).use { zip ->

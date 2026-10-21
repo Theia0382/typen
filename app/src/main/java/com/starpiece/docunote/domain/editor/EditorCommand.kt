@@ -562,6 +562,70 @@ sealed interface EditorCommand {
     ) : EditorCommand
 
     /**
+     * overlay 묶음 추가 — [elements] 를 주어진 순서대로 [target] 페이지 `overlays` 끝에 넣는다 ([AddOverlay] 의 다건판).
+     *
+     * 올가미 묶음 붙여넣기처럼 여러 element 를 한 번에 넣을 때 쓴다 — 한 번의 실행이라 Undo 항목이 하나이고 중간 문서가
+     * emit 되지 않는다. 대상 페이지 처분은 [AddOverlay] 와 같다: EphemeralPage 면 한 번 격상해 묶음 전체를 넣고
+     * (PageId 승계 — I-FP3), dangling 이면 같은 폴백 사다리로 한 페이지에 귀속한다.
+     *
+     * **전부 아니면 무** — [elements] 가 비었거나, 같은 id 가 둘 있거나, id 하나라도 이미 문서에 있으면(I-D6 문서 전역
+     * 유일) [ExecutionOutcome.NoOp] 이고 Document 는 무변동이다.
+     *
+     * **outcome** — [AddOverlay] 와 같은 [ExecutionOutcome.OverlayAdded]([OverlayAddResult] 3갈래).
+     *
+     * @property target 추가 대상의 산출 권위 ([AddOverlay.Target] 재사용).
+     * @property elements 넣을 완성 element 목록 — 이 순서가 같은 겹침 층 안 순서가 된다.
+     * @see <a href="/Specs/editor/docunote-editor-spec">editor Spec §5</a>
+     */
+    data class AddOverlays(val target: AddOverlay.Target, val elements: List<PageElement>) : EditorCommand
+
+    /**
+     * overlay 묶음 제거 — [pageId] PermanentPage 의 `overlays` 에서 [elementIds] 전부를 뺀다 ([RemoveOverlay] 의 다건판).
+     *
+     * 올가미 묶음 삭제 · 잘라내기에서 쓴다. **전부 아니면 무** — [elementIds] 가 비었거나, 하나라도 그 페이지에 없거나,
+     * 대상이 EphemeralPage · 부재면 [ExecutionOutcome.NoOp](Document 무변동). 격상 트리거 0.
+     *
+     * @property pageId 제거 대상 PermanentPage.
+     * @property elementIds 뺄 element id 집합.
+     */
+    data class RemoveOverlays(val pageId: PageId, val elementIds: Set<ElementId>) : EditorCommand
+
+    /**
+     * overlay 묶음 교체 — [pageId] PermanentPage 에서 id 가 같은 element 를 **제자리**(리스트 위치 보존) 교체한다
+     * ([ReplaceOverlay] 의 다건판 — 같은 페이지 안 묶음 이동).
+     *
+     * 좌표는 해석하지 않는다(완성 element 를 받는다 — [ReplaceOverlay] 와 같은 도메인 순수성). **전부 아니면 무** —
+     * [elements] 가 비었거나, 같은 id 가 둘 있거나, 하나라도 그 페이지에 없거나, 대상이 EphemeralPage · 부재면
+     * [ExecutionOutcome.NoOp]. 격상 트리거 0.
+     *
+     * @property pageId 교체 대상 PermanentPage.
+     * @property elements 교체할 완성 element 목록 (`id` 로 기존 element 를 찾는다).
+     */
+    data class ReplaceOverlays(val pageId: PageId, val elements: List<PageElement>) : EditorCommand
+
+    /**
+     * overlay 묶음 재귀속 — [fromPageId] PermanentPage 에서 [elements] 의 id 를 빼고 [toPageId] 페이지 `overlays` 끝에
+     * [elements] 를 이 순서대로 넣는 단일 원자 transaction ([RelocateOverlay] 의 다건판 — 묶음의 페이지 전환 이동).
+     *
+     * 대상 처분은 [RelocateOverlay] 와 같다: [toPageId] 가 PermanentPage 면 append([ExecutionOutcome.Success]),
+     * EphemeralPage 면 한 번 격상해 묶음 전체를 넣는다([ExecutionOutcome.OverlayAdded] — 격상이 실패하면 원천에서도 빼지
+     * 않은 채 [OverlayAddResult.PromotionFailed]). 좌표는 해석하지 않는다 —
+     * [elements] 의 effective 위치가 [toPageId] page-local 로 정합해 있어야 한다.
+     *
+     * **전부 아니면 무** — [elements] 가 비었거나, 같은 id 가 둘 있거나, [fromPageId] 가 그 id 를 하나라도 갖지 않거나
+     * (PermanentPage 아님 포함), [toPageId] 가 없거나, 둘이 같으면 [ExecutionOutcome.NoOp](Document 무변동).
+     *
+     * @property fromPageId 원천 PermanentPage.
+     * @property toPageId 대상 페이지.
+     * @property elements 재귀속할 완성 element 목록.
+     */
+    data class RelocateOverlays(
+        val fromPageId: PageId,
+        val toPageId: PageId,
+        val elements: List<PageElement>
+    ) : EditorCommand
+
+    /**
      * overlay 순서 조정 — 겹침 층 안에서 element 하나를 [reorder] 만큼 옮긴다.
      *
      * [pageId] 의 PermanentPage 의 `overlays` 에서 [elementId] 를 [reorder]

@@ -16,6 +16,9 @@ import org.junit.Test
  * | 101 | (0,0) → (0,0) | 닫힘(시간) |
  * | 0 | (0,0) → (8.01,0) | 닫힘(이동) |
  * | 0 | (0,0) → (6,7) — 거리 √85 ≈ 9.22, 축별 최대 7 | 닫힘(축별 최대로 재면 열림이 된다) |
+ *
+ * [DrawingYieldWindow.isOpenForLasso] — 올가미 경로의 창은 시간만 본다: 50 · 100 ms 열림, 101 ms 닫힘. 같은 50 ms 에 slop 을 넘은
+ * 위치면 [DrawingYieldWindow.isOpen] 은 닫힘이다(대조).
  */
 class DrawingYieldWindowTest : BaseTest() {
 
@@ -45,6 +48,18 @@ class DrawingYieldWindowTest : BaseTest() {
     @Test
     fun `대각 이동은 유클리드 거리로 잰다`() {
         assertThat(DrawingYieldWindow.isOpen(0L, origin, PointPx(6f, 7f), slop)).isFalse()
+    }
+
+    @Test
+    fun `올가미 창은 slop 을 넘어도 시간 안이면 열려 있다`() {
+        assertThat(DrawingYieldWindow.isOpen(50L, origin, PointPx(9f, 0f), slop)).isFalse()
+        assertThat(DrawingYieldWindow.isOpenForLasso(50L)).isTrue()
+        assertThat(DrawingYieldWindow.isOpenForLasso(100L)).isTrue()
+    }
+
+    @Test
+    fun `올가미 창도 101 ms 면 닫힌다`() {
+        assertThat(DrawingYieldWindow.isOpenForLasso(101L)).isFalse()
     }
 
     @Test
