@@ -670,7 +670,8 @@ internal fun EditorContentLayers(
         // [LassoSelectionLayer] (Z=2.73) · [LassoPreviewLayer] (Z=2.76) always-on placement — sub-Box sibling.
         //
         // 묶음 선택 층: 고른 element 마다 되돌림 강조와 같은 형상 · 색(피크 알파 고정) + 합집합 잉크 경계 점선 사각형, 이동 중이면
-        //   잡은 element 본체(소유 페이지 사각형으로 자름 — 문서 합성은 그 id 를 건너뛴다, skipElementIds). 끄는 동안의 변위는 층 안
+        //   잡은 element 본체(자르지 않음 — 문서 합성은 그 id 를 건너뛴다, skipElementIds), 멈춰 있으면 고른 획의 소유 페이지 밖
+        //   몫(문서 합성은 페이지 사각형으로 자르므로). 끄는 동안의 변위는 층 안
         //   노드의 레이어 이동 값으로만 반영한다. 입력 모드와 무관하게 둔다 — 묶음은 올가미 모드에서만 생기고 모드를 떠나면 선택 수명
         //   정책이 지운다. element 핸들(2.7) 위 · 되돌림 강조(2.75) 아래.
         // 올가미 경로 층: 진행 중 올가미 점선 — 되돌림 강조 위(그리는 중인 손의 피드백이 가려지지 않게) · 텍스트 선택(2.8) 아래.

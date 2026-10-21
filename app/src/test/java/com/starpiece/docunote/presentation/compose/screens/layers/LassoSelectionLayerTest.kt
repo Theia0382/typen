@@ -140,6 +140,7 @@ class LassoSelectionLayerTest : BaseTest() {
         )
 
         verifyOrder {
+            canvas.save()
             canvas.translate(30f, 40f)
             canvas.clipOutRect(RectF(0f, 0f, 100f, 200f))
             strokeRenderer.render(canvas, offStroke, media)
@@ -147,6 +148,27 @@ class LassoSelectionLayerTest : BaseTest() {
         }
         verify(exactly = 0) { strokeRenderer.render(canvas, inStroke, any()) }
         verify(exactly = 0) { canvas.clipRect(any<RectF>()) }
+    }
+
+    @Test
+    fun `resting bundle draws strokes whose ink crosses any page side`() {
+        val canvas = mockk<Canvas>(relaxed = true)
+        val strokeRenderer = mockk<StrokeRenderer>(relaxed = true)
+        val media = mockk<RenderMediaContext>(relaxed = true)
+        // 페이지 (0, 0)-(1,270,000, 2,540,000). 점 범위가 왼쪽 · 위 · 아래 변을 넘는 획과, 점 범위는 안이나 잉크(1 pt 펜 — 반폭만
+        // 0.5 pt = 6,350)가 오른쪽 변 1,270,000 을 넘는 획(점 범위 오른쪽 1,265,000).
+        val crossings = listOf(
+            RenderingFixtures.buildStrokeOverlay(zOrder = 1, bounds = RectEMU(-100_000L, 100_000L, 100_000L, 200_000L)),
+            RenderingFixtures.buildStrokeOverlay(zOrder = 2, bounds = RectEMU(100_000L, -100_000L, 200_000L, 100_000L)),
+            RenderingFixtures.buildStrokeOverlay(zOrder = 3, bounds = RectEMU(100_000L, 2_500_000L, 200_000L, 2_600_000L)),
+            RenderingFixtures.buildStrokeOverlay(zOrder = 4, bounds = RectEMU(1_000_000L, 100_000L, 1_265_000L, 200_000L))
+        )
+
+        drawOffPageStrokeBodies(
+            canvas, crossings, PointPx(0f, 0f), RectEMU(0L, 0L, 1_270_000L, 2_540_000L), 72f, strokeRenderer, media
+        )
+
+        crossings.forEach { stroke -> verify(exactly = 1) { strokeRenderer.render(canvas, stroke, media) } }
     }
 
     @Test
