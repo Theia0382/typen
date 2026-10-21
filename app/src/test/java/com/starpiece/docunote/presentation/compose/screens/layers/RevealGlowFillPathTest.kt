@@ -291,6 +291,10 @@ class RevealGlowFillPathTest : BaseTest() {
         assertThat(alphaAt(bitmap, 130, 10)).isGreaterThan(200)
         assertThat(alphaAt(bitmap, 80, 17)).isEqualTo(0)
         assertThat(alphaAt(bitmap, 23, 10)).isEqualTo(0)
+        // 양 끝 자리 — 왼쪽 둥근 끝 안(28)은 칠해지고 오른쪽 끝 밖(138)은 비었다. 획 원점이 두 번 더해져 10 px 오른쪽(x 36 ~ 144)에
+        //   그려지면 두 단언이 모두 뒤집힌다.
+        assertThat(alphaAt(bitmap, 28, 10)).isGreaterThan(200)
+        assertThat(alphaAt(bitmap, 138, 10)).isEqualTo(0)
     }
 
     @Test
