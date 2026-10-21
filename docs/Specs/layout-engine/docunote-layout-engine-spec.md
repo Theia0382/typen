@@ -1817,12 +1817,16 @@ interface ILineBreaker {
 | [ADR-0287](/Decisions/ADR-0287-결과가없거나무효인수식은편집화면열기에서만채우고다음편집저장에싣는다) | 결과가 없거나 무효인 수식은 편집 화면 열기에서만 채우고 다음 편집 저장에 싣는다 | §22 — 레이아웃은 유효한 저장 결과만 쓰고 아니면 결정적 자리 표지(편집 화면 밖 경로도 같은 산식) |
 | [ADR-0299](/Decisions/ADR-0299-올가미는보이는잉크에일부라도걸친element를고르고종류필터는후보술어로만작동한다) | 올가미는 보이는 잉크에 일부라도 걸친 element 를 고르고 종류 필터는 후보 술어로만 작동한다 | §11.4 올가미 판정(걸침 정의 · 후보 술어 · 빈 결과) |
 | [ADR-0300](/Decisions/ADR-0300-묶음선택은한페이지소유이며이동은비악화벽과포인터기준페이지전환을따르고변경은다건원자명령하나다) | 묶음 선택은 한 페이지 소유이며 이동은 비악화 벽과 포인터 기준 페이지 전환을 따르고 변경은 다건 원자 명령 하나다 | §19.7 묶음 이동 산식(허용 초과량 · 페이지 전환 뒤 0) |
+| [ADR-0308](/Decisions/ADR-0308-element조작이페이지벽에막히면막힌변의접촉구간을고정파랑네온으로잠깐밝힌다) | element 조작이 페이지 벽에 막히면 막힌 변의 접촉 구간을 고정 파랑 네온으로 잠깐 밝힌다 | §19 머리의 막힌 변 판정 · §19.3 `WallSlide.blocked` · §19.7 `BundleMove.blocked` · §19.8 `blockedSides` · §19.9 막힌 변 |
+| [ADR-0309](/Decisions/ADR-0309-도형그리기끝점clamp는배치산식한함수가하고사각형clamphelper는domain에둔다) | 도형 그리기 끝점 clamp 는 배치 산식 한 함수가 하고 사각형 clamp helper 는 domain 에 둔다 | §19.9 `drawingEndpoint` 와 `PointEMU.clampTo` 의 domain 거처 |
 
 ---
 
 ## 19. element 배치 경계 산식 (`ElementPagePlacement`) [계약]
 
-도형·이미지는 잉크 경계(회전·이동이 반영된 축 정렬 경계 상자를 선 잉크 돌출량만큼 넓힌 경계 — [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §3.9 `inkBoundsEmu`)가 owner 페이지 사각형(`pageSettings.pageSize.toRectEMU()` — committed 렌더의 element clip 과 같은 사각형) 안에 머문다([Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §5.2 I-P6). 그 판정·집행 산식은 `domain/layout` 의 순수 object `ElementPagePlacement` 하나가 소유한다 — 조작 · 스타일 변경 커밋(`ElementTransformController`)과 도형 그리기 확정 · 용지 변경 명령(둘 다 `translatedIntoPage` 경유) · 이미지 삽입 배치(`ImagePlacement.place` — §19.1 만 쓴다, [Image Spec](/Specs/image/docunote-image-spec) §12.2)가 이 절의 함수만 부르며, 도형·이미지를 페이지에 놓는 다른 경로도 경계 산식을 따로 두지 않고 이 함수들을 쓴다. 이 object 는 사각형(과 사각형을 내는 함수)만 받는다 — 어떤 경계를 넘길지는 호출측이 정하며 배치 경로는 모두 잉크 경계를 넘긴다(§19.1 의 파라미터 `visible` 도 이 판정 경계를 받는다). 사각형은 모두 같은 owner 페이지 기준 page-local EMU 이며, 페이지 밖 좌표(음수 포함)를 그대로 받는다.
+도형·이미지는 잉크 경계(회전·이동이 반영된 축 정렬 경계 상자를 선 잉크 돌출량만큼 넓힌 경계 — [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §3.9 `inkBoundsEmu`)가 owner 페이지 사각형(`pageSettings.pageSize.toRectEMU()` — committed 렌더의 element clip 과 같은 사각형) 안에 머문다([Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §5.2 I-P6). 그 판정·집행 산식은 `domain/layout` 의 순수 object `ElementPagePlacement` 하나가 소유한다 — 조작 · 스타일 변경 커밋(`ElementTransformController`)과 도형 그리기 확정 · 용지 변경 명령(둘 다 `translatedIntoPage` 경유) · 이미지 삽입 배치(`ImagePlacement.place` — §19.1 만 쓴다, [Image Spec](/Specs/image/docunote-image-spec) §12.2) · 올가미 묶음 이동(§19.7) · 도형 그리기 끝점(§19.9)이 이 절의 함수만 부르며, 도형·이미지를 페이지에 놓는 다른 경로도 경계 산식을 따로 두지 않고 이 함수들을 쓴다. 이 object 는 사각형(과 사각형을 내는 함수)만 받는다 — 어떤 경계를 넘길지는 호출측이 정하며 배치 경로는 모두 잉크 경계를 넘긴다(§19.1 의 파라미터 `visible` 도 이 판정 경계를 받는다). 사각형은 모두 같은 owner 페이지 기준 page-local EMU 이며, 페이지 밖 좌표(음수 포함)를 그대로 받는다.
+
+조작이 벽에 막혔는지와 **막힌 변**(포인터를 그대로 따른 후보 — 벽 적용 전 — 가 그 산식의 벽을 넘는 쪽의 변)도 이 object 가 판정한다 — 평행 이동 계열은 §19.8 `blockedSides`, 벽 따라 미끄러짐은 `WallSlide.blocked`(§19.3), 묶음 이동은 `BundleMove.blocked`(§19.7), 그리기 끝점은 `DrawingEndpoint.blocked`(§19.9). 결과 값은 변 집합 `PageSides(left, top, right, bottom)`(변은 `PageSide`)다 — 넘은 양(`Overflow`, §19.7)과는 의미가 달라 서로 파생하지 않는다. 경계에 딱 닿은 자리는 막힘이 아니고, 페이지보다 큰 축은 덮는 범위에 빈틈이 생기는 쪽 변이다. 막힌 변의 화면 표시는 [Editor Spec](/Specs/editor/docunote-editor-spec) §39 가 소유한다.
 
 ### 19.1 `translationInto(visible, page): PointEMU` [계약]
 
@@ -1848,7 +1852,7 @@ interface ILineBreaker {
 - 반환 변위의 후보는 허용이다(엄격 판정 — 예외는 이어가기의 원점과 §19.5 의 직전 비허용뿐). 판정에 허용 오차를 두지 않으며, 회전 산술의 절사 잡음은 멈춘 성분의 수 EMU 로만 나타난다.
 - 결과는 grab 시점 기하 · 포인터 변위 · 직전 결과의 함수다 — **드래그 경로에 의존한다**. 입출력은 정수 EMU 이고, 선 탐색 · 민감도 · 이동 한도만 내부에서 부동소수를 쓴 뒤 정수 변위를 실제 경계로 판정한다.
 
-`WallSlide(delta, mode, axis, primary, pointer)` 는 이 함수의 결과 값이다 — `delta` 쓸 변위, `mode`(`FREE` · `REDUCE_X` · `REDUCE_Y` · `CORNER` · `HOLD`), `axis` 멈춘 성분(`X` · `Y`, 접촉 경로에서만), `primary` 주 제약 변 번호(0 왼쪽 · 1 위 · 2 오른쪽 · 3 아래, `axis` 와 같은 조건), `pointer` 이 프레임의 포인터 변위(다음 프레임 이동 한도의 기준).
+`WallSlide(delta, mode, axis, primary, pointer, blocked)` 는 이 함수의 결과 값이다 — `delta` 쓸 변위, `mode`(`FREE` · `REDUCE_X` · `REDUCE_Y` · `CORNER` · `HOLD`), `axis` 멈춘 성분(`X` · `Y`, 접촉 경로에서만), `primary` 주 제약 변 번호(0 왼쪽 · 1 위 · 2 오른쪽 · 3 아래, `axis` 와 같은 조건), `pointer` 이 프레임의 포인터 변위(다음 프레임 이동 한도의 기준), `blocked` 막힌 변 — 포인터 변위의 후보가 넘는 벽(각 페이지 변과 grab 시점 값 가운데 바깥)의 변(`FREE` 면 없음). `blocked` 는 주 제약과 달리 접촉 이력을 이어받지 않고 프레임마다 다시 잰 값이라 모서리에서는 두 변이 함께 든다.
 
 탐색 폭 · 모서리 보폭 · 민감도 할선 폭 등 상수는 코드 KDoc 이, 한 프레임의 경계 함수 호출 수 상한은 단위 테스트가 정본이다.
 
@@ -1858,7 +1862,7 @@ interface ILineBreaker {
 
 ### 19.5 `limitMove(previous, rule, allowed): WallSlide` [계약]
 
-이동 한도다. `rule` 의 변위가 `previous` 변위에서 포인터 이동(두 결과의 `pointer` 사이 거리)의 2배보다 멀면, 직전 변위에서 그 거리만큼 떨어진 점까지의 선분 위 가장 먼 허용점(`allowed`)으로 바꾼다(직전이 허용이 아니면 그 점 그대로). 모드 · 주 제약 · 멈춘 성분은 `rule` 의 것을 둔다. `previous` 가 null 이면 그대로다.
+이동 한도다. `rule` 의 변위가 `previous` 변위에서 포인터 이동(두 결과의 `pointer` 사이 거리)의 2배보다 멀면, 직전 변위에서 그 거리만큼 떨어진 점까지의 선분 위 가장 먼 허용점(`allowed`)으로 바꾼다(직전이 허용이 아니면 그 점 그대로). 모드 · 주 제약 · 멈춘 성분 · 막힌 변은 `rule` 의 것을 둔다. `previous` 가 null 이면 그대로다.
 
 한도가 걸린 동안 표시 결과는 규칙 결과보다 뒤처지고, 포인터가 멈추면 그 자리에 머문다. 뒤처진 동안 표시 결과는 규칙 결과 쪽으로 움직이므로, 따라가는 성분도 그 사이 손가락이 움직인 방향과 반대로 갈 수 있다. 한도는 드문 전환(벽과 거의 나란한 도형에서 접촉 도중 벽을 누르는 꼭짓점이 바뀜 · 이어가기에서 규칙 결과로 돌아옴 · 벽에 딱 붙은 변의 절사 잡음이 선 위 허용 집합을 조각냄 등)에서 걸리며, 그런 조작(무작위 조작 약 0.1~0.6%)에서 손을 떼면 최대 약 5cm 뒤처진 모양으로 확정될 수 있다. 벽 쪽으로 끄는 동안에는 뒤처진 모양도 벽에 닿아 있지만, 손가락이 안쪽으로 돌아오는 도중에 놓으면 벽에서 떨어진 채 확정될 수 있다.
 
@@ -1882,9 +1886,33 @@ interface ILineBreaker {
 
 - **허용 초과량** `Overflow(left, top, right, bottom)` — grab 시점은 `Overflow.of(grabVisible, page)`(그 순간 넘친 양), 페이지 전환 직후는 `Overflow.NONE`. 결과의 허용 초과량은 표시 위치의 초과량이 줄어든 만큼 함께 줄어든다(변마다 `min(이전, 지금)`) — 한 번 들어온 만큼은 다시 나가지 못하고, 다 들어온 변은 0 이 되어 이후 §19.1 과 같은 벽이다.
 - 그래서 grab 시점에 이미 밖에 걸친 묶음은 잡는 순간 튀지 않고(`intent = 0` 이면 변위 0) 밖으로 더 나가지 않는다. `allowance` 가 0 이면 결과는 `intent + translationInto(grabVisible + intent, page)` 와 같다.
-- 결과 `BundleMove(delta, allowance)` — 호출자(올가미 controller)가 다음 프레임에 `allowance` 를 넘긴다.
+- 결과 `BundleMove(delta, allowance, blocked)` — 호출자(올가미 controller)가 다음 프레임에 `allowance` 를 넘긴다. `blocked` 는 `intent` 가 이 프레임의 벽(갱신 전 `allowance` 로 넓힌 사각형 — 변위를 자른 바로 그 벽)을 넘은 변이다.
 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/layout/ElementPagePlacement.kt:bundleMoveDelta` · `app/src/main/java/com/starpiece/docunote/domain/layout/ElementPagePlacement.kt:Overflow` · `app/src/main/java/com/starpiece/docunote/domain/layout/ElementPagePlacement.kt:BundleMove`
+
+### 19.8 `blockedSides(candidate, page): PageSides` [계약]
+
+포인터를 그대로 따른 자리의 판정 경계 `candidate` 가 §19.1 의 축 규칙으로 막히는 페이지 변이다 — 이동(후보 = 손가락을 그대로 따른 clamp 전 위치의 잉크 경계)과 자르기 모드 crop rect 이동(후보 = source 안만 지킨 자리의 잉크 경계 — 호출자는 페이지 영역이 결과를 바꿨을 때만 부른다)의 막힌 변이다.
+
+- 축이 페이지 이하면 넘은 쪽 변, 페이지보다 크면 덮는 범위에 빈틈이 생기는 쪽 변(오른쪽으로 끌어 왼쪽 끝이 페이지 왼쪽 변 안으로 들어오면 왼쪽 변)이다.
+- 켜지는 축은 `translationInto(candidate, page)` 가 0 이 아닌 축과 같다 — 경계에 딱 닿은 자리는 막힘이 아니다.
+- 축 허용 구간은 §19.1 · §19.6 · §19.7 과 한 산출(축이 페이지 이하인지를 함께 내는 구간)을 쓴다.
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/layout/ElementPagePlacement.kt:blockedSides` · `app/src/main/java/com/starpiece/docunote/domain/layout/PageSides.kt:PageSides`
+
+### 19.9 `drawingEndpoint(pointer, page, outsetAt): DrawingEndpoint` [계약]
+
+도형 그리기 한 프레임의 끝점이다([Shape Spec](/Specs/shape/docunote-shape-spec) §4.4). `pointer` 는 owner page-local 의 clamp 전 끝점(문서 밖 포인터도 연속 좌표)이다.
+
+1. `pointer` 를 `page` 로 축별 clamp 한다(`PointEMU.clampTo`).
+2. 그 점으로 잰 선 잉크 돌출량 `o = outsetAt(점)`(그리는 도형의 종류 · 기하 · 스타일 — 호출자가 `LineInkExtent.shapeOutsetEmu` 로 잰다)만큼 안쪽 사각형 `[page.left + o, max(page.left + o, page.right − o)]`(세로 동형)으로 한 번 더 축별 clamp 한다 — 이탈한 축만 경계에 고정되고 다른 축은 포인터를 따른다(안쪽 사각형 안은 항등). 안쪽 사각형이 퇴화하면 시작 쪽 변에서 돌출량 안쪽 한 자리다.
+3. 막힌 변은 clamp 전 `pointer` 가 안쪽 사각형 밖인 쪽이다 — 돌출량이 0 인 도형이 페이지 밖으로 나가도 잡힌다.
+
+결과 `DrawingEndpoint(point, blocked)`. 두 단계 clamp 는 이 함수 하나가 하며, 사각형 축별 clamp helper `PointEMU.clampTo` 는 화면 역변환의 page-local 사상([Renderer Spec](/Specs/renderer/docunote-renderer-spec) §11.9.2)과 공유한다([ADR-0309](/Decisions/ADR-0309-도형그리기끝점clamp는배치산식한함수가하고사각형clamphelper는domain에둔다)).
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/layout/ElementPagePlacement.kt:drawingEndpoint` · `app/src/main/java/com/starpiece/docunote/domain/layout/ElementPagePlacement.kt:DrawingEndpoint` · `app/src/main/java/com/starpiece/docunote/domain/layout/model/PointEMU.kt:clampTo`
+
+관련 ADR: [ADR-0308](/Decisions/ADR-0308-element조작이페이지벽에막히면막힌변의접촉구간을고정파랑네온으로잠깐밝힌다)(막힌 변 판정 — §19 머리 · §19.3 `blocked` · §19.7 `blocked` · §19.8 · §19.9 3) · [ADR-0309](/Decisions/ADR-0309-도형그리기끝점clamp는배치산식한함수가하고사각형clamphelper는domain에둔다)(§19.9)
 
 ## 20. 회전 스냅 산식 (`RotationSnap`) [계약]
 

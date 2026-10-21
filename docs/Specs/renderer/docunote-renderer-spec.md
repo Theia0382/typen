@@ -1849,7 +1849,7 @@ interface InputCoordinateResolver {
 
 **null 계약의 분리** — 역변환 네 개의 null 은 뜻이 다르다. `screenPixelToPageLocalEMU` 는 band 판정이라 문서 주축 누적 범위 밖(상하 모드는 첫 page 위 · 마지막 page 아래, 좌우 모드는 첫 page 왼쪽 · 마지막 page 오른쪽)이면 null 이고, 이 null 이 "포인터가 문서 밖인가" 의 판정원이다(hit 해상의 페이지 hit · 페이지 밖 tap · 첫 선택 · 그리기 시작 게이트 · 지우개). `screenPixelToNearestPageLocalEMU` 는 같은 band 판정 위에서 문서 밖을 가까운 끝 page 로 귀속해 빈 문서만 null 이다(뷰포트 이탈 캡처 · 이동 중 페이지 전환의 band). 연속 역변환 `screenPixelToContentGlobalEMU` · `screenPixelToOwnerPageLocalEMU` 는 문서 밖에서도 좌표(주축 음수 · 문서 주축 길이 이상)를 내며, null 은 빈 문서와(owner 기준 변환은) owner page 미발견뿐이다 — element 조작 · 그리기 · 선택 핸들 판정이 문서 밖에서도 이어지게 하는 계약이다([Editor Spec](/Specs/editor/docunote-editor-spec) §30 · [ADR-0172](/Decisions/ADR-0172-문서위아래밖포인터의연속좌표와선택핸들도달성)).
 
-page-local 사상 5단계의 사각형 clamp 산출점은 인터페이스 선언이 아닌 동반 helper(`app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:clampTo` — `PointEMU.clampTo(RectEMU)`, 축별 닫힌 구간 clamp) 하나이며, 그리기 어댑터의 owner 사각형 clamp 가 같은 helper 를 소비한다 — 어댑터의 산식 복제 금지.
+page-local 사상 5단계의 사각형 clamp 산출점은 인터페이스 선언이 아닌 domain 점 타입의 멤버(`app/src/main/java/com/starpiece/docunote/domain/layout/model/PointEMU.kt:clampTo` — `PointEMU.clampTo(RectEMU)`, 축별 닫힌 구간 clamp) 하나이며, 도형 그리기 끝점의 두 단계 clamp(배치 산식 `ElementPagePlacement.drawingEndpoint` — [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) §19.9)가 같은 helper 를 소비한다 — 산식 복제 금지. 입력 어댑터는 그리기 끝점을 clamp 하지 않고 무clamp 점을 넘긴다([ADR-0309](/Decisions/ADR-0309-도형그리기끝점clamp는배치산식한함수가하고사각형clamphelper는domain에둔다)).
 
 **center-pivot screen point provider**: `transformOriginScreenXProvider` / `transformOriginScreenYProvider` 는 `ViewportPivot.center(viewportSize) = (w/2, h/2)` (presentation SSoT) 를 `screenToContent` 의 pivot `(Px, Py)` 로 전달합니다. default `{ 0f }` 는 origin=0 (pivot-naive) 역변환과 동치입니다 (테스트 / IDENTITY 경로). center-pivot 모델 (INV-D) 에서 provider 는 forward graphicsLayer 가 인코딩하는 center-pivot `(Px, Py)` 와 동일 값을 공급하므로 **활성 유지가 필수**입니다 — 폐기하면 forward (center-pivot) 와 inverse (origin=0) 의 pivot 불일치로 round-trip 이 깨지고 collapse 회귀가 발생하므로, provider 시그니처는 동결합니다.
 
@@ -2254,6 +2254,8 @@ currentPage 는 **뷰포트 중앙점을 포함하는 page** 로 정의됩니다
 | [ADR-0303](/Decisions/ADR-0303-획강조글로우는기하산출때최대화면배율정밀도의면경로로펼쳐두고그리기는채우기만한다) | 획 강조 글로우는 기하 산출 때 최대 화면 배율 정밀도의 면 경로로 펼쳐 두고 그리기는 채우기만 한다 | §23.4 획 글로우의 면 경로 미리 펼침 · 정밀도(최대 화면 배율) · 그리기는 채우기만 |
 | [ADR-0304](/Decisions/ADR-0304-획강조글로우면경로는획원점기준좌표로펼쳐같은모양이면재사용하고위치는그릴때옮긴다) | 획 강조 글로우 면 경로는 획 원점 기준 좌표로 펼쳐 같은 모양이면 재사용하고 위치는 그릴 때 옮긴다 | §23.4 획 글로우 면 경로의 획 원점 기준 좌표 · 재사용 · 그릴 때 옮김 · 첫 펼침 main |
 | [ADR-0307](/Decisions/ADR-0307-고른획의페이지밖몫은묶음선택층이같은잉크로그린다) | 고른 획의 페이지 밖 몫은 묶음 선택 층이 같은 잉크로 그린다 | §23.4 "선택 강조의 재사용" 의 본체 노드(끄는 동안 자르지 않음 · 멈춤의 페이지 밖 몫 clip-out — ADR-0302 결정 3 부분 대체) |
+| [ADR-0308](/Decisions/ADR-0308-element조작이페이지벽에막히면막힌변의접촉구간을고정파랑네온으로잠깐밝힌다) | element 조작이 페이지 벽에 막히면 막힌 변의 접촉 구간을 고정 파랑 네온으로 잠깐 밝힌다 | §27 판정 목록의 경계 막힘 하이라이트(편집 상태 — 형제 레이어) |
+| [ADR-0309](/Decisions/ADR-0309-도형그리기끝점clamp는배치산식한함수가하고사각형clamphelper는domain에둔다) | 도형 그리기 끝점 clamp 는 배치 산식 한 함수가 하고 사각형 clamp helper 는 domain 에 둔다 | §11.9.2 사각형 clamp 산출점의 거처(domain `PointEMU.clampTo`)와 소비자(그리기 끝점의 배치 산식) |
 
 ---
 
@@ -2739,7 +2741,7 @@ result  = constrainTransform(document, target, viewportSize, dpi)
 - **주축** — pan 경계(§11.9.1)는 화면 중앙의 content 좌표가 문서 주축 범위 안이면 옮기지 않으므로, 첫 페이지 중앙 목표도 앵커 목표도 clamp 에 걸리지 않고 그대로 착지합니다. 저장값 없는 진입은 첫 page 가 화면 주축 가운데에 놓이고, 첫 페이지 앞머리 · 마지막 페이지 끝 근처 앵커도 그 지점이 정확히 화면 중앙에 옵니다(그 바깥 회색이 화면 절반까지 보일 수 있습니다). 문서 경계(첫 page 앞 · 마지막 page 끝)를 화면 가장자리에 붙이는 배치는 없습니다.
 - **교차축** — fit-whole 배율에서 문서 교차축 최대 길이가 끝단 여유까지 화면 교차축 안에 들면(`s · W + 2m ≤ V`, 곧 `s · W ≤ 0.76 · V`) 교차축이 clamp 의 중앙 수렴에 흡수됩니다. 교차축이 맞춤을 정하는 화면(좌우 배열의 세로 용지 · 상하 배열의 가로 용지 등 — 맞춤 교차축 점유가 76% 를 넘는 경우)에서는 맞춤 배율에서도 pan 밴드라, 앵커의 교차축 성분이 밴드(가운데 ±8% 이내) 안에서 살아남습니다. 배율이 하한(`TransformState.MIN_SCALE` = 0.25)에 걸리는 대형 용지도 같습니다.
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportCalculator.kt:computeInitialTransform` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportManager.kt:computeInitialTransform` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportManager.kt:anchorContentPointPx` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportManager.kt:ANCHOR_MAIN_AXIS_END_INSET_PX` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:clampTo` · `app/src/main/java/com/starpiece/docunote/domain/layout/TransformState.kt:segmentCenterOffset`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportCalculator.kt:computeInitialTransform` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportManager.kt:computeInitialTransform` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportManager.kt:anchorContentPointPx` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportManager.kt:ANCHOR_MAIN_AXIS_END_INSET_PX` · `app/src/main/java/com/starpiece/docunote/domain/layout/model/PointEMU.kt:clampTo` · `app/src/main/java/com/starpiece/docunote/domain/layout/TransformState.kt:segmentCenterOffset`
 
 ### 24.5 적용 — 초기 배치와 기준값 [계약]
 
@@ -2935,7 +2937,7 @@ DEBUG 빌드에서 `EditorCanvas` 태그로 두 로그를 남깁니다 — 실�
 | 용지(흰 페이지 면) · 텍스트 · 손글씨 · 도형 · 이미지 | 문서 상태 | 렌더 파이프라인 — 모든 매체 |
 | 디코딩 불가 이미지의 대체 표시(placeholder) | 문서 상태(그 원본이 디코딩되지 않는다) | 렌더 파이프라인 — 모든 매체. 출력물에서 그 자리에 이미지가 있다는 사실을 숨기지 않는다 |
 | 페이지 그림자 · 테두리(페이지 chrome) | 뷰 상태(캔버스 배경 위에서 페이지를 구분) | page chrome layer — 화면 전용. PDF 는 페이지 박스가, 썸네일은 투명한 페이지 밖과 Library 카드 바탕이 페이지 경계를 드러낸다 |
-| 선택 하이라이트 · 선택 핸들 · caret · 조합 구간 표지 · 조작 중 프리뷰 · 배치 dim · 배치 고스트 · 되돌림 강조 | 편집 상태 | 형제 레이어 — 화면 전용 |
+| 선택 하이라이트 · 선택 핸들 · caret · 조합 구간 표지 · 조작 중 프리뷰 · 배치 dim · 배치 고스트 · 되돌림 강조 · 경계 막힘 하이라이트([Editor Spec](/Specs/editor/docunote-editor-spec) §39) | 편집 상태 | 형제 레이어 — 화면 전용 |
 
 **파이프라인 안에 남는 매체 입력의 분류** — 다음은 "무엇을 그릴지" 를 가르지 않으므로 이 규칙을 어기지 않습니다:
 

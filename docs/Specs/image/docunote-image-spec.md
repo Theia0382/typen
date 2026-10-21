@@ -503,6 +503,7 @@ stateDiagram-v2
 | `selectedImageElement` | `StateFlow<ImageElement?>` | ElementTransformController (forward) | 선택된 이미지 element (핸들 SSoT) |
 | `imageEnabledReorders` | `StateFlow<Set<OverlayReorder>?>` | ElementTransformController (`enabledReorders` forward) | 선택 이미지가 겹침 층 안에서 지금 받을 수 있는 순서 연산 집합 — 선택 없음 `null`, 조작 중(이동 · 크기 조절 · 회전 · crop 세션 전체) 빈 집합, 그 밖은 `Document.enabledReorders` 결과. 순서 조정 진입점의 표시 · 활성 판정 source (§4.4 `reorderSelectedImage`) |
 | `imageEphemeralOwnerPageId` | `StateFlow<PageId?>` | ElementTransformController (forward) | 선택 이미지의 ephemeral owner PageId — cross-page 재귀속 override 채널. 이동 중 **포인터**가 놓인 주축 band(페이지가 이어지는 축의 위치로 고른 page)가 바뀌는 순간 이 값이 그 page 로 바뀐다. 두 page 원점의 차(가로 · 세로 — `InputCoordinateResolver.pageOriginDeltaEmu`)를 변형 오프셋에 누적해 좌표계를 옮긴 뒤 이미지를 새 page 사각형 안으로 들인다(전환 순간 한 번 움직인다 — [Editor Spec](/Specs/editor/docunote-editor-spec) §30.2). 놓은 뒤에는 튀지 않는다 |
+| `imageBoundaryBlock` | `StateFlow<BoundaryBlock?>` | ElementTransformController (`boundaryBlock` forward) | 선택 이미지 조작(이동 · 리사이즈 · crop 마크 · crop rect 이동)이 owner 페이지 벽에 막힌 동안의 막힘 상태 — 막은 페이지 · 막힌 변 · 접촉 경계. crop rect 이동은 페이지가 결과를 바꿨을 때만 막힘이다. 막히지 않으면 null([Editor Spec](/Specs/editor/docunote-editor-spec) §39) |
 | `cropRotationDrag` | `StateFlow<CropRotationDrag?>` | ElementTransformController (forward) | 자르기 모드에서 회전 핸들을 끄는 동안의 표시 입력 — grab 시점 crop rect 반높이(EMU) 하나(각도는 element 회전이 담는다). 끄지 않으면 null. crop 미리보기가 그리기 단계에서 읽어 회전 핸들을 그린다(§5.4) |
 | `contextMenuRequest` | `StateFlow<ContextMenuRequest?>` | ElementTransformController (forward) | longpress context menu 요청 신호 |
 
@@ -964,7 +965,7 @@ class HandleRenderer {
 | 항목 | 값 | 소유 |
 |------|-----|------|
 | 채우기 | 흰색 (`Color.WHITE`) | `HandleRenderer` 필드 고정 |
-| 테두리 색 | 파란색 (`Color.BLUE`) | `HandleRenderer` 필드 고정 |
+| 테두리 색 | 파란색 (`#0000FF`, 테마 무관) | element 선택 chrome 색 상수 `ElementChromeColors.CHROME_ARGB`(올가미 선 · 경계 막힘 하이라이트와 공용) — `HandleRenderer` 의 Paint 가 그 값을 쓴다 |
 | 핸들 원 반지름 | 8 dp | 화면 dp 규격 — `chrome.handleRadiusPx` (배율 역보정된 content px) |
 | 핸들 원 테두리 두께 | 2 dp | 화면 dp 규격 — `chrome.handleStrokeWidthPx` |
 | 선택 bounding box 테두리 두께 | 1.5 dp | 화면 dp 규격 — `chrome.boundsBorderStrokeWidthPx` |
@@ -1158,6 +1159,7 @@ graph LR
 | [ADR-0168](/Decisions/ADR-0168-배치판정입력의잉크경계와선폭반영) | 직접 — §2.3 `inkOutsetEmu`(테두리 잉크 돌출량), §4.4 "페이지 경계" 항의 판정 입력(잉크 경계), `updateSelectedImageStyle` · `commitImageCrop` 커밋의 페이지 안 평행 이동 근거 |
 | [ADR-0219](/Decisions/ADR-0219-이미지긴변상한산식의Domain단일권위와표본정확축소디코드) | 직접 — §5.3 · §6.2 의 표본 + 정확 축소 디코드와 §2.7 · §11 의 긴 변 상한 산식 단일 권위(`ImageDownscale`)의 근거. 적용 형태 4항(메모리 부족은 대체 표시)은 PDF · 썸네일 매체에 한해 ADR-0239 가, 편집 화면 원본 디코드 몫은 ADR-0247 이(LOD 유지) 부분 대체 |
 | [ADR-0238](/Decisions/ADR-0238-렌더파이프라인은문서만그리고화면표시효과는형제레이어가그린다) | 직접 — §5.2.2 디코딩 불가 원본의 대체 표시가 문서 렌더(모든 매체)에 든다는 귀속의 근거 |
+| [ADR-0308](/Decisions/ADR-0308-element조작이페이지벽에막히면막힌변의접촉구간을고정파랑네온으로잠깐밝힌다) | 직접 — §4.3 `imageBoundaryBlock`(이미지 조작의 막힘 상태)과 테두리 색 상수의 공용(§5 핸들 규격 표). 표시 규칙의 정본은 [Editor Spec](/Specs/editor/docunote-editor-spec) §39 |
 | [ADR-0239](/Decisions/ADR-0239-원본으로만그리는매체의이미지디코드메모리부족은출력실패다) | 직접 — §2.7 표의 `get` · `getLod` 메모리 부족 예외, §5.2.1 의 매체별 메모리 부족 처분, §5.2.2 의 대체 표시 귀속, §5.3 7 단계의 근거. ADR-0219 적용 형태 4항을 PDF · 썸네일 매체에 한해 부분 대체. 적용 형태 2항의 편집 화면 원본 디코드 몫은 ADR-0247 이 부분 대체(LOD 유지) |
 | [ADR-0247](/Decisions/ADR-0247-편집화면원본이미지비트맵은그리기밖에서디코드하고준비전에는LOD를그린다) | 직접 — §2.7 표의 `screenOriginal` · `ScreenOriginalBitmaps`, §5.2.1 화면 이미지의 원본 · LOD 선택(원본 비트맵 준비 여부) · 화면 원본 디코드 메모리 부족은 LOD 유지, §5.2.2 대체 표시의 화면 손상 확정, §5.3 화면 원본 디코드 작업자 · 보존 범위 · 실패 기억 · 세대 — ADR-0217 LOD 표시 문면 · ADR-0219 4항 · ADR-0239 2항의 편집 화면 몫을 부분 대체 |
 | [ADR-0269](/Decisions/ADR-0269-이미지삽입원본크기는기기와무관한고정96dpi로환산한다) | 직접 — §12.2 1항 · §9 원본 크기의 고정 96 dpi 환산(`NATURAL_SIZE_DPI`), §4.1 생성자에 화면 dpi 가 없는 근거 |
