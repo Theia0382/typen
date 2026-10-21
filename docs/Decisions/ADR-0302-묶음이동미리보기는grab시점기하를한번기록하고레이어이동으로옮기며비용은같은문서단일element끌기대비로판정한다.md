@@ -2,7 +2,7 @@
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | Accepted |
+| 상태 | Accepted (Decision Outcome 3항의 끄는 동안 본체 소유 페이지 clip — [ADR-0307](/Decisions/ADR-0307-고른획의페이지밖몫은묶음선택층이같은잉크로그린다) 로 부분 대체) |
 | 결정일 | 2026-10-21 |
 | 이슈 | DOCUNOTE-338 |
 | 관련 모듈 | UI (묶음 선택 층 — 층 구조 · 레이어 이동 · 소유 페이지 clip), Element Control (묶음 이동 미리보기 값), Rendering (선택 강조 형상 · 색 함수 재사용), 측정 모듈 (묶음 끌기 시나리오) |
