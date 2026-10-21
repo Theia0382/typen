@@ -34,7 +34,11 @@ class BoundaryHighlightScreenOnlyGateTest {
 
     @Test
     fun `렌더 파이프라인 · PDF · 썸네일 소스는 막힘 상태와 하이라이트를 참조하지 않는다`() {
-        val universe = OUTPUT_GLOBS.flatMap { kotlinFiles(it) }
+        val perGlob = OUTPUT_GLOBS.associateWith { kotlinFiles(it) }
+        for ((glob, files) in perGlob) {
+            assertWithMessage("스캔 대상 디렉터리가 비었다 — 옮겨졌을 수 있다: $glob").that(files).isNotEmpty()
+        }
+        val universe = perGlob.values.flatten()
         assertWithMessage("스캔 우주가 비었다 — 디렉터리가 옮겨졌을 수 있다").that(universe.size).isAtLeast(MIN_SCANNED_FILES)
 
         val hits = universe.flatMap { file ->

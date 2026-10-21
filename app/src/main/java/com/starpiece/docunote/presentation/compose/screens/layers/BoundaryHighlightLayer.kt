@@ -19,8 +19,8 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.application.viewmodel.element.BoundaryBlock
 import com.starpiece.docunote.presentation.layout.screenLengthToContentPx
@@ -88,11 +88,13 @@ internal fun BoundaryHighlightLayer(
             var now = withFrameNanos { it }
             tracker.update(latest, now)
             edges = tracker.edges(now)
-            val active = tracker.activeSides
-            if (BuildConfig.DEBUG && active != loggedSides) {
-                AndroidLogger.debug(TAG, "active=${active.map { (page, side) -> "${page.raw}:$side" }}")
+            if (BuildConfig.DEBUG) {
+                val active = tracker.activeSides
+                if (active != loggedSides) {
+                    AndroidLogger.debug(TAG, "active=${active.map { (page, side) -> "${page.raw}:$side" }}")
+                    loggedSides = active
+                }
             }
-            loggedSides = active
             while (tracker.isFading(now)) {
                 now = withFrameNanos { it }
                 edges = tracker.edges(now)
@@ -100,7 +102,6 @@ internal fun BoundaryHighlightLayer(
         }
     }
 
-    val density = LocalDensity.current.density
     // 재사용 Paint — 변마다 Shader 만 바꿔 끼운다.
     val paint = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL } }
 
@@ -112,9 +113,9 @@ internal fun BoundaryHighlightLayer(
         val drawn = edges
         if (drawn.isEmpty()) return@Canvas
         val scale = scaleProvider()
-        val corePx = screenLengthToContentPx(BoundaryHighlightStyle.CORE_WIDTH_DP * density, scale)
-        val glowPx = screenLengthToContentPx(BoundaryHighlightStyle.GLOW_WIDTH_DP * density, scale)
-        val spreadPx = screenLengthToContentPx(BoundaryHighlightStyle.SPREAD_DP * density, scale)
+        val corePx = screenLengthToContentPx(BoundaryHighlightStyle.CORE_WIDTH_DP.dp.toPx(), scale)
+        val glowPx = screenLengthToContentPx(BoundaryHighlightStyle.GLOW_WIDTH_DP.dp.toPx(), scale)
+        val spreadPx = screenLengthToContentPx(BoundaryHighlightStyle.SPREAD_DP.dp.toPx(), scale)
         drawIntoCanvas { canvas ->
             for (edge in drawn) {
                 val viewport = pageViewports.firstOrNull { it.page.id == edge.pageId } ?: continue

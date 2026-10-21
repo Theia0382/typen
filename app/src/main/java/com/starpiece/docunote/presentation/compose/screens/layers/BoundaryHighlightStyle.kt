@@ -9,7 +9,11 @@ package com.starpiece.docunote.presentation.compose.screens.layers
  */
 internal object BoundaryHighlightStyle {
 
-    /** 코어 선 굵기 (dp) — 페이지 변에서 용지 바깥쪽으로 긋는다. 선택 테두리(1.5 dp)의 두 배라 둘이 붙어 있어도 구분된다. */
+    /**
+     * 코어 선 굵기 (dp) — 페이지 변에서 용지 바깥쪽으로 긋는다. 선택 테두리
+     * ([com.starpiece.docunote.presentation.compose.screens.model.ElementHandleMetrics.BOUNDS_BORDER_STROKE_WIDTH_DP])보다 굵어
+     * 둘이 붙어 있어도 구분된다.
+     */
     const val CORE_WIDTH_DP: Float = 3f
 
     /** 코어 선 알파 — 불투명. */
