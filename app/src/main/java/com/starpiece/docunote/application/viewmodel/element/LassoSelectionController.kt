@@ -119,8 +119,8 @@ class LassoSelectionController(
 
     private val _boundsEmu = MutableStateFlow<RectEMU?>(null)
     /**
-     * 묶음 합집합 잉크 경계 (소유 페이지 page-local EMU) — 이동 중에는 미리보기 위치. 점선 사각형 · 메뉴 anchor · 손가락 재-grab
-     * hit 의 입력이다.
+     * 묶음 합집합 잉크 경계 (소유 페이지 page-local EMU) — 이동 중에는 미리보기 위치. 메뉴 anchor · 손가락 재-grab hit 의
+     * 입력이다.
      */
     val boundsEmu: StateFlow<RectEMU?> = _boundsEmu.asStateFlow()
 
