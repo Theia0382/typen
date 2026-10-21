@@ -31,7 +31,7 @@ import kotlin.math.max
  * - 경계 = `bounds.expand(W·h)` ∪ 곡선 상자`.expand(W·h + T)` — `T` = LOD 허용 오차([LodFactory.STROKE_TOLERANCE_EMU])
  *
  * 원본으로 그린 곡선은 산식 보장 밖이다 — LOD 는 원본 점을 직선까지의 거리로 솎아 버린 점이 만드는 돌출을 모른다. `T` 는 그
- * 몫의 여유이고, 원본 점이 촘촘해 돌출이 대개 더 작다.
+ * 몫의 여유일 뿐이다.
  *
  * @return 잉크 경계 (Page-local EMU).
  */

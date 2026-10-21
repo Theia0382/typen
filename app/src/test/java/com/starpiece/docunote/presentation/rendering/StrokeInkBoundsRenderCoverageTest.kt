@@ -5,6 +5,7 @@ import android.graphics.Path
 import android.graphics.RectF
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.domain.document.body.StrokeLod
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.StackingTier
 import com.starpiece.docunote.domain.document.model.StrokeElement
@@ -33,8 +34,10 @@ import kotlin.random.Random
  * 여유는 부동소수 0.01 px 뿐이다 — 안티앨리어싱 몫(0.5 px)을 두면 72 dpi 에서 6,350 EMU 로 걸러내기 거리 상한과 같은 크기라 산식의
  * 걸러내기 몫이 빠져도 통과한다.
  *
- * 고정 획: ⓐ 걸러내기가 연달아 일어나는 몰린 점 + 도약(PEN 0.3 pt — 72 dpi 에서 0.5 px = 6,350 EMU 안에 점 64 개가 몰림)
- * ⓑ 10 cm 꺾임(펜 종류 셋). 그 밖에 씨앗 고정 무작위 획(걸러내기 거리 안 걸음과 도약을 섞음, 펜 종류 셋)을 dpi 72 · 160 · 420 에서.
+ * 고정 획: ⓐ 걸러내기가 연달아 일어나는 몰린 점 + 도약(PEN 0.3 pt — 72 dpi 에서 0.5 px = 6,350 EMU 안에 점 64 개가 몰림).
+ * 몰린 점은 한 직선 위라 LOD 생성(직선까지의 거리로 솎음)이 버리므로, LOD 를 그 점 그대로 둔 element 로 본다 — 산식은 어떤 LOD
+ * 에도 렌더 곡선을 덮어야 하고, 이 leg 는 렌더의 점 걸러내기가 연달아 일어나는 이웃을 산식이 덮는지 본다(걸러내기 거리 상한을
+ * 절반으로 줄이면 실패한다) ⓑ 10 cm 꺾임(펜 종류 셋). 그 밖에 씨앗 고정 무작위 획(걸러내기 거리 안 걸음과 도약을 섞음, 펜 종류 셋)을 dpi 72 · 160 · 420 에서.
  * 원본으로 그린 곡선은 산식 보장 밖이라 보지 않는다.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -54,6 +57,20 @@ class StrokeInkBoundsRenderCoverageTest : BaseTest() {
         baseWidth = baseWidth,
         points = points
     )
+
+    /** [element] 의 LOD 를 [points] 그대로(솎지 않음)로 바꾼 element — 상대 좌표는 element 원점 기준, 필압 단계 128. */
+    private fun withUnthinnedLod(element: StrokeElement, points: List<StrokePoint>): StrokeElement {
+        val origin = element.origin
+        val lod = StrokeLod(
+            IntArray(points.size) { (points[it].x - origin.x).toInt() },
+            IntArray(points.size) { (points[it].y - origin.y).toInt() },
+            ByteArray(points.size) { 128.toByte() }
+        )
+        return StrokeElement(
+            id = element.id, bounds = element.bounds, zOrder = element.zOrder, penType = element.penType,
+            color = element.color, baseWidth = element.baseWidth, body = element.body, lod = lod
+        )
+    }
 
     private fun point(x: Long, y: Long, pressure: Float = 0.5f, t: Long = 0L) = StrokePoint(x = x, y = y, pressure = pressure, timestamp = t)
 
@@ -81,7 +98,8 @@ class StrokeInkBoundsRenderCoverageTest : BaseTest() {
         val points = (0..64).map { point(0L, 6_400L - 100L * it, t = it.toLong()) } +
             (1..63).map { point(-100L * it, 0L, t = 64L + it) } +
             point(-25_350L, 0L, t = 128L)
-        val element = stroke(PenType.PEN, 0.3f, points)
+        val element = withUnthinnedLod(stroke(PenType.PEN, 0.3f, points), points)
+        assertWithMessage("LOD keeps every clustered point").that(element.lod.size).isEqualTo(points.size)
 
         dpis.forEach { assertCovered("clustered", element, it) }
     }
