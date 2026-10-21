@@ -9,6 +9,12 @@ import android.graphics.RectF
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.TestBodies
+import com.starpiece.docunote.domain.document.body.BodyLookup
+import com.starpiece.docunote.domain.document.body.BodyUnavailableException
+import com.starpiece.docunote.domain.document.body.MediaBody
+import com.starpiece.docunote.domain.document.body.MediaBodyKey
+import com.starpiece.docunote.domain.document.body.StrokeBody
+import com.starpiece.docunote.domain.document.body.StrokeBodyKey
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageMargins
@@ -29,19 +35,24 @@ import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.presentation.handwriting.rendering.BrushPathBuilder
 import com.starpiece.docunote.presentation.rendering.PageViewport
+import com.starpiece.docunote.presentation.rendering.RenderMediaContext
+import com.starpiece.docunote.presentation.rendering.RenderTarget
+import com.starpiece.docunote.presentation.rendering.ShapeRenderer
 import com.starpiece.docunote.presentation.rendering.StrokePathGenerator
 import com.starpiece.docunote.presentation.rendering.strokePointsToDraw
 import com.starpiece.docunote.testStroke
+import io.mockk.mockk
 import org.junit.Test
-import kotlin.math.abs
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import kotlin.math.abs
 
 /**
- * 획 강조 글로우의 면 경로 미리 펼침([revealGlowFillPath])과 그 결선([buildRevealDrawItems] 의 획 갈래)을 실 Skia(NATIVE
- * 그래픽)로 본다 — 기본 LEGACY 모드는 `Paint.getFillPath` 를 흉내 내지 않아 펼친 경로가 비어 나온다.
+ * 획 강조 글로우의 면 경로 미리 펼침([revealGlowFillPath])과 그 결선([buildRevealDrawItems] 의 획 갈래 — 획 원점 기준 경로 ·
+ * 재사용 저장소 · 위치 운반)을 실 Skia(NATIVE 그래픽)로 본다 — 기본 LEGACY 모드는 `Paint.getFillPath` 를 흉내 내지 않아
+ * 펼친 경로가 비어 나온다.
  *
  * 오라클은 손으로 계산한 리터럴이다. `Path.computeBounds` 는 제어점 bounds 라, 둥근 끝 · 꺾임의 원호 제어점(축 정렬 입력에서
  * 끝점 ± 반폭의 모서리)까지 넣어 계산했다. dpi 72 — EMU 12,700 = 1 px, 1 pt = 1 px.
@@ -171,7 +182,7 @@ class RevealGlowFillPathTest : BaseTest() {
 
     private fun glowOf(stroke: StrokeElement): RevealDrawItem.GlowItem {
         val band = RevealHighlightBand(pageId, revealBandShapes(listOf(stroke)))
-        return buildRevealDrawItems(listOf(band), viewports, dpi, bodies = TestBodies.store).single() as RevealDrawItem.GlowItem
+        return buildRevealDrawItems(listOf(band), viewports, dpi, bodies = TestBodies.store, glowCache = RevealGlowPathCache()).single() as RevealDrawItem.GlowItem
     }
 
     @Test
@@ -202,10 +213,90 @@ class RevealGlowFillPathTest : BaseTest() {
         assertThat(alphaAt(bitmap, 70, (40 + outlineTop - 4.5f).toInt())).isEqualTo(0)
     }
 
+    // ------------------------------------------------------------------ 재사용 · 위치 (획 원점 기준 경로)
+
+    /** 원본을 하나도 돌려주지 않는 조회 — 화면이 LOD 로 그리는 상태. */
+    private val noBodies = object : BodyLookup {
+        override fun peek(key: StrokeBodyKey): StrokeBody? = null
+        override fun peek(key: MediaBodyKey): MediaBody? = null
+        override suspend fun require(key: StrokeBodyKey): StrokeBody = throw BodyUnavailableException(key.raw)
+        override suspend fun require(key: MediaBodyKey): MediaBody = throw BodyUnavailableException(key.raw)
+    }
+
+    /** PEN 수평 획 — bounds 좌상단 (127,000, 0) EMU = (10, 0) px, 점은 상대 (0, 0) → (1,270,000, 0) = 100 px. */
+    private fun penStrokeAtTen(): StrokeElement = testStroke(
+        id = ElementId.generate(),
+        bounds = RectEMU(127_000L, 0L, 1_397_000L, 1L),
+        zOrder = 0,
+        penType = PenType.PEN,
+        color = 0xFF000000.toInt(),
+        baseWidth = 2f,
+        points = listOf(StrokePoint(x = 127_000L, y = 0L, pressure = 0.5f), StrokePoint(x = 1_397_000L, y = 0L, pressure = 0.5f))
+    )
+
+    private fun glowWith(stroke: StrokeElement, cache: RevealGlowPathCache, bodies: BodyLookup = TestBodies.store): RevealDrawItem.GlowItem {
+        val band = RevealHighlightBand(pageId, revealBandShapes(listOf(stroke)))
+        return buildRevealDrawItems(listOf(band), viewports, dpi, bodies, cache).single() as RevealDrawItem.GlowItem
+    }
+
+    @Test
+    fun `glow path is in stroke local coordinates and the item carries the stroke origin`() {
+        val glow = glowWith(penStrokeAtTen(), RevealGlowPathCache())
+
+        // 형상은 원점 0 획의 펜 글로우(위 펜 leg)와 같다 — 위치는 항이 운반한다.
+        assertBounds(bounds(glow.fillPath), -4f, -4f, 104f, 4f)
+        assertThat(glow.strokeOriginContentPx).isEqualTo(PointPx(10f, 0f))
+    }
+
+    @Test
+    fun `a moved stroke reuses the same glow path and only its origin moves`() {
+        val cache = RevealGlowPathCache()
+        val stroke = penStrokeAtTen()
+        val before = glowWith(stroke, cache)
+
+        // (254,000, 127,000) EMU = (20, 10) px 옮김 — bounds 만 옮기고 원본 키 · LOD 는 그대로다.
+        val after = glowWith(stroke.translated(254_000L, 127_000L), cache)
+
+        assertThat(after.fillPath).isSameInstanceAs(before.fillPath)
+        assertThat(after.strokeOriginContentPx).isEqualTo(PointPx(30f, 10f))
+    }
+
+    @Test
+    fun `a stroke whose original arrives after its lod gets a newly spread glow path`() {
+        val cache = RevealGlowPathCache()
+        val stroke = penStrokeAtTen()
+        val fromLod = glowWith(stroke, cache, bodies = noBodies)
+
+        val fromBody = glowWith(stroke, cache, bodies = TestBodies.store)
+
+        assertThat(fromBody.fillPath).isNotSameInstanceAs(fromLod.fillPath)
+    }
+
+    @Test
+    fun `a moved stroke glow is drawn at its new place`() {
+        val cache = RevealGlowPathCache()
+        val stroke = penStrokeAtTen()
+        glowWith(stroke, cache)
+        val band = RevealHighlightBand(pageId, revealBandShapes(listOf(stroke.translated(254_000L, 127_000L))))
+        val items = buildRevealDrawItems(listOf(band), viewports, dpi, TestBodies.store, cache)
+
+        val bitmap = Bitmap.createBitmap(160, 40, Bitmap.Config.ARGB_8888)
+        drawRevealHighlightContent(
+            Canvas(bitmap), items, factor = 1f, peakArgb = 0xFF000000.toInt(), Paint(), mockk<ShapeRenderer>(relaxed = true),
+            RenderMediaContext(target = RenderTarget.Screen, dpi = dpi, bodies = TestBodies.store)
+        )
+
+        // 글로우는 획 원점 (30, 10) 에서 x 26 ~ 134 · y 6 ~ 14(반폭 4, 둥근 끝).
+        assertThat(alphaAt(bitmap, 80, 10)).isGreaterThan(200)
+        assertThat(alphaAt(bitmap, 130, 10)).isGreaterThan(200)
+        assertThat(alphaAt(bitmap, 80, 17)).isEqualTo(0)
+        assertThat(alphaAt(bitmap, 23, 10)).isEqualTo(0)
+    }
+
     @Test
     fun `eraser stroke still falls back to its display rect`() {
         val band = RevealHighlightBand(pageId, revealBandShapes(listOf(horizontalStroke(PenType.ERASER, 2f))))
-        val items = buildRevealDrawItems(listOf(band), viewports, dpi, bodies = TestBodies.store)
+        val items = buildRevealDrawItems(listOf(band), viewports, dpi, bodies = TestBodies.store, glowCache = RevealGlowPathCache())
 
         assertThat(items.single()).isInstanceOf(RevealDrawItem.RectItem::class.java)
     }

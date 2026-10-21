@@ -149,6 +149,10 @@ internal fun clipToOwnerPage(canvas: android.graphics.Canvas, ownerOrigin: Point
  * 사각형으로 자르는 것과 같은 모양, 끄는 동안 밖의 잉크가 보이지 않게). 바깥 노드는 소유 페이지와 그 원점의 파생 상태만 읽어
  * 페이지 전환 때만 다시 기록된다. 강조 · 점선 사각형은 자르지 않는다.
  *
+ * 강조 노드가 다시 기록되면(이동 시작 · 끝, 원본 상주 신호, 가시 페이지 목록 변화) 강조 기하를 다시 산출하지만, 획 글로우 면
+ * 경로는 이 묶음 표시가 쥔 재사용 저장소([RevealGlowPathCache])에서 꺼낸다 — 위치만 바뀐 획은 다시 펼치지 않는다. 저장소는
+ * 묶음 표시가 있는 동안만 composition 에 있다(선택을 풀면 함께 놓는다).
+ *
  * @param selection 묶음 선택.
  * @param movePreview 이동 미리보기.
  * @param document 현재 문서.
@@ -191,6 +195,7 @@ internal fun LassoSelectionLayer(
     }
     Box(modifier) {
         val d = display ?: return@Box
+        val glowCache = remember { RevealGlowPathCache() }
         val sourceOrigin = inputCoordinateResolver.pageOriginContentPx(document, d.pageId, dpi) ?: return@Box
         val inkBounds = remember(d) { d.elements.unionInkBoundsEmu() }
         val translation: GraphicsLayerScope.() -> Unit = {
@@ -240,7 +245,8 @@ internal fun LassoSelectionLayer(
                 listOf(RevealHighlightBand(d.pageId, revealBandShapes(d.elements))),
                 pageViewports,
                 dpi,
-                mediaContext.bodies
+                mediaContext.bodies,
+                glowCache
             )
             drawIntoCanvas { composeCanvas ->
                 drawRevealHighlightContent(

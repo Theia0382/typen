@@ -8,6 +8,8 @@ import com.starpiece.docunote.domain.document.model.ImageElement
 import com.starpiece.docunote.domain.document.model.PageElement
 import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.document.body.BodyLookup
+import com.starpiece.docunote.domain.document.body.StrokeBody
+import com.starpiece.docunote.domain.document.body.StrokeLod
 import com.starpiece.docunote.domain.document.model.StrokeElement
 import com.starpiece.docunote.domain.document.model.displayBoundsEmu
 import com.starpiece.docunote.domain.handwriting.brush.DeterministicBrush
@@ -24,6 +26,7 @@ import com.starpiece.docunote.domain.shape.model.LineDash
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.presentation.handwriting.rendering.BrushPathBuilder
 import com.starpiece.docunote.presentation.layout.pageLocalRectToContentPx
+import com.starpiece.docunote.presentation.layout.pageLocalToContentPx
 import com.starpiece.docunote.presentation.rendering.PageViewport
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.ShapeRenderer
@@ -88,7 +91,7 @@ internal const val REVEAL_GLOW_FILL_PRECISION: Float = TransformState.MAX_SCALE
  * @param style [Paint.Style.STROKE](중심 경로) 또는 [Paint.Style.FILL_AND_STROKE](outline 을 바깥으로 부풀림).
  * @param strokeWidthPx 글로우 선 폭(px).
  * @param precisionScale 근사 해상도 배율.
- * @return 펼친 면 경로(page-local px).
+ * @return 펼친 면 경로 — 좌표는 [path] 와 같다.
  */
 internal fun revealGlowFillPath(
     path: Path,
@@ -110,6 +113,54 @@ internal fun revealGlowFillPath(
     paint.getFillPath(scaled, fill)
     fill.transform(Matrix().apply { setScale(1f / precisionScale, 1f / precisionScale) })
     return fill
+}
+
+/**
+ * 획 글로우 면 경로를 정하는 값 — 같으면 펼친 경로가 같다. 경로는 획 원점 기준 좌표라 위치(bounds 위치)는 넣지 않는다.
+ * [body] · [lod] 는 동치를 재정의하지 않는 클래스라 인스턴스 동일성으로 비교된다 — 점 내용을 비교하지 않고, 원본이
+ * 올라오면([body] 가 `null` 에서 인스턴스로) 다른 키가 된다.
+ *
+ * @property body 그린 원본(없으면 `null` — 그때는 [lod] 로 그렸다).
+ * @property lod 그 획의 LOD.
+ * @property penType 펜 종류 — 잉크 경로 · 글로우 폭 · 스타일 갈래.
+ * @property baseWidth 굵기.
+ * @property dpi EMU → px 환산 dpi.
+ */
+internal data class RevealGlowKey(
+    val body: StrokeBody?,
+    val lod: StrokeLod,
+    val penType: PenType,
+    val baseWidth: Float,
+    val dpi: Float
+)
+
+/**
+ * 획 글로우 면 경로의 재사용 저장소 — 직전 산출에서 쓴 경로만 쥔다. 키([RevealGlowKey])가 같으면 다시 펼치지 않는다 —
+ * 묶음을 끌기 시작하거나 놓아 위치만 바뀌거나, 가시 페이지 목록 · 원본 상주 신호로 기하를 다시 산출할 때 같은 획을 처음부터
+ * 펼치지 않게 한다. 비워도 화면은 같다(다시 펼친 결과와 같다). main 스레드 전용.
+ *
+ * 한 번의 산출은 [obtain] 들과 끝의 [commit] 하나다([buildRevealDrawItems] 가 부른다).
+ */
+internal class RevealGlowPathCache {
+    private var previous: Map<RevealGlowKey, Path> = emptyMap()
+    private val current = HashMap<RevealGlowKey, Path>()
+
+    /**
+     * 이번 산출의 [key] 경로 — 이번 산출에 이미 있으면 그것, 직전 산출에 있으면 그것, 없으면 [spread] 로 펼친다. [spread] 가
+     * `null`(잉크 경로가 없는 획)을 내면 저장하지 않고 `null` 을 돌려준다.
+     */
+    fun obtain(key: RevealGlowKey, spread: () -> Path?): Path? {
+        current[key]?.let { return it }
+        val path = previous[key] ?: spread() ?: return null
+        current[key] = path
+        return path
+    }
+
+    /** 이번 산출을 끝낸다 — 이번에 쓴 키만 다음 산출로 넘기고 나머지는 놓는다. */
+    fun commit() {
+        previous = HashMap(current)
+        current.clear()
+    }
 }
 
 /**
@@ -182,8 +233,9 @@ internal fun revealHighlightShapeStyle(source: ShapeStyle, argb: Int): ShapeStyl
  * `remember` 가 보존해 프레임마다 재변환하지 않는다).
  *
  * [RectItem] 은 [rect] 에 owner page 원점이 이미 가산돼 있다([computePageLocalContentRects] 와
- * 같은 관용구). [GlowItem]/[QuadItem]/[ShapeItem] 의 `path`/`element` 좌표는 page-local(owner
- * page 원점 미가산)이며, [drawRevealHighlightContent] 가 `canvas.translate` 로 그 차이를 흡수한다
+ * 같은 관용구). [QuadItem]/[ShapeItem] 의 `path`/`element` 좌표는 page-local(owner page 원점
+ * 미가산)이고, [GlowItem] 의 `fillPath` 좌표는 획 원점 기준(획 bounds 좌상단 = 0)이며,
+ * [drawRevealHighlightContent] 가 항이 운반한 원점만큼 `canvas.translate` 로 그 차이를 흡수한다
  * ([InkPreviewLayer]/[ShapeLayer] 와 같은 관용구).
  */
 internal sealed interface RevealDrawItem {
@@ -191,11 +243,15 @@ internal sealed interface RevealDrawItem {
     data class RectItem(val rect: RectPx) : RevealDrawItem
 
     /**
-     * 획 글로우 — 산출 때 면으로 펼쳐 둔 경로([revealGlowFillPath], page-local px). 그리기는 채우기만 한다.
+     * 획 글로우 — 산출 때 면으로 펼쳐 둔 경로([revealGlowFillPath]). 그리기는 채우기만 한다.
      * 펼치기 전 형상은 PEN/HIGHLIGHTER 가 중심 경로의 `STROKE` + 잉크 폭 + 여유, PRESSURE_PEN 이 이미 필압이
      * 인코딩된 outline 의 `FILL_AND_STROKE` + 여유 폭(바깥으로 부풀림)이다.
+     *
+     * [fillPath] 좌표는 **획 원점 기준**(획 bounds 좌상단 = 0, px)이라 위치와 무관하다 — 같은 모양의 획이 옮겨져도 같은
+     * 경로를 쓴다([RevealGlowPathCache]). [strokeOriginContentPx] 는 그 원점의 content px 위치(페이지 원점 + 획 원점)이고,
+     * 그리기가 그만큼 옮겨 채운다.
      */
-    data class GlowItem(val fillPath: Path, val ownerPageOriginContentPx: PointPx) : RevealDrawItem
+    data class GlowItem(val fillPath: Path, val strokeOriginContentPx: PointPx) : RevealDrawItem
 
     /** 도형 — draw 시점에 [ShapeRenderer.render] 로 위임한다. */
     data class ShapeItem(
@@ -210,8 +266,14 @@ internal sealed interface RevealDrawItem {
 /**
  * page-local EMU 좌표 [bands] 를 [drawRevealHighlightContent] 가 그릴 수 있는 content pixel
  * 항([RevealDrawItem])으로 1회 변환한다 — [RevealHighlightLayer] 의 `remember` 가 호출해 프레임마다
- * 재변환하지 않는다. 획 글로우를 면 경로로 펼치는 일([revealGlowFillPath])도 이때 한 번 한다 — 그리기는
+ * 재변환하지 않는다. 획 글로우를 면 경로로 펼치는 일([revealGlowFillPath])도 이때 한다 — 그리기는
  * 채우기만 한다.
+ *
+ * 획 글로우는 획 원점 기준 좌표(점 열의 원점 0)로 펼치고, 그 원점의 위치는 위치 합성 함수
+ * [pageLocalToContentPx] 로 내어 [RevealDrawItem.GlowItem] 이 운반한다. 펼친 경로는 [glowCache] 에서
+ * 꺼내고 없을 때만 펼친다 — 직전 산출과 원본 · LOD 인스턴스 · 펜 종류 · 굵기 · dpi 가 같은 획(위치만 바뀐 획 포함)은
+ * 다시 펼치지 않는다. 함수 끝에서 [glowCache] 의 이번 산출을 끝낸다([RevealGlowPathCache.commit]). 획마다 원본은
+ * 한 번만 조회해 재사용 키와 점 열에 같은 결과를 쓴다.
  *
  * page-local EMU → content pixel 변환은 모두 [dpi] 하나를 쓴다 — rect 항(본문 영역 · 텍스트 줄 ·
  * 획 폴백 · 도형 폴백 사각형)은 위치 계산 권위 [pageLocalRectToContentPx] 로 band page 원점 위에 놓고,
@@ -233,13 +295,15 @@ internal sealed interface RevealDrawItem {
  * @param dpi 매체 dpi — rect · quad · 획 path · 글로우 폭 환산의 dpi.
  * @param bodies 강조하는 획의 원본 조회 — 현재 문서의 위임 조회. 지운 획을 되돌린 강조처럼 지금 문서에 없는 획도
  *   Undo/Redo 이력이 그 원본 키를 쥐어 원본이 남는다. 원본이 없으면 화면 규칙대로 그 획의 LOD 로 그린다.
+ * @param glowCache 획 글로우 면 경로의 재사용 저장소 — 호출하는 층이 쥔다.
  * @return 변환된 draw 항 list.
  */
 internal fun buildRevealDrawItems(
     bands: List<RevealHighlightBand>,
     pageViewports: List<PageViewport>,
     dpi: Float,
-    bodies: BodyLookup
+    bodies: BodyLookup,
+    glowCache: RevealGlowPathCache
 ): List<RevealDrawItem> {
     val strokePathGenerator = StrokePathGenerator(dpi)
     val items = mutableListOf<RevealDrawItem>()
@@ -254,32 +318,17 @@ internal fun buildRevealDrawItems(
 
                 is RevealBandShape.Stroke -> {
                     val element = shape.element
-                    val points = strokePointsToDraw(element, bodies, lodAllowed = true)
-                    val path = BrushPathBuilder.buildPath(
-                        points, element.penType, element.baseWidth, strokePathGenerator, Path()
-                    )
-                    items += if (path == null) {
+                    val body = bodies.peek(element.body)
+                    val key = RevealGlowKey(body, element.lod, element.penType, element.baseWidth, dpi)
+                    val fillPath = glowCache.obtain(key) {
+                        spreadStrokeGlow(element, body, dpi, strokePathGenerator)
+                    }
+                    items += if (fillPath == null) {
                         // ERASER — outline/center path 어느 것도 없다(BrushPathBuilder.buildPath
                         // KDoc). 표시 rect 사각형으로 대체한다.
                         RevealDrawItem.RectItem(pageLocalRectToContentPx(element.displayBoundsEmu(), origin, dpi))
-                    } else if (element.penType == PenType.PRESSURE_PEN) {
-                        // 이미 필압이 인코딩된 outline path — FILL_AND_STROKE + 여유 폭만으로
-                        // 바깥으로 부풀린다(편측 확장량을 PEN/HIGHLIGHTER 경로와 맞춘다). 면으로 미리 펼친다.
-                        RevealDrawItem.GlowItem(
-                            fillPath = revealGlowFillPath(
-                                path, Paint.Style.FILL_AND_STROKE, CoordinateSystem.pointToPixel(REVEAL_GLOW_MARGIN_PT, dpi)
-                            ),
-                            ownerPageOriginContentPx = origin
-                        )
                     } else {
-                        val profile = DeterministicBrush.getProfile(element.penType)
-                        val inkWidth = DeterministicBrush.calculateWidth(profile, element.baseWidth, 0f)
-                        RevealDrawItem.GlowItem(
-                            fillPath = revealGlowFillPath(
-                                path, Paint.Style.STROKE, CoordinateSystem.pointToPixel(inkWidth + REVEAL_GLOW_MARGIN_PT, dpi)
-                            ),
-                            ownerPageOriginContentPx = origin
-                        )
+                        RevealDrawItem.GlowItem(fillPath, pageLocalToContentPx(element.origin, origin, dpi))
                     }
                 }
 
@@ -302,8 +351,37 @@ internal fun buildRevealDrawItems(
             }
         }
     }
+    glowCache.commit()
     return items
 }
+
+/**
+ * [element] 의 글로우를 획 원점 기준 좌표(점 열의 원점 0)로 펼친다 — 잉크 경로가 없는 획(ERASER)이면 `null`.
+ * 필압 펜은 이미 필압이 인코딩된 outline 을 `FILL_AND_STROKE` + 여유 폭으로 바깥으로 부풀리고(편측 확장량을 펜 ·
+ * 형광펜과 맞춘다), 펜 · 형광펜은 중심 경로를 잉크 폭 + 여유 폭의 `STROKE` 로 펼친다.
+ *
+ * @param body [element] 의 원본 조회 결과 — 재사용 키에 쓴 것과 같은 결과(없으면 LOD 로 그린다).
+ */
+private fun spreadStrokeGlow(
+    element: StrokeElement,
+    body: StrokeBody?,
+    dpi: Float,
+    strokePathGenerator: StrokePathGenerator
+): Path? {
+    val points = strokePointsToDraw(element, body, lodAllowed = true, origin = STROKE_LOCAL_ORIGIN)
+    val path = BrushPathBuilder.buildPath(points, element.penType, element.baseWidth, strokePathGenerator, Path())
+        ?: return null
+    return if (element.penType == PenType.PRESSURE_PEN) {
+        revealGlowFillPath(path, Paint.Style.FILL_AND_STROKE, CoordinateSystem.pointToPixel(REVEAL_GLOW_MARGIN_PT, dpi))
+    } else {
+        val profile = DeterministicBrush.getProfile(element.penType)
+        val inkWidth = DeterministicBrush.calculateWidth(profile, element.baseWidth, 0f)
+        revealGlowFillPath(path, Paint.Style.STROKE, CoordinateSystem.pointToPixel(inkWidth + REVEAL_GLOW_MARGIN_PT, dpi))
+    }
+}
+
+/** 획 원점 기준 점 열의 원점 — 글로우 면 경로를 위치와 무관하게 펼친다. */
+private val STROKE_LOCAL_ORIGIN = PointEMU(0L, 0L)
 
 /**
  * [items] 를 native [canvas] 에 실제로 그리는 draw 본체 — [RevealHighlightLayer] 의 draw 람다가
@@ -355,7 +433,7 @@ internal fun drawRevealHighlightContent(
             is RevealDrawItem.GlowItem -> {
                 // 산출 때 면으로 펼쳐 둔 글로우 — 채우기만 한다(선 폭 · 끝단 · 꺾임은 펼칠 때 반영됐다).
                 canvas.save()
-                canvas.translate(item.ownerPageOriginContentPx.x, item.ownerPageOriginContentPx.y)
+                canvas.translate(item.strokeOriginContentPx.x, item.strokeOriginContentPx.y)
                 paint.reset()
                 paint.isAntiAlias = true
                 paint.style = Paint.Style.FILL

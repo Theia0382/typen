@@ -14,6 +14,7 @@ import com.starpiece.docunote.domain.document.model.ImageElement
 import com.starpiece.docunote.domain.document.model.Page
 import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.document.model.StrokeElement
+import com.starpiece.docunote.domain.layout.model.PointEMU
 import java.util.IdentityHashMap
 
 /**
@@ -42,13 +43,29 @@ internal val RenderTarget.decodesOriginalOffDraw: Boolean
  *
  * @throws BodyUnavailableException 원본이 없고 LOD 를 쓸 수 없는 경우.
  */
-internal fun strokePointsToDraw(element: StrokeElement, bodies: BodyLookup, lodAllowed: Boolean): StrokePointSource {
-    val body = bodies.peek(element.body)
-    return when {
-        body != null -> StrokePoints.of(body, element.origin)
-        lodAllowed -> StrokePoints.of(element.lod, element.origin)
-        else -> throw BodyUnavailableException(element.body.raw)
-    }
+internal fun strokePointsToDraw(element: StrokeElement, bodies: BodyLookup, lodAllowed: Boolean): StrokePointSource =
+    strokePointsToDraw(element, bodies.peek(element.body), lodAllowed)
+
+/**
+ * [element] 를 그릴 점 열 — 이미 조회한 원본 [body] 가 있으면 원본, 없으면 [lodAllowed] 일 때 그 획의 LOD. 원본 조회 결과를
+ * 다른 값(재사용 키 등)과 함께 쓰는 호출자가 조회를 한 번만 하도록 받는다 — 두 번 조회하면 그 사이 원본이 올라오거나 내려가
+ * 둘이 갈릴 수 있다.
+ *
+ * [origin] 은 점에 더할 원점이다. 기본값(그 획의 원점)이면 page-local 절대 EMU 를 낸다. `PointEMU(0, 0)` 이면 획 원점 기준
+ * 상대 EMU 를 낸다 — 위치와 무관한 경로를 만들어 다시 쓰는 화면 강조 글로우만 쓰며, 그때는 원점을 따로 px 로 바꿔 그릴 때
+ * 더한다(그 밖의 그리기 · 판정 · 출력은 절대 EMU 에 한 번 변환한다).
+ *
+ * @throws BodyUnavailableException 원본이 없고 LOD 를 쓸 수 없는 경우.
+ */
+internal fun strokePointsToDraw(
+    element: StrokeElement,
+    body: StrokeBody?,
+    lodAllowed: Boolean,
+    origin: PointEMU = element.origin
+): StrokePointSource = when {
+    body != null -> StrokePoints.of(body, origin)
+    lodAllowed -> StrokePoints.of(element.lod, origin)
+    else -> throw BodyUnavailableException(element.body.raw)
 }
 
 /**
