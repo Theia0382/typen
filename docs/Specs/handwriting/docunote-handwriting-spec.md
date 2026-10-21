@@ -282,6 +282,7 @@ YELLOW / GREEN / PINK / ORANGE / BLUE / PURPLE - 모두 alpha 0x80 (128).
 | `BrushProfile` | `data class BrushProfile(minWidthFactor, maxWidthFactor, widthMultiplier, alpha, usePressure)` | PenType별 결정론적 렌더링 파라미터 값 타입 (§2.5) |
 | `EraserSize` (object) | `radiusPt(size)` / `diameterPt(size)` / `radiusEmu(size, pressure?)` | 지우개 크기 값 → 반경 · 지름 · 필압 반경 산식 SSoT — 입력 어댑터(지우기 히트 · 시각 커서에 같은 값)와 DRAW 탭 크기 라벨이 소비 (§2.10) |
 | `StrokeInkExtent` (object) | `halfWidthEmu(penType, baseWidth, pressure)` / `maxHalfWidthEmu(penType, baseWidth)` | 획 잉크 반폭(EMU) — `DeterministicBrush` 굵기 산식 위임, 지우개 · 올가미 히트 판정과 획 잉크 경계(`PageElement.inkBoundsEmu` — 상한)가 소비 (§4.5) |
+| `StrokeCurveGeometry` (object) | `TENSION` / `CAP_CONTROL_RATIO` / `MIN_SEGMENT_DISTANCE_PX` / `HALF_WIDTH_DISTANCE_RATIO` | 획 렌더 곡선 매개변수(Catmull-Rom 장력 · 필압 펜 끝 캡 비율 · 점 걸러내기 거리) SSoT — 렌더(`StrokePathGenerator`)와 획 잉크 경계(`PageElement.inkBoundsEmu`)가 소비 (§5.3) |
 | `HandwritingViewModel.strokeReleases` · `eraserReleases` | `StateFlow<Long>` | 획 놓음 · 지우개 커서 소멸 횟수 — Editor 화면이 증가를 관찰해 IME 세션을 끈다([Editor Spec](/Specs/editor/docunote-editor-spec) §18.8). 거둠은 세지 않는다 (§4.3) |
 | `HandwritingViewModel.withdrawLiveStroke` · `withdrawEraserCursor` | `fun withdrawLiveStroke()` / `fun withdrawEraserCursor()` | 판정이 그리기가 아니라고 정한 진행 획 · 지우개 커서를 문서에 남기지 않고 비운다 — 놓음 · 소멸 횟수를 늘리지 않는다. 입력 어댑터의 손가락 펜 판정(tap · long-press)만 부른다 ([Gesture Spec](/Specs/gesture/docunote-gesture-spec) §17, §4.3) |
 
@@ -926,7 +927,7 @@ graph TD
 | [ADR-0255](/Decisions/ADR-0255-렌더경로의dpi는매체문맥하나에서읽고렌더러는dpi를생성인자로받지않는다) | 렌더 경로의 dpi 는 매체 문맥 하나에서 읽고 렌더러는 dpi 를 생성 인자로 받지 않는다 | §5.2 `HandwritingRenderer` 가 생성 인자 없이 매체 문맥 dpi 로 경로를 만들고 생성기를 dpi 가 바뀔 때만 교체하는 근거, §7 DI 등록 |
 | [ADR-0272](/Decisions/ADR-0272-로그는로깅포트와Android구현객체하나로내고비디버그빌드는info이상을낸다) | 로그는 로깅 포트와 Android 구현 객체 하나로 내고 비디버그 빌드는 info 이상을 낸다 | 손글씨 ViewModel 이 로깅 포트를 생성자로 받는 근거(§2.9 · §7.1) |
 | [ADR-0299](/Decisions/ADR-0299-올가미는보이는잉크에일부라도걸친element를고르고종류필터는후보술어로만작동한다) | 올가미는 보이는 잉크에 일부라도 걸친 element 를 고르고 종류 필터는 후보 술어로만 작동한다 | 올가미의 획 판정이 지우개와 같은 잉크 반폭(`StrokeInkExtent`) · 판정 점(원본 상주면 원본, 아니면 LOD)을 쓰는 근거 |
-| [ADR-0300](/Decisions/ADR-0300-묶음선택은한페이지소유이며이동은비악화벽과포인터기준페이지전환을따르고변경은다건원자명령하나다) | 묶음 선택은 한 페이지 소유이며 이동은 비악화 벽과 포인터 기준 페이지 전환을 따르고 변경은 다건 원자 명령 하나다 | 획이 올가미로 선택 · 이동되고(원본 키 · LOD 그대로 옮긴다) 획 잉크 경계가 점 범위 + 잉크 반폭 상한이 되는 근거 |
+| [ADR-0300](/Decisions/ADR-0300-묶음선택은한페이지소유이며이동은비악화벽과포인터기준페이지전환을따르고변경은다건원자명령하나다) | 묶음 선택은 한 페이지 소유이며 이동은 비악화 벽과 포인터 기준 페이지 전환을 따르고 변경은 다건 원자 명령 하나다 | 획이 올가미로 선택 · 이동되고(원본 키 · LOD 그대로 옮긴다) 획 잉크 경계가 묶음 이동 · 붙여넣기 배치 판정의 입력이 되는 근거(경계 산식은 ADR-0306) |
 | [ADR-0303](/Decisions/ADR-0303-획강조글로우는기하산출때최대화면배율정밀도의면경로로펼쳐두고그리기는채우기만한다) | 획 강조 글로우는 기하 산출 때 최대 화면 배율 정밀도의 면 경로로 펼쳐 두고 그리기는 채우기만 한다 | §5.4 강조 글로우가 `buildPath` 경로를 면으로 펼쳐 쓰는 자리 |
 | [ADR-0304](/Decisions/ADR-0304-획강조글로우면경로는획원점기준좌표로펼쳐같은모양이면재사용하고위치는그릴때옮긴다) | 획 강조 글로우 면 경로는 획 원점 기준 좌표로 펼쳐 같은 모양이면 재사용하고 위치는 그릴 때 옮긴다 | §5.3 · §5.4 · §6.4 화면 강조 글로우만 원점 0 의 점 열을 받는 예외 |
 | [ADR-0305](/Decisions/ADR-0305-올가미경로의시작창은시간만으로닫고손가락의페이지밖시작은시작창동안처분을미룬다) | 올가미 경로의 시작 창은 시간만으로 닫고, 손가락의 페이지 밖 시작은 시작 창 동안 처분을 미룬다 | §4.3 시작 정의역 — 같은 시작 게이트를 쓰는 올가미 손가락의 처분 시점 |
@@ -949,6 +950,7 @@ graph TD
 | `app/src/main/java/com/starpiece/docunote/domain/handwriting/brush/DeterministicBrush.kt` | 결정론적 선 굵기 산출 알고리즘 (§3) |
 | `app/src/main/java/com/starpiece/docunote/domain/handwriting/model/EraserSize.kt` | 지우개 크기 값 → 반경 · 지름 · 필압 반경 산식 (§2.10) |
 | `app/src/main/java/com/starpiece/docunote/domain/handwriting/brush/StrokeInkExtent.kt` | 획 잉크 반폭(EMU) — 지우개 · 올가미 잉크 가장자리 판정과 획 잉크 경계의 입력 (§4.5) |
+| `app/src/main/java/com/starpiece/docunote/domain/handwriting/brush/StrokeCurveGeometry.kt` | 획 렌더 곡선 매개변수 — 렌더와 획 잉크 경계 산출의 공통 상수 (§5.3) |
 | `app/src/main/java/com/starpiece/docunote/application/viewmodel/HandwritingViewModel.kt` | 실시간 stroke 수집 + 지우개 처리 (§4) |
 | `app/src/main/java/com/starpiece/docunote/application/viewmodel/LiveStrokePoints.kt` | 진행 중 획의 덧붙이기 전용 점 목록 (§4.3) |
 | `app/src/main/java/com/starpiece/docunote/presentation/rendering/StrokeRenderer.kt` | 손글씨 sub-renderer interface (§5.1) |
