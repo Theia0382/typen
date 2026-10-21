@@ -18,6 +18,7 @@ import com.starpiece.docunote.domain.document.model.PageSize
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.PointPx
+import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.presentation.rendering.ImageRenderer
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.ShapeRenderer
@@ -33,12 +34,13 @@ import org.robolectric.annotation.Config
 
 /**
  * 올가미 표시 층의 순수 부분 — 표시 대상 선택([bundleDisplay] — 이동 중에는 변위와 무관한 값), 이동 중 문서 합성 제외 집합
- * ([movingBundleIds]), 이동 레이어 값([bundleLayerTranslationPx]), 본체 그리기 순서([drawBundleBodies])와 소유 페이지 자르기
- * ([clipToOwnerPage]), 점선 규격의 화면 dp 고정([lassoDashChrome]). Robolectric 은 Compose Canvas 의 그리기 람다를 돌리지 않으므로
- * 층의 그리기 결선(끄는 프레임마다 다시 기록되지 않는지 포함)은 이 함수들과 실기기 · 프레임 측정으로 본다.
+ * ([movingBundleIds]), 이동 레이어 값([bundleLayerTranslationPx]), 끄는 동안 본체 그리기 순서([drawBundleBodies] — 자르지 않음)와
+ * 멈춘 묶음의 페이지 밖 획 몫([drawOffPageStrokeBodies] — 페이지 사각형 밖으로만 clip), 점선 규격의 화면 dp 고정([lassoDashChrome]).
+ * Robolectric 은 Compose Canvas 의 그리기 람다를 돌리지 않으므로 층의 그리기 결선(끄는 프레임마다 다시 기록되지 않는지 포함)은 이
+ * 함수들과 실기기 · 프레임 측정으로 본다.
  *
- * 오라클은 손으로 계산한 리터럴이다. 페이지 clip 사각형 자체의 산출은 기존 `resolveOwnerPageClipPx` 소관이라 여기서는 넘긴 사각형으로
- * 자르는지만 본다(`RectF` 를 쓰므로 Robolectric).
+ * 오라클은 손으로 계산한 리터럴이다(`RectF` 를 쓰므로 Robolectric). 페이지 밖 몫 leg 의 페이지는 (0, 0)-(1,270,000, 2,540,000) EMU 를
+ * dpi 72 로 바꾼 (0, 0)-(100, 200) px 이다.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE)
@@ -124,17 +126,42 @@ class LassoSelectionLayerTest : BaseTest() {
     }
 
     @Test
-    fun `owner page clip is applied at the owner origin and the origin move is undone`() {
+    fun `resting bundle draws only its off page strokes clipped to outside the page`() {
         val canvas = mockk<Canvas>(relaxed = true)
-        val clip = RectF(0f, 0f, 100f, 200f)
+        val strokeRenderer = mockk<StrokeRenderer>(relaxed = true)
+        val media = mockk<RenderMediaContext>(relaxed = true)
+        // 오른쪽 변 1,270,000 을 넘는 획 · 페이지 안 획 · 도형 · 이미지(둘 다 (0, 0)-(1,000, 1,000)).
+        val offStroke = RenderingFixtures.buildStrokeOverlay(zOrder = 4, bounds = RectEMU(1_200_000L, 100_000L, 1_400_000L, 200_000L))
+        val inStroke = RenderingFixtures.buildStrokeOverlay(zOrder = 5, bounds = RectEMU(100_000L, 100_000L, 200_000L, 200_000L))
 
-        clipToOwnerPage(canvas, PointPx(30f, 40f), clip)
+        drawOffPageStrokeBodies(
+            canvas, listOf(shape, inStroke, offStroke, image), PointPx(30f, 40f), RectEMU(0L, 0L, 1_270_000L, 2_540_000L), 72f,
+            strokeRenderer, media
+        )
 
         verifyOrder {
             canvas.translate(30f, 40f)
-            canvas.clipRect(clip)
-            canvas.translate(-30f, -40f)
+            canvas.clipOutRect(RectF(0f, 0f, 100f, 200f))
+            strokeRenderer.render(canvas, offStroke, media)
+            canvas.restoreToCount(any())
         }
+        verify(exactly = 0) { strokeRenderer.render(canvas, inStroke, any()) }
+        verify(exactly = 0) { canvas.clipRect(any<RectF>()) }
+    }
+
+    @Test
+    fun `resting bundle with every stroke inside the page leaves the canvas untouched`() {
+        val canvas = mockk<Canvas>(relaxed = true)
+        val strokeRenderer = mockk<StrokeRenderer>(relaxed = true)
+        val inStroke = RenderingFixtures.buildStrokeOverlay(zOrder = 5, bounds = RectEMU(100_000L, 100_000L, 200_000L, 200_000L))
+
+        drawOffPageStrokeBodies(
+            canvas, listOf(shape, inStroke, image), PointPx(30f, 40f), RectEMU(0L, 0L, 1_270_000L, 2_540_000L), 72f,
+            strokeRenderer, mockk(relaxed = true)
+        )
+
+        verify(exactly = 0) { canvas.save() }
+        verify(exactly = 0) { strokeRenderer.render(any(), any(), any()) }
     }
 
     @Test
