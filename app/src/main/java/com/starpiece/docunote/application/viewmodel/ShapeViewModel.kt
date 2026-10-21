@@ -3,6 +3,7 @@ package com.starpiece.docunote.application.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.starpiece.docunote.BuildConfig
+import com.starpiece.docunote.application.viewmodel.element.BoundaryBlock
 import com.starpiece.docunote.application.viewmodel.element.ContextMenuRequest
 import com.starpiece.docunote.application.viewmodel.element.ElementTransformController
 import com.starpiece.docunote.application.viewmodel.element.ElementTransformMode
@@ -14,8 +15,10 @@ import com.starpiece.docunote.domain.document.findPage
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.ShapeElement
+import com.starpiece.docunote.domain.document.model.inkBoundsEmu
 import com.starpiece.docunote.domain.document.model.translatedIntoPage
 import com.starpiece.docunote.domain.editor.EditorCommand
+import com.starpiece.docunote.domain.layout.ElementPagePlacement
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.shape.ShapeEngine
@@ -48,11 +51,12 @@ enum class ShapeDrawingMode {
  * @property shapeType 그리기 중인 도형 타입
  * @property start 시작점 (EMU, 그리기 시작한 owner page 의 page-local 절대 좌표)
  * @property end 현재 끝점 (EMU, owner page-local 좌표계). 호출자
- *   ([com.starpiece.docunote.presentation.compose.screens.layers.EditorInputLayer])가 owner-local
- *   무clamp 사상 뒤 owner page 사각형으로 축별 clamp 한 값을 넘기고, [ShapeViewModel.updateDrawing] 이
- *   그 값을 다시 선 잉크 돌출량만큼 안쪽 사각형으로 축별 clamp 한다 — 이탈한 축만 경계에 고정되고
- *   다른 축은 포인터를 그대로 따른다(잉크 안쪽 사각형 안은 항등 — 페이지 안이어도 벽에서 돌출량 거리
- *   안이면 멈춘다). 그래서 그리는 도형의 선이 페이지 변에서 잘리지 않는다.
+ *   ([com.starpiece.docunote.presentation.compose.screens.layers.EditorInputLayer])는 owner-local 로
+ *   무clamp 사상한 점을 그대로 넘기고, [ShapeViewModel.updateDrawing] 이
+ *   [ElementPagePlacement.drawingEndpoint] 로 owner page 사각형에 축별로 넣은 뒤 선 잉크 돌출량만큼
+ *   안쪽 사각형으로 한 번 더 축별로 넣는다 — 이탈한 축만 경계에 고정되고 다른 축은 포인터를 그대로
+ *   따른다(잉크 안쪽 사각형 안은 항등 — 페이지 안이어도 벽에서 돌출량 거리 안이면 멈춘다). 그래서
+ *   그리는 도형의 선이 페이지 변에서 잘리지 않는다.
  * @property style 적용할 도형 스타일
  * @property ownerPageId 도형을 그리기 시작한 owner page(그린 밴드) — [ShapeViewModel.startDrawing]
  *   시점의 first-hit band 로 1회 각인되며, 진행 중 프리뷰([ShapeLayer])의 owner 페이지 원점 해석과 종료
@@ -177,6 +181,12 @@ class ShapeViewModel(
      */
     val contextMenuRequest: StateFlow<ContextMenuRequest?> = controller.contextMenuRequest
 
+    /**
+     * 선택 도형 조작(이동 · 리사이즈)이 owner 페이지 벽에 막힌 동안의 막힘 상태(없으면 null) — controller 소유. 편집 화면
+     * 경계 막힘 레이어가 그리기 단계에서 읽는다.
+     */
+    val shapeBoundaryBlock: StateFlow<BoundaryBlock?> = controller.boundaryBlock
+
     // ==================== 생성(그리기) 상태 (VM-local) ====================
 
     private val _drawingMode = MutableStateFlow(ShapeDrawingMode.IDLE)
@@ -204,6 +214,14 @@ class ShapeViewModel(
     private val _liveShapeState = MutableStateFlow<LiveShapeState?>(null)
     val liveShapeState: StateFlow<LiveShapeState?> = _liveShapeState.asStateFlow()
 
+    private val _drawingBoundaryBlock = MutableStateFlow<BoundaryBlock?>(null)
+    /**
+     * 도형 그리기 끝점이 owner 페이지 벽에 막힌 동안의 막힘 상태(없으면 null) — 편집 화면 경계 막힘 레이어가 그리기 단계에서
+     * 읽는다. 막힌 변은 clamp 전 포인터가 돌출량 안쪽 사각형 밖인 변이고([ElementPagePlacement.drawingEndpoint]), 접촉 경계는
+     * 확정과 같은 element 의 잉크 경계다. 그리기 시작 · 확정 · 폐기 · 취소에서 null 로 돌아간다.
+     */
+    val drawingBoundaryBlock: StateFlow<BoundaryBlock?> = _drawingBoundaryBlock.asStateFlow()
+
     // ==================== 도형 타입/스타일 선택 (고유) ====================
 
     fun setShapeType(type: ShapeType) {
@@ -230,6 +248,7 @@ class ShapeViewModel(
      */
     fun startDrawing(ownerPageId: PageId, startEMU: PointEMU) {
         _drawingMode.value = ShapeDrawingMode.DRAWING
+        _drawingBoundaryBlock.value = null
         _liveShapeState.value = LiveShapeState(
             shapeType = _selectedShapeType.value,
             start = startEMU,
@@ -245,29 +264,42 @@ class ShapeViewModel(
     /**
      * 도형 그리기 업데이트 (Touch Move) — DRAWING 모드 에서만 동작.
      *
-     * 끝점을 owner 페이지 사각형에서 선 잉크 돌출량([LineInkExtent.shapeOutsetEmu] — 그리는 도형의 종류 ·
-     * 스타일 · 기하)만큼 안쪽 사각형으로 축별 clamp 한다 — 그리는 도형의 선이 페이지 변에서 잘리지 않는다.
-     * 페이지를 찾지 못하면 받은 값 그대로다. 다각형의 모서리 각은 clamp 전 끝점의 기하로 재므로, clamp 로
-     * 각이 바뀌어 남는 몇 EMU 초과는 확정([commitShape])의 평행 이동이 들인다.
+     * [currentEMU] 는 owner page-local 로 무clamp 사상한 포인터다(문서 밖 포인터도 연속 좌표). 끝점은
+     * [ElementPagePlacement.drawingEndpoint] 가 정한다 — owner 페이지 사각형에 축별로 넣고, 그 점으로 잰 선 잉크
+     * 돌출량([LineInkExtent.shapeOutsetEmu] — 그리는 도형의 종류 · 스타일 · 기하)만큼 안쪽 사각형으로 한 번 더 축별로
+     * 넣는다 — 그리는 도형의 선이 페이지 변에서 잘리지 않는다. 다각형의 모서리 각은 page clamp 뒤 · 돌출 clamp 전
+     * 끝점의 기하로 재므로, clamp 로 각이 바뀌어 남는 몇 EMU 초과는 확정([commitShape])의 평행 이동이 들인다.
+     * 끝점이 벽에 막히면 [drawingBoundaryBlock] 을 낸다. 페이지를 찾지 못하면 받은 값 그대로이고 막힘은 없다.
      */
     fun updateDrawing(currentEMU: PointEMU) {
         val current = _liveShapeState.value ?: return
         val page = ownerPageRect(current.ownerPageId)
-        val end = if (page == null) {
-            currentEMU
-        } else {
-            val outset = LineInkExtent.shapeOutsetEmu(
+        if (page == null) {
+            _liveShapeState.value = current.copy(end = currentEMU)
+            _drawingBoundaryBlock.value = null
+            return
+        }
+        val endpoint = ElementPagePlacement.drawingEndpoint(currentEMU, page) { end ->
+            LineInkExtent.shapeOutsetEmu(
                 shapeType = current.shapeType,
-                vertices = current.shapeType.createGeometry(current.start, currentEMU).vertices,
+                vertices = current.shapeType.createGeometry(current.start, end).vertices,
                 line = current.style.lineStyle,
                 scale = 1f
             )
-            PointEMU(
-                x = currentEMU.x.coerceIn(page.left + outset, maxOf(page.left + outset, page.right - outset)),
-                y = currentEMU.y.coerceIn(page.top + outset, maxOf(page.top + outset, page.bottom - outset))
-            )
         }
-        _liveShapeState.value = current.copy(end = end)
+        _liveShapeState.value = current.copy(end = endpoint.point)
+        // 접촉 경계는 확정과 같은 element 의 잉크 경계 — 막힌 프레임에서만 만든다.
+        _drawingBoundaryBlock.value = if (endpoint.blocked.isEmpty) {
+            null
+        } else {
+            val drawn = shapeEngine.buildShape(
+                type = current.shapeType,
+                startEMU = current.start,
+                endEMU = endpoint.point,
+                style = current.style
+            )
+            BoundaryBlock(current.ownerPageId, endpoint.blocked, drawn.inkBoundsEmu())
+        }
     }
 
     /**
@@ -324,6 +356,7 @@ class ShapeViewModel(
 
                 // 상태 초기화 — 그리기 완결.
                 _liveShapeState.value = null
+                _drawingBoundaryBlock.value = null
                 _drawingMode.value = ShapeDrawingMode.IDLE
                 _completedDrawings.value += 1
 
@@ -345,6 +378,7 @@ class ShapeViewModel(
      */
     fun cancelDrawing() {
         _liveShapeState.value = null
+        _drawingBoundaryBlock.value = null
         _drawingMode.value = ShapeDrawingMode.IDLE
         if (BuildConfig.DEBUG) {
             logger.debug(TAG, "cancelDrawing")
@@ -357,6 +391,7 @@ class ShapeViewModel(
      */
     private fun discardDrawing() {
         _liveShapeState.value = null
+        _drawingBoundaryBlock.value = null
         _drawingMode.value = ShapeDrawingMode.IDLE
         _completedDrawings.value += 1
         if (BuildConfig.DEBUG) {

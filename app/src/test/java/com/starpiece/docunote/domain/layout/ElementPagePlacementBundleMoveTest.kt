@@ -102,4 +102,39 @@ class ElementPagePlacementBundleMoveTest {
 
         assertThat(move.delta).isEqualTo(PointEMU(0L, 400L))
     }
+
+    // ========================================================================
+    // blocked — 묶음 이동의 막힌 변 (A4 세로 (0, 0)-(7 560 000, 10 692 000))
+    // ========================================================================
+
+    private val a4 = RectEMU(0L, 0L, 7_560_000L, 10_692_000L)
+
+    @Test
+    fun `blocked - zero allowance bundle pushed past the right edge is blocked on the right`() {
+        val grab = RectEMU(6_000_000L, 1_000_000L, 7_000_000L, 2_000_000L)
+
+        val move = ElementPagePlacement.bundleMoveDelta(grab, a4, PointEMU(1_000_000L, 0L), Overflow.NONE)
+
+        assertThat(move.delta).isEqualTo(PointEMU(560_000L, 0L))
+        assertThat(move.blocked).isEqualTo(PageSides(left = false, top = false, right = true, bottom = false))
+    }
+
+    @Test
+    fun `blocked - bundle already over the right edge is blocked only when the finger pushes further out`() {
+        // grab 시점 오른쪽으로 100 000 밖 — 첫 프레임 허용 초과량 right = 100 000.
+        val grab = RectEMU(6_660_000L, 1_000_000L, 7_660_000L, 2_000_000L)
+        val allowance = Overflow.of(grab, a4)
+        val right = PageSides(left = false, top = false, right = true, bottom = false)
+
+        assertThat(ElementPagePlacement.bundleMoveDelta(grab, a4, PointEMU(0L, 0L), allowance).blocked).isEqualTo(PageSides.NONE)
+        assertThat(ElementPagePlacement.bundleMoveDelta(grab, a4, PointEMU(50_000L, 0L), allowance).blocked).isEqualTo(right)
+        val inward = ElementPagePlacement.bundleMoveDelta(grab, a4, PointEMU(-50_000L, 0L), allowance)
+        assertThat(inward.blocked).isEqualTo(PageSides.NONE)
+        assertThat(inward.allowance.right).isEqualTo(50_000L)
+
+        // 한 번 들어온 만큼은 다시 나가지 못한다 — 다음 프레임 intent 0 은 줄어든 벽(오른쪽 7 610 000)을 넘는다.
+        val next = ElementPagePlacement.bundleMoveDelta(grab, a4, PointEMU(0L, 0L), inward.allowance)
+        assertThat(next.delta).isEqualTo(PointEMU(-50_000L, 0L))
+        assertThat(next.blocked).isEqualTo(right)
+    }
 }

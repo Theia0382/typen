@@ -57,6 +57,18 @@ data class PointEMU(
         (y + other.y) / 2
     )
 
+    /**
+     * 닫힌 사각형 `[left,right]×[top,bottom]` 로의 축별 clamp — 화면 역변환의 page-local 사상
+     * (`ViewportManagerImpl` 의 5단계 · 최근접 페이지 사상 · 뷰포트 앵커 복원)과 도형 그리기 끝점의 owner 사각형 clamp
+     * ([com.starpiece.docunote.domain.layout.ElementPagePlacement.drawingEndpoint])가 공유하는 단일 산출점.
+     * 경계값은 안이다.
+     *
+     * @param rect clamp 대상 사각형 (page-local EMU).
+     * @return 각 축을 [rect] 경계 안으로 자른 [PointEMU]. in-bound 입력은 항등.
+     */
+    fun clampTo(rect: RectEMU): PointEMU =
+        PointEMU(x.coerceIn(rect.left, rect.right), y.coerceIn(rect.top, rect.bottom))
+
     companion object {
         /** 원점 (0, 0) */
         val ZERO = PointEMU(0L, 0L)

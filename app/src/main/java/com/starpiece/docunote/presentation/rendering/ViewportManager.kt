@@ -558,7 +558,7 @@ class ViewportManagerImpl(
      * (해상 대상 자체가 없음).
      *
      * 해상된 페이지 위에서 [anchor].[ViewportAnchor.point] 를 그 페이지 사각형으로
-     * [clampTo] 한 뒤(페이지 밖 저장값 방어), **주축 성분만** 그 page 주축 길이에서 content 1 px
+     * [PointEMU.clampTo] 한 뒤(페이지 밖 저장값 방어), **주축 성분만** 그 page 주축 길이에서 content 1 px
      * ([ANCHOR_MAIN_AXIS_END_INSET_PX] 의 EMU 환산) 안쪽까지로 다시 자른다. 그 다음
      * [pageLocalToContentPx] 로 content pixel 화한다 — [pageLocalEmuToScreenPx] 의 page-local →
      * content 원점 가산 산식을 그대로 공유한다(DRY).
@@ -780,7 +780,7 @@ class ViewportManagerImpl(
      *    `pixelToEMU(unzoomed 교차축) − pixelToEMU(origin 교차축)` ([screenPixelToOwnerPageLocalEMU] 와
      *    같은 순서라 in-page 교차축 정확 동치). 상하는 주축 = Y(px 차 후 EMU 화) · 교차축 = X(EMU 화
      *    후 차)다.
-     * 5. Page width/height 안으로 clamp ([PointEMU.clampTo] — 그리기 어댑터의 owner 사각형
+     * 5. Page width/height 안으로 clamp ([PointEMU.clampTo] — 도형 그리기 끝점의 owner 사각형
      *    clamp 와 공유하는 산출점).
      *
      * @param document 대상 [Document].

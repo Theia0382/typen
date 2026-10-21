@@ -20,8 +20,15 @@ import kotlin.math.sqrt
  * 이동·리사이즈·crop·회전 커밋·스타일 변경 커밋·도형 그리기 확정·용지 변경·이미지 삽입 배치·올가미 묶음 이동 · 붙여넣기가 모두 이
  * object 의 함수로만 그 규칙을 판정·집행한다 — 평행 이동([translationInto]), 자르기 모드 crop rect 이동의 허용 변위([translationRegion]),
  * 초과량 비악화 판정([overflowNotIncreased]), 묶음 이동의 변별 비악화 벽([bundleMoveDelta]), 리사이즈·crop 의 벽 따라
- * 미끄러짐([wallSlideDelta] 와 그 부품 [solveAxisLine] · [limitMove]). 산식은 이 한 곳에 있으며, 다른 배치 경로도
- * 경계 산식을 따로 두지 않고 이 함수들을 쓴다.
+ * 미끄러짐([wallSlideDelta] 와 그 부품 [solveAxisLine] · [limitMove]), 도형 그리기 끝점([drawingEndpoint]). 산식은 이 한
+ * 곳에 있으며, 다른 배치 경로도 경계 산식을 따로 두지 않고 이 함수들을 쓴다.
+ *
+ * # 막힌 변
+ *
+ * 조작이 벽에 막혔는지와 어느 변에 막혔는지(경계 막힘 하이라이트의 입력)도 여기서 판정한다 — 포인터를 그대로 따른 후보(벽
+ * 적용 전)가 그 산식의 벽을 넘는 쪽의 변이다. 평행 이동 계열은 [blockedSides], 벽 따라 미끄러짐은 [WallSlide.blocked],
+ * 묶음 이동은 [BundleMove.blocked], 그리기 끝점은 [DrawingEndpoint.blocked] 가 낸다. 페이지보다 큰 축은 덮는 범위에
+ * 빈틈이 생기는 쪽 변이다. 경계에 딱 닿은 자리는 막힘이 아니다.
  *
  * # 페이지보다 큰 축
  *
@@ -58,11 +65,30 @@ object ElementPagePlacement {
      * @return [visible] 에 더할 평행 이동 `(dx, dy)` (EMU).
      */
     fun translationInto(visible: RectEMU, page: RectEMU): PointEMU {
-        val (loX, hiX) = axisRange(visible.left, visible.right, page.left, page.right)
-        val (loY, hiY) = axisRange(visible.top, visible.bottom, page.top, page.bottom)
+        val x = axisRange(visible.left, visible.right, page.left, page.right)
+        val y = axisRange(visible.top, visible.bottom, page.top, page.bottom)
         // 허용 구간 [lo, hi] 에서 0 에 가장 가까운 변위 — 이미 들어 있으면 0, 넘쳤으면 넘친 쪽 끝.
-        return PointEMU(x = 0L.coerceIn(loX, hiX), y = 0L.coerceIn(loY, hiY))
+        return PointEMU(x = 0L.coerceIn(x.lo, x.hi), y = 0L.coerceIn(y.lo, y.hi))
     }
+
+    /**
+     * 포인터를 그대로 따른 자리의 판정 경계 [candidate] 가 [translationInto] 의 축 규칙으로 막히는 페이지 변 — 이동 ·
+     * 자르기 모드 crop rect 이동의 막힌 변.
+     *
+     * 이하 축은 넘은 쪽 변이고, 페이지보다 큰 축은 덮는 범위에 빈틈이 생기는 쪽 변이다(오른쪽으로 끌어 왼쪽 끝이 페이지 왼쪽
+     * 변 안으로 들어오면 왼쪽 변). 켜지는 축은 `translationInto(candidate, page)` 가 0 이 아닌 축과 같다 — 경계에 딱 닿은
+     * 자리는 막힘이 아니다.
+     *
+     * @param candidate 벽 적용 전 후보의 판정 경계 — 잉크 경계 (page-local EMU).
+     * @param page owner 페이지 사각형 (page-local EMU).
+     * @return 막힌 변 (막히지 않으면 [PageSides.NONE]).
+     */
+    fun blockedSides(candidate: RectEMU, page: RectEMU): PageSides = blockedBy(
+        x = axisRange(candidate.left, candidate.right, page.left, page.right),
+        y = axisRange(candidate.top, candidate.bottom, page.top, page.bottom),
+        dx = 0L,
+        dy = 0L
+    )
 
     /**
      * [visible] 을 변위 `p = d.x · xAxis + d.y · yAxis` 만큼 옮겼을 때 [page] 안에 드는 변위 d 의 영역 — [translationInto]
@@ -80,16 +106,16 @@ object ElementPagePlacement {
      * @return 허용 변위 d 의 영역.
      */
     fun translationRegion(visible: RectEMU, page: RectEMU, xAxis: Vec2, yAxis: Vec2): ConvexRegion {
-        val (loX, hiX) = axisRange(visible.left, visible.right, page.left, page.right)
-        val (loY, hiY) = axisRange(visible.top, visible.bottom, page.top, page.bottom)
+        val x = axisRange(visible.left, visible.right, page.left, page.right)
+        val y = axisRange(visible.top, visible.bottom, page.top, page.bottom)
         return ConvexRegion(
             listOf(
-                // page x 변위 = xAxis.x · d.x + yAxis.x · d.y ∈ [loX, hiX]
-                HalfPlane(xAxis.x, yAxis.x, hiX.toDouble()),
-                HalfPlane(-xAxis.x, -yAxis.x, -loX.toDouble()),
-                // page y 변위 = xAxis.y · d.x + yAxis.y · d.y ∈ [loY, hiY]
-                HalfPlane(xAxis.y, yAxis.y, hiY.toDouble()),
-                HalfPlane(-xAxis.y, -yAxis.y, -loY.toDouble())
+                // page x 변위 = xAxis.x · d.x + yAxis.x · d.y ∈ [x.lo, x.hi]
+                HalfPlane(xAxis.x, yAxis.x, x.hi.toDouble()),
+                HalfPlane(-xAxis.x, -yAxis.x, -x.lo.toDouble()),
+                // page y 변위 = xAxis.y · d.x + yAxis.y · d.y ∈ [y.lo, y.hi]
+                HalfPlane(xAxis.y, yAxis.y, y.hi.toDouble()),
+                HalfPlane(-xAxis.y, -yAxis.y, -y.lo.toDouble())
             )
         )
     }
@@ -110,16 +136,12 @@ object ElementPagePlacement {
      * @param page 소유 페이지 사각형 (page-local EMU).
      * @param intent grab 기준 손가락 누적 변위 (EMU).
      * @param allowance 변마다 허용하는 초과량 — grab 시점은 [Overflow.of]`(grabVisible, page)`, 페이지 전환 직후는 [Overflow.NONE].
-     * @return 표시 변위와 갱신된 허용 초과량.
+     * @return 표시 변위, 갱신된 허용 초과량, 이 프레임에 자른 벽을 [intent] 가 넘은 변.
      */
     fun bundleMoveDelta(grabVisible: RectEMU, page: RectEMU, intent: PointEMU, allowance: Overflow): BundleMove {
-        val (loX, hiX) = axisRange(
-            grabVisible.left, grabVisible.right, page.left - allowance.left, page.right + allowance.right
-        )
-        val (loY, hiY) = axisRange(
-            grabVisible.top, grabVisible.bottom, page.top - allowance.top, page.bottom + allowance.bottom
-        )
-        val delta = PointEMU(x = intent.x.coerceIn(loX, hiX), y = intent.y.coerceIn(loY, hiY))
+        val x = axisRange(grabVisible.left, grabVisible.right, page.left - allowance.left, page.right + allowance.right)
+        val y = axisRange(grabVisible.top, grabVisible.bottom, page.top - allowance.top, page.bottom + allowance.bottom)
+        val delta = PointEMU(x = intent.x.coerceIn(x.lo, x.hi), y = intent.y.coerceIn(y.lo, y.hi))
         val shown = Overflow.of(grabVisible.offset(delta.x, delta.y), page)
         return BundleMove(
             delta = delta,
@@ -128,7 +150,9 @@ object ElementPagePlacement {
                 top = minOf(allowance.top, shown.top),
                 right = minOf(allowance.right, shown.right),
                 bottom = minOf(allowance.bottom, shown.bottom)
-            )
+            ),
+            // 갱신 전 허용 초과량으로 넓힌 벽 — 이 프레임에 변위를 자른 바로 그 벽이다.
+            blocked = blockedBy(x, y, intent.x, intent.y)
         )
     }
 
@@ -150,20 +174,90 @@ object ElementPagePlacement {
         }
     }
 
-    /** [bundleMoveDelta] 의 결과 — 표시 변위와 다음 프레임에 넘길 허용 초과량. */
-    data class BundleMove(val delta: PointEMU, val allowance: Overflow)
+    /**
+     * [bundleMoveDelta] 의 결과.
+     *
+     * @property delta 표시 변위 (EMU).
+     * @property allowance 다음 프레임에 넘길 허용 초과량.
+     * @property blocked 손가락 누적 변위가 이 프레임의 벽(페이지를 갱신 전 허용 초과량만큼 넓힌 사각형)을 넘은 변 — 묶음
+     *   이동의 막힌 변.
+     */
+    data class BundleMove(val delta: PointEMU, val allowance: Overflow, val blocked: PageSides)
+
+    /**
+     * 도형 그리기 끝점 한 프레임의 결과 — [drawingEndpoint] 가 낸다.
+     *
+     * @property point 쓸 끝점 (owner page-local EMU).
+     * @property blocked clamp 전 포인터가 돌출량 안쪽 사각형 밖인 변 — 그리기 끝점의 막힌 변.
+     */
+    data class DrawingEndpoint(val point: PointEMU, val blocked: PageSides)
+
+    /**
+     * 도형 그리기 한 프레임의 끝점 — 그리는 도형의 선이 페이지 변에서 잘리지 않는 자리.
+     *
+     * [pointer](owner page-local, clamp 전 — 문서 밖 포인터도 연속 좌표)를 [page] 에 축별로 넣고([PointEMU.clampTo]),
+     * 그 점으로 잰 선 잉크 돌출량([outsetAt])만큼 안쪽 사각형으로 한 번 더 축별로 넣는다 — 이탈한 축만 경계에 고정되고
+     * 다른 축은 포인터를 따른다(안쪽 사각형 안은 항등). 안쪽 사각형이 퇴화하면(돌출량이 페이지 반폭 이상) 시작 쪽 변에서
+     * 돌출량 안쪽 한 자리다. 막힌 변은 clamp 전 [pointer] 가 안쪽 사각형 밖인 쪽이다 — 돌출량이 0 인 도형이 페이지 밖으로
+     * 나가도 잡힌다.
+     *
+     * @param pointer 포인터 끝점 (owner page-local EMU, clamp 전).
+     * @param page owner 페이지 사각형 (page-local EMU).
+     * @param outsetAt 끝점 → 그 끝점으로 그린 도형의 선 잉크 돌출량 (EMU, 0 이상). page clamp 뒤 · 안쪽 clamp 전 끝점을 받는다.
+     * @return 쓸 끝점과 막힌 변.
+     */
+    fun drawingEndpoint(pointer: PointEMU, page: RectEMU, outsetAt: (PointEMU) -> Long): DrawingEndpoint {
+        val onPage = pointer.clampTo(page)
+        val outset = outsetAt(onPage)
+        val minX = page.left + outset
+        val maxX = maxOf(minX, page.right - outset)
+        val minY = page.top + outset
+        val maxY = maxOf(minY, page.bottom - outset)
+        return DrawingEndpoint(
+            point = PointEMU(x = onPage.x.coerceIn(minX, maxX), y = onPage.y.coerceIn(minY, maxY)),
+            blocked = PageSides(
+                left = pointer.x < minX,
+                top = pointer.y < minY,
+                right = pointer.x > maxX,
+                bottom = pointer.y > maxY
+            )
+        )
+    }
+
+    /**
+     * 한 축의 허용 구간 — [axisRange] 가 낸다.
+     *
+     * @property lo 허용 변위 하한 (EMU).
+     * @property hi 허용 변위 상한 (EMU). 두 갈래 모두 `lo ≤ hi`.
+     * @property inside 축이 페이지 이하인가 — 거짓이면 페이지보다 큰 축(덮는 범위).
+     */
+    private class AxisRange(val lo: Long, val hi: Long, val inside: Boolean) {
+        /** 변위 [delta] 가 시작 변(왼쪽 · 위)에 막히는가 — 이하 축은 시작 쪽으로 넘을 때, 큰 축은 시작 쪽에 빈틈이 생길 때. */
+        fun blocksStart(delta: Long): Boolean = if (inside) delta < lo else delta > hi
+
+        /** 변위 [delta] 가 끝 변(오른쪽 · 아래)에 막히는가 — 이하 축은 끝 쪽으로 넘을 때, 큰 축은 끝 쪽에 빈틈이 생길 때. */
+        fun blocksEnd(delta: Long): Boolean = if (inside) delta > hi else delta < lo
+    }
 
     /**
      * 한 축에서 [visibleStart] ~ [visibleEnd] 를 [pageStart] ~ [pageEnd] 안에 두는 변위의 허용 구간 [lo, hi] — 축이
      * 페이지 이하면 안에 들고, 페이지보다 크면 페이지를 덮는 범위(두 변이 모두 element 안). 두 갈래 모두 `lo ≤ hi` 다.
-     * [translationInto] · [translationRegion] · [bundleMoveDelta] 가 함께 쓰는 축 규칙의 한 곳이다.
+     * [translationInto] · [translationRegion] · [bundleMoveDelta] · [blockedSides] 가 함께 쓰는 축 규칙의 한 곳이다.
      */
-    private fun axisRange(visibleStart: Long, visibleEnd: Long, pageStart: Long, pageEnd: Long): Pair<Long, Long> {
+    private fun axisRange(visibleStart: Long, visibleEnd: Long, pageStart: Long, pageEnd: Long): AxisRange {
         val inside = visibleEnd - visibleStart <= pageEnd - pageStart
         val lo = if (inside) pageStart - visibleStart else pageEnd - visibleEnd
         val hi = if (inside) pageEnd - visibleEnd else pageStart - visibleStart
-        return lo to hi
+        return AxisRange(lo, hi, inside)
     }
+
+    /** 두 축의 허용 구간에서 변위 ([dx], [dy]) 가 막히는 변. */
+    private fun blockedBy(x: AxisRange, y: AxisRange, dx: Long, dy: Long): PageSides = PageSides(
+        left = x.blocksStart(dx),
+        top = y.blocksStart(dy),
+        right = x.blocksEnd(dx),
+        bottom = y.blocksEnd(dy)
+    )
 
     /**
      * [candidate] 의 페이지 초과량이 [reference] 보다 어느 변에서도 늘지 않았는지 판정한다.
@@ -341,7 +435,9 @@ object ElementPagePlacement {
     private fun ruleResult(dx: Long, dy: Long, constraints: Constraints, previous: WallSlide?): WallSlide {
         val pointer = PointEMU(dx, dy)
         val atPointer = constraints.excess(dx, dy)
-        if (atPointer.all { it <= 0L }) return WallSlide(pointer, WallSlideMode.FREE, null, null, pointer)
+        if (atPointer.all { it <= 0L }) return WallSlide(pointer, WallSlideMode.FREE, null, null, pointer, PageSides.NONE)
+        // 포인터 변위의 후보가 넘는 벽의 변 — 이 프레임의 막힌 변(어느 경로의 결과든 같다).
+        val blocked = sidesOver(atPointer)
 
         val inContact = previous != null && previous.axis != null && previous.primary != null &&
             previous.mode != WallSlideMode.FREE
@@ -358,9 +454,9 @@ object ElementPagePlacement {
         val line = solveLine(constraints, axis, fixed, target, hint, primary)
         if (line.valid) {
             val mode = if (axis == WallSlideAxis.X) WallSlideMode.REDUCE_X else WallSlideMode.REDUCE_Y
-            return WallSlide(line.point!!, mode, axis, primary, pointer)
+            return WallSlide(line.point!!, mode, axis, primary, pointer, blocked)
         }
-        return corner(constraints, axis, primary, fixed, target, hint, previous, inContact, pointer)
+        return corner(constraints, axis, primary, fixed, target, hint, previous, inContact, pointer, blocked)
     }
 
     /** 절차 5 — 두 제약에 모두 닿은 모양. */
@@ -373,9 +469,10 @@ object ElementPagePlacement {
         hint: Long?,
         previous: WallSlide?,
         inContact: Boolean,
-        pointer: PointEMU
+        pointer: PointEMU,
+        blocked: PageSides
     ): WallSlide {
-        if (inContact && previous!!.axis != axis) return hold(pointer, constraints, previous)
+        if (inContact && previous!!.axis != axis) return hold(pointer, constraints, previous, blocked)
         val start = if (previous != null && constraints.allowed(previous.delta.x, previous.delta.y)) {
             if (axis == WallSlideAxis.X) previous.delta.y else previous.delta.x
         } else {
@@ -383,7 +480,7 @@ object ElementPagePlacement {
         }
         var goodT = start
         var goodLine = solveLine(constraints, axis, goodT, target, hint, primary)
-        if (!goodLine.valid) return hold(pointer, constraints, previous)
+        if (!goodLine.valid) return hold(pointer, constraints, previous, blocked)
         fun stopped(line: Line): Long = if (axis == WallSlideAxis.X) line.point!!.x else line.point!!.y
         var lineHint = stopped(goodLine)
         val direction = if (fixed > start) 1L else -1L
@@ -416,13 +513,13 @@ object ElementPagePlacement {
                 badT = mid
             }
         }
-        return WallSlide(goodLine.point!!, WallSlideMode.CORNER, axis, primary, pointer)
+        return WallSlide(goodLine.point!!, WallSlideMode.CORNER, axis, primary, pointer, blocked)
     }
 
     /** 절차 6 — 직전 결과(없거나 허용이 아니면 원점)에서 포인터로 가는 선분 위 가장 먼 허용점. 직전의 접촉 이력을 이어받는다. */
-    private fun hold(pointer: PointEMU, constraints: Constraints, previous: WallSlide?): WallSlide {
+    private fun hold(pointer: PointEMU, constraints: Constraints, previous: WallSlide?, blocked: PageSides): WallSlide {
         val history = previous?.takeIf { it.mode != WallSlideMode.FREE }
-        fun result(delta: PointEMU) = WallSlide(delta, WallSlideMode.HOLD, history?.axis, history?.primary, pointer)
+        fun result(delta: PointEMU) = WallSlide(delta, WallSlideMode.HOLD, history?.axis, history?.primary, pointer, blocked)
         if (previous != null && constraints.allowed(previous.delta.x, previous.delta.y)) {
             return result(farthestAllowedOnSegment(previous.delta, pointer, constraints::allowed))
         }
@@ -550,6 +647,14 @@ object ElementPagePlacement {
 
     /** 황금 분할 종료 폭 (EMU). */
     private const val GOLDEN_STOP = 1_000L
+
+    /** 페이지 변 네 개의 초과량 배열([Constraints.excess])에서 0 보다 큰 변. */
+    private fun sidesOver(excess: LongArray): PageSides = PageSides(
+        left = excess[SIDE_LEFT] > 0L,
+        top = excess[SIDE_TOP] > 0L,
+        right = excess[SIDE_RIGHT] > 0L,
+        bottom = excess[SIDE_BOTTOM] > 0L
+    )
 
     private fun overflowLeft(rect: RectEMU, page: RectEMU): Long = maxOf(0L, page.left - rect.left)
     private fun overflowTop(rect: RectEMU, page: RectEMU): Long = maxOf(0L, page.top - rect.top)

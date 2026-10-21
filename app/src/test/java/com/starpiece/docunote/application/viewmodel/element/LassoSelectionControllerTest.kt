@@ -363,4 +363,45 @@ class LassoSelectionControllerTest : BaseTest() {
         assertThat(lasso.contains(PointEMU(34_500L, 0L), marginEmu = 0L)).isFalse()
         assertThat(lasso.contains(PointEMU(34_500L, 0L), marginEmu = 500L)).isTrue()
     }
+
+    /**
+     * 묶음 이동이 페이지 벽(100 000)에 막히면 소유 페이지 · 막힌 변 · 미리보기 위치의 합집합 잉크 경계([boundsEmu] 와 같은 값)를
+     * 내고, 되돌리기 · 놓기 · 취소 · 선택 해제에서 끈다. 꺼짐 leg 는 모두 직전에 켜진 상태를 먼저 단언한다.
+     */
+    @Test
+    fun `bundle pushed past the page wall reports the blocked side until it comes back or ends`() {
+        val s1 = stroke("s1", 40_000L to 40_000L, 50_000L to 50_000L)
+        build(listOf(s1))
+        lasso.selectByLasso(pageA, square(30_000L, 30_000L, 60_000L, 60_000L), all)
+        val right = com.starpiece.docunote.domain.layout.PageSides(left = false, top = false, right = true, bottom = false)
+
+        lasso.beginMove()
+        assertThat(lasso.boundaryBlock.value).isNull()
+        lasso.moveBy(100_000L, 0L)
+        val block = lasso.boundaryBlock.value!!
+        assertThat(block.pageId).isEqualTo(pageA)
+        assertThat(block.sides).isEqualTo(right)
+        assertThat(block.contactBounds).isEqualTo(lasso.boundsEmu.value)
+        assertThat(block.contactBounds.right).isEqualTo(100_000L)
+
+        lasso.moveBy(0L, 0L)
+        assertThat(lasso.boundaryBlock.value).isNull()
+
+        lasso.moveBy(100_000L, 0L)
+        assertThat(lasso.boundaryBlock.value).isNotNull()
+        lasso.finishMove()
+        assertThat(lasso.boundaryBlock.value).isNull()
+
+        lasso.beginMove()
+        lasso.moveBy(-100_000L, 0L)
+        assertThat(lasso.boundaryBlock.value).isNotNull()
+        lasso.cancelMove()
+        assertThat(lasso.boundaryBlock.value).isNull()
+
+        lasso.beginMove()
+        lasso.moveBy(-100_000L, 0L)
+        assertThat(lasso.boundaryBlock.value).isNotNull()
+        lasso.clear()
+        assertThat(lasso.boundaryBlock.value).isNull()
+    }
 }
