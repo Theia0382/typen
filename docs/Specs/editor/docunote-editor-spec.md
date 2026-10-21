@@ -2945,6 +2945,9 @@ selection 이 흐름(PermanentPage) 경계를 넘을 수 있는지는 정책 설
 | [ADR-0300](/Decisions/ADR-0300-묶음선택은한페이지소유이며이동은비악화벽과포인터기준페이지전환을따르고변경은다건원자명령하나다) | 묶음 선택은 한 페이지 소유이며 이동은 비악화 벽과 포인터 기준 페이지 전환을 따르고 변경은 다건 원자 명령 하나다 | §38.1 · §38.4 · §30(손글씨 묶음 이동 문면) |
 | [ADR-0301](/Decisions/ADR-0301-element클립보드는앱안문서간이고시스템클립보드표지로최신클립을가른다) | element 클립보드는 앱 안 문서 간이고 시스템 클립보드 표지로 최신 클립을 가른다 | §38.5 · §38.6 · §24.4(Caret 붙여넣기 · 표지 클립 처분) · §18.8(element 경로 키) · §28.3(단일 메뉴 잘라내기 · 복사) |
 | [ADR-0302](/Decisions/ADR-0302-묶음이동미리보기는grab시점기하를한번기록하고레이어이동으로옮기며비용은같은문서단일element끌기대비로판정한다) | 묶음 이동 미리보기는 grab 시점 기하를 한 번 기록하고 레이어 이동으로 옮기며 비용은 같은 문서 단일 element 끌기 대비로 판정한다 | §38.4 미리보기 값(잡은 element + 변위) · §38.7 이동 중 표시(원천 자리 한 번 그리기 · 레이어 이동) |
+| [ADR-0305](/Decisions/ADR-0305-올가미경로의시작창은시간만으로닫고손가락의페이지밖시작은시작창동안처분을미룬다) | 올가미 경로의 시작 창은 시간만으로 닫고, 손가락의 페이지 밖 시작은 시작 창 동안 처분을 미룬다 | §38 올가미 모드의 두 손가락 확대 · 이동이 선택을 지키는 조건(판정 규칙 정본은 Gesture Spec §9.2) |
+| [ADR-0306](/Decisions/ADR-0306-획잉크경계는LOD렌더곡선의제어점상한으로element만으로산출한다) | 획 잉크 경계는 LOD 렌더 곡선의 제어점 상한으로 element 만으로 산출한다 | §38 묶음 경계(합집합 잉크 경계)의 획 몫 |
+| [ADR-0307](/Decisions/ADR-0307-고른획의페이지밖몫은묶음선택층이같은잉크로그린다) | 고른 획의 페이지 밖 몫은 묶음 선택 층이 같은 잉크로 그린다 | §38.7 표시 — 이동 중 본체 무clip · 멈춘 묶음의 페이지 밖 몫 |
 
 ---
 
@@ -4808,7 +4811,7 @@ element 는 **보이는 잉크에 일부라도 걸치면** 고른다 — 획은 
 | 도형 · 이미지 하나(손글씨 없음) | 기존 단일 선택으로 넘기고 그 메뉴를 띄운다 — 조작은 단일 선택 규칙(§30) |
 | 그 밖(둘 이상, 또는 손글씨 포함) | 묶음 선택 — 소유 페이지와 고른 id 를 쥐고 묶음 메뉴를 띄운다 |
 
-묶음 선택은 고른 element 가 문서에서 하나라도 사라지면(Undo · 다른 경로의 삭제) 풀린다. 묶음의 경계는 고른 element 잉크 경계의 합집합이다(획 = 점 범위 + 잉크 반폭 — [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §10).
+묶음 선택은 고른 element 가 문서에서 하나라도 사라지면(Undo · 다른 경로의 삭제) 풀린다. 묶음의 경계는 고른 element 잉크 경계의 합집합이다(획 = LOD 로 그린 렌더 곡선 · 끝 캡 · 반폭이 넘지 않는 상한 — [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §3.9, [ADR-0306](/Decisions/ADR-0306-획잉크경계는LOD렌더곡선의제어점상한으로element만으로산출한다)).
 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/LassoSelectionController.kt:selectByLasso` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/LassoSelectionController.kt:selectNothing` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:hitTestLasso` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:runLassoPath`
 
@@ -4866,11 +4869,12 @@ element 조작(묶음 이동 포함) 중에는 element 경로로 보내지 않�
 
 - 진행 중 올가미 — 소유 페이지 위 점선(화면 1.5 dp 두께 · 6 dp / 4 dp 간격, 파란색).
 - 묶음 선택 — 고른 element 마다 되돌림 강조와 같은 형상 · 색을 피크 알파로 고정해 칠하고(페이드 없음 — [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §23 의 형상 · 색 재사용, 되돌림 강조와 별도 상태), 합집합 잉크 경계를 같은 규격의 점선 사각형으로 그린다.
-- 이동 중 — 잡은 element 본체를 기존 획 · 도형 · 이미지 렌더러로 그려 소유 페이지 사각형 안으로 자르고(문서 커밋 렌더와 같은 clip — 끄는 동안만 밖의 잉크가 드러나지 않게, 강조 · 점선은 자르지 않는다), 문서 합성은 그 id 를 건너뛴다. 본체 · 강조 · 점선 사각형은 원천 페이지 자리에 한 번 그려 두고 변위는 레이어 이동으로만 따른다 — 끄는 프레임마다 경로 생성 · 강조 기하 산출 · 표시 목록 재기록을 하지 않는다([ADR-0302](/Decisions/ADR-0302-묶음이동미리보기는grab시점기하를한번기록하고레이어이동으로옮기며비용은같은문서단일element끌기대비로판정한다)). 원본(획 점 · 이미지 비트맵)이 이동 중 올라오면 다시 그린다.
+- 이동 중 — 잡은 element 본체를 기존 획 · 도형 · 이미지 렌더러로 자르지 않고 그리고(고른 획의 페이지 밖 몫도 보인다 — 강조 · 점선도 자르지 않는다), 문서 합성은 그 id 를 건너뛴다. 본체 · 강조 · 점선 사각형은 원천 페이지 자리에 한 번 그려 두고 변위는 레이어 이동으로만 따른다 — 끄는 프레임마다 경로 생성 · 강조 기하 산출 · 표시 목록 재기록을 하지 않는다([ADR-0302](/Decisions/ADR-0302-묶음이동미리보기는grab시점기하를한번기록하고레이어이동으로옮기며비용은같은문서단일element끌기대비로판정한다)). 원본(획 점 · 이미지 비트맵)이 이동 중 올라오면 다시 그린다.
+- 멈춘 묶음 선택의 페이지 밖 몫 — 고른 획 가운데 잉크 경계가 기준 페이지 밖에 걸친 획은 그 페이지 사각형 밖으로만 잘라 같은 잉크로 그린다(페이지 안 몫은 문서 렌더가 그린다 — 두 번 그리지 않는다). 그래서 고른 획은 멈춤 · 끌기 · 놓은 뒤 모두 페이지 밖 몫까지 보이고, 선택을 풀면 다시 문서 렌더대로 잘린다([ADR-0307](/Decisions/ADR-0307-고른획의페이지밖몫은묶음선택층이같은잉크로그린다)).
 
 화면 전용 표시라 PDF · 썸네일에 나오지 않는다. 층 배치는 [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §14 가 소유한다.
 
-**코드 대응**: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/LassoSelectionLayer.kt:LassoSelectionLayer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/LassoPreviewLayer.kt:LassoPreviewLayer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/LassoSelectionLayer.kt:movingBundleIds` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/LassoSelectionLayer.kt:bundleLayerTranslationPx` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/LassoSelectionLayer.kt:clipToOwnerPage`
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/LassoSelectionLayer.kt:LassoSelectionLayer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/LassoPreviewLayer.kt:LassoPreviewLayer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/LassoSelectionLayer.kt:movingBundleIds` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/LassoSelectionLayer.kt:bundleLayerTranslationPx` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/LassoSelectionLayer.kt:drawOffPageStrokeBodies`
 
 관련 ADR: [ADR-0298](/Decisions/ADR-0298-올가미는입력모드이고올가미모드에서스타일러스는언제나올가미를그리며선택조작은손가락이한다) · [ADR-0299](/Decisions/ADR-0299-올가미는보이는잉크에일부라도걸친element를고르고종류필터는후보술어로만작동한다) · [ADR-0300](/Decisions/ADR-0300-묶음선택은한페이지소유이며이동은비악화벽과포인터기준페이지전환을따르고변경은다건원자명령하나다) · [ADR-0301](/Decisions/ADR-0301-element클립보드는앱안문서간이고시스템클립보드표지로최신클립을가른다)(§17)
 

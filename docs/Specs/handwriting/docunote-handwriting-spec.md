@@ -416,7 +416,7 @@ class HandwritingViewModel(
 
 **LiveStrokeState**: `ownerPageId`(그리기 시작 시점 first-hit band — 1회 각인) 와 `points`(page-local EMU 좌표 누적 리스트) 를 원자 결합한 상태. `points` 는 전부 `ownerPageId` 기준 연속 사상이며 페이지 사각형 밖(음수 포함) 좌표를 허용한다 — 첫 점은 페이지 사각형 안이고(시작 게이트), 표시는 owner page 사각형으로 잘린다(committed·프리뷰 동일). 호출자(입력 어댑터)는 첫 hit band 를 벗어난 프레임도 owner 기준으로 무clamp 사상해 그대로 넘기므로 획은 page 경계를 가로질러 이어지고, 재진입 점이 경계점에 곧장 붙는 납작한 구간은 생기지 않는다. 문서 밖(문서 주축 범위 밖 — 상하 배열은 문서 위 · 아래, 좌우 배열은 문서 왼쪽 · 오른쪽) 프레임도 owner 기준으로 사상해 점을 누적한다(보이지 않는 구간 — 밖으로 나갔다 들어온 획 모양이 남는다). 건너뛰는 프레임은 owner page 가 문서에서 조회되지 않는 방어 경로뿐이며 그때도 live 상태와 마지막 점은 보존되므로 이탈은 취소가 아니다.
 
-시작 정의역: 페이지 사각형 안 down 만 — 밖 down 은 [Editor Spec](/Specs/editor/docunote-editor-spec) §24.5 여백 tap ① 처분이며 live stroke 는 시작되지 않는다.
+시작 정의역: 페이지 사각형 안 down 만 — 밖 down 은 [Editor Spec](/Specs/editor/docunote-editor-spec) §24.5 여백 tap ① 처분이며 live stroke 는 시작되지 않는다. 같은 시작 게이트를 쓰는 올가미 경로의 손가락은 그 처분을 시작 창 동안 미룬다 — 손글씨 · 지우개 경로의 처분(IME 끄기)은 곧바로다([Gesture Spec](/Specs/gesture/docunote-gesture-spec) §9.2, [ADR-0305](/Decisions/ADR-0305-올가미경로의시작창은시간만으로닫고손가락의페이지밖시작은시작창동안처분을미룬다)).
 
 거둠 정의역: 손가락 펜 켬의 손가락 판정이 tap · long-press 로 나면 입력 어댑터가 `withdrawLiveStroke` 로 진행 획을 거둔다(놓음이 아니다 — 아래 "놓음과 거둠", 판정 정본 [Gesture Spec](/Specs/gesture/docunote-gesture-spec) §17). 판정이 점이면 손 뗌 위치를 마지막 점으로 더한 뒤 확정한다.
 
@@ -595,7 +595,7 @@ PRESSURE_PEN용 가변 굵기 외곽선 Path. `Paint.Style.FILL`로 렌더링.
 2. **중복 필터링**: 연속 근접 포인트 제거
    - 기준: 유클리드 거리 < 동적 최소 거리
    - 동적 최소 거리 = `max(MIN_SEGMENT_DISTANCE, maxHalfWidth * HALF_WIDTH_DISTANCE_RATIO)`
-   - `MIN_SEGMENT_DISTANCE` = 0.5px, `HALF_WIDTH_DISTANCE_RATIO` = 0.5
+   - `MIN_SEGMENT_DISTANCE` = 0.5px, `HALF_WIDTH_DISTANCE_RATIO` = 0.5 — 값의 정본은 domain `StrokeCurveGeometry`(`MIN_SEGMENT_DISTANCE_PX` · `HALF_WIDTH_DISTANCE_RATIO`)이고, 획 잉크 경계 산출이 같은 값을 쓴다([ADR-0306](/Decisions/ADR-0306-획잉크경계는LOD렌더곡선의제어점상한으로element만으로산출한다))
 
 3. **경계 케이스 처리**: 단일 포인트 또는 정지 스트로크 → 원으로 렌더링
 
@@ -640,7 +640,7 @@ CP2 = to - normalize(toNext - to) * k
 cubicTo(CP1, CP2, to)
 ```
 
-`k = 0.75`는 반원에 가까운 둥근 캡을 생성합니다.
+`k = 0.75`는 반원에 가까운 둥근 캡을 생성합니다. 장력 `tau`(§5.3.3)와 이 비율의 정본은 domain `StrokeCurveGeometry`(`TENSION` · `CAP_CONTROL_RATIO`)다 — 렌더와 획 잉크 경계 산출([Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §3.9 `inkBoundsEmu`)이 같은 값을 쓰므로, 걸러내기 · 곡선 · 캡 규칙을 바꾸면 경계 산식도 함께 고친다([ADR-0306](/Decisions/ADR-0306-획잉크경계는LOD렌더곡선의제어점상한으로element만으로산출한다)).
 
 **성능 목표**: 1000 포인트 < 5ms.
 
@@ -929,6 +929,8 @@ graph TD
 | [ADR-0300](/Decisions/ADR-0300-묶음선택은한페이지소유이며이동은비악화벽과포인터기준페이지전환을따르고변경은다건원자명령하나다) | 묶음 선택은 한 페이지 소유이며 이동은 비악화 벽과 포인터 기준 페이지 전환을 따르고 변경은 다건 원자 명령 하나다 | 획이 올가미로 선택 · 이동되고(원본 키 · LOD 그대로 옮긴다) 획 잉크 경계가 점 범위 + 잉크 반폭 상한이 되는 근거 |
 | [ADR-0303](/Decisions/ADR-0303-획강조글로우는기하산출때최대화면배율정밀도의면경로로펼쳐두고그리기는채우기만한다) | 획 강조 글로우는 기하 산출 때 최대 화면 배율 정밀도의 면 경로로 펼쳐 두고 그리기는 채우기만 한다 | §5.4 강조 글로우가 `buildPath` 경로를 면으로 펼쳐 쓰는 자리 |
 | [ADR-0304](/Decisions/ADR-0304-획강조글로우면경로는획원점기준좌표로펼쳐같은모양이면재사용하고위치는그릴때옮긴다) | 획 강조 글로우 면 경로는 획 원점 기준 좌표로 펼쳐 같은 모양이면 재사용하고 위치는 그릴 때 옮긴다 | §5.3 · §5.4 · §6.4 화면 강조 글로우만 원점 0 의 점 열을 받는 예외 |
+| [ADR-0305](/Decisions/ADR-0305-올가미경로의시작창은시간만으로닫고손가락의페이지밖시작은시작창동안처분을미룬다) | 올가미 경로의 시작 창은 시간만으로 닫고, 손가락의 페이지 밖 시작은 시작 창 동안 처분을 미룬다 | §4.3 시작 정의역 — 같은 시작 게이트를 쓰는 올가미 손가락의 처분 시점 |
+| [ADR-0306](/Decisions/ADR-0306-획잉크경계는LOD렌더곡선의제어점상한으로element만으로산출한다) | 획 잉크 경계는 LOD 렌더 곡선의 제어점 상한으로 element 만으로 산출한다 | §5.3 렌더 곡선 매개변수(`StrokeCurveGeometry`)를 경계 산출과 공유 |
 
 ---
 
