@@ -779,6 +779,7 @@ data class PointEMU(
     fun distanceTo(other: PointEMU): Double
     fun offset(dx: Long, dy: Long): PointEMU
     fun midpoint(other: PointEMU): PointEMU
+    fun clampTo(rect: RectEMU): PointEMU
 
     companion object {
         val ZERO: PointEMU       // PointEMU(0L, 0L)
@@ -799,6 +800,7 @@ data class PointEMU(
 - `distanceTo(other)`: 두 점의 유클리드 거리 (Double, EMU 단위)
 - `offset(dx, dy)`: 오프셋 적용한 새 점
 - `midpoint(other)`: 두 점의 중간점
+- `clampTo(rect)`: 닫힌 사각형으로의 축별 clamp(경계값은 안) — 화면 역변환의 page-local 사상과 도형 그리기 끝점의 두 단계 clamp 가 공유하는 단일 산출점([Renderer Spec](/Specs/renderer/docunote-renderer-spec) §11.9.2 · [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) §19.9)
 
 **상호운용 확장**: `PointEMU` 는 `RectEMU` 와의 상호운용 확장을 가집니다 — `RectEMU.center`, `topLeft`, `topRight`, `bottomLeft`, `bottomRight`, `topCenter`, `bottomCenter`, `middleLeft`, `middleRight`.
 
@@ -1251,6 +1253,7 @@ I-FP2 / I-FP4 는 코드 ID 문자열 없음 — 절차는 [layout-engine Spec �
 | [ADR-0288](/Decisions/ADR-0288-블록수식문단은커서자리에넣고안의입력은이웃새문단으로보내며경계병합은빈쪽만지우고서식은넣은자리서식에서가운데정렬로둔다) | 블록 수식 문단은 커서 자리에서 나눠 넣고 그 안에서 친 글자는 이웃 새 문단으로 보낸다 | §3.7 블록 수식 문단 — 그 단락을 만들고 잇는 편집 규칙의 결정(규칙의 계약은 editor Spec §36) |
 | [ADR-0304](/Decisions/ADR-0304-획강조글로우면경로는획원점기준좌표로펼쳐같은모양이면재사용하고위치는그릴때옮긴다) | 획 강조 글로우 면 경로는 획 원점 기준 좌표로 펼쳐 같은 모양이면 재사용하고 위치는 그릴 때 옮긴다 | §12.2 I-SP2(I-SP1 대체) — 화면 강조 글로우의 원점 따로 옮김 예외 |
 | [ADR-0306](/Decisions/ADR-0306-획잉크경계는LOD렌더곡선의제어점상한으로element만으로산출한다) | 획 잉크 경계는 LOD 렌더 곡선의 제어점 상한으로 element 만으로 산출한다 | §3.9 `inkBoundsEmu` 획 갈래(ADR-0300 결정 2 의 획 경계 산식 부분 대체) · 용어 표 "잉크 경계" |
+| [ADR-0309](/Decisions/ADR-0309-도형그리기끝점clamp는배치산식한함수가하고사각형clamphelper는domain에둔다) | 도형 그리기 끝점 clamp 는 배치 산식 한 함수가 하고 사각형 clamp helper 는 domain 에 둔다 | §3.13.2 `PointEMU.clampTo` — 사각형 축별 clamp helper 가 domain 점 타입의 멤버인 근거 |
 
 ---
 

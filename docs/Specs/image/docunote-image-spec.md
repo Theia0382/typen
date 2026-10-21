@@ -1159,7 +1159,7 @@ graph LR
 | [ADR-0168](/Decisions/ADR-0168-배치판정입력의잉크경계와선폭반영) | 직접 — §2.3 `inkOutsetEmu`(테두리 잉크 돌출량), §4.4 "페이지 경계" 항의 판정 입력(잉크 경계), `updateSelectedImageStyle` · `commitImageCrop` 커밋의 페이지 안 평행 이동 근거 |
 | [ADR-0219](/Decisions/ADR-0219-이미지긴변상한산식의Domain단일권위와표본정확축소디코드) | 직접 — §5.3 · §6.2 의 표본 + 정확 축소 디코드와 §2.7 · §11 의 긴 변 상한 산식 단일 권위(`ImageDownscale`)의 근거. 적용 형태 4항(메모리 부족은 대체 표시)은 PDF · 썸네일 매체에 한해 ADR-0239 가, 편집 화면 원본 디코드 몫은 ADR-0247 이(LOD 유지) 부분 대체 |
 | [ADR-0238](/Decisions/ADR-0238-렌더파이프라인은문서만그리고화면표시효과는형제레이어가그린다) | 직접 — §5.2.2 디코딩 불가 원본의 대체 표시가 문서 렌더(모든 매체)에 든다는 귀속의 근거 |
-| [ADR-0308](/Decisions/ADR-0308-element조작이페이지벽에막히면막힌변의접촉구간을고정파랑네온으로잠깐밝힌다) | 직접 — §4.3 `imageBoundaryBlock`(이미지 조작의 막힘 상태)과 테두리 색 상수의 공용(§5 핸들 규격 표). 표시 규칙의 정본은 [Editor Spec](/Specs/editor/docunote-editor-spec) §39 |
+| [ADR-0308](/Decisions/ADR-0308-element조작이페이지벽에막히면막힌변의접촉구간을고정파랑네온으로잠깐밝힌다) | 직접 — §4.3 `imageBoundaryBlock`(이미지 조작의 막힘 상태)과 테두리 색 상수의 공용(§5.5 `HandleRenderer` 핸들 규격 표). 표시 규칙의 정본은 [Editor Spec](/Specs/editor/docunote-editor-spec) §39 |
 | [ADR-0239](/Decisions/ADR-0239-원본으로만그리는매체의이미지디코드메모리부족은출력실패다) | 직접 — §2.7 표의 `get` · `getLod` 메모리 부족 예외, §5.2.1 의 매체별 메모리 부족 처분, §5.2.2 의 대체 표시 귀속, §5.3 7 단계의 근거. ADR-0219 적용 형태 4항을 PDF · 썸네일 매체에 한해 부분 대체. 적용 형태 2항의 편집 화면 원본 디코드 몫은 ADR-0247 이 부분 대체(LOD 유지) |
 | [ADR-0247](/Decisions/ADR-0247-편집화면원본이미지비트맵은그리기밖에서디코드하고준비전에는LOD를그린다) | 직접 — §2.7 표의 `screenOriginal` · `ScreenOriginalBitmaps`, §5.2.1 화면 이미지의 원본 · LOD 선택(원본 비트맵 준비 여부) · 화면 원본 디코드 메모리 부족은 LOD 유지, §5.2.2 대체 표시의 화면 손상 확정, §5.3 화면 원본 디코드 작업자 · 보존 범위 · 실패 기억 · 세대 — ADR-0217 LOD 표시 문면 · ADR-0219 4항 · ADR-0239 2항의 편집 화면 몫을 부분 대체 |
 | [ADR-0269](/Decisions/ADR-0269-이미지삽입원본크기는기기와무관한고정96dpi로환산한다) | 직접 — §12.2 1항 · §9 원본 크기의 고정 96 dpi 환산(`NATURAL_SIZE_DPI`), §4.1 생성자에 화면 dpi 가 없는 근거 |
