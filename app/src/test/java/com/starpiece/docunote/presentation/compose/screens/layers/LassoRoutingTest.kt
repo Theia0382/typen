@@ -74,9 +74,9 @@ import org.robolectric.annotation.Config
  * | 묶음 경계 위 손가락 tap | `requestMenu` 1, 이동 0 |
  * | A5 두 장, 묶음 위 손가락 (100,500) → (100,560) → (100,700) — 둘째 장은 y 595.28 px(= 7,560,000 EMU)부터 | `rebaseOwner(둘째 장, 0, −7,560,000 ± 1)` 1, `finishMove` 1 |
  * | 묶음 경계 위 스타일러스 (대조) | 올가미 — 작은 올가미 `selectNothing` 1, 이동 0 |
- * | 회색(페이지 밖 — A5 폭 419.53 px 오른쪽) (500,300) 손가락 둘 | 처분 없음 — `selectNothing` · `onTapOutsidePage` · `selectByLasso` 0 |
+ * | 회색(페이지 밖 — A5 폭 419.53 px 오른쪽) (500,300) 손가락 둘 | 처분 없음 — `selectNothing` · `onTapOutsidePage` · `selectByLasso` 0, 엔진 양보의 `LassoCancel`(`updateLassoPath(null)`) ≥ 1 · 경로 미리보기 0 |
  * | 회색 손가락 tap / 문서 밖(페이지 아래 — 높이 595.28 px 밖) (200,900) 손가락 tap | `selectNothing` 1 · `onTapOutsidePage` 1 / 1 · 0 |
- * | 회색 손가락 뒤 150 ms(창 밖) 두 번째 손가락 / 50 ms(창 안) | 처분 1 · 1 / 0 · 0 |
+ * | 회색 손가락 뒤 150 ms(창 밖) 두 번째 손가락 / 50 ms(창 안) | 처분 1 · 1, `updateLassoPath(null)` 0(잔여 대기로 넘김) / 처분 0 · 0, `updateLassoPath(null)` ≥ 1(양보) |
  * | 페이지 위 손가락이 slop 을 넘은 뒤 창 안 두 번째 손가락 / 150 ms 뒤 | 경로를 거두고 고르지 않음 / `selectByLasso` 1 |
  * | 회색 스타일러스 누름 · 뗌 | 곧바로 처분 — `selectNothing` 1 · `onTapOutsidePage` 1 |
  */
@@ -209,6 +209,9 @@ class LassoRoutingTest : BaseTest() {
         verify(exactly = 0) { f.lasso.selectNothing() }
         verify(exactly = 0) { f.lasso.selectByLasso(any(), any(), any()) }
         assertThat(outsidePageTaps).isEqualTo(0)
+        // 양보 갈래가 돌았다 — 회색은 경로를 내지 않으므로 경로 거둠은 엔진 승격의 LassoCancel 뿐이다.
+        verify(atLeast = 1) { f.lasso.updateLassoPath(null) }
+        verify(exactly = 0) { f.lasso.updateLassoPath(match { it != null }) }
     }
 
     @Test
@@ -254,6 +257,8 @@ class LassoRoutingTest : BaseTest() {
 
         verify(exactly = 1) { f.lasso.selectNothing() }
         assertThat(outsidePageTaps).isEqualTo(1)
+        // 처분 갈래 — 양보하지 않았으므로 LassoCancel 이 없다(두 손가락은 잔여 대기가 받는다).
+        verify(exactly = 0) { f.lasso.updateLassoPath(null) }
     }
 
     @Test
@@ -271,6 +276,7 @@ class LassoRoutingTest : BaseTest() {
 
         verify(exactly = 0) { f.lasso.selectNothing() }
         assertThat(outsidePageTaps).isEqualTo(0)
+        verify(atLeast = 1) { f.lasso.updateLassoPath(null) }
     }
 
     @Test

@@ -116,15 +116,17 @@ private const val TAG = "EditorInputLayer"
  *   대기([GestureState.SingleTouch])에서 손 뗌 · 타임아웃으로 잇는다(판정 규칙은 [FingerPenTouch]). 지우개 끝 설정 · 판정
  *   추적기는 포인터 종류로 고르는 **실행 인자**이지 경로 판정이 아니다.
  * - [GestureState.ShapeDrawing] → [runShapePath].
+ * - [GestureState.Lassoing] (올가미 모드의 스타일러스, 또는 현재 선택 밖에 내려온 손가락) → [runLassoPath] — 손가락이면 판정
+ *   추적기를 붙인다(tap · 점 = 선택 해제, 정지 long-press = 붙여넣기 메뉴 요청).
  * - [GestureState.SingleTouch] · [GestureState.ImagePlacing] → 엔진 펌프(아래).
  * - [GestureState.Idle] (Mouse / Unknown) → 처리하지 않는다(소비하지 않음) — 포인터가 남아 있으면 잔여 대기.
  *
  * 첫 프레임에 이미 두 손가락(세는 Touch 포인터 2개 이상 — `PointerTally.kt` `countedTouchCount`)이면 진입 라우팅보다 먼저
- * 엔진 펌프로 간다. 두 그리기 path 는 진행 중 두 번째 손가락이 닿으면 — 손가락으로 그리는 중이면 시작 창([DrawingYieldWindow])
+ * 엔진 펌프로 간다. 그리기 path 는 진행 중 두 번째 손가락이 닿으면 — 손가락으로 그리는 중이면 시작 창([DrawingYieldWindow])
  * 안일 때만, 스타일러스 · 지우개 입력으로 그리는 중이면 손가락을 세지 않아 양보하지 않는다 — 그리기를 스스로 취소하지 않고 그
  * 프레임([DrawPathEnd.YieldToViewport])을 돌려준다 — 본문이 진입 판정이 낸 그리기 상태와 그 프레임으로 엔진 펌프를 열어, 엔진의
  * 2-finger 승격이 그리기 취소와 viewport 변형을 함께 낸다. 그리기 진행(이동 · 손 뗌 · 확정)은 그리기 path 가 소유하고 엔진은
- * 그리기 상태에서 승격 · 취소만 받는다. 두 path 가 시작 게이트 미통과 · hit miss 로 일찍 끝났거나 Mouse / Unknown 포인터를
+ * 그리기 상태에서 승격 · 취소만 받는다. 그리기 path 가 시작 게이트 미통과 · hit miss 로 일찍 끝났거나 Mouse / Unknown 포인터를
  * 무시했는데 이 gesture 의 포인터가 남아 있으면, 본문이 잔여 대기([GestureState.Lingering])로 엔진 펌프를 열어 두 번째 손가락을
  * viewport 조작으로 받는다(한 손가락 잔여 이동은 흡수 — 스타일러스 · 지우개 입력이 눌린 동안 닿은 손가락은 세지 않는다).
  *
@@ -268,7 +270,8 @@ private const val TAG = "EditorInputLayer"
  * @param onTapOutsidePage 페이지 사각형 밖(문서 주축 범위 밖, 또는 주축으로는 페이지 안이나 교차축 회색) tap
  *   시 호출되는 callback(호출자가 IME 세션 비활성화 수행) — [onTapDispatched] 와 상호배타(같은 tap
  *   에서 둘 다 호출되지 않는다). 그리기·지우기 도구의 첫 down 이 페이지 사각형 밖이면(시작 게이트)
- *   그 down 도 아무 것도 시작하지 않고 이 callback 으로 통지된다 — 여백 tap 과 같은 처분. default `{}`.
+ *   그 down 도 아무 것도 시작하지 않고 이 callback 으로 통지된다 — 여백 tap 과 같은 처분. 올가미의 손가락은
+ *   이 통지를 시작 창 동안 미루고, 창 안에 두 번째 손가락이 닿으면 부르지 않는다(확대 · 이동). default `{}`.
  * @param imeSessionActiveProvider 현재 IME 세션 활성 축의 fresh read lambda. `TextTap` /
  *   `Deselect` 의 [EditorCommand.MoveCursor] dispatch 가 이 값의 부정을 `resumesEditing` 에
  *   싣는다 — 세션이 없는 상태(false)의 tap 은 이동이 아니라 배치이므로 `resumesEditing` 이
@@ -962,14 +965,15 @@ internal class PlacementGestureSession(
 }
 
 /**
- * 그리기 경로([runStrokePath] · [runEraserPath] · [runShapePath])가 끝난 사유.
+ * 그리기 경로([runStrokePath] · [runEraserPath] · [runShapePath] · [runLassoPath])가 끝난 사유.
  *
  * - [Finished] — 손 뗌 · 시스템 터치 취소 · 시작 게이트 미통과 · hit miss. 그리기 경로가 할 일을 마쳤다.
  * - [YieldToViewport] — 세는 Touch 포인터(`PointerTally.kt` `countedTouchCount`)가 2개 이상인 프레임 — 손가락으로
- *   그리는 중이면 시작 창([DrawingYieldWindow]) 안일 때만. 그리기 경로는 진행 중 그리기를 스스로 취소하지 않고
+ *   그리는 중이면 시작 창([DrawingYieldWindow]) 안일 때만(올가미는 시작 게이트를 통과하지 못한 손가락의 처분 대기 중에도 —
+ *   [awaitOutsideStartOrSettle]). 그리기 경로는 진행 중 그리기를 스스로 취소하지 않고
  *   아직 처리하지 않은 그 프레임([YieldToViewport.event])을 돌려준다. 호출자는 이 down 의 진입 판정이 낸 그리기 상태와
- *   이 프레임으로 엔진 펌프를 연다 — 엔진의 2-finger 승격이 `[StrokeCancel 또는 ShapeDrawCancel, ViewportTransform]` 을
- *   내고 같은 gesture 가 viewport 조작으로 이어진다.
+ *   이 프레임으로 엔진 펌프를 연다 — 엔진의 2-finger 승격이 `[StrokeCancel · ShapeDrawCancel · LassoCancel 가운데 하나,
+ *   ViewportTransform]` 을 내고 같은 gesture 가 viewport 조작으로 이어진다.
  * - [Tap] · [LongPress] — 손가락 펜 켬의 손가락 판정([FingerPenTouch])이 tap · long-press 로 났다. 그리기 경로는 그리던
  *   획 · 지우개 커서를 거두고(놓음이 아니다 — [HandwritingViewModel.withdrawLiveStroke] ·
  *   [HandwritingViewModel.withdrawEraserCursor]) 미룬 지우기를 버린 뒤 돌려준다. 호출자는 같은 gesture 를 엔진의 의도 미확정
