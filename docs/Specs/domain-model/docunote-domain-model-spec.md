@@ -439,7 +439,7 @@ class StrokeElement(
 | `lod` | `StrokeLod` | 원본에서 만든 저용량 상세판 — 원본이 메모리에 없을 때 화면 · 지우개가 쓴다. 원본이 생기는 순간 만든다([ADR-0220](/Decisions/ADR-0220-LOD는원본이생기는순간만든다)). 기본값 없음 |
 | `origin` | `PointEMU` (계산) | 원본 · LOD 점의 기준 원점 — `bounds` 좌상단(`originOf(bounds)`). 필드로 두지 않는다 — `bounds` 가 정본이라 둘이 어긋날 수 없다 |
 
-**점의 좌표 공간**: 원본 · LOD 의 점은 `origin` 기준 상대 EMU 다. 점의 page-local 절대 위치는 `origin` 과 상대 좌표를 `Long` 으로 한 번 더한 값이다(I-SP1).
+**점의 좌표 공간**: 원본 · LOD 의 점은 `origin` 기준 상대 EMU 다. 점의 page-local 절대 위치는 `origin` 과 상대 좌표를 `Long` 으로 한 번 더한 값이다(I-SP2).
 
 **생성**: `StrokeElement.create(points, penType, color, baseWidth): NewStroke` — `points` 는 page-local 절대 EMU(비어 있으면 안 된다). `bounds` 는 점의 최소 · 최대(한 축 폭이 0 이면 `RectEMU.EPSILON` 덧댐), 원본은 `StrokeBody.fromAbsolute(points, originOf(bounds))`, 원본 키는 `BodyKeys.newStroke()`, LOD 는 `LodFactory.strokeLod(원본)` 이고, `zOrder` 는 손글씨 층 값이다. 반환값 `NewStroke(element, body)` 의 원본을 호출자가 그 element 의 키로 본문 저장소에 고정한 뒤 element 를 문서에 넣는다. 점 범위가 너무 넓어 상대 좌표가 `Long` · `Int` 를 넘으면 `IllegalArgumentException` 이다.
 
@@ -727,6 +727,7 @@ data class RectEMU(
 
     // 파생 연산
     fun expand(delta: Long): RectEMU
+    fun offset(dx: Long, dy: Long): RectEMU
     fun intersect(other: RectEMU): RectEMU
 
     companion object {
@@ -757,6 +758,7 @@ data class RectEMU(
 - `intersects(other)`: 다른 영역과의 교차 여부 (boundary inclusive)
 - `isEmpty()`: `width <= 0 || height <= 0`
 - `expand(delta)`: 상하좌우로 `delta` EMU 만큼 확장한 새 영역
+- `offset(dx, dy)`: 네 변을 같은 양만큼 옮긴 새 영역(크기 그대로) — 사각형 평행 이동은 이 연산 하나로 한다(손으로 네 변에 더하지 않는다)
 - `intersect(other)`: 두 영역의 교집합 (교차하지 않으면 `empty()` 반환)
 
 **factory**:
@@ -1140,10 +1142,11 @@ I-PA1 / I-PA3 은 코드 ID 문자열 없음 — `Paragraph` 의 `runs: List<Run
 | **I-BK3** | 원본 키는 본문 저장소 · 캐시 밖에서 같음의 근거가 아니다 — `equals` · `hashCode` 를 재정의하지 않고(인스턴스 정체성), 생성은 `BodyKeys` 만 한다(§12.1) (코드 ID 문자열 없음) |
 | **I-BK4** | 본문 저장소 · 비트맵 캐시는 원본 키를 약하게 쥔다 — 키를 쥔 값(문서 값 · Undo/redo 스냅샷 · 진행 중인 작업)이 모두 사라지면 그 원본이 풀린다(§12.4) (코드 ID 문자열 없음) |
 | **I-BK5** | 컨테이너 원본을 상주로 올려 두는 것은 `load` 뿐이다(고정은 `pin` · `pinRetainedOutside`) — `require` · `verify` · 저장의 출처 조회(`originOf`)는 읽은 원본을 남기지 않는다. `evictExcept` 는 올려 둔 원본만 내리고 고정 원본은 건드리지 않으며 내린 수를 돌려준다(§12.4) (코드 ID 문자열 없음) |
-| **I-SP1** | 획 점의 page-local 절대 위치는 원점(`bounds` 좌상단)과 상대 좌표를 `Long` 으로 한 번 더한 값이며, 픽셀 변환은 그 절대 값에 한 번 한다 — 원점 · 상대를 따로 변환해 더하지 않는다(§12.2) (코드 ID 문자열 없음) |
+| **I-SP1** | (폐기 — I-SP2 가 대체) |
+| **I-SP2** | 획 점의 page-local 절대 위치는 원점(`bounds` 좌상단)과 상대 좌표를 `Long` 으로 한 번 더한 값이며, 잉크 · 판정 · 저장 · 매체 출력의 픽셀 변환은 그 절대 값에 한 번 한다 — 원점 · 상대를 따로 변환해 더하지 않는다. 예외는 화면 전용 강조 글로우 하나다: 위치와 무관한 경로를 다시 쓰려고 원점 0 의 상대 점 열로 펼치고 원점은 그릴 때 따로 옮긴다(차는 부동소수 반올림 수준 — [ADR-0304](/Decisions/ADR-0304-획강조글로우면경로는획원점기준좌표로펼쳐같은모양이면재사용하고위치는그릴때옮긴다))(§12.2) (코드 ID 문자열 없음) |
 | **I-LOD1** | 같은 원본 → 같은 획 LOD — 생성 산식은 정수 · IEEE 기본 산술(`+` · `−` · `×`) · 비교 · 반올림만 쓴다(§12.3). 이미지 LOD 는 기기 코덱에 따라 바이트가 다를 수 있다 (코드 ID 문자열 없음) |
 
-I-BK1 ~ I-BK4 · I-SP1 · I-LOD1 은 `DocumentValidator` 가 검증하지 않는다 — 원본 키 · 저장소 · LOD 생성기의 구조와 단위 가드가 성립시킨다.
+I-BK1 ~ I-BK4 · I-SP2 · I-LOD1 은 `DocumentValidator` 가 검증하지 않는다 — 원본 키 · 저장소 · LOD 생성기의 구조와 단위 가드가 성립시킨다.
 
 I-PE3 / I-PE4 는 코드 ID 문자열 없음 — I-PE3 은 생산자 세 곳(`StrokeElement.create` · 도형 builder · 이미지 builder)이 `StackingTier` 값을 쓰는 writer 정책이고 reader 의 관용 정규화(`normalizedStacking`)가 짝을 이루며, I-PE4 는 `inCompositionOrder` 의 stable 정렬로 성립한다. 두 항목 모두 `DocumentValidator` 가 검증하지 않는다 — 층 값을 어긴 모델 인스턴스도 생성·검증을 통과한다.
 
@@ -1246,6 +1249,7 @@ I-FP2 / I-FP4 는 코드 ID 문자열 없음 — 절차는 [layout-engine Spec �
 | [ADR-0281](/Decisions/ADR-0281-수식은텍스트흐름안의원자이고인라인은대체문자1자블록은수식하나의문단이며수식끼리독립이다) | 수식은 텍스트 흐름 안의 원자이고 인라인은 대체 문자 1 자, 블록은 수식 하나의 문단이며 수식끼리 독립이다 | §3.8 수식 Run · §5.7 I-R3 · §3.7 블록 수식 문단 · §5.6 I-PA4 |
 | [ADR-0286](/Decisions/ADR-0286-수식조각은Run의선택키로싣고형식을41로올린다) | 수식 조각은 Run 의 선택 키로 싣고 형식을 4.1 로 올린다 | §3.8 `formula` 필드(메모리 형상은 넷째 필드 — wire 의 선택 키와 이어 주는 것은 Run 직렬화기 한 곳) |
 | [ADR-0288](/Decisions/ADR-0288-블록수식문단은커서자리에넣고안의입력은이웃새문단으로보내며경계병합은빈쪽만지우고서식은넣은자리서식에서가운데정렬로둔다) | 블록 수식 문단은 커서 자리에서 나눠 넣고 그 안에서 친 글자는 이웃 새 문단으로 보낸다 | §3.7 블록 수식 문단 — 그 단락을 만들고 잇는 편집 규칙의 결정(규칙의 계약은 editor Spec §36) |
+| [ADR-0304](/Decisions/ADR-0304-획강조글로우면경로는획원점기준좌표로펼쳐같은모양이면재사용하고위치는그릴때옮긴다) | 획 강조 글로우 면 경로는 획 원점 기준 좌표로 펼쳐 같은 모양이면 재사용하고 위치는 그릴 때 옮긴다 | §12.2 I-SP2(I-SP1 대체) — 화면 강조 글로우의 원점 따로 옮김 예외 |
 
 ---
 
@@ -1348,7 +1352,7 @@ I-FP2 / I-FP4 는 코드 ID 문자열 없음 — 절차는 [layout-engine Spec �
 
 - `StrokeBody(points)` — 획 원본. 점은 그 획 element 의 원점(`bounds` 좌상단 — `StrokeElement.originOf`) 기준 상대 EMU 다. 빈 목록을 허용한다 — 점 없는 획을 실은 파일도 열리며, 렌더 · 지우개는 점이 모자란 획을 건너뛴다. `StrokeBody.fromAbsolute(points, origin)` 이 절대 → 상대 변환의 한 곳이다(점마다 `Long` 뺄셈 한 번, 넘치면 `ArithmeticException` — 호출자가 자기 문맥의 예외로 바꾼다).
 - `MediaBody(bytes)` — 이미지 원본. `bytes` 는 `MediaBytes`(원본 배열을 내보내지 않는 래퍼 — [Image Spec](/Specs/image/docunote-image-spec) §13).
-- `StrokePointSource` — 그릴 점 열(`size` · `xEmu(i)` · `yEmu(i)` · `pressure(i)`). `xEmu` · `yEmu` 는 page-local 절대 EMU 이고, 원점 덧셈은 점 열 안에서 `Long` 으로 끝난다(I-SP1). 만드는 곳은 `StrokePoints` 한 곳이다: `of(body, origin)`(원본) · `of(lod, origin)`(LOD) · `ofAbsolute(points)`(진행 중 획 — 절대 점 그대로). 경로 생성 · 지우개 · 직렬화(상대 → 절대)가 같은 점 열을 쓴다.
+- `StrokePointSource` — 그릴 점 열(`size` · `xEmu(i)` · `yEmu(i)` · `pressure(i)`). `xEmu` · `yEmu` 는 만들 때 준 원점 + 상대 EMU 이고(원점이 그 획의 원점이면 page-local 절대 EMU), 원점 덧셈은 점 열 안에서 `Long` 으로 끝난다(I-SP2). 만드는 곳은 `StrokePoints` 한 곳이다: `of(body, origin)`(원본) · `of(lod, origin)`(LOD — 둘 다 원점은 보통 그 획의 원점, 화면 강조 글로우만 0) · `ofAbsolute(points)`(진행 중 획 — 절대 점 그대로). 경로 생성 · 지우개 · 직렬화(상대 → 절대)가 같은 점 열을 쓴다.
 - `BodyLookup.strokePointsOf(element)` — 판정용 점 열: 원본이 이 저장소에 상주하면(`peek`) 원본, 아니면 LOD. 원본을 읽어 오지 않는다. 지우개 · 올가미 판정이 함께 쓰는 단일 규칙이다.
 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/document/body/Body.kt:StrokeBody` · `app/src/main/java/com/starpiece/docunote/domain/document/body/Body.kt:MediaBody` · `app/src/main/java/com/starpiece/docunote/domain/document/body/StrokePointSource.kt:StrokePointSource` · `app/src/main/java/com/starpiece/docunote/domain/document/body/StrokePointSource.kt:StrokePoints` · `app/src/main/java/com/starpiece/docunote/domain/document/body/StrokePointSource.kt:strokePointsOf`
@@ -1365,8 +1369,8 @@ I-FP2 / I-FP4 는 코드 ID 문자열 없음 — 절차는 [layout-engine Spec �
 ### 12.4 원본 조회 · 고정 · 본문 저장소 [계약]
 
 - `BodyLookup` — 읽는 쪽 포트. `peek(key)` 는 원본이 지금 메모리에 있으면 돌려주고 없으면 `null`(IO 없음 — 렌더 프레임에서 불러도 된다), `suspend require(key)` 는 원본을 돌려주며(메모리에 없으면 읽어 오되 남기지 않는다 — I-BK5) 얻을 수 없으면 `BodyUnavailableException`.
-- `BodyPinning` — 고정하는 쪽 포트. `pin(key, body)` 는 원본을 고정하고, 이미 다른 원본 인스턴스로 고정된 키면 `IllegalStateException`, 같은 인스턴스로 다시 고정하면 고정 상태는 그대로다(I-BK1 — 상주 세대는 이 호출도 센다, 아래 `BodyResidency`).
-- `BodyResidency` — 올리고 내리는 쪽 포트(원본 상주 관리 · 열기 검증). `suspend load(keys)` 는 키들의 원본을 읽어 검증한다 — 상주 저장소(편집 세션)는 메모리에 올려 두고, 단발 연산 저장소는 검증만 하고 남기지 않으며, 메모리에만 있는 저장소는 원본이 있는지만 확인한다. `suspend verify(keys)` 는 어느 저장소든 읽어 검증만 하고 남기지 않는다(메모리에 있는 원본은 읽지 않고 통과). 둘 다 얻을 수 없는 원본이 있으면 `BodyUnavailableException`. `evictExcept(keep): Int` 는 올려 둔 원본 가운데 `keep` 밖을 내리고 내린 수를 돌려준다 — 고정 원본은 건드리지 않는다(내린 원본은 다시 읽을 수 있지만 고정 원본은 읽을 곳이 없다). `weightOf(key)` 는 원본을 읽지 않고 아는 메모리 무게 추정과 고정 여부 `BodyWeight(bytes, pinned)` 를(모르는 키는 `BodyWeight.NONE`), `pinnedBytes()` 는 지금 고정된 원본 전체의 무게 합을 돌려준다 — 둘 다 IO 없음. 메모리에 있는 원본의 무게는 `Body.memoryWeight()`(획 점 수 × `StrokeBody.MEMORY_BYTES_PER_POINT`, 이미지 원본 바이트 수) 한 곳이다. `pinTransitions: StateFlow<Long>` 은 문서 값을 바꾸지 않고 원본의 고정 ↔ 상주 구분이 바뀐 횟수다 — 저장의 끌어올림(`pinRetainedOutside`)이 실제로 옮긴 원본이 있을 때와 재결선(`rebindTo`)이 올리고, `load` · `evictExcept`(계획 자신의 동작) · `pin` 은 올리지 않는다(편집이 고정한 원본은 그 키가 문서에 들어오는 변경 — 획 확정 · 이미지 배치 — 이 계획에 넣는다. 배치 전 대기 중인 이미지의 고정은 그 변경까지 계획에 반영되지 않는다). 상주 계획은 이 값이 바뀌면 다시 계획한다([ADR-0231](/Decisions/ADR-0231-상주재계획계기는원본구성변화와저장소의고정전환신호다)). 그런 전환이 없는 저장소(메모리 저장소 · 해제된 세션의 대체 저장소)는 추상 멤버를 빠짐없이 구현해 언제나 0 인 `BodyResidency.NO_PIN_TRANSITIONS` 를 낸다. `residencyGeneration(): Long` 은 끌어올림 · 재결선 밖에서 고정 · 상주 맵이 바뀌었을 수 있는 호출의 횟수다 — `load` 는 호출마다(남긴 것이 없어도 · 실패해도), `evictExcept` 는 하나 이상 내렸을 때, `pin` 은 호출마다, 끌어올림은 상주 원본을 고정으로 옮겼을 때 1 씩 올리고, 읽기(`peek` · `require` · `verify` · 출처 조회 · 무게)와 재결선은 올리지 않는다. 상주 계획은 자기 `load` 호출 수와 `evictExcept` 반환값으로 자기 몫을 세어, 이 값이 기대값과 같을 때만 앞 계획의 페이지 기억을 다시 쓴다([ADR-0232](/Decisions/ADR-0232-상주계획은지연계획과저장소세대로검증하는페이지기억을쓴다)). 맵이 없는 저장소(해제된 세션의 대체 저장소)는 언제나 0 이다.
+- `BodyPinning` — 고정하는 쪽 포트. `pin(key, body)` 는 원본을 고정하고, 이미 다른 원본 인스턴스로 고정된 키면 `IllegalStateException`, 같은 인스턴스로 다시 고정하면 고정 상태는 그대로다(I-BK1 — 상주 세대는 이 호출도 센다, 아래 `BodyResidency`). `pinIfAbsent(key, body)`(이미지 원본만)는 그 키의 원본이 메모리(고정 · 상주 어느 쪽)에 없을 때만 고정하고 있으면 아무것도 하지 않는다 — 있는지 보는 것과 고정하는 것을 저장소 잠금 안에서 한 번에 하고, 상주 원본을 고정으로 끌어올리지 않는다. 이미 있는 키를 다시 쓰는 쪽(같은 문서 안 element 붙여넣기 — [Editor Spec](/Specs/editor/docunote-editor-spec) §38.5)이 쓴다 — `peek` 뒤 `pin` 으로 나누면 그 사이 상주 적재가 같은 키를 다른 인스턴스로 올려 `pin` 이 실패할 수 있다.
+- `BodyResidency` — 올리고 내리는 쪽 포트(원본 상주 관리 · 열기 검증). `suspend load(keys)` 는 키들의 원본을 읽어 검증한다 — 상주 저장소(편집 세션)는 메모리에 올려 두고, 단발 연산 저장소는 검증만 하고 남기지 않으며, 메모리에만 있는 저장소는 원본이 있는지만 확인한다. `suspend verify(keys)` 는 어느 저장소든 읽어 검증만 하고 남기지 않는다(메모리에 있는 원본은 읽지 않고 통과). 둘 다 얻을 수 없는 원본이 있으면 `BodyUnavailableException`. `evictExcept(keep): Int` 는 올려 둔 원본 가운데 `keep` 밖을 내리고 내린 수를 돌려준다 — 고정 원본은 건드리지 않는다(내린 원본은 다시 읽을 수 있지만 고정 원본은 읽을 곳이 없다). `weightOf(key)` 는 원본을 읽지 않고 아는 메모리 무게 추정과 고정 여부 `BodyWeight(bytes, pinned)` 를(모르는 키는 `BodyWeight.NONE`), `pinnedBytes()` 는 지금 고정된 원본 전체의 무게 합을 돌려준다 — 둘 다 IO 없음. 메모리에 있는 원본의 무게는 `Body.memoryWeight()`(획 점 수 × `StrokeBody.MEMORY_BYTES_PER_POINT`, 이미지 원본 바이트 수) 한 곳이다. `pinTransitions: StateFlow<Long>` 은 문서 값을 바꾸지 않고 원본의 고정 ↔ 상주 구분이 바뀐 횟수다 — 저장의 끌어올림(`pinRetainedOutside`)이 실제로 옮긴 원본이 있을 때와 재결선(`rebindTo`)이 올리고, `load` · `evictExcept`(계획 자신의 동작) · `pin` · `pinIfAbsent` 는 올리지 않는다(편집이 고정한 원본은 그 키가 문서에 들어오는 변경 — 획 확정 · 이미지 배치 — 이 계획에 넣는다. 배치 전 대기 중인 이미지의 고정은 그 변경까지 계획에 반영되지 않는다). 상주 계획은 이 값이 바뀌면 다시 계획한다([ADR-0231](/Decisions/ADR-0231-상주재계획계기는원본구성변화와저장소의고정전환신호다)). 그런 전환이 없는 저장소(메모리 저장소 · 해제된 세션의 대체 저장소)는 추상 멤버를 빠짐없이 구현해 언제나 0 인 `BodyResidency.NO_PIN_TRANSITIONS` 를 낸다. `residencyGeneration(): Long` 은 끌어올림 · 재결선 밖에서 고정 · 상주 맵이 바뀌었을 수 있는 호출의 횟수다 — `load` 는 호출마다(남긴 것이 없어도 · 실패해도), `evictExcept` 는 하나 이상 내렸을 때, `pin` 은 호출마다, `pinIfAbsent` 는 실제로 고정했을 때, 끌어올림은 상주 원본을 고정으로 옮겼을 때 1 씩 올리고, 읽기(`peek` · `require` · `verify` · 출처 조회 · 무게)와 재결선은 올리지 않는다. 상주 계획은 자기 `load` 호출 수와 `evictExcept` 반환값으로 자기 몫을 세어, 이 값이 기대값과 같을 때만 앞 계획의 페이지 기억을 다시 쓴다([ADR-0232](/Decisions/ADR-0232-상주계획은지연계획과저장소세대로검증하는페이지기억을쓴다)). 맵이 없는 저장소(해제된 세션의 대체 저장소)는 언제나 0 이다.
 - `BodyOrigins` — 쓰는 쪽 포트(저장 · 복구 기록). `originOf(key)` 는 원본이 메모리에 있으면 `BodyOrigin.InMemory(원본)`, 컨테이너에만 있으면 `BodyOrigin.Stored(EncodedBody)` — 옛 컨테이너의 부호 바이트를 해석 없이 옮겨 쓸 수 있는 형태(부호 판 · 길이 · CRC-32 · `writeTo(out)`)다. `suspend pinRetainedOutside(kept)` 는 컨테이너 출처 키 가운데 `kept` 밖이지만 아직 누가 쥔 키의 원본을 메모리에 고정한다(끌어올림 — 파일을 교체하면 다시 읽을 곳이 없어진다). `rebindTo(path, saved)` 는 `saved` 를 `path` 에 썼으니 이후 읽기는 그 파일이라고 알린다(재결선). 쓰기는 이 포트만 보고 구현 형으로 하향 변환하지 않는다.
 - `BodyStore` = `BodyLookup` + `BodyPinning` + `BodyResidency` + `BodyOrigins` + `AutoCloseable` — 한 열기(편집 세션 또는 Library 단발 연산)의 저장소 **보유** 하나. 닫는 책임은 받은 쪽에 있다. `share()` 는 같은 저장소의 보유를 하나 더 만든다 — 모든 보유가 닫혀야 저장소가 컨테이너를 놓는다. 닫힌 보유는 컨테이너를 더 읽지 않는다(컨테이너를 읽어야 하는 `require` · `load` · `verify` · `originOf` 는 `BodyUnavailableException`, `share` 는 IllegalStateException — 메모리에 있는 원본은 여전히 `peek` 된다). 키는 그 키를 만든 저장소에서만 찾을 수 있으므로 문서 값과 저장소는 한 쌍으로만 쓴다(열기 결과 `OpenedDocument(document, bodies)` — [Storage Spec](/Specs/storage/docunote-storage-spec)).
 - `MemoryBodyStore` — 모든 원본을 고정하는 저장소. 맵은 `WeakHashMap`(키 비교는 인스턴스 정체성, 키는 약하게) 이고 읽기 · 쓰기를 한 잠금 안에서 한다. 원본의 수명은 키 인스턴스의 도달성이다 — 문서 값 · Undo/redo 스냅샷 · 진행 중 저장이 키를 모두 놓으면 GC 가 키를 거두고, 그 뒤 저장소를 처음 읽거나 쓸 때 항목이 정리되어 원본도 풀린다(I-BK4, [ADR-0218](/Decisions/ADR-0218-Undo이력원본의메모리보유와Undo깊이상한)). 보유를 나누지 않는다 — `share` 는 자기 자신이고 `close` · `pinRetainedOutside` · `rebindTo` 는 아무것도 하지 않으며, `originOf` 는 언제나 `InMemory`(없으면 `BodyUnavailableException`)다. 모든 원본이 고정이라 `evictExcept` 는 내릴 것이 없고, `verify` 는 `load` 와 같은 확인을 하되 상주 세대를 올리지 않으며, `weightOf` 는 메모리 무게 · `pinned = true` 다.

@@ -83,7 +83,7 @@
 | A20 | 올가미 종류 필터 칸 — `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/LassoSelectionController.kt:kindOf` | 새 종류가 속할 필터 칸을 정한다. 새 칸이 필요하면 `LassoKind` 항목과 DRAW 탭 필터 칸을 함께 더한다 | 갈래가 없으면 빌드되지 않는다 | 컴파일 | [editor Spec §38](/Specs/editor/docunote-editor-spec) |
 | A21 | 결과 선택 갈림 — `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementControllerSet.kt:select` | 올가미 · 붙여넣기 결과가 이 종류 하나일 때 단일 선택으로 갈지(조작 controller 반환) 묶음으로 둘지(`null`) 정한다 — A13 의 결정과 같다 | 갈래가 없으면 빌드되지 않는다 | 컴파일 | [editor Spec §38](/Specs/editor/docunote-editor-spec) |
 | A22 | element 클립 사본 — `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementClipboardController.kt:cloned` | 붙여넣기 사본(새 id · 원본 키 고정 — 원본을 element 밖에 두는 종류)을 만드는 갈래를 더한다 | 갈래가 없으면 빌드되지 않는다 | 컴파일 | [editor Spec §38](/Specs/editor/docunote-editor-spec) · [ADR-0301](/Decisions/ADR-0301-element클립보드는앱안문서간이고시스템클립보드표지로최신클립을가른다) |
-| A23 | 묶음 이동 미리보기 본체 — `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/LassoSelectionLayer.kt:drawBundleBodies` | 이동 중 옮긴 사본을 그 종류의 sub-renderer 로 그리는 갈래를 더한다(A8 의 렌더러를 쓴다) | 갈래가 없으면 빌드되지 않는다 | 컴파일 | [editor Spec §38](/Specs/editor/docunote-editor-spec) · [ui-assembly Spec §14.2](/Specs/ui-assembly/docunote-ui-assembly-spec) |
+| A23 | 묶음 이동 미리보기 본체 — `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/LassoSelectionLayer.kt:drawBundleBodies` | 이동 중 잡은 element 본체를 그 종류의 sub-renderer 로 그리는 갈래를 더한다(A8 의 렌더러를 쓴다 — 변위는 층의 레이어 이동이 맡는다) | 갈래가 없으면 빌드되지 않는다 | 컴파일 | [editor Spec §38](/Specs/editor/docunote-editor-spec) · [ui-assembly Spec §14.2](/Specs/ui-assembly/docunote-ui-assembly-spec) |
 
 ### 4.1 wire 전방 호환 결정 [계약]
 

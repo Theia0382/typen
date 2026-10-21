@@ -571,7 +571,7 @@ StrokePoint 리스트를 Android Path로 변환합니다. 두 가지 Path 생성
 class StrokePathGenerator(private val dpi: Float)
 ```
 
-입력은 그릴 점 열(`StrokePointSource` — 원본 · LOD · 진행 중 획 어느 것이든 page-local 절대 EMU 를 낸다) + `penType` + `baseWidth` 다 — element 를 받지 않는다. 점 열의 절대 EMU 는 원점과 상대 좌표를 `Long` 으로 한 번 더한 값이고, 생성기는 그 값에 `emuToPixel` 을 한 번 부른다([Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §12.2 I-SP1).
+입력은 그릴 점 열(`StrokePointSource` — 원본 · LOD · 진행 중 획 어느 것이든 page-local 절대 EMU 를 낸다) + `penType` + `baseWidth` 다 — element 를 받지 않는다. 점 열의 절대 EMU 는 원점과 상대 좌표를 `Long` 으로 한 번 더한 값이고, 생성기는 그 값에 `emuToPixel` 을 한 번 부른다([Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §12.2 I-SP2 — 화면 강조 글로우만 원점 0 의 점 열을 받는다).
 
 #### 5.3.1 Center Path (`generateCenterPath`) [목표 설계]
 
@@ -648,7 +648,7 @@ cubicTo(CP1, CP2, to)
 
 **패키지**: `app/src/main/java/com/starpiece/docunote/presentation/handwriting/rendering/` — 영구 렌더러(`HandwritingRenderer`) 옆. 화면 레이어(InkPreviewLayer · 되돌림 강조)가 이 패키지를 import 하는 방향이며, 렌더 경로는 화면 레이어 패키지를 참조하지 않는다.
 
-실시간 preview (InkPreviewLayer)와 영구 stroke (HandwritingRenderer)의 Path/Paint 산출 **단일 SSoT**. 되돌림 강조의 획 글로우([Renderer Spec](/Specs/renderer/docunote-renderer-spec) §23.4)도 `buildPath` 의 Path 를 그대로 재사용하며, 그 Paint(글로우 폭·색·끝단)는 강조 Layer 가 따로 구성합니다.
+실시간 preview (InkPreviewLayer)와 영구 stroke (HandwritingRenderer)의 Path/Paint 산출 **단일 SSoT**. 되돌림 강조 · 올가미 묶음 선택 강조의 획 글로우([Renderer Spec](/Specs/renderer/docunote-renderer-spec) §23.4)도 `buildPath` 의 Path 를 그대로 재사용하며, 글로우 폭 · 끝단은 강조 쪽이 그 Path 를 기하 산출 때 면 경로로 펼치면서 정하고 색은 그릴 때 정합니다([ADR-0303](/Decisions/ADR-0303-획강조글로우는기하산출때최대화면배율정밀도의면경로로펼쳐두고그리기는채우기만한다)).
 
 ```kotlin
 internal object BrushPathBuilder
@@ -803,7 +803,7 @@ emu = CoordinateSystem.pixelToEMU(pixel: Float, dpi: Float)
 
 | 변환 path | 주체 | 비고 |
 |-----------|------|------|
-| 원본 · LOD 상대 EMU → page-local 절대 EMU | `StrokePoints`(점 열) | 원점 + 상대를 `Long` 한 번 더하기 (I-SP1) |
+| 원본 · LOD 상대 EMU → page-local 절대 EMU | `StrokePoints`(점 열) | 원점 + 상대를 `Long` 한 번 더하기 (I-SP2) |
 | 점 열 절대 EMU → Path pixel (PEN/HIGHLIGHTER/PRESSURE_PEN) | StrokePathGenerator | CoordinateSystem.emuToPixel SSoT 활용 |
 | 커서 중심 EMU → Content pixel (ERASER cursor) | 위치 합성 함수 `pageLocalToContentPx` (owner 페이지 원점 `pageOriginContentPx` · 레이어 `dpi`) | 내부적으로 CoordinateSystem.emuToPixel 호출 |
 | 커서 반경 EMU → pixel (ERASER cursor) | CoordinateSystem.emuToPixel with 레이어 `dpi` | 중심과 **같은 dpi** 를 소비해야 커서 원 = 실제 지워지는 범위가 성립 |
@@ -927,6 +927,8 @@ graph TD
 | [ADR-0272](/Decisions/ADR-0272-로그는로깅포트와Android구현객체하나로내고비디버그빌드는info이상을낸다) | 로그는 로깅 포트와 Android 구현 객체 하나로 내고 비디버그 빌드는 info 이상을 낸다 | 손글씨 ViewModel 이 로깅 포트를 생성자로 받는 근거(§2.9 · §7.1) |
 | [ADR-0299](/Decisions/ADR-0299-올가미는보이는잉크에일부라도걸친element를고르고종류필터는후보술어로만작동한다) | 올가미는 보이는 잉크에 일부라도 걸친 element 를 고르고 종류 필터는 후보 술어로만 작동한다 | 올가미의 획 판정이 지우개와 같은 잉크 반폭(`StrokeInkExtent`) · 판정 점(원본 상주면 원본, 아니면 LOD)을 쓰는 근거 |
 | [ADR-0300](/Decisions/ADR-0300-묶음선택은한페이지소유이며이동은비악화벽과포인터기준페이지전환을따르고변경은다건원자명령하나다) | 묶음 선택은 한 페이지 소유이며 이동은 비악화 벽과 포인터 기준 페이지 전환을 따르고 변경은 다건 원자 명령 하나다 | 획이 올가미로 선택 · 이동되고(원본 키 · LOD 그대로 옮긴다) 획 잉크 경계가 점 범위 + 잉크 반폭 상한이 되는 근거 |
+| [ADR-0303](/Decisions/ADR-0303-획강조글로우는기하산출때최대화면배율정밀도의면경로로펼쳐두고그리기는채우기만한다) | 획 강조 글로우는 기하 산출 때 최대 화면 배율 정밀도의 면 경로로 펼쳐 두고 그리기는 채우기만 한다 | §5.4 강조 글로우가 `buildPath` 경로를 면으로 펼쳐 쓰는 자리 |
+| [ADR-0304](/Decisions/ADR-0304-획강조글로우면경로는획원점기준좌표로펼쳐같은모양이면재사용하고위치는그릴때옮긴다) | 획 강조 글로우 면 경로는 획 원점 기준 좌표로 펼쳐 같은 모양이면 재사용하고 위치는 그릴 때 옮긴다 | §5.3 · §5.4 · §6.4 화면 강조 글로우만 원점 0 의 점 열을 받는 예외 |
 
 ---
 
