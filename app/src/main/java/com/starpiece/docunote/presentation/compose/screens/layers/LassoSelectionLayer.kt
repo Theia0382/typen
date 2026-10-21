@@ -46,6 +46,7 @@ import com.starpiece.docunote.presentation.rendering.PageViewport
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.ShapeRenderer
 import com.starpiece.docunote.presentation.rendering.StrokeRenderer
+import com.starpiece.docunote.presentation.rendering.util.ElementChromeColors
 
 /**
  * 올가미 선 · 묶음 경계 점선의 화면 dp 규격 — 화면 배율과 무관하게 같은 굵기 · 간격으로 보인다. 선 두께는 element 선택
@@ -59,8 +60,8 @@ internal object LassoChromeMetrics {
     const val GAP_DP: Float = 4f
 }
 
-/** 올가미 선 · 묶음 경계 점선의 색 — element 선택 테두리와 같은 파란색(`HandleRenderer` 의 테두리 색). */
-internal const val LASSO_CHROME_ARGB: Int = android.graphics.Color.BLUE
+/** 올가미 선 · 묶음 경계 점선의 색 — element 선택 chrome 색([ElementChromeColors.CHROME_ARGB])을 그대로 쓴다. */
+internal const val LASSO_CHROME_ARGB: Int = ElementChromeColors.CHROME_ARGB
 
 /**
  * 표시 시점 배율로 역보정한 점선 규격(content px).

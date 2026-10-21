@@ -172,6 +172,7 @@ class EditorCanvasImagePlacementWiringTest : BaseTest() {
             every { imageEphemeralOwnerPageId } returns MutableStateFlow<PageId?>(null)
             every { pendingPlacement } returns MutableStateFlow(pending)
             every { placementGhost } returns MutableStateFlow(ghost)
+            every { imageBoundaryBlock } returns MutableStateFlow(null)
         }
 
     private fun pendingImage() = PendingImagePlacement(

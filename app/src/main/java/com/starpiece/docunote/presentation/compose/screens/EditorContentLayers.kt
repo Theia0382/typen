@@ -71,6 +71,7 @@ import com.starpiece.docunote.presentation.rendering.ViewportCalculator
 import kotlin.math.roundToInt
 import com.starpiece.docunote.application.viewmodel.element.LassoSelectionController
 import com.starpiece.docunote.presentation.rendering.StrokeRenderer
+import com.starpiece.docunote.presentation.compose.screens.layers.BoundaryHighlightLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.LassoPreviewLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.LassoSelectionLayer
 
@@ -708,6 +709,37 @@ internal fun EditorContentLayers(
             modifier = Modifier
                 .fillMaxSize()
                 .zIndex(2.76f)
+        )
+
+        // ============================================================================
+        // [BoundaryHighlightLayer] (Z=2.74) always-on placement — sub-Box sibling.
+        //
+        // 책임: element 조작이 페이지 벽에 막힌 동안 막힌 변의 접촉 구간 주변을 네온으로 밝히고, 풀리면 짧게 페이드한다.
+        // 막힘 상태 출처는 넷이다 — 선택 도형 조작 · 도형 그리기 끝점 · 선택 이미지 조작 · 올가미 묶음 이동. 막힌 동안 접촉 경계가
+        // 프레임마다 바뀌므로 State 로 수집해 provider 로 넘기고, 이 본문은 그 값을 읽지 않는다(레이어 효과 · 그리기 단계만 읽는다).
+        //
+        // z 근거: element chrome(2.5 · 2.7)과 끄는 묶음 본체(2.73) 위 — 큰 축에서 element 가 덮은 변도 보인다. 되돌림
+        // 강조(2.75)와는 동시에 뜨지 않고, 올가미 경로(2.76) · 텍스트 조작 chrome(2.8~3)은 덮지 않는다.
+        // ============================================================================
+        val shapeBoundaryBlockState = shapeViewModel.shapeBoundaryBlock.collectAsState()
+        val drawingBoundaryBlockState = shapeViewModel.drawingBoundaryBlock.collectAsState()
+        val imageBoundaryBlockState = imageViewModel.imageBoundaryBlock.collectAsState()
+        val lassoBoundaryBlockState = lassoController.boundaryBlock.collectAsState()
+        BoundaryHighlightLayer(
+            blocks = {
+                listOfNotNull(
+                    shapeBoundaryBlockState.value,
+                    drawingBoundaryBlockState.value,
+                    imageBoundaryBlockState.value,
+                    lassoBoundaryBlockState.value
+                )
+            },
+            pageViewports = viewportPages,
+            dpi = dpi,
+            scaleProvider = { transformState().scale },
+            modifier = Modifier
+                .fillMaxSize()
+                .zIndex(2.74f)
         )
 
         // ============================================================================
