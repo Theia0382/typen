@@ -9,15 +9,15 @@ import com.starpiece.docunote.presentation.layout.screenLengthToContentPx
 import org.junit.Test
 
 /**
- * 경계 막힘 하이라이트의 기하 — 접촉 구간 [contactSpanEmu] 와 네온 사각형 [neonEdgeRects].
+ * 경계 막힘 하이라이트의 기하 — 접촉 구간 [contactSpanEmu] 와 빛 선분 [boundaryGlowSegment].
  *
  * 페이지 A4 세로 `(0, 0)-(7 560 000, 10 692 000)` EMU. dpi 72 에서 1 px = 12 700 EMU 이라 페이지는 595.2756 × 841.8898 px 다.
- * 화면 규격은 density 2 · 배율 0.5 에서 코어 3 dp → 12 px, 빛 16 dp → 64 px, 퍼짐 48 dp → 192 px. 기대값은 수기 리터럴이다.
+ * 빛 선분 leg 는 페이지 원점 (100, 50) 이라 페이지 사각형이 `(100, 50)-(695.2756, 891.8898)` content px 다. 화면 규격은 density 2 ·
+ * 배율 0.5 에서 빛 반지름 24 dp → 96 px. 기대값은 수기 리터럴이다.
  */
 class BoundaryHighlightGeometryTest {
 
     private val a4 = RectEMU(0L, 0L, 7_560_000L, 10_692_000L)
-    private val origin = PointPx(100f, 200f)
     private val tolerance = 0.001f
 
     // ==================== contactSpanEmu ====================
@@ -50,70 +50,44 @@ class BoundaryHighlightGeometryTest {
         assertThat(span).isEqualTo(1_000_000L..2_000_000L)
     }
 
-    // ==================== neonEdgeRects ====================
+    // ==================== boundaryGlowSegment ====================
+
+    private val glowOrigin = PointPx(100f, 50f)
 
     @Test
-    fun `화면 규격 환산 - density 2 배율 0점5 에서 3 16 48 dp 는 12 64 192 px`() {
-        assertThat(screenLengthToContentPx(BoundaryHighlightStyle.CORE_WIDTH_DP * 2f, 0.5f)).isEqualTo(12f)
-        assertThat(screenLengthToContentPx(BoundaryHighlightStyle.GLOW_WIDTH_DP * 2f, 0.5f)).isEqualTo(64f)
-        assertThat(screenLengthToContentPx(BoundaryHighlightStyle.SPREAD_DP * 2f, 0.5f)).isEqualTo(192f)
+    fun `화면 규격 환산 - density 2 배율 0점5 에서 빛 반지름 24 dp 는 96 px`() {
+        assertThat(screenLengthToContentPx(BoundaryHighlightStyle.GLOW_RADIUS_DP * 2f, 0.5f)).isEqualTo(96f)
     }
 
-    /**
-     * 오른쪽 변 — 변 x = 100 + 595.2756 = 695.2756. 코어 695.2756 ~ 707.2756, 빛 707.2756 ~ 771.2756. 구간 2 000 000 ~ 3 000 000
-     * EMU = 157.4803 ~ 236.2205 px → 357.4803 ~ 436.2205. 퍼짐 192 를 넓히면 165.4803 ~ 628.2205 이고, 페이지 위 변 200 에서
-     * 잘린다.
-     */
+    /** 오른쪽 변 — 구간 2 540 000 ~ 5 080 000 EMU = 200 ~ 400 px → 250 ~ 450. 배율은 그대로 싣는다. */
     @Test
-    fun `neonEdgeRects - 오른쪽 변은 용지 바깥 오른쪽으로 코어와 빛을 둔다`() {
-        val rects = neonEdgeRects(origin, a4, PageSide.RIGHT, 2_000_000L..3_000_000L, 72f, 12f, 64f, 192f)
+    fun `boundaryGlowSegment - 오른쪽 변은 페이지 사각형 위 접촉 구간의 세로 범위다`() {
+        val segment = boundaryGlowSegment(glowOrigin, a4, PageSide.RIGHT, 2_540_000L..5_080_000L, 72f, 0.6f)
 
-        assertRect(rects.core, RectPx(695.2756f, 200f, 707.2756f, 628.2205f))
-        assertRect(rects.glow, RectPx(707.2756f, 200f, 771.2756f, 628.2205f))
-        assertThat(rects.alongEdgeIsVertical).isTrue()
-        assertThat(rects.fadeInStart).isWithin(tolerance).of(165.4803f)
-        assertThat(rects.solidStart).isWithin(tolerance).of(357.4803f)
-        assertThat(rects.solidEnd).isWithin(tolerance).of(436.2205f)
-        assertThat(rects.fadeOutEnd).isWithin(tolerance).of(628.2205f)
-        assertThat(rects.glowFrom).isWithin(tolerance).of(707.2756f)
-        assertThat(rects.glowTo).isWithin(tolerance).of(771.2756f)
+        assertRect(segment.rect, RectPx(100f, 50f, 695.2756f, 891.8898f))
+        assertThat(segment.side).isEqualTo(PageSide.RIGHT)
+        assertThat(segment.from).isWithin(tolerance).of(250f)
+        assertThat(segment.to).isWithin(tolerance).of(450f)
+        assertThat(segment.alpha).isEqualTo(0.6f)
     }
 
-    /** 왼쪽 변 — 변 x = 100. 코어 88 ~ 100, 빛 24 ~ 88(바깥 = 왼쪽), 빛 그라데이션은 88 에서 24 로. */
+    /** 위 변 — 구간 1 270 000 ~ 3 810 000 EMU = 100 ~ 300 px → 200 ~ 400 (가로 범위). */
     @Test
-    fun `neonEdgeRects - 왼쪽 변은 용지 바깥 왼쪽으로 둔다`() {
-        val rects = neonEdgeRects(origin, a4, PageSide.LEFT, 2_000_000L..3_000_000L, 72f, 12f, 64f, 192f)
+    fun `boundaryGlowSegment - 위 변은 접촉 구간의 가로 범위다`() {
+        val segment = boundaryGlowSegment(glowOrigin, a4, PageSide.TOP, 1_270_000L..3_810_000L, 72f, 1f)
 
-        assertRect(rects.core, RectPx(88f, 200f, 100f, 628.2205f))
-        assertRect(rects.glow, RectPx(24f, 200f, 88f, 628.2205f))
-        assertThat(rects.glowFrom).isWithin(tolerance).of(88f)
-        assertThat(rects.glowTo).isWithin(tolerance).of(24f)
+        assertThat(segment.side).isEqualTo(PageSide.TOP)
+        assertThat(segment.from).isWithin(tolerance).of(200f)
+        assertThat(segment.to).isWithin(tolerance).of(400f)
     }
 
-    /**
-     * 위 변 — 변 y = 200. 코어 188 ~ 200, 빛 124 ~ 188. 구간 1 000 000 ~ 2 000 000 EMU = 78.7402 ~ 157.4803 px → 178.7402 ~
-     * 257.4803. 퍼짐을 넓힌 −13.2598 은 페이지 왼쪽 변 100 에서 잘리고 449.4803 은 그대로다.
-     */
+    /** 길이 0 구간(경계가 변 범위 밖 — contactSpan 의 가까운 끝) — 시작 · 끝이 같은 점이다(그리기에서 끝 원 하나). */
     @Test
-    fun `neonEdgeRects - 위 변은 용지 바깥 위로 두고 변 방향은 가로다`() {
-        val rects = neonEdgeRects(origin, a4, PageSide.TOP, 1_000_000L..2_000_000L, 72f, 12f, 64f, 192f)
+    fun `boundaryGlowSegment - 길이 0 구간은 시작과 끝이 같다`() {
+        val segment = boundaryGlowSegment(glowOrigin, a4, PageSide.LEFT, 0L..0L, 72f, 1f)
 
-        assertRect(rects.core, RectPx(100f, 188f, 449.4803f, 200f))
-        assertRect(rects.glow, RectPx(100f, 124f, 449.4803f, 188f))
-        assertThat(rects.alongEdgeIsVertical).isFalse()
-        assertThat(rects.fadeInStart).isWithin(tolerance).of(-13.2598f)
-        assertThat(rects.solidStart).isWithin(tolerance).of(178.7402f)
-    }
-
-    /** 아래 변 — 변 y = 200 + 841.8898 = 1 041.8898. 코어 1 041.8898 ~ 1 053.8898, 빛 1 053.8898 ~ 1 117.8898. */
-    @Test
-    fun `neonEdgeRects - 아래 변은 용지 바깥 아래로 둔다`() {
-        val rects = neonEdgeRects(origin, a4, PageSide.BOTTOM, 1_000_000L..2_000_000L, 72f, 12f, 64f, 192f)
-
-        assertThat(rects.core.top).isWithin(tolerance).of(1_041.8898f)
-        assertThat(rects.core.bottom).isWithin(tolerance).of(1_053.8898f)
-        assertThat(rects.glow.top).isWithin(tolerance).of(1_053.8898f)
-        assertThat(rects.glow.bottom).isWithin(tolerance).of(1_117.8898f)
+        assertThat(segment.from).isWithin(tolerance).of(50f)
+        assertThat(segment.to).isWithin(tolerance).of(50f)
     }
 
     private fun assertRect(actual: RectPx, expected: RectPx) {

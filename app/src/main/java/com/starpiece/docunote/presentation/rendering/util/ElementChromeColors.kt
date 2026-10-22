@@ -9,7 +9,7 @@ import android.graphics.Color
 object ElementChromeColors {
 
     /**
-     * 선택 테두리 · 핸들 테두리([HandleRenderer]) · 올가미 선과 묶음 경계 점선 · 경계 막힘 하이라이트가 함께 쓰는 파랑(#0000FF).
+     * 선택 테두리 · 핸들 테두리([HandleRenderer]) · 올가미 선과 묶음 경계 점선, 그리고 밝은 테마의 경계 막힘 하이라이트가 함께 쓰는 파랑(#0000FF).
      */
     const val CHROME_ARGB: Int = Color.BLUE
 }

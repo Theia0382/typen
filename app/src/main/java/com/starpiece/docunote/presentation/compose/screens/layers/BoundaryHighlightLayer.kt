@@ -1,12 +1,8 @@
 package com.starpiece.docunote.presentation.compose.screens.layers
 
-import android.graphics.ComposeShader
-import android.graphics.LinearGradient
-import android.graphics.Paint
-import android.graphics.PorterDuff
-import android.graphics.Shader
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -17,6 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.testTag
@@ -26,7 +23,6 @@ import com.starpiece.docunote.application.viewmodel.element.BoundaryBlock
 import com.starpiece.docunote.presentation.layout.screenLengthToContentPx
 import com.starpiece.docunote.presentation.logging.AndroidLogger
 import com.starpiece.docunote.presentation.rendering.PageViewport
-import com.starpiece.docunote.presentation.rendering.util.ElementChromeColors
 import kotlinx.coroutines.flow.collectLatest
 
 /**
@@ -47,10 +43,11 @@ private const val TAG = "BoundaryHighlight"
  *
  * # 표시
  *
- * 막힌 변마다 접촉 구간([contactSpanEmu] — 결과 잉크 경계를 그 변에 투영한 구간)을 양쪽으로 퍼짐 길이만큼 넓혀, 페이지 변에서
- * 용지 바깥쪽으로 불투명 코어 선과 그 바깥으로 옅어지는 빛 띠를 element 선택 chrome 색으로 그린다([drawNeonEdge]). 구간 밖
- * 퍼짐은 변을 따라 옅어진다. 이웃 페이지와 맞닿은 변도 빛은 바깥(이웃 페이지 쪽)으로 번진다. 굵기 · 길이는 화면 dp
- * ([BoundaryHighlightStyle])를 표시 시점 배율로 역보정한 content px 다.
+ * 막힌 변마다 접촉 구간([contactSpanEmu] — 결과 잉크 경계를 그 변에 투영한 구간)을 빛 선분으로 삼아([boundaryGlowSegment]),
+ * 용지 바깥에 선분까지의 거리로 ease-out 감쇠하는 빛을 그린다([EdgeGlowPainter]). 구간 양 끝에서는 빛 반지름의 원으로 둥글게
+ * 옅어지고, 두 변이 모서리에서 함께 막히면 빛이 모서리를 사분원으로 돌아 이어지며, 겹친 빛은 더하지 않고 밝은 쪽이 남는다.
+ * 이웃 페이지와 맞닿은 변도 빛은 바깥(이웃 페이지 쪽)으로 번진다. 반지름은 화면 dp([BoundaryHighlightStyle])를 표시 시점 배율로
+ * 역보정한 content px 다. 색은 테마 배경 휘도로 고른다([boundaryGlowArgb] — 테마가 바뀔 때만 다시 읽는다).
  *
  * # 시간
  *
@@ -60,8 +57,8 @@ private const val TAG = "BoundaryHighlight"
  *
  * # 읽는 단계
  *
- * [blocks] 는 효과 안 `snapshotFlow` 에서만, 그릴 변 목록 · 배율은 그리기 람다 안에서만 읽는다 — 막힌 동안 접촉
- * 경계가 프레임마다 바뀌어도 이 Composable 과 상위 본문은 다시 구성되지 않는다.
+ * [blocks] 는 효과 안 `snapshotFlow` 에서만, 그릴 변 목록 · 배율은 그리기 람다 안에서만 읽는다 — 막힌 동안 접촉 경계가
+ * 프레임마다 바뀌어도 이 Composable 과 상위 본문은 다시 구성되지 않는다. 테마 색은 composition 에서 읽지만 테마가 바뀔 때만 바뀐다.
  *
  * @param blocks 지금 막힘 상태 목록 provider — 효과 안에서만 읽는다.
  * @param pageViewports 가시 페이지 목록 — 보이지 않는 페이지의 변은 그리지 않는다.
@@ -102,8 +99,10 @@ internal fun BoundaryHighlightLayer(
         }
     }
 
-    // 재사용 Paint — 변마다 Shader 만 바꿔 끼운다.
-    val paint = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL } }
+    // 재사용 빛 그리기 · 선분 목록 — 그리기 단계마다 목록을 비우고 채운다.
+    val painter = remember { EdgeGlowPainter(BoundaryHighlightStyle.FALLOFF_EASING) }
+    val segments = remember { ArrayList<EdgeGlowSegment>() }
+    val glowArgb = boundaryGlowArgb(MaterialTheme.colorScheme.background.luminance())
 
     Canvas(
         modifier = modifier
@@ -112,71 +111,22 @@ internal fun BoundaryHighlightLayer(
     ) {
         val drawn = edges
         if (drawn.isEmpty()) return@Canvas
-        val scale = scaleProvider()
-        val corePx = screenLengthToContentPx(BoundaryHighlightStyle.CORE_WIDTH_DP.dp.toPx(), scale)
-        val glowPx = screenLengthToContentPx(BoundaryHighlightStyle.GLOW_WIDTH_DP.dp.toPx(), scale)
-        val spreadPx = screenLengthToContentPx(BoundaryHighlightStyle.SPREAD_DP.dp.toPx(), scale)
+        val radiusPx = screenLengthToContentPx(BoundaryHighlightStyle.GLOW_RADIUS_DP.dp.toPx(), scaleProvider())
+        segments.clear()
+        for (edge in drawn) {
+            val viewport = pageViewports.firstOrNull { it.page.id == edge.pageId } ?: continue
+            val page = viewport.page.pageSettings.pageSize.toRectEMU()
+            segments += boundaryGlowSegment(
+                pageOriginContentPx = viewport.pageOriginContentPx,
+                page = page,
+                side = edge.side,
+                span = contactSpanEmu(edge.contactBounds, page, edge.side),
+                dpi = dpi,
+                alpha = edge.alpha
+            )
+        }
         drawIntoCanvas { canvas ->
-            for (edge in drawn) {
-                val viewport = pageViewports.firstOrNull { it.page.id == edge.pageId } ?: continue
-                val page = viewport.page.pageSettings.pageSize.toRectEMU()
-                val rects = neonEdgeRects(
-                    pageOriginContentPx = viewport.pageOriginContentPx,
-                    page = page,
-                    side = edge.side,
-                    span = contactSpanEmu(edge.contactBounds, page, edge.side),
-                    dpi = dpi,
-                    coreWidthPx = corePx,
-                    glowWidthPx = glowPx,
-                    spreadPx = spreadPx
-                )
-                drawNeonEdge(canvas.nativeCanvas, rects, edge.alpha, paint)
-            }
+            painter.draw(canvas.nativeCanvas, segments, radiusPx, BoundaryHighlightStyle.PEAK_ALPHA, glowArgb)
         }
     }
 }
-
-/**
- * 한 변의 네온 — 코어 선(불투명 × [alpha])과 빛 띠(코어 쪽 [BoundaryHighlightStyle.GLOW_PEAK_ALPHA] × [alpha] 에서 바깥 0)를
- * element 선택 chrome 색으로 그린다. 둘 다 변 방향으로 접촉 구간 밖 퍼짐에서 0 으로 옅어진다 — 빛 띠는 수직 그라데이션에 변
- * 방향 그라데이션의 알파를 곱한다(`ComposeShader` DST_IN).
- */
-internal fun drawNeonEdge(canvas: android.graphics.Canvas, rects: NeonEdgeRects, alpha: Float, paint: Paint) {
-    if (rects.fadeOutEnd <= rects.fadeInStart) return
-    val color = ElementChromeColors.CHROME_ARGB
-    paint.shader = alongEdgeGradient(rects, withAlpha(color, BoundaryHighlightStyle.CORE_ALPHA * alpha))
-    canvas.drawRect(rects.core.left, rects.core.top, rects.core.right, rects.core.bottom, paint)
-
-    val across = if (rects.alongEdgeIsVertical) {
-        LinearGradient(
-            rects.glowFrom, 0f, rects.glowTo, 0f,
-            withAlpha(color, BoundaryHighlightStyle.GLOW_PEAK_ALPHA * alpha), withAlpha(color, 0f), Shader.TileMode.CLAMP
-        )
-    } else {
-        LinearGradient(
-            0f, rects.glowFrom, 0f, rects.glowTo,
-            withAlpha(color, BoundaryHighlightStyle.GLOW_PEAK_ALPHA * alpha), withAlpha(color, 0f), Shader.TileMode.CLAMP
-        )
-    }
-    paint.shader = ComposeShader(across, alongEdgeGradient(rects, color), PorterDuff.Mode.DST_IN)
-    canvas.drawRect(rects.glow.left, rects.glow.top, rects.glow.right, rects.glow.bottom, paint)
-    paint.shader = null
-}
-
-/** 변 방향 그라데이션 — 퍼짐 시작 0 → 접촉 구간 [color] → 퍼짐 끝 0. */
-private fun alongEdgeGradient(rects: NeonEdgeRects, color: Int): LinearGradient {
-    val length = rects.fadeOutEnd - rects.fadeInStart
-    val solidFrom = (rects.solidStart - rects.fadeInStart) / length
-    val solidTo = (rects.solidEnd - rects.fadeInStart) / length
-    val colors = intArrayOf(withAlpha(color, 0f), color, color, withAlpha(color, 0f))
-    val stops = floatArrayOf(0f, solidFrom, solidTo, 1f)
-    return if (rects.alongEdgeIsVertical) {
-        LinearGradient(0f, rects.fadeInStart, 0f, rects.fadeOutEnd, colors, stops, Shader.TileMode.CLAMP)
-    } else {
-        LinearGradient(rects.fadeInStart, 0f, rects.fadeOutEnd, 0f, colors, stops, Shader.TileMode.CLAMP)
-    }
-}
-
-/** [color] 의 RGB 에 알파 [alpha](0..1)를 입힌 ARGB. */
-private fun withAlpha(color: Int, alpha: Float): Int =
-    ((alpha.coerceIn(0f, 1f) * 255f + 0.5f).toInt() shl 24) or (color and 0x00FFFFFF)
