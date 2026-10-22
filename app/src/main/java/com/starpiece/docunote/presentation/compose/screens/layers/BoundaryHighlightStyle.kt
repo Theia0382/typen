@@ -37,7 +37,8 @@ internal object BoundaryHighlightStyle {
 
 /**
  * 빛 색 — 편집 화면 배경의 상대 휘도가 0.5 미만(어두운 테마)이면 [BoundaryHighlightStyle.DARK_THEME_ARGB], 아니면 element 선택
- * chrome 색이다. 테마 배경을 보는 까닭: 앱이 테마를 강제하는 경로와도 어긋나지 않는다.
+ * chrome 색이다. 시스템 다크 모드 설정이 아니라 적용된 테마의 배경을 보므로, 테마를 지정해 감싼 화면에서도 빛 색이 그 화면 배경과
+ * 어긋나지 않는다.
  *
  * @param backgroundLuminance 편집 화면 배경의 상대 휘도 (0..1).
  * @return 빛 색 (ARGB).

@@ -166,10 +166,35 @@ class EdgeGlowPainterTest : BaseTest() {
         }
     }
 
-    private fun draw(segments: List<EdgeGlowSegment>): Bitmap {
+    // ── 색 · 정점 알파 ──
+
+    /**
+     * 한 인스턴스로 색 · 정점 알파를 바꿔 다시 그리면 두 번째 그림은 새 값이다 — 칠할 색과 정점 알파가 고정값이 아니고, 합성
+     * 필터 캐시가 바뀐 값을 놓치지 않는다. (120, 80) 은 변 바로 바깥 d = 0.5 라 정점 1 에서 알파 250 이다(정점 0.8 이면 200).
+     */
+    @Test
+    fun `같은 인스턴스로 색과 정점 알파를 바꿔 그리면 바뀐 값으로 칠한다`() {
+        val painter = EdgeGlowPainter(EASE_OUT)
+        val first = draw(listOf(right(60f, 100f)), painter, Color.BLUE, PEAK)
+        assertAlpha(first, 120, 80, 200, "첫 그림 — 파랑 · 정점 0.8")
+
+        val second = draw(listOf(right(60f, 100f)), painter, 0xFFA8C7FA.toInt(), 1f)
+        assertAlpha(second, 120, 80, 250, "둘째 그림 — 정점 1")
+        val pixel = second.getPixel(120, 80)
+        assertWithMessage("둘째 그림 빨강").that(Color.red(pixel)).isIn(0xA8 - 2..0xA8 + 2)
+        assertWithMessage("둘째 그림 초록").that(Color.green(pixel)).isIn(0xC7 - 2..0xC7 + 2)
+        assertWithMessage("둘째 그림 파랑").that(Color.blue(pixel)).isIn(0xFA - 2..0xFA + 2)
+    }
+
+    private fun draw(
+        segments: List<EdgeGlowSegment>,
+        painter: EdgeGlowPainter = EdgeGlowPainter(EASE_OUT),
+        color: Int = Color.BLUE,
+        peak: Float = PEAK
+    ): Bitmap {
         val bitmap = Bitmap.createBitmap(200, 220, Bitmap.Config.ARGB_8888)
         bitmaps += bitmap
-        EdgeGlowPainter(EASE_OUT).draw(Canvas(bitmap), segments, RADIUS, PEAK, Color.BLUE)
+        painter.draw(Canvas(bitmap), segments, RADIUS, peak, color)
         return bitmap
     }
 
