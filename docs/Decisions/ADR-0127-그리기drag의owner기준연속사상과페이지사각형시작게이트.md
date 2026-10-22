@@ -2,7 +2,7 @@
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | Accepted (Decision Outcome 3항의 끝점 clamp 사각형 — [ADR-0168](/Decisions/ADR-0168-배치판정입력의잉크경계와선폭반영) 로 부분 대체(owner page 사각형 안쪽 잉크 돌출량만큼) · 1항의 "문서 세로 extent 밖 프레임만 건너뛴다" 와 Consequences "(=)" 행의 "문서 세로 extent 밖 처분" — [ADR-0172](/Decisions/ADR-0172-문서위아래밖포인터의연속좌표와선택핸들도달성) 로 부분 대체(문서 밖 프레임도 owner 기준 연속 사상 — 건너뛰는 프레임은 owner 미발견뿐) · 3항의 어댑터 page 사각형 clamp 와 나머지 항은 유효) |
+| 상태 | Accepted (Decision Outcome 3항의 끝점 clamp 사각형 — [ADR-0168](/Decisions/ADR-0168-배치판정입력의잉크경계와선폭반영) 로 부분 대체(owner page 사각형 안쪽 잉크 돌출량만큼) · 1항의 "문서 세로 extent 밖 프레임만 건너뛴다" 와 Consequences "(=)" 행의 "문서 세로 extent 밖 처분" — [ADR-0172](/Decisions/ADR-0172-문서위아래밖포인터의연속좌표와선택핸들도달성) 로 부분 대체(문서 밖 프레임도 owner 기준 연속 사상 — 건너뛰는 프레임은 owner 미발견뿐) · 3항의 "어댑터 page 사각형 clamp" 와 6항의 "owner 사각형 clamp 는 호출자가 보장" — [ADR-0309](/Decisions/ADR-0309-도형그리기끝점clamp는배치산식한함수가하고사각형clamphelper는domain에둔다) 로 부분 대체(어댑터는 무clamp 점을 넘기고 owner 사각형 clamp 는 배치 산식 함수가 한다 — clamp helper 는 domain 으로 옮겨 page-local 사상과 계속 공유) · 3항의 축별 clamp 결과 · helper 공유와 나머지 항은 유효) |
 | 결정일 | 2026-09-21 |
 | 이슈 | DOCUNOTE-258 |
 | 관련 모듈 | Gesture (입력 어댑터), Handwriting, Shape, Rendering (프리뷰 clip) |

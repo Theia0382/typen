@@ -1,6 +1,7 @@
 package com.starpiece.docunote.application.viewmodel
 
 import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.application.viewmodel.element.BoundaryBlock
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.Page
 import com.starpiece.docunote.domain.document.model.PageId
@@ -8,6 +9,8 @@ import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.displayBoundsEmu
 import com.starpiece.docunote.domain.editor.EditorCommand
+import com.starpiece.docunote.domain.layout.PageSides
+import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.shape.ShapeEngineImpl
 import com.starpiece.docunote.domain.shape.model.LineStyle
@@ -26,6 +29,8 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 
@@ -134,6 +139,60 @@ class ShapeDrawingInkGuardTest : BaseTest() {
         shapeViewModel.commitShape()
 
         assertEquals(1_000_000L, captured.captured.element.displayBoundsEmu().left)
+    }
+
+    // ========================================
+    // 끝점이 벽에 막힌 상태 — 경계 막힘 하이라이트의 입력
+    // ========================================
+
+    private val right = PageSides(left = false, top = false, right = true, bottom = false)
+
+    /**
+     * 페이지 밖 포인터 (8,000,000, 2,000,000) — 입력 어댑터는 자르지 않고 넘기고, 끝점은 owner 페이지로 자른 (7,560,000,
+     * 2,000,000) 을 돌출 안쪽으로 한 번 더 자른 (7,509,200, 2,000,000) 이다(변 위 점을 넣은 G12-1 과 같은 끝점). 오른쪽 변이
+     * 막힌다. 접촉 경계는 확정과 같은 사각형의 잉크 경계 — 표시 (1,000,000, 1,000,000)-(7,509,200, 2,000,000) 을 돌출
+     * 50,800 만큼 넓힌 (949,200, 949,200)-(7,560,000, 2,050,800).
+     */
+    @Test
+    fun `drawing end point past the page is blocked on the right with the drawn ink bounds`() = runTest {
+        shapeViewModel.setStyle(ShapeStyle.DEFAULT.copy(lineStyle = LineStyle(width = 8f)))
+        shapeViewModel.startDrawing(pageId, PointEMU(1_000_000L, 1_000_000L))
+
+        shapeViewModel.updateDrawing(PointEMU(8_000_000L, 2_000_000L))
+
+        assertEquals(PointEMU(7_509_200L, 2_000_000L), shapeViewModel.liveShapeState.value!!.end)
+        assertEquals(
+            BoundaryBlock(pageId, right, RectEMU(949_200L, 949_200L, 7_560_000L, 2_050_800L)),
+            shapeViewModel.drawingBoundaryBlock.value
+        )
+    }
+
+    @Test
+    fun `drawing end point back inside clears the block`() = runTest {
+        shapeViewModel.setStyle(ShapeStyle.DEFAULT.copy(lineStyle = LineStyle(width = 8f)))
+        shapeViewModel.startDrawing(pageId, PointEMU(1_000_000L, 1_000_000L))
+        shapeViewModel.updateDrawing(PointEMU(8_000_000L, 2_000_000L))
+        assertNotNull(shapeViewModel.drawingBoundaryBlock.value)
+
+        shapeViewModel.updateDrawing(PointEMU(2_000_000L, 2_000_000L))
+
+        assertNull(shapeViewModel.drawingBoundaryBlock.value)
+    }
+
+    @Test
+    fun `committing or cancelling the drawing clears the block`() = runTest {
+        shapeViewModel.setStyle(ShapeStyle.DEFAULT.copy(lineStyle = LineStyle(width = 8f)))
+        shapeViewModel.startDrawing(pageId, PointEMU(1_000_000L, 1_000_000L))
+        shapeViewModel.updateDrawing(PointEMU(8_000_000L, 2_000_000L))
+        assertNotNull(shapeViewModel.drawingBoundaryBlock.value)
+        shapeViewModel.commitShape()
+        assertNull(shapeViewModel.drawingBoundaryBlock.value)
+
+        shapeViewModel.startDrawing(pageId, PointEMU(1_000_000L, 1_000_000L))
+        shapeViewModel.updateDrawing(PointEMU(8_000_000L, 2_000_000L))
+        assertNotNull(shapeViewModel.drawingBoundaryBlock.value)
+        shapeViewModel.cancelDrawing()
+        assertNull(shapeViewModel.drawingBoundaryBlock.value)
     }
 
     private fun a4Document(): Document {

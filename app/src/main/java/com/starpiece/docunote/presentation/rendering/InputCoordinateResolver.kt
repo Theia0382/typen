@@ -11,7 +11,6 @@ import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.ViewportAnchor
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.PointPx
-import com.starpiece.docunote.domain.layout.model.RectEMU
 
 /**
  * Screen-pixel -> page-local / content-global EMU 변환 interface.
@@ -475,13 +474,3 @@ data class PageLocalHit(
     val pageId: PageId,
     val point: PointEMU
 )
-
-/**
- * 닫힌 사각형 `[left,right]×[top,bottom]` 로의 축별 clamp — page-local 사상 5단계와 그리기
- * 어댑터의 owner 사각형 clamp 가 공유하는 단일 산출점. 경계값은 안이다.
- *
- * @param rect clamp 대상 사각형 (page-local EMU).
- * @return 각 축을 [rect] 경계 안으로 자른 [PointEMU]. in-bound 입력은 항등.
- */
-internal fun PointEMU.clampTo(rect: RectEMU): PointEMU =
-    PointEMU(x.coerceIn(rect.left, rect.right), y.coerceIn(rect.top, rect.bottom))

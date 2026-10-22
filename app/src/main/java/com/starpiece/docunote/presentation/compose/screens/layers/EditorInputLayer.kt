@@ -54,7 +54,6 @@ import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.HandlePosition
 import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.domain.layout.model.PointEMU
-import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.presentation.compose.screens.model.ElementHandleMetrics
 import com.starpiece.docunote.presentation.compose.screens.model.SelectionHandleAnchors
 import com.starpiece.docunote.presentation.compose.screens.model.SelectionHandleMetrics
@@ -80,7 +79,6 @@ import com.starpiece.docunote.presentation.logging.AndroidLogger
 import com.starpiece.docunote.presentation.rendering.InputCoordinateResolver
 import com.starpiece.docunote.presentation.rendering.PageLocalHit
 import com.starpiece.docunote.presentation.rendering.ViewportCalculator
-import com.starpiece.docunote.presentation.rendering.clampTo
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.atan2
 import com.starpiece.docunote.application.viewmodel.element.LassoSelectionController
@@ -3390,10 +3388,10 @@ internal fun isPageLocalOutsideSpan(localEmu: Long, spanEmu: Long): Boolean =
  *    - **입력 코루틴 취소**(pointerInput key 변경 · composition 이탈 — 위 어느 종료에도 닿지 않고 루프를 벗어남) →
  *      `finally` 의 [ShapeViewModel.cancelDrawing] 으로 그리던 도형을 거둔다(취소 — 도형 도구 무장 유지).
  *    - **drag** → [InputCoordinateResolver.screenPixelToOwnerPageLocalEMU](owner=firstHit.pageId)
- *      로 owner-local 무clamp 사상 뒤 owner page 사각형(`ownerPageRectEmu`)으로 축별
- *      `clampTo` — 이탈한 축만 경계에 고정되고 다른 축은 포인터를 그대로 따른다(in-band 는
- *      항등). [ShapeViewModel.updateDrawing] dispatch. 문서 주축 범위 밖 프레임도 같은 축별 clamp —
- *      벗어난 축만 경계에 고정되고 다른 축은 따른다. null(owner page 미발견)인 프레임만 frame skip.
+ *      로 owner-local 무clamp 사상한 점을 그대로 [ShapeViewModel.updateDrawing] 에 dispatch 한다 — 끝점의
+ *      owner page 사각형 축별 clamp 와 선 잉크 돌출량 안쪽 clamp 는 `updateDrawing`
+ *      (→ `ElementPagePlacement.drawingEndpoint`)이 한다(clamp 전 포인터로 막힌 변을 재야 하므로 여기서 자르지
+ *      않는다). 문서 주축 범위 밖 프레임도 같은 무clamp 사상을 넘긴다. null(owner page 미발견)인 프레임만 frame skip.
  *    - **up** → [ShapeViewModel.commitShape] dispatch (인자 없음 — target 은 각인된
  *      ownerPageId 만을 소비) + change.consume() + return. ShapeViewModel 본문이 최소 도형 크기
  *      검증 + AddOverlay dispatch 자체 수행.
@@ -3567,10 +3565,9 @@ private suspend fun AwaitPointerEventScope.runShapePath(
                 settled = true
                 return DrawPathEnd.Finished
             } else {
-                // drag — owner(firstHit.pageId) 기준 page-local EMU 로 무clamp 사상한 뒤 owner page
-                //   사각형으로 축별 clampTo — 이탈한 축만 경계에 고정되고 다른 축은 포인터를
-                //   그대로 따른다(in-band 는 항등). ShapeViewModel.liveShapeState 갱신 → ShapeLayer 의
-                //   collectAsState 자연 시각화(SSoT 정합).
+                // drag — owner(firstHit.pageId) 기준 page-local EMU 로 무clamp 사상한 점을 그대로 넘긴다 — 끝점
+                //   clamp(owner page 사각형 → 돌출량 안쪽)는 ShapeViewModel.updateDrawing 이 한다.
+                //   ShapeViewModel.liveShapeState 갱신 → ShapeLayer 의 collectAsState 자연 시각화(SSoT 정합).
                 //   drag move 좌표 = screen space (zoomed) → 본문 첫 줄 `transformStateProvider()` /
                 //   `transformOriginScreenXProvider()` / `transformOriginScreenYProvider()` invoke fresh
                 //   read → screen-px pivot (Px/Py) 로 inverse transform 정확 적용 (gesture 진행 중 zoom
@@ -3585,12 +3582,10 @@ private suspend fun AwaitPointerEventScope.runShapePath(
                     transformOriginScreenXProvider = transformOriginScreenXProvider,
                     transformOriginScreenYProvider = transformOriginScreenYProvider
                 )
-                val ownerRect = ownerPageRectEmu(documentProvider, firstHit.pageId)
-                if (ownerLocal != null && ownerRect != null) {
-                    shapeViewModel.updateDrawing(ownerLocal.clampTo(ownerRect))
+                if (ownerLocal != null) {
+                    shapeViewModel.updateDrawing(ownerLocal)
                 }
-                // null (owner page 미발견) 인 프레임만 frame skip. 문서 주축 범위 밖 프레임도 위 축별 clamp 를
-                //   거친다 — 벗어난 축만 경계에 머물고 다른 축은 포인터를 따른다.
+                // null (owner page 미발견) 인 프레임만 frame skip. 문서 주축 범위 밖 프레임도 무clamp 사상을 넘긴다.
                 change.consume()
             }
         }
@@ -3600,17 +3595,6 @@ private suspend fun AwaitPointerEventScope.runShapePath(
         }
     }
 }
-
-/**
- * owner page 사각형(page-local EMU `[0,W]×[0,H]`) — [documentProvider] 를 leaf 인자 위치에서
- * 역참조한다. 어댑터가 `documentProvider()` 의 파생·체이닝 결과를 지역 변수에 고정하면 stale
- * 문서가 되살아나므로(`ProviderFreshnessUnitGuardTest` leg B 의 구조 정규식이 그 형태를 검출한다)
- * 호출부는 `ownerPageRectEmu(documentProvider, …)` 로 받는다 — [isTapOutsidePageRect] 의 명명 인자
- * 역참조와 같은 합법형이다. [pageId] 가 [Document.pages] 에 없으면 null(production 도달 불가 —
- * [pageId] 는 같은 문서에서 나온 [PageLocalHit] 의 소속 page 다).
- */
-private fun ownerPageRectEmu(documentProvider: () -> Document, pageId: PageId): RectEMU? =
-    documentProvider().findPage(pageId)?.pageSettings?.pageSize?.toRectEMU()
 
 /**
  * 엔진이 산출한 [GestureAction] 리스트를 실행처로 라우팅하고 consume 을 적용한다.

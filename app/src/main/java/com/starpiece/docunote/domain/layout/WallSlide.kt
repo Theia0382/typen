@@ -14,13 +14,17 @@ import com.starpiece.docunote.domain.layout.model.PointEMU
  * @property primary 주 제약 — 벽에 처음 닿은 프레임에 고른 페이지 변 번호(0 왼쪽 · 1 위 · 2 오른쪽 · 3 아래). [axis] 와
  *   같은 조건에서만 값이 있다.
  * @property pointer 이 프레임의 포인터 변위 (EMU) — 다음 프레임의 이동 한도가 "포인터 이동" 을 재는 기준.
+ * @property blocked 막힌 변 — 이 프레임의 포인터 변위로 만든 후보(벽 적용 전)가 넘는 벽(각 페이지 변과 grab 시점 잉크 경계
+ *   중 바깥)의 변. [WallSlideMode.FREE] 면 [PageSides.NONE]. [primary] 와 달리 접촉 이력을 이어받지 않고 프레임마다 다시 잰
+ *   값이라 모서리에서는 두 변이 함께 들고, 이동 한도로 [delta] 가 뒤처진 프레임에도 규칙 결과의 값 그대로다.
  */
 data class WallSlide(
     val delta: PointEMU,
     val mode: WallSlideMode,
     val axis: WallSlideAxis?,
     val primary: Int?,
-    val pointer: PointEMU
+    val pointer: PointEMU,
+    val blocked: PageSides
 )
 
 /** [WallSlide] 의 변위를 정한 경로. */

@@ -447,8 +447,9 @@ class ContentCanvasNodeExtentResidueGateTest {
          */
         private val NON_DRAWING_LAYER_FILE_NAMES = setOf("EditorInputLayer.kt")
 
-        /** F4 자식 시각 Layer 실측 목록(2026-10 — 13종, 올가미 경로 · 묶음 선택 층 포함). 발견 집합과 정확히 같아야 한다. */
+        /** F4 자식 시각 Layer 실측 목록(2026-10 — 14종, 올가미 경로 · 묶음 선택 층 · 경계 막힘 하이라이트 포함). 발견 집합과 정확히 같아야 한다. */
         private val EXPECTED_F4_LAYER_FILE_NAMES = listOf(
+            "BoundaryHighlightLayer.kt",
             "ComposingUnderlineLayer.kt", "CursorLayer.kt", "ImageLayer.kt", "ImagePlacementDimLayer.kt",
             "ImagePlacementGhostLayer.kt", "InkPreviewLayer.kt", "LassoPreviewLayer.kt", "LassoSelectionLayer.kt",
             "PageChromeLayer.kt", "RevealHighlightLayer.kt", "SelectionHandleLayer.kt", "SelectionLayer.kt", "ShapeLayer.kt"

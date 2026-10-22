@@ -158,6 +158,8 @@ class EditorCanvasOwnerPageTopWiringTest : BaseTest() {
             every { selectedShapeElement } returns MutableStateFlow(shape)
             every { shapeEphemeralOwnerPageId } returns MutableStateFlow<PageId?>(null)
             every { liveShapeState } returns MutableStateFlow(null)
+            every { shapeBoundaryBlock } returns MutableStateFlow(null)
+            every { drawingBoundaryBlock } returns MutableStateFlow(null)
         }
 
         hostShapeLayer(document, recording, shapeViewModel)
@@ -179,6 +181,7 @@ class EditorCanvasOwnerPageTopWiringTest : BaseTest() {
             // 배치 모드 아님 — relaxed mock 은 StateFlow 값의 타입을 만들지 못하므로 명시한다.
             every { pendingPlacement } returns MutableStateFlow(null)
             every { placementGhost } returns MutableStateFlow(null)
+            every { imageBoundaryBlock } returns MutableStateFlow(null)
         }
 
         hostImageLayer(document, recording, imageViewModel)
@@ -203,6 +206,8 @@ class EditorCanvasOwnerPageTopWiringTest : BaseTest() {
             every { selectedShapeElement } returns MutableStateFlow(shape)
             every { shapeEphemeralOwnerPageId } returns MutableStateFlow<PageId?>(ephemeralOwner)
             every { liveShapeState } returns MutableStateFlow(null)
+            every { shapeBoundaryBlock } returns MutableStateFlow(null)
+            every { drawingBoundaryBlock } returns MutableStateFlow(null)
         }
 
         hostShapeLayer(document, recording, shapeViewModel)
@@ -230,6 +235,7 @@ class EditorCanvasOwnerPageTopWiringTest : BaseTest() {
             // 배치 모드 아님 — relaxed mock 은 StateFlow 값의 타입을 만들지 못하므로 명시한다.
             every { pendingPlacement } returns MutableStateFlow(null)
             every { placementGhost } returns MutableStateFlow(null)
+            every { imageBoundaryBlock } returns MutableStateFlow(null)
         }
 
         hostImageLayer(document, recording, imageViewModel)
@@ -269,6 +275,8 @@ class EditorCanvasOwnerPageTopWiringTest : BaseTest() {
             every { selectedShapeElement } returns MutableStateFlow(null)
             every { shapeEphemeralOwnerPageId } returns MutableStateFlow<PageId?>(null)
             every { liveShapeState } returns MutableStateFlow(liveState)
+            every { shapeBoundaryBlock } returns MutableStateFlow(null)
+            every { drawingBoundaryBlock } returns MutableStateFlow(null)
         }
 
         hostShapeLayer(document, recording, shapeViewModel)
@@ -300,6 +308,8 @@ class EditorCanvasOwnerPageTopWiringTest : BaseTest() {
             every { selectedShapeElement } returns MutableStateFlow(null)
             every { shapeEphemeralOwnerPageId } returns MutableStateFlow<PageId?>(null)
             every { liveShapeState } returns MutableStateFlow(liveState)
+            every { shapeBoundaryBlock } returns MutableStateFlow(null)
+            every { drawingBoundaryBlock } returns MutableStateFlow(null)
         }
 
         hostShapeLayer(document, recording, shapeViewModel)

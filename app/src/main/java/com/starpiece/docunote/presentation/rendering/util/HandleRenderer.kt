@@ -64,7 +64,7 @@ class HandleRenderer {
      */
     private val handlePaint = Paint().apply {
         isAntiAlias = true
-        color = Color.BLUE
+        color = ElementChromeColors.CHROME_ARGB
         style = Paint.Style.STROKE
     }
 
@@ -87,7 +87,7 @@ class HandleRenderer {
      */
     private val boundsBorderPaint = Paint().apply {
         isAntiAlias = true
-        color = Color.BLUE
+        color = ElementChromeColors.CHROME_ARGB
         style = Paint.Style.STROKE
     }
 

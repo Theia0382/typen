@@ -26,13 +26,13 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * [PointEMU.clampTo] 산출점 자체를 대상으로 하는 refactor 동치 하네스(P10) — A5 사각형
- * `[0, 5,328,000] × [0, 7,560,000]` 위 4 leg(우측·하단·좌상단·경계 항등) + `ViewportManagerImpl`
- * 결합 leg 1건(X 하한, 기존 [ViewportManagerPageExtentTest] ⓒ leg 가 X 상한을 봉인하므로
- * 여기서는 기존 가드가 관측하지 않던 축만 추가한다).
+ * [PointEMU.clampTo] 산출점(domain `PointEMU` 멤버 — 화면 역변환의 page-local 사상 5단계와 도형 그리기 끝점이
+ * 공유한다) 자체를 대상으로 하는 동치 하네스 — A5 사각형 `[0, 5,328,000] × [0, 7,560,000]` 위 4 leg(우측·하단·
+ * 좌상단·경계 항등) + `ViewportManagerImpl` 결합 leg 1건(X 하한, 기존 [ViewportManagerPageExtentTest] ⓒ leg 가
+ * X 상한을 봉인하므로 여기서는 기존 가드가 관측하지 않던 축만 추가한다).
  *
- * RED 가 없는 것이 정직하다 — `:543-544` 의 `coerceIn` 산식을 값 동치로 이전한 것뿐이며,
- * 완료 조건은 구조 확인(`coerceIn(0L, page` 0건)이 helper 경유를 봉인한다.
+ * RED 가 없는 것이 정직하다 — 화면 역변환 안의 `coerceIn` 산식을 값 동치로 helper 에 모은 것뿐이며, 화면 역변환에
+ * `coerceIn(0L, page` 형태가 0건인 구조 확인이 helper 경유를 봉인한다.
  */
 @RunWith(RobolectricTestRunner::class)
 class PageRectClampTest : BaseTest() {

@@ -16,6 +16,7 @@ import com.starpiece.docunote.domain.document.model.unionInkBoundsEmu
 import com.starpiece.docunote.domain.document.model.translatedBy
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.layout.ElementPagePlacement
+import com.starpiece.docunote.domain.layout.PageSides
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import kotlinx.coroutines.CoroutineScope
@@ -132,6 +133,14 @@ class LassoSelectionController(
     /** 묶음 메뉴 표시 신호. */
     val menuRequest: StateFlow<Boolean> = _menuRequest.asStateFlow()
 
+    private val _boundaryBlock = MutableStateFlow<BoundaryBlock?>(null)
+    /**
+     * 묶음 이동이 소유 페이지 벽에 막힌 동안의 막힘 상태(없으면 null) — 편집 화면 경계 막힘 레이어가 그리기 단계에서 읽는다.
+     * 막힌 변은 손가락 누적 변위가 이 프레임의 비악화 벽을 넘은 변이고([ElementPagePlacement.BundleMove.blocked]), 접촉 경계는
+     * 미리보기 위치의 합집합 잉크 경계([boundsEmu] 와 같은 값)다. 놓기 · 취소 · 선택 해제에서 null 로 돌아간다.
+     */
+    val boundaryBlock: StateFlow<BoundaryBlock?> = _boundaryBlock.asStateFlow()
+
     private val _lassoPath = MutableStateFlow<LassoPathState?>(null)
     /** 진행 중 올가미 경로 (그리는 중이 아니면 null). */
     val lassoPath: StateFlow<LassoPathState?> = _lassoPath.asStateFlow()
@@ -196,6 +205,7 @@ class LassoSelectionController(
         _selection.value = null
         _boundsEmu.value = null
         _movePreview.value = null
+        _boundaryBlock.value = null
         _menuRequest.value = false
     }
 
@@ -257,6 +267,7 @@ class LassoSelectionController(
         val totalY = session.rebaseY + session.deltaY
         val moved = session.elements.map { it.translatedBy(totalX, totalY) }
         _movePreview.value = null
+        _boundaryBlock.value = null
         if (session.ownerPageId == session.sourcePageId) {
             if (totalX != 0L || totalY != 0L) {
                 editorViewModel.dispatch(EditorCommand.ReplaceOverlays(session.sourcePageId, moved))
@@ -277,6 +288,7 @@ class LassoSelectionController(
         if (moveSession == null) return
         moveSession = null
         _movePreview.value = null
+        _boundaryBlock.value = null
         refreshBounds(editorViewModel.document.value)
     }
 
@@ -325,6 +337,7 @@ class LassoSelectionController(
         val session = moveSession ?: return
         val grabVisible = session.grabVisible.offset(session.rebaseX, session.rebaseY)
         val page = pageRect(session.ownerPageId)
+        var blocked = PageSides.NONE
         if (page == null) {
             session.deltaX = session.intentX
             session.deltaY = session.intentY
@@ -338,11 +351,14 @@ class LassoSelectionController(
             session.deltaX = move.delta.x
             session.deltaY = move.delta.y
             session.allowance = move.allowance
+            blocked = move.blocked
         }
         val totalX = session.rebaseX + session.deltaX
         val totalY = session.rebaseY + session.deltaY
+        val shownBounds = session.grabVisible.offset(totalX, totalY)
         _movePreview.value = BundleMovePreview(session.sourcePageId, session.ownerPageId, session.elements, PointEMU(totalX, totalY))
-        _boundsEmu.value = session.grabVisible.offset(totalX, totalY)
+        _boundsEmu.value = shownBounds
+        _boundaryBlock.value = if (blocked.isEmpty) null else BoundaryBlock(session.ownerPageId, blocked, shownBounds)
     }
 
     private fun refreshBounds(document: Document) {
