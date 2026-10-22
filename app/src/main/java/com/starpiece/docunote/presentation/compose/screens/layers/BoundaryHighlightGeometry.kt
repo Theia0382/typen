@@ -44,7 +44,7 @@ internal fun boundaryGlowSegment(
     alpha: Float
 ): EdgeGlowSegment {
     val pagePx = pageLocalRectToContentPx(page, pageOriginContentPx, dpi)
-    val vertical = side == PageSide.LEFT || side == PageSide.RIGHT
+    val vertical = side.isVerticalEdge()
     val spanPx = pageLocalRectToContentPx(
         if (vertical) RectEMU(page.left, span.first, page.left, span.last) else RectEMU(span.first, page.top, span.last, page.top),
         pageOriginContentPx,

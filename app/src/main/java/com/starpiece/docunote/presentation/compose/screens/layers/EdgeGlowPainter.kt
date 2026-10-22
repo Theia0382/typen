@@ -34,6 +34,12 @@ internal data class EdgeGlowSegment(
     val alpha: Float
 )
 
+/**
+ * 세로 변(왼쪽 · 오른쪽)인가 — [EdgeGlowSegment] 의 구간 좌표가 y 인 변이다(가로 변은 x). 선분을 만드는 쪽과 그리는 쪽이 같은
+ * 판정을 쓴다.
+ */
+internal fun PageSide.isVerticalEdge(): Boolean = this == PageSide.LEFT || this == PageSide.RIGHT
+
 /** 감쇠 셰이더 정지점 수 — 정지점 사이 선형 보간 오차가 8비트 알파(정점 0.8) 0.5 단계 미만이 되는 수(16 개면 0.385 단계). */
 internal const val EDGE_GLOW_STOP_COUNT: Int = 16
 
@@ -133,7 +139,7 @@ internal class EdgeGlowPainter(easing: Easing) {
             val hi = maxOf(segment.from, segment.to) + radiusPx
             val edge = edgeCoordinate(segment)
             // 변 방향은 구간 ± 반지름, 변에 수직은 변 ± 반지름(끝 원이 모서리를 돌아 안쪽 좌표로 넘는 몫 포함).
-            if (segment.side.isVertical()) {
+            if (segment.side.isVerticalEdge()) {
                 left = minOf(left, edge - radiusPx); right = maxOf(right, edge + radiusPx)
                 top = minOf(top, lo); bottom = maxOf(bottom, hi)
             } else {
@@ -196,7 +202,7 @@ internal class EdgeGlowPainter(easing: Easing) {
         canvas.restore()
 
         // 끝 원 — 두 끝점 중심, 반지름 밖은 셰이더가 검정이라 최댓값 합성에 영향이 없다.
-        if (segment.side.isVertical()) {
+        if (segment.side.isVerticalEdge()) {
             drawCap(canvas, edge, from, radius)
             drawCap(canvas, edge, to, radius)
         } else {
@@ -245,8 +251,6 @@ internal class EdgeGlowPainter(easing: Easing) {
 
         /** 배율(0..1)의 8비트 단계 — 0 이면 그리지 않는다. */
         fun scaleLevel(alpha: Float): Int = (alpha.coerceIn(0f, 1f) * 255f + 0.5f).toInt()
-
-        fun PageSide.isVertical(): Boolean = this == PageSide.LEFT || this == PageSide.RIGHT
 
         /** 선분이 놓인 변의 좌표 — 세로 변은 x, 가로 변은 y. */
         fun edgeCoordinate(segment: EdgeGlowSegment): Float = when (segment.side) {
