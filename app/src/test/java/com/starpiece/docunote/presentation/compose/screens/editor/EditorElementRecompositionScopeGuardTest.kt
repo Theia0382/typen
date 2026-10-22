@@ -11,6 +11,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -32,6 +33,7 @@ import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.StackingTier
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.presentation.compose.screens.TestEditorCanvas
+import com.starpiece.docunote.presentation.compose.screens.layers.BoundaryHighlightLayerTestTags
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.rendering.ImageRenderer
 import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
@@ -50,7 +52,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowTrace
 
 /**
- * 프레임마다 새 값이 나오는 element 쪽 상태(선택 element 드래그 · 도형 그리기 미리보기 · 펜 획 점 · 이미지 배치 고스트 · 자르기 모드 회전 핸들 끌기)가
+ * 프레임마다 새 값이 나오는 element 쪽 상태(선택 element 드래그 · 도형 그리기 미리보기 · 펜 획 점 · 이미지 배치 고스트 · 자르기 모드 회전 핸들 끌기 ·
+ * 페이지 벽 막힘 상태)가
  * 편집 화면 루트 · 본문(`EditorScreenBody`) · 콘텐츠 캔버스와 그 안의 콘텐츠 레이어 스코프(`EditorContentLayers` — 자기 재구성
  * 구간을 따로 남긴다)를 다시 구성하지 않는다.
  *
@@ -109,6 +112,34 @@ class EditorElementRecompositionScopeGuardTest : BaseTest() {
         assertWithMessage("전제 — 끌기 동안 도형이 조작 중이어야 한다")
             .that(shapeViewModel.shapeMode.value).isEqualTo(ElementTransformMode.MOVING)
         window.assertContrastAndNoRecomposition(stateLabel = "선택 도형 값")
+        composeTestRule.onRoot().performTouchInput { up() }
+        composeTestRule.waitForIdle()
+    }
+
+    /**
+     * 도형 몸통을 오른쪽 벽 너머로 민 채(창 밖 첫 이동 +300 px — 도형 오른쪽 250 px 이 페이지 폭 400 px 을 넘는다) 아래로
+     * 미끄러뜨리면, 막힘 상태의 접촉 경계가 이동마다 바뀐다. 그 프레임들도 상위 재구성 스코프를 다시 구성하지 않는다. 경계 막힘
+     * 하이라이트 레이어가 편집 캔버스에 마운트되어 있다.
+     */
+    @Test
+    fun `도형을 페이지 벽 너머로 끄는 프레임은 막힘 상태가 바뀌어도 루트 · content · 캔버스를 다시 구성하지 않는다`() {
+        val fixture = PageNavigationGuardHarness.buildStaticDocumentWithShape()
+        PageNavigationGuardHarness.startTestKoin(fixture.document)
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule)
+        val shapeViewModel = resolve<ShapeViewModel>(store)
+
+        val window = dragWindow(
+            downAt = elementCenterRoot(fixture.elementCenterPageLocalPx),
+            warmUp = Offset(300f, 40f),
+            step = Offset(0f, STEP_PX)
+        ) {
+            shapeViewModel.shapeBoundaryBlock.value
+        }
+
+        assertWithMessage("전제 — 끄는 동안 도형이 오른쪽 벽에 막혀 있어야 한다")
+            .that(shapeViewModel.shapeBoundaryBlock.value?.sides?.right).isTrue()
+        composeTestRule.onNodeWithTag(BoundaryHighlightLayerTestTags.CANVAS).assertExists()
+        window.assertContrastAndNoRecomposition(stateLabel = "도형 막힘 상태")
         composeTestRule.onRoot().performTouchInput { up() }
         composeTestRule.waitForIdle()
     }
@@ -203,6 +234,7 @@ class EditorElementRecompositionScopeGuardTest : BaseTest() {
                 )
             )
             every { placementGhost } returns ghost
+            every { imageBoundaryBlock } returns MutableStateFlow(null)
         }
         hostCanvas(document, imageViewModel)
 
@@ -266,6 +298,7 @@ class EditorElementRecompositionScopeGuardTest : BaseTest() {
             every { imageEphemeralOwnerPageId } returns MutableStateFlow<PageId?>(pageId)
             every { pendingPlacement } returns MutableStateFlow(null)
             every { placementGhost } returns MutableStateFlow(null)
+            every { imageBoundaryBlock } returns MutableStateFlow(null)
             every { cropRotationDrag } returns drag
         }
         hostCanvas(document, imageViewModel)
@@ -326,18 +359,23 @@ class EditorElementRecompositionScopeGuardTest : BaseTest() {
     }
 
     /**
-     * [downAt] 을 누르고 창 밖 이동 1 회 뒤 [K] 회 이동하며, 창 시작 · 각 이동 뒤 [sample] 을 기록한다. 손은 떼지 않는다
-     * (호출자가 단언 뒤 뗀다 — 뗌의 확정 재구성이 창에 섞이지 않게).
+     * [downAt] 을 누르고 창 밖 이동 1 회([warmUp]) 뒤 [K] 회([step]씩) 이동하며, 창 시작 · 각 이동 뒤 [sample] 을 기록한다.
+     * 손은 떼지 않는다(호출자가 단언 뒤 뗀다 — 뗌의 확정 재구성이 창에 섞이지 않게).
      */
-    private fun dragWindow(downAt: Offset, sample: () -> Any?): DragWindow {
+    private fun dragWindow(
+        downAt: Offset,
+        warmUp: Offset = Offset(60f, 40f),
+        step: Offset = Offset(STEP_PX, 0f),
+        sample: () -> Any?
+    ): DragWindow {
         val beforeDown = sectionCounts()
         composeTestRule.onRoot().performTouchInput { down(downAt) }
-        composeTestRule.onRoot().performTouchInput { moveBy(Offset(60f, 40f)) }
+        composeTestRule.onRoot().performTouchInput { moveBy(warmUp) }
         composeTestRule.waitForIdle()
         val windowStart = sectionCounts()
         val samples = mutableListOf(sample())
         repeat(K) {
-            composeTestRule.onRoot().performTouchInput { moveBy(Offset(STEP_PX, 0f)) }
+            composeTestRule.onRoot().performTouchInput { moveBy(step) }
             composeTestRule.waitForIdle()
             samples += sample()
         }

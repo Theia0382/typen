@@ -13,6 +13,7 @@ import com.starpiece.docunote.domain.document.model.inkBoundsEmu
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.image.model.isAlignedToImageAxes
 import com.starpiece.docunote.domain.layout.ElementPagePlacement
+import com.starpiece.docunote.domain.layout.PageSides
 import com.starpiece.docunote.domain.layout.RotationSnap
 import com.starpiece.docunote.domain.layout.Vec2
 import com.starpiece.docunote.domain.layout.WallSlide
@@ -186,6 +187,23 @@ class ElementTransformController<E : PageElement>(
      */
     val cropRotationDrag: StateFlow<CropRotationDrag?> = _cropRotationDrag.asStateFlow()
 
+    // ==================== 경계 막힘 ====================
+
+    private val _boundaryBlock = MutableStateFlow<BoundaryBlock?>(null)
+    /**
+     * 조작이 owner 페이지 벽에 막힌 동안의 막힘 상태(막히지 않으면 null) — 편집 화면 경계 막힘 레이어가 그리기 단계에서 읽는다.
+     *
+     * 막힌 변은 포인터를 그대로 따른 후보(벽 적용 전)가 넘는 벽의 변이다([ElementPagePlacement] 가 판정): 이동([move] ·
+     * [rebaseOwner])은 clamp 전 위치([dragIntent])의 잉크 경계로 [ElementPagePlacement.blockedSides], 리사이즈 · crop 마크
+     * ([resize] · [crop])는 벽 따라 미끄러짐 결과의 [com.starpiece.docunote.domain.layout.WallSlide.blocked], 자르기 모드
+     * crop rect 이동([translateCrop])은 페이지 영역이 결과를 바꿨을 때만 source 안만 지킨 자리의 잉크 경계로
+     * [ElementPagePlacement.blockedSides] 다(source 끝에만 막히면 null). 회전은 조작 중 막지 않으므로 null 이다.
+     *
+     * 막힌 동안 결과가 벽을 따라 움직이면 접촉 경계가 프레임마다 바뀐다. grab · release · 취소 · 선택 바뀜 · crop 세션 종료에서
+     * null 로 돌아간다(꺼지는 표시의 페이드는 레이어 몫).
+     */
+    val boundaryBlock: StateFlow<BoundaryBlock?> = _boundaryBlock.asStateFlow()
+
     // ==================== grab 스냅샷 (라이프사이클 내부 상태) ====================
 
     /**
@@ -249,6 +267,7 @@ class ElementTransformController<E : PageElement>(
         _mode.value = ElementTransformMode.SELECTED
         dragIntent = null
         _cropRotationDrag.value = null
+        _boundaryBlock.value = null
     }
 
     /**
@@ -269,6 +288,7 @@ class ElementTransformController<E : PageElement>(
         // cancel 을 거치지 않고 이탈해도 stale element 참조가 dangling 하지 않도록 정리한다.
         cropSessionBase = null
         _cropRotationDrag.value = null
+        _boundaryBlock.value = null
         _contextMenuRequest.value = null
     }
 
@@ -385,7 +405,9 @@ class ElementTransformController<E : PageElement>(
         _mode.value = ElementTransformMode.MOVING
         val intent = rebuilder.rebuildMoved(dragIntent ?: current, deltaX, deltaY)
         dragIntent = intent
-        _selectedElement.value = placedInOwnerPage(intent)
+        val placed = placedInOwnerPage(intent)
+        _selectedElement.value = placed
+        _boundaryBlock.value = translationBlock(intent, placed)
     }
 
     /**
@@ -414,7 +436,9 @@ class ElementTransformController<E : PageElement>(
         val intent = rebuilder.rebuildMoved(dragIntent ?: current, deltaXEmu, deltaYEmu)
         dragIntent = intent
         _ephemeralOwnerPageId.value = newOwner
-        _selectedElement.value = placedInOwnerPage(intent)
+        val placed = placedInOwnerPage(intent)
+        _selectedElement.value = placed
+        _boundaryBlock.value = translationBlock(intent, placed)
     }
 
     /**
@@ -473,6 +497,7 @@ class ElementTransformController<E : PageElement>(
         if (_mode.value == ElementTransformMode.CROPPING) return rotateCropRect(base, pointerSweepDegrees, snap)
         _mode.value = ElementTransformMode.ROTATING
         dragIntent = null
+        _boundaryBlock.value = null
         val baseRotation = rebuilder.rotationDegrees(base)
         val rotation = resultRotation(baseRotation, pointerSweepDegrees, if (snap) rebuilder.baseAxisDegrees(base) else null)
         _selectedElement.value =
@@ -518,6 +543,7 @@ class ElementTransformController<E : PageElement>(
      */
     private fun rotateCropRect(base: E, pointerSweepDegrees: Double, snap: Boolean): Float {
         dragIntent = null
+        _boundaryBlock.value = null
         val source = ImageCropGeometry.sourcePlacement(base.bounds, rebuilder.currentCrop(base))
         val baseRotation = rebuilder.rotationDegrees(base)
         val baseTransform = rebuilder.transform(base)
@@ -653,25 +679,34 @@ class ElementTransformController<E : PageElement>(
         val localCur = rebuilder.inverseTransformPoint(base, cur)
         val source = ImageCropGeometry.sourcePlacement(base.bounds, rebuilder.currentCrop(base))
         val transform = rebuilder.transform(base)
-        val pageRegion = ownerPageRect()?.let { page ->
+        val page = ownerPageRect()
+        val pageRegion = page?.let {
             ElementPagePlacement.translationRegion(
                 visible = base.inkBoundsEmu(),
-                page = page,
+                page = it,
                 xAxis = transform.linear(Vec2(1.0, 0.0)),
                 yAxis = transform.linear(Vec2(0.0, 1.0))
             )
         }
-        val newRect = ImageCropGeometry.translateCropRect(
-            base.bounds,
-            localCur.x - localGrab.x,
-            localCur.y - localGrab.y,
-            source,
-            pageRegion
-        )
-        _selectedElement.value = if (newRect == base.bounds) {
+        val totalDx = localCur.x - localGrab.x
+        val totalDy = localCur.y - localGrab.y
+        val newRect = ImageCropGeometry.translateCropRect(base.bounds, totalDx, totalDy, source, pageRegion)
+        val result = if (newRect == base.bounds) {
             base
         } else {
             rebuilder.rebuildCropped(base, newRect, ImageCropGeometry.cropFor(newRect, source))
+        }
+        _selectedElement.value = result
+        // 페이지 영역이 결과를 바꿨을 때만 페이지 벽에 막힌 것이다 — source 안만 지킨 자리와 같으면(source 끝에만 막힘 · 두
+        // 영역의 교집합이 비어 source 만 쓴 경우 포함) 막힘이 아니다. 막혔으면 source 안만 지킨 자리가 벽 적용 전 후보다.
+        _boundaryBlock.value = page?.let {
+            val sourceOnly = ImageCropGeometry.translateCropRect(base.bounds, totalDx, totalDy, source, null)
+            if (sourceOnly == newRect) {
+                null
+            } else {
+                val candidate = rebuilder.rebuildCropped(base, sourceOnly, ImageCropGeometry.cropFor(sourceOnly, source))
+                ownerBlock(ElementPagePlacement.blockedSides(candidate.inkBoundsEmu(), it), result)
+            }
         }
     }
 
@@ -725,6 +760,7 @@ class ElementTransformController<E : PageElement>(
         grabSnapshot = null
         lastWallSlide = null
         _cropRotationDrag.value = null
+        _boundaryBlock.value = null
     }
 
     /**
@@ -746,6 +782,7 @@ class ElementTransformController<E : PageElement>(
         grabSnapshot = null
         lastWallSlide = null
         _cropRotationDrag.value = null
+        _boundaryBlock.value = null
     }
 
     /**
@@ -825,6 +862,7 @@ class ElementTransformController<E : PageElement>(
         grabSnapshot = _selectedElement.value
         lastWallSlide = null
         dragIntent = _selectedElement.value
+        _boundaryBlock.value = null
         // grab seed — ephemeral owner 를 committed owner 로 (재)고정 (재귀속의 시작 owner).
         _ephemeralOwnerPageId.value = _selectedElement.value?.let {
             editorViewModel.document.value.findOwnerPageId(it.id)
@@ -900,6 +938,7 @@ class ElementTransformController<E : PageElement>(
             lastWallSlide = null
             dragIntent = null
             _cropRotationDrag.value = null
+            _boundaryBlock.value = null
             return
         }
         val transformed = _mode.value.isTransforming
@@ -934,6 +973,7 @@ class ElementTransformController<E : PageElement>(
         grabSnapshot = null
         lastWallSlide = null
         dragIntent = null
+        _boundaryBlock.value = null
     }
 
     /**
@@ -955,6 +995,7 @@ class ElementTransformController<E : PageElement>(
             lastWallSlide = null
             dragIntent = null
             _cropRotationDrag.value = null
+            _boundaryBlock.value = null
             return
         }
         val snapshot = grabSnapshot
@@ -969,6 +1010,7 @@ class ElementTransformController<E : PageElement>(
         grabSnapshot = null
         lastWallSlide = null
         dragIntent = null
+        _boundaryBlock.value = null
     }
 
     // ==================== context menu 신호 트리거 ====================
@@ -1044,12 +1086,34 @@ class ElementTransformController<E : PageElement>(
      * 순간의 평행 이동([finishTransform])이 page 안으로 들인다. owner 페이지를 찾지 못하면 줄이지 않는다.
      */
     private fun fitTotalDelta(dx: Long, dy: Long, reference: E, build: (Long, Long) -> E): E {
-        val ownerRect = ownerPageRect() ?: return build(dx, dy)
+        val ownerRect = ownerPageRect()
+        if (ownerRect == null) {
+            _boundaryBlock.value = null
+            return build(dx, dy)
+        }
         val slide = ElementPagePlacement.wallSlideDelta(
             dx, dy, reference.inkBoundsEmu(), ownerRect, { x, y -> build(x, y).inkBoundsEmu() }, lastWallSlide
         )
         lastWallSlide = slide
-        return build(slide.delta.x, slide.delta.y)
+        val result = build(slide.delta.x, slide.delta.y)
+        _boundaryBlock.value = ownerBlock(slide.blocked, result)
+        return result
+    }
+
+    /**
+     * 이동의 막힘 상태 — clamp 전 위치 [intent] 의 잉크 경계가 ephemeral owner 페이지 벽에 막히는 변으로
+     * ([ElementPagePlacement.blockedSides]), 접촉 경계는 페이지 안으로 들인 결과 [placed] 다. owner 페이지가 없으면 null.
+     */
+    private fun translationBlock(intent: E, placed: E): BoundaryBlock? {
+        val ownerRect = ownerPageRect() ?: return null
+        return ownerBlock(ElementPagePlacement.blockedSides(intent.inkBoundsEmu(), ownerRect), placed)
+    }
+
+    /** 막힌 변 [sides] 와 결과 [result] 로 만든 ephemeral owner 의 막힘 상태 — 막힌 변이 없거나 owner 가 없으면 null. */
+    private fun ownerBlock(sides: PageSides, result: E): BoundaryBlock? {
+        if (sides.isEmpty) return null
+        val ownerId = _ephemeralOwnerPageId.value ?: return null
+        return BoundaryBlock(ownerId, sides, result.inkBoundsEmu())
     }
 
     /** ephemeral owner 페이지 사각형 (page-local EMU) — owner 미설정·문서에 없으면 null. */

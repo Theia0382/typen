@@ -286,7 +286,7 @@ class ElementPagePlacementTest : BaseTest() {
     @Test
     fun `wallSlideDelta - 접촉 중에는 멈춘 성분을 바꾸지 않는다`() {
         val boundsAt = { x: Long, y: Long -> val r = 1_000_000L + x / 10L + y; RectEMU(r - 500_000L, 100_000L, r, 200_000L) }
-        val previous = WallSlide(PointEMU(0L, 1_000_000L), WallSlideMode.REDUCE_X, WallSlideAxis.X, 2, PointEMU(0L, 1_000_000L))
+        val previous = WallSlide(PointEMU(0L, 1_000_000L), WallSlideMode.REDUCE_X, WallSlideAxis.X, 2, PointEMU(0L, 1_000_000L), PageSides.NONE)
         val result = ElementPagePlacement.wallSlideRule(500_000L, 1_200_000L, boundsAt(0L, 0L), synthetic, boundsAt, previous)
 
         assertThat(result.delta).isEqualTo(PointEMU(-2_000_000L, 1_200_000L))
@@ -327,7 +327,7 @@ class ElementPagePlacementTest : BaseTest() {
             RectEMU(500_000L + x, 100_000L + y, 1_000_000L + x, 1_800_000L + y + hole)
         }
         val reference = boundsAt(0L, 0L)
-        val previous = WallSlide(PointEMU(1_000_000L, 1_100_000L), WallSlideMode.REDUCE_X, WallSlideAxis.X, 2, PointEMU(1_200_000L, 1_100_000L))
+        val previous = WallSlide(PointEMU(1_000_000L, 1_100_000L), WallSlideMode.REDUCE_X, WallSlideAxis.X, 2, PointEMU(1_200_000L, 1_100_000L), PageSides.NONE)
 
         val continued = ElementPagePlacement.wallSlideDelta(1_500_000L, 1_500_000L, reference, synthetic, boundsAt, previous)
         val fresh = ElementPagePlacement.wallSlideDelta(1_500_000L, 1_500_000L, reference, synthetic, boundsAt, null)
@@ -429,7 +429,7 @@ class ElementPagePlacementTest : BaseTest() {
             RectEMU(500_000L + x, 100_000L, 1_000_000L + x, 3_000_000L + kotlin.math.abs(y - x - 200_000L) - 100L)
         }
         val reference = RectEMU(500_000L, 100_000L, 1_000_000L, 200_000L)
-        val previous = WallSlide(PointEMU(500_000L, 700_000L), WallSlideMode.REDUCE_X, WallSlideAxis.X, 2, PointEMU(500_000L, 700_000L))
+        val previous = WallSlide(PointEMU(500_000L, 700_000L), WallSlideMode.REDUCE_X, WallSlideAxis.X, 2, PointEMU(500_000L, 700_000L), PageSides.NONE)
 
         val continued = ElementPagePlacement.wallSlideDelta(1_500_000L, 1_700_000L, reference, synthetic, boundsAt, previous)
         val fresh = ElementPagePlacement.wallSlideDelta(1_500_000L, 1_700_000L, reference, synthetic, boundsAt, null)
@@ -480,9 +480,9 @@ class ElementPagePlacementTest : BaseTest() {
      */
     @Test
     fun `limitMove - 결과 이동을 포인터 이동의 두 배로 묶는다`() {
-        val previous = WallSlide(PointEMU(0L, 0L), WallSlideMode.FREE, null, null, PointEMU(0L, 0L))
-        val far = WallSlide(PointEMU(1_000_000L, 0L), WallSlideMode.REDUCE_Y, WallSlideAxis.Y, 3, PointEMU(100_000L, 0L))
-        val near = WallSlide(PointEMU(150_000L, 0L), WallSlideMode.REDUCE_Y, WallSlideAxis.Y, 3, PointEMU(100_000L, 0L))
+        val previous = WallSlide(PointEMU(0L, 0L), WallSlideMode.FREE, null, null, PointEMU(0L, 0L), PageSides.NONE)
+        val far = WallSlide(PointEMU(1_000_000L, 0L), WallSlideMode.REDUCE_Y, WallSlideAxis.Y, 3, PointEMU(100_000L, 0L), PageSides.NONE)
+        val near = WallSlide(PointEMU(150_000L, 0L), WallSlideMode.REDUCE_Y, WallSlideAxis.Y, 3, PointEMU(100_000L, 0L), PageSides.NONE)
 
         val limited = ElementPagePlacement.limitMove(previous, far) { _, _ -> true }
         assertThat(limited.delta).isEqualTo(PointEMU(200_000L, 0L))

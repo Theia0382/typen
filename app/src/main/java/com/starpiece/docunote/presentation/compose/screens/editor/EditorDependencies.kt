@@ -11,6 +11,7 @@ import com.starpiece.docunote.presentation.rendering.ShapeRenderer
 import com.starpiece.docunote.presentation.rendering.ViewportCalculator
 import org.koin.core.qualifier.Qualifier
 import org.koin.core.qualifier.named
+import com.starpiece.docunote.presentation.rendering.StrokeRenderer
 
 /**
  * Editor 모듈의 공유 의존성
@@ -32,7 +33,7 @@ import org.koin.core.qualifier.named
  * EditorDependencies (Document 기반)
  * ├── 렌더 스택 ← RenderStackAssembler.assemble(document, 앱 수명 ImageBitmapCache)
  * │   ├── document · layoutEngine · renderingPipeline
- * │   └── shapeRenderer · imageRenderer (파이프라인 안과 같은 인스턴스)
+ * │   └── strokeRenderer · shapeRenderer · imageRenderer (파이프라인 안과 같은 인스턴스)
  * ├── screenOriginalBitmaps ← 앱 수명 ImageBitmapCache (이미지 렌더러의 캐시와 같은 인스턴스)
  * └── 축별 ViewportManagerImpl (ViewportCalculator + InputCoordinateResolver)
  * ```
@@ -40,6 +41,7 @@ import org.koin.core.qualifier.named
  * @property document 이 scope 의 유일한 렌더·install 대상이며, scope 엔진 격자로 재-layout 된
  * 산출이다 ([LayoutEngine.layoutDocument] 산출 — 디스크 원본이 아니다).
  * @property layoutEngine 레이아웃 계산기 — 편집 엔진 · 질의 · 렌더가 한 세대로 공유한다
+ * @property strokeRenderer 획 렌더러 ([StrokeRenderer]) — 파이프라인 안의 것과 같은 인스턴스. 올가미 묶음 이동 미리보기에 쓴다
  * @property shapeRenderer 도형 렌더러 ([ShapeRenderer]) — 파이프라인 안의 것과 같은 인스턴스. 미리보기 · 핸들 · 되돌림 강조에 쓴다
  * @property imageRenderer 이미지 렌더러 ([ImageRenderer]) — 파이프라인 안의 것과 같은 인스턴스. 핸들 · crop 미리보기 · 배치 고스트에 쓴다
  * @property screenOriginalBitmaps 화면 원본 이미지 비트맵의 준비 신호 · 보존 범위 · 준비 대기 ([ScreenOriginalBitmaps]) —
@@ -55,6 +57,7 @@ import org.koin.core.qualifier.named
 data class EditorDependencies(
  val document: Document,
  val layoutEngine: LayoutEngine,
+ val strokeRenderer: StrokeRenderer,
  val shapeRenderer: ShapeRenderer,
  val imageRenderer: ImageRenderer,
  val screenOriginalBitmaps: ScreenOriginalBitmaps,

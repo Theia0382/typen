@@ -17,6 +17,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.Create
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
@@ -37,6 +38,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.starpiece.docunote.BuildConfig
+import com.starpiece.docunote.application.viewmodel.element.LassoKind
 import com.starpiece.docunote.domain.handwriting.model.EraserSize
 import com.starpiece.docunote.domain.handwriting.model.HighlighterColors
 import com.starpiece.docunote.domain.handwriting.model.PenColors
@@ -94,9 +96,8 @@ import com.starpiece.docunote.presentation.logging.AndroidLogger
  * [InputMode] 자체는 이 Switch 의 영향을 받지 않는다. [InsertTab] / 기타 영역의
  * [currentInputMode] 활용 path 도 영향이 없다.
  *
- * @param currentInputMode 현재 입력 모드 (TextInput/ShapeDrawing) — Section 0 Switch UI 에는
- *   미반영 (Switch 는 [fingerAsPenEnabled] 와 결선). [InsertTab] 등 타 영역에서의 활용을 위해
- *   시그니처 보존.
+ * @param currentInputMode 현재 입력 모드 — 올가미 모드면 올가미 버튼이 선택 표시되고 펜 버튼은 꺼지며, 색 · 두께 섹션 대신
+ *   올가미 종류 필터 섹션이 보인다.
  * @param currentPenConfig 현재 펜 설정 (PenType, 색상, 두께 표시용)
  * @param fingerAsPenEnabled Section 0 Switch 의 toggle state 표시용 —
  *   `true` 시 Switch checked. 편집 화면 도구 상태
@@ -116,6 +117,9 @@ import com.starpiece.docunote.presentation.logging.AndroidLogger
  * @param documentColorSnapshotProvider 색상 팔레트 스포이드용 효과 없는 문서 그림 provider —
  *   편집 화면이 편집 캔버스에서 받아 내린 것을 팔레트까지 그대로 관통한다. null 이면 팔레트에
  *   "스포이드" 항목이 뜨지 않는다
+ * @param lassoKinds 올가미 종류 필터의 켜진 칸.
+ * @param onLassoToolSelected 올가미 버튼 — 올가미 모드로 들어간다(편집 화면 — 명령 허브).
+ * @param onLassoKindToggled 필터 칸 하나를 켜고 끈다(마지막 하나는 끄지 않는다 — 명령 허브).
  * @param modifier Modifier
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -130,13 +134,12 @@ fun DrawTab(
     recentColors: List<Int> = emptyList(),
     onRecentColorUsed: (Int) -> Unit = {},
     documentColorSnapshotProvider: (suspend () -> DocumentColorSnapshot?)? = null,
+    lassoKinds: Set<LassoKind> = LassoKind.entries.toSet(),
+    onLassoToolSelected: () -> Unit = {},
+    onLassoKindToggled: (LassoKind) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    // currentInputMode 시그니처 보존: Section 0 Switch UI 의 value binding 이
-    // fingerAsPenEnabled 와 결선되어 이 인자는 이 Composable 안에서 직접 사용되지 않는다.
-    // ToolbarPanel cascading 정합 + InsertTab / 기타 영역의 활용 path 정합을 위해 보존.
-    @Suppress("UNUSED_EXPRESSION")
-    currentInputMode
+    val lassoActive = currentInputMode is InputMode.Lasso
     Column(
         modifier = modifier
             .padding(ToolbarDimens.PanelContentPadding)
@@ -211,154 +214,168 @@ fun DrawTab(
         ) {
             // PEN 버튼 — 라벨 없이 아이콘 전용. 선택 상태와 무관하게 항상 같은 도구 아이콘을
             // 표시한다 — [PenTypeSegmentedIcon] 참고.
-            val penSelected = currentPenConfig.penType == PenType.PEN
+            val penSelected = !lassoActive && currentPenConfig.penType == PenType.PEN
             SegmentedButton(
                 selected = penSelected,
                 onClick = { selectTool(PenType.PEN) },
-                shape = SegmentedButtonDefaults.itemShape(index = 0, count = 4),
+                shape = SegmentedButtonDefaults.itemShape(index = 0, count = 5),
                 icon = { PenTypeSegmentedIcon(Icons.Default.Create, "일반 펜") },
                 label = { PenTypeSegmentedLabelHeightKeepAlive() }
             )
 
             // PRESSURE_PEN 버튼
-            val pressurePenSelected = currentPenConfig.penType == PenType.PRESSURE_PEN
+            val pressurePenSelected = !lassoActive && currentPenConfig.penType == PenType.PRESSURE_PEN
             SegmentedButton(
                 selected = pressurePenSelected,
                 onClick = { selectTool(PenType.PRESSURE_PEN) },
-                shape = SegmentedButtonDefaults.itemShape(index = 1, count = 4),
+                shape = SegmentedButtonDefaults.itemShape(index = 1, count = 5),
                 icon = { PenTypeSegmentedIcon(Icons.Default.Brush, "압력 펜") },
                 label = { PenTypeSegmentedLabelHeightKeepAlive() }
             )
 
             // HIGHLIGHTER 버튼
-            val highlighterSelected = currentPenConfig.penType == PenType.HIGHLIGHTER
+            val highlighterSelected = !lassoActive && currentPenConfig.penType == PenType.HIGHLIGHTER
             SegmentedButton(
                 selected = highlighterSelected,
                 onClick = { selectTool(PenType.HIGHLIGHTER) },
-                shape = SegmentedButtonDefaults.itemShape(index = 2, count = 4),
+                shape = SegmentedButtonDefaults.itemShape(index = 2, count = 5),
                 icon = { PenTypeSegmentedIcon(InkHighlighterIcon, "형광펜") },
                 label = { PenTypeSegmentedLabelHeightKeepAlive() }
             )
 
             // ERASER 버튼
-            val eraserSelected = currentPenConfig.penType == PenType.ERASER
+            val eraserSelected = !lassoActive && currentPenConfig.penType == PenType.ERASER
             SegmentedButton(
                 selected = eraserSelected,
                 onClick = { selectTool(PenType.ERASER) },
-                shape = SegmentedButtonDefaults.itemShape(index = 3, count = 4),
+                shape = SegmentedButtonDefaults.itemShape(index = 3, count = 5),
                 icon = { PenTypeSegmentedIcon(InkEraserIcon, "지우개") },
+                label = { PenTypeSegmentedLabelHeightKeepAlive() }
+            )
+
+            // 올가미 버튼 — 펜 종류가 아니라 입력 모드(올가미)다. 다른 도구를 고를 때까지 유지된다.
+            SegmentedButton(
+                selected = lassoActive,
+                onClick = onLassoToolSelected,
+                shape = SegmentedButtonDefaults.itemShape(index = 4, count = 5),
+                icon = { PenTypeSegmentedIcon(LassoSelectIcon, "올가미") },
                 label = { PenTypeSegmentedLabelHeightKeepAlive() }
             )
         }
 
-        // ===== Section 2: 색상 선택 (지우개 제외) =====
-        if (currentPenConfig.penType != PenType.ERASER) {
-            Text(
-                text = "색상",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+        if (lassoActive) {
+            // ===== 올가미 종류 필터 — 켠 종류만 올가미가 고른다(마지막 하나는 끌 수 없다) =====
+            LassoKindFilterSection(lassoKinds = lassoKinds, onLassoKindToggled = onLassoKindToggled)
+        } else {
+            // ===== Section 2: 색상 선택 (지우개 제외) =====
+            if (currentPenConfig.penType != PenType.ERASER) {
+                Text(
+                    text = "색상",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
 
-            // 조건부 팔레트 선택 + 커스텀 알파 — 호출부 잔류 게이트
-            val colorPalette = when (currentPenConfig.penType) {
-                PenType.HIGHLIGHTER -> HighlighterColors.ALL
-                else -> PenColors.ALL  // PEN, PRESSURE_PEN
-            }
-            val customAlpha = if (currentPenConfig.penType == PenType.HIGHLIGHTER) 0x80 else 0xFF
-
-            ColorPaletteSelector(
-                palette = colorPalette,
-                currentColor = currentPenConfig.color,
-                onColorSelected = { color ->
-                    onPenConfigChanged(currentPenConfig.withColor(color))
-                },
-                surfaceTag = "penColor",
-                customAlpha = customAlpha,
-                onFocusClaimChanged = onFocusClaimChanged,
-                recentColors = recentColors,
-                onRecentColorUsed = onRecentColorUsed,
-                documentColorSnapshotProvider = documentColorSnapshotProvider,
-            )
-        }
-
-        // ===== Section 3: 두께(펜 3종) / 크기(지우개) 조절 =====
-        // 끄는 동안 thumb · 라벨만 로컬 값으로 따라가고 손을 뗄 때 한 번 반영한다. 시스템 터치 취소로 끝난 끌기는
-        //   반영하지 않고 끌기 전 값으로 돌아간다 — Slider 는 취소에서도 onValueChangeFinished 를 부르므로 바깥 래치가
-        //   취소를 먼저 관찰한다. 도구나 저장값이 바뀌면(remember key) 진행 중 로컬 값을 버린다.
-        val isEraser = currentPenConfig.penType == PenType.ERASER
-        var draggingWidth by remember(currentPenConfig.penType, currentPenConfig.baseWidth) {
-            mutableStateOf<Float?>(null)
-        }
-        val displayedWidth = draggingWidth ?: currentPenConfig.baseWidth
-        val widthCancelLatch = rememberSystemPointerCancelLatch()
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = if (isEraser) "크기" else "두께",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Text(
-                // 지우개는 지우개 원의 지름(크기 값의 4배 — 산식은 EraserSize), 펜은 두께 값 그대로.
-                text = widthLabel(
-                    if (isEraser) EraserSize.diameterPt(snappedWidth(displayedWidth)) else displayedWidth
-                ),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-
-        Slider(
-            value = displayedWidth,
-            onValueChange = { newWidth -> draggingWidth = newWidth },  // 로컬만 — 반영 0
-            onValueChangeFinished = {
-                if (!widthCancelLatch.takeCancelled()) {
-                    draggingWidth?.let { width ->
-                        onPenConfigChanged(currentPenConfig.withWidth(snappedWidth(width)))  // 반영 1회
-                    }
+                // 조건부 팔레트 선택 + 커스텀 알파 — 호출부 잔류 게이트
+                val colorPalette = when (currentPenConfig.penType) {
+                    PenType.HIGHLIGHTER -> HighlighterColors.ALL
+                    else -> PenColors.ALL  // PEN, PRESSURE_PEN
                 }
-                draggingWidth = null  // 시스템 취소면 반영 없이 끌기 전 값으로
-            },
-            valueRange = 1f..20f,
-            steps = 18,  // 1, 2, 3, ..., 19, 20 (18개 중간점)
-            modifier = widthCancelLatch.modifier.fillMaxWidth()
-        )
+                val customAlpha = if (currentPenConfig.penType == PenType.HIGHLIGHTER) 0x80 else 0xFF
 
-        // 지우개 필압 반영 — 켜면 지우개 반경이 그 순간의 필압으로 정해진다(가볍게 대면 작게).
-        if (isEraser) {
+                ColorPaletteSelector(
+                    palette = colorPalette,
+                    currentColor = currentPenConfig.color,
+                    onColorSelected = { color ->
+                        onPenConfigChanged(currentPenConfig.withColor(color))
+                    },
+                    surfaceTag = "penColor",
+                    customAlpha = customAlpha,
+                    onFocusClaimChanged = onFocusClaimChanged,
+                    recentColors = recentColors,
+                    onRecentColorUsed = onRecentColorUsed,
+                    documentColorSnapshotProvider = documentColorSnapshotProvider,
+                )
+            }
+
+            // ===== Section 3: 두께(펜 3종) / 크기(지우개) 조절 =====
+            // 끄는 동안 thumb · 라벨만 로컬 값으로 따라가고 손을 뗄 때 한 번 반영한다. 시스템 터치 취소로 끝난 끌기는
+            //   반영하지 않고 끌기 전 값으로 돌아간다 — Slider 는 취소에서도 onValueChangeFinished 를 부르므로 바깥 래치가
+            //   취소를 먼저 관찰한다. 도구나 저장값이 바뀌면(remember key) 진행 중 로컬 값을 버린다.
+            val isEraser = currentPenConfig.penType == PenType.ERASER
+            var draggingWidth by remember(currentPenConfig.penType, currentPenConfig.baseWidth) {
+                mutableStateOf<Float?>(null)
+            }
+            val displayedWidth = draggingWidth ?: currentPenConfig.baseWidth
+            val widthCancelLatch = rememberSystemPointerCancelLatch()
+
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .toggleable(
-                        value = currentPenConfig.eraserPressureEnabled,
-                        role = Role.Switch,
-                        onValueChange = { enabled ->
-                            onPenConfigChanged(currentPenConfig.copy(eraserPressureEnabled = enabled))
-                        }
-                    )
-                    .padding(vertical = 8.dp),
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "필압 반영",
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                    Text(
-                        text = "누르는 힘에 따라 지우개 크기가 달라짐",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                Text(
+                    text = if (isEraser) "크기" else "두께",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    // 지우개는 지우개 원의 지름(크기 값의 4배 — 산식은 EraserSize), 펜은 두께 값 그대로.
+                    text = widthLabel(
+                        if (isEraser) EraserSize.diameterPt(snappedWidth(displayedWidth)) else displayedWidth
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            Slider(
+                value = displayedWidth,
+                onValueChange = { newWidth -> draggingWidth = newWidth },  // 로컬만 — 반영 0
+                onValueChangeFinished = {
+                    if (!widthCancelLatch.takeCancelled()) {
+                        draggingWidth?.let { width ->
+                            onPenConfigChanged(currentPenConfig.withWidth(snappedWidth(width)))  // 반영 1회
+                        }
+                    }
+                    draggingWidth = null  // 시스템 취소면 반영 없이 끌기 전 값으로
+                },
+                valueRange = 1f..20f,
+                steps = 18,  // 1, 2, 3, ..., 19, 20 (18개 중간점)
+                modifier = widthCancelLatch.modifier.fillMaxWidth()
+            )
+
+            // 지우개 필압 반영 — 켜면 지우개 반경이 그 순간의 필압으로 정해진다(가볍게 대면 작게).
+            if (isEraser) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .toggleable(
+                            value = currentPenConfig.eraserPressureEnabled,
+                            role = Role.Switch,
+                            onValueChange = { enabled ->
+                                onPenConfigChanged(currentPenConfig.copy(eraserPressureEnabled = enabled))
+                            }
+                        )
+                        .padding(vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "필압 반영",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        Text(
+                            text = "누르는 힘에 따라 지우개 크기가 달라짐",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = currentPenConfig.eraserPressureEnabled,
+                        onCheckedChange = null  // Row의 toggleable이 제어
                     )
                 }
-                Switch(
-                    checked = currentPenConfig.eraserPressureEnabled,
-                    onCheckedChange = null  // Row의 toggleable이 제어
-                )
             }
         }
 
@@ -386,6 +403,38 @@ fun DrawTab(
             )
         }
     }
+}
+
+/**
+ * 올가미 종류 필터 — 손글씨 · 도형 · 이미지 칸. 켜진 칸만 올가미가 고르고, 켜진 칸이 하나뿐이면 그 칸을 눌러도 꺼지지 않는다(판정은
+ * 명령 허브의 토글 함수).
+ *
+ * @param lassoKinds 켜진 칸.
+ * @param onLassoKindToggled 칸을 눌렀다.
+ */
+@Composable
+private fun LassoKindFilterSection(lassoKinds: Set<LassoKind>, onLassoKindToggled: (LassoKind) -> Unit) {
+    Text(
+        text = "올가미로 고를 종류",
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        LassoKind.entries.forEach { kind ->
+            FilterChip(
+                selected = kind in lassoKinds,
+                onClick = { onLassoKindToggled(kind) },
+                label = { Text(lassoKindLabel(kind)) }
+            )
+        }
+    }
+}
+
+/** 올가미 종류 칸의 표시 이름. */
+private fun lassoKindLabel(kind: LassoKind): String = when (kind) {
+    LassoKind.HANDWRITING -> "손글씨"
+    LassoKind.SHAPE -> "도형"
+    LassoKind.IMAGE -> "이미지"
 }
 
 /**

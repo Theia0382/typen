@@ -99,6 +99,14 @@ class SelectedElementMenuActionTest : BaseTest() {
     }
 
     @Test
+    fun `잘라내기 · 복사는 순서 연산이 아니고 선택이 없어도 활성`() {
+        assertEquals(null, SelectedElementMenuAction.Cut.toOverlayReorder())
+        assertEquals(null, SelectedElementMenuAction.Copy.toOverlayReorder())
+        assertTrue(SelectedElementMenuAction.Cut.isEnabledFor(null))
+        assertTrue(SelectedElementMenuAction.Copy.isEnabledFor(emptySet()))
+    }
+
+    @Test
     fun `전 4종 활성 집합에서 순서 4항목 전부 활성`() {
         val all = OverlayReorder.entries.toSet()
         assertTrue(SelectedElementMenuAction.BringToFront.isEnabledFor(all))
@@ -110,9 +118,11 @@ class SelectedElementMenuActionTest : BaseTest() {
     // ==================== selectedElementMenuActionsFor — 3 target 리터럴 목록 ====================
 
     @Test
-    fun `IMAGE 목록은 자르기 + 순서 4항목 + 삭제 순서`() {
+    fun `IMAGE 목록은 잘라내기 · 복사 + 자르기 + 순서 4항목 + 삭제 순서`() {
         assertEquals(
             listOf(
+                SelectedElementMenuAction.Cut,
+                SelectedElementMenuAction.Copy,
                 SelectedElementMenuAction.Crop,
                 SelectedElementMenuAction.BringToFront,
                 SelectedElementMenuAction.BringForward,
@@ -125,9 +135,11 @@ class SelectedElementMenuActionTest : BaseTest() {
     }
 
     @Test
-    fun `SHAPE 목록은 순서 4항목 + 삭제 순서 (자르기 없음)`() {
+    fun `SHAPE 목록은 잘라내기 · 복사 + 순서 4항목 + 삭제 순서 (자르기 없음)`() {
         assertEquals(
             listOf(
+                SelectedElementMenuAction.Cut,
+                SelectedElementMenuAction.Copy,
                 SelectedElementMenuAction.BringToFront,
                 SelectedElementMenuAction.BringForward,
                 SelectedElementMenuAction.SendBackward,

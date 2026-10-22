@@ -1,12 +1,11 @@
 package com.starpiece.docunote.application.viewmodel
 
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.domain.common.logging.Logger
 import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import com.starpiece.docunote.domain.document.body.StrokePointSource
-import com.starpiece.docunote.domain.document.body.StrokePoints
+import com.starpiece.docunote.domain.document.body.strokePointsOf
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.NewStroke
 import com.starpiece.docunote.domain.document.model.Page
@@ -21,7 +20,6 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.launch
 import kotlin.math.sqrt
 
 /**
@@ -348,14 +346,16 @@ class HandwritingViewModel(
      * [eraserRadius] 는 지우개 원 자체의 반경이다(시각 커서가 그리는 원과 같은 값). 잉크 반폭 여유는 획마다
      * 이 함수 안에서 더하므로 호출자는 지우개 반경만 넘긴다.
      *
-     * # RemoveOverlay dispatch 정합 (multi loop)
+     * # RemoveOverlay dispatch 와 Undo 단위
      *
-     * 본 메서드는 [EditorViewModel.setDocument] 를 직접 부르지 않고, 교차한 각
-     * [StrokeElement] 에 대해 [EditorCommand.RemoveOverlay] 를 *개별* dispatch 합니다
-     * (multi dispatch loop). 단일 사용자 gesture 가 여러 stroke 를 동시
-     * 제거하더라도 각 stroke 가 단일 Undo entry 로 등록되어 fine-grained undo 가 가능
-     * 합니다. 모든 mutation 은 EditorEngine 의 4-step atomic transaction 을 거치며 Undo /
-     * Redo / autoSave / version 통합이 자동 보장됩니다 (Editor spec §5.4 dispatch 정책).
+     * 본 메서드는 [EditorViewModel.setDocument] 를 직접 부르지 않고, 교차한 각 [StrokeElement] 에 대해
+     * [EditorCommand.RemoveOverlay] 를 dispatch 합니다 — 지운 획은 화면에서 바로 사라집니다. Undo 기록은 지우개 group 이
+     * 한 번의 문지르기를 1 단위로 합칩니다(ADR-0297): 교차가 있을 때만 첫 dispatch 직전 [EditorViewModel.beginEraseGroup]
+     * 으로 group 을 열고(이미 열려 있으면 그대로), 문지르기 끝에 입력 어댑터가 [endErasing] 으로 확정합니다. 교차가 없으면
+     * group 을 열지 않아 Undo 이력에 흔적이 남지 않습니다. 모든 mutation 은 EditorEngine 의 4-step atomic transaction 을
+     * 거치며 Undo / Redo / autoSave / version 통합이 자동 보장됩니다 (Editor spec §5.4 dispatch 정책).
+     *
+     * 본문은 코루틴 없이 호출 스레드(메인)에서 바로 실행된다 — 열기 · 지우기 명령 · 끝 확정이 호출 순서대로 일어난다.
      *
      * @param pageId 대상 [Page.id].
      * @param eraserCenterX 지우개 중심 X 좌표 (Page-local EMU).
@@ -371,45 +371,56 @@ class HandwritingViewModel(
     ) {
         require(eraserRadius >= 0) { "Eraser radius must be non-negative: $eraserRadius" }
 
-        viewModelScope.launch {
-            try {
-                val document = editorViewModel.document.value
-                val page = document.pages.firstOrNull { it.id == pageId }
-                if (page == null) {
-                    logger.warning(TAG, "Page not found: ${pageId.raw}")
-                    return@launch
-                }
-
-                // 1. 지우개 범위 내 StrokeElement 찾기.
-                val elementsToRemove = page.overlays
-                    .filterIsInstance<StrokeElement>()
-                    .filter { element ->
-                        intersectsWithEraser(element, eraserCenterX, eraserCenterY, eraserRadius)
-                    }
-
-                if (elementsToRemove.isEmpty()) {
-                    return@launch
-                }
-
-                // 2. 각 element 별 단일 RemoveOverlay dispatch (multi loop).
-                //    각 stroke 가 단일 Undo entry 로 등록되어 fine-grained undo 보장.
-                for (element in elementsToRemove) {
-                    editorViewModel.dispatch(EditorCommand.RemoveOverlay(pageId, element.id))
-                }
-
-                if (BuildConfig.DEBUG) {
-                    logger.debug(TAG, "Erased ${elementsToRemove.size} stroke elements")
-                    logger.debug(TAG, "  - Page ID: ${pageId.raw}")
-                    logger.debug(
-                        TAG,
-                        "  - Eraser center: ($eraserCenterX, $eraserCenterY) EMU"
-                    )
-                    logger.debug(TAG, "  - Eraser radius: $eraserRadius EMU")
-                }
-            } catch (e: Exception) {
-                logger.error(TAG, "Failed to erase stroke elements", e)
+        try {
+            val document = editorViewModel.document.value
+            val page = document.pages.firstOrNull { it.id == pageId }
+            if (page == null) {
+                logger.warning(TAG, "Page not found: ${pageId.raw}")
+                return
             }
+
+            // 1. 지우개 범위 내 StrokeElement 찾기.
+            val elementsToRemove = page.overlays
+                .filterIsInstance<StrokeElement>()
+                .filter { element ->
+                    intersectsWithEraser(element, eraserCenterX, eraserCenterY, eraserRadius)
+                }
+
+            if (elementsToRemove.isEmpty()) {
+                return
+            }
+
+            // 2. 이 문지르기의 첫 지움이면 지우개 Undo group 을 연다 — 이미 열려 있으면 그대로(ADR-0297).
+            editorViewModel.beginEraseGroup()
+
+            // 3. 각 element 별 RemoveOverlay dispatch — 화면에서 바로 사라지고, Undo 기록은 group 이 문지르기 1 단위로 합친다.
+            for (element in elementsToRemove) {
+                editorViewModel.dispatch(EditorCommand.RemoveOverlay(pageId, element.id))
+            }
+
+            if (BuildConfig.DEBUG) {
+                logger.debug(TAG, "Erased ${elementsToRemove.size} stroke elements")
+                logger.debug(TAG, "  - Page ID: ${pageId.raw}")
+                logger.debug(
+                    TAG,
+                    "  - Eraser center: ($eraserCenterX, $eraserCenterY) EMU"
+                )
+                logger.debug(TAG, "  - Eraser radius: $eraserRadius EMU")
+            }
+        } catch (e: Exception) {
+            logger.error(TAG, "Failed to erase stroke elements", e)
         }
+    }
+
+    /**
+     * 지우개 문지르기 끝 — 이 문지르기에서 지운 획이 있었으면 그 전체를 Undo 1 단위로 확정한다(ADR-0297).
+     *
+     * 입력 어댑터가 지우개 경로가 끝나는 모든 경로(손 뗌 · 시스템 터치 취소 · 두 번째 손가락 양보 · 손가락 펜 tap ·
+     * long-press · 입력 코루틴 취소)에서 한 번 부른다. 취소로 끝나도 지운 획은 되살리지 않고 한 단위로 남긴다. 지운 획이
+     * 없으면 아무것도 하지 않는다.
+     */
+    fun endErasing() {
+        editorViewModel.commitEraseGroup()
     }
 
     // ==================== Private helpers ====================
@@ -495,9 +506,7 @@ class HandwritingViewModel(
     /**
      * [element] 의 점 열(page-local 절대 EMU) — 원본이 메모리에 있으면 원본, 없으면 LOD.
      */
-    private fun strokePointsOf(element: StrokeElement): StrokePointSource =
-        editorViewModel.bodies.peek(element.body)?.let { StrokePoints.of(it, element.origin) }
-            ?: StrokePoints.of(element.lod, element.origin)
+    private fun strokePointsOf(element: StrokeElement): StrokePointSource = editorViewModel.bodies.strokePointsOf(element)
 
     /**
      * 선분-원 교차 알고리즘.

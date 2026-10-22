@@ -39,6 +39,7 @@ class ToastUserNotifier(private val context: Context) : UserNotifier {
         const val CREATE_FAILED = "문서 생성 실패"
         const val RENAME_FAILED = "이름 변경 실패"
         const val DELETE_FAILED = "삭제 실패"
+        const val COPY_FAILED = "복사하지 못했습니다"
 
         /** 알림 → (문면, 긴 Toast 여부). */
         fun toastOf(notice: UserNotice): Pair<String, Boolean> = when (notice) {
@@ -65,6 +66,7 @@ class ToastUserNotifier(private val context: Context) : UserNotifier {
             UserNotice.CreateFailed -> CREATE_FAILED to false
             UserNotice.RenameFailed -> RENAME_FAILED to false
             UserNotice.DeleteFailed -> DELETE_FAILED to false
+            UserNotice.CopyFailed -> COPY_FAILED to false
         }
     }
 }

@@ -69,10 +69,16 @@ import com.starpiece.docunote.presentation.rendering.InputCoordinateResolver
 import com.starpiece.docunote.presentation.rendering.ShapeRenderer
 import com.starpiece.docunote.presentation.rendering.ViewportCalculator
 import kotlin.math.roundToInt
+import com.starpiece.docunote.application.viewmodel.element.LassoSelectionController
+import com.starpiece.docunote.presentation.rendering.StrokeRenderer
+import com.starpiece.docunote.presentation.compose.screens.layers.BoundaryHighlightLayer
+import com.starpiece.docunote.presentation.compose.screens.layers.LassoPreviewLayer
+import com.starpiece.docunote.presentation.compose.screens.layers.LassoSelectionLayer
 
 /**
  * 편집 캔버스의 콘텐츠 레이어 — 명시 변환 layer 를 가진 inner Box 하나와 그 안의 시각 레이어(페이지 chrome · 콘텐츠 Canvas ·
- * 선택 · 선택 핸들 · 조합 밑줄 · caret · 잉크 미리보기 · 도형 · 이미지 · 배치 dim / 고스트 · 되돌림 강조).
+ * 선택 · 선택 핸들 · 조합 밑줄 · caret · 잉크 미리보기 · 도형 · 이미지 · 배치 dim / 고스트 · 올가미 묶음 선택 · 되돌림 강조 ·
+ * 올가미 경로).
  *
  * [EditorCanvas] 의 outer Box(viewport) 안에서 불리며, 레이아웃 노드를 새로 만들지 않는다 — 본문이 곧 inner Box 하나다(노드 구조 ·
  * testTag · zIndex · modifier 체인 순서는 편집 캔버스 봉인 테스트가 잰다).
@@ -123,6 +129,8 @@ internal fun EditorContentLayers(
     shapeOwnerPageOriginContentPx: PointPx?,
     imageViewModel: ImageViewModel,
     imageRenderer: ImageRenderer,
+    strokeRenderer: StrokeRenderer,
+    lassoController: LassoSelectionController,
     selectedImageElementState: State<ImageElement?>,
     imageEphemeralActive: Boolean,
     imageCropPreviewActive: Boolean,
@@ -504,6 +512,10 @@ internal fun EditorContentLayers(
                 // 시각 Layer 영역 비어있음 — ShapeLayer 는 inner `when` 블록 직후 sub-Box
                 //   sibling always-on placement (StateFlow non-null 시 자연 시각화).
             }
+            is InputMode.Lasso -> {
+                // 시각 Layer 영역 비어있음 — 올가미 모드에는 텍스트 caret · 선택 하이라이트가 없다(한 손가락은 올가미).
+                //   올가미 경로 · 묶음 선택 층은 always-on sibling 이다(아래 [LassoSelectionLayer] · [LassoPreviewLayer]).
+            }
         }
 
         // ============================================================================
@@ -654,6 +666,81 @@ internal fun EditorContentLayers(
                     .zIndex(2.72f)
             )
         }
+
+        // ============================================================================
+        // [LassoSelectionLayer] (Z=2.73) · [LassoPreviewLayer] (Z=2.76) always-on placement — sub-Box sibling.
+        //
+        // 묶음 선택 층: 고른 element 마다 되돌림 강조와 같은 형상 · 색(피크 알파 고정) + 합집합 잉크 경계 점선 사각형, 이동 중이면
+        //   잡은 element 본체(자르지 않음 — 문서 합성은 그 id 를 건너뛴다, skipElementIds), 멈춰 있으면 고른 획의 소유 페이지 밖
+        //   몫(문서 합성은 페이지 사각형으로 자르므로). 끄는 동안의 변위는 층 안
+        //   노드의 레이어 이동 값으로만 반영한다. 입력 모드와 무관하게 둔다 — 묶음은 올가미 모드에서만 생기고 모드를 떠나면 선택 수명
+        //   정책이 지운다. element 핸들(2.7) 위 · 되돌림 강조(2.75) 아래.
+        // 올가미 경로 층: 진행 중 올가미 점선 — 되돌림 강조 위(그리는 중인 손의 피드백이 가려지지 않게) · 텍스트 선택(2.8) 아래.
+        //   선택 · 미리보기 · 경로는 State 로 수집해 provider 로 넘긴다 — 이동 · 그리기 프레임마다 바뀌는 값이 이 본문을 다시
+        //   구성하지 않는다.
+        // ============================================================================
+        val lassoSelectionState = lassoController.selection.collectAsState()
+        val lassoMovePreviewState = lassoController.movePreview.collectAsState()
+        val lassoPathState = lassoController.lassoPath.collectAsState()
+        LassoSelectionLayer(
+            selection = { lassoSelectionState.value },
+            movePreview = { lassoMovePreviewState.value },
+            document = document,
+            pageViewports = viewportPages,
+            inputCoordinateResolver = inputCoordinateResolver,
+            dpi = dpi,
+            strokeRenderer = strokeRenderer,
+            shapeRenderer = shapeRenderer,
+            imageRenderer = imageRenderer,
+            mediaContext = mediaContext,
+            scaleProvider = { transformState().scale },
+            originalBitmapEpoch = { originalBitmapEpoch.value },
+            residencyEpoch = { residencyEpoch.value },
+            modifier = Modifier
+                .fillMaxSize()
+                .zIndex(2.73f)
+        )
+        LassoPreviewLayer(
+            lassoPath = { lassoPathState.value },
+            document = document,
+            inputCoordinateResolver = inputCoordinateResolver,
+            dpi = dpi,
+            scaleProvider = { transformState().scale },
+            modifier = Modifier
+                .fillMaxSize()
+                .zIndex(2.76f)
+        )
+
+        // ============================================================================
+        // [BoundaryHighlightLayer] (Z=2.74) always-on placement — sub-Box sibling.
+        //
+        // 책임: element 조작이 페이지 벽에 막힌 동안 막힌 변의 접촉 구간 주변을 네온으로 밝히고, 풀리면 짧게 페이드한다.
+        // 막힘 상태 출처는 넷이다 — 선택 도형 조작 · 도형 그리기 끝점 · 선택 이미지 조작 · 올가미 묶음 이동. 막힌 동안 접촉 경계가
+        // 프레임마다 바뀌므로 State 로 수집해 provider 로 넘기고, 이 본문은 그 값을 읽지 않는다(레이어 효과 · 그리기 단계만 읽는다).
+        //
+        // z 근거: element chrome(2.5 · 2.7)과 끄는 묶음 본체(2.73) 위 — 큰 축에서 element 가 덮은 변도 보인다. 되돌림
+        // 강조(2.75)와는 동시에 뜨지 않고, 올가미 경로(2.76) · 텍스트 조작 chrome(2.8~3)은 덮지 않는다.
+        // ============================================================================
+        val shapeBoundaryBlockState = shapeViewModel.shapeBoundaryBlock.collectAsState()
+        val drawingBoundaryBlockState = shapeViewModel.drawingBoundaryBlock.collectAsState()
+        val imageBoundaryBlockState = imageViewModel.imageBoundaryBlock.collectAsState()
+        val lassoBoundaryBlockState = lassoController.boundaryBlock.collectAsState()
+        BoundaryHighlightLayer(
+            blocks = {
+                listOfNotNull(
+                    shapeBoundaryBlockState.value,
+                    drawingBoundaryBlockState.value,
+                    imageBoundaryBlockState.value,
+                    lassoBoundaryBlockState.value
+                )
+            },
+            pageViewports = viewportPages,
+            dpi = dpi,
+            scaleProvider = { transformState().scale },
+            modifier = Modifier
+                .fillMaxSize()
+                .zIndex(2.74f)
+        )
 
         // ============================================================================
         // [RevealHighlightLayer] (Z=2.75) always-on placement — sub-Box sibling.

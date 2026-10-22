@@ -125,9 +125,9 @@ class ElementControllerSet(
      * 아닌 element 만 합성 순서 최상위 후보로 받으므로 cross-type 겹침이 합성 순서로 정확히 해소되고, 손글씨가
      * 그 아래 도형·이미지의 hit 를 가리지 않습니다. hit element type 으로 controller 를 선택해
      * 반환합니다(호출자는 [Resolution.select] 로 VM 고유 hook 경유 선택 진입).
-     * [Resolution.select] 는 반대 type 의 선택을 먼저 해제하여 전역 단일 선택을 보장합니다.
-     * 새 [PageElement] 종류는 이 분기에서 hit 결과(controller 와 선택 진입 action, 또는 `null`)를
-     * 정해야 컴파일됩니다.
+     * [Resolution.select] 는 [select] 로 반대 type 의 선택을 먼저 해제하여 전역 단일 선택을 보장합니다.
+     * 종류 분기는 [controllerFor](hit 후보 · controller) 와 [select](선택 진입)가 가진다 — 새 [PageElement] 종류는
+     * 그 두 분기에서 정해야 컴파일됩니다.
      *
      * @param pageId hit 대상 Page 의 [PageId].
      * @param point Page-local EMU 좌표.
@@ -140,19 +140,32 @@ class ElementControllerSet(
             val controller = controllerFor(candidate)
             controller != null && controller.selectedId.value != candidate.id
         } ?: return null
-        return when (element) {
-            is ShapeElement -> Resolution(shapeController, element) {
-                // cross-type 단일 선택 — 반대 type(Image) 선택 해제 후 Shape 선택.
-                onDeselectImage()
-                onSelectShape(element.id)
-            }
-            is ImageElement -> Resolution(imageController, element) {
-                // cross-type 단일 선택 — 반대 type(Shape) 선택 해제 후 Image 선택.
-                onDeselectShape()
-                onSelectImage(element.id)
-            }
-            is StrokeElement -> null
+        val controller = controllerFor(element) ?: return null
+        return Resolution(controller, element) { select(element) }
+    }
+
+    /**
+     * [element] 를 단일 선택한다 — 반대 type 의 선택을 먼저 해제하고 VM 고유 select hook 을 거친다(cross-type 단일 선택).
+     * hit 판정의 선택 진입([Resolution.select])과 올가미 결과의 단일 선택 넘김(도형 · 이미지 하나)이 함께 쓰는 진입점이다.
+     *
+     * 조작 controller 가 없는 종류(획)는 아무것도 하지 않는다 — 획은 단일 선택이 없다(올가미 묶음 선택만).
+     *
+     * @param element 선택할 element.
+     * @return 선택한 element 의 조작 controller(메뉴 요청 등 후속 호출용), 획이면 null.
+     * @see <a href="/Guidelines/element종류추가가이드">element 종류 추가 가이드</a>
+     */
+    fun select(element: PageElement): ElementTransformController<out PageElement>? = when (element) {
+        is ShapeElement -> {
+            onDeselectImage()
+            onSelectShape(element.id)
+            shapeController
         }
+        is ImageElement -> {
+            onDeselectShape()
+            onSelectImage(element.id)
+            imageController
+        }
+        is StrokeElement -> null
     }
 
     /** 두 controller 의 선택을 모두 해제 (빈영역 tap 등) — VM 고유 deselect hook 경유. */

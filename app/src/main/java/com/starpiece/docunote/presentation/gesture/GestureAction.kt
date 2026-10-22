@@ -82,6 +82,9 @@ sealed interface GestureAction {
     /** 진행 도형 취소 — [GestureState.ShapeDrawing] 에서 2-finger 승격 · 취소 신호가 오면 산출한다(핸드오프). */
     data object ShapeDrawCancel : GestureAction
 
+    /** 올가미 경로 취소 — 2-finger 승격 · 취소 신호(진행 경로 폐기, 아무것도 고르지 않는다). */
+    data object LassoCancel : GestureAction
+
     // ── Image placement (배치 모드 고스트 끌기: End=확정 / Cancel=고스트만 거둠) ────────────
     /**
      * 배치 고스트 시작 — 누른 위치.
@@ -141,6 +144,17 @@ sealed interface GestureAction {
      * @property hit context menu 대상 element hit
      */
     data class ElementContextMenu(val hit: HitTarget.Element) : GestureAction
+
+    /**
+     * 묶음 grab — 묶음 이동 시작 신호. 진행 · 놓기 · 취소는 [ElementDragTo] · [ElementRelease] · [ElementCancel] 을 함께 쓴다(어댑터의
+     * 조작 세션이 묶음 · 단일을 안다).
+     *
+     * @property hit grab 대상 묶음 hit
+     */
+    data class BundleGrab(val hit: HitTarget.Bundle) : GestureAction
+
+    /** 묶음 메뉴 요청 — 묶음 위 손가락의 손 뗌 · long-press. */
+    data object BundleContextMenu : GestureAction
 
     /**
      * element 선택 해제만 — long-press 보조 액션. [Deselect] 와 달리 커서 이동을 동반하지 않는다

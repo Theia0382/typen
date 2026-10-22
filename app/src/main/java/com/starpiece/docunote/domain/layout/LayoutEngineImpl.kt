@@ -2,15 +2,18 @@ package com.starpiece.docunote.domain.layout
 
 import com.starpiece.docunote.domain.common.logging.Logger
 import com.starpiece.docunote.domain.common.logging.NoOpLogger
+import com.starpiece.docunote.domain.document.body.StrokePointSource
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.PageElement
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.ParagraphId
 import com.starpiece.docunote.domain.document.model.Run
+import com.starpiece.docunote.domain.document.model.StrokeElement
 import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.docunote.domain.layout.engine.CaretQueries
 import com.starpiece.docunote.domain.layout.engine.FlowPagination
+import com.starpiece.docunote.domain.layout.engine.LassoHitTest
 import com.starpiece.docunote.domain.layout.engine.LineXGeometry
 import com.starpiece.docunote.domain.layout.engine.OverlayHitTest
 import com.starpiece.docunote.domain.layout.engine.PageLayoutMetrics
@@ -127,6 +130,14 @@ class LayoutEngineImpl(
         pointPageLocal: PointEMU,
         isCandidate: (PageElement) -> Boolean
     ): PageElement? = OverlayHitTest.hitTestOverlay(document, pageId, pointPageLocal, isCandidate)
+
+    override fun hitTestLasso(
+        document: Document,
+        pageId: PageId,
+        lasso: List<PointEMU>,
+        isCandidate: (PageElement) -> Boolean,
+        strokePoints: (StrokeElement) -> StrokePointSource
+    ): List<PageElement> = LassoHitTest.select(document, pageId, lasso, isCandidate, strokePoints)
 
     override fun resolveCaretPosition(
         document: Document,

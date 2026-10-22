@@ -70,6 +70,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import com.starpiece.docunote.application.viewmodel.text.CaretPress
 
 /**
  * LAYOUT 탭 표시·재-seed 판정용 파생값 — 사이드바 하이라이트 페이지의 소유 PermanentPage 의
@@ -341,11 +342,12 @@ class EditorViewModel(
 
  /**
  * 현재 문서의 원본 고정 — 부를 때마다 지금 설치된 저장소로 위임하는 고정 인스턴스다. 획 확정 · 이미지 배치
- * 준비가 새 원본을 element 를 문서에 넣기 전에 여기 고정한다.
+ * 준비 · element 붙여넣기가 원본을 element 를 문서에 넣기 전에 여기 고정한다.
  */
  val bodyPinning: BodyPinning = object : BodyPinning {
  override fun pin(key: StrokeBodyKey, body: StrokeBody) = installedBodies.pin(key, body)
  override fun pin(key: MediaBodyKey, body: MediaBody) = installedBodies.pin(key, body)
+ override fun pinIfAbsent(key: MediaBodyKey, body: MediaBody) = installedBodies.pinIfAbsent(key, body)
  }
 
  /**
@@ -1046,7 +1048,7 @@ class EditorViewModel(
  }
 
  // Phase 5: result 파생 5 StateFlow 갱신 + canUndo/canRedo 재-sampling.
- applyResult(result)
+ applyResult(result, command.caretPressOrNull())
  result.goalXInContent?.let { goalX ->
  verticalGoal = VerticalGoal(result.document, result.cursor, goalX)
  }
@@ -1151,6 +1153,31 @@ class EditorViewModel(
  fun cancelFormulaEditGroup() {
  val snapshot = editorEngine.cancelUndoGroup(UndoGroupOwner.FORMULA_PANEL)
  if (snapshot != null) executeAndApply(EditorCommand.RollbackToSnapshot(snapshot), viewportHold = null)
+ sampleUndoAvailability()
+ }
+
+ // ========================================
+ // 지우개 문지르기 Undo group (ADR-0297)
+ // ========================================
+
+ /**
+ * 지우개 문지르기의 Undo group 을 연다 — 이미 지우개 group 이 열려 있으면 아무것도 하지 않는다.
+ *
+ * 한 문지르기에서 실제로 지우는 첫 순간 직전에 부른다. 다른 소유자의 group(IME 조합)이 열려 있으면 그것을 먼저
+ * 확정한다(group 은 하나뿐). 문지르는 도중 Undo · Redo 가 지우개 group 을 확정했으면 다음 지움에서 새로 연다.
+ */
+ fun beginEraseGroup() {
+ if (editorEngine.activeUndoGroupOwner == UndoGroupOwner.ERASER) return
+ editorEngine.beginUndoGroup(UndoGroupOwner.ERASER)
+ sampleUndoAvailability()
+ }
+
+ /**
+ * 지우개 문지르기의 Undo group 을 확정한다 — 지운 획이 있었으면 되돌리기 항목 하나. 지우개 group 이 열려 있지 않으면
+ * (지운 획이 없는 문지르기) 아무것도 하지 않는다.
+ */
+ fun commitEraseGroup() {
+ editorEngine.commitUndoGroup(UndoGroupOwner.ERASER)
  sampleUndoAvailability()
  }
 
@@ -1651,7 +1678,7 @@ class EditorViewModel(
  * [pendingFormat] 은 본 메서드의 책임 밖입니다 — [dispatch] 의 Phase 2 / Phase 4 에서
  * 직접 관리됩니다.
  */
- private fun applyResult(result: EditorResult) {
+ private fun applyResult(result: EditorResult, press: CaretPress? = null) {
  val previousDocument = _document.value
  // Document 인스턴스 변경 시만 documentVersion ++
  if (result.document !== _document.value) {
@@ -1661,7 +1688,7 @@ class EditorViewModel(
  _cursor.value = result.cursor
  _selection.value = result.selection
  _lastOutcome.value = result.outcome
- textContextMenu.applyOutcome(result.outcome, result.selection)
+ textContextMenu.applyOutcome(result.outcome, result.selection, press)
  logger.debug(
  TAG,
  "selLifecycle signal outcome=${result.outcome::class.simpleName} " +
@@ -1858,4 +1885,11 @@ internal fun injectGoalX(command: EditorCommand, goalX: Long): EditorCommand = w
  (command.target as? CursorTarget.Direction)?.takeIf { it.isVerticalMove() }
  ?.let { command.copy(target = it.copy(goalXInContent = goalX)) } ?: command
  else -> command
+}
+
+/** 누른 점을 싣는 명령(단어 · 단위 선택)이면 그 점 — Caret 메뉴의 element 붙여넣기 위치. */
+private fun EditorCommand.caretPressOrNull(): CaretPress? = when (this) {
+ is EditorCommand.SelectWordAt -> CaretPress(pageId, pointPageLocal)
+ is EditorCommand.SelectTextUnitAt -> CaretPress(pageId, pointPageLocal)
+ else -> null
 }

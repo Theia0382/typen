@@ -72,7 +72,8 @@ object FingerPenTouch {
     }
 
     /**
-     * 손가락 펜 켬의 손가락 down 이 판정 없이 엔진 경로로 가는지 — 텍스트 선택 핸들, 또는 선택된 element(핸들 · 본체) 위.
+     * 손가락 펜 켬의 손가락 down 이 판정 없이 엔진 경로로 가는지 — 텍스트 선택 핸들, 선택된 element(핸들 · 본체), 올가미 묶음
+     * 경계 위(묶음 hit 는 올가미 모드에서만 생긴다).
      *
      * 화면 위 명시 조작물(핸들)과 방금 고른 element 는 그리기가 아니라 조작 의도다. 이 down 은 손가락 펜 꺼짐 손가락과 같이
      * 엔진의 의도 미확정 대기로 가고, 잉크가 아니므로 텍스트 선택을 접지 않는다. 미선택 element 위는 잉크다(그림 위 주석).
@@ -81,7 +82,7 @@ object FingerPenTouch {
      * @return 엔진 경로로 가면 `true`
      */
     fun routesToEngine(hit: HitTarget): Boolean = when (hit) {
-        is HitTarget.SelectionHandle -> true
+        is HitTarget.SelectionHandle, is HitTarget.Bundle -> true
         is HitTarget.Element -> hit.selected
         HitTarget.Text, HitTarget.TextWithElementSelected, HitTarget.Empty -> false
     }

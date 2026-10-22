@@ -320,6 +320,7 @@ internal enum class ImeSessionTrigger {
     LONG_PRESS,
     FORMULA_PANEL_CLOSED,
     SHAPE_TOOL,
+    LASSO_TOOL,
     STROKE_RELEASE,
     ERASER_RELEASE,
     ELEMENT_RELEASE,

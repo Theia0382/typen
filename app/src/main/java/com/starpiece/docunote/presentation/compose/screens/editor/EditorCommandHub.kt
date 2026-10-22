@@ -7,6 +7,7 @@ import com.starpiece.docunote.application.viewmodel.PreparedPaste
 import com.starpiece.docunote.application.viewmodel.ImageViewModel
 import com.starpiece.docunote.application.viewmodel.ShapeViewModel
 import com.starpiece.docunote.application.viewmodel.element.ContextMenuRequest
+import com.starpiece.docunote.application.viewmodel.element.LassoKind
 import com.starpiece.docunote.domain.document.OverlayReorder
 import com.starpiece.docunote.domain.document.model.ImageElement
 import com.starpiece.docunote.domain.document.model.PageSettings
@@ -30,6 +31,7 @@ import com.starpiece.docunote.presentation.compose.screens.model.resolveImageSty
 import com.starpiece.docunote.presentation.compose.screens.model.resolveSelectedElementDeleteTarget
 import com.starpiece.docunote.presentation.compose.screens.model.resolveShapeStyleTarget
 import com.starpiece.docunote.presentation.compose.toolbar.resolvePenConfigChange
+import com.starpiece.docunote.presentation.compose.toolbar.toggledLassoKinds
 import com.starpiece.docunote.presentation.compose.util.ImeInputCoordinator
 import com.starpiece.docunote.presentation.compose.util.applyToolbarTextFormat
 import com.starpiece.docunote.presentation.input.InputMode
@@ -66,6 +68,7 @@ internal class EditorClipboardActions(
  * @param imeCoordinator 조합 버퍼 소유자 — 조합 중 서식 적용 · 문단 서식의 재기준선 dispatch 와 텍스트 메뉴의 조합 확정 · 버퍼 초기화.
  * @param clipboard 호출 시점의 클립보드 동작 묶음(화면 인자가 바뀌면 최신 묶음).
  * @param diagnostics DEBUG 로그의 "inputMode=… collapsedBefore=…" 문면 공급.
+ * @param elementPasteAtCaret Caret 메뉴의 붙여넣기를 element 클립 붙여넣기로 처리했으면 true — 아니면 텍스트 붙여넣기다.
  */
 internal class EditorCommandHub(
     private val editorViewModel: EditorViewModel,
@@ -76,6 +79,7 @@ internal class EditorCommandHub(
     private val imeCoordinator: ImeInputCoordinator,
     private val clipboard: () -> EditorClipboardActions,
     private val diagnostics: () -> String,
+    private val elementPasteAtCaret: () -> Boolean = { false },
 ) {
     // ------------------------------------------------------------------ HOME
 
@@ -119,6 +123,9 @@ internal class EditorCommandHub(
      */
     fun onPenConfigChanged(newConfig: PenConfig, placementActive: Boolean) {
         if (placementActive) imageViewModel.cancelPlacement()
+        // 올가미 모드에서 펜 · 지우개를 고르면 그 도구로 돌아간다(올가미 모드에서는 색 · 두께 섹션이 숨겨져 있어 이 변경은 펜 종류
+        //   선택뿐이다). 도형 도구 무장 중에는 입력 모드를 건드리지 않는다.
+        if (toolState.inputMode is InputMode.Lasso) toolState.inputMode = InputMode.TextInput
         val (resolvedConfig, updatedMemory) =
             resolvePenConfigChange(toolState.penConfig, newConfig, toolState.penToolMemory)
         toolState.penConfig = resolvedConfig
@@ -148,6 +155,27 @@ internal class EditorCommandHub(
             )
         }
         toolState.fingerAsPenEnabled = enabled
+    }
+
+    /**
+     * 올가미 도구 선택 — 올가미 모드로 들어가며 IME 세션을 끈다(올가미 모드의 한 손가락은 올가미라 텍스트 입력 위치를 놓을 수
+     * 없다). 배치 모드면 먼저 취소한다. 이미 올가미 모드면 아무것도 하지 않는다(펜 · 지우개를 골라야 나간다).
+     *
+     * @param placementActive 화면이 composition 에서 읽은 배치 모드 여부.
+     */
+    fun onLassoToolSelected(placementActive: Boolean) {
+        if (toolState.inputMode is InputMode.Lasso) return
+        if (placementActive) imageViewModel.cancelPlacement()
+        toolState.inputMode = InputMode.Lasso
+        imeSession.deactivate(ImeSessionTrigger.LASSO_TOOL)
+        if (BuildConfig.DEBUG) {
+            AndroidLogger.debug(EDITOR_SCREEN_LOG_TAG, "InputMode → Lasso")
+        }
+    }
+
+    /** 올가미 종류 필터 칸 하나를 켜고 끈다 — 마지막 하나는 끌 수 없다([toggledLassoKinds]). */
+    fun onLassoKindToggled(kind: LassoKind) {
+        toolState.lassoKinds = toggledLassoKinds(toolState.lassoKinds, kind)
     }
 
     // ------------------------------------------------------------------ INSERT
@@ -308,12 +336,7 @@ internal class EditorCommandHub(
      * @param imageMenuRequest 호출 순간의 이미지 메뉴 신호.
      */
     fun onSelectedElementDelete(shapeMenuRequest: ContextMenuRequest?, imageMenuRequest: ContextMenuRequest?) {
-        when (resolveSelectedElementDeleteTarget(shapeMenuRequest, imageMenuRequest)) {
-            SelectedElementDeleteTarget.SHAPE -> shapeViewModel.deleteSelectedShape()
-            SelectedElementDeleteTarget.IMAGE -> imageViewModel.deleteSelectedImage()
-            SelectedElementDeleteTarget.NONE -> Unit
-        }
-        dismissElementMenus()
+        deleteSelectedElement(shapeViewModel, imageViewModel, shapeMenuRequest, imageMenuRequest)
     }
 
     /** 선택 이미지 crop 진입 — 메뉴를 닫는다. */
@@ -344,6 +367,8 @@ internal class EditorCommandHub(
     /**
      * 텍스트 컨텍스트 메뉴 동작 — 클립보드 host 위임 또는 전체 선택 dispatch.
      *
+     * 붙여넣기는 Caret 메뉴에서 element 클립이 시스템 클립보드의 최신이면 element 붙여넣기([elementPasteAtCaret])가 먼저다.
+     *
      * IME 프롤로그 · 에필로그를 함께 지킨다: 전체 선택은 선택 생산자(I-EE7)라 dispatch 직전 조합을 확정하고(메뉴가 떠 있는
      * 동안 조합이 활성일 수 없다는 추론에 기대지 않는다 — editor Spec §24.7), 복사를 뺀 동작은 실행 직후 IME 버퍼를
      * 초기화한다(잘라내기 · 붙여넣기 · 삭제는 문서를 바꾸고, 전체 선택은 선택을 새로 세운다). 전체 선택을 뺀 동작은 끝에 선택을
@@ -352,7 +377,10 @@ internal class EditorCommandHub(
     fun onTextContextMenuAction(action: TextContextMenuAction) {
         if (action == TextContextMenuAction.SelectAll) imeCoordinator.finalizeComposingIfActive()
         val actions = clipboard()
-        when (action) {
+        // Caret 메뉴에서 element 클립이 최신이면 누른 점에 element 를 붙인다(텍스트 붙여넣기 대신) — 마무리(선택 접기 · 버퍼
+        //   초기화)는 텍스트 붙여넣기와 같다.
+        val elementPasted = action == TextContextMenuAction.Paste && elementPasteAtCaret()
+        if (!elementPasted) when (action) {
             // 클립보드 동작은 편집 진입 호스트의 클립보드 host 에 위임한다. 전체 선택은 클립보드와 무관하다.
             TextContextMenuAction.Cut -> actions.cut()
             TextContextMenuAction.Copy -> actions.copy()
@@ -396,9 +424,35 @@ internal class EditorCommandHub(
     }
 
     private fun dismissElementMenus() {
-        shapeViewModel.dismissContextMenu()
-        imageViewModel.dismissContextMenu()
+        dismissSelectedElementMenus(shapeViewModel, imageViewModel)
     }
 
     private fun log(trigger: String) = logSelectionLifecycleTrigger(trigger, diagnostics)
+}
+
+/**
+ * 선택 element 삭제 — 메뉴 신호가 가리키는 종류의 선택만 지우고 두 메뉴 신호를 닫는다. 메뉴 "삭제"([EditorCommandHub]) 와
+ * element 잘라내기 · 키 삭제([ElementEditActions])가 함께 쓰는 단일 경로다.
+ *
+ * @param shapeMenuRequest 도형 메뉴 신호(키 경로는 선택 id 로 만든 값).
+ * @param imageMenuRequest 이미지 메뉴 신호.
+ */
+internal fun deleteSelectedElement(
+    shapeViewModel: ShapeViewModel,
+    imageViewModel: ImageViewModel,
+    shapeMenuRequest: ContextMenuRequest?,
+    imageMenuRequest: ContextMenuRequest?,
+) {
+    when (resolveSelectedElementDeleteTarget(shapeMenuRequest, imageMenuRequest)) {
+        SelectedElementDeleteTarget.SHAPE -> shapeViewModel.deleteSelectedShape()
+        SelectedElementDeleteTarget.IMAGE -> imageViewModel.deleteSelectedImage()
+        SelectedElementDeleteTarget.NONE -> Unit
+    }
+    dismissSelectedElementMenus(shapeViewModel, imageViewModel)
+}
+
+/** 도형 · 이미지 메뉴 신호를 닫는다(멱등). */
+internal fun dismissSelectedElementMenus(shapeViewModel: ShapeViewModel, imageViewModel: ImageViewModel) {
+    shapeViewModel.dismissContextMenu()
+    imageViewModel.dismissContextMenu()
 }

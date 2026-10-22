@@ -440,6 +440,7 @@ private fun EditorContent(
     // 문서 값과 그 원본 본문 저장소는 한 쌍이다 — 문서는 화면 의존 묶음 · ViewModel 에, 저장소는 ViewModel 에 함께 넘긴다.
     val document = opened.document
     val clipboardHost = LocalTextClipboardHost.current
+    val elementClipMarker = LocalElementClipMarker.current
 
     val koin = getKoin()
     val transfers: SafDocumentTransfers = koinInject()
@@ -739,6 +740,7 @@ private fun EditorContent(
             onPasteAction = { clipboardHost.paste(editorViewModel) },
             onDeleteAction = { clipboardHost.delete(editorViewModel) },
             canPasteFromHost = { clipboardHost.canPaste() },
+            elementClipMarker = elementClipMarker,
             imeShrinkPx = imeShrinkPx,
             recentColors = recentColors,
             onRecentColorUsed = recentColorController::record,

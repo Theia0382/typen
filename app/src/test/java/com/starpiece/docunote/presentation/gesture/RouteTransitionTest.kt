@@ -14,7 +14,7 @@ import org.junit.Test
 /**
  * [DefaultGestureEngine] 의 **라우팅 우선순위 불변식** 회귀 게이트.
  *
- * `GestureEngineTest` 가 10 상태 × 6 이벤트 = 60 셀의 개별 전이를 그룹별로 덮는다면, 본 테스트는
+ * `GestureEngineTest` 가 상태 × 이벤트 셀의 개별 전이를 그룹별로 덮는다면, 본 테스트는
  * `process()` 의 **분기 우선순위 자체**(어느 규칙이 어느 규칙보다 먼저 매칭되는가)를 상태 전수
  * 순회로 고정한다. 이 우선순위가 깨지면 진행 제스처가 2-finger / 시스템 취소에 선점되지 못해
  * stroke / shape / element 조작이 viewport 변형과 충돌하는 회귀가 발생한다.
@@ -26,7 +26,7 @@ import org.junit.Test
  *    매칭되어 [GestureState.Idle] 로 복귀한다.
  * 3. **종료 액션 → viewport 순서** — 진행 제스처가 있는 상태에서 2-finger 승격 시 종료 액션이
  *    `ViewportTransform` 보다 앞선다.
- * 4. **Idle PointerDown 진입 순서** — 지우개 입력(배치 모드 아님) > ShapeDrawing > 배치 > 손글씨 > SingleTouch > 무시.
+ * 4. **Idle PointerDown 진입 순서** — 지우개 입력(배치 모드 아님) > ShapeDrawing > 올가미 > 배치 > 손글씨 > SingleTouch > 무시.
  *    어댑터는 이 전이가 낸 상태로 down 의 경로를 고른다(진입 판정의 단일 권위).
  * 5. **초기 동시 2-finger** — 첫 프레임이 2-finger 이면 부작용 없이 곧장 ZoomPan 승격.
  *
@@ -54,7 +54,7 @@ class RouteTransitionTest : BaseTest() {
         placementActive = placementActive
     )
 
-    /** 10 arm 전수 — 우선순위 불변식을 상태 무관하게 순회 검증하기 위한 대표 인스턴스. */
+    /** 11 arm 전수 — 우선순위 불변식을 상태 무관하게 순회 검증하기 위한 대표 인스턴스. */
     private val allStates: List<GestureState> = listOf(
         GestureState.Idle,
         GestureState.SingleTouch(p0),
@@ -62,6 +62,7 @@ class RouteTransitionTest : BaseTest() {
         GestureState.ZoomPan,
         GestureState.Handwriting,
         GestureState.ShapeDrawing,
+        GestureState.Lassoing,
         GestureState.ElementManipulating,
         GestureState.SelectionDragging,
         GestureState.ImagePlacing,
@@ -77,7 +78,7 @@ class RouteTransitionTest : BaseTest() {
     // ── 불변식 1: 2-finger 승격 최우선 (모든 상태) ──────────────────────────────────
 
     @Test
-    fun `MultiFingerMove promotes to ZoomPan from every one of the ten states`() {
+    fun `MultiFingerMove promotes to ZoomPan from every one of the eleven states`() {
         for (state in allStates) {
             val t = engine.process(state, multi, ctx())
             assertThat(t.newState).isEqualTo(GestureState.ZoomPan)
@@ -100,7 +101,7 @@ class RouteTransitionTest : BaseTest() {
     // ── 불변식 2: 시스템 취소 차순위 (모든 상태) ────────────────────────────────────
 
     @Test
-    fun `Cancel returns to Idle from every one of the ten states`() {
+    fun `Cancel returns to Idle from every one of the eleven states`() {
         for (state in allStates) {
             val t = engine.process(state, GestureEvent.Cancel, ctx())
             assertThat(t.newState).isEqualTo(GestureState.Idle)
@@ -115,6 +116,7 @@ class RouteTransitionTest : BaseTest() {
             val expected: GestureAction = when (state) {
                 is GestureState.Handwriting -> GestureAction.StrokeCancel
                 is GestureState.ShapeDrawing -> GestureAction.ShapeDrawCancel
+                is GestureState.Lassoing -> GestureAction.LassoCancel
                 is GestureState.ElementManipulating -> GestureAction.ElementCancel
                 is GestureState.SelectionDragging -> GestureAction.SelectionDragEnd
                 is GestureState.ImagePlacing -> GestureAction.PlacementCancel
@@ -131,6 +133,7 @@ class RouteTransitionTest : BaseTest() {
         val expectedHead = mapOf(
             GestureState.Handwriting to GestureAction.StrokeCancel,
             GestureState.ShapeDrawing to GestureAction.ShapeDrawCancel,
+            GestureState.Lassoing to GestureAction.LassoCancel,
             GestureState.ElementManipulating to GestureAction.ElementCancel,
             GestureState.SelectionDragging to GestureAction.SelectionDragEnd,
             GestureState.ImagePlacing to GestureAction.PlacementCancel
@@ -281,6 +284,37 @@ class RouteTransitionTest : BaseTest() {
             assertThat(t.newState).isEqualTo(GestureState.SingleTouch(p0))
             assertThat(t.actions).containsExactly(GestureAction.None)
         }
+    }
+
+    @Test
+    fun `Idle down in lasso mode wins over placement and finger-as-pen handwriting`() {
+        // 올가미 모드는 배치 · 손글씨 갈래보다 먼저다 — 손가락 펜이 켜져 있어도 한 손가락은 올가미다.
+        for (kind in listOf(PointerKind.Stylus, PointerKind.Touch)) {
+            val t = engine.process(
+                GestureState.Idle,
+                GestureEvent.PointerDown(p0, kind),
+                ctx(inputMode = InputMode.Lasso, fingerAsPenEnabled = true, placementActive = true)
+            )
+            assertThat(t.newState).isEqualTo(GestureState.Lassoing)
+            assertThat(t.actions).containsExactly(GestureAction.None)
+        }
+    }
+
+    @Test
+    fun `Idle down in lasso mode yields to eraser input and shape mode`() {
+        // 대조 — 지우개 입력은 올가미 모드에서도 지운다, 도형 모드는 올가미 갈래 앞이다.
+        val eraser = engine.process(
+            GestureState.Idle,
+            GestureEvent.PointerDown(p0, PointerKind.Eraser),
+            ctx(inputMode = InputMode.Lasso)
+        )
+        assertThat(eraser.newState).isEqualTo(GestureState.Handwriting)
+        val shape = engine.process(
+            GestureState.Idle,
+            GestureEvent.PointerDown(p0, PointerKind.Touch),
+            ctx(inputMode = InputMode.ShapeDrawing, shapeAvailable = true)
+        )
+        assertThat(shape.newState).isEqualTo(GestureState.ShapeDrawing)
     }
 
     // ── 불변식 5: 초기 동시 2-finger ────────────────────────────────────────────────

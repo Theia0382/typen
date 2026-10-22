@@ -68,6 +68,7 @@ import androidx.tracing.trace
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.application.viewmodel.DeletePageTarget
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
+import com.starpiece.docunote.application.viewmodel.element.ElementClipMarker
 import com.starpiece.docunote.application.viewmodel.ImageViewModel
 import com.starpiece.docunote.application.viewmodel.PlacementPrepareResult
 import com.starpiece.docunote.application.viewmodel.ShapeViewModel
@@ -127,6 +128,7 @@ import com.starpiece.docunote.presentation.logging.AndroidLogger
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import com.starpiece.docunote.presentation.compose.screens.LassoMenuBinding
 
 /**
  * 편집 화면 조립 단위(화면 · IME 세션 · 선택 수명 · 명령 허브)의 DEBUG 로그 태그 — 실기기 검증의 로그 앵커가 이 태그로
@@ -347,6 +349,8 @@ internal fun shouldReseedMarginPreset(previousOwnerPageId: PageId?, ownerPageId:
  *   소유자는 [com.starpiece.docunote.presentation.compose.screens.editor.SystemTextClipboardHost.canPaste]) — 텍스트
  *   context menu 의 붙여넣기 항목 활성 여부(`isTextContextMenuActionEnabled`)로 그대로
  *   반영된다(내용 read 아님).
+ * @param elementClipMarker element 묶음 복사의 시스템 클립보드 표지 — 클립보드 host 와 같은 인스턴스(편집 진입 호스트가 지역값으로
+ *   받아 내린다). element 붙여넣기가 최신 클립인지 이것으로 가른다.
  * @param imeShrinkPx 호스트가 소프트 키보드 표출로 **추가로** 소비한 bottom px 를 되읽는 지연
  *   람다. [EditorCanvas] 로 그대로 통과해 초기 center(fit) 기준 높이 산출에 쓰인다 —
  *   본 Composable 은 값을 만들지 않고 중계만 한다. 기본값 `{ 0 }` 은 호출부가 IME 를 인셋에
@@ -380,6 +384,7 @@ fun EditorScreen(
     onPasteAction: () -> Unit,
     onDeleteAction: () -> Unit,
     canPasteFromHost: () -> Boolean,
+    elementClipMarker: ElementClipMarker,
     imeShrinkPx: () -> Int = { 0 },
     modifier: Modifier = Modifier,
     recentColors: List<Int>,
@@ -572,7 +577,7 @@ fun EditorScreen(
     }
 
     // 편집 세션 조립 — 보조 ViewModel 3종(손글씨 · 도형 · 이미지)과 element 제어([rememberEditorSessionParts]).
-    val sessionParts = rememberEditorSessionParts(editorViewModel, editorDependencies)
+    val sessionParts = rememberEditorSessionParts(editorViewModel, editorDependencies, elementClipMarker)
     val handwritingViewModel = sessionParts.handwritingViewModel
     val shapeViewModel = sessionParts.shapeViewModel
     val imageViewModel = sessionParts.imageViewModel
@@ -668,6 +673,7 @@ fun EditorScreen(
         SelectionLifecyclePolicy(
             collapseTextSelection = editorViewModel::collapseSelectionIfActive,
             deselectElements = elementControllers::deselectAll,
+            clearLassoSelection = sessionParts.lassoController::clear,
             switchToTextInput = { inputMode = InputMode.TextInput },
             diagnostics = selectionDiagnostics,
             initialCompletedDrawings = completedDrawings,
@@ -711,8 +717,12 @@ fun EditorScreen(
     // release 시 stale ephemeral 이 잘못 커밋될 수 있어 단축키를 소비만 하고 dispatch 하지 않는다.
     val shapeTransformMode by shapeViewModel.shapeMode.collectAsState()
     val imageTransformMode by imageViewModel.imageMode.collectAsState()
+    // 올가미 묶음 이동 중도 같은 게이트다(놓을 때만 문서가 바뀐다). 미리보기는 끄는 프레임마다 바뀌므로 "이동 중인가" 만 파생
+    //   상태로 읽는다 — 이 루트가 끄는 프레임마다 다시 구성되지 않는다.
+    val lassoMovePreviewState = sessionParts.lassoController.movePreview.collectAsState()
+    val lassoMoving by remember(lassoMovePreviewState) { derivedStateOf { lassoMovePreviewState.value != null } }
     val anyElementTransformActive =
-        shapeTransformMode.isTransforming || imageTransformMode.isTransforming
+        shapeTransformMode.isTransforming || imageTransformMode.isTransforming || lassoMoving
 
     // IME composing buffer coordinator.
     val imeCoordinator = remember {
@@ -752,7 +762,19 @@ fun EditorScreen(
     val clipboardActions by rememberUpdatedState(
         EditorClipboardActions(cut = onCutAction, copy = onCopyAction, paste = onPasteAction, delete = onDeleteAction)
     )
-    val commandHub = remember(editorViewModel, shapeViewModel, imageViewModel, toolState, imeSession, imeCoordinator) {
+    // element 잘라내기 · 복사 · 붙여넣기 · 삭제 실행 — 묶음 메뉴 · 단일 선택 메뉴 · Caret 메뉴 · 올가미 붙여넣기 메뉴 · 키가 함께
+    //   쓴다([ElementEditActions]). 단일 선택의 삭제는 메뉴 "삭제" 와 같은 경로([deleteSelectedElement])다.
+    val elementEdit = remember(editorViewModel, sessionParts, toolState) {
+        ElementEditActions(
+            editorViewModel = editorViewModel,
+            shapeViewModel = shapeViewModel,
+            imageViewModel = imageViewModel,
+            lasso = sessionParts.lassoController,
+            clipboard = sessionParts.clipboardController,
+            toolState = toolState,
+        )
+    }
+    val commandHub = remember(editorViewModel, shapeViewModel, imageViewModel, toolState, imeSession, imeCoordinator, elementEdit) {
         EditorCommandHub(
             editorViewModel = editorViewModel,
             shapeViewModel = shapeViewModel,
@@ -762,6 +784,7 @@ fun EditorScreen(
             imeCoordinator = imeCoordinator,
             clipboard = { clipboardActions },
             diagnostics = selectionDiagnostics,
+            elementPasteAtCaret = elementEdit::pasteAtCaret,
         )
     }
 
@@ -931,6 +954,9 @@ fun EditorScreen(
     // ElementTransformController.deselect() 가 단독 소유한다.
     val selectedShapeId by shapeViewModel.selectedShapeId.collectAsState()
     val selectedImageId by imageViewModel.selectedImageId.collectAsState()
+    // 올가미 묶음 선택 — IME 세션 관측의 element 선택에 더한다(묶음 선택 중 하드웨어 키가 텍스트로 가지 않게).
+    val lassoSelectionState = sessionParts.lassoController.selection.collectAsState()
+    val lassoSelected by remember(lassoSelectionState) { derivedStateOf { lassoSelectionState.value != null } }
 
     // ============================================================================
     // 선택 수명 효과 — element 선택 · 텍스트 선택 · element 메뉴 · 입력 모드 · 이미지 배치 모드의 관측을
@@ -947,6 +973,7 @@ fun EditorScreen(
         textMenuRequest = textContextMenuRequest,
         inputMode = inputMode,
         placementActive = placementActive,
+        onInputModeApplied = elementEdit::onInputModeApplied,
     )
 
     // ============================================================================
@@ -1091,7 +1118,7 @@ fun EditorScreen(
         imeFocusRequester = imeFocusRequester,
         editableFocusClaimState = editableFocusClaimState,
         editableFocusClaims = editableFocusClaimState.claims,
-        elementSelected = selectedShapeId != null || selectedImageId != null,
+        elementSelected = selectedShapeId != null || selectedImageId != null || lassoSelected,
         anyElementTransformActive = anyElementTransformActive,
         strokeReleases = strokeReleases,
         eraserReleases = eraserReleases,
@@ -1181,6 +1208,7 @@ fun EditorScreen(
             onViewportAnchorCaptured = onViewportAnchorCaptured,
             recentColors = recentColors,
             onRecentColorUsed = onRecentColorUsed,
+            elementEdit = elementEdit,
         )
         SnackbarHost(snackbarHostState, Modifier.align(Alignment.BottomCenter))
     }
@@ -1267,6 +1295,7 @@ private fun EditorScreenBody(
     onViewportAnchorCaptured: (ViewportAnchor?) -> Unit,
     recentColors: List<Int>,
     onRecentColorUsed: (Int) -> Unit,
+    elementEdit: ElementEditActions,
 ) {
     // 재구성 계측 — 이 본문이 실행될 때마다 구간 하나
     trace(TraceSectionNames.COMPOSE_EDITOR_SCREEN_CONTENT) {}
@@ -1306,7 +1335,10 @@ private fun EditorScreenBody(
     // canPaste 는 메뉴 신호([textContextMenuRequest]) 당 1회만 평가한다 — 술어 람다 안에서 매
     // 호출마다 재평가하면(Copy 항목 평가 시에도 eager) recomposition 마다 ClipboardManager Binder
     // 조회가 중복 발생한다.
-    val canPaste = remember(textContextMenuRequest) { canPasteFromHost() }
+    //   Caret 메뉴는 element 클립이 시스템 클립보드의 최신이어도 붙여넣기를 켠다(누른 점에 element 를 붙인다).
+    val canPaste = remember(textContextMenuRequest) {
+        canPasteFromHost() || (textContextMenuRequest == TextContextMenuRequest.Caret && elementEdit.hasLatestClip())
+    }
     // canSelectAll 도 같은 관례(메뉴 신호당 1회 평가)를 따르되, 페이지 구조를 바꾸지 않는 dispatch
     // (ApplyTextFormat 등)는 신호 값을 바꾸지 않으므로 document/cursor/selection 도 key 에 넣는다 —
     // 신호만 key 로 잡으면 페이지 구조 변경 뒤 stale 활성이 남는다. 신호가 null 이면 엔진을 부르지
@@ -1363,35 +1395,54 @@ private fun EditorScreenBody(
                     imageViewModel.cancelPlacement()
                     return@onPreviewKeyEvent true
                 }
-                // 비활성 세션 키 처분(editor Spec §18.8) — KeyDown · 편집형 필드 미focus ·
-                //   세션 비활성일 때만 판정한다. resolveCtrlShortcut/resolveBareKeyRoute 를
-                //   handleEditorPreviewKey 와 별도로 한 번 더 호출하는 순수 조립이며(결선
-                //   비용), Swallow 만 여기서 소비하고 Delegate/Untouched 는 그대로
-                //   handleEditorPreviewKey 로 흘러 오늘과 동일하게 처리된다.
-                if (keyEvent.type == KeyEventType.KeyDown &&
-                    // 세션 활성은 키 도착 시점 값으로 읽는다(재구성 전 같은 프레임의 키도 최신 값)
-                    !imeSession.active &&
+                // 문서 키 라우팅 판정 — KeyDown · 편집형 필드 미focus 일 때 Ctrl 조합 · bare 키의 라우팅을 한 번만 산출해 아래
+                //   element 경로와 비활성 세션 처분이 함께 쓴다(handleEditorPreviewKey 는 같은 판정을 자기 안에서 한 번 더 한다).
+                val documentKeyDown = keyEvent.type == KeyEventType.KeyDown &&
                     !isEditableFieldFocused(editableFocusClaimState.claims, imeHasFocus)
-                ) {
-                    val disposition = resolveInactiveSessionKeyDisposition(
-                        ctrl = if (keyEvent.isCtrlPressed) {
-                            resolveCtrlShortcut(
-                                key = keyEvent.key,
-                                shiftPressed = keyEvent.isShiftPressed,
-                                transformActive = anyElementTransformActive,
-                                isRepeat = keyEvent.nativeKeyEvent.repeatCount > 0,
-                                editableFieldFocused = false,
-                            )
-                        } else null,
-                        bare = if (!keyEvent.isCtrlPressed) {
-                            resolveBareKeyRoute(
-                                key = keyEvent.key,
-                                utf16CodePoint = keyEvent.utf16CodePoint,
-                                editableFieldFocused = false,
-                                shiftPressed = keyEvent.isShiftPressed,
-                            )
-                        } else null,
+                val ctrlAction = if (documentKeyDown && keyEvent.isCtrlPressed) {
+                    resolveCtrlShortcut(
+                        key = keyEvent.key,
+                        shiftPressed = keyEvent.isShiftPressed,
+                        transformActive = anyElementTransformActive,
+                        isRepeat = keyEvent.nativeKeyEvent.repeatCount > 0,
+                        editableFieldFocused = false,
                     )
+                } else null
+                val bareRoute = if (documentKeyDown && !keyEvent.isCtrlPressed) {
+                    resolveBareKeyRoute(
+                        key = keyEvent.key,
+                        utf16CodePoint = keyEvent.utf16CodePoint,
+                        editableFieldFocused = false,
+                        shiftPressed = keyEvent.isShiftPressed,
+                    )
+                } else null
+                // element 경로 키(editor Spec §38) — element 선택의 잘라내기 · 복사 · 삭제와 element 클립 붙여넣기는 텍스트 경로 ·
+                //   비활성 세션 처분보다 먼저 판정한다(element 선택 중에는 세션이 꺼져 있어 그 처분이 키를 삼킨다).
+                if (documentKeyDown) {
+                    val elementKey = resolveElementKeyAction(
+                        ctrl = ctrlAction,
+                        bare = bareRoute,
+                        key = keyEvent.key,
+                        transformActive = anyElementTransformActive,
+                        elementSelected = elementEdit.hasSelection(),
+                        latestClip = elementEdit::hasLatestClip,
+                    )
+                    if (elementKey != null) {
+                        when (elementKey) {
+                            ElementKeyAction.Cut -> elementEdit.cutSelection()
+                            ElementKeyAction.Copy -> elementEdit.copySelection()
+                            ElementKeyAction.Paste -> elementEdit.pasteAtCurrentPage()
+                            ElementKeyAction.Delete -> elementEdit.deleteSelection()
+                        }
+                        return@onPreviewKeyEvent true
+                    }
+                }
+                // 비활성 세션 키 처분(editor Spec §18.8) — KeyDown · 편집형 필드 미focus · 세션 비활성일 때만 판정한다. 위에서
+                //   산출한 라우팅을 분류만 하는 순수 조립이며, Swallow 만 여기서 소비하고 Delegate/Untouched 는 그대로
+                //   handleEditorPreviewKey 로 흘러 오늘과 동일하게 처리된다.
+                // 세션 활성은 키 도착 시점 값으로 읽는다(재구성 전 같은 프레임의 키도 최신 값)
+                if (documentKeyDown && !imeSession.active) {
+                    val disposition = resolveInactiveSessionKeyDisposition(ctrl = ctrlAction, bare = bareRoute)
                     if (disposition == InactiveSessionKeyDisposition.Swallow) return@onPreviewKeyEvent true
                 }
                 // 키 처리 인터셉터 — 공통 조상 Box.onPreviewKeyEvent. 본문은 production 소유
@@ -1460,9 +1511,11 @@ private fun EditorScreenBody(
                     shapeViewModel = sessionParts.shapeViewModel,
                     imageViewModel = sessionParts.imageViewModel,
                     elementControllers = sessionParts.elementControllers,
+                    lassoController = sessionParts.lassoController,
                     collaborators = EditorCanvasCollaborators(
                         renderingPipeline = editorDependencies.renderingPipeline,
                         layoutEngine = editorDependencies.layoutEngine,
+                        strokeRenderer = editorDependencies.strokeRenderer,
                         shapeRenderer = editorDependencies.shapeRenderer,
                         imageRenderer = editorDependencies.imageRenderer,
                         screenOriginalBitmaps = editorDependencies.screenOriginalBitmaps,
@@ -1472,12 +1525,18 @@ private fun EditorScreenBody(
                 )
             }
             val eraserTip = eraserTipConfig(penConfig, penToolMemory)
-            val canvasPen = remember(fingerAsPenEnabled, penConfig, eraserTip) {
-                CanvasPenState(fingerAsPenEnabled = fingerAsPenEnabled, penConfig = penConfig, eraserTipConfig = eraserTip)
+            val lassoKinds = toolState.lassoKinds
+            val canvasPen = remember(fingerAsPenEnabled, penConfig, eraserTip, lassoKinds) {
+                CanvasPenState(
+                    fingerAsPenEnabled = fingerAsPenEnabled,
+                    penConfig = penConfig,
+                    eraserTipConfig = eraserTip,
+                    lassoKinds = lassoKinds
+                )
             }
             val canvasElementMenu = remember(
                 activeContextMenuRequest, selectedElementMenuActions, selectedElementMenuActionIsEnabled,
-                onSelectedElementDelete, onSelectedElementCrop, onSelectedElementMenuReorder, onSelectedElementDismiss
+                onSelectedElementDelete, onSelectedElementCrop, onSelectedElementMenuReorder, onSelectedElementDismiss, elementEdit
             ) {
                 ElementMenuBinding(
                     request = activeContextMenuRequest,
@@ -1487,6 +1546,20 @@ private fun EditorScreenBody(
                     onCrop = onSelectedElementCrop,
                     onReorder = onSelectedElementMenuReorder,
                     onDismiss = onSelectedElementDismiss,
+                    onCut = { elementEdit.cutSelection() },
+                    onCopy = { elementEdit.copySelection() },
+                )
+            }
+            // 올가미 메뉴 — 묶음 메뉴 실행 · 닫기와 붙여넣기 메뉴(위치는 [ElementEditActions.pasteMenuAt] Compose 상태).
+            val lassoPasteMenuAt = elementEdit.pasteMenuAt
+            val canvasLassoMenu = remember(elementEdit, lassoPasteMenuAt, sessionParts) {
+                LassoMenuBinding(
+                    onBundleAction = elementEdit::onBundleMenuAction,
+                    onBundleDismiss = sessionParts.lassoController::dismissMenu,
+                    pasteMenuAt = lassoPasteMenuAt,
+                    onPaste = elementEdit::onPasteMenuPaste,
+                    onPasteDismiss = elementEdit::onPasteMenuDismiss,
+                    onLongPress = elementEdit::onLassoLongPress,
                 )
             }
             val canvasTextMenu = remember(
@@ -1595,6 +1668,7 @@ private fun EditorScreenBody(
                 rotationSnapEnabled = rotationSnapEnabled,
                 pen = canvasPen,
                 elementMenu = canvasElementMenu,
+                lassoMenu = canvasLassoMenu,
                 textMenu = canvasTextMenu,
                 input = canvasInput,
                 viewportRequests = canvasViewportRequests,
@@ -1772,6 +1846,9 @@ private fun EditorScreenBody(
                 //   configuration change 회복).
                 fingerAsPenEnabled = fingerAsPenEnabled,
                 onFingerAsPenEnabledChanged = { enabled -> commandHub.onFingerAsPenEnabledChanged(enabled, placementActive) },
+                lassoKinds = toolState.lassoKinds,
+                onLassoToolSelected = { commandHub.onLassoToolSelected(placementActive) },
+                onLassoKindToggled = commandHub::onLassoKindToggled,
 
                 // 편집형 양보(claim) 신호 수신 — LayoutTab 사용자 정의 여백 · 용지 mm 필드가 4홉으로,
                 //   HomeTab 줄 간격 칸이 3홉으로 상향한 claim, 색상 팔레트 모달 창이 컴포지션 수명으로 쥐는 claim 을

@@ -3,6 +3,7 @@ package com.starpiece.docunote.presentation.compose.screens.editor
 import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
+import com.starpiece.docunote.application.viewmodel.element.ElementClipMarker
 
 /**
  * `EditorScreenHost` 가 텍스트 클립보드 액션(Cut/Copy/Paste/Delete + 붙여넣기 활성 술어)을
@@ -37,6 +38,19 @@ internal val LocalTextClipboardHost: ProvidableCompositionLocal<TextClipboardHos
     staticCompositionLocalOf {
         error(
             "LocalTextClipboardHost 가 provide 되지 않았다 — MainActivity.setContent(프로덕션) " +
+                "또는 테스트 호스팅이 provide 해야 한다"
+        )
+    }
+
+/**
+ * element 묶음 복사의 시스템 클립보드 표지([ElementClipMarker]) provide 지점 — `MainActivity.setContent` 가 [LocalTextClipboardHost] 와
+ * **같은 인스턴스**(시스템 클립보드 접근 한 곳)를, 테스트 하네스가 fake 를 provide 한다. 기본값은 [LocalTextClipboardHost] 와 같은
+ * 이유로 [error] 다 — provide 를 빠뜨리면 묶음 붙여넣기가 조용히 꺼지는 대신 composition 시점에 실패한다.
+ */
+internal val LocalElementClipMarker: ProvidableCompositionLocal<ElementClipMarker> =
+    staticCompositionLocalOf {
+        error(
+            "LocalElementClipMarker 가 provide 되지 않았다 — MainActivity.setContent(프로덕션) " +
                 "또는 테스트 호스팅이 provide 해야 한다"
         )
     }

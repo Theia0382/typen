@@ -20,6 +20,7 @@ import com.starpiece.docunote.R
 import com.starpiece.docunote.application.operation.CompletingOperations
 import com.starpiece.docunote.presentation.compose.navigation.AppNavHost
 import com.starpiece.docunote.presentation.compose.navigation.ExternalOpenRequests
+import com.starpiece.docunote.presentation.compose.screens.editor.LocalElementClipMarker
 import com.starpiece.docunote.presentation.compose.screens.editor.LocalTextClipboardHost
 import com.starpiece.docunote.presentation.compose.screens.editor.SystemTextClipboardHost
 import com.starpiece.docunote.presentation.compose.screens.editor.TextClipboardHost
@@ -68,7 +69,8 @@ class MainActivity : ComponentActivity() {
     /**
      * 합성 루트에서 provide 하는 텍스트 클립보드 host — 구현 본체는 [SystemTextClipboardHost] 다.
      */
-    internal val textClipboardHost: TextClipboardHost = SystemTextClipboardHost(this, fragmentCodec = get())
+    private val systemClipboardHost = SystemTextClipboardHost(this, fragmentCodec = get())
+    internal val textClipboardHost: TextClipboardHost = systemClipboardHost
 
     // testTagsAsResourceId (Compose UI 1.7.3 실험 API) — Compose 루트 semantics 한 곳
     @OptIn(ExperimentalComposeUiApi::class)
@@ -94,7 +96,10 @@ class MainActivity : ComponentActivity() {
 
         // Compose UI: 단일 NavHost
         setContent {
-            CompositionLocalProvider(LocalTextClipboardHost provides textClipboardHost) {
+            CompositionLocalProvider(
+                LocalTextClipboardHost provides textClipboardHost,
+                LocalElementClipMarker provides systemClipboardHost,
+            ) {
                 DocunoteTheme {
                     Surface(
                         // 프레임 측정 모듈(UiAutomator)이 testTag 를 resource-id 로 찾는다 — 시각 · 레이아웃 무영향.

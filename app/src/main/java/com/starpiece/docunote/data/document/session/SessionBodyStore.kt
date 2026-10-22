@@ -69,6 +69,8 @@ internal class SessionBodyStore private constructor(private val core: Core) : Bo
 
     override fun pin(key: MediaBodyKey, body: MediaBody) = core.pin(key, body)
 
+    override fun pinIfAbsent(key: MediaBodyKey, body: MediaBody) = core.pinIfAbsent(key, body)
+
     override suspend fun load(keys: Collection<BodyKey>) {
         try {
             // 모두 메모리에 있으면 컨테이너를 읽지 않는다 — 닫힌 보유도 이 경우는 실패하지 않는다(BodyStore 계약).
@@ -172,6 +174,15 @@ internal class SessionBodyStore private constructor(private val core: Core) : Bo
                 val existing = pinned[key] ?: resident[key]
                 check(existing == null || existing === body) { "이미 다른 원본으로 고정된 키입니다 (key=${key.raw})" }
                 resident.remove(key)
+                pinned[key] = body
+                generation++
+            }
+        }
+
+        /** 고정 · 상주 어느 쪽에도 없을 때만 고정한다 — 있으면 그대로 둔다(상주를 고정으로 끌어올리지 않는다). */
+        fun pinIfAbsent(key: BodyKey, body: Body) {
+            synchronized(lock) {
+                if ((pinned[key] ?: resident[key]) != null) return
                 pinned[key] = body
                 generation++
             }

@@ -221,8 +221,11 @@ internal fun RevealHighlightLayer(
         onFadeEnd()
     }
 
+    // 획 글로우 면 경로의 재사용 저장소 — 한 강조가 살아 있는 동안 가시 페이지 목록이 바뀌어 다시 산출해도 같은 획은 다시
+    //   펼치지 않는다. 강조가 끝나 빈 대상으로 다시 산출하면 저장소도 빈다.
+    val glowCache = remember { RevealGlowPathCache() }
     val items = remember(highlight, pageViewports, dpi, mediaContext.bodies) {
-        buildRevealDrawItems(highlight?.bands.orEmpty(), pageViewports, dpi, mediaContext.bodies)
+        buildRevealDrawItems(highlight?.bands.orEmpty(), pageViewports, dpi, mediaContext.bodies, glowCache)
     }
 
     // 피크(factor=1) 색을 composition 에서 한 번만 읽는다 — theme(`tertiary`) 의존 부분만

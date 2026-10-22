@@ -10,6 +10,7 @@ import android.widget.Toast
 import androidx.annotation.VisibleForTesting
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
+import com.starpiece.docunote.application.viewmodel.element.ElementClipMarker
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.fragment.FlowFragment
 import com.starpiece.docunote.domain.editor.fragment.FlowFragmentCodec
@@ -30,19 +31,26 @@ import com.starpiece.docunote.presentation.util.normalizeClipboardLineBreaks
  * 도메인 개행(`\n` 단일)으로 정규화하고, 같은 클립의 extras 표현이 해독되고 그 조각에 수식이 있으며 조각의 평문이 항목 평문과
  * 같으면 [EditorViewModel.pasteFragment] 로, 아니면 [EditorCommand.InsertText] 로 넣는다 — 다른 앱의 `$…$` 는 해석하지 않는다.
  *
+ * element 묶음 복사의 표지([ElementClipMarker])도 이 클래스가 쓴다 — 시스템 클립보드 접근을 한 곳에 둔다. 표지 클립은 빈 평문
+ * 항목 하나 + 클립 설명 extras 의 [ELEMENT_CLIP_EXTRA_KEY] 다. 빈 평문이라 텍스트 붙여넣기는 아무것도 넣지 않고, 표지가 최신이면
+ * [canPaste] 는 거짓이다(텍스트 붙여넣기 항목을 열지 않는다 — 묶음 붙여넣기는 표지를 먼저 보는 쪽이 맡는다).
+ *
  * @param context 클립보드 서비스 조회와 확인 Toast 의 문맥
  * @param fragmentCodec 클립 설명 extras 에 싣는 앱 전용 표현의 부호화 · 해독
  */
 internal class SystemTextClipboardHost(
     private val context: Context,
     private val fragmentCodec: FlowFragmentCodec,
-) : TextClipboardHost {
+) : TextClipboardHost, ElementClipMarker {
 
     internal companion object {
         private const val TAG = "SystemTextClipboardHost"
 
         /** 클립 설명 extras 에서 앱 전용 표현(흐름 조각 문자열)을 싣는 키. */
         const val FRAGMENT_EXTRA_KEY = "com.starpiece.docunote.clip.fragment"
+
+        /** 클립 설명 extras 에서 element 묶음 복사 표지(토큰)를 싣는 키. */
+        const val ELEMENT_CLIP_EXTRA_KEY = "com.starpiece.docunote.clip.elements"
     }
 
     /**
@@ -211,7 +219,26 @@ internal class SystemTextClipboardHost(
         val clipboardManager = clipboardManager()
         val description = clipboardManager.primaryClipDescription
         return clipboardManager.hasPrimaryClip() &&
+            description?.extras?.getString(ELEMENT_CLIP_EXTRA_KEY) == null &&
             (description?.hasMimeType(ClipDescription.MIMETYPE_TEXT_PLAIN) == true ||
                 description?.hasMimeType(ClipDescription.MIMETYPE_TEXT_HTML) == true)
     }
+
+    /**
+     * element 묶음 복사 표지를 최신 클립으로 쓴다 — 빈 평문 항목 하나 + 클립 설명 extras 의 [ELEMENT_CLIP_EXTRA_KEY] = [token].
+     * 쓰기가 실패하면 기록만 남긴다(그 복사는 붙여넣기 대상이 되지 않는다 — 표지가 최신이 아니므로).
+     */
+    override fun write(token: String) {
+        try {
+            val clip = ClipData.newPlainText("Docunote", "")
+            clip.description.extras = PersistableBundle().apply { putString(ELEMENT_CLIP_EXTRA_KEY, token) }
+            clipboardManager().setPrimaryClip(clip)
+        } catch (e: RuntimeException) {
+            AndroidLogger.warning(TAG, "element clip marker write failed", e)
+        }
+    }
+
+    /** 최신 클립의 element 묶음 표지 — 클립 설명만 읽는다(내용 read 없음 — 클립보드 접근 알림을 띄우지 않는다). */
+    override fun latestToken(): String? =
+        clipboardManager().primaryClipDescription?.extras?.getString(ELEMENT_CLIP_EXTRA_KEY)
 }

@@ -138,6 +138,7 @@ class EditorEntryBodyVerificationTest : BaseTest() {
                 CompositionLocalProvider(
                     LocalViewModelStoreOwner provides owner,
                     LocalTextClipboardHost provides FailingTextClipboardHost,
+                    LocalElementClipMarker provides InertElementClipMarker,
                     LocalUptimeClock provides { composeTestRule.mainClock.currentTime },
                 ) {
                     EditorScreenHost(itemId = PageNavigationGuardHarness.ITEM_ID, onNavigateUp = {})

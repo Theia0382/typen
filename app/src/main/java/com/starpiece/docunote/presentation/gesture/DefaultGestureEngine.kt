@@ -54,9 +54,9 @@ class DefaultGestureEngine : GestureEngine {
             is GestureState.SingleTouch -> fromSingleTouch(prev, event, ctx)
             is GestureState.Panning -> fromPanning(prev, event)
             GestureState.ZoomPan -> fromZoomPan(event)
-            // 그리기 진행은 어댑터의 그리기 경로가 소유한다 — 엔진은 이 두 상태에서 2-finger 승격 · 취소(위 1 · 2)만 받고
+            // 그리기 진행은 어댑터의 그리기 경로가 소유한다 — 엔진은 이 세 상태에서 2-finger 승격 · 취소(위 1 · 2)만 받고
             //   나머지 이벤트는 흡수한다.
-            GestureState.Handwriting, GestureState.ShapeDrawing -> noOp(prev)
+            GestureState.Handwriting, GestureState.ShapeDrawing, GestureState.Lassoing -> noOp(prev)
             GestureState.ElementManipulating -> fromElementManipulating(event)
             GestureState.SelectionDragging -> fromSelectionDragging(event)
             GestureState.ImagePlacing -> fromImagePlacing(event)
@@ -108,6 +108,10 @@ class DefaultGestureEngine : GestureEngine {
      *    (`None`) — 입력 모드보다 먼저(도형 도구가 무장돼 있어도 지운다).
      * 2. [InputMode.ShapeDrawing] 모드 & `shapeAvailable` → [GestureState.ShapeDrawing] (`None`) — 포인터 종류 무관(지우개
      *    입력은 1 이 먼저 받는다), 배치 모드보다 먼저.
+     * 2′. [InputMode.Lasso] 모드 → 스타일러스는 [GestureState.Lassoing](언제나 올가미 — 선택 위에서 시작해도), 손가락은
+     *    현재 선택 위(묶음 경계 · 선택된 element 핸들 · 본체 — [routesToSelection])면 [GestureState.SingleTouch](조작 · 메뉴),
+     *    아니면 [GestureState.Lassoing](한 손가락은 올가미), 그 밖 포인터는 [GestureState.Idle] (모두 `None`).
+     *    배치 모드에 들어가면 화면이 입력 모드를 텍스트 입력으로 되돌리므로 배치 모드와 함께 성립하지 않는다.
      * 3. [GestureContext.placementActive] → [GestureState.ImagePlacing] (`PlacementStart`) — 포인터 종류 무관.
      * 4. 손글씨(Stylus / 손가락-펜 — 손가락-펜 손가락은 hit 가 직행 대상이 아닐 때) → [GestureState.Handwriting] (`None`).
      * 5. Touch & (!손가락-펜, 또는 손가락-펜이고 hit 가 직행 대상 — 텍스트 선택 핸들 · 선택된 element,
@@ -128,6 +132,14 @@ class DefaultGestureEngine : GestureEngine {
             event.pointerKind == PointerKind.Eraser && !ctx.placementActive -> noOp(GestureState.Handwriting)
 
             ctx.inputMode is InputMode.ShapeDrawing && ctx.shapeAvailable -> noOp(GestureState.ShapeDrawing)
+
+            ctx.inputMode is InputMode.Lasso -> when {
+                event.pointerKind == PointerKind.Stylus -> noOp(GestureState.Lassoing)
+                event.pointerKind == PointerKind.Touch && routesToSelection(ctx.hitTarget) ->
+                    noOp(GestureState.SingleTouch(event.pos))
+                event.pointerKind == PointerKind.Touch -> noOp(GestureState.Lassoing)
+                else -> noOp(GestureState.Idle)
+            }
 
             ctx.placementActive ->
                 GestureTransition(
@@ -152,6 +164,16 @@ class DefaultGestureEngine : GestureEngine {
         kind == PointerKind.Stylus ||
             (kind == PointerKind.Touch && fingerAsPenEnabled && !FingerPenTouch.routesToEngine(hit))
 
+    /**
+     * 올가미 모드에서 손가락 down 이 현재 선택의 조작으로 가는지 — 묶음 경계 안, 또는 선택된 element(핸들 · 본체) 위. 그 밖은 올가미다
+     * (올가미 모드에는 탭 첫 선택 · 텍스트 처분이 없다).
+     */
+    private fun routesToSelection(hit: HitTarget): Boolean = when (hit) {
+        is HitTarget.Bundle -> true
+        is HitTarget.Element -> hit.selected
+        HitTarget.Text, HitTarget.TextWithElementSelected, HitTarget.Empty, is HitTarget.SelectionHandle -> false
+    }
+
     // ── SingleTouch ──────────────────────────────────────────────────────────────
 
     /**
@@ -170,7 +192,9 @@ class DefaultGestureEngine : GestureEngine {
      *   (`SelectionHandleGrab` + `SelectionDragTo` — element 원형과 동형, tapCount 무관),
      *   Text/Empty/TextWithElementSelected → [GestureState.Panning] (`ViewportTransform`, factor=1f).
      *   slop 이내 → 잔류(`None`).
-     * - [GestureEvent.PointerUp]: hit 별 분기 — Element → `ElementTap`, Text → tapCount ≥ 2 면
+     * - Bundle(올가미 묶음 경계 — 올가미 모드 손가락): Timeout → `BundleContextMenu` + 잔여 대기, slop 초과 →
+     *   [GestureState.ElementManipulating](`BundleGrab` + `ElementDragTo`), 손 뗌 → `BundleContextMenu`.
+     * - [GestureEvent.PointerUp]: hit 별 분기 — Element → `ElementTap`(올가미 모드면 `ElementContextMenu` — 메뉴를 다시 띄운다), Text → tapCount ≥ 2 면
      *   `TextMultiTap`, 아니면 `TextTap`, SelectionHandle → tapCount ≥ 2 면 `TextMultiTap`, 아니면
      *   무동작(`None` — 핸들 위 단일 tap 은 아무 것도 하지 않는다), TextWithElementSelected/Empty →
      *   `Deselect`(tapCount 무관). (모두 [GestureState.Idle] 로 종료)
@@ -208,6 +232,11 @@ class DefaultGestureEngine : GestureEngine {
                 )
             is HitTarget.Empty ->
                 noOp(GestureState.Lingering(prev.downPos, panEligible = true))
+            is HitTarget.Bundle ->
+                GestureTransition(
+                    GestureState.Lingering(prev.downPos, panEligible = false),
+                    listOf(GestureAction.BundleContextMenu)
+                )
         }
 
         is GestureEvent.PointerMove -> {
@@ -227,6 +256,11 @@ class DefaultGestureEngine : GestureEngine {
                             GestureAction.SelectionDragTo(event.pos)
                         )
                     )
+                is HitTarget.Bundle ->
+                    GestureTransition(
+                        GestureState.ElementManipulating,
+                        listOf(GestureAction.BundleGrab(hit), GestureAction.ElementDragTo(event.pos))
+                    )
                 // hit=Text/Empty/TextWithElementSelected & Touch → 1-finger pan.
                 // ViewportTransform 의 panDelta = 직전(down) 대비 현 프레임 증분.
                 is HitTarget.Text, is HitTarget.Empty, is HitTarget.TextWithElementSelected ->
@@ -235,8 +269,15 @@ class DefaultGestureEngine : GestureEngine {
         }
 
         is GestureEvent.PointerUp -> when (val hit = ctx.hitTarget) {
+            // 올가미 모드의 선택된 element 손 뗌은 메뉴를 다시 띄운다(올가미 모드의 손가락 element hit 는 언제나 선택된 것이다).
             is HitTarget.Element ->
-                GestureTransition(GestureState.Idle, listOf(GestureAction.ElementTap(hit)))
+                if (ctx.inputMode is InputMode.Lasso) {
+                    GestureTransition(GestureState.Idle, listOf(GestureAction.ElementContextMenu(hit)))
+                } else {
+                    GestureTransition(GestureState.Idle, listOf(GestureAction.ElementTap(hit)))
+                }
+            is HitTarget.Bundle ->
+                GestureTransition(GestureState.Idle, listOf(GestureAction.BundleContextMenu))
             is HitTarget.Text ->
                 if (ctx.tapCount >= 2) {
                     GestureTransition(

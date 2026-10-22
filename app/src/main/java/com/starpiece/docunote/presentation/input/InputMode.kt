@@ -37,9 +37,10 @@ package com.starpiece.docunote.presentation.input
  *
  * ## Lifecycle
  *
- * TextInput, ShapeDrawing 두 모드로 구성됩니다. element(도형/이미지) 선택·조작은 별도 모드가
- * 아니라 [TextInput] 모드에서 hit 우선(hit-first) 판정으로 흡수합니다 — Touch 가 element 위에
- * 내려오면 제스처 엔진이 선택·이동·크기 조절·회전·context menu 신호로 라우팅합니다.
+ * TextInput, ShapeDrawing, Lasso 세 모드로 구성됩니다. [TextInput] 에서는 element(도형/이미지) 선택·조작을 별도 모드
+ * 없이 hit 우선(hit-first) 판정으로 흡수합니다 — Touch 가 element 위에 내려오면 제스처 엔진이 선택·이동·크기 조절·회전·
+ * context menu 신호로 라우팅합니다. [Lasso] 에서는 선택이 올가미 결과로만 생깁니다 — 스타일러스 · 한 손가락이 올가미를
+ * 그리고, 현재 선택 위 손가락만 그 선택을 조작합니다.
  *
  * @see com.starpiece.docunote.presentation.compose.screens.editor.EditorToolState State Hoisting 구현
  * @see com.starpiece.docunote.presentation.compose.screens.EditorCanvas inputMode 파라미터 사용
@@ -52,6 +53,9 @@ sealed class InputMode {
     /** 도형 그리기 모드 (직선, 다각형, 화살표 등) */
     object ShapeDrawing : InputMode()
 
+    /** 올가미 모드 — 자유 곡선으로 손글씨 · 도형 · 이미지를 골라 묶음으로 다룬다(DRAW 탭 도구, 다른 도구를 고를 때까지 유지). */
+    object Lasso : InputMode()
+
     /**
      * 사용자 친화적 표시 이름.
      *
@@ -60,5 +64,6 @@ sealed class InputMode {
     fun displayName(): String = when (this) {
         TextInput -> "텍스트 입력"
         ShapeDrawing -> "도형 그리기"
+        Lasso -> "올가미"
     }
 }

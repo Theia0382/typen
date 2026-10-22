@@ -31,6 +31,12 @@ import com.starpiece.docunote.presentation.rendering.InputCoordinateResolver
 import com.starpiece.docunote.presentation.rendering.RenderingPipeline
 import com.starpiece.docunote.presentation.rendering.ShapeRenderer
 import com.starpiece.docunote.presentation.rendering.ViewportCalculator
+import com.starpiece.docunote.application.viewmodel.element.LassoSelectionController
+import com.starpiece.docunote.application.viewmodel.element.LassoKind
+import com.starpiece.docunote.presentation.rendering.StrokeRenderer
+import com.starpiece.docunote.presentation.compose.screens.model.BundleMenuAction
+import com.starpiece.docunote.presentation.compose.screens.model.PageAnchoredPoint
+import com.starpiece.docunote.domain.layout.model.PointEMU
 
 // 편집 캔버스([EditorCanvas])의 인자 묶음. 묶음은 equals 를 정의하지 않는다(참조 동일성) — 호출자(편집 화면 본문)가
 //   `remember` 로 만들고, 키는 묶음이 담는 composition 값 전부다. 키가 빠지면 묶음 안 람다가 옛 값에 고착된다.
@@ -43,6 +49,7 @@ import com.starpiece.docunote.presentation.rendering.ViewportCalculator
  * @property renderingPipeline 콘텐츠 Canvas 의 문서 렌더.
  * @property layoutEngine 텍스트 기하 질의 역할 — caret · 선택 · 조합 구간 기하, 되돌림 기하 · 텍스트 앵커 해상, 이미지 배치의 페이지
  *   텍스트 배치 질의. 합성 엔진의 이 역할만 받는다(element hit 판정은 element 조작 묶음이 맡는다).
+ * @property strokeRenderer 올가미 묶음 이동 미리보기의 획.
  * @property shapeRenderer 도형 미리보기 · 핸들 · 되돌림 강조 형상.
  * @property imageRenderer 이미지 핸들 · crop 미리보기 · 배치 고스트.
  * @property screenOriginalBitmaps 화면 원본 이미지 비트맵 — 보존 범위 갱신과 준비 신호.
@@ -53,6 +60,7 @@ import com.starpiece.docunote.presentation.rendering.ViewportCalculator
 internal class EditorCanvasCollaborators(
     val renderingPipeline: RenderingPipeline,
     val layoutEngine: TextGeometryQuery,
+    val strokeRenderer: StrokeRenderer,
     val shapeRenderer: ShapeRenderer,
     val imageRenderer: ImageRenderer,
     val screenOriginalBitmaps: ScreenOriginalBitmaps,
@@ -68,6 +76,7 @@ internal class EditorCanvasCollaborators(
  * @property shapeViewModel 도형 그리기 · 선택 · 조작.
  * @property imageViewModel 이미지 선택 · 조작 · 배치.
  * @property elementControllers 도형 · 이미지 조작 입력의 단일 진입점.
+ * @property lassoController 올가미 묶음 선택 · 이동 · 진행 중 경로.
  * @property collaborators 렌더 · 산출 협력자.
  */
 @Immutable
@@ -77,6 +86,7 @@ internal class EditorCanvasSession(
     val shapeViewModel: ShapeViewModel,
     val imageViewModel: ImageViewModel,
     val elementControllers: ElementControllerSet,
+    val lassoController: LassoSelectionController,
     val collaborators: EditorCanvasCollaborators,
 )
 
@@ -86,12 +96,14 @@ internal class EditorCanvasSession(
  * @property fingerAsPenEnabled 손가락 펜 켬.
  * @property penConfig 지금 고른 펜 설정 — 획 입력 · 잉크 미리보기.
  * @property eraserTipConfig 지우개 입력(스타일러스 지우개 끝 · 측면 버튼)의 설정.
+ * @property lassoKinds 올가미 종류 필터 — 올가미를 다 그린 순간 읽는다.
  */
 @Immutable
 internal class CanvasPenState(
     val fingerAsPenEnabled: Boolean,
     val penConfig: PenConfig,
     val eraserTipConfig: PenConfig,
+    val lassoKinds: Set<LassoKind>,
 )
 
 /**
@@ -104,6 +116,8 @@ internal class CanvasPenState(
  * @property onCrop 이미지 자르기 진입.
  * @property onReorder 겹침 순서 조정.
  * @property onDismiss 비-삭제 닫기.
+ * @property onCut 잘라내기(element 클립보드).
+ * @property onCopy 복사(element 클립보드).
  */
 @Immutable
 internal class ElementMenuBinding(
@@ -114,6 +128,28 @@ internal class ElementMenuBinding(
     val onCrop: () -> Unit,
     val onReorder: (OverlayReorder) -> Unit,
     val onDismiss: () -> Unit,
+    val onCut: () -> Unit,
+    val onCopy: () -> Unit,
+)
+
+/**
+ * 올가미 메뉴 결선 — 묶음 메뉴의 표시 신호 · 경계는 캔버스가 올가미 controller 에서 읽고, 실행과 붙여넣기 메뉴 상태는 화면이 정한다.
+ *
+ * @property onBundleAction 묶음 메뉴 항목 실행.
+ * @property onBundleDismiss 묶음 메뉴 닫기(선택은 유지).
+ * @property pasteMenuAt 올가미 붙여넣기 메뉴 위치(없으면 메뉴 없음).
+ * @property onPaste 붙여넣기 메뉴의 "붙여넣기".
+ * @property onPasteDismiss 붙여넣기 메뉴 닫기.
+ * @property onLongPress 올가미 모드 손가락 길게 누르기 — 소유 페이지와 누른 점.
+ */
+@Immutable
+internal class LassoMenuBinding(
+    val onBundleAction: (BundleMenuAction) -> Unit,
+    val onBundleDismiss: () -> Unit,
+    val pasteMenuAt: PageAnchoredPoint?,
+    val onPaste: () -> Unit,
+    val onPasteDismiss: () -> Unit,
+    val onLongPress: (PageId, PointEMU) -> Unit,
 )
 
 /**

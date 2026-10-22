@@ -146,6 +146,8 @@ class DrawPathTwoFingerYieldTest : BaseTest() {
         // 지우개 경로에 닿았고(커서), 시작 창 안 두 번째 손가락이라 미룬 지우기를 버려 아무것도 지우지 않는다.
         verify(atLeast = 1) { hw.updateEraserCursor(any(), any(), any()) }
         verify(exactly = 0) { hw.eraseStrokeElementsAt(any(), any(), any(), any()) }
+        // 양보로 끝난 지우개 경로도 문지르기 끝을 한 번 알린다(지운 획 없음).
+        verify(exactly = 1) { hw.endErasing() }
     }
 
     @Test

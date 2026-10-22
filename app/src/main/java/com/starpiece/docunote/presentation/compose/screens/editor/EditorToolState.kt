@@ -13,6 +13,7 @@ import androidx.compose.runtime.setValue
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.presentation.compose.toolbar.PenToolMemory
+import com.starpiece.docunote.application.viewmodel.element.LassoKind
 import com.starpiece.docunote.presentation.input.InputMode
 
 /**
@@ -27,6 +28,7 @@ import com.starpiece.docunote.presentation.input.InputMode
  *   (입력 계층의 손가락 펜 판정). 입력 모드와는 분리된 별도 상태다
  * - 펜 설정: 펜 종류 · 색 · 두께 · 필압 범위 · 지우개 필압. 초기값 [PenConfig.default](펜 · 검정 · 2.0pt)
  * - 도구별 기억: 펜 종류별 마지막 사용 색(펜 · 필압 펜 · 형광펜)과 두께(지우개는 크기). 펜 설정 변경 때 함께 갱신된다
+ * - 올가미 종류 필터: 올가미가 고를 종류(손글씨 · 도형 · 이미지). 초기값 셋 모두 켬, 하나 이상은 늘 켜져 있다
  */
 @Stable
 internal class EditorToolState(
@@ -34,6 +36,7 @@ internal class EditorToolState(
     fingerAsPenEnabled: MutableState<Boolean>,
     penConfig: MutableState<PenConfig>,
     penToolMemory: MutableState<PenToolMemory>,
+    lassoKinds: MutableState<Set<LassoKind>>,
 ) {
     /** 입력 모드. */
     var inputMode: InputMode by inputMode
@@ -46,11 +49,14 @@ internal class EditorToolState(
 
     /** 펜 종류별 마지막 사용 색 · 두께 기억. */
     var penToolMemory: PenToolMemory by penToolMemory
+
+    /** 올가미 종류 필터 — 켠 종류만 올가미가 고른다. */
+    var lassoKinds: Set<LassoKind> by lassoKinds
 }
 
 /**
- * 도구 상태를 만들고 화면 재생성에 보존한다 — 네 상태를 각자의 Saver 로 저장한다(입력 모드 [InputModeSaver] · 손가락 펜 기본
- * Saver · 펜 설정 [PenConfigSaver] · 도구별 기억 [PenToolMemory.Saver]).
+ * 도구 상태를 만들고 화면 재생성에 보존한다 — 다섯 상태를 각자의 Saver 로 저장한다(입력 모드 [InputModeSaver] · 손가락 펜 기본
+ * Saver · 펜 설정 [PenConfigSaver] · 도구별 기억 [PenToolMemory.Saver] · 올가미 종류 필터 [LassoKindsSaver]).
  *
  * @param initialInputMode 첫 진입의 입력 모드.
  */
@@ -60,8 +66,9 @@ internal fun rememberEditorToolState(initialInputMode: InputMode): EditorToolSta
     val fingerAsPenEnabled = rememberSaveable { mutableStateOf(false) }
     val penConfig = rememberSaveable(stateSaver = PenConfigSaver) { mutableStateOf(PenConfig.default()) }
     val penToolMemory = rememberSaveable(stateSaver = PenToolMemory.Saver) { mutableStateOf(PenToolMemory.default()) }
-    return remember(inputMode, fingerAsPenEnabled, penConfig, penToolMemory) {
-        EditorToolState(inputMode, fingerAsPenEnabled, penConfig, penToolMemory)
+    val lassoKinds = rememberSaveable(stateSaver = LassoKindsSaver) { mutableStateOf(LassoKind.entries.toSet()) }
+    return remember(inputMode, fingerAsPenEnabled, penConfig, penToolMemory, lassoKinds) {
+        EditorToolState(inputMode, fingerAsPenEnabled, penConfig, penToolMemory, lassoKinds)
     }
 }
 
@@ -73,16 +80,30 @@ private val InputModeSaver = Saver<InputMode, String>(
         when (inputMode) {
             InputMode.TextInput -> "TextInput"
             InputMode.ShapeDrawing -> "ShapeDrawing"
+            InputMode.Lasso -> "Lasso"
         }
     },
     restore = { saved ->
         when (saved) {
             "TextInput" -> InputMode.TextInput
             "ShapeDrawing" -> InputMode.ShapeDrawing
+            "Lasso" -> InputMode.Lasso
             // 인식 불가 문자열(구버전 Bundle 의 "ElementSelect" 및 제거된 손글씨 전용 값
             // 포함)은 기본 모드로 폴백.
             else -> InputMode.TextInput
         }
+    }
+)
+
+/**
+ * 올가미 종류 필터 Saver — 종류 이름 목록으로 저장한다. 인식할 수 없는 이름은 버리고, 남은 것이 없으면 셋 모두 켠다(하나 이상
+ * 켜져 있어야 한다는 불변식을 복원에서도 지킨다).
+ */
+private val LassoKindsSaver = Saver<Set<LassoKind>, ArrayList<String>>(
+    save = { kinds -> ArrayList(kinds.map { it.name }) },
+    restore = { names ->
+        names.mapNotNull { name -> LassoKind.entries.firstOrNull { it.name == name } }.toSet()
+            .ifEmpty { LassoKind.entries.toSet() }
     }
 )
 

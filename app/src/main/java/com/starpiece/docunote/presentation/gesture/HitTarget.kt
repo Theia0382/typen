@@ -40,6 +40,13 @@ sealed interface HitTarget {
         }
     }
 
+    /**
+     * 올가미 묶음 선택의 경계(합집합 잉크 경계를 화면 dp 여유만큼 넓힌 사각형) 안 hit — 올가미 모드의 손가락만 만든다.
+     *
+     * @property grabBase grab 기준점 — 묶음 소유 페이지와 그 페이지 기준 점(EMU).
+     */
+    data class Bundle(val grabBase: GrabBase) : HitTarget
+
     /** 텍스트 영역(cursor 배치 가능) 위 hit. */
     data object Text : HitTarget
 

@@ -114,7 +114,8 @@ interface EditorEngine {
      *
      * default implementation 은 no-op — 기존 테스트 호환.
      *
-     * @param owner group 을 여는 쪽 — 기본은 IME 조합(수식 편집 패널은 [UndoGroupOwner.FORMULA_PANEL])
+     * @param owner group 을 여는 쪽 — 기본은 IME 조합(수식 편집 패널은 [UndoGroupOwner.FORMULA_PANEL], 지우개 문지르기는
+     *   [UndoGroupOwner.ERASER])
      * @see UndoStack.beginGroup
      */
     fun beginUndoGroup(owner: UndoGroupOwner = UndoGroupOwner.COMPOSING) { /* default no-op */ }
@@ -160,6 +161,18 @@ interface EditorEngine {
      * default implementation 은 false — 기존 테스트 호환.
      */
     val isUndoGroupActive: Boolean get() = false
+
+    /**
+     * 열린 Undo group 의 소유자 — group 이 없으면 null.
+     *
+     * 같은 소유자의 group 이 이미 열려 있는지 가를 때 쓴다(지우개 문지르기 — 한 문지르기 안에서 여러 번 지워도 group 을 다시
+     * 열지 않는다). 소유자와 무관한 활성 여부는 [isUndoGroupActive].
+     *
+     * default implementation 은 null — 기존 fake / mockk 테스트 호환.
+     *
+     * @see UndoStack.activeGroupOwner
+     */
+    val activeUndoGroupOwner: UndoGroupOwner? get() = null
 
     /**
      * Undo 가능 여부 — UndoStack 이 비어 있지 않으면 true.

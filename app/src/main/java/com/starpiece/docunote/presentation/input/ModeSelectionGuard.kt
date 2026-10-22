@@ -8,8 +8,11 @@ package com.starpiece.docunote.presentation.input
  * 선택된 element 의 편집 핸들/테두리는 시각 Layer(ShapeLayer / ImageLayer)가
  * `selectedShapeElement` / `selectedImageElement` StateFlow 의 non-null 여부로
  * **[InputMode] 와 무관하게 always-on 렌더링**한다. element 선택은 [InputMode.TextInput]
- * 모드에서 hit 우선(hit-first) 판정으로만 일어나므로, TextInput 이 아닌 모드로 전환하면
- * 그 선택은 더 이상 조작 불가능한 **stale 선택**이 되고 핸들만 화면에 잔존한다.
+ * 모드의 hit 우선(hit-first) 판정과 [InputMode.Lasso] 모드의 올가미 결과로만 일어난다. 다른 모드로
+ * 진입하면 그 전 모드에서 만든 선택은 그 모드의 조작 경로와 맞지 않는 **stale 선택**이 되고 핸들만
+ * 화면에 잔존한다 — 올가미 모드 진입도 TextInput 에서 고른 선택을 푼다(올가미 모드의 선택은 올가미로
+ * 새로 만든다). 올가미 모드를 떠날 때 그 모드에서 만든 선택을 푸는 것은 선택 수명 정책이 직전 모드로
+ * 판정한다.
  *
  * ## 정책
  *
@@ -34,8 +37,8 @@ object ModeSelectionGuard {
     /**
      * 진입한 [mode] 가 element 선택을 보존하지 않는 모드인지 — 즉 선택을 해제해야 하는지 판단한다.
      *
-     * element 선택·조작은 [InputMode.TextInput] 모드에서 hit-first 로만 일어나므로, TextInput
-     * 이 아닌 모드([InputMode.ShapeDrawing])로 진입하면 기존 선택은 stale 이며 해제 대상이다.
+     * TextInput 이 아닌 모드([InputMode.ShapeDrawing] · [InputMode.Lasso])로 진입하면 기존 선택은 stale 이며 해제
+     * 대상이다(올가미 모드의 선택은 진입 뒤 올가미로 새로 만든다).
      *
      * @param mode 새로 진입한 입력 모드
      * @return TextInput 이 아니면 `true`(해제 필요), TextInput 이면 `false`(선택 보존)

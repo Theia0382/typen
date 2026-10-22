@@ -8,14 +8,14 @@ import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.unit.dp
 
 /**
- * Google Material Symbols 의 `ink_highlighter`(형광펜)·`ink_eraser`(지우개) fill 변형을 이
- * 프로젝트의 [ImageVector] 로 포팅한 상수 — DrawTab 펜 타입 세그먼트 아이콘 전용이다. 두
+ * Google Material Symbols 의 `ink_highlighter`(형광펜)·`ink_eraser`(지우개) fill 변형과 `lasso_select`(올가미)
+ * 기본(Outlined) 변형을 이 프로젝트의 [ImageVector] 로 포팅한 상수 — DrawTab 도구 세그먼트 아이콘 전용이다. 세
  * 아이콘 모두 이 프로젝트가 앱 내에 자산 파일로 번들하지 않고, 원본 SVG `path` `d` 문자열을
  * 이 소스 파일에 상수로 옮겨 [ImageVector] 를 직접 빌드한다.
  *
  * 라이선스: Material Symbols 는 Apache License 2.0 — 고지 정본은 앱 자산
  * `app/src/main/assets/LICENSE.txt` 의 PART 2. 출처: https://fonts.google.com/icons (검색어
- * `ink_highlighter`, `ink_eraser`).
+ * `ink_highlighter`, `ink_eraser`, `lasso_select`).
  *
  * # 좌표계 변환
  *
@@ -40,6 +40,10 @@ private const val InkHighlighterPathData960 =
 private const val InkEraserPathData960 =
     "M690-240h190v80H610l80-80Zm-500 80-85-85q-23-23-23.5-57t22.5-58l440-456q23-24 56.5-24t56.5 23l199 199q23 23 23 57t-23 57L520-160H190Z"
 
+/** `lasso_select` 기본(Outlined), 원본(960 뷰포트) path — DrawTab.kt 도구 "올가미" 세그먼트. */
+private const val LassoSelectPathData960 =
+    "m161-516-80-8q6-46 20.5-89.5T141-696l68 42q-20 31-31.5 66T161-516Zm36 316q-33-32-57-70.5T101-352l76-26q12 35 31 65.5t45 56.5l-56 56Zm110-552-42-68q39-25 82.5-39.5T437-880l8 80q-37 5-72 16.5T307-752ZM479-82q-35 0-69.5-5.5T343-106l26-76q27 9 54 14.5t56 5.5v80Zm226-626q-26-26-56.5-45T583-784l26-76q43 15 81.5 39t70.5 57l-56 56Zm86 594L679-226v104h-80v-240h240v80H735l112 112-56 56Zm8-368q0-29-5.5-56T779-592l76-26q13 32 18.5 66.5T879-482h-80Z"
+
 /**
  * 형광펜 도구 아이콘 — Material Symbols `ink_highlighter`(Fill) 이식
  * ([InkHighlighterPathData960]). DRAW 탭 펜 타입 "형광펜" 세그먼트가 소비한다.
@@ -54,6 +58,14 @@ internal val InkHighlighterIcon: ImageVector by lazy {
  */
 internal val InkEraserIcon: ImageVector by lazy {
     buildInkSymbolIcon(name = "InkEraser", pathData960 = InkEraserPathData960)
+}
+
+/**
+ * 올가미 도구 아이콘 — Material Symbols `lasso_select`(Outlined) 이식 ([LassoSelectPathData960]). DRAW 탭 도구
+ * "올가미" 세그먼트가 소비한다. 첫 명령이 상대 moveto(`m`)라 [buildInkSymbolIcon] 의 첫 moveto 정규화를 탄다.
+ */
+internal val LassoSelectIcon: ImageVector by lazy {
+    buildInkSymbolIcon(name = "LassoSelect", pathData960 = LassoSelectPathData960)
 }
 
 private fun buildInkSymbolIcon(name: String, pathData960: String): ImageVector {

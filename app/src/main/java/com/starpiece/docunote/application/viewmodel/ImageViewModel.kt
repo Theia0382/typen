@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.starpiece.docunote.BuildConfig
+import com.starpiece.docunote.application.viewmodel.element.BoundaryBlock
 import com.starpiece.docunote.application.viewmodel.element.ContextMenuRequest
 import com.starpiece.docunote.application.viewmodel.element.CropRotationDrag
 import com.starpiece.docunote.application.viewmodel.element.ElementTransformController
@@ -215,6 +216,12 @@ class ImageViewModel(
      * 바뀌는 값이라 소비자는 그리기 단계에서만 읽는다(화면 구성을 다시 하지 않게).
      */
     val cropRotationDrag: StateFlow<CropRotationDrag?> = controller.cropRotationDrag
+
+    /**
+     * 선택 이미지 조작(이동 · 리사이즈 · crop 마크 · crop rect 이동)이 owner 페이지 벽에 막힌 동안의 막힘 상태(없으면 null) —
+     * controller 소유. 편집 화면 경계 막힘 레이어가 그리기 단계에서 읽는다.
+     */
+    val imageBoundaryBlock: StateFlow<BoundaryBlock?> = controller.boundaryBlock
 
     /**
      * 선택 이미지가 겹침 층 안에서 지금 받을 수 있는 [OverlayReorder] 집합 (없으면 `null`) —

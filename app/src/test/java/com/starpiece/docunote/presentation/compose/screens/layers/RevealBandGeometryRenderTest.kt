@@ -190,7 +190,7 @@ class RevealBandGeometryRenderTest : BaseTest() {
     fun `L-S4 Rect band 는 drawRect 로 그려지고 좌표는 손계산 리터럴과 일치`() {
         val rect = RectEMU(left = 0L, top = 0L, right = 127_000L, bottom = 254_000L)
         val band = RevealHighlightBand(pageId, listOf(RevealBandShape.Rect(rect)))
-        val items = buildRevealDrawItems(listOf(band), pageViewports, dpi, bodies = TestBodies.store)
+        val items = buildRevealDrawItems(listOf(band), pageViewports, dpi, bodies = TestBodies.store, glowCache = RevealGlowPathCache())
 
         val canvas = mockk<Canvas>(relaxed = true)
         drawRevealHighlightContent(
@@ -214,7 +214,7 @@ class RevealBandGeometryRenderTest : BaseTest() {
     fun `L-S5 factor 가 0 이면 아무것도 그리지 않고, 0 초과면 alpha 가 factor 로 스케일된다`() {
         val rect = RectEMU(left = 0L, top = 0L, right = 127_000L, bottom = 254_000L)
         val band = RevealHighlightBand(pageId, listOf(RevealBandShape.Rect(rect)))
-        val items = buildRevealDrawItems(listOf(band), pageViewports, dpi, bodies = TestBodies.store)
+        val items = buildRevealDrawItems(listOf(band), pageViewports, dpi, bodies = TestBodies.store, glowCache = RevealGlowPathCache())
 
         val zeroCanvas = mockk<Canvas>(relaxed = true)
         drawRevealHighlightContent(zeroCanvas, items, factor = 0f, peakArgb, Paint(), unusedShapeRenderer, mediaContext)
@@ -232,7 +232,7 @@ class RevealBandGeometryRenderTest : BaseTest() {
     fun `L-S5b 획 경로 alpha 도 factor 로 스케일된다`() {
         val stroke = strokeAt(RectEMU(left = 0L, top = 0L, right = 100_000L, bottom = 100_000L))
         val band = RevealHighlightBand(pageId, revealBandShapes(listOf(stroke)))
-        val items = buildRevealDrawItems(listOf(band), pageViewports, dpi, bodies = TestBodies.store)
+        val items = buildRevealDrawItems(listOf(band), pageViewports, dpi, bodies = TestBodies.store, glowCache = RevealGlowPathCache())
 
         val paint = Paint()
         val canvas = mockk<Canvas>(relaxed = true)
@@ -245,7 +245,7 @@ class RevealBandGeometryRenderTest : BaseTest() {
     fun `L-S5c 도형 강조 스타일 사본의 fillStyle alpha 도 factor 로 스케일된다`() {
         val shape = rectangleShape(RectEMU(left = 0L, top = 0L, right = 200_000L, bottom = 200_000L))
         val band = RevealHighlightBand(pageId, revealBandShapes(listOf(shape)))
-        val items = buildRevealDrawItems(listOf(band), pageViewports, dpi, bodies = TestBodies.store)
+        val items = buildRevealDrawItems(listOf(band), pageViewports, dpi, bodies = TestBodies.store, glowCache = RevealGlowPathCache())
 
         val shapeRenderer = mockk<ShapeRenderer>(relaxed = true)
         val elementSlot = slot<ShapeElement>()
@@ -302,7 +302,7 @@ class RevealBandGeometryRenderTest : BaseTest() {
             PageViewport(firstPage, PointPx.ORIGIN),
             PageViewport(afterSecond, PointPx(0f, ownerSecondTopPx))
         )
-        val items = buildRevealDrawItems(geometry!!.bands, viewports, dpi, bodies = TestBodies.store)
+        val items = buildRevealDrawItems(geometry!!.bands, viewports, dpi, bodies = TestBodies.store, glowCache = RevealGlowPathCache())
 
         val canvas = mockk<Canvas>(relaxed = true)
         drawRevealHighlightContent(canvas, items, factor = 1f, peakArgb, Paint(), unusedShapeRenderer, mediaContext)
@@ -312,52 +312,36 @@ class RevealBandGeometryRenderTest : BaseTest() {
         verify(exactly = 0) { canvas.drawRect(any(), any(), any(), any(), any()) }
     }
 
-    @Test
-    fun `L-S1 PEN 획은 잉크 폭 플러스 여유 폭으로 drawPath 된다`() {
-        val stroke = strokeAt(
-            RectEMU(left = 0L, top = 0L, right = 100_000L, bottom = 100_000L),
-            penType = PenType.PEN,
-            baseWidth = 2f
-        )
-        val band = RevealHighlightBand(pageId, revealBandShapes(listOf(stroke)))
-        val items = buildRevealDrawItems(listOf(band), pageViewports, dpi, bodies = TestBodies.store)
-
-        val paint = Paint()
-        val canvas = mockk<Canvas>(relaxed = true)
-        drawRevealHighlightContent(canvas, items, factor = 1f, peakArgb, paint, unusedShapeRenderer, mediaContext)
-
-        verify(exactly = 1) { canvas.translate(0f, ownerTopPx) }
-        verify(exactly = 1) { canvas.drawPath(any(), any()) }
-        verify(exactly = 0) { canvas.drawRect(any(), any(), any(), any(), any()) }
-        // 손계산: PEN 폭배율 1 × baseWidth 2pt + 여유 6pt = 8pt, dpi 72 에서 8px.
-        assertThat(paint.style).isEqualTo(Paint.Style.STROKE)
-        assertThat(paint.strokeWidth).isEqualTo(8f)
-    }
-
     /**
-     * L-S1b — 획 글로우의 끝단·꺾임은 잉크와 같은 ROUND cap/join 이다. 확정 잉크는
-     * `BrushPathBuilder.configureLivePaint` 가 PEN·HIGHLIGHTER 에 ROUND/ROUND 를 준다 — 글로우가
-     * `Paint.reset()` 기본값(BUTT cap · MITER join)에 머물면 center path 끝점에서 잘려 잉크의 둥근
-     * 끝(잉크 폭 절반)이 글로우 밖으로 튀어나오고, PRESSURE_PEN outline 의 모서리에는 miter 가시가
-     * 돋는다. 세 잉크 종류 전부를 판별한다.
+     * L-S1 — 획 글로우는 산출 때 면으로 펼쳐 둔 [RevealDrawItem.GlowItem] 이고, 그리기는 그 경로 인스턴스를 그대로
+     * `FILL` 로 채운다(그리기 시점에 다시 펼치거나 선 스타일로 그리지 않는다). 세 잉크 종류 전부.
+     *
+     * 이 클래스는 기본 그래픽 모드(LEGACY)라 `Paint.getFillPath` 가 경로를 만들지 않는다 — 펼친 면 경로의 폭 ·
+     * 둥근 끝 · 스타일 갈래(펜 총 폭 8 px · ROUND 끝단 · 꺾임)는 실 Skia 로 도는 `RevealGlowFillPathTest` 가 bounds ·
+     * 픽셀 리터럴로 본다. 여기서는 항 종류 · 그리기 Paint · 경로 동일성만 본다.
      */
     @Test
-    fun `L-S1b 획 글로우는 잉크와 같은 ROUND cap·join 으로 끝단까지 감싼다`() {
+    fun `L-S1 획 글로우는 미리 펼친 면 경로를 그대로 FILL 로 채운다`() {
         listOf(PenType.PEN, PenType.HIGHLIGHTER, PenType.PRESSURE_PEN).forEach { penType ->
             val stroke = strokeAt(
                 RectEMU(left = 0L, top = 0L, right = 100_000L, bottom = 100_000L),
-                penType = penType
+                penType = penType,
+                baseWidth = 2f
             )
             val band = RevealHighlightBand(pageId, revealBandShapes(listOf(stroke)))
-            val items = buildRevealDrawItems(listOf(band), pageViewports, dpi, bodies = TestBodies.store)
+            val items = buildRevealDrawItems(listOf(band), pageViewports, dpi, bodies = TestBodies.store, glowCache = RevealGlowPathCache())
+            val glow = items.single() as RevealDrawItem.GlowItem
 
             val paint = Paint()
+            val pathSlot = slot<Path>()
             val canvas = mockk<Canvas>(relaxed = true)
             drawRevealHighlightContent(canvas, items, factor = 1f, peakArgb, paint, unusedShapeRenderer, mediaContext)
 
-            verify(exactly = 1) { canvas.drawPath(any(), any()) }
-            assertThat(paint.strokeCap).isEqualTo(Paint.Cap.ROUND)
-            assertThat(paint.strokeJoin).isEqualTo(Paint.Join.ROUND)
+            verify(exactly = 1) { canvas.translate(0f, ownerTopPx) }
+            verify(exactly = 1) { canvas.drawPath(capture(pathSlot), any()) }
+            verify(exactly = 0) { canvas.drawRect(any(), any(), any(), any(), any()) }
+            assertThat(pathSlot.captured).isSameInstanceAs(glow.fillPath)
+            assertThat(paint.style).isEqualTo(Paint.Style.FILL)
         }
     }
 
@@ -368,7 +352,7 @@ class RevealBandGeometryRenderTest : BaseTest() {
             lineStyle = LineStyle(width = 2f, dashPattern = LineDash.DASH)
         )
         val band = RevealHighlightBand(pageId, revealBandShapes(listOf(shape)))
-        val items = buildRevealDrawItems(listOf(band), pageViewports, dpi, bodies = TestBodies.store)
+        val items = buildRevealDrawItems(listOf(band), pageViewports, dpi, bodies = TestBodies.store, glowCache = RevealGlowPathCache())
 
         val shapeRenderer = mockk<ShapeRenderer>(relaxed = true)
         val elementSlot = slot<ShapeElement>()
@@ -407,7 +391,7 @@ class RevealBandGeometryRenderTest : BaseTest() {
             transform = ElementTransform(rotation = 90f)
         )
         val band = RevealHighlightBand(pageId, revealBandShapes(listOf(image)))
-        val items = buildRevealDrawItems(listOf(band), pageViewports, dpi, bodies = TestBodies.store)
+        val items = buildRevealDrawItems(listOf(band), pageViewports, dpi, bodies = TestBodies.store, glowCache = RevealGlowPathCache())
 
         val shapeRenderer = mockk<ShapeRenderer>(relaxed = true)
         val canvas = mockk<Canvas>(relaxed = true)
@@ -463,7 +447,7 @@ class RevealBandGeometryRenderTest : BaseTest() {
         assertThat(shape.geometry.validate(shape.shapeType)).isFalse()
 
         val band = RevealHighlightBand(pageId, revealBandShapes(listOf(shape)))
-        val items = buildRevealDrawItems(listOf(band), pageViewports, dpi, bodies = TestBodies.store)
+        val items = buildRevealDrawItems(listOf(band), pageViewports, dpi, bodies = TestBodies.store, glowCache = RevealGlowPathCache())
 
         val shapeRenderer = mockk<ShapeRenderer>(relaxed = true)
         val canvas = mockk<Canvas>(relaxed = true)
@@ -479,7 +463,7 @@ class RevealBandGeometryRenderTest : BaseTest() {
         val stroke = strokeAt(bounds, penType = PenType.ERASER)
 
         val band = RevealHighlightBand(pageId, revealBandShapes(listOf(stroke)))
-        val items = buildRevealDrawItems(listOf(band), pageViewports, dpi, bodies = TestBodies.store)
+        val items = buildRevealDrawItems(listOf(band), pageViewports, dpi, bodies = TestBodies.store, glowCache = RevealGlowPathCache())
 
         val canvas = mockk<Canvas>(relaxed = true)
         drawRevealHighlightContent(canvas, items, factor = 1f, peakArgb, Paint(), unusedShapeRenderer, mediaContext)
@@ -491,8 +475,8 @@ class RevealBandGeometryRenderTest : BaseTest() {
     @Test
     fun `L-S7 글로우 폭 상수는 REVEAL_GLOW_MARGIN_PT 6pt 단독 소유`() {
         assertThat(REVEAL_GLOW_MARGIN_PT).isEqualTo(6f)
-        // 획 8f = baseWidth(2f) + 여유(6f) — 획은 draw 시점 in-place paint 갱신이라 두 값의 합이
-        // strokeWidth 리터럴(L-S1)로 직접 드러난다. 도형은 원본 폭(예: 2f) + 렌더러 입력 6f 를
+        // 획 8 = baseWidth(2) + 여유(6) — 획은 이 합을 선 폭으로 면 경로를 펼치므로, 두 값의 합이 펜 획 글로우 면
+        // 경로의 bounds 리터럴(RevealGlowFillPathTest — 반폭 4 px @ dpi 72)로 드러난다. 도형은 원본 폭(예: 2f) + 렌더러 입력 6f 를
         // 렌더러가 두께로 합성한다(L-A0·L-A1 의 8.0, ShapeRendererImplStrokeWidthMarginTest) — 스타일
         // 사본은 원본 폭을 그대로 옮길 뿐이다(L-S2).
         assertThat(2f + REVEAL_GLOW_MARGIN_PT).isEqualTo(8f)
@@ -519,7 +503,7 @@ class RevealBandGeometryRenderTest : BaseTest() {
     fun `L-A1 실 렌더러로 그려지는 ARROW 강조 화살촉은 원본 선 폭 기준 길이를 갖는다`() {
         val shape = arrowShape(lineStyle = LineStyle(width = 2f))
         val band = RevealHighlightBand(pageId, revealBandShapes(listOf(shape)))
-        val items = buildRevealDrawItems(listOf(band), pageViewports, dpi, bodies = TestBodies.store)
+        val items = buildRevealDrawItems(listOf(band), pageViewports, dpi, bodies = TestBodies.store, glowCache = RevealGlowPathCache())
 
         val realRenderer = ShapeRendererImpl()
         val paths = mutableListOf<Path>()
@@ -550,7 +534,7 @@ class RevealBandGeometryRenderTest : BaseTest() {
     fun `L-A0 대조 — 같은 기하 LINE 은 drawPath 1 회 두께 8`() {
         val shape = arrowShape(lineStyle = LineStyle(width = 2f), shapeType = ShapeType.LINE)
         val band = RevealHighlightBand(pageId, revealBandShapes(listOf(shape)))
-        val items = buildRevealDrawItems(listOf(band), pageViewports, dpi, bodies = TestBodies.store)
+        val items = buildRevealDrawItems(listOf(band), pageViewports, dpi, bodies = TestBodies.store, glowCache = RevealGlowPathCache())
 
         val realRenderer = ShapeRendererImpl()
         val strokeWidths = mutableListOf<Float>()
@@ -586,7 +570,7 @@ class RevealBandGeometryRenderTest : BaseTest() {
         // 판별 전제 — 분류된 quad 에 음수 page-local 꼭짓점이 실제로 있다.
         assertThat((band.shapes.single() as RevealBandShape.Quad).corners.minOf { it.x }).isLessThan(0L)
 
-        val items = buildRevealDrawItems(listOf(band), pageViewports, dpi, bodies = TestBodies.store)
+        val items = buildRevealDrawItems(listOf(band), pageViewports, dpi, bodies = TestBodies.store, glowCache = RevealGlowPathCache())
         // 손계산: 최소 x 꼭짓점 −500_000 EMU → dpi 72 에서 −500_000 / 12,700 = −39.37008 px(float32 실값).
         val quadBounds = RectF()
         (items.single() as RevealDrawItem.QuadItem).path.computeBounds(quadBounds, true)
@@ -607,7 +591,7 @@ class RevealBandGeometryRenderTest : BaseTest() {
             transform = ElementTransform(offsetX = -254_000L)
         )
         val band = RevealHighlightBand(pageId, revealBandShapes(listOf(shape)))
-        val items = buildRevealDrawItems(listOf(band), pageViewports, dpi, bodies = TestBodies.store)
+        val items = buildRevealDrawItems(listOf(band), pageViewports, dpi, bodies = TestBodies.store, glowCache = RevealGlowPathCache())
 
         val shapeRenderer = mockk<ShapeRenderer>(relaxed = true)
         val elementSlot = slot<ShapeElement>()
@@ -643,7 +627,7 @@ class RevealBandGeometryRenderTest : BaseTest() {
             pageId,
             listOf(RevealBandShape.Rect(rect)) + revealBandShapes(listOf(stroke, image, shape))
         )
-        val items = buildRevealDrawItems(listOf(band), originViewports, dpi, bodies = TestBodies.store)
+        val items = buildRevealDrawItems(listOf(band), originViewports, dpi, bodies = TestBodies.store, glowCache = RevealGlowPathCache())
 
         val shapeRenderer = mockk<ShapeRenderer>(relaxed = true)
         val canvas = mockk<Canvas>(relaxed = true)
@@ -653,5 +637,28 @@ class RevealBandGeometryRenderTest : BaseTest() {
         verify(exactly = 3) { canvas.translate(37f, 500f) }
         verify(exactly = 0) { canvas.translate(0f, any()) }
         verify(exactly = 1) { shapeRenderer.render(canvas, any(), mediaContext, 6f) }
+    }
+
+    /**
+     * L-S10 — 획 글로우는 획 원점 기준 좌표의 경로라, 그릴 때 페이지 원점 + 획 원점만큼 옮긴다. 페이지 원점 (37, 500) px 과
+     * 획 bounds 좌상단 (127,000, 254,000) EMU = (10, 20) px 이 서로 다른 값이라 두 원점 중 하나를 빠뜨리거나 축을 바꾸면
+     * 실패한다. 손계산: (37 + 10, 500 + 20) = (47, 520).
+     */
+    @Test
+    fun `L-S10 획 글로우는 페이지 원점과 획 원점을 더한 자리로 옮겨 그린다`() {
+        val originViewports = listOf(PageViewport(page, PointPx(37f, 500f)))
+        val stroke = strokeAt(RectEMU(left = 127_000L, top = 254_000L, right = 227_000L, bottom = 354_000L))
+        val band = RevealHighlightBand(pageId, revealBandShapes(listOf(stroke)))
+        val items = buildRevealDrawItems(listOf(band), originViewports, dpi, bodies = TestBodies.store, glowCache = RevealGlowPathCache())
+        val glow = items.single() as RevealDrawItem.GlowItem
+
+        val pathSlot = slot<Path>()
+        val canvas = mockk<Canvas>(relaxed = true)
+        drawRevealHighlightContent(canvas, items, factor = 1f, peakArgb, Paint(), unusedShapeRenderer, mediaContext)
+
+        verify(exactly = 1) { canvas.translate(47f, 520f) }
+        verify(exactly = 0) { canvas.translate(37f, 500f) }
+        verify(exactly = 1) { canvas.drawPath(capture(pathSlot), any()) }
+        assertThat(pathSlot.captured).isSameInstanceAs(glow.fillPath)
     }
 }

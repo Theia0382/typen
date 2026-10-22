@@ -82,7 +82,7 @@ internal data class CommandTraits(
 )
 
 /**
- * 명령 → 실행 속성. `EditorCommand` 31종을 `else` 없이 모두 열거한다 — 새 명령은 이 `when` 에서 세
+ * 명령 → 실행 속성. `EditorCommand` 35종을 `else` 없이 모두 열거한다 — 새 명령은 이 `when` 에서 세
  * 속성을 정하지 않으면 컴파일되지 않는다.
  *
  * # 선택 대체 대상
@@ -111,7 +111,7 @@ internal data class CommandTraits(
  *   [EditorCommand.SelectTextUnitAt] · [EditorCommand.AlignSelectionFocus] ·
  *   [EditorCommand.CollapseSelection] · [EditorCommand.SelectPageText](Document 무변동 — Undo 대상이
  *   아닌 사용자 동작)
- * - **recordsUndo = true**: 그 밖의 21종 — Document 를 바꿀 수 있는 명령. 실제 기록은 결과 outcome 이
+ * - **recordsUndo = true**: 그 밖의 25종 — Document 를 바꿀 수 있는 명령. 실제 기록은 결과 outcome 이
  *   [mutatesForUndo] 일 때만이다
  */
 internal fun EditorCommand.traits(): CommandTraits = when (this) {
@@ -155,6 +155,10 @@ internal fun EditorCommand.traits(): CommandTraits = when (this) {
     is EditorCommand.RemoveOverlay,
     is EditorCommand.ReplaceOverlay,
     is EditorCommand.RelocateOverlay,
+    is EditorCommand.AddOverlays,
+    is EditorCommand.RemoveOverlays,
+    is EditorCommand.ReplaceOverlays,
+    is EditorCommand.RelocateOverlays,
     is EditorCommand.ReorderOverlay,
     is EditorCommand.InsertNewPageAfter,
     is EditorCommand.DeletePage,

@@ -1,5 +1,6 @@
 package com.starpiece.docunote.domain.layout
 
+import com.starpiece.docunote.domain.document.body.StrokePointSource
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.EphemeralPage
 import com.starpiece.docunote.domain.document.model.PageElement
@@ -8,6 +9,7 @@ import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.ParagraphId
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.Run
+import com.starpiece.docunote.domain.document.model.StrokeElement
 import com.starpiece.docunote.domain.layout.exception.PromotionFailureException
 import com.starpiece.docunote.domain.layout.model.CaretPosition
 import com.starpiece.docunote.domain.layout.model.CursorAffinity
@@ -20,8 +22,8 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.layout.model.SelectionFragment
 import com.starpiece.docunote.domain.layout.model.TextHitResult
 import com.starpiece.docunote.domain.layout.model.VerticalDirection
-import com.starpiece.docunote.domain.layout.model.VisualLineNeighbor
 import com.starpiece.docunote.domain.layout.model.VisualLineBounds
+import com.starpiece.docunote.domain.layout.model.VisualLineNeighbor
 
 /**
  * 페이지 텍스트 배치 조회 — 페이지의 본문 영역 · 문단 line layout · 페이지 표시 슬라이스를 묻는 역할.
@@ -452,4 +454,29 @@ interface LayoutEngine : TextGeometryQuery {
         pointPageLocal: PointEMU,
         isCandidate: (PageElement) -> Boolean
     ): PageElement? = null
+
+    /**
+     * layout-engine Spec §11.4 — 올가미 판정: 닫힌 다각형 [lasso](page-local EMU, 마지막 점 → 첫 점을 잇는다)에 보이는 잉크가
+     * 일부라도 걸친 element 를 [pageId] 페이지 overlays 의 합성 순서로 돌려준다(ADR-0299).
+     *
+     * 걸침은 보이는 형상 기준이다 — 획은 중심선 + 잉크 반폭, 도형은 선(직선 · 화살표) · 윤곽(채우기 없는 닫힌 도형) · 면(채운
+     * 도형 · 텍스트 상자) + 선 잉크 돌출, 이미지는 변환된 사각형 면 + 테두리. [isCandidate] 가 거짓인 element 는 보지 않는다
+     * (종류 필터 — 기본값 없음, [hitTestOverlay] 와 같은 후보 술어 형태). 획의 판정 점은 [strokePoints] 가 공급한다.
+     *
+     * # default body fallback
+     *
+     * 빈 목록 (layout-engine Spec §13.1 default body 정책 — 빈 결과는 "아무것도 걸치지 않음").
+     *
+     * @param lasso 올가미 점 (page-local EMU). 3개 미만이면 빈 목록.
+     * @param isCandidate 참인 element 만 판정 후보로 삼는다.
+     * @param strokePoints 획의 판정 점 — 원본 상주 시 원본, 아니면 LOD.
+     * @return 걸친 element (합성 순서), EphemeralPage · 페이지 부재면 빈 목록.
+     */
+    fun hitTestLasso(
+        document: Document,
+        pageId: PageId,
+        lasso: List<PointEMU>,
+        isCandidate: (PageElement) -> Boolean,
+        strokePoints: (StrokeElement) -> StrokePointSource
+    ): List<PageElement> = emptyList()
 }

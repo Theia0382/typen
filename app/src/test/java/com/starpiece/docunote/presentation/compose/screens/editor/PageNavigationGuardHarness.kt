@@ -559,6 +559,7 @@ internal object PageNavigationGuardHarness {
                 CompositionLocalProvider(
                     LocalViewModelStoreOwner provides owner,
                     LocalTextClipboardHost provides clipboardHost,
+                    LocalElementClipMarker provides InertElementClipMarker,
                     // 가장자리 자동 스크롤 tick 의 Δt 시각 — 가상 시계(`mainClock`) 축. compose-ui-test
                     //   InputDispatcher 가 이벤트 시각을 이 축으로 찍으므로 tick 과 move 가 같은 축이 된다
                     //   (기본값 Robolectric SystemClock 은 mainClock 과 함께 전진하지 않는다).

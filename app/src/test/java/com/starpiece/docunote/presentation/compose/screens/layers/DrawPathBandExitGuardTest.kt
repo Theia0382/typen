@@ -54,15 +54,16 @@ import org.robolectric.annotation.Config
  *   `screenPixelToOwnerPageLocalEMU(owner = firstHit.pageId)` 로 무clamp 연장한다. page 밖
  *   (음수 포함) 좌표가 그대로 누적되며, 표시(렌더 clip)만 owner page 사각형으로 잘린다 — 이 클래스는
  *   좌표 누적만 본다.
- * - **도형** — 같은 사상 뒤 owner page 사각형으로 축별 clamp 한다(이탈한 축만 경계에 고정,
- *   다른 축은 포인터를 그대로 따른다). in-band 프레임은 band-local clamp 와 값이 같다.
+ * - **도형** — 같은 사상의 무clamp 점을 그대로 `updateDrawing` 에 넘긴다. 끝점의 owner page 사각형 clamp 와
+ *   선 잉크 돌출량 안쪽 clamp 는 `ShapeViewModel.updateDrawing`(→ `ElementPagePlacement.drawingEndpoint`)이
+ *   한다 — clamp 전 포인터로 막힌 변을 재야 하므로 어댑터는 자르지 않는다(끝점 결과는 그쪽 테스트가 봉인).
  * - **지우개** — ADR-0121 그대로다: owner band 이탈 프레임은 지우기·커서 갱신을
  *   건너뛰고 커서만 숨긴다. 대상 page 는 첫 hit band 로 고정(X3).
  * - **시작 게이트** — 그리기·지우기의 시작은 페이지 사각형 안 down 에서만 일어난다. first hit
  *   직후 그 지점이 페이지 사각형 밖이면(`isTapOutsidePageRect`) 아무 것도 시작하지 않고
  *   [EditorInputLayer]의 `onTapOutsidePage` 를 호출한 뒤 종료한다(editor Spec §24.5 여백 tap ① 과 같은 처분).
  * - **문서 위 · 아래 밖**(G16-6 · 7 · 8) — owner 기준 사상은 첫 page 위 · 마지막 page 아래에서도 좌표를
- *   내므로 손글씨는 그 점을 누적하고 도형은 같은 축별 clamp 를 받는다(아래 → 아랫변, 위 → 윗변).
+ *   내므로 손글씨는 그 점을 누적하고 도형도 그 무clamp 점을 그대로 넘긴다(아래 → 아랫변 밖, 위 → 윗변 밖).
  *   지우개는 band 판정(page-local 역변환)을 쓰므로 문서 밖 프레임은 지우기 · 커서 갱신을 건너뛰고
  *   커서를 숨기지 않는다. 손가락 지우개는 손가락 판정이 나기 전까지 지우기를 미뤘다가 판정이 잉크로 나는 첫 프레임(slop 을
  *   넘는 프레임 — 그 프레임이 문서 밖 · band 밖이어도)에 재생한다. 아래 leg 는 노드 안의 문서 아래 띠를, 위 leg 는 표시를 200 px 내린 transform
@@ -79,8 +80,8 @@ import org.robolectric.annotation.Config
  *
  * 캡처된 좌표 sequence 와 시작/종료/취소 호출 횟수로 판별한다. X1·X2·X5·X6a~c·X7·X8 은 그리기 drag 를
  * owner 기준 연속 사상 대신 band 에 구속(이탈 프레임 skip · band-local clamp)하거나 시작 게이트가 없는
- * 구현에서 실패하는 판별 leg 다. X3(지우개)·X4(도형 in-band 수평)는 그런 구현에서도 통과하는 비회귀
- * leg 다 — 지우개의 band 이탈 skip 과 in-band 축별 clamp 가 함께 지켜지는지를 본다.
+ * 구현에서 실패하는 판별 leg 다. X4(도형 in-band 수평)는 어댑터가 도형 끝점을 페이지로 자르는 구현에서 실패한다.
+ * X3(지우개)는 그런 구현에서도 통과하는 비회귀 leg 다 — 지우개의 band 이탈 skip 이 지켜지는지를 본다.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, qualifiers = "w1000dp-h1600dp")
@@ -135,11 +136,11 @@ class DrawPathBandExitGuardTest : BaseTest() {
     }
 
     // ============================================================
-    // X1 — 도형 세로: owner 사각형 축별 clamp(하단 고정 + x 추종).
+    // X1 — 도형 세로: owner-local 무clamp 점 전달(clamp 는 updateDrawing 몫).
     // ============================================================
 
     @Test
-    fun `X1 shape drag clamps to owner rect bottom on band exit and resumes tracking`() {
+    fun `X1 shape drag passes the unclamped owner-local point on band exit and resumes tracking`() {
         val document = twoA5PageDoc()
         val ownerPage = document.pages[0].id
 
@@ -169,12 +170,13 @@ class DrawPathBandExitGuardTest : BaseTest() {
         verify(exactly = 1) { shapeVm.commitShape() }
         verify(exactly = 0) { shapeVm.cancelDrawing() }
 
-        // 이탈 프레임은 사라지지 않는다 — owner 사각형 하단(H_A5)으로 clamp 되어 캡처에 남는다.
+        // 이탈 프레임은 사라지지 않는다 — owner 사각형 하단(H_A5) 밖 무clamp 점 그대로 캡처에 남는다.
         assertThat(updatePoints).containsExactly(
             PointEMU(downEmu, inBandEmu),
-            PointEMU(downEmu, heightA5Emu),
+            PointEMU(downEmu, exitOwnerUnclampedEmu),
             PointEMU(downEmu, reentryEmu)
         ).inOrder()
+        assertThat(exitOwnerUnclampedEmu).isGreaterThan(heightA5Emu)
     }
 
     // ============================================================
@@ -271,11 +273,11 @@ class DrawPathBandExitGuardTest : BaseTest() {
     }
 
     // ============================================================
-    // X4 — 도형 수평: in-band X clamp 동치(비회귀 대조 leg).
+    // X4 — 도형 수평: in-band 에서도 페이지 오른쪽 밖 x 를 자르지 않고 넘긴다.
     // ============================================================
 
     @Test
-    fun `X4 shape drag clamps x to the owner rect right edge within the band`() {
+    fun `X4 shape drag passes x past the owner rect right edge within the band`() {
         val document = twoA5PageDoc()
 
         val shapeVm = mockk<ShapeViewModel>(relaxed = true)
@@ -298,7 +300,8 @@ class DrawPathBandExitGuardTest : BaseTest() {
             up()
         }
 
-        assertThat(updatePoints).containsExactly(PointEMU(widthA5Emu, inBandEmu))
+        assertThat(updatePoints).containsExactly(PointEMU(outsideXEmu, inBandEmu))
+        assertThat(outsideXEmu).isGreaterThan(widthA5Emu)
     }
 
     // ============================================================
@@ -431,11 +434,11 @@ class DrawPathBandExitGuardTest : BaseTest() {
     }
 
     // ============================================================
-    // X7/X8 — page1 에서 시작해 page0 쪽으로 넘어가는 상단 clamp/연장.
+    // X7/X8 — page1 에서 시작해 page0 쪽으로 넘어가는 상단 밖 연장.
     // ============================================================
 
     @Test
-    fun `X7 shape drag started on page1 clamps to owner top when crossing into page0 band`() {
+    fun `X7 shape drag started on page1 passes the negative owner-local y when crossing into page0 band`() {
         val document = twoA5PageDoc()
         val ownerPage = document.pages[1].id
 
@@ -460,7 +463,10 @@ class DrawPathBandExitGuardTest : BaseTest() {
         }
 
         verify(exactly = 1) { shapeVm.startDrawing(ownerPage, any()) }
-        assertThat(updatePoints).containsExactly(PointEMU(downEmu, 0L))
+        // owner(page1) 기준 y = 400 × 12,700 − 7,560,000 = −2,480,000 (원점 절삭 순서차 ±1) — 윗변 밖 그대로.
+        assertThat(updatePoints).hasSize(1)
+        assertThat(updatePoints.first().x).isEqualTo(downEmu)
+        assertThat(updatePoints.first().y).isIn(com.google.common.collect.Range.closed(-2_480_001L, -2_479_999L))
     }
 
     @Test
@@ -503,7 +509,8 @@ class DrawPathBandExitGuardTest : BaseTest() {
 
     /**
      * G16-6 도형 그리기 — 마지막 페이지에서 시작해 끝점을 문서 아래 띠 (400, 1195) 로 끈다. 그 프레임도
-     * 끝점으로 넘어와 x 는 포인터(400 px = 5,080,000)를 따르고 y 는 owner 사각형 아래변 H_A5 로 clamp 된다.
+     * 끝점으로 넘어온다 — x 는 포인터(400 px = 5,080,000), y 는 owner 기준 1,195 × 12,700 − 7,560,000 = 7,616,500
+     * (원점 절삭 순서차 ±1)로 아래변 H_A5 밖 무clamp 점 그대로다(clamp 는 updateDrawing 몫).
      */
     @Test
     fun `G16-6 shape drag below the last page still follows horizontally`() {
@@ -530,7 +537,9 @@ class DrawPathBandExitGuardTest : BaseTest() {
         }
 
         verify(exactly = 1) { shapeVm.startDrawing(document.pages[1].id, any()) }
-        assertThat(updatePoints).containsExactly(PointEMU(5_080_000L, heightA5Emu))
+        assertThat(updatePoints).hasSize(1)
+        assertThat(updatePoints.first().x).isEqualTo(5_080_000L)
+        assertThat(updatePoints.first().y).isIn(com.google.common.collect.Range.closed(7_616_499L, 7_616_501L))
     }
 
     /**
@@ -657,8 +666,8 @@ class DrawPathBandExitGuardTest : BaseTest() {
 
     /**
      * G16-6 도형 그리기(위) — 첫 페이지 안 화면 (300, 300) = content (300, 100) 에서 시작해 끝점을 문서 위 띠
-     * 화면 (400, 100) = content (400, −100) 으로 끈다. 그 프레임의 끝점은 x 가 포인터(400 px = 5,080,000)를
-     * 따르고 y 는 owner 사각형 윗변 0 으로 clamp 된다.
+     * 화면 (400, 100) = content (400, −100) 으로 끈다. 그 프레임의 끝점은 x 가 포인터(400 px = 5,080,000),
+     * y 가 owner 기준 −100 × 12,700 = −1,270,000(px→EMU 절삭 ±1)으로 윗변 밖 무clamp 점 그대로다.
      */
     @Test
     fun `G16-6 shape drag above the first page still follows horizontally`() {
@@ -686,7 +695,9 @@ class DrawPathBandExitGuardTest : BaseTest() {
         }
 
         verify(exactly = 1) { shapeVm.startDrawing(document.pages[0].id, any()) }
-        assertThat(updatePoints).containsExactly(PointEMU(5_080_000L, 0L))
+        assertThat(updatePoints).hasSize(1)
+        assertThat(updatePoints.first().x).isEqualTo(5_080_000L)
+        assertThat(updatePoints.first().y).isIn(com.google.common.collect.Range.closed(-1_270_001L, -1_269_999L))
     }
 
     /**
