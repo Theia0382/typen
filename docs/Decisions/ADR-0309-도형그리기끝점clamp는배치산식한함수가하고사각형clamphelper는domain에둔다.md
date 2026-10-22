@@ -10,7 +10,7 @@
 
 ## Context
 
-도형 그리기의 끝점은 두 단계로 페이지 안에 머물렀다. 입력 어댑터가 owner 기준으로 사상한 점을 owner 페이지 사각형으로 축별 clamp 해 넘기고, 도형 ViewModel 이 그 점으로 잰 선 잉크 돌출량만큼 안쪽 사각형으로 한 번 더 clamp 했다. 둘째 단계는 배치 산식 object 밖의 `coerceIn` 손 조립이었고, 배치 산식 object 는 "배치 경로는 모두 이 object 의 함수로 판정 · 집행한다" 고 규정한다. 경계 막힘 하이라이트([ADR-0308](/Decisions/ADR-0308-element조작이페이지벽에막히면막힌변의접촉구간을고정파랑네온으로잠깐밝힌다))는 그리기 끝점이 어느 변에 막혔는지를 clamp 전 포인터로 재야 한다. 어댑터가 먼저 페이지로 자르면 돌출량이 0 인 도형이 페이지 밖으로 나가도 받은 점은 이미 변 위라 막힘이 보이지 않는다. 한편 첫 단계의 사각형 clamp 는 화면 역변환(page-local 사상 5단계)과 한 helper(`PointEMU.clampTo`, presentation)를 공유해야 한다는 규칙이 있고, domain 은 presentation 을 볼 수 없다.
+도형 그리기의 끝점은 두 단계로 페이지 안에 머물렀다. 입력 어댑터가 owner 기준으로 사상한 점을 owner 페이지 사각형으로 축별 clamp 해 넘기고, 도형 ViewModel 이 그 점으로 잰 선 잉크 돌출량만큼 안쪽 사각형으로 한 번 더 clamp 했다. 둘째 단계는 배치 산식 object 밖의 `coerceIn` 손 조립이었고, 배치 산식 object 는 "배치 경로는 모두 이 object 의 함수로 판정 · 집행한다" 고 규정한다. 경계 막힘 하이라이트([ADR-0308](/Decisions/ADR-0308-element조작이페이지벽에막히면막힌변의접촉구간을파랑네온으로잠깐밝힌다))는 그리기 끝점이 어느 변에 막혔는지를 clamp 전 포인터로 재야 한다. 어댑터가 먼저 페이지로 자르면 돌출량이 0 인 도형이 페이지 밖으로 나가도 받은 점은 이미 변 위라 막힘이 보이지 않는다. 한편 첫 단계의 사각형 clamp 는 화면 역변환(page-local 사상 5단계)과 한 helper(`PointEMU.clampTo`, presentation)를 공유해야 한다는 규칙이 있고, domain 은 presentation 을 볼 수 없다.
 
 ## Decision Drivers
 

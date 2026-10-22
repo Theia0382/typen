@@ -2971,7 +2971,7 @@ selection 이 흐름(PermanentPage) 경계를 넘을 수 있는지는 정책 설
 | [ADR-0305](/Decisions/ADR-0305-올가미경로의시작창은시간만으로닫고손가락의페이지밖시작은시작창동안처분을미룬다) | 올가미 경로의 시작 창은 시간만으로 닫고, 손가락의 페이지 밖 시작은 시작 창 동안 처분을 미룬다 | §38 올가미 모드의 두 손가락 확대 · 이동이 선택을 지키는 조건(판정 규칙 정본은 Gesture Spec §9.2) |
 | [ADR-0306](/Decisions/ADR-0306-획잉크경계는LOD렌더곡선의제어점상한으로element만으로산출한다) | 획 잉크 경계는 LOD 렌더 곡선의 제어점 상한으로 element 만으로 산출한다 | §38 묶음 경계(합집합 잉크 경계)의 획 몫 |
 | [ADR-0307](/Decisions/ADR-0307-고른획의페이지밖몫은묶음선택층이같은잉크로그린다) | 고른 획의 페이지 밖 몫은 묶음 선택 층이 같은 잉크로 그린다 | §38.7 표시 — 이동 중 본체 무clip · 멈춘 묶음의 페이지 밖 몫 |
-| [ADR-0308](/Decisions/ADR-0308-element조작이페이지벽에막히면막힌변의접촉구간을고정파랑네온으로잠깐밝힌다) | element 조작이 페이지 벽에 막히면 막힌 변의 접촉 구간을 고정 파랑 네온으로 잠깐 밝힌다 | §39 전체(막힌 변 · 막힘 상태 · 표시) · §30 머리 · §38.4 막힘 표시 문장 |
+| [ADR-0308](/Decisions/ADR-0308-element조작이페이지벽에막히면막힌변의접촉구간을파랑네온으로잠깐밝힌다) | element 조작이 페이지 벽에 막히면 막힌 변의 접촉 구간을 파랑 네온으로 잠깐 밝힌다 | §39 전체(막힌 변 · 막힘 상태 · 표시) · §30 머리 · §38.4 막힘 표시 문장 |
 | [ADR-0309](/Decisions/ADR-0309-도형그리기끝점clamp는배치산식한함수가하고사각형clamphelper는domain에둔다) | 도형 그리기 끝점 clamp 는 배치 산식 한 함수가 하고 사각형 clamp helper 는 domain 에 둔다 | §30 머리의 그리기 끝점 clamp 소유 문장 · §39.1 그리기 끝점의 막힌 변 |
 
 ---
@@ -3530,7 +3530,7 @@ carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단�
 | 묶음 선택 | 올가미가 고른 element 가 둘 이상이거나 손글씨를 포함한 결과 — 한 페이지(올가미를 시작한 페이지) 소유이고 이동 · 삭제 · 잘라내기 · 복사만 받는다. 도형 · 이미지 하나면 묶음이 아니라 기존 단일 선택이다(§38.3) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/LassoSelectionController.kt:BundleSelection` |
 | element 클립보드 | 복사 · 잘라내기한 element 와 그 원본을 쥐는 앱 수명 저장소 — 마지막 복사 하나, 앱 안 문서 사이에 붙인다(§38.5) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementClipboard.kt:ElementClipboard` |
 | 클립보드 표지 | element 를 복사할 때 시스템 클립보드에 쓰는 빈 평문 클립과 그 클립 설명 extras 의 값 — element 클립보드의 값과 같으면 시스템 클립보드의 최신이 element 클립이다(§38.5) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementClipMarker.kt:ElementClipMarker` |
-| 경계 막힘 하이라이트 | element 를 끄는 조작이 페이지 벽에 막힌 동안 막힌 변의 접촉 구간 주변을 고정 파랑 네온으로 밝히고, 풀리면 짧게 페이드하는 화면 전용 표시(§39) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/BoundaryHighlightLayer.kt:BoundaryHighlightLayer` |
+| 경계 막힘 하이라이트 | element 를 끄는 조작이 페이지 벽에 막힌 동안 막힌 변의 접촉 구간 주변을 파랑 네온으로 밝히고, 풀리면 짧게 페이드하는 화면 전용 표시(§39) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/BoundaryHighlightLayer.kt:BoundaryHighlightLayer` |
 | 막힌 변 | 포인터를 그대로 따른 후보(벽 적용 전)가 그 조작의 벽을 넘는 쪽의 페이지 변 — 변마다 판정해 모서리에서는 둘, 페이지보다 큰 축은 빈틈이 생기는 반대쪽 변(§39.1) | `app/src/main/java/com/starpiece/docunote/domain/layout/PageSides.kt:PageSides` |
 | 접촉 구간 | 막힌 변 위에서 밝히는 구간 — 지금 보이는 결과의 잉크 경계를 그 변 방향으로 투영해 페이지 변 길이로 자른 구간(§39.3) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/BoundaryHighlightGeometry.kt:contactSpanEmu` |
 | 수식 편집 패널 | 수식을 넣고 고치는 편집 위치 카드 모달 창 — 색상 팔레트 모달 창과 같은 창 골격, 카드 위 미리보기 그림 · 아래 typst 소스 칸, 성공한 조판마다 문서의 그 수식을 고치고 패널 세션이 되돌리기 1 단위다(§35.7) | `app/src/main/java/com/starpiece/docunote/application/formula/FormulaPanelViewModel.kt:FormulaPanelViewModel` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/FormulaPanelHost.kt:FormulaPanelHost` |
@@ -4908,7 +4908,7 @@ element 조작(묶음 이동 포함) 중에는 element 경로로 보내지 않�
 
 ## 39. 경계 막힘 하이라이트 [계약]
 
-element 를 끄는 조작이 페이지 벽(§30 · §38.4)에 막히면, 막힌 변의 접촉 구간 주변을 화면에서 잠깐 밝혀 왜 멈췄는지 보여 준다. 배치 결과(element 기하)는 바꾸지 않는다 — 판정을 읽기만 한다([ADR-0308](/Decisions/ADR-0308-element조작이페이지벽에막히면막힌변의접촉구간을고정파랑네온으로잠깐밝힌다)).
+element 를 끄는 조작이 페이지 벽(§30 · §38.4)에 막히면, 막힌 변의 접촉 구간 주변을 화면에서 잠깐 밝혀 왜 멈췄는지 보여 준다. 배치 결과(element 기하)는 바꾸지 않는다 — 판정을 읽기만 한다([ADR-0308](/Decisions/ADR-0308-element조작이페이지벽에막히면막힌변의접촉구간을파랑네온으로잠깐밝힌다)).
 
 ### 39.1 막힌 변 [계약]
 
@@ -4934,15 +4934,15 @@ element 를 끄는 조작이 페이지 벽(§30 · §38.4)에 막히면, 막힌 
 
 ### 39.3 표시 [계약]
 
-- **범위** — 막힌 변마다 **접촉 구간**을 밝힌다: 접촉 경계를 그 변 방향으로 투영해(왼쪽 · 오른쪽 변은 세로 범위, 위 · 아래 변은 가로 범위) 페이지 변 길이로 자른 구간이다. 모든 조작 · 종류에 같은 정의라, 회전 도형 · 대각선으로 그리는 선은 실제로 닿은 점보다 길게 켜진다. 구간 양 끝에서 변을 따라 퍼짐 길이만큼 옅어진다(페이지 변 길이 밖으로는 그리지 않는다).
-- **효과** — element 선택 chrome 과 같은 고정 파랑(`#0000FF`, 테마 무관 — 정본 `ElementChromeColors.CHROME_ARGB`). 페이지 변에서 용지 바깥쪽으로 불투명 코어 선을 긋고, 그 바깥으로 옅어지는 빛 띠(네온)를 둔다 — 용지 안 element 잉크를 덮지 않는다. 이웃 페이지와 맞닿은 변(편집 화면은 페이지 사이 간격이 0 이다 — [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §3.4)에서도 빛은 바깥(이웃 페이지 쪽)으로 번진다.
-- **규격** — 굵기 · 길이는 화면 dp 라 배율과 무관하게 같은 굵기로 보인다(표시 시점 배율로 역보정). 시작값은 코어 3 dp · 빛 띠 16 dp(코어 쪽 알파 0.55 → 0) · 퍼짐 48 dp 이고, 값의 정본은 코드 상수(`BoundaryHighlightStyle`)다.
+- **범위** — 막힌 변마다 **접촉 구간**을 밝힌다: 접촉 경계를 그 변 방향으로 투영해(왼쪽 · 오른쪽 변은 세로 범위, 위 · 아래 변은 가로 범위) 페이지 변 길이로 자른 구간이다. 모든 조작 · 종류에 같은 정의라, 회전 도형 · 대각선으로 그리는 선은 실제로 닿은 점보다 길게 켜진다. 구간 양 끝에서는 빛 반지름의 원으로 둥글게 옅어진다 — 페이지 변 길이 밖으로도 번지고, 끝이 페이지 모서리 가까이 있으면 빛이 모서리를 돌아 옆 변 바깥까지 이어진다. 빛은 그 페이지 용지를 덮지 않는다.
+- **효과** — 변 위에 따로 긋는 선 없이, 접촉 구간 선분까지의 거리 하나로 정해지는 빛(네온)을 용지 밖에 둔다 — 변 위 정점 알파에서 빛 반지름까지 ease-out 곡선으로 옅어지고, 용지 안 element 잉크를 덮지 않는다. 두 변이 모서리에서 함께 막히면 빛이 모서리를 사분원으로 돌아 이어진다. 빛이 겹치는 자리(모서리 · 한 변이 옅어지는 동안)는 더하지 않고 밝은 쪽이 남는다. 색은 테마마다 하나다 — 밝은 테마는 element 선택 chrome 과 같은 파랑(`#0000FF` — 정본 `ElementChromeColors.CHROME_ARGB`), 어두운 테마는 휘도 높고 채도 낮은 파랑(정본 `BoundaryHighlightStyle.DARK_THEME_ARGB`)이고, 테마는 편집 화면 배경 휘도로 판정한다. 선택 chrome 은 흰 용지 위에 그려지므로 어두운 테마에서도 `#0000FF` 다. 이웃 페이지와 맞닿은 변(편집 화면은 페이지 사이 간격이 0 이다 — [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §3.4)에서도 빛은 바깥(이웃 페이지 쪽)으로 번진다 — 어두운 테마에서 그 빛은 이웃 페이지 흰 용지 위에 놓여 옅게 보인다.
+- **규격** — 빛 반지름은 화면 dp 라 배율과 무관하게 같은 폭으로 보인다(표시 시점 배율로 역보정). 시작값은 빛 반지름 24 dp · 정점 알파 0.8 · 곡선 `cubic-bezier(0, 0, 0.58, 1)` · 어두운 테마 색 `#A8C7FA` 이고, 값의 정본은 코드 상수(`BoundaryHighlightStyle`)다.
 - **시간** — 막히면 즉시 켠다. 막힌 변이 빠지거나 손을 떼면(상태가 없어지면) 그 변은 마지막 구간에 남아 150 ms 동안 선형으로 옅어져 사라진다. 다시 막히면 즉시 켠다. 그래서 손을 뗀 뒤에는 페이드가 끝나면 남지 않는다.
 - **화면 전용** — 편집 캔버스의 형제 레이어가 그린다(층 배치는 [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §14.2). 렌더 파이프라인 밖이라 저장 · PDF · 썸네일에 나오지 않는다([Renderer Spec](/Specs/renderer/docunote-renderer-spec) §27).
 
-**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/layout/ElementPagePlacement.kt:blockedSides` · `app/src/main/java/com/starpiece/docunote/domain/layout/ElementPagePlacement.kt:drawingEndpoint` · `app/src/main/java/com/starpiece/docunote/domain/layout/PageSides.kt:PageSides` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/BoundaryBlock.kt:BoundaryBlock` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformController.kt:boundaryBlock` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ShapeViewModel.kt:drawingBoundaryBlock` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/LassoSelectionController.kt:boundaryBlock` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/BoundaryHighlightLayer.kt:BoundaryHighlightLayer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/BoundaryHighlightTracker.kt:BoundaryHighlightTracker` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/BoundaryHighlightGeometry.kt:contactSpanEmu` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/BoundaryHighlightStyle.kt:BoundaryHighlightStyle` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/util/ElementChromeColors.kt:ElementChromeColors`
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/layout/ElementPagePlacement.kt:blockedSides` · `app/src/main/java/com/starpiece/docunote/domain/layout/ElementPagePlacement.kt:drawingEndpoint` · `app/src/main/java/com/starpiece/docunote/domain/layout/PageSides.kt:PageSides` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/BoundaryBlock.kt:BoundaryBlock` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformController.kt:boundaryBlock` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ShapeViewModel.kt:drawingBoundaryBlock` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/LassoSelectionController.kt:boundaryBlock` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/BoundaryHighlightLayer.kt:BoundaryHighlightLayer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/BoundaryHighlightTracker.kt:BoundaryHighlightTracker` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/BoundaryHighlightGeometry.kt:contactSpanEmu` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/BoundaryHighlightGeometry.kt:boundaryGlowSegment` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EdgeGlowPainter.kt:EdgeGlowPainter` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/BoundaryHighlightStyle.kt:BoundaryHighlightStyle` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/util/ElementChromeColors.kt:ElementChromeColors`
 
-관련 ADR: [ADR-0308](/Decisions/ADR-0308-element조작이페이지벽에막히면막힌변의접촉구간을고정파랑네온으로잠깐밝힌다)(주 소유) · [ADR-0309](/Decisions/ADR-0309-도형그리기끝점clamp는배치산식한함수가하고사각형clamphelper는domain에둔다)(그리기 끝점 clamp 자리 — §39.1) · [ADR-0238](/Decisions/ADR-0238-렌더파이프라인은문서만그리고화면표시효과는형제레이어가그린다)(화면 전용 — §39.3)(§17)
+관련 ADR: [ADR-0308](/Decisions/ADR-0308-element조작이페이지벽에막히면막힌변의접촉구간을파랑네온으로잠깐밝힌다)(주 소유) · [ADR-0309](/Decisions/ADR-0309-도형그리기끝점clamp는배치산식한함수가하고사각형clamphelper는domain에둔다)(그리기 끝점 clamp 자리 — §39.1) · [ADR-0238](/Decisions/ADR-0238-렌더파이프라인은문서만그리고화면표시효과는형제레이어가그린다)(화면 전용 — §39.3)(§17)
 
 ---
 
