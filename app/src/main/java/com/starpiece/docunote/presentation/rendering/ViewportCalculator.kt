@@ -24,10 +24,10 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  *    넓힌 띠의 page 를 이 둘로 얻는다(가시 page culling 과 같은 산식).
  * 2. **transform boundary clamp** ([constrainTransform]) -- Document content 영역 +
  *    viewport size 기반으로 [TransformState] 의 scale / offset 을 clamp.
- * 3. **content 세로 크기 산출** ([computeCumulativeContentHeightPx]) -- 상하는 page height
- *    누적, 좌우는 page height 최대.
+ * 3. **content 세로 크기 산출** ([computeCumulativeContentHeightPx]) -- 상하는 page height 와
+ *    이웃한 page 사이 간격의 누적, 좌우는 page height 최대.
  * 4. **content 가로 크기 산출** ([computeCumulativeContentWidthPx]) -- 상하는 page width 최대,
- *    좌우는 page width 누적.
+ *    좌우는 page width 와 이웃한 page 사이 간격의 누적.
  * 5. **fit 상자 산출** ([computeFitBoxPx]) -- fit + 첫 페이지 anchor 대상인 (첫 page 주축 길이 ×
  *    문서 교차축 최대 길이) 상자. clamp 의 주축 경계는 누적을 쓴다.
  * 6. **초기 배치 transform 산출** ([computeInitialTransform]) -- fit-whole scale + 목표점(뷰포트
@@ -140,7 +140,8 @@ interface ViewportCalculator {
     ): TransformState
 
     /**
-     * content 공간의 세로 크기 (px) — 상하는 전 page height 의 합(주축 누적), 좌우는 최대(교차축).
+     * content 공간의 세로 크기 (px) — 상하는 전 page height 와 이웃한 page 사이 간격의 합(주축 누적), 좌우는
+     * 최대(교차축).
      *
      * 반환값은 **원값**이다. 노드 치수 예산 절사는 소비측(EditorCanvas) 의 파생이며 이 값 자체는
      * 절사되지 않는다. (renderer Spec §21 ⑧)
@@ -152,7 +153,8 @@ interface ViewportCalculator {
     fun computeCumulativeContentHeightPx(document: Document, dpi: Float): Float
 
     /**
-     * content 공간의 가로 크기 (px) — 상하는 전 page width 의 최대(교차축), 좌우는 합(주축 누적).
+     * content 공간의 가로 크기 (px) — 상하는 전 page width 의 최대(교차축), 좌우는 전 page width 와 이웃한
+     * page 사이 간격의 합(주축 누적).
      *
      * 반환값은 **원값**이다. 노드 치수 예산 절사는 소비측(EditorCanvas) 의 파생이며 이 값 자체는
      * 절사되지 않는다. (renderer Spec §21 ⑧)

@@ -186,7 +186,8 @@ internal const val EDITOR_CANVAS_LOG_TAG = "EditorCanvas"
  *    [RenderingPipeline.renderViewport] 위임 (page-level culling).
  *
  * 5. **cumulative content size 산출** ([ViewportCalculator.computeCumulativeContentHeightPx] +
- *    `computeCumulativeContentWidthPx`) — 모든 page width / height 누적 → padded size + content
+ *    `computeCumulativeContentWidthPx`) — 모든 page 의 주축 길이와 이웃한 page 사이 간격의 누적(교차축은
+ *    최대 길이) → padded size + content
  *    origin 배치(안 Canvas · content-anchored sub-Box) size 의 인자 source (원값). 좌표·pan·입력·컬링은
  *    이 원값을 그대로 소비하고, 노드 치수(안 Canvas · 두 sub-Box)만 [ContentCanvasNodeExtentBudget] 으로
  *    절사한 파생값을 바인딩한다 —
@@ -739,7 +740,7 @@ internal fun EditorCanvas(
         onTextSelectionDispatched()
     }
 
-    // cumulative content size — Document 의 모든 page width / height 누적 ([ViewportCalculator]
+    // cumulative content size — Document 의 모든 page 주축 길이와 이웃한 page 사이 간격의 누적 ([ViewportCalculator]
     //   helper SSoT 위임). 본 산출은 padded inner Box size + content origin 배치(안 Canvas ·
     //   content-anchored sub-Box) size 의 인자 source (원값 — 좌표·pan·컬링이 그대로 소비).
     //   [ViewportCalculator.getPageViewports] 본문 안 동일 누적과 SSoT 정합 (DRY).
@@ -1647,8 +1648,8 @@ object EditorCanvasTestTags {
      * content origin 배치(여백W, 여백H)에 의해 origin 이 content origin (= 콘텐츠 좌상단 — 주축 시작 ·
      * 교차축 최대 page 의 교차축 시작) 에 정합한다. 따라서 이 노드의 root 기준 top-left 는 화면상
      * content 공간 원점의 위치와 동일하다 — 중앙 정렬 여부(문서 전체 대칭 vs 좌상단)와 변환 결과를
-     * 결정적으로 측정하는 단일 지점. 크기는 누적 치수(상하 = (최대 폭, 높이 합), 좌우 = (폭 합, 최대
-     * 높이))라 적용 페이지 배열 축을 드러낸다.
+     * 결정적으로 측정하는 단일 지점. 크기는 누적 치수(상하 = (최대 폭, 높이와 간격의 합), 좌우 = (폭과 간격의
+     * 합, 최대 높이))라 적용 페이지 배열 축을 드러낸다.
      *
      * 이 노드의 `size` 는 [ContentCanvasNodeExtentBudget] 으로 절사한 값이다 — 절사 발동 구간의
      * `size.width`/`size.height` 는 원값(cumulative content px)이 아니라 예산 상한이며, 화면상

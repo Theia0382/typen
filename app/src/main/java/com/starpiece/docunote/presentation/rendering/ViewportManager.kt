@@ -244,7 +244,7 @@ class ViewportManagerImpl(
         (minuendPx - subtrahendPx) / 2f
 
     /**
-     * 페이지 원점의 유일한 누적 순회 — [getPageViewports] · [screenPixelToPageLocalEMU] (주축 구간
+     * 페이지 원점의 유일한 누적 순회 — [getPageViewports] · [screenPixelToPageLocalEMU] (주축 소속 띠
      * 판정) · [pageOriginContentPx] 셋이 공유하는 단일 산출점이다(DRY/SSoT — page-local↔content
      * 원점 seam 3곳을 별개 loop 로 복제하지 않는다).
      *

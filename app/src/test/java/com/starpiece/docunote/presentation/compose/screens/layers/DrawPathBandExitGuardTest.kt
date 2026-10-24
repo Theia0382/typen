@@ -79,7 +79,7 @@ import org.robolectric.annotation.Config
  *
  * # oracle
  *
- * 캡처된 좌표 sequence 와 시작/종료/취소 호출 횟수로 판별한다. X1·X2·X5·X6a~c·X7·X8 은 그리기 drag 를
+ * 캡처된 좌표 sequence 와 시작/종료/취소 호출 횟수로 판별한다. X1·X2·X5·X6a~f·X7·X8 은 그리기 drag 를
  * owner 기준 연속 사상 대신 band 에 구속(이탈 프레임 skip · band-local clamp)하거나 시작 게이트가 없는
  * 구현에서 실패하는 판별 leg 다. X4(도형 in-band 수평)는 어댑터가 도형 끝점을 페이지로 자르는 구현에서 실패한다.
  * X3(지우개)는 그런 구현에서도 통과하는 비회귀 leg 다 — 지우개의 band 이탈 skip 이 지켜지는지를 본다.
@@ -432,6 +432,101 @@ class DrawPathBandExitGuardTest : BaseTest() {
         assertThat(outsideCount).isEqualTo(1)
         // 지우개도 잉크 경로를 거치므로 collapseSelectionIfActive 는 1회 발화한다.
         verify(exactly = 1) { editorVm.collapseSelectionIfActive() }
+    }
+
+    // ============================================================
+    // X6d/e/f — 시작 게이트: 페이지 사이 간격 안 down 도 사각형 밖이라 아무 것도 시작하지 않는다.
+    // ============================================================
+    //
+    // page0 아래 변 595.2756 px(7,560,000 / 12,700), 간격 4.2520 px(54,000 / 12,700) → 간격 y [595.2756, 599.5276),
+    // 중간점 597.4016(수기 독립 리터럴). y 596.5 는 page0 띠 · 598.5 는 page1 띠의 간격 안이다.
+
+    private val gapUpperY = 596.5f
+    private val gapLowerY = 598.5f
+
+    @Test
+    fun `X6d pen down in the gap between pages does not start a stroke and notifies onTapOutsidePage`() {
+        val document = twoA5PageDoc()
+
+        val hwVm = mockk<HandwritingViewModel>(relaxed = true)
+        val editorVm = mockk<EditorViewModel>(relaxed = true)
+        var outsideCount = 0
+
+        hostAndDrag(
+            document = document,
+            inputMode = InputMode.ShapeDrawing,
+            penConfig = PenConfig(penType = PenType.PEN),
+            shapeViewModel = null,
+            handwritingViewModel = hwVm,
+            editorViewModel = editorVm,
+            onTapOutsidePage = { outsideCount++ }
+        ) {
+            down(Offset(downX, gapUpperY))
+            moveTo(Offset(downX, inBandY))
+            up()
+        }
+
+        verify(exactly = 0) { hwVm.startLiveStroke(any(), any()) }
+        verify(exactly = 0) { hwVm.continueLiveStroke(any()) }
+        verify(exactly = 0) { hwVm.endLiveStroke(any(), any(), any()) }
+        assertThat(outsideCount).isEqualTo(1)
+    }
+
+    @Test
+    fun `X6e shape down in the gap between pages does not start drawing and notifies onTapOutsidePage`() {
+        val document = twoA5PageDoc()
+
+        val shapeVm = mockk<ShapeViewModel>(relaxed = true)
+        val hwVm = mockk<HandwritingViewModel>(relaxed = true)
+        val editorVm = mockk<EditorViewModel>(relaxed = true)
+        var outsideCount = 0
+
+        hostAndDrag(
+            document = document,
+            inputMode = InputMode.ShapeDrawing,
+            penConfig = PenConfig(),
+            shapeViewModel = shapeVm,
+            handwritingViewModel = hwVm,
+            editorViewModel = editorVm,
+            onTapOutsidePage = { outsideCount++ }
+        ) {
+            down(Offset(downX, gapLowerY))
+            moveTo(Offset(downX, exitY))
+            up()
+        }
+
+        verify(exactly = 0) { shapeVm.startDrawing(any(), any()) }
+        verify(exactly = 0) { shapeVm.updateDrawing(any()) }
+        verify(exactly = 0) { shapeVm.commitShape() }
+        assertThat(outsideCount).isEqualTo(1)
+    }
+
+    @Test
+    fun `X6f eraser down in the gap between pages does not start erasing and notifies onTapOutsidePage`() {
+        val document = twoA5PageDoc()
+
+        val hwVm = mockk<HandwritingViewModel>(relaxed = true)
+        val editorVm = mockk<EditorViewModel>(relaxed = true)
+        var outsideCount = 0
+
+        hostAndDrag(
+            document = document,
+            inputMode = InputMode.ShapeDrawing,
+            penConfig = PenConfig(penType = PenType.ERASER),
+            shapeViewModel = null,
+            handwritingViewModel = hwVm,
+            editorViewModel = editorVm,
+            onTapOutsidePage = { outsideCount++ }
+        ) {
+            down(Offset(downX, gapUpperY))
+            moveTo(Offset(downX, inBandY))
+            up()
+        }
+
+        verify(exactly = 0) { hwVm.eraseStrokeElementsAt(any(), any(), any(), any()) }
+        verify(exactly = 0) { hwVm.updateEraserCursor(any(), any(), any()) }
+        verify(exactly = 0) { hwVm.clearEraserCursor() }
+        assertThat(outsideCount).isEqualTo(1)
     }
 
     // ============================================================

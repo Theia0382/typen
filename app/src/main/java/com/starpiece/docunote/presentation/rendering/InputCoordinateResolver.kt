@@ -308,8 +308,8 @@ interface InputCoordinateResolver {
      *
      * [screenPixelToContentGlobalEMU] 의 좌표공간과 동일한 content-global 목적지로, grab 시점의
      * anchor (grab point / rotation center) 를 content-global 로 seed 하는 1회성 변환이다. 축 역할은
-     * [axis] 다(상하 모드는 주축 Y · 교차축 X). 주축은 page 앞 누적 주축 길이([CoordinateSystem.emuToPixel]
-     * 로 환산한 선행 page 주축 길이 합) 를 pixel 로 가산한 뒤 [CoordinateSystem.pixelToEMU] 로 되돌린다 —
+     * [axis] 다(상하 모드는 주축 Y · 교차축 X). 주축은 page 원점 주축 성분([CoordinateSystem.emuToPixel]
+     * 로 환산한 선행 page 주축 길이와 그 사이 간격의 누적) 을 pixel 로 가산한 뒤 [CoordinateSystem.pixelToEMU] 로 되돌린다 —
      * [screenPixelToContentGlobalEMU] inverse 의 누적 감산과 동일 누적 순서라 round-trip 정합한다.
      * 교차축은 page 원점 교차축 성분을 EMU 로 환산한 값을 [localPoint] 에 그대로 가산한다 — 주축과 같은
      * px 왕복 형태를 쓰면 교차축 길이가 같은 문서에서도 `pixelToEMU(emuToPixel(v))` 절삭 왕복이 끼어

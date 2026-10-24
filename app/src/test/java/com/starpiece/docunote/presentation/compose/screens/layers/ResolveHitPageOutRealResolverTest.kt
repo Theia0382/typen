@@ -105,9 +105,12 @@ class ResolveHitPageOutRealResolverTest : BaseTest() {
     private val pageWidthEmu = 10_000_000L
     private val pageHeightEmu = 5_715_000L
 
-    /** owner(두 번째) page 의 content-space 세로 원점 (= 첫 page 높이) px. */
-    private val page2TopPx = CoordinateSystem.emuToPixel(pageHeightEmu, dpi) // 1000.0
-    private val totalHeightPx = CoordinateSystem.emuToPixel(pageHeightEmu * 2, dpi) // 2000.0
+    // 두 page 사이 간격 1.5 mm = 54,000 EMU (160 dpi 에서 9.4488 px).
+    private val pageGapEmu = 54_000L
+
+    /** owner(두 번째) page 의 content-space 세로 원점 (= 첫 page 높이 + 간격) px. */
+    private val page2TopPx = CoordinateSystem.emuToPixel(pageHeightEmu + pageGapEmu, dpi) // 1009.4488
+    private val totalHeightPx = CoordinateSystem.emuToPixel(pageHeightEmu * 2 + pageGapEmu, dpi) // 2009.4488
 
     @Before
     fun setUp() {
@@ -328,7 +331,8 @@ class ResolveHitPageOutRealResolverTest : BaseTest() {
 
     /**
      * 마지막 페이지(owner) 아랫변에 붙은 이미지 (2,000,000, 3,715,000)-(4,000,000, 5,715,000) — 아랫변 중점
-     * (3,000,000, 5,715,000) 은 content y 2,000 px(문서 끝). 그 아래 down (525, 2010) px → Element(BOTTOM_CENTER,
+     * (3,000,000, 5,715,000) 은 content y 2,009.4488 px(문서 끝 — 두 page 높이 2,000 + 간격 9.4488). 그 10 px 아래
+     * down (525, 2019.45) px → Element(BOTTOM_CENTER,
      * 마지막 페이지) (G16-9b).
      */
     @Test
@@ -337,7 +341,7 @@ class ResolveHitPageOutRealResolverTest : BaseTest() {
         val (doc, _, p2) = twoPageDoc(image)
         selectImage(image.id, doc)
 
-        val element = assertElement(resolve(PointPx(525f, 2010f), imageSelected(doc)), image.id)
+        val element = assertElement(resolve(PointPx(525f, 2019.45f), imageSelected(doc)), image.id)
         assertEquals(HandlePosition.BOTTOM_CENTER, element.grabbedHandle)
         assertEquals(p2, element.grabBase.pageId)
     }

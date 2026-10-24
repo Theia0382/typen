@@ -95,7 +95,7 @@ class ViewportClipEntryVerticalGuardTest : BaseTest() {
      * 진입 상태(추가 조작 0) — 하변 봉인. 진입은 첫 페이지를 세로 중앙에 둔다 — scale 1 에서
      * offsetY = (PAGE_HEIGHT_PX − viewportHeight)/2 (주축 clamp 밴드 `[−viewportHeight/2, …]` 안이라
      * clamp 비개입)이므로 상변은 viewport 상변보다 (viewportHeight − PAGE_HEIGHT_PX)/2 아래(viewport
-     * 안)에 놓이고, 누적 높이(2700)가 그 아래로 viewport 를 넘어 하변만 이탈한다.
+     * 안)에 놓이고, 누적 높이(2718.8976 — page 사이 간격 2 개 포함)가 그 아래로 viewport 를 넘어 하변만 이탈한다.
      *
      * 클래스 KDoc "한정 사실" 참조 — 이 테스트가 감시하는 것은 결선 유무가 아니라 과도 절단 · clip 면
      * 드리프트다. `w1280dp-h1280dp` qualifier 아래 실측 `viewportRect.bottom` 이 외곽 Surface clip 면
