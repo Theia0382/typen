@@ -294,7 +294,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
      * 기록되며, 두 블록 모두 page bounds 로 clip extent 가 같다(D17=A) — extent 만으로는
      * 2블록 구조가 관측되지 않으므로 `hasSize(2)` 가 유일 판별자다.
      *
-     * 배경 `drawRect` 는 흰 용지 1회다(페이지 그림자 · 테두리는 화면 전용이라 렌더 파이프라인이 그리지
+     * 배경 `drawRect` 는 흰 용지 1회다(페이지 테두리는 화면 전용이라 렌더 파이프라인이 그리지
      * 않는다). 그 4성분이 A4 세로 595.2756×841.8898px 리터럴과 일치함을 함께 봉인해, page-local px 좌표계(72dpi) 자체가
      * 흔들리면 clip 리터럴과 배경 리터럴이 동시에 깨지도록 한다.
      *
@@ -324,7 +324,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
         // 구동 치수는 실 결선 400×560 로 고정한다 (§2.14 4항) — 100×140 은 인코딩 스모크 전용.
         fitGenerator.renderToCanvas(canvas, stack.document, stack, bodies = TestBodies.store)
 
-        // 배경 drawRect 는 흰 용지 1회 — 그림자 · 테두리(화면 전용)는 썸네일에 그려지지 않는다.
+        // 배경 drawRect 는 흰 용지 1회 — 페이지 테두리(화면 전용)는 썸네일에 그려지지 않는다.
         assertThat(backgroundRects).hasSize(1)
         val whitePaper = backgroundRects[0]
         assertThat(whitePaper.left).isWithin(0.01f).of(0f)
