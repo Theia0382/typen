@@ -34,9 +34,9 @@ import org.junit.Test
  * # fixture
  *
  * 두 페이지 문서, 각 페이지 127 × 254 mm = 4,572,000 × 9,144,000 EMU. 화면 dpi 72 에서 1 px = 12,700 EMU
- * (`914400f / 72f` 가 Float 로 정확)라 페이지 한 장은 360 × 720 px, 문서 세로는 1,440 px 다. 두 페이지
- * 폭이 같아 페이지 원점 X 는 0 이고, 편집 화면 페이지는 세로로 간격 없이 쌓이므로 둘째 페이지 원점 Y 는
- * 720 px 다. 변환은 `TransformState.IDENTITY` · pivot 0 이라 입력 px 가 곧 content px 다. 기대 EMU 는
+ * (`914400f / 72f` 가 Float 로 정확)라 페이지 한 장은 360 × 720 px 다. 두 페이지 폭이 같아 페이지 원점 X 는 0
+ * 이고, 편집 화면 페이지는 세로로 이웃한 페이지 사이 간격 1.5mm(54,000 EMU = 4.251969 px)을 두고 쌓이므로 둘째 페이지
+ * 원점 Y 는 724.251969 px(EMU 로 9,144,000 + 54,000), 문서 세로는 1,444.251969 px 다. 변환은 `TransformState.IDENTITY` · pivot 0 이라 입력 px 가 곧 content px 다. 기대 EMU 는
  * `px × 12,700` 으로 손 계산한 리터럴이다(좌표 API 를 다시 불러 만들지 않는다).
  *
  * 검증 항목:
@@ -68,14 +68,14 @@ class PlacementPointResolutionTest : BaseTest() {
 
     @Test
     fun `끌기 - 마지막 페이지 아래 문서 밖이면 마지막 페이지 기준 페이지 높이를 넘는 Y 로 이어진다`() {
-        // (1,470 − 720) × 12,700
-        assertThat(move(100f, 1_470f)).isEqualTo(PlacementPoint(secondPageId, PointEMU(1_270_000L, 9_525_000L)))
+        // (1,470 − 720) × 12,700 − 간격 54,000
+        assertThat(move(100f, 1_470f)).isEqualTo(PlacementPoint(secondPageId, PointEMU(1_270_000L, 9_471_000L)))
     }
 
     @Test
     fun `끌기 - 문서 안에서는 포인터가 놓인 페이지다`() {
-        // (800 − 720) × 12,700
-        assertThat(move(100f, 800f)).isEqualTo(PlacementPoint(secondPageId, PointEMU(1_270_000L, 1_016_000L)))
+        // (800 − 720) × 12,700 − 간격 54,000
+        assertThat(move(100f, 800f)).isEqualTo(PlacementPoint(secondPageId, PointEMU(1_270_000L, 962_000L)))
     }
 
     @Test

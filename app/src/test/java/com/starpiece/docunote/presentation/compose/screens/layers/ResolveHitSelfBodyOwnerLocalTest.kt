@@ -77,6 +77,8 @@ import com.starpiece.docunote.testImage
  * - A6 — owner=band 수평 완전 돌출부를 owner-local unclamped 로 재-grab 한다(X clamp FN 해소).
  * - A7 — D3=A 게이트는 **미선택** 걸침 element 를 page 밖 빈 canvas 에서 첫 선택시키지 않는다(R9
  *   봉인 — 그 우발 도달은 X 절단 grabBase 의 결함 경로였다).
+ * - A12 — 사각형 밖 게이트는 페이지 사이 간격 안 down 에서도 미선택 걸침 element 를 첫 선택시키지 않는다(대조 leg 는
+ *   같은 element 의 사각형 안 첫 선택).
  * - A8~A11 — 대조군(비회귀): in-page 본체·in-page 미선택 first-select(band 쌍 정확 등호)·미선택
  *   돌출부의 page-keyed 유지·돌출부 안 핸들 우선.
  * - 선택 여부(`HitTarget.Element.selected`) — 이미 선택된 element 의 본체(A8)·핸들(A11)은 `true`, 미선택 element 의 첫
@@ -227,6 +229,41 @@ class ResolveHitSelfBodyOwnerLocalTest : BaseTest() {
         val result = resolveDown(document, PointPx(2200f, 440f), set)
 
         assertThat(result).isEqualTo(HitTarget.Text)
+    }
+
+    /**
+     * A12 — 페이지 사이 간격 안 down 은 미선택 element 를 첫 선택시키지 않는다. P1 아래 변 1000 px, 간격 1.5 mm =
+     * 54,000 EMU = 9.4488 px 라 간격은 y [1000, 1009.4488), 중간점 1004.7244(수기 독립 리터럴). y 1002 는 P1 띠의 간격
+     * 안이라 역변환 점이 P1 아래 변(5,715,000)으로 clamp 되고, 그 점은 P1 아래로 돌출한 미선택 shape(5,000,000 ~
+     * 6,000,000) 안이다 — 사각형 밖 게이트가 첫 선택을 막아 텍스트 처분으로 간다.
+     */
+    @Test
+    fun `A12 사각형 밖 게이트는 페이지 사이 간격에서 미선택 걸침 shape 를 첫 선택시키지 않는다`() = runTest {
+        val shape = shapeAt(1_000_000, 5_000_000, 3_000_000, 6_000_000)
+        val (document, _, _) = twoPageDocument(listOf(shape))
+        documentFlow.value = document
+        val (_, _, set) = controllers(backgroundScope) { documentFlow.value }
+
+        val result = resolveDown(document, PointPx(350f, 1002f), set)
+
+        assertThat(result).isEqualTo(HitTarget.Text)
+    }
+
+    /** A12 대조 — 같은 shape 를 P1 사각형 안(y 990 px = 5,657,850 EMU)에서 누르면 첫 선택된다. */
+    @Test
+    fun `A12 대조 — 같은 미선택 shape 를 P1 사각형 안에서 누르면 첫 선택된다`() = runTest {
+        val shape = shapeAt(1_000_000, 5_000_000, 3_000_000, 6_000_000)
+        val (document, p1, _) = twoPageDocument(listOf(shape))
+        documentFlow.value = document
+        val (_, _, set) = controllers(backgroundScope) { documentFlow.value }
+
+        val result = resolveDown(document, PointPx(350f, 990f), set)
+
+        assertThat(result).isInstanceOf(HitTarget.Element::class.java)
+        val element = result as HitTarget.Element
+        assertThat(element.elementId).isEqualTo(shape.id)
+        assertThat(element.selected).isFalse()
+        assertThat(element.grabBase.pageId).isEqualTo(p1)
     }
 
     // ==============================

@@ -202,13 +202,14 @@ class ConstrainTransformIdempotencyGuardTest : BaseTest() {
 
     // ============================================================
     // 2 page fixture — regime 1~8 은 단일 페이지라 주축 누적 길이 C 가 첫 page 높이와 같다.
-    // 아래 2 leg 은 2페이지 A4 fixture 로 C 가 누적 길이(3741.7322)임을 실측하며, 기대값은 손계산
+    // 아래 2 leg 은 2페이지 A4 fixture 로 C 가 누적 길이(2 × 1870.8661 + 페이지 사이 간격 54,000 / 5,715 = 9.448819 →
+    // 3751.1811)임을 실측하며, 기대값은 손계산
     // 리터럴이다(함수 재호출로 기대를 만들지 않는다 — 독립 오라클).
     // ============================================================
 
     /**
-     * 2p A4(누적 3741.7322, 폭 1322.8346), viewport 2000×1000, scale=0.25 — 주축 상한
-     * C − P = 3741.7322 − 500 = 3241.7322. 축소 배율에서도 주축 경계는 배율과 무관하다.
+     * 2p A4(누적 2 × 1870.8661 + 9.448819 = 3751.1811, 폭 1322.8346), viewport 2000×1000, scale=0.25 — 주축 상한
+     * C − P = 3751.1811 − 500 = 3251.1811. 축소 배율에서도 주축 경계는 배율과 무관하다.
      */
     @Test
     fun `regime 9 -- 2페이지 축소 배율 Y 주축 상한 -- 이중 적용 동치`() {
@@ -217,20 +218,20 @@ class ConstrainTransformIdempotencyGuardTest : BaseTest() {
         val input = TransformState(scale = 0.25f, offsetX = 0f, offsetY = 999_999f)
 
         // X: m=240, s·W+2m=330.7+480 ≤ 2000 → 중앙 수렴 (1322.8346-2000)/2 = -338.58267.
-        // Y: P=500 → max = 3741.7322-500 = 3241.7322.
+        // Y: P=500 → max = 3751.1811-500 = 3251.1811.
         assertRegime(
             document,
             viewportSize,
             input,
             expectedOffsetX = -338.58267f,
-            expectedOffsetY = 3241.7322f,
+            expectedOffsetY = 3251.1811f,
             expectedScale = 0.25f
         )
     }
 
     /**
-     * 2p A4(누적 3741.7322), viewport 2000×4000, scale=1.0 — 문서가 viewport 보다 짧아도 주축은
-     * 수렴하지 않고 상한 C − P = 3741.7322 − 2000 = 1741.7322 에서 멈춘다.
+     * 2p A4(누적 2 × 1870.8661 + 9.448819 = 3751.1811), viewport 2000×4000, scale=1.0 — 문서가 viewport 보다 짧아도 주축은
+     * 수렴하지 않고 상한 C − P = 3751.1811 − 2000 = 1751.1811 에서 멈춘다.
      */
     @Test
     fun `regime 10 -- 2페이지 짧은 문서 Y 주축 상한 -- 이중 적용 동치`() {
@@ -239,13 +240,13 @@ class ConstrainTransformIdempotencyGuardTest : BaseTest() {
         val input = TransformState(scale = 1.0f, offsetX = 0f, offsetY = 999_999f)
 
         // X: m=240, s·W+2m=1322.8+480 ≤ 2000 → 중앙 수렴 -338.58267.
-        // Y: P=2000 → max = 3741.7322-2000 = 1741.7322.
+        // Y: P=2000 → max = 3751.1811-2000 = 1751.1811.
         assertRegime(
             document,
             viewportSize,
             input,
             expectedOffsetX = -338.58267f,
-            expectedOffsetY = 1741.7322f,
+            expectedOffsetY = 1751.1811f,
             expectedScale = 1.0f
         )
     }

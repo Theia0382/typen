@@ -117,9 +117,9 @@ import com.starpiece.docunote.TestBodies
  * 그 전제를 스스로 검증(단언)한다. scale=1.0 이면 화면 root Y = `viewportTop − offsetY`(center-pivot
  * 보정항 `P·(1−scale)` 이 0)이고, [ViewportManager.constrainTransform] 의 세로(주축) pan 경계는
  * 배율과 무관하게 `[−viewportHeightPx/2, cumulativeContentHeightPx − viewportHeightPx/2]`(화면
- * 세로 중앙이 문서 안)다. 진입 배치는 첫 page 세로 중앙(`offsetY = (PAGE_HEIGHT_PX −
+ * 세로 중앙이 문서 안 — 누적 높이는 page 사이 간격 [PAGE_GAP_PX] 포함)다. 진입 배치는 첫 page 세로 중앙(`offsetY = (PAGE_HEIGHT_PX −
  * viewportHeightPx)/2`), page 점프는 그 page 세로 중앙(`pageTop + (PAGE_HEIGHT_PX −
- * viewportHeightPx)/2`)이며 둘 다 이 경계 안이다 — 이 닫힌 형태가 본 하네스가 제공하는 모든 손계산
+ * viewportHeightPx)/2`, page k 의 `pageTop = k × (PAGE_HEIGHT_PX + PAGE_GAP_PX)`)이며 둘 다 이 경계 안이다 — 이 닫힌 형태가 본 하네스가 제공하는 모든 손계산
  * 리터럴 산식의 공통 전제다(프로덕션 clamp/jump 함수를 호출해 기대값을 산출하지 않는다).
  *
  * # viewport 기하 측정
@@ -149,6 +149,13 @@ internal object PageNavigationGuardHarness {
 
     const val PAGE_WIDTH_PX: Float = 400f
     const val PAGE_HEIGHT_PX: Float = 900f
+
+    /**
+     * 편집 화면에서 이웃한 두 page 사이 주축 간격(content px) — 1.5mm = 54,000 EMU 를 이 하네스의 [DPI](160)로 환산한
+     * 손계산 독립 리터럴(`54,000 / [EMU_PER_PX] 5,715 = 9.448819`, 프로덕션 상수 미참조). page k 의 원점 Y =
+     * `k × (PAGE_HEIGHT_PX + PAGE_GAP_PX)`, N page 문서의 누적 높이 = `N × PAGE_HEIGHT_PX + (N − 1) × PAGE_GAP_PX`.
+     */
+    const val PAGE_GAP_PX: Float = 9.448819f
 
     private val pageSettings = PageSettings(
         pageSize = PageSize(
@@ -367,7 +374,7 @@ internal object PageNavigationGuardHarness {
      * `[page0(P0A), victim(Victim), page1(P1A)]` 순서로 배치한다. [victimCursor] 는 `victim` 의
      * 유일 문단을 가리킨다 — 커서가 지워지는 `victim` 안이라 `DeletePage(victim)` 뒤 커서가 승계
      * 페이지로 옮겨진다. `victim` 삭제(무자식 단순 제거) 후 `page1` 은 자기 id 를 유지한 채
-     * `victim` 이 차지하던 content 범위(`[PAGE_HEIGHT_PX, 2×PAGE_HEIGHT_PX)`)로 슬라이드한다 —
+     * `victim` 이 차지하던 content 범위(`[PAGE_HEIGHT_PX + PAGE_GAP_PX, 2×PAGE_HEIGHT_PX + PAGE_GAP_PX)`)로 슬라이드한다 —
      * 페이지 수 변화의 축소 축(shrink)이다.
      *
      * 커서가 지워지는 페이지 안에 있으면 `DeletePage` 가 삭제 직후 커서를 승계 페이지(`page1`) 첫

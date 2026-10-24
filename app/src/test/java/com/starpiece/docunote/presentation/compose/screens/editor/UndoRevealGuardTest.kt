@@ -201,7 +201,8 @@ class UndoRevealGuardTest : com.starpiece.docunote.BaseTest() {
         editorViewModel.undo()
         composeTestRule.waitForIdle()
 
-        val pageTop = 2 * PageNavigationGuardHarness.PAGE_HEIGHT_PX
+        // page3(index 2) top = 2 × (900 + 이웃한 page 사이 간격 54,000 / 5,715 = 9.448819).
+        val pageTop = 2 * (PageNavigationGuardHarness.PAGE_HEIGHT_PX + PageNavigationGuardHarness.PAGE_GAP_PX)
         val bandBottomPx = pageTop + bottomPx.toFloat()
         val pR = 0.04f * viewportRect.height
         val expectedOffsetY = bandBottomPx - viewportRect.height + pR
@@ -270,7 +271,8 @@ class UndoRevealGuardTest : com.starpiece.docunote.BaseTest() {
         editorViewModel.undo()
         composeTestRule.waitForIdle()
 
-        val pageTop = 2 * PageNavigationGuardHarness.PAGE_HEIGHT_PX
+        // page3(index 2) top = 2 × (900 + 이웃한 page 사이 간격 54,000 / 5,715 = 9.448819).
+        val pageTop = 2 * (PageNavigationGuardHarness.PAGE_HEIGHT_PX + PageNavigationGuardHarness.PAGE_GAP_PX)
         val bandBottomPx = pageTop + px(bounds.bottom + deltaEmu)
         val pR = 0.04f * viewportRect.height
         val expectedOffsetY = bandBottomPx - viewportRect.height + pR
@@ -353,7 +355,8 @@ class UndoRevealGuardTest : com.starpiece.docunote.BaseTest() {
         ) ?: error("전제 — caret 해상 실패(cursor=$restoredCursor)")
         assertWithMessage("전제 — caret 이 page3 첫(유일) 줄이어야 한다(top==0)").that(caret.rect.top).isEqualTo(0L)
 
-        val pageTop = 2 * PageNavigationGuardHarness.PAGE_HEIGHT_PX
+        // page3(index 2) top = 2 × (900 + 이웃한 page 사이 간격 54,000 / 5,715 = 9.448819).
+        val pageTop = 2 * (PageNavigationGuardHarness.PAGE_HEIGHT_PX + PageNavigationGuardHarness.PAGE_GAP_PX)
         val pR = 0.04f * viewportRect.height
         val expectedOffsetY = pageTop + px(caret.rect.bottom) - viewportRect.height + pR
         assertWithMessage(
@@ -512,7 +515,8 @@ class UndoRevealGuardTest : com.starpiece.docunote.BaseTest() {
         editorViewModel.undo()
         composeTestRule.waitForIdle()
 
-        val pageTop = 2 * PageNavigationGuardHarness.PAGE_HEIGHT_PX
+        // page3(index 2) top = 2 × (900 + 이웃한 page 사이 간격 54,000 / 5,715 = 9.448819).
+        val pageTop = 2 * (PageNavigationGuardHarness.PAGE_HEIGHT_PX + PageNavigationGuardHarness.PAGE_GAP_PX)
         val bandBottomPx = pageTop + bottomPx.toFloat()
         val pR = 0.04f * viewportRect.height
         val expectedOffsetY = bandBottomPx - viewportRect.height + pR
@@ -582,7 +586,8 @@ class UndoRevealGuardTest : com.starpiece.docunote.BaseTest() {
         editorViewModel.redo()
         composeTestRule.waitForIdle()
 
-        val pageTop = 2 * PageNavigationGuardHarness.PAGE_HEIGHT_PX
+        // page3(index 2) top = 2 × (900 + 이웃한 page 사이 간격 54,000 / 5,715 = 9.448819).
+        val pageTop = 2 * (PageNavigationGuardHarness.PAGE_HEIGHT_PX + PageNavigationGuardHarness.PAGE_GAP_PX)
         val bandBottomPx = pageTop + bottomPx.toFloat() + deltaPx.toFloat()
         val pR = 0.04f * viewportRect.height
         val expectedOffsetY = bandBottomPx - viewportRect.height + pR
@@ -689,7 +694,8 @@ class UndoRevealGuardTest : com.starpiece.docunote.BaseTest() {
         ) ?: error("전제 — caret 해상 실패(cursor=$restoredCursor)")
         assertWithMessage("전제 — caret 이 page3 첫(유일) 줄이어야 한다(top==0)").that(caret.rect.top).isEqualTo(0L)
 
-        val pageTop = 2 * PageNavigationGuardHarness.PAGE_HEIGHT_PX
+        // page3(index 2) top = 2 × (900 + 이웃한 page 사이 간격 54,000 / 5,715 = 9.448819).
+        val pageTop = 2 * (PageNavigationGuardHarness.PAGE_HEIGHT_PX + PageNavigationGuardHarness.PAGE_GAP_PX)
         val pR = 0.04f * viewportRect.height
         val expectedOffsetY = pageTop + px(caret.rect.bottom) - viewportRect.height + pR
         val expectedRootY = viewportRect.top - expectedOffsetY
@@ -740,7 +746,8 @@ class UndoRevealGuardTest : com.starpiece.docunote.BaseTest() {
             restoredDocument, restoredCursor.paragraphId, restoredCursor.charOffset, restoredCursor.affinity
         ) ?: error("전제 — caret 해상 실패(cursor=$restoredCursor)")
 
-        val pageTop = 2 * PageNavigationGuardHarness.PAGE_HEIGHT_PX
+        // page3(index 2) top = 2 × (900 + 이웃한 page 사이 간격 54,000 / 5,715 = 9.448819).
+        val pageTop = 2 * (PageNavigationGuardHarness.PAGE_HEIGHT_PX + PageNavigationGuardHarness.PAGE_GAP_PX)
         val pR = 0.04f * viewportRect.height
         val expectedOffsetY = pageTop + px(caret.rect.bottom) - viewportRect.height + pR
         assertWithMessage(
@@ -885,7 +892,7 @@ class UndoRevealGuardTest : com.starpiece.docunote.BaseTest() {
         editorViewModel.dispatch(EditorCommand.DeleteSelection)
         composeTestRule.waitForIdle()
 
-        panToBottom(viewportRect, 900f + 2_000f)
+        panToBottom(viewportRect, 900f + 9.448819f + 2_000f) // 누적 높이 = 900 + 간격(54,000 / 5,715) 9.448819 + 2000
 
         return Triple(editorViewModel, viewportRect, fixture)
     }
@@ -906,11 +913,12 @@ class UndoRevealGuardTest : com.starpiece.docunote.BaseTest() {
             .that(fragments).hasSize(1)
         val bandRect = fragments[0].rects.reduce { acc, r -> acc.union(r) }
 
-        val pageTop = PageNavigationGuardHarness.PAGE_HEIGHT_PX // tallPage 는 2번째 page(index1)
+        // tallPage 는 2번째 page(index1) — top = 900 + 이웃한 page 사이 간격 9.448819.
+        val pageTop = PageNavigationGuardHarness.PAGE_HEIGHT_PX + PageNavigationGuardHarness.PAGE_GAP_PX
         val pR = 0.04f * viewportRect.height
-        // 주축 pan 밴드 [−viewportHeight/2, cumulative − viewportHeight/2] (cumulative = 900 + 2000).
+        // 주축 pan 밴드 [−viewportHeight/2, cumulative − viewportHeight/2] (cumulative = 900 + 9.448819 + 2000).
         val minOffsetY = panTopOffsetY(viewportRect)
-        val maxOffsetY = 900f + 2_000f - viewportRect.height / 2f
+        val maxOffsetY = 900f + 9.448819f + 2_000f - viewportRect.height / 2f
         val expectedOffsetYBand = (pageTop + px(bandRect.top) - pR).coerceIn(minOffsetY, maxOffsetY)
         val expectedRootYBand = viewportRect.top - expectedOffsetYBand
 

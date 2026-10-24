@@ -99,8 +99,14 @@ class ElementCrossPageRelocateTest : BaseTest() {
 
     private val dpi = CoordinateSystem.DEFAULT_DPI
 
-    /** A4 세로 높이(EMU) — P1/P2 band 경계. fixture 리터럴(누적 산출점 미유도). */
+    /** A4 세로 높이(EMU) — P1 아래 변 · page-local 높이. fixture 리터럴(누적 산출점 미유도). */
     private val a4HeightEmu = PageSize.A4.heightEmu
+
+    /**
+     * P2 원점 Y(content-global EMU) — A4 높이 + 이웃한 page 사이 간격 1.5mm(54,000 EMU). P1/P2 band 경계는 간격
+     * 중간점(A4 높이 + 27,000)이다. fixture 리터럴(누적 산출점 미유도).
+     */
+    private val p2OriginYEmu = a4HeightEmu + 54_000L
 
     /** 종착 geometry page-local 리터럴 tolerance(EMU) — 프레임별 [CoordinateSystem.pixelToEMU] 버림 상당. */
     private val geomTolEmu = 24_000L
@@ -160,8 +166,8 @@ class ElementCrossPageRelocateTest : BaseTest() {
         assertThat(ctx.controller.ephemeralOwnerPageId.value).isEqualTo(page2.id)
 
         // ① 전환 프레임에서 새 page 안 — 전환 직후 잉크(기본 2pt 돌출 12,700) top 이 P2-local 0, 가시 top
-        //   12,700 (전환 전 위치 그대로면 P2-local top = 10,200,000 + pixelToEMU(100px) − 400,000/2 − A4
-        //   높이 = −120,500 으로 P2 위쪽 밖). 가로는 P1·P2 폭이 같아 이동 없음(X 연속).
+        //   12,700 (전환 전 위치 그대로면 P2-local top = 10,200,000 + pixelToEMU(100px) − 400,000/2 − P2 원점
+        //   (A4 높이 + 간격 54,000) = −174,500 으로 P2 위쪽 밖). 가로는 P1·P2 폭이 같아 이동 없음(X 연속).
         assertThat(ctx.postRebaseVisibleTopEmu).isEqualTo(12_700L)
         assertThat(abs(ctx.preRebaseCenterGlobalPxX - ctx.postRebaseCenterGlobalPxX))
             .isLessThan(continuityTolPx)
@@ -187,9 +193,9 @@ class ElementCrossPageRelocateTest : BaseTest() {
         val effectiveCenterY = relocated.bounds.centerY + relocated.transform.offsetY
         val effectiveTop = relocated.bounds.top + relocated.transform.offsetY
         val effectiveBottom = relocated.bounds.bottom + relocated.transform.offsetY
-        // 종착 center content-global Y = 10,200,000 + pixelToEMU(200px); P2-local = 그 값 - A4 높이.
+        // 종착 center content-global Y = 10,200,000 + pixelToEMU(200px); P2-local = 그 값 - P2 원점(A4 높이 + 간격).
         val expectedGlobalCenterY = 10_200_000L + CoordinateSystem.pixelToEMU(200f, dpi)
-        val expectedP2LocalCenterY = expectedGlobalCenterY - a4HeightEmu
+        val expectedP2LocalCenterY = expectedGlobalCenterY - p2OriginYEmu
         assertThat(abs(effectiveCenterY - expectedP2LocalCenterY)).isAtMost(geomTolEmu)
         // clip 미절단 — 실제 geometry 가 P2 page 경계 안(owner 귀속과 별도 assert).
         assertThat(effectiveTop).isAtLeast(0L)
@@ -204,8 +210,8 @@ class ElementCrossPageRelocateTest : BaseTest() {
      * fixture: P1 도형 (1,000,000, 9,600,000)-(1,400,000, 10,400,000), 중심 아래 grab (1,200,000,
      * 10,200,000) — 가장 가까운 핸들(아래 변 중점 (1,200,000, 10,400,000))까지 200,000 EMU 로 핸들 hit
      * 반경 24px(= 137,160 EMU)보다 멀어 본체 grab 이다. 아래로 +100px(= 571,500 EMU) → 포인터 content
-     * Y 10,771,500 > A4 높이 10,692,000 (P2), 도형 중심 10,000,000 + 571,500 = 10,571,500 < 10,692,000
-     * (아직 P1).
+     * Y 10,771,500 > P2 원점(A4 높이 10,692,000 + 간격 54,000 = 10,746,000) (P2), 도형 중심 10,000,000 + 571,500 =
+     * 10,571,500 < 10,692,000 (아직 P1).
      */
     @Test
     fun `pointer crossing into next page moves element into that page even while its center is still on previous page`() = runTest {
@@ -271,7 +277,8 @@ class ElementCrossPageRelocateTest : BaseTest() {
      * 끌면 P1 윗벽에 붙는다(잉크 top 0 — 표시 top 12,700).
      *
      * fixture: P2-local (1,000,000, 1,000,000)-(1,400,000, 1,400,000), 중심 (1,200,000, 1,200,000) 본체 grab
-     * (가장 가까운 핸들 200,000 EMU > 반경 137,160).
+     * (가장 가까운 핸들 200,000 EMU > 반경 137,160). 누르는 화면 Y 는 P2 원점(A4 높이 + 간격 54,000)에 중심 Y 를 더한
+     * 값이다 — A4 높이만 더하면 P2-local 1,146,000 이라 중심에서 간격만큼 윗변 핸들 쪽으로 어긋난다.
      */
     @Test
     fun `fast flick from the second page to above the document moves the element to the first page`() = runTest {
@@ -283,7 +290,7 @@ class ElementCrossPageRelocateTest : BaseTest() {
         ctx.controller.select(shape.id)
 
         val downX = CoordinateSystem.emuToPixel(1_200_000, dpi)
-        val downY = CoordinateSystem.emuToPixel(a4HeightEmu + 1_200_000, dpi)
+        val downY = CoordinateSystem.emuToPixel(p2OriginYEmu + 1_200_000, dpi)
         val down = PointPx(downX, downY)
         val hit = ctx.resolveDown(document, down) as HitTarget.Element
         assertThat(hit.grabbedHandle).isNull()
@@ -310,11 +317,12 @@ class ElementCrossPageRelocateTest : BaseTest() {
         ctx.controller.select(shape.id)
 
         val downX = CoordinateSystem.emuToPixel(1_200_000, dpi)
-        val downY = CoordinateSystem.emuToPixel(a4HeightEmu + 1_200_000, dpi)
+        val downY = CoordinateSystem.emuToPixel(p2OriginYEmu + 1_200_000, dpi)
         val down = PointPx(downX, downY)
         val hit = ctx.resolveDown(document, down) as HitTarget.Element
         ctx.grab(hit, document)
-        val belowDocument = CoordinateSystem.emuToPixel(a4HeightEmu * 2, dpi) + 100f
+        // 문서 끝 = A4 두 장 + 간격(54,000 EMU) — 그보다 100 px 아래.
+        val belowDocument = CoordinateSystem.emuToPixel(a4HeightEmu * 2 + 54_000L, dpi) + 100f
         listOf(down, PointPx(downX, belowDocument)).forEach { ctx.drag(document, it) }
 
         assertThat(ctx.rebaseCount).isEqualTo(0)
@@ -357,7 +365,8 @@ class ElementCrossPageRelocateTest : BaseTest() {
         assertThat(ctx.controller.ephemeralOwnerPageId.value).isEqualTo(page2.id)
 
         // ① 전환 프레임에서 새 page 안 — 전환 직후 가시 top 이 P2-local 0 (전환 전 위치 그대로면
-        //   P2-local top = 10,200,000 + pixelToEMU(100px) − 400,000/2 − A4 높이 = −120,500 으로 P2 위쪽 밖).
+        //   P2-local top = 10,200,000 + pixelToEMU(100px) − 400,000/2 − P2 원점(A4 높이 + 간격 54,000) = −174,500 으로
+        //   P2 위쪽 밖).
         //   가로는 P1·P2 폭이 같아 이동 없음(X 연속).
         assertThat(ctx.postRebaseVisibleTopEmu).isEqualTo(0L)
         assertThat(abs(ctx.preRebaseCenterGlobalPxX - ctx.postRebaseCenterGlobalPxX))
@@ -383,7 +392,7 @@ class ElementCrossPageRelocateTest : BaseTest() {
         val effectiveTop = relocated.bounds.top + relocated.transform.offsetY
         val effectiveBottom = relocated.bounds.bottom + relocated.transform.offsetY
         val expectedGlobalCenterY = 10_200_000L + CoordinateSystem.pixelToEMU(200f, dpi)
-        val expectedP2LocalCenterY = expectedGlobalCenterY - a4HeightEmu
+        val expectedP2LocalCenterY = expectedGlobalCenterY - p2OriginYEmu
         assertThat(abs(effectiveCenterY - expectedP2LocalCenterY)).isAtMost(geomTolEmu)
         assertThat(effectiveTop).isAtLeast(0L)
         assertThat(effectiveBottom).isAtMost(a4HeightEmu)
@@ -440,7 +449,8 @@ class ElementCrossPageRelocateTest : BaseTest() {
         assertThat(ctx.rebaseCount).isEqualTo(1)
         assertThat(ctx.controller.ephemeralOwnerPageId.value).isEqualTo(page2.id)
         // ① 전환 프레임에서 새 page 안 — 전환 직후 가시 top 이 P2-local 0 (전환 전 위치 그대로면
-        //   P2-local top = 10,200,000 + pixelToEMU(100px) − 400,000/2 − A4 높이 = −120,500 으로 P2 위쪽 밖).
+        //   P2-local top = 10,200,000 + pixelToEMU(100px) − 400,000/2 − P2 원점(A4 높이 + 간격 54,000) = −174,500 으로
+        //   P2 위쪽 밖).
         //   가로는 P1·P2 폭이 같아 이동 없음(X 연속).
         assertThat(ctx.postRebaseVisibleTopEmu).isEqualTo(0L)
         assertThat(abs(ctx.preRebaseCenterGlobalPxX - ctx.postRebaseCenterGlobalPxX))

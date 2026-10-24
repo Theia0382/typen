@@ -41,7 +41,8 @@ import com.starpiece.docunote.TestBodies
  *
  * 폭이 다른 두 페이지 — 첫 페이지 254 × 254 mm, 둘째 페이지 127 × 254 mm. dpi 72 에서 1 px = 12,700 EMU
  * 정확이라 첫 페이지는 720 × 720 px, 둘째 페이지는 360 × 720 px 다. 편집 화면은 각 페이지를 문서 최대 폭(720 px)
- * 중심축에 가로 중앙 정렬하므로 둘째 페이지 원점 X 는 (720 − 360) / 2 = 180, Y 는 첫 페이지 높이 720 이다. 가시
+ * 중심축에 가로 중앙 정렬하므로 둘째 페이지 원점 X 는 (720 − 360) / 2 = 180, Y 는 첫 페이지 높이 720 + 페이지 사이
+ * 간격 1.5mm(54,000 EMU × 72 / 914,400 = 4.251969 px) 이다. 가시
  * 페이지는 실 [ViewportManagerImpl.getPageViewports](편집 캔버스와 같은 호출)로 얻는다 — 원점을 손으로 넣으면
  * 가로 중앙 정렬을 재지 못한다.
  *
@@ -72,7 +73,7 @@ class ImagePlacementLayersTest : BaseTest() {
 
         assertThat(visiblePageRectsContentPx(viewportPages, dpi)).containsExactly(
             RectPx(0f, 0f, 720f, 720f),
-            RectPx(180f, 720f, 540f, 1_440f)
+            RectPx(180f, 720f + 4.251969f, 540f, 1_440f + 4.251969f)
         ).inOrder()
     }
 

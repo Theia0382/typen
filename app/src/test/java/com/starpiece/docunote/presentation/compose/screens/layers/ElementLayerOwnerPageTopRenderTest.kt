@@ -79,7 +79,8 @@ import com.starpiece.docunote.TestBodies
  *   직접 구동한다. 테스트가 translate 를 스스로 계산해 넣지 않고, code-under-test 가 주입한 translate
  *   값을 캡처해 검증한다.
  * - **독립 리터럴**: owner=두 번째 page(page-index 1) fixture 의 원점 기대값을 fixture 의 알려진 문서 최대
- *   폭(A4)·첫 page 높이(A4)로부터 [CoordinateSystem.emuToPixel] 로 직접 산출한 concrete 값
+ *   폭(A4)·첫 page 높이(A4)로부터 [CoordinateSystem.emuToPixel] 로 직접 산출하고 페이지 사이 간격(54,000 / 5,715 =
+ *   9.448819 px)을 더한 concrete 값
  *   ([ownerP2OriginPx])으로 고정한다. 누적 산출점([ViewportManagerImpl.pageOriginContentPx])을
  *   호출해 기대값을 유도하지 않는다(forward 재유도 false-green 차단).
  * - **상호 대조 금지**: ephemeral 캡처 값과 committed 캡처 값을 서로 비교하지 않는다 — 각 경로가
@@ -115,11 +116,12 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
     private val dpi = CoordinateSystem.DEFAULT_DPI
 
     /**
-     * owner page(P2, page-index 1)의 pageTop 독립 리터럴 = 첫 page(A4) 높이의 content pixel.
-     * owner=P2 는 앞선 page 가 A4 단 하나이므로 pageTop = A4 높이(px). 누적 loop 재유도 없이
-     * 단일 page 높이 변환([CoordinateSystem.emuToPixel])으로 산출한다.
+     * owner page(P2, page-index 1)의 pageTop 독립 리터럴 = 첫 page(A4) 높이의 content pixel + 이웃한 page 사이
+     * 간격 1.5mm(54,000 EMU / 5,715 = 9.448819 px). owner=P2 는 앞선 page 가 A4 단 하나이므로 pageTop = A4 높이(px) +
+     * 9.448819(= 1880.3150). 누적 loop 재유도 없이 단일 page 높이 변환([CoordinateSystem.emuToPixel])에 간격 리터럴을
+     * 더해 산출한다.
      */
-    private val ownerP2TopPx = CoordinateSystem.emuToPixel(PageSize.A4.heightEmu, dpi)
+    private val ownerP2TopPx = CoordinateSystem.emuToPixel(PageSize.A4.heightEmu, dpi) + 9.448819f
 
     /**
      * owner page(문서 두 번째 page, A5)의 원점 X 독립 리터럴 — [ownerOnPage2Doc] fixture
@@ -369,7 +371,7 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
      * **기대값 규율**: 중심 · 반경 기대값은 손계산 float32 리터럴이다 — 중심 합성(환산 + owner 원점 가산)이
      * 곧 검사 대상이라 그 산식을 테스트 안에서 다시 세우지 않는다. 손계산(dpi 160, 1 px = 914,400 ÷ 160 EMU):
      * 중심 x = 500,000 EMU → 87.48906 px + [ownerP2LeftPx] 195.27557 = 282.76465, 중심 y = 300,000 EMU →
-     * 52.493435 px + [ownerP2TopPx](A4 높이 10,692,000 EMU → 1870.8661 px) = 1923.3595, 반경 101,600 EMU →
+     * 52.493435 px + [ownerP2TopPx](A4 높이 10,692,000 EMU → 1870.8661 px + 간격 9.448819 = 1880.3150) = 1932.8083, 반경 101,600 EMU →
      * 17.777777 px. 중심 · 원점 · 반경이 한 인자 [dpi] 를 쓰므로 세 값이 같은 dpi 위에서 동시 성립한다.
      */
     @Test
@@ -382,7 +384,7 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
             radiusEmu = 101_600L
         )
         val expectedCenterX = 282.76465f
-        val expectedCenterY = 1923.3595f
+        val expectedCenterY = 1932.8083f
         val expectedRadiusPx = 17.777777f
 
         drawEraserCursorContent(

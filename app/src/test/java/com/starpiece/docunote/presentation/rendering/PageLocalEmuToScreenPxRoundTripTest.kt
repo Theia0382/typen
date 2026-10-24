@@ -206,11 +206,11 @@ class PageLocalEmuToScreenPxRoundTripTest : BaseTest() {
 
         assertThat(screen).isNotNull()
         // 리터럴 산출: cumulativeTop = emuToPixel(A4 heightEmu 10_692_000, 160) ≈ 1870.86609px
-        // (page1 높이), localPixelX = emuToPixel(2_000_000, 160) ≈ 349.95624px,
+        // (page1 높이) + 페이지 사이 간격 54,000 / 5,715 = 9.448819px = 1880.31491px, localPixelX = emuToPixel(2_000_000, 160) ≈ 349.95624px,
         // localPixelY = emuToPixel(4_000_000, 160) ≈ 699.91248px. scale=1·offset=0 이라
         // screenX = localPixelX, screenY = localPixelY + cumulativeTop.
         assertThat(screen!!.x).isWithin(0.01f).of(349.95624f)
-        assertThat(screen.y).isWithin(0.01f).of(2570.77856f)
+        assertThat(screen.y).isWithin(0.01f).of(2570.77856f + 9.448819f)
 
         // pivot 무관성 관측 — scale=1f 하에서 pivot 을 (0,0) 으로 바꿔도 같은 결과가 나와야 한다.
         val screenWithZeroPivot = viewportManager.pageLocalEmuToScreenPx(

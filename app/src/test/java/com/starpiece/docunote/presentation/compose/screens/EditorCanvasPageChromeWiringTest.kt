@@ -39,7 +39,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * 편집 캔버스의 페이지 chrome 레이어([EditorCanvasTestTags.PAGE_CHROME]) 결선 — 페이지 그림자 · 테두리를 그리는
+ * 편집 캔버스의 페이지 chrome 레이어([EditorCanvasTestTags.PAGE_CHROME]) 결선 — 페이지 테두리를 그리는
  * 화면 전용 레이어가 graphicsLayer inner Box 안에서 content Canvas 보다 **앞**(아래 합성)에 놓이고, content Canvas 와
  * 같은 draw 무효화 격리 원소를 가진다.
  *
@@ -47,7 +47,7 @@ import org.robolectric.annotation.Config
  *
  * - **합성 순서**: inner Box([EditorCanvasTestTags.GRAPHICS_LAYER_BOX])의 미병합 semantics 자식 순서에서
  *   `PAGE_CHROME` → `CONTENT_CANVAS` → `CONTENT_ANCHOR` 다. Box 자식은 선언 순서대로 그려지므로(zIndex 없음) 이 순서가
- *   곧 그림자 · 테두리가 흰 용지 · 내용 아래, sub-Box 의 dim · 선택 · 핸들 · caret 아래에 놓인다는 뜻이다.
+ *   곧 테두리가 흰 용지 · 내용 아래, sub-Box 의 dim · 선택 · 핸들 · caret 아래에 놓인다는 뜻이다.
  * - **격리**: `PAGE_CHROME` 노드의 modifier 원소에 격리 원소가 있다 — 타입 판별은 단일 정의처
  *   [isDrawInvalidationIsolationElement], 전 인자 identity 는 원소 값 동치 `Modifier.graphicsLayer()`
  *   (main 렌더 Canvas 의 [EditorCanvasDrawIsolationGuardTest] 와 같은 양성 봉인).

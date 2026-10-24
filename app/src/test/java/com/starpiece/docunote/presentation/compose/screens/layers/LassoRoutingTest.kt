@@ -72,7 +72,7 @@ import org.robolectric.annotation.Config
  * | 두 손가락 (시작 창 안) | 경로를 거두고 고르지 않는다 — `selectByLasso` · `selectNothing` 0 |
  * | 묶음 경계 위 손가락 끌기 (100,100) → (150,100) → (200,100) | `beginMove` 1, `moveBy(1,270,000, 0)` 1, `finishMove` 1, 고르기 0 |
  * | 묶음 경계 위 손가락 tap | `requestMenu` 1, 이동 0 |
- * | A5 두 장, 묶음 위 손가락 (100,500) → (100,560) → (100,700) — 둘째 장은 y 595.28 px(= 7,560,000 EMU)부터 | `rebaseOwner(둘째 장, 0, −7,560,000 ± 1)` 1, `finishMove` 1 |
+ * | A5 두 장, 묶음 위 손가락 (100,500) → (100,560) → (100,700) — 둘째 장은 y 595.28 + 간격 4.25 = 599.53 px(= 7,560,000 + 54,000 = 7,614,000 EMU)부터 | `rebaseOwner(둘째 장, 0, −7,614,000 ± 1)` 1, `finishMove` 1 |
  * | 묶음 경계 위 스타일러스 (대조) | 올가미 — 작은 올가미 `selectNothing` 1, 이동 0 |
  * | 회색(페이지 밖 — A5 폭 419.53 px 오른쪽) (500,300) 손가락 둘 | 처분 없음 — `selectNothing` · `onTapOutsidePage` · `selectByLasso` 0, 엔진 양보의 `LassoCancel`(`updateLassoPath(null)`) ≥ 1 · 경로 미리보기 0 |
  * | 회색 손가락 tap / 문서 밖(페이지 아래 — 높이 595.28 px 밖) (200,900) 손가락 tap | `selectNothing` 1 · `onTapOutsidePage` 1 / 1 · 0 |
@@ -374,9 +374,10 @@ class LassoRoutingTest : BaseTest() {
         }
         composeTestRule.waitForIdle()
 
-        // 위 장 원점 − 아래 장 원점 = (0, −A5 높이 7,560,000) — 주축 원점 차는 px 에서 EMU 로 바꿔 ±1 EMU 반올림 여유.
+        // 위 장 원점 − 아래 장 원점 = (0, −(A5 높이 7,560,000 + 페이지 사이 간격 54,000) = −7,614,000) — 주축 원점 차는
+        //   px 에서 EMU 로 바꿔 ±1 EMU 반올림 여유.
         verify(exactly = 1) {
-            f.lasso.rebaseOwner(checkNotNull(f.secondPageId), 0L, match { kotlin.math.abs(it + 7_560_000L) <= 1L })
+            f.lasso.rebaseOwner(checkNotNull(f.secondPageId), 0L, match { kotlin.math.abs(it + 7_614_000L) <= 1L })
         }
         verify(exactly = 1) { f.lasso.finishMove() }
         verify(exactly = 0) { f.lasso.cancelMove() }

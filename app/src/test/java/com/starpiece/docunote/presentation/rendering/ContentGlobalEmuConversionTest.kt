@@ -181,7 +181,8 @@ class ContentGlobalEmuConversionTest : BaseTest() {
     }
 
     /**
-     * 두 번째 page forward 는 첫 page 높이만큼 content-global Y 가 앞선다 (cumulativeTop 가산).
+     * 두 번째 page forward 는 첫 page 높이 + 페이지 사이 간격(1.5mm = 54,000 EMU)만큼 content-global Y 가
+     * 앞선다 (cumulativeTop 가산).
      */
     @Test
     fun `pageLocalToContentGlobalEMU adds preceding page height for second page`() {
@@ -201,13 +202,13 @@ class ContentGlobalEmuConversionTest : BaseTest() {
             dpi = dpi
         )
 
-        // 동일 page-local Y 라도 두 번째 page 는 첫 page 전체 높이(A4)만큼 아래.
+        // 동일 page-local Y 라도 두 번째 page 는 첫 page 전체 높이(A4) + 간격 54,000 EMU 만큼 아래.
         val firstPageEmu = CoordinateSystem.pixelToEMU(
             CoordinateSystem.emuToPixel(PageSize.A4.heightEmu, dpi), dpi
         )
-        val gap = onPage1.y - onPage0.y
-        assertThat(gap).isGreaterThan(0L)
-        assertThat(kotlin.math.abs(gap - firstPageEmu)).isAtMost(6000L)
+        val originDelta = onPage1.y - onPage0.y
+        assertThat(originDelta).isGreaterThan(0L)
+        assertThat(kotlin.math.abs(originDelta - (firstPageEmu + 54_000L))).isAtMost(6000L)
     }
 
     // ==============================

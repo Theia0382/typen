@@ -30,7 +30,7 @@ import com.starpiece.docunote.domain.document.model.Page
  *
  * # 합성 순서 (결정론, Renderer spec §11.2)
  *
- * 1. **Background** — [BackgroundRenderer] 호출 (페이지 용지 — 그림자 · 테두리는 화면 전용 레이어 몫)
+ * 1. **Background** — [BackgroundRenderer] 호출 (페이지 용지 — 테두리는 화면 전용 레이어 몫)
  * 2. **TextFlow** — [TextRenderer] 호출 (paragraph 시퀀스, page-local viewport 안만)
  * 3. **Overlays** — `PermanentPage.overlays` zOrder ascending 순서로 [StrokeRenderer] /
  *    [ShapeRenderer] / [ImageRenderer] 호출. `EphemeralPage` 는 overlays 0 (I-EP1) → skip.

@@ -265,7 +265,7 @@ private const val TAG = "EditorInputLayer"
  *   호출되는 callback(호출자가 IME buffer reset 수행 — 다음 IME diff 가 stale `oldText` 를 기준으로
  *   산출되는 손상을 막는다). hit miss(`PageLocalHit` null, 방어적 guard — 실 경로에서는 도달하지
  *   않는다) 시에는 dispatch 자체가 없으므로 호출되지 않는다. default `{}`.
- * @param onTapOutsidePage 페이지 사각형 밖(문서 주축 범위 밖, 또는 주축으로는 페이지 안이나 교차축 회색) tap
+ * @param onTapOutsidePage 페이지 사각형 밖(문서 주축 범위 밖, 페이지 사이 간격, 또는 교차축 회색) tap
  *   시 호출되는 callback(호출자가 IME 세션 비활성화 수행) — [onTapDispatched] 와 상호배타(같은 tap
  *   에서 둘 다 호출되지 않는다). 그리기·지우기 도구의 첫 down 이 페이지 사각형 밖이면(시작 게이트)
  *   그 down 도 아무 것도 시작하지 않고 이 callback 으로 통지된다 — 여백 tap 과 같은 처분. 올가미의 손가락은
@@ -895,7 +895,7 @@ fun EditorInputLayer(
 /**
  * 이미지 배치 고스트 끌기의 점 — 고스트 페이지와 그 페이지 기준 page-local 중심점.
  *
- * [point] 는 페이지 밖일 수 있다(교차축 회색 · 문서 주축 범위 밖의 끌기 — 음수 포함). 페이지 안으로 붙이는
+ * [point] 는 페이지 밖일 수 있다(교차축 회색 · 페이지 사이 간격 · 문서 주축 범위 밖의 끌기 — 음수 포함). 페이지 안으로 붙이는
  * 것은 배치 산식(`ImagePlacement.place`)의 몫이다.
  *
  * @property pageId 고스트 페이지.
@@ -1485,7 +1485,7 @@ internal fun resolveHit(
             !isTapOutsidePageRect(
                 documentProvider,
                 inputCoordinateResolver,
-                firstHit.pageId,
+                firstHit,
                 downPosition.x,
                 downPosition.y,
                 dpi,
@@ -2363,8 +2363,8 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
 }
 
 /**
- * 그리기 시작점 해상 — 첫 down 을 page-local EMU 로 옮기고(어느 페이지에도 닿지 않으면 null), 그 점이 페이지 사각형 밖(교차축
- * 회색)이면 [onTapOutsidePage] 를 부르고 null 이다(여백 tap ① 과 같은 처분). 손글씨 · 지우개 · 올가미 경로가 함께 쓰는 시작
+ * 그리기 시작점 해상 — 첫 down 을 page-local EMU 로 옮기고(어느 페이지에도 닿지 않으면 null), 그 점이 페이지 사각형 밖(페이지
+ * 사이 간격 · 교차축 회색)이면 [onTapOutsidePage] 를 부르고 null 이다(여백 tap ① 과 같은 처분). 손글씨 · 지우개 · 올가미 경로가 함께 쓰는 시작
  * 게이트다 — 그 지점의 페이지가 그 그리기의 소유 페이지가 된다. 올가미 경로는 [onTapOutsidePage] 로 회색 여부만 기록하고 처분은
  * 두 번째 손가락이 올 수 있는 동안 미룬다([awaitOutsideStartOrSettle]).
  *
@@ -2404,7 +2404,7 @@ private fun resolveDrawingStart(
         }
         return null
     }
-    if (isTapOutsidePageRect(documentProvider, inputCoordinateResolver, firstHit.pageId, firstDown.position.x, firstDown.position.y, dpi, transformStateProvider, transformOriginScreenXProvider, transformOriginScreenYProvider)) {
+    if (isTapOutsidePageRect(documentProvider, inputCoordinateResolver, firstHit, firstDown.position.x, firstDown.position.y, dpi, transformStateProvider, transformOriginScreenXProvider, transformOriginScreenYProvider)) {
         if (BuildConfig.DEBUG) {
             AndroidLogger.debug(
                 TAG,
@@ -2945,6 +2945,8 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
 /**
  * 화면 px 지점 아래 수식 — 지점을 page-local 로 역변환해 [formulaAt] 에 묻는다(역변환은 텍스트 tap 과 같은
  * [InputCoordinateResolver.screenPixelToPageLocalEMU]). 문서 주축 범위 밖 · 수식이 아닌 글자 · 글자 밖이면 null.
+ * 페이지 사각형 밖(페이지 사이 간격 · 교차축 회색 — [isTapOutsidePageRect])도 null 이다 — 그 지점의 역변환 점은 page 변으로
+ * clamp 되어 변에 닿은 수식을 짚을 수 있지만, 사각형 밖 tap 은 수식을 열지 않고 텍스트 tap 의 사각형 밖 처분으로 간다.
  *
  * `internal` — 테스트가 직접 호출한다.
  *
@@ -2971,6 +2973,9 @@ internal fun formulaAtScreenPixel(
         transformOriginScreenXProvider = transformOriginScreenXProvider,
         transformOriginScreenYProvider = transformOriginScreenYProvider
     ) ?: return null
+    if (isTapOutsidePageRect(documentProvider, inputCoordinateResolver, hit, screenX, screenY, dpi, transformStateProvider, transformOriginScreenXProvider, transformOriginScreenYProvider)) {
+        return null
+    }
     return formulaAt(hit.pageId, hit.point, layoutBasis)
 }
 
@@ -2978,7 +2983,7 @@ internal fun formulaAtScreenPixel(
  * Touch tap 의 screen pixel 좌표를 page-local EMU 로 변환하고
  * [EditorCommand.MoveCursor] dispatch + [onTapDispatched] callback 호출의 본문을 분리한다.
  * EditorInputLayer(tap 경로) 가 흡수한다. 페이지 밖 tap — 문서 주축 범위 밖(hit == null) 이거나
- * hit 은 성립하되 페이지 사각형 교차축 밖(editor Spec §18.8·§24.5, [isTapOutsidePageRect]) — 은 [EditorCommand.MoveCursor]
+ * hit 은 성립하되 페이지 사각형 밖 — 페이지 사이 간격 · 교차축 회색(editor Spec §18.8·§24.5, [isTapOutsidePageRect]) — 은 [EditorCommand.MoveCursor]
  * 를 dispatch 하지 않는 대신 [EditorViewModel.collapseSelectionIfActive] 를 호출해 비-collapsed
  * 선택과 텍스트 컨텍스트 메뉴 신호를 함께 소거하고 [onTapOutsidePage] 로 통지한다(여백 tap = 소거
  * 트리거). 히트가 성립하고 페이지 사각형 안이나 텍스트로는 해상되지 않는 tap(페이지 안 여백 띠)은
@@ -3017,7 +3022,7 @@ internal fun formulaAtScreenPixel(
  * @param onTapDispatched [EditorCommand.MoveCursor] dispatch 직후 호출되는 callback. hit miss
  *   (`PageLocalHit` null) 시에는 [EditorCommand.MoveCursor] dispatch 자체가 없으므로 호출되지 않는다.
  * @param onTapOutsidePage 페이지 사각형 밖(문서 주축 범위 밖 — hit miss, 또는 hit 은 성립하되
- *   교차축 회색 — [isTapOutsidePageRect] true) tap 에서 호출되는 callback(호출자가 IME 세션
+ *   페이지 사이 간격 · 교차축 회색 — [isTapOutsidePageRect] true) tap 에서 호출되는 callback(호출자가 IME 세션
  *   비활성화 수행). [onTapDispatched] 와 상호배타.
  * @param resumesEditing dispatch 되는 [EditorCommand.MoveCursor] 에 그대로 실리는 의도 값 —
  *   caret 이 없는 상태(세션 Inactive)에서의 tap 은 이동이 아니라 배치이므로 true, 통상 이동은
@@ -3068,9 +3073,9 @@ internal fun dispatchTapAtScreenPixel(
         return false
     }
 
-    // 페이지 사각형 밖(editor Spec §24.5 ①) — hit 은 성립(문서 주축 범위 안)하되 교차축 회색인 tap. 주축은
-    // hit 성립으로 이미 안이므로 교차축만 판정한다.
-    if (isTapOutsidePageRect(documentProvider, inputCoordinateResolver, hit.pageId, screenX, screenY, dpi, transformStateProvider, transformOriginScreenXProvider, transformOriginScreenYProvider)) {
+    // 페이지 사각형 밖(editor Spec §24.5 ①) — hit 은 성립(문서 주축 범위 안)하되 페이지 사이 간격(주축) 이거나 교차축
+    // 회색인 tap.
+    if (isTapOutsidePageRect(documentProvider, inputCoordinateResolver, hit, screenX, screenY, dpi, transformStateProvider, transformOriginScreenXProvider, transformOriginScreenYProvider)) {
         if (BuildConfig.DEBUG) {
             AndroidLogger.debug(
                 TAG,
@@ -3107,8 +3112,8 @@ internal fun dispatchTapAtScreenPixel(
  * 이미지 배치 누르기의 시작 점 — 누른 곳이 페이지 사각형 안이면 그 페이지와 page-local 점, 밖이면
  * null(그 gesture 는 배치하지 않는다 — 페이지 밖 누르기 무시).
  *
- * "문서 밖인가" 는 band 판정 [InputCoordinateResolver.screenPixelToPageLocalEMU] 의 null 이, 교차축
- * 회색은 [isTapOutsidePageRect] 가 가린다 — 도형 그리기 시작 게이트와 같은 판정이다.
+ * "문서 밖인가" 는 band 판정 [InputCoordinateResolver.screenPixelToPageLocalEMU] 의 null 이, 페이지 사이
+ * 간격 · 교차축 회색은 [isTapOutsidePageRect] 가 가린다 — 도형 그리기 시작 게이트와 같은 판정이다.
  */
 internal fun resolvePlacementStart(
     documentProvider: () -> Document,
@@ -3132,7 +3137,7 @@ internal fun resolvePlacementStart(
     val outside = isTapOutsidePageRect(
         documentProvider = documentProvider,
         resolver = resolver,
-        pageId = hit.pageId,
+        hit = hit,
         screenX = screenX,
         screenY = screenY,
         dpi = dpi,
@@ -3186,11 +3191,16 @@ internal fun resolvePlacementMove(
 }
 
 /**
- * hit 이 성립한 지점이 그 페이지 사각형의 **교차축** 밖인지 — [InputCoordinateResolver.screenPixelToOwnerPageLocalEMU]
- * (clamp 없음)의 교차축 성분([InputCoordinateResolver.axis] — 상하 = X, 좌우 = Y)을 그 페이지의 교차축
- * 길이와 비교한다. 주축은 hit 성립(소속 판정)으로 이미 안이다 — 주축 성분까지 비교하면 owner 역변환과
- * 소속 판정의 환산 순서 차로 page 경계에서 수 EMU 어긋나 경계 탭 판정이 바뀐다. [Document.findPage] 가
- * null 이면(production 도달 불가 — [pageId] 는 같은 문서에서 나온 hit 의 소속 page 다) false 를 반환한다.
+ * hit 이 성립한 지점이 그 페이지 사각형 밖인지 — 두 축을 서로 다른 출처로 판정한다.
+ *
+ * - **주축**: 소속 판정이 함께 낸 간격 표지([PageLocalHit.inPageGap]) — 이웃한 page 사이 간격 안이면 밖이다. 주축
+ *   성분을 owner 역변환으로 다시 환산해 비교하지 않는다 — owner 역변환과 소속 판정의 환산 순서 차로 page 경계에서
+ *   수 EMU 어긋나 경계 탭 판정이 바뀐다.
+ * - **교차축**: [InputCoordinateResolver.screenPixelToOwnerPageLocalEMU](clamp 없음)의 교차축 성분
+ *   ([InputCoordinateResolver.axis] — 상하 = X, 좌우 = Y)을 그 페이지의 교차축 길이와 비교한다(교차축 회색).
+ *
+ * [Document.findPage] 가 null 이면(production 도달 불가 — [hit] 의 page 는 같은 문서에서 나온 소속 page 다) false 를
+ * 반환한다.
  * [InputCoordinateResolver.screenPixelToOwnerPageLocalEMU] 가 null(빈 pages · owner 미발견)이어도
  * false 를 반환한다 — 호출부는 hit == null 선반환 뒤라 production 에서는 도달하지 않는다.
  *
@@ -3199,7 +3209,7 @@ internal fun resolvePlacementMove(
 private fun isTapOutsidePageRect(
     documentProvider: () -> Document,
     resolver: InputCoordinateResolver,
-    pageId: PageId,
+    hit: PageLocalHit,
     screenX: Float,
     screenY: Float,
     dpi: Float,
@@ -3207,11 +3217,12 @@ private fun isTapOutsidePageRect(
     transformOriginScreenXProvider: () -> Float,
     transformOriginScreenYProvider: () -> Float
 ): Boolean {
+    if (hit.inPageGap) return true
     val local = resolver.screenPixelToOwnerPageLocalEMU(
         document = documentProvider(),
         screenX = screenX,
         screenY = screenY,
-        ownerPageId = pageId,
+        ownerPageId = hit.pageId,
         dpi = dpi,
         transformStateProvider = transformStateProvider,
         transformOriginScreenXProvider = transformOriginScreenXProvider,
@@ -3220,7 +3231,7 @@ private fun isTapOutsidePageRect(
     val axis = resolver.axis
     return isPageLocalOutsideSpan(
         localEmu = axis.cross(local.x, local.y),
-        spanEmu = documentProvider().findPage(pageId)?.pageSettings?.pageSize
+        spanEmu = documentProvider().findPage(hit.pageId)?.pageSettings?.pageSize
             ?.let { axis.cross(it.widthEmu, it.heightEmu) } ?: return false
     )
 }
@@ -3305,7 +3316,7 @@ internal fun dispatchSelectTextAtScreenPixel(
     // 페이지 사각형 밖 지점 기반 선택은 무시한다(editor Spec §18.8, ADR-0105) — 같은 회색 지점에서
     // tap 은 세션을 종료하는데 지점 기반 선택이 성립해 세션을 활성화하면 가시 모순이 된다.
     // 세션·선택 모두 무변경(collapse 도 호출하지 않는다 — 종료 의도의 표현이 아니다).
-    if (isTapOutsidePageRect(documentProvider, inputCoordinateResolver, hit.pageId, screenX, screenY, dpi, transformStateProvider, transformOriginScreenXProvider, transformOriginScreenYProvider)) {
+    if (isTapOutsidePageRect(documentProvider, inputCoordinateResolver, hit, screenX, screenY, dpi, transformStateProvider, transformOriginScreenXProvider, transformOriginScreenYProvider)) {
         if (BuildConfig.DEBUG) {
             AndroidLogger.debug(
                 TAG,
@@ -3479,10 +3490,10 @@ private suspend fun AwaitPointerEventScope.runShapePath(
         return DrawPathEnd.Finished
     }
 
-    // 1.5. 시작 게이트 — first hit 이 성립해도 그 지점이 페이지 사각형 밖(교차축 회색)이면
+    // 1.5. 시작 게이트 — first hit 이 성립해도 그 지점이 페이지 사각형 밖(페이지 사이 간격 · 교차축 회색)이면
     //    도형 그리기를 시작하지 않는다(여백 tap ① 과 같은 처분으로 정렬, onTapOutsidePage
     //    로 IME 세션 종료 통지).
-    if (isTapOutsidePageRect(documentProvider, inputCoordinateResolver, firstHit.pageId, firstDown.position.x, firstDown.position.y, dpi, transformStateProvider, transformOriginScreenXProvider, transformOriginScreenYProvider)) {
+    if (isTapOutsidePageRect(documentProvider, inputCoordinateResolver, firstHit, firstDown.position.x, firstDown.position.y, dpi, transformStateProvider, transformOriginScreenXProvider, transformOriginScreenYProvider)) {
         if (BuildConfig.DEBUG) {
             AndroidLogger.debug(
                 TAG,
@@ -3946,7 +3957,7 @@ private fun executeActions(
 
             // ── Image placement (배치 모드 고스트 끌기) ─────────────────────────────────
             is GestureAction.PlacementStart -> {
-                // 누르기 — 페이지 사각형 안이면 세션 활성 + 고스트, 밖(문서 밖 · 교차축 회색)이면 이 gesture
+                // 누르기 — 페이지 사각형 안이면 세션 활성 + 고스트, 밖(문서 밖 · 페이지 사이 간격 · 교차축 회색)이면 이 gesture
                 //   전체 비활성(이후 끌어 들어와도 고스트를 만들지 않는다). down 은 어느 쪽이든 소비한다.
                 val start = resolvePlacementStart(
                     documentProvider = documentProvider,

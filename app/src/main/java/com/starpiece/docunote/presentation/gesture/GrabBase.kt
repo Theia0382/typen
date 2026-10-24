@@ -14,7 +14,7 @@ import com.starpiece.docunote.domain.layout.model.PointEMU
  * **pageId 가 필수인 이유**: 어댑터(`EditorInputLayer.executeElementGrab`)가 grab 시점에
  * `(pageId, point)` 를 단일 content-global unzoomed EMU 공간으로 승격
  * (`InputCoordinateResolver.pageLocalToContentGlobalEMU`)하며, 이때 pageId 의 페이지 원점(앞 page 들의
- * 주축 길이 누적 · 교차축 중심축 정렬)을 가산한다. [PointEMU] 만으로는 어느 page 의 원점을 가산할지 결정할
+ * 주축 길이와 그 사이 간격의 누적 · 교차축 중심축 정렬)을 가산한다. [PointEMU] 만으로는 어느 page 의 원점을 가산할지 결정할
  * 수 없어 승격이 성립하지 않는다.
  *
  * **선택 element 재-grab의 owner 쌍**: 선택 element 재-grab 경로(핸들 `resolveSelfHandle`, 본체

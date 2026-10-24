@@ -90,6 +90,7 @@ import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.layout.ViewportPivot
 import com.starpiece.docunote.presentation.layout.screenLengthToPageLocalEmu
 import com.starpiece.docunote.presentation.logging.AndroidLogger
+import com.starpiece.docunote.presentation.rendering.PageGap
 import com.starpiece.docunote.presentation.rendering.PageViewport
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.RenderTarget
@@ -185,7 +186,8 @@ internal const val EDITOR_CANVAS_LOG_TAG = "EditorCanvas"
  *    [RenderingPipeline.renderViewport] 위임 (page-level culling).
  *
  * 5. **cumulative content size 산출** ([ViewportCalculator.computeCumulativeContentHeightPx] +
- *    `computeCumulativeContentWidthPx`) — 모든 page width / height 누적 → padded size + content
+ *    `computeCumulativeContentWidthPx`) — 모든 page 의 주축 길이와 이웃한 page 사이 간격의 누적(교차축은
+ *    최대 길이) → padded size + content
  *    origin 배치(안 Canvas · content-anchored sub-Box) size 의 인자 source (원값). 좌표·pan·입력·컬링은
  *    이 원값을 그대로 소비하고, 노드 치수(안 Canvas · 두 sub-Box)만 [ContentCanvasNodeExtentBudget] 으로
  *    절사한 파생값을 바인딩한다 —
@@ -215,7 +217,7 @@ internal const val EDITOR_CANVAS_LOG_TAG = "EditorCanvas"
  *
  *    | zIndex | Layer | 책임 | 진입 조건 |
  *    |:------:|-------|------|----------|
- *    | Z<0 | [PageChromeLayer] (inner Box 첫 자식 — content Canvas 앞) | 페이지 그림자 · 테두리 — 페이지를 캔버스 배경과 구분하는 화면 전용 표시 | 항상 |
+ *    | Z<0 | [PageChromeLayer] (inner Box 첫 자식 — content Canvas 앞) | 페이지 테두리 — 페이지를 캔버스 배경과 구분하는 화면 전용 표시(용지 바로 바깥 화면 1 px) | 항상 |
  *    | Z=0~2 | [Canvas] (RenderingPipeline.renderViewport) | 용지 + text + handwriting + shape + image 본문 | 항상 |
  *    | Z=2 | [InkPreviewLayer] | live stroke preview (PenType 분기) + ERASER 시각 커서 | 항상 |
  *    | Z=2.5 | [ShapeLayer] | liveShapeState preview + selected handles | 항상 |
@@ -738,7 +740,7 @@ internal fun EditorCanvas(
         onTextSelectionDispatched()
     }
 
-    // cumulative content size — Document 의 모든 page width / height 누적 ([ViewportCalculator]
+    // cumulative content size — Document 의 모든 page 주축 길이와 이웃한 page 사이 간격의 누적 ([ViewportCalculator]
     //   helper SSoT 위임). 본 산출은 padded inner Box size + content origin 배치(안 Canvas ·
     //   content-anchored sub-Box) size 의 인자 source (원값 — 좌표·pan·컬링이 그대로 소비).
     //   [ViewportCalculator.getPageViewports] 본문 안 동일 누적과 SSoT 정합 (DRY).
@@ -880,16 +882,18 @@ internal fun EditorCanvas(
     val visiblePageRects = remember(viewportPages, dpi) { visiblePageRectsContentPx(viewportPages, dpi) }
 
 
-    // currentPage 파생 — 뷰포트 중앙점을 포함하는 페이지 (viewportPages 기반, 주축 판정).
+    // currentPage 파생 — 뷰포트 중앙점이 든 소속 띠의 페이지 (viewportPages 기반, 주축 판정).
     //   파생 위치는 이 지점 단일 (다른 곳의 재유도는 SSoT 이중화이므로 금지). 중앙점의 content 좌표
     //   산출은 domain 역변환 (TransformState.screenToContent) 을 재사용한다 — 산식을 손으로
     //   다시 쓰지 않는다 (재유도 금지). center-pivot 에서 화면 중앙은 고정점이므로 결과는
     //   scale 무관이나, 이 값 자체를 재유도하지 않고 순수 inverse 호출로 얻는다.
-    //   포함 판정에 페이지 주축 길이가 불필요한 이유: 가시 페이지는 주축으로 연속이고 중앙점은 viewport
-    //   안이므로 포함 페이지 = "원점 주축 성분 ≤ 중앙점 주축 성분인 마지막 가시 페이지" 로 닫힌다(상하 =
-    //   Y, 좌우 = X). 교차축은 보지 않는다 — 크기가 작은 page 옆 교차축 회색도 그 page 소속이다. 중앙점이
-    //   첫 가시 페이지 주축 시작보다 앞인 경우는 `?: first()` 로 첫 가시 페이지 귀속 — pan 경계가 화면
-    //   중앙을 문서 범위 안에 두므로 방어 갈래다.
+    //   포함은 입력 역변환과 같은 주축 소속 띠로 판정한다 — 이웃한 page 사이 간격은 중간점으로 나뉘어 가까운
+    //   page 소속이라, 화면 중앙이 간격의 뒤쪽 절반이면 뒤 page 다(뷰포트 앵커 캡처와 같은 page). 띠는 주축으로
+    //   연속이고 중앙점은 viewport 안이므로 포함 페이지 = "띠 시작(PageGap.bandStartMainPx(원점 주축 성분, dpi)) ≤
+    //   중앙점 주축 성분인 마지막 가시 페이지" 로 닫힌다(상하 = Y, 좌우 = X) — 문서 첫 page 는 띠 시작이 0
+    //   이지만 원점 0 에서 간격 절반을 뺀 값도 문서 안 중앙점(≥ 0)에 대해 같은 결과다. 교차축은 보지 않는다 —
+    //   크기가 작은 page 옆 교차축 회색도 그 page 소속이다. 중앙점이 첫 가시 페이지 띠 시작보다 앞인 경우는
+    //   `?: first()` 로 첫 가시 페이지 귀속 — pan 경계가 화면 중앙을 문서 범위 안에 두므로 방어 갈래다.
     //   산출은 파생 상태다 — 변환이 바뀌는 프레임에도 이 본문은 결과 페이지 id 만 읽어, 같은 페이지면 다시 구성되지 않는다. 목록은 파생
     //   목록 State 를 읽는다(지역 viewportPages 를 캡처하면 첫 구성의 목록에 고정된다).
     val currentVisiblePageIdState: State<PageId?> = remember(viewportPagesState) {
@@ -905,7 +909,7 @@ internal fun EditorCanvas(
                     transformOriginY = pivot.y
                 )
                 val centerMain = appliedAxis.main(centerContentX, centerContentY)
-                (pages.lastOrNull { appliedAxis.main(it.pageOriginContentPx.x, it.pageOriginContentPx.y) <= centerMain }
+                (pages.lastOrNull { PageGap.bandStartMainPx(appliedAxis.main(it.pageOriginContentPx.x, it.pageOriginContentPx.y), dpi) <= centerMain }
                     ?: pages.first()).page.id
             }
         }
@@ -1644,8 +1648,8 @@ object EditorCanvasTestTags {
      * content origin 배치(여백W, 여백H)에 의해 origin 이 content origin (= 콘텐츠 좌상단 — 주축 시작 ·
      * 교차축 최대 page 의 교차축 시작) 에 정합한다. 따라서 이 노드의 root 기준 top-left 는 화면상
      * content 공간 원점의 위치와 동일하다 — 중앙 정렬 여부(문서 전체 대칭 vs 좌상단)와 변환 결과를
-     * 결정적으로 측정하는 단일 지점. 크기는 누적 치수(상하 = (최대 폭, 높이 합), 좌우 = (폭 합, 최대
-     * 높이))라 적용 페이지 배열 축을 드러낸다.
+     * 결정적으로 측정하는 단일 지점. 크기는 누적 치수(상하 = (최대 폭, 높이와 간격의 합), 좌우 = (폭과 간격의
+     * 합, 최대 높이))라 적용 페이지 배열 축을 드러낸다.
      *
      * 이 노드의 `size` 는 [ContentCanvasNodeExtentBudget] 으로 절사한 값이다 — 절사 발동 구간의
      * `size.width`/`size.height` 는 원값(cumulative content px)이 아니라 예산 상한이며, 화면상
@@ -1661,7 +1665,7 @@ object EditorCanvasTestTags {
     const val CONTENT_CANVAS: String = "editor_canvas_content_canvas"
 
     /**
-     * 페이지 chrome 레이어 태그 — 페이지 그림자 · 테두리(화면 전용 표시)를 그리는 노드. graphicsLayer 가 적용된
+     * 페이지 chrome 레이어 태그 — 페이지 테두리(화면 전용 표시)를 그리는 노드. graphicsLayer 가 적용된
      * inner Box 의 첫 자식이라 [CONTENT_CANVAS] 보다 아래에 합성되고, [CONTENT_CANVAS] 와 같은 draw 무효화 격리
      * layer 를 가진다.
      */

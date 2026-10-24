@@ -89,6 +89,9 @@ class CaretFollowLatchGuardTest : BaseTest() {
     private val pageWidthPx = PageNavigationGuardHarness.PAGE_WIDTH_PX
     private val pageHeightPx = PageNavigationGuardHarness.PAGE_HEIGHT_PX
 
+    /** 이웃한 page 사이 간격(px, 54,000 EMU = 9.448819 @160dpi) — page k 의 top = `k × (pageHeightPx + pageGapPx)`. */
+    private val pageGapPx = PageNavigationGuardHarness.PAGE_GAP_PX
+
     private fun newLayoutEngine(): LayoutEngineImpl = LayoutEngineImpl(
         textMeasurement = MockTextMeasurement(),
         lineBreaker = MockSingleLineBreaker(singleLineHeight = 50_000L),
@@ -183,7 +186,7 @@ class CaretFollowLatchGuardTest : BaseTest() {
                 "기대 rootY=$expectedEntryRootY, 실측 rootY=${rootBefore.y})"
         ).that(rootBefore.y.toDouble()).isWithin(1.0).of(expectedEntryRootY.toDouble())
 
-        // 추종 — 이 대입이 offsetY = 1800 + h − 1000 + 40 으로 이동시키고(p_L=0.04×1000=40 여백
+        // 추종 — 이 대입이 offsetY = 2 × (900 + 9.448819) + h − 1000 + 40 으로 이동시키고(p_L=0.04×1000=40 여백
         //   반영) userHasTransformed 를 래치한다.
         cursorState = Cursor(paragraphId = page2.flow.paragraphs.first().id, charOffset = 0)
         composeTestRule.waitForIdle()
@@ -236,13 +239,15 @@ class CaretFollowLatchGuardTest : BaseTest() {
         // 술어가 "가시" 가 아니라 "여백 밴드 안" 이라, 이 전제도 진입 배치(offsetY = (900 − 1200)/2
         //   = −150)의 여백 밴드 [−150 + p_L, −150 + 1200 − p_L] = [−102, 1002](content px) 두 항으로
         //   재유도한다.
+        //   밴드 top = page[1] top = 900 + 간격 9.448819 = 909.449.
+        val page1TopPx = pageHeightPx + pageGapPx
         assertWithMessage(
-            "전제 — 밴드 top($pageHeightPx) 이 여백 밴드 top(-102) 이상이어야 한다"
-        ).that(pageHeightPx).isAtLeast(-102f)
+            "전제 — 밴드 top($page1TopPx) 이 여백 밴드 top(-102) 이상이어야 한다"
+        ).that(page1TopPx).isAtLeast(-102f)
         assertWithMessage(
-            "전제 — 밴드 [$pageHeightPx, ${pageHeightPx + hPx}] 가 여백 밴드 [-102, 1002] 안에 있어야 한다" +
+            "전제 — 밴드 [$page1TopPx, ${page1TopPx + hPx}] 가 여백 밴드 [-102, 1002] 안에 있어야 한다" +
                 "(여백 밴드 안 no-op 전제, h=$hPx)"
-        ).that(pageHeightPx + hPx).isAtMost(1002f)
+        ).that(page1TopPx + hPx).isAtMost(1002f)
 
         // 리사이즈 — Box 700. 이 지점의 p_L 은 0.04×700=28 이지만 heightFit=700×0.92/900≈0.71556<1
         //   이라 fitScale 은 더 이상 1 이 아니다(assertFitScaleIsOne 은 여기서 실패한다) — 이
@@ -423,7 +428,7 @@ class CaretFollowLatchGuardTest : BaseTest() {
         composeTestRule.waitForIdle()
 
         // bottom 정렬 + p_L(=0.04×1000=40) — 여백 밴드 아래로 이탈.
-        val expectedOffsetY = 2 * pageHeightPx + hPx - 1000f + 40f
+        val expectedOffsetY = 2 * (pageHeightPx + pageGapPx) + hPx - 1000f + 40f
         val expectedRootY = viewportTop - expectedOffsetY
         val rootAfterKeyChange = contentAnchorRoot()
         assertWithMessage(
@@ -477,18 +482,18 @@ class CaretFollowLatchGuardTest : BaseTest() {
         pageJumpRequestState = page2.id
         composeTestRule.waitForIdle()
 
-        // 손계산 — JUMP-Y = pageTop(2)=1800 + (900-1000)/2 = 1750. 세로 pan 경계
-        //   [−500, 2700 − 500 = 2200] 안이라 clamp 비접촉 — 마지막 page 도 세로 중앙.
-        val expectedJumpOffsetY = 1750f
+        // 손계산 — JUMP-Y = pageTop(2)=2 × (900 + 9.448819)=1818.898 + (900-1000)/2 = 1768.898. 세로 pan 경계
+        //   [−500, 2718.898 − 500 = 2218.898](2718.898 = 3 × 900 + 2 × 9.448819) 안이라 clamp 비접촉 — 마지막 page 도 세로 중앙.
+        val expectedJumpOffsetY = 1768.898f
         val expectedRootYAfterJump = viewportTop - expectedJumpOffsetY
         val rootAfterJump = contentAnchorRoot()
         assertWithMessage(
-            "전반 자명 GREEN — 점프 offsetY 가 손계산(page[2] 세로 중앙 1750) 과 다르다(viewportTop=" +
+            "전반 자명 GREEN — 점프 offsetY 가 손계산(page[2] 세로 중앙 1768.898) 과 다르다(viewportTop=" +
                 "$viewportTop, rootY 기대=$expectedRootYAfterJump, 실측=${rootAfterJump.y})"
         ).that(rootAfterJump.y.toDouble()).isWithin(1.0).of(expectedRootYAfterJump.toDouble())
 
         // 후반 — 커서를 page[0] 첫 문단으로 변경. top 정렬 offsetY = px(rect.top) − p_L = 0 − 40 = −40
-        //   (세로 pan 하한 −500 보다 높아 여백이 그대로 남는다). 점프값(1750)과의 판별이 이 leg 의
+        //   (세로 pan 하한 −500 보다 높아 여백이 그대로 남는다). 점프값(1768.898)과의 판별이 이 leg 의
         //   실제 판별력이다.
         cursorState = Cursor(paragraphId = page0.flow.paragraphs.first().id, charOffset = 0)
         composeTestRule.waitForIdle()
@@ -552,7 +557,7 @@ class CaretFollowLatchGuardTest : BaseTest() {
         cursorState = page2Cursor.copy(charOffset = 1)
         composeTestRule.waitForIdle()
 
-        val expectedOffsetY = 2 * pageHeightPx + hPx - 1000f + 40f
+        val expectedOffsetY = 2 * (pageHeightPx + pageGapPx) + hPx - 1000f + 40f
         val expectedRootY = viewportTop - expectedOffsetY
         val rootAfterKeyChange = contentAnchorRoot()
         assertWithMessage(

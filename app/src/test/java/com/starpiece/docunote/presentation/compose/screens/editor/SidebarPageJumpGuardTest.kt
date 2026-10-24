@@ -81,11 +81,12 @@ class SidebarPageJumpGuardTest : BaseTest() {
         PageNavigationGuardHarness.assertFitScaleIsOne(viewportRect)
 
         val touchX = viewportRect.left + PageNavigationGuardHarness.PAGE_WIDTH_PX / 2f
-        val cumulativeHeightPx = 3 * PageNavigationGuardHarness.PAGE_HEIGHT_PX
+        // 누적 높이 = 3 × 900 + page 사이 간격 2 × 9.448819 = 2718.898.
+        val cumulativeHeightPx = 3 * PageNavigationGuardHarness.PAGE_HEIGHT_PX + 2 * PageNavigationGuardHarness.PAGE_GAP_PX
 
         // leg 0 (AC2(a)) — 부팅 직후 pan 으로 최하단 도달. 주축 clamp 밴드 (scale 무관):
         //   [minOffsetY, maxOffsetY] = [−viewportHeight/2, cumulative − viewportHeight/2] — 화면
-        //   세로 중앙이 문서 안. 최하단에서 문서 아래 끝(2700)이 화면 세로 중앙에 온다.
+        //   세로 중앙이 문서 안. 최하단에서 문서 아래 끝(2718.898)이 화면 세로 중앙에 온다.
         val minOffsetY = -viewportRect.height / 2f
         val maxOffsetY = cumulativeHeightPx - viewportRect.height / 2f
         val expectedRootYAtBottom = viewportRect.top - maxOffsetY
@@ -106,12 +107,12 @@ class SidebarPageJumpGuardTest : BaseTest() {
         ).that(anchorAfterLeg0.y.toDouble()).isWithin(1.0).of(expectedRootYAtBottom.toDouble())
 
         // leg 1 (AC1) — ITEM_PREFIX+2(1-based, document.pages[1]) 클릭 → 세로 중앙 점프.
-        //   손계산: pageTop(document.pages[1]) = 1×PAGE_HEIGHT_PX = 900.
+        //   손계산: pageTop(document.pages[1]) = 1×(PAGE_HEIGHT_PX + PAGE_GAP_PX) = 909.448819.
         //   JUMP-Y raw = pageTop + (PAGE_HEIGHT_PX − viewportHeightPx) / 2
-        //             = 900 + (900 − viewportHeightPx) / 2.
+        //             = 909.448819 + (900 − viewportHeightPx) / 2.
         //   clamp [minOffsetY, maxOffsetY] 안에 드는지는 아래 전제 단언으로 확인한다(클램프 접촉 시
         //   이 리터럴 산식이 무효).
-        val pageTopOfPage2 = PageNavigationGuardHarness.PAGE_HEIGHT_PX
+        val pageTopOfPage2 = PageNavigationGuardHarness.PAGE_HEIGHT_PX + PageNavigationGuardHarness.PAGE_GAP_PX
         val jumpRawOffsetY = pageTopOfPage2 +
             (PageNavigationGuardHarness.PAGE_HEIGHT_PX - viewportRect.height) / 2f
         assertWithMessage(

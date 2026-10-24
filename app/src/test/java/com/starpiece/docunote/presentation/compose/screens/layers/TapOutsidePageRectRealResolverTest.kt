@@ -161,6 +161,107 @@ class TapOutsidePageRectRealResolverTest : BaseTest() {
         assertThat(outcome).isEqualTo(ExecutionOutcome.WordSelected)
     }
 
+    // ============================================================
+    // G6 — 페이지 사이 간격(주축 사각형 밖)
+    // ============================================================
+    //
+    // 2 페이지 문서(각 400×900px, dpi 160): 간격 1.5 mm = 54,000 EMU = 54,000 / 5,715 = 9.4488 px 라 간격은
+    // y [900, 909.4488), 중간점 904.7244, 2 쪽 원점 909.4488. y 902 는 1 쪽 띠 · 907 은 2 쪽 띠의 간격 안이다(수기
+    // 독립 리터럴 — 구현 상수 미사용).
+
+    private val twoPageDocument: Document = PageNavigationGuardHarness.buildStaticDocument(2)
+
+    private fun tapOnTwoPages(screenX: Float, screenY: Float): TapResult {
+        val editorViewModel = mockk<EditorViewModel>(relaxed = true)
+        var onTapDispatchedCalls = 0
+        var onTapOutsidePageCalls = 0
+        dispatchTapAtScreenPixel(
+            documentProvider = { twoPageDocument },
+            editorViewModel = editorViewModel,
+            inputCoordinateResolver = resolver,
+            transformStateProvider = { TransformState.IDENTITY },
+            transformOriginScreenXProvider = { 0f },
+            transformOriginScreenYProvider = { 0f },
+            dpi = dpi,
+            screenX = screenX,
+            screenY = screenY,
+            pointerType = PointerType.Touch,
+            onTapDispatched = { onTapDispatchedCalls++ },
+            onTapOutsidePage = { onTapOutsidePageCalls++ },
+            resumesEditing = false
+        )
+        return TapResult(editorViewModel, onTapDispatchedCalls, onTapOutsidePageCalls)
+    }
+
+    @Test
+    fun `G6 tap in the gap between pages collapses and notifies onTapOutsidePage without MoveCursor`() {
+        for (y in listOf(902f, 907f)) {
+            val result = tapOnTwoPages(200f, y)
+            verify(exactly = 1) { result.editorViewModel.collapseSelectionIfActive() }
+            verify(exactly = 0) { result.editorViewModel.dispatch(any()) }
+            assertThat(result.onTapDispatchedCalls).isEqualTo(0)
+            assertThat(result.onTapOutsidePageCalls).isEqualTo(1)
+        }
+    }
+
+    @Test
+    fun `G6 contrast - tap just inside the second page dispatches MoveCursor on it`() {
+        // 2 쪽 원점 909.4488 → y 920 은 2 쪽 page-local 10.5512 px = 60,300 EMU(10.5512 × 5,715, 정수 절삭 — ±1 허용 위해
+        //   x 만 리터럴로 보고 y 는 범위로 본다)
+        val result = tapOnTwoPages(200f, 920f)
+        verify(exactly = 1) {
+            result.editorViewModel.dispatch(match { command ->
+                command is EditorCommand.MoveCursor &&
+                    (command.target as CursorTarget.Coordinate).pageId == twoPageDocument.pages[1].id &&
+                    (command.target as CursorTarget.Coordinate).pointPageLocal.x == 1_143_000L &&
+                    (command.target as CursorTarget.Coordinate).pointPageLocal.y in 60_290L..60_310L
+            })
+        }
+        assertThat(result.onTapOutsidePageCalls).isEqualTo(0)
+    }
+
+    @Test
+    fun `G6 long-press in the gap dispatches nothing`() {
+        for (y in listOf(902f, 907f)) {
+            val editorViewModel = mockk<EditorViewModel>(relaxed = true)
+            var onDispatchedCalls = 0
+            val outcome = dispatchSelectTextAtScreenPixel(
+                documentProvider = { twoPageDocument },
+                editorViewModel = editorViewModel,
+                inputCoordinateResolver = resolver,
+                transformStateProvider = { TransformState.IDENTITY },
+                transformOriginScreenXProvider = { 0f },
+                transformOriginScreenYProvider = { 0f },
+                dpi = dpi,
+                screenX = 200f,
+                screenY = y,
+                pointerType = PointerType.Touch,
+                unit = TextSelectionUnit.Word,
+                onDispatched = { onDispatchedCalls++ }
+            )
+            verify(exactly = 0) { editorViewModel.dispatch(any()) }
+            assertThat(onDispatchedCalls).isEqualTo(0)
+            assertThat(outcome).isNull()
+        }
+    }
+
+    @Test
+    fun `G6 image placement does not start in the gap but starts inside the second page`() {
+        fun start(y: Float) = resolvePlacementStart(
+            documentProvider = { twoPageDocument },
+            resolver = resolver,
+            screenX = 200f,
+            screenY = y,
+            dpi = dpi,
+            transformStateProvider = { TransformState.IDENTITY },
+            transformOriginScreenXProvider = { 0f },
+            transformOriginScreenYProvider = { 0f }
+        )
+        assertThat(start(902f)).isNull()
+        assertThat(start(907f)).isNull()
+        assertThat(start(920f)?.pageId).isEqualTo(twoPageDocument.pages[1].id)
+    }
+
     @Test
     fun `isPageLocalOutsideSpan boundary unit cases`() {
         val w = 2_286_000L

@@ -66,7 +66,8 @@ import org.robolectric.shadows.ShadowLog
  *
  * [PageNavigationGuardHarness] 의 모든 fixture 는 페이지 높이가 균일(900px, PermanentPage /
  * EphemeralPage 무관 — 자식은 부모 [PermanentPage.pageSettings] 를 그대로 승계한다)하므로,
- * 임의 페이지의 pageTop 은 `document.pages` 안 순번(0-based) × 900px 로 손계산한다 — 검증 대상
+ * 임의 페이지의 pageTop 은 `document.pages` 안 순번(0-based) × (900 + 이웃한 page 사이 간격 54,000 / 5,715 = 9.448819)px
+ * 로, N 장 문서의 누적 높이는 `N × 900 + (N − 1) × 9.448819`px 로 손계산한다 — 검증 대상
  * `pageOriginContentPx` 를 호출하지 않는다(오라클 재유도 회피).
  *
  * # 진입 배치 · pan 경계 (scale 1)
@@ -100,8 +101,16 @@ class CaretFollowScrollGuardTest : BaseTest() {
     private fun pageTopPx(document: Document, pageId: com.starpiece.docunote.domain.document.model.PageId): Float {
         val index = document.pages.indexOfFirst { it.id == pageId }
         assertWithMessage("전제 — pageId($pageId) 가 document.pages 안에 없다").that(index).isAtLeast(0)
-        return index * PageNavigationGuardHarness.PAGE_HEIGHT_PX
+        return pageTopOfIndexPx(index)
     }
+
+    /** 순번 [index](0-based) page 의 pageTop — `index × (PAGE_HEIGHT_PX + PAGE_GAP_PX)` 손계산. */
+    private fun pageTopOfIndexPx(index: Int): Float =
+        index * (PageNavigationGuardHarness.PAGE_HEIGHT_PX + PageNavigationGuardHarness.PAGE_GAP_PX)
+
+    /** [pageCount] 장 문서의 누적 높이 — `pageCount × PAGE_HEIGHT_PX + (pageCount − 1) × PAGE_GAP_PX` 손계산. */
+    private fun cumulativeHeightOfPx(pageCount: Int): Float =
+        pageCount * PageNavigationGuardHarness.PAGE_HEIGHT_PX + (pageCount - 1) * PageNavigationGuardHarness.PAGE_GAP_PX
 
     /**
      * R11 공유 질의 봉인 — scoped 실 LayoutEngine 재질의. (a) `rect.top==0`(첫 문단 첫 줄) 전제는
@@ -205,7 +214,7 @@ class CaretFollowScrollGuardTest : BaseTest() {
 
         val viewportRect = PageNavigationGuardHarness.measureViewportRect(composeTestRule)
         PageNavigationGuardHarness.assertFitScaleIsOne(viewportRect)
-        val cumulativeHeightPx = 3 * PageNavigationGuardHarness.PAGE_HEIGHT_PX
+        val cumulativeHeightPx = cumulativeHeightOfPx(3)
         panToBottom(viewportRect, cumulativeHeightPx)
 
         val maxOffsetY = maxOffsetYOf(viewportRect, cumulativeHeightPx)
@@ -223,17 +232,17 @@ class CaretFollowScrollGuardTest : BaseTest() {
         val lineHeightPx = px(caret.rect.bottom - caret.rect.top)
 
         // 손계산 — top 정렬 offsetY = bandTop − p + Py(1−s)/s, s=1 이라 pivot 항 0. bandTop =
-        //   pageTop(1)=900 + px(rect.top)=0. p = f×viewportH(여백 밴드, f=0.04 손계산 리터럴).
+        //   pageTop(1)=900 + 간격 9.448819 + px(rect.top)=0. p = f×viewportH(여백 밴드, f=0.04 손계산 리터럴).
         val pR = 0.04f * viewportRect.height
-        val expectedOffsetY = PageNavigationGuardHarness.PAGE_HEIGHT_PX + px(caret.rect.top) - pR
+        val expectedOffsetY = pageTopOfIndexPx(1) + px(caret.rect.top) - pR
         val expectedRootY = viewportRect.top - expectedOffsetY
 
         // 대조(전부 절대 rootY) — ① 페이지 세로 중앙(JUMP-Y 재사용) ② caret 세로 중앙(기각된
         //   D3=A) ③ 미추종(pan 최하단 유지).
-        val altPageCenterOffsetY = PageNavigationGuardHarness.PAGE_HEIGHT_PX +
+        val altPageCenterOffsetY = pageTopOfIndexPx(1) +
             (PageNavigationGuardHarness.PAGE_HEIGHT_PX - viewportRect.height) / 2f
         val altPageCenterRootY = viewportRect.top - altPageCenterOffsetY
-        val altCaretCenterOffsetY = PageNavigationGuardHarness.PAGE_HEIGHT_PX + px(caret.rect.top) +
+        val altCaretCenterOffsetY = pageTopOfIndexPx(1) + px(caret.rect.top) +
             lineHeightPx / 2f - viewportRect.height / 2f
         val altCaretCenterRootY = viewportRect.top - altCaretCenterOffsetY
         val altNoFollowRootY = rootYAtBottom
@@ -266,7 +275,7 @@ class CaretFollowScrollGuardTest : BaseTest() {
 
         val viewportRect = PageNavigationGuardHarness.measureViewportRect(composeTestRule)
         PageNavigationGuardHarness.assertFitScaleIsOne(viewportRect)
-        val cumulativeHeightPx = 3 * PageNavigationGuardHarness.PAGE_HEIGHT_PX
+        val cumulativeHeightPx = cumulativeHeightOfPx(3)
         val minOffsetY = minOffsetYOf(viewportRect)
         val maxOffsetY = maxOffsetYOf(viewportRect, cumulativeHeightPx)
 
@@ -279,7 +288,7 @@ class CaretFollowScrollGuardTest : BaseTest() {
         // 손계산 — bottom 정렬 offsetY = bandBottom + p − viewportH/s + Py(1−s)/s, s=1 이라
         //   pivot 항 0. p = f×viewportH(여백 밴드, f=0.04 손계산 리터럴).
         val pR = 0.04f * viewportRect.height
-        val expectedOffsetY = 2 * PageNavigationGuardHarness.PAGE_HEIGHT_PX + px(caret.rect.bottom) - viewportRect.height + pR
+        val expectedOffsetY = pageTopOfIndexPx(2) + px(caret.rect.bottom) - viewportRect.height + pR
         assertWithMessage(
             "전제(CLAMP-FREE) — 기대 offsetY($expectedOffsetY) 가 [$minOffsetY,$maxOffsetY] 밖이다"
         ).that(expectedOffsetY in minOffsetY..maxOffsetY).isTrue()
@@ -316,10 +325,10 @@ class CaretFollowScrollGuardTest : BaseTest() {
         val pR = 0.04f * viewportRect.height
         val insetTop = entryOffsetY(viewportRect) + pR
         val insetBottom = entryOffsetY(viewportRect) + viewportRect.height - pR
-        assertWithMessage("전제 — 밴드 top(page[1]=${PageNavigationGuardHarness.PAGE_HEIGHT_PX}) 이 여백 밴드 top($insetTop) 이상이어야 한다")
-            .that(PageNavigationGuardHarness.PAGE_HEIGHT_PX).isAtLeast(insetTop)
+        assertWithMessage("전제 — 밴드 top(page[1]=${pageTopOfIndexPx(1)}) 이 여백 밴드 top($insetTop) 이상이어야 한다")
+            .that(pageTopOfIndexPx(1)).isAtLeast(insetTop)
         assertWithMessage("전제 — 밴드가 여백 밴드 안(page[1])에 있어야 한다(여백 밴드 bottom=$insetBottom)")
-            .that(PageNavigationGuardHarness.PAGE_HEIGHT_PX + px(caret.rect.bottom)).isAtMost(insetBottom)
+            .that(pageTopOfIndexPx(1) + px(caret.rect.bottom)).isAtMost(insetBottom)
 
         val rootYAfter = contentAnchorRootY()
         assertWithMessage(
@@ -367,7 +376,7 @@ class CaretFollowScrollGuardTest : BaseTest() {
         val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
         val viewportRect = PageNavigationGuardHarness.measureViewportRect(composeTestRule)
         PageNavigationGuardHarness.assertFitScaleIsOne(viewportRect)
-        val cumulativeHeightPx = 3 * PageNavigationGuardHarness.PAGE_HEIGHT_PX
+        val cumulativeHeightPx = cumulativeHeightOfPx(3)
         panToBottom(viewportRect, cumulativeHeightPx)
         val maxOffsetY = maxOffsetYOf(viewportRect, cumulativeHeightPx)
 
@@ -483,7 +492,7 @@ class CaretFollowScrollGuardTest : BaseTest() {
         //   경로(onViewportTransform)라 write-removal mutant 의 영향을 받지 않으므로, 아래
         //   최종 단언이 "애초에 그 자리라 안 움직였다"와 "추종이 실제로 첫 줄로 되돌렸다"를
         //   구분하게 한다.
-        panToBottom(viewportRect, grownDocument.pages.size * PageNavigationGuardHarness.PAGE_HEIGHT_PX)
+        panToBottom(viewportRect, cumulativeHeightOfPx(grownDocument.pages.size))
 
         repeat(60) {
             editorViewModel.dispatch(EditorCommand.DeleteBackward)
@@ -536,7 +545,7 @@ class CaretFollowScrollGuardTest : BaseTest() {
         val pR = 0.04f * viewportRect.height
         val expectedOffsetY = pageTop + px(caret.rect.bottom) - viewportRect.height + pR
         val minOffsetY = minOffsetYOf(viewportRect)
-        val maxOffsetY = maxOffsetYOf(viewportRect, 4 * PageNavigationGuardHarness.PAGE_HEIGHT_PX)
+        val maxOffsetY = maxOffsetYOf(viewportRect, cumulativeHeightOfPx(4))
         assertWithMessage(
             "전제(CLAMP-FREE) — 기대 offsetY($expectedOffsetY) 가 [$minOffsetY,$maxOffsetY] 밖이다"
         ).that(expectedOffsetY in minOffsetY..maxOffsetY).isTrue()
@@ -562,7 +571,7 @@ class CaretFollowScrollGuardTest : BaseTest() {
         val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
         val viewportRect = PageNavigationGuardHarness.measureViewportRect(composeTestRule)
         PageNavigationGuardHarness.assertFitScaleIsOne(viewportRect)
-        val cumulativeHeightPx = 4 * PageNavigationGuardHarness.PAGE_HEIGHT_PX
+        val cumulativeHeightPx = cumulativeHeightOfPx(4)
 
         val page0 = document.pages[0] as PermanentPage
         val cursor = Cursor(paragraphId = page0.flow.paragraphs.first().id, charOffset = 0)
@@ -598,7 +607,7 @@ class CaretFollowScrollGuardTest : BaseTest() {
         val expectedOffsetY = pageTop + px(caret.rect.top) - pR
         val expectedRootY = viewportRect.top - expectedOffsetY
 
-        val maxOffsetYAfter = maxOffsetYOf(viewportRect, 3 * PageNavigationGuardHarness.PAGE_HEIGHT_PX)
+        val maxOffsetYAfter = maxOffsetYOf(viewportRect, cumulativeHeightOfPx(3))
         val reclampOnlyOffsetY = minOf(maxOffsetYBefore, maxOffsetYAfter)
         val reclampOnlyRootY = viewportRect.top - reclampOnlyOffsetY
 
@@ -715,7 +724,7 @@ class CaretFollowScrollGuardTest : BaseTest() {
         val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
         val viewportRect = PageNavigationGuardHarness.measureViewportRect(composeTestRule)
         PageNavigationGuardHarness.assertFitScaleIsOne(viewportRect)
-        val cumulativeHeightPx = 3 * PageNavigationGuardHarness.PAGE_HEIGHT_PX
+        val cumulativeHeightPx = cumulativeHeightOfPx(3)
         val minOffsetY = minOffsetYOf(viewportRect)
         val maxOffsetY = maxOffsetYOf(viewportRect, cumulativeHeightPx)
 
@@ -729,7 +738,7 @@ class CaretFollowScrollGuardTest : BaseTest() {
 
         val caret = resolveCaretPosition(editorViewModel)
         val pR = 0.04f * viewportRect.height
-        val expectedOffsetY = 2 * PageNavigationGuardHarness.PAGE_HEIGHT_PX + px(caret.rect.bottom) - viewportRect.height + pR
+        val expectedOffsetY = pageTopOfIndexPx(2) + px(caret.rect.bottom) - viewportRect.height + pR
         assertWithMessage(
             "전제(CLAMP-FREE) — 기대 offsetY($expectedOffsetY) 가 [$minOffsetY,$maxOffsetY] 밖이다"
         ).that(expectedOffsetY in minOffsetY..maxOffsetY).isTrue()
@@ -759,7 +768,7 @@ class CaretFollowScrollGuardTest : BaseTest() {
         val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
         val viewportRect = PageNavigationGuardHarness.measureViewportRect(composeTestRule)
         PageNavigationGuardHarness.assertFitScaleIsOne(viewportRect)
-        val cumulativeHeightPx = 3 * PageNavigationGuardHarness.PAGE_HEIGHT_PX
+        val cumulativeHeightPx = cumulativeHeightOfPx(3)
         panToBottom(viewportRect, cumulativeHeightPx)
 
         val otherDocument = PageNavigationGuardHarness.buildStaticDocument(3)
@@ -785,7 +794,7 @@ class CaretFollowScrollGuardTest : BaseTest() {
 
         val caret = resolveCaretPosition(editorViewModel)
         val pR = 0.04f * viewportRect.height
-        val expectedOffsetY = 2 * PageNavigationGuardHarness.PAGE_HEIGHT_PX + px(caret.rect.bottom) - viewportRect.height + pR
+        val expectedOffsetY = pageTopOfIndexPx(2) + px(caret.rect.bottom) - viewportRect.height + pR
         val expectedRootY = viewportRect.top - expectedOffsetY
         val actualRootY = contentAnchorRootY()
         assertWithMessage(
@@ -802,7 +811,7 @@ class CaretFollowScrollGuardTest : BaseTest() {
         val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
         val viewportRect = PageNavigationGuardHarness.measureViewportRect(composeTestRule)
         PageNavigationGuardHarness.assertFitScaleIsOne(viewportRect)
-        val cumulativeHeightPx = 3 * PageNavigationGuardHarness.PAGE_HEIGHT_PX
+        val cumulativeHeightPx = cumulativeHeightOfPx(3)
         panToBottom(viewportRect, cumulativeHeightPx)
 
         val otherDocument = PageNavigationGuardHarness.buildStaticDocument(3)
@@ -881,7 +890,7 @@ class CaretFollowScrollGuardTest : BaseTest() {
         val caret = resolveCaretPosition(editorViewModel)
         val viewportHeightPrime = viewportRectAfter.height
         val pRPrime = 0.04f * viewportHeightPrime
-        val expectedOffsetY = 2 * PageNavigationGuardHarness.PAGE_HEIGHT_PX + px(caret.rect.bottom) -
+        val expectedOffsetY = pageTopOfIndexPx(2) + px(caret.rect.bottom) -
             viewportHeightPrime + pRPrime
         val expectedRootY = viewportRectAfter.top - expectedOffsetY
         val actualRootY = contentAnchorRootY()
@@ -1208,7 +1217,7 @@ class CaretFollowScrollGuardTest : BaseTest() {
         assertWithMessage("전제 — 초기 배치가 첫 page 세로 중앙이 아니다(rootY=${contentAnchorRootY()})")
             .that(contentAnchorRootY().toDouble()).isWithin(1.0).of((viewportRect.top - entryOffsetY(viewportRect)).toDouble())
 
-        val cumulativeHeightPx = loaded.pages.size * PageNavigationGuardHarness.PAGE_HEIGHT_PX
+        val cumulativeHeightPx = cumulativeHeightOfPx(loaded.pages.size)
         panToBottom(viewportRect, cumulativeHeightPx)
         val rootYAfterPan = contentAnchorRootY()
         assertWithMessage(

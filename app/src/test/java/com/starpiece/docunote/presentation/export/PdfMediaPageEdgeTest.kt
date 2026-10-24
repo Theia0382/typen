@@ -36,8 +36,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * PDF 매체로 그린 페이지에는 페이지 그림자 · 테두리가 없다 — 렌더 파이프라인은 문서(흰 용지 · 내용)만 그리고,
- * 페이지를 캔버스 배경과 구분하는 그림자 · 테두리는 편집 화면 전용 레이어가 그린다(Renderer Spec §27).
+ * PDF 매체로 그린 페이지에는 페이지 테두리가 없고 페이지 밖에 아무것도 그려지지 않는다 — 렌더 파이프라인은 문서(흰 용지 ·
+ * 내용)만 그리고, 페이지를 캔버스 배경과 구분하는 테두리는 편집 화면 전용 레이어가 그린다(Renderer Spec §27).
  *
  * # 구동
  *
@@ -48,10 +48,10 @@ import org.robolectric.annotation.GraphicsMode
  *
  * # 표본
  *
- * - 페이지 오른쪽 바로 밖 열 x = 595 (행 0 ~ 841): 페이지 가장자리 중심선의 1 px 테두리(외곽 595.78 →
- *   반올림 596, 내곽 594.78 → 595)가 그려지면 이 열이 칠해진다.
- * - 그림자 띠 x ∈ [596, 598] · y = 400, 그리고 x = 300 · y ∈ [842, 845]: 오른쪽 · 아래로 4 px 밀린 그림자
- *   ((4, 4) ~ (599.28, 845.89))가 그려지면 칠해진다.
+ * - 페이지 오른쪽 바로 밖 열 x = 595 (행 0 ~ 841): 용지 바로 바깥 1 px 테두리 띠 `[595.2756, 596.2756)` 가 그려지면 화소
+ *   중심 595.5 를 품는 이 열이 칠해진다.
+ * - 페이지 바깥 띠 x ∈ [596, 598] · y = 400, 그리고 x = 300 · y ∈ [842, 845]: 페이지 오른쪽 · 아래 바깥에 무엇이든
+ *   그려지면 칠해진다.
  * - 용지의 첫 열 x = 0 (행 0 ~ 841) · 첫 행 y = 0 (열 0 ~ 594): 흰색.
  * - 대조: 빨간 채움 도형(300,000 ~ 1,200,000 EMU = 23.62 ~ 94.49 px) 안 (50, 50) 은 빨강, 용지 안
  *   (300, 400) 은 흰색 — 문서 내용은 그대로 그려진다.
@@ -74,7 +74,7 @@ class PdfMediaPageEdgeTest : BaseTest() {
     }
 
     @Test
-    fun `PDF 매체 페이지 밖에는 테두리와 그림자가 없고 용지 가장자리는 흰색이다`() {
+    fun `PDF 매체 페이지 밖에는 테두리 등 아무것도 없고 용지 가장자리는 흰색이다`() {
         val bitmap = renderPdfPage(redSquareDocument())
         try {
             assertWithMessage("도형 안 (50,50)").that(bitmap.getPixel(50, 50)).isEqualTo(Color.RED)
@@ -84,10 +84,10 @@ class PdfMediaPageEdgeTest : BaseTest() {
                 assertWithMessage("페이지 오른쪽 밖 열 (595,$y)").that(bitmap.getPixel(595, y)).isEqualTo(TRANSPARENT)
             }
             for (x in 596..598) {
-                assertWithMessage("오른쪽 그림자 띠 ($x,400)").that(bitmap.getPixel(x, 400)).isEqualTo(TRANSPARENT)
+                assertWithMessage("오른쪽 바깥 띠 ($x,400)").that(bitmap.getPixel(x, 400)).isEqualTo(TRANSPARENT)
             }
             for (y in 842..845) {
-                assertWithMessage("아래 그림자 띠 (300,$y)").that(bitmap.getPixel(300, y)).isEqualTo(TRANSPARENT)
+                assertWithMessage("아래 바깥 띠 (300,$y)").that(bitmap.getPixel(300, y)).isEqualTo(TRANSPARENT)
             }
             for (y in 0..841) {
                 assertWithMessage("용지 첫 열 (0,$y)").that(bitmap.getPixel(0, y)).isEqualTo(WHITE)

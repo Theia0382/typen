@@ -46,7 +46,8 @@ private const val TAG = "BoundaryHighlight"
  * 막힌 변마다 접촉 구간([contactSpanEmu] — 결과 잉크 경계를 그 변에 투영한 구간)을 빛 선분으로 삼아([boundaryGlowSegment]),
  * 용지 바깥에 선분까지의 거리로 ease-out 감쇠하는 빛을 그린다([EdgeGlowPainter]). 구간 양 끝에서는 빛 반지름의 원으로 둥글게
  * 옅어지고, 두 변이 모서리에서 함께 막히면 빛이 모서리를 사분원으로 돌아 이어지며, 겹친 빛은 더하지 않고 밝은 쪽이 남는다.
- * 이웃 페이지와 맞닿은 변도 빛은 바깥(이웃 페이지 쪽)으로 번진다. 반지름은 화면 dp([BoundaryHighlightStyle])를 표시 시점 배율로
+ * 이웃 페이지를 마주한 변도 빛은 바깥(페이지 사이 간격 쪽)으로 번지고, 반지름이 화면의 간격보다 크면 이웃 페이지 가장자리까지
+ * 닿는다. 반지름은 화면 dp([BoundaryHighlightStyle])를 표시 시점 배율로
  * 역보정한 content px 다. 색은 테마 배경 휘도로 고른다([boundaryGlowArgb] — 테마가 바뀔 때만 다시 읽는다).
  *
  * # 시간

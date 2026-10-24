@@ -40,7 +40,7 @@ import org.robolectric.annotation.Config
  * # 관측 범위 — 레이아웃 대리 관측
  *
  * 이 가드가 재는 것은 CONTENT_ANCHOR 의 clipped **layout bounds** 이며, 실제로 흰 용지를 그리는
- * 본문 Canvas 와 그림자 · 테두리를 그리는 페이지 chrome 레이어는 CONTENT_ANCHOR 의 형제 노드다. "패널을 덮는 화면이 실제로 잘려 그려진다"
+ * 본문 Canvas 와 테두리를 그리는 페이지 chrome 레이어는 CONTENT_ANCHOR 의 형제 노드다. "패널을 덮는 화면이 실제로 잘려 그려진다"
  * 는 명제는 이 가드가 직접 관측하지 않으며, 공통 조상의 clip 면을 공유한다는 사실로만 연결된다 —
  * 래스터(픽셀) 효력의 1차 근거는 실기기 확인이다.
  *
@@ -95,7 +95,7 @@ class ViewportClipEntryVerticalGuardTest : BaseTest() {
      * 진입 상태(추가 조작 0) — 하변 봉인. 진입은 첫 페이지를 세로 중앙에 둔다 — scale 1 에서
      * offsetY = (PAGE_HEIGHT_PX − viewportHeight)/2 (주축 clamp 밴드 `[−viewportHeight/2, …]` 안이라
      * clamp 비개입)이므로 상변은 viewport 상변보다 (viewportHeight − PAGE_HEIGHT_PX)/2 아래(viewport
-     * 안)에 놓이고, 누적 높이(2700)가 그 아래로 viewport 를 넘어 하변만 이탈한다.
+     * 안)에 놓이고, 누적 높이(2718.8976 — page 사이 간격 2 개 포함)가 그 아래로 viewport 를 넘어 하변만 이탈한다.
      *
      * 클래스 KDoc "한정 사실" 참조 — 이 테스트가 감시하는 것은 결선 유무가 아니라 과도 절단 · clip 면
      * 드리프트다. `w1280dp-h1280dp` qualifier 아래 실측 `viewportRect.bottom` 이 외곽 Surface clip 면
