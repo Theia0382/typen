@@ -18,7 +18,7 @@ import com.starpiece.docunote.domain.document.model.PageSettings
  * - Multi-page 격자 / 페이지 간 vertical advance — `LayoutEngine` / `RenderingPipeline` 책임
  * - 페이지 콘텐츠 (텍스트 / 손글씨 / 도형 / 이미지) — 별도 sub-renderer 책임
  * - 페이지 번호 표시 — 별도 책임 영역으로 분리될 수 있다.
- * - 페이지를 캔버스 배경과 구분하는 표시 (그림자 · 테두리) — 문서가 아니라 화면 전용 표시 효과다.
+ * - 페이지를 캔버스 배경과 구분하는 표시 (테두리) — 문서가 아니라 화면 전용 표시 효과다.
  *   편집 화면의 페이지 chrome 레이어가 렌더 파이프라인 밖에서 그린다 (Renderer spec §27).
  *
  * # 좌표 계약

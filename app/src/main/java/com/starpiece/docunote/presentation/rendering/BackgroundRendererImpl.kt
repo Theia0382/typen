@@ -16,7 +16,7 @@ import com.starpiece.docunote.domain.layout.CoordinateSystem
  * ([DefaultPageRenderer]) 가 page-local 좌표계로 정렬한 [Canvas] 위에서 단일 페이지의
  * 흰 용지(문서 바탕)만 그린다.
  *
- * 페이지를 캔버스 배경과 구분하는 그림자 · 테두리는 문서가 아니라 화면 표시 효과라 그리지 않는다 —
+ * 페이지를 캔버스 배경과 구분하는 테두리는 문서가 아니라 화면 표시 효과라 그리지 않는다 —
  * 편집 화면의 페이지 chrome 레이어(`compose/screens/layers/PageChromeLayer.kt`)가 렌더 파이프라인 밖에서
  * 그리므로 PDF · 썸네일 · 스포이드 그림에는 나타나지 않는다(Renderer spec §27).
  *

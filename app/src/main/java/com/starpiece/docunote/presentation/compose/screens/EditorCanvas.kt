@@ -217,7 +217,7 @@ internal const val EDITOR_CANVAS_LOG_TAG = "EditorCanvas"
  *
  *    | zIndex | Layer | 책임 | 진입 조건 |
  *    |:------:|-------|------|----------|
- *    | Z<0 | [PageChromeLayer] (inner Box 첫 자식 — content Canvas 앞) | 페이지 그림자 · 테두리 — 페이지를 캔버스 배경과 구분하는 화면 전용 표시 | 항상 |
+ *    | Z<0 | [PageChromeLayer] (inner Box 첫 자식 — content Canvas 앞) | 페이지 테두리 — 페이지를 캔버스 배경과 구분하는 화면 전용 표시(용지 바로 바깥 화면 1 px) | 항상 |
  *    | Z=0~2 | [Canvas] (RenderingPipeline.renderViewport) | 용지 + text + handwriting + shape + image 본문 | 항상 |
  *    | Z=2 | [InkPreviewLayer] | live stroke preview (PenType 분기) + ERASER 시각 커서 | 항상 |
  *    | Z=2.5 | [ShapeLayer] | liveShapeState preview + selected handles | 항상 |
@@ -1665,7 +1665,7 @@ object EditorCanvasTestTags {
     const val CONTENT_CANVAS: String = "editor_canvas_content_canvas"
 
     /**
-     * 페이지 chrome 레이어 태그 — 페이지 그림자 · 테두리(화면 전용 표시)를 그리는 노드. graphicsLayer 가 적용된
+     * 페이지 chrome 레이어 태그 — 페이지 테두리(화면 전용 표시)를 그리는 노드. graphicsLayer 가 적용된
      * inner Box 의 첫 자식이라 [CONTENT_CANVAS] 보다 아래에 합성되고, [CONTENT_CANVAS] 와 같은 draw 무효화 격리
      * layer 를 가진다.
      */
