@@ -60,7 +60,7 @@ import org.robolectric.annotation.Config
  * `() -> Document` 그대로다(값형 전달은 승격 이후 컴파일되지 않는다).
  *
  * RED 형상: pan 최종 위치가 성장 후 한계 대신 **성장 전(2페이지) 한계**
- * (`viewportTop − (2×PAGE_HEIGHT_PX − viewportHeight/2)`) 에 정확히 멈춘다(일치 = "임의 위치 정지"
+ * (`viewportTop − (2×PAGE_HEIGHT_PX + PAGE_GAP_PX − viewportHeight/2)`) 에 정확히 멈춘다(일치 = "임의 위치 정지"
  * 가 아님). 재실측 때도 이 두 값(실측 root Y ↔ RED 시 관측되는 성장 전 한계 root Y)의 일치를 함께
  * 확인해야 증적이 유효하다 — 실패 메시지가 두 값을 나란히 출력한다.
  *
@@ -186,8 +186,9 @@ class DocumentGrowthPanGuardTest : BaseTest() {
         val viewportRect = PageNavigationGuardHarness.measureViewportRect(composeTestRule)
         PageNavigationGuardHarness.assertFitScaleIsOne(viewportRect)
 
-        val cumulativeHeightPxPreGrowth = 2 * PageNavigationGuardHarness.PAGE_HEIGHT_PX
-        val cumulativeHeightPxPostGrowth = 3 * PageNavigationGuardHarness.PAGE_HEIGHT_PX
+        // 누적 높이 = page 높이 합 + 이웃한 page 사이 간격(page 수 − 1 개).
+        val cumulativeHeightPxPreGrowth = 2 * PageNavigationGuardHarness.PAGE_HEIGHT_PX + PageNavigationGuardHarness.PAGE_GAP_PX
+        val cumulativeHeightPxPostGrowth = 3 * PageNavigationGuardHarness.PAGE_HEIGHT_PX + 2 * PageNavigationGuardHarness.PAGE_GAP_PX
         // 주축 clamp maxOffsetY = cumulative − viewportHeight/2 ([−viewportHeight/2, max] 의 상한).
         val expectedOffsetYPostFix = cumulativeHeightPxPostGrowth - viewportRect.height / 2f
         val redOffsetYPreFix = cumulativeHeightPxPreGrowth - viewportRect.height / 2f

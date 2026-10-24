@@ -58,6 +58,11 @@ class EditorPageFlowAxisHostGuardTest : BaseTest() {
         sidecarFile.apply { parentFile?.mkdirs(); writeText("""{"axis":"$axis"}""") }
     }
 
+    /**
+     * content 노드 크기 — 400×900 page 3 장이라 상하는 (400, round(3 × 900 + 이웃한 page 사이 간격 2 × 9.448819 = 2718.90) =
+     * 2719), 좌우는 (round(3 × 400 + 2 × 9.448819 = 1218.90) = 1219, 900) 이다(간격 54,000 EMU = 9.448819 px @160dpi, 노드
+     * 크기는 정수 px 반올림).
+     */
     private fun contentSize(): Pair<Int, Int> {
         val size = composeTestRule.onNodeWithTag(EditorCanvasTestTags.CONTENT_ANCHOR)
             .fetchSemanticsNode().layoutInfo.coordinates.size
@@ -73,7 +78,7 @@ class EditorPageFlowAxisHostGuardTest : BaseTest() {
     fun entry_nothingStored_opensVertical() {
         host()
         PageNavigationGuardHarness.hostEditor(composeTestRule)
-        assertThat(contentSize()).isEqualTo(400 to 2700)
+        assertThat(contentSize()).isEqualTo(400 to 2719)
     }
 
     /**
@@ -86,7 +91,7 @@ class EditorPageFlowAxisHostGuardTest : BaseTest() {
         writeDefault("horizontal")
         host()
         PageNavigationGuardHarness.hostEditor(composeTestRule)
-        assertThat(contentSize()).isEqualTo(1200 to 900)
+        assertThat(contentSize()).isEqualTo(1219 to 900)
     }
 
     /** 문서별 값(상하)이 앱 기본값(좌우)보다 우선한다. */
@@ -96,7 +101,7 @@ class EditorPageFlowAxisHostGuardTest : BaseTest() {
         writeDocumentValue("vertical")
         host()
         PageNavigationGuardHarness.hostEditor(composeTestRule)
-        assertThat(contentSize()).isEqualTo(400 to 2700)
+        assertThat(contentSize()).isEqualTo(400 to 2719)
     }
 
     /**
@@ -113,14 +118,14 @@ class EditorPageFlowAxisHostGuardTest : BaseTest() {
         val documentValues = InMemoryPageFlowAxisStore()
         GlobalContext.get().loadModules(listOf(module { single<PageFlowAxisStore> { documentValues } }), allowOverride = true)
         PageNavigationGuardHarness.hostEditor(composeTestRule)
-        assertThat(contentSize()).isEqualTo(400 to 2700)
+        assertThat(contentSize()).isEqualTo(400 to 2719)
 
         composeTestRule.onNodeWithContentDescription("더보기").performClick()
         composeTestRule.onNodeWithText("지금 방향을 기본값으로").assertIsNotEnabled()
         composeTestRule.onNodeWithText("페이지 넘김: 좌우").performClick()
         composeTestRule.waitForIdle()
 
-        assertThat(contentSize()).isEqualTo(1200 to 900)
+        assertThat(contentSize()).isEqualTo(1219 to 900)
         assertThat(documentValues.snapshot()[PageNavigationGuardHarness.ITEM_ID]).isEqualTo(PageFlowAxis.HORIZONTAL)
 
         composeTestRule.onNodeWithContentDescription("더보기").performClick()

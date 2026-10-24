@@ -105,8 +105,9 @@ class ViewportManagerTest : BaseTest() {
 
     /**
      * getPageViewports: 다중 page 가시 (2 페이지 모두 viewport 교차) — 멤버십·순서와
-     * `pageOriginContentPx` 누적 산출(2번째 page top == 첫 page 높이 리터럴)을 함께 봉인한다.
-     * 기대값은 A4 세로 높이 리터럴(10,692,000 EMU → px)이며 누적 산출점을 재유도하지 않는다.
+     * `pageOriginContentPx` 누적 산출(2번째 page top == 첫 page 높이 리터럴 + 페이지 사이 간격)을 함께 봉인한다.
+     * 기대값은 A4 세로 높이 리터럴(10,692,000 EMU → px) + 간격(54,000 EMU → 54,000 / 5,715 = 9.448819 px) 이며 누적
+     * 산출점을 재유도하지 않는다.
      */
     @Test
     fun `getPageViewports returns multiple pages when viewport spans pages`() {
@@ -126,7 +127,7 @@ class ViewportManagerTest : BaseTest() {
         assertThat(viewportPages[0].page.id).isEqualTo(document.pages[0].id)
         assertThat(viewportPages[1].page.id).isEqualTo(document.pages[1].id)
         assertThat(viewportPages[0].pageOriginContentPx.y).isEqualTo(0f)
-        assertThat(viewportPages[1].pageOriginContentPx.y).isEqualTo(firstPageHeightPx)
+        assertThat(viewportPages[1].pageOriginContentPx.y).isEqualTo(firstPageHeightPx + 9.448819f)
     }
 
     /**
@@ -152,7 +153,8 @@ class ViewportManagerTest : BaseTest() {
     /**
      * pageOriginContentPx(document, pageId, dpi) — 대상 page 좌상단의 content px. [A4 세로, A5 세로]
      * 에서 문서 최대 폭 page(A4) 원점은 정확히 `(0f, 0f)`, A5 원점은 x = (1322.8346 − 932.28345) / 2 =
-     * 195.27557, y = A4 높이 1870.8661 이다(160dpi 손 산출 리터럴 — 누적 산출점을 재유도하지 않는다).
+     * 195.27557, y = A4 높이 1870.8661 + 페이지 사이 간격 9.448819(54,000 / 5,715) = 1880.3150 이다(160dpi 손 산출
+     * 리터럴 — 누적 산출점을 재유도하지 않는다).
      * 전체 document 누적 기반이라 viewport 와 무관하게 해결된다.
      */
     @Test
@@ -169,7 +171,7 @@ class ViewportManagerTest : BaseTest() {
         val second = viewportManager.pageOriginContentPx(document, document.pages[1].id, dpi)
         assertThat(second).isNotNull()
         assertThat(second!!.x).isWithin(1e-3f).of(195.27557f)
-        assertThat(second.y).isWithin(1e-3f).of(1870.8661f)
+        assertThat(second.y).isWithin(1e-3f).of(1870.8661f + 9.448819f)
     }
 
     /**
@@ -288,12 +290,12 @@ class ViewportManagerTest : BaseTest() {
             dpi = CoordinateSystem.DEFAULT_DPI
         )
 
-        // FIX 관측 (production 실측): 멤버십 2건 + 순서 + pageOriginContentPx.
+        // FIX 관측 (production 실측): 멤버십 2건 + 순서 + pageOriginContentPx (page 2 top = H + 간격 9.448819).
         assertThat(viewportPages).hasSize(2)
         assertThat(viewportPages[0].page.id).isEqualTo(document.pages[0].id)
         assertThat(viewportPages[1].page.id).isEqualTo(document.pages[1].id)
         assertThat(viewportPages[0].pageOriginContentPx.y).isEqualTo(0f)
-        assertThat(viewportPages[1].pageOriginContentPx.y).isEqualTo(firstPageHeightPx)
+        assertThat(viewportPages[1].pageOriginContentPx.y).isEqualTo(firstPageHeightPx + 9.448819f)
     }
 
     // ==============================
@@ -351,7 +353,8 @@ class ViewportManagerTest : BaseTest() {
     //   안이며, 배율과 무관하고 밴드가 비지 않아 중앙 수렴 갈래가 없다.
     // - 교차축 X: m = CROSS_AXIS_EDGE_MARGIN_FACTOR · V (0.12 · V). s·W + 2m ≤ V 이면
     //   (W − V)/2 수렴, 아니면 offsetX ∈ [P(1−s)/s − m/s, W − (V − P(1−s))/s + m/s].
-    // A4 @160dpi: W = 1322.8346, H = 1870.8661 (2 page 3741.7322, 3 page 5612.598).
+    // A4 @160dpi: W = 1322.8346, H = 1870.8661, 페이지 사이 간격 g = 54,000 / 5,715 = 9.448819 (2 page 2H + g = 3751.1811,
+    // 3 page 3H + 2g = 5631.4961).
     // m 이 float 로 0.12 와 정확히 같지 않아 교차축 pan 경계 리터럴은 손계산 값과 1e-4 안쪽으로
     // 어긋날 수 있다 — 교차축 단언은 0.01 허용 오차로 잰다.
     // ==============================
@@ -535,14 +538,14 @@ class ViewportManagerTest : BaseTest() {
      * 멀티페이지 저배율에서 Y 가 문서 전체 중앙으로 PIN 되지 않고 하위 페이지로 pan-down 가능함을
      * 봉인한다 — 큰 양수 offsetY 는 주축 상한 `C − Py`(문서 아래 끝이 화면 세로 중앙)로 clamp 된다.
      *
-     * 2-page A4 (C = 3741.7322 px), viewport 2000×1000, scale = 0.5: max = 3741.7322 − 500 =
-     * 3241.7322 — 문서 전체 중앙 (C − viewportH)/2 = 1370.8661 보다 훨씬 커 page 2 끝까지 도달한다.
+     * 2-page A4 (C = 2 × 1870.8661 + 간격 9.448819 = 3751.1811 px), viewport 2000×1000, scale = 0.5: max =
+     * 3751.1811 − 500 = 3251.1811 — 문서 전체 중앙 (C − viewportH)/2 = 1375.5906 보다 훨씬 커 page 2 끝까지 도달한다.
      */
     @Test
     fun `constrainTransform allows pan-down to lower pages at low zoom multipage`() {
         val document = buildTwoPagePortraitA4Document()
         val viewportSize = IntSize(width = 2000, height = 1000)
-        val documentCenterY = 1370.8661f // (C − viewportH)/2 — PIN 되면 안 되는 값.
+        val documentCenterY = 1375.5906f // (C − viewportH)/2 = (3751.1811 − 1000)/2 — PIN 되면 안 되는 값.
 
         val pannedDown = viewportManager.constrainTransform(
             document = document,
@@ -551,9 +554,9 @@ class ViewportManagerTest : BaseTest() {
             dpi = CoordinateSystem.DEFAULT_DPI
         )
 
-        // max = C − Py = 3741.7322 − 500 = 3241.7322.
-        assertThat(kotlin.math.abs(pannedDown.offsetY - 3241.7322f)).isLessThan(0.01f)
-        // 문서 전체 중앙 (1370.87) 으로 PIN 되지 않고 하위 페이지로 전진 (offsetY 훨씬 큼).
+        // max = C − Py = 3751.1811 − 500 = 3251.1811.
+        assertThat(kotlin.math.abs(pannedDown.offsetY - 3251.1811f)).isLessThan(0.01f)
+        // 문서 전체 중앙 (1375.59) 으로 PIN 되지 않고 하위 페이지로 전진 (offsetY 훨씬 큼).
         assertThat(pannedDown.offsetY).isGreaterThan(documentCenterY)
     }
 
@@ -562,8 +565,8 @@ class ViewportManagerTest : BaseTest() {
      * `coerceIn` 이 min > max 로 던질 구간이 없고, 큰 양수 offsetY 는 문서 아래 끝이 화면 세로 중앙에
      * 오는 상한으로 clamp 된다.
      *
-     * 2-page A4 (C = 3741.7322 px), viewport 2000×1000, scale = 0.25: max = 3741.7322 − 500 =
-     * 3241.7322 (scale 0.5 와 같은 값 — 배율 무관).
+     * 2-page A4 (C = 2 × 1870.8661 + 9.448819 = 3751.1811 px), viewport 2000×1000, scale = 0.25: max = 3751.1811 − 500 =
+     * 3251.1811 (scale 0.5 와 같은 값 — 배율 무관).
      */
     @Test
     fun `constrainTransform clamps main axis to document end at min scale multipage`() {
@@ -581,7 +584,7 @@ class ViewportManagerTest : BaseTest() {
             dpi = CoordinateSystem.DEFAULT_DPI
         )
 
-        assertThat(kotlin.math.abs(constrained.offsetY - 3241.7322f)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs(constrained.offsetY - 3251.1811f)).isLessThan(0.01f)
     }
 
     // ==============================
@@ -592,8 +595,8 @@ class ViewportManagerTest : BaseTest() {
     /**
      * 3페이지 A4, scale=0.5 에서 주축 상한 손계산 리터럴 봉인.
      *
-     * C(3×A4, dpi 160) = 5612.598 px. viewport 2000×1000, Py=500.
-     * maxOffsetY = C − Py = 5612.598 − 500 = 5112.598.
+     * C(3×A4, dpi 160) = 3 × 1870.8661 + 2 × 9.448819 = 5631.4961 px. viewport 2000×1000, Py=500.
+     * maxOffsetY = C − Py = 5631.4961 − 500 = 5131.4961.
      */
     @Test
     fun `constrainTransform maxOffsetY threepage scale half`() {
@@ -603,7 +606,7 @@ class ViewportManagerTest : BaseTest() {
             document,
             CoordinateSystem.DEFAULT_DPI
         )
-        val expectedMaxOffsetY = 5112.598f
+        val expectedMaxOffsetY = 5131.4961f
 
         val constrained = viewportManager.constrainTransform(
             document = document,
@@ -612,20 +615,20 @@ class ViewportManagerTest : BaseTest() {
             dpi = CoordinateSystem.DEFAULT_DPI
         )
 
-        assertThat(kotlin.math.abs(cumulativeHeightPx - 5612.598f)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs(cumulativeHeightPx - 5631.4961f)).isLessThan(0.01f)
         assertThat(kotlin.math.abs(constrained.offsetY - expectedMaxOffsetY)).isLessThan(0.01f)
     }
 
     /**
      * 3페이지 A4, scale=1.0 에서 주축 상한 손계산 리터럴 봉인.
      *
-     * maxOffsetY = C − Py = 5612.598 − 500 = 5112.598 (scale 0.5 와 같은 값 — 배율 무관).
+     * maxOffsetY = C − Py = 5631.4961 − 500 = 5131.4961 (C = 3 × 1870.8661 + 2 × 9.448819, scale 0.5 와 같은 값 — 배율 무관).
      */
     @Test
     fun `constrainTransform maxOffsetY threepage scale one`() {
         val document = buildThreePagePortraitA4Document()
         val viewportSize = IntSize(width = 2000, height = 1000)
-        val expectedMaxOffsetY = 5112.598f
+        val expectedMaxOffsetY = 5131.4961f
 
         val constrained = viewportManager.constrainTransform(
             document = document,
@@ -640,13 +643,13 @@ class ViewportManagerTest : BaseTest() {
     /**
      * 3페이지 A4, scale=2.0(확대) 에서 주축 상한 손계산 리터럴 봉인.
      *
-     * Py=500. maxOffsetY = C − Py = 5612.598 − 500 = 5112.598 (확대해도 같은 값 — 배율 무관).
+     * Py=500. maxOffsetY = C − Py = 5631.4961 − 500 = 5131.4961 (C = 3 × 1870.8661 + 2 × 9.448819, 확대해도 같은 값 — 배율 무관).
      */
     @Test
     fun `constrainTransform maxOffsetY threepage scale two`() {
         val document = buildThreePagePortraitA4Document()
         val viewportSize = IntSize(width = 2000, height = 1000)
-        val expectedMaxOffsetY = 5112.598f
+        val expectedMaxOffsetY = 5131.4961f
 
         val constrained = viewportManager.constrainTransform(
             document = document,
@@ -662,13 +665,13 @@ class ViewportManagerTest : BaseTest() {
      * 3페이지 A4, viewport 2000×2000(Py=1000), scale=0.25 — 문서 전체가 화면 세로보다 짧게 보이는
      * 축소 배율에서도 주축은 수렴하지 않고 상한 `C − Py` 로 clamp 된다.
      *
-     * maxOffsetY = 5612.598 − 1000 = 4612.598.
+     * maxOffsetY = 5631.4961 − 1000 = 4631.4961 (C = 3 × 1870.8661 + 2 × 9.448819).
      */
     @Test
     fun `constrainTransform clamps main axis to document end at min scale threepage`() {
         val document = buildThreePagePortraitA4Document()
         val viewportSize = IntSize(width = 2000, height = 2000)
-        val expectedMaxOffsetY = 4612.598f
+        val expectedMaxOffsetY = 4631.4961f
 
         val constrained = viewportManager.constrainTransform(
             document = document,
@@ -689,9 +692,9 @@ class ViewportManagerTest : BaseTest() {
      * 멈춘다 — 주축 경계의 화면 귀결(page 가장자리가 화면 중앙까지 온다)을 pivot 반영
      * `contentToScreen` 투영으로 실측한다.
      *
-     * 2p A4 (C = 3741.7322), viewport 2000×1000(Py=500), scale=0.25: offsetY = C − Py = 3241.7322.
-     * content y = C 의 화면 y = (3741.7322 − 3241.7322)·0.25 + 500·0.75 = 125 + 375 = 500 (= Py),
-     * content y = 0 의 화면 y = (0 − 3241.7322)·0.25 + 375 = −435.433.
+     * 2p A4 (C = 2 × 1870.8661 + 9.448819 = 3751.1811), viewport 2000×1000(Py=500), scale=0.25: offsetY = C − Py = 3251.1811.
+     * content y = C 의 화면 y = (3751.1811 − 3251.1811)·0.25 + 500·0.75 = 125 + 375 = 500 (= Py),
+     * content y = 0 의 화면 y = (0 − 3251.1811)·0.25 + 375 = −437.7953.
      */
     @Test
     fun `constrainTransform at min zoom stops when document end reaches screen center`() {
@@ -709,24 +712,25 @@ class ViewportManagerTest : BaseTest() {
             dpi = CoordinateSystem.DEFAULT_DPI
         )
 
-        assertThat(kotlin.math.abs(constrained.offsetY - 3241.7322f)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs(constrained.offsetY - 3251.1811f)).isLessThan(0.01f)
 
         val pivotX = viewportSize.width.toFloat() / 2f
         val pivotY = viewportSize.height.toFloat() / 2f
         val (_, screenTop) = constrained.contentToScreen(0f, 0f, pivotX, pivotY)
         val (_, screenBottom) = constrained.contentToScreen(0f, cumulativeHeightPx, pivotX, pivotY)
 
-        assertThat(kotlin.math.abs(screenTop - (-435.433f))).isLessThan(0.01f)
+        assertThat(kotlin.math.abs(screenTop - (-437.7953f))).isLessThan(0.01f)
         assertThat(kotlin.math.abs(screenBottom - 500f)).isLessThan(0.01f)
     }
 
     /**
      * 주축 경계는 배율·viewport 높이에 따라 갈래가 바뀌지 않는다 — `s·C = viewportH` 를 사이에 둔
-     * 두 viewport 높이(935 / 936, scale 0.25, 2p A4 `s·C` = 935.4331)에서도 상한 `C − Py` 하나로
-     * 이어지며, 두 상한의 차는 Py 차(0.5)뿐이다.
+     * 두 viewport 높이(937 / 938, scale 0.25, 2p A4 `s·C` = 0.25 × (2 × 1870.8661 + 9.448819) = 937.7953)에서도 상한
+     * `C − Py` 하나로 이어지며, 두 상한의 차는 Py 차(0.5)뿐이다. (viewport 높이는 `s·C` 를 사이에 두도록 고른 값이다 —
+     * 페이지 사이 간격이 C 를 늘려 `s·C` 가 937.80 이 되었다.)
      *
-     * - viewportH 935: max = 3741.7322 − 467.5 = 3274.2322.
-     * - viewportH 936: max = 3741.7322 − 468 = 3273.7322.
+     * - viewportH 937: max = 3751.1811 − 468.5 = 3282.6811.
+     * - viewportH 938: max = 3751.1811 − 469 = 3282.1811.
      * 두 결과 차 = 0.5 < 1.0 — 경계에서 불연속 없음.
      */
     @Test
@@ -736,18 +740,18 @@ class ViewportManagerTest : BaseTest() {
         val shorterViewport = viewportManager.constrainTransform(
             document = document,
             transformState = TransformState(scale = 0.25f, offsetX = 0f, offsetY = 999_999f),
-            viewportSize = IntSize(width = 2000, height = 935),
+            viewportSize = IntSize(width = 2000, height = 937),
             dpi = CoordinateSystem.DEFAULT_DPI
         )
         val tallerViewport = viewportManager.constrainTransform(
             document = document,
             transformState = TransformState(scale = 0.25f, offsetX = 0f, offsetY = 999_999f),
-            viewportSize = IntSize(width = 2000, height = 936),
+            viewportSize = IntSize(width = 2000, height = 938),
             dpi = CoordinateSystem.DEFAULT_DPI
         )
 
-        assertThat(kotlin.math.abs(shorterViewport.offsetY - 3274.2322f)).isLessThan(0.01f)
-        assertThat(kotlin.math.abs(tallerViewport.offsetY - 3273.7322f)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs(shorterViewport.offsetY - 3282.6811f)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs(tallerViewport.offsetY - 3282.1811f)).isLessThan(0.01f)
         assertThat(kotlin.math.abs(shorterViewport.offsetY - tallerViewport.offsetY)).isLessThan(1.0f)
     }
 
@@ -755,7 +759,7 @@ class ViewportManagerTest : BaseTest() {
      * 짧은 멀티페이지 문서(C < viewportH) 에서도 주축은 중앙 수렴하지 않는다 — 큰 양수 offsetY 는
      * 상한 `C − Py` 로 clamp 되어 문서 아래 끝이 화면 세로 중앙에 머문다.
      *
-     * 2p A4 (C = 3741.7322), viewport 2000×4000, scale=1.0: max = 3741.7322 − 2000 = 1741.7322.
+     * 2p A4 (C = 2 × 1870.8661 + 9.448819 = 3751.1811), viewport 2000×4000, scale=1.0: max = 3751.1811 − 2000 = 1751.1811.
      * scale=1 이라 pivot 항이 소거 — 문서 아래 끝의 화면 y = C − offsetY = 2000 (= Py).
      */
     @Test
@@ -774,7 +778,7 @@ class ViewportManagerTest : BaseTest() {
             dpi = CoordinateSystem.DEFAULT_DPI
         )
 
-        assertThat(kotlin.math.abs(constrained.offsetY - 1741.7322f)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs(constrained.offsetY - 1751.1811f)).isLessThan(0.01f)
         assertThat(kotlin.math.abs((cumulativeHeightPx - constrained.offsetY) - 2000f)).isLessThan(0.01f)
     }
 
@@ -834,7 +838,7 @@ class ViewportManagerTest : BaseTest() {
     }
 
     /**
-     * 2 PermanentPage A4 cumulative 누적 검증.
+     * 2 PermanentPage A4 cumulative 누적 검증 — 두 page 높이 + 페이지 사이 간격 1 개(54,000 EMU = 9.448819 px).
      */
     @Test
     fun `computeCumulativeContentHeightPx accumulates over multiple pages`() {
@@ -846,7 +850,7 @@ class ViewportManagerTest : BaseTest() {
             dpi = CoordinateSystem.DEFAULT_DPI
         )
 
-        val diff = kotlin.math.abs(result - singlePageHeightPx * 2f)
+        val diff = kotlin.math.abs(result - (singlePageHeightPx * 2f + 9.448819f))
         assertThat(diff).isLessThan(1f)
     }
 
@@ -891,7 +895,7 @@ class ViewportManagerTest : BaseTest() {
     }
 
     /**
-     * ★UDQ-1/R3 — 멀티페이지에서 첫 페이지 높이는 cumulative 의 절반 (단일 페이지) 이며,
+     * ★UDQ-1/R3 — 멀티페이지에서 첫 페이지 높이는 cumulative(두 page 높이 + 간격 9.448819) 와 달리 단일 페이지 높이이며,
      * cumulative 와 명시적으로 분리된다 (긴 문서 fit 과축소 차단의 keystone).
      */
     @Test
@@ -909,8 +913,8 @@ class ViewportManagerTest : BaseTest() {
         )
 
         assertThat(kotlin.math.abs(firstPage - singlePageHeightPx)).isLessThan(1f)
-        // 단일 첫 페이지 ≠ cumulative (멀티페이지에서 명시적 분리).
-        assertThat(kotlin.math.abs(cumulative - firstPage * 2f)).isLessThan(1f)
+        // 단일 첫 페이지 ≠ cumulative (멀티페이지에서 명시적 분리) — cumulative = 2 × 첫 페이지 + 간격 9.448819.
+        assertThat(kotlin.math.abs(cumulative - (firstPage * 2f + 9.448819f))).isLessThan(1f)
     }
 
     /**
@@ -1227,22 +1231,22 @@ class ViewportManagerTest : BaseTest() {
     //
     // ① scale 무관 (middle page) ② 첫 · 끝 · 축소 배율 중간 page 도 page 중앙 ③ 미발견 PageId
     // no-op ④ viewportSize 퇴화 no-op ⑤ 확대 상태에서도 순수 세로 중앙(분기 0). 리터럴은 3페이지
-    // A4 fixture(cumulative 5612.598px @ dpi160)를 재사용한다.
+    // A4 fixture(cumulative 3 × 1870.866 + 페이지 사이 간격 2 × 9.448819 = 5631.496px @ dpi160)를 재사용한다.
     // ==============================
 
     /**
      * ① scale 무관 — 중간 page(idx1) 점프 offsetY 가 scale 0.5/2.0 양쪽에서 동일 리터럴로 수렴.
      *
-     * pageTop(idx1)=1870.866, pageHeightPx=1870.866, viewportH=1000 → raw = 1870.866 +
-     * (1870.866−1000)/2 = 2306.299. 주축 clamp 밴드는 배율과 무관하게 [−500, 5612.598 − 500 =
-     * 5112.598] 이라 양쪽 다 raw 가 그대로 통과한다.
+     * pageTop(idx1)=1870.866 + 9.448819 = 1880.315, pageHeightPx=1870.866, viewportH=1000 → raw = 1880.315 +
+     * (1870.866−1000)/2 = 2315.748. 주축 clamp 밴드는 배율과 무관하게 [−500, 5631.496 − 500 =
+     * 5131.496] 이라 양쪽 다 raw 가 그대로 통과한다.
      */
     @Test
     fun `computePageJumpTransform yields scale invariant vertical center for middle page`() {
         val document = buildThreePagePortraitA4Document()
         val targetPageId = document.pages[1].id
         val viewportSize = IntSize(width = 2000, height = 1000)
-        val expectedOffsetY = 2306.299f
+        val expectedOffsetY = 2315.748f
 
         val resultHalfScale = viewportManager.computePageJumpTransform(
             document = document,
@@ -1328,7 +1332,8 @@ class ViewportManagerTest : BaseTest() {
         assertThat(kotlin.math.abs(jumped.offsetX - startOffsetX)).isLessThan(0.01f)
         assertThat(jumped.scale).isEqualTo(2.0f)
         // 전제 — 이 fixture 가 실제로 세로 점프를 수행했다(offsetX 보존만 재는 vacuous 케이스 차단).
-        assertThat(kotlin.math.abs(jumped.offsetY - 2306.299f)).isLessThan(0.01f)
+        //   1870.866 + 9.448819 + (1870.866 − 1000)/2 = 2315.748.
+        assertThat(kotlin.math.abs(jumped.offsetY - 2315.748f)).isLessThan(0.01f)
     }
 
     /**
@@ -1374,8 +1379,8 @@ class ViewportManagerTest : BaseTest() {
     /**
      * ②-b 마지막 page 점프 → page 세로 중앙 (손계산 리터럴).
      *
-     * pageTop(idx2)=3741.732, pageHeightPx=1870.866, viewportH=3000 → raw = 3741.732 +
-     * (1870.866−3000)/2 = 3177.165. 주축 clamp 밴드 [−1500, 5612.598 − 1500 = 4112.598] 안이라
+     * pageTop(idx2)=2 × (1870.866 + 9.448819) = 3760.630, pageHeightPx=1870.866, viewportH=3000 → raw = 3760.630 +
+     * (1870.866−3000)/2 = 3196.063. 주축 clamp 밴드 [−1500, 5631.496 − 1500 = 4131.496] 안이라
      * clamp 가 개입하지 않는다 — 마지막 page 도 정확히 가운데.
      */
     @Test
@@ -1383,7 +1388,7 @@ class ViewportManagerTest : BaseTest() {
         val document = buildThreePagePortraitA4Document()
         val lastPageId = document.pages[2].id
         val viewportSize = IntSize(width = 2000, height = 3000)
-        val expectedOffsetY = 3177.165f
+        val expectedOffsetY = 3196.063f
 
         val jumped = viewportManager.computePageJumpTransform(
             document = document,
@@ -1399,15 +1404,15 @@ class ViewportManagerTest : BaseTest() {
 
     /**
      * ②-c 저배율 중간 page 점프도 page 세로 중앙이다 — 축소 배율에서도 주축 clamp 밴드
-     * [−1000, 5612.598 − 1000 = 4612.598] 가 비지 않아 수렴 갈래로 빠지지 않는다.
-     * pageTop(idx1)=1870.866, viewportH=2000 → 1870.866 + (1870.866 − 2000)/2 = 1806.299.
+     * [−1000, 5631.496 − 1000 = 4631.496] 가 비지 않아 수렴 갈래로 빠지지 않는다.
+     * pageTop(idx1)=1870.866 + 9.448819 = 1880.315, viewportH=2000 → 1880.315 + (1870.866 − 2000)/2 = 1815.748.
      */
     @Test
     fun `computePageJumpTransform at min zoom centers the middle page`() {
         val document = buildThreePagePortraitA4Document()
         val middlePageId = document.pages[1].id
         val viewportSize = IntSize(width = 2000, height = 2000)
-        val expectedOffsetY = 1806.299f
+        val expectedOffsetY = 1815.748f
 
         val jumped = viewportManager.computePageJumpTransform(
             document = document,
@@ -1472,14 +1477,14 @@ class ViewportManagerTest : BaseTest() {
     /**
      * ⑤ 대상 page 가 viewport 세로 가시 범위보다 커도(확대 상태 유사 — pageHeightPx
      * 1870.866 >> viewportH 200) 항상 순수 세로 중앙(top 정렬 하이브리드 분기 없음). 손계산
-     * 리터럴: pageTop(1870.866) + (1870.866−200)/2 = 2706.299.
+     * 리터럴: pageTop(1870.866 + 9.448819 = 1880.315) + (1870.866−200)/2 = 2715.748.
      */
     @Test
     fun `computePageJumpTransform stays purely vertical centered when target page exceeds viewport height`() {
         val document = buildThreePagePortraitA4Document()
         val targetPageId = document.pages[1].id
         val viewportSize = IntSize(width = 2000, height = 200)
-        val expectedOffsetY = 2706.299f
+        val expectedOffsetY = 2715.748f
 
         val jumped = viewportManager.computePageJumpTransform(
             document = document,
@@ -1530,12 +1535,13 @@ class ViewportManagerTest : BaseTest() {
     // computeBringIntoViewTransform 계약 — 사각형을 두 축 모두 여백 밴드(각 축 양 끝을
     // p = 0.04 × 그 축 viewport / scale 만큼 들여놓은 가시 구간) 안으로 축별 최소 이동한 뒤 clamp.
     //
-    // 3페이지 fixture(page 1870.866px @dpi160, cumulative 5612.598px)를 재사용하고, `RectEMU`
+    // 3페이지 fixture(page 1870.866px @dpi160, 페이지 사이 간격 54,000 / 5,715 = 9.448819px, page top 0 / 1880.315 /
+    // 3760.630, cumulative 3 × 1870.866 + 2 × 9.448819 = 5631.496px)를 재사용하고, `RectEMU`
     // 밴드는 page-local pixel 정수 입력을 `CoordinateSystem.pixelToEMU` 로 환산해 구성한다(dpi160
     // exact — 정수 px 입력은 truncation 없이 EMU 로 왕복). 세로 기대값은 전부 정렬 산식
     // (`bandTop − p + Py·(1−s)/s` / `bandBottom + p − Py·(1+s)/s`)을 손으로 유도한 리터럴이며,
     // 검증 대상 함수를 재호출해 기대값을 만들지 않는다. 주축 clamp 밴드는 [−Py, C − Py]
-    // (viewportH 1000 에서 [−500, 5112.598]) 다.
+    // (viewportH 1000 에서 [−500, 5131.496]) 다.
     // ==============================
 
     /**
@@ -1568,8 +1574,8 @@ class ViewportManagerTest : BaseTest() {
     }
 
     /**
-     * ① scale 1, 밴드 page idx1 [1870.866, 1890.866] → 아래 이탈, p=40 → 930.866
-     * (`= bandBottom + p − viewportH` — 주축 clamp [−500, 5112.598] 안, clamp 미개입).
+     * ① scale 1, 밴드 page idx1 [1880.315, 1900.315](page top 1870.866 + 9.448819) → 아래 이탈, p=40 → 940.315
+     * (`= bandBottom + p − viewportH` — 주축 clamp [−500, 5131.496] 안, clamp 미개입).
      */
     @Test
     fun `computeBringIntoViewTransform aligns band bottom to viewport bottom at scale one`() {
@@ -1586,12 +1592,12 @@ class ViewportManagerTest : BaseTest() {
             dpi = CoordinateSystem.DEFAULT_DPI
         )
 
-        assertThat(kotlin.math.abs(result.offsetY - 930.866f)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs(result.offsetY - 940.315f)).isLessThan(0.01f)
         assertThat(result.scale).isEqualTo(1f)
     }
 
     /**
-     * ② scale 2, 동일 밴드, p=20 → inset [270, 730] → 1160.866 (주축 clamp [−500, 5112.598] 안).
+     * ② scale 2, 동일 밴드, p=20 → inset [270, 730] → 1170.315 (= 1900.315 + 20 − 750, 주축 clamp [−500, 5131.496] 안).
      */
     @Test
     fun `computeBringIntoViewTransform aligns band bottom to viewport bottom at scale two`() {
@@ -1608,13 +1614,13 @@ class ViewportManagerTest : BaseTest() {
             dpi = CoordinateSystem.DEFAULT_DPI
         )
 
-        assertThat(kotlin.math.abs(result.offsetY - 1160.866f)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs(result.offsetY - 1170.315f)).isLessThan(0.01f)
         assertThat(result.scale).isEqualTo(2f)
     }
 
     /**
-     * ③ scale 0.5, 밴드 page idx2 [3741.732, 3761.732] → visible [-500, 1500], p=80 →
-     * inset [-420, 1420] → 2341.732 (주축 clamp [−500, 5112.598] 안).
+     * ③ scale 0.5, 밴드 page idx2 [3760.630, 3780.630](page top 2 × (1870.866 + 9.448819)) → visible [-500, 1500], p=80 →
+     * inset [-420, 1420] → 2360.630 (주축 clamp [−500, 5131.496] 안).
      */
     @Test
     fun `computeBringIntoViewTransform aligns band bottom to viewport bottom at scale half`() {
@@ -1631,7 +1637,7 @@ class ViewportManagerTest : BaseTest() {
             dpi = CoordinateSystem.DEFAULT_DPI
         )
 
-        assertThat(kotlin.math.abs(result.offsetY - 2341.732f)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs(result.offsetY - 2360.630f)).isLessThan(0.01f)
     }
 
     /**
@@ -1639,7 +1645,7 @@ class ViewportManagerTest : BaseTest() {
      * (page-local x = 0).
      *
      * - 세로: visibleTop = (0 − 500·0.5)/0.5 + 500 = 0, visibleH 2000, p 80 → inset `[80, 1920]` →
-     *   `bandTop 0 < 80` 위로 이탈 → 정렬 `500 + (0 − 80) = 420` — 주축 clamp `[−500, 5112.598]`
+     *   `bandTop 0 < 80` 위로 이탈 → 정렬 `500 + (0 − 80) = 420` — 주축 clamp `[−500, 5131.496]`
      *   안이라 **420** 그대로.
      * - 가로: visibleLeft = (0 − 1000·0.5)/0.5 + 0 = −1000, visibleW 4000, p 160 → inset
      *   `[−840, 2840]` → x 0 은 안이라 정렬 없음(raw offsetX 0 유지). 그러나 clamp 의 교차축이
@@ -1707,7 +1713,7 @@ class ViewportManagerTest : BaseTest() {
     }
 
     /**
-     * ⑥ 위로 이탈(offsetY 3000, 밴드 page idx1), p=40 → 1830.866 (주축 clamp [−500, 5112.598] 안).
+     * ⑥ 위로 이탈(offsetY 3000, 밴드 page idx1 top 1880.315), p=40 → 1840.315 (주축 clamp [−500, 5131.496] 안).
      */
     @Test
     fun `computeBringIntoViewTransform aligns band top to viewport top when evicted above`() {
@@ -1724,11 +1730,11 @@ class ViewportManagerTest : BaseTest() {
             dpi = CoordinateSystem.DEFAULT_DPI
         )
 
-        assertThat(kotlin.math.abs(result.offsetY - 1830.866f)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs(result.offsetY - 1840.315f)).isLessThan(0.01f)
     }
 
     /**
-     * ⑦ displaced-start 판별력 — 같은 밴드, 출발 offsetY 3000 / 5000 → 둘 다 1830.866 로 수렴하고
+     * ⑦ displaced-start 판별력 — 같은 밴드, 출발 offsetY 3000 / 5000 → 둘 다 1840.315 로 수렴하고
      * (§2.2 성질 (i) — 출발 offsetY 와 무관), 둘 다 자기 출발점과는 다르다(no-op 구현 차단).
      */
     @Test
@@ -1754,18 +1760,18 @@ class ViewportManagerTest : BaseTest() {
             dpi = CoordinateSystem.DEFAULT_DPI
         )
 
-        assertThat(kotlin.math.abs(fromStart3000.offsetY - 1830.866f)).isLessThan(0.01f)
-        assertThat(kotlin.math.abs(fromStart5000.offsetY - 1830.866f)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs(fromStart3000.offsetY - 1840.315f)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs(fromStart5000.offsetY - 1840.315f)).isLessThan(0.01f)
         assertThat(kotlin.math.abs(fromStart3000.offsetY - 3000f)).isGreaterThan(1f)
         assertThat(kotlin.math.abs(fromStart5000.offsetY - 5000f)).isGreaterThan(1f)
     }
 
     /**
      * ⑧ 밴드 > 여백 밴드 높이, top 우선(scale 4) — viewportH 1000·Py 500 → visibleH 250·p 10 →
-     * inset 높이 230, 밴드 page idx1 [1870.866, 2170.866](300px, 여백 밴드 높이 초과). 출발
-     * offsetY 1520 은 가시 창을 밴드 안에 완전히 가두어(양쪽 이탈 동시 성립) top 우선 분기를
-     * 실제로 시험한다. raw = bandTop − p + Py·(1−s)/s = 1870.866 − 10 + 500·(−3)/4 = 1485.866
-     * (주축 clamp [−500, 5112.598] 안).
+     * inset 높이 230, 밴드 page idx1 [1880.315, 2180.315](page top 1870.866 + 9.448819, 300px, 여백 밴드 높이 초과). 출발
+     * offsetY 1520 은 가시 창 [1895, 2145](inset [1905, 2135])을 밴드 안에 완전히 가두어(양쪽 이탈 동시 성립) top 우선 분기를
+     * 실제로 시험한다. raw = bandTop − p + Py·(1−s)/s = 1880.315 − 10 + 500·(−3)/4 = 1495.315
+     * (주축 clamp [−500, 5131.496] 안).
      */
     @Test
     fun `computeBringIntoViewTransform prefers top alignment when band exceeds visible height`() {
@@ -1782,7 +1788,7 @@ class ViewportManagerTest : BaseTest() {
             dpi = CoordinateSystem.DEFAULT_DPI
         )
 
-        assertThat(kotlin.math.abs(result.offsetY - 1485.866f)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs(result.offsetY - 1495.315f)).isLessThan(0.01f)
     }
 
     /**
@@ -1847,7 +1853,7 @@ class ViewportManagerTest : BaseTest() {
      * → 사각형 x 0 < 240 왼쪽 이탈 → −300 + (0 − 240) = −540. clamp X 범위
      * [1000·(1−2)/2 − 240/2, 1322.83 − (2000 + 1000)/2 + 240/2] = [−620, −57.17] 안이라
      * 그대로 −540 (page 왼쪽 변 밖으로 화면 80 px — 교차축 여유 m(240 px)이 여백 p 의 화면 폭 이상이다).
-     * offsetY 는 ② 와 동일 밴드·scale 이라 1160.866 으로 이동한다.
+     * offsetY 는 ② 와 동일 밴드·scale 이라 1170.315 으로 이동한다.
      */
     @Test
     fun `computeBringIntoViewTransform moves offsetX into horizontal padded band in pan regime`() {
@@ -1867,12 +1873,12 @@ class ViewportManagerTest : BaseTest() {
 
         assertThat(kotlin.math.abs(result.offsetX - (-540f))).isLessThan(0.01f)
         assertThat(result.scale).isEqualTo(2f)
-        assertThat(kotlin.math.abs(result.offsetY - 1160.866f)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs(result.offsetY - 1170.315f)).isLessThan(0.01f)
     }
 
     /**
-     * ⑫′ **clamp 항등** — clamp 적법한 출발 offsetY 3종(200 / 중간 2306.299 / 4400, 전부 주축 범위
-     * `[−500, 5112.598]` 안) × 위·아래 이탈 각각(6 조합)에서, 결과가 손계산 정렬값과 정확히 일치함을
+     * ⑫′ **clamp 항등** — clamp 적법한 출발 offsetY 3종(200 / 중간 2315.748 / 4400, 전부 주축 범위
+     * `[−500, 5131.496]` 안) × 위·아래 이탈 각각(6 조합)에서, 결과가 손계산 정렬값과 정확히 일치함을
      * 봉인한다 — 정렬 결과가 주축 clamp 밴드를 물지 않는다(clamp 는 이 6 조합 모두에서 항등이다).
      * 리터럴은 전부 정렬 산식(`bandTop − p` / `bandBottom + p − viewportH`, scale=1·p=40 이라 pivot 항
      * 0)의 손 유도이며, 검증 대상 함수를 재호출해 만든 값이 아니다. 문서 첫 · 끝 줄 근처 밴드는
@@ -1898,34 +1904,35 @@ class ViewportManagerTest : BaseTest() {
         )
         assertThat(kotlin.math.abs(resultB.offsetY - 460f)).isLessThan(0.01f)
 
-        // (c) start=2306.299(중간), 위 이탈 — page1 [0,20] → raw 1830.866.
+        // (c) start=2315.748(중간 — 가운데 page 점프값, 페이지 사이 간격 반영), 위 이탈 — page1 [0,20]
+        //     (content top 1880.315) → raw 1880.315 − 40 = 1840.315.
         val resultC = viewportManager.computeBringIntoViewTransform(
             document, document.pages[1].id, bandPx(0f, 20f),
-            scale1.copy(offsetY = 2306.299f), viewportSize, CoordinateSystem.DEFAULT_DPI
+            scale1.copy(offsetY = 2315.748f), viewportSize, CoordinateSystem.DEFAULT_DPI
         )
-        assertThat(kotlin.math.abs(resultC.offsetY - 1830.866f)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs(resultC.offsetY - 1840.315f)).isLessThan(0.01f)
 
-        // (d) start=2306.299(중간), 아래 이탈 — page2 [0,20] → raw 2801.732.
+        // (d) start=2315.748(중간), 아래 이탈 — page2 [0,20](content top 3760.630) → raw 3780.630 + 40 − 1000 = 2820.630.
         val resultD = viewportManager.computeBringIntoViewTransform(
             document, document.pages[2].id, bandPx(0f, 20f),
-            scale1.copy(offsetY = 2306.299f), viewportSize, CoordinateSystem.DEFAULT_DPI
+            scale1.copy(offsetY = 2315.748f), viewportSize, CoordinateSystem.DEFAULT_DPI
         )
-        assertThat(kotlin.math.abs(resultD.offsetY - 2801.732f)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs(resultD.offsetY - 2820.630f)).isLessThan(0.01f)
 
-        // (e) start=4400(near-max), 위 이탈 — page2 [0,20] → raw 3701.732.
+        // (e) start=4400(near-max), 위 이탈 — page2 [0,20] → raw 3760.630 − 40 = 3720.630.
         val resultE = viewportManager.computeBringIntoViewTransform(
             document, document.pages[2].id, bandPx(0f, 20f),
             scale1.copy(offsetY = 4400f), viewportSize, CoordinateSystem.DEFAULT_DPI
         )
-        assertThat(kotlin.math.abs(resultE.offsetY - 3701.732f)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs(resultE.offsetY - 3720.630f)).isLessThan(0.01f)
 
-        // (f) start=4400(near-max), 아래 이탈 — page2 [1700,1718] → raw 4499.732
-        //     (maxOffsetY 4612.598 아래 — clamp 미개입을 경계 근접 지점에서 시험).
+        // (f) start=4400(near-max), 아래 이탈 — page2 [1700,1718] → raw 3760.630 + 1718 + 40 − 1000 = 4518.630
+        //     (주축 상한 5131.496 아래 — clamp 미개입).
         val resultF = viewportManager.computeBringIntoViewTransform(
             document, document.pages[2].id, bandPx(1700f, 1718f),
             scale1.copy(offsetY = 4400f), viewportSize, CoordinateSystem.DEFAULT_DPI
         )
-        assertThat(kotlin.math.abs(resultF.offsetY - 4499.732f)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs(resultF.offsetY - 4518.630f)).isLessThan(0.01f)
     }
 
     /**
@@ -1934,7 +1941,7 @@ class ViewportManagerTest : BaseTest() {
      * (a) page0 `[0,20]`, 출발 200 — 위 이탈 정렬값 = bandTop − p = 0 − 40 = **−40** (≥ −500,
      * clamp 미개입 — 문서 위 끝 위로 화면 40 px 여백).
      * (b) page2 `[1850,1868]`, 출발 4400 — 아래 이탈 정렬값 = bandBottom + p − viewportH =
-     * (1868 + pageTop 3741.732) + 40 − 1000 = **4649.732** (≤ 5112.598, clamp 미개입).
+     * (1868 + pageTop 2 × (1870.866 + 9.448819) = 3760.630) + 40 − 1000 = **4668.630** (≤ 5131.496, clamp 미개입).
      */
     @Test
     fun `computeBringIntoViewTransform keeps padding at document edges because main axis band contains the alignment`() {
@@ -1949,19 +1956,19 @@ class ViewportManagerTest : BaseTest() {
         )
         assertThat(kotlin.math.abs(resultA.offsetY - (-40f))).isLessThan(0.01f)
 
-        // (b) start=4400, 아래 이탈, page2 [1850,1868] — 정렬 4649.732 (주축 밴드 안).
+        // (b) start=4400, 아래 이탈, page2 [1850,1868] — 정렬 4668.630 (주축 밴드 안).
         val resultB = viewportManager.computeBringIntoViewTransform(
             document, document.pages[2].id, bandPx(1850f, 1868f),
             scale1.copy(offsetY = 4400f), viewportSize, CoordinateSystem.DEFAULT_DPI
         )
-        assertThat(kotlin.math.abs(resultB.offsetY - 4649.732f)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs(resultB.offsetY - 4668.630f)).isLessThan(0.01f)
     }
 
     /**
      * ⑫′ 경계 등호 — 마지막 page 마지막 줄 밴드 bottom(page-local 그대로 page height EMU) 이
      * cumulative content height 와 정확히 같을 때, 결과는 여백 p 를 문서 끝 아래에 남긴 정렬값
-     * `C + p − viewportH` = 5612.598 + 40 − 1000 = **4652.598** 이다 — 주축 상한 `C − Py`
-     * (5112.598) 아래라 clamp 가 개입하지 않는다.
+     * `C + p − viewportH` = 5631.496 + 40 − 1000 = **4671.496** 이다(C = 3 × 1870.866 + 2 × 9.448819) — 주축 상한 `C − Py`
+     * (5131.496) 아래라 clamp 가 개입하지 않는다.
      */
     @Test
     fun `computeBringIntoViewTransform aligns band ending at cumulative height with padding below document end`() {
@@ -1985,12 +1992,12 @@ class ViewportManagerTest : BaseTest() {
             dpi = CoordinateSystem.DEFAULT_DPI
         )
 
-        assertThat(kotlin.math.abs(result.offsetY - 4652.598f)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs(result.offsetY - 4671.496f)).isLessThan(0.01f)
     }
 
     /**
      * 축소 배율의 무동작 — 2페이지 A4 dpi160·vp 2000×1000·s 0.25 에서
-     * `base = constrainTransform(offset (0, 0))` 은 주축 0(밴드 `[−500, 3241.7322]` 안 — 그대로),
+     * `base = constrainTransform(offset (0, 0))` 은 주축 0(밴드 `[−500, 3251.1811]` 안 — 그대로),
      * 교차축 중앙 수렴 −338.58267(m = 240, s·W+2m = 330.7+480 ≤ 2000) 이다. 밴드 = page0 `[0, 20]`
      * (x 0):
      * - 세로: visibleTop = (0 − 500·0.75)/0.25 + 0 = −1500, visibleH 4000, p 160 → inset
@@ -2069,15 +2076,15 @@ class ViewportManagerTest : BaseTest() {
     /**
      * ⑬ (b) 2페이지 문서 + scale 0.5 — 축소 배율에서는 위쪽 정렬값이 주축 상한을 넘을 수 있고,
      * 그때 clamp 가 그 값을 주축 상한 `C − Py` 로 자른다. vp 2000×3000(Py 1500), 출발 offsetY
-     * 10000, 밴드 page1 `[0, 20]`(content y 1870.866):
+     * 10000, 밴드 page1 `[0, 20]`(content y 1870.866 + 간격 9.448819 = 1880.315):
      * visibleTop = (0 − 1500·0.5)/0.5 + 10000 = 8500, visibleH 6000, p 240 → inset 시작 8740 →
-     * 위 이탈 정렬 = 1870.866 − 240 + 1500 = 3130.866 > 상한 3741.732 − 1500 = **2241.732** → clamp.
+     * 위 이탈 정렬 = 1880.315 − 240 + 1500 = 3140.315 > 상한 (2 × 1870.866 + 9.448819) − 1500 = **2251.181** → clamp.
      */
     @Test
     fun `computeBringIntoViewTransform at half zoom on two page document clamps top alignment to main axis end`() {
         val document = buildTwoPagePortraitA4Document()
         val viewportSize = IntSize(width = 2000, height = 3000)
-        val expectedOffsetY = 2241.732f
+        val expectedOffsetY = 2251.181f
 
         val result = viewportManager.computeBringIntoViewTransform(
             document = document,
@@ -2095,7 +2102,7 @@ class ViewportManagerTest : BaseTest() {
      * ⑭ **누적 등가(C17)** — [getPageViewports] 가 산출하는 각 [PageViewport.pageOriginContentPx]
      * 가 독립 산출점 `pageOriginContentPx(document, page.id, dpi)`([InputCoordinateResolver],
      * `computeBringIntoViewTransform` 이 내부에서 소비하는 바로 그 SSoT)와 일치함을 전 페이지
-     * 가시(viewportH 6000, cumulative 5612.598 < 6000) 조건에서 봉인한다. 두 산출점이 같은
+     * 가시(viewportH 6000, cumulative 5631.496 < 6000) 조건에서 봉인한다. 두 산출점이 같은
      * [ViewportManagerImpl.forEachPageOrigin] 단일 순회의 같은 가산 순서에서 나오므로
      * 이제 **정확 등식**(`isEqualTo`)으로 구조 보장을 봉인한다 — 근사(`isLessThan`)는 두 산출점이
      * 각자 별도 누적 loop 였던 시절의 잔재다.

@@ -65,8 +65,9 @@ import com.starpiece.docunote.ImageLodForTest
  *
  * 두 페이지 문서 — 첫 페이지 254 × 254 mm, 둘째 페이지 127 × 254 mm. Robolectric 기본 density 1.0 에서 캔버스의
  * 화면 dpi 는 160 이라 1 inch(914,400 EMU) = 160 px 이고, 첫 페이지는 1,600 × 1,600 px, 둘째 페이지는
- * 800 × 1,600 px 다. 편집 화면은 각 페이지를 문서 최대 폭(1,600 px) 중심축에 가로 중앙 정렬하고 세로는 간격 없이
- * 누적하므로 둘째 페이지 원점은 ((1,600 − 800) / 2, 1,600) = (400, 1,600) 이다(손 계산 리터럴). 화면 dpi 의 EMU
+ * 800 × 1,600 px 다. 편집 화면은 각 페이지를 문서 최대 폭(1,600 px) 중심축에 가로 중앙 정렬하고 세로는 이웃한
+ * 페이지 사이 간격 1.5mm(54,000 EMU × 160 / 914,400 = 9.448819 px)를 두고 누적하므로 둘째 페이지 원점은
+ * ((1,600 − 800) / 2, 1,600 + 9.448819) = (400, 1,609.4488) 이다(손 계산 리터럴). 화면 dpi 의 EMU
  * 환산은 Float 곱이라 원점은 0.01 px 허용 오차로 잰다.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -129,7 +130,7 @@ class EditorCanvasImagePlacementWiringTest : BaseTest() {
         val origin = ghostCall!!.result
         assertThat(origin).isNotNull()
         assertThat(origin!!.x).isWithin(0.01f).of(400f)
-        assertThat(origin.y).isWithin(0.01f).of(1_600f)
+        assertThat(origin.y).isWithin(0.01f).of(1_600f + 9.448819f)
     }
 
     // ==================== 호스팅 / fixture ====================

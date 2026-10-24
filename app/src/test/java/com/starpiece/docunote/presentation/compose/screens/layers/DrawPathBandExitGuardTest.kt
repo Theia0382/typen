@@ -74,7 +74,8 @@ import org.robolectric.annotation.Config
  * 실 [EditorInputLayer] 를 600×1200 px 노드에 호스팅하고 실 [ViewportManagerImpl] 을 resolver 로
  * 결합한다. dpi=72 에서 1 px = 12,700 EMU 정확이므로 각 leg 의 기대 좌표는 전부 이 테스트가 배치한
  * 독립 리터럴이다(순변환 재유도 아님). A5 page 는
- * `W_A5 = 5,328,000` · `H_A5 = 7,560,000` EMU.
+ * `W_A5 = 5,328,000` · `H_A5 = 7,560,000` EMU. 두 page 사이에는 간격 1.5mm = 54,000 EMU(4.251969 px)가 있어 page1
+ * 원점 Y 는 7,560,000 + 54,000 = 7,614,000 EMU(≈ 599.53 px)다.
  *
  * # oracle
  *
@@ -463,10 +464,10 @@ class DrawPathBandExitGuardTest : BaseTest() {
         }
 
         verify(exactly = 1) { shapeVm.startDrawing(ownerPage, any()) }
-        // owner(page1) 기준 y = 400 × 12,700 − 7,560,000 = −2,480,000 (원점 절삭 순서차 ±1) — 윗변 밖 그대로.
+        // owner(page1) 기준 y = 400 × 12,700 − (7,560,000 + 간격 54,000) = −2,534,000 (원점 절삭 순서차 ±1) — 윗변 밖 그대로.
         assertThat(updatePoints).hasSize(1)
         assertThat(updatePoints.first().x).isEqualTo(downEmu)
-        assertThat(updatePoints.first().y).isIn(com.google.common.collect.Range.closed(-2_480_001L, -2_479_999L))
+        assertThat(updatePoints.first().y).isIn(com.google.common.collect.Range.closed(-2_534_001L, -2_533_999L))
     }
 
     @Test
@@ -504,12 +505,13 @@ class DrawPathBandExitGuardTest : BaseTest() {
 
     // ============================================================
     // G16-6 · 7 · 8 — 문서 세로 범위 밖(마지막 페이지 아래) 프레임.
-    //   A5 두 장 = 15,120,000 EMU ≈ 1,190.55 px < 노드 1,200 px — 노드 안의 문서 아래 띠.
+    //   A5 두 장 + 간격 = 15,174,000 EMU ≈ 1,194.80 px < 노드 1,200 px — 노드 안의 문서 아래 띠(입력 y 1,195 는 문서
+    //   끝보다 0.2 px 아래다).
     // ============================================================
 
     /**
      * G16-6 도형 그리기 — 마지막 페이지에서 시작해 끝점을 문서 아래 띠 (400, 1195) 로 끈다. 그 프레임도
-     * 끝점으로 넘어온다 — x 는 포인터(400 px = 5,080,000), y 는 owner 기준 1,195 × 12,700 − 7,560,000 = 7,616,500
+     * 끝점으로 넘어온다 — x 는 포인터(400 px = 5,080,000), y 는 owner 기준 1,195 × 12,700 − 7,614,000 = 7,562,500
      * (원점 절삭 순서차 ±1)로 아래변 H_A5 밖 무clamp 점 그대로다(clamp 는 updateDrawing 몫).
      */
     @Test
@@ -539,13 +541,13 @@ class DrawPathBandExitGuardTest : BaseTest() {
         verify(exactly = 1) { shapeVm.startDrawing(document.pages[1].id, any()) }
         assertThat(updatePoints).hasSize(1)
         assertThat(updatePoints.first().x).isEqualTo(5_080_000L)
-        assertThat(updatePoints.first().y).isIn(com.google.common.collect.Range.closed(7_616_499L, 7_616_501L))
+        assertThat(updatePoints.first().y).isIn(com.google.common.collect.Range.closed(7_562_499L, 7_562_501L))
     }
 
     /**
      * G16-7 손글씨 — 마지막 페이지에서 시작해 문서 아래 띠 (300, 1195) 로 나갔다가 (300, 1000) 으로 돌아온다.
-     * 문서 밖 점(owner-local y = 1,195 × 12,700 − 7,560,000 = 7,616,500, 원점 절삭 순서차 ±1)이 누적되고
-     * 재진입 점(1,000 × 12,700 − 7,560,000 = 5,140,000)이 그 뒤에 온다.
+     * 문서 밖 점(owner-local y = 1,195 × 12,700 − 7,614,000 = 7,562,500, 원점 절삭 순서차 ±1)이 누적되고
+     * 재진입 점(1,000 × 12,700 − 7,614,000 = 5,086,000)이 그 뒤에 온다.
      */
     @Test
     fun `G16-7 stroke drag below the last page keeps the out-of-document point`() {
@@ -574,8 +576,8 @@ class DrawPathBandExitGuardTest : BaseTest() {
         verify(exactly = 1) { hwVm.startLiveStroke(document.pages[1].id, any()) }
         assertThat(continuedPoints).hasSize(2)
         continuedPoints.forEach { assertThat(it.x).isEqualTo(downEmu) }
-        assertThat(continuedPoints[0].y).isIn(com.google.common.collect.Range.closed(7_616_499L, 7_616_501L))
-        assertThat(continuedPoints[1].y).isIn(com.google.common.collect.Range.closed(5_139_999L, 5_140_001L))
+        assertThat(continuedPoints[0].y).isIn(com.google.common.collect.Range.closed(7_562_499L, 7_562_501L))
+        assertThat(continuedPoints[1].y).isIn(com.google.common.collect.Range.closed(5_085_999L, 5_086_001L))
     }
 
     /**
@@ -612,9 +614,10 @@ class DrawPathBandExitGuardTest : BaseTest() {
         }
 
         verify(exactly = 2) { hwVm.eraseStrokeElementsAt(ownerPage, any(), any(), any()) }
-        // 시작 점(800 px — page1 윗변 7,560,000 EMU 기준 2,600,000) · 재진입 점(1000 px — 5,140,000) 두 점만 지운다.
-        verify(exactly = 1) { hwVm.eraseStrokeElementsAt(ownerPage, any(), match { it in 2_599_999L..2_600_001L }, any()) }
-        verify(exactly = 1) { hwVm.eraseStrokeElementsAt(ownerPage, any(), match { it in 5_139_999L..5_140_001L }, any()) }
+        // 시작 점(800 px — page1 윗변 7,560,000 + 간격 54,000 = 7,614,000 EMU 기준 2,546,000) · 재진입 점(1000 px —
+        //   5,086,000) 두 점만 지운다.
+        verify(exactly = 1) { hwVm.eraseStrokeElementsAt(ownerPage, any(), match { it in 2_545_999L..2_546_001L }, any()) }
+        verify(exactly = 1) { hwVm.eraseStrokeElementsAt(ownerPage, any(), match { it in 5_085_999L..5_086_001L }, any()) }
         // 첫 프레임은 커서만(판정 전 지우기 미룸) → 문서 밖 프레임에서 판정이 잉크로 나 시작 점 재생 → 재진입 지우기 · 커서.
         //   그 사이(문서 밖 프레임)에 커서를 숨기지 않는다 — 숨김은 up 뒤에만 온다.
         assertThat(events.takeWhile { it != "clear" })

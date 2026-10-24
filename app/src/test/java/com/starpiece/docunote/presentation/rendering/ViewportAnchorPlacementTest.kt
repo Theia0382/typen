@@ -34,6 +34,9 @@ import kotlin.math.abs
  *
  * 오라클은 EMU 리터럴에서 손 계산한 독립값이다 — production 산식을 재호출해 기대값을 만들지
  * 않는다. 허용 오차: px ±0.01 · scale ±0.001(순수 산식), EMU ±10(1 px = 5,715 EMU @160dpi).
+ *
+ * 이웃한 page 사이에는 주축 간격 1.5mm = 54,000 EMU(= 54,000 / 5,715 = 9.448819 px @160dpi)이 있다 — page k 원점 Y =
+ * k × (page 높이 + 9.448819), 주축 누적 길이 = page 높이 합 + 9.448819 × (page 수 − 1).
  */
 @RunWith(RobolectricTestRunner::class)
 class ViewportAnchorPlacementTest : BaseTest() {
@@ -71,7 +74,9 @@ class ViewportAnchorPlacementTest : BaseTest() {
 
         assertThat(result.scale).isWithin(SCALE_TOLERANCE).of(0.688451f)
         assertThat(result.offsetX).isWithin(PX_TOLERANCE).of(-338.582677f)
-        assertThat(result.offsetY).isWithin(PX_TOLERANCE).of(3391.688539f)
+        // content y = page2 원점 2·(1870.866142 + 9.448819) = 3760.629921 + 2,000,000/5,715 = 349.956255
+        //   → 4110.586176, offsetY = 4110.586176 − Py 700 = 3410.586176.
+        assertThat(result.offsetY).isWithin(PX_TOLERANCE).of(3410.586176f)
     }
 
     /** pageId 가 문서에 없으면 pageIndex 폴백으로 pageId 로 해상했을 때와 동일한 결과에 수렴한다. */
@@ -88,7 +93,7 @@ class ViewportAnchorPlacementTest : BaseTest() {
 
         assertThat(result.scale).isWithin(SCALE_TOLERANCE).of(0.688451f)
         assertThat(result.offsetX).isWithin(PX_TOLERANCE).of(-338.582677f)
-        assertThat(result.offsetY).isWithin(PX_TOLERANCE).of(3391.688539f)
+        assertThat(result.offsetY).isWithin(PX_TOLERANCE).of(3410.586176f)
     }
 
     /** pageId 부재 + pageIndex 가 문서 범위를 넘으면 마지막 페이지로 clamp 된다. */
@@ -105,13 +110,14 @@ class ViewportAnchorPlacementTest : BaseTest() {
 
         assertThat(result.scale).isWithin(SCALE_TOLERANCE).of(0.688451f)
         assertThat(result.offsetX).isWithin(PX_TOLERANCE).of(-338.582677f)
-        assertThat(result.offsetY).isWithin(PX_TOLERANCE).of(7133.420822f)
+        // 마지막 page(4) 원점 4·(1870.866142 + 9.448819) = 7521.259843 + 349.956255 − Py 700 = 7171.216098.
+        assertThat(result.offsetY).isWithin(PX_TOLERANCE).of(7171.216098f)
     }
 
     /**
      * 앵커 point 가 페이지 높이를 넘으면 그 페이지 사각형으로 clamp 되고, 세로(주축) 성분은 다시
-     * page 높이에서 content 1 px(5,715 EMU @160dpi) 안쪽까지로 잘린다 — 끝 변의 점이 다음 page
-     * 원점과 겹치지 않게 한다.
+     * page 높이에서 content 1 px(5,715 EMU @160dpi) 안쪽까지로 잘린다 — 끝 변의 점이 그 page 소속 띠
+     * 경계(다음 page 와의 간격 중간점)에 붙어 float 반올림으로 다른 page 소속이 되지 않게 한다.
      */
     @Test
     fun `computeInitialTransform clamps anchor point exceeding page height`() {
@@ -127,9 +133,10 @@ class ViewportAnchorPlacementTest : BaseTest() {
         assertThat(result.scale).isWithin(SCALE_TOLERANCE).of(0.688451f)
         assertThat(result.offsetX).isWithin(PX_TOLERANCE).of(-338.582677f)
         // y = min(10,692,000, 10,692,000 − 5,715) = 10,686,285 EMU = 1869.866142 px,
-        // content y = page2 원점 3741.732283 + 1869.866142 = 5611.598425,
-        // offsetY = 5611.598425 − Py 700 = 4911.598425 (주축 밴드 [−700, 9354.330709 − 700] 안).
-        assertThat(result.offsetY).isWithin(PX_TOLERANCE).of(4911.598425f)
+        // content y = page2 원점 2·(1870.866142 + 9.448819) = 3760.629921 + 1869.866142 = 5630.496063,
+        // offsetY = 5630.496063 − Py 700 = 4930.496063 (주축 밴드 [−700, 9392.125985 − 700] 안 —
+        // C = 5·1870.866142 + 4·9.448819 = 9392.125985).
+        assertThat(result.offsetY).isWithin(PX_TOLERANCE).of(4930.496063f)
     }
 
     /**
@@ -149,10 +156,10 @@ class ViewportAnchorPlacementTest : BaseTest() {
 
         assertThat(result.scale).isWithin(SCALE_TOLERANCE).of(0.688451f)
         assertThat(result.offsetX).isWithin(PX_TOLERANCE).of(-338.582677f)
-        // content y = page4 원점 4·1870.866142 = 7483.464567 + 10,000,000/5,715 = 1749.781277
-        //   → 9233.245844, offsetY = 9233.245844 − Py 700 = 8533.245844
-        //   (주축 상한 C − Py = 9354.330709 − 700 = 8654.330709 아래 — clamp 미개입).
-        assertThat(result.offsetY).isWithin(PX_TOLERANCE).of(8533.245844f)
+        // content y = page4 원점 4·(1870.866142 + 9.448819) = 7521.259843 + 10,000,000/5,715 = 1749.781277
+        //   → 9271.041120, offsetY = 9271.041120 − Py 700 = 8571.041120
+        //   (주축 상한 C − Py = 9392.125985 − 700 = 8692.125985 아래 — clamp 미개입).
+        assertThat(result.offsetY).isWithin(PX_TOLERANCE).of(8571.041120f)
     }
 
     /**
@@ -169,7 +176,7 @@ class ViewportAnchorPlacementTest : BaseTest() {
         assertThat(result.scale).isWithin(SCALE_TOLERANCE).of(0.688451f)
         assertThat(result.offsetX).isWithin(PX_TOLERANCE).of(-338.582677f)
         // fit 상자 중앙 offsetY = (1870.866142 − 1400)/2 = 235.433071 — 주축 밴드
-        // [−700, 8654.330709] 안이라 clamp 미개입(첫 페이지가 세로 가운데).
+        // [−700, 8692.125985] 안이라 clamp 미개입(첫 페이지가 세로 가운데).
         assertThat(result.offsetY).isWithin(PX_TOLERANCE).of(235.433071f)
     }
 
@@ -193,7 +200,11 @@ class ViewportAnchorPlacementTest : BaseTest() {
     // captureViewportAnchor
     // ==============================
 
-    /** 화면 중앙 pivot 이 가리키는 페이지 지점을 그대로 캡처한다. */
+    /**
+     * 화면 중앙 pivot 이 가리키는 페이지 지점을 그대로 캡처한다. 화면 중앙 content = (−300 + 1000, 3000 + 700) =
+     * (700, 3700) → page 1(원점 Y 1870.866142 + 9.448819 = 1880.314961) 의 (700 × 5,715, (3700 − 1880.314961) × 5,715) =
+     * (4,000,500, 10,399,500) EMU(= 간격 없는 값 10,453,500 − 간격 54,000).
+     */
     @Test
     fun `captureViewportAnchor resolves the page point under the viewport center`() {
         val document = buildF5Document()
@@ -205,7 +216,7 @@ class ViewportAnchorPlacementTest : BaseTest() {
         assertThat(anchor!!.pageId).isEqualTo(document.pages[1].id)
         assertThat(anchor.pageIndex).isEqualTo(1)
         assertThat(abs(anchor.point.x - 4_000_500L)).isAtMost(EMU_TOLERANCE)
-        assertThat(abs(anchor.point.y - 10_453_500L)).isAtMost(EMU_TOLERANCE)
+        assertThat(abs(anchor.point.y - 10_399_500L)).isAtMost(EMU_TOLERANCE)
     }
 
     /** pageId 로 해상한 앵커 배치를 그대로 캡처하면 원 앵커로 세로 왕복한다(가로는 clamp 수렴이라 페이지 중앙). */
@@ -230,7 +241,9 @@ class ViewportAnchorPlacementTest : BaseTest() {
 
     /**
      * 폭이 다른 페이지가 섞인 문서를 확대해 viewport 중앙이 좁은 페이지 옆 회색 여백에
-     * 있으면, 캡처된 X 는 그 페이지 사각형 경계(0)로 clamp 된다(가로 clamp 특성 고정).
+     * 있으면, 캡처된 X 는 그 페이지 사각형 경계(0)로 clamp 된다(가로 clamp 특성 고정). 세로는 화면 중앙 content
+     * y 1300 + 700 = 2000 − page 1 원점 Y(1322.8346 + 9.448819) = 667.7165 px = 11,430,000 − 7,560,000 − 54,000 =
+     * 3,816,000 EMU.
      */
     @Test
     fun `captureViewportAnchor clamps X to page rect when viewport center is over gray margin`() {
@@ -243,7 +256,7 @@ class ViewportAnchorPlacementTest : BaseTest() {
         assertThat(anchor!!.pageId).isEqualTo(document.pages[1].id)
         assertThat(anchor.pageIndex).isEqualTo(1)
         assertThat(anchor.point.x).isEqualTo(0L)
-        assertThat(abs(anchor.point.y - 3_870_000L)).isAtMost(EMU_TOLERANCE)
+        assertThat(abs(anchor.point.y - 3_816_000L)).isAtMost(EMU_TOLERANCE)
     }
 
     /** 대조 — 측정 전(0x0) viewport 는 캡처를 방어적으로 null 강등한다. */
@@ -277,7 +290,7 @@ class ViewportAnchorPlacementTest : BaseTest() {
         assertThat(anchor!!.pageId).isEqualTo(document.pages[1].id)
         assertThat(anchor.pageIndex).isEqualTo(1)
         assertThat(abs(anchor.point.x - 4_000_500L)).isAtMost(EMU_TOLERANCE)
-        assertThat(abs(anchor.point.y - 10_453_500L)).isAtMost(EMU_TOLERANCE)
+        assertThat(abs(anchor.point.y - 10_399_500L)).isAtMost(EMU_TOLERANCE)
     }
 
     /**
@@ -295,7 +308,7 @@ class ViewportAnchorPlacementTest : BaseTest() {
         assertThat(anchor).isNotNull()
         assertThat(anchor!!.pageId).isEqualTo(document.pages[1].id)
         assertThat(anchor.point.x).isLessThan(0L)
-        assertThat(abs(anchor.point.y - 3_870_000L)).isAtMost(EMU_TOLERANCE)
+        assertThat(abs(anchor.point.y - 3_816_000L)).isAtMost(EMU_TOLERANCE)
     }
 
     /** 지정 페이지 캡처를 같은 문서 · 같은 배율로 중앙 배치하면 원래 화면 중앙 점으로 왕복한다. */

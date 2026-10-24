@@ -23,7 +23,7 @@ import org.robolectric.annotation.Config
  *
  * 실 [EditorScreenHost] 조립([PageNavigationGuardHarness.hostEditor] — 실 VM·실 입력 레이어) 위에서
  * 3 페이지 정적 문서([PageNavigationGuardHarness.buildStaticDocument], 400×900px 페이지, cum
- * 2,700px > viewport 높이)를 부팅하고, **content 폭([PageNavigationGuardHarness.PAGE_WIDTH_PX] =
+ * 3 × 900 + 페이지 사이 간격 2 × 9.448819 = 2,718.9px > viewport 높이)를 부팅하고, **content 폭([PageNavigationGuardHarness.PAGE_WIDTH_PX] =
  * 400px) 밖**(viewport 정중앙 방향, `+200px`)에서 큰 up-swipe 를 수행한 뒤
  * [EditorCanvasTestTags.CONTENT_ANCHOR] 의 `localToRoot` 로 pan 이 clamp 한계까지 도달하는지를
  * 판정한다.
@@ -112,7 +112,8 @@ class InputLayerViewportReachGuardTest : BaseTest() {
 
         val anchorRootYBeforePan = anchorRootY()
 
-        val cumulativeContentHeightPx = PAGE_COUNT * PageNavigationGuardHarness.PAGE_HEIGHT_PX
+        val cumulativeContentHeightPx = PAGE_COUNT * PageNavigationGuardHarness.PAGE_HEIGHT_PX +
+            (PAGE_COUNT - 1) * PageNavigationGuardHarness.PAGE_GAP_PX
         assertWithMessage(
             "전제 — cum 높이($cumulativeContentHeightPx)가 viewport 높이(${viewportRect.height}) 이하다" +
                 "(pan 자체가 무의미해진다)"

@@ -188,18 +188,22 @@ class DocumentShrinkReclampGuardTest : BaseTest() {
         val sizeAfterDelete = contentAnchorSize(composeTestRule)
 
         // 선행 단언(leg 규약) — 축소가 실제로 컴포지션에 도달했음을 CONTENT_ANCHOR size 로 확인
-        //   (transform 과 무관한 독립 증거 — 확정방침 D).
+        //   (transform 과 무관한 독립 증거 — 확정방침 D). 한 페이지분 = page 높이 + 그 앞 간격(54,000 EMU = 9.448819px) —
+        //   노드 크기는 정수 px 로 반올림되므로 round(4 × 900 + 3 × 9.448819 = 3628.35) − round(3 × 900 + 2 × 9.448819 =
+        //   2718.90) = 3628 − 2719 = 909 px 줄어든다.
+        val pageGapPx = 9.448819f
         assertWithMessage(
-            "선행 단언 — CONTENT_ANCHOR 세로 size 가 정확히 1 페이지분(${pageHeightPx}px) 줄지 " +
+            "선행 단언 — CONTENT_ANCHOR 세로 size 가 정확히 1 페이지분(${pageHeightPx}px + 간격, 노드 반올림 909px) 줄지 " +
                 "않았다 (before=${sizeBeforeDelete.height}, after=${sizeAfterDelete.height})"
-        ).that(sizeBeforeDelete.height - sizeAfterDelete.height).isEqualTo(pageHeightPx)
+        ).that(sizeBeforeDelete.height - sizeAfterDelete.height).isEqualTo(909)
 
         // 본 단언 — CONTENT_ANCHOR 의 localToRoot Y 가 새 clamp 밴드의 maxOffsetY 리터럴을 반영한다.
         //   scale=1.0(fitScale, viewport 가 첫 페이지보다 충분히 커 raw fit ≥ 1) 이므로 pivot 항 0.
-        //   삭제 전 말미(index 3) 점프 offsetY = 2700 + (900 − 1200)/2 = 2550 (4 page 밴드
-        //   [−600, 3600 − 600 = 3000] 안). 삭제 후 주축 밴드 [−600, 2700 − 600 = 2100] 의 상한을 넘어
-        //   maxOffsetY = cumulative(2700) − viewportH/2(600) = 2100 으로 재-clamp 된다.
-        val cumulativeAfterDeletePx = 3 * pageHeightPx.toFloat()
+        //   삭제 전 말미(index 3) 점프 offsetY = 3 × (900 + 9.448819) + (900 − 1200)/2 = 2578.35 (4 page 밴드
+        //   [−600, 3628.35 − 600 = 3028.35] 안 — 3628.35 = 4 × 900 + 3 × 9.448819). 삭제 후 주축 밴드 [−600, 2718.90 − 600 =
+        //   2118.90] 의 상한을 넘어 maxOffsetY = cumulative(3 × 900 + 2 × 9.448819 = 2718.90) − viewportH/2(600) = 2118.90 으로
+        //   재-clamp 된다.
+        val cumulativeAfterDeletePx = 3 * pageHeightPx.toFloat() + 2 * pageGapPx
         val expectedOffsetYPostFix = cumulativeAfterDeletePx - viewportHeightPx / 2f
         val viewportRootY = viewportBoxRoot(composeTestRule).y
         val expectedRootY = viewportRootY - expectedOffsetYPostFix
@@ -444,7 +448,7 @@ class DocumentShrinkReclampGuardTest : BaseTest() {
         pageJumpRequest = baseDocument.pages.first().id
         composeTestRule.waitForIdle()
 
-        // 성장 전 — 주축 밴드 [−Py, C − Py] = [−600, 1800 − 600 = 1200]. 첫 page 세로 중앙 목표
+        // 성장 전 — 주축 밴드 [−Py, C − Py] = [−600, 1809.45 − 600 = 1209.45](C = 2 × 900 + 간격 9.448819). 첫 page 세로 중앙 목표
         //   (900 − 1200)/2 = −150 이 밴드 안이라 그대로 −150 → screenY = 150.
         //   X 는 m = 48, 300 + 96 ≤ 1200 → 중앙 수렴 -450.
         val viewportRoot = viewportBoxRoot(composeTestRule)
@@ -460,7 +464,7 @@ class DocumentShrinkReclampGuardTest : BaseTest() {
                 "${rootBeforeGrowth.y})"
         ).that(rootBeforeGrowth.y.toDouble()).isWithin(1.0).of(expectedRootYBeforeGrowth.toDouble())
 
-        // 성장 — 3번째 PermanentPage 추가(cumulative 2700). 새 밴드 [−600, 2100] 안에 현재
+        // 성장 — 3번째 PermanentPage 추가(cumulative 3 × 900 + 2 × 9.448819 = 2718.90). 새 밴드 [−600, 2118.90] 안에 현재
         //   offsetY(−150) → clamp 항등. contentWidth 는 무변(동일 폭 페이지 삽입) → X 도 항등.
         editorViewModel.dispatch(EditorCommand.InsertNewPageAfter(baseDocument.pages.last().id))
         composeTestRule.waitForIdle()

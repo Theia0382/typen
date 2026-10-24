@@ -45,7 +45,8 @@ import org.robolectric.annotation.Config
  *
  * 콘텐츠 Canvas 의 노드 원점 · 크기가 content anchor 노드([EditorCanvasTestTags.CONTENT_ANCHOR])와 같아야 배율이 바뀌어도
  * 노드 크기 · 그리기 본문이 그대로다. 기대 크기는 문서 치수에서 손으로 계산한 리터럴이다 — 페이지 폭 400 px
- * (`400 × 5,715 EMU`, dpi 160 에서 `400 × 5,715 × 160 / 914,400 = 400`), 높이 3 × 900 = 2,700 px. density 1.0 이라 노드
+ * (`400 × 5,715 EMU`, dpi 160 에서 `400 × 5,715 × 160 / 914,400 = 400`), 높이 3 × 900 + 페이지 사이 간격 2 × (54,000 / 5,715 =
+ * 9.448819) = 2,718.8976 px → 노드 2,719 px(반올림). density 1.0 이라 노드
  * 치수의 dp 왕복에 반올림이 없다.
  *
  * # 기하 — 변환 layer 를 담는 inner Box 는 배율과 무관
@@ -143,10 +144,11 @@ class EditorCanvasContentRedrawIdentityGuardTest : BaseTest() {
         assertWithMessage("전제 — viewport 폭 920 px").that(viewport.width).isEqualTo(920f)
         assertWithMessage("전제 — viewport 높이가 정수 px(여백 4H 가 올림 없이 정수)").that(h % 1f).isEqualTo(0f)
         val scaleBefore = screenScale()
-        val expectedInnerSize = IntSize(400 + 2 * 3_680, (2_700f + 8f * h).toInt())
+        // 높이 = round(문서 2,718.8976 + 여백 8H) = 2,719 + 8H (H 는 정수 px — 위 전제).
+        val expectedInnerSize = IntSize(400 + 2 * 3_680, 2_719 + (8f * h).toInt())
         val expectedOriginInParent = Offset(3_680f, 4f * h)
 
-        assertWithMessage("pinch 전 inner Box 크기 = (400 + 2·3,680, 2,700 + 8H) (H=$h)")
+        assertWithMessage("pinch 전 inner Box 크기 = (400 + 2·3,680, 2,719 + 8H) (H=$h)")
             .that(coordinatesSize(EditorCanvasTestTags.GRAPHICS_LAYER_BOX)).isEqualTo(expectedInnerSize)
         assertWithMessage("pinch 전 content origin 의 inner Box 안 위치 = (3,680, 4H) (H=$h)")
             .that(positionInParent(EditorCanvasTestTags.CONTENT_ANCHOR)).isEqualTo(expectedOriginInParent)
@@ -319,7 +321,7 @@ class EditorCanvasContentRedrawIdentityGuardTest : BaseTest() {
 
         const val PINCH_STEPS = 5
 
-        /** 문서 치수 손계산(px) — 폭 400, 높이 3 × 900. */
-        val EXPECTED_CONTENT_SIZE_PX = IntSize(400, 2700)
+        /** 문서 치수 손계산(px) — 폭 400, 높이 round(3 × 900 + 페이지 사이 간격 2 × 9.448819 = 2,718.8976) = 2,719. */
+        val EXPECTED_CONTENT_SIZE_PX = IntSize(400, 2719)
     }
 }

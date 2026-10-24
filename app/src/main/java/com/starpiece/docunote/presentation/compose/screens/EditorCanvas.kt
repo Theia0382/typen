@@ -90,6 +90,7 @@ import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.layout.ViewportPivot
 import com.starpiece.docunote.presentation.layout.screenLengthToPageLocalEmu
 import com.starpiece.docunote.presentation.logging.AndroidLogger
+import com.starpiece.docunote.presentation.rendering.PageGap
 import com.starpiece.docunote.presentation.rendering.PageViewport
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.RenderTarget
@@ -885,11 +886,13 @@ internal fun EditorCanvas(
     //   산출은 domain 역변환 (TransformState.screenToContent) 을 재사용한다 — 산식을 손으로
     //   다시 쓰지 않는다 (재유도 금지). center-pivot 에서 화면 중앙은 고정점이므로 결과는
     //   scale 무관이나, 이 값 자체를 재유도하지 않고 순수 inverse 호출로 얻는다.
-    //   포함 판정에 페이지 주축 길이가 불필요한 이유: 가시 페이지는 주축으로 연속이고 중앙점은 viewport
-    //   안이므로 포함 페이지 = "원점 주축 성분 ≤ 중앙점 주축 성분인 마지막 가시 페이지" 로 닫힌다(상하 =
-    //   Y, 좌우 = X). 교차축은 보지 않는다 — 크기가 작은 page 옆 교차축 회색도 그 page 소속이다. 중앙점이
-    //   첫 가시 페이지 주축 시작보다 앞인 경우는 `?: first()` 로 첫 가시 페이지 귀속 — pan 경계가 화면
-    //   중앙을 문서 범위 안에 두므로 방어 갈래다.
+    //   포함은 입력 역변환과 같은 주축 소속 띠로 판정한다 — 이웃한 page 사이 간격은 중간점으로 나뉘어 가까운
+    //   page 소속이라, 화면 중앙이 간격의 뒤쪽 절반이면 뒤 page 다(뷰포트 앵커 캡처와 같은 page). 띠는 주축으로
+    //   연속이고 중앙점은 viewport 안이므로 포함 페이지 = "띠 시작(PageGap.bandStartMainPx(원점 주축 성분, dpi)) ≤
+    //   중앙점 주축 성분인 마지막 가시 페이지" 로 닫힌다(상하 = Y, 좌우 = X) — 문서 첫 page 는 띠 시작이 0
+    //   이지만 원점 0 에서 간격 절반을 뺀 값도 문서 안 중앙점(≥ 0)에 대해 같은 결과다. 교차축은 보지 않는다 —
+    //   크기가 작은 page 옆 교차축 회색도 그 page 소속이다. 중앙점이 첫 가시 페이지 띠 시작보다 앞인 경우는
+    //   `?: first()` 로 첫 가시 페이지 귀속 — pan 경계가 화면 중앙을 문서 범위 안에 두므로 방어 갈래다.
     //   산출은 파생 상태다 — 변환이 바뀌는 프레임에도 이 본문은 결과 페이지 id 만 읽어, 같은 페이지면 다시 구성되지 않는다. 목록은 파생
     //   목록 State 를 읽는다(지역 viewportPages 를 캡처하면 첫 구성의 목록에 고정된다).
     val currentVisiblePageIdState: State<PageId?> = remember(viewportPagesState) {
@@ -905,7 +908,7 @@ internal fun EditorCanvas(
                     transformOriginY = pivot.y
                 )
                 val centerMain = appliedAxis.main(centerContentX, centerContentY)
-                (pages.lastOrNull { appliedAxis.main(it.pageOriginContentPx.x, it.pageOriginContentPx.y) <= centerMain }
+                (pages.lastOrNull { PageGap.bandStartMainPx(appliedAxis.main(it.pageOriginContentPx.x, it.pageOriginContentPx.y), dpi) <= centerMain }
                     ?: pages.first()).page.id
             }
         }

@@ -82,7 +82,7 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
 
     /**
      * F5 문서 위 앵커 — page[2] 가로 중앙 · 위에서 2,000,000 EMU(= 349.956 px @160dpi). content Y =
-     * 2 × 1870.866142 + 349.956397 = 4091.688539 px.
+     * 2 × (1870.866142 + 페이지 사이 간격 54,000 / 5,715 = 9.448819) + 349.956397 = 4110.586177 px.
      */
     private fun buildF5AnchorForPageTwo(document: Document): ViewportAnchor = ViewportAnchor(
         pageId = document.pages[2].id,
@@ -151,10 +151,10 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
         composeTestRule.waitForIdle()
 
         val pageTop = measureContentPoint(hostRootX.get(), hostRootY.get(), 0f, 0f)
-        val anchorPoint = measureContentPoint(hostRootX.get(), hostRootY.get(), 0f, 4091.688539f)
+        val anchorPoint = measureContentPoint(hostRootX.get(), hostRootY.get(), 0f, 4110.586177f)
 
-        assertWithMessage("첫 페이지 top 이 앵커 복원 배치(-2116.93)가 아니다 — 앵커를 무시한 fit-whole 이면 첫 페이지 세로 중앙 배치")
-            .that(pageTop.y.toDouble()).isWithin(1.0).of(-2116.93)
+        assertWithMessage("첫 페이지 top 이 앵커 복원 배치(-2129.94)가 아니다 — 앵커를 무시한 fit-whole 이면 첫 페이지 세로 중앙 배치")
+            .that(pageTop.y.toDouble()).isWithin(1.0).of(-2129.94)
         assertWithMessage("앵커 지점이 viewport 세로 정중앙(700.0)에 오지 않는다")
             .that(anchorPoint.y.toDouble()).isWithin(1.0).of(700.0)
     }
@@ -211,7 +211,7 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
      *
      * offset 은 F5 EMU 값에서 손 계산한 독립 리터럴이다(@160dpi, 화면 2000 × 1400 의 중앙 (1000, 700)) — 앵커 X =
      * 3,780,000 EMU = 661.417323 px(page 가로 중앙, 모든 page 폭이 같아 교차축 원점 0) → offsetX = 661.417323 − 1000
-     * = −338.582677. 앵커 content Y = 4091.688539 px → offsetY = 4091.688539 − 700 = 3391.688539.
+     * = −338.582677. 앵커 content Y = 4110.586177 px → offsetY = 4110.586177 − 700 = 3410.586177.
      */
     @Test
     fun `상하 배치의 복원 배치 기록은 축과 두 축 성분을 담는다`() {
@@ -226,16 +226,16 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
             assertWithMessage("기록의 offsetX 가 교차축 산출값이어야 한다: $wrote")
                 .that(wrote.after.offsetX.toDouble()).isWithin(1.0).of(-338.582677)
             assertWithMessage("기록의 offsetY 가 주축 산출값이어야 한다: $wrote")
-                .that(wrote.after.offsetY.toDouble()).isWithin(1.0).of(3391.688539)
+                .that(wrote.after.offsetY.toDouble()).isWithin(1.0).of(3410.586177)
         }
     }
 
     /**
      * 좌우 배치 — 주축이 X 라 X 성분 없이는 복원을 판정할 수 없다. 적용 축이 좌우로 실린다.
      *
-     * offsetX 는 손 계산 독립 리터럴이다 — page[2] 의 주축 원점 X = 앞 두 page 폭 누적 2 × 1322.834646 =
-     * 2645.669291 px, 앵커 content X = 2645.669291 + 661.417323 = 3307.086614 → offsetX = 3307.086614 − 1000 =
-     * 2307.086614(문서 주축 한가운데라 이동 범위 제한에 걸리지 않는다).
+     * offsetX 는 손 계산 독립 리터럴이다 — page[2] 의 주축 원점 X = 앞 두 page 폭 · 페이지 사이 간격 누적
+     * 2 × (1322.834646 + 9.448819) = 2664.566929 px, 앵커 content X = 2664.566929 + 661.417323 = 3325.984252 → offsetX =
+     * 3325.984252 − 1000 = 2325.984252(문서 주축 한가운데라 이동 범위 제한에 걸리지 않는다).
      */
     @Test
     fun `좌우 배치의 복원 배치 기록은 좌우 축과 X 성분을 담는다`() {
@@ -247,7 +247,7 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
             assertWithMessage("기록에 적용 축이 실려야 한다: $detail").that(detail.axis).isEqualTo(PageFlowAxis.HORIZONTAL)
             assertWithMessage("기록에 앵커 X 가 실려야 한다: $detail").that(anchor.point.x).isEqualTo(3_780_000L)
             assertWithMessage("기록의 offsetX 가 주축 산출값이어야 한다: $wrote")
-                .that(wrote.after.offsetX.toDouble()).isWithin(1.0).of(2307.086614)
+                .that(wrote.after.offsetX.toDouble()).isWithin(1.0).of(2325.984252)
             assertWithMessage("기록이 저장된 순번(page#=3)을 담아야 한다: $detail").that(anchor.pageIndex + 1).isEqualTo(3)
         }
     }
@@ -382,7 +382,8 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
     }
 
     // ============================================================
-    // 표시 밀도 무관 — EMU 앵커라 density 가 바뀌어도 같은 배치
+    // 표시 밀도 무관 — EMU 앵커라 density 가 바뀌어도 같은 배치. 페이지 사이 간격도 EMU(54,000)라 xhdpi(dpi 320)에서
+    // 18.897638 px 로 page 치수와 같은 비율로 커진다 — 첫 페이지 top 은 160dpi 와 같은 −2129.94 다.
     // ============================================================
 
     @Config(manifest = Config.NONE, qualifiers = "xhdpi")
@@ -428,7 +429,7 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
         val pageTop = measureContentPoint(hostRootX.get(), hostRootY.get(), 0f, 0f)
 
         assertWithMessage("xhdpi 에서도 첫 페이지 top 이 160dpi 와 같은 화면 위치로 수렴하지 않는다")
-            .that(pageTop.y.toDouble()).isWithin(1.0).of(-2116.93)
+            .that(pageTop.y.toDouble()).isWithin(1.0).of(-2129.94)
     }
 
     // ============================================================
@@ -472,17 +473,17 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
 
         val firstPageTop = measureContentPoint(hostRootX.get(), hostRootY.get(), 0f, 0f)
         assertWithMessage("최초 측정 배치가 앵커 첫 컴포지션 오라클과 어긋난다(전제)")
-            .that(firstPageTop.y.toDouble()).isWithin(1.0).of(-2116.93)
+            .that(firstPageTop.y.toDouble()).isWithin(1.0).of(-2129.94)
 
         // 사용자 조작 없이 viewport 세로만 축소(분할 화면 근사) — 같은 앵커가 새 viewport 정중앙으로.
         stageHeightPx = 1000
         composeTestRule.waitForIdle()
 
         val resizedPageTop = measureContentPoint(hostRootX.get(), hostRootY.get(), 0f, 0f)
-        val resizedAnchorPoint = measureContentPoint(hostRootX.get(), hostRootY.get(), 0f, 4091.688539f)
+        val resizedAnchorPoint = measureContentPoint(hostRootX.get(), hostRootY.get(), 0f, 4110.586177f)
 
         assertWithMessage("재측정 뒤 첫 페이지 top 이 새 viewport 기준 배치로 수렴하지 않는다")
-            .that(resizedPageTop.y.toDouble()).isWithin(1.0).of(-1512.09)
+            .that(resizedPageTop.y.toDouble()).isWithin(1.0).of(-1521.38)
         assertWithMessage("재측정 뒤 앵커 지점이 새 viewport 세로 정중앙(500.0)에 오지 않는다")
             .that(resizedAnchorPoint.y.toDouble()).isWithin(1.0).of(500.0)
     }
@@ -535,7 +536,7 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
         val pageTop = measureContentPoint(hostRootX.get(), hostRootY.get(), 0f, 0f)
 
         assertWithMessage("단계 측정을 거친 뒤 첫 페이지 top 이 단일-shot 측정과 다르다")
-            .that(pageTop.y.toDouble()).isWithin(1.0).of(-2116.93)
+            .that(pageTop.y.toDouble()).isWithin(1.0).of(-2129.94)
     }
 
     // ============================================================
@@ -595,7 +596,7 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
         val armingSkips = recorder.skipped(ViewportWriter.CARET_FOLLOW).count { it.reason == ViewportSkipReason.FOLLOW_ARMING }
 
         assertWithMessage("진입 커서의 arming 소진 전에 추종이 발화해 복원 배치를 끌어갔다")
-            .that(pageTop.y.toDouble()).isWithin(1.0).of(-2116.93)
+            .that(pageTop.y.toDouble()).isWithin(1.0).of(-2129.94)
         assertWithMessage("진입 커서 관측은 arming 으로 소진되어야 한다(실측 기록=${recorder.records})")
             .that(armingSkips).isEqualTo(1)
         assertWithMessage("진입 커서 관측은 추종 write 를 발화하지 않아야 한다").that(followWrites).isEqualTo(0)

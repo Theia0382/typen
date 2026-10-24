@@ -198,8 +198,8 @@ interface ViewportCalculator {
      * - [anchor] 가 `null` 이면 목표점은 첫 페이지 중앙([TransformState.centered]).
      * - [anchor] 가 있으면 목표점은 해상된 페이지(해상 순서는 아래)의 [ViewportAnchor.point]
      *   (page 경계 밖이면 그 페이지 사각형으로 clamp, 주축 성분은 그 page 주축 끝에서 content 1 px
-     *   안쪽까지 — 끝 변의 점이 다음 page 원점과 같은 좌표가 되어 화면 중앙이 다음 page 소속이 되는
-     *   것을 막는다) — 두 축 모두 [TransformState.segmentCenterOffset] (`segmentStartPx` = 앵커의
+     *   안쪽까지 — 끝 변의 점이 그 page 소속 띠 경계에 가까워 float 반올림으로 화면 중앙이 다른 page
+     *   소속이 되는 것을 막는다) — 두 축 모두 [TransformState.segmentCenterOffset] (`segmentStartPx` = 앵커의
      *   그 축 content 좌표, `segmentLengthPx = 0f`) 로 첫 페이지 중앙과 같은 원리(목표점 = pivot) 를
      *   앵커 지점에 적용한다.
      *
