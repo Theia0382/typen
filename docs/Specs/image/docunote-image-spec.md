@@ -502,7 +502,7 @@ stateDiagram-v2
 | `selectedImageId` | `StateFlow<ElementId?>` | ElementTransformController (forward) | 선택된 이미지 ID |
 | `selectedImageElement` | `StateFlow<ImageElement?>` | ElementTransformController (forward) | 선택된 이미지 element (핸들 SSoT) |
 | `imageEnabledReorders` | `StateFlow<Set<OverlayReorder>?>` | ElementTransformController (`enabledReorders` forward) | 선택 이미지가 겹침 층 안에서 지금 받을 수 있는 순서 연산 집합 — 선택 없음 `null`, 조작 중(이동 · 크기 조절 · 회전 · crop 세션 전체) 빈 집합, 그 밖은 `Document.enabledReorders` 결과. 순서 조정 진입점의 표시 · 활성 판정 source (§4.4 `reorderSelectedImage`) |
-| `imageEphemeralOwnerPageId` | `StateFlow<PageId?>` | ElementTransformController (forward) | 선택 이미지의 ephemeral owner PageId — cross-page 재귀속 override 채널. 이동 중 **포인터**가 놓인 주축 band(페이지가 이어지는 축의 위치로 고른 page)가 바뀌는 순간 이 값이 그 page 로 바뀐다. 두 page 원점의 차(가로 · 세로 — `InputCoordinateResolver.pageOriginDeltaEmu`)를 변형 오프셋에 누적해 좌표계를 옮긴 뒤 이미지를 새 page 사각형 안으로 들인다(전환 순간 한 번 움직인다 — [Editor Spec](/Specs/editor/docunote-editor-spec) §30.2). 놓은 뒤에는 튀지 않는다 |
+| `imageEphemeralOwnerPageId` | `StateFlow<PageId?>` | ElementTransformController (forward) | 선택 이미지의 ephemeral owner PageId — cross-page 재귀속 override 채널. 이동 중 **포인터**가 놓인 주축 band(페이지가 이어지는 축의 위치로 고른 page — 이웃 페이지 사이 간격이면 간격 중간점 기준 가까운 page)가 바뀌는 순간 이 값이 그 page 로 바뀐다. 두 page 원점의 차(가로 · 세로 — `InputCoordinateResolver.pageOriginDeltaEmu`)를 변형 오프셋에 누적해 좌표계를 옮긴 뒤 이미지를 새 page 사각형 안으로 들인다(전환 순간 한 번 움직인다 — [Editor Spec](/Specs/editor/docunote-editor-spec) §30.2). 놓은 뒤에는 튀지 않는다 |
 | `imageBoundaryBlock` | `StateFlow<BoundaryBlock?>` | ElementTransformController (`boundaryBlock` forward) | 선택 이미지 조작(이동 · 리사이즈 · crop 마크 · crop rect 이동)이 owner 페이지 벽에 막힌 동안의 막힘 상태 — 막은 페이지 · 막힌 변 · 접촉 경계. crop rect 이동은 페이지가 결과를 바꿨을 때만 막힘이다. 막히지 않으면 null([Editor Spec](/Specs/editor/docunote-editor-spec) §39) |
 | `cropRotationDrag` | `StateFlow<CropRotationDrag?>` | ElementTransformController (forward) | 자르기 모드에서 회전 핸들을 끄는 동안의 표시 입력 — grab 시점 crop rect 반높이(EMU) 하나(각도는 element 회전이 담는다). 끄지 않으면 null. crop 미리보기가 그리기 단계에서 읽어 회전 핸들을 그린다(§5.4) |
 | `contextMenuRequest` | `StateFlow<ContextMenuRequest?>` | ElementTransformController (forward) | longpress context menu 요청 신호 |
@@ -897,7 +897,7 @@ fun ImageLayer(
 |---------|------|
 | `selectedImageElement` | 선택된 이미지 provider — Canvas draw 블록에서 부른다(null이면 렌더링 스킵). 드래그 프레임마다 새 값이 되므로 값이 아니라 provider 로 받아, 값이 바뀌면 이 Layer 와 부모가 다시 구성되지 않고 이 Canvas 만 다시 그린다([UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) UI-INV9) |
 | `imageEphemeralActive` | 조작 중(이동 · 리사이즈 · 회전 · crop 세션 — `isTransforming`) 한정으로 선택 이미지 본체를 ephemeral 소스로 함께 그릴지 게이팅 |
-| `ownerPageOriginContentPx` | 선택 이미지 owner page 의 페이지 원점(content pixel, 가로 · 세로 2 차원 — 주축은 앞 page 주축 길이 누적, 교차축은 문서 최대 교차축 길이 중심축 정렬. 상하 배열이면 가로는 문서 최대 폭 중심축 정렬, 세로는 앞 page 높이 누적). 계약 정본은 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §18 |
+| `ownerPageOriginContentPx` | 선택 이미지 owner page 의 페이지 원점(content pixel, 가로 · 세로 2 차원 — 주축은 앞 page 주축 길이와 그 사이 페이지 간격의 누적, 교차축은 문서 최대 교차축 길이 중심축 정렬. 상하 배열이면 가로는 문서 최대 폭 중심축 정렬, 세로는 앞 page 높이와 간격의 누적). 계약 정본은 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §18 |
 | `mediaContext` | 매체(Editor / Thumbnail / PDF) 별 DPI / 색상 공간 context |
 | `imageRenderer` | 이미지 렌더러 (EditorDependencies에서 주입) |
 | `cropPreviewActive` | crop 모드 — committed·resize-핸들 경로 대신 crop 미리보기(두 단계 dim + 이미지 원본 전체 + crop rect outline + crop 마크 + 회전 핸들)를 그린다 |
@@ -1123,7 +1123,7 @@ graph LR
 | 표본 배율 | 비트맵을 2 의 거듭제곱 간격으로 먼저 읽는 배율 — 두 변이 목표 크기 이상으로 남는 가장 큰 값(`ImageDownscale.sampleSize`) (§6.2) |
 | 고스트 | 배치 모드에서 누르고 있는 동안 보이는, 지금 놓으면 들어갈 이미지의 반투명 미리보기 — 확정과 같은 산식으로 만든다(`PlacementGhost`) (§12.4) |
 | `ElementTransformMode` | Image/Shape 공통 조작 상태 머신(IDLE/SELECTED/MOVING/RESIZING/ROTATING/CROPPING) — [Shape Spec](/Specs/shape/docunote-shape-spec) 과 공유. `CROPPING` 은 Image 전용 (§4.2) |
-| owner 페이지 원점 | 선택 element 가 귀속된 page 의 페이지 원점 — 그 page 좌상단의 content-pixel 위치(가로 · 세로 2 차원. 주축은 앞 page 주축 길이 누적, 교차축은 문서 최대 교차축 길이 중심축 정렬이라 교차축이 가장 긴 page 는 0 — 상하 배열이면 가로가 최대 폭 중심축 정렬, 세로가 앞 page 높이 누적) — 계약 정본은 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §18 (§5.4) |
+| owner 페이지 원점 | 선택 element 가 귀속된 page 의 페이지 원점 — 그 page 좌상단의 content-pixel 위치(가로 · 세로 2 차원. 주축은 앞 page 주축 길이와 그 사이 페이지 간격의 누적, 교차축은 문서 최대 교차축 길이 중심축 정렬이라 교차축이 가장 긴 page 는 0 — 상하 배열이면 가로가 최대 폭 중심축 정렬, 세로가 앞 page 높이와 간격의 누적) — 계약 정본은 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §18 (§5.4) |
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/domain/document/body/ImageLod.kt:ImageLod` · `app/src/main/java/com/starpiece/docunote/domain/image/model/ImageStyle.kt:ImageCrop` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ImageCropGeometry.kt:ImageCropGeometry` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/SourcePlacement.kt:SourcePlacement` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:ImageInsertMode` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformMode.kt:ElementTransformMode` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:PendingImagePlacement` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:PlacementGhost` · `app/src/main/java/com/starpiece/docunote/domain/image/ImagePlacement.kt:naturalSize` · `app/src/main/java/com/starpiece/docunote/domain/image/ImageDownscale.kt:targetSize` · `app/src/main/java/com/starpiece/docunote/domain/image/ImageDownscale.kt:sampleSize`
 
@@ -1170,6 +1170,7 @@ graph LR
 | [ADR-0276](/Decisions/ADR-0276-이미지자르기모드의회전은croprect를돌리고이미지는화면에고정하며croprect드래그는source안에서옮긴다) | 직접 — §4.2 `CROPPING` 자기 전이, §4.3 `cropRotationDrag`, §4.4 "crop 세션 안 조작"(crop rect 회전 · 이미지 화면 고정 · 이미지 축 스냅 · grab 크기 상한 맞춤 · 회전 핸들 자리 · 놓는 순간 페이지 안 · crop rect 이동 · crop rect 밖 down · 자르기 중 길게 누르기 · 재진입 무동작 · 세션 Undo 1회), §5.1 · §5.4 회전 핸들 그리기의 근거 |
 | [ADR-0277](/Decisions/ADR-0277-이미지crop은source분율공간의평행사변형으로표현하고형식을40으로올리며committed렌더를한경로로둔다) | 직접 — §2.4 `ImageCrop` 평행사변형 표현 · 덮임 계약 · 접기, §5.2.1 committed 렌더 한 경로(clip · 행렬 · 바깥 반올림 부분 비트맵), §4.4 크기 조절 핸들 집합(기운 crop 은 꼭짓점만), §9 crop rect · source rect · crop 평행사변형 용어의 근거. 형식 4.0 은 [.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) 소관 |
 | [ADR-0278](/Decisions/ADR-0278-화면dim은테마scrim에두단계농도를씌운정의하나와구멍뚫기그리기하나로둔다) | 직접 — §5.1 · §5.4 crop 미리보기 두 단계 dim, §12.4 배치 dim 이 화면 dim 정의 하나(단계 · 구멍 뚫기 그리기)를 쓰는 근거. 정의의 정본은 [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §7.4 |
+| [ADR-0310](/Decisions/ADR-0310-편집화면의이웃페이지사이에간격을두고간격안포인터는가까운페이지의사각형밖으로처분한다) | 직접 — §12.1 배치 누르기의 페이지 간격(페이지 밖 누르기) · 고스트 끌기 band 의 간격 중간점, §12.4 배치 dim 이 간격을 덮음, §4.3 `imageEphemeralOwnerPageId` 의 band, §5.4 owner 페이지 원점의 간격 누적의 근거 |
 
 ## 11. 관련 코드 위치 [계약]
 
@@ -1217,8 +1218,8 @@ graph LR
 
 ### 12.1 대상 페이지와 확정 [계약]
 
-- **대상 페이지 = 떼는 순간 고스트가 놓인 페이지**다. 고스트의 페이지는 포인터가 놓인 주축 band(페이지가 이어지는 축의 위치로 고른 페이지 — 주축 · 교차축은 [Overview](/Overview) §5.6)로 정하므로 끌면서 다른 페이지로 옮길 수 있고, 작은 페이지 옆 교차축 회색으로 끌어도 그 줄의 페이지다. 끌다가 문서 주축 범위 밖으로 나가면 가까운 끝 페이지(주축 시작 앞 → 첫 페이지, 끝 뒤 → 마지막 페이지 — 상하 배열이면 첫 페이지 위 · 마지막 페이지 아래)로 이어지고 벗어난 축만 페이지 변에 붙는다([ADR-0172](/Decisions/ADR-0172-문서위아래밖포인터의연속좌표와선택핸들도달성) — element 조작과 같은 규칙). 대상은 `AddOverlay.Target.Page` 로 넘어간다([Editor Spec](/Specs/editor/docunote-editor-spec) §5.2).
-- **페이지 밖 누르기는 무시**한다 — 문서 밖이나 페이지 옆 교차축 회색에서 누른 gesture 는 고스트를 만들지 않으며, 안으로 끌어 들어와도 그 gesture 는 배치하지 않는다(떼고 다시 누른다). 배치 모드는 유지된다.
+- **대상 페이지 = 떼는 순간 고스트가 놓인 페이지**다. 고스트의 페이지는 포인터가 놓인 주축 band(페이지가 이어지는 축의 위치로 고른 페이지 — 주축 · 교차축은 [Overview](/Overview) §5.6)로 정하므로 끌면서 다른 페이지로 옮길 수 있고, 작은 페이지 옆 교차축 회색으로 끌어도 그 줄의 페이지이고, 이웃 페이지 사이 간격으로 끌면 간격 중간점 기준 가까운 페이지다. 끌다가 문서 주축 범위 밖으로 나가면 가까운 끝 페이지(주축 시작 앞 → 첫 페이지, 끝 뒤 → 마지막 페이지 — 상하 배열이면 첫 페이지 위 · 마지막 페이지 아래)로 이어지고 벗어난 축만 페이지 변에 붙는다([ADR-0172](/Decisions/ADR-0172-문서위아래밖포인터의연속좌표와선택핸들도달성) — element 조작과 같은 규칙). 대상은 `AddOverlay.Target.Page` 로 넘어간다([Editor Spec](/Specs/editor/docunote-editor-spec) §5.2).
+- **페이지 밖 누르기는 무시**한다 — 문서 밖이나 페이지 옆 교차축 회색 · 이웃 페이지 사이 간격에서 누른 gesture 는 고스트를 만들지 않으며, 안으로 끌어 들어와도 그 gesture 는 배치하지 않는다(떼고 다시 누른다). 배치 모드는 유지된다.
 - **확정은 떼는 순간의 현재 문서로 다시 구한다** — 대상 페이지가 그사이 사라졌으면 확정하지 않고 모드를 유지한다. 확정은 `AddOverlay` 한 번(Undo 1 단위)이고, 삽입 직후 새 이미지를 선택한다.
 - 포인터 종류(손가락 · 스타일러스 · 지우개 입력 · 마우스)와 손글씨 도구 선택 여부에 관계없이 누른 곳에 배치한다. 배치 모드 중에도 두 손가락으로 pan · zoom 할 수 있다 — 손가락 · 마우스로 끄는 중 두 번째 손가락이 닿으면 고스트만 거두고 viewport 변형으로 넘어간다(배치 모드 유지 — [Gesture Spec](/Specs/gesture/docunote-gesture-spec) §9). 마우스로 끄는 중에는 손가락 하나는 끌기를 끊지 않고 손가락 둘이면 viewport 로 넘어간다. 스타일러스 · 지우개 입력으로 끄는 동안 닿은 손가락은 하나든 둘이든 세지 않는다 — 끌기가 이어져 스타일러스를 뗀 곳에 배치된다([ADR-0207](/Decisions/ADR-0207-다중포인터판정의Touch포인터수기준) — ADR-0165 5항의 이 부분을 부분 대체).
 - **끄는 중 시스템 터치 취소**(HOME · 최근 앱 · 시스템 제스처 · 손바닥 거부 등)는 확정이 아니다 — 고스트만 거두고 배치 모드는 유지되며, 다시 누르면 배치한다([ADR-0174](/Decisions/ADR-0174-시스템터치취소의진행조작비확정과소비표지단일판별) · [Gesture Spec](/Specs/gesture/docunote-gesture-spec) §4.3). 떼어야 확정이다.
@@ -1248,7 +1249,7 @@ graph LR
 
 - **안내 배너** — 편집 캔버스 상단 중앙, 내용 크기. 문구 "이미지를 넣을 위치를 누르세요" + 취소 버튼. 배치 모드인 동안만 뜬다. 일시 모드 공용 배너(색상 팔레트 스포이드와 같은 컴포저블)에 배치 문구 · 취소 라벨을 넘겨 그린다.
 - **고스트** — 누르고 있는 동안 고스트 페이지 위에, committed 이미지와 같은 이미지 렌더러로 그리되 고스트 사각형 범위의 반투명(0.5) 오프스크린 안에서 그린다. 고스트 element 는 갱신마다 새 id 라 id 를 key 로 쓰지 않는다. 고스트는 끄는 프레임마다 바뀌므로 레이어가 그리기 단계에서 읽는다(편집 캔버스는 고스트 페이지 id 만 구독 — [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) UI-INV9).
-- **페이지 바깥 dim** — 1단계 dim(화면 dim 정의 — [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §7.4). 이미지를 놓을 수 없는 곳(교차축이 작은 페이지 옆 회색 · 문서 교차축 바깥 · 문서 주축 범위 밖)을 어둡게 하고, 가시 페이지 사각형 **전체**(여백 포함 — 여백에도 놓을 수 있다)를 뚫는다. 바깥 사각형은 문서 누적 치수 + viewport 여유에서 직접 잡는다(콘텐츠 노드 치수 예산과 무관 — 긴 문서의 주축 끝까지 덮는다). viewport 여유는 배율에 따라 바뀌므로 dim 레이어가 그리기 단계에서 읽는다.
+- **페이지 바깥 dim** — 1단계 dim(화면 dim 정의 — [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §7.4). 이미지를 놓을 수 없는 곳(교차축이 작은 페이지 옆 회색 · 문서 교차축 바깥 · 이웃 페이지 사이 간격 · 문서 주축 범위 밖)을 어둡게 하고, 가시 페이지 사각형 **전체**(여백 포함 — 여백에도 놓을 수 있다)를 뚫는다. 바깥 사각형은 문서 누적 치수 + viewport 여유에서 직접 잡는다(콘텐츠 노드 치수 예산과 무관 — 긴 문서의 주축 끝까지 덮는다). viewport 여유는 배율에 따라 바뀌므로 dim 레이어가 그리기 단계에서 읽는다.
 - 레이어 배치(z 순서 · 마운트 조건 · 결선)의 정본은 [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §14 다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/components/ModeHintBanner.kt:ModeHintBanner` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ImagePlacementGhostLayer.kt:drawPlacementGhost` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/VisiblePageRects.kt:visiblePageRectsContentPx`

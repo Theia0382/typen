@@ -904,7 +904,7 @@ IME 세션 활성 상태는 Editor 화면이 기억하는 IME 세션 상태기�
 
 1. **viewport 노드** — 콘텐츠 캔버스가 받은 modifier 위에 viewport clip 과 크기 관측을 붙인다(clip 의 소유 — [ADR-0026](/Decisions/ADR-0026-캔버스콘텐츠의viewport경계클리핑소유)). 크기 콜백이 viewport 크기와 초기 배치 기준 크기(폭은 viewport 폭, 높이는 viewport 높이 + IME 추가 축소량 — §10.3)를 함께 갱신한다.
 2. **변환 노드** — TopStart 정렬 · 상한 없는 wrap 으로 layout 원점을 viewport 좌상단에 고정하고, 노드 치수를 `graphicsLayerSpec` 이 낸 padded 치수(문서 누적 크기 + 2 × 배율 무관 여백)로 강제하며, 같은 산출의 배율 · 이동 · 변환 원점을 명시 GraphicsLayer 에 써서 그 layer 로 자식을 배치한다(UI-INV2). 치수는 layout 블록이, 배율 · 이동 · 변환 원점은 같은 블록의 배치 단계가 읽는다 — composition 은 변환을 읽지 않고(UI-INV9), pan · pinch 프레임은 같은 layer · 같은 위치의 재배치라 레이아웃 변화 통지가 없다([ADR-0248](/Decisions/ADR-0248-편집화면뷰포트변환은명시GraphicsLayer속성으로배치단계에서반영한다)). 명시 layer 에 속성을 쓰는 곳은 함수 하나이고 clip 을 켜지 않는다.
-3. **페이지 chrome 레이어** — 변환 노드의 첫 자식이라 본문 Canvas 아래에 합성된다. 본문 Canvas 와 같은 배치(여백 offset · 누적 콘텐츠 치수를 노드 extent 예산으로 절사한 크기)로 놓여 노드 원점이 콘텐츠 원점이고, 본문 Canvas 와 같은 draw 무효화 격리 layer 를 가진다. 원점을 옮기지 않고 가시 페이지 사각형(배치 dim 과 같은 산출)마다 페이지 그림자와 선 전체가 용지 바깥에 놓이는 테두리를 그린다 — 그림자 · 테두리 바깥 절반은 노드 범위 밖에 그려진다. 문서가 아니라 화면 표시 효과라 렌더 파이프라인 밖에 있다([Renderer Spec](/Specs/renderer/docunote-renderer-spec) §27 · [ADR-0238](/Decisions/ADR-0238-렌더파이프라인은문서만그리고화면표시효과는형제레이어가그린다)).
+3. **페이지 chrome 레이어** — 변환 노드의 첫 자식이라 본문 Canvas 아래에 합성된다. 본문 Canvas 와 같은 배치(여백 offset · 누적 콘텐츠 치수를 노드 extent 예산으로 절사한 크기)로 놓여 노드 원점이 콘텐츠 원점이고, 본문 Canvas 와 같은 draw 무효화 격리 layer 를 가진다. 원점을 옮기지 않고 가시 페이지 사각형(배치 dim 과 같은 산출)마다 용지 바로 바깥의 테두리 띠를 그린다 — 두께는 화면 1 px 를 표시 배율로 나눈 content px 라 배율 · pan 위치와 무관하게 늘 화면 1 px 이고 용지 위 콘텐츠를 덮지 않으며, 바깥 띠는 노드 범위 밖에 그려진다. 그림자는 없다. 배율은 변환에서 배율만 파생한 상태(`pageChromeScaleState`)를 그리기 단계에서 읽어, 배율이 바뀐 프레임(pinch)에만 다시 기록하고 pan 프레임에는 다시 기록하지 않는다(본문 Canvas 의 재기록 계기는 그대로). 문서가 아니라 화면 표시 효과라 렌더 파이프라인 밖에 있다([Renderer Spec](/Specs/renderer/docunote-renderer-spec) §27 · [ADR-0238](/Decisions/ADR-0238-렌더파이프라인은문서만그리고화면표시효과는형제레이어가그린다)).
 4. **본문 Canvas** — 콘텐츠 앵커 노드와 같은 배치(여백 offset · 누적 콘텐츠 치수를 노드 extent 예산으로 절사한 크기)로 놓여 노드 원점이 콘텐츠 원점이고, draw 무효화 격리 layer 를 가진다([ADR-0028](/Decisions/ADR-0028-caret무효화격리철회및소비측단독격리)). 원점을 옮기지 않고 `renderViewport` 에 문서 · 가시 페이지 · 화면 매체(원본 조회는 편집 ViewModel 의 `bodies`) · 합성 제외 element(§14.3)를 넘겨 문서(용지 · 본문)를 그린다. 노드 크기와 그리기 입력이 배율 · pan 위치와 무관하고 가시 페이지 목록은 같은 페이지 · 같은 원점이면 같은 인스턴스라, 가시 페이지가 그대로인 pan · 확대에서는 본문을 다시 기록하지 않는다([ADR-0240](/Decisions/ADR-0240-콘텐츠Canvas재기록은가시페이지집합과문서변경으로한정한다)).
 5. **콘텐츠 앵커 노드** — 본문 Canvas · 페이지 chrome 레이어와 같은 배치 값을 쓴다. 변환 노드의 여백(viewport 를 최소 배율로 나눈 정수 px — 배율 무관, [ADR-0250](/Decisions/ADR-0250-편집화면변환노드의여백은viewport를최소배율로나눈값으로배율과무관하게둔다))만큼 offset 하고(composition 이 아니라 layout 블록의 측정 람다가 그 값만의 파생 상태를 읽고, 배치 블록은 배치 layer 를 더 만들지 않는 `placeRelative` 만 한다), 크기는 누적 콘텐츠 치수를 노드 extent 예산으로 절사한 값이다. 그 안에 맞춤 상자 측정 앵커 노드(그리지 않는다 — 크기는 상하 배열이면 문서 최대 폭 × 첫 페이지 높이, 좌우 배열이면 첫 페이지 폭 × 문서 최대 높이)와 시각 레이어(§14.2)가 놓인다.
 6. **입력 어댑터** — 변환 노드 밖, viewport 노드의 직접 자식이다(화면 px).
@@ -919,7 +919,7 @@ IME 세션 활성 상태는 Editor 화면이 기억하는 IME 세션 상태기�
 
 | z | 레이어 | 마운트 조건 | 그리는 것 |
 |---|---|---|---|
-| 본문 Canvas 아래 | 페이지 chrome 레이어 | 항상 | 페이지 그림자 · 테두리(화면 전용 — 흰 용지가 위에서 용지 영역을 덮는다) |
+| 본문 Canvas 아래 | 페이지 chrome 레이어 | 항상 | 페이지 테두리(화면 전용 — 용지 바로 바깥 화면 1 px 띠라 흰 용지와 겹치지 않는다) |
 | 콘텐츠 앵커 노드 아래 | 본문 Canvas | 항상 | 용지와 텍스트 · 손글씨 · 도형 · 이미지의 committed 본문 |
 | 2 | `InkPreviewLayer` | 항상 | 라이브 획 미리보기 · 지우개 커서 — 두 상태를 레이어 안에서 구독한다 |
 | 2.5 | `ShapeLayer` | 항상 | 도형 그리기 미리보기 · 선택 도형 chrome · 조작 중 본체. 미리보기 상태와 선택 도형은 캔버스가 State 로 수집해 provider 로 넘기고 레이어가 그리기 단계에서 읽는다(UI-INV9) |
@@ -1021,7 +1021,7 @@ IME 세션 활성 상태는 Editor 화면이 기억하는 IME 세션 상태기�
 
 ### 15.4 현재 페이지 파생과 상향 통지 [계약]
 
-현재 페이지는 viewport 중앙점을 포함하는 페이지다 — 원점의 주축 성분이 viewport 중앙점의 주축 content 좌표 이하인 마지막 가시 페이지이고(상하 배열은 Y, 좌우 배열은 X), 그런 페이지가 없으면 첫 가시 페이지다(이동 범위 제한이 화면 중앙을 문서 주축 범위 안에 두므로 방어 갈래다). 교차축은 보지 않는다 — 교차축이 작은 페이지 옆 회색 위에 중앙점이 있어도 그 페이지다. 파생 지점은 캔버스 한 곳이며, 적용 축이 바뀌면 다시 파생한다. 방향 전환은 화면 중앙 지점을 유지하므로 전환 앞뒤의 현재 페이지가 같다([ADR-0200](/Decisions/ADR-0200-페이지배열축의선택과영속과전환)). 이 값이 바뀔 때만 등록 효과 단위의 키 효과가 올려 보내며, Editor 화면은 페이지 id 를 1 기반 번호로 사상해(현재 페이지 번호 캐시 — 페이지가 사라지면 직전 번호를 유지한다) 페이지 패널에 넘긴다. 정의와 사상 정책은 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §16.2 · §16.5 가 규정한다.
+현재 페이지는 viewport 중앙점이 든 소속 띠의 페이지다 — 소속 띠 시작(`PageGap.bandStartMainPx(원점 주축 성분, dpi)` — 앞 페이지와의 간격 중간점, 입력 역변환과 같은 경계)이 viewport 중앙점의 주축 content 좌표 이하인 마지막 가시 페이지이고(상하 배열은 Y, 좌우 배열은 X), 그런 페이지가 없으면 첫 가시 페이지다(이동 범위 제한이 화면 중앙을 문서 주축 범위 안에 두므로 방어 갈래다). 중앙점이 이웃 페이지 사이 간격의 뒤쪽 절반이면 뒤 페이지다 — 뷰포트 앵커 캡처가 고르는 페이지와 같다. 교차축은 보지 않는다 — 교차축이 작은 페이지 옆 회색 위에 중앙점이 있어도 그 페이지다. 파생 지점은 캔버스 한 곳이며, 적용 축이 바뀌면 다시 파생한다. 방향 전환은 화면 중앙 지점을 유지하므로 전환 앞뒤의 현재 페이지가 같다([ADR-0200](/Decisions/ADR-0200-페이지배열축의선택과영속과전환)). 이 값이 바뀔 때만 등록 효과 단위의 키 효과가 올려 보내며, Editor 화면은 페이지 id 를 1 기반 번호로 사상해(현재 페이지 번호 캐시 — 페이지가 사라지면 직전 번호를 유지한다) 페이지 패널에 넘긴다. 정의와 사상 정책은 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §16.2 · §16.5 가 규정한다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:currentVisiblePageId` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvasRegistrations.kt:EditorCanvasRegistrations` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/CurrentPageIndexMapping.kt:CurrentPageIndexCache`
 
@@ -1042,8 +1042,8 @@ IME 세션 활성 상태는 Editor 화면이 기억하는 IME 세션 상태기�
 | 지우개 커서 | 중심은 `pageLocalToContentPx`(owner 페이지 원점 · 화면 dpi), 반경은 길이라 `CoordinateSystem.emuToPixel`(같은 dpi) | 중심은 page 사각형으로 clamp 된 역변환 결과 |
 | 되돌림 강조 기하 | 사각형 항(본문 영역 · 텍스트 줄 · 폴백 사각형)은 `pageLocalRectToContentPx`(밴드 페이지 원점 · 화면 dpi), 이미지 꼭짓점 · 획 경로는 page-local px 로 `CoordinateSystem` 이 환산해 그릴 때 원점만큼 평행 이동, 도형은 도형 renderer 가 매체 문맥 dpi 로 | 음수 허용 — page 밖으로 나간 element 를 그대로 놓는다 |
 | element 이동 중 페이지 전환 판정 | 포인터의 content-global EMU 를 `CoordinateSystem.emuToPixel`(화면 dpi)로 바로 환산해 최근접 페이지 해상(`screenPixelToNearestPageLocalEMU` — 항등 변환으로 부른다)으로 주축 band 를 고른다 — 이미 content-global 이라 페이지 원점을 더하지 않는다. 전환 시 owner 원점 차는 `pageOriginDeltaEmu` 로 구한다(교차축은 각 원점을 EMU 로 바꾼 뒤 빼고, 주축은 px 차를 먼저 구해 EMU 로 바꾼다 — 입력 계층에는 환산 순서가 없다) | 문서 주축 범위 밖이면 가까운 끝 페이지(주축 시작 앞 → 첫 페이지, 주축 끝 뒤 → 마지막 페이지 — [Editor Spec](/Specs/editor/docunote-editor-spec) §30.2), 교차축은 제한 없음 |
-| 배치 고스트 누르기 | 누른 점을 page-local 로 역변환(`screenPixelToPageLocalEMU` — 주축 band)하고 페이지 사각형의 교차축 밖(교차축 회색)을 도형 그리기 시작 게이트와 같은 판정으로 가린다 — owner 기준 역변환 결과의 교차축 성분을 그 페이지의 교차축 길이와 비교하는 한 축 술어(`isPageLocalOutsideSpan`)다 | 문서 밖 · 교차축 회색이면 그 gesture 는 배치하지 않는다([Image Spec](/Specs/image/docunote-image-spec) §12.1) |
-| 배치 고스트 끌기 | 포인터의 content-global EMU 로 element 이동과 같은 band 판정(`pointerBandOf` — 최근접 페이지 해상 `screenPixelToNearestPageLocalEMU` 의 페이지)을 해 고스트 페이지를 고르고, 그 페이지 기준 **무절단** page-local 점(`screenPixelToOwnerPageLocalEMU`)을 낸다 | 문서 주축 범위 밖이면 가까운 끝 페이지([ADR-0172](/Decisions/ADR-0172-문서위아래밖포인터의연속좌표와선택핸들도달성) — 끝 페이지 귀속 규칙은 최근접 해상 한 곳에 있다), 점은 음수 포함 — 페이지 안으로 넣는 것은 배치 산식([Image Spec](/Specs/image/docunote-image-spec) §12.2) |
+| 배치 고스트 누르기 | 누른 점을 page-local 로 역변환(`screenPixelToPageLocalEMU` — 주축 소속 띠)하고 페이지 사각형 밖을 도형 그리기 시작 게이트와 같은 판정(`isTapOutsidePageRect`)으로 가린다 — 주축은 역변환이 함께 낸 간격 표지(`PageLocalHit.inPageGap` — 이웃 페이지 사이 간격), 교차축은 owner 기준 역변환 결과의 교차축 성분을 그 페이지의 교차축 길이와 비교하는 한 축 술어(`isPageLocalOutsideSpan` — 교차축 회색)다 | 문서 밖 · 페이지 간격 · 교차축 회색이면 그 gesture 는 배치하지 않는다([Image Spec](/Specs/image/docunote-image-spec) §12.1) |
+| 배치 고스트 끌기 | 포인터의 content-global EMU 로 element 이동과 같은 band 판정(`pointerBandOf` — 최근접 페이지 해상 `screenPixelToNearestPageLocalEMU` 의 페이지, 이웃 페이지 사이 간격이면 간격 중간점 기준 가까운 페이지)을 해 고스트 페이지를 고르고, 그 페이지 기준 **무절단** page-local 점(`screenPixelToOwnerPageLocalEMU`)을 낸다 | 문서 주축 범위 밖이면 가까운 끝 페이지([ADR-0172](/Decisions/ADR-0172-문서위아래밖포인터의연속좌표와선택핸들도달성) — 끝 페이지 귀속 규칙은 최근접 해상 한 곳에 있다), 점은 음수 포함 — 페이지 안으로 넣는 것은 배치 산식([Image Spec](/Specs/image/docunote-image-spec) §12.2) |
 | 조작 중 · 그리기 미리보기의 owner 원점 · 배치 고스트 원점 · 커서 추종 키의 페이지 주축 원점 | `InputCoordinateResolver.pageOriginContentPx` | 비가시 페이지 포함 |
 | 페이지 바깥 dim 의 구멍 · 페이지 chrome | 가시 페이지마다 페이지 사각형(page-local `(0,0)`–`(폭, 높이)`)을 `pageLocalRectToContentPx`(그 페이지 원점 · 화면 dpi)로 | 가시 페이지 사각형 전체(여백 포함) |
 | 화면 밖 이미지의 원본 보존 판정 | 이미지 표시 사각형을 `pageLocalRectToContentPx`(가시 페이지 원점 · 화면 dpi)로 놓아 보존 띠와 비교 | 음수 허용 |
@@ -1324,7 +1324,7 @@ dp 규격 값의 정본은 `ElementHandleMetrics` · `SelectionHandleMetrics` �
 | [ADR-0243](/Decisions/ADR-0243-Library루트back은플랫폼기본처분을따른다) | Library 루트 back 은 플랫폼 기본 처분을 따른다 | §4.1 back 콜백 미등록 · §4.4 순위 5 와 Library 루트 back |
 | [ADR-0244](/Decisions/ADR-0244-내보내기실패시내용이비워진대상문서는지운다) | 내보내기 실패 시 내용이 비워진 대상 문서는 지운다 | §8 실패한 내보내기의 대상 처분 · §9.5 Editor PDF 의 실패 처분 |
 | [ADR-0245](/Decisions/ADR-0245-외부열기를받는Activity는앱의단일task에둔다) | 외부 열기를 받는 Activity 는 앱의 단일 task 에 둔다 | §4.1 launchMode 행 · §6.2 기존 인스턴스 캡처 · UI-INV11 |
-| [ADR-0238](/Decisions/ADR-0238-렌더파이프라인은문서만그리고화면표시효과는형제레이어가그린다) | 렌더 파이프라인은 문서만 그리고 화면 표시 효과는 형제 레이어가 그린다 | §14.1 3항 페이지 chrome 레이어 · §14.2 본문 Canvas 아래 행의 근거 — 페이지 그림자 · 테두리는 변환 노드 첫 자식의 화면 전용 레이어가 그린다 |
+| [ADR-0238](/Decisions/ADR-0238-렌더파이프라인은문서만그리고화면표시효과는형제레이어가그린다) | 렌더 파이프라인은 문서만 그리고 화면 표시 효과는 형제 레이어가 그린다 | §14.1 3항 페이지 chrome 레이어 · §14.2 본문 Canvas 아래 행의 근거 — 페이지 chrome 은 변환 노드 첫 자식의 화면 전용 레이어가 그린다 |
 | [ADR-0240](/Decisions/ADR-0240-콘텐츠Canvas재기록은가시페이지집합과문서변경으로한정한다) | 콘텐츠 Canvas 재기록은 가시 페이지 집합 · 문서 변경으로 한정한다 | §14.1 3항 · 4항 · 5항의 페이지 chrome 레이어 · 본문 Canvas · 콘텐츠 앵커 노드의 같은 배치 · 가시 페이지가 그대로인 pan · 확대의 재기록 없음 |
 | [ADR-0246](/Decisions/ADR-0246-편집화면의프레임단위상태는그리는단계에서읽고뷰포트변환은composition밖에서읽는다) | 편집 화면의 프레임 단위 상태는 그리는 단계에서 읽고 뷰포트 변환은 composition 밖에서 읽는다 | UI-INV9 · §3.1 의 근거, §14.1 2항 · 5항의 읽기 단계, §14.4 의 메뉴 host, §15.1 의 소비 방식 |
 | [ADR-0247](/Decisions/ADR-0247-편집화면원본이미지비트맵은그리기밖에서디코드하고준비전에는LOD를그린다) | 편집 화면 원본 이미지 비트맵은 그리기 밖에서 디코드하고 준비 전에는 LOD 를 그린다 | §22 원본 비트맵 준비 신호 · 보존 범위 하향 · 스포이드의 원본 비트맵 대기 결선 |
@@ -1353,6 +1353,8 @@ dp 규격 값의 정본은 `ElementHandleMetrics` · `SelectionHandleMetrics` �
 | [ADR-0302](/Decisions/ADR-0302-묶음이동미리보기는grab시점기하를한번기록하고레이어이동으로옮기며비용은같은문서단일element끌기대비로판정한다) | 묶음 이동 미리보기는 grab 시점 기하를 한 번 기록하고 레이어 이동으로 옮기며 비용은 같은 문서 단일 element 끌기 대비로 판정한다 | 묶음 선택 층의 세 노드 · 레이어 이동 · 원본 신호(§14.2), 묶음 메뉴 host 의 경계 읽기(§14.4) |
 | [ADR-0307](/Decisions/ADR-0307-고른획의페이지밖몫은묶음선택층이같은잉크로그린다) | 고른 획의 페이지 밖 몫은 묶음 선택 층이 같은 잉크로 그린다 | §14.2 2.73 층 본체 노드 · §14.3 이동 중 렌더 인계(자르지 않음) · 멈춘 묶음의 페이지 밖 몫 |
 | [ADR-0308](/Decisions/ADR-0308-element조작이페이지벽에막히면막힌변의접촉구간을파랑네온으로잠깐밝힌다) | element 조작이 페이지 벽에 막히면 막힌 변의 접촉 구간을 파랑 네온으로 잠깐 밝힌다 | §14.2 z 2.74 `BoundaryHighlightLayer` 행 · §11.1 막힘 상태 구독 · UI-INV9 프레임 단위 상태 열거의 경계 막힘 상태 |
+| [ADR-0310](/Decisions/ADR-0310-편집화면의이웃페이지사이에간격을두고간격안포인터는가까운페이지의사각형밖으로처분한다) | 편집 화면의 이웃 페이지 사이에 간격을 두고, 간격 안 포인터는 가까운 페이지의 사각형 밖으로 처분한다 | §15.4 현재 페이지의 소속 띠 경계 · §16.1 배치 고스트 누르기 행의 간격 표지 · 끌기 행의 간격 중간점 band |
+| [ADR-0311](/Decisions/ADR-0311-편집화면페이지chrome은그림자없이용지바로바깥화면1px테두리만그린다) | 편집 화면 페이지 chrome 은 그림자 없이 용지 바로 바깥의 화면 1 px 테두리만 그린다 | §14.1 3항 페이지 chrome 레이어의 용지 바로 바깥 화면 1 px 띠 · 배율 파생 상태 · pinch 프레임에만 재기록, §14.2 본문 Canvas 아래 행 |
 
 ---
 
