@@ -11,12 +11,13 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.RectPx
+import com.starpiece.docunote.presentation.layout.screenLengthToContentPx
 
 /**
  * 화면 전용 페이지 구분 표시(테두리)의 시각 값 — 이 값들의 단일 출처.
  *
  * 테두리 두께는 화면 px 다 — 편집 캔버스의 graphicsLayer 가 배율을 곱하므로, 그리는 쪽이 표시 배율로 나눈 content px
- * 두께를 쓴다([PageChromePainter]). 페이지 그림자는 없다.
+ * 두께를 쓴다([PageChromePainter] — 환산은 [screenLengthToContentPx]). 페이지 그림자는 없다.
  */
 internal object PageChromeStyle {
 
@@ -54,7 +55,7 @@ internal class PageChromePainter {
      * @param scale 편집 캔버스의 표시 배율(content px → 화면 px) — 띠 두께를 화면 px 로 맞추는 분모.
      */
     fun draw(canvas: android.graphics.Canvas, pageRects: List<RectPx>, scale: Float) {
-        val t = PageChromeStyle.BORDER_SCREEN_PX / scale
+        val t = screenLengthToContentPx(PageChromeStyle.BORDER_SCREEN_PX, scale)
         for (rect in pageRects) {
             canvas.drawRect(rect.left - t, rect.top - t, rect.right + t, rect.top, borderPaint)
             canvas.drawRect(rect.left - t, rect.bottom, rect.right + t, rect.bottom + t, borderPaint)

@@ -23,6 +23,7 @@ import org.robolectric.annotation.GraphicsMode
  *
  * - 네 변 각각 용지 바깥에 테두리 색 화소가 정확히 1 줄(위 · 아래) · 1 열(왼 · 오른)이다 — 배율 0.25 · 0.47 · 1 · 4 와 화면
  *   소수 위치 0 · 0.25 · 0.5 · 0.75 의 모든 조합에서
+ * - 네 모서리 — 용지 첫 · 끝 행과 첫 · 끝 열 바깥의 대각 화소도 테두리 색이다(모서리가 비지 않는다)
  * - 테두리를 그린 화면의 용지(흰색) 화소 수가 용지만 그린 대조 화면과 같다 — 테두리가 용지를 덮지 않는다
  * - 그림자가 없다 — 테두리 · 용지 · 투명 말고 다른 색 화소가 없다
  *
@@ -73,6 +74,15 @@ class PageChromePainterTest : BaseTest() {
             assertWithMessage("$label 아래 변").that(runBelow(withBorder, midX)).isEqualTo(1)
             assertWithMessage("$label 왼 변").that(runLeft(withBorder, midY)).isEqualTo(1)
             assertWithMessage("$label 오른 변").that(runRight(withBorder, midY)).isEqualTo(1)
+
+            val firstRow = (0 until withBorder.height).first { withBorder.getPixel(midX, it) == WHITE }
+            val lastRow = (withBorder.height - 1 downTo 0).first { withBorder.getPixel(midX, it) == WHITE }
+            val firstCol = (0 until withBorder.width).first { withBorder.getPixel(it, midY) == WHITE }
+            val lastCol = (withBorder.width - 1 downTo 0).first { withBorder.getPixel(it, midY) == WHITE }
+            assertWithMessage("$label 왼 위 모서리").that(withBorder.getPixel(firstCol - 1, firstRow - 1)).isEqualTo(BORDER)
+            assertWithMessage("$label 오른 위 모서리").that(withBorder.getPixel(lastCol + 1, firstRow - 1)).isEqualTo(BORDER)
+            assertWithMessage("$label 왼 아래 모서리").that(withBorder.getPixel(firstCol - 1, lastRow + 1)).isEqualTo(BORDER)
+            assertWithMessage("$label 오른 아래 모서리").that(withBorder.getPixel(lastCol + 1, lastRow + 1)).isEqualTo(BORDER)
         }
     }
 

@@ -209,6 +209,27 @@ class EditorCanvasContentRedrawIdentityGuardTest : BaseTest() {
     }
 
     @Test
+    fun `가시 페이지가 그대로인 pan 은 페이지 chrome 레이어의 그리기 원소를 바꾸지 않는다`() {
+        val viewport = hostEditor()
+        val pagesBefore = visiblePageIndices(viewport)
+        val anchorYBefore = PageNavigationGuardHarness.contentAnchorRootY(composeTestRule)
+        val before = drawElement(EditorCanvasTestTags.PAGE_CHROME)
+
+        panUp(viewport, distancePx = SMALL_PAN_PX)
+
+        val anchorYAfter = PageNavigationGuardHarness.contentAnchorRootY(composeTestRule)
+        assertWithMessage("전제 — pan 이 일어나지 않았다(content anchor root Y $anchorYBefore → $anchorYAfter)")
+            .that(Math.abs(anchorYAfter - anchorYBefore).toDouble()).isGreaterThan(1.0)
+        assertWithMessage("전제 — 작은 pan 은 가시 페이지 집합을 바꾸지 않아야 한다")
+            .that(visiblePageIndices(viewport)).isEqualTo(pagesBefore)
+
+        assertWithMessage(
+            "가시 페이지가 그대로인 pan 뒤 페이지 chrome 레이어의 그리기 원소가 바뀌었다 — 변환을 읽는 값이 그리기 람다에 " +
+                "들어가 pan 프레임마다 다시 기록된다(가시 페이지 ${pagesBefore})"
+        ).that(drawElement(EditorCanvasTestTags.PAGE_CHROME)).isEqualTo(before)
+    }
+
+    @Test
     fun `페이지 chrome 레이어 노드는 content anchor 와 같은 원점 · 크기다`() {
         hostEditor()
 

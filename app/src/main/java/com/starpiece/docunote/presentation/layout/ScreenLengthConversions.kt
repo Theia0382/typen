@@ -9,8 +9,8 @@ import com.starpiece.docunote.domain.layout.CoordinateSystem
  * content 좌표에 그리면 같은 배율의 화면에서 정확히 [screenLength] px 로 보이므로, 이 길이는 배율과 무관하게
  * 화면에서 일정하다.
  *
- * 화면 상수 크기(dp)로 그려지는 chrome 을 content 좌표계에 그리는 소비자(텍스트 선택 핸들 · element 선택 핸들과
- * 테두리 · crop chrome)와 그 길이를 EMU 로 놓는 [screenLengthToPageLocalEmu] 가 전부 이 함수를 거친다 — 화면 길이
+ * 화면 상수 크기로 그려지는 chrome 을 content 좌표계에 그리는 소비자(텍스트 선택 핸들 · element 선택 핸들과
+ * 테두리 · crop chrome · 페이지 chrome 테두리)와 그 길이를 EMU 로 놓는 [screenLengthToPageLocalEmu] 가 전부 이 함수를 거친다 — 화면 길이
  * → content px 환산의 단일 권위다.
  *
  * @param screenLength 화면 px 길이(호출부가 자신의 `Density` 로 dp 를 px 화한 값).
