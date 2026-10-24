@@ -882,7 +882,7 @@ internal fun EditorCanvas(
     val visiblePageRects = remember(viewportPages, dpi) { visiblePageRectsContentPx(viewportPages, dpi) }
 
 
-    // currentPage 파생 — 뷰포트 중앙점을 포함하는 페이지 (viewportPages 기반, 주축 판정).
+    // currentPage 파생 — 뷰포트 중앙점이 든 소속 띠의 페이지 (viewportPages 기반, 주축 판정).
     //   파생 위치는 이 지점 단일 (다른 곳의 재유도는 SSoT 이중화이므로 금지). 중앙점의 content 좌표
     //   산출은 domain 역변환 (TransformState.screenToContent) 을 재사용한다 — 산식을 손으로
     //   다시 쓰지 않는다 (재유도 금지). center-pivot 에서 화면 중앙은 고정점이므로 결과는
