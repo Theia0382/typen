@@ -24,7 +24,7 @@ import com.starpiece.docunote.TestBodies
  *
  * | ID | 시나리오 | 검증 |
  * |:-:|---|---|
- * | **BRI-1** | Plain background — 흰 용지 drawRect 정확히 1 회, 그림자 · 테두리 없음 (dpi 72 · 160) | 호출 수 + 인자 리터럴 + Paint 색 · 스타일 |
+ * | **BRI-1** | Plain background — 흰 용지 drawRect 정확히 1 회, 페이지 테두리 없음 (dpi 72 · 160) | 호출 수 + 인자 리터럴 + Paint 색 · 스타일 |
  * | **BRI-2** | 세로 pageSize — widthEmu / heightEmu 정의 그대로 사용 | 용지 drawRect 인자 리터럴 |
  * | **BRI-3** | 가로(wide) pageSize — 실효 치수(width > height)를 그대로 소비 | 용지 drawRect 인자 리터럴 + 세로 대비 swap 관계 |
  *
