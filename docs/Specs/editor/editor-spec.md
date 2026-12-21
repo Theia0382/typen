@@ -3399,7 +3399,7 @@ carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단�
 
 선택 결과:
 
-- **복구** — `readDocument(item.id)` 로 읽은 문서(저장소가 본문 항목까지 검증하고 원본을 올리지 않은 채 돌려준다)로 `EditorContent(recoveredEntry = true)` 에 진입한다 — host 는 다시 검증하지 않고, 원본은 설치 뒤 원본 상주 관리자가 보이는 페이지부터 올린다(§33 · [UI 조립 Spec](../ui-assembly/ui-assembly-spec.md) §9.2). 이 문서는 `openForRecovery` 를 경유해 도메인 검증(`DocumentValidator.validate`)을 **생략**한 상태로 도착하지만, `EditorContent` 의 표준 재-layout 경로(로드본과 동일)를 그대로 타므로 표시 경계류 위반은 재-layout 이 자연 정규화한다(`Specs/domain-model/docunote-domain-model-spec` 의 검증 invariant 는 재저장 시 표준 게이트에서 다시 확인된다).
+- **복구** — `readDocument(item.id)` 로 읽은 문서(저장소가 본문 항목까지 검증하고 원본을 올리지 않은 채 돌려준다)로 `EditorContent(recoveredEntry = true)` 에 진입한다 — host 는 다시 검증하지 않고, 원본은 설치 뒤 원본 상주 관리자가 보이는 페이지부터 올린다(§33 · [UI 조립 Spec](../ui-assembly/ui-assembly-spec.md) §9.2). 이 문서는 `openForRecovery` 를 경유해 도메인 검증(`DocumentValidator.validate`)을 **생략**한 상태로 도착하지만, `EditorContent` 의 표준 재-layout 경로(로드본과 동일)를 그대로 타므로 표시 경계류 위반은 재-layout 이 자연 정규화한다([Domain Model Spec](../domain-model/domain-model-spec.md)의 검증 invariant 는 재저장 시 표준 게이트에서 다시 확인된다).
   - 진입 효과가 `EditorViewModel.installRecoveredDocument(sourceKey, document, bodies, cursor, selection)` 을 호출한다 — `installDocument` 와 동일한 멱등 가드(`installedSourceKey`)를 공유해 재호출(Activity 재생성 등)이 세션 편집분을 되감지 않게 하되, **`markInstalled()` 를 호출하지 않는다**. 그 결과 복구본은 `documentVersion` 증가가 그대로 dirty 로 반영되어 표준 자동 저장이 본 파일에 영속화한다(§12.1 dirty 판정 재사용 — 별도 저장 경로 없음).
   - 스냅샷이 손상되어 `readDocument` 가 `null` 을 반환하면 저장소가 이미 양 파일을 소거한 상태이고, host 는 "복구할 수 없습니다" 표출만 하고 표준 경로(디스크 본 로드 또는 `LoadFailedDialog`)로 폴백한다.
 - **폐기** — `clear(item.id)` 호출(흡수) 후 표준 경로로 진입(`Error` 분기는 `onNavigateUp`).

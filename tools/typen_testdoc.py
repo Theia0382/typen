@@ -41,7 +41,7 @@
 버림 · 반올림되므로 libm 이 다른 호스트에서는 드물게 끝자리가 어긋날 수 있다. JPEG 바이트는 NumPy · Pillow · libjpeg 판에 따라 다를
 수 있어 .typen 파일 전체의 바이트 동일은 보장하지 않는다(픽셀 크기 · 장 수 · 획 수 · 점 수는 같다).
 
-wire 형태의 정본은 docs/Specs/typen/typen-format-spec.md(§2 · §3 · §4 · §5 · §6, 3.0 항목 · 레코드 부호는 §16 · §17, 수식 run 은
+wire 형태의 정본은 docs/Specs/file-format/file-format-spec.md(§2 · §3 · §4 · §5 · §6, 3.0 항목 · 레코드 부호는 §16 · §17, 수식 run 은
 Run 의 formula 키)다 — 이 생성기는 그 Spec 을 따르는 별개의
 writer 이고, 앱이 실제로 읽는지는 실기기에서 확인한다. §3.2 의 UTF-8 이름 플래그(bit 11)는 Python zipfile 이 ASCII
 이름에서 끄므로 싣지 않는다 — 항목 이름이 모두 ASCII 라 reader 가 읽는 이름은 같다. 아래 리터럴은 앱 기본값의 사본이며

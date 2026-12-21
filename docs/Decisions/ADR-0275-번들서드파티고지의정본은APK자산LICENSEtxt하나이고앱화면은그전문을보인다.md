@@ -2,7 +2,7 @@
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | Accepted |
+| 상태 | Accepted (Decision Outcome 의 루트 `LICENSE.md` — [ADR-0312](ADR-0312-제품이름Typen과패키지파일형식식별자변경.md) 로 부분 대체) |
 | 결정일 | 2026-10-17 |
 | 이슈 | DOCUNOTE-143 |
 | 관련 모듈 | UI 조립 (앱 셸 — 오픈소스 라이선스 화면), 번들 고지 자산 (`app/src/main/assets/LICENSE.txt`) |

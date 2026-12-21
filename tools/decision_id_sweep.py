@@ -58,7 +58,7 @@ FAMILY_SOURCE_RELPATH = "app/src/test/java/com/starpiece/typen/DecisionIdResidue
 LITERAL_RE = re.compile(r'"(?:[^"\\]|\\.)*"')
 
 MODULE_SPEC_RELPATHS = {
-    "typen": "typen/typen-format-spec.md",
+    "typen": "file-format/file-format-spec.md",
     "domain-model": "domain-model/domain-model-spec.md",
     "editor": "editor/editor-spec.md",
     "export": "export/export-spec.md",

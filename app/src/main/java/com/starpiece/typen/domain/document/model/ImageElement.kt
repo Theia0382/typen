@@ -58,7 +58,7 @@ import kotlin.math.abs
  * @see ElementTransform
  * @see ImageStyle
  * @see <a href="docs/Specs/domain-model/domain-model-spec.md">Domain Model spec §3.9.3 / §5.8</a>
- * @see <a href="/Specs/typen/typen-format-spec">.typen format spec §6.6.4</a>
+ * @see <a href="docs/Specs/file-format/file-format-spec.md">.typen 형식 Spec §6.6.4</a>
  */
 class ImageElement(
     override val id: ElementId,

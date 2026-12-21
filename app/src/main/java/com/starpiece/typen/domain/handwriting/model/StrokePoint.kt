@@ -8,7 +8,7 @@ import kotlinx.serialization.Serializable
  * 각 터치 이벤트에서 하나의 StrokePoint가 생성됩니다. 필압 정보를 포함합니다.
  *
  * x / y 는 Long EMU 이고, 어느 좌표 공간인지는 이 값을 담는 쪽이 정한다 — 진행 중 획 · `.typen` wire
- * (typen-format-spec §6.6.2)는 page-local 절대 EMU, 획 원본
+ * (.typen 형식 Spec §6.6.2)는 page-local 절대 EMU, 획 원본
  * ([com.starpiece.typen.domain.document.body.StrokeBody])은 그 획 element 원점 기준 상대 EMU 다.
  *
  * 향후 확장 예정:
