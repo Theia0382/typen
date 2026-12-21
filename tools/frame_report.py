@@ -36,15 +36,15 @@ import sys
 import tempfile
 
 # 앱 trace 구간 이름 — 앱 domain/common/tracing/TraceSectionNames 의 독립 사본(측정 모듈 TraceSections 도 같은 문자열)
-RENDER_VIEWPORT = "Docunote:renderViewport"
-PAGE_VIEWPORTS = "Docunote:pageViewports"
-INK_PREVIEW = "Docunote:inkPreview"
-DISPATCH = "Docunote:dispatch"
+RENDER_VIEWPORT = "Typen:renderViewport"
+PAGE_VIEWPORTS = "Typen:pageViewports"
+INK_PREVIEW = "Typen:inkPreview"
+DISPATCH = "Typen:dispatch"
 # 재구성 구간 — 재구성 스코프 본문이 실행된 횟수. 기록용이라 유효성 판정(SCENARIO_SECTIONS)에 쓰지 않는다
-COMPOSE_EDITOR_SCREEN = "Docunote:composeEditorScreen"
-COMPOSE_EDITOR_SCREEN_CONTENT = "Docunote:composeEditorScreenContent"
-COMPOSE_EDITOR_CANVAS = "Docunote:composeEditorCanvas"
-COMPOSE_EDITOR_CONTENT_LAYERS = "Docunote:composeEditorContentLayers"
+COMPOSE_EDITOR_SCREEN = "Typen:composeEditorScreen"
+COMPOSE_EDITOR_SCREEN_CONTENT = "Typen:composeEditorScreenContent"
+COMPOSE_EDITOR_CANVAS = "Typen:composeEditorCanvas"
+COMPOSE_EDITOR_CONTENT_LAYERS = "Typen:composeEditorContentLayers"
 # Compose 런타임 1.7.3 이 찍는 구간 — 앱 사본이 아니다. composition 하나를 구성 · 재구성할 때마다(새 composition 의 첫 구성,
 # 파생 상태 값만 다시 셈해 스코프를 다시 실행하지 않는 처리 포함) 하나 — 스코프의 재실행은 앱 재구성 구간으로 읽는다
 COMPOSITION_RECOMPOSE = "Compose:recompose"

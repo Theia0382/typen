@@ -6,22 +6,22 @@ plugins {
     jacoco
 }
 
-// 수식 엔진(Rust 크레이트 docunote-formula) 경로 — 아래 cargo 작업과 단위 테스트 배선이 함께 쓴다
-val formulaCrateDir = layout.projectDirectory.dir("src/main/rust/docunote-formula")
+// 수식 엔진(Rust 크레이트 typen-formula) 경로 — 아래 cargo 작업과 단위 테스트 배선이 함께 쓴다
+val formulaCrateDir = layout.projectDirectory.dir("src/main/rust/typen-formula")
 val formulaCargoTargetDir = layout.buildDirectory.dir("rust/target").get().asFile
 /** 호스트용 수식 엔진 라이브러리(cargoBuildHost 산출) — 엔진 통합 테스트가 적재한다. */
-val formulaHostLibrary = formulaCargoTargetDir.resolve("release/libdocunote_formula.so")
+val formulaHostLibrary = formulaCargoTargetDir.resolve("release/libtypen_formula.so")
 /** 수식 엔진 World 에 넣는 폰트가 있는 앱 자산 디렉터리 — Rust 테스트와 엔진 통합 테스트가 읽는다. */
 val formulaFontDir = layout.projectDirectory.dir("src/main/assets/fonts")
 
 android {
-    namespace = "com.starpiece.docunote"
+    namespace = "com.starpiece.typen"
     compileSdk = libs.versions.compileSdk.get().toInt()
     // 수식 엔진(Rust) 교차 빌드에 쓰는 NDK — 16KB 페이지 정렬은 r28 이상 기본
     ndkVersion = "30.0.16248370"
 
     defaultConfig {
-        applicationId = "com.starpiece.docunote"
+        applicationId = "com.starpiece.typen"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
         versionCode = 1
@@ -78,9 +78,9 @@ android {
                 // 경계를 넘지 않게 한다. 오염 진단 전용 단일 JVM 은 forkEvery=0 과
                 // maxParallelForks=1 을 함께 준다(forkEvery=0 만 주면 병렬 수만큼의 JVM 이 클래스를
                 // 나눠 돈다). 병렬 수는 병렬 세션 시 property 로 낮춘다. 기본값의 정본은 이 두 줄이다.
-                it.forkEvery = project.providers.gradleProperty("docunote.unitTest.forkEvery")
+                it.forkEvery = project.providers.gradleProperty("typen.unitTest.forkEvery")
                     .map(String::toLong).getOrElse(1L)
-                it.maxParallelForks = project.providers.gradleProperty("docunote.unitTest.maxParallelForks")
+                it.maxParallelForks = project.providers.gradleProperty("typen.unitTest.maxParallelForks")
                     .map(String::toInt).getOrElse(4)
 
                 // 테스트 JVM 의 JDK — Robolectric 은 테스트 JVM 의 JDK 클래스를 바이트코드로 읽고
@@ -88,7 +88,7 @@ android {
                 // JDK 를 따르지 않고 여기서 고정한다. 기본값의 정본은 이 줄이고, property 로 그 실행
                 // 하나만 다른 JDK 로 돌릴 수 있다(교차 확인 · 다음 JDK 전환 전 점검). 설치된 JDK 만
                 // 탐지하고 자동 내려받기는 두지 않는다 — 맞는 JDK 가 없으면 테스트 전에 빌드가 멈춘다.
-                val unitTestJdk = project.providers.gradleProperty("docunote.unitTest.jdk")
+                val unitTestJdk = project.providers.gradleProperty("typen.unitTest.jdk")
                     .map(String::toInt).getOrElse(25)
                 it.javaLauncher.set(javaToolchains.launcherFor {
                     languageVersion.set(JavaLanguageVersion.of(unitTestJdk))
@@ -135,7 +135,7 @@ android {
                     listOfNotNull(formulaHostLibrary.parentFile.absolutePath, System.getProperty("java.library.path"))
                         .joinToString(File.pathSeparator)
                 )
-                it.systemProperty("docunote.formula.fontDir", formulaFontDir.asFile.absolutePath)
+                it.systemProperty("typen.formula.fontDir", formulaFontDir.asFile.absolutePath)
 
                 // Heap Dump 자동 생성 (OOM 발생 시)
                 it.jvmArgs(
@@ -159,7 +159,7 @@ android {
                 // Jacoco 설정 — 계측은 앱 패키지로 한정한다. 리포트(jacocoTestReport)가 앱 클래스만
                 // 대상으로 하므로 라이브러리 · Robolectric 클래스 계측은 쓰이지 않는 비용이다
                 it.configure<JacocoTaskExtension> {
-                    includes = listOf("com.starpiece.docunote.*")
+                    includes = listOf("com.starpiece.typen.*")
                     isIncludeNoLocationClasses = true
                     excludes = listOf("jdk.internal.*")
                 }
@@ -172,17 +172,20 @@ android {
 // opt-in 오류라, Run 을 다시 만드는 main 코드는 수식 조각 인자를 명시해야 한다.
 tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
     if (name.contains("UnitTest") || name.contains("AndroidTest")) {
-        compilerOptions.optIn.add("com.starpiece.docunote.domain.document.model.TextRunConstructor")
+        compilerOptions.optIn.add("com.starpiece.typen.domain.document.model.TextRunConstructor")
     }
 }
 
-// ── 수식 엔진(Rust 크레이트 docunote-formula) 빌드 ─────────────────────────────────────────────────────────────
+// ── 수식 엔진(Rust 크레이트 typen-formula) 빌드 ─────────────────────────────────────────────────────────────
 // Android 대상(arm64-v8a)은 cargo-ndk 로 빌드해 빌드 유형마다 jniLibs 생성 원천으로 싣고, 호스트 대상은 엔진 통합 테스트와
 // Rust 테스트용으로 빌드한다. Rust 는 debug 앱에서도 release 프로필로 빌드한다(조판 시간 실측은 최적화한 엔진의 값이어야
 // 한다). 툴체인 판은 크레이트의 rust-toolchain.toml 이 고정한다. cargo · cargo-ndk 는 ~/.cargo/bin 을 먼저 찾는다 —
 // Gradle daemon 의 PATH 에 그 디렉터리가 없을 수 있다.
 
-/** cargo-ndk 로 Android 라이브러리를 빌드해 [jniLibsDir]/<ABI>/ 에 놓는 작업 — 출력 디렉터리는 AGP 가 정한다. */
+/**
+ * cargo-ndk 로 Android 라이브러리를 빌드해 [jniLibsDir]/<ABI>/ 에 놓는 작업 — 출력 디렉터리는 AGP 가 정하고, 실행마다 비운 뒤
+ * 채운다(이름이 바뀌거나 없어진 라이브러리가 남아 APK 에 함께 실리지 않게).
+ */
 abstract class CargoNdkBuild : Exec() {
     @get:OutputDirectory
     abstract val jniLibsDir: DirectoryProperty
@@ -215,7 +218,10 @@ androidComponents {
                     "build", "--release", "--locked",
                 )
             })
-            doFirst { (this as Exec).environment("ANDROID_NDK_HOME", ndkDir.get().asFile.absolutePath) }
+            doFirst {
+                outDir.get().asFile.run { deleteRecursively(); mkdirs() }
+                (this as Exec).environment("ANDROID_NDK_HOME", ndkDir.get().asFile.absolutePath)
+            }
         }
         variant.sources.jniLibs?.addGeneratedSourceDirectory(cargoBuildAndroid, CargoNdkBuild::jniLibsDir)
     }

@@ -55,4 +55,4 @@ element 기하는 owner page 기준 page-local 절대 EMU 다. committed 본체�
 - 사용자 확정(2026-09-21): D1=A(게이트 ①) · D3=A(게이트 ②). B·C 는 위 Considered Options 의 사유로 기각.
 - 핸들 축 선행 확정: [DOCUNOTE-213 Iteration2 Investigation](https://starpiecenet.atlassian.net/browse/DOCUNOTE-213)(D2=A owner 기준 unclamped 사상 · D3=B 전 핸들 공통 적용) · [DOCUNOTE-213 Stage 12](https://starpiecenet.atlassian.net/browse/DOCUNOTE-213)(핸들 경로 구현) — 당시 원장 미등재, 본 ADR 이 소급 포함.
 - 관련 ADR: [ADR-0010](ADR-0010-element좌표owner페이지로컬EMU.md)(owner page-local 절대 EMU 계약 — 준수) · [ADR-0014](ADR-0014-제스처엔진presentation귀속.md)(판정 좌표 사상은 입력 어댑터 책임) · [ADR-0121](ADR-0121-그리기지우기drag경로의ownerband구속과이탈프레임skip.md)(같은 이슈의 그리기·지우기 경로 band 구속 — 선택 element 조작과 정의역이 다르다)
-- 관련 문서: [editor Spec](../Specs/editor/docunote-editor-spec.md) §26.5
+- 관련 문서: [editor Spec](../Specs/editor/editor-spec.md) §26.5

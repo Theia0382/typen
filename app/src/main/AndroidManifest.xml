@@ -4,7 +4,7 @@
 
     <!-- largeHeap: Runtime.maxMemory() 가 기기의 dalvik.vm.heapsize 가 되고, 원본 상주 예산(ResidencyBudget)이 그 값에 비례한다 (ADR-0253) -->
     <application
-        android:name=".DocunoteApplication"
+        android:name=".TypenApplication"
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
@@ -13,7 +13,7 @@
         android:largeHeap="true"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
-        android:theme="@style/Theme.Docunote">
+        android:theme="@style/Theme.Typen">
 
         <!-- 단일 Activity 구성. launchMode=singleTask — 외부 열기(ACTION_VIEW)도 언제나 앱의 단일 task 의 이 인스턴스가 onNewIntent 로 받는다(보내는 앱의 task 에 두 번째 인스턴스를 만들지 않는다, ADR-0245) -->
         <activity
@@ -29,17 +29,17 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
-            <!-- .dnote 파일 열기 (vendor MIME 매칭) -->
+            <!-- .typen 파일 열기 (vendor MIME 매칭) -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:mimeType="application/vnd.docunote.document+zip" />
+                <data android:mimeType="application/vnd.typen.document+zip" />
                 <data android:scheme="content" />
                 <data android:scheme="file" />
             </intent-filter>
 
-            <!-- .dnote 파일 열기 (확장자 패턴 매칭, vendor MIME 미인식 폴백) -->
+            <!-- .typen 파일 열기 (확장자 패턴 매칭, vendor MIME 미인식 폴백) -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -48,9 +48,9 @@
                 <data android:scheme="content" />
                 <data android:scheme="file" />
                 <data android:host="*" />
-                <data android:pathPattern=".*\\.dnote" />
-                <data android:pathPattern=".*\\..*\\.dnote" />
-                <data android:pathPattern=".*\\..*\\..*\\.dnote" />
+                <data android:pathPattern=".*\\.typen" />
+                <data android:pathPattern=".*\\..*\\.typen" />
+                <data android:pathPattern=".*\\..*\\..*\\.typen" />
             </intent-filter>
         </activity>
 

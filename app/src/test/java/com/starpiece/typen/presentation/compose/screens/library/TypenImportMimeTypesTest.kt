@@ -1,0 +1,52 @@
+package com.starpiece.typen.presentation.compose.screens.library
+
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.test.core.app.ApplicationProvider
+import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.BaseTest
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * [TYPEN_IMPORT_MIME_TYPES] allowlist 심볼 가드.
+ *
+ * 1차(판별력 축)는 심볼 내용을 독립 리터럴과 직접 비교해, "vendor MIME 단독" 상태가
+ * 이 가드에 의해 실제로 잡히는지를 실측 증거로 남긴다 (guard-first RED). 2차(보조 축)는
+ * AndroidX 기본 `ActivityResultContracts.OpenDocument` contract 의 EXTRA_MIME_TYPES
+ * 왕복 계약만 고정한다 (production 배선은 [OpenableOpenDocument] —
+ * `OpenableOpenDocumentTest` 소관). 이 축의 통과는 우리 production 판별력의 증거가 아니다.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(manifest = Config.NONE)
+class TypenImportMimeTypesTest : BaseTest() {
+
+    @Test
+    fun `allowlist는 vendor octet-stream zip 3종을 정확히 포함한다`() {
+        assertThat(TYPEN_IMPORT_MIME_TYPES).containsExactly(
+            "application/vnd.typen.document+zip",
+            "application/octet-stream",
+            "application/zip",
+        )
+    }
+
+    @Test
+    fun `allowlist는 무단 확대(모든 형식 허용)를 포함하지 않는다`() {
+        assertThat(TYPEN_IMPORT_MIME_TYPES).doesNotContain("*/*")
+    }
+
+    @Test
+    fun `OpenDocument contract 는 allowlist 를 EXTRA_MIME_TYPES 로 그대로 왕복한다`() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val contract = ActivityResultContracts.OpenDocument()
+
+        val intent = contract.createIntent(context, TYPEN_IMPORT_MIME_TYPES.toTypedArray())
+
+        assertThat(intent.action).isEqualTo(android.content.Intent.ACTION_OPEN_DOCUMENT)
+        assertThat(intent.type).isEqualTo("*/*")
+        assertThat(
+            intent.getStringArrayExtra(android.content.Intent.EXTRA_MIME_TYPES)?.toList(),
+        ).containsExactlyElementsIn(TYPEN_IMPORT_MIME_TYPES)
+    }
+}

@@ -1,0 +1,75 @@
+package com.starpiece.typen.domain.formula
+
+import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.domain.shape.model.LineCap
+import com.starpiece.typen.domain.shape.model.LineJoin
+import org.junit.Assert.assertThrows
+import org.junit.Test
+
+/** 수식 조판 포트의 값 모델 — 값 동등 · 불변식 · 실패 종류 어휘. */
+class FormulaModelTest {
+
+    private val key = FormulaLayoutKey(
+        sourceDigest = "a".repeat(64),
+        display = FormulaDisplay.INLINE,
+        fontSizeHalfPoints = 22,
+        fontDigest = "b".repeat(64),
+        engineVersion = "typst 0.15.1",
+    )
+
+    private fun layout(): FormulaLayout = FormulaLayout(
+        advance = 79_908,
+        ascent = 61_747,
+        descent = 1_537,
+        items = listOf(
+            FormulaItem.Glyphs(FormulaFont.MATH, 139_700, listOf(3570), listOf(0L), listOf(0L), FormulaPaint.RunColor),
+            FormulaItem.Shape(
+                x = 13_970, y = -34_925,
+                geometry = FormulaGeometry.Line(dx = 60_630, dy = 0),
+                fill = null,
+                fillRule = FormulaFillRule.NON_ZERO,
+                stroke = FormulaStroke(FormulaPaint.Solid(0xFF000000.toInt()), 6_706, LineCap.BUTT, LineJoin.MITER, 4.0, emptyList(), 0),
+            ),
+            FormulaItem.Group(
+                transform = FormulaTransform(0.0, 1.0, -1.0, 0.0, 100, 200),
+                clip = FormulaGeometry.Curve(listOf(FormulaCurveCommand.MoveTo(0, 0), FormulaCurveCommand.LineTo(10, 0), FormulaCurveCommand.Close)),
+                items = emptyList(),
+            ),
+        ),
+        key = key,
+    )
+
+    @Test
+    fun `layouts built from the same values are equal`() {
+        assertThat(layout()).isEqualTo(layout())
+        assertThat(layout().hashCode()).isEqualTo(layout().hashCode())
+    }
+
+    @Test
+    fun `a different key makes a different layout`() {
+        assertThat(layout().copy(key = key.copy(fontSizeHalfPoints = 44))).isNotEqualTo(layout())
+        assertThat(layout().copy(key = key.copy(display = FormulaDisplay.BLOCK))).isNotEqualTo(layout())
+    }
+
+    @Test
+    fun `glyph lists must have the same length`() {
+        assertThrows(IllegalArgumentException::class.java) {
+            FormulaItem.Glyphs(FormulaFont.TEXT, 1, listOf(1, 2), listOf(0L), listOf(0L, 0L), FormulaPaint.RunColor)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            FormulaItem.Glyphs(FormulaFont.TEXT, 1, listOf(1), listOf(0L), listOf(0L, 0L), FormulaPaint.RunColor)
+        }
+    }
+
+    @Test
+    fun `request font size must be positive`() {
+        assertThrows(IllegalArgumentException::class.java) { FormulaRequest("x", FormulaDisplay.INLINE, 0) }
+        assertThat(FormulaRequest("x", FormulaDisplay.INLINE, 1).fontSizeHalfPoints).isEqualTo(1)
+    }
+
+    @Test
+    fun `failure kinds are the four in the formula contract`() {
+        assertThat(FormulaFailureKind.entries.map { it.name })
+            .containsExactly("SOURCE_ERROR", "TIMEOUT", "ENGINE_PANIC", "ENGINE_UNAVAILABLE").inOrder()
+    }
+}

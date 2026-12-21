@@ -54,7 +54,7 @@ B 를 택하지 않은 이유는 소음이다 — C 는 B 와 같은 결정론�
 - (−) **allowlist 미달 위험이 남는다.** 제공자가 `application/octet-stream`·`application/zip` 이 아닌 값을 보고하면 picker 는 여전히 비활성이며, 그 값은 코드로 확정할 수 없다. 따라서 이 결정의 성립 확인은 **실기기 picker 관측이 1차 근거**이고, 자동 테스트는 배열 내용과 결선만 지킬 수 있다.
 - (−) **가상 문서 노출이 남는다.** `OpenDocument` 가 `CATEGORY_OPENABLE` 을 붙이지 않으므로 클라우드 전용 문서가 picker 에 남을 수 있고, 권한 만료·다운로드 실패도 상존한다. 이 경로는 Repository 진입 이전의 비형식 실패라 형식 거부 문면으로 설명되지 않으며, 사용자 안내가 형식/비형식을 구분해야 한다.
 - (−) picker 소음을 일부 받아들인다 — 타입이 붙지 않은 파일과 ZIP 이 함께 활성화된다. 이 비용은 B 대비 작지만 0 이 아니다.
-- (+, 후속 보강) 위 (−) 가상 문서 노출 귀결은 구조적으로 축소됐다. picker intent 에 `CATEGORY_OPENABLE` 을 부여하는 `ActivityResultContracts.OpenDocument` 서브클래스를 도입해(`app/src/main/java/com/starpiece/docunote/presentation/compose/screens/library/OpenableOpenDocument.kt:OpenableOpenDocument`), byte stream 으로 열 수 없는 가상 문서를 선택 단계에서 배제한다. 잔여는 남는다 — 제공자가 그 문서를 openable 로 보고하는 경우, 권한 만료, 다운로드 실패. 이들은 여전히 Repository 진입 이전의 비형식 실패이며 형식 거부와 구분된 문면으로 안내된다. 결정의 역전이 아니라 같은 결정의 잔여 위험 축소이므로 본 ADR 의 상태는 그대로다.
+- (+, 후속 보강) 위 (−) 가상 문서 노출 귀결은 구조적으로 축소됐다. picker intent 에 `CATEGORY_OPENABLE` 을 부여하는 `ActivityResultContracts.OpenDocument` 서브클래스를 도입해(`app/src/main/java/com/starpiece/typen/presentation/compose/screens/library/OpenableOpenDocument.kt:OpenableOpenDocument`), byte stream 으로 열 수 없는 가상 문서를 선택 단계에서 배제한다. 잔여는 남는다 — 제공자가 그 문서를 openable 로 보고하는 경우, 권한 만료, 다운로드 실패. 이들은 여전히 Repository 진입 이전의 비형식 실패이며 형식 거부와 구분된 문면으로 안내된다. 결정의 역전이 아니라 같은 결정의 잔여 위험 축소이므로 본 ADR 의 상태는 그대로다.
 
 ## 근거 기록
 

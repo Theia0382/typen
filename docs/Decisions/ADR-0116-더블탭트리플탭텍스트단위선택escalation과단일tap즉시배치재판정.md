@@ -89,4 +89,4 @@
 - Worklog: [Iter01 Investigation](https://starpiecenet.atlassian.net/browse/DOCUNOTE-278) · [Iter01 Planning](https://starpiecenet.atlassian.net/browse/DOCUNOTE-278)
 - 사용자 확정(2026-09-18): 포함 A(조사 권장 B 역전) · 사상 B · 게이트 A. 즉시 배치 + 재판정, tap 사슬 규칙, 시간 상태의 어댑터 귀속, 명령 형상, 핸들 위 셋째 tap 의 손 뗌 판정, 미발생 다중 tap 의 낙하는 Planning 의 기술 방침이며 요지는 위 Planning Worklog 가 표로 소유한다.
 - 관련 ADR: [ADR-0073](ADR-0073-단어경계산식의플랫폼BreakIterator위임재등재.md)(단어 경계 위임 — 본 결정이 문장으로 확장) · [ADR-0069](ADR-0069-영길이단어범위의커서배치와붙여넣기전용메뉴.md)(글자 위 게이트·삽입 지점 메뉴 — 단위 무관 공유) · [ADR-0105](ADR-0105-IME세션활성축도입과focus유지세션토글HW무판독페이지밖tap종료.md)(단일 tap 즉시성 전제 유지 · 페이지 밖 tap 종료 승계) · [ADR-0088](ADR-0088-전체선택범위의표시페이지단위한정.md)(한 조작 한 명령 · 문단 구분 제외 정규형) · [ADR-0014](ADR-0014-제스처엔진presentation귀속.md)(판정기 시간 비의존) · [ADR-0114](ADR-0114-텍스트선택핸들드래그확장모델과드래그중메뉴프레임게이트.md)(핸들·드래그 모델 — 핸들 위 다중 tap 의 판정)
-- 관련 문서: [editor Spec](../Specs/editor/docunote-editor-spec.md)(단위 선택 계약 절이 이 결정을 인용한다)
+- 관련 문서: [editor Spec](../Specs/editor/editor-spec.md)(단위 선택 계약 절이 이 결정을 인용한다)

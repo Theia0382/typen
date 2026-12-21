@@ -3,7 +3,7 @@
 
 This script does not own its own copy of the residue pattern family. It extracts the
 ``ID_RESIDUE_FAMILY`` raw-string constant straight out of the Kotlin JUnit source gate
-(``app/src/test/java/com/starpiece/docunote/DecisionIdResidueSourceGateTest.kt``) and
+(``app/src/test/java/com/starpiece/typen/DecisionIdResidueSourceGateTest.kt``) and
 compiles that extracted text with ``re``. There is exactly one place that owns the family
 definition; this script only borrows it, so the two layers can never drift apart silently
 (a compile failure or an extraction miss surfaces immediately as a non-zero exit code).
@@ -53,26 +53,26 @@ from pathlib import Path
 from typing import Iterator, Pattern
 
 FAMILY_CONST_NAME = "ID_RESIDUE_FAMILY"
-FAMILY_SOURCE_RELPATH = "app/src/test/java/com/starpiece/docunote/DecisionIdResidueSourceGateTest.kt"
+FAMILY_SOURCE_RELPATH = "app/src/test/java/com/starpiece/typen/DecisionIdResidueSourceGateTest.kt"
 
 LITERAL_RE = re.compile(r'"(?:[^"\\]|\\.)*"')
 
 MODULE_SPEC_RELPATHS = {
-    "dnote": "dnote/dnote-format-spec.md",
-    "domain-model": "domain-model/docunote-domain-model-spec.md",
-    "editor": "editor/docunote-editor-spec.md",
-    "export": "export/docunote-export-spec.md",
-    "foundation": "foundation/docunote-foundation-spec.md",
-    "gesture": "gesture/docunote-gesture-spec.md",
-    "handwriting": "handwriting/docunote-handwriting-spec.md",
-    "image": "image/docunote-image-spec.md",
-    "layout-engine": "layout-engine/docunote-layout-engine-spec.md",
-    "library": "library/docunote-library-spec.md",
-    "preferences": "preferences/docunote-preferences-spec.md",
-    "renderer": "renderer/docunote-renderer-spec.md",
-    "shape": "shape/docunote-shape-spec.md",
-    "storage": "storage/docunote-storage-spec.md",
-    "ui-assembly": "ui-assembly/docunote-ui-assembly-spec.md",
+    "typen": "file-format/file-format-spec.md",
+    "domain-model": "domain-model/domain-model-spec.md",
+    "editor": "editor/editor-spec.md",
+    "export": "export/export-spec.md",
+    "foundation": "foundation/foundation-spec.md",
+    "gesture": "gesture/gesture-spec.md",
+    "handwriting": "handwriting/handwriting-spec.md",
+    "image": "image/image-spec.md",
+    "layout-engine": "layout-engine/layout-engine-spec.md",
+    "library": "library/library-spec.md",
+    "preferences": "preferences/preferences-spec.md",
+    "renderer": "renderer/renderer-spec.md",
+    "shape": "shape/shape-spec.md",
+    "storage": "storage/storage-spec.md",
+    "ui-assembly": "ui-assembly/ui-assembly-spec.md",
 }
 
 HEADING_RE = re.compile(

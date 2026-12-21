@@ -55,4 +55,4 @@
 - Worklog: [Iter01 Implementation-12](https://starpiecenet.atlassian.net/browse/DOCUNOTE-278)(실기기 계량 · 선행 결정 정합 판단 · 결정 항목 D13 상신) · [Iter01 Implementation-13](https://starpiecenet.atlassian.net/browse/DOCUNOTE-278)(적용 · 가드 pre-fix RED · 재실측 항목)
 - 사용자 확정(2026-09-20): D13=B(권장안 채택). A(명목 유지)·C(프레임 발화) 는 위 Considered Options 의 사유로 기각.
 - 관련 ADR: [ADR-0117](ADR-0117-텍스트선택드래그의뷰포트가장자리자동스크롤과커서추종정의역분리.md)(부분 대체 대상 — 적분 항의 tick 시각 문장. 기제·밴드·속도·write 경로·armed-by-exit·스코프·재dispatch·정의역 분리는 유효) · [ADR-0014](ADR-0014-제스처엔진presentation귀속.md)(판정기 순수성 — 시계는 어댑터에만 주입되고 판정기의 이벤트·상태·액션 어휘는 무접촉) · [ADR-0114](ADR-0114-텍스트선택핸들드래그확장모델과드래그중메뉴프레임게이트.md)(드래그 모델과 두 진입점 — 무접촉) · [ADR-0011](ADR-0011-가역Viewport변환계약.md)(모든 write 는 가역 변환·경계 제한 경유 — 무접촉)
-- 관련 문서: [renderer Spec](../Specs/renderer/docunote-renderer-spec.md)(가장자리 자동 스크롤 절의 Δt 적분·tick 연속 항) · [editor Spec](../Specs/editor/docunote-editor-spec.md)(선택 핸들 드래그 절 — 가장자리 자동 스크롤 위임, 무변경)
+- 관련 문서: [renderer Spec](../Specs/renderer/renderer-spec.md)(가장자리 자동 스크롤 절의 Δt 적분·tick 연속 항) · [editor Spec](../Specs/editor/editor-spec.md)(선택 핸들 드래그 절 — 가장자리 자동 스크롤 위임, 무변경)

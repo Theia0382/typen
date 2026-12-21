@@ -1,8 +1,8 @@
-# Docunote 문서
+# Typen 문서
 
-Docunote 는 Android 태블릿 전용 하이브리드 노트 앱이다. 구조화된 텍스트 편집과 자유로운 손글씨를 한 문서 안에서 함께 다루고, 앱 내장 폰트와 결정론적 벡터 브러시로 디바이스가 달라도 같은 시각 결과를 보장한다. 문서는 자체 ZIP 컨테이너 `.dnote` 로 저장되며, 네트워크 없이 로컬에서만 동작한다. 가로 방향 태블릿 전용이고 스타일러스와 하드웨어 키보드를 함께 쓰는 사용을 전제한다.
+Typen(타이픈)은 Android 태블릿 전용 하이브리드 노트 앱이다. 구조화된 텍스트 편집과 자유로운 손글씨를 한 문서 안에서 함께 다루고, 앱 내장 폰트와 결정론적 벡터 브러시로 디바이스가 달라도 같은 시각 결과를 보장한다. 문서는 자체 ZIP 컨테이너 `.typen` 으로 저장되며, 네트워크 없이 로컬에서만 동작한다. 가로 방향 태블릿 전용이고 스타일러스와 하드웨어 키보드를 함께 쓰는 사용을 전제한다.
 
-Docunote 의 현행 설계·정의 문서 전량이 여기서 도달 가능하다. 개발 절차(이슈 · 브랜치 · 커밋 · PR · 개발 환경)는 [CONTRIBUTING.md](../CONTRIBUTING.md)에 있다. 문서는 3층 위계와 결정 원장으로 구성되며, 각 층은 소유하는 지식이 다르다. 같은 지식을 두 층이 함께 적지 않는다.
+Typen 의 현행 설계·정의 문서 전량이 여기서 도달 가능하다. 개발 절차(이슈 · 브랜치 · 커밋 · PR · 개발 환경)는 [CONTRIBUTING.md](../CONTRIBUTING.md)에 있다. 문서는 3층 위계와 결정 원장으로 구성되며, 각 층은 소유하는 지식이 다르다. 같은 지식을 두 층이 함께 적지 않는다.
 
 ## 1. 문서 위계
 
@@ -66,22 +66,22 @@ flowchart TB
 |---|---|---|
 | [Overview](Overview.md) | 1층 | 품질 목표·시스템 컨텍스트·모듈 지도·횡단 개념 |
 | [Specs 인덱스](Specs.md) | 2층 인덱스 | 도메인별 현행 Spec 과 Status, Spec 없는 모듈 목록 |
-| [dnote Spec](Specs/dnote/dnote-format-spec.md) | 2층 | `.dnote` 컨테이너와 `document.json` schema, 다형 직렬화 정책 |
-| [domain-model Spec](Specs/domain-model/docunote-domain-model-spec.md) | 2층 | 문서 모델의 정적 구조 — 클래스·시그니처·불변식·책임 분배 |
-| [editor Spec](Specs/editor/docunote-editor-spec.md) | 2층 | 편집 동적 동작 — 입력 반영·격상·페이지 삽입/삭제·IME·Undo/Redo·명령 dispatch, Editor 화면 focus 계약, 툴바 탭 패널 정적 구조 계약, 저장 실패 스냅샷 격리 보존·복구 제안 계약 |
-| [export Spec](Specs/export/docunote-export-spec.md) | 2층 | PDF 출력 — 출력 포트 계약 · 내보내기마다 조립하는 격리 렌더 스택과 재-layout 렌더 대상 · 페이지 박스 산출 · PDF 생성 시퀀스 · 스레드·실패·취소·자원 처분 |
-| [foundation Spec](Specs/foundation/docunote-foundation-spec.md) | 2층 | DI·로깅 기반 — 컨테이너 기동 · 정의 종류별 인스턴스 수명 배치 · 편집 스코프와 앱 수명 코루틴 스코프의 계약 · 이름 붙은 한정자 · 로깅 포트와 그 Android 구현의 빌드별 출력 · 계층별 로깅 수단 |
-| [formula Spec](Specs/formula/docunote-formula-spec.md) | 2층 | 수식 — 조판 포트와 엔진과 무관한 조판 결과 모델, 내장 typst 엔진 어댑터(감싸기 · 샌드박스 · 작업자 · 시간 제한 · 실패 종류), 수식 렌더러, 엔진 판 · 수식 폰트 고정과 엔진 고지 생성 |
-| [gesture Spec](Specs/gesture/docunote-gesture-spec.md) | 2층 | 포인터 입력의 순수 판정 — 상태 기계·전이표·2-finger 승격·진행 조작 종료·tap 사슬·입력 모드와 진입 라우팅, 엔진-어댑터 경계 계약 |
-| [handwriting Spec](Specs/handwriting/docunote-handwriting-spec.md) | 2층 | 스트로크 모델과 결정론적 Brush 알고리즘, 손글씨 렌더 |
-| [image Spec](Specs/image/docunote-image-spec.md) | 2층 | 이미지 element 모델·원본 · LOD·변형/crop·렌더 |
-| [layout-engine Spec](Specs/layout-engine/docunote-layout-engine-spec.md) | 2층 | 레이아웃 계산·EphemeralPage 생성/소멸·격상 atomicity·Hit Test·캐싱 |
-| [library Spec](Specs/library/docunote-library-spec.md) | 2층 | 다중 문서 관리 — 저장소 연산별 실패 계약 · 저장소 레이아웃 · 인덱스 영속과 자가 복구 · 썸네일 수명 · Import 게이트 · 저장 실패 산출물 저장소(마커 · 복구 사이드카) · 항목별 사이드카 저장소(뷰포트 앵커 · 페이지 배열 축) · 동시성, Library 화면의 행동 계약 |
-| [preferences Spec](Specs/preferences/docunote-preferences-spec.md) | 2층 | 사용자 설정 — 앱 전역 설정의 영속(사용자 설정 파일 · 손상 교체 · 쓰기 직렬화), 최근 사용 색 목록 규칙, 앱 기본 페이지 배열 축의 저장 · 읽기 규칙, 관찰 공유 · 기록 수명 · 입출력 예외 흡수를 맡는 설정별 앱 수명 보유자 |
-| [renderer Spec](Specs/renderer/docunote-renderer-spec.md) | 2층 | 렌더 진입점과 합성 순서·매체별 처리·좌표 공간 체인·Viewport 변환 |
-| [shape Spec](Specs/shape/docunote-shape-spec.md) | 2층 | 도형 element 모델·ShapeEngine·스타일·렌더 |
-| [storage Spec](Specs/storage/docunote-storage-spec.md) | 2층 | 저장·직렬화 구현 — 문서 저장소와 파일 연산의 계약 · 원자 쓰기와 검증 게이트 · 문서 예외의 발생과 매핑 · 스레딩과 호출자 직렬화 · 원자 쓰기 소비자 · 로드 파이프라인 · 이미지 바이트 결선 · 입력 견고성. wire 형식은 dnote Spec |
-| [ui-assembly Spec](Specs/ui-assembly/docunote-ui-assembly-spec.md) | 2층 | 화면 조립 — 앱 셸(단일 Activity·합성 루트·라우트와 백 스택·외부 열기·테마·표시 서식 유틸)과 Editor 화면 조립(편집 진입 호스트·컴포지션 트리·상태 소유·명령 경로·IME 배치·콘텐츠 캔버스 레이어 스택·뷰포트 writer 중재·툴바 호스팅·표면 목록). 화면의 행동 계약은 기능 Spec 에 위임 |
+| [typen Spec](Specs/file-format/file-format-spec.md) | 2층 | `.typen` 컨테이너와 `document.json` schema, 다형 직렬화 정책 |
+| [domain-model Spec](Specs/domain-model/domain-model-spec.md) | 2층 | 문서 모델의 정적 구조 — 클래스·시그니처·불변식·책임 분배 |
+| [editor Spec](Specs/editor/editor-spec.md) | 2층 | 편집 동적 동작 — 입력 반영·격상·페이지 삽입/삭제·IME·Undo/Redo·명령 dispatch, Editor 화면 focus 계약, 툴바 탭 패널 정적 구조 계약, 저장 실패 스냅샷 격리 보존·복구 제안 계약 |
+| [export Spec](Specs/export/export-spec.md) | 2층 | PDF 출력 — 출력 포트 계약 · 내보내기마다 조립하는 격리 렌더 스택과 재-layout 렌더 대상 · 페이지 박스 산출 · PDF 생성 시퀀스 · 스레드·실패·취소·자원 처분 |
+| [foundation Spec](Specs/foundation/foundation-spec.md) | 2층 | DI·로깅 기반 — 컨테이너 기동 · 정의 종류별 인스턴스 수명 배치 · 편집 스코프와 앱 수명 코루틴 스코프의 계약 · 이름 붙은 한정자 · 로깅 포트와 그 Android 구현의 빌드별 출력 · 계층별 로깅 수단 |
+| [formula Spec](Specs/formula/formula-spec.md) | 2층 | 수식 — 조판 포트와 엔진과 무관한 조판 결과 모델, 내장 typst 엔진 어댑터(감싸기 · 샌드박스 · 작업자 · 시간 제한 · 실패 종류), 수식 렌더러, 엔진 판 · 수식 폰트 고정과 엔진 고지 생성 |
+| [gesture Spec](Specs/gesture/gesture-spec.md) | 2층 | 포인터 입력의 순수 판정 — 상태 기계·전이표·2-finger 승격·진행 조작 종료·tap 사슬·입력 모드와 진입 라우팅, 엔진-어댑터 경계 계약 |
+| [handwriting Spec](Specs/handwriting/handwriting-spec.md) | 2층 | 스트로크 모델과 결정론적 Brush 알고리즘, 손글씨 렌더 |
+| [image Spec](Specs/image/image-spec.md) | 2층 | 이미지 element 모델·원본 · LOD·변형/crop·렌더 |
+| [layout-engine Spec](Specs/layout-engine/layout-engine-spec.md) | 2층 | 레이아웃 계산·EphemeralPage 생성/소멸·격상 atomicity·Hit Test·캐싱 |
+| [library Spec](Specs/library/library-spec.md) | 2층 | 다중 문서 관리 — 저장소 연산별 실패 계약 · 저장소 레이아웃 · 인덱스 영속과 자가 복구 · 썸네일 수명 · Import 게이트 · 저장 실패 산출물 저장소(마커 · 복구 사이드카) · 항목별 사이드카 저장소(뷰포트 앵커 · 페이지 배열 축) · 동시성, Library 화면의 행동 계약 |
+| [preferences Spec](Specs/preferences/preferences-spec.md) | 2층 | 사용자 설정 — 앱 전역 설정의 영속(사용자 설정 파일 · 손상 교체 · 쓰기 직렬화), 최근 사용 색 목록 규칙, 앱 기본 페이지 배열 축의 저장 · 읽기 규칙, 관찰 공유 · 기록 수명 · 입출력 예외 흡수를 맡는 설정별 앱 수명 보유자 |
+| [renderer Spec](Specs/renderer/renderer-spec.md) | 2층 | 렌더 진입점과 합성 순서·매체별 처리·좌표 공간 체인·Viewport 변환 |
+| [shape Spec](Specs/shape/shape-spec.md) | 2층 | 도형 element 모델·ShapeEngine·스타일·렌더 |
+| [storage Spec](Specs/storage/storage-spec.md) | 2층 | 저장·직렬화 구현 — 문서 저장소와 파일 연산의 계약 · 원자 쓰기와 검증 게이트 · 문서 예외의 발생과 매핑 · 스레딩과 호출자 직렬화 · 원자 쓰기 소비자 · 로드 파이프라인 · 이미지 바이트 결선 · 입력 견고성. wire 형식은 typen Spec |
+| [ui-assembly Spec](Specs/ui-assembly/ui-assembly-spec.md) | 2층 | 화면 조립 — 앱 셸(단일 Activity·합성 루트·라우트와 백 스택·외부 열기·테마·표시 서식 유틸)과 Editor 화면 조립(편집 진입 호스트·컴포지션 트리·상태 소유·명령 경로·IME 배치·콘텐츠 캔버스 레이어 스택·뷰포트 writer 중재·툴바 호스팅·표면 목록). 화면의 행동 계약은 기능 Spec 에 위임 |
 | [Decisions 인덱스](Decisions.md) | 원장 | 아키텍처 결정 원장 — 주제별 · 번호순 (ADR 개별 문서는 이 원장이 등재) |
 | [QA 인덱스](QA.md) | How-to | 테스트 실행·검증 문서 인덱스 — 테스트 실행 정책 · 테스트 전략 · 프레임 성능 측정 · 메모리 측정 등재, 현행 수동 검증 문서 없음 |
 | [테스트 실행 정책](QA/테스트실행정책.md) | How-to | JVM 단위 테스트 전체 실행의 격리 경계·hang 상한·정상 완주 기준선 |

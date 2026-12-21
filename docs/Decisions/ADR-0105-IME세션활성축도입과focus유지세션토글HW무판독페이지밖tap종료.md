@@ -84,4 +84,4 @@ Active→Inactive 전이 트리거(D3):
 
 - Worklog: [DOCUNOTE-254 1차 Investigation](https://starpiecenet.atlassian.net/browse/DOCUNOTE-254) (현황·근본 원인·물리 모델·보존 축) / [2차 Investigation](https://starpiecenet.atlassian.net/browse/DOCUNOTE-254) (D1~D6 확정 조합·재구성 방침) / [Planning](https://starpiecenet.atlassian.net/browse/DOCUNOTE-254) (설계·Stage 분해·지우개 시점 예외·페이지 밖 long-press 처분)
 - 선행 방침의 출처: [DOCUNOTE-243 Issue Worklog](https://starpiecenet.atlassian.net/browse/DOCUNOTE-243) 의 P10(하드웨어 키보드 연결 판독 설계)·R-D3(블루투스 슬립 폴백)
-- 관련 명세: [Editor Spec](../Specs/editor/docunote-editor-spec.md) (IME 세션 활성 축 계약 절과 용어는 이 결정에 따라 개정된다) · [renderer Spec](../Specs/renderer/docunote-renderer-spec.md) (EditorCanvas 파라미터·커서 추종 비발화 목록)
+- 관련 명세: [Editor Spec](../Specs/editor/editor-spec.md) (IME 세션 활성 축 계약 절과 용어는 이 결정에 따라 개정된다) · [renderer Spec](../Specs/renderer/renderer-spec.md) (EditorCanvas 파라미터·커서 추종 비발화 목록)

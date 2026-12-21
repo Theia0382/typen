@@ -12,7 +12,7 @@
 
 Docunote 에서 커서가 접힌 상태(선택 영역 없음)로 툴바의 Bold 를 누르면, 그 서식은 문서에 즉시 쓰이지 않는다. 접힌 상태의 서식 적용 명령은 도메인에서 NoOp 이고, 의도는 `EditorViewModel` 의 `pendingFormat`(transient patch)에 담겼다가 **다음 텍스트 입력에서 소비**되어 그 입력의 서식으로 실린다. "다음에 칠 글자에 적용할 의도" 를 문서 변경 없이 들고 있는 채널이다.
 
-이 채널의 수명은 명령별 해제 판정표가 정한다 (`app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:884-890`). 보존되는 명령은 텍스트 입력·서식 적용·IME 조합 취소 3종뿐이고 **나머지는 전부 해제된다**(`else -> _pendingFormat.value != null`). `InsertParagraphBreak`(Enter)도 그 `else` 에 걸려 해제된다. DOCUNOTE-171 이 "paragraph 분할 시 서식 적용 의도 소멸" 사유로 확정했고, editor Spec §4.3.3.3 해제 조건 표가 이를 성문화하고 있다.
+이 채널의 수명은 명령별 해제 판정표가 정한다 (`app/src/main/java/com/starpiece/typen/application/viewmodel/EditorViewModel.kt:884-890`). 보존되는 명령은 텍스트 입력·서식 적용·IME 조합 취소 3종뿐이고 **나머지는 전부 해제된다**(`else -> _pendingFormat.value != null`). `InsertParagraphBreak`(Enter)도 그 `else` 에 걸려 해제된다. DOCUNOTE-171 이 "paragraph 분할 시 서식 적용 의도 소멸" 사유로 확정했고, editor Spec §4.3.3.3 해제 조건 표가 이를 성문화하고 있다.
 
 그 귀결이 **"Bold 토글 → Enter → 입력" 에서 Bold 를 잃는 동작**이다. 이것은 구현 결함이 아니라 의도된 정책의 산물이므로, 바꾸는 것은 버그 수정이 아니라 정책 개정이다.
 

@@ -64,6 +64,6 @@
 
 - 이슈: [DOCUNOTE-348](https://starpiecenet.atlassian.net/browse/DOCUNOTE-348) / 분석 기점 commit: `eeeae57a9` (획 점이 `document.json` 하나에 JSON 으로 · 순차 전량 읽기 · 메모리 원본 전체 재직렬화)
 - 사용자 확정: 2026-10-10 (게이트 ① D1 = A · D2 = A)
-- 실측: 손글씨 시험 문서(`tools/dnote_testdoc.py --rng-seed 346`)의 표현별 크기, OpenJDK `java.util.zip` 의 STORED 복사 · CRC 손상 검출 · DEFLATED 복사 불가 확인. Android libcore 거동은 이 이슈의 instrumented 특성 테스트로 확인한다
+- 실측: 손글씨 시험 문서(`tools/typen_testdoc.py --rng-seed 346`)의 표현별 크기, OpenJDK `java.util.zip` 의 STORED 복사 · CRC 손상 검출 · DEFLATED 복사 불가 확인. Android libcore 거동은 이 이슈의 instrumented 특성 테스트로 확인한다
 - 등재 판정: 실질 대안 표현 2 · 압축 4, 파일 형식이라 되돌리기 비쌈(부호 판 상향 · 옛 앱 거부), 직렬화 · 저장 · Library · 복구를 가로지르는 형식 규약, "왜 획만 이진인가 · 왜 압축하지 않나" 는 6개월 뒤 다시 물을 결정
 - 관련 결정: [ADR-0215](ADR-0215-문서원본의문서값밖보유와페이지단위컨테이너형식30.md) (형식 3.0 항목 구성 — 이 ADR 이 배치 · 압축을 정함) · [ADR-0004](ADR-0004-dnote자체포맷채택.md) · [ADR-0003](ADR-0003-KotlinxSerialization채택.md) (관련 — 대체 아님) · [ADR-0216](ADR-0216-획LOD의element별벡터형태.md) (획 LOD 의 element 별 벡터 형태)

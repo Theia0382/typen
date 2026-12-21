@@ -1,0 +1,29 @@
+[package]
+name = "typen-formula"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Typen formula engine — typesets one typst formula and returns an engine-independent record over JNI"
+
+[lib]
+name = "typen_formula"
+crate-type = ["cdylib"]
+
+[dependencies]
+# 엔진 판은 정확 판으로 고정한다(ADR-0279) — 업그레이드는 그 자체로 결정이다
+typst = "=0.15.1"
+typst-layout = "=0.15.1"
+comemo = "0.5"
+jni = "0.21"
+
+[features]
+# 호스트 테스트 빌드 전용 — 패닉 표지 소스로 진입점의 패닉 경계를 지나게 한다. Android 빌드는 켜지 않는다
+test-hooks = []
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true
+# catch_unwind 가 패닉을 잡으려면 unwind 여야 한다
+panic = "unwind"

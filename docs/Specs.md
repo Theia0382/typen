@@ -10,22 +10,22 @@ Status 와 등급 표기는 **다른 축**이다. Status 는 문서가 스스로
 
 | 도메인 | 현행 문서 | Status | 등급 표기 |
 |---|---|---|---|
-| dnote | [.dnote 파일 형식 Spec](Specs/dnote/dnote-format-spec.md) | Stable | **도입** (절 85개 전건 표기) |
-| domain-model | [Domain Model Spec](Specs/domain-model/docunote-domain-model-spec.md) | Stable | **도입** (절 61개 전건 표기) |
-| editor | [Editor Spec](Specs/editor/docunote-editor-spec.md) | Draft | **도입** (절 235개 전건 표기) |
-| export | [Export Spec](Specs/export/docunote-export-spec.md) | Draft | **도입** (절 17개 전건 표기) |
-| foundation | [Foundation Spec](Specs/foundation/docunote-foundation-spec.md) | Draft | **도입** (절 19개 전건 표기) |
-| formula | [수식 Spec](Specs/formula/docunote-formula-spec.md) | Draft | **도입** (절 28개 전건 표기) |
-| gesture | [Gesture Spec](Specs/gesture/docunote-gesture-spec.md) | Draft | **도입** (절 42개 전건 표기) |
-| handwriting | [Handwriting Spec](Specs/handwriting/docunote-handwriting-spec.md) | Draft | **도입** (절 55개 전건 표기) |
-| image | [Image Spec](Specs/image/docunote-image-spec.md) | Draft | **도입** (절 66개 전건 표기) |
-| layout-engine | [LayoutEngine Spec](Specs/layout-engine/docunote-layout-engine-spec.md) | Stable | **도입** (절 87개 전건 표기) |
-| library | [Library Spec](Specs/library/docunote-library-spec.md) | Draft | **도입** (절 60개 전건 표기) |
-| preferences | [사용자 설정 Spec](Specs/preferences/docunote-preferences-spec.md) | Draft | **도입** (절 21개 전건 표기) |
-| renderer | [Renderer Spec](Specs/renderer/docunote-renderer-spec.md) | Draft | **도입** (전건 표기) |
-| shape | [Shape Spec](Specs/shape/docunote-shape-spec.md) | Draft | **도입** (절 39개 전건 표기) |
-| storage | [Storage Spec](Specs/storage/docunote-storage-spec.md) | Draft | **도입** (절 38개 전건 표기) |
-| ui-assembly | [UI 조립 Spec](Specs/ui-assembly/docunote-ui-assembly-spec.md) | Draft | **도입** (절 79개 전건 표기) |
+| typen | [.typen 파일 형식 Spec](Specs/file-format/file-format-spec.md) | Stable | **도입** (절 85개 전건 표기) |
+| domain-model | [Domain Model Spec](Specs/domain-model/domain-model-spec.md) | Stable | **도입** (절 61개 전건 표기) |
+| editor | [Editor Spec](Specs/editor/editor-spec.md) | Draft | **도입** (절 235개 전건 표기) |
+| export | [Export Spec](Specs/export/export-spec.md) | Draft | **도입** (절 17개 전건 표기) |
+| foundation | [Foundation Spec](Specs/foundation/foundation-spec.md) | Draft | **도입** (절 19개 전건 표기) |
+| formula | [수식 Spec](Specs/formula/formula-spec.md) | Draft | **도입** (절 28개 전건 표기) |
+| gesture | [Gesture Spec](Specs/gesture/gesture-spec.md) | Draft | **도입** (절 42개 전건 표기) |
+| handwriting | [Handwriting Spec](Specs/handwriting/handwriting-spec.md) | Draft | **도입** (절 55개 전건 표기) |
+| image | [Image Spec](Specs/image/image-spec.md) | Draft | **도입** (절 66개 전건 표기) |
+| layout-engine | [LayoutEngine Spec](Specs/layout-engine/layout-engine-spec.md) | Stable | **도입** (절 87개 전건 표기) |
+| library | [Library Spec](Specs/library/library-spec.md) | Draft | **도입** (절 60개 전건 표기) |
+| preferences | [사용자 설정 Spec](Specs/preferences/preferences-spec.md) | Draft | **도입** (절 21개 전건 표기) |
+| renderer | [Renderer Spec](Specs/renderer/renderer-spec.md) | Draft | **도입** (전건 표기) |
+| shape | [Shape Spec](Specs/shape/shape-spec.md) | Draft | **도입** (절 39개 전건 표기) |
+| storage | [Storage Spec](Specs/storage/storage-spec.md) | Draft | **도입** (절 38개 전건 표기) |
+| ui-assembly | [UI 조립 Spec](Specs/ui-assembly/ui-assembly-spec.md) | Draft | **도입** (절 79개 전건 표기) |
 
 ### 두 열의 뜻
 
