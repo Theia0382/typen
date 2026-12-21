@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """수식 엔진 Rust 크레이트 고지 생성기.
 
-`app/src/main/rust/docunote-formula` 의 `cargo metadata`(잠금 파일 기준, 대상 aarch64-linux-android)에서 Android
+`app/src/main/rust/typen-formula` 의 `cargo metadata`(잠금 파일 기준, 대상 aarch64-linux-android)에서 Android
 라이브러리에 링크되는 크레이트를 골라 번들 고지 `app/src/main/assets/LICENSE.txt` 의 PART 4 를 만들고, 고지에서 뺀 잠금
 파일 패키지를 사유와 함께 `notice-excluded.txt` 에 적는다. 두 파일은 손으로 고치지 않는다 — 잠금 파일이 바뀌면 다시 만든다
 (단위 테스트 BundledLicenseNoticeGuardTest 가 잠금 파일 sha256 · 패키지 집합으로 대조한다).
@@ -33,7 +33,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-CRATE = ROOT / "app/src/main/rust/docunote-formula"
+CRATE = ROOT / "app/src/main/rust/typen-formula"
 LOCK = CRATE / "Cargo.lock"
 EXCLUDED = CRATE / "notice-excluded.txt"
 NOTICE = ROOT / "app/src/main/assets/LICENSE.txt"
@@ -284,7 +284,7 @@ def generate() -> tuple[str, str]:
 
     part4 = (
         f"{PART4_HEADER}\n"
-        "The formula engine (lib/arm64-v8a/libdocunote_formula.so) is built\n"
+        "The formula engine (lib/arm64-v8a/libtypen_formula.so) is built\n"
         "from the Rust crates listed below, unmodified. Where a crate is\n"
         "offered under a choice of licenses, it is used under the license\n"
         "shown in brackets. The Apache License, Version 2.0 text is copied\n"

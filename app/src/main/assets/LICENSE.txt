@@ -912,7 +912,7 @@ NOTICE file.
 PART 4 — Formula Engine (Rust crates)
 ----------------------------------------------------------------
 
-The formula engine (lib/arm64-v8a/libdocunote_formula.so) is built
+The formula engine (lib/arm64-v8a/libtypen_formula.so) is built
 from the Rust crates listed below, unmodified. Where a crate is
 offered under a choice of licenses, it is used under the license
 shown in brackets. The Apache License, Version 2.0 text is copied

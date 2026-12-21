@@ -401,7 +401,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "docunote-formula"
+name = "typen-formula"
 version = "0.1.0"
 dependencies = [
  "comemo",

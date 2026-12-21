@@ -350,7 +350,7 @@ class TypstFormulaTypesetterTest {
 
     @Test
     fun `an engine that cannot be loaded makes every request unavailable`() {
-        val engine = FakeEngine(loadResult = Result.failure(UnsatisfiedLinkError("dlopen failed: library \"libdocunote_formula.so\" not found")))
+        val engine = FakeEngine(loadResult = Result.failure(UnsatisfiedLinkError("dlopen failed: library \"libtypen_formula.so\" not found")))
         val t = typesetter(engine)
 
         repeat(2) {

@@ -8,7 +8,7 @@ cc 1.8.0 — build-time dependency only, not linked into the library
 comemo-macros 0.5.1 — procedural macro, runs at build time only
 crunchy 0.2.4 — not used on aarch64-linux-android
 displaydoc 0.2.7 — procedural macro, runs at build time only
-docunote-formula 0.1.0 — this crate itself (Docunote)
+typen-formula 0.1.0 — this crate itself (Typen)
 enum-ordinalize-derive 4.4.2 — procedural macro, runs at build time only
 fastrand 2.5.0 — build-time dependency only, not linked into the library
 find-msvc-tools 0.1.14 — build-time dependency only, not linked into the library

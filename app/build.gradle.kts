@@ -6,11 +6,11 @@ plugins {
     jacoco
 }
 
-// 수식 엔진(Rust 크레이트 docunote-formula) 경로 — 아래 cargo 작업과 단위 테스트 배선이 함께 쓴다
-val formulaCrateDir = layout.projectDirectory.dir("src/main/rust/docunote-formula")
+// 수식 엔진(Rust 크레이트 typen-formula) 경로 — 아래 cargo 작업과 단위 테스트 배선이 함께 쓴다
+val formulaCrateDir = layout.projectDirectory.dir("src/main/rust/typen-formula")
 val formulaCargoTargetDir = layout.buildDirectory.dir("rust/target").get().asFile
 /** 호스트용 수식 엔진 라이브러리(cargoBuildHost 산출) — 엔진 통합 테스트가 적재한다. */
-val formulaHostLibrary = formulaCargoTargetDir.resolve("release/libdocunote_formula.so")
+val formulaHostLibrary = formulaCargoTargetDir.resolve("release/libtypen_formula.so")
 /** 수식 엔진 World 에 넣는 폰트가 있는 앱 자산 디렉터리 — Rust 테스트와 엔진 통합 테스트가 읽는다. */
 val formulaFontDir = layout.projectDirectory.dir("src/main/assets/fonts")
 
@@ -176,7 +176,7 @@ tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach 
     }
 }
 
-// ── 수식 엔진(Rust 크레이트 docunote-formula) 빌드 ─────────────────────────────────────────────────────────────
+// ── 수식 엔진(Rust 크레이트 typen-formula) 빌드 ─────────────────────────────────────────────────────────────
 // Android 대상(arm64-v8a)은 cargo-ndk 로 빌드해 빌드 유형마다 jniLibs 생성 원천으로 싣고, 호스트 대상은 엔진 통합 테스트와
 // Rust 테스트용으로 빌드한다. Rust 는 debug 앱에서도 release 프로필로 빌드한다(조판 시간 실측은 최적화한 엔진의 값이어야
 // 한다). 툴체인 판은 크레이트의 rust-toolchain.toml 이 고정한다. cargo · cargo-ndk 는 ~/.cargo/bin 을 먼저 찾는다 —

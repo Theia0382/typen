@@ -1,12 +1,12 @@
 [package]
-name = "docunote-formula"
+name = "typen-formula"
 version = "0.1.0"
 edition = "2024"
 publish = false
-description = "Docunote formula engine — typesets one typst formula and returns an engine-independent record over JNI"
+description = "Typen formula engine — typesets one typst formula and returns an engine-independent record over JNI"
 
 [lib]
-name = "docunote_formula"
+name = "typen_formula"
 crate-type = ["cdylib"]
 
 [dependencies]

@@ -175,8 +175,8 @@ class BundledLicenseNoticeGuardTest {
         const val BUILD_SCRIPT = "build.gradle.kts"
         const val NOTICE_FILE = "src/main/assets/LICENSE.txt"
 
-        const val LOCK_FILE = "src/main/rust/docunote-formula/Cargo.lock"
-        const val EXCLUDED_FILE = "src/main/rust/docunote-formula/notice-excluded.txt"
+        const val LOCK_FILE = "src/main/rust/typen-formula/Cargo.lock"
+        const val EXCLUDED_FILE = "src/main/rust/typen-formula/notice-excluded.txt"
 
         /** 고지 각 부의 절 제목 줄. */
         const val PART1_TITLE = "PART 1 — Bundled Fonts"

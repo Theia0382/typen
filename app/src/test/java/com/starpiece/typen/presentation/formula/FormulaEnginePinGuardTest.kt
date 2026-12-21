@@ -22,7 +22,7 @@ import java.security.MessageDigest
  */
 class FormulaEnginePinGuardTest {
 
-    private val crate = File("src/main/rust/docunote-formula")
+    private val crate = File("src/main/rust/typen-formula")
 
     @Test
     fun `P-1 - Cargo toml pins typst to an exact version`() {

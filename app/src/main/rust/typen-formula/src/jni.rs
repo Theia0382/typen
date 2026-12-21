@@ -1,4 +1,4 @@
-//! JNI 진입점 — `com.starpiece.docunote.presentation.formula.engine.TypstNative` 의 `external` 선언과 짝이다.
+//! JNI 진입점 — `com.starpiece.typen.presentation.formula.engine.TypstNative` 의 `external` 선언과 짝이다.
 //!
 //! 모든 진입점은 패닉을 잡는다 — Rust 패닉이 JNI 경계를 넘으면 정의되지 않은 동작이다. 조판 중 패닉은 "엔진 패닉"
 //! 레코드로, 그 밖의 진입점의 패닉은 실패 값(핸들 0 · null)으로 돌려준다. 핸들(World)은 만든 스레드에서만 쓴다.
