@@ -57,7 +57,7 @@ class LibraryScrollScenarioTest : BaseTest() {
         LibraryItem(
             id = "id-$i",
             displayName = "Doc $i",
-            sourceUri = "/tmp/test/id-$i.dnote",
+            sourceUri = "/tmp/test/id-$i.typen",
             createdAt = 0L,
             modifiedAt = i.toLong(),
         )

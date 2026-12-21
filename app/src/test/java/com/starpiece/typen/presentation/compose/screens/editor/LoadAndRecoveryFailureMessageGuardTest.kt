@@ -9,7 +9,7 @@ import com.starpiece.typen.data.file.LocalFileManager
 import com.starpiece.typen.data.library.MarkerFileSaveFailureStore
 import com.starpiece.typen.data.library.SidecarRecoverySnapshotStore
 import com.starpiece.typen.data.repository.LocalDocumentRepository
-import com.starpiece.typen.data.serializer.dnote.DnoteDocumentSerializer
+import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
 import com.starpiece.typen.domain.common.logging.NoOpLogger
 import com.starpiece.typen.domain.document.exception.DomainInvariantViolation
 import com.starpiece.typen.domain.document.model.Document
@@ -64,7 +64,7 @@ class LoadAndRecoveryFailureMessageGuardTest : BaseTest() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         fileManager = LocalFileManager(context)
         baseDir = File(fileManager.getDefaultDirectory()).apply { mkdirs() }
-        val serializer = DnoteDocumentSerializer(TestImageLodEncoder)
+        val serializer = TypenDocumentSerializer(TestImageLodEncoder)
         documentRepository = LocalDocumentRepository(fileManager, serializer)
         val json = Json {
             prettyPrint = false
@@ -93,7 +93,7 @@ class LoadAndRecoveryFailureMessageGuardTest : BaseTest() {
     /** G-M2: 손상 파일 로드 실패 → 다이얼로그 문면은 분류 문면 + 진단, 경로 · 확장자 없음 */
     @Test
     fun loadFailureReason_corruptedFile_showsClassifiedTextWithoutPath() = runBlocking {
-        val file = File(baseDir, "corrupted-${System.nanoTime()}.dnote")
+        val file = File(baseDir, "corrupted-${System.nanoTime()}.typen")
         documentRepository.saveDocument(Document.createEmpty(), file.absolutePath)
         RandomAccessFile(file, "rw").use { it.setLength(file.length() / 2) }
 
@@ -103,7 +103,7 @@ class LoadAndRecoveryFailureMessageGuardTest : BaseTest() {
         val reason = formatLoadFailureReason(failure!!)
 
         assertThat(reason).doesNotContain(file.absolutePath)
-        assertThat(reason).doesNotContain(".dnote")
+        assertThat(reason).doesNotContain(".typen")
         assertThat(reason).startsWith("문서 열기 실패: 문서 파일이 손상되었습니다 (진단: ")
     }
 
@@ -111,7 +111,7 @@ class LoadAndRecoveryFailureMessageGuardTest : BaseTest() {
     @Test
     fun loadFailureReason_invariantViolation_keepsInvariantId() {
         val violation = DomainInvariantViolation(message = "Invariant I-PP3 violation", invariantId = "I-PP3")
-        val wrapped = DeserializationException("Failed to deserialize document: /path/doc.dnote", violation)
+        val wrapped = DeserializationException("Failed to deserialize document: /path/doc.typen", violation)
 
         assertThat(formatLoadFailureReason(wrapped)).contains("I-PP3")
     }
@@ -137,7 +137,7 @@ class LoadAndRecoveryFailureMessageGuardTest : BaseTest() {
 
     private fun assertRecoveryMessage(message: String) {
         assertThat(message).doesNotContain("/data/")
-        assertThat(message).doesNotContain(".dnote")
+        assertThat(message).doesNotContain(".typen")
         assertThat(message).doesNotContain("DocumentId(")
         assertThat(message.lines()).contains("사유: 파일을 쓰지 못했습니다 (진단: IOException)")
         // 대조 — modal 의 앞뒤 고정 문장은 그대로다(현행도 같음)
@@ -153,7 +153,7 @@ class LoadAndRecoveryFailureMessageGuardTest : BaseTest() {
         )
         val libraryRepository = mockk<LibraryRepository>()
         coEvery { libraryRepository.saveDocument(any(), any(), any()) } throws DomainIOException(
-            "Failed to move temporary file to target: /data/user/0/com.starpiece.typen/files/library/$itemId.dnote.",
+            "Failed to move temporary file to target: /data/user/0/com.starpiece.typen/files/library/$itemId.typen.",
         )
         AutoSaveController(
             itemId = itemId,

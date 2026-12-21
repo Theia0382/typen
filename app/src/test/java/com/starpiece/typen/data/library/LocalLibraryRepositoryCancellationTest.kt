@@ -11,7 +11,7 @@ import com.starpiece.typen.data.file.LocalFileManager
 import com.starpiece.typen.data.library.index.LibraryIndexStore
 import com.starpiece.typen.data.repository.LocalDocumentRepository
 import com.starpiece.typen.data.serializer.DocumentSerializer
-import com.starpiece.typen.data.serializer.dnote.DnoteDocumentSerializer
+import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
 import com.starpiece.typen.domain.document.model.Document
 import com.starpiece.typen.domain.document.repository.DocumentRepository
 import com.starpiece.typen.domain.export.PdfExporter
@@ -83,7 +83,7 @@ class LocalLibraryRepositoryCancellationTest : BaseTest() {
     private lateinit var applicationScope: CoroutineScope
     private lateinit var callerScope: CoroutineScope
 
-    private val dnoteSerializer = DnoteDocumentSerializer(TestImageLodEncoder)
+    private val typenSerializer = TypenDocumentSerializer(TestImageLodEncoder)
 
     /** 이번 테스트가 취소할 호출 Job — 훅이 켜지면 훅 자리에서 이 Job 을 취소한다. */
     private val callerJob = AtomicReference<Job?>(null)
@@ -118,11 +118,11 @@ class LocalLibraryRepositoryCancellationTest : BaseTest() {
             manifestJson = json,
             baseDirProvider = { baseDir },
         )
-        plainDocumentRepository = LocalDocumentRepository(fileManager, dnoteSerializer)
+        plainDocumentRepository = LocalDocumentRepository(fileManager, typenSerializer)
         val hookedDocumentRepository = HookedDocumentRepository(
             delegate = LocalDocumentRepository(
                 HookedFileManager(fileManager, beforeDelete = beforeDocumentFileDelete),
-                HookedSerializer(dnoteSerializer, afterSerialize, afterDeserialize),
+                HookedSerializer(typenSerializer, afterSerialize, afterDeserialize),
             ),
             afterCreate = afterCreateDocument,
             afterLoad = afterLoadDocument,
@@ -253,7 +253,7 @@ class LocalLibraryRepositoryCancellationTest : BaseTest() {
     fun createDocument_cancelledBeforeFirstWrite_writesNothing() = runBlocking {
         repository.get("warm-up")
         val itemsBefore = repository.observeAllSnapshot()
-        val filesBefore = dnoteFiles()
+        val filesBefore = typenFiles()
         val reached = armCancelAt(afterCreateDocument)
 
         val thrown = runCancellable { repository.createDocument(displayName = NEW_NAME) }
@@ -261,7 +261,7 @@ class LocalLibraryRepositoryCancellationTest : BaseTest() {
         assertThat(reached.get()).isEqualTo(1)
         assertThat(thrown).isInstanceOf(CancellationException::class.java)
         assertThat(repository.observeAllSnapshot()).isEqualTo(itemsBefore)
-        assertThat(dnoteFiles()).isEqualTo(filesBefore)
+        assertThat(typenFiles()).isEqualTo(filesBefore)
     }
 
     /** G-L4 삭제: 본문 파일 삭제 직전 취소 → 파일 · 목록 · 인덱스에서 모두 제거, 호출자는 CE */
@@ -283,7 +283,7 @@ class LocalLibraryRepositoryCancellationTest : BaseTest() {
     @Test
     fun import_cancelledAtIndexWrite_completesAndPersistsIndex() = runBlocking {
         repository.get("warm-up")
-        val bytes = dnoteBytes()
+        val bytes = typenBytes()
         val itemsBefore = repository.observeAllSnapshot()
         val reached = armCancelAt(beforeIndexWrite)
 
@@ -303,9 +303,9 @@ class LocalLibraryRepositoryCancellationTest : BaseTest() {
     @Test
     fun import_cancelledAfterOpen_writesNothing() = runBlocking {
         repository.get("warm-up")
-        val bytes = dnoteBytes()
+        val bytes = typenBytes()
         val itemsBefore = repository.observeAllSnapshot()
-        val filesBefore = dnoteFiles()
+        val filesBefore = typenFiles()
         val reached = armCancelAt(afterLoadDocument)
 
         val thrown = runCancellable { repository.importFromStream(bytes.inputStream(), NEW_NAME) }
@@ -313,14 +313,14 @@ class LocalLibraryRepositoryCancellationTest : BaseTest() {
         assertThat(reached.get()).isEqualTo(1)
         assertThat(thrown).isInstanceOf(CancellationException::class.java)
         assertThat(repository.observeAllSnapshot()).isEqualTo(itemsBefore)
-        assertThat(dnoteFiles()).isEqualTo(filesBefore)
+        assertThat(typenFiles()).isEqualTo(filesBefore)
     }
 
     // -----------------------------------------------------------------
     // 내보내기 (G-L3)
     // -----------------------------------------------------------------
 
-    /** G-L3: .dnote 내보내기 복사 중 취소 → false 가 아니라 CE */
+    /** G-L3: .typen 내보내기 복사 중 취소 → false 가 아니라 CE */
     @Test
     fun exportToStream_cancelledDuringCopy_propagatesCancellation() = runBlocking {
         val item = repository.createDocument(displayName = OLD_NAME)
@@ -339,7 +339,7 @@ class LocalLibraryRepositoryCancellationTest : BaseTest() {
         assertThat(thrown).isInstanceOf(CancellationException::class.java)
     }
 
-    /** G-L3 대조 leg: 취소 없는 .dnote 내보내기 → true */
+    /** G-L3 대조 leg: 취소 없는 .typen 내보내기 → true */
     @Test
     fun exportToStream_notCancelled_returnsTrue() = runBlocking {
         val item = repository.createDocument(displayName = OLD_NAME)
@@ -403,17 +403,17 @@ class LocalLibraryRepositoryCancellationTest : BaseTest() {
         return observeAll().first()
     }
 
-    private fun dnoteFiles(): Set<String> =
-        baseDir.listFiles()?.filter { it.name.endsWith(".dnote") }?.map { it.name }?.toSet().orEmpty()
+    private fun typenFiles(): Set<String> =
+        baseDir.listFiles()?.filter { it.name.endsWith(".typen") }?.map { it.name }?.toSet().orEmpty()
 
-    private suspend fun dnoteBytes(): ByteArray {
-        val source = File(baseDir.parentFile, "import-source-${System.nanoTime()}.dnote")
+    private suspend fun typenBytes(): ByteArray {
+        val source = File(baseDir.parentFile, "import-source-${System.nanoTime()}.typen")
         plainDocumentRepository.saveDocument(Document.createEmpty(), source.absolutePath)
         return source.readBytes().also { source.delete() }
     }
 
     private class HookedSerializer(
-        private val delegate: DnoteDocumentSerializer,
+        private val delegate: TypenDocumentSerializer,
         private val afterSerialize: AtomicReference<(() -> Unit)?>,
         private val afterDeserialize: AtomicReference<(() -> Unit)?>,
     ) : DocumentSerializer {

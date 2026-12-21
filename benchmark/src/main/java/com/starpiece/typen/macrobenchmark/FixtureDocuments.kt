@@ -10,14 +10,14 @@ import java.io.File
  *
  * 측정 앱은 저장소 권한이 없어 공용 저장소의 파일을 읽지 못한다. 그래서 측정 APK 가 자기 cache 에 문서를 복사하고
  * FileProvider([AUTHORITY], manifest 선언) URI 를 읽기 권한과 함께 외부 열기 intent 로 넘긴다.
- * 시험 문서의 생성기는 `tools/dnote_testdoc.py --set frame` 이다(두 문서).
+ * 시험 문서의 생성기는 `tools/typen_testdoc.py --set frame` 이다(두 문서).
  */
 internal object FixtureDocuments {
     /** 혼합 시험 문서 — 텍스트 · 도형 · 손글씨 · 이미지가 함께 있는 A4 세로 문서. */
-    const val FRAME_MIXED = "fixtures/frame-mixed.dnote"
+    const val FRAME_MIXED = "fixtures/frame-mixed.typen"
 
     /** 큰 묶음 끌기 시험 문서 — 1 쪽에 사각형 하나 · 손글씨 획 120 개 · 사진 하나(배치는 생성기 docstring). */
-    const val FRAME_BUNDLE = "fixtures/frame-bundle.dnote"
+    const val FRAME_BUNDLE = "fixtures/frame-bundle.typen"
 
     const val AUTHORITY = "com.starpiece.typen.macrobenchmark.fixtures"
 

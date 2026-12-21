@@ -1,6 +1,6 @@
 package com.starpiece.typen.domain.document.body
 
-import com.starpiece.typen.domain.document.format.DnoteMedia
+import com.starpiece.typen.domain.document.format.TypenMedia
 import com.starpiece.typen.domain.document.format.MediaFormat
 import java.util.UUID
 
@@ -16,7 +16,7 @@ import java.util.UUID
 sealed class BodyKey {
 
     /**
-     * `.dnote` 항목 이름 · 로그용 문자열. 같음의 근거가 아니다 — 다른 열기에서 같은 문자열을 가진 키는 다른
+     * `.typen` 항목 이름 · 로그용 문자열. 같음의 근거가 아니다 — 다른 열기에서 같은 문자열을 가진 키는 다른
      * 원본을 가리킬 수 있다(외부 파일이 같은 항목 이름에 다른 바이트를 실을 수 있다).
      */
     abstract val raw: String
@@ -27,7 +27,7 @@ sealed class BodyKey {
 /** 획 원본([StrokeBody]) 의 키. */
 class StrokeBodyKey internal constructor(override val raw: String) : BodyKey()
 
-/** 이미지 원본([MediaBody]) 의 키 — [raw] 는 `.dnote` media 항목 이름(`media/img-{UUID}.{ext}`)이다. */
+/** 이미지 원본([MediaBody]) 의 키 — [raw] 는 `.typen` media 항목 이름(`media/img-{UUID}.{ext}`)이다. */
 class MediaBodyKey internal constructor(override val raw: String) : BodyKey()
 
 /** 본문 키 발급의 유일한 자리. */
@@ -37,10 +37,10 @@ object BodyKeys {
     fun newStroke(): StrokeBodyKey = StrokeBodyKey("stroke-${UUID.randomUUID()}")
 
     /**
-     * 새 이미지 원본의 키 — `raw` = `media/img-{UUID}.{ext}`([DnoteMedia.entryName] 명명 규칙). 확장자는
+     * 새 이미지 원본의 키 — `raw` = `media/img-{UUID}.{ext}`([TypenMedia.entryName] 명명 규칙). 확장자는
      * [format] 의 [MediaFormat.extension] 이다.
      */
-    fun newMedia(format: MediaFormat): MediaBodyKey = MediaBodyKey(DnoteMedia.entryName(UUID.randomUUID(), format))
+    fun newMedia(format: MediaFormat): MediaBodyKey = MediaBodyKey(TypenMedia.entryName(UUID.randomUUID(), format))
 
     /**
      * 컨테이너를 한 번 읽는 동안 같은 `raw` 를 한 키 인스턴스로 모으는 표 — 같은 이미지를 여러 번 배치한

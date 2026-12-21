@@ -4,8 +4,8 @@ import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.BaseTest
 import com.starpiece.typen.data.file.LocalFileManager
-import com.starpiece.typen.data.serializer.dnote.DnoteDocumentSerializer
-import com.starpiece.typen.data.serializer.dnote.DnoteFormat
+import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
+import com.starpiece.typen.data.serializer.typen.TypenFormat
 import com.starpiece.typen.domain.document.model.Document
 import com.starpiece.typen.domain.document.model.DocumentMetadata
 import com.starpiece.typen.domain.library.model.LibraryItem
@@ -31,14 +31,14 @@ import com.starpiece.typen.TestImageLodEncoder
  * - **S2**: load (파일 없음, 첫 실행) → null
  * - **S3**: load (손상 JSON) → null + `.corrupted-{ts}` 백업
  * - **S4**: save (atomic write 검증) → indexPath 존재 + tmp 누락
- * - **S5**: rebuildFromScan → .dnote 파일들에서 LibraryItem 복구 (displayName 포함)
+ * - **S5**: rebuildFromScan → .typen 파일들에서 LibraryItem 복구 (displayName 포함)
  * - **S6**: schemaVersion mismatch (forward incompat) → 손상 처리와 동일 (백업 + null)
- * - **S7**: 인덱스 파일 위치 = `baseDirProvider` 디렉토리 (`.dnote` 스캔과 같은 경로)
+ * - **S7**: 인덱스 파일 위치 = `baseDirProvider` 디렉토리 (`.typen` 스캔과 같은 경로)
  *
  * # Mock 전략
  *
  * - [LocalFileManager], [LibraryIndexStore]: 실제 인스턴스 (Robolectric Context)
- * - [DnoteDocumentSerializer]: 실제 인스턴스 (manifest displayName 검증 위해)
+ * - [TypenDocumentSerializer]: 실제 인스턴스 (manifest displayName 검증 위해)
  *
  * @see LibraryIndexStore
  * @see LibraryIndexFile
@@ -48,11 +48,11 @@ import com.starpiece.typen.TestImageLodEncoder
 class LibraryIndexStoreTest : BaseTest() {
 
  private lateinit var fileManager: LocalFileManager
- private lateinit var dnoteSerializer: DnoteDocumentSerializer
+ private lateinit var typenSerializer: TypenDocumentSerializer
  private lateinit var indexStore: LibraryIndexStore
  private lateinit var indexJson: Json
 
- /** 테스트용 baseDir (라이브러리 .dnote 디렉토리). */
+ /** 테스트용 baseDir (라이브러리 .typen 디렉토리). */
  private lateinit var baseDir: File
 
  @Before
@@ -65,7 +65,7 @@ class LibraryIndexStoreTest : BaseTest() {
 
  val context = ApplicationProvider.getApplicationContext<android.content.Context>()
  fileManager = LocalFileManager(context)
- dnoteSerializer = DnoteDocumentSerializer(TestImageLodEncoder)
+ typenSerializer = TypenDocumentSerializer(TestImageLodEncoder)
 
  indexJson = Json {
  prettyPrint = true
@@ -91,7 +91,7 @@ class LibraryIndexStoreTest : BaseTest() {
 
  @After
  fun cleanup() {
- // 인덱스 파일 + .dnote 정리
+ // 인덱스 파일 + .typen 정리
  try {
  val context = ApplicationProvider.getApplicationContext<android.content.Context>()
  val externalDir = context.getExternalFilesDir(null)?.parentFile
@@ -121,7 +121,7 @@ class LibraryIndexStoreTest : BaseTest() {
  createdAt: Long = 1_700_000_000_000L,
  modifiedAt: Long = 1_700_000_000_000L,
  ): LibraryItem {
- val uri = sourceUri ?: File(baseDir, "$id.dnote").absolutePath
+ val uri = sourceUri ?: File(baseDir, "$id.typen").absolutePath
  return LibraryItem(
  id = id,
  displayName = displayName,
@@ -132,12 +132,12 @@ class LibraryIndexStoreTest : BaseTest() {
  }
 
  /**
- * 빈 .dnote 파일을 baseDir 에 작성 (manifest displayName 포함).
+ * 빈 .typen 파일을 baseDir 에 작성 (manifest displayName 포함).
  *
  * — 2-arg overload 폐기에 따라
  * `Document.metadata.displayName` 사전 갱신 후 표시명 인자 없는 `serialize` 호출.
  */
- private suspend fun writeDnoteFile(id: String, displayName: String): File {
+ private suspend fun writeTypenFile(id: String, displayName: String): File {
  val fileName = fileManager.generateLibraryFileName(id)
  val target = File(baseDir, fileName)
  val emptyDoc = Document.createEmpty()
@@ -147,7 +147,7 @@ class LibraryIndexStoreTest : BaseTest() {
  metadata = DocumentMetadata(displayName = displayName),
  )
  target.outputStream().use { os ->
- dnoteSerializer.serialize(docWithDisplayName, os)
+ typenSerializer.serialize(docWithDisplayName, os)
  }
  return target
  }
@@ -276,16 +276,16 @@ class LibraryIndexStoreTest : BaseTest() {
  }
 
  // ============================================================
- // S5: rebuildFromScan → .dnote 파일들에서 LibraryItem 복구
+ // S5: rebuildFromScan → .typen 파일들에서 LibraryItem 복구
  // ============================================================
 
  @Test
- fun `S5 - rebuildFromScan restores items from dnote manifests (displayName preserved)`() = runTest {
- // Given: .dnote 2개 작성 (manifest.displayName 포함)
+ fun `S5 - rebuildFromScan restores items from typen manifests (displayName preserved)`() = runTest {
+ // Given: .typen 2개 작성 (manifest.displayName 포함)
  val id1 = "550e8400-e29b-41d4-a716-446655440010"
  val id2 = "550e8400-e29b-41d4-a716-446655440020"
- writeDnoteFile(id1, "스캔 복구 A")
- writeDnoteFile(id2, "스캔 복구 B")
+ writeTypenFile(id1, "스캔 복구 A")
+ writeTypenFile(id2, "스캔 복구 B")
 
  // When
  val rebuilt = indexStore.rebuildFromScan()
@@ -296,21 +296,21 @@ class LibraryIndexStoreTest : BaseTest() {
  assertThat(byId.keys).containsExactly(id1, id2)
  assertThat(byId[id1]!!.displayName).isEqualTo("스캔 복구 A")
  assertThat(byId[id2]!!.displayName).isEqualTo("스캔 복구 B")
- // sourceUri 가 baseDir 의 .dnote 절대 경로
- assertThat(byId[id1]!!.sourceUri).endsWith("$id1${DnoteFormat.EXTENSION_WITH_DOT}")
+ // sourceUri 가 baseDir 의 .typen 절대 경로
+ assertThat(byId[id1]!!.sourceUri).endsWith("$id1${TypenFormat.EXTENSION_WITH_DOT}")
  }
 
  /**
  * S5 보조: displayName 빈 문자열 (1.0 파일 시뮬레이션) → fallback 으로 id (UUID).
  */
  @Test
- fun `S5b - parseManifestFromDnote falls back to id when displayName blank`() = runTest {
- // Given: displayName "" 으로 .dnote 작성
+ fun `S5b - parseManifestFromTypen falls back to id when displayName blank`() = runTest {
+ // Given: displayName "" 으로 .typen 작성
  val id = "550e8400-e29b-41d4-a716-446655440030"
- val file = writeDnoteFile(id, displayName = "")
+ val file = writeTypenFile(id, displayName = "")
 
  // When
- val item = indexStore.parseManifestFromDnote(file)
+ val item = indexStore.parseManifestFromTypen(file)
 
  // Then
  assertThat(item).isNotNull()
@@ -349,16 +349,16 @@ class LibraryIndexStoreTest : BaseTest() {
  }
 
  // ============================================================
- // 추가: rebuildFromScan + 손상 .dnote 무시
+ // 추가: rebuildFromScan + 손상 .typen 무시
  // ============================================================
 
  @Test
- fun `rebuildFromScan ignores corrupted dnote files`() = runTest {
- // Given: 정상 .dnote 1개 + 손상 .dnote 1개
+ fun `rebuildFromScan ignores corrupted typen files`() = runTest {
+ // Given: 정상 .typen 1개 + 손상 .typen 1개
  val validId = "550e8400-e29b-41d4-a716-446655440100"
- writeDnoteFile(validId, "정상 문서")
+ writeTypenFile(validId, "정상 문서")
 
- val corruptedFile = File(baseDir, "corrupted-id.dnote")
+ val corruptedFile = File(baseDir, "corrupted-id.typen")
  corruptedFile.writeText("not-a-zip", Charsets.UTF_8)
 
  // When
@@ -372,22 +372,22 @@ class LibraryIndexStoreTest : BaseTest() {
  // ============================================================
  // 추가: rebuildFromScan + 저장 실패 마커 파일 비오염
  // (com.starpiece.typen.data.library.MarkerFileSaveFailureStore 의
- // `{itemId}.dnote.savefail` 이 스캔 대상에서 자연히 제외되는지)
+ // `{itemId}.typen.savefail` 이 스캔 대상에서 자연히 제외되는지)
  // ============================================================
 
  @Test
  fun `rebuildFromScan does not pick up save-failure marker files`() = runTest {
- // Given: 정상 .dnote 1개 + 동일 baseDir 에 저장 실패 마커 파일 1개
+ // Given: 정상 .typen 1개 + 동일 baseDir 에 저장 실패 마커 파일 1개
  val validId = "550e8400-e29b-41d4-a716-446655440200"
- writeDnoteFile(validId, "정상 문서")
+ writeTypenFile(validId, "정상 문서")
 
- val markerFile = File(baseDir, "$validId.dnote.savefail")
+ val markerFile = File(baseDir, "$validId.typen.savefail")
  markerFile.writeText("""{"failedAt":1,"reason":"disk full"}""", Charsets.UTF_8)
 
  // When
  val rebuilt = indexStore.rebuildFromScan()
 
- // Then: 마커는 무시되고 .dnote 1개만 복구 — 스캔이 오염되지 않는다.
+ // Then: 마커는 무시되고 .typen 1개만 복구 — 스캔이 오염되지 않는다.
  assertThat(rebuilt.items).hasSize(1)
  assertThat(rebuilt.items[0].id).isEqualTo(validId)
  // 그리고 인덱스 재구성이 마커를 소거하지도 않는다 (세션 밖 표출 대상 보존).
@@ -402,26 +402,26 @@ class LibraryIndexStoreTest : BaseTest() {
 
  @Test
  fun `rebuildFromScan does not pick up recovery sidecar directory`() = runTest {
- // Given: 정상 .dnote 1개 + 동일 baseDir 하위 recovery/ 에 사이드카 payload+meta
+ // Given: 정상 .typen 1개 + 동일 baseDir 하위 recovery/ 에 사이드카 payload+meta
  val validId = "550e8400-e29b-41d4-a716-446655440300"
- writeDnoteFile(validId, "정상 문서")
+ writeTypenFile(validId, "정상 문서")
 
  val orphanId = "550e8400-e29b-41d4-a716-446655440301"
  val recoveryDir = File(baseDir, "recovery").apply { mkdirs() }
- File(recoveryDir, "$orphanId.dnote.recovery").writeText("not-a-real-container", Charsets.UTF_8)
- File(recoveryDir, "$orphanId.dnote.recovery-meta")
+ File(recoveryDir, "$orphanId.typen.recovery").writeText("not-a-real-container", Charsets.UTF_8)
+ File(recoveryDir, "$orphanId.typen.recovery-meta")
  .writeText("""{"failedAt":1,"reason":"disk full","baselineMainMtime":0}""", Charsets.UTF_8)
 
  // When
  val rebuilt = indexStore.rebuildFromScan()
 
- // Then: 정상 .dnote 1개만 복구 — 하위 디렉토리(recovery/)와 그 안 파일이
+ // Then: 정상 .typen 1개만 복구 — 하위 디렉토리(recovery/)와 그 안 파일이
  // listFiles() 비재귀 + it.isFile 필터로 자연 제외되어 스캔이 오염되지 않는다.
  assertThat(rebuilt.items).hasSize(1)
  assertThat(rebuilt.items[0].id).isEqualTo(validId)
  // 그리고 인덱스 재구성이 사이드카를 소거하지도 않는다.
- assertThat(File(recoveryDir, "$orphanId.dnote.recovery").exists()).isTrue()
- assertThat(File(recoveryDir, "$orphanId.dnote.recovery-meta").exists()).isTrue()
+ assertThat(File(recoveryDir, "$orphanId.typen.recovery").exists()).isTrue()
+ assertThat(File(recoveryDir, "$orphanId.typen.recovery-meta").exists()).isTrue()
  }
 
  // ============================================================

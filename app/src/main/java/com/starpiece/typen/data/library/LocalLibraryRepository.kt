@@ -4,8 +4,8 @@ import com.starpiece.typen.data.file.LocalFileManager
 import com.starpiece.typen.data.library.index.LibraryIndexFile
 import com.starpiece.typen.data.library.index.LibraryIndexStore
 import com.starpiece.typen.data.library.thumbnail.LibraryThumbnailLifecycle
-import com.starpiece.typen.data.serializer.dnote.DnoteFormat
-import com.starpiece.typen.data.serializer.dnote.DnoteImportInspector
+import com.starpiece.typen.data.serializer.typen.TypenFormat
+import com.starpiece.typen.data.serializer.typen.TypenImportInspector
 import com.starpiece.typen.domain.common.logging.Logger
 import com.starpiece.typen.domain.common.logging.NoOpLogger
 import com.starpiece.typen.domain.document.body.BodyStore
@@ -61,7 +61,7 @@ import java.util.UUID
  * - LibraryItem CRUD (createDocument / delete / rename) + observeAll
  * - `library_index.json` 영속화 ([LibraryIndexStore] 위임)
  * - 양방향 자가 복구 (missing 제거 + orphan 흡수)
- * - .dnote manifest 와 인덱스의 displayName 동기화
+ * - .typen manifest 와 인덱스의 displayName 동기화
  *
  * # 라이프사이클
  *
@@ -84,14 +84,14 @@ import java.util.UUID
  *
  * 1. `indexStore.load()` → null 시 `indexStore.rebuildFromScan()` (자가 복구)
  * 2. [reconcileWithFileSystem] :
- * - **Missing**: 인덱스에는 있으나 디스크에 `{id}.dnote` 부재 → 인덱스에서 제거 (로그)
- * - **Orphan**: 디스크에는 있으나 인덱스에 없는 .dnote → manifest 부분 파싱으로 흡수
+ * - **Missing**: 인덱스에는 있으나 디스크에 `{id}.typen` 부재 → 인덱스에서 제거 (로그)
+ * - **Orphan**: 디스크에는 있으나 인덱스에 없는 .typen → manifest 부분 파싱으로 흡수
  * - 생존 항목의 `sourceUri` 는 id 에서 다시 파생한 경로로 맞춘다(저장된 절대 경로가 달라도 치유)
  * 3. 인덱스가 스캔 재구성에서 왔거나 reconcile 이 무엇이든 바꿨으면 `indexStore.save(reconciled)` 로 즉시 영속화
  *
  * # rename 시 manifest 동기화
  *
- * 단순 인덱스 갱신만 하면 자가 복구 시 displayName 손실 → .dnote manifest 도 재직렬화하여
+ * 단순 인덱스 갱신만 하면 자가 복구 시 displayName 손실 → .typen manifest 도 재직렬화하여
  * 양쪽 SSoT 를 유지합니다. 이 재기록은 편집 내용을 승계하지 않으므로 복구 사이드카 계보를 이월하는
  * [RecoverySnapshotStore.rewriteMainPreservingLineage] 로 씁니다 — 저장 실패로 보존한 편집분이 이름 변경
  * 때문에 지워지지 않습니다.
@@ -124,10 +124,10 @@ import java.util.UUID
  * | [createDocument] (내부 자체 호출) | 빈 문서 첫 카드 인상 | 썸네일 비동기 생성 → 인덱스 thumbnailUpdatedAt 갱신 |
  * | [rename] (인덱스 즉시 갱신, 썸네일 미트리거) | rename 시점 | LibraryIndex.displayName / modifiedAt / fileSize 즉시 갱신 |
  * | `importFromStream` (내부 자체 호출) | Import 완료 직후 | 새 항목 인덱스 추가 + 썸네일 비동기 생성 |
- * | Editor 흐름 ([saveDocument], `AutoSaveController` 의 자동 저장 호출) | 자동/수동 저장 | 본문 .dnote write → LibraryIndex.modifiedAt / fileSize 즉시 갱신 → 썸네일 비동기 재생성 → 인덱스 thumbnailUpdatedAt 갱신 |
+ * | Editor 흐름 ([saveDocument], `AutoSaveController` 의 자동 저장 호출) | 자동/수동 저장 | 본문 .typen write → LibraryIndex.modifiedAt / fileSize 즉시 갱신 → 썸네일 비동기 재생성 → 인덱스 thumbnailUpdatedAt 갱신 |
  *
  * 이 매트릭스로 LibraryIndex 동기화 누락 (Library 그리드 stale 표시) 을 방지합니다 —
- * 위 표의 경로들에서 LibraryIndex 가 .dnote 와 동기화됩니다.
+ * 위 표의 경로들에서 LibraryIndex 가 .typen 과 동기화됩니다.
  *
  * # 썸네일 통합
  *
@@ -152,13 +152,13 @@ import java.util.UUID
  * @property thumbnailGenerator [Document] → WEBP 비트맵 생성기
  * @property cacheDir 앱 캐시 디렉토리 ([android.content.Context.cacheDir] SSoT).
  * 썸네일 디스크 캐시 (`cacheDir/library/thumbnails/{id}.webp`) + import tmp 디렉토리
- * (`cacheDir/dnote-import/`) 의 루트로 사용됩니다. 시스템 캐시 정리 시 자동 제거 대상이며,
+ * (`cacheDir/typen-import/`) 의 루트로 사용됩니다. 시스템 캐시 정리 시 자동 제거 대상이며,
  * 본 Repository 는 [android.content.Context] full reference 가 아닌 [java.io.File] 단일 의존만
  * 보유 (SRP / DIP 강화). DI 등록은 [com.starpiece.typen.di.dataModule] 의
  * `single<File>(named("appCacheDir"))` 위임.
  * @property defaultFileNameGenerator 기본 표시명 생성 인터페이스.
  * `displayName == null` 인 [createDocument] 호출 시 위임.
- * @property pdfExporter Document → PDF 변환기. [exportToPdfStream] 가 .dnote
+ * @property pdfExporter Document → PDF 변환기. [exportToPdfStream] 가 .typen
  * deserialize 후 본 인스턴스에 위임합니다. Mutex 미진입 (격리된 RenderingPipeline 사용).
  * @property saveFailureStore 저장 실패 사실 영속 기록 포트. [clearItemSidecars] 를 경유해
  * [delete] 가 orphan 마커 방지를 위해 [SaveFailureStore.clear] 를 호출합니다 (기록/해소의
@@ -304,7 +304,7 @@ class LocalLibraryRepository(
  ensureLoadedInternal()
 
  val id = UUID.randomUUID().toString()
- val fileName = fileManager.generateLibraryFileName(id) // "{uuid}.dnote"
+ val fileName = fileManager.generateLibraryFileName(id) // "{uuid}.typen"
  val sourceUri = fileManager.getAbsolutePath(fileName)
  val now = System.currentTimeMillis()
  // 기본 표시명은 DefaultFileNameGenerator 에 위임
@@ -336,7 +336,7 @@ class LocalLibraryRepository(
  documentRepository.saveDocument(documentToSave, emptyBodies, sourceUri)
  } catch (e: Exception) {
  // 부분 상태 방지: 인덱스에 추가하지 않음
- logger.error(TAG, "Failed to save .dnote at $sourceUri", e)
+ logger.error(TAG, "Failed to save .typen at $sourceUri", e)
  throw e
  }
 
@@ -403,7 +403,7 @@ class LocalLibraryRepository(
  val item = _items.value.firstOrNull { it.id == itemId } ?: return@withRepositoryLock false
  val now = System.currentTimeMillis()
 
- // 1. .dnote 본문 열기 + manifest.displayName 갱신본 조립 — 아직 아무것도 쓰지 않았으므로 취소 가능.
+ // 1. .typen 본문 열기 + manifest.displayName 갱신본 조립 — 아직 아무것도 쓰지 않았으므로 취소 가능.
  // 표시명 인자 없는 API 사용. metadata 사전 갱신 후 documentRepository.saveDocument 위임.
  // DocumentMetadata 는 data class 이므로 copy() 안전, Document 는 class 이므로 신규 인스턴스.
  // 단발 연산으로 연다 — 원본을 메모리에 올리지 않고, 다시 쓰기가 옛 항목 바이트를 그대로 옮긴다(3.x 판). 열린 편집
@@ -414,7 +414,7 @@ class LocalLibraryRepository(
  throw e
  } catch (e: Exception) {
  // 본문 로드 실패 시 인덱스 변경 없이 false 반환 (인덱스 ↔ manifest 일관성 유지)
- logger.error(TAG, "Failed to load .dnote for rename: id=$itemId", e)
+ logger.error(TAG, "Failed to load .typen for rename: id=$itemId", e)
  return@withRepositoryLock false
  }
  // 다시 쓰기가 끝나면 연 문서를 닫는다 — 다시 쓰기가 그 저장소의 원본을 쓴다.
@@ -451,8 +451,8 @@ class LocalLibraryRepository(
  } catch (e: CancellationException) {
  throw e
  } catch (e: Exception) {
- // .dnote 갱신 실패 시 인덱스 변경 없이 false 반환 (인덱스 ↔ manifest 일관성 유지)
- logger.error(TAG, "Failed to update .dnote manifest for rename: id=$itemId", e)
+ // .typen 갱신 실패 시 인덱스 변경 없이 false 반환 (인덱스 ↔ manifest 일관성 유지)
+ logger.error(TAG, "Failed to update .typen manifest for rename: id=$itemId", e)
  return@withContext false
  }
 
@@ -483,7 +483,7 @@ class LocalLibraryRepository(
  * 3. 쓰는 문서의 `metadata.displayName` 을 항목 표시명으로 맞춘다([withDisplayName]) — manifest 표시명이
  *    인덱스 표시명과 같게 유지된다. 세션의 문서 객체는 바꾸지 않는다(호출자가 다음 저장에도 같은 문서를
  *    넘기고 이 단계가 다시 맞춘다).
- * 4. `documentRepository.saveDocument(…, bodies, item.sourceUri)` 로 본문 .dnote write (suspend, 동기 await).
+ * 4. `documentRepository.saveDocument(…, bodies, item.sourceUri)` 로 본문 .typen write (suspend, 동기 await).
  *    atomic write + SHA-256 + 검증은 `LocalDocumentRepository.saveDocument` 내부에 봉인되어 있으므로
  *    재구현 없이 위임 (SSoT). 예외 · 취소는 그대로 전파한다. 쓰기가 끝나면 [bodies] 를 방금 쓴 파일로 재결선한다
  *    ([com.starpiece.typen.domain.document.body.BodyOrigins.rebindTo] — 실패는 경고만, 세션은 옛 핸들로 같은 내용을 읽는다).
@@ -719,7 +719,7 @@ class LocalLibraryRepository(
  val reconciled = reconcileWithFileSystem(loaded)
  _items.value = reconciled.items
  // 재구성한 인덱스는 reconcile 이 바꾼 것이 없어도 저장한다 — 저장하지 않으면 인덱스 파일이 없는(또는
- // 손상돼 백업으로 옮겨진) 상태가 이어져 기동마다 모든 .dnote 를 다시 읽는다.
+ // 손상돼 백업으로 옮겨진) 상태가 이어져 기동마다 모든 .typen 을 다시 읽는다.
  if (stored == null || reconciled != loaded) {
  try {
  indexStore.save(reconciled)
@@ -804,20 +804,20 @@ class LocalLibraryRepository(
  /**
  * 양방향 자가 복구 + 경로 재파생.
  *
- * 본문 파일 이름은 항목 id 에서 파생된다(`{id}.dnote`, LIB-INV1). Missing · orphan 판정은 이 파생 이름으로
+ * 본문 파일 이름은 항목 id 에서 파생된다(`{id}.typen`, LIB-INV1). Missing · orphan 판정은 이 파생 이름으로
  * 하고, 생존 항목의 `sourceUri` 는 생성 · Import 와 같은 파생 경로로 맞춘다 — 인덱스에 저장된 절대 경로의
  * 디렉터리 부분이 실제와 달라져도(다른 사용자 id 로의 백업 복원 등) 항목을 열 수 있게 치유한다.
  *
- * - **Missing**: 인덱스 항목의 본문 파일(`{id}.dnote`)이 디스크에 없으면 제거 + 저장 실패
+ * - **Missing**: 인덱스 항목의 본문 파일(`{id}.typen`)이 디스크에 없으면 제거 + 저장 실패
  * 마커·복구 스냅샷·마지막 뷰포트 앵커·문서별 페이지 배열 축도 함께 정리 ([clearItemSidecars]) — 문서가
  * 사라진 이상 그 잔존물도 orphan 이다
- * - **Orphan**: 디스크에 .dnote 가 있으나 인덱스에 없으면 manifest 부분 파싱으로 흡수
+ * - **Orphan**: 디스크에 .typen 이 있으나 인덱스에 없으면 manifest 부분 파싱으로 흡수
  */
  private suspend fun reconcileWithFileSystem(loaded: LibraryIndexFile): LibraryIndexFile {
  val baseDir = File(fileManager.getDefaultDirectory())
  val diskFiles: List<File> = baseDir.takeIf { it.exists() && it.isDirectory }
  ?.listFiles()
- ?.filter { it.isFile && it.name.endsWith(DnoteFormat.EXTENSION_WITH_DOT) }
+ ?.filter { it.isFile && it.name.endsWith(TypenFormat.EXTENSION_WITH_DOT) }
  ?: emptyList()
  val diskFileNames: Set<String> = diskFiles.map { it.name }.toSet()
 
@@ -850,7 +850,7 @@ class LocalLibraryRepository(
  val orphans: List<LibraryItem> = diskFiles
  .filter { it.name !in indexedFileNames }
  .mapNotNull { file ->
- indexStore.parseManifestFromDnote(file).also { item ->
+ indexStore.parseManifestFromTypen(file).also { item ->
  if (item != null) {
  logger.info(TAG, "Orphan file absorbed into index: ${file.name}")
  } else {
@@ -943,7 +943,7 @@ class LocalLibraryRepository(
  // ============================================================
 
  /**
- * 외부 [InputStream] 의 .dnote 데이터를 라이브러리에 Import 합니다.
+ * 외부 [InputStream] 의 .typen 데이터를 라이브러리에 Import 합니다.
  *
  * # 단계
  *
@@ -951,17 +951,17 @@ class LocalLibraryRepository(
  * 스테이징 파일을 지우지 않는다. 저장소 잠금([withRepositoryLock])은 6 ~ 9 만 쥔다 — 1 ~ 5 는 이 호출의 스테이징 파일과 그
  * 파일의 열린 문서만 만지므로, 느린 입력을 복사 · 검사하는 동안 편집 저장 · 화면 이탈 flush 가 기다리지 않는다.
  *
- * 1. 남은 스테이징 파일 정리 — 앞선 Import 가 프로세스 종료 등으로 지우지 못한 `cacheDir/dnote-import/import-*.dnote`
- * 2. 스테이징 복사([copyToStaging]) — 앞부분으로 `.dnote` 인지 먼저 보고(아니면 나머지를 읽지 않고 거부), 쓰기 쪽 실패는
+ * 1. 남은 스테이징 파일 정리 — 앞선 Import 가 프로세스 종료 등으로 지우지 못한 `cacheDir/typen-import/import-*.typen`
+ * 2. 스테이징 복사([copyToStaging]) — 앞부분으로 `.typen` 인지 먼저 보고(아니면 나머지를 읽지 않고 거부), 쓰기 쪽 실패는
  * 공간 부족 · 입출력 예외로 분류, 도중 취소 관측
- * 3. ZIP 검사 게이트([DnoteImportInspector]) — 두 ZIP 해석(로컬 헤더 · 중앙 디렉터리)을 실제로 풀어 대조, 선언 크기 정직성,
+ * 3. ZIP 검사 게이트([TypenImportInspector]) — 두 ZIP 해석(로컬 헤더 · 중앙 디렉터리)을 실제로 풀어 대조, 선언 크기 정직성,
  * 같은 이름 · 두 ZIP 구현의 판정이 갈리는 이름, 기술 상한(앱이 메모리에 올릴 수 없는 크기)
  * 4. 열기 — `documentRepository.openForOperation(tmpFile.absolutePath)`(단발 연산). manifest 유효성 · 판(2.x · 3.x) · 구조 ·
  * 관계 불변식을 여기서 검사한다
  * 5. 본문 선검증 — 열린 문서의 전 원본을 읽어 manifest 체크섬과 대조(3.x 판은 열기가 본문 항목을 읽지 않는다 — 읽은 원본은
  * 남지 않는다). 실패는 원인대로 문서 예외로 바꾼다([importBodyFailure])
  * 6. [저장소 잠금] 첫 로드 보장 · 취소 확인
- * 7. 새 UUID 발급 + 표시명 결정 + 열린 문서를 `documentRepository.saveDocument` 로 `baseDir/{newId}.dnote` 에 현행 형식으로 다시
+ * 7. 새 UUID 발급 + 표시명 결정 + 열린 문서를 `documentRepository.saveDocument` 로 `baseDir/{newId}.typen` 에 현행 형식으로 다시
  * 써서 등재 — 판과 무관하다(옛 판 문서는 이때 현행 형식으로 바뀐다). 원본은 스테이징 컨테이너에서 옮겨 쓴다. manifest 표시명은 항목
  * 표시명이다
  * 8. 항목 발급(생성 · 수정 시각 = 지금, 크기 측정) + 목록 · 인덱스 반영
@@ -982,11 +982,11 @@ class LocalLibraryRepository(
  * # 자원 관리
  *
  * 호출자가 [input] 의 close 책임을 가집니다 (use 블록 권장). 본 메서드는 stream 을
- * 끝까지 read 하지만(앞부분이 `.dnote` 가 아니면 거기서 멈춘다) 직접 close 하지는 않습니다.
+ * 끝까지 read 하지만(앞부분이 `.typen` 이 아니면 거기서 멈춘다) 직접 close 하지는 않습니다.
  *
  * # 예외 정책
  *
- * - .dnote 형식이 아님 (앞부분 · magic 판정) → [com.starpiece.typen.domain.exception.InvalidDnoteFormatException]
+ * - .typen 형식이 아님 (앞부분 · magic 판정) → [com.starpiece.typen.domain.exception.InvalidTypenFormatException]
  * - ZIP 손상 · 두 ZIP 해석의 불일치 · 같은 이름 항목 · 본문 항목 손상 → [CorruptedContainerException]
  * - 기술 상한 초과 → [com.starpiece.typen.domain.exception.InputTooLargeException]
  * - 열기 실패(manifest 누락 · 역직렬화 · 검증 · 버전 비호환) → 문서 저장소의 로드 예외 그대로(대개
@@ -1004,7 +1004,7 @@ class LocalLibraryRepository(
  val tmpFile = withContext(Dispatchers.IO) {
  val stagingDir = importTmpDir()
  purgeStaleStaging(stagingDir)
- File.createTempFile("import-", ".dnote", stagingDir)
+ File.createTempFile("import-", ".typen", stagingDir)
  }
 
  try {
@@ -1012,7 +1012,7 @@ class LocalLibraryRepository(
  FileOutputStream(tmpFile).use { out -> copyToStaging(input, out, tmpFile.path) }
 
  // 3. ZIP 검사 게이트
- withContext(Dispatchers.IO) { DnoteImportInspector.inspect(tmpFile) }
+ withContext(Dispatchers.IO) { TypenImportInspector.inspect(tmpFile) }
 
  // 4. 열기 — 단발 연산. 연 쪽의 보유는 9 까지 끝나거나 그 사이 실패하면 닫는다 — 썸네일 생성이 쥔 보유가 세션을
  // 연 채 두고, 스테이징 파일을 지운 뒤에도 열린 핸들로 읽는다.
@@ -1079,11 +1079,11 @@ class LocalLibraryRepository(
  }
 
  /**
- * [stagingDir] 에 남은 Import 스테이징 파일(`import-*.dnote`)을 지운다 — [importMutex] 안에서만 부른다(그때 진행 중인 다른
+ * [stagingDir] 에 남은 Import 스테이징 파일(`import-*.typen`)을 지운다 — [importMutex] 안에서만 부른다(그때 진행 중인 다른
  * Import 가 없다). 이미 열린 핸들(앞선 Import 의 썸네일 생성이 쥔 스테이징 세션)은 파일이 지워져도 옛 내용을 읽는다.
  */
  private fun purgeStaleStaging(stagingDir: File) {
- val stale = stagingDir.listFiles { f -> f.name.startsWith("import-") && f.name.endsWith(".dnote") } ?: return
+ val stale = stagingDir.listFiles { f -> f.name.startsWith("import-") && f.name.endsWith(".typen") } ?: return
  for (file in stale) deleteStaging(file)
  }
 
@@ -1104,7 +1104,7 @@ class LocalLibraryRepository(
  * # 단계
  *
  * 1. itemId 로 인덱스 조회 (mutex 진입은 read-only 단계만)
- * 2. 내부 .dnote → [output] 으로 byte stream 복사 (zero-cost)
+ * 2. 내부 .typen → [output] 으로 byte stream 복사 (zero-cost)
  * 3. 성공 시 `true`, 실패 시 `false` (실패는 예외로 전파하지 않고 Logcat 으로 디버깅 — 취소는
  * `false` 가 아니라 [CancellationException] 으로 전파한다)
  *
@@ -1135,7 +1135,7 @@ class LocalLibraryRepository(
  return false
  }
 
- // 2. 내부 .dnote → 외부 OutputStream 으로 byte stream 복사
+ // 2. 내부 .typen → 외부 OutputStream 으로 byte stream 복사
  // 호출자가 연 OutputStream 에 쓴다 — 본 Repository 는 ContentResolver 를 쓰지 않는다.
  // 비원자 복사 — 실패 시 대상 파일에 부분 내용이 남을 수 있다(KDoc "비원자 복사").
  return try {
@@ -1156,12 +1156,12 @@ class LocalLibraryRepository(
  }
 
  /**
- * Import tmp 파일 디렉토리. `cacheDir/dnote-import/`.
+ * Import tmp 파일 디렉토리. `cacheDir/typen-import/`.
  *
- * dnote-tmp ([LocalFileManager.writeAtomic] 의 atomic write tmp) 와 분리하여 디버깅 명확성 확보.
+ * typen-tmp ([LocalFileManager.writeAtomic] 의 atomic write tmp) 와 분리하여 디버깅 명확성 확보.
  */
  private fun importTmpDir(): File {
- val dir = File(cacheDir, "dnote-import")
+ val dir = File(cacheDir, "typen-import")
  if (!dir.exists()) dir.mkdirs()
  return dir
  }
@@ -1176,7 +1176,7 @@ class LocalLibraryRepository(
  * # 단계
  *
  * 1. itemId 로 인덱스 조회 (mutex 진입 read-only — 인덱스 mutation 없음)
- * 2. .dnote → 문서 열기 ([DocumentRepository.openForOperation] — 단발 연산, 원본을 남기지 않아 내보내기가 페이지마다
+ * 2. .typen → 문서 열기 ([DocumentRepository.openForOperation] — 단발 연산, 원본을 남기지 않아 내보내기가 페이지마다
  * 그 페이지 원본만 읽는다. 끝나면 닫는다)
  * 3. [PdfExporter.export] 위임 (격리된 RenderingPipeline 으로 벡터 PDF 작성, [output] 직접 전달)
  * 4. 성공 시 `true`, 실패 시 `false` (실패는 예외로 전파하지 않고 취소는 [CancellationException]
@@ -1190,8 +1190,8 @@ class LocalLibraryRepository(
  *
  * # exportToStream 와의 차이
  *
- * - [exportToStream]: .dnote 바이트 스트림 복사 (zero-cost)
- * - 본 메서드: .dnote → Document → PDF 변환 (PdfExporter 가 내보내기마다 격리 조립한
+ * - [exportToStream]: .typen 바이트 스트림 복사 (zero-cost)
+ * - 본 메서드: .typen → Document → PDF 변환 (PdfExporter 가 내보내기마다 격리 조립한
  * 렌더 스택으로 화면과 동등한 벡터 PDF 생성)
  *
  * # Mutex 미진입 근거
@@ -1216,7 +1216,7 @@ class LocalLibraryRepository(
  return false
  }
 
- // 2~3. .dnote → Document → PDF (실패는 false — 취소는 그대로 전파)
+ // 2~3. .typen → Document → PDF (실패는 false — 취소는 그대로 전파)
  // 호출자가 연 OutputStream 에 쓴다 — 본 Repository 는 ContentResolver 를 쓰지 않는다
  return try {
  val result = documentRepository.openForOperation(item.sourceUri).use {

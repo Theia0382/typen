@@ -18,7 +18,7 @@ import com.starpiece.typen.domain.layout.model.RectEMU
  * # 도메인 모델
  *
  * - 이미지 원본 바이트는 본문 저장소가 [ImageElement.body] 키로 쥔다 — element 는 키와 [ImageElement.lod] 만
- *   가진다. wire 에는 참조 키(`.dnote` media/ 파트 entry key)만 실린다 (.dnote 형식 Spec §6.6.4).
+ *   가진다. wire 에는 참조 키(`.typen` media/ 파트 entry key)만 실린다 (.typen 형식 Spec §6.6.4).
  * - [ImageElement] 는 page-local EMU bounds 만 보유한다 (실 이미지 크기는 원본 바이트를 디코딩하는 단계에서
  *   결정).
  * - Document mutation 은 [com.starpiece.typen.domain.editor.EditorEngine] 의 4-step
@@ -60,7 +60,7 @@ interface ImageEngine {
      * zOrder 는 도형·이미지 겹침 층 값(`StackingTier.GRAPHICS.zOrder`)으로 고정 배정됩니다 —
      * 호출자가 명시할 수 없습니다(겹침 층을 깨는 인자이기 때문).
      *
-     * @param body 원본 키 — `raw` 가 `.dnote` 안 media/ 파트 entry key(예: `media/img-{uuid}.png`). 원본은 본문 저장소에
+     * @param body 원본 키 — `raw` 가 `.typen` 안 media/ 파트 entry key(예: `media/img-{uuid}.png`). 원본은 본문 저장소에
      *   고정돼 있어야 한다.
      * @param lod 원본에서 만든 LOD.
      * @param mimeType MIME 타입 — 새로 넣는 이미지는

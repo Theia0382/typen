@@ -6,7 +6,7 @@ import com.starpiece.typen.data.file.LocalFileManager
 import com.starpiece.typen.data.library.RecoverySidecarTestFixture
 import com.starpiece.typen.data.library.SidecarRecoverySnapshotStore
 import com.starpiece.typen.data.repository.LocalDocumentRepository
-import com.starpiece.typen.data.serializer.dnote.DnoteDocumentSerializer
+import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
 import com.starpiece.typen.domain.document.model.Document
 import com.starpiece.typen.domain.document.model.DocumentId
 import com.starpiece.typen.domain.document.model.EphemeralPage
@@ -33,7 +33,7 @@ import com.starpiece.typen.saveDocument
  * DOCUNOTE-249 T-AC4-3/T-AC4-4 — AC4(격리) 통합 시나리오.
  *
  * 단위 오라클(`SidecarRecoverySnapshotStoreTest`)은 [SidecarRecoverySnapshotStore] 를 그
- * 경계 안에서 검증하지만, "복구 사슬이 본 `.dnote` 저장 게이트와 실제로 어떻게 상호작용하는가"
+ * 경계 안에서 검증하지만, "복구 사슬이 본 `.typen` 저장 게이트와 실제로 어떻게 상호작용하는가"
  * (I-2 — 어떤 고리도 본 파일을 직접 쓰지 않는다, R2 — 역전 유실 차단)는 실
  * [LocalDocumentRepository] 를 함께 태워야만 관측된다. 두 시나리오를 그 경계로 검증한다:
  *
@@ -58,7 +58,7 @@ class RecoverySnapshotIsolationIntegrationTest : BaseTest() {
 
     private lateinit var fixture: RecoverySidecarTestFixture
     private lateinit var fileManager: LocalFileManager
-    private lateinit var serializer: DnoteDocumentSerializer
+    private lateinit var serializer: TypenDocumentSerializer
     private lateinit var documentRepository: LocalDocumentRepository
     private lateinit var recoveryStore: SidecarRecoverySnapshotStore
 
@@ -88,7 +88,7 @@ class RecoverySnapshotIsolationIntegrationTest : BaseTest() {
 
     /**
      * I-D2 위반 문서(첫 page 가 [EphemeralPage]) —
-     * [com.starpiece.typen.data.serializer.dnote.DeserializeForRecoveryTest] 의 fixture
+     * [com.starpiece.typen.data.serializer.typen.DeserializeForRecoveryTest] 의 fixture
      * 패턴 승계. 관계 invariant 위반이라 표준 저장 게이트
      * ([com.starpiece.typen.domain.document.validation.DocumentValidator.validate])는
      * 이를 거부하지만, 무검증 표면(serialize/openForRecovery)은 그대로 통과시킨다.

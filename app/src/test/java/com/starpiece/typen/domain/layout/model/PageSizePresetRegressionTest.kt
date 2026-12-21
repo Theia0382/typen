@@ -293,7 +293,7 @@ class PageSizePresetRegressionTest : BaseTest() {
     }
 
     /**
-     * **PSP-3 호환성**: 기존 .dnote 의 legacy EMU (11,906,000) 는 더 이상 A4 로 매칭되지 않고
+     * **PSP-3 호환성**: 기존 .typen 의 legacy EMU (11,906,000) 는 더 이상 A4 로 매칭되지 않고
      * CUSTOM 으로 분류된다.
      *
      * 이는 알려진 사이드이펙트다 — v2 는 `preset` 필드를 저장하지 않으므로(PageSettings
@@ -384,7 +384,7 @@ class PageSizePresetRegressionTest : BaseTest() {
     // ─────────────────────────────────────────────────────────────────────────
     // PSP-4: 보정 전 EMU 호환성
     //
-    // 시나리오:  보정 전에 만들어진 .dnote 가 보정 후 코드에서 로딩되는 경우
+    // 시나리오:  보정 전에 만들어진 .typen 이 보정 후 코드에서 로딩되는 경우
     // - PageSettings.pageSize(widthEmu/heightEmu, Long) 는 그대로 복원됨 (시각 영향 없음)
     // - fromDimensions() 호출 시 보정 전 EMU 는 CUSTOM 으로 fallback
     // ─────────────────────────────────────────────────────────────────────────

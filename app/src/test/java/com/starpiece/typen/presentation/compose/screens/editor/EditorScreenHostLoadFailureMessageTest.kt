@@ -2,7 +2,7 @@ package com.starpiece.typen.presentation.compose.screens.editor
 
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.domain.document.exception.DomainInvariantViolation
-import com.starpiece.typen.domain.document.version.DnoteFormatVersion
+import com.starpiece.typen.domain.document.version.TypenFormatVersion
 import com.starpiece.typen.domain.exception.CorruptedContainerException
 import com.starpiece.typen.domain.exception.DeserializationException
 import com.starpiece.typen.domain.exception.FileNotFoundException
@@ -27,7 +27,7 @@ class EditorScreenHostLoadFailureMessageTest {
             message = "Invariant I-PP3 violation: last EphemeralPage.flowRange does not reach end of parent flow",
             invariantId = "I-PP3",
         )
-        val wrapped = DeserializationException("Failed to deserialize document: /path/doc.dnote", violation)
+        val wrapped = DeserializationException("Failed to deserialize document: /path/doc.typen", violation)
 
         assertThat(formatLoadFailureReason(wrapped))
             .isEqualTo("문서 열기 실패: 문서 구조 검증에 실패했습니다 (진단: DeserializationException ← I-PP3)")
@@ -46,8 +46,8 @@ class EditorScreenHostLoadFailureMessageTest {
     @Test
     fun formatLoadFailureReason_corruptedContainer_showsCorruptedWithoutPath() {
         val wrapped = DeserializationException(
-            "Failed to deserialize document: /data/user/0/x/files/library/a.dnote",
-            CorruptedContainerException(".dnote 컨테이너가 잘려 있습니다 (EOF)"),
+            "Failed to deserialize document: /data/user/0/x/files/library/a.typen",
+            CorruptedContainerException(".typen 컨테이너가 잘려 있습니다 (EOF)"),
         )
 
         assertThat(formatLoadFailureReason(wrapped))
@@ -57,7 +57,7 @@ class EditorScreenHostLoadFailureMessageTest {
     /** 원인 없는 역직렬화 실패 → 손상 */
     @Test
     fun formatLoadFailureReason_bareDeserializationFailure_showsCorrupted() {
-        val cause = DeserializationException("Failed to deserialize document: /path/doc.dnote", RuntimeException("corrupt zip"))
+        val cause = DeserializationException("Failed to deserialize document: /path/doc.typen", RuntimeException("corrupt zip"))
 
         assertThat(formatLoadFailureReason(cause))
             .isEqualTo("문서 열기 실패: 문서 파일이 손상되었습니다 (진단: DeserializationException ← RuntimeException)")
@@ -67,8 +67,8 @@ class EditorScreenHostLoadFailureMessageTest {
     @Test
     fun formatLoadFailureReason_unsupportedFormatVersion_showsNewerVersionText() {
         val wrapped = DeserializationException(
-            "Failed to deserialize document: /path/doc.dnote",
-            UnsupportedFormatVersionException(requiredMajor = 2, actualVersion = DnoteFormatVersion(3, 0)),
+            "Failed to deserialize document: /path/doc.typen",
+            UnsupportedFormatVersionException(requiredMajor = 2, actualVersion = TypenFormatVersion(3, 0)),
         )
 
         assertThat(formatLoadFailureReason(wrapped)).startsWith("문서 열기 실패: 더 새로운 버전의 앱에서 만든 문서입니다 (진단: ")
@@ -77,16 +77,16 @@ class EditorScreenHostLoadFailureMessageTest {
     /** 파일 없음 · 읽기 실패 → 각자의 문면 */
     @Test
     fun formatLoadFailureReason_fileNotFoundAndReadFailure_showDistinctTexts() {
-        assertThat(formatLoadFailureReason(FileNotFoundException("Document not found: /path/doc.dnote")))
+        assertThat(formatLoadFailureReason(FileNotFoundException("Document not found: /path/doc.typen")))
             .isEqualTo("문서 열기 실패: 문서 파일을 찾을 수 없습니다 (진단: FileNotFoundException)")
-        assertThat(formatLoadFailureReason(IOException("Failed to read file: /path/doc.dnote")))
+        assertThat(formatLoadFailureReason(IOException("Failed to read file: /path/doc.typen")))
             .isEqualTo("문서 열기 실패: 문서 파일을 읽지 못했습니다 (진단: IOException)")
     }
 
     /** 이름 없는 익명 예외 → 원인 미상, 진단 코드 없음 */
     @Test
     fun formatLoadFailureReason_anonymousException_showsUnknownWithoutDiagnostic() {
-        val cause = object : RuntimeException("message with /path/doc.dnote") {}
+        val cause = object : RuntimeException("message with /path/doc.typen") {}
 
         assertThat(formatLoadFailureReason(cause)).isEqualTo("문서 열기 실패: 원인을 알 수 없습니다")
     }

@@ -18,7 +18,7 @@ import kotlinx.serialization.Serializable
  * {
  * "id": "550e8400-e29b-41d4-a716-446655440000",
  * "displayName": "회의록 2026-04-28",
- * "sourceUri": "/.../{uuid}.dnote",
+ * "sourceUri": "/.../{uuid}.typen",
  * "createdAt": 1735380000000,
  * "modifiedAt": 1735386000000,
  * "fileSize": 2048,
@@ -61,7 +61,7 @@ data class LibraryIndexFile(
  * 마이그레이션이 필요한 변경 (필드 제거 / 의미 변경 등) 시 증가시킵니다.
  * mismatch 시 [LibraryIndexStore.load] 는 손상으로 간주하여 null 을 반환하며,
  * 호출자 ([com.starpiece.typen.data.library.LocalLibraryRepository]) 가
- * .dnote 스캔 자가 복구를 수행합니다.
+ * .typen 스캔 자가 복구를 수행합니다.
  */
  const val CURRENT_SCHEMA_VERSION: Int = 1
  }

@@ -28,7 +28,7 @@ object CoordinateSystem {
     // 정책:
     // - 하드코딩 금지: 직접 magic 사용 시 Code Review 차단
     // - 단일 변경점: 표준 변경 시 본 위치 1 곳만 수정
-    // - 변경 시 영향: 모든 EMU ↔ 단위 변환 + .dnote 시각 결과 + PDF Export
+    // - 변경 시 영향: 모든 EMU ↔ 단위 변환 + .typen 시각 결과 + PDF Export
     //
     // 호출처:
     // - PageSizePreset.kt — 표준 용지 EMU 산출 (KDoc 산출 공식)
@@ -66,7 +66,7 @@ object CoordinateSystem {
      *
      * - **하드코딩 금지**: `36_000` 또는 `36000` 직접 사용 금지.
      * - 표준 변경 시 [EMU_PER_CM] 만 수정하면 본 const 도 자동 sync.
-     * - 변경 시 영향: PageSettings UI 마진 mm 표시 + .dnote 직렬화 호환성.
+     * - 변경 시 영향: PageSettings UI 마진 mm 표시 + .typen 직렬화 호환성.
      *
      * # 호출처
      *

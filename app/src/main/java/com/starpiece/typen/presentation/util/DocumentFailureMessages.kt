@@ -5,7 +5,7 @@ import com.starpiece.typen.domain.exception.CorruptedContainerException
 import com.starpiece.typen.domain.exception.DeserializationException
 import com.starpiece.typen.domain.exception.FileNotFoundException as DomainFileNotFoundException
 import com.starpiece.typen.domain.exception.IOException as DomainIOException
-import com.starpiece.typen.domain.exception.InvalidDnoteFormatException
+import com.starpiece.typen.domain.exception.InvalidTypenFormatException
 import com.starpiece.typen.domain.exception.InvalidDocumentException
 import com.starpiece.typen.domain.exception.UnsupportedFormatVersionException
 import com.starpiece.typen.domain.library.model.SaveFailureKind
@@ -39,7 +39,7 @@ internal fun loadFailureReasonText(cause: Throwable): String {
             "문서 구조 검증에 실패했습니다"
         chain.any { it is UnsupportedFormatVersionException } -> "더 새로운 버전의 앱에서 만든 문서입니다"
         chain.any {
-            it is CorruptedContainerException || it is InvalidDnoteFormatException || it is DeserializationException
+            it is CorruptedContainerException || it is InvalidTypenFormatException || it is DeserializationException
         } -> "문서 파일이 손상되었습니다"
         cause is DomainFileNotFoundException -> "문서 파일을 찾을 수 없습니다"
         cause is DomainIOException -> "문서 파일을 읽지 못했습니다"

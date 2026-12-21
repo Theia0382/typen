@@ -20,7 +20,7 @@ import java.io.IOException
 import java.io.OutputStream
 
 /**
- * 문서 선택기(SAF) · 외부 열기로 받은 문서의 가져오기 · 내보내기 결선 — 진입점(Library 가져오기 · .dnote 내보내기 · PDF
+ * 문서 선택기(SAF) · 외부 열기로 받은 문서의 가져오기 · 내보내기 결선 — 진입점(Library 가져오기 · .typen 내보내기 · PDF
  * 내보내기, 외부 열기, Editor PDF 내보내기)이 모두 이 컴포넌트를 부른다.
  *
  * - **수명**: 모든 연산은 [CompletingOperations] 로 앱 수명에서 끝까지 돈다(ADR-0241). 연산을 시작한 화면이 사라져도 결과가
@@ -77,7 +77,7 @@ class SafDocumentTransfers(
     fun exportLibraryItem(kind: ExportKind, itemId: String, target: Uri, suggestedName: String?): Job = operations.launch {
         exportTo(kind, target, suggestedName) { output ->
             when (kind) {
-                ExportKind.DNOTE -> libraryRepository.exportToStream(itemId, output)
+                ExportKind.TYPEN -> libraryRepository.exportToStream(itemId, output)
                 ExportKind.PDF -> libraryRepository.exportToPdfStream(itemId, output)
             }
         }
@@ -116,8 +116,8 @@ class SafDocumentTransfers(
     /** 가져오기 — 성공이면 등재 항목, 실패면 실패를 알리고 `null`. */
     private suspend fun importOrNotify(source: Uri): LibraryItem? = try {
         withContext(ioDispatcher) {
-            // 끝의 `.dnote` 를 뗀 표시명 — 없으면 저장소가 문서 안의 표시명으로 폴백한다
-            val displayName = dnoteImportDisplayName(saf.queryDisplayName(source))
+            // 끝의 `.typen` 을 뗀 표시명 — 없으면 저장소가 문서 안의 표시명으로 폴백한다
+            val displayName = typenImportDisplayName(saf.queryDisplayName(source))
             val input = saf.openInput(source) ?: throw IOException("Cannot open input stream for URI: $source")
             input.use { stream -> libraryRepository.importFromStream(stream, displayName) }
         }

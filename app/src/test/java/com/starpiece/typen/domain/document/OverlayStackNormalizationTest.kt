@@ -245,7 +245,7 @@ class OverlayStackNormalizationTest {
     }
 
     // ===== T-S3-7 (domain 고정점): 순서 연산 결과 리터럴 — 이미 정규형이면 순서·값 불변 =====
-    // 저장 → 불러오기 경로의 같은 리터럴은 DnoteStackNormalizationGuardTest 의 T-S3-7 이 소유한다.
+    // 저장 → 불러오기 경로의 같은 리터럴은 TypenStackNormalizationGuardTest 의 T-S3-7 이 소유한다.
 
     @Test
     fun `순서 연산 결과처럼 이미 정규형인 5 원소 overlays 는 순서와 값이 그대로다`() {

@@ -129,7 +129,7 @@ fun LibraryTabletViewport(content: @Composable () -> Unit) {
  * @property onImport AppBar Import 버튼 클릭 → SAF OpenDocument 런칭 (default: no-op)
  * @property onOpenLicenses AppBar 더보기 → "오픈소스 라이선스" 클릭 → 라이선스 화면 이동 (default: no-op)
  * @property onRename 카드 ⋮ → "이름 변경" 클릭 (default: no-op)
- * @property onExport 카드 ⋮ → ".dnote 내보내기" 클릭 (default: no-op)
+ * @property onExport 카드 ⋮ → ".typen 내보내기" 클릭 (default: no-op)
  * @property onPdfExport 카드 ⋮ → "PDF로 내보내기" 클릭 (default: no-op)
  * @property onDelete 카드 ⋮ → "삭제" 클릭 (default: no-op)
  */

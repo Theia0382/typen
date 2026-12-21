@@ -5,7 +5,7 @@ import com.starpiece.typen.BaseTest
 import com.starpiece.typen.data.file.LocalFileManager
 import com.starpiece.typen.data.library.LocalLibraryRepository
 import com.starpiece.typen.data.library.index.LibraryIndexStore
-import com.starpiece.typen.data.serializer.dnote.DnoteDocumentSerializer
+import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
 import com.starpiece.typen.domain.document.model.Document
 import com.starpiece.typen.domain.document.model.DocumentId
 import com.starpiece.typen.domain.document.model.PageId
@@ -51,7 +51,7 @@ import com.starpiece.typen.domain.document.body.BodyLookup
  * 자동 저장 본문 영속화 경로의 직렬화/flush 시간 측정 벤치.
  *
  * Step 4-1 은 1000 단락 합성 Document 의 본문 write 단독 비용을
- * [LocalDocumentRepository.saveDocument] (실 [DnoteDocumentSerializer] + 실 [LocalFileManager]
+ * [LocalDocumentRepository.saveDocument] (실 [TypenDocumentSerializer] + 실 [LocalFileManager]
  * atomic write) 로 측정한다 — 직렬화 예산 <1.5초 충족 확인.
  *
  * Step 4-2 는 `onDispose` flush 의 실제 경계인 [LocalLibraryRepository.saveDocument]
@@ -128,8 +128,8 @@ class SaveDocumentSerializationBenchmark : BaseTest() {
     private fun newDocumentRepository(): Pair<LocalDocumentRepository, File> {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val fileManager = LocalFileManager(context)
-        val repo = LocalDocumentRepository(fileManager, DnoteDocumentSerializer(TestImageLodEncoder))
-        val target = File(context.filesDir, "library/bench-${System.nanoTime()}.dnote")
+        val repo = LocalDocumentRepository(fileManager, TypenDocumentSerializer(TestImageLodEncoder))
+        val target = File(context.filesDir, "library/bench-${System.nanoTime()}.typen")
         target.parentFile?.mkdirs()
         return repo to target
     }
@@ -143,13 +143,13 @@ class SaveDocumentSerializationBenchmark : BaseTest() {
     private fun newLibraryRepository(): Triple<LocalLibraryRepository, String, CoroutineScope> {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val fileManager = LocalFileManager(context)
-        val documentRepository = LocalDocumentRepository(fileManager, DnoteDocumentSerializer(TestImageLodEncoder))
+        val documentRepository = LocalDocumentRepository(fileManager, TypenDocumentSerializer(TestImageLodEncoder))
 
         val itemId = java.util.UUID.randomUUID().toString()
         val fileName = fileManager.generateLibraryFileName(itemId)
         val sourceUri = fileManager.getAbsolutePath(fileName)
 
-        // 본문 write 가 도달할 .dnote 를 사전 작성(빈 문서) + 인덱스 항목 사전 등록.
+        // 본문 write 가 도달할 .typen 을 사전 작성(빈 문서) + 인덱스 항목 사전 등록.
         runBlocking { documentRepository.saveDocument(Document.createEmpty(), sourceUri) }
 
         val baseDir = File(fileManager.getDefaultDirectory()).also { it.mkdirs() }

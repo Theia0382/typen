@@ -7,8 +7,8 @@ import com.starpiece.typen.domain.layout.CoordinateSystem
  *
  * Typen 의 PDF Export 결과물에 대한 식별자, MIME 타입, 래스터 DPI, 페이지 박스 환산을
  * 정의합니다. PDF 는 단방향 출력 (Presentation 매체 — 화면 렌더링과 동질) 이므로
- * `presentation/export/` 에 배치합니다. `.dnote` 의
- * [com.starpiece.typen.data.serializer.dnote.DnoteFormat] 은 양방향 (read + write —
+ * `presentation/export/` 에 배치합니다. `.typen` 의
+ * [com.starpiece.typen.data.serializer.typen.TypenFormat] 은 양방향 (read + write —
  * 외부 데이터 소스) 이므로 위치 비대칭은 본질 차이로 정당화됩니다.
  *
  * 본 object 는 상수 + 페이지 박스 정책만 보유하며, PDF 직렬화 로직은
@@ -21,7 +21,7 @@ import com.starpiece.typen.domain.layout.CoordinateSystem
  * - **변환 비율**: 1 point = 12,700 EMU ([CoordinateSystem.EMU_PER_PT]).
  *
  * @see PdfExporterImpl
- * @see com.starpiece.typen.data.serializer.dnote.DnoteFormat
+ * @see com.starpiece.typen.data.serializer.typen.TypenFormat
  */
 object PdfFormat {
 

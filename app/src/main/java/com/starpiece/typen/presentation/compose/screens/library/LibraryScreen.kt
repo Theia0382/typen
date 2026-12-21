@@ -34,7 +34,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.starpiece.typen.application.library.LibraryUiState
 import com.starpiece.typen.application.library.LibraryViewModel
 import com.starpiece.typen.application.notice.ExportKind
-import com.starpiece.typen.domain.document.format.DnoteFileType
+import com.starpiece.typen.domain.document.format.TypenFileType
 import com.starpiece.typen.domain.library.model.LibraryItem
 import com.starpiece.typen.domain.library.repository.LibraryRepository
 import com.starpiece.typen.presentation.compose.navigation.rememberResumedOnly
@@ -58,19 +58,19 @@ import org.koin.compose.koinInject
  * - 새 문서 → [LibraryViewModel.createDocument] (이 항목이 RESUMED 일 때만 — 이동이 시작된 뒤의 연타가 두 번째 문서를
  *   만들지 않게), 생성 완료 → [onOpenCreated]
  * - 이름 변경 · 삭제 대화상자 → [LibraryViewModel.rename] · [LibraryViewModel.delete]
- * - 가져오기 · `.dnote` 내보내기 · PDF 내보내기 → SAF 선택기 → [SafDocumentTransfers]
+ * - 가져오기 · `.typen` 내보내기 · PDF 내보내기 → SAF 선택기 → [SafDocumentTransfers]
  *
  * 연산은 모두 앱 수명에서 끝까지 가고 결과는 앱 수준 알림으로 뜬다 — 화면을 떠나도 결과가 같다. 이 화면은 연산 코루틴을
  * 띄우지 않는다 — 화면이 띄우는 효과는 생성 완료 사건 수집 하나이고, 목록 상태 · 생성 진행 중은 수명 인지 수집으로 그린다.
  *
  * # SAF 선택기 3종
  *
- * - **가져오기**: [OpenableOpenDocument](열 수 있는 문서만, MIME 허용 목록 [DNOTE_IMPORT_MIME_TYPES] — 안내일 뿐 최종 판정은
+ * - **가져오기**: [OpenableOpenDocument](열 수 있는 문서만, MIME 허용 목록 [TYPEN_IMPORT_MIME_TYPES] — 안내일 뿐 최종 판정은
  *   [LibraryRepository.importFromStream] 의 검사 게이트). 고른 문서를 [SafDocumentTransfers.importDocument] 에 넘긴다
- * - **`.dnote` 내보내기**: [ActivityResultContracts.CreateDocument] — 요청 MIME 은 [DNOTE_GENERIC_MIME_TYPE]
+ * - **`.typen` 내보내기**: [ActivityResultContracts.CreateDocument] — 요청 MIME 은 [TYPEN_GENERIC_MIME_TYPE]
  *   (`application/octet-stream`)이다. 형식 MIME 을 요청하면 문서 제공자가 이름 충돌 번호를 확장자 뒤에 붙여
- *   (`새 문서.dnote (1)`) 확장자가 깨지고, 저장 화면이 기존 `.dnote` 파일을 골라 덮어쓰지 못한다(ADR-0213).
- *   제안 이름은 `sanitizeForFileName(표시명)` + `.dnote`
+ *   (`새 문서.typen (1)`) 확장자가 깨지고, 저장 화면이 기존 `.typen` 파일을 골라 덮어쓰지 못한다(ADR-0213).
+ *   제안 이름은 `sanitizeForFileName(표시명)` + `.typen`
  * - **PDF 내보내기**: [ActivityResultContracts.CreateDocument] (`application/pdf`), 제안 이름 `sanitizeForFileName(표시명)` + `.pdf`
  *
  * 내보내기 메뉴를 누르면 대상 항목과 제안 이름을 상태 보유자의 대기 칸에 두고 선택기를 연다. 결과가 오면 대기 칸을 먼저
@@ -132,8 +132,8 @@ fun LibraryScreen(
     }
 
     val exportLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument(DNOTE_GENERIC_MIME_TYPE),
-    ) { uri: Uri? -> onExportPicked(ExportKind.DNOTE, uri, viewModel, transfers) }
+        contract = ActivityResultContracts.CreateDocument(TYPEN_GENERIC_MIME_TYPE),
+    ) { uri: Uri? -> onExportPicked(ExportKind.TYPEN, uri, viewModel, transfers) }
 
     val pdfExportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument(PdfFormat.MIME_TYPE),
@@ -145,14 +145,14 @@ fun LibraryScreen(
         onOpenEditor = onOpenEditor,
         onCreateDocument = createDocument,
         onImport = {
-            // OpenDocument 의 input = MIME types 배열. allowlist 는 DNOTE_IMPORT_MIME_TYPES SSoT.
-            importLauncher.launch(DNOTE_IMPORT_MIME_TYPES.toTypedArray())
+            // OpenDocument 의 input = MIME types 배열. allowlist 는 TYPEN_IMPORT_MIME_TYPES SSoT.
+            importLauncher.launch(TYPEN_IMPORT_MIME_TYPES.toTypedArray())
         },
         onOpenLicenses = onOpenLicenses,
         onRename = { item -> renameTarget = item },
         onExport = { item ->
-            val suggestedName = "${sanitizeForFileName(item.displayName)}${DnoteFileType.EXTENSION_WITH_DOT}"
-            viewModel.beginExport(ExportKind.DNOTE, item.id, suggestedName)
+            val suggestedName = "${sanitizeForFileName(item.displayName)}${TypenFileType.EXTENSION_WITH_DOT}"
+            viewModel.beginExport(ExportKind.TYPEN, item.id, suggestedName)
             exportLauncher.launch(suggestedName)
         },
         onPdfExport = { item ->

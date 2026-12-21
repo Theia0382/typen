@@ -30,7 +30,7 @@ import com.starpiece.typen.domain.image.model.ImageCrop
  * # 호출 책임자
  *
  * 본 검증기는 **시그니처 + 본문 + 단위 테스트**만 책임지며, 호출 site 강제는 각 모듈의 책임입니다:
- * - `.dnote` Reader: deserialize 직후 [validate] 호출 (자동 호출 정책)
+ * - `.typen` Reader: deserialize 직후 [validate] 호출 (자동 호출 정책)
  * - LayoutEngine: 격상 트랜잭션 종료 후 [validate] 호출
  *
  * # 검증 정책 (First-fail)
@@ -75,7 +75,7 @@ import com.starpiece.typen.domain.image.model.ImageCrop
  * - I-FP1~5 (격상 algorithm): 144-D 책임.
  * - I-PE3 (`zOrder` writer 정책 — reader 비강제): writer 는
  *   `zOrder == StackingTier.of(element).zOrder` 로 기록하나, 모델 차원 강제는 0 —
- *   `.dnote` reader 가 로드 시 관용 정규화한다(domain-model Spec §5.8 명시).
+ *   `.typen` reader 가 로드 시 관용 정규화한다(domain-model Spec §5.8 명시).
  * - I-PE4 (합성 순서 = 리스트 순서): 같은 겹침 층 안 순서는 `overlays` 리스트 순서 —
  *   모델 차원 강제 0 (domain-model Spec §5.8 명시).
  *
@@ -117,7 +117,7 @@ object DocumentValidator {
      * # [validate] 와의 분리 근거
      *
      * [validate] 는 first-fail-throw 정책([DomainInvariantViolation])입니다. crop invariant 를
-     * 거기에 넣으면 계약 범위 밖 malformed crop 을 담은 `.dnote` 역직렬화가 로드 실패로 이어져
+     * 거기에 넣으면 계약 범위 밖 malformed crop 을 담은 `.typen` 역직렬화가 로드 실패로 이어져
      * **Loose forward 호환이 파손**됩니다. 따라서 crop 진단은 [validate] 경로에 넣지 않고, 본
      * **비-throw 분리 경로**로 제공합니다. 계약 clamp / 정규화는 생산자(편집 커밋, application)의
      * 책임이며, 본 메서드는 참고용 진단만 반환합니다 (throw 없음).
@@ -246,7 +246,7 @@ object DocumentValidator {
      * I-D7: Document 안 모든 [ParagraphId] 가 유일 (모든 [PermanentPage.flow] 의
      * [TextFlow.paragraphs] 합집합 차원, spec §5.1).
      *
-     * UUID v4 발급 시점 자연 만족이지만, 외부 입력 (`.dnote` / Import) 수용 케이스를 위해
+     * UUID v4 발급 시점 자연 만족이지만, 외부 입력 (`.typen` / Import) 수용 케이스를 위해
      * 명시 검증합니다 (PageId / ElementId 와 동일한 Document-level 유일성 패턴, I-D6 와 일관).
      */
     private fun validateD7ParagraphIdUnique(document: Document) {
@@ -272,7 +272,7 @@ object DocumentValidator {
      * I-D8: Document 안 모든 [RunId] 가 유일 (모든 [Paragraph.runs] 합집합 차원,
      * spec §5.1).
      *
-     * UUID v4 발급 시점 자연 만족이지만, 외부 입력 (`.dnote` / Import) 수용 케이스를 위해
+     * UUID v4 발급 시점 자연 만족이지만, 외부 입력 (`.typen` / Import) 수용 케이스를 위해
      * 명시 검증합니다 (ParagraphId / PageId / ElementId 와 동일한 Document-level 유일성
      * 패턴, I-D7 / I-D6 와 일관).
      */

@@ -26,7 +26,7 @@ import kotlinx.coroutines.withContext
  * 쓰기는 FileManager 의 원자 쓰기 스트림에 직렬화하고, 읽기는 파일을 직렬화기에 넘겨 임의 접근으로 연다.
  *
  * # 책임
- * - `.dnote` 컨테이너(ZIP) 대상 CRUD 연산 (createDocument / openDocument / openForOperation / saveDocument /
+ * - `.typen` 컨테이너(ZIP) 대상 CRUD 연산 (createDocument / openDocument / openForOperation / saveDocument /
  *   deleteDocument)
  * - 상태를 보유하지 않는다 — 호출마다 독립된 파일 I/O 만 수행한다. 여러 문서 목록 관리는
  *   [com.starpiece.typen.domain.library.repository.LibraryRepository] 가 이 위에서 제공한다
@@ -84,8 +84,8 @@ class LocalDocumentRepository(
  *
  * # 위반의 실제 귀착 타입
  *
- * `.dnote` 직렬화기 경유 로드에서 검증은 **역직렬화 내부에서 선행 수행**된다
- * ([com.starpiece.typen.data.serializer.dnote.DnoteDocumentSerializer.open] 은
+ * `.typen` 직렬화기 경유 로드에서 검증은 **역직렬화 내부에서 선행 수행**된다
+ * ([com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer.open] 은
  * 도메인 위반을 wrap 하지 않고 raw 전파한다). 그 예외는 위 2단계의 `catch (e: Exception)`
  * 이 잡아 [DeserializationException] 으로 재포장하므로, 실제 호출자가 받는 타입은
  * [DeserializationException] 이고 [DomainInvariantViolation] 은 그 cause chain 에 보존된다.

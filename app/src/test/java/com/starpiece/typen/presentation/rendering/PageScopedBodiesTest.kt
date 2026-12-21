@@ -6,8 +6,8 @@ import com.starpiece.typen.TestImageLodEncoder
 import com.starpiece.typen.application.viewmodel.EditorViewModel
 import com.starpiece.typen.createPermanentPage
 import com.starpiece.typen.data.serializer.OpenMode
-import com.starpiece.typen.data.serializer.dnote.DnoteDocumentSerializer
-import com.starpiece.typen.data.serializer.dnote.v3.DnoteV3Entries
+import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
+import com.starpiece.typen.data.serializer.typen.v3.TypenV3Entries
 import com.starpiece.typen.domain.document.body.BodyKeys
 import com.starpiece.typen.domain.document.body.BodyLookup
 import com.starpiece.typen.domain.document.body.BodyStore
@@ -62,7 +62,7 @@ class PageScopedBodiesTest {
     @get:Rule
     val temp = TemporaryFolder()
 
-    private val serializer = DnoteDocumentSerializer(TestImageLodEncoder)
+    private val serializer = TypenDocumentSerializer(TestImageLodEncoder)
     private val points = listOf(
         listOf(StrokePoint(1_000, 2_000, 0.5f, 100), StrokePoint(1_300, 2_600, 0.625f, 108)),
         listOf(StrokePoint(5_000, 5_000, 1.0f, 200), StrokePoint(4_000, 6_000, 0.25f, 208)),
@@ -110,7 +110,7 @@ class PageScopedBodiesTest {
     @Test
     fun renderPagesScoped_unreadablePage_failsBeforeThatPageIsRendered() = runBlocking<Unit> {
         val document = documentOf()
-        val corrupt = corruptEntry(writeThreePageDocument(document), DnoteV3Entries.pageStrokes(document.pages[1].id))
+        val corrupt = corruptEntry(writeThreePageDocument(document), TypenV3Entries.pageStrokes(document.pages[1].id))
         val opened = serializer.open(corrupt, OpenMode.SINGLE_OPERATION)
         val rendered = mutableListOf<Int>()
 

@@ -29,8 +29,8 @@ import java.io.File
  * - 필드 `pageId`·`pageIndex`·`x`·`y` 의 raw payload 는 그대로 앵커로 읽히고, 같은 모양에서
  *   pageIndex 만 음수(스키마상 유효하나 [ViewportAnchor] invariant 위반)면 null
  * - clear 는 있던 사이드카를 지우고, 반복·부재 호출도 예외 없이 끝난다(멱등)
- * - purgeOrphans 는 `.dnote` 본 파일과 `.dnote.savefail` 마커를 건드리지 않는다
- * - 사이드카 파일 경로는 `{itemId}.dnote.viewport` 리터럴이다
+ * - purgeOrphans 는 `.typen` 본 파일과 `.typen.savefail` 마커를 건드리지 않는다
+ * - 사이드카 파일 경로는 `{itemId}.typen.viewport` 리터럴이다
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE)
@@ -74,7 +74,7 @@ class SidecarViewportAnchorStoreTest : BaseTest() {
 
     private fun anchorFile(itemId: String): File {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        return File(File(context.filesDir, "library"), "$itemId.dnote.viewport")
+        return File(File(context.filesDir, "library"), "$itemId.typen.viewport")
     }
 
     @Test
@@ -139,16 +139,16 @@ class SidecarViewportAnchorStoreTest : BaseTest() {
     }
 
     @Test
-    fun `purgeOrphans does not touch dnote main file or savefail marker`() = runTest {
+    fun `purgeOrphans does not touch typen main file or savefail marker`() = runTest {
         val orphanId = "item-orphan"
         store.write(orphanId, ViewportAnchor(PageId("page-0"), 0, PointEMU(0L, 0L)))
 
         val baseDir = File(fileManager.getDefaultDirectory())
-        val mainFile = File(baseDir, "$orphanId.dnote").apply {
+        val mainFile = File(baseDir, "$orphanId.typen").apply {
             parentFile?.mkdirs()
             writeText("not a real container", Charsets.UTF_8)
         }
-        val markerFile = File(baseDir, "$orphanId.dnote.savefail").apply {
+        val markerFile = File(baseDir, "$orphanId.typen.savefail").apply {
             writeText("""{"failedAt":1,"reason":"x"}""", Charsets.UTF_8)
         }
 
@@ -160,12 +160,12 @@ class SidecarViewportAnchorStoreTest : BaseTest() {
     }
 
     @Test
-    fun `sidecar file path is the itemId dot dnote dot viewport literal`() = runTest {
+    fun `sidecar file path is the itemId dot typen dot viewport literal`() = runTest {
         val itemId = "item-sg"
         store.write(itemId, ViewportAnchor(PageId("page-0"), 0, PointEMU(1L, 2L)))
 
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        val expected = File(File(context.filesDir, "library"), "item-sg.dnote.viewport")
+        val expected = File(File(context.filesDir, "library"), "item-sg.typen.viewport")
         assertThat(expected.exists()).isTrue()
     }
 }

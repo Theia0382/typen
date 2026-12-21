@@ -176,7 +176,7 @@ val presentationModule = module {
  /**
  * ImageLodEncoder (Domain port, single) — Bitmap 코덱으로 이미지 LOD 를 만드는 Presentation 구현.
  *
- * 소비자는 `.dnote` 읽기(Data 의 직렬화기 — 파일을 읽을 때 이미지 LOD 생성)와 이미지 배치 준비(ImageViewModel —
+ * 소비자는 `.typen` 읽기(Data 의 직렬화기 — 파일을 읽을 때 이미지 LOD 생성)와 이미지 배치 준비(ImageViewModel —
  * 고르는 순간 LOD 생성)다. 상태가 없어 앱 하나로 충분하다.
  */
  single<ImageLodEncoder> { BitmapImageLodEncoder() }

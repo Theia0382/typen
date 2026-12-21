@@ -11,7 +11,7 @@ import kotlinx.serialization.Serializable
  * 모든 길이 · 위치는 EMU, +y 는 아래다. 최상위 [items] 의 원점은 수식의 **왼쪽 baseline 점**이고, [FormulaItem.Group]
  * 안 항목은 그 그룹의 좌표계 기준이다. 크기는 수식의 잉크 경계다 — [ascent] 는 baseline 위, [descent] 는 baseline 아래.
  *
- * 문서에 저장되는 그림의 정본이다(ADR-0280) — 갈래 이름(`@SerialName`)은 `.dnote` wire 의 일부라 바꾸지 않는다.
+ * 문서에 저장되는 그림의 정본이다(ADR-0280) — 갈래 이름(`@SerialName`)은 `.typen` wire 의 일부라 바꾸지 않는다.
  *
  * @property advance 수식 폭
  * @property key 이 결과를 만든 입력 — 저장 결과의 무효 판정에 쓴다(ADR-0280)

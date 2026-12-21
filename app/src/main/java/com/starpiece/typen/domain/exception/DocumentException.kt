@@ -15,8 +15,8 @@ package com.starpiece.typen.domain.exception
  * - DeserializationException: 역직렬화 오류
  *
  * 이 클래스는 `sealed` 이지만 같은 패키지의 다른 파일에서도 직접 상속할 수 있다 — 같은
- * `domain.exception` 패키지의 `DnoteException.kt` 가 `.dnote` 컨테이너 입력을 다루는
- * `InvalidDnoteFormatException` / `CorruptedContainerException` /
+ * `domain.exception` 패키지의 `TypenException.kt` 가 `.typen` 컨테이너 입력을 다루는
+ * `InvalidTypenFormatException` / `CorruptedContainerException` /
  * `UnsupportedFormatVersionException` / `InputTooLargeException` 4종을 이 클래스의 하위 타입으로 더 정의한다 — 전체
  * 하위 타입은 10종이다.
  *

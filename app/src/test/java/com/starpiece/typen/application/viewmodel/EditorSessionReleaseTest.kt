@@ -10,7 +10,7 @@ import com.starpiece.typen.application.autosave.SavingState
 import com.starpiece.typen.createPermanentPage
 import com.starpiece.typen.data.document.session.SessionBodyStore
 import com.starpiece.typen.data.serializer.OpenMode
-import com.starpiece.typen.data.serializer.dnote.DnoteDocumentSerializer
+import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
 import com.starpiece.typen.domain.common.logging.NoOpLogger
 import com.starpiece.typen.domain.document.body.BodyKeys
 import com.starpiece.typen.domain.document.body.BodyStore
@@ -62,7 +62,7 @@ class EditorSessionReleaseTest {
     @get:Rule
     val temp = TemporaryFolder()
 
-    private val serializer = DnoteDocumentSerializer(TestImageLodEncoder)
+    private val serializer = TypenDocumentSerializer(TestImageLodEncoder)
 
     @Before
     fun setUp() {
@@ -157,7 +157,7 @@ class EditorSessionReleaseTest {
         val stroke = StrokeElement(ElementId("s"), bounds, 2, PenType.PEN, 0, 3f, key, LodFactory.strokeLod(body))
         val base = createPermanentPage("a")
         val page = PermanentPage(id = base.id, pageSettings = base.pageSettings, overlays = listOf(stroke), flow = base.flow)
-        val file = temp.newFile("doc.dnote")
+        val file = temp.newFile("doc.typen")
         FileOutputStream(file).use { serializer.serialize(Document(id = DocumentId.generate(), pages = listOf(page)), bodies, it) }
         return serializer.open(file, OpenMode.EDIT).also { opened ->
             assertThat(opened.bodies.peek((opened.document.pages[0].overlays.single() as StrokeElement).body)).isNull()

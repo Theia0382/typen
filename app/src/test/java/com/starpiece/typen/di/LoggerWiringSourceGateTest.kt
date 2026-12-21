@@ -60,7 +60,7 @@ class LoggerWiringSourceGateTest {
             .that(loggerDefaultClasses)
             .containsAtLeast(
                 "LocalFileManager",
-                "DnoteDocumentSerializer",
+                "TypenDocumentSerializer",
                 "LibraryIndexStore",
                 "MarkerFileSaveFailureStore",
                 "SidecarRecoverySnapshotStore",

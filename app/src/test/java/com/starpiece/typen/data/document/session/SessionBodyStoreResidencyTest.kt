@@ -3,7 +3,7 @@ package com.starpiece.typen.data.document.session
 import com.starpiece.typen.domain.common.logging.NoOpLogger
 import com.starpiece.typen.domain.document.format.MediaFormat
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.data.serializer.dnote.v3.DnoteV3Entries
+import com.starpiece.typen.data.serializer.typen.v3.TypenV3Entries
 import com.starpiece.typen.domain.document.body.BodyKeys
 import com.starpiece.typen.domain.document.body.BodyUnavailableException
 import com.starpiece.typen.domain.document.body.BodyWeight
@@ -34,7 +34,7 @@ class SessionBodyStoreResidencyTest {
 
     @Test
     fun evictExcept_dropsResidentOutsideKeep_leavesPinnedAlone() {
-        val store = fixture.open(fixture.write(temp.newFile("a.dnote"), mediaBytes), retainLoaded = true)
+        val store = fixture.open(fixture.write(temp.newFile("a.typen"), mediaBytes), retainLoaded = true)
         val pinnedKey = BodyKeys.newStroke()
         store.pin(pinnedKey, StrokeBody(listOf(StrokePoint(0, 0, 0.5f, 0))))
         runBlocking { store.load(listOf(fixture.strokeA, fixture.strokeB, fixture.media)) }
@@ -49,7 +49,7 @@ class SessionBodyStoreResidencyTest {
 
     @Test
     fun evictedBody_isReadAgainFromTheContainer() {
-        val store = fixture.open(fixture.write(temp.newFile("a.dnote"), mediaBytes), retainLoaded = true)
+        val store = fixture.open(fixture.write(temp.newFile("a.typen"), mediaBytes), retainLoaded = true)
         runBlocking { store.load(listOf(fixture.strokeB)) }
         store.evictExcept(emptySet())
 
@@ -60,8 +60,8 @@ class SessionBodyStoreResidencyTest {
 
     @Test
     fun weightOf_containerBodies_areEntrySizeEstimates() {
-        val file = fixture.write(temp.newFile("a.dnote"), mediaBytes)
-        val pageAEntry = DnoteV3Entries.pageStrokes(fixture.pageA.id)
+        val file = fixture.write(temp.newFile("a.typen"), mediaBytes)
+        val pageAEntry = TypenV3Entries.pageStrokes(fixture.pageA.id)
         // 입력: 파일에 실제로 쓰인 페이지 A 획 항목 크기(중앙 디렉터리). 그 항목에 획이 둘이다.
         val pageASize = ZipFile(file).use { it.getEntry(pageAEntry).size }
         val store = fixture.open(file, retainLoaded = true)
@@ -75,7 +75,7 @@ class SessionBodyStoreResidencyTest {
 
     @Test
     fun weightOf_memoryBodies_areMemoryWeights_andPinnedBytesSumsPinnedOnly() {
-        val store = fixture.open(fixture.write(temp.newFile("a.dnote"), mediaBytes), retainLoaded = true)
+        val store = fixture.open(fixture.write(temp.newFile("a.typen"), mediaBytes), retainLoaded = true)
         val pinnedStroke = BodyKeys.newStroke()
         val pinnedMedia = BodyKeys.newMedia(MediaFormat.PNG)
         store.pin(pinnedStroke, StrokeBody(List(3) { StrokePoint(it.toLong(), 0, 0.5f, it.toLong()) }))
@@ -91,7 +91,7 @@ class SessionBodyStoreResidencyTest {
 
     @Test
     fun weightOf_afterTheLastHoldCloses_isNone() {
-        val store = fixture.open(fixture.write(temp.newFile("a.dnote"), mediaBytes), retainLoaded = true)
+        val store = fixture.open(fixture.write(temp.newFile("a.typen"), mediaBytes), retainLoaded = true)
 
         store.close()
 
@@ -101,7 +101,7 @@ class SessionBodyStoreResidencyTest {
 
     @Test
     fun verify_readsAndChecks_withoutKeepingBodies() {
-        val store = fixture.open(fixture.write(temp.newFile("a.dnote"), mediaBytes), retainLoaded = true)
+        val store = fixture.open(fixture.write(temp.newFile("a.typen"), mediaBytes), retainLoaded = true)
 
         runBlocking { store.verify(listOf(fixture.strokeA, fixture.strokeA2!!, fixture.strokeB, fixture.media)) }
 
@@ -113,7 +113,7 @@ class SessionBodyStoreResidencyTest {
 
     @Test
     fun verify_failsOnACorruptEntry() {
-        val store = fixture.open(fixture.write(temp.newFile("a.dnote"), mediaBytes, corruptPageA = true), retainLoaded = true)
+        val store = fixture.open(fixture.write(temp.newFile("a.typen"), mediaBytes, corruptPageA = true), retainLoaded = true)
 
         assertThrows(BodyUnavailableException::class.java) {
             runBlocking { store.verify(listOf(fixture.strokeA)) }
@@ -133,7 +133,7 @@ class SessionBodyStoreResidencyTest {
         assertThat(store.pinTransitions.value).isEqualTo(0)
 
         // 3.0 으로 저장하고 재결선하면 저장된 키는 컨테이너 출처 상주가 되어 내릴 수 있다 — 문서 변경 없는 고정 전환 하나.
-        store.rebindTo(fixture.write(temp.newFile("saved.dnote"), mediaBytes).absolutePath, fixture.document)
+        store.rebindTo(fixture.write(temp.newFile("saved.typen"), mediaBytes).absolutePath, fixture.document)
         assertThat(store.pinTransitions.value).isEqualTo(1)
         store.evictExcept(emptySet())
 
@@ -144,7 +144,7 @@ class SessionBodyStoreResidencyTest {
 
     @Test
     fun pinRetainedOutside_countsATransition_onlyWhenItMovesAKey() {
-        val store = fixture.open(fixture.write(temp.newFile("a.dnote"), mediaBytes), retainLoaded = true)
+        val store = fixture.open(fixture.write(temp.newFile("a.typen"), mediaBytes), retainLoaded = true)
         runBlocking { store.load(listOf(fixture.strokeB)) }
         assertThat(store.pinTransitions.value).isEqualTo(0)
 
@@ -161,11 +161,11 @@ class SessionBodyStoreResidencyTest {
 
     @Test
     fun weightOf_afterRebinding_isTheNewFilesEntrySize() {
-        val store = fixture.open(fixture.write(temp.newFile("a.dnote"), mediaBytes), retainLoaded = true)
+        val store = fixture.open(fixture.write(temp.newFile("a.typen"), mediaBytes), retainLoaded = true)
         assertThat(store.weightOf(fixture.media)).isEqualTo(BodyWeight(6, pinned = false))
 
         // 같은 문서를 이미지 10 B 로 쓴 파일에 재결선한다 — 무게는 새 세션 색인의 항목 크기다.
-        val larger = fixture.write(temp.newFile("saved.dnote"), ByteArray(10) { it.toByte() })
+        val larger = fixture.write(temp.newFile("saved.typen"), ByteArray(10) { it.toByte() })
         store.rebindTo(larger.absolutePath, fixture.document)
 
         assertThat(store.weightOf(fixture.media)).isEqualTo(BodyWeight(10, pinned = false))
@@ -173,7 +173,7 @@ class SessionBodyStoreResidencyTest {
 
     @Test
     fun generation_countsResidencyChangingCalls_transitionsCountSaveMoves() {
-        val store = fixture.open(fixture.write(temp.newFile("a.dnote"), mediaBytes), retainLoaded = true)
+        val store = fixture.open(fixture.write(temp.newFile("a.typen"), mediaBytes), retainLoaded = true)
         val shared = store.share()
         fun gen() = store.residencyGeneration()
         fun moves() = store.pinTransitions.value
@@ -212,7 +212,7 @@ class SessionBodyStoreResidencyTest {
         assertThat(moves()).isEqualTo(2)
         assertThat(gen()).isEqualTo(6)
         // 재결선 — 전환만 1.
-        store.rebindTo(fixture.write(temp.newFile("saved.dnote"), mediaBytes).absolutePath, fixture.document)
+        store.rebindTo(fixture.write(temp.newFile("saved.typen"), mediaBytes).absolutePath, fixture.document)
         assertThat(moves()).isEqualTo(3)
         assertThat(gen()).isEqualTo(6)
         shared.close()
@@ -220,7 +220,7 @@ class SessionBodyStoreResidencyTest {
 
     @Test
     fun load_countsOnce_evenWhenItFails() {
-        val store = fixture.open(fixture.write(temp.newFile("a.dnote"), mediaBytes, corruptPageA = true), retainLoaded = true)
+        val store = fixture.open(fixture.write(temp.newFile("a.typen"), mediaBytes, corruptPageA = true), retainLoaded = true)
 
         // 페이지 B 항목을 남기고 페이지 A 항목에서 실패 — 한 번만 센다.
         assertThrows(BodyUnavailableException::class.java) {

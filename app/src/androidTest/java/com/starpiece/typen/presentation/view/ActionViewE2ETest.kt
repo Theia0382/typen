@@ -9,7 +9,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
-import com.starpiece.typen.data.serializer.dnote.DnoteFormat
+import com.starpiece.typen.data.serializer.typen.TypenFormat
 import com.starpiece.typen.domain.library.repository.LibraryRepository
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -31,8 +31,8 @@ import java.io.File
  *
  * # 케이스 매핑
  *
- * - AV-4: 정상 .dnote ACTION_VIEW → MainActivity 진입 + importFromStream 성공 → Library 항목 +1
- * - AV-5: 손상 .dnote ACTION_VIEW → 실패 알림 + Library 잔존 (count 변화 0)
+ * - AV-4: 정상 .typen ACTION_VIEW → MainActivity 진입 + importFromStream 성공 → Library 항목 +1
+ * - AV-5: 손상 .typen ACTION_VIEW → 실패 알림 + Library 잔존 (count 변화 0)
  * - AV-6: AV-4 후 뒤로가기 → Library 화면이 보인다 (백스택 `[library, editor]`)
  *
  * # 테스트 전략
@@ -45,7 +45,7 @@ import java.io.File
  *
  * # URI 전략
  *
- * 외부 .dnote URI 를 흉내내기 위해 instrumentation cache 의 임시 파일을 `file://` scheme 으로
+ * 외부 .typen URI 를 흉내내기 위해 instrumentation cache 의 임시 파일을 `file://` scheme 으로
  * 전달한다. AndroidManifest 의 두 번째 ACTION_VIEW intent-filter 가 `android:scheme="file"` 을
  * 지원하므로, 시스템 매칭 + 외부 열기 가져오기 모두 동일하게 작동한다.
  *
@@ -78,27 +78,27 @@ class ActionViewE2ETest {
     }
 
     // ─────────────────────────────────────────────────────────────
-    // AV-4: 정상 .dnote → importFromStream 성공 → Library count +1 (import 결과)
+    // AV-4: 정상 .typen → importFromStream 성공 → Library count +1 (import 결과)
     // ─────────────────────────────────────────────────────────────
 
     /**
-     * AV-4: 정상 .dnote ACTION_VIEW intent → 앱 수명 가져오기(importFromStream) 성공.
+     * AV-4: 정상 .typen ACTION_VIEW intent → 앱 수명 가져오기(importFromStream) 성공.
      *
      * 검증 방식: Library item count delta. fixture 생성 시점부터 count 를 측정하고, ACTION_VIEW
      * 처리가 완료된 후 count 가 +1 (import 결과) 증가했는지 확인.
      */
     @Test
-    fun av4_validDnoteActionView_triggersImportAndIncreasesLibraryCount() = runBlocking {
-        // 1. 정상 .dnote fixture 생성
+    fun av4_validTypenActionView_triggersImportAndIncreasesLibraryCount() = runBlocking {
+        // 1. 정상 .typen fixture 생성
         val sourceItem = repository.createDocument(displayName = "AV-4 Source")
         val sourceFile = File(sourceItem.sourceUri)
         assertTrue(
-            "AV-4 fixture: createDocument 결과 .dnote 파일이 존재해야 함 (${sourceFile.absolutePath})",
+            "AV-4 fixture: createDocument 결과 .typen 파일이 존재해야 함 (${sourceFile.absolutePath})",
             sourceFile.exists() && sourceFile.length() > 0,
         )
 
-        // 2. baseDir 의 .dnote 를 외부 임시 파일로 복사 (file:// URI 로 외부 진입 흉내)
-        val externalCopy = createTempFixture("av4-import.dnote").also {
+        // 2. baseDir 의 .typen 을 외부 임시 파일로 복사 (file:// URI 로 외부 진입 흉내)
+        val externalCopy = createTempFixture("av4-import.typen").also {
             sourceFile.copyTo(it, overwrite = true)
         }
 
@@ -107,7 +107,7 @@ class ActionViewE2ETest {
         val expectedAfterImport = baselineCount + 1
 
         // 3. ACTION_VIEW intent 발사
-        val viewIntent = createActionViewIntent(externalCopy, DnoteFormat.MIME_TYPE)
+        val viewIntent = createActionViewIntent(externalCopy, TypenFormat.MIME_TYPE)
 
         // 4. cold start: ActivityScenario.launch(MainActivity, intent)
         ActivityScenario.launch<MainActivity>(viewIntent).use {
@@ -121,27 +121,27 @@ class ActionViewE2ETest {
     }
 
     // ─────────────────────────────────────────────────────────────
-    // AV-5: 손상 .dnote → Library 잔존 (count 변화 없음)
+    // AV-5: 손상 .typen → Library 잔존 (count 변화 없음)
     // ─────────────────────────────────────────────────────────────
 
     /**
-     * AV-5: 손상된 .dnote (random bytes — ZIP 헤더 없음) ACTION_VIEW → importFromStream 이
-     * [com.starpiece.typen.domain.exception.InvalidDnoteFormatException] 을 throw →
+     * AV-5: 손상된 .typen (random bytes — ZIP 헤더 없음) ACTION_VIEW → importFromStream 이
+     * [com.starpiece.typen.domain.exception.InvalidTypenFormatException] 을 throw →
      * SAF 결선 컴포넌트가 가져오기 실패를 알리고 Library 에 남는다(등재 없음).
      *
      * 검증 방식: 실패 시 LibraryItem 추가되지 않으므로 Library count 변화 0.
      */
     @Test
-    fun av5_corruptDnoteActionView_doesNotIncreaseLibraryCount() = runBlocking {
-        // 1. 손상된 .dnote fixture (ZIP 헤더 없음 → 스테이징 복사의 앞부분 판정에서 NOT_A_ZIP 거부)
-        val corruptFile = createTempFixture("av5-corrupt.dnote").also {
+    fun av5_corruptTypenActionView_doesNotIncreaseLibraryCount() = runBlocking {
+        // 1. 손상된 .typen fixture (ZIP 헤더 없음 → 스테이징 복사의 앞부분 판정에서 NOT_A_ZIP 거부)
+        val corruptFile = createTempFixture("av5-corrupt.typen").also {
             it.writeBytes(byteArrayOf(0x00, 0x01, 0x02, 0x03, 0x99.toByte(), 0xFF.toByte()))
         }
 
         val baselineCount = currentItemCount()
 
         // 2. ACTION_VIEW intent 발사
-        val viewIntent = createActionViewIntent(corruptFile, DnoteFormat.MIME_TYPE)
+        val viewIntent = createActionViewIntent(corruptFile, TypenFormat.MIME_TYPE)
 
         // 3. cold start
         ActivityScenario.launch<MainActivity>(viewIntent).use {
@@ -150,7 +150,7 @@ class ActionViewE2ETest {
             Thread.sleep(2_000L)
             val finalCount = currentItemCount()
             assertTrue(
-                "AV-5: 손상 .dnote 는 Library count 를 변경하지 않아야 함 " +
+                "AV-5: 손상 .typen 은 Library count 를 변경하지 않아야 함 " +
                     "(baseline=$baselineCount, final=$finalCount)",
                 finalCount == baselineCount,
             )
@@ -176,13 +176,13 @@ class ActionViewE2ETest {
     fun av6_backPressAfterActionView_showsLibrary() = runBlocking {
         // 1. AV-4 fixture 와 동일
         val sourceItem = repository.createDocument(displayName = "AV-6 Source")
-        val externalCopy = createTempFixture("av6-import.dnote").also {
+        val externalCopy = createTempFixture("av6-import.typen").also {
             File(sourceItem.sourceUri).copyTo(it, overwrite = true)
         }
         val baselineAfterFixture = currentItemCount()
         val expectedAfterImport = baselineAfterFixture + 1
 
-        val viewIntent = createActionViewIntent(externalCopy, DnoteFormat.MIME_TYPE)
+        val viewIntent = createActionViewIntent(externalCopy, TypenFormat.MIME_TYPE)
         ActivityScenario.launch<MainActivity>(viewIntent).use {
             // 2. import 완료 대기
             val achieved = waitForItemCount(expectedAfterImport, timeoutMs = 5_000L)

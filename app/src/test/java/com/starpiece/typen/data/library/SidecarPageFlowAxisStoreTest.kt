@@ -19,7 +19,7 @@ import java.io.File
 /**
  * [SidecarPageFlowAxisStore] — 사이드카 왕복 · 부재 · 손상 · 모르는 값 · 지움 · orphan sweep.
  *
- * 사이드카 경로는 `{itemId}.dnote.pageflow` 리터럴, payload 는 `{"axis":"vertical"|"horizontal"}` 리터럴이다(저장
+ * 사이드카 경로는 `{itemId}.typen.pageflow` 리터럴, payload 는 `{"axis":"vertical"|"horizontal"}` 리터럴이다(저장
  * 문자열 상수를 쓰지 않는 독립 오라클).
  */
 @RunWith(RobolectricTestRunner::class)
@@ -56,7 +56,7 @@ class SidecarPageFlowAxisStoreTest : BaseTest() {
         }
     }
 
-    private fun sidecar(itemId: String) = File(baseDir, "$itemId.dnote.pageflow")
+    private fun sidecar(itemId: String) = File(baseDir, "$itemId.typen.pageflow")
 
     @Test
     fun writeThenRead_roundTripsBothAxesWithLiteralPayload() = runTest {
@@ -98,8 +98,8 @@ class SidecarPageFlowAxisStoreTest : BaseTest() {
     fun purgeOrphans_removesOnlyDeadSidecarsAndLeavesOtherFiles() = runTest {
         store.write("live", PageFlowAxis.HORIZONTAL)
         store.write("ghost", PageFlowAxis.HORIZONTAL)
-        val document = File(baseDir, "ghost.dnote").apply { writeText("문서") }
-        val anchor = File(baseDir, "ghost.dnote.viewport").apply { writeText("{}") }
+        val document = File(baseDir, "ghost.typen").apply { writeText("문서") }
+        val anchor = File(baseDir, "ghost.typen.viewport").apply { writeText("{}") }
 
         store.purgeOrphans(setOf("live"))
 

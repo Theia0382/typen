@@ -23,7 +23,7 @@ import org.junit.runner.RunWith
  * 조작 블록뿐이고, 진입 · 준비는 창 밖이다. 컴파일 상태는 [CompilationMode.DEFAULT](라이브러리 기준 프로필 설치)로
  * 고정한다 — 다른 이슈가 같은 수치와 비교하려면 같은 모드로 잰다.
  *
- * 좌표는 진입 화면의 첫 페이지 rect(`P`) · viewport rect(`V`) 비율이다. 시험 문서(`tools/dnote_testdoc.py --set frame`)의
+ * 좌표는 진입 화면의 첫 페이지 rect(`P`) · viewport rect(`V`) 비율이다. 시험 문서(`tools/typen_testdoc.py --set frame`)의
  * 배치에 기댄다 — 첫 단락(쪽 머리 문구 한 줄)은 페이지 y 0.139 ~ 0.151, 1 쪽 사각형은 x 0.345 ~ 0.655 · y 0.377 ~ 0.523,
  * 손글씨 획은 y 0.573 ~ 0.865 띠다. `s1` ~ `s7` 은 혼합 문서(frame-mixed, 1 쪽 획 20), `s8` · `s9` 는 묶음 문서(frame-bundle —
  * 같은 사각형 자리, 1 쪽 획 120 과 사진 하나가 그 띠 안, 모두 본문 영역 x 0.190 ~ 0.810 안)를 연다. 시나리오가 의도한 경로를

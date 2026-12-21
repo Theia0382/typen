@@ -11,7 +11,7 @@ import androidx.compose.runtime.Composable
  * # 표시 시점
  *
  * - LibraryItem 미존재 (`LibraryRepository.get(itemId) == null`)
- * - .dnote 파일 손상 (역직렬화 실패)
+ * - .typen 파일 손상 (역직렬화 실패)
  * - I/O 오류 (파일 권한 / FS 오류)
  *
  * # 동작

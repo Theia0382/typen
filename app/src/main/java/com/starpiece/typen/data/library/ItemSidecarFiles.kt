@@ -14,8 +14,8 @@ import java.io.File
  *
  * # 스캔 비오염
  *
- * [suffix] 는 `.dnote` 로 끝나지 않아야 한다(예: `.dnote.viewport`) — 그래야 라이브러리 인덱스 자가 복구
- * 스캔(`.dnote` 확장자 필터)이 이 파일을 문서로 흡수하지 않는다. 접미사 값은 각 저장소가 이 조건대로 정한다.
+ * [suffix] 는 `.typen` 으로 끝나지 않아야 한다(예: `.typen.viewport`) — 그래야 라이브러리 인덱스 자가 복구
+ * 스캔(`.typen` 확장자 필터)이 이 파일을 문서로 흡수하지 않는다. 접미사 값은 각 저장소가 이 조건대로 정한다.
  *
  * # 원자성
  *
@@ -23,7 +23,7 @@ import java.io.File
  * 원자성 요구가 없어 [File] API 를 직접 쓴다.
  *
  * @property fileManager 원자 쓰기 위임 대상
- * @property baseDirProvider 라이브러리 `.dnote` 디렉터리 제공자 — 경로 SSoT 를 주입으로 공유한다
+ * @property baseDirProvider 라이브러리 `.typen` 디렉터리 제공자 — 경로 SSoT 를 주입으로 공유한다
  * @property suffix 사이드카 파일 접미사(값의 소유자는 각 저장소)
  * @property logTag 로그 태그(각 저장소의 태그)
  * @property label 로그 문구의 사이드카 이름(예: `"viewport anchor"`)

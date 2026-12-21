@@ -1,7 +1,7 @@
 package com.starpiece.typen.data.document.session
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.data.serializer.dnote.v3.DnoteV3Entries
+import com.starpiece.typen.data.serializer.typen.v3.TypenV3Entries
 import org.junit.Assert.assertThrows
 import org.junit.Rule
 import org.junit.Test
@@ -20,9 +20,9 @@ class ContainerSessionLeaseTest {
     private val fixture = SessionFixture.create()
 
     private fun session(): ContainerSession =
-        fixture.open(fixture.write(temp.newFile("a.dnote"), byteArrayOf(4, 5)), retainLoaded = true).containerForTest!!
+        fixture.open(fixture.write(temp.newFile("a.typen"), byteArrayOf(4, 5)), retainLoaded = true).containerForTest!!
 
-    private val pageA get() = DnoteV3Entries.pageStrokes(fixture.pageA.id)
+    private val pageA get() = TypenV3Entries.pageStrokes(fixture.pageA.id)
 
     @Test
     fun leasedHandle_staysOpenAfterClose_untilTheLeaseEnds() {

@@ -18,7 +18,7 @@ import java.io.File
 /**
  * [ItemSidecarFiles] — 경로 · 읽기 골격(부재 · 해독 예외 · 해독 null) · 쓰기 왕복 · 지움 멱등 · 고아 회수.
  *
- * 사이드카 경로는 `{itemId}.dnote.sample` 리터럴, payload 는 테스트가 고른 문자열 리터럴이다(구성요소의 접미사
+ * 사이드카 경로는 `{itemId}.typen.sample` 리터럴, payload 는 테스트가 고른 문자열 리터럴이다(구성요소의 접미사
  * 인자를 다시 읽지 않는 독립 오라클).
  */
 @RunWith(RobolectricTestRunner::class)
@@ -41,7 +41,7 @@ class ItemSidecarFilesTest : BaseTest() {
         files = ItemSidecarFiles(
             fileManager = fileManager,
             baseDirProvider = { baseDir },
-            suffix = ".dnote.sample",
+            suffix = ".typen.sample",
             logTag = "ItemSidecarFilesTest",
             label = "sample",
             logger = NoOpLogger,
@@ -58,7 +58,7 @@ class ItemSidecarFilesTest : BaseTest() {
         }
     }
 
-    private fun sidecar(itemId: String) = File(baseDir, "$itemId.dnote.sample")
+    private fun sidecar(itemId: String) = File(baseDir, "$itemId.typen.sample")
 
     @Test
     fun file_isBaseDirSlashItemIdPlusSuffix() {
@@ -114,8 +114,8 @@ class ItemSidecarFilesTest : BaseTest() {
     fun purgeOrphans_removesOnlyDeadSidecarsAndLeavesOtherFiles() = runTest {
         files.write("live", "값")
         files.write("ghost", "값")
-        val document = File(baseDir, "ghost.dnote").apply { writeText("문서") }
-        val otherSidecar = File(baseDir, "ghost.dnote.other").apply { writeText("{}") }
+        val document = File(baseDir, "ghost.typen").apply { writeText("문서") }
+        val otherSidecar = File(baseDir, "ghost.typen.other").apply { writeText("{}") }
 
         files.purgeOrphans(setOf("live"))
 
@@ -131,7 +131,7 @@ class ItemSidecarFilesTest : BaseTest() {
         val detached = ItemSidecarFiles(
             fileManager = LocalFileManager(ApplicationProvider.getApplicationContext()),
             baseDirProvider = { absentDir },
-            suffix = ".dnote.sample",
+            suffix = ".typen.sample",
             logTag = "ItemSidecarFilesTest",
             label = "sample",
             logger = NoOpLogger,

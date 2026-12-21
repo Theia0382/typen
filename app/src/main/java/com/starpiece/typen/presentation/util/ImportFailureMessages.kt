@@ -7,17 +7,17 @@ import com.starpiece.typen.domain.exception.FileNotFoundException as DomainFileN
 import com.starpiece.typen.domain.exception.IOException as DomainIOException
 import com.starpiece.typen.domain.exception.InputTooLargeException
 import com.starpiece.typen.domain.exception.InsufficientStorageException
-import com.starpiece.typen.domain.exception.InvalidDnoteFormatException
+import com.starpiece.typen.domain.exception.InvalidTypenFormatException
 import com.starpiece.typen.domain.exception.InvalidDocumentException
 import com.starpiece.typen.domain.exception.SerializationException
 import com.starpiece.typen.domain.exception.UnsupportedFormatVersionException
 
 private const val FORMAT_REJECTED_MESSAGE =
-    "Import 실패: 이 형식은 가져올 수 없습니다 (.dnote 파일이 아님)"
+    "Import 실패: 이 형식은 가져올 수 없습니다 (.typen 파일이 아님)"
 private const val NON_FORMAT_FAILURE_MESSAGE =
     "Import 실패: 파일을 열 수 없습니다. 기기에 내려받은 후 다시 시도해 주세요"
 private const val CORRUPTED_OR_INCOMPATIBLE_MESSAGE =
-    "Import 실패: 손상되었거나 호환되지 않는 .dnote 파일입니다"
+    "Import 실패: 손상되었거나 호환되지 않는 .typen 파일입니다"
 private const val TOO_LARGE_MESSAGE =
     "Import 실패: 파일이 너무 커서 가져올 수 없습니다"
 private const val INSUFFICIENT_STORAGE_MESSAGE =
@@ -28,7 +28,7 @@ private const val INSUFFICIENT_STORAGE_MESSAGE =
  *
  * # 분류 5종
  *
- * - **형식 거부** ([InvalidDnoteFormatException]) — 스테이징 앞부분 판정 · magic bytes 검증 실패 (Reason 4종을
+ * - **형식 거부** ([InvalidTypenFormatException]) — 스테이징 앞부분 판정 · magic bytes 검증 실패 (Reason 4종을
  *   단일 문면으로 축약).
  * - **비형식 실패** ([DomainFileNotFoundException] / [DomainIOException], 그리고 [DocumentException]
  *   계열 밖의 모든 예외(아래 메모리 부족 제외) — 진입점의
@@ -58,7 +58,7 @@ private const val INSUFFICIENT_STORAGE_MESSAGE =
  */
 internal fun importFailureMessage(cause: Throwable): String {
     return when (cause) {
-        is InvalidDnoteFormatException -> FORMAT_REJECTED_MESSAGE
+        is InvalidTypenFormatException -> FORMAT_REJECTED_MESSAGE
         is DocumentException -> documentExceptionMessage(cause)
         is OutOfMemoryError -> TOO_LARGE_MESSAGE
         else -> NON_FORMAT_FAILURE_MESSAGE
@@ -66,10 +66,10 @@ internal fun importFailureMessage(cause: Throwable): String {
 }
 
 /**
- * [DocumentException] 하위 9종([InvalidDnoteFormatException] 제외 — 호출측이 선분기)을
+ * [DocumentException] 하위 9종([InvalidTypenFormatException] 제외 — 호출측이 선분기)을
  * 비형식 실패 / 손상·비호환 실패 / 너무 큼 / 저장 공간 부족 4종으로 사상한다.
  *
- * [InvalidDnoteFormatException] 분기는 도달하지 않지만 sealed 하위 전건을 열거해야 하는
+ * [InvalidTypenFormatException] 분기는 도달하지 않지만 sealed 하위 전건을 열거해야 하는
  * exhaustive `when` 요건상 남긴다 (컴파일 시점 누락 방지가 본 함수의 존재 이유).
  */
 private fun documentExceptionMessage(cause: DocumentException): String = when (cause) {
@@ -88,5 +88,5 @@ private fun documentExceptionMessage(cause: DocumentException): String = when (c
 
     is InputTooLargeException -> TOO_LARGE_MESSAGE
 
-    is InvalidDnoteFormatException -> FORMAT_REJECTED_MESSAGE
+    is InvalidTypenFormatException -> FORMAT_REJECTED_MESSAGE
 }

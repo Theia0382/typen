@@ -25,7 +25,7 @@ import java.io.FileNotFoundException
  *
  * | ID | 준비 | 기대 |
  * |---|---|---|
- * | T-Q1 | 표시 이름 행 `새 문서 (1).dnote` | 확장자를 포함한 그대로 |
+ * | T-Q1 | 표시 이름 행 `새 문서 (1).typen` | 확장자를 포함한 그대로 |
  * | T-Q2 | 표시 이름이 빈 문자열 · 공백뿐 · null | `null` |
  * | T-Q3 | query 가 `SecurityException` | `null`(전파 없음) |
  * | T-Q4 | cursor 없음 · 행 없음 · 표시 이름 컬럼 없음 | `null` |
@@ -57,9 +57,9 @@ class SafDocumentsTest : BaseTest() {
 
     @Test
     fun TQ1_returnsRawDisplayNameIncludingExtension() {
-        givenQueryReturns(displayNameCursor("새 문서 (1).dnote"))
+        givenQueryReturns(displayNameCursor("새 문서 (1).typen"))
 
-        assertThat(queryDisplayName(resolver, uri)).isEqualTo("새 문서 (1).dnote")
+        assertThat(queryDisplayName(resolver, uri)).isEqualTo("새 문서 (1).typen")
     }
 
     @Test
@@ -144,7 +144,7 @@ class SafDocumentsTest : BaseTest() {
     fun TO4_rejectedModeWithUnknownSizeRethrows() {
         val unknownSizes = listOf(
             null,
-            MatrixCursor(arrayOf(OpenableColumns.DISPLAY_NAME)).apply { addRow(arrayOf<Any?>("x.dnote")) },
+            MatrixCursor(arrayOf(OpenableColumns.DISPLAY_NAME)).apply { addRow(arrayOf<Any?>("x.typen")) },
             sizeCursor(null),
         )
         for (cursor in unknownSizes) {

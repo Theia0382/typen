@@ -78,7 +78,7 @@ interface LibraryRepository {
     /**
      * 새 문서를 생성한다.
      *
-     * 빈 `.dnote` 파일을 즉시 디스크에 작성하고 [LibraryItem]을 발급한다.
+     * 빈 `.typen` 파일을 즉시 디스크에 작성하고 [LibraryItem]을 발급한다.
      * 호출 측은 반환된 `item.id`로 즉시 `editor/{itemId}`에 navigate할 수 있다.
      *
      * @param displayName 사용자 표시 이름. `null`이면 기존 표시명과 겹치지 않는 기본 표시명
@@ -92,7 +92,7 @@ interface LibraryRepository {
     /**
      * 항목을 삭제한다.
      *
-     * - `.dnote` 파일 + 인덱스 항목을 제거하고, 이어서 디스크·메모리 썸네일과 저장 실패
+     * - `.typen` 파일 + 인덱스 항목을 제거하고, 이어서 디스크·메모리 썸네일과 저장 실패
      *   마커·복구 스냅샷 사이드카도 함께 정리한다
      *
      * 멱등성: 파일이 이미 디스크에서 사라진 경우에도 인덱스만 정리하고 `true`를 반환한다.
@@ -116,7 +116,7 @@ interface LibraryRepository {
     suspend fun rename(itemId: String, newName: String): Boolean
 
     /**
-     * Editor 흐름의 자동/수동 저장 직후 호출 — 문서 본문을 `.dnote` 에 영속화하고 항목 수정 시각 ·
+     * Editor 흐름의 자동/수동 저장 직후 호출 — 문서 본문을 `.typen` 에 영속화하고 항목 수정 시각 ·
      * 크기를 반영한 뒤, 썸네일 재생성을 시작한다.
      *
      * # 동작
@@ -153,7 +153,7 @@ interface LibraryRepository {
     suspend fun saveDocument(itemId: String, document: Document, bodies: BodyStore): SaveDocumentOutcome
 
     /**
-     * 외부 [InputStream] 의 `.dnote` 데이터를 라이브러리에 Import 합니다.
+     * 외부 [InputStream] 의 `.typen` 데이터를 라이브러리에 Import 합니다.
      *
      * 본 메서드는 [java.io.InputStream] 만 수신합니다. SAF Uri →
      * [android.content.ContentResolver.openInputStream] 변환은 호출자 (Presentation Layer
@@ -162,31 +162,31 @@ interface LibraryRepository {
      *
      * # 동작
      *
-     * 1. [input] 을 cacheDir 의 tmp 파일로 복사 — 앞부분이 `.dnote` 가 아니면 나머지를 읽지 않고 거부
+     * 1. [input] 을 cacheDir 의 tmp 파일로 복사 — 앞부분이 `.typen` 이 아니면 나머지를 읽지 않고 거부
      * 2. ZIP 검사 게이트 — 두 ZIP 해석(로컬 헤더 · 중앙 디렉터리)의 대조, 선언 크기 정직성, 같은 이름 항목, 앱이 메모리에
      *    올릴 수 없는 크기(기술 상한)
      * 3. 열기 — manifest · 판(2.x · 3.x) · 구조 · 관계 불변식 검사
      * 4. 본문 선검증 — 전 원본을 읽어 체크섬 대조
      * 5. 새 항목 UUID 발급 (항상 새 ID — 파일 안의 문서 id 와 무관하다)
-     * 6. 열린 문서를 내부 baseDir 의 `{newId}.dnote` 에 현행 형식으로 다시 써서 등재 — 판과 무관하다(옛 판 문서는 이때 현행 형식이
+     * 6. 열린 문서를 내부 baseDir 의 `{newId}.typen` 에 현행 형식으로 다시 써서 등재 — 판과 무관하다(옛 판 문서는 이때 현행 형식이
      *    된다). manifest 표시명은 항목 표시명
      * 7. fileSize 측정 + 인덱스 추가
      * 8. 백그라운드 썸네일 생성 트리거
      *
      * 1~4 단계(거부)는 모두 6 단계(첫 영속 쓰기) 이전에 위치한다 — 거부된 Import 는 내부
-     * baseDir 에 아무것도 쓰지 않는다. 가져온 파일과 라이브러리 파일(그리고 그 파일의 `.dnote` 내보내기)은 내용이 같고 바이트는
+     * baseDir 에 아무것도 쓰지 않는다. 가져온 파일과 라이브러리 파일(그리고 그 파일의 `.typen` 내보내기)은 내용이 같고 바이트는
      * 다를 수 있다.
      *
      * # displayName 우선순위
      *
      * - [displayName] 이 non-null 이면 그 값을 사용 (SAF 메타데이터 반영)
-     * - null 이면 문서 metadata 의 표시명 사용 (.dnote 자체 메타데이터 폴백 — manifest 표시명의 원본) — 그것도 비었거나
+     * - null 이면 문서 metadata 의 표시명 사용 (.typen 자체 메타데이터 폴백 — manifest 표시명의 원본) — 그것도 비었거나
      *   공백뿐이면 기존 표시명과 겹치지 않는 기본 표시명
      *
      * # 자원 관리
      *
      * 호출자가 [input] 의 close 책임을 가집니다 (use 블록 권장). 본 메서드는 stream 을
-     * 끝까지 read 하지만(앞부분이 `.dnote` 가 아니면 거기서 멈춘다) close 는 하지 않습니다 — 호출자의 use 블록에 위임.
+     * 끝까지 read 하지만(앞부분이 `.typen` 이 아니면 거기서 멈춘다) close 는 하지 않습니다 — 호출자의 use 블록에 위임.
      *
      * # 외부 URI 권한
      *
@@ -195,8 +195,8 @@ interface LibraryRepository {
      *
      * # 예외 정책
      *
-     * - .dnote 형식이 아님 (앞부분 · magic 판정) →
-     *   [com.starpiece.typen.domain.exception.InvalidDnoteFormatException]
+     * - .typen 형식이 아님 (앞부분 · magic 판정) →
+     *   [com.starpiece.typen.domain.exception.InvalidTypenFormatException]
      * - ZIP 손상 · 두 ZIP 해석의 불일치 · 같은 이름 항목 · 본문 항목 손상 →
      *   [com.starpiece.typen.domain.exception.CorruptedContainerException]
      * - 앱이 메모리에 올릴 수 없는 크기(기술 상한 초과) →
@@ -211,11 +211,11 @@ interface LibraryRepository {
      * - I/O 실패 → 입력 읽기는 `java.io.IOException`, 스테이징 쓰기 · 본문 읽기 · 등재 쓰기는
      *   [com.starpiece.typen.domain.exception.IOException]
      *
-     * @param input 외부 .dnote 의 [InputStream] (호출자 close 책임)
+     * @param input 외부 .typen 의 [InputStream] (호출자 close 책임)
      * @param displayName SAF 메타데이터에서 추출한 표시 이름 (null 시 위 "# displayName 우선순위")
      * @return Import 된 [LibraryItem] (id 발급 완료, 내부 파일 존재 보장, fileSize 채워짐)
-     * @throws com.starpiece.typen.domain.exception.InvalidDnoteFormatException
-     *   .dnote 형식이 아님 (앞부분 · magic 판정)
+     * @throws com.starpiece.typen.domain.exception.InvalidTypenFormatException
+     *   .typen 형식이 아님 (앞부분 · magic 판정)
      * @throws com.starpiece.typen.domain.exception.CorruptedContainerException
      *   ZIP 손상 · 두 ZIP 해석의 불일치 · 같은 이름 항목 · 본문 항목 손상
      * @throws com.starpiece.typen.domain.exception.InputTooLargeException
@@ -239,7 +239,7 @@ interface LibraryRepository {
      *
      * # 동작
      *
-     * 내부 .dnote 파일을 [output] 으로 byte stream 복사합니다 (이미 ZIP 이므로 추가 인코딩 불필요).
+     * 내부 .typen 파일을 [output] 으로 byte stream 복사합니다 (이미 ZIP 이므로 추가 인코딩 불필요).
      * 원본 [LibraryItem] 은 변경되지 않으며, sourceUri 는 항상 내부 baseDir 을 유지합니다.
      *
      * # 자원 관리
@@ -260,7 +260,7 @@ interface LibraryRepository {
      * `CancellationException` 으로 전파합니다(클래스 KDoc "취소").
      *
      * @param itemId Export 대상 항목 ID
-     * @param output 외부 .dnote 의 [OutputStream] (호출자 close 책임)
+     * @param output 외부 .typen 의 [OutputStream] (호출자 close 책임)
      * @return 성공 시 `true`, 실패 (항목 부재 / I/O 실패) 시 `false`. 취소는 `false` 가 아니라
      *   `CancellationException` 으로 전파한다
      */
@@ -275,15 +275,15 @@ interface LibraryRepository {
      *
      * # 동작
      *
-     * 1. itemId 로 인덱스 조회 + .dnote 열기 — 문서 값과 그 본문 저장소
+     * 1. itemId 로 인덱스 조회 + .typen 열기 — 문서 값과 그 본문 저장소
      *    ([com.starpiece.typen.domain.document.repository.DocumentRepository.openDocument])
      * 2. [com.starpiece.typen.domain.export.PdfExporter.export] 위임 (벡터 PDF 출력, 끝나면 열기를 닫는다)
      * 3. 성공 시 `true`, 실패 시 `false` (실패는 예외로 전파하지 않는다 — 취소는 전파)
      *
-     * # [exportToStream] (.dnote) 와의 차이
+     * # [exportToStream] (.typen) 와의 차이
      *
-     * - [exportToStream]: .dnote 바이트 스트림 복사 (zero-cost, ZIP 이미 압축됨)
-     * - 본 메서드: .dnote → Document → PDF 변환 (벡터 렌더링 비용 발생)
+     * - [exportToStream]: .typen 바이트 스트림 복사 (zero-cost, ZIP 이미 압축됨)
+     * - 본 메서드: .typen → Document → PDF 변환 (벡터 렌더링 비용 발생)
      *
      * # 자원 관리
      *
@@ -296,7 +296,7 @@ interface LibraryRepository {
      *
      * # 예외 정책
      *
-     * 본 메서드는 실패를 예외로 전파하지 않습니다. 실패 (항목 부재 / .dnote 손상 / PDF 변환 실패 /
+     * 본 메서드는 실패를 예외로 전파하지 않습니다. 실패 (항목 부재 / .typen 손상 / PDF 변환 실패 /
      * I/O 실패) 시 false 반환 — 호출자 (SAF 결선 컴포넌트) 가 대상을 처분하고 결과 알림 포트로 안내합니다. 취소는 실패가 아니라
      * `CancellationException` 으로 전파합니다(클래스 KDoc "취소").
      *

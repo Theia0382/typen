@@ -1,7 +1,7 @@
 package com.starpiece.typen.data.file
 
 import android.content.Context
-import com.starpiece.typen.data.serializer.dnote.DnoteFormat
+import com.starpiece.typen.data.serializer.typen.TypenFormat
 import com.starpiece.typen.domain.common.logging.Logger
 import com.starpiece.typen.domain.common.logging.NoOpLogger
 import com.starpiece.typen.domain.exception.FileNotFoundException
@@ -44,7 +44,7 @@ import java.util.UUID
  *
  * # Atomic Write 알고리즘 — path 목적지 원자화
  *
- * 1. `context.cacheDir/dnote-tmp/{uuid}.tmp`에 writer 콜백을 통해 결과 작성
+ * 1. `context.cacheDir/typen-tmp/{uuid}.tmp`에 writer 콜백을 통해 결과 작성
  * 2. `os.fd.sync()` 로 tmp 파일 **내용**을 디스크에 내구성 확정(fsync) — rename 이전에
  * 수행하여 AOSP `AtomicFile.finishWrite`(flush → sync → close → rename)와 동형 순서를
  * 유지한다
@@ -245,13 +245,13 @@ class LocalFileManager(
  /**
  * 임시 파일 디렉토리 경로.
  *
- * `cacheDir/dnote-tmp/`. 필요 시 mkdirs()를 자동 수행합니다.
+ * `cacheDir/typen-tmp/`. 필요 시 mkdirs()를 자동 수행합니다.
  *
  * Android cache 디렉토리는 시스템이 디스크 부족 시 자동 정리하므로
  * stale 파일에 대한 별도 정리 로직 없이도 안전합니다.
  */
  private fun tmpDir(): File {
- val dir = File(context.cacheDir, "dnote-tmp")
+ val dir = File(context.cacheDir, "typen-tmp")
  if (!dir.exists()) {
  dir.mkdirs()
  }
@@ -284,20 +284,20 @@ class LocalFileManager(
  /**
  * 라이브러리 항목용 파일 이름 생성
  *
- * 형식: `{id}.dnote` (예: `550e8400-e29b-41d4-a716-446655440000.dnote`).
+ * 형식: `{id}.typen` (예: `550e8400-e29b-41d4-a716-446655440000.typen`).
  *
  * # 명명 근거
  *
- * - **인덱스 자가 복구 보장**: `fileName.removeSuffix(".dnote") = id` (UUID).
- * `LibraryIndexStore.parseManifestFromDnote` 가 이 invariant 에 의존.
+ * - **인덱스 자가 복구 보장**: `fileName.removeSuffix(".typen") = id` (UUID).
+ * `LibraryIndexStore.parseManifestFromTypen` 이 이 invariant 에 의존.
  * - **동시 생성 안전**: 동시 createDocument 시 timestamp 충돌 회피
  * (UUID 발급은 시간 분해능과 무관).
  *
  * @param id 라이브러리 항목 ID (UUID 권장, 비공백 문자열)
- * @return `{id}.dnote` 형식 파일 이름
+ * @return `{id}.typen` 형식 파일 이름
  */
  fun generateLibraryFileName(id: String): String =
- "$id${DnoteFormat.EXTENSION_WITH_DOT}"
+ "$id${TypenFormat.EXTENSION_WITH_DOT}"
 
  /**
  * 절대 경로 생성.

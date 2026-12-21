@@ -25,7 +25,7 @@ private const val TAG = "AtomicFileMove"
  *
  * # 소비자
  *
- * [LocalFileManager] 의 `writeAtomic`(문서 본문 .dnote) 과
+ * [LocalFileManager] 의 `writeAtomic`(문서 본문 .typen) 과
  * [com.starpiece.typen.data.library.thumbnail.LibraryThumbnailLifecycle] 의 썸네일 webp 교체가 공유한다 —
  * 폴백 정책이 바뀌면 이 한 곳만 고치면 된다.
  *

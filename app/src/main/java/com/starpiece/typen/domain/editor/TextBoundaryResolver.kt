@@ -60,7 +60,7 @@ internal data class TextUnitRange(val start: Int, val endExclusive: Int)
  * Android 의 `java.text.BreakIterator` 는 ICU 백엔드, 순수 JVM(단위 테스트)은
  * `RuleBasedBreakIterator` 라 한자·가나처럼 사전 분절이 필요한 스크립트, 그리고 문장
  * 종결부호 뒤 분절 규칙에서 두 구현이 갈릴 수 있다. `Locale.ROOT` 고정은 이 편차를 줄이되
- * 없애지 못한다 — 선택은 영속 상태가 아니므로 `.dnote` 저장 결과에는 영향이 없다.
+ * 없애지 못한다 — 선택은 영속 상태가 아니므로 `.typen` 저장 결과에는 영향이 없다.
  *
  * 산식의 규범은 editor Spec §24.10 / §24.1(단어 공용 게이트), 채택 근거는 ADR-0073 / ADR-0116.
  */

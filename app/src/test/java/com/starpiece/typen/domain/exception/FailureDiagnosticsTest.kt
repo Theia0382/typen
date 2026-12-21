@@ -10,7 +10,7 @@ class FailureDiagnosticsTest {
     @Test
     fun chainOfClassNames_joinedWithArrow_messageNeverIncluded() {
         val cause = IOException(
-            "Failed to move temporary file to target: /data/user/0/x/files/library/abc.dnote.",
+            "Failed to move temporary file to target: /data/user/0/x/files/library/abc.typen.",
             java.io.IOException("rename failed: DocumentId(raw=abc)"),
         )
 
@@ -20,7 +20,7 @@ class FailureDiagnosticsTest {
     @Test
     fun invariantViolationElement_isReplacedByInvariantId() {
         val cause = DeserializationException(
-            "Failed to deserialize document: /path/doc.dnote",
+            "Failed to deserialize document: /path/doc.typen",
             DomainInvariantViolation(message = "I-PP3 violated at /path", invariantId = "I-PP3"),
         )
 

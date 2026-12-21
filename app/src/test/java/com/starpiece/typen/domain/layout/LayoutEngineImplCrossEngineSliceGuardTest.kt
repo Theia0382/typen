@@ -310,7 +310,7 @@ class LayoutEngineImplCrossEngineSliceGuardTest {
      * 만) → EphemeralA("부모", p0 전체) → EphemeralB("자식", p0 의 퇴화 잔여 + p1).
      * EphemeralB.flowRange.startCharInPara = textLength(p0)(퇴화, B ≥ textLength) 를 손으로
      * 심는다 — 현재 `computeFitRange` 는 문단이 완전히 fit 하면 `(paraIndex+1, 0)` 으로
-     * 정규화하고 이 형상을 더는 산출하지 않으므로(실측), 구식 .dnote 로딩만 이 경로에
+     * 정규화하고 이 형상을 더는 산출하지 않으므로(실측), 구식 .typen 로딩만 이 경로에
      * 도달한다. `findParagraphLocation` 이 p0 를 "완전히 P fit 안" 으로 판정하면(parent 가
      * p0 를 fit 하는 경우) 캐럿·선택 질의가 EphemeralB 를 전혀 경유하지 않으므로, parent 는
      * p_intro 만 fit 하고 p0 는 전혀 fit 하지 않게 만들어 caret/selection 질의가

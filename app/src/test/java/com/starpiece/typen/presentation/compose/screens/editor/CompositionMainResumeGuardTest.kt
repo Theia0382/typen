@@ -305,7 +305,7 @@ class CompositionMainResumeGuardTest : BaseTest() {
         val item = LibraryItem(
             id = PageNavigationGuardHarness.ITEM_ID,
             displayName = INITIAL_DISPLAY_NAME,
-            sourceUri = "/dev/null/composition-main-resume-g5.dnote",
+            sourceUri = "/dev/null/composition-main-resume-g5.typen",
             createdAt = 0L,
             modifiedAt = 0L,
         )
@@ -334,7 +334,7 @@ class CompositionMainResumeGuardTest : BaseTest() {
         val item = LibraryItem(
             id = PageNavigationGuardHarness.ITEM_ID,
             displayName = INITIAL_DISPLAY_NAME,
-            sourceUri = "/dev/null/composition-main-resume-g6.dnote",
+            sourceUri = "/dev/null/composition-main-resume-g6.typen",
             createdAt = 0L,
             modifiedAt = 0L,
         )

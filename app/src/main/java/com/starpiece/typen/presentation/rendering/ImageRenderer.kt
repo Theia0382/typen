@@ -11,7 +11,7 @@ import com.starpiece.typen.domain.layout.model.RectPx
  * # 책임 (Renderer spec §11.3)
  *
  * Page-First Domain Model 의 [ImageElement] 를 page-local 좌표계 안에서 단일 책임으로
- * 렌더링한다. .dnote 의 `media/` 첨부 자원 (PNG / JPEG 등) 을 [Canvas] 에 그리는 책임을
+ * 렌더링한다. .typen 의 `media/` 첨부 자원 (PNG / JPEG 등) 을 [Canvas] 에 그리는 책임을
  * 가진다.
  *
  * 본 interface 는 다음을 명시적으로 책임지지 않는다 (책임 분리):

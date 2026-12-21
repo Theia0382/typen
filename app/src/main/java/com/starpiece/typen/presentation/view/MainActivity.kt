@@ -49,7 +49,7 @@ import org.koin.android.ext.android.inject
  *
  * SAF launcher 는 보유하지 않는다 — 화면 구성은 AppNavHost + EditorScreenHost 가 담당한다.
  *
- * VIEW intent (.dnote 파일 열기) 흐름:
+ * VIEW intent (.typen 파일 열기) 흐름:
  * - cold start: [onCreate] 의 `savedInstanceState == null` 분기에서 [extractViewIntent] 후 [submitExternalOpen].
  *   재생성된 onCreate 는 저장 상태가 있어 같은 intent 를 다시 제출하지 않는다.
  * - warm start (singleTask): [onNewIntent] 가 호출되면 `setIntent(intent)` 후 동일하게 제출.

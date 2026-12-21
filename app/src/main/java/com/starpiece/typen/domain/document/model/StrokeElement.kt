@@ -20,7 +20,7 @@ import com.starpiece.typen.domain.layout.model.RectEMU
  *
  * 좌표계: [bounds] 는 Page-local EMU 절대 좌표(Page 좌상단 = `(0, 0)`). 원본 점과 LOD 점은 [origin](bounds 좌상단)
  * 기준 element-local 상대 EMU 다 — 점의 절대 위치는 [origin] 과 상대 좌표를 `Long` 으로 더한 값이다.
- * 직렬화: 이 element 는 직렬화 어노테이션을 갖지 않는다 — `.dnote` wire(`"type": "stroke"`, 점은 절대 EMU)는 Data
+ * 직렬화: 이 element 는 직렬화 어노테이션을 갖지 않는다 — `.typen` wire(`"type": "stroke"`, 점은 절대 EMU)는 Data
  * 층의 overlay 직렬화기가 쓰고 읽는다.
  *
  * **invariant**:

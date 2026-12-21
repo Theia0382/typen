@@ -76,7 +76,7 @@ import kotlinx.serialization.Serializable
  *                     [com.starpiece.typen.domain.layout.model.ParagraphLineLayout.findLineBoundaryIndex]
  *                     로 char 경계를 line 경계에 스냅한다 — 다른 격자로 이 값을 그대로 해석해야
  *                     하는 경로(예: 오래된 자식 chain 을 그대로 들고 있는 상태)에서도 소비측은
- *                     이 함수로 소비 격자의 line 경계에 스냅한다. wire 직렬화·`DnoteFormatVersion`
+ *                     이 함수로 소비 격자의 line 경계에 스냅한다. wire 직렬화·`TypenFormatVersion`
  *                     은 이 지위 변경과 무관하게 그대로다.
  *
  *                     **정준 DPI 도입 이후 격자 구분**: 정준 앱(측정 정준 DPI 상수로 layout 을

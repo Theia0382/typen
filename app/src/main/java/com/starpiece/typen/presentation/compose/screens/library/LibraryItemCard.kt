@@ -75,7 +75,7 @@ import java.util.Locale
  * | 위치 | 텍스트 | leadingIcon | 동작 |
  * |---|---|---|---|
  * | 1 | 이름 변경 | [Icons.Filled.Edit] | [onRename] 호출 |
- * | 2 | 내보내기 | [Icons.Filled.FileUpload] | [onExport] 호출 (.dnote) |
+ * | 2 | 내보내기 | [Icons.Filled.FileUpload] | [onExport] 호출 (.typen) |
  * | 3 | PDF로 내보내기 | [Icons.Filled.PictureAsPdf] | [onPdfExport] 호출 |
  * | (구분선) | [HorizontalDivider] | — | 시각적 구분 (destructive 액션 격리) |
  * | 4 | 삭제 | [Icons.Filled.Delete] (error tint) | [onDelete] 호출 |
@@ -134,7 +134,7 @@ import java.util.Locale
  * @param onRename "이름 변경" 메뉴 콜백 — LibraryScreen 이 [com.starpiece.typen
  *   .presentation.compose.screens.library.dialogs.RenameDialog] 표시
  * @param onExport "내보내기" 메뉴 콜백 — LibraryScreen 이 SAF CreateDocument 선택기
- *   ([DNOTE_GENERIC_MIME_TYPE])를 띄우고, 선택기 결과를 SAF 결선 컴포넌트가
+ *   ([TYPEN_GENERIC_MIME_TYPE])를 띄우고, 선택기 결과를 SAF 결선 컴포넌트가
  *   [com.starpiece.typen.domain.library.repository.LibraryRepository.exportToStream] 으로 내보낸다
  * @param onPdfExport "PDF로 내보내기" 메뉴 콜백 — LibraryScreen 이 SAF
  *   CreateDocument(application/pdf) 선택기를 띄우고, 선택기 결과를 SAF 결선 컴포넌트가

@@ -79,7 +79,7 @@ class LibraryItemCardTest : BaseTest() {
     private val sampleItem = LibraryItem(
         id = "item-1",
         displayName = "샘플 문서",
-        sourceUri = "/tmp/test/item-1.dnote",
+        sourceUri = "/tmp/test/item-1.typen",
         createdAt = 1_700_000_000_000L,
         modifiedAt = 1_700_000_000_500L,
     )
@@ -670,7 +670,7 @@ class LibraryItemCardTest : BaseTest() {
         composeTestRule.waitForIdle()
         // "내보내기" 와 "PDF로 내보내기" 둘 다 "내보내기" 텍스트를 substring 으로 포함하므로
         // 정확히 일치하는 하나의 노드만 클릭하기 위해 onNodeWithText (정확 일치, 기본) 사용.
-        // onNodeWithText 는 기본 substring=false 이므로 "내보내기" 정확 일치로 .dnote 항목만
+        // onNodeWithText 는 기본 substring=false 이므로 "내보내기" 정확 일치로 .typen 항목만
         // 매칭된다.
         composeTestRule.onNodeWithText("내보내기").performClick()
         composeTestRule.waitForIdle()

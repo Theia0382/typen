@@ -8,7 +8,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.LargeTest
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
-import com.starpiece.typen.data.serializer.dnote.DnoteFormat
+import com.starpiece.typen.data.serializer.typen.TypenFormat
 import com.starpiece.typen.domain.library.model.LibraryItem
 import com.starpiece.typen.domain.library.repository.LibraryRepository
 import com.starpiece.typen.testing.MainActivityTestHelper
@@ -414,7 +414,7 @@ class LibraryLifecycleTest {
     // ─────────────────────────────────────────────────────────────
 
     /**
-     * LIB-INT-LIFECYCLE-1-E: ACTION_VIEW 로 외부 .dnote 진입 → import 완료 → recreate →
+     * LIB-INT-LIFECYCLE-1-E: ACTION_VIEW 로 외부 .typen 진입 → import 완료 → recreate →
      * (i) 동일 intent 가 재처리되지 않음 (ActionViewLifecycleTest
      * AV-9 와 직교 검증) + (ii) Library 항목 보존.
      *
@@ -430,10 +430,10 @@ class LibraryLifecycleTest {
      */
     @Test
     fun lifecycle1E_actionViewImport_recreate_noDuplicateImportAndItemPersists() = runBlocking {
-        // (a) source fixture 준비 — repository.createDocument 의 internal .dnote 를 외부 임시 파일로 복사
+        // (a) source fixture 준비 — repository.createDocument 의 internal .typen 을 외부 임시 파일로 복사
         val source = repository.createDocument(displayName = "Lifecycle-E Source")
         helper.trackInstalledItemId(source.id)
-        val externalCopy = helper.createTempFixture("lifecycle-e-import.dnote").also {
+        val externalCopy = helper.createTempFixture("lifecycle-e-import.typen").also {
             File(source.sourceUri).copyTo(it, overwrite = true)
         }
 
@@ -441,7 +441,7 @@ class LibraryLifecycleTest {
         val expectedAfterImport = baselineCount + 1
 
         // (b) ACTION_VIEW cold start
-        val viewIntent = createActionViewIntent(externalCopy, DnoteFormat.MIME_TYPE)
+        val viewIntent = createActionViewIntent(externalCopy, TypenFormat.MIME_TYPE)
         ActivityScenario.launch<MainActivity>(viewIntent).use { scenario ->
             assertEquals(Lifecycle.State.RESUMED, scenario.state)
 

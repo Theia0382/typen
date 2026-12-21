@@ -26,7 +26,7 @@ import java.nio.file.Files
  *
  *     @Test
  *     fun `should isolate temp dir per test`() {
- *         val file = File(env.filesDir, "test.dnote")
+ *         val file = File(env.filesDir, "test.typen")
  *         file.writeText("hello")
  *         // ...
  *     }
@@ -59,9 +59,9 @@ import java.nio.file.Files
  *
  * ```
  * <tempRoot>/
- *   ├── files/         (filesDir 모방, library 항목 .dnote 저장 위치)
+ *   ├── files/         (filesDir 모방, library 항목 .typen 저장 위치)
  *   │   └── library/   (LocalFileManager.baseDir 모방)
- *   └── cache/         (cacheDir 모방, 썸네일 / dnote-tmp 위치)
+ *   └── cache/         (cacheDir 모방, 썸네일 / typen-tmp 위치)
  *       └── library/   (썸네일 디스크 캐시 모방)
  * ```
  *
@@ -91,7 +91,7 @@ class LibraryTestEnvironment(
     val libraryDir: File = File(filesDir, "library").apply { mkdirs() }
 
     /**
-     * `cacheDir` 모방 디렉터리. 썸네일 디스크 캐시 / dnote-tmp 위치.
+     * `cacheDir` 모방 디렉터리. 썸네일 디스크 캐시 / typen-tmp 위치.
      */
     val cacheDir: File = File(tempRoot, "cache").apply { mkdirs() }
 
@@ -103,7 +103,7 @@ class LibraryTestEnvironment(
     /**
      * 임시 파일 경로를 [filesDir] 또는 [libraryDir] 하위로 발급한다.
      *
-     * @param relativePath libraryDir 기준 상대 경로 (예: `"abc.dnote"`)
+     * @param relativePath libraryDir 기준 상대 경로 (예: `"abc.typen"`)
      */
     fun fileInLibrary(relativePath: String): File =
         File(libraryDir, relativePath).apply { parentFile?.mkdirs() }

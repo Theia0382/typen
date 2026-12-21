@@ -4,7 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.TestImageLodEncoder
 import com.starpiece.typen.data.document.session.SessionBodyStore
 import com.starpiece.typen.data.serializer.OpenMode
-import com.starpiece.typen.data.serializer.dnote.DnoteDocumentSerializer
+import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
 import com.starpiece.typen.domain.common.logging.Logger
 import com.starpiece.typen.domain.document.body.BodyStore
 import com.starpiece.typen.domain.document.body.MemoryBodyStore
@@ -32,10 +32,10 @@ class AutoSaveSessionHoldTest {
     @get:Rule
     val temp = TemporaryFolder()
 
-    private val serializer = DnoteDocumentSerializer(TestImageLodEncoder)
+    private val serializer = TypenDocumentSerializer(TestImageLodEncoder)
 
     private fun openSession(): SessionBodyStore {
-        val file = temp.newFile("doc.dnote")
+        val file = temp.newFile("doc.typen")
         FileOutputStream(file).use { serializer.serialize(Document.createEmpty(), MemoryBodyStore(), it) }
         return serializer.open(file, OpenMode.EDIT).bodies as SessionBodyStore
     }

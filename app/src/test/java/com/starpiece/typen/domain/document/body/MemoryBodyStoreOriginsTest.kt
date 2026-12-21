@@ -90,7 +90,7 @@ class MemoryBodyStoreOriginsTest {
         store.pin(key, strokeBody)
 
         runBlocking { store.pinRetainedOutside(emptySet()) }
-        store.rebindTo("/nonexistent/path.dnote", Document.createEmpty())
+        store.rebindTo("/nonexistent/path.typen", Document.createEmpty())
 
         assertThat(store.peek(key)).isSameInstanceAs(strokeBody)
     }

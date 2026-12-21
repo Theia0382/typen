@@ -29,7 +29,7 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
-            <!-- .dnote 파일 열기 (vendor MIME 매칭) -->
+            <!-- .typen 파일 열기 (vendor MIME 매칭) -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -39,7 +39,7 @@
                 <data android:scheme="file" />
             </intent-filter>
 
-            <!-- .dnote 파일 열기 (확장자 패턴 매칭, vendor MIME 미인식 폴백) -->
+            <!-- .typen 파일 열기 (확장자 패턴 매칭, vendor MIME 미인식 폴백) -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -48,9 +48,9 @@
                 <data android:scheme="content" />
                 <data android:scheme="file" />
                 <data android:host="*" />
-                <data android:pathPattern=".*\\.dnote" />
-                <data android:pathPattern=".*\\..*\\.dnote" />
-                <data android:pathPattern=".*\\..*\\..*\\.dnote" />
+                <data android:pathPattern=".*\\.typen" />
+                <data android:pathPattern=".*\\..*\\.typen" />
+                <data android:pathPattern=".*\\..*\\..*\\.typen" />
             </intent-filter>
         </activity>
 

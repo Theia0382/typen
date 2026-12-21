@@ -506,7 +506,7 @@ internal object EditorEngineFixtures {
      *
      * @param elementId overlay 의 [ElementId] (default: 새 generate).
      * @param bounds Page-local EMU 좌표 (default: (600, 100, 800, 400)).
-     * @param referenceKey `.dnote` media/ entry key (default: 임의 placeholder).
+     * @param referenceKey `.typen` media/ entry key (default: 임의 placeholder).
      */
     fun newImageOverlay(
         elementId: ElementId = ElementId.generate(),

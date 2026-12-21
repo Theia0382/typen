@@ -6,7 +6,7 @@ import com.starpiece.typen.BaseTest
 import com.starpiece.typen.data.file.LocalFileManager
 import com.starpiece.typen.data.library.index.LibraryIndexStore
 import com.starpiece.typen.data.repository.LocalDocumentRepository
-import com.starpiece.typen.data.serializer.dnote.DnoteDocumentSerializer
+import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
 import com.starpiece.typen.domain.document.model.Document
 import com.starpiece.typen.domain.document.model.DocumentId
 import com.starpiece.typen.domain.document.model.DocumentMetadata
@@ -92,7 +92,7 @@ class RenameRecoveryLineageTest : BaseTest() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val fileManager = LocalFileManager(context)
         baseDir = File(fileManager.getDefaultDirectory()).apply { mkdirs() }
-        val serializer = DnoteDocumentSerializer(TestImageLodEncoder)
+        val serializer = TypenDocumentSerializer(TestImageLodEncoder)
         val json = Json {
             prettyPrint = false
             ignoreUnknownKeys = true

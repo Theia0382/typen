@@ -77,7 +77,7 @@ class AutoSaveControllerMarkerFileFailureStoreTest : BaseTest() {
 
     private fun markerFile(): File {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        return File(File(context.filesDir, "library"), "$itemId.dnote.savefail")
+        return File(File(context.filesDir, "library"), "$itemId.typen.savefail")
     }
 
     @Before
@@ -143,7 +143,7 @@ class AutoSaveControllerMarkerFileFailureStoreTest : BaseTest() {
 
         controller.flushNow()
 
-        coVerify(exactly = 1) { fileManager.writeAtomic(match { it.endsWith("$itemId.dnote.savefail") }, any()) }
+        coVerify(exactly = 1) { fileManager.writeAtomic(match { it.endsWith("$itemId.typen.savefail") }, any()) }
         assertThat(markerFile().exists()).isTrue()
         val recorded = saveFailureStore.get(itemId)
         assertThat(recorded).isNotNull()
@@ -168,14 +168,14 @@ class AutoSaveControllerMarkerFileFailureStoreTest : BaseTest() {
 
         documentVersion.value = 1L
         advanceUntilIdle()
-        coVerify(exactly = 1) { fileManager.writeAtomic(match { it.endsWith("$itemId.dnote.savefail") }, any()) }
+        coVerify(exactly = 1) { fileManager.writeAtomic(match { it.endsWith("$itemId.typen.savefail") }, any()) }
 
         // version 무증가 상태에서 60초 가상시간 경과 — lastFailedVersion 재진입 경계가
         // 재write 자체를 막으므로 writeAtomic(마커 경로) 추가 호출이 없어야 한다.
         advanceTimeBy(60_000L)
         advanceUntilIdle()
 
-        coVerify(exactly = 1) { fileManager.writeAtomic(match { it.endsWith("$itemId.dnote.savefail") }, any()) }
+        coVerify(exactly = 1) { fileManager.writeAtomic(match { it.endsWith("$itemId.typen.savefail") }, any()) }
 
         loopJob.cancelAndJoin()
     }
@@ -212,7 +212,7 @@ class AutoSaveControllerMarkerFileFailureStoreTest : BaseTest() {
         // 앱을 종료시킨다 — 저장 실패 비전파 계약(editor Spec §12.3)이 깨지는 지점이다.
         coEvery { libraryRepository.saveDocument(any(), any(), any()) } throws RuntimeException("disk full")
         coEvery {
-            fileManager.writeAtomic(match { it.endsWith("$itemId.dnote.savefail") }, any())
+            fileManager.writeAtomic(match { it.endsWith("$itemId.typen.savefail") }, any())
         } throws java.io.IOException("marker write failed")
         documentVersion.value = 1L
 

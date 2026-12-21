@@ -116,7 +116,7 @@ import com.starpiece.typen.domain.document.body.MemoryBodyStore
  * 전락하지 않게 하는 경계가 이것이다.
  *
  * [FakeDocumentSerializer] 가 JSON decode 를 **0회** 수행하는 것은 의도된 조립 조건이다 — 역직렬화는
- * 이 가드의 검증 대상이 아니므로(직렬화 계약은 dnote 계열 테스트 소관) 경계 심볼로 잘라낸다.
+ * 이 가드의 검증 대상이 아니므로(직렬화 계약은 typen 계열 테스트 소관) 경계 심볼로 잘라낸다.
  *
  * 복구 사슬 2 store([SaveFailureStore]/[RecoverySnapshotStore])는 실물이다. 실 구현은 기록 · 사이드카
  * 존재를 파일 시스템으로 직접 판정하므로(가짜 [FileManager] 와 무관) 이 조립에서는 저장 실패 기록도
@@ -144,7 +144,7 @@ class EditorInsetSingleCountGuardTest : BaseTest() {
     private val fakeItem = LibraryItem(
         id = ITEM_ID,
         displayName = "inset-guard",
-        sourceUri = "/dev/null/inset-guard.dnote",
+        sourceUri = "/dev/null/inset-guard.typen",
         createdAt = 0L,
         modifiedAt = 0L,
     )

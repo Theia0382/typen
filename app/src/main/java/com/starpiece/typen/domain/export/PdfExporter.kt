@@ -22,7 +22,7 @@ import java.io.OutputStream
  *
  * # Stream 기반 직렬화 일관성
  *
- * `.dnote` 의 `kotlinx.serialization.encodeToStream(stream)` 패턴과 동일한 Stream 기반
+ * `.typen` 의 `kotlinx.serialization.encodeToStream(stream)` 패턴과 동일한 Stream 기반
  * 직렬화 추상화 — Typen 전반의 일관 패턴입니다.
  *
  * # OutputStream 생명주기 (close 책임)

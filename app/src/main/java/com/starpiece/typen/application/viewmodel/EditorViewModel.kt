@@ -1210,7 +1210,7 @@ class EditorViewModel(
  }
 
  /**
- * [Document] 외부 설정 — `.dnote` load / 새 문서 생성 / 다른 문서로 전환 시.
+ * [Document] 외부 설정 — `.typen` load / 새 문서 생성 / 다른 문서로 전환 시.
  *
  * 외부 install 은 [installDocument] 를 사용한다 (멱등 가드 우회 금지) — 본 함수는 그 위임
  * 대상이다.

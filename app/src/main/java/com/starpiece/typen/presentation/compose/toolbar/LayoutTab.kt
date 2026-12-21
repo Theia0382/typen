@@ -1108,7 +1108,7 @@ internal fun parseMmToEmu(text: String, fallbackEmu: Long): Long {
 
 /**
  * 용지 폭·높이 mm 커밋 값을 [MIN_PAGE_DIMENSION_EMU]·[MAX_PAGE_DIMENSION_EMU] 범위로
- * clamp 한다 — UI 입력 상한이며, 로드 경로(손편집 `.dnote`)는 강제하지 않는다.
+ * clamp 한다 — UI 입력 상한이며, 로드 경로(손편집 `.typen`)는 강제하지 않는다.
  */
 internal fun clampPageDimensionEmu(valueEmu: Long): Long =
     valueEmu.coerceIn(MIN_PAGE_DIMENSION_EMU, MAX_PAGE_DIMENSION_EMU)

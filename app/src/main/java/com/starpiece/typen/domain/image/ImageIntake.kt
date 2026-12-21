@@ -4,7 +4,7 @@ import com.starpiece.typen.domain.document.format.MediaFormat
 import com.starpiece.typen.domain.image.model.MediaBytes
 
 /**
- * 고른 이미지 바이트를 `.dnote` 가 담는 원본으로 받아들이는 포트 — 판별 · 디코드 · 부호화에 플랫폼 코덱이 필요해 구현은
+ * 고른 이미지 바이트를 `.typen` 이 담는 원본으로 받아들이는 포트 — 판별 · 디코드 · 부호화에 플랫폼 코덱이 필요해 구현은
  * Presentation 에 둔다.
  *
  * 형식은 바이트로 판별한다(문서 선택기가 알려 준 MIME 은 쓰지 않는다). [MediaFormat] 셋 중 하나면 바이트를 그대로 받고,

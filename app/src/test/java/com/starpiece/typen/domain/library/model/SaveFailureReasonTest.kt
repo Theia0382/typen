@@ -2,14 +2,14 @@ package com.starpiece.typen.domain.library.model
 
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.domain.document.exception.DomainInvariantViolation
-import com.starpiece.typen.domain.document.version.DnoteFormatVersion
+import com.starpiece.typen.domain.document.version.TypenFormatVersion
 import com.starpiece.typen.domain.exception.CorruptedContainerException
 import com.starpiece.typen.domain.exception.DeserializationException
 import com.starpiece.typen.domain.exception.FileNotFoundException
 import com.starpiece.typen.domain.exception.IOException
 import com.starpiece.typen.domain.exception.InsufficientStorageException
 import com.starpiece.typen.domain.exception.InputTooLargeException
-import com.starpiece.typen.domain.exception.InvalidDnoteFormatException
+import com.starpiece.typen.domain.exception.InvalidTypenFormatException
 import com.starpiece.typen.domain.exception.InvalidDocumentException
 import com.starpiece.typen.domain.exception.SerializationException
 import com.starpiece.typen.domain.exception.UnsupportedFormatVersionException
@@ -20,7 +20,7 @@ class SaveFailureReasonTest {
 
     @Test
     fun from_insufficientStorage_classifiesAsInsufficientStorage() {
-        val reason = SaveFailureReason.from(InsufficientStorageException("full: /data/x.dnote", java.io.IOException("ENOSPC")))
+        val reason = SaveFailureReason.from(InsufficientStorageException("full: /data/x.typen", java.io.IOException("ENOSPC")))
 
         assertThat(reason).isEqualTo(
             SaveFailureReason(SaveFailureKind.INSUFFICIENT_STORAGE, "InsufficientStorageException ← IOException"),
@@ -29,8 +29,8 @@ class SaveFailureReasonTest {
 
     @Test
     fun from_domainIoAndFileNotFound_classifyAsWriteFailed() {
-        assertThat(SaveFailureReason.from(IOException("move failed: /data/x.dnote")).kind).isEqualTo(SaveFailureKind.WRITE_FAILED)
-        assertThat(SaveFailureReason.from(FileNotFoundException("/data/x.dnote")).kind).isEqualTo(SaveFailureKind.WRITE_FAILED)
+        assertThat(SaveFailureReason.from(IOException("move failed: /data/x.typen")).kind).isEqualTo(SaveFailureKind.WRITE_FAILED)
+        assertThat(SaveFailureReason.from(FileNotFoundException("/data/x.typen")).kind).isEqualTo(SaveFailureKind.WRITE_FAILED)
     }
 
     @Test
@@ -54,11 +54,11 @@ class SaveFailureReasonTest {
     @Test
     fun from_deserializationAndFormatAndVersionFailures_classifyAsInternal() {
         assertThat(SaveFailureReason.from(DeserializationException("x")).kind).isEqualTo(SaveFailureKind.INTERNAL)
-        assertThat(SaveFailureReason.from(InvalidDnoteFormatException(InvalidDnoteFormatException.Reason.NOT_A_ZIP)).kind)
+        assertThat(SaveFailureReason.from(InvalidTypenFormatException(InvalidTypenFormatException.Reason.NOT_A_ZIP)).kind)
             .isEqualTo(SaveFailureKind.INTERNAL)
         assertThat(
             SaveFailureReason.from(
-                UnsupportedFormatVersionException(requiredMajor = 2, actualVersion = DnoteFormatVersion(3, 0)),
+                UnsupportedFormatVersionException(requiredMajor = 2, actualVersion = TypenFormatVersion(3, 0)),
             ).kind,
         ).isEqualTo(SaveFailureKind.INTERNAL)
     }

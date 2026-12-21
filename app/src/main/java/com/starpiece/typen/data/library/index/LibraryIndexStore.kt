@@ -1,8 +1,8 @@
 package com.starpiece.typen.data.library.index
 
 import com.starpiece.typen.data.file.FileManager
-import com.starpiece.typen.data.serializer.dnote.DnoteFormat
-import com.starpiece.typen.data.serializer.dnote.DnoteManifest
+import com.starpiece.typen.data.serializer.typen.TypenFormat
+import com.starpiece.typen.data.serializer.typen.TypenManifest
 import com.starpiece.typen.domain.common.logging.Logger
 import com.starpiece.typen.domain.common.logging.NoOpLogger
 import com.starpiece.typen.domain.library.model.LibraryItem
@@ -21,12 +21,12 @@ import java.util.zip.ZipInputStream
  *
  * - `library_index.json` 파일 I/O (load / save)
  * - 손상 인덱스 → null 반환 (호출자가 [rebuildFromScan] 결정)
- * - 라이브러리 디렉토리 스캔 + .dnote manifest 부분 파싱 → [LibraryIndexFile] 재구성
+ * - 라이브러리 디렉토리 스캔 + .typen manifest 부분 파싱 → [LibraryIndexFile] 재구성
  *
  * # 위치
  *
  * - 인덱스 파일: 라이브러리 디렉토리(`baseDirProvider()` — 운영 결선은 `filesDir/library`)의 `library_index.json`
- * - 라이브러리 .dnote: 앱 전용 내부 baseDir (LocalFileManager 의 `getDefaultDirectory()`)
+ * - 라이브러리 .typen: 앱 전용 내부 baseDir (LocalFileManager 의 `getDefaultDirectory()`)
  *
  * # Atomic Write
  *
@@ -46,7 +46,7 @@ import java.util.zip.ZipInputStream
  *
  * # manifest 부분 파싱
  *
- * `.dnote` 는 ZIP 컨테이너로, 내부 entry 순서는 mimetype → media → document.json → manifest.json —
+ * `.typen` 은 ZIP 컨테이너로, 내부 entry 순서는 mimetype → media → document.json → manifest.json —
  * manifest 가 **마지막** entry다. [ZipInputStream] 은 entry 단위 순차 읽기만 지원하므로,
  * manifest.json 에 도달하려면 그 앞의 모든 entry(media·document.json)를 `closeEntry()` 로
  * 끝까지 읽어 넘겨야 한다 — 디스크 I/O 는 회피되지 않는다. 회피되는 것은 document.json 의
@@ -59,8 +59,8 @@ import java.util.zip.ZipInputStream
  *
  * @param fileManager Atomic write 위임 ([FileManager.writeAtomic])
  * @param json prettyPrint = true 인덱스 전용 Json
- * @param manifestJson ignoreUnknownKeys = true .dnote manifest 부분 파싱용 Json (1.0/1.1 양립)
- * @param baseDirProvider 라이브러리 디렉토리 제공자 — `.dnote` 스캔과 인덱스 파일 위치가 함께 쓰는 단일 경로 (테스트 주입성)
+ * @param manifestJson ignoreUnknownKeys = true .typen manifest 부분 파싱용 Json (1.0/1.1 양립)
+ * @param baseDirProvider 라이브러리 디렉토리 제공자 — `.typen` 스캔과 인덱스 파일 위치가 함께 쓰는 단일 경로 (테스트 주입성)
  *
  * @see LibraryIndexFile
  * @see com.starpiece.typen.data.library.LocalLibraryRepository
@@ -87,7 +87,7 @@ class LibraryIndexStore(
  /**
  * 인덱스 파일 절대 경로.
  *
- * 라이브러리 디렉토리([baseDirProvider])의 `library_index.json` — 본문 `.dnote` 와 같은 디렉토리다.
+ * 라이브러리 디렉토리([baseDirProvider])의 `library_index.json` — 본문 `.typen` 과 같은 디렉토리다.
  * 디렉토리는 `save()` 호출 시 [FileManager.writeAtomic] 가 자동 생성합니다.
  */
  private val indexPath: String
@@ -166,23 +166,23 @@ class LibraryIndexStore(
  }
 
  /**
- * 라이브러리 디렉토리의 `.dnote` 파일을 스캔하여 [LibraryIndexFile] 을 재구성합니다.
+ * 라이브러리 디렉토리의 `.typen` 파일을 스캔하여 [LibraryIndexFile] 을 재구성합니다.
  *
  * 자가 복구의 핵심 경로 — 인덱스 부재/손상 시 호출됩니다.
  *
  * 알고리즘:
- * 1. baseDir 의 `.dnote` 파일 목록 수집
+ * 1. baseDir 의 `.typen` 파일 목록 수집
  * 2. 각 파일의 manifest.json 부분 파싱 → [LibraryItem] 생성
- * - id = `file.nameWithoutExtension` (UUID 보장, fileName = `{uuid}.dnote`)
+ * - id = `file.nameWithoutExtension` (UUID 보장, fileName = `{uuid}.typen`)
  * - displayName = `manifest.displayName.ifBlank { id }` (1.0 파일 호환)
  * - createdAt / modifiedAt = manifest ISO-8601 → epochMillis 변환 (실패 시 file.lastModified)
- * 3. 손상 .dnote (parse 실패) 는 무시 (null 반환)
+ * 3. 손상 .typen (parse 실패) 는 무시 (null 반환)
  *
  * @return 스캔 결과로 재구성된 [LibraryIndexFile] (빈 목록도 가능)
  */
  suspend fun rebuildFromScan(): LibraryIndexFile = withContext(Dispatchers.IO) {
- val files = scanDnoteFiles()
- val items = files.mapNotNull { parseManifestFromDnote(it) }
+ val files = scanTypenFiles()
+ val items = files.mapNotNull { parseManifestFromTypen(it) }
  LibraryIndexFile(
  schemaVersion = LibraryIndexFile.CURRENT_SCHEMA_VERSION,
  items = items,
@@ -191,15 +191,15 @@ class LibraryIndexStore(
  }
 
  /**
- * 단일 `.dnote` 파일에서 manifest 부분 파싱으로 [LibraryItem] 을 추출합니다.
+ * 단일 `.typen` 파일에서 manifest 부분 파싱으로 [LibraryItem] 을 추출합니다.
  *
  * [com.starpiece.typen.data.library.LocalLibraryRepository] 의 reconcile 단계에서
  * orphan 파일을 인덱스에 흡수할 때도 사용합니다.
  *
- * @param file `.dnote` 파일 (확장자 보장 안 됨, 호출자 책임)
+ * @param file `.typen` 파일 (확장자 보장 안 됨, 호출자 책임)
  * @return 복원된 [LibraryItem] 또는 손상/검증 실패 시 `null`
  */
- suspend fun parseManifestFromDnote(file: File): LibraryItem? = withContext(Dispatchers.IO) {
+ suspend fun parseManifestFromTypen(file: File): LibraryItem? = withContext(Dispatchers.IO) {
  val manifest = readManifest(file) ?: return@withContext null
  try {
  buildLibraryItem(file, manifest)
@@ -211,36 +211,36 @@ class LibraryIndexStore(
  }
 
  /**
- * 단일 `.dnote` 파일의 manifest.json 항목을 부분 파싱합니다 — manifest 앞의 항목은 읽어 넘기고 해석하지
+ * 단일 `.typen` 파일의 manifest.json 항목을 부분 파싱합니다 — manifest 앞의 항목은 읽어 넘기고 해석하지
  * 않습니다(클래스 KDoc "# manifest 부분 파싱").
  *
- * [parseManifestFromDnote] 가 이 결과로 [LibraryItem] 을 만듭니다.
+ * [parseManifestFromTypen] 가 이 결과로 [LibraryItem] 을 만듭니다.
  *
- * @param file `.dnote` 파일 (확장자 보장 안 됨, 호출자 책임)
- * @return 해석한 [DnoteManifest], manifest 항목이 없거나 ZIP · JSON · I/O 실패 · [DnoteManifest] 제약 위반이면 `null`
+ * @param file `.typen` 파일 (확장자 보장 안 됨, 호출자 책임)
+ * @return 해석한 [TypenManifest], manifest 항목이 없거나 ZIP · JSON · I/O 실패 · [TypenManifest] 제약 위반이면 `null`
  */
- private suspend fun readManifest(file: File): DnoteManifest? = withContext(Dispatchers.IO) {
+ private suspend fun readManifest(file: File): TypenManifest? = withContext(Dispatchers.IO) {
  try {
  ZipInputStream(file.inputStream()).use { zip ->
  var entry = zip.nextEntry
  while (entry != null) {
- if (entry.name == DnoteFormat.MANIFEST_ENTRY_NAME) {
+ if (entry.name == TypenFormat.MANIFEST_ENTRY_NAME) {
  val bytes = zip.readBytes()
  return@use manifestJson.decodeFromString(
- DnoteManifest.serializer(),
+ TypenManifest.serializer(),
  bytes.decodeToString()
  )
  }
  zip.closeEntry()
  entry = zip.nextEntry
  }
- null // manifest.json 없음 → 손상 .dnote
+ null // manifest.json 없음 → 손상 .typen
  }
  } catch (e: kotlinx.serialization.SerializationException) {
  logger.warning(TAG, "Failed to parse manifest from ${file.name}: ${e.message}")
  null
  } catch (e: IllegalArgumentException) {
- // DnoteManifest.init require 실패
+ // TypenManifest.init require 실패
  logger.warning(TAG, "Invalid manifest in ${file.name}: ${e.message}")
  null
  } catch (e: java.util.zip.ZipException) {
@@ -257,17 +257,17 @@ class LibraryIndexStore(
  // ------------------------------------------------------------
 
  /**
- * [DnoteManifest] + 파일 메타데이터로 [LibraryItem] 을 구성합니다.
+ * [TypenManifest] + 파일 메타데이터로 [LibraryItem] 을 구성합니다.
  *
- * - `id`: `file.nameWithoutExtension` (fileName = `{uuid}.dnote` 보장)
+ * - `id`: `file.nameWithoutExtension` (fileName = `{uuid}.typen` 보장)
  * - `displayName`: manifest.displayName 또는 빈 문자열일 시 id (UUID) 로 fallback
  * - `sourceUri`: `file.absolutePath`
  * - `createdAt` / `modifiedAt`: manifest ISO-8601 → epoch millis (실패 시 `file.lastModified()`)
  *
  * `LibraryItem.init` require (modifiedAt >= createdAt) 위반 시 `IllegalArgumentException`
- * 이 발생하며, 호출자 [parseManifestFromDnote] 에서 catch 하여 `null` 을 반환합니다.
+ * 이 발생하며, 호출자 [parseManifestFromTypen] 에서 catch 하여 `null` 을 반환합니다.
  */
- private fun buildLibraryItem(file: File, manifest: DnoteManifest): LibraryItem {
+ private fun buildLibraryItem(file: File, manifest: TypenManifest): LibraryItem {
  val id = file.nameWithoutExtension
  val fallbackMillis = file.lastModified().coerceAtLeast(0L)
  val createdMillis = manifest.createdAt.toEpochMillisOrElse(fallbackMillis)
@@ -292,15 +292,15 @@ class LibraryIndexStore(
  }
 
  /**
- * 라이브러리 디렉토리에서 `.dnote` 확장자 파일만 수집합니다.
+ * 라이브러리 디렉토리에서 `.typen` 확장자 파일만 수집합니다.
  */
- private fun scanDnoteFiles(): List<File> {
+ private fun scanTypenFiles(): List<File> {
  val baseDir = baseDirProvider()
  if (!baseDir.exists() || !baseDir.isDirectory) {
  return emptyList()
  }
  return baseDir.listFiles()
- ?.filter { it.isFile && it.name.endsWith(DnoteFormat.EXTENSION_WITH_DOT) }
+ ?.filter { it.isFile && it.name.endsWith(TypenFormat.EXTENSION_WITH_DOT) }
  ?: emptyList()
  }
 

@@ -527,7 +527,7 @@ class PdfExporterInstrumentedTest {
      *
      * # 사용자 보고 회귀 검증
      *
-     * 사용자 보고: "이미지도 그래" — 이미지 포함 .dnote 환경에서 좌표 어긋남.
+     * 사용자 보고: "이미지도 그래" — 이미지 포함 .typen 환경에서 좌표 어긋남.
      * 본 이슈 instrumented fixture 환경에서 이미지 가용성 미보장 → 다수 단락의 분포 검증으로 대체.
      *
      * # 검증 흐름

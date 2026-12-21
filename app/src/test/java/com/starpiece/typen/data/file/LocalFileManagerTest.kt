@@ -56,7 +56,7 @@ class LocalFileManagerTest : BaseTest() {
  private lateinit var workDir: File
 
  /**
- * `filesDir` 하위 격리 작업 디렉터리 — 생산 경로의 이동 쌍(tmp = `cacheDir/dnote-tmp`,
+ * `filesDir` 하위 격리 작업 디렉터리 — 생산 경로의 이동 쌍(tmp = `cacheDir/typen-tmp`,
  * target = `filesDir/library`)을 그대로 재현해야 하는 가드가 사용한다.
  */
  private lateinit var filesWorkDir: File
@@ -83,15 +83,15 @@ class LocalFileManagerTest : BaseTest() {
  mkdirs()
  }
 
- // 이전 테스트의 dnote-tmp 잔존 파일 정리
- File(realContext.cacheDir, "dnote-tmp").deleteRecursively()
+ // 이전 테스트의 typen-tmp 잔존 파일 정리
+ File(realContext.cacheDir, "typen-tmp").deleteRecursively()
  }
 
  @After
  fun tearDown() {
  workDir.deleteRecursively()
  if (::filesWorkDir.isInitialized) filesWorkDir.deleteRecursively()
- File(realContext.cacheDir, "dnote-tmp").deleteRecursively()
+ File(realContext.cacheDir, "typen-tmp").deleteRecursively()
  }
 
  // -----------------------------------------------------------------
@@ -101,7 +101,7 @@ class LocalFileManagerTest : BaseTest() {
  /** T1: 정상 atomic write — 파일 내용 일치 및 tmp 삭제 */
  @Test
  fun writeAtomic_path_writesContentCorrectlyAndCleansTmp() = runTest {
- val target = File(workDir, "doc.dnote")
+ val target = File(workDir, "doc.typen")
  val payload = "Hello, Typen!".toByteArray(Charsets.UTF_8)
 
  realFileManager.writeAtomic(target.absolutePath) { os ->
@@ -111,7 +111,7 @@ class LocalFileManagerTest : BaseTest() {
  assertThat(target.exists()).isTrue()
  assertThat(target.readBytes()).isEqualTo(payload)
 
- val tmpDir = File(realContext.cacheDir, "dnote-tmp")
+ val tmpDir = File(realContext.cacheDir, "typen-tmp")
  val remaining = tmpDir.listFiles()?.toList().orEmpty()
  assertThat(remaining).isEmpty()
  }
@@ -119,7 +119,7 @@ class LocalFileManagerTest : BaseTest() {
  /** T2: writer 콜백 예외 — target 미생성, tmp best-effort 삭제 (실패한 tmp 는 복구용으로 보존하지 않는다) */
  @Test
  fun writeAtomic_path_writerThrows_deletesTmpAndDoesNotCreateTarget() = runTest {
- val target = File(workDir, "doc.dnote")
+ val target = File(workDir, "doc.typen")
  val expectedMessage = "simulated writer failure"
 
  var thrown: Throwable? = null
@@ -137,7 +137,7 @@ class LocalFileManagerTest : BaseTest() {
  assertThat(findRootCauseMessage(thrown!!)).isEqualTo(expectedMessage)
  assertThat(target.exists()).isFalse()
 
- val tmpDir = File(realContext.cacheDir, "dnote-tmp")
+ val tmpDir = File(realContext.cacheDir, "typen-tmp")
  val remaining = tmpDir.listFiles()?.filter { it.extension == "tmp" }.orEmpty()
  assertThat(remaining).isEmpty()
  }
@@ -145,7 +145,7 @@ class LocalFileManagerTest : BaseTest() {
  /** T3: parent 디렉토리 자동 생성 */
  @Test
  fun writeAtomic_path_createsParentDirectoryAutomatically() = runTest {
- val target = File(workDir, "nested/deep/path/doc.dnote")
+ val target = File(workDir, "nested/deep/path/doc.typen")
  val payload = "auto-mkdirs".toByteArray(Charsets.UTF_8)
 
  // sanity check
@@ -178,7 +178,7 @@ class LocalFileManagerTest : BaseTest() {
  /** T5: writer 정상 종료 후 OutputStream이 자동 close되었는지 — 추가 write 시도 시 실패 */
  @Test
  fun writeAtomic_path_outputStreamIsClosedAfterCallback() = runTest {
- val target = File(workDir, "doc.dnote")
+ val target = File(workDir, "doc.typen")
  var capturedStream: OutputStream? = null
 
  realFileManager.writeAtomic(target.absolutePath) { os ->
@@ -270,20 +270,20 @@ class LocalFileManagerTest : BaseTest() {
  // T10: 회귀 — cacheDir 자동 디렉토리 생성
  // -----------------------------------------------------------------
 
- /** T15: cacheDir에 dnote-tmp 디렉토리가 없어도 자동 생성됨 */
+ /** T15: cacheDir에 typen-tmp 디렉토리가 없어도 자동 생성됨 */
  @Test
- fun writeAtomic_path_createsDnoteTmpDirectoryWhenMissing() = runTest {
- // 사전: dnote-tmp 디렉토리 삭제
- val tmpRoot = File(realContext.cacheDir, "dnote-tmp")
+ fun writeAtomic_path_createsTypenTmpDirectoryWhenMissing() = runTest {
+ // 사전: typen-tmp 디렉토리 삭제
+ val tmpRoot = File(realContext.cacheDir, "typen-tmp")
  tmpRoot.deleteRecursively()
  assertThat(tmpRoot.exists()).isFalse()
 
- val target = File(workDir, "doc.dnote")
+ val target = File(workDir, "doc.typen")
  realFileManager.writeAtomic(target.absolutePath) { os ->
  os.write("hello".toByteArray(Charsets.UTF_8))
  }
 
- // 작성 후 dnote-tmp 디렉토리가 존재해야 함 (정상 시 tmp 파일은 삭제되었어도 디렉토리는 남음)
+ // 작성 후 typen-tmp 디렉토리가 존재해야 함 (정상 시 tmp 파일은 삭제되었어도 디렉토리는 남음)
  assertThat(tmpRoot.exists()).isTrue()
  assertThat(target.exists()).isTrue()
  }
@@ -540,7 +540,7 @@ class LocalFileManagerTest : BaseTest() {
  /** G-W1: errno 가 ENOSPC 인 쓰기 실패 → InsufficientStorageException, 목적지 미생성 · tmp 정리 */
  @Test
  fun writeAtomic_writerThrowsErrnoNoSpace_classifiedAsInsufficientStorage() = runTest {
- val target = File(filesWorkDir, "nospace.dnote")
+ val target = File(filesWorkDir, "nospace.typen")
  val original = java.io.IOException("write failed", ErrnoException("write", OsConstants.ENOSPC))
 
  val thrown = captureWriteFailure(target) { throw original }
@@ -554,7 +554,7 @@ class LocalFileManagerTest : BaseTest() {
  /** G-W1 대조 leg: errno 가 EIO 인 쓰기 실패 → 도메인 IOException (errno 갈래의 판별력) */
  @Test
  fun writeAtomic_writerThrowsErrnoIo_classifiedAsDomainIoException() = runTest {
- val target = File(filesWorkDir, "eio.dnote")
+ val target = File(filesWorkDir, "eio.typen")
 
  val thrown = captureWriteFailure(target) {
  throw java.io.IOException("write failed", ErrnoException("write", OsConstants.EIO))
@@ -567,7 +567,7 @@ class LocalFileManagerTest : BaseTest() {
  /** G-W2: errno 원인 없이 메시지 토큰만 있는 공간 부족 → InsufficientStorageException */
  @Test
  fun writeAtomic_writerThrowsNoSpaceMessageToken_classifiedAsInsufficientStorage() = runTest {
- val target = File(filesWorkDir, "token.dnote")
+ val target = File(filesWorkDir, "token.typen")
 
  val thrown = captureWriteFailure(target) {
  throw java.io.IOException("write failed: ENOSPC (No space left on device)")
@@ -580,7 +580,7 @@ class LocalFileManagerTest : BaseTest() {
  /** G-W3: 공간 부족이 아닌 쓰기 실패 → 도메인 IOException, 원인 보존 */
  @Test
  fun writeAtomic_writerThrowsPlainIoException_classifiedAsDomainIoExceptionPreservingCause() = runTest {
- val target = File(filesWorkDir, "plain.dnote")
+ val target = File(filesWorkDir, "plain.typen")
 
  val thrown = captureWriteFailure(target) { throw java.io.IOException("disk error") }
 
@@ -617,7 +617,7 @@ class LocalFileManagerTest : BaseTest() {
  generateSequence(throwable) { it.cause?.takeIf { cause -> cause !== it } }.take(8).toList()
 
  private fun remainingTmpFiles(): List<File> =
- File(realContext.cacheDir, "dnote-tmp").listFiles()?.filter { it.extension == "tmp" }.orEmpty()
+ File(realContext.cacheDir, "typen-tmp").listFiles()?.filter { it.extension == "tmp" }.orEmpty()
 
  // -----------------------------------------------------------------
  // 헬퍼

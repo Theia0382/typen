@@ -14,7 +14,7 @@ import java.io.File
 /**
  * [ViewportAnchorStore] 의 사이드카 파일 기반 구현.
  *
- * `filesDir/library/{itemId}.dnote.viewport` 소형 JSON 파일 하나에 항목의 마지막 뷰포트
+ * `filesDir/library/{itemId}.typen.viewport` 소형 JSON 파일 하나에 항목의 마지막 뷰포트
  * 앵커만 기록한다 — 문서 본문·wire 포맷과 완전히 분리된 앱 로컬 기록이며, 항목당 파일도
  * 최대 1개다(교체만 있고 세대 구분이 없다 — [SidecarRecoverySnapshotStore] 와 달리 대조
  * 판정이 없어 meta/payload 분리가 필요 없다).
@@ -24,7 +24,7 @@ import java.io.File
  *
  * @param fileManager atomic write 위임 대상([FileManager.writeAtomic])
  * @property json 앵커 payload 직렬화용 Json
- * @param baseDirProvider 라이브러리 .dnote 디렉토리 제공자 — 경로 SSoT
+ * @param baseDirProvider 라이브러리 .typen 디렉토리 제공자 — 경로 SSoT
  *   ([com.starpiece.typen.data.file.LocalFileManager.getDefaultDirectory])를 상수 복제
  *   대신 주입으로 공유한다
  * @param logger 사이드카 파일 연산 실패를 남기는 로깅 포트(사이드카 파일 구성요소에 넘긴다)
@@ -39,8 +39,8 @@ class SidecarViewportAnchorStore(
     private companion object {
         private const val TAG = "SidecarViewportAnchorStore"
 
-        /** 사이드카 파일 접미사 — `.dnote` 로 끝나지 않아 인덱스 스캔 필터를 자연히 벗어난다. */
-        private const val ANCHOR_SUFFIX = ".dnote.viewport"
+        /** 사이드카 파일 접미사 — `.typen` 으로 끝나지 않아 인덱스 스캔 필터를 자연히 벗어난다. */
+        private const val ANCHOR_SUFFIX = ".typen.viewport"
     }
 
     private val files = ItemSidecarFiles(

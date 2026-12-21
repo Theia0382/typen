@@ -6,8 +6,8 @@ import com.starpiece.typen.TestImageLodEncoder
 import com.starpiece.typen.createPermanentPage
 import com.starpiece.typen.data.document.session.SessionBodyStore
 import com.starpiece.typen.data.serializer.OpenMode
-import com.starpiece.typen.data.serializer.dnote.DnoteDocumentSerializer
-import com.starpiece.typen.data.serializer.dnote.v3.DnoteV3Entries
+import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
+import com.starpiece.typen.data.serializer.typen.v3.TypenV3Entries
 import com.starpiece.typen.domain.document.body.BodyKeys
 import com.starpiece.typen.domain.document.body.BodyUnavailableException
 import com.starpiece.typen.domain.document.body.ImageLod
@@ -48,7 +48,7 @@ class EditorBodyVerificationTest {
     @get:Rule
     val temp = TemporaryFolder()
 
-    private val serializer = DnoteDocumentSerializer(TestImageLodEncoder)
+    private val serializer = TypenDocumentSerializer(TestImageLodEncoder)
     private val pointsA = listOf(StrokePoint(1_000, 2_000, 0.5f, 100), StrokePoint(1_300, 2_600, 0.625f, 108))
     private val pointsB = listOf(StrokePoint(9_000, 100, 0.75f, 300), StrokePoint(9_500, 900, 0.5f, 308))
     private val photoBytes = byteArrayOf(0x50, 0x48, 0x4F, 0x54, 0x4F)
@@ -78,7 +78,7 @@ class EditorBodyVerificationTest {
     @Test
     fun verified_corruptBodyEntry_failsAndClosesTheOpenedDocument() = runBlocking<Unit> {
         val (document, file) = writeFixture()
-        val corrupt = corruptEntry(file, DnoteV3Entries.pageStrokes(document.pages[1].id))
+        val corrupt = corruptEntry(file, TypenV3Entries.pageStrokes(document.pages[1].id))
         val opened = serializer.open(corrupt, OpenMode.EDIT)
         val store = opened.bodies as SessionBodyStore
         assertThat(store.containerForTest).isNotNull()
@@ -108,14 +108,14 @@ class EditorBodyVerificationTest {
         )
         val pageB = page(createPermanentPage("b"), listOf(strokeOf("b", pointsB)))
         val document = Document(id = DocumentId.generate(), pages = listOf(pageA, pageB))
-        val file = temp.newFile("doc.dnote")
+        val file = temp.newFile("doc.typen")
         FileOutputStream(file).use { serializer.serialize(document, bodies, it) }
         return document to file
     }
 
     /** [file] 의 [entryName] 항목 마지막 바이트를 뒤집은 사본 — ZIP CRC 는 맞추고 manifest 체크섬(SHA-256)만 어긋난다. */
     private fun corruptEntry(file: File, entryName: String): File {
-        val out = temp.newFile("corrupt.dnote")
+        val out = temp.newFile("corrupt.typen")
         ZipFile(file).use { zip ->
             ZipOutputStream(FileOutputStream(out)).use { zout ->
                 for (entry in zip.entries()) {

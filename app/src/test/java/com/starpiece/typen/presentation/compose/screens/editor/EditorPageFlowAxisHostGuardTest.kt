@@ -31,7 +31,7 @@ import java.io.File
  *
  * 캔버스의 축은 content 노드 크기(누적 치수)로 판정한다 — 문서는 400×900 px page 3장(margins 0, dpi 160)이라 상하는
  * 400 × 2700, 좌우는 1200 × 900 이다. 설정 파일 경로(`datastore/user_preferences.json`)와 사이드카 파일명
- * (`{itemId}.dnote.pageflow`) · payload 는 제품 상수를 쓰지 않는 리터럴이다.
+ * (`{itemId}.typen.pageflow`) · payload 는 제품 상수를 쓰지 않는 리터럴이다.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w1280dp-h1280dp-land-mdpi")
@@ -42,7 +42,7 @@ class EditorPageFlowAxisHostGuardTest : BaseTest() {
 
     private val filesDir: File get() = ApplicationProvider.getApplicationContext<android.content.Context>().filesDir
     private val preferencesFile: File get() = File(filesDir, "datastore/user_preferences.json")
-    private val sidecarFile: File get() = File(filesDir, "library/${PageNavigationGuardHarness.ITEM_ID}.dnote.pageflow")
+    private val sidecarFile: File get() = File(filesDir, "library/${PageNavigationGuardHarness.ITEM_ID}.typen.pageflow")
 
     @Before
     fun clearStoredAxes() {

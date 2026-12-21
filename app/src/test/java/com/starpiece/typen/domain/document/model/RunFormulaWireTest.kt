@@ -1,7 +1,7 @@
 package com.starpiece.typen.domain.document.model
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.data.serializer.dnote.DnoteDocumentSerializer
+import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
 import com.starpiece.typen.domain.document.exception.DomainInvariantViolation
 import com.starpiece.typen.domain.formula.FormulaCurveCommand
 import com.starpiece.typen.domain.formula.FormulaDigests
@@ -28,7 +28,7 @@ import org.junit.Test
  */
 class RunFormulaWireTest {
 
-    private val json = DnoteDocumentSerializer.createDefaultJson()
+    private val json = TypenDocumentSerializer.createDefaultJson()
 
     private val format = TextFormat(fontSize = 22)
     private val formatJson =

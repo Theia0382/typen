@@ -7,7 +7,7 @@ import com.starpiece.typen.domain.exception.FileNotFoundException
 import com.starpiece.typen.domain.exception.IOException
 import com.starpiece.typen.domain.exception.InputTooLargeException
 import com.starpiece.typen.domain.exception.InsufficientStorageException
-import com.starpiece.typen.domain.exception.InvalidDnoteFormatException
+import com.starpiece.typen.domain.exception.InvalidTypenFormatException
 import com.starpiece.typen.domain.exception.InvalidDocumentException
 import com.starpiece.typen.domain.exception.SerializationException
 import com.starpiece.typen.domain.exception.UnsupportedFormatVersionException
@@ -77,7 +77,7 @@ data class SaveFailureReason(val kind: SaveFailureKind, val diagnostic: String?)
                 is SerializationException,
                 is DeserializationException,
                 is CorruptedContainerException,
-                is InvalidDnoteFormatException,
+                is InvalidTypenFormatException,
                 is UnsupportedFormatVersionException,
                 is InputTooLargeException,
                 -> SaveFailureKind.INTERNAL

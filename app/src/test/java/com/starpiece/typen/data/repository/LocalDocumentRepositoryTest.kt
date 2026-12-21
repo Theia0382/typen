@@ -31,11 +31,11 @@ class LocalDocumentRepositoryTest {
     @Test
     fun openDocument_validDocument_returnsDocumentAsIs() = runTest {
         val document = Document.createEmpty()
-        coEvery { fileManager.fileExists("/path/doc.dnote") } returns true
+        coEvery { fileManager.fileExists("/path/doc.typen") } returns true
         val opened = OpenedDocument(document, MemoryBodyStore())
-        coEvery { fileManager.readFile<OpenedDocument>("/path/doc.dnote", any()) } returns opened
+        coEvery { fileManager.readFile<OpenedDocument>("/path/doc.typen", any()) } returns opened
 
-        val result = repository.openDocument("/path/doc.dnote")
+        val result = repository.openDocument("/path/doc.typen")
 
         assertThat(result).isSameInstanceAs(opened)
         assertThat(result.document).isSameInstanceAs(document)
@@ -48,12 +48,12 @@ class LocalDocumentRepositoryTest {
             message = "Invariant I-PP3 violation: last EphemeralPage.flowRange does not reach end of parent flow",
             invariantId = "I-PP3",
         )
-        coEvery { fileManager.fileExists("/path/bad.dnote") } returns true
-        coEvery { fileManager.readFile<OpenedDocument>("/path/bad.dnote", any()) } throws violation
+        coEvery { fileManager.fileExists("/path/bad.typen") } returns true
+        coEvery { fileManager.readFile<OpenedDocument>("/path/bad.typen", any()) } throws violation
 
         var thrown: Throwable? = null
         try {
-            repository.openDocument("/path/bad.dnote")
+            repository.openDocument("/path/bad.typen")
         } catch (e: Throwable) {
             thrown = e
         }

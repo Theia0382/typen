@@ -112,7 +112,7 @@ class ShapeRendererImpl : ShapeRenderer {
          * [cacheKey] 생성부와 `entryRemoved` 의 역파싱(`substringBefore`)이 **동일 출처**를 참조하도록
          * 단일 상수로 승격한다 (SSoT) — 리터럴 이중 표현 시 key 포맷 변경이 역파싱을 조용한 no-op 으로
          * 만들어 [currentKeyById] self-prune 이 무력화되는 결합을 차단한다. [ElementId.raw] 는 이 구분자를
-         * 포함하지 않는다는 전제다 ([ElementId.generate] = UUID v4 라 `#` 부재; `.dnote` Import raw 는
+         * 포함하지 않는다는 전제다 ([ElementId.generate] = UUID v4 라 `#` 부재; `.typen` Import raw 는
          * 형식검증이 없어 `#` 포함 시 역파싱이 id 를 절단해 그 도형만 self-prune 이 안 되나, live-id 상한을
          * 넘지 않는 benign 누수라 fail-safe 다).
          */
@@ -480,7 +480,7 @@ class ShapeRendererImpl : ShapeRenderer {
      *
      * 입력 좌표는 **EMU 정수**(EMU→Pixel 변환 이전)라 dpi 무관 → Screen/PDF/Thumbnail 매체 간 서명이 동일하다.
      * controlPoints(현재 빈 리스트, 향후 베지어 확장)도 포함하여 forward-safe 하다. 도메인 모델은 무변경이라
-     * `.dnote` 직렬화 영향이 0이다.
+     * `.typen` 직렬화 영향이 0이다.
      *
      * vertices 루프와 controlPoints 루프 **사이**에 [GEOMETRY_BOUNDARY_SENTINEL] 을 1회 혼입해 두
      * 리스트의 경계를 서명에 각인한다. 경계가 없으면 좌표 시퀀스는 같고 리스트 분할만 다른 geometry 가

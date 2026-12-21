@@ -1,14 +1,14 @@
 package com.starpiece.typen.data.document.session
 
 import com.starpiece.typen.createPermanentPage
-import com.starpiece.typen.data.serializer.dnote.DnoteChecksum
-import com.starpiece.typen.data.serializer.dnote.DnoteDocumentSerializer
-import com.starpiece.typen.data.serializer.dnote.DnoteFormat
-import com.starpiece.typen.data.serializer.dnote.DnoteManifest
-import com.starpiece.typen.data.serializer.dnote.DnotePartEntry
-import com.starpiece.typen.data.serializer.dnote.v3.DnoteV3Entries
-import com.starpiece.typen.data.serializer.dnote.v3.RecordEntryCodec
-import com.starpiece.typen.data.serializer.dnote.v3.StrokeBodyCodec
+import com.starpiece.typen.data.serializer.typen.TypenChecksum
+import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
+import com.starpiece.typen.data.serializer.typen.TypenFormat
+import com.starpiece.typen.data.serializer.typen.TypenManifest
+import com.starpiece.typen.data.serializer.typen.TypenPartEntry
+import com.starpiece.typen.data.serializer.typen.v3.TypenV3Entries
+import com.starpiece.typen.data.serializer.typen.v3.RecordEntryCodec
+import com.starpiece.typen.data.serializer.typen.v3.StrokeBodyCodec
 import com.starpiece.typen.domain.common.logging.NoOpLogger
 import com.starpiece.typen.domain.document.body.BodyKeys
 import com.starpiece.typen.domain.document.body.ImageLod
@@ -26,7 +26,7 @@ import com.starpiece.typen.domain.document.model.StrokeElement
 import com.starpiece.typen.domain.handwriting.model.PenType
 import com.starpiece.typen.domain.handwriting.model.StrokePoint
 import com.starpiece.typen.domain.layout.model.RectEMU
-import com.starpiece.typen.domain.document.version.DnoteFormatVersion
+import com.starpiece.typen.domain.document.version.TypenFormatVersion
 import java.io.File
 import java.io.FileOutputStream
 import java.util.zip.CRC32
@@ -58,23 +58,23 @@ internal class SessionFixture(
     /** [document] 의 컨테이너를 [file] 에 쓴다 — 이미지 바이트 [mediaBytes], 페이지 A 본문 항목은 [corruptPageA] 면 1 B 손상. */
     fun write(file: File, mediaBytes: ByteArray, corruptPageA: Boolean = false): File {
         val entries = LinkedHashMap<String, ByteArray>()
-        entries[DnoteV3Entries.pageStrokes(pageA.id)] = strokeEntry(
+        entries[TypenV3Entries.pageStrokes(pageA.id)] = strokeEntry(
             listOfNotNull(strokeA.raw to bodyA, strokeA2?.let { it.raw to bodyA2!! })
         )
-        entries[DnoteV3Entries.pageStrokes(pageB.id)] = strokeEntry(listOf(strokeB.raw to bodyB))
+        entries[TypenV3Entries.pageStrokes(pageB.id)] = strokeEntry(listOf(strokeB.raw to bodyB))
         entries[media.raw] = mediaBytes
         val parts = entries.map { (name, bytes) ->
-            DnotePartEntry(name = name, type = "application/octet-stream", required = false, checksum = DnoteChecksum.of(bytes))
+            TypenPartEntry(name = name, type = "application/octet-stream", required = false, checksum = TypenChecksum.of(bytes))
         }
         if (corruptPageA) {
-            val bytes = entries.getValue(DnoteV3Entries.pageStrokes(pageA.id))
+            val bytes = entries.getValue(TypenV3Entries.pageStrokes(pageA.id))
             bytes[bytes.size - 1] = (bytes[bytes.size - 1].toInt() xor 0x01).toByte()
         }
         ZipOutputStream(FileOutputStream(file)).use { zip ->
-            stored(zip, DnoteFormat.MIMETYPE_ENTRY_NAME, DnoteFormat.MIME_TYPE.toByteArray())
+            stored(zip, TypenFormat.MIMETYPE_ENTRY_NAME, TypenFormat.MIME_TYPE.toByteArray())
             for ((name, bytes) in entries) stored(zip, name, bytes)
-            val manifest = DnoteManifest(formatVersion = DnoteFormatVersion(3, 0), parts = parts)
-            stored(zip, DnoteFormat.MANIFEST_ENTRY_NAME, json.encodeToString(DnoteManifest.serializer(), manifest).toByteArray())
+            val manifest = TypenManifest(formatVersion = TypenFormatVersion(3, 0), parts = parts)
+            stored(zip, TypenFormat.MANIFEST_ENTRY_NAME, json.encodeToString(TypenManifest.serializer(), manifest).toByteArray())
         }
         return file
     }
@@ -83,8 +83,8 @@ internal class SessionFixture(
     fun open(file: File, retainLoaded: Boolean): SessionBodyStore {
         val zip = ZipFile(file)
         val checksums = HashMap<String, String>()
-        val manifest = zip.getInputStream(zip.getEntry(DnoteFormat.MANIFEST_ENTRY_NAME)).use {
-            json.decodeFromString(DnoteManifest.serializer(), it.readBytes().decodeToString())
+        val manifest = zip.getInputStream(zip.getEntry(TypenFormat.MANIFEST_ENTRY_NAME)).use {
+            json.decodeFromString(TypenManifest.serializer(), it.readBytes().decodeToString())
         }
         manifest.parts.forEach { checksums[it.name] = it.checksum }
         val index = ContainerIndex.of(document, checksums) { ContainerSession.entrySizeIn(zip, it) }
@@ -94,7 +94,7 @@ internal class SessionFixture(
 
     companion object {
 
-        private val json = DnoteDocumentSerializer.createDefaultJson()
+        private val json = TypenDocumentSerializer.createDefaultJson()
 
         fun create(twoStrokesOnA: Boolean = false): SessionFixture {
             val keys = BodyKeys.interner()

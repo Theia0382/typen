@@ -55,7 +55,7 @@ sealed interface BodyOrigin<out B : Body> {
 /** 옛 컨테이너에 이미 부호화되어 있는 원본 바이트. */
 interface EncodedBody {
 
-    /** 획 레코드 부호 판(`.dnote` 형식 Spec 의 획 본문 부호) — 이미지 원본은 0. */
+    /** 획 레코드 부호 판(`.typen` 형식 Spec 의 획 본문 부호) — 이미지 원본은 0. */
     val codecVersion: Int
 
     /** 바이트 길이. */

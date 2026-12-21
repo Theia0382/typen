@@ -6,7 +6,7 @@ import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.typen.BaseTest
 import com.starpiece.typen.data.file.LocalFileManager
 import com.starpiece.typen.data.library.index.LibraryIndexStore
-import com.starpiece.typen.data.serializer.dnote.DnoteDocumentSerializer
+import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
 import com.starpiece.typen.domain.document.model.Document
 import com.starpiece.typen.domain.document.model.DocumentMetadata
 import com.starpiece.typen.domain.document.repository.DocumentRepository
@@ -54,7 +54,7 @@ import com.starpiece.typen.domain.document.body.MemoryBodyStore
  * # 검증 범위
  *
  * 표시명 인자 없는 `serialize` API 를 LocalLibraryRepository.createDocument / rename 이
- * 위임 호출하는 흐름을 봉인합니다 — 표시명의 단일 출처는 .dnote manifest 의 displayName 이고,
+ * 위임 호출하는 흐름을 봉인합니다 — 표시명의 단일 출처는 .typen manifest 의 displayName 이고,
  * 저장 전에 metadata.displayName 을 먼저 갱신해 manifest 와 LibraryIndex 가 같은 값을 갖게
  * 합니다. 이로써 LibraryIndex 동기화 누락(Library 그리드의 낡은 표시명)을 막습니다.
  *
@@ -73,12 +73,12 @@ import com.starpiece.typen.domain.document.body.MemoryBodyStore
  * # Mock 전략
  *
  * - [LocalFileManager], [LibraryIndexStore]: 실제 인스턴스 (Robolectric Context, displayName 영속화 검증)
- * - [DnoteDocumentSerializer]: 실제 인스턴스 (manifest displayName 영속화 검증)
- * - [DocumentRepository]: MockK — saveDocument 가 실제 dnoteSerializer 로 쓰도록 wire (표시명 인자 없는 serialize)
+ * - [TypenDocumentSerializer]: 실제 인스턴스 (manifest displayName 영속화 검증)
+ * - [DocumentRepository]: MockK — saveDocument 가 실제 typenSerializer 로 쓰도록 wire (표시명 인자 없는 serialize)
  * (production [com.starpiece.typen.data.repository.LocalDocumentRepository] 와 동등 동작)
  *
  * @see com.starpiece.typen.data.library.LocalLibraryRepository
- * @see com.starpiece.typen.data.serializer.dnote.DnoteDocumentSerializer
+ * @see com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE)
@@ -86,7 +86,7 @@ class LibraryRepositoryDisplayNameSyncTest : BaseTest() {
 
  private lateinit var fileManager: LocalFileManager
  private lateinit var documentRepository: DocumentRepository
- private lateinit var dnoteSerializer: DnoteDocumentSerializer
+ private lateinit var typenSerializer: TypenDocumentSerializer
  private lateinit var indexStore: LibraryIndexStore
  private lateinit var applicationScope: CoroutineScope
  private lateinit var thumbnailGenerator: ThumbnailGenerator
@@ -109,7 +109,7 @@ class LibraryRepositoryDisplayNameSyncTest : BaseTest() {
  File(context.cacheDir, "library").deleteRecursively()
 
  fileManager = LocalFileManager(context)
- dnoteSerializer = DnoteDocumentSerializer(TestImageLodEncoder)
+ typenSerializer = TypenDocumentSerializer(TestImageLodEncoder)
  documentRepository = mockk(relaxed = true)
 
  coEvery { documentRepository.createDocument() } returns Document.createEmpty()
@@ -120,7 +120,7 @@ class LibraryRepositoryDisplayNameSyncTest : BaseTest() {
  val doc = firstArg<Document>()
  val path = thirdArg<String>()
  File(path).outputStream().use { os ->
- dnoteSerializer.serialize(doc, secondArg(), os)
+ typenSerializer.serialize(doc, secondArg(), os)
  }
  }
  coEvery { documentRepository.deleteDocument(any()) } answers {
@@ -203,7 +203,7 @@ class LibraryRepositoryDisplayNameSyncTest : BaseTest() {
  }
 
  /**
- * 인덱스 파일을 지워 다음에 만드는 새 저장소가 .dnote 스캔 자가 복구 경로를 타게 한다.
+ * 인덱스 파일을 지워 다음에 만드는 새 저장소가 .typen 스캔 자가 복구 경로를 타게 한다.
  *
  * 지우기 전에 첫 저장소([repository])가 `createDocument` 에서 띄운 썸네일 작업을
  * [LocalLibraryRepository.awaitThumbnailIdle] 로 끝까지 기다린다 — 그 작업은 끝날 때 인덱스를
@@ -232,7 +232,7 @@ class LibraryRepositoryDisplayNameSyncTest : BaseTest() {
  /**
  * **S1** — `createDocument(displayName = "Untitled")` 호출 시 :
  *
- * - `manifest.displayName == "Untitled"` (.dnote scan 자가 복구로 검증)
+ * - `manifest.displayName == "Untitled"` (.typen scan 자가 복구로 검증)
  * - `LibraryIndex.displayName == "Untitled"` (인덱스 파일 텍스트 검증)
  * - `LibraryItem.displayName == "Untitled"` (Repository observeAll Flow 검증)
  */
@@ -253,7 +253,7 @@ class LibraryRepositoryDisplayNameSyncTest : BaseTest() {
  val indexText = indexFilePath().readText(Charsets.UTF_8)
  assertThat(indexText).contains("Untitled")
 
- // assert: manifest.displayName SSoT (.dnote scan 자가 복구 — 인덱스 삭제 후 재생성)
+ // assert: manifest.displayName SSoT (.typen scan 자가 복구 — 인덱스 삭제 후 재생성)
  deleteIndexForScanRecovery()
  val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
  val newRepo = LocalLibraryRepository(
@@ -292,7 +292,7 @@ class LibraryRepositoryDisplayNameSyncTest : BaseTest() {
  // assert: 기본 displayName 자동 생성 (빈 문자열 아님)
  assertThat(item.displayName).isNotEmpty()
 
- // assert: manifest.displayName SSoT 일관 — .dnote scan 자가 복구
+ // assert: manifest.displayName SSoT 일관 — .typen scan 자가 복구
  deleteIndexForScanRecovery()
  val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
  val newRepo = LocalLibraryRepository(
@@ -323,10 +323,10 @@ class LibraryRepositoryDisplayNameSyncTest : BaseTest() {
  * **S3** — `rename(itemId, "새 이름")` 호출 시 :
  *
  * - LibraryIndex.displayName 갱신 (인덱스 파일 텍스트 검증)
- * - .dnote manifest.displayName 재직렬화 (.dnote scan 자가 복구로 검증)
+ * - .typen manifest.displayName 재직렬화 (.typen scan 자가 복구로 검증)
  */
  @Test
- fun `S3 rename updates library index and dnote manifest`() = runTest {
+ fun `S3 rename updates library index and typen manifest`() = runTest {
  // arrange
  val item = repository.createDocument(displayName = "원본")
 
@@ -345,7 +345,7 @@ class LibraryRepositoryDisplayNameSyncTest : BaseTest() {
  val all = repository.observeAll().first()
  assertThat(all.first().displayName).isEqualTo("새 이름")
 
- // assert: manifest.displayName 재직렬화 — .dnote scan 자가 복구
+ // assert: manifest.displayName 재직렬화 — .typen scan 자가 복구
  deleteIndexForScanRecovery()
  val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
  val newRepo = LocalLibraryRepository(
@@ -386,7 +386,7 @@ class LibraryRepositoryDisplayNameSyncTest : BaseTest() {
  val doc = docSlot.captured
  val path = pathSlot.captured
  File(path).outputStream().use { os ->
- dnoteSerializer.serialize(doc, secondArg(), os)
+ typenSerializer.serialize(doc, secondArg(), os)
  }
  }
 
@@ -424,7 +424,7 @@ class LibraryRepositoryDisplayNameSyncTest : BaseTest() {
  val doc = renamedDocSlot.captured
  val path = thirdArg<String>()
  File(path).outputStream().use { os ->
- dnoteSerializer.serialize(doc, secondArg(), os)
+ typenSerializer.serialize(doc, secondArg(), os)
  }
  }
 
@@ -460,7 +460,7 @@ class LibraryRepositoryDisplayNameSyncTest : BaseTest() {
  val doc = docSlot.captured
  val path = thirdArg<String>()
  File(path).outputStream().use { os ->
- dnoteSerializer.serialize(doc, secondArg(), os)
+ typenSerializer.serialize(doc, secondArg(), os)
  }
  }
 

@@ -31,7 +31,7 @@ import java.time.format.DateTimeParseException
  * | 항목 | 결정 |
  * |------|------|
  * | 의존성 | `libs.versions.toml` 에 `kotlinx-datetime` 미정의 → 추가 의존성 도입 회피 (YAGNI) |
- * | 일관성 | 기존 코드베이스 (`data/library/index/LibraryIndexStore.kt`, `data/serializer/dnote/DnoteManifest.kt`) 가 ISO-8601 ↔ `java.time.Instant` 변환을 이미 사용 |
+ * | 일관성 | 기존 코드베이스 (`data/library/index/LibraryIndexStore.kt`, `data/serializer/typen/TypenManifest.kt`) 가 ISO-8601 ↔ `java.time.Instant` 변환을 이미 사용 |
  * | Domain Layer 순수성 | `java.time.*` 은 JVM 표준 라이브러리로 Domain Layer 사용 OK (Android Framework 의존 0) |
  * | 직렬화 | kotlinx.serialization 의 built-in [java.time.Instant] serializer 부재 → 본 파일 내부 [InstantIso8601Serializer] 정의로 ISO-8601 UTC String round-trip |
  *
@@ -79,7 +79,7 @@ data class DocumentMetadata(
  *
  * # 형식 호환성
  *
- * - 기존 .dnote manifest (`data/serializer/dnote/DnoteManifest.kt`) 가 사용하는 ISO-8601
+ * - 기존 .typen manifest (`data/serializer/typen/TypenManifest.kt`) 가 사용하는 ISO-8601
  *   UTC String 형식과 동일 — 향후 [DocumentMetadata] 와 manifest 를 직접 교차 참조하는
  *   영역에서 변환 비용 0.
  * - parse 실패 시 [DateTimeParseException] 을 wrap 한 [kotlinx.serialization.SerializationException]

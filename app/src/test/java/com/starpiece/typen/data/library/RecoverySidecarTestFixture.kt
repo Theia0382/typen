@@ -2,7 +2,7 @@ package com.starpiece.typen.data.library
 
 import androidx.test.core.app.ApplicationProvider
 import com.starpiece.typen.data.file.LocalFileManager
-import com.starpiece.typen.data.serializer.dnote.DnoteDocumentSerializer
+import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
 import kotlinx.serialization.json.Json
 import org.koin.core.context.stopKoin
 import java.io.File
@@ -15,9 +15,9 @@ import com.starpiece.typen.TestImageLodEncoder
  *
  * # 재사용 범위
  *
- * [SidecarRecoverySnapshotStore] ctor 조립(FileManager/DnoteDocumentSerializer/
+ * [SidecarRecoverySnapshotStore] ctor 조립(FileManager/TypenDocumentSerializer/
  * Json/baseDirProvider/mainFileNameProvider)과 본 파일·payload·meta 경로 도출만 공유한다.
- * payload/meta 접미사 리터럴(`.dnote.recovery` / `.dnote.recovery-meta`)은
+ * payload/meta 접미사 리터럴(`.typen.recovery` / `.typen.recovery-meta`)은
  * [SidecarRecoverySnapshotStore] 의 private 상수를 참조하지 않고 이 클래스가 독립적으로
  * 재기술한다 — 프로덕션 상수를 그대로 재사용하면 그 값이 바뀌어도 오라클이 함께 바뀌어
  * 회귀를 못 잡는 replica oracle 이 되기 때문이다.
@@ -30,7 +30,7 @@ import com.starpiece.typen.TestImageLodEncoder
 internal class RecoverySidecarTestFixture {
 
     val fileManager: LocalFileManager
-    val serializer: DnoteDocumentSerializer
+    val serializer: TypenDocumentSerializer
     val json: Json
     val store: SidecarRecoverySnapshotStore
 
@@ -43,7 +43,7 @@ internal class RecoverySidecarTestFixture {
 
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         fileManager = LocalFileManager(context)
-        serializer = DnoteDocumentSerializer(TestImageLodEncoder)
+        serializer = TypenDocumentSerializer(TestImageLodEncoder)
         json = Json {
             prettyPrint = false
             ignoreUnknownKeys = true
@@ -75,7 +75,7 @@ internal class RecoverySidecarTestFixture {
 
     fun mainFile(itemId: String): File = File(libraryDir(), fileManager.generateLibraryFileName(itemId))
 
-    fun payloadFile(itemId: String): File = File(File(libraryDir(), "recovery"), "$itemId.dnote.recovery")
+    fun payloadFile(itemId: String): File = File(File(libraryDir(), "recovery"), "$itemId.typen.recovery")
 
-    fun metaFile(itemId: String): File = File(File(libraryDir(), "recovery"), "$itemId.dnote.recovery-meta")
+    fun metaFile(itemId: String): File = File(File(libraryDir(), "recovery"), "$itemId.typen.recovery-meta")
 }

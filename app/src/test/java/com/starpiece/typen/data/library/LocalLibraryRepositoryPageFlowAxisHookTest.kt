@@ -5,7 +5,7 @@ import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.BaseTest
 import com.starpiece.typen.data.file.LocalFileManager
 import com.starpiece.typen.data.library.index.LibraryIndexStore
-import com.starpiece.typen.data.serializer.dnote.DnoteDocumentSerializer
+import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
 import com.starpiece.typen.domain.document.model.Document
 import com.starpiece.typen.domain.document.repository.DocumentRepository
 import com.starpiece.typen.domain.export.PdfExporter
@@ -48,12 +48,12 @@ import com.starpiece.typen.domain.document.body.MemoryBodyStore
  *
  * # 시나리오
  *
- * - 삭제: raw `{id}.dnote.pageflow` 를 만든 뒤 `delete(id)` → 파일 부재
- * - Missing reconcile: `{id}.dnote` 를 디스크에서 지우고 새 저장소로 로드 → 사이드카 부재
- * - orphan sweep: 생존 항목 1 + `{ghost}.dnote.pageflow` → 로드 → ghost 부재, 생존 항목 사이드카 존치
+ * - 삭제: raw `{id}.typen.pageflow` 를 만든 뒤 `delete(id)` → 파일 부재
+ * - Missing reconcile: `{id}.typen` 을 디스크에서 지우고 새 저장소로 로드 → 사이드카 부재
+ * - orphan sweep: 생존 항목 1 + `{ghost}.typen.pageflow` → 로드 → ghost 부재, 생존 항목 사이드카 존치
  * - sweep 건너뜀(대조): 생존 항목 0 + ghost → 로드 → ghost 존치
- * - 스캔 무흡수(대조): `{id}.dnote.pageflow` 가 있는 디렉토리를 스캔 재구성해도 문서 항목으로 흡수되지 않음
- * - rename 무간섭(대조): raw `{id}.dnote.pageflow` 작성 → `rename(id, ...)` → 파일 존치 · 바이트 불변
+ * - 스캔 무흡수(대조): `{id}.typen.pageflow` 가 있는 디렉토리를 스캔 재구성해도 문서 항목으로 흡수되지 않음
+ * - rename 무간섭(대조): raw `{id}.typen.pageflow` 작성 → `rename(id, ...)` → 파일 존치 · 바이트 불변
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE)
@@ -61,7 +61,7 @@ class LocalLibraryRepositoryPageFlowAxisHookTest : BaseTest() {
 
     private lateinit var fileManager: LocalFileManager
     private lateinit var documentRepository: DocumentRepository
-    private lateinit var dnoteSerializer: DnoteDocumentSerializer
+    private lateinit var typenSerializer: TypenDocumentSerializer
     private lateinit var indexStore: LibraryIndexStore
     private lateinit var applicationScope: CoroutineScope
     private lateinit var thumbnailGenerator: ThumbnailGenerator
@@ -81,7 +81,7 @@ class LocalLibraryRepositoryPageFlowAxisHookTest : BaseTest() {
 
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         fileManager = LocalFileManager(context)
-        dnoteSerializer = DnoteDocumentSerializer(TestImageLodEncoder)
+        typenSerializer = TypenDocumentSerializer(TestImageLodEncoder)
         documentRepository = mockk(relaxed = true)
 
         coEvery { documentRepository.createDocument() } returns Document.createEmpty()
@@ -89,7 +89,7 @@ class LocalLibraryRepositoryPageFlowAxisHookTest : BaseTest() {
         coEvery { documentRepository.saveDocument(any(), any(), any()) } answers {
             val doc = firstArg<Document>()
             val path = thirdArg<String>()
-            File(path).outputStream().use { os -> dnoteSerializer.serialize(doc, secondArg(), os) }
+            File(path).outputStream().use { os -> typenSerializer.serialize(doc, secondArg(), os) }
         }
         coEvery { documentRepository.deleteDocument(any()) } answers {
             val path = firstArg<String>()
@@ -166,7 +166,7 @@ class LocalLibraryRepositoryPageFlowAxisHookTest : BaseTest() {
         }
     }
 
-    private fun axisFile(itemId: String): File = File(baseDir, "$itemId.dnote.pageflow")
+    private fun axisFile(itemId: String): File = File(baseDir, "$itemId.typen.pageflow")
 
     /**
      * [SidecarPageFlowAxisStore] 의 wire 계약과 같은 모양의 raw JSON 을 직접 디스크에 써서 사이드카를 만든다 — 저장소의
@@ -315,7 +315,7 @@ class LocalLibraryRepositoryPageFlowAxisHookTest : BaseTest() {
         val restored = newRepo.get(item.id)
 
         assertThat(restored).isNotNull()
-        // 재구성된 인덱스는 .dnote 문서 항목만 담는다 — 사이드카는 흡수되지 않는다(항목 수 = 1).
+        // 재구성된 인덱스는 .typen 문서 항목만 담는다 — 사이드카는 흡수되지 않는다(항목 수 = 1).
         assertThat(newRepo.observeAll().first()).hasSize(1)
         newScope.cancel()
     }

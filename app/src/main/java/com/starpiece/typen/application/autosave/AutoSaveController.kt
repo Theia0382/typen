@@ -230,7 +230,7 @@ class AutoSaveController(
      *
      * [recordedFailureVersion] 과 동형의 두 번째 memo 축이다. [flushNow] 는
      * [lastFailedVersion] 재진입 경계를 우회하므로, 이 memo 가 없으면 dispose 마다 전체
-     * 문서(media 포함 완전 .dnote 사본)가 재직렬화된다 — `onDispose` flush 는 Main 스레드를
+     * 문서(media 포함 완전 .typen 사본)가 재직렬화된다 — `onDispose` flush 는 Main 스레드를
      * 막은 채 도므로, 실패 version 당 스냅샷 직렬화를 최대 1회로 제한하는 것이 그 경로 ANR
      * 예산의 핵심 완충이다.
      */
@@ -465,7 +465,7 @@ class AutoSaveController(
      * 실패를 인지한 즉시 1차 전이로
      * `Error(reason, snapshotPreserved = null, settled = false, failedVersion = version)` 로
      * 전이한다 — 통상 실패의 1차 전이는 미확정값이며 확정 재전이가 뒤따른다. 스냅샷 기록(미디어
-     * 포함 완전 .dnote 사본 직렬화 + fsync)이 취소되거나 지연되더라도 [savingState] 표면화가
+     * 포함 완전 .typen 사본 직렬화 + fsync)이 취소되거나 지연되더라도 [savingState] 표면화가
      * [SavingState.Saving] 에 고착되거나 지연되지 않는다. 마커·스냅샷 기록이 끝나면
      * (`TARGET_ABSENT` 가 아닌 경로에서만) `snapshotPreserved` 를 3치 확정값으로 확정 재전이한다.
      *

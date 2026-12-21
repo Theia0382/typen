@@ -117,7 +117,7 @@ class LocalDocumentRepositoryFailureClassificationTest : BaseTest() {
 
         var thrown: Throwable? = null
         try {
-            repository.saveDocument(Document.createEmpty(), File(workDir, "port.dnote").absolutePath)
+            repository.saveDocument(Document.createEmpty(), File(workDir, "port.typen").absolutePath)
         } catch (e: Throwable) {
             thrown = e
         }
@@ -140,7 +140,7 @@ class LocalDocumentRepositoryFailureClassificationTest : BaseTest() {
     /** G-C1: 쓰기 블록 중 취소 → 호출자는 CancellationException, 목적지는 이미 새 내용으로 교체됨 */
     @Test
     fun saveDocument_cancelledDuringWrite_propagatesCancellationAfterReplacingTarget() = runTest {
-        val target = File(workDir, "cancel-during-write.dnote")
+        val target = File(workDir, "cancel-during-write.typen")
         lateinit var job: Job
         var serializeCalls = 0
         val repository = LocalDocumentRepository(
@@ -174,7 +174,7 @@ class LocalDocumentRepositoryFailureClassificationTest : BaseTest() {
     /** G-C1 대조 leg: 진입 전에 이미 취소된 저장 → CancellationException, 목적지 미생성 (현행도 같음) */
     @Test
     fun saveDocument_alreadyCancelledOnEntry_propagatesCancellationWithoutWriting() = runTest {
-        val target = File(workDir, "cancel-before-entry.dnote")
+        val target = File(workDir, "cancel-before-entry.typen")
         var serializeCalls = 0
         val repository = LocalDocumentRepository(
             fileManager,
@@ -205,7 +205,7 @@ class LocalDocumentRepositoryFailureClassificationTest : BaseTest() {
     /** G-C2: 읽기 중 취소 → 호출자는 CancellationException */
     @Test
     fun openDocument_cancelledDuringRead_propagatesCancellation() = runTest {
-        val source = File(workDir, "cancel-during-read.dnote").apply { writeText("bytes") }
+        val source = File(workDir, "cancel-during-read.typen").apply { writeText("bytes") }
         lateinit var job: Job
         var deserializeCalls = 0
         val bodies = CloseCountingStore()
@@ -240,7 +240,7 @@ class LocalDocumentRepositoryFailureClassificationTest : BaseTest() {
     /** G-C2 대조 leg: 취소 없는 로드 → 역직렬화 결과 반환, 연 문서는 받은 쪽 몫이라 닫지 않는다 */
     @Test
     fun openDocument_notCancelled_returnsDeserializedDocument() = runTest {
-        val source = File(workDir, "read.dnote").apply { writeText("bytes") }
+        val source = File(workDir, "read.typen").apply { writeText("bytes") }
         val expected = Document.createEmpty()
         val bodies = CloseCountingStore()
         val repository = LocalDocumentRepository(
@@ -258,7 +258,7 @@ class LocalDocumentRepositoryFailureClassificationTest : BaseTest() {
     /** 연 뒤 관계 불변식 검증이 실패하면 연 문서를 닫고 [InvalidDocumentException] 을 던진다. */
     @Test
     fun openDocument_validationFailsAfterOpening_closesTheOpenedDocument() = runTest {
-        val source = File(workDir, "invalid.dnote").apply { writeText("bytes") }
+        val source = File(workDir, "invalid.typen").apply { writeText("bytes") }
         val page = createPermanentPage("same page twice")
         val invalid = Document(id = DocumentId.generate(), pages = listOf(page, page))
         val bodies = CloseCountingStore()
@@ -296,7 +296,7 @@ class LocalDocumentRepositoryFailureClassificationTest : BaseTest() {
         )
 
     private suspend fun captureSaveFailure(repository: LocalDocumentRepository): Throwable {
-        val target = File(workDir, "doc.dnote")
+        val target = File(workDir, "doc.typen")
         var thrown: Throwable? = null
         try {
             repository.saveDocument(Document.createEmpty(), target.absolutePath)

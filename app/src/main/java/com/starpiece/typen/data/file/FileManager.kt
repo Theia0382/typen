@@ -16,14 +16,14 @@ import java.io.OutputStream
  *
  * 본 interface 는 **로컬 파일 path 기반** Stream API 만 제공합니다. SAF Uri ↔
  * 스트림 변환은 호출자(Presentation Layer 의 SAF 결선 컴포넌트)가 맡습니다 — Import 와
- * `.dnote` · PDF 내보내기는 호출자가 연 스트림을 Library 가 받아 처리합니다.
+ * `.typen` · PDF 내보내기는 호출자가 연 스트림을 Library 가 받아 처리합니다.
  *
  * 인터페이스는 Path 기반 API 만 노출하여 순수성을 유지합니다 (Uri 오버로드 없음).
  *
  * # Atomic Write 정책 (모든 쓰기에 자동 적용) — path 목적지 원자화
  *
  * 모든 쓰기(`writeAtomic`)는 다음 절차를 따릅니다:
- * 1) `cacheDir/dnote-tmp/{uuid}.tmp`에 사용자 콜백을 통해 직렬화 결과 작성
+ * 1) `cacheDir/typen-tmp/{uuid}.tmp`에 사용자 콜백을 통해 직렬화 결과 작성
  * 2) 작성된 tmp 파일 내용을 fsync 로 디스크에 내구성 확정 (rename 이전)
  * 3) `Files.move(tmp, target, REPLACE_EXISTING, ATOMIC_MOVE)` 로 목적지를 원자 교체
  * (rename — 지원되지 않는 파일시스템에서는 `REPLACE_EXISTING` 단독 move 로 폴백)
@@ -103,7 +103,7 @@ interface FileManager {
  *
  * 예시:
  * ```kotlin
- * fileManager.writeAtomic("/path/to/document.dnote") { output ->
+ * fileManager.writeAtomic("/path/to/document.typen") { output ->
  * serializer.serialize(document, bodies, output)
  * }
  * ```

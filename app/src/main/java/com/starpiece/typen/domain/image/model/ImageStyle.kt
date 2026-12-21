@@ -72,7 +72,7 @@ data class ImageStyle(
  * 벡터(TR − TL · BL − TL)의 길이가 0 이 아니며 넓이(외적)가 0 이 아니고, 값이 모두 유한하다.
  *
  * **init 은 계약을 검증하지 않습니다 (non-throwing)**. 계약 범위 밖 malformed 값도 그대로
- * 흡수하여, 구버전/외부 `.dnote` 역직렬화 시 로드 실패 없이 forward 호환(Loose)을 보존합니다.
+ * 흡수하여, 구버전/외부 `.typen` 역직렬화 시 로드 실패 없이 forward 호환(Loose)을 보존합니다.
  * 계약 clamp / 정규화 / fold 는 생산자(application, 편집 커밋)의 책임이며, 로드된 값의
  * 계약 위반 진단은 [com.starpiece.typen.domain.document.validation.DocumentValidator.adviseImageCrop]
  * 이 비-throw advisory 로만 보고합니다 (throw 없음).

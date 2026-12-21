@@ -16,21 +16,21 @@ import java.io.OutputStream
  * 골라 읽는(임의 접근) 열린 문서를 돌려주기 때문이다.
  *
  * 구현체:
- * - DnoteDocumentSerializer: .dnote 형식 (Typen 독자 ZIP 컨테이너, 유일한 구현체)
+ * - TypenDocumentSerializer: .typen 형식 (Typen 독자 ZIP 컨테이너, 유일한 구현체)
  *
- * `.docx` 등 다른 형식은 지원하지 않는다 (ADR-0004 — 자체 `.dnote` 포맷 채택).
+ * `.docx` 등 다른 형식은 지원하지 않는다 (ADR-0004 — 자체 `.typen` 포맷 채택).
  *
  * 자원 관리 계약:
  * - [serialize] 는 전달받은 [OutputStream] 을 close 하지 않습니다 — 호출자가 해제합니다.
  * - [open] 이 돌려준 [OpenedDocument] 는 그 파일의 핸들을 쥘 수 있다 — 받은 쪽이 닫는다.
  *
  * @see Document
- * @see com.starpiece.typen.data.serializer.dnote.DnoteDocumentSerializer
+ * @see com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
  */
 interface DocumentSerializer {
 
     /**
-     * Document 를 [output] 에 직렬화합니다 — 현행 `.dnote` 형식.
+     * Document 를 [output] 에 직렬화합니다 — 현행 `.typen` 형식.
      *
      * 획 · 이미지 원본은 [origins] 에서 얻는다 — 메모리에 있으면 부호화해 쓰고, 옛 컨테이너에만 있으면 그 바이트를 옮겨 쓴다.
      *

@@ -1,9 +1,9 @@
 package com.starpiece.typen.data.document.session
 
-import com.starpiece.typen.data.serializer.dnote.DnoteChecksum
-import com.starpiece.typen.data.serializer.dnote.DnoteFormat
-import com.starpiece.typen.data.serializer.dnote.DnoteManifest
-import com.starpiece.typen.data.serializer.dnote.v3.DnoteV3Entries
+import com.starpiece.typen.data.serializer.typen.TypenChecksum
+import com.starpiece.typen.data.serializer.typen.TypenFormat
+import com.starpiece.typen.data.serializer.typen.TypenManifest
+import com.starpiece.typen.data.serializer.typen.v3.TypenV3Entries
 import com.starpiece.typen.domain.common.logging.Logger
 import com.starpiece.typen.domain.document.model.Document
 import com.starpiece.typen.domain.document.model.ImageElement
@@ -20,7 +20,7 @@ import java.util.zip.ZipException
 import java.util.zip.ZipFile
 
 /**
- * 열린 `.dnote` 3.x 판 컨테이너 파일 하나 — `ZipFile` 핸들과 항목 색인.
+ * 열린 `.typen` 3.x 판 컨테이너 파일 하나 — `ZipFile` 핸들과 항목 색인.
  *
  * 읽기는 핸들을 빌려 쓴다. [close] 는 진행 중인 읽기가 끝난 뒤 핸들을 닫는다 — 저장이 같은 경로를 원자 교체하거나 그 파일이
  * 지워져도, 열린 핸들은 옛 내용을 끝까지 읽는다(플랫폼 성질 — `ZipPlatformBehaviorTest`).
@@ -154,7 +154,7 @@ internal class ContainerSession(
             } catch (e: ZipException) {
                 throw CorruptedContainerException("항목을 읽지 못했습니다 (entry=$name)", e)
             }
-            val actual = DnoteChecksum.of(bytes)
+            val actual = TypenChecksum.of(bytes)
             if (actual != expected) {
                 throw CorruptedContainerException("체크섬 불일치: $name (expected=$expected, actual=$actual)")
             }
@@ -172,9 +172,9 @@ internal class ContainerSession(
         fun openWritten(file: File, saved: Document, logger: Logger): ContainerSession {
             val zip = ZipFile(file)
             try {
-                val manifestEntry = zip.getEntry(DnoteFormat.MANIFEST_ENTRY_NAME)
+                val manifestEntry = zip.getEntry(TypenFormat.MANIFEST_ENTRY_NAME)
                     ?: throw CorruptedContainerException("manifest.json 항목이 누락되었습니다 (file=${file.name})")
-                val manifest = DnoteManifest.parse(manifestJson, zip.getInputStream(manifestEntry).use { it.readBytes() })
+                val manifest = TypenManifest.parse(manifestJson, zip.getInputStream(manifestEntry).use { it.readBytes() })
                 val checksums = manifest.parts.associate { it.name to it.checksum }
                 return ContainerSession(file, zip, ContainerIndex.of(saved, checksums) { entrySizeIn(zip, it) }, logger)
             } catch (e: Throwable) {
@@ -214,7 +214,7 @@ internal class ContainerIndex(
             val strokes = HashMap<String, String>()
             val media = HashSet<String>()
             for (page in document.pages) {
-                val entry = DnoteV3Entries.pageStrokes(page.id)
+                val entry = TypenV3Entries.pageStrokes(page.id)
                 for (element in page.overlays) {
                     when (element) {
                         is StrokeElement -> strokes[element.body.raw] = entry

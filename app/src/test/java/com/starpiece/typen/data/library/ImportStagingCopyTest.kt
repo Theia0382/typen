@@ -1,11 +1,11 @@
 package com.starpiece.typen.data.library
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.data.serializer.dnote.FormatDetectorTestFixtures
-import com.starpiece.typen.data.serializer.dnote.FormatDetectorTestFixtures.CountingInputStream
+import com.starpiece.typen.data.serializer.typen.FormatDetectorTestFixtures
+import com.starpiece.typen.data.serializer.typen.FormatDetectorTestFixtures.CountingInputStream
 import com.starpiece.typen.domain.exception.InsufficientStorageException
-import com.starpiece.typen.domain.exception.InvalidDnoteFormatException
-import com.starpiece.typen.testing.DnoteFixtureFactory
+import com.starpiece.typen.domain.exception.InvalidTypenFormatException
+import com.starpiece.typen.testing.TypenFixtureFactory
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -18,7 +18,7 @@ import java.io.OutputStream
 import com.starpiece.typen.domain.exception.IOException as DomainIOException
 
 /**
- * [copyToStaging] — 앞부분 판정(`.dnote` 가 아니면 나머지를 읽지 않음), 쓰기 쪽 실패 분류, 읽기 쪽 실패 보존, 정상 입력 전량 복사,
+ * [copyToStaging] — 앞부분 판정(`.typen` 이 아니면 나머지를 읽지 않음), 쓰기 쪽 실패 분류, 읽기 쪽 실패 보존, 정상 입력 전량 복사,
  * 도중 취소(다음 버퍼를 읽지 않음).
  */
 class ImportStagingCopyTest {
@@ -28,10 +28,10 @@ class ImportStagingCopyTest {
         val input = CountingInputStream(ByteArrayInputStream(ByteArray(10 * 1024 * 1024)))
         val output = ByteArrayOutputStream()
 
-        val thrown = runCatching { copyToStaging(input, output, "staging.dnote") }.exceptionOrNull()
+        val thrown = runCatching { copyToStaging(input, output, "staging.typen") }.exceptionOrNull()
 
-        assertThat(thrown).isInstanceOf(InvalidDnoteFormatException::class.java)
-        assertThat((thrown as InvalidDnoteFormatException).reason).isEqualTo(InvalidDnoteFormatException.Reason.NOT_A_ZIP)
+        assertThat(thrown).isInstanceOf(InvalidTypenFormatException::class.java)
+        assertThat((thrown as InvalidTypenFormatException).reason).isEqualTo(InvalidTypenFormatException.Reason.NOT_A_ZIP)
         assertThat(input.count).isAtMost(65_536L)
     }
 
@@ -39,18 +39,18 @@ class ImportStagingCopyTest {
     fun `첫 항목 이름이 mimetype 이 아니면 앞부분에서 MISSING_MIMETYPE_ENTRY`() = runBlocking {
         val input = CountingInputStream(ByteArrayInputStream(FormatDetectorTestFixtures.createLargeFirstEntryBytes(1_048_576)))
 
-        val thrown = runCatching { copyToStaging(input, ByteArrayOutputStream(), "staging.dnote") }.exceptionOrNull()
+        val thrown = runCatching { copyToStaging(input, ByteArrayOutputStream(), "staging.typen") }.exceptionOrNull()
 
-        assertThat((thrown as InvalidDnoteFormatException).reason).isEqualTo(InvalidDnoteFormatException.Reason.MISSING_MIMETYPE_ENTRY)
+        assertThat((thrown as InvalidTypenFormatException).reason).isEqualTo(InvalidTypenFormatException.Reason.MISSING_MIMETYPE_ENTRY)
         assertThat(input.count).isAtMost(65_536L)
     }
 
     @Test
-    fun `대조 - 정상 dnote 는 끝까지 같은 바이트로 복사한다`() = runBlocking {
-        val bytes = DnoteFixtureFactory.createMinimalDnote("복사")
+    fun `대조 - 정상 typen 은 끝까지 같은 바이트로 복사한다`() = runBlocking {
+        val bytes = TypenFixtureFactory.createMinimalTypen("복사")
         val output = ByteArrayOutputStream()
 
-        copyToStaging(ByteArrayInputStream(bytes), output, "staging.dnote")
+        copyToStaging(ByteArrayInputStream(bytes), output, "staging.typen")
 
         assertThat(output.toByteArray()).isEqualTo(bytes)
     }
@@ -58,10 +58,10 @@ class ImportStagingCopyTest {
     @Test
     fun `2 바이트로 끝나는 입력은 EMPTY_FILE`() = runBlocking {
         val thrown = runCatching {
-            copyToStaging(ByteArrayInputStream(byteArrayOf(0x50, 0x4B)), ByteArrayOutputStream(), "staging.dnote")
+            copyToStaging(ByteArrayInputStream(byteArrayOf(0x50, 0x4B)), ByteArrayOutputStream(), "staging.typen")
         }.exceptionOrNull()
 
-        assertThat((thrown as InvalidDnoteFormatException).reason).isEqualTo(InvalidDnoteFormatException.Reason.EMPTY_FILE)
+        assertThat((thrown as InvalidTypenFormatException).reason).isEqualTo(InvalidTypenFormatException.Reason.EMPTY_FILE)
     }
 
     @Test
@@ -69,7 +69,7 @@ class ImportStagingCopyTest {
         val output = FailingOutputStream("write failed: ENOSPC (No space left on device)")
 
         val thrown = runCatching {
-            copyToStaging(ByteArrayInputStream(DnoteFixtureFactory.createMinimalDnote("공간")), output, "staging.dnote")
+            copyToStaging(ByteArrayInputStream(TypenFixtureFactory.createMinimalTypen("공간")), output, "staging.typen")
         }.exceptionOrNull()
 
         assertThat(thrown).isInstanceOf(InsufficientStorageException::class.java)
@@ -80,7 +80,7 @@ class ImportStagingCopyTest {
         val output = FailingOutputStream("write failed: EIO (I/O error)")
 
         val thrown = runCatching {
-            copyToStaging(ByteArrayInputStream(DnoteFixtureFactory.createMinimalDnote("입출력")), output, "staging.dnote")
+            copyToStaging(ByteArrayInputStream(TypenFixtureFactory.createMinimalTypen("입출력")), output, "staging.typen")
         }.exceptionOrNull()
 
         assertThat(thrown).isInstanceOf(DomainIOException::class.java)
@@ -93,14 +93,14 @@ class ImportStagingCopyTest {
             override fun read(b: ByteArray, off: Int, len: Int): Int = throw java.io.IOException("provider closed")
         }
 
-        val thrown = runCatching { copyToStaging(input, ByteArrayOutputStream(), "staging.dnote") }.exceptionOrNull()
+        val thrown = runCatching { copyToStaging(input, ByteArrayOutputStream(), "staging.typen") }.exceptionOrNull()
 
         assertThat(thrown!!::class).isEqualTo(java.io.IOException::class)
     }
 
     @Test
     fun `복사 도중 취소되면 다음 버퍼를 읽지 않고 취소로 끝난다`() = runBlocking {
-        val bytes = paddedDnote()
+        val bytes = paddedTypen()
         lateinit var job: Job
         val input = ChunkedInputStream(bytes) { job.cancel() }
         val output = ByteArrayOutputStream()
@@ -108,7 +108,7 @@ class ImportStagingCopyTest {
 
         job = launch {
             try {
-                copyToStaging(input, output, "staging.dnote")
+                copyToStaging(input, output, "staging.typen")
             } catch (e: Throwable) {
                 thrown = e
                 throw e
@@ -124,18 +124,18 @@ class ImportStagingCopyTest {
 
     @Test
     fun `대조 - 취소가 없으면 같은 입력을 끝까지 복사한다`() = runBlocking {
-        val bytes = paddedDnote()
+        val bytes = paddedTypen()
         val input = ChunkedInputStream(bytes) {}
         val output = ByteArrayOutputStream()
 
-        copyToStaging(input, output, "staging.dnote")
+        copyToStaging(input, output, "staging.typen")
 
         assertThat(input.reads).isGreaterThan(1)
         assertThat(output.toByteArray()).isEqualTo(bytes)
     }
 
-    /** 정상 `.dnote` 뒤에 0 바이트를 붙여 복사 버퍼 여러 개 분량(1 MiB 넘게)으로 늘린 입력 — 앞부분 판정은 통과한다. */
-    private fun paddedDnote(): ByteArray = DnoteFixtureFactory.createMinimalDnote("취소") + ByteArray(1024 * 1024)
+    /** 정상 `.typen` 뒤에 0 바이트를 붙여 복사 버퍼 여러 개 분량(1 MiB 넘게)으로 늘린 입력 — 앞부분 판정은 통과한다. */
+    private fun paddedTypen(): ByteArray = TypenFixtureFactory.createMinimalTypen("취소") + ByteArray(1024 * 1024)
 
     /** [bytes] 를 요청 길이만큼 내주며 읽기 횟수를 세고, 매 읽기 뒤 [onRead] 를 부르는 입력. */
     private class ChunkedInputStream(private val bytes: ByteArray, private val onRead: () -> Unit) : InputStream() {

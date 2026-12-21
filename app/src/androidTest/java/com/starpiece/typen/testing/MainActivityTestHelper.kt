@@ -19,7 +19,7 @@ import java.io.File
  * - Koin `GlobalContext.get()` 를 통해 실제 등록된 [LibraryRepository] / [DocumentRepository]
  *   인스턴스를 노출한다 (Tier 3 통합 패턴, mock/spy 금지).
  * - 테스트 메서드 단위로 `filesDir/library` 정리 (테스트 간 격리).
- * - .dnote fixture byte 배열을 SAF transient URI 가 아닌 파일 경로 기반으로 라이브러리에 설치한다.
+ * - .typen fixture byte 배열을 SAF transient URI 가 아닌 파일 경로 기반으로 라이브러리에 설치한다.
  *
  * # 기존 패턴 인용
  *
@@ -43,7 +43,7 @@ import java.io.File
  *     @Test
  *     fun lifecycle_test() = runBlocking {
  *         val itemId = helper.installFixtureToLibrary(
- *             fixture = dnoteBytes, // 호출자가 준비한 .dnote ZIP 바이트 (예: Library 저장소가 만든 .dnote 파일을 읽은 바이트)
+ *             fixture = typenBytes, // 호출자가 준비한 .typen ZIP 바이트 (예: Library 저장소가 만든 .typen 파일을 읽은 바이트)
  *             displayName = "Test Doc",
  *         )
  *         // ActivityScenario.launch ... assertEquals helper.getLibraryRepository().observeAll()...
@@ -91,7 +91,7 @@ class MainActivityTestHelper(
     /**
      * 앱의 Library baseDir (`filesDir/library`) 와 인덱스 파일을 모두 삭제하여 빈 상태로 만든다.
      *
-     * 호출 후 다음 [LibraryRepository] 접근 시 자가 복구 (.dnote scan-based) 가 빈 결과를 emit 한다.
+     * 호출 후 다음 [LibraryRepository] 접근 시 자가 복구 (.typen scan-based) 가 빈 결과를 emit 한다.
      *
      * # 주의
      *
@@ -109,7 +109,7 @@ class MainActivityTestHelper(
     // ─────────── Fixture 설치 ───────────
 
     /**
-     * .dnote byte 배열을 SAF transient URI 흐름을 거치지 않고 [LibraryRepository] 에 직접 설치한다.
+     * .typen byte 배열을 SAF transient URI 흐름을 거치지 않고 [LibraryRepository] 에 직접 설치한다.
      *
      * 알고리즘:
      * 1. cacheDir 의 임시 파일에 [fixture] 기록
@@ -122,7 +122,7 @@ class MainActivityTestHelper(
      * LIB-INT-LIFECYCLE-1 — recreate 라이프사이클 검증을 위한 다중 fixture 사전 설치.
      * AV-EDITOR-1 — ACTION_VIEW intent 의 fixture 출처 통일.
      *
-     * @param fixture .dnote ZIP byte 배열 (예: Library 저장소가 만든 .dnote 파일을 읽은 바이트)
+     * @param fixture .typen ZIP byte 배열 (예: Library 저장소가 만든 .typen 파일을 읽은 바이트)
      * @param displayName Library 표시 이름
      * @return 발급된 [LibraryItem.id]
      */
@@ -131,7 +131,7 @@ class MainActivityTestHelper(
         displayName: String = "Test Document",
     ): String = runBlocking {
         val cacheRoot = File(context.cacheDir, "test-fixtures").apply { mkdirs() }
-        val tempFile = File(cacheRoot, "fixture-${System.nanoTime()}.dnote")
+        val tempFile = File(cacheRoot, "fixture-${System.nanoTime()}.typen")
         tempFile.writeBytes(fixture)
         tempFiles.add(tempFile)
 

@@ -1,7 +1,7 @@
 package com.starpiece.typen.presentation.util
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.domain.document.version.DnoteFormatVersion
+import com.starpiece.typen.domain.document.version.TypenFormatVersion
 import com.starpiece.typen.domain.exception.CorruptedContainerException
 import com.starpiece.typen.domain.exception.DeserializationException
 import com.starpiece.typen.domain.exception.DocumentException
@@ -9,7 +9,7 @@ import com.starpiece.typen.domain.exception.FileNotFoundException as DomainFileN
 import com.starpiece.typen.domain.exception.IOException as DomainIOException
 import com.starpiece.typen.domain.exception.InputTooLargeException
 import com.starpiece.typen.domain.exception.InsufficientStorageException
-import com.starpiece.typen.domain.exception.InvalidDnoteFormatException
+import com.starpiece.typen.domain.exception.InvalidTypenFormatException
 import com.starpiece.typen.domain.exception.InvalidDocumentException
 import com.starpiece.typen.domain.exception.SerializationException
 import com.starpiece.typen.domain.exception.UnsupportedFormatVersionException
@@ -17,10 +17,10 @@ import org.junit.Test
 import java.io.FileNotFoundException as JavaFileNotFoundException
 import java.io.IOException as JavaIOException
 
-private const val FORMAT_REJECTED = "Import 실패: 이 형식은 가져올 수 없습니다 (.dnote 파일이 아님)"
+private const val FORMAT_REJECTED = "Import 실패: 이 형식은 가져올 수 없습니다 (.typen 파일이 아님)"
 private const val NON_FORMAT_FAILURE =
     "Import 실패: 파일을 열 수 없습니다. 기기에 내려받은 후 다시 시도해 주세요"
-private const val CORRUPTED_OR_INCOMPATIBLE = "Import 실패: 손상되었거나 호환되지 않는 .dnote 파일입니다"
+private const val CORRUPTED_OR_INCOMPATIBLE = "Import 실패: 손상되었거나 호환되지 않는 .typen 파일입니다"
 private const val TOO_LARGE = "Import 실패: 파일이 너무 커서 가져올 수 없습니다"
 private const val INSUFFICIENT_STORAGE = "Import 실패: 저장 공간이 부족합니다. 공간을 확보한 뒤 다시 시도해 주세요"
 
@@ -34,31 +34,31 @@ private const val INSUFFICIENT_STORAGE = "Import 실패: 저장 공간이 부족
  */
 class ImportFailureMessagesTest {
 
-    // ① 형식 거부 — InvalidDnoteFormatException × Reason 4종
+    // ① 형식 거부 — InvalidTypenFormatException × Reason 4종
 
     @Test
-    fun invalidDnoteFormatException_notAZip_mapsToFormatRejectedMessage() {
-        val cause = InvalidDnoteFormatException(InvalidDnoteFormatException.Reason.NOT_A_ZIP)
+    fun invalidTypenFormatException_notAZip_mapsToFormatRejectedMessage() {
+        val cause = InvalidTypenFormatException(InvalidTypenFormatException.Reason.NOT_A_ZIP)
         assertThat(importFailureMessage(cause)).isEqualTo(FORMAT_REJECTED)
     }
 
     @Test
-    fun invalidDnoteFormatException_emptyFile_mapsToFormatRejectedMessage() {
-        val cause = InvalidDnoteFormatException(InvalidDnoteFormatException.Reason.EMPTY_FILE)
+    fun invalidTypenFormatException_emptyFile_mapsToFormatRejectedMessage() {
+        val cause = InvalidTypenFormatException(InvalidTypenFormatException.Reason.EMPTY_FILE)
         assertThat(importFailureMessage(cause)).isEqualTo(FORMAT_REJECTED)
     }
 
     @Test
-    fun invalidDnoteFormatException_missingMimetypeEntry_mapsToFormatRejectedMessage() {
+    fun invalidTypenFormatException_missingMimetypeEntry_mapsToFormatRejectedMessage() {
         val cause =
-            InvalidDnoteFormatException(InvalidDnoteFormatException.Reason.MISSING_MIMETYPE_ENTRY)
+            InvalidTypenFormatException(InvalidTypenFormatException.Reason.MISSING_MIMETYPE_ENTRY)
         assertThat(importFailureMessage(cause)).isEqualTo(FORMAT_REJECTED)
     }
 
     @Test
-    fun invalidDnoteFormatException_mimetypeContentMismatch_mapsToFormatRejectedMessage() {
+    fun invalidTypenFormatException_mimetypeContentMismatch_mapsToFormatRejectedMessage() {
         val cause =
-            InvalidDnoteFormatException(InvalidDnoteFormatException.Reason.MIMETYPE_CONTENT_MISMATCH)
+            InvalidTypenFormatException(InvalidTypenFormatException.Reason.MIMETYPE_CONTENT_MISMATCH)
         assertThat(importFailureMessage(cause)).isEqualTo(FORMAT_REJECTED)
     }
 
@@ -106,7 +106,7 @@ class ImportFailureMessagesTest {
     fun unsupportedFormatVersionException_mapsToCorruptedOrIncompatibleMessage() {
         val cause = UnsupportedFormatVersionException(
             requiredMajor = 2,
-            actualVersion = DnoteFormatVersion(major = 3, minor = 0),
+            actualVersion = TypenFormatVersion(major = 3, minor = 0),
         )
         assertThat(importFailureMessage(cause)).isEqualTo(CORRUPTED_OR_INCOMPATIBLE)
     }
@@ -161,9 +161,9 @@ class ImportFailureMessagesTest {
     fun allDocumentExceptionSubtypes_mapToOneOfTheKnownMessages() {
         val knownMessages = setOf(FORMAT_REJECTED, NON_FORMAT_FAILURE, CORRUPTED_OR_INCOMPATIBLE, TOO_LARGE, INSUFFICIENT_STORAGE)
         val allSubtypes: List<DocumentException> = listOf(
-            InvalidDnoteFormatException(InvalidDnoteFormatException.Reason.NOT_A_ZIP),
+            InvalidTypenFormatException(InvalidTypenFormatException.Reason.NOT_A_ZIP),
             CorruptedContainerException("missing part"),
-            UnsupportedFormatVersionException(2, DnoteFormatVersion(3, 0)),
+            UnsupportedFormatVersionException(2, TypenFormatVersion(3, 0)),
             DomainFileNotFoundException("not found"),
             DomainIOException("disk error"),
             InsufficientStorageException("no space"),

@@ -1,11 +1,11 @@
 package com.starpiece.typen.domain.document.format
 
 /**
- * `.dnote` 가 담는 이미지 원본 형식 — PNG · JPEG · WebP 의 닫힌 집합.
+ * `.typen` 이 담는 이미지 원본 형식 — PNG · JPEG · WebP 의 닫힌 집합.
  *
  * 새로 넣는 이미지는 이 셋 중 하나다 — 고른 바이트의 형식을 판별해 셋 중 하나면 그대로, 아니면 셋 중 하나로 다시 부호화해
  * 받는다([com.starpiece.typen.domain.image.ImageIntake], ADR-0270). 원본 키의 확장자([extension] —
- * [DnoteMedia.entryName])와 element 의 MIME 타입([mimeType])은 이 값에서만 나온다.
+ * [TypenMedia.entryName])와 element 의 MIME 타입([mimeType])은 이 값에서만 나온다.
  *
  * 이미 저장된 문서의 이미지는 이 집합 밖의 MIME · 확장자를 담을 수 있다 — reader · writer 는 MIME 을 검사하지 않으므로
  * 그런 element 는 이 enum 을 거치지 않고 문자열 그대로 읽고 쓴다.

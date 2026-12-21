@@ -1,7 +1,7 @@
 package com.starpiece.typen.data.library
 
 import com.starpiece.typen.data.file.classifyWriteFailure
-import com.starpiece.typen.data.serializer.dnote.FormatDetector
+import com.starpiece.typen.data.serializer.typen.FormatDetector
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -16,7 +16,7 @@ private const val STAGING_COPY_BUFFER_SIZE = 64 * 1024
  * Import 의 스테이징 복사 — 외부 [input] 을 끝까지 [output] 으로 옮긴다. 블로킹 읽기 · 쓰기라 [Dispatchers.IO] 에서 돈다.
  *
  * - **앞부분 판정**: 앞 [FormatDetector.HEAD_PROBE_SIZE] 바이트(ZIP 로컬 헤더 고정부 + 첫 항목 이름)를 모을 때까지
- *   [FormatDetector.verifyHead] 로 서명 · 첫 이름을 본다 — `.dnote` 가 아닌 입력은 그 자리에서 거부하고 나머지를 읽지 않는다
+ *   [FormatDetector.verifyHead] 로 서명 · 첫 이름을 본다 — `.typen` 이 아닌 입력은 그 자리에서 거부하고 나머지를 읽지 않는다
  *   (ZIP 이 아닌 거대 파일을 끝까지 복사하지 않는다). 첫 항목 내용 판정은 복사 뒤 Import 게이트가 한다
  * - **도중 취소**: 버퍼마다 취소를 관측한다
  * - **쓰기 실패 분류**: [output] 쪽 입출력 실패는 [classifyWriteFailure] 로 공간 부족 · 도메인 입출력 예외로 바꾼다. [input] 쪽
@@ -25,7 +25,7 @@ private const val STAGING_COPY_BUFFER_SIZE = 64 * 1024
  * 스트림을 닫지 않는다 — 여닫는 것은 호출자다.
  *
  * @param targetPath [output] 이 쓰는 파일 경로 — 쓰기 실패 분류 메시지용.
- * @throws com.starpiece.typen.domain.exception.InvalidDnoteFormatException 앞부분이 `.dnote` 가 아님
+ * @throws com.starpiece.typen.domain.exception.InvalidTypenFormatException 앞부분이 `.typen` 이 아님
  * @throws com.starpiece.typen.domain.exception.InsufficientStorageException 쓰기가 공간 부족으로 실패
  * @throws com.starpiece.typen.domain.exception.IOException 그 밖의 쓰기 실패
  * @throws java.io.IOException 읽기 실패

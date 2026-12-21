@@ -43,4 +43,4 @@ sealed interface UserNotice {
 }
 
 /** 내보내기 형식. */
-enum class ExportKind { DNOTE, PDF }
+enum class ExportKind { TYPEN, PDF }

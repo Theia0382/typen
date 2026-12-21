@@ -12,7 +12,7 @@ import java.io.File
  *
  * # 왜 개수 오라클이 아니라 구조 게이트인가
  *
- * `DnoteDocumentSerializer.serialize` / `openForRecovery` 는 각각 도메인 검증
+ * `TypenDocumentSerializer.serialize` / `openForRecovery` 는 각각 도메인 검증
  * ([com.starpiece.typen.domain.document.validation.DocumentValidator.validate]) 을 거치지
  * 않는다 — [com.starpiece.typen.data.repository.LocalDocumentRepository] (validate 선행
  * 게이트 뒤) 와 [com.starpiece.typen.data.library.SidecarRecoverySnapshotStore] (복구 사슬
@@ -35,7 +35,7 @@ import java.io.File
  *    denylist 는 쓰지 않는다 — 특정 파일을 예외로 나열하는 순간 그 파일의 신규 실호출이
  *    무음으로 새는 경로가 열린다.
  * 3. **패턴은 수신자 선택적**: 식별자 수신자(`serializer.serialize(`)에만 앵커하지 않는다 —
- *    리터럴 수신자로 고정하면 다른 이름의 수신자(예: `dnoteSerializer.serialize(`)뿐 아니라
+ *    리터럴 수신자로 고정하면 다른 이름의 수신자(예: `typenSerializer.serialize(`)뿐 아니라
  *    수신자가 겉으로 드러나지 않는 두 형태가 새어나간다: (i) 호출 체이닝의 결과
  *    (`factory.create().serialize(...)` — `.serialize(` 바로 앞이 식별자가 아니라 `)`),
  *    (ii) `with(serializer) { serialize(...) }` 처럼 컨텍스트 수신자로 생략된 무점(無點) 호출.
@@ -120,7 +120,7 @@ class RecoverySnapshotCallSiteGateTest {
         assertThat(SERIALIZE_CALL_PATTERN.containsMatchIn("serializer.open(file, mode)")).isFalse()
         // 리터럴 수신자 고정이 아니므로 임의 식별자 수신자를 모두 매치한다.
         assertThat(SERIALIZE_CALL_PATTERN.containsMatchIn("mySerializer.serialize(document, output)")).isTrue()
-        assertThat(SERIALIZE_CALL_PATTERN.containsMatchIn("dnoteSerializer.serialize(document, output)")).isTrue()
+        assertThat(SERIALIZE_CALL_PATTERN.containsMatchIn("typenSerializer.serialize(document, output)")).isTrue()
         assertThat(SERIALIZE_CALL_PATTERN.containsMatchIn("serializer.serialize(document, output)")).isTrue()
         // 개행 사이 수신자.메서드 호출(줄바꿈 스타일)도 매치한다 — \s* 가 개행을 포함한다.
         assertThat(

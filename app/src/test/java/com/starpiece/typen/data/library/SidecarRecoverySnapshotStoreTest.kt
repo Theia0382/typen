@@ -4,7 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.BaseTest
 import com.starpiece.typen.data.file.FileManager
 import com.starpiece.typen.data.file.LocalFileManager
-import com.starpiece.typen.data.serializer.dnote.DnoteDocumentSerializer
+import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
 import com.starpiece.typen.domain.document.model.Document
 import com.starpiece.typen.domain.document.model.DocumentId
 import com.starpiece.typen.domain.document.model.ElementId
@@ -76,7 +76,7 @@ class SidecarRecoverySnapshotStoreTest : BaseTest() {
     private lateinit var fixture: RecoverySidecarTestFixture
     private lateinit var fileManager: LocalFileManager
     private lateinit var json: Json
-    private lateinit var serializer: DnoteDocumentSerializer
+    private lateinit var serializer: TypenDocumentSerializer
     private lateinit var store: SidecarRecoverySnapshotStore
 
     @Before
@@ -187,7 +187,7 @@ class SidecarRecoverySnapshotStoreTest : BaseTest() {
         assertThat(written["reason"]?.jsonPrimitive?.content).isEqualTo("WRITE_FAILED")
         val baseline = written["baselineMainMtime"]?.jsonPrimitive?.content
         metaFile(itemId).writeText(
-            """{"failedAt":9,"reason":"Failed to move temporary file to target: /data/user/0/x/a.dnote.","baselineMainMtime":$baseline}""",
+            """{"failedAt":9,"reason":"Failed to move temporary file to target: /data/user/0/x/a.typen.","baselineMainMtime":$baseline}""",
             Charsets.UTF_8,
         )
 
@@ -338,7 +338,7 @@ class SidecarRecoverySnapshotStoreTest : BaseTest() {
         assertThat(metaFile(itemId).exists()).isTrue()
 
         // ZIP 컨테이너로서 읽을 수 없는 payload 로 손상시킨다.
-        payloadFile(itemId).writeText("이건 .dnote ZIP 이 아니다", Charsets.UTF_8)
+        payloadFile(itemId).writeText("이건 .typen ZIP 이 아니다", Charsets.UTF_8)
 
         val restored = store.readDocumentForTest(itemId)
 

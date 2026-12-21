@@ -1,7 +1,7 @@
 package com.starpiece.typen.domain.document.model
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.data.serializer.dnote.DnoteDocumentSerializer
+import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
 import com.starpiece.typen.domain.document.exception.DomainInvariantViolation
 import com.starpiece.typen.domain.formula.FormulaDisplay
 import com.starpiece.typen.domain.layout.engine.ParagraphRangeSplitter
@@ -47,7 +47,7 @@ class ParagraphBlockFormulaInvariantTest {
 
     @Test
     fun `위반 문단은 역직렬화되지 않는다`() {
-        val json = DnoteDocumentSerializer.createDefaultJson()
+        val json = TypenDocumentSerializer.createDefaultJson()
         val valid = json.encodeToString(Paragraph.serializer(), paragraph(inline(), text("a")))
         assertThat(valid).contains("\"display\":\"INLINE\"")
 

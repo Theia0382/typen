@@ -2,9 +2,9 @@ package com.starpiece.typen.data.library
 
 import com.starpiece.typen.domain.common.logging.NoOpLogger
 import com.starpiece.typen.domain.document.format.MediaFormat
-import com.starpiece.typen.data.serializer.dnote.Dnote27TestWriter
-import com.starpiece.typen.data.serializer.dnote.DnoteChecksum
-import com.starpiece.typen.data.serializer.dnote.DnoteImportInspector
+import com.starpiece.typen.data.serializer.typen.Typen27TestWriter
+import com.starpiece.typen.data.serializer.typen.TypenChecksum
+import com.starpiece.typen.data.serializer.typen.TypenImportInspector
 import com.starpiece.typen.domain.exception.CorruptedContainerException
 import com.starpiece.typen.domain.exception.DeserializationException
 import com.starpiece.typen.presentation.util.importFailureMessage
@@ -25,10 +25,10 @@ import com.starpiece.typen.data.file.LocalFileManager
 import com.starpiece.typen.data.library.index.LibraryIndexStore
 import com.starpiece.typen.data.library.thumbnail.LibraryThumbnailLifecycle
 import com.starpiece.typen.data.repository.LocalDocumentRepository
-import com.starpiece.typen.data.serializer.dnote.DnoteDocumentSerializer
-import com.starpiece.typen.data.serializer.dnote.DnoteFormat
-import com.starpiece.typen.data.serializer.dnote.DnoteManifest
-import com.starpiece.typen.data.serializer.dnote.v3.DnoteV3Entries
+import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
+import com.starpiece.typen.data.serializer.typen.TypenFormat
+import com.starpiece.typen.data.serializer.typen.TypenManifest
+import com.starpiece.typen.data.serializer.typen.v3.TypenV3Entries
 import com.starpiece.typen.domain.document.body.BodyKeys
 import com.starpiece.typen.domain.document.body.BodyLookup
 import com.starpiece.typen.domain.document.body.BodyOrigins
@@ -92,7 +92,7 @@ import java.util.zip.ZipFile
  * Library 저장소 · 복구 저장소가 편집 세션 저장소(3.x 판 지연 세션)를 다루는 방식 — 끌어올림, 재결선, 열린 핸들로 읽기,
  * 썸네일 생성의 보유.
  *
- * 저장 사슬은 실물이다([LocalLibraryRepository] → [LocalDocumentRepository] → [DnoteDocumentSerializer] → 파일). 편집 세션은
+ * 저장 사슬은 실물이다([LocalLibraryRepository] → [LocalDocumentRepository] → [TypenDocumentSerializer] → 파일). 편집 세션은
  * 전부 적재 없이 연다([DocumentRepository.openDocument] — 원본이 메모리에 없다). 그래야 저장 · 복구 기록이 옛 컨테이너 항목을
  * 옮겨 쓰는 갈래를 탄다. 획 점 · 이미지 바이트의 오라클은 손으로 쓴 리터럴이다.
  */
@@ -108,7 +108,7 @@ class LibrarySessionWiringTest : BaseTest() {
     private val photoBytes = byteArrayOf(0x50, 0x48, 0x4F, 0x54, 0x4F)
 
     private lateinit var fileManager: LocalFileManager
-    private lateinit var serializer: DnoteDocumentSerializer
+    private lateinit var serializer: TypenDocumentSerializer
     private lateinit var documentRepository: CapturingDocumentRepository
     private lateinit var recoveryStore: SidecarRecoverySnapshotStore
     private lateinit var thumbnailGenerator: RecordingThumbnailGenerator
@@ -129,7 +129,7 @@ class LibrarySessionWiringTest : BaseTest() {
         File(context.filesDir, "library").deleteRecursively()
         File(context.cacheDir, "library").deleteRecursively()
         fileManager = LocalFileManager(context)
-        serializer = DnoteDocumentSerializer(TestImageLodEncoder)
+        serializer = TypenDocumentSerializer(TestImageLodEncoder)
         documentRepository = CapturingDocumentRepository(LocalDocumentRepository(fileManager, serializer))
         val json = Json {
             prettyPrint = false
@@ -218,7 +218,7 @@ class LibrarySessionWiringTest : BaseTest() {
     fun rename_rewritesBodyEntriesByteForByte() = runBlocking {
         val item = seed()
         val pageIds = reopen(item).pages.map { it.id }
-        val names = pageIds.map { DnoteV3Entries.pageStrokes(it) } + mediaEntryNames(item)
+        val names = pageIds.map { TypenV3Entries.pageStrokes(it) } + mediaEntryNames(item)
         val before = entryBytes(item, names)
 
         assertThat(repository.rename(item.id, "새 이름")).isTrue()
@@ -400,7 +400,7 @@ class LibrarySessionWiringTest : BaseTest() {
         recoveryStore.record(item.id, editor.document, editor.bodies, failedAt = 1L, reason = REASON)
         val pageB = editor.document.pages[1].id
         editor.close()
-        corruptEntryInPlace(payloadFile(item.id), DnoteV3Entries.pageStrokes(pageB))
+        corruptEntryInPlace(payloadFile(item.id), TypenV3Entries.pageStrokes(pageB))
 
         assertThat(recoveryStore.readDocument(item.id)).isNull()
         assertThat(payloadFile(item.id).exists()).isFalse()
@@ -529,9 +529,9 @@ class LibrarySessionWiringTest : BaseTest() {
         val external = externalCopyOf(item, "corrupt-body")
         val strokesEntry = ZipFile(external).use { zip -> zip.entries().toList().map { it.name }.first { it.endsWith("/strokes") } }
         corruptEntryInPlace(external, strokesEntry)
-        DnoteImportInspector.inspect(external)
+        TypenImportInspector.inspect(external)
         val itemsBefore = repository.observeAll().first()
-        val filesBefore = baseDir.listFiles { f -> f.name.endsWith(".dnote") }!!.map { it.name }.toSet()
+        val filesBefore = baseDir.listFiles { f -> f.name.endsWith(".typen") }!!.map { it.name }.toSet()
 
         var thrown: Throwable? = null
         try {
@@ -544,9 +544,9 @@ class LibrarySessionWiringTest : BaseTest() {
         // 본문 선검증의 실패 분류를 지났다 — 본문 저장소가 원본을 얻지 못한 예외가 원인 사슬에 있다(코루틴 경계의 예외 복사가 한
         // 겹을 더할 수 있어 사슬 전체에서 찾는다)
         assertThat(generateSequence(thrown) { it.cause }.any { it is BodyUnavailableException }).isTrue()
-        assertThat(importFailureMessage(thrown!!)).isEqualTo("Import 실패: 손상되었거나 호환되지 않는 .dnote 파일입니다")
+        assertThat(importFailureMessage(thrown!!)).isEqualTo("Import 실패: 손상되었거나 호환되지 않는 .typen 파일입니다")
         assertThat(repository.observeAll().first()).isEqualTo(itemsBefore)
-        assertThat(baseDir.listFiles { f -> f.name.endsWith(".dnote") }!!.map { it.name }.toSet()).isEqualTo(filesBefore)
+        assertThat(baseDir.listFiles { f -> f.name.endsWith(".typen") }!!.map { it.name }.toSet()).isEqualTo(filesBefore)
     }
 
     /** 2.x 파일을 가져오면 라이브러리 파일은 현행 형식(4.1)으로 다시 쓰이고 manifest 표시명은 항목 표시명이며, 획 원본은 그대로다. */
@@ -555,7 +555,7 @@ class LibrarySessionWiringTest : BaseTest() {
         val bodies = MemoryBodyStore()
         val stroke = strokeOf(bodies, "legacy", pointsA1)
         val document = Document(id = DocumentId.generate(), pages = listOf(page(createPermanentPage("legacy page"), listOf(stroke))))
-        val bytes = Dnote27TestWriter.write(document, bodies)
+        val bytes = Typen27TestWriter.write(document, bodies)
 
         val imported = bytes.inputStream().use { repository.importFromStream(it, displayName = "옛 판") }
         thumbnailsIdle()
@@ -591,7 +591,7 @@ class LibrarySessionWiringTest : BaseTest() {
         val bodies = MemoryBodyStore()
         val stroke = strokeOf(bodies, "wide", pointsA1)
         val document = Document(id = DocumentId.generate(), pages = listOf(page(createPermanentPage("wide page"), listOf(stroke))))
-        val bytes = withStrokeBeyondLodRange(Dnote27TestWriter.write(document, bodies))
+        val bytes = withStrokeBeyondLodRange(Typen27TestWriter.write(document, bodies))
         repository.get("load-barrier")
         val itemsBefore = repository.observeAll().first()
 
@@ -711,7 +711,7 @@ class LibrarySessionWiringTest : BaseTest() {
     private fun containerFile(opened: OpenedDocument): File? = (opened.bodies as SessionBodyStore).containerForTest?.file
 
     private fun payloadFile(itemId: String) =
-        File(File(fileManager.getDefaultDirectory(), "recovery"), "$itemId.dnote.recovery")
+        File(File(fileManager.getDefaultDirectory(), "recovery"), "$itemId.typen.recovery")
 
     private fun mediaEntryNames(item: LibraryItem): List<String> =
         ZipFile(File(item.sourceUri)).use { zip -> zip.entries().toList().map { it.name }.filter { it.startsWith("media/") } }
@@ -721,9 +721,9 @@ class LibrarySessionWiringTest : BaseTest() {
             names.associateWith { name -> zip.getInputStream(zip.getEntry(name)).use { it.readBytes().toList() } }
         }
 
-    private fun manifestOf(item: LibraryItem): DnoteManifest = ZipFile(File(item.sourceUri)).use { zip ->
-        val bytes = zip.getInputStream(zip.getEntry(DnoteFormat.MANIFEST_ENTRY_NAME)).use { it.readBytes() }
-        DnoteDocumentSerializer.createDefaultJson().decodeFromString(DnoteManifest.serializer(), bytes.decodeToString())
+    private fun manifestOf(item: LibraryItem): TypenManifest = ZipFile(File(item.sourceUri)).use { zip ->
+        val bytes = zip.getInputStream(zip.getEntry(TypenFormat.MANIFEST_ENTRY_NAME)).use { it.readBytes() }
+        TypenDocumentSerializer.createDefaultJson().decodeFromString(TypenManifest.serializer(), bytes.decodeToString())
     }
 
     /** [file] 의 [entryName] 항목 마지막 바이트를 뒤집어 다시 쓴다 — ZIP CRC 는 맞추고 manifest 체크섬(SHA-256)만 어긋난다. */
@@ -738,7 +738,7 @@ class LibrarySessionWiringTest : BaseTest() {
     /** [item] 파일을 cacheDir 아래 외부 파일로 복사한다. */
     private fun externalCopyOf(item: LibraryItem, label: String): File {
         val dir = File(ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir, "external-$label").apply { mkdirs() }
-        return File(item.sourceUri).copyTo(File(dir, "$label.dnote"), overwrite = true)
+        return File(item.sourceUri).copyTo(File(dir, "$label.typen"), overwrite = true)
     }
 
     /** [file] 의 항목을 그대로 옮겨 쓰고 끝에 [name] 항목([bytes], DEFLATED)을 하나 더한다. */
@@ -752,10 +752,10 @@ class LibrarySessionWiringTest : BaseTest() {
      * 체크섬을 맞춘 2.7 바이트 — ZIP · 체크섬은 정상이고 획 좌표만 LOD 범위 밖이다.
      */
     private fun withStrokeBeyondLodRange(bytes: ByteArray): ByteArray {
-        val source = File.createTempFile("wide-", ".dnote").apply { writeBytes(bytes); deleteOnExit() }
+        val source = File.createTempFile("wide-", ".typen").apply { writeBytes(bytes); deleteOnExit() }
         val entries = readEntries(source).toMutableList()
-        val json = DnoteDocumentSerializer.createDefaultJson()
-        val documentIndex = entries.indexOfFirst { it.first == DnoteFormat.DOCUMENT_ENTRY_NAME }
+        val json = TypenDocumentSerializer.createDefaultJson()
+        val documentIndex = entries.indexOfFirst { it.first == TypenFormat.DOCUMENT_ENTRY_NAME }
         val root = json.parseToJsonElement(entries[documentIndex].third.decodeToString()).jsonObject
         val page = root.getValue("pages").jsonArray[0].jsonObject
         val wide = buildJsonObject {
@@ -777,18 +777,18 @@ class LibrarySessionWiringTest : BaseTest() {
             put("pages", JsonArray(listOf(newPage) + root.getValue("pages").jsonArray.drop(1)))
         }
         val documentBytes = json.encodeToString(JsonObject.serializer(), newRoot).toByteArray(Charsets.UTF_8)
-        entries[documentIndex] = Triple(DnoteFormat.DOCUMENT_ENTRY_NAME, entries[documentIndex].second, documentBytes)
-        val manifestIndex = entries.indexOfFirst { it.first == DnoteFormat.MANIFEST_ENTRY_NAME }
-        val manifest = json.decodeFromString(DnoteManifest.serializer(), entries[manifestIndex].third.decodeToString())
+        entries[documentIndex] = Triple(TypenFormat.DOCUMENT_ENTRY_NAME, entries[documentIndex].second, documentBytes)
+        val manifestIndex = entries.indexOfFirst { it.first == TypenFormat.MANIFEST_ENTRY_NAME }
+        val manifest = json.decodeFromString(TypenManifest.serializer(), entries[manifestIndex].third.decodeToString())
         val fixed = manifest.copy(
             parts = manifest.parts.map {
-                if (it.name == DnoteFormat.DOCUMENT_ENTRY_NAME) it.copy(checksum = DnoteChecksum.of(documentBytes)) else it
+                if (it.name == TypenFormat.DOCUMENT_ENTRY_NAME) it.copy(checksum = TypenChecksum.of(documentBytes)) else it
             }
         )
         entries[manifestIndex] = Triple(
-            DnoteFormat.MANIFEST_ENTRY_NAME,
+            TypenFormat.MANIFEST_ENTRY_NAME,
             entries[manifestIndex].second,
-            json.encodeToString(DnoteManifest.serializer(), fixed).toByteArray(Charsets.UTF_8),
+            json.encodeToString(TypenManifest.serializer(), fixed).toByteArray(Charsets.UTF_8),
         )
         writeEntries(source, entries)
         return source.readBytes()

@@ -10,7 +10,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
 import androidx.test.uiautomator.UiDevice
-import com.starpiece.typen.data.serializer.dnote.DnoteFormat
+import com.starpiece.typen.data.serializer.typen.TypenFormat
 import com.starpiece.typen.domain.library.repository.LibraryRepository
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -91,13 +91,13 @@ class ActionViewLifecycleTest {
     fun av7_warmStart_singleTask_handlesSecondActionView() = runBlocking {
         // 1. fixture A
         val sourceA = repository.createDocument(displayName = "AV-7 Source A")
-        val fileA = createTempFixture("av7-a.dnote").also {
+        val fileA = createTempFixture("av7-a.typen").also {
             File(sourceA.sourceUri).copyTo(it, overwrite = true)
         }
 
         // 2. fixture B
         val sourceB = repository.createDocument(displayName = "AV-7 Source B")
-        val fileB = createTempFixture("av7-b.dnote").also {
+        val fileB = createTempFixture("av7-b.typen").also {
             File(sourceB.sourceUri).copyTo(it, overwrite = true)
         }
 
@@ -110,7 +110,7 @@ class ActionViewLifecycleTest {
         //    MainActivity.onNewIntent 가 setIntent 로 현재 intent 를 바꾸므로 2차 intent 뒤의 상태를 기록하지 못한다.
         //    앞 테스트가 남긴 task 를 비우고 새 인스턴스로 시작한다(ActivityScenario 와 같은 격리) — 남은 인스턴스가
         //    받으면 새 Activity 가 만들어지지 않아 startActivitySync 가 끝없이 기다린다
-        val intentA = createActionViewIntent(fileA, DnoteFormat.MIME_TYPE)
+        val intentA = createActionViewIntent(fileA, TypenFormat.MIME_TYPE)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)
         val original = instrumentation.startActivitySync(intentA) as MainActivity
         var bodyPassed = false
@@ -128,7 +128,7 @@ class ActionViewLifecycleTest {
             //    대상 패키지를 앱으로 한정한다 — 대상 패키지 · component 가 없는 file:// 인텐트를 Activity 에서 보내면
             //    패키지를 떠나는 인텐트로 판정돼 file Uri 노출 검사가 막는다. component 는 두지 않아 매니페스트 필터로
             //    대상을 찾는다 — 확인하려는 것은 기존 인스턴스의 새 intent 처리다
-            val intentB = createActionViewIntent(fileB, DnoteFormat.MIME_TYPE).setPackage(context.packageName)
+            val intentB = createActionViewIntent(fileB, TypenFormat.MIME_TYPE).setPackage(context.packageName)
             // launchMode=singleTask: 앱 task 의 기존 인스턴스가 onNewIntent 로 받는다.
             instrumentation.runOnMainSync { original.startActivity(intentB) }
 
@@ -175,14 +175,14 @@ class ActionViewLifecycleTest {
     @Test
     fun av8_coldStart_processesActionView() = runBlocking {
         val source = repository.createDocument(displayName = "AV-8 Source")
-        val file = createTempFixture("av8-cold.dnote").also {
+        val file = createTempFixture("av8-cold.typen").also {
             File(source.sourceUri).copyTo(it, overwrite = true)
         }
 
         val baselineCount = currentItemCount()
         val expectedAfterImport = baselineCount + 1
 
-        val viewIntent = createActionViewIntent(file, DnoteFormat.MIME_TYPE)
+        val viewIntent = createActionViewIntent(file, TypenFormat.MIME_TYPE)
         ActivityScenario.launch<MainActivity>(viewIntent).use { scenario ->
             // RESUMED 진입 확인 (cold start 정상)
             val state = scenario.state
@@ -218,14 +218,14 @@ class ActionViewLifecycleTest {
     @Test
     fun av9_recreate_doesNotReprocessConsumedIntent() = runBlocking {
         val source = repository.createDocument(displayName = "AV-9 Source")
-        val file = createTempFixture("av9-recreate.dnote").also {
+        val file = createTempFixture("av9-recreate.typen").also {
             File(source.sourceUri).copyTo(it, overwrite = true)
         }
 
         val baselineCount = currentItemCount()
         val expectedAfterImport = baselineCount + 1
 
-        val viewIntent = createActionViewIntent(file, DnoteFormat.MIME_TYPE)
+        val viewIntent = createActionViewIntent(file, TypenFormat.MIME_TYPE)
         ActivityScenario.launch<MainActivity>(viewIntent).use { scenario ->
             // 1. cold start import 완료 대기
             val achievedFirst = waitForItemCount(expectedAfterImport, timeoutMs = 5_000L)

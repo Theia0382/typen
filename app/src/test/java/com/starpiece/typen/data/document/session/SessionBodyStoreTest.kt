@@ -1,7 +1,7 @@
 package com.starpiece.typen.data.document.session
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.data.serializer.dnote.v3.StrokeBodyCodec
+import com.starpiece.typen.data.serializer.typen.v3.StrokeBodyCodec
 import com.starpiece.typen.domain.common.logging.NoOpLogger
 import com.starpiece.typen.domain.document.body.BodyKeys
 import com.starpiece.typen.domain.document.body.BodyOrigin
@@ -39,7 +39,7 @@ class SessionBodyStoreTest {
 
     @Test
     fun open_readsNoBodyEntry_untilRequire() {
-        val store = fixture.open(fixture.write(temp.newFile("a.dnote"), mediaV1), retainLoaded = true)
+        val store = fixture.open(fixture.write(temp.newFile("a.typen"), mediaV1), retainLoaded = true)
         val reads = store.containerForTest!!.entryReads
 
         assertThat(store.peek(fixture.strokeA)).isNull()
@@ -54,7 +54,7 @@ class SessionBodyStoreTest {
 
     @Test
     fun editSession_keepsLoadedBodies_singleOperation_doesNot() {
-        val file = fixture.write(temp.newFile("a.dnote"), mediaV1)
+        val file = fixture.write(temp.newFile("a.typen"), mediaV1)
         val edit = fixture.open(file, retainLoaded = true)
         val single = fixture.open(file, retainLoaded = false)
 
@@ -73,7 +73,7 @@ class SessionBodyStoreTest {
 
     @Test
     fun singleOperation_readsAPageEntryOnce_forConsecutiveRequires() {
-        val store = fixture.open(fixture.write(temp.newFile("a.dnote"), mediaV1), retainLoaded = false)
+        val store = fixture.open(fixture.write(temp.newFile("a.typen"), mediaV1), retainLoaded = false)
         val reads = store.containerForTest!!.entryReads
 
         runBlocking {
@@ -89,7 +89,7 @@ class SessionBodyStoreTest {
 
     @Test
     fun corruptedPageEntry_failsOnlyThatPage() {
-        val store = fixture.open(fixture.write(temp.newFile("a.dnote"), mediaV1, corruptPageA = true), retainLoaded = true)
+        val store = fixture.open(fixture.write(temp.newFile("a.typen"), mediaV1, corruptPageA = true), retainLoaded = true)
 
         val thrown = assertThrows(BodyUnavailableException::class.java) { runBlocking { store.require(fixture.strokeA) } }
         assertThat(thrown).hasCauseThat().hasMessageThat().contains("체크섬 불일치")
@@ -99,12 +99,12 @@ class SessionBodyStoreTest {
 
     @Test
     fun load_readsEachEntryOnce_andFailsOnACorruptedEntry() {
-        val good = fixture.open(fixture.write(temp.newFile("a.dnote"), mediaV1), retainLoaded = true)
+        val good = fixture.open(fixture.write(temp.newFile("a.typen"), mediaV1), retainLoaded = true)
         runBlocking { good.load(listOf(fixture.strokeA, fixture.strokeB, fixture.media)) }
         assertThat(good.containerForTest!!.entryReads.get()).isEqualTo(3)
         assertThat(good.peek(fixture.strokeB)).isNotNull()
 
-        val bad = fixture.open(fixture.write(temp.newFile("b.dnote"), mediaV1, corruptPageA = true), retainLoaded = true)
+        val bad = fixture.open(fixture.write(temp.newFile("b.typen"), mediaV1, corruptPageA = true), retainLoaded = true)
         assertThrows(BodyUnavailableException::class.java) {
             runBlocking { bad.load(listOf(fixture.strokeA, fixture.strokeB)) }
         }
@@ -112,7 +112,7 @@ class SessionBodyStoreTest {
 
     @Test
     fun foreignKeyWithTheSameName_isNotFound() {
-        val store = fixture.open(fixture.write(temp.newFile("a.dnote"), mediaV1), retainLoaded = true)
+        val store = fixture.open(fixture.write(temp.newFile("a.typen"), mediaV1), retainLoaded = true)
         val foreign = BodyKeys.interner().stroke(fixture.strokeA.raw)
 
         assertThrows(BodyUnavailableException::class.java) { runBlocking { store.require(foreign) } }
@@ -120,7 +120,7 @@ class SessionBodyStoreTest {
 
     @Test
     fun originOf_inMemoryWhenLoadedOrPinned_storedOtherwise() {
-        val store = fixture.open(fixture.write(temp.newFile("a.dnote"), mediaV1), retainLoaded = true)
+        val store = fixture.open(fixture.write(temp.newFile("a.typen"), mediaV1), retainLoaded = true)
 
         val storedStroke = store.originOf(fixture.strokeA)
         val storedMedia = store.originOf(fixture.media)
@@ -144,7 +144,7 @@ class SessionBodyStoreTest {
 
     @Test
     fun holders_closeTheContainerOnlyWhenTheLastOneCloses() {
-        val store = fixture.open(fixture.write(temp.newFile("a.dnote"), mediaV1), retainLoaded = false)
+        val store = fixture.open(fixture.write(temp.newFile("a.typen"), mediaV1), retainLoaded = false)
         val second = store.share()
         val third = second.share()
 
@@ -162,7 +162,7 @@ class SessionBodyStoreTest {
 
     @Test
     fun closedHandle_stillPeeksMemoryBodies_otherHandleKeepsReading() {
-        val store = fixture.open(fixture.write(temp.newFile("a.dnote"), mediaV1), retainLoaded = true)
+        val store = fixture.open(fixture.write(temp.newFile("a.typen"), mediaV1), retainLoaded = true)
         val other = store.share()
         runBlocking { store.load(listOf(fixture.strokeA)) }
 
@@ -178,7 +178,7 @@ class SessionBodyStoreTest {
 
     @Test
     fun pinIfAbsent_leavesAResidentBodyAsIs_andPinsOnlyAMissingKey() {
-        val store = fixture.open(fixture.write(temp.newFile("a.dnote"), mediaV1), retainLoaded = true)
+        val store = fixture.open(fixture.write(temp.newFile("a.typen"), mediaV1), retainLoaded = true)
         runBlocking { store.load(listOf(fixture.media)) }
         val resident = store.peek(fixture.media)!!
         val other = MediaBody(MediaBytes(mediaV1))
@@ -203,11 +203,11 @@ class SessionBodyStoreTest {
 
     @Test
     fun rebindTo_readsTheNewFile_andKeepsPinnedBodiesInMemory() {
-        val oldFile = fixture.write(temp.newFile("a.dnote"), mediaV1)
+        val oldFile = fixture.write(temp.newFile("a.typen"), mediaV1)
         val store = fixture.open(oldFile, retainLoaded = true)
         val pinnedMedia = MediaBody(MediaBytes(mediaV2))
         store.pin(fixture.media, pinnedMedia)
-        val newFile = fixture.write(temp.newFile("b.dnote"), mediaV2)
+        val newFile = fixture.write(temp.newFile("b.typen"), mediaV2)
 
         store.rebindTo(newFile.absolutePath, fixture.document)
 
@@ -221,8 +221,8 @@ class SessionBodyStoreTest {
 
     @Test
     fun rebindTo_letsAnInFlightReadFinishOnTheOldFile_andTheNextReadSeesTheNewFile() {
-        val store = fixture.open(fixture.write(temp.newFile("a.dnote"), mediaV1), retainLoaded = false)
-        val newFile = fixture.write(temp.newFile("b.dnote"), mediaV2)
+        val store = fixture.open(fixture.write(temp.newFile("a.typen"), mediaV1), retainLoaded = false)
+        val newFile = fixture.write(temp.newFile("b.typen"), mediaV2)
         val origin = store.originOf(fixture.media) as BodyOrigin.Stored
         val firstWrite = CountDownLatch(1)
         val release = CountDownLatch(1)
@@ -253,7 +253,7 @@ class SessionBodyStoreTest {
 
     @Test
     fun pinRetainedOutside_pinsReachableContainerKeysNotKept_soTheySurviveRebind() {
-        val store = fixture.open(fixture.write(temp.newFile("a.dnote"), mediaV1), retainLoaded = true)
+        val store = fixture.open(fixture.write(temp.newFile("a.typen"), mediaV1), retainLoaded = true)
 
         runBlocking { store.pinRetainedOutside(setOf(fixture.strokeB, fixture.media)) }
 
@@ -266,7 +266,7 @@ class SessionBodyStoreTest {
             id = fixture.document.id,
             pages = listOf(fixture.pageB),
         )
-        store.rebindTo(fixture.write(temp.newFile("b.dnote"), mediaV2).absolutePath, onlyB)
+        store.rebindTo(fixture.write(temp.newFile("b.typen"), mediaV2).absolutePath, onlyB)
         assertThat(store.originOf(fixture.strokeA)).isInstanceOf(BodyOrigin.InMemory::class.java)
     }
 

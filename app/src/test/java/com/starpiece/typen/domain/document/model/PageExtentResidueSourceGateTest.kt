@@ -30,13 +30,13 @@ import java.io.File
  *   전부 소유하므로 허용집합 없이 0 이 달성 가능하다" 고 낙관했으나, 실제로 채택된 마이그레이션
  *   설계(P16 — `PageSettingsWire` 서로게이트 KSerializer 가 구세대 wire `orientation` 키를
  *   **같은 이름의 프로퍼티**로 흡수)는 그 문자열을 구조적으로 요구한다 — 어떤 이름으로 옮겨
- *   적어도 wire 키 리터럴 자체는 `PageSettings.kt` 안 어딘가에 남아야 legacy `.dnote` 를 읽을 수
+ *   적어도 wire 키 리터럴 자체는 `PageSettings.kt` 안 어딘가에 남아야 legacy `.typen` 을 읽을 수
  *   있다(`@SerialName("orientation")` 로 우회해도 그 문자열 인자가 같은 정규식에 걸린다).
- *   `DnoteFormatVersion.kt` 의 v2.7 changelog 항목도 같은 이유로 폐지된 필드명을 서술해야 한다
+ *   `TypenFormatVersion.kt` 의 v2.7 changelog 항목도 같은 이유로 폐지된 필드명을 서술해야 한다
  *   (ADR 본문이 "폐지된 필드" 를 서술하는 것과 같은 처지). 따라서 이 단언은 flat 0 이 아니라
  *   [com.starpiece.typen.testing.compose.ViewportClipGuardResidueGateTest] 선례의 "정확 등호가 아니라 소유자 pin" 을 그대로
  *   따른다 — 두 소유자 파일 밖은 0, 소유자 파일 안은 실측 정확 개수([EXPECTED_ORIENTATION_HITS_IN_PAGE_SETTINGS]·
- *   [EXPECTED_ORIENTATION_HITS_IN_DNOTE_FORMAT_VERSION])로 pin 한다. 이 pin 밖의 잔존(다른 파일에
+ *   [EXPECTED_ORIENTATION_HITS_IN_TYPEN_FORMAT_VERSION])로 pin 한다. 이 pin 밖의 잔존(다른 파일에
  *   나타나는 어떤 hit 이든)은 전부 결함이다.
  * - **단언 2 — `copy(pageSize = …)` 다인자 재구성**: [COPY_PAGE_SIZE_REGEX]. 선행 인자는 개행을
  *   포함해도(여러 줄로 나뉜 `copy(\n    margins = …,\n    pageSize = …\n)`, 현행 유일 위반이던
@@ -173,16 +173,16 @@ class PageExtentResidueSourceGateTest {
     fun `orientation 계열 토큰은 두 소유자 파일에서만 정확 개수로 존재하고 그 밖은 0`() {
         val hits = scannedFiles.flatMap { regexHitsIn(it, ORIENTATION_TOKEN_REGEX) }
         val pageSettingsHits = hits.filter { it.file.name == PAGE_SETTINGS_FILE_NAME }
-        val dnoteFormatVersionHits = hits.filter { it.file.name == DNOTE_FORMAT_VERSION_FILE_NAME }
+        val typenFormatVersionHits = hits.filter { it.file.name == TYPEN_FORMAT_VERSION_FILE_NAME }
         val strayHits = hits.filter {
-            it.file.name != PAGE_SETTINGS_FILE_NAME && it.file.name != DNOTE_FORMAT_VERSION_FILE_NAME
+            it.file.name != PAGE_SETTINGS_FILE_NAME && it.file.name != TYPEN_FORMAT_VERSION_FILE_NAME
         }
 
         assertWithMessage(ownerMismatchMessage("orientation 토큰", PAGE_SETTINGS_FILE_NAME, pageSettingsHits))
             .that(pageSettingsHits).hasSize(EXPECTED_ORIENTATION_HITS_IN_PAGE_SETTINGS)
         assertWithMessage(
-            ownerMismatchMessage("orientation 토큰", DNOTE_FORMAT_VERSION_FILE_NAME, dnoteFormatVersionHits)
-        ).that(dnoteFormatVersionHits).hasSize(EXPECTED_ORIENTATION_HITS_IN_DNOTE_FORMAT_VERSION)
+            ownerMismatchMessage("orientation 토큰", TYPEN_FORMAT_VERSION_FILE_NAME, typenFormatVersionHits)
+        ).that(typenFormatVersionHits).hasSize(EXPECTED_ORIENTATION_HITS_IN_TYPEN_FORMAT_VERSION)
         assertWithMessage(residueMessage("orientation 토큰(소유자 밖 잔존)", strayHits)).that(strayHits).isEmpty()
     }
 
@@ -398,7 +398,7 @@ class PageExtentResidueSourceGateTest {
         private const val MIN_SCANNED_MAIN_KT_FILES = 150
 
         private const val PAGE_SETTINGS_FILE_NAME = "PageSettings.kt"
-        private const val DNOTE_FORMAT_VERSION_FILE_NAME = "DnoteFormatVersion.kt"
+        private const val TYPEN_FORMAT_VERSION_FILE_NAME = "TypenFormatVersion.kt"
         private const val LAYOUT_TAB_FILE_NAME = "LayoutTab.kt"
 
         /**
@@ -414,7 +414,7 @@ class PageExtentResidueSourceGateTest {
          * 서술하는 hit 수. 실측: `:130`(× 2 — 같은 줄에 `orientation` · `Orientation` 두 hit),
          * `:132`.
          */
-        private const val EXPECTED_ORIENTATION_HITS_IN_DNOTE_FORMAT_VERSION = 3
+        private const val EXPECTED_ORIENTATION_HITS_IN_TYPEN_FORMAT_VERSION = 3
 
         /**
          * `LayoutTab.kt` 안 `withPageSize(` 텍스트 리터럴 출현 총수 하한 — 호출부 4(방향 토글 2

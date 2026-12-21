@@ -29,7 +29,7 @@ import androidx.compose.ui.Modifier
  *
  * # Import 액션
  *
- * Import 는 외부 `.dnote` 파일을 라이브러리에 가져오는 동작이므로 시각 메타포는 "다운로드".
+ * Import 는 외부 `.typen` 파일을 라이브러리에 가져오는 동작이므로 시각 메타포는 "다운로드".
  * 카드 메뉴의 "내보내기"([androidx.compose.material.icons.filled.FileUpload]) 와 시각적
  * 대칭을 이룬다 (Outlined ↔ Filled 차이는 Top-level vs item-level 컨텍스트 구분).
  *

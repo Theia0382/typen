@@ -31,9 +31,9 @@ class ToastUserNotifier(private val context: Context) : UserNotifier {
 
     private companion object {
         const val IMPORT_COMPLETED_PREFIX = "Import 완료: "
-        const val DNOTE_EXPORT_COMPLETED = "내보내기 완료"
+        const val TYPEN_EXPORT_COMPLETED = "내보내기 완료"
         const val PDF_EXPORT_COMPLETED = "PDF 내보내기 완료"
-        const val DNOTE_EXPORT_FAILED = "내보내기 실패"
+        const val TYPEN_EXPORT_FAILED = "내보내기 실패"
         const val PDF_EXPORT_FAILED = "PDF 내보내기 실패"
         const val TARGET_MAY_REMAIN_SUFFIX = " — 불완전한 파일이 남았을 수 있습니다"
         const val CREATE_FAILED = "문서 생성 실패"
@@ -47,7 +47,7 @@ class ToastUserNotifier(private val context: Context) : UserNotifier {
             is UserNotice.ImportFailed -> importFailureMessage(notice.cause) to false
             is UserNotice.ExportCompleted -> {
                 val completed = when (notice.kind) {
-                    ExportKind.DNOTE -> DNOTE_EXPORT_COMPLETED
+                    ExportKind.TYPEN -> TYPEN_EXPORT_COMPLETED
                     ExportKind.PDF -> PDF_EXPORT_COMPLETED
                 }
                 // 제안 이름이 없으면 실제 이름과 견줄 기준이 없다 — 완료 문면
@@ -58,7 +58,7 @@ class ToastUserNotifier(private val context: Context) : UserNotifier {
             }
             is UserNotice.ExportFailed -> {
                 val failed = when (notice.kind) {
-                    ExportKind.DNOTE -> DNOTE_EXPORT_FAILED
+                    ExportKind.TYPEN -> TYPEN_EXPORT_FAILED
                     ExportKind.PDF -> PDF_EXPORT_FAILED
                 }
                 if (notice.targetMayRemain) (failed + TARGET_MAY_REMAIN_SUFFIX) to true else failed to false

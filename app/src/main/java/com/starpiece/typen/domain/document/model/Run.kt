@@ -39,7 +39,7 @@ import kotlinx.serialization.encoding.Encoder
  *
  * - **I-R1 / I-R2** (Run 시그니처 검증): 단일 인스턴스 시점 자연 만족 — 별도 init 코드
  *   불필요. 빈 [text] (`""`) 는 빈 [Paragraph] 의 문자 서식 carrier 로 허용됩니다 — 문단당
- *   최대 1 개이며, `.dnote` 에 그대로 실립니다. 비어있지 않은 문단에서는 차기 삽입 시 정리됩니다.
+ *   최대 1 개이며, `.typen` 에 그대로 실립니다. 비어있지 않은 문단에서는 차기 삽입 시 정리됩니다.
  * - **I-R3** (수식 Run 의 텍스트): [formula] 가 있으면 [text] 는 [FORMULA_CHAR] 1 자 — init 에서 검증, 위반 시
  *   [DomainInvariantViolation] (`invariantId = "I-R3"`). 역직렬화도 이 생성자를 거친다.
  * - **I-PA2** ([RunId] 유일성): [Paragraph] 의 init 블록에서 검증.

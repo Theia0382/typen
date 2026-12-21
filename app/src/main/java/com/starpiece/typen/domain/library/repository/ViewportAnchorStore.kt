@@ -6,7 +6,7 @@ import com.starpiece.typen.domain.layout.ViewportAnchor
  * 항목별 마지막 뷰포트 앵커의 영속 기록 포트.
  *
  * 문서를 마지막으로 보던 화면 지점([ViewportAnchor] — 페이지 식별자·평탄 순번·page-local EMU
- * 점, 배율 없음)을 앱 로컬(기기별)로 보존한다. `.dnote` 컨테이너 밖의 사이드카이며 wire
+ * 점, 배율 없음)을 앱 로컬(기기별)로 보존한다. `.typen` 컨테이너 밖의 사이드카이며 wire
  * 포맷·자동 저장 dirty 판정·썸네일·수정일 어느 것과도 무관하다 — 뷰포트 위치만 스칠 뿐
  * 문서 편집이 아니다.
  *

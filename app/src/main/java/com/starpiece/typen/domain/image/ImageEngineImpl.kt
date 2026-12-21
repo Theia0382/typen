@@ -19,7 +19,7 @@ import com.starpiece.typen.domain.layout.model.RectEMU
  *
  * # 도메인 모델
  *
- * - 이미지 원본 바이트는 본문 저장소가 [ImageElement.body] 키로 쥔다 (wire 에는 `.dnote` media/ 파트 entry key 만
+ * - 이미지 원본 바이트는 본문 저장소가 [ImageElement.body] 키로 쥔다 (wire 에는 `.typen` media/ 파트 entry key 만
  *   실린다).
  * - 본 builder 는 받은 삽입 사각형을 bounds 로 쓸 뿐 크기 환산·위치 산출을 하지 않는다 — 원본 크기
  *   환산과 삽입 위치는 [ImagePlacement] 가 정한다 (실 이미지 픽셀은 원본 바이트 디코딩 단계에서 결정).

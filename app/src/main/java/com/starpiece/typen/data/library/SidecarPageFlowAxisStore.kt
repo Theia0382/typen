@@ -13,7 +13,7 @@ import java.io.File
 /**
  * [PageFlowAxisStore] 의 사이드카 파일 기반 구현.
  *
- * `filesDir/library/{itemId}.dnote.pageflow` 소형 JSON 파일 하나에 항목의 축만 기록한다 — 문서 본문·wire
+ * `filesDir/library/{itemId}.typen.pageflow` 소형 JSON 파일 하나에 항목의 축만 기록한다 — 문서 본문·wire
  * 포맷과 분리된 앱 로컬 기록이며 항목당 파일은 최대 1개다. 파일 연산(경로 · 읽기 골격 · 원자 쓰기 · 지움 ·
  * 고아 회수 — 스캔 비오염 · 원자성 포함)은 [ItemSidecarFiles] 에 위임하고, 이 클래스는 축 payload 의 해독 ·
  * 부호화만 갖는다.
@@ -22,7 +22,7 @@ import java.io.File
  *
  * @param fileManager atomic write 위임 대상([FileManager.writeAtomic])
  * @property json payload 직렬화용 Json
- * @param baseDirProvider 라이브러리 .dnote 디렉토리 제공자 — 경로 SSoT 를 주입으로 공유한다
+ * @param baseDirProvider 라이브러리 .typen 디렉토리 제공자 — 경로 SSoT 를 주입으로 공유한다
  * @property logger 모르는 축 값 · 사이드카 파일 연산 실패를 남기는 로깅 포트
  */
 class SidecarPageFlowAxisStore(
@@ -35,8 +35,8 @@ class SidecarPageFlowAxisStore(
     private companion object {
         private const val TAG = "SidecarPageFlowAxisStore"
 
-        /** 사이드카 파일 접미사 — `.dnote` 로 끝나지 않아 인덱스 스캔 필터를 자연히 벗어난다. */
-        private const val PAGE_FLOW_SUFFIX = ".dnote.pageflow"
+        /** 사이드카 파일 접미사 — `.typen` 으로 끝나지 않아 인덱스 스캔 필터를 자연히 벗어난다. */
+        private const val PAGE_FLOW_SUFFIX = ".typen.pageflow"
     }
 
     private val files = ItemSidecarFiles(

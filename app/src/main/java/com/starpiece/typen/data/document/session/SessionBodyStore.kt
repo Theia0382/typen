@@ -1,7 +1,7 @@
 package com.starpiece.typen.data.document.session
 
-import com.starpiece.typen.data.serializer.dnote.v3.RecordEntryCodec
-import com.starpiece.typen.data.serializer.dnote.v3.StrokeBodyCodec
+import com.starpiece.typen.data.serializer.typen.v3.RecordEntryCodec
+import com.starpiece.typen.data.serializer.typen.v3.StrokeBodyCodec
 import com.starpiece.typen.domain.common.logging.Logger
 import com.starpiece.typen.domain.document.body.Body
 import com.starpiece.typen.domain.document.body.BodyKey

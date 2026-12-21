@@ -25,7 +25,7 @@ interface FormulaTypesetter {
     fun typeset(request: FormulaRequest): FormulaTypesetResult
 }
 
-/** 수식 표시 형식 — 값 이름은 `.dnote` wire 의 일부다. */
+/** 수식 표시 형식 — 값 이름은 `.typen` wire 의 일부다. */
 @Serializable
 enum class FormulaDisplay {
     /** 텍스트 줄 안 수식. */

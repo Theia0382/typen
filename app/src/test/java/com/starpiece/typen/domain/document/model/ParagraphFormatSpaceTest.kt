@@ -76,7 +76,7 @@ class ParagraphFormatSpaceTest : BaseTest() {
 
     @Test
     fun `deserialization without spaceBefore and spaceAfter falls back to 0L`() {
-        // 이전 버전 .dnote JSON (spaceBefore / spaceAfter 필드 없음) 호환성 검증
+        // 이전 버전 .typen JSON (spaceBefore / spaceAfter 필드 없음) 호환성 검증
         val legacyJson = """{"alignment":"LEFT","leftIndent":0,"rightIndent":0,"firstLineIndent":0,"lineSpacing":1.0}"""
         val format = json.decodeFromString<ParagraphFormat>(legacyJson)
         assertThat(format.spaceBefore).isEqualTo(0L)

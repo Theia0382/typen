@@ -56,7 +56,7 @@ class SafDocumentTransfersTest : BaseTest() {
 
     /** 제공자 대역 — 호출을 기록하고 결과를 정해 둔다. */
     private class FakeSaf : SafDocumentResolver {
-        var displayName: String? = "보고서.dnote"
+        var displayName: String? = "보고서.typen"
         var size: Long? = 0L
         var deleteResult = true
         var openOutput: () -> OutputStream? = { ByteArrayOutputStream() }
@@ -108,7 +108,7 @@ class SafDocumentTransfersTest : BaseTest() {
     private val pdfExporter: PdfExporter = mockk()
     private val notices: MutableList<UserNotice> = Collections.synchronizedList(mutableListOf())
 
-    private fun item(id: String) = LibraryItem(id = id, displayName = "보고서", sourceUri = "/x/$id.dnote", createdAt = 0L, modifiedAt = 0L)
+    private fun item(id: String) = LibraryItem(id = id, displayName = "보고서", sourceUri = "/x/$id.typen", createdAt = 0L, modifiedAt = 0L)
 
     private fun TestScope.transfers(): SafDocumentTransfers {
         val appScope = CoroutineScope(StandardTestDispatcher(testScheduler) + SupervisorJob())
@@ -127,22 +127,22 @@ class SafDocumentTransfersTest : BaseTest() {
     @Test
     fun `G5a - 출력을 연 뒤 내보내기가 실패하면 대상을 지운다`() = runTest {
         coEvery { repository.exportToStream("id-1", any()) } returns false
-        transfers().exportLibraryItem(ExportKind.DNOTE, "id-1", target, "보고서.dnote")
+        transfers().exportLibraryItem(ExportKind.TYPEN, "id-1", target, "보고서.typen")
         advanceUntilIdle()
 
         assertThat(saf.deleted).containsExactly("content://t/1")
-        assertThat(notices).containsExactly(UserNotice.ExportFailed(ExportKind.DNOTE, targetMayRemain = false))
+        assertThat(notices).containsExactly(UserNotice.ExportFailed(ExportKind.TYPEN, targetMayRemain = false))
     }
 
     @Test
     fun `G5a 대조 - 지우지 못하면 대상이 남았을 수 있다고 알린다`() = runTest {
         coEvery { repository.exportToStream("id-1", any()) } returns false
         saf.deleteResult = false
-        transfers().exportLibraryItem(ExportKind.DNOTE, "id-1", target, "보고서.dnote")
+        transfers().exportLibraryItem(ExportKind.TYPEN, "id-1", target, "보고서.typen")
         advanceUntilIdle()
 
         assertThat(saf.deleted).containsExactly("content://t/1")
-        assertThat(notices).containsExactly(UserNotice.ExportFailed(ExportKind.DNOTE, targetMayRemain = true))
+        assertThat(notices).containsExactly(UserNotice.ExportFailed(ExportKind.TYPEN, targetMayRemain = true))
     }
 
     @Test
@@ -161,7 +161,7 @@ class SafDocumentTransfersTest : BaseTest() {
     private fun TestScope.exportWithUnopenedTarget(size: Long?) {
         saf.size = size
         saf.openOutput = { throw IOException("provider rejected mode") }
-        transfers().exportLibraryItem(ExportKind.DNOTE, "id-1", target, "보고서.dnote")
+        transfers().exportLibraryItem(ExportKind.TYPEN, "id-1", target, "보고서.typen")
         advanceUntilIdle()
     }
 
@@ -170,7 +170,7 @@ class SafDocumentTransfersTest : BaseTest() {
         exportWithUnopenedTarget(0L)
 
         assertThat(saf.deleted).containsExactly("content://t/1")
-        assertThat(notices).containsExactly(UserNotice.ExportFailed(ExportKind.DNOTE, targetMayRemain = false))
+        assertThat(notices).containsExactly(UserNotice.ExportFailed(ExportKind.TYPEN, targetMayRemain = false))
     }
 
     @Test
@@ -178,7 +178,7 @@ class SafDocumentTransfersTest : BaseTest() {
         exportWithUnopenedTarget(2048L)
 
         assertThat(saf.deleted).isEmpty()
-        assertThat(notices).containsExactly(UserNotice.ExportFailed(ExportKind.DNOTE, targetMayRemain = false))
+        assertThat(notices).containsExactly(UserNotice.ExportFailed(ExportKind.TYPEN, targetMayRemain = false))
     }
 
     @Test
@@ -186,7 +186,7 @@ class SafDocumentTransfersTest : BaseTest() {
         exportWithUnopenedTarget(null)
 
         assertThat(saf.deleted).isEmpty()
-        assertThat(notices).containsExactly(UserNotice.ExportFailed(ExportKind.DNOTE, targetMayRemain = true))
+        assertThat(notices).containsExactly(UserNotice.ExportFailed(ExportKind.TYPEN, targetMayRemain = true))
     }
 
     @Test
@@ -209,7 +209,7 @@ class SafDocumentTransfersTest : BaseTest() {
     // ── 가져오기 알림 · 취소 ────────────────────────────────────────────────
 
     @Test
-    fun `가져오기는 끝의 dnote 를 뗀 표시명으로 등재하고 완료를 알린다`() = runTest {
+    fun `가져오기는 끝의 typen 을 뗀 표시명으로 등재하고 완료를 알린다`() = runTest {
         coEvery { repository.importFromStream(any(), "보고서") } returns item("id-1")
         transfers().importDocument(source)
         advanceUntilIdle()
@@ -231,7 +231,7 @@ class SafDocumentTransfersTest : BaseTest() {
     @Test
     fun `내보내기가 취소로 끝나면 실패를 알리지 않고 대상을 지우지 않는다`() = runTest {
         coEvery { repository.exportToStream("id-1", any()) } throws CancellationException("process ending")
-        transfers().exportLibraryItem(ExportKind.DNOTE, "id-1", target, "보고서.dnote")
+        transfers().exportLibraryItem(ExportKind.TYPEN, "id-1", target, "보고서.typen")
         advanceUntilIdle()
 
         assertThat(notices).isEmpty()
@@ -374,10 +374,10 @@ class SafDocumentTransfersTest : BaseTest() {
 
         val jobs = listOf(
             transfers.importDocument(source),
-            transfers.exportLibraryItem(ExportKind.DNOTE, "id-1", target, "보고서.dnote"),
+            transfers.exportLibraryItem(ExportKind.TYPEN, "id-1", target, "보고서.typen"),
             transfers.exportLibraryItem(ExportKind.PDF, "id-1", target, "보고서.pdf"),
             transfers.exportDocumentPdf(document, bodies(), target, "보고서.pdf"),
-            transfers.discardTarget(ExportKind.DNOTE, target),
+            transfers.discardTarget(ExportKind.TYPEN, target),
         )
         val deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos()
         while (jobs.any { !it.isCompleted } && System.nanoTime() < deadline) {

@@ -16,15 +16,15 @@ import java.io.File
 /**
  * [SaveFailureStore] 의 마커 파일 기반 구현이다.
  *
- * `filesDir/library/{itemId}.dnote.savefail` 소형 JSON 파일에 실패 시각 + 원인(분류 · 진단 코드)만
+ * `filesDir/library/{itemId}.typen.savefail` 소형 JSON 파일에 실패 시각 + 원인(분류 · 진단 코드)만
  * 기록한다 — 문서 본문은 어떤 형태로도 담지 않는다. 실패 스냅샷 보존(검증 우회
  * 직렬화·복구 UX)은 이 스토어의 책임 밖이다.
  *
  * # 스캔 비오염
  *
  * 자가 복구 스캔([com.starpiece.typen.data.library.index.LibraryIndexStore.rebuildFromScan])
- * 은 `.dnote` 확장자로 끝나는 파일만 필터한다. 본 마커의 파일명은 `.dnote.savefail` 로 끝나
- * `.dnote` 로 끝나지 않으므로 스캔 대상에서 자연히 제외된다 — 인덱스 재구성이 마커를 소거하지도,
+ * 은 `.typen` 확장자로 끝나는 파일만 필터한다. 본 마커의 파일명은 `.typen.savefail` 로 끝나
+ * `.typen` 으로 끝나지 않으므로 스캔 대상에서 자연히 제외된다 — 인덱스 재구성이 마커를 소거하지도,
  * 오염시키지도 않는다.
  *
  * # Atomic Write
@@ -35,7 +35,7 @@ import java.io.File
  *
  * @property fileManager atomic write 위임 대상([FileManager.writeAtomic])
  * @property json 마커 페이로드 직렬화용 Json
- * @property baseDirProvider 라이브러리 .dnote 디렉토리 제공자 — 마커가 본문과 같은 디렉토리에
+ * @property baseDirProvider 라이브러리 .typen 디렉토리 제공자 — 마커가 본문과 같은 디렉토리에
  *   놓인다는 위 "스캔 비오염" 논거의 전제라, 경로 SSoT
  *   ([com.starpiece.typen.data.file.LocalFileManager.getDefaultDirectory])를 상수 복제
  *   대신 주입으로 공유한다
@@ -52,8 +52,8 @@ class MarkerFileSaveFailureStore(
     private companion object {
         private const val TAG = "MarkerFileSaveFailureStore"
 
-        /** 마커 파일 접미사 — `.dnote` 로 끝나지 않아 인덱스 스캔 필터를 자연히 벗어난다. */
-        private const val MARKER_SUFFIX = ".dnote.savefail"
+        /** 마커 파일 접미사 — `.typen` 으로 끝나지 않아 인덱스 스캔 필터를 자연히 벗어난다. */
+        private const val MARKER_SUFFIX = ".typen.savefail"
     }
 
     private fun markerFile(itemId: String): File =

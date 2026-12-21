@@ -91,7 +91,7 @@ import com.starpiece.typen.saveDocument
  * 1. [EditorCommand] dispatch → [EditorEngine.execute] 위임
  * 2. 5 [StateFlow] 갱신 (document / cursor / selection / documentVersion / lastOutcome)
  * 3. UDQ-6 = C: documentVersion 증가 정책 (Document 인스턴스 변경 시만)
- * 4. setDocument 외부 설정 (.dnote load)
+ * 4. setDocument 외부 설정 (.typen load)
  * 5. undo / redo helper
  *
  * # 테스트 전략

@@ -10,7 +10,7 @@ import com.starpiece.typen.TestImageLodEncoder
 import com.starpiece.typen.createPermanentPage
 import com.starpiece.typen.data.document.session.SessionBodyStore
 import com.starpiece.typen.data.serializer.OpenMode
-import com.starpiece.typen.data.serializer.dnote.DnoteDocumentSerializer
+import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
 import com.starpiece.typen.domain.common.logging.NoOpLogger
 import com.starpiece.typen.domain.document.body.BodyKeys
 import com.starpiece.typen.domain.document.body.ImageLod
@@ -53,7 +53,7 @@ class ThumbnailFirstPageReadTest : BaseTest() {
     @Test
     fun thumbnail_readsOnlyTheFirstPageBodyEntry() = runBlocking<Unit> {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        val serializer = DnoteDocumentSerializer(TestImageLodEncoder)
+        val serializer = TypenDocumentSerializer(TestImageLodEncoder)
         val bodies = MemoryBodyStore()
         fun strokeOf(id: String, points: List<StrokePoint>): StrokeElement {
             val bounds = RectEMU(points.minOf { it.x }, points.minOf { it.y }, points.maxOf { it.x } + 1, points.maxOf { it.y } + 1)
@@ -71,7 +71,7 @@ class ThumbnailFirstPageReadTest : BaseTest() {
                 ImageElement(ElementId("photo"), RectEMU(0, 0, 1_000, 1_000), 1, photo, "image/jpeg", ImageLod.Undecodable),
             ),
         )
-        val file = File(context.cacheDir, "thumbnail-first-page.dnote")
+        val file = File(context.cacheDir, "thumbnail-first-page.typen")
         FileOutputStream(file).use { serializer.serialize(Document(id = DocumentId.generate(), pages = listOf(pageA, pageB)), bodies, it) }
         val opened = serializer.open(file, OpenMode.SINGLE_OPERATION)
         val reads = (opened.bodies as SessionBodyStore).containerForTest!!.entryReads

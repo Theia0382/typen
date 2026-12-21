@@ -30,7 +30,7 @@ package com.starpiece.typen.domain.layout.model
  *
  * # 비영속 정책 (v2 는 preset 을 저장하지 않는다)
  *
- * `.dnote` 직렬화 형식(v2)은 **페이지 크기에 관해서는**
+ * `.typen` 직렬화 형식(v2)은 **페이지 크기에 관해서는**
  * [com.starpiece.typen.domain.document.model.PageSettings] 의 `pageSize.widthEmu` /
  * `pageSize.heightEmu` (Long EMU) 만 저장하며, 본 enum 을 가리키는 `preset` 필드는
  * `PageSettings` 시그니처에 존재하지 않습니다 (`margins` 는 별개 필드로 정상 영속됩니다 —
@@ -42,8 +42,8 @@ package com.starpiece.typen.domain.layout.model
  * [CUSTOM] 으로 fallback 합니다.
  *
  * **시각적 영향**:
- * - 신규 .dnote: 정확한 ISO/ANSI 값으로 저장 → 정상
- * - 기존 .dnote (LETTER/LEGAL/B5 사용): `pageSize.widthEmu/heightEmu` 가 항상 그대로 보존되므로
+ * - 신규 .typen: 정확한 ISO/ANSI 값으로 저장 → 정상
+ * - 기존 .typen (LETTER/LEGAL/B5 사용): `pageSize.widthEmu/heightEmu` 가 항상 그대로 보존되므로
  *   페이지 크기 자체는 동일 (단, [fromDimensions] 가 [CUSTOM] 을 반환하면 표시 라벨만 바뀜)
  * - 사용자가 명시적으로 LETTER/LEGAL/B5 preset 재선택 시 정확한 ISO/ANSI 값이 적용됨
  *
@@ -88,7 +88,7 @@ enum class PageSizePreset(
      * B5 (176 × 250 mm) — ISO 216 B 시리즈
      *
      * - 산출: 176 mm × 36,000 EMU/mm = 6,336,000 EMU / 250 mm × 36,000 EMU/mm = 9,000,000 EMU
-     * - 호환성: 이 EMU 와 다른 값을 가진 .dnote 는 [fromDimensions] 호출 시 [CUSTOM] 으로 fallback
+     * - 호환성: 이 EMU 와 다른 값을 가진 .typen 은 [fromDimensions] 호출 시 [CUSTOM] 으로 fallback
      */
     B5("B5", 6_336_000, 9_000_000, 176f, 250f),
 
@@ -96,7 +96,7 @@ enum class PageSizePreset(
      * US Letter (8.5 × 11 inch = 215.9 × 279.4 mm) — ANSI A 북미 표준
      *
      * - 산출: 8.5 inch × 914,400 EMU/inch = 7,772,400 EMU / 11 inch × 914,400 EMU/inch = 10,058,400 EMU
-     * - 호환성: 이 EMU 와 다른 값을 가진 .dnote 는 [fromDimensions] 호출 시 [CUSTOM] 으로 fallback
+     * - 호환성: 이 EMU 와 다른 값을 가진 .typen 은 [fromDimensions] 호출 시 [CUSTOM] 으로 fallback
      */
     LETTER("Letter", 7_772_400, 10_058_400, 215.9f, 279.4f),
 
@@ -104,7 +104,7 @@ enum class PageSizePreset(
      * US Legal (8.5 × 14 inch = 215.9 × 355.6 mm) — 북미 법률 문서 표준
      *
      * - 산출: 8.5 inch × 914,400 EMU/inch = 7,772,400 EMU / 14 inch × 914,400 EMU/inch = 12,801,600 EMU
-     * - 호환성: 이 EMU 와 다른 값을 가진 .dnote 는 [fromDimensions] 호출 시 [CUSTOM] 으로 fallback
+     * - 호환성: 이 EMU 와 다른 값을 가진 .typen 은 [fromDimensions] 호출 시 [CUSTOM] 으로 fallback
      */
     LEGAL("Legal", 7_772_400, 12_801_600, 215.9f, 355.6f),
 
@@ -120,7 +120,7 @@ enum class PageSizePreset(
          * 같은 프리셋 라벨을 얻는다.
          *
          * # 호환성 노트
-         * 어떤 preset 의 EMU 와도 일치하지 않는 .dnote 는 [CUSTOM] 으로 fallback 됩니다.
+         * 어떤 preset 의 EMU 와도 일치하지 않는 .typen 은 [CUSTOM] 으로 fallback 됩니다.
          *
          * 시각 결과 동일성: 저장된 페이지 크기 값 자체는 그대로 복원되므로 페이지 크기는
          * 동일하고, 본 함수가 [CUSTOM] 을 반환하면 표시 라벨만 "사용자 정의" 가 됩니다.

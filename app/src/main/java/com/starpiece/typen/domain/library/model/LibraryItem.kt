@@ -5,13 +5,13 @@ import kotlinx.serialization.Serializable
 /**
  * 라이브러리 항목 — 단일 문서 메타데이터
  *
- * 다중 문서 패러다임에서 각 .dnote 문서의 정체성과 메타데이터를 표현한다.
+ * 다중 문서 패러다임에서 각 .typen 문서의 정체성과 메타데이터를 표현한다.
  * 인메모리에서 보유하며, `library_index.json`으로 영속화된다.
  *
  * # 설계 결정
  *
  * - **위치**: `domain/library/model/` — 도메인 데이터로 분류
- * - **createDocument**: 즉시 빈 .dnote 파일 생성 — LibraryItem과 파일 1:1 일관성 보장
+ * - **createDocument**: 즉시 빈 .typen 파일 생성 — LibraryItem과 파일 1:1 일관성 보장
  * - **id 형식**: UUID — 사용자 이름 변경/SAF URI 변경 시에도 NavGraph route 안정성 유지
  *
  * # `@Serializable`
@@ -21,12 +21,12 @@ import kotlinx.serialization.Serializable
  *
  * @property id UUID 영속 식별자 (NavGraph route 키, 사용자 이름 변경/SAF URI 변경에 영향 없음)
  * @property displayName 사용자 표시 이름
- * @property sourceUri .dnote 파일 절대 경로 (내부 baseDir 기준, 향후 SAF URI 수용 가능)
+ * @property sourceUri .typen 파일 절대 경로 (내부 baseDir 기준, 향후 SAF URI 수용 가능)
  * @property createdAt 생성 시각 (epochMillis, [System.currentTimeMillis] 기반)
  * @property modifiedAt 항목 수정 시각 (epochMillis) — 편집 저장 성공(`SAVED`) · createDocument · importFromStream ·
  *   rename 에서 갱신하고, 썸네일 재생성 완료 · 저장 실패 · 취소 · `TARGET_ABSENT` 에서는 바꾸지 않는다
  *   (ADR-0150). 카드 수정일 표기와 "최근 수정 우선" 정렬의 키다.
- * @property fileSize `.dnote` 파일의 바이트 단위 크기.
+ * @property fileSize `.typen` 파일의 바이트 단위 크기.
  *   `null` = 미측정 (구 인덱스 schemaVersion 1 호환 — `default = null` 로 forward-compat 보장).
  *   Library UI 카드의 메타 영역 표시용. 음수일 수 없습니다 (`require(fileSize >= 0L)`).
  *   갱신 시점: createDocument / saveDocument / rename / importFromStream / 자가 복구 (orphan 흡수) — 본문을

@@ -84,8 +84,8 @@ data class EraserCursorState(
  *
  * # StrokeSerializerUtil 폐기
  *
- * 본 ViewModel 은 직렬화 utility 를 직접 호출하지 않습니다 — 모든 .dnote 직렬화는
- * [com.starpiece.typen.data.serializer.dnote.DnoteDocumentSerializer] 의 overlay 직렬화기가 처리합니다
+ * 본 ViewModel 은 직렬화 utility 를 직접 호출하지 않습니다 — 모든 .typen 직렬화는
+ * [com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer] 의 overlay 직렬화기가 처리합니다
  * (획은 원본 저장소에서 점을 찾아 `"stroke"` 갈래로 쓴다).
  *
  * # Compose live preview

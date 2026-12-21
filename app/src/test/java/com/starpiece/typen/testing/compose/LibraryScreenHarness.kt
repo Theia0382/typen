@@ -247,7 +247,7 @@ class InMemoryLibraryRepository(initial: List<LibraryItem>) : LibraryRepository 
         val created = LibraryItem(
             id = "created-$createCalls",
             displayName = displayName ?: "새 문서",
-            sourceUri = "/tmp/test/created-$createCalls.dnote",
+            sourceUri = "/tmp/test/created-$createCalls.typen",
             createdAt = 0L,
             modifiedAt = Long.MAX_VALUE - createCalls,
         )
@@ -278,7 +278,7 @@ class InMemoryLibraryRepository(initial: List<LibraryItem>) : LibraryRepository 
         val item = LibraryItem(
             id = id,
             displayName = displayName ?: "새 문서",
-            sourceUri = "/tmp/test/$id.dnote",
+            sourceUri = "/tmp/test/$id.typen",
             createdAt = 0L,
             modifiedAt = 0L,
         )
@@ -311,7 +311,7 @@ class FakeSafDocumentResolver : SafDocumentResolver {
 
     companion object {
         /** `queryDisplayName` 이 돌려주는 표시 이름(확장자 포함). */
-        const val DISPLAY_NAME = "가져온 문서.dnote"
+        const val DISPLAY_NAME = "가져온 문서.typen"
     }
 }
 

@@ -286,7 +286,7 @@ class LibraryNewDocumentE2ETest {
      *
      * - (a) 3개 문서를 순차 생성 (delay 로 modifiedAt 단조 증가 보장).
      * - (b) 모두 별도 itemId.
-     * - (c) 모두 별도 sourceUri (각 .dnote 파일 별도).
+     * - (c) 모두 별도 sourceUri (각 .typen 파일 별도).
      * - (d) modifiedAt 단조 증가.
      * - (e) Library count baselineCount + 3.
      */
@@ -317,7 +317,7 @@ class LibraryNewDocumentE2ETest {
             setOf(itemA.sourceUri, itemB.sourceUri, itemC.sourceUri).size,
         )
 
-        // 디스크 실재 (각 .dnote 별도)
+        // 디스크 실재 (각 .typen 별도)
         listOf(itemA, itemB, itemC).forEachIndexed { index, item ->
             val file = File(item.sourceUri)
             assertTrue(

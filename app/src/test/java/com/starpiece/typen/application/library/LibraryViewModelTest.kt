@@ -281,7 +281,7 @@ class LibraryViewModelTest {
     @Test
     fun `G6e - 내보내기 대기 칸은 저장 상태로 옮겨진 새 ViewModel 에서 꺼내진다`() = runTest {
         val original = SavedStateHandle()
-        viewModel(original).beginExport(ExportKind.DNOTE, "id-1", "보고서.dnote")
+        viewModel(original).beginExport(ExportKind.TYPEN, "id-1", "보고서.typen")
         val restoredState = SavedStateHandle(original.keys().associateWith { original.get<Any?>(it) })
         store.clear()
 
@@ -289,20 +289,20 @@ class LibraryViewModelTest {
 
         assertThat(original.keys().map { original.get<Any?>(it) }).isNotEmpty()
         assertThat(original.keys().map { original.get<Any?>(it) }.all { it is String }).isTrue()
-        assertThat(restored.takePendingExport(ExportKind.DNOTE)).isEqualTo(PendingExport("id-1", "보고서.dnote"))
-        assertThat(restored.takePendingExport(ExportKind.DNOTE)).isNull()
+        assertThat(restored.takePendingExport(ExportKind.TYPEN)).isEqualTo(PendingExport("id-1", "보고서.typen"))
+        assertThat(restored.takePendingExport(ExportKind.TYPEN)).isNull()
     }
 
     @Test
     fun `G6e 대조 - 다른 형식의 대기 칸은 비어 있다`() = runTest {
         val vm = viewModel()
-        vm.beginExport(ExportKind.DNOTE, "id-1", "보고서.dnote")
+        vm.beginExport(ExportKind.TYPEN, "id-1", "보고서.typen")
 
         assertThat(vm.takePendingExport(ExportKind.PDF)).isNull()
     }
 
     private companion object {
         fun item(id: String, modifiedAt: Long) =
-            LibraryItem(id = id, displayName = id, sourceUri = "/x/$id.dnote", createdAt = 0L, modifiedAt = modifiedAt)
+            LibraryItem(id = id, displayName = id, sourceUri = "/x/$id.typen", createdAt = 0L, modifiedAt = modifiedAt)
     }
 }

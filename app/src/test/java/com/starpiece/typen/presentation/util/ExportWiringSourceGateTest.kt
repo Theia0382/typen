@@ -7,8 +7,8 @@ import org.junit.Test
 import java.io.File
 
 /**
- * 내보내기 결선의 구조 게이트 — 세 내보내기 경로(Library `.dnote` · Library PDF · Editor PDF)가 출력 열기 ·
- * 결과 안내 공유 함수를 거치고, `.dnote` 선택기가 일반 바이너리 MIME 을 요청하는지 소스 구조로 본다.
+ * 내보내기 결선의 구조 게이트 — 세 내보내기 경로(Library `.typen` · Library PDF · Editor PDF)가 출력 열기 ·
+ * 결과 안내 공유 함수를 거치고, `.typen` 선택기가 일반 바이너리 MIME 을 요청하는지 소스 구조로 본다.
  *
  * # 지키는 규칙
  *
@@ -16,11 +16,11 @@ import java.io.File
  *   `presentation/util/SafDocuments.kt` 한 곳에서만, 모드 인자를 주어 연다. 모드 없는 `openOutputStream(uri)`
  *   는 모드 `"w"` 이고, `"w"` 의 잘라 내기 여부는 제공자 재량이다 — 로컬 저장소 제공자는 잘라 내지 않아,
  *   사용자가 저장 화면에서 기존 파일을 골라 "바꾸기" 하면 새 내용 뒤에 기존 파일의 꼬리 바이트가 남는다
- * - **G-4 (`.dnote` 선택기 MIME)**: Library 화면의 `.dnote` 내보내기 선택기는
- *   [com.starpiece.typen.presentation.compose.screens.library.DNOTE_GENERIC_MIME_TYPE] 을
- *   요청하고 형식 MIME(`DnoteFileType.MIME_TYPE` — 직렬화 계층의 `DnoteFormat.MIME_TYPE` 도 같은 값)을 요청하지
+ * - **G-4 (`.typen` 선택기 MIME)**: Library 화면의 `.typen` 내보내기 선택기는
+ *   [com.starpiece.typen.presentation.compose.screens.library.TYPEN_GENERIC_MIME_TYPE] 을
+ *   요청하고 형식 MIME(`TypenFileType.MIME_TYPE` — 직렬화 계층의 `TypenFormat.MIME_TYPE` 도 같은 값)을 요청하지
  *   않는다 — 형식 MIME 은 시스템에 등록돼 있지 않아 문서 제공자가 이름 충돌 번호를 확장자 뒤에 붙인다
- *   (`새 문서.dnote (1)`)
+ *   (`새 문서.typen (1)`)
  * - **G-5 (결과 안내 결선)**: 결과 문서의 실제 이름 조회는 SAF 결선 컴포넌트
  *   ([com.starpiece.typen.presentation.saf.SafDocumentTransfers])가, 그 이름과 제안 이름을 견준 결과 안내
  *   ([exportResultNotice])는 알림 구현([com.starpiece.typen.presentation.notice.ToastUserNotifier])이 맡는다 —
@@ -73,7 +73,7 @@ class ExportWiringSourceGateTest {
     }
 
     @Test
-    fun G4_dnoteExportPickerRequestsGenericMime() {
+    fun G4_typenExportPickerRequestsGenericMime() {
         val library = source(LIBRARY_SCREEN)
 
         assertWithMessage("일반 바이너리 MIME 을 요청하는 선택기 계약")
@@ -158,8 +158,8 @@ class ExportWiringSourceGateTest {
         const val MIN_SCANNED_FILES = 300
 
         val OPEN_OUTPUT_STREAM = Regex("""\bopenOutputStream\s*\(""")
-        val CREATE_DOCUMENT_GENERIC = Regex("""\bCreateDocument\s*\(\s*DNOTE_GENERIC_MIME_TYPE\s*\)""")
-        val CREATE_DOCUMENT_FORMAT = Regex("""\bCreateDocument\s*\(\s*(DnoteFormat|DnoteFileType)\s*\.\s*MIME_TYPE\s*\)""")
+        val CREATE_DOCUMENT_GENERIC = Regex("""\bCreateDocument\s*\(\s*TYPEN_GENERIC_MIME_TYPE\s*\)""")
+        val CREATE_DOCUMENT_FORMAT = Regex("""\bCreateDocument\s*\(\s*(TypenFormat|TypenFileType)\s*\.\s*MIME_TYPE\s*\)""")
         val EXPORT_RESULT_NOTICE = Regex("""\bexportResultNotice\s*\(""")
         val QUERY_DISPLAY_NAME = Regex("""\bqueryDisplayName\s*\(""")
         /** 내보내기 대상(`target`)의 실제 이름 조회 — 가져오기 원본(`source`)의 표시명 조회는 세지 않는다. */

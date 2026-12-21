@@ -65,7 +65,7 @@ internal fun MacrobenchmarkScope.openFreshEditor(assetPath: String): EditorGeome
     val uri = FixtureDocuments.contentUri(context, assetPath)
     context.startActivity(
         Intent(Intent.ACTION_VIEW)
-            .setDataAndType(uri, TargetApp.DNOTE_MIME)
+            .setDataAndType(uri, TargetApp.TYPEN_MIME)
             .setPackage(TargetApp.PACKAGE)
             .addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK or

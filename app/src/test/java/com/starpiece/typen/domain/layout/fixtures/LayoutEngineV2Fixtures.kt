@@ -41,7 +41,7 @@ import com.starpiece.typen.domain.layout.model.ParagraphLineLayout
  *
  * # 본 fixture 영역 외
  *
- * - 직렬화 / 파일 I/O fixture (TestUtils / DnoteFixtureFactory) — Data Layer 소관
+ * - 직렬화 / 파일 I/O fixture (TestUtils / TypenFixtureFactory) — Data Layer 소관
  * - Editor 명령 동작 fixture (Hit Test / 격상 시나리오 조립) —
  *   `com.starpiece.typen.domain.editor.fixtures.EditorEngineFixtures` 소관
  *

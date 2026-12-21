@@ -132,7 +132,7 @@ class RevealBandGeometryRenderTest : BaseTest() {
     /**
      * `RECTANGLE`(`minVertices = 2`) 기본 — 2 꼭짓점으로 유효 도형이 된다. [shapeType] 을
      * `POLYGON`(`minVertices = 3`)으로 바꾸면 같은 2 꼭짓점이 `validate()` 미달이 되어 형상
-     * 분류가 [RevealBandShape.Rect] 폴백으로 떨어진다(L-S6b — `.dnote` 역직렬화로만 도달
+     * 분류가 [RevealBandShape.Rect] 폴백으로 떨어진다(L-S6b — `.typen` 역직렬화로만 도달
      * 가능한 정의역, `ShapeElement.init` 은 `validate()` 를 검사하지 않는다).
      */
     private fun rectangleShape(

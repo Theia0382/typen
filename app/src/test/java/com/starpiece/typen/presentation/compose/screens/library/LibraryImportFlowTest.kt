@@ -28,8 +28,8 @@ import java.io.IOException
  *
  * | ID | 시나리오 |
  * |---|---|
- * | A | 앱 바 "가져오기" — 문서 열기 선택기가 `.dnote` MIME 목록으로 한 번 뜬다 |
- * | B | 선택기 결과 문서 — 끝의 `.dnote` 를 뗀 표시명으로 등재 · 카드 표시 · 가져오기 완료 알림 |
+ * | A | 앱 바 "가져오기" — 문서 열기 선택기가 `.typen` MIME 목록으로 한 번 뜬다 |
+ * | B | 선택기 결과 문서 — 끝의 `.typen` 을 뗀 표시명으로 등재 · 카드 표시 · 가져오기 완료 알림 |
  * | C | 저장소 가져오기 실패 — 카드 없음 · 빈 상태 유지 · 가져오기 실패 알림 |
  *
  * 실제 시스템 문서 선택기 UI 와 `ContentResolver` 는 이 계층이 보지 못한다(실기기 확인).
@@ -65,7 +65,7 @@ class LibraryImportFlowTest : BaseTest() {
         composeTestRule.waitForIdle()
     }
 
-    /** LIB-INT-IMPORT-1-COMPOSE-A: 앱 바 "가져오기" — 문서 열기 선택기가 `.dnote` MIME 목록으로 한 번 뜬다. */
+    /** LIB-INT-IMPORT-1-COMPOSE-A: 앱 바 "가져오기" — 문서 열기 선택기가 `.typen` MIME 목록으로 한 번 뜬다. */
     @Test
     fun `LIB-INT-IMPORT-1-COMPOSE-A app bar import click invokes on import`() {
         val h = host()

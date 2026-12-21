@@ -12,7 +12,7 @@ import java.util.UUID
  * 신규 식별자 발급은 각 companion object 의 `generate()` factory method 로 표준화됩니다
  * (UUID v4, [java.util.UUID.randomUUID]).
  *
- * 외부 입력 (`.dnote` / Import) 으로 들어오는 raw 값은 형식 검증 없이 primary constructor
+ * 외부 입력 (`.typen` / Import) 으로 들어오는 raw 값은 형식 검증 없이 primary constructor
  * 로 그대로 wrap 됩니다. 충돌 검출은 Document level invariant (I-D6 등) 에서 보장됩니다.
  *
  * 순서는 Domain Model spec §3.12 의 정의 순서를 따릅니다:

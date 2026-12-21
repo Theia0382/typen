@@ -9,7 +9,7 @@ import com.starpiece.typen.TestImageLodEncoder
 import com.starpiece.typen.application.autosave.AutoSaveDeps
 import com.starpiece.typen.application.autosave.SavingState
 import com.starpiece.typen.createPermanentPage
-import com.starpiece.typen.data.serializer.dnote.DnoteDocumentSerializer
+import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
 import com.starpiece.typen.domain.common.logging.NoOpLogger
 import com.starpiece.typen.domain.document.body.BodyKeys
 import com.starpiece.typen.domain.document.body.BodyStore
@@ -60,7 +60,7 @@ import java.lang.ref.WeakReference
 @OptIn(ExperimentalCoroutinesApi::class)
 class EditorViewModelReleaseGuardTest {
 
-    private val serializer = DnoteDocumentSerializer(TestImageLodEncoder)
+    private val serializer = TypenDocumentSerializer(TestImageLodEncoder)
 
     @Before
     fun setUp() {

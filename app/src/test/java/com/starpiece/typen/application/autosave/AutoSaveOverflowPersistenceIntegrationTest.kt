@@ -8,7 +8,7 @@ import com.starpiece.typen.data.library.LocalLibraryRepository
 import com.starpiece.typen.data.library.MarkerFileSaveFailureStore
 import com.starpiece.typen.data.library.index.LibraryIndexStore
 import com.starpiece.typen.data.repository.LocalDocumentRepository
-import com.starpiece.typen.data.serializer.dnote.DnoteDocumentSerializer
+import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
 import com.starpiece.typen.domain.common.logging.NoOpLogger
 import com.starpiece.typen.domain.document.model.Document
 import com.starpiece.typen.domain.document.model.EphemeralPage
@@ -63,7 +63,7 @@ import com.starpiece.typen.domain.document.body.BodyLookup
  * 저장이 매번 실패한다.
  *
  * 본 가드는 그 축을 실물로 잇는다 — 실 [LayoutEngineImpl] 이 오버플로시킨 뒤 격상까지 마친
- * 문서를 실 [LocalLibraryRepository] · 실 [LocalDocumentRepository] · 실 `.dnote` 직렬화로
+ * 문서를 실 [LocalLibraryRepository] · 실 [LocalDocumentRepository] · 실 `.typen` 직렬화로
  * 저장하고, 디스크에서 되읽어 구조와 페이지 순서가 보존됐는지 확인한다.
  *
  * # 오라클
@@ -98,8 +98,8 @@ class AutoSaveOverflowPersistenceIntegrationTest : BaseTest() {
 
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         fileManager = LocalFileManager(context)
-        val dnoteSerializer = DnoteDocumentSerializer(TestImageLodEncoder)
-        documentRepository = LocalDocumentRepository(fileManager, dnoteSerializer)
+        val typenSerializer = TypenDocumentSerializer(TestImageLodEncoder)
+        documentRepository = LocalDocumentRepository(fileManager, typenSerializer)
 
         val json = Json {
             prettyPrint = false
@@ -206,7 +206,7 @@ class AutoSaveOverflowPersistenceIntegrationTest : BaseTest() {
         controller.flushNow() // 자동 저장 1회 구동 (루프 미기동 — 저장 경로만 관측)
         libraryRepository.awaitThumbnailIdle()
 
-        // (i) 디스크 왕복 — 저장된 .dnote 를 실 로드 경로로 되읽는다.
+        // (i) 디스크 왕복 — 저장된 .typen 을 실 로드 경로로 되읽는다.
         val reloaded = documentRepository.openDocumentForTest(item.sourceUri)
         DocumentValidator.validate(reloaded)
 

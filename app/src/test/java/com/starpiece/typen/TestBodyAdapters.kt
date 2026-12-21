@@ -7,7 +7,7 @@ import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.data.serializer.DocumentSerializer
 import com.starpiece.typen.data.serializer.OpenMode
-import com.starpiece.typen.data.serializer.dnote.DnoteDocumentSerializer
+import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
 import com.starpiece.typen.domain.document.body.bodyKeys
 import com.starpiece.typen.domain.document.body.StrokePoints
 import com.starpiece.typen.domain.document.model.Document
@@ -55,12 +55,12 @@ fun DocumentSerializer.deserialize(input: InputStream): OpenedDocument =
     open(testFileOf(input), OpenMode.EDIT).also { it.loadAllForTest() }
 
 /** [deserialize] 와 같되 복구 전용 읽기(관계 불변식 검증 생략). */
-fun DnoteDocumentSerializer.deserializeForRecovery(input: InputStream): OpenedDocument =
+fun TypenDocumentSerializer.deserializeForRecovery(input: InputStream): OpenedDocument =
     openForRecovery(testFileOf(input)).also { it.loadAllForTest() }
 
 fun DocumentSerializer.deserializeDocument(input: InputStream): Document = deserialize(input).adoptForTest()
 
-fun DnoteDocumentSerializer.deserializeForRecoveryDocument(input: InputStream): Document =
+fun TypenDocumentSerializer.deserializeForRecoveryDocument(input: InputStream): Document =
     deserializeForRecovery(input).adoptForTest()
 
 /** 열린 문서의 모든 원본을 메모리에 올린다 — 실패하면 연 문서를 닫고 던진다. */
@@ -76,7 +76,7 @@ fun OpenedDocument.loadAllForTest(): OpenedDocument {
 
 /** 스트림 바이트를 JVM 종료 때 지워지는 임시 파일에 쓴다. */
 fun testFileOf(input: InputStream): File =
-    File.createTempFile("test-", ".dnote").apply {
+    File.createTempFile("test-", ".typen").apply {
         deleteOnExit()
         outputStream().use { input.copyTo(it) }
     }

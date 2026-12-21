@@ -134,7 +134,7 @@ class LibraryCardRobot(
     }
 
     /**
-     * DropdownMenu 의 "내보내기" 항목을 클릭한다 (.dnote Export).
+     * DropdownMenu 의 "내보내기" 항목을 클릭한다 (.typen Export).
      */
     fun clickExportMenuItem(): LibraryCardRobot {
         rule.waitForIdle()

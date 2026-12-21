@@ -30,21 +30,21 @@ import kotlin.math.abs
  * crop 은 [ImageStyle.crop] 으로 소스 이미지 crop 영역(정규화 분율)을 표현한다
  * (렌더 clip 과 crop 편집에 반영, null = crop 없음).
  *
- * 직렬화: 이 element 는 직렬화 어노테이션을 갖지 않는다 — `.dnote` wire(`"type": "image"`, 참조 키 문자열
+ * 직렬화: 이 element 는 직렬화 어노테이션을 갖지 않는다 — `.typen` wire(`"type": "image"`, 참조 키 문자열
  * `referenceKey` = [body] 의 `raw`)는 Data 층의 overlay 직렬화기가 쓰고 읽는다.
  *
  * **invariant**:
  * - **I-PE1** ([PageElement] 공통): `bounds.width > 0 && bounds.height > 0` —
  *   init 블록에서 검증, 위반 시 [DomainInvariantViolation] throw.
  *
- * **참조 키([body] 의 `raw`) 형식**: `.dnote` 형식 Spec §6.6.4 명명 규칙 (예: `media/img-{uuid}.png`).
+ * **참조 키([body] 의 `raw`) 형식**: `.typen` 형식 Spec §6.6.4 명명 규칙 (예: `media/img-{uuid}.png`).
  * 형식 검증은 본 element 책임이 아니며, [com.starpiece.typen.domain.document.validation.DocumentValidator]
- * 또는 .dnote reader 가 별도로 수행합니다.
+ * 또는 .typen reader 가 별도로 수행합니다.
  *
  * @property id element 식별자 ([ElementId], Document 안 유일)
  * @property bounds Page-local EMU 바운딩 박스 (이미지 시각 크기)
  * @property zOrder 겹침 층 값(합성 1차 키, [StackingTier] 배정 — 작을수록 아래)
- * @property body 원본 키 — `raw` 가 `.dnote` media 항목 이름(예: `media/img-{uuid}.png`)이다. 기본값이 없다.
+ * @property body 원본 키 — `raw` 가 `.typen` media 항목 이름(예: `media/img-{uuid}.png`)이다. 기본값이 없다.
  * @property mimeType MIME 타입 — 새로 넣는 이미지는 [com.starpiece.typen.domain.document.format.MediaFormat] 셋
  *   (`"image/png"`, `"image/jpeg"`, `"image/webp"`) 중 하나다. 이미 저장된 문서의 element 는 그 밖의 문자열도 담는다
  *   (reader 는 MIME 을 검사하지 않는다)
@@ -52,13 +52,13 @@ import kotlin.math.abs
  *               기본값이 없다 — 원본이 생기는 순간(이미지를 고를 때 · 파일을 읽을 때) 만든다.
  * @property transform 변환 정보 (이동, 회전, 스케일)
  * @property style 이미지 시각 스타일 (테두리 + crop 영역). 기본값: [ImageStyle.DEFAULT]
- *                 (테두리 없음, crop 없음) — style 키가 없는 구버전 .dnote 디코드 시에도 적용.
+ *                 (테두리 없음, crop 없음) — style 키가 없는 구버전 .typen 디코드 시에도 적용.
  *
  * @see PageElement
  * @see ElementTransform
  * @see ImageStyle
  * @see <a href="/Specs/domain-model/docunote-domain-model-spec">Domain Model spec §3.9.3 / §5.8</a>
- * @see <a href="/Specs/dnote/dnote-format-spec">.dnote format spec §6.6.4</a>
+ * @see <a href="/Specs/typen/typen-format-spec">.typen format spec §6.6.4</a>
  */
 class ImageElement(
     override val id: ElementId,

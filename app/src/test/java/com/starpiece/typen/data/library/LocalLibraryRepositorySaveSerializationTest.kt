@@ -6,7 +6,7 @@ import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.BaseTest
 import com.starpiece.typen.data.file.LocalFileManager
 import com.starpiece.typen.data.library.index.LibraryIndexStore
-import com.starpiece.typen.data.serializer.dnote.DnoteDocumentSerializer
+import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
 import com.starpiece.typen.domain.document.model.Document
 import com.starpiece.typen.domain.document.model.DocumentId
 import com.starpiece.typen.domain.document.model.PageId
@@ -86,7 +86,7 @@ class LocalLibraryRepositorySaveSerializationTest : BaseTest() {
     private lateinit var applicationScope: CoroutineScope
     private lateinit var documents: GatedDocumentRepository
 
-    private val dnoteSerializer = DnoteDocumentSerializer(TestImageLodEncoder)
+    private val typenSerializer = TypenDocumentSerializer(TestImageLodEncoder)
 
     @Before
     fun setUp() {
@@ -109,7 +109,7 @@ class LocalLibraryRepositorySaveSerializationTest : BaseTest() {
             manifestJson = json,
             baseDirProvider = { baseDir },
         )
-        documents = GatedDocumentRepository(dnoteSerializer)
+        documents = GatedDocumentRepository(typenSerializer)
         applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         repository = LocalLibraryRepository(
             fileManager = fileManager,
@@ -260,7 +260,7 @@ class LocalLibraryRepositorySaveSerializationTest : BaseTest() {
      * - 본문 로드 · 삭제는 [bodyLoaded] · [bodyDeleted] 를 알린다(게이트가 켜진 뒤의 첫 호출부터 관측).
      */
     private class GatedDocumentRepository(
-        private val serializer: DnoteDocumentSerializer,
+        private val serializer: TypenDocumentSerializer,
     ) : DocumentRepository {
 
         @Volatile private var gated = false

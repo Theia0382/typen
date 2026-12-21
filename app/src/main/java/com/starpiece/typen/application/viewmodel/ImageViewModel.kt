@@ -159,7 +159,7 @@ data class PlacementGhost(
  * @property imageEngine 이미지 빌더 엔진 (DIP — interface 의존, builder-only 책임).
  * @property editorViewModel [EditorCommand] dispatch + [Document] 상태 SSoT.
  * @property contentResolver Content URI 의 바이트를 읽는다 (SAF).
- * @property imageIntake 고른 바이트를 `.dnote` 가 담는 원본으로 받아들이는 포트 (형식 판별 · 다시 부호화).
+ * @property imageIntake 고른 바이트를 `.typen` 이 담는 원본으로 받아들이는 포트 (형식 판별 · 다시 부호화).
  * @property imageLodEncoder 고른 이미지의 LOD 를 만드는 인코더.
  * @property logger 이미지 준비 · 배치 진행과 실패를 남기는 로깅 포트.
  *

@@ -206,7 +206,7 @@ class EditorEngineImplRunBoundaryLandingTest {
 
     /**
      * `[A(len>0), carrier, B]` 는 편집으로 만들 수 없다(editor Spec §20.6 위임 — zero-length
-     * Run 은 단독·선두로만 생성된다) — 구버전·외부 생성 `.dnote` 로드 문서만 이 형상을 가질
+     * Run 은 단독·선두로만 생성된다) — 구버전·외부 생성 `.typen` 로드 문서만 이 형상을 가질
      * 수 있다. 이 테스트가 RED 로 바뀌면 착지 정책 변경이 이 수용 거동을 건드렸다는
      * 신호이며, 결정을 다시 상신해야 한다.
      *

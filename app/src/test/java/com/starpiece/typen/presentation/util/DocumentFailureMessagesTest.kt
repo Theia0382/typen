@@ -1,7 +1,7 @@
 package com.starpiece.typen.presentation.util
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.domain.exception.InvalidDnoteFormatException
+import com.starpiece.typen.domain.exception.InvalidTypenFormatException
 import com.starpiece.typen.domain.exception.InvalidDocumentException
 import com.starpiece.typen.domain.library.model.SaveFailureKind
 import org.junit.Test
@@ -27,7 +27,7 @@ class DocumentFailureMessagesTest {
     fun loadFailureReasonText_invalidDocumentAndFormatRejection() {
         assertThat(loadFailureReasonText(InvalidDocumentException("Document validation failed: /p (I-1: x)")))
             .isEqualTo("문서 구조 검증에 실패했습니다")
-        assertThat(loadFailureReasonText(InvalidDnoteFormatException(InvalidDnoteFormatException.Reason.values().first())))
+        assertThat(loadFailureReasonText(InvalidTypenFormatException(InvalidTypenFormatException.Reason.values().first())))
             .isEqualTo("문서 파일이 손상되었습니다")
     }
 

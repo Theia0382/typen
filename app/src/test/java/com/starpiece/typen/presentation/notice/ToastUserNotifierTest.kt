@@ -8,7 +8,7 @@ import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.BaseTest
 import com.starpiece.typen.application.notice.ExportKind
 import com.starpiece.typen.application.notice.UserNotice
-import com.starpiece.typen.domain.exception.InvalidDnoteFormatException
+import com.starpiece.typen.domain.exception.InvalidTypenFormatException
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -40,14 +40,14 @@ class ToastUserNotifierTest : BaseTest() {
 
     @Test
     fun `가져오기 실패는 분류 문면`() {
-        assertThat(shown(UserNotice.ImportFailed(InvalidDnoteFormatException(InvalidDnoteFormatException.Reason.NOT_A_ZIP))))
-            .isEqualTo("Import 실패: 이 형식은 가져올 수 없습니다 (.dnote 파일이 아님)" to Toast.LENGTH_SHORT)
+        assertThat(shown(UserNotice.ImportFailed(InvalidTypenFormatException(InvalidTypenFormatException.Reason.NOT_A_ZIP))))
+            .isEqualTo("Import 실패: 이 형식은 가져올 수 없습니다 (.typen 파일이 아님)" to Toast.LENGTH_SHORT)
     }
 
     @Test
     fun `내보내기 완료 - 이름 충돌로 번호가 붙었으면 긴 Toast 로 실제 이름을 알린다`() {
-        val notice = UserNotice.ExportCompleted(ExportKind.DNOTE, "보고서.dnote", "보고서 (1).dnote")
-        assertThat(shown(notice)).isEqualTo("같은 이름의 파일이 있어 '보고서 (1).dnote'(으)로 저장했습니다" to Toast.LENGTH_LONG)
+        val notice = UserNotice.ExportCompleted(ExportKind.TYPEN, "보고서.typen", "보고서 (1).typen")
+        assertThat(shown(notice)).isEqualTo("같은 이름의 파일이 있어 '보고서 (1).typen'(으)로 저장했습니다" to Toast.LENGTH_LONG)
     }
 
     @Test
@@ -58,7 +58,7 @@ class ToastUserNotifierTest : BaseTest() {
 
     @Test
     fun `내보내기 실패 - 대상이 남지 않았으면 짧은 실패 문면`() {
-        assertThat(shown(UserNotice.ExportFailed(ExportKind.DNOTE, targetMayRemain = false)))
+        assertThat(shown(UserNotice.ExportFailed(ExportKind.TYPEN, targetMayRemain = false)))
             .isEqualTo("내보내기 실패" to Toast.LENGTH_SHORT)
     }
 

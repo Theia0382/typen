@@ -24,7 +24,7 @@ class SessionBodyStoreRetentionTest {
 
     @Test
     fun editSession_require_doesNotKeepTheBody() {
-        val store = fixture.open(fixture.write(temp.newFile("a.dnote"), mediaBytes), retainLoaded = true)
+        val store = fixture.open(fixture.write(temp.newFile("a.typen"), mediaBytes), retainLoaded = true)
 
         runBlocking {
             store.require(fixture.strokeA)
@@ -37,7 +37,7 @@ class SessionBodyStoreRetentionTest {
 
     @Test
     fun editSession_load_keepsTheBody() {
-        val store = fixture.open(fixture.write(temp.newFile("a.dnote"), mediaBytes), retainLoaded = true)
+        val store = fixture.open(fixture.write(temp.newFile("a.typen"), mediaBytes), retainLoaded = true)
 
         runBlocking { store.load(listOf(fixture.strokeA, fixture.media)) }
 
@@ -47,7 +47,7 @@ class SessionBodyStoreRetentionTest {
 
     @Test
     fun editSession_originOfTwoStrokesInOneEntry_readsTheEntryOnce() {
-        val store = fixture.open(fixture.write(temp.newFile("a.dnote"), mediaBytes), retainLoaded = true)
+        val store = fixture.open(fixture.write(temp.newFile("a.typen"), mediaBytes), retainLoaded = true)
         val reads = store.containerForTest!!.entryReads
 
         val first = store.originOf(fixture.strokeA)
@@ -60,7 +60,7 @@ class SessionBodyStoreRetentionTest {
 
     @Test
     fun editSession_requireTwoStrokesInOneEntry_readsTheEntryOnce_andKeepsNeither() {
-        val store = fixture.open(fixture.write(temp.newFile("a.dnote"), mediaBytes), retainLoaded = true)
+        val store = fixture.open(fixture.write(temp.newFile("a.typen"), mediaBytes), retainLoaded = true)
         val reads = store.containerForTest!!.entryReads
 
         runBlocking {
@@ -75,7 +75,7 @@ class SessionBodyStoreRetentionTest {
 
     @Test
     fun singleOperation_requireTwoStrokesInOneEntry_readsTheEntryOnce() {
-        val store = fixture.open(fixture.write(temp.newFile("a.dnote"), mediaBytes), retainLoaded = false)
+        val store = fixture.open(fixture.write(temp.newFile("a.typen"), mediaBytes), retainLoaded = false)
         val reads = store.containerForTest!!.entryReads
 
         runBlocking {

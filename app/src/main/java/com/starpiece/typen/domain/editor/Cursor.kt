@@ -18,7 +18,7 @@ import com.starpiece.typen.domain.layout.model.CursorAffinity
  *   입니다 (paragraph 내부 char 자체는 reflow 가 변경하지 않음).
  * - [affinity] 는 wrap 경계·페이지 fit 경계 offset 에서 caret 을 앞 줄 끝(Upstream)과 다음 줄
  *   시작(Downstream) 중 어디에 그릴지를 정하는 시각 축입니다 — 세션 안에서만 의미를
- *   갖는 힌트이며 `.dnote` 로 영속되지 않습니다(재열기 시 Downstream 으로 되돌아갑니다).
+ *   갖는 힌트이며 `.typen` 으로 영속되지 않습니다(재열기 시 Downstream 으로 되돌아갑니다).
  *
  * **불변식**:
  * - I-CUR1: [charOffset] 은 0 이상 — `init` 블록에서 검증.

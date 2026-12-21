@@ -1,8 +1,8 @@
 package com.starpiece.typen.domain.document.model
 
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.data.serializer.dnote.PageElementSerializer
-import com.starpiece.typen.data.serializer.dnote.testOverlayWriteJson
+import com.starpiece.typen.data.serializer.typen.PageElementSerializer
+import com.starpiece.typen.data.serializer.typen.testOverlayWriteJson
 import com.starpiece.typen.domain.handwriting.model.PenType
 import com.starpiece.typen.domain.handwriting.model.StrokePoint
 import com.starpiece.typen.domain.layout.model.PointEMU

@@ -93,7 +93,7 @@ class StorageFailuresTest : BaseTest() {
     fun classifyWriteFailure_noSpace_insufficientStoragePreservingCause() {
         val failure = java.io.IOException("write failed", ErrnoException("write", OsConstants.ENOSPC))
 
-        val classified = classifyWriteFailure("/target/doc.dnote", failure)
+        val classified = classifyWriteFailure("/target/doc.typen", failure)
 
         assertThat(classified).isInstanceOf(InsufficientStorageException::class.java)
         assertThat(classified.cause).isSameInstanceAs(failure)
@@ -103,7 +103,7 @@ class StorageFailuresTest : BaseTest() {
     fun classifyWriteFailure_otherFailure_domainIoExceptionPreservingCause() {
         val failure = java.io.IOException("disk error")
 
-        val classified = classifyWriteFailure("/target/doc.dnote", failure)
+        val classified = classifyWriteFailure("/target/doc.typen", failure)
 
         assertThat(classified).isInstanceOf(DomainIOException::class.java)
         assertThat(classified.cause).isSameInstanceAs(failure)

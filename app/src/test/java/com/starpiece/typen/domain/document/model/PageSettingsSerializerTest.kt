@@ -2,7 +2,7 @@ package com.starpiece.typen.domain.document.model
 
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.data.serializer.dnote.DnoteDocumentSerializer
+import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
 import kotlinx.serialization.json.Json
 import org.junit.Test
 
@@ -13,7 +13,7 @@ import org.junit.Test
  * 키를 흡수해 실효 치수로 정규화하는 [PageSettingsSerializer]/[PageSettings.fromWire] 를
  * 컨테이너(sealed [Page]) 경로로 봉인한다.
  *
- * [json] 은 프로덕션 [DnoteDocumentSerializer.createDefaultJson] 과 동일 인스턴스다
+ * [json] 은 프로덕션 [TypenDocumentSerializer.createDefaultJson] 과 동일 인스턴스다
  * (`PolymorphicPageSerializationTest` 와 동일 경로) — sealed polymorphic decode
  * (classDiscriminator="type") 를 지나야 [PageSettings] 가 실제로 어느 [Json] 을 타는지가
  * 프로덕션과 정확히 같다.
@@ -22,7 +22,7 @@ import org.junit.Test
  */
 class PageSettingsSerializerTest {
 
-    private val json: Json = DnoteDocumentSerializer.createDefaultJson()
+    private val json: Json = TypenDocumentSerializer.createDefaultJson()
 
     /**
      * `permanent` 타입 [Page] JSON — `orientation` 은 [orientation] 이 null 이면 키 자체를

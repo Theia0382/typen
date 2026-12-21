@@ -170,7 +170,7 @@ internal class RevealGlowPathCache {
  *
  * - [StrokeElement] → [RevealBandShape.Stroke] (ERASER 등 path 산출 불가 종류의 폴백은
  *   [buildRevealDrawItems] 가 draw 시점 정보로 처리한다 — 여기서는 분류만).
- * - [ShapeElement] → `geometry.validate(shapeType)` 가 실패하면(예: `.dnote` 역직렬화로만 도달
+ * - [ShapeElement] → `geometry.validate(shapeType)` 가 실패하면(예: `.typen` 역직렬화로만 도달
  *   가능한 최소 꼭짓점 미달 도형) [RevealBandShape.Rect] 폴백, 통과하면 [RevealBandShape.Shape].
  *   `renderShapeElement` 가 실패 시 조용히 아무것도 그리지 않으므로(draw 결과로는 알 수 없다)
  *   호출 **전** 여기서 선판정한다.

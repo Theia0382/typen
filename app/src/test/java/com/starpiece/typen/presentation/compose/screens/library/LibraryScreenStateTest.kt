@@ -33,7 +33,7 @@ class LibraryScreenStateTest : BaseTest() {
         every { it.get(any(), any()) } returns null
     }
 
-    private val item = LibraryItem(id = "id-1", displayName = "보고서", sourceUri = "/x/id-1.dnote", createdAt = 0L, modifiedAt = 0L)
+    private val item = LibraryItem(id = "id-1", displayName = "보고서", sourceUri = "/x/id-1.typen", createdAt = 0L, modifiedAt = 0L)
 
     private fun setContent(uiState: LibraryUiState, openEnabled: Boolean = true, onOpen: (String) -> Unit = {}) {
         composeTestRule.setContent {

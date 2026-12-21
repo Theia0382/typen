@@ -8,7 +8,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.LargeTest
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
-import com.starpiece.typen.data.serializer.dnote.DnoteFormat
+import com.starpiece.typen.data.serializer.typen.TypenFormat
 import com.starpiece.typen.domain.library.model.LibraryItem
 import com.starpiece.typen.domain.library.repository.LibraryRepository
 import com.starpiece.typen.testing.MainActivityTestHelper
@@ -35,7 +35,7 @@ import java.io.File
  * 보강하여, ACTION_VIEW 외부 진입이 Library 인덱스 + Editor 백 스택을 자연스럽게 구성하고
  * 라이프사이클 변동 (recreate) 후에도 보존되는지를 검증한다.
  *
- * - **시나리오 #4 (ACTION_VIEW)**: 외부 .dnote → MainActivity ACTION_VIEW → SAF 결선 컴포넌트의 앱 수명
+ * - **시나리오 #4 (ACTION_VIEW)**: 외부 .typen → MainActivity ACTION_VIEW → SAF 결선 컴포넌트의 앱 수명
  *   가져오기(`LibraryRepository.importFromStream`) → 외부 열기 대기열 → AppNavHost 가 Library 위로 교체해 editor 진입
  * - **시나리오 #1 (Library 라운드트립)**: import 후 Library Repository 에 새 itemId 존재 +
  *   sourceUri 디스크 실재
@@ -197,7 +197,7 @@ class ActionViewEditorIntegrationTest {
      *
      * # 검증 흐름
      *
-     * 1. fixture .dnote 생성 (`repository.createDocument` 로 valid baseDir .dnote 발급)
+     * 1. fixture .typen 생성 (`repository.createDocument` 로 valid baseDir .typen 발급)
      * 2. 외부 임시 파일로 복사 (file:// URI 로 외부 진입 흉내 — ActionViewE2ETest 와 동일 패턴)
      * 3. ACTION_VIEW intent 발사 (`vendor MIME` + `Uri.fromFile`)
      * 4. `ActivityScenario.launch<MainActivity>(viewIntent).use { ... }` cold start
@@ -216,17 +216,17 @@ class ActionViewEditorIntegrationTest {
      */
     @Test
     fun avEditor1A_actionViewImport_persistsNewLibraryItemWithSourceUri() = runBlocking {
-        // (1) fixture 준비 — valid .dnote
+        // (1) fixture 준비 — valid .typen
         val sourceItem = repository.createDocument(displayName = "AV-EDITOR-1-A Source")
         helper.trackInstalledItemId(sourceItem.id)
         val sourceFile = File(sourceItem.sourceUri)
         assertTrue(
-            "AV-EDITOR-1-A setup: source .dnote 가 baseDir 에 존재 (${sourceFile.absolutePath})",
+            "AV-EDITOR-1-A setup: source .typen 이 baseDir 에 존재 (${sourceFile.absolutePath})",
             sourceFile.exists() && sourceFile.length() > 0,
         )
 
         // (2) 외부 임시 파일로 복사 (file:// URI 흉내 — ActionViewE2ETest 패턴)
-        val externalCopy = helper.createTempFixture("av-editor-1-a.dnote").also {
+        val externalCopy = helper.createTempFixture("av-editor-1-a.typen").also {
             sourceFile.copyTo(it, overwrite = true)
         }
 
@@ -234,7 +234,7 @@ class ActionViewEditorIntegrationTest {
         val expectedAfterImport = baselineCount + 1
 
         // (3) ACTION_VIEW intent 발사
-        val viewIntent = createActionViewIntent(externalCopy, DnoteFormat.MIME_TYPE)
+        val viewIntent = createActionViewIntent(externalCopy, TypenFormat.MIME_TYPE)
 
         // (4) cold start
         ActivityScenario.launch<MainActivity>(viewIntent).use { scenario ->
@@ -333,7 +333,7 @@ class ActionViewEditorIntegrationTest {
      *
      * # 검증 흐름
      *
-     * 1. fixture .dnote 생성 + 외부 임시 파일 복사
+     * 1. fixture .typen 생성 + 외부 임시 파일 복사
      * 2. ACTION_VIEW intent → cold start
      * 3. import 완료 대기 (count +1)
      * 4. import 결과 LibraryItem 캡처
@@ -358,14 +358,14 @@ class ActionViewEditorIntegrationTest {
         val sourceFile = File(sourceItem.sourceUri)
 
         // (2) 외부 임시 파일 복사
-        val externalCopy = helper.createTempFixture("av-editor-1-b.dnote").also {
+        val externalCopy = helper.createTempFixture("av-editor-1-b.typen").also {
             sourceFile.copyTo(it, overwrite = true)
         }
 
         val baselineCount = currentItemCount()
         val expectedAfterImport = baselineCount + 1
 
-        val viewIntent = createActionViewIntent(externalCopy, DnoteFormat.MIME_TYPE)
+        val viewIntent = createActionViewIntent(externalCopy, TypenFormat.MIME_TYPE)
         ActivityScenario.launch<MainActivity>(viewIntent).use { scenario ->
             // (3) import 완료 대기
             val achieved = waitForItemCount(expectedAfterImport, timeoutMs = 5_000L)
@@ -463,7 +463,7 @@ class ActionViewEditorIntegrationTest {
     // ─────────────────────────────────────────────────────────────
 
     /**
-     * AV-EDITOR-1-C: 손상된 .dnote (random bytes — ZIP 헤더 없음) ACTION_VIEW → import 실패 →
+     * AV-EDITOR-1-C: 손상된 .typen (random bytes — ZIP 헤더 없음) ACTION_VIEW → import 실패 →
      * `scenario.recreate()` → Library 잔존 + Repository state 일관 검증 (손상 파일 경로).
      *
      * # 검증 흐름
@@ -484,14 +484,14 @@ class ActionViewEditorIntegrationTest {
     fun avEditor1C_corruptActionViewThenRecreate_preservesLibraryWithoutImport() = runBlocking {
         // (1) 손상된 fixture (ZIP 헤더 없음 → 스테이징 복사의 앞부분 판정에서 NOT_A_ZIP 거부)
         val corruptFile = helper.createTempFixture(
-            name = "av-editor-1-c-corrupt.dnote",
+            name = "av-editor-1-c-corrupt.typen",
             bytes = byteArrayOf(0x00, 0x01, 0x02, 0x03, 0x99.toByte(), 0xFF.toByte()),
         )
 
         val baselineCount = currentItemCount()
 
         // (2) ACTION_VIEW intent
-        val viewIntent = createActionViewIntent(corruptFile, DnoteFormat.MIME_TYPE)
+        val viewIntent = createActionViewIntent(corruptFile, TypenFormat.MIME_TYPE)
 
         ActivityScenario.launch<MainActivity>(viewIntent).use { scenario ->
             assertEquals(
@@ -506,7 +506,7 @@ class ActionViewEditorIntegrationTest {
             // (4) count 변화 0 — import 실패
             val countAfterImportAttempt = currentItemCount()
             assertEquals(
-                "AV-EDITOR-1-C: 손상 .dnote 는 Library count 를 변경하지 않아야 함 " +
+                "AV-EDITOR-1-C: 손상 .typen 은 Library count 를 변경하지 않아야 함 " +
                     "(baseline=$baselineCount, current=$countAfterImportAttempt)",
                 baselineCount,
                 countAfterImportAttempt,

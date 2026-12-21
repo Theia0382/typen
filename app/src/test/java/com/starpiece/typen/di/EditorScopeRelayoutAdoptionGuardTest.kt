@@ -160,7 +160,7 @@ class EditorScopeRelayoutAdoptionGuardTest : BaseTest() {
     private val fakeItem = LibraryItem(
         id = ITEM_ID,
         displayName = "relayout-guard",
-        sourceUri = "/dev/null/relayout-guard.dnote",
+        sourceUri = "/dev/null/relayout-guard.typen",
         createdAt = 0L,
         modifiedAt = 0L,
     )

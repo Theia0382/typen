@@ -23,7 +23,7 @@ import com.starpiece.typen.domain.layout.model.RectEMU
  * Domain Layer 순수성 원칙에 따라 본 sealed interface 와 모든 자식은
  * `android.*` / `androidx.*` 의존을 가지지 않습니다.
  *
- * 직렬화: 이 타입은 직렬화 어노테이션을 갖지 않는다 — Page 의 `overlays` 는 contextual 값이고, `.dnote` wire
+ * 직렬화: 이 타입은 직렬화 어노테이션을 갖지 않는다 — Page 의 `overlays` 는 contextual 값이고, `.typen` wire
  * (`"type"` 갈래 + 종류별 필드)는 Data 층의 overlay 직렬화기가 쓰고 읽는다.
  *
  * @property id element 식별자 ([ElementId], Document 안 유일 — I-D6)
@@ -46,7 +46,7 @@ sealed interface PageElement {
      * 재생성해 구현합니다. 추상 멤버이므로 새 자식이
      * 추가되면 이 메서드를 구현하기 전까지 컴파일이 실패합니다.
      *
-     * **사용 시나리오**: `.dnote` reader 의 로드 정규화
+     * **사용 시나리오**: `.typen` reader 의 로드 정규화
      * (`domain/document/OverlayStackNormalization.kt` 의 `normalizedStacking`) 가
      * 구·외래 문서의 [zOrder] 를 [StackingTier] 값으로 다시 맞출 때 씁니다.
      *

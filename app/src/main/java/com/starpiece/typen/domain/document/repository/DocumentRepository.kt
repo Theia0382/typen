@@ -17,9 +17,9 @@ import com.starpiece.typen.domain.exception.SerializationException
  *
  * 제공 연산:
  * - 새 문서 생성
- * - `.dnote` 컨테이너에서 문서 로드
- * - 문서를 `.dnote` 컨테이너로 저장
- * - `.dnote` 파일 삭제
+ * - `.typen` 컨테이너에서 문서 로드
+ * - 문서를 `.typen` 컨테이너로 저장
+ * - `.typen` 파일 삭제
  *
  * 단일 문서 I/O 만 다룬다 — 여러 문서 목록 관리·인덱스·썸네일은
  * [com.starpiece.typen.domain.library.repository.LibraryRepository] 가 이 위에서 제공한다.
@@ -64,12 +64,12 @@ interface DocumentRepository {
     /**
      * 파일에서 문서 열기
      *
-     * 지정된 경로의 `.dnote` 컨테이너(ZIP: mimetype / media / document.json / manifest.json)를
+     * 지정된 경로의 `.typen` 컨테이너(ZIP: mimetype / media / document.json / manifest.json)를
      * 읽어 문서 값과 그 원본 본문 저장소를 한 쌍으로 돌려줍니다. 문서 값의 획 · 이미지 element 는
      * 원본 키만 가지며, 원본은 돌려받은 [OpenedDocument.bodies] 에서만 찾을 수 있습니다.
      * 닫는 책임은 받은 쪽에 있습니다.
      *
-     * @param path `.dnote` 파일 절대 경로 (예: "filesDir/library/{id}.dnote")
+     * @param path `.typen` 파일 절대 경로 (예: "filesDir/library/{id}.typen")
      * @return 열린 문서 — 문서 값과 그 본문 저장소
      * @throws FileNotFoundException 파일이 존재하지 않는 경우
      * @throws InvalidDocumentException 파일 형식이 올바르지 않거나 검증 실패
@@ -79,7 +79,7 @@ interface DocumentRepository {
      * 예시:
      * ```kotlin
      * try {
-     *     repository.openDocument("/path/to/item.dnote").use { opened ->
+     *     repository.openDocument("/path/to/item.typen").use { opened ->
      *         // opened.document · opened.bodies
      *     }
      * } catch (e: FileNotFoundException) {
@@ -117,7 +117,7 @@ interface DocumentRepository {
     /**
      * 문서를 파일로 저장
      *
-     * Document 객체를 지정된 경로에 `.dnote` 컨테이너(ZIP)로 직렬화하여 저장합니다.
+     * Document 객체를 지정된 경로에 `.typen` 컨테이너(ZIP)로 직렬화하여 저장합니다.
      *
      * 저장 전 문서 검증:
      * - 최소 1개 이상의 섹션 필요
@@ -127,7 +127,7 @@ interface DocumentRepository {
      * @param document 저장할 Document 객체
      * @param origins [document] 의 획 · 이미지 원본 출처 — [document] 와 한 쌍인 저장소. 메모리에 있는 원본은 부호화해 쓰고, 옛
      *   컨테이너에만 있는 원본은 그 바이트를 옮겨 쓴다. 이 연산은 저장소를 새 파일에 다시 묶지 않는다(호출자 몫)
-     * @param path 저장 경로 (절대 경로, 예: "/path/to/item.dnote")
+     * @param path 저장 경로 (절대 경로, 예: "/path/to/item.typen")
      * @throws InvalidDocumentException 문서 검증 실패 (유효하지 않은 구조)
      * @throws SerializationException 직렬화 중 오류 발생 (입출력 실패는 포함하지 않는다)
      * @throws InsufficientStorageException 쓰기 · 동기화가 저장 공간 부족으로 실패 — 실제 쓰기 실패를
@@ -139,7 +139,7 @@ interface DocumentRepository {
      * val document = Document.createEmpty()
      * // ... 문서 편집 ...
      * try {
-     *     repository.saveDocument(document, origins, "/path/to/item.dnote")
+     *     repository.saveDocument(document, origins, "/path/to/item.typen")
      *     // 저장 성공
      * } catch (e: InvalidDocumentException) {
      *     // 유효하지 않은 문서 구조
@@ -169,7 +169,7 @@ interface DocumentRepository {
      * 예시:
      * ```kotlin
      * try {
-     *     repository.deleteDocument("/path/to/item.dnote")
+     *     repository.deleteDocument("/path/to/item.typen")
      *     // 삭제 성공
      * } catch (e: FileNotFoundException) {
      *     // 파일이 이미 없음 (무시 가능)

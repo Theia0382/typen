@@ -79,7 +79,7 @@ class EditorBitmapCacheSessionWiringTest : BaseTest() {
     private val fakeItem = LibraryItem(
         id = ITEM_ID,
         displayName = "bitmap-cache-session",
-        sourceUri = "/dev/null/bitmap-cache-session.dnote",
+        sourceUri = "/dev/null/bitmap-cache-session.typen",
         createdAt = 0L,
         modifiedAt = 0L,
     )

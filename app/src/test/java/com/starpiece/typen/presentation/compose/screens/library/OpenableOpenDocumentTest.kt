@@ -15,7 +15,7 @@ import org.robolectric.annotation.Config
  *
  * 이 클래스는 우리 production 서브클래스이므로 참 단정이 성립한다 — 반대로
  * `ActivityResultContracts.OpenDocument`/`CreateDocument` 같은 AndroidX 기본 contract 가
- * category 를 부여하지 않는다는 단정(`DnoteVendorMimeIntegrationTest`)과는 방향이 다르다.
+ * category 를 부여하지 않는다는 단정(`TypenVendorMimeIntegrationTest`)과는 방향이 다르다.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE)
@@ -26,7 +26,7 @@ class OpenableOpenDocumentTest : BaseTest() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val contract = OpenableOpenDocument()
 
-        val intent = contract.createIntent(context, DNOTE_IMPORT_MIME_TYPES.toTypedArray())
+        val intent = contract.createIntent(context, TYPEN_IMPORT_MIME_TYPES.toTypedArray())
 
         assertThat(intent.categories).contains(Intent.CATEGORY_OPENABLE)
     }
@@ -36,11 +36,11 @@ class OpenableOpenDocumentTest : BaseTest() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val contract = OpenableOpenDocument()
 
-        val intent = contract.createIntent(context, DNOTE_IMPORT_MIME_TYPES.toTypedArray())
+        val intent = contract.createIntent(context, TYPEN_IMPORT_MIME_TYPES.toTypedArray())
 
         assertThat(intent.action).isEqualTo(Intent.ACTION_OPEN_DOCUMENT)
         assertThat(
             intent.getStringArrayExtra(Intent.EXTRA_MIME_TYPES)?.toList(),
-        ).containsExactlyElementsIn(DNOTE_IMPORT_MIME_TYPES)
+        ).containsExactlyElementsIn(TYPEN_IMPORT_MIME_TYPES)
     }
 }

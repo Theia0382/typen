@@ -12,7 +12,7 @@ import com.starpiece.typen.data.library.SidecarRecoverySnapshotStore
 import com.starpiece.typen.data.library.index.LibraryIndexStore
 import com.starpiece.typen.data.repository.LocalDocumentRepository
 import com.starpiece.typen.data.serializer.DocumentSerializer
-import com.starpiece.typen.data.serializer.dnote.DnoteDocumentSerializer
+import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
 import com.starpiece.typen.domain.common.logging.NoOpLogger
 import com.starpiece.typen.domain.document.model.Document
 import com.starpiece.typen.domain.document.model.DocumentMetadata
@@ -60,7 +60,7 @@ import com.starpiece.typen.domain.document.repository.OpenedDocument
  *
  * 결선: 실 [LocalLibraryRepository] + 실 [LocalDocumentRepository] + 실 [LocalFileManager] +
  * 실 [MarkerFileSaveFailureStore] · [SidecarRecoverySnapshotStore]. 문서 저장소의 직렬화기만
- * 실 `.dnote` 직렬화기를 감싼 훅이며, 훅이 켜진 뒤의 직렬화가 끝나면 자동 저장 루프의 Job 을 취소한다.
+ * 실 `.typen` 직렬화기를 감싼 훅이며, 훅이 켜진 뒤의 직렬화가 끝나면 자동 저장 루프의 Job 을 취소한다.
  * 취소는 원자 쓰기의 디스패처 전환 복귀에서 관측된다 — 목적지 교체까지 끝난 뒤다.
  *
  * 기대(ADR-0052 "취소된 시도는 저장하지 않았다"): 실패 마커 · 복구 사이드카가 생기지 않고 저장 상태가
@@ -80,7 +80,7 @@ class AutoSaveRealRepositoryCancellationTest : BaseTest() {
     private lateinit var applicationScope: CoroutineScope
     private lateinit var loopScope: CoroutineScope
 
-    private val dnoteSerializer = DnoteDocumentSerializer(TestImageLodEncoder)
+    private val typenSerializer = TypenDocumentSerializer(TestImageLodEncoder)
     private val hookArmed = AtomicBoolean(false)
     private val hookedSerializeCalls = AtomicInteger(0)
     private val jobToCancel = AtomicReference<Job?>(null)
@@ -88,14 +88,14 @@ class AutoSaveRealRepositoryCancellationTest : BaseTest() {
     /** 실 직렬화기를 그대로 쓰되, 훅이 켜진 뒤에는 직렬화를 끝낸 직후 [jobToCancel] 을 취소한다. */
     private val hookedSerializer = object : DocumentSerializer {
         override fun serialize(document: Document, origins: BodyOrigins, output: OutputStream) {
-            dnoteSerializer.serialize(document, output)
+            typenSerializer.serialize(document, output)
             if (hookArmed.get()) {
                 hookedSerializeCalls.incrementAndGet()
                 jobToCancel.get()?.cancel()
             }
         }
 
-        override fun open(file: File, mode: OpenMode): OpenedDocument = dnoteSerializer.open(file, mode)
+        override fun open(file: File, mode: OpenMode): OpenedDocument = typenSerializer.open(file, mode)
     }
 
     @Before
@@ -126,12 +126,12 @@ class AutoSaveRealRepositoryCancellationTest : BaseTest() {
         )
         recoverySnapshotStore = SidecarRecoverySnapshotStore(
             fileManager = fileManager,
-            serializer = dnoteSerializer,
+            serializer = typenSerializer,
             json = json,
             baseDirProvider = { baseDir },
             mainFileNameProvider = fileManager::generateLibraryFileName,
         )
-        plainDocumentRepository = LocalDocumentRepository(fileManager, dnoteSerializer)
+        plainDocumentRepository = LocalDocumentRepository(fileManager, typenSerializer)
         applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         loopScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         libraryRepository = LocalLibraryRepository(

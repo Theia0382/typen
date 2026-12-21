@@ -487,7 +487,7 @@ internal object PageNavigationGuardHarness {
         val item = LibraryItem(
             id = ITEM_ID,
             displayName = "page-nav-guard",
-            sourceUri = "/dev/null/page-nav-guard.dnote",
+            sourceUri = "/dev/null/page-nav-guard.typen",
             createdAt = 0L,
             modifiedAt = 0L,
         )

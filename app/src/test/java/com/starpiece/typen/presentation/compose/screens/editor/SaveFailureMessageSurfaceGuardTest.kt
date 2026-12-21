@@ -36,7 +36,7 @@ class SaveFailureMessageSurfaceGuardTest {
         val message = composeSaveFailureMessage(state)
 
         assertThat(message).doesNotContain("/data/")
-        assertThat(message).doesNotContain(".dnote")
+        assertThat(message).doesNotContain(".typen")
         assertThat(message).doesNotContain("DocumentId(")
         assertThat(message).isEqualTo("저장 실패: 파일을 쓰지 못했습니다. 편집 내용은 복구용으로 보존되었습니다.")
     }
@@ -71,6 +71,6 @@ class SaveFailureMessageSurfaceGuardTest {
 
     private companion object {
         const val LEAKY_MESSAGE =
-            "Failed to move temporary file to target: /data/user/0/com.starpiece.typen/files/library/abc.dnote."
+            "Failed to move temporary file to target: /data/user/0/com.starpiece.typen/files/library/abc.typen."
     }
 }

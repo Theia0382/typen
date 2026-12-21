@@ -33,7 +33,7 @@ import kotlin.math.atan2
  * **SSoT 정책**:
  * - [geometry] (꼭짓점 / 제어점) 가 도형의 **단일 진실 공급원 (SSoT)**.
  * - [bounds] 는 [geometry] 에서 파생된 캐시 값 (`geometry.calculateBounds()` + epsilon padding).
- * - wire format (.dnote) 에는 두 필드 모두 저장 (역직렬화 호환).
+ * - wire format (.typen) 에는 두 필드 모두 저장 (역직렬화 호환).
  * - invariant **I-SE1** 이 bounds-geometry 정합을 보호.
  *
  * **invariant**:

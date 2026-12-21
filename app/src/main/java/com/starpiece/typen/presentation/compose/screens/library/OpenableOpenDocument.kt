@@ -12,7 +12,7 @@ import androidx.activity.result.contract.ActivityResultContracts
  * [Intent.CATEGORY_OPENABLE] 동반을 요구하지만, AndroidX 의 기본
  * [ActivityResultContracts.OpenDocument] 는 이 category 를 부여하지 않는다. 이 category 가
  * 없으면 일부 SAF 제공자가 byte stream 으로 열 수 없는 가상(클라우드 전용) 문서까지 picker 에
- * 노출할 수 있다. 로컬 저장소의 `.dnote` 파일은 항상 openable 이므로 이 category 부여는
+ * 노출할 수 있다. 로컬 저장소의 `.typen` 파일은 항상 openable 이므로 이 category 부여는
  * 정상 Import 흐름에 영향을 주지 않는다.
  *
  * [createIntent] 만 재정의한다 — [ActivityResultContracts.OpenDocument] 의 결과 파싱

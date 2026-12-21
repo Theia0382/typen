@@ -17,7 +17,7 @@ import com.starpiece.typen.data.preferences.createUserPreferencesDataStore
 import com.starpiece.typen.data.repository.LocalDocumentRepository
 import com.starpiece.typen.data.serializer.DocumentSerializer
 import com.starpiece.typen.data.serializer.clipboard.JsonFlowFragmentCodec
-import com.starpiece.typen.data.serializer.dnote.DnoteDocumentSerializer
+import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
 import com.starpiece.typen.domain.document.repository.DocumentRepository
 import com.starpiece.typen.domain.editor.fragment.FlowFragmentCodec
 import com.starpiece.typen.domain.library.naming.DefaultFileNameGenerator
@@ -48,7 +48,7 @@ import java.io.File
  *
  * # 책임 범위
  *
- * - 외부 데이터 소스 (파일 시스템, .dnote 직렬화, 라이브러리 인덱스)
+ * - 외부 데이터 소스 (파일 시스템, .typen 직렬화, 라이브러리 인덱스)
  * - PDF Export 관련 컴포넌트 (PdfExporter / RenderStackAssembler) 는
  * [presentationModule] 소관 — 본 모듈은 외부 데이터 소스 책임만 보유.
  *
@@ -62,7 +62,7 @@ import java.io.File
  * ↑ 구현
  * LocalDocumentRepository
  * ├── FileManager (Interface) ← LocalFileManager
- * └── DocumentSerializer (Interface) ← DnoteDocumentSerializer
+ * └── DocumentSerializer (Interface) ← TypenDocumentSerializer
  *
  * LibraryRepository (Domain Interface)
  * ↑ 구현
@@ -72,7 +72,7 @@ import java.io.File
  * ├── LibraryIndexStore
  * │ ├── FileManager
  * │ ├── Json (named "libraryIndexJson", prettyPrint=true)
- * │ ├── Json (named "dnoteManifestJson", ignoreUnknownKeys=true)
+ * │ ├── Json (named "typenManifestJson", ignoreUnknownKeys=true)
  * │ └── baseDirProvider: () -> File
  * ├── CoroutineScope (named "applicationScope", SupervisorJob+IO)
  * ├── ThumbnailGenerator
@@ -130,26 +130,26 @@ val dataModule = module {
  single<FileManager> { get<LocalFileManager>() }
 
  /**
- * DnoteDocumentSerializer 구체 타입 (Singleton).
+ * TypenDocumentSerializer 구체 타입 (Singleton).
  *
  * [SidecarRecoverySnapshotStore] 가 복구 스냅샷 payload 읽기(`openForRecovery` — 관계 불변식 검증을 생략하는 복구 전용
  * 읽기)를 위해 구체 타입에 직접 의존합니다 — 포트 `DocumentSerializer` 표면에 없는 구체 전용 API 입니다. SRP 위반 최소 —
- * 그 저장소는 본질적으로 .dnote 컨테이너 전용 책임이므로 수용 가능.
+ * 그 저장소는 본질적으로 .typen 컨테이너 전용 책임이므로 수용 가능.
  *
  * 획 · 이미지 원본은 문서 값 밖 본문 저장소가 쥔다 — 저장은 호출자가 넘긴 원본 출처에서 원본을 얻고(메모리 원본은 부호화,
  * 옛 컨테이너 원본은 옮겨 쓰기), 읽기는 3.x 판이면 구조 · LOD 만 읽어 원본을 지연 읽는 세션 저장소를, 2.x 면 모든 원본을 고정한
  * 저장소를 돌려준다. 2.x 이미지 LOD 는 플랫폼 코덱이 필요해 Presentation 의
  * [com.starpiece.typen.domain.document.body.ImageLodEncoder] 구현을 주입받는다.
  */
- single { DnoteDocumentSerializer(imageLodEncoder = get(), logger = get()) }
+ single { TypenDocumentSerializer(imageLodEncoder = get(), logger = get()) }
 
  /**
- * DocumentSerializer alias (동일 [DnoteDocumentSerializer] 인스턴스).
+ * DocumentSerializer alias (동일 [TypenDocumentSerializer] 인스턴스).
  *
- * [DocumentRepository] 등 인터페이스 의존자가 사용. `get<DnoteDocumentSerializer>()` 로
+ * [DocumentRepository] 등 인터페이스 의존자가 사용. `get<TypenDocumentSerializer>()` 로
  * 동일 인스턴스를 재사용하여 메모리 효율 + Json 인스턴스 공유.
  */
- single<DocumentSerializer> { get<DnoteDocumentSerializer>() }
+ single<DocumentSerializer> { get<TypenDocumentSerializer>() }
 
  /**
  * 흐름 조각 클립 표현 코덱 (Singleton) — 클립보드 앱 전용 표현(클립 설명 extras)의 JSON 해독 · 부호화(ADR-0293).
@@ -190,12 +190,12 @@ val dataModule = module {
  }
 
  /**
- * .dnote manifest 부분 파싱 전용 Json.
+ * .typen manifest 부분 파싱 전용 Json.
  *
  * manifest 필드가 스키마 진화로 늘어날 수 있어 `ignoreUnknownKeys = true` 로 forward
  * compat 를 유지한다. prettyPrint 는 무관 (decode only).
  */
- single<Json>(named("dnoteManifestJson")) {
+ single<Json>(named("typenManifestJson")) {
  Json {
  prettyPrint = false
  ignoreUnknownKeys = true
@@ -244,7 +244,7 @@ val dataModule = module {
  * 앱 캐시 디렉토리 (Singleton).
  *
  * `androidContext().cacheDir` 의 SSoT — [LocalLibraryRepository] 가 썸네일 디스크 캐시
- * (`cacheDir/library/thumbnails/{id}.webp`) + import tmp 디렉토리 (`cacheDir/dnote-import/`)
+ * (`cacheDir/library/thumbnails/{id}.webp`) + import tmp 디렉토리 (`cacheDir/typen-import/`)
  * 의 루트로 사용합니다.
  *
  * # 명명 규약 근거
@@ -264,15 +264,15 @@ val dataModule = module {
  /**
  * LibraryIndexStore (Singleton).
  *
- * `library_index.json` 영속화 + .dnote 스캔 자가 복구 책임.
- * baseDirProvider 는 [LocalFileManager.getDefaultDirectory] 를 lazy 호출 (테스트 주입성) — `.dnote` 스캔과
+ * `library_index.json` 영속화 + .typen 스캔 자가 복구 책임.
+ * baseDirProvider 는 [LocalFileManager.getDefaultDirectory] 를 lazy 호출 (테스트 주입성) — `.typen` 스캔과
  * 인덱스 파일 위치가 이 경로 하나를 쓴다.
  */
  single<LibraryIndexStore> {
  LibraryIndexStore(
  fileManager = get(),
  json = get(named("libraryIndexJson")),
- manifestJson = get(named("dnoteManifestJson")),
+ manifestJson = get(named("typenManifestJson")),
  baseDirProvider = { File(get<LocalFileManager>().getDefaultDirectory()) },
  logger = get(),
  )
@@ -303,7 +303,7 @@ val dataModule = module {
  /**
  * SaveFailureStore (Singleton) — 마커 파일 기반 실 구현.
  *
- * `filesDir/library/{itemId}.dnote.savefail` 소형 JSON — [MarkerFileSaveFailureStore] 참조.
+ * `filesDir/library/{itemId}.typen.savefail` 소형 JSON — [MarkerFileSaveFailureStore] 참조.
  * [com.starpiece.typen.application.autosave.AutoSaveController.noOp] 구성(자동 저장 재료
  * 미주입 단위 테스트 등)은 이 singleton 을 거치지 않고 [NoOpSaveFailureStore] 를 직접 사용한다.
  */
@@ -319,8 +319,8 @@ val dataModule = module {
  /**
  * RecoverySnapshotStore (Singleton) — 사이드카 파일 기반 실 구현.
  *
- * `filesDir/library/recovery/{itemId}.dnote.recovery`(+`-meta`) — [SidecarRecoverySnapshotStore]
- * 참조. `mainFileNameProvider` 는 본 `.dnote` 명명 규약의 소유자
+ * `filesDir/library/recovery/{itemId}.typen.recovery`(+`-meta`) — [SidecarRecoverySnapshotStore]
+ * 참조. `mainFileNameProvider` 는 본 `.typen` 명명 규약의 소유자
  * ([LocalFileManager.generateLibraryFileName]) 를 함수 참조로 주입한다 —
  * [FileManager] 인터페이스 자체에는 이 파생 메서드가 없어 구체 타입을 통해서만 얻을 수
  * 있다. [com.starpiece.typen.application.autosave.AutoSaveController.noOp] 구성은 이
@@ -330,7 +330,7 @@ val dataModule = module {
  single<RecoverySnapshotStore> {
  SidecarRecoverySnapshotStore(
  fileManager = get(),
- serializer = get<DnoteDocumentSerializer>(),
+ serializer = get<TypenDocumentSerializer>(),
  json = get(named("saveFailureJson")),
  baseDirProvider = { File(get<LocalFileManager>().getDefaultDirectory()) },
  mainFileNameProvider = get<LocalFileManager>()::generateLibraryFileName,
@@ -341,7 +341,7 @@ val dataModule = module {
  /**
  * ViewportAnchorStore (Singleton) — 사이드카 파일 기반 실 구현.
  *
- * `filesDir/library/{itemId}.dnote.viewport` — [SidecarViewportAnchorStore] 참조. 항목별
+ * `filesDir/library/{itemId}.typen.viewport` — [SidecarViewportAnchorStore] 참조. 항목별
  * 마지막 뷰포트 앵커만 담는다(문서 본문·wire 무관, 앱 로컬).
  */
  single<ViewportAnchorStore> {
@@ -356,7 +356,7 @@ val dataModule = module {
  /**
  * PageFlowAxisStore (Singleton) — 사이드카 파일 기반 실 구현.
  *
- * `filesDir/library/{itemId}.dnote.pageflow` — [SidecarPageFlowAxisStore] 참조. 항목별 페이지 배열 축(이
+ * `filesDir/library/{itemId}.typen.pageflow` — [SidecarPageFlowAxisStore] 참조. 항목별 페이지 배열 축(이
  * 문서만의 방향)만 담는다(문서 본문·wire 무관, 앱 로컬).
  */
  single<PageFlowAxisStore> {
@@ -375,7 +375,7 @@ val dataModule = module {
  *
  * - 생성자 init 에서 [applicationScope] 로 비동기 로드
  * - 모든 mutation 후 [LibraryIndexStore.save] 호출
- * - rename 시 .dnote manifest 도 재직렬화 (displayName 동기화)
+ * - rename 시 .typen manifest 도 재직렬화 (displayName 동기화)
  *
  * # Singleton 채택 근거
  *

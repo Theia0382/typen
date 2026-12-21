@@ -79,7 +79,7 @@ class MarkerFileSaveFailureStoreTest : BaseTest() {
 
     private fun markerFile(itemId: String): File {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        return File(File(context.filesDir, "library"), "$itemId.dnote.savefail")
+        return File(File(context.filesDir, "library"), "$itemId.typen.savefail")
     }
 
     @Test
@@ -146,7 +146,7 @@ class MarkerFileSaveFailureStoreTest : BaseTest() {
     fun `T-LG1 - legacy marker without kind is read as UNKNOWN and its message is dropped`() = runTest {
         val itemId = "item-lg1"
         markerFile(itemId).apply { parentFile?.mkdirs() }.writeText(
-            """{"failedAt":7,"reason":"Failed to move temporary file to target: /data/user/0/x/files/library/a.dnote."}""",
+            """{"failedAt":7,"reason":"Failed to move temporary file to target: /data/user/0/x/files/library/a.typen."}""",
             Charsets.UTF_8,
         )
 

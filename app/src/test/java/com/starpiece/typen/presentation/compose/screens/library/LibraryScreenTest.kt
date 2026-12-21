@@ -95,7 +95,7 @@ class LibraryScreenTest : BaseTest() {
     ): LibraryItem = LibraryItem(
         id = id,
         displayName = displayName,
-        sourceUri = "/tmp/test/$id.dnote",
+        sourceUri = "/tmp/test/$id.typen",
         createdAt = 0L,
         modifiedAt = modifiedAt,
     )

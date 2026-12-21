@@ -58,7 +58,7 @@ FAMILY_SOURCE_RELPATH = "app/src/test/java/com/starpiece/typen/DecisionIdResidue
 LITERAL_RE = re.compile(r'"(?:[^"\\]|\\.)*"')
 
 MODULE_SPEC_RELPATHS = {
-    "dnote": "dnote/dnote-format-spec.md",
+    "typen": "typen/typen-format-spec.md",
     "domain-model": "domain-model/docunote-domain-model-spec.md",
     "editor": "editor/docunote-editor-spec.md",
     "export": "export/docunote-export-spec.md",

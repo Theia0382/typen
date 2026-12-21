@@ -2,7 +2,7 @@ package com.starpiece.typen.data.library
 
 import com.starpiece.typen.data.serializer.OpenMode
 import com.starpiece.typen.data.file.FileManager
-import com.starpiece.typen.data.serializer.dnote.DnoteDocumentSerializer
+import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
 import com.starpiece.typen.domain.common.logging.Logger
 import com.starpiece.typen.domain.common.logging.NoOpLogger
 import com.starpiece.typen.domain.document.body.bodyKeys
@@ -25,14 +25,14 @@ import java.io.File
  * [RecoverySnapshotStore] 의 사이드카 파일 기반 구현.
  *
  * `filesDir/library/recovery/` 전용 하위 디렉토리에 항목당 최대 2 파일을 둔다 — payload
- * (`{itemId}.dnote.recovery`, 완전 `.dnote` 컨테이너 사본)와 meta(`{itemId}.dnote.recovery-meta`,
- * 소형 JSON). 두 파일 모두 `.dnote` 로 끝나지 않아, 라이브러리 인덱스 자가 복구 스캔
- * (`.dnote` 확장자 필터 + 비재귀 `listFiles()`)이 이 하위 디렉토리와 그 안 파일을 자연히
+ * (`{itemId}.typen.recovery`, 완전 `.typen` 컨테이너 사본)와 meta(`{itemId}.typen.recovery-meta`,
+ * 소형 JSON). 두 파일 모두 `.typen` 으로 끝나지 않아, 라이브러리 인덱스 자가 복구 스캔
+ * (`.typen` 확장자 필터 + 비재귀 `listFiles()`)이 이 하위 디렉토리와 그 안 파일을 자연히
  * 건드리지 않는다.
  *
  * # 2 파일 커밋 프로토콜
  *
- * [record] 는 4 단계로 진행한다: (1) 본 `.dnote` 의 현재 mtime 을 기준선으로 캡처, (2) 기존
+ * [record] 는 4 단계로 진행한다: (1) 본 `.typen` 의 현재 mtime 을 기준선으로 캡처, (2) 기존
  * meta 를 먼저 삭제해 구 세대를 무효화, (3) payload 기록, (4) meta 기록. meta 를 **먼저
  * 지우는 이유**는 2 세대 이상 교체 시의 중단 창을 없애기 위해서다 — payload 만 새로 쓰고
  * meta 가 구 세대인 채로 중단되면, "meta 는 있는데 payload 가 최신"인 판정 불가 상태가
@@ -42,7 +42,7 @@ import java.io.File
  *
  * # 세대 대조 (제시 판정)
  *
- * meta 는 기록 시점 본 `.dnote` 의 mtime(기준선)을 함께 보유한다. [findProposable] 은
+ * meta 는 기록 시점 본 `.typen` 의 mtime(기준선)을 함께 보유한다. [findProposable] 은
  * 현재 본 파일의 mtime 을 그 기준선과 비교해, 같으면(본 파일이 실패 당시 그대로) 제시하고
  * 다르면(그 사이 다른 저장이 본 파일을 갱신했거나 시각이 역행했다) 계보가 끊긴 것으로
  * 보아 소거한다. 본 파일이 아예 없는 경우는 이 비교보다 먼저 판정한다 — 그러지 않으면
@@ -74,31 +74,31 @@ import java.io.File
  * [readDocument] 의 읽기 실패(손상된 payload)와 [findProposable] 의 손상된 meta(파싱
  * 실패)는 모두 그 사이드카 양 파일을 저장소 스스로 소거한 뒤 `null` 을 반환한다 —
  * "제시 불가 = 소거" 로 통일한다. 어느 쪽이든 복구 수단이 없는 상태이므로, 소거하지
- * 않고 남겨두면 재진입마다 다시 판정을 시도할 뿐 아니라 완전 `.dnote` 컨테이너 사본인
+ * 않고 남겨두면 재진입마다 다시 판정을 시도할 뿐 아니라 완전 `.typen` 컨테이너 사본인
  * payload 가 회수 경로 없이 영구 잔존한다.
  *
- * # 본 `.dnote` 명명 규약 소비
+ * # 본 `.typen` 명명 규약 소비
  *
  * [mainFileNameProvider] 는 본 라이브러리 파일의 이름 파생 규약
  * ([com.starpiece.typen.data.file.LocalFileManager.generateLibraryFileName]) 을 함수
- * 참조로 주입받는다 — 이 저장소가 `"$itemId.dnote"` 형태 문자열을 직접 조립하면, 명명
+ * 참조로 주입받는다 — 이 저장소가 `"$itemId.typen"` 형태 문자열을 직접 조립하면, 명명
  * 규약이 바뀔 때 이 클래스가 조용히 어긋나는 중복 지식이 생긴다. [FileManager] 인터페이스
  * 자체에는 그 파생 메서드가 없어([FileManager] 는 path 기반 4 연산만 제공) 함수 참조
  * 주입이 유일한 소비 경로다.
  *
  * @property fileManager atomic write/read 위임 대상([FileManager.writeAtomic])
- * @property serializer .dnote payload 직렬화/복구 역직렬화 —
- *   [DnoteDocumentSerializer.serialize] / [DnoteDocumentSerializer.openForRecovery]
+ * @property serializer .typen payload 직렬화/복구 역직렬화 —
+ *   [TypenDocumentSerializer.serialize] / [TypenDocumentSerializer.openForRecovery]
  * @property json meta payload 직렬화용 Json
  * @property baseDirProvider 라이브러리 디렉토리 제공자 — `recovery/` 하위 디렉토리가 이
  *   경로 아래 위치한다([com.starpiece.typen.data.library.MarkerFileSaveFailureStore] 와
  *   동형의 경로 SSoT 주입)
- * @property mainFileNameProvider 항목 ID → 본 `.dnote` 파일 이름 파생 함수(소비 전용)
+ * @property mainFileNameProvider 항목 ID → 본 `.typen` 파일 이름 파생 함수(소비 전용)
  * @property logger 스냅샷 계보 · 정리 실패를 남기는 로깅 포트
  */
 class SidecarRecoverySnapshotStore(
     private val fileManager: FileManager,
-    private val serializer: DnoteDocumentSerializer,
+    private val serializer: TypenDocumentSerializer,
     private val json: Json,
     private val baseDirProvider: () -> File,
     private val mainFileNameProvider: (String) -> String,
@@ -117,11 +117,11 @@ class SidecarRecoverySnapshotStore(
          */
         private const val RECOVERY_DIR_NAME = "recovery"
 
-        /** payload 접미사 — `.dnote` 로 끝나지 않아 인덱스 스캔 필터를 자연히 벗어난다. */
-        private const val PAYLOAD_SUFFIX = ".dnote.recovery"
+        /** payload 접미사 — `.typen` 으로 끝나지 않아 인덱스 스캔 필터를 자연히 벗어난다. */
+        private const val PAYLOAD_SUFFIX = ".typen.recovery"
 
         /** meta 접미사. */
-        private const val META_SUFFIX = ".dnote.recovery-meta"
+        private const val META_SUFFIX = ".typen.recovery-meta"
     }
 
     /** 이 저장소의 모든 연산을 직렬화하는 잠금 — 클래스 KDoc "# 잠금". IO 전환 안쪽에서만 연다. */
@@ -153,7 +153,7 @@ class SidecarRecoverySnapshotStore(
                 logger.warning(TAG, "Failed to delete stale recovery meta before re-record: ${meta.absolutePath}")
             }
 
-            // 3. payload 기록 — 완전 .dnote 컨테이너 사본 (media 포함).
+            // 3. payload 기록 — 완전 .typen 컨테이너 사본 (media 포함).
             fileManager.writeAtomic(payloadFile(itemId).absolutePath) { output ->
                 serializer.serialize(document, origins, output)
             }
@@ -332,7 +332,7 @@ class SidecarRecoverySnapshotStore(
 /**
  * [SidecarRecoverySnapshotStore] meta 파일의 wire 페이로드.
  *
- * [baselineMainMtime] 은 사이드카 기록 시점 본 `.dnote` 파일의 mtime(부재 시 0L) —
+ * [baselineMainMtime] 은 사이드카 기록 시점 본 `.typen` 파일의 mtime(부재 시 0L) —
  * [RecoverySnapshotStore] 의 도메인 소비자에게는 노출되지 않는 내부 대조 필드다.
  *
  * [kind] · [diagnostic] 이 원인의 정본이다(없거나 모르는 이름이면 [SaveFailureKind.UNKNOWN]).
