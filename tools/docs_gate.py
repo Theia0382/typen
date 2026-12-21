@@ -8,12 +8,12 @@
 ---------
   G1  링크 무결성        현행 문서의 내부 링크가 문서 기준 상대 경로이고 실존 파일(확장자까지)을 가리키는가
                          — `/` 로 시작하는 절대 경로 링크는 대상과 무관하게 위반이다
-  G2  도달성             진입점(Home · _Sidebar)에서 링크로 집합 S 전량에 닿는가
+  G2  도달성             진입점(README)에서 링크로 집합 S 전량에 닿는가
   G3  없는 심볼 지목     문서의 코드 앵커(경로 · 경로:심볼 · 패키지 경로)가 코드에 실존하는가
   G4  버전 파일명 금지   `Specs/` 아래 버전 파일명(-v0.0) 잔존·신규 생성 금지
   G5  버전 직링크 금지   현행 문서가 동결 버전 파일을 직접 링크하지 않는가
   G6  등급 무표기 검출   `§0 표기 규약` 보유 Spec 의 모든 절이 등급을 표기하는가
-  G7  인덱스 등재 정합   `Home.md` 현행 문서 표 ↔ 집합 S 양방향 대조
+  G7  인덱스 등재 정합   `README.md` 현행 문서 표 ↔ 집합 S 양방향 대조
   G8  라벨 버전 자칭 금지 상호참조 링크 라벨(및 `Specs/` H1·`Version` 행)이 버전을 자칭하지 않는가
   G9  ADR 원장 정합      `Decisions.md` 원장 ↔ ADR 파일 정합 — (구조) · ① 행 대응 · ② 머리 표 ·
                          ③ 주제 · ④ 생성 영역 최신성 · ⑤ 관계 대칭. 검사 본체는 `tools/adr_ledger.py` 의
@@ -111,9 +111,9 @@ OVERVIEW = "Overview.md"
 ARCHIVES_DIR = "Archives"
 ARCHIVES_INDEX = "Archives.md"
 # 현행 문서 전량 표(G7)를 가진 인덱스 문서
-INDEX_DOC = "Home.md"
+INDEX_DOC = "README.md"
 
-ENTRY_POINTS = [INDEX_DOC, "_Sidebar.md"]
+ENTRY_POINTS = [INDEX_DOC]
 
 # 집합 S 에서 제외하는 템플릿 (규약 문서이지 현행 대상 문서가 아니다)
 TEMPLATES = [SPECS_DIR + "/" + adr_ledger.SPEC_TEMPLATE, DECISIONS_DIR + "/adr-template.md"]
@@ -649,7 +649,7 @@ def gate_g6(ctx):
 
 
 def gate_g7(ctx):
-    """`Home.md` 현행 문서 표(`## 3.` 절의 첫 표) ↔ 집합 S 양방향 대조."""
+    """`README.md` 현행 문서 표(`## 3.` 절의 첫 표) ↔ 집합 S 양방향 대조."""
     vs = []
     docs_md = ctx.docs.get(INDEX_DOC)
     if docs_md is None:
@@ -846,9 +846,9 @@ def report(ctx, results, baseline, revision, verbose_limit):
 
 SELF_TEST_FILES = {
     # 진입점 -----------------------------------------------------------------
-    "Home.md": """# Home
+    "README.md": """# 문서
 
-- [Sidebar](_Sidebar.md)
+- [Overview](Overview.md)
 
 ## 3. 현행 문서 전량
 
@@ -868,11 +868,6 @@ SELF_TEST_FILES = {
 | 템플릿 | §1 |
 
 원장 행이 없는 ADR (G9 ① 픽스처 — 도달성은 여기서 보장): [ADR-0004](Decisions/ADR-0004-라.md)
-""",
-    "_Sidebar.md": """# 탐색
-
-- [Home](Home.md)
-- [Overview](Overview.md)
 """,
     # 1층 --------------------------------------------------------------------
     "Overview.md": """# Overview
@@ -1055,8 +1050,8 @@ SELF_TEST_EXPECT = {
     ("G4", "Specs/beta/beta-spec-v0.3.md", "versioned-file"),
     ("G5", "Specs/alpha/alpha-spec.md", "../../Archives/Specs/alpha/alpha-spec-v0.1.md"),
     ("G6", "Specs/alpha/alpha-spec.md", "heading:3. 무표기 절"),
-    ("G7", "Home.md", "missing-row:Orphan.md"),
-    ("G7", "Home.md", "phantom-row:Ghost.md"),
+    ("G7", "README.md", "missing-row:Orphan.md"),
+    ("G7", "README.md", "phantom-row:Ghost.md"),
     ("G8", "Specs/alpha/alpha-spec.md", "label:Overview v1.2"),          # ① 비-legacy
     ("G8", "Specs/beta/beta-spec-v0.3.md", "label:Overview v1.2"),       # ② legacy 도 검출
     ("G8", "Specs/alpha/alpha-spec.md", "label:wire v2.6 형상"),         # ⑤ wire 세대는 라벨 밖에서만 보존
@@ -1089,14 +1084,13 @@ SELF_TEST_FORBID = {
     ("G1", "Specs/alpha/alpha-spec.md", "#4-정상-절-계약"),               # 같은 문서 앵커
     ("G6", "Specs/alpha/alpha-spec.md", "heading:1. 계약 [계약]"),
     ("G6", "Specs/beta/beta-spec-v0.3.md", "heading:1. 계약"),        # legacy 면제
-    ("G7", "Home.md", "missing-row:Specs/spec-template.md"),          # 템플릿은 S 밖
+    ("G7", "README.md", "missing-row:Specs/spec-template.md"),          # 템플릿은 S 밖
     ("G3", "Specs/alpha/alpha-spec.md",
      "sym:app/src/main/java/com/starpiece/docunote/domain/alpha/Alpha.kt:computeAlpha"),
     ("G3", "Specs/alpha/alpha-spec.md", "pascal:AlphaEncoder"),          # fun interface 선언 인식(전역 선언 집합)
     ("G3", "Specs/alpha/alpha-spec.md",
      "sym:app/src/main/java/com/starpiece/docunote/domain/alpha/Alpha.kt:AlphaEncoder"),
     ("G8", "Specs/alpha/alpha-spec.md", "label:없음"),                   # ③ 무버전
-    ("G8", "_Sidebar.md", "label:Overview"),                                  # ③ 무버전
     ("G8", "Specs/alpha/alpha-spec.md", "label:Ghost v9.9"),             # ④ 코드펜스 내부
     ("G8", "Archives.md", "label:사료 v0.1"),                            # ⑦ Archives 문서 자체 면제
     ("G8", "Specs/alpha/alpha-spec.md", "h1:Alpha Spec"),                # ⑧ 무버전 H1 은 미검출
@@ -1105,10 +1099,10 @@ SELF_TEST_FORBID = {
     ("G9", "Decisions/ADR-0009-자.md", "partial-refs"),                  # 참조가 있으면 무참조 아님
     ("G9", "Decisions.md", "topic:ADR-0001:아키텍처 · 기반 기술"),       # 이름 안 ` · ` 는 구분자가 아니다
     ("G2", "Decisions/ADR-0004-라.md", "orphan"),                        # 원장 밖 링크로 도달
-    ("G7", "Home.md", "missing-row:Decisions/ADR-0001-가.md"),           # ADR 파일은 G7 allowlist
-    ("G7", "Home.md", "missing-row:Archives/Specs/alpha/alpha-spec-v0.1.md"),  # Archives 는 S 밖
+    ("G7", "README.md", "missing-row:Decisions/ADR-0001-가.md"),           # ADR 파일은 G7 allowlist
+    ("G7", "README.md", "missing-row:Archives/Specs/alpha/alpha-spec-v0.1.md"),  # Archives 는 S 밖
     ("G2", "Archives/Plan/옛계획.md", "orphan"),                          # Archives 는 S 밖 (링크 없는 사료)
-    ("G7", "Home.md", "missing-row:Archives/Plan/옛계획.md"),             # Archives 는 S 밖 (링크 없는 사료)
+    ("G7", "README.md", "missing-row:Archives/Plan/옛계획.md"),             # Archives 는 S 밖 (링크 없는 사료)
     ("G5", "Archives.md", "Archives/Specs/alpha/alpha-spec-v0.1.md"),     # Archives 색인 문서 면제
 }
 
@@ -1263,8 +1257,8 @@ def _default_code_root_run(tmp, name, with_app):
         with open(os.path.join(here, script), encoding="utf-8") as src, \
                 open(os.path.join(tools_dir, script), "w", encoding="utf-8") as dst:
             dst.write(src.read())
-    with open(os.path.join(repo, "docs", "Home.md"), "w", encoding="utf-8") as f:
-        f.write("# Home\n")
+    with open(os.path.join(repo, "docs", "README.md"), "w", encoding="utf-8") as f:
+        f.write("# 문서\n")
     if with_app:
         os.makedirs(os.path.join(repo, "app", "src"))
     r = subprocess.run([sys.executable, os.path.join(tools_dir, "docs_gate.py"), "--no-baseline"],

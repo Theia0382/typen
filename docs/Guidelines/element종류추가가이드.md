@@ -165,7 +165,7 @@ git -C <저장소 루트>/docs -c core.quotePath=false grep -nE '도형 ?[·/,] 
 
 두 식 가운데 하나 이상이 적중하는 현행 문서:
 
-- [Home](../Home.md) · [Overview](../Overview.md) · [QA 인덱스](../QA.md)
+- [문서 진입점](../README.md) · [Overview](../Overview.md) · [QA 인덱스](../QA.md)
 - [dnote Spec](../Specs/dnote/dnote-format-spec.md) · [domain-model Spec](../Specs/domain-model/docunote-domain-model-spec.md) · [editor Spec](../Specs/editor/docunote-editor-spec.md) · [export Spec](../Specs/export/docunote-export-spec.md) · [foundation Spec](../Specs/foundation/docunote-foundation-spec.md) · [gesture Spec](../Specs/gesture/docunote-gesture-spec.md) · [handwriting Spec](../Specs/handwriting/docunote-handwriting-spec.md)
 - [image Spec](../Specs/image/docunote-image-spec.md) · [layout-engine Spec](../Specs/layout-engine/docunote-layout-engine-spec.md) · [renderer Spec](../Specs/renderer/docunote-renderer-spec.md) · [shape Spec](../Specs/shape/docunote-shape-spec.md) · [ui-assembly Spec](../Specs/ui-assembly/docunote-ui-assembly-spec.md)
 
@@ -196,7 +196,7 @@ git -C <저장소 루트>/docs -c core.quotePath=false grep -nE '도형 ?[·/,] 
 
 ## 9. 유지 [위임]
 
-- **갱신 트리거** — [Home](../Home.md) §2 문서 갱신 트리거 표의 "`PageElement` 종류 분기(…) 또는 도형·이미지 쌍 열거(…) 신설·제거" 행이 이 문서를 가리킨다. 그런 코드를 더하거나 없애는 변경은 이 문서의 해당 행을 더하거나 고치거나 결번한다.
+- **갱신 트리거** — [문서 진입점](../README.md) §2 문서 갱신 트리거 표의 "`PageElement` 종류 분기(…) 또는 도형·이미지 쌍 열거(…) 신설·제거" 행이 이 문서를 가리킨다. 그런 코드를 더하거나 없애는 변경은 이 문서의 해당 행을 더하거나 고치거나 결번한다.
 - **검출 열** — 한 지점의 검출 기제가 바뀌면(쌍 열거를 포괄 갈래 없는 종류 분기로 바꾸는 등) 그 행의 검출 열을 고친다.
 - **앵커** — 이 문서는 `§0 표기 규약` 을 가지므로 문서 게이트 G3 의 검사 대상이다. 행이 가리키는 심볼이 사라지거나 이름이 바뀌면 error 로 드러난다.
 - **경로** — 컴파일 강제 지점의 KDoc · 주석과 트립와이어의 실패 메시지가 이 문서의 경로(`Guidelines/element종류추가가이드`)를 가리킨다. 파일명을 바꾸면 그 링크도 함께 고친다.
