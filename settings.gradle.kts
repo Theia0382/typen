@@ -19,6 +19,6 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Docunote"
+rootProject.name = "Typen"
 include(":app")
 include(":benchmark")

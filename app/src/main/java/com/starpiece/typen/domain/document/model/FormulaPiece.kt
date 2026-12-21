@@ -1,0 +1,50 @@
+package com.starpiece.typen.domain.document.model
+
+import com.starpiece.typen.domain.formula.FormulaDigests
+import com.starpiece.typen.domain.formula.FormulaDisplay
+import com.starpiece.typen.domain.formula.FormulaLayout
+import kotlinx.serialization.Serializable
+
+/**
+ * 수식 한 자리의 내용 — 수식 [Run] 이 담는다(ADR-0281).
+ *
+ * [source] 는 편집의 정본(typst 수식 소스, `$` 없이)이고, [layout] 은 문서에 저장되는 그림의 정본이다(ADR-0280). 결과는
+ * 무효 판정 키가 지금 수식과 어긋날 때만 버리고 다시 조판한다 — 엔진 판이 달라도 그대로 쓴다. 결과가 없으면(조판 전 ·
+ * 조판 실패) null 이다. 실패 상태는 저장하지 않는다 — 결과가 없는 수식은 편집 화면을 열 때 다시 조판한다.
+ *
+ * 수식 조각은 다른 수식 · 문서 설정을 참조하지 않는다 — 수식 하나가 조판 · 저장 · 무효 판정의 완결 단위다.
+ *
+ * @property source typst 수식 소스
+ * @property display 표시 형식
+ * @property layout 저장된 조판 결과. 없으면 null
+ */
+@Serializable
+data class FormulaPiece(
+    val source: String,
+    val display: FormulaDisplay,
+    val layout: FormulaLayout?,
+) {
+
+    /** [source] 의 digest([FormulaDigests.sourceDigest]) — 인스턴스마다 처음 쓸 때 한 번 계산하고 저장하지 않는다. */
+    val sourceDigest: String by lazy { FormulaDigests.sourceDigest(source) }
+
+    /**
+     * 글자 크기 [fontSizeHalfPoints] · 지금의 폰트 digest 에서 유효한 저장 결과 — 없거나 무효면 null.
+     *
+     * 유효 = 결과 키의 소스 digest · 표시 형식 · 글자 크기 · 폰트 digest 가 지금 수식과 모두 같다. 엔진 판은 보지 않는다(ADR-0280).
+     * [fontDigest] 는 결과가 있을 때만 부른다 — 폰트 digest 는 폰트 바이트 전체를 읽어 계산하므로 수식 결과가 없는 문서에서
+     * 계산하지 않는다.
+     */
+    fun validLayout(fontSizeHalfPoints: Int, fontDigest: () -> String): FormulaLayout? {
+        val stored = layout ?: return null
+        val key = stored.key
+        val valid = key.display == display &&
+            key.fontSizeHalfPoints == fontSizeHalfPoints &&
+            key.sourceDigest == sourceDigest &&
+            key.fontDigest == fontDigest()
+        return if (valid) stored else null
+    }
+
+    /** 결과만 [layout] 으로 바꾼 조각. */
+    fun withLayout(layout: FormulaLayout?): FormulaPiece = copy(layout = layout)
+}

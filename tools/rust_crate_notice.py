@@ -219,7 +219,7 @@ def classify(packages: dict, resolve: dict, root_id: str, built: set[tuple[str, 
         if pid in not_built:
             reasons[pid] = f"optional dependency whose feature is not enabled, not compiled for {TARGET}"
         elif pid == root_id:
-            reasons[pid] = "this crate itself (Docunote)"
+            reasons[pid] = "this crate itself (Typen)"
         elif pid not in nodes:
             reasons[pid] = f"not used on {TARGET}"
         elif is_proc_macro(pid):

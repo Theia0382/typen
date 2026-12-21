@@ -1,0 +1,80 @@
+package com.starpiece.typen.domain.document.model
+
+import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.absolutePoints
+import com.starpiece.typen.domain.handwriting.model.PenType
+import com.starpiece.typen.domain.handwriting.model.StrokePoint
+import com.starpiece.typen.domain.layout.model.PointEMU
+import com.starpiece.typen.domain.layout.model.RectEMU
+import com.starpiece.typen.domain.shape.model.ShapeGeometry
+import com.starpiece.typen.domain.shape.model.ShapeType
+import com.starpiece.typen.testImage
+import com.starpiece.typen.testMedia
+import com.starpiece.typen.testStroke
+import org.junit.Test
+
+/**
+ * [StrokeElement.translated] · [translatedBy] — 올가미 묶음 이동 · 붙여넣기의 평행 이동 단일 산출점.
+ *
+ * 획은 bounds 만 옮기고 원본 키 · LOD 인스턴스를 그대로 둔다(원점 상대 좌표라 모양 불변 — 절대 점이 정확히 이동량만큼 옮겨진다).
+ * 도형 · 이미지는 기존 `translated`(변형 오프셋 가산)로 위임해 표시 rect 가 이동량만큼 옮겨진다. 기대값은 손으로 더한 리터럴이다.
+ */
+class PageElementTranslatedByTest {
+
+    private val stroke = testStroke(
+        id = ElementId("s"),
+        bounds = RectEMU(1_000L, 2_000L, 3_000L, 5_000L),
+        zOrder = StackingTier.HANDWRITING.zOrder,
+        penType = PenType.PRESSURE_PEN,
+        color = 0xFF112233.toInt(),
+        baseWidth = 3f,
+        points = listOf(
+            StrokePoint(x = 1_000L, y = 2_000L, pressure = 0.3f, timestamp = 0L),
+            StrokePoint(x = 3_000L, y = 5_000L, pressure = 0.9f, timestamp = 1L)
+        )
+    )
+
+    @Test
+    fun `stroke translated moves bounds and absolute points by the delta keeping body key and lod`() {
+        val moved = stroke.translated(500L, -700L)
+
+        assertThat(moved.bounds).isEqualTo(RectEMU(1_500L, 1_300L, 3_500L, 4_300L))
+        assertThat(moved.body).isSameInstanceAs(stroke.body)
+        assertThat(moved.lod).isSameInstanceAs(stroke.lod)
+        assertThat(moved.id).isEqualTo(stroke.id)
+        assertThat(moved.zOrder).isEqualTo(stroke.zOrder)
+        assertThat(moved.penType).isEqualTo(PenType.PRESSURE_PEN)
+        assertThat(moved.color).isEqualTo(0xFF112233.toInt())
+        assertThat(moved.baseWidth).isEqualTo(3f)
+        assertThat(moved.absolutePoints.map { PointEMU(it.x, it.y) })
+            .containsExactly(PointEMU(1_500L, 1_300L), PointEMU(3_500L, 4_300L)).inOrder()
+        assertThat(moved.absolutePoints.map { it.pressure }).containsExactly(0.3f, 0.9f).inOrder()
+    }
+
+    @Test
+    fun `stroke translated by zero returns the same instance`() {
+        assertThat(stroke.translated(0L, 0L)).isSameInstanceAs(stroke)
+    }
+
+    @Test
+    fun `translatedBy dispatches stroke shape and image so display rect moves by the delta`() {
+        val shape = ShapeElement(
+            id = ElementId("r"),
+            bounds = RectEMU(100L, 100L, 300L, 200L),
+            zOrder = StackingTier.GRAPHICS.zOrder,
+            shapeType = ShapeType.RECTANGLE,
+            geometry = ShapeGeometry(vertices = listOf(PointEMU(100L, 100L), PointEMU(300L, 200L)))
+        )
+        val image = testImage(
+            id = ElementId("i"),
+            bounds = RectEMU(0L, 0L, 400L, 400L),
+            zOrder = StackingTier.GRAPHICS.zOrder,
+            media = testMedia("media/translated-by.png"),
+            mimeType = "image/png"
+        )
+
+        assertThat(stroke.translatedBy(10L, 20L).displayBoundsEmu()).isEqualTo(RectEMU(1_010L, 2_020L, 3_010L, 5_020L))
+        assertThat(shape.translatedBy(10L, 20L).displayBoundsEmu()).isEqualTo(RectEMU(110L, 120L, 310L, 220L))
+        assertThat(image.translatedBy(-10L, 20L).displayBoundsEmu()).isEqualTo(RectEMU(-10L, 20L, 390L, 420L))
+    }
+}

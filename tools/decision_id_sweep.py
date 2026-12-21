@@ -3,7 +3,7 @@
 
 This script does not own its own copy of the residue pattern family. It extracts the
 ``ID_RESIDUE_FAMILY`` raw-string constant straight out of the Kotlin JUnit source gate
-(``app/src/test/java/com/starpiece/docunote/DecisionIdResidueSourceGateTest.kt``) and
+(``app/src/test/java/com/starpiece/typen/DecisionIdResidueSourceGateTest.kt``) and
 compiles that extracted text with ``re``. There is exactly one place that owns the family
 definition; this script only borrows it, so the two layers can never drift apart silently
 (a compile failure or an extraction miss surfaces immediately as a non-zero exit code).
@@ -53,7 +53,7 @@ from pathlib import Path
 from typing import Iterator, Pattern
 
 FAMILY_CONST_NAME = "ID_RESIDUE_FAMILY"
-FAMILY_SOURCE_RELPATH = "app/src/test/java/com/starpiece/docunote/DecisionIdResidueSourceGateTest.kt"
+FAMILY_SOURCE_RELPATH = "app/src/test/java/com/starpiece/typen/DecisionIdResidueSourceGateTest.kt"
 
 LITERAL_RE = re.compile(r'"(?:[^"\\]|\\.)*"')
 

@@ -1,0 +1,313 @@
+package com.starpiece.typen.data.file
+
+import android.content.Context
+import com.starpiece.typen.data.serializer.dnote.DnoteFormat
+import com.starpiece.typen.domain.common.logging.Logger
+import com.starpiece.typen.domain.common.logging.NoOpLogger
+import com.starpiece.typen.domain.exception.FileNotFoundException
+import com.starpiece.typen.domain.exception.IOException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileOutputStream
+import java.io.OutputStream
+import java.util.UUID
+
+/**
+ * FileManager 구현 (Android Local Storage 기반)
+ *
+ * Android Storage API를 사용한 로컬 파일 시스템 관리자입니다.
+ * Stream 기반 atomic write/read를 제공합니다
+ *
+ * # Path 전용 포트
+ *
+ * Path-only Stream API 만 제공합니다. SAF Uri ↔ 스트림 변환은 호출자(Presentation
+ * Layer 의 SAF 결선 컴포넌트)가 맡습니다. Atomic 정책 봉인 메커니즘: tmp 디렉토리 / 신규
+ * tmp 파일 발급은 [newTmpFile] / [tmpDir] (private, `writeAtomic` 내부 전용).
+ *
+ * # MVP 기능
+ * - 앱 전용 내부 저장소 사용
+ * - 기본 디렉터리: `/data/data/[package]/files/library/`
+ * - Atomic Write (cache tmp + 목적지 원자 교체)
+ * - Stream 기반 I/O (ByteArray 메모리 적재 회피)
+ * - 자동 디렉터리 생성
+ * - 쓰기 실패 분류 (공간 부족 / 입출력 실패)
+ *
+ * # baseDir 정책
+ *
+ * baseDir 은 `filesDir/library` (앱 전용 내부 저장소) 를 사용합니다. 이 정책의 근거:
+ * - 앱 제거 시 데이터 자동 정리 (사용자 명시적 export 외 잔존 방지)
+ * - 외부 저장소 접근 권한 불필요 (Scoped Storage 미고민)
+ * - SAF 통합 흐름 (Import / Export) 과 일관 (외부 ↔ 내부 명확 분리)
+ *
+ * 별도 마이그레이션 코드는 두지 않습니다.
+ *
+ * # Atomic Write 알고리즘 — path 목적지 원자화
+ *
+ * 1. `context.cacheDir/dnote-tmp/{uuid}.tmp`에 writer 콜백을 통해 결과 작성
+ * 2. `os.fd.sync()` 로 tmp 파일 **내용**을 디스크에 내구성 확정(fsync) — rename 이전에
+ * 수행하여 AOSP `AtomicFile.finishWrite`(flush → sync → close → rename)와 동형 순서를
+ * 유지한다
+ * 3. 1 · 2 단계(tmp 열기 · writer · flush · 동기화)의 표준 입출력 실패를 도메인 예외로
+ * 분류한다 — 공간 부족(errno `ENOSPC` · `EDQUOT`, 또는 메시지의 같은 토큰)이면
+ * `InsufficientStorageException`, 그 밖이면 도메인 `IOException`(둘 다 원인 보존). writer 가
+ * 던진 문서 예외 · 런타임 예외는 표준 입출력 예외가 아니라 그대로 나간다. 여유 공간을 따로
+ * 검사하지 않는다 — 문서 크기는 스트림 직렬화라 쓰기 전에 알 수 없고, 쓰기 뒤에 검사하면
+ * tmp 가 이미 차지한 공간을 뺀 여유와 비교하게 되어 저장할 수 있는 문서까지 공간 부족으로
+ * 실패시킨다(ADR-0190)
+ * 4. `Files.move(tmp, target, REPLACE_EXISTING, ATOMIC_MOVE)` 로 목적지를 원자 교체
+ * (동일 파일시스템 내 rename — tmp 는 `cacheDir`, target 은 `filesDir` 로 디렉터리는
+ * 다르지만 같은 앱 데이터 파티션이다. `ATOMIC_MOVE` 미지원 파일시스템에서는
+ * `REPLACE_EXISTING` 단독 move 로 폴백)
+ * 5. move 는 tmp 파일을 목적지로 옮기므로 성공 시 tmp 는 그 자리에 남지 않음.
+ * 실패(writer 예외 / 쓰기 · 동기화 실패 / move 실패) 시에는 tmp 를 best-effort 로 삭제
+ * (삭제 실패는 로그만 남기고 전파하지 않음 — 실패한 tmp 는 복구용으로 보존하지 않으며,
+ * 실패마다 tmp 파일이 누적되지 않게 한다)
+ *
+ * rename 은 목적지에 대해 원자적입니다 — 읽기 측(reader)은 어느 시점에도 빈 파일이나
+ * 부분적으로 쓰인 파일을 보지 않습니다(구 값 전체 또는 신 값 전체만 관측). 단, 이 단언은
+ * `ATOMIC_MOVE` 가 성립하는 정상 경로 기준이며 폴백 경로는 보장 대상이 아닙니다.
+ *
+ * # 내구성 계약 (fsync — 파일 내용 한정)
+ *
+ * `os.fd.sync()` 가 확정하는 대상은 tmp 파일의 **내용**뿐입니다 — 목적지 디렉터리
+ * 엔트리(rename 결과)의 sync 는 수행하지 않습니다. `AtomicFile` 도 디렉터리 sync 는
+ * 하지 않는 동일 정책이라, 이 계약이 보장하는 것은 "rename 이 성공했다면 그 내용은
+ * 이미 디스크에 내려가 있다"이지 "디렉터리 엔트리 자체의 durability"가 아닙니다
+ * (과잉 주장 금지).
+ *
+ * `fd.sync()` 가 던지는 `SyncFailedException`(`java.io.IOException` 하위)은 write 단계의
+ * 다른 표준 입출력 예외와 같은 분류(3단계)를 탑니다 — sync 전용 분기를 두지 않습니다.
+ * 지연 할당 파일시스템에서는 디스크 풀이 쓰기가 아니라 `fd.sync()` 에서 드러날 수 있어,
+ * 동기화 실패도 공간 부족 판별 대상입니다.
+ *
+ * @param context Android Context (Application Context 권장)
+ * @param logger 원자 쓰기 실패 정리 · 원자 이동 폴백 로그를 남기는 로깅 포트
+ */
+class LocalFileManager(
+ private val context: Context,
+ private val logger: Logger = NoOpLogger,
+) : FileManager {
+
+ private companion object {
+ private const val TAG = "LocalFileManager"
+ }
+
+ /**
+ * 기본 저장 디렉터리
+ *
+ * Lazy initialization 으로 필요 시 생성됩니다.
+ * 디렉터리 구조: `/data/data/com.starpiece.typen/files/library/` (앱 전용 내부 저장소).
+ *
+ * 외부 저장소 접근 권한이 필요하지 않으며, 앱 제거 시 자동 정리됩니다.
+ */
+ private val baseDir: File by lazy {
+ File(context.filesDir, "library").apply {
+ if (!exists()) {
+ mkdirs()
+ }
+ }
+ }
+
+ // ---------------------------------------------------------------------
+ // Stream API
+ // ---------------------------------------------------------------------
+
+ override suspend fun writeAtomic(path: String, writer: (OutputStream) -> Unit) {
+ return withContext(Dispatchers.IO) {
+ val targetFile = File(path)
+
+ // 목적지 path 의 부모 디렉토리 자동 생성
+ targetFile.parentFile?.let { parent ->
+ if (!parent.exists() && !parent.mkdirs()) {
+ throw IOException("Failed to create parent directory: ${parent.absolutePath}")
+ }
+ }
+
+ val tmp = newTmpFile()
+ var moved = false
+ try {
+ try {
+ // 1) tmp에 writer 결과 작성 (자동 close)
+ FileOutputStream(tmp).use { os ->
+ writer(os)
+ os.flush()
+ // 2) rename 전 내용 내구성 확정 — AtomicFile.finishWrite 순서 동형.
+ // SyncFailedException 도 아래 3) 의 쓰기 단계 분류를 함께 탄다(클래스 KDoc
+ // "내구성 계약" 참조).
+ os.fd.sync()
+ }
+ } catch (e: java.io.IOException) {
+ // 3) 쓰기 · 동기화 단계의 표준 입출력 실패 분류 — 공간 부족이면
+ // InsufficientStorageException, 그 밖이면 도메인 IOException (ADR-0190).
+ // writer 가 던진 문서 예외 · 런타임 예외는 java.io.IOException 이 아니라 그대로 나간다.
+ throw classifyWriteFailure(path, e)
+ }
+
+ // 4) tmp → 사용자 path 목적지 원자 교체 (rename). 성공 시 tmp 는 목적지로
+ // 옮겨져 그 자리에 남지 않으므로 별도 삭제가 불필요하다.
+ try {
+ moveAtomically(tmp, targetFile)
+ } catch (e: java.io.IOException) {
+ throw IOException(
+ "Failed to move temporary file to target: $path.",
+ e
+ )
+ }
+
+ moved = true
+ } finally {
+ // 5) moved 는 실패 계약의 판정 축이다: true 면 move 가 tmp 를 target 으로
+ // 소비(rename)해 tmp 는 이미 그 자리에 없다 — 정리할 것이 없다.
+ // false 면 writer 예외 / 쓰기 · 동기화 실패 / move 실패 중 하나이고, 실패한 tmp 는
+ // 복구용으로 보존하지 않고 best-effort 로 삭제한다 (삭제 실패는 로그만 — 새 throw 를
+ // 만들지 않는다).
+ if (!moved) {
+ val deleted = tmp.delete()
+ logger.debug(TAG, "writeAtomic failed, tmp cleanup best-effort (deleted=$deleted): ${tmp.absolutePath}")
+ }
+ }
+ }
+ }
+
+ /**
+ * tmp 파일을 target 위치로 원자 교체(rename)한다.
+ *
+ * `ATOMIC_MOVE` 를 우선 시도하고, 파일시스템이 이를 지원하지 않으면
+ * (`AtomicMoveNotSupportedException`) `REPLACE_EXISTING` 단독 move 로 폴백한다.
+ * tmp(cacheDir)와 target(filesDir)은 Android·Robolectric 양쪽에서 동일 파일시스템
+ * 위에 있으므로 정상 경로에서는 `ATOMIC_MOVE` 가 성립한다 — 폴백은 방어적 안전망이다.
+ *
+ * 교체 절차 자체는 [moveReplacingAtomically] 단일 정의에 위임한다 (Data 계층 SSoT).
+ */
+ private fun moveAtomically(tmp: File, target: File) = moveReplacingAtomically(tmp, target, logger)
+
+ override suspend fun <T> readFile(path: String, reader: (File) -> T): T {
+ return withContext(Dispatchers.IO) {
+ val file = File(path)
+
+ if (!file.exists()) {
+ throw FileNotFoundException("File not found: $path")
+ }
+ if (!file.isFile) {
+ throw IOException("Path is not a file: $path")
+ }
+
+ try {
+ reader(file)
+ } catch (e: FileNotFoundException) {
+ throw e
+ } catch (e: IOException) {
+ throw e
+ } catch (e: java.io.FileNotFoundException) {
+ throw FileNotFoundException("File not found: $path")
+ } catch (e: java.io.IOException) {
+ throw IOException("Failed to read file: $path", e)
+ }
+ // reader 콜백 내부 도메인 예외 (DeserializationException 등)는 그대로 전파
+ }
+ }
+
+ override suspend fun deleteFile(path: String) {
+ return withContext(Dispatchers.IO) {
+ val file = File(path)
+
+ if (!file.exists()) {
+ throw FileNotFoundException("File not found: $path")
+ }
+ if (!file.isFile) {
+ throw IOException("Path is not a file: $path")
+ }
+
+ try {
+ if (!file.delete()) {
+ throw IOException("Failed to delete file: $path")
+ }
+ } catch (e: IOException) {
+ throw e
+ } catch (e: Exception) {
+ throw IOException("Failed to delete file: $path", e)
+ }
+ }
+ }
+
+ override suspend fun fileExists(path: String): Boolean {
+ return withContext(Dispatchers.IO) {
+ val file = File(path)
+ file.exists() && file.isFile
+ }
+ }
+
+ // ---------------------------------------------------------------------
+ // 내부 헬퍼
+ // ---------------------------------------------------------------------
+
+ /**
+ * 임시 파일 디렉토리 경로.
+ *
+ * `cacheDir/dnote-tmp/`. 필요 시 mkdirs()를 자동 수행합니다.
+ *
+ * Android cache 디렉토리는 시스템이 디스크 부족 시 자동 정리하므로
+ * stale 파일에 대한 별도 정리 로직 없이도 안전합니다.
+ */
+ private fun tmpDir(): File {
+ val dir = File(context.cacheDir, "dnote-tmp")
+ if (!dir.exists()) {
+ dir.mkdirs()
+ }
+ return dir
+ }
+
+ /**
+ * UUID 기반 신규 tmp 파일 경로 (파일은 생성하지 않음).
+ *
+ * 동시 저장 시나리오에서 tmp 충돌을 방지합니다.
+ */
+ private fun newTmpFile(): File =
+ File(tmpDir(), "${UUID.randomUUID()}.tmp")
+
+ // ---------------------------------------------------------------------
+ // 보조 메서드 (인터페이스 외 노출)
+ // ---------------------------------------------------------------------
+
+ /**
+ * 기본 저장 디렉터리 경로 가져오기.
+ *
+ * UI에서 기본 저장 위치를 표시할 때 사용합니다.
+ *
+ * @return 기본 디렉터리 절대 경로
+ */
+ fun getDefaultDirectory(): String {
+ return baseDir.absolutePath
+ }
+
+ /**
+ * 라이브러리 항목용 파일 이름 생성
+ *
+ * 형식: `{id}.dnote` (예: `550e8400-e29b-41d4-a716-446655440000.dnote`).
+ *
+ * # 명명 근거
+ *
+ * - **인덱스 자가 복구 보장**: `fileName.removeSuffix(".dnote") = id` (UUID).
+ * `LibraryIndexStore.parseManifestFromDnote` 가 이 invariant 에 의존.
+ * - **동시 생성 안전**: 동시 createDocument 시 timestamp 충돌 회피
+ * (UUID 발급은 시간 분해능과 무관).
+ *
+ * @param id 라이브러리 항목 ID (UUID 권장, 비공백 문자열)
+ * @return `{id}.dnote` 형식 파일 이름
+ */
+ fun generateLibraryFileName(id: String): String =
+ "$id${DnoteFormat.EXTENSION_WITH_DOT}"
+
+ /**
+ * 절대 경로 생성.
+ *
+ * 파일 이름을 기본 디렉터리의 절대 경로로 변환합니다.
+ *
+ * @param fileName 파일 이름 (경로 제외)
+ * @return 절대 경로
+ */
+ fun getAbsolutePath(fileName: String): String {
+ return File(baseDir, fileName).absolutePath
+ }
+}

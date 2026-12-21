@@ -15,13 +15,13 @@ val formulaHostLibrary = formulaCargoTargetDir.resolve("release/libdocunote_form
 val formulaFontDir = layout.projectDirectory.dir("src/main/assets/fonts")
 
 android {
-    namespace = "com.starpiece.docunote"
+    namespace = "com.starpiece.typen"
     compileSdk = libs.versions.compileSdk.get().toInt()
     // 수식 엔진(Rust) 교차 빌드에 쓰는 NDK — 16KB 페이지 정렬은 r28 이상 기본
     ndkVersion = "30.0.16248370"
 
     defaultConfig {
-        applicationId = "com.starpiece.docunote"
+        applicationId = "com.starpiece.typen"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
         versionCode = 1
@@ -78,9 +78,9 @@ android {
                 // 경계를 넘지 않게 한다. 오염 진단 전용 단일 JVM 은 forkEvery=0 과
                 // maxParallelForks=1 을 함께 준다(forkEvery=0 만 주면 병렬 수만큼의 JVM 이 클래스를
                 // 나눠 돈다). 병렬 수는 병렬 세션 시 property 로 낮춘다. 기본값의 정본은 이 두 줄이다.
-                it.forkEvery = project.providers.gradleProperty("docunote.unitTest.forkEvery")
+                it.forkEvery = project.providers.gradleProperty("typen.unitTest.forkEvery")
                     .map(String::toLong).getOrElse(1L)
-                it.maxParallelForks = project.providers.gradleProperty("docunote.unitTest.maxParallelForks")
+                it.maxParallelForks = project.providers.gradleProperty("typen.unitTest.maxParallelForks")
                     .map(String::toInt).getOrElse(4)
 
                 // 테스트 JVM 의 JDK — Robolectric 은 테스트 JVM 의 JDK 클래스를 바이트코드로 읽고
@@ -88,7 +88,7 @@ android {
                 // JDK 를 따르지 않고 여기서 고정한다. 기본값의 정본은 이 줄이고, property 로 그 실행
                 // 하나만 다른 JDK 로 돌릴 수 있다(교차 확인 · 다음 JDK 전환 전 점검). 설치된 JDK 만
                 // 탐지하고 자동 내려받기는 두지 않는다 — 맞는 JDK 가 없으면 테스트 전에 빌드가 멈춘다.
-                val unitTestJdk = project.providers.gradleProperty("docunote.unitTest.jdk")
+                val unitTestJdk = project.providers.gradleProperty("typen.unitTest.jdk")
                     .map(String::toInt).getOrElse(25)
                 it.javaLauncher.set(javaToolchains.launcherFor {
                     languageVersion.set(JavaLanguageVersion.of(unitTestJdk))
@@ -135,7 +135,7 @@ android {
                     listOfNotNull(formulaHostLibrary.parentFile.absolutePath, System.getProperty("java.library.path"))
                         .joinToString(File.pathSeparator)
                 )
-                it.systemProperty("docunote.formula.fontDir", formulaFontDir.asFile.absolutePath)
+                it.systemProperty("typen.formula.fontDir", formulaFontDir.asFile.absolutePath)
 
                 // Heap Dump 자동 생성 (OOM 발생 시)
                 it.jvmArgs(
@@ -159,7 +159,7 @@ android {
                 // Jacoco 설정 — 계측은 앱 패키지로 한정한다. 리포트(jacocoTestReport)가 앱 클래스만
                 // 대상으로 하므로 라이브러리 · Robolectric 클래스 계측은 쓰이지 않는 비용이다
                 it.configure<JacocoTaskExtension> {
-                    includes = listOf("com.starpiece.docunote.*")
+                    includes = listOf("com.starpiece.typen.*")
                     isIncludeNoLocationClasses = true
                     excludes = listOf("jdk.internal.*")
                 }
@@ -172,7 +172,7 @@ android {
 // opt-in 오류라, Run 을 다시 만드는 main 코드는 수식 조각 인자를 명시해야 한다.
 tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
     if (name.contains("UnitTest") || name.contains("AndroidTest")) {
-        compilerOptions.optIn.add("com.starpiece.docunote.domain.document.model.TextRunConstructor")
+        compilerOptions.optIn.add("com.starpiece.typen.domain.document.model.TextRunConstructor")
     }
 }
 

@@ -11,7 +11,7 @@
       파일명 규약으로 회차 · 시점을 묶어 증분 · 중앙값 표(Markdown)
         {문서}-{시점}-r{회차}.txt — 시점 idle 이 그 회차의 기준점(Library 유휴), 그 밖의 시점은 같은 회차 idle 대비 증분
         cycle-{주기:02d}.txt     — 장시간 주기 끝의 Library 유휴
-  python3 tools/memory_report.py heap-diff <첫.hprof> <끝.hprof> --cycles N [--package com.starpiece.docunote]
+  python3 tools/memory_report.py heap-diff <첫.hprof> <끝.hprof> --cycles N [--package com.starpiece.typen]
       `hprof-conv` 로 바꾼 표준 HPROF 두 개(첫 = 1 주기 뒤, 끝 = N 주기 뒤 — 둘 다 Library 유휴)의 앱 클래스 인스턴스 수 비교
   python3 tools/memory_report.py --self-test
 
@@ -37,12 +37,12 @@ import tempfile
 # 문서를 열 때마다 생기고 문서가 닫히면 사라져야 하는 클래스 — 편집 세션(앞의 둘)과 3.0 컨테이너 열기(뒤의 둘 — 썸네일 · PDF
 # 같은 일회 읽기도 만든다)
 SESSION_CLASSES = (
-    "com.starpiece.docunote.application.viewmodel.EditorViewModel",
-    "com.starpiece.docunote.application.residency.ResidencyController",
-    "com.starpiece.docunote.data.document.session.SessionBodyStore",
-    "com.starpiece.docunote.data.document.session.ContainerSession",
+    "com.starpiece.typen.application.viewmodel.EditorViewModel",
+    "com.starpiece.typen.application.residency.ResidencyController",
+    "com.starpiece.typen.data.document.session.SessionBodyStore",
+    "com.starpiece.typen.data.document.session.ContainerSession",
 )
-DEFAULT_PACKAGE = "com.starpiece.docunote"
+DEFAULT_PACKAGE = "com.starpiece.typen"
 
 FILE_PATTERN = re.compile(r"^(?P<doc>.+)-(?P<point>[a-z]+)-r(?P<round>\d+)\.txt$")
 CYCLE_PATTERN = re.compile(r"^cycle-(?P<cycle>\d+)\.txt$")
@@ -393,7 +393,7 @@ SELF_TEST_MEMINFO = """\
 Applications Memory Usage (in Kilobytes):
 Uptime: 1 Realtime: 2
 
-** MEMINFO in pid 123 [com.starpiece.docunote] **
+** MEMINFO in pid 123 [com.starpiece.typen] **
                    Pss  Private  Private  SwapPss      Rss     Heap     Heap     Heap
                  Total    Dirty    Clean    Dirty    Total     Size    Alloc     Free
                 ------   ------   ------   ------   ------   ------   ------   ------
@@ -518,10 +518,10 @@ def run_self_test() -> int:
             check("기준점 없음" in str(e), str(e))
 
     # HPROF — 클래스별 수 {A: 3, B: 2}, 건너뛰는 루트 · 배열 · 안드로이드 확장 레코드
-    h = parse_hprof(_hprof_bytes({"com.starpiece.docunote.A": 3, "com.starpiece.docunote.B": 2}))
-    check(h.counts == {"com.starpiece.docunote.A": 3, "com.starpiece.docunote.B": 2}, f"HPROF 수: {h.counts}")
-    check(h.shallow == {"com.starpiece.docunote.A": 24, "com.starpiece.docunote.B": 16}, f"HPROF 얕은 바이트: {h.shallow}")
-    bad = bytearray(_hprof_bytes({"com.starpiece.docunote.A": 1}, extra_skips=False))
+    h = parse_hprof(_hprof_bytes({"com.starpiece.typen.A": 3, "com.starpiece.typen.B": 2}))
+    check(h.counts == {"com.starpiece.typen.A": 3, "com.starpiece.typen.B": 2}, f"HPROF 수: {h.counts}")
+    check(h.shallow == {"com.starpiece.typen.A": 24, "com.starpiece.typen.B": 16}, f"HPROF 얕은 바이트: {h.shallow}")
+    bad = bytearray(_hprof_bytes({"com.starpiece.typen.A": 1}, extra_skips=False))
     seg_tag = bad.index(bytes([0x1C, 0, 0, 0, 0]))
     bad[seg_tag + 9] = 0x77  # 첫 하위 태그를 모르는 값으로
     try:
@@ -531,14 +531,14 @@ def run_self_test() -> int:
         check("0x77" in str(e), str(e))
 
     # heap-diff 규칙 1 · 2 — 걸리는 쌍 · 안 걸리는 쌍
-    base = {"com.starpiece.docunote.A": 3, "com.starpiece.docunote.Leaky": 1, "java.lang.String": 10}
+    base = {"com.starpiece.typen.A": 3, "com.starpiece.typen.Leaky": 1, "java.lang.String": 10}
     first = parse_hprof(_hprof_bytes(base))
-    _, hit = heap_diff(first, parse_hprof(_hprof_bytes({**base, "com.starpiece.docunote.Leaky": 1})), 20, DEFAULT_PACKAGE)
+    _, hit = heap_diff(first, parse_hprof(_hprof_bytes({**base, "com.starpiece.typen.Leaky": 1})), 20, DEFAULT_PACKAGE)
     check(not hit, "변화 없는 쌍이 걸렸다")
-    report, hit = heap_diff(first, parse_hprof(_hprof_bytes({**base, "com.starpiece.docunote.Leaky": 20})), 20,
+    report, hit = heap_diff(first, parse_hprof(_hprof_bytes({**base, "com.starpiece.typen.Leaky": 20})), 20,
                             DEFAULT_PACKAGE)
-    check(hit and "후보  com.starpiece.docunote.Leaky: 1 → 20 (+19)" in report, f"규칙 2 미검출:\n{report}")
-    _, hit = heap_diff(first, parse_hprof(_hprof_bytes({**base, "com.starpiece.docunote.Leaky": 19})), 20, DEFAULT_PACKAGE)
+    check(hit and "후보  com.starpiece.typen.Leaky: 1 → 20 (+19)" in report, f"규칙 2 미검출:\n{report}")
+    _, hit = heap_diff(first, parse_hprof(_hprof_bytes({**base, "com.starpiece.typen.Leaky": 19})), 20, DEFAULT_PACKAGE)
     check(not hit, "규칙 2 문턱(+18 < 19)에서 걸렸다")
     _, hit = heap_diff(first, parse_hprof(_hprof_bytes({**base, "java.lang.String": 100})), 20, DEFAULT_PACKAGE)
     check(not hit, "패키지 밖 클래스가 규칙 2 에 걸렸다")

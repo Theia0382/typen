@@ -3,14 +3,14 @@
 
     <!-- 측정 앱을 보이게 한다 — 외부 열기 intent 의 setPackage 대상 -->
     <queries>
-        <package android:name="com.starpiece.docunote.benchmark" />
+        <package android:name="com.starpiece.typen.benchmark" />
     </queries>
 
     <application>
         <!-- 시험 문서를 측정 앱이 읽을 수 있는 content URI 로 내놓는다 (FixtureDocuments) -->
         <provider
             android:name="androidx.core.content.FileProvider"
-            android:authorities="com.starpiece.docunote.macrobenchmark.fixtures"
+            android:authorities="com.starpiece.typen.macrobenchmark.fixtures"
             android:exported="false"
             android:grantUriPermissions="true">
             <meta-data

@@ -1,0 +1,146 @@
+package com.starpiece.typen.domain.document.model
+
+import com.starpiece.typen.domain.document.exception.DomainInvariantViolation
+import com.starpiece.typen.domain.document.body.ImageLod
+import com.starpiece.typen.domain.document.body.MediaBodyKey
+import com.starpiece.typen.domain.image.model.ImageStyle
+import com.starpiece.typen.domain.layout.model.ElementTransform
+import com.starpiece.typen.domain.layout.model.RectEMU
+import com.starpiece.typen.domain.shape.model.LineInkExtent
+import kotlin.math.abs
+
+/**
+ * 이미지 element ([PageElement] 의 sealed 자식 3/3).
+ *
+ * Page-First Domain Model 의 `ImageElement: PageElement` sealed 자식입니다.
+ *
+ * **구조**:
+ * - 부모 sealed: [PageElement]
+ * - 단방향 트리 (양방향 부모 참조 없음)
+ * - `bounds` 는 `val` (immutable, [PageElement] 공통)
+ * - `id` 타입: [ElementId]
+ * - 선택/핸들 책임은 Application/Presentation 으로 분리 (모델은 데이터만 보유)
+ * - 이미지 원본 바이트는 문서 값 밖, 본문 저장소([com.starpiece.typen.domain.document.body.BodyStore])가
+ *   [body] 키로 쥔다. element 는 키와 저용량 상세판 [lod] 만 가진다 — 원본은 이 element(의 키)를 쥔 값(현재
+ *   문서 · Undo/redo 스냅샷 · 진행 중인 저장)이 있는 동안 고정된다
+ * - 실 이미지 크기는 원본 바이트를 디코딩하는 단계에 결정한다.
+ *   모델은 [bounds] 만 보유 — Page 좌표계의 시각 크기.
+ *
+ * **inline 필드**: [mimeType] / [transform] / [style] 필드를 보유한다.
+ * crop 은 [ImageStyle.crop] 으로 소스 이미지 crop 영역(정규화 분율)을 표현한다
+ * (렌더 clip 과 crop 편집에 반영, null = crop 없음).
+ *
+ * 직렬화: 이 element 는 직렬화 어노테이션을 갖지 않는다 — `.dnote` wire(`"type": "image"`, 참조 키 문자열
+ * `referenceKey` = [body] 의 `raw`)는 Data 층의 overlay 직렬화기가 쓰고 읽는다.
+ *
+ * **invariant**:
+ * - **I-PE1** ([PageElement] 공통): `bounds.width > 0 && bounds.height > 0` —
+ *   init 블록에서 검증, 위반 시 [DomainInvariantViolation] throw.
+ *
+ * **참조 키([body] 의 `raw`) 형식**: `.dnote` 형식 Spec §6.6.4 명명 규칙 (예: `media/img-{uuid}.png`).
+ * 형식 검증은 본 element 책임이 아니며, [com.starpiece.typen.domain.document.validation.DocumentValidator]
+ * 또는 .dnote reader 가 별도로 수행합니다.
+ *
+ * @property id element 식별자 ([ElementId], Document 안 유일)
+ * @property bounds Page-local EMU 바운딩 박스 (이미지 시각 크기)
+ * @property zOrder 겹침 층 값(합성 1차 키, [StackingTier] 배정 — 작을수록 아래)
+ * @property body 원본 키 — `raw` 가 `.dnote` media 항목 이름(예: `media/img-{uuid}.png`)이다. 기본값이 없다.
+ * @property mimeType MIME 타입 — 새로 넣는 이미지는 [com.starpiece.typen.domain.document.format.MediaFormat] 셋
+ *   (`"image/png"`, `"image/jpeg"`, `"image/webp"`) 중 하나다. 이미 저장된 문서의 element 는 그 밖의 문자열도 담는다
+ *   (reader 는 MIME 을 검사하지 않는다)
+ * @property lod 원본에서 만든 저용량 상세판 — 원본이 메모리에 없거나 원본 비트맵이 준비되기 전에 화면이 대신 그린다.
+ *               기본값이 없다 — 원본이 생기는 순간(이미지를 고를 때 · 파일을 읽을 때) 만든다.
+ * @property transform 변환 정보 (이동, 회전, 스케일)
+ * @property style 이미지 시각 스타일 (테두리 + crop 영역). 기본값: [ImageStyle.DEFAULT]
+ *                 (테두리 없음, crop 없음) — style 키가 없는 구버전 .dnote 디코드 시에도 적용.
+ *
+ * @see PageElement
+ * @see ElementTransform
+ * @see ImageStyle
+ * @see <a href="/Specs/domain-model/docunote-domain-model-spec">Domain Model spec §3.9.3 / §5.8</a>
+ * @see <a href="/Specs/dnote/dnote-format-spec">.dnote format spec §6.6.4</a>
+ */
+class ImageElement(
+    override val id: ElementId,
+    override val bounds: RectEMU,
+    override val zOrder: Int,
+    val body: MediaBodyKey,
+    val mimeType: String,
+    val lod: ImageLod,
+    val transform: ElementTransform = ElementTransform.IDENTITY,
+    val style: ImageStyle = ImageStyle.DEFAULT
+) : PageElement {
+
+    init {
+        // I-PE1: bounds.width > 0 && bounds.height > 0
+        if (bounds.width <= 0 || bounds.height <= 0) {
+            throw DomainInvariantViolation(
+                message = "ImageElement.bounds must have positive width and height " +
+                        "(got width=${bounds.width}, height=${bounds.height})",
+                invariantId = "I-PE1"
+            )
+        }
+    }
+
+    /**
+     * 겹침 층 값만 바꾼 [ImageElement] 반환 ([PageElement.withZOrder] override).
+     *
+     * [zOrder] 가 현재 값과 같으면 this 를 반환한다. 아니면 [id] / [bounds] / [body] /
+     * [mimeType] / [lod] / [transform] / [style] 을 모두 보존한다.
+     *
+     * @param zOrder 새로 배정할 겹침 층 값.
+     * @return [zOrder] 를 가진 [ImageElement] (값이 같으면 this).
+     */
+    override fun withZOrder(zOrder: Int): ImageElement {
+        if (zOrder == this.zOrder) return this
+        return ImageElement(
+            id = id,
+            bounds = bounds,
+            zOrder = zOrder,
+            body = body,
+            mimeType = mimeType,
+            lod = lod,
+            transform = transform,
+            style = style
+        )
+    }
+
+    /**
+     * 이동량 ([deltaX], [deltaY]) 을 [transform] 의 offset 에 더한 [ImageElement] 반환 — 이동의 표현.
+     *
+     * [bounds] 는 그대로 두고 [transform] offset 에만 누적한다. offset 은 스케일·회전 뒤에 더해지므로
+     * 표시 rect([displayBoundsEmu])가 정확히 ([deltaX], [deltaY]) 만큼 옮겨진다. 나머지 필드는 모두
+     * 보존한다. 조작 중 이동(application rebuilder)과 용지 변경의 페이지 안 밀어 넣기
+     * ([translatedIntoPage])가 함께 쓰는 단일 산출점이다.
+     *
+     * @param deltaX offset X 에 더할 이동량 (EMU).
+     * @param deltaY offset Y 에 더할 이동량 (EMU).
+     * @return offset 이 이동된 새 [ImageElement].
+     */
+    fun translated(deltaX: Long, deltaY: Long): ImageElement = ImageElement(
+        id = id,
+        bounds = bounds,
+        zOrder = zOrder,
+        body = body,
+        mimeType = mimeType,
+        lod = lod,
+        transform = transform.combine(ElementTransform(offsetX = deltaX, offsetY = deltaY)),
+        style = style
+    )
+
+    /**
+     * 테두리 잉크가 표시 rect([displayBoundsEmu]) 밖으로 나가는 축 방향 최대 돌출량 (EMU) — 잉크 경계
+     * ([inkBoundsEmu])의 확장 폭. 테두리가 없으면 0 이다.
+     *
+     * 테두리는 창 사각형에 그려지므로 직각 모서리([LineInkExtent.RIGHT_ANGLE_MITER_RATIO])의 닫힌 경로로
+     * [LineInkExtent.outsetEmu] 에 넘긴다(레거시 배율 `max(|scaleX|, |scaleY|)` 포함).
+     */
+    fun inkOutsetEmu(): Long = style.border?.let { border ->
+        LineInkExtent.outsetEmu(
+            line = border,
+            cornerMiterRatio = LineInkExtent.RIGHT_ANGLE_MITER_RATIO,
+            open = false,
+            scale = maxOf(abs(transform.scaleX), abs(transform.scaleY))
+        )
+    } ?: 0L
+}

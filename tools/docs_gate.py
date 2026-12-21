@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Docunote 문서 게이트 — 현행 설계·정의 문서(Wiki 트리 = 코드 저장소 `docs/`)의 구조 검사기.
+"""Typen 문서 게이트 — 현행 설계·정의 문서(Wiki 트리 = 코드 저장소 `docs/`)의 구조 검사기.
 
 표준 라이브러리만 사용한다 (게이트 자신이 의존성으로 부패하지 않도록).
 
@@ -127,7 +127,7 @@ G7_ALLOW_PATTERNS = [r"^" + re.escape(e) + r"$" for e in ENTRY_POINTS] + [
 ]
 
 VERSION_PAT = re.compile(r"-v\d+\.\d+")
-SRC_PREFIX = "app/src/main/java/com/starpiece/docunote/"
+SRC_PREFIX = "app/src/main/java/com/starpiece/typen/"
 
 HEADING_RE = re.compile(r"^(#{1,6})\s+(.*?)\s*$")
 GRADE_RE = re.compile(r"\[(계약|목표 설계|위임)\]")
@@ -795,7 +795,7 @@ def run_gates(ctx, gates):
 
 
 def report(ctx, results, baseline, revision, verbose_limit):
-    print("Docunote 문서 게이트")
+    print("Typen 문서 게이트")
     print("  Wiki 루트    : %s" % ctx.wiki_root)
     print("  코드 리비전  : %s" % revision)
     print("  실행 시각    : %s" % time.strftime("%Y-%m-%d %H:%M:%S %z"))
@@ -894,13 +894,13 @@ SELF_TEST_FILES = {
 
 ## 1. 계약 [계약]
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/domain/alpha/Alpha.kt:Alpha`.
-실재 심볼: `app/src/main/java/com/starpiece/docunote/domain/alpha/Alpha.kt:computeAlpha`.
-부재 파일: `app/src/main/java/com/starpiece/docunote/domain/alpha/Missing.kt`.
-부재 심볼: `app/src/main/java/com/starpiece/docunote/domain/alpha/Alpha.kt:reflowPermanentPage`.
-부재 심볼 2: `app/src/main/java/com/starpiece/docunote/domain/alpha/Alpha.kt:beginTransaction`.
+코드 대응: `app/src/main/java/com/starpiece/typen/domain/alpha/Alpha.kt:Alpha`.
+실재 심볼: `app/src/main/java/com/starpiece/typen/domain/alpha/Alpha.kt:computeAlpha`.
+부재 파일: `app/src/main/java/com/starpiece/typen/domain/alpha/Missing.kt`.
+부재 심볼: `app/src/main/java/com/starpiece/typen/domain/alpha/Alpha.kt:reflowPermanentPage`.
+부재 심볼 2: `app/src/main/java/com/starpiece/typen/domain/alpha/Alpha.kt:beginTransaction`.
 부재 타입: `DefaultLineBreaker`.
-fun interface 타입: `AlphaEncoder` · `app/src/main/java/com/starpiece/docunote/domain/alpha/Alpha.kt:AlphaEncoder`.
+fun interface 타입: `AlphaEncoder` · `app/src/main/java/com/starpiece/typen/domain/alpha/Alpha.kt:AlphaEncoder`.
 깨진 링크: [없음](../../NoSuchDoc.md).
 동결 직링크: [구판](../../Archives/Specs/alpha/alpha-spec-v0.1.md).
 버전 라벨: [Overview v1.2](../../Overview.md).
@@ -915,7 +915,7 @@ wire 세대 라벨 x 변종: [wire v2.x 형상](../../Overview.md).
 
 ## 2. 목표 [목표 설계]
 
-부재 심볼(강등 대상): `app/src/main/java/com/starpiece/docunote/domain/alpha/Alpha.kt:notThere`.
+부재 심볼(강등 대상): `app/src/main/java/com/starpiece/typen/domain/alpha/Alpha.kt:notThere`.
 
 ## 3. 무표기 절
 
@@ -934,7 +934,7 @@ wire 세대 라벨 x 변종: [wire v2.x 형상](../../Overview.md).
 
 ## 1. 계약
 
-부재 파일(legacy 강등): `app/src/main/java/com/starpiece/docunote/domain/beta/Missing.kt`.
+부재 파일(legacy 강등): `app/src/main/java/com/starpiece/typen/domain/beta/Missing.kt`.
 동결 직링크(legacy 강등): [구판](../../Archives/Specs/alpha/alpha-spec-v0.1.md).
 버전 라벨(legacy 도 검출): [Overview v1.2](../../Overview.md).
 """,
@@ -1020,12 +1020,12 @@ wire 세대 라벨 x 변종: [wire v2.x 형상](../../Overview.md).
 }
 
 SELF_TEST_CODE = {
-    "app/src/main/java/com/starpiece/docunote/domain/alpha/Alpha.kt":
-        "package com.starpiece.docunote.domain.alpha\n\n"
+    "app/src/main/java/com/starpiece/typen/domain/alpha/Alpha.kt":
+        "package com.starpiece.typen.domain.alpha\n\n"
         "class Alpha {\n    fun computeAlpha(): Int = 0\n}\n\n"
         "fun interface AlphaEncoder {\n    fun encode(): Int\n}\n",
-    "app/src/main/java/com/starpiece/docunote/domain/beta/Beta.kt":
-        "package com.starpiece.docunote.domain.beta\n\nclass Beta\n",
+    "app/src/main/java/com/starpiece/typen/domain/beta/Beta.kt":
+        "package com.starpiece.typen.domain.beta\n\nclass Beta\n",
 }
 
 # 픽스처가 반드시 검출되어야 하는 위반 (gate, file, key)
@@ -1039,11 +1039,11 @@ SELF_TEST_EXPECT = {
     ("G8", "Specs/alpha/alpha-spec.md", "label:Planning Worklog v0.1"),      # ⑥ 작업 기록 대상 면제 없음
     ("G2", "Orphan.md", "orphan"),
     ("G3", "Specs/alpha/alpha-spec.md",
-     "path:app/src/main/java/com/starpiece/docunote/domain/alpha/Missing.kt"),
+     "path:app/src/main/java/com/starpiece/typen/domain/alpha/Missing.kt"),
     ("G3", "Specs/alpha/alpha-spec.md",
-     "sym:app/src/main/java/com/starpiece/docunote/domain/alpha/Alpha.kt:reflowPermanentPage"),
+     "sym:app/src/main/java/com/starpiece/typen/domain/alpha/Alpha.kt:reflowPermanentPage"),
     ("G3", "Specs/alpha/alpha-spec.md",
-     "sym:app/src/main/java/com/starpiece/docunote/domain/alpha/Alpha.kt:beginTransaction"),
+     "sym:app/src/main/java/com/starpiece/typen/domain/alpha/Alpha.kt:beginTransaction"),
     ("G3", "Specs/alpha/alpha-spec.md", "pascal:DefaultLineBreaker"),
     ("G3", "Overview.md", "pkg:domain/ghost"),
     ("G3", "Overview.md", "map:domain/beta"),
@@ -1086,10 +1086,10 @@ SELF_TEST_FORBID = {
     ("G6", "Specs/beta/beta-spec-v0.3.md", "heading:1. 계약"),        # legacy 면제
     ("G7", "README.md", "missing-row:Specs/spec-template.md"),          # 템플릿은 S 밖
     ("G3", "Specs/alpha/alpha-spec.md",
-     "sym:app/src/main/java/com/starpiece/docunote/domain/alpha/Alpha.kt:computeAlpha"),
+     "sym:app/src/main/java/com/starpiece/typen/domain/alpha/Alpha.kt:computeAlpha"),
     ("G3", "Specs/alpha/alpha-spec.md", "pascal:AlphaEncoder"),          # fun interface 선언 인식(전역 선언 집합)
     ("G3", "Specs/alpha/alpha-spec.md",
-     "sym:app/src/main/java/com/starpiece/docunote/domain/alpha/Alpha.kt:AlphaEncoder"),
+     "sym:app/src/main/java/com/starpiece/typen/domain/alpha/Alpha.kt:AlphaEncoder"),
     ("G8", "Specs/alpha/alpha-spec.md", "label:없음"),                   # ③ 무버전
     ("G8", "Specs/alpha/alpha-spec.md", "label:Ghost v9.9"),             # ④ 코드펜스 내부
     ("G8", "Archives.md", "label:사료 v0.1"),                            # ⑦ Archives 문서 자체 면제
@@ -1115,9 +1115,9 @@ SELF_TEST_ERROR_ONLY = {
 # 등급 강등이 실제로 일어나야 하는 항목 (error 로 올라오면 실패)
 SELF_TEST_WARNING_ONLY = {
     ("G3", "Specs/alpha/alpha-spec.md",
-     "sym:app/src/main/java/com/starpiece/docunote/domain/alpha/Alpha.kt:notThere"),   # [목표 설계]
+     "sym:app/src/main/java/com/starpiece/typen/domain/alpha/Alpha.kt:notThere"),   # [목표 설계]
     ("G3", "Specs/beta/beta-spec-v0.3.md",
-     "path:app/src/main/java/com/starpiece/docunote/domain/beta/Missing.kt"),          # legacy
+     "path:app/src/main/java/com/starpiece/typen/domain/beta/Missing.kt"),          # legacy
     ("G5", "Specs/beta/beta-spec-v0.3.md",
      "../../Archives/Specs/alpha/alpha-spec-v0.1.md"),                            # legacy
     ("G9", "Decisions.md", "vocab-unused:빈 주제"),                               # 소속 0건 어휘
@@ -1138,7 +1138,7 @@ G9_CLEAN_FILES = {
         "# ADR-0003: 셋째 결정" + G9_ADR_HEAD +
         "| 상태 | Accepted |\n| 결정일 | 2026-01-04 |\n| 이슈 | — |\n| 관련 모듈 | Layout |\n"
         "| 대체 | Supersedes [ADR-0002](ADR-0002-둘째.md) · [ADR-0001](ADR-0001-첫결정.md) 2항 부분 대체 |\n",
-    "Specs/alpha/alpha-spec.md": "# Docunote Alpha Spec\n\n## 3. 관련 ADR [위임]\n",
+    "Specs/alpha/alpha-spec.md": "# Typen Alpha Spec\n\n## 3. 관련 ADR [위임]\n",
     "Specs/spec-template.md": "# 템플릿\n\n## 9. 관련 ADR [위임]\n",
     "Decisions.md": """# Decisions
 
@@ -1370,7 +1370,7 @@ def main(argv=None):
     default_wiki = os.path.join(default_code, "docs")
 
     ap = argparse.ArgumentParser(
-        description="Docunote 문서 게이트 (G1~G9)",
+        description="Typen 문서 게이트 (G1~G9)",
         formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--wiki-root", default=default_wiki, help="Wiki 트리 루트 (코드 저장소의 docs/)")
     ap.add_argument("--code-root", default=default_code,

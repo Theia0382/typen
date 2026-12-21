@@ -1,5 +1,5 @@
 ================================================================
-Docunote — Bundled Third-Party Licenses
+Typen — Bundled Third-Party Licenses
 ================================================================
 
 PART 1 of 4 — Fonts (SIL Open Font License 1.1, GUST Font License 1.0)

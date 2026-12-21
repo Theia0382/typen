@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Docunote ADR 원장 인덱스 생성기 — `Decisions.md` 의 생성 영역을 ADR 파일에서 다시 쓴다.
+"""Typen ADR 원장 인덱스 생성기 — `Decisions.md` 의 생성 영역을 ADR 파일에서 다시 쓴다.
 
 표준 라이브러리만 사용한다 (문서 게이트 `tools/docs_gate.py` 와 같은 원칙). 경로는 Wiki 트리
 (코드 저장소의 `docs/`) 기준이고, 문서 게이트도 이 모듈의 경로 상수를 쓴다.
@@ -333,8 +333,8 @@ def load_specs(wiki_root):
             with open(os.path.join(d, fn), encoding="utf-8") as f:
                 lines = f.read().split("\n")
             name = lines[0][2:].strip() if lines and lines[0].startswith("# ") else fn
-            if name.startswith("Docunote "):
-                name = name[len("Docunote "):]
+            if name.startswith("Typen "):
+                name = name[len("Typen "):]
             sec = None
             for ln in lines:
                 m = SPEC_ADR_SECTION_RE.match(ln)
@@ -756,7 +756,7 @@ ST_ADRS = {
 }
 
 ST_SPECS = {
-    "Specs/alpha/alpha-spec.md": "# Docunote Alpha Spec\n\n## 3. 관련 ADR [위임]\n\n표.\n",
+    "Specs/alpha/alpha-spec.md": "# Typen Alpha Spec\n\n## 3. 관련 ADR [위임]\n\n표.\n",
     "Specs/beta/beta-spec.md": "# Beta Spec\n\n## 1. 계약\n",
     "Specs/spec-template.md": "# 템플릿\n\n## 9. 관련 ADR [위임]\n",
 }
@@ -1116,7 +1116,7 @@ def self_test():
 
 def main(argv=None):
     here = os.path.dirname(os.path.abspath(__file__))
-    ap = argparse.ArgumentParser(description="Docunote ADR 원장 인덱스 생성기")
+    ap = argparse.ArgumentParser(description="Typen ADR 원장 인덱스 생성기")
     ap.add_argument("--wiki-root", default=os.path.join(os.path.dirname(here), "docs"),
                     help="Wiki 트리 루트 (코드 저장소의 docs/ — 기본값은 이 스크립트가 있는 tools/ 옆의 docs/)")
     g = ap.add_mutually_exclusive_group(required=True)

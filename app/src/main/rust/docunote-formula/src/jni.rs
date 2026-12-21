@@ -16,7 +16,7 @@ use crate::wrap::Display;
 
 /// `nativeCreate(mathFont: ByteArray, textFont: ByteArray): Long` — World 핸들. 폰트를 읽지 못하면 0.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_starpiece_docunote_presentation_formula_engine_TypstNative_nativeCreate(
+pub extern "system" fn Java_com_starpiece_typen_presentation_formula_engine_TypstNative_nativeCreate(
     env: JNIEnv,
     _this: JObject,
     math_font: JByteArray,
@@ -37,7 +37,7 @@ pub extern "system" fn Java_com_starpiece_docunote_presentation_formula_engine_T
 /// `nativeTypeset(handle: Long, source: String, display: Int, sizePt: Double): ByteArray` — 레코드 v1.
 /// 성공 · 소스 오류 · 엔진 패닉을 모두 레코드로 돌려주고 예외를 던지지 않는다.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_starpiece_docunote_presentation_formula_engine_TypstNative_nativeTypeset(
+pub extern "system" fn Java_com_starpiece_typen_presentation_formula_engine_TypstNative_nativeTypeset(
     mut env: JNIEnv,
     _this: JObject,
     handle: jlong,
@@ -73,7 +73,7 @@ pub extern "system" fn Java_com_starpiece_docunote_presentation_formula_engine_T
 
 /// `nativeDestroy(handle: Long)` — World 해제. 0 이면 아무것도 하지 않는다.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_starpiece_docunote_presentation_formula_engine_TypstNative_nativeDestroy(
+pub extern "system" fn Java_com_starpiece_typen_presentation_formula_engine_TypstNative_nativeDestroy(
     _env: JNIEnv,
     _this: JObject,
     handle: jlong,
@@ -88,7 +88,7 @@ pub extern "system" fn Java_com_starpiece_docunote_presentation_formula_engine_T
 
 /// `nativeEngineVersion(): String` — 내장 엔진 판. 만들지 못하면 null.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_starpiece_docunote_presentation_formula_engine_TypstNative_nativeEngineVersion(
+pub extern "system" fn Java_com_starpiece_typen_presentation_formula_engine_TypstNative_nativeEngineVersion(
     env: JNIEnv,
     _this: JObject,
 ) -> jstring {

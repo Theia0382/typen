@@ -47,12 +47,12 @@ writer 이고, 앱이 실제로 읽는지는 실기기에서 확인한다. §3.2
 이름에서 끄므로 싣지 않는다 — 항목 이름이 모두 ASCII 라 reader 가 읽는 이름은 같다. 아래 리터럴은 앱 기본값의 사본이며
 시험 데이터의 값이다(앱 쪽 값이 바뀌어도 생성 문서는 여전히 유효하고, 측정 비교성을 위해 따라 바꾸지 않는다 — 마지막 줄의
 획 LOD 두 값만 예외로 앱을 따른다):
-  A4 · 여백 40 mm      — app/src/main/java/com/starpiece/docunote/domain/document/model/PageSettings.kt
+  A4 · 여백 40 mm      — app/src/main/java/com/starpiece/typen/domain/document/model/PageSettings.kt
   빈 문단 · run 서식   — Document.createEmpty (Document.kt) · TextFormat.DOCUMENT_DEFAULT (TextFormat.kt, fontSize 24)
   획 bounds 의 +1      — StrokeElement.create · RectEMU.EPSILON (RectEMU.kt)
   획 최소 점 수 2      — HandwritingViewModel MIN_VALID_POINT_COUNT
   획 LOD 허용 오차 1,440 EMU · 필압 255 단계 — LodFactory.STROKE_TOLERANCE_EMU · PRESSURE_STEPS
-                       (app/src/main/java/com/starpiece/docunote/domain/document/body/LodFactory.kt — 3.0 의 LOD 레코드는
+                       (app/src/main/java/com/starpiece/typen/domain/document/body/LodFactory.kt — 3.0 의 LOD 레코드는
                        앱이 만드는 LOD 와 같아야 하므로 이 둘과 솎기 산술을 그대로 옮겼다. 앱이 바꾸면 따라 바꾼다)
 
 요구: Python 3.10+, Pillow 10.1+(FreeType — 크기를 받는 기본 글꼴), NumPy(사용자 site-packages 에 있으면 `python3 -I` 로
@@ -79,7 +79,7 @@ from dataclasses import dataclass, field
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-MIMETYPE = b"application/vnd.docunote.document+zip"
+MIMETYPE = b"application/vnd.typen.document+zip"
 FORMAT_V27 = "2.7"
 FORMAT_V30 = "3.0"
 FORMAT_V41 = "4.1"  # 수식 run(Run 의 formula 키 — 인라인 · 블록)이 든 문서 — 컨테이너는 3.0 과 같다
@@ -153,8 +153,8 @@ STROKE_LOD_MAGIC = b"DNSL"
 RECORD_CODEC_VERSION = 1
 STROKE_TOLERANCE_EMU = 1_440
 PRESSURE_STEPS = 255
-STROKES_PART_TYPE = "application/vnd.docunote.strokes"
-STROKE_LOD_PART_TYPE = "application/vnd.docunote.stroke-lod"
+STROKES_PART_TYPE = "application/vnd.typen.strokes"
+STROKE_LOD_PART_TYPE = "application/vnd.typen.stroke-lod"
 
 
 # 수식 문서(인라인 · 블록) — 수식 run 의 텍스트는 개체 대체 문자 1 자(Run.FORMULA_CHAR, 불변식 I-R3). 넓은 수식 항 수는

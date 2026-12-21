@@ -1,0 +1,257 @@
+package com.starpiece.typen.application.viewmodel.element
+
+import com.starpiece.typen.domain.document.model.ShapeElement
+import com.starpiece.typen.domain.image.model.ImageCrop
+import com.starpiece.typen.domain.layout.model.ElementTransform
+import com.starpiece.typen.domain.layout.model.HandlePosition
+import com.starpiece.typen.domain.layout.model.PointEMU
+import com.starpiece.typen.domain.layout.model.RectEMU
+import com.starpiece.typen.domain.shape.model.ShapeGeometry
+import com.starpiece.typen.domain.shape.model.ShapeType
+
+/**
+ * [ShapeElement] 변환 산술 전략 — geometry 기반.
+ *
+ * 이동은 [ShapeElement.translated] 로 transform offset 을 옮기고 회전은 transform 의 회전 값을 지정하며(둘 다
+ * geometry / bounds 불변),
+ * 크기 조절은 geometry 정점을 재산출 + bounds 재파생 + 회전 보정합니다. resize 는 grab 시점
+ * 스냅샷 geometry 를 base 로 누적 total-delta 를 적용합니다(geometry additive 이므로 결과는
+ * 증분 누적과 동치이나, [ImageElementRebuilder] 와 시그니처 규약을 통일하기 위해 grab-base).
+ *
+ * @see ShapeElement
+ * @see ElementTransform
+ */
+class ShapeElementRebuilder : ElementRebuilder<ShapeElement> {
+
+    override fun rebuildMoved(element: ShapeElement, deltaX: Long, deltaY: Long): ShapeElement =
+        element.translated(deltaX, deltaY)
+
+    override fun rebuildResized(
+        grabSnapshot: ShapeElement,
+        handle: HandlePosition,
+        totalDeltaX: Long,
+        totalDeltaY: Long
+    ): ShapeElement {
+        val oldBounds = grabSnapshot.geometry.calculateBounds()
+        val newGeometry = calculateResizedGeometry(grabSnapshot, handle, totalDeltaX, totalDeltaY)
+        val newBounds = newGeometry.calculateBounds().ensurePositive()
+
+        // 회전된 도형: geometry 중심 이동에 의한 시각적 밀림 보정을 공유 orchestration
+        // [ElementTransform.compensatedForCenterShift] 에 위임한다(image resize·crop 과 동일 산식 — SSoT).
+        // scale 이 identity 인 도형은 M = R_θ 이므로 보상 병진이 (R − I)·중심차 와 동일하다. θ=0 이면
+        // 보상량 0 이라 무변.
+        val rotation = grabSnapshot.transform.rotation
+        val transformAfterCompensation = if (rotation != 0f) {
+            grabSnapshot.transform.compensatedForCenterShift(
+                PointEMU(oldBounds.centerX, oldBounds.centerY),
+                PointEMU(newBounds.centerX, newBounds.centerY)
+            )
+        } else {
+            grabSnapshot.transform
+        }
+
+        return ShapeElement(
+            id = grabSnapshot.id,
+            bounds = newBounds,
+            zOrder = grabSnapshot.zOrder,
+            shapeType = grabSnapshot.shapeType,
+            geometry = newGeometry,
+            style = grabSnapshot.style,
+            transform = transformAfterCompensation
+        )
+    }
+
+    override fun rebuildRotated(element: ShapeElement, rotationDegrees: Float): ShapeElement = ShapeElement(
+        id = element.id,
+        bounds = element.bounds,
+        zOrder = element.zOrder,
+        shapeType = element.shapeType,
+        geometry = element.geometry,
+        style = element.style,
+        transform = element.transform.copy(rotation = rotationDegrees)
+    )
+
+    override fun transform(element: ShapeElement): ElementTransform = element.transform
+
+    override fun baseAxisDegrees(element: ShapeElement): Double = element.baseAxisDegrees()
+
+    override fun rotationCenter(element: ShapeElement): PointEMU {
+        // 가시(applied) 중심 = geometry bounds 중심 + transform.offset.
+        // ElementTransform.apply 순서가 Scale -> Rotate(pivot=bounds 중심) -> Translate(offset) 이므로,
+        // 회전 핸들이 실제로 그려지는 가시 중심은 bounds 중심에 offset 을 더한 좌표다. scale 은
+        // 중심을 불변으로 두므로 offset 만 가산하면 충분하다. offset 을 누락하면 한 번이라도 이동된
+        // (offset != 0) element 의 회전 각도 산출 pivot 이 가시 중심과 어긋나 회전이 흔들린다.
+        val bounds = element.geometry.calculateBounds()
+        return PointEMU(
+            bounds.centerX + element.transform.offsetX,
+            bounds.centerY + element.transform.offsetY
+        )
+    }
+
+    override fun inverseTransformPoint(element: ShapeElement, point: PointEMU): PointEMU =
+        // 도형·이미지 공히 pivot 은 crop rect 중심(= bounds 중심)이다. 도형은 crop 이 없어
+        // bounds 가 곧 geometry.calculateBounds() 이므로 이를 pivot 으로 쓴다.
+        element.transform.inverseApplyWithBounds(point, element.geometry.calculateBounds())
+
+    /** 도형은 crop 을 지원하지 않으므로 항상 무-crop(null). */
+    override fun currentCrop(element: ShapeElement): ImageCrop? = null
+
+    /**
+     * 도형은 crop 편집 대상이 아니므로 호출되어서는 안 되며, 오사용 시 조용히 흡수하지 않고
+     * 크게 실패시킵니다 (crop 입력 라우팅은 이미지 element 의 crop 핸들에서만 유발됩니다).
+     */
+    override fun rebuildCropped(
+        base: ShapeElement,
+        newBounds: RectEMU,
+        newCrop: ImageCrop?
+    ): ShapeElement =
+        throw UnsupportedOperationException(
+            "crop 편집은 이미지 전용 기능입니다 — ShapeElement 는 crop 을 지원하지 않습니다."
+        )
+
+    // ==================== Private helpers (geometry 재산출) ====================
+
+    /**
+     * 핸들 기반 크기 조절 geometry 계산 — 회전 역회전 후 정점 재산출.
+     */
+    private fun calculateResizedGeometry(
+        shape: ShapeElement,
+        handle: HandlePosition,
+        deltaX: Long,
+        deltaY: Long
+    ): ShapeGeometry {
+        // 회전 도형은 화면 delta 를 로컬 geometry 공간으로 역회전(회전-역변환 delta 의 SSoT
+        // primitive [ElementTransform.inverseRotateDelta] 에 위임 — image/shape 공유).
+        val localDelta = shape.transform.inverseRotateDelta(deltaX, deltaY)
+        val localDeltaX = localDelta.x
+        val localDeltaY = localDelta.y
+
+        if (shape.shapeType == ShapeType.POLYGON && shape.geometry.vertices.size > 2) {
+            return resizePolygonGeometry(shape, handle, localDeltaX, localDeltaY)
+        }
+
+        val nv = shape.geometry.normalizedVertices()
+        if (nv.size < 2) return shape.geometry
+
+        val topLeft = nv[0]
+        val bottomRight = nv[1]
+
+        val newTopLeft: PointEMU
+        val newBottomRight: PointEMU
+
+        when (handle) {
+            HandlePosition.TOP_LEFT -> {
+                newTopLeft = PointEMU(topLeft.x + localDeltaX, topLeft.y + localDeltaY)
+                newBottomRight = bottomRight
+            }
+            HandlePosition.TOP_CENTER -> {
+                newTopLeft = PointEMU(topLeft.x, topLeft.y + localDeltaY)
+                newBottomRight = bottomRight
+            }
+            HandlePosition.TOP_RIGHT -> {
+                newTopLeft = PointEMU(topLeft.x, topLeft.y + localDeltaY)
+                newBottomRight = PointEMU(bottomRight.x + localDeltaX, bottomRight.y)
+            }
+            HandlePosition.MIDDLE_LEFT -> {
+                newTopLeft = PointEMU(topLeft.x + localDeltaX, topLeft.y)
+                newBottomRight = bottomRight
+            }
+            HandlePosition.MIDDLE_RIGHT -> {
+                newTopLeft = topLeft
+                newBottomRight = PointEMU(bottomRight.x + localDeltaX, bottomRight.y)
+            }
+            HandlePosition.BOTTOM_LEFT -> {
+                newTopLeft = PointEMU(topLeft.x + localDeltaX, topLeft.y)
+                newBottomRight = PointEMU(bottomRight.x, bottomRight.y + localDeltaY)
+            }
+            HandlePosition.BOTTOM_CENTER -> {
+                newTopLeft = topLeft
+                newBottomRight = PointEMU(bottomRight.x, bottomRight.y + localDeltaY)
+            }
+            HandlePosition.BOTTOM_RIGHT -> {
+                newTopLeft = topLeft
+                newBottomRight = PointEMU(bottomRight.x + localDeltaX, bottomRight.y + localDeltaY)
+            }
+            HandlePosition.LINE_START -> {
+                return shape.geometry.copy(
+                    vertices = listOf(
+                        shape.geometry.vertices[0].offset(localDeltaX, localDeltaY),
+                        shape.geometry.vertices[1]
+                    )
+                )
+            }
+            HandlePosition.LINE_END -> {
+                return shape.geometry.copy(
+                    vertices = listOf(
+                        shape.geometry.vertices[0],
+                        shape.geometry.vertices[1].offset(localDeltaX, localDeltaY)
+                    )
+                )
+            }
+            HandlePosition.ROTATION -> {
+                return shape.geometry
+            }
+            HandlePosition.CROP_TOP_LEFT,
+            HandlePosition.CROP_TOP_CENTER,
+            HandlePosition.CROP_TOP_RIGHT,
+            HandlePosition.CROP_MIDDLE_LEFT,
+            HandlePosition.CROP_MIDDLE_RIGHT,
+            HandlePosition.CROP_BOTTOM_LEFT,
+            HandlePosition.CROP_BOTTOM_CENTER,
+            HandlePosition.CROP_BOTTOM_RIGHT -> {
+                // crop 핸들은 이미지 crop rect 조정 전용으로 도형 리사이즈에 적용되지 않습니다.
+                return shape.geometry
+            }
+        }
+
+        return shape.geometry.copy(vertices = listOf(newTopLeft, newBottomRight))
+    }
+
+    /**
+     * POLYGON 전용 리사이즈 — bounds 비율 기반 정점 재배치. 끄는 변이 맞은편 변을 넘으면 정점이 거울상으로 뒤집힌다.
+     */
+    private fun resizePolygonGeometry(
+        shape: ShapeElement,
+        handle: HandlePosition,
+        deltaX: Long,
+        deltaY: Long
+    ): ShapeGeometry {
+        val oldBounds = shape.geometry.calculateBounds()
+        val oldW = oldBounds.width.toDouble()
+        val oldH = oldBounds.height.toDouble()
+        if (oldW == 0.0 || oldH == 0.0) return shape.geometry
+
+        var newLeft = oldBounds.left
+        var newTop = oldBounds.top
+        var newRight = oldBounds.right
+        var newBottom = oldBounds.bottom
+
+        when (handle) {
+            HandlePosition.TOP_LEFT -> { newLeft += deltaX; newTop += deltaY }
+            HandlePosition.TOP_CENTER -> { newTop += deltaY }
+            HandlePosition.TOP_RIGHT -> { newRight += deltaX; newTop += deltaY }
+            HandlePosition.MIDDLE_LEFT -> { newLeft += deltaX }
+            HandlePosition.MIDDLE_RIGHT -> { newRight += deltaX }
+            HandlePosition.BOTTOM_LEFT -> { newLeft += deltaX; newBottom += deltaY }
+            HandlePosition.BOTTOM_CENTER -> { newBottom += deltaY }
+            HandlePosition.BOTTOM_RIGHT -> { newRight += deltaX; newBottom += deltaY }
+            else -> return shape.geometry
+        }
+
+        // 끄는 변이 맞은편 변을 넘으면 폭·높이가 음수가 되어 비율 사상이 정점을 거울상으로 뒤집는다 — 사각형·타원과 같이
+        // 뒤집힌 모양으로 이어 간다(0 을 지나는 프레임은 한 줄로 납작해진 모양).
+        val newW = (newRight - newLeft).toDouble()
+        val newH = (newBottom - newTop).toDouble()
+
+        val newVertices = shape.geometry.vertices.map { v ->
+            val ratioX = (v.x - oldBounds.left).toDouble() / oldW
+            val ratioY = (v.y - oldBounds.top).toDouble() / oldH
+            PointEMU(
+                (newLeft + ratioX * newW).toLong(),
+                (newTop + ratioY * newH).toLong()
+            )
+        }
+
+        return shape.geometry.copy(vertices = newVertices)
+    }
+}

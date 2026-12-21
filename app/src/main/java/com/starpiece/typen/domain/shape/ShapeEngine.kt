@@ -1,0 +1,77 @@
+package com.starpiece.typen.domain.shape
+
+import com.starpiece.typen.domain.document.model.ShapeElement
+import com.starpiece.typen.domain.layout.model.PointEMU
+import com.starpiece.typen.domain.layout.model.RectEMU
+import com.starpiece.typen.domain.shape.model.ShapeStyle
+import com.starpiece.typen.domain.shape.model.ShapeType
+
+/**
+ * 도형 빌더 엔진 인터페이스 — Page-First Domain Model.
+ *
+ * # 책임 (builder-only)
+ *
+ * 사용자 도형 그리기 입력 (시작점 + 끝점 + 도형 타입 + 스타일) 을 받아 immutable
+ * [ShapeElement] (PageElement sealed 자식 2/3) 를 산출합니다. 본 엔진은 *builder 책임만*
+ * 수행하며 — Document mutation (Page.overlays 추가) 은 호출자 ([com.starpiece.typen.application.viewmodel.ShapeViewModel])
+ * 가 [com.starpiece.typen.domain.editor.EditorCommand.AddOverlay] 로 dispatch 합니다.
+ *
+ * # 도메인 모델
+ *
+ * - Document mutation 은 [com.starpiece.typen.domain.editor.EditorEngine] 의 4-step
+ *   atomic transaction 으로 통합한다 (본 엔진은 element 산출만 담당).
+ * - Page.overlays 변경은 호출자 (ViewModel) 가 [com.starpiece.typen.domain.editor.EditorCommand] 로 dispatch
+ *   한다 — 본 엔진은 문서를 읽거나 고치지 않는다.
+ * - element 식별자는 [com.starpiece.typen.domain.document.model.ElementId] 다 —
+ *   builder 가 새 ElementId 를 자동 발급한다.
+ *
+ * # 사용 예
+ *
+ * ```kotlin
+ * // 사용자 그리기 종료
+ * val element: ShapeElement = engine.buildShape(
+ *     type = ShapeType.RECTANGLE,
+ *     startEMU = PointEMU(100, 200),
+ *     endEMU = PointEMU(500, 400),
+ *     style = ShapeStyle.DEFAULT
+ * )
+ * editorViewModel.dispatch(EditorCommand.AddOverlay(EditorCommand.AddOverlay.Target.Page(ownerPageId), element))
+ * ```
+ *
+ * @see ShapeElement
+ * @see com.starpiece.typen.domain.editor.EditorCommand.AddOverlay
+ * @see ShapeEngineImpl
+ */
+interface ShapeEngine {
+    /**
+     * 도형 빌드 — 시작점 / 끝점 / 도형 타입 / 스타일로부터 immutable [ShapeElement] 산출.
+     *
+     * # bounds 산출
+     *
+     * [type] 에 따라 [com.starpiece.typen.domain.shape.model.ShapeType.createGeometry]
+     * 가 [com.starpiece.typen.domain.shape.model.ShapeGeometry] 를 산출하고, 그 geometry
+     * 의 [com.starpiece.typen.domain.shape.model.ShapeGeometry.calculateBounds] 결과가
+     * [ShapeElement.bounds] 로 사용됩니다 (page-local 절대 EMU 좌표).
+     *
+     * # invariant 보장
+     *
+     * - **I-PE1**: `bounds.width > 0 && bounds.height > 0` — 단일 점 / 정지 도형의 경우
+     *   builder 가 [RectEMU.EPSILON] padding 을 자동 적용합니다.
+     *
+     * zOrder 는 도형·이미지 겹침 층 값(`StackingTier.GRAPHICS.zOrder`)으로 고정 배정됩니다 —
+     * 호출자가 명시할 수 없습니다(겹침 층을 깨는 인자이기 때문).
+     *
+     * @param type 도형 타입 (LINE / RECTANGLE / ELLIPSE / POLYGON / ARROW / TEXT_BOX).
+     * @param startEMU 시작점 (page-local EMU).
+     * @param endEMU 끝점 (page-local EMU).
+     * @param style 도형 스타일 (선 + 채우기). 기본값 [ShapeStyle.DEFAULT].
+     * @return 새 ElementId 가 발급된 immutable [ShapeElement].
+     */
+    fun buildShape(
+        type: ShapeType,
+        startEMU: PointEMU,
+        endEMU: PointEMU,
+        style: ShapeStyle = ShapeStyle.DEFAULT
+    ): ShapeElement
+
+}
