@@ -117,8 +117,11 @@ class ResolveHitStaleDocumentHandleTest : BaseTest() {
     private val pageWidthEmu = 10_000_000L
     private val pageHeightEmu = 5_715_000L
 
-    /** owner(두 번째) page 의 content-space 세로 원점 (= 첫 page 높이) px. */
-    private val page2TopPx = CoordinateSystem.emuToPixel(pageHeightEmu, dpi) // 1000.0
+    // 두 page 사이 간격 1.5 mm = 54,000 EMU (160 dpi 에서 9.4488 px).
+    private val pageGapEmu = 54_000L
+
+    /** owner(두 번째) page 의 content-space 세로 원점 (= 첫 page 높이 + 간격) px. */
+    private val page2TopPx = CoordinateSystem.emuToPixel(pageHeightEmu + pageGapEmu, dpi) // 1009.4488
 
     // live document D1(element 존재)와 stale document D0(element 부재)이 **동일 owner PageId** 를
     // 공유하도록 고정 PageId 를 사용한다 — 캡처-이후-삽입으로 owner page 자체는 stale snapshot 에도

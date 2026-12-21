@@ -71,7 +71,7 @@ import com.starpiece.docunote.testImage
  * "0 + pixel 변위" 만으로 판별하므로 forward 산식 재유도(replica)가 아니다.
  *
  * 불일치 쌍 GrabBase(owner, band-local) 이면 첫 프레임 Δy = `cumulativeTop(band)`(owner=page0
- * 이므로 A4 page 높이)만큼 점프해 RED 다. 현행 self-hit 는 [resolveSelfBody] 가 owner-local
+ * 이므로 A4 page 높이 + page 사이 간격)만큼 점프해 RED 다. 현행 self-hit 는 [resolveSelfBody] 가 owner-local
  * unclamped 재해석으로 GrabBase(owner, owner-local) clean 쌍을 굽고, 미선택 first-select 만 band 쌍
  * (페이지 사각형 안이라 clamp 항등)을 굽는다 — 어느 쪽이든 pageId 와 point 가 같은 좌표계라 첫 프레임
  * 점프가 0 이다. shape·image 대칭으로 [resolveSelfBody] 의 두 controller 호출을 각각 겨냥하며, 혼합
@@ -88,6 +88,9 @@ class ElementSelfHitGrabSeedTest : BaseTest() {
 
     /** 첫 page(A4) 세로 band 높이(px) — owner=page0 기준 band-crossing 경계. */
     private val page0HeightPx = CoordinateSystem.emuToPixel(PageSize.A4.heightEmu, dpi)
+
+    /** 둘째 page 원점 Y(px) — A4 높이 + page 사이 간격 1.5 mm(54,000 EMU). */
+    private val page1TopPx = CoordinateSystem.emuToPixel(PageSize.A4.heightEmu + 54_000L, dpi)
 
     /** grab seed 점프 tolerance(EMU) — 프레임별 [CoordinateSystem.pixelToEMU] 버림 + 왕복 오차 상당. */
     private val tol = 24_000L
@@ -109,7 +112,7 @@ class ElementSelfHitGrabSeedTest : BaseTest() {
     /**
      * shape self-hit: owner=page0 shape 를 band=page1 body 에서 재-grab → 첫 프레임 점프 부재 +
      * net Δ = pixel 변위. bounds 세로 extent(11,692,000)는 owner-local 재해석 이후의 참 hit
-     * (down y ≈ H_A4 + 600,000)을 담기 위한 값이다 — pre-fix 의 band-local 비교(600,000)도 이
+     * (down y ≈ H_A4 + 54,000 + 600,000 — 간격 포함)을 담기 위한 값이다 — pre-fix 의 band-local 비교(600,000)도 이
      * bounds 안에 있어 self-hit 자체는 두 버전 모두 GREEN 으로 발화한다(결함 관측은
      * [ResolveHitSelfBodyOwnerLocalTest] 가 담당). 본 가드가 고정하는 것은 self-hit 발화 뒤의
      * grabBase 좌표계 정합(첫 프레임 점프 0)뿐이다.
@@ -203,11 +206,11 @@ class ElementSelfHitGrabSeedTest : BaseTest() {
     private fun assertSelfHitBodyGrabAlignment(ctx: SelfHitContext, document: Document, elementId: ElementId) {
         // band=page1(A5) 사각형 안 band-local (600k, 600k) — A5 는 문서 최대 폭(A4) 중심축 정렬로 원점 X 가
         //   195.27557px 라 content X = 104.98687px(600k) + 195.27557px = 300.26245px(손 산출 리터럴).
-        //   owner-local(page0=A4, 원점 X 0) 로는 (1,715,999, H_A4 + 600k ≈ 11,292,000) 이며 element
+        //   owner-local(page0=A4, 원점 X 0) 로는 (1,715,999, H_A4 + 간격 54k + 600k ≈ 11,346,000) 이며 element
         //   bounds(300k..3,000,000 × 300k..11,992,000) 내부라 owner-local 재해석에서 self-hit 가 발화한다.
         val bandLocalEmu = 600_000L
         val downX = 300.26245f
-        val downY = page0HeightPx + CoordinateSystem.emuToPixel(bandLocalEmu, dpi)
+        val downY = page1TopPx + CoordinateSystem.emuToPixel(bandLocalEmu, dpi)
         val down = PointPx(downX, downY)
 
         // 전제 — down 은 page1 좌우 회색이 아닌 page1 사각형 안이다(band-local X ≈ 600,000).
@@ -234,7 +237,7 @@ class ElementSelfHitGrabSeedTest : BaseTest() {
         frames.forEach { ctx.drag(document, it) }
 
         // ② 첫 프레임(down 재입력) 점프 부재 — grab seed 가 (owner, owner-local) clean 쌍이면 curHit==grab.
-        //    불일치 쌍(owner, band-local) 이면 Δy = cumulativeTop(page1) = A4 높이 → tol 초과 RED.
+        //    불일치 쌍(owner, band-local) 이면 Δy = cumulativeTop(page1) = A4 높이 + 간격 → tol 초과 RED.
         assertThat(abs(ctx.moveDeltaX.first())).isAtMost(tol)
         assertThat(abs(ctx.moveDeltaY.first())).isAtMost(tol)
 

@@ -56,7 +56,8 @@ import org.robolectric.annotation.Config
  *
  * 실 [EditorInputLayer] 를 600 × 1200 px 노드에 호스팅하고 실 [ViewportManagerImpl] 을 resolver 로 쓴다.
  * 문서는 127 × 254 mm 페이지 두 장(여백 0) — dpi 72 에서 1 px = 12,700 EMU 정확이라 한 장이 360 × 720 px 다.
- * 노드 안에서 첫 페이지는 y 0~720, 둘째 페이지는 y 720~1200(노드 끝)이고, 페이지 오른쪽(x 360~600)은
+ * 노드 안에서 첫 페이지는 y 0~720, 페이지 사이 간격 1.5mm(54,000 EMU = 4.251969 px)을 지나 둘째 페이지는
+ * y 724.251969~1200(노드 끝)이고, 페이지 오른쪽(x 360~600)은
  * 회색이다. 문서 위 띠는 표시를 200 px 내린 transform(`offsetY = −200`)으로 만든다 — 노드 y 100 이 content
  * y −100 이 된다. 기대 좌표는 전부 `px × 12,700` 으로 손 계산한 리터럴이다.
  *
@@ -112,9 +113,9 @@ class PlacementRoutingTest : BaseTest() {
 
         assertThat(ghosts).containsExactly(
             firstPageId to PointEMU(1_270_000L, 3_810_000L),
-            secondPageId to PointEMU(1_270_000L, 1_016_000L)
+            secondPageId to PointEMU(1_270_000L, 962_000L)
         ).inOrder()
-        assertThat(commits).containsExactly(secondPageId to PointEMU(1_270_000L, 1_016_000L))
+        assertThat(commits).containsExactly(secondPageId to PointEMU(1_270_000L, 962_000L))
     }
 
     @Test
@@ -177,9 +178,9 @@ class PlacementRoutingTest : BaseTest() {
 
         assertThat(ghosts).containsExactly(
             firstPageId to PointEMU(1_270_000L, 3_810_000L),
-            secondPageId to PointEMU(1_270_000L, 1_016_000L)
+            secondPageId to PointEMU(1_270_000L, 962_000L)
         ).inOrder()
-        assertThat(commits).containsExactly(secondPageId to PointEMU(1_270_000L, 1_016_000L))
+        assertThat(commits).containsExactly(secondPageId to PointEMU(1_270_000L, 962_000L))
     }
 
     @Test
@@ -193,9 +194,9 @@ class PlacementRoutingTest : BaseTest() {
 
         assertThat(ghosts).containsExactly(
             firstPageId to PointEMU(1_270_000L, 3_810_000L),
-            secondPageId to PointEMU(1_270_000L, 1_016_000L)
+            secondPageId to PointEMU(1_270_000L, 962_000L)
         ).inOrder()
-        assertThat(commits).containsExactly(secondPageId to PointEMU(1_270_000L, 1_016_000L))
+        assertThat(commits).containsExactly(secondPageId to PointEMU(1_270_000L, 962_000L))
     }
 
     @Test
@@ -217,8 +218,9 @@ class PlacementRoutingTest : BaseTest() {
         multi(MotionEvent.ACTION_UP, 1_144L, listOf(pen at (100f to 800f)))
 
         assertThat(ghostClears).isEqualTo(0)
-        // 스타일러스를 뗀 점 (100, 800) px — 둘째 페이지(y 720 부터) 안 (100, 80) px = (1,270,000, 1,016,000) EMU.
-        assertThat(commits).containsExactly(secondPageId to PointEMU(1_270_000L, 1_016_000L))
+        // 스타일러스를 뗀 점 (100, 800) px — 둘째 페이지(y 720 + 간격 4.251969 부터) 안 (100, 75.748031) px =
+        //   (1,270,000, 1,016,000 − 간격 54,000 = 962,000) EMU.
+        assertThat(commits).containsExactly(secondPageId to PointEMU(1_270_000L, 962_000L))
     }
 
     @Test

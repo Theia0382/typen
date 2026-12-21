@@ -20,7 +20,7 @@ import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
  * - 페이지 선택 및 네비게이션
  * - 현재 페이지 하이라이트
  *
- * `currentPage` 는 호출자가 파생한 값(뷰포트 중앙점을 포함하는 페이지 — 주축 판정)을 그대로
+ * `currentPage` 는 호출자가 파생한 값(뷰포트 중앙점이 든 소속 띠의 페이지 — 주축 판정)을 그대로
  * 받는 live 값이다 — 본 Composable 은 파생 로직을 갖지 않는다 (SSoT 는 호출자 단일 지점).
  *
  * @param currentPage 현재 선택/하이라이트할 페이지 번호 (1-based).

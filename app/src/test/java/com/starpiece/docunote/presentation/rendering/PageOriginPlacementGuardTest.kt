@@ -74,7 +74,8 @@ class PageOriginPlacementGuardTest : BaseTest() {
     /**
      * [A4 세로, A4 가로, A5 세로] 전 page 가시(viewport 4000×8000) — translate X 가 각 page 의
      * 문서 최대 폭(A4 가로 1870.8661px) 중심축 정렬 원점과 일치한다. pre-fix 는 X 를 전부 `0f` 로
-     * 넘겨 page0·page2 에서 RED.
+     * 넘겨 page0·page2 에서 RED. translate Y 는 앞 page 높이와 페이지 사이 간격(54,000 / 5,715 = 9.448819px)의 누적 —
+     * page1 = 1870.8661 + 9.448819, page2 = 1870.8661 + 1322.8346 + 2 × 9.448819 = 3193.7007 + 18.897638.
      */
     @Test
     fun heterogeneousWidthDocument_pipelineTranslatesEachPageByOriginXAndY() {
@@ -90,15 +91,16 @@ class PageOriginPlacementGuardTest : BaseTest() {
         assertThat(translateCalls[0].first).isWithin(1e-3f).of(274.01575f)
         assertThat(translateCalls[0].second).isWithin(1e-3f).of(0f)
         assertThat(translateCalls[1].first).isWithin(1e-3f).of(0f)
-        assertThat(translateCalls[1].second).isWithin(1e-3f).of(1870.8661f)
+        assertThat(translateCalls[1].second).isWithin(1e-3f).of(1870.8661f + 9.448819f)
         assertThat(translateCalls[2].first).isWithin(1e-3f).of(469.29132f)
-        assertThat(translateCalls[2].second).isWithin(1e-3f).of(3193.7007f)
+        assertThat(translateCalls[2].second).isWithin(1e-3f).of(3193.7007f + 18.897638f)
     }
 
     /**
      * [A4 세로 ×3](폭 동일) 에서 translate X 가 **정확히** `0f` 다(비트 동치 봉인). 두 폭이 같은
      * [CoordinateSystem.emuToPixel] 호출 결과의 차를 먼저 구하는 산식
-     * ([ViewportManagerImpl.halfDifferencePx]) 이라 `+0f` 가 근사가 아닌 정확값이다.
+     * ([ViewportManagerImpl.halfDifferencePx]) 이라 `+0f` 가 근사가 아닌 정확값이다. translate Y 는
+     * page 높이 1870.8661 과 페이지 사이 간격 9.448819 의 누적(0 · 1870.8661 + 9.448819 · 2 × 1870.8661 + 2 × 9.448819).
      */
     @Test
     fun equalWidthDocument_originXIsExactlyZero() {
@@ -109,8 +111,8 @@ class PageOriginPlacementGuardTest : BaseTest() {
         assertThat(translateCalls).hasSize(3)
         translateCalls.forEach { (x, _) -> assertThat(x).isEqualTo(0f) }
         assertThat(translateCalls[0].second).isWithin(1e-3f).of(0f)
-        assertThat(translateCalls[1].second).isWithin(1e-3f).of(1870.8661f)
-        assertThat(translateCalls[2].second).isWithin(1e-3f).of(3741.7322f)
+        assertThat(translateCalls[1].second).isWithin(1e-3f).of(1870.8661f + 9.448819f)
+        assertThat(translateCalls[2].second).isWithin(1e-3f).of(3741.7322f + 18.897638f)
     }
 
     /** [document] 를 실 `getPageViewports` → `renderViewport` 사슬로 구동해 translate 인자 전량을 캡처한다. */

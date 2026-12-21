@@ -302,7 +302,7 @@ YELLOW / GREEN / PINK / ORANGE / BLUE / PURPLE - 모두 alpha 0x80 (128).
 | `CoordinateSystem.emuToPixel` / `pointToPixel` | Layout (`domain/layout`) | EMU → pixel / pt → pixel 변환 SSoT — `StrokePathGenerator`·`BrushPathBuilder` 가 소비 (§5.3·§5.4) |
 | `CoordinateSystem.pointToEMU` | Layout (`domain/layout`) | pt → EMU 변환 SSoT — `EraserSize`(지우개 반경)·`StrokeInkExtent`(잉크 반폭)가 소비 (§2.10·§4.5) |
 | 위치 합성 `pageLocalToContentPx` | Layout (`presentation/layout`) | ERASER 커서 중심을 owner 페이지 원점 위 content px 로 (§5.5) |
-| `InputCoordinateResolver.pageOriginContentPx` | Rendering (`presentation/rendering`) | owner page 의 페이지 원점(content px 2 차원 값 — 주축은 앞 page 주축 길이 누적, 교차축은 문서 최대 교차축 길이 중심축 정렬. 상하 배열이면 세로 누적 · 가로 최대 폭 중심축 정렬) 해석 — 계약 정본은 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §18.1 (§5.5) |
+| `InputCoordinateResolver.pageOriginContentPx` | Rendering (`presentation/rendering`) | owner page 의 페이지 원점(content px 2 차원 값 — 주축은 앞 page 주축 길이와 그 사이 페이지 간격의 누적, 교차축은 문서 최대 교차축 길이 중심축 정렬. 상하 배열이면 세로 누적 · 가로 최대 폭 중심축 정렬) 해석 — 계약 정본은 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §18.1 (§5.5) |
 | `EditorViewModel.dispatch` + `EditorCommand.AddOverlay` / `RemoveOverlay` | Editor (`application/viewmodel`, `domain/editor`) | live stroke commit / 지우개 삭제의 유일 dispatch 진입점 (§4.2·§4.3·§4.5) |
 | `EditorViewModel.beginEraseGroup` · `commitEraseGroup` | Editor (`application/viewmodel` — [Editor Spec](/Specs/editor/docunote-editor-spec) §10.7) | 지우개 문지르기 group 의 열기(첫 실제 지움 직전) · 확정(`endErasing`) (§4.5) |
 | 로깅 포트 `Logger` — 손글씨 ViewModel 이 생성자로 받는다(기본값 무동작 구현, DI 결선이 실 구현을 넘긴다) | [Foundation Spec](/Specs/foundation/docunote-foundation-spec) §5.3 · §3 FND-INV7 | `app/src/main/java/com/starpiece/docunote/domain/common/logging/Logger.kt:Logger` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/HandwritingViewModel.kt:HandwritingViewModel` |
@@ -419,7 +419,7 @@ class HandwritingViewModel(
 
 **LiveStrokeState**: `ownerPageId`(그리기 시작 시점 first-hit band — 1회 각인) 와 `points`(page-local EMU 좌표 누적 리스트) 를 원자 결합한 상태. `points` 는 전부 `ownerPageId` 기준 연속 사상이며 페이지 사각형 밖(음수 포함) 좌표를 허용한다 — 첫 점은 페이지 사각형 안이고(시작 게이트), 표시는 owner page 사각형으로 잘린다(committed·프리뷰 동일). 호출자(입력 어댑터)는 첫 hit band 를 벗어난 프레임도 owner 기준으로 무clamp 사상해 그대로 넘기므로 획은 page 경계를 가로질러 이어지고, 재진입 점이 경계점에 곧장 붙는 납작한 구간은 생기지 않는다. 문서 밖(문서 주축 범위 밖 — 상하 배열은 문서 위 · 아래, 좌우 배열은 문서 왼쪽 · 오른쪽) 프레임도 owner 기준으로 사상해 점을 누적한다(보이지 않는 구간 — 밖으로 나갔다 들어온 획 모양이 남는다). 건너뛰는 프레임은 owner page 가 문서에서 조회되지 않는 방어 경로뿐이며 그때도 live 상태와 마지막 점은 보존되므로 이탈은 취소가 아니다.
 
-시작 정의역: 페이지 사각형 안 down 만 — 밖 down 은 [Editor Spec](/Specs/editor/docunote-editor-spec) §24.5 여백 tap ① 처분이며 live stroke 는 시작되지 않는다. 같은 시작 게이트를 쓰는 올가미 경로의 손가락은 그 처분을 시작 창 동안 미룬다 — 손글씨 · 지우개 경로의 처분(IME 끄기)은 곧바로다([Gesture Spec](/Specs/gesture/docunote-gesture-spec) §9.2, [ADR-0305](/Decisions/ADR-0305-올가미경로의시작창은시간만으로닫고손가락의페이지밖시작은시작창동안처분을미룬다)).
+시작 정의역: 페이지 사각형 안 down 만 — 밖 down(문서 주축 범위 밖 · 교차축 회색 · 이웃 페이지 사이 간격)은 [Editor Spec](/Specs/editor/docunote-editor-spec) §24.5 여백 tap ① 처분이며 live stroke 는 시작되지 않는다. 같은 시작 게이트를 쓰는 올가미 경로의 손가락은 그 처분을 시작 창 동안 미룬다 — 손글씨 · 지우개 경로의 처분(IME 끄기)은 곧바로다([Gesture Spec](/Specs/gesture/docunote-gesture-spec) §9.2, [ADR-0305](/Decisions/ADR-0305-올가미경로의시작창은시간만으로닫고손가락의페이지밖시작은시작창동안처분을미룬다)).
 
 거둠 정의역: 손가락 펜 켬의 손가락 판정이 tap · long-press 로 나면 입력 어댑터가 `withdrawLiveStroke` 로 진행 획을 거둔다(놓음이 아니다 — 아래 "놓음과 거둠", 판정 정본 [Gesture Spec](/Specs/gesture/docunote-gesture-spec) §17). 판정이 점이면 손 뗌 위치를 마지막 점으로 더한 뒤 확정한다.
 
@@ -481,7 +481,7 @@ withdrawEraserCursor()                             → _eraserCursor = null (era
 ```
 
 - `radiusEmu` 는 `eraseStrokeElementsAt` 에 넘어가는 값을 **그대로** 운반한다 — 시각 원과 실제 지워지는 범위가 산식 공유가 아니라 **동일 값 소비**로 일치한다 (SSoT — 산식 이중화 0). 값의 산출원은 `EraserSize.radiusEmu`(§2.10)이며 입력 어댑터가 프레임마다 한 번 계산해 지우기와 커서에 함께 넘긴다 — 필압 반영이 꺼져 있으면 제스처 내내 같은 값이고, 켜져 있으면 그 프레임의 필압으로 정해진다. 획마다의 잉크 반폭 여유는 지우기 판정 안에서 더해지며(§4.5) 이 값에 들어가지 않는다 — 커서는 지우개 원 자체를 그린다.
-- `ownerPageId` 는 ERASER drag 를 시작한 first-hit band 로 고정된다(시작은 손글씨와 같은 게이트 — 페이지 사각형 안 down 만). drag 가 그 band 를 벗어난 프레임에서는 지우기와 커서 갱신을 모두 건너뛰고 `clearEraserCursor()` 로 **숨긴다** — 다른 page 의 page-local 좌표를 이 owner 의 페이지 원점 위에 얹으면 owner page-local 절대 EMU 계약이 깨져 커서가 이전 page 상단으로 튀기 때문이며, 정지한 잔상보다 즉시 숨김이 정직하다. 지우기 대상 page 는 첫 hit band 로 고정되며 그 band 안의 프레임에만 적용된다 — 실제 지우기는 시각 커서가 갱신된 프레임의 같은 값으로만 일어나고(손가락 지우개는 손가락 펜 판정이 잉크 · 점으로 날 때까지 지우기를 미뤘다가 입력 순서대로 재생하므로 그동안은 커서가 지우기보다 먼저이고, 미룬 지우기를 버리는 경우 — tap · long-press 판정 · 두 번째 손가락 · 취소 — 에는 커서가 지나간 자리도 지우지 않는다 — [Gesture Spec](/Specs/gesture/docunote-gesture-spec) §9.2 · §17), 다른 page 의 stroke 를 지우려면 펜을 떼고 그 page 에서 다시 시작한다.
+- `ownerPageId` 는 ERASER drag 를 시작한 first-hit band 로 고정된다(시작은 손글씨와 같은 게이트 — 페이지 사각형 안 down 만). band 는 입력 역변환의 소속 띠라 이웃 페이지 사이 간격의 앞 절반은 앞 page, 뒤 절반은 뒤 page 의 band 이고, band 안이지만 간격 위인 프레임은 그 page 변으로 접힌 점에서 지운다(교차축 회색과 같은 성질 — [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §11.9.2). drag 가 그 band 를 벗어난 프레임에서는 지우기와 커서 갱신을 모두 건너뛰고 `clearEraserCursor()` 로 **숨긴다** — 다른 page 의 page-local 좌표를 이 owner 의 페이지 원점 위에 얹으면 owner page-local 절대 EMU 계약이 깨져 커서가 이전 page 상단으로 튀기 때문이며, 정지한 잔상보다 즉시 숨김이 정직하다. 지우기 대상 page 는 첫 hit band 로 고정되며 그 band 안의 프레임에만 적용된다 — 실제 지우기는 시각 커서가 갱신된 프레임의 같은 값으로만 일어나고(손가락 지우개는 손가락 펜 판정이 잉크 · 점으로 날 때까지 지우기를 미뤘다가 입력 순서대로 재생하므로 그동안은 커서가 지우기보다 먼저이고, 미룬 지우기를 버리는 경우 — tap · long-press 판정 · 두 번째 손가락 · 취소 — 에는 커서가 지나간 자리도 지우지 않는다 — [Gesture Spec](/Specs/gesture/docunote-gesture-spec) §9.2 · §17), 다른 page 의 stroke 를 지우려면 펜을 떼고 그 page 에서 다시 시작한다.
 - clear 는 drag 종료(up) / 두 번째 손가락(입력 어댑터가 진행 상태를 제스처 엔진에 넘기고 엔진이 낸 획 취소를 실행할 때 — [Gesture Spec](/Specs/gesture/docunote-gesture-spec) §9.2) / band 이탈 프레임에서 일어나며, 시스템 터치 취소로 끝난 경로([Gesture Spec](/Specs/gesture/docunote-gesture-spec) §4.3 — 진행 중 지우기만 끝내고 이미 지운 stroke 는 남는다. 손가락 지우개가 판정 대기 동안 미뤄 둔 지우기는 버린다)와 gesture coroutine 이 중도 취소되는 경로에서는 호출자가 `finally` 로 clear 를 보장한다 (커서 잔상 차단). 손가락 펜 판정이 tap · long-press 로 나면 clear 가 아니라 `withdrawEraserCursor` 로 거둔다(소멸 아님). 커서를 정리하는 그 `finally` 가 이어서 `endErasing()` 을 불러, 어느 끝이든 이 문지르기에서 지운 획을 되돌리기 1 단위로 확정한다(§4.5 · [Editor Spec](/Specs/editor/docunote-editor-spec) §10.7).
 
 ### 4.4 문서 전체 획 집계 (폐지) [위임]
@@ -936,6 +936,7 @@ graph TD
 | [ADR-0304](/Decisions/ADR-0304-획강조글로우면경로는획원점기준좌표로펼쳐같은모양이면재사용하고위치는그릴때옮긴다) | 획 강조 글로우 면 경로는 획 원점 기준 좌표로 펼쳐 같은 모양이면 재사용하고 위치는 그릴 때 옮긴다 | §5.3 · §5.4 · §6.4 화면 강조 글로우만 원점 0 의 점 열을 받는 예외 |
 | [ADR-0305](/Decisions/ADR-0305-올가미경로의시작창은시간만으로닫고손가락의페이지밖시작은시작창동안처분을미룬다) | 올가미 경로의 시작 창은 시간만으로 닫고, 손가락의 페이지 밖 시작은 시작 창 동안 처분을 미룬다 | §4.3 시작 정의역 — 같은 시작 게이트를 쓰는 올가미 손가락의 처분 시점 |
 | [ADR-0306](/Decisions/ADR-0306-획잉크경계는LOD렌더곡선의제어점상한으로element만으로산출한다) | 획 잉크 경계는 LOD 렌더 곡선의 제어점 상한으로 element 만으로 산출한다 | §5.3 렌더 곡선 매개변수(`StrokeCurveGeometry`)를 경계 산출과 공유 |
+| [ADR-0310](/Decisions/ADR-0310-편집화면의이웃페이지사이에간격을두고간격안포인터는가까운페이지의사각형밖으로처분한다) | 편집 화면의 이웃 페이지 사이에 간격을 두고, 간격 안 포인터는 가까운 페이지의 사각형 밖으로 처분한다 | §4.3 시작 정의역의 페이지 간격(사각형 밖) · 지우개 band 의 간격 앞 · 뒤 절반, §5.5 owner 페이지 원점의 간격 누적 |
 
 ---
 

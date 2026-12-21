@@ -78,8 +78,8 @@ class ViewportManagerPageExtentTest : BaseTest() {
      *
      * 손 산출(160dpi): A4 세로 7,560,000/5,715 = 1322.8346, 10,692,000/5,715 = 1870.8661 /
      * A4 wide 10,692,000/5,715 = 1870.8661, 7,560,000/5,715 = 1322.8346. 누적 폭 =
-     * max(1322.8346, 1870.8661) = 1870.8661. 누적 높이 = 1870.8661 + 1322.8346 = 3193.7008.
-     * page2 앞 누적(`pageOriginContentPx` 의 y) = page1 높이 = 1870.8661.
+     * max(1322.8346, 1870.8661) = 1870.8661. 누적 높이 = 1870.8661 + 페이지 사이 간격(54,000 / 5,715 = 9.448819) +
+     * 1322.8346 = 3203.1496. page2 앞 누적(`pageOriginContentPx` 의 y) = page1 높이 + 간격 = 1880.3150.
      */
     @Test
     fun cumulativeWidthAndHeight_andPageOriginContentPx_matchEffectiveDimensions() {
@@ -93,9 +93,9 @@ class ViewportManagerPageExtentTest : BaseTest() {
         val page2TopPx = viewportManager.pageOriginContentPx(document, document.pages[1].id, dpi)?.y
 
         assertThat(widthPx).isWithin(0.01f).of(1870.8661f)
-        assertThat(heightPx).isWithin(0.01f).of(3193.7008f)
+        assertThat(heightPx).isWithin(0.01f).of(3193.7008f + 9.448819f)
         assertThat(page2TopPx).isNotNull()
-        assertThat(page2TopPx!!).isWithin(0.01f).of(1870.8661f)
+        assertThat(page2TopPx!!).isWithin(0.01f).of(1870.8661f + 9.448819f)
     }
 
     /**
@@ -105,8 +105,8 @@ class ViewportManagerPageExtentTest : BaseTest() {
      * `pageLocalEmuToScreenPx` 로 되돌려 원 content px 를 복원함으로써(round-trip) forward·
      * inverse 가 같은 실효 치수 기준 위에 있음을 봉인한다.
      *
-     * 손 산출: page2 band 진입 시 localPixelY = 2500 − 1870.8661 = 629.1339,
-     * rawEmuY = 629.1339 × 5,715 = 3,595,500.28 → 버림 3,595,500 (CoordinateSystem.pixelToEMU
+     * 손 산출: page2 band 진입 시 localPixelY = 2500 − (1870.8661 + 페이지 사이 간격 9.448819) = 619.6850,
+     * rawEmuY = 619.6850 × 5,715 = 3,541,500(= 3,595,500 − 간격 54,000) → 버림 3,541,500 (CoordinateSystem.pixelToEMU
      * 는 toLong 버림). page2 는 문서 최대 폭 page 라 원점 X 가 0 이므로
      * rawEmuX = 1800 × 5,715 = 10,287,000(정확) — page2 폭(10,692,000) 안이라 미clamp.
      * 같은 X 를 page1 대역(폭 7,560,000)에 넣으면 page1 원점 X((1870.8661 − 1322.8346) / 2 =
@@ -136,7 +136,7 @@ class ViewportManagerPageExtentTest : BaseTest() {
         assertThat(hitOnWidePage).isNotNull()
         assertThat(hitOnWidePage!!.pageId).isEqualTo(page2Id)
         assertThat(hitOnWidePage.point.x).isEqualTo(10_287_000L)
-        assertThat(hitOnWidePage.point.y).isEqualTo(3_595_500L)
+        assertThat(hitOnWidePage.point.y).isEqualTo(3_541_500L)
 
         val hitOnPortraitPage = viewportManager.screenPixelToPageLocalEMU(
             document = document,

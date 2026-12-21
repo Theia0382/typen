@@ -62,7 +62,7 @@ import org.robolectric.annotation.Config
  *
  * F5(A4 세로 5 장, 사방 914,400 EMU 여백) + page[2] 앵커([ViewportAnchor] — page-local point
  * (3,780,000, 2,000,000) EMU)를 [EditorCanvasViewportRestoreGuardTest] 와 공유 오라클로 쓴다
- * (첫 컴포지션 배치의 화면 top −2116.93 은 그 클래스가 이미 실측한 값과 동일 조립이라 여기서는
+ * (첫 컴포지션 배치의 화면 top −2129.94 — 이웃한 page 사이 간격 54,000 EMU 포함 — 은 그 클래스가 이미 실측한 값과 동일 조립이라 여기서는
  * 전제로만 재확인한다).
  *
  * 커서 추종 writer 의 기준값 분기는 [document] 를 다시 넘겨 초기 배치를 **재산출**하거나, 지금
@@ -120,7 +120,7 @@ class InitialPlacementBaseGuardTest : BaseTest() {
         metadata = null
     )
 
-    /** F5 문서 위 page[2] 앵커 — 가로 중앙 · 위에서 2,000,000 EMU(content Y 4091.688539 px @160dpi). [EditorCanvasViewportRestoreGuardTest] 와 같은 값. */
+    /** F5 문서 위 page[2] 앵커 — 가로 중앙 · 위에서 2,000,000 EMU(content Y 4110.586177 px @160dpi). [EditorCanvasViewportRestoreGuardTest] 와 같은 값. */
     private fun anchorForPageTwo(document: Document): ViewportAnchor = ViewportAnchor(
         pageId = document.pages[2].id,
         pageIndex = 2,
@@ -196,8 +196,8 @@ class InitialPlacementBaseGuardTest : BaseTest() {
 
         val initialPageTop = measureContentPoint(hostRootX.get(), hostRootY.get(), 0f, 0f)
         assertWithMessage(
-            "전제 — 첫 컴포지션이 앵커 배치(top≈-2116.93)로 시작하지 않았다(실측=${initialPageTop.y})"
-        ).that(initialPageTop.y.toDouble()).isWithin(1.0).of(-2116.93)
+            "전제 — 첫 컴포지션이 앵커 배치(top≈-2129.94)로 시작하지 않았다(실측=${initialPageTop.y})"
+        ).that(initialPageTop.y.toDouble()).isWithin(1.0).of(-2129.94)
 
         recorder.clear()
         documentState = prependA4Page(documentState)
@@ -208,8 +208,8 @@ class InitialPlacementBaseGuardTest : BaseTest() {
             .that(followBases).hasSize(1)
         val baseOffsetY = followBases.single().toDouble()
         assertWithMessage(
-            "추종 기준값이 화면에 보이던 현재 변환(offsetY≈3391.69)이 아니라 재산출된 값이다(실측=$baseOffsetY)"
-        ).that(baseOffsetY).isWithin(1.0).of(3391.688539)
+            "추종 기준값이 화면에 보이던 현재 변환(offsetY≈3410.59)이 아니라 재산출된 값이다(실측=$baseOffsetY)"
+        ).that(baseOffsetY).isWithin(1.0).of(3410.586177)
 
         val caretPosition = layoutEngine.resolveCaretPosition(
             documentState,
@@ -237,9 +237,9 @@ class InitialPlacementBaseGuardTest : BaseTest() {
      *
      * 첫 문서를 거쳐 둘째 문서(다른 id, 같은 기하)로 전환하면 writer 가 둘째 문서의 초기 배치를
      * 다시 commit 한다. 그 뒤 둘째 문서의 앵커 페이지 앞에 페이지를 끼워 넣으면, 첫 번째 테스트와
-     * 같은 이유로 추종은 화면에 보이는 변환(offsetY 3391.69)을 기준으로 1 회 발화해야 한다.
+     * 같은 이유로 추종은 화면에 보이는 변환(offsetY 3410.59)을 기준으로 1 회 발화해야 한다.
      * writer 가 첫 문서의 보관소에 계속 기록하면 둘째 문서의 보관소는 비어 있어 기준값이
-     * 재산출되고(앵커 재해상 offsetY 5262.55 — caret 이 이미 보이는 것으로 판정), 추종이 0 회가 된다.
+     * 재산출되고(앵커 재해상 offsetY 5290.90 — caret 이 이미 보이는 것으로 판정), 추종이 0 회가 된다.
      */
     @Test
     fun `문서 id 가 바뀐 뒤에도 기준값 판정이 새 문서의 초기 배치 commit 을 본다`() {
@@ -291,8 +291,8 @@ class InitialPlacementBaseGuardTest : BaseTest() {
         composeTestRule.waitForIdle()
 
         val firstTop = measureContentPoint(hostRootX.get(), hostRootY.get(), 0f, 0f)
-        assertWithMessage("전제 — 첫 문서가 순번 폴백 앵커 배치(top≈-2116.93)로 시작하지 않았다(실측=${firstTop.y})")
-            .that(firstTop.y.toDouble()).isWithin(1.0).of(-2116.93)
+        assertWithMessage("전제 — 첫 문서가 순번 폴백 앵커 배치(top≈-2129.94)로 시작하지 않았다(실측=${firstTop.y})")
+            .that(firstTop.y.toDouble()).isWithin(1.0).of(-2129.94)
 
         // 문서 전환(다른 id) — 커서도 둘째 문서의 page[2] 첫 문단으로 함께 옮긴다(첫 관측은 arming 이 소진).
         documentState = secondDocument
@@ -300,8 +300,8 @@ class InitialPlacementBaseGuardTest : BaseTest() {
         composeTestRule.waitForIdle()
 
         val secondTop = measureContentPoint(hostRootX.get(), hostRootY.get(), 0f, 0f)
-        assertWithMessage("전제 — 둘째 문서가 앵커 배치(top≈-2116.93)로 다시 배치되지 않았다(실측=${secondTop.y})")
-            .that(secondTop.y.toDouble()).isWithin(1.0).of(-2116.93)
+        assertWithMessage("전제 — 둘째 문서가 앵커 배치(top≈-2129.94)로 다시 배치되지 않았다(실측=${secondTop.y})")
+            .that(secondTop.y.toDouble()).isWithin(1.0).of(-2129.94)
 
         recorder.clear()
         documentState = prependA4Page(documentState)
@@ -314,8 +314,8 @@ class InitialPlacementBaseGuardTest : BaseTest() {
         ).that(followBases).hasSize(1)
         val baseOffsetY = followBases.single().toDouble()
         assertWithMessage(
-            "추종 기준값이 화면에 보이던 현재 변환(offsetY≈3391.69)이 아니다(실측=$baseOffsetY)"
-        ).that(baseOffsetY).isWithin(1.0).of(3391.688539)
+            "추종 기준값이 화면에 보이던 현재 변환(offsetY≈3410.59)이 아니다(실측=$baseOffsetY)"
+        ).that(baseOffsetY).isWithin(1.0).of(3410.586177)
     }
 
     /** 대조 — 문서 교체 없이 커서만 같은 문단 안에서 이동하면(규칙 6, 진짜 no-op) 변환이 그대로다. */
@@ -366,8 +366,8 @@ class InitialPlacementBaseGuardTest : BaseTest() {
 
         val initialPageTop = measureContentPoint(hostRootX.get(), hostRootY.get(), 0f, 0f)
         assertWithMessage(
-            "전제 — 첫 컴포지션이 앵커 배치(top≈-2116.93)로 시작하지 않았다(실측=${initialPageTop.y})"
-        ).that(initialPageTop.y.toDouble()).isWithin(1.0).of(-2116.93)
+            "전제 — 첫 컴포지션이 앵커 배치(top≈-2129.94)로 시작하지 않았다(실측=${initialPageTop.y})"
+        ).that(initialPageTop.y.toDouble()).isWithin(1.0).of(-2129.94)
 
         recorder.clear()
         cursorState = cursorState.copy(charOffset = 1)
@@ -384,6 +384,6 @@ class InitialPlacementBaseGuardTest : BaseTest() {
         val pageTopAfter = measureContentPoint(hostRootX.get(), hostRootY.get(), 0f, 0f)
         assertWithMessage(
             "같은 줄 안 커서 이동 뒤에도 변환이 그대로여야 한다(실측=${pageTopAfter.y})"
-        ).that(pageTopAfter.y.toDouble()).isWithin(1.0).of(-2116.93)
+        ).that(pageTopAfter.y.toDouble()).isWithin(1.0).of(-2129.94)
     }
 }

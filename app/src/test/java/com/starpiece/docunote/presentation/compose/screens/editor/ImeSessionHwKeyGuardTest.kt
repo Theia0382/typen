@@ -301,7 +301,8 @@ class ImeSessionHwKeyGuardTest : BaseTest() {
 
         val viewportRect = PageNavigationGuardHarness.measureViewportRect(composeTestRule)
         PageNavigationGuardHarness.assertFitScaleIsOne(viewportRect)
-        val pageTopOfPage2 = PageNavigationGuardHarness.PAGE_HEIGHT_PX
+        // page2 원점 = PAGE_HEIGHT_PX + 페이지 사이 간격 PAGE_GAP_PX(900 + 9.448819).
+        val pageTopOfPage2 = PageNavigationGuardHarness.PAGE_HEIGHT_PX + PageNavigationGuardHarness.PAGE_GAP_PX
         val jumpRawOffsetY = pageTopOfPage2 +
             (PageNavigationGuardHarness.PAGE_HEIGHT_PX - viewportRect.height) / 2f
         val expectedRootYAfterJump = viewportRect.top - jumpRawOffsetY
@@ -321,7 +322,7 @@ class ImeSessionHwKeyGuardTest : BaseTest() {
     /**
      * 비활성 상태에서 Ctrl+Home(커서 비의존, JumpFirstPage)은 위임(Delegate)되어 page1
      * 로 직접 점프해 그 page 를 세로 중앙에 둔다(먼저 PageDown 으로 page2 로 옮겨 실제 이동이
-     * 일어나는 위치에서 잰다 — page2 에 머물면 root Y 가 PAGE_HEIGHT_PX 만큼 다르다). 오라클
+     * 일어나는 위치에서 잰다 — page2 에 머물면 root Y 가 PAGE_HEIGHT_PX + PAGE_GAP_PX 만큼 다르다). 오라클
      * 리터럴은 [KeyboardPageNavigationGuardTest] 의 Ctrl+Home 산식과 동형(수기 독립) —
      * `offsetY = (PAGE_HEIGHT_PX − viewportHeight)/2`(주축 clamp 밴드 `[−viewportHeight/2, …]`
      * 안이라 clamp 비접촉), 기대 root Y = `viewportRect.top − offsetY`. 비활성 상태이므로 caret 은
@@ -425,8 +426,8 @@ class ImeSessionHwKeyGuardTest : BaseTest() {
      * 비활성 상태에서 Ctrl+End(커서 비의존, JumpLastPage)는 위임(Delegate)되어 마지막 페이지
      * (page3)로 직접 점프해 그 page 를 세로 중앙에 둔다. 오라클 리터럴은
      * [KeyboardPageNavigationGuardTest] 의 Ctrl+End 산식과 동형(수기 독립) —
-     * `offsetY = 2×PAGE_HEIGHT_PX + (PAGE_HEIGHT_PX − viewportHeight)/2`(주축 clamp 상한
-     * `3×PAGE_HEIGHT_PX − viewportHeight/2` 아래라 clamp 비접촉), 기대 root Y = `viewportRect.top − offsetY`.
+     * `offsetY = 2×(PAGE_HEIGHT_PX + PAGE_GAP_PX) + (PAGE_HEIGHT_PX − viewportHeight)/2`(주축 clamp 상한
+     * `3×PAGE_HEIGHT_PX + 2×PAGE_GAP_PX − viewportHeight/2` 아래라 clamp 비접촉), 기대 root Y = `viewportRect.top − offsetY`.
      * 비활성 상태이므로 caret 은 뜨지 않는다.
      */
     @Test
@@ -437,7 +438,7 @@ class ImeSessionHwKeyGuardTest : BaseTest() {
 
         val viewportRect = PageNavigationGuardHarness.measureViewportRect(composeTestRule)
         PageNavigationGuardHarness.assertFitScaleIsOne(viewportRect)
-        val lastPageJumpOffsetY = 2 * PageNavigationGuardHarness.PAGE_HEIGHT_PX +
+        val lastPageJumpOffsetY = 2 * (PageNavigationGuardHarness.PAGE_HEIGHT_PX + PageNavigationGuardHarness.PAGE_GAP_PX) +
             (PageNavigationGuardHarness.PAGE_HEIGHT_PX - viewportRect.height) / 2f
         val expectedRootYAtLast = viewportRect.top - lastPageJumpOffsetY
 

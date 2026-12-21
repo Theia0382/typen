@@ -99,7 +99,7 @@ class NodeExtentBudgetLongDocumentGuardTest : BaseTest() {
     // 초과 leg (i)~(iv) — pre-fix RED(자연 Constraints 비트 예산 초과)
     // ============================================================
 
-    /** 초과 leg (i) — A4 세로 141 페이지 @mdpi(cum 263,792px). 전건 단언의 대표 leg. */
+    /** 초과 leg (i) — A4 세로 141 페이지 @mdpi(cum 141 × 1,870.866 + 페이지 사이 간격 140 × 9.448819 = 265,115px). 전건 단언의 대표 leg. */
     @Test
     fun `초과 leg i A4 세로 141페이지 mdpi`() {
         composeTestRule.assertDensityIs(1.0f)
@@ -115,7 +115,7 @@ class NodeExtentBudgetLongDocumentGuardTest : BaseTest() {
             .that(measurement.graphicsLayerBoxSize.height).isEqualTo(MAX_NODE_EXTENT_PX_LITERAL.toInt())
         assertWithMessage("GRAPHICS_LAYER_BOX 폭이 노드 예산(32,766) 이상이다(padding 포함 폭까지 절사되면 안 된다)")
             .that(measurement.graphicsLayerBoxSize.width.toDouble()).isLessThan(MAX_NODE_EXTENT_PX_LITERAL.toDouble())
-        // CONTENT_ANCHOR — 141 페이지 누적 높이(263,792px)가 예산을 넘어 절사됨(높이만 — 폭 1,323
+        // CONTENT_ANCHOR — 141 페이지 누적 높이(265,115px)가 예산을 넘어 절사됨(높이만 — 폭 1,323
         //   은 예산 미만).
         assertNodeSizeClampedTo(measurement.contentAnchorSize, MAX_NODE_EXTENT_PX_LITERAL)
         // FIRST_PAGE_ANCHOR — 이 leg 의 예산 초과는 **누적** 높이(node②) 축이지 첫 페이지 개별
@@ -149,8 +149,10 @@ class NodeExtentBudgetLongDocumentGuardTest : BaseTest() {
 
         // offsetY 를 예산 너머(문서 중반부)로 깊이 스크롤한 상태에서 재는다 — 문서 최상단
         //   (offsetY=0)에서는 20px 짜리 viewport 가 첫 페이지만 보여줘 pageOriginContentPx.y 가
-        //   0 인 채로 끝나 이 단언이 무의미해진다(측정 전제 파손).
-        val deepScrollOffsetY = MAX_NODE_EXTENT_PX_LITERAL + 1_000f
+        //   0 인 채로 끝나 이 단언이 무의미해진다(측정 전제 파손). 가시 구간 [예산 + 2,000, + 20) 은
+        //   page 18(0 부터, 원점 18 × (1,870.866 + 간격 9.448819) = 33,845.7 > 예산) 안이다 — 예산 + 1,000 은 원점이
+        //   예산 아래인 page 17(원점 17 × 1,880.315 = 31,965.4, 끝 33,836.2) 안이라 이 단언의 전제가 서지 않는다.
+        val deepScrollOffsetY = MAX_NODE_EXTENT_PX_LITERAL + 2_000f
         val pageViewports = viewportManager.getPageViewports(
             document = document,
             transformState = TransformState(scale = 1f, offsetY = deepScrollOffsetY),
@@ -366,9 +368,9 @@ class NodeExtentBudgetLongDocumentGuardTest : BaseTest() {
         composeTestRule.assertDensityIs(1.0f)
         val document = buildUniformDocument(PageSize.A4, pageCount = 3)
         val measurement = hostAndMeasure(composeTestRule, document, ViewportManagerImpl(PageFlowAxis.VERTICAL), VIEWPORT_PX, VIEWPORT_PX)
-        // round(3 × 1,870.866) = 5,613 (독립 손계산).
-        assertWithMessage("inert leg 의 cum 높이(3 × 1,870.866 = 5,612.6 → 노드 5,613)와 실측이 다르다")
-            .that(measurement.contentAnchorSize.height).isEqualTo(5_613)
+        // round(3 × 1,870.866 + 페이지 사이 간격 2 × 9.448819) = 5,631 (독립 손계산).
+        assertWithMessage("inert leg 의 cum 높이(3 × 1,870.866 + 2 × 9.448819 = 5,631.5 → 노드 5,631)와 실측이 다르다")
+            .that(measurement.contentAnchorSize.height).isEqualTo(5_631)
     }
 
     // ============================================================
@@ -397,9 +399,9 @@ class NodeExtentBudgetLongDocumentGuardTest : BaseTest() {
         // 첫 페이지(A5 가로) 높이 = 148mm = 932.283 → 노드 932 (max 폭·첫 페이지 폭 어느 쪽과도 다른 수).
         assertWithMessage("이종 폭 — FIRST_PAGE_ANCHOR 높이가 첫 페이지(A5 가로) 높이(932)와 다르다")
             .that(measurement.firstPageAnchorSize.height).isEqualTo(932)
-        // 세로 누적 = 932.283 + 1,322.835 + 1,870.866 = 4,125.984 → 노드 4,126.
-        assertWithMessage("이종 폭 — CONTENT_ANCHOR 높이가 이종 폭 누적(4,126)과 다르다")
-            .that(measurement.contentAnchorSize.height).isEqualTo(4_126)
+        // 세로 누적 = 932.283 + 1,322.835 + 1,870.866 + 페이지 사이 간격 2 × 9.448819 = 4,144.882 → 노드 4,145.
+        assertWithMessage("이종 폭 — CONTENT_ANCHOR 높이가 이종 폭 누적(4,145)과 다르다")
+            .that(measurement.contentAnchorSize.height).isEqualTo(4_145)
     }
 
     // ============================================================
@@ -450,8 +452,8 @@ class NodeExtentBudgetLongDocumentGuardTest : BaseTest() {
         /** A5 가로 높이(148mm) @280dpi — 독립 손계산(148/25.4×280). 안전 대조 leg (iii') 전용. */
         const val A5_LANDSCAPE_HEIGHT_280DPI_PX: Float = 1_631.496f
 
-        /** A4 세로 141 페이지 누적 높이(141 × 1,870.866 독립 손계산 — round) @mdpi. 초과 leg (i) 전용. */
-        const val CUM_HEIGHT_A4_PORTRAIT_141_MDPI_PX: Float = 263_792f
+        /** A4 세로 141 페이지 누적 높이(141 × 1,870.866 + 페이지 사이 간격 140 × 9.448819 독립 손계산 — round) @mdpi. 초과 leg (i) 전용. */
+        const val CUM_HEIGHT_A4_PORTRAIT_141_MDPI_PX: Float = 265_115f
 
         fun assertNodeSizeClampedTo(size: IntSize, budget: Float) {
             assertThat(size.width.toDouble()).isAtMost(budget.toDouble())

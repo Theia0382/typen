@@ -32,7 +32,7 @@ import com.starpiece.docunote.domain.layout.model.PointPx
  *    (문서 주축 누적 좌표 — 문서 주축 범위 밖까지 이어짐) 을 EMU 로 환산한다. page 경계에서 좌표공간이 전환되지 않아
  *    owner≠band element 이동 (frame-delta / total-delta / 각도) 이 원점·clamp 왜곡 없이 정합한다.
  * 3. **page 원점** ([pageOriginContentPx]) — 대상 [PageId] 의 좌상단이 content 공간에서 갖는
- *    위치([PointPx] — 주축 성분은 앞선 page 들의 주축 길이 누적, 교차축 성분은 문서 교차축 최대
+ *    위치([PointPx] — 주축 성분은 앞선 page 들의 주축 길이와 그 사이 간격의 누적, 교차축 성분은 문서 교차축 최대
  *    길이 중심축 정렬) 를 산출한다. owner≠band element 의 ephemeral 렌더 레이어(owner 원점 주입)와
  *    입력 레이어 (cross-page 재귀속 band 판정) 가 함께 소비한다. 두 원점의 차는
  *    [pageOriginDeltaEmu] 가 낸다. 뷰포트 writer 중 페이지 점프는 원점의 주축 성분만 쓰고(교차축
@@ -68,14 +68,18 @@ import com.starpiece.docunote.domain.layout.model.PointPx
 interface InputCoordinateResolver {
 
     /**
-     * 이 산출점이 묶인 페이지 배열 축 — "어느 page 인가" 는 주축 구간으로, "page 사각형 밖인가" 는
-     * 소비자가 교차축 성분으로 판정한다(주축 성분은 band 가 이미 page 안을 보장한다).
+     * 이 산출점이 묶인 페이지 배열 축 — "어느 page 인가" 는 주축 소속 띠로, "page 사각형 밖인가" 는 주축이면
+     * 소속 판정이 함께 내는 간격 표지([PageLocalHit.inPageGap])로, 교차축이면 소비자가 교차축 성분으로 판정한다.
      */
     val axis: PageFlowAxis
 
     /**
      * screen pixel 좌표(viewport-local)를 [PageLocalHit] (대상 [PageId] +
      * page-local [PointEMU]) 로 변환한다.
+     *
+     * 소속은 주축 소속 띠로 정한다 — page 주축 구간을 이웃한 page 와의 간격 중간점까지 넓힌 반열린 구간이라,
+     * 간격 안의 포인터는 가까운 page 에 속하고 점은 그 page 변으로 clamp 되며 [PageLocalHit.inPageGap] 이 true 다.
+     * 첫 page 띠는 문서 주축 시작 `0` 에서, 마지막 page 띠는 문서 주축 끝(주축 누적 길이)에서 끝난다.
      *
      * @param document 대상 [Document].
      * @param screenX pointer event X 좌표 (px, screen space).
@@ -86,7 +90,7 @@ interface InputCoordinateResolver {
      *   pixels (Px = viewportWidth / 2). [TransformState.screenToContent] inverse 에 직접 공급.
      * @param transformOriginScreenYProvider 화면 변환 layer pivot Y in screen
      *   pixels (Py = viewportHeight / 2). [TransformState.screenToContent] inverse 에 직접 공급.
-     * @return [PageLocalHit] or null (cumulative content 영역 밖).
+     * @return [PageLocalHit], 또는 null (문서 주축 범위 `[0, 주축 누적 길이)` 밖 — 페이지 사이 간격은 범위 안이다).
      *
      * @see PageLocalHit
      */
@@ -103,10 +107,11 @@ interface InputCoordinateResolver {
     /**
      * screen pixel 좌표를 **가장 가까운 page** 의 [PageLocalHit] 로 해상한다.
      *
-     * 문서 주축 구간 안이면 [screenPixelToPageLocalEMU] 와 같은 결과다. 문서 주축 범위 밖(상하는
+     * 문서 주축 범위 안(페이지 사이 간격 포함)이면 [screenPixelToPageLocalEMU] 와 같은 결과다. 문서 주축 범위 밖(상하는
      * 첫 page 위 / 마지막 page 끝 이상)이면 주축 부호로 첫 page(주축 좌표 < 0) 또는 마지막 page(그
-     * 밖)에 귀속하고, 점은 그 page 기준 owner page-local 좌표를 page 사각형으로 clamp 한 값이다.
-     * 문서 주축 끝값 자체(반열린 구간 밖)도 마지막 page 로 귀속된다.
+     * 밖)에 귀속하고, 점은 그 page 기준 owner page-local 좌표를 page 사각형으로 clamp 한 값이다
+     * ([PageLocalHit.inPageGap] 은 false — 문서 밖은 간격이 아니다). 문서 주축 끝값 자체(반열린 구간 밖)도 마지막
+     * page 로 귀속된다.
      *
      * "포인터가 문서 밖인가" 를 묻는 소비자는 [screenPixelToPageLocalEMU] 의 null 을 쓰고, 문서
      * 밖이어도 어느 page 에 붙여야 하는 소비자(뷰포트 이탈 캡처 · 조작 중 element 의 band 판정)는
@@ -198,7 +203,8 @@ interface InputCoordinateResolver {
      * - **clamp 없음**: page bound `coerceIn` 을 적용하지 않는다 (X 가 page 폭을 넘어도 raw EMU
      *   유지). page-local 변환의 clamp 절단 왜곡을 제거한다.
      * - **pageId 없음**: per-page banding 을 하지 않으므로 소속 page 를 식별하지 않는다.
-     * - **null 의미**: 빈 pages 만 null 이다. 문서 주축 누적 extent `[0, Σ page 주축 길이 px)` 밖(상하는 첫 page 위 /
+     * - **null 의미**: 빈 pages 만 null 이다. 문서 주축 누적 extent `[0, 주축 누적 길이 px)`(page 주축 길이와 그 사이
+     *   간격의 합) 밖(상하는 첫 page 위 /
      *   마지막 page 아래)도 같은 연속 좌표(상하는 음수 Y / 문서 높이 이상 Y)를 낸다 — element 조작은 페이지 변을
      *   벽으로 삼아 닿은 축만 멈추므로 문서 밖으로 끌어도 다른 축은 손가락을 따라야 하고, 그 벽은 산식이
      *   적용한다. "포인터가 문서 밖인가" 는 [screenPixelToPageLocalEMU] 의 band null 이 판정한다.
@@ -265,7 +271,7 @@ interface InputCoordinateResolver {
      * # null 의미
      *
      * 빈 pages 이거나 [ownerPageId] 가 [Document.pages] 에 없으면 null. 문서 주축 누적 extent
-     * `[0, Σ page 주축 길이 px)` 밖(상하는 첫 page 위 / 마지막 page 아래)도 [screenPixelToContentGlobalEMU] 와 같이
+     * `[0, 주축 누적 길이 px)`(page 주축 길이와 그 사이 간격의 합) 밖(상하는 첫 page 위 / 마지막 page 아래)도 [screenPixelToContentGlobalEMU] 와 같이
      * 좌표를 낸다 — 선택 element 의 핸들이 문서 밖으로 돌출해도 잡히고, 그리기 drag 가 문서 밖으로
      * 나가도 끝점 · 획이 이어진다.
      *
@@ -302,8 +308,8 @@ interface InputCoordinateResolver {
      *
      * [screenPixelToContentGlobalEMU] 의 좌표공간과 동일한 content-global 목적지로, grab 시점의
      * anchor (grab point / rotation center) 를 content-global 로 seed 하는 1회성 변환이다. 축 역할은
-     * [axis] 다(상하 모드는 주축 Y · 교차축 X). 주축은 page 앞 누적 주축 길이([CoordinateSystem.emuToPixel]
-     * 로 환산한 선행 page 주축 길이 합) 를 pixel 로 가산한 뒤 [CoordinateSystem.pixelToEMU] 로 되돌린다 —
+     * [axis] 다(상하 모드는 주축 Y · 교차축 X). 주축은 page 원점 주축 성분([CoordinateSystem.emuToPixel]
+     * 로 환산한 선행 page 주축 길이와 그 사이 간격의 누적) 을 pixel 로 가산한 뒤 [CoordinateSystem.pixelToEMU] 로 되돌린다 —
      * [screenPixelToContentGlobalEMU] inverse 의 누적 감산과 동일 누적 순서라 round-trip 정합한다.
      * 교차축은 page 원점 교차축 성분을 EMU 로 환산한 값을 [localPoint] 에 그대로 가산한다 — 주축과 같은
      * px 왕복 형태를 쓰면 교차축 길이가 같은 문서에서도 `pixelToEMU(emuToPixel(v))` 절삭 왕복이 끼어
@@ -334,9 +340,9 @@ interface InputCoordinateResolver {
     /**
      * [pageId] page 의 좌상단이 content 좌표에서 갖는 위치(page 원점) 를 반환한다.
      *
-     * 주축 성분은 앞선 page 들의 주축 길이 누적, 교차축 성분은 문서 교차축 최대 길이 중심축 정렬
+     * 주축 성분은 앞선 page 들의 주축 길이와 그 사이 간격([PageGap.contentPx])의 누적, 교차축 성분은 문서 교차축 최대 길이 중심축 정렬
      * (`(L − l)/2`, L = 문서 교차축 최대 길이, l = [pageId] page 의 교차축 길이) 이다 — 상하는 x 가
-     * 최대 폭 중심축 · y 가 누적 height 다. [ViewportManagerImpl] 내부의 page-local↔content 원점 SSoT
+     * 최대 폭 중심축 · y 가 높이와 간격의 누적이다. [ViewportManagerImpl] 내부의 page-local↔content 원점 SSoT
      * ([pageLocalToContentGlobalEMU] 와 공유하는 누적 산출점) 를 그대로 위임 노출한다 —
      * ephemeral element 레이어 (ShapeLayer/ImageLayer) 가 owner page 의 원점을 content 공간에서
      * 산출하기 위한 단일 진입점이다. owner page 가 **viewport 밖** (스크롤로 부분 이탈) 이어도
@@ -469,8 +475,12 @@ interface InputCoordinateResolver {
  *
  * @property pageId hit page 의 [PageId].
  * @property point page-local [PointEMU] 좌표 (page 좌상단 = `(0, 0)` 기준, 0 이상의 [Long]).
+ * @property inPageGap 포인터가 이웃한 두 page 사이 간격 안이었는지. true 면 [pageId] 는 간격 중간점 기준 가까운
+ *   page 이고 [point] 는 그 page 의 주축 변으로 clamp 한 점이다 — 페이지 사각형 밖(주축)이라는 판정을 소속
+ *   판정과 같은 자리에서 낸 값이라, 소비자는 주축을 다시 환산해 비교하지 않는다.
  */
 data class PageLocalHit(
     val pageId: PageId,
-    val point: PointEMU
+    val point: PointEMU,
+    val inPageGap: Boolean = false
 )

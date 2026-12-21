@@ -24,11 +24,11 @@ import com.starpiece.docunote.TestBodies
  *
  * | ID | 시나리오 | 검증 |
  * |:-:|---|---|
- * | **BRI-1** | Plain background — 흰 용지 drawRect 정확히 1 회, 그림자 · 테두리 없음 (dpi 72 · 160) | 호출 수 + 인자 리터럴 + Paint 색 · 스타일 |
+ * | **BRI-1** | Plain background — 흰 용지 drawRect 정확히 1 회, 페이지 테두리 없음 (dpi 72 · 160) | 호출 수 + 인자 리터럴 + Paint 색 · 스타일 |
  * | **BRI-2** | 세로 pageSize — widthEmu / heightEmu 정의 그대로 사용 | 용지 drawRect 인자 리터럴 |
  * | **BRI-3** | 가로(wide) pageSize — 실효 치수(width > height)를 그대로 소비 | 용지 drawRect 인자 리터럴 + 세로 대비 swap 관계 |
  *
- * 페이지 그림자 · 테두리는 렌더 파이프라인이 그리지 않는다 — 화면 전용 페이지 chrome 레이어 몫이라
+ * 페이지 테두리는 렌더 파이프라인이 그리지 않는다 — 화면 전용 페이지 chrome 레이어 몫이라
  * 그 시각 값은 `PageChromePainterTest` 가 고정한다.
  *
  * # 격리 / 검증 전략
@@ -45,7 +45,7 @@ class BackgroundRendererImplTest : BaseTest() {
 
     /**
      * BRI-1: Plain background — 흰 용지만 그린다. `drawRect` 정확히 1 회, 인자는 page-local
-     * `(0, 0, 폭, 높이)` 이고 Paint 는 흰색 · FILL 이다. 그림자 · 테두리(화면 전용 표시)는 그리지 않는다.
+     * `(0, 0, 폭, 높이)` 이고 Paint 는 흰색 · FILL 이다. 페이지 테두리(화면 전용 표시)는 그리지 않는다.
      *
      * A4 7,560,000 × 10,692,000 EMU — dpi 72: 7560000 / 914400 × 72 = 595.2756,
      * 10692000 / 914400 × 72 = 841.8898. dpi 160: 1322.8346 · 1870.8661.

@@ -56,7 +56,9 @@ import org.robolectric.annotation.Config
  *
  * fixture: 화면 dpi 160(density 1 — 1 px = 5,715 EMU), viewport 2000×1400 px(pivot (1000, 700)), A4 세로
  * page W = 1322.8346 · H = 1870.8661 px. 진입 맞춤 배율 s = min(2000·0.92/W, 1400·0.92/H) = 0.6884512.
- * content 원점(CONTENT_ANCHOR 좌상단)의 화면 위치 = `(0 − offset)·s + P·(1 − s)` — 리터럴은 각 테스트
+ * 이웃한 page 사이 주축 간격은 1.5mm(54,000 EMU = 54,000 / 5,715 = 9.448819 px, 아래 g)라 page k 원점 주축 성분은
+ * k·(page 주축 길이 + g), 주축 누적 길이는 page 주축 길이 합 + g·(page 수 − 1) 이다. content 원점(CONTENT_ANCHOR 좌상단)의
+ * 화면 위치 = `(0 − offset)·s + P·(1 − s)` — 리터럴은 각 테스트
  * KDoc 의 산식으로 손으로 유도했다. 허용 오차 1 px: 그 노드의 `offset(가시 폭, 가시 높이)` 가 레이아웃에서
  * 정수 px 로 반올림되어(예: 1400/s = 2033.54 → 2034) 화면 위치가 최대 0.5·s px 어긋난다. 판별 대상
  * 값들(옛 변환 · 추종 착지)은 수백 px 떨어져 있다.
@@ -78,9 +80,9 @@ class EditorCanvasPageFlowAxisSwitchGuardTest : BaseTest() {
     private val a4 = PageSize(widthEmu = 7_560_000L, heightEmu = 10_692_000L)
 
     /**
-     * 좌우 현재 페이지 — A4 세로 5장 좌우 배치, page 3 점프 → offsetX = 2W + W/2 − 1000 = 2307.0864, 화면
-     * 중앙의 주축 content x = 3307.0864 ∈ page 3 [2645.6692, 3968.504) → 현재 페이지 page 3. 원점 Y(모두 0)로
-     * 판정하면 가시 page(x [1853.6, 4758.6] — page 2 · 3 · 4) 중 마지막인 page 4 가 된다.
+     * 좌우 현재 페이지 — A4 세로 5장 좌우 배치, page 3 점프 → offsetX = 2(W + g) + W/2 − 1000 = 2325.9843, 화면
+     * 중앙의 주축 content x = 3325.9843 ∈ page 3 [2664.5669, 3987.4016) → 현재 페이지 page 3. 원점 Y(모두 0)로
+     * 판정하면 가시 page(x [1873.4, 4778.5] — page 2 · 3 · 4) 중 마지막인 page 4 가 된다.
      */
     @Test
     fun horizontalJump_reportsTargetPageAsCurrent() {
@@ -111,7 +113,7 @@ class EditorCanvasPageFlowAxisSwitchGuardTest : BaseTest() {
         assertThat(reported.last()).isEqualTo(doc.pages[2].id)
     }
 
-    /** 상하 현재 페이지(봉인) — 같은 문서를 상하로, page 3 점프 → 화면 중앙 y = 2H + H/2 ∈ page 3 → page 3. */
+    /** 상하 현재 페이지(봉인) — 같은 문서를 상하로, page 3 점프 → 화면 중앙 y = 2(H + g) + H/2 ∈ page 3 → page 3. */
     @Test
     fun verticalJump_reportsTargetPageAsCurrent() {
         val doc = buildDocument(5)
@@ -141,12 +143,12 @@ class EditorCanvasPageFlowAxisSwitchGuardTest : BaseTest() {
 
     /**
      * 전환 프로토콜 — A4 세로 3장을 상하로, 복원 앵커 = page 2 중앙(3,780,000, 5,346,000 EMU)으로 진입:
-     * 상하 변환 (W/2 − 1000, H + H/2 − 700) = (−338.5827, 2106.299). 좌우로 전환하면 page 2 원점 (W, 0) →
-     * 앵커 content (W + W/2, H/2) = (1984.252, 935.433), 변환 (984.252, 235.433), 배율 0.6884512 유지.
-     * content 원점 화면 위치 = (−984.252·s + 1000·(1 − s), −235.433·s + 700·(1 − s)) = (−366.06, 56.00).
-     * - 전환 뒤 프레임마다: content 노드 크기가 좌우 누적 (3W, H) = (3968.5, 1870.9) 인 프레임은 위치도 전환 값
-     *   이다 — 크기가 좌우인데 위치가 옛 변환(544.65, −1232.0)인 프레임이 없다. 관측에 좌우 크기 프레임이
-     *   있어야 한다(비공허). 최종 크기가 상하 누적 (W, 3H) 로 남으면 파생 캐시의 축 키 누락이다.
+     * 상하 변환 (W/2 − 1000, H + g + H/2 − 700) = (−338.5827, 2115.748). 좌우로 전환하면 page 2 원점 (W + g, 0) →
+     * 앵커 content (W + g + W/2, H/2) = (1993.701, 935.433), 변환 (993.701, 235.433), 배율 0.6884512 유지.
+     * content 원점 화면 위치 = (−993.701·s + 1000·(1 − s), −235.433·s + 700·(1 − s)) = (−372.57, 56.00).
+     * - 전환 뒤 프레임마다: content 노드 크기가 좌우 누적 (3W + 2g, H) = (3987.4, 1870.9) 인 프레임은 위치도 전환 값
+     *   이다 — 크기가 좌우인데 위치가 옛 변환(544.65, −1238.5)인 프레임이 없다. 관측에 좌우 크기 프레임이
+     *   있어야 한다(비공허). 최종 크기가 상하 누적 (W, 3H + 2g) 로 남으면 파생 캐시의 축 키 누락이다.
      * - 이탈 캡처가 기록(Record)으로 불린다 — 진입 앵커가 있고 사용자 조작이 없으면 기록하지 않으므로(Retain),
      *   전환이 사용자 변형 래치를 세웠다는 뜻이다. 기록 지점은 page 2.
      */
@@ -179,7 +181,7 @@ class EditorCanvasPageFlowAxisSwitchGuardTest : BaseTest() {
         composeTestRule.waitForIdle()
         val before = contentOriginOnScreen(rootPos.get())
         assertThat(before.x.toDouble()).isWithin(TOL).of(544.6465)    // (338.5827·s + 1000·(1 − s))
-        assertThat(before.y.toDouble()).isWithin(TOL).of(-1232.0)     // (−2106.299·s + 700·(1 − s))
+        assertThat(before.y.toDouble()).isWithin(TOL).of(-1238.505)   // (−2115.748·s + 700·(1 − s))
 
         composeTestRule.mainClock.autoAdvance = false
         axis = PageFlowAxis.HORIZONTAL
@@ -190,17 +192,17 @@ class EditorCanvasPageFlowAxisSwitchGuardTest : BaseTest() {
         composeTestRule.mainClock.autoAdvance = true
         composeTestRule.waitForIdle()
 
-        val horizontalSized = frames.filter { (size, _) -> abs(size.first - 3968.504) <= 1.0 }
+        val horizontalSized = frames.filter { (size, _) -> abs(size.first - 3987.4016) <= 1.0 }
         assertThat(horizontalSized).isNotEmpty()
         horizontalSized.forEach { (_, origin) ->
-            assertThat(origin.x.toDouble()).isWithin(TOL).of(-366.0606)
+            assertThat(origin.x.toDouble()).isWithin(TOL).of(-372.5657)
             assertThat(origin.y.toDouble()).isWithin(TOL).of(56.0)
         }
         val size = contentAnchorSize()
-        assertThat(size.first.toDouble()).isWithin(1.0).of(3968.504)
+        assertThat(size.first.toDouble()).isWithin(1.0).of(3987.4016)
         assertThat(size.second.toDouble()).isWithin(1.0).of(1870.8661)
         val after = contentOriginOnScreen(rootPos.get())
-        assertThat(after.x.toDouble()).isWithin(TOL).of(-366.0606)
+        assertThat(after.x.toDouble()).isWithin(TOL).of(-372.5657)
         assertThat(after.y.toDouble()).isWithin(TOL).of(56.0)
 
         hosted = false
@@ -211,10 +213,10 @@ class EditorCanvasPageFlowAxisSwitchGuardTest : BaseTest() {
 
     /**
      * 전환 직후 커서 추종 억제 — 위 문서 · 진입, TextInput, caret 이 page 3 의 page-local (1300~1302, 100~140) px
-     * 에 머문 채 좌우로 전환. 추종 키(주축 원점 성분)는 상하 2H → 좌우 2W 로 바뀌지만 전환이 남긴 표지가 그
-     * 재시작을 소비해 변환은 전환 값 그대로다(content 원점 화면 (−366.06, 56.00)). 표지가 없으면 caret
-     * content x 2W + 1302 = 3947.67 이 여백 밴드 오른쪽 3320.585(가시 왼쪽 531.716 + 2905.072 − 116.203)
-     * 밖이라 offsetX 가 984.252 + 627.08 = 1611.336 으로 옮겨진다.
+     * 에 머문 채 좌우로 전환. 추종 키(주축 원점 성분)는 상하 2(H + g) → 좌우 2(W + g) 로 바뀌지만 전환이 남긴 표지가 그
+     * 재시작을 소비해 변환은 전환 값 그대로다(content 원점 화면 (−372.57, 56.00)). 표지가 없으면 caret
+     * content x 2(W + g) + 1302 = 3966.57 이 여백 밴드 오른쪽 3330.034(가시 왼쪽 541.165 + 2905.072 − 116.203)
+     * 밖이라 offsetX 가 993.701 + 636.53 = 1630.234 로 옮겨진다.
      */
     @Test
     fun axisSwitch_doesNotFollowCaretOnAnotherPage() {
@@ -246,16 +248,16 @@ class EditorCanvasPageFlowAxisSwitchGuardTest : BaseTest() {
         composeTestRule.waitForIdle()
 
         val after = contentOriginOnScreen(rootPos.get())
-        assertThat(after.x.toDouble()).isWithin(TOL).of(-366.0606)
+        assertThat(after.x.toDouble()).isWithin(TOL).of(-372.5657)
         assertThat(after.y.toDouble()).isWithin(TOL).of(56.0)
     }
 
     /**
      * 표지가 정당한 추종을 삼키지 않는다 — caret 이 page 1 (10~12, 100~140) px 일 때 전환(page 1 원점 주축
      * 성분은 두 축 모두 0 이라 키 불변 — 표지는 소비되지 않고 남는다). 그 뒤 한 글자 입력으로 caret 이 page 1
-     * (10~12, 300~340) px 로 옮겨 키가 바뀌면 추종이 발화한다: 가로 여백 밴드 왼쪽 647.919 > 10 → offsetX =
-     * 984.252 + (10 − 647.919) = 346.333, 세로는 밴드 [0, 1870.87] 안이라 235.433 유지. content 원점 화면 x =
-     * −346.333·s + 1000·(1 − s) = 73.115. 대조 leg: 입력 전(전환 직후)은 전환 값 그대로 −366.06.
+     * (10~12, 300~340) px 로 옮겨 키가 바뀌면 추종이 발화한다: 가로 여백 밴드 왼쪽 657.368 > 10 → offsetX =
+     * 993.701 + (10 − 657.368) = 346.333, 세로는 밴드 [0, 1870.87] 안이라 235.433 유지. content 원점 화면 x =
+     * −346.333·s + 1000·(1 − s) = 73.115. 대조 leg: 입력 전(전환 직후)은 전환 값 그대로 −372.57.
      */
     @Test
     fun axisSwitchMark_doesNotSwallowNextFollow() {
@@ -289,7 +291,7 @@ class EditorCanvasPageFlowAxisSwitchGuardTest : BaseTest() {
         composeTestRule.waitForIdle()
         axis = PageFlowAxis.HORIZONTAL
         composeTestRule.waitForIdle()
-        assertThat(contentOriginOnScreen(rootPos.get()).x.toDouble()).isWithin(TOL).of(-366.0606)
+        assertThat(contentOriginOnScreen(rootPos.get()).x.toDouble()).isWithin(TOL).of(-372.5657)
 
         cursor = Cursor(paragraphIdOf(firstPage), 1)
         composeTestRule.waitForIdle()
@@ -313,7 +315,7 @@ class EditorCanvasPageFlowAxisSwitchGuardTest : BaseTest() {
     }
 
     /**
-     * 대조 — 두 장이면 전환이 누적 치수(상하 (W, 2H) → 좌우 (2W, H))를 바꿔 재-clamp 가 재발화한다. 같은 조작
+     * 대조 — 두 장이면 전환이 누적 치수(상하 (W, 2H + g) → 좌우 (2W + g, H))를 바꿔 재-clamp 가 재발화한다. 같은 조작
      * (진입 변환 · 앵커 page 1 중앙 · 높이 2H)에서 같은 값 −588.0 · 544.65 다.
      */
     @Test

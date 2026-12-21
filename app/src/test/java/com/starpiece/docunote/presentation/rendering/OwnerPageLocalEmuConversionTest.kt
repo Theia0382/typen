@@ -124,9 +124,10 @@ class OwnerPageLocalEmuConversionTest : BaseTest() {
     // ==============================
 
     /**
-     * 누적 세로 extent 아래(마지막 page 밑)도 owner 기준 좌표다 — owner = 둘째 page(A5, 첫 page A4 아래 ·
-     * 가로 중앙 정렬 원점 x 1,116,000). (300, 3300) px → content-global (1,714,500, 18,859,500) − 원점
-     * (1,116,000, 10,692,000) = (598,500, 8,167,500). 원점 EMU 는 px 왕복 절삭이라 ±1 허용.
+     * 누적 세로 extent 아래(마지막 page 밑)도 owner 기준 좌표다 — owner = 둘째 page(A5, 첫 page A4 아래 · 페이지 사이
+     * 간격 1.5mm = 54,000 EMU(9.448819 px) · 가로 중앙 정렬 원점 x 1,116,000). (300, 3300) px(누적 extent 1870.866 + 9.449 +
+     * 1322.835 = 3203.1 아래) → content-global (1,714,500, 18,859,500) − 원점 (1,116,000, 10,692,000 + 54,000 = 10,746,000) =
+     * (598,500, 8,113,500). 원점 EMU 는 px 왕복 절삭이라 ±1 허용.
      */
     @Test
     fun `screenPixelToOwnerPageLocalEMU continues below cumulative extent`() {
@@ -136,10 +137,13 @@ class OwnerPageLocalEmuConversionTest : BaseTest() {
 
         assertThat(result).isNotNull()
         assertThat(result!!.x).isIn(Range.closed(598_499L, 598_501L))
-        assertThat(result.y).isIn(Range.closed(8_167_499L, 8_167_501L))
+        assertThat(result.y).isIn(Range.closed(8_113_499L, 8_113_501L))
     }
 
-    /** 누적 세로 extent 위(첫 page 상단 위)도 owner 기준 좌표다 — (300, −100) px → (598,500, −11,263,500) ±1. */
+    /**
+     * 누적 세로 extent 위(첫 page 상단 위)도 owner 기준 좌표다 — (300, −100) px → (598,500, −571,500 − 10,746,000 =
+     * −11,317,500) ±1 (owner 원점 Y = A4 높이 10,692,000 + 간격 54,000).
+     */
     @Test
     fun `screenPixelToOwnerPageLocalEMU continues above cumulative extent`() {
         val document = twoPageDocument(PageSize.A4, PageSize.A5)
@@ -148,7 +152,7 @@ class OwnerPageLocalEmuConversionTest : BaseTest() {
 
         assertThat(result).isNotNull()
         assertThat(result!!.x).isIn(Range.closed(598_499L, 598_501L))
-        assertThat(result.y).isIn(Range.closed(-11_263_501L, -11_263_499L))
+        assertThat(result.y).isIn(Range.closed(-11_317_501L, -11_317_499L))
     }
 
     /** owner page 가 [Document.pages] 에 없으면 null (pageOriginContentPx null → 전파). */

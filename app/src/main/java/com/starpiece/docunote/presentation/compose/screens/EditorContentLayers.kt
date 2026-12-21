@@ -48,6 +48,7 @@ import com.starpiece.docunote.presentation.compose.screens.layers.ImageLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.ImagePlacementDimLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.ImagePlacementGhostLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.PageChromeLayer
+import com.starpiece.docunote.presentation.compose.screens.layers.pageChromeScaleState
 import com.starpiece.docunote.presentation.compose.screens.layers.ShapeLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.ComposingUnderlineLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.CursorLayer
@@ -181,6 +182,9 @@ internal fun EditorContentLayers(
         }
     }
 
+    // 페이지 chrome 레이어의 표시 배율 — 배율만 파생해 pan 프레임에는 chrome 레이어를 무효화하지 않는다.
+    val chromeScaleState: State<Float> = remember { pageChromeScaleState(transformState) }
+
     // 변환 layer 스칼라의 단일 산출 권위 — scale / translation / pivot / padded 치수 / content origin 을
     //   [TransformState.graphicsLayerSpec] 한 번 호출로 묶어 받는다. 점변환
     //   [TransformState.contentToScreen] (center-pivot) 과 동일 forward 모델을 layer 로 인코딩
@@ -243,7 +247,7 @@ internal fun EditorContentLayers(
     //
     // ## 시각 Layer 묶음 (변환 layer 영역 안)
     //
-    // 페이지 chrome 레이어(그림자 · 테두리 — 화면 전용) + 안 [Canvas] (Z=0~2 — 용지 + text +
+    // 페이지 chrome 레이어(테두리 — 화면 전용) + 안 [Canvas] (Z=0~2 — 용지 + text +
     // handwriting + shape + image 본문) + content-anchored sub-Box (자식 시각 Layer wrapping) 가
     // inner Box 자식이며, 이 선언 순서가 곧 합성 순서다. zoom + pan 시 모두 동일 transform
     // 영역에 합성 (Cursor / InkPreview / 도형 핸들 / 이미지 핸들 도 page 따라감).
@@ -318,17 +322,19 @@ internal fun EditorContentLayers(
             )
 
         // ============================================================================
-        // 페이지 chrome 레이어 — 페이지 그림자 · 테두리(화면 전용 표시). inner Box 의 첫 자식이라 아래
-        //   content Canvas 의 흰 용지 · 내용보다 먼저(아래) 합성된다. 렌더 파이프라인 밖이므로 PDF ·
-        //   썸네일 · 스포이드 그림에 나타나지 않는다(Renderer Spec §27). content Canvas 와 같은 격리 layer
-        //   를 가져 오버레이 · caret 의 draw 무효화가 공유 transform layer 를 재기록시켜도 따라 그리지 않는다.
-        //   노드가 content origin 배치라 페이지 사각형(content px)을 원점 이동 없이 그리고, 가시 페이지 사각형 목록이
-        //   그대로인 pan · pinch 프레임에는 다시 기록하지 않는다. 그림자(오른쪽 · 아래 4 px)와 테두리 바깥 절반(0.5 px)은
-        //   노드 범위 밖에 그려진다 — 격리 layer 는 자르지 않고(clip = false) viewport clip 은 outer Box 단독이라 노드
-        //   치수는 래스터 절단면이 아니다.
+        // 페이지 chrome 레이어 — 페이지 테두리(화면 전용 표시). inner Box 의 첫 자식이라 아래
+        //   content Canvas 의 흰 용지 · 내용보다 먼저(아래) 합성된다 — 테두리는 용지 바로 바깥에만 그려 용지가 덮지
+        //   않는다. 렌더 파이프라인 밖이므로 PDF · 썸네일 · 스포이드 그림에 나타나지 않는다(Renderer Spec §27). content
+        //   Canvas 와 같은 격리 layer 를 가져 오버레이 · caret 의 draw 무효화가 공유 transform layer 를 재기록시켜도 따라
+        //   그리지 않는다. 노드가 content origin 배치라 페이지 사각형(content px)을 원점 이동 없이 그린다. 테두리 두께는
+        //   화면 1 px 이라 배율로 나눠 그리므로 배율 파생 상태를 그리기 단계에서 읽는다 — 가시 페이지 사각형 목록이 그대로인
+        //   pan 프레임에는 다시 기록하지 않고, 배율이 바뀐 pinch 프레임에만 다시 기록한다(content Canvas 는 그대로).
+        //   테두리 바깥 띠는 노드 범위 밖에 그려진다 — 격리 layer 는 자르지 않고(clip = false) viewport clip 은 outer Box
+        //   단독이라 노드 치수는 래스터 절단면이 아니다.
         // ============================================================================
         PageChromeLayer(
             pageRects = visiblePageRects,
+            scale = chromeScaleState,
             modifier = contentOriginPlacement
                 .testTag(EditorCanvasTestTags.PAGE_CHROME)
                 .drawInvalidationIsolation()
@@ -336,7 +342,7 @@ internal fun EditorContentLayers(
 
         // ============================================================================
         // 안 Canvas (Z=0~2) — 용지 + text + handwriting + shape + image 본문 렌더링. 페이지 chrome 레이어 다음
-        //   자식이라 그 위에 합성된다 — 흰 용지가 chrome 레이어의 그림자 · 테두리 중 용지 영역에 걸친 부분을 덮는다.
+        //   자식이라 그 위에 합성된다 — chrome 레이어의 테두리는 용지 바로 바깥이라 흰 용지와 겹치지 않는다.
         //
         // 노드가 content origin 배치(위 contentOriginPlacement)라 Canvas (0, 0) = content origin →
         // [RenderingPipeline.renderViewport] 의 content-pixel 좌표 (`canvas.translate(o.x, o.y)`,

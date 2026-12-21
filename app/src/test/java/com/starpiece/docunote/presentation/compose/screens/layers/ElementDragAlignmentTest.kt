@@ -289,7 +289,7 @@ class ElementDragAlignmentTest : BaseTest() {
      *
      * **값 oracle (승격 원점 판별)**: `pageLocalToContentGlobalEMU` 는 어느 유효 page 로도 non-null 을
      * 반환하므로 활성 카운트만으로는 승격 원점을 구분하지 못한다. 따라서 seed 된 `rotationCenter.y` 가
-     * owner pageId(page1) cumulativeTop 기준 content-global(page0 높이 A4 만큼 앞섬)임을 값으로 단언한다 —
+     * owner pageId(page1) cumulativeTop 기준 content-global(page0 높이 A4 와 page 사이 간격만큼 앞섬)임을 값으로 단언한다 —
      * rotation center 를 owner cumulativeTop 없이(drop 또는 first-page document.pages[0] 승격) 승격하는
      * 회귀는 Y < page0 높이라 RED.
      */
@@ -414,7 +414,7 @@ class ElementDragAlignmentTest : BaseTest() {
         val ctx = grabContext(document, backgroundScope)
         ctx.selectShape(shape.id)
 
-        // 문서 높이 = A4 10,692,000 + A5 7,560,000 = 18,252,000 EMU ≈ 3,193.7 px.
+        // 문서 높이 = A4 10,692,000 + 간격 54,000 + A5 7,560,000 = 18,306,000 EMU ≈ 3,203.1 px.
         val down = PointPx(262f, page0HeightPx + 1225f)
         val frames = listOf(
             down,
@@ -470,9 +470,10 @@ class ElementDragAlignmentTest : BaseTest() {
         val ctx = grabContext(document, backgroundScope)
         ctx.selectShape(shape.id)
 
-        // BR = (2,000,000, 7,400,000) page1-local → content y = page0 높이 + 1,294.84 px.
-        val down = PointPx(350f, page0HeightPx + 1295f)
-        val frames = listOf(down, PointPx(400f, page0HeightPx + 1345f), PointPx(450f, page0HeightPx + 1395f))
+        // BR = (2,000,000, 7,400,000) page1-local → content y = page0 높이 + 간격 9.45 + 1,294.84 px
+        //   = page0 높이 + 1,304.29 px. 문서 끝 = page0 높이 + 간격 9.45 + A5 높이 1,322.83 = page0 높이 + 1,332.28 px.
+        val down = PointPx(350f, page0HeightPx + 1304.3f)
+        val frames = listOf(down, PointPx(400f, page0HeightPx + 1354.3f), PointPx(450f, page0HeightPx + 1404.3f))
         ctx.grabHandleOwner(
             document, shape.id, ownerPageId = document.pages[1].id, downPx = down,
             handle = HandlePosition.BOTTOM_RIGHT

@@ -87,7 +87,7 @@ class CurrentPageDerivationChainGuardTest : BaseTest() {
         val viewportRect = PageNavigationGuardHarness.measureViewportRect(composeTestRule)
         PageNavigationGuardHarness.assertFitScaleIsOne(viewportRect)
         val touchX = viewportRect.left + PageNavigationGuardHarness.PAGE_WIDTH_PX / 2f
-        val cumulativeHeightPx = 3 * PageNavigationGuardHarness.PAGE_HEIGHT_PX
+        val cumulativeHeightPx = 3 * PageNavigationGuardHarness.PAGE_HEIGHT_PX + 2 * PageNavigationGuardHarness.PAGE_GAP_PX
         composeTestRule.onRoot().performTouchInput {
             swipe(
                 start = Offset(touchX, viewportRect.top + viewportRect.height - 20f),
@@ -128,15 +128,16 @@ class CurrentPageDerivationChainGuardTest : BaseTest() {
      * # 기하 — 이종 높이([PageNavigationGuardHarness.buildDocumentWithPageHeights])
      *
      * page1/page2 는 표준 높이([PageNavigationGuardHarness.PAGE_HEIGHT_PX], 900), page3(탭
-     * 대상, 마지막)만 [shortLastPageHeightPx](200)로 짧다 — cumulative = 2000. 가장 큰 페이지가
+     * 대상, 마지막)만 [shortLastPageHeightPx](200)로 짧다 — page 사이 간격 [PageNavigationGuardHarness.PAGE_GAP_PX]
+     * (9.4488) 2 개를 더해 cumulative = 2018.8976, page3 원점 = 1818.8976. 가장 큰 페이지가
      * 여전히 표준 900 이므로 [PageNavigationGuardHarness.assertFitScaleIsOne] 를 무수정으로
      * 재사용해도 fitScale=1.0 전제가 그대로 성립한다.
      *
      * # 손계산 (`viewportRect.height` 는 실측값 v — 프로덕션 clamp/jump 함수 미호출)
      *
-     * page3 점프 목표 offsetY = 1800 + (200 − v)/2 = 1900 − v/2. 주축 clamp 밴드
-     * `[−v/2, 2000 − v/2]` 안이다(하한: 1900 ≥ 0, 상한: 1900 ≤ 2000 — v 와 무관하게 성립). 그 화면
-     * 중앙점 = offsetY + v/2 = 1900 은 page3 범위 `[1800, 2000)` 안이라 파생 currentPage 는 page3 다.
+     * page3 점프 목표 offsetY = 1818.8976 + (200 − v)/2 = 1918.8976 − v/2. 주축 clamp 밴드
+     * `[−v/2, 2018.8976 − v/2]` 안이다(하한: 1918.8976 ≥ 0, 상한: 1918.8976 ≤ 2018.8976 — v 와 무관하게 성립). 그 화면
+     * 중앙점 = offsetY + v/2 = 1918.8976 은 page3 범위 `[1818.8976, 2018.8976)` 안이라 파생 currentPage 는 page3 다.
      * 짧은 page 가 viewport 절반보다 짧다는 조건(v/2 > 200)은 아래 전제 단언이 실측으로 확인한다 —
      * 끝 page 를 viewport 하변에 붙이는 배치였다면 중앙점이 page2 로 밀려나는 경계 조건이다.
      */
@@ -173,12 +174,12 @@ class CurrentPageDerivationChainGuardTest : BaseTest() {
         assertSelected(
             pageNumber = 3,
             expected = true,
-            phase = "짧은 마지막 page 점프 후(page3 탭, 중앙점 1900 은 page3 안)"
+            phase = "짧은 마지막 page 점프 후(page3 탭, 중앙점 1918.8976 은 page3 안)"
         )
         assertSelected(
             pageNumber = 2,
             expected = false,
-            phase = "짧은 마지막 page 점프 후(page3 탭, 중앙점 1900 은 page3 안)"
+            phase = "짧은 마지막 page 점프 후(page3 탭, 중앙점 1918.8976 은 page3 안)"
         )
     }
 
@@ -218,7 +219,8 @@ class CurrentPageDerivationChainGuardTest : BaseTest() {
 
         // pan 으로 최하단(clamp maxOffsetY) 도달 → currentPage 가 마지막 페이지로 경계 교차 다회.
         val touchX = viewportRect.left + PageNavigationGuardHarness.PAGE_WIDTH_PX / 2f
-        val cumulativeHeightPx = pageCount * PageNavigationGuardHarness.PAGE_HEIGHT_PX
+        val cumulativeHeightPx =
+            pageCount * PageNavigationGuardHarness.PAGE_HEIGHT_PX + (pageCount - 1) * PageNavigationGuardHarness.PAGE_GAP_PX
         composeTestRule.onRoot().performTouchInput {
             swipe(
                 start = Offset(touchX, viewportRect.top + viewportRect.height - 20f),

@@ -84,7 +84,7 @@ import org.robolectric.annotation.Config
  * # 관측 범위 — 레이아웃 대리 관측
  *
  * 이 가드가 재는 것은 CONTENT_ANCHOR 의 clipped **layout bounds** 다. 실제로 흰 용지를 그리는
- * 본문 Canvas 와 그림자 · 테두리를 그리는 페이지 chrome 레이어는 CONTENT_ANCHOR 의 형제 노드이며, 그 래스터가 실제로 잘려 그려지는지는
+ * 본문 Canvas 와 테두리를 그리는 페이지 chrome 레이어는 CONTENT_ANCHOR 의 형제 노드이며, 그 래스터가 실제로 잘려 그려지는지는
  * 이 가드가 직접 관측하지 않는다 — 공통 조상의 clip 면을 공유한다는 사실로만 연결된다. 또한 이
  * 가드가 봉인하는 이탈 상태는 fit-floor(scale=[TransformState.MIN_SCALE]) 진입 상태뿐이다 —
  * 확대(pinch, scale>1) 후 가로 pan 으로 만들어지는 이탈은 2-finger 제스처를 구동할 수 없는

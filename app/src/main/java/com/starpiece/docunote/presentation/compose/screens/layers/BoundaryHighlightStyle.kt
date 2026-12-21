@@ -26,8 +26,8 @@ internal object BoundaryHighlightStyle {
     val FALLOFF_EASING: Easing = CubicBezierEasing(0f, 0f, 0.58f, 1f)
 
     /**
-     * 어두운 테마의 빛 색(#A8C7FA) — 휘도가 높고 채도가 낮은 파랑이라 어두운 캔버스 배경 위에서 잘 보인다. 이웃 페이지와 맞닿은
-     * 변의 빛은 흰 용지 위에 놓여 옅게 보인다(받아들인 귀결). element 선택 chrome 은 흰 용지 위에 그려지므로 이 색을 쓰지 않는다.
+     * 어두운 테마의 빛 색(#A8C7FA) — 휘도가 높고 채도가 낮은 파랑이라 어두운 캔버스 배경 위에서 잘 보인다. 이웃 페이지를 마주한
+     * 변의 빛 중 페이지 사이 간격을 넘어 이웃 페이지 흰 용지에 닿는 부분은 옅게 보인다(받아들인 귀결). element 선택 chrome 은 흰 용지 위에 그려지므로 이 색을 쓰지 않는다.
      */
     const val DARK_THEME_ARGB: Int = 0xFFA8C7FA.toInt()
 

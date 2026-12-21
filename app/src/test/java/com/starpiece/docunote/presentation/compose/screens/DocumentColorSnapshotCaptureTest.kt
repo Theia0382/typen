@@ -170,20 +170,21 @@ class DocumentColorSnapshotCaptureTest : BaseTest() {
     }
 
     /**
-     * 페이지 그림자 · 테두리는 화면 전용 표시라 렌더 파이프라인이 그리지 않는다 — 그림의 고를 영역 가장자리
-     * 화소는 흰 용지이고, 페이지 밖에는 그림자가 없다(투명).
+     * 페이지 테두리는 화면 전용 표시라 렌더 파이프라인이 그리지 않는다 — 그림의 고를 영역 가장자리 화소는 흰 용지이고,
+     * 페이지 밖은 투명이다.
      *
      * scale 2 · offset (−150, −125) · viewport 400 × 300 — 페이지 좌상단 screen (100, 100).
-     * - 가장자리 표본 (100, 200) · (300, 100): 고를 영역의 왼쪽 열 · 위 행. 테두리(content [−0.5, 0.5] ×
-     *   scale 2 = screen [99, 101])가 그려지면 이 화소가 `#DDDDDD` 가 된다.
-     * - 안쪽 이웃 (102, 200) · (300, 102): 테두리가 그려지든 아니든 흰 용지 — 하네스 정상 대조.
+     * - 가장자리 표본 (100, 200) · (300, 100): 고를 영역의 왼쪽 열 · 위 행 — 흰 용지.
+     * - 용지 바로 바깥 (99, 200) · (300, 99): 화면 1 px 테두리 띠(screen [99, 100))가 그려지면 이 화소가 `#DDDDDD` 가 된다 —
+     *   투명이어야 한다.
+     * - 안쪽 이웃 (102, 200) · (300, 102): 흰 용지 — 하네스 정상 대조.
      *
      * scale 0.5 · offset (0, 0) · viewport 400 × 600 — 페이지 screen (100, 150) ~ (397.6378, 570.9449).
-     * - 페이지 오른쪽 밖 (398, 300): 그림자(content 오프셋 4 × scale 0.5 = screen 2 — (102, 152) ~
-     *   (399.6378, 572.9449))가 그려지면 `#CCCCCC` 가 된다.
+     * - 페이지 오른쪽 밖 (398, 300): 용지 바로 바깥 테두리 띠(screen [397.6378, 398.6378))가 그려지면 칠해진다 — 투명이어야
+     *   한다.
      */
     @Test
-    fun `그림에는 페이지 테두리와 그림자가 없다 — 가장자리는 흰 용지 · 페이지 밖은 투명`() {
+    fun `그림에는 페이지 테두리가 없다 — 가장자리는 흰 용지 · 페이지 밖은 투명`() {
         val stack = stackAssembler.assembleIsolated(redSquareDocument())
 
         val zoomedIn = capture(
@@ -195,6 +196,8 @@ class DocumentColorSnapshotCaptureTest : BaseTest() {
         assertWithMessage("안쪽 이웃 (300,102)").that(edge.getPixel(300, 102)).isEqualTo(0xFFFFFFFF.toInt())
         assertWithMessage("고를 영역 왼쪽 열 (100,200)").that(edge.getPixel(100, 200)).isEqualTo(0xFFFFFFFF.toInt())
         assertWithMessage("고를 영역 위 행 (300,100)").that(edge.getPixel(300, 100)).isEqualTo(0xFFFFFFFF.toInt())
+        assertWithMessage("용지 바로 왼쪽 밖 (99,200)").that(edge.getPixel(99, 200)).isEqualTo(0x00000000)
+        assertWithMessage("용지 바로 위 밖 (300,99)").that(edge.getPixel(300, 99)).isEqualTo(0x00000000)
 
         val zoomedOut = capture(
             stack, TransformState(scale = 0.5f, offsetX = 0f, offsetY = 0f), IntSize(400, 600), origin = IntOffset(0, 0)

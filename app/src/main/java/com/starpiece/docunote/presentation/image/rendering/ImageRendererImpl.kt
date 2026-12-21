@@ -116,13 +116,6 @@ class ImageRendererImpl(
         // ImageRendererImpl 가 Bitmap 디코딩 실패 시 placeholder 로 그리는 회색 박스 + X
         // 표시의 시각적 표현을 단일 진실 공급원으로 응집.
         //
-        // # 페이지 그림자 색과의 의미 분리
-        //
-        // PLACEHOLDER_STROKE_COLOR_HEX (#CCCCCC) 는 편집 화면의 페이지 그림자 색
-        // ([com.starpiece.docunote.presentation.compose.screens.layers.PageChromeStyle.SHADOW_COLOR])
-        // 과 값이 같지만 의미가 다르다 — placeholder 는 문서 렌더(모든 매체)의 대체 표시이고, 페이지
-        // 그림자는 화면 전용 표시 효과다. 한쪽 값을 바꿔도 다른 쪽은 따라가지 않는다.
-        //
         // # 정책
         //
         // - **하드코딩 금지**: 직접 hex 리터럴 / strokeWidth magic 사용 시
@@ -147,8 +140,7 @@ class ImageRendererImpl(
         /**
          * 이미지 placeholder 테두리 / X 표시 색상 (hex)
          *
-         * Bitmap 디코딩 실패 시 placeholder 박스 외곽선 + 내부 X 표시 (회색). 화면 전용 페이지 그림자 색과
-         * 값이 같지만 의미가 달라 서로 따라가지 않는다(위 블록 주석).
+         * Bitmap 디코딩 실패 시 placeholder 박스 외곽선 + 내부 X 표시 (회색).
          */
         const val PLACEHOLDER_STROKE_COLOR_HEX = "#CCCCCC"
 

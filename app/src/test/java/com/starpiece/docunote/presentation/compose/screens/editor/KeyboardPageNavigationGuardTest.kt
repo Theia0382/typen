@@ -39,7 +39,8 @@ import org.robolectric.annotation.Config
  *
  * [SidebarPageJumpGuardTest] 와 동일한 세로 중앙 배치 산식·clamp 를 손으로 계산한다(사이드바
  * 점프와 배치 정책·clamp 를 완전 공용 — computePageJumpTransform 단일 진입점). page index k 점프의
- * 목표 offsetY = `k·PAGE_HEIGHT_PX + (PAGE_HEIGHT_PX − viewportHeightPx)/2` 이고, 주축 clamp 밴드
+ * 목표 offsetY = `k·(PAGE_HEIGHT_PX + PAGE_GAP_PX) + (PAGE_HEIGHT_PX − viewportHeightPx)/2`(PAGE_GAP_PX = 이웃한 page 사이 간격
+ * 54,000 EMU = 9.448819 px)이고, 주축 clamp 밴드
  * `[−viewportHeightPx/2, cumulative − viewportHeightPx/2]` 는 화면 중앙이 문서 안이기만 하면 되므로
  * 첫 · 끝 page 를 포함한 모든 page 의 목표가 clamp 비접촉이다 — [expectedRootYForPageJump] 가 그
  * 전제를 page 마다 명시 단언한다. scale=1.0(`assertFitScaleIsOne`)이라 화면 root Y =
@@ -68,7 +69,7 @@ class KeyboardPageNavigationGuardTest : BaseTest() {
         val viewportRect = PageNavigationGuardHarness.measureViewportRect(composeTestRule)
         PageNavigationGuardHarness.assertFitScaleIsOne(viewportRect)
 
-        // 손계산: pageTop(document.pages[1]) = 1×PAGE_HEIGHT_PX = 900.
+        // 손계산: pageTop(document.pages[1]) = 1×(PAGE_HEIGHT_PX + 간격 9.448819) = 909.448819.
         //   JUMP-Y = pageTop + (PAGE_HEIGHT_PX − viewportHeightPx) / 2.
         val expectedRootYAfterJump = expectedRootYForPageJump(viewportRect, pageIndex = 1)
 
@@ -104,8 +105,8 @@ class KeyboardPageNavigationGuardTest : BaseTest() {
 
         val viewportRect = PageNavigationGuardHarness.measureViewportRect(composeTestRule)
         PageNavigationGuardHarness.assertFitScaleIsOne(viewportRect)
-        // page3(index 2) 세로 중앙: offsetY = 2×900 + (900 − viewportHeightPx)/2 — page2 에서 정지했다면
-        //   offsetY 는 그보다 PAGE_HEIGHT_PX(900) 작아 1 px 허용 오차로 확실히 갈린다.
+        // page3(index 2) 세로 중앙: offsetY = 2×(900 + 9.448819) + (900 − viewportHeightPx)/2 — page2 에서 정지했다면
+        //   offsetY 는 그보다 PAGE_HEIGHT_PX + PAGE_GAP_PX(909.45) 작아 1 px 허용 오차로 확실히 갈린다.
         val expectedRootYAtLast = expectedRootYForPageJump(viewportRect, pageIndex = 2)
 
         composeTestRule.onRoot().performKeyInput {
@@ -137,7 +138,7 @@ class KeyboardPageNavigationGuardTest : BaseTest() {
 
         val viewportRect = PageNavigationGuardHarness.measureViewportRect(composeTestRule)
         PageNavigationGuardHarness.assertFitScaleIsOne(viewportRect)
-        // page3(index 2): offsetY = 1800 + (900 − viewportHeightPx)/2.
+        // page3(index 2): offsetY = 2 × (900 + 9.448819) + (900 − viewportHeightPx)/2.
         val expectedRootYAtLast = expectedRootYForPageJump(viewportRect, pageIndex = 2)
 
         composeTestRule.onRoot().performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.MoveEnd) } }
@@ -165,14 +166,15 @@ class KeyboardPageNavigationGuardTest : BaseTest() {
 
     /**
      * 3-페이지 fixture 에서 page index [pageIndex] 점프 뒤 CONTENT_ANCHOR 의 기대 root Y(손계산).
-     * 목표 offsetY = `pageIndex·900 + (900 − viewportHeightPx)/2` 가 주축 clamp 밴드
-     * `[−viewportHeightPx/2, 2700 − viewportHeightPx/2]` 안(clamp 비접촉)임을 전제로 단언한다.
+     * 목표 offsetY = `pageIndex·(900 + 9.448819) + (900 − viewportHeightPx)/2`(9.448819 = 이웃한 page 사이 간격 px)가 주축 clamp 밴드
+     * `[−viewportHeightPx/2, 2718.898 − viewportHeightPx/2]`(2718.898 = 3 × 900 + 2 × 9.448819) 안(clamp 비접촉)임을 전제로 단언한다.
      */
     private fun expectedRootYForPageJump(viewportRect: Rect, pageIndex: Int): Float {
         val pageHeightPx = PageNavigationGuardHarness.PAGE_HEIGHT_PX
+        val pageGapPx = PageNavigationGuardHarness.PAGE_GAP_PX
         val halfViewportPx = viewportRect.height / 2f
-        val cumulativeHeightPx = 3 * pageHeightPx
-        val jumpOffsetY = pageIndex * pageHeightPx + (pageHeightPx - viewportRect.height) / 2f
+        val cumulativeHeightPx = 3 * pageHeightPx + 2 * pageGapPx
+        val jumpOffsetY = pageIndex * (pageHeightPx + pageGapPx) + (pageHeightPx - viewportRect.height) / 2f
         assertWithMessage(
             "전제 — page index $pageIndex 점프 목표 offsetY($jumpOffsetY) 가 주축 clamp 밴드 " +
                 "[${-halfViewportPx}, ${cumulativeHeightPx - halfViewportPx}] 안이어야 한다 — 벗어나면 " +

@@ -168,7 +168,7 @@ class ViewportManagerImpl(
     }
 
     /**
-     * content 공간의 세로 크기를 산출한다 — 상하는 전 page 높이의 **합**(주축 누적), 좌우는 전
+     * content 공간의 세로 크기를 산출한다 — 상하는 전 page 높이와 이웃한 page 사이 간격의 **합**(주축 누적), 좌우는 전
      * page 높이의 **최대**(교차축 중심축 정렬의 기준).
      *
      * 반환값은 **원값**이다. 노드 치수 예산 절사는 소비측(EditorCanvas) 의 파생이며 이 값 자체는
@@ -188,7 +188,7 @@ class ViewportManagerImpl(
 
     /**
      * content 공간의 가로 크기를 산출한다 — 상하는 전 page 폭의 **최대**(교차축 중심축 정렬의
-     * 기준), 좌우는 전 page 폭의 **합**(주축 누적).
+     * 기준), 좌우는 전 page 폭과 이웃한 page 사이 간격의 **합**(주축 누적).
      *
      * 반환값은 **원값**이다. 노드 치수 예산 절사는 소비측(EditorCanvas) 의 파생이며 이 값 자체는
      * 절사되지 않는다. (renderer Spec §21 ⑧)
@@ -204,13 +204,19 @@ class ViewportManagerImpl(
         axis.xOf(main = computeMainExtentPx(document, dpi), cross = computeCrossExtentPx(document, dpi))
 
     /**
-     * 주축 누적 길이 — 전 page 주축 길이의 합(page 순서대로 더한다 — [forEachPageOrigin] 의 원점
-     * 누적과 같은 가산 순서).
+     * 주축 누적 길이 — 전 page 주축 길이와 이웃한 page 사이 간격([PageGap.contentPx], `n − 1` 개)의 합.
+     *
+     * [forEachPageOrigin] 의 원점 누적과 같은 가산 순서다 — page 마다 주축 길이를 더하고, 마지막 page 가 아니면
+     * 간격을 따로 한 번 더 더한다. 두 곳의 float 합이 같은 순서라 마지막 page 의 주축 끝(원점 + 길이)과 이 값이
+     * 비트 단위로 같다.
      */
     private fun computeMainExtentPx(document: Document, dpi: Float): Float {
         var accumulated = 0f
-        for (page in document.pages) {
+        val lastIndex = document.pages.lastIndex
+        val gapPx = PageGap.contentPx(dpi)
+        document.pages.forEachIndexed { index, page ->
             accumulated += axis.main(pageWidthPx(page, dpi), pageHeightPx(page, dpi))
+            if (index != lastIndex) accumulated += gapPx
         }
         return accumulated
     }
@@ -238,17 +244,18 @@ class ViewportManagerImpl(
         (minuendPx - subtrahendPx) / 2f
 
     /**
-     * 페이지 원점의 유일한 누적 순회 — [getPageViewports] · [screenPixelToPageLocalEMU] (주축 구간
+     * 페이지 원점의 유일한 누적 순회 — [getPageViewports] · [screenPixelToPageLocalEMU] (주축 소속 띠
      * 판정) · [pageOriginContentPx] 셋이 공유하는 단일 산출점이다(DRY/SSoT — page-local↔content
      * 원점 seam 3곳을 별개 loop 로 복제하지 않는다).
      *
      * 문서 교차축 최대 길이([computeCrossExtentPx])를 순회 밖에서 1회 산출한 뒤, 각 page 를
      * 순서대로 훑으며 [action] 에 그 page 의 원점 X · Y 와 폭 · 높이를 스칼라 그대로 넘긴다:
-     * - 원점 주축 성분 = 앞선 page 들의 주축 길이 누적
+     * - 원점 주축 성분 = 앞선 page 들의 주축 길이와 그 사이 간격([PageGap.contentPx])의 누적 — page 마다
+     *   주축 길이를 더한 뒤 간격을 따로 더한다([computeMainExtentPx] 와 같은 가산 순서)
      * - 원점 교차축 성분 = [halfDifferencePx]`(교차축 최대 길이, 그 page 교차축 길이)` — 문서
      *   교차축 최대 길이의 중심축 정렬
      *
-     * 상하([PageFlowAxis.VERTICAL])는 원점 X = `(maxW − w)/2` · 원점 Y = 앞 page 높이 누적(page
+     * 상하([PageFlowAxis.VERTICAL])는 원점 X = `(maxW − w)/2` · 원점 Y = 앞 page 높이와 간격의 누적(page
      * 순서 가산)이다. page-per-origin 객체 할당은 0(120Hz pan 경로
      * 비용 — 가시 page 만 [PageViewport] 를 할당하는 [getPageViewports] 가 그 할당을 진다).
      *
@@ -266,6 +273,7 @@ class ViewportManagerImpl(
         action: (page: Page, originXPx: Float, originYPx: Float, widthPx: Float, heightPx: Float) -> Unit
     ) {
         val crossExtentPx = computeCrossExtentPx(document, dpi)
+        val gapPx = PageGap.contentPx(dpi)
         var cumulativeMain = 0f
         for (page in document.pages) {
             val widthPx = pageWidthPx(page, dpi)
@@ -278,7 +286,11 @@ class ViewportManagerImpl(
                 widthPx,
                 heightPx
             )
+            // 길이와 간격을 두 문장으로 더한다 — 한 식(`+= 길이 + 간격`)은 `누적 + (길이 + 간격)` 이라 float
+            //   반올림 순서가 소속 판정의 `원점 + 길이` · 주축 누적 길이와 달라진다. 마지막 page 뒤에 더한 간격은
+            //   순회 밖으로 나가지 않는다.
             cumulativeMain += axis.main(widthPx, heightPx)
+            cumulativeMain += gapPx
         }
     }
 
@@ -563,10 +575,11 @@ class ViewportManagerImpl(
      * [pageLocalToContentPx] 로 content pixel 화한다 — [pageLocalEmuToScreenPx] 의 page-local →
      * content 원점 가산 산식을 그대로 공유한다(DRY).
      *
-     * 주축 끝 1 px 안쪽인 이유: 주축 끝 변의 점은 다음 page 원점과 같은 content 좌표가 되어, 그
-     * 점을 화면 중앙에 둔 배치에서 현재 페이지(중앙점을 포함하는 page — page 시작 ≤ 중앙 판정)와 이탈
-     * 캡처가 다음 page 를 고른다. 이탈 캡처가 교차축 회색 위의 중앙을 page 변으로 접은 점이 축을 바꾼
-     * 뒤 이 주축 끝 변이 되는 경로가 대표다. 1 EMU 가 아니라 1 px 인 이유는 float32 content 좌표
+     * 주축 끝 1 px 안쪽인 이유: 주축 끝 변의 점은 그 page 소속 띠의 반열린 끝(마지막 page 면 문서 주축 끝,
+     * 아니면 다음 page 와의 간격 중간점 — [screenPixelToPageLocalEMU])에 가까운 content 좌표라, 그 점을 화면
+     * 중앙에 둔 배치에서 float 반올림이 띠 경계를 넘기면 현재 페이지(소속 띠 판정)와 이탈 캡처가 그 page 가
+     * 아닌 쪽을 고른다. 안쪽 1 px 는 그 경계와의 거리를 반올림 오차보다 크게 남긴다. 이탈 캡처가 교차축 회색 위의
+     * 중앙을 page 변으로 접은 점이 축을 바꾼 뒤 이 주축 끝 변이 되는 경로가 대표다. 1 EMU 가 아니라 1 px 인 이유는 float32 content 좌표
      * 해상도다 — dpi 254 에서 1 EMU 는 0.000278 px 인데 content 4,096 px 이상에서 float32 간격이
      * 0.000488 px 이상이라 원점 가산에서 반올림으로 사라진다. 1 px 는 content 약 100만 px 까지 남는다.
      *
@@ -772,9 +785,15 @@ class ViewportManagerImpl(
      * 변환 흐름:
      * 1. [transformStateProvider] invoke -> [TransformState.screenToContent] inverse 로
      *    screen space -> content space 환산.
-     * 2. [forEachPageOrigin] 순회로 hit page 검색(주축 구간 소속 판정 — page 는 교차축에서 자기
-     *    원점부터 자기 교차축 길이만큼 존재하므로 culling·band 판정은 주축만으로 충분하다).
-     * 3. Page-local 주축 pixel 좌표 산출 (원점 주축 성분 평행 이동 — subtract-then-convert). 교차축은
+     * 2. [forEachPageOrigin] 순회로 hit page 검색 — 주축 **소속 띠** 판정. page 는 교차축에서 자기 원점부터
+     *    자기 교차축 길이만큼 존재하므로 소속은 주축만으로 정한다. 띠는 page 주축 구간 `[pageStart, pageEnd)`
+     *    를 이웃한 page 와의 간격 중간점까지 넓힌 반열린 구간이다 — 시작은 첫 page 면 `pageStart`, 아니면
+     *    [PageGap.bandStartMainPx]`(pageStart, dpi)`, 끝은 마지막 page 면 `pageEnd`, 아니면
+     *    [PageGap.bandStartMainPx]`(pageEnd + 간격, dpi)`(다음 page 원점과 같은 float 연산이라 다음 띠 시작과 비트
+     *    단위로 같다 — 두 띠 사이에 틈 · 겹침이 없다). 띠 안이지만 page 주축 구간 밖이면 간격 안이다
+     *    ([PageLocalHit.inPageGap]).
+     * 3. Page-local 주축 pixel 좌표 산출 (원점 주축 성분 평행 이동 — subtract-then-convert, 간격 안이면 음수 ·
+     *    길이 초과 — 아래 5 의 clamp 가 page 변에 붙인다). 교차축은
      *    EMU 화 이후 원점 교차축 성분을 감산한다 (convert-then-subtract — 아래 4).
      * 4. [CoordinateSystem.pixelToEMU] 로 page-local pixel -> EMU 환산. 교차축은
      *    `pixelToEMU(unzoomed 교차축) − pixelToEMU(origin 교차축)` ([screenPixelToOwnerPageLocalEMU] 와
@@ -793,7 +812,7 @@ class ViewportManagerImpl(
      *   pixels (Px = viewportWidth / 2). [TransformState.screenToContent] inverse 에 직접 공급.
      * @param transformOriginScreenYProvider 화면 변환 layer pivot Y in screen
      *   pixels (Py = viewportHeight / 2). [TransformState.screenToContent] inverse 에 직접 공급.
-     * @return [PageLocalHit] or null (cumulative content 영역 밖).
+     * @return [PageLocalHit], 또는 null (문서 주축 범위 `[0, 주축 누적 길이)` 밖 — 간격은 범위 안이다).
      *
      * @see PageLocalHit
      * @see CoordinateSystem.pixelToEMU
@@ -828,11 +847,17 @@ class ViewportManagerImpl(
         val unzoomedMain = axis.main(unzoomedX, unzoomedY)
         val unzoomedCross = axis.cross(unzoomedX, unzoomedY)
 
+        val lastIndex = document.pages.lastIndex
+        val gapPx = PageGap.contentPx(dpi)
+        var index = 0
         forEachPageOrigin(document, dpi) { page, originXPx, originYPx, widthPx, heightPx ->
             val pageStart = axis.main(originXPx, originYPx)
             val pageEnd = pageStart + axis.main(widthPx, heightPx)
+            val bandStart = if (index == 0) pageStart else PageGap.bandStartMainPx(pageStart, dpi)
+            val bandEnd = if (index == lastIndex) pageEnd else PageGap.bandStartMainPx(pageEnd + gapPx, dpi)
+            index++
 
-            if (unzoomedMain >= pageStart && unzoomedMain < pageEnd) {
+            if (unzoomedMain >= bandStart && unzoomedMain < bandEnd) {
                 val localMainPx = unzoomedMain - pageStart
 
                 val rawEmuMain = CoordinateSystem.pixelToEMU(localMainPx, dpi)
@@ -846,7 +871,8 @@ class ViewportManagerImpl(
 
                 return PageLocalHit(
                     pageId = page.id,
-                    point = clamped
+                    point = clamped,
+                    inPageGap = unzoomedMain < pageStart || unzoomedMain >= pageEnd
                 )
             }
         }
@@ -855,15 +881,15 @@ class ViewportManagerImpl(
     }
 
     /**
-     * screen pixel 좌표를 **가장 가까운 page** 의 [PageLocalHit] 로 해상한다 — 주축 구간 안이면
+     * screen pixel 좌표를 **가장 가까운 page** 의 [PageLocalHit] 로 해상한다 — 문서 주축 범위 안(간격 포함)이면
      * [screenPixelToPageLocalEMU] 와 같고, 문서 주축 범위 밖이면 주축 부호로 첫/끝 page 에 귀속한다
      * ([InputCoordinateResolver.screenPixelToNearestPageLocalEMU]).
      *
-     * 1. [screenPixelToPageLocalEMU] 가 hit 을 내면 그대로 반환한다(같은 산출 · 같은 clamp).
+     * 1. [screenPixelToPageLocalEMU] 가 hit 을 내면 그대로 반환한다(같은 산출 · 같은 clamp · 같은 간격 표지).
      * 2. null 이면 같은 [TransformState.screenToContent] inverse 로 content 좌표를 구해, 주축 성분이
      *    `0` 미만이면 첫 page, 그 밖(문서 주축 끝 이상)이면 마지막 page 를 고른다.
      * 3. 그 page 기준 owner page-local 좌표([screenPixelToOwnerPageLocalEMU] — clamp 없음)를 그
-     *    page 사각형으로 [PointEMU.clampTo] 한다.
+     *    page 사각형으로 [PointEMU.clampTo] 한다. 문서 밖은 간격이 아니므로 [PageLocalHit.inPageGap] 은 false 다.
      *
      * 빈 [Document.pages] 만 null 이다.
      *
@@ -1187,7 +1213,7 @@ class ViewportManagerImpl(
      * [pageId] 의 page 원점(page-local `(0, 0)` 이 content 좌표에서 갖는 위치) 을 반환한다.
      *
      * [forEachPageOrigin] 의 유일한 누적 순회를 위임 노출한다 — 주축 성분은 [pageId] 앞선 page
-     * 들의 주축 길이 누적, 교차축 성분은 문서 교차축 최대 길이 중심축 정렬이다(상하: x 중심축 ·
+     * 들의 주축 길이와 그 사이 간격의 누적, 교차축 성분은 문서 교차축 최대 길이 중심축 정렬이다(상하: x 중심축 ·
      * y 누적). [getPageViewports] · [pageLocalEmuToScreenPx] ·
      * [pageLocalToContentGlobalEMU] · [screenPixelToOwnerPageLocalEMU] 가 이 값을 공유한다
      * (DRY — 누적 loop 를 복제하지 않는다). [pageId] 가 [Document.pages] 에 없으면 null.

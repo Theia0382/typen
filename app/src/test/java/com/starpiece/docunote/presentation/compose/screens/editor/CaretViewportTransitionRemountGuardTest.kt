@@ -53,15 +53,15 @@ private const val ISOLATION_PROBE_TAG = "caret_transition_isolation_probe_canvas
  * 에서 0), page 0(`[0, PAGE_HEIGHT_PX)`)이 최대 pan 에서 가시 밴드 밖으로 완전히 밀려나려면
  *
  * ```
- * N × PAGE_HEIGHT_PX − viewportHeightPx >= PAGE_HEIGHT_PX
+ * N × PAGE_HEIGHT_PX + (N − 1) × PAGE_GAP_PX − viewportHeightPx >= PAGE_HEIGHT_PX
  * ```
  *
  * 이 성립해야 한다. 하네스가 봉인하는 fitScale=1.0 전제(`viewportHeightPx × 0.92 >= PAGE_HEIGHT_PX`
  * → `viewportHeightPx >= 978.3px`)와 root 상한(1280px, `@Config` qualifiers `h1280dp`) 아래,
- * N=2([PageNavigationGuardHarness.buildGrowableDocument])는 `cumulative=1800,
- * maxOffsetY <= 1800 − 978.3 = 821.7 < 900` 이라 **원리적으로 도달 불가**다 — 이 문서로는 중간
+ * N=2([PageNavigationGuardHarness.buildGrowableDocument])는 `cumulative=1809.4488(간격 1 개 포함),
+ * maxOffsetY <= 1809.4488 − 978.3 = 831.1 < 900` 이라 **원리적으로 도달 불가**다 — 이 문서로는 중간
  * 부재 단언이 통과할 수 없다. N=3([PageNavigationGuardHarness.buildStaticDocument])은
- * `cumulative=2700, maxOffsetY = 2700 − viewportHeightPx ∈ [1420, 1722] >= 900` 으로 여유 있게
+ * `cumulative=2718.8976(간격 2 개 포함), maxOffsetY = 2718.8976 − viewportHeightPx ∈ [1438.9, 1740.6] >= 900` 으로 여유 있게
  * 성립하고, cursor 는 [com.starpiece.docunote.application.viewmodel.EditorViewModel] 의
  * `initialCursor`(`pages.first()` 의 첫 단락, `charOffset = 0`)이므로 page 0(이탈 대상 페이지)에
  * 놓인다 — 이탈 페이지와 caret 소재 페이지가 일치한다.
@@ -250,7 +250,7 @@ class CaretViewportTransitionRemountGuardTest : BaseTest() {
         //   실측 viewportRect 로 먼저 검증한다. fixture·@Config 가 표류하면 이 단언이 먼저
         //   실패해야 한다("도달 불가" != "전이 미발생").
         val viewportRect = PageNavigationGuardHarness.measureViewportRect(composeTestRule)
-        val cumulativeHeightPx = 3 * PageNavigationGuardHarness.PAGE_HEIGHT_PX
+        val cumulativeHeightPx = 3 * PageNavigationGuardHarness.PAGE_HEIGHT_PX + 2 * PageNavigationGuardHarness.PAGE_GAP_PX
         assertWithMessage(
             "전제 — page 0 이 최대 pan 에서도 가시 밴드를 완전히 벗어날 수 없다 " +
                 "(cumulative=$cumulativeHeightPx, viewportHeight=${viewportRect.height}, " +

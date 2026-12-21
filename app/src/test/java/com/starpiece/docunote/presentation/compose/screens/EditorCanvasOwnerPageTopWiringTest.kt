@@ -91,7 +91,8 @@ import com.starpiece.docunote.testImage
  *   의 (pageId, 반환값) 를 캡처한다. 테스트가 translate 를 스스로 넣지 않는다 — code-under-test
  *   가 산출한 값을 캡처한다.
  * - **독립 리터럴**: 기대 원점을 owner(두 번째 page) 앞 첫 page(A4) 높이·문서 최대 폭(A4)·owner
- *   page 폭(A5) 로부터 [CoordinateSystem.emuToPixel] **단일 변환** 으로 산출한 [ownerP1OriginPx]
+ *   page 폭(A5) 로부터 [CoordinateSystem.emuToPixel] **단일 변환** 으로 산출하고 페이지 사이 간격(54,000 / 5,715 =
+ *   9.448819 px)을 더한 [ownerP1OriginPx]
  *   로 고정한다 — 누적 loop 재유도 없음, resolver 재호출로 기대값 유도 없음.
  * - **code-produced 단언만**: (1) 캡처된 call 이 기대 owner page 로 존재하고 (2) 그 반환값이
  *   [ownerP1OriginPx] (비-`PointPx.ORIGIN`) 임을 단언한다 — 첫-page fallback(원점=0,0) 배제.
@@ -107,8 +108,9 @@ import com.starpiece.docunote.testImage
  * # 환경
  *
  * landscape viewport + A4(첫 page)·A5(두 번째 page) 2-page 문서. 기대 원점 Y 는 owner page 앞선
- * page 들의 **전체 page 높이**([PageSize.heightEmu]) 누적을 content pixel 로 변환한 값이며 페이지
- * 마진과 무관하다([ViewportManagerImpl] 이 여백을 빼지 않고 page 높이를 누적하기 때문). 기대 원점
+ * page 들의 **전체 page 높이**([PageSize.heightEmu]) 누적을 content pixel 로 변환한 값에 이웃한 page 사이
+ * 간격(1.5mm = 54,000 EMU, dpi 160 에서 9.448819 px × 앞 page 수)을 더한 값이며 페이지 마진과 무관하다
+ * ([ViewportManagerImpl] 이 여백을 빼지 않고 page 높이를 누적하기 때문). 기대 원점
  * X 는 문서 최대 폭(A4) 중심축 정렬 반-차([CoordinateSystem.emuToPixel] 로 두 폭을 독립 변환한
  * 값의 차의 절반)다. 두 번째 page 앞엔 A4 한 장뿐이므로 [ownerP1OriginPx] 는 단일 변환·단일 반-차로
  * 리터럴이 성립한다. 마진 0 fixture 는 배선 가드 fixture 와의 동형 유지를 위한 것이지 리터럴
@@ -124,12 +126,13 @@ class EditorCanvasOwnerPageTopWiringTest : BaseTest() {
     private val dpi = CoordinateSystem.DEFAULT_DPI
 
     /**
-     * owner(두 번째 page) 원점 Y 독립 리터럴 = 앞선 첫 page(A4) 높이의 content pixel. 누적 loop
-     * 재유도 없이 단일 page 높이 변환([CoordinateSystem.emuToPixel])으로 산출한다. Robolectric
+     * owner(두 번째 page) 원점 Y 독립 리터럴 = 앞선 첫 page(A4) 높이의 content pixel + 페이지 사이 간격
+     * (54,000 / 5,715 = 9.448819 px, = 1880.3150). 누적 loop 재유도 없이 단일 page 높이 변환([CoordinateSystem.emuToPixel])에
+     * 간격 리터럴을 더해 산출한다. Robolectric
      * 기본 density(1.0) → EditorCanvas 내부 dpi = 160 = [CoordinateSystem.DEFAULT_DPI] 이므로
      * production 이 산출하는 반환값과 동일 좌표계다.
      */
-    private val ownerP1TopPx = CoordinateSystem.emuToPixel(PageSize.A4.heightEmu, dpi)
+    private val ownerP1TopPx = CoordinateSystem.emuToPixel(PageSize.A4.heightEmu, dpi) + 9.448819f
 
     /**
      * owner(두 번째 page, A5) 원점 X 독립 리터럴 — [A4, A5] fixture(둘 다 세로) 의 문서 최대 폭

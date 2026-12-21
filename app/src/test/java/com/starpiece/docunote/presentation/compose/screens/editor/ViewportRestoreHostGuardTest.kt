@@ -114,7 +114,9 @@ class ViewportRestoreHostGuardTest : BaseTest() {
         val store = overrideAnchorStore()
 
         val anchorPageIndex = 2
-        val anchorContentYPx = anchorPageIndex * PageNavigationGuardHarness.PAGE_HEIGHT_PX + 450f
+        // 앵커 content Y = page 2 원점 2 × (900 + 페이지 사이 간격 9.448819) + page-local 450.
+        val anchorContentYPx =
+            anchorPageIndex * (PageNavigationGuardHarness.PAGE_HEIGHT_PX + PageNavigationGuardHarness.PAGE_GAP_PX) + 450f
         val anchor = ViewportAnchor(
             pageId = document.pages[anchorPageIndex].id,
             pageIndex = anchorPageIndex,
@@ -160,8 +162,10 @@ class ViewportRestoreHostGuardTest : BaseTest() {
             PageNavigationGuardHarness.PAGE_WIDTH_PX
         val firstEntryTop = PageNavigationGuardHarness.contentAnchorRootY(composeTestRule)
         val viewportCenterY = (viewportRect.top + viewportRect.bottom) / 2f
+        // page[3] 원점 3 × (900 + 페이지 사이 간격 9.448819) + 세로 중앙 450.
         val pageThreeCenterContentYPx =
-            3 * PageNavigationGuardHarness.PAGE_HEIGHT_PX + PageNavigationGuardHarness.PAGE_HEIGHT_PX / 2f
+            3 * (PageNavigationGuardHarness.PAGE_HEIGHT_PX + PageNavigationGuardHarness.PAGE_GAP_PX) +
+                PageNavigationGuardHarness.PAGE_HEIGHT_PX / 2f
         // 전제 — 점프가 clamp 없이 page[3] 를 세로 중앙에 두었어야 이하 "위치 유지" 비교가
         //   의미를 갖는다(둘 다 clamp 로 수렴한 값끼리의 우연한 일치가 아니다).
         assertWithMessage(
@@ -208,7 +212,7 @@ class ViewportRestoreHostGuardTest : BaseTest() {
 
         // 오라클 — 기록 없는 진입은 fit 상자(첫 page) 중앙을 화면 중앙에 둔다: scale 1 에서
         //   offsetY = (PAGE_HEIGHT_PX − viewportHeightPx)/2 이고, 이 값은 주축 clamp 밴드
-        //   [−viewportHeightPx/2, 5·PAGE_HEIGHT_PX − viewportHeightPx/2] 안이라 clamp 가 개입하지
+        //   [−viewportHeightPx/2, 5·PAGE_HEIGHT_PX + 4·PAGE_GAP_PX − viewportHeightPx/2] 안이라 clamp 가 개입하지
         //   않는다(PAGE_HEIGHT_PX > 0 이면 하한보다 크다). 그래서 첫 page 세로 중심
         //   (top + PAGE_HEIGHT_PX/2) 이 viewport 세로 중앙에 온다.
         val firstPageCenterY = measuredTop + PageNavigationGuardHarness.PAGE_HEIGHT_PX / 2f
