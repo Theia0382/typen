@@ -60,7 +60,7 @@ import kotlin.math.atan2
  * @see ShapeStyle
  * @see ElementTransform
  * @see RectEMU.EPSILON
- * @see <a href="/Specs/domain-model/docunote-domain-model-spec">Domain Model spec §3.9.2 / §5.8</a>
+ * @see <a href="docs/Specs/domain-model/domain-model-spec.md">Domain Model spec §3.9.2 / §5.8</a>
  */
 @Serializable
 @SerialName("shape")

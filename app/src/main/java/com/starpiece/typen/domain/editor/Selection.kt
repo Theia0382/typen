@@ -25,7 +25,7 @@ package com.starpiece.typen.domain.editor
  * @property anchor selection 의 시작점 [Cursor].
  * @property focus selection 의 끝점 [Cursor].
  *
- * @see <a href="/Specs/editor/docunote-editor-spec">Editor spec §3.2</a>
+ * @see <a href="docs/Specs/editor/editor-spec.md">Editor spec §3.2</a>
  */
 data class Selection(
     val anchor: Cursor,

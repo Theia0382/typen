@@ -910,7 +910,7 @@ wire 세대 라벨 x 변종: [wire v2.x 형상](../../Overview.md).
 평탄화 전 형식 링크: [옛 Overview](/Docs/Overview).
 대상이 있어도 절대 경로는 위반: [Overview](/Overview).
 확장자 생략은 위반: [Overview](../../Overview).
-외부 링크는 검사 밖: [저장소](https://example.com/docunote).
+외부 링크는 검사 밖: [저장소](https://example.com/typen).
 같은 문서 앵커는 검사 밖: [정상 절](#4-정상-절-계약).
 
 ## 2. 목표 [목표 설계]
@@ -1080,7 +1080,7 @@ SELF_TEST_EXPECT = {
 # 픽스처에서 절대 검출되면 안 되는 것 (과검출 방지 — 게이트 정직성의 반대편)
 SELF_TEST_FORBID = {
     ("G1", "Specs/alpha/alpha-spec.md", "/NoSuchDocInFence"),  # 코드펜스 내부
-    ("G1", "Specs/alpha/alpha-spec.md", "https://example.com/docunote"),  # 외부 링크
+    ("G1", "Specs/alpha/alpha-spec.md", "https://example.com/typen"),  # 외부 링크
     ("G1", "Specs/alpha/alpha-spec.md", "#4-정상-절-계약"),               # 같은 문서 앵커
     ("G6", "Specs/alpha/alpha-spec.md", "heading:1. 계약 [계약]"),
     ("G6", "Specs/beta/beta-spec-v0.3.md", "heading:1. 계약"),        # legacy 면제
@@ -1138,7 +1138,7 @@ G9_CLEAN_FILES = {
         "# ADR-0003: 셋째 결정" + G9_ADR_HEAD +
         "| 상태 | Accepted |\n| 결정일 | 2026-01-04 |\n| 이슈 | — |\n| 관련 모듈 | Layout |\n"
         "| 대체 | Supersedes [ADR-0002](ADR-0002-둘째.md) · [ADR-0001](ADR-0001-첫결정.md) 2항 부분 대체 |\n",
-    "Specs/alpha/alpha-spec.md": "# Typen Alpha Spec\n\n## 3. 관련 ADR [위임]\n",
+    "Specs/alpha/alpha-spec.md": "# Alpha Spec\n\n## 3. 관련 ADR [위임]\n",
     "Specs/spec-template.md": "# 템플릿\n\n## 9. 관련 ADR [위임]\n",
     "Decisions.md": """# Decisions
 

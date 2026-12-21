@@ -23,7 +23,7 @@ package com.starpiece.typen.domain.document.exception
  * ```
  *
  * @property invariantId Domain Model spec §5 의 invariant ID
- * @see <a href="/Specs/domain-model/docunote-domain-model-spec">Domain Model spec §5</a>
+ * @see <a href="docs/Specs/domain-model/domain-model-spec.md">Domain Model spec §5</a>
  */
 class DomainInvariantViolation(
     message: String,

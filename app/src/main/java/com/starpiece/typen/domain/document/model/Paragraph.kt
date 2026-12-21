@@ -51,7 +51,7 @@ import kotlinx.serialization.Serializable
  * @see Run
  * @see ParagraphFormat
  * @see TextFlow
- * @see <a href="/Specs/domain-model/docunote-domain-model-spec">Domain Model spec §3.7 / §5.6</a>
+ * @see <a href="docs/Specs/domain-model/domain-model-spec.md">Domain Model spec §3.7 / §5.6</a>
  */
 @Serializable
 class Paragraph(
@@ -98,7 +98,7 @@ class Paragraph(
  * `kotlin.collections.sumOf` 만 사용 — `android.*` / `androidx.*` 의존 0.
  *
  * @see FlowRange
- * @see <a href="/Specs/domain-model/docunote-domain-model-spec">Domain Model spec §3.7 / §5.4</a>
+ * @see <a href="docs/Specs/domain-model/domain-model-spec.md">Domain Model spec §3.7 / §5.4</a>
  */
 internal fun Paragraph.textLength(): Int = runs.sumOf { it.text.length }
 

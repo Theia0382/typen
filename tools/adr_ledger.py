@@ -333,8 +333,6 @@ def load_specs(wiki_root):
             with open(os.path.join(d, fn), encoding="utf-8") as f:
                 lines = f.read().split("\n")
             name = lines[0][2:].strip() if lines and lines[0].startswith("# ") else fn
-            if name.startswith("Typen "):
-                name = name[len("Typen "):]
             sec = None
             for ln in lines:
                 m = SPEC_ADR_SECTION_RE.match(ln)
@@ -756,7 +754,7 @@ ST_ADRS = {
 }
 
 ST_SPECS = {
-    "Specs/alpha/alpha-spec.md": "# Typen Alpha Spec\n\n## 3. 관련 ADR [위임]\n\n표.\n",
+    "Specs/alpha/alpha-spec.md": "# Alpha Spec\n\n## 3. 관련 ADR [위임]\n\n표.\n",
     "Specs/beta/beta-spec.md": "# Beta Spec\n\n## 1. 계약\n",
     "Specs/spec-template.md": "# 템플릿\n\n## 9. 관련 ADR [위임]\n",
 }

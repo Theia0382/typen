@@ -4,7 +4,7 @@ import android.content.res.AssetManager
 
 /**
  * 앱에 번들된 서드파티 고지 자산 — 폰트 · 아이콘 · 런타임 라이브러리의 저작권 고지와 라이선스 전문을 담은 고지 정본이다
- * (ADR-0275). 코드 저장소 루트 `LICENSE.md` 는 이 자산을 가리키기만 한다.
+ * (ADR-0275).
  */
 object LicenseNotice {
 

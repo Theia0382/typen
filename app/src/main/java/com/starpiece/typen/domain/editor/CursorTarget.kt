@@ -14,7 +14,7 @@ import com.starpiece.typen.domain.layout.model.PointEMU
  *
  * @see EditorCommand.MoveCursor
  * @see EditorCommand.ExtendSelection
- * @see <a href="/Specs/editor/docunote-editor-spec">Editor spec §11.1</a>
+ * @see <a href="docs/Specs/editor/editor-spec.md">Editor spec §11.1</a>
  */
 sealed interface CursorTarget {
 

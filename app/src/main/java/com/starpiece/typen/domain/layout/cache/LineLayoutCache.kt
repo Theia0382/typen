@@ -54,7 +54,7 @@ import com.starpiece.typen.domain.layout.model.ParagraphLineLayout
  *
  * @see com.starpiece.typen.domain.layout.LayoutEngineImpl
  * @see LayoutCacheConfig
- * @see <a href="/Specs/layout-engine/docunote-layout-engine-spec">LayoutEngine spec §12.1 / §12.4</a>
+ * @see <a href="docs/Specs/layout-engine/layout-engine-spec.md">LayoutEngine spec §12.1 / §12.4</a>
  */
 internal class LineLayoutCache(private val maxEntries: Int) {
 

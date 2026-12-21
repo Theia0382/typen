@@ -57,7 +57,7 @@ import java.time.format.DateTimeParseException
  * @property modifiedAt 마지막 수정 시각 (UTC). null 허용 — 미설정 / 외부 import 시 미상.
  *
  * @see Document
- * @see <a href="/Specs/domain-model/docunote-domain-model-spec">Domain Model spec §3.11</a>
+ * @see <a href="docs/Specs/domain-model/domain-model-spec.md">Domain Model spec §3.11</a>
  */
 @Serializable
 data class DocumentMetadata(

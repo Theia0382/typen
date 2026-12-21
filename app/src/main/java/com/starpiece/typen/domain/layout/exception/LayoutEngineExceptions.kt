@@ -10,7 +10,7 @@ package com.starpiece.typen.domain.layout.exception
  * - [PromotionFailureException] → 격상 실패
  *
  * @see com.starpiece.typen.domain.layout.LayoutEngine
- * @see <a href="/Specs/layout-engine/docunote-layout-engine-spec">LayoutEngine spec §7</a>
+ * @see <a href="docs/Specs/layout-engine/layout-engine-spec.md">LayoutEngine spec §7</a>
  */
 
 /**

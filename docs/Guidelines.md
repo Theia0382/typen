@@ -11,4 +11,4 @@
 
 ## 폐기된 가이드
 
-좌표 검증 가이드와 Compose Preview 가이드라인은 규범으로 성립하지 않아 사료로 이동했다 — 이동 사유는 [Archives](Archives.md) 참조. 좌표 체계의 현행 정본은 [Overview](Overview.md) §5 와 [renderer Spec](Specs/renderer/docunote-renderer-spec.md) 의 좌표 공간 체인이다.
+좌표 검증 가이드와 Compose Preview 가이드라인은 규범으로 성립하지 않아 사료로 이동했다 — 이동 사유는 [Archives](Archives.md) 참조. 좌표 체계의 현행 정본은 [Overview](Overview.md) §5 와 [renderer Spec](Specs/renderer/renderer-spec.md) 의 좌표 공간 체인이다.

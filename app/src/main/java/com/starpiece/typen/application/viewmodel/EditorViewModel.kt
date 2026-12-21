@@ -230,7 +230,7 @@ data class DeletePageTarget(
  * @see EditorCommand
  * @see EditorResult
  * @see ExecutionOutcome
- * @see <a href="/Specs/editor/docunote-editor-spec">Editor Spec §11</a>
+ * @see <a href="docs/Specs/editor/editor-spec.md">Editor Spec §11</a>
  */
 class EditorViewModel(
  private val editorEngine: EditorEngine,

@@ -12,7 +12,7 @@
 
 Docunote 의 문자 서식(굵게·크기·색 등)이 영속되는 자리는 `Run.format` 하나뿐이다. `Paragraph` 는 `id` / `format`(단락 서식) / `runs` 3필드이고 문자 서식을 담을 자리가 없다. 따라서 **문단의 `runs` 가 빈 리스트가 되는 순간 그 문단의 문자 서식은 도메인에서 구조적으로 소실된다.**
 
-문단 끝에서 Enter 를 치면 정확히 이 형상이 만들어진다. 분할 함수의 분류 loop 가 모든 Run 을 `runEnd <= charOffset` 분기로 좌측에 넣어 우측 문단이 빈 `runs` 로 남고(`app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:2953-2955`), 그 빈 문단에 들어오는 첫 글자는 직전 문단·직전 Run 을 전혀 조회하지 않고 하드코딩 기본값으로 착지한다 — `format = overrideFormat ?: TextFormat()` (같은 파일 `:843`). 사용자가 보는 "Enter 치면 서식이 풀린다"의 실행 지점이다.
+문단 끝에서 Enter 를 치면 정확히 이 형상이 만들어진다. 분할 함수의 분류 loop 가 모든 Run 을 `runEnd <= charOffset` 분기로 좌측에 넣어 우측 문단이 빈 `runs` 로 남고(`app/src/main/java/com/starpiece/typen/domain/editor/EditorEngineImpl.kt:2953-2955`), 그 빈 문단에 들어오는 첫 글자는 직전 문단·직전 Run 을 전혀 조회하지 않고 하드코딩 기본값으로 착지한다 — `format = overrideFormat ?: TextFormat()` (같은 파일 `:843`). 사용자가 보는 "Enter 치면 서식이 풀린다"의 실행 지점이다.
 
 같은 형상("서식 운반체가 없는 빈 문단")을 만드는 경로는 Enter 만이 아니다. 새 페이지 삽입의 첫 문단, 문단 마지막 글자 삭제, EphemeralPage 삭제 시의 flow 범위 접합이 모두 빈 `runs` 문단을 만든다. 특히 **한글 IME 조합은 매 음절마다 이 경로를 탄다** — 자모 조합(`ㄱ` → `가`)이 `DeleteBackward` + `InsertText` 연쇄로 사상되는데, 삭제가 문단의 유일한 Run 을 제거하면 문단이 빈 `runs` 가 되고 뒤따르는 삽입이 기본값으로 굳는다. 즉 Enter 경로만 고치면 한국어 입력에서는 결함이 사실상 그대로 남는다.
 
@@ -25,7 +25,7 @@ Docunote 의 문자 서식(굵게·크기·색 등)이 영속되는 자리는 `R
 - 실질 대안이 4개였다 (아래 Considered Options)
 - 활성 서식이 사라지는 기제가 서로 다른 **3경로**다 — 하드웨어 Enter(`InsertParagraphBreak`) / soft IME·붙여넣기의 `InsertText("\n")` / IME Replace 연쇄의 운반체 파괴. 한 곳만 고치면 나머지가 그대로 잔존한다
 - 빈 줄·캐럿 높이의 정합은 **서식이 Document 안에 있어야만** 성립한다 — 레이아웃은 ViewModel transient 상태를 볼 수 없으므로, 서식을 Application 에 두는 해법은 시각 증상의 절반을 구조적으로 해결할 수 없다
-- 코드베이스에는 "커서 위치의 서식 = `findRunAtOffset` 의 format, 경계에서는 직전 Run" 규칙이 이미 3개 레이어 공유 SSoT 로 확립돼 있다 (`app/src/main/java/com/starpiece/docunote/domain/document/ParagraphLookups.kt:44-53`) — 새 산식을 발명하지 않고 이 규칙의 누락 지점을 메우는 것이 DRY 정합이다
+- 코드베이스에는 "커서 위치의 서식 = `findRunAtOffset` 의 format, 경계에서는 직전 Run" 규칙이 이미 3개 레이어 공유 SSoT 로 확립돼 있다 (`app/src/main/java/com/starpiece/typen/domain/document/ParagraphLookups.kt:44-53`) — 새 산식을 발명하지 않고 이 규칙의 누락 지점을 메우는 것이 DRY 정합이다
 - carrier Run 은 `.dnote` 에 그대로 실린다 (`Run` 은 별도 DTO 없이 직접 직렬화된다). 스키마 필드 추가가 없어 wire 호환은 유지되지만 **저장본 형상이 바뀌므로**, 되돌리려면 이미 저장된 문서의 carrier 를 다뤄야 한다 — 되돌리기 비용이 시간이 갈수록 오른다
 - 채택안은 DOCUNOTE-171 이 명시 기각한 형상의 조건부 부활이자 멀티라인 전파 관측의 번복이다 — 재평가 근거가 기록으로 남지 않으면 "왜 기각된 방식을 다시 쓰는가" 를 6개월 뒤 재현할 수 없다
 

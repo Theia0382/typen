@@ -44,7 +44,7 @@ import org.junit.Test
  * 영역이다.
  *
  * @see EditorEngineImpl
- * @see <a href="/Specs/editor/docunote-editor-spec">editor Spec §8.7</a>
+ * @see <a href="docs/Specs/editor/editor-spec.md">editor Spec §8.7</a>
  */
 class EditorEngineImplDeletePageTest {
 

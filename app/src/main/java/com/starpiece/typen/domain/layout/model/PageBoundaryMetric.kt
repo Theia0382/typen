@@ -41,7 +41,7 @@ import com.starpiece.typen.domain.document.model.PageId
  *
  * @see com.starpiece.typen.domain.layout.LayoutEngine
  * @see com.starpiece.typen.domain.layout.cache.LayoutCacheConfig
- * @see <a href="/Specs/layout-engine/docunote-layout-engine-spec">LayoutEngine spec §3.4 / §12.3</a>
+ * @see <a href="docs/Specs/layout-engine/layout-engine-spec.md">LayoutEngine spec §3.4 / §12.3</a>
  */
 data class PageBoundaryMetric(
     val pageId: PageId,

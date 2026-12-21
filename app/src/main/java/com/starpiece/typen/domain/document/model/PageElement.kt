@@ -31,7 +31,7 @@ import com.starpiece.typen.domain.layout.model.RectEMU
  *                  invariant I-PE1: `bounds.width > 0 && bounds.height > 0`
  * @property zOrder 겹침 층 값(합성 1차 키, [StackingTier] 배정 — 작을수록 아래)
  *
- * @see <a href="/Specs/domain-model/docunote-domain-model-spec">Domain Model spec §3.9 / §5.8</a>
+ * @see <a href="docs/Specs/domain-model/domain-model-spec.md">Domain Model spec §3.9 / §5.8</a>
  * @see <a href="/Guidelines/element종류추가가이드">element 종류 추가 가이드</a>
  */
 sealed interface PageElement {

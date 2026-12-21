@@ -19,8 +19,8 @@ import com.starpiece.typen.domain.layout.exception.PromotionFailureException
  *   으로 수행).
  *
  * @see EditorCommand.AddOverlay
- * @see <a href="/Specs/editor/docunote-editor-spec">Editor spec §5</a>
- * @see <a href="/Specs/layout-engine/docunote-layout-engine-spec">LayoutEngine spec §7.2</a>
+ * @see <a href="docs/Specs/editor/editor-spec.md">Editor spec §5</a>
+ * @see <a href="docs/Specs/layout-engine/layout-engine-spec.md">LayoutEngine spec §7.2</a>
  */
 sealed interface OverlayAddResult {
 

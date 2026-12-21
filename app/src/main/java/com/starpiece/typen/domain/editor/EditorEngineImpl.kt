@@ -82,7 +82,7 @@ import com.starpiece.typen.domain.layout.model.PointEMU
  * @see EditorEngine
  * @see UndoStack
  * @see <a href="/Decisions/ADR-0031-커서식별자계약과소비시점재해석">ADR-0031</a>
- * @see <a href="/Specs/editor/docunote-editor-spec">Editor Spec §4</a>
+ * @see <a href="docs/Specs/editor/editor-spec.md">Editor Spec §4</a>
  */
 class EditorEngineImpl(
     private var layoutEngine: LayoutEngine,

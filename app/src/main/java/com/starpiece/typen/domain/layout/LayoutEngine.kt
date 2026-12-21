@@ -342,7 +342,7 @@ interface TextGeometryQuery : PageTextLayout {
  * @see com.starpiece.typen.domain.layout.LayoutEngineImpl
  * @see com.starpiece.typen.domain.layout.cache.LayoutCacheConfig
  * @see com.starpiece.typen.domain.layout.model.PageBoundaryMetric
- * @see <a href="/Specs/layout-engine/docunote-layout-engine-spec">LayoutEngine Spec §13.1</a>
+ * @see <a href="docs/Specs/layout-engine/layout-engine-spec.md">LayoutEngine Spec §13.1</a>
  */
 interface LayoutEngine : TextGeometryQuery {
 

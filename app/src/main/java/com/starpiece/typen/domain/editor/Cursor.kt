@@ -33,7 +33,7 @@ import com.starpiece.typen.domain.layout.model.CursorAffinity
  * @property charOffset paragraph 안 0-based char 인덱스. Run 경계 무관.
  * @property affinity wrap·페이지 fit 경계에서의 caret 시각 축. 기본값 [CursorAffinity.Downstream].
  *
- * @see <a href="/Specs/editor/docunote-editor-spec">Editor Spec</a>
+ * @see <a href="docs/Specs/editor/editor-spec.md">Editor Spec</a>
  * @see <a href="/Decisions/ADR-0031-커서식별자계약과소비시점재해석">ADR-0031</a> —
  *   paragraphId 권위·소비 시점 산출 규약의 정본.
  * @see <a href="/Decisions/ADR-0037-커서페이지식별자소거와소비시점산출계약">ADR-0037</a> —

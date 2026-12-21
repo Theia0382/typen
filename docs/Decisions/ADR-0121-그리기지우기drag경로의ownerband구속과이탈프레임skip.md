@@ -52,4 +52,4 @@
 - 사용자 확정(2026-09-21, 게이트 ①): D2=A(세 경로 본 이슈 편입 — B 별도 이슈 / C 지우개 제외 기각) · P6(skip — owner-local 무clamp 연장 기각).
 - 선행 결정: 지우개 시각 커서의 이탈 프레임 숨김 — [DOCUNOTE-250 Iter01 Planning-01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-250) §2.5.1 · [DOCUNOTE-250 Iter01 Implementation-05](https://starpiecenet.atlassian.net/browse/DOCUNOTE-250)(지우기 대상 고정은 그 시점에 미개봉으로 남겼다 — 본 결정이 닫는다).
 - 관련 ADR: [ADR-0010](ADR-0010-element좌표owner페이지로컬EMU.md)(owner page-local 절대 EMU 계약 — 준수) · [ADR-0014](ADR-0014-제스처엔진presentation귀속.md)(처분은 입력 어댑터에, application 은 band 비인지) · [ADR-0026](ADR-0026-캔버스콘텐츠의viewport경계클리핑소유.md)(viewport 경계 clip 의 소유 — live 프리뷰 레이어의 clip 정책 무접촉)
-- 관련 문서: [handwriting Spec](../Specs/handwriting/docunote-handwriting-spec.md) §4.3 · [shape Spec](../Specs/shape/docunote-shape-spec.md) §4.4
+- 관련 문서: [handwriting Spec](../Specs/handwriting/handwriting-spec.md) §4.3 · [shape Spec](../Specs/shape/shape-spec.md) §4.4

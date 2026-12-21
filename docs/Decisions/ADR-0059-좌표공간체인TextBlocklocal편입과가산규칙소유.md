@@ -50,4 +50,4 @@
 ## 근거 기록
 
 - Worklog: [Investigation](https://starpiecenet.atlassian.net/browse/DOCUNOTE-234) §2.1 (a) · §6 D4, [Planning](https://starpiecenet.atlassian.net/browse/DOCUNOTE-234) §2.4.1 · §4.5-2
-- 코드(worktree `chore/DOCUNOTE-234-legacy-spec-template-revision @ 342c7b4f`): `app/src/main/java/com/starpiece/docunote/domain/layout/model/PageTextSlice.kt` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/DefaultPageRenderer.kt`
+- 코드(worktree `chore/DOCUNOTE-234-legacy-spec-template-revision @ 342c7b4f`): `app/src/main/java/com/starpiece/typen/domain/layout/model/PageTextSlice.kt` · `app/src/main/java/com/starpiece/typen/domain/layout/LayoutEngine.kt` · `app/src/main/java/com/starpiece/typen/domain/layout/LayoutEngineImpl.kt` · `app/src/main/java/com/starpiece/typen/presentation/rendering/DefaultPageRenderer.kt`

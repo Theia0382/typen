@@ -2,7 +2,7 @@
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | Accepted |
+| 상태 | Accepted (Decision Outcome 의 확장자 · vendor MIME — [ADR-0312](ADR-0312-제품이름Typen과패키지파일형식식별자변경.md) 로 부분 대체) |
 | 결정일 | 2026-04-26 |
 | 이슈 | DOCUNOTE-120 |
 | 관련 모듈 | Document Management, Library, Export |

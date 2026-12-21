@@ -1,6 +1,6 @@
 # 기여 가이드
 
-Docunote 의 개발 규약이다. 아래 규약의 정본은 이 문서다.
+Typen 의 개발 규약이다. 아래 규약의 정본은 이 문서다.
 
 - 개발 환경
 - 이슈
@@ -17,7 +17,7 @@ Docunote 의 개발 규약이다. 아래 규약의 정본은 이 문서다.
 - **JDK 25** — 단위 테스트 JVM 을 이 판으로 고정한다(`app/build.gradle.kts` — 맞는 JDK 가 없으면 테스트 전에 빌드가 멈춘다). Gradle 은 따로 설치하지 않고 저장소의 wrapper(`./gradlew`)를 쓴다
 - **Android SDK** — `compileSdk` · `minSdk` 는 `gradle/libs.versions.toml`, 경로는 저장소 루트의 `local.properties`(`sdk.dir`, gitignore)
 - **Android NDK** — 판은 `app/build.gradle.kts` 의 `ndkVersion`
-- **Rust** — 판은 `app/src/main/rust/docunote-formula/rust-toolchain.toml` 이 고정한다(target `aarch64-linux-android`). 교차 빌드에 **cargo-ndk** 를 쓴다
+- **Rust** — 판은 `app/src/main/rust/typen-formula/rust-toolchain.toml` 이 고정한다(target `aarch64-linux-android`). 교차 빌드에 **cargo-ndk** 를 쓴다
 - 실기기 확인 · 계측 테스트에는 Android 12(API 31) 이상의 가로 방향 태블릿(10인치 이상)
 
 ### 검사

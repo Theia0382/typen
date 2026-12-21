@@ -35,7 +35,7 @@ import com.starpiece.typen.domain.layout.exception.PromotionFailureException
  *   명령은 언제나 `null`.
  *
  * @see EditorCommand
- * @see <a href="/Specs/editor/docunote-editor-spec">Editor spec §13.1</a>
+ * @see <a href="docs/Specs/editor/editor-spec.md">Editor spec §13.1</a>
  */
 data class EditorResult(
     val document: Document,
@@ -54,7 +54,7 @@ data class EditorResult(
  * 성공 / 실패 대신, 케이스별 sealed 자식으로 표현되어 exhaustive when 처리가 강제됩니다.
  *
  * @see EditorResult
- * @see <a href="/Specs/editor/docunote-editor-spec">Editor spec §13.1</a>
+ * @see <a href="docs/Specs/editor/editor-spec.md">Editor spec §13.1</a>
  */
 sealed interface ExecutionOutcome {
 

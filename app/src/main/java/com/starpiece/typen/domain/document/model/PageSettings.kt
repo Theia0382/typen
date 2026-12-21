@@ -64,7 +64,7 @@ import kotlinx.serialization.encoding.Encoder
  * @see PageSize
  * @see PageMargins
  * @see withPageSize
- * @see <a href="/Specs/domain-model/docunote-domain-model-spec">Domain Model spec §3.10</a>
+ * @see <a href="docs/Specs/domain-model/domain-model-spec.md">Domain Model spec §3.10</a>
  */
 @Serializable(with = PageSettingsSerializer::class)
 data class PageSettings(
@@ -160,7 +160,7 @@ data class PageSettings(
  * @property heightEmu 실효 높이 (EMU, > 0)
  *
  * @see com.starpiece.typen.domain.layout.model.PageSizePreset
- * @see <a href="/Specs/domain-model/docunote-domain-model-spec">Domain Model spec §3.10</a>
+ * @see <a href="docs/Specs/domain-model/domain-model-spec.md">Domain Model spec §3.10</a>
  */
 @Serializable
 data class PageSize(
@@ -228,7 +228,7 @@ data class PageSize(
  * @property bottom 하단 여백 (EMU, >= 0)
  *
  * @see com.starpiece.typen.domain.layout.model.MarginPreset
- * @see <a href="/Specs/domain-model/docunote-domain-model-spec">Domain Model spec §3.10</a>
+ * @see <a href="docs/Specs/domain-model/domain-model-spec.md">Domain Model spec §3.10</a>
  */
 @Serializable
 data class PageMargins(

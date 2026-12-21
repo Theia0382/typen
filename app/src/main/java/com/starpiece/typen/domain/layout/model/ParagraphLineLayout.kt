@@ -202,7 +202,7 @@ data class ParagraphLineLayout(
      *
      * @param lineIndex 줄 인덱스 (0-based)
      * @return 그 줄의 `endCharOffset`
-     * @see <a href="/Specs/editor/docunote-editor-spec">Editor Spec §23.4</a>
+     * @see <a href="docs/Specs/editor/editor-spec.md">Editor Spec §23.4</a>
      */
     fun lineEndCaretOffset(lineIndex: Int): Int = lines[lineIndex].endCharOffset
 
@@ -272,7 +272,7 @@ data class ParagraphLineLayout(
  *
  * @see LineSegment
  * @see com.starpiece.typen.domain.layout.LayoutEngine
- * @see <a href="/Specs/layout-engine/docunote-layout-engine-spec">LayoutEngine Spec §3.4</a>
+ * @see <a href="docs/Specs/layout-engine/layout-engine-spec.md">LayoutEngine Spec §3.4</a>
  */
 data class LineInfo(
     val lineIndex: Int,

@@ -39,7 +39,7 @@ import com.starpiece.typen.domain.layout.model.RectEMU
  * @see PageElement
  * @see PenType
  * @see StrokeBody
- * @see <a href="/Specs/domain-model/docunote-domain-model-spec">Domain Model spec §3.9.1 / §5.8</a>
+ * @see <a href="docs/Specs/domain-model/domain-model-spec.md">Domain Model spec §3.9.1 / §5.8</a>
  */
 class StrokeElement(
     override val id: ElementId,

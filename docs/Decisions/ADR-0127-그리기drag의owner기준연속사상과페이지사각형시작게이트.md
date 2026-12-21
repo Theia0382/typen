@@ -45,4 +45,4 @@
 - Worklog: [Iter02 Investigation-01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-258) · [Iter02 Planning-01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-258)
 - 사용자 확정(2026-09-21, 게이트 ①): D4=A · D5=A · D7=A · C5·C7 · P8·P9. Planning 방침 P14(게이트된 down 의 여백 tap 처분 정렬 — ADR-0105 정의역 적용).
 - 관련 ADR: [ADR-0010](ADR-0010-element좌표owner페이지로컬EMU.md) · [ADR-0014](ADR-0014-제스처엔진presentation귀속.md) · [ADR-0026](ADR-0026-캔버스콘텐츠의viewport경계클리핑소유.md)(viewport clip 소유 — 페이지 로컬 clip 의 rect 산출점 공유) · [ADR-0121](ADR-0121-그리기지우기drag경로의ownerband구속과이탈프레임skip.md)(부분 대체 대상) · [ADR-0122](ADR-0122-선택element의pageagnostic조작도달성과첫선택의페이지사각형한정.md)(같은 페이지 사각형 술어) · [ADR-0105](ADR-0105-IME세션활성축도입과focus유지세션토글HW무판독페이지밖tap종료.md)(페이지 밖 tap 의 세션 종료 정의역 — 게이트된 down 의 처분 근거)
-- 관련 문서: [handwriting Spec](../Specs/handwriting/docunote-handwriting-spec.md) §4.3·§5.5 · [shape Spec](../Specs/shape/docunote-shape-spec.md) §4.4 · [editor Spec](../Specs/editor/docunote-editor-spec.md) §24.5
+- 관련 문서: [handwriting Spec](../Specs/handwriting/handwriting-spec.md) §4.3·§5.5 · [shape Spec](../Specs/shape/shape-spec.md) §4.4 · [editor Spec](../Specs/editor/editor-spec.md) §24.5

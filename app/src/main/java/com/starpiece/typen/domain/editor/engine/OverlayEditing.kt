@@ -203,7 +203,7 @@ internal class OverlayEditing(
      * - I-FP3 (격상 시 PageId 보존): 격상 트리거 0 — 무관.
      *
      * @see EditorCommand.RemoveOverlay
-     * @see <a href="/Specs/editor/docunote-editor-spec">Editor Spec §5.4</a>
+     * @see <a href="docs/Specs/editor/editor-spec.md">Editor Spec §5.4</a>
      */
     fun remove(
         document: Document,
@@ -296,7 +296,7 @@ internal class OverlayEditing(
      *   재검증이 불필요합니다.
      *
      * @see EditorCommand.ReplaceOverlay
-     * @see <a href="/Specs/editor/docunote-editor-spec">Editor Spec §5.5</a>
+     * @see <a href="docs/Specs/editor/editor-spec.md">Editor Spec §5.5</a>
      */
     fun replace(
         document: Document,

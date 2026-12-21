@@ -37,7 +37,7 @@ package com.starpiece.typen.domain.layout.cache
  *
  * @see com.starpiece.typen.domain.layout.LayoutEngine
  * @see com.starpiece.typen.domain.layout.model.PageBoundaryMetric
- * @see <a href="/Specs/layout-engine/docunote-layout-engine-spec">LayoutEngine spec §12 / §13.2</a>
+ * @see <a href="docs/Specs/layout-engine/layout-engine-spec.md">LayoutEngine spec §12 / §13.2</a>
  */
 data class LayoutCacheConfig(
     val maxLineLayoutEntries: Int,

@@ -38,7 +38,7 @@ ADR 본문은 등재 이슈가 종결되기 전까지만 정정한다. 종결 �
 | 페이지 명령 | 페이지 삽입 · 삭제와 대상 페이지 권위 |
 | 페이지 설정 | 용지 · 여백 · 방향, 프리셋 의도 채널, 페이지별 레이아웃 |
 | 저장 · 복구 | 자동 저장, 저장 실패 표면화 · 재시도, 복구 스냅샷, 파일 내구성 |
-| 문서 파일 · Library | `.dnote` 포맷 · 직렬화, 저장 경계 · SAF, Import / Export, Library 항목 |
+| 문서 파일 · Library | `.typen` 포맷 · 직렬화, 저장 경계 · SAF, Import / Export, Library 항목 |
 | 앱 셸 · 내비게이션 | Activity · task, 라우트와 백 스택, back 처리, 외부 열기 진입, 사용자 확인 연산의 실행 수명과 결과 알림 |
 | Undo · Redo | 되돌리기 단위 · 사슬, 되돌림 지점 산출 · 노출 · 강조 |
 | 도형 · 이미지 조작 | 선택 · hit, 변형, 배치 경계(벽 규칙), 겹침 순서, 선택 chrome, element 종류 |
@@ -60,22 +60,22 @@ Spec 이 있는 모듈은 그 Spec 의 "관련 ADR" 절이 모듈별 결정 목�
 <!-- ADR-LEDGER MODULES BEGIN -->
 | 모듈 Spec | 관련 ADR 절 |
 |---|---|
-| [.dnote 형식 Spec](Specs/dnote/dnote-format-spec.md) | §12 관련 ADR |
-| [Domain Model Spec](Specs/domain-model/docunote-domain-model-spec.md) | §9 관련 ADR |
-| [Editor Spec](Specs/editor/docunote-editor-spec.md) | §17 관련 ADR |
-| [Export Spec](Specs/export/docunote-export-spec.md) | §7 관련 ADR |
-| [수식 Spec](Specs/formula/docunote-formula-spec.md) | §10 관련 ADR |
-| [Foundation Spec](Specs/foundation/docunote-foundation-spec.md) | §7 관련 ADR |
-| [Gesture Spec](Specs/gesture/docunote-gesture-spec.md) | §14 관련 ADR |
-| [Handwriting Spec](Specs/handwriting/docunote-handwriting-spec.md) | §10 관련 ADR |
-| [Image Spec](Specs/image/docunote-image-spec.md) | §10 관련 ADR |
-| [LayoutEngine Spec](Specs/layout-engine/docunote-layout-engine-spec.md) | §18 관련 ADR |
-| [Library Spec](Specs/library/docunote-library-spec.md) | §13 관련 ADR |
-| [사용자 설정 Spec](Specs/preferences/docunote-preferences-spec.md) | §8 관련 ADR |
-| [Renderer Spec](Specs/renderer/docunote-renderer-spec.md) | §17 관련 ADR |
-| [Shape Spec](Specs/shape/docunote-shape-spec.md) | §10 관련 ADR |
-| [Storage Spec](Specs/storage/docunote-storage-spec.md) | §11 관련 ADR |
-| [UI 조립 Spec](Specs/ui-assembly/docunote-ui-assembly-spec.md) | §20 관련 ADR |
+| [Domain Model Spec](Specs/domain-model/domain-model-spec.md) | §9 관련 ADR |
+| [Editor Spec](Specs/editor/editor-spec.md) | §17 관련 ADR |
+| [Export Spec](Specs/export/export-spec.md) | §7 관련 ADR |
+| [.typen 형식 Spec](Specs/file-format/file-format-spec.md) | §12 관련 ADR |
+| [수식 Spec](Specs/formula/formula-spec.md) | §10 관련 ADR |
+| [Foundation Spec](Specs/foundation/foundation-spec.md) | §7 관련 ADR |
+| [Gesture Spec](Specs/gesture/gesture-spec.md) | §14 관련 ADR |
+| [Handwriting Spec](Specs/handwriting/handwriting-spec.md) | §10 관련 ADR |
+| [Image Spec](Specs/image/image-spec.md) | §10 관련 ADR |
+| [LayoutEngine Spec](Specs/layout-engine/layout-engine-spec.md) | §18 관련 ADR |
+| [Library Spec](Specs/library/library-spec.md) | §13 관련 ADR |
+| [사용자 설정 Spec](Specs/preferences/preferences-spec.md) | §8 관련 ADR |
+| [Renderer Spec](Specs/renderer/renderer-spec.md) | §17 관련 ADR |
+| [Shape Spec](Specs/shape/shape-spec.md) | §10 관련 ADR |
+| [Storage Spec](Specs/storage/storage-spec.md) | §11 관련 ADR |
+| [UI 조립 Spec](Specs/ui-assembly/ui-assembly-spec.md) | §20 관련 ADR |
 <!-- ADR-LEDGER MODULES END -->
 
 ## 주제별 결정
@@ -83,7 +83,7 @@ Spec 이 있는 모듈은 그 Spec 의 "관련 ADR" 절이 모듈별 결정 목�
 <!-- ADR-LEDGER TOPICS BEGIN -->
 ### 아키텍처 · 기반 기술
 
-39건 (주 17 · 보조 22)
+40건 (주 17 · 보조 23)
 
 | 번호 | 제목 | 상태 | 결정일 | 소속 |
 |---|---|---|---|---|
@@ -104,7 +104,7 @@ Spec 이 있는 모듈은 그 Spec 의 "관련 ADR" 절이 모듈별 결정 목�
 | [ADR-0262](Decisions/ADR-0262-렌더스택조립은Rendering모듈의조립함수하나가맡고매체차이는이미지비트맵캐시인자로만표현한다.md) | 렌더 스택 조립은 Rendering 모듈의 조립 함수 하나가 맡고 매체 차이는 이미지 비트맵 캐시 인자로만 표현한다 | Accepted | 2026-10-16 | 주 |
 | [ADR-0272](Decisions/ADR-0272-로그는로깅포트와Android구현객체하나로내고비디버그빌드는info이상을낸다.md) | 로그는 로깅 포트와 Android 구현 객체 하나로 내고 비디버그 빌드는 info 이상을 낸다 | Accepted | 2026-10-16 | 주 |
 | [ADR-0275](Decisions/ADR-0275-번들서드파티고지의정본은APK자산LICENSEtxt하나이고앱화면은그전문을보인다.md) | 번들 서드파티 고지의 정본은 APK 자산 LICENSE.txt 하나이고 앱 화면은 그 전문을 보인다 | Accepted | 2026-10-17 | 주 |
-| [ADR-0004](Decisions/ADR-0004-dnote자체포맷채택.md) | 자체 `.dnote` 포맷 채택 (.docx 호환 폐기) | Accepted | 2026-04-26 | 보조 |
+| [ADR-0004](Decisions/ADR-0004-dnote자체포맷채택.md) | 자체 `.dnote` 포맷 채택 (.docx 호환 폐기) | Accepted · 부분 대체 → [ADR-0312](Decisions/ADR-0312-제품이름Typen과패키지파일형식식별자변경.md) | 2026-04-26 | 보조 |
 | [ADR-0005](Decisions/ADR-0005-자체벡터브러시엔진채택.md) | 자체 벡터 브러시 엔진 채택 (Android Ink API 폐기) | Accepted | 2025-11-25 | 보조 |
 | [ADR-0006](Decisions/ADR-0006-SAF앱전용내부저장소.md) | SAF 기반 외부 I/O + 앱 전용 내부 저장소 | Accepted | 2026-04-29 | 보조 |
 | [ADR-0007](Decisions/ADR-0007-앱내장폰트채택.md) | 앱 내장 폰트 + FontFamily enum 채택 | Accepted | 2026-04-29 | 보조 |
@@ -126,6 +126,7 @@ Spec 이 있는 모듈은 그 Spec 의 "관련 ADR" 절이 모듈별 결정 목�
 | [ADR-0255](Decisions/ADR-0255-렌더경로의dpi는매체문맥하나에서읽고렌더러는dpi를생성인자로받지않는다.md) | 렌더 경로의 dpi 는 매체 문맥 하나에서 읽고 렌더러는 dpi 를 생성 인자로 받지 않는다 | Accepted | 2026-10-14 | 보조 |
 | [ADR-0256](Decisions/ADR-0256-LayoutEngine은역할인터페이스의합성으로두고소비자는쓰는역할타입만받는다.md) | LayoutEngine 은 역할 인터페이스의 합성으로 두고 소비자는 쓰는 역할 타입만 받는다 | Accepted | 2026-10-15 | 보조 |
 | [ADR-0279](Decisions/ADR-0279-수식은고정버전typst공식엔진을네이티브로내장해조판하고Frame을앱렌더러가그린다.md) | 수식은 고정 버전 typst 공식 엔진을 네이티브로 내장해 조판하고 엔진의 Frame 을 앱 렌더러가 그린다 | Accepted | 2026-10-18 | 보조 |
+| [ADR-0312](Decisions/ADR-0312-제품이름Typen과패키지파일형식식별자변경.md) | 제품 이름 Typen 과 패키지 · 파일 형식 식별자 변경 | Accepted | 2026-12-21 | 보조 |
 
 ### 좌표 · 단위
 
@@ -447,11 +448,11 @@ Spec 이 있는 모듈은 그 Spec 의 "관련 ADR" 절이 모듈별 결정 목�
 
 ### 문서 파일 · Library
 
-32건 (주 19 · 보조 13)
+33건 (주 20 · 보조 13)
 
 | 번호 | 제목 | 상태 | 결정일 | 소속 |
 |---|---|---|---|---|
-| [ADR-0004](Decisions/ADR-0004-dnote자체포맷채택.md) | 자체 `.dnote` 포맷 채택 (.docx 호환 폐기) | Accepted | 2026-04-26 | 주 |
+| [ADR-0004](Decisions/ADR-0004-dnote자체포맷채택.md) | 자체 `.dnote` 포맷 채택 (.docx 호환 폐기) | Accepted · 부분 대체 → [ADR-0312](Decisions/ADR-0312-제품이름Typen과패키지파일형식식별자변경.md) | 2026-04-26 | 주 |
 | [ADR-0006](Decisions/ADR-0006-SAF앱전용내부저장소.md) | SAF 기반 외부 I/O + 앱 전용 내부 저장소 | Accepted | 2026-04-29 | 주 |
 | [ADR-0040](Decisions/ADR-0040-Import필터하이브리드정책.md) | Import picker MIME 필터 하이브리드 정책 (allowlist 안내 + 사후 검증 필수 결합) | Accepted | 2026-08-30 | 주 |
 | [ADR-0150](Decisions/ADR-0150-Library항목수정시각의갱신사건.md) | Library 항목 수정 시각의 갱신 사건 | Accepted | 2026-09-25 | 주 |
@@ -470,6 +471,7 @@ Spec 이 있는 모듈은 그 Spec 의 "관련 ADR" 절이 모듈별 결정 목�
 | [ADR-0229](Decisions/ADR-0229-외부dnote검사는Import게이트한곳에서두ZIP해석의대조로한다.md) | 외부 .dnote 검사는 Import 게이트 한 곳에서 두 ZIP 해석의 대조로 한다 | Accepted | 2026-10-10 | 주 |
 | [ADR-0244](Decisions/ADR-0244-내보내기실패시내용이비워진대상문서는지운다.md) | 내보내기가 실패하면 내용이 비워진 대상 문서는 지운다 | Accepted | 2026-10-11 | 주 |
 | [ADR-0277](Decisions/ADR-0277-이미지crop은source분율공간의평행사변형으로표현하고형식을40으로올리며committed렌더를한경로로둔다.md) | 이미지 crop 은 source 분율 공간의 평행사변형으로 표현하고 .dnote 형식을 4.0 으로 올리며, committed 렌더를 clip 과 행렬의 한 경로로 둔다 | Accepted | 2026-10-17 | 주 |
+| [ADR-0312](Decisions/ADR-0312-제품이름Typen과패키지파일형식식별자변경.md) | 제품 이름 Typen 과 패키지 · 파일 형식 식별자 변경 | Accepted | 2026-12-21 | 주 |
 | [ADR-0003](Decisions/ADR-0003-KotlinxSerialization채택.md) | Kotlinx Serialization 채택 (Gson 폐기) | Accepted | 2025-10-14 | 보조 |
 | [ADR-0126](Decisions/ADR-0126-구문서의로드재레이아웃자동흡수와앱내무고지.md) | 구 문서의 로드 재-layout 자동 흡수와 앱 내 무고지 | Accepted | 2026-09-21 | 보조 |
 | [ADR-0188](Decisions/ADR-0188-화면이탈동기flush유지와저장사슬잠금구간의Main비의존.md) | 화면 이탈 동기 flush 유지와 저장 사슬 잠금 구간의 Main 비의존 | Accepted | 2026-10-04 | 보조 |
@@ -797,7 +799,7 @@ Spec 이 있는 모듈은 그 Spec 의 "관련 ADR" 절이 모듈별 결정 목�
 | [ADR-0001](Decisions/ADR-0001-클린아키텍처MVVM채택.md) | 클린 아키텍처 + MVVM 채택 | Accepted | 2025-10-07 | 아키텍처 · 기반 기술 | 소급 — 모듈 횡단 규약 + 되돌리기 최고가 |
 | [ADR-0002](Decisions/ADR-0002-JetpackCompose전면전환.md) | Jetpack Compose 전면 전환 | Accepted | 2025-11-05 | 아키텍처 · 기반 기술 | 소급 — 대안 명기(Android View 유지) + 되돌리기 비쌈 |
 | [ADR-0003](Decisions/ADR-0003-KotlinxSerialization채택.md) | Kotlinx Serialization 채택 (Gson 폐기) | Accepted | 2025-10-14 | 아키텍처 · 기반 기술, 문서 파일 · Library | 소급 — 역전 이력(Gson 채택 → 7일 뒤 전환) + `.dnote` 호환에 결착 |
-| [ADR-0004](Decisions/ADR-0004-dnote자체포맷채택.md) | 자체 `.dnote` 포맷 채택 (.docx 호환 폐기) | Accepted | 2026-04-26 | 문서 파일 · Library, 아키텍처 · 기반 기술 | 소급 — 역전 이력(.docx 유지 권고 → 26분 뒤 .dnote) + 되돌리기 최고가 |
+| [ADR-0004](Decisions/ADR-0004-dnote자체포맷채택.md) | 자체 `.dnote` 포맷 채택 (.docx 호환 폐기) | Accepted · 부분 대체 → [ADR-0312](Decisions/ADR-0312-제품이름Typen과패키지파일형식식별자변경.md) | 2026-04-26 | 문서 파일 · Library, 아키텍처 · 기반 기술 | 소급 — 역전 이력(.docx 유지 권고 → 26분 뒤 .dnote) + 되돌리기 최고가 |
 | [ADR-0005](Decisions/ADR-0005-자체벡터브러시엔진채택.md) | 자체 벡터 브러시 엔진 채택 (Android Ink API 폐기) | Accepted | 2025-11-25 | 손글씨 · 그리기, 아키텍처 · 기반 기술 | 소급 — 역전 이력(채택 다음 날 폐기 결정) + 시각 일관성 품질 목표 직결 |
 | [ADR-0006](Decisions/ADR-0006-SAF앱전용내부저장소.md) | SAF 기반 외부 I/O + 앱 전용 내부 저장소 | Accepted | 2026-04-29 | 문서 파일 · Library, 아키텍처 · 기반 기술 | 소급 — 저장 경계는 되돌리기 비쌈(기존 문서 마이그레이션 유발) |
 | [ADR-0007](Decisions/ADR-0007-앱내장폰트채택.md) | 앱 내장 폰트 + FontFamily enum 채택 | Accepted | 2026-04-29 | 텍스트 레이아웃 · 측정, 아키텍처 · 기반 기술 | 소급 — 시각 일관성 품질 목표 직결, APK 약 25MB 비용 확정 |
@@ -1102,6 +1104,7 @@ Spec 이 있는 모듈은 그 Spec 의 "관련 ADR" 절이 모듈별 결정 목�
 | [ADR-0309](Decisions/ADR-0309-도형그리기끝점clamp는배치산식한함수가하고사각형clamphelper는domain에둔다.md) | 도형 그리기 끝점 clamp 는 배치 산식 한 함수가 하고, 사각형 clamp helper 는 domain 에 둔다 | Accepted | 2026-10-21 | 손글씨 · 그리기, 도형 · 이미지 조작, 좌표 · 단위 | 실질 대안(끝점 clamp 자리 A/B · 사각형 clamp helper 자리 A/B) + 입력 어댑터 · Shape application · Layout domain · 화면 역변환 모듈 횡단 + ADR-0127 · ADR-0168 의 clamp 자리 항 부분 대체 + "왜 어댑터가 그리기 끝점을 자르지 않나" 6개월 뒤 질문 |
 | [ADR-0310](Decisions/ADR-0310-편집화면의이웃페이지사이에간격을두고간격안포인터는가까운페이지의사각형밖으로처분한다.md) | 편집 화면의 이웃 페이지 사이에 간격을 두고, 간격 안 포인터는 가까운 페이지의 사각형 밖으로 처분한다 | Accepted | 2026-10-24 | 뷰포트 · 화면 배치, 좌표 · 단위, 입력 제스처 공통 | 실질 대안(단위 A EMU / B content px / C dp · 값 3 안 · 간격 안 소속 A 가까운 페이지 / B null / C 앞 페이지 · 현재 페이지 2 안 · 사각형 밖 주축 판정 3 안) + 사용자 확정(게이트 ① D1 = B · D2 = content px 16 → 같은 날 Implementation 중 문서 길이 1.5 mm · dpi 환산으로 정정) + 원점 순회 · 역변환 계약(Rendering) · 현재 페이지 파생(UI 조립) · 사각형 밖 술어(입력 어댑터) 횡단 + ADR-0145 · ADR-0200 · ADR-0162 의 원점 · 전환 서술 부분 대체 + "왜 dp · content px 가 아니라 문서 길이인가 · 왜 간격 안 탭이 페이지 밖인가" 6개월 뒤 질문 |
 | [ADR-0311](Decisions/ADR-0311-편집화면페이지chrome은그림자없이용지바로바깥화면1px테두리만그린다.md) | 편집 화면 페이지 chrome 은 그림자 없이 용지 바로 바깥의 화면 1 px 테두리만 그린다 | Accepted | 2026-10-24 | 렌더링 층, 뷰포트 · 화면 배치 | 실질 대안(테두리 A 현행 / B 화면 1 px / C 없앰 · 자리 3 안 · 그림자 유지 / 없앰) + 사용자 확정(게이트 ① D3 = B, Planning 실기기 확인 뒤 D5 용지 바로 바깥 · D6 그림자 없음) + 실기기 화소 실측 근거 + ADR-0238 의 chrome 시각 값 항 부분 대체 + "왜 hairline 이 아니라 배율로 나눈 띠인가 · 왜 그림자가 없나" 6개월 뒤 질문 |
+| [ADR-0312](Decisions/ADR-0312-제품이름Typen과패키지파일형식식별자변경.md) | 제품 이름 Typen 과 패키지 · 파일 형식 식별자 변경 | Accepted | 2026-12-21 | 문서 파일 · Library, 아키텍처 · 기반 기술 | 실질 대안 3개(보이는 이름만 / 코드 식별자까지 / 파일 형식까지) + 되돌리기 비쌈(패키지 · 파일 형식 식별자 · applicationId) + 6개월 뒤 이유를 묻게 될 결정(상표) |
 
 ## 결번
 

@@ -63,7 +63,7 @@ import kotlinx.serialization.encoding.Encoder
  * @see TextFormat
  * @see RunId
  * @see FormulaPiece
- * @see <a href="/Specs/domain-model/docunote-domain-model-spec">Domain Model Spec §3.8 / §5.7</a>
+ * @see <a href="docs/Specs/domain-model/domain-model-spec.md">Domain Model Spec §3.8 / §5.7</a>
  */
 @Serializable(with = RunSerializer::class)
 class Run(

@@ -101,7 +101,7 @@ import kotlinx.serialization.Serializable
  * @see EphemeralPage
  * @see DocumentMetadata
  * @see DocumentId
- * @see <a href="/Specs/domain-model/docunote-domain-model-spec">Domain Model Spec §3.1 / §5.1</a>
+ * @see <a href="docs/Specs/domain-model/domain-model-spec.md">Domain Model Spec §3.1 / §5.1</a>
  */
 @Serializable
 class Document(

@@ -69,7 +69,7 @@ import com.starpiece.typen.domain.layout.model.VisualLineNeighbor
  *               남기고, 기본값은 관측이 필요 없는 테스트 조립이 쓴다.
  *
  * @see LayoutEngine
- * @see <a href="/Specs/layout-engine/docunote-layout-engine-spec">LayoutEngine Spec</a>
+ * @see <a href="docs/Specs/layout-engine/layout-engine-spec.md">LayoutEngine Spec</a>
  */
 class LayoutEngineImpl(
     textMeasurement: ITextMeasurement,

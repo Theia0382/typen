@@ -48,7 +48,7 @@ import com.starpiece.typen.domain.layout.model.PointEMU
  * @see EditorCommand
  * @see EditorResult
  * @see CursorPolicy
- * @see <a href="/Specs/editor/docunote-editor-spec">Editor spec §13.1</a>
+ * @see <a href="docs/Specs/editor/editor-spec.md">Editor spec §13.1</a>
  */
 interface EditorEngine {
 

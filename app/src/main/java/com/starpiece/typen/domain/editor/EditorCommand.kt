@@ -39,7 +39,7 @@ import com.starpiece.typen.domain.layout.model.PointEMU
  *   때 PageId 가 보존됨 (Editor spec §5).
  *
  * @see EditorResult
- * @see <a href="/Specs/editor/docunote-editor-spec">Editor spec §10.1 / §11</a>
+ * @see <a href="docs/Specs/editor/editor-spec.md">Editor spec §10.1 / §11</a>
  */
 sealed interface EditorCommand {
 
@@ -411,7 +411,7 @@ sealed interface EditorCommand {
      * 사다리(`resolveOverlayFallbackPage`)가 대체 [PermanentPage] 를 찾아 결과를 보존
      * 귀속합니다 — 사용자 입력을 무음 폐기하지 않습니다.
      *
-     * @see <a href="/Specs/editor/docunote-editor-spec">editor Spec §5</a>
+     * @see <a href="docs/Specs/editor/editor-spec.md">editor Spec §5</a>
      * @property target overlay 추가 대상의 산출 권위 ([Target] 참조).
      * @property element 추가할 [PageElement] (StrokeElement / ShapeElement / ImageElement).
      */
@@ -462,7 +462,7 @@ sealed interface EditorCommand {
      *
      * @property pageId 제거 대상 PermanentPage 의 [PageId]. EphemeralPage 입력은 NoOp.
      * @property elementId 제거 대상 element 의 [ElementId].
-     * @see <a href="/Specs/editor/docunote-editor-spec">Editor spec §5.4</a>
+     * @see <a href="docs/Specs/editor/editor-spec.md">Editor spec §5.4</a>
      */
     data class RemoveOverlay(val pageId: PageId, val elementId: ElementId) : EditorCommand
 
@@ -503,7 +503,7 @@ sealed interface EditorCommand {
      *
      * @property pageId 교체 대상 PermanentPage 의 [PageId]. EphemeralPage 입력은 NoOp.
      * @property element 교체할 완성된 [PageElement]. `element.id` 로 기존 element 를 식별합니다.
-     * @see <a href="/Specs/editor/docunote-editor-spec">Editor spec §5.5</a>
+     * @see <a href="docs/Specs/editor/editor-spec.md">Editor spec §5.5</a>
      */
     data class ReplaceOverlay(val pageId: PageId, val element: PageElement) : EditorCommand
 
@@ -575,7 +575,7 @@ sealed interface EditorCommand {
      *
      * @property target 추가 대상의 산출 권위 ([AddOverlay.Target] 재사용).
      * @property elements 넣을 완성 element 목록 — 이 순서가 같은 겹침 층 안 순서가 된다.
-     * @see <a href="/Specs/editor/docunote-editor-spec">editor Spec §5</a>
+     * @see <a href="docs/Specs/editor/editor-spec.md">editor Spec §5</a>
      */
     data class AddOverlays(val target: AddOverlay.Target, val elements: List<PageElement>) : EditorCommand
 
@@ -709,7 +709,7 @@ sealed interface EditorCommand {
      * (Document / cursor / selection 무변동).
      *
      * @property pageId 삭제할 페이지.
-     * @see <a href="/Specs/editor/docunote-editor-spec">editor Spec §8.7</a>
+     * @see <a href="docs/Specs/editor/editor-spec.md">editor Spec §8.7</a>
      */
     data class DeletePage(val pageId: PageId) : EditorCommand
 
