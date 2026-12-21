@@ -6,7 +6,7 @@
 | 결정일 | 2026-10-06 |
 | 이슈 | DOCUNOTE-289 |
 | 관련 모듈 | Text Editor (Editor 화면 focus 계약), UI 조립 (편집 진입 호스트 · 앱 바 · Editor 화면) |
-| 대체 | — (supersede 아님. [ADR-0022](/Decisions/ADR-0022-Editor기본focus재획득의편집형양보조건화) 의 재획득 규약 · 판정식 · 양보 집계는 바꾸지 않고, 같은 판정식을 빈 focus 상태의 진입에 동기로 적용한다. ADR-0022 가 조건화 대상에서 뺀 두 경로(화면 진입 시 최초 점유 · 캔버스 tap 회수)는 도달 가능한 모든 상태에서 거동이 같다 — Context 말미. [ADR-0105](/Decisions/ADR-0105-IME세션활성축도입과focus유지세션토글HW무판독페이지밖tap종료) 의 비활성 세션 Tab 1 프레임 착지와 [ADR-0118](/Decisions/ADR-0118-IME세션활성전이의지연focus요청과편집재개tap의서식의도보존) 의 활성 전이 focus 요청 시점은 무변경) |
+| 대체 | — (supersede 아님. [ADR-0022](ADR-0022-Editor기본focus재획득의편집형양보조건화.md) 의 재획득 규약 · 판정식 · 양보 집계는 바꾸지 않고, 같은 판정식을 빈 focus 상태의 진입에 동기로 적용한다. ADR-0022 가 조건화 대상에서 뺀 두 경로(화면 진입 시 최초 점유 · 캔버스 tap 회수)는 도달 가능한 모든 상태에서 거동이 같다 — Context 말미. [ADR-0105](ADR-0105-IME세션활성축도입과focus유지세션토글HW무판독페이지밖tap종료.md) 의 비활성 세션 Tab 1 프레임 착지와 [ADR-0118](ADR-0118-IME세션활성전이의지연focus요청과편집재개tap의서식의도보존.md) 의 활성 전이 focus 요청 시점은 무변경) |
 
 ## Context
 

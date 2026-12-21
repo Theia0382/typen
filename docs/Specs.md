@@ -1,8 +1,8 @@
 # Specs — 모듈 Spec 인덱스
 
-모듈 Spec 은 각 모듈이 **무엇을 보장하는가**를 규정하는 Reference 문서다. 도메인당 파일 하나이며, 개정 이력의 정본은 git 이력이다. 결정의 이유는 [ADR 원장](/Decisions)이 소유하고, 모듈 경계와 책임 분배는 [Overview](/Overview) 의 모듈 지도가 소유한다.
+모듈 Spec 은 각 모듈이 **무엇을 보장하는가**를 규정하는 Reference 문서다. 도메인당 파일 하나이며, 개정 이력의 정본은 git 이력이다. 결정의 이유는 [ADR 원장](Decisions.md)이 소유하고, 모듈 경계와 책임 분배는 [Overview](Overview.md) 의 모듈 지도가 소유한다.
 
-작성 규약: [Spec 템플릿](/Specs/spec-template)
+작성 규약: [Spec 템플릿](Specs/spec-template.md)
 
 ## 도메인별 현행 Spec
 
@@ -10,22 +10,22 @@ Status 와 등급 표기는 **다른 축**이다. Status 는 문서가 스스로
 
 | 도메인 | 현행 문서 | Status | 등급 표기 |
 |---|---|---|---|
-| dnote | [.dnote 파일 형식 Spec](/Specs/dnote/dnote-format-spec) | Stable | **도입** (절 85개 전건 표기) |
-| domain-model | [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) | Stable | **도입** (절 61개 전건 표기) |
-| editor | [Editor Spec](/Specs/editor/docunote-editor-spec) | Draft | **도입** (절 235개 전건 표기) |
-| export | [Export Spec](/Specs/export/docunote-export-spec) | Draft | **도입** (절 17개 전건 표기) |
-| foundation | [Foundation Spec](/Specs/foundation/docunote-foundation-spec) | Draft | **도입** (절 19개 전건 표기) |
-| formula | [수식 Spec](/Specs/formula/docunote-formula-spec) | Draft | **도입** (절 28개 전건 표기) |
-| gesture | [Gesture Spec](/Specs/gesture/docunote-gesture-spec) | Draft | **도입** (절 42개 전건 표기) |
-| handwriting | [Handwriting Spec](/Specs/handwriting/docunote-handwriting-spec) | Draft | **도입** (절 55개 전건 표기) |
-| image | [Image Spec](/Specs/image/docunote-image-spec) | Draft | **도입** (절 66개 전건 표기) |
-| layout-engine | [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) | Stable | **도입** (절 87개 전건 표기) |
-| library | [Library Spec](/Specs/library/docunote-library-spec) | Draft | **도입** (절 60개 전건 표기) |
-| preferences | [사용자 설정 Spec](/Specs/preferences/docunote-preferences-spec) | Draft | **도입** (절 21개 전건 표기) |
-| renderer | [Renderer Spec](/Specs/renderer/docunote-renderer-spec) | Draft | **도입** (전건 표기) |
-| shape | [Shape Spec](/Specs/shape/docunote-shape-spec) | Draft | **도입** (절 39개 전건 표기) |
-| storage | [Storage Spec](/Specs/storage/docunote-storage-spec) | Draft | **도입** (절 38개 전건 표기) |
-| ui-assembly | [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) | Draft | **도입** (절 79개 전건 표기) |
+| dnote | [.dnote 파일 형식 Spec](Specs/dnote/dnote-format-spec.md) | Stable | **도입** (절 85개 전건 표기) |
+| domain-model | [Domain Model Spec](Specs/domain-model/docunote-domain-model-spec.md) | Stable | **도입** (절 61개 전건 표기) |
+| editor | [Editor Spec](Specs/editor/docunote-editor-spec.md) | Draft | **도입** (절 235개 전건 표기) |
+| export | [Export Spec](Specs/export/docunote-export-spec.md) | Draft | **도입** (절 17개 전건 표기) |
+| foundation | [Foundation Spec](Specs/foundation/docunote-foundation-spec.md) | Draft | **도입** (절 19개 전건 표기) |
+| formula | [수식 Spec](Specs/formula/docunote-formula-spec.md) | Draft | **도입** (절 28개 전건 표기) |
+| gesture | [Gesture Spec](Specs/gesture/docunote-gesture-spec.md) | Draft | **도입** (절 42개 전건 표기) |
+| handwriting | [Handwriting Spec](Specs/handwriting/docunote-handwriting-spec.md) | Draft | **도입** (절 55개 전건 표기) |
+| image | [Image Spec](Specs/image/docunote-image-spec.md) | Draft | **도입** (절 66개 전건 표기) |
+| layout-engine | [LayoutEngine Spec](Specs/layout-engine/docunote-layout-engine-spec.md) | Stable | **도입** (절 87개 전건 표기) |
+| library | [Library Spec](Specs/library/docunote-library-spec.md) | Draft | **도입** (절 60개 전건 표기) |
+| preferences | [사용자 설정 Spec](Specs/preferences/docunote-preferences-spec.md) | Draft | **도입** (절 21개 전건 표기) |
+| renderer | [Renderer Spec](Specs/renderer/docunote-renderer-spec.md) | Draft | **도입** (전건 표기) |
+| shape | [Shape Spec](Specs/shape/docunote-shape-spec.md) | Draft | **도입** (절 39개 전건 표기) |
+| storage | [Storage Spec](Specs/storage/docunote-storage-spec.md) | Draft | **도입** (절 38개 전건 표기) |
+| ui-assembly | [UI 조립 Spec](Specs/ui-assembly/docunote-ui-assembly-spec.md) | Draft | **도입** (절 79개 전건 표기) |
 
 ### 두 열의 뜻
 
@@ -41,10 +41,10 @@ Status 와 등급 표기는 **다른 축**이다. Status 는 문서가 스스로
 
 위 표의 문서는 전부 전건 표기를 갖췄다. 이는 코드 KDoc 이 담고 있는 Spec 조항 인용을 무효화하지 않는다.
 
-각 도메인의 파일은 위 표의 하나뿐이다. 이전 버전 파일은 [Archives/Specs](/Archives/Specs) 에 동결 보존되어 있으며, 사료일 뿐 현행 규범이 아니다. 과거 개정 내역이 필요하면 사료가 아니라 현행 파일의 git 이력을 본다.
+각 도메인의 파일은 위 표의 하나뿐이다. 이전 버전 파일은 [Archives/Specs](Archives/Specs.md) 에 동결 보존되어 있으며, 사료일 뿐 현행 규범이 아니다. 과거 개정 내역이 필요하면 사료가 아니라 현행 파일의 git 이력을 본다.
 
 ## Spec 이 없는 코드 모듈
 
-[Overview](/Overview) §4.2 모듈 표에서 문서 열이 "문서 없음" 인 모듈을 여기에 옮겨 적는다. 공백은 지도에 있어야 발견된다 — Spec 신설은 2층 확산 대상이다.
+[Overview](Overview.md) §4.2 모듈 표에서 문서 열이 "문서 없음" 인 모듈을 여기에 옮겨 적는다. 공백은 지도에 있어야 발견된다 — Spec 신설은 2층 확산 대상이다.
 
 **현재 해당 모듈은 없다** — 모듈 표의 모든 모듈이 위 표의 Spec 을 가진다.

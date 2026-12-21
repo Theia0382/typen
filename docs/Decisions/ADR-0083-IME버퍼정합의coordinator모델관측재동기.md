@@ -2,7 +2,7 @@
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | Accepted (Decision Outcome 중 "문단 경계 횡단" 1항 — [ADR-0092](/Decisions/ADR-0092-재동기트리거의버퍼모델tail정합정밀화) 로 부분 대체) |
+| 상태 | Accepted (Decision Outcome 중 "문단 경계 횡단" 1항 — [ADR-0092](ADR-0092-재동기트리거의버퍼모델tail정합정밀화.md) 로 부분 대체) |
 | 결정일 | 2026-09-07 |
 | 이슈 | DOCUNOTE-272 |
 | 관련 모듈 | Text Editor, UI 조립 (Editor), Element Control (Application) |

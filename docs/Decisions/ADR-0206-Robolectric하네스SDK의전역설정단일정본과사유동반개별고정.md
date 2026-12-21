@@ -53,4 +53,4 @@ A 는 사유가 사라진 두 갈래와 사본 231개를 그대로 남긴다. C 
 - 이슈: [DOCUNOTE-318](https://starpiecenet.atlassian.net/browse/DOCUNOTE-318) / 기점 commit: `1c055685f`(dev — 클래스 고정 33 · 전역 34 혼재)
 - 실측 근거(이슈 Investigation): 전역 36 + `--add-opens` 9종 전체 실행 — 추가 수정 필요 0(32 고정 유지 시) · 클래스 소요 합계 1,798 s / 33 → 34 단일화 조건 전체 실행 — 추가 실패 0 · 클래스 소요 합계 1,451 s · 벽시계 8분 2초 / 개방 없이 36 — Robolectric 241 클래스 전멸(`SharedSecrets` 접근 거부)
 - 확정 경로: 승인 게이트 ① D2 = B (2026-10-07)
-- 관련 결정: [ADR-0205](/Decisions/ADR-0205-단위테스트JVM의빌드설정toolchain고정과property교차실행) (같은 이슈의 테스트 JVM 고정)
+- 관련 결정: [ADR-0205](ADR-0205-단위테스트JVM의빌드설정toolchain고정과property교차실행.md) (같은 이슈의 테스트 JVM 고정)

@@ -2,7 +2,7 @@
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | Accepted (Decision Outcome 3항의 끄는 동안 본체 소유 페이지 clip — [ADR-0307](/Decisions/ADR-0307-고른획의페이지밖몫은묶음선택층이같은잉크로그린다) 로 부분 대체) |
+| 상태 | Accepted (Decision Outcome 3항의 끄는 동안 본체 소유 페이지 clip — [ADR-0307](ADR-0307-고른획의페이지밖몫은묶음선택층이같은잉크로그린다.md) 로 부분 대체) |
 | 결정일 | 2026-10-21 |
 | 이슈 | DOCUNOTE-338 |
 | 관련 모듈 | UI (묶음 선택 층 — 층 구조 · 레이어 이동 · 소유 페이지 clip), Element Control (묶음 이동 미리보기 값), Rendering (선택 강조 형상 · 색 함수 재사용), 측정 모듈 (묶음 끌기 시나리오) |
@@ -53,5 +53,5 @@
 - 이슈: [DOCUNOTE-338](https://starpiecenet.atlassian.net/browse/DOCUNOTE-338) / 분석 기점 commit: `23599f3e6` (`application/viewmodel/element/LassoSelectionController.kt:57 · 310-332` 미리보기 값 · 프레임마다 사본 목록, `presentation/compose/screens/layers/LassoSelectionLayer.kt:147-206` 그리기 람다의 본체 · 강조 기하 산출, `presentation/compose/screens/EditorCanvas.kt:1414-1416` 메뉴 host 의 경계 읽기, `benchmark/src/main/java/com/starpiece/docunote/macrobenchmark/FrameTimingBenchmark.kt` 기존 측정 시나리오)
 - 사용자 확정: 2026-10-21 (게이트 ① D17 = A · D18 = A · D19 = A, Iteration 01 게이트 ③ D16 = A)
 - 등재 판정: 실질 대안(표시 구조 A/B/C/D · 목표 기준 2 · 측정 수단 2) + 편집 화면 표시 층 · 미리보기 값 · 측정 모듈을 가로지름 + "왜 텍스처를 쓰지 않았나 · 왜 되돌림 강조와 달리 layer 를 두었나" 6개월 뒤 질문
-- 후속 기록 (2026-10-21): 레이어 이동 뒤 같은 조건의 측정에서 main 스레드 기록 비용은 사라졌으나 판정 기준에 미달했다(`frameDurationCpuMs` P50 차 +24.0 ms · `frameOverrunMs` P50 차 +32.4 ms) — 남은 RenderThread 몫의 처분은 [ADR-0303](/Decisions/ADR-0303-획강조글로우는기하산출때최대화면배율정밀도의면경로로펼쳐두고그리기는채우기만한다) 이다(4항의 텍스처 미사용은 유지).
+- 후속 기록 (2026-10-21): 레이어 이동 뒤 같은 조건의 측정에서 main 스레드 기록 비용은 사라졌으나 판정 기준에 미달했다(`frameDurationCpuMs` P50 차 +24.0 ms · `frameOverrunMs` P50 차 +32.4 ms) — 남은 RenderThread 몫의 처분은 [ADR-0303](ADR-0303-획강조글로우는기하산출때최대화면배율정밀도의면경로로펼쳐두고그리기는채우기만한다.md) 이다(4항의 텍스처 미사용은 유지).
 - 후속 기록 (2026-10-21): 이 이슈의 판정 결과 — 마지막 처분 뒤 측정(topic `468292b8b`)에서 `frameDurationCpuMs` P50 차 −0.54 ms(충족) · `frameOverrunMs` P50 차 +2.45 ms(미달, 기준 대비 +0.45 ms). 남은 차는 끄는 동안 강조 글로우 면 경로를 GPU 로 다시 그리는 몫이며, 사용자는 미달을 기록하고 이 이슈를 종결하기로 했다(텍스처 미사용 유지). 강조 효과 그리기 최적화는 [DOCUNOTE-384](https://starpiecenet.atlassian.net/browse/DOCUNOTE-384) 가 맡는다.

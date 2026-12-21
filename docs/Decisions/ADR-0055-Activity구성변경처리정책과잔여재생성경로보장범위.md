@@ -2,7 +2,7 @@
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | Accepted (Decision Outcome 축 2 의 "수용된 성질" 중 뷰포트 확대 · 이동 상태의 **위치** 항 — [ADR-0155](/Decisions/ADR-0155-잔여재생성경로뷰포트위치의재열기영속경로복원) 로 부분 대체 — 잔여 재생성 경로에서도 위치는 재열기와 같은 영속 앵커로 복원되고 배율은 진입 맞춤으로 리셋) |
+| 상태 | Accepted (Decision Outcome 축 2 의 "수용된 성질" 중 뷰포트 확대 · 이동 상태의 **위치** 항 — [ADR-0155](ADR-0155-잔여재생성경로뷰포트위치의재열기영속경로복원.md) 로 부분 대체 — 잔여 재생성 경로에서도 위치는 재열기와 같은 영속 앵커로 복원되고 배율은 진입 맞춤으로 리셋) |
 | 결정일 | 2026-08-31 |
 | 이슈 | DOCUNOTE-243 |
 | 관련 모듈 | Navigation, UI 조립 (Editor) |
@@ -53,4 +53,4 @@ Docunote 는 단일 Activity(`MainActivity`) 위에 Compose 화면만 얹은 앱
 
 - Worklog: [Iter01 Investigation](https://starpiecenet.atlassian.net/browse/DOCUNOTE-243) §2.4 손실 지도 · §2.7 · §3 · §5 D1 · §6 P1 / [Iter01 Planning](https://starpiecenet.atlassian.net/browse/DOCUNOTE-243) §1.6 수용된 성질 표 · §2.6
 - 사용자 확정: 2026-08-31 (D1 = Option A, 방침 P1~P10 승인)
-- 관련 결정: [ADR-0038](/Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅) (재생성 경로의 재-layout 채택 계약 — 유지) · [ADR-0053](/Decisions/ADR-0053-표출정체성과억제해제정체성의분리계약) (composition 재생성을 실효 해제 경로로 보지 않는 전제 — 강화)
+- 관련 결정: [ADR-0038](ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅.md) (재생성 경로의 재-layout 채택 계약 — 유지) · [ADR-0053](ADR-0053-표출정체성과억제해제정체성의분리계약.md) (composition 재생성을 실효 해제 경로로 보지 않는 전제 — 강화)

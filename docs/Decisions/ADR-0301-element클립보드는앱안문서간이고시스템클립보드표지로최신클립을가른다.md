@@ -50,5 +50,5 @@
 
 - 이슈: [DOCUNOTE-338](https://starpiecenet.atlassian.net/browse/DOCUNOTE-338) / 분석 기점 commit: `3ba4c8b39` (`presentation/compose/screens/editor/SystemTextClipboardHost.kt:45 · 210-216` extras 키 · 붙여넣기 활성 술어, `data/serializer/dnote/v3/DnoteV3Writer.kt:86-90` 같은 원본 키 획 거부, `domain/document/body/BodyLookup.kt:9-11 · 41-53` 키 조회 범위 · 고정 계약, `presentation/compose/screens/editor/EditorKeyRouting.kt:532` 비활성 키 처분)
 - 사용자 확정: 2026-10-20 (게이트 ① D6 = A + 보강 · D7 = B · D8 = B · D13 = A)
-- 관련 결정: [ADR-0293](/Decisions/ADR-0293-수식이섞인선택의앱전용표현은클립설명의extras에싣는다)(수식 앱 전용 표현의 클립 설명 extras — 같은 실음 자리) · [ADR-0069](/Decisions/ADR-0069-영길이단어범위의커서배치와붙여넣기전용메뉴)(붙여넣기 전용 메뉴)
+- 관련 결정: [ADR-0293](ADR-0293-수식이섞인선택의앱전용표현은클립설명의extras에싣는다.md)(수식 앱 전용 표현의 클립 설명 extras — 같은 실음 자리) · [ADR-0069](ADR-0069-영길이단어범위의커서배치와붙여넣기전용메뉴.md)(붙여넣기 전용 메뉴)
 - 등재 판정: 실질 대안(범위 A/B/C · 위치 A/B/C · 키 A/B/C · 메뉴 A/B/C) + 텍스트 클립보드 · 메뉴 · 키 라우팅 · 본문 저장소를 가로지르는 규약 + "왜 다른 앱에 빈 텍스트가 붙나 · 왜 텍스트 편집 중 Ctrl+V 가 그림을 붙이나" 를 6개월 뒤 묻게 됨

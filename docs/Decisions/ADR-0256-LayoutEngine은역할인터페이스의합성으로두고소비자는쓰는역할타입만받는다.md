@@ -12,7 +12,7 @@
 
 레이아웃 엔진의 공개 인터페이스 `LayoutEngine` 하나가 문서 layout · reflow · 격상(구조 변경), 페이지 텍스트 배치 조회(본문 영역 · 문단 line layout · 표시 슬라이스), 텍스트 위치 질의(hit test · caret · 시각 라인 · 상하 이웃 · 선택 경계 · run 폭), overlay hit test, 캐시 무효화를 모두 담는다. 렌더러 · 화면의 caret · 선택 · 되돌림 해상 · 이미지 배치처럼 조회나 질의만 쓰는 소비자도 이 타입 전체를 받아, 문서를 바꾸는 `promote` · `applyTextFlowChange` 까지 부를 수 있는 상태다. 질의 소비자 몇 곳은 Compose 화면 쪽이다.
 
-한편 질의 · 렌더 · 레이아웃이 같은 엔진 인스턴스의 line 격자와 캐시를 봐야 한다는 계약이 있고([ADR-0061](/Decisions/ADR-0061-시각라인이웃해상의LayoutEngine소유) · [ADR-0064](/Decisions/ADR-0064-시각라인이웃산출커서의표시페이지정합보정) · [ADR-0066](/Decisions/ADR-0066-편집엔진LayoutEngine참조의재생성시재바인딩)), 편집 엔진은 문서를 다시 열 때 엔진 참조 하나를 통째로 갈아 끼운다. 렌더 스택(PDF · 썸네일)과 편집 의존 묶음은 엔진을 필드로 들고, 테스트는 그 필드를 꺼내 `LayoutEngine` 을 받는 검증 보조에 넘긴다. 문서는 `domain/layout/LayoutEngine.kt` 의 멤버를 `경로:심볼` 앵커로 76곳 가리킨다.
+한편 질의 · 렌더 · 레이아웃이 같은 엔진 인스턴스의 line 격자와 캐시를 봐야 한다는 계약이 있고([ADR-0061](ADR-0061-시각라인이웃해상의LayoutEngine소유.md) · [ADR-0064](ADR-0064-시각라인이웃산출커서의표시페이지정합보정.md) · [ADR-0066](ADR-0066-편집엔진LayoutEngine참조의재생성시재바인딩.md)), 편집 엔진은 문서를 다시 열 때 엔진 참조 하나를 통째로 갈아 끼운다. 렌더 스택(PDF · 썸네일)과 편집 의존 묶음은 엔진을 필드로 들고, 테스트는 그 필드를 꺼내 `LayoutEngine` 을 받는 검증 보조에 넘긴다. 문서는 `domain/layout/LayoutEngine.kt` 의 멤버를 `경로:심볼` 앵커로 76곳 가리킨다.
 
 ## Decision Drivers
 
@@ -50,4 +50,4 @@
 ## 근거 기록
 
 - 이슈: [DOCUNOTE-328](https://starpiecenet.atlassian.net/browse/DOCUNOTE-328) / commit: 등재 시점 topic 기점 `a934e6dbc`
-- 관련 결정: [ADR-0061](/Decisions/ADR-0061-시각라인이웃해상의LayoutEngine소유) · [ADR-0066](/Decisions/ADR-0066-편집엔진LayoutEngine참조의재생성시재바인딩)(같은 인스턴스 · 재바인딩 — 보존)
+- 관련 결정: [ADR-0061](ADR-0061-시각라인이웃해상의LayoutEngine소유.md) · [ADR-0066](ADR-0066-편집엔진LayoutEngine참조의재생성시재바인딩.md)(같은 인스턴스 · 재바인딩 — 보존)

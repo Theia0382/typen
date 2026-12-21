@@ -2,7 +2,7 @@
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | Accepted (Decision Outcome 2 · 3항(에이전트 정의 · skill 의 서술 범위와 에이전트 쪽 문장 맞춤 — 작업 절차) — [ADR-0199](/Decisions/ADR-0199-ADR원장의프로젝트결정한정과작업절차결정분리) 로 부분 대체 · 1항은 유효) |
+| 상태 | Accepted (Decision Outcome 2 · 3항(에이전트 정의 · skill 의 서술 범위와 에이전트 쪽 문장 맞춤 — 작업 절차) — [ADR-0199](ADR-0199-ADR원장의프로젝트결정한정과작업절차결정분리.md) 로 부분 대체 · 1항은 유효) |
 | 결정일 | 2026-09-29 |
 | 이슈 | DOCUNOTE-237 |
 | 관련 모듈 | 테스트 체계, 문서 체계 (Wiki `Docs/QA/` · 워크스페이스 에이전트 정의 · workflow skill · testing skill · 워크플로 문서) |
@@ -53,4 +53,4 @@ B 는 흩어진 원본 중 무엇이 정본인지 정하지 않은 채 파생을
 
 - Worklog: [DOCUNOTE-237 Iter01 Investigation](https://starpiecenet.atlassian.net/browse/DOCUNOTE-237) §2.2 규범 소재 · §3 근본 원인 · §4.2 D1 · §11.1 Verify 소견 / [Iter01 Planning](https://starpiecenet.atlassian.net/browse/DOCUNOTE-237) §2.2 전략 문서 구성 · §2.3 정본 분담 규칙
 - 확정 경로: Investigation 결정 항목 D1(A) — 사용자 확정, 승인 게이트 ①
-- 관련 결정: [ADR-0051](/Decisions/ADR-0051-테스트가요구하는프로덕션seam허용원칙) (소스 게이트의 증거 등급 — 전략 문서 증거 등급의 근거) · [ADR-0144](/Decisions/ADR-0144-단위테스트클래스당JVM격리와외부워치독hang상한) (전략 문서가 참조만 하는 실행 정책의 근거) · [ADR-0160](/Decisions/ADR-0160-라인커버리지의비게이트측정과이슈종결단계측정시점) (전략 문서가 소유하는 커버리지의 의미)
+- 관련 결정: [ADR-0051](ADR-0051-테스트가요구하는프로덕션seam허용원칙.md) (소스 게이트의 증거 등급 — 전략 문서 증거 등급의 근거) · [ADR-0144](ADR-0144-단위테스트클래스당JVM격리와외부워치독hang상한.md) (전략 문서가 참조만 하는 실행 정책의 근거) · [ADR-0160](ADR-0160-라인커버리지의비게이트측정과이슈종결단계측정시점.md) (전략 문서가 소유하는 커버리지의 의미)

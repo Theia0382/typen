@@ -307,8 +307,8 @@
 - [DOCUNOTE-139 Planning](https://starpiecenet.atlassian.net/browse/DOCUNOTE-139) — §7.3 Manual Test Matrix 권장 구조
 - [DOCUNOTE-139 Stage 1](https://starpiecenet.atlassian.net/browse/DOCUNOTE-139) — Manifest + MainActivity 인프라
 - [DOCUNOTE-139 Stage 2](https://starpiecenet.atlassian.net/browse/DOCUNOTE-139) — AppNavHost LaunchedEffect 결선
-- [Library Module HLD v1.0](/Archives/HLD/Modules/Library/library-module-hld-v1.0) — §6.3 .dnote VIEW Intent 처리 (동결 사료 — 현행 규범 아님)
-- [.dnote format spec v1.1](/Archives/Specs/dnote/dnote-format-spec-v1.1) — vendor MIME 정의 (동결 사료 — 현행 규범 아님)
+- [Library Module HLD v1.0](../HLD/Modules/Library/library-module-hld-v1.0.md) — §6.3 .dnote VIEW Intent 처리 (동결 사료 — 현행 규범 아님)
+- [.dnote format spec v1.1](../Specs/dnote/dnote-format-spec-v1.1.md) — vendor MIME 정의 (동결 사료 — 현행 규범 아님)
 
 ### 9.2 코드 (절대 경로)
 

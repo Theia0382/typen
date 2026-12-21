@@ -48,7 +48,7 @@
 2. 구조 항목(`document.json` — 문서 · 텍스트 · 도형 · element 머리)과 manifest 는 JSON · DEFLATED 그대로다. 이진은 획 본문 · 획 LOD 두 항목 종류뿐이다.
 3. 본문 · 획 LOD · 이미지 LOD · 이미지 원본 항목은 STORED 다. 옛 항목을 옮겨 쓸 때는 표준 API 로 바이트를 복사하고, 복사 중 CRC 재계산이 손상을 잡으면 그 저장은 원자 교체 전에 실패한다.
 
-[ADR-0004](/Decisions/ADR-0004-dnote자체포맷채택) · [ADR-0003](/Decisions/ADR-0003-KotlinxSerialization채택) 과의 관계: 두 ADR 은 `.dnote` 를 "ZIP + JSON(Kotlinx Serialization) 2 계층" 으로 세웠다. 이 결정은 획 본문 · 획 LOD 두 항목 종류만 이진으로 두고 구조 · manifest 는 그 원칙대로 남긴다 — 두 ADR 을 대체하지 않는다. `.dnote` 의 항목 구성을 넓힌 것은 [ADR-0215](/Decisions/ADR-0215-문서원본의문서값밖보유와페이지단위컨테이너형식30) 4항이고, 이 ADR 은 그 항이 형식에 맡긴 바이트 배치 · 압축의 선택이다.
+[ADR-0004](ADR-0004-dnote자체포맷채택.md) · [ADR-0003](ADR-0003-KotlinxSerialization채택.md) 과의 관계: 두 ADR 은 `.dnote` 를 "ZIP + JSON(Kotlinx Serialization) 2 계층" 으로 세웠다. 이 결정은 획 본문 · 획 LOD 두 항목 종류만 이진으로 두고 구조 · manifest 는 그 원칙대로 남긴다 — 두 ADR 을 대체하지 않는다. `.dnote` 의 항목 구성을 넓힌 것은 [ADR-0215](ADR-0215-문서원본의문서값밖보유와페이지단위컨테이너형식30.md) 4항이고, 이 ADR 은 그 항이 형식에 맡긴 바이트 배치 · 압축의 선택이다.
 
 ## Consequences
 
@@ -66,4 +66,4 @@
 - 사용자 확정: 2026-10-10 (게이트 ① D1 = A · D2 = A)
 - 실측: 손글씨 시험 문서(`tools/dnote_testdoc.py --rng-seed 346`)의 표현별 크기, OpenJDK `java.util.zip` 의 STORED 복사 · CRC 손상 검출 · DEFLATED 복사 불가 확인. Android libcore 거동은 이 이슈의 instrumented 특성 테스트로 확인한다
 - 등재 판정: 실질 대안 표현 2 · 압축 4, 파일 형식이라 되돌리기 비쌈(부호 판 상향 · 옛 앱 거부), 직렬화 · 저장 · Library · 복구를 가로지르는 형식 규약, "왜 획만 이진인가 · 왜 압축하지 않나" 는 6개월 뒤 다시 물을 결정
-- 관련 결정: [ADR-0215](/Decisions/ADR-0215-문서원본의문서값밖보유와페이지단위컨테이너형식30) (형식 3.0 항목 구성 — 이 ADR 이 배치 · 압축을 정함) · [ADR-0004](/Decisions/ADR-0004-dnote자체포맷채택) · [ADR-0003](/Decisions/ADR-0003-KotlinxSerialization채택) (관련 — 대체 아님) · [ADR-0216](/Decisions/ADR-0216-획LOD의element별벡터형태) (획 LOD 의 element 별 벡터 형태)
+- 관련 결정: [ADR-0215](ADR-0215-문서원본의문서값밖보유와페이지단위컨테이너형식30.md) (형식 3.0 항목 구성 — 이 ADR 이 배치 · 압축을 정함) · [ADR-0004](ADR-0004-dnote자체포맷채택.md) · [ADR-0003](ADR-0003-KotlinxSerialization채택.md) (관련 — 대체 아님) · [ADR-0216](ADR-0216-획LOD의element별벡터형태.md) (획 LOD 의 element 별 벡터 형태)

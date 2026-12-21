@@ -6,11 +6,11 @@
 | 결정일 | 2026-10-21 |
 | 이슈 | DOCUNOTE-323 |
 | 관련 모듈 | Layout (`ElementPagePlacement.drawingEndpoint` · `PointEMU.clampTo`), Shape (`ShapeViewModel.updateDrawing`), Gesture (입력 어댑터 그리기 경로), Rendering (page-local 사상 5단계의 clamp 소비) |
-| 대체 | [ADR-0127](/Decisions/ADR-0127-그리기drag의owner기준연속사상과페이지사각형시작게이트) Decision Outcome 3항의 "어댑터 page 사각형 clamp" · 6항의 "owner 사각형 clamp 는 호출자가 보장" 부분 대체 (끝점이 owner 사각형으로 축별 clamp 된다는 결과와 page-local 사상의 clamp 와 한 helper 를 공유한다는 규칙은 유효). [ADR-0168](/Decisions/ADR-0168-배치판정입력의잉크경계와선폭반영) Decision Outcome 5항의 "입력 어댑터는 끝점을 owner page 사각형으로 clamp 해 넘기고 application 이 그 안쪽 잉크 돌출량만큼 한 번 더 clamp" 부분 대체 (두 단계의 결과 기하와 확정 시 평행 이동은 유효) |
+| 대체 | [ADR-0127](ADR-0127-그리기drag의owner기준연속사상과페이지사각형시작게이트.md) Decision Outcome 3항의 "어댑터 page 사각형 clamp" · 6항의 "owner 사각형 clamp 는 호출자가 보장" 부분 대체 (끝점이 owner 사각형으로 축별 clamp 된다는 결과와 page-local 사상의 clamp 와 한 helper 를 공유한다는 규칙은 유효). [ADR-0168](ADR-0168-배치판정입력의잉크경계와선폭반영.md) Decision Outcome 5항의 "입력 어댑터는 끝점을 owner page 사각형으로 clamp 해 넘기고 application 이 그 안쪽 잉크 돌출량만큼 한 번 더 clamp" 부분 대체 (두 단계의 결과 기하와 확정 시 평행 이동은 유효) |
 
 ## Context
 
-도형 그리기의 끝점은 두 단계로 페이지 안에 머물렀다. 입력 어댑터가 owner 기준으로 사상한 점을 owner 페이지 사각형으로 축별 clamp 해 넘기고, 도형 ViewModel 이 그 점으로 잰 선 잉크 돌출량만큼 안쪽 사각형으로 한 번 더 clamp 했다. 둘째 단계는 배치 산식 object 밖의 `coerceIn` 손 조립이었고, 배치 산식 object 는 "배치 경로는 모두 이 object 의 함수로 판정 · 집행한다" 고 규정한다. 경계 막힘 하이라이트([ADR-0308](/Decisions/ADR-0308-element조작이페이지벽에막히면막힌변의접촉구간을파랑네온으로잠깐밝힌다))는 그리기 끝점이 어느 변에 막혔는지를 clamp 전 포인터로 재야 한다. 어댑터가 먼저 페이지로 자르면 돌출량이 0 인 도형이 페이지 밖으로 나가도 받은 점은 이미 변 위라 막힘이 보이지 않는다. 한편 첫 단계의 사각형 clamp 는 화면 역변환(page-local 사상 5단계)과 한 helper(`PointEMU.clampTo`, presentation)를 공유해야 한다는 규칙이 있고, domain 은 presentation 을 볼 수 없다.
+도형 그리기의 끝점은 두 단계로 페이지 안에 머물렀다. 입력 어댑터가 owner 기준으로 사상한 점을 owner 페이지 사각형으로 축별 clamp 해 넘기고, 도형 ViewModel 이 그 점으로 잰 선 잉크 돌출량만큼 안쪽 사각형으로 한 번 더 clamp 했다. 둘째 단계는 배치 산식 object 밖의 `coerceIn` 손 조립이었고, 배치 산식 object 는 "배치 경로는 모두 이 object 의 함수로 판정 · 집행한다" 고 규정한다. 경계 막힘 하이라이트([ADR-0308](ADR-0308-element조작이페이지벽에막히면막힌변의접촉구간을파랑네온으로잠깐밝힌다.md))는 그리기 끝점이 어느 변에 막혔는지를 clamp 전 포인터로 재야 한다. 어댑터가 먼저 페이지로 자르면 돌출량이 0 인 도형이 페이지 밖으로 나가도 받은 점은 이미 변 위라 막힘이 보이지 않는다. 한편 첫 단계의 사각형 clamp 는 화면 역변환(page-local 사상 5단계)과 한 helper(`PointEMU.clampTo`, presentation)를 공유해야 한다는 규칙이 있고, domain 은 presentation 을 볼 수 없다.
 
 ## Decision Drivers
 

@@ -6,7 +6,7 @@
 | 결정일 | 2026-09-14 |
 | 이슈 | DOCUNOTE-268 |
 | 관련 모듈 | Rendering, UI 조립 (Editor), Text Editor |
-| 대체 | [ADR-0071](/Decisions/ADR-0071-커서추종스크롤의트리거범위와포인터배치제외) 의 Decision Outcome 중 "직전 커서 변화가 포인터 경유였는가 한 가지만 제외 신호로 둔다" 항 **부분 대체** (트리거를 커서 좌표 변화 단일 사실로 환원한 항·문서당 첫 관측을 초기 배치에 양보한 항·사용자 조작 뒤 억제 창을 두지 않는 항은 유효하므로 ADR-0071 은 Accepted 로 남는다) |
+| 대체 | [ADR-0071](ADR-0071-커서추종스크롤의트리거범위와포인터배치제외.md) 의 Decision Outcome 중 "직전 커서 변화가 포인터 경유였는가 한 가지만 제외 신호로 둔다" 항 **부분 대체** (트리거를 커서 좌표 변화 단일 사실로 환원한 항·문서당 첫 관측을 초기 배치에 양보한 항·사용자 조작 뒤 억제 창을 두지 않는 항은 유효하므로 ADR-0071 은 Accepted 로 남는다) |
 
 ## Context
 
@@ -47,5 +47,5 @@
 ## 근거 기록
 
 - Worklog: [Iter04 Investigation](https://starpiecenet.atlassian.net/browse/DOCUNOTE-268) · [Iter04 Planning](https://starpiecenet.atlassian.net/browse/DOCUNOTE-268)
-- 선행 결정: [ADR-0071](/Decisions/ADR-0071-커서추종스크롤의트리거범위와포인터배치제외) · [ADR-0097](/Decisions/ADR-0097-선택소거착지의Document순서시작점규약)
+- 선행 결정: [ADR-0071](ADR-0071-커서추종스크롤의트리거범위와포인터배치제외.md) · [ADR-0097](ADR-0097-선택소거착지의Document순서시작점규약.md)
 - 사용자 확정: D21 = B (2026-09-14)

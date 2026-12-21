@@ -6,7 +6,7 @@
 | 결정일 | 2026-09-30 |
 | 이슈 | DOCUNOTE-227 |
 | 관련 모듈 | Layout, Element Control (Application), Image |
-| 대체 | Supersedes (부분) [ADR-0169](/Decisions/ADR-0169-리사이즈crop벽따라미끄러짐의축기준1D풀이와튐없음보장) Decision Outcome 적용 형태 1항의 crop 정의역 제약 문장 · 7항의 괄호(crop 정의역 제약의 2 EMU) · 8항(crop 세 갈래) · 9항의 crop 갈래 helper 문장, 그리고 Consequences 의 뒤처짐 크기 · "그동안에도 벽에는 닿아 있다" 문장 |
+| 대체 | Supersedes (부분) [ADR-0169](ADR-0169-리사이즈crop벽따라미끄러짐의축기준1D풀이와튐없음보장.md) Decision Outcome 적용 형태 1항의 crop 정의역 제약 문장 · 7항의 괄호(crop 정의역 제약의 2 EMU) · 8항(crop 세 갈래) · 9항의 crop 갈래 helper 문장, 그리고 Consequences 의 뒤처짐 크기 · "그동안에도 벽에는 닿아 있다" 문장 |
 
 ## Context
 
@@ -53,4 +53,4 @@ ADR-0169 의 나머지(축 기준 1D · 멈출 성분 · 접촉 동안 고정 ·
 - Worklog: [DOCUNOTE-227 Iter03 Implementation-02](https://starpiecenet.atlassian.net/browse/DOCUNOTE-227) (S17 가드 실측 · 시드 확장 탐침 · Verify 뒤처짐 재측정 R-V2 · R-V3) · [Iter03 Planning-01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-227) (crop 세 갈래 설계)
 - 사용자 확정(2026-09-30): "S17 생략." — 설계된 crop 세 갈래 구현을 하지 않고 crop 가드를 회귀 가드로 둔다
 - 코드: 회귀 가드 `40b7c339` · 정의역 제약 제거 `df01d795` · 가드 보강 `1e2f0967` (topic `feature/DOCUNOTE-227-element-placement-bounds`)
-- 관련 ADR: [ADR-0169](/Decisions/ADR-0169-리사이즈crop벽따라미끄러짐의축기준1D풀이와튐없음보장)(부분 대체 대상) · [ADR-0168](/Decisions/ADR-0168-배치판정입력의잉크경계와선폭반영)(판정 경계)
+- 관련 ADR: [ADR-0169](ADR-0169-리사이즈crop벽따라미끄러짐의축기준1D풀이와튐없음보장.md)(부분 대체 대상) · [ADR-0168](ADR-0168-배치판정입력의잉크경계와선폭반영.md)(판정 경계)

@@ -51,5 +51,5 @@
 
 - Worklog: [DOCUNOTE-242 Iter02 Investigation 01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-242) §2.1 · §8
 - Worklog: [DOCUNOTE-242 Iter02 Planning 01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-242) §2.1 · §2.2
-- ADR: [ADR-0051](/Decisions/ADR-0051-테스트가요구하는프로덕션seam허용원칙)
+- ADR: [ADR-0051](ADR-0051-테스트가요구하는프로덕션seam허용원칙.md)
 - 후속 기록 (2026-10-11): 결정 본문이 "Activity 가 소유한다" 고 적은 클립보드 동작 구현은 Activity 밖의 클립보드 host 구현 클래스 `SystemTextClipboardHost` 로 옮겨졌다 — Activity 는 그 인스턴스를 만들어 합성 루트에서 provide 할 뿐이다. 편집 화면이 `TextClipboardHost` 계약만 알고 `LocalTextClipboardHost` 를 읽어 결선하는 것, 기본값이 즉시 실패인 static CompositionLocal seam 이라는 본 결정의 골자는 그대로다([DOCUNOTE-308](https://starpiecenet.atlassian.net/browse/DOCUNOTE-308))

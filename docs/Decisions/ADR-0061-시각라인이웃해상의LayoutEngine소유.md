@@ -2,7 +2,7 @@
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | Accepted (Decision Outcome 의 "wrap 경계 caret 상한" 조항 — [ADR-0108](/Decisions/ADR-0108-시각라인caret상한의endCharOffset승격) 로 부분 대체 · 2항의 역매핑 산출 조항은 [ADR-0064](/Decisions/ADR-0064-시각라인이웃산출커서의표시페이지정합보정) 로 이미 부분 대체 · 계약 문면의 목표 X 성립 전제 조항("contentArea-local 은 모든 줄이 `contentArea.left` 에서 시작하므로 라인 시작 기준과 같은 값") — [ADR-0264](/Decisions/ADR-0264-줄가로배치는도메인단일산식이정하고렌더와레이아웃질의가같은값을소비한다) 로 부분 대체 · 나머지 조항은 유효) |
+| 상태 | Accepted (Decision Outcome 의 "wrap 경계 caret 상한" 조항 — [ADR-0108](ADR-0108-시각라인caret상한의endCharOffset승격.md) 로 부분 대체 · 2항의 역매핑 산출 조항은 [ADR-0064](ADR-0064-시각라인이웃산출커서의표시페이지정합보정.md) 로 이미 부분 대체 · 계약 문면의 목표 X 성립 전제 조항("contentArea-local 은 모든 줄이 `contentArea.left` 에서 시작하므로 라인 시작 기준과 같은 값") — [ADR-0264](ADR-0264-줄가로배치는도메인단일산식이정하고렌더와레이아웃질의가같은값을소비한다.md) 로 부분 대체 · 나머지 조항은 유효) |
 | 결정일 | 2026-09-02 |
 | 이슈 | DOCUNOTE-261 |
 | 관련 모듈 | Layout, Text Editor |
@@ -49,7 +49,7 @@ Docunote 의 텍스트는 문단(Paragraph) 단위 모델이지만 화면에는 
 
 계약 문면은 성립 전제를 함께 적는다 — 목표 X 의 "contentArea-local" 은 현행 렌더가 모든 문단·라인을 `contentArea.left` 에서 시작하기 때문에 "라인 시작 기준" 과 같은 값이며, 정렬·첫 줄 들여쓰기의 X 오프셋 렌더가 도입되면 이 계약과 역매핑을 함께 재검토한다.
 
-하위 형태 B-1·B-2 는 기각한다. `crossFlow` 파라미터는 흐름 횡단 정책이 [ADR-0063](/Decisions/ADR-0063-커서방향이동의PermanentPage흐름횡단) 으로 고정돼 프로덕션 인자가 상수 `true` 로 굳으므로 YAGNI 이고, `resolveOffsetInLine` 병설은 진입 라인 역매핑 권위를 복합 질의가 이미 보유하므로 중복이다. 필요가 생기면 기본값 있는 파라미터를 뒤에 더해도 호출부가 깨지지 않는다.
+하위 형태 B-1·B-2 는 기각한다. `crossFlow` 파라미터는 흐름 횡단 정책이 [ADR-0063](ADR-0063-커서방향이동의PermanentPage흐름횡단.md) 으로 고정돼 프로덕션 인자가 상수 `true` 로 굳으므로 YAGNI 이고, `resolveOffsetInLine` 병설은 진입 라인 역매핑 권위를 복합 질의가 이미 보유하므로 중복이다. 필요가 생기면 기본값 있는 파라미터를 뒤에 더해도 호출부가 깨지지 않는다.
 
 ## Consequences
 

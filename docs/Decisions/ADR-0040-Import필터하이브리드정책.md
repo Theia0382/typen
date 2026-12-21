@@ -60,4 +60,4 @@ B 를 택하지 않은 이유는 소음이다 — C 는 B 와 같은 결정론�
 
 - Worklog: [Iter01 Investigation](https://starpiecenet.atlassian.net/browse/DOCUNOTE-224) §2.1~§2.4(계약 bytecode 실측·비대칭 실체·backstop false-accept)·§5 D1(선택지 원문) · [Iter01 Planning](https://starpiecenet.atlassian.net/browse/DOCUNOTE-224) §1·§2.1(3단 게이트 설계)·§2.9
 - 결함 도입 커밋: `2af7f107` (DOCUNOTE-137 — 설계의 양 모드를 vendor 단독으로 축소)
-- 관련 결정: [ADR-0004](/Decisions/ADR-0004-dnote자체포맷채택) (vendor MIME `application/vnd.docunote.document+zip` 확정 — 본 결정은 그 MIME 의 **picker 필터 용도를 한정**할 뿐 포맷 식별자로서의 지위를 뒤집지 않는다) · [ADR-0006](/Decisions/ADR-0006-SAF앱전용내부저장소) (외부 I/O 는 SAF Import/Export 로만 — 본 결정은 그 Import 경계의 필터·검증 정책이다)
+- 관련 결정: [ADR-0004](ADR-0004-dnote자체포맷채택.md) (vendor MIME `application/vnd.docunote.document+zip` 확정 — 본 결정은 그 MIME 의 **picker 필터 용도를 한정**할 뿐 포맷 식별자로서의 지위를 뒤집지 않는다) · [ADR-0006](ADR-0006-SAF앱전용내부저장소.md) (외부 I/O 는 SAF Import/Export 로만 — 본 결정은 그 Import 경계의 필터·검증 정책이다)

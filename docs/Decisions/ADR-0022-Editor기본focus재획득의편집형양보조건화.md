@@ -2,7 +2,7 @@
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | Accepted (Decision Outcome "양보 요청은 편집형 필드만 올린다" 항 · Consequences 수용된 비용 1 의 "비편집 위젯은 배선하지 않는다" — 색상 팔레트 모달 창의 컴포지션 수명 양보에 한해 [ADR-0153](/Decisions/ADR-0153-색상팔레트두팝업의창모달과팔레트IME중립철회) 로 부분 대체 · 수식 편집 패널 창의 컴포지션 수명 양보에 한해 [ADR-0289](/Decisions/ADR-0289-수식편집패널은성공한조판마다문서에반영하고패널세션을되돌리기한단위로묶는다) 로 부분 대체) |
+| 상태 | Accepted (Decision Outcome "양보 요청은 편집형 필드만 올린다" 항 · Consequences 수용된 비용 1 의 "비편집 위젯은 배선하지 않는다" — 색상 팔레트 모달 창의 컴포지션 수명 양보에 한해 [ADR-0153](ADR-0153-색상팔레트두팝업의창모달과팔레트IME중립철회.md) 로 부분 대체 · 수식 편집 패널 창의 컴포지션 수명 양보에 한해 [ADR-0289](ADR-0289-수식편집패널은성공한조판마다문서에반영하고패널세션을되돌리기한단위로묶는다.md) 로 부분 대체) |
 | 결정일 | 2026-08-11 |
 | 이슈 | DOCUNOTE-219 |
 | 관련 모듈 | Text Editor (Editor 화면 focus 체제 · 키 라우팅) · UI 조립 (Toolbar 편집형 입력 필드) |
@@ -75,5 +75,5 @@ B 는 실기기 검증을 통과한 인라인 편집 UX 를 다이얼로그 왕�
 - Worklog: [DOCUNOTE-219 Iteration 2 Investigation](https://starpiecenet.atlassian.net/browse/DOCUNOTE-219) — 탈취 인과 사슬, 거짓 전제의 기재 지점 실측, 커밋 계보에 의한 선재 확정
 - Worklog: [DOCUNOTE-219 Iteration 2 Planning](https://starpiecenet.atlassian.net/browse/DOCUNOTE-219) — 술어 공유 구조, 양보 신호 배선 계약, 키 통과 판정 계약, 검증 설계
 - Worklog: [DOCUNOTE-208 Iteration 4 Planning](https://starpiecenet.atlassian.net/browse/DOCUNOTE-208) — 본 결정이 부분 조정하는 소유자 체제의 원 맥락(재탈취 루프 차단)
-- 관련 문서: [editor Spec](/Specs/editor/docunote-editor-spec) — Editor 화면의 계약을 소유하는 2층 문서
-- 관련 결정: [ADR-0012](/Decisions/ADR-0012-명령dispatchSSoT) — 문서 변경은 dispatch 경유라는 규범. 본 결정은 키 통과 시 명령을 발행하지 않을 뿐 이 규범을 바꾸지 않는다
+- 관련 문서: [editor Spec](../Specs/editor/docunote-editor-spec.md) — Editor 화면의 계약을 소유하는 2층 문서
+- 관련 결정: [ADR-0012](ADR-0012-명령dispatchSSoT.md) — 문서 변경은 dispatch 경유라는 규범. 본 결정은 키 통과 시 명령을 발행하지 않을 뿐 이 규범을 바꾸지 않는다

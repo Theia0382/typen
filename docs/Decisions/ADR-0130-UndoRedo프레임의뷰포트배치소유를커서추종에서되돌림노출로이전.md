@@ -2,7 +2,7 @@
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | Accepted (Decision 의 가로 위치 보존 — [ADR-0202](/Decisions/ADR-0202-커서추종과되돌림노출의양축최소이동) 로 부분 대체 · 배치 소유 이전 · 산식 재사용 · 배율 보존은 유효) |
+| 상태 | Accepted (Decision 의 가로 위치 보존 — [ADR-0202](ADR-0202-커서추종과되돌림노출의양축최소이동.md) 로 부분 대체 · 배치 소유 이전 · 산식 재사용 · 배율 보존은 유효) |
 | 결정일 | 2026-09-22 |
 | 이슈 | DOCUNOTE-294 |
 | 관련 모듈 | Rendering (Editor 합성층 · 뷰포트 배치), Text Editor (복원 신호), Layout (정렬 산식 소비) |
@@ -54,5 +54,5 @@ Editor 에서 뷰포트를 자동으로 움직이는 경로는 지금까지 둘�
 ## 근거 기록
 
 - Worklog: [DOCUNOTE-294 Investigation](https://starpiecenet.atlassian.net/browse/DOCUNOTE-294) · [DOCUNOTE-294 Planning](https://starpiecenet.atlassian.net/browse/DOCUNOTE-294)
-- 관련: [ADR-0071](/Decisions/ADR-0071-커서추종스크롤의트리거범위와포인터배치제외) · [ADR-0072](/Decisions/ADR-0072-커서추종의edge정렬채택과페이지점프세로중앙의원리분리) · [ADR-0075](/Decisions/ADR-0075-커서추종의비율여백밴드채택과edge정렬여백항도입) · [ADR-0076](/Decisions/ADR-0076-축소퇴화밴드의문서전체세로중앙수렴)(미해소 구간) · [ADR-0117](/Decisions/ADR-0117-텍스트선택드래그의뷰포트가장자리자동스크롤과커서추종정의역분리)(정의역 분리 선례) · [ADR-0105](/Decisions/ADR-0105-IME세션활성축도입과focus유지세션토글HW무판독페이지밖tap종료)(거동 보존, 소유 경로 이전)
+- 관련: [ADR-0071](ADR-0071-커서추종스크롤의트리거범위와포인터배치제외.md) · [ADR-0072](ADR-0072-커서추종의edge정렬채택과페이지점프세로중앙의원리분리.md) · [ADR-0075](ADR-0075-커서추종의비율여백밴드채택과edge정렬여백항도입.md) · [ADR-0076](ADR-0076-축소퇴화밴드의문서전체세로중앙수렴.md)(미해소 구간) · [ADR-0117](ADR-0117-텍스트선택드래그의뷰포트가장자리자동스크롤과커서추종정의역분리.md)(정의역 분리 선례) · [ADR-0105](ADR-0105-IME세션활성축도입과focus유지세션토글HW무판독페이지밖tap종료.md)(거동 보존, 소유 경로 이전)
 - 코드 기준: 브랜치 `feature/DOCUNOTE-294-undo-reveal`, 기점 `9688dcd5`

@@ -2,7 +2,7 @@
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | Accepted (Decision Outcome 적용 형태 4항의 PDF · 썸네일 매체 — [ADR-0239](/Decisions/ADR-0239-원본으로만그리는매체의이미지디코드메모리부족은출력실패다) 로, 편집 화면의 원본 디코드 몫 — [ADR-0247](/Decisions/ADR-0247-편집화면원본이미지비트맵은그리기밖에서디코드하고준비전에는LOD를그린다) 로 부분 대체 · 1 ~ 3항과 편집 화면 LOD 디코드의 4항은 유효) |
+| 상태 | Accepted (Decision Outcome 적용 형태 4항의 PDF · 썸네일 매체 — [ADR-0239](ADR-0239-원본으로만그리는매체의이미지디코드메모리부족은출력실패다.md) 로, 편집 화면의 원본 디코드 몫 — [ADR-0247](ADR-0247-편집화면원본이미지비트맵은그리기밖에서디코드하고준비전에는LOD를그린다.md) 로 부분 대체 · 1 ~ 3항과 편집 화면 LOD 디코드의 4항은 유효) |
 | 결정일 | 2026-10-09 |
 | 이슈 | DOCUNOTE-346 |
 | 관련 모듈 | Image (domain/image — 축소 산식, application/viewmodel — 삽입 배치 크기, presentation/image/cache — 비트맵 디코드), Rendering (편집 화면 · PDF · 썸네일 이미지 래스터) |
@@ -60,4 +60,4 @@
 - 이슈: [DOCUNOTE-346](https://starpiecenet.atlassian.net/browse/DOCUNOTE-346) / 분석 기점 commit: `a965334d2` (`ImageBitmapCache.calculateInSampleSize` 반값 비교 · `ImageViewModel.readBytesAndMetadata` 정확 비례 축소 · `ImageBitmapCache` 의 `ImageViewModel.MAX_RENDER_DIMENSION` import)
 - 사용자 확정: 2026-10-09 (게이트 ① — Epic DOCUNOTE-345 D6 = A 다운샘플 정정 · 시각 변화 수용 승계, 방침 승인)
 - 등재 판정: 실질 대안 디코드 형태 4(A/B/C/D) · 산식 자리 2(E/F), 삽입 배치 · 비트맵 캐시(편집 · PDF · 썸네일) · 이미지 LOD 를 가로지르는 단일 산식 규약, "왜 디코드가 2048 로 줄어 확대하면 흐린가 · 왜 ImageDecoder 를 쓰지 않아 EXIF 방향이 적용되지 않나" 는 6개월 뒤 다시 물을 결정
-- 관련 결정: [ADR-0203](/Decisions/ADR-0203-이미지원본바이트의문서값운반과도달성회수) (원본 바이트를 배열로 내보내지 않는 미디어 값 — 디코드는 스트림으로 읽는다), [ADR-0217](/Decisions/ADR-0217-원본상주범위와LOD표시) (LOD 표시)
+- 관련 결정: [ADR-0203](ADR-0203-이미지원본바이트의문서값운반과도달성회수.md) (원본 바이트를 배열로 내보내지 않는 미디어 값 — 디코드는 스트림으로 읽는다), [ADR-0217](ADR-0217-원본상주범위와LOD표시.md) (LOD 표시)

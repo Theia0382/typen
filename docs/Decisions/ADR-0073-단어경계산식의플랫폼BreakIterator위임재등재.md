@@ -6,7 +6,7 @@
 | 결정일 | 2026-09-04 |
 | 이슈 | DOCUNOTE-242 |
 | 관련 모듈 | Text Editor |
-| 대체 | Supersedes [ADR-0067](/Decisions/ADR-0067-단어경계산식의플랫폼BreakIterator위임) |
+| 대체 | Supersedes [ADR-0067](ADR-0067-단어경계산식의플랫폼BreakIterator위임.md) |
 
 ## Context
 

@@ -2,11 +2,11 @@
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | Accepted (Decision Outcome 재-seed 트리거의 기준 "커서 소유 PermanentPage" — 선택이 있는 국면에 한해 [ADR-0135](/Decisions/ADR-0135-선택중페이지단위비파괴명령의대상은선택시작점소유페이지) 로 부분 대체, 이어 전 국면에서 사이드바 하이라이트의 소유 PermanentPage 로 [ADR-0233](/Decisions/ADR-0233-페이지단위명령의대상은사이드바하이라이트페이지) 로 부분 대체 · 1항의 발화 규칙(owner PageId 전환 단독 키·여백 값 비입력)은 유효) |
+| 상태 | Accepted (Decision Outcome 재-seed 트리거의 기준 "커서 소유 PermanentPage" — 선택이 있는 국면에 한해 [ADR-0135](ADR-0135-선택중페이지단위비파괴명령의대상은선택시작점소유페이지.md) 로 부분 대체, 이어 전 국면에서 사이드바 하이라이트의 소유 PermanentPage 로 [ADR-0233](ADR-0233-페이지단위명령의대상은사이드바하이라이트페이지.md) 로 부분 대체 · 1항의 발화 규칙(owner PageId 전환 단독 키·여백 값 비입력)은 유효) |
 | 결정일 | 2026-08-27 |
 | 이슈 | DOCUNOTE-267 |
 | 관련 모듈 | Layout, Text Editor, UI |
-| 대체 | — ([ADR-0019](/Decisions/ADR-0019-프리셋의도채널의Presentation귀속) 의 재-seed 트리거 **확장** — supersede 아님) |
+| 대체 | — ([ADR-0019](ADR-0019-프리셋의도채널의Presentation귀속.md) 의 재-seed 트리거 **확장** — supersede 아님) |
 
 ## Context
 
@@ -52,4 +52,4 @@ Editor 의 LAYOUT 탭은 여백 프리셋(`MarginPreset`) 드롭다운을 노출
 
 - Worklog: [DOCUNOTE-267 Iter01 Investigation 01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-267) (결정 항목 D6 — 대안 3개와 표시 부정합 국면의 실측)
 - Worklog: [DOCUNOTE-267 Iter01 Planning 01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-267) (구현 불변 2건의 설계·거동 검산·게이트 설계)
-- 선행 결정: [ADR-0019](/Decisions/ADR-0019-프리셋의도채널의Presentation귀속) (의도 채널의 Presentation 귀속과 "문서 재로드 시" 재-seed 트리거)
+- 선행 결정: [ADR-0019](ADR-0019-프리셋의도채널의Presentation귀속.md) (의도 채널의 Presentation 귀속과 "문서 재로드 시" 재-seed 트리거)

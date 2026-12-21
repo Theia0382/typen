@@ -66,4 +66,4 @@ MIME 출처:
 ## 근거 기록
 
 - 이슈: [DOCUNOTE-314](https://starpiecenet.atlassian.net/browse/DOCUNOTE-314) / commit: 등재 시점 topic 기점 `e88a63dbf` (`ImageViewModel.readBytesAndMetadata` 의 `contentResolver.getType(uri) ?: "image/png"` · `BodyKeys.newMedia(mimeType)` 의 포함 판정 · `DnoteFormat.MEDIA_DIRECTORY_PREFIX` 사본 · `prepareImagePlacement` 의 `ImageLod.Undecodable` 무검사 삽입)
-- 관련 결정: [ADR-0004](/Decisions/ADR-0004-dnote자체포맷채택) (`.dnote` 자체 포맷 — 형식 집합을 이 포맷의 규약으로 닫는다) · [ADR-0219](/Decisions/ADR-0219-이미지긴변상한산식의Domain단일권위와표본정확축소디코드) (긴 변 상한 산식 — 다시 부호화 해상도에 그대로 쓴다) · [ADR-0220](/Decisions/ADR-0220-LOD는원본이생기는순간만든다) (LOD 는 원본이 생기는 순간 만든다 — 고를 때의 LOD 디코드 실패가 수용 거부의 판정이 된다)
+- 관련 결정: [ADR-0004](ADR-0004-dnote자체포맷채택.md) (`.dnote` 자체 포맷 — 형식 집합을 이 포맷의 규약으로 닫는다) · [ADR-0219](ADR-0219-이미지긴변상한산식의Domain단일권위와표본정확축소디코드.md) (긴 변 상한 산식 — 다시 부호화 해상도에 그대로 쓴다) · [ADR-0220](ADR-0220-LOD는원본이생기는순간만든다.md) (LOD 는 원본이 생기는 순간 만든다 — 고를 때의 LOD 디코드 실패가 수용 거부의 판정이 된다)

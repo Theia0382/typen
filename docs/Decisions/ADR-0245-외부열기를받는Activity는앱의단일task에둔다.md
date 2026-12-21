@@ -12,7 +12,7 @@
 
 앱은 Activity 하나 위에서 모든 화면을 합성하고, 그 Activity 는 `singleTop` 으로 선언되어 있었다(`taskAffinity` · `documentLaunchMode` 선언 없음). `singleTop` 은 대상 task 의 맨 위가 이미 그 Activity 일 때만 기존 인스턴스가 새 intent 를 받는다. 파일 관리자 같은 다른 앱이 새 task 플래그 없이 문서 열기 intent 를 보내면, 시스템은 Activity 를 **보내는 앱의 task 위에 새 인스턴스로** 만든다.
 
-그러면 앱 자신의 task 에 Library · Editor 가 살아 있는 채로 다른 task 에 두 번째 인스턴스(별도 내비게이션 호스트 · 별도 화면 상태)가 생긴다. 두 인스턴스에서 같은 문서를 열면 같은 문서의 편집 세션이 두 벌 생기고, 한쪽의 자동 저장이 다른 쪽의 편집분을 덮을 수 있다 — 같은 화면 안의 연타로 같은 문서 Editor 가 두 번 쌓이던 데이터 유실 경로와 같은 모양이다. 또 외부 열기의 백 스택 규칙([ADR-0242](/Decisions/ADR-0242-외부열기성공은Library위로교체해Editor를연다))과 외부 열기 Import 의 앱 수명 이동 요청 대기열([ADR-0241](/Decisions/ADR-0241-사용자가확인한문서연산은앱수명에서완주하고결과는앱수준알림으로뜬다))은 인스턴스가 하나일 때만 "어느 화면이 이동을 받는가" 가 정해진다.
+그러면 앱 자신의 task 에 Library · Editor 가 살아 있는 채로 다른 task 에 두 번째 인스턴스(별도 내비게이션 호스트 · 별도 화면 상태)가 생긴다. 두 인스턴스에서 같은 문서를 열면 같은 문서의 편집 세션이 두 벌 생기고, 한쪽의 자동 저장이 다른 쪽의 편집분을 덮을 수 있다 — 같은 화면 안의 연타로 같은 문서 Editor 가 두 번 쌓이던 데이터 유실 경로와 같은 모양이다. 또 외부 열기의 백 스택 규칙([ADR-0242](ADR-0242-외부열기성공은Library위로교체해Editor를연다.md))과 외부 열기 Import 의 앱 수명 이동 요청 대기열([ADR-0241](ADR-0241-사용자가확인한문서연산은앱수명에서완주하고결과는앱수준알림으로뜬다.md))은 인스턴스가 하나일 때만 "어느 화면이 이동을 받는가" 가 정해진다.
 
 ## Decision Drivers
 
@@ -27,7 +27,7 @@
 
 ## Decision Outcome
 
-채택: **B**. 앱의 유일한 Activity 를 `singleTask` 로 선언한다. 앱 task 가 이미 있으면 외부 열기는 그 task 를 앞으로 가져와 기존 인스턴스가 새 intent 로 받고, ADR-0242 규칙으로 [Library, 새 문서 Editor] 가 된다. 앱 task 가 없을 때의 외부 열기는 그 intent 로 앱 task 를 새로 만든다 — 이 task 의 루트 back 은 플랫폼 기본([ADR-0243](/Decisions/ADR-0243-Library루트back은플랫폼기본처분을따른다))에서 Activity 를 끝낸다.
+채택: **B**. 앱의 유일한 Activity 를 `singleTask` 로 선언한다. 앱 task 가 이미 있으면 외부 열기는 그 task 를 앞으로 가져와 기존 인스턴스가 새 intent 로 받고, ADR-0242 규칙으로 [Library, 새 문서 Editor] 가 된다. 앱 task 가 없을 때의 외부 열기는 그 intent 로 앱 task 를 새로 만든다 — 이 task 의 루트 back 은 플랫폼 기본([ADR-0243](ADR-0243-Library루트back은플랫폼기본처분을따른다.md))에서 Activity 를 끝낸다.
 
 ## Consequences
 
@@ -42,4 +42,4 @@
 - 이슈: [DOCUNOTE-308](https://starpiecenet.atlassian.net/browse/DOCUNOTE-308) / 분석 기점 commit: `2e11a681e` (`AndroidManifest.xml` 의 `MainActivity` `launchMode="singleTop"`, `taskAffinity` · `documentLaunchMode` 없음)
 - 사용자 확정: 2026-10-11 (게이트 ② D5 = B — "D5=B. 진행 승인.")
 - 등재 판정: 실질 대안 2(`singleTop` 유지 + 인스턴스별 대기열 / `singleTask`) + 매니페스트 task 동작이라 되돌리면 외부 열기 · back 동작이 함께 바뀜 + "왜 다른 앱에서 연 문서가 그 앱 위에 뜨지 않나" 6개월 뒤 질문
-- 관련 결정: [ADR-0242](/Decisions/ADR-0242-외부열기성공은Library위로교체해Editor를연다) (외부 열기 성공 시 백 스택 규칙 — 이 결정으로 모든 외부 열기가 그 규칙을 지난다) · [ADR-0241](/Decisions/ADR-0241-사용자가확인한문서연산은앱수명에서완주하고결과는앱수준알림으로뜬다) (외부 열기 Import 의 앱 수명 실행과 이동 요청 대기열 — 단일 인스턴스가 소비한다) · [ADR-0243](/Decisions/ADR-0243-Library루트back은플랫폼기본처분을따른다) (외부 열기로 처음 시작한 task 의 루트 back 처분)
+- 관련 결정: [ADR-0242](ADR-0242-외부열기성공은Library위로교체해Editor를연다.md) (외부 열기 성공 시 백 스택 규칙 — 이 결정으로 모든 외부 열기가 그 규칙을 지난다) · [ADR-0241](ADR-0241-사용자가확인한문서연산은앱수명에서완주하고결과는앱수준알림으로뜬다.md) (외부 열기 Import 의 앱 수명 실행과 이동 요청 대기열 — 단일 인스턴스가 소비한다) · [ADR-0243](ADR-0243-Library루트back은플랫폼기본처분을따른다.md) (외부 열기로 처음 시작한 task 의 루트 back 처분)

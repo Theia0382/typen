@@ -61,4 +61,4 @@ B 는 같은 보정을 소비자마다 되풀이하게 만든다. 사이드바·
 
 - Worklog: [DOCUNOTE-228 Iter02 Investigation](https://starpiecenet.atlassian.net/browse/DOCUNOTE-228) (원인 사슬·잠복 결함 실측)
 - Worklog: [DOCUNOTE-228 Iter02 Planning](https://starpiecenet.atlassian.net/browse/DOCUNOTE-228) (규정의 설계 근거·대안 대조·위험 완화)
-- 관련: [ADR-0023](/Decisions/ADR-0023-오버플로cover불변식합집합모델확정) — 오버플로 자식의 **범위(cover) 모델**을 정한 결정. 본 ADR 은 같은 자식의 **식별자 수명**을 정하며 축이 다르다. cover 산출·합집합 불변식에 손대지 않으므로 supersede 관계가 아니다.
+- 관련: [ADR-0023](ADR-0023-오버플로cover불변식합집합모델확정.md) — 오버플로 자식의 **범위(cover) 모델**을 정한 결정. 본 ADR 은 같은 자식의 **식별자 수명**을 정하며 축이 다르다. cover 산출·합집합 불변식에 손대지 않으므로 supersede 관계가 아니다.

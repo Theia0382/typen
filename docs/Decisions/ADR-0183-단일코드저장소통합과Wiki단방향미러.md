@@ -2,7 +2,7 @@
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | Accepted (Decision Outcome 4항의 링크 기준 · 로컬 대응(`/Docs/…` · `/Worklogs/…`, `/Docs/X` → `docs/Docs/X.md`), 끝 문단의 `docs/Docs/` 이름 겹침 감수, 귀결의 `docs/` 아래 구성(`Docs/` · `Worklogs/` · 진입점) — [ADR-0198](/Decisions/ADR-0198-Worklog비공개저장소이전과문서트리평탄화) 로 부분 대체 · 5 · 6 · 7항(비공개 저장소 운용 · worktree 위치 · memory 위치 — 작업 환경) — [ADR-0199](/Decisions/ADR-0199-ADR원장의프로젝트결정한정과작업절차결정분리) 로 부분 대체 · 1 ~ 3항과 4항의 Gollum 절대 형식 유지는 유효) |
+| 상태 | Accepted (Decision Outcome 4항의 링크 기준 · 로컬 대응(`/Docs/…` · `/Worklogs/…`, `/Docs/X` → `docs/Docs/X.md`), 끝 문단의 `docs/Docs/` 이름 겹침 감수, 귀결의 `docs/` 아래 구성(`Docs/` · `Worklogs/` · 진입점) — [ADR-0198](ADR-0198-Worklog비공개저장소이전과문서트리평탄화.md) 로 부분 대체 · 5 · 6 · 7항(비공개 저장소 운용 · worktree 위치 · memory 위치 — 작업 환경) — [ADR-0199](ADR-0199-ADR원장의프로젝트결정한정과작업절차결정분리.md) 로 부분 대체 · 1 ~ 3항과 4항의 Gollum 절대 형식 유지는 유효) |
 | 결정일 | 2026-10-03 |
 | 이슈 | DOCUNOTE-329 |
 | 관련 모듈 | 저장소 구성, 에이전트 운영 절차 (workflow · structure 규범 · worktree skill · workflow skill), 문서 체계 |

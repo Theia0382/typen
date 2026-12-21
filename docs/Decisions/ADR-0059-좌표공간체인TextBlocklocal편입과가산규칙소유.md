@@ -6,7 +6,7 @@
 | 결정일 | 2026-09-02 |
 | 이슈 | DOCUNOTE-234 |
 | 관련 모듈 | 렌더 파이프라인, Layout, Document Model, 문서 체계 |
-| 대체 | — ([ADR-0036](/Decisions/ADR-0036-페이지표시슬라이스단일생산자계약) 보완 — supersede 아님) |
+| 대체 | — ([ADR-0036](ADR-0036-페이지표시슬라이스단일생산자계약.md) 보완 — supersede 아님) |
 
 ## Context
 

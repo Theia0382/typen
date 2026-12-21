@@ -2,7 +2,7 @@
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | Accepted (Decision Outcome 1항의 정의역 문장("문서 세로 extent 안 전부")과 4항 — 선택 element 의 핸들 판정에 한해 [ADR-0172](/Decisions/ADR-0172-문서위아래밖포인터의연속좌표와선택핸들도달성) 로 부분 대체(핸들은 문서 세로 범위 밖에서도 판정) · 본체 판정의 정의역과 1항의 나머지 · 2 · 3 · 5항은 유효) |
+| 상태 | Accepted (Decision Outcome 1항의 정의역 문장("문서 세로 extent 안 전부")과 4항 — 선택 element 의 핸들 판정에 한해 [ADR-0172](ADR-0172-문서위아래밖포인터의연속좌표와선택핸들도달성.md) 로 부분 대체(핸들은 문서 세로 범위 밖에서도 판정) · 본체 판정의 정의역과 1항의 나머지 · 2 · 3 · 5항은 유효) |
 | 결정일 | 2026-09-21 |
 | 이슈 | DOCUNOTE-258 (핸들 축은 DOCUNOTE-213 의 선행 확정을 소급 포함) |
 | 관련 모듈 | Gesture (입력 어댑터), Element Control (application), Rendering (clip 정책과의 관계) |
@@ -54,5 +54,5 @@ element 기하는 owner page 기준 page-local 절대 EMU 다. committed 본체�
 - Worklog: [Iter01 Investigation-01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-258)(§3 기제·유령 hit·돌출부 불인식·수평 절단 · §4.1 D1 대안) · [Iter01 Planning-01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-258)(§1.3 D3 배경 · §4 D3 대안 · §6.2 승격 사유)
 - 사용자 확정(2026-09-21): D1=A(게이트 ①) · D3=A(게이트 ②). B·C 는 위 Considered Options 의 사유로 기각.
 - 핸들 축 선행 확정: [DOCUNOTE-213 Iteration2 Investigation](https://starpiecenet.atlassian.net/browse/DOCUNOTE-213)(D2=A owner 기준 unclamped 사상 · D3=B 전 핸들 공통 적용) · [DOCUNOTE-213 Stage 12](https://starpiecenet.atlassian.net/browse/DOCUNOTE-213)(핸들 경로 구현) — 당시 원장 미등재, 본 ADR 이 소급 포함.
-- 관련 ADR: [ADR-0010](/Decisions/ADR-0010-element좌표owner페이지로컬EMU)(owner page-local 절대 EMU 계약 — 준수) · [ADR-0014](/Decisions/ADR-0014-제스처엔진presentation귀속)(판정 좌표 사상은 입력 어댑터 책임) · [ADR-0121](/Decisions/ADR-0121-그리기지우기drag경로의ownerband구속과이탈프레임skip)(같은 이슈의 그리기·지우기 경로 band 구속 — 선택 element 조작과 정의역이 다르다)
-- 관련 문서: [editor Spec](/Specs/editor/docunote-editor-spec) §26.5
+- 관련 ADR: [ADR-0010](ADR-0010-element좌표owner페이지로컬EMU.md)(owner page-local 절대 EMU 계약 — 준수) · [ADR-0014](ADR-0014-제스처엔진presentation귀속.md)(판정 좌표 사상은 입력 어댑터 책임) · [ADR-0121](ADR-0121-그리기지우기drag경로의ownerband구속과이탈프레임skip.md)(같은 이슈의 그리기·지우기 경로 band 구속 — 선택 element 조작과 정의역이 다르다)
+- 관련 문서: [editor Spec](../Specs/editor/docunote-editor-spec.md) §26.5

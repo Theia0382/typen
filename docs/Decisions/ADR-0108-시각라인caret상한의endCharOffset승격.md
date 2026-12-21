@@ -6,7 +6,7 @@
 | 결정일 | 2026-09-17 |
 | 이슈 | DOCUNOTE-277 |
 | 관련 모듈 | Layout, Text Editor |
-| 대체 | [ADR-0061](/Decisions/ADR-0061-시각라인이웃해상의LayoutEngine소유) 의 Decision Outcome 중 **"wrap 경계 caret 상한" 조항**, [ADR-0064](/Decisions/ADR-0064-시각라인이웃산출커서의표시페이지정합보정) 의 Decision Outcome **2항·5항의 상한 기준점 조항** 부분 대체 (두 결정의 나머지 조항은 유효하므로 둘 다 Accepted 로 남는다) |
+| 대체 | [ADR-0061](ADR-0061-시각라인이웃해상의LayoutEngine소유.md) 의 Decision Outcome 중 **"wrap 경계 caret 상한" 조항**, [ADR-0064](ADR-0064-시각라인이웃산출커서의표시페이지정합보정.md) 의 Decision Outcome **2항·5항의 상한 기준점 조항** 부분 대체 (두 결정의 나머지 조항은 유효하므로 둘 다 Accepted 로 남는다) |
 
 ## Context
 
