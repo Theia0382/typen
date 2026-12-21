@@ -156,9 +156,9 @@ class FormatDetectorTest {
     }
 
     @Test
-    fun `F3 - mimetype 내용을 읽는 상한은 vendor MIME 37 바이트 더하기 개행 2 바이트`() {
-        // "application/vnd.typen.document+zip" = 37 바이트
-        assertThat(FormatDetector.MIMETYPE_READ_LIMIT).isEqualTo(39)
+    fun `F3 - mimetype 내용을 읽는 상한은 vendor MIME 34 바이트 더하기 개행 2 바이트`() {
+        // "application/vnd.typen.document+zip" = 34 바이트
+        assertThat(FormatDetector.MIMETYPE_READ_LIMIT).isEqualTo(36)
     }
 
     // ─────────── verifyHead (H1~H7) ───────────

@@ -316,6 +316,6 @@ class TypenImportInspectorTest {
 
     private companion object {
         /** "application/vnd.typen.document+zip" 의 바이트 수. */
-        const val MIME_BYTES = 37L
+        const val MIME_BYTES = 34L
     }
 }
