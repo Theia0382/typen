@@ -1,0 +1,128 @@
+# 기여 가이드
+
+Docunote 의 개발 규약이다. 아래 규약의 정본은 이 문서다.
+
+- 개발 환경
+- 이슈
+- 브랜치
+- 커밋
+- PR
+
+설계 문서는 [docs/README.md](docs/README.md)부터 읽는다.
+
+## 1. 개발 환경
+
+### 필요한 것
+
+- **JDK 25** — 단위 테스트 JVM 을 이 판으로 고정한다(`app/build.gradle.kts` — 맞는 JDK 가 없으면 테스트 전에 빌드가 멈춘다). Gradle 은 따로 설치하지 않고 저장소의 wrapper(`./gradlew`)를 쓴다
+- **Android SDK** — `compileSdk` · `minSdk` 는 `gradle/libs.versions.toml`, 경로는 저장소 루트의 `local.properties`(`sdk.dir`, gitignore)
+- **Android NDK** — 판은 `app/build.gradle.kts` 의 `ndkVersion`
+- **Rust** — 판은 `app/src/main/rust/docunote-formula/rust-toolchain.toml` 이 고정한다(target `aarch64-linux-android`). 교차 빌드에 **cargo-ndk** 를 쓴다
+- 실기기 확인 · 계측 테스트에는 Android 12(API 31) 이상의 가로 방향 태블릿(10인치 이상)
+
+### 검사
+
+PR 을 올리기 전에 돌리는 검사다. 저장소 루트에서 실행한다.
+
+```sh
+./gradlew assembleDebug compileDebugAndroidTestKotlin testDebugUnitTest   # 앱 빌드 · 계측 테스트 컴파일 · JVM 단위 테스트
+python3 tools/docs_gate.py                                                # 문서 게이트 — 종료 코드 0 이 통과
+python3 tools/adr_ledger.py --check                                       # ADR 원장 생성 영역이 최신인지
+```
+
+- 단위 테스트는 결과 XML 의 합계로 확인한다 — 빌드 도구의 성공 줄만으로는 실행 0건과 구분되지 않는다. 실행 규칙(격리 · 정상 완주 기준선)은 [테스트 실행 정책](docs/QA/테스트실행정책.md)
+- 문서 게이트의 종료 코드 2 는 판정 불가(코드 저장소 루트가 아님)이지 통과가 아니다. 검사 항목은 `tools/docs_gate.py` 머리 주석
+- 계측 테스트(`connectedDebugAndroidTest`)는 기기가 필요해 위 검사에 들지 않는다. 좌표 · 렌더 · 제스처 · 화면 동작을 바꾼 PR 은 실기기에서 확인하고 PR 의 확인 사항에 적는다
+
+## 2. 이슈
+
+작업은 GitHub Issues 로 관리한다. 진행 상황은 이슈 상태(열림 · 닫힘), 담당자, 연결된 PR 로 보고, 로드맵 단계는 Milestone 으로 묶는다.
+
+- **제목**은 한국어. 모듈 작업이면 앞에 모듈 이름 — `[editor] 문단 정렬 단축키`
+- **본문**에 목적, 수용 기준(AC), 관련 문서(`docs/` · ADR 링크)를 적는다
+- **라벨은 하나** — 작업 유형([§4 유형](#4-커밋-메시지)에서 `revert` 를 뺀 값). 작업 브랜치 접두사와 같다
+- 큰 작업은 상위 이슈 + 하위 이슈(sub-issue)로 나눈다
+- **담당자** — 작업을 시작할 때 자기를 담당자로 지정한다. 담당자가 있는 열린 이슈가 진행 중인 작업이고, 담당자가 없는 열린 이슈가 백로그다
+- 작업을 시작하기 전에 이슈가 있어야 한다. 버그는 원인과 범위를 파악한 뒤에 정확히 만든다
+
+## 3. 브랜치
+
+```
+main ── 통합 브랜치 (작업 브랜치의 PR merge 대상)
+ ├── feat/12-lasso-filter
+ └── fix/15-ime-composing-cursor
+```
+
+- 작업 브랜치는 `main` 에서 분기하고, PR 로 `main` 에 merge 한다
+- `main` 에 직접 커밋 · push 하지 않는다
+- 작업 브랜치의 이력은 선형으로 유지한다 — `main` 을 들이는 동기화 merge([§5](#5-pr) 충돌 · 동기화)만 예외다
+- **이름**: `{접두사}/{이슈 번호}-{설명}` — 접두사는 이슈 라벨(작업 유형)과 같고, 설명은 영문 소문자 kebab-case
+
+GitHub 이전 전의 이력은 `dev` 통합 브랜치와 Jira 이슈 키(`DOCUNOTE-N`)를 쓴다. `dev` 는 보존만 하고 더 쓰지 않는다.
+
+## 4. 커밋 메시지
+
+```
+{유형}({영역}): {요지}
+
+- 변경 항목 1
+- 변경 항목 2
+
+Issue: #12
+```
+
+- **유형**: [Conventional Commits](https://www.conventionalcommits.org/) 의 type 을 따른다
+
+  | 유형 | 대상 |
+  |---|---|
+  | `feat` | 새 기능 |
+  | `fix` | 버그 수정 |
+  | `refactor` | 동작 변경 없는 구조 개선 |
+  | `perf` | 성능 개선 |
+  | `test` | 테스트 추가 · 개선 |
+  | `docs` | 문서만 |
+  | `build` | 빌드 시스템 · 의존성 (Gradle · Cargo) |
+  | `ci` | CI 설정 |
+  | `chore` | 그 밖의 잡무 (설정 · 저장소 관리) |
+  | `revert` | 이전 커밋 되돌리기 — 커밋에만 쓰고 이슈 라벨 · 브랜치 접두사로는 쓰지 않는다 |
+
+- **영역**: 아래 표의 낱말 하나 — 주된 영역. 해당하는 영역이 없거나 셋 이상을 고르게 걸치면 `({영역})` 을 생략한다
+- **요지**: 한 가지 변경의 요지, 한국어 50자 이내, 명사형 종결(`~ 추가` · `~ 정정` · `~ 통합`)
+- **본문**: 제목만으로 무엇이 바뀌었는지 다 드러나지 않으면 변경 항목 bullet 을 쓴다. 여러 변경을 담은 커밋은 항상 쓴다
+- **trailer**: 마지막 문단에 `Issue: #{이슈 번호}`
+- 메시지에는 저장소에서 바뀐 것만 적는다 — 작업 절차의 용어나 개인 작업 기록의 번호를 넣지 않는다
+- ADR 등재 커밋: `docs(adr): ADR-NNNN {결정 요지}`
+
+| 영역 | 대상 |
+|---|---|
+| `document` · `editor` · `handwriting` · `shape` · `image` · `layout` · `rendering` · `library` · `export` · `navigation` · `ui` · `gesture` · `element` · `foundation` · `preferences` · `formula` | 모듈 ([Overview §4 모듈 지도](docs/Overview.md)) |
+| `adr` · `overview` · `qa` · `guide` | ADR 원장 · Overview · 문서 진입점 · 인덱스 · QA · Guidelines 문서 |
+| `build` · `tools` · `benchmark` | Gradle 설정 · 저장소 도구(`tools/`) · 측정 모듈 |
+
+## 5. PR
+
+- **대상**은 `main`. 하나의 이슈에 PR 하나
+- **제목**은 커밋 메시지 제목과 같은 형식: `{유형}({영역}): {요지}`
+- **본문**은 [PR 템플릿](.github/pull_request_template.md)을 따른다 — 변경 요약, `Closes #{이슈 번호}`, 확인 사항. PR 에 남는 변경 기록이므로 저장소의 변경을 간추려 쓴다
+- **CI**: CI 가 있으면 체크가 모두 통과해야 merge 한다. CI 가 없는 동안은 [§1 검사](#검사)의 결과를 확인 사항에 적는다
+- **merge** 는 메인테이너가 한다
+  - 방식은 **merge commit** 만 쓰고 squash · rebase merge 를 쓰지 않는다. 작업 브랜치의 커밋을 그대로 남긴다
+  - merge 커밋 메시지는 저장소 설정이 만든다 — 제목 `Merge pull request #{번호} from {소유자}/{작업 브랜치}`, 본문은 PR 제목. merge 커밋은 [§4](#4-커밋-메시지) 형식을 따르지 않는다
+- **충돌 · 동기화**: 작업 브랜치에 `main` 을 merge 해서 해소하고 다시 push 한다. 이 merge 커밋의 메시지는 `Merge origin/main into {작업 브랜치}` 이고, 마지막 문단에 `Issue: #{이슈 번호}` 를 둔다. force push 하지 않는다
+
+## 6. 문서
+
+- 문서는 위계 · 종류별로 나뉜다([docs/README.md §1](docs/README.md#1-문서-위계))
+- 변경이 어떤 문서 갱신을 요구하는지는 [docs/README.md §2 문서 갱신 트리거](docs/README.md#2-문서-갱신-트리거)가 정한다. 해당하는 문서 갱신은 그 PR 에 포함한다
+- Spec 의 구조와 쓰는 규칙은 [Spec 템플릿](docs/Specs/spec-template.md)에 있다. 문서 링크는 문서 기준 상대 경로에 확장자까지 적는다(규율 8)
+- ADR 은 [Decisions](docs/Decisions.md)의 등재 기준과 [ADR 템플릿](docs/Decisions/adr-template.md)으로 쓴다. 번호는 `python3 tools/adr_ledger.py --next` 로 정한 뒤 바로 커밋하고, 원장 표 행을 쓴 뒤 `python3 tools/adr_ledger.py --write`
+- 문서 게이트(`python3 tools/docs_gate.py`)가 통과해야 한다
+
+## 7. 코드
+
+- 레이어 · 모듈 경계와 의존 방향은 [Overview](docs/Overview.md) §4, 모듈의 계약은 각 모듈 Spec, 결정의 근거는 ADR 을 따른다
+- 모든 public API 에 KDoc 을 쓴다. 복잡한 로직 · 알고리즘 · 최적화에는 이유를 줄 주석으로 남긴다
+- KDoc · 주석은 현재 상태만 쓴다 — 이슈 번호 · 변경 이력을 쓰지 않고, 알려진 결함 · 제약은 발생 조건과 귀결을 그 자리에서 쓴다
+- `PageElement` 에 새 종류를 더할 때는 [element 종류 추가 가이드](docs/Guidelines/element종류추가가이드.md)의 결정 지점을 모두 본다
+- 변경 안에서 발견한 작은 손질(낡은 주석 · dead code · 중복)은 같은 PR 에서 끝낸다
+- 저장소의 일부 Kotlin 파일은 CRLF 줄 끝이다 — 편집기 · 스크립트가 줄 끝을 바꾸지 않게 한다
