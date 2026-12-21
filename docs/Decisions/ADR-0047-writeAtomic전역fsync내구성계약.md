@@ -2,7 +2,7 @@
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | Accepted (Decision Outcome 셋째 항의 "동기화 실패 예외는 원형 전파" 와 "여유 공간 점검의 위치 · 계약은 불변" — [ADR-0190](/Decisions/ADR-0190-원자쓰기의공간부족을실제쓰기실패로판별) 로 부분 대체 · 동기화의 삽입 위치 · 보장 범위(파일 내용 한정) · 동기화를 쓰기 단계로 취급하는 원칙은 유효) |
+| 상태 | Accepted (Decision Outcome 셋째 항의 "동기화 실패 예외는 원형 전파" 와 "여유 공간 점검의 위치 · 계약은 불변" — [ADR-0190](ADR-0190-원자쓰기의공간부족을실제쓰기실패로판별.md) 로 부분 대체 · 동기화의 삽입 위치 · 보장 범위(파일 내용 한정) · 동기화를 쓰기 단계로 취급하는 원칙은 유효) |
 | 결정일 | 2026-08-30 |
 | 이슈 | DOCUNOTE-249 |
 | 관련 모듈 | Document Management, Library, 저장·직렬화 |
@@ -50,4 +50,4 @@ A 를 택하지 않은 이유: 이 이슈가 세우는 보장의 서사에서 "�
 
 - Worklog: [Iter01 Investigation](https://starpiecenet.atlassian.net/browse/DOCUNOTE-249) §2.13(내구성 현황 실측)·§6 D7 · [Iter01 Planning](https://starpiecenet.atlassian.net/browse/DOCUNOTE-249) §2.9(삽입 지점·예외 거동)·§3 R1/R9
 - 사용자 확정: 2026-08-30 (D7 = Option B)
-- 관련 결정: [ADR-0006](/Decisions/ADR-0006-SAF앱전용내부저장소) (이 경로가 지키는 앱 전용 내부 저장 경계) · [ADR-0043](/Decisions/ADR-0043-저장실패스냅샷보존의커버경계) (fsync 4회가 가산되는 화면 해제 flush 경로의 커버 범위)
+- 관련 결정: [ADR-0006](ADR-0006-SAF앱전용내부저장소.md) (이 경로가 지키는 앱 전용 내부 저장 경계) · [ADR-0043](ADR-0043-저장실패스냅샷보존의커버경계.md) (fsync 4회가 가산되는 화면 해제 flush 경로의 커버 범위)

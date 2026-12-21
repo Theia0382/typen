@@ -10,7 +10,7 @@
 
 ## Context
 
-Docunote 는 단일 Activity(`MainActivity`) 위에 Compose 화면만 얹은 앱이다. 매니페스트의 `android:configChanges` 는 회전·화면 크기와 하드웨어 키보드 두 비트(`orientation|screenSize|keyboard|keyboardHidden`)를 Activity 자체 처리로 선언하고, 그 밖의 비트는 실제 관측이 생겼을 때 새 결정으로 다루기로 했다 — 선행 결정([ADR-0055](/Decisions/ADR-0055-Activity구성변경처리정책과잔여재생성경로보장범위))의 Decision Outcome 이 예약한 경계 조항이다. 그 결정 당시 `navigation` 은 fontScale·touchscreen·screenLayout·smallestScreenSize 와 함께 "관측되지 않은 축" 으로 분류됐다.
+Docunote 는 단일 Activity(`MainActivity`) 위에 Compose 화면만 얹은 앱이다. 매니페스트의 `android:configChanges` 는 회전·화면 크기와 하드웨어 키보드 두 비트(`orientation|screenSize|keyboard|keyboardHidden`)를 Activity 자체 처리로 선언하고, 그 밖의 비트는 실제 관측이 생겼을 때 새 결정으로 다루기로 했다 — 선행 결정([ADR-0055](ADR-0055-Activity구성변경처리정책과잔여재생성경로보장범위.md))의 Decision Outcome 이 예약한 경계 조항이다. 그 결정 당시 `navigation` 은 fontScale·touchscreen·screenLayout·smallestScreenSize 와 함께 "관측되지 않은 축" 으로 분류됐다.
 
 플랫폼의 `navigation` 플래그 정의는 "A change to the navigation type (trackball or D-pad). Normally, this does not happen." 이고, SDK 의 속성 정의는 "Should never normally happen." 이다. 관측 없이 선언하지 않은 이유였다.
 
@@ -44,9 +44,9 @@ B 는 문서 산출물이 A 와 같으면서 북커버 사용자에게 탈착마
 
 ## 선행 결정과의 관계
 
-- **재생성 정책 결정** ([ADR-0055](/Decisions/ADR-0055-Activity구성변경처리정책과잔여재생성경로보장범위)) (보완 — 역전 아님): Decision Outcome(축 1 = A · 축 2 = A · 기존 두 토큰 무접촉 · 그 밖의 비트는 관측 시 새 결정)은 무변경이며, 본 결정은 그 마지막 문장이 예약한 새 결정이다. 그 문서 Decision Drivers 의 "관측되지 않은 축(fontScale · navigation · touchscreen · screenLayout · smallestScreenSize)" 열거와 Consequences 의 "키보드 연결 변동으로 인한 재생성이 사라져" 는 D-pad 클래스 키보드에 대해 좁아지지만 Decision Outcome 이 아니므로 부분 대체가 아니다 — 그 문서의 본문·상태·인덱스 행은 무접촉이다. 잔여 재생성 경로에서 보장하는 것과 리셋을 수용하는 성질의 목록도 그대로다.
-- **표시 경계 보존 결정** ([ADR-0058](/Decisions/ADR-0058-표시경계보존불변식과boundarymetric자기검증)) · **편집 엔진 재바인딩 결정** ([ADR-0066](/Decisions/ADR-0066-편집엔진LayoutEngine참조의재생성시재바인딩)) (층위 구분): 두 문서가 배제한 "구성 변경 선언 확대" 는 표시 결락·엔진 세대 분리를 수리하는 **대체 수단**으로서의 확대(미관측 축 포함)이며, 두 문서 모두 재생성 경로 계약(install 진입점의 멱등 가드 → 재-layout 채택 → 재바인딩)의 유지를 전제한다. 본 결정은 그 계약을 건드리지 않고 관측된 축 하나를 선언 집합에 얹는다 — 재생성의 발생 빈도만 줄이고, 재생성이 일어났을 때의 표시 정합·재바인딩 보장은 두 문서 그대로다.
-- **진입점 재-layout 채택 결정** ([ADR-0038](/Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅)) (유지): 재생성 경로의 재-layout 채택 계약은 폐기·약화되지 않는다.
+- **재생성 정책 결정** ([ADR-0055](ADR-0055-Activity구성변경처리정책과잔여재생성경로보장범위.md)) (보완 — 역전 아님): Decision Outcome(축 1 = A · 축 2 = A · 기존 두 토큰 무접촉 · 그 밖의 비트는 관측 시 새 결정)은 무변경이며, 본 결정은 그 마지막 문장이 예약한 새 결정이다. 그 문서 Decision Drivers 의 "관측되지 않은 축(fontScale · navigation · touchscreen · screenLayout · smallestScreenSize)" 열거와 Consequences 의 "키보드 연결 변동으로 인한 재생성이 사라져" 는 D-pad 클래스 키보드에 대해 좁아지지만 Decision Outcome 이 아니므로 부분 대체가 아니다 — 그 문서의 본문·상태·인덱스 행은 무접촉이다. 잔여 재생성 경로에서 보장하는 것과 리셋을 수용하는 성질의 목록도 그대로다.
+- **표시 경계 보존 결정** ([ADR-0058](ADR-0058-표시경계보존불변식과boundarymetric자기검증.md)) · **편집 엔진 재바인딩 결정** ([ADR-0066](ADR-0066-편집엔진LayoutEngine참조의재생성시재바인딩.md)) (층위 구분): 두 문서가 배제한 "구성 변경 선언 확대" 는 표시 결락·엔진 세대 분리를 수리하는 **대체 수단**으로서의 확대(미관측 축 포함)이며, 두 문서 모두 재생성 경로 계약(install 진입점의 멱등 가드 → 재-layout 채택 → 재바인딩)의 유지를 전제한다. 본 결정은 그 계약을 건드리지 않고 관측된 축 하나를 선언 집합에 얹는다 — 재생성의 발생 빈도만 줄이고, 재생성이 일어났을 때의 표시 정합·재바인딩 보장은 두 문서 그대로다.
+- **진입점 재-layout 채택 결정** ([ADR-0038](ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅.md)) (유지): 재생성 경로의 재-layout 채택 계약은 폐기·약화되지 않는다.
 
 ## Consequences
 
@@ -62,4 +62,4 @@ B 는 문서 산출물이 A 와 같으면서 북커버 사용자에게 탈착마
 
 - Worklog: [Iter01 Investigation](https://starpiecenet.atlassian.net/browse/DOCUNOTE-275) §3 기전·산식 · §4 선택지 · §7 D1 / [Iter01 Planning](https://starpiecenet.atlassian.net/browse/DOCUNOTE-275) §2.3 가드 · §6.3
 - 사용자 확정: 2026-09-16 (D1 = A)
-- 관련 결정: [ADR-0055](/Decisions/ADR-0055-Activity구성변경처리정책과잔여재생성경로보장범위) (보완 대상 — 본문·상태·인덱스 행 무접촉) · [ADR-0058](/Decisions/ADR-0058-표시경계보존불변식과boundarymetric자기검증) · [ADR-0066](/Decisions/ADR-0066-편집엔진LayoutEngine참조의재생성시재바인딩) (층위 구분) · [ADR-0038](/Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅) (재생성 경로의 재-layout 채택 계약 — 유지)
+- 관련 결정: [ADR-0055](ADR-0055-Activity구성변경처리정책과잔여재생성경로보장범위.md) (보완 대상 — 본문·상태·인덱스 행 무접촉) · [ADR-0058](ADR-0058-표시경계보존불변식과boundarymetric자기검증.md) · [ADR-0066](ADR-0066-편집엔진LayoutEngine참조의재생성시재바인딩.md) (층위 구분) · [ADR-0038](ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅.md) (재생성 경로의 재-layout 채택 계약 — 유지)

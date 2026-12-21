@@ -2,7 +2,7 @@
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | Superseded by [ADR-0073](/Decisions/ADR-0073-단어경계산식의플랫폼BreakIterator위임재등재) |
+| 상태 | Superseded by [ADR-0073](ADR-0073-단어경계산식의플랫폼BreakIterator위임재등재.md) |
 | 결정일 | 2026-09-03 |
 | 이슈 | DOCUNOTE-242 |
 | 관련 모듈 | Text Editor |

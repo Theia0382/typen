@@ -53,4 +53,4 @@ B 를 택하지 않은 이유는 둘이다. 문면 부재만 재는 증거는 �
 
 - Worklog: [Iter02 Investigation](https://starpiecenet.atlassian.net/browse/DOCUNOTE-249) §5.1(소스 게이트 판별력 0 실측)·§5.3(실행 가능성 제약)·§8 D14 · [Iter02 Planning](https://starpiecenet.atlassian.net/browse/DOCUNOTE-249) §5.1(seam 시그니처·가시성)·§9.2(실행 하네스와 pre-fix RED 결정론)·§9.4(소스 게이트 재명세)
 - 사용자 확정: 2026-08-31 (D14 = Option A)
-- 관련 결정: [ADR-0050](/Decisions/ADR-0050-사용자개시저장의장수명scope실행계약) (본 seam 이 그 실행 계약의 결선 지점을 소유하며, 하네스가 그 완주를 실측한다)
+- 관련 결정: [ADR-0050](ADR-0050-사용자개시저장의장수명scope실행계약.md) (본 seam 이 그 실행 계약의 결선 지점을 소유하며, 하네스가 그 완주를 실측한다)

@@ -45,10 +45,10 @@
 - (+) 자르기 미리보기의 dim 이 기운 source rect 에서도 맞고, 테마 scrim 을 따른다.
 - (−) 자르기 모드에서 source rect 안 · crop rect 밖이 지금(검정 50%)보다 밝아지고(1단계), source rect 밖이 새로 어두워진다.
 - (−) source rect 경계에서 2단계 구멍과 이미지 가장자리 안티앨리어싱이 겹쳐 가는 선이 비칠 수 있다 — 실기기 확인 대상이다.
-- (·) 팔레트 창 dim 의 "테마 scrim · 알파 0.2 · 상태바 제외"([ADR-0153](/Decisions/ADR-0153-색상팔레트두팝업의창모달과팔레트IME중립철회) 2항), 스포이드 카드의 "팔레트와 같은 dim"([ADR-0173](/Decisions/ADR-0173-색상팔레트스포이드의효과없는문서색과팔레트창안카드) 4항), 이미지 배치의 "페이지 바깥 dim"([ADR-0165](/Decisions/ADR-0165-이미지삽입의탭배치모드와누른페이지대상) 1항)은 값 · 색 · 범위가 그대로다 — 이 결정은 그 정의의 위치를 한 곳으로 모은다.
+- (·) 팔레트 창 dim 의 "테마 scrim · 알파 0.2 · 상태바 제외"([ADR-0153](ADR-0153-색상팔레트두팝업의창모달과팔레트IME중립철회.md) 2항), 스포이드 카드의 "팔레트와 같은 dim"([ADR-0173](ADR-0173-색상팔레트스포이드의효과없는문서색과팔레트창안카드.md) 4항), 이미지 배치의 "페이지 바깥 dim"([ADR-0165](ADR-0165-이미지삽입의탭배치모드와누른페이지대상.md) 1항)은 값 · 색 · 범위가 그대로다 — 이 결정은 그 정의의 위치를 한 곳으로 모은다.
 
 ## 근거 기록
 
 - 이슈: [DOCUNOTE-324](https://starpiecenet.atlassian.net/browse/DOCUNOTE-324) / commit: 등재 시점 topic 기점 `b0bdfa63d` (`PaletteModalWindow.PaletteModalScrimAlpha` · `ImagePlacementDimLayer.PLACEMENT_DIM_ALPHA` · `EyedropperCard.drawDimWithHoles` · `ImageRendererImpl.CROP_DIM_COLOR_ARGB` · `ImageRendererImpl.drawCropDim`)
 - 사용자 요구(2026-10-17): "소스 사각형 외 부분을 강하게 dim하고(2단계 dim) 소스와 크롭 사이 부분을 약하게 dim(1단계 dim) … 동시에 다른 dim 코드들도 같이 통합"
-- 관련 결정: [ADR-0276](/Decisions/ADR-0276-이미지자르기모드의회전은croprect를돌리고이미지는화면에고정하며croprect드래그는source안에서옮긴다)(자르기 모드 crop rect 회전 — crop rect 에 대해 기운 source rect) · [ADR-0153](/Decisions/ADR-0153-색상팔레트두팝업의창모달과팔레트IME중립철회) · [ADR-0173](/Decisions/ADR-0173-색상팔레트스포이드의효과없는문서색과팔레트창안카드) · [ADR-0165](/Decisions/ADR-0165-이미지삽입의탭배치모드와누른페이지대상) (값 · 범위 유지)
+- 관련 결정: [ADR-0276](ADR-0276-이미지자르기모드의회전은croprect를돌리고이미지는화면에고정하며croprect드래그는source안에서옮긴다.md)(자르기 모드 crop rect 회전 — crop rect 에 대해 기운 source rect) · [ADR-0153](ADR-0153-색상팔레트두팝업의창모달과팔레트IME중립철회.md) · [ADR-0173](ADR-0173-색상팔레트스포이드의효과없는문서색과팔레트창안카드.md) · [ADR-0165](ADR-0165-이미지삽입의탭배치모드와누른페이지대상.md) (값 · 범위 유지)

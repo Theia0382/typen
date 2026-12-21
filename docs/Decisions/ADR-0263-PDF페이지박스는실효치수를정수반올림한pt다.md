@@ -49,4 +49,4 @@ PDF 페이지는 Android `PdfDocument.PageInfo` 로 만들며 이 API 는 페이
 ## 근거 기록
 
 - 이슈: [DOCUNOTE-313](https://starpiecenet.atlassian.net/browse/DOCUNOTE-313) / commit: 등재 시점 topic 기점 `e33da4696`
-- 관련 결정: [ADR-0089](/Decisions/ADR-0089-페이지방향의실효치수저장모델채택) (박스 · 배경 · element clip 이 실효 치수 원값 하나를 공유한다 — 환산 방식은 정하지 않으며 이 결정과 충돌하지 않는다)
+- 관련 결정: [ADR-0089](ADR-0089-페이지방향의실효치수저장모델채택.md) (박스 · 배경 · element clip 이 실효 치수 원값 하나를 공유한다 — 환산 방식은 정하지 않으며 이 결정과 충돌하지 않는다)

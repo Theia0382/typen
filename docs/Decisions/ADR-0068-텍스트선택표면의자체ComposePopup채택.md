@@ -49,4 +49,4 @@ Editor 는 자체 렌더 캔버스 위에 문서를 그리고 커서·서식을 
 
 - Worklog: [DOCUNOTE-242 Iter01 Planning 01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-242) §2.4.3 · §2.4.4
 - Worklog: [DOCUNOTE-242 Iter01 Investigation 01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-242)
-- 선행: [ADR-0022](/Decisions/ADR-0022-Editor기본focus재획득의편집형양보조건화)
+- 선행: [ADR-0022](ADR-0022-Editor기본focus재획득의편집형양보조건화.md)

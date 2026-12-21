@@ -22,7 +22,7 @@ presentation 은 포트의 Android 구현이 사는 계층이고, 직접 호출 
 - data · application · domain 은 presentation 을 import 하지 않는다(레이어 방향) — 이 세 계층에 쓸 수 있는 수단은 domain 의 포트뿐이다
 - presentation 의 주입 경로 없는 자리(Composable · `object` · 최상위 함수)에 새 주입 경로를 만드는 비용
 - 앱은 원격 로그 수집이 없는 로컬 전용이라 release 로그는 adb · bugreport 로만 보인다 — 복구 가능한 실패(인덱스 손상 백업 · 사이드카 읽기 실패 등)의 현장 흔적과, 경고에 실리는 경로 · SAF URI 의 노출이 맞선다
-- 측정 빌드는 디버그 로그를 내지 않는다는 기존 결정([ADR-0235](/Decisions/ADR-0235-프레임시간측정은Macrobenchmark와비디버그profileable측정빌드로한다))을 지킨다
+- 측정 빌드는 디버그 로그를 내지 않는다는 기존 결정([ADR-0235](ADR-0235-프레임시간측정은Macrobenchmark와비디버그profileable측정빌드로한다.md))을 지킨다
 
 ## Considered Options
 
@@ -66,4 +66,4 @@ presentation 의 로깅 수단:
 ## 근거 기록
 
 - 이슈: [DOCUNOTE-315](https://starpiecenet.atlassian.net/browse/DOCUNOTE-315) / commit: 등재 시점 topic 기점 `04c076328`
-- 관련 결정: [ADR-0235](/Decisions/ADR-0235-프레임시간측정은Macrobenchmark와비디버그profileable측정빌드로한다)(측정 빌드는 디버그 로그를 내지 않는다 — 결정 보존) · [ADR-0008](/Decisions/ADR-0008-KoinDI채택)(Koin 채택 — 컨테이너 로거 수준만 정한다)
+- 관련 결정: [ADR-0235](ADR-0235-프레임시간측정은Macrobenchmark와비디버그profileable측정빌드로한다.md)(측정 빌드는 디버그 로그를 내지 않는다 — 결정 보존) · [ADR-0008](ADR-0008-KoinDI채택.md)(Koin 채택 — 컨테이너 로거 수준만 정한다)

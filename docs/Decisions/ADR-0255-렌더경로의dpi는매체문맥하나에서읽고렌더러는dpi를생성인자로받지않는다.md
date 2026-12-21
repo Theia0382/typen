@@ -10,7 +10,7 @@
 
 ## Context
 
-렌더러는 매체 차이를 `RenderMediaContext.dpi` 로 받는다고 인터페이스에 약속하지만, 도형 · 이미지 · 손글씨 렌더러는 dpi 를 생성 인자로 따로 받아 썼고 텍스트 래스터 Paint 풀도 생성 dpi 로 글자 크기를 정했다. 화면에서는 생성 dpi 가 편집 스코프 조립 때 Application 의 화면 밀도로, 매체 문맥 dpi 는 편집 캔버스가 Activity 의 화면 밀도로 각자 산출해 한 프레임 안에 dpi 출처가 둘이었다. 두 값은 기본 디스플레이의 단일 Activity 에서 같아 "구성상 같다" 는 주석이 정합을 떠받쳤고, PDF · 썸네일 스택은 같은 상수를 렌더러 생성자와 매체 문맥에 따로 주입했다. 텍스트 측정 · 래스터 Paint 풀의 형태(역할별 인스턴스, 측정 풀은 정준 DPI 로 생성 시 고정, 래스터 풀은 매체 DPI 를 생성 인자로 받음)는 [ADR-0123](/Decisions/ADR-0123-레이아웃측정정준DPI72f채택과측정래스터PaintPool역할분리) 이 정했다.
+렌더러는 매체 차이를 `RenderMediaContext.dpi` 로 받는다고 인터페이스에 약속하지만, 도형 · 이미지 · 손글씨 렌더러는 dpi 를 생성 인자로 따로 받아 썼고 텍스트 래스터 Paint 풀도 생성 dpi 로 글자 크기를 정했다. 화면에서는 생성 dpi 가 편집 스코프 조립 때 Application 의 화면 밀도로, 매체 문맥 dpi 는 편집 캔버스가 Activity 의 화면 밀도로 각자 산출해 한 프레임 안에 dpi 출처가 둘이었다. 두 값은 기본 디스플레이의 단일 Activity 에서 같아 "구성상 같다" 는 주석이 정합을 떠받쳤고, PDF · 썸네일 스택은 같은 상수를 렌더러 생성자와 매체 문맥에 따로 주입했다. 텍스트 측정 · 래스터 Paint 풀의 형태(역할별 인스턴스, 측정 풀은 정준 DPI 로 생성 시 고정, 래스터 풀은 매체 DPI 를 생성 인자로 받음)는 [ADR-0123](ADR-0123-레이아웃측정정준DPI72f채택과측정래스터PaintPool역할분리.md) 이 정했다.
 
 ## Decision Drivers
 
@@ -45,4 +45,4 @@ ADR-0123 과의 관계: 측정 풀 = 정준 DPI 로 생성 시 고정, 래스터
 ## 근거 기록
 
 - 이슈: [DOCUNOTE-311](https://starpiecenet.atlassian.net/browse/DOCUNOTE-311) / commit: 등재 시점 topic 기점 `5d9d6d709`
-- 관련 결정: [ADR-0123](/Decisions/ADR-0123-레이아웃측정정준DPI72f채택과측정래스터PaintPool역할분리)(형태 보존) · [ADR-0254](/Decisions/ADR-0254-pagelocal좌표를content픽셀에놓는위치계산은공개위치합성함수하나가맡는다)(같은 이슈의 위치 계산 권위)
+- 관련 결정: [ADR-0123](ADR-0123-레이아웃측정정준DPI72f채택과측정래스터PaintPool역할분리.md)(형태 보존) · [ADR-0254](ADR-0254-pagelocal좌표를content픽셀에놓는위치계산은공개위치합성함수하나가맡는다.md)(같은 이슈의 위치 계산 권위)

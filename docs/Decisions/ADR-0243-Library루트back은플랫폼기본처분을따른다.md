@@ -43,4 +43,4 @@ Activity 는 생성 때 항상 활성인 back 콜백을 등록해 `finish()` 만
 - 이슈: [DOCUNOTE-308](https://starpiecenet.atlassian.net/browse/DOCUNOTE-308) / 분석 기점 commit: `2e11a681e` (`MainActivity.setupBackPressHandler` 의 `OnBackPressedCallback(true)` 가 `finish()` 만 함, 매니페스트에 `enableOnBackInvokedCallback` 선언 없음)
 - 사용자 확정: 2026-10-11 (게이트 ① D2 = A — "D 전 항목 권장안 승인한다.")
 - 등재 판정: 실질 대안 2(플랫폼 기본 / 현행 `finish()`) + "왜 back 으로 앱이 끝나지 않나 · 왜 외부 열기로 연 task 에서는 끝나나" 6개월 뒤 질문
-- 관련 결정: [ADR-0241](/Decisions/ADR-0241-사용자가확인한문서연산은앱수명에서완주하고결과는앱수준알림으로뜬다) (사용자 확인 연산의 앱 수명 실행 — Activity 가 끝나도 연산은 계속된다)
+- 관련 결정: [ADR-0241](ADR-0241-사용자가확인한문서연산은앱수명에서완주하고결과는앱수준알림으로뜬다.md) (사용자 확인 연산의 앱 수명 실행 — Activity 가 끝나도 연산은 계속된다)

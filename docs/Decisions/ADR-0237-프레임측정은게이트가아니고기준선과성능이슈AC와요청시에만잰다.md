@@ -48,4 +48,4 @@ B 는 렌더 · 제스처 이슈 대부분의 실기기 단계에 수 분 이상
 - 이슈: [DOCUNOTE-44](https://starpiecenet.atlassian.net/browse/DOCUNOTE-44) / 분석 기점 commit: `9fd8c45af` (dev — 프레임 측정 도구 없음, 라인 커버리지 요청 시 진단 정책 시행 중)
 - 사용자 확정: 2026-10-11 게이트 ① D4 = A (권장안 승인)
 - 등재 판정: 실질 대안 3 + 사용자 시간(실기기 단계 길이) + "왜 렌더를 바꿔도 프레임을 재지 않나" 는 6개월 뒤 다시 물을 결정
-- 관련 결정: [ADR-0186](/Decisions/ADR-0186-라인커버리지정기측정폐지와계측범위한정) (같은 성격 — 라인 커버리지의 요청 시 진단) · [ADR-0235](/Decisions/ADR-0235-프레임시간측정은Macrobenchmark와비디버그profileable측정빌드로한다) (측정 수단) · [ADR-0236](/Decisions/ADR-0236-120Hz목표판정은시나리오별frameOverrunMsP95와측정중120Hz유지다) (판정 정의)
+- 관련 결정: [ADR-0186](ADR-0186-라인커버리지정기측정폐지와계측범위한정.md) (같은 성격 — 라인 커버리지의 요청 시 진단) · [ADR-0235](ADR-0235-프레임시간측정은Macrobenchmark와비디버그profileable측정빌드로한다.md) (측정 수단) · [ADR-0236](ADR-0236-120Hz목표판정은시나리오별frameOverrunMsP95와측정중120Hz유지다.md) (판정 정의)

@@ -2,7 +2,7 @@
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | Accepted (Decision Outcome 완전 포함 술어·상수 미도입 2항 — [ADR-0075](/Decisions/ADR-0075-커서추종의비율여백밴드채택과edge정렬여백항도입) 로 부분 대체) |
+| 상태 | Accepted (Decision Outcome 완전 포함 술어·상수 미도입 2항 — [ADR-0075](ADR-0075-커서추종의비율여백밴드채택과edge정렬여백항도입.md) 로 부분 대체) |
 | 결정일 | 2026-09-04 |
 | 이슈 | DOCUNOTE-252 |
 | 관련 모듈 | Rendering, Layout, UI 조립 (Editor) |

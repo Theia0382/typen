@@ -53,4 +53,4 @@ B 는 겹친 파이프라인 때문에 데드라인을 지킨 프레임도 미�
 - 이슈: [DOCUNOTE-44](https://starpiecenet.atlassian.net/browse/DOCUNOTE-44) / 분석 기점 commit: `9fd8c45af` (dev — 시스템 개요 §1.2 "목표치이며 종단 측정 체계는 아직 없다", Renderer Spec §6.1 · §10.1 의 "< 8.3 ms (120Hz)" 두 사본)
 - 사용자 확정: 2026-10-11 게이트 ① D3 = A (권장안 승인)
 - 등재 판정: 실질 대안 3 + 기준점 이동(목표 문면이 판정 가능한 정의가 됨) + 시스템 개요 · Renderer Spec · 후속 성능 이슈 AC 를 가로지르는 판정 규약
-- 관련 결정: [ADR-0235](/Decisions/ADR-0235-프레임시간측정은Macrobenchmark와비디버그profileable측정빌드로한다) (지표를 내는 측정 수단 · 측정 빌드) · [ADR-0237](/Decisions/ADR-0237-프레임측정은게이트가아니고기준선과성능이슈AC와요청시에만잰다) (판정의 쓰임)
+- 관련 결정: [ADR-0235](ADR-0235-프레임시간측정은Macrobenchmark와비디버그profileable측정빌드로한다.md) (지표를 내는 측정 수단 · 측정 빌드) · [ADR-0237](ADR-0237-프레임측정은게이트가아니고기준선과성능이슈AC와요청시에만잰다.md) (판정의 쓰임)

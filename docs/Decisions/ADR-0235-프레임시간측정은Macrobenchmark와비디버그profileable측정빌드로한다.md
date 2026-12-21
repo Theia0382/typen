@@ -68,4 +68,4 @@
 - 기기 확인: SM-X910 (Android 16, API 36) 에서 Compose 가 전이로 싣는 profileinstaller 1.3.1 로는 측정이 거부됐고(`isn't supported by the target app's copy of profileinstaller. Please use profileinstaller 1.4.0 or newer for API 34+ support`), 앱이 1.4.1 을 직접 의존한 뒤 한 회차 측정이 프레임 지표를 냈다
 - 사용자 확정: 2026-10-11 게이트 ① D1 = A · D2 = A (권장안 승인)
 - 등재 판정: 실질 대안 각 3(측정 수단 · 측정 대상 빌드) + 되돌리기 비쌈(Gradle 모듈 · 빌드 유형 · 측정 절차) + "왜 debug 로 재지 않나 · 왜 R8 을 켜지 않았나" 는 6개월 뒤 다시 물을 결정
-- 관련 결정: [ADR-0236](/Decisions/ADR-0236-120Hz목표판정은시나리오별frameOverrunMsP95와측정중120Hz유지다) (이 수단이 내는 지표의 판정 정의) · [ADR-0237](/Decisions/ADR-0237-프레임측정은게이트가아니고기준선과성능이슈AC와요청시에만잰다) (측정의 쓰임)
+- 관련 결정: [ADR-0236](ADR-0236-120Hz목표판정은시나리오별frameOverrunMsP95와측정중120Hz유지다.md) (이 수단이 내는 지표의 판정 정의) · [ADR-0237](ADR-0237-프레임측정은게이트가아니고기준선과성능이슈AC와요청시에만잰다.md) (측정의 쓰임)

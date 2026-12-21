@@ -6,7 +6,8 @@
 
 검사 항목
 ---------
-  G1  링크 무결성        현행 문서의 `/`-절대경로 내부 링크가 실존 파일을 가리키는가
+  G1  링크 무결성        현행 문서의 내부 링크가 문서 기준 상대 경로이고 실존 파일(확장자까지)을 가리키는가
+                         — `/` 로 시작하는 절대 경로 링크는 대상과 무관하게 위반이다
   G2  도달성             진입점(Home · _Sidebar)에서 링크로 집합 S 전량에 닿는가
   G3  없는 심볼 지목     문서의 코드 앵커(경로 · 경로:심볼 · 패키지 경로)가 코드에 실존하는가
   G4  버전 파일명 금지   `Specs/` 아래 버전 파일명(-v0.0) 잔존·신규 생성 금지
@@ -131,8 +132,9 @@ SRC_PREFIX = "app/src/main/java/com/starpiece/docunote/"
 HEADING_RE = re.compile(r"^(#{1,6})\s+(.*?)\s*$")
 GRADE_RE = re.compile(r"\[(계약|목표 설계|위임)\]")
 TOC0_RE = re.compile(r"^0\.\s*표기\s*규약")
-LINK_RE = re.compile(r"\[[^\]\n]*\]\((/[^)\s]*)\)")
-LABEL_LINK_RE = re.compile(r"\[([^\]\n]*)\]\((/[^)\s]*)\)")
+# 내부 링크 = scheme(`https:` 등)도 같은 문서 앵커(`#…`)도 아닌 링크 대상
+LINK_RE = re.compile(r"\[[^\]\n]*\]\(((?![A-Za-z][A-Za-z0-9+.-]*:|#)[^)\s]+)\)")
+LABEL_LINK_RE = re.compile(r"\[([^\]\n]*)\]\(((?![A-Za-z][A-Za-z0-9+.-]*:|#)[^)\s]+)\)")
 LABEL_VERSION_RE = re.compile(r"(?<![A-Za-z0-9])v\d+\.(?:\d+|x)")
 META_VERSION_ROW_RE = re.compile(r"^\| *Version *\|")
 META_VERSION_BOLD_RE = re.compile(r"^\*\*Version\*\*")
@@ -357,24 +359,29 @@ def compute_set_s(wiki_root):
     return sorted(set(rels))
 
 
-def resolve_link(wiki_root, target):
-    """`/`-절대경로 링크 → 저장소 상대 파일 경로. 실존하지 않으면 None."""
-    t = target.split("#")[0].strip()
-    if not t or t == "/":
+def is_absolute_link(target):
+    """`/` 로 시작하는 링크 — 저장소 화면(GitHub · GitLab)은 저장소 루트 기준으로 풀어 `docs/` 를 벗어난다."""
+    return target.startswith("/")
+
+
+def resolve_link(wiki_root, src_rel, target):
+    """문서 `src_rel` 기준 상대 링크 → Wiki 트리 상대 파일 경로(트리 밖이면 `../` 로 시작).
+
+    절대 경로 링크이거나, 확장자까지 적은 그 경로에 파일이 없으면 None — 저장소 화면은 확장자를 보충하지 않는다.
+    """
+    if is_absolute_link(target):
         return None
-    t = unquote(t).lstrip("/").rstrip("/")
+    t = unquote(target.split("#")[0].strip())
     if not t:
         return None
-    cands = [t] if t.endswith(".md") else [t + ".md", t]
-    for c in cands:
-        p = os.path.join(wiki_root, c)
-        if os.path.isfile(p):
-            return c.replace(os.sep, "/")
-    return None
+    p = os.path.normpath(os.path.join(wiki_root, os.path.dirname(src_rel), t))
+    if not os.path.isfile(p):
+        return None
+    return os.path.relpath(p, wiki_root).replace(os.sep, "/")
 
 
 def doc_links(doc):
-    """(lineno, target) 목록 — 코드펜스 밖의 `/`-절대경로 링크만."""
+    """(lineno, target) 목록 — 코드펜스 밖의 내부 링크만."""
     out = []
     for i, ln in enumerate(doc.lines):
         for m in LINK_RE.finditer(ln):
@@ -383,7 +390,7 @@ def doc_links(doc):
 
 
 def doc_links_labeled(doc):
-    """(lineno, label, target) 목록 — 코드펜스 밖의 `/`-절대경로 링크, 라벨 포함."""
+    """(lineno, label, target) 목록 — 코드펜스 밖의 내부 링크, 라벨 포함."""
     out = []
     for i, ln in enumerate(doc.lines):
         for m in LABEL_LINK_RE.finditer(ln):
@@ -444,7 +451,10 @@ def gate_g1(ctx):
     for rel in sorted(ctx.docs):
         doc = ctx.docs[rel]
         for (lineno, target) in doc_links(doc):
-            if resolve_link(ctx.wiki_root, target) is None:
+            if is_absolute_link(target):
+                vs.append(Violation("G1", rel, lineno, target,
+                                    "절대 경로 링크 (문서 기준 상대 경로로): %s" % target))
+            elif resolve_link(ctx.wiki_root, rel, target) is None:
                 vs.append(Violation("G1", rel, lineno, target,
                                     "링크 대상 부재: %s" % target))
     return vs
@@ -468,7 +478,7 @@ def gate_g2(ctx):
         if doc is None:
             continue
         for (_lineno, target) in doc_links(doc):
-            tgt = resolve_link(ctx.wiki_root, target)
+            tgt = resolve_link(ctx.wiki_root, rel, target)
             if tgt is None or tgt in reached:
                 continue
             reached.add(tgt)
@@ -607,10 +617,10 @@ def gate_g5(ctx):
         doc = ctx.docs[rel]
         sev = "warning" if doc.is_legacy() else "error"
         for (lineno, target) in doc_links(doc):
-            path = unquote(target.split("#")[0]).lstrip("/")
+            path = unquote(target.split("#")[0])
             if not VERSION_PAT.search(os.path.basename(path)):
                 continue
-            resolved = resolve_link(ctx.wiki_root, target)
+            resolved = resolve_link(ctx.wiki_root, rel, target)
             if resolved is not None and resolved in ctx.set_s:
                 continue
             vs.append(Violation("G5", rel, lineno, target,
@@ -658,7 +668,7 @@ def gate_g7(ctx):
         m = LINK_RE.search("|".join(cells))
         if not m:
             continue
-        tgt = resolve_link(ctx.wiki_root, m.group(1))
+        tgt = resolve_link(ctx.wiki_root, INDEX_DOC, m.group(1))
         listed[m.group(1)] = (lineno, tgt)
 
     allow_re = [re.compile(p) for p in G7_ALLOW_PATTERNS]
@@ -838,18 +848,18 @@ SELF_TEST_FILES = {
     # 진입점 -----------------------------------------------------------------
     "Home.md": """# Home
 
-- [Sidebar](/_Sidebar)
+- [Sidebar](_Sidebar.md)
 
 ## 3. 현행 문서 전량
 
 | 문서 | 층 | 역할 |
 |---|---|---|
-| [Overview](/Overview) | 1층 | 조망 |
-| [Alpha Spec](/Specs/alpha/alpha-spec) | 2층 | 계약 |
-| [Beta Spec](/Specs/beta/beta-spec-v0.3) | 2층 | legacy |
-| [Ghost](/Ghost) | ? | 표 과잉 (부재 문서 지목) |
-| [Archives](/Archives) | 사료 | 색인 |
-| [Decisions](/Decisions) | 원장 | ADR 원장 |
+| [Overview](Overview.md) | 1층 | 조망 |
+| [Alpha Spec](Specs/alpha/alpha-spec.md) | 2층 | 계약 |
+| [Beta Spec](Specs/beta/beta-spec-v0.3.md) | 2층 | legacy |
+| [Ghost](Ghost.md) | ? | 표 과잉 (부재 문서 지목) |
+| [Archives](Archives.md) | 사료 | 색인 |
+| [Decisions](Decisions.md) | 원장 | ADR 원장 |
 
 **이 표에 없는 현행 문서**
 
@@ -857,12 +867,12 @@ SELF_TEST_FILES = {
 |---|---|
 | 템플릿 | §1 |
 
-원장 행이 없는 ADR (G9 ① 픽스처 — 도달성은 여기서 보장): [ADR-0004](/Decisions/ADR-0004-라)
+원장 행이 없는 ADR (G9 ① 픽스처 — 도달성은 여기서 보장): [ADR-0004](Decisions/ADR-0004-라.md)
 """,
     "_Sidebar.md": """# 탐색
 
-- [Home](/Home)
-- [Overview](/Overview)
+- [Home](Home.md)
+- [Overview](Overview.md)
 """,
     # 1층 --------------------------------------------------------------------
     "Overview.md": """# Overview
@@ -875,7 +885,7 @@ SELF_TEST_FILES = {
 | Ghost | `domain/ghost` |
 
 버전 라벨(비-`Specs/` 문서에서도 검출 — G8 검사 범위는 집합 S 전역):
-[Alpha Spec v1.2](/Specs/alpha/alpha-spec).
+[Alpha Spec v1.2](Specs/alpha/alpha-spec.md).
 """,
     # 2층 — 신 템플릿 적용 (비-legacy) ---------------------------------------
     "Specs/alpha/alpha-spec.md": """# Alpha Spec
@@ -896,13 +906,17 @@ SELF_TEST_FILES = {
 부재 심볼 2: `app/src/main/java/com/starpiece/docunote/domain/alpha/Alpha.kt:beginTransaction`.
 부재 타입: `DefaultLineBreaker`.
 fun interface 타입: `AlphaEncoder` · `app/src/main/java/com/starpiece/docunote/domain/alpha/Alpha.kt:AlphaEncoder`.
-깨진 링크: [없음](/NoSuchDoc).
-동결 직링크: [구판](/Archives/Specs/alpha/alpha-spec-v0.1).
-버전 라벨: [Overview v1.2](/Overview).
-wire 세대 라벨: [wire v2.6 형상](/Overview).
-wire 세대 라벨 x 변종: [wire v2.x 형상](/Overview).
-식별자 내부 오탐 금지: [Nav0.8 화면](/Overview).
+깨진 링크: [없음](../../NoSuchDoc.md).
+동결 직링크: [구판](../../Archives/Specs/alpha/alpha-spec-v0.1.md).
+버전 라벨: [Overview v1.2](../../Overview.md).
+wire 세대 라벨: [wire v2.6 형상](../../Overview.md).
+wire 세대 라벨 x 변종: [wire v2.x 형상](../../Overview.md).
+식별자 내부 오탐 금지: [Nav0.8 화면](../../Overview.md).
 평탄화 전 형식 링크: [옛 Overview](/Docs/Overview).
+대상이 있어도 절대 경로는 위반: [Overview](/Overview).
+확장자 생략은 위반: [Overview](../../Overview).
+외부 링크는 검사 밖: [저장소](https://example.com/docunote).
+같은 문서 앵커는 검사 밖: [정상 절](#4-정상-절-계약).
 
 ## 2. 목표 [목표 설계]
 
@@ -915,10 +929,10 @@ wire 세대 라벨 x 변종: [wire v2.x 형상](/Overview).
 ## 4. 정상 절 [계약]
 
 ```
-이 펜스 안의 [링크](/NoSuchDocInFence) 와 `app/nope/Fake.kt` 와 [Ghost v9.9](/Overview) 는 검사 대상이 아니다.
+이 펜스 안의 [링크](/NoSuchDocInFence) 와 `app/nope/Fake.kt` 와 [Ghost v9.9](../../Overview.md) 는 검사 대상이 아니다.
 ```
 
-작업 기록 링크는 위반: [Planning Worklog v0.1](/Worklogs/2xx/23x/DOCUNOTE-232/Iter01-Planning-01-문서체계재설계-v0.1).
+작업 기록 링크는 위반: [Planning Worklog v0.1](../../Worklogs/2xx/23x/DOCUNOTE-232/Iter01-Planning-01-문서체계재설계-v0.1.md).
 """,
     # 2층 — legacy (§0 미보유) + 버전 파일명 -----------------------------------
     "Specs/beta/beta-spec-v0.3.md": """# Beta Spec v0.3
@@ -926,12 +940,12 @@ wire 세대 라벨 x 변종: [wire v2.x 형상](/Overview).
 ## 1. 계약
 
 부재 파일(legacy 강등): `app/src/main/java/com/starpiece/docunote/domain/beta/Missing.kt`.
-동결 직링크(legacy 강등): [구판](/Archives/Specs/alpha/alpha-spec-v0.1).
-버전 라벨(legacy 도 검출): [Overview v1.2](/Overview).
+동결 직링크(legacy 강등): [구판](../../Archives/Specs/alpha/alpha-spec-v0.1.md).
+버전 라벨(legacy 도 검출): [Overview v1.2](../../Overview.md).
 """,
     # 템플릿 (집합 S 제외) -----------------------------------------------------
-    "Specs/spec-template.md": "# 템플릿\n\n[치환자](/Specs/{도메인}/{파일명})\n",
-    "Decisions/adr-template.md": "# ADR 템플릿\n\n[치환자](/Decisions/ADR-{NNNN}-{요약})\n",
+    "Specs/spec-template.md": "# 템플릿\n\n[치환자]({도메인}/{파일명}.md)\n",
+    "Decisions/adr-template.md": "# ADR 템플릿\n\n[치환자](ADR-{NNNN}-{요약}.md)\n",
     # ADR 원장 (G9 위반 루트 A) ---------------------------------------------
     "Decisions.md": """# Decisions
 
@@ -959,21 +973,21 @@ wire 세대 라벨 x 변종: [wire v2.x 형상](/Overview).
 
 | 번호 | 제목 | 상태 | 결정일 | 주제 | 등재 사유 |
 |---|---|---|---|---|---|
-| [ADR-0001](/Decisions/ADR-0001-가) | 손으로 바꾼 제목 | Accepted | 2026-01-01 | 아키텍처 · 기반 기술 | 사유 |
-| [ADR-0002](/Decisions/ADR-0002-나) | 나 | Accepted | 2026-01-01 | 커서, 미등록 | 사유 |
-| [ADR-0003](/Decisions/ADR-0003-다) | 다 | Accepted | 2026-01-01 | 커서 | 사유 |
-| [ADR-0005](/Decisions/ADR-0005-마) | 마 | Accepted | 2026-01-01 | 커서 | 사유 |
-| [ADR-0006](/Decisions/ADR-0006-바) | 바 | Accepted | 2026-01-01 | 커서, 갑, 을, 아키텍처 · 기반 기술 | 사유 |
-| [ADR-0007](/Decisions/ADR-0007-사) | 사 | Proposed | 2026-01-01 |  | 사유 |
-| [ADR-0008](/Decisions/ADR-0008-아) | 아 | Accepted | 2026-01-01 | 커서, 커서 | 사유 |
-| [ADR-0009](/Decisions/ADR-0009-자) | 자 | Accepted | 2026-01-01 | 갑 | 사유 |
-| [ADR-0010](/Decisions/ADR-0010-차) | 차 | x | x | 커서 | 사유 |
+| [ADR-0001](Decisions/ADR-0001-가.md) | 손으로 바꾼 제목 | Accepted | 2026-01-01 | 아키텍처 · 기반 기술 | 사유 |
+| [ADR-0002](Decisions/ADR-0002-나.md) | 나 | Accepted | 2026-01-01 | 커서, 미등록 | 사유 |
+| [ADR-0003](Decisions/ADR-0003-다.md) | 다 | Accepted | 2026-01-01 | 커서 | 사유 |
+| [ADR-0005](Decisions/ADR-0005-마.md) | 마 | Accepted | 2026-01-01 | 커서 | 사유 |
+| [ADR-0006](Decisions/ADR-0006-바.md) | 바 | Accepted | 2026-01-01 | 커서, 갑, 을, 아키텍처 · 기반 기술 | 사유 |
+| [ADR-0007](Decisions/ADR-0007-사.md) | 사 | Proposed | 2026-01-01 |  | 사유 |
+| [ADR-0008](Decisions/ADR-0008-아.md) | 아 | Accepted | 2026-01-01 | 커서, 커서 | 사유 |
+| [ADR-0009](Decisions/ADR-0009-자.md) | 자 | Accepted | 2026-01-01 | 갑 | 사유 |
+| [ADR-0010](Decisions/ADR-0010-차.md) | 차 | x | x | 커서 | 사유 |
 """,
     "Decisions/ADR-0001-가.md": """# ADR-0001: 가
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | Accepted (2항 — [ADR-0003](/Decisions/ADR-0003-다) 로 부분 대체) |
+| 상태 | Accepted (2항 — [ADR-0003](ADR-0003-다.md) 로 부분 대체) |
 | 결정일 | 2026-01-01 |
 | 이슈 | — |
 | 관련 모듈 | Layout |
@@ -998,13 +1012,13 @@ wire 세대 라벨 x 변종: [wire v2.x 형상](/Overview).
                                      "| 상태 | Accepted (1항 — ADR-0099 로 부분 대체) |\n"
                                      "| 결정일 | 2026-01-01 |\n| 이슈 | — |\n| 관련 모듈 | Layout |\n| 대체 | — |\n",
     "Decisions/ADR-0010-차.md": "# ADR 0010 차\n\n| 항목 | 내용 |\n|---|---|\n"
-                                     "| 상태 | Superseded by [ADR-0002](/Decisions/ADR-0002-나) · "
-                                     "[ADR-0003](/Decisions/ADR-0003-다) |\n"
+                                     "| 상태 | Superseded by [ADR-0002](ADR-0002-나.md) · "
+                                     "[ADR-0003](ADR-0003-다.md) |\n"
                                      "| 결정일 | 미상 |\n| 이슈 | — |\n| 관련 모듈 | Layout |\n| 대체 | — |\n",
     # 인덱스에서 누락된 현행 문서 (R9 의 실패 형태) -----------------------------
     "Orphan.md": "# 고아 문서\n\n어느 진입점에서도 링크되지 않고 인덱스 표에도 없다.\n",
     # 사료 -------------------------------------------------------------------
-    "Archives.md": "# Archives\n\n- [사료 v0.1](/Archives/Specs/alpha/alpha-spec-v0.1)\n",
+    "Archives.md": "# Archives\n\n- [사료 v0.1](Archives/Specs/alpha/alpha-spec-v0.1.md)\n",
     "Archives/Specs/alpha/alpha-spec-v0.1.md": "# Alpha Spec v0.1 (동결)\n",
     # 어디서도 링크되지 않는 사료 — 집합 S 에 새어 들면 G2 orphan · G7 누락으로 드러난다
     "Archives/Plan/옛계획.md": "# 옛 계획 (동결)\n",
@@ -1021,10 +1035,12 @@ SELF_TEST_CODE = {
 
 # 픽스처가 반드시 검출되어야 하는 위반 (gate, file, key)
 SELF_TEST_EXPECT = {
-    ("G1", "Specs/alpha/alpha-spec.md", "/NoSuchDoc"),
-    ("G1", "Specs/alpha/alpha-spec.md", "/Worklogs/2xx/23x/DOCUNOTE-232/Iter01-Planning-01-문서체계재설계-v0.1"),  # 작업 기록 링크는 대상이 없다
+    ("G1", "Specs/alpha/alpha-spec.md", "../../NoSuchDoc.md"),
+    ("G1", "Specs/alpha/alpha-spec.md", "../../Worklogs/2xx/23x/DOCUNOTE-232/Iter01-Planning-01-문서체계재설계-v0.1.md"),  # 작업 기록 링크는 대상이 없다
     ("G1", "Specs/alpha/alpha-spec.md", "/Docs/Overview"),                   # 평탄화 전 형식 링크
-    ("G5", "Specs/alpha/alpha-spec.md", "/Worklogs/2xx/23x/DOCUNOTE-232/Iter01-Planning-01-문서체계재설계-v0.1"),  # 작업 기록 대상 허용 없음
+    ("G1", "Specs/alpha/alpha-spec.md", "/Overview"),                        # 대상이 있어도 절대 경로
+    ("G1", "Specs/alpha/alpha-spec.md", "../../Overview"),                   # 확장자 생략 — 저장소 화면은 보충하지 않는다
+    ("G5", "Specs/alpha/alpha-spec.md", "../../Worklogs/2xx/23x/DOCUNOTE-232/Iter01-Planning-01-문서체계재설계-v0.1.md"),  # 작업 기록 대상 허용 없음
     ("G8", "Specs/alpha/alpha-spec.md", "label:Planning Worklog v0.1"),      # ⑥ 작업 기록 대상 면제 없음
     ("G2", "Orphan.md", "orphan"),
     ("G3", "Specs/alpha/alpha-spec.md",
@@ -1037,10 +1053,10 @@ SELF_TEST_EXPECT = {
     ("G3", "Overview.md", "pkg:domain/ghost"),
     ("G3", "Overview.md", "map:domain/beta"),
     ("G4", "Specs/beta/beta-spec-v0.3.md", "versioned-file"),
-    ("G5", "Specs/alpha/alpha-spec.md", "/Archives/Specs/alpha/alpha-spec-v0.1"),
+    ("G5", "Specs/alpha/alpha-spec.md", "../../Archives/Specs/alpha/alpha-spec-v0.1.md"),
     ("G6", "Specs/alpha/alpha-spec.md", "heading:3. 무표기 절"),
     ("G7", "Home.md", "missing-row:Orphan.md"),
-    ("G7", "Home.md", "phantom-row:/Ghost"),
+    ("G7", "Home.md", "phantom-row:Ghost.md"),
     ("G8", "Specs/alpha/alpha-spec.md", "label:Overview v1.2"),          # ① 비-legacy
     ("G8", "Specs/beta/beta-spec-v0.3.md", "label:Overview v1.2"),       # ② legacy 도 검출
     ("G8", "Specs/alpha/alpha-spec.md", "label:wire v2.6 형상"),         # ⑤ wire 세대는 라벨 밖에서만 보존
@@ -1069,6 +1085,8 @@ SELF_TEST_EXPECT = {
 # 픽스처에서 절대 검출되면 안 되는 것 (과검출 방지 — 게이트 정직성의 반대편)
 SELF_TEST_FORBID = {
     ("G1", "Specs/alpha/alpha-spec.md", "/NoSuchDocInFence"),  # 코드펜스 내부
+    ("G1", "Specs/alpha/alpha-spec.md", "https://example.com/docunote"),  # 외부 링크
+    ("G1", "Specs/alpha/alpha-spec.md", "#4-정상-절-계약"),               # 같은 문서 앵커
     ("G6", "Specs/alpha/alpha-spec.md", "heading:1. 계약 [계약]"),
     ("G6", "Specs/beta/beta-spec-v0.3.md", "heading:1. 계약"),        # legacy 면제
     ("G7", "Home.md", "missing-row:Specs/spec-template.md"),          # 템플릿은 S 밖
@@ -1091,7 +1109,7 @@ SELF_TEST_FORBID = {
     ("G7", "Home.md", "missing-row:Archives/Specs/alpha/alpha-spec-v0.1.md"),  # Archives 는 S 밖
     ("G2", "Archives/Plan/옛계획.md", "orphan"),                          # Archives 는 S 밖 (링크 없는 사료)
     ("G7", "Home.md", "missing-row:Archives/Plan/옛계획.md"),             # Archives 는 S 밖 (링크 없는 사료)
-    ("G5", "Archives.md", "/Archives/Specs/alpha/alpha-spec-v0.1"),       # Archives 색인 문서 면제
+    ("G5", "Archives.md", "Archives/Specs/alpha/alpha-spec-v0.1.md"),     # Archives 색인 문서 면제
 }
 
 # 강등되면 안 되는 항목 (warning 으로 내려오면 실패) — Overview 의 비-legacy 강제(NON_LEGACY_FORCED)가
@@ -1107,7 +1125,7 @@ SELF_TEST_WARNING_ONLY = {
     ("G3", "Specs/beta/beta-spec-v0.3.md",
      "path:app/src/main/java/com/starpiece/docunote/domain/beta/Missing.kt"),          # legacy
     ("G5", "Specs/beta/beta-spec-v0.3.md",
-     "/Archives/Specs/alpha/alpha-spec-v0.1"),                                    # legacy
+     "../../Archives/Specs/alpha/alpha-spec-v0.1.md"),                            # legacy
     ("G9", "Decisions.md", "vocab-unused:빈 주제"),                               # 소속 0건 어휘
 }
 
@@ -1116,16 +1134,16 @@ G9_ADR_HEAD = "\n\n| 항목 | 내용 |\n|---|---|\n"
 G9_CLEAN_FILES = {
     "Decisions/ADR-0001-첫결정.md":
         "# ADR-0001: 첫 결정 — 부제" + G9_ADR_HEAD +
-        "| 상태 | Accepted (2항 — [ADR-0003](/Decisions/ADR-0003-셋째) 로 부분 대체) |\n"
+        "| 상태 | Accepted (2항 — [ADR-0003](ADR-0003-셋째.md) 로 부분 대체) |\n"
         "| 결정일 | 2026-01-02 (주석) |\n| 이슈 | — |\n| 관련 모듈 | Layout |\n| 대체 | — |\n",
     "Decisions/ADR-0002-둘째.md":
         "# ADR-0002: 둘째 결정" + G9_ADR_HEAD +
-        "| 상태 | Superseded by [ADR-0003](/Decisions/ADR-0003-셋째) |\n"
+        "| 상태 | Superseded by [ADR-0003](ADR-0003-셋째.md) |\n"
         "| 결정일 | 2026-01-03 |\n| 이슈 | — |\n| 관련 모듈 | Layout |\n| 대체 | — |\n",
     "Decisions/ADR-0003-셋째.md":
         "# ADR-0003: 셋째 결정" + G9_ADR_HEAD +
         "| 상태 | Accepted |\n| 결정일 | 2026-01-04 |\n| 이슈 | — |\n| 관련 모듈 | Layout |\n"
-        "| 대체 | Supersedes [ADR-0002](/Decisions/ADR-0002-둘째) · [ADR-0001](/Decisions/ADR-0001-첫결정) 2항 부분 대체 |\n",
+        "| 대체 | Supersedes [ADR-0002](ADR-0002-둘째.md) · [ADR-0001](ADR-0001-첫결정.md) 2항 부분 대체 |\n",
     "Specs/alpha/alpha-spec.md": "# Docunote Alpha Spec\n\n## 3. 관련 ADR [위임]\n",
     "Specs/spec-template.md": "# 템플릿\n\n## 9. 관련 ADR [위임]\n",
     "Decisions.md": """# Decisions
@@ -1142,7 +1160,7 @@ G9_CLEAN_FILES = {
 <!-- ADR-LEDGER MODULES BEGIN -->
 | 모듈 Spec | 관련 ADR 절 |
 |---|---|
-| [Alpha Spec](/Specs/alpha/alpha-spec) | §3 관련 ADR |
+| [Alpha Spec](Specs/alpha/alpha-spec.md) | §3 관련 ADR |
 <!-- ADR-LEDGER MODULES END -->
 
 ## 주제별 결정
@@ -1154,9 +1172,9 @@ G9_CLEAN_FILES = {
 
 | 번호 | 제목 | 상태 | 결정일 | 소속 |
 |---|---|---|---|---|
-| [ADR-0001](/Decisions/ADR-0001-첫결정) | 첫 결정 | Accepted · 부분 대체 → [ADR-0003](/Decisions/ADR-0003-셋째) | 2026-01-02 | 주 |
-| [ADR-0002](/Decisions/ADR-0002-둘째) | 둘째 결정 | Superseded → [ADR-0003](/Decisions/ADR-0003-셋째) | 2026-01-03 | 주 |
-| [ADR-0003](/Decisions/ADR-0003-셋째) | 셋째 결정 | Accepted | 2026-01-04 | 보조 |
+| [ADR-0001](Decisions/ADR-0001-첫결정.md) | 첫 결정 | Accepted · 부분 대체 → [ADR-0003](Decisions/ADR-0003-셋째.md) | 2026-01-02 | 주 |
+| [ADR-0002](Decisions/ADR-0002-둘째.md) | 둘째 결정 | Superseded → [ADR-0003](Decisions/ADR-0003-셋째.md) | 2026-01-03 | 주 |
+| [ADR-0003](Decisions/ADR-0003-셋째.md) | 셋째 결정 | Accepted | 2026-01-04 | 보조 |
 
 ### 커서
 
@@ -1164,16 +1182,16 @@ G9_CLEAN_FILES = {
 
 | 번호 | 제목 | 상태 | 결정일 | 소속 |
 |---|---|---|---|---|
-| [ADR-0003](/Decisions/ADR-0003-셋째) | 셋째 결정 | Accepted | 2026-01-04 | 주 |
+| [ADR-0003](Decisions/ADR-0003-셋째.md) | 셋째 결정 | Accepted | 2026-01-04 | 주 |
 <!-- ADR-LEDGER TOPICS END -->
 
 ## 원장
 
 | 번호 | 제목 | 상태 | 결정일 | 주제 | 등재 사유 |
 |---|---|---|---|---|---|
-| [ADR-0001](/Decisions/ADR-0001-첫결정) | 첫 결정 | Accepted · 부분 대체 → [ADR-0003](/Decisions/ADR-0003-셋째) | 2026-01-02 | 아키텍처 · 기반 기술 | 사유 1 |
-| [ADR-0002](/Decisions/ADR-0002-둘째) | 둘째 결정 | Superseded → [ADR-0003](/Decisions/ADR-0003-셋째) | 2026-01-03 | 아키텍처 · 기반 기술 | 사유 2 |
-| [ADR-0003](/Decisions/ADR-0003-셋째) | 셋째 결정 | Accepted | 2026-01-04 | 커서, 아키텍처 · 기반 기술 | 사유 `a \\| b` |
+| [ADR-0001](Decisions/ADR-0001-첫결정.md) | 첫 결정 | Accepted · 부분 대체 → [ADR-0003](Decisions/ADR-0003-셋째.md) | 2026-01-02 | 아키텍처 · 기반 기술 | 사유 1 |
+| [ADR-0002](Decisions/ADR-0002-둘째.md) | 둘째 결정 | Superseded → [ADR-0003](Decisions/ADR-0003-셋째.md) | 2026-01-03 | 아키텍처 · 기반 기술 | 사유 2 |
+| [ADR-0003](Decisions/ADR-0003-셋째.md) | 셋째 결정 | Accepted | 2026-01-04 | 커서, 아키텍처 · 기반 기술 | 사유 `a \\| b` |
 """,
 }
 
@@ -1208,9 +1226,9 @@ G9_ROOTS = [
     ("C 정상 원장 (위반 0)", G9_CLEAN_FILES, set(), None),
     ("C2 원장 표 생성 칸만 손으로 바꿈 (④ 단독)",
      dict(G9_CLEAN_FILES, **{"Decisions.md": _sub1(
-         _G9_LEDGER_C, "| 둘째 결정 | Superseded → [ADR-0003](/Decisions/ADR-0003-셋째) | 2026-01-03 | "
+         _G9_LEDGER_C, "| 둘째 결정 | Superseded → [ADR-0003](Decisions/ADR-0003-셋째.md) | 2026-01-03 | "
                        "아키텍처 · 기반 기술 | 사유 2 |",
-         "| 손으로 바꾼 제목 | Superseded → [ADR-0003](/Decisions/ADR-0003-셋째) | 2026-01-03 | "
+         "| 손으로 바꾼 제목 | Superseded → [ADR-0003](Decisions/ADR-0003-셋째.md) | 2026-01-03 | "
          "아키텍처 · 기반 기술 | 사유 2 |")}),
      {("G9", "Decisions.md", "stale")},
      None),

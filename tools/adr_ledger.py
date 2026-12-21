@@ -15,7 +15,7 @@
 
 생성 규칙
 ---------
-  번호     `[ADR-NNNN](/Decisions/{파일 stem})`
+  번호     `[ADR-NNNN](Decisions/{파일 이름})` — `Decisions.md` 기준 상대 경로, 확장자까지
   제목     H1 `# ADR-NNNN: {제목}` 의 첫 " — " 앞 본제목 (없으면 전체), `|` 는 `\\|`
   상태     `Accepted` / `Accepted · 부분 대체 → {대체한 ADR}` / `Superseded → {ADR}` / `Deprecated`
            — 상태 행이 참조한 ADR 링크는 파일 stem 에서 다시 만들고, 파일이 없으면 글자로 쓴다
@@ -149,7 +149,8 @@ class Adr:
 
     @property
     def link_path(self):
-        return "/%s/%s" % (DECISIONS_DIR, self.stem)
+        """`Decisions.md`(Wiki 트리 루트) 기준 상대 링크 경로."""
+        return "%s/%s.md" % (DECISIONS_DIR, self.stem)
 
     def status_refs(self):
         return sorted(set(int(x) for x in ADR_REF_RE.findall(self.rows.get("상태", ""))) - {self.num})
@@ -511,7 +512,7 @@ def render(text, adrs, specs, notices=None):
     # 모듈별 경로
     mod = [MODULE_TABLE_HEADER, "|---|---|"]
     for (rel, name, sec) in specs:
-        link = "[%s](/%s)" % (escape_cell(name), rel[:-3])
+        link = "[%s](%s)" % (escape_cell(name), rel)
         mod.append(join_row([link, "§%s 관련 ADR" % sec if sec else "—"]))
     modules_body = "\n".join(mod)
 
@@ -712,7 +713,7 @@ ST_ADRS = {
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | Accepted (Decision Outcome 2항 — [ADR-0003](/Decisions/옛-링크-문면) 로 부분 대체) |
+| 상태 | Accepted (Decision Outcome 2항 — [ADR-0003](옛-링크-문면.md) 로 부분 대체) |
 | 결정일 | 2026-01-02 (확인 가능한 최초 기록일) |
 | 이슈 | — |
 | 관련 모듈 | 전 모듈 |
@@ -726,7 +727,7 @@ ST_ADRS = {
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | Superseded by [ADR-0003](/Decisions/ADR-0003-셋째) |
+| 상태 | Superseded by [ADR-0003](ADR-0003-셋째.md) |
 | 결정일 | 2026-01-03 |
 | 이슈 | DOCUNOTE-1 |
 | 관련 모듈 | Layout |
@@ -740,7 +741,7 @@ ST_ADRS = {
 | 결정일 | 2026-01-04 |
 | 이슈 | DOCUNOTE-2 |
 | 관련 모듈 | Layout |
-| 대체 | Supersedes [ADR-0002](/Decisions/ADR-0002-둘째) · [ADR-0001](/Decisions/ADR-0001-첫결정) 2항 부분 대체 |
+| 대체 | Supersedes [ADR-0002](ADR-0002-둘째.md) · [ADR-0001](ADR-0001-첫결정.md) 2항 부분 대체 |
 """,
     "ADR-0004-넷째.md": """# ADR-0004: 넷째 — 원장 행이 아직 없다
 
@@ -787,8 +788,8 @@ ST_LEDGER = """# Decisions
 
 | 번호 | 제목 | 상태 | 결정일 | 주제 | 등재 사유 |
 |---|---|---|---|---|---|
-| [ADR-0003](/Decisions/ADR-0003-셋째) | 낡은 제목 | 낡은 상태 | 2000-01-01 | 커서, 아키텍처 · 기반 기술 | 사유 `a \\| b` 와 [링크](/Overview) |
-| [ADR-0001](/엉뚱한-링크) | x | x | x | 아키텍처 · 기반 기술 | 소급 — 사유 1 |
+| [ADR-0003](Decisions/ADR-0003-셋째.md) | 낡은 제목 | 낡은 상태 | 2000-01-01 | 커서, 아키텍처 · 기반 기술 | 사유 `a \\| b` 와 [링크](Overview.md) |
+| [ADR-0001](엉뚱한-링크.md) | x | x | x | 아키텍처 · 기반 기술 | 소급 — 사유 1 |
 | ADR-0002 |  |  |  | 아키텍처 · 기반 기술, 미등록 | 사유 2 |
 
 ## 번호 부여에 관한 기록
@@ -813,8 +814,8 @@ ST_EXPECTED = """# Decisions
 <!-- ADR-LEDGER MODULES BEGIN -->
 | 모듈 Spec | 관련 ADR 절 |
 |---|---|
-| [Alpha Spec](/Specs/alpha/alpha-spec) | §3 관련 ADR |
-| [Beta Spec](/Specs/beta/beta-spec) | — |
+| [Alpha Spec](Specs/alpha/alpha-spec.md) | §3 관련 ADR |
+| [Beta Spec](Specs/beta/beta-spec.md) | — |
 <!-- ADR-LEDGER MODULES END -->
 
 ## 주제별 결정
@@ -826,9 +827,9 @@ ST_EXPECTED = """# Decisions
 
 | 번호 | 제목 | 상태 | 결정일 | 소속 |
 |---|---|---|---|---|
-| [ADR-0001](/Decisions/ADR-0001-첫결정) | 첫 결정 | Accepted · 부분 대체 → [ADR-0003](/Decisions/ADR-0003-셋째) | 2026-01-02 | 주 |
-| [ADR-0002](/Decisions/ADR-0002-둘째) | A\\|B 비교 | Superseded → [ADR-0003](/Decisions/ADR-0003-셋째) | 2026-01-03 | 주 |
-| [ADR-0003](/Decisions/ADR-0003-셋째) | 셋째 결정 | Accepted | 2026-01-04 | 보조 |
+| [ADR-0001](Decisions/ADR-0001-첫결정.md) | 첫 결정 | Accepted · 부분 대체 → [ADR-0003](Decisions/ADR-0003-셋째.md) | 2026-01-02 | 주 |
+| [ADR-0002](Decisions/ADR-0002-둘째.md) | A\\|B 비교 | Superseded → [ADR-0003](Decisions/ADR-0003-셋째.md) | 2026-01-03 | 주 |
+| [ADR-0003](Decisions/ADR-0003-셋째.md) | 셋째 결정 | Accepted | 2026-01-04 | 보조 |
 
 ### 커서
 
@@ -836,17 +837,17 @@ ST_EXPECTED = """# Decisions
 
 | 번호 | 제목 | 상태 | 결정일 | 소속 |
 |---|---|---|---|---|
-| [ADR-0003](/Decisions/ADR-0003-셋째) | 셋째 결정 | Accepted | 2026-01-04 | 주 |
+| [ADR-0003](Decisions/ADR-0003-셋째.md) | 셋째 결정 | Accepted | 2026-01-04 | 주 |
 <!-- ADR-LEDGER TOPICS END -->
 
 ## 원장
 
 | 번호 | 제목 | 상태 | 결정일 | 주제 | 등재 사유 |
 |---|---|---|---|---|---|
-| [ADR-0001](/Decisions/ADR-0001-첫결정) | 첫 결정 | Accepted · 부분 대체 → [ADR-0003](/Decisions/ADR-0003-셋째) | 2026-01-02 | 아키텍처 · 기반 기술 | 소급 — 사유 1 |
-| [ADR-0002](/Decisions/ADR-0002-둘째) | A\\|B 비교 | Superseded → [ADR-0003](/Decisions/ADR-0003-셋째) | 2026-01-03 | 아키텍처 · 기반 기술, 미등록 | 사유 2 |
-| [ADR-0003](/Decisions/ADR-0003-셋째) | 셋째 결정 | Accepted | 2026-01-04 | 커서, 아키텍처 · 기반 기술 | 사유 `a \\| b` 와 [링크](/Overview) |
-| [ADR-0004](/Decisions/ADR-0004-넷째) | 넷째 | Accepted · 부분 대체 → ADR-0009 | 2026-01-05 |  |  |
+| [ADR-0001](Decisions/ADR-0001-첫결정.md) | 첫 결정 | Accepted · 부분 대체 → [ADR-0003](Decisions/ADR-0003-셋째.md) | 2026-01-02 | 아키텍처 · 기반 기술 | 소급 — 사유 1 |
+| [ADR-0002](Decisions/ADR-0002-둘째.md) | A\\|B 비교 | Superseded → [ADR-0003](Decisions/ADR-0003-셋째.md) | 2026-01-03 | 아키텍처 · 기반 기술, 미등록 | 사유 2 |
+| [ADR-0003](Decisions/ADR-0003-셋째.md) | 셋째 결정 | Accepted | 2026-01-04 | 커서, 아키텍처 · 기반 기술 | 사유 `a \\| b` 와 [링크](Overview.md) |
+| [ADR-0004](Decisions/ADR-0004-넷째.md) | 넷째 | Accepted · 부분 대체 → ADR-0009 | 2026-01-05 |  |  |
 
 ## 번호 부여에 관한 기록
 
@@ -944,14 +945,14 @@ def self_test():
         # ① 수기 칸 보존 (바이트 동일)
         c3 = _cells(got, 3)
         case("수기 칸 보존 — 이스케이프 · 백틱 · 링크", c3 is not None and
-             c3[5] == "사유 `a \\| b` 와 [링크](/Overview)" and c3[4] == "커서, 아키텍처 · 기반 기술")
+             c3[5] == "사유 `a \\| b` 와 [링크](Overview.md)" and c3[4] == "커서, 아키텍처 · 기반 기술")
         case("수기 칸 보존 — 어휘 밖 값도 그대로", (_cells(got, 2) or [""] * 6)[4] == "아키텍처 · 기반 기술, 미등록")
         # ② 본제목
         case("본제목 — ' — ' 앞만", (_cells(got, 1) or [""] * 6)[1] == "첫 결정")
         case("본제목 — 부제 없으면 전체 · `|` 이스케이프", (_cells(got, 2) or [""] * 6)[1] == "A\\|B 비교")
         # ③ 상태 요약 · 링크 재생성 · 파일 없는 참조
         case("상태 — 부분 대체 · 링크는 stem 에서 재생성",
-             (_cells(got, 1) or [""] * 6)[2] == "Accepted · 부분 대체 → [ADR-0003](/Decisions/ADR-0003-셋째)")
+             (_cells(got, 1) or [""] * 6)[2] == "Accepted · 부분 대체 → [ADR-0003](Decisions/ADR-0003-셋째.md)")
         case("상태 — Superseded", (_cells(got, 2) or [""] * 6)[2].startswith("Superseded → [ADR-0003]"))
         case("상태 — 파일 없는 참조는 글자", (_cells(got, 4) or [""] * 6)[2] == "Accepted · 부분 대체 → ADR-0009")
         # ④ 결정일

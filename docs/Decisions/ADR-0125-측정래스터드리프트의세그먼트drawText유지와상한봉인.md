@@ -10,16 +10,16 @@
 
 ## Context
 
-측정 격자를 정준 DPI(72f)에 고정하면([ADR-0123](/Decisions/ADR-0123-레이아웃측정정준DPI72f채택과측정래스터PaintPool역할분리)) 화면 매체에서는 측정 Paint(T = 11px@11pt)와 래스터 Paint(T = 42.78px@280dpi)의 크기가 달라진다. 텍스트 렌더러는 줄을 세그먼트(run 경계로 나뉜 조각) 단위로 그린다 — 세그먼트마다 `drawText(text, currentX, baselineY, paint)` 를 부르고 `currentX` 를 측정 EMU 의 px 환산만큼 전진시킨다. 세그먼트 안의 글리프 위치는 래스터 Paint 의 advance 가 정하고, 세그먼트 경계·정렬 기준·캐럿·선택 rect 는 측정 EMU 가 정하므로, 두 advance 의 차 δ 가 줄 끝에서 누적된다. 선형 advance([ADR-0124](/Decisions/ADR-0124-텍스트측정래스터Paint의선형advance채택)) 아래에서 δ 의 원천은 래스터 T 의 26.6 절사(72dpi 의 T 는 정확), advance 의 1/256 px 절사가 T 마다 다르게 떨어지는 것, EMU `toLong` 뿐이다 — 실측 상한은 단독 글리프 문단('1'·'J'·'가')에서 글리프당 ≤ 0.007px, 줄당 ≤ 0.5px@280 이고, 임의 글리프의 항별 도출식 상한은 ≈ 0.03px/글리프다. PDF(72dpi)는 두 Paint 의 T 가 같아 δ = 0 이다. 선형 advance 없이(hinted)는 'J' 66자 줄에서 −86px@280 로 ≈ 4 글리프가 어긋난다 — 그 경우 세그먼트 단위 유지는 불가능하다.
+측정 격자를 정준 DPI(72f)에 고정하면([ADR-0123](ADR-0123-레이아웃측정정준DPI72f채택과측정래스터PaintPool역할분리.md)) 화면 매체에서는 측정 Paint(T = 11px@11pt)와 래스터 Paint(T = 42.78px@280dpi)의 크기가 달라진다. 텍스트 렌더러는 줄을 세그먼트(run 경계로 나뉜 조각) 단위로 그린다 — 세그먼트마다 `drawText(text, currentX, baselineY, paint)` 를 부르고 `currentX` 를 측정 EMU 의 px 환산만큼 전진시킨다. 세그먼트 안의 글리프 위치는 래스터 Paint 의 advance 가 정하고, 세그먼트 경계·정렬 기준·캐럿·선택 rect 는 측정 EMU 가 정하므로, 두 advance 의 차 δ 가 줄 끝에서 누적된다. 선형 advance([ADR-0124](ADR-0124-텍스트측정래스터Paint의선형advance채택.md)) 아래에서 δ 의 원천은 래스터 T 의 26.6 절사(72dpi 의 T 는 정확), advance 의 1/256 px 절사가 T 마다 다르게 떨어지는 것, EMU `toLong` 뿐이다 — 실측 상한은 단독 글리프 문단('1'·'J'·'가')에서 글리프당 ≤ 0.007px, 줄당 ≤ 0.5px@280 이고, 임의 글리프의 항별 도출식 상한은 ≈ 0.03px/글리프다. PDF(72dpi)는 두 Paint 의 T 가 같아 δ = 0 이다. 선형 advance 없이(hinted)는 'J' 66자 줄에서 −86px@280 로 ≈ 4 글리프가 어긋난다 — 그 경우 세그먼트 단위 유지는 불가능하다.
 
 δ 와 별개로 현행에도 있는 항이 하나 더 있다. 줄바꿈기는 `breakText` 를 run 잔여 전체를 컨텍스트로 부르고, 잘린 세그먼트의 폭은 세그먼트만을 컨텍스트로 잰다. 따라서 세그먼트 마지막 글리프가 fit 판정에서는 커닝 advance, 세그먼트 폭에서는 비커닝 advance 로 잡혀 `line.width` 가 본문 폭을 세그먼트마다 ≤ |kern| 만큼 초과할 수 있다('J'+'J' 11pt = 0.4961px@72 = 6,301 EMU). 이 항은 측정↔래스터 사이의 δ 가 아니라 "fit 판정 폭 대 세그먼트 합" 의 잔차이며 정준화·플래그·`getRunAdvance` 와 무관하다.
 
-캔버스 `scale` 로 정준 Paint 를 확대해 그리는 길은 Renderer Spec §1.3("캔버스 변환 트릭 사용 안 함")·`DefaultPageRenderer` KDoc("canvas.scale 접근은 Paint 속성과 충돌")·[ADR-0099](/Decisions/ADR-0099-콘텐츠캔버스노드extent예산절사채택) 옵션 C 기각 사유("텍스트 래스터가 확대를 탐")와 정면으로 충돌한다.
+캔버스 `scale` 로 정준 Paint 를 확대해 그리는 길은 Renderer Spec §1.3("캔버스 변환 트릭 사용 안 함")·`DefaultPageRenderer` KDoc("canvas.scale 접근은 Paint 속성과 충돌")·[ADR-0099](ADR-0099-콘텐츠캔버스노드extent예산절사채택.md) 옵션 C 기각 사유("텍스트 래스터가 확대를 탐")와 정면으로 충돌한다.
 
 ## Decision Drivers
 
 - 120Hz 예산 — 프레임 경로(`renderParagraph` 세그먼트 루프)는 코드 무변경이어야 하고, 프레임당 save/scale/restore 나 글리프 배열 유지 비용을 추가하지 않는다.
-- 지각 정합 — [ADR-0036](/Decisions/ADR-0036-페이지표시슬라이스단일생산자계약) 의 취지("탭한 글리프 = 캐럿")를 정준화 뒤에도 지켜야 한다. 선형 advance 아래 δ ≤ 0.5px@280 은 1px 미만이라 사용자 가시 범위 밖이다.
+- 지각 정합 — [ADR-0036](ADR-0036-페이지표시슬라이스단일생산자계약.md) 의 취지("탭한 글리프 = 캐럿")를 정준화 뒤에도 지켜야 한다. 선형 advance 아래 δ ≤ 0.5px@280 은 1px 미만이라 사용자 가시 범위 밖이다.
 - 계약 보존 — Renderer Spec §1.3 과 ADR-0099 옵션 C 기각 사유는 재개봉하지 않는다.
 - 봉인 — δ 의 산식과 상한을 자동 가드로 고정해 이후 플래그·폰트·측정 경로 변경이 상한을 넘으면 즉시 드러나게 한다.
 
@@ -47,4 +47,4 @@ B 는 선형 advance 가 δ 를 구조에서 없앤 뒤에는 실익이 없고, 
 ## 근거 기록
 
 - Worklog: [Iter01 Investigation 01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-270) §4.4(D3 후보 표·C 선례 충돌) · [Iter01 Investigation 02](https://starpiecenet.atlassian.net/browse/DOCUNOTE-270) §8.2(글리프당 δ)·§8.3(줄 끝 δ)·§8.4(커닝 경계 항) · [Iter01 Planning 01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-270) §2.2·§2.5 G3·P19
-- 관련 결정: [ADR-0124](/Decisions/ADR-0124-텍스트측정래스터Paint의선형advance채택)(δ 이론값 0 의 전제) · [ADR-0099](/Decisions/ADR-0099-콘텐츠캔버스노드extent예산절사채택)(옵션 C 기각 보존) · [ADR-0036](/Decisions/ADR-0036-페이지표시슬라이스단일생산자계약)(지각 정합 취지)
+- 관련 결정: [ADR-0124](ADR-0124-텍스트측정래스터Paint의선형advance채택.md)(δ 이론값 0 의 전제) · [ADR-0099](ADR-0099-콘텐츠캔버스노드extent예산절사채택.md)(옵션 C 기각 보존) · [ADR-0036](ADR-0036-페이지표시슬라이스단일생산자계약.md)(지각 정합 취지)

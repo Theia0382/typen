@@ -42,4 +42,4 @@
 - 이슈: [DOCUNOTE-308](https://starpiecenet.atlassian.net/browse/DOCUNOTE-308) / 분석 기점 commit: `2e11a681e` (외부 열기 성공 시 `navController.navigate(AppRoutes.editor(item.id))` 가 지금 백 스택 위에 쌓음)
 - 사용자 확정: 2026-10-11 (게이트 ① D1 = B — "D 전 항목 권장안 승인한다.")
 - 등재 판정: 실질 대안 2(현행 쌓기 / Library 위 교체) + "왜 외부 열기 전에 보던 Editor 로 돌아갈 수 없나" 6개월 뒤 질문
-- 관련 결정: [ADR-0241](/Decisions/ADR-0241-사용자가확인한문서연산은앱수명에서완주하고결과는앱수준알림으로뜬다) (외부 열기 Import 의 앱 수명 실행과 이동 요청 대기열 — 이 결정은 그 요청을 소비할 때의 백 스택 규칙)
+- 관련 결정: [ADR-0241](ADR-0241-사용자가확인한문서연산은앱수명에서완주하고결과는앱수준알림으로뜬다.md) (외부 열기 Import 의 앱 수명 실행과 이동 요청 대기열 — 이 결정은 그 요청을 소비할 때의 백 스택 규칙)

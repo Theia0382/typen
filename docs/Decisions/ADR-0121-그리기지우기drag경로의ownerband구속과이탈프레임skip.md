@@ -2,7 +2,7 @@
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | Accepted (Decision Outcome **1항**(그리기 좌표 소비 skip 부분)·**2항**·**4항** 과 Consequences 의 "in-band clamp 규약과 대칭"·"page 를 가로지르는 한 획은 그릴 수 없다" 항 — [ADR-0127](/Decisions/ADR-0127-그리기drag의owner기준연속사상과페이지사각형시작게이트) 로 부분 대체 · 1항의 지우기 skip·3항과 나머지 Consequences 는 유효) |
+| 상태 | Accepted (Decision Outcome **1항**(그리기 좌표 소비 skip 부분)·**2항**·**4항** 과 Consequences 의 "in-band clamp 규약과 대칭"·"page 를 가로지르는 한 획은 그릴 수 없다" 항 — [ADR-0127](ADR-0127-그리기drag의owner기준연속사상과페이지사각형시작게이트.md) 로 부분 대체 · 1항의 지우기 skip·3항과 나머지 Consequences 는 유효) |
 | 결정일 | 2026-09-21 |
 | 이슈 | DOCUNOTE-258 |
 | 관련 모듈 | Gesture (입력 어댑터), Handwriting, Shape |
@@ -51,5 +51,5 @@
 - Worklog: [Iter01 Investigation-01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-258)(§2.7 동일 패턴 3곳 전수 · §4.4 처분 대안 · D2/P6) · [Iter01 Planning-01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-258)(§2.2 세 지점 설계 · 하네스 X 가드 · ADR 처분)
 - 사용자 확정(2026-09-21, 게이트 ①): D2=A(세 경로 본 이슈 편입 — B 별도 이슈 / C 지우개 제외 기각) · P6(skip — owner-local 무clamp 연장 기각).
 - 선행 결정: 지우개 시각 커서의 이탈 프레임 숨김 — [DOCUNOTE-250 Iter01 Planning-01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-250) §2.5.1 · [DOCUNOTE-250 Iter01 Implementation-05](https://starpiecenet.atlassian.net/browse/DOCUNOTE-250)(지우기 대상 고정은 그 시점에 미개봉으로 남겼다 — 본 결정이 닫는다).
-- 관련 ADR: [ADR-0010](/Decisions/ADR-0010-element좌표owner페이지로컬EMU)(owner page-local 절대 EMU 계약 — 준수) · [ADR-0014](/Decisions/ADR-0014-제스처엔진presentation귀속)(처분은 입력 어댑터에, application 은 band 비인지) · [ADR-0026](/Decisions/ADR-0026-캔버스콘텐츠의viewport경계클리핑소유)(viewport 경계 clip 의 소유 — live 프리뷰 레이어의 clip 정책 무접촉)
-- 관련 문서: [handwriting Spec](/Specs/handwriting/docunote-handwriting-spec) §4.3 · [shape Spec](/Specs/shape/docunote-shape-spec) §4.4
+- 관련 ADR: [ADR-0010](ADR-0010-element좌표owner페이지로컬EMU.md)(owner page-local 절대 EMU 계약 — 준수) · [ADR-0014](ADR-0014-제스처엔진presentation귀속.md)(처분은 입력 어댑터에, application 은 band 비인지) · [ADR-0026](ADR-0026-캔버스콘텐츠의viewport경계클리핑소유.md)(viewport 경계 clip 의 소유 — live 프리뷰 레이어의 clip 정책 무접촉)
+- 관련 문서: [handwriting Spec](../Specs/handwriting/docunote-handwriting-spec.md) §4.3 · [shape Spec](../Specs/shape/docunote-shape-spec.md) §4.4

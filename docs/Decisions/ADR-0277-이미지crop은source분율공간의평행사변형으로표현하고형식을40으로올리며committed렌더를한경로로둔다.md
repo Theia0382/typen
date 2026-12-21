@@ -63,4 +63,4 @@
 - 사용자 확정(2026-10-17): 기울인 이미지의 리사이즈는 반대편 고정 · crop rect 기준(변 중점 핸들 처분 선택지를 철회하고 보정으로 해소)
 - 사용자 확정(2026-10-18, Iteration 03 — 위 철회의 부분 철회): "추가로 D4 부분 철회. 90도 배수에서만 모서리 리사이즈를 제공한다." · 기준 "crop rect 와 이미지 사이 (Recommended)" · 기울면 "꼭짓점은 비율 고정으로"(변 중점 숨김). 구현 topic `5dd640323`(정정 `1deb3ccc5`) — `ImageCrop?.isAlignedToImageAxes` · `HandlePosition.boundsHandlePositions(…, includeEdgeMidpoints)`
 - 경위: 형식 bump 는 설계 초안이 minor 3.1 이었고, 설계 검증이 형식 정책상 시맨틱 변경(major)으로 판정해 major 4.0 으로 확정했다
-- 관련 결정: [ADR-0276](/Decisions/ADR-0276-이미지자르기모드의회전은croprect를돌리고이미지는화면에고정하며croprect드래그는source안에서옮긴다)(자르기 모드 crop rect 회전 — 이 표현의 소비자) · [ADR-0215](/Decisions/ADR-0215-문서원본의문서값밖보유와페이지단위컨테이너형식30)(형식 3.0 — 컨테이너 구조는 그대로, Major 판 선택 규칙 유지)
+- 관련 결정: [ADR-0276](ADR-0276-이미지자르기모드의회전은croprect를돌리고이미지는화면에고정하며croprect드래그는source안에서옮긴다.md)(자르기 모드 crop rect 회전 — 이 표현의 소비자) · [ADR-0215](ADR-0215-문서원본의문서값밖보유와페이지단위컨테이너형식30.md)(형식 3.0 — 컨테이너 구조는 그대로, Major 판 선택 규칙 유지)

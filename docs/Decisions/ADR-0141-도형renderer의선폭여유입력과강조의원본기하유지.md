@@ -6,7 +6,7 @@
 | 결정일 | 2026-09-23 |
 | 이슈 | DOCUNOTE-294 |
 | 관련 모듈 | Rendering (도형 renderer 인터페이스 · Editor 합성층 강조 Layer), Shape (도형 renderer 구현) |
-| 대체 | [ADR-0139](/Decisions/ADR-0139-되돌림강조형상의element종류별정책과표시기하합성층소유) 의 Decision Outcome 중 3항 도형 항의 "renderer 인터페이스를 넓히지 않고" 부분 **부분 대체** (강조 스타일 사본 · 경로 산출 비복제 · 경로 캐시 공유와 1·2·4~8항은 유효하므로 ADR-0139 는 Accepted 로 남는다) |
+| 대체 | [ADR-0139](ADR-0139-되돌림강조형상의element종류별정책과표시기하합성층소유.md) 의 Decision Outcome 중 3항 도형 항의 "renderer 인터페이스를 넓히지 않고" 부분 **부분 대체** (강조 스타일 사본 · 경로 산출 비복제 · 경로 캐시 공유와 1·2·4~8항은 유효하므로 ADR-0139 는 Accepted 로 남는다) |
 
 ## Context
 
@@ -50,5 +50,5 @@ Undo·Redo 로 되돌린 도형은 편집 화면에서 자기 윤곽으로 일�
 
 - Worklog: [DOCUNOTE-294 Iter03 Investigation-01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-294)(화살촉 과대의 기제 · 도형 6 종 선 폭 종속 기하 전수 · 선택지 A/B) · [Iter03 Planning-01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-294)(입력 표면 · 두께 가산 지점 · 목 객체 검증 함정 실측)
 - 사용자 확정(2026-09-23): A.
-- 관련 ADR: [ADR-0139](/Decisions/ADR-0139-되돌림강조형상의element종류별정책과표시기하합성층소유)(강조 형상의 종류별 정책 — 3항 도형 항 일부 부분 대체, 나머지 유지)
+- 관련 ADR: [ADR-0139](ADR-0139-되돌림강조형상의element종류별정책과표시기하합성층소유.md)(강조 형상의 종류별 정책 — 3항 도형 항 일부 부분 대체, 나머지 유지)
 - 코드 기준: 브랜치 `feature/DOCUNOTE-294-undo-reveal`, HEAD `1313c7fe`

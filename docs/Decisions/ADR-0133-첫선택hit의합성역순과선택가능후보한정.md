@@ -12,7 +12,7 @@
 
 페이지의 자유 배치 element 중 선택할 수 있는 것은 도형과 이미지뿐이다 — 손글씨 획에는 선택 경로가 없고, 개별 조작은 지우개가 자체 교차 판정으로만 한다. overlay hit-test 의 production 소비자는 첫 선택(빈 선택 상태의 tap · 미선택 element 의 grab · long-press) 하나이며, hit 결과가 손글씨면 선택 해상은 "선택 없음" 으로 끝난다. 손글씨 획의 hit 는 path 가 아니라 bounds 사각형으로 판정한다.
 
-겹침 층 모델([ADR-0132](/Decisions/ADR-0132-overlay겹침순서의겹침층모델과구문서reader관용정규화))에서 손글씨는 항상 도형·이미지 위 층이다. hit 를 "합성 순서의 정확한 역순" 으로만 두면, 손글씨 획의 bounds 안에 있는 모든 도형·이미지는 첫 tap 으로 잡을 수 없다 — 손글씨 주석을 단 이미지·도형이 선택 불가가 되고, "맨 뒤로" 로 보낸 element 를 선택 해제 뒤 그 영역에서 다시 잡을 수 없다. 한편 기존 hit 는 렌더와 다른 정렬 사본을 들고 있어, 같은 `zOrder` 끼리 겹친 지점에서 시각상 가장 아래 element 를 골랐다(동률 역전).
+겹침 층 모델([ADR-0132](ADR-0132-overlay겹침순서의겹침층모델과구문서reader관용정규화.md))에서 손글씨는 항상 도형·이미지 위 층이다. hit 를 "합성 순서의 정확한 역순" 으로만 두면, 손글씨 획의 bounds 안에 있는 모든 도형·이미지는 첫 tap 으로 잡을 수 없다 — 손글씨 주석을 단 이미지·도형이 선택 불가가 되고, "맨 뒤로" 로 보낸 element 를 선택 해제 뒤 그 영역에서 다시 잡을 수 없다. 한편 기존 hit 는 렌더와 다른 정렬 사본을 들고 있어, 같은 `zOrder` 끼리 겹친 지점에서 시각상 가장 아래 element 를 골랐다(동률 역전).
 
 ## Decision Drivers
 
@@ -33,7 +33,7 @@
 1. overlay hit 는 합성 순서(ADR-0132 의 단일 합성 함수)의 **역순**으로 훑는다 — 렌더와 같은 권위를 공유하므로 같은 층 동률에서는 마지막에 그려진(시각상 위) element 가 먼저 잡힌다.
 2. hit 는 **소비자가 넘기는 후보 술어**를 만족하는 element 만 본다. 첫 선택의 후보 술어는 "조작 controller 를 가진 type" 이며, 그 지식을 가진 선택 해상 계층(`ElementControllerSet`)이 소유한다. hit 기하(역변환 · bounds 포함 판정)는 Layout 의 hit 함수에 그대로 남는다.
 3. 후보 술어 인자에는 **기본값을 두지 않는다** — "전부 후보" 가 조용히 들어가면 손글씨 층이 그 아래 모든 도형·이미지의 첫 선택을 가린다. 누락은 컴파일 오류가 된다.
-4. 이미 선택된 element 의 재-grab 이 z-order 와 무관하게 우선하는 규칙([ADR-0122](/Decisions/ADR-0122-선택element의pageagnostic조작도달성과첫선택의페이지사각형한정))은 그대로다 — 본 결정은 첫 선택에서 어느 element 를 고르는지만 정한다.
+4. 이미 선택된 element 의 재-grab 이 z-order 와 무관하게 우선하는 규칙([ADR-0122](ADR-0122-선택element의pageagnostic조작도달성과첫선택의페이지사각형한정.md))은 그대로다 — 본 결정은 첫 선택에서 어느 element 를 고르는지만 정한다.
 
 ## Consequences
 
@@ -47,6 +47,6 @@
 ## 근거 기록
 
 - Worklog: [Iter01 Investigation 01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-225) D4(Verify 가 방침에서 분리한 UX 정책) · [Iter01 Investigation 02](https://starpiecenet.atlassian.net/browse/DOCUNOTE-225) §2.4(동률 역전 실측 · 소비자 전수) · §4.5(후보 한정의 구조적 필수성) · [Iter01 Planning 01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-225) §2.1.3(후보 술어 형태) · §4 P19
-- 관련 결정: [ADR-0132](/Decisions/ADR-0132-overlay겹침순서의겹침층모델과구문서reader관용정규화)(합성 순서 권위) · [ADR-0122](/Decisions/ADR-0122-선택element의pageagnostic조작도달성과첫선택의페이지사각형한정)(self-body 재-grab 우선 — 무대체)
-- 후속 기록 (2026-10-18): 첫 선택 후보 술어에 "그 element 의 조작 controller 가 지금 선택 중이 아님" 이 더해졌다(`ElementControllerSet.resolve` — [DOCUNOTE-324](https://starpiecenet.atlassian.net/browse/DOCUNOTE-324), topic `5dd640323`). 이 결정의 범위(미선택 element 의 첫 선택 — 선택 중인 element 는 라이브 기하의 핸들 · 본체 판정이 먼저 잡는다)를 술어로 옮긴 것이라 결정의 골자(손글씨를 가림막으로 두지 않는 후보 한정)는 그대로다. 이미지 자르기 세션처럼 커밋을 미루는 동안 커밋 전 문서 기하로 선택 중인 이미지가 다시 잡히던 것을 막는다([ADR-0276](/Decisions/ADR-0276-이미지자르기모드의회전은croprect를돌리고이미지는화면에고정하며croprect드래그는source안에서옮긴다) 결정 7).
-- 후속 기록 (2026-10-20): 손글씨 획 선택이 올가미 경로로 도입됐다([DOCUNOTE-338](https://starpiecenet.atlassian.net/browse/DOCUNOTE-338) — [ADR-0299](/Decisions/ADR-0299-올가미는보이는잉크에일부라도걸친element를고르고종류필터는후보술어로만작동한다) · [ADR-0300](/Decisions/ADR-0300-묶음선택은한페이지소유이며이동은비악화벽과포인터기준페이지전환을따르고변경은다건원자명령하나다), 분석 기점 commit `3ba4c8b39`). 올가미는 탭 첫 선택과 다른 진입(올가미 입력 모드의 다각형 판정)이고 자기 후보 술어(종류 필터)를 넘기며, 탭 첫 선택의 후보 술어(조작 controller 를 가진 type — 손글씨 제외)는 그대로다. Consequences 의 "손글씨 선택 기능이 생기면 후보 술어를 이 ADR 과 함께 개정해야 한다" 는 이 처분으로 닫는다 — 손글씨를 탭 첫 선택 후보에 넣지 않았으므로 A 의 가림 문제는 다시 열리지 않는다.
+- 관련 결정: [ADR-0132](ADR-0132-overlay겹침순서의겹침층모델과구문서reader관용정규화.md)(합성 순서 권위) · [ADR-0122](ADR-0122-선택element의pageagnostic조작도달성과첫선택의페이지사각형한정.md)(self-body 재-grab 우선 — 무대체)
+- 후속 기록 (2026-10-18): 첫 선택 후보 술어에 "그 element 의 조작 controller 가 지금 선택 중이 아님" 이 더해졌다(`ElementControllerSet.resolve` — [DOCUNOTE-324](https://starpiecenet.atlassian.net/browse/DOCUNOTE-324), topic `5dd640323`). 이 결정의 범위(미선택 element 의 첫 선택 — 선택 중인 element 는 라이브 기하의 핸들 · 본체 판정이 먼저 잡는다)를 술어로 옮긴 것이라 결정의 골자(손글씨를 가림막으로 두지 않는 후보 한정)는 그대로다. 이미지 자르기 세션처럼 커밋을 미루는 동안 커밋 전 문서 기하로 선택 중인 이미지가 다시 잡히던 것을 막는다([ADR-0276](ADR-0276-이미지자르기모드의회전은croprect를돌리고이미지는화면에고정하며croprect드래그는source안에서옮긴다.md) 결정 7).
+- 후속 기록 (2026-10-20): 손글씨 획 선택이 올가미 경로로 도입됐다([DOCUNOTE-338](https://starpiecenet.atlassian.net/browse/DOCUNOTE-338) — [ADR-0299](ADR-0299-올가미는보이는잉크에일부라도걸친element를고르고종류필터는후보술어로만작동한다.md) · [ADR-0300](ADR-0300-묶음선택은한페이지소유이며이동은비악화벽과포인터기준페이지전환을따르고변경은다건원자명령하나다.md), 분석 기점 commit `3ba4c8b39`). 올가미는 탭 첫 선택과 다른 진입(올가미 입력 모드의 다각형 판정)이고 자기 후보 술어(종류 필터)를 넘기며, 탭 첫 선택의 후보 술어(조작 controller 를 가진 type — 손글씨 제외)는 그대로다. Consequences 의 "손글씨 선택 기능이 생기면 후보 술어를 이 ADR 과 함께 개정해야 한다" 는 이 처분으로 닫는다 — 손글씨를 탭 첫 선택 후보에 넣지 않았으므로 A 의 가림 문제는 다시 열리지 않는다.
