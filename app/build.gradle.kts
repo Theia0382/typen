@@ -182,7 +182,10 @@ tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach 
 // 한다). 툴체인 판은 크레이트의 rust-toolchain.toml 이 고정한다. cargo · cargo-ndk 는 ~/.cargo/bin 을 먼저 찾는다 —
 // Gradle daemon 의 PATH 에 그 디렉터리가 없을 수 있다.
 
-/** cargo-ndk 로 Android 라이브러리를 빌드해 [jniLibsDir]/<ABI>/ 에 놓는 작업 — 출력 디렉터리는 AGP 가 정한다. */
+/**
+ * cargo-ndk 로 Android 라이브러리를 빌드해 [jniLibsDir]/<ABI>/ 에 놓는 작업 — 출력 디렉터리는 AGP 가 정하고, 실행마다 비운 뒤
+ * 채운다(이름이 바뀌거나 없어진 라이브러리가 남아 APK 에 함께 실리지 않게).
+ */
 abstract class CargoNdkBuild : Exec() {
     @get:OutputDirectory
     abstract val jniLibsDir: DirectoryProperty
@@ -215,7 +218,10 @@ androidComponents {
                     "build", "--release", "--locked",
                 )
             })
-            doFirst { (this as Exec).environment("ANDROID_NDK_HOME", ndkDir.get().asFile.absolutePath) }
+            doFirst {
+                outDir.get().asFile.run { deleteRecursively(); mkdirs() }
+                (this as Exec).environment("ANDROID_NDK_HOME", ndkDir.get().asFile.absolutePath)
+            }
         }
         variant.sources.jniLibs?.addGeneratedSourceDirectory(cargoBuildAndroid, CargoNdkBuild::jniLibsDir)
     }
