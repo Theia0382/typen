@@ -84,8 +84,8 @@ class RenderPathUiPackageSourceGateTest {
         const val MIN_SCANNED_FILES = 45
 
         /** 앱 UI 패키지 이름 — import 줄과 코드 속 완전한 이름 모두(주석은 판정 전에 걷는다). */
-        val UI_PACKAGE_REFERENCE = Regex("""\bcom\.starpiece\.docunote\.presentation\.compose\.""")
+        val UI_PACKAGE_REFERENCE = Regex("""\bcom\.starpiece\.typen\.presentation\.compose\.""")
 
-        val PRESENTATION_IMPORT = Regex("""(?m)^import com\.starpiece\.docunote\.presentation\.(?:layout|rendering)\.""")
+        val PRESENTATION_IMPORT = Regex("""(?m)^import com\.starpiece\.typen\.presentation\.(?:layout|rendering)\.""")
     }
 }

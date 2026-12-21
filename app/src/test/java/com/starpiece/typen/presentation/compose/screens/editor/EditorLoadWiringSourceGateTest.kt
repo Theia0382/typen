@@ -823,7 +823,7 @@ class EditorRecoveryGateWiringSourceGateTest {
         )
             .that(saveFailureSnackbarHostSource)
             .doesNotContainMatch(
-                """import\s+com\.starpiece\.docunote\.application\.autosave\.SavingState"""
+                """import\s+com\.starpiece\.typen\.application\.autosave\.SavingState"""
             )
     }
 

@@ -53,7 +53,7 @@ class PlatformLogConfinementSourceGateTest {
 
     @Test
     fun `domain · data · application 은 presentation 을 참조하지 않는다`() {
-        val violations = sources.filterKeys { path -> LOWER_LAYERS.any { path.contains("/docunote/$it/") } }
+        val violations = sources.filterKeys { path -> LOWER_LAYERS.any { path.contains("/typen/$it/") } }
             .flatMap { (path, code) -> PRESENTATION_REFERENCE.findAll(code).map { "$path: ${it.value}" }.toList() }
         assertWithMessage("하위 계층의 presentation 참조 — 로그는 생성자로 받은 로깅 포트로만 남긴다")
             .that(violations).isEmpty()
@@ -100,6 +100,6 @@ class PlatformLogConfinementSourceGateTest {
         /** 표준 출력(`print` · `println` — 최상위 함수 이름 · 완전한 이름, `System.out` · `System.err`, `printStackTrace`)과 `java.util.logging`. */
         val BYPASS_OUTPUT =
             Regex("""(?<![\w.])(?:kotlin\.io\.)?print(?:ln)?\(|\bSystem\.(?:out|err)\b|\.printStackTrace\(|\bjava\.util\.logging\b""")
-        val PRESENTATION_REFERENCE = Regex("""\bcom\.starpiece\.docunote\.presentation\.""")
+        val PRESENTATION_REFERENCE = Regex("""\bcom\.starpiece\.typen\.presentation\.""")
     }
 }

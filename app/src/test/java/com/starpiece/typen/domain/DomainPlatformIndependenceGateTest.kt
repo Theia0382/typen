@@ -20,7 +20,7 @@ import org.junit.Test
  *    `android.util.Log.d(…)` 처럼 쓴 참조. domain KDoc 에는 `android.graphics.PointF` 대체 타입 설명 같은
  *    문장이 있으므로 주석 줄은 뺀다
  * 3. `\bBuildConfig\b` — 주석 포함 어디든(이름만 남은 설명도 다시 의존을 부르는 흔적이라 함께 막는다)
- * 4. `\bcom\.starpiece\.docunote\.(R|Manifest)\b` — 앱 패키지의 생성 리소스 · 권한 클래스. domain 은 하위
+ * 4. `\bcom\.starpiece\.typen\.(R|Manifest)\b` — 앱 패키지의 생성 리소스 · 권한 클래스. domain 은 하위
  *    패키지라 import 나 정규화된 이름 없이는 쓸 수 없으므로 이 형태만 보면 된다
  *
  * # 공허 통과 차단
@@ -88,6 +88,6 @@ class DomainPlatformIndependenceGateTest {
         val PLATFORM_IMPORT = Regex("""^import (android|androidx)\.""")
         val QUALIFIED_PLATFORM_REFERENCE = Regex("""\b(android|androidx)\.[a-z]""")
         val BUILD_CONFIG = Regex("""\bBuildConfig\b""")
-        val APP_GENERATED_CLASS = Regex("""\bcom\.starpiece\.docunote\.(R|Manifest)\b""")
+        val APP_GENERATED_CLASS = Regex("""\bcom\.starpiece\.typen\.(R|Manifest)\b""")
     }
 }

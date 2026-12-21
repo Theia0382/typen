@@ -155,7 +155,7 @@ class InputModeHygieneResidueGateTest {
         private const val MIN_SCANNED_FULL_UNIVERSE_KT_FILES = 800
 
         private val ON_INPUT_MODE_CHANGED_REGEX = Regex("""onInputModeChanged""")
-        private val STALE_UI_PACKAGE_REGEX = Regex("""com\.starpiece\.docunote\.ui\.""")
+        private val STALE_UI_PACKAGE_REGEX = Regex("""com\.starpiece\.typen\.ui\.""")
 
         /** 제거된 손글씨 전용 [InputMode] 값의 식별자 — family 완화 없이 리터럴 그대로. */
         private val REMOVED_HANDWRITING_VALUE_REGEX = Regex("Handwriting" + "Input")

@@ -144,7 +144,7 @@ class LoggerWiringSourceGateTest {
             Regex("""object\s+AndroidLogger\s*:\s*Logger\s+by\s+PlatformLogSink\(\s*debugBuild\s*=\s*BuildConfig\.DEBUG\s*\)""")
         val CONTAINER_LEVEL_WIRING = Regex("""androidLogger\(\s*containerLogLevel\(\s*BuildConfig\.DEBUG\s*\)\s*\)""")
 
-        fun isDiSource(path: String): Boolean = path.contains("/docunote/di/")
+        fun isDiSource(path: String): Boolean = path.contains("/typen/di/")
 
         /** [code] 에서 주 생성자 매개변수 목록에 `logger: Logger = NoOpLogger` 를 가진 클래스 이름. */
         fun classesWithDefaultLogger(code: String): List<String> =

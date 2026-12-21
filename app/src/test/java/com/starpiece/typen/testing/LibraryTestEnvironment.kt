@@ -68,7 +68,7 @@ import java.nio.file.Files
  * @param namePrefix `Files.createTempDirectory` prefix (디버깅 친화)
  */
 class LibraryTestEnvironment(
-    namePrefix: String = "docunote-library-test",
+    namePrefix: String = "typen-library-test",
 ) : AutoCloseable {
 
     /**

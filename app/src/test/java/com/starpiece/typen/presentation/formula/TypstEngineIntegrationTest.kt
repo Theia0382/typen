@@ -179,7 +179,7 @@ class TypstEngineIntegrationTest {
         val engine = CountingEngine()
         val t = typesetter(engine = engine)
         // 호스트 테스트 빌드(test-hooks)의 패닉 표지 — Rust src/test_hooks.rs PANIC_SOURCE
-        val panic = failure("#docunote-test-hooks-panic", t)
+        val panic = failure("#typen-test-hooks-panic", t)
         assertThat(panic.kind).isEqualTo(FormulaFailureKind.ENGINE_PANIC)
         assertThat(panic.diagnostics.single().message).contains("panicked")
 

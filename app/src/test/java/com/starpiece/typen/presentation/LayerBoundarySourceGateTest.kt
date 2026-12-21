@@ -90,10 +90,10 @@ class LayerBoundarySourceGateTest {
         const val MIN_SCANNED_FILES = 200
 
         /** data 패키지의 이름 — import 줄과 코드 속 완전한 이름 모두(주석은 판정 전에 걷는다). */
-        val DATA_REFERENCE = Regex("""\bcom\.starpiece\.docunote\.data\.""")
+        val DATA_REFERENCE = Regex("""\bcom\.starpiece\.typen\.data\.""")
         /** di 패키지(조립 루트)의 이름 — import 줄과 코드 속 완전한 이름 모두. */
-        val DI_REFERENCE = Regex("""\bcom\.starpiece\.docunote\.di\.""")
-        val DOMAIN_IMPORT = Regex("""(?m)^import com\.starpiece\.docunote\.domain\.""")
+        val DI_REFERENCE = Regex("""\bcom\.starpiece\.typen\.di\.""")
+        val DOMAIN_IMPORT = Regex("""(?m)^import com\.starpiece\.typen\.domain\.""")
         val GLOBAL_CONTEXT = Regex("""\bGlobalContext\b""")
     }
 }

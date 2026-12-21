@@ -38,9 +38,9 @@ class GesturePurityGateTest {
     private val frameworkImportRegex = Regex("""^import (android|androidx)\.""", RegexOption.MULTILINE)
     private val frameworkQualifiedNameRegex = Regex("""\b(android|androidx)\.[A-Za-z]""")
 
-    private val presentationImportRegex = Regex("""^import com\.starpiece\.docunote\.presentation\.(\S+)""", RegexOption.MULTILINE)
+    private val presentationImportRegex = Regex("""^import com\.starpiece\.typen\.presentation\.(\S+)""", RegexOption.MULTILINE)
     private val upperLayerImportRegex =
-        Regex("""^import com\.starpiece\.docunote\.(presentation|application|data)\.""", RegexOption.MULTILINE)
+        Regex("""^import com\.starpiece\.typen\.(presentation|application|data)\.""", RegexOption.MULTILINE)
 
     private fun ktFiles(dir: File): List<File> =
         dir.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
