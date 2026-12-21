@@ -1,8 +1,8 @@
-# Docunote Wiki
+# Docunote 문서
 
 Docunote 는 Android 태블릿 전용 하이브리드 노트 앱이다. 구조화된 텍스트 편집과 자유로운 손글씨를 한 문서 안에서 함께 다루고, 앱 내장 폰트와 결정론적 벡터 브러시로 디바이스가 달라도 같은 시각 결과를 보장한다. 문서는 자체 ZIP 컨테이너 `.dnote` 로 저장되며, 네트워크 없이 로컬에서만 동작한다. 가로 방향 태블릿 전용이고 스타일러스와 하드웨어 키보드를 함께 쓰는 사용을 전제한다.
 
-Docunote 의 현행 설계·정의 문서 전량이 여기서 도달 가능하다. 문서는 3층 위계와 결정 원장으로 구성되며, 각 층은 소유하는 지식이 다르다. 같은 지식을 두 층이 함께 적지 않는다.
+Docunote 의 현행 설계·정의 문서 전량이 여기서 도달 가능하다. 개발 절차(이슈 · 브랜치 · 커밋 · PR · 개발 환경)는 [CONTRIBUTING.md](../CONTRIBUTING.md)에 있다. 문서는 3층 위계와 결정 원장으로 구성되며, 각 층은 소유하는 지식이 다르다. 같은 지식을 두 층이 함께 적지 않는다.
 
 ## 1. 문서 위계
 
@@ -35,16 +35,16 @@ flowchart TB
 
 **절 등급 표기**: 신 템플릿을 적용한 Spec 은 절마다 `[계약]`(코드와의 일치가 실측 검증됨 — 구현 근거로 인용 가능) / `[목표 설계]`(설계 의도 — 구현 근거로 인용 금지) / `[위임]`(정본이 다른 문서에 있음)을 표기한다. `§0 표기 규약` 절이 없는 문서는 아직 이 표기가 도입되지 않은 것이며, 문서 단위로 "전면 미검증" 취급한다 ([Specs 인덱스](Specs.md)의 Status 열 참조).
 
-## 2. 문서 갱신 트리거 (파생본)
+## 2. 문서 갱신 트리거
 
 문서 갱신은 소비가 아니라 **변경 영향**이 결정한다. 코드·설계 변경이 아래 표의 트리거에 해당하면, 해당 문서 갱신은 그 이슈의 산출물에 포함된다 (별도 문서 이슈로 이연하지 않는다).
 
-> 이 표의 집행 SSoT 는 워크플로 문서(`.claude/workflow.md` — 비공개 설정 저장소)이며 본 표는 그 파생본이다. 두 표가 어긋나면 워크플로 문서가 우선한다. Wiki 열람자는 워크플로 문서에 접근할 수 없으므로 여기에 전문을 싣는다. 명령 경로는 코드 저장소 루트 기준이다(이 Wiki 트리는 코드 저장소의 `docs/`).
+이 표가 갱신 의무의 정본이다. 명령 경로는 코드 저장소 루트 기준이다.
 
 | 트리거 (변경 유형) | 갱신 대상 |
 |---|---|
 | 모듈 공개 인터페이스(제공 API) 변경 | 해당 모듈 Spec 의 Inbound 절 + 의존측 모듈 Spec 의 Outbound 절 |
-| 모듈 신설·폐지·의존 방향 변경 | Overview §4 모듈 지도 + 본 문서 §3 현행 문서 표 + `_Sidebar` |
+| 모듈 신설·폐지·의존 방향 변경 | Overview §4 모듈 지도 + 본 문서 §3 현행 문서 표 |
 | 횡단 규약(EMU·좌표 공간·DPI SSoT·결정론성) 변경 | Overview §5 + 소유 Spec 의 해당 절 |
 | keystone 계약 변경 | Overview §5 + 소유 Spec + ADR (역전이면 supersede) |
 | 도메인 용어 신설·rename | 해당 Spec 의 모듈 용어 표 + (횡단 용어면) Overview §5 용어 표 |
@@ -55,7 +55,8 @@ flowchart TB
 | QA 문서(수동 검증 매트릭스·테스트 실행 정책·테스트 전략) 발행·개정 | [QA 인덱스](QA.md) 행 (신설이면 본 문서 §3 현행 문서 표 행도) |
 | `PageElement` 종류 분기(`is`·`when`·`filterIsInstance`) 또는 도형·이미지 쌍 열거(ViewModel·controller·선택 상태의 나란한 나열) 신설·제거 | [element 종류 추가 가이드](Guidelines/element종류추가가이드.md) 해당 행 |
 | 문서 파일 이동·개명·폐기 | [Archives 인덱스](Archives.md) 등재 + 문서 게이트 실행으로 링크·등재 잔존 검증 |
-| 문서 규약 변경 (템플릿·등급 표기·앵커 형식·트리거 표) | [Spec 템플릿](Specs/spec-template.md)·[ADR 템플릿](Decisions/adr-template.md) + 문서 게이트(`tools/docs_gate.py`)의 검사 규칙(원장 검사는 `tools/adr_ledger.py`) + **본 표(파생본)** |
+| 문서 규약 변경 (템플릿·등급 표기·앵커 형식·트리거 표) | [Spec 템플릿](Specs/spec-template.md)·[ADR 템플릿](Decisions/adr-template.md) + 문서 게이트(`tools/docs_gate.py`)의 검사 규칙(원장 검사는 `tools/adr_ledger.py`) + 이 표 |
+| 개발 절차 변경 (이슈 · 브랜치 · 커밋 · PR 규약, 개발 환경) | [CONTRIBUTING.md](../CONTRIBUTING.md) |
 
 표에 **없는** 변경(클래스 내부 구조·알고리즘 상세·비공개 시그니처)은 문서 갱신 의무가 없다 — 3층(KDoc·테스트)이 코드와 함께 갱신된다. 이 비대칭이 유지비용 절감의 본체다.
 
@@ -96,7 +97,7 @@ flowchart TB
 
 | 대상 | 등재처 |
 |---|---|
-| 진입점 2종 (`Home` — 본 문서 · `_Sidebar`) | 위계상 진입점 자신이라 표의 대상이 아니다 |
+| 진입점 (`README` — 본 문서) | 위계상 진입점 자신이라 표의 대상이 아니다 |
 | 템플릿 2종 ([Spec 템플릿](Specs/spec-template.md) · [ADR 템플릿](Decisions/adr-template.md)) | §1 작성 규약 |
 | ADR 개별 문서 | [Decisions 인덱스](Decisions.md) |
 
@@ -106,5 +107,5 @@ flowchart TB
 
 ## 5. 저장소
 
-- 코드 · 문서: [docunote](https://gitlab.starpiece.net/docunote/docunote) — 이 Wiki 의 원본은 코드 저장소의 `docs/` 다. 문서는 코드와 같은 브랜치에서 고치고 `dev` 로 merge 된다
-- Wiki: [docunote.wiki](https://gitlab.starpiece.net/docunote/docunote.wiki) — `dev` 의 `docs/` 를 그대로 옮긴 읽기 전용 미러다. push 때 게시되므로 진행 중인 이슈의 문서는 merge 와 게시 전까지 여기 나타나지 않는다. 이 저장소에 직접 커밋하지 않는다 — 다음 게시가 멈춘다
+- 코드 · 문서: 한 저장소다. 문서(`docs/`)는 코드와 같은 작업 브랜치에서 고치고 PR 로 `main` 에 merge 된다. 개발 절차는 [CONTRIBUTING.md](../CONTRIBUTING.md)
+- 문서는 저장소 화면에서 읽는다 — 이 파일이 진입점이고, 링크는 문서 기준 상대 경로다([Spec 템플릿](Specs/spec-template.md) 규율 8)
