@@ -37,8 +37,9 @@ class TypstFormulaTypesetterTest {
     fun releaseAll() = gates.values.forEach { it.countDown() }
 
     /**
-     * 소스별 래치에서 기다리는 가짜 엔진. create 는 1, 2, 3 … 의 핸들을 돌려준다. 조판마다 쓴 핸들 · 작업자 스레드 이름과 동시에
-     * 조판 중인 호출 수의 최댓값을, World 생성마다 그 스레드 이름을 기록한다. [throws] 에 든 소스는 기록 뒤 그 값을 던진다.
+     * 소스별 래치에서 기다리는 가짜 엔진. create 는 1, 2, 3 … 의 핸들을 돌려준다. 조판마다 쓴 핸들 · 작업자 스레드 · 호출이
+     * 끝났는지와 동시에 조판 중인 호출 수의 최댓값을, World 생성마다 그 스레드 이름을 기록한다. [throws] 에 든 소스는 기록 뒤 그 값을
+     * 던진다.
      */
     private inner class FakeEngine(
         private val loadResult: Result<Unit> = Result.success(Unit),
@@ -52,7 +53,8 @@ class TypstFormulaTypesetterTest {
         val destroyed = CopyOnWriteArrayList<Long>()
         val lastCall = AtomicReference<Triple<String, Int, Double>>()
         val handleOf = ConcurrentHashMap<String, Long>()
-        val threadOf = ConcurrentHashMap<String, String>()
+        val threadOf = ConcurrentHashMap<String, Thread>()
+        val returned: MutableSet<String> = ConcurrentHashMap.newKeySet()
         val createThreads = CopyOnWriteArrayList<String>()
         val running = AtomicInteger()
         val maxRunning = AtomicInteger()
@@ -69,12 +71,13 @@ class TypstFormulaTypesetterTest {
                 typesets.incrementAndGet()
                 lastCall.set(Triple(source, display, sizePt))
                 handleOf[source] = handle
-                threadOf[source] = Thread.currentThread().name
+                threadOf[source] = Thread.currentThread()
                 throws[source]?.let { throw it }
                 gates[source]?.await()
                 return replies[source] ?: FormulaRecordBytes.emptySuccess()
             } finally {
                 running.decrementAndGet()
+                returned += source
             }
         }
         override fun destroy(handle: Long) {
@@ -85,7 +88,7 @@ class TypstFormulaTypesetterTest {
 
     private fun gate(source: String) = CountDownLatch(1).also { gates[source] = it }
 
-    private fun typesetter(engine: FakeEngine, timeoutMillis: Long = 200) =
+    private fun typesetter(engine: FakeEngine, timeoutMillis: Long = 5_000) =
         TypstFormulaTypesetter(fonts, mockk<Logger>(relaxed = true), timeoutMillis, engine)
 
     private fun request(source: String, display: FormulaDisplay = FormulaDisplay.INLINE) = FormulaRequest(source, display, 22)
@@ -102,6 +105,22 @@ class TypstFormulaTypesetterTest {
 
     private fun Thread.awaitWaitingOnResult() = awaitTrue("$name waiting on its request") { state == Thread.State.TIMED_WAITING }
 
+    /**
+     * [source] 를 조판한 작업자가 그 계산의 Future 까지 완료하고 다음 요청을 기다릴 때까지 기다린다. 엔진 호출이 끝난 것만으로는 Future 가
+     * 아직 완료되지 않았을 수 있다. 래치에서 기다리는 작업자도 WAITING 이므로 호출이 끝났는지를 먼저 본다.
+     */
+    private fun FakeEngine.awaitWorkerIdle(source: String) = awaitTrue("the worker of $source to be idle") {
+        source in returned && threadOf.getValue(source).state == Thread.State.WAITING
+    }
+
+    /**
+     * [source] 를 조판한 버린 작업자의 스레드가 끝날 때까지 기다린다. World 해제 기록은 해제 작업의 Future 가 완료되기 전에 남으므로, 그
+     * 기록만 보고 보낸 요청은 아직 막힘일 수 있다.
+     */
+    private fun FakeEngine.awaitWorkerEnded(source: String) = awaitTrue("the worker of $source to end") {
+        threadOf[source]?.state == Thread.State.TERMINATED
+    }
+
     private fun awaitTrue(what: String, condition: () -> Boolean) {
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
         while (!condition()) {
@@ -113,7 +132,7 @@ class TypstFormulaTypesetterTest {
     @Test
     fun `timeouts replace the worker and block while an abandoned computation still runs`() {
         val engine = FakeEngine()
-        val t = typesetter(engine)
+        val t = typesetter(engine, timeoutMillis = 1_000)
         val a = gate("slowA")
         val b = gate("slowB")
 
@@ -128,11 +147,12 @@ class TypstFormulaTypesetterTest {
         val typesetsBefore = engine.typesets.get()
         val started = System.nanoTime()
         assertThat(t.kind("x")).isEqualTo(FormulaFailureKind.TIMEOUT)
-        assertThat(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started)).isLessThan(200L)
+        assertThat(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started)).isLessThan(1_000L)
         assertThat(engine.typesets.get()).isEqualTo(typesetsBefore)
         // ⑤ A 가 끝나면 그 World(핸들 1)를 해제한다
         a.countDown()
-        awaitTrue("World 1 destroyed") { 1L in engine.destroyed }
+        engine.awaitWorkerEnded("slowA")
+        assertThat(engine.destroyed).containsExactly(1L)
         // ⑥ 다음 요청 — 아직 도는 B 의 작업자가 버린 작업자로 옮겨지고 새 작업자(World 3)로 성공
         assertThat(t.kind("x")).isNull()
         assertThat(engine.creates.get()).isEqualTo(3)
@@ -145,15 +165,16 @@ class TypstFormulaTypesetterTest {
     @Test
     fun `a blocked worker whose computation already finished is reused`() {
         val engine = FakeEngine()
-        val t = typesetter(engine)
+        val t = typesetter(engine, timeoutMillis = 1_000)
         val a = gate("slowA")
         val b = gate("slowB")
 
         assertThat(t.kind("slowA")).isEqualTo(FormulaFailureKind.TIMEOUT)
         assertThat(t.kind("slowB")).isEqualTo(FormulaFailureKind.TIMEOUT) // 막힘 — 작업자는 World 2
         b.countDown() // 막힌 계산이 먼저 끝난다
+        engine.awaitWorkerIdle("slowB")
         a.countDown()
-        awaitTrue("World 1 destroyed") { 1L in engine.destroyed }
+        engine.awaitWorkerEnded("slowA")
 
         assertThat(t.kind("x")).isNull()
         assertThat(engine.creates.get()).isEqualTo(2) // 새 World 없이 막혔던 작업자를 그대로 쓴다
@@ -162,7 +183,7 @@ class TypstFormulaTypesetterTest {
     @Test
     fun `an interrupted caller rethrows and the worker is handled like a timeout`() {
         val engine = FakeEngine()
-        val t = typesetter(engine, timeoutMillis = 5_000)
+        val t = typesetter(engine)
         gate("slow")
         val thrown = AtomicReference<Throwable>()
         val caller = Thread {
@@ -255,7 +276,7 @@ class TypstFormulaTypesetterTest {
     @Test
     fun `a request queued behind a panic is typeset in a fresh world`() {
         val engine = FakeEngine(replies = mapOf("boom" to FormulaRecordBytes.panicRecord("formula engine panicked: boom")))
-        val t = typesetter(engine, timeoutMillis = 5_000)
+        val t = typesetter(engine)
         val boom = gate("boom")
         gate("slowC").countDown() // 줄 선 요청은 기다리지 않고 끝난다
 
@@ -279,7 +300,7 @@ class TypstFormulaTypesetterTest {
     @Test
     fun `concurrent engine computations never exceed two even when a queued request outlives a panic`() {
         val engine = FakeEngine(replies = mapOf("boom" to FormulaRecordBytes.panicRecord("formula engine panicked: boom")))
-        val t = typesetter(engine, timeoutMillis = 5_000)
+        val t = typesetter(engine)
         gate("slowA")
         val boom = gate("boom")
         val slowC = gate("slowC")
@@ -326,26 +347,21 @@ class TypstFormulaTypesetterTest {
     @Test
     fun `a blocked request that panics after its caller left does not leave its world in use`() {
         val engine = FakeEngine(replies = mapOf("slowP" to FormulaRecordBytes.panicRecord("formula engine panicked: late")))
-        val t = typesetter(engine)
+        val t = typesetter(engine, timeoutMillis = 1_000)
         val a = gate("slowA")
         val p = gate("slowP")
 
         assertThat(t.kind("slowA")).isEqualTo(FormulaFailureKind.TIMEOUT) // 작업자 1 버림
         assertThat(t.kind("slowP")).isEqualTo(FormulaFailureKind.TIMEOUT) // 막힘 — 작업자 2 · World 2
         p.countDown() // 아무도 읽지 않는 패닉 레코드
-        awaitTrue("slowP finished") { engine.running.get() == 1 }
+        awaitTrue("World 2 destroyed") { 2L in engine.destroyed }
+        engine.awaitWorkerIdle("slowP")
         a.countDown()
-        awaitTrue("World 1 destroyed") { 1L in engine.destroyed }
+        engine.awaitWorkerEnded("slowA")
 
-        // 버린 작업자가 끝났음이 보일 때까지 막힘의 즉시 시간 초과는 엔진을 부르지 않는다
-        lateinit var first: FormulaTypesetResult
-        awaitTrue("a request past the block") {
-            first = t.typeset(request("x"))
-            !(first is FormulaTypesetResult.Failure && (first as FormulaTypesetResult.Failure).kind == FormulaFailureKind.TIMEOUT)
-        }
-        assertThat(first).isInstanceOf(FormulaTypesetResult.Success::class.java)
+        assertThat(t.kind("x")).isNull()
+        assertThat(engine.threadOf["x"]).isEqualTo(engine.threadOf["slowP"]) // 막혔던 작업자를 그대로 쓴다
         assertThat(engine.handleOf["x"]).isEqualTo(3L)
-        assertThat(2L in engine.destroyed).isTrue()
     }
 
     @Test
