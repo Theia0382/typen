@@ -1,5 +1,6 @@
 package com.starpiece.typen.application.viewmodel
 
+import androidx.lifecycle.viewModelScope
 import com.starpiece.typen.application.autosave.AutoSaveDeps
 import com.starpiece.typen.domain.common.logging.Logger
 import com.starpiece.typen.domain.common.logging.NoOpLogger
@@ -61,8 +62,14 @@ import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
 import io.mockk.verifyOrder
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.job
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -73,7 +80,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
-import org.junit.Assert.assertTrue
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -110,6 +116,9 @@ class EditorViewModelTest {
  private lateinit var initialSelection: Selection
  private lateinit var viewModel: EditorViewModel
 
+ /** 실제 자동 저장을 켠 ViewModel — [autoSavingViewModel] 이 넣고 [tearDown] 이 그 루프를 끝낸다. */
+ private val autoSavingViewModels = mutableListOf<EditorViewModel>()
+
  @Before
  fun setUp() {
  // viewModelScope 가 메인 디스패처를 사용 — 테스트 디스패처로 교체.
@@ -145,7 +154,111 @@ class EditorViewModelTest {
 
  @After
  fun tearDown() {
+ try {
+ finishAutoSaveLoops()
+ } finally {
  Dispatchers.resetMain()
+ }
+ }
+
+ /**
+ * 자동 저장 루프를 취소하고 끝날 때까지 기다린다 — Main 을 되돌리기 전에 부른다.
+ *
+ * `runTest` 의 가상 시간이 debounce 를 건너뛰어 루프는 테스트가 끝날 때 IO 에서 저장 중일 수 있다. 취소만 하면
+ * 그 저장이 끝난 루프가 Main 이 없는 사이에 돌아와, 뒤에 도는 다른 테스트가 실패한다.
+ */
+ private fun finishAutoSaveLoops() {
+ runBlocking {
+ autoSavingViewModels.forEach { it.viewModelScope.coroutineContext.job.cancelAndJoin() }
+ }
+ autoSavingViewModels.clear()
+ }
+
+ /** 실제 자동 저장을 켠 ViewModel 을 만든다 — 자동 저장 재료를 직접 넘기지 않고 이 함수를 써야 [tearDown] 이 루프를 끝낸다. */
+ private fun autoSavingViewModel(
+ libraryRepository: LibraryRepository,
+ logger: Logger = NoOpLogger,
+ ): EditorViewModel = EditorViewModel(
+ editorEngine = editorEngine,
+ initialDocument = initialDocument,
+ autoSaveDeps = AutoSaveDeps(
+ itemId = "item-with-autosave",
+ libraryRepository = libraryRepository,
+ saveFailureStore = NoOpSaveFailureStore,
+ recoverySnapshotStore = NoOpRecoverySnapshotStore,
+ logger = logger,
+ ),
+ initialBodies = TestBodies.store,
+ ).also { autoSavingViewModels += it }
+
+ // ========================================
+ // 테스트 정리 — 자동 저장 루프가 뒤 테스트로 새지 않는다
+ // ========================================
+
+ @Test
+ fun `tearDown — 저장 중인 자동 저장 루프가 끝난 뒤에 Main 을 되돌린다`() {
+ val heldLoop = HeldLoopLogger()
+ val vmWithAutoSave = autoSavingViewModel(mockk(relaxed = true), heldLoop)
+ // flushNow 는 부르지 않는다 — 루프가 저장 잠금을 먼저 잡으면 flushNow 가 붙잡힌 루프를 기다리며 멈춘다.
+ runTest {
+ vmWithAutoSave.installRecoveredDocument(
+ "item-with-autosave", Document.createEmpty(), initialCursor, initialSelection
+ )
+ }
+ assertTrue("루프가 저장 안에 붙잡혀 있어야 이 테스트가 성립한다", heldLoop.awaitHeld(5_000))
+
+ val scopeJob = vmWithAutoSave.viewModelScope.coroutineContext.job
+ val tornDown = CountDownLatch(1)
+ val opener = thread {
+ while (scopeJob.isActive && !tornDown.await(1, TimeUnit.MILLISECONDS)) Unit
+ // 취소만 하고 기다리지 않는 정리라면 루프보다 먼저 돌아오게 한다.
+ Thread.sleep(50)
+ heldLoop.open()
+ }
+ tearDown()
+ val finishedAtTearDown = scopeJob.isCompleted
+ tornDown.countDown()
+ opener.join()
+ assertTrue(heldLoop.awaitReleased(5_000))
+ Thread.sleep(100) // 새어 나간 루프가 있으면 Main 으로 돌아오다 실패할 시간을 준다.
+
+ // 새어 나간 루프의 예외는 다음 runTest 가 던진다.
+ runTest { }
+ assertTrue("tearDown 이 돌아온 시점에 루프가 끝나 있어야 한다", finishedAtTearDown)
+ }
+
+ @Test
+ fun `tearDown — 저장에 들어가지 않은 자동 저장 루프는 다음 runTest 에 예외를 남기지 않는다`() {
+ val heldLoop = HeldLoopLogger()
+ autoSavingViewModel(mockk(relaxed = true), heldLoop)
+ runTest { }
+ assertFalse(heldLoop.awaitHeld(200))
+
+ tearDown()
+ Thread.sleep(100)
+
+ runTest { }
+ }
+
+ /** 자동 저장 루프를 저장 잠금 안(IO)에 붙잡아 두는 로거 — [open] 을 부르면 루프가 저장을 이어 간다. */
+ private class HeldLoopLogger : Logger by NoOpLogger {
+ private val held = CountDownLatch(1)
+ private val gate = CountDownLatch(1)
+ private val released = CountDownLatch(1)
+
+ override fun debug(tag: String, message: String, throwable: Throwable?) {
+ if (message.startsWith("saveOnce lock acquired entry=loop")) {
+ held.countDown()
+ gate.await(10, TimeUnit.SECONDS)
+ }
+ if (message.startsWith("saveOnce lock released entry=loop")) released.countDown()
+ }
+
+ fun open() = gate.countDown()
+
+ fun awaitHeld(millis: Long): Boolean = held.await(millis, TimeUnit.MILLISECONDS)
+
+ fun awaitReleased(millis: Long): Boolean = released.await(millis, TimeUnit.MILLISECONDS)
  }
 
  // ========================================
@@ -505,18 +618,7 @@ class EditorViewModelTest {
  @Test
  fun `T9 installDocument — markInstalled 후 dirty=false — 로드 직후 불필요 저장 0`() = runTest {
  val libraryRepository = mockk<LibraryRepository>(relaxed = true)
- val vmWithAutoSave = EditorViewModel(
- editorEngine = editorEngine,
- initialDocument = initialDocument,
- autoSaveDeps = AutoSaveDeps(
- itemId = "item-with-autosave",
- libraryRepository = libraryRepository,
- saveFailureStore = NoOpSaveFailureStore,
- recoverySnapshotStore = NoOpRecoverySnapshotStore,
- logger = NoOpLogger,
- ),
- initialBodies = TestBodies.store,
- )
+ val vmWithAutoSave = autoSavingViewModel(libraryRepository)
 
  val loadedDocument = Document.createEmpty()
  val loadedCursor = run {
@@ -543,18 +645,7 @@ class EditorViewModelTest {
  @Test
  fun `installRecoveredDocument — 주입 후 dirty 유지 — flushNow 시 실제 저장 발생`() = runTest {
  val libraryRepository = mockk<LibraryRepository>(relaxed = true)
- val vmWithAutoSave = EditorViewModel(
- editorEngine = editorEngine,
- initialDocument = initialDocument,
- autoSaveDeps = AutoSaveDeps(
- itemId = "item-with-autosave",
- libraryRepository = libraryRepository,
- saveFailureStore = NoOpSaveFailureStore,
- recoverySnapshotStore = NoOpRecoverySnapshotStore,
- logger = NoOpLogger,
- ),
- initialBodies = TestBodies.store,
- )
+ val vmWithAutoSave = autoSavingViewModel(libraryRepository)
 
  val recoveredDocument = Document.createEmpty()
  val recoveredCursor = run {
@@ -762,18 +853,7 @@ class EditorViewModelTest {
  @Test
  fun `XL-1 adoptRelayout — markInstalled 이후 채택은 documentVersion 을 dirty 로 민다 — flushNow 시 실제 저장 발생`() = runTest {
  val libraryRepository = mockk<LibraryRepository>(relaxed = true)
- val vmWithAutoSave = EditorViewModel(
- editorEngine = editorEngine,
- initialDocument = initialDocument,
- autoSaveDeps = AutoSaveDeps(
- itemId = "item-with-autosave",
- libraryRepository = libraryRepository,
- saveFailureStore = NoOpSaveFailureStore,
- recoverySnapshotStore = NoOpRecoverySnapshotStore,
- logger = NoOpLogger,
- ),
- initialBodies = TestBodies.store,
- )
+ val vmWithAutoSave = autoSavingViewModel(libraryRepository)
 
  val loadedDocument = Document.createEmpty()
  val loadedCursor = run {
@@ -785,7 +865,7 @@ class EditorViewModelTest {
  vmWithAutoSave.installDocument("item-with-autosave", loadedDocument, loadedCursor, loadedSelection)
 
  // installDocument 의 markInstalled() 로 dirty=false 인 상태에서 adoptRelayout 을 채택한다 —
- // T9(:491-520) 과 대칭인 반대편 축: markInstalled() 가 잘못 추가되는 회귀(정규화 chain 이
+ // `T9 installDocument — markInstalled 후 dirty=false — 로드 직후 불필요 저장 0` 과 대칭인 반대편 축: markInstalled() 가 잘못 추가되는 회귀(정규화 chain 이
  // 영영 미영속되는 실패 모드)를 이 오라클이 잡는다.
  val relaidDocument = Document(id = loadedDocument.id, pages = loadedDocument.pages, metadata = null)
  vmWithAutoSave.adoptRelayout(relaidDocument, layoutEngine)
