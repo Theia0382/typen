@@ -22,7 +22,7 @@ jobs:
   build-test:
     runs-on: ubuntu-24.04
     # 테스트가 멈춰 Gradle 단계가 상한에 끊겨도 결과 단계가 돌도록 단계 상한보다 길게 둔다
-    timeout-minutes: 120
+    timeout-minutes: 30
     env:
       CARGO_NDK_VERSION: 4.1.2
     steps:
@@ -66,7 +66,7 @@ jobs:
 
       - name: 빌드 · 단위 테스트
         id: gradle
-        timeout-minutes: 90
+        timeout-minutes: 25
         run: ./gradlew assembleDebug compileDebugAndroidTestKotlin testDebugUnitTest
 
       - name: 단위 테스트 결과 집계
