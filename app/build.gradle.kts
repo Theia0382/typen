@@ -137,6 +137,22 @@ android {
                 )
                 it.systemProperty("typen.formula.fontDir", formulaFontDir.asFile.absolutePath)
 
+                // 렌더 기준 비교(renderbaseline 패키지) — 기준 문서 · 그림의 자리와, 실패한 그림을 남길 자리를 넘긴다. 기준만 바뀌어도
+                // 다시 돌도록 입력으로 배선한다(stale-pass 차단). 기준을 다시 쓸 때만
+                // -Ptypen.renderBaseline.update=images(기준 그림) · document(기준 문서)를 준다. 갱신 실행은 skipped 로 끝난다.
+                val renderBaselineDir = project.layout.projectDirectory.dir("src/test/render-baseline")
+                val renderBaselineReportDir = project.layout.buildDirectory.dir("reports/render-baseline").get().asFile
+                it.inputs.dir(renderBaselineDir)
+                    .withPropertyName("renderBaseline")
+                    .withPathSensitivity(PathSensitivity.RELATIVE)
+                it.systemProperty("typen.renderBaseline.dir", renderBaselineDir.asFile.absolutePath)
+                it.systemProperty("typen.renderBaseline.reportDir", renderBaselineReportDir.absolutePath)
+                it.systemProperty(
+                    "typen.renderBaseline.update",
+                    project.providers.gradleProperty("typen.renderBaseline.update").getOrElse("")
+                )
+                it.doFirst { renderBaselineReportDir.deleteRecursively() }
+
                 // Heap Dump 자동 생성 (OOM 발생 시)
                 it.jvmArgs(
                     "-XX:+HeapDumpOnOutOfMemoryError",

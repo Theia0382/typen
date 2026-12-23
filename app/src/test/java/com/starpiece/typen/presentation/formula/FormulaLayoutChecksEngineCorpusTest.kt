@@ -11,10 +11,8 @@ import com.starpiece.typen.domain.formula.MAX_GROUP_DEPTH
 import com.starpiece.typen.domain.formula.groupDepth
 import com.starpiece.typen.domain.formula.isWellFormed
 import com.starpiece.typen.presentation.formula.engine.TypstNativeBinding
-import com.starpiece.typen.presentation.layout.FontResolver
 import io.mockk.mockk
 import org.junit.Test
-import java.io.File
 
 /**
  * 조판 결과 형상 검사([isWellFormed])가 실제 엔진의 정상 결과를 거르지 않는지 — 실제 typst 엔진(호스트용 네이티브 라이브러리)으로
@@ -27,15 +25,7 @@ import java.io.File
  */
 class FormulaLayoutChecksEngineCorpusTest {
 
-    /** 앱 자산의 수식 World 폰트를 파일에서 읽는다 — 경로는 앱과 같은 FontResolver 상수. */
-    private object HostFonts : FormulaFontSource {
-        private val assets = File(System.getProperty("typen.formula.fontDir")!!).parentFile
-        override val mathFontBytes = File(assets, FontResolver.ASSET_FORMULA_MATH).readBytes()
-        override val textFontBytes = File(assets, FontResolver.ASSET_NOTO_SANS_CJK_REGULAR).readBytes()
-        override val fontDigest = FormulaFontSource.digestOf(mathFontBytes, textFontBytes)
-    }
-
-    private val typesetter = TypstFormulaTypesetter(HostFonts, mockk<Logger>(relaxed = true), 10_000, TypstNativeBinding)
+    private val typesetter = TypstFormulaTypesetter(HostFormulaFonts, mockk<Logger>(relaxed = true), 10_000, TypstNativeBinding)
 
     private fun layout(source: String, display: FormulaDisplay): FormulaLayout {
         val result = typesetter.typeset(FormulaRequest(source, display, 22))
