@@ -47,7 +47,7 @@ Typen 의 **Renderer 시각화 동작**을 정의합니다. 본 명세는 [Domai
 - `.typen` 직렬화 형식 — [.typen 형식 Spec](../file-format/file-format-spec.md)
 - Library 모듈 (인덱스 · 썸네일의 생성 시점 · 캐시 · 무효화) — [Library Spec](../library/library-spec.md)
 - PDF 출력 (PDF 문서 생성 시퀀스 · 페이지 박스 · 스레드와 실패 처분) — [Export Spec](../export/export-spec.md) (Renderer 와의 협력만 §12.2 에 명시)
-- 테스트 전략 (시각 회귀 PSNR / SSIM 등) — [테스트 전략](../../QA/테스트전략.md)
+- 테스트 전략 (렌더 기준 비교 등) — [테스트 전략](../../QA/테스트전략.md)
 
 ### 1.2 책임 범위 [계약]
 
@@ -951,18 +951,18 @@ Screen / PDF / Thumbnail 의 시각 동등성은 다음 4 가지 메커니즘으
 
 매체별 차이는 **래스터 DPI 만**. content px 좌표는 매체 무관 동일하며, 매체 단위 (px / point) 래스터 변환은 `RenderMediaContext.dpi` 의 단일 스칼라로 결정됩니다. Screen 매체에만 추가로 content px ↔ screen px 의 zoom/pan 변환 (§8.6) 이 적용되며, 이는 사용자 viewport 조작이지 시각 동등성 대상이 아닙니다 (PDF / Thumbnail 은 zoom/pan 무관 — content px = 매체 px).
 
-### 7.2 자동 시각 동등성 검증 (Open Issue) [목표 설계]
+### 7.2 자동 시각 동등성 검증 [목표 설계]
 
-PSNR / SSIM 기반 시각 회귀 자동화는 본 명세 범위 외이며, 별도 명세 영역입니다. 검증은 두 층으로 자연 분리됩니다.
+검증은 두 층으로 자연 분리됩니다. 1층은 렌더 기준 비교가 맡습니다 — 기준 문서를 PDF · 썸네일 · 화면 매체로 그려 저장소의 기준 그림과 화소마다 비교하고, 허용 오차가 없습니다. 비교 범위와 갱신 절차의 정본은 [테스트 전략](../../QA/테스트전략.md) §13 입니다.
 
 | 층 | 대상 | 잠그는 불변식 |
 |----|------|---------------|
-| **1층 — page-local 출력** | `renderPage` 의 Bitmap 산출 (매체 무관 entry) | sub-renderer 5종 + 합성 순서 + §8.4 EMU → pixel 결정론. 결정론적 Brush + 앱 내장 폰트로 디바이스 무관 골든 가능 |
+| **1층 — page-local 출력** | `renderPage` 의 Bitmap 산출 (매체 무관 entry) | sub-renderer 5종 + 합성 순서 + §8.4 EMU → pixel 결정론. 결정론적 Brush + 앱 내장 폰트라 같은 환경에서 저장한 그림과 화소까지 비교할 수 있다 |
 | **2층 — viewport 합성 (zoom/pan)** | content px ↔ screen px 가역 변환 (§8.6) | §8.6 의 round-trip 가역성 (INV-E). 변환 함수 수준 property + graphicsLayer 합성 instrumented |
 
 가역 Viewport 변환 (§8.6) 의 round-trip 가역성 (INV-E) 은 §8.6 의 **계약 불변식**으로 박혀 있으며, 이를 강제하는 property test 인프라 도입은 본 명세 범위 외의 별개 검증 트랙입니다 (계약 명문화가 우선). graphicsLayer 합성은 GPU layer 이므로 unit Bitmap 캡처가 어렵고, 가역성은 변환 함수 (`TransformState.contentToScreen` / `screenToContent` + 변환 layer 인자 산출) 수준에서 property 로, 최종 화면 정합은 instrumented 로 검증하는 2층 전략이 자연스럽습니다.
 
-PSNR / SSIM 기반 픽셀 차이 정량화는 도입하지 않습니다 (1층 골든은 약한 비교 — non-white pixel 수 / first non-white Y / 위치-가중 hash — 로 sub-renderer 합성 산출물 존재와 collapse 부재만 봉인). 정변환 단일 권위 (§8.6.2 INV-B) 의 oracle 범위는 점변환 `contentToScreen` (center-pivot) 과 변환 layer 인자 산출 (`graphicsLayerSpec`) 입니다 — 두 경로가 모두 동일 center-pivot forward 모델 `screen = (content - offset)*scale + Px*(1-scale)` 을 인코딩함을 동치 property 로 봉인합니다.
+PSNR / SSIM 같은 전체 유사도 지표는 쓰지 않습니다 — 획 몇 개만 달라진 회귀는 전체 유사도에 거의 나타나지 않습니다. 정변환 단일 권위 (§8.6.2 INV-B) 의 oracle 범위는 점변환 `contentToScreen` (center-pivot) 과 변환 layer 인자 산출 (`graphicsLayerSpec`) 입니다 — 두 경로가 모두 동일 center-pivot forward 모델 `screen = (content - offset)*scale + Px*(1-scale)` 을 인코딩함을 동치 property 로 봉인합니다.
 
 ---
 
@@ -2062,7 +2062,7 @@ Renderer 는 받은 Canvas 에 그리기만 합니다 — Bitmap 생성과 WEBP_
 - **`.typen` schema 직렬화 형식 명세**: ZIP container / manifest.json / document.json / media/ — [.typen 형식 Spec](../file-format/file-format-spec.md)
 - **Library 모듈**: 인덱스 / 썸네일의 생성 시점 · 캐시 · 무효화 / 문서 CRUD / 항목별 뷰포트 앵커의 영속 · 수명 — [Library Spec](../library/library-spec.md) (Renderer 와의 협력만 §12.3 · §24 에 명시)
 - **PDF 출력**: PDF 문서 생성 · `PdfDocument.startPage` / `finishPage` 시퀀스 · 페이지 박스 · 스레드와 실패 처분 — [Export Spec](../export/export-spec.md) (Renderer 와의 협력만 §12.2 에 명시). 저장 위치 선택과 출력 스트림 개폐는 두 진입점의 몫이다 — [UI 조립 Spec](../ui-assembly/ui-assembly-spec.md) §9.5 · [Library Spec](../library/library-spec.md) §11.4
-- **테스트 전략**: 시각 회귀 자동화 (PSNR / SSIM 등 — §7.2 Open Issue) + 가역성 property test 인프라 (§8.6 INV-E 의 계약은 본 명세, 인프라는 별개 트랙)
+- **테스트 전략**: 렌더 기준 비교의 범위 · 갱신 절차 ([테스트 전략](../../QA/테스트전략.md) §13 — 층 구분은 §7.2) + 가역성 property test 인프라 (§8.6 INV-E 의 계약은 본 명세, 인프라는 별개 트랙)
 - **화면 매체 파라미터의 구성과 content Canvas 의 draw 무효화 격리**: [UI 조립 Spec](../ui-assembly/ui-assembly-spec.md) §14.1 · §16.3 — 화면 경로는 `dirtyRect` 를 만들지 않는다 (§12.1). Renderer 는 `dirtyRect` 입력만 받는다
 
 ---
@@ -2272,6 +2272,7 @@ currentPage 는 **뷰포트 중앙점이 든 소속 띠(§11.9.2)의 page** 로 
 | [ADR-0309](../../Decisions/ADR-0309-도형그리기끝점clamp는배치산식한함수가하고사각형clamphelper는domain에둔다.md) | 도형 그리기 끝점 clamp 는 배치 산식 한 함수가 하고 사각형 clamp helper 는 domain 에 둔다 | §11.9.2 사각형 clamp 산출점의 거처(domain `PointEMU.clampTo`)와 소비자(그리기 끝점의 배치 산식) |
 | [ADR-0310](../../Decisions/ADR-0310-편집화면의이웃페이지사이에간격을두고간격안포인터는가까운페이지의사각형밖으로처분한다.md) | 편집 화면의 이웃 페이지 사이에 간격을 두고, 간격 안 포인터는 가까운 페이지의 사각형 밖으로 처분한다 | §3.4 원점의 주축 누적 · 페이지 간격 · 가산 순서 · content 공간 크기, §3.3 잔여 대역의 Screen 귀결, §11.9.2 소속 띠 · null 계약 · 간격 표지, §11.9.3 `inPageGap`, §16.2 현재 페이지의 띠 경계, §21 ③ · ⑧, §24.4 1 px 안쪽 근거, §25.3 원점 · 크기 행, §25.6 사각형 밖 술어의 주축 |
 | [ADR-0311](../../Decisions/ADR-0311-편집화면페이지chrome은그림자없이용지바로바깥화면1px테두리만그린다.md) | 편집 화면 페이지 chrome 은 그림자 없이 용지 바로 바깥의 화면 1 px 테두리만 그린다 | §6.1.1 page chrome layer 행 · 의사코드(용지 바로 바깥 띠 · 화면 1 px 두께 · 배율 파생 상태 · pinch 프레임에만 재기록), §10.2 무효화 격리 layer 행, §12.1 표 행, §27 판정 목록의 페이지 chrome 행 |
+| [ADR-0314](../../Decisions/ADR-0314-렌더회귀의호스트화소비교와무허용오차.md) | 렌더 회귀는 호스트에서 기준 그림과 화소 단위로 비교하고 허용 오차를 두지 않는다 | §7.2 1층 검증의 방식 — 화소 완전 일치와 전체 유사도 지표를 쓰지 않는 이유 |
 
 ---
 
