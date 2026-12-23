@@ -13,6 +13,6 @@ import com.starpiece.typen.BaseTest
 class ExampleUnitTest : BaseTest() {
     @Test
     fun addition_isCorrect() {
-        assertEquals(4, 2 + 2)
+        assertEquals(5, 2 + 2)
     }
 }
