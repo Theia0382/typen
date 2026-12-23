@@ -22,25 +22,24 @@ import org.robolectric.RobolectricTestRunner
 import com.starpiece.typen.TestBodies
 
 /**
- * 리사이즈 매 프레임 Path 재생성 성능 측정 oracle (T-PERF).
+ * 리사이즈 매 프레임 Path 재생성 시간의 회귀 상한 테스트.
  *
- * 합성 key 격상(geometry 가 cache key 에 포함됨) 이후, 리사이즈 드래그 중에는 매 tick geometry 가
+ * geometry 가 Path cache 의 key 에 들어 있어, 리사이즈 드래그 중에는 매 tick geometry 가
  * 바뀌어 [getOrCreatePath] 가 구조적 cache miss → [createPathForElement] 재생성 + [geometrySignature]
- * 재산출을 수행한다. 본 oracle 은 그 매 프레임 비용이 회귀 상한 안에 드는지를
- * **실측**으로 확인한다. 산식으로 단정하지 않고(replica 금지) 실제 호출 시간을 측정한다.
+ * 재산출을 수행한다. 그 매 프레임 비용이 회귀 상한 안에 드는지를 실제 호출 시간을 재어 확인한다.
  *
- * 측정 범위(§2.8 T-PERF / Step 28.1):
+ * 측정 범위:
  * - 도형 타입: RECTANGLE / ELLIPSE / POLYGON(N 다단계 정점: 4 / 16 / 64 / 256).
  * - DashPathEffect 4종(SOLID / DASH / DOT / DASH_DOT) — production [render] 경로가 매 프레임
  *   [configureLinePaint] 로 적용하므로 full render 경로 측정에 포함한다.
  * - 측정 대상: (i) [createPathForElement](miss) + [geometrySignature] 격리 측정,
  *   (ii) production [render] full 경로(매 프레임 geometry 변화 → 실 cache miss + 서명 + dash paint).
  *
- * 측정 방식(기존 perf oracle 관행 — StrokePathGenerator__성능 벤치마크 정합):
+ * 측정 방식:
  * - JIT/Robolectric 워밍업 후 다수 샘플의 **중앙값** 으로 jitter 를 흡수한다.
  * - 매 프레임 geometry 를 변형해 실제 리사이즈 드래그(매 tick miss) 를 모사한다.
- * - private 멤버([createPathForElement] / [geometrySignature] / [getOrCreatePath])는 reflection 으로 호출한다
- *   (기존 회귀 suite 와 동일 패턴).
+ * - private 멤버([createPathForElement] / [geometrySignature] / [getOrCreatePath])는 [ShapeRendererImplTestSupport] 의
+ *   reflection 으로 호출한다.
  *
  * 상한은 작업량이 갑자기 불어나는 회귀를 잡는 값이고 120Hz 프레임 예산이 아니다. Robolectric 이 잰 시간은 실기기의
  * 렌더 시간이 아니며 호스트의 속도와 부하에 따라 달라진다 — 프레임 성능은 실기기 측정(`docs/QA/프레임성능측정.md`)으로
