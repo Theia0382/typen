@@ -17,20 +17,21 @@ Typen 의 개발 규약이다. 아래 규약의 정본은 이 문서다.
 - **JDK 25** — 단위 테스트 JVM 을 이 판으로 고정한다(`app/build.gradle.kts` — 맞는 JDK 가 없으면 테스트 전에 빌드가 멈춘다). Gradle 은 따로 설치하지 않고 저장소의 wrapper(`./gradlew`)를 쓴다
 - **Android SDK** — `compileSdk` · `minSdk` 는 `gradle/libs.versions.toml`, 경로는 저장소 루트의 `local.properties`(`sdk.dir`, gitignore)
 - **Android NDK** — 판은 `app/build.gradle.kts` 의 `ndkVersion`
-- **Rust** — 판은 `app/src/main/rust/typen-formula/rust-toolchain.toml` 이 고정한다(target `aarch64-linux-android`). 교차 빌드에 **cargo-ndk** 를 쓴다
+- **Rust** — 판은 `app/src/main/rust/typen-formula/rust-toolchain.toml` 이 고정한다(target `aarch64-linux-android`). 교차 빌드에 **cargo-ndk** 4.1.2 를 쓴다
 - 실기기 확인 · 계측 테스트에는 Android 12(API 31) 이상의 가로 방향 태블릿(10인치 이상)
 
 ### 검사
 
-PR 을 올리기 전에 돌리는 검사다. 저장소 루트에서 실행한다.
+PR 을 올리기 전에 돌리는 검사다. 저장소 루트에서 실행한다. `main` 대상 PR 과 `main` push 때 CI([`.github/workflows/ci.yml`](.github/workflows/ci.yml))도 같은 검사를 돌린다([§5](#5-pr)).
 
 ```sh
 ./gradlew assembleDebug compileDebugAndroidTestKotlin testDebugUnitTest   # 앱 빌드 · 계측 테스트 컴파일 · JVM 단위 테스트
+python3 tools/unit_test_report.py app                                     # 단위 테스트 결과 집계 — 종료 코드 0 이 통과
 python3 tools/docs_gate.py                                                # 문서 게이트 — 종료 코드 0 이 통과
 python3 tools/adr_ledger.py --check                                       # ADR 원장 생성 영역이 최신인지
 ```
 
-- 단위 테스트는 결과 XML 의 합계로 확인한다 — 빌드 도구의 성공 줄만으로는 실행 0건과 구분되지 않는다. 실행 규칙(격리 · 정상 완주 기준선)은 [테스트 실행 정책](docs/QA/테스트실행정책.md)
+- 단위 테스트는 `tools/unit_test_report.py` 가 내는 결과 XML 의 합계와 결손 대조로 확인한다 — 빌드 도구의 성공 줄만으로는 실행 0건이나 결과가 없는 클래스를 알 수 없다. 실행 규칙(격리 · 정상 완주 기준선)은 [테스트 실행 정책](docs/QA/테스트실행정책.md)
 - 문서 게이트의 종료 코드 2 는 판정 불가(코드 저장소 루트가 아님)이지 통과가 아니다. 검사 항목은 `tools/docs_gate.py` 머리 주석
 - 계측 테스트(`connectedDebugAndroidTest`)는 기기가 필요해 위 검사에 들지 않는다. 좌표 · 렌더 · 제스처 · 화면 동작을 바꾼 PR 은 실기기에서 확인하고 PR 의 확인 사항에 적는다
 
@@ -104,7 +105,10 @@ Issue: #12
 - **대상**은 `main`. 하나의 이슈에 PR 하나
 - **제목**은 커밋 메시지 제목과 같은 형식: `{유형}({영역}): {요지}`
 - **본문**은 [PR 템플릿](.github/pull_request_template.md)을 따른다 — 변경 요약, `Closes #{이슈 번호}`, 확인 사항. PR 에 남는 변경 기록이므로 저장소의 변경을 간추려 쓴다
-- **CI**: CI 가 있으면 체크가 모두 통과해야 merge 한다. CI 가 없는 동안은 [§1 검사](#검사)의 결과를 확인 사항에 적는다
+- **CI**: 체크 두 개가 모두 통과해야 merge 한다
+  - `build-test` — 앱 빌드 · 계측 테스트 컴파일 · 단위 테스트. 집계는 실행 화면의 요약에, 결과 XML 과 HTML 보고서는 산출물 `unit-test-results` 에 남는다
+  - `docs` — 문서 게이트 · ADR 원장
+  - PR 의 체크는 작업 브랜치를 `main` 에 합친 상태를 검사한다. 작업 브랜치가 `main` 과 충돌하면 체크가 돌지 않는다
 - **merge** 는 메인테이너가 한다
   - 방식은 **merge commit** 만 쓰고 squash · rebase merge 를 쓰지 않는다. 작업 브랜치의 커밋을 그대로 남긴다
   - merge 커밋 메시지는 저장소 설정이 만든다 — 제목 `Merge pull request #{번호} from {소유자}/{작업 브랜치}`, 본문은 PR 제목. merge 커밋은 [§4](#4-커밋-메시지) 형식을 따르지 않는다

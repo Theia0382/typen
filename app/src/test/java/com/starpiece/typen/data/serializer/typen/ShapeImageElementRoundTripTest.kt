@@ -1,6 +1,7 @@
 package com.starpiece.typen.data.serializer.typen
 
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.BaseTest
 import com.starpiece.typen.domain.document.model.Document
 import com.starpiece.typen.domain.document.model.DocumentId
 import com.starpiece.typen.domain.document.model.ElementId
@@ -78,7 +79,7 @@ import com.starpiece.typen.mediaBytes
  * @see ImageElement
  * @see TypenDocumentSerializer
  */
-class ShapeImageElementRoundTripTest {
+class ShapeImageElementRoundTripTest : BaseTest() {
 
  private val serializer = TypenDocumentSerializer(TestImageLodEncoder)
  /** 2.7 테스트 writer 의 `document.json` 쓰기와 같은 [Json] ([Typen27TestWriter.documentWriteJson]). */

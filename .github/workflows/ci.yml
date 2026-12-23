@@ -1,0 +1,123 @@
+# main 대상 PR 과 main push 의 검사 — 명령은 CONTRIBUTING.md §1 "검사"와 같다.
+# job 이름(build-test · docs)은 main ruleset 의 필수 체크 이름이다. 바꾸면 ruleset 도 함께 바꾼다.
+# 경로 필터를 두지 않는다 — 필터로 건너뛴 필수 체크는 "대기"로 남아 merge 를 막는다.
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# 같은 PR 의 앞 실행은 취소한다. main 은 실행마다 그룹이 달라 모든 merge 의 결과가 남는다
+# (그룹이 같으면 cancel-in-progress 가 꺼져 있어도 대기 중인 앞 실행이 취소된다).
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  build-test:
+    runs-on: ubuntu-24.04
+    # 테스트가 멈춰 Gradle 단계가 상한에 끊겨도 결과 단계가 돌도록 단계 상한보다 길게 둔다
+    timeout-minutes: 30
+    env:
+      CARGO_NDK_VERSION: 4.1.2
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # 단위 테스트 JVM 의 판은 app/build.gradle.kts 가 정한다. 여기서는 그 판을 준비한다.
+      # Android SDK · NDK 는 runner 이미지에 있는 것을 쓴다
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: gradle
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+
+      # 캐시 저장은 main 만 한다 — PR 이 저장한 캐시는 그 PR 에서만 쓸 수 있어 저장소 한도만 차지한다
+      - name: Rust 캐시 복원
+        id: rust-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: &rust-cache-path |
+            ~/.cargo/registry
+            ~/.cargo/bin/cargo-ndk
+            app/build/rust/target
+          key: rust-${{ runner.os }}-ndk${{ env.CARGO_NDK_VERSION }}-${{ hashFiles('app/src/main/rust/typen-formula/Cargo.toml', 'app/src/main/rust/typen-formula/Cargo.lock', 'app/src/main/rust/typen-formula/rust-toolchain.toml') }}
+
+      - name: Robolectric 캐시 복원
+        id: robolectric-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ runner.os }}-${{ hashFiles('app/build.gradle.kts', 'app/src/test/resources/robolectric.properties') }}
+
+      - name: Rust 준비
+        run: |
+          (cd app/src/main/rust/typen-formula && rustup toolchain install)
+          if [ ! -x ~/.cargo/bin/cargo-ndk ]; then
+            cargo install cargo-ndk --version "$CARGO_NDK_VERSION" --locked
+          fi
+
+      - name: 빌드 · 단위 테스트
+        id: gradle
+        timeout-minutes: 25
+        run: ./gradlew assembleDebug compileDebugAndroidTestKotlin testDebugUnitTest
+
+      - name: 단위 테스트 결과 집계
+        if: ${{ !cancelled() && steps.gradle.outcome != 'skipped' }}
+        run: |
+          code=0
+          python3 tools/unit_test_report.py app > "$RUNNER_TEMP/unit-test-report.txt" 2>&1 || code=$?
+          cat "$RUNNER_TEMP/unit-test-report.txt"
+          {
+            echo '### 단위 테스트'
+            echo '```'
+            cat "$RUNNER_TEMP/unit-test-report.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$code"
+
+      - name: 단위 테스트 결과 보관
+        if: ${{ !cancelled() && steps.gradle.outcome != 'skipped' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unit-test-results
+          path: |
+            app/build/test-results/testDebugUnitTest
+            app/build/reports/tests/testDebugUnitTest
+          retention-days: 14
+
+      - name: Rust 캐시 저장
+        if: ${{ github.ref == 'refs/heads/main' && steps.rust-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: *rust-cache-path
+          key: ${{ steps.rust-cache.outputs.cache-primary-key }}
+
+      - name: Robolectric 캐시 저장
+        if: ${{ github.ref == 'refs/heads/main' && steps.robolectric-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: ${{ steps.robolectric-cache.outputs.cache-primary-key }}
+
+  docs:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: 문서 게이트
+        run: python3 tools/docs_gate.py
+
+      - name: ADR 원장
+        if: ${{ !cancelled() }}
+        run: python3 tools/adr_ledger.py --check

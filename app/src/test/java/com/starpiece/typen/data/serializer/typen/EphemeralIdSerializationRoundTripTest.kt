@@ -1,6 +1,7 @@
 package com.starpiece.typen.data.serializer.typen
 
 import com.google.common.truth.Truth.assertWithMessage
+import com.starpiece.typen.BaseTest
 import com.starpiece.typen.domain.document.model.Document
 import com.starpiece.typen.domain.document.model.PageId
 import com.starpiece.typen.domain.document.model.PermanentPage
@@ -29,7 +30,7 @@ import com.starpiece.typen.TestImageLodEncoder
  * 한다 — reflow 축(변경된 PermanentPage 만 대상)과 전체 재-layout 축(모든 PermanentPage 대상)
  * 두 진입 경로 사이의 id 갈림이 없음을 함께 확인한다.
  */
-class EphemeralIdSerializationRoundTripTest {
+class EphemeralIdSerializationRoundTripTest : BaseTest() {
 
     private val serializer = TypenDocumentSerializer(TestImageLodEncoder)
 

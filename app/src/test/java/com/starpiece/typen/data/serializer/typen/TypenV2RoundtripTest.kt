@@ -1,5 +1,6 @@
 package com.starpiece.typen.data.serializer.typen
 
+import com.starpiece.typen.BaseTest
 import com.starpiece.typen.TestBodies
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.domain.document.model.Document
@@ -112,7 +113,7 @@ import com.starpiece.typen.absolutePoints
  * - 시나리오 4: perm1 자식 1 → 자식 2 분배 (eph-s4-A: pA, eph-s4-B: pB — cover [(0,0), (2,0)))
  * - 시나리오 5: 자식 2 cover (paragraph 0 char-level [0,5) + [(0,5), (2,0)) — 이미 정합)
  */
-class TypenV2RoundtripTest {
+class TypenV2RoundtripTest : BaseTest() {
 
  private val serializer = TypenDocumentSerializer(TestImageLodEncoder)
 

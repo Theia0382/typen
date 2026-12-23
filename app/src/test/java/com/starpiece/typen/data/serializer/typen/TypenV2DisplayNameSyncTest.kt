@@ -1,6 +1,7 @@
 package com.starpiece.typen.data.serializer.typen
 
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.BaseTest
 import com.starpiece.typen.domain.document.model.Document
 import com.starpiece.typen.domain.document.model.DocumentMetadata
 import kotlinx.serialization.json.Json
@@ -48,7 +49,7 @@ import com.starpiece.typen.TestImageLodEncoder
  * @see TypenDisplayNameSsotTest
  * @see DocumentMetadata
  */
-class TypenV2DisplayNameSyncTest {
+class TypenV2DisplayNameSyncTest : BaseTest() {
 
  private val serializer = TypenDocumentSerializer(TestImageLodEncoder)
  private val parserJson: Json = TypenDocumentSerializer.createDefaultJson()

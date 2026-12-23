@@ -1,5 +1,7 @@
 package com.starpiece.typen.presentation.compose.screens.editor
 
+import com.starpiece.typen.domain.formula.FormulaTypesetter
+import com.starpiece.typen.domain.formula.UnavailableFormulaTypesetter
 import com.starpiece.typen.presentation.compose.screens.DebugLogViewportWriteObserver
 import com.starpiece.typen.presentation.compose.screens.LocalViewportWriteObserver
 import com.starpiece.typen.presentation.compose.screens.ViewportWriteObserver
@@ -493,6 +495,7 @@ internal object PageNavigationGuardHarness {
         )
         val edgeModule = module {
             single<LibraryRepository> { FakeLibraryRepository(item) }
+            single<FormulaTypesetter> { UnavailableFormulaTypesetter }
             single<FileManager> { FakeFileManager() }
             single<DocumentSerializer> { FakeDocumentSerializer(document) }
             single<CoroutineScope>(named("applicationScope")) {

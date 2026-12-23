@@ -1,5 +1,6 @@
 package com.starpiece.typen.data.serializer.typen
 
+import com.starpiece.typen.BaseTest
 import com.starpiece.typen.domain.document.version.TypenFormatVersion
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
@@ -101,7 +102,7 @@ import com.starpiece.typen.TestImageLodEncoder
  * @see com.starpiece.typen.domain.document.model.Page
  * @see com.starpiece.typen.domain.document.model.PageElement
  */
-class ForwardCompatTest {
+class ForwardCompatTest : BaseTest() {
 
  private val serializer = TypenDocumentSerializer(TestImageLodEncoder)
 

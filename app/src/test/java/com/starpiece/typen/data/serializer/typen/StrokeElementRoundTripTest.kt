@@ -1,6 +1,7 @@
 package com.starpiece.typen.data.serializer.typen
 
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.BaseTest
 import com.starpiece.typen.domain.document.model.Document
 import com.starpiece.typen.domain.document.model.DocumentId
 import com.starpiece.typen.domain.document.model.ElementId
@@ -61,7 +62,7 @@ import com.starpiece.typen.absolutePoints
  * @see StrokePoint
  * @see TypenDocumentSerializer
  */
-class StrokeElementRoundTripTest {
+class StrokeElementRoundTripTest : BaseTest() {
 
  private val serializer = TypenDocumentSerializer(TestImageLodEncoder)
 

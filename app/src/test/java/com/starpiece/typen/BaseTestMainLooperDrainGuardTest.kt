@@ -4,12 +4,11 @@ import android.os.Looper
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.Snapshot
-import androidx.compose.ui.platform.AndroidUiDispatcher
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.runComposeUiTest
 import com.google.common.truth.Truth.assertWithMessage
-import kotlin.coroutines.ContinuationInterceptor
+import com.starpiece.typen.testing.compose.ComposeDispatcherState
 import org.junit.FixMethodOrder
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -56,9 +55,7 @@ import org.robolectric.Shadows.shadowOf
  * 해 둔다 — 그러지 않으면 그 state 의 첫 레코드가 현재 전역 snapshot 과 같은 id 를 가져
  * 쓰기가 전역 변경 집합에 기록되지 않고, apply 관찰자에도 영영 전달되지 않는다.
  *
- * 이 클래스가 도는 Compose UI 런타임의 private 필드 이름(`scheduledTrampolineDispatch`·
- * `scheduledFrameDispatch`)이 향후 라이브러리 개정으로 바뀌면 리플렉션이
- * `NoSuchFieldException` 을 던져 이 가드 자체가 실패로 신호한다(조용히 통과하지 않는다).
+ * 플래그는 [ComposeDispatcherState] 가 읽는다.
  *
  * # 전제 조건
  *
@@ -107,11 +104,8 @@ class BaseTestMainLooperDrainGuardTest : BaseTest() {
      * 어느 쪽이 실패해도 실패 메시지에 네 값(플래그 둘·전달 여부·전달된 객체 수)이 함께 남는다.
      */
     private fun observeTeardownDrainContract() {
-        val dispatcher = requireNotNull(AndroidUiDispatcher.Main[ContinuationInterceptor]) {
-            "AndroidUiDispatcher.Main 컨텍스트에 ContinuationInterceptor 원소가 없다"
-        }
-        val scheduledTrampolineDispatch = readPrivateBooleanField(dispatcher, "scheduledTrampolineDispatch")
-        val scheduledFrameDispatch = readPrivateBooleanField(dispatcher, "scheduledFrameDispatch")
+        val scheduledTrampolineDispatch = ComposeDispatcherState.trampolineScheduled
+        val scheduledFrameDispatch = ComposeDispatcherState.frameScheduled
 
         val state = mutableStateOf(0)
         Snapshot.notifyObjectsInitialized()
@@ -134,12 +128,6 @@ class BaseTestMainLooperDrainGuardTest : BaseTest() {
         assertWithMessage("방금 쓴 state 객체가 apply 관찰자에 전달되지 않았다 ($diagnostics)")
             .that(delivered)
             .isTrue()
-    }
-
-    private fun readPrivateBooleanField(target: Any, fieldName: String): Boolean {
-        val field = target.javaClass.getDeclaredField(fieldName)
-        field.isAccessible = true
-        return field.getBoolean(target)
     }
 
     private companion object {

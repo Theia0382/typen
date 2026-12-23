@@ -1,10 +1,13 @@
 package com.starpiece.typen
 
 import android.os.Looper
+import com.starpiece.typen.testing.compose.StuckComposeDispatcherRule
 import io.mockk.clearAllMocks
 import io.mockk.unmockkAll
 import org.junit.After
 import org.junit.AfterClass
+import org.junit.Rule
+import org.junit.rules.TestRule
 import org.koin.core.context.stopKoin
 import org.robolectric.Shadows.shadowOf
 
@@ -12,10 +15,12 @@ import org.robolectric.Shadows.shadowOf
  * 모든 테스트의 Base Class
  *
  * 역할:
+ * - Robolectric 환경에서 각 테스트 메서드 시작 때 Compose 디스패처가 멈춰 있지 않은지 확인
  * - Robolectric 환경에서 각 테스트 메서드 실행 후 main Looper 의 대기 작업을 소진
  * - 각 테스트 메서드 실행 후 MockK invocation 기록 정리
  * - 각 테스트 메서드 실행 후 Koin 정지 (다음 테스트의 중복 시작 방지)
  * - 각 테스트 클래스 완료 후 Mock 객체 완전 제거
+ * - 각 테스트 클래스 완료 후 [TestBodies] 에 더한 저장소 해제, 실제 수식 엔진 적재 여부 확인
  *
  * 사용법:
  * ```
@@ -44,6 +49,9 @@ import org.robolectric.Shadows.shadowOf
  * 기다리는 Compose 테스트는 idle 에 도달하지 못한다. 그래서 teardown 이 reset 보다 먼저 대기
  * 메시지를 실행해 비운다. 이 계약의 실행 오라클은 [BaseTestMainLooperDrainGuardTest] 다.
  *
+ * 이 소진은 teardown 전에 끝난 작업만 비운다. Compose 상태를 쓰는 백그라운드 코루틴 · 스레드는 테스트가 끝날 때까지
+ * 기다려 끝낸다(취소만 하지 않는다) — teardown 뒤에 온 쓰기는 비울 기회가 없다.
+ *
  * # Robolectric 러너 상속 의무
  *
  * `@RunWith(RobolectricTestRunner::class)`(또는 `ParameterizedRobolectricTestRunner`·
@@ -53,6 +61,10 @@ import org.robolectric.Shadows.shadowOf
  * 오염시킨다(순수 JVM 테스트는 이 소진·정지가 무동작이라 상속해도 해가 없다).
  */
 abstract class BaseTest {
+
+    /** 앞선 테스트가 Compose 디스패처를 멈춘 채 끝났으면 시작하자마자 실패시킨다. 다른 규칙보다 먼저 돈다. */
+    @get:Rule(order = Int.MIN_VALUE)
+    val stuckComposeDispatcherRule: TestRule = StuckComposeDispatcherRule()
 
     /**
      * 각 테스트 메서드 실행 후 자동 호출된다.
@@ -108,13 +120,38 @@ abstract class BaseTest {
 
     companion object {
         /**
-         * 클래스의 모든 테스트 완료 후 호출된다. MockK 가 쥔 mock 객체를 완전히 제거해
-         * 클래스 사이 메모리 누적을 막는다.
+         * 클래스의 모든 테스트 완료 후 호출된다. MockK 가 쥔 mock 객체를 완전히 제거하고 [TestBodies] 에 더한
+         * 저장소를 놓아, 같은 JVM 의 다음 클래스로 상태와 메모리가 넘어가지 않게 한다.
          */
         @AfterClass
         @JvmStatic
         fun tearDownClass() {
             unmockkAll()
+            TestBodies.releaseAdopted()
+            checkFormulaEngineNotLoaded()
         }
+
+        /**
+         * Robolectric 테스트가 실제 수식 엔진을 적재하려 했으면 그 클래스를 실패로 만든다.
+         *
+         * 네이티브 라이브러리는 JVM 하나에서 클래스 로더 하나만 적재할 수 있다. Robolectric 의 클래스 로더가 먼저
+         * 적재하면 같은 JVM 에서 뒤에 도는 엔진 테스트가 실패하므로, 원인인 이 클래스에서 드러낸다. 수식을 다루는
+         * 화면 테스트는 조판기를 `UnavailableFormulaTypesetter` 나 가짜로 바꾼다. 실제 엔진 테스트는 Robolectric
+         * 없이 돈다.
+         *
+         * 적재 기록은 클래스 로더에 남으므로, 한 클래스가 걸리면 같은 Robolectric 환경의 뒤 클래스도 함께 걸린다 —
+         * 먼저 실행된 클래스가 원인이다.
+         */
+        private fun checkFormulaEngineNotLoaded() {
+            if (Looper.getMainLooper() == null) return // Robolectric 환경이 아니다
+            val loaded = Class.forName(FORMULA_ENGINE_CLASS).getDeclaredField("loaded")
+                .apply { isAccessible = true }
+                .get(null)
+            check(loaded == null) {
+                "Robolectric 테스트가 실제 수식 엔진을 적재하려 했다 — FormulaTypesetter 를 UnavailableFormulaTypesetter 로 바꾼다: $loaded"
+            }
+        }
+
+        private const val FORMULA_ENGINE_CLASS = "com.starpiece.typen.presentation.formula.engine.TypstNative"
     }
 }
