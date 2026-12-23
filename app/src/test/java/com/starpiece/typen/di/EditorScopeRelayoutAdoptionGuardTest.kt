@@ -20,6 +20,8 @@ import com.starpiece.typen.domain.document.model.Run
 import com.starpiece.typen.domain.document.model.RunId
 import com.starpiece.typen.domain.document.model.TextFlow
 import com.starpiece.typen.domain.document.model.TextFormat
+import com.starpiece.typen.domain.formula.FormulaTypesetter
+import com.starpiece.typen.domain.formula.UnavailableFormulaTypesetter
 import com.starpiece.typen.domain.layout.fixtures.assertDisplayConservation
 import com.starpiece.typen.domain.library.model.LibraryItem
 import com.starpiece.typen.domain.library.repository.LibraryRepository
@@ -189,6 +191,7 @@ class EditorScopeRelayoutAdoptionGuardTest : BaseTest() {
         }
         val edgeModule = module {
             single<LibraryRepository> { FakeLibraryRepository(fakeItem) }
+            single<FormulaTypesetter> { UnavailableFormulaTypesetter }
         }
         startKoin {
             androidContext(ApplicationProvider.getApplicationContext<Context>())

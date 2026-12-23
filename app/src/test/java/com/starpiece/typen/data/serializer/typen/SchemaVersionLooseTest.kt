@@ -1,6 +1,7 @@
 package com.starpiece.typen.data.serializer.typen
 
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.BaseTest
 import com.starpiece.typen.domain.document.model.Document
 import com.starpiece.typen.domain.document.version.TypenFormatVersion
 import com.starpiece.typen.domain.exception.UnsupportedFormatVersionException
@@ -62,7 +63,7 @@ import com.starpiece.typen.TestImageLodEncoder
  * @see TypenFormatVersion
  * @see UnsupportedFormatVersionException
  */
-class SchemaVersionLooseTest {
+class SchemaVersionLooseTest : BaseTest() {
 
  private val serializer = TypenDocumentSerializer(TestImageLodEncoder)
 

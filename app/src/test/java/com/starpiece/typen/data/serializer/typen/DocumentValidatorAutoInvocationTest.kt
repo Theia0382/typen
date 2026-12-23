@@ -1,6 +1,7 @@
 package com.starpiece.typen.data.serializer.typen
 
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.BaseTest
 import com.starpiece.typen.domain.document.exception.DomainInvariantViolation
 import com.starpiece.typen.domain.document.model.Document
 import com.starpiece.typen.domain.document.model.DocumentId
@@ -60,7 +61,7 @@ import com.starpiece.typen.TestImageLodEncoder
  * @see TypenDocumentSerializer.deserialize
  * @see DomainInvariantViolation
  */
-class DocumentValidatorAutoInvocationTest {
+class DocumentValidatorAutoInvocationTest : BaseTest() {
 
  private val serializer = TypenDocumentSerializer(TestImageLodEncoder)
 

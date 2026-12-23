@@ -1,6 +1,7 @@
 package com.starpiece.typen.data.serializer.typen
 
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.BaseTest
 import com.starpiece.typen.domain.document.exception.DomainInvariantViolation
 import com.starpiece.typen.domain.document.model.Document
 import com.starpiece.typen.domain.document.model.DocumentId
@@ -35,7 +36,7 @@ import com.starpiece.typen.TestImageLodEncoder
  * 같은 컨테이너에 대한 표준 읽기의 throw 단언(아래 `대조 GREEN 기준선` 테스트)은 두 읽기의 차이가 검증 생략
  * 하나뿐임을 보이는 대조다.
  */
-class DeserializeForRecoveryTest {
+class DeserializeForRecoveryTest : BaseTest() {
 
     private val serializer = TypenDocumentSerializer(TestImageLodEncoder)
 

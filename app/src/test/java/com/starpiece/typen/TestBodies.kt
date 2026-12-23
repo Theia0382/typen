@@ -41,7 +41,8 @@ import java.util.concurrent.atomic.AtomicLong
  *
  * 생산 코드에서 문서 값과 저장소는 열기마다 한 쌍이다. 테스트는 여러 문서 값을 손으로 만들어 섞어 쓰므로, 이 저장소는
  * 자기에게 고정된 원본에 더해 테스트가 읽어 들인 문서의 저장소([adopt])도 찾는다 — 읽은 문서를 다시 쓰는 왕복
- * 테스트가 그 원본을 찾을 수 있게. 단위 테스트는 클래스마다 새 JVM 이라 클래스 사이에 섞이지 않는다.
+ * 테스트가 그 원본을 찾을 수 있게. 테스트 JVM 은 여러 클래스가 이어 쓰므로 더한 저장소는 [BaseTest] 가 클래스마다
+ * 놓는다([releaseAdopted]) — [adopt] 를 거치는 도우미를 부르는 테스트 클래스는 [BaseTest] 를 상속한다.
  */
 object TestBodies {
 
@@ -95,6 +96,9 @@ object TestBodies {
     fun adopt(bodies: BodyLookup) {
         if (bodies !== store) adopted += bodies
     }
+
+    /** [adopt] 한 저장소를 모두 놓는다. 고정한 원본은 키를 약하게 참조하므로 따로 비우지 않는다. */
+    fun releaseAdopted() = adopted.clear()
 }
 
 /**

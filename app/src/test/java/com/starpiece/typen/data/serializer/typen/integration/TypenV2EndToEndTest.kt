@@ -1,6 +1,7 @@
 package com.starpiece.typen.data.serializer.typen.integration
 
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.BaseTest
 import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
 import com.starpiece.typen.data.serializer.typen.TypenFormat
 import com.starpiece.typen.domain.document.model.Document
@@ -65,7 +66,7 @@ import com.starpiece.typen.TestImageLodEncoder
  * @see TypenDocumentSerializer
  * @see TypenFormat
  */
-class TypenV2EndToEndTest {
+class TypenV2EndToEndTest : BaseTest() {
 
  private val serializer = TypenDocumentSerializer(TestImageLodEncoder)
  private val parserJson: Json = TypenDocumentSerializer.createDefaultJson()

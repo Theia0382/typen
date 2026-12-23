@@ -1,6 +1,7 @@
 package com.starpiece.typen.data.serializer.typen
 
 import com.google.common.truth.Truth.assertWithMessage
+import com.starpiece.typen.BaseTest
 import com.starpiece.typen.TestImageLodEncoder
 import com.starpiece.typen.deserializeDocument
 import com.starpiece.typen.domain.document.model.Document
@@ -20,7 +21,7 @@ import java.io.ByteArrayOutputStream
  * 봉인한다(단락 앞뒤 간격의 모델 단위 JSON 왕복은 `ParagraphFormatSpaceTest` 가 잰다). 정렬 4종 · 줄 간격 1.0 이 아닌 값 · 양수와 음수
  * 들여쓰기 문단을 한 문서에 담아 저장 전후 문단별 서식을 비교한다.
  */
-class ParagraphFormatRoundTripTest {
+class ParagraphFormatRoundTripTest : BaseTest() {
 
     private val serializer = TypenDocumentSerializer(TestImageLodEncoder)
 

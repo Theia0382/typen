@@ -1,6 +1,7 @@
 package com.starpiece.typen.data.serializer.typen
 
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.BaseTest
 import com.starpiece.typen.domain.document.model.Document
 import com.starpiece.typen.domain.document.model.DocumentId
 import com.starpiece.typen.domain.document.model.ElementId
@@ -44,7 +45,7 @@ import com.starpiece.typen.TestImageLodEncoder
  * 로 읽으면, 구 실효 순서(옛 `zOrder` 오름차순, 동률은 리스트 순서)를 보존한 채 각
  * element 의 `zOrder` 가 자기 겹침 층 값으로 재배정됨을 검증한다.
  */
-class TypenStackNormalizationGuardTest {
+class TypenStackNormalizationGuardTest : BaseTest() {
 
     private val referenceKey = "media/img-normalization-guard.png"
     private val serializer = TypenDocumentSerializer(TestImageLodEncoder)

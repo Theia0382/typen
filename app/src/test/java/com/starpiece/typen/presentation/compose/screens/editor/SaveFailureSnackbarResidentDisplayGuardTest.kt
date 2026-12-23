@@ -26,8 +26,9 @@ import com.starpiece.typen.application.autosave.SavingState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -82,7 +83,9 @@ class SaveFailureSnackbarResidentDisplayGuardTest : BaseTest() {
 
     @After
     fun tearDownScope() {
-        applicationScope.cancel()
+        // 끝날 때까지 기다린다 — 취소만 하면 백그라운드 스레드가 정리 뒤에 Compose 상태를 써서, 같은 JVM 의 이후 Compose
+        // 테스트가 idle 에 도달하지 못한다
+        runBlocking { applicationScope.coroutineContext.job.cancelAndJoin() }
     }
 
     /**

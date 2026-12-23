@@ -1,6 +1,7 @@
 package com.starpiece.typen.data.serializer.typen
 
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.BaseTest
 import com.starpiece.typen.domain.document.model.Document
 import com.starpiece.typen.domain.document.model.ElementId
 import com.starpiece.typen.domain.document.model.ImageElement
@@ -38,7 +39,7 @@ import kotlinx.serialization.builtins.ListSerializer
  *   거부되며, 그 예외는 해석 실패([com.starpiece.typen.domain.exception.DeserializationException])로
  *   감싸이지 않고 [CorruptedContainerException] 그대로 나온다.
  */
-class ImageMediaContainerGuardTest {
+class ImageMediaContainerGuardTest : BaseTest() {
 
  private val imageBytes = byteArrayOf(0x11, 0x22, 0x33, 0x44, 0x55)
 

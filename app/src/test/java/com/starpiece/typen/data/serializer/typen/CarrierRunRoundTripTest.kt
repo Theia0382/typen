@@ -1,5 +1,6 @@
 package com.starpiece.typen.data.serializer.typen
 
+import com.starpiece.typen.BaseTest
 import com.starpiece.typen.domain.document.findOwningPermanentPage
 import com.starpiece.typen.domain.document.model.Document
 import com.starpiece.typen.domain.document.model.DocumentId
@@ -39,7 +40,7 @@ import com.starpiece.typen.TestImageLodEncoder
  *
  * @see com.starpiece.typen.domain.editor.EditorEngineImplFormatInheritanceTest
  */
-class CarrierRunRoundTripTest {
+class CarrierRunRoundTripTest : BaseTest() {
 
     private val serializer = TypenDocumentSerializer(TestImageLodEncoder)
 

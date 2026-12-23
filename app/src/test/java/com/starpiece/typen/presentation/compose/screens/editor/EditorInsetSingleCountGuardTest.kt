@@ -25,6 +25,8 @@ import com.starpiece.typen.di.domainModule
 import com.starpiece.typen.di.presentationModule
 import com.starpiece.typen.di.viewModelModule
 import com.starpiece.typen.domain.document.model.Document
+import com.starpiece.typen.domain.formula.FormulaTypesetter
+import com.starpiece.typen.domain.formula.UnavailableFormulaTypesetter
 import com.starpiece.typen.domain.library.model.LibraryItem
 import com.starpiece.typen.domain.library.repository.LibraryRepository
 import com.starpiece.typen.domain.library.repository.RecoverySnapshotStore
@@ -190,6 +192,7 @@ class EditorInsetSingleCountGuardTest : BaseTest() {
         }
         val edgeModule = module {
             single<LibraryRepository> { FakeLibraryRepository(fakeItem) }
+            single<FormulaTypesetter> { UnavailableFormulaTypesetter }
             single<FileManager> { FakeFileManager() }
             single<DocumentSerializer> { FakeDocumentSerializer() }
             single<CoroutineScope>(named("applicationScope")) {
