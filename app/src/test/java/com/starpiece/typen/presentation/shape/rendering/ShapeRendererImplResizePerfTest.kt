@@ -26,7 +26,7 @@ import com.starpiece.typen.TestBodies
  *
  * 합성 key 격상(geometry 가 cache key 에 포함됨) 이후, 리사이즈 드래그 중에는 매 tick geometry 가
  * 바뀌어 [getOrCreatePath] 가 구조적 cache miss → [createPathForElement] 재생성 + [geometrySignature]
- * 재산출을 수행한다. 본 oracle 은 그 매 프레임 비용이 120Hz frame budget(8.3ms) 안에 드는지를
+ * 재산출을 수행한다. 본 oracle 은 그 매 프레임 비용이 회귀 상한 안에 드는지를
  * **실측**으로 확인한다. 산식으로 단정하지 않고(replica 금지) 실제 호출 시간을 측정한다.
  *
  * 측정 범위(§2.8 T-PERF / Step 28.1):
@@ -42,8 +42,9 @@ import com.starpiece.typen.TestBodies
  * - private 멤버([createPathForElement] / [geometrySignature] / [getOrCreatePath])는 reflection 으로 호출한다
  *   (기존 회귀 suite 와 동일 패턴).
  *
- * frame budget 임계값은 CI/Robolectric 오버헤드를 고려해 목표(8.3ms) 를 1순위 단언으로 두되,
- * 측정값을 메시지로 항상 노출한다. 실측이 목표를 만족함을 보이는 것이 oracle 의 목적이다.
+ * 상한은 작업량이 갑자기 불어나는 회귀를 잡는 값이고 120Hz 프레임 예산이 아니다. Robolectric 이 잰 시간은 실기기의
+ * 렌더 시간이 아니며 호스트의 속도와 부하에 따라 달라진다 — 프레임 성능은 실기기 측정(`docs/QA/프레임성능측정.md`)으로
+ * 판정한다. 측정값은 실패 메시지에 남긴다.
  */
 @RunWith(RobolectricTestRunner::class)
 class ShapeRendererImplResizePerfTest : BaseTest() {
@@ -61,8 +62,8 @@ class ShapeRendererImplResizePerfTest : BaseTest() {
 
     private val canvas = Canvas()
 
-    // 120Hz frame budget. 8.3ms 안에 매 프레임 작업이 완료되어야 자연스러운 리사이즈 추종이 가능하다.
-    private val frameBudgetMs = 8.3
+    // 회귀 상한 — 로컬 중앙값은 1ms 아래다. 느린 CI runner 에서도 넘지 않을 만큼 넉넉하게 둔다.
+    private val regressionLimitMs = 100.0
 
     // ========== reflection 접근 (공통 support 위임) ==========
 
@@ -160,38 +161,38 @@ class ShapeRendererImplResizePerfTest : BaseTest() {
         return times[times.size / 2]
     }
 
-    private fun assertWithinBudget(label: String, medianMs: Double) {
-        assertWithMessage("%s median frame: %.4f ms (budget %.1f ms)".format(label, medianMs, frameBudgetMs))
-            .that(medianMs).isLessThan(frameBudgetMs)
+    private fun assertWithinLimit(label: String, medianMs: Double) {
+        assertWithMessage("%s median frame: %.4f ms (limit %.1f ms)".format(label, medianMs, regressionLimitMs))
+            .that(medianMs).isLessThan(regressionLimitMs)
     }
 
     // ========== 격리 측정: createPathForElement(miss) + geometrySignature ==========
 
     @Test
-    fun `RECTANGLE 매 프레임 Path 재생성 + 서명 산출이 frame budget 내다`() {
+    fun `RECTANGLE 매 프레임 Path 재생성 + 서명 산출이 회귀 상한 안이다`() {
         val id = ElementId.generate()
         val median = medianFrameMs { frame ->
             val element = twoVertexShape(id, ShapeType.RECTANGLE, frame)
             geometrySignature(element)
             createPathForElement(element)
         }
-        assertWithinBudget("RECTANGLE createPath+signature", median)
+        assertWithinLimit("RECTANGLE createPath+signature", median)
     }
 
     @Test
-    fun `ELLIPSE 매 프레임 Path 재생성 + 서명 산출이 frame budget 내다`() {
+    fun `ELLIPSE 매 프레임 Path 재생성 + 서명 산출이 회귀 상한 안이다`() {
         val id = ElementId.generate()
         val median = medianFrameMs { frame ->
             val element = twoVertexShape(id, ShapeType.ELLIPSE, frame)
             geometrySignature(element)
             createPathForElement(element)
         }
-        assertWithinBudget("ELLIPSE createPath+signature", median)
+        assertWithinLimit("ELLIPSE createPath+signature", median)
     }
 
     @Test
-    fun `POLYGON N 다단계 정점 매 프레임 Path 재생성 + 서명 산출이 frame budget 내다`() {
-        // N 다단계: 정점 수가 늘어도 매 프레임 비용이 budget 내인지 각 단계 독립 측정.
+    fun `POLYGON N 다단계 정점 매 프레임 Path 재생성 + 서명 산출이 회귀 상한 안이다`() {
+        // N 다단계: 정점 수가 늘어도 매 프레임 비용이 상한 안인지 각 단계 독립 측정.
         for (vertexCount in listOf(4, 16, 64, 256)) {
             val id = ElementId.generate()
             val median = medianFrameMs { frame ->
@@ -199,43 +200,43 @@ class ShapeRendererImplResizePerfTest : BaseTest() {
                 geometrySignature(element)
                 createPathForElement(element)
             }
-            assertWithinBudget("POLYGON(N=$vertexCount) createPath+signature", median)
+            assertWithinLimit("POLYGON(N=$vertexCount) createPath+signature", median)
         }
     }
 
     // ========== production render full 경로 (실 cache miss + 서명 + DashPathEffect 4종) ==========
 
     @Test
-    fun `RECTANGLE render full 경로가 DashPathEffect 4종 모두 frame budget 내다`() {
+    fun `RECTANGLE render full 경로가 DashPathEffect 4종 모두 회귀 상한 안이다`() {
         for (dash in LineDash.entries) {
             val id = ElementId.generate()
             val median = medianFrameMs { frame ->
                 renderer.render(canvas, twoVertexShape(id, ShapeType.RECTANGLE, frame).withDash(dash), mediaContext)
             }
-            assertWithinBudget("RECTANGLE render dash=$dash", median)
+            assertWithinLimit("RECTANGLE render dash=$dash", median)
         }
     }
 
     @Test
-    fun `ELLIPSE render full 경로가 DashPathEffect 4종 모두 frame budget 내다`() {
+    fun `ELLIPSE render full 경로가 DashPathEffect 4종 모두 회귀 상한 안이다`() {
         for (dash in LineDash.entries) {
             val id = ElementId.generate()
             val median = medianFrameMs { frame ->
                 renderer.render(canvas, twoVertexShape(id, ShapeType.ELLIPSE, frame).withDash(dash), mediaContext)
             }
-            assertWithinBudget("ELLIPSE render dash=$dash", median)
+            assertWithinLimit("ELLIPSE render dash=$dash", median)
         }
     }
 
     @Test
-    fun `POLYGON N 다단계 정점 render full 경로가 DashPathEffect 4종 모두 frame budget 내다`() {
+    fun `POLYGON N 다단계 정점 render full 경로가 DashPathEffect 4종 모두 회귀 상한 안이다`() {
         for (vertexCount in listOf(4, 16, 64, 256)) {
             for (dash in LineDash.entries) {
                 val id = ElementId.generate()
                 val median = medianFrameMs { frame ->
                     renderer.render(canvas, polygonShape(id, vertexCount, frame).withDash(dash), mediaContext)
                 }
-                assertWithinBudget("POLYGON(N=$vertexCount) render dash=$dash", median)
+                assertWithinLimit("POLYGON(N=$vertexCount) render dash=$dash", median)
             }
         }
     }
