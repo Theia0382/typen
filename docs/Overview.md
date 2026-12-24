@@ -103,6 +103,7 @@ flowchart LR
 | 메모리 | 획 · 이미지 원본을 문서 값 밖 본문 저장소에 두고 element 는 원본 키 · LOD 만 갖는다 — 원본이 메모리에 없어도 화면은 LOD 로 그린다. 편집 화면은 3.0 원본을 열 때 올리지 않고(진입은 검증만 — 2.x 는 열 때 전부 고정이고 편집이 현행 형식으로 저장된 뒤부터 내릴 수 있다) 보이는 페이지는 언제나 원본, 그 밖은 힙 상한의 1/16 예산 안에서 가까운 순으로 원본을 메모리에 두며, 편집 세션이 끝나면 원본과 편집 비트맵 캐시를 놓는다. `.typen` 3.0 컨테이너(현행 형식 4.1 이 그대로 쓴다)는 원본을 페이지 단위 항목으로 두어 열 때 구조 · LOD 만 읽고 원본은 열린 파일에서 필요할 때 읽으며, 저장은 메모리에 없는 원본의 옛 항목 바이트를 옮긴다. 2.x 는 읽기만 한다 | [ADR-0215](Decisions/ADR-0215-문서원본의문서값밖보유와페이지단위컨테이너형식30.md), [ADR-0220](Decisions/ADR-0220-LOD는원본이생기는순간만든다.md), [ADR-0221](Decisions/ADR-0221-원본조회는렌더매체문맥이운반한다.md), [ADR-0222](Decisions/ADR-0222-획본문LOD의이진부호와무압축항목.md), [ADR-0224](Decisions/ADR-0224-저장은메모리에있는원본을새로부호화하고메모리에없는원본만옮겨쓴다.md), [ADR-0217](Decisions/ADR-0217-원본상주범위와LOD표시.md), [ADR-0225](Decisions/ADR-0225-원본상주바이트예산은힙상한의16분의1.md), [ADR-0226](Decisions/ADR-0226-편집화면진입은전본문항목을검증만하고손상이면열지않는다.md), [ADR-0230](Decisions/ADR-0230-편집비트맵캐시는편집세션해제때비운다.md) |
 | 렌더 성능 | 가시 viewport 만 렌더하고, 줄 레이아웃 · 페이지 경계 · Paint / Typeface 를 캐시·풀링한다 (§5.5) | — |
 | 유지보수성 | 레이어 의존을 단방향으로 두고 도메인에 Android 의존을 두지 않는다 | [ADR-0001](Decisions/ADR-0001-클린아키텍처MVVM채택.md) |
+| 유지보수성 | 코드를 Gradle 모듈로 나눠, 허용하지 않은 모듈 의존이 컴파일되지 않게 한다. 계층은 모듈 안에 둔다 (§4.3) | [ADR-0316](Decisions/ADR-0316-최상위를Gradle모듈로나누고계층은모듈안에둔다.md) |
 | 유지보수성 | 뷰포트 변환과 편집 명령을 각각 단일 권위로 고정한다 (keystone 계약 2건, §5.4) | [ADR-0011](Decisions/ADR-0011-가역Viewport변환계약.md), [ADR-0012](Decisions/ADR-0012-명령dispatchSSoT.md) |
 | 유지보수성 | 제스처를 판정 · 라우팅 · 실행 3단으로 분리해 판정부를 순수하게 유지한다 | [ADR-0014](Decisions/ADR-0014-제스처엔진presentation귀속.md) |
 | 개발 생산성 | UI 는 Compose 전면 채택, 의존 배선은 Koin | [ADR-0002](Decisions/ADR-0002-JetpackCompose전면전환.md), [ADR-0008](Decisions/ADR-0008-KoinDI채택.md) |
@@ -144,19 +145,15 @@ flowchart TB
     UI --> LY
     UI --> DM
     UI --> HW
-    UI --> SH
     UI --> LB
     UI --> FM
     GE --> LY
     APP --> DM
     APP --> LY
     APP --> ED
-    APP --> IM
-    APP --> SH
     APP --> LB
     RP --> DM
     RP --> LY
-    RP --> SH
     EX --> RP
     EX --> DM
     LB --> RP
@@ -166,30 +163,27 @@ flowchart TB
     ED --> DM
     ED --> LY
     LY --> DM
-    DM --> LY
-    SH --> LY
+    HW --> DM
+    HW --> RP
     SH --> DM
     SH --> RP
-    IM --> LY
     IM --> RP
     IM --> DM
     DS --> DM
-    FM --> LY
     FM --> RP
     FM --> DM
     FM --> ED
-    DM --> FM
 ```
 
 ### 4.1 지도를 읽는 법
 
-- **화살표는 실측 import 의존이다.** 코드 저장소의 `import com.starpiece.typen.*` 를 모듈 단위로 집계해 그렸다. 화살표는 의존이 **있다**는 사실만 뜻하며, 관계의 성격(제공 / 소비 / 준수 등)을 분류하지 않는다.
-- **가독을 위해 모듈 쌍 import 5건 이상만 그린다.** 임계 미만 의존(각 1~4건)이 더 있다 — 예: 렌더 파이프라인 → 손글씨·이미지(렌더 스택 조립 함수가 구현을 만든다), Export → Layout(페이지 박스 환산), UI 조립 → Export·사용자 설정, Library → UI 조립(Library 화면 상태 보유자가 앱 수명 연산 실행기 · 결과 알림 포트를 쓴다). 의존 관계의 정본은 코드이며 지도는 조망용 요약이다.
-- **사용자 설정은 화살표가 없다.** 모듈 밖에서 이 모듈을 import 하는 것은 UI 조립(편집 화면 호스트가 최근 사용 색 · 앱 기본 페이지 배열 축의 앱 수명 보유자를 얻는 2건, 콘텐츠 캔버스가 앱 기본 축의 초기값을 기본 인자로 쓰는 1건)과 배선 모듈뿐이고, 이 모듈이 모듈 밖에서 import 하는 것은 로깅 추상과 페이지 배열 축 — Layout 의 축 값 타입(3건) · 저장·직렬화의 축 저장 문자열 사상(2건) — 이며 모두 임계 미만이다. 순수 정책 · 저장소 포트(Domain)를 저장소 구현(Data)과 앱 수명 보유자(Application)가 쓰는 관계는 모듈 내부 구조라 그리지 않는다.
-- **수식은 인라인 수식과 블록 수식 문단으로 결선되어 있다.** 모듈 밖에서 수식을 import 하는 것은 Document Model(수식 조각의 필드 · 유효 판정 · 블록 수식 문단 판정 · 문서 단위 결과 채움 — 8건, DM → FM), Editor(글자 크기 서식의 명령 안 재조판 포트 · 표시 형식 — 4건, 임계 미만이라 ED → FM 은 그리지 않는다), Layout(수식 상자의 결과 · 측정의 폰트 정체 2건), 렌더 파이프라인(수식 sub-renderer interface · 조립기의 폰트 정체 2건), UI 조립(편집 화면 열기 채움 · 수식 편집 패널의 보유자 · 상태 · 카드 결선 — 9건, UI → FM)과 배선 모듈이다. 수식이 import 하는 것은 Layout(좌표 환산 · 폰트 자산 경로 · 래스터 역할 · 패널 미리보기의 dpi 환산 — 8건, FM → LY), Editor(수식 편집 패널의 반영 명령 · 결과 · 수식 자리 · 선택 순서 — 7건, FM → ED. 편집 ViewModel 을 받는 1건은 명령 dispatch 쪽), 렌더 파이프라인(sub-renderer interface · 매체 문맥 · 선 Paint 구성 · 패널 미리보기의 수식 렌더러 — 6건, FM → RP), Document Model(반 포인트 환산 · 열기 채움의 문서 값 · 결과 채움 · 패널의 수식 조각 · 서식 — 5건, FM → DM), Shape(선 끝 · 연결 어휘 4건) · 로깅 추상이다. Document Model ↔ 수식은 양방향이다 — 문서 모델이 수식의 결과 모델을 필드로 들고, 수식의 열기 채움 · 편집 패널(`application/formula`)이 문서 값을 받는다. Editor 와도 양방향이다 — 편집 엔진이 글자 크기 서식에서 조판 포트를 부르고(4건, 임계 미만이라 ED → FM 은 그리지 않는다), 수식 편집 패널이 편집 명령으로 문서에 반영한다.
+- **화살표는 실측 import 의존이다.** 코드 저장소의 `import com.starpiece.typen.*` 를 모듈 단위로 집계해 그렸다. `core/document` 를 import 하면 그 안의 어느 패키지든 Document Model 로 센다 — 획 · 도형 · 이미지 · 수식의 값 타입과 좌표도 이 모듈의 코드다. 그 타입의 책임과 계약은 §4.2 표대로 각 모듈이 가진다. 화살표는 의존이 **있다**는 사실만 뜻하며, 관계의 성격(제공 / 소비 / 준수 등)을 분류하지 않는다.
+- **가독을 위해 모듈 쌍 import 5건 이상만 그린다.** 임계 미만 의존(각 1~4건)이 더 있다 — 예: 렌더 파이프라인 → 손글씨 · 도형 · 이미지(렌더 스택 조립 함수가 구현을 만든다), 명령 dispatch → Image · Shape(삽입 배치와 도형 생성), Image → Layout(배치 경계 · 핸들), UI 조립 → Export·사용자 설정, Library → UI 조립(Library 화면 상태 보유자가 앱 수명 연산 실행기 · 결과 알림 포트를 쓴다). 의존 관계의 정본은 코드이며 지도는 조망용 요약이다.
+- **사용자 설정은 화살표가 없다.** 모듈 밖에서 이 모듈을 import 하는 것은 UI 조립(편집 화면 호스트가 최근 사용 색 · 앱 기본 페이지 배열 축 · 회전 스냅의 앱 수명 보유자를 얻는 3건)과 배선 모듈뿐이고, 이 모듈이 모듈 밖에서 import 하는 것은 로깅 추상과 페이지 배열 축 — Layout 의 축 값 타입(4건) · 저장·직렬화의 축 저장 문자열 사상(2건) — 이며 모두 임계 미만이다. 순수 정책 · 저장소 포트(Domain)를 저장소 구현(Data)과 앱 수명 보유자(Application)가 쓰는 관계는 모듈 내부 구조라 그리지 않는다.
+- **수식은 인라인 수식과 블록 수식 문단으로 결선되어 있다.** 수식의 결과 모델과 조판 포트는 문서 모듈에 있고(`core/document/formula`), 이 지도의 수식은 엔진 어댑터 · 렌더러 · 편집 패널과 열기 채움이다. 모듈 밖에서 이것을 import 하는 것은 UI 조립(편집 화면 열기 채움 · 수식 편집 패널의 보유자 · 상태 · 카드 결선 — 8건, UI → FM)과 배선 모듈, 그리고 임계 미만 둘이다 — Editor 의 조판 포트 기본값(1건)과 저장·직렬화의 결과 구조 검사(1건). 수식이 import 하는 것은 Document Model(결과 모델 · 수식 조각 · 문서 값 · 좌표 환산 — 68건, FM → DM), Editor(수식 편집 패널의 반영 명령 · 결과 · 수식 자리 · 선택 순서 — 7건, FM → ED. 편집 ViewModel 을 받는 1건은 명령 dispatch 쪽), 렌더 파이프라인(sub-renderer interface · 매체 문맥 · 선 Paint 구성 · 패널 미리보기의 수식 렌더러 — 6건, FM → RP), Layout(폰트 자산 경로 · 래스터 역할 · 패널 미리보기의 dpi 환산 — 4건, 임계 미만) · 로깅 추상이다.
 - **APP → LB 는 자동 저장 오케스트레이션이 만든다.** `application/autosave` 의 `AutoSaveController`/`AutoSaveDeps`/`SavingState` 가 `LibraryRepository`·`SaveFailureStore`·`RecoverySnapshotStore`(저장 실패 시점 편집 스냅샷의 격리 보존 포트)·`LibraryItem`·`SaveFailureReason`(저장 실패 원인 — 분류 · 진단 코드) 을 import 한다(13건).
 - **DI·로깅 기반은 화살표를 그리지 않는다.** 배선 모듈은 거의 모든 모듈을 참조하므로 선을 그리면 지도가 읽히지 않는다.
-- **Layout ↔ Document Model 은 양방향이다.** 문서 모델이 Layout 의 좌표 값 타입과 변형 표현을 쓰고, Layout 이 문서 구조를 읽는다 (좌표 값 타입·변형 표현의 정의 정본은 §4.2 하단 참조 — 각각 Domain Model Spec §3.13 · Shape Spec §2.6).
+- **Document Model 에서 나가는 화살표는 없다.** `core/document` 는 다른 모듈에 의존하지 않는 Gradle 모듈이다(§4.3). 다른 모듈의 타입을 쓰면 컴파일되지 않는다. 좌표 값 타입과 변형 표현도 이 모듈에 있어, Layout 과 수식은 문서 모델을 한 방향으로만 쓴다(정의 정본은 §4.2 하단 참조 — 각각 Domain Model Spec §3.13 · Shape Spec §2.6).
 - **일부 모듈은 여러 레이어에 걸친다** (Library · Image · Handwriting · Shape · Export · 사용자 설정 · Layout · 제스처 엔진 · 수식). 지도에서는 주 소재 레이어에 두고, 실제 분포는 아래 표의 코드 패키지 경로 열이 보여준다.
 - 모듈 내부 구조(클래스 · 협력 관계)는 그리지 않는다. 그 지식은 모듈 Spec 과 코드가 소유한다.
 
@@ -221,6 +215,35 @@ flowchart TB
 좌표 값 타입(`PointEMU`·`RectEMU`·`PointPx`·`RectPx`)의 정의 정본은 [Domain Model Spec](Specs/domain-model/domain-model-spec.md) §3.13 이다. 코드는 EMU 쪽이 `core/document/geometry` 에, 픽셀 쪽이 `domain/layout/model` 에 있다 — 뒤쪽은 문서 소유와 코드 패키지가 갈리는 사례 중 하나다(그 밖에 Renderer Spec §9.1·§9.2 가 `presentation/layout` 의 `PaintPool`·`FontResolver` 를, Shape Spec §2.6·§2.7 이 `core/document/geometry` 의 `ElementTransform`·`RectEMU` 확장을 규정한다).
 
 `domain/common` 은 모듈이 아니라 두 모듈이 하위 패키지로 나눠 쓰는 상위 패키지다 — `domain/common/input`(포인터 종류 어휘)은 제스처 엔진에, `domain/common/logging`(로깅 추상 · 채록 보조)은 DI·로깅 기반에 속한다.
+
+### 4.3 Gradle 모듈
+
+위 표의 모듈은 책임의 구분이고, Gradle 모듈은 컴파일러가 의존을 막는 구분이다. 코드를 Gradle 모듈로 옮기는 중이라 지금은 둘이 다르다. 묶음 · 의존 방향 · 기능 사이 의존의 예외 · 패키지 이름의 규칙은 [ADR-0316](Decisions/ADR-0316-최상위를Gradle모듈로나누고계층은모듈안에둔다.md)이 정하고, 이 절은 지금의 목록과 목표를 적는다. 모듈 목록의 정본은 `settings.gradle.kts` 다.
+
+| Gradle 모듈 | 담는 것 | 의존하는 모듈 | 앱에 들어가는가 |
+|---|---|---|---|
+| `core/document` | 문서 모델과 그 값 타입(좌표 · 획 · 도형 · 이미지 스타일 · 수식 조판 결과), 본문 저장소 포트, 문서 저장소 포트. 순수 Kotlin 이다 | 없음 | 들어간다 |
+| `app` | 아직 나누지 않은 나머지 전부 | `core/document`. 테스트는 `source-gate` 의 test fixtures 도 쓴다 | 들어간다 |
+| `source-gate` | 저장소 전체의 소스 · 빌드 파일을 읽는 테스트 | 없음 | 아니다 |
+| `benchmark` | 프레임 측정(패키지 `macrobenchmark`) | `app` 을 설치해 잰다 | 아니다 |
+
+**기능 사이 의존의 예외**는 지금 없다. 생기면 이 자리에 이유를 적고 의존 규칙 검사(`source-gate/src/test/kotlin/com/starpiece/typen/sourcegate/ModuleDependencyRuleTest.kt:ModuleDependencyRuleTest`)의 허용 목록에 올린다.
+
+**목표** — 아래 모듈부터 옮긴다. 옮기면서 경계가 바뀔 수 있다.
+
+```
+core/     common · ui · document · layout · text(가칭) · rendering · formula · storage
+editor/   engine · session · gesture · element · ink · formula-panel · toolbar · input · canvas · screen
+library/  export/  preferences/
+app/      진입점 · 내비게이션 · DI
+```
+
+- core 의 layout 은 Android 에 의존하지 않는 계산만 갖고, Android 로 텍스트를 재는 코드는 text(가칭)로 나눈다
+- 편집 화면의 입력 처리(editor 의 input)와 그리기(canvas)를 나눈다
+- 편집 명령과 Undo 이력은 editor 의 engine 하나가 갖고 더 나누지 않는다
+- 목표 구조에서 예상하는 기능 사이 의존은 셋이다. 편집 세션이 Library 의 저장소 포트를, Library 가 Export 의 포트를 쓰고, 편집 화면 조립이 Library · Export · 사용자 설정을 이어 붙인다
+
+**경로 표기** — 이 문서와 Spec 이 `domain/layout` · `core/document/model` 처럼 짧게 적은 것은 앱 패키지 `com.starpiece.typen` 아래의 패키지 경로다. 파일 경로는 저장소 루트부터 적는다.
 
 ---
 

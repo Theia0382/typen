@@ -44,7 +44,7 @@ flowchart TB
 | 트리거 (변경 유형) | 갱신 대상 |
 |---|---|
 | 모듈 공개 인터페이스(제공 API) 변경 | 해당 모듈 Spec 의 Inbound 절 + 의존측 모듈 Spec 의 Outbound 절 |
-| 모듈 신설·폐지·의존 방향 변경 | Overview §4 모듈 지도 + 본 문서 §3 현행 문서 표 |
+| 모듈 신설·폐지·의존 방향 변경 | Overview §4 모듈 지도(Gradle 모듈이면 §4.3 목록, 기능 사이 의존이면 이유와 `ModuleDependencyRuleTest` 의 허용 목록) + 본 문서 §3 현행 문서 표 |
 | 횡단 규약(EMU·좌표 공간·DPI SSoT·결정론성) 변경 | Overview §5 + 소유 Spec 의 해당 절 |
 | keystone 계약 변경 | Overview §5 + 소유 Spec + ADR (역전이면 supersede) |
 | 도메인 용어 신설·rename | 해당 Spec 의 모듈 용어 표 + (횡단 용어면) Overview §5 용어 표 |

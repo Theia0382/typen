@@ -58,3 +58,4 @@ A 는 배포판 업그레이드가 테스트 JVM 을 예고 없이 바꾼다. B 
 - 실측 근거(이슈 Investigation): JDK 25 + 4.11.1 전체 실행 실패 1,910 · 원인 1종 / 4.17 에서 JDK 25 · 21 모두 실패 1(하네스 동작 변화를 감시하는 탐침) / daemon criteria 21 이 테스트 JVM 까지 고정함 / 테스트 태스크 toolchain(기본 21)에서 daemon 25 인데 4.11.1 통과, 같은 빌드에 property 25 를 주면 22/22 실패 — 테스트 JVM 만 property 로 갈림
 - 확정 경로: 승인 게이트 ① D1 = D (2026-10-07)
 - 관련 결정: [ADR-0144](ADR-0144-단위테스트클래스당JVM격리와외부워치독hang상한.md) (단위 테스트 클래스당 JVM 격리 — 같은 단위 테스트 설정의 property 형식)
+- 후속 기록 (2026-12-24): 단위 테스트 설정의 정본이 `app/build.gradle.kts` 에서 모든 모듈이 함께 쓰는 `build-logic/src/main/kotlin/typen.unit-test.gradle.kts` 로 옮겨졌다([#46](https://github.com/Theia0382/typen/issues/46)). 이 이동으로 바뀐 것은 자리뿐이다

@@ -17,7 +17,10 @@
 
 | 경로 | 내용 |
 |---|---|
-| [`app/`](app/) | Android 앱 — 소스(`src/main`), JVM 단위 테스트(`src/test`), 계측 테스트(`src/androidTest`), 수식 엔진 Rust 크레이트(`src/main/rust/typen-formula`) |
+| [`app/`](app/) | Android 앱 — 아직 모듈로 나누지 않은 소스(`src/main`), JVM 단위 테스트(`src/test`), 계측 테스트(`src/androidTest`), 수식 엔진 Rust 크레이트(`src/main/rust/typen-formula`) |
+| [`core/document/`](core/document/) | 문서 모델과 그 값 타입 — Android 에 의존하지 않는 Kotlin 모듈 |
+| [`source-gate/`](source-gate/) | 저장소 전체의 소스 · 빌드 파일을 검사하는 테스트 |
+| [`build-logic/`](build-logic/) | 모듈이 함께 쓰는 빌드 설정 |
 | [`benchmark/`](benchmark/) | 프레임 시간 측정 모듈 (Macrobenchmark) |
 | [`docs/`](docs/README.md) | 설계 문서 — 시스템 개요, 모듈 Spec, 아키텍처 결정 기록(ADR), 테스트 전략 |
 | [`tools/`](tools/) | 저장소 도구 — 문서 게이트 · ADR 원장 생성기, 단위 테스트 결과 집계, 시험 문서 생성기, 측정 결과 정리 |
@@ -29,7 +32,7 @@ JDK 25, Android SDK · NDK, Rust(cargo-ndk)가 필요합니다. 판과 설정은
 
 ```sh
 ./gradlew assembleDebug          # 디버그 APK 빌드 (수식 엔진 Rust 라이브러리 포함)
-./gradlew testDebugUnitTest      # JVM 단위 테스트
+./gradlew test                   # 모든 모듈의 JVM 단위 테스트
 python3 tools/docs_gate.py       # 문서 게이트
 ```
 

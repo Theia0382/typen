@@ -1355,6 +1355,7 @@ dp 규격 값의 정본은 `ElementHandleMetrics` · `SelectionHandleMetrics` �
 | [ADR-0308](../../Decisions/ADR-0308-element조작이페이지벽에막히면막힌변의접촉구간을파랑네온으로잠깐밝힌다.md) | element 조작이 페이지 벽에 막히면 막힌 변의 접촉 구간을 파랑 네온으로 잠깐 밝힌다 | §14.2 z 2.74 `BoundaryHighlightLayer` 행 · §11.1 막힘 상태 구독 · UI-INV9 프레임 단위 상태 열거의 경계 막힘 상태 |
 | [ADR-0310](../../Decisions/ADR-0310-편집화면의이웃페이지사이에간격을두고간격안포인터는가까운페이지의사각형밖으로처분한다.md) | 편집 화면의 이웃 페이지 사이에 간격을 두고, 간격 안 포인터는 가까운 페이지의 사각형 밖으로 처분한다 | §15.4 현재 페이지의 소속 띠 경계 · §16.1 배치 고스트 누르기 행의 간격 표지 · 끌기 행의 간격 중간점 band |
 | [ADR-0311](../../Decisions/ADR-0311-편집화면페이지chrome은그림자없이용지바로바깥화면1px테두리만그린다.md) | 편집 화면 페이지 chrome 은 그림자 없이 용지 바로 바깥의 화면 1 px 테두리만 그린다 | §14.1 3항 페이지 chrome 레이어의 용지 바로 바깥 화면 1 px 띠 · 배율 파생 상태 · pinch 프레임에만 재기록, §14.2 본문 Canvas 아래 행 |
+| [ADR-0318](../../Decisions/ADR-0318-Compose를쓰지않는모듈의불변클래스는목록으로알린다.md) | Compose 를 쓰지 않는 모듈의 불변 클래스는 목록으로 알린다 | composable 이 받는 문서 모듈의 값 타입을 Compose 컴파일러가 안정하다고 보는 근거 — `config/compose-stability.conf` |
 
 ---
 

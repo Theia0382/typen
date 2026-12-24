@@ -1255,6 +1255,7 @@ I-FP2 / I-FP4 는 코드 ID 문자열 없음 — 절차는 [layout-engine Spec �
 | [ADR-0304](../../Decisions/ADR-0304-획강조글로우면경로는획원점기준좌표로펼쳐같은모양이면재사용하고위치는그릴때옮긴다.md) | 획 강조 글로우 면 경로는 획 원점 기준 좌표로 펼쳐 같은 모양이면 재사용하고 위치는 그릴 때 옮긴다 | §12.2 I-SP2(I-SP1 대체) — 화면 강조 글로우의 원점 따로 옮김 예외 |
 | [ADR-0306](../../Decisions/ADR-0306-획잉크경계는LOD렌더곡선의제어점상한으로element만으로산출한다.md) | 획 잉크 경계는 LOD 렌더 곡선의 제어점 상한으로 element 만으로 산출한다 | §3.9 `inkBoundsEmu` 획 갈래(ADR-0300 결정 2 의 획 경계 산식 부분 대체) · 용어 표 "잉크 경계" |
 | [ADR-0309](../../Decisions/ADR-0309-도형그리기끝점clamp는배치산식한함수가하고사각형clamphelper는domain에둔다.md) | 도형 그리기 끝점 clamp 는 배치 산식 한 함수가 하고 사각형 clamp helper 는 domain 에 둔다 | §3.13.2 `PointEMU.clampTo` — 사각형 축별 clamp helper 가 domain 점 타입의 멤버인 근거 |
+| [ADR-0316](../../Decisions/ADR-0316-최상위를Gradle모듈로나누고계층은모듈안에둔다.md) | 최상위를 Gradle 모듈로 나누고 계층은 모듈 안에 둔다 | §10 — 본 모델의 코드가 다른 모듈에 의존하지 않는 Gradle 모듈(`core/document`)이고, 공개 표면이 모듈 밖에서 보이는 선언인 근거 |
 
 ---
 

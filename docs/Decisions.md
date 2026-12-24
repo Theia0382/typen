@@ -83,11 +83,11 @@ Spec 이 있는 모듈은 그 Spec 의 "관련 ADR" 절이 모듈별 결정 목�
 <!-- ADR-LEDGER TOPICS BEGIN -->
 ### 아키텍처 · 기반 기술
 
-40건 (주 17 · 보조 23)
+43건 (주 19 · 보조 24)
 
 | 번호 | 제목 | 상태 | 결정일 | 소속 |
 |---|---|---|---|---|
-| [ADR-0001](Decisions/ADR-0001-클린아키텍처MVVM채택.md) | 클린 아키텍처 + MVVM 채택 | Accepted | 2025-10-07 | 주 |
+| [ADR-0001](Decisions/ADR-0001-클린아키텍처MVVM채택.md) | 클린 아키텍처 + MVVM 채택 | Accepted · 부분 대체 → [ADR-0316](Decisions/ADR-0316-최상위를Gradle모듈로나누고계층은모듈안에둔다.md) | 2025-10-07 | 주 |
 | [ADR-0002](Decisions/ADR-0002-JetpackCompose전면전환.md) | Jetpack Compose 전면 전환 | Accepted | 2025-11-05 | 주 |
 | [ADR-0003](Decisions/ADR-0003-KotlinxSerialization채택.md) | Kotlinx Serialization 채택 (Gson 폐기) | Accepted | 2025-10-14 | 주 |
 | [ADR-0008](Decisions/ADR-0008-KoinDI채택.md) | Koin DI 채택 | Accepted | 2025-11-19 | 주 |
@@ -104,6 +104,8 @@ Spec 이 있는 모듈은 그 Spec 의 "관련 ADR" 절이 모듈별 결정 목�
 | [ADR-0262](Decisions/ADR-0262-렌더스택조립은Rendering모듈의조립함수하나가맡고매체차이는이미지비트맵캐시인자로만표현한다.md) | 렌더 스택 조립은 Rendering 모듈의 조립 함수 하나가 맡고 매체 차이는 이미지 비트맵 캐시 인자로만 표현한다 | Accepted | 2026-10-16 | 주 |
 | [ADR-0272](Decisions/ADR-0272-로그는로깅포트와Android구현객체하나로내고비디버그빌드는info이상을낸다.md) | 로그는 로깅 포트와 Android 구현 객체 하나로 내고 비디버그 빌드는 info 이상을 낸다 | Accepted | 2026-10-16 | 주 |
 | [ADR-0275](Decisions/ADR-0275-번들서드파티고지의정본은APK자산LICENSEtxt하나이고앱화면은그전문을보인다.md) | 번들 서드파티 고지의 정본은 APK 자산 LICENSE.txt 하나이고 앱 화면은 그 전문을 보인다 | Accepted · 부분 대체 → [ADR-0312](Decisions/ADR-0312-제품이름Typen과패키지파일형식식별자변경.md) | 2026-10-17 | 주 |
+| [ADR-0316](Decisions/ADR-0316-최상위를Gradle모듈로나누고계층은모듈안에둔다.md) | 최상위를 Gradle 모듈로 나누고 계층은 모듈 안에 둔다 | Accepted | 2026-12-24 | 주 |
+| [ADR-0318](Decisions/ADR-0318-Compose를쓰지않는모듈의불변클래스는목록으로알린다.md) | Compose 를 쓰지 않는 모듈의 불변 클래스는 목록으로 알린다 | Accepted | 2026-12-24 | 주 |
 | [ADR-0004](Decisions/ADR-0004-dnote자체포맷채택.md) | 자체 `.dnote` 포맷 채택 (.docx 호환 폐기) | Accepted · 부분 대체 → [ADR-0312](Decisions/ADR-0312-제품이름Typen과패키지파일형식식별자변경.md) | 2026-04-26 | 보조 |
 | [ADR-0005](Decisions/ADR-0005-자체벡터브러시엔진채택.md) | 자체 벡터 브러시 엔진 채택 (Android Ink API 폐기) | Accepted | 2025-11-25 | 보조 |
 | [ADR-0006](Decisions/ADR-0006-SAF앱전용내부저장소.md) | SAF 기반 외부 I/O + 앱 전용 내부 저장소 | Accepted | 2026-04-29 | 보조 |
@@ -127,6 +129,7 @@ Spec 이 있는 모듈은 그 Spec 의 "관련 ADR" 절이 모듈별 결정 목�
 | [ADR-0256](Decisions/ADR-0256-LayoutEngine은역할인터페이스의합성으로두고소비자는쓰는역할타입만받는다.md) | LayoutEngine 은 역할 인터페이스의 합성으로 두고 소비자는 쓰는 역할 타입만 받는다 | Accepted | 2026-10-15 | 보조 |
 | [ADR-0279](Decisions/ADR-0279-수식은고정버전typst공식엔진을네이티브로내장해조판하고Frame을앱렌더러가그린다.md) | 수식은 고정 버전 typst 공식 엔진을 네이티브로 내장해 조판하고 엔진의 Frame 을 앱 렌더러가 그린다 | Accepted | 2026-10-18 | 보조 |
 | [ADR-0312](Decisions/ADR-0312-제품이름Typen과패키지파일형식식별자변경.md) | 제품 이름 Typen 과 패키지 · 파일 형식 식별자 변경 | Accepted | 2026-12-21 | 보조 |
+| [ADR-0317](Decisions/ADR-0317-공용테스트도구는타입의모듈에두고저장소전체소스검사는전용모듈에둔다.md) | 공용 테스트 도구는 타입의 모듈에 두고 저장소 전체 소스 검사는 전용 모듈에 둔다 | Accepted | 2026-12-24 | 보조 |
 
 ### 좌표 · 단위
 
@@ -680,7 +683,7 @@ Spec 이 있는 모듈은 그 Spec 의 "관련 ADR" 절이 모듈별 결정 목�
 
 ### 렌더링 층
 
-37건 (주 25 · 보조 12)
+38건 (주 25 · 보조 13)
 
 | 번호 | 제목 | 상태 | 결정일 | 소속 |
 |---|---|---|---|---|
@@ -721,6 +724,7 @@ Spec 이 있는 모듈은 그 Spec 의 "관련 ADR" 절이 모듈별 결정 목�
 | [ADR-0284](Decisions/ADR-0284-수식소스가정한색은그색으로그리고색을정하지않은부분만글자색을따른다.md) | 수식 소스가 정한 색은 그 색으로 그리고 색을 정하지 않은 부분만 글자 색을 따른다 | Accepted | 2026-10-18 | 보조 |
 | [ADR-0308](Decisions/ADR-0308-element조작이페이지벽에막히면막힌변의접촉구간을파랑네온으로잠깐밝힌다.md) | element 조작이 페이지 벽에 막히면 막힌 변의 접촉 구간을 파랑 네온으로 잠깐 밝힌다 | Accepted | 2026-10-21 | 보조 |
 | [ADR-0314](Decisions/ADR-0314-렌더회귀의호스트화소비교와무허용오차.md) | 렌더 회귀는 호스트에서 기준 그림과 화소 단위로 비교하고 허용 오차를 두지 않는다 | Accepted | 2026-12-23 | 보조 |
+| [ADR-0318](Decisions/ADR-0318-Compose를쓰지않는모듈의불변클래스는목록으로알린다.md) | Compose 를 쓰지 않는 모듈의 불변 클래스는 목록으로 알린다 | Accepted | 2026-12-24 | 보조 |
 
 ### 문서 체계
 
@@ -745,7 +749,7 @@ Spec 이 있는 모듈은 그 Spec 의 "관련 ADR" 절이 모듈별 결정 목�
 
 ### 테스트 체계
 
-17건 (주 12 · 보조 5)
+18건 (주 13 · 보조 5)
 
 | 번호 | 제목 | 상태 | 결정일 | 소속 |
 |---|---|---|---|---|
@@ -761,6 +765,7 @@ Spec 이 있는 모듈은 그 Spec 의 "관련 ADR" 절이 모듈별 결정 목�
 | [ADR-0206](Decisions/ADR-0206-Robolectric하네스SDK의전역설정단일정본과사유동반개별고정.md) | Robolectric 하네스 SDK 는 전역 설정 하나가 정본이고 개별 고정은 사유를 단 허용 목록만 둔다 | Accepted | 2026-10-07 | 주 |
 | [ADR-0313](Decisions/ADR-0313-단위테스트JVM재사용과원인테스트검사.md) | 단위 테스트 JVM 을 재사용하고 새는 상태는 원인 테스트에서 검사로 잡는다 | Accepted | 2026-12-23 | 주 |
 | [ADR-0314](Decisions/ADR-0314-렌더회귀의호스트화소비교와무허용오차.md) | 렌더 회귀는 호스트에서 기준 그림과 화소 단위로 비교하고 허용 오차를 두지 않는다 | Accepted | 2026-12-23 | 주 |
+| [ADR-0317](Decisions/ADR-0317-공용테스트도구는타입의모듈에두고저장소전체소스검사는전용모듈에둔다.md) | 공용 테스트 도구는 타입의 모듈에 두고 저장소 전체 소스 검사는 전용 모듈에 둔다 | Accepted | 2026-12-24 | 주 |
 | [ADR-0194](Decisions/ADR-0194-composition범위코루틴결과의메인스레드반영규약.md) | composition 범위 코루틴 결과의 메인 스레드 반영 규약 | Accepted | 2026-10-06 | 보조 |
 | [ADR-0235](Decisions/ADR-0235-프레임시간측정은Macrobenchmark와비디버그profileable측정빌드로한다.md) | 프레임 시간 측정은 Jetpack Macrobenchmark 와 비디버그 · profileable 측정 빌드로 한다 | Accepted | 2026-10-11 | 보조 |
 | [ADR-0237](Decisions/ADR-0237-프레임측정은게이트가아니고기준선과성능이슈AC와요청시에만잰다.md) | 프레임 측정은 게이트가 아니다 | Accepted | 2026-10-11 | 보조 |
@@ -799,7 +804,7 @@ Spec 이 있는 모듈은 그 Spec 의 "관련 ADR" 절이 모듈별 결정 목�
 
 | 번호 | 제목 | 상태 | 결정일 | 주제 | 등재 사유 |
 |---|---|---|---|---|---|
-| [ADR-0001](Decisions/ADR-0001-클린아키텍처MVVM채택.md) | 클린 아키텍처 + MVVM 채택 | Accepted | 2025-10-07 | 아키텍처 · 기반 기술 | 소급 — 모듈 횡단 규약 + 되돌리기 최고가 |
+| [ADR-0001](Decisions/ADR-0001-클린아키텍처MVVM채택.md) | 클린 아키텍처 + MVVM 채택 | Accepted · 부분 대체 → [ADR-0316](Decisions/ADR-0316-최상위를Gradle모듈로나누고계층은모듈안에둔다.md) | 2025-10-07 | 아키텍처 · 기반 기술 | 소급 — 모듈 횡단 규약 + 되돌리기 최고가 |
 | [ADR-0002](Decisions/ADR-0002-JetpackCompose전면전환.md) | Jetpack Compose 전면 전환 | Accepted | 2025-11-05 | 아키텍처 · 기반 기술 | 소급 — 대안 명기(Android View 유지) + 되돌리기 비쌈 |
 | [ADR-0003](Decisions/ADR-0003-KotlinxSerialization채택.md) | Kotlinx Serialization 채택 (Gson 폐기) | Accepted | 2025-10-14 | 아키텍처 · 기반 기술, 문서 파일 · Library | 소급 — 역전 이력(Gson 채택 → 7일 뒤 전환) + `.dnote` 호환에 결착 |
 | [ADR-0004](Decisions/ADR-0004-dnote자체포맷채택.md) | 자체 `.dnote` 포맷 채택 (.docx 호환 폐기) | Accepted · 부분 대체 → [ADR-0312](Decisions/ADR-0312-제품이름Typen과패키지파일형식식별자변경.md) | 2026-04-26 | 문서 파일 · Library, 아키텍처 · 기반 기술 | 소급 — 역전 이력(.docx 유지 권고 → 26분 뒤 .dnote) + 되돌리기 최고가 |
@@ -1110,6 +1115,9 @@ Spec 이 있는 모듈은 그 Spec 의 "관련 ADR" 절이 모듈별 결정 목�
 | [ADR-0312](Decisions/ADR-0312-제품이름Typen과패키지파일형식식별자변경.md) | 제품 이름 Typen 과 패키지 · 파일 형식 식별자 변경 | Accepted | 2026-12-21 | 문서 파일 · Library, 아키텍처 · 기반 기술 | 실질 대안 3개(보이는 이름만 / 코드 식별자까지 / 파일 형식까지) + 되돌리기 비쌈(패키지 · 파일 형식 식별자 · applicationId) + 6개월 뒤 이유를 묻게 될 결정(상표) |
 | [ADR-0313](Decisions/ADR-0313-단위테스트JVM재사용과원인테스트검사.md) | 단위 테스트 JVM 을 재사용하고 새는 상태는 원인 테스트에서 검사로 잡는다 | Accepted | 2026-12-23 | 테스트 체계 | 실질 대안 3개(클래스당 JVM / N 클래스 묶음 / JVM 재사용) + ADR-0144 를 뒤집어 6개월 뒤 이유를 묻게 될 결정 + 멈췄을 때 나머지 클래스가 완주하는 성질을 포기하는 trade-off |
 | [ADR-0314](Decisions/ADR-0314-렌더회귀의호스트화소비교와무허용오차.md) | 렌더 회귀는 호스트에서 기준 그림과 화소 단위로 비교하고 허용 오차를 두지 않는다 | Accepted | 2026-12-23 | 테스트 체계, 렌더링 층 | 실질 대안(비교하는 곳 3 · 허용 오차 3 · 기준의 형태 2 · 갱신 시점 2) + 모듈 횡단 규약(렌더를 바꾸는 모든 PR 이 기준을 갱신) + "왜 허용 오차가 없나 · 왜 실기기에서 비교하지 않나" 6개월 뒤 질문 |
+| [ADR-0316](Decisions/ADR-0316-최상위를Gradle모듈로나누고계층은모듈안에둔다.md) | 최상위를 Gradle 모듈로 나누고 계층은 모듈 안에 둔다 | Accepted | 2026-12-24 | 아키텍처 · 기반 기술 | 실질 대안(패키지 이름 2 · ADR 이 정하는 범위 2) + 사용자 확정(게이트 ① D2 = A · D5 = B) + 전 모듈 규약 + 되돌리기 비쌈(패키지 이름) + ADR-0001 부분 대체 + "왜 기능끼리 의존하지 않나 · 왜 목록이 ADR 에 없나" 6개월 뒤 질문 |
+| [ADR-0317](Decisions/ADR-0317-공용테스트도구는타입의모듈에두고저장소전체소스검사는전용모듈에둔다.md) | 공용 테스트 도구는 타입의 모듈에 두고 저장소 전체 소스 검사는 전용 모듈에 둔다 | Accepted | 2026-12-24 | 테스트 체계, 아키텍처 · 기반 기술 | 실질 대안(테스트 도구의 자리 2 · 소스 검사의 자리 2) + 사용자 확정(게이트 ① D3 = A · D4 = A) + 모듈 횡단 규약(새 모듈의 테스트 도구와 검사의 자리) |
+| [ADR-0318](Decisions/ADR-0318-Compose를쓰지않는모듈의불변클래스는목록으로알린다.md) | Compose 를 쓰지 않는 모듈의 불변 클래스는 목록으로 알린다 | Accepted | 2026-12-24 | 아키텍처 · 기반 기술, 렌더링 층 | 실질 대안 3개(목록 / Compose 컴파일러 적용 / 패키지 단위) + 모듈 횡단 규약(Compose 를 쓰지 않는 모듈을 나눌 때마다) + "왜 클래스를 하나씩 적나" 6개월 뒤 질문 |
 
 ## 결번
 
