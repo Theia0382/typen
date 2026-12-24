@@ -1,8 +1,8 @@
 package com.starpiece.typen.presentation.compose.screens
 
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.PermanentPage
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.domain.layout.model.PointPx
 import com.starpiece.typen.presentation.rendering.PageViewport
 import org.junit.Test

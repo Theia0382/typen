@@ -1,7 +1,7 @@
 package com.starpiece.typen.application.autosave
 
-import com.starpiece.typen.domain.document.body.BodyOrigins
-import com.starpiece.typen.domain.document.model.Document
+import com.starpiece.typen.core.document.body.BodyOrigins
+import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.domain.editor.fixtures.RecordingLogger
 import com.starpiece.typen.domain.library.model.SaveFailureKind
 import com.starpiece.typen.domain.library.model.SaveFailureReason
@@ -38,11 +38,11 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
-import com.starpiece.typen.TestBodies
+import com.starpiece.typen.core.document.testing.TestBodies
 import com.starpiece.typen.record
 import com.starpiece.typen.saveDocument
-import com.starpiece.typen.domain.document.body.BodyLookup
-import com.starpiece.typen.domain.document.repository.OpenedDocument
+import com.starpiece.typen.core.document.body.BodyLookup
+import com.starpiece.typen.core.document.repository.OpenedDocument
 
 /**
  * [AutoSaveController] 단위 테스트 — T5(저장 실패 주입) / F1(실패 처리 순서) / T6(배선·무음화) /

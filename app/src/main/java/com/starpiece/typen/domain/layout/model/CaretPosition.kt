@@ -1,6 +1,7 @@
 package com.starpiece.typen.domain.layout.model
 
-import com.starpiece.typen.domain.document.model.PageId
+import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.core.document.model.PageId
 
 /**
  * Caret (text cursor) 화면 위치 — LayoutEngine spec §10.1 의 `resolveCaretPosition` 결과.

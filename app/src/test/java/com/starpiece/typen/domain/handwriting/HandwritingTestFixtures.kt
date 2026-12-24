@@ -1,15 +1,15 @@
 package com.starpiece.typen.domain.handwriting
 
+import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.ElementId
+import com.starpiece.typen.core.document.model.PermanentPage
+import com.starpiece.typen.core.document.model.StrokeElement
+import com.starpiece.typen.core.document.stroke.PenType
+import com.starpiece.typen.core.document.stroke.StrokePoint
+import com.starpiece.typen.core.document.testing.testStroke
 import com.starpiece.typen.createSimpleDocument
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.ElementId
-import com.starpiece.typen.domain.document.model.PermanentPage
-import com.starpiece.typen.domain.document.model.StrokeElement
 import com.starpiece.typen.domain.handwriting.model.PenConfig
-import com.starpiece.typen.domain.handwriting.model.PenType
-import com.starpiece.typen.domain.handwriting.model.StrokePoint
-import com.starpiece.typen.domain.layout.model.RectEMU
-import com.starpiece.typen.testStroke
 
 /**
  * 손글씨 모듈 통합 테스트 픽스처 — Page-First Domain Model 정합.
@@ -87,7 +87,7 @@ object HandwritingTestFixtures {
     fun createEmptyDocument(): Document = createSimpleDocument("")
 
     /**
-     * 테스트용 [Document] 생성 — 단일 [PermanentPage] 의 [com.starpiece.typen.domain.document.model.TextFlow]
+     * 테스트용 [Document] 생성 — 단일 [PermanentPage] 의 [com.starpiece.typen.core.document.model.TextFlow]
      * 안에 Paragraph 여러 개.
      *
      * @param paragraphCount Paragraph 개수 (>= 1)
@@ -102,7 +102,7 @@ object HandwritingTestFixtures {
     }
 
     /**
-     * 테스트용 [StrokeElement] 생성 — [com.starpiece.typen.domain.document.model.PageElement]
+     * 테스트용 [StrokeElement] 생성 — [com.starpiece.typen.core.document.model.PageElement]
      * sealed 자식.
      *
      * 획 하나는 점 sequence 하나다 — 점은 `testStroke` 가 테스트 공용 본문 저장소에 원본으로 고정하고, element 는

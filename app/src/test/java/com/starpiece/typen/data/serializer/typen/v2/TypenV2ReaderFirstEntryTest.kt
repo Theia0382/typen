@@ -1,13 +1,13 @@
 package com.starpiece.typen.data.serializer.typen.v2
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.TestImageLodEncoder
+import com.starpiece.typen.core.document.testing.TestImageLodEncoder
 import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
 import com.starpiece.typen.data.serializer.typen.FormatDetectorTestFixtures
 import com.starpiece.typen.data.serializer.typen.FormatDetectorTestFixtures.CountingInputStream
 import com.starpiece.typen.domain.common.logging.NoOpLogger
-import com.starpiece.typen.domain.exception.CorruptedContainerException
-import com.starpiece.typen.domain.exception.InvalidTypenFormatException
+import com.starpiece.typen.core.document.exception.CorruptedContainerException
+import com.starpiece.typen.core.document.exception.InvalidTypenFormatException
 import org.junit.Assert.assertThrows
 import org.junit.Test
 import java.io.ByteArrayInputStream

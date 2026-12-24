@@ -4,19 +4,19 @@ import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.BaseTest
 import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
 import com.starpiece.typen.data.serializer.typen.TypenFormat
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.DocumentId
-import com.starpiece.typen.domain.document.model.DocumentMetadata
-import com.starpiece.typen.domain.document.model.PageId
-import com.starpiece.typen.domain.document.model.PageSettings
-import com.starpiece.typen.domain.document.model.Paragraph
-import com.starpiece.typen.domain.document.model.ParagraphFormat
-import com.starpiece.typen.domain.document.model.ParagraphId
-import com.starpiece.typen.domain.document.model.PermanentPage
-import com.starpiece.typen.domain.document.model.Run
-import com.starpiece.typen.domain.document.model.RunId
-import com.starpiece.typen.domain.document.model.TextFlow
-import com.starpiece.typen.domain.document.model.TextFormat
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.DocumentId
+import com.starpiece.typen.core.document.model.DocumentMetadata
+import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.core.document.model.PageSettings
+import com.starpiece.typen.core.document.model.Paragraph
+import com.starpiece.typen.core.document.model.ParagraphFormat
+import com.starpiece.typen.core.document.model.ParagraphId
+import com.starpiece.typen.core.document.model.PermanentPage
+import com.starpiece.typen.core.document.model.Run
+import com.starpiece.typen.core.document.model.RunId
+import com.starpiece.typen.core.document.model.TextFlow
+import com.starpiece.typen.core.document.model.TextFormat
 import kotlinx.serialization.json.Json
 import org.junit.Test
 import java.io.ByteArrayInputStream
@@ -25,7 +25,7 @@ import java.security.MessageDigest
 import java.util.zip.ZipInputStream
 import com.starpiece.typen.deserializeDocument
 import com.starpiece.typen.serialize
-import com.starpiece.typen.TestImageLodEncoder
+import com.starpiece.typen.core.document.testing.TestImageLodEncoder
 
 /**
  * .typen end-to-end 통합 테스트

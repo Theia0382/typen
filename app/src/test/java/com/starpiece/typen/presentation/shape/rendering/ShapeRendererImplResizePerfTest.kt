@@ -5,21 +5,21 @@ import android.graphics.Path
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.typen.BaseTest
-import com.starpiece.typen.domain.document.model.ElementId
-import com.starpiece.typen.domain.document.model.ShapeElement
-import com.starpiece.typen.domain.layout.model.PointEMU
-import com.starpiece.typen.domain.layout.model.RectEMU
-import com.starpiece.typen.domain.shape.model.LineDash
-import com.starpiece.typen.domain.shape.model.ShapeGeometry
-import com.starpiece.typen.domain.shape.model.ShapeStyle
-import com.starpiece.typen.domain.shape.model.ShapeType
+import com.starpiece.typen.core.document.model.ElementId
+import com.starpiece.typen.core.document.model.ShapeElement
+import com.starpiece.typen.core.document.geometry.PointEMU
+import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.core.document.shape.LineDash
+import com.starpiece.typen.core.document.shape.ShapeGeometry
+import com.starpiece.typen.core.document.shape.ShapeStyle
+import com.starpiece.typen.core.document.shape.ShapeType
 import com.starpiece.typen.presentation.rendering.ColorSpaceHint
 import com.starpiece.typen.presentation.rendering.RenderMediaContext
 import com.starpiece.typen.presentation.rendering.RenderTarget
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import com.starpiece.typen.TestBodies
+import com.starpiece.typen.core.document.testing.TestBodies
 
 /**
  * 리사이즈 매 프레임 Path 재생성 시간의 회귀 상한 테스트.

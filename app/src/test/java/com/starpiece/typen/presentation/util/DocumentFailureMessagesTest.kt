@@ -1,8 +1,8 @@
 package com.starpiece.typen.presentation.util
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.domain.exception.InvalidTypenFormatException
-import com.starpiece.typen.domain.exception.InvalidDocumentException
+import com.starpiece.typen.core.document.exception.InvalidTypenFormatException
+import com.starpiece.typen.core.document.exception.InvalidDocumentException
 import com.starpiece.typen.domain.library.model.SaveFailureKind
 import org.junit.Test
 

@@ -1,7 +1,7 @@
 package com.starpiece.typen.presentation.rendering.fixtures
 
 import android.graphics.Canvas
-import com.starpiece.typen.domain.formula.FormulaLayout
+import com.starpiece.typen.core.document.formula.FormulaLayout
 import com.starpiece.typen.presentation.rendering.FormulaRenderer
 import com.starpiece.typen.presentation.rendering.RenderMediaContext
 

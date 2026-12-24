@@ -4,8 +4,8 @@ import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 
 /** 테스트 컴파일 전체에 허용하는 생성자의 opt-in 표지 — main 에서는 컴파일 오류이거나 정해진 자리에서만 개별로 opt-in 한다. */
 private val TEST_ONLY_CONSTRUCTOR_MARKERS = listOf(
-    "com.starpiece.typen.domain.document.model.TextRunConstructor",
-    "com.starpiece.typen.domain.document.body.StrokeLodConstructor",
+    "com.starpiece.typen.core.document.model.TextRunConstructor",
+    "com.starpiece.typen.core.document.body.StrokeLodConstructor",
 )
 
 /**

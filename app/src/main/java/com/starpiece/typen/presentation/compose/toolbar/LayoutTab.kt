@@ -39,10 +39,10 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.starpiece.typen.domain.document.model.PageMargins
-import com.starpiece.typen.domain.document.model.PageSettings
-import com.starpiece.typen.domain.document.model.PageSize
-import com.starpiece.typen.domain.layout.CoordinateSystem
+import com.starpiece.typen.core.document.geometry.CoordinateSystem
+import com.starpiece.typen.core.document.model.PageMargins
+import com.starpiece.typen.core.document.model.PageSettings
+import com.starpiece.typen.core.document.model.PageSize
 import com.starpiece.typen.domain.layout.model.MarginPreset
 import com.starpiece.typen.domain.layout.model.PageSizePreset
 import com.starpiece.typen.presentation.compose.components.OutlinedStateTextField

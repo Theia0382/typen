@@ -1,10 +1,10 @@
 package com.starpiece.typen.domain.editor.engine
 
-import com.starpiece.typen.domain.document.model.Paragraph
-import com.starpiece.typen.domain.document.model.ParagraphFormat
-import com.starpiece.typen.domain.document.model.TextAlignment
-import com.starpiece.typen.domain.document.model.isBlockFormula
-import com.starpiece.typen.domain.document.model.textLength
+import com.starpiece.typen.core.document.model.Paragraph
+import com.starpiece.typen.core.document.model.ParagraphFormat
+import com.starpiece.typen.core.document.model.TextAlignment
+import com.starpiece.typen.core.document.model.isBlockFormula
+import com.starpiece.typen.core.document.model.textLength
 
 /**
  * 두 문단을 앞 문단(head) + 뒤 문단(tail) 으로 이을 때의 처분 — [BlockFormulaParagraphs.joinOf] 의 결과.

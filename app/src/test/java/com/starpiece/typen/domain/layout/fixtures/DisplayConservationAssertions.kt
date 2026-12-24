@@ -2,9 +2,9 @@ package com.starpiece.typen.domain.layout.fixtures
 
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.PageId
-import com.starpiece.typen.domain.document.model.PermanentPage
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.domain.layout.LayoutEngine
 import com.starpiece.typen.domain.layout.model.ParagraphSliceEntry
 

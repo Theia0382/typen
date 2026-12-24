@@ -31,7 +31,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
-import com.starpiece.typen.domain.document.model.TextFormat
+import com.starpiece.typen.core.document.model.TextFormat
 import com.starpiece.typen.presentation.compose.util.withMainResume
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch

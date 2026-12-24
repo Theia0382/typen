@@ -1,14 +1,14 @@
 package com.starpiece.typen.domain.editor
 
-import com.starpiece.typen.domain.document.model.PageElement
-import com.starpiece.typen.domain.document.model.PageId
-import com.starpiece.typen.domain.document.model.ParagraphId
-import com.starpiece.typen.domain.document.model.Run
+import com.starpiece.typen.core.document.model.PageElement
+import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.core.document.model.ParagraphId
+import com.starpiece.typen.core.document.model.Run
 
 /**
  * Undo / Redo 복원이 만든 변경 지점 — 뷰포트 추종·강조가 향할 자리를 나타낸다.
  *
- * [ownerPageId] 는 언제나 [com.starpiece.typen.domain.document.model.PermanentPage] 의
+ * [ownerPageId] 는 언제나 [com.starpiece.typen.core.document.model.PermanentPage] 의
  * id 다 — PermanentPage id 는 재계산([com.starpiece.typen.domain.layout.LayoutEngine.layoutDocument])
  * 을 지나도 불변이므로, 복원 직후(재계산 전) 문서로 산출한 이 id 가 재계산 후 문서에서도
  * 항상 유효하게 남는다. [area] 가 가리키는 실제 표시 페이지(EphemeralPage 일 수 있다)와
@@ -37,16 +37,16 @@ sealed interface RevealArea {
      *
      * @property elements 바뀐 element 목록(추가/삭제/이동·스타일 변경 — [PageElement.bounds]
      *   가 변환 이전 base rect 라 이동은 `bounds` 가 아니라
-     *   [com.starpiece.typen.domain.document.model.ShapeElement.transform] /
-     *   [com.starpiece.typen.domain.document.model.ImageElement.transform] 누적으로
+     *   [com.starpiece.typen.core.document.model.ShapeElement.transform] /
+     *   [com.starpiece.typen.core.document.model.ImageElement.transform] 누적으로
      *   표현된다). 비어 있지 않다 — 빈 list 는 이 갈래를 만들지 않는다.
      * @property overflowChildIndex 변경 요소가 표시되던 자리가 [RevealTarget.ownerPageId]
      *   페이지의 오버플로 자식(`PermanentPage.ephemeralPageIds` 의 0 기반 순번)일 때 그 순번,
      *   소유 페이지 자신이 표시 자리면 `null`(기본값). 강등(격상의 역방향 — 오버플로 자식이
-     *   [com.starpiece.typen.domain.document.model.EphemeralPage] 로 되돌아가 그 위 overlay
-     *   가 소유 [com.starpiece.typen.domain.document.model.PermanentPage] 로만 대상을 낼 수
+     *   [com.starpiece.typen.core.document.model.EphemeralPage] 로 되돌아가 그 위 overlay
+     *   가 소유 [com.starpiece.typen.core.document.model.PermanentPage] 로만 대상을 낼 수
      *   있게 된 경우)에서만 쓰인다. **식별자가 아니라 순번**이다 —
-     *   [com.starpiece.typen.domain.document.model.EphemeralPage] 의 id 는 재계산
+     *   [com.starpiece.typen.core.document.model.EphemeralPage] 의 id 는 재계산
      *   ([com.starpiece.typen.domain.layout.LayoutEngine.layoutDocument])마다 재발급될 수
      *   있어 그대로 대상에 실으면 표시 시점에 무동작으로 삼켜지지만, 오버플로 자식 chain 은
      *   결정론적으로 재구성되므로 순번은 재계산을 넘어 유효하다.
@@ -78,7 +78,7 @@ sealed interface RevealArea {
     ) : RevealArea
 
     /**
-     * 영역이 정의되지 않는 변경(페이지 신설·삭제·[com.starpiece.typen.domain.document.model.PageSettings]
+     * 영역이 정의되지 않는 변경(페이지 신설·삭제·[com.starpiece.typen.core.document.model.PageSettings]
      * 변경) — 대상 페이지의 본문 영역 전체를 강조·추종 대상으로 삼는다.
      */
     data object WholePage : RevealArea

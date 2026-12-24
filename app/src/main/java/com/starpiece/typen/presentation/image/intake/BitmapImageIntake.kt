@@ -2,12 +2,12 @@ package com.starpiece.typen.presentation.image.intake
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import com.starpiece.typen.domain.document.format.MediaFormat
+import com.starpiece.typen.core.document.format.MediaFormat
+import com.starpiece.typen.core.document.image.MediaBytes
 import com.starpiece.typen.domain.image.AcceptedImage
 import com.starpiece.typen.domain.image.ImageDownscale
 import com.starpiece.typen.domain.image.ImageIntake
 import com.starpiece.typen.domain.image.PixelSize
-import com.starpiece.typen.domain.image.model.MediaBytes
 import com.starpiece.typen.presentation.image.cache.DownscaleDecoder
 import com.starpiece.typen.presentation.image.cache.ImageDecodeOutOfMemoryException
 import com.starpiece.typen.presentation.logging.AndroidLogger

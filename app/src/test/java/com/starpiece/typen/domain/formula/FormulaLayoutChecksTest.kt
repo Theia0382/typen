@@ -1,8 +1,18 @@
 package com.starpiece.typen.domain.formula
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.domain.shape.model.LineCap
-import com.starpiece.typen.domain.shape.model.LineJoin
+import com.starpiece.typen.core.document.formula.FormulaDisplay
+import com.starpiece.typen.core.document.formula.FormulaFillRule
+import com.starpiece.typen.core.document.formula.FormulaFont
+import com.starpiece.typen.core.document.formula.FormulaGeometry
+import com.starpiece.typen.core.document.formula.FormulaItem
+import com.starpiece.typen.core.document.formula.FormulaLayout
+import com.starpiece.typen.core.document.formula.FormulaLayoutKey
+import com.starpiece.typen.core.document.formula.FormulaPaint
+import com.starpiece.typen.core.document.formula.FormulaStroke
+import com.starpiece.typen.core.document.formula.FormulaTransform
+import com.starpiece.typen.core.document.shape.LineCap
+import com.starpiece.typen.core.document.shape.LineJoin
 import org.junit.Test
 
 /**

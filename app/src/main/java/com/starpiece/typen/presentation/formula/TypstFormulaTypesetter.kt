@@ -1,14 +1,14 @@
 package com.starpiece.typen.presentation.formula
 
+import com.starpiece.typen.core.document.formula.FormulaDiagnostic
+import com.starpiece.typen.core.document.formula.FormulaDigests
+import com.starpiece.typen.core.document.formula.FormulaFailureKind
+import com.starpiece.typen.core.document.formula.FormulaLayoutKey
+import com.starpiece.typen.core.document.formula.FormulaRequest
+import com.starpiece.typen.core.document.formula.FormulaTypesetResult
+import com.starpiece.typen.core.document.formula.FormulaTypesetter
+import com.starpiece.typen.core.document.model.FontSizePresets
 import com.starpiece.typen.domain.common.logging.Logger
-import com.starpiece.typen.domain.formula.FormulaDiagnostic
-import com.starpiece.typen.domain.formula.FormulaDigests
-import com.starpiece.typen.domain.formula.FormulaFailureKind
-import com.starpiece.typen.domain.formula.FormulaLayoutKey
-import com.starpiece.typen.domain.formula.FormulaRequest
-import com.starpiece.typen.domain.formula.FormulaTypesetResult
-import com.starpiece.typen.domain.formula.FormulaTypesetter
-import com.starpiece.typen.domain.model.FontSizePresets
 import com.starpiece.typen.presentation.formula.engine.FormulaEngineBinding
 import com.starpiece.typen.presentation.formula.engine.FormulaRecordDecoder
 import com.starpiece.typen.presentation.formula.engine.TypstNative

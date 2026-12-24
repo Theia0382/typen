@@ -1,7 +1,7 @@
 package com.starpiece.typen.domain.export
 
-import com.starpiece.typen.domain.document.body.BodyLookup
-import com.starpiece.typen.domain.document.model.Document
+import com.starpiece.typen.core.document.body.BodyLookup
+import com.starpiece.typen.core.document.model.Document
 import java.io.OutputStream
 
 /**
@@ -46,9 +46,9 @@ import java.io.OutputStream
  * # 페이지 분리
  *
  * 구현체가 획득하는 격리 렌더링 스택이 `layoutEngine.layoutDocument(document)` 로 재-layout 을
- * 수행해 그 스택의 문서(자동 생성된 [com.starpiece.typen.domain.document.model.EphemeralPage]
+ * 수행해 그 스택의 문서(자동 생성된 [com.starpiece.typen.core.document.model.EphemeralPage]
  * chain 포함)를 유일한 렌더 대상으로 반환합니다 — Section
- * [com.starpiece.typen.domain.document.model.PageSettings] + 줄 단위 자동 분할이 이렇게
+ * [com.starpiece.typen.core.document.model.PageSettings] + 줄 단위 자동 분할이 이렇게
  * 처리됩니다. 본 인터페이스 구현은 페이지별 startPage/finishPage 만 담당합니다.
  *
  * # 요소별 출력

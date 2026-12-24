@@ -18,6 +18,7 @@ import org.junit.Test
  *   [ALLOWED_FEATURE_DEPENDENCIES] 에 올린다. 이유는 Overview §4 에 적는다
  * - 도구 모듈([RepositorySources.TOOLING_MODULES])은 앱의 모듈을 쓰지 않는다. 앱의 모듈은 `source-gate` 의 test fixtures 를
  *   테스트 구성에서만 쓸 수 있다
+ * - 패키지 하나는 모듈 하나에만 있다(테스트 소스도 같다) — import 만 보고 어느 모듈의 것인지 안다
  *
  * 테스트 구성의 의존도 같은 방향을 따른다.
  */
@@ -50,6 +51,19 @@ class ModuleDependencyRuleTest {
         assertThat(script).contains("id(\"typen.kotlin-module\")")
         assertWithMessage("문서 모듈의 모듈 의존").that(ANY_MODULE_REFERENCE.findAll(script).map { it.value }.toList()).isEmpty()
         assertWithMessage("문서 모듈의 Android 참조").that(script.lowercase()).doesNotContain("android")
+    }
+
+    @Test
+    fun `패키지 하나는 모듈 하나에만 있다`() {
+        val sources = RepositorySources.repository
+        val modules = sources.buildScripts().keys
+        val modulesByPackage = sources.allKotlin().groupBy(
+            { PACKAGE_DECLARATION.find(stripKotlinComments(it.readText()))?.groupValues?.get(1).orEmpty() },
+            { file -> modules.single { sources.pathOf(file).startsWith("$it/src/") } },
+        ).mapValues { it.value.toSet() }
+
+        assertThat(modulesByPackage).containsKey("com.starpiece.typen.core.document.model")
+        assertWithMessage("두 모듈에 걸친 패키지").that(modulesByPackage.filterValues { it.size > 1 }).isEmpty()
     }
 
     @Test
@@ -96,6 +110,8 @@ class ModuleDependencyRuleTest {
 
         /** 모듈 의존을 적는 모든 꼴 — `project(…)` 호출(`rootProject.project(…)` 포함)과 타입 안전 접근자(`projects.…`). */
         val ANY_MODULE_REFERENCE = Regex("""(?<!\w)project\s*\(|(?<![\w.])projects\s*\.""")
+
+        val PACKAGE_DECLARATION = Regex("""^package\s+([\w.]+)""", RegexOption.MULTILINE)
 
         val TEST_CONFIGURATION = Regex("""(?:test|androidTest|testFixtures)[A-Z]\w*""")
 

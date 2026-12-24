@@ -12,18 +12,18 @@ import androidx.compose.ui.test.performTouchInput
 import com.starpiece.typen.BaseTest
 import com.starpiece.typen.application.viewmodel.EditorViewModel
 import com.starpiece.typen.application.viewmodel.HandwritingViewModel
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.DocumentId
-import com.starpiece.typen.domain.document.model.Page
-import com.starpiece.typen.domain.document.model.PageId
-import com.starpiece.typen.domain.document.model.PageMargins
-import com.starpiece.typen.domain.document.model.PageSettings
-import com.starpiece.typen.domain.document.model.PageSize
-import com.starpiece.typen.domain.document.model.PermanentPage
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.DocumentId
+import com.starpiece.typen.core.document.model.Page
+import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.core.document.model.PageMargins
+import com.starpiece.typen.core.document.model.PageSettings
+import com.starpiece.typen.core.document.model.PageSize
+import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.domain.handwriting.model.PenConfig
-import com.starpiece.typen.domain.handwriting.model.PenType
+import com.starpiece.typen.core.document.stroke.PenType
 import com.starpiece.typen.domain.layout.PageFlowAxis
 import com.starpiece.typen.domain.layout.TransformState
 import com.starpiece.typen.presentation.input.InputMode
@@ -37,7 +37,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import com.starpiece.typen.TestBodies
+import com.starpiece.typen.core.document.testing.TestBodies
 
 /**
  * 잉크 스트로크 시작의 선택 접기 가드 (S1~S4) — 펜 down 은 무엇을 그리기 전에 텍스트 선택을 접는다.

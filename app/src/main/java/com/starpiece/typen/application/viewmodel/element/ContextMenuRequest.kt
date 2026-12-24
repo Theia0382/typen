@@ -1,6 +1,6 @@
 package com.starpiece.typen.application.viewmodel.element
 
-import com.starpiece.typen.domain.document.model.ElementId
+import com.starpiece.typen.core.document.model.ElementId
 
 /**
  * element context menu 요청 신호 (조작 컨트롤러에서 표시 레이어로의 단방향 신호).

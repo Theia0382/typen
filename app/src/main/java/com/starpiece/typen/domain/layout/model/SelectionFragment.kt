@@ -1,6 +1,7 @@
 package com.starpiece.typen.domain.layout.model
 
-import com.starpiece.typen.domain.document.model.PageId
+import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.core.document.model.PageId
 
 /**
  * Selection 영역 단편 — LayoutEngine spec §10.2 의 `resolveSelectionBounds` 결과 element.

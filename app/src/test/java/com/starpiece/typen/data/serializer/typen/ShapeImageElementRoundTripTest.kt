@@ -2,33 +2,33 @@ package com.starpiece.typen.data.serializer.typen
 
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.BaseTest
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.DocumentId
-import com.starpiece.typen.domain.document.model.ElementId
-import com.starpiece.typen.domain.document.model.ImageElement
-import com.starpiece.typen.domain.document.model.PageElement
-import com.starpiece.typen.domain.document.model.PageId
-import com.starpiece.typen.domain.document.model.PageSettings
-import com.starpiece.typen.domain.document.model.Paragraph
-import com.starpiece.typen.domain.document.model.ParagraphFormat
-import com.starpiece.typen.domain.document.model.ParagraphId
-import com.starpiece.typen.domain.document.model.PermanentPage
-import com.starpiece.typen.domain.document.model.Run
-import com.starpiece.typen.domain.document.model.RunId
-import com.starpiece.typen.domain.document.model.ShapeElement
-import com.starpiece.typen.domain.document.model.TextFlow
-import com.starpiece.typen.domain.document.model.TextFormat
-import com.starpiece.typen.domain.image.model.ImageCrop
-import com.starpiece.typen.domain.image.model.ImageStyle
-import com.starpiece.typen.domain.image.model.MediaBytes
-import com.starpiece.typen.domain.layout.model.ElementTransform
-import com.starpiece.typen.domain.layout.model.PointEMU
-import com.starpiece.typen.domain.layout.model.RectEMU
-import com.starpiece.typen.domain.shape.model.LineDash
-import com.starpiece.typen.domain.shape.model.LineStyle
-import com.starpiece.typen.domain.shape.model.ShapeGeometry
-import com.starpiece.typen.domain.shape.model.ShapeStyle
-import com.starpiece.typen.domain.shape.model.ShapeType
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.DocumentId
+import com.starpiece.typen.core.document.model.ElementId
+import com.starpiece.typen.core.document.model.ImageElement
+import com.starpiece.typen.core.document.model.PageElement
+import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.core.document.model.PageSettings
+import com.starpiece.typen.core.document.model.Paragraph
+import com.starpiece.typen.core.document.model.ParagraphFormat
+import com.starpiece.typen.core.document.model.ParagraphId
+import com.starpiece.typen.core.document.model.PermanentPage
+import com.starpiece.typen.core.document.model.Run
+import com.starpiece.typen.core.document.model.RunId
+import com.starpiece.typen.core.document.model.ShapeElement
+import com.starpiece.typen.core.document.model.TextFlow
+import com.starpiece.typen.core.document.model.TextFormat
+import com.starpiece.typen.core.document.image.ImageCrop
+import com.starpiece.typen.core.document.image.ImageStyle
+import com.starpiece.typen.core.document.image.MediaBytes
+import com.starpiece.typen.core.document.geometry.ElementTransform
+import com.starpiece.typen.core.document.geometry.PointEMU
+import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.core.document.shape.LineDash
+import com.starpiece.typen.core.document.shape.LineStyle
+import com.starpiece.typen.core.document.shape.ShapeGeometry
+import com.starpiece.typen.core.document.shape.ShapeStyle
+import com.starpiece.typen.core.document.shape.ShapeType
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.jsonObject
@@ -36,12 +36,12 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
-import com.starpiece.typen.testMedia
-import com.starpiece.typen.testImage
+import com.starpiece.typen.core.document.testing.testMedia
+import com.starpiece.typen.core.document.testing.testImage
 import com.starpiece.typen.deserializeDocument
 import com.starpiece.typen.serialize
-import com.starpiece.typen.TestImageLodEncoder
-import com.starpiece.typen.mediaBytes
+import com.starpiece.typen.core.document.testing.TestImageLodEncoder
+import com.starpiece.typen.core.document.testing.mediaBytes
 
 /**
  * [ShapeElement] (PageElement sealed 자식 2/3) + [ImageElement] (PageElement sealed 자식 3/3)
@@ -69,7 +69,7 @@ import com.starpiece.typen.mediaBytes
  * - sealed [PageElement] discriminator 자체 → [PolymorphicPageElementSerializationTest].
  * - end-to-end ZIP 외피 round-trip → [TypenV2RoundtripTest].
  * - DocumentValidator 자동 호출 → [DocumentValidatorAutoInvocationTest].
- * - [com.starpiece.typen.domain.document.model.StrokeElement] round-trip →
+ * - [com.starpiece.typen.core.document.model.StrokeElement] round-trip →
  * [StrokeElementRoundTripTest] (산출물).
  *
  * 본 테스트는 도메인 모델 회귀 안전망 (R2: shape / image 직렬화 정합 손상) 을

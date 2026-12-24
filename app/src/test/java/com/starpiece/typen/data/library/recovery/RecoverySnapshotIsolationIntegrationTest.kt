@@ -7,13 +7,13 @@ import com.starpiece.typen.data.library.RecoverySidecarTestFixture
 import com.starpiece.typen.data.library.SidecarRecoverySnapshotStore
 import com.starpiece.typen.data.repository.LocalDocumentRepository
 import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.DocumentId
-import com.starpiece.typen.domain.document.model.EphemeralPage
-import com.starpiece.typen.domain.document.model.FlowRange
-import com.starpiece.typen.domain.document.model.PageId
-import com.starpiece.typen.domain.document.model.PageSettings
-import com.starpiece.typen.domain.exception.InvalidDocumentException
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.DocumentId
+import com.starpiece.typen.core.document.model.EphemeralPage
+import com.starpiece.typen.core.document.model.FlowRange
+import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.core.document.model.PageSettings
+import com.starpiece.typen.core.document.exception.InvalidDocumentException
 import com.starpiece.typen.domain.library.model.SaveFailureKind
 import com.starpiece.typen.domain.library.model.SaveFailureReason
 import com.starpiece.typen.domain.library.repository.RecoverySnapshotMeta
@@ -38,7 +38,7 @@ import com.starpiece.typen.saveDocument
  * [LocalDocumentRepository] 를 함께 태워야만 관측된다. 두 시나리오를 그 경계로 검증한다:
  *
  * - **T-AC4-3 (격리)**: 관계 invariant 를 위반한 문서가 사이드카를 거쳐 복원돼도, 표준 저장
- *   게이트([com.starpiece.typen.domain.document.validation.DocumentValidator.validate])가
+ *   게이트([com.starpiece.typen.core.document.validation.DocumentValidator.validate])가
  *   이를 거부하면 본 파일은 바이트 단위로 무변화하며, 그 실패는 다시 사이드카에 재기록된다
  *   (유실 아님 — D3 확정 문면의 실측).
  * - **T-AC4-4 (역전 유실 차단)**: 실패 기록 이후 본 파일이 실제 저장 경로로 후속 성공 갱신되면
@@ -90,7 +90,7 @@ class RecoverySnapshotIsolationIntegrationTest : BaseTest() {
      * I-D2 위반 문서(첫 page 가 [EphemeralPage]) —
      * [com.starpiece.typen.data.serializer.typen.DeserializeForRecoveryTest] 의 fixture
      * 패턴 승계. 관계 invariant 위반이라 표준 저장 게이트
-     * ([com.starpiece.typen.domain.document.validation.DocumentValidator.validate])는
+     * ([com.starpiece.typen.core.document.validation.DocumentValidator.validate])는
      * 이를 거부하지만, 무검증 표면(serialize/openForRecovery)은 그대로 통과시킨다.
      */
     private fun invalidDocument(): Document {

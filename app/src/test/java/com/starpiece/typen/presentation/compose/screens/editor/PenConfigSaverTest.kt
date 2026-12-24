@@ -2,8 +2,8 @@ package com.starpiece.typen.presentation.compose.screens.editor
 
 import androidx.compose.runtime.saveable.SaverScope
 import com.starpiece.typen.BaseTest
+import com.starpiece.typen.core.document.stroke.PenType
 import com.starpiece.typen.domain.handwriting.model.PenConfig
-import com.starpiece.typen.domain.handwriting.model.PenType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

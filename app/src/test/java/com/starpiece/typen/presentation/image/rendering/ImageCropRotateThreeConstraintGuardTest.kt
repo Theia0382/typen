@@ -5,12 +5,12 @@ import android.graphics.Canvas
 import android.graphics.Matrix
 import com.starpiece.typen.BaseTest
 import com.starpiece.typen.application.viewmodel.element.ImageElementRebuilder
-import com.starpiece.typen.domain.document.model.ElementId
-import com.starpiece.typen.domain.document.model.ImageElement
-import com.starpiece.typen.domain.image.model.ImageCrop
-import com.starpiece.typen.domain.image.model.ImageStyle
-import com.starpiece.typen.domain.layout.model.ElementTransform
-import com.starpiece.typen.domain.layout.model.RectEMU
+import com.starpiece.typen.core.document.model.ElementId
+import com.starpiece.typen.core.document.model.ImageElement
+import com.starpiece.typen.core.document.image.ImageCrop
+import com.starpiece.typen.core.document.image.ImageStyle
+import com.starpiece.typen.core.document.geometry.ElementTransform
+import com.starpiece.typen.core.document.geometry.RectEMU
 import com.starpiece.typen.presentation.image.cache.ImageBitmapCache
 import com.starpiece.typen.presentation.image.cache.ScreenOriginal
 import com.starpiece.typen.presentation.rendering.ColorSpaceHint
@@ -25,9 +25,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import com.starpiece.typen.presentation.rendering.fixtures.CropPreviewInputs
-import com.starpiece.typen.testMedia
-import com.starpiece.typen.testImage
-import com.starpiece.typen.TestBodies
+import com.starpiece.typen.core.document.testing.testMedia
+import com.starpiece.typen.core.document.testing.testImage
+import com.starpiece.typen.core.document.testing.TestBodies
 
 /**
  * crop×rotate 세 제약 동시 실 CTM 가드 (AC2) — D3 재설계의 세 제약을 실 [Matrix] 로 각각 측정한다.

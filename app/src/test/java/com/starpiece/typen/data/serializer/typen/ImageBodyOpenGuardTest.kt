@@ -7,24 +7,24 @@ import android.graphics.Color
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.typen.BaseTest
-import com.starpiece.typen.domain.document.body.BodyUnavailableException
-import com.starpiece.typen.domain.document.body.ImageLod
-import com.starpiece.typen.domain.document.body.MemoryBodyStore
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.ElementId
-import com.starpiece.typen.domain.document.model.ImageElement
-import com.starpiece.typen.domain.document.model.PageElement
-import com.starpiece.typen.domain.document.model.PermanentPage
-import com.starpiece.typen.domain.document.repository.OpenedDocument
-import com.starpiece.typen.domain.layout.model.RectEMU
+import com.starpiece.typen.core.document.body.BodyUnavailableException
+import com.starpiece.typen.core.document.body.ImageLod
+import com.starpiece.typen.core.document.body.MemoryBodyStore
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.ElementId
+import com.starpiece.typen.core.document.model.ImageElement
+import com.starpiece.typen.core.document.model.PageElement
+import com.starpiece.typen.core.document.model.PermanentPage
+import com.starpiece.typen.core.document.repository.OpenedDocument
+import com.starpiece.typen.core.document.geometry.RectEMU
 import com.starpiece.typen.presentation.image.cache.ImageBitmapCache
 import com.starpiece.typen.presentation.image.lod.BitmapImageLodEncoder
 import com.starpiece.typen.presentation.image.rendering.ImageRendererImpl
 import com.starpiece.typen.presentation.rendering.RenderMediaContext
 import com.starpiece.typen.presentation.rendering.RenderTarget
-import com.starpiece.typen.TestBodies
-import com.starpiece.typen.testImage
-import com.starpiece.typen.testMedia
+import com.starpiece.typen.core.document.testing.TestBodies
+import com.starpiece.typen.core.document.testing.testImage
+import com.starpiece.typen.core.document.testing.testMedia
 import org.junit.Assert.assertThrows
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -178,8 +178,8 @@ class ImageBodyOpenGuardTest : BaseTest() {
     @Test
     fun `대조 - 원본이 없어도 LOD 가 있으면 화면은 LOD 를 그린다`() {
         val encoded = BitmapImageLodEncoder().encode(
-            com.starpiece.typen.domain.document.body.MediaBody(
-                com.starpiece.typen.domain.image.model.MediaBytes(solidPng(Color.BLUE))
+            com.starpiece.typen.core.document.body.MediaBody(
+                com.starpiece.typen.core.document.image.MediaBytes(solidPng(Color.BLUE))
             )
         )
         val bitmap = renderWithoutOriginal(lodOnly(encoded), RenderTarget.Screen)

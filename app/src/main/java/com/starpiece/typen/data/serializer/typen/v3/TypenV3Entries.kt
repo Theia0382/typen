@@ -1,7 +1,7 @@
 package com.starpiece.typen.data.serializer.typen.v3
 
+import com.starpiece.typen.core.document.model.PageId
 import com.starpiece.typen.data.serializer.typen.TypenFormat
-import com.starpiece.typen.domain.document.model.PageId
 
 /**
  * `.typen` 3.x 판(Major 3 · 4)의 항목 이름 — 조립 · 해석의 유일한 자리.

@@ -5,13 +5,13 @@ import android.graphics.Canvas
 import android.graphics.Matrix
 import com.starpiece.typen.BaseTest
 import com.starpiece.typen.application.viewmodel.element.ImageCropGeometry
-import com.starpiece.typen.domain.document.model.ElementId
-import com.starpiece.typen.domain.document.model.ImageElement
-import com.starpiece.typen.domain.image.model.ImageCrop
-import com.starpiece.typen.domain.image.model.ImageStyle
-import com.starpiece.typen.domain.layout.CoordinateSystem
-import com.starpiece.typen.domain.layout.model.ElementTransform
-import com.starpiece.typen.domain.layout.model.RectEMU
+import com.starpiece.typen.core.document.model.ElementId
+import com.starpiece.typen.core.document.model.ImageElement
+import com.starpiece.typen.core.document.image.ImageCrop
+import com.starpiece.typen.core.document.image.ImageStyle
+import com.starpiece.typen.core.document.geometry.CoordinateSystem
+import com.starpiece.typen.core.document.geometry.ElementTransform
+import com.starpiece.typen.core.document.geometry.RectEMU
 import com.starpiece.typen.presentation.rendering.ColorSpaceHint
 import com.starpiece.typen.presentation.rendering.RenderMediaContext
 import com.starpiece.typen.presentation.rendering.RenderTarget
@@ -24,9 +24,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import com.starpiece.typen.presentation.rendering.fixtures.CropPreviewInputs
-import com.starpiece.typen.testMedia
-import com.starpiece.typen.testImage
-import com.starpiece.typen.TestBodies
+import com.starpiece.typen.core.document.testing.testMedia
+import com.starpiece.typen.core.document.testing.testImage
+import com.starpiece.typen.core.document.testing.TestBodies
 
 /**
  * 버그 X(본체 정지) 재발방지 가드 (AC2 제약1) — crop 편집-중 프리뷰([ImageRendererImpl.renderCropPreview])

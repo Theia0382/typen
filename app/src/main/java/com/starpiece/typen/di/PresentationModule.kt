@@ -1,11 +1,11 @@
 package com.starpiece.typen.di
 
 import com.starpiece.typen.application.notice.UserNotifier
-import com.starpiece.typen.domain.document.body.ImageLodEncoder
+import com.starpiece.typen.core.document.body.ImageLodEncoder
 import com.starpiece.typen.domain.image.ImageIntake
 import com.starpiece.typen.domain.export.PdfExporter
-import com.starpiece.typen.domain.formula.FormulaFontIdentity
-import com.starpiece.typen.domain.formula.FormulaTypesetter
+import com.starpiece.typen.core.document.formula.FormulaFontIdentity
+import com.starpiece.typen.core.document.formula.FormulaTypesetter
 import com.starpiece.typen.domain.library.thumbnail.ThumbnailGenerator
 import com.starpiece.typen.presentation.compose.navigation.ExternalOpenRequests
 import com.starpiece.typen.presentation.compose.screens.library.ThumbnailBitmapCache

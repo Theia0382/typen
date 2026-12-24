@@ -1,11 +1,11 @@
 package com.starpiece.typen.data.library
 
+import com.starpiece.typen.core.document.geometry.PointEMU
+import com.starpiece.typen.core.document.model.PageId
 import com.starpiece.typen.data.file.FileManager
 import com.starpiece.typen.domain.common.logging.Logger
 import com.starpiece.typen.domain.common.logging.NoOpLogger
-import com.starpiece.typen.domain.document.model.PageId
 import com.starpiece.typen.domain.layout.ViewportAnchor
-import com.starpiece.typen.domain.layout.model.PointEMU
 import com.starpiece.typen.domain.library.repository.ViewportAnchorStore
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json

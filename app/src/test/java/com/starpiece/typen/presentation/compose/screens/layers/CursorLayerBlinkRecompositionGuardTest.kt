@@ -15,13 +15,13 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.BaseTest
+import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.createMockTextMeasurement
 import com.starpiece.typen.createSimpleDocument
-import com.starpiece.typen.domain.document.model.PermanentPage
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.layout.model.CaretPosition
 import com.starpiece.typen.domain.layout.model.PointPx
-import com.starpiece.typen.domain.layout.model.RectEMU
 import com.starpiece.typen.presentation.compose.screens.fixtures.CompositionCountTracer
 import com.starpiece.typen.presentation.rendering.PageViewport
 import java.util.concurrent.atomic.AtomicInteger

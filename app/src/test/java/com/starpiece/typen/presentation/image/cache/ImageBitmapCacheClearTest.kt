@@ -4,10 +4,10 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.BaseTest
-import com.starpiece.typen.domain.document.body.BodyKeys
-import com.starpiece.typen.domain.document.body.MediaBody
-import com.starpiece.typen.domain.document.body.MemoryBodyStore
-import com.starpiece.typen.domain.image.model.MediaBytes
+import com.starpiece.typen.core.document.body.BodyKeys
+import com.starpiece.typen.core.document.body.MediaBody
+import com.starpiece.typen.core.document.body.MemoryBodyStore
+import com.starpiece.typen.core.document.image.MediaBytes
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner

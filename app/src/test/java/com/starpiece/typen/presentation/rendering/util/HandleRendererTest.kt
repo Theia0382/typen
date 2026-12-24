@@ -3,8 +3,8 @@ package com.starpiece.typen.presentation.rendering.util
 import android.graphics.Canvas
 import android.graphics.Paint
 import com.starpiece.typen.BaseTest
-import com.starpiece.typen.domain.layout.model.ElementTransform
-import com.starpiece.typen.domain.layout.model.RectEMU
+import com.starpiece.typen.core.document.geometry.ElementTransform
+import com.starpiece.typen.core.document.geometry.RectEMU
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.presentation.rendering.ResolvedHandleChrome
 import io.mockk.mockk

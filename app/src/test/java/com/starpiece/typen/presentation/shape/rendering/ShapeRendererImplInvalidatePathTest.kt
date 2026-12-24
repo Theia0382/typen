@@ -5,9 +5,9 @@ import android.graphics.Path
 import android.util.LruCache
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.BaseTest
-import com.starpiece.typen.domain.document.model.ElementId
-import com.starpiece.typen.domain.document.model.ShapeElement
-import com.starpiece.typen.domain.layout.model.RectEMU
+import com.starpiece.typen.core.document.model.ElementId
+import com.starpiece.typen.core.document.model.ShapeElement
+import com.starpiece.typen.core.document.geometry.RectEMU
 import com.starpiece.typen.presentation.rendering.ColorSpaceHint
 import com.starpiece.typen.presentation.rendering.RenderMediaContext
 import com.starpiece.typen.presentation.rendering.RenderTarget
@@ -15,7 +15,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.lang.ref.WeakReference
-import com.starpiece.typen.TestBodies
+import com.starpiece.typen.core.document.testing.TestBodies
 
 /**
  * [ShapeRendererImpl.invalidatePath] pathCache evict 계약 검증 (F1#3 / D3-c).

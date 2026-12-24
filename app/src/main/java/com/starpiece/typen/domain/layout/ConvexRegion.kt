@@ -1,5 +1,6 @@
 package com.starpiece.typen.domain.layout
 
+import com.starpiece.typen.core.document.geometry.Vec2
 import kotlin.math.abs
 import kotlin.math.hypot
 

@@ -9,17 +9,17 @@ import com.starpiece.typen.data.serializer.typen.FormatDetector
 import com.starpiece.typen.data.serializer.typen.io.NoCloseInputStream
 import com.starpiece.typen.data.serializer.typen.v3.TypenV3Reader
 import com.starpiece.typen.domain.common.logging.Logger
-import com.starpiece.typen.domain.document.body.BodyKeys
-import com.starpiece.typen.domain.document.body.BodyPinning
-import com.starpiece.typen.domain.document.body.ImageLodEncoder
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.normalizedStacking
-import com.starpiece.typen.domain.document.repository.OpenedDocument
-import com.starpiece.typen.domain.document.validation.DocumentValidator
-import com.starpiece.typen.domain.exception.CorruptedContainerException
-import com.starpiece.typen.domain.exception.DeserializationException
-import com.starpiece.typen.domain.exception.InvalidTypenFormatException
-import com.starpiece.typen.domain.exception.UnsupportedFormatVersionException
+import com.starpiece.typen.core.document.body.BodyKeys
+import com.starpiece.typen.core.document.body.BodyPinning
+import com.starpiece.typen.core.document.body.ImageLodEncoder
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.normalizedStacking
+import com.starpiece.typen.core.document.repository.OpenedDocument
+import com.starpiece.typen.core.document.validation.DocumentValidator
+import com.starpiece.typen.core.document.exception.CorruptedContainerException
+import com.starpiece.typen.core.document.exception.DeserializationException
+import com.starpiece.typen.core.document.exception.InvalidTypenFormatException
+import com.starpiece.typen.core.document.exception.UnsupportedFormatVersionException
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.decodeFromStream
@@ -62,7 +62,7 @@ internal class TypenV2Reader(
      * @throws CorruptedContainerException 컨테이너 무결성 손상
      * @throws UnsupportedFormatVersionException Major 가 2 · [TypenV3Reader.MAJORS] 밖인 경우
      * @throws DeserializationException 도메인 역직렬화 실패(모르는 갈래 포함)
-     * @throws com.starpiece.typen.domain.document.exception.DomainInvariantViolation [validate] 면 관계 불변식 위반
+     * @throws com.starpiece.typen.core.document.exception.DomainInvariantViolation [validate] 면 관계 불변식 위반
      */
     fun read(input: InputStream, validate: Boolean): OpenedDocument {
         val entries = readAllEntries(input)

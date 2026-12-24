@@ -1,7 +1,7 @@
 package com.starpiece.typen.domain.editor
 
-import com.starpiece.typen.domain.document.findOwningPermanentPage
-import com.starpiece.typen.domain.document.model.TextAlignment
+import com.starpiece.typen.core.document.findOwningPermanentPage
+import com.starpiece.typen.core.document.model.TextAlignment
 import com.starpiece.typen.domain.editor.fixtures.DocumentBuilderResult
 import com.starpiece.typen.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.typen.domain.editor.fixtures.StubLayoutEngine
@@ -18,7 +18,7 @@ import org.junit.Test
  *
  * F3 시나리오(흐름 4개: A `["Hello","Alpha"]` · M `["Mid1","Mid2"]`(overlay 1 + PageSettings A5) ·
  * E `[]`(빈 흐름) · B `["World","Beta"]`)에 대해, selection 이 걸치는 구간마다
- * [com.starpiece.typen.domain.document.flowSegmentsBetween] 이 분해한 흐름별 구간에
+ * [com.starpiece.typen.core.document.flowSegmentsBetween] 이 분해한 흐름별 구간에
  * 독립적으로 patch 가 적용되고, 영향받은 흐름 전체(A·M·B — E 는 문단 0 개라 구간 없음)가
  * 한 번의 reflow 로 갱신됨을 검증한다. 흐름끼리는 잇지 않는다(흐름 격리 — 범위 삭제와 같은
  * 원칙, ADR-0134 4항).

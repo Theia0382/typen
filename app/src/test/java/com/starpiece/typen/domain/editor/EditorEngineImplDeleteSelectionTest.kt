@@ -1,11 +1,11 @@
 package com.starpiece.typen.domain.editor
 
-import com.starpiece.typen.domain.document.findOwningPermanentPage
-import com.starpiece.typen.domain.document.model.PageSize
-import com.starpiece.typen.domain.document.model.ParagraphId
-import com.starpiece.typen.domain.document.model.PermanentPage
-import com.starpiece.typen.domain.document.plainText
-import com.starpiece.typen.domain.document.validation.DocumentValidator
+import com.starpiece.typen.core.document.findOwningPermanentPage
+import com.starpiece.typen.core.document.model.PageSize
+import com.starpiece.typen.core.document.model.ParagraphId
+import com.starpiece.typen.core.document.model.PermanentPage
+import com.starpiece.typen.core.document.plainText
+import com.starpiece.typen.core.document.validation.DocumentValidator
 import com.starpiece.typen.domain.editor.fixtures.DocumentBuilderResult
 import com.starpiece.typen.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.typen.domain.editor.fixtures.StubLayoutEngine

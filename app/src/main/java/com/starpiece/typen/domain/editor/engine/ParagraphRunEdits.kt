@@ -1,15 +1,15 @@
 package com.starpiece.typen.domain.editor.engine
 
-import com.starpiece.typen.domain.document.RunSplitBoundary
-import com.starpiece.typen.domain.document.findRunIndexAtOffset
-import com.starpiece.typen.domain.document.model.FormulaPiece
-import com.starpiece.typen.domain.document.model.Paragraph
-import com.starpiece.typen.domain.document.model.ParagraphId
-import com.starpiece.typen.domain.document.model.Run
-import com.starpiece.typen.domain.document.model.RunId
-import com.starpiece.typen.domain.document.model.TextFormat
-import com.starpiece.typen.domain.document.model.textLength
-import com.starpiece.typen.domain.document.splitRunsAtCharOffset
+import com.starpiece.typen.core.document.RunSplitBoundary
+import com.starpiece.typen.core.document.findRunIndexAtOffset
+import com.starpiece.typen.core.document.model.FormulaPiece
+import com.starpiece.typen.core.document.model.Paragraph
+import com.starpiece.typen.core.document.model.ParagraphId
+import com.starpiece.typen.core.document.model.Run
+import com.starpiece.typen.core.document.model.RunId
+import com.starpiece.typen.core.document.model.TextFormat
+import com.starpiece.typen.core.document.model.textLength
+import com.starpiece.typen.core.document.splitRunsAtCharOffset
 import com.starpiece.typen.domain.editor.TextFormatPatch
 
 /**

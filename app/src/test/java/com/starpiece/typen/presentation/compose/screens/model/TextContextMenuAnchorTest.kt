@@ -1,8 +1,8 @@
 package com.starpiece.typen.presentation.compose.screens.model
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.domain.document.model.PageId
-import com.starpiece.typen.domain.layout.model.RectEMU
+import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.core.document.model.PageId
 import org.junit.Test
 
 /**

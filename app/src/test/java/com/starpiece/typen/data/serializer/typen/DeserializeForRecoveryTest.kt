@@ -2,15 +2,15 @@ package com.starpiece.typen.data.serializer.typen
 
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.BaseTest
-import com.starpiece.typen.domain.document.exception.DomainInvariantViolation
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.DocumentId
-import com.starpiece.typen.domain.document.model.EphemeralPage
-import com.starpiece.typen.domain.document.model.FlowRange
-import com.starpiece.typen.domain.document.model.PageId
-import com.starpiece.typen.domain.document.model.PageSettings
-import com.starpiece.typen.domain.document.model.PermanentPage
-import com.starpiece.typen.domain.exception.CorruptedContainerException
+import com.starpiece.typen.core.document.exception.DomainInvariantViolation
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.DocumentId
+import com.starpiece.typen.core.document.model.EphemeralPage
+import com.starpiece.typen.core.document.model.FlowRange
+import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.core.document.model.PageSettings
+import com.starpiece.typen.core.document.model.PermanentPage
+import com.starpiece.typen.core.document.exception.CorruptedContainerException
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -21,7 +21,7 @@ import java.util.zip.ZipOutputStream
 import com.starpiece.typen.deserializeDocument
 import com.starpiece.typen.deserializeForRecoveryDocument
 import com.starpiece.typen.serialize
-import com.starpiece.typen.TestImageLodEncoder
+import com.starpiece.typen.core.document.testing.TestImageLodEncoder
 
 /**
  * 복구 전용 읽기([TypenDocumentSerializer.openForRecovery]) 검증 테스트 (T-AC2-1).
@@ -29,7 +29,7 @@ import com.starpiece.typen.TestImageLodEncoder
  * # 검증 대상
  *
  * [TypenDocumentSerializer.openForRecovery] 는 표준 읽기([TypenDocumentSerializer.open])와 같은 단계로 컨테이너를
- * 읽되, 관계 불변식 검증([com.starpiece.typen.domain.document.validation.DocumentValidator.validate])만
+ * 읽되, 관계 불변식 검증([com.starpiece.typen.core.document.validation.DocumentValidator.validate])만
  * 생략합니다 — 도메인 관계 invariant 를 위반한 컨테이너도 예외 없이 [Document] 로 복원됩니다. 테스트는 바이트를
  * 파일로 써서 여는 테스트 지원 어댑터(`deserializeForRecoveryDocument` · `deserializeDocument`)로 두 읽기를 부른다.
  *

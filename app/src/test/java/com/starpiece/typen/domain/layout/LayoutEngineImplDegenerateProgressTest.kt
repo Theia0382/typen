@@ -1,10 +1,10 @@
 package com.starpiece.typen.domain.layout
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.domain.document.exception.DomainInvariantViolation
-import com.starpiece.typen.domain.document.model.EphemeralPage
-import com.starpiece.typen.domain.document.model.Paragraph
-import com.starpiece.typen.domain.document.model.PermanentPage
+import com.starpiece.typen.core.document.exception.DomainInvariantViolation
+import com.starpiece.typen.core.document.model.EphemeralPage
+import com.starpiece.typen.core.document.model.Paragraph
+import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.domain.layout.ILineBreaker
 import com.starpiece.typen.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.typen.domain.layout.fixtures.LayoutEngineV2Fixtures

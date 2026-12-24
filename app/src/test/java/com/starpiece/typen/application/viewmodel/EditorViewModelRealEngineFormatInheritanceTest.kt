@@ -1,8 +1,8 @@
 package com.starpiece.typen.application.viewmodel
 
-import com.starpiece.typen.domain.document.findParagraph
-import com.starpiece.typen.domain.document.model.FontFamily
-import com.starpiece.typen.domain.document.model.TextFormat
+import com.starpiece.typen.core.document.findParagraph
+import com.starpiece.typen.core.document.model.FontFamily
+import com.starpiece.typen.core.document.model.TextFormat
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.DefaultUndoStack
 import com.starpiece.typen.domain.editor.EditorCommand
@@ -22,17 +22,17 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
-import com.starpiece.typen.TestBodies
+import com.starpiece.typen.core.document.testing.TestBodies
 
 /**
  * [EditorViewModel] + 실 [EditorEngineImpl] 통합 — Bold 토글 → Enter → 입력의 종단 서식
- * 승계를 [com.starpiece.typen.domain.document.model.Document] 산출물에서 직접 관측한다
+ * 승계를 [com.starpiece.typen.core.document.model.Document] 산출물에서 직접 관측한다
  * (AC1(iii) 종단).
  *
  * # 검증 전략 (분리 이유)
  *
  * [EditorViewModelTest] 는 [com.starpiece.typen.domain.editor.EditorEngine] 을 `mockk` 로
- * 격리한다 — 그 파일에서 [com.starpiece.typen.domain.document.model.Document] 의 Run 서식을
+ * 격리한다 — 그 파일에서 [com.starpiece.typen.core.document.model.Document] 의 Run 서식을
  * 단정하면 스스로 주입한 stub 문서를 재확인하는 tautological 오라클이 된다. 본 파일은
  * [com.starpiece.typen.domain.editor.EditorEngineImplFormatInheritanceTest] 와 마찬가지로 실 [EditorEngineImpl] +
  * [StubLayoutEngine] (`applyTextFlowChange` 가 입력 Document 를 그대로 반환) 을 [EditorViewModel]
@@ -68,7 +68,7 @@ class EditorViewModelRealEngineFormatInheritanceTest {
 
     /**
      * T-I1: 실 [EditorEngineImpl] + [StubLayoutEngine] + [EditorViewModel] 하네스 — 비기본
-     * 서식 Run 을 보유한 문서에서 Bold 토글 → Enter → 입력 → [com.starpiece.typen.domain.document.model.Document]
+     * 서식 Run 을 보유한 문서에서 Bold 토글 → Enter → 입력 → [com.starpiece.typen.core.document.model.Document]
      * 의 새 Run 이 `bold = true` 이고 `fontFamily`/`fontSize`/`color` 는 직전 Run 리터럴을
      * 승계해야 한다.
      */

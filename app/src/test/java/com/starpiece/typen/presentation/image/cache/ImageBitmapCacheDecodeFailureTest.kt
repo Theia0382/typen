@@ -20,8 +20,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import com.starpiece.typen.testMedia
-import com.starpiece.typen.TestMedia
+import com.starpiece.typen.core.document.testing.testMedia
+import com.starpiece.typen.core.document.testing.TestMedia
 
 /**
  * 단위 테스트 — [ImageBitmapCache.get] 의 픽셀 디코드나 목표 크기 축소가 예외로 실패하면 `null` 을 돌려준다(렌더러가 대체

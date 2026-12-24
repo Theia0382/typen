@@ -4,7 +4,7 @@ import com.starpiece.typen.BaseTest
 import com.starpiece.typen.application.viewmodel.ImageViewModel
 import com.starpiece.typen.application.viewmodel.ShapeViewModel
 import com.starpiece.typen.application.viewmodel.element.ContextMenuRequest
-import com.starpiece.typen.domain.document.model.ElementId
+import com.starpiece.typen.core.document.model.ElementId
 import io.mockk.mockk
 import io.mockk.verify
 import org.junit.Assert.assertEquals

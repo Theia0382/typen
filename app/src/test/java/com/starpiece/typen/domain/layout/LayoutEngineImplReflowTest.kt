@@ -1,8 +1,8 @@
 package com.starpiece.typen.domain.layout
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.domain.document.model.PageId
-import com.starpiece.typen.domain.document.model.PermanentPage
+import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.typen.domain.layout.fixtures.LayoutEngineV2Fixtures
 import com.starpiece.typen.domain.layout.fixtures.MockSingleLineBreaker
@@ -248,7 +248,7 @@ class LayoutEngineImplReflowTest {
         // 5 paragraph + 빈 EphemeralPage 자식 1 — Auto-Dispose 가 빈 자식 제거 후 Auto-Create
         val emptyChild = LayoutEngineV2Fixtures.ephemeralPage(
             pageSettings = settings,
-            flowRange = com.starpiece.typen.domain.document.model.FlowRange(
+            flowRange = com.starpiece.typen.core.document.model.FlowRange(
                 startParaIndex = 0,
                 startCharInPara = 0,
                 endParaIndex = 0,

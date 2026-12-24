@@ -1,9 +1,9 @@
 package com.starpiece.typen.presentation.rendering.fixtures
 
 import android.graphics.Canvas
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.ElementId
-import com.starpiece.typen.domain.document.model.Page
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.ElementId
+import com.starpiece.typen.core.document.model.Page
 import com.starpiece.typen.presentation.rendering.PageViewport
 import com.starpiece.typen.presentation.rendering.RenderMediaContext
 import com.starpiece.typen.presentation.rendering.RenderingPipeline

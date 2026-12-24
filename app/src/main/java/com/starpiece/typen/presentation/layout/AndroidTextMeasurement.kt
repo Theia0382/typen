@@ -1,11 +1,11 @@
 package com.starpiece.typen.presentation.layout
 
 import android.graphics.Paint
-import com.starpiece.typen.domain.document.model.Run
-import com.starpiece.typen.domain.document.model.TextFormat
-import com.starpiece.typen.domain.formula.FormulaFontIdentity
+import com.starpiece.typen.core.document.model.Run
+import com.starpiece.typen.core.document.model.TextFormat
+import com.starpiece.typen.core.document.formula.FormulaFontIdentity
 import com.starpiece.typen.domain.layout.FormulaBoxes
-import com.starpiece.typen.domain.layout.CoordinateSystem
+import com.starpiece.typen.core.document.geometry.CoordinateSystem
 import com.starpiece.typen.domain.layout.ITextMeasurement
 import com.starpiece.typen.domain.layout.model.FormulaBox
 import kotlin.math.abs

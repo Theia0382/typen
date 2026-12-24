@@ -1,7 +1,7 @@
 package com.starpiece.typen.domain.library.repository
 
-import com.starpiece.typen.domain.document.body.BodyStore
-import com.starpiece.typen.domain.document.model.Document
+import com.starpiece.typen.core.document.body.BodyStore
+import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.domain.library.model.LibraryItem
 import kotlinx.coroutines.flow.Flow
 import java.io.InputStream
@@ -11,7 +11,7 @@ import java.io.OutputStream
  * 라이브러리 항목 컬렉션 추상화
  *
  * 다중 문서 패러다임의 핵심 인터페이스. [LibraryItem]의 CRUD를 제공하며,
- * 단일 Document I/O는 [com.starpiece.typen.domain.document.repository.DocumentRepository]에 위임한다.
+ * 단일 Document I/O는 [com.starpiece.typen.core.document.repository.DocumentRepository]에 위임한다.
  *
  *
  * 본 interface 는 Android Framework (`android.net.Uri` 등) 에 의존하지 않는다.
@@ -42,7 +42,7 @@ import java.io.OutputStream
  * 는 그 인덱스를 올린 인메모리 캐시이며, 앱 재시작 시 그 파일에서 다시 로드한다.
  *
  * @see LibraryItem
- * @see com.starpiece.typen.domain.document.repository.DocumentRepository
+ * @see com.starpiece.typen.core.document.repository.DocumentRepository
  */
 interface LibraryRepository {
 
@@ -85,7 +85,7 @@ interface LibraryRepository {
      *   (`새 문서`, 겹치면 `새 문서 (2)` · `새 문서 (3)` …)을
      *   [com.starpiece.typen.domain.library.naming.DefaultFileNameGenerator] 가 만든다.
      * @return 생성된 [LibraryItem] (id 발급 완료, sourceUri에 빈 파일 존재 보장)
-     * @throws com.starpiece.typen.domain.exception.DocumentException 파일 쓰기 실패 등
+     * @throws com.starpiece.typen.core.document.exception.DocumentException 파일 쓰기 실패 등
      */
     suspend fun createDocument(displayName: String? = null): LibraryItem
 
@@ -123,8 +123,8 @@ interface LibraryRepository {
      *
      * 1. [itemId] 로 인덱스 항목 조회 (부재 시 본문 write 생략 — 저장 도중 삭제된 항목, [SaveDocumentOutcome.TARGET_ABSENT] 반환)
      * 2. 쓰는 문서의 표시명을 항목 표시명으로 맞춘 뒤(manifest 표시명 = 항목 표시명) 항목의 `sourceUri` 로
-     *    [com.starpiece.typen.domain.document.repository.DocumentRepository.saveDocument] 위임
-     *    ([com.starpiece.typen.domain.document.validator] 검증 + atomic write 내부 봉인 — SHA-256/atomic 보존)
+     *    [com.starpiece.typen.core.document.repository.DocumentRepository.saveDocument] 위임
+     *    ([com.starpiece.typen.core.document.validation.DocumentValidator] 검증 + atomic write 내부 봉인 — SHA-256/atomic 보존)
      * 3. 항목 `modifiedAt`(그 시각, `createdAt` 이상) · `fileSize` 를 갱신하고 인덱스를 저장
      * 4. 백그라운드 썸네일 재생성 시작 — 완료되면 인덱스 `thumbnailUpdatedAt` 만 갱신
      *
@@ -196,36 +196,36 @@ interface LibraryRepository {
      * # 예외 정책
      *
      * - .typen 형식이 아님 (앞부분 · magic 판정) →
-     *   [com.starpiece.typen.domain.exception.InvalidTypenFormatException]
+     *   [com.starpiece.typen.core.document.exception.InvalidTypenFormatException]
      * - ZIP 손상 · 두 ZIP 해석의 불일치 · 같은 이름 항목 · 본문 항목 손상 →
-     *   [com.starpiece.typen.domain.exception.CorruptedContainerException]
+     *   [com.starpiece.typen.core.document.exception.CorruptedContainerException]
      * - 앱이 메모리에 올릴 수 없는 크기(기술 상한 초과) →
-     *   [com.starpiece.typen.domain.exception.InputTooLargeException]
+     *   [com.starpiece.typen.core.document.exception.InputTooLargeException]
      * - 열기 실패 → 문서 저장소의 로드 예외 그대로. 현행 로드는 manifest 누락 · 형식 버전 비호환 ·
      *   역직렬화 실패 · 문서 검증 위반을
-     *   [com.starpiece.typen.domain.exception.DeserializationException] 으로 감싸 원인
-     *   사슬에 담는다 — [com.starpiece.typen.domain.exception.UnsupportedFormatVersionException]
-     *   · [com.starpiece.typen.domain.exception.InvalidDocumentException] 이 이 메서드에서
+     *   [com.starpiece.typen.core.document.exception.DeserializationException] 으로 감싸 원인
+     *   사슬에 담는다 — [com.starpiece.typen.core.document.exception.UnsupportedFormatVersionException]
+     *   · [com.starpiece.typen.core.document.exception.InvalidDocumentException] 이 이 메서드에서
      *   직접 던져지지 않는다
-     * - 공간 부족 → [com.starpiece.typen.domain.exception.InsufficientStorageException] (스테이징 복사 · 본문 읽기 · 등재 쓰기)
+     * - 공간 부족 → [com.starpiece.typen.core.document.exception.InsufficientStorageException] (스테이징 복사 · 본문 읽기 · 등재 쓰기)
      * - I/O 실패 → 입력 읽기는 `java.io.IOException`, 스테이징 쓰기 · 본문 읽기 · 등재 쓰기는
-     *   [com.starpiece.typen.domain.exception.IOException]
+     *   [com.starpiece.typen.core.document.exception.IOException]
      *
      * @param input 외부 .typen 의 [InputStream] (호출자 close 책임)
      * @param displayName SAF 메타데이터에서 추출한 표시 이름 (null 시 위 "# displayName 우선순위")
      * @return Import 된 [LibraryItem] (id 발급 완료, 내부 파일 존재 보장, fileSize 채워짐)
-     * @throws com.starpiece.typen.domain.exception.InvalidTypenFormatException
+     * @throws com.starpiece.typen.core.document.exception.InvalidTypenFormatException
      *   .typen 형식이 아님 (앞부분 · magic 판정)
-     * @throws com.starpiece.typen.domain.exception.CorruptedContainerException
+     * @throws com.starpiece.typen.core.document.exception.CorruptedContainerException
      *   ZIP 손상 · 두 ZIP 해석의 불일치 · 같은 이름 항목 · 본문 항목 손상
-     * @throws com.starpiece.typen.domain.exception.InputTooLargeException
+     * @throws com.starpiece.typen.core.document.exception.InputTooLargeException
      *   앱이 메모리에 올릴 수 없는 크기(기술 상한 초과)
-     * @throws com.starpiece.typen.domain.exception.DeserializationException
+     * @throws com.starpiece.typen.core.document.exception.DeserializationException
      *   열기 실패 — manifest 누락, 역직렬화 실패, 형식 버전(manifest `formatVersion`) Major 불일치,
      *   문서 검증 위반을 모두 이 예외의 원인 사슬로 전달한다
      * @throws java.io.IOException 입력 스트림 읽기 실패
-     * @throws com.starpiece.typen.domain.exception.IOException 스테이징 쓰기 · 본문 읽기 · 등재 쓰기의 I/O 실패
-     * @throws com.starpiece.typen.domain.exception.InsufficientStorageException 스테이징 복사 · 본문 읽기 · 등재 쓰기가
+     * @throws com.starpiece.typen.core.document.exception.IOException 스테이징 쓰기 · 본문 읽기 · 등재 쓰기의 I/O 실패
+     * @throws com.starpiece.typen.core.document.exception.InsufficientStorageException 스테이징 복사 · 본문 읽기 · 등재 쓰기가
      *   저장 공간 부족으로 실패
      */
     suspend fun importFromStream(input: InputStream, displayName: String? = null): LibraryItem
@@ -276,7 +276,7 @@ interface LibraryRepository {
      * # 동작
      *
      * 1. itemId 로 인덱스 조회 + .typen 열기 — 문서 값과 그 본문 저장소
-     *    ([com.starpiece.typen.domain.document.repository.DocumentRepository.openDocument])
+     *    ([com.starpiece.typen.core.document.repository.DocumentRepository.openDocument])
      * 2. [com.starpiece.typen.domain.export.PdfExporter.export] 위임 (벡터 PDF 출력, 끝나면 열기를 닫는다)
      * 3. 성공 시 `true`, 실패 시 `false` (실패는 예외로 전파하지 않는다 — 취소는 전파)
      *

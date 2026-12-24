@@ -7,9 +7,9 @@ import androidx.compose.ui.input.pointer.PointerType
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.BaseTest
 import com.starpiece.typen.domain.common.input.PointerKind
-import com.starpiece.typen.domain.document.model.PageId
+import com.starpiece.typen.core.document.model.PageId
 import com.starpiece.typen.domain.layout.model.PointPx
-import com.starpiece.typen.domain.layout.model.PointEMU
+import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.presentation.gesture.GrabBase
 import com.starpiece.typen.presentation.rendering.PageLocalHit
 import org.junit.Test

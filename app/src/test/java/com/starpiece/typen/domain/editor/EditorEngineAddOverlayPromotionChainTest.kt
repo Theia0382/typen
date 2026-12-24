@@ -1,9 +1,9 @@
 package com.starpiece.typen.domain.editor
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.domain.document.model.EphemeralPage
-import com.starpiece.typen.domain.document.model.PermanentPage
-import com.starpiece.typen.domain.document.validation.DocumentValidator
+import com.starpiece.typen.core.document.model.EphemeralPage
+import com.starpiece.typen.core.document.model.PermanentPage
+import com.starpiece.typen.core.document.validation.DocumentValidator
 import com.starpiece.typen.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.typen.domain.layout.LayoutEngineImpl
 import com.starpiece.typen.domain.layout.cache.LayoutCacheConfig
@@ -26,7 +26,7 @@ import org.junit.Test
  * # 검증 대상
  *
  * `[LayoutEngineV2Fixtures.overflowDocument]` 를 [LayoutEngineImpl.layoutDocument] 로
- * 분산시킨 뒤 첫 자식 [com.starpiece.typen.domain.document.model.EphemeralPage] 를 대상으로
+ * 분산시킨 뒤 첫 자식 [com.starpiece.typen.core.document.model.EphemeralPage] 를 대상으로
  * [EditorCommand.AddOverlay] 를 dispatch 한다. 격상은 격상 대상 이후 형제(둘째 자식)를 promoted
  * 로 동반 이관한다 — 둘째 자식이 id 안정으로 promoted 의 자식이 됨을 명시 단언해, "2 페이지
  * 시나리오로의 무음 퇴화"(격상 성공처럼 보이지만 실은 자식이 1 개뿐인 fixture 로 우연히 통과하는

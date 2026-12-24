@@ -12,9 +12,9 @@ import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.typen.BaseTest
+import com.starpiece.typen.core.document.stroke.PenType
 import com.starpiece.typen.domain.handwriting.model.PenColors
 import com.starpiece.typen.domain.handwriting.model.PenConfig
-import com.starpiece.typen.domain.handwriting.model.PenType
 import com.starpiece.typen.presentation.compose.theme.TypenTheme
 import com.starpiece.typen.presentation.input.InputMode
 import java.io.File

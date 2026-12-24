@@ -2,11 +2,11 @@ package com.starpiece.typen.presentation.handwriting.rendering
 
 import android.graphics.Paint
 import android.graphics.Path
-import com.starpiece.typen.domain.document.body.StrokePointSource
-import com.starpiece.typen.domain.handwriting.brush.DeterministicBrush
+import com.starpiece.typen.core.document.body.StrokePointSource
+import com.starpiece.typen.core.document.geometry.CoordinateSystem
+import com.starpiece.typen.core.document.stroke.DeterministicBrush
+import com.starpiece.typen.core.document.stroke.PenType
 import com.starpiece.typen.domain.handwriting.model.PenConfig
-import com.starpiece.typen.domain.handwriting.model.PenType
-import com.starpiece.typen.domain.layout.CoordinateSystem
 import com.starpiece.typen.presentation.rendering.StrokePathGenerator
 
 /**

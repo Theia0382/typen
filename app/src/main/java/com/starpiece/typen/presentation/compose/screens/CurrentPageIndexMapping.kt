@@ -1,8 +1,8 @@
 package com.starpiece.typen.presentation.compose.screens
 
-import com.starpiece.typen.domain.document.pageNumberOf
-import com.starpiece.typen.domain.document.model.Page
-import com.starpiece.typen.domain.document.model.PageId
+import com.starpiece.typen.core.document.pageNumberOf
+import com.starpiece.typen.core.document.model.Page
+import com.starpiece.typen.core.document.model.PageId
 
 /**
  * 1-based 평탄 인덱스 ↔ [PageId] 사상의 판정 (renderer Spec §16.5). 부수효과 없음.

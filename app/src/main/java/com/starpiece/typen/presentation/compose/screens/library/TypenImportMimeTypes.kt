@@ -1,6 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens.library
 
-import com.starpiece.typen.domain.document.format.TypenFileType
+import com.starpiece.typen.core.document.format.TypenFileType
 
 /**
  * SAF Import picker(`OpenableOpenDocument`)에 전달하는 MIME allowlist.

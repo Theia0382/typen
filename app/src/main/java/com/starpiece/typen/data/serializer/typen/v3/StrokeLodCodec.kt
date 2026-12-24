@@ -1,7 +1,7 @@
 package com.starpiece.typen.data.serializer.typen.v3
 
-import com.starpiece.typen.domain.document.body.StrokeLod
-import com.starpiece.typen.domain.document.body.StrokeLodConstructor
+import com.starpiece.typen.core.document.body.StrokeLod
+import com.starpiece.typen.core.document.body.StrokeLodConstructor
 import java.io.ByteArrayOutputStream
 
 /**
@@ -42,7 +42,7 @@ internal object StrokeLodCodec {
     /**
      * [bytes] 의 [offset] 부터 [length] 바이트를 획 LOD 로 되살린다.
      *
-     * @throws com.starpiece.typen.domain.exception.CorruptedContainerException 잘렸거나 남는 바이트가 있거나 좌표가 `Int`
+     * @throws com.starpiece.typen.core.document.exception.CorruptedContainerException 잘렸거나 남는 바이트가 있거나 좌표가 `Int`
      *   범위를 넘는 경우.
      */
     @OptIn(StrokeLodConstructor::class)

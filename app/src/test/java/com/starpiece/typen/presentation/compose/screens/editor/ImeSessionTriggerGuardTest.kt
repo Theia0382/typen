@@ -35,14 +35,14 @@ import com.starpiece.typen.application.viewmodel.EditorViewModel
 import com.starpiece.typen.application.viewmodel.HandwritingViewModel
 import com.starpiece.typen.application.viewmodel.ImageViewModel
 import com.starpiece.typen.application.viewmodel.ShapeViewModel
+import com.starpiece.typen.core.document.geometry.PointEMU
+import com.starpiece.typen.core.document.stroke.PenType
+import com.starpiece.typen.core.document.stroke.StrokePoint
 import com.starpiece.typen.domain.editor.CursorTarget
 import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.domain.editor.ExecutionOutcome
 import com.starpiece.typen.domain.editor.MoveDirection
 import com.starpiece.typen.domain.editor.MoveGranularity
-import com.starpiece.typen.domain.handwriting.model.PenType
-import com.starpiece.typen.domain.handwriting.model.StrokePoint
-import com.starpiece.typen.domain.layout.model.PointEMU
 import com.starpiece.typen.presentation.compose.screens.components.TextContextMenuTestTags
 import com.starpiece.typen.presentation.compose.screens.layers.CursorLayerTestTags
 import com.starpiece.typen.presentation.compose.screens.layers.SelectionLayerTestTags

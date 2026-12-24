@@ -2,12 +2,12 @@ package com.starpiece.typen.presentation.rendering.util
 
 import android.graphics.DashPathEffect
 import android.graphics.Paint
-import com.starpiece.typen.domain.layout.CoordinateSystem
-import com.starpiece.typen.domain.shape.model.LineCap
-import com.starpiece.typen.domain.shape.model.LineDash
-import com.starpiece.typen.domain.shape.model.LineInkExtent
-import com.starpiece.typen.domain.shape.model.LineJoin
-import com.starpiece.typen.domain.shape.model.LineStyle
+import com.starpiece.typen.core.document.geometry.CoordinateSystem
+import com.starpiece.typen.core.document.shape.LineCap
+import com.starpiece.typen.core.document.shape.LineDash
+import com.starpiece.typen.core.document.shape.LineInkExtent
+import com.starpiece.typen.core.document.shape.LineJoin
+import com.starpiece.typen.core.document.shape.LineStyle
 
 /**
  * [LineStyle] -> [Paint] 변환 공유 유틸리티 (SSoT).

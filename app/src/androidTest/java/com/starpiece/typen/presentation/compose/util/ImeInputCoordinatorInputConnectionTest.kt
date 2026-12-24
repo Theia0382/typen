@@ -1,6 +1,6 @@
 package com.starpiece.typen.presentation.compose.util
 
-import com.starpiece.typen.domain.formula.FormulaFontIdentity
+import com.starpiece.typen.core.document.formula.FormulaFontIdentity
 import android.text.InputType
 import android.view.KeyEvent as NativeKeyEvent
 import android.view.View
@@ -27,8 +27,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.application.viewmodel.EditorViewModel
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.PermanentPage
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.domain.editor.CursorPolicy
 import com.starpiece.typen.domain.editor.CursorPrecedingText
 import com.starpiece.typen.domain.editor.DefaultUndoStack
@@ -42,7 +42,7 @@ import com.starpiece.typen.presentation.layout.PaintPool
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import com.starpiece.typen.domain.document.body.MemoryBodyStore
+import com.starpiece.typen.core.document.body.MemoryBodyStore
 
 /**
  * [ImeInputCoordinator] 의 실 `InputConnection` 종단 주입 instrumented 하니스.

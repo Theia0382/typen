@@ -1,10 +1,10 @@
 package com.starpiece.typen
 
-import com.starpiece.typen.domain.document.format.MediaFormat
+import com.starpiece.typen.core.document.format.MediaFormat
+import com.starpiece.typen.core.document.image.MediaBytes
 import com.starpiece.typen.domain.image.AcceptedImage
 import com.starpiece.typen.domain.image.ImageIntake
 import com.starpiece.typen.domain.image.PixelSize
-import com.starpiece.typen.domain.image.model.MediaBytes
 
 /**
  * 테스트용 이미지 수용 포트 — 코덱 없이 고른 바이트를 그대로 [format] · [pixelSize] 로 받아들인다. [reject] 면 받아들이지

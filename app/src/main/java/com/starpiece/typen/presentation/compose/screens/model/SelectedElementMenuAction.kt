@@ -1,6 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens.model
 
-import com.starpiece.typen.domain.document.OverlayReorder
+import com.starpiece.typen.core.document.OverlayReorder
 
 /**
  * 선택 element (도형 / 이미지) context menu 가 노출하는 액션 모델.

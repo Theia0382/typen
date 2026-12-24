@@ -1,6 +1,6 @@
 package com.starpiece.typen.application.viewmodel
 
-import com.starpiece.typen.domain.document.model.TextFormat
+import com.starpiece.typen.core.document.model.TextFormat
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.domain.editor.fragment.FlowFragment

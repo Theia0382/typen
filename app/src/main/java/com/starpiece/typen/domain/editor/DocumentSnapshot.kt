@@ -1,6 +1,6 @@
 package com.starpiece.typen.domain.editor
 
-import com.starpiece.typen.domain.document.model.Document
+import com.starpiece.typen.core.document.model.Document
 
 /**
  * [Document] + [Cursor] + [Selection] 의 immutable snapshot — UndoStack / Redo / Rollback 활용.

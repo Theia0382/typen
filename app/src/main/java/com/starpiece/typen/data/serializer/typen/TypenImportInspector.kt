@@ -1,10 +1,10 @@
 package com.starpiece.typen.data.serializer.typen
 
+import com.starpiece.typen.core.document.exception.CorruptedContainerException
+import com.starpiece.typen.core.document.exception.InputTooLargeException
+import com.starpiece.typen.core.document.exception.InvalidTypenFormatException
 import com.starpiece.typen.data.serializer.typen.v3.TypenV3Entries
 import com.starpiece.typen.data.serializer.typen.v3.TypenV3Reader
-import com.starpiece.typen.domain.exception.CorruptedContainerException
-import com.starpiece.typen.domain.exception.InputTooLargeException
-import com.starpiece.typen.domain.exception.InvalidTypenFormatException
 import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
 import java.io.EOFException

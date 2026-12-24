@@ -1,11 +1,11 @@
 package com.starpiece.typen.domain.layout
 
-import com.starpiece.typen.domain.document.model.ImageElement
-import com.starpiece.typen.domain.document.model.PageElement
-import com.starpiece.typen.domain.document.model.ShapeElement
-import com.starpiece.typen.domain.document.model.StrokeElement
-import com.starpiece.typen.domain.document.model.inkBoundsEmu
-import com.starpiece.typen.domain.layout.model.RectEMU
+import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.core.document.model.ImageElement
+import com.starpiece.typen.core.document.model.PageElement
+import com.starpiece.typen.core.document.model.ShapeElement
+import com.starpiece.typen.core.document.model.StrokeElement
+import com.starpiece.typen.core.document.model.inkBoundsEmu
 
 /**
  * 잉크 경계([inkBoundsEmu])를 [page] 사각형 안으로 축별 평행 이동한 element — 용지 크기·방향

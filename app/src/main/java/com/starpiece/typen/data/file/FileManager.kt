@@ -1,8 +1,8 @@
 package com.starpiece.typen.data.file
 
-import com.starpiece.typen.domain.exception.FileNotFoundException
-import com.starpiece.typen.domain.exception.InsufficientStorageException
-import com.starpiece.typen.domain.exception.IOException
+import com.starpiece.typen.core.document.exception.FileNotFoundException
+import com.starpiece.typen.core.document.exception.InsufficientStorageException
+import com.starpiece.typen.core.document.exception.IOException
 import java.io.File
 import java.io.OutputStream
 

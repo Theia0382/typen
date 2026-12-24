@@ -6,8 +6,8 @@ import androidx.compose.ui.text.input.TextFieldValue
 import com.starpiece.typen.application.viewmodel.EditorViewModel
 import com.starpiece.typen.application.viewmodel.ImageViewModel
 import com.starpiece.typen.application.viewmodel.ShapeViewModel
-import com.starpiece.typen.domain.document.model.PermanentPage
-import com.starpiece.typen.domain.document.model.TextAlignment
+import com.starpiece.typen.core.document.model.PermanentPage
+import com.starpiece.typen.core.document.model.TextAlignment
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.DefaultUndoStack
 import com.starpiece.typen.domain.editor.EditorCommand
@@ -19,7 +19,7 @@ import com.starpiece.typen.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.typen.domain.editor.fixtures.StubLayoutEngine
 import com.starpiece.typen.domain.handwriting.model.PenConfig
 import com.starpiece.typen.domain.layout.model.CaretPosition
-import com.starpiece.typen.domain.layout.model.RectEMU
+import com.starpiece.typen.core.document.geometry.RectEMU
 import com.starpiece.typen.presentation.compose.screens.editor.EditorClipboardActions
 import com.starpiece.typen.presentation.compose.screens.editor.EditorCommandHub
 import com.starpiece.typen.presentation.compose.screens.editor.EditorToolState
@@ -38,7 +38,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
-import com.starpiece.typen.TestBodies
+import com.starpiece.typen.core.document.testing.TestBodies
 import com.starpiece.typen.application.viewmodel.element.LassoKind
 
 /**

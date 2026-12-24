@@ -1,10 +1,10 @@
 package com.starpiece.typen.application.library
 
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.core.document.geometry.PointEMU
+import com.starpiece.typen.core.document.model.PageId
 import com.starpiece.typen.domain.common.logging.Logger
-import com.starpiece.typen.domain.document.model.PageId
 import com.starpiece.typen.domain.layout.ViewportAnchor
-import com.starpiece.typen.domain.layout.model.PointEMU
 import com.starpiece.typen.domain.library.repository.ViewportAnchorStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred

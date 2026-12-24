@@ -1,10 +1,13 @@
 package com.starpiece.typen.domain.document.model
 
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.core.document.model.PageMargins
+import com.starpiece.typen.core.document.model.PageSettings
+import com.starpiece.typen.core.document.model.PageSize
 import com.starpiece.typen.domain.layout.LayoutEngineImpl
 import com.starpiece.typen.domain.layout.fixtures.MockSingleLineBreaker
 import com.starpiece.typen.domain.layout.fixtures.MockTextMeasurement
-import com.starpiece.typen.domain.layout.model.RectEMU
 import org.junit.Test
 
 /**

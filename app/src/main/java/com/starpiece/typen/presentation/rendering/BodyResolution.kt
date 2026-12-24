@@ -1,20 +1,20 @@
 package com.starpiece.typen.presentation.rendering
 
-import com.starpiece.typen.domain.document.body.Body
-import com.starpiece.typen.domain.document.body.BodyKey
-import com.starpiece.typen.domain.document.body.BodyLookup
-import com.starpiece.typen.domain.document.body.BodyUnavailableException
-import com.starpiece.typen.domain.document.body.MediaBody
-import com.starpiece.typen.domain.document.body.MediaBodyKey
-import com.starpiece.typen.domain.document.body.StrokeBody
-import com.starpiece.typen.domain.document.body.StrokeBodyKey
-import com.starpiece.typen.domain.document.body.StrokePointSource
-import com.starpiece.typen.domain.document.body.StrokePoints
-import com.starpiece.typen.domain.document.model.ImageElement
-import com.starpiece.typen.domain.document.model.Page
-import com.starpiece.typen.domain.document.model.ShapeElement
-import com.starpiece.typen.domain.document.model.StrokeElement
-import com.starpiece.typen.domain.layout.model.PointEMU
+import com.starpiece.typen.core.document.body.Body
+import com.starpiece.typen.core.document.body.BodyKey
+import com.starpiece.typen.core.document.body.BodyLookup
+import com.starpiece.typen.core.document.body.BodyUnavailableException
+import com.starpiece.typen.core.document.body.MediaBody
+import com.starpiece.typen.core.document.body.MediaBodyKey
+import com.starpiece.typen.core.document.body.StrokeBody
+import com.starpiece.typen.core.document.body.StrokeBodyKey
+import com.starpiece.typen.core.document.body.StrokePointSource
+import com.starpiece.typen.core.document.body.StrokePoints
+import com.starpiece.typen.core.document.geometry.PointEMU
+import com.starpiece.typen.core.document.model.ImageElement
+import com.starpiece.typen.core.document.model.Page
+import com.starpiece.typen.core.document.model.ShapeElement
+import com.starpiece.typen.core.document.model.StrokeElement
 import java.util.IdentityHashMap
 
 /**

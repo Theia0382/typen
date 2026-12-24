@@ -1,7 +1,7 @@
 package com.starpiece.typen.domain.editor
 
-import com.starpiece.typen.domain.document.model.PageId
-import com.starpiece.typen.domain.document.model.ParagraphId
+import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.core.document.model.ParagraphId
 
 /**
  * [EditorCommand.DeleteBackward] 의 영향 범위 산출 결과 — Editor 현재 핵심 invariant 보장

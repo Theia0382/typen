@@ -3,24 +3,24 @@ package com.starpiece.typen.domain.layout.fixtures
 import com.starpiece.typen.domain.layout.model.FormulaBox
 import com.starpiece.typen.domain.layout.FormulaBoxes
 import com.starpiece.typen.TEST_FORMULA_FONT_DIGEST
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.DocumentId
-import com.starpiece.typen.domain.document.model.EphemeralPage
-import com.starpiece.typen.domain.document.model.FlowRange
-import com.starpiece.typen.domain.document.model.Page
-import com.starpiece.typen.domain.document.model.PageId
-import com.starpiece.typen.domain.document.model.PageMargins
-import com.starpiece.typen.domain.document.model.PageSettings
-import com.starpiece.typen.domain.document.model.PageSize
-import com.starpiece.typen.domain.document.model.PageElement
-import com.starpiece.typen.domain.document.model.Paragraph
-import com.starpiece.typen.domain.document.model.ParagraphFormat
-import com.starpiece.typen.domain.document.model.ParagraphId
-import com.starpiece.typen.domain.document.model.PermanentPage
-import com.starpiece.typen.domain.document.model.Run
-import com.starpiece.typen.domain.document.model.RunId
-import com.starpiece.typen.domain.document.model.TextFlow
-import com.starpiece.typen.domain.document.model.TextFormat
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.DocumentId
+import com.starpiece.typen.core.document.model.EphemeralPage
+import com.starpiece.typen.core.document.model.FlowRange
+import com.starpiece.typen.core.document.model.Page
+import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.core.document.model.PageMargins
+import com.starpiece.typen.core.document.model.PageSettings
+import com.starpiece.typen.core.document.model.PageSize
+import com.starpiece.typen.core.document.model.PageElement
+import com.starpiece.typen.core.document.model.Paragraph
+import com.starpiece.typen.core.document.model.ParagraphFormat
+import com.starpiece.typen.core.document.model.ParagraphId
+import com.starpiece.typen.core.document.model.PermanentPage
+import com.starpiece.typen.core.document.model.Run
+import com.starpiece.typen.core.document.model.RunId
+import com.starpiece.typen.core.document.model.TextFlow
+import com.starpiece.typen.core.document.model.TextFormat
 import com.starpiece.typen.domain.layout.ILineBreaker
 import com.starpiece.typen.domain.layout.ITextMeasurement
 import com.starpiece.typen.domain.layout.LayoutEngineImpl
@@ -168,7 +168,7 @@ internal object LayoutEngineV2Fixtures {
      * 형성하는 Auto-Creation 오버플로 fixture.
      *
      * 이 구성(`smallPageSettings(heightEmu = 200_000L)` + `"P1".."P10"` + 단일
-     * [com.starpiece.typen.domain.document.model.PermanentPage])의 단일 진실 공급원이다 —
+     * [com.starpiece.typen.core.document.model.PermanentPage])의 단일 진실 공급원이다 —
      * `PromoteValidatorCrossCheckTest` / `AutoCreationValidatorCrossCheckTest` /
      * `AutoSaveOverflowPersistenceIntegrationTest` / `EditorEngineAddOverlayPromotionChainTest` /
      * `DefaultPageRendererAutoCreationParityTest` / `EphemeralIdSerializationRoundTripTest` /

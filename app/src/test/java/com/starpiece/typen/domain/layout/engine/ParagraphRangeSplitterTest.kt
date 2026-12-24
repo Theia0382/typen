@@ -1,13 +1,13 @@
 package com.starpiece.typen.domain.layout.engine
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.domain.document.model.FlowRange
-import com.starpiece.typen.domain.document.model.Paragraph
-import com.starpiece.typen.domain.document.model.ParagraphFormat
-import com.starpiece.typen.domain.document.model.ParagraphId
-import com.starpiece.typen.domain.document.model.Run
-import com.starpiece.typen.domain.document.model.RunId
-import com.starpiece.typen.domain.document.model.TextFormat
+import com.starpiece.typen.core.document.model.FlowRange
+import com.starpiece.typen.core.document.model.Paragraph
+import com.starpiece.typen.core.document.model.ParagraphFormat
+import com.starpiece.typen.core.document.model.ParagraphId
+import com.starpiece.typen.core.document.model.Run
+import com.starpiece.typen.core.document.model.RunId
+import com.starpiece.typen.core.document.model.TextFormat
 import org.junit.Test
 
 /**
@@ -29,7 +29,7 @@ import org.junit.Test
  * - promote 본문 통합은 본 테스트 밖 (`PromotionAndQueryIntegrationTest`)
  * - I-FP3 invariant 검증은 본 테스트 밖
  * - Run 분할 산식 자체(RunId 보존 · zero-length Run 귀속 · 서로게이트 쌍 보정)는 공용 함수의
- *   `RunSplitTest`(domain/document) 가 맡는다
+ *   `RunSplitTest`(core/document) 가 맡는다
  *
  * # Domain Layer 순수성
  *

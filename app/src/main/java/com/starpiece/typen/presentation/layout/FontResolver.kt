@@ -5,7 +5,7 @@ import android.graphics.Typeface
 import android.graphics.fonts.Font
 import android.graphics.fonts.FontStyle
 import androidx.annotation.RequiresApi
-import com.starpiece.typen.domain.document.model.FontFamily
+import com.starpiece.typen.core.document.model.FontFamily
 import android.graphics.fonts.FontFamily as AndroidFontFamily
 
 /**

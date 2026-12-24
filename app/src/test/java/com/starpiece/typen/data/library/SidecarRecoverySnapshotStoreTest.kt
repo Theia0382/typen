@@ -5,23 +5,23 @@ import com.starpiece.typen.BaseTest
 import com.starpiece.typen.data.file.FileManager
 import com.starpiece.typen.data.file.LocalFileManager
 import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.DocumentId
-import com.starpiece.typen.domain.document.model.ElementId
-import com.starpiece.typen.domain.document.model.ImageElement
-import com.starpiece.typen.domain.document.model.PageElement
-import com.starpiece.typen.domain.document.model.PageId
-import com.starpiece.typen.domain.document.model.PageSettings
-import com.starpiece.typen.domain.document.model.Paragraph
-import com.starpiece.typen.domain.document.model.ParagraphFormat
-import com.starpiece.typen.domain.document.model.ParagraphId
-import com.starpiece.typen.domain.document.model.PermanentPage
-import com.starpiece.typen.domain.document.model.Run
-import com.starpiece.typen.domain.document.model.RunId
-import com.starpiece.typen.domain.document.model.TextFlow
-import com.starpiece.typen.domain.document.model.TextFormat
-import com.starpiece.typen.domain.image.model.MediaBytes
-import com.starpiece.typen.domain.layout.model.RectEMU
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.DocumentId
+import com.starpiece.typen.core.document.model.ElementId
+import com.starpiece.typen.core.document.model.ImageElement
+import com.starpiece.typen.core.document.model.PageElement
+import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.core.document.model.PageSettings
+import com.starpiece.typen.core.document.model.Paragraph
+import com.starpiece.typen.core.document.model.ParagraphFormat
+import com.starpiece.typen.core.document.model.ParagraphId
+import com.starpiece.typen.core.document.model.PermanentPage
+import com.starpiece.typen.core.document.model.Run
+import com.starpiece.typen.core.document.model.RunId
+import com.starpiece.typen.core.document.model.TextFlow
+import com.starpiece.typen.core.document.model.TextFormat
+import com.starpiece.typen.core.document.image.MediaBytes
+import com.starpiece.typen.core.document.geometry.RectEMU
 import com.starpiece.typen.domain.library.model.SaveFailureKind
 import com.starpiece.typen.domain.library.model.SaveFailureReason
 import com.starpiece.typen.domain.library.repository.RecoverySnapshotMeta
@@ -44,12 +44,12 @@ import org.robolectric.annotation.Config
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
-import com.starpiece.typen.testMedia
-import com.starpiece.typen.testImage
+import com.starpiece.typen.core.document.testing.testMedia
+import com.starpiece.typen.core.document.testing.testImage
 import com.starpiece.typen.deserializeDocument
 import com.starpiece.typen.readDocumentForTest
 import com.starpiece.typen.record
-import com.starpiece.typen.mediaBytes
+import com.starpiece.typen.core.document.testing.mediaBytes
 
 /**
  * [SidecarRecoverySnapshotStore] 단위 테스트 — 기록 실측 / 세대 대조 / 읽기 처분 / 세대 교체.
@@ -423,7 +423,7 @@ class SidecarRecoverySnapshotStoreTest : BaseTest() {
     ) : FileManager {
         override suspend fun writeAtomic(path: String, writer: (OutputStream) -> Unit) {
             if (path == failingPath) {
-                throw com.starpiece.typen.domain.exception.IOException("의도된 테스트 실패: $path")
+                throw com.starpiece.typen.core.document.exception.IOException("의도된 테스트 실패: $path")
             }
             delegate.writeAtomic(path, writer)
         }

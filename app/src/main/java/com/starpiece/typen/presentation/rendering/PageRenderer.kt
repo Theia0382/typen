@@ -1,9 +1,9 @@
 package com.starpiece.typen.presentation.rendering
 
 import android.graphics.Canvas
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.ElementId
-import com.starpiece.typen.domain.document.model.Page
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.ElementId
+import com.starpiece.typen.core.document.model.Page
 
 /**
  * Page 합성 위임 interface.
@@ -24,7 +24,7 @@ import com.starpiece.typen.domain.document.model.Page
  *
  * - 매체 (Editor / Thumbnail / PDF) 별 setup / teardown — [RenderingPipeline] 책임
  * - Page 가시성 산출 — ViewModel / Compose scroll state 책임
- * - 좌표 변환 (EMU ↔ pixel) — [com.starpiece.typen.domain.layout.CoordinateSystem] 책임
+ * - 좌표 변환 (EMU ↔ pixel) — [com.starpiece.typen.core.document.geometry.CoordinateSystem] 책임
  * - Sub-renderer 의 paragraph / element 렌더링 — [TextRenderer] / [StrokeRenderer] /
  *   [ShapeRenderer] / [ImageRenderer] / [BackgroundRenderer] 책임
  *

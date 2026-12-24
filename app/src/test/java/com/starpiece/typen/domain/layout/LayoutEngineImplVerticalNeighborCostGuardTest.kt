@@ -1,7 +1,7 @@
 package com.starpiece.typen.domain.layout
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.domain.document.model.EphemeralPage
+import com.starpiece.typen.core.document.model.EphemeralPage
 import com.starpiece.typen.domain.layout.fixtures.CountingLineBreaker
 import com.starpiece.typen.domain.layout.fixtures.LayoutEngineV2Fixtures
 import com.starpiece.typen.domain.layout.model.CursorAffinity

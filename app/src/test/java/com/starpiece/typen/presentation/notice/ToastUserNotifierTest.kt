@@ -8,7 +8,7 @@ import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.BaseTest
 import com.starpiece.typen.application.notice.ExportKind
 import com.starpiece.typen.application.notice.UserNotice
-import com.starpiece.typen.domain.exception.InvalidTypenFormatException
+import com.starpiece.typen.core.document.exception.InvalidTypenFormatException
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner

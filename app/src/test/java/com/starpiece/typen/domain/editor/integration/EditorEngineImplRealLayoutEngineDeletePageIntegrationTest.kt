@@ -1,12 +1,12 @@
 package com.starpiece.typen.domain.editor.integration
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.domain.document.canDeletePage
-import com.starpiece.typen.domain.document.model.EphemeralPage
-import com.starpiece.typen.domain.document.model.PageId
-import com.starpiece.typen.domain.document.model.PermanentPage
-import com.starpiece.typen.domain.document.model.TextFlow
-import com.starpiece.typen.domain.document.plainText
+import com.starpiece.typen.core.document.canDeletePage
+import com.starpiece.typen.core.document.model.EphemeralPage
+import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.core.document.model.PermanentPage
+import com.starpiece.typen.core.document.model.TextFlow
+import com.starpiece.typen.core.document.plainText
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.CursorTarget
 import com.starpiece.typen.domain.editor.DefaultUndoStack
@@ -25,7 +25,7 @@ import com.starpiece.typen.domain.layout.fixtures.MockSingleLineBreaker
 import com.starpiece.typen.domain.layout.fixtures.MockTextMeasurement
 import com.starpiece.typen.domain.layout.fixtures.PromotionFixtures
 import com.starpiece.typen.domain.layout.model.CursorAffinity
-import com.starpiece.typen.domain.layout.model.PointEMU
+import com.starpiece.typen.core.document.geometry.PointEMU
 import org.junit.Before
 import org.junit.Test
 
@@ -43,7 +43,7 @@ import org.junit.Test
  * `flowRange` 를 지워야 가드가 무의미해지지 않는다.
  * 본 파일은 [LayoutEngineV2Fixtures.overflowDocumentSingleChild] / [LayoutEngineV2Fixtures.overflowDocument]
  * (Auto-Creation 오버플로 fixture — 단일 진실 공급원) 와, 단일 paragraph 가 페이지 높이를
- * 초과해 char-level [com.starpiece.typen.domain.document.model.FlowRange] 로 분할되는
+ * 초과해 char-level [com.starpiece.typen.core.document.model.FlowRange] 로 분할되는
  * [MockMultiLineBreaker] 조합 fixture 를 실 [LayoutEngineImpl] 로 경유시켜 T16/T20(b)/T30
  * ((b) 경로) 와 T18/T20(c)/T22(해당분) ((c) 경로) 를 봉인한다. T22 의 (b) 분은 본 파일의 T16
  * (승계 페이지 선두) 과 [com.starpiece.typen.domain.editor.EditorEngineImplDeletePageTest]
@@ -256,7 +256,7 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
             command = EditorCommand.InsertText("X")
         )
         assertThat(afterTyping.outcome).isEqualTo(ExecutionOutcome.Success)
-        val typedText = { doc: com.starpiece.typen.domain.document.model.Document ->
+        val typedText = { doc: com.starpiece.typen.core.document.model.Document ->
             (doc.pages.first { it.id == parentId } as PermanentPage)
                 .flow.paragraphs.first().runs.joinToString("") { it.text }
         }
@@ -451,7 +451,7 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
      * [P1,P2,P3,P4,(P5 id·"P9" 콘텐츠),P10] 6 개로 줄고, 자식 chain 은 표준 reflow
      * (Auto-Disposal + Auto-Creation) 가 전체 재계산해 1 개로 수렴(6 개 남은 paragraph 중
      * 처음 4 개만 owner fit)한다 — Auto-Creation 의 id pool 재사용(ADR-0025)으로 새 자식은
-     * 원래 1 번째 자식의 [com.starpiece.typen.domain.document.model.PageId] 를 그대로
+     * 원래 1 번째 자식의 [com.starpiece.typen.core.document.model.PageId] 를 그대로
      * 승계한다.
      */
     @Test
@@ -578,7 +578,7 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
     /**
      * T18 케이스 ① — sc>0 ∧ ec>0 (양측 mid-paragraph). 단일 paragraph(50 자, 5 line ×
      * [MockMultiLineBreaker])가 페이지 높이(100,000 EMU, 2 line/page)를 초과해 char-level
-     * [com.starpiece.typen.domain.document.model.FlowRange] 로 분할된 첫 자식(chars
+     * [com.starpiece.typen.core.document.model.FlowRange] 로 분할된 첫 자식(chars
      * [20,40), 2 번째 line 묶음)을 삭제 대상으로 삼는다 — `startParaIndex == endParaIndex == 0`
      * (paragraph 가 하나뿐이라 head/tail split 이 동일 원본 paragraph 위에서 독립 수행된다).
      * 삭제 후 owner 는 단일 paragraph(원본 [0,20) + [40,50) 접합, 원본 id 승계) 만 보유한다.

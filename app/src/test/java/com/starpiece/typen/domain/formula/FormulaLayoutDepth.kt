@@ -1,5 +1,8 @@
 package com.starpiece.typen.domain.formula
 
+import com.starpiece.typen.core.document.formula.FormulaItem
+import com.starpiece.typen.core.document.formula.FormulaLayout
+
 /**
  * [FormulaLayout] 의 그룹 중첩 깊이 — 그룹이 없으면 0. [MAX_GROUP_DEPTH] 산정의 근거인 엔진 코퍼스 실측
  * (`FormulaLayoutChecksEngineCorpusTest`)이 쓰는 테스트 도우미다.

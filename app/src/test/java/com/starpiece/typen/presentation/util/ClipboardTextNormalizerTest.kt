@@ -1,8 +1,8 @@
 package com.starpiece.typen.presentation.util
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.domain.document.findOwningPermanentPage
-import com.starpiece.typen.domain.document.plainText
+import com.starpiece.typen.core.document.findOwningPermanentPage
+import com.starpiece.typen.core.document.plainText
 import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.domain.editor.EditorEngineImpl
 import com.starpiece.typen.domain.editor.ExecutionOutcome

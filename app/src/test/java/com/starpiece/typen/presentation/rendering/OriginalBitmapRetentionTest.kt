@@ -1,17 +1,17 @@
 package com.starpiece.typen.presentation.rendering
 
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.core.document.geometry.ElementTransform
+import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.core.document.model.ElementId
+import com.starpiece.typen.core.document.model.ImageElement
+import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.core.document.model.PermanentPage
+import com.starpiece.typen.core.document.testing.testImage
+import com.starpiece.typen.core.document.testing.testMedia
 import com.starpiece.typen.createPermanentPage
-import com.starpiece.typen.domain.document.model.ElementId
-import com.starpiece.typen.domain.document.model.ImageElement
-import com.starpiece.typen.domain.document.model.PageId
-import com.starpiece.typen.domain.document.model.PermanentPage
 import com.starpiece.typen.domain.layout.PageFlowAxis
-import com.starpiece.typen.domain.layout.model.ElementTransform
 import com.starpiece.typen.domain.layout.model.PointPx
-import com.starpiece.typen.domain.layout.model.RectEMU
-import com.starpiece.typen.testImage
-import com.starpiece.typen.testMedia
 import org.junit.Test
 
 /**

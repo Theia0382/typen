@@ -3,9 +3,9 @@ package com.starpiece.typen.presentation.layout
 import android.graphics.PointF
 import android.graphics.Rect
 import android.graphics.RectF
-import com.starpiece.typen.domain.layout.CoordinateSystem
+import com.starpiece.typen.core.document.geometry.CoordinateSystem
+import com.starpiece.typen.core.document.geometry.RectEMU
 import com.starpiece.typen.domain.layout.model.PointPx
-import com.starpiece.typen.domain.layout.model.RectEMU
 import com.starpiece.typen.domain.layout.model.RectPx
 
 /**
@@ -25,7 +25,7 @@ import com.starpiece.typen.domain.layout.model.RectPx
  *
  * @see com.starpiece.typen.domain.layout.model.RectPx
  * @see com.starpiece.typen.domain.layout.model.PointPx
- * @see com.starpiece.typen.domain.layout.model.RectEMU
+ * @see com.starpiece.typen.core.document.geometry.RectEMU
  */
 
 // ============================================================================

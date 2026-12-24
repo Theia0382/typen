@@ -1,11 +1,11 @@
 package com.starpiece.typen.data.library.thumbnail
 
+import com.starpiece.typen.core.document.body.BodyLookup
+import com.starpiece.typen.core.document.body.BodyStore
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.repository.DocumentRepository
 import com.starpiece.typen.data.file.moveReplacingAtomically
 import com.starpiece.typen.domain.common.logging.Logger
-import com.starpiece.typen.domain.document.body.BodyLookup
-import com.starpiece.typen.domain.document.body.BodyStore
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.repository.DocumentRepository
 import com.starpiece.typen.domain.library.thumbnail.ThumbnailGenerator
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher

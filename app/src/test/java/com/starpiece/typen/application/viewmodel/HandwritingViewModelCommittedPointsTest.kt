@@ -1,9 +1,9 @@
 package com.starpiece.typen.application.viewmodel
 
 import com.starpiece.typen.BaseTest
-import com.starpiece.typen.domain.document.model.PageId
-import com.starpiece.typen.domain.handwriting.model.PenType
-import com.starpiece.typen.domain.handwriting.model.StrokePoint
+import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.core.document.stroke.PenType
+import com.starpiece.typen.core.document.stroke.StrokePoint
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -16,9 +16,9 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Before
 import org.junit.Test
-import com.starpiece.typen.absolutePoints
+import com.starpiece.typen.core.document.testing.absolutePoints
 import io.mockk.every
-import com.starpiece.typen.TestBodies
+import com.starpiece.typen.core.document.testing.TestBodies
 
 /**
  * 단위 테스트 — [HandwritingViewModel.endLiveStroke] 가 본문 저장소에 고정하는 획 원본의 점 목록은 진행 중

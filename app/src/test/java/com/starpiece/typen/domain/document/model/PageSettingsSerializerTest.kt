@@ -2,6 +2,11 @@ package com.starpiece.typen.domain.document.model
 
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
+import com.starpiece.typen.core.document.model.Page
+import com.starpiece.typen.core.document.model.PageMargins
+import com.starpiece.typen.core.document.model.PageSettings
+import com.starpiece.typen.core.document.model.PageSize
+import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
 import kotlinx.serialization.json.Json
 import org.junit.Test

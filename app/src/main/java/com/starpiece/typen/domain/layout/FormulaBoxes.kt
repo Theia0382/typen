@@ -1,8 +1,8 @@
 package com.starpiece.typen.domain.layout
 
-import com.starpiece.typen.domain.document.model.FormulaPiece
-import com.starpiece.typen.domain.document.model.Run
-import com.starpiece.typen.domain.document.model.TextFormat
+import com.starpiece.typen.core.document.model.FormulaPiece
+import com.starpiece.typen.core.document.model.Run
+import com.starpiece.typen.core.document.model.TextFormat
 import com.starpiece.typen.domain.layout.model.FormulaBox
 
 /**

@@ -15,7 +15,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.lifecycle.ViewModelStore
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.typen.BaseTest
-import com.starpiece.typen.domain.document.model.PermanentPage
+import com.starpiece.typen.core.document.model.PermanentPage
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith

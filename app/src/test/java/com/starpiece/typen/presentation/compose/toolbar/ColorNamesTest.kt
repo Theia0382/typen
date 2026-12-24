@@ -3,7 +3,7 @@ package com.starpiece.typen.presentation.compose.toolbar
 import androidx.compose.ui.graphics.toArgb
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.domain.handwriting.model.HighlighterColors
+import com.starpiece.typen.core.document.stroke.HighlighterColors
 import com.starpiece.typen.domain.handwriting.model.PenColors
 import org.junit.Test
 

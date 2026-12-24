@@ -1,7 +1,7 @@
 package com.starpiece.typen.domain.layout
 
-import com.starpiece.typen.domain.document.model.PageId
-import com.starpiece.typen.domain.layout.model.PointEMU
+import com.starpiece.typen.core.document.geometry.PointEMU
+import com.starpiece.typen.core.document.model.PageId
 
 /**
  * 뷰포트 중앙이 가리키던 문서 지점 — 화면 정중앙에 다시 둘 목표점이다. 소비자는 셋이다: 재열기 ·

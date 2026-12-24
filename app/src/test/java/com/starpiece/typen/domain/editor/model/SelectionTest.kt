@@ -1,7 +1,7 @@
 package com.starpiece.typen.domain.editor.model
 
 import com.starpiece.typen.BaseTest
-import com.starpiece.typen.domain.document.model.ParagraphId
+import com.starpiece.typen.core.document.model.ParagraphId
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.Selection
 import org.junit.Assert.assertEquals

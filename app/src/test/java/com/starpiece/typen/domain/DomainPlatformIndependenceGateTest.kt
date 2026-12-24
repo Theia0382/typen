@@ -63,7 +63,7 @@ class DomainPlatformIndependenceGateTest {
         assertThat(lineViolation("import com.starpiece.typen.Manifest")).isTrue()
         assertThat(lineViolation("import com.starpiece.typen.RecentColorPolicy")).isFalse()
         assertThat(lineViolation(" * Android `android.graphics.PointF` 대체용 도메인 타입")).isFalse()
-        assertThat(lineViolation("import com.starpiece.typen.domain.layout.CoordinateSystem")).isFalse()
+        assertThat(lineViolation("import com.starpiece.typen.core.document.geometry.CoordinateSystem")).isFalse()
     }
 
     private fun domainKotlinFiles(dir: File): List<File> =

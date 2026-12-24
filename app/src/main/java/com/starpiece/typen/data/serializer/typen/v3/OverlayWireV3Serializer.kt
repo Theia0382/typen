@@ -1,20 +1,20 @@
 package com.starpiece.typen.data.serializer.typen.v3
 
+import com.starpiece.typen.core.document.body.BodyKeyInterner
+import com.starpiece.typen.core.document.body.ImageLod
+import com.starpiece.typen.core.document.body.MediaBodyKey
+import com.starpiece.typen.core.document.body.StrokeLod
+import com.starpiece.typen.core.document.exception.CorruptedContainerException
+import com.starpiece.typen.core.document.geometry.ElementTransform
+import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.core.document.image.ImageStyle
+import com.starpiece.typen.core.document.model.ElementId
+import com.starpiece.typen.core.document.model.ImageElement
+import com.starpiece.typen.core.document.model.PageElement
+import com.starpiece.typen.core.document.model.ShapeElement
+import com.starpiece.typen.core.document.model.StrokeElement
+import com.starpiece.typen.core.document.stroke.PenType
 import com.starpiece.typen.data.serializer.typen.OverlayWireTypes
-import com.starpiece.typen.domain.document.body.BodyKeyInterner
-import com.starpiece.typen.domain.document.body.ImageLod
-import com.starpiece.typen.domain.document.body.MediaBodyKey
-import com.starpiece.typen.domain.document.body.StrokeLod
-import com.starpiece.typen.domain.document.model.ElementId
-import com.starpiece.typen.domain.document.model.ImageElement
-import com.starpiece.typen.domain.document.model.PageElement
-import com.starpiece.typen.domain.document.model.ShapeElement
-import com.starpiece.typen.domain.document.model.StrokeElement
-import com.starpiece.typen.domain.exception.CorruptedContainerException
-import com.starpiece.typen.domain.handwriting.model.PenType
-import com.starpiece.typen.domain.image.model.ImageStyle
-import com.starpiece.typen.domain.layout.model.ElementTransform
-import com.starpiece.typen.domain.layout.model.RectEMU
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
@@ -165,7 +165,7 @@ internal class OverlayWireV3Serializer private constructor(private val reader: R
                 throw CorruptedContainerException("이미지 LOD 크기가 올바르지 않습니다 (referenceKey=${wire.referenceKey})")
             }
             val bytes = readImageLod(wire.referenceKey)
-            return ImageLod.Encoded(com.starpiece.typen.domain.image.model.MediaBytes(bytes), width, height)
+            return ImageLod.Encoded(com.starpiece.typen.core.document.image.MediaBytes(bytes), width, height)
         }
     }
 

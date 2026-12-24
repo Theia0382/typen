@@ -1,10 +1,10 @@
 package com.starpiece.typen.data.serializer.typen
 
-import com.starpiece.typen.TestBodies
-import com.starpiece.typen.TestImageLodEncoder
-import com.starpiece.typen.domain.document.body.BodyKeys
-import com.starpiece.typen.domain.document.body.BodyLookup
-import com.starpiece.typen.domain.document.model.PageElement
+import com.starpiece.typen.core.document.body.BodyKeys
+import com.starpiece.typen.core.document.body.BodyLookup
+import com.starpiece.typen.core.document.model.PageElement
+import com.starpiece.typen.core.document.testing.TestBodies
+import com.starpiece.typen.core.document.testing.TestImageLodEncoder
 import kotlinx.serialization.ContextualSerializer
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.Json

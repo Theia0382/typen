@@ -1,10 +1,10 @@
 package com.starpiece.typen.application.residency
 
-import com.starpiece.typen.domain.document.body.BodyKey
-import com.starpiece.typen.domain.document.body.bodyKeys
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.PageElement
-import com.starpiece.typen.domain.document.model.PageId
+import com.starpiece.typen.core.document.body.BodyKey
+import com.starpiece.typen.core.document.body.bodyKeys
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.PageElement
+import com.starpiece.typen.core.document.model.PageId
 
 /**
  * 상주 계획이 보는 문서의 원본 구성 — 페이지 순서대로 페이지 id 와 그 페이지 overlay 의 원본 키 집합.

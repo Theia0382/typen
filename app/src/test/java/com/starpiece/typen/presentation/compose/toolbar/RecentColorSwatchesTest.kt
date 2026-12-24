@@ -1,7 +1,7 @@
 package com.starpiece.typen.presentation.compose.toolbar
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.domain.handwriting.model.HighlighterColors
+import com.starpiece.typen.core.document.stroke.HighlighterColors
 import com.starpiece.typen.domain.handwriting.model.PenColors
 import org.junit.Test
 

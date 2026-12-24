@@ -1,10 +1,10 @@
 package com.starpiece.typen.domain.layout.engine
 
-import com.starpiece.typen.domain.document.RunSplitBoundary
-import com.starpiece.typen.domain.document.splitRunsAtCharOffset
-import com.starpiece.typen.domain.document.model.FlowRange
-import com.starpiece.typen.domain.document.model.Paragraph
-import com.starpiece.typen.domain.document.model.ParagraphId
+import com.starpiece.typen.core.document.RunSplitBoundary
+import com.starpiece.typen.core.document.splitRunsAtCharOffset
+import com.starpiece.typen.core.document.model.FlowRange
+import com.starpiece.typen.core.document.model.Paragraph
+import com.starpiece.typen.core.document.model.ParagraphId
 import com.starpiece.typen.domain.layout.model.PromotionResult
 
 /**
@@ -51,7 +51,7 @@ internal object ParagraphRangeSplitter {
      * # ParagraphFormat 복제 정책
      *
      * paragraph split 시 새 paragraph 들은 `paragraph.format` 인스턴스를 그대로 공유 —
-     * [com.starpiece.typen.domain.document.model.ParagraphFormat] 자체가 immutable
+     * [com.starpiece.typen.core.document.model.ParagraphFormat] 자체가 immutable
      * `data class` 이므로 instance share 가 안전. 깊은 복사 불필요.
      *
      * # 인자 / 반환
@@ -277,7 +277,7 @@ internal object ParagraphRangeSplitter {
  * `android.*` / `androidx.*` 의존 0. [ParagraphId] (typed value class) 만 의존.
  *
  * @see ParagraphRangeSplitter.extractCharRangeWithParagraphSplit
- * @see com.starpiece.typen.domain.document.splitRunsAtCharOffset
+ * @see com.starpiece.typen.core.document.splitRunsAtCharOffset
  */
 internal data class ParagraphSplitInfo(
     val originalParagraphIds: List<ParagraphId>,

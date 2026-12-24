@@ -1,9 +1,9 @@
 package com.starpiece.typen.domain.editor
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.domain.document.model.EphemeralPage
-import com.starpiece.typen.domain.document.model.PermanentPage
-import com.starpiece.typen.domain.document.validation.DocumentValidator
+import com.starpiece.typen.core.document.model.EphemeralPage
+import com.starpiece.typen.core.document.model.PermanentPage
+import com.starpiece.typen.core.document.validation.DocumentValidator
 import com.starpiece.typen.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.typen.domain.layout.LayoutEngineImpl
 import com.starpiece.typen.domain.layout.cache.LayoutCacheConfig
@@ -13,7 +13,7 @@ import com.starpiece.typen.domain.layout.fixtures.MockTextMeasurement
 import org.junit.Test
 
 /**
- * `EphemeralPage` 에 [EditorCommand.AddOverlay] 로 [com.starpiece.typen.domain.document.model.ImageElement]
+ * `EphemeralPage` 에 [EditorCommand.AddOverlay] 로 [com.starpiece.typen.core.document.model.ImageElement]
  * 를 dispatch 했을 때, 격상(promote) 이 element 를 실은 페이지의 원 시각 슬롯(`Document.pages`
  * 인덱스)을 보존하는지 검증하는 도메인 dispatch 사슬 가드 — 이미지 축.
  *

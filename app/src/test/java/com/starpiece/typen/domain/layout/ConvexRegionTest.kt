@@ -1,5 +1,6 @@
 package com.starpiece.typen.domain.layout
 
+import com.starpiece.typen.core.document.geometry.Vec2
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull

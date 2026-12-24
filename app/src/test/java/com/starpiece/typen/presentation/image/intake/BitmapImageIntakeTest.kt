@@ -4,9 +4,9 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.BaseTest
-import com.starpiece.typen.domain.document.format.MediaFormat
+import com.starpiece.typen.core.document.format.MediaFormat
+import com.starpiece.typen.core.document.image.MediaBytes
 import com.starpiece.typen.domain.image.PixelSize
-import com.starpiece.typen.domain.image.model.MediaBytes
 import java.io.ByteArrayOutputStream
 import org.junit.Test
 import org.junit.runner.RunWith

@@ -4,8 +4,8 @@ import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.application.autosave.AutoSaveController
 import com.starpiece.typen.application.autosave.SavingState
 import com.starpiece.typen.domain.common.logging.NoOpLogger
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.exception.IOException as DomainIOException
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.exception.IOException as DomainIOException
 import com.starpiece.typen.domain.library.repository.LibraryRepository
 import com.starpiece.typen.domain.library.repository.RecoverySnapshotStore
 import com.starpiece.typen.domain.library.repository.SaveDocumentOutcome
@@ -15,7 +15,7 @@ import io.mockk.mockk
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
-import com.starpiece.typen.TestBodies
+import com.starpiece.typen.core.document.testing.TestBodies
 import com.starpiece.typen.saveDocument
 
 /**

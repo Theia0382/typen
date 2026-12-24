@@ -1,6 +1,7 @@
 package com.starpiece.typen.domain.handwriting.model
 
 import com.starpiece.typen.BaseTest
+import com.starpiece.typen.core.document.stroke.BrushProfile
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 import org.junit.runner.RunWith

@@ -1,7 +1,7 @@
 package com.starpiece.typen.application.viewmodel
 
-import com.starpiece.typen.domain.document.findParagraph
-import com.starpiece.typen.domain.document.model.TextFormat
+import com.starpiece.typen.core.document.findParagraph
+import com.starpiece.typen.core.document.model.TextFormat
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.domain.editor.EditorEngineImpl
@@ -20,11 +20,11 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
-import com.starpiece.typen.TestBodies
+import com.starpiece.typen.core.document.testing.TestBodies
 
 /**
  * [EditorViewModel] + 실 [EditorEngineImpl] 통합 — Pending Format 이 소비된 뒤 이어치는
- * 둘째 글자가 그 소비 결과 Run 에 착지하는지를 종단 [com.starpiece.typen.domain.document.model.Document]
+ * 둘째 글자가 그 소비 결과 Run 에 착지하는지를 종단 [com.starpiece.typen.core.document.model.Document]
  * 산출물에서 직접 관측한다(ADR-0095 ③).
  *
  * # 검증 전략 (분리 이유)

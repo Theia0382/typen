@@ -1,6 +1,15 @@
 package com.starpiece.typen.data.serializer.typen.v3
 
 import com.starpiece.typen.BuildConfig
+import com.starpiece.typen.core.document.body.BodyOrigin
+import com.starpiece.typen.core.document.body.BodyOrigins
+import com.starpiece.typen.core.document.body.ImageLod
+import com.starpiece.typen.core.document.exception.SerializationException
+import com.starpiece.typen.core.document.image.MediaBytes
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.ImageElement
+import com.starpiece.typen.core.document.model.ShapeElement
+import com.starpiece.typen.core.document.model.StrokeElement
 import com.starpiece.typen.data.serializer.typen.TypenChecksum
 import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
 import com.starpiece.typen.data.serializer.typen.TypenFormat
@@ -8,15 +17,6 @@ import com.starpiece.typen.data.serializer.typen.TypenManifest
 import com.starpiece.typen.data.serializer.typen.TypenPartEntry
 import com.starpiece.typen.data.serializer.typen.io.NoCloseOutputStream
 import com.starpiece.typen.domain.common.logging.Logger
-import com.starpiece.typen.domain.document.body.BodyOrigin
-import com.starpiece.typen.domain.document.body.BodyOrigins
-import com.starpiece.typen.domain.document.body.ImageLod
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.ImageElement
-import com.starpiece.typen.domain.document.model.ShapeElement
-import com.starpiece.typen.domain.document.model.StrokeElement
-import com.starpiece.typen.domain.exception.SerializationException
-import com.starpiece.typen.domain.image.model.MediaBytes
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.encodeToStream
@@ -56,7 +56,7 @@ internal class TypenV3Writer(private val json: Json, private val logger: Logger)
     /**
      * @throws SerializationException 같은 원본 키의 획 element 가 둘이거나, 같은 이미지 이름에 다른 원본 · LOD 가 실린 경우,
      *   kotlinx 직렬화 실패
-     * @throws com.starpiece.typen.domain.document.body.BodyUnavailableException 원본을 얻을 수 없는 경우
+     * @throws com.starpiece.typen.core.document.body.BodyUnavailableException 원본을 얻을 수 없는 경우
      * @throws java.io.IOException 쓰기 실패 · 옮긴 바이트의 CRC 불일치
      */
     fun write(document: Document, origins: BodyOrigins, output: OutputStream) {

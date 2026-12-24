@@ -3,8 +3,8 @@ package com.starpiece.typen.presentation.compose.screens
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.IntRect
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.domain.document.model.PageId
-import com.starpiece.typen.domain.layout.model.RectEMU
+import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.core.document.model.PageId
 import com.starpiece.typen.presentation.compose.screens.model.PageAnchoredPoint
 import com.starpiece.typen.presentation.compose.screens.model.PageAnchoredRect
 import com.starpiece.typen.presentation.compose.screens.model.TEXT_CONTEXT_MENU_ANCHOR_GAP_EMU

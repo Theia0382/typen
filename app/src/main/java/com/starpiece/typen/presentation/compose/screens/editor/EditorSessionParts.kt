@@ -15,10 +15,10 @@ import com.starpiece.typen.application.viewmodel.element.ElementClipboard
 import com.starpiece.typen.application.viewmodel.element.ElementClipboardController
 import com.starpiece.typen.application.viewmodel.element.ElementControllerSet
 import com.starpiece.typen.application.viewmodel.element.LassoSelectionController
-import com.starpiece.typen.domain.document.body.strokePointsOf
-import com.starpiece.typen.domain.document.findPage
-import com.starpiece.typen.domain.document.model.PageId
-import com.starpiece.typen.domain.layout.model.RectEMU
+import com.starpiece.typen.core.document.body.strokePointsOf
+import com.starpiece.typen.core.document.findPage
+import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.core.document.geometry.RectEMU
 import kotlinx.coroutines.Dispatchers
 import org.koin.compose.koinInject
 import org.koin.androidx.compose.koinViewModel

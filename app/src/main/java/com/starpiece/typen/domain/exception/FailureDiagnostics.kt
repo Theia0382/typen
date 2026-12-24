@@ -1,6 +1,6 @@
 package com.starpiece.typen.domain.exception
 
-import com.starpiece.typen.domain.document.exception.DomainInvariantViolation
+import com.starpiece.typen.core.document.exception.DomainInvariantViolation
 import java.util.Collections
 import java.util.IdentityHashMap
 

@@ -2,7 +2,11 @@ package com.starpiece.typen.domain.document.body
 
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.typen.ReachabilityProbe
-import com.starpiece.typen.domain.handwriting.model.StrokePoint
+import com.starpiece.typen.core.document.body.BodyKeys
+import com.starpiece.typen.core.document.body.MemoryBodyStore
+import com.starpiece.typen.core.document.body.StrokeBody
+import com.starpiece.typen.core.document.body.StrokeBodyKey
+import com.starpiece.typen.core.document.stroke.StrokePoint
 import org.junit.Test
 import java.lang.ref.WeakReference
 

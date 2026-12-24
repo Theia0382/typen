@@ -8,7 +8,7 @@ package com.starpiece.typen.domain.layout.model
  *
  * # EMU 변환 공식
  *
- * EMU 변환의 단일 진실 공급원 (SSoT) 은 [com.starpiece.typen.domain.layout.CoordinateSystem]:
+ * EMU 변환의 단일 진실 공급원 (SSoT) 은 [com.starpiece.typen.core.document.geometry.CoordinateSystem]:
  * - `1 inch = CoordinateSystem.EMU_PER_INCH = 914,400 EMU`
  * - `1 cm   = CoordinateSystem.EMU_PER_CM   = 360,000 EMU`
  * - `1 mm   = CoordinateSystem.EMU_PER_CM / 10 = 36,000 EMU`
@@ -31,7 +31,7 @@ package com.starpiece.typen.domain.layout.model
  * # 비영속 정책 (v2 는 preset 을 저장하지 않는다)
  *
  * `.typen` 직렬화 형식(v2)은 **페이지 크기에 관해서는**
- * [com.starpiece.typen.domain.document.model.PageSettings] 의 `pageSize.widthEmu` /
+ * [com.starpiece.typen.core.document.model.PageSettings] 의 `pageSize.widthEmu` /
  * `pageSize.heightEmu` (Long EMU) 만 저장하며, 본 enum 을 가리키는 `preset` 필드는
  * `PageSettings` 시그니처에 존재하지 않습니다 (`margins` 는 별개 필드로 정상 영속됩니다 —
  * 이 절의 비영속 주장은 preset 한정입니다). preset 선택은 문서에 영속되지 않고,
@@ -54,14 +54,14 @@ package com.starpiece.typen.domain.layout.model
  *
  * @property displayName 앵커·항목 이름 — 치수는 `widthMM`/`heightMM` 에서 UI 가 포맷한다
  * @property widthEMU 카탈로그 치수 — 짧은 변 (EMU). 실효 페이지 치수는
- *   [com.starpiece.typen.domain.document.model.PageSize] 가 보유한다.
+ *   [com.starpiece.typen.core.document.model.PageSize] 가 보유한다.
  * @property heightEMU 카탈로그 치수 — 긴 변 (EMU). 실효 페이지 치수는
- *   [com.starpiece.typen.domain.document.model.PageSize] 가 보유한다.
+ *   [com.starpiece.typen.core.document.model.PageSize] 가 보유한다.
  * @property widthMM 너비 (mm, UI 표시용)
  * @property heightMM 높이 (mm, UI 표시용)
  *
- * @see com.starpiece.typen.domain.document.model.PageSettings
- * @see com.starpiece.typen.domain.layout.CoordinateSystem
+ * @see com.starpiece.typen.core.document.model.PageSettings
+ * @see com.starpiece.typen.core.document.geometry.CoordinateSystem
  */
 enum class PageSizePreset(
     val displayName: String,

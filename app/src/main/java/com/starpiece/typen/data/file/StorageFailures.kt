@@ -2,9 +2,9 @@ package com.starpiece.typen.data.file
 
 import android.system.ErrnoException
 import android.system.OsConstants
-import com.starpiece.typen.domain.exception.DocumentException
-import com.starpiece.typen.domain.exception.IOException
-import com.starpiece.typen.domain.exception.InsufficientStorageException
+import com.starpiece.typen.core.document.exception.DocumentException
+import com.starpiece.typen.core.document.exception.IOException
+import com.starpiece.typen.core.document.exception.InsufficientStorageException
 import java.util.Collections
 import java.util.IdentityHashMap
 

@@ -13,8 +13,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import com.starpiece.typen.BaseTest
-import com.starpiece.typen.domain.document.model.PageSettings
-import com.starpiece.typen.domain.document.model.TextAlignment
+import com.starpiece.typen.core.document.model.PageSettings
+import com.starpiece.typen.core.document.model.TextAlignment
 import com.starpiece.typen.domain.editor.model.SimpleTextFormat
 import com.starpiece.typen.presentation.compose.theme.TypenTheme
 import com.starpiece.typen.presentation.compose.toolbar.HomeTab

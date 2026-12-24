@@ -15,12 +15,12 @@ import androidx.core.view.ViewCompat
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.typen.BaseTest
 import com.starpiece.typen.application.viewmodel.EditorViewModel
-import com.starpiece.typen.domain.document.findOwningPermanentPage
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.EphemeralPage
-import com.starpiece.typen.domain.document.model.ParagraphId
-import com.starpiece.typen.domain.document.model.PermanentPage
-import com.starpiece.typen.domain.document.model.textLength
+import com.starpiece.typen.core.document.findOwningPermanentPage
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.EphemeralPage
+import com.starpiece.typen.core.document.model.ParagraphId
+import com.starpiece.typen.core.document.model.PermanentPage
+import com.starpiece.typen.core.document.model.textLength
 import com.starpiece.typen.domain.layout.LayoutEngine
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.CursorTarget
@@ -98,7 +98,7 @@ class CaretFollowScrollGuardTest : BaseTest() {
 
     private fun px(emu: Long): Float = emu / PageNavigationGuardHarness.EMU_PER_PX.toFloat()
 
-    private fun pageTopPx(document: Document, pageId: com.starpiece.typen.domain.document.model.PageId): Float {
+    private fun pageTopPx(document: Document, pageId: com.starpiece.typen.core.document.model.PageId): Float {
         val index = document.pages.indexOfFirst { it.id == pageId }
         assertWithMessage("전제 — pageId($pageId) 가 document.pages 안에 없다").that(index).isAtLeast(0)
         return pageTopOfIndexPx(index)

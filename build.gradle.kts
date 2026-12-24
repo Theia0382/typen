@@ -38,4 +38,7 @@ tasks.register<JacocoReport>("jacocoTestReport") {
             .map { classes -> fileTree(classes) { exclude(generatedClasses) } }
     )
     executionData.setFrom(moduleDirs.map { fileTree(it.resolve("build/jacoco")) { include("*.exec") } })
+    // 순수 Kotlin 모듈에는 jacoco 플러그인이 만든 같은 이름의 작업이 있어 `jacocoTestReport` 로 부르면 그 모듈의 컴파일도 함께 돈다.
+    // 테스트와 한 번에 부를 때도 있다. 둘 다 이 작업이 읽는 파일을 쓰므로 뒤에 돌게 한다
+    mustRunAfter(subprojects.map { it.tasks.matching { task -> task.name.startsWith("compile") || task.name.startsWith("test") } })
 }

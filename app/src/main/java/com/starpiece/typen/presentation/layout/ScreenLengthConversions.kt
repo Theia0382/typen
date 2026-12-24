@@ -1,6 +1,6 @@
 package com.starpiece.typen.presentation.layout
 
-import com.starpiece.typen.domain.layout.CoordinateSystem
+import com.starpiece.typen.core.document.geometry.CoordinateSystem
 
 /**
  * 화면에서 [screenLength] px 로 보이는 길이의 content px 길이 — 표시 시점 배율 [scale] 을 벗겨 낸다(배율 역보정).

@@ -4,13 +4,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.TestBodies
-import com.starpiece.typen.domain.document.body.MemoryBodyStore
-import com.starpiece.typen.domain.document.findParagraph
-import com.starpiece.typen.domain.document.model.FormulaPiece
-import com.starpiece.typen.domain.document.model.Run
-import com.starpiece.typen.domain.document.model.TextFormat
-import com.starpiece.typen.domain.document.plainText
+import com.starpiece.typen.core.document.body.MemoryBodyStore
+import com.starpiece.typen.core.document.findParagraph
+import com.starpiece.typen.core.document.formula.FormulaDisplay
+import com.starpiece.typen.core.document.model.FormulaPiece
+import com.starpiece.typen.core.document.model.Run
+import com.starpiece.typen.core.document.model.TextFormat
+import com.starpiece.typen.core.document.plainText
+import com.starpiece.typen.core.document.testing.TestBodies
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.DefaultUndoStack
 import com.starpiece.typen.domain.editor.EditorCommand
@@ -22,7 +23,6 @@ import com.starpiece.typen.domain.editor.fixtures.StubLayoutEngine
 import com.starpiece.typen.domain.editor.fragment.FlowFragment
 import com.starpiece.typen.domain.editor.fragment.FragmentParagraph
 import com.starpiece.typen.domain.editor.fragment.FragmentPiece
-import com.starpiece.typen.domain.formula.FormulaDisplay
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -70,7 +70,7 @@ class EditorViewModelPasteFragmentTest {
         dispatcher: CoroutineDispatcher,
         fill: (FlowFragment) -> FlowFragment = { it },
         store: ViewModelStore? = null,
-    ): Pair<EditorViewModel, com.starpiece.typen.domain.document.model.ParagraphId> {
+    ): Pair<EditorViewModel, com.starpiece.typen.core.document.model.ParagraphId> {
         val built = EditorEngineFixtures.singleParagraphMultiRunDocument(listOf(text to plain))
         val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), undoStack = DefaultUndoStack(bufferWindowMs = 0L))
         fun create() = EditorViewModel(
@@ -96,7 +96,7 @@ class EditorViewModelPasteFragmentTest {
         return viewModel to built.paragraphIds.first()
     }
 
-    private fun EditorViewModel.paragraphText(id: com.starpiece.typen.domain.document.model.ParagraphId): String =
+    private fun EditorViewModel.paragraphText(id: com.starpiece.typen.core.document.model.ParagraphId): String =
         document.value.findParagraph(id)!!.plainText()
 
     private fun formulaFragment(vararg pieces: FragmentPiece) = FlowFragment(listOf(FragmentParagraph.Inline(pieces.toList())))

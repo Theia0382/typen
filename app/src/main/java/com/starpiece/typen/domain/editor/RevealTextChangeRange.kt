@@ -1,10 +1,10 @@
 package com.starpiece.typen.domain.editor
 
-import com.starpiece.typen.domain.document.model.Paragraph
-import com.starpiece.typen.domain.document.model.ParagraphId
-import com.starpiece.typen.domain.document.model.Run
-import com.starpiece.typen.domain.document.model.TextFormat
-import com.starpiece.typen.domain.document.model.textLength
+import com.starpiece.typen.core.document.model.Paragraph
+import com.starpiece.typen.core.document.model.ParagraphId
+import com.starpiece.typen.core.document.model.Run
+import com.starpiece.typen.core.document.model.TextFormat
+import com.starpiece.typen.core.document.model.textLength
 
 /**
  * [changedTextRange] 가 산출하는 문자 범위 — after 문서 모델 좌표(문단 id + UTF-16 오프셋)

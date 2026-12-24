@@ -126,7 +126,7 @@ class ActionViewE2ETest {
 
     /**
      * AV-5: 손상된 .typen (random bytes — ZIP 헤더 없음) ACTION_VIEW → importFromStream 이
-     * [com.starpiece.typen.domain.exception.InvalidTypenFormatException] 을 throw →
+     * [com.starpiece.typen.core.document.exception.InvalidTypenFormatException] 을 throw →
      * SAF 결선 컴포넌트가 가져오기 실패를 알리고 Library 에 남는다(등재 없음).
      *
      * 검증 방식: 실패 시 LibraryItem 추가되지 않으므로 Library count 변화 0.

@@ -2,7 +2,7 @@ package com.starpiece.typen.presentation.formula.rendering
 
 import android.content.res.AssetManager
 import android.graphics.fonts.Font
-import com.starpiece.typen.domain.formula.FormulaFont
+import com.starpiece.typen.core.document.formula.FormulaFont
 import com.starpiece.typen.presentation.layout.FontResolver
 
 /**

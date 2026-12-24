@@ -27,7 +27,7 @@ import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.typen.BaseTest
-import com.starpiece.typen.domain.handwriting.model.HighlighterColors
+import com.starpiece.typen.core.document.stroke.HighlighterColors
 import com.starpiece.typen.domain.handwriting.model.PenColors
 import com.starpiece.typen.presentation.compose.theme.TypenTheme
 import org.junit.Rule

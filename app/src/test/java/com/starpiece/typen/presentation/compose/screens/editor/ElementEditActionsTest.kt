@@ -13,14 +13,14 @@ import com.starpiece.typen.application.viewmodel.element.LassoSelectionControlle
 import com.starpiece.typen.application.viewmodel.element.PastedElements
 import com.starpiece.typen.application.viewmodel.text.CaretPress
 import com.starpiece.typen.application.viewmodel.text.TextContextMenuController
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.ElementId
-import com.starpiece.typen.domain.document.model.PageId
+import com.starpiece.typen.core.document.geometry.PointEMU
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.ElementId
+import com.starpiece.typen.core.document.model.PageId
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.ExecutionOutcome
 import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.domain.handwriting.model.PenConfig
-import com.starpiece.typen.domain.layout.model.PointEMU
 import com.starpiece.typen.presentation.compose.screens.model.BundleMenuAction
 import com.starpiece.typen.presentation.compose.screens.model.PageAnchoredPoint
 import com.starpiece.typen.presentation.compose.toolbar.PenToolMemory
@@ -247,5 +247,5 @@ class ElementEditActionsTest : BaseTest() {
     }
 
     private fun Document.firstParagraphId() =
-        (pages.first() as com.starpiece.typen.domain.document.model.PermanentPage).flow.paragraphs.first().id
+        (pages.first() as com.starpiece.typen.core.document.model.PermanentPage).flow.paragraphs.first().id
 }

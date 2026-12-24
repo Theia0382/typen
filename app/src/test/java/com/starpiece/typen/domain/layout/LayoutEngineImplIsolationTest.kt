@@ -1,8 +1,8 @@
 package com.starpiece.typen.domain.layout
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.domain.document.model.EphemeralPage
-import com.starpiece.typen.domain.document.model.PermanentPage
+import com.starpiece.typen.core.document.model.EphemeralPage
+import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.typen.domain.layout.fixtures.LayoutEngineV2Fixtures
 import com.starpiece.typen.domain.layout.fixtures.MockSingleLineBreaker
@@ -106,7 +106,7 @@ class LayoutEngineImplIsolationTest {
         // P2 가 자식 EphemeralPage 보유
         val p2Child = LayoutEngineV2Fixtures.ephemeralPage(
             pageSettings = settings,
-            flowRange = com.starpiece.typen.domain.document.model.FlowRange(
+            flowRange = com.starpiece.typen.core.document.model.FlowRange(
                 startParaIndex = 1,
                 startCharInPara = 0,
                 endParaIndex = 2,
@@ -246,7 +246,7 @@ class LayoutEngineImplIsolationTest {
         // P2 — 자식 EphemeralPage 보유
         val p2Child = LayoutEngineV2Fixtures.ephemeralPage(
             pageSettings = settings,
-            flowRange = com.starpiece.typen.domain.document.model.FlowRange(
+            flowRange = com.starpiece.typen.core.document.model.FlowRange(
                 startParaIndex = 1,
                 startCharInPara = 0,
                 endParaIndex = 2,

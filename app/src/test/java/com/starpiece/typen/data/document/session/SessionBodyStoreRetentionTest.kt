@@ -1,7 +1,7 @@
 package com.starpiece.typen.data.document.session
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.domain.document.body.BodyOrigin
+import com.starpiece.typen.core.document.body.BodyOrigin
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test

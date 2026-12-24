@@ -1,12 +1,12 @@
 package com.starpiece.typen.data.serializer.typen
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.TestImageLodEncoder
+import com.starpiece.typen.core.document.formula.FormulaDisplay
+import com.starpiece.typen.core.document.model.PermanentPage
+import com.starpiece.typen.core.document.model.Run
+import com.starpiece.typen.core.document.model.TextAlignment
+import com.starpiece.typen.core.document.testing.TestImageLodEncoder
 import com.starpiece.typen.data.serializer.OpenMode
-import com.starpiece.typen.domain.document.model.PermanentPage
-import com.starpiece.typen.domain.document.model.Run
-import com.starpiece.typen.domain.document.model.TextAlignment
-import com.starpiece.typen.domain.formula.FormulaDisplay
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder

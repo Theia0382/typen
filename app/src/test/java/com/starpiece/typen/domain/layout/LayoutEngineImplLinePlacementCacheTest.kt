@@ -1,8 +1,8 @@
 package com.starpiece.typen.domain.layout
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.domain.document.model.ParagraphFormat
-import com.starpiece.typen.domain.document.model.TextAlignment
+import com.starpiece.typen.core.document.model.ParagraphFormat
+import com.starpiece.typen.core.document.model.TextAlignment
 import com.starpiece.typen.domain.layout.fixtures.CountingLineBreaker
 import com.starpiece.typen.domain.layout.fixtures.LayoutEngineV2Fixtures
 import com.starpiece.typen.domain.layout.fixtures.MockSingleLineBreaker
@@ -49,7 +49,7 @@ class LayoutEngineImplLinePlacementCacheTest {
             text = "abcd",
             format = ParagraphFormat(alignment = TextAlignment.RIGHT)
         )
-        fun docOf(paragraph: com.starpiece.typen.domain.document.model.Paragraph) =
+        fun docOf(paragraph: com.starpiece.typen.core.document.model.Paragraph) =
             LayoutEngineV2Fixtures.document(
                 pages = listOf(
                     LayoutEngineV2Fixtures.permanentPage(

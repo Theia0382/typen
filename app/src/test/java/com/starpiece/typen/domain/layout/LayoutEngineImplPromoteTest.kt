@@ -1,35 +1,35 @@
 package com.starpiece.typen.domain.layout
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.DocumentId
-import com.starpiece.typen.domain.document.model.ElementId
-import com.starpiece.typen.domain.document.model.EphemeralPage
-import com.starpiece.typen.domain.document.model.FlowRange
-import com.starpiece.typen.domain.document.model.PageElement
-import com.starpiece.typen.domain.document.model.PageId
-import com.starpiece.typen.domain.document.model.PageMargins
-import com.starpiece.typen.domain.document.model.PageSettings
-import com.starpiece.typen.domain.document.model.PageSize
-import com.starpiece.typen.domain.document.model.Paragraph
-import com.starpiece.typen.domain.document.model.ParagraphFormat
-import com.starpiece.typen.domain.document.model.ParagraphId
-import com.starpiece.typen.domain.document.model.PermanentPage
-import com.starpiece.typen.domain.document.model.Run
-import com.starpiece.typen.domain.document.model.RunId
-import com.starpiece.typen.domain.document.model.StrokeElement
-import com.starpiece.typen.domain.document.model.TextFlow
-import com.starpiece.typen.domain.document.model.TextFormat
-import com.starpiece.typen.domain.handwriting.model.PenType
-import com.starpiece.typen.domain.handwriting.model.StrokePoint
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.DocumentId
+import com.starpiece.typen.core.document.model.ElementId
+import com.starpiece.typen.core.document.model.EphemeralPage
+import com.starpiece.typen.core.document.model.FlowRange
+import com.starpiece.typen.core.document.model.PageElement
+import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.core.document.model.PageMargins
+import com.starpiece.typen.core.document.model.PageSettings
+import com.starpiece.typen.core.document.model.PageSize
+import com.starpiece.typen.core.document.model.Paragraph
+import com.starpiece.typen.core.document.model.ParagraphFormat
+import com.starpiece.typen.core.document.model.ParagraphId
+import com.starpiece.typen.core.document.model.PermanentPage
+import com.starpiece.typen.core.document.model.Run
+import com.starpiece.typen.core.document.model.RunId
+import com.starpiece.typen.core.document.model.StrokeElement
+import com.starpiece.typen.core.document.model.TextFlow
+import com.starpiece.typen.core.document.model.TextFormat
+import com.starpiece.typen.core.document.stroke.PenType
+import com.starpiece.typen.core.document.stroke.StrokePoint
 import com.starpiece.typen.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.typen.domain.layout.exception.PromotionFailureException
 import com.starpiece.typen.domain.layout.fixtures.MockSingleLineBreaker
 import com.starpiece.typen.domain.layout.fixtures.MockTextMeasurement
-import com.starpiece.typen.domain.layout.model.RectEMU
+import com.starpiece.typen.core.document.geometry.RectEMU
 import org.junit.Test
 import org.junit.Assert.assertThrows
-import com.starpiece.typen.testStroke
+import com.starpiece.typen.core.document.testing.testStroke
 
 /**
  *   — `LayoutEngineImpl.promote` 6-step atomic transaction 단위 테스트.
@@ -514,7 +514,7 @@ class LayoutEngineImplPromoteTest {
         assertThat(updatedParent.ephemeralPageIds).containsExactly(precedingChildId)
         assertThat(updatedParent.flow.paragraphs.map { it.runs.first().text }).containsExactly("P0")
 
-        com.starpiece.typen.domain.document.validation.DocumentValidator.validate(resultDocument)
+        com.starpiece.typen.core.document.validation.DocumentValidator.validate(resultDocument)
     }
 
     // =============================================================
@@ -753,7 +753,7 @@ class LayoutEngineImplPromoteTest {
         val resultDocument = engine.promote(originalDocument, ephemeralId, newStrokeOverlay()).document
 
         // 추가로 외부에서 한 번 더 호출하여 검증 통과 확인
-        com.starpiece.typen.domain.document.validation.DocumentValidator.validate(resultDocument)
+        com.starpiece.typen.core.document.validation.DocumentValidator.validate(resultDocument)
         // throw 없이 통과하면 성공
         assertThat(resultDocument.pages.size).isAtLeast(1)
     }

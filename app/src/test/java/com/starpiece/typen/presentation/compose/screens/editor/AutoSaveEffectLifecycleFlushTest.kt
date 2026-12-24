@@ -1,6 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens.editor
 
-import com.starpiece.typen.domain.document.body.BodyStore
+import com.starpiece.typen.core.document.body.BodyStore
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -13,7 +13,7 @@ import com.starpiece.typen.BaseTest
 import com.starpiece.typen.application.autosave.AutoSaveController
 import com.starpiece.typen.application.viewmodel.EditorViewModel
 import com.starpiece.typen.domain.common.logging.NoOpLogger
-import com.starpiece.typen.domain.document.model.Document
+import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.domain.library.model.LibraryItem
 import com.starpiece.typen.domain.library.repository.LibraryRepository
 import com.starpiece.typen.domain.library.repository.NoOpRecoverySnapshotStore
@@ -33,9 +33,9 @@ import org.robolectric.annotation.Config
 import java.io.InputStream
 import java.io.OutputStream
 import java.util.concurrent.atomic.AtomicInteger
-import com.starpiece.typen.TestBodies
+import com.starpiece.typen.core.document.testing.TestBodies
 import com.starpiece.typen.saveDocument
-import com.starpiece.typen.domain.document.body.BodyLookup
+import com.starpiece.typen.core.document.body.BodyLookup
 
 /**
  * [AutoSaveEffect] 어댑터 결선 가드 — 실 composition 위에서 두 생명주기 경로가
