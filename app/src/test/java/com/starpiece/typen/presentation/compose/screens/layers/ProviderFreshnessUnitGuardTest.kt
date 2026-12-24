@@ -303,7 +303,7 @@ class ProviderFreshnessUnitGuardTest : BaseTest() {
         const val INPUT_SOURCE_DIRECTORY = "src/main/java/com/starpiece/typen/presentation/compose/screens/input"
 
         /** [INPUT_SOURCE_DIRECTORY] 의 파일 수 하한. */
-        const val MIN_INPUT_FILES = 17
+        const val MIN_INPUT_FILES = 21
 
         const val EDITOR_CANVAS_SOURCE_PATH =
             "src/main/java/com/starpiece/typen/presentation/compose/screens/EditorCanvas.kt"

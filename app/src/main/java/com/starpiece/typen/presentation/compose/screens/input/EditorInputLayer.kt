@@ -10,11 +10,9 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEvent
-import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.PointerType
-import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.unit.IntSize
@@ -33,17 +31,14 @@ import com.starpiece.typen.domain.document.model.PageId
 import com.starpiece.typen.domain.editor.FormulaTarget
 import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.domain.editor.LayoutBasis
-import com.starpiece.typen.domain.handwriting.model.EraserSize
 import com.starpiece.typen.domain.handwriting.model.PenConfig
 import com.starpiece.typen.domain.handwriting.model.PenType
-import com.starpiece.typen.domain.handwriting.model.StrokePoint
 import com.starpiece.typen.domain.layout.TransformState
 import com.starpiece.typen.domain.layout.model.PointPx
 import com.starpiece.typen.domain.layout.model.PointEMU
 import com.starpiece.typen.presentation.compose.screens.model.ElementHandleMetrics
 import com.starpiece.typen.presentation.compose.screens.model.SelectionHandleAnchors
 import com.starpiece.typen.presentation.compose.screens.model.SelectionHandleMetrics
-import com.starpiece.typen.presentation.compose.util.isSystemPointerCancel
 import com.starpiece.typen.presentation.gesture.DefaultGestureEngine
 import com.starpiece.typen.presentation.gesture.DrawingYieldWindow
 import com.starpiece.typen.presentation.gesture.FingerPenTouch
@@ -54,7 +49,6 @@ import com.starpiece.typen.presentation.gesture.GestureEvent
 import com.starpiece.typen.presentation.gesture.GestureState
 import com.starpiece.typen.presentation.gesture.HitTarget
 import com.starpiece.typen.presentation.gesture.PumpPhase
-import com.starpiece.typen.presentation.gesture.movedBeyondSlop
 import com.starpiece.typen.presentation.gesture.shouldExitPump
 import com.starpiece.typen.presentation.input.InputMode
 import com.starpiece.typen.presentation.logging.AndroidLogger
@@ -64,7 +58,6 @@ import com.starpiece.typen.presentation.rendering.ViewportCalculator
 import kotlinx.coroutines.withTimeoutOrNull
 import com.starpiece.typen.application.viewmodel.element.LassoSelectionController
 import com.starpiece.typen.application.viewmodel.element.LassoKind
-import com.starpiece.typen.application.viewmodel.element.LassoPathState
 
 /**
  * Editor 의 통합 입력 Layer Composable.
@@ -86,17 +79,19 @@ import com.starpiece.typen.application.viewmodel.element.LassoPathState
  * 해상) 엔진 `Idle` + `PointerDown` 전이에 넣고, 엔진이 낸 상태로 경로를 고른다. 진입 판정(순서 · 조건)은 엔진
  * `DefaultGestureEngine.fromIdle` 하나가 내린다 — 어댑터는 판정하지 않고 상태별로 실행한다.
  *
- * - [GestureState.Handwriting] → [runStrokePath] — 지우개 입력(Eraser — 스타일러스 지우개 끝, 또는 접촉 시작에 측면 버튼을
+ * - [GestureState.Handwriting] → [PenInputHandler] · [EraserInputHandler] — 지우개 입력(Eraser — 스타일러스 지우개 끝, 또는 접촉 시작에 측면 버튼을
  *   누른 스타일러스)이면 지우개 도구 설정([eraserTipConfig] — 입력 모드 · 펜 설정과 무관), 그 밖은 현재 펜 설정. 손가락(이 상태에
  *   오는 손가락은 손가락 펜 켬의 손가락뿐이다)이면 판정 추적기를 붙인다 — 잉크는 down 에서 바로 그리고, 시간 · 이동으로 tap ·
  *   long-press 가 나면 그리던 것을 거두고([DrawPathEnd.Tap] · [DrawPathEnd.LongPress]) 같은 gesture 를 엔진의 의도 미확정
  *   대기([GestureState.SingleTouch])에서 손 뗌 · 타임아웃으로 잇는다(판정 규칙은 [FingerPenTouch]). 지우개 끝 설정 · 판정
  *   추적기는 포인터 종류로 고르는 **실행 인자**이지 경로 판정이 아니다.
- * - [GestureState.ShapeDrawing] → [runShapePath].
- * - [GestureState.Lassoing] (올가미 모드의 스타일러스, 또는 현재 선택 밖에 내려온 손가락) → [runLassoPath] — 손가락이면 판정
+ * - [GestureState.ShapeDrawing] → [ShapeInputHandler].
+ * - [GestureState.Lassoing] (올가미 모드의 스타일러스, 또는 현재 선택 밖에 내려온 손가락) → [LassoInputHandler] — 손가락이면 판정
  *   추적기를 붙인다(tap · 점 = 선택 해제, 정지 long-press = 붙여넣기 메뉴 요청).
  * - [GestureState.SingleTouch] · [GestureState.ImagePlacing] → 엔진 펌프(아래).
  * - [GestureState.Idle] (Mouse / Unknown) → 처리하지 않는다(소비하지 않음) — 포인터가 남아 있으면 잔여 대기.
+ *
+ * 네 그리기는 루프 하나([runDrawing])를 함께 쓴다.
  *
  * 첫 프레임에 이미 두 손가락(세는 Touch 포인터 2개 이상 — `PointerTally.kt` `countedTouchCount`)이면 진입 라우팅보다 먼저
  * 엔진 펌프로 간다. 그리기 path 는 진행 중 두 번째 손가락이 닿으면 — 손가락으로 그리는 중이면 시작 창([DrawingYieldWindow])
@@ -171,7 +166,7 @@ import com.starpiece.typen.application.viewmodel.element.LassoPathState
  *   커서 · 선택이 가게 한다. 다중 tap 은 새로 잡지 않고 사슬 첫 tap 이 잡은 문서([TapChain.basis])를 잇는다 — 첫 tap 이
  *   칸을 확정했으면 두 tap 사이에 화면이 확정 뒤 문서로 바뀌지만, 사용자가 겨눈 글자는 첫 tap 때 본 화면의 글자다.
  * @param inputMode 현재 [InputMode] — 엔진 진입 판정의 컨텍스트. [InputMode.ShapeDrawing] 모드의 down(지우개 입력 외)은
- *   진입 판정이 [runShapePath] 로 보내고, 그 외 모드의 Touch 입력이 엔진 펌프에 도달한다(손가락 펜 켬이면 직행 hit · 판정 뒤
+ *   진입 판정이 도형 그리기로 보내고, 그 외 모드의 Touch 입력이 엔진 펌프에 도달한다(손가락 펜 켬이면 직행 hit · 판정 뒤
  *   넘기기만).
  * @param fingerAsPenEnabled 손가락을 펜으로 사용하는 설정. `true` 면 Touch 도 진입 판정이 손글씨로 보내되, 텍스트 선택 핸들 ·
  *   선택된 element 위 down 은 엔진 경로로 가고, 그리기 경로의 판정이 tap · long-press 면 엔진에 넘긴다([FingerPenTouch]).
@@ -185,7 +180,7 @@ import com.starpiece.typen.application.viewmodel.element.LassoPathState
  *   붙이고, 그 프레임 포인터 이벤트에서 Shift 를 누르고 있으면 그 프레임만 붙이지 않는다([rotationSnapActive]).
  *   [pointerInput] key 가 아니며(바꿔도 진행 중 제스처를 다시 시작하지 않는다) 프레임마다 최신값을 읽는다. 기본값이 없다
  *   — 배선 누락이 컴파일에서 드러나게 하기 위해서다.
- * @param handwritingViewModel [HandwritingViewModel] 인스턴스 — [runStrokePath] / [runEraserPath] 의
+ * @param handwritingViewModel [HandwritingViewModel] 인스턴스 — [PenInputHandler] · [EraserInputHandler] 의
  *   startLiveStroke / continueLiveStroke / endLiveStroke / cancelLiveStroke / eraseStrokeElementsAt /
  *   updateEraserCursor / clearEraserCursor / withdrawEraserCursor / endErasing 진입점.
  * @param editorViewModel [EditorViewModel] 인스턴스 — `TextTap` 의 [EditorCommand.MoveCursor] dispatch
@@ -261,7 +256,7 @@ import com.starpiece.typen.application.viewmodel.element.LassoPathState
  * @param onSelectionDragActiveChanged 선택 핸들 grab ~ release/취소 구간(long-press 유지
  *   드래그 포함) 진입·이탈을 알리는 콜백 — 호출자가 이 신호로 드래그 진행 프레임 동안 텍스트
  *   컨텍스트 메뉴를 숨긴다(editor Spec §24.4 8항). default `{}`.
- * @param shapeViewModel [ShapeViewModel] 인스턴스 — 도형 그리기 경로([runShapePath])의
+ * @param shapeViewModel [ShapeViewModel] 인스턴스 — 도형 그리기([ShapeInputHandler])의
  *   startDrawing / updateDrawing / commitShape / cancelDrawing 진입점. nullable + default null —
  *   인자 생략 시 컨텍스트의 `shapeAvailable` 이 false 라 진입 판정이 도형 그리기로 보내지 않는다(defensive guard).
  * @param placementActiveProvider 이미지 배치 모드 여부의 fresh read lambda — down 시점 1회 읽어
@@ -416,23 +411,21 @@ fun EditorInputLayer(
                     onGhostClear = onPlacementGhostClear,
                     onCommit = onPlacementCommit
                 )
-                // 그리기 취소 실행처 — 그리기 경로가 두 번째 손가락에서 엔진에 넘긴 진행 상태에 엔진이 낸 StrokeCancel ·
-                //   ShapeDrawCancel 을 실제 취소로 잇는다(지우개 커서 포함, 둘 다 멱등).
-                val drawingCancel = DrawingCancelHooks(
-                    onStrokeCancel = {
-                        handwritingViewModel.cancelLiveStroke()
-                        handwritingViewModel.clearEraserCursor()
-                    },
-                    onShapeCancel = { shapeViewModel?.cancelDrawing() },
-                    onLassoCancel = { lassoController?.updateLassoPath(null) }
-                )
+                val pen = PenInputHandler(mapping, handwritingViewModel, penConfig)
+                val eraser = EraserInputHandler(mapping, handwritingViewModel)
+                val shape = shapeViewModel?.let { ShapeInputHandler(mapping, it) }
+                val lasso = lassoController?.let {
+                    LassoInputHandler(mapping, it, lassoKindsProvider, touchSlop, onLassoLongPress, onSelectionChanging)
+                }
                 val router = GestureActionRouter(
                     text = text,
                     element = elementControllers?.let { ElementInputHandler(mapping, it, onSelectionChanging) },
-                    lasso = lassoController?.let { LassoInputHandler(mapping, it, onSelectionChanging) },
+                    lasso = lasso,
                     placement = placement,
+                    pen = pen,
+                    eraser = eraser,
+                    shape = shape,
                     viewport = viewport,
-                    drawingCancel = drawingCancel,
                     rotationSnapEnabled = { currentRotationSnapEnabled },
                     tickClock = tickClock
                 )
@@ -605,9 +598,18 @@ fun EditorInputLayer(
                             }
                         }
 
-                        // 잉크 경로 — 선택을 접고(잉크 스트로크 시작) [inkConfig] 로 손글씨 path 를 돈다. [inkConfig] 의 펜 종류가
-                        //   지우개면 지우개 path 다. [fingerCtx] 가 있으면(손가락 펜 켬의 손가락) 그리기 경로가 tap · long-press ·
-                        //   잉크 · 점을 판정하고, tap · long-press 면 이 컨텍스트로 엔진에 넘긴다.
+                        // 그리기 루프 — 이 gesture 의 공통 인자를 묶는다. [judged] 면 손가락 판정(tap · long-press · 잉크 · 점)을 붙인다.
+                        suspend fun AwaitPointerEventScope.draw(handler: DrawingHandler, judged: Boolean): DrawPathEnd = runDrawing(
+                            firstDown = firstDown,
+                            handler = handler,
+                            mapping = mapping,
+                            touchSlop = touchSlop,
+                            judge = if (judged) FingerPenJudge(firstDown, touchSlop, longPressTimeoutMillis) else null,
+                            onTapOutsidePage = onTapOutsidePage
+                        )
+
+                        // 잉크 — 선택을 접고 획을 그리거나 지운다. [inkConfig] 의 펜 종류가 지우개면 지우개다. [fingerCtx] 가 있으면
+                        //   (손가락 펜 켬의 손가락) 손가락 판정을 붙이고, tap · long-press 면 이 컨텍스트로 엔진에 넘긴다.
                         suspend fun AwaitPointerEventScope.runInk(
                             inkConfig: PenConfig,
                             seed: GestureState,
@@ -628,17 +630,8 @@ fun EditorInputLayer(
                             onSelectionChanging()
                             editing.collapseSelectionIfActive()
                             firstDown.consume()
-                            val end = runStrokePath(
-                                firstDown = firstDown,
-                                mapping = mapping,
-                                penConfig = inkConfig,
-                                handwritingViewModel = handwritingViewModel,
-                                touchSlop = touchSlop,
-                                onTapOutsidePage = onTapOutsidePage,
-                                fingerPenJudge = fingerCtx?.let {
-                                    FingerPenJudge(firstDown, touchSlop, longPressTimeoutMillis)
-                                }
-                            )
+                            val handler = if (inkConfig.penType == PenType.ERASER) eraser.configured(inkConfig) else pen
+                            val end = draw(handler, judged = fingerCtx != null)
                             continueAfterDrawing(end, seed, fingerCtx)
                         }
 
@@ -705,13 +698,7 @@ fun EditorInputLayer(
 
                             GestureState.ShapeDrawing -> {
                                 firstDown.consume()
-                                val end = runShapePath(
-                                    firstDown = firstDown,
-                                    mapping = mapping,
-                                    shapeViewModel = checkNotNull(shapeViewModel) { "도형 ViewModel 없이 도형 그리기로 진입" },
-                                    touchSlop = touchSlop,
-                                    onTapOutsidePage = onTapOutsidePage
-                                )
+                                val end = draw(checkNotNull(shape) { "도형 ViewModel 없이 도형 그리기로 진입" }, judged = false)
                                 continueAfterDrawing(end, seed = routed)
                             }
 
@@ -721,19 +708,9 @@ fun EditorInputLayer(
                                 onSelectionChanging()
                                 editing.collapseSelectionIfActive()
                                 firstDown.consume()
-                                val end = runLassoPath(
-                                    firstDown = firstDown,
-                                    mapping = mapping,
-                                    lassoController = checkNotNull(lassoController) { "올가미 controller 없이 올가미로 진입" },
-                                    lassoKindsProvider = lassoKindsProvider,
-                                    touchSlop = touchSlop,
-                                    onTapOutsidePage = onTapOutsidePage,
-                                    fingerPenJudge = if (pointerKind == PointerKind.Touch) {
-                                        FingerPenJudge(firstDown, touchSlop, longPressTimeoutMillis)
-                                    } else {
-                                        null
-                                    },
-                                    onLongPress = onLassoLongPress
+                                val end = draw(
+                                    handler = checkNotNull(lasso) { "올가미 controller 없이 올가미로 진입" },
+                                    judged = pointerKind == PointerKind.Touch
                                 )
                                 continueAfterDrawing(end, seed = routed)
                             }
@@ -800,1170 +777,5 @@ fun EditorInputLayer(
     ) { _, constraints ->
         // 자체 자식 0 — placement 만 담당 (gesture 만 처리하는 invisible Layer).
         layout(constraints.maxWidth, constraints.maxHeight) { /* no children */ }
-    }
-}
-
-/**
- * 그리기 경로([runStrokePath] · [runEraserPath] · [runShapePath] · [runLassoPath])가 끝난 사유.
- *
- * - [Finished] — 손 뗌 · 시스템 터치 취소 · 시작 게이트 미통과 · hit miss. 그리기 경로가 할 일을 마쳤다.
- * - [YieldToViewport] — 세는 Touch 포인터(`PointerTally.kt` `countedTouchCount`)가 2개 이상인 프레임 — 손가락으로
- *   그리는 중이면 시작 창([DrawingYieldWindow]) 안일 때만(올가미는 시작 게이트를 통과하지 못한 손가락의 처분 대기 중에도 —
- *   [awaitOutsideStartOrSettle]). 그리기 경로는 진행 중 그리기를 스스로 취소하지 않고
- *   아직 처리하지 않은 그 프레임([YieldToViewport.event])을 돌려준다. 호출자는 이 down 의 진입 판정이 낸 그리기 상태와
- *   이 프레임으로 엔진 펌프를 연다 — 엔진의 2-finger 승격이 `[StrokeCancel · ShapeDrawCancel · LassoCancel 가운데 하나,
- *   ViewportTransform]` 을 내고 같은 gesture 가 viewport 조작으로 이어진다.
- * - [Tap] · [LongPress] — 손가락 펜 켬의 손가락 판정([FingerPenTouch])이 tap · long-press 로 났다. 그리기 경로는 그리던
- *   획 · 지우개 커서를 거두고(놓음이 아니다 — [HandwritingViewModel.withdrawLiveStroke] ·
- *   [HandwritingViewModel.withdrawEraserCursor]) 미룬 지우기를 버린 뒤 돌려준다. 호출자는 같은 gesture 를 엔진의 의도 미확정
- *   대기([GestureState.SingleTouch])에서 손 뗌 · 타임아웃으로 이어 손가락 규칙(caret · 다중 tap · element 선택 / 단어 선택 ·
- *   메뉴)이 결과를 낸다.
- */
-internal sealed interface DrawPathEnd {
-    data object Finished : DrawPathEnd
-
-    /**
-     * @property event 두 번째 손가락이 처음 보인 프레임. 호출자의 펌프가 기다리지 않고 이 프레임부터 분류한다 — 엔진에 넘길
-     *   진행 상태는 이 down 의 진입 판정이 낸 그리기 상태다(호출자가 갖고 있다).
-     */
-    data class YieldToViewport(val event: PointerEvent) : DrawPathEnd
-
-    /**
-     * @property event 손을 뗀 프레임 — 소비하지 않은 채 넘긴다(소비된 떨어짐은 펌프가 시스템 터치 취소로 분류한다). 호출자의 펌프가
-     *   기다리지 않고 이 프레임을 손 뗌으로 분류한다.
-     */
-    data class Tap(val event: PointerEvent) : DrawPathEnd
-
-    data object LongPress : DrawPathEnd
-}
-
-/**
- * 그리기 경로의 시작 창 latch — 손가락으로 그릴 때([applies]) 프레임마다 [DrawingYieldWindow.isOpen](올가미는
- * [DrawingYieldWindow.isOpenForLasso])을 누적 논리곱으로 붙들어, 한 번 닫히면 그 gesture 에서 다시 열리지 않게 한다. 추적 포인터가
- * Touch 가 아니면(스타일러스 · 지우개 입력 · 마우스 · Unknown) 열린 채다(스타일러스 · 지우개 입력은 두 손가락 판정이 손가락을 세지
- * 않고, 도형 경로의 마우스 · Unknown 은 두 손가락에서 시점과 무관하게 양보한다). 손가락 지우개의 지우기 지연은 이 창이 아니라 손가락
- * 판정([FingerPenJudge])이 끝낸다([runEraserPath]).
- *
- * @param firstDown 그리기를 시작한 첫 down — 경과 시간 · 이동의 기준이고, 그 포인터 종류가 [applies] 를 정한다
- * @param touchSlop touch slop(화면 px)
- * @param slopCloses slop 을 넘은 이동도 창을 닫는지 — 잉크를 남기는 경로는 `true`, 올가미는 `false`(시간만 — 잉크가 없어 그리던
- *   올가미를 거둬도 잃는 것이 없다)
- */
-private class DrawingStartWindow(
-    private val firstDown: PointerInputChange,
-    private val touchSlop: Float,
-    private val slopCloses: Boolean = true
-) {
-    /** 창을 적용하는지 — 추적 포인터(첫 down)가 손가락(Touch)일 때. 창 적용 판정은 이 술어 하나다. */
-    val applies: Boolean = firstDown.type == PointerType.Touch
-
-    private val downPos = firstDown.position.toPointPx()
-    private var open = true
-    private var ignoredLogged = false
-    private var elapsedMillis = 0L
-    private var movedPx = 0f
-
-    /** [tracked](추적 포인터의 이 프레임 change)로 창을 갱신하고 열려 있는지 돌려준다. 두 손가락 판정보다 먼저 부른다. */
-    fun observe(tracked: PointerInputChange): Boolean {
-        val pos = tracked.position.toPointPx()
-        elapsedMillis = tracked.uptimeMillis - firstDown.uptimeMillis
-        movedPx = pos.distanceTo(downPos)
-        if (applies) {
-            open = open && if (slopCloses) {
-                DrawingYieldWindow.isOpen(elapsedMillis, downPos, pos, touchSlop)
-            } else {
-                DrawingYieldWindow.isOpenForLasso(elapsedMillis)
-            }
-        }
-        return open
-    }
-
-    /** 디버그 로그용 — 마지막 [observe] 프레임의 경과 시간 · 첫 down 위치 대비 거리. */
-    fun describe(): String = "elapsed=$elapsedMillis moved=$movedPx"
-
-    /** 창이 닫혀 두 번째 손가락을 무시한 첫 프레임에 한 번 로그를 남긴다. */
-    fun noteIgnored(path: String) {
-        if (!ignoredLogged) {
-            ignoredLogged = true
-            if (BuildConfig.DEBUG) {
-                AndroidLogger.debug(INPUT_LOG_TAG, "$path 2-finger ignored: start window closed ${describe()}")
-            }
-        }
-    }
-}
-
-/**
- * 손가락 펜 켬의 손가락 판정 추적기 — 그리기 경로가 프레임마다 [observe] 로 첫 down 기준 경과 · 이동 누적 · 손 뗌을
- * [FingerPenTouch.classify] 에 넘겨, 판정이 [FingerPenTouch.Verdict.PENDING] 이 아니게 되면 그 결과를 붙든다(한 번 나면 끝).
- *
- * long-press 는 첫 down 기준 절대 deadline 이다 — 그리기 경로는 판정 대기 동안 [remainingMillis] 만큼만 다음 프레임을 기다리고,
- * 그 안에 프레임이 오지 않으면 [onDeadline] 으로 long-press 를 낸다. 남은 시간은 마지막으로 본 프레임의 경과로 줄어들 뿐
- * 다시 늘지 않아, 정지 hold 중 slop 이내 떨림이 deadline 을 재시작하지 않는다.
- *
- * @param firstDown 그리기를 시작한 첫 down — 경과 시간 · 이동의 기준
- * @param touchSlop touch slop(화면 px) — 이동 누적의 거리 한도([movedBeyondSlop])
- * @param longPressMillis 기기 long-press 시간(ms)
- */
-private class FingerPenJudge(
-    private val firstDown: PointerInputChange,
-    private val touchSlop: Float,
-    private val longPressMillis: Long
-) {
-    private val downPos = firstDown.position.toPointPx()
-    private var moved = false
-    private var elapsedMillis = 0L
-
-    /** 지금까지의 판정 — 처음은 [FingerPenTouch.Verdict.PENDING]. */
-    var verdict: FingerPenTouch.Verdict = FingerPenTouch.Verdict.PENDING
-        private set
-
-    /** 판정 대기 중인지. */
-    val pending: Boolean get() = verdict == FingerPenTouch.Verdict.PENDING
-
-    /** [tracked](추적 포인터의 이 프레임 change)로 판정을 갱신하고 돌려준다. 판정이 이미 났으면 그대로 돌려준다. */
-    fun observe(tracked: PointerInputChange): FingerPenTouch.Verdict {
-        if (!pending) return verdict
-        elapsedMillis = tracked.uptimeMillis - firstDown.uptimeMillis
-        moved = moved || movedBeyondSlop(tracked.position.toPointPx(), downPos, touchSlop)
-        verdict = FingerPenTouch.classify(elapsedMillis, moved, tracked.changedToUp(), longPressMillis)
-        return verdict
-    }
-
-    /** long-press deadline 까지 남은 시간(ms) — 마지막으로 본 프레임의 경과 기준, 0 이상. */
-    fun remainingMillis(): Long = (longPressMillis - elapsedMillis).coerceAtLeast(0L)
-
-    /** deadline 까지 프레임이 오지 않았다 — 정지 hold 의 long-press. */
-    fun onDeadline(): FingerPenTouch.Verdict {
-        verdict = FingerPenTouch.classify(longPressMillis, moved, released = false, longPressMillis = longPressMillis)
-        return verdict
-    }
-
-    /** 디버그 로그용 — 판정 · 마지막 프레임의 경과 · 이동 누적. */
-    fun describe(): String = "verdict=$verdict elapsed=$elapsedMillis moved=$moved"
-}
-
-/**
- * 엔진이 낸 그리기 취소 액션의 실행처 — `StrokeCancel` 은 [onStrokeCancel], `ShapeDrawCancel` 은 [onShapeCancel], `LassoCancel` 은
- * [onLassoCancel].
- *
- * 그리기 경로 핸드오프에서만 산출된다. 입력 계층이 입력 코루틴 수명에 하나 만들어 모든 펌프와 액션 실행에 넘긴다 —
- * 기본값이 없어 배선을 빠뜨린 호출부는 컴파일되지 않는다.
- *
- * @property onStrokeCancel 진행 획과 지우개 커서를 거둔다.
- * @property onShapeCancel 진행 도형을 거둔다.
- * @property onLassoCancel 진행 올가미 경로를 거둔다(아무것도 고르지 않는다).
- */
-internal class DrawingCancelHooks(
-    val onStrokeCancel: () -> Unit,
-    val onShapeCancel: () -> Unit,
-    val onLassoCancel: () -> Unit
-)
-
-/**
- * Stylus / Eraser / Touch + fingerAsPenEnabled 입력의 손글씨 stroke 본문.
- *
- * EditorInputLayer(stroke 경로) 가 손글씨 stroke 본문을 흡수하며, ERASER 는 per-frame
- * eraseStrokeElementsAt 로 결선한다. 지우개 입력(스타일러스 지우개 끝 · 측면 버튼을 누른 스타일러스)은 호출자가 지우개 끝
- * 설정을 [penConfig] 로 넘겨 ERASER 분기로 온다.
- *
- * # 본문 흡수 path — PEN / PRESSURE_PEN / HIGHLIGHTER
- *
- * 1. **first hit + 시작 게이트** — [ScreenPageMapping.pageLocalAt] 위임. hit
- *    miss 시 gesture 종료. hit 이 성립해도 그 지점이 [ScreenPageMapping.isOutsidePageRect] 로 페이지 사각형
- *    밖이면 [onTapOutsidePage] 를 호출하고 gesture 를 종료한다 — 그리기·지우기 시작은 페이지
- *    사각형 안 down 에서만 일어난다. 이 게이트는 ERASER 분기 진입 **앞** 이라 지우개도 함께
- *    덮는다.
- * 2. **startLiveStroke** — firstHit.pageId(그린 band) 를 owner 로 각인 + first hit 의 page-local
- *    EMU + pressure 로 [HandwritingViewModel.startLiveStroke] dispatch (owner=band 각인).
- * 3. **drag / up loop** — awaitPointerEvent(Main pass) 추적:
- *    - **두 번째 손가락**(세는 Touch 포인터 2개 이상) — 손가락으로 그리는 중이면 시작 창([DrawingYieldWindow]) 안일 때만
- *      그리던 획을 여기서 취소하지 않고 [DrawPathEnd.YieldToViewport] 로 진행 상태([GestureState.Handwriting])와 그
- *      프레임을 돌려준다. 호출자의 엔진 펌프가 2-finger 승격의 `StrokeCancel` 로 획을 거두고 같은 gesture 를 viewport
- *      조작(pinch · pan)으로 잇는다. 창이 닫혔으면 그 손가락을 무시하고 획을 이어 그린다. 스타일러스 · 지우개 입력으로
- *      그리는 중에는 손가락을 세지 않는다(손바닥 · 손가락 둘 모두).
- *    - **시스템 터치 취소**([isSystemPointerCancel] — 손 뗌 판정보다 먼저 본다) →
- *      [HandwritingViewModel.cancelLiveStroke] + gesture 종료. 그리던 획을 버리고, 다음 터치는 새
- *      gesture 로 시작한다.
- *    - **손가락 펜 판정**([fingerPenJudge] non-null — 손가락 펜 켬의 손가락) — 시스템 취소 다음, 손 뗌 · drag 처리 앞에서
- *      프레임마다 판정을 갱신한다. 판정 대기 동안에는 다음 프레임을 long-press deadline 까지만 기다리고, 그 안에 오지 않으면
- *      long-press 다. tap · long-press 면 그리던 획을 거두고([HandwritingViewModel.withdrawLiveStroke] — 놓음이 아니다)
- *      [DrawPathEnd.Tap](손 뗌 프레임, 소비하지 않음) · [DrawPathEnd.LongPress] 를 돌려준다. 점이면 손 뗌 위치를 마지막 점으로
- *      더해 확정한다(정지 중 프레임이 없어 점이 하나뿐이면 [HandwritingViewModel.endLiveStroke] 가 버리므로). 잉크면 판정을
- *      끝내고 아래 처리를 잇는다. 잉크는 판정과 무관하게 down 에서 바로 그린다.
- *    - **입력 코루틴 취소**(pointerInput key 변경 · composition 이탈 — 위 어느 종료에도 닿지 않고 루프를 벗어남) →
- *      `finally` 의 [HandwritingViewModel.cancelLiveStroke] 로 그리던 획을 거둔다.
- *    - **drag** → [ScreenPageMapping.ownerLocalAt](owner=firstHit.pageId)
- *      로 매 프레임 owner-local 로 사상해 절단 없이 continueLiveStroke 한다 — page 밖(음수 포함)
- *      좌표도 그대로 누적된다 — 문서 주축 범위 밖 프레임도 같다(보이지 않는 구간의 점도 누적해 밖으로
- *      나갔다 들어온 획 모양이 남는다). null(owner page 미발견)인 프레임만 건너뛴다. 표시(렌더
- *      clip)는 committed·프리뷰 모두 owner page 사각형으로 잘린다([InkPreviewLayer][com.starpiece.typen.presentation.compose.screens.layers.InkPreviewLayer] clip).
- *    - **up** → [HandwritingViewModel.endLiveStroke] dispatch (penConfig.penType / color /
- *      baseWidth 인자 — target page 는 startLiveStroke 각인값만을 소비) + change.consume().
- *
- * # ERASER 분기
- *
- * [PenConfig.penType] 가 [PenType.ERASER] 인 경우 firstHit + 시작 게이트 통과 직후 ERASER path
- * 로 routing 한다. ERASER path 의 본문은 PEN / PRESSURE_PEN / HIGHLIGHTER path 와 완전히 분리되며
- * ([HandwritingViewModel.liveStroke] mutation 0 정합) 다음 동작을 수행한다:
- *
- * 1. **first frame 지우기 + updateEraserCursor** — firstHit 의 page-local EMU 좌표 + 반경([EraserSize.radiusEmu] —
- *    아래 "반경 산출") 을 **같은 입력 프레임의 인자**로 [HandwritingViewModel.eraseStrokeElementsAt] 과
- *    [HandwritingViewModel.updateEraserCursor] 에 넘겨 시각 커서를 실제 지우기와 완전 동치로 각인한다. 손가락 지우개(손가락
- *    펜 켬 — [fingerPenJudge] non-null)는 판정이 잉크 · 점으로 날 때까지 지우기를 쌓아 두고 커서만 갱신한다 — 잉크면 그
- *    프레임에, 점이면 손 뗌에서 입력 순서대로 지우고, tap · long-press · 창 안 두 번째 손가락 · 시스템 터치 취소 · 입력 코루틴
- *    취소에서는 버린다(tap · long-press 는 커서도 거두고 [DrawPathEnd.Tap] · [DrawPathEnd.LongPress] 로 넘긴다). 스타일러스 ·
- *    지우개 입력은 즉시 지운다. targetPageId 는 firstHit.pageId(지운 지점의 band) — eraser 좌표와 동일 page 를 겨냥한다.
- * 2. **drag loop** — awaitPointerEvent(Main pass) 추적. hit 이 targetPageId 와 같은 page 인
- *    프레임에만 [HandwritingViewModel.eraseStrokeElementsAt](per-frame line-circle hit-test — 손가락 지우개의 판정
- *    대기 동안은 쌓기)과 [HandwritingViewModel.updateEraserCursor] 를 같은 입력 프레임의 인자로 짝지어 호출한다.
- *    다른 page 면(owner band 이탈 프레임) 지우기·커서 갱신을 모두 건너뛰고(`hit == null` 과 동형
- *    skip) [HandwritingViewModel.clearEraserCursor] 로 커서만 숨긴다(직전 위치 잔상 대신 즉시
- *    숨김 — owner page-local 절대 EMU 계약 준수, 다른 page 의 page-local 좌표를 이 owner 의
- *    원점 위에 얹어 지우거나 그리는 결함 차단). 두 번째 손가락은 PEN path 와 같이 엔진에 넘긴다 —
- *    호출자의 펌프가 실행하는 `StrokeCancel` 이 라이브 상태와 지우개 커서를 거둔다.
- * 3. **up frame** — [HandwritingViewModel.cancelLiveStroke] + [HandwritingViewModel.clearEraserCursor]
- *    호출. [HandwritingViewModel.endLiveStroke] / [EditorCommand.AddOverlay] dispatch 0 — ERASER
- *    stroke 자체가 Document 에 추가되지 않음 (라인 지우개 의미 정합).
- * 4. **시스템 터치 취소 프레임**([isSystemPointerCancel]) — [HandwritingViewModel.cancelLiveStroke] 후
- *    gesture 종료. 커서는 ERASER 분기를 감싼 `finally` 의 [HandwritingViewModel.clearEraserCursor] 가
- *    내린다. 쌓아 둔 지우기는 버리고, 이미 지운 획(스타일러스 · 지우개 입력의 즉시 지우기, 손가락 지우개는 판정이 잉크로 난
- *    뒤의 지우기)은 되살리지 않는다 — 아래 "문지르기 끝 확정" 으로 이 문지르기의 한 단위로 남는다.
- * 5. **문지르기 끝 확정** — ERASER 분기를 감싼 `finally` 가 커서 정리 뒤 [HandwritingViewModel.endErasing] 을 부른다. 손 뗌 ·
- *    시스템 터치 취소 · 두 번째 손가락 양보 · 손가락 펜 tap · long-press · 입력 코루틴 취소 모두 이 `finally` 를 지나므로, 어느
- *    경로로 끝나든 이 문지르기에서 지운 획 전체가 Undo 1 단위로 확정된다(ADR-0297). 지운 획이 없으면 아무 일도 없다.
- *
- * **반경 산출**: [EraserSize.radiusEmu]`(penConfig.baseWidth, 필압?)` — 지우개 크기 값(pt)에서 반경을 내는
- * 산식은 [EraserSize] 하나다. 필압 반영([PenConfig.eraserPressureEnabled])이 꺼져 있으면 필압을 넘기지 않아
- * 제스처 내내 같은 값이고, 켜져 있으면 프레임마다 그 프레임의 필압으로 한 번 계산한다. 어느 쪽이든 한 프레임에서
- * 계산한 값을 지우기와 시각 커서([com.starpiece.typen.application.viewmodel.EraserCursorState.radiusEmu])
- * 둘 다에 넘긴다(시각=히트 동일 값). 획 잉크 두께만큼의 판정 여유는 지우기 함수 안에서 더한다.
- *
- * **liveStroke 갱신 0, eraserCursor 는 갱신됨**: ERASER path 는 [HandwritingViewModel.startLiveStroke] /
- * [HandwritingViewModel.continueLiveStroke] / [HandwritingViewModel.endLiveStroke] 를 호출하지
- * 않으므로 [HandwritingViewModel.liveStroke] state 는 ERASER stroke 동안 `null` 보존(진행 중
- * stroke 없음)이나, [HandwritingViewModel.eraserCursor] state 는 drag 진행 중 시각 피드백을 위해
- * 위 1~4 의 흐름으로 갱신된다.
- *
- * **정합** — eraseStrokeElementsAt / updateEraserCursor 의 좌표 인자는 page-local EMU
- * (firstHit.point.x / firstHit.point.y / hit.point.x / hit.point.y) — screen · content pixel 사용 0.
- * eraserRadius 도 EMU 단위([EraserSize.radiusEmu] 가 pt → EMU 를 맡는다).
- *
- * # firstDown.consume() — caller 책임
- *
- * 본 helper 는 firstDown.consume() 을 직접 호출하지 않는다 — caller (EditorInputLayer 본문 안
- * when 분기) 가 routing 결정 직후 firstDown.consume() 즉시 호출 (defensive
- * guard 보존). 본 helper 는 first hit 변환 + startLiveStroke / eraseStrokeElementsAt + drag/up
- * loop 만 수행.
- *
- * @param firstDown 첫 down [androidx.compose.ui.input.pointer.PointerInputChange] (caller 가
- *   awaitFirstDown 으로 획득 + consume 처리).
- * @param mapping 화면 ↔ 페이지 좌표 변환.
- * @param penConfig 현재 [PenConfig] (penType / color / baseWidth 의 source — penType=ERASER
- *   감지 후 ERASER path 분기).
- * @param handwritingViewModel [HandwritingViewModel] 인스턴스.
- * @param onTapOutsidePage first hit 이 페이지 사각형 밖(시작 게이트)일 때 호출되는 callback — 호출자가
- *   IME 세션 비활성화를 수행한다(editor Spec §24.5 여백 tap ① 과 같은 처분). ERASER 를 포함한
- *   모든 penType 이 이 게이트를 공유한다.
- * @param touchSlop touch slop(화면 px) — 손가락으로 그릴 때 시작 창([DrawingYieldWindow])의 이동 한도.
- * @param fingerPenJudge 손가락 펜 켬의 손가락이면 그 판정 추적기, 그 밖(스타일러스 · 지우개 입력)은 null — null 이면 판정 없이
- *   그린다.
- * @return 끝난 사유 — 시작 창 안에 닿은 두 번째 손가락(세는 Touch 포인터 2개 이상)이면 [DrawPathEnd.YieldToViewport],
- *   손가락 펜 판정이 tap · long-press 면 [DrawPathEnd.Tap] · [DrawPathEnd.LongPress], 그 밖은 [DrawPathEnd.Finished].
- */
-private suspend fun AwaitPointerEventScope.runStrokePath(
-    firstDown: androidx.compose.ui.input.pointer.PointerInputChange,
-    mapping: ScreenPageMapping,
-    penConfig: PenConfig,
-    handwritingViewModel: HandwritingViewModel,
-    touchSlop: Float,
-    onTapOutsidePage: () -> Unit,
-    fingerPenJudge: FingerPenJudge?
-): DrawPathEnd {
-    // first hit + 시작 게이트 — 그리기 시작점의 공통 해상([resolveDrawingStart]). 페이지 사각형 밖 down 은 그리기 · 지우기를
-    //   시작하지 않는다(ERASER 분기 진입 앞이므로 지우개도 함께 덮인다 — 여백 tap ① 과 같은 처분).
-    val firstHit: PageLocalHit = resolveDrawingStart(
-        firstDown = firstDown,
-        mapping = mapping,
-        onTapOutsidePage = onTapOutsidePage,
-        logLabel = "runStrokePath penType=${penConfig.penType}"
-    ) ?: return DrawPathEnd.Finished
-
-    // ============================================================================
-    // PenType.ERASER 분기 — 라인 지우개
-    //   per-frame eraseStrokeElementsAt + updateEraserCursor/clearEraserCursor 결선
-    //
-    // ERASER path 는 startLiveStroke / continueLiveStroke / endLiveStroke / AddOverlay
-    // dispatch 0 (mutation 0 정합) — 같은 owner band 프레임마다 eraseStrokeElementsAt(손가락 지우개의 판정 대기 동안은
-    // 쌓았다가 판정이 잉크 · 점이면 재생) + updateEraserCursor 쌍 / 이탈 프레임·up·2-finger 는 clearEraserCursor 만 수행(이탈 프레임은
-    // 지우기도 건너뛴다). liveStroke state 는 `null` 보존(진행 중 stroke 없음), eraserCursor
-    // state 는 시각 피드백을 위해 갱신된다.
-    // ============================================================================
-    if (penConfig.penType == PenType.ERASER) {
-        // 취소 안전 clear — `pointerInput` key(fingerAsPenEnabled / inputMode / penConfig /
-        //   elementControllers / 페이지 배열 축) 가 drag 중 바뀌면 awaitEachGesture coroutine 이 self-cancel 되며
-        //   본문의 up / 두 번째 손가락 / 밴드 이탈 clear 지점에 도달하지 못한다. [InkPreviewLayer][com.starpiece.typen.presentation.compose.screens.layers.InkPreviewLayer] 는
-        //   always-on placement 라 그 상태가 그대로 계속 그려지므로(커서 원 잔상), 정상 종료·취소
-        //   무관하게 finally 로 커서를 내린다. clearEraserCursor 는 StateFlow 대입뿐이라 취소된
-        //   coroutine 안에서도 안전하며, 정상 경로의 중복 호출도 무해하다(idempotent).
-        //   같은 finally 가 문지르기 끝을 알린다(endErasing — ADR-0297) — 손 뗌 · 시스템 취소 · 양보 · tap · long-press ·
-        //   코루틴 취소 어느 끝이든 이 문지르기에서 지운 획을 Undo 1 단위로 확정한다(되살리지 않는다). 동기 엔진 호출이라 취소된
-        //   coroutine 안에서도 안전하다.
-        return try {
-            runEraserPath(
-                firstDown = firstDown,
-                firstHit = firstHit,
-                mapping = mapping,
-                penConfig = penConfig,
-                handwritingViewModel = handwritingViewModel,
-                touchSlop = touchSlop,
-                fingerPenJudge = fingerPenJudge
-            )
-        } finally {
-            handwritingViewModel.clearEraserCursor()
-            handwritingViewModel.endErasing()
-        }
-    }
-
-    // PEN / PRESSURE_PEN / HIGHLIGHTER path.
-    // owner=band 각인 — stroke 를 그린 page(firstHit.pageId)가 곧 owner (geometry 를 표현한 band 와
-    //   owner 일치). PointEMU.x/y (Long EMU) → StrokePoint(x: Long, y: Long, ...) 직접 정합 —
-    //   narrow conversion 0.
-    handwritingViewModel.startLiveStroke(
-        ownerPageId = firstHit.pageId,
-        point = StrokePoint(
-            x = firstHit.point.x,
-            y = firstHit.point.y,
-            pressure = firstDown.pressure.coerceIn(0.0f, 1.0f)
-        )
-    )
-
-    if (BuildConfig.DEBUG) {
-        AndroidLogger.debug(
-            INPUT_LOG_TAG,
-            "runStrokePath startLiveStroke: pageId=${firstHit.pageId.raw}, " +
-                "pageLocalEMU=(${firstHit.point.x}, ${firstHit.point.y})"
-        )
-    }
-
-    // drag / up loop.
-    // 손 뗌 · 시스템 터치 취소 · 두 번째 손가락 핸드오프 어느 것으로도 끝나지 않고 루프를 벗어나면(입력 코루틴 취소 —
-    //   pointerInput key 변경 · composition 이탈) 그리던 획을 거둔다.
-    var settled = false
-    val startWindow = DrawingStartWindow(firstDown, touchSlop)
-    // 마지막으로 더한 점의 필압 — 손가락 펜 판정이 점이면 손 뗌 위치를 이 필압으로 더한다(손 뗌 프레임의 필압은 0 일 수 있다).
-    var lastPressure = firstDown.pressure.coerceIn(0.0f, 1.0f)
-
-    // [change] 위치를 owner(firstHit.pageId) 기준 page-local EMU 로 매 프레임 무clamp 연장 —
-    //   band 재해석 없음(ADR-0010). page 밖(음수 포함) 좌표도 절단 없이 그대로 누적되며,
-    //   표시만 owner page 사각형으로 잘린다(committed clip / 프리뷰 clip).
-    //   좌표 변환은 부를 때의 배율 · pivot 으로 한다 — 끄는 도중 확대가 바뀌어도 맞는다.
-    fun appendPoint(change: PointerInputChange, pressure: Float) {
-        val ownerLocal = mapping.ownerLocalAt(change.position.toPointPx(), firstHit.pageId)
-        if (ownerLocal != null) {
-            // PointEMU.x/y (Long EMU) → StrokePoint(x: Long, y: Long, ...) 직접 정합 — narrow conversion 0.
-            handwritingViewModel.continueLiveStroke(StrokePoint(x = ownerLocal.x, y = ownerLocal.y, pressure = pressure))
-        }
-        // null (owner page 미발견) 인 프레임만 누적 skip — 문서 주축 범위 밖 프레임도 owner 기준 좌표로
-        //   누적된다(보이지 않는 구간도 획 모양을 잃지 않는다).
-    }
-
-    try {
-        while (true) {
-            // 손가락 펜 판정 대기 중이면 다음 프레임을 long-press deadline 까지만 기다린다 — 오지 않으면 정지 hold 의 long-press:
-            //   그리던 획을 거두고(놓음이 아니다) 엔진의 타임아웃으로 넘긴다.
-            val event = if (fingerPenJudge != null && fingerPenJudge.pending) {
-                withTimeoutOrNull(fingerPenJudge.remainingMillis()) { awaitPointerEvent(PointerEventPass.Main) }
-            } else {
-                awaitPointerEvent(PointerEventPass.Main)
-            }
-            if (event == null) {
-                fingerPenJudge?.onDeadline()
-                handwritingViewModel.withdrawLiveStroke()
-                if (BuildConfig.DEBUG) {
-                    AndroidLogger.debug(INPUT_LOG_TAG, "runStrokePath fingerPen long-press: withdraw ${fingerPenJudge?.describe()}")
-                }
-                settled = true
-                return DrawPathEnd.LongPress
-            }
-            val windowOpen = startWindow.observe(event.trackedChange(firstDown.id))
-            val pressedCount = event.countedTouchCount(firstDown.id)
-
-            // 두 번째 손가락(세는 Touch 포인터 2개 이상 — 스타일러스 · 지우개 입력 추적이면 0) → 시작 창 안이면 그리던 획과
-            //   이 프레임을 엔진에 넘긴다. 획은 여기서 취소하지 않는다 — 엔진의 2-finger 승격이 낸 StrokeCancel 을 호출자의
-            //   펌프가 실행하고, 같은 gesture 가 viewport 조작(pinch · pan)으로 이어진다. 창이 닫혔으면 그 손가락을 무시하고
-            //   이 프레임을 그리기 프레임으로 처리한다 — 그리던 획을 빼앗지 않는다.
-            if (pressedCount >= 2 && !windowOpen) {
-                startWindow.noteIgnored("runStrokePath")
-            }
-            if (pressedCount >= 2 && windowOpen) {
-                if (BuildConfig.DEBUG) {
-                    AndroidLogger.debug(INPUT_LOG_TAG, "runStrokePath yield: 2-finger detected mid-stroke ${startWindow.describe()}")
-                }
-                settled = true
-                return DrawPathEnd.YieldToViewport(event)
-            }
-
-            // 시스템 터치 취소 → 그리던 획을 버리고 gesture 종료. 손 뗌 판정(changedToUp — 미소비 떨어짐만 본다)
-            //   보다 먼저 본다 — 그러지 않으면 이 프레임이 이동으로 처리되어 획이 끝나지 않은 채 남고, 다음 터치가
-            //   그 획에 이어 붙는다.
-            if (event.isSystemPointerCancel()) {
-                handwritingViewModel.cancelLiveStroke()
-                if (BuildConfig.DEBUG) {
-                    AndroidLogger.debug(INPUT_LOG_TAG, "runStrokePath cancelLiveStroke: system pointer cancel")
-                }
-                settled = true
-                return DrawPathEnd.Finished
-            }
-
-            // 추적 포인터(첫 down) — 함께 눌린 다른 포인터(손바닥 등)의 위치가 섞이지 않는다.
-            val change = event.trackedChange(firstDown.id)
-
-            // 손가락 펜 판정 — 판정 대기 중일 때만 갱신한다. tap · long-press 면 그리던 획을 거두고 넘긴다(tap 은 손 뗌 프레임을
-            //   소비하지 않은 채 — 소비된 떨어짐은 호출자 펌프가 시스템 취소로 분류한다). 점은 아래 손 뗌 처리에서 확정한다.
-            val verdict = fingerPenJudge?.let { if (it.pending) it.observe(change) else it.verdict }
-            if (verdict == FingerPenTouch.Verdict.TAP || verdict == FingerPenTouch.Verdict.LONG_PRESS) {
-                handwritingViewModel.withdrawLiveStroke()
-                if (BuildConfig.DEBUG) {
-                    AndroidLogger.debug(INPUT_LOG_TAG, "runStrokePath fingerPen $verdict: withdraw ${fingerPenJudge?.describe()}")
-                }
-                settled = true
-                return if (verdict == FingerPenTouch.Verdict.TAP) DrawPathEnd.Tap(event) else DrawPathEnd.LongPress
-            }
-
-            if (change.changedToUp()) {
-                // 손가락 펜 점 — 정지 중 프레임이 없었으면 점이 하나뿐이라 확정에서 버려진다. 손 뗌 위치를 마지막 점으로 더한다.
-                if (verdict == FingerPenTouch.Verdict.DOT) {
-                    appendPoint(change, lastPressure)
-                }
-                // up — endLiveStroke. target page 는 startLiveStroke 각인값(owner)만을 소비한다 —
-                //   호출자가 별도 pageId 를 전달하지 않으므로 각인된 상태와 어긋나는 제3의 owner 표면이
-                //   타입 수준에서 성립하지 않는다.
-                handwritingViewModel.endLiveStroke(
-                    penType = penConfig.penType,
-                    color = penConfig.color,
-                    baseWidth = penConfig.baseWidth
-                )
-                if (BuildConfig.DEBUG) {
-                    AndroidLogger.debug(
-                        INPUT_LOG_TAG,
-                        "runStrokePath endLiveStroke: ownerPageId=${firstHit.pageId.raw}, " +
-                            "penType=${penConfig.penType}"
-                    )
-                }
-                change.consume()
-                settled = true
-                return DrawPathEnd.Finished
-            } else {
-                // drag — owner 기준 page-local EMU 로 연장([appendPoint]).
-                lastPressure = change.pressure.coerceIn(0.0f, 1.0f)
-                appendPoint(change, lastPressure)
-                change.consume()
-            }
-        }
-    } finally {
-        if (!settled) {
-            handwritingViewModel.cancelLiveStroke()
-        }
-    }
-}
-
-/**
- * 그리기 시작점 해상 — 첫 down 을 page-local EMU 로 옮기고(어느 페이지에도 닿지 않으면 null), 그 점이 페이지 사각형 밖(페이지
- * 사이 간격 · 교차축 회색)이면 [onTapOutsidePage] 를 부르고 null 이다(여백 tap ① 과 같은 처분). 손글씨 · 지우개 · 도형 · 올가미 경로가 함께 쓰는 시작
- * 게이트다 — 그 지점의 페이지가 그 그리기의 소유 페이지가 된다. 올가미 경로는 [onTapOutsidePage] 로 회색 여부만 기록하고 처분은
- * 두 번째 손가락이 올 수 있는 동안 미룬다([awaitOutsideStartOrSettle]).
- *
- * 변환은 [ScreenPageMapping.pageLocalAt] 가 호출 시점의 변환 상태 · pivot 을 fresh read 해 한다(closure 의
- * stale capture 없음).
- *
- * @param logLabel DEBUG 로그의 경로 이름.
- * @return 시작점(소유 페이지 + page-local EMU), 시작하지 않으면 null.
- */
-private fun resolveDrawingStart(
-    firstDown: PointerInputChange,
-    mapping: ScreenPageMapping,
-    onTapOutsidePage: () -> Unit,
-    logLabel: String
-): PageLocalHit? {
-    val firstHit = mapping.pageLocalAt(firstDown.position.toPointPx())
-    if (firstHit == null) {
-        // 어느 page 에도 hit 안 함 (cumulative content 영역 밖) — gesture 종료.
-        if (BuildConfig.DEBUG) {
-            AndroidLogger.debug(
-                INPUT_LOG_TAG,
-                "$logLabel: firstHit miss at content (${firstDown.position.x}, ${firstDown.position.y}) — gesture 종료"
-            )
-        }
-        return null
-    }
-    if (mapping.isOutsidePageRect(firstDown.position.toPointPx(), firstHit)) {
-        if (BuildConfig.DEBUG) {
-            AndroidLogger.debug(
-                INPUT_LOG_TAG,
-                "$logLabel: start gated (outside page rect) at content " +
-                    "(${firstDown.position.x}, ${firstDown.position.y}) — 여백 tap ① 처분"
-            )
-        }
-        onTapOutsidePage()
-        return null
-    }
-    return firstHit
-}
-
-/**
- * 올가미 경로 — 첫 down 의 페이지를 소유 페이지로 삼아 경로 점을 그 페이지 기준 page-local EMU 로 매 프레임 무clamp 누적하고(페이지
- * 밖으로 이어 그릴 수 있다 — 손글씨 경로와 같은 사상), 진행 중 경로를 [LassoSelectionController.updateLassoPath] 로 미리보기에
- * 낸다. 손을 떼면 [LassoSelectionController.selectByLasso] 로 고른다.
- *
- * - 시작: [resolveDrawingStart] — 페이지 밖(회색) · 문서 밖에서 시작하면 선택을 모두 풀고(아무것도 고르지 않은 올가미) 회색이면 IME 도
- *   끈다. 손가락이면 그 처분을 시작 창 동안 미룬다([awaitOutsideStartOrSettle]) — 창 안에 두 번째 손가락이 오면 처분 없이 viewport 로.
- * - 작은 올가미: 손 뗄 때 화면 px 경로 길이가 touch slop 이하이면 고르지 않고 선택을 모두 푼다(탭과 같다).
- * - 손가락([fingerPenJudge] 있음): 판정이 tap · 점이면 작은 올가미와 같고, 정지 long-press 면 경로를 거두고 [onLongPress](소유 페이지 ·
- *   첫 점)를 부른 뒤 손 뗄 때까지 이 gesture 의 나머지 이벤트를 흡수한다. 스타일러스는 판정이 없다(길게 눌러도 메뉴 없음).
- * - 두 번째 손가락: 시작 창 안이면 [DrawPathEnd.YieldToViewport] — 엔진의 2-finger 승격이 낸 `LassoCancel` 이 경로를 거둔다.
- *   올가미의 시작 창은 시간만 본다([DrawingYieldWindow.isOpenForLasso]) — 첫 손가락이 slop 을 넘어 그리기 시작했어도 창 안이면 넘긴다.
- * - 시스템 터치 취소 · 입력 코루틴 취소: 경로를 거두고 고르지 않는다.
- *
- * @param lassoKindsProvider 손 뗄 때 읽는 종류 필터.
- * @param onLongPress 손가락 정지 long-press — 소유 페이지와 첫 점(page-local EMU).
- * @return [DrawPathEnd.YieldToViewport] 또는 [DrawPathEnd.Finished].
- */
-private suspend fun AwaitPointerEventScope.runLassoPath(
-    firstDown: PointerInputChange,
-    mapping: ScreenPageMapping,
-    lassoController: LassoSelectionController,
-    lassoKindsProvider: () -> Set<LassoKind>,
-    touchSlop: Float,
-    onTapOutsidePage: () -> Unit,
-    fingerPenJudge: FingerPenJudge?,
-    onLongPress: (PageId, PointEMU) -> Unit
-): DrawPathEnd {
-    var outsidePage = false
-    val firstHit = resolveDrawingStart(
-        firstDown = firstDown,
-        mapping = mapping,
-        // 게이트는 처분하지 않고 회색 여부만 기록한다 — 처분은 두 번째 손가락이 올 수 있는 동안 미룬다.
-        onTapOutsidePage = { outsidePage = true },
-        logLabel = "runLassoPath"
-    ) ?: return awaitOutsideStartOrSettle(firstDown, touchSlop) {
-        if (outsidePage) onTapOutsidePage()
-        lassoController.selectNothing()
-    }
-    val owner = firstHit.pageId
-    val points = ArrayList<PointEMU>().apply { add(firstHit.point) }
-    var screenLength = 0f
-    var lastScreen = firstDown.position
-    lassoController.updateLassoPath(LassoPathState(owner, points.toList()))
-
-    var settled = false
-    val startWindow = DrawingStartWindow(firstDown, touchSlop, slopCloses = false)
-
-    fun withdraw() {
-        lassoController.updateLassoPath(null)
-    }
-
-    try {
-        while (true) {
-            // 손가락 판정 대기 중이면 다음 프레임을 long-press deadline 까지만 기다린다 — 오지 않으면 정지 hold 의 long-press.
-            val event = if (fingerPenJudge != null && fingerPenJudge.pending) {
-                withTimeoutOrNull(fingerPenJudge.remainingMillis()) { awaitPointerEvent(PointerEventPass.Main) }
-            } else {
-                awaitPointerEvent(PointerEventPass.Main)
-            }
-            if (event == null) {
-                fingerPenJudge?.onDeadline()
-                withdraw()
-                settled = true
-                if (BuildConfig.DEBUG) {
-                    AndroidLogger.debug(INPUT_LOG_TAG, "runLassoPath long-press: owner=${owner.raw} point=${firstHit.point}")
-                }
-                onLongPress(owner, firstHit.point)
-                absorbUntilUp(firstDown)
-                return DrawPathEnd.Finished
-            }
-            val windowOpen = startWindow.observe(event.trackedChange(firstDown.id))
-            val pressedCount = event.countedTouchCount(firstDown.id)
-            if (pressedCount >= 2 && !windowOpen) {
-                startWindow.noteIgnored("runLassoPath")
-            }
-            if (pressedCount >= 2 && windowOpen) {
-                settled = true
-                return DrawPathEnd.YieldToViewport(event)
-            }
-            if (event.isSystemPointerCancel()) {
-                withdraw()
-                settled = true
-                return DrawPathEnd.Finished
-            }
-
-            val change = event.trackedChange(firstDown.id)
-            val verdict = fingerPenJudge?.let { if (it.pending) it.observe(change) else it.verdict }
-            if (verdict == FingerPenTouch.Verdict.LONG_PRESS) {
-                withdraw()
-                settled = true
-                onLongPress(owner, firstHit.point)
-                absorbUntilUp(firstDown)
-                return DrawPathEnd.Finished
-            }
-
-            if (change.changedToUp()) {
-                withdraw()
-                val small = verdict == FingerPenTouch.Verdict.TAP || verdict == FingerPenTouch.Verdict.DOT ||
-                    screenLength <= touchSlop
-                if (small) {
-                    lassoController.selectNothing()
-                } else {
-                    val outcome = lassoController.selectByLasso(owner, points, lassoKindsProvider())
-                    if (BuildConfig.DEBUG) {
-                        AndroidLogger.debug(
-                            INPUT_LOG_TAG,
-                            "runLassoPath select: owner=${owner.raw} points=${points.size} lengthPx=$screenLength outcome=$outcome"
-                        )
-                    }
-                }
-                change.consume()
-                settled = true
-                return DrawPathEnd.Finished
-            }
-
-            val ownerLocal = mapping.ownerLocalAt(change.position.toPointPx(), owner)
-            if (ownerLocal != null) {
-                points += ownerLocal
-                lassoController.updateLassoPath(LassoPathState(owner, points.toList()))
-            }
-            screenLength += (change.position - lastScreen).getDistance()
-            lastScreen = change.position
-            change.consume()
-        }
-    } finally {
-        if (!settled) withdraw()
-    }
-}
-
-/**
- * 올가미의 시작 게이트를 통과하지 못한 down(페이지 밖 회색 · 문서 밖)의 처분 [settle] — 손가락이면 올가미 시작 창
- * ([DrawingYieldWindow.isOpenForLasso]) 동안 미룬다. 첫 down 프레임에는 포인터가 하나라 두 손가락 확대 · 이동인지 아직 알 수 없다 —
- * 곧바로 처분하면 회색에서 시작한 두 손가락 조작이 선택을 잃는다.
- *
- * - 창 안에 세는 Touch 가 둘 이상: [DrawPathEnd.YieldToViewport] — 처분하지 않는다(엔진 승격이 viewport 조작으로 잇는다).
- * - 추적 포인터 손 뗌(tap): [settle] 뒤 [DrawPathEnd.Finished].
- * - 창이 닫힘(시간 — 입력 프레임으로 잰다): [settle] 뒤 [DrawPathEnd.Finished]. 이 프레임은 소비하지 않는다 — 남은 포인터는 다음
- *   프레임부터 잔여 대기가 받는다.
- * - 시스템 터치 취소: 처분 없이 [DrawPathEnd.Finished](취소는 처분하지 않는다).
- * - 스타일러스 · 그 밖 포인터: 두 손가락 판정이 없으므로 곧바로 [settle].
- *
- * 회색 · 문서 밖에서는 올가미 점을 쌓지 않는다.
- */
-private suspend fun AwaitPointerEventScope.awaitOutsideStartOrSettle(
-    firstDown: PointerInputChange,
-    touchSlop: Float,
-    settle: () -> Unit
-): DrawPathEnd {
-    val window = DrawingStartWindow(firstDown, touchSlop, slopCloses = false)
-    if (!window.applies) {
-        logOutsideStart("settle(reason=nonTouch)")
-        settle()
-        return DrawPathEnd.Finished
-    }
-    while (true) {
-        val event = awaitPointerEvent(PointerEventPass.Main)
-        val open = window.observe(event.trackedChange(firstDown.id))
-        if (event.countedTouchCount(firstDown.id) >= 2 && open) {
-            logOutsideStart("yield")
-            return DrawPathEnd.YieldToViewport(event)
-        }
-        if (event.isSystemPointerCancel()) {
-            logOutsideStart("cancel")
-            return DrawPathEnd.Finished
-        }
-        val change = event.trackedChange(firstDown.id)
-        if (change.changedToUp()) {
-            logOutsideStart("settle(reason=up)")
-            settle()
-            change.consume()
-            return DrawPathEnd.Finished
-        }
-        if (!open) {
-            logOutsideStart("settle(reason=window)")
-            settle()
-            return DrawPathEnd.Finished
-        }
-        change.consume()
-    }
-}
-
-private fun logOutsideStart(outcome: String) {
-    if (BuildConfig.DEBUG) {
-        AndroidLogger.debug(INPUT_LOG_TAG, "runLassoPath outside start: $outcome")
-    }
-}
-
-/** 추적 포인터를 뗄 때까지 이 gesture 의 이벤트를 흡수한다(소비) — 올가미의 long-press 뒤 남은 끌기가 아무것도 하지 않게. */
-private suspend fun AwaitPointerEventScope.absorbUntilUp(firstDown: PointerInputChange) {
-    while (true) {
-        val event = awaitPointerEvent(PointerEventPass.Main)
-        val change = event.trackedChange(firstDown.id)
-        event.changes.forEach { it.consume() }
-        if (change.changedToUp() || event.isSystemPointerCancel() || event.changes.none { it.pressed }) return
-    }
-}
-
-/**
- * [PenType.ERASER] 입력의 per-frame line-eraser 본문.
- *
- * caller([runStrokePath])가 first hit 직후 페이지 사각형 밖 down 을 시작 게이트로 걸러낸
- * 뒤에만 진입한다 — 본 함수 자체는 그 판정을 반복하지 않는다.
- *
- * # 책임
- *
- * 라인 지우개 (per-frame `eraseStrokeElementsAt` 호출) + 시각 커서(per-frame
- * `updateEraserCursor` / `clearEraserCursor` 호출) 를 결선한다. ERASER path 는
- * [HandwritingViewModel.startLiveStroke] / [HandwritingViewModel.continueLiveStroke] /
- * [HandwritingViewModel.endLiveStroke] / [EditorCommand.AddOverlay] dispatch 를 수행하지 않는다
- * (mutation 0 정합) — Document 에 ERASER stroke 가 추가되지 않으며, [HandwritingViewModel.liveStroke]
- * state 도 `null`(진행 중 stroke 없음)로 보존된다. [HandwritingViewModel.eraserCursor] state 는
- * 시각 피드백을 위해 이 함수가 직접 갱신한다.
- *
- * # 본문
- *
- * 1. **targetPageId 결정** — firstHit.pageId(지운 지점의 band, drag 내내 고정). eraser
- *    좌표(firstHit.point)와 동일 page 를 겨냥해 owner≠band 시 잘못된 page 의 stroke 를 지우는
- *    결함을 소거한다.
- * 2. **반경 산출** — 지역 함수 `radiusFor(pressure)` = [EraserSize.radiusEmu]`(penConfig.baseWidth,
- *    필압 반영이 켜져 있으면 pressure, 아니면 null)`. 프레임마다 한 번 부르고 그 값을 지우기·커서 둘 다에 넘긴다.
- * 3. **first frame 지우기 + updateEraserCursor** — firstHit 의 page-local EMU 좌표 + `radiusFor(firstDown.pressure)` 를
- *    같은 입력 프레임의 인자로 지우기와 커서에 넘긴다(targetPageId 는 firstHit.pageId 와 항상 같으므로 첫 프레임은 이탈
- *    판정이 없다). **손가락 지우개의 지연** — 손가락 펜 켬의 손가락이면([fingerPenJudge] non-null) 판정이 나기 전까지
- *    (중심 · 반경)을 입력 순서대로 쌓기만 하고 커서는 갱신한다. 판정이 잉크(slop 을 넘음)로 난 프레임(이 프레임의 hit 와
- *    무관) · 점(조금 길게 누른 뒤 손 뗌)으로 난 손 뗌에서 쌓인 순서대로 지운다(재생). tap · long-press 판정이면 버리고
- *    커서를 거둔다(놓음이 아니다 — [HandwritingViewModel.withdrawEraserCursor]). 시작 창 안 두 번째 손가락 · 시스템 터치
- *    취소(재생보다 먼저 본다) · 입력 코루틴 취소에서도 버린다 — 두 손가락을 함께 대면 아무것도 지우지 않는다. 시작 창이
- *    닫히는 것만으로는 재생하지 않는다. 스타일러스 · 지우개 입력은 첫 프레임부터 즉시 지운다.
- * 4. **drag / up loop** — awaitPointerEvent(Main pass) 추적:
- *    - **판정 대기 중 프레임 대기** — long-press deadline 까지만 기다리고, 오지 않으면 쌓아 둔 지우기를 버리고 커서를 거둔 뒤
- *      [DrawPathEnd.LongPress] 를 돌려준다.
- *    - **두 번째 손가락**(세는 Touch 포인터 2개 이상 — 손가락으로 지우는 중이면 시작 창 안일 때만) → 쌓아 둔 지우기를
- *      버리고 [DrawPathEnd.YieldToViewport] 로 진행 상태와 그 프레임을 돌려준다. 창이 닫혔으면 그 손가락을 무시하고 계속
- *      지운다. 호출자의 엔진 펌프가 `StrokeCancel`([HandwritingViewModel.cancelLiveStroke] +
- *      [HandwritingViewModel.clearEraserCursor])을 실행하고 같은 gesture 를 viewport 조작으로 잇는다.
- *    - **시스템 터치 취소**([isSystemPointerCancel] — 손 뗌 판정보다 먼저 본다) →
- *      쌓아 둔 지우기를 버리고 [HandwritingViewModel.cancelLiveStroke] + gesture 종료. 커서는 호출부([runStrokePath]
- *      ERASER 분기)의 `finally` 가 내리고, 이미 지운 획(손가락 지우개는 판정이 잉크로 난 뒤의 지우기)은 되살리지 않는다 — 같은
- *      `finally` 의 끝 확정([HandwritingViewModel.endErasing])으로 이 문지르기의 한 단위로 남는다.
- *    - **손가락 펜 판정** — 잉크면 쌓아 둔 지우기를 입력 순서대로 재생(이 프레임의 hit 와 무관)하고 이후 즉시 지운다. tap ·
- *      long-press 면 버리고 커서를 거둔 뒤 [DrawPathEnd.Tap](손 뗌 프레임, 소비하지 않음) · [DrawPathEnd.LongPress].
- *    - **drag, hit.pageId == targetPageId** → 매 frame `radiusFor(change.pressure)` 를 한 번 계산해 같은 입력 프레임의
- *      인자로 [HandwritingViewModel.eraseStrokeElementsAt](손가락 지우개의 판정 대기 동안은 쌓기)과
- *      [HandwritingViewModel.updateEraserCursor] 호출.
- *    - **drag, hit.pageId != targetPageId** (owner band 이탈 프레임) → 지우기·커서 갱신을 모두
- *      건너뛴다(`hit == null` 과 동형 skip — 대상 page 고정 정책은 in-band 프레임에만 적용).
- *      시각 커서만 [HandwritingViewModel.clearEraserCursor] 로 즉시 숨긴다 — 다른 page 의
- *      page-local 좌표를 이 owner 의 원점 위에 얹어 그리면(owner page-local 절대 EMU 계약
- *      위반) 커서가 펜에서 떨어져 이전 page 상단으로 튀므로, 직전 유효 위치 보존이 아니라 즉시
- *      숨김을 택한다.
- *    - **hit == null** (영역 밖) 인 경우 frame skip(지우기·커서 모두 갱신 없음, 직전 상태 보존
- *      — viewport 밖으로 나갔다 다시 들어올 때 자연스러운 path 재개).
- *    - **up** → (판정이 점이면 쌓아 둔 지우기 재생 뒤) [HandwritingViewModel.cancelLiveStroke] +
- *      [HandwritingViewModel.clearEraserCursor] 호출 + change.consume() + return.
- *
- * @param firstDown 첫 down [androidx.compose.ui.input.pointer.PointerInputChange] (caller 가
- *   consume 처리).
- * @param firstHit 첫 down 시점의 [PageLocalHit] (caller 가 산출).
- * @param mapping 화면 ↔ 페이지 좌표 변환.
- * @param penConfig 현재 [PenConfig] (penType=ERASER 가정 — caller 가 분기 보장).
- * @param handwritingViewModel [HandwritingViewModel] 인스턴스 — eraseStrokeElementsAt /
- *   cancelLiveStroke / updateEraserCursor / clearEraserCursor / withdrawEraserCursor dispatch 진입점. 문지르기 끝
- *   확정([HandwritingViewModel.endErasing])은 이 경로를 감싼 호출부([runStrokePath])의 `finally` 가 부른다.
- * @param touchSlop touch slop(화면 px) — 손가락으로 그릴 때 시작 창([DrawingYieldWindow])의 이동 한도.
- * @param fingerPenJudge 손가락 펜 켬의 손가락이면 그 판정 추적기(지우기를 판정까지 미룬다), 그 밖은 null(즉시 지운다).
- * @return 끝난 사유 — 시작 창 안에 닿은 두 번째 손가락(세는 Touch 포인터 2개 이상)이면 [DrawPathEnd.YieldToViewport],
- *   손가락 펜 판정이 tap · long-press 면 [DrawPathEnd.Tap] · [DrawPathEnd.LongPress], 그 밖은 [DrawPathEnd.Finished].
- *
- * @see HandwritingViewModel.eraseStrokeElementsAt
- * @see HandwritingViewModel.cancelLiveStroke
- * @see HandwritingViewModel.updateEraserCursor
- * @see HandwritingViewModel.clearEraserCursor
- * @see EraserSize.radiusEmu
- */
-private suspend fun AwaitPointerEventScope.runEraserPath(
-    firstDown: androidx.compose.ui.input.pointer.PointerInputChange,
-    firstHit: PageLocalHit,
-    mapping: ScreenPageMapping,
-    penConfig: PenConfig,
-    handwritingViewModel: HandwritingViewModel,
-    touchSlop: Float,
-    fingerPenJudge: FingerPenJudge?
-): DrawPathEnd {
-    // 1. targetPageId 결정 — firstHit.pageId(지운 stroke 가 놓인 band). eraser 좌표(firstHit.point)
-    //    와 동일 page 를 겨냥해 owner≠band 시 잘못된 page 의 stroke 를 지우는 결함을 소거한다.
-    val targetPageId = firstHit.pageId
-
-    // 2. 반경 산출 — 크기 값(pt) → 반경(EMU) 산식은 EraserSize 하나. 필압 반영이 꺼져 있으면 필압을
-    //    넘기지 않아 제스처 내내 같은 값이다. 한 프레임에서 한 번 계산해 지우기·커서 둘 다에 넘긴다.
-    fun radiusFor(pressure: Float): Long =
-        EraserSize.radiusEmu(penConfig.baseWidth, pressure.takeIf { penConfig.eraserPressureEnabled })
-    val firstRadiusEmu = radiusFor(firstDown.pressure)
-
-    // 손가락 지우개(손가락 펜 판정 있음)는 판정이 나기 전까지 지우지 않고 (중심 · 반경)을 입력 순서대로 쌓는다. 판정이 잉크로
-    //   난 프레임 · 점으로 난 손 뗌에서 쌓인 순서대로 지우고(재생), tap · long-press · 시작 창 안 두 번째 손가락 · 시스템 터치
-    //   취소에서는 버린다. 입력 코루틴 취소에서는 지역 버퍼라 함께 사라진다(지우지 않음). 스타일러스 · 지우개 입력은 즉시 지운다.
-    val startWindow = DrawingStartWindow(firstDown, touchSlop)
-    var deferring = fingerPenJudge != null
-    val deferred = mutableListOf<Pair<PointEMU, Long>>()
-
-    fun eraseAt(center: PointEMU, radiusEmu: Long) {
-        // PointEMU.x/y (Long EMU) / EraserSize.radiusEmu (Long EMU) → eraseStrokeElementsAt 직접 정합 — narrow conversion 0.
-        handwritingViewModel.eraseStrokeElementsAt(
-            pageId = targetPageId,
-            eraserCenterX = center.x,
-            eraserCenterY = center.y,
-            eraserRadius = radiusEmu
-        )
-    }
-
-    fun flushDeferred(reason: String) {
-        if (BuildConfig.DEBUG) {
-            AndroidLogger.debug(INPUT_LOG_TAG, "runEraserPath deferred flush n=${deferred.size} ($reason) ${startWindow.describe()}")
-        }
-        deferred.forEach { (center, radiusEmu) -> eraseAt(center, radiusEmu) }
-        deferred.clear()
-        deferring = false
-    }
-
-    fun discardDeferred(reason: String) {
-        if (deferring && BuildConfig.DEBUG) {
-            AndroidLogger.debug(INPUT_LOG_TAG, "runEraserPath deferred discarded n=${deferred.size} ($reason)")
-        }
-        deferred.clear()
-        deferring = false
-    }
-
-    // 3. first frame — firstHit 의 page-local EMU 좌표. 손가락 지우개는 쌓고, 그 밖은 즉시 지운다. 시각 커서는 둘 다 같은
-    //   입력 프레임의 인자(targetPageId/firstHit.point/firstRadiusEmu)로 각인한다 — 시각=히트 동일 값 소비.
-    if (deferring) {
-        deferred += firstHit.point to firstRadiusEmu
-    } else {
-        eraseAt(firstHit.point, firstRadiusEmu)
-    }
-    handwritingViewModel.updateEraserCursor(
-        ownerPageId = targetPageId,
-        center = firstHit.point,
-        radiusEmu = firstRadiusEmu
-    )
-
-    if (BuildConfig.DEBUG) {
-        AndroidLogger.debug(
-            INPUT_LOG_TAG,
-            "runEraserPath first frame: targetPageId=${targetPageId.raw}, " +
-                "pageLocalEMU=(${firstHit.point.x}, ${firstHit.point.y}), " +
-                "radiusEmu=$firstRadiusEmu, pressure=${firstDown.pressure}, " +
-                "pressureEnabled=${penConfig.eraserPressureEnabled}, deferred=$deferring"
-        )
-    }
-
-    // 4. drag / up loop — per-frame 지우기(판정 대기 동안은 쌓기) + up 시점 cancelLiveStroke.
-    while (true) {
-        // 손가락 펜 판정 대기 중이면 다음 프레임을 long-press deadline 까지만 기다린다 — 오지 않으면 정지 hold 의 long-press:
-        //   쌓아 둔 지우기를 버리고 커서를 거둔 뒤(소멸이 아니다) 엔진의 타임아웃으로 넘긴다.
-        val event = if (fingerPenJudge != null && fingerPenJudge.pending) {
-            withTimeoutOrNull(fingerPenJudge.remainingMillis()) { awaitPointerEvent(PointerEventPass.Main) }
-        } else {
-            awaitPointerEvent(PointerEventPass.Main)
-        }
-        if (event == null) {
-            fingerPenJudge?.onDeadline()
-            discardDeferred("long-press")
-            handwritingViewModel.withdrawEraserCursor()
-            if (BuildConfig.DEBUG) {
-                AndroidLogger.debug(INPUT_LOG_TAG, "runEraserPath fingerPen long-press: withdraw ${fingerPenJudge?.describe()}")
-            }
-            return DrawPathEnd.LongPress
-        }
-        val windowOpen = startWindow.observe(event.trackedChange(firstDown.id))
-        val pressedCount = event.countedTouchCount(firstDown.id)
-
-        // 두 번째 손가락(세는 Touch 포인터 2개 이상) → 시작 창 안이면 쌓아 둔 지우기를 버리고 이 프레임을 엔진에 넘긴다(펜
-        //   경로와 같다) — 손가락 지우개는 아무것도 지우지 않았다. 엔진의 2-finger 승격이 낸 StrokeCancel 을 호출자의 펌프가
-        //   실행해 라이브 상태와 지우개 커서를 거두고, 같은 gesture 가 viewport 조작으로 이어진다. 창이 닫혔으면 그 손가락을
-        //   무시하고 이 프레임을 지우기 프레임으로 처리한다(판정 대기 중이면 계속 쌓는다).
-        if (pressedCount >= 2 && !windowOpen) {
-            startWindow.noteIgnored("runEraserPath")
-        }
-        if (pressedCount >= 2 && windowOpen) {
-            discardDeferred("yield")
-            if (BuildConfig.DEBUG) {
-                AndroidLogger.debug(INPUT_LOG_TAG, "runEraserPath yield: 2-finger detected mid-stroke ${startWindow.describe()}")
-            }
-            return DrawPathEnd.YieldToViewport(event)
-        }
-
-        // 시스템 터치 취소 → 쌓아 둔 지우기를 버리고(진행 조작 비확정) 라이브 상태를 정리한 뒤 gesture 종료. 재생보다 먼저
-        //   본다 — 취소 프레임이 판정을 잉크로 낼 만큼 움직였어도 버린다. 지우개 커서는 이 경로를 감싼 호출부의 finally 가
-        //   내린다. 이미 지운 획(손가락 지우개는 판정이 잉크로 난 뒤의 지우기)은 되살리지 않고, 같은 finally 의 끝 확정으로 이
-        //   문지르기의 한 단위로 남는다.
-        if (event.isSystemPointerCancel()) {
-            discardDeferred("system cancel")
-            handwritingViewModel.cancelLiveStroke()
-            if (BuildConfig.DEBUG) {
-                AndroidLogger.debug(INPUT_LOG_TAG, "runEraserPath cancelLiveStroke: system pointer cancel")
-            }
-            return DrawPathEnd.Finished
-        }
-
-        // 추적 포인터(첫 down) — 함께 눌린 다른 포인터(손바닥 등)의 위치가 섞이지 않는다.
-        val change = event.trackedChange(firstDown.id)
-
-        // 손가락 펜 판정 — 판정 대기 중일 때만 갱신한다. 잉크면 쌓아 둔 지우기를 입력 순서대로 재생하고(이 프레임의 hit 와
-        //   무관) 이후는 즉시 지운다. tap · long-press 면 버리고 커서를 거둔 뒤 넘긴다(tap 은 손 뗌 프레임을 소비하지 않은 채).
-        //   점은 아래 손 뗌 처리에서 재생한다.
-        val verdict = fingerPenJudge?.let { if (it.pending) it.observe(change) else it.verdict }
-        if (verdict == FingerPenTouch.Verdict.TAP || verdict == FingerPenTouch.Verdict.LONG_PRESS) {
-            discardDeferred(verdict.name)
-            handwritingViewModel.withdrawEraserCursor()
-            if (BuildConfig.DEBUG) {
-                AndroidLogger.debug(INPUT_LOG_TAG, "runEraserPath fingerPen $verdict: withdraw ${fingerPenJudge?.describe()}")
-            }
-            return if (verdict == FingerPenTouch.Verdict.TAP) DrawPathEnd.Tap(event) else DrawPathEnd.LongPress
-        }
-        if (deferring && verdict == FingerPenTouch.Verdict.INK) {
-            flushDeferred("ink")
-        }
-
-        if (change.changedToUp()) {
-            // 점(조금 길게 누른 뒤 손 뗌 — 콕 찍어 지우기) — 쌓아 둔 지우기를 재생한다.
-            if (deferring) {
-                flushDeferred("up")
-            }
-            // up — cancelLiveStroke (정합 — mutation 0) + clearEraserCursor. endLiveStroke /
-            //   AddOverlay dispatch 0 — ERASER stroke 자체는 Document 에 추가 안 됨.
-            handwritingViewModel.cancelLiveStroke()
-            handwritingViewModel.clearEraserCursor()
-            if (BuildConfig.DEBUG) {
-                AndroidLogger.debug(
-                    INPUT_LOG_TAG,
-                    "runEraserPath up — cancelLiveStroke: " +
-                        "targetPageId=${targetPageId.raw}"
-                )
-            }
-            change.consume()
-            return DrawPathEnd.Finished
-        } else {
-            // drag — per-frame eraseStrokeElementsAt + updateEraserCursor/clearEraserCursor.
-            //   좌표 변환은 부를 때의 배율 · pivot 으로 한다 — 끄는 도중 확대가 바뀌어도 맞는다.
-            val hit = mapping.pageLocalAt(change.position.toPointPx())
-            if (hit != null) {
-                if (hit.pageId == targetPageId) {
-                    val frameRadiusEmu = radiusFor(change.pressure)
-                    // 지운 지점과 owner band 가 같은 프레임 — 손가락 지우개의 판정 대기 동안은 쌓고, 그 밖은 즉시 지운다.
-                    //   커서는 같은 입력 프레임의 인자로 갱신(시각=히트 동일 값 소비).
-                    if (deferring) {
-                        deferred += hit.point to frameRadiusEmu
-                    } else {
-                        eraseAt(hit.point, frameRadiusEmu)
-                    }
-                    handwritingViewModel.updateEraserCursor(
-                        ownerPageId = targetPageId,
-                        center = hit.point,
-                        radiusEmu = frameRadiusEmu
-                    )
-                } else {
-                    // owner band 이탈 프레임 — hit.point 는 다른 page 의 page-local EMU 이므로
-                    //   targetPageId 의 원점 위에 얹어 지우면(owner page-local 절대 EMU 계약
-                    //   위반) 엉뚱한 page 의 stroke 를 지운다. 지우기·커서 갱신을 모두 건너뛰고
-                    //   (frame skip — hit == null 과 동형), 커서는 즉시 숨긴다 — 정지한 잔상이
-                    //   시각=히트 정합 주장을 오히려 훼손한다.
-                    handwritingViewModel.clearEraserCursor()
-                }
-            }
-            // hit == null (cumulative content 영역 밖) 인 경우도 지우기·커서 갱신은 동일하게
-            //   frame skip 이나, 커서는 숨기지 않고 직전 상태를 보존한다 — 사용자가 viewport 밖으로
-            //   ERASER 를 끌고 나갔다 다시 들어올 때 자연스러운 path 재개.
-            change.consume()
-        }
-    }
-}
-
-/**
- * [InputMode.ShapeDrawing] 입력의 도형 그리기 stroke 본문.
- *
- * # 책임
- *
- * 도형 그리기 path 를 결선한다. ShapeDrawing path 는 PointerType
- * 무관 (Stylus / Touch / Mouse 를 받는다 — 배치 모드가 아닌 지우개 입력(지우개 끝 · 측면 버튼을 누른 스타일러스)은
- * caller 가 먼저 지우개 path 로 보낸다. caller 의 ShapeDrawing 분기가 mode-driven
- * routing 결정) 으로 (1) drag start [ShapeViewModel.startDrawing] (2) drag move
- * [ShapeViewModel.updateDrawing] (3) drag up [ShapeViewModel.commitShape] path 를 수행한다.
- *
- * [ShapeViewModel.commitShape] 본문은 최소 도형 크기 검증 ([ShapeViewModel] 의 `MIN_SHAPE_SIZE_EMU`
- * — 91,440 EMU = 0.1 inch ≈ 2.54mm) + [EditorCommand.AddOverlay] dispatch 를 자체 수행 — 본 helper 는 별도
- * dispatch path 부재 (책임 분리 — ShapeViewModel = 도형 산출 + dispatch SSoT). dispatch target 은
- * [ShapeViewModel.startDrawing] 이 각인한 [com.starpiece.typen.application.viewmodel.LiveShapeState.ownerPageId]
- * 만을 소비하며, 본 helper 는 [ShapeViewModel.commitShape] 에 별도 pageId 를 전달하지 않는다.
- *
- * # 본문
- *
- * 1. **first hit + 시작 게이트** — [ScreenPageMapping.pageLocalAt] 위임. hit
- *    miss 시 gesture 종료(cumulative content 영역 밖 — 도형 그리기 시작 0). hit 이 성립해도 그
- *    지점이 [ScreenPageMapping.isOutsidePageRect] 로 페이지 사각형 밖이면 [onTapOutsidePage] 를 호출하고
- *    gesture 를 종료한다 — 그리기 시작은 페이지 사각형 안 down 에서만 일어난다.
- * 2. **owner=band 각인** — firstHit.pageId(도형을 그린 band). geometry 를 표현한 band 가 곧
- *    owner 이며, [ShapeViewModel.startDrawing] 이 이 값을
- *    [com.starpiece.typen.application.viewmodel.LiveShapeState.ownerPageId] 로 1회 각인한다
- *    (본 helper 에 dispatch target 지역 변수 없음 — 인자 이중화 제거).
- * 3. **startDrawing** — firstHit.pageId(owner=band) + first hit 의 page-local
- *    [com.starpiece.typen.domain.layout.model.PointEMU] 로 [ShapeViewModel.startDrawing] dispatch
- *    — owner 를 [com.starpiece.typen.application.viewmodel.LiveShapeState.ownerPageId] 로 1회
- *    각인하고 [ShapeViewModel.liveShapeState] StateFlow 를 활성화한다(SSoT — ShapeLayer 의
- *    collectAsState 결선 자연 시각화).
- * 4. **drag / up loop** — awaitPointerEvent(Main pass) 추적:
- *    - **두 번째 손가락**(세는 Touch 포인터 2개 이상 — 손가락으로 그리는 중이면 시작 창 안일 때만, 창이 닫혔으면 무시하고
- *      계속 그린다) → 그리던 도형을 여기서 취소하지 않고
- *      [DrawPathEnd.YieldToViewport] 로 진행 상태([GestureState.ShapeDrawing])와 그 프레임을 돌려준다. 호출자의 엔진
- *      펌프가 `ShapeDrawCancel`([ShapeViewModel.cancelDrawing])을 실행하고 같은 gesture 를 viewport 조작으로 잇는다.
- *    - **시스템 터치 취소**([isSystemPointerCancel] — 손 뗌 판정보다 먼저 본다) →
- *      [ShapeViewModel.cancelDrawing] + gesture 종료. 그리던 도형을 버리고, 다음 터치는 새 gesture 로
- *      시작한다.
- *    - **입력 코루틴 취소**(pointerInput key 변경 · composition 이탈 — 위 어느 종료에도 닿지 않고 루프를 벗어남) →
- *      `finally` 의 [ShapeViewModel.cancelDrawing] 으로 그리던 도형을 거둔다(취소 — 도형 도구 무장 유지).
- *    - **drag** → [ScreenPageMapping.ownerLocalAt](owner=firstHit.pageId)
- *      로 owner-local 무clamp 사상한 점을 그대로 [ShapeViewModel.updateDrawing] 에 dispatch 한다 — 끝점의
- *      owner page 사각형 축별 clamp 와 선 잉크 돌출량 안쪽 clamp 는 `updateDrawing`
- *      (→ `ElementPagePlacement.drawingEndpoint`)이 한다(clamp 전 포인터로 막힌 변을 재야 하므로 여기서 자르지
- *      않는다). 문서 주축 범위 밖 프레임도 같은 무clamp 사상을 넘긴다. null(owner page 미발견)인 프레임만 frame skip.
- *    - **up** → [ShapeViewModel.commitShape] dispatch (인자 없음 — target 은 각인된
- *      ownerPageId 만을 소비) + change.consume() + return. ShapeViewModel 본문이 최소 도형 크기
- *      검증 + AddOverlay dispatch 자체 수행.
- *
- * # firstDown.consume() — caller 책임
- *
- * 본 helper 는 firstDown.consume() 을 직접 호출하지 않는다 — caller (EditorInputLayer 본문의 진입 라우팅
- * `ShapeDrawing` 갈래) 가 routing 결정 직후 firstDown.consume() 즉시 호출한다(잉크 경로와 같은 패턴).
- *
- * # PointerType 무관 routing (정합)
- *
- * 본 helper 의 firstDown.type 분기는 시작 창 적용 여부 하나다(Touch 추적만 — 마우스 · Unknown 추적은 두 번째 손가락에서
- * 시점과 무관하게 양보, 스타일러스 추적은 손가락을 세지 않는다). 엔진 진입 판정이 도형 모드의 down 을 포인터 종류 무관(지우개
- * 입력 외)으로 `ShapeDrawing` 에 보내고, caller 의 진입 라우팅이 그 상태를 본 helper 로 routing (mode-driven path — 도형 그리기
- * 시점에 사용자가 손가락 / 스타일러스 / 마우스 모두 사용 가능).
- *
- * @param firstDown 첫 down [androidx.compose.ui.input.pointer.PointerInputChange] (caller 가
- *   awaitFirstDown 으로 획득 + consume 처리).
- * @param mapping 화면 ↔ 페이지 좌표 변환.
- * @param shapeViewModel [ShapeViewModel] 인스턴스 — startDrawing / updateDrawing / commitShape /
- *   cancelDrawing dispatch 진입점.
- * @param onTapOutsidePage first hit 이 페이지 사각형 밖(시작 게이트)일 때 호출되는 callback — 호출자가
- *   IME 세션 비활성화를 수행한다(editor Spec §24.5 여백 tap ① 과 같은 처분).
- * @param touchSlop touch slop(화면 px) — 손가락으로 그릴 때 시작 창([DrawingYieldWindow])의 이동 한도.
- * @return 끝난 사유 — 시작 창 안에 닿은 두 번째 손가락(세는 Touch 포인터 2개 이상)이면 [DrawPathEnd.YieldToViewport],
- *   그 밖은 [DrawPathEnd.Finished].
- *
- * @see ShapeViewModel.startDrawing
- * @see ShapeViewModel.updateDrawing
- * @see ShapeViewModel.commitShape
- * @see ShapeViewModel.cancelDrawing
- * @see InputMode.ShapeDrawing
- */
-private suspend fun AwaitPointerEventScope.runShapePath(
-    firstDown: androidx.compose.ui.input.pointer.PointerInputChange,
-    mapping: ScreenPageMapping,
-    shapeViewModel: ShapeViewModel,
-    touchSlop: Float,
-    onTapOutsidePage: () -> Unit
-): DrawPathEnd {
-    // 1. first hit + 시작 게이트 — 손글씨 · 지우개 · 올가미와 같은 해상([resolveDrawingStart]).
-    val firstHit: PageLocalHit = resolveDrawingStart(
-        firstDown = firstDown,
-        mapping = mapping,
-        onTapOutsidePage = onTapOutsidePage,
-        logLabel = "runShapePath"
-    ) ?: return DrawPathEnd.Finished
-
-    // 2. owner=band 각인 — firstHit.pageId(도형을 그린 band). geometry 를 표현한 band 가 곧
-    //    owner (runStrokePath 와 sibling 정합). dispatch target 은 ShapeViewModel.startDrawing 이
-    //    LiveShapeState.ownerPageId 로 각인한 값뿐이며 commitShape 이 그것만 소비한다 — 본 helper
-    //    에 별도 target 지역 변수를 두지 않는다(인자 이중화 제거).
-
-    // 3. startDrawing — firstHit.pageId 를 owner 로 각인 + first hit 의 page-local PointEMU 로
-    //    ShapeViewModel.liveShapeState 활성화. PointEMU 는 firstHit.point 직접 활용
-    //    (PageLocalHit.point: PointEMU 정합).
-    shapeViewModel.startDrawing(firstHit.pageId, firstHit.point)
-
-    if (BuildConfig.DEBUG) {
-        AndroidLogger.debug(
-            INPUT_LOG_TAG,
-            "runShapePath startDrawing: ownerPageId=${firstHit.pageId.raw}, " +
-                "pageLocalEMU=(${firstHit.point.x}, ${firstHit.point.y})"
-        )
-    }
-
-    // 4. drag / up loop.
-    // 손 뗌 · 시스템 터치 취소 · 두 번째 손가락 핸드오프 어느 것으로도 끝나지 않고 루프를 벗어나면(입력 코루틴 취소 —
-    //   pointerInput key 변경 · composition 이탈) 그리던 도형을 거둔다(취소 — 도형 도구 무장 유지).
-    var settled = false
-    val startWindow = DrawingStartWindow(firstDown, touchSlop)
-    try {
-        while (true) {
-            val event = awaitPointerEvent(PointerEventPass.Main)
-            val windowOpen = startWindow.observe(event.trackedChange(firstDown.id))
-            val pressedCount = event.countedTouchCount(firstDown.id)
-
-            // 두 번째 손가락(세는 Touch 포인터 2개 이상) → 시작 창 안이면 그리던 도형과 이 프레임을 엔진에 넘긴다. 도형은
-            //   여기서 취소하지 않는다 — 엔진의 2-finger 승격이 낸 ShapeDrawCancel 을 호출자의 펌프가 실행하고, 같은 gesture 가
-            //   viewport 조작으로 이어진다. 창이 닫혔으면 그 손가락을 무시하고 계속 그린다(손가락이 추적일 때만 창이 닫힌다 —
-            //   마우스 · Unknown 추적은 지금처럼 양보).
-            if (pressedCount >= 2 && !windowOpen) {
-                startWindow.noteIgnored("runShapePath")
-            }
-            if (pressedCount >= 2 && windowOpen) {
-                if (BuildConfig.DEBUG) {
-                    AndroidLogger.debug(INPUT_LOG_TAG, "runShapePath yield: 2-finger detected mid-drawing ${startWindow.describe()}")
-                }
-                settled = true
-                return DrawPathEnd.YieldToViewport(event)
-            }
-
-            // 시스템 터치 취소 → 그리던 도형을 버리고 gesture 종료(손 뗌 판정보다 먼저 — runStrokePath 와 같은 이유).
-            if (event.isSystemPointerCancel()) {
-                shapeViewModel.cancelDrawing()
-                if (BuildConfig.DEBUG) {
-                    AndroidLogger.debug(INPUT_LOG_TAG, "runShapePath cancelDrawing: system pointer cancel")
-                }
-                settled = true
-                return DrawPathEnd.Finished
-            }
-
-            // 추적 포인터(첫 down) — 함께 눌린 다른 포인터(손바닥 등)의 위치가 섞이지 않는다.
-            val change = event.trackedChange(firstDown.id)
-
-            if (change.changedToUp()) {
-                // up — commitShape (ShapeViewModel 본문이 최소 도형 크기 검증 + owner 각인값 기준
-                //   AddOverlay dispatch 자체 수행 — 본 helper 는 dispatch path 부재, 인자 전달 0).
-                shapeViewModel.commitShape()
-                if (BuildConfig.DEBUG) {
-                    AndroidLogger.debug(
-                        INPUT_LOG_TAG,
-                        "runShapePath commitShape: ownerPageId=${firstHit.pageId.raw}"
-                    )
-                }
-                change.consume()
-                settled = true
-                return DrawPathEnd.Finished
-            } else {
-                // drag — owner(firstHit.pageId) 기준 page-local EMU 로 무clamp 사상한 점을 그대로 넘긴다 — 끝점
-                //   clamp(owner page 사각형 → 돌출량 안쪽)는 ShapeViewModel.updateDrawing 이 한다.
-                //   ShapeViewModel.liveShapeState 갱신 → ShapeLayer 의 collectAsState 자연 시각화(SSoT 정합).
-                //   좌표 변환은 부를 때의 배율 · pivot 으로 한다 — 끄는 도중 확대가 바뀌어도 맞는다.
-                val ownerLocal = mapping.ownerLocalAt(change.position.toPointPx(), firstHit.pageId)
-                if (ownerLocal != null) {
-                    shapeViewModel.updateDrawing(ownerLocal)
-                }
-                // null (owner page 미발견) 인 프레임만 frame skip. 문서 주축 범위 밖 프레임도 무clamp 사상을 넘긴다.
-                change.consume()
-            }
-        }
-    } finally {
-        if (!settled) {
-            shapeViewModel.cancelDrawing()
-        }
     }
 }

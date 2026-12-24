@@ -101,12 +101,14 @@ class InputPackageBoundaryGateTest {
 
     private companion object {
         const val INPUT_SOURCE_DIRECTORY = "src/main/java/com/starpiece/typen/presentation/compose/screens/input"
-        const val MIN_INPUT_FILES = 17
+        const val MIN_INPUT_FILES = 21
         const val HANDLER_FILE_SUFFIX = "InputHandler.kt"
 
         /** 없어지면 안 되는 처리기 — 이름이 바뀌어 검사 대상에서 조용히 빠지는 것을 막는다. */
-        val HANDLER_FILES =
-            listOf("TextInputHandler.kt", "ElementInputHandler.kt", "LassoInputHandler.kt", "PlacementInputHandler.kt")
+        val HANDLER_FILES = listOf(
+            "TextInputHandler.kt", "ElementInputHandler.kt", "LassoInputHandler.kt", "PlacementInputHandler.kt",
+            "PenInputHandler.kt", "EraserInputHandler.kt", "ShapeInputHandler.kt"
+        )
 
         val HANDLER_NAME = Regex("""\b\w+InputHandler\b""")
         val HANDLER_FORBIDDEN_REFERENCE =

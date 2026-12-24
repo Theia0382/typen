@@ -46,7 +46,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * `runStrokePath` / `runShapePath` / `runEraserPath` 의 owner 기준 연속 사상과 페이지 사각형
+ * 펜 · 도형 · 지우개 처리기의 owner 기준 연속 사상과 페이지 사각형
  * 시작 게이트를 봉인한다(ADR-0127).
  *
  * # 규칙 요지

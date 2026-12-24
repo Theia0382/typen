@@ -48,7 +48,8 @@ internal class ActionFrame(
  *   `TextLongPress` · `SelectionHandleGrab` 만 소비한다
  *
  * @param element null(미배선)이면 element 액션을 실행하지 않는다.
- * @param lasso null(미배선)이면 묶음 액션을 실행하지 않는다.
+ * @param lasso null(미배선)이면 묶음 액션과 올가미 취소를 실행하지 않는다.
+ * @param shape null(미배선)이면 도형 취소를 실행하지 않는다.
  * @param rotationSnapEnabled 회전 스냅 설정 — 회전 프레임마다 다시 읽는다.
  * @param tickClock 합성 tick 프레임의 시각. 포인터 이벤트의 `uptimeMillis` 와 같은 시각축이어야 한다.
  */
@@ -57,8 +58,10 @@ internal class GestureActionRouter(
     private val element: ElementInputHandler?,
     private val lasso: LassoInputHandler?,
     private val placement: PlacementInputHandler,
+    private val pen: PenInputHandler,
+    private val eraser: EraserInputHandler,
+    private val shape: ShapeInputHandler?,
     private val viewport: ViewportWriter,
-    private val drawingCancel: DrawingCancelHooks,
     private val rotationSnapEnabled: () -> Boolean,
     private val tickClock: () -> Long
 ) {
@@ -150,10 +153,15 @@ internal class GestureActionRouter(
 
                 GestureAction.PlacementCancel -> placement.cancel(session.placement)
 
-                // ── 그리기 취소 — 그리기 경로가 두 번째 손가락에서 넘긴 진행 상태를 거둔다 ──
-                GestureAction.StrokeCancel -> drawingCancel.onStrokeCancel()
-                GestureAction.ShapeDrawCancel -> drawingCancel.onShapeCancel()
-                GestureAction.LassoCancel -> drawingCancel.onLassoCancel()
+                // ── 그리기 취소 — 그리기 루프가 두 번째 손가락에서 넘긴 진행 상태를 거둔다 ──
+                // 획과 지우개는 엔진에서 같은 상태라 둘 다 거둔다. 그리던 쪽이 아니면 무동작이다.
+                GestureAction.StrokeCancel -> {
+                    pen.cancel()
+                    eraser.hideCursor()
+                }
+
+                GestureAction.ShapeDrawCancel -> shape?.cancel()
+                GestureAction.LassoCancel -> lasso?.cancel()
 
                 // ── 화면 이동 ──
                 is GestureAction.ViewportTransform ->

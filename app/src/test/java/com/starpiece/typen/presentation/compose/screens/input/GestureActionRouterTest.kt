@@ -9,10 +9,10 @@ import androidx.compose.ui.unit.IntSize
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.typen.BaseTest
+import com.starpiece.typen.application.viewmodel.HandwritingViewModel
 import com.starpiece.typen.application.viewmodel.element.ElementControllerSet
 import com.starpiece.typen.application.viewmodel.element.ElementTransformController
 import com.starpiece.typen.application.viewmodel.element.ImageElementRebuilder
-import com.starpiece.typen.application.viewmodel.element.LassoSelectionController
 import com.starpiece.typen.application.viewmodel.element.ShapeElementRebuilder
 import com.starpiece.typen.domain.document.model.Document
 import com.starpiece.typen.domain.document.model.ElementId
@@ -21,6 +21,7 @@ import com.starpiece.typen.domain.document.model.ShapeElement
 import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.domain.editor.ExecutionOutcome
 import com.starpiece.typen.domain.editor.SelectionEdge
+import com.starpiece.typen.domain.handwriting.model.PenConfig
 import com.starpiece.typen.domain.layout.PageFlowAxis
 import com.starpiece.typen.domain.layout.TransformState
 import com.starpiece.typen.domain.layout.model.PointEMU
@@ -53,6 +54,7 @@ class GestureActionRouterTest : BaseTest() {
     private val document = Document.createEmpty()
     private val pageId = document.pages.first().id
     private val resolver = ViewportManagerImpl(PageFlowAxis.VERTICAL)
+    private val handwriting = mockk<HandwritingViewModel>(relaxed = true)
     private val mapping = testMapping({ document }, resolver, dpi = 72f)
     private val pos = PointPx(200f, 200f)
     private val base = GrabBase(pageId, PointEMU(2_540_000L, 2_540_000L))
@@ -154,7 +156,7 @@ class GestureActionRouterTest : BaseTest() {
     private fun router(
         element: ElementInputHandler? = ElementInputHandler(mapping, controllers(), onSelectionChanging = {}),
         lasso: LassoInputHandler? =
-            LassoInputHandler(mapping, mockk<LassoSelectionController>(relaxed = true), onSelectionChanging = {}),
+            testLassoHandler(mapping, mockk(relaxed = true)),
         viewportSize: IntSize = IntSize(600, 1200)
     ): GestureActionRouter = GestureActionRouter(
         text = testTextInputHandler(
@@ -165,6 +167,9 @@ class GestureActionRouterTest : BaseTest() {
         element = element,
         lasso = lasso,
         placement = testPlacementHandler(mapping),
+        pen = PenInputHandler(mapping, handwriting, PenConfig()),
+        eraser = EraserInputHandler(mapping, handwriting),
+        shape = ShapeInputHandler(mapping, mockk(relaxed = true)),
         viewport = ViewportWriter(
             mapping = mapping,
             transformStateProvider = { TransformState.IDENTITY },
@@ -172,7 +177,6 @@ class GestureActionRouterTest : BaseTest() {
             viewportSizeProvider = { viewportSize },
             onViewportTransform = {}
         ),
-        drawingCancel = DrawingCancelHooks(onStrokeCancel = {}, onShapeCancel = {}, onLassoCancel = {}),
         rotationSnapEnabled = { true },
         tickClock = { 0L }
     )

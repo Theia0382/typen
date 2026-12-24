@@ -5,6 +5,8 @@ import androidx.compose.ui.unit.IntSize
 import com.starpiece.typen.application.viewmodel.EditorViewModel
 import com.starpiece.typen.application.viewmodel.TextInteractionSession
 import com.starpiece.typen.application.viewmodel.element.ElementControllerSet
+import com.starpiece.typen.application.viewmodel.element.LassoKind
+import com.starpiece.typen.application.viewmodel.element.LassoSelectionController
 import com.starpiece.typen.domain.document.model.Document
 import com.starpiece.typen.domain.document.model.PageId
 import com.starpiece.typen.domain.document.model.ParagraphId
@@ -152,3 +154,22 @@ internal fun handleAnchorsAt(pageId: PageId, point: PointEMU): SelectionHandleAn
     val at = PageAnchoredPoint(pageId, point)
     return SelectionHandleAnchors(start = at, end = at, startFocusRef = at, endFocusRef = at)
 }
+
+/** 종류를 모두 고르는 올가미 처리기. */
+internal fun testLassoHandler(
+    mapping: ScreenPageMapping,
+    lasso: LassoSelectionController,
+    touchSlop: Float = 18f,
+    onLongPress: (PageId, PointEMU) -> Unit = { _, _ -> }
+): LassoInputHandler = LassoInputHandler(
+    mapping = mapping,
+    lasso = lasso,
+    kinds = { LassoKind.entries.toSet() },
+    touchSlop = touchSlop,
+    onLongPress = onLongPress,
+    onSelectionChanging = {}
+)
+
+/** 첫 down 에서 [elapsedMillis] 지난 프레임. */
+internal fun drawingSample(x: Float, y: Float, pressure: Float = 1f, elapsedMillis: Long = 0L): DrawingSample =
+    DrawingSample(PointPx(x, y), pressure, elapsedMillis, movedPx = 0f)
