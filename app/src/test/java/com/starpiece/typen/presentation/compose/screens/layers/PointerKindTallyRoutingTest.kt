@@ -63,6 +63,8 @@ import org.robolectric.annotation.Config
  * | 스타일러스 + 두 손가락 | 스타일러스 획 중 손가락 둘이 닿아 벌어진다 | 손가락을 세지 않는다 — 획 취소 0 · 확정 1, viewport 변형 0, 점 x 는 스타일러스 것 |
  * | 지우개 끝 + 두 손가락 | 지우개 끝으로 지우는 중 손가락 둘 | 손가락을 세지 않는다 — 합류 뒤 지우개 끝 점 (100, 200) px 에서 지우기, viewport 변형 0 |
  * | 도형 도구 + 스타일러스 + 두 손가락 | 스타일러스로 도형을 긋는 중 손가락 둘 | 도형 취소 0 · 확정 1, viewport 변형 0 |
+ * | 도형 도구 + 마우스 + 두 손가락 | 마우스로 도형을 200 ms 넘게 · slop 넘게 긋는 중 손가락 둘 | 손가락이었다면 시작 창이 닫힌 때지만 마우스는 언제나 양보한다 — 도형 취소 1 · 확정 0, viewport 변형 |
+ * | 도형 도구 + 마우스 (대조) | 같은 긋기를 손가락 없이 뗀다 | 도형 취소 0 · 확정 1, viewport 변형 0 |
  * | 스타일러스로 회색을 누른 채 두 손가락 | 페이지 밖 회색에서 스타일러스가 눌린 채(그리기 시작 게이트 미통과) 손가락 둘이 벌어진다 | viewport 변형 0 — 스타일러스가 눌린 동안은 진행 조작이 없어도 손가락을 세지 않는다 |
  * | 첫 프레임 두 손가락 (손가락-펜 · 도형 도구) | 입력 계층이 처음 받는 프레임에 손가락 둘이 이미 눌려 있다 | viewport 변형, 그리기 시작 0 |
  *
@@ -208,6 +210,47 @@ class PointerKindTallyRoutingTest : BaseTest() {
         verify(exactly = 0) { sv.cancelDrawing() }
         verify(exactly = 1) { sv.commitShape() }
         assertWithMessage("스타일러스가 눌린 동안 손가락 둘이 viewport 를 움직였다").that(transforms).isEmpty()
+    }
+
+    @Test
+    fun `도형 도구에서 마우스로 한참 그은 뒤 닿은 두 손가락에는 도형을 거두고 양보한다`() {
+        val sv = mockk<ShapeViewModel>(relaxed = true)
+        host(mockk(relaxed = true), fingerAsPen = false, inputMode = InputMode.ShapeDrawing, sv = sv)
+
+        val mouse = Pointer(id = 0, tool = MotionEvent.TOOL_TYPE_MOUSE)
+        val f1 = Pointer(id = 1, tool = MotionEvent.TOOL_TYPE_FINGER)
+        val f2 = Pointer(id = 2, tool = MotionEvent.TOOL_TYPE_FINGER)
+        down(mouse at (100f to 100f))
+        eventTime += 200L
+        move(listOf(mouse at (100f to 200f)))
+        verify(exactly = 1) { sv.startDrawing(any(), any()) }
+        verify(exactly = 0) { sv.cancelDrawing() }
+        pointerDown(listOf(mouse at (100f to 200f), f1 at (250f to 300f)), actionIndex = 1)
+        pointerDown(listOf(mouse at (100f to 200f), f1 at (250f to 300f), f2 at (350f to 300f)), actionIndex = 2)
+        move(listOf(mouse at (100f to 200f), f1 at (200f to 300f), f2 at (400f to 300f)))
+        pointerUp(listOf(mouse at (100f to 200f), f1 at (200f to 300f), f2 at (400f to 300f)), actionIndex = 2)
+        pointerUp(listOf(mouse at (100f to 200f), f1 at (200f to 300f)), actionIndex = 1)
+        up(mouse at (100f to 200f))
+
+        verify(exactly = 1) { sv.cancelDrawing() }
+        verify(exactly = 0) { sv.commitShape() }
+        assertWithMessage("두 손가락이 viewport 로 이어지지 않았다").that(transforms).isNotEmpty()
+    }
+
+    @Test
+    fun `대조 - 도형 도구에서 마우스로 그어 떼면 도형을 확정한다`() {
+        val sv = mockk<ShapeViewModel>(relaxed = true)
+        host(mockk(relaxed = true), fingerAsPen = false, inputMode = InputMode.ShapeDrawing, sv = sv)
+
+        val mouse = Pointer(id = 0, tool = MotionEvent.TOOL_TYPE_MOUSE)
+        down(mouse at (100f to 100f))
+        eventTime += 200L
+        move(listOf(mouse at (100f to 200f)))
+        up(mouse at (100f to 200f))
+
+        verify(exactly = 0) { sv.cancelDrawing() }
+        verify(exactly = 1) { sv.commitShape() }
+        assertThat(transforms).isEmpty()
     }
 
     @Test

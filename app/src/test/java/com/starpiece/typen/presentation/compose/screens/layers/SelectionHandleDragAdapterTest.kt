@@ -621,6 +621,80 @@ class SelectionHandleDragAdapterTest : BaseTest() {
         assertThat(dragActiveEvents).containsExactly(true).inOrder()
     }
 
+    /** 실 입력 계층에서 끝 핸들을 30 px 끌어 드래그를 성립시킨 채 둔다. 진행 신호와 dispatch 를 기록으로 돌려준다. */
+    private fun startHandleDrag(): Pair<List<Boolean>, List<EditorCommand>> {
+        val document = a5PageDoc()
+        val pageId = document.pages.first().id
+        val editorViewModel = mockk<EditorViewModel>(relaxed = true)
+        val selectionFlow = MutableStateFlow(
+            Selection(anchor = Cursor(ParagraphId.generate(), 0), focus = Cursor(ParagraphId.generate(), 5))
+        )
+        every { editorViewModel.selection } returns selectionFlow.asStateFlow()
+        val dispatched = mutableListOf<EditorCommand>()
+        every { editorViewModel.dispatch(any()) } answers { dispatched.add(firstArg()) }
+        val dragActiveEvents = mutableListOf<Boolean>()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
+
+        composeTestRule.setContent {
+            val density = LocalDensity.current
+            Box(Modifier.size(with(density) { nodeWidthPx.toDp() }, with(density) { nodeHeightPx.toDp() })) {
+                EditorInputLayer(
+                    documentProvider = { document },
+                    inputMode = InputMode.TextInput,
+                    fingerAsPenEnabled = false,
+                    penConfig = PenConfig(),
+                    eraserTipConfig = PenConfig(penType = PenType.ERASER),
+                    rotationSnapEnabled = true,
+                    handwritingViewModel = mockk(relaxed = true),
+                    editorViewModel = editorViewModel,
+                    inputCoordinateResolver = viewportManager,
+                    transformStateProvider = { TransformState.IDENTITY },
+                    dpi = dpi,
+                    tickClock = { composeTestRule.mainClock.currentTime },
+                    selectionHandleAnchorsProvider = { endHandleAnchors(pageId) },
+                    onSelectionDragActiveChanged = { dragActiveEvents.add(it) },
+                    modifier = Modifier.testTag(tag)
+                )
+            }
+        }
+        composeTestRule.onNodeWithTag(tag).performTouchInput {
+            down(0, Offset(downX, downY))
+            moveBy(0, Offset(30f, 0f))
+        }
+        composeTestRule.waitForIdle()
+        assertThat(dragActiveEvents).containsExactly(true)
+        assertThat(dispatched.count { it is EditorCommand.ExtendSelection }).isEqualTo(1)
+        return dragActiveEvents to dispatched
+    }
+
+    @Test
+    fun `second finger during a handle drag lowers the drag signal before the fingers are lifted`() {
+        val (dragActiveEvents, dispatched) = startHandleDrag()
+        val dispatchedBefore = dispatched.size
+
+        composeTestRule.onNodeWithTag(tag).performTouchInput {
+            down(1, Offset(450f, 500f))
+            moveBy(1, Offset(20f, 0f))
+        }
+        composeTestRule.waitForIdle()
+
+        // 손을 떼기 전 — 드래그 진행 신호는 두 번째 손가락이 닿은 프레임에 내려가고 선택은 더 늘지 않는다.
+        assertThat(dragActiveEvents).containsExactly(true, false).inOrder()
+        assertThat(dispatched).hasSize(dispatchedBefore)
+    }
+
+    @Test
+    fun `system cancel during a handle drag lowers the drag signal and dispatches nothing more`() {
+        val (dragActiveEvents, dispatched) = startHandleDrag()
+        val dispatchedBefore = dispatched.size
+
+        composeTestRule.onNodeWithTag(tag).performTouchInput { cancel() }
+        composeTestRule.waitForIdle()
+
+        assertThat(dragActiveEvents).containsExactly(true, false).inOrder()
+        assertThat(dispatched).hasSize(dispatchedBefore)
+    }
+
     /**
      * G26 — `pointerInput(fingerAsPenEnabled, inputMode, penConfig, elementControllers)` 의
      * key 에 `inputMode` 가 있어, 드래그 진행 중 다른 [InputMode] 로 전환되면 그 gesture 의
