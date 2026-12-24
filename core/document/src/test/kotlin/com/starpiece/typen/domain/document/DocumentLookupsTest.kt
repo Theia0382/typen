@@ -145,9 +145,8 @@ class DocumentLookupsTest {
     }
 
     @Test
-    fun `pageNumberOf - internal List 수신자 helper 와 공개 확장이 같은 값을 산출`() {
-        // 같은 Gradle 모듈(app) 테스트 소스셋이라 internal helper 에 직접 접근 가능 — 산식이
-        // 실제로 한 곳(List<Page>.pageNumberOf)에 있음을 등가로 확인(replica 아님).
+    fun `pageNumberOf - 페이지 목록 수신자와 문서 수신자가 같은 값을 산출`() {
+        // 산식이 실제로 한 곳(List<Page>.pageNumberOf)에 있음을 등가로 확인(replica 아님).
         assertThat(document.pages.pageNumberOf(ephemeralPageId))
             .isEqualTo(document.pageNumberOf(ephemeralPageId))
     }

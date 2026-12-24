@@ -36,7 +36,20 @@ class ModuleDependencyRuleTest {
     fun `이 저장소의 모듈 의존 선언을 읽는다`() {
         val app = stripKotlinComments(RepositorySources.repository.buildScripts().getValue("app").readText())
 
-        assertThat(declarationsIn(app)).contains(Declaration("testImplementation", "source-gate", testFixtures = true))
+        assertThat(declarationsIn(app)).containsAtLeast(
+            Declaration("implementation", "core/document", testFixtures = false),
+            Declaration("testImplementation", "source-gate", testFixtures = true),
+        )
+    }
+
+    /** 문서 모델은 모든 기능이 쓰는 바닥이다 — 다른 모듈이나 Android 를 쓰기 시작하면 그 의존이 전 모듈로 퍼진다. */
+    @Test
+    fun `문서 모듈은 다른 모듈과 Android 플러그인을 쓰지 않는다`() {
+        val script = stripKotlinComments(RepositorySources.repository.buildScripts().getValue("core/document").readText())
+
+        assertThat(script).contains("id(\"typen.kotlin-module\")")
+        assertWithMessage("문서 모듈의 모듈 의존").that(ANY_MODULE_REFERENCE.findAll(script).map { it.value }.toList()).isEmpty()
+        assertWithMessage("문서 모듈의 Android 참조").that(script.lowercase()).doesNotContain("android")
     }
 
     @Test

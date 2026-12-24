@@ -1,3 +1,5 @@
+import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -122,6 +124,17 @@ android {
 // main 에서 막아 둔 생성자(표지 TextRunConstructor · StrokeLodConstructor)를 테스트 컴파일에 허용한다
 optInTestOnlyConstructors()
 
+// Compose 컴파일러는 Compose 를 쓰지 않는 모듈의 클래스를 불안정으로 본다. 바뀌지 않는 값 클래스를 알려 주지 않으면 그 값을 받는
+// composable 이 값이 같아도 인스턴스가 다를 때마다 다시 그린다. 목록이 규칙과 맞는지는 core/document 의 ComposeStabilityListTest 가 본다
+val composeStabilityList = rootProject.layout.projectDirectory.file("config/compose-stability.conf")
+composeCompiler {
+    stabilityConfigurationFiles.add(composeStabilityList)
+}
+tasks.withType<KotlinCompile>().configureEach {
+    // Compose 플러그인은 이 파일을 컴파일 입력으로 등록하지 않는다 — 목록만 바뀌어도 다시 컴파일하게 한다
+    inputs.file(composeStabilityList).withPropertyName("composeStabilityList").withPathSensitivity(PathSensitivity.NONE)
+}
+
 // ── 수식 엔진(Rust 크레이트 typen-formula) 빌드 ─────────────────────────────────────────────────────────────
 // Android 대상(arm64-v8a)은 cargo-ndk 로 빌드해 빌드 유형마다 jniLibs 생성 원천으로 싣고, 호스트 대상은 엔진 통합 테스트와
 // Rust 테스트용으로 빌드한다. Rust 는 debug 앱에서도 release 프로필로 빌드한다(조판 시간 실측은 최적화한 엔진의 값이어야
@@ -198,6 +211,9 @@ tasks.register<Exec>("cargoTestHost") {
 }
 
 dependencies {
+    implementation(project(":core:document"))
+    testImplementation(testFixtures(project(":core:document"))) // TestBodies
+
     // ===== Jetpack Compose =====
     val composeBom = platform("androidx.compose:compose-bom:2024.09.03")
     implementation(composeBom)

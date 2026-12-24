@@ -10,7 +10,7 @@ import com.starpiece.typen.domain.document.model.RunId
  * 좌우 이동 · 한 글자 삭제 · 문단 분할)은 UTF-16 코드 유닛 한 칸 단위라 분할도 받은 offset
  * 그대로 가르고, 격상의 문단 범위 추출은 깨진 문자를 만들지 않도록 서로게이트 쌍을 보존한다.
  */
-internal enum class RunSplitBoundary {
+enum class RunSplitBoundary {
     /** 받은 코드 유닛 offset 그대로 가른다 — 편집 엔진의 문단 분할. */
     CodeUnit,
 
@@ -44,7 +44,7 @@ internal enum class RunSplitBoundary {
  * @param boundary Run 을 가로지를 때의 분할 위치 규칙.
  * @return Pair(좌측 Run 목록, 우측 Run 목록).
  */
-internal fun splitRunsAtCharOffset(
+fun splitRunsAtCharOffset(
     runs: List<Run>,
     charOffset: Int,
     boundary: RunSplitBoundary

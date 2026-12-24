@@ -23,4 +23,5 @@ dependencyResolutionManagement {
 rootProject.name = "Typen"
 include(":app")
 include(":benchmark")
+include(":core:document")
 include(":source-gate")

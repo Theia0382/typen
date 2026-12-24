@@ -12,7 +12,7 @@ package com.starpiece.typen.domain.layout
  *
  * @see CoordinateSystem
  */
-internal object CoordinateValidator {
+object CoordinateValidator {
 
     /**
      * DPI 최소값

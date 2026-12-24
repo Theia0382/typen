@@ -13,6 +13,7 @@ import java.io.File
  *
  * - [BodyKey] 와 하위 클래스는 `equals` · `hashCode` 를 재정의하지 않고, 그것을 생성하는 `data` · `value` 클래스도 아니다.
  * - 키 생성자(`StrokeBodyKey(` · `MediaBodyKey(`)와 [BodyKey] 상속은 `BodyKey.kt` 밖에 없다 — 발급은 [BodyKeys] 하나.
+ *   생성자가 `internal` 이고 [BodyKey] 가 봉인 타입이라 다른 모듈은 컴파일되지 않으므로, 이 모듈의 소스만 본다.
  */
 class BodyKeySourceGateTest {
 
@@ -48,10 +49,10 @@ class BodyKeySourceGateTest {
     }
 
     private companion object {
-        private const val MAIN_SOURCE_ROOT = "src/main/java"
-        private const val KEY_SOURCE_PATH = "src/main/java/com/starpiece/typen/domain/document/body/BodyKey.kt"
+        private const val MAIN_SOURCE_ROOT = "src/main/kotlin"
+        private const val KEY_SOURCE_PATH = "src/main/kotlin/com/starpiece/typen/domain/document/body/BodyKey.kt"
 
         /** 스캔한 생산 `.kt` 파일 수의 하한 — 루트가 빗나가 빈 스캔이 통과하는 것을 막는다. */
-        private const val MIN_SCANNED_FILES = 300
+        private const val MIN_SCANNED_FILES = 60
     }
 }

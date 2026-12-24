@@ -23,7 +23,7 @@ import com.starpiece.typen.domain.document.model.textLength
  * @property endParaIndex 끝 문단의 [owner] 안 0-based index(포함).
  * @property endCharOffset 끝 문단 안 char offset(exclusive).
  */
-internal data class FlowSegment(
+data class FlowSegment(
     val owner: PermanentPage,
     val startParaIndex: Int,
     val startCharOffset: Int,
@@ -65,7 +65,7 @@ internal data class FlowSegment(
  *
  * @return owner 별 [FlowSegment] 목록([Document.pages] 순서), 또는 위 조건에 해당하면 `null`.
  */
-internal fun Document.flowSegmentsBetween(
+fun Document.flowSegmentsBetween(
     startParagraphId: ParagraphId,
     startCharOffset: Int,
     endParagraphId: ParagraphId,

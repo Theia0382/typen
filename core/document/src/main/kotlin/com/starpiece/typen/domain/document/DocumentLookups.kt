@@ -54,11 +54,10 @@ fun Document.findPage(pageId: PageId): Page? =
  * 소유자다. `EphemeralPage` 포함 순서상 위치 + 1이며, 없으면 `null`(엄격 — clamp·직전값
  * 대체 없음).
  *
- * `internal` 인 이유: 산식 자체는 이 파일 밖에서 재구현되어서는 안 되지만(DRY), 공개
- * 진입점은 [Document.pageNumberOf] 하나로 좁힌다. 같은 Gradle 모듈(`app`) 안의
- * `computeCurrentPageIndex`(presentation) 가 이 함수로 위임한다.
+ * 페이지 목록만 가진 쪽(현재 쪽 번호를 표시하는 화면)이 부른다. 문서를 가진 쪽은
+ * [Document.pageNumberOf] 를 쓴다. 산식을 다른 곳에서 다시 만들지 않는다.
  */
-internal fun List<Page>.pageNumberOf(pageId: PageId): Int? =
+fun List<Page>.pageNumberOf(pageId: PageId): Int? =
     indexOfFirst { it.id == pageId }.takeIf { it >= 0 }?.plus(1)
 
 /**

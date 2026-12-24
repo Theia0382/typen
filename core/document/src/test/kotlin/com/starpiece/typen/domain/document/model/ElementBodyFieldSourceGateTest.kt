@@ -19,7 +19,7 @@ import java.io.File
 class ElementBodyFieldSourceGateTest {
 
     private fun source(className: String): String =
-        File("src/main/java/com/starpiece/typen/domain/document/model/$className.kt").readText()
+        File("src/main/kotlin/com/starpiece/typen/domain/document/model/$className.kt").readText()
 
     private fun constructorParameters(className: String): String {
         val source = source(className)

@@ -115,7 +115,7 @@ object FormulaLayoutFill {
     }
 
     /** [paragraph] 의 Run 마다 [transform] 을 적용한 문단 — 바뀐 Run 이 없으면 [paragraph] 그대로. */
-    internal inline fun fillParagraph(paragraph: Paragraph, transform: (Run) -> Run): Paragraph {
+    inline fun fillParagraph(paragraph: Paragraph, transform: (Run) -> Run): Paragraph {
         var changed = false
         val runs = paragraph.runs.map { run -> transform(run).also { if (it !== run) changed = true } }
         return if (changed) Paragraph(id = paragraph.id, format = paragraph.format, runs = runs) else paragraph

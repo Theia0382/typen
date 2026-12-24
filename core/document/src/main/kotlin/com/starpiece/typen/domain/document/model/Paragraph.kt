@@ -100,7 +100,7 @@ class Paragraph(
  * @see FlowRange
  * @see <a href="docs/Specs/domain-model/domain-model-spec.md">Domain Model spec §3.7 / §5.4</a>
  */
-internal fun Paragraph.textLength(): Int = runs.sumOf { it.text.length }
+fun Paragraph.textLength(): Int = runs.sumOf { it.text.length }
 
 /**
  * 블록 수식 문단인가 — Run 이 표시 형식 블록인 수식 Run 하나뿐이다(I-PA4).
@@ -108,5 +108,5 @@ internal fun Paragraph.textLength(): Int = runs.sumOf { it.text.length }
  * 블록 수식 문단은 텍스트 흐름 안 독립 줄의 수식이다(ADR-0281). 문단을 만들거나 잇는 편집 경로가 이 술어로 그 문단을
  * 가려 블록 수식 문단 규칙(ADR-0288)을 적용한다.
  */
-internal fun Paragraph.isBlockFormula(): Boolean =
+fun Paragraph.isBlockFormula(): Boolean =
     runs.size == 1 && runs[0].formula?.display == FormulaDisplay.BLOCK
