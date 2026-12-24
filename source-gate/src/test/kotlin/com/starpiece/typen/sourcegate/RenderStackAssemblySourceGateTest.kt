@@ -1,23 +1,22 @@
-package com.starpiece.typen.presentation.rendering.assembly
+package com.starpiece.typen.sourcegate
 
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.testing.stripKotlinComments
 import org.junit.Test
 import java.io.File
 
 /**
  * 렌더 스택 조립 단일성 게이트 — 생산 코드에서 렌더 그래프 부품을 생성하는 자리가 조립 함수 파일
- * ([RenderStackAssembler]) 하나뿐이고, 세 매체(편집 화면 · PDF 내보내기 · 썸네일 생성)가 모두 그 조립 함수를 부르는가를
+ * (`RenderStackAssembler`) 하나뿐이고, 세 매체(편집 화면 · PDF 내보내기 · 썸네일 생성)가 모두 그 조립 함수를 부르는가를
  * 소스 구조로 본다.
  *
  * 조립이 한 곳이면 매체마다 다른 sub-renderer 구성이 생길 자리가 없다 — 매체 사이 구성 동등성을 값으로 비교하는 대신
  * 구성이 갈릴 수 있는 자리 자체가 없음을 고정한다. 세 매체의 줄바꿈 사슬이 같은지는
- * [com.starpiece.typen.di.CrossMediaLayoutChainGuardTest] 가 실조립으로 본다.
+ * `CrossMediaLayoutChainGuardTest` 가 실조립으로 본다.
  *
  * # 판정
  *
- * - **생성 자리 하나**: `app/src/main` 의 주석을 걷은 소스에서 조립 토큰의 생성 호출형(`X(` · 후행 람다 `X {` · 생성자
+ * - **생성 자리 하나**: 주석을 걷은 main 소스에서 조립 토큰의 생성 호출형(`X(` · 후행 람다 `X {` · 생성자
  *   참조 `::X`, 선언 `class X(` · import 줄 제외)이나 렌더 인터페이스를 즉석 구현하는 익명 객체(`object : I`)를 가진 파일
  *   집합이 조립 함수 파일 하나와 같다. 조립 토큰 = 렌더 인터페이스 구현 클래스(main 선언에서 뽑는다 — 상위 타입 목록의 어느
  *   자리에 렌더 인터페이스가 있든 새 렌더러 구현이 생기면 자동으로 들어온다) + 측정 사슬(`LayoutEngineImpl` ·
@@ -31,9 +30,7 @@ import java.io.File
 class RenderStackAssemblySourceGateTest {
 
     private val mainSources: Map<String, String> by lazy {
-        File(MAIN_ROOT).walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
-            .associate { it.invariantSeparatorsPath.removePrefix("$MAIN_ROOT/") to stripKotlinComments(it.readText()) }
+        RepositorySources.repository.run { mainKotlin().associate { packagePathOf(it) to stripKotlinComments(it.readText()) } }
     }
 
     /** main 선언에서 뽑은 렌더 인터페이스 구현 클래스 이름. */
@@ -47,7 +44,7 @@ class RenderStackAssemblySourceGateTest {
 
     @Test
     fun `스캔 범위가 비어 있지 않다`() {
-        assertWithMessage("app/src/main 스캔 파일 수").that(mainSources.size).isAtLeast(MIN_SCANNED_FILES)
+        assertWithMessage("main 소스 스캔 파일 수").that(mainSources.size).isAtLeast(MIN_SCANNED_FILES)
     }
 
     @Test
@@ -127,8 +124,6 @@ class RenderStackAssemblySourceGateTest {
     }
 
     private companion object {
-        const val MAIN_ROOT = "src/main/java/com/starpiece/typen"
-
         /** 스캔 파일 수 하한 — 실측(약 480)의 여유. 범위가 통째로 비는 공허 통과만 막는다. */
         const val MIN_SCANNED_FILES = 200
 
@@ -174,7 +169,7 @@ class RenderStackAssemblySourceGateTest {
         val ASSEMBLE_ISOLATED_CALL = Regex("""\.assembleIsolated\(\s*document\s*\)""")
         val EDITOR_ASSEMBLE_CALL = Regex("""get<RenderStackAssembler>\(\)\.assemble\(\s*document\s*,\s*imageBitmapCache\s*\)""")
 
-        /** 클래스 [name] 의 생성 호출형과 생성자 참조(`::X`) — 선언(`class X`) · import · 타입 표기 · `X::class` 는 잡지 않는다. */
+        /** 클래스 `name` 의 생성 호출형과 생성자 참조(`::X`) — 선언(`class X`) · import · 타입 표기 · `X::class` 는 잡지 않는다. */
         fun constructionOf(name: String): Regex = Regex("""(?<!class\s)(?<!\w)$name\s*[({]|::$name\b""")
     }
 }

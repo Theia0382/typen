@@ -1,8 +1,7 @@
-package com.starpiece.typen.presentation.logging
+package com.starpiece.typen.sourcegate
 
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.testing.stripKotlinComments
 import org.junit.Test
 import java.io.File
 
@@ -24,9 +23,7 @@ import java.io.File
 class PlatformLogConfinementSourceGateTest {
 
     private val sources: Map<String, String> by lazy {
-        File(MAIN_ROOT).walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
-            .associate { it.invariantSeparatorsPath to stripKotlinComments(it.readText()) }
+        RepositorySources.repository.run { mainKotlin().associate { pathOf(it) to stripKotlinComments(it.readText()) } }
     }
 
     @Test
@@ -86,7 +83,7 @@ class PlatformLogConfinementSourceGateTest {
     }
 
     private companion object {
-        const val MAIN_ROOT = "src/main/java/com/starpiece/typen"
+        const val MAIN_ROOT = "app/src/main/java/com/starpiece/typen"
         const val ALLOWED_PATH = "$MAIN_ROOT/presentation/logging/AndroidLogger.kt"
 
         /** 스캔 파일 수 하한 — 범위가 통째로 비는 공허 통과만 막는다. */

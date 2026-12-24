@@ -1,4 +1,4 @@
-package com.starpiece.typen.presentation.compose.screens.editor
+package com.starpiece.typen.sourcegate
 
 import com.google.common.truth.Truth.assertWithMessage
 import org.junit.Test
@@ -36,7 +36,7 @@ import java.io.File
 class EditorToolbarFormatRoutingSourceGateTest {
 
     private val mainSources: List<File> by lazy {
-        File(MAIN_SOURCE_ROOT).walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
+        RepositorySources.repository.mainKotlin()
     }
 
     /** main 소스에서 서식 명령 생성은 라우팅 파일 한 곳뿐이다. */
@@ -88,7 +88,6 @@ class EditorToolbarFormatRoutingSourceGateTest {
     }
 
     private companion object {
-        private const val MAIN_SOURCE_ROOT = "src/main/java"
         private const val MIN_SCANNED_FILES = 300
         private const val ROUTING_FILE_NAME = "ToolbarTextFormatRouting.kt"
         private const val EDITOR_SCREEN_FILE_NAME = "EditorScreen.kt"

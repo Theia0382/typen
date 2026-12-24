@@ -1,4 +1,4 @@
-package com.starpiece.typen.presentation.input
+package com.starpiece.typen.sourcegate
 
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
@@ -7,26 +7,26 @@ import java.io.File
 
 /**
  * `InputMode` 위생 잔존 게이트 — 죽은 `InputMode` 전환 콜백과 존재하지 않는 패키지
- * 참조, 제거된 손글씨 전용 `InputMode` 값의 문자열 잔존을 `git ls-files` 우주 전체에서
+ * 참조, 제거된 손글씨 전용 `InputMode` 값의 문자열 잔존을 모든 모듈의 소스에서
  * 구조적으로 검사한다.
  *
  * # 세 축
  *
  * - **`onInputModeChanged` 부재** — `DrawTab`/`ToolbarPanel`/`EditorScreen` 결선이 전량
- *   제거된 뒤 `app/src/main` 어디도 이 식별자를 참조하지 않는다(주석·KDoc 포함 — 코드 행으로
+ *   제거된 뒤 main 소스 어디도 이 식별자를 참조하지 않는다(주석·KDoc 포함 — 코드 행으로
  *   좁히는 완화는 denylist 성이라 택하지 않는다).
- * - **존재하지 않는 패키지 참조 부재** — [InputMode] KDoc `@see` 가 과거 가리키던 `ui.editor`/
- *   `ui.toolbar` 패키지 오지목을 실제 패키지로 정정한 뒤, `app/src/main` 전체에서 이 죽은
+ * - **존재하지 않는 패키지 참조 부재** — `InputMode` KDoc `@see` 가 과거 가리키던 `ui.editor`/
+ *   `ui.toolbar` 패키지 오지목을 실제 패키지로 정정한 뒤, main 소스 전체에서 이 죽은
  *   패키지 접두사가 사라졌음을 검사한다.
- * - **손글씨 전용 값 부재** — sealed 계층(`TextInput`/`ShapeDrawing` 2값)에서 그 값 자체를 제거했으므로 `app/src/main`·
- *   `app/src/test`·`app/src/androidTest` 전 우주에서 그 식별자가 0 회 출현한다(주석·KDoc·
+ * - **손글씨 전용 값 부재** — sealed 계층(`TextInput`/`ShapeDrawing` 2값)에서 그 값 자체를 제거했으므로 main ·
+ *   테스트 · 계측 테스트 전 우주에서 그 식별자가 0 회 출현한다(주석·KDoc·
  *   문자열 리터럴 포함 — 재도입 유혹을 막기 위해 코드 행으로 좁히지 않는다).
  *
  * # 오라클 성격
  *
  * 부재는 동작 오라클로 증명할 수 없으므로(구조적 정규식 선례 —
- * [com.starpiece.typen.presentation.compose.screens.editor.HwKeyboardReadResidueGateTest])
- * `git ls-files` 우주를 전량 스캔해 0 을 직접 확인한다. 세 식별자 모두 오탐 여지가 없는 고유
+ * [HwKeyboardReadResidueGateTest])
+ * 모든 소스를 스캔해 0 을 직접 확인한다. 세 식별자 모두 오탐 여지가 없는 고유
  * 토큰이라 family 완화 없이 리터럴 그대로 쓴다.
  *
  * 이 파일 자신은 그 제거된 값의 문자열을 리터럴로 직접 적지 않는다 — 적으면 이 파일 자신이
@@ -35,40 +35,14 @@ import java.io.File
  */
 class InputModeHygieneResidueGateTest {
 
-    private val repoRoot: File by lazy { findRepoRoot() }
+    private val sources = RepositorySources.repository
 
-    private val mainFiles: List<File> by lazy { trackedKotlinFiles("app/src/main") }
+    private val mainFiles: List<File> by lazy { sources.mainKotlin() }
     private val fullUniverseFiles: List<File> by lazy {
-        trackedKotlinFiles("app/src/main") +
-            trackedKotlinFiles("app/src/test") +
-            trackedKotlinFiles("app/src/androidTest")
+        sources.mainKotlin() + sources.testKotlin() + sources.androidTestKotlin()
     }
 
-    private fun findRepoRoot(): File {
-        val process = ProcessBuilder("git", "rev-parse", "--show-toplevel")
-            .redirectErrorStream(true)
-            .start()
-        val output = process.inputStream.bufferedReader(Charsets.UTF_8).readText().trim()
-        val exitCode = process.waitFor()
-        check(exitCode == 0) { "git rev-parse --show-toplevel 실행 실패(exit=$exitCode): $output" }
-        return File(output)
-    }
-
-    private fun trackedKotlinFiles(prefix: String): List<File> {
-        val process = ProcessBuilder(
-            "git", "ls-files", "--cached", "--others", "--exclude-standard",
-            "--full-name", "-z", "--", ":(top,glob)$prefix/**/*.kt"
-        ).redirectErrorStream(true).start()
-        val output = process.inputStream.bufferedReader(Charsets.UTF_8).readText()
-        val exitCode = process.waitFor()
-        check(exitCode == 0) { "git ls-files 실행 실패(exit=$exitCode, prefix=$prefix): $output" }
-        return output.split(Char(0)).map { it.trim() }.filter { it.isNotEmpty() }.distinct()
-            .map { File(repoRoot, it) }
-            .filter { it.isFile }
-    }
-
-    private fun relativePath(file: File): String =
-        file.absolutePath.removePrefix(repoRoot.absolutePath).trimStart('/')
+    private fun relativePath(file: File): String = sources.pathOf(file)
 
     private data class Hit(val file: File, val line: Int, val text: String)
 
@@ -84,13 +58,13 @@ class InputModeHygieneResidueGateTest {
     @Test
     fun `스캔 우주가 vacuous-green 방지 하한 이상이다`() {
         assertWithMessage(
-            "app/src/main 스캔 우주가 하한($MIN_SCANNED_MAIN_KT_FILES) 미만이다 — git ls-files" +
-                " 경로 정의가 실제 트리와 어긋났을 수 있다(vacuous green 방지)"
+            "main 소스 스캔 우주가 하한($MIN_SCANNED_MAIN_KT_FILES) 미만이다 — 스캔 범위" +
+                " 정의가 실제 트리와 어긋났을 수 있다(vacuous green 방지)"
         ).that(mainFiles.size).isAtLeast(MIN_SCANNED_MAIN_KT_FILES)
 
         assertWithMessage(
             "main+test+androidTest 전 우주가 하한($MIN_SCANNED_FULL_UNIVERSE_KT_FILES) 미만이다" +
-                " — git ls-files 경로 정의가 실제 트리와 어긋났을 수 있다(vacuous green 방지)"
+                " — 스캔 범위 정의가 실제 트리와 어긋났을 수 있다(vacuous green 방지)"
         ).that(fullUniverseFiles.size).isAtLeast(MIN_SCANNED_FULL_UNIVERSE_KT_FILES)
     }
 
@@ -157,7 +131,7 @@ class InputModeHygieneResidueGateTest {
         private val ON_INPUT_MODE_CHANGED_REGEX = Regex("""onInputModeChanged""")
         private val STALE_UI_PACKAGE_REGEX = Regex("""com\.starpiece\.typen\.ui\.""")
 
-        /** 제거된 손글씨 전용 [InputMode] 값의 식별자 — family 완화 없이 리터럴 그대로. */
+        /** 제거된 손글씨 전용 `InputMode` 값의 식별자 — family 완화 없이 리터럴 그대로. */
         private val REMOVED_HANDWRITING_VALUE_REGEX = Regex("Handwriting" + "Input")
     }
 }

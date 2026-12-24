@@ -1,4 +1,4 @@
-package com.starpiece.typen.testing
+package com.starpiece.typen.sourcegate
 
 /**
  * Kotlin 소스에서 블록 주석(`/* … */`, 중첩 포함)과 줄 주석(`//`)을 걷어낸 코드 텍스트를 돌려준다.
@@ -8,7 +8,7 @@ package com.starpiece.typen.testing
  * 내용 그대로 옮긴다 — 리터럴 안의 줄 주석 · 블록 주석 시작 문자를 주석으로 읽으면 그 뒤의 실제
  * 코드까지 걷혀 게이트가 위반을 놓친다. 줄 주석은 줄바꿈 하나로 바꿔 줄 구조를 유지한다.
  */
-internal fun stripKotlinComments(source: String): String {
+fun stripKotlinComments(source: String): String {
     val result = StringBuilder(source.length)
     var i = 0
     while (i < source.length) {

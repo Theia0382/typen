@@ -1,4 +1,4 @@
-package com.starpiece.typen.presentation.compose.screens.editor
+package com.starpiece.typen.sourcegate
 
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
@@ -8,13 +8,13 @@ import java.io.File
 /**
  * HW 키보드 연결 여부 무판독(editor Spec §18.8 "HW 연결 무판독") 소스 구조 잔존 게이트 —
  * `LocalConfiguration`/`hardKeyboardHidden`/`InputDevice`/`KeyCharacterMap`/`InputManager`
- * 계열 API 를 `app/src/main` 어디도 읽지 않음을 상시 검사한다.
+ * 계열 API 를 main 소스 어디도 읽지 않음을 상시 검사한다.
  *
  * # 왜 소스 텍스트 게이트인가
  *
  * 이 계약은 "판독 코드 0" 이라는 **부재**를 계약으로 삼는다 — 부재는 동작 오라클로 증명할 수
- * 없으므로([com.starpiece.typen.domain.document.model.PageExtentResidueSourceGateTest] 류
- * 선례와 동일하게) `git ls-files` 우주 전체를 구조적 정규식으로 스캔해 0 을 직접 확인한다.
+ * 없으므로([PageExtentResidueSourceGateTest] 류
+ * 선례와 동일하게) main 소스 전체를 구조적 정규식으로 스캔해 0 을 직접 확인한다.
  *
  * # 두 축
  *
@@ -36,40 +36,13 @@ import java.io.File
  */
 class HwKeyboardReadResidueGateTest {
 
-    private val repoRoot: File by lazy { findRepoRoot() }
+    private val sources = RepositorySources.repository
 
     private val scannedFiles: List<File> by lazy {
-        gitTrackedMainKotlinPaths()
-            .map { File(repoRoot, it) }
-            .filter { it.isFile }
-            .sortedBy { it.path }
+        sources.mainKotlin()
     }
 
-    private fun findRepoRoot(): File {
-        val process = ProcessBuilder("git", "rev-parse", "--show-toplevel")
-            .redirectErrorStream(true)
-            .start()
-        val output = process.inputStream.bufferedReader(Charsets.UTF_8).readText().trim()
-        val exitCode = process.waitFor()
-        check(exitCode == 0) { "git rev-parse --show-toplevel 실행 실패(exit=$exitCode): $output" }
-        return File(output)
-    }
-
-    private fun gitTrackedMainKotlinPaths(): List<String> {
-        val process = ProcessBuilder(
-            "git", "ls-files", "--cached", "--others", "--exclude-standard",
-            "--full-name", "-z", "--", ":(top,glob)app/src/main/**/*.kt"
-        ).redirectErrorStream(true).start()
-        val output = process.inputStream.bufferedReader(Charsets.UTF_8).readText()
-        val exitCode = process.waitFor()
-        check(exitCode == 0) { "git ls-files 실행 실패(exit=$exitCode): $output" }
-        val paths = output.split(Char(0)).map { it.trim() }.filter { it.isNotEmpty() }.distinct()
-        check(paths.isNotEmpty()) { "git ls-files 산출이 비었다 — 스캔 우주 정의가 성립하지 않는다" }
-        return paths
-    }
-
-    private fun relativePath(file: File): String =
-        file.absolutePath.removePrefix(repoRoot.absolutePath).trimStart('/')
+    private fun relativePath(file: File): String = sources.pathOf(file)
 
     private data class Hit(val file: File, val line: Int, val text: String)
 
@@ -92,7 +65,7 @@ class HwKeyboardReadResidueGateTest {
     @Test
     fun `게이트 우주가 vacuous-green 방지 하한 이상이다`() {
         assertWithMessage(
-            "app/src/main 스캔 우주가 하한(${MIN_SCANNED_MAIN_KT_FILES}) 미만이다 — git ls-files 경로" +
+            "main 소스 스캔 우주가 하한(${MIN_SCANNED_MAIN_KT_FILES}) 미만이다 — 스캔 범위" +
                 " 정의가 실제 트리와 어긋났을 수 있다(vacuous green 방지)"
         ).that(scannedFiles.size).isAtLeast(MIN_SCANNED_MAIN_KT_FILES)
     }
@@ -114,7 +87,7 @@ class HwKeyboardReadResidueGateTest {
         //   갈래는 EditorKeyRouting 에 있다 — 파일마다 정확히 1행이어야 한다(어느 쪽이 사라지거나 늘어도 RED).
         EXPECTED_REPEAT_COUNT_HITS_BY_FILE.forEach { (fileName, expected) ->
             val file = scannedFiles.firstOrNull { it.name == fileName }
-                ?: error("$fileName 을 app/src/main 스캔 우주에서 찾지 못했다 — 파일이 옮겨졌을 수 있다")
+                ?: error("$fileName 을 main 소스 스캔 우주에서 찾지 못했다 — 파일이 옮겨졌을 수 있다")
 
             val hits = linesMatchingIn(file, REPEAT_COUNT_ISREPEAT_ARG_REGEX)
 

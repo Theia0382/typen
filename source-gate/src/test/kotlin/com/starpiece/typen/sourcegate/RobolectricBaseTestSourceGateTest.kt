@@ -1,34 +1,32 @@
-package com.starpiece.typen
+package com.starpiece.typen.sourcegate
 
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.testing.stripKotlinComments
 import org.junit.Test
 import java.io.File
 
 /**
  * `@RunWith(RobolectricTestRunner::class)`(또는 `ParameterizedRobolectricTestRunner`·
- * `AndroidJUnit4`) 로 도는 모든 단위 테스트 클래스가 [BaseTest] 를 상속하는지 구조적으로
+ * `AndroidJUnit4`) 로 도는 모든 단위 테스트 클래스가 `BaseTest` 를 상속하는지 구조적으로
  * 검사한다.
  *
  * # 상속이 강제되는 이유 — 현재 상태
  *
- * [BaseTest.baseTearDown] 이 main Looper 대기 작업 소진·MockK 정리·Koin 정지를 맡는다. 이
+ * `BaseTest.baseTearDown` 이 main Looper 대기 작업 소진·MockK 정리·Koin 정지를 맡는다. 이
  * 셋 중 하나라도 빠진 Robolectric 테스트 클래스가 하나 있으면, 그 클래스가 남긴 대기 작업·
  * mock 상태·Koin 인스턴스가 같은 테스트 JVM 안에서 실행되는 이후 테스트 전부를 오염시킨다 —
  * 오염을 남긴 클래스 자신의 실패가 아니라, 실행 순서에 따라 나타나거나 사라지는 순서 의존
  * 연쇄 실패로 드러난다.
  *
- * # 이 게이트가 재는 것 · 재지 않는 것 — [BaseTestMainLooperDrainGuardTest] 와의 분업
+ * # 이 게이트가 재는 것 · 재지 않는 것 — `BaseTestMainLooperDrainGuardTest` 와의 분업
  *
  * 이 게이트는 **상속 구조의 존재**만 소스 텍스트로 검사한다 — 상속한 teardown 이 실제로
  * main Looper 를 비우는 효과를 내는지는 재지 않는다. 그 실행 오라클은
- * [BaseTestMainLooperDrainGuardTest] 가 별도로 맡는다: 이 게이트는 "상속했는가", 그 가드는
+ * `BaseTestMainLooperDrainGuardTest` 가 별도로 맡는다: 이 게이트는 "상속했는가", 그 가드는
  * "상속한 teardown 이 실제로 동작하는가" 를 각각 담당한다.
  *
  * # 판별 방식
  *
- * 우주는 이 모듈의 `src/test/java` 아래 `.kt` 파일 전량이다(파일 시스템 walk — Gradle 단위
- * 테스트 작업 디렉터리는 모듈 루트이므로 상대 경로 `src/test/java` 가 그대로 성립한다). 이
+ * 우주는 모든 모듈의 테스트 소스와 test fixtures 다([RepositorySources.testKotlin]). 이
  * 게이트 자신은 우주에서 제외한다 — 아래 위조 샘플 리터럴이 러너 어노테이션과 `class` 선언
  * 형태를 그대로 담고 있어, 포함하면 게이트가 자기 자신만 보고 상시 위반한다.
  *
@@ -45,20 +43,17 @@ import java.io.File
  * 깨지기 때문이다. 대신 러너 어노테이션이 매치된 파일 수가 [MIN_RUNNER_MATCHED_FILES] 미만으로
  * 떨어지면 우주 정의 자체가 무너진 것으로 보고 실패한다(vacuous-green 방지 하한).
  *
- * 매치 전에 [stripKotlinComments] 로 주석을 걷어낸다 — [BaseTest] 자신의 KDoc 이 이 상속
+ * 매치 전에 [stripKotlinComments] 로 주석을 걷어낸다 — `BaseTest` 자신의 KDoc 이 이 상속
  * 규약을 설명하며 `@RunWith(RobolectricTestRunner::class)` 문면을 예시로 그대로 인용하는데,
- * 주석을 걷어내지 않으면 그 문서화 문장이 실제 어노테이션 사용으로 오인되어 [BaseTest]
+ * 주석을 걷어내지 않으면 그 문서화 문장이 실제 어노테이션 사용으로 오인되어 `BaseTest`
  * 자신이(그 뒤 처음 나오는 `class` 선언이 자기 자신이라) 상속 위반으로 잘못 잡힌다.
  */
 class RobolectricBaseTestSourceGateTest {
 
-    private val testSourceRoot = File("src/test/java")
+    private val sources = RepositorySources.repository
 
     private val scannedFiles: List<File> by lazy {
-        testSourceRoot.walkTopDown()
-            .filter { it.isFile && it.extension == "kt" && it.name != SELF_FILE_NAME }
-            .sortedBy { it.path }
-            .toList()
+        sources.testKotlin().filter { it.name != SELF_FILE_NAME }
     }
 
     @Test
@@ -70,7 +65,7 @@ class RobolectricBaseTestSourceGateTest {
             val judgement = judge(file.readText(Charsets.UTF_8))
             if (judgement.runnerMatchCount == 0) continue
             matchedFileCount++
-            violations += judgement.violations.map { "${file.path} — $it" }
+            violations += judgement.violations.map { "${sources.pathOf(file)} — $it" }
         }
 
         assertWithMessage(
@@ -180,7 +175,7 @@ class RobolectricBaseTestSourceGateTest {
     private class Judgement(val runnerMatchCount: Int, val violations: List<String>)
 
     /**
-     * 주석을 걷어낸 [source] 에서 러너 어노테이션마다 뒤따르는 첫 `class` 선언의 헤더를 보고,
+     * 주석을 걷어낸 `source` 에서 러너 어노테이션마다 뒤따르는 첫 `class` 선언의 헤더를 보고,
      * `BaseTest()` 상위 타입이 없으면 위반으로 적는다.
      */
     private fun judge(source: String): Judgement {

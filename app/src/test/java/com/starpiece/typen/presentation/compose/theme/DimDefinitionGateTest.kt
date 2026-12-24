@@ -10,8 +10,10 @@ import java.io.File
  * [com.starpiece.typen.presentation.rendering.util.DimOverlay] 하나로 그린다.
  *
  * - 단계 농도 리터럴: 1단계 0.2(팔레트 · 스포이드 · 이미지 배치의 dim 과 같은 값), 2단계 0.5.
- * - main 소스에서 테마 scrim 에 농도를 직접 씌우는 구문(`scrim.copy(alpha`)은 `Dim.kt` 한 곳뿐이다.
  * - dim 소비자 네 파일은 각자 기대한 단계로 `dimColor` 를 부른다.
+ *
+ * 테마 scrim 에 농도를 직접 씌우는 곳이 `Dim.kt` 뿐인지는 모든 모듈을 훑는 `DimScrimOwnerSourceGateTest`(source-gate 모듈)가
+ * 본다.
  */
 class DimDefinitionGateTest {
 
@@ -19,17 +21,6 @@ class DimDefinitionGateTest {
     fun `단계 농도는 1단계 0_2 · 2단계 0_5`() {
         assertThat(DimLevel.LIGHT.alpha).isEqualTo(0.2f)
         assertThat(DimLevel.STRONG.alpha).isEqualTo(0.5f)
-    }
-
-    @Test
-    fun `scrim 에 농도를 씌우는 구문은 Dim_kt 한 곳뿐이다`() {
-        val owners = File(MAIN_SOURCE_ROOT).walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
-            .filter { SCRIM_ALPHA_REGEX.containsMatchIn(it.readText()) }
-            .map { it.name }
-            .toList()
-
-        assertThat(owners).containsExactly("Dim.kt")
     }
 
     @Test
@@ -41,10 +32,8 @@ class DimDefinitionGateTest {
     }
 
     private companion object {
-        const val MAIN_SOURCE_ROOT = "src/main/java"
         const val PRESENTATION = "src/main/java/com/starpiece/typen/presentation"
 
-        val SCRIM_ALPHA_REGEX = Regex("""scrim\s*\.\s*copy\s*\(\s*alpha""")
         val DIM_COLOR_CALL_REGEX = Regex("""\bdimColor\(\s*DimLevel\.(\w+)\s*\)""")
 
         val CONSUMERS: Map<String, List<String>> = mapOf(

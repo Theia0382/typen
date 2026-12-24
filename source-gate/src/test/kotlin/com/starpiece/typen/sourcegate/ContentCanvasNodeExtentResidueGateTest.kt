@@ -1,4 +1,4 @@
-package com.starpiece.typen.presentation.compose.screens
+package com.starpiece.typen.sourcegate
 
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
@@ -12,14 +12,14 @@ import java.io.File
  * # F1~F8 여덟 축
  *
  * - **F1** — 원값(`cumulativeContentWidthPx`/`cumulativeContentHeightPx`/`firstPageContentHeightPx`)이
- *   `.toDp()` 로 직접 노드에 바인딩되는 형태가 `app/src/main` 전역에 하나도 없어야 한다. 원값은
- *   좌표·pan·입력·컬링 전용이고 노드 치수는 [ContentCanvasNodeExtentBudget.clampNodeExtentPx] 를
+ *   `.toDp()` 로 직접 노드에 바인딩되는 형태가 main 소스 전역에 하나도 없어야 한다. 원값은
+ *   좌표·pan·입력·컬링 전용이고 노드 치수는 `ContentCanvasNodeExtentBudget.clampNodeExtentPx` 를
  *   거친 파생값만 받는다.
  * - **F2** — 제거된 `EditorInputLayer` 크기 modifier `layerWidthHeightModifier` 가 `main`·`test`
  *   어디에도 남지 않아야 한다(입력 레이어는 viewport 전체를 hit-test 한다).
  * - **F3** — 제거된 `CoordinateValidator.MAX_SCREEN_DIMENSION` DEBUG 상한 방어와 제거된
  *   `requireValidPixelCoordinate` 선언이 `main` 에 남지 않아야 한다(px 좌표 값 검증은
- *   [com.starpiece.typen.domain.layout.CoordinateSystem.pixelToEMU] 의 인라인 NaN/Infinite 검사가 맡는다).
+ *   `pixelToEMU` 의 인라인 NaN/Infinite 검사가 맡는다).
  * - **F4** — 자식 시각 Layer 전부 + 콘텐츠 레이어(`EditorContentLayers.kt`)의 CONTENT_CANVAS 본문이 자기 노드의 DrawScope
  *   크기(`size`/`drawContext`/`center`/`clipRect`/`clipOutRect`/`clipPath`)를 읽지 않는다는 구조 family 판정.
  *   denylist 가 아니라 family 정규식이며, 허용 예외는 개수까지 pin 한다. 자식 시각 Layer 는 고정
@@ -54,12 +54,10 @@ import java.io.File
  *
  * # 우주 정의와 vacuous-green 방지
  *
- * `git ls-files`(추적 + 무시 대상이 아닌 미추적)로 `app/src/main`(`MIN_SCANNED_MAIN_KT_FILES`
- * 하한) · `app/src/test`(F2 전용, `MIN_SCANNED_TEST_KT_FILES` 하한) · `domain` 하위 전체(F8 전용,
- * `MIN_SCANNED_DOMAIN_KT_FILES` 하한)를 각각의 우주로 삼는다 —
- * [com.starpiece.typen.domain.document.model.PageExtentResidueSourceGateTest] ·
- * [com.starpiece.typen.testing.compose.ViewportClipGuardResidueGateTest] 선례와 동일한 구조다.
- * 이 파일 자신은 F2 판별 리터럴을 본문에 담고 있어 `SELF_FILE_NAME` 으로 세 우주 전부에서
+ * main 소스(`MIN_SCANNED_MAIN_KT_FILES` 하한) · 테스트 소스(F2 전용, `MIN_SCANNED_TEST_KT_FILES`
+ * 하한) · 순수 로직(F8 전용, `MIN_SCANNED_DOMAIN_KT_FILES` 하한)을 각각의 우주로 삼는다. 앞의 둘은
+ * [RepositorySources] 가 정하고, 순수 로직은 문서 모듈(`core/document`) 전체와 `app` 의 `domain/` 이다.
+ * 이 파일 자신은 F2 판별 리터럴을 본문에 담고 있어 `SELF_FILE_NAME` 으로 테스트 우주에서
  * 제외한다(사유는 companion 의 `SELF_FILE_NAME` KDoc).
  *
  * # pin 갱신 규율
@@ -70,17 +68,21 @@ import java.io.File
  */
 class ContentCanvasNodeExtentResidueGateTest {
 
-    private val repoRoot: File by lazy { findRepoRoot() }
+    private val sources = RepositorySources.repository
 
-    private val mainFiles: List<File> by lazy { trackedKotlinFiles(MAIN_GLOB) }
-    private val testFiles: List<File> by lazy { trackedKotlinFiles(TEST_GLOB) }
-    private val domainFiles: List<File> by lazy { trackedKotlinFiles(DOMAIN_GLOB) }
+    private val mainFiles: List<File> by lazy { sources.mainKotlin() }
+    private val testFiles: List<File> by lazy { sources.testKotlin().filter { it.name != SELF_FILE_NAME } }
+
+    /** 화면을 모르는 순수 로직 — 문서 모듈 전체와 `app` 의 `domain/`. */
+    private val domainFiles: List<File> by lazy {
+        mainFiles.filter { file -> DOMAIN_PATH_PREFIXES.any { relativePath(file).startsWith(it) } }
+    }
 
     /** 콘텐츠 캔버스 조립 단위 — `EditorCanvas.kt`(노드 바인딩 파생값 산출) + `EditorContentLayers.kt`(그 값을 바인딩하는 노드). */
     private val canvasOwnerFiles: List<File> by lazy {
         CANVAS_OWNER_FILE_NAMES.map { name ->
             mainFiles.firstOrNull { it.name == name }
-                ?: error("$name 을 app/src/main 스캔 우주에서 찾지 못했다 — 파일이 옮겨졌을 수 있다")
+                ?: error("$name 을 main 소스 스캔 우주에서 찾지 못했다 — 파일이 옮겨졌을 수 있다")
         }
     }
 
@@ -90,36 +92,10 @@ class ContentCanvasNodeExtentResidueGateTest {
 
     private val transformStateFile: File by lazy {
         mainFiles.firstOrNull { it.name == TRANSFORM_STATE_FILE_NAME }
-            ?: error("$TRANSFORM_STATE_FILE_NAME 을 app/src/main 스캔 우주에서 찾지 못했다 — 파일이 옮겨졌을 수 있다")
+            ?: error("$TRANSFORM_STATE_FILE_NAME 을 main 소스 스캔 우주에서 찾지 못했다 — 파일이 옮겨졌을 수 있다")
     }
 
-    private fun findRepoRoot(): File {
-        val process = ProcessBuilder("git", "rev-parse", "--show-toplevel")
-            .redirectErrorStream(true)
-            .start()
-        val output = process.inputStream.bufferedReader(Charsets.UTF_8).readText().trim()
-        val exitCode = process.waitFor()
-        check(exitCode == 0) { "git rev-parse --show-toplevel 실행 실패(exit=$exitCode): $output" }
-        return File(output)
-    }
-
-    private fun trackedKotlinFiles(glob: String): List<File> {
-        val process = ProcessBuilder(
-            "git", "ls-files", "--cached", "--others", "--exclude-standard",
-            "--full-name", "-z", "--", ":(top,glob)$glob"
-        ).redirectErrorStream(true).start()
-        val output = process.inputStream.bufferedReader(Charsets.UTF_8).readText()
-        val exitCode = process.waitFor()
-        check(exitCode == 0) { "git ls-files 실행 실패(exit=$exitCode, glob=$glob): $output" }
-        val paths = output.split(Char(0)).map { it.trim() }.filter { it.isNotEmpty() }.distinct()
-        check(paths.isNotEmpty()) { "git ls-files 산출이 비었다(glob=$glob) — 스캔 우주 정의가 성립하지 않는다" }
-        return paths.map { File(repoRoot, it) }
-            .filter { it.isFile && it.name != SELF_FILE_NAME }
-            .sortedBy { it.path }
-    }
-
-    private fun relativePath(file: File): String =
-        file.absolutePath.removePrefix(repoRoot.absolutePath).trimStart('/')
+    private fun relativePath(file: File): String = sources.pathOf(file)
 
     private data class Hit(val file: File, val line: Int, val text: String)
 
@@ -198,11 +174,11 @@ class ContentCanvasNodeExtentResidueGateTest {
 
     @Test
     fun `게이트 우주가 vacuous-green 방지 하한 이상이다`() {
-        assertWithMessage("app/src/main 우주가 하한(${MIN_SCANNED_MAIN_KT_FILES}) 미만이다")
+        assertWithMessage("main 소스 우주가 하한(${MIN_SCANNED_MAIN_KT_FILES}) 미만이다")
             .that(mainFiles.size).isAtLeast(MIN_SCANNED_MAIN_KT_FILES)
-        assertWithMessage("app/src/test 우주가 하한(${MIN_SCANNED_TEST_KT_FILES}) 미만이다")
+        assertWithMessage("테스트 소스 우주가 하한(${MIN_SCANNED_TEST_KT_FILES}) 미만이다")
             .that(testFiles.size).isAtLeast(MIN_SCANNED_TEST_KT_FILES)
-        assertWithMessage("app/src/main/**/domain 우주가 하한(${MIN_SCANNED_DOMAIN_KT_FILES}) 미만이다")
+        assertWithMessage("순수 로직 우주가 하한(${MIN_SCANNED_DOMAIN_KT_FILES}) 미만이다")
             .that(domainFiles.size).isAtLeast(MIN_SCANNED_DOMAIN_KT_FILES)
     }
 
@@ -405,23 +381,21 @@ class ContentCanvasNodeExtentResidueGateTest {
     private companion object {
 
         /**
-         * 이 게이트 자신은 모든 스캔 우주에서 제외한다 — F2 판별 리터럴 `layerWidthHeightModifier`
+         * 이 게이트 자신은 테스트 스캔 우주에서 제외한다 — F2 판별 리터럴 `layerWidthHeightModifier`
          * 를 KDoc·상수 선언·테스트 함수 이름에 그대로 담고 있어, 포함하면 F2(test) 축이 자기
          * 자신만 보고 상시 RED 가 된다 — 실제로 이 예외가 없어 처음 실행에서 RED 로 확인됐다.
          */
         private const val SELF_FILE_NAME = "ContentCanvasNodeExtentResidueGateTest.kt"
 
-        private const val MAIN_GLOB = "app/src/main/**/*.kt"
-        private const val TEST_GLOB = "app/src/test/**/*.kt"
-        private const val DOMAIN_GLOB = "app/src/main/java/**/domain/**/*.kt"
+        private val DOMAIN_PATH_PREFIXES = listOf("core/document/", "app/src/main/java/com/starpiece/typen/domain/")
 
-        /** `app/src/main` 스캔 우주 하한(2026-09 실측 291) — vacuous-green 방지. */
+        /** main 소스 스캔 우주 하한(2026-09 실측 291) — vacuous-green 방지. */
         private const val MIN_SCANNED_MAIN_KT_FILES = 200
 
-        /** `app/src/test` 스캔 우주 하한(2026-09 실측 560) — F2 test 축의 vacuous-green 방지. */
+        /** 테스트 소스 스캔 우주 하한(2026-09 실측 560) — F2 test 축의 vacuous-green 방지. */
         private const val MIN_SCANNED_TEST_KT_FILES = 400
 
-        /** `app/src/main` 아래 `domain` 하위 전체 스캔 우주 하한(2026-09 실측 112) — F8 축의 vacuous-green 방지. */
+        /** 순수 로직 스캔 우주 하한(2026-09 실측 112) — F8 축의 vacuous-green 방지. */
         private const val MIN_SCANNED_DOMAIN_KT_FILES = 80
 
         private const val EDITOR_CANVAS_FILE_NAME = "EditorCanvas.kt"
@@ -547,7 +521,7 @@ class ContentCanvasNodeExtentResidueGateTest {
 
         /**
          * `nodeContentWidthPx`/`nodeContentHeightPx`/`nodeFitBoxWidthPx`/`nodeFitBoxHeightPx` 의
-         * `app/src/main` 전역 출현 행 수(전부 콘텐츠 캔버스 조립 단위 — `EditorCanvas.kt` · `EditorContentLayers.kt`) — 선언부
+         * main 소스 전역 출현 행 수(전부 콘텐츠 캔버스 조립 단위 — `EditorCanvas.kt` · `EditorContentLayers.kt`) — 선언부
          * 4행(`EditorCanvas.kt`) + 콘텐츠 레이어 호출 인자 4행(`EditorCanvas.kt`) + 콘텐츠 레이어 파라미터 4행 + 노드②(content
          * origin 배치의 누적 폭 · 높이) · 노드③(fit 상자 폭 · 높이) 바인딩 4행 + 노드③ 절사 서술 주석 2행(주석도 포함해서 센다 —
          * 클래스 상단 규율 참고) = 18. 노드③ 의 폭은 fit 상자 폭이다 — 상하에서는 문서 최대 폭(노드②의 폭과

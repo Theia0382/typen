@@ -1,4 +1,4 @@
-package com.starpiece.typen.testing.compose
+package com.starpiece.typen.sourcegate
 
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
@@ -6,19 +6,15 @@ import org.junit.Test
 import java.io.File
 
 /**
- * [ViewportClipGuardAssertions] 파일의 측정·등식·상수 심볼과
- * [com.starpiece.typen.presentation.rendering.fixtures.NoOpRenderingPipeline] 의 사본이
+ * `ViewportClipGuardAssertions` 파일의 측정·등식·상수 심볼과
+ * `NoOpRenderingPipeline` 의 사본이
  * 저장소 전역에 다시 자라나지 않았음을 상시 검사한다.
  *
  * # 왜 저장소 전역인가
  *
  * 사본이 다시 생기는 형태는 소비 가드 패키지 안에서만 일어나지 않는다 — 새 Gradle 모듈이나
- * 새 가드 파일처럼 오늘의 스캔 범위 밖에서 생겨날 수도 있다. `git ls-files` 로 저장소 전체를
- * 우주로 삼으면 그 미래 경로까지 구조적으로 덮는다. 실행 디렉터리를 옮기지 않는다 — Gradle
- * 단위 테스트 작업 디렉터리(모듈 루트)에서 `git ls-files` 를 그대로 실행해도 저장소 전역
- * 결과가 그대로 나온다(경로는 `--full-name` 으로 저장소 루트 상대로 안정화된다). 파일을 여는
- * 절대 경로 기저만 `git rev-parse --show-toplevel` 로 별도로 구한다 — worktree 에서도 그
- * worktree 자신의 루트를 정확히 반환한다.
+ * 새 가드 파일처럼 오늘의 스캔 범위 밖에서 생겨날 수도 있다. 모든 모듈의
+ * 모든 소스셋을 우주로 삼으면([RepositorySources.allKotlin]) 그 미래 경로까지 구조적으로 덮는다.
  *
  * # 5축 판별식 — 정확 등호가 아니라 소유자 pin
  *
@@ -33,7 +29,7 @@ import java.io.File
  *   같은 측정 경로 문자열(`findRootCoordinates().localBoundingBoxOf(…clipBounds…)`)을 쓰면
  *   이름과 무관하게 걸린다.
  * - **축 2 — `RenderingPipeline` 대역 선언**: [AXIS_2_RENDERING_PIPELINE_DECLARATION_REGEX],
- *   test 소스셋([TEST_SOURCE_SET_PREFIXES]) 경로에만 적용한다(main 은 실 구현을 정당 보유해
+ *   test 소스셋([TEST_SOURCE_SET_FOLDERS]) 경로에만 적용한다(main 은 실 구현을 정당 보유해
  *   대상 밖). 심볼명 뒤가 아니라 상위 타입 선언 꼬리(`: RenderingPipeline {`)에 앵커를 둬,
  *   생성자 파라미터 목록이나 개행으로 나뉜 선언도 놓치지 않는다. 소유자는 세 파일이다 —
  *   `app/src/test` 의 `NoOpRenderingPipeline.kt` · `RenderingFixtures.kt` 에 더해,
@@ -86,7 +82,7 @@ import java.io.File
  *
  * # 우주 안이지만 pin 반경 밖인 대상
  *
- * [AncestorClipSealAssertions] 의 조상 clip 판별식·순회 함수는 이 우주 스캔에 포함되지만
+ * `AncestorClipSealAssertions` 의 조상 clip 판별식·순회 함수는 이 우주 스캔에 포함되지만
  * 다섯 축 어디에도 매치하지 않는다 — 축 1 은 `localBoundingBoxOf(…clipBounds…)` 를 요구하는데
  * 그 파일은 `LayoutInfo` 조상 순회이고, 축 2 는 `RenderingPipeline` 대역 선언, 축 3·4 는 이
  * 파일이 열거한 이름·메시지, 축 5 는 tolerance 상수뿐이라서다. 신설 심볼(기존 사본이 없던
@@ -99,22 +95,9 @@ import java.io.File
  * [CLEARANCE_GUARD_FILE_NAME] 하나를 pin 하고 그 밖의 재도입을 잡는다(소유 근거는 위 축 5
  * 항목).
  *
- * # 이 파일이 패키지 성격에 남기는 부수 효과
- *
- * `testing.compose` 는 그동안 실행형 `@Test` 가 하나도 없는 순수 유틸 패키지였다 — 이 게이트가
- * 그 패키지에 들어오는 첫 실행형 테스트이고, 패키지 성격이 "유틸" 에서 "유틸 + 그 유틸의 집행"
- * 으로 확장된다. 그럼에도 여기 두는 이유는 이 게이트가 수호하는 대상(공용 SSoT 정의처)이 바로
- * 이 패키지에 있고, 소유자 pin 이 지목하는 파일과 함께 옮겨지는 응집이 pin 표류를 막기 때문이다.
- *
- * # 환경 전제
- *
- * 이 게이트는 git checkout 위에서 실행됨을 전제한다 — git 저장소가 아닌 트리(아카이브 등)에서
- * 실행하면 `git` 명령이 실패해 즉시 RED 가 된다.
- *
  * # 우주에 포함되는 것
  *
- * 스캔 우주는 `git ls-files`(추적 + 무시 대상이 아닌 미추적)로 잡히는 저장소 전역 `.kt` 파일
- * 전부다. 텍스트 게이트라 컴파일 여부와 무관하게 재사본 잔재를 본다.
+ * 스캔 우주는 모든 모듈의 모든 소스셋에 있는 `.kt` 파일 전부다. 텍스트 게이트라 컴파일 여부와 무관하게 재사본 잔재를 본다.
  *
  * # pin 갱신 규율
  *
@@ -125,46 +108,17 @@ import java.io.File
  */
 class ViewportClipGuardResidueGateTest {
 
-    private val repoRoot: File by lazy { findRepoRoot() }
+    private val sources = RepositorySources.repository
 
     private val scannedFiles: List<File> by lazy {
-        gitTrackedKotlinPaths()
-            .filter { File(it).name != SELF_FILE_NAME }
-            .map { File(repoRoot, it) }
-            .filter { it.isFile }
-            .sortedBy { it.path }
+        sources.allKotlin().filter { it.name != SELF_FILE_NAME }
     }
 
-    private fun findRepoRoot(): File {
-        val process = ProcessBuilder("git", "rev-parse", "--show-toplevel")
-            .redirectErrorStream(true)
-            .start()
-        val output = process.inputStream.bufferedReader(Charsets.UTF_8).readText().trim()
-        val exitCode = process.waitFor()
-        check(exitCode == 0) { "git rev-parse --show-toplevel 실행 실패(exit=$exitCode): $output" }
-        return File(output)
-    }
-
-    /** 저장소 전역 `.kt` 경로(저장소 루트 상대) — 추적 파일과 무시 대상이 아닌 미추적 파일의 합집합. */
-    private fun gitTrackedKotlinPaths(): List<String> {
-        val process = ProcessBuilder(
-            "git", "ls-files", "--cached", "--others", "--exclude-standard",
-            "--full-name", "-z", "--", ":(top)*.kt"
-        ).redirectErrorStream(true).start()
-        val output = process.inputStream.bufferedReader(Charsets.UTF_8).readText()
-        val exitCode = process.waitFor()
-        check(exitCode == 0) { "git ls-files 실행 실패(exit=$exitCode): $output" }
-        val paths = output.split(Char(0)).map { it.trim() }.filter { it.isNotEmpty() }.distinct()
-        check(paths.isNotEmpty()) { "git ls-files 산출이 비었다 — 스캔 우주 정의가 성립하지 않는다" }
-        return paths
-    }
-
-    private fun relativePath(file: File): String =
-        file.absolutePath.removePrefix(repoRoot.absolutePath).trimStart('/')
+    private fun relativePath(file: File): String = sources.pathOf(file)
 
     private fun isInTestSourceSet(file: File): Boolean {
         val relative = relativePath(file)
-        return TEST_SOURCE_SET_PREFIXES.any { relative.startsWith(it) }
+        return TEST_SOURCE_SET_FOLDERS.any(relative::contains)
     }
 
     private fun regexHitsIn(file: File, regex: Regex): List<Hit> {
@@ -199,7 +153,7 @@ class ViewportClipGuardResidueGateTest {
     @Test
     fun `게이트 우주가 vacuous-green 방지 하한 이상이다`() {
         assertWithMessage(
-            "스캔 우주가 하한(${MIN_SCANNED_KT_FILES}) 미만이다 — git ls-files 경로 정의가 실제" +
+            "스캔 우주가 하한(${MIN_SCANNED_KT_FILES}) 미만이다 — 스캔 범위 정의가 실제" +
                 " 트리와 어긋났을 수 있다(vacuous green 방지)"
         ).that(scannedFiles.size).isAtLeast(MIN_SCANNED_KT_FILES)
     }
@@ -337,7 +291,7 @@ class ViewportClipGuardResidueGateTest {
         private const val SELF_FILE_NAME = "ViewportClipGuardResidueGateTest.kt"
 
         /**
-         * 스캔 우주가 이 수 미만이면 `git ls-files` 경로 정의가 실제 트리와 어긋난 것으로 보는
+         * 스캔 우주가 이 수 미만이면 스캔 범위 정의가 실제 트리와 어긋난 것으로 보는
          * vacuous-green 하한 — 저장소 전역 `.kt` 수보다 크게 낮은 고정값이라 평상의 파일 증감으로는
          * 걸리지 않는다.
          */
@@ -365,11 +319,8 @@ class ViewportClipGuardResidueGateTest {
         private const val EXPECTED_AXIS_4_HITS_PER_LITERAL = 1
         private const val EXPECTED_AXIS_5_HITS_IN_CLEARANCE_GUARD = 1
 
-        /** 두 test 소스셋 — 축 2 는 이 경로 접두에만 적용한다. */
-        private val TEST_SOURCE_SET_PREFIXES = listOf(
-            "app/src/test/",
-            "app/src/androidTest/"
-        )
+        /** 테스트 소스셋의 폴더 — 축 2 는 여기에만 적용한다. */
+        private val TEST_SOURCE_SET_FOLDERS = listOf("/src/test/", "/src/testFixtures/", "/src/androidTest/")
 
         /** 측정 경로 구조 — 같은 행에서 `localBoundingBoxOf(` 뒤 어딘가에 `clipBounds` 인자가 나오는 호출. */
         private val AXIS_1_MEASUREMENT_PATH_REGEX =

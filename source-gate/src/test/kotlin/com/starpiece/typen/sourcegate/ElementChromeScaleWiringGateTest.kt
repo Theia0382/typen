@@ -1,4 +1,4 @@
-package com.starpiece.typen.presentation.compose.screens
+package com.starpiece.typen.sourcegate
 
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
@@ -24,7 +24,7 @@ import java.io.File
  *
  * # ①②③④ 네 축
  *
- * - **①** — `app/src/main` 전역에서 `scaleProvider = <식>` **바인딩** 코드 행(선언
+ * - **①** — main 소스 전역에서 `scaleProvider = <식>` **바인딩** 코드 행(선언
  *   `scaleProvider: () -> Float` 는 우주 밖)이 정확히 [EXPECTED_SCALE_PROVIDER_BINDINGS] 행이고,
  *   전부 `EditorContentLayers.kt`(편집 캔버스의 콘텐츠 레이어) 안에서 [LIVE_SCALE_BINDING] 하나로 수렴한다 — 여섯 소비자
  *   (`SelectionHandleLayer` 텍스트 핸들 · `ShapeLayer` · `ImageLayer` · 올가미 묶음 선택 · 올가미 경로 점선 · 경계 막힘 하이라이트)가 같은 라이브 배율 SSoT
@@ -38,10 +38,8 @@ import java.io.File
  *   호출에 **같은 이름끼리** 넘긴다. 두 인자는 둘 다 `Float` 라 맞바꾸거나 텍스트 핸들의
  *   `SelectionHandleMetrics` 를 넘겨도 컴파일·단위 테스트가 통과하므로, 이름 항등 배선을
  *   구조로 고정해 그 교차를 RED 로 만든다.
- * - **④** — 스캔 우주는 `git ls-files`(추적 + 무시 대상이 아닌 미추적)로 산출하고,
- *   [MIN_SCANNED_MAIN_KT_FILES] 하한으로 vacuous-green(우주가 비어 항상 GREEN)을 막는다.
- *   이 파일 자신은 판별 리터럴을 상수·대조 샘플에 그대로 담고 있어 [SELF_FILE_NAME] 으로
- *   우주에서 제외한다.
+ * - **④** — 스캔 우주는 main 소스([RepositorySources.mainKotlin])이고, [MIN_SCANNED_MAIN_KT_FILES]
+ *   하한으로 vacuous-green(우주가 비어 항상 GREEN)을 막는다.
  *
  * # 신설 봉인
  *
@@ -50,35 +48,11 @@ import java.io.File
  */
 class ElementChromeScaleWiringGateTest {
 
-    private val repoRoot: File by lazy { findRepoRoot() }
+    private val sources = RepositorySources.repository
 
-    private val mainFiles: List<File> by lazy { trackedKotlinFiles(MAIN_GLOB) }
+    private val mainFiles: List<File> by lazy { sources.mainKotlin() }
 
-    private fun findRepoRoot(): File {
-        val process = ProcessBuilder("git", "rev-parse", "--show-toplevel")
-            .redirectErrorStream(true)
-            .start()
-        val output = process.inputStream.bufferedReader(Charsets.UTF_8).readText().trim()
-        val exitCode = process.waitFor()
-        check(exitCode == 0) { "git rev-parse --show-toplevel 실행 실패(exit=$exitCode): $output" }
-        return File(output)
-    }
-
-    private fun trackedKotlinFiles(glob: String): List<File> {
-        val process = ProcessBuilder(
-            "git", "ls-files", "--cached", "--others", "--exclude-standard",
-            "--full-name", "-z", "--", ":(top,glob)$glob"
-        ).redirectErrorStream(true).start()
-        val output = process.inputStream.bufferedReader(Charsets.UTF_8).readText()
-        val exitCode = process.waitFor()
-        check(exitCode == 0) { "git ls-files 실행 실패(exit=$exitCode, glob=$glob): $output" }
-        val paths = output.split(Char(0)).map { it.trim() }.filter { it.isNotEmpty() }.distinct()
-        return paths.map { File(repoRoot, it) }
-            .filter { it.isFile && it.name != SELF_FILE_NAME }
-    }
-
-    private fun relativePath(file: File): String =
-        file.absolutePath.removePrefix(repoRoot.absolutePath).trimStart('/')
+    private fun relativePath(file: File): String = sources.pathOf(file)
 
     private data class Hit(val file: File, val line: Int, val text: String)
 
@@ -97,7 +71,7 @@ class ElementChromeScaleWiringGateTest {
 
     @Test
     fun `게이트 우주가 vacuous-green 방지 하한 이상이다`() {
-        assertWithMessage("app/src/main 우주가 하한(${MIN_SCANNED_MAIN_KT_FILES}) 미만이다")
+        assertWithMessage("main 소스 우주가 하한(${MIN_SCANNED_MAIN_KT_FILES}) 미만이다")
             .that(mainFiles.size).isAtLeast(MIN_SCANNED_MAIN_KT_FILES)
     }
 
@@ -232,16 +206,7 @@ class ElementChromeScaleWiringGateTest {
 
     private companion object {
 
-        /**
-         * 이 게이트 자신은 스캔 우주에서 제외한다 — ①②의 판별 리터럴(`scaleProvider = { … }`,
-         * `elementHandleChrome(`)을 상수·대조 샘플에 그대로 담고 있어, 포함하면 두 축이 자기
-         * 자신만으로 vacuous 하게 갈린다.
-         */
-        private const val SELF_FILE_NAME = "ElementChromeScaleWiringGateTest.kt"
-
-        private const val MAIN_GLOB = "app/src/main/**/*.kt"
-
-        /** `app/src/main` 스캔 우주 하한(2026-09 실측 310) — vacuous-green 방지. */
+        /** main 소스 스캔 우주 하한(2026-09 실측 310) — vacuous-green 방지. */
         private const val MIN_SCANNED_MAIN_KT_FILES = 250
 
         /** 라이브 배율 SSoT 바인딩 — Viewport 변환 keystone 의 `TransformState.scale`. */

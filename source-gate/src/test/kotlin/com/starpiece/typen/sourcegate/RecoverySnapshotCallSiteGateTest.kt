@@ -1,4 +1,4 @@
-package com.starpiece.typen.data.library.recovery
+package com.starpiece.typen.sourcegate
 
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
@@ -13,9 +13,9 @@ import java.io.File
  * # 왜 개수 오라클이 아니라 구조 게이트인가
  *
  * `TypenDocumentSerializer.serialize` / `openForRecovery` 는 각각 도메인 검증
- * ([com.starpiece.typen.domain.document.validation.DocumentValidator.validate]) 을 거치지
- * 않는다 — [com.starpiece.typen.data.repository.LocalDocumentRepository] (validate 선행
- * 게이트 뒤) 와 [com.starpiece.typen.data.library.SidecarRecoverySnapshotStore] (복구 사슬
+ * (`validate`) 을 거치지
+ * 않는다 — `LocalDocumentRepository` (validate 선행
+ * 게이트 뒤) 와 `SidecarRecoverySnapshotStore` (복구 사슬
  * 전용) 만이 이를 호출하도록 허용 집합이 고정돼 있다 — 이 밖에서 호출되면 검증 우회가 표준
  * 경로로 새어나간다(R3). 그런데 저장소 전역에는 `.serialize(` 텍스트가 KDoc 예시로도 여러
  * 곳에 등장하고(`FileManager.kt`, `DocumentSerializer.kt`), 선언부
@@ -25,10 +25,7 @@ import java.io.File
  *
  * # 오라클 명세 (허용 집합 밖 누수·false-RED 동시 차단)
  *
- * 1. **스캔 우주**: `git ls-files --cached --others --exclude-standard` 로 저장소 추적 +
- *    미추적(스테이징 전) 파일 전수를 얻은 뒤 `app/src/main/java/**/*.kt` 로 좁힌다
- *    (`--others --exclude-standard` 로 신설(미스테이징) 파일까지 포함해, developer 가
- *    Stage 안에서 이 테스트를 도는 시점에도 빈틈이 없게 한다). 테스트 소스(`app/src/test`)는
+ * 1. **스캔 우주**: 앱에 들어가는 모든 모듈의 main 소스다([RepositorySources.mainKotlin]). 테스트 소스는
  *    스코프 밖이다 — 그쪽의 `.serialize(` 호출은 라운드트립 검증의 정당한 용법이다.
  * 2. **주석·KDoc 제외는 구조 규칙으로**: 각 라인에서 선두 공백을 제거한 뒤 `*` 또는 `//` 로
  *    시작하는 라인을 제외한다(내용을 빈 라인으로 치환 — 개행 구조·라인 번호는 보존). 파일명
@@ -50,7 +47,7 @@ import java.io.File
  *    무검증 실호출이 자동 면제되는 구멍을 연다. 위반 시 실패 메시지에 `경로:라인:본문` 전량을
  *    출력한다.
  * 5. `openForRecovery` 축은 동일 규율로 허용 집합만 다르다
- *    ([com.starpiece.typen.data.library.SidecarRecoverySnapshotStore] 1곳).
+ *    (`SidecarRecoverySnapshotStore` 1곳).
  *
  * # false-RED 차단 (자기검사)
  *
@@ -61,16 +58,10 @@ import java.io.File
  */
 class RecoverySnapshotCallSiteGateTest {
 
-    private val repoRoot: File by lazy { findRepoRoot() }
+    private val sources = RepositorySources.repository
 
-    /** 스캔 우주 — `app/src/main/java` 하위 `.kt`, git 추적+미추적 파일 전수에서 좁힌다 — 작업 트리에 파일이 없는 경로(지웠으나 아직 스테이징하지 않은 파일)는 뺀다. */
-    private val mainKotlinFiles: List<File> by lazy {
-        gitLsFiles(repoRoot)
-            .filter { it.startsWith("$MAIN_SOURCE_ROOT/") && it.endsWith(".kt") }
-            .map { File(repoRoot, it) }
-            .filter { it.isFile }
-            .sortedBy { it.path }
-    }
+    /** 스캔 우주 — 앱에 들어가는 모든 모듈의 main 소스([RepositorySources.mainKotlin]). */
+    private val mainKotlinFiles: List<File> by lazy { sources.mainKotlin() }
 
     /** vacuous-green 하한 — 두 축 모두 이 우주 위에서 판정하므로 매 테스트 앞에 검사한다. */
     @Before
@@ -197,7 +188,7 @@ class RecoverySnapshotCallSiteGateTest {
             lineStartOffsets[i] = offset
             offset += cleanedLines[i].length + 1 // +1 은 join 이 넣은 '\n'
         }
-        val relativePath = file.path.removePrefix(repoRoot.path + File.separator).replace(File.separatorChar, '/')
+        val relativePath = sources.pathOf(file)
 
         return pattern.findAll(text).map { match ->
             val lineIndex = lineIndexForOffset(lineStartOffsets, match.range.first)
@@ -214,32 +205,7 @@ class RecoverySnapshotCallSiteGateTest {
         return result
     }
 
-    private fun gitLsFiles(root: File): List<String> {
-        val process = ProcessBuilder("git", "ls-files", "--cached", "--others", "--exclude-standard")
-            .directory(root)
-            .redirectErrorStream(true)
-            .start()
-        val output = process.inputStream.bufferedReader(Charsets.UTF_8).readText()
-        val exitCode = process.waitFor()
-        check(exitCode == 0) { "git ls-files 실행 실패(exit=$exitCode): $output" }
-        val paths = output.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.distinct().toList()
-        check(paths.isNotEmpty()) { "git ls-files 산출이 비었다 — 스캔 우주 정의가 성립하지 않는다" }
-        return paths
-    }
-
-    private fun findRepoRoot(): File {
-        var dir: File? = File(System.getProperty("user.dir")).absoluteFile
-        repeat(6) {
-            val candidate = dir ?: error("리포지토리 루트를 찾지 못했다 (settings.gradle.kts 부재)")
-            if (File(candidate, "settings.gradle.kts").isFile) return candidate
-            dir = candidate.parentFile
-        }
-        error("리포지토리 루트(settings.gradle.kts 위치)를 찾지 못했다 (시작 위치: ${System.getProperty("user.dir")})")
-    }
-
     private companion object {
-        private const val MAIN_SOURCE_ROOT = "app/src/main/java"
-
         /** 스캔 우주가 이 값 미만이면 경로 정의 결함이라는 vacuous-green 하한(실측 우주는 이보다 충분히 크다). */
         private const val MIN_SCANNED_FILES = 200
 

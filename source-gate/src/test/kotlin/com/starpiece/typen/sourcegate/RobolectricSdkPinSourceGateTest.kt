@@ -1,7 +1,6 @@
-package com.starpiece.typen
+package com.starpiece.typen.sourcegate
 
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.testing.stripKotlinComments
 import org.junit.Test
 import java.io.File
 
@@ -24,8 +23,7 @@ import java.io.File
  *
  * # 판별 방식
  *
- * 우주는 이 모듈의 `src/test/java` 아래 `.kt` 파일 전량이고(Gradle 단위 테스트 작업 디렉터리가
- * 모듈 루트라 상대 경로가 그대로 성립한다), 이 게이트 자신은 제외한다 — 아래 위조 샘플 리터럴이
+ * 우주는 모든 모듈의 테스트 소스와 test fixtures 이고([RepositorySources.testKotlin]), 이 게이트 자신은 제외한다 — 아래 위조 샘플 리터럴이
  * 개별 고정 애노테이션 문면을 그대로 담고 있다.
  *
  * 판정은 [judge] 한 곳이 한다 — 파일 스캔과 위조 샘플 대조가 같은 함수를 거친다. [stripKotlinComments]
@@ -39,15 +37,11 @@ import java.io.File
  */
 class RobolectricSdkPinSourceGateTest {
 
-    private val testSourceRoot = File("src/test/java")
-    private val testResourceRoot = File("src/test/resources")
+    private val sources = RepositorySources.repository
 
     @Test
     fun `Robolectric SDK 개별 고정은 사유가 있는 허용 목록뿐이다`() {
-        val files = testSourceRoot.walkTopDown()
-            .filter { it.isFile && it.extension == "kt" && it.name != SELF_FILE_NAME }
-            .sortedBy { it.path }
-            .toList()
+        val files = sources.testKotlin().filter { it.name != SELF_FILE_NAME }
 
         var configMatchedFileCount = 0
         val pinsByFile = mutableMapOf<String, MutableList<SdkPin>>()
@@ -92,15 +86,12 @@ class RobolectricSdkPinSourceGateTest {
 
     @Test
     fun `하네스 SDK 정본은 robolectric properties 하나다`() {
-        val propertyFiles = testResourceRoot.walkTopDown()
-            .filter { it.isFile && it.name == PROPERTIES_FILE_NAME }
-            .map { it.path }
-            .toList()
-        assertWithMessage("src/test/resources 아래 $PROPERTIES_FILE_NAME 는 루트의 1개뿐이어야 한다")
-            .that(propertyFiles)
-            .containsExactly(File(testResourceRoot, PROPERTIES_FILE_NAME).path)
+        val propertyFiles = sources.testResources(PROPERTIES_FILE_NAME)
+        assertWithMessage("$PROPERTIES_FILE_NAME 는 모든 모듈의 src/test/resources 를 합쳐 1개뿐이어야 한다")
+            .that(propertyFiles.map(sources::pathOf))
+            .containsExactly("app/src/test/resources/$PROPERTIES_FILE_NAME")
 
-        val sdkLines = sdkKeyLines(File(testResourceRoot, PROPERTIES_FILE_NAME).readLines(Charsets.UTF_8))
+        val sdkLines = sdkKeyLines(propertyFiles.single().readLines(Charsets.UTF_8))
         assertWithMessage("$PROPERTIES_FILE_NAME 의 sdk 줄은 정확히 1개여야 한다")
             .that(sdkLines).hasSize(1)
     }
@@ -182,7 +173,7 @@ class RobolectricSdkPinSourceGateTest {
         return Judgement(annotationCount, pins)
     }
 
-    /** 여는 괄호 바로 뒤 [start] 부터 짝이 맞는 닫는 괄호 앞까지 — 문자열 리터럴 안 괄호는 세지 않는다. */
+    /** 여는 괄호 바로 뒤 `start` 부터 짝이 맞는 닫는 괄호 앞까지 — 문자열 리터럴 안 괄호는 세지 않는다. */
     private fun argumentsFrom(code: String, start: Int): String {
         var depth = 1
         var i = start

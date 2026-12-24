@@ -1,4 +1,4 @@
-package com.starpiece.typen.presentation.rendering
+package com.starpiece.typen.sourcegate
 
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
@@ -10,10 +10,10 @@ import java.io.File
  * (PDF Export·썸네일, 조합 구간 표지는 스포이드 그림까지) 경로에 잔존하지 않음을 상시 검사하는 구조
  * 게이트다. 아래 chrome 축 ①②③ 과 조합 구간 표지 축 ④ 로 나뉜다.
  *
- * 선택 element chrome — [com.starpiece.typen.presentation.rendering.util.HandleRenderer] / `ResolvedHandleChrome` /
+ * 선택 element chrome — `HandleRenderer` / `ResolvedHandleChrome` /
  * `ResolvedCropChrome` — 은 화면 편집 뷰(EditorCanvas 의 ShapeLayer/ImageLayer)에서 zoom 배율로
  * 역보정한 값을 매 호출 주입받는 메서드 인자 경로 전용이다. 매체 스택
- * ([com.starpiece.typen.presentation.rendering.assembly.RenderStackAssembler] 의 격리 조립을 쓰는 PDF 내보내기 ·
+ * (`RenderStackAssembler` 의 격리 조립을 쓰는 PDF 내보내기 ·
  *   썸네일 생성)은 화면과 같은
  * `ShapeRendererImpl`/`ImageRendererImpl` 클래스를 인스턴스화할 뿐 `renderHandles`/`renderCropPreview` 를
  * 호출하지 않는다 — chrome 이 생성자가 아니라 메서드 인자이기 때문에 성립하는 구조다.
@@ -26,23 +26,21 @@ import java.io.File
  *   `HandleRenderer|renderHandles|renderCropPreview|ResolvedHandleChrome|ResolvedCropChrome`
  *   매치가 0행이다(주석 포함 — denylist 가 아니라 family 정규식이며, 현재 0이므로 더 엄격한
  *   기준을 그대로 채택한다).
- * - **②** — `app/src/main` 전역에서 `.renderHandles(`/`.renderCropPreview(` 호출형 **코드**
+ * - **②** — main 소스 전역에서 `.renderHandles(`/`.renderCropPreview(` 호출형 **코드**
  *   행(주석 줄 `//`·`*` 시작 제외)이 정확히 5행이라는 소유부 pin이다 — `ShapeLayer.kt` 1 ·
  *   `ImageLayer.kt` 2(crop 프리뷰 1 + 핸들 1) · `ShapeRendererImpl.kt` 1(HandleRenderer 위임) ·
  *   `ImageRendererImpl.kt` 1(HandleRenderer 위임). Impl 두 곳은 화면 편집 뷰가 호출하는 자신의
- *   공개 메서드 안에서 [com.starpiece.typen.presentation.rendering.util.HandleRenderer] 로 위임하는 축이며, 그 안쪽 위임 자체는 매체 경로가
+ *   공개 메서드 안에서 `HandleRenderer` 로 위임하는 축이며, 그 안쪽 위임 자체는 매체 경로가
  *   아니다(①이 검사하는 우주 밖).
- * - **③** — 위 두 우주 모두 `git ls-files`(추적 + 무시 대상이 아닌 미추적)로 산출한다.
- *   `app/src/main` 스캔 우주가 `MIN_SCANNED_MAIN_KT_FILES` 하한 이상임을 검사해
- *   vacuous-green(우주 산출이 비어 항상 GREEN 이 되는 상황)을 막는다. 이 파일 자신은 ②의
- *   판별 리터럴 `renderHandles(`·`renderCropPreview(` 를 companion 상수·양성 대조 샘플에
- *   그대로 담고 있어 `SELF_FILE_NAME` 으로 두 스캔 우주 모두에서 제외한다.
+ * - **③** — 위 두 우주 모두 main 소스([RepositorySources.mainKotlin])에서 고른다. main 우주가
+ *   `MIN_SCANNED_MAIN_KT_FILES` 하한 이상임을 검사해 vacuous-green(우주 산출이 비어 항상 GREEN 이
+ *   되는 상황)을 막는다.
  * - **④** — IME 조합 구간 표지(`ComposingUnderlineLayer` 와 caret 공유 스타일 `EditingMarkStyle`)는
  *   편집 화면의 `EditorCanvas` 가 조합 범위(`composingRange` → `composingFragments`)를 받아 그리는
  *   화면 전용 Compose 레이어다. 렌더 파이프라인 진입점은 조합 범위를 받는 자리가 없다. 이 축은
  *   ① 의 매체 우주 7파일에 스포이드 그림 경로(`DocumentColorSnapshotCapture.kt`)를 더한 8파일에서
  *   family 정규식 `ComposingUnderline|composingRange|composingFragments|EditingMarkStyle` 매치가
- *   0행(주석 포함)이고, `app/src/main` 에서 레이어 호출형 코드 행(`fun ` 선언 제외, 주석 줄 제외)이
+ *   0행(주석 포함)이고, main 소스에서 레이어 호출형 코드 행(`fun ` 선언 제외, 주석 줄 제외)이
  *   `EditorContentLayers.kt`(편집 캔버스의 콘텐츠 레이어) 정확히 1행이라는 소유부 pin 을 함께 검사한다.
  *
  * # 신설 봉인
@@ -50,57 +48,25 @@ import java.io.File
  * 매체 경로에 chrome · 조합 구간 표지가 잔존하지 않는 상태는 이미 성립해 있다(①·④는 도입 시점부터
  * GREEN — ④ 의 판별력은 매체 파일 · 소유부에 임시 변이를 넣어 실패를 관측해 확인했다) —
  * 이 게이트는 그 상태가 조용히 무너지는 회귀를 잡는 상시 검사이며, pre-fix RED 관측 대상이
- * 아니다([com.starpiece.typen.presentation.compose.screens.ContentCanvasNodeExtentResidueGateTest]
+ * 아니다([ContentCanvasNodeExtentResidueGateTest]
  * 의 신설 봉인 선례와 동형 골격이다).
  */
 class ElementChromeMediaResidueGateTest {
 
-    private val repoRoot: File by lazy { findRepoRoot() }
+    private val sources = RepositorySources.repository
 
     private val mediaUniverseFiles: List<File> by lazy {
-        (trackedKotlinFiles(EXPORT_GLOB) +
-            trackedKotlinFiles(LIBRARY_GLOB) +
-            trackedKotlinFiles(ASSEMBLY_GLOB) +
-            trackedKotlinFiles(RENDERING_PIPELINE_GLOB) +
-            trackedKotlinFiles(DEFAULT_PAGE_RENDERER_GLOB))
-            .distinct()
-            .sortedBy { it.path }
+        mainFiles.filter { file -> MEDIA_PATH_PREFIXES.any { sources.packagePathOf(file).startsWith(it) } }
     }
 
-    private val mainFiles: List<File> by lazy { trackedKotlinFiles(MAIN_GLOB) }
+    private val mainFiles: List<File> by lazy { sources.mainKotlin() }
 
     /** ④ 의 우주 — ① 의 매체 우주 7파일 + 스포이드 그림 경로 1파일. */
     private val composingMarkMediaUniverseFiles: List<File> by lazy {
-        (mediaUniverseFiles + trackedKotlinFiles(DOCUMENT_COLOR_SNAPSHOT_GLOB))
-            .distinct()
-            .sortedBy { it.path }
+        mediaUniverseFiles + mainFiles.filter { sources.packagePathOf(it) == DOCUMENT_COLOR_SNAPSHOT_FILE }
     }
 
-    private fun findRepoRoot(): File {
-        val process = ProcessBuilder("git", "rev-parse", "--show-toplevel")
-            .redirectErrorStream(true)
-            .start()
-        val output = process.inputStream.bufferedReader(Charsets.UTF_8).readText().trim()
-        val exitCode = process.waitFor()
-        check(exitCode == 0) { "git rev-parse --show-toplevel 실행 실패(exit=$exitCode): $output" }
-        return File(output)
-    }
-
-    private fun trackedKotlinFiles(glob: String): List<File> {
-        val process = ProcessBuilder(
-            "git", "ls-files", "--cached", "--others", "--exclude-standard",
-            "--full-name", "-z", "--", ":(top,glob)$glob"
-        ).redirectErrorStream(true).start()
-        val output = process.inputStream.bufferedReader(Charsets.UTF_8).readText()
-        val exitCode = process.waitFor()
-        check(exitCode == 0) { "git ls-files 실행 실패(exit=$exitCode, glob=$glob): $output" }
-        val paths = output.split(Char(0)).map { it.trim() }.filter { it.isNotEmpty() }.distinct()
-        return paths.map { File(repoRoot, it) }
-            .filter { it.isFile && it.name != SELF_FILE_NAME }
-    }
-
-    private fun relativePath(file: File): String =
-        file.absolutePath.removePrefix(repoRoot.absolutePath).trimStart('/')
+    private fun relativePath(file: File): String = sources.pathOf(file)
 
     private data class Hit(val file: File, val line: Int, val text: String)
 
@@ -131,7 +97,7 @@ class ElementChromeMediaResidueGateTest {
 
     @Test
     fun `게이트 우주가 vacuous-green 방지 하한 이상이고 매체 경로 우주가 실측 7파일이다`() {
-        assertWithMessage("app/src/main 우주가 하한(${MIN_SCANNED_MAIN_KT_FILES}) 미만이다")
+        assertWithMessage("main 소스 우주가 하한(${MIN_SCANNED_MAIN_KT_FILES}) 미만이다")
             .that(mainFiles.size).isAtLeast(MIN_SCANNED_MAIN_KT_FILES)
         assertWithMessage(
             "매체 경로 우주가 실측 개수(${EXPECTED_MEDIA_UNIVERSE_FILE_COUNT})와 다르다 — " +
@@ -237,29 +203,17 @@ class ElementChromeMediaResidueGateTest {
 
     private companion object {
 
-        /**
-         * 이 게이트 자신은 두 스캔 우주 전부에서 제외한다 — ②의 판별 리터럴
-         * `renderHandles(`·`renderCropPreview(` 를 companion 상수·양성 대조 샘플에 그대로
-         * 담고 있어, 포함하면 ② 축이 자기 자신만으로 vacuous 하게 GREEN/RED 가 갈린다.
-         */
-        private const val SELF_FILE_NAME = "ElementChromeMediaResidueGateTest.kt"
+        /** 매체 경로 — 앱 패키지 아래 경로의 접두. */
+        private val MEDIA_PATH_PREFIXES = listOf(
+            "presentation/export/",
+            "presentation/library/",
+            "presentation/rendering/assembly/",
+            "presentation/rendering/RenderingPipeline",
+            "presentation/rendering/DefaultPageRenderer",
+        )
+        private const val DOCUMENT_COLOR_SNAPSHOT_FILE = "presentation/compose/screens/DocumentColorSnapshotCapture.kt"
 
-        private const val MAIN_GLOB = "app/src/main/**/*.kt"
-
-        private const val EXPORT_GLOB =
-            "app/src/main/java/com/starpiece/typen/presentation/export/**/*.kt"
-        private const val LIBRARY_GLOB =
-            "app/src/main/java/com/starpiece/typen/presentation/library/**/*.kt"
-        private const val ASSEMBLY_GLOB =
-            "app/src/main/java/com/starpiece/typen/presentation/rendering/assembly/**/*.kt"
-        private const val RENDERING_PIPELINE_GLOB =
-            "app/src/main/java/com/starpiece/typen/presentation/rendering/RenderingPipeline*.kt"
-        private const val DEFAULT_PAGE_RENDERER_GLOB =
-            "app/src/main/java/com/starpiece/typen/presentation/rendering/DefaultPageRenderer*.kt"
-        private const val DOCUMENT_COLOR_SNAPSHOT_GLOB =
-            "app/src/main/java/com/starpiece/typen/presentation/compose/screens/DocumentColorSnapshotCapture.kt"
-
-        /** `app/src/main` 스캔 우주 하한(2026-09 실측 310) — vacuous-green 방지. */
+        /** main 소스 스캔 우주 하한(2026-09 실측 310) — vacuous-green 방지. */
         private const val MIN_SCANNED_MAIN_KT_FILES = 250
 
         /** 매체 경로 우주 실측 개수(export 2 + library 1 + assembly 1 + RenderingPipeline* 2 + DefaultPageRenderer* 1). */

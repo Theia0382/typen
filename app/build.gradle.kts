@@ -71,26 +71,17 @@ android {
             isIncludeAndroidResources = true
             isReturnDefaultValues = true  // Mock android.util.Log for unit tests
             all {
-                // 소스 게이트(소스 텍스트를 읽는 테스트 — 순수성 게이트 · 결선 게이트)와 고지 가드(의존 선언 · 고지 파일을
-                // 대조하는 테스트)가 읽는 파일을 테스트 태스크 입력으로 배선한다. 바이트코드를 바꾸지 않는 변경(주석 · KDoc ·
-                // 의존 선언 문면 · 고지 문면)에도 테스트가 최신이 아니게 되어 게이트가 다시 돈다(stale-pass 차단). 경로는 구성
-                // 시점 값이다(configuration cache 직렬화 제약 — 공통 설정 typen.unit-test 의 gc 주석과 같다).
+                // 소스 게이트(소스 텍스트를 읽는 테스트 — 순수성 게이트 · 결선 게이트)가 읽는 이 모듈의 소스를 테스트 태스크
+                // 입력으로 배선한다. 바이트코드를 바꾸지 않는 변경(주석 · KDoc)에도 테스트가 최신이 아니게 되어 게이트가 다시
+                // 돈다(stale-pass 차단). 모든 모듈을 훑는 검사는 source-gate 모듈에 있다. 경로는 구성 시점 값이다
+                // (configuration cache 직렬화 제약 — 공통 설정 typen.unit-test 의 gc 주석과 같다).
                 it.inputs.dir(project.layout.projectDirectory.dir("src/main/java"))
                     .withPropertyName("sourceGateMainSources")
                     .withPathSensitivity(PathSensitivity.RELATIVE)
-                it.inputs.file(project.layout.projectDirectory.file("build.gradle.kts"))
-                    .withPropertyName("licenseGuardBuildScript")
-                    .withPathSensitivity(PathSensitivity.RELATIVE)
-                it.inputs.file(project.layout.projectDirectory.file("src/main/assets/LICENSE.txt"))
-                    .withPropertyName("licenseGuardNotice")
-                    .withPathSensitivity(PathSensitivity.RELATIVE)
-                it.inputs.files(
-                    formulaCrateDir.file("Cargo.lock"),
-                    formulaCrateDir.file("notice-excluded.txt"),
-                ).withPropertyName("licenseGuardRustCrates").withPathSensitivity(PathSensitivity.RELATIVE)
-                // 엔진 판 고정 가드가 읽는 크레이트 선언 · 엔진 판 문면 — 라이브러리 바이트가 그대로인 판 지정 변경에도 다시 돈다
+                // 엔진 판 고정 가드가 읽는 크레이트 선언 · 잠금 파일 · 엔진 판 문면 — 라이브러리 바이트가 그대로인 판 지정 변경에도 다시 돈다
                 it.inputs.files(
                     formulaCrateDir.file("Cargo.toml"),
+                    formulaCrateDir.file("Cargo.lock"),
                     formulaCrateDir.file("src/lib.rs"),
                 ).withPropertyName("formulaPinGuardCrate").withPathSensitivity(PathSensitivity.RELATIVE)
 
@@ -299,6 +290,7 @@ dependencies {
 
     // Assertion Libraries
     testImplementation(libs.truth)
+    testImplementation(testFixtures(project(":source-gate"))) // stripKotlinComments
     androidTestImplementation(libs.truth)
 
     // Koin Test

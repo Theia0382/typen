@@ -1,8 +1,7 @@
-package com.starpiece.typen.di
+package com.starpiece.typen.sourcegate
 
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.testing.stripKotlinComments
 import org.junit.Test
 import java.io.File
 
@@ -37,9 +36,7 @@ import java.io.File
 class LoggerWiringSourceGateTest {
 
     private val mainSources: Map<String, String> by lazy {
-        File(MAIN_ROOT).walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
-            .associate { it.invariantSeparatorsPath to stripKotlinComments(it.readText()) }
+        RepositorySources.repository.run { mainKotlin().associate { pathOf(it) to stripKotlinComments(it.readText()) } }
     }
 
     /** di 패키지 밖에서 주 생성자에 `logger: Logger = NoOpLogger` 를 가진 클래스 이름. */
@@ -126,7 +123,7 @@ class LoggerWiringSourceGateTest {
     }
 
     private companion object {
-        const val MAIN_ROOT = "src/main/java/com/starpiece/typen"
+        const val MAIN_ROOT = "app/src/main/java/com/starpiece/typen"
         const val ANDROID_LOGGER_PATH = "$MAIN_ROOT/presentation/logging/AndroidLogger.kt"
         const val APPLICATION_PATH = "$MAIN_ROOT/TypenApplication.kt"
 
@@ -146,7 +143,7 @@ class LoggerWiringSourceGateTest {
 
         fun isDiSource(path: String): Boolean = path.contains("/typen/di/")
 
-        /** [code] 에서 주 생성자 매개변수 목록에 `logger: Logger = NoOpLogger` 를 가진 클래스 이름. */
+        /** `code` 에서 주 생성자 매개변수 목록에 `logger: Logger = NoOpLogger` 를 가진 클래스 이름. */
         fun classesWithDefaultLogger(code: String): List<String> =
             CLASS_HEADER.findAll(code).mapNotNull { header ->
                 val open = header.range.last
@@ -155,7 +152,7 @@ class LoggerWiringSourceGateTest {
             }.toList()
 
         /**
-         * [code] 에서 [name] 의 생성 호출마다 괄호 안 인자 텍스트. 이름 앞이 식별자 문자이거나(다른 이름의 꼬리) 바로 앞
+         * `code` 에서 `name` 의 생성 호출마다 괄호 안 인자 텍스트. 이름 앞이 식별자 문자이거나(다른 이름의 꼬리) 바로 앞
          * 낱말이 `class` 면(선언) 호출로 세지 않는다. 완전한 이름 접두(`a.b.Name(`)는 호출로 센다.
          */
         fun constructorCallArguments(code: String, name: String): List<String> =

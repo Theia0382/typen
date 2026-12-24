@@ -1,13 +1,12 @@
-package com.starpiece.typen.presentation.compose.screens.licenses
+package com.starpiece.typen.sourcegate
 
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import org.junit.Test
-import java.io.File
 import java.security.MessageDigest
 
 /**
- * 앱이 APK 에 싣는 서드파티 코드 · 폰트가 번들 고지(`src/main/assets/LICENSE.txt`)에 올라 있는지 보는 구조 가드.
+ * 앱이 APK 에 싣는 서드파티 코드 · 폰트가 번들 고지(`app/src/main/assets/LICENSE.txt`)에 올라 있는지 보는 구조 가드.
  *
  * 고지 정본은 APK 자산 `LICENSE.txt` 하나다(ADR-0275). Gradle 런타임 라이브러리는 그 PART 3 에 프로젝트 묶음 단위로 수기
  * 기재하고, 수식 엔진 네이티브 라이브러리의 Rust 크레이트는 PART 4 에 `tools/rust_crate_notice.py` 가 생성한다. 수기 목록은
@@ -16,16 +15,19 @@ import java.security.MessageDigest
  *
  * # 판정
  *
- * - **G-L1**: `app/build.gradle.kts` 의 `dependencies { }` 안에서 줄 머리가 `implementation(` 인 선언의 인자 토큰 집합이
- *   [LEDGER] 키 집합과 같다. `testImplementation` · `androidTestImplementation` · `debugImplementation` 은 APK 런타임에
- *   들지 않거나(테스트) 디버그 빌드에만 들어 대상이 아니다
+ * - **G-L1**: 앱에 들어가는 모든 모듈([RepositorySources.shippingModules])의 `build.gradle.kts` 를 합쳐, `dependencies { }`
+ *   안에서 줄 머리가 `implementation(` · `api(` 인 선언의 인자 토큰 집합이 [LEDGER] 키 집합과 같다. 저장소 안의 모듈
+ *   (`project(…)`)은 서드파티가 아니라 뺀다. 같은 의존을 여러 모듈이 선언하는 것은 허용하고 한 모듈 안의 중복은 막는다.
+ *   `testImplementation` · `androidTestImplementation` · `debugImplementation` 등은 APK 런타임에 들지 않거나(테스트) 디버그
+ *   빌드에만 들어 대상이 아니다
  * - **G-L2**: [LEDGER] 의 값(고지의 묶음 이름) 각각이 `LICENSE.txt` PART 3 의 번호 붙은 항목 머리(`8. Koin` 꼴)로 있다 —
  *   본문 어딘가의 부분 일치(출처 URL 의 `InsertKoinIO/koin` 등)로는 통과하지 않는다. PART 3 범위는 PART 3 절 제목부터
  *   PART 4 절 제목 앞까지다(PART 4 의 크레이트 항목 머리가 섞이지 않게)
  * - **G-L3**: `LICENSE.txt` 머리 목차가 네 부(폰트 · 아이콘 · 라이브러리 · 수식 엔진)를 적는다
- * - **G-L4**: `dependencies { }` 안 선언은 알려진 구성([KNOWN_CONFIGURATIONS])만 쓰고, `implementation` 선언은 모두 G-L1 이
- *   읽는 한 줄 꼴이다 — 다른 런타임 구성(`runtimeOnly` · `api` · `releaseImplementation` 등)이나 설정 블록을 단
- *   `implementation(…) {` 꼴로 들어온 의존이 G-L1 을 조용히 비켜 가지 않게 한다
+ * - **G-L4**: `dependencies { }` 안 선언은 알려진 구성([KNOWN_CONFIGURATIONS])만 쓰고, 런타임 구성([RUNTIME_CONFIGURATIONS])의
+ *   선언은 모두 G-L1 이 읽는 한 줄 꼴이다 — 다른 런타임 구성(`runtimeOnly` · `releaseImplementation` 등)이나 설정 블록을 단
+ *   `implementation(…) {` 꼴로 들어온 의존이 G-L1 을 조용히 비켜 가지 않게 한다. 모듈의 공통 설정(`build-logic` 의
+ *   convention plugin)은 의존을 더하지 않는다 — 더하면 빌드 파일에 보이지 않는 의존이 생긴다
  * - **G-L5**: PART 4 머리의 `Cargo.lock sha256` 이 수식 엔진 크레이트 잠금 파일의 실제 sha256 과 같다 — 잠금 파일이 바뀌면
  *   고지를 다시 생성해야 통과한다
  * - **G-L6**: PART 4 의 크레이트 목록(`이름 판`)과 생성기가 함께 쓴 제외 목록(`notice-excluded.txt`)이 겹치지 않고, 둘의
@@ -46,18 +48,25 @@ import java.security.MessageDigest
  *
  * # 입력
  *
- * 네 파일(빌드 스크립트 · 고지 · Rust 잠금 파일 · 제외 목록)은 단위 테스트 태스크의 명시 입력이다(`app/build.gradle.kts`
- * 의 `unitTests.all` 배선) — 바이트코드를 바꾸지 않는 의존 선언 · 고지 문면 · 잠금 파일 변경에도 이 가드가 다시 돈다.
- * 경로는 단위 테스트 작업 디렉터리(`app/`) 기준이다.
+ * 읽는 파일(모듈의 빌드 파일 · 고지 · Rust 잠금 파일 · 제외 목록)은 이 모듈의 테스트 작업의 명시 입력이다
+ * (`source-gate/build.gradle.kts`) — 바이트코드를 바꾸지 않는 의존 선언 · 고지 문면 · 잠금 파일 변경에도 다시 돈다.
  */
 class BundledLicenseNoticeGuardTest {
 
-    private val declared: List<String> by lazy { implementationTokens(File(BUILD_SCRIPT).readText()) }
+    private val sources = RepositorySources.repository
 
-    private val notice: String by lazy { File(NOTICE_FILE).readText(Charsets.UTF_8) }
+    /** 앱에 들어가는 모듈 → 빌드 파일 문면. */
+    private val scripts: Map<String, String> by lazy {
+        sources.buildScripts().filterKeys { it in sources.shippingModules }.mapValues { it.value.readText() }
+    }
+
+    /** 앱에 들어가는 모듈 → 서드파티 런타임 의존 선언. */
+    private val declared: Map<String, List<String>> by lazy { scripts.mapValues { runtimeTokens(it.value) } }
+
+    private val notice: String by lazy { sources.file(NOTICE_FILE).readText(Charsets.UTF_8) }
 
     @Test
-    fun `G-L0 - 파서는 implementation 선언만 뽑고 스캔은 비지 않는다`() {
+    fun `G-L0 - 파서는 런타임 의존 선언만 뽑고 스캔은 비지 않는다`() {
         val sample = """
             plugins {
                 implementation("not.in:dependencies")
@@ -65,6 +74,9 @@ class BundledLicenseNoticeGuardTest {
             dependencies {
                 // implementation("commented:out")
                 implementation(composeBom)
+                api(libs.kotlinx.coroutines.core)
+                implementation(project(":core:document"))
+                testImplementation(testFixtures(project(":core:document")))
                 testImplementation(libs.junit)
                 androidTestImplementation("androidx.test:core")
                 debugImplementation("androidx.compose.ui:ui-tooling")
@@ -72,25 +84,35 @@ class BundledLicenseNoticeGuardTest {
             }
         """.trimIndent().replace("\n", "\r\n")
 
-        assertThat(implementationTokens(sample)).containsExactly("composeBom", "androidx.compose.ui:ui").inOrder()
+        assertThat(runtimeTokens(sample))
+            .containsExactly("composeBom", "libs.kotlinx.coroutines.core", "androidx.compose.ui:ui").inOrder()
         assertThat(declarationHeads(sample)).containsExactly(
             "implementation",
+            "api",
+            "implementation",
+            "testImplementation",
             "testImplementation",
             "androidTestImplementation",
             "debugImplementation",
             "implementation",
         ).inOrder()
+        assertThat(CONVENTION_PLUGIN_DEPENDENCY.containsMatchIn("dependencies {\n    implementation(libs.koin.android)\n}")).isTrue()
+        assertThat(CONVENTION_PLUGIN_DEPENDENCY.containsMatchIn("""dependencies { "runtimeOnly"(libs.koin.android) }""")).isTrue()
+        assertThat(CONVENTION_PLUGIN_DEPENDENCY.containsMatchIn("""project.dependencies.add("api", libs.koin.android)""")).isTrue()
+        assertThat(CONVENTION_PLUGIN_DEPENDENCY.containsMatchIn("""    id("typen.unit-test")""")).isFalse()
         assertWithMessage("빌드 스크립트 스캔 결과가 하한보다 적다 — 경로 · 형식을 확인한다")
-            .that(declared.size).isAtLeast(MIN_DECLARED)
+            .that(declared.values.sumOf { it.size }).isAtLeast(MIN_DECLARED)
     }
 
     @Test
     fun `G-L1 - 직접 런타임 의존 선언은 원장과 같다`() {
         assertWithMessage(
-            "app/build.gradle.kts 의 implementation 선언이 원장과 다르다 — 의존을 더하거나 뺐으면 " +
-                "src/main/assets/LICENSE.txt PART 3 와 이 테스트의 LEDGER 를 함께 고친다"
-        ).that(declared.toSet()).isEqualTo(LEDGER.keys)
-        assertWithMessage("같은 의존을 두 번 선언했다").that(declared).containsNoDuplicates()
+            "모듈 빌드 파일의 implementation · api 선언이 원장과 다르다 — 의존을 더하거나 뺐으면 " +
+                "$NOTICE_FILE PART 3 와 이 테스트의 LEDGER 를 함께 고친다"
+        ).that(declared.values.flatten().toSet()).isEqualTo(LEDGER.keys)
+        for ((module, tokens) in declared) {
+            assertWithMessage("$module 이 같은 의존을 두 번 선언했다").that(tokens).containsNoDuplicates()
+        }
     }
 
     @Test
@@ -120,7 +142,7 @@ class BundledLicenseNoticeGuardTest {
         val recorded = LOCK_DIGEST.find(part4)?.groupValues?.get(1)
         assertWithMessage("PART 4 머리에 Cargo.lock sha256 줄이 없다").that(recorded).isNotNull()
 
-        val actual = MessageDigest.getInstance("SHA-256").digest(File(LOCK_FILE).readBytes())
+        val actual = MessageDigest.getInstance("SHA-256").digest(sources.file(LOCK_FILE).readBytes())
             .joinToString("") { "%02x".format(it) }
         assertWithMessage(
             "Rust 잠금 파일이 바뀌었는데 고지 PART 4 가 그대로다 — python3 tools/rust_crate_notice.py --write 로 다시 만든다"
@@ -131,10 +153,10 @@ class BundledLicenseNoticeGuardTest {
     fun `G-L6 - PART 4 크레이트와 제외 목록의 합집합은 잠금 파일 패키지 전체와 같다`() {
         val listed = RUST_CRATE_HEADING.findAll(notice.substringAfter(PART4_TITLE, missingDelimiterValue = ""))
             .map { it.groupValues[1] to it.groupValues[2] }.toList()
-        val excluded = File(EXCLUDED_FILE).readLines(Charsets.UTF_8)
+        val excluded = sources.file(EXCLUDED_FILE).readLines(Charsets.UTF_8)
             .filterNot { it.isBlank() || it.startsWith("#") }
             .map { line -> line.substringBefore(" — ").split(" ").let { it[0] to it[1] } }
-        val locked = LOCK_PACKAGE.findAll(File(LOCK_FILE).readText(Charsets.UTF_8))
+        val locked = LOCK_PACKAGE.findAll(sources.file(LOCK_FILE).readText(Charsets.UTF_8))
             .map { it.groupValues[1] to it.groupValues[2] }.toSet()
 
         assertWithMessage("PART 4 크레이트 목록이 하한보다 적다 — 생성 결과 · 항목 머리 형식을 확인한다")
@@ -160,23 +182,34 @@ class BundledLicenseNoticeGuardTest {
     }
 
     @Test
-    fun `G-L4 - 의존 선언은 알려진 구성만 쓰고 implementation 선언은 모두 읽힌다`() {
-        val heads = declarationHeads(File(BUILD_SCRIPT).readText())
+    fun `G-L4 - 의존 선언은 알려진 구성만 쓰고 런타임 구성의 선언은 모두 읽힌다`() {
+        for ((module, script) in scripts) {
+            val heads = declarationHeads(script)
+            assertWithMessage(
+                "$module 의 dependencies 에 알려진 구성 밖의 선언이 있다 — APK 런타임에 드는 구성이면 이 가드의 " +
+                    "판정 대상과 LICENSE.txt PART 3 를 함께 고친다"
+            ).that(heads.toSet() - KNOWN_CONFIGURATIONS).isEmpty()
+            assertWithMessage("$module 에 G-L1 이 읽지 못한 런타임 의존 선언이 있다(한 줄 꼴이 아니다)")
+                .that(runtimeArguments(script)).hasSize(heads.count { it in RUNTIME_CONFIGURATIONS })
+        }
 
-        assertWithMessage(
-            "app/build.gradle.kts 의 dependencies 에 알려진 구성 밖의 선언이 있다 — APK 런타임에 드는 구성이면 이 가드의 " +
-                "판정 대상과 LICENSE.txt PART 3 를 함께 고친다"
-        ).that(heads.toSet() - KNOWN_CONFIGURATIONS).isEmpty()
-        assertWithMessage("G-L1 이 읽지 못한 implementation 선언이 있다(한 줄 꼴이 아니다)")
-            .that(declared.size).isEqualTo(heads.count { it == "implementation" })
+        val conventionPlugins = sources.file(CONVENTION_PLUGINS).walkTopDown().filter { it.isFile }.toList()
+        assertWithMessage("$CONVENTION_PLUGINS 에서 파일을 찾지 못했다").that(conventionPlugins).isNotEmpty()
+        assertWithMessage("모듈에 의존을 더하는 convention plugin — 의존은 모듈의 빌드 파일에 적는다")
+            .that(conventionPlugins.filter { CONVENTION_PLUGIN_DEPENDENCY.containsMatchIn(stripKotlinComments(it.readText())) })
+            .isEmpty()
     }
 
     private companion object {
-        const val BUILD_SCRIPT = "build.gradle.kts"
-        const val NOTICE_FILE = "src/main/assets/LICENSE.txt"
+        const val NOTICE_FILE = "app/src/main/assets/LICENSE.txt"
 
-        const val LOCK_FILE = "src/main/rust/typen-formula/Cargo.lock"
-        const val EXCLUDED_FILE = "src/main/rust/typen-formula/notice-excluded.txt"
+        const val LOCK_FILE = "app/src/main/rust/typen-formula/Cargo.lock"
+        const val EXCLUDED_FILE = "app/src/main/rust/typen-formula/notice-excluded.txt"
+
+        const val CONVENTION_PLUGINS = "build-logic/src/main/kotlin"
+
+        /** convention plugin 이 모듈에 의존을 더하는 꼴 — 구성 이름과 무관하게 `dependencies { … }` 블록과 `dependencies.add(…)`. */
+        val CONVENTION_PLUGIN_DEPENDENCY = Regex("""\bdependencies\s*[.{]""")
 
         /** 고지 각 부의 절 제목 줄. */
         const val PART1_TITLE = "PART 1 — Bundled Fonts"
@@ -202,7 +235,10 @@ class BundledLicenseNoticeGuardTest {
         /** 현재 선언 26개보다 조금 낮은 하한 — 스캔이 비거나 반쯤 끊긴 경우만 잡는다. */
         const val MIN_DECLARED = 20
 
-        val IMPLEMENTATION = Regex("""^\s*implementation\((.+?)\)\s*(//.*)?$""")
+        /** APK 런타임에 드는 구성 — G-L1 의 판정 대상이다. */
+        val RUNTIME_CONFIGURATIONS = setOf("implementation", "api")
+
+        val RUNTIME_DECLARATION = Regex("""^\s*(?:implementation|api)\((.+?)\)\s*(//.*)?$""")
 
         /** 선언 줄의 머리 — 줄 머리의 식별자와 여는 괄호(`implementation(` · `testImplementation(` …). */
         val DECLARATION_HEAD = Regex("""^\s*([A-Za-z]+)\(""")
@@ -211,11 +247,12 @@ class BundledLicenseNoticeGuardTest {
         val ITEM_HEADING = Regex("""^\d+\. (.+?)\r?$""", RegexOption.MULTILINE)
 
         /**
-         * `dependencies { }` 안에서 허용하는 구성. `implementation` 만 APK 런타임 구성이고 G-L1 의 판정 대상이다 — 나머지는
-         * 테스트 소스셋 · 디버그 빌드 전용이다.
+         * `dependencies { }` 안에서 허용하는 구성. [RUNTIME_CONFIGURATIONS] 밖의 것은 테스트 소스셋 · test fixtures · 디버그 빌드
+         * 전용이다.
          */
-        val KNOWN_CONFIGURATIONS = setOf(
-            "implementation",
+        val KNOWN_CONFIGURATIONS = RUNTIME_CONFIGURATIONS + setOf(
+            "testFixturesImplementation",
+            "testFixturesApi",
             "testImplementation",
             "androidTestImplementation",
             "debugImplementation",
@@ -252,12 +289,15 @@ class BundledLicenseNoticeGuardTest {
         )
 
         /**
-         * 빌드 스크립트 문면에서 최상위 `dependencies { }` 블록 안 `implementation(…)` 선언의 인자를 순서대로 뽑는다.
-         * 문자열 인자는 따옴표를 벗긴다. 블록 경계는 줄 머리의 `dependencies {` 부터 중괄호 짝이 닫히는 줄까지다.
+         * 빌드 스크립트 문면에서 최상위 `dependencies { }` 블록 안 런타임 구성([RUNTIME_CONFIGURATIONS]) 선언의 인자를 순서대로
+         * 뽑는다. 문자열 인자는 따옴표를 벗긴다. 블록 경계는 줄 머리의 `dependencies {` 부터 중괄호 짝이 닫히는 줄까지다.
          */
-        fun implementationTokens(script: String): List<String> = dependencyBlockLines(script).mapNotNull { line ->
-            IMPLEMENTATION.matchEntire(line)?.groupValues?.get(1)?.trim()?.removeSurrounding("\"")
+        fun runtimeArguments(script: String): List<String> = dependencyBlockLines(script).mapNotNull { line ->
+            RUNTIME_DECLARATION.matchEntire(line)?.groupValues?.get(1)?.trim()?.removeSurrounding("\"")
         }
+
+        /** [runtimeArguments] 가운데 서드파티 의존 — 저장소 안의 모듈(`project(…)`)을 뺀 것. */
+        fun runtimeTokens(script: String): List<String> = runtimeArguments(script).filterNot { it.startsWith("project(") }
 
         /** 최상위 `dependencies { }` 블록 안 선언 줄의 머리 식별자를 순서대로 뽑는다. 주석 줄은 건너뛴다. */
         fun declarationHeads(script: String): List<String> = dependencyBlockLines(script).mapNotNull { line ->
