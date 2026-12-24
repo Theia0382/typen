@@ -2,19 +2,20 @@ package com.starpiece.typen.presentation.compose.screens.editor
 
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
+import com.starpiece.typen.testing.kotlinCodeOnly
 import org.junit.Test
 import java.io.File
 
 /**
  * 재개 tap 의 서식 의도 보존 배관(참고: editor Spec §4.3.3.3) **결선 좌표** 소스 드리프트 게이트 —
  * `EditorCanvas` 가 `EditorInputLayer` 에 세션 축 provider 를 실제로 넘기고,
- * `EditorInputLayer` 가 그 provider 의 부정을 `MoveCursor.resumesEditing` 에 실제로 싣는지를
- * pin 한다.
+ * `EditorInputLayer` 가 그것을 텍스트 처리기에 넘기고, 처리기가 그 부정을 `MoveCursor.resumesEditing` 에
+ * 실제로 싣는지를 pin 한다.
  *
  * # 왜 소스 텍스트 게이트인가
  *
  * `resumesEditing` 값에 따른 pendingFormat 해제/보존 처분은 hosted 가드([ImeSessionColorSurfaceGuardTest]
- * T46)가 값으로 봉인하지만, `EditorCanvas` → `EditorInputLayer` → `dispatchTapAtScreenPixel` 3단
+ * T46)가 값으로 봉인하지만, `EditorCanvas` → `EditorInputLayer` → `TextInputHandler` 3단
  * 배관이 리터럴/상수(`{ true }` 고정 등)로 퇴화해도 hosted 가드 자신이 구성한 좌표(재개 tap 프렐류드)
  * 에서는 값이 달라지지 않는 결선 이음매다 — 선례 [ImeSessionWiringSourceGateTest] 와 같은 공백을
  * 같은 방식으로 메운다.
@@ -28,7 +29,10 @@ import java.io.File
 class ImeSessionResumeWiringSourceGateTest {
 
     private val editorCanvasSource: String by lazy { File(EDITOR_CANVAS_SOURCE_PATH).readText() }
-    private val editorInputLayerSource: String by lazy { File(EDITOR_INPUT_LAYER_SOURCE_PATH).readText() }
+    private val inputSource: String by lazy {
+        File(INPUT_SOURCE_DIRECTORY).walkTopDown().filter { it.isFile && it.extension == "kt" }.sortedBy { it.path }
+            .joinToString("\n") { kotlinCodeOnly(it.readText()) }
+    }
 
     /**
      * ① `EditorCanvas.kt` 의 `EditorInputLayer(` 호출 블록에서 `imeSessionActiveProvider` 가
@@ -52,40 +56,26 @@ class ImeSessionResumeWiringSourceGateTest {
             .containsMatch(IME_SESSION_ACTIVE_PROVIDER_WIRING_REGEX)
     }
 
-    /**
-     * ② `EditorInputLayer.kt` 에 `resumesEditing = !imeSessionActiveProvider()` 결선이 정확히
-     * 3건(`dispatchTapAtScreenPixel` 의 `Deselect` · `TextTap` 호출부, 그리고 `TextMultiTap` 의
-     * 미발생 낙하 — 지점 기반 단위 선택이 hit null·페이지 사각형 밖으로 불성립하면 단일 tap
-     * 처분으로 낙하하는 같은 함수 호출부, editor Spec §24.10) 존재한다.
-     */
+    /** ② 입력 레이어가 받은 provider 를 그대로 텍스트 처리기의 콜백 묶음에 넘긴다 — 묶음을 만드는 곳은 하나다. */
     @Test
-    fun resumesEditingWiringAppearsExactlyThreeTimes() {
-        val matches = RESUMES_EDITING_WIRING_REGEX.findAll(editorInputLayerSource).count()
-
-        assertWithMessage(
-            "EditorInputLayer 소스에서 resumesEditing = !imeSessionActiveProvider() 결선이" +
-                " 정확히 3건(Deselect · TextTap · TextMultiTap 미발생 낙하 호출부)이어야 하는데 ${matches}건 발견됐다 —" +
-                " 세 호출부 중 하나가 누락됐거나 새 호출부가 배관 없이 추가됐다"
-        )
-            .that(matches)
-            .isEqualTo(3)
+    fun inputLayerPassesTheProviderToTheTextHandler() {
+        assertWithMessage("입력 폴더에서 imeSessionActive = imeSessionActiveProvider 결선이 정확히 1건이어야 한다")
+            .that(HANDLER_PROVIDER_WIRING_REGEX.findAll(inputSource).count())
+            .isEqualTo(1)
     }
 
     /**
-     * ③ `dispatchTapAtScreenPixel` 함수 본문이 `EditorCommand.MoveCursor(…)` 생성에
-     * `resumesEditing = resumesEditing` 파라미터를 실제로 싣는다(파라미터 유실 방지).
+     * ③ 커서 명령(`MoveCursor`)을 만드는 곳은 입력 폴더 전체에서 하나이고, 그 명령이 세션 축의 부정을 싣는다. tap · 해제 tap · 다중
+     * tap 의 낙하가 모두 이 한 곳을 지나므로, 배관 없는 새 커서 명령은 개수로 드러난다.
      */
     @Test
-    fun dispatchTapAtScreenPixelBodyThreadsResumesEditingIntoMoveCursor() {
-        val body = extractFunctionBodyBlock("fun dispatchTapAtScreenPixel")
-
-        assertWithMessage(
-            "EditorInputLayer 소스의 dispatchTapAtScreenPixel 함수 본문에서" +
-                " EditorCommand.MoveCursor(…resumesEditing = resumesEditing 결선을 찾지 못했다 —" +
-                " 파라미터가 MoveCursor 생성에 실리지 않고 유실됐다. 실제 본문=$body"
-        )
-            .that(body)
-            .containsMatch(MOVE_CURSOR_RESUMES_EDITING_REGEX)
+    fun theOnlyMoveCursorCarriesResumesEditing() {
+        assertWithMessage("입력 폴더의 EditorCommand.MoveCursor( 생성 수")
+            .that(MOVE_CURSOR_REGEX.findAll(inputSource).count()).isEqualTo(1)
+        assertWithMessage("입력 폴더의 val resumesEditing = !callbacks.imeSessionActive() 수")
+            .that(RESUMES_EDITING_WIRING_REGEX.findAll(inputSource).count()).isEqualTo(1)
+        assertWithMessage("MoveCursor 생성에 resumesEditing = resumesEditing 이 실리지 않았다")
+            .that(inputSource).containsMatch(MOVE_CURSOR_RESUMES_EDITING_REGEX)
     }
 
     /** ④ (h) 동형 자기대조 — 위 판정식들이 실제로 매치 능력을 보유함을 리터럴로 직접 확인한다. */
@@ -96,9 +86,12 @@ class ImeSessionResumeWiringSourceGateTest {
             .isTrue()
         assertThat(providerRegex.containsMatchIn("imeSessionActiveProvider = { true },")).isFalse()
 
-        assertThat(RESUMES_EDITING_WIRING_REGEX.containsMatchIn("resumesEditing = !imeSessionActiveProvider()"))
+        assertThat(RESUMES_EDITING_WIRING_REGEX.containsMatchIn("val resumesEditing = !callbacks.imeSessionActive()"))
             .isTrue()
-        assertThat(RESUMES_EDITING_WIRING_REGEX.containsMatchIn("resumesEditing = false")).isFalse()
+        assertThat(RESUMES_EDITING_WIRING_REGEX.containsMatchIn("val resumesEditing = false")).isFalse()
+
+        assertThat(HANDLER_PROVIDER_WIRING_REGEX.containsMatchIn("imeSessionActive = imeSessionActiveProvider,")).isTrue()
+        assertThat(HANDLER_PROVIDER_WIRING_REGEX.containsMatchIn("imeSessionActive = { true },")).isFalse()
 
         val moveCursorRegex = Regex(MOVE_CURSOR_RESUMES_EDITING_REGEX)
         assertThat(
@@ -143,79 +136,21 @@ class ImeSessionResumeWiringSourceGateTest {
         return source.substring(start, blockEnd + 1)
     }
 
-    /**
-     * [declAnchor] 로 찾은 함수 선언의 파라미터 목록(괄호) 뒤 본문(중괄호)을 깊이 계수로
-     * 잘라낸다 — [ImeSessionWiringSourceGateTest.extractFunctionBlock] 동형.
-     */
-    private fun extractFunctionBodyBlock(declAnchor: String): String {
-        val declIndex = editorInputLayerSource.indexOf(declAnchor)
-        assertWithMessage(
-            "EditorInputLayer 소스에서 $declAnchor 선언을 찾지 못했다"
-        ).that(declIndex).isAtLeast(0)
-
-        val parenStart = editorInputLayerSource.indexOf('(', declIndex)
-        assertWithMessage(
-            "EditorInputLayer 소스에서 $declAnchor 의 파라미터 목록 여는 괄호를 찾지 못했다"
-        ).that(parenStart).isAtLeast(0)
-
-        var parenDepth = 0
-        var parenIndex = parenStart
-        var parenEnd = -1
-        while (parenIndex < editorInputLayerSource.length) {
-            when (editorInputLayerSource[parenIndex]) {
-                '(' -> parenDepth++
-                ')' -> {
-                    parenDepth--
-                    if (parenDepth == 0) parenEnd = parenIndex
-                }
-            }
-            if (parenEnd >= 0) break
-            parenIndex++
-        }
-        assertWithMessage(
-            "EditorInputLayer 소스에서 $declAnchor 의 파라미터 목록 닫는 괄호를 찾지 못했다"
-        ).that(parenEnd).isAtLeast(0)
-
-        val braceStart = editorInputLayerSource.indexOf('{', parenEnd)
-        assertWithMessage(
-            "EditorInputLayer 소스에서 $declAnchor 의 본문 여는 중괄호를 찾지 못했다"
-        ).that(braceStart).isAtLeast(0)
-
-        var braceDepth = 0
-        var braceIndex = braceStart
-        var braceEnd = -1
-        while (braceIndex < editorInputLayerSource.length) {
-            when (editorInputLayerSource[braceIndex]) {
-                '{' -> braceDepth++
-                '}' -> {
-                    braceDepth--
-                    if (braceDepth == 0) braceEnd = braceIndex
-                }
-            }
-            if (braceEnd >= 0) break
-            braceIndex++
-        }
-        assertWithMessage(
-            "EditorInputLayer 소스에서 $declAnchor 의 본문 닫는 중괄호를 찾지 못했다"
-        ).that(braceEnd).isAtLeast(0)
-
-        return editorInputLayerSource.substring(braceStart, braceEnd + 1)
-    }
-
     private companion object {
         private const val EDITOR_CANVAS_SOURCE_PATH =
             "src/main/java/com/starpiece/typen/presentation/compose/screens/EditorCanvas.kt"
-        private const val EDITOR_INPUT_LAYER_SOURCE_PATH =
-            "src/main/java/com/starpiece/typen/presentation/compose/screens/input/EditorInputLayer.kt"
+        private const val INPUT_SOURCE_DIRECTORY = "src/main/java/com/starpiece/typen/presentation/compose/screens/input"
 
         /** ① EditorCanvas → EditorInputLayer 하향 결선. */
         private const val IME_SESSION_ACTIVE_PROVIDER_WIRING_REGEX =
             """imeSessionActiveProvider\s*=\s*\{\s*currentImeSessionActive\s*\}"""
 
-        /** ② EditorInputLayer 안 resumesEditing 배관(정확히 3건). */
-        private val RESUMES_EDITING_WIRING_REGEX = Regex("""resumesEditing\s*=\s*!imeSessionActiveProvider\(\)""")
+        /** ② 입력 레이어 → 텍스트 처리기 콜백 묶음. */
+        private val HANDLER_PROVIDER_WIRING_REGEX = Regex("""\bimeSessionActive\s*=\s*imeSessionActiveProvider\b""")
 
-        /** ③ dispatchTapAtScreenPixel 본문의 MoveCursor 생성 배관. */
+        /** ③ 커서 명령의 생성과 그 재개 여부. */
+        private val MOVE_CURSOR_REGEX = Regex("""\bEditorCommand\.MoveCursor\(""")
+        private val RESUMES_EDITING_WIRING_REGEX = Regex("""\bval\s+resumesEditing\s*=\s*!callbacks\.imeSessionActive\(\)""")
         private const val MOVE_CURSOR_RESUMES_EDITING_REGEX =
             """EditorCommand\.MoveCursor\([\s\S]{0,200}?resumesEditing\s*=\s*resumesEditing"""
     }

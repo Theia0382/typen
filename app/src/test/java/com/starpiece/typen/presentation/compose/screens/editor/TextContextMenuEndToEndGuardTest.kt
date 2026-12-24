@@ -1075,7 +1075,7 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
         val endHandleCenter = Offset(contentAnchorX + 23.611f, contentAnchorY + 43.61f)
         val lineHeightPx = 31.11f
 
-        // grabOffset 은 down 위치 자체를 기준으로 고정된다([TextSelectionGestureSession.downPx],
+        // grabOffset 은 down 위치 자체를 기준으로 고정된다(`SelectionDragSession.downPx`,
         //   editor Spec §24.9) — grab 이 어느 이동 프레임에서 성립하든 target
         //   은 항상 `focusRef + (이 down 이후 누적 이동량)` 이 되므로, slop 초과와 목표 이동을
         //   한 번의 이동에 함께 실어도 된다.
@@ -1154,7 +1154,7 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
      * 종단. [documentWithTwoParagraphs] 위에서 [E2E-H1] 과 동일하게 p1 전체를 선택해 메뉴가
      * 표출된 상태를 확립한 뒤, end 핸들을 잡아 끄는 동안(release 전) 메뉴가 사라지고 release
      * 뒤에는 새 범위로 다시 표출됨을 확인한다 — 정상 release 경로(`PointerUp` →
-     * `SelectionDragEnd` → [endSelectionDrag]) 의 신호 하강과 메뉴 복귀를 실 호스팅으로 검증한다.
+     * `SelectionDragEnd` → `TextInputHandler.endDrag`) 의 신호 하강과 메뉴 복귀를 실 호스팅으로 검증한다.
      * try/finally 취소 경로(모드 전환으로 코루틴이 취소될 때 finally 가 신호를 내리는 것)는
      * [SelectionHandleDragAdapterTest] 의 모드 전환 취소 leg 가 담당한다.
      *
@@ -1319,7 +1319,7 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
      * "행 경계 바로 근처"의 우연이 아니라 분명하게 반대편 문단에 안착함을 보인다. 이동은
      * 실 손가락 드래그처럼 여러 작은 `moveBy` 프레임으로 나눈다 — `hitTestText` 는 페이지
      * 밖(음수 y)이면 **clamp 가 아니라 null** 을 반환함을 직접 확인했고(프로브 실측),
-     * `executeSelectionDragFrame` 은 `hit == null` 프레임에서 dispatch 를 생략할 뿐 이전
+     * `TextInputHandler.dragTo` 는 `hit == null` 프레임에서 dispatch 를 생략할 뿐 이전
      * selection 을 되돌리지 않으므로, 한 번에 두 줄을 다 넘기지 않고 프레임을 잘게 쪼개면
      * "p1 안에 안착한 마지막 유효 프레임"에서 자연히 멈춘다(마지막 한두 프레임은 게이트
      * 밖으로 넘어가 no-op 이지만 그 직전 프레임이 이미 p1 에 안착시켰다).
@@ -1425,7 +1425,7 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
      *
      * # pre-fix RED(두 축 모두 실측)
      *
-     * - tick 래퍼 부재(`shouldTick` 을 항상 false 로 되돌린 프로브): `edgeScroll` 로그 0 → "tick 이
+     * - tick 래퍼 부재(`edgeTickPointer` 를 항상 null 로 되돌린 프로브): `edgeScroll` 로그 0 → "tick 이
      *   정확히 10 회" 단언 RED(`expected 10 but was 0`).
      * - write 미도달(`ViewportWriter.apply` 호출만 건너뛴 프로브): tick 은 10 회 돌지만 rootY 가
      *   진입 위치 그대로 → "진입 rootY − 100" 리터럴 단언 RED. 복원 뒤 GREEN.

@@ -10,24 +10,24 @@ import com.starpiece.typen.application.viewmodel.element.ImageElementRebuilder
 import com.starpiece.typen.application.viewmodel.element.ShapeElementRebuilder
 import com.starpiece.typen.domain.document.findOwnerPageId
 import com.starpiece.typen.domain.document.findPage
-import com.starpiece.typen.domain.editor.Cursor
-import com.starpiece.typen.domain.editor.EditorCommand
-import com.starpiece.typen.domain.editor.EditorEngineImpl
-import com.starpiece.typen.domain.editor.Selection
-import com.starpiece.typen.domain.editor.fixtures.StubLayoutEngine
 import com.starpiece.typen.domain.document.model.Document
 import com.starpiece.typen.domain.document.model.DocumentId
 import com.starpiece.typen.domain.document.model.ElementId
 import com.starpiece.typen.domain.document.model.ImageElement
 import com.starpiece.typen.domain.document.model.PageId
-import com.starpiece.typen.domain.image.model.ImageCrop
-import com.starpiece.typen.domain.image.model.ImageStyle
 import com.starpiece.typen.domain.document.model.PageMargins
 import com.starpiece.typen.domain.document.model.PageSettings
 import com.starpiece.typen.domain.document.model.PageSize
 import com.starpiece.typen.domain.document.model.PermanentPage
 import com.starpiece.typen.domain.document.model.ShapeElement
 import com.starpiece.typen.domain.document.model.displayBoundsEmu
+import com.starpiece.typen.domain.editor.Cursor
+import com.starpiece.typen.domain.editor.EditorCommand
+import com.starpiece.typen.domain.editor.EditorEngineImpl
+import com.starpiece.typen.domain.editor.Selection
+import com.starpiece.typen.domain.editor.fixtures.StubLayoutEngine
+import com.starpiece.typen.domain.image.model.ImageCrop
+import com.starpiece.typen.domain.image.model.ImageStyle
 import com.starpiece.typen.domain.layout.CoordinateSystem
 import com.starpiece.typen.domain.layout.PageFlowAxis
 import com.starpiece.typen.domain.layout.model.ElementTransform
@@ -37,17 +37,20 @@ import com.starpiece.typen.domain.layout.model.RectEMU
 import com.starpiece.typen.domain.shape.model.ShapeGeometry
 import com.starpiece.typen.domain.shape.model.ShapeStyle
 import com.starpiece.typen.domain.shape.model.ShapeType
-import com.starpiece.typen.presentation.compose.screens.input.ElementManipulationSession
+import com.starpiece.typen.presentation.compose.screens.input.ElementDrag
+import com.starpiece.typen.presentation.compose.screens.input.ElementDragDriver
+import com.starpiece.typen.presentation.compose.screens.input.ElementInputHandler
 import com.starpiece.typen.presentation.compose.screens.input.InputHitResolver
-import com.starpiece.typen.presentation.compose.screens.input.executeElementDrag
-import com.starpiece.typen.presentation.compose.screens.input.executeElementGrab
 import com.starpiece.typen.presentation.compose.screens.input.testHitMetrics
 import com.starpiece.typen.presentation.compose.screens.input.testMapping
 import com.starpiece.typen.presentation.gesture.HitTarget
 import com.starpiece.typen.presentation.rendering.ViewportManagerImpl
+import com.starpiece.typen.testImage
+import com.starpiece.typen.testMedia
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.spyk
+import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -60,16 +63,13 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
-import kotlin.math.abs
-import com.starpiece.typen.testMedia
-import com.starpiece.typen.testImage
 
 /**
  * cross-page element 이동 통합 정합 가드 (relocate commit · 포인터 기준 페이지 전환).
  *
  * # 겨냥 결함
  *
- * owner page(P1) 위 element 를 다른 band(P2) 로 mid-drag 하면 [reattributeOwnerToPointerBand] 가
+ * owner page(P1) 위 element 를 다른 band(P2) 로 mid-drag 하면 [ElementDrag.dragTo] 가
  * **포인터**가 넘어간 프레임에서 [ElementTransformController.rebaseOwner] 로 owner 를 P2 로 재귀속하고
  * geometry 를 P2 page-local 로 rebase 한 뒤 P2 페이지 사각형 안으로 들인다(조작 중 dispatch 0). 그러나 release 시
  * [ElementTransformController.finishTransform] 가 same-page 전용 [EditorCommand.ReplaceOverlay] 로만
@@ -78,7 +78,7 @@ import com.starpiece.typen.testImage
  *
  * # 관측 (독립 리터럴 + guard-first pre-fix RED)
  *
- * 실 [ViewportManagerImpl] resolver 를 [InputHitResolver.resolveHit] → [executeElementGrab] → [executeElementDrag]
+ * 실 [ViewportManagerImpl] resolver 를 [InputHitResolver.resolveHit] → [ElementInputHandler.grab] → [ElementDrag.dragTo]
  * seam 에 결합해 owner=P1 element 를 P2 로 넘기는 mid-drag 를 실제로 구동한다([ElementSelfHitGrabSeedTest]
  * 선례 하네스). 세 관측을 독립 리터럴로 봉인한다:
  *
@@ -489,7 +489,7 @@ class ElementCrossPageRelocateTest : BaseTest() {
     private inner class CrossPageContext(
         val controller: ElementTransformController<*>,
         private val set: ElementControllerSet,
-        private val session: ElementManipulationSession,
+        private val driver: ElementDragDriver,
         val dispatched: MutableList<EditorCommand>
     ) {
         var rebaseCount: Int = 0
@@ -512,15 +512,10 @@ class ElementCrossPageRelocateTest : BaseTest() {
             ).resolveHit(downPx)
 
         fun grab(hit: HitTarget.Element, document: Document) =
-            executeElementGrab(hit, set, session, testMapping({ document }, viewportManager, dpi))
+            driver.grab(hit, document)
 
         fun drag(document: Document, pos: PointPx) =
-            executeElementDrag(
-                mapping = testMapping({ document }, viewportManager, dpi),
-                pos = pos,
-                session = session,
-                rotationSnap = true
-            )
+            driver.dragTo(pos, document)
     }
 
     private fun context(scope: CoroutineScope, document: Document, useImage: Boolean): CrossPageContext {
@@ -534,10 +529,8 @@ class ElementCrossPageRelocateTest : BaseTest() {
             ElementTransformController(editorViewModel, ImageElementRebuilder(), ImageElement::class, scope)
         )
         val underTest: ElementTransformController<*> = if (useImage) imageSpy else shapeSpy
-        val ctx = CrossPageContext(
-            underTest, ElementControllerSet(shapeSpy, imageSpy),
-            ElementManipulationSession(), dispatched
-        )
+        val set = ElementControllerSet(shapeSpy, imageSpy)
+        val ctx = CrossPageContext(underTest, set, ElementDragDriver(set, viewportManager, dpi), dispatched)
 
         // rebaseOwner 전/후 중심의 content-global 위치를 캡처한다 — rebase(순수 좌표계 이동)의 절대
         // 위치 불변식을 값 대조로 관측(재유도 없음). 실제 중심 = controller.rotationCenter() (rebuilder

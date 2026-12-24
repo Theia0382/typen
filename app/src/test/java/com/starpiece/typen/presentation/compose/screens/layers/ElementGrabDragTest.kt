@@ -24,9 +24,12 @@ import com.starpiece.typen.domain.layout.model.RectEMU
 import com.starpiece.typen.domain.shape.model.ShapeGeometry
 import com.starpiece.typen.domain.shape.model.ShapeStyle
 import com.starpiece.typen.domain.shape.model.ShapeType
-import com.starpiece.typen.presentation.compose.screens.input.resolveGrabController
+import com.starpiece.typen.presentation.compose.screens.input.ElementInputHandler
+import com.starpiece.typen.presentation.compose.screens.input.testElementInputHandler
 import com.starpiece.typen.presentation.gesture.GrabBase
 import com.starpiece.typen.presentation.gesture.HitTarget
+import com.starpiece.typen.testImage
+import com.starpiece.typen.testMedia
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
@@ -43,11 +46,9 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Before
 import org.junit.Test
-import com.starpiece.typen.testMedia
-import com.starpiece.typen.testImage
 
 /**
- * [resolveGrabController] 단위 테스트 — grab controller 직접 매핑 검증.
+ * [ElementInputHandler.resolveGrabController] 단위 테스트 — grab controller 직접 매핑 검증.
  *
  * # 검증 영역
  *
@@ -102,7 +103,7 @@ class ElementGrabDragTest : BaseTest() {
         val foreign = shapeAt(0, 0, 1000, 1000, zOrder = 9)
         val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _, _ -> foreign })
 
-        val controller = resolveGrabController(bodyHit(shape.id), set)
+        val controller = testElementInputHandler(set).resolveGrabController(bodyHit(shape.id))
 
         // resolve 우회 → 선택된 shapeController 직접 반환(foreign 미참조).
         assertSame(sc, controller)
@@ -119,7 +120,7 @@ class ElementGrabDragTest : BaseTest() {
         ic.select(image.id)
         val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _, _ -> null })
 
-        val controller = resolveGrabController(bodyHit(image.id), set)
+        val controller = testElementInputHandler(set).resolveGrabController(bodyHit(image.id))
 
         assertSame(ic, controller)
         assertEquals(image.id, ic.selectedId.value)
@@ -135,7 +136,7 @@ class ElementGrabDragTest : BaseTest() {
         // 미선택 상태 — 직접 매핑 분기 미진입, resolve 가 element FIND → select 선행.
         val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _, _ -> shape })
 
-        val controller = resolveGrabController(bodyHit(shape.id), set)
+        val controller = testElementInputHandler(set).resolveGrabController(bodyHit(shape.id))
 
         assertSame(sc, controller)
         // first-select 분기: resolve.select() 가 선택 진입을 선행.
@@ -148,7 +149,7 @@ class ElementGrabDragTest : BaseTest() {
         val ic = imageController(backgroundScope)
         val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _, _ -> null })
 
-        val controller = resolveGrabController(bodyHit(ElementId.generate()), set)
+        val controller = testElementInputHandler(set).resolveGrabController(bodyHit(ElementId.generate()))
 
         assertNull(controller)
         assertNull(sc.selectedId.value)
@@ -164,7 +165,7 @@ class ElementGrabDragTest : BaseTest() {
         sc.select(shape.id)
         val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _, _ -> error("handle grab 은 resolve 미호출") })
 
-        val controller = resolveGrabController(handleHit(shape.id), set)
+        val controller = testElementInputHandler(set).resolveGrabController(handleHit(shape.id))
 
         assertSame(sc, controller)
     }

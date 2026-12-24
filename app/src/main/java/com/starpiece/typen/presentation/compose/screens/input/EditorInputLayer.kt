@@ -2,26 +2,19 @@ package com.starpiece.typen.presentation.compose.screens.input
 
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.calculateCentroid
-import androidx.compose.foundation.gestures.calculatePan
-import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerInputScope
-import androidx.compose.ui.input.pointer.PointerKeyboardModifiers
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.changedToUp
-import androidx.compose.ui.input.pointer.isShiftPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.unit.IntSize
@@ -30,6 +23,7 @@ import com.starpiece.typen.BuildConfig
 import com.starpiece.typen.application.viewmodel.EditorViewModel
 import com.starpiece.typen.application.viewmodel.HandwritingViewModel
 import com.starpiece.typen.application.viewmodel.ShapeViewModel
+import com.starpiece.typen.application.viewmodel.TextInteractionSession
 import com.starpiece.typen.application.viewmodel.element.ElementControllerSet
 import com.starpiece.typen.application.viewmodel.element.ElementTransformController
 import com.starpiece.typen.application.viewmodel.element.ElementTransformMode
@@ -37,19 +31,13 @@ import com.starpiece.typen.domain.common.input.PointerKind
 import com.starpiece.typen.domain.document.model.Document
 import com.starpiece.typen.domain.document.model.PageId
 import com.starpiece.typen.domain.editor.FormulaTarget
-import com.starpiece.typen.domain.editor.CursorTarget
 import com.starpiece.typen.domain.editor.EditorCommand
-import com.starpiece.typen.domain.editor.ExecutionOutcome
 import com.starpiece.typen.domain.editor.LayoutBasis
-import com.starpiece.typen.domain.editor.Selection
-import com.starpiece.typen.domain.editor.SelectionEdge
-import com.starpiece.typen.domain.editor.TextSelectionUnit
 import com.starpiece.typen.domain.handwriting.model.EraserSize
 import com.starpiece.typen.domain.handwriting.model.PenConfig
 import com.starpiece.typen.domain.handwriting.model.PenType
 import com.starpiece.typen.domain.handwriting.model.StrokePoint
 import com.starpiece.typen.domain.layout.TransformState
-import com.starpiece.typen.domain.layout.model.HandlePosition
 import com.starpiece.typen.domain.layout.model.PointPx
 import com.starpiece.typen.domain.layout.model.PointEMU
 import com.starpiece.typen.presentation.compose.screens.model.ElementHandleMetrics
@@ -74,7 +62,6 @@ import com.starpiece.typen.presentation.rendering.InputCoordinateResolver
 import com.starpiece.typen.presentation.rendering.PageLocalHit
 import com.starpiece.typen.presentation.rendering.ViewportCalculator
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.math.atan2
 import com.starpiece.typen.application.viewmodel.element.LassoSelectionController
 import com.starpiece.typen.application.viewmodel.element.LassoKind
 import com.starpiece.typen.application.viewmodel.element.LassoPathState
@@ -90,7 +77,7 @@ import com.starpiece.typen.application.viewmodel.element.LassoPathState
  *
  * 본 Composable 은 **어댑터**다. 제스처 판정(FSM)은 부작용 없는 순수 엔진([GestureEngine.process])이
  * 전담하고, 어댑터는 (1) 경계 변환(Compose 입력 → 도메인 어휘) (2) 부작용(consume / 타이머 /
- * dispatch / transformState 변이) (3) 액션 → 실행처 라우팅([executeActions])만 담당한다. 엔진
+ * dispatch / transformState 변이) (3) 액션 → 실행처 라우팅([GestureActionRouter])만 담당한다. 엔진
  * 인스턴스는 stateless 순수 함수이므로 [remember] 로만 주입한다(DI 불요).
  *
  * # 진입 라우팅 (엔진 진입 전이가 경로를 정한다)
@@ -132,7 +119,7 @@ import com.starpiece.typen.application.viewmodel.element.LassoPathState
  * `awaitFirstDown` → down 시점 1회 baking([GestureContext] 구성) → 진입 전이(`PointerDown`) 의 액션 실행 →
  * ([GestureState.SingleTouch] 진입 시) long-press 절대 deadline 경합(SingleTouch 잔류 구간 한정)
  * → SingleTouch 이탈 시 deadline 밖 drag / pan / zoom 펌프 인계 → 각 프레임 `awaitPointerEvent` →
- * [GestureEvent] 생성 → [GestureEngine.process] → [executeActions] → 상태 갱신 → [GestureState.Idle]
+ * [GestureEvent] 생성 → [GestureEngine.process] → [GestureActionRouter.execute] → 상태 갱신 → [GestureState.Idle]
  * 도달 시 종료.
  *
  * - [InputHitResolver.resolveHit] 은 부작용 없이(`hitTestOverlay` 만 사용, select 람다 미호출) down 시점 [HitTarget]
@@ -269,7 +256,7 @@ import com.starpiece.typen.application.viewmodel.element.LassoPathState
  *   = "이미 Active" = 통상 이동 — 호스트가 세션 축을 갖지 않으면 오늘과 동일하게 거동한다.
  * @param selectionHandleAnchorsProvider 현재 텍스트 선택 핸들의 시각 anchor·grab 오프셋
  *   기준점을 제공하는 fresh-read lambda(TextInput 한정 — 그 밖의 모드는 `null`). [InputHitResolver.resolveHit]
- *   의 핸들 hit 판정과 [beginSelectionDrag] 의 grab 오프셋 계산이 이 provider 를 공유한다.
+ *   의 핸들 hit 판정과 선택 드래그의 grab 오프셋 계산이 이 provider 를 공유한다.
  *   default `{ null }` = 핸들 판정 0(호출측 미배선).
  * @param onSelectionDragActiveChanged 선택 핸들 grab ~ release/취소 구간(long-press 유지
  *   드래그 포함) 진입·이탈을 알리는 콜백 — 호출자가 이 신호로 드래그 진행 프레임 동안 텍스트
@@ -371,8 +358,6 @@ fun EditorInputLayer(
                 val doubleTapSlopPx = DOUBLE_TAP_SLOP_DP.dp.toPx()
                 // 가장자리 자동 스크롤 밴드 폭 dp → px 1회 환산 — dp 단위 SSoT 는 TextSelectionEdgeScroll.
                 val edgeBandPx = TextSelectionEdgeScroll.EDGE_BAND_DP.dp.toPx()
-                // 가장자리 자동 스크롤 속도(dp/s → px/s) 환산의 density — PointerInputScope 는 Density.
-                val edgeScrollDensity = density
                 // 좌표 변환 · 화면 이동 쓰기 · hit 해상 — 입력 코루틴 수명에 하나. 문서와 변환 상태는 부를 때마다 provider 로 다시 읽는다.
                 val mapping = ScreenPageMapping(
                     documentProvider = documentProvider,
@@ -404,6 +389,33 @@ fun EditorInputLayer(
                 // 더블탭·트리플탭 escalation 의 탭 사슬 — pointerInput 스코프 생존(gesture 간
                 //   공유), key 변경 시 이 코루틴 자체가 재시작되어 자동으로 리셋된다.
                 var tapChain: TapChain? = null
+                // 책임별 처리기 — 입력 코루틴 수명에 하나. 콜백은 이 코루틴이 시작할 때의 것을 쓴다(key 가 바뀌어야 다시 잡는다).
+                val editing: TextInteractionSession = editorViewModel
+                val text = TextInputHandler(
+                    mapping = mapping,
+                    editing = editing,
+                    callbacks = TextInputCallbacks(
+                        onSelectionChanging = onSelectionChanging,
+                        onTapDispatched = onTapDispatched,
+                        onTextSelectionDispatching = onTextSelectionDispatching,
+                        onTextSelectionDispatched = onTextSelectionDispatched,
+                        onTapOutsidePage = onTapOutsidePage,
+                        formulaAt = formulaAt,
+                        onFormulaTapped = onFormulaTapped,
+                        imeSessionActive = imeSessionActiveProvider,
+                        onDragActiveChanged = onSelectionDragActiveChanged
+                    ),
+                    anchorsProvider = selectionHandleAnchorsProvider,
+                    viewport = viewport,
+                    edgeBandPx = edgeBandPx,
+                    density = density
+                )
+                val placement = PlacementInputHandler(
+                    mapping = mapping,
+                    onGhost = onPlacementGhost,
+                    onGhostClear = onPlacementGhostClear,
+                    onCommit = onPlacementCommit
+                )
                 // 그리기 취소 실행처 — 그리기 경로가 두 번째 손가락에서 엔진에 넘긴 진행 상태에 엔진이 낸 StrokeCancel ·
                 //   ShapeDrawCancel 을 실제 취소로 잇는다(지우개 커서 포함, 둘 다 멱등).
                 val drawingCancel = DrawingCancelHooks(
@@ -414,38 +426,32 @@ fun EditorInputLayer(
                     onShapeCancel = { shapeViewModel?.cancelDrawing() },
                     onLassoCancel = { lassoController?.updateLassoPath(null) }
                 )
+                val router = GestureActionRouter(
+                    text = text,
+                    element = elementControllers?.let { ElementInputHandler(mapping, it, onSelectionChanging) },
+                    lasso = lassoController?.let { LassoInputHandler(mapping, it, onSelectionChanging) },
+                    placement = placement,
+                    viewport = viewport,
+                    drawingCancel = drawingCancel,
+                    rotationSnapEnabled = { currentRotationSnapEnabled },
+                    tickClock = tickClock
+                )
 
                 awaitEachGesture {
-                    // 텍스트 선택 드래그(핸들 grab·long-press 유지) 실행 캐시 — gesture 당 1개.
-                    // 어댑터는 GestureState.SelectionDragging 의 상태 타입만 판독하고, 잡은 끝은
-                    // 액션의 hit.edge 와 이 세션에서 얻는다 — 본 세션이 grab 오프셋·외부 소거 관측
-                    // 기준값·드래그 진행 신호 콜백의 원천이다(ElementManipulationSession 과 동형 역할).
-                    val textSession = TextSelectionGestureSession(
-                        anchorsProvider = selectionHandleAnchorsProvider,
-                        onDragActiveChanged = onSelectionDragActiveChanged,
-                        imeSessionActiveProvider = imeSessionActiveProvider,
-                        tickClock = tickClock
-                    )
-                    // 이미지 배치 고스트 끌기 실행 캐시 — gesture 당 1개(시작 판정 결과 · 마지막 점).
-                    val placementSession = PlacementGestureSession(
-                        onGhost = onPlacementGhost,
-                        onGhostClear = onPlacementGhostClear,
-                        onCommit = onPlacementCommit
-                    )
-                    // element 조작 실행 상태 (drag-loop 가드 holder) — gesture 당 1개. 이 gesture 의 모든 펌프가 공유하고,
-                    //   gesture 정리 구간이 진행 중 변형을 원복할 때 읽는다.
-                    val elementSession = ElementManipulationSession()
                     // 첫 down — default Main pass.
                     val firstDown = awaitFirstDown(requireUnconsumed = false)
+                    // 이 gesture 의 실행 상태 — 모든 펌프가 함께 쓰고, gesture 정리 구간이 진행 중 조작을 되돌릴 때 읽는다.
+                    val session = GestureSession(
+                        tap = TapSession(),
+                        selectionDrag = text.newDrag(downPx = firstDown.position.toPointPx()),
+                        placement = PlacementGestureSession()
+                    )
                     // gesture 정리 구간 — 정상 종료든 입력 코루틴 취소(pointerInput key 변경 · composition 이탈)든 이 gesture 의
                     //   진행 조작이 남지 않게 한다. 셋 다 비활성 세션에서는 무동작이라 정상 종료에서 돌아도 거동이 같다.
                     try {
                         // 이미지 배치 모드 — down 시점 1회 판독해 진입 판정 컨텍스트에 굳힌다(켜져 있으면 포인터 종류와 무관하게
                         //   배치 — 도형 도구 무장이 먼저다).
                         val placementActive = placementActiveProvider()
-                        // grab 오프셋 기준점 — Timeout 유지 진입과 slop 초과 즉시 이동 진입이 같은
-                        //   의미(down 위치)를 갖도록 gesture 당 1회 고정한다([beginSelectionDrag] 참조).
-                        textSession.downPx = firstDown.position.toPointPx()
                         // 사슬을 즉시 소비한다(ADR-0116) — 의도 미확정 대기 · 배치를 거치지 않는 경로(첫 프레임 두 손가락 · 지우개
                         //   입력 · 도형 · 손글씨 · 무시한 포인터)는 tap 사슬이 자연 종료되는 지점(finishGesture)을 거치지 않으므로,
                         //   tapChain 을 그대로 두면 이 gesture 가 무엇이었든 다음 tap 이 stale chain 을 잇는다. 이 down
@@ -463,34 +469,7 @@ fun EditorInputLayer(
                             ctx: GestureContext,
                             phase: PumpPhase = PumpPhase.SecondUnbounded,
                             firstEvent: PointerEvent? = null
-                        ): GestureState = pumpLoop(
-                            initial = initial,
-                            engine = engine,
-                            ctx = ctx,
-                            mapping = mapping,
-                            elementControllers = elementControllers,
-                            editorViewModel = editorViewModel,
-                            onTapDispatched = onTapDispatched,
-                            onTextSelectionDispatching = onTextSelectionDispatching,
-                            onTextSelectionDispatched = onTextSelectionDispatched,
-                            formulaAt = formulaAt,
-                            onFormulaTapped = onFormulaTapped,
-                            onSelectionChanging = onSelectionChanging,
-                            viewport = viewport,
-                            onTapOutsidePage = onTapOutsidePage,
-                            imeSessionActiveProvider = imeSessionActiveProvider,
-                            rotationSnapEnabledProvider = { currentRotationSnapEnabled },
-                            edgeBandPx = edgeBandPx,
-                            density = edgeScrollDensity,
-                            session = elementSession,
-                            textSession = textSession,
-                            placementSession = placementSession,
-                            phase = phase,
-                            trackedId = firstDown.id,
-                            firstEvent = firstEvent,
-                            drawingCancel = drawingCancel,
-                            lassoController = lassoController
-                        )
+                        ): GestureState = pumpLoop(initial, engine, ctx, router, session, firstDown.id, phase, firstEvent)
 
                         // 잔여 펌프 — 조기 종결 뒤 이 gesture 의 포인터가 남아 있으면(눌린 Touch 포인터, 또는 Touch 가 아닌 추적
                         //   포인터가 눌려 있음) 잔여 대기([GestureState.Lingering])로 펌프를 이어, 두 번째 손가락(세는 Touch)을 viewport 조작으로
@@ -531,50 +510,24 @@ fun EditorInputLayer(
 
                         // 첫 down 을 change 로 삼는 액션 실행 — 진입 전이(의도 미확정 대기 · 배치)와 long-press 발화(타임아웃 · 유지 arm
                         //   미성립의 취소)가 함께 쓴다. 펌프 프레임의 실행은 [pumpLoop] 가 그 프레임의 change 로 한다.
-                        fun executeOnFirstDown(actions: List<GestureAction>, ctx: GestureContext) {
-                            executeActions(
-                                actions = actions,
-                                change = firstDown,
-                                ctx = ctx,
-                                mapping = mapping,
-                                elementControllers = elementControllers,
-                                editorViewModel = editorViewModel,
-                                onTapDispatched = onTapDispatched,
-                                onTextSelectionDispatching = onTextSelectionDispatching,
-                                onTextSelectionDispatched = onTextSelectionDispatched,
-                                formulaAt = formulaAt,
-                                onFormulaTapped = onFormulaTapped,
-                                onSelectionChanging = onSelectionChanging,
-                                viewport = viewport,
-                                onTapOutsidePage = onTapOutsidePage,
-                                imeSessionActiveProvider = imeSessionActiveProvider,
-                                rotationSnapEnabled = currentRotationSnapEnabled,
-                                edgeBandPx = edgeBandPx,
-                                density = edgeScrollDensity,
-                                session = elementSession,
-                                textSession = textSession,
-                                placementSession = placementSession,
-                                drawingCancel = drawingCancel,
-                                trackedId = firstDown.id,
-                                lassoController = lassoController
-                            )
-                        }
+                        fun executeOnFirstDown(actions: List<GestureAction>, ctx: GestureContext) =
+                            router.execute(actions, ActionFrame(firstDown, event = null, trackedId = firstDown.id), ctx, session)
 
                         // long-press 발화 — 의도 미확정 대기([current])에 타임아웃을 넣고 액션을 실행한 뒤의 상태와, long-press 유지
                         //   arm 이 성립하지 않아 Cancel 로 내렸는지를 돌려준다. 엔진 경로의 deadline 경과와 손가락 펜 판정의 long-press 가
                         //   함께 쓴다.
                         //
                         //   손을 떼지 않고 이어지는 드래그 게이트 — long-press 유지 드래그로 Timeout 이 SelectionDragging 을 낼 수
-                        //   있다(Text/TextWithElementSelected 공통). `beginSelectionDrag` 가 실제로 성립(dragActive=true)했을 때만
+                        //   있다(Text/TextWithElementSelected 공통). 드래그가 실제로 성립(dragActive=true)했을 때만
                         //   arm 이 이어지고, 미성립(`WordSelected` 아님 · anchor provider null)은 어댑터가 `GestureEvent.Cancel` 을
                         //   주입해 엔진을 Idle 로 내린다(엔진 상태를 직접 override 하지 않는다 — 상태 writer 는 이벤트 주입뿐이다).
-                        //   그 취소 전이의 액션(`SelectionDragEnd`)도 실행한다 — 드래그가 성립하지 않았으므로 `endSelectionDrag` 는
+                        //   그 취소 전이의 액션(`SelectionDragEnd`)도 실행한다 — 드래그가 성립하지 않았으므로
                         //   무동작이지만, 엔진이 낸 액션을 버리지 않는다.
                         fun fireLongPress(current: GestureState.SingleTouch, ctx: GestureContext): Pair<GestureState, Boolean> {
                             val timeoutTransition = engine.process(current, GestureEvent.Timeout, ctx)
                             executeOnFirstDown(timeoutTransition.actions, ctx)
                             val afterTimeout = timeoutTransition.newState
-                            return if (afterTimeout is GestureState.SelectionDragging && !textSession.dragActive) {
+                            return if (afterTimeout is GestureState.SelectionDragging && !session.selectionDrag.dragActive) {
                                 val cancelTransition = engine.process(afterTimeout, GestureEvent.Cancel, ctx)
                                 executeOnFirstDown(cancelTransition.actions, ctx)
                                 cancelTransition.newState to true
@@ -602,7 +555,7 @@ fun EditorInputLayer(
                             anchor: PointPx
                         ) {
                             if (state is GestureState.Idle) {
-                                tapChain = textSession.tapNote?.let {
+                                tapChain = session.tap.tapNote?.let {
                                     TapChain(ctx.tapCount, it.uptimeMillis, it.pos, it.basis)
                                 }
                                 if (armCancelled) {
@@ -616,7 +569,7 @@ fun EditorInputLayer(
                                 panEligible = false,
                                 ctx = ctx
                             )
-                            tapChain = textSession.tapNote?.let {
+                            tapChain = session.tap.tapNote?.let {
                                 TapChain(ctx.tapCount, it.uptimeMillis, it.pos, it.basis)
                             }
                         }
@@ -665,15 +618,15 @@ fun EditorInputLayer(
                                     INPUT_LOG_TAG,
                                     "selLifecycle trigger=stroke inputMode=${inputMode.displayName()} pointerKind=$pointerKind " +
                                         "sideButton=${pointerKind == PointerKind.Eraser && firstDown.type == PointerType.Stylus} " +
-                                        "penType=${inkConfig.penType} collapsedBefore=${editorViewModel.selection.value.isCollapsed}"
+                                        "penType=${inkConfig.penType} collapsedBefore=${editing.selection.value.isCollapsed}"
                                 )
                             }
                             // 확정 훅 앞에서 화면에 그려진 문서를 잡는다 — 손가락 펜 켬의 손가락은 판정(tap · long-press)이 훅 뒤
                             //   프레임에 나므로, 그때 실행 갈래가 이 문서로 누른 위치를 해석한다(documentProvider KDoc 예외)
-                            textSession.inkStartBasis = documentProvider()
+                            session.tap.inkStartBasis = documentProvider()
                             // 획 시작이 선택을 접기 전에 편집형 칸의 편집을 그 선택에 확정한다
                             onSelectionChanging()
-                            editorViewModel.collapseSelectionIfActive()
+                            editing.collapseSelectionIfActive()
                             firstDown.consume()
                             val end = runStrokePath(
                                 firstDown = firstDown,
@@ -720,7 +673,7 @@ fun EditorInputLayer(
                             slopPx = doubleTapSlopPx
                         )
                         // 다중 tap 은 사슬 첫 tap 이 해석한 문서로 위치를 해석한다(사슬을 잇지 않은 down 은 null).
-                        textSession.chainBasis = if (tapCount >= 2) priorChain?.basis else null
+                        session.tap.chainBasis = if (tapCount >= 2) priorChain?.basis else null
                         val ctx = GestureContext(
                             inputMode = inputMode,
                             fingerAsPenEnabled = fingerAsPenEnabled,
@@ -766,7 +719,7 @@ fun EditorInputLayer(
                                 // 올가미 — 스타일러스, 또는 현재 선택 밖에 내려온 손가락. 손가락은 판정 추적기를 붙인다(tap · 점 = 선택
                                 //   해제, 정지 long-press = 붙여넣기 메뉴 요청, 이동 = 올가미).
                                 onSelectionChanging()
-                                editorViewModel.collapseSelectionIfActive()
+                                editing.collapseSelectionIfActive()
                                 firstDown.consume()
                                 val end = runLassoPath(
                                     firstDown = firstDown,
@@ -836,92 +789,17 @@ fun EditorInputLayer(
                         }
                     } finally {
                         // 선택 드래그 진행 신호를 내린다 — 텍스트 컨텍스트 메뉴 게이트가 닫힌 채 남지 않는다.
-                        endSelectionDrag(textSession)
+                        text.endDrag(session.selectionDrag)
                         // 엔진은 코루틴 취소에서 PlacementCancel 을 내지 않는다 — 손가락 없는 배치 고스트를 거둔다.
-                        if (placementSession.cancel()) {
-                            placementSession.onGhostClear()
-                        }
-                        // 진행 중 element 변형(이동 · 크기 · 회전 · crop 핸들)을 끌기 전으로 되돌린다. 손을 떼어 확정했거나
-                        //   이미 취소된 변형은 잡기 기준이 비어 있어 무동작이다.
-                        elementSession.activeController?.cancelTransform()
-                        // 진행 중 묶음 이동도 끌기 전으로 되돌린다(문서는 놓을 때만 바뀌므로 미리보기만 거둔다).
-                        elementSession.bundle?.cancelMove()
+                        placement.cancel(session.placement)
+                        // 끌던 element · 묶음을 끌기 전으로 되돌린다. 확정했거나 이미 취소한 조작은 비어 있어 무동작이다.
+                        session.takeManipulation()?.cancel()
                     }
                 }
             }
     ) { _, constraints ->
         // 자체 자식 0 — placement 만 담당 (gesture 만 처리하는 invisible Layer).
         layout(constraints.maxWidth, constraints.maxHeight) { /* no children */ }
-    }
-}
-
-/**
- * 이미지 배치 고스트 끌기의 점 — 고스트 페이지와 그 페이지 기준 page-local 중심점.
- *
- * [point] 는 페이지 밖일 수 있다(교차축 회색 · 페이지 사이 간격 · 문서 주축 범위 밖의 끌기 — 음수 포함). 페이지 안으로 붙이는
- * 것은 배치 산식(`ImagePlacement.place`)의 몫이다.
- *
- * @property pageId 고스트 페이지.
- * @property point [pageId] 기준 page-local EMU 중심점 (무절단).
- */
-internal data class PlacementPoint(
-    val pageId: PageId,
-    val point: PointEMU
-)
-
-/**
- * 이미지 배치 고스트 끌기 실행 상태 holder — gesture 1회 수명의 어댑터-local 캐시.
- *
- * 순수 엔진은 배치 액션(`PlacementStart` / `PlacementMove` / `PlacementEnd` / `PlacementCancel`)만
- * 산출하고, 누르기가 페이지 안에서 시작했는지(활성)와 마지막 점은 이 holder 가 보유한다. 전이는 순수
- * 메서드이며 콜백 호출은 액션 실행부가 반환값을 보고 한다.
- *
- * - [start] — 시작 점이 있으면(페이지 안 누르기) 활성 + 그 점을 돌려준다. 없으면 비활성 — 이 gesture 의
- *   이후 이동·종료는 아무것도 내지 않는다(밖에서 눌러 안으로 끌어 들어와도 고스트를 만들지 않는다).
- * - [move] — 활성이고 점이 있으면 마지막 점을 갱신하고 돌려준다. 점이 없으면(빈 문서 · owner 미발견)
- *   그 프레임을 건너뛴다(마지막 점 유지).
- * - [end] — 활성이면 비활성으로 바꾸고 마지막 점(확정 인자)을 돌려준다.
- * - [cancel] — 활성이었는지를 돌려주고 비활성으로 바꾼다(호출자가 true 일 때 고스트를 거둔다).
- *
- * @property onGhost 고스트 갱신 콜백 (호출자 제공 — 액션 실행부가 부른다).
- * @property onGhostClear 고스트만 거두는 콜백.
- * @property onCommit 배치 확정 콜백.
- */
-internal class PlacementGestureSession(
-    val onGhost: (PageId, PointEMU) -> Unit = { _, _ -> },
-    val onGhostClear: () -> Unit = {},
-    val onCommit: (PageId, PointEMU) -> Unit = { _, _ -> }
-) {
-    /** 누르기가 페이지 안에서 시작해 아직 끝나지 않았는지. */
-    var active: Boolean = false
-        private set
-
-    /** 마지막 고스트 점 (비활성이면 의미 없음). */
-    var last: PlacementPoint? = null
-        private set
-
-    fun start(point: PlacementPoint?): PlacementPoint? {
-        active = point != null
-        last = point
-        return point
-    }
-
-    fun move(point: PlacementPoint?): PlacementPoint? {
-        if (!active || point == null) return null
-        last = point
-        return point
-    }
-
-    fun end(): PlacementPoint? {
-        if (!active) return null
-        active = false
-        return last
-    }
-
-    fun cancel(): Boolean {
-        val wasActive = active
-        active = false
-        return wasActive
     }
 }
 
@@ -1080,372 +958,6 @@ internal class DrawingCancelHooks(
     val onShapeCancel: () -> Unit,
     val onLassoCancel: () -> Unit
 )
-
-/**
- * element 조작 실행 상태 holder — 어댑터-local drag-loop 가드.
- *
- * 순수 엔진은 grab 신호([GestureAction.ElementGrab] / [GestureAction.ElementDragTo] /
- * [GestureAction.ElementRelease] / [GestureAction.ElementCancel])만 산출하고, element 의 move /
- * resize / rotate 산식은 [ElementTransformController] 가 담당한다. 그 산식이 필요로 하는 실행 캐시
- * (활성 controller / grab base / 직전 hit / 회전 중심 / 잡은 핸들)를 본 holder 가 보유한다 — 어댑터는
- * [GestureState.ElementManipulating] 의 상태 타입만 판독하고, grab base 등 payload 는 본 holder 가
- * 원천이다.
- *
- * @property activeController 조작 라이프사이클을 구동할 controller (ElementGrab 시 resolve 로 획득).
- * @property grabbedHandle null = body grab(move), non-null = handle grab(resize / rotate).
- * @property grabHit grab 시점 content-global unzoomed EMU 좌표 (resize total-delta · crop · rotate sweep base).
- * @property previousHit 직전 프레임 content-global unzoomed EMU 좌표 (move frame-증분 base).
- * @property rotationCenter 회전 중심 content-global unzoomed EMU (handle-rotate 의 grab 이후 sweep 각도
- *   산출용, grab 시점 1회 캐시). owner pageId 기준으로 승격한다.
- * @property pointerBandPageId 직전 프레임 포인터가 놓였던 band(주축 누적으로 고른 page) — 이동
- *   중 페이지 전환을 "포인터 band 가 바뀌는 순간" 으로 판정하는 기준. grab 시점의 grab 지점 band 로
- *   seed 한다([reattributeOwnerToPointerBand]).
- * @property bundle 올가미 묶음을 끄는 중이면 그 controller(묶음 grab 이 seed) — 진행 · 놓기 · 취소 액션이 단일 element 대신 묶음으로
- *   간다. 단일 element 조작이면 null.
- */
-internal class ElementManipulationSession {
-    var activeController: ElementTransformController<*>? = null
-    var grabbedHandle: HandlePosition? = null
-    var grabHit: PointEMU? = null
-    var previousHit: PointEMU? = null
-    var rotationCenter: PointEMU? = null
-    var pointerBandPageId: PageId? = null
-    var bundle: LassoSelectionController? = null
-}
-
-/**
- * 텍스트 선택 드래그(핸들 grab · long-press 유지) 실행 상태 holder — 어댑터-local 실행 캐시.
- *
- * 순수 엔진은 arm([GestureState.SelectionDragging])·hit([HitTarget.SelectionHandle])·액션
- * (grab/dragTo/end)만 산출하고, grab 오프셋 계산·외부 소거 관측·가장자리 자동 스크롤 armed
- * 상태·드래그 진행 신호 콜백은 이 holder 가 보유한다 — 어댑터는 엔진 상태의 타입만 판독하고,
- * 잡은 끝·오프셋 등 payload 는 본 holder 가 원천이다([ElementManipulationSession] 과 동형 역할).
- *
- * @property anchorsProvider 현재 선택 핸들 anchor·grab 오프셋 기준점 provider(gesture 당
- *   고정 — [beginSelectionDrag] 가 grab 시점에 재질의한다).
- * @property onDragActiveChanged [dragActive] 전이를 알리는 콜백(호출자가 텍스트 컨텍스트
- *   메뉴 표출을 게이트한다).
- * @property imeSessionActiveProvider IME 세션 활성 축 provider(읽기 전용).
- * @property tickClock 가장자리 자동 스크롤 tick 프레임(합성 재주입 — 새 포인터 이벤트가 없다)의
- *   시각 소스. [PointerInputChange.uptimeMillis] 와 같은 시각축이어야 하며(축 계약은
- *   [LocalUptimeClock][com.starpiece.typen.presentation.compose.screens.layers.LocalUptimeClock]), 실 이동 프레임의 `uptimeMillis` 와 함께 [lastEdgeStepUptimeMs] 한 타이머에
- *   적분된다 — 두 축이 같으므로 "이동 이벤트의 실 시각과 tick 의 명목 시각이 섞이는" 일이 없다.
- * @property downPx 이 gesture 의 첫 down 화면 px 위치(`awaitFirstDown` 직후 1회 기록, gesture
- *   당 불변) — 핸들 직접 grab 진입의 두 트리거(핸들 위 Timeout 유지 · slop 초과 즉시 이동 —
- *   gesture Spec §8.3)에서 [beginSelectionDrag] 의 grab 오프셋 기준점이 항상 down 위치이게
- *   한다(editor Spec §24.9). long-press 유지 드래그 진입은 이 값 대신 액션이 싣는 down 위치를
- *   넘긴다.
- * @property edge 잡은 선택 끝. grab 이 성립하지 않았으면 `null`.
- * @property grabOffsetPx grab 시점 `downPx − screenPx(focusRef)` — 매 프레임 `target = pointerPx
- *   − grabOffsetPx` 산출의 기준(무점프 보증).
- * @property lastPointerPx 직전 프레임의 화면 px 포인터 위치(가장자리 자동 스크롤 tick 재주입의
- *   재질의 좌표 — [shouldTick] 의 tick 재주입이 소비한다).
- * @property lastChange 직전 처리 프레임의 [PointerInputChange](pumpLoop 의 abort 합성 이벤트
- *   실행에 재사용 — 합성 이벤트에는 새 포인터 change 가 없다).
- * @property lastSelfSelection 직전 자기 dispatch 직후의 selection 값 — 외부 소거 관측의 값
- *   비교 기준.
- * @property edgeArmed 가장자리 자동 스크롤 armed-by-exit 상태 — grab 뒤 포인터가 밴드 밖에
- *   한 번이라도 있었는지. `true` 인 동안만 [shouldTick] 이 tick 을 재주입하고
- *   [executeSelectionDragFrame] 이 스텝을 적용한다 — 잡은 지점이 이미 밴드 안이면(예: 가장자리
- *   여백에서 grab) 영영 서지 않아 정지한 손가락에서도 스크롤이 시작되지 않는다.
- * @property lastEdgeStepUptimeMs 마지막 가장자리 스텝을 적용한 시각(ms, 경과 시간 적분 기준 —
- *   실 이동 프레임은 이벤트 `uptimeMillis`, tick 프레임은 [tickClock] 의 값) — 밴드 진입 첫
- *   프레임에 기동되고(스텝 0), 밴드를 벗어나면 `null` 로 되돌아간다.
- * @property aborted 외부 소거가 관측돼 다음 pumpLoop 반복이 `GestureEvent.Cancel` 을 주입해야
- *   함을 나타내는 플래그. 소비 즉시(pumpLoop 상단) false 로 되돌린다.
- * @property dragActive grab 이 실제로 성립해 arm 이 진행 중인지 — [SelectionHandleGrab] 이
- *   provider null 등으로 미성립이면 false 로 남는다.
- * @property tapNote 이 gesture 가 tap 으로 끝났을 때(`TextTap`/`Deselect` 가 실제로 dispatch 했거나,
- *   `TextMultiTap` 이 지점 기반 선택을 실제로 성립시켰을 때)만 기록되는 up 시각·위치 — gesture
- *   종료 후 다음 tap 사슬([TapChain])의 기준점이 된다. tap 이 아닌 종료(드래그·long-press 유지
- *   진입·미발생 다중 tap 의 단일 tap 낙하 등)는 `null` 로 남아 사슬을 끊는다.
- */
-internal class TextSelectionGestureSession(
-    val anchorsProvider: () -> SelectionHandleAnchors?,
-    val onDragActiveChanged: (Boolean) -> Unit,
-    val imeSessionActiveProvider: () -> Boolean,
-    val tickClock: () -> Long
-) {
-    var downPx: PointPx? = null
-    var edge: SelectionEdge? = null
-    var grabOffsetPx: PointPx? = null
-    var lastPointerPx: PointPx? = null
-    var lastChange: PointerInputChange? = null
-    var lastSelfSelection: Selection? = null
-    var edgeArmed: Boolean = false
-    var lastEdgeStepUptimeMs: Long? = null
-    var aborted: Boolean = false
-    var dragActive: Boolean = false
-    var tapNote: TapNote? = null
-    /**
-     * 이 gesture 가 직전 tap 사슬을 이었을 때(다중 tap) 사슬 첫 tap 이 잡은 해석 기준 문서([TapChain.basis]) — down 에서
-     * 사슬 판정과 함께 정해지고, 다중 tap 실행 갈래가 새로 잡는 대신 이 문서로 위치를 해석한다. 사슬을 잇지 않은 gesture 는 `null`.
-     */
-    var chainBasis: Document? = null
-    /**
-     * 잉크 경로 첫머리가 편집형 칸 확정 훅 바로 앞에서 잡은 화면 문서 — 손가락 펜 판정이 이 gesture 를 tap · long-press 로
-     * 엔진에 넘기면 텍스트 실행 갈래가 이 문서로 위치를 해석한다(훅이 down 에서 불려 판정 때 화면은 이미 확정 뒤 문서다).
-     * 잉크 경로를 지나지 않은 gesture 는 `null`.
-     */
-    var inkStartBasis: Document? = null
-    /** grab 시점 gesture 의 `GestureContext.tapCount` — 실기기 로그 앵커 `tapCount=` 값의 원천. */
-    var tapCount: Int = 1
-}
-
-/**
- * 이 프레임에서 가장자리 자동 스크롤 tick 을 실 포인터 이벤트와 race 시켜야 하는지 판정하는
- * 순수 함수 — [state] 가 [GestureState.SelectionDragging] 이고, [TextSelectionGestureSession.edgeArmed]
- * 가 서 있고([beginSelectionDrag] 이후 armed-by-exit 로 세워진다), 직전 포인터 위치가 현재도
- * 가장자리 밴드 안([edgeVector] non-null)이며, 직전 처리 프레임의 [PointerInputChange] 가
- * 존재할 때만 `true`다.
- *
- * armed 는 grab 뒤 포인터가 밴드 **밖**에 한 번이라도 있었을 때만 서므로(armed-by-exit), 잡은
- * 지점이 이미 밴드 안이면(예: 가장자리 여백에서 grab) tick 이 영영 발화하지 않는다 — 손가락이
- * 정지한 채여도 스크롤이 시작되지 않는다는 뜻이다.
- */
-internal fun shouldTick(
-    state: GestureState,
-    textSession: TextSelectionGestureSession,
-    viewportSize: IntSize,
-    edgeBandPx: Float
-): Boolean {
-    if (state !is GestureState.SelectionDragging) return false
-    if (!textSession.edgeArmed) return false
-    if (textSession.lastChange == null) return false
-    val lastPointerPx = textSession.lastPointerPx ?: return false
-    return edgeVector(Offset(lastPointerPx.x, lastPointerPx.y), viewportSize, edgeBandPx) != null
-}
-
-/**
- * 실 포인터 이벤트를 [GestureEvent] 로 분류하는 공용 산식 — 정상 펌프 프레임과 가장자리 tick
- * race 중 실 이벤트가 도착한 프레임이 이 함수 하나를 공유한다(DRY, 두 경로가 같은 규칙으로
- * 분류돼야 한다).
- *
- * 시스템 터치 취소([isSystemPointerCancel] — 모든 포인터가 떨어졌고 그 떨어짐이 이미 소비됨)는 손 뗌보다
- * 먼저 [GestureEvent.Cancel] 로 분류한다 — 엔진의 취소 전이가 진행 중 조작을 확정 대신 끝낸다(배치 끌기는
- * 고스트만 거둠, element 변형은 원복, tap 대기는 무동작). 손 뗌으로 분류하면 시스템이 끊은 조작이 그
- * 자리에서 확정된다. 이 노드는 hit 경로의 맨 아래(자식 없음)이고 상위 노드에 pointer input 이 없으며 Main
- * pass 에서 받으므로, 실제 손 뗌의 떨어짐을 이 판정보다 먼저 소비하는 노드가 없다 — 그래서 소비 표지로
- * 취소를 가를 수 있다.
- *
- * 그 밖은 다중 포인터 셈법(`PointerTally.kt`)으로 가른다 — 세는 Touch 포인터([countedTouchCount] — 추적 포인터가
- * 스타일러스 · 지우개 입력으로 눌린 동안은 0)가 2개 이상이면
- * [GestureEvent.MultiFingerMove](배율 · 이동 · 중심은 Touch 포인터만으로), 남은 포인터가 0 이면(눌린 Touch 포인터도,
- * 눌린 추적 포인터도 없다) [GestureEvent.PointerUp], 그 밖은 [GestureEvent.PointerMove]. 위치는 추적 포인터
- * [trackedId] 에서 읽고, 돌려주는 change 도 추적 포인터의 것이다. 손가락 조작 중 닿은 스타일러스는 Touch 가 아니라 세지
- * 않고, 스타일러스 · 지우개 입력이 추적이면 그것이 눌린 동안 닿은 손가락도 세지 않는다(배치 모드 스타일러스 끌기 · 그리기 시작
- * 게이트를 못 넘은 스타일러스의 잔여 대기 포함 — 마우스 추적 중 손가락은 센다). 배치 모드의 스타일러스 · 마우스 끌기는 그
- * 포인터가 눌려 있는 동안 손 뗌이 아니다.
- */
-internal fun classifyGestureEvent(
-    awaited: PointerEvent,
-    trackedId: PointerId
-): Pair<PointerInputChange, GestureEvent> {
-    val change = awaited.trackedChange(trackedId)
-    val gestureEvent = when {
-        awaited.isSystemPointerCancel() -> GestureEvent.Cancel
-        awaited.countedTouchCount(trackedId) >= 2 -> {
-            val touches = awaited.touchPointersOnly()
-            GestureEvent.MultiFingerMove(
-                centroid = touches.calculateCentroid(useCurrent = true).toPointPx(),
-                zoomChange = touches.calculateZoom(),
-                panChange = touches.calculatePan().toPointPx()
-            )
-        }
-        awaited.remainingPointerCount(trackedId) == 0 -> GestureEvent.PointerUp(change.position.toPointPx())
-        else -> GestureEvent.PointerMove(change.position.toPointPx())
-    }
-    return change to gestureEvent
-}
-
-/**
- * 단일 입력 펌프 — `awaitPointerEvent` → [GestureEvent] 생성 → [GestureEngine.process] →
- * [executeActions] → 상태 갱신. [GestureState.Idle] 도달 시 종료.
- *
- * 좌표 변환(Compose `Offset` → [PointPx])과 손가락 개수 분기(다중 포인터 셈법 `PointerTally.kt`)는 어댑터
- * 디테일이다. 입력 어휘 [GestureEvent.MultiFingerMove] 자체는 손가락 수로 명명되지만, 엔진이 산출하는
- * `ViewportTransform` 은 배율·이동·중심만 담아 몇 손가락에서 왔는지를 싣지 않는다 — 출력에서만
- * 입력-소스 중립이 성립한다. 세는 Touch 포인터가 2개 이상인 프레임은 Touch 포인터만으로
- * [calculateZoom] / [calculatePan] / [calculateCentroid] 를 불러 배율·이동·중심을 산출해
- * [GestureEvent.MultiFingerMove] 로 주입한다 — 엔진의 [GestureState.ZoomPan] 전이가 합성
- * `ViewportTransform` 을 산출하고, [executeActions] 가 cascade + 콜백 + consume 으로 실행한다(viewport
- * 변형 단일 합류). [GestureState.ZoomPan] 에서 조기 종료하지 않는다 — 세는 Touch 포인터가 1개 이하로 줄면
- * [classifyGestureEvent] 가 [GestureEvent.PointerMove] 로 분류해 무시되고, 남은 포인터가 0 이 되어야(눌린 Touch
- * 포인터도, 눌린 추적 포인터도 없다) [GestureEvent.PointerUp] 이 들어와 엔진이 [GestureState.Idle] 로 종료한다.
- *
- * # long-press deadline 생명주기 — [phase]
- *
- * long-press 절대 deadline([withTimeoutOrNull])은 [GestureState.SingleTouch] *잔류* 구간에만 적용되어야
- * 한다. SingleTouch 를 떠난 뒤(drag → pan / element 조작 / pinch zoom)의 펌프는 deadline 밖에서
- * 진행해야 하며, 그렇지 않으면 deadline(Android 기본 ~400ms)을 넘기는 일상적 drag / pan / zoom 이
- * deadline 으로 강제 취소되고 stale long-press 가 발화한다.
- *
- * [phase] 가 [PumpPhase.FirstDeadlineBounded] 이면 펌프는 상태가 [GestureState.SingleTouch] 가 아니게
- * 되는 즉시(또는 [GestureState.Idle] 도달 시) 반환한다 — 이 펌프만 deadline 으로 감싸고, 반환된 비-Idle
- * 상태는 호출자가 deadline 밖 둘째 펌프([PumpPhase.SecondUnbounded])로 이어 종료([GestureState.Idle])
- * 시킨다. [PumpPhase.SecondUnbounded] 이면 [GestureState.Idle] 도달 시에만 반환한다(drag / pan / zoom
- * 전담). 종료조건 자체는 [shouldExitPump] 가 SSoT 로 판정한다.
- *
- * # 가장자리 자동 스크롤 tick
- *
- * 루프 상단은 — 이미 받은 프레임([firstEvent])이 있으면 첫 반복이 기다리지 않고 그것을 ⓒ 와 같이 분류한 뒤 —
- * 세 갈래다 — ⓐ [TextSelectionGestureSession.aborted] 관측(합성 [GestureEvent.Cancel]
- * 주입) ⓑ [shouldTick] 성립 시 [TextSelectionEdgeScroll.TICK_MS] 로 실 이벤트를 race 시켜, 그
- * 시간 안에 오면 ⓒ 와 동일 분류([classifyGestureEvent]), 오지 않으면(tick) 직전 포인터 위치로
- * 합성한 [GestureEvent.PointerMove] 를 재주입한다(엔진이 [GestureAction.SelectionDragTo] 를
- * 산출 — 어댑터는 이벤트만 주입하고 액션을 합성하지 않는다) ⓒ 그 외 정상 대기. 이미 받은 프레임과 세 갈래 모두
- * 같은 [executeActions] 호출 1곳으로 합류한다. [TextSelectionEdgeScroll.TICK_MS] 는 **웨이크업
- * 상한**일 뿐 tick 프레임의 Δt 가 아니다 — Δt 는 [TextSelectionGestureSession.tickClock] 이 준
- * 실 시각과 직전 스텝 시각의 차(실 경과)이며, 타임아웃 만료 뒤 메인 스레드 재개가 늦어진 만큼도
- * 그 경과에 포함된다(상한 [TextSelectionEdgeScroll.MAX_STEP_DT_MS]).
- *
- * @param edgeBandPx 가장자리 자동 스크롤 밴드 폭(화면 px) — [shouldTick] 과 [executeSelectionDragFrame]
- *   가 공유하는 값(어댑터가 [TextSelectionEdgeScroll.EDGE_BAND_DP] 를 1회 dp→px 환산).
- * @param density 가장자리 자동 스크롤 속도(dp/s → px/s) 환산에 [executeSelectionDragFrame] 이 사용하는
- *   density.
- * @param phase [PumpPhase.FirstDeadlineBounded] 면 SingleTouch 이탈 즉시 반환(deadline 으로 감쌀 첫 펌프),
- *   [PumpPhase.SecondUnbounded] 면 [GestureState.Idle] 까지 진행(deadline 밖 둘째 펌프).
- * @param trackedId 이 gesture 의 추적 포인터(첫 down) — 분류가 위치 · 필압 · 손 뗌을 이 포인터에서 읽는다.
- * @param firstEvent 이미 받은 프레임(그리기 경로 핸드오프 · 첫 프레임 동시 두 손가락). 첫 반복이 새 이벤트를 기다리지
- *   않고 이 프레임부터 분류한다. null 이면 기다린다.
- * @param drawingCancel 엔진이 낸 그리기 취소 액션의 실행처([executeActions] 에 넘긴다).
- * @param rotationSnapEnabledProvider 회전 스냅 설정의 fresh read — 프레임마다 읽어 [executeActions] 에 넘긴다.
- * @return 종료 시점 상태. [phase] 가 [PumpPhase.FirstDeadlineBounded] 인 첫 펌프가 SingleTouch 에 머문 채
- *   타임아웃되면 호출자([withTimeoutOrNull])가 null 을 받고 long-press 를 발화한다. SingleTouch 이탈로
- *   반환되면 비-Idle 상태이며, 그 외 정상 종료는 [GestureState.Idle] 이다.
- */
-private suspend fun AwaitPointerEventScope.pumpLoop(
-    initial: GestureState,
-    engine: GestureEngine,
-    ctx: GestureContext,
-    mapping: ScreenPageMapping,
-    elementControllers: ElementControllerSet?,
-    editorViewModel: EditorViewModel,
-    onTapDispatched: () -> Unit,
-    onTextSelectionDispatching: () -> Unit,
-    onTextSelectionDispatched: () -> Unit,
-    onSelectionChanging: () -> Unit,
-    viewport: ViewportWriter,
-    onTapOutsidePage: () -> Unit,
-    formulaAt: (PageId, PointEMU, LayoutBasis?) -> FormulaTarget?,
-    onFormulaTapped: (FormulaTarget) -> Unit,
-    imeSessionActiveProvider: () -> Boolean,
-    rotationSnapEnabledProvider: () -> Boolean,
-    edgeBandPx: Float,
-    density: Float,
-    session: ElementManipulationSession,
-    textSession: TextSelectionGestureSession,
-    placementSession: PlacementGestureSession,
-    phase: PumpPhase = PumpPhase.SecondUnbounded,
-    trackedId: PointerId,
-    firstEvent: PointerEvent? = null,
-    drawingCancel: DrawingCancelHooks,
-    lassoController: LassoSelectionController? = null
-): GestureState {
-    var state = initial
-    // 이미 받은 프레임 — 그리기 경로 핸드오프 · 첫 프레임 동시 두 손가락이 넘긴다. 첫 반복이 기다리지 않고 분류한다.
-    var pending = firstEvent
-    while (true) {
-        // ⓐ 외부 소거 관측(값 비교 ∧ collapsed, 또는 세션 비활성) — 직전 프레임의
-        //   [executeSelectionDragFrame] 가 이 플래그를 세웠다면, 새 포인터 이벤트를 기다리지
-        //   않고 이 루프 상단에서 `GestureEvent.Cancel` 을 주입한다(이 검사가 그 유일한 주입처다).
-        //   [textSession.lastChange] 는 그 마지막 프레임의 change 를 그대로 재사용한다(합성
-        //   이벤트에는 새 포인터 change 가 없다) — null 이면(도달 불가, abort 이전에 반드시
-        //   한 프레임 이상 처리됐어야 한다) 이 반복을 건너뛴다.
-        //
-        // ⓑ 가장자리 자동 스크롤 tick — [shouldTick] 이 성립하면(드래그 진행 중 ∧ armed ∧
-        //   직전 포인터가 밴드 안) 실 이벤트를 [TextSelectionEdgeScroll.TICK_MS] 로 race 시킨다.
-        //   그 시간 안에 실 이벤트가 오면 ⓒ 와 동일하게 분류하고, 오지 않으면(tick) 직전 포인터
-        //   위치로 합성한 [GestureEvent.PointerMove] 를 엔진에 재주입한다 — 엔진이 그 결과로
-        //   [GestureState.SelectionDragging] 을 유지하며 [GestureAction.SelectionDragTo] 를
-        //   산출하므로, 정지한 손가락에서도 매 tick 마다 같은 액션 실행 경로([executeActions] →
-        //   [executeSelectionDragFrame])가 돈다(어댑터가 액션을 직접 합성하지 않는다).
-        val change: PointerInputChange
-        val event: PointerEvent?
-        val gestureEvent: GestureEvent
-        val pendingEvent = pending
-        if (pendingEvent != null) {
-            pending = null
-            val classified = classifyGestureEvent(pendingEvent, trackedId)
-            change = classified.first
-            event = pendingEvent
-            gestureEvent = classified.second
-        } else if (textSession.aborted) {
-            val lastChange = textSession.lastChange
-            if (lastChange == null) {
-                textSession.aborted = false
-                continue
-            }
-            change = lastChange
-            event = null
-            gestureEvent = GestureEvent.Cancel
-            textSession.aborted = false
-        } else if (shouldTick(state, textSession, viewport.viewportSize, edgeBandPx)) {
-            val tickPointerPx = requireNotNull(textSession.lastPointerPx)
-            val tickLastChange = requireNotNull(textSession.lastChange)
-            val awaited = withTimeoutOrNull(TextSelectionEdgeScroll.TICK_MS) {
-                awaitPointerEvent(PointerEventPass.Main)
-            }
-            if (awaited == null) {
-                change = tickLastChange
-                event = null
-                gestureEvent = GestureEvent.PointerMove(tickPointerPx)
-            } else {
-                val classified = classifyGestureEvent(awaited, trackedId)
-                change = classified.first
-                event = awaited
-                gestureEvent = classified.second
-            }
-        } else {
-            val awaited = awaitPointerEvent(PointerEventPass.Main)
-            val classified = classifyGestureEvent(awaited, trackedId)
-            change = classified.first
-            event = awaited
-            gestureEvent = classified.second
-        }
-
-        if (BuildConfig.DEBUG && event != null && gestureEvent is GestureEvent.Cancel) {
-            // 실 이벤트가 취소로 분류된 프레임 = 시스템 터치 취소(선택 드래그 abort 의 합성 Cancel 은 event == null).
-            AndroidLogger.debug(INPUT_LOG_TAG, "classify system cancel state=${state::class.simpleName}")
-        }
-        val transition = engine.process(state, gestureEvent, ctx)
-        executeActions(
-            actions = transition.actions,
-            change = change,
-            ctx = ctx,
-            mapping = mapping,
-            elementControllers = elementControllers,
-            editorViewModel = editorViewModel,
-            onTapDispatched = onTapDispatched,
-            onTextSelectionDispatching = onTextSelectionDispatching,
-            onTextSelectionDispatched = onTextSelectionDispatched,
-            formulaAt = formulaAt,
-            onFormulaTapped = onFormulaTapped,
-            onSelectionChanging = onSelectionChanging,
-            viewport = viewport,
-            onTapOutsidePage = onTapOutsidePage,
-            imeSessionActiveProvider = imeSessionActiveProvider,
-            rotationSnapEnabled = rotationSnapEnabledProvider(),
-            edgeBandPx = edgeBandPx,
-            density = density,
-            session = session,
-            textSession = textSession,
-            placementSession = placementSession,
-            drawingCancel = drawingCancel,
-            trackedId = trackedId,
-            lassoController = lassoController,
-            event = event
-        )
-        state = transition.newState
-
-        // 종료조건 SSoT — Idle 도달은 무조건 종료, 첫 펌프(FirstDeadlineBounded)는 SingleTouch
-        // 이탈 즉시 반환(drag / pan / zoom 은 deadline 밖 둘째 펌프가 이어 처리한다 — long-press
-        // deadline 이 drag 를 time-box 하지 않도록).
-        if (shouldExitPump(state, phase)) {
-            return state
-        }
-    }
-}
 
 /**
  * Stylus / Eraser / Touch + fingerAsPenEnabled 입력의 손글씨 stroke 본문.
@@ -2272,244 +1784,6 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
 }
 
 /**
- * 화면 px 지점 아래 수식 — 지점을 page-local 로 역변환해 [formulaAt] 에 묻는다(역변환은 텍스트 tap 과 같은
- * [ScreenPageMapping.pageLocalAt]). 문서 주축 범위 밖 · 수식이 아닌 글자 · 글자 밖이면 null.
- * 페이지 사각형 밖(페이지 사이 간격 · 교차축 회색 — [ScreenPageMapping.isOutsidePageRect])도 null 이다 — 그 지점의 역변환 점은 page 변으로
- * clamp 되어 변에 닿은 수식을 짚을 수 있지만, 사각형 밖 tap 은 수식을 열지 않고 텍스트 tap 의 사각형 밖 처분으로 간다.
- *
- * `internal` — 테스트가 직접 호출한다.
- *
- * @param layoutBasis 좌표를 해석할 문서 — 조작 때 화면에 그려져 있던 문서
- */
-internal fun formulaAtScreenPixel(
-    mapping: ScreenPageMapping,
-    formulaAt: (PageId, PointEMU, LayoutBasis?) -> FormulaTarget?,
-    pos: PointPx,
-    layoutBasis: LayoutBasis?
-): FormulaTarget? {
-    val hit = mapping.pageLocalAt(pos) ?: return null
-    if (mapping.isOutsidePageRect(pos, hit)) {
-        return null
-    }
-    return formulaAt(hit.pageId, hit.point, layoutBasis)
-}
-
-/**
- * Touch tap 의 screen pixel 좌표를 page-local EMU 로 변환하고
- * [EditorCommand.MoveCursor] dispatch + [onTapDispatched] callback 호출의 본문을 분리한다.
- * EditorInputLayer(tap 경로) 가 흡수한다. 페이지 밖 tap — 문서 주축 범위 밖(hit == null) 이거나
- * hit 은 성립하되 페이지 사각형 밖 — 페이지 사이 간격 · 교차축 회색(editor Spec §18.8·§24.5, [ScreenPageMapping.isOutsidePageRect]) — 은 [EditorCommand.MoveCursor]
- * 를 dispatch 하지 않는 대신 [EditorViewModel.collapseSelectionIfActive] 를 호출해 비-collapsed
- * 선택과 텍스트 컨텍스트 메뉴 신호를 함께 소거하고 [onTapOutsidePage] 로 통지한다(여백 tap = 소거
- * 트리거). 히트가 성립하고 페이지 사각형 안이나 텍스트로는 해상되지 않는 tap(페이지 안 여백 띠)은
- * [EditorCommand.MoveCursor] 가 dispatch 되고 엔진이 활성 selection 을 시작점으로 접으며, 콜백은
- * 결과 무관 호출된다(editor Spec §24.5).
- *
- * `internal` — [dispatchSelectTextAtScreenPixel] 과 같은 이유로 테스트가 직접 호출한다.
- *
- * @param mapping 화면 ↔ 페이지 좌표 변환.
- * @param editorViewModel [EditorViewModel] 인스턴스.
- * @param pointerType 호출부의 `PointerInputChange.type` — 실제 tap 을 발생시킨 포인터 종류
- *   (Touch / Stylus / Eraser 등). debug 로그에만 소비되며 dispatch 되는 [EditorCommand.MoveCursor]
- *   자체는 포인터 종류를 구분하지 않는다.
- * @param onTapDispatched [EditorCommand.MoveCursor] dispatch 직후 호출되는 callback. hit miss
- *   (`PageLocalHit` null) 시에는 [EditorCommand.MoveCursor] dispatch 자체가 없으므로 호출되지 않는다.
- * @param onTapOutsidePage 페이지 사각형 밖(문서 주축 범위 밖 — hit miss, 또는 hit 은 성립하되
- *   페이지 사이 간격 · 교차축 회색 — [ScreenPageMapping.isOutsidePageRect] true) tap 에서 호출되는 callback(호출자가 IME 세션
- *   비활성화 수행). [onTapDispatched] 와 상호배타.
- * @param resumesEditing dispatch 되는 [EditorCommand.MoveCursor] 에 그대로 실리는 의도 값 —
- *   caret 이 없는 상태(세션 Inactive)에서의 tap 은 이동이 아니라 배치이므로 true, 통상 이동은
- *   false. 호출자가 세션 활성 축의 부정(`!imeSessionActiveProvider()`)으로 판정해 싣는다.
- * @return [EditorCommand.MoveCursor] 를 실제로 dispatch 했으면 `true`(tap 사슬 연결 판정에
- *   쓰인다), 미발생(hit null · 페이지 사각형 밖) 이면 `false`.
- * @param layoutBasis 좌표를 해석할 문서 — 조작 때 화면에 그려져 있던 문서. 커서 이동 명령의 해석 기준으로 싣는다(`null` 이면
- *   엔진이 지금 문서로 해석). 실행 갈래는 [mapping] 이 읽는 문서와 같은 문서를 넘긴다.
- */
-internal fun dispatchTapAtScreenPixel(
-    mapping: ScreenPageMapping,
-    editorViewModel: EditorViewModel,
-    pos: PointPx,
-    pointerType: PointerType,
-    onTapDispatched: () -> Unit,
-    onTapOutsidePage: () -> Unit,
-    resumesEditing: Boolean,
-    layoutBasis: LayoutBasis? = null
-): Boolean {
-    val hit: PageLocalHit? = mapping.pageLocalAt(pos)
-
-    // 정합 — 빈 영역 tap (hit == null, 문서 주축 범위 밖) 은 MoveCursor dispatch 0, 대신
-    // 비-collapsed 선택·텍스트 컨텍스트 메뉴 신호를 조건 없이 소거하고 페이지 밖 통지를 알린다
-    // (여백 tap 을 소거 트리거로 결선 — editor Spec §18.8).
-    if (hit == null) {
-        if (BuildConfig.DEBUG) {
-            AndroidLogger.debug(
-                INPUT_LOG_TAG,
-                "tap ignored: no PageLocalHit at screen (${pos.x}, ${pos.y}) — selLifecycle trigger=marginTap collapseIfActive"
-            )
-        }
-        editorViewModel.collapseSelectionIfActive()
-        onTapOutsidePage()
-        return false
-    }
-
-    // 페이지 사각형 밖(editor Spec §24.5 ①) — hit 은 성립(문서 주축 범위 안)하되 페이지 사이 간격(주축) 이거나 교차축
-    // 회색인 tap.
-    if (mapping.isOutsidePageRect(pos, hit)) {
-        if (BuildConfig.DEBUG) {
-            AndroidLogger.debug(
-                INPUT_LOG_TAG,
-                "tap ignored: outside page rect at screen (${pos.x}, ${pos.y}) — selLifecycle trigger=marginTap collapseIfActive"
-            )
-        }
-        editorViewModel.collapseSelectionIfActive()
-        onTapOutsidePage()
-        return false
-    }
-
-    // EditorCommand.MoveCursor dispatch.
-    editorViewModel.dispatch(
-        EditorCommand.MoveCursor(
-            target = CursorTarget.Coordinate(pageId = hit.pageId, pointPageLocal = hit.point, basis = layoutBasis),
-            resumesEditing = resumesEditing
-        )
-    )
-
-    if (BuildConfig.DEBUG) {
-        AndroidLogger.debug(
-            INPUT_LOG_TAG,
-            "MoveCursor dispatched: PointerType=$pointerType, pageId=${hit.pageId.raw}, " +
-                "pageLocalEMU=(${hit.point.x}, ${hit.point.y}), resumesEditing=$resumesEditing"
-        )
-    }
-
-    // onTapDispatched callback 호출.
-    onTapDispatched()
-    return true
-}
-
-/**
- * 이미지 배치 누르기의 시작 점 — 누른 곳이 페이지 사각형 안이면 그 페이지와 page-local 점, 밖이면
- * null(그 gesture 는 배치하지 않는다 — 페이지 밖 누르기 무시).
- *
- * "문서 밖인가" 는 band 판정 [ScreenPageMapping.pageLocalAt] 의 null 이, 페이지 사이
- * 간격 · 교차축 회색은 [ScreenPageMapping.isOutsidePageRect] 가 가린다 — 도형 그리기 시작 게이트와 같은 판정이다.
- */
-internal fun resolvePlacementStart(
-    mapping: ScreenPageMapping,
-    pos: PointPx
-): PlacementPoint? {
-    val hit = mapping.pageLocalAt(pos) ?: return null
-    val outside = mapping.isOutsidePageRect(pos, hit)
-    return if (outside) null else PlacementPoint(hit.pageId, hit.point)
-}
-
-/**
- * 이미지 배치 끌기의 점 — 포인터가 놓인 주축 band 의 페이지(문서 주축 범위 밖이면 가까운 끝 페이지)와 그
- * 페이지 기준 무절단 page-local 점. 빈 문서거나 그 페이지를 찾지 못하면 null(그 프레임을 건너뛴다).
- *
- * 페이지는 element 이동이 쓰는 [ScreenPageMapping.pageBandOf] 로 고른다 — "문서 밖 포인터는 가까운 끝 페이지" 규칙
- * (ADR-0172)을 두 곳에 두지 않는다. 점은 [ScreenPageMapping.ownerLocalAt] 로
- * 자르지 않고 낸다 — 교차축 회색이나 문서 밖에서도 벗어난 축만 배치 산식이 페이지 변에 붙이고 다른 축은
- * 포인터를 따른다.
- */
-internal fun resolvePlacementMove(
-    mapping: ScreenPageMapping,
-    pos: PointPx
-): PlacementPoint? {
-    val pointerGlobal = mapping.contentGlobalAt(pos) ?: return null
-    val pageId = mapping.pageBandOf(pointerGlobal) ?: return null
-    val point = mapping.ownerLocalAt(pos, pageId) ?: return null
-    return PlacementPoint(pageId, point)
-}
-
-/**
- * 텍스트 영역 지점 기반 선택(long-press 단어 · 더블탭 문장 · 트리플탭 문단)의 screen pixel
- * 좌표를 page-local EMU 로 변환하고 [unit] 에 맞는 도메인 명령 dispatch + [onDispatched] callback
- * 호출의 본문을 분리한다. `internal` — [executeElementContextMenu] 와 같은 이유로 테스트가
- * 직접 호출한다.
- *
- * [unit] 이 [TextSelectionUnit.Word] 이면 [EditorCommand.SelectWordAt](long-press 어휘 유지 —
- * main/test 호출부 개명을 피한다), 그 밖(Sentence/Paragraph)이면 [EditorCommand.SelectTextUnitAt]
- * 을 dispatch 한다. [dispatchTapAtScreenPixel] 과 미발생 두 술어(hit null · 페이지 사각형 밖)가
- * 동일하다 — 미발생 다중 tap 을 단일 tap 처분으로 낙하시키는 호출부가 이 대칭에 기댄다.
- *
- * [dispatchTapAtScreenPixel] 과 동형이나, 커서 이동이 아닌 선택 명령을 dispatch 하고
- * `onTapDispatched` 를 호출하지 않는다 — long-press·다중 tap 은 키보드 show/hide 를 하지 않는다
- * (포인터 종류 무관). focus 는 tap 과 같이 호스트의 세션 활성 전이 결선이 요청한다.
- *
- * @param mapping 화면 ↔ 페이지 좌표 변환.
- * @param editorViewModel [EditorViewModel] 인스턴스.
- * @param pointerType 호출부의 `PointerInputChange.type`. debug 로그에만 소비된다.
- * @param unit 산출할 선택 범위 단위.
- * @param onDispatched 도메인 명령 dispatch 직후 호출되는 callback. hit miss
- *   (`PageLocalHit` null, 방어적 guard — 실 경로에서는 도달하지 않는다) 또는 페이지 사각형 밖
- *   (editor Spec §18.8 — [ScreenPageMapping.isOutsidePageRect] true) 시에는 dispatch 자체가 없으므로 호출되지 않는다.
- * @return dispatch 직후의 [EditorViewModel.lastOutcome] 값, 미발생(hit null · 페이지 사각형
- *   밖) 이면 `null`(dispatch 는 suspend 지점 0 으로 Main.immediate 완주하므로 이 반환값은 이
- *   dispatch 하나의 결과다).
- * @param layoutBasis 지점을 해석할 문서 — 조작 때 화면에 그려져 있던 문서. 지점 선택 명령의 해석 기준으로 싣는다(`null` 이면
- *   엔진이 지금 문서로 해석). 실행 갈래는 [mapping] 이 읽는 문서와 같은 문서를 넘긴다.
- */
-internal fun dispatchSelectTextAtScreenPixel(
-    mapping: ScreenPageMapping,
-    editorViewModel: EditorViewModel,
-    pos: PointPx,
-    pointerType: PointerType,
-    unit: TextSelectionUnit,
-    onDispatched: () -> Unit,
-    layoutBasis: LayoutBasis? = null
-): ExecutionOutcome? {
-    val hit: PageLocalHit? = mapping.pageLocalAt(pos)
-
-    // 방어적 guard — 실 경로에서는 down 시점 hit 해상이 hit 성립을 이미 보장하므로(page 밖은
-    // HitTarget.Empty 로 산출되어 TextLongPress 자체가 발화하지 않는다) 이 분기에 도달하지 않는다.
-    // down 시점과 timeout 시점 사이의 이론적 불일치에 대비한 방어적 분기.
-    if (hit == null) {
-        if (BuildConfig.DEBUG) {
-            AndroidLogger.debug(
-                INPUT_LOG_TAG,
-                "text unit selection ignored: no PageLocalHit at screen (${pos.x}, ${pos.y}) unit=$unit"
-            )
-        }
-        return null
-    }
-
-    // 페이지 사각형 밖 지점 기반 선택은 무시한다(editor Spec §18.8, ADR-0105) — 같은 회색 지점에서
-    // tap 은 세션을 종료하는데 지점 기반 선택이 성립해 세션을 활성화하면 가시 모순이 된다.
-    // 세션·선택 모두 무변경(collapse 도 호출하지 않는다 — 종료 의도의 표현이 아니다).
-    if (mapping.isOutsidePageRect(pos, hit)) {
-        if (BuildConfig.DEBUG) {
-            AndroidLogger.debug(
-                INPUT_LOG_TAG,
-                "text unit selection ignored: outside page rect at screen (${pos.x}, ${pos.y}) unit=$unit"
-            )
-        }
-        return null
-    }
-
-    // unit 에 맞는 도메인 명령 dispatch — Word 는 long-press 어휘(SelectWordAt) 유지, 그 밖은
-    // SelectTextUnitAt 로 일반화한다.
-    val command = if (unit == TextSelectionUnit.Word) {
-        EditorCommand.SelectWordAt(pageId = hit.pageId, pointPageLocal = hit.point, basis = layoutBasis)
-    } else {
-        EditorCommand.SelectTextUnitAt(pageId = hit.pageId, pointPageLocal = hit.point, unit = unit, basis = layoutBasis)
-    }
-    editorViewModel.dispatch(command)
-
-    if (BuildConfig.DEBUG) {
-        AndroidLogger.debug(
-            INPUT_LOG_TAG,
-            "$command dispatched: PointerType=$pointerType, pageId=${hit.pageId.raw}, " +
-                "pageLocalEMU=(${hit.point.x}, ${hit.point.y})"
-        )
-    }
-
-    // onDispatched callback 호출.
-    onDispatched()
-    return editorViewModel.lastOutcome.value
-}
-
-/**
  * [InputMode.ShapeDrawing] 입력의 도형 그리기 stroke 본문.
  *
  * # 책임
@@ -2693,981 +1967,3 @@ private suspend fun AwaitPointerEventScope.runShapePath(
         }
     }
 }
-
-/**
- * 엔진이 산출한 [GestureAction] 리스트를 실행처로 라우팅하고 consume 을 적용한다.
- *
- * 엔진은 consume / dispatch / transformState 변이를 모르며(부작용 0), 본 어댑터가 각 액션을
- * application / domain 계층 명령으로 1:1 라우팅한다(dispatch SSoT — dispatcher 간접층 미재도입).
- *
- * # consume 정책
- *
- * - element 조작(`ElementGrab` / `ElementDragTo` / `ElementRelease`) + `TextTap` + `ViewportTransform`
- *   → consume(실효 입력 확정 — 단일 레이어가 흡수).
- * - `ViewportTransform` → cascade([TransformState.zoom] → [TransformState.pan] →
- *   [ViewportCalculator.constrainTransform]) 적용 + [onViewportTransform] 콜백 + consume. 1-finger pan
- *   (`factor=1f`)과 2-finger zoom + pan 이 모두 본 액션으로 합류한다(viewport 변형 단일 합류 지점).
- *   2-finger 프레임은 [event] 의 모든 change 를, 1-finger 는 [change] 를 consume 한다.
- * - `ElementCancel` → cancelTransform(원복). consume 0 — 2-finger 승격이면 직후 같은 프레임에서 합성되는
- *   `ViewportTransform` 이 입력을 consume 하고(2-finger 흡수), 시스템 터치 취소([GestureEvent.Cancel])면
- *   떨어짐이 이미 소비된 채 도착한다.
- * - `Deselect` → deselectAll + `dispatchTapAtScreenPixel`(해제 + 커서이동) → consume
- *   (`TextTap` 과 동일하게 실효 커서 배치를 확정).
- * - `ElementContextMenu` / `TextLongPress` / `ElementDeselect` → 실행(신호 emit / `SelectWordAt`
- *   dispatch / 해제) 후 consume 0.
- * - `ElementTap` / `None` → consume 0 (선택 신호 / 종료 신호).
- *
- * # 좌표 비대칭 (진행 좌표 = raw px / grab base = EMU)
- *
- * `ElementDragTo.pos` 는 raw screen px 이며, EMU 변환은 본 함수가 실행 시점에 fresh read 한다
- * (drag 중 외부 zoom 변경에도 정확). element drag 는 `screenPixelToContentGlobalEMU`(per-page
- * clamp 없는 content-global unzoomed EMU 단일 연속 공간)로, 텍스트 액션은 `screenPixelToPageLocalEMU`(per-page
- * band-local)로 변환한다. 배치 액션의 변환은 [resolvePlacementStart] · [resolvePlacementMove] 가 한다. grab base 만 down 시점
- * 1회 baking 한다.
- *
- * @param event 현재 프레임의 [PointerEvent] (2-finger `ViewportTransform` consume 시 모든 change 를
- *   consume 하는 source). down 주입 / long-press timeout 경로처럼 단일 프레임이 없을 때는 null —
- *   이 경우 `ViewportTransform` consume 은 [change] 단일로 처리한다. default null.
- * @param trackedId 이 gesture 의 추적 포인터(첫 down) — `ViewportTransform` consume 의 두 손가락 판정
- *   (`countedTouchCount`)이 그 종류를 본다. [change] 의 id 로 대신하지 않는다(프레임에 추적 포인터가 없으면 첫 change 다).
- * @param rotationSnapEnabled 회전 스냅 설정 — `ElementDragTo` 의 회전이 [event] 의 Shift 와 함께 [rotationSnapActive] 로
- *   이 프레임의 스냅 여부를 정한다.
- */
-private fun executeActions(
-    actions: List<GestureAction>,
-    change: PointerInputChange,
-    ctx: GestureContext,
-    mapping: ScreenPageMapping,
-    elementControllers: ElementControllerSet?,
-    editorViewModel: EditorViewModel,
-    onTapDispatched: () -> Unit,
-    onTextSelectionDispatching: () -> Unit,
-    onTextSelectionDispatched: () -> Unit,
-    onSelectionChanging: () -> Unit,
-    viewport: ViewportWriter,
-    onTapOutsidePage: () -> Unit,
-    formulaAt: (PageId, PointEMU, LayoutBasis?) -> FormulaTarget?,
-    onFormulaTapped: (FormulaTarget) -> Unit,
-    imeSessionActiveProvider: () -> Boolean,
-    rotationSnapEnabled: Boolean,
-    edgeBandPx: Float,
-    density: Float,
-    session: ElementManipulationSession,
-    textSession: TextSelectionGestureSession,
-    placementSession: PlacementGestureSession,
-    drawingCancel: DrawingCancelHooks,
-    trackedId: PointerId,
-    lassoController: LassoSelectionController? = null,
-    event: PointerEvent? = null
-) {
-    for (action in actions) {
-        when (action) {
-            // ── Element grab / drag / release / cancel / tap / contextmenu ──────────
-            is GestureAction.ElementGrab -> {
-                if (elementControllers != null) {
-                    // element 선택은 텍스트 선택을 접는다 — 그 전에 편집형 칸의 편집을 확정한다
-                    onSelectionChanging()
-                    executeElementGrab(
-                        action.hit,
-                        elementControllers,
-                        session,
-                        mapping
-                    )
-                    change.consume()
-                }
-            }
-
-            is GestureAction.BundleGrab -> {
-                if (lassoController != null) {
-                    onSelectionChanging()
-                    executeBundleGrab(action.hit, lassoController, session, mapping)
-                    change.consume()
-                }
-            }
-
-            GestureAction.BundleContextMenu -> {
-                // 묶음 위 손가락의 손 뗌 · long-press — 메뉴를 (다시) 띄운다. consume 0 — Timeout 경로의 change 는 이미 받은 down 이다.
-                lassoController?.requestMenu()
-            }
-
-            is GestureAction.ElementDragTo -> {
-                val bundle = session.bundle
-                if (bundle != null) {
-                    executeBundleDrag(
-                        bundle = bundle,
-                        mapping = mapping,
-                        pos = action.pos,
-                        session = session
-                    )
-                    change.consume()
-                    continue
-                }
-                executeElementDrag(
-                    mapping = mapping,
-                    pos = action.pos,
-                    session = session,
-                    rotationSnap = rotationSnapActive(rotationSnapEnabled, event?.keyboardModifiers)
-                )
-                change.consume()
-            }
-
-            is GestureAction.ElementRelease -> {
-                val bundle = session.bundle
-                if (bundle != null) {
-                    session.bundle = null
-                    bundle.finishMove()
-                } else {
-                    session.activeController?.finishTransform()
-                }
-                change.consume()
-            }
-
-            is GestureAction.ElementCancel -> {
-                // 2-finger 승격 · 시스템 터치 취소 — 원복. consume 0 — 2-finger 승격이면 같은 프레임 합성
-                //   ViewportTransform 이 consume, 시스템 취소면 떨어짐이 이미 소비된 채 도착한다.
-                val bundle = session.bundle
-                if (bundle != null) {
-                    session.bundle = null
-                    bundle.cancelMove()
-                } else {
-                    session.activeController?.cancelTransform()
-                }
-            }
-
-            is GestureAction.ElementTap -> {
-                // 현 라이프사이클 보존 — select + beginTransform → finishTransform(dirty-guard
-                // dispatch 0). 이동 0 이므로 dirty-guard 가 ReplaceOverlay 를 생략한다.
-                if (elementControllers != null) {
-                    onSelectionChanging()
-                    executeElementGrab(
-                        action.hit,
-                        elementControllers,
-                        session,
-                        mapping
-                    )
-                    session.activeController?.finishTransform()
-                }
-            }
-
-            is GestureAction.ElementContextMenu -> {
-                if (elementControllers != null) {
-                    onSelectionChanging()
-                    executeElementContextMenu(action.hit, elementControllers)
-                }
-            }
-
-            is GestureAction.ElementDeselect -> {
-                // long-press 보조 액션 — 해제만. 커서 이동은 동반하지 않는다(Deselect 와 구분).
-                // VM hook 경유(deselectAll) — raw controller.deselect() 직접 호출 금지(crop 커밋·스타일 복원 누락).
-                elementControllers?.deselectAll()
-                // consume 0 — Timeout 경로의 change 는 이미 받은 down 이다(TextLongPress·ElementContextMenu 와 동형).
-            }
-
-            is GestureAction.Deselect -> {
-                // 해제 + 커서이동 — 이 액션은 두 생산자에서 온다: Empty(page 밖·2-finger 프레임
-                // baking, PointerUp) + TextWithElementSelected(page 안·element 선택, long-press
-                // 로 번지기 전 손을 뗀 tap, PointerUp). 두 갈래 모두 선택을 해제하고 동시에 그
-                // 위치로 텍스트 커서를 이동한다. Deselect(GestureAction.kt) 는 좌표 미보유 data
-                // object 이므로 up 위치 (change.position, PointerUp 의 screen-pixel) 를 좌표원으로
-                // 사용한다. 이 up-position 은 엔진이 TextTap 에 baking 하는 event.pos 와 동일하므로
-                // TextTap 경로와 좌표원 정합.
-                // dispatchTapAtScreenPixel 은 page 밖(hit==null) 시 MoveCursor dispatch 는 0 이지만
-                // 조건 없이 collapseSelectionIfActive() 를 호출하므로, page 밖 Empty 는
-                // 해제(element) + 텍스트 선택·메뉴 소거(collapse) 가 한 탭에 함께 성립한다.
-                // 조작 하나의 해석 문서 — 칸 확정 훅 앞에서 화면에 그려진 문서를 잡는다. 잉크 경로가 넘긴 tap 이면 훅은
-                //   이미 잉크 경로 첫머리에서 불렸으므로 그때 잡은 문서를 쓴다(documentProvider KDoc 예외)
-                val basis = textSession.inkStartBasis ?: mapping.documentProvider()
-                onSelectionChanging()
-                elementControllers?.deselectAll()
-                val deselectDispatched = dispatchTapAtScreenPixel(
-                    mapping = mapping.readingFrom(basis),
-                    editorViewModel = editorViewModel,
-                    pos = change.position.toPointPx(),
-                    pointerType = change.type,
-                    onTapDispatched = onTapDispatched,
-                    onTapOutsidePage = onTapOutsidePage,
-                    resumesEditing = !imeSessionActiveProvider(),
-                    layoutBasis = LayoutBasis(basis)
-                )
-                // 더블탭·트리플탭 escalation — 실제 MoveCursor dispatch 로 끝난 tap 만 사슬을 잇는다.
-                if (deselectDispatched) {
-                    textSession.tapNote = TapNote(change.uptimeMillis, change.position.toPointPx(), basis)
-                }
-                change.consume()
-            }
-
-            // ── Text ────────────────────────────────────────────────────────────────
-            is GestureAction.TextTap -> {
-                // 조작 하나의 해석 문서 — 칸 확정 훅 앞에서 화면에 그려진 문서를 잡는다. 잉크 경로가 넘긴 tap 이면 훅은
-                //   이미 잉크 경로 첫머리에서 불렸으므로 그때 잡은 문서를 쓴다(documentProvider KDoc 예외)
-                val basis = textSession.inkStartBasis ?: mapping.documentProvider()
-                // 커서 이동(여백 tap 이면 선택 접기)보다 먼저 — 편집형 칸의 편집을 지금 선택에 확정한다
-                onSelectionChanging()
-                // 지점 아래 글자가 수식이면 커서를 놓지 않고 그 수식의 편집 패널을 연다(ADR-0290) — 세션 활성 · tap 사슬 없음
-                val formula = formulaAtScreenPixel(
-                    mapping = mapping.readingFrom(basis),
-                    formulaAt = formulaAt,
-                    pos = action.pos,
-                    layoutBasis = LayoutBasis(basis)
-                )
-                if (formula != null) {
-                    onFormulaTapped(formula)
-                    change.consume()
-                    continue
-                }
-                val tapDispatched = dispatchTapAtScreenPixel(
-                    mapping = mapping.readingFrom(basis),
-                    editorViewModel = editorViewModel,
-                    pos = action.pos,
-                    pointerType = change.type,
-                    onTapDispatched = onTapDispatched,
-                    onTapOutsidePage = onTapOutsidePage,
-                    resumesEditing = !imeSessionActiveProvider(),
-                    layoutBasis = LayoutBasis(basis)
-                )
-                // 더블탭·트리플탭 escalation — 실제 MoveCursor dispatch 로 끝난 tap 만 사슬을 잇는다.
-                if (tapDispatched) {
-                    textSession.tapNote = TapNote(change.uptimeMillis, change.position.toPointPx(), basis)
-                }
-                change.consume()
-            }
-
-            is GestureAction.TextLongPress -> {
-                // 잉크 경로가 넘긴 long-press 면 잉크 경로 첫머리가 훅 앞에서 잡은 문서를 쓴다(TextTap 과 같다)
-                val basis = textSession.inkStartBasis ?: mapping.documentProvider()
-                onSelectionChanging()
-                onTextSelectionDispatching()
-                val outcome = dispatchSelectTextAtScreenPixel(
-                    mapping = mapping.readingFrom(basis),
-                    editorViewModel = editorViewModel,
-                    pos = action.pos,
-                    pointerType = change.type,
-                    unit = TextSelectionUnit.Word,
-                    onDispatched = onTextSelectionDispatched,
-                    layoutBasis = LayoutBasis(basis)
-                )
-                // 단어가 실제로 선택됐을 때만(WordSelected) 손을 떼지 않고 이어지는 드래그
-                //   arm 에 진입한다. 그 밖(WordAbsentCaretPlaced·NoOp·미발생 null)은 dragActive
-                //   가 false 로 남아 호출자(long-press deadline 경과 직후의 유지 드래그 게이트)가
-                //   Cancel 을 주입해 arm 을 내린다 — 여기서 엔진 상태를 직접 판단·override 하지
-                //   않는다.
-                if (outcome is ExecutionOutcome.WordSelected) {
-                    beginSelectionDrag(
-                        edge = SelectionEdge.End,
-                        downPx = action.pos,
-                        tapCount = ctx.tapCount,
-                        textSession = textSession,
-                        editorViewModel = editorViewModel,
-                        mapping = mapping
-                    )
-                }
-                // down consume — arm 이 이어지면(SelectionDragging) 물론이고, 미성립이라도
-                //   호출자가 곧 Cancel 을 주입해 제스처가 그 경로로 종료되므로, 이 down 을
-                //   소비하지 않은 채로 남기지 않는다(손을 떼지 않고 이어지는 드래그로 arm 이
-                //   남을 수 있어 이 함수가 down 소비를 소유한다).
-                change.consume()
-            }
-
-            // ── Viewport — 단일 레이어 합류 (1-finger pan + 2-finger zoom + pan) ─────────
-            is GestureAction.ViewportTransform -> {
-                executeViewportTransform(
-                    action = action,
-                    change = change,
-                    event = event,
-                    trackedId = trackedId,
-                    viewport = viewport
-                )
-            }
-
-            // ── Stroke / Shape 취소 — 그리기 경로 핸드오프(두 번째 손가락)에서 엔진이 낸다 ──────────
-            // 그리기 경로는 두 번째 손가락 프레임에서 스스로 취소하지 않고 진행 상태와 그 프레임을 엔진에 넘긴다. 엔진의
-            //   2-finger 승격이 [취소, ViewportTransform] 을 내고, 여기서 진행 획 · 지우개 커서 · 라이브 도형을 거둔다.
-            //   consume 0 — 같은 프레임의 ViewportTransform 이 입력을 consume 한다.
-            GestureAction.StrokeCancel -> drawingCancel.onStrokeCancel()
-            GestureAction.ShapeDrawCancel -> drawingCancel.onShapeCancel()
-            GestureAction.LassoCancel -> drawingCancel.onLassoCancel()
-
-            // ── Image placement (배치 모드 고스트 끌기) ─────────────────────────────────
-            is GestureAction.PlacementStart -> {
-                // 누르기 — 페이지 사각형 안이면 세션 활성 + 고스트, 밖(문서 밖 · 페이지 사이 간격 · 교차축 회색)이면 이 gesture
-                //   전체 비활성(이후 끌어 들어와도 고스트를 만들지 않는다). down 은 어느 쪽이든 소비한다.
-                val start = resolvePlacementStart(
-                    mapping = mapping,
-                    pos = action.pos
-                )
-                placementSession.start(start)?.let { placementSession.onGhost(it.pageId, it.point) }
-                change.consume()
-            }
-            is GestureAction.PlacementMove -> {
-                val point = if (placementSession.active) {
-                    resolvePlacementMove(
-                        mapping = mapping,
-                        pos = action.pos
-                    )
-                } else {
-                    null
-                }
-                placementSession.move(point)?.let { placementSession.onGhost(it.pageId, it.point) }
-                change.consume()
-            }
-            GestureAction.PlacementEnd -> {
-                placementSession.end()?.let { placementSession.onCommit(it.pageId, it.point) }
-                change.consume()
-            }
-            GestureAction.PlacementCancel -> {
-                // 고스트만 거둔다(배치 모드 유지). consume 0 — 2-finger 승격이면 같은 프레임의
-                //   ViewportTransform 이 입력을 consume 하고, 시스템 터치 취소면 떨어짐이 이미 소비된 채
-                //   도착한다(ElementCancel 과 같은 처분).
-                if (placementSession.cancel()) {
-                    placementSession.onGhostClear()
-                }
-            }
-
-            // ── Selection drag(핸들 grab·long-press 유지) ────────────────────────────
-            is GestureAction.SelectionHandleGrab -> {
-                // 역할 정렬 1회 — 잡은 끝(Document 순서)이 focus 가 아니면 anchor/focus 를
-                //   교환한다(Undo 비기록·Document 무변동). 이어 grab 오프셋을 계산한다 —
-                //   downPx 는 이 gesture 의 down 위치([TextSelectionGestureSession.downPx],
-                //   Timeout 유지·slop 초과 즉시 이동 두 트리거에서 동일 의미)다.
-                editorViewModel.dispatch(EditorCommand.AlignSelectionFocus(action.hit.edge))
-                beginSelectionDrag(
-                    edge = action.hit.edge,
-                    downPx = textSession.downPx ?: change.position.toPointPx(),
-                    tapCount = ctx.tapCount,
-                    textSession = textSession,
-                    editorViewModel = editorViewModel,
-                    mapping = mapping
-                )
-                change.consume()
-            }
-
-            is GestureAction.SelectionDragTo -> {
-                // nowMs — move 는 실 change 의 uptimeMillis, tick(합성 재주입, event==null)은 주입
-                //   시계(tickClock)의 실 시각. 두 값이 같은 시각축이라(축 계약은 LocalUptimeClock)
-                //   한 타이머에 이어 적분되며, tick 이 명목(TICK_MS)보다 늦게 깨어나도 그 실 경과가
-                //   그대로 스텝에 실린다(상한은 executeSelectionDragFrame 의 MAX_STEP_DT_MS).
-                val nowMs = if (event == null) textSession.tickClock() else change.uptimeMillis
-                executeSelectionDragFrame(
-                    pointerPx = action.pos,
-                    change = change,
-                    nowMs = nowMs,
-                    textSession = textSession,
-                    editorViewModel = editorViewModel,
-                    mapping = mapping,
-                    viewport = viewport,
-                    edgeBandPx = edgeBandPx,
-                    density = density
-                )
-                change.consume()
-            }
-
-            GestureAction.SelectionDragEnd -> {
-                // release / 2-finger 승격 / 취소 신호 공용(원복 없음) — consume 0(release
-                //   경로의 change 는 이미 PointerUp 판정에서 소비될 필요가 없는 종료 신호).
-                endSelectionDrag(textSession)
-            }
-
-            // ── 더블탭·트리플탭 escalation (gesture Spec §10 · ADR-0116) ──────────────
-            is GestureAction.TextMultiTap -> {
-                val unit = textMultiTapUnit(action.count)
-                // 사슬 첫 tap 이 해석한 문서를 잇는다 — 첫 tap 이 칸을 확정했으면 지금 화면은 확정 뒤 문서지만 사용자가 겨눈 글자는
-                //   첫 tap 때 본 글자다. 첫 tap 이 손가락 펜 켬의 손가락이었으면 그 tap 이 잉크 경로 첫머리에서 잡은 문서가
-                //   사슬에 남는다. 사슬 기준이 없으면 칸 확정 훅 앞에서 화면에 그려진 문서를 잡는다(documentProvider KDoc 예외)
-                val basis = textSession.chainBasis ?: mapping.documentProvider()
-                onSelectionChanging()
-                onTextSelectionDispatching()
-                val outcome = dispatchSelectTextAtScreenPixel(
-                    mapping = mapping.readingFrom(basis),
-                    editorViewModel = editorViewModel,
-                    pos = action.pos,
-                    pointerType = change.type,
-                    unit = unit,
-                    onDispatched = onTextSelectionDispatched,
-                    layoutBasis = LayoutBasis(basis)
-                )
-                if (outcome != null) {
-                    // 성립 — 더블탭·트리플탭 사슬은 계속된다(같은 해석 문서로).
-                    textSession.tapNote = TapNote(change.uptimeMillis, change.position.toPointPx(), basis)
-                    if (BuildConfig.DEBUG) {
-                        AndroidLogger.debug(INPUT_LOG_TAG, "TextMultiTap count=${action.count} unit=$unit")
-                    }
-                } else {
-                    // 미발생(hit null · 페이지 사각형 밖) — dispatchTapAtScreenPixel 과 같은 두
-                    //   술어라 단일 tap 처분(collapseSelectionIfActive + onTapOutsidePage)으로
-                    //   낙하한다. 이 낙하는 tap 사슬을 잇지 않는다(같은 두 술어에서 이 함수도
-                    //   항상 false 를 반환한다).
-                    dispatchTapAtScreenPixel(
-                        mapping = mapping.readingFrom(basis),
-                        editorViewModel = editorViewModel,
-                        pos = action.pos,
-                        pointerType = change.type,
-                        onTapDispatched = onTapDispatched,
-                        onTapOutsidePage = onTapOutsidePage,
-                        resumesEditing = !imeSessionActiveProvider(),
-                        layoutBasis = LayoutBasis(basis)
-                    )
-                }
-                change.consume()
-            }
-
-            GestureAction.None -> {
-                // no-op.
-            }
-        }
-    }
-}
-
-/**
- * 선택 핸들 grab — 잡은 끝의 grab 오프셋을 계산하고 [TextSelectionGestureSession] 을
- * 드래그 진행 상태로 전이시킨다.
- *
- * [anchorsProvider]([TextSelectionGestureSession.anchorsProvider], 같은 세대 `layoutEngine`
- * 직접 질의 provider)가 `null` 을 반환하면(핸들이 이미 사라졌거나 provider 미배선)
- * [TextSelectionGestureSession.dragActive] 를 false 로 남긴다 — Timeout 으로 진입한 경우는
- * long-press deadline 경과 직후의 유지 드래그 게이트가, slop 초과 이동으로 진입한 경우는 같은
- * 전이의 `SelectionDragTo` 실행([executeSelectionDragFrame] 의 grab 미성립 방어 → 다음 pumpLoop
- * 반복의 `Cancel` 주입)이 그 미성립을 관측해 arm 을 정리한다(어댑터가 엔진 상태를 직접
- * override 하지 않는다).
- *
- * grab 오프셋 기준점은 시각 anchor(좌하/우하)가 아니라 [SelectionHandleAnchors.startFocusRef] /
- * [SelectionHandleAnchors.endFocusRef](rect 안쪽 x · 세로 중앙)다 — 시각 anchor 를 그대로 쓰면
- * `hitTestText` 가 다음 줄에 붙어버리는 오차가 생기기 때문이다.
- *
- * @param edge 잡은 선택 끝.
- * @param downPx 이 gesture 의 down 위치([TextSelectionGestureSession.downPx]) — 핸들 직접
- *   grab·long-press 유지 드래그 두 진입점(gesture Spec §8.3) 모두 같은 down 위치를 가리킨다
- *   (editor Spec §24.9).
- * @param tapCount 이 gesture 의 `GestureContext.tapCount` — 세션에 실어 로그 앵커에 찍는다(판정 무관).
- */
-internal fun beginSelectionDrag(
-    edge: SelectionEdge,
-    downPx: PointPx,
-    tapCount: Int,
-    textSession: TextSelectionGestureSession,
-    editorViewModel: EditorViewModel,
-    mapping: ScreenPageMapping
-) {
-    val anchors = textSession.anchorsProvider() ?: return
-    val focusRef = if (edge == SelectionEdge.Start) anchors.startFocusRef else anchors.endFocusRef
-    val focusRefScreenPx = mapping.screenPxOf(focusRef.pageId, focusRef.point) ?: return
-
-    textSession.edge = edge
-    textSession.grabOffsetPx = PointPx(downPx.x - focusRefScreenPx.x, downPx.y - focusRefScreenPx.y)
-    textSession.lastSelfSelection = editorViewModel.selection.value
-    textSession.tapCount = tapCount
-    textSession.dragActive = true
-    textSession.onDragActiveChanged(true)
-    if (BuildConfig.DEBUG) {
-        AndroidLogger.debug(INPUT_LOG_TAG, "selLifecycle trigger=handleDrag phase=grab edge=$edge tapCount=${textSession.tapCount}")
-    }
-}
-
-/**
- * 선택 드래그 진행 프레임 — [TextSelectionGestureSession.lastChange] 선기록 → grab 미성립 방어 →
- * 외부 소거 관측 → 가장자리 자동 스크롤 → grab 오프셋 보상 → [EditorCommand.ExtendSelection]
- * dispatch.
- *
- * 진입 즉시 [change] 를 [TextSelectionGestureSession.lastChange] 에 기록한다 — 아래 어떤 조기
- * 반환(grab 미성립·① 외부 소거)이 오더라도 pumpLoop 의 abort 재주입이 재사용할 change 가 이미
- * 있어야 한다. `edge`/`grabOffsetPx` 가 아직 없으면(grab 미성립) [TextSelectionGestureSession
- * .aborted] 를 세우고 반환한다.
- *
- * ① 외부 소거 관측 — `(직전 자기 dispatch 직후의 selection 값 ≠ 현재 값) ∧ collapsed` 이거나
- * `!imeSessionActiveProvider()` 이면 [TextSelectionGestureSession.aborted] 를 세우고 dispatch 를
- * 생략한다(검사는 dispatch **앞**).
- *
- * ② 가장자리 자동 스크롤(armed-by-exit, renderer Spec §22 · ADR-0117 — editor Spec §24.9 위임) —
- * [edgeVector] 가 `null`(밴드 밖)이면
- * [TextSelectionGestureSession.edgeArmed] 를 세우고 스텝 타이머를 리셋한다. armed 상태에서 밴드
- * 안이면: 밴드 진입 첫 프레임(`lastEdgeStepUptimeMs == null`)은 타이머만 기동하고(스텝 0), 그
- * 뒤로는 `Δt = clamp(nowMs − lastEdgeStepUptimeMs, 0, MAX_STEP_DT_MS)` 를 [speedPxPerSec]
- * (침투 깊이 → dp/s 선형보간 → [density] 로 px/s 환산)에 적분한 [edgeStepPx] 만큼
- * [ViewportWriter.apply] 로 pan 한다(`skipIfUnchanged = true` — 문서 끝 등 무변화 write 를
- * 억제해 래치·recomposition 을 만들지 않는다). 이 write 는 [TextSelectionGestureSession] 이 아닌
- * [ViewportWriter.apply] 의 [viewportCascade] → `constrainTransform` 을 거치므로 뒤이은 ③ 의
- * 좌표 역변환이 pan 뒤 transform 을 그대로(fresh read) 반영한다.
- *
- * ③ `target = pointerPx − grabOffsetPx` 를 (② 의 pan 을 반영한 fresh) page-local EMU 로
- * 역변환해 성립하면 [EditorCommand.ExtendSelection] 을 dispatch 한다 — 정지한 손가락이 가장자리
- * tick 만으로 스크롤 중이어도, 화면이 흐르는 동안 목표점의 문서 좌표가 함께 바뀌므로 매 프레임
- * (또는 tick)마다 재dispatch 해야 하이라이트가 스크롤을 따라간다.
- *
- * ④ 다음 프레임의 외부 소거 판정 기준으로 [TextSelectionGestureSession.lastSelfSelection] /
- * [TextSelectionGestureSession.lastPointerPx] / [TextSelectionGestureSession.lastChange] 를 갱신한다.
- *
- * @param nowMs 이 프레임의 시각(ms) — move 는 실 이벤트의 `uptimeMillis`, tick(합성 재주입)은
- *   [TextSelectionGestureSession.tickClock] 의 실 시각(호출부 계산). 두 값은 같은 시각축이라
- *   (축 계약은 [LocalUptimeClock][com.starpiece.typen.presentation.compose.screens.layers.LocalUptimeClock]) 한 타이머에 이어 적분되고, 가상 시계(compose-ui-test) 에서는
- *   이벤트 시각과 `mainClock` 이 같은 축이라 리터럴이 결정론적이다.
- * @param edgeBandPx 가장자리 밴드 폭(화면 px, 어댑터가 dp→px 1회 환산).
- * @param density 가장자리 자동 스크롤 속도(dp/s → px/s) 환산의 density.
- * @param viewport ② 의 pan 을 쓰는 자리 — 계산기 미배선 · viewport 미측정이면 쓰지 않는다([ViewportWriter.apply] 가드).
- */
-internal fun executeSelectionDragFrame(
-    pointerPx: PointPx,
-    change: PointerInputChange,
-    nowMs: Long,
-    textSession: TextSelectionGestureSession,
-    editorViewModel: EditorViewModel,
-    mapping: ScreenPageMapping,
-    viewport: ViewportWriter,
-    edgeBandPx: Float,
-    density: Float
-) {
-    // pumpLoop 의 abort 재주입(⑴)이 재사용할 마지막 change — ①(외부 소거)이 곧바로 return 하는
-    //   첫 프레임에도 값이 있어야 하므로 어떤 조기 반환보다 먼저 기록한다.
-    textSession.lastChange = change
-    val edge = textSession.edge
-    val grabOffset = textSession.grabOffsetPx
-    if (edge == null || grabOffset == null) {
-        // SelectionHandleGrab 미성립(provider null 등) — dragActive 는 여전히 false 라 이
-        //   프레임이 실행돼선 안 된다. abort 를 세워 pumpLoop 가 다음 반복에서 Cancel 을
-        //   주입하게 한다 — 세우지 않으면 엔진이 SelectionDragging 에 머물며 포인터를
-        //   release 까지 계속 삼킨다.
-        textSession.aborted = true
-        return
-    }
-
-    // ① 외부 소거 관측 — 값 비교(자기 산물이 아닌 collapse) 또는 세션 비활성.
-    val currentSelection = editorViewModel.selection.value
-    val selfSelectionChanged = textSession.lastSelfSelection != null &&
-        currentSelection != textSession.lastSelfSelection &&
-        currentSelection.isCollapsed
-    if (selfSelectionChanged || !textSession.imeSessionActiveProvider()) {
-        textSession.aborted = true
-        if (BuildConfig.DEBUG) {
-            AndroidLogger.debug(INPUT_LOG_TAG, "selLifecycle trigger=handleDrag phase=abort edge=$edge tapCount=${textSession.tapCount}")
-        }
-        return
-    }
-
-    // ② 가장자리 자동 스크롤(armed-by-exit) — raw 손가락 px 기준(그랩 오프셋 보정 전).
-    val viewportSize = viewport.viewportSize
-    if (viewportSize.width > 0 && viewportSize.height > 0) {
-        val vector = edgeVector(
-            pointerPx = Offset(pointerPx.x, pointerPx.y),
-            viewportSize = viewportSize,
-            bandPx = edgeBandPx
-        )
-        if (vector == null) {
-            textSession.edgeArmed = true
-            textSession.lastEdgeStepUptimeMs = null
-        } else if (textSession.edgeArmed) {
-            val lastStepUptimeMs = textSession.lastEdgeStepUptimeMs
-            if (lastStepUptimeMs == null) {
-                // 밴드 진입 첫 프레임 — 타이머만 기동, 스텝 0(경과 시간이 아직 없다).
-                textSession.lastEdgeStepUptimeMs = nowMs
-            } else {
-                val dtMillis = (nowMs - lastStepUptimeMs)
-                    .coerceIn(0L, TextSelectionEdgeScroll.MAX_STEP_DT_MS)
-                textSession.lastEdgeStepUptimeMs = nowMs
-                val speed = speedPxPerSec(
-                    penetration = vector.penetration,
-                    minSpeed = TextSelectionEdgeScroll.MIN_SPEED_DP_PER_SEC * density,
-                    maxSpeed = TextSelectionEdgeScroll.MAX_SPEED_DP_PER_SEC * density
-                )
-                val stepPx = edgeStepPx(speed, dtMillis)
-                if (stepPx > 0f) {
-                    val panDelta = edgePanDelta(vector.ex to vector.ey, stepPx)
-                    val written = viewport.apply(
-                        action = GestureAction.ViewportTransform(
-                            centroid = pointerPx,
-                            factor = 1f,
-                            panDelta = panDelta
-                        ),
-                        skipIfUnchanged = true
-                    )
-                    if (BuildConfig.DEBUG) {
-                        // write=true|false — 문서 끝 clamp 로 transform 이 불변이면(skipIfUnchanged)
-                        //   false. 실기기 '문서 끝 정지' 판정은 이 값의 연속 false 를 읽는다.
-                        AndroidLogger.debug(INPUT_LOG_TAG, "edgeScroll dt=$dtMillis stepPx=$stepPx pan=$panDelta write=${written != null}")
-                    }
-                }
-            }
-        }
-    }
-
-    // ③ grab 오프셋 보상 → ExtendSelection (② 의 pan 이 있었다면 그 뒤 transform 을 fresh read).
-    val target = PointPx(pointerPx.x - grabOffset.x, pointerPx.y - grabOffset.y)
-    val hit = mapping.pageLocalAt(target)
-    if (hit != null) {
-        editorViewModel.dispatch(
-            EditorCommand.ExtendSelection(CursorTarget.Coordinate(pageId = hit.pageId, pointPageLocal = hit.point))
-        )
-    }
-
-    // ④ 다음 프레임 외부 소거 판정 기준 갱신.
-    textSession.lastSelfSelection = editorViewModel.selection.value
-    textSession.lastPointerPx = pointerPx
-    textSession.lastChange = change
-}
-
-/**
- * 선택 드래그 종료 — release / 2-finger 승격 / 취소 신호 공용(원복 없음). [dragActive] 가
- * 이미 false 면 no-op(grab 미성립·중복 호출 방어).
- */
-internal fun endSelectionDrag(textSession: TextSelectionGestureSession) {
-    if (!textSession.dragActive) return
-    textSession.dragActive = false
-    textSession.onDragActiveChanged(false)
-    if (BuildConfig.DEBUG) {
-        AndroidLogger.debug(INPUT_LOG_TAG, "selLifecycle trigger=handleDrag phase=end edge=${textSession.edge} tapCount=${textSession.tapCount}")
-    }
-}
-
-/**
- * `ViewportTransform` 실행 — [ViewportWriter.apply] 결과를 입력 consume 정책과 결합한다.
- *
- * 2-finger 프레임은 [event] 의 모든 change 를, 1-finger 는 [change] 를 consume 한다(단일 레이어
- * 흡수) — [ViewportWriter.apply] 가 `null`(가드 실패)을 반환하면 consume 도 생략한다.
- */
-private fun executeViewportTransform(
-    action: GestureAction.ViewportTransform,
-    change: PointerInputChange,
-    event: PointerEvent?,
-    trackedId: PointerId,
-    viewport: ViewportWriter
-) {
-    viewport.apply(action, skipIfUnchanged = false) ?: return
-
-    // consume — 2-finger 프레임은 모든 change 를, 1-finger 는 단일 change 를 consume(단일 레이어 흡수).
-    if (event != null && event.countedTouchCount(trackedId) >= 2) {
-        event.changes.forEach { it.consume() }
-    } else {
-        change.consume()
-    }
-}
-
-/**
- * 묶음 grab — 조작 세션에 묶음을 seed 하고 이동을 시작한다. grab 앵커는 단일 element grab 과 같은 content-global EMU 이고, 페이지
- * 전환 판정 기준은 grab 지점의 band 다([executeElementGrab] 과 같은 규칙).
- */
-private fun executeBundleGrab(
-    hit: HitTarget.Bundle,
-    lassoController: LassoSelectionController,
-    session: ElementManipulationSession,
-    mapping: ScreenPageMapping
-) {
-    val grabGlobal = mapping.contentGlobalOf(hit.grabBase.pageId, hit.grabBase.point)
-    session.bundle = lassoController
-    session.grabHit = grabGlobal
-    session.previousHit = grabGlobal
-    session.pointerBandPageId = mapping.pageBandOf(grabGlobal)
-    lassoController.beginMove()
-}
-
-/**
- * 묶음 끌기 한 프레임 — grab 앵커 대비 누적 content-global 변위로 [LassoSelectionController.moveBy] 를 부르고, 포인터 band 가 바뀌는
- * 순간 그 band 가 묶음 소유 페이지와 다르면 원점 차로 [LassoSelectionController.rebaseOwner](단일 element 이동과 같은 판정 —
- * [pointerBandSwitch]).
- */
-private fun executeBundleDrag(
-    bundle: LassoSelectionController,
-    mapping: ScreenPageMapping,
-    pos: PointPx,
-    session: ElementManipulationSession
-) {
-    val grabHit = session.grabHit ?: return
-    val curHit = mapping.contentGlobalAt(pos) ?: return
-    bundle.moveBy(curHit.x - grabHit.x, curHit.y - grabHit.y)
-    session.previousHit = curHit
-
-    val (newBand, delta) = pointerBandSwitch(
-        session, curHit, bundle.movePreview.value?.ownerPageId, mapping
-    ) ?: return
-    bundle.rebaseOwner(newBand, delta.x, delta.y)
-}
-
-/**
- * `ElementGrab` 실행 — controller 획득 + (body grab 시) select 선행 +
- * [ElementTransformController.beginTransform] + drag-loop 가드([ElementManipulationSession]) 초기화.
- *
- * - **handle grab** ([HitTarget.Element.grabbedHandle] non-null): down 시점에 이미 선택된 element 의
- *   핸들이므로(hit 해상의 selected 전제), 핸들 위치의 body resolve 가 다른 element 를 가리킬 수
- *   있다. 따라서 resolve 를 건너뛰고 `selectedId == hit.elementId` 인 controller 를 직접 사용한다
- *   (select 재실행 0 — 이미 선택됨).
- * - **body self re-grab** (grabbedHandle null & baked elementId 가 이미 선택된 element): self-hit 가
- *   page-agnostic 으로 산출한 재-grab 이므로 handle grab 과 동형으로 `selectedId == hit.elementId` 인
- *   controller 를 직접 매핑한다(두 번째 page-keyed resolve 의 owner≠band miss 면역, select 재실행 0).
- * - **body first-select** (grabbedHandle null & 미선택 element): [ElementControllerSet.resolve] 로
- *   controller 를 실행 시점에 획득(select 람다 조기 발화 차단)하고, miss 가 아니면
- *   [ElementControllerSet.Resolution.select] 로 선택 진입(반대 type deselect + VM 고유 select hook 경유).
- */
-internal fun executeElementGrab(
-    hit: HitTarget.Element,
-    elementControllers: ElementControllerSet,
-    session: ElementManipulationSession,
-    mapping: ScreenPageMapping
-) {
-    val grabBase = hit.grabBase
-    val controller = resolveGrabController(hit, elementControllers)
-
-    if (controller == null) {
-        AndroidLogger.warning(INPUT_LOG_TAG, "executeElementGrab: controller 미식별 — ${hit.elementId.raw}")
-        return
-    }
-
-    session.activeController = controller
-    session.grabbedHandle = hit.grabbedHandle
-    // grab POINT (grabBase.pageId page-local 실좌표) → content-global : grabBase.pageId 기준 seed.
-    // 핸들 grab·body self re-grab 은 owner 쌍, first-select 는 band 쌍(사각형 안이라 clamp 항등) —
-    // 어느 경로든 grabBase.pageId 가 point 의 좌표계와 일치하는 clean 쌍이라 seed 오차가 없다.
-    val grabGlobal = mapping.contentGlobalOf(grabBase.pageId, grabBase.point)
-    session.grabHit = grabGlobal
-    session.previousHit = grabGlobal
-    // 페이지 전환 판정 기준 seed — grab 지점이 놓인 band. owner 밖 band 에서 다시 잡은 선택
-    // element(돌출부 재-grab)는 owner 가 아니라 이 band 가 기준이라, 포인터가 경계를 넘기 전에는
-    // 페이지가 바뀌지 않는다. 문서 주축 범위 밖으로 돌출한 핸들을 잡았으면 가까운 끝 페이지가 seed 다.
-    session.pointerBandPageId = mapping.pageBandOf(grabGlobal)
-    controller.beginTransform()
-    // rotation center (owner-local anchor) → content-global : grab base 의 라이브 owner pageId 재사용.
-    // 핸들 grab·body self re-grab 의 grabBase.pageId 는 element owner 이므로 owner offset 이 정확히
-    // 가산된다. first-select 의 grabBase.pageId(band)도 사각형 안이라 owner 와 동일해 각도 산식이
-    // 정합한다.
-    val rawRotationCenter = controller.rotationCenter()
-    session.rotationCenter = rawRotationCenter?.let {
-        mapping.contentGlobalOf(grabBase.pageId, it)
-    }
-}
-
-/**
- * `ElementGrab` 의 controller 획득 로직 — handle grab / body self re-grab 직접 매핑,
- * body first-select 은 [ElementControllerSet.resolve] 경유(select 선행).
- *
- * handle grab 과 body self re-grab(baked `elementId == selectedId`)은 이미 선택된 element 의 재-grab
- * 이므로 page-keyed resolve 를 건너뛰고 controller 를 직접 매핑한다 — grabBase 가 owner 쌍이라
- * page-keyed resolve 자체가 불필요하고 select 재실행도 없다. 미선택 element 의 첫 body-tap 만
- * resolve 로 controller 를 얻고 [ElementControllerSet.Resolution.select] 로 선택 진입(반대 type
- * deselect + VM hook)을 선행한다. select 부작용은 first-select 분기에만 있고 직접 매핑 분기는 부작용 0.
- */
-internal fun resolveGrabController(
-    hit: HitTarget.Element,
-    elementControllers: ElementControllerSet
-): ElementTransformController<*>? {
-    val selectedShapeId = elementControllers.shapeController.selectedId.value
-    val selectedImageId = elementControllers.imageController.selectedId.value
-    // handle grab / body self re-grab — baked elementId 가 이미 선택된 element 면 직접 매핑.
-    if (hit.grabbedHandle != null || hit.elementId == selectedShapeId || hit.elementId == selectedImageId) {
-        return when (hit.elementId) {
-            selectedShapeId -> elementControllers.shapeController
-            selectedImageId -> elementControllers.imageController
-            else -> null
-        }
-    }
-    // body first-select — 미선택 element 의 첫 body-tap: resolve 로 controller 획득 + select 선행.
-    val grabBase = hit.grabBase
-    val resolution = elementControllers.resolve(grabBase.pageId, grabBase.point)
-    resolution?.select()
-    return resolution?.controller
-}
-
-/**
- * `ElementContextMenu` 실행 — element 선택 선행 후 [ElementTransformController.requestContextMenu]
- * 신호 출력(메뉴 UI / 액션 dispatch 는 별도 영역).
- *
- * down 시점 baked [HitTarget.Element.elementId] 를 직접 사용해 선택 순서 의존을 제거한다 — 미선택
- * element 의 long-press 에도 contextmenu 가 발화한다. controller 식별과 select 부작용 동형성은
- * [resolveGrabController] 에 위임한다 — handle / self re-grab 은 직접 매핑(select 0회), 미선택 body
- * 첫 long-press 만 first-select(select 1회). 신호는 대상 element id 만 전달하며, 메뉴 배치 기하는
- * 소비측이 선택 element SSoT 의 bounds + transform 에서 산출한다(`hit.grabBase` 는 select 발화의
- * 좌표 근거로만 쓰이고 메뉴 anchor 로는 쓰이지 않는다).
- */
-internal fun executeElementContextMenu(
-    hit: HitTarget.Element,
-    elementControllers: ElementControllerSet
-) {
-    resolveGrabController(hit, elementControllers)
-        ?.requestContextMenu(hit.elementId)
-    if (BuildConfig.DEBUG) {
-        AndroidLogger.debug(INPUT_LOG_TAG, "ElementContextMenu: ${hit.elementId.raw}")
-    }
-}
-
-/**
- * 이 프레임 회전에 스냅을 적용하는가 — 회전 스냅 설정이 켜져 있고 그 프레임 포인터 이벤트에서 Shift 를 누르고 있지
- * 않을 때만 참이다. 설정을 끈 동안에는 Shift 와 무관하게 거짓이다. 포인터 이벤트가 없는 프레임([modifiers] null — 첫 down 의
- * 액션 실행)은 Shift 를 누르지 않은 것으로 본다.
- *
- * Shift 는 키 이벤트가 아니라 회전 프레임과 같은 포인터 이벤트의 키보드 modifier 로 읽는다 — 키 이벤트는 포커스 노드로
- * 가므로 회전 프레임과 시점이 어긋날 수 있다.
- *
- * @param snapEnabled 회전 스냅 설정(켬 · 끔).
- * @param modifiers 이 프레임 포인터 이벤트의 키보드 modifier(없으면 null).
- */
-internal fun rotationSnapActive(snapEnabled: Boolean, modifiers: PointerKeyboardModifiers?): Boolean =
-    snapEnabled && modifiers?.isShiftPressed != true
-
-/**
- * `ElementDragTo` 실행 — raw screen px 를 실행 시점 fresh 변환한 뒤, 잡은 핸들에 따라
- * move / crop / resize / rotate 산식을 [ElementTransformController] 에 위임한다.
- *
- * - **move** (body grab) — 직전 hit 대비 frame-증분(additive 누적 = total 동치).
- * - **crop** (CROP_\* handle) — content-global 두 hit 점(grab·cur)을 그대로 controller 에 전달하고,
- *   두 점의 좌표 정합·선형 역변환(`S⁻¹R⁻¹`)은 application(controller.crop)이 전담한다(resize 는 raw
- *   total-delta 전달의 비대칭). CROP_\* 도 `grabbedHandle != null` 이라 resize 분기 **앞**에 두어
- *   resize 로의 오라우팅을 원천 차단한다.
- * - **resize** (edge / corner handle) — grab 시점 대비 누적 total-delta 를 element rebuilder 에 위임한다.
- *   edge 는 1축 가법(직교 축 불변, 종횡비 비강제), corner 는 원본 종횡비 lock(드래그 성장량을
- *   대각선에 투영한 균일 스케일 — 이미지 전용, 도형 corner 는 2축 자유)이다. 두 semantics 의 SSoT 는
- *   각 rebuilder(ImageElementRebuilder / ShapeElementRebuilder)가 소유한다.
- * - **rotate** (rotation handle) — grab 이후 sweep(grab 지점과 현재 포인터가 grab 시점 회전 중심에서 이루는 각도 차)을
- *   [rotationSnap] 과 함께 넘긴다. 결과 회전은 controller 가 grab 시점 element 에서 다시 계산한다(스냅 · 정규화 포함).
- *   자르기 모드(CROPPING)면 controller 가 crop rect 를 돌리고 이미지 내용은 화면에 고정한다 — 이 분기는 mode 를
- *   보지 않고 같은 진입점을 부른다.
- *
- * CROPPING 중 본체 drag(`grabbedHandle == null` — crop rect 안 grab)는 move 분기 앞에서 crop rect 이동
- * ([ElementTransformController.translateCrop])으로 보낸다 — move 로 새면 mode 가 CROPPING→MOVING 으로 뒤집혀 crop
- * 세션이 오염되므로 move 분기에 닿지 않게 한다. crop rect 이동은 페이지 전환(재귀속)을 부르지 않는다.
- *
- * 포인터가 문서 주축 범위 밖이어도 연속 좌표를 산식에 넘긴다 — 페이지 변의 벽은 산식이 적용해 닿은 축만
- * 멈추고 다른 축은 손가락을 따른다(교차축 벽과 같은 규칙). 변환 결과가 null(빈 pages)이면 조기 종료한다.
- *
- * @param rotationSnap 이 프레임 회전에 스냅을 적용하는가([rotationSnapActive] 의 결과). 회전 핸들이 아니면 쓰지 않는다.
- */
-internal fun executeElementDrag(
-    mapping: ScreenPageMapping,
-    pos: PointPx,
-    session: ElementManipulationSession,
-    rotationSnap: Boolean
-) {
-    val controller = session.activeController ?: return
-    val previousHit = session.previousHit ?: return
-    val grabHit = session.grabHit ?: return
-
-    val curHit = mapping.contentGlobalAt(pos) ?: return
-
-    val grabbedHandle = session.grabbedHandle
-    when {
-        grabbedHandle == HandlePosition.ROTATION -> {
-            val rotationCenter = session.rotationCenter
-            if (rotationCenter != null) {
-                // grab 이후 sweep — grab 지점과 현재 포인터의 회전 중심 기준 각도 차. atan2 의 ±180° 경계를 넘으면 차가
-                // 약 ±360° 로 꺾이지만 회전은 360° 주기라 결과 각도는 같다(controller 가 [0, 360) 으로 접는다).
-                val grabAngle = atan2(
-                    (grabHit.y - rotationCenter.y).toDouble(),
-                    (grabHit.x - rotationCenter.x).toDouble()
-                )
-                val curAngle = atan2(
-                    (curHit.y - rotationCenter.y).toDouble(),
-                    (curHit.x - rotationCenter.x).toDouble()
-                )
-                val sweepDeg = Math.toDegrees(curAngle - grabAngle)
-                val rotation = controller.rotate(sweepDeg, rotationSnap)
-                if (BuildConfig.DEBUG) {
-                    if (controller.mode.value == ElementTransformMode.CROPPING) {
-                        val bounds = controller.selectedElement.value?.bounds
-                        AndroidLogger.debug(
-                            INPUT_LOG_TAG,
-                            "CropRectRotate sweep=$sweepDeg snap=$rotationSnap rotation=$rotation " +
-                                "cropW=${bounds?.width} cropH=${bounds?.height}"
-                        )
-                    } else {
-                        AndroidLogger.debug(INPUT_LOG_TAG, "ElementRotate sweep=$sweepDeg snap=$rotationSnap rotation=$rotation")
-                    }
-                }
-            }
-            session.previousHit = curHit
-        }
-        grabbedHandle != null && grabbedHandle.isCropHandle() -> {
-            // crop 편집 — content-global 두 hit 점(grab·cur)을 그대로 controller 에 전달한다(grab-base).
-            // crop 분기는 resize 분기 **앞**에 둔다: CROP_* 도 grabbedHandle != null 이라 뒤에 두면
-            // resize 로 오라우팅된다. crop 은 move 전용 cross-page 재귀속(reattributeOwnerToPointerBand)을
-            // 호출하지 않아 항상 same-page — commitCrop 이 단일 ReplaceOverlay 로 커밋한다. 두 점의 좌표
-            // 정합·선형 역변환(S⁻¹R⁻¹)은 application(controller.crop) 이 전담한다 — resize 의 raw delta
-            // 전달과 비대칭이다.
-            controller.crop(grabbedHandle, grabHit, curHit)
-            session.previousHit = curHit
-        }
-        grabbedHandle != null -> {
-            // 크기 조절 — grab 시점 대비 누적 total-delta (grab-base, 증분 누적 아님).
-            val totalDeltaX = curHit.x - grabHit.x
-            val totalDeltaY = curHit.y - grabHit.y
-            controller.resize(grabbedHandle, totalDeltaX, totalDeltaY)
-            session.previousHit = curHit
-        }
-        controller.mode.value == ElementTransformMode.CROPPING -> {
-            // CROPPING 중 본체 drag(grabbedHandle == null — crop rect 안 grab) = crop rect 이동. move 분기 앞에
-            // 둔다 — move 로 새면 mode 가 CROPPING→MOVING 으로 뒤집혀 (a) finishTransform CROPPING defer 무력화
-            // (의도치 않은 이동 커밋), (b) cross-page 재귀속('crop always same-page' 파손), (c) 프리뷰 게이트
-            // (cropPreviewActive = mode.isCropping) mid-gesture false 전환이 생긴다. 두 hit 점(grab·cur)을 그대로
-            // 넘기고 선형 역변환은 controller 가 한다(crop 마크와 같음).
-            controller.translateCrop(grabHit, curHit)
-            session.previousHit = curHit
-        }
-        else -> {
-            // 이동 — frame-증분 (직전 hit 대비, additive 누적).
-            val frameDeltaX = curHit.x - previousHit.x
-            val frameDeltaY = curHit.y - previousHit.y
-            controller.move(frameDeltaX, frameDeltaY)
-            session.previousHit = curHit
-            // cross-page 동적 재귀속 (move 분기 한정) — move 직후 · 렌더 전 원자 평가.
-            reattributeOwnerToPointerBand(controller, session, curHit, mapping)
-        }
-    }
-}
-
-/**
- * `ElementDragTo` **move** 분기의 cross-page 동적 재귀속 — **포인터**가 놓인 band(주축 누적으로 고른
- * page)가 직전 프레임과 달라지는 순간, 그 band 가 현 ephemeral owner 와 다르면
- * [ElementTransformController.rebaseOwner] 로 owner 를 그 band 로 옮긴다. controller 는 effective 위치를
- * 새 owner page-local 로 재기준(transform.offset 누적, base geometry 불변)한 뒤 새 owner 페이지 사각형
- * 안으로 들인다 — element 는 포인터가 넘어간 페이지 안에 놓인다(dispatch 0 — release 시 relocate
- * commit).
- *
- * **판정 기준이 element 중심이 아니라 포인터인 이유**: 이동은 owner 페이지 사각형 안으로 clamp 되므로
- * 페이지보다 작은 element 의 중심은 페이지 경계를 넘을 수 없다 — 중심 기준이면 페이지 전환이 일어나지
- * 않는다.
- *
- * **"바뀌는 순간" 인 이유**: 포인터 band 와 owner 를 매 프레임 비교하지 않는다. 선택 element 는 owner 밖
- * band 에서 다시 잡힐 수 있고(페이지 밖으로 돌출한 부분 — page-agnostic self-hit), 그 비교는 포인터가
- * 아무 경계도 넘지 않았는데 첫 프레임에 페이지를 옮긴다. band 기준은 [ElementManipulationSession.pointerBandPageId]
- * (grab 시점 grab 지점 band 로 seed)이며 매 프레임 갱신한다.
- *
- * Δ원점은 [ScreenPageMapping.originDelta] 가 낸다 — 다른 원점 소비 경로
- * ([ScreenPageMapping.ownerLocalAt] / [ScreenPageMapping.contentGlobalOf])와
- * 같은 역할 기준 환산 순서(교차축은 각 원점을 EMU 화한 뒤 감산, 주축은 px 차를 먼저 구한 뒤 EMU 화)라
- * 입력 계층에 좌표 환산 순서가 없다. session anchor
- * ([ElementManipulationSession.grabHit] / [ElementManipulationSession.previousHit] /
- * [ElementManipulationSession.rotationCenter])는 모두 content-global 이라 owner 재귀속에 불변이다.
- *
- * **move 분기 한정 근거**: cross-page resize / rotate 는 지원 capability 범위 밖이므로 편입하지
- * 않는다 — resize·rotate 는 owner page-local geometry 로 남는다. 리사이즈·crop 은 controller 가 조작
- * 중에 owner 페이지 변에서 멈추고([ElementTransformController.resize] · [ElementTransformController.crop]),
- * 회전은 조작 중(ephemeral) 레이어가 clip 을 적용하지 않는 계약이라 page 밖 부분까지 보이다가 놓는 순간
- * controller 가 page 안으로 평행 이동한다([ElementTransformController.finishTransform]).
- */
-private fun reattributeOwnerToPointerBand(
-    controller: ElementTransformController<*>,
-    session: ElementManipulationSession,
-    pointerGlobal: PointEMU,
-    mapping: ScreenPageMapping
-) {
-    val (newBand, delta) = pointerBandSwitch(
-        session, pointerGlobal, controller.ephemeralOwnerPageId.value, mapping
-    ) ?: return
-    controller.rebaseOwner(newBand, delta.x, delta.y)
-}
-
-/**
- * 포인터 band 전환 판정 — 단일 element 이동([reattributeOwnerToPointerBand])과 올가미 묶음 이동([executeBundleDrag])이 함께 쓴다.
- * [pointerGlobal] 의 band 로 [ElementManipulationSession.pointerBandPageId] 를 갱신하고, band 가 직전 프레임과 달라진 순간 그 band 가
- * [currentOwner] 와 다르면 새 band 와 Δ원점(`origin(currentOwner) − origin(newBand)` — [ScreenPageMapping.originDelta])을
- * 돌려준다. 그 밖(band 그대로 · 첫 관측 · owner 와 같은 band · 원점 미해상)은 null.
- */
-private fun pointerBandSwitch(
-    session: ElementManipulationSession,
-    pointerGlobal: PointEMU,
-    currentOwner: PageId?,
-    mapping: ScreenPageMapping
-): Pair<PageId, PointEMU>? {
-    val newBand = mapping.pageBandOf(pointerGlobal) ?: return null
-    val previousBand = session.pointerBandPageId
-    session.pointerBandPageId = newBand
-    if (previousBand == null || newBand == previousBand) return null
-
-    val oldOwner = currentOwner ?: return null
-    if (newBand == oldOwner) return null
-    val delta = mapping.originDelta(oldOwner, newBand) ?: return null
-    return newBand to delta
-}
-

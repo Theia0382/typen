@@ -40,8 +40,8 @@ import com.starpiece.typen.domain.layout.PageFlowAxis
 import com.starpiece.typen.domain.layout.TransformState
 import com.starpiece.typen.domain.layout.model.PointEMU
 import com.starpiece.typen.presentation.compose.screens.input.EditorInputLayer
-import com.starpiece.typen.presentation.compose.screens.input.TextSelectionGestureSession
-import com.starpiece.typen.presentation.compose.screens.input.endSelectionDrag
+import com.starpiece.typen.presentation.compose.screens.input.SelectionDragSession
+import com.starpiece.typen.presentation.compose.screens.input.TextInputHandler
 import com.starpiece.typen.presentation.compose.screens.model.PageAnchoredPoint
 import com.starpiece.typen.presentation.compose.screens.model.SelectionHandleAnchors
 import com.starpiece.typen.presentation.input.InputMode
@@ -175,7 +175,7 @@ class SelectionHandleDragAdapterTest : BaseTest() {
             down(Offset(downX, downY))
             // 1차 이동 — touchSlop 을 넘겨 grab 이 성립하는 프레임(Compose 기본 touchSlop 18dp
             //   대비 여유 있는 30px). grabOffset 은 down 위치(300,300) 기준으로 고정된다
-            //   ([TextSelectionGestureSession.downPx], editor Spec §24.9) —
+            //   ([SelectionDragSession.downPx], editor Spec §24.9) —
             //   grab 이 이 move 프레임에서 성립해도 오프셋 기준은 이 프레임 위치가 아니다.
             moveBy(Offset(30f, 0f))
             // 2차 이동 — grab 이후의 순수 드래그 진행(추가 10px).
@@ -550,7 +550,7 @@ class SelectionHandleDragAdapterTest : BaseTest() {
     /**
      * 대조 leg — 자기 산물(dispatch 가 유발한) collapse 는 값 비교 항이 "다르다"로 오판하지
      * 않는다. mock 의 `dispatch` answer 가 매 `ExtendSelection` 직후 `selectionFlow` 를 그
-     * 값으로 동기 갱신한다(실 VM 의 반영을 흉내) — [TextSelectionGestureSession
+     * 값으로 동기 갱신한다(실 VM 의 반영을 흉내) — [SelectionDragSession
      * .lastSelfSelection] 이 그 갱신된 값을 그대로 포착하므로, 다음 프레임의 값 비교는 항상
      * "같다"가 되어 abort 하지 않고 계속 dispatch 한다.
      */
@@ -701,8 +701,8 @@ class SelectionHandleDragAdapterTest : BaseTest() {
     /**
      * G26 — `pointerInput(fingerAsPenEnabled, inputMode, penConfig, elementControllers)` 의
      * key 에 `inputMode` 가 있어, 드래그 진행 중 다른 [InputMode] 로 전환되면 그 gesture 의
-     * coroutine 자체가 취소된다. try/finally 로 감싼 [endSelectionDrag] 해제 보증
-     * ([TextSelectionGestureSession])이 취소로도 반드시 실행돼 드래그 진행 신호가 내려가야
+     * coroutine 자체가 취소된다. try/finally 로 감싼 [TextInputHandler.endDrag] 해제 보증
+     * ([SelectionDragSession])이 취소로도 반드시 실행돼 드래그 진행 신호가 내려가야
      * 한다(그렇지 않으면 텍스트 컨텍스트 메뉴 게이트가 영구히 닫힌 채 남는다). 이어 TextInput
      * 으로 복귀하면 새 pointerInput coroutine 이 정상 재기동해 새 grab 이 성립함을 확인한다.
      */

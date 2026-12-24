@@ -28,16 +28,17 @@ import com.starpiece.typen.domain.layout.model.RectEMU
 import com.starpiece.typen.domain.shape.model.ShapeGeometry
 import com.starpiece.typen.domain.shape.model.ShapeStyle
 import com.starpiece.typen.domain.shape.model.ShapeType
-import com.starpiece.typen.presentation.compose.screens.input.ElementManipulationSession
+import com.starpiece.typen.presentation.compose.screens.input.ElementDrag
+import com.starpiece.typen.presentation.compose.screens.input.ElementDragDriver
+import com.starpiece.typen.presentation.compose.screens.input.ElementInputHandler
 import com.starpiece.typen.presentation.compose.screens.input.InputHitResolver
-import com.starpiece.typen.presentation.compose.screens.input.executeElementDrag
-import com.starpiece.typen.presentation.compose.screens.input.executeElementGrab
 import com.starpiece.typen.presentation.compose.screens.input.testHitMetrics
 import com.starpiece.typen.presentation.compose.screens.input.testMapping
 import com.starpiece.typen.presentation.gesture.HitTarget
 import com.starpiece.typen.presentation.rendering.ViewportManagerImpl
 import io.mockk.every
 import io.mockk.mockk
+import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -50,7 +51,6 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
-import kotlin.math.abs
 
 /**
  * 폭이 다른 page 사이 cross-band 재귀속의 가로 원점 차분 정합 가드 — element 를 문서 최대 폭
@@ -59,7 +59,7 @@ import kotlin.math.abs
  *
  * # 겨냥 결함
  *
- * [reattributeOwnerToPointerBand] 가 band 크로싱 프레임에서 [ElementTransformController.rebaseOwner]
+ * [ElementDrag.dragTo] 가 band 크로싱 프레임에서 [ElementTransformController.rebaseOwner]
  * 를 세로 변위만으로 호출하면(가로 원점 차분 누락), owner-local X 가 옛 owner 기준 그대로 남는다.
  * 두 owner page 의 가로 원점이 다르면(문서 최대 폭 중심축 정렬) 그 그대로 남은 X 는 새 owner 기준
  * 절대 위치가 어긋난다 — 손가락 아래에서 element 가 가로로 점프한다.
@@ -69,7 +69,7 @@ import kotlin.math.abs
  * page0(A4 가로, 문서 최대 폭 — 원점 X = 0)의 shape 를 **수직으로만** 끌어 page1(A4 세로, 원점 X =
  * 1,566,000 EMU) 로 횡단시킨다. 가로 이동이 전혀 없었으므로 절대 content-global X 는 불변이어야
  * 하고, owner-local X 는 두 원점의 차만큼 움직여야 한다 — [ElementTransformController.rebaseOwner]
- * 를 이 테스트는 직접 참조하지 않는다(mock/spy 없이 실 [reattributeOwnerToPointerBand] 경로를
+ * 를 이 테스트는 직접 참조하지 않는다(mock/spy 없이 실 [ElementDrag.dragTo] 경로를
  * 그대로 구동해 결과만 본다).
  *
  * - **owner-local X**: rebase 후 [ElementTransformController.rotationCenter] 의 X 가
@@ -77,7 +77,7 @@ import kotlin.math.abs
  * - **절대 X 왕복**: 그 owner-local 점을 [ViewportManagerImpl.pageLocalToContentGlobalEMU] 로 새
  *   owner(page1) 기준 content-global 로 되돌리면 5,000,000 EMU(가로 이동 0 이 보존).
  *
- * pre-fix([reattributeOwnerToPointerBand] 가 Y 변위만 넘기는 상태)에서는 owner-local X 가
+ * pre-fix([ElementDrag.dragTo] 가 Y 변위만 넘기는 상태)에서는 owner-local X 가
  * 5,000,000 로 남아 위 두 리터럴 모두 어긋난다(RED).
  *
  * 역방향(좁은 page → 넓은 page)도 같은 차분이 부호만 바뀌어 성립해야 한다 — page0(A4 세로, 원점
@@ -196,7 +196,7 @@ class ElementCrossWidthReattributionGuardTest : BaseTest() {
     }
 
     /**
-     * [shape] 를 select → 실 [InputHitResolver.resolveHit] → [executeElementGrab] → [executeElementDrag] 사슬로 down
+     * [shape] 를 select → 실 [InputHitResolver.resolveHit] → [ElementInputHandler.grab] → [ElementDrag.dragTo] 사슬로 down
      * (downX, downY) 에서 **수직으로만** 100px · 200px 끌고, 그 shape 의 컨트롤러를 돌려준다
      * (IDENTITY transform — content px == 화면 px).
      */
@@ -212,7 +212,7 @@ class ElementCrossWidthReattributionGuardTest : BaseTest() {
         val imageController =
             ElementTransformController(editorViewModel, ImageElementRebuilder(), ImageElement::class, scope)
         val set = ElementControllerSet(shapeController, imageController)
-        val session = ElementManipulationSession()
+        val driver = ElementDragDriver(set, viewportManager, dpi)
 
         // shape 를 select 해 self-body 판정 경로(page-agnostic)로 grab 한다 — 미선택 첫 tap 의
         // hitTestOverlay 배선은 본 가드의 관심사가 아니다.
@@ -235,17 +235,12 @@ class ElementCrossWidthReattributionGuardTest : BaseTest() {
         assertThat(element.grabbedHandle).isNull()
         assertThat(element.elementId).isEqualTo(shape.id)
 
-        executeElementGrab(element, set, session, testMapping({ document }, viewportManager, dpi))
+        driver.grab(element, document)
 
         // 수직으로만 200px 끌어(가로 이동 0) page1 로 횡단.
         val frames = listOf(down, PointPx(downX, downY + 100f), PointPx(downX, downY + 200f))
         frames.forEach { pos ->
-            executeElementDrag(
-                mapping = testMapping({ document }, viewportManager, dpi),
-                pos = pos,
-                session = session,
-                rotationSnap = true
-            )
+            driver.dragTo(pos, document)
         }
         return shapeController
     }

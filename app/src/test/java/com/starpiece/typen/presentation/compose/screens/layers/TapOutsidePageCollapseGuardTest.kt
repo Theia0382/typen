@@ -1,18 +1,22 @@
 package com.starpiece.typen.presentation.compose.screens.layers
 
-import androidx.compose.ui.input.pointer.PointerType
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.BaseTest
 import com.starpiece.typen.application.viewmodel.EditorViewModel
 import com.starpiece.typen.domain.document.model.Document
 import com.starpiece.typen.domain.editor.CursorTarget
 import com.starpiece.typen.domain.editor.EditorCommand
+import com.starpiece.typen.domain.editor.LayoutBasis
 import com.starpiece.typen.domain.layout.PageFlowAxis
 import com.starpiece.typen.domain.layout.model.PointEMU
 import com.starpiece.typen.domain.layout.model.PointPx
 import com.starpiece.typen.presentation.compose.screens.editor.PageNavigationGuardHarness
-import com.starpiece.typen.presentation.compose.screens.input.dispatchTapAtScreenPixel
+import com.starpiece.typen.presentation.compose.screens.input.TapSession
+import com.starpiece.typen.presentation.compose.screens.input.TextInputHandler
 import com.starpiece.typen.presentation.compose.screens.input.testMapping
+import com.starpiece.typen.presentation.compose.screens.input.testTextInputCallbacks
+import com.starpiece.typen.presentation.compose.screens.input.testTextInputHandler
+import com.starpiece.typen.presentation.compose.screens.input.touchUpAt
 import com.starpiece.typen.presentation.rendering.InputCoordinateResolver
 import com.starpiece.typen.presentation.rendering.PageLocalHit
 import io.mockk.every
@@ -21,9 +25,9 @@ import io.mockk.verify
 import org.junit.Test
 
 /**
- * [dispatchTapAtScreenPixel] 의 여백(페이지 밖, `hit == null`) tap 소거 결선 + 페이지 사각형 밖
+ * [TextInputHandler.tap] 의 여백(페이지 밖, `hit == null`) tap 소거 결선 + 페이지 사각형 밖
  * (editor Spec §24.5 ①, `hit` 는 성립하되 좌우 회색) tap 소거 결선 단위 검증 — `EditorInputLayer` pointer pump
- * 전체를 호스팅하지 않고, resolver 를 stub 해 이 함수 하나만 관측한다([SelectWordAtDispatchTest]
+ * 전체를 호스팅하지 않고, resolver 를 stub 해 이 처리기 하나만 관측한다([SelectWordAtDispatchTest]
  * 동형).
  *
  * fixture 는 [PageNavigationGuardHarness.buildStaticDocument] 1페이지(400×900px, dpi 160 —
@@ -60,15 +64,14 @@ class TapOutsidePageCollapseGuardTest : BaseTest() {
         var onTapDispatchedCalls = 0
         var onTapOutsidePageCalls = 0
 
-        dispatchTapAtScreenPixel(
+        testTextInputHandler(
             mapping = testMapping({ document }, resolver, dpi),
-            editorViewModel = editorViewModel,
-            pos = PointPx(999f, 999f),
-            pointerType = PointerType.Touch,
-            onTapDispatched = { onTapDispatchedCalls++ },
-            onTapOutsidePage = { onTapOutsidePageCalls++ },
-            resumesEditing = false
-        )
+            editing = editorViewModel,
+            callbacks = testTextInputCallbacks(
+                onTapDispatched = { onTapDispatchedCalls++ },
+                onTapOutsidePage = { onTapOutsidePageCalls++ }
+            )
+        ).tap(PointPx(999f, 999f), touchUpAt(PointPx(999f, 999f)), TapSession())
 
         verify(exactly = 1) { editorViewModel.collapseSelectionIfActive() }
         verify(exactly = 0) { editorViewModel.dispatch(any()) }
@@ -109,20 +112,19 @@ class TapOutsidePageCollapseGuardTest : BaseTest() {
         var onTapDispatchedCalls = 0
         var onTapOutsidePageCalls = 0
 
-        dispatchTapAtScreenPixel(
+        testTextInputHandler(
             mapping = testMapping({ document }, resolver, dpi),
-            editorViewModel = editorViewModel,
-            pos = PointPx(40f, 50f),
-            pointerType = PointerType.Touch,
-            onTapDispatched = { onTapDispatchedCalls++ },
-            onTapOutsidePage = { onTapOutsidePageCalls++ },
-            resumesEditing = false
-        )
+            editing = editorViewModel,
+            callbacks = testTextInputCallbacks(
+                onTapDispatched = { onTapDispatchedCalls++ },
+                onTapOutsidePage = { onTapOutsidePageCalls++ }
+            )
+        ).tap(PointPx(40f, 50f), touchUpAt(PointPx(40f, 50f)), TapSession())
 
         verify(exactly = 1) {
             editorViewModel.dispatch(
                 EditorCommand.MoveCursor(
-                    target = CursorTarget.Coordinate(pageId = pageId, pointPageLocal = expectedPoint)
+                    target = CursorTarget.Coordinate(pageId = pageId, pointPageLocal = expectedPoint, basis = LayoutBasis(document))
                 )
             )
         }
@@ -163,15 +165,14 @@ class TapOutsidePageCollapseGuardTest : BaseTest() {
         var onTapDispatchedCalls = 0
         var onTapOutsidePageCalls = 0
 
-        dispatchTapAtScreenPixel(
+        testTextInputHandler(
             mapping = testMapping({ document }, resolver, dpi),
-            editorViewModel = editorViewModel,
-            pos = PointPx(-10f, 100f),
-            pointerType = PointerType.Touch,
-            onTapDispatched = { onTapDispatchedCalls++ },
-            onTapOutsidePage = { onTapOutsidePageCalls++ },
-            resumesEditing = false
-        )
+            editing = editorViewModel,
+            callbacks = testTextInputCallbacks(
+                onTapDispatched = { onTapDispatchedCalls++ },
+                onTapOutsidePage = { onTapOutsidePageCalls++ }
+            )
+        ).tap(PointPx(-10f, 100f), touchUpAt(PointPx(-10f, 100f)), TapSession())
 
         verify(exactly = 1) { editorViewModel.collapseSelectionIfActive() }
         verify(exactly = 0) { editorViewModel.dispatch(any()) }
@@ -211,20 +212,19 @@ class TapOutsidePageCollapseGuardTest : BaseTest() {
         var onTapDispatchedCalls = 0
         var onTapOutsidePageCalls = 0
 
-        dispatchTapAtScreenPixel(
+        testTextInputHandler(
             mapping = testMapping({ document }, resolver, dpi),
-            editorViewModel = editorViewModel,
-            pos = PointPx(40f, 100f),
-            pointerType = PointerType.Touch,
-            onTapDispatched = { onTapDispatchedCalls++ },
-            onTapOutsidePage = { onTapOutsidePageCalls++ },
-            resumesEditing = false
-        )
+            editing = editorViewModel,
+            callbacks = testTextInputCallbacks(
+                onTapDispatched = { onTapDispatchedCalls++ },
+                onTapOutsidePage = { onTapOutsidePageCalls++ }
+            )
+        ).tap(PointPx(40f, 100f), touchUpAt(PointPx(40f, 100f)), TapSession())
 
         verify(exactly = 1) {
             editorViewModel.dispatch(
                 EditorCommand.MoveCursor(
-                    target = CursorTarget.Coordinate(pageId = pageId, pointPageLocal = PointEMU(100_000L, 500_000L))
+                    target = CursorTarget.Coordinate(pageId = pageId, pointPageLocal = PointEMU(100_000L, 500_000L), basis = LayoutBasis(document))
                 )
             )
         }

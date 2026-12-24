@@ -18,18 +18,18 @@ import com.starpiece.typen.domain.document.model.TextFormat
 import com.starpiece.typen.domain.layout.PageFlowAxis
 import com.starpiece.typen.domain.layout.model.PointEMU
 import com.starpiece.typen.domain.layout.model.PointPx
+import com.starpiece.typen.presentation.compose.screens.input.PlacementInputHandler
 import com.starpiece.typen.presentation.compose.screens.input.PlacementPoint
-import com.starpiece.typen.presentation.compose.screens.input.resolvePlacementMove
-import com.starpiece.typen.presentation.compose.screens.input.resolvePlacementStart
 import com.starpiece.typen.presentation.compose.screens.input.testMapping
+import com.starpiece.typen.presentation.compose.screens.input.testPlacementHandler
 import com.starpiece.typen.presentation.rendering.ViewportManagerImpl
 import org.junit.Test
 
 /**
  * 입력 계층의 축 판정 — 포인터 band(주축 누적 · 문서 밖은 가까운 끝 page)와 페이지 사각형 밖 게이트(교차축).
  *
- * 소비자 경로로 잰다: band 는 이미지 배치 끌기 [resolvePlacementMove](element 이동 재귀속과 같은 band 함수),
- * 게이트는 이미지 배치 누르기 [resolvePlacementStart](도형 그리기 · 손글씨 시작 · 텍스트 tap 과 같은 게이트).
+ * 소비자 경로로 잰다: band 는 이미지 배치 끌기 [PlacementInputHandler.movePoint](element 이동 재귀속과 같은 band 함수),
+ * 게이트는 이미지 배치 누르기 [PlacementInputHandler.startPoint](도형 그리기 · 손글씨 시작 · 텍스트 tap 과 같은 게이트).
  * resolver 는 축별 실 [ViewportManagerImpl] 이다.
  *
  * fixture: 화면 dpi 72(1 px = 12,700 EMU — Float 정확), page 1 = 360×720 px, page 2 = 720×360 px(가로),
@@ -97,15 +97,9 @@ class InputLayerPageFlowAxisGuardTest : BaseTest() {
         assertThat(start(vertical, 300f, 300f)).isEqualTo(PlacementPoint(p1, PointEMU(1_524_000L, 3_810_000L)))
     }
 
-    private fun move(resolver: ViewportManagerImpl, x: Float, y: Float): PlacementPoint? = resolvePlacementMove(
-        mapping = testMapping({ document }, resolver, dpi),
-        pos = PointPx(x, y)
-    )
+    private fun move(resolver: ViewportManagerImpl, x: Float, y: Float): PlacementPoint? = testPlacementHandler(testMapping({ document }, resolver, dpi)).movePoint(PointPx(x, y))
 
-    private fun start(resolver: ViewportManagerImpl, x: Float, y: Float): PlacementPoint? = resolvePlacementStart(
-        mapping = testMapping({ document }, resolver, dpi),
-        pos = PointPx(x, y)
-    )
+    private fun start(resolver: ViewportManagerImpl, x: Float, y: Float): PlacementPoint? = testPlacementHandler(testMapping({ document }, resolver, dpi)).startPoint(PointPx(x, y))
 
     private fun page(id: PageId, widthPx: Int, heightPx: Int): PermanentPage {
         val run = Run(id = RunId.generate(), text = "", format = TextFormat())

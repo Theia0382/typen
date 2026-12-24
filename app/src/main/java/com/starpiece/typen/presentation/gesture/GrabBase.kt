@@ -11,7 +11,7 @@ import com.starpiece.typen.domain.layout.model.PointEMU
  * 타입이므로, 엔진-local record [GrabBase] 로 동등 표현한다. 어댑터(`EditorInputLayer`)가
  * `PageLocalHit` 를 [GrabBase] 로 분해 변환한 뒤 엔진에 전달한다.
  *
- * **pageId 가 필수인 이유**: 어댑터(`EditorInputLayer.executeElementGrab`)가 grab 시점에
+ * **pageId 가 필수인 이유**: 어댑터(`ElementInputHandler.grab`)가 grab 시점에
  * `(pageId, point)` 를 단일 content-global unzoomed EMU 공간으로 승격
  * (`InputCoordinateResolver.pageLocalToContentGlobalEMU`)하며, 이때 pageId 의 페이지 원점(앞 page 들의
  * 주축 길이와 그 사이 간격의 누적 · 교차축 중심축 정렬)을 가산한다. [PointEMU] 만으로는 어느 page 의 원점을 가산할지 결정할

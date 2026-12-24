@@ -24,10 +24,12 @@ import com.starpiece.typen.domain.layout.model.RectEMU
 import com.starpiece.typen.domain.shape.model.ShapeGeometry
 import com.starpiece.typen.domain.shape.model.ShapeStyle
 import com.starpiece.typen.domain.shape.model.ShapeType
-import com.starpiece.typen.presentation.compose.screens.input.executeElementContextMenu
-import com.starpiece.typen.presentation.compose.screens.input.resolveGrabController
+import com.starpiece.typen.presentation.compose.screens.input.ElementInputHandler
+import com.starpiece.typen.presentation.compose.screens.input.testElementInputHandler
 import com.starpiece.typen.presentation.gesture.GrabBase
 import com.starpiece.typen.presentation.gesture.HitTarget
+import com.starpiece.typen.testImage
+import com.starpiece.typen.testMedia
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
@@ -44,13 +46,11 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
-import com.starpiece.typen.testMedia
-import com.starpiece.typen.testImage
 
 /**
- * [executeElementContextMenu] body 분기 동형 교정(R-INV) 단위 테스트.
+ * [ElementInputHandler.contextMenu] body 분기 동형 교정(R-INV) 단위 테스트.
  *
- * `executeElementContextMenu` 가 [resolveGrabController] 재사용으로 교체된 뒤, context menu 발화
+ * [ElementInputHandler.contextMenu] 가 대상 controller 를 [ElementInputHandler.resolveGrabController] 로 찾을 때, context menu 발화
  * 경로의 select 부작용이 grab 경로와 정확히 동형임을 검증한다.
  *
  * # R-INV (select 부작용 동형성)
@@ -102,7 +102,7 @@ class ElementContextMenuExecuteTest : BaseTest() {
     // ---------- (i) 미선택 body 첫 long-press → select 1회 + 발화 ----------
 
     @Test
-    fun `executeElementContextMenu — 미선택 body 첫 long-press 는 select 1회 + cross-type deselect + 발화`() = runTest {
+    fun `contextMenu — 미선택 body 첫 long-press 는 select 1회 + cross-type deselect + 발화`() = runTest {
         val shape = shapeAt(0, 0, 1000, 1000, zOrder = 0)
         val otherImage = imageAt(0, 0, 1000, 1000, zOrder = 1)
         documentFlow.value = documentWith(listOf(shape, otherImage))
@@ -118,7 +118,7 @@ class ElementContextMenuExecuteTest : BaseTest() {
         // 미선택 shape — resolve 가 element FIND → first-select 선행.
         val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _, _ -> shape })
 
-        executeElementContextMenu(bodyHit(shape.id), set)
+        testElementInputHandler(set).contextMenu(bodyHit(shape.id))
 
         // first-select 1회: selectedId 가 대상 element 로 진입.
         assertEquals(shape.id, sc.selectedId.value)
@@ -140,7 +140,7 @@ class ElementContextMenuExecuteTest : BaseTest() {
     // (i) first-select 는 교정 전에도 GREEN(handle 은 직접 매핑, first-select 는 정상 1회 select).
 
     @Test
-    fun `executeElementContextMenu — 선택 shape self re-grab 은 select 0회 + 발화 (foreign-wiring oracle)`() = runTest {
+    fun `contextMenu — 선택 shape self re-grab 은 select 0회 + 발화 (foreign-wiring oracle)`() = runTest {
         val shape = shapeAt(0, 0, 1000, 1000, zOrder = 0)
         // foreign 은 오류성 select 가 실제로 selectedId 를 뒤집을 수 있도록 document 에 존재해야 한다
         // (select 는 findElement 로 document 존재를 검증하므로 — selectedId 단독 관측 불충분의 정확한 봉인).
@@ -153,7 +153,7 @@ class ElementContextMenuExecuteTest : BaseTest() {
         // 오류성 resolve().select() 가 발생하면 selectedId 가 foreign.id 로 뒤집히도록 배선.
         val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _, _ -> foreign })
 
-        executeElementContextMenu(bodyHit(shape.id), set)
+        testElementInputHandler(set).contextMenu(bodyHit(shape.id))
 
         // select 0회 — selectedId 가 foreign 으로 뒤집히지 않음 (selectedId 단독 관측으로는 불충분, foreign-wiring 으로 포착).
         assertEquals(originalSelectedId, sc.selectedId.value)
@@ -167,7 +167,7 @@ class ElementContextMenuExecuteTest : BaseTest() {
     // ---------- (iii) handle long-press → select 0회 + 발화 ----------
 
     @Test
-    fun `executeElementContextMenu — handle long-press 는 select 0회 + 발화 (resolve 미호출)`() = runTest {
+    fun `contextMenu — handle long-press 는 select 0회 + 발화 (resolve 미호출)`() = runTest {
         val shape = shapeAt(0, 0, 1000, 1000, zOrder = 0)
         documentFlow.value = documentWith(listOf(shape))
         val sc = shapeController(backgroundScope)
@@ -177,7 +177,7 @@ class ElementContextMenuExecuteTest : BaseTest() {
         // handle 직접 매핑이면 resolve 자체가 호출되지 않아야 함 — 호출 시 error.
         val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _, _ -> error("handle long-press 는 resolve 미호출") })
 
-        executeElementContextMenu(handleHit(shape.id), set)
+        testElementInputHandler(set).contextMenu(handleHit(shape.id))
 
         assertEquals(originalSelectedId, sc.selectedId.value)
         val request = sc.contextMenuRequest.value

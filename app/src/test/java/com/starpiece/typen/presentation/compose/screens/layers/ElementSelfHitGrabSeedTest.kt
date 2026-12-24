@@ -27,17 +27,20 @@ import com.starpiece.typen.domain.layout.model.RectEMU
 import com.starpiece.typen.domain.shape.model.ShapeGeometry
 import com.starpiece.typen.domain.shape.model.ShapeStyle
 import com.starpiece.typen.domain.shape.model.ShapeType
-import com.starpiece.typen.presentation.compose.screens.input.ElementManipulationSession
+import com.starpiece.typen.presentation.compose.screens.input.ElementDrag
+import com.starpiece.typen.presentation.compose.screens.input.ElementDragDriver
+import com.starpiece.typen.presentation.compose.screens.input.ElementInputHandler
 import com.starpiece.typen.presentation.compose.screens.input.InputHitResolver
-import com.starpiece.typen.presentation.compose.screens.input.executeElementDrag
-import com.starpiece.typen.presentation.compose.screens.input.executeElementGrab
 import com.starpiece.typen.presentation.compose.screens.input.testHitMetrics
 import com.starpiece.typen.presentation.compose.screens.input.testMapping
 import com.starpiece.typen.presentation.gesture.HitTarget
 import com.starpiece.typen.presentation.rendering.ViewportManagerImpl
+import com.starpiece.typen.testImage
+import com.starpiece.typen.testMedia
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.spyk
+import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -50,9 +53,6 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
-import kotlin.math.abs
-import com.starpiece.typen.testMedia
-import com.starpiece.typen.testImage
 
 /**
  * owner≠band self-hit body grab seed 좌표계 정합 가드 (F2 / D3).
@@ -61,14 +61,14 @@ import com.starpiece.typen.testImage
  *
  * 이미 선택된 element 의 본체를 owner page 가 아닌 다른 band 에서 다시 down 하면 [InputHitResolver.resolveHit] 이
  * `resolveSelfBody` 로 self-hit body grab 을 산출한다. 이 grab seed 의 `GrabBase` 가 `pageId` 는
- * owner page(band 아님), `point` 는 band-local 좌표인 **좌표계 불일치 쌍**이면, [executeElementGrab]
+ * owner page(band 아님), `point` 는 band-local 좌표인 **좌표계 불일치 쌍**이면, [ElementInputHandler.grab]
  * 의 `pageLocalToContentGlobalEMU(owner, band-local)` 승격이 grab pointer 의 참 content-global 을
  * `cumulativeTop(band) - cumulativeTop(owner)` 만큼 어긋나게 seed 한다. 결과로 down 위치와 동일한
  * 첫 drag 프레임에서 `frameDelta = curHit - previousHit` 이 0 이 아닌 **첫 프레임 점프**가 발생한다.
  *
  * # 관측 (독립 리터럴 + pre-fix RED)
  *
- * 실 [ViewportManagerImpl] resolver 를 [InputHitResolver.resolveHit] → [executeElementGrab] → [executeElementDrag]
+ * 실 [ViewportManagerImpl] resolver 를 [InputHitResolver.resolveHit] → [ElementInputHandler.grab] → [ElementDrag.dragTo]
  * seam 에 결합해 self-hit body grab 을 실제로 구동한다([ElementDragAlignmentTest] 선례 하네스).
  * 오라클은 grab seed 가 만든 첫 프레임 점프를 **독립 리터럴**로 겨냥한다 — 첫 drag 프레임(=down 위치
  * 재입력)의 move Δ 가 0(점프 부재)이고, net move Δ 가 순수 pixel 변위의 [CoordinateSystem.pixelToEMU]
@@ -258,15 +258,15 @@ class ElementSelfHitGrabSeedTest : BaseTest() {
     // ==============================
 
     /**
-     * self-hit grab-loop 구동 컨텍스트 — 실 resolver 로 [InputHitResolver.resolveHit] → [executeElementGrab] →
-     * [executeElementDrag] seam 을 구동하고, 활성 controller 의 move Δ 를 캡처한다. IDENTITY
+     * self-hit grab-loop 구동 컨텍스트 — 실 resolver 로 [InputHitResolver.resolveHit] → [ElementInputHandler.grab] →
+     * [ElementDrag.dragTo] seam 을 구동하고, 활성 controller 의 move Δ 를 캡처한다. IDENTITY
      * transform (scale=1) 에서 screen pixel == content 좌표라 origin pivot 항이 0 이다.
      */
     private inner class SelfHitContext(
         val shapeController: ElementTransformController<ShapeElement>,
         val imageController: ElementTransformController<ImageElement>,
         private val set: ElementControllerSet,
-        private val session: ElementManipulationSession,
+        private val driver: ElementDragDriver,
         val moveDeltaX: MutableList<Long>,
         val moveDeltaY: MutableList<Long>
     ) {
@@ -283,15 +283,10 @@ class ElementSelfHitGrabSeedTest : BaseTest() {
             ).resolveHit(downPx)
 
         fun grab(hit: HitTarget.Element, document: Document) =
-            executeElementGrab(hit, set, session, testMapping({ document }, viewportManager, dpi))
+            driver.grab(hit, document)
 
         fun drag(document: Document, pos: PointPx) =
-            executeElementDrag(
-                mapping = testMapping({ document }, viewportManager, dpi),
-                pos = pos,
-                session = session,
-                rotationSnap = true
-            )
+            driver.dragTo(pos, document)
     }
 
     private fun context(scope: CoroutineScope): SelfHitContext {
@@ -306,10 +301,8 @@ class ElementSelfHitGrabSeedTest : BaseTest() {
         // 활성 controller 는 테스트당 하나뿐 — move Δ 는 그 controller 에서만 캡처된다.
         every { shapeSpy.move(capture(moveX), capture(moveY)) } answers { callOriginal() }
         every { imageSpy.move(capture(moveX), capture(moveY)) } answers { callOriginal() }
-        return SelfHitContext(
-            shapeSpy, imageSpy, ElementControllerSet(shapeSpy, imageSpy),
-            ElementManipulationSession(), moveX, moveY
-        )
+        val set = ElementControllerSet(shapeSpy, imageSpy)
+        return SelfHitContext(shapeSpy, imageSpy, set, ElementDragDriver(set, viewportManager, dpi), moveX, moveY)
     }
 
     // ==============================

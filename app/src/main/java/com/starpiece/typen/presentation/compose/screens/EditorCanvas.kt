@@ -707,9 +707,8 @@ internal fun EditorCanvas(
     }
 
     // 포인터 배치 마크 래핑 — [EditorInputLayer.onTapDispatched] 하향 콜백을 지역 래핑해
-    //   파라미터 추가 0 으로 마크를 얻는다. `dispatchTapAtScreenPixel` 은 `MoveCursor` dispatch
-    //   직후 무조건 [onTapDispatched] 를 호출하므로(`EditorInputLayer.kt` `awaitEachGesture` tap
-    //   분기), 콜백 호출 시점의 VM `cursor`/`lastOutcome` 이 곧 이 tap 의 결과다(dispatch 는
+    //   파라미터 추가 0 으로 마크를 얻는다. `TextInputHandler` 는 `MoveCursor` dispatch
+    //   직후 무조건 [onTapDispatched] 를 호출하므로, 콜백 호출 시점의 VM `cursor`/`lastOutcome` 이 곧 이 tap 의 결과다(dispatch 는
     //   suspend 지점 0 으로 Main.immediate 완주). 커서가 바뀌었고 히트 실패로 인한 접기 착지가
     //   아닌 경우만 마크한다 — 같은 자리 재탭, 그리고 텍스트로 해상되지 않아 활성 선택을 접기만
     //   한 tap 은 찍은 지점에 커서를 놓은 것이 아니므로 마크에서 제외한다(추종 억제가 불필요한
@@ -726,8 +725,8 @@ internal fun EditorCanvas(
     // long-press 배치 마크 래핑 — [EditorInputLayer] 하향 [onTextSelectionDispatched] 를
     //   [onTapDispatchedWithFollowMark] 와 **동형**으로 지역 래핑한다. 포인터 배치의 정의는
     //   탭에 한정되지 않는다 — "화면을 직접 찍어(탭·long-press) 커서를 놓는 경로" 전체가 추종
-    //   트리거 집합에서 제외된다(renderer Spec §20.1). `dispatchSelectTextAtScreenPixel` 은
-    //   `SelectWordAt` dispatch **직후** 이 콜백을 호출하므로(`EditorInputLayer.kt`), 호출 시점의
+    //   트리거 집합에서 제외된다(renderer Spec §20.1). `TextInputHandler` 는
+    //   `SelectWordAt` dispatch **직후** 이 콜백을 호출하므로, 호출 시점의
     //   VM `cursor.value` 가 곧 "포인터가 놓은 커서" 다 — `SelectWordAt` 은 단어를 찾으면 그
     //   끝으로, 글자 밖이면 hit 지점으로 커서를 옮긴다.
     //   탭 래퍼와 **별 콜백**이라 long-press 경로의 `onTapDispatched` 호출 0 은 그대로 유지된다

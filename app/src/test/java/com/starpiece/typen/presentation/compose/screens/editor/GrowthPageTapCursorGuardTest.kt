@@ -40,7 +40,7 @@ import org.robolectric.annotation.Config
  * 로 3-페이지 문서 `[page0, victim, page1]` 을 구성해, `victim` 삭제 후 `page1` 이 슬라이드해
  * 오는 위치(`[PAGE_HEIGHT_PX, 2×PAGE_HEIGHT_PX)`)의 위쪽 일부가 pan 없이 이미 화면 안에 들어오게 한다.
  *
- * **(b) provider 형 `resolveHit`/`dispatchTapAtScreenPixel` 단위 가드**는
+ * **(b) provider 형 `resolveHit`/`TextInputHandler.tap` 단위 가드**는
  * [ProviderFreshnessUnitGuardTest] 가 담당한다 — 이 real-node 가드가 재는 "탭 → 커서 귀속"
  * 사슬 전체와 달리, provider 를 지역 변수로 고정하는 회귀만 순수 단위로
  * 분리해 봉인한다.
@@ -51,7 +51,7 @@ import org.robolectric.annotation.Config
  * 커서를 `victim` 의 문단에 두고 `victim` 을 실은 [EditorCommand.DeletePage] 를 dispatch 하면 `victim` 이
  * 무자식 단순 제거로 삭제되고 `page1` 이 그 id 를 그대로 유지한 채 `victim` 이 있던 content
  * 범위로 슬라이드한다. 초기 fit 배치(첫 page 세로 중앙)만으로 그 범위의 위쪽 일부가 이미 화면
- * 안에 들어오므로 pan 없이 그 범위를 탭한다. 탭이 `dispatchTapAtScreenPixel` 를
+ * 안에 들어오므로 pan 없이 그 범위를 탭한다. 탭이 `TextInputHandler.tap` 을
  * 거쳐 `EditorCommand.MoveCursor` 를 dispatch 하므로, `editorViewModel.cursor` 의
  * `paragraphId` 로 판정한다(소유 페이지는 [findOwningPermanentPage] 소비 시점 산출 — ADR-0031,
  * ADR-0037).

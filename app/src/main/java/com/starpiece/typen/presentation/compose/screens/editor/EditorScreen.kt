@@ -833,7 +833,7 @@ fun EditorScreen(
     // [selectedElementMenuActionsFor] 가 목록을 산출한다 (이미지 = 자르기 + 순서 4항목 + 삭제,
     // 도형 = 순서 4항목 + 삭제). 자르기 tap 은 [ImageViewModel.beginImageCrop] (CROPPING 진입) +
     // 양 VM dismiss 로 합류한다. 진입 대상 이미지는 long-press 가 이미 선택했으므로
-    // (executeElementContextMenu 의 first-select) enterCropMode 의 선택-필요 계약을 충족한다.
+    // (`ElementInputHandler.contextMenu` 의 first-select) enterCropMode 의 선택-필요 계약을 충족한다.
     //
     // 순서 조정 활성 집합([selectedEnabledReorders])은 도형 / 이미지 두 VM 의 `*EnabledReorders`
     // StateFlow 를 병합한 값이다 (cross-type 단일 선택 — 최대 1개 non-null). context menu 활성

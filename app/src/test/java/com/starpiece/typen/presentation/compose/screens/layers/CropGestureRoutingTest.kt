@@ -29,17 +29,18 @@ import com.starpiece.typen.domain.layout.model.HandlePosition
 import com.starpiece.typen.domain.layout.model.PointEMU
 import com.starpiece.typen.domain.layout.model.PointPx
 import com.starpiece.typen.domain.layout.model.RectEMU
-import com.starpiece.typen.presentation.compose.screens.input.ElementManipulationSession
-import com.starpiece.typen.presentation.compose.screens.input.executeElementDrag
-import com.starpiece.typen.presentation.compose.screens.input.executeElementGrab
-import com.starpiece.typen.presentation.compose.screens.input.testMapping
+import com.starpiece.typen.presentation.compose.screens.input.ElementDrag
+import com.starpiece.typen.presentation.compose.screens.input.ElementDragDriver
+import com.starpiece.typen.presentation.compose.screens.input.ElementInputHandler
 import com.starpiece.typen.presentation.gesture.GrabBase
 import com.starpiece.typen.presentation.gesture.HitTarget
 import com.starpiece.typen.presentation.rendering.ViewportManagerImpl
+import com.starpiece.typen.testImage
+import com.starpiece.typen.testMedia
+import io.mockk.Runs
 import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
-import io.mockk.Runs
 import io.mockk.spyk
 import io.mockk.verify
 import kotlinx.coroutines.CoroutineScope
@@ -54,12 +55,10 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
-import com.starpiece.typen.testMedia
-import com.starpiece.typen.testImage
 
 /**
- * crop 편집 drag 라우팅 가드 ([executeElementDrag] seam) — 실 [ViewportManagerImpl] resolver 를
- * [executeElementGrab] / [executeElementDrag] drag-loop seam 에 결합해 구동한다.
+ * crop 편집 drag 라우팅 가드 ([ElementDrag.dragTo] seam) — 실 [ViewportManagerImpl] resolver 를
+ * [ElementInputHandler.grab] / [ElementDrag.dragTo] drag-loop seam 에 결합해 구동한다.
  *
  * # 검증 축 (AC1 / R3 / R8)
  *
@@ -175,13 +174,12 @@ class CropGestureRoutingTest : BaseTest() {
     // ==============================
 
     /**
-     * grab-loop 구동 컨텍스트 — image controller spy + set + session + crop Δ 캡처를 묶어 seam 을
+     * grab-loop 구동 컨텍스트 — image controller spy + driver + crop Δ 캡처를 묶어 seam 을
      * 구동한다. IDENTITY transform (scale=1) 에서 screen pixel == content 좌표라 origin pivot 항이 0 이다.
      */
     private inner class GrabContext(
         val imageSpy: ElementTransformController<ImageElement>,
-        private val set: ElementControllerSet,
-        private val session: ElementManipulationSession
+        private val driver: ElementDragDriver
     ) {
         val cropGrab = mutableListOf<PointEMU>()
         val cropCur = mutableListOf<PointEMU>()
@@ -202,16 +200,11 @@ class CropGestureRoutingTest : BaseTest() {
             assertThat(resolved).isNotNull()
             assertThat(resolved!!.pageId).isEqualTo(pageId)
             val hit = HitTarget.Element(elementId, handle, GrabBase(resolved.pageId, resolved.point))
-            executeElementGrab(hit, set, session, testMapping({ document }, viewportManager, dpi))
+            driver.grab(hit, document)
         }
 
         fun drag(document: Document, pos: PointPx) {
-            executeElementDrag(
-                mapping = testMapping({ document }, viewportManager, dpi),
-                pos = pos,
-                session = session,
-                rotationSnap = true
-            )
+            driver.dragTo(pos, document)
         }
     }
 
@@ -221,7 +214,8 @@ class CropGestureRoutingTest : BaseTest() {
         )
         val shapeController =
             ElementTransformController(editorViewModel, ShapeElementRebuilder(), com.starpiece.typen.domain.document.model.ShapeElement::class, scope)
-        val ctx = GrabContext(imageSpy, ElementControllerSet(shapeController, imageSpy), ElementManipulationSession())
+        val set = ElementControllerSet(shapeController, imageSpy)
+        val ctx = GrabContext(imageSpy, ElementDragDriver(set, viewportManager, dpi))
         // crop grab·cur 두 hit 점 캡처 — 라우팅 인자만 관측하고 산식 실행은 격리(just Runs —
         // rebuildCropped 미실행). total-delta 는 cur − grab 로 재구성해 assert 한다.
         every { imageSpy.crop(any(), capture(ctx.cropGrab), capture(ctx.cropCur)) } just Runs

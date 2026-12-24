@@ -30,10 +30,10 @@ import com.starpiece.typen.domain.document.model.PageId
 import com.starpiece.typen.domain.document.model.PageMargins
 import com.starpiece.typen.domain.document.model.PageSettings
 import com.starpiece.typen.domain.document.model.PageSize
-import com.starpiece.typen.domain.document.model.PermanentPage
 import com.starpiece.typen.domain.document.model.Paragraph
 import com.starpiece.typen.domain.document.model.ParagraphFormat
 import com.starpiece.typen.domain.document.model.ParagraphId
+import com.starpiece.typen.domain.document.model.PermanentPage
 import com.starpiece.typen.domain.document.model.Run
 import com.starpiece.typen.domain.document.model.RunId
 import com.starpiece.typen.domain.document.model.ShapeElement
@@ -56,8 +56,9 @@ import com.starpiece.typen.domain.shape.model.ShapeGeometry
 import com.starpiece.typen.domain.shape.model.ShapeStyle
 import com.starpiece.typen.domain.shape.model.ShapeType
 import com.starpiece.typen.presentation.compose.screens.input.EditorInputLayer
-import com.starpiece.typen.presentation.compose.screens.input.TextSelectionGestureSession
-import com.starpiece.typen.presentation.compose.screens.input.shouldTick
+import com.starpiece.typen.presentation.compose.screens.input.SelectionDragSession
+import com.starpiece.typen.presentation.compose.screens.input.TextInputHandler
+import com.starpiece.typen.presentation.compose.screens.input.edgeTickPointer
 import com.starpiece.typen.presentation.compose.screens.model.PageAnchoredPoint
 import com.starpiece.typen.presentation.compose.screens.model.SelectionHandleAnchors
 import com.starpiece.typen.presentation.gesture.GestureState
@@ -79,7 +80,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * 텍스트 선택 드래그 중 뷰포트 가장자리 자동 스크롤 — pumpLoop tick 래퍼·`executeSelectionDragFrame`
+ * 텍스트 선택 드래그 중 뷰포트 가장자리 자동 스크롤 — pumpLoop tick 래퍼·[TextInputHandler.dragTo]
  * edge 갈래·armed-by-exit·문서 끝 clamp 가드.
  *
  * # 조립 — 어댑터 단위(하네스는 [SelectionHandleDragAdapterTest] 동형)
@@ -302,7 +303,7 @@ class TextSelectionEdgeScrollGuardTest : BaseTest() {
      * edge 자동 스크롤 tick — 문서 끝에서 먼 위치(밴드 밖 → 밴드 진입) 뒤 10 회 tick(80ms)이
      * 정확히 100px(수기 리터럴, 클래스 KDoc 산식) 을 pan 한다.
      *
-     * pre-fix RED — `executeSelectionDragFrame` 이 armed 전이만 관측하고 스텝을 적용하지 않는
+     * pre-fix RED — [TextInputHandler.dragTo] 가 armed 전이만 관측하고 스텝을 적용하지 않는
      * 구현(`bandPx = 0f` 하드코딩, `ViewportWriter.apply` 미호출)에서는 이 가드가 그 상태에서
      * `probe.callCount == 0`(스크롤 전혀 없음)으로 실패했다(실측: RED).
      */
@@ -534,7 +535,7 @@ class TextSelectionEdgeScrollGuardTest : BaseTest() {
      * armed-by-exit — 밴드 안에서 잡으면(밴드 밖을 한 번도 거치지 않음) tick 을 아무리 보내도
      * 움직이지 않고, 이후 밴드 밖으로 한 번 나갔다 돌아오면(exit → re-entry) 그때부터 움직인다.
      *
-     * pre-fix RED — `executeSelectionDragFrame` 에 스텝 로직 자체가 없어 armed 여부와 무관하게
+     * pre-fix RED — [TextInputHandler.dragTo] 에 스텝 로직 자체가 없어 armed 여부와 무관하게
      * 스텝을 내지 않는 구현에서는 이 가드의 "재진입 뒤 이동" 단언이 실패했다(실측: RED, 아래
      * 회귀 절차로 직접 재현·복원).
      */
@@ -582,8 +583,8 @@ class TextSelectionEdgeScrollGuardTest : BaseTest() {
 
     /**
      * ADR-0117 동기 사례 — 핸들 grab 이 아니라 밴드 안 하단 단어 long-press(Timeout, WordSelected)도
-     * 같은 armed-by-exit 게이트를 탄다. Timeout 진입 자체는 [beginSelectionDrag] 만 호출하고
-     * `executeSelectionDragFrame` 을 아직 돌리지 않으므로([TextLongPressExecuteGuardTest] G24
+     * 같은 armed-by-exit 게이트를 탄다. Timeout 진입 자체는 드래그를 열기만 하고([TextInputHandler.longPress])
+     * [TextInputHandler.dragTo] 를 아직 돌리지 않으므로([TextLongPressExecuteGuardTest] G24
      * 동형 — "이어지는 move 가 ExtendSelection 을 1 회 dispatch"), 밴드 안 소이동으로 첫 드래그
      * 프레임을 만든 뒤 정지 상태로 tick 을 흘려보내도 armed=false(밴드 밖을 거친 적 없음)라
      * 스크롤도 추가 dispatch 도 일어나지 않는다. 그 뒤 밴드 밖을 한 번 거쳐 재진입하면 같은
@@ -592,7 +593,7 @@ class TextSelectionEdgeScrollGuardTest : BaseTest() {
      *
      * # anchors 픽스처
      *
-     * [beginSelectionDrag] 는 provider 가 null 이면 arm 을 세우지 않으므로(프로덕션은 SelectWordAt
+     * 드래그 시작은 provider 가 null 이면 arm 을 세우지 않으므로(프로덕션은 SelectWordAt
      * 직후 같은 세대 layoutEngine 질의로 anchors 를 얻는다) provider 가 anchors 를 돌려줘야 한다.
      * 단 down 지점이 End 핸들 원(반지름 24px hit) 안이면 hit 이 `Text` 가 아니라 `SelectionHandle`
      * 이 되어 long-press 경로가 아니게 되므로, 시각 anchor(`end`)는 down 에서 멀리 두고 grab
@@ -748,41 +749,37 @@ class TextSelectionEdgeScrollGuardTest : BaseTest() {
     }
 
     /**
-     * 스코프 가드 — [shouldTick] 은 [GestureState.SelectionDragging] 상태에서만 tick 을
+     * 스코프 가드 — [edgeTickPointer] 는 [GestureState.SelectionDragging] 상태에서만 tick 을
      * 허가한다. armed·밴드 조건이 모두 성립해도 상태가 다르면(예: 1-finger pan·element 조작
      * 진행) 구조적으로 `false`이므로, 그 상태들에서는 pumpLoop 가 tick 을 재주입하지 않는다
      * (element·손글씨·pan 스코프 무접촉).
      */
     @Test
-    fun `shouldTick 은 SelectionDragging 상태에서만 성립한다`() {
-        val session = TextSelectionGestureSession(
-            anchorsProvider = { null },
-            onDragActiveChanged = {},
-            imeSessionActiveProvider = { true },
-            tickClock = { 0L }
+    fun `가장자리 tick 은 SelectionDragging 상태에서만 성립한다`() {
+        val drag = SelectionDragSession(
+            downPx = PointPx(300f, 600f),
+            viewportSizeProvider = { IntSize(600, 1200) },
+            edgeBandPx = 48f
         )
-        session.edgeArmed = true
-        session.lastPointerPx = PointPx(300f, 1190f)
-        session.lastChange = mockk(relaxed = true)
-        val viewportSize = IntSize(600, 1200)
-        val edgeBandPx = 48f
+        drag.edgeArmed = true
+        drag.lastPointerPx = PointPx(300f, 1190f)
 
         assertWithMessage("대조 — armed+밴드 안+SelectionDragging 은 성립해야 한다")
-            .that(shouldTick(GestureState.SelectionDragging, session, viewportSize, edgeBandPx))
-            .isTrue()
+            .that(edgeTickPointer(GestureState.SelectionDragging, drag))
+            .isEqualTo(PointPx(300f, 1190f))
 
         assertWithMessage("Idle 상태는 armed·밴드 조건이 같아도 성립하면 안 된다")
-            .that(shouldTick(GestureState.Idle, session, viewportSize, edgeBandPx))
-            .isFalse()
+            .that(edgeTickPointer(GestureState.Idle, drag))
+            .isNull()
         assertWithMessage("Panning(1-finger pan) 상태는 armed·밴드 조건이 같아도 성립하면 안 된다")
-            .that(shouldTick(GestureState.Panning(PointPx(300f, 1190f)), session, viewportSize, edgeBandPx))
-            .isFalse()
+            .that(edgeTickPointer(GestureState.Panning(PointPx(300f, 1190f)), drag))
+            .isNull()
     }
 
     /**
      * 스코프 가드 — pumpLoop 진입점 수준. 선택된 shape 본체를 잡아 하단 밴드(바닥 10px)에
      * 그대로 두어도(`GestureState.ElementDragging`) tick 이 서지 않는다 — 위 순수 단위 가드가
-     * 확인한 `shouldTick` 의 상태 검사가 실 gesture 진입점(pumpLoop)에서도 걸림을, element
+     * 확인한 [edgeTickPointer] 의 상태 검사가 실 gesture 진입점(pumpLoop)에서도 걸림을, element
      * 조작 스코프로 직접 재현해 확인한다([TextLongPressExecuteGuardTest] A1 의 shape 픽스처
      * 동형 조립).
      *

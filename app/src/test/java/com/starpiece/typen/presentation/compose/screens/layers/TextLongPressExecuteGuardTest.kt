@@ -204,7 +204,7 @@ class TextLongPressExecuteGuardTest : BaseTest() {
 
     /**
      * G24 — `lastOutcome = WordSelected` leg. long-press 로 단어가 실제로 선택되면 손을 떼지
-     * 않고 이어지는 드래그 arm 에 진입해(`beginSelectionDrag`), 이어지는 move 가
+     * 않고 이어지는 드래그 arm 에 진입해(`TextInputHandler.longPress`), 이어지는 move 가
      * `ExtendSelection` 을 1회 dispatch 한다(target = movePx − grabOffset, grabOffset = downPx
      * − screenPx(단어 끝 focusRef)). `up()` 은 arm 이 남아 있어 이 leg 에 필수다.
      */
@@ -344,7 +344,7 @@ class TextLongPressExecuteGuardTest : BaseTest() {
                 }
             )
         }
-        // ElementDeselect 분기가 Deselect(=deselectAll + dispatchTapAtScreenPixel) 로
+        // ElementDeselect 분기가 Deselect(=deselectAll + 커서 배치) 로
         // 라우팅되지 않음을 봉인. 단어 선택 뒤 선택이 다시 접히지 않는지는 EditorScreen 소관이라 이 하네스 밖이다.
         verify(exactly = 0) { editorViewModel.collapseSelectionIfActive() }
         assertThat(sc.selectedId.value).isNull()
