@@ -120,7 +120,7 @@
 
 | 목적 | 경로 |
 |---|---|
-| {목적} | `app/src/main/java/com/starpiece/typen/{…}.kt` |
+| {목적} | `{모듈}/src/main/{java 또는 kotlin}/com/starpiece/typen/{…}.kt` |
 
 <!-- 전 경로가 문서-코드 게이트의 실존 검사 대상 -->
 ````

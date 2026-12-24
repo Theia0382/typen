@@ -336,13 +336,13 @@ reader 는 불일치를 즉시 수정하기 위해 추가 쓰기를 발생시키
 - wire 3.x 앱은 4.x 파일을 Major 불일치로 거부합니다(§1.2). wire 4.0 앱은 4.1 파일을 열되 수식 키를 버린다(§1.2 · §6.5.2).
 - wire `"2.6"` 이하 reader 는 `pageSettings` 의 `orientation` 키 부재를 자기 기본값으로 읽고 `pageSize` 를 원값 그대로 소비하므로, 가로 page 도 실효 치수 그대로 같은 그림을 냅니다 (forward — §6.7). wire 2.x 앱은 3.0 파일을 Major 불일치로 거부합니다.
 
-코드 대응: `app/src/main/java/com/starpiece/typen/data/serializer/typen/TypenDocumentSerializer.kt:openCommon` · `app/src/main/java/com/starpiece/typen/data/serializer/typen/v2/TypenV2Reader.kt:verifyMajor` · `app/src/main/java/com/starpiece/typen/domain/document/version/TypenFormatVersion.kt:CURRENT`
+코드 대응: `app/src/main/java/com/starpiece/typen/data/serializer/typen/TypenDocumentSerializer.kt:openCommon` · `app/src/main/java/com/starpiece/typen/data/serializer/typen/v2/TypenV2Reader.kt:verifyMajor` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/version/TypenFormatVersion.kt:CURRENT`
 
 ---
 
 ## 6. document.json [계약]
 
-`document.json` 은 [Domain Model Spec](../domain-model/domain-model-spec.md) 이 정의하는 모델 계층을 논리 변환 없이 1:1 로 담는 본문 part 입니다 — 대표 심볼은 `app/src/main/java/com/starpiece/typen/domain/document/model/Document.kt:Document` 이며, 하위 절 §6.1~§6.10 이 타입별 wire 형상을 규정합니다.
+`document.json` 은 [Domain Model Spec](../domain-model/domain-model-spec.md) 이 정의하는 모델 계층을 논리 변환 없이 1:1 로 담는 본문 part 입니다 — 대표 심볼은 `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/Document.kt:Document` 이며, 하위 절 §6.1~§6.10 이 타입별 wire 형상을 규정합니다.
 
 ### 6.1 최상위 구조 (Document) [계약]
 
@@ -383,11 +383,11 @@ JSON 형식:
 
 `pages` 는 PermanentPage 다음에 그 자식 EphemeralPage 들이 자연 순서로 평탄 배치됩니다 (Domain Model invariant I-D4).
 
-코드 대응: `app/src/main/java/com/starpiece/typen/domain/document/model/Document.kt:Document`
+코드 대응: `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/Document.kt:Document`
 
 ### 6.2 Page (sealed class) — Polymorphic [계약]
 
-코드 대응: `app/src/main/java/com/starpiece/typen/domain/document/model/Page.kt:Page`
+코드 대응: `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/Page.kt:Page`
 
 #### 6.2.1 Polymorphic Discriminator 정책 [계약]
 
@@ -455,7 +455,7 @@ JSON 예시:
 | `ephemeralPageIds` | array<string> | X (기본 `[]`) | 자식 EphemeralPage 의 PageId 들. 흐름 sequence 순서로 정렬 |
 | `overlays` | array | O | `List<PageElement>` polymorphic (§6.6). 생성자 기본값 없음 — writer 는 빈 배열이라도 명시 기록. **배열 순서는 같은 `zOrder` 안의 렌더 순서다** — 앞 원소가 아래 (§6.6.1) |
 
-코드 대응: `app/src/main/java/com/starpiece/typen/domain/document/model/PermanentPage.kt:PermanentPage`
+코드 대응: `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/PermanentPage.kt:PermanentPage`
 
 #### 6.2.3 EphemeralPage [계약]
 
@@ -495,7 +495,7 @@ JSON 예시:
 
 EphemeralPage 는 자기 흐름 (`flow`) 을 보유하지 않습니다 (`flow` 필드 없음 — 직렬화 형태에 존재 자체가 없음).
 
-코드 대응: `app/src/main/java/com/starpiece/typen/domain/document/model/EphemeralPage.kt:EphemeralPage`
+코드 대응: `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/EphemeralPage.kt:EphemeralPage`
 
 ### 6.3 TextFlow [계약]
 
@@ -523,7 +523,7 @@ JSON:
 
 `TextFlow` 는 `PermanentPage.flow` 안에 nested 직렬화됩니다. 별도의 TextFlowId 타입은 존재하지 않으며 (Domain Model spec §3.5), PermanentPage.id 가 흐름의 owner 식별 역할을 합니다.
 
-코드 대응: `app/src/main/java/com/starpiece/typen/domain/document/model/TextFlow.kt:TextFlow`
+코드 대응: `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/TextFlow.kt:TextFlow`
 
 ### 6.4 FlowRange [계약]
 
@@ -556,11 +556,11 @@ paragraph 가 단일 페이지 안에 들어가는 정상 케이스에서는 `fl
 
 **지위 — wire 필드와 표시 권위의 분리**: `flowRange` 는 그것을 직렬화한 엔진의 line 격자를 기준으로 절단된 값입니다. 이 필드 자체·wire 포맷·`TypenFormatVersion` 은 이 절이 규정하는 그대로이고, **소비 시점의 표시 권위**는 별도 층이 갖습니다: reader 가 열어들인 `flowRange` 는 표시 시 그대로 쓰이지 않고, 매체 export·화면 로드가 자기 엔진으로 재-layout 한 산출로 대체되거나([Domain Model Spec](../domain-model/domain-model-spec.md) §3.6, [ADR-0038](../../Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅.md)), 재-layout 을 거치지 않은 경로에서는 [LayoutEngine Spec](../layout-engine/layout-engine-spec.md) §13.5 의 `computePageTextSlice` 경계 스냅이 소비 격자 기준으로 재해석합니다. §9.1 의 W-7~W-9 wellformedness 검증(사전적 비교·부모 char range 유효성·인접 자식 정렬)은 이 필드 자신의 내부 정합만 다루는 저장 시점 규정이라 표시 권위와 층이 다르며, 검증 결정론은 그 층 안에서 닫혀 있습니다. 저장 시점의 line 격자는 두 세대로 갈립니다 — 정준 측정 격자([LayoutEngine Spec](../layout-engine/layout-engine-spec.md) §3.4.2 규칙 5)로 산출하는 앱이 저장한 값은 전 엔진(화면 · PDF · 썸네일) 공통 line 경계이나, 그 격자를 쓰지 않는 구 앱이 저장한 값은 그 엔진 고유의 외래 격자일 수 있으며, **wire 는 두 세대를 구별하지 않습니다**(격자 식별자 없음 · `TypenFormatVersion` 불변). 소비 시점 재-layout 이 두 세대를 같은 방식으로 대체하므로 reader 는 세대를 판별하지 않고, 재-layout 된 chain 은 사용자 편집 뒤 저장으로만 파일에 실립니다([ADR-0126](../../Decisions/ADR-0126-구문서의로드재레이아웃자동흡수와앱내무고지.md)).
 
-코드 대응: `app/src/main/java/com/starpiece/typen/domain/document/model/FlowRange.kt:FlowRange`
+코드 대응: `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/FlowRange.kt:FlowRange`
 
 ### 6.5 Paragraph + Run [계약]
 
-코드 대응: `app/src/main/java/com/starpiece/typen/domain/document/model/Paragraph.kt:Paragraph` · `app/src/main/java/com/starpiece/typen/domain/document/model/Run.kt:Run`
+코드 대응: `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/Paragraph.kt:Paragraph` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/Run.kt:Run`
 
 #### 6.5.1 Paragraph [계약]
 
@@ -602,7 +602,7 @@ JSON:
 
 `Paragraph` 는 `TextFlow.paragraphs` 안에서 사용되는 텍스트 흐름의 단위입니다.
 
-코드 대응: `app/src/main/java/com/starpiece/typen/domain/document/model/Paragraph.kt:Paragraph`
+코드 대응: `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/Paragraph.kt:Paragraph`
 
 #### 6.5.2 Run [계약]
 
@@ -672,7 +672,7 @@ JSON:
 - `group.clip` 은 곡선만 오는 자리라 **`type` 키 없이** `{"commands":[…]}` 다(null 가능).
 - `stroke` — `{paint, thickness, cap, join, miterLimit, dash, dashPhase}`, `cap` · `join` 은 도형 선 끝 · 연결 enum 이름(§6.6.3).
 
-코드 대응: `app/src/main/java/com/starpiece/typen/domain/document/model/Run.kt:RunSerializer` · `app/src/main/java/com/starpiece/typen/domain/document/model/FormulaPiece.kt:FormulaPiece` · `app/src/main/java/com/starpiece/typen/domain/formula/FormulaLayout.kt:FormulaLayout`
+코드 대응: `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/Run.kt:RunSerializer` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/FormulaPiece.kt:FormulaPiece` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/formula/FormulaLayout.kt:FormulaLayout`
 
 #### 6.5.3 ParagraphFormat [계약]
 
@@ -711,7 +711,7 @@ JSON:
 }
 ```
 
-코드 대응: `app/src/main/java/com/starpiece/typen/domain/document/model/TextFormat.kt:ParagraphFormat`(`ParagraphFormat`/`TextAlignment` 동일 파일)
+코드 대응: `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/TextFormat.kt:ParagraphFormat`(`ParagraphFormat`/`TextAlignment` 동일 파일)
 
 #### 6.5.4 TextFormat [계약]
 
@@ -752,11 +752,11 @@ JSON:
 
 `fontFamily` 는 `FontFamilySerializer` 가 String enum name 으로 직렬화합니다. 읽을 때는 대소문자와 무관하게 enum 이름으로 먼저 해석하고, 아니면 글꼴 이름(`sans-serif` · `Arial` · `serif` · `Courier` 등)을 enum 으로 사상하며, 모르는 이름은 `SANS_SERIF` 로 읽습니다(구 문서의 글꼴 이름 호환). 이 직렬화기는 글꼴 enum 과 같은 domain 패키지에 있습니다 — wire 버전 값의 직렬화기와 같은 배치 규칙입니다. `fontSize` 는 ISO/IEC 29500 관례에 따라 half-points 단위 (22 = 11pt).
 
-코드 대응: `app/src/main/java/com/starpiece/typen/domain/document/model/TextFormat.kt:TextFormat` · `app/src/main/java/com/starpiece/typen/domain/document/model/FontFamilySerializer.kt:FontFamilySerializer` · `app/src/main/java/com/starpiece/typen/domain/document/model/FontFamily.kt:fromAndroidFontFamily`
+코드 대응: `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/TextFormat.kt:TextFormat` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/FontFamilySerializer.kt:FontFamilySerializer` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/FontFamily.kt:fromAndroidFontFamily`
 
 ### 6.6 PageElement (sealed interface) — Polymorphic [계약]
 
-코드 대응: `app/src/main/java/com/starpiece/typen/domain/document/model/PageElement.kt:PageElement`
+코드 대응: `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/PageElement.kt:PageElement`
 
 #### 6.6.1 Polymorphic Discriminator 정책 [계약]
 
@@ -787,7 +787,7 @@ sealed interface PageElement {
 
 **`zOrder` writer 정책 — 겹침 층 값**: writer 는 `zOrder` 에 element 종류가 속한 겹침 층 값만 기록합니다 — `"shape"` · `"image"` 는 `0`(도형·이미지 층), `"stroke"` 는 `1`(손글씨 층) ([Domain Model Spec](../domain-model/domain-model-spec.md) §3.9 · I-PE3). 같은 층 안의 앞뒤는 `overlays` 배열 순서로 표현하며(I-PE4), 층 값을 지킨 파일의 렌더 순서는 위 표의 규정("`zOrder` 오름차순, 같은 값은 배열 순서") 그대로입니다. reader 는 값 범위를 강제하지 않습니다 — 층 값을 어긴 파일(모든 element 를 `0` 으로 쓴 구 writer 의 파일 포함)은 로드 시 겹침 층 관용 정규화로 흡수하며, 층 안의 앞뒤는 파일의 렌더 순서를 보존하되 손글씨는 도형·이미지 위로 옵니다 (§8.2).
 
-코드 대응: `app/src/main/java/com/starpiece/typen/domain/document/model/PageElement.kt:PageElement` · `app/src/main/java/com/starpiece/typen/domain/document/model/StackingTier.kt:StackingTier` · `app/src/main/java/com/starpiece/typen/data/serializer/typen/v3/OverlayWireV3Serializer.kt:OverlayWireV3Serializer` · `app/src/main/java/com/starpiece/typen/data/serializer/typen/OverlayWireSerializer.kt:OverlayWireSerializer` · `app/src/main/java/com/starpiece/typen/data/serializer/typen/OverlayWireTypes.kt:OverlayWireTypes`
+코드 대응: `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/PageElement.kt:PageElement` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/StackingTier.kt:StackingTier` · `app/src/main/java/com/starpiece/typen/data/serializer/typen/v3/OverlayWireV3Serializer.kt:OverlayWireV3Serializer` · `app/src/main/java/com/starpiece/typen/data/serializer/typen/OverlayWireSerializer.kt:OverlayWireSerializer` · `app/src/main/java/com/starpiece/typen/data/serializer/typen/OverlayWireTypes.kt:OverlayWireTypes`
 
 #### 6.6.2 StrokeElement [계약]
 
@@ -864,7 +864,7 @@ JSON:
 
 **점 범위 (2.x reader)**: 점에서 원점을 뺀 상대 좌표가 `Long` 을 넘거나, LOD 좌표(`Int`)에 담을 수 없으면 손상 문서로 거부합니다(`DeserializationException`) — 잘라서 모양을 바꾸지 않는다. `bounds` 는 점의 최소 · 최대이므로 정상 파일의 상대 좌표는 0 이상이고 획 폭 · 높이 이하다.
 
-코드 대응: `app/src/main/java/com/starpiece/typen/domain/document/model/StrokeElement.kt:StrokeElement` · `app/src/main/java/com/starpiece/typen/data/serializer/typen/v3/OverlayWireV3Serializer.kt:StrokeWire3` · `app/src/main/java/com/starpiece/typen/data/serializer/typen/OverlayWireSerializer.kt:StrokeWire` · `app/src/main/java/com/starpiece/typen/domain/handwriting/model/StrokePoint.kt:StrokePoint` · `app/src/main/java/com/starpiece/typen/domain/handwriting/model/PenType.kt:PenType`
+코드 대응: `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/StrokeElement.kt:StrokeElement` · `app/src/main/java/com/starpiece/typen/data/serializer/typen/v3/OverlayWireV3Serializer.kt:StrokeWire3` · `app/src/main/java/com/starpiece/typen/data/serializer/typen/OverlayWireSerializer.kt:StrokeWire` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/stroke/StrokePoint.kt:StrokePoint` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/stroke/PenType.kt:PenType`
 
 #### 6.6.3 ShapeElement [계약]
 
@@ -987,7 +987,7 @@ JSON 예시 (사각형):
 }
 ```
 
-코드 대응: `app/src/main/java/com/starpiece/typen/domain/document/model/ShapeElement.kt:ShapeElement` · `app/src/main/java/com/starpiece/typen/domain/shape/model/ShapeType.kt:ShapeType` · `app/src/main/java/com/starpiece/typen/domain/shape/model/ShapeGeometry.kt:ShapeGeometry` · `app/src/main/java/com/starpiece/typen/domain/shape/model/ShapeStyle.kt:ShapeStyle` · `app/src/main/java/com/starpiece/typen/domain/layout/model/ElementTransform.kt:ElementTransform`
+코드 대응: `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/ShapeElement.kt:ShapeElement` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/shape/ShapeType.kt:ShapeType` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/shape/ShapeGeometry.kt:ShapeGeometry` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/shape/ShapeStyle.kt:ShapeStyle` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/geometry/ElementTransform.kt:ElementTransform`
 
 #### 6.6.4 ImageElement [계약]
 
@@ -1084,7 +1084,7 @@ JSON (writer 는 `encodeDefaults` + `explicitNulls` 로 `style` 키를 항상 �
 
 `referenceKey` 는 `media/` 디렉토리 안 ZIP entry name 과 정확히 일치합니다 (§7).
 
-코드 대응: `app/src/main/java/com/starpiece/typen/domain/document/model/ImageElement.kt:ImageElement` · `app/src/main/java/com/starpiece/typen/data/serializer/typen/v3/OverlayWireV3Serializer.kt:ImageWire3` · `app/src/main/java/com/starpiece/typen/data/serializer/typen/v3/OverlayWireV3Serializer.kt:ImageLodWire` · `app/src/main/java/com/starpiece/typen/data/serializer/typen/OverlayWireSerializer.kt:ImageWire` · `app/src/main/java/com/starpiece/typen/domain/image/model/ImageStyle.kt:ImageStyle` · `app/src/main/java/com/starpiece/typen/domain/image/model/ImageStyle.kt:ImageCrop`
+코드 대응: `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/ImageElement.kt:ImageElement` · `app/src/main/java/com/starpiece/typen/data/serializer/typen/v3/OverlayWireV3Serializer.kt:ImageWire3` · `app/src/main/java/com/starpiece/typen/data/serializer/typen/v3/OverlayWireV3Serializer.kt:ImageLodWire` · `app/src/main/java/com/starpiece/typen/data/serializer/typen/OverlayWireSerializer.kt:ImageWire` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/image/ImageStyle.kt:ImageStyle` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/image/ImageStyle.kt:ImageCrop`
 
 ### 6.7 PageSettings [계약]
 
@@ -1141,7 +1141,7 @@ JSON (A4 / 40mm 사방):
 
 ISO 216 (A4 / A5 / B5 등) 표준과 사용자 정의 모두 EMU 값으로 직렬화됩니다 (preset 정보는 별도 필드 없이 EMU 값 자체로 표현). 정사각을 포함한 임의 치수도 같은 두 값으로 표현됩니다. EphemeralPage 의 `pageSettings` 는 부모 PermanentPage `pageSettings` 의 사본이므로 동일 값으로 직렬화됩니다.
 
-코드 대응: `app/src/main/java/com/starpiece/typen/domain/document/model/PageSettings.kt:PageSettings` · `app/src/main/java/com/starpiece/typen/domain/document/model/PageSettings.kt:PageSettingsSerializer`
+코드 대응: `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/PageSettings.kt:PageSettings` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/PageSettings.kt:PageSettingsSerializer`
 
 ### 6.8 DocumentMetadata [계약]
 
@@ -1174,7 +1174,7 @@ JSON:
 
 `Document.metadata` 자체가 nullable 입니다 — `null` 이면 JSON 에서 `"metadata": null` 또는 키 부재. `kotlinx.datetime` 은 사용하지 않습니다 — `libs.versions.toml` 에 미의존이며, `java.time.Instant` 는 JVM 표준 라이브러리로 minSdk 31 에서 desugaring 없이 지원됩니다.
 
-코드 대응: `app/src/main/java/com/starpiece/typen/domain/document/model/DocumentMetadata.kt:DocumentMetadata` · `app/src/main/java/com/starpiece/typen/domain/document/model/DocumentMetadata.kt:InstantIso8601Serializer`
+코드 대응: `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/DocumentMetadata.kt:DocumentMetadata` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/DocumentMetadata.kt:InstantIso8601Serializer`
 
 ### 6.9 식별자 (value class) [계약]
 
@@ -1212,7 +1212,7 @@ JSON 표현은 단순 string (객체 wrapping 없음):
 
 5 종 식별자의 유일 범위 정본은 [Domain Model Spec](../domain-model/domain-model-spec.md) §3.12 입니다 — `DocumentId`(앱 전역) / `PageId`·`ElementId`(Document 안, I-D6) / `ParagraphId`·`RunId`(Document 안, I-D7·I-D8 — 좁은 범위 TextFlow 안·Paragraph 안 (I-TF3·I-PA2) 은 각 모델의 `init` 이 별도로 강제).
 
-코드 대응: `app/src/main/java/com/starpiece/typen/domain/document/model/Identifiers.kt:DocumentId`
+코드 대응: `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/Identifiers.kt:DocumentId`
 
 ### 6.10 좌표 / 기하 타입 (RectEMU / PointEMU) [계약]
 
@@ -1251,7 +1251,7 @@ JSON:
 
 좌표 단위는 EMU (`Long`). `width` / `height` / `centerX` / `centerY` 는 `RectEMU` 의 파생 속성으로, 직렬화에는 포함되지 않습니다 (`right - left` 등으로 reader 가 도출).
 
-코드 대응: `app/src/main/java/com/starpiece/typen/domain/layout/model/RectEMU.kt:RectEMU` · `app/src/main/java/com/starpiece/typen/domain/layout/model/PointEMU.kt:PointEMU`
+코드 대응: `core/document/src/main/kotlin/com/starpiece/typen/core/document/geometry/RectEMU.kt:RectEMU` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/geometry/PointEMU.kt:PointEMU`
 
 ---
 
@@ -1281,7 +1281,7 @@ writer 와 reader 는 이미지 `mimeType` 을 검사하지 않습니다 — wri
 
 이 앱의 이전 판이 쓴 문서에는 표 밖 MIME 의 이미지(예: GIF · HEIC 바이트가 `png` 확장자 · 그 MIME 으로 기록된 항목)가 있을 수 있습니다 — 위 첫 문단대로 그대로 읽고, 저장할 때도 다시 쓰지 않습니다(이름 · type 그대로). 그런 항목의 확장자는 바이트 형식을 보장하지 않습니다.
 
-코드 대응: `app/src/main/java/com/starpiece/typen/data/serializer/typen/v3/TypenV3Writer.kt:writeMedia` · `app/src/main/java/com/starpiece/typen/data/serializer/typen/OverlayWireSerializer.kt:ImageWire` · `app/src/main/java/com/starpiece/typen/domain/document/body/BodyKey.kt:newMedia` · `app/src/main/java/com/starpiece/typen/domain/document/format/MediaFormat.kt:MediaFormat` · `app/src/main/java/com/starpiece/typen/domain/document/format/TypenMedia.kt:TypenMedia` · `app/src/main/java/com/starpiece/typen/presentation/image/intake/BitmapImageIntake.kt:BitmapImageIntake`
+코드 대응: `app/src/main/java/com/starpiece/typen/data/serializer/typen/v3/TypenV3Writer.kt:writeMedia` · `app/src/main/java/com/starpiece/typen/data/serializer/typen/OverlayWireSerializer.kt:ImageWire` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/body/BodyKey.kt:newMedia` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/format/MediaFormat.kt:MediaFormat` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/format/TypenMedia.kt:TypenMedia` · `app/src/main/java/com/starpiece/typen/presentation/image/intake/BitmapImageIntake.kt:BitmapImageIntake`
 
 ### 7.3 압축 [목표 설계]
 
@@ -1336,7 +1336,7 @@ fun createDefaultJson(): Json = Json {
 - **겹침 층 관용 정규화**: `document.json` 을 역직렬화한 직후, reader 는 각 `PermanentPage.overlays` 를 겹침 층 규칙(§6.6.1)으로 정규화합니다. `zOrder` 가 겹침 층 값과 다른 element 가 하나라도 있는 page 는, 파일의 `zOrder` 로 구한 렌더 순서(오름차순, 같은 값은 배열 순서)를 층별로 보존한 채 배열을 그 순서로 다시 쓰고 각 element 의 `zOrder` 를 층 값으로 맞춥니다 — 모든 element 가 `0` 인 파일은 배열 순서가 그대로이고 손글씨만 `1` 이 됩니다. 이미 층 값을 지킨 page 는 그대로 통과합니다. 정규화는 메모리 안에서만 일어나며 reader 는 파일을 다시 쓰지 않습니다 — 정규형은 그 문서를 다시 저장하는 쓰기(편집 뒤 저장 · 이름 변경처럼 읽은 뒤 저장하는 경로)에만 실립니다. 표준 read(`open`)와 복구 전용 read(`openForRecovery`, §9.3)가 두 판의 reader 에서 같은 정규화를 거치며, 관계 invariant 검증(§9.1)은 정규화된 문서에 대해 수행됩니다. 정규화 규칙(층 배정 · 순서 보존 · 인스턴스 보존)의 정본은 [Domain Model Spec](../domain-model/domain-model-spec.md) §3.9 이며, 본 절은 그 적용 지점이 reader(두 판 각각의 `document.json` 해석 직후)라는 사실만 규정합니다.
 - **명시적 null 직렬화**: `explicitNulls` 는 kotlinx.serialization JSON 기본값 (`true`) 을 별도 설정 없이 사용합니다 — nullable 필드의 null 값이 키 생략이 아닌 명시적 `null` 로 직렬화됩니다 (§6.6.4 `ImageStyle.border` / `crop` 의 null 명시 wire 형상의 근거).
 
-코드 대응: `app/src/main/java/com/starpiece/typen/data/serializer/typen/TypenDocumentSerializer.kt:createDefaultJson` · `app/src/main/java/com/starpiece/typen/data/serializer/typen/v3/TypenV3Reader.kt:read` · `app/src/main/java/com/starpiece/typen/data/serializer/typen/v2/TypenV2Reader.kt:read`(겹침 층 관용 정규화 적용 지점) · `app/src/main/java/com/starpiece/typen/domain/document/OverlayStackNormalization.kt:normalizedStacking`
+코드 대응: `app/src/main/java/com/starpiece/typen/data/serializer/typen/TypenDocumentSerializer.kt:createDefaultJson` · `app/src/main/java/com/starpiece/typen/data/serializer/typen/v3/TypenV3Reader.kt:read` · `app/src/main/java/com/starpiece/typen/data/serializer/typen/v2/TypenV2Reader.kt:read`(겹침 층 관용 정규화 적용 지점) · `core/document/src/main/kotlin/com/starpiece/typen/core/document/OverlayStackNormalization.kt:normalizedStacking`
 
 ### 8.3 formatVersion bump 정책 [목표 설계]
 
@@ -1498,9 +1498,9 @@ writer 는 직렬화 전 Domain Model invariant (§9.1 의 Domain 항목들) 을
 | `Document` / `Page`(`PermanentPage` / `EphemeralPage`) / `TextFlow` / `FlowRange` / `Paragraph` / `Run` / `PageElement`(`StrokeElement` / `ShapeElement` / `ImageElement`) | Domain Model ([Domain Model Spec](../domain-model/domain-model-spec.md)) | 직렬화 대상 — §6 이 이 계층의 wire 형상을 규정 |
 | `DocumentValidator.validate` | Domain Model | reader 가 deserialize 직후 자동 호출하는 관계 invariant 검증 (§9.1) |
 | `normalizedStacking` | Domain Model ([Domain Model Spec](../domain-model/domain-model-spec.md) §3.9) | reader 가 `document.json` 역직렬화 직후 호출하는 겹침 층 관용 정규화 (§8.2) — 규칙은 Domain Model 이 소유하고 본 형식은 적용 지점만 제공 |
-| `TypenFormatVersion` | Document Model ([Domain Model Spec](../domain-model/domain-model-spec.md), 패키지 `domain/document/version`) | wire 버전 SSoT — manifest 의 유일한 버전 필드 (§5.7·§8.3) |
+| `TypenFormatVersion` | Document Model ([Domain Model Spec](../domain-model/domain-model-spec.md), 패키지 `core/document/version`) | wire 버전 SSoT — manifest 의 유일한 버전 필드 (§5.7·§8.3) |
 
-코드 대응: `app/src/main/java/com/starpiece/typen/domain/document/model/` · `app/src/main/java/com/starpiece/typen/domain/document/validation/DocumentValidator.kt:validate` · `app/src/main/java/com/starpiece/typen/domain/document/OverlayStackNormalization.kt:normalizedStacking` · `app/src/main/java/com/starpiece/typen/domain/document/version/TypenFormatVersion.kt:TypenFormatVersion`
+코드 대응: `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/validation/DocumentValidator.kt:validate` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/OverlayStackNormalization.kt:normalizedStacking` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/version/TypenFormatVersion.kt:TypenFormatVersion`
 
 ## 14. 모듈 용어 [계약]
 
@@ -1514,7 +1514,7 @@ writer 는 직렬화 전 Domain Model invariant (§9.1 의 Domain 항목들) 을
 | 본문 항목 · LOD 항목 | (3.0) 페이지 하나의 획 원본 · 획 LOD 를 레코드로 담은 `pages/{pageId}/strokes` · `pages/{pageId}/lod` (§16.1) | `app/src/main/java/com/starpiece/typen/data/serializer/typen/v3/TypenV3Entries.kt:TypenV3Entries` |
 | 레코드 | (3.0) 본문 · LOD 항목 안의 획 하나 — 원본 키 이름과 payload. 앞뒤 레코드와 무관하게 바이트 그대로 옮길 수 있다 (§17) | `app/src/main/java/com/starpiece/typen/data/serializer/typen/v3/RecordEntryCodec.kt:RecordEntryCodec` |
 | 이미지 LOD 항목 | (3.0) 이미지 하나의 부호화된 LOD — `lod/{media 파일 이름}.webp` (§16.1) | `app/src/main/java/com/starpiece/typen/data/serializer/typen/v3/TypenV3Entries.kt:imageLod` |
-| wellformedness | 역직렬화된 `Document` 가 만족해야 하는 관계 invariant 전체 — reader 가 `DocumentValidator.validate` 로 검증하는 대상 (§9.1) | `app/src/main/java/com/starpiece/typen/domain/document/validation/DocumentValidator.kt:validate` |
+| wellformedness | 역직렬화된 `Document` 가 만족해야 하는 관계 invariant 전체 — reader 가 `DocumentValidator.validate` 로 검증하는 대상 (§9.1) | `core/document/src/main/kotlin/com/starpiece/typen/core/document/validation/DocumentValidator.kt:validate` |
 
 컨텍스트 횡단 용어 (EMU, page-local 좌표, 결정론성 등) 의 정의는 [Overview](../../Overview.md) 가 소유하며 여기서 중복 정의하지 않습니다.
 
@@ -1528,14 +1528,14 @@ writer 는 직렬화 전 Domain Model invariant (§9.1 의 Domain 항목들) 을
 | `app/src/main/java/com/starpiece/typen/data/serializer/typen/TypenManifest.kt` | manifest.json 최상위 스키마 (§5.2·§5.3) |
 | `app/src/main/java/com/starpiece/typen/data/serializer/typen/TypenPartEntry.kt` | parts 배열 항목 스키마 (§5.4) |
 | `app/src/main/java/com/starpiece/typen/data/serializer/typen/TypenFormat.kt` | 형식 상수 SSoT — 확장자·MIME·entry 이름·체크섬 규칙 (§2·§7.4). 확장자 · MIME · media 접두는 domain 정의를 가리킨다 |
-| `app/src/main/java/com/starpiece/typen/domain/document/format/MediaFormat.kt` · `app/src/main/java/com/starpiece/typen/domain/document/format/TypenMedia.kt` | 새 이미지의 형식 집합 · media 항목 이름 규칙 (§7.1 · §7.2) |
+| `core/document/src/main/kotlin/com/starpiece/typen/core/document/format/MediaFormat.kt` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/format/TypenMedia.kt` | 새 이미지의 형식 집합 · media 항목 이름 규칙 (§7.1 · §7.2) |
 | `app/src/main/java/com/starpiece/typen/data/serializer/typen/FormatDetector.kt` | magic bytes 단일 식별 · 첫 entry 판정 지점 · 스테이징 앞부분 판정 (§2.3 · §2.4) |
-| `app/src/main/java/com/starpiece/typen/domain/document/version/TypenFormatVersion.kt` | wire 버전 값 타입 · 현행 버전 (§5.7·§8.3) |
-| `app/src/main/java/com/starpiece/typen/domain/document/version/TypenFormatVersionSerializer.kt` | `TypenFormatVersion` ↔ JSON String 커스텀 Serializer |
-| `app/src/main/java/com/starpiece/typen/domain/document/validation/DocumentValidator.kt` | reader 가 deserialize 직후 호출하는 관계 invariant 검증 (§9.1) |
-| `app/src/main/java/com/starpiece/typen/domain/document/model/PageSettings.kt` | `PageSettings` wire 서로게이트 KSerializer + 구세대 `orientation` 키 정규화 (§6.7·§8.2) |
-| `app/src/main/java/com/starpiece/typen/domain/document/OverlayStackNormalization.kt` | 겹침 층 관용 정규화 규칙 — 두 판의 reader 가 호출 (§6.6.1·§8.2) |
-| `app/src/main/java/com/starpiece/typen/domain/document/model/` | 직렬화 대상 도메인 모델 전체 (§13.2 Outbound) |
+| `core/document/src/main/kotlin/com/starpiece/typen/core/document/version/TypenFormatVersion.kt` | wire 버전 값 타입 · 현행 버전 (§5.7·§8.3) |
+| `core/document/src/main/kotlin/com/starpiece/typen/core/document/version/TypenFormatVersionSerializer.kt` | `TypenFormatVersion` ↔ JSON String 커스텀 Serializer |
+| `core/document/src/main/kotlin/com/starpiece/typen/core/document/validation/DocumentValidator.kt` | reader 가 deserialize 직후 호출하는 관계 invariant 검증 (§9.1) |
+| `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/PageSettings.kt` | `PageSettings` wire 서로게이트 KSerializer + 구세대 `orientation` 키 정규화 (§6.7·§8.2) |
+| `core/document/src/main/kotlin/com/starpiece/typen/core/document/OverlayStackNormalization.kt` | 겹침 층 관용 정규화 규칙 — 두 판의 reader 가 호출 (§6.6.1·§8.2) |
+| `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/` | 직렬화 대상 도메인 모델 전체 (§13.2 Outbound) |
 | `app/src/main/java/com/starpiece/typen/data/library/LocalLibraryRepository.kt` | `importFromStream` — 본 wire 표면의 대표 Import 소비자 (판정 권위는 [Overview](../../Overview.md) §5.2) |
 
 ## 16. 3.0 컨테이너 항목 [계약]
