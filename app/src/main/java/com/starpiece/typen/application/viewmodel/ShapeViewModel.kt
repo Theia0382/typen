@@ -16,11 +16,11 @@ import com.starpiece.typen.domain.document.model.ElementId
 import com.starpiece.typen.domain.document.model.PageId
 import com.starpiece.typen.domain.document.model.ShapeElement
 import com.starpiece.typen.domain.document.model.inkBoundsEmu
-import com.starpiece.typen.domain.document.model.translatedIntoPage
 import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.domain.layout.ElementPagePlacement
 import com.starpiece.typen.domain.layout.model.PointEMU
 import com.starpiece.typen.domain.layout.model.RectEMU
+import com.starpiece.typen.domain.layout.translatedIntoPage
 import com.starpiece.typen.domain.shape.ShapeEngine
 import com.starpiece.typen.domain.shape.model.LineInkExtent
 import com.starpiece.typen.domain.shape.model.ShapeStyle

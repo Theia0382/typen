@@ -1,7 +1,6 @@
 package com.starpiece.typen.domain.shape.model
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.domain.layout.model.PointEMU
 import com.starpiece.typen.domain.layout.model.RectEMU
 import org.junit.Test
@@ -15,7 +14,7 @@ import org.junit.Test
  * - validate(): ShapeType별 유효성 검증
  * - vertexCount 프로퍼티
  */
-class ShapeGeometryTest : BaseTest() {
+class ShapeGeometryTest {
 
     // ========================================================================
     // calculateBounds() 테스트

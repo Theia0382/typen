@@ -1,7 +1,6 @@
 package com.starpiece.typen.domain.layout.model
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.BaseTest
 import org.junit.Test
 import kotlin.math.sqrt
 
@@ -16,7 +15,7 @@ import kotlin.math.sqrt
  * - ZERO 상수
  * - RectEMU 상호운용 확장 프로퍼티 (center, topLeft, topRight 등)
  */
-class PointEMUTest : BaseTest() {
+class PointEMUTest {
 
     // ========================================================================
     // 기본 생성 및 프로퍼티 테스트

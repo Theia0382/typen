@@ -265,7 +265,8 @@ internal class LibraryThumbnailLifecycle(
      * (호출자가 필요 시 재호출).
      */
     suspend fun awaitIdle() {
-        jobs.values.toList().forEach { it.join() }
+        // `toList()` 는 크기를 먼저 읽고 원소를 꺼내므로, 그 사이 마지막 Job 이 등록부에서 빠지면 예외가 난다
+        ArrayList(jobs.values).forEach { it.join() }
     }
 
     /**

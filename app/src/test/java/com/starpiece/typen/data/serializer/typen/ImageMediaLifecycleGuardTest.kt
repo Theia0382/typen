@@ -232,9 +232,8 @@ class ImageMediaLifecycleGuardTest {
         held = null
         assertWithMessage("세션을 놓았는데 원본 키가 해제되지 않았다")
             .that(ReachabilityProbe.awaitCollected(key)).isTrue()
-        store.peek(BodyKeys.newStroke())
         assertWithMessage("세션을 놓고 저장소를 읽었는데 이미지 바이트가 해제되지 않았다")
-            .that(ReachabilityProbe.awaitCollected(bytes)).isTrue()
+            .that(ReachabilityProbe.awaitCollected(bytes) { store.peek(BodyKeys.newStroke()) }).isTrue()
     }
 
     @Test

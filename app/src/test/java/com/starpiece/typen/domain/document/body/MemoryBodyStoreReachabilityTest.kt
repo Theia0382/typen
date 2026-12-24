@@ -29,10 +29,9 @@ class MemoryBodyStoreReachabilityTest {
 
         assertWithMessage("키를 아무도 쥐지 않으면 저장소도 키를 붙들지 않는다")
             .that(ReachabilityProbe.awaitCollected(pinned.key)).isTrue()
-        // 약한 맵은 풀린 키의 항목을 다음 접근에서 정리한다 — 저장소를 한 번 읽어 정리를 일으킨다.
-        store.peek(BodyKeys.newStroke())
+        // 약한 맵은 풀린 키의 항목을 다음 접근에서 정리한다 — 기다리는 동안 저장소를 읽어 정리를 일으킨다.
         assertWithMessage("키가 풀린 뒤 저장소를 다시 읽으면 원본도 놓는다")
-            .that(ReachabilityProbe.awaitCollected(pinned.body)).isTrue()
+            .that(ReachabilityProbe.awaitCollected(pinned.body) { store.peek(BodyKeys.newStroke()) }).isTrue()
     }
 
     @Test

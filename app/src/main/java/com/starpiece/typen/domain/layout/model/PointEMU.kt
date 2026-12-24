@@ -60,7 +60,7 @@ data class PointEMU(
     /**
      * 닫힌 사각형 `[left,right]×[top,bottom]` 로의 축별 clamp — 화면 역변환의 page-local 사상
      * (`ViewportManagerImpl` 의 5단계 · 최근접 페이지 사상 · 뷰포트 앵커 복원)과 도형 그리기 끝점의 두 단계 clamp(owner
-     * 사각형 · 선 잉크 돌출량 안쪽 사각형 — [com.starpiece.typen.domain.layout.ElementPagePlacement.drawingEndpoint])가
+     * 사각형 · 선 잉크 돌출량 안쪽 사각형 — `ElementPagePlacement.drawingEndpoint`)가
      * 공유하는 단일 산출점.
      * 경계값은 안이다.
      *

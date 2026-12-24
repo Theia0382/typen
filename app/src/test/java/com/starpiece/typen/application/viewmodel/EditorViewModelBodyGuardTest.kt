@@ -213,8 +213,7 @@ class EditorViewModelBodyGuardTest : BaseTest() {
 
         assertWithMessage("이력을 비웠는데 원본 키가 풀리지 않았다 — 이력 밖에서 키를 쥐고 있다")
             .that(ReachabilityProbe.awaitCollected(key)).isTrue()
-        touchStore()
         assertWithMessage("원본 키가 풀린 뒤 저장소를 읽었는데 원본이 풀리지 않았다")
-            .that(ReachabilityProbe.awaitCollected(body)).isTrue()
+            .that(ReachabilityProbe.awaitCollected(body) { touchStore() }).isTrue()
     }
 }

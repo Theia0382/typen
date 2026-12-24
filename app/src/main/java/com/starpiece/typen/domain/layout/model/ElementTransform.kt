@@ -15,8 +15,6 @@ import kotlin.math.sin
  * 변환을 결합하려면 [combine] 메서드를 사용합니다.
  *
  * Shape/Image 등 다양한 요소 타입에서 공통으로 사용하는 변환 데이터입니다.
- * 원래 domain.shape.model.ShapeTransform에서 domain.layout.model로 이동하여
- * Shape 외 모듈(Image 등)에서도 재사용할 수 있도록 공유 인프라로 추출하였습니다.
  *
  * @property offsetX X 이동량 (EMU)
  * @property offsetY Y 이동량 (EMU)
@@ -273,7 +271,7 @@ data class ElementTransform(
      *
      * pivot 은 [bounds] 의 중심([RectEMU.centerX]/[RectEMU.centerY]) — [apply] 의 pivot 규약과
      * 동일하며, Canvas 렌더링에서 회전/스케일의 pivot 으로 같은 중심을 쓰는
-     * [com.starpiece.typen.presentation.rendering.util.CanvasTransformHelper.withElementTransform]
+     * `CanvasTransformHelper.withElementTransform`
      * 과도 일치합니다.
      *
      * 꼭짓점 변환의 **단일 소유 지점**입니다 — 축 정렬 경계 상자가 필요하면 [transformedAabb]

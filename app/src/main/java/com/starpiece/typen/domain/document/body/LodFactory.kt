@@ -34,6 +34,7 @@ object LodFactory {
      *
      * @throws IllegalArgumentException 상대 좌표가 `Int` 범위를 넘는 점이 있는 경우 — 잘라서 모양을 바꾸지 않는다.
      */
+    @OptIn(StrokeLodConstructor::class)
     fun strokeLod(body: StrokeBody): StrokeLod {
         val points = body.points
         val n = points.size

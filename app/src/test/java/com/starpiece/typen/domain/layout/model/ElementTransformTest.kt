@@ -1,7 +1,6 @@
 package com.starpiece.typen.domain.layout.model
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.BaseTest
 import org.junit.Test
 
 /**
@@ -16,7 +15,7 @@ import org.junit.Test
  * - IDENTITY: 항등 변환 상수
  * - isIdentity(): 항등 변환 판별
  */
-class ElementTransformTest : BaseTest() {
+class ElementTransformTest {
 
     // ========================================================================
     // IDENTITY 및 isIdentity() 테스트

@@ -6,6 +6,7 @@ import com.starpiece.typen.domain.handwriting.model.StrokePoint
 import com.starpiece.typen.domain.layout.model.ElementTransform
 import com.starpiece.typen.domain.layout.model.PointEMU
 import com.starpiece.typen.domain.layout.model.RectEMU
+import com.starpiece.typen.domain.layout.translatedIntoPage
 import com.starpiece.typen.domain.shape.model.LineStyle
 import com.starpiece.typen.domain.shape.model.ShapeGeometry
 import com.starpiece.typen.domain.shape.model.ShapeStyle

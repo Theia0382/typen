@@ -84,7 +84,7 @@ fun Document.pageNumberOf(pageId: PageId): Int? = pages.pageNumberOf(pageId)
  * # spec 정합
  *
  * spec §7.2 Step 1 (격상 사전 검증) — orphan EphemeralPage 식별 시
- * 격상 시퀀스가 [com.starpiece.typen.domain.document.exception.PromotionFailureException]
+ * 격상 시퀀스가 `PromotionFailureException`
  * 으로 변환하기 위한 단일 검색 진입점.
  *
  * @param pageId 검색 대상 [PageId]

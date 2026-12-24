@@ -76,10 +76,10 @@ enum class PenType {
      * 지우개
      *
      * 특성:
-     * - 기본 크기 값 15.0pt — 반경 30pt(지름 60pt). 크기 값에서 반경·지름을 내는 산식은 [EraserSize]
+     * - 기본 크기 값 15.0pt — 반경 30pt(지름 60pt). 크기 값에서 반경·지름을 내는 산식은 `EraserSize`
      * - 불투명 (alpha: 255)
      * - 색상 무시 (사용하지 않음)
-     * - 크기는 DRAW 탭에서 조절, 필압 반영은 [PenConfig.eraserPressureEnabled] 로 켠다(기본 꺼짐 — 일정한 크기)
+     * - 크기는 DRAW 탭에서 조절, 필압 반영은 `PenConfig.eraserPressureEnabled` 로 켠다(기본 꺼짐 — 일정한 크기)
      *
      * 사용 시나리오:
      * - DrawingElement (획) 삭제

@@ -73,7 +73,7 @@ import kotlinx.serialization.Serializable
  *                     대상으로 채택하므로 그 경로에서 이 필드는 대체되는 파생 힌트로만 쓰인다.
  *                     이 값을 만든 fit 생산측(`computeFitRangeForViewport`)과 이를 읽는 표시
  *                     슬라이스 소비측은 같은 함수
- *                     [com.starpiece.typen.domain.layout.model.ParagraphLineLayout.findLineBoundaryIndex]
+ *                     `ParagraphLineLayout.findLineBoundaryIndex`
  *                     로 char 경계를 line 경계에 스냅한다 — 다른 격자로 이 값을 그대로 해석해야
  *                     하는 경로(예: 오래된 자식 chain 을 그대로 들고 있는 상태)에서도 소비측은
  *                     이 함수로 소비 격자의 line 경계에 스냅한다. wire 직렬화·`TypenFormatVersion`

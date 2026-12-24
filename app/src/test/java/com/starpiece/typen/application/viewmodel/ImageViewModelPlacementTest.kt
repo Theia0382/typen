@@ -426,10 +426,9 @@ class ImageViewModelPlacementTest : BaseTest() {
 
         assertWithMessage("배치를 취소했는데 고른 이미지의 원본 키가 해제되지 않았다 — 문서 밖 보유가 남아 있다")
             .that(ReachabilityProbe.awaitCollected(key)).isTrue()
-        // 본문 저장소는 풀린 키의 항목을 다음 접근에서 정리한다 — 저장소를 한 번 읽어 정리를 일으킨다.
-        editorViewModel.bodies.peek(BodyKeys.newStroke())
+        // 본문 저장소는 풀린 키의 항목을 다음 접근에서 정리한다 — 기다리는 동안 저장소를 읽어 정리를 일으킨다.
         assertWithMessage("원본 키가 풀린 뒤 저장소를 읽었는데 고른 이미지의 바이트가 해제되지 않았다")
-            .that(ReachabilityProbe.awaitCollected(bytes)).isTrue()
+            .that(ReachabilityProbe.awaitCollected(bytes) { editorViewModel.bodies.peek(BodyKeys.newStroke()) }).isTrue()
     }
 
     @Test

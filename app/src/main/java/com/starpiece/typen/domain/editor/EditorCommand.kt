@@ -756,7 +756,7 @@ sealed interface EditorCommand {
      *    PageId 입력으로만 수행 가능).
      * 3. 대상 [com.starpiece.typen.domain.document.model.PermanentPage] 의 pageSettings 를
      *    [pageSettings] 로 교체 (immutable copy-on-write — flow / ephemeralPageIds 보존). overlays 는
-     *    새 페이지 사각형 기준으로 [com.starpiece.typen.domain.document.model.translatedIntoPage] 를
+     *    새 페이지 사각형 기준으로 [com.starpiece.typen.domain.layout.translatedIntoPage] 를
      *    적용한다 — 새 치수에서 페이지 밖에 놓이게 된 도형·이미지는 같은 명령 안에서 페이지 안으로
      *    평행 이동하고(되돌리면 용지와 위치가 함께 돌아온다), 손글씨와 이미 안에 있는 element 는 같은
      *    인스턴스로 남는다.

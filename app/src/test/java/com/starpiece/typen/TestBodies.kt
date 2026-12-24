@@ -18,16 +18,12 @@ import com.starpiece.typen.domain.document.body.StrokeBody
 import com.starpiece.typen.domain.document.body.StrokeBodyKey
 import com.starpiece.typen.domain.document.body.StrokePoints
 import com.starpiece.typen.domain.document.body.memoryWeight
-import com.starpiece.typen.domain.document.format.MediaFormat
 import com.starpiece.typen.domain.document.model.Document
 import com.starpiece.typen.domain.document.model.ElementId
 import com.starpiece.typen.domain.document.model.ImageElement
 import com.starpiece.typen.domain.document.model.StrokeElement
 import com.starpiece.typen.domain.handwriting.model.PenType
 import com.starpiece.typen.domain.handwriting.model.StrokePoint
-import com.starpiece.typen.domain.image.AcceptedImage
-import com.starpiece.typen.domain.image.ImageIntake
-import com.starpiece.typen.domain.image.PixelSize
 import com.starpiece.typen.domain.image.model.ImageStyle
 import com.starpiece.typen.domain.image.model.MediaBytes
 import com.starpiece.typen.domain.layout.model.ElementTransform
@@ -41,8 +37,8 @@ import java.util.concurrent.atomic.AtomicLong
  *
  * 생산 코드에서 문서 값과 저장소는 열기마다 한 쌍이다. 테스트는 여러 문서 값을 손으로 만들어 섞어 쓰므로, 이 저장소는
  * 자기에게 고정된 원본에 더해 테스트가 읽어 들인 문서의 저장소([adopt])도 찾는다 — 읽은 문서를 다시 쓰는 왕복
- * 테스트가 그 원본을 찾을 수 있게. 테스트 JVM 은 여러 클래스가 이어 쓰므로 더한 저장소는 [BaseTest] 가 클래스마다
- * 놓는다([releaseAdopted]) — [adopt] 를 거치는 도우미를 부르는 테스트 클래스는 [BaseTest] 를 상속한다.
+ * 테스트가 그 원본을 찾을 수 있게. 테스트 JVM 은 여러 클래스가 이어 쓰므로 더한 저장소는 `BaseTest` 가 클래스마다
+ * 놓는다([releaseAdopted]) — [adopt] 를 거치는 도우미를 부르는 테스트 클래스는 `BaseTest` 를 상속한다.
  */
 object TestBodies {
 
@@ -216,16 +212,4 @@ object TestImageLodEncoder : com.starpiece.typen.domain.document.body.ImageLodEn
  */
 object TestEncodedImageLodEncoder : com.starpiece.typen.domain.document.body.ImageLodEncoder {
     override fun encode(body: MediaBody): ImageLod = ImageLod.Encoded(MediaBytes(byteArrayOf(0)), 1, 1)
-}
-
-/**
- * 테스트용 이미지 수용 포트 — 코덱 없이 고른 바이트를 그대로 [format] · [pixelSize] 로 받아들인다. [reject] 면 받아들이지
- * 않는다(null). 값은 테스트 안에서 바꿀 수 있다.
- */
-class FakeImageIntake(
-    var format: MediaFormat = MediaFormat.PNG,
-    var pixelSize: PixelSize = PixelSize(2048, 1536),
-    var reject: Boolean = false
-) : ImageIntake {
-    override fun accept(bytes: MediaBytes): AcceptedImage? = if (reject) null else AcceptedImage(bytes, format, pixelSize)
 }

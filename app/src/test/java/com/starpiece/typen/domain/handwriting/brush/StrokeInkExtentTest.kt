@@ -1,7 +1,6 @@
 package com.starpiece.typen.domain.handwriting.brush
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.domain.handwriting.model.PenType
 import org.junit.Test
 
@@ -19,7 +18,7 @@ import org.junit.Test
  * | G1-2d | 압력 펜 10 상한 | 63,500 EMU (10pt 의 절반 5pt) |
  * | G1-2e | 압력 펜 10 · 필압 1.5 · −0.2 (범위 밖) | 63,500 · 12,700 EMU (0..1 로 잘림 — 예외 없음) |
  */
-class StrokeInkExtentTest : BaseTest() {
+class StrokeInkExtentTest {
 
     @Test
     fun `G1-2a highlighter half width includes its width multiplier`() {

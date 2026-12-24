@@ -1,7 +1,6 @@
 package com.starpiece.typen.domain.document.model
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.BaseTest
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.junit.Test
@@ -17,7 +16,7 @@ import org.junit.Test
  *
  * Domain Layer 순수성: `android.*` / `androidx.*` 의존 0.
  */
-class ParagraphFormatSpaceTest : BaseTest() {
+class ParagraphFormatSpaceTest {
 
     private val json = Json {
         ignoreUnknownKeys = true

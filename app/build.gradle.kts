@@ -119,7 +119,7 @@ android {
     }
 }
 
-// 테스트 전용 생성자(표지 TextRunConstructor)는 테스트 컴파일에만 허용한다
+// main 에서 막아 둔 생성자(표지 TextRunConstructor · StrokeLodConstructor)를 테스트 컴파일에 허용한다
 optInTestOnlyConstructors()
 
 // ── 수식 엔진(Rust 크레이트 typen-formula) 빌드 ─────────────────────────────────────────────────────────────

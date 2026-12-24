@@ -33,8 +33,7 @@ class DomainInvariantViolation(
 /**
  * 이 [Throwable] 자신 또는 cause 사슬 안의 [DomainInvariantViolation] 의 invariant ID.
  *
- * atomic transaction 실패 예외 (`PromotionFailureException` / `DeletePageFailureException` 등,
- * [com.starpiece.typen.domain.layout.exception] / [com.starpiece.typen.domain.editor])
+ * atomic transaction 실패 예외 (레이아웃 · 편집 엔진의 `PromotionFailureException` / `DeletePageFailureException` 등)
  * 는 근본 원인이 [DomainInvariantViolation] 인 경우와 아닌 경우(staged build 등 비-invariant
  * 원인) 를 모두 cause 로 보존한다. 본 확장은 그 cause 사슬을 self 부터 순회하며 첫
  * [DomainInvariantViolation] 을 찾아 그 [DomainInvariantViolation.invariantId] 를 반환한다 —

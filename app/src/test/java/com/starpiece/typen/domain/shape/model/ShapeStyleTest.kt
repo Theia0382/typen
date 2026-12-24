@@ -1,7 +1,6 @@
 package com.starpiece.typen.domain.shape.model
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.BaseTest
 import org.junit.Test
 
 /**
@@ -14,7 +13,7 @@ import org.junit.Test
  * - LineDash: enum 값 확인
  * - LineCap, LineJoin, FillType: enum 값 확인
  */
-class ShapeStyleTest : BaseTest() {
+class ShapeStyleTest {
 
     // ========================================================================
     // ShapeStyle 기본값 테스트

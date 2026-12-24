@@ -1,7 +1,6 @@
 package com.starpiece.typen.domain.layout
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.BaseTest
 import org.junit.Assert.assertThrows
 import org.junit.Test
 import kotlin.math.abs
@@ -18,7 +17,7 @@ import kotlin.math.abs
  * 허용 오차:
  * - 픽셀 변환: < 0.5 픽셀
  */
-class CoordinateSystemTest : BaseTest() {
+class CoordinateSystemTest {
 
     // ========================================================================
     // 픽셀 ↔ EMU 정확성

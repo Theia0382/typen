@@ -24,8 +24,8 @@ import kotlinx.serialization.encoding.Encoder
  * - 필드: `pageSize / margins` (2 종 sub-data class).
  * - EMU 타입: `Long` (spec §3.10) — 매우 큰 페이지 (Custom A0+ 포함) 표현 여유.
  * - preset 필드: 본 모델 시그니처에 없음. UI label 용
- *   [com.starpiece.typen.domain.layout.model.PageSizePreset] /
- *   [com.starpiece.typen.domain.layout.model.MarginPreset] 는 별도 위치에 존재한다.
+ *   `PageSizePreset` /
+ *   `MarginPreset` 는 별도 위치에 존재한다.
  *
  * # 설계
  *
@@ -151,7 +151,7 @@ data class PageSettings(
  * [widthEmu]/[heightEmu] 는 방향이 반영된 실효 치수다 — 별도 방향 필드가 없으며, 가로
  * 페이지는 `widthEmu > heightEmu` 로 저장된다. 방향의 유일 파생 술어는 [isWide] 다.
  *
- * [com.starpiece.typen.domain.layout.model.PageSizePreset] enum 은 보존되며,
+ * `PageSizePreset` enum 은 보존되며,
  * UI label / preset 자동 감지 (`fromDimensions`) 에서 사용됩니다. 본 클래스
  * 의 [A4] / [A5] companion 상수는 PageSizePreset 의 동명 enum entry 와 *같은 EMU 수치* 를
  * 갖지만 **서로 독립적인 SSoT 위치** 입니다. 두 위치 sync 보장은 단위 테스트 책임.
@@ -159,7 +159,6 @@ data class PageSettings(
  * @property widthEmu 실효 너비 (EMU, > 0)
  * @property heightEmu 실효 높이 (EMU, > 0)
  *
- * @see com.starpiece.typen.domain.layout.model.PageSizePreset
  * @see <a href="docs/Specs/domain-model/domain-model-spec.md">Domain Model spec §3.10</a>
  */
 @Serializable
@@ -191,7 +190,7 @@ data class PageSize(
          *
          * - 산출: 210 mm × 36,000 EMU/mm = 7,560,000 EMU /
          *         297 mm × 36,000 EMU/mm = 10,692,000 EMU
-         * - SSoT 미러: [com.starpiece.typen.domain.layout.model.PageSizePreset.A4]
+         * - SSoT 미러: `PageSizePreset.A4`
          *   (Int → Long widening, 동일 수치)
          */
         val A4: PageSize = PageSize(widthEmu = 7_560_000L, heightEmu = 10_692_000L)
@@ -201,7 +200,7 @@ data class PageSize(
          *
          * - 산출: 148 mm × 36,000 EMU/mm = 5,328,000 EMU /
          *         210 mm × 36,000 EMU/mm = 7,560,000 EMU
-         * - SSoT 미러: [com.starpiece.typen.domain.layout.model.PageSizePreset.A5]
+         * - SSoT 미러: `PageSizePreset.A5`
          */
         val A5: PageSize = PageSize(widthEmu = 5_328_000L, heightEmu = 7_560_000L)
     }
@@ -212,14 +211,14 @@ data class PageSize(
  *
  * Domain Model spec §3.10 의 sub-data class. 4 면 여백을 EMU [Long] 으로 표현합니다.
  *
- * [com.starpiece.typen.domain.layout.model.MarginPreset] enum 은 보존되며,
+ * `MarginPreset` enum 은 보존되며,
  * UI label / preset 자동 감지 (`fromMargins`) 에서 사용됩니다. 본 클래스
  * 의 [DEFAULT_40MM] companion 상수는 MarginPreset.NORMAL 의 EMU 값과 *동일 수치* 를
  * 갖지만 **서로 독립적인 SSoT 위치** 입니다. 두 위치 sync 보장은 단위 테스트 책임.
  *
  * **4면 필드 순서 SSoT**: `left, top, right, bottom` 으로 통일됩니다. 이는 Android Framework
  * (`Rect` / `RectF`) 와 본 모듈의 [com.starpiece.typen.domain.layout.model.RectEMU] /
- * [com.starpiece.typen.domain.layout.model.RectPx] 의 필드 순서와 일관됩니다.
+ * `RectPx` 의 필드 순서와 일관됩니다.
  * 모든 호출 site 는 named argument 사용을 강제합니다.
  *
  * @property left 좌측 여백 (EMU, >= 0)
@@ -227,7 +226,6 @@ data class PageSize(
  * @property right 우측 여백 (EMU, >= 0)
  * @property bottom 하단 여백 (EMU, >= 0)
  *
- * @see com.starpiece.typen.domain.layout.model.MarginPreset
  * @see <a href="docs/Specs/domain-model/domain-model-spec.md">Domain Model spec §3.10</a>
  */
 @Serializable
@@ -292,7 +290,7 @@ data class PageMargins(
         /**
          * 기본 여백 — 40mm 사방 (1,440,000 EMU).
          *
-         * - SSoT 미러: [com.starpiece.typen.domain.layout.model.MarginPreset.NORMAL]
+         * - SSoT 미러: `MarginPreset.NORMAL`
          *   (Int → Long widening, 동일 수치)
          */
         val DEFAULT_40MM: PageMargins = PageMargins(

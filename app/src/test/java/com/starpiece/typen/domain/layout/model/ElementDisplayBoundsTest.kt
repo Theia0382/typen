@@ -1,6 +1,5 @@
 package com.starpiece.typen.domain.layout.model
 
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.domain.document.model.ElementId
 import com.starpiece.typen.domain.document.model.ImageElement
 import com.starpiece.typen.domain.document.model.ShapeElement
@@ -24,7 +23,7 @@ import com.starpiece.typen.testImage
  *
  * 공통 입력 `bounds = RectEMU(1_000_000, 2_000_000, 3_000_000, 5_000_000)`
  * (centerX=2_000_000 / centerY=3_500_000 / width=2_000_000 / height=3_000_000) —
- * [com.starpiece.typen.presentation.compose.screens.model.SelectedElementMenuAnchorTest]
+ * `SelectedElementMenuAnchorTest`
  * 와 같은 bounds 를 재사용해 두 테스트의 회전 절단 실측이 서로 교차 검증된다.
  *
  * # ±1 EMU 허용 (회전 leg — `SelectedElementMenuAnchorTest` H3·H4 규약 승계)
@@ -35,7 +34,7 @@ import com.starpiece.typen.testImage
  * 판별력을 손상시키지 않는다. 기대값은 전부 **리터럴 상수**다(손계산 — `apply`/`transformedCorners`
  * 재호출로 조립하지 않는다).
  */
-class ElementDisplayBoundsTest : BaseTest() {
+class ElementDisplayBoundsTest {
 
     private val bounds = RectEMU(left = 1_000_000, top = 2_000_000, right = 3_000_000, bottom = 5_000_000)
 

@@ -1,7 +1,6 @@
 package com.starpiece.typen.domain.layout.model
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.BaseTest
 import org.junit.Test
 
 /**
@@ -9,7 +8,7 @@ import org.junit.Test
  *
  * 정규화(`ensurePositive`) · 포함 판정(`contains`) · 합집합(`union`) 등 산술 동작을 검증한다.
  */
-class RectEMUTest : BaseTest() {
+class RectEMUTest {
 
     // ========================================================================
     // RectEMU.ensurePositive() 테스트

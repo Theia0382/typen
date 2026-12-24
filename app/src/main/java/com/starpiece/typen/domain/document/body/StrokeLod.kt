@@ -7,7 +7,7 @@ package com.starpiece.typen.domain.document.body
  * 좌표는 원본과 같은 element-local 상대 EMU(`Int`), 필압은 8 bit 양자화 값이다. 배열은 밖으로 내보내지 않는다 —
  * 문서 값 · Undo 스냅샷이 같은 인스턴스를 공유하므로 내보내지 않는 것이 변이를 막는 방벽이다.
  */
-class StrokeLod internal constructor(
+class StrokeLod @StrokeLodConstructor constructor(
     private val xs: IntArray,
     private val ys: IntArray,
     private val pressures: ByteArray,

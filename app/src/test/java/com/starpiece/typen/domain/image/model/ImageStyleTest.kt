@@ -1,7 +1,6 @@
 package com.starpiece.typen.domain.image.model
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.domain.shape.model.LineCap
 import com.starpiece.typen.domain.shape.model.LineDash
 import com.starpiece.typen.domain.shape.model.LineJoin
@@ -18,7 +17,7 @@ import org.junit.Test
  *
  * Domain Layer 순수성: `android.*` / `androidx.*` 의존 0.
  */
-class ImageStyleTest : BaseTest() {
+class ImageStyleTest {
 
     // ========================================================================
     // ImageStyle 기본값

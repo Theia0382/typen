@@ -1,6 +1,7 @@
 package com.starpiece.typen.data.serializer.typen.v3
 
 import com.starpiece.typen.domain.document.body.StrokeLod
+import com.starpiece.typen.domain.document.body.StrokeLodConstructor
 import java.io.ByteArrayOutputStream
 
 /**
@@ -44,6 +45,7 @@ internal object StrokeLodCodec {
      * @throws com.starpiece.typen.domain.exception.CorruptedContainerException 잘렸거나 남는 바이트가 있거나 좌표가 `Int`
      *   범위를 넘는 경우.
      */
+    @OptIn(StrokeLodConstructor::class)
     fun decodePayload(bytes: ByteArray, offset: Int, length: Int, entryName: String): StrokeLod {
         val reader = VarInt.Reader(bytes, offset, offset + length, entryName)
         val count = reader.readCount(MIN_POINT_BYTES)
