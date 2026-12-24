@@ -306,7 +306,7 @@ dependencies {
 
     // Assertion Libraries
     testImplementation(libs.truth)
-    testImplementation(testFixtures(project(":source-gate"))) // stripKotlinComments
+    testImplementation(testFixtures(project(":source-gate"))) // stripKotlinComments · kotlinCodeOnly
     androidTestImplementation(libs.truth)
 
     // Koin Test

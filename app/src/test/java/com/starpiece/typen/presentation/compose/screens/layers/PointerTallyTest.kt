@@ -7,6 +7,7 @@ import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerType
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.BaseTest
+import com.starpiece.typen.presentation.compose.screens.input.countedTouchCount
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner

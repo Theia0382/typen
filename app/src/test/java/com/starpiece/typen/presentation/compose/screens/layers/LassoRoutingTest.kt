@@ -5,6 +5,8 @@ import android.view.MotionEvent
 import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
@@ -22,8 +24,8 @@ import com.starpiece.typen.application.viewmodel.element.BundleMovePreview
 import com.starpiece.typen.application.viewmodel.element.BundleSelection
 import com.starpiece.typen.application.viewmodel.element.LassoKind
 import com.starpiece.typen.application.viewmodel.element.LassoOutcome
+import com.starpiece.typen.application.viewmodel.element.LassoPathState
 import com.starpiece.typen.application.viewmodel.element.LassoSelectionController
-import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.DocumentId
 import com.starpiece.typen.core.document.model.ElementId
@@ -34,12 +36,14 @@ import com.starpiece.typen.core.document.model.PageSettings
 import com.starpiece.typen.core.document.model.PageSize
 import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.core.document.model.TextFlow
-import com.starpiece.typen.core.document.stroke.PenType
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.domain.handwriting.model.PenConfig
+import com.starpiece.typen.core.document.stroke.PenType
 import com.starpiece.typen.domain.layout.PageFlowAxis
 import com.starpiece.typen.domain.layout.TransformState
+import com.starpiece.typen.core.document.geometry.PointEMU
+import com.starpiece.typen.presentation.compose.screens.input.EditorInputLayer
 import com.starpiece.typen.presentation.input.InputMode
 import com.starpiece.typen.presentation.rendering.ViewportManagerImpl
 import io.mockk.every
@@ -79,6 +83,10 @@ import org.robolectric.annotation.Config
  * | 회색 손가락 뒤 150 ms(창 밖) 두 번째 손가락 / 50 ms(창 안) | 처분 1 · 1, `updateLassoPath(null)` 0(잔여 대기로 넘김) / 처분 0 · 0, `updateLassoPath(null)` ≥ 1(양보) |
  * | 페이지 위 손가락이 slop 을 넘은 뒤 창 안 두 번째 손가락 / 150 ms 뒤 | 경로를 거두고 고르지 않음 / `selectByLasso` 1 |
  * | 회색 스타일러스 누름 · 뗌 | 곧바로 처분 — `selectNothing` 1 · `onTapOutsidePage` 1 |
+ * | 회색 손가락이 처분을 기다리는 동안 시스템 취소 | 처분 없음 — `selectNothing` · `onTapOutsidePage` 0, 다음 손가락 끌기는 새 올가미 — `selectByLasso` 1 |
+ * | 올가미를 그리다 시스템 취소 / 입력 코루틴 재시작 | 마지막 경로 null, 고르기 · 해제 0 |
+ * | 손가락을 slop 안에서 왕복하며 조금 길게 눌렀다 뗌 — 경로 길이 40 px 은 slop 을 넘고 첫 점에서의 거리 10 px 은 넘지 않는다 | 점 — `selectNothing` 1, `selectByLasso` 0 |
+ * | 묶음을 끌다 두 번째 손가락 / 시스템 취소 / 입력 코루틴 재시작 | `cancelMove` 1, `finishMove` 0 |
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, qualifiers = "w1000dp-h1600dp")
@@ -97,6 +105,10 @@ class LassoRoutingTest : BaseTest() {
     private var touchSlop = 0f
     private var outsidePageTaps = 0
     private val longPresses = mutableListOf<Pair<PageId, PointEMU>>()
+    private val paths = mutableListOf<LassoPathState?>()
+
+    // pointerInput key — 바꾸면 진행 중 gesture 의 입력 코루틴이 다시 시작된다.
+    private val pen: MutableState<PenConfig> = mutableStateOf(PenConfig(penType = PenType.PEN, baseWidth = 2f))
 
     private class Fixture(
         val pageId: PageId,
@@ -395,8 +407,165 @@ class LassoRoutingTest : BaseTest() {
     }
 
     // ========================================================================
+    // 진행 중 조작을 끊는 입력 — 확정하지 않는다
+    // ========================================================================
+
+    @Test
+    fun `묶음을 끌다 두 번째 손가락이 닿으면 이동을 되돌리고 확정하지 않는다`() {
+        val f = host(bundleOwnerHit = true)
+        startBundleDrag(f)
+
+        composeTestRule.onNodeWithTag(tag).performTouchInput {
+            down(1, Offset(350f, 300f))
+            moveTo(1, Offset(380f, 300f))
+        }
+        composeTestRule.waitForIdle()
+        // 손을 떼기 전 — 두 번째 손가락이 닿은 프레임에 되돌린다.
+        verify(exactly = 1) { f.lasso.cancelMove() }
+
+        composeTestRule.onNodeWithTag(tag).performTouchInput {
+            up(1)
+            up(0)
+        }
+        composeTestRule.waitForIdle()
+
+        verify(exactly = 1) { f.lasso.cancelMove() }
+        verify(exactly = 0) { f.lasso.finishMove() }
+    }
+
+    @Test
+    fun `묶음을 끌다 시스템 취소 - 이동을 되돌리고 확정하지 않는다`() {
+        val f = host(bundleOwnerHit = true)
+        startBundleDrag(f)
+
+        composeTestRule.onNodeWithTag(tag).performTouchInput { cancel() }
+        composeTestRule.waitForIdle()
+
+        verify(exactly = 1) { f.lasso.cancelMove() }
+        verify(exactly = 0) { f.lasso.finishMove() }
+    }
+
+    @Test
+    fun `묶음을 끌다 입력 코루틴이 다시 시작되면 이동을 되돌리고 떼도 확정하지 않는다`() {
+        val f = host(bundleOwnerHit = true)
+        startBundleDrag(f)
+
+        restartInputCoroutine()
+        composeTestRule.onNodeWithTag(tag).performTouchInput { up(0) }
+        composeTestRule.waitForIdle()
+
+        verify(exactly = 1) { f.lasso.cancelMove() }
+        verify(exactly = 0) { f.lasso.finishMove() }
+    }
+
+    @Test
+    fun `올가미를 그리다 시스템 취소 - 경로를 거두고 고르지도 풀지도 않는다`() {
+        val f = host()
+        startLassoDrawing()
+
+        composeTestRule.onNodeWithTag(tag).performTouchInput { cancel() }
+        composeTestRule.waitForIdle()
+
+        assertThat(paths.last()).isNull()
+        verify(exactly = 0) { f.lasso.selectByLasso(any(), any(), any()) }
+        verify(exactly = 0) { f.lasso.selectNothing() }
+    }
+
+    @Test
+    fun `올가미를 그리다 입력 코루틴이 다시 시작되면 경로를 거두고 떼도 고르지 않는다`() {
+        val f = host()
+        startLassoDrawing()
+
+        restartInputCoroutine()
+        assertThat(paths.last()).isNull()
+        composeTestRule.onNodeWithTag(tag).performTouchInput { up(0) }
+        composeTestRule.waitForIdle()
+
+        assertThat(paths.last()).isNull()
+        verify(exactly = 0) { f.lasso.selectByLasso(any(), any(), any()) }
+        verify(exactly = 0) { f.lasso.selectNothing() }
+    }
+
+    @Test
+    fun `회색에서 시작한 손가락이 기다리는 동안 시스템 취소 - 선택과 IME 를 그대로 두고 다음 손가락은 올가미다`() {
+        val f = host()
+
+        composeTestRule.onNodeWithTag(tag).performTouchInput { down(0, Offset(500f, 300f)) }
+        composeTestRule.onNodeWithTag(tag).performTouchInput { cancel() }
+        composeTestRule.waitForIdle()
+
+        verify(exactly = 0) { f.lasso.selectNothing() }
+        assertThat(outsidePageTaps).isEqualTo(0)
+
+        // 취소가 대기를 끝냈다 — 다음 누름은 남은 대기에 삼켜지지 않고 새 올가미가 된다.
+        startLassoDrawing()
+        composeTestRule.onNodeWithTag(tag).performTouchInput { up(0) }
+        composeTestRule.waitForIdle()
+
+        verify(exactly = 1) { f.lasso.selectByLasso(any(), any(), any()) }
+        verify(exactly = 0) { f.lasso.selectNothing() }
+        assertThat(outsidePageTaps).isEqualTo(0)
+    }
+
+    @Test
+    fun `손가락을 제자리에서 왕복하며 조금 길게 눌렀다 떼면 경로가 slop 보다 길어도 점이라 선택을 푼다`() {
+        val f = host()
+        // 전제 — 한 번의 이동(10 px)은 slop 안이고, 이동을 모두 더한 경로(40 px)는 slop 밖이다.
+        assertThat(touchSlop).isGreaterThan(10f)
+        assertThat(touchSlop).isLessThan(40f)
+
+        composeTestRule.onNodeWithTag(tag).performTouchInput {
+            down(0, Offset(250f, 300f))
+            advanceEventTime(150L)
+            moveTo(0, Offset(260f, 300f))
+            moveTo(0, Offset(250f, 300f))
+            moveTo(0, Offset(260f, 300f))
+            moveTo(0, Offset(250f, 300f))
+            up(0)
+        }
+        composeTestRule.waitForIdle()
+
+        verify(exactly = 1) { f.lasso.selectNothing() }
+        verify(exactly = 0) { f.lasso.selectByLasso(any(), any(), any()) }
+        assertThat(longPresses).isEmpty()
+    }
+
+    // ========================================================================
     // helpers
     // ========================================================================
+
+    /** 묶음 위 손가락을 100 px 끈 채로 둔다 — 이동이 실제로 진행 중임을 먼저 단언한다. */
+    private fun startBundleDrag(f: Fixture) {
+        composeTestRule.onNodeWithTag(tag).performTouchInput {
+            down(0, Offset(100f, 100f))
+            moveTo(0, Offset(150f, 100f))
+            moveTo(0, Offset(200f, 100f))
+        }
+        composeTestRule.waitForIdle()
+        verify(exactly = 1) { f.lasso.beginMove() }
+        verify(exactly = 1) { f.lasso.moveBy(1_270_000L, 0L) }
+        verify(exactly = 0) { f.lasso.cancelMove() }
+    }
+
+    /** 손가락으로 올가미를 그리는 중으로 둔다 — 진행 경로가 실제로 떠 있음을 먼저 단언한다. */
+    private fun startLassoDrawing() {
+        composeTestRule.onNodeWithTag(tag).performTouchInput {
+            down(0, Offset(100f, 100f))
+            moveTo(0, Offset(300f, 100f))
+            moveTo(0, Offset(300f, 300f))
+        }
+        composeTestRule.waitForIdle()
+        assertThat(paths.last()?.points).containsExactly(
+            PointEMU(1_270_000L, 1_270_000L),
+            PointEMU(3_810_000L, 1_270_000L),
+            PointEMU(3_810_000L, 3_810_000L)
+        ).inOrder()
+    }
+
+    private fun restartInputCoroutine() {
+        pen.value = PenConfig(penType = PenType.PEN, baseWidth = 3f)
+        composeTestRule.waitForIdle()
+    }
 
     private var nextDownTime = 1_000L
 
@@ -468,6 +637,7 @@ class LassoRoutingTest : BaseTest() {
         every { lasso.movePreview } returns MutableStateFlow(preview).asStateFlow()
         every { lasso.contains(any(), any()) } returns bundleOwnerHit
         every { lasso.selectByLasso(any(), any(), any()) } returns LassoOutcome.None
+        every { lasso.updateLassoPath(any()) } answers { paths += firstArg<LassoPathState?>() }
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         composeTestRule.setContent {
             hostView = LocalView.current
@@ -479,7 +649,7 @@ class LassoRoutingTest : BaseTest() {
                     documentProvider = { document },
                     inputMode = InputMode.Lasso,
                     fingerAsPenEnabled = false,
-                    penConfig = PenConfig(penType = PenType.PEN),
+                    penConfig = pen.value,
                     eraserTipConfig = PenConfig(penType = PenType.ERASER),
                     rotationSnapEnabled = true,
                     handwritingViewModel = hw,

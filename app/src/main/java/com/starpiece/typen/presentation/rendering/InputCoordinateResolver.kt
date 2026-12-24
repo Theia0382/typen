@@ -15,7 +15,7 @@ import com.starpiece.typen.domain.layout.model.PointPx
 /**
  * Screen-pixel -> page-local / content-global EMU 변환 interface.
  *
- * [EditorInputLayer][com.starpiece.typen.presentation.compose.screens.layers.EditorInputLayer]
+ * [EditorInputLayer][com.starpiece.typen.presentation.compose.screens.input.EditorInputLayer]
  * 가 의존하는 좌표 재해석 메서드만 분리한 ISP (Interface Segregation Principle) 정합 interface.
  *
  * # 책임

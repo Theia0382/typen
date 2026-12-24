@@ -241,7 +241,7 @@ class EditorViewModel(
  residencyBudgetBytes: Long = Long.MAX_VALUE,
  private val fragmentLayoutFill: (FlowFragment) -> FlowFragment = { it },
  private val pasteDispatcher: CoroutineDispatcher = Dispatchers.Default,
-) : ViewModel() {
+) : ViewModel(), TextInteractionSession {
 
  companion object {
  private const val TAG = "EditorViewModel"
@@ -392,7 +392,7 @@ class EditorViewModel(
  * 산출의 입력 식별자다 (본 ViewModel 이 보유한 `EditorEngine` 의 LayoutEngine 은 Activity 재생성
  * 세션에서 화면과 세대가 어긋날 수 있어 기하 산출 자체는 화면 쪽에 둔다). editor Spec §24.3.
  */
- val selection: StateFlow<Selection> = _selection.asStateFlow()
+ override val selection: StateFlow<Selection> = _selection.asStateFlow()
 
  private val _documentVersion = MutableStateFlow(0L)
  /**
@@ -470,7 +470,7 @@ class EditorViewModel(
  * [ExecutionOutcome.BackspaceNoOp] 등 사용자 알림이 필요한 outcome 에 토스트 / Snackbar /
  * Haptic feedback 을 연동할 수 있습니다.
  */
- val lastOutcome: StateFlow<ExecutionOutcome> = _lastOutcome.asStateFlow()
+ override val lastOutcome: StateFlow<ExecutionOutcome> = _lastOutcome.asStateFlow()
 
  private val _pendingFormat = MutableStateFlow<TextFormatPatch?>(null)
  /**
@@ -978,7 +978,7 @@ class EditorViewModel(
  *
  * @param command 실행할 [EditorCommand].
  */
- fun dispatch(command: EditorCommand) {
+ override fun dispatch(command: EditorCommand) {
  dispatch(command, viewportHold = null)
  }
 
@@ -1424,7 +1424,7 @@ class EditorViewModel(
  *
  * editor Spec §13.5(Inbound) / §24.5(소거 트리거).
  */
- fun collapseSelectionIfActive() {
+ override fun collapseSelectionIfActive() {
  val caretDismissed = textContextMenu.dismissCaret()
  val collapseDispatched = !_selection.value.isCollapsed
  if (collapseDispatched) {

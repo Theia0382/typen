@@ -69,3 +69,12 @@ private const val RAW_STRING_QUOTE = "\"\"\""
 
 /** 문자 리터럴 — `'a'`·`'\''`·`'A'`. */
 private val CHAR_LITERAL_REGEX = Regex("""'(?:\\u[0-9A-Fa-f]{4}|\\.|[^'\\\n])'""")
+
+/**
+ * 주석과 문자열 · 문자 리터럴의 내용을 지운 코드 — 소스에서 심볼 참조를 찾는 게이트가 주석 · 문구 속 이름을 참조로 오인하지 않게
+ * 한다. 리터럴은 빈 문자열(`""`)로 바꾼다.
+ */
+fun kotlinCodeOnly(source: String): String = stripKotlinComments(source).replace(LITERAL_REGEX, "\"\"")
+
+/** 문자 리터럴 · 삼중 따옴표 문자열 · 문자열. 앞에서부터 한 번에 읽어 문자 리터럴 속 따옴표를 문자열의 시작으로 보지 않는다. */
+private val LITERAL_REGEX = Regex("'(?:\\\\.|[^'\\\\\n])'|\"\"\"[\\s\\S]*?\"\"\"|\"(?:\\\\.|[^\"\\\\\n])*\"")

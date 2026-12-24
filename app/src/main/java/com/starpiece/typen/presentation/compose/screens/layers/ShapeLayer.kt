@@ -34,7 +34,7 @@ import com.starpiece.typen.presentation.rendering.ShapeRenderer
  * 아키텍처:
  * ```
  * EditorInputLayer (Z=5)
- *   +-- 도형 그리기(ShapeDrawing 모드) -> EditorCanvas 콜백 -> ShapeViewModel.updateDrawing()
+ *   +-- 도형 그리기(ShapeDrawing 모드) -> 그리기 루프 -> ShapeInputHandler -> ShapeViewModel.updateDrawing()
  *   +-- 선택/조작(TextInput 모드 hit-first) -> 제스처 엔진 -> ElementGrab / ElementTap
  *         -> ElementControllerSet.resolve(단일 hitTestOverlay) -> ElementTransformController
  *         (선택 진입은 ShapeViewModel.selectShape 콜백 경유 — 스타일 백업 wrap)

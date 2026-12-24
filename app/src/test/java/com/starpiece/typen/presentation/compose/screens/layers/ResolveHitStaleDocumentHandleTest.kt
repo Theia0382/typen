@@ -26,7 +26,6 @@ import com.starpiece.typen.core.document.model.TextFlow
 import com.starpiece.typen.core.document.model.TextFormat
 import com.starpiece.typen.core.document.geometry.CoordinateSystem
 import com.starpiece.typen.domain.layout.PageFlowAxis
-import com.starpiece.typen.domain.layout.TransformState
 import com.starpiece.typen.core.document.geometry.ElementTransform
 import com.starpiece.typen.domain.layout.model.HandlePosition
 import com.starpiece.typen.core.document.geometry.PointEMU
@@ -35,9 +34,17 @@ import com.starpiece.typen.core.document.geometry.RectEMU
 import com.starpiece.typen.core.document.shape.ShapeGeometry
 import com.starpiece.typen.core.document.shape.ShapeStyle
 import com.starpiece.typen.core.document.shape.ShapeType
+import com.starpiece.typen.presentation.compose.screens.input.ElementDrag
+import com.starpiece.typen.presentation.compose.screens.input.ElementDragDriver
+import com.starpiece.typen.presentation.compose.screens.input.ElementInputHandler
+import com.starpiece.typen.presentation.compose.screens.input.InputHitResolver
+import com.starpiece.typen.presentation.compose.screens.input.testHitMetrics
+import com.starpiece.typen.presentation.compose.screens.input.testMapping
 import com.starpiece.typen.presentation.gesture.GrabBase
 import com.starpiece.typen.presentation.gesture.HitTarget
 import com.starpiece.typen.presentation.rendering.ViewportManagerImpl
+import com.starpiece.typen.core.document.testing.testImage
+import com.starpiece.typen.core.document.testing.testMedia
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.CoroutineScope
@@ -58,8 +65,6 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import com.starpiece.typen.core.document.testing.testMedia
-import com.starpiece.typen.core.document.testing.testImage
 
 /**
  * in-page 핸들 grab 회귀(캡처-이후-삽입 element)의 재발방지 가드 — gesture 클로저에 캡처된
@@ -71,16 +76,16 @@ import com.starpiece.typen.core.document.testing.testImage
  *
  * # 두 가드 축 (동일 stale-closure 부류)
  *
- * - **가드 ① ([resolveHit] down-time / `resolveSelfHandle`)**: 선택 element 는 **live** document 로
+ * - **가드 ① ([InputHitResolver.resolveHit] down-time / `resolveSelfHandle`)**: 선택 element 는 **live** document 로
  *   seed 되어 [ElementTransformController.selectedId] / [ElementTransformController.ephemeralOwnerPageId]
- *   가 살아있으나, [resolveHit] 에 element **부재** stale document 를 주입하면
+ *   가 살아있으나, [InputHitResolver.resolveHit] 에 element **부재** stale document 를 주입하면
  *   `document.findOwnerPageId(selectedId)` 가 null 이 되어 핸들 판정이 body/deselect 로 fall-through
  *   한다(= in-page 핸들 grab 실패). in-page(정상 위치) crop/resize/rotation 핸들을 독립 리터럴
  *   [HandlePosition] 으로 단언한다.
- * - **가드 ② ([executeElementGrab] rotation center / `:findOwnerPageId(hit.elementId)`)**: 라이브
- *   owner 를 실은 ROTATION [GrabBase] 를 합성해 실 [executeElementGrab] 에 stale document 로 넘기면
+ * - **가드 ② ([ElementInputHandler.grab] rotation center / `:findOwnerPageId(hit.elementId)`)**: 라이브
+ *   owner 를 실은 ROTATION [GrabBase] 를 합성해 실 [ElementInputHandler.grab] 에 stale document 로 넘기면
  *   `document.findOwnerPageId(hit.elementId)` 가 null 이 되어
- *   [ElementManipulationSession.rotationCenter] 가 null(회전 no-op)이 된다.
+ *   [ElementDrag.rotationCenter] 가 null(회전 no-op)이 된다.
  *
  * # 매트릭스
  *
@@ -98,7 +103,7 @@ import com.starpiece.typen.core.document.testing.testImage
  *
  * down screen-pixel 은 target 핸들의 시각(post-transform, IDENTITY transform) owner-local 위치를 표준
  * [CoordinateSystem.emuToPixel] 로 배치한다(입력 배치 — 재유도 아님). 단언 대상은 독립 리터럴
- * [HandlePosition] / [HitTarget] 타입 / non-null 이며, 실 resolver·실 findHandleAt·실 executeElementGrab
+ * [HandlePosition] / [HitTarget] 타입 / non-null 이며, 실 resolver·실 findHandleAt·실 ElementInputHandler.grab
  * 산출값을 검증한다.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -147,7 +152,7 @@ class ResolveHitStaleDocumentHandleTest : BaseTest() {
     }
 
     // ========================================
-    // 가드 ① — resolveHit down-time (:648 stale findOwnerPageId null)
+    // 가드 ① — resolveHit down-time (stale document 의 findOwnerPageId 가 null)
     //   매트릭스: image {resize, rotation, crop} + shape {resize, rotation}
     // ========================================
 
@@ -216,18 +221,18 @@ class ResolveHitStaleDocumentHandleTest : BaseTest() {
     }
 
     // ========================================
-    // 가드 ② — executeElementGrab rotation center (:1948 stale findOwnerPageId null)
-    //   ROTATION 한정, image + shape. session.rotationCenter non-null 단언.
+    // 가드 ② — ElementInputHandler.grab rotation center (stale document 의 findOwnerPageId 가 null)
+    //   ROTATION 한정, image + shape. driver.rotationCenter non-null 단언.
     // ========================================
 
     @Test
-    fun `executeElementGrab stale document — image ROTATION → session_rotationCenter non-null`() = runTest {
+    fun `ElementInputHandler grab stale document — image ROTATION → rotationCenter non-null`() = runTest {
         val image = imageAt(2_000_000, 2_000_000, 4_000_000, 4_000_000)
         selectImageLive(image)
 
         assertPreconditions(imageCtl, image.id)
-        val session = ElementManipulationSession()
-        // 라이브 owner P2 를 실은 ROTATION GrabBase(post-`:648`-fix 산출과 동형) 를 합성.
+        val driver = ElementDragDriver(controllerSet(), resolver, dpi)
+        // 라이브 owner P2 를 실은 ROTATION GrabBase([InputHitResolver.resolveHit] 의 핸들 판정이 내는 것과 같은 꼴)를 합성.
         val hit = HitTarget.Element(
             elementId = image.id,
             grabbedHandle = HandlePosition.ROTATION,
@@ -237,26 +242,26 @@ class ResolveHitStaleDocumentHandleTest : BaseTest() {
         // 와 무관하게 non-null.
         val rawCenter = requireNotNull(imageCtl.rotationCenter())
 
-        executeElementGrab(hit, controllerSet(), session, { staleDoc() }, resolver, dpi)
+        driver.grab(hit, staleDoc())
 
-        // pre-fix: `:1948` D0.findOwnerPageId(elementId)=null → session.rotationCenter=null(회전 no-op).
+        // owner 를 stale document 에서 다시 찾으면 D0.findOwnerPageId(elementId)=null 이라 driver.rotationCenter=null(회전 no-op)이 된다.
         assertNotNull(
             "stale document 하 rotation center 승격은 non-null 이어야 한다 (회전 모션 복원)",
-            session.rotationCenter
+            driver.rotationCenter
         )
         // 강화 oracle — owner pageTop 은 D0↔D1 불변이므로 stale document 로 산출한 값이 라이브 owner
         // 기준 승격값과 오차 0 로 일치한다(독립 document 인스턴스로 산출).
         val expected = resolver.pageLocalToContentGlobalEMU(liveDoc(image), ownerPageId, rawCenter, dpi)
-        assertEquals(expected, session.rotationCenter)
+        assertEquals(expected, driver.rotationCenter)
     }
 
     @Test
-    fun `executeElementGrab stale document — shape ROTATION → session_rotationCenter non-null`() = runTest {
+    fun `ElementInputHandler grab stale document — shape ROTATION → rotationCenter non-null`() = runTest {
         val shape = shapeAt(2_000_000, 2_000_000, 4_000_000, 4_000_000)
         selectShapeLive(shape)
 
         assertPreconditions(shapeCtl, shape.id)
-        val session = ElementManipulationSession()
+        val driver = ElementDragDriver(controllerSet(), resolver, dpi)
         val hit = HitTarget.Element(
             elementId = shape.id,
             grabbedHandle = HandlePosition.ROTATION,
@@ -264,14 +269,14 @@ class ResolveHitStaleDocumentHandleTest : BaseTest() {
         )
         val rawCenter = requireNotNull(shapeCtl.rotationCenter())
 
-        executeElementGrab(hit, controllerSet(), session, { staleDoc() }, resolver, dpi)
+        driver.grab(hit, staleDoc())
 
         assertNotNull(
             "stale document 하 rotation center 승격은 non-null 이어야 한다 (회전 모션 복원)",
-            session.rotationCenter
+            driver.rotationCenter
         )
         val expected = resolver.pageLocalToContentGlobalEMU(liveDoc(shape), ownerPageId, rawCenter, dpi)
-        assertEquals(expected, session.rotationCenter)
+        assertEquals(expected, driver.rotationCenter)
     }
 
     // ========================================
@@ -285,19 +290,17 @@ class ResolveHitStaleDocumentHandleTest : BaseTest() {
             y = page2TopPx + CoordinateSystem.emuToPixel(visualLocalYEmu, dpi)
         )
 
-    /** stale document(D0 — element 부재)를 [resolveHit] 에 명시 주입. documentFlow 는 live D1 유지. */
-    private fun resolveStale(down: PointPx, controllers: ElementControllerSet): HitTarget = resolveHit(
-        documentProvider = { staleDoc() },
-        downPosition = down,
+    /** stale document(D0 — element 부재)를 [InputHitResolver.resolveHit] 에 명시 주입. documentFlow 는 live D1 유지. */
+    private fun resolveStale(down: PointPx, controllers: ElementControllerSet): HitTarget = InputHitResolver(
+        mapping = testMapping({ staleDoc() }, resolver, dpi),
         elementControllers = controllers,
-        inputCoordinateResolver = resolver,
-        transformStateProvider = { TransformState.IDENTITY },
-        transformOriginScreenXProvider = { 0f },
-        transformOriginScreenYProvider = { 0f },
-        dpi = dpi,
-        elementHandleHitRadiusPx = 24f,
-        elementRotationHandleOffsetPx = 40f
-    )
+        lasso = null,
+        anchorsProvider = { null },
+        metrics = testHitMetrics(
+            elementHandleHitRadiusPx = 24f,
+            elementRotationHandleOffsetPx = 40f
+        )
+    ).resolveHit(down)
 
     /** vacuous RED 배제 — gate 호출 직전 선택 상태 + ephemeral owner seed 를 확인한다. */
     private fun assertPreconditions(controller: ElementTransformController<*>, expectedId: ElementId) {

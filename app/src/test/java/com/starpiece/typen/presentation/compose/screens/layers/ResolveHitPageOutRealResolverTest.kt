@@ -35,6 +35,9 @@ import com.starpiece.typen.core.document.geometry.RectEMU
 import com.starpiece.typen.core.document.shape.ShapeGeometry
 import com.starpiece.typen.core.document.shape.ShapeStyle
 import com.starpiece.typen.core.document.shape.ShapeType
+import com.starpiece.typen.presentation.compose.screens.input.InputHitResolver
+import com.starpiece.typen.presentation.compose.screens.input.testHitMetrics
+import com.starpiece.typen.presentation.compose.screens.input.testMapping
 import com.starpiece.typen.presentation.gesture.HitTarget
 import com.starpiece.typen.presentation.rendering.ViewportManagerImpl
 import io.mockk.every
@@ -60,14 +63,12 @@ import com.starpiece.typen.core.document.testing.testImage
 
 /**
  * 버그 Y 재발방지 가드 — 실 [ViewportManagerImpl] resolver + 실
- * [ElementTransformController.findHandleAt] 를 안정 진입점 [resolveHit] 의 [HitTarget] 출력에
- * 단언한다. 신규 심볼([resolveHit] step1 의 owner-page-local 사상 / `resolveSelfHandle`)을 직접
- * 호출하지 않고, baseline 과 시그니처가 동일한 [resolveHit] 만 경유하므로 baseline(fix 이전)에서도
- * 컴파일·실행되어 RED→GREEN 관측이 가능하다.
+ * [ElementTransformController.findHandleAt] 를 안정 진입점 [InputHitResolver.resolveHit] 의 [HitTarget] 출력에
+ * 단언한다. 내부 판정 함수(`resolveSelfHandle`)는 직접 부르지 않는다.
  *
  * # 검증 축
  *
- * - **positive (RED→GREEN)** — 핸들이 owner page(두 번째 page) 밖으로 돌출한 down:
+ * - **positive** — 핸들이 owner page(두 번째 page) 밖으로 돌출한 down:
  *   - **(a) cross-band (owner page 위)**: element 를 [ElementTransform] offset 으로 위로 밀어
  *     resize / rotation / crop 핸들이 owner page top 위(앞선 band, 문서 extent 안 Y≥0)로 돌출.
  *     band-search + clamp 를 통과하는 page-local 은 이 down 을 앞선 band 로 귀속(wrong-band clamp)
@@ -86,8 +87,7 @@ import com.starpiece.typen.core.document.testing.testImage
  * down screen-pixel 은 IDENTITY transform 이라 content px 와 같아, target 핸들의 **시각(post-transform) content-global** 위치를 표준 EMU↔pixel
  * 변환([CoordinateSystem.emuToPixel])으로 배치한다(입력 배치 — 재유도 아님). 단언 대상은 독립 리터럴
  * [HandlePosition] 과 [HitTarget] 타입이며, 실 resolver·실 findHandleAt 가 산출한 결과를 검증한다.
- * pre-fix RED 는 [resolveHit] step1(page-agnostic 핸들 grab)을 일시 제거(baseline resolveHit 복원)
- * 하면 positive 가 [HitTarget.Empty] 로 떨어짐을 실측하여 관측한다(Worklog 기록).
+ * [InputHitResolver.resolveHit] 의 1 단계(핸들을 owner page 기준으로 먼저 보는 판정)를 빼면 positive 가 [HitTarget.Empty] 로 떨어진다.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -407,18 +407,16 @@ class ResolveHitPageOutRealResolverTest : BaseTest() {
             y = page2TopPx + CoordinateSystem.emuToPixel(visualLocalYEmu, dpi)
         )
 
-    private fun resolve(down: PointPx, controllers: ElementControllerSet): HitTarget = resolveHit(
-        documentProvider = { documentFlow.value },
-        downPosition = down,
+    private fun resolve(down: PointPx, controllers: ElementControllerSet): HitTarget = InputHitResolver(
+        mapping = testMapping({ documentFlow.value }, resolver, dpi),
         elementControllers = controllers,
-        inputCoordinateResolver = resolver,
-        transformStateProvider = { TransformState.IDENTITY },
-        transformOriginScreenXProvider = { 0f },
-        transformOriginScreenYProvider = { 0f },
-        dpi = dpi,
-        elementHandleHitRadiusPx = 24f,
-        elementRotationHandleOffsetPx = 40f
-    )
+        lasso = null,
+        anchorsProvider = { null },
+        metrics = testHitMetrics(
+            elementHandleHitRadiusPx = 24f,
+            elementRotationHandleOffsetPx = 40f
+        )
+    ).resolveHit(down)
 
     private fun assertElement(result: HitTarget, expectedId: ElementId): HitTarget.Element {
         assertTrue("expected HitTarget.Element but was $result", result is HitTarget.Element)

@@ -50,9 +50,9 @@ import com.starpiece.typen.presentation.compose.screens.layers.ImagePlacementGho
 import com.starpiece.typen.presentation.compose.screens.layers.PageChromeLayer
 import com.starpiece.typen.presentation.compose.screens.layers.pageChromeScaleState
 import com.starpiece.typen.presentation.compose.screens.layers.ShapeLayer
+import com.starpiece.typen.presentation.compose.screens.input.EditorInputLayer
 import com.starpiece.typen.presentation.compose.screens.layers.ComposingUnderlineLayer
 import com.starpiece.typen.presentation.compose.screens.layers.CursorLayer
-import com.starpiece.typen.presentation.compose.screens.layers.EditorInputLayer
 import com.starpiece.typen.presentation.compose.screens.layers.InkPreviewLayer
 import com.starpiece.typen.presentation.compose.screens.layers.RevealHighlight
 import com.starpiece.typen.presentation.compose.screens.layers.RevealHighlightLayer
@@ -527,8 +527,8 @@ internal fun EditorContentLayers(
         // ============================================================================
         // [InkPreviewLayer] (Z=2) always-on placement — sub-Box sibling.
         //
-        // 책임: live stroke preview + ERASER 시각 커서 시각화 (SRP). InputMode 결합 분기 부재
-        // — stylus 입력 = "항상 손글씨" 의미 정합. [HandwritingViewModel.liveStroke] /
+        // 책임: live stroke preview + ERASER 시각 커서 시각화 (SRP). 입력 모드로 가르지 않는다
+        // — 진행 중 획이나 지우개 커서가 있을 때만 그린다. [HandwritingViewModel.liveStroke] /
         // [HandwritingViewModel.eraserCursor] StateFlow 를 각각 collect →
         // owner(그린 밴드) 페이지 원점을 항별로 해석([InputCoordinateResolver.pageOriginContentPx],
         // 레이어 내부) → PenType 분기 시각화 (PEN / PRESSURE_PEN / HIGHLIGHTER) +

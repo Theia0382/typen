@@ -35,16 +35,16 @@ import com.starpiece.typen.presentation.rendering.StrokePathGenerator
  * # 책임
  *
  * [com.starpiece.typen.presentation.compose.screens.EditorCanvas] 의 Box 안 (Canvas 와
- * sibling, [com.starpiece.typen.presentation.compose.screens.layers.EditorInputLayer] 와
- * sibling) 에 **always-on** placement 되어(InputMode 결합 분기 없음 — stylus 입력 = "항상
- * 손글씨" 의미 정합) 다음을 책임진다:
+ * sibling, [com.starpiece.typen.presentation.compose.screens.input.EditorInputLayer] 와
+ * sibling) 에 **always-on** placement 되어(입력 모드로 가르지 않는다 — 진행 중 획이나
+ * 지우개 커서가 있을 때만 그린다) 다음을 책임진다:
  *
  * 1. **[HandwritingViewModel.liveStroke] / [HandwritingViewModel.eraserCursor] StateFlow 구독** —
  *    [collectAsStateWithLifecycle] 로 진행 중 stroke 의 owner page(그린 밴드) + point list 원자
  *    결합 상태([LiveStrokeState])와 ERASER drag 진행 중 시각 커서 상태
  *    ([com.starpiece.typen.application.viewmodel.EraserCursorState])를 매 emission frame
  *    리렌더링 source 로 활용. 두 상태는 수명이 독립이다(ERASER 는 liveStroke 를 갱신하지 않는다 —
- *    mutation 0 정합, [EditorInputLayer] 참조) — 어느 한쪽만 non-null 이어도 그 항만 그려진다.
+ *    mutation 0 정합, [EditorInputLayer][com.starpiece.typen.presentation.compose.screens.input.EditorInputLayer] 참조) — 어느 한쪽만 non-null 이어도 그 항만 그려진다.
  * 2. **owner 원점 해석(레이어 내부)** — [LiveStrokeState.ownerPageId] /
  *    [com.starpiece.typen.application.viewmodel.EraserCursorState.ownerPageId] 를 각각
  *    [InputCoordinateResolver.pageOriginContentPx] 로 content pixel 원점으로 독립 해석한다.
@@ -84,12 +84,12 @@ import com.starpiece.typen.presentation.rendering.StrokePathGenerator
  *
  * # SRP 분리
  *
- * [EditorInputLayer] (stroke 경로) 는 *입력* (pointer event 추적 +
- * AddOverlay dispatch) 만 책임진다 — 시각화는 책임 0. 시각화 책임은 본 [InkPreviewLayer]
- * 가 전담한다:
+ * 입력 어댑터의 펜 · 지우개 처리기([PenInputHandler][com.starpiece.typen.presentation.compose.screens.input.PenInputHandler] ·
+ * [EraserInputHandler][com.starpiece.typen.presentation.compose.screens.input.EraserInputHandler])는 *입력* (라이브 획 · 지우개 상태를 바꾸는 일)만
+ * 책임진다. 시각화는 본 [InkPreviewLayer] 가 전담한다:
  *
- * - **EditorInputLayer** (tap 경로 + stroke 경로):
- *   pointer event 추적 + [HandwritingViewModel.startLiveStroke] / continueLiveStroke /
+ * - **펜 · 지우개 처리기** (pointer event 는 그리기 루프가 추적한다):
+ *   [HandwritingViewModel.startLiveStroke] / continueLiveStroke /
  *   endLiveStroke / cancelLiveStroke / eraseStrokeElementsAt / updateEraserCursor /
  *   clearEraserCursor / withdrawEraserCursor / endErasing dispatch.
  * - **InkPreviewLayer (본 Composable)**: [HandwritingViewModel.liveStroke] +
@@ -99,7 +99,7 @@ import com.starpiece.typen.presentation.rendering.StrokePathGenerator
  *
  * 두 Layer 는 EditorCanvas 의 Box 안 sibling 으로 placement 되며, [HandwritingViewModel] 의
  * [HandwritingViewModel.liveStroke] / [HandwritingViewModel.eraserCursor] StateFlow 가 두 Layer
- * 간 데이터 흐름의 SSoT 다 (EditorInputLayer 가 mutate, InkPreviewLayer 가 collect — Compose
+ * 간 데이터 흐름의 SSoT 다 (펜 · 지우개 처리기가 mutate, InkPreviewLayer 가 collect — Compose
  * unidirectional data flow 정합).
  *
  * # 좌표 변환 path
@@ -147,7 +147,7 @@ import com.starpiece.typen.presentation.rendering.StrokePathGenerator
  * @see HandwritingViewModel.eraserCursor
  * @see BrushPathBuilder
  * @see StrokePathGenerator
- * @see com.starpiece.typen.presentation.compose.screens.layers.EditorInputLayer
+ * @see com.starpiece.typen.presentation.compose.screens.input.EditorInputLayer
  * @see com.starpiece.typen.presentation.compose.screens.layers.CursorLayer
  * @see com.starpiece.typen.presentation.compose.screens.EditorCanvas
  */

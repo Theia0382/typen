@@ -2,6 +2,7 @@ package com.starpiece.typen.presentation.gesture
 
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
+import com.starpiece.typen.sourcegate.kotlinCodeOnly
 import org.junit.Test
 import java.io.File
 
@@ -47,13 +48,6 @@ class GesturePurityGateTest {
 
     private val allFiles: List<File> by lazy { ktFiles(gestureDir) + ktFiles(inputDir) + ktFiles(pointerKindDir) }
 
-    /** 블록 주석 · 줄 주석 · 문자열 리터럴(삼중 따옴표 포함)을 지운 코드. */
-    private fun codeOnly(source: String): String = source
-        .replace(Regex("""/\*[\s\S]*?\*/"""), " ")
-        .replace(Regex("\"\"\"[\\s\\S]*?\"\"\""), "\"\"")
-        .replace(Regex(""""(?:\\.|[^"\\\n])*""""), "\"\"")
-        .replace(Regex("""//[^\n]*"""), " ")
-
     @Test
     fun `gesture module directories exist and contain kotlin files`() {
         for (dir in listOf(gestureDir, inputDir, pointerKindDir)) {
@@ -72,7 +66,7 @@ class GesturePurityGateTest {
     @Test
     fun `no gesture module code uses an android or androidx qualified name`() {
         val offenders = allFiles.mapNotNull { file ->
-            frameworkQualifiedNameRegex.find(codeOnly(file.readText()))?.let { "${file.path}: ${it.value}" }
+            frameworkQualifiedNameRegex.find(kotlinCodeOnly(file.readText()))?.let { "${file.path}: ${it.value}" }
         }
         assertThat(offenders).isEmpty()
     }
@@ -115,11 +109,11 @@ class GesturePurityGateTest {
         assertThat(frameworkImportRegex.containsMatchIn("import androidx.compose.runtime.Composable")).isTrue()
         assertThat(frameworkImportRegex.containsMatchIn("import com.starpiece.typen.domain.layout.model.PointPx")).isFalse()
 
-        assertThat(frameworkQualifiedNameRegex.containsMatchIn(codeOnly("""    android.util.Log.d(TAG, "x")"""))).isTrue()
-        assertThat(frameworkQualifiedNameRegex.containsMatchIn(codeOnly("    val id = android.R.string.ok"))).isTrue()
-        assertThat(frameworkQualifiedNameRegex.containsMatchIn(codeOnly("// androidx.compose 는 쓰지 않는다"))).isFalse()
-        assertThat(frameworkQualifiedNameRegex.containsMatchIn(codeOnly("/** androidx `PointerType` 에 의존하지 않도록 */"))).isFalse()
-        assertThat(frameworkQualifiedNameRegex.containsMatchIn(codeOnly("""val action = "android.intent""""))).isFalse()
+        assertThat(frameworkQualifiedNameRegex.containsMatchIn(kotlinCodeOnly("""    android.util.Log.d(TAG, "x")"""))).isTrue()
+        assertThat(frameworkQualifiedNameRegex.containsMatchIn(kotlinCodeOnly("    val id = android.R.string.ok"))).isTrue()
+        assertThat(frameworkQualifiedNameRegex.containsMatchIn(kotlinCodeOnly("// androidx.compose 는 쓰지 않는다"))).isFalse()
+        assertThat(frameworkQualifiedNameRegex.containsMatchIn(kotlinCodeOnly("/** androidx `PointerType` 에 의존하지 않도록 */"))).isFalse()
+        assertThat(frameworkQualifiedNameRegex.containsMatchIn(kotlinCodeOnly("""val action = "android.intent""""))).isFalse()
 
         assertThat(presentationImportRegex.find("import com.starpiece.typen.presentation.rendering.PageLocalHit")?.groupValues?.get(1))
             .isEqualTo("rendering.PageLocalHit")

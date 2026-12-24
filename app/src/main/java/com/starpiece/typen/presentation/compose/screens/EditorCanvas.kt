@@ -69,9 +69,9 @@ import com.starpiece.typen.presentation.compose.screens.layers.visiblePageRectsC
 import com.starpiece.typen.presentation.compose.screens.layers.ShapeLayer
 import com.starpiece.typen.presentation.compose.screens.components.SelectedElementContextMenu
 import com.starpiece.typen.presentation.compose.screens.components.TextContextMenu
+import com.starpiece.typen.presentation.compose.screens.input.EditorInputLayer
 import com.starpiece.typen.presentation.compose.screens.layers.ComposingUnderlineLayer
 import com.starpiece.typen.presentation.compose.screens.layers.CursorLayer
-import com.starpiece.typen.presentation.compose.screens.layers.EditorInputLayer
 import com.starpiece.typen.presentation.compose.screens.layers.InkPreviewLayer
 import com.starpiece.typen.presentation.compose.screens.layers.LocalUptimeClock
 import com.starpiece.typen.presentation.compose.screens.layers.RevealHighlightLayer
@@ -263,14 +263,14 @@ internal const val EDITOR_CANVAS_LOG_TAG = "EditorCanvas"
  *
  * | gesture | PointerType | 처리 |
  * |---------|-------------|------|
- * | 1-finger drag | Touch | [EditorInputLayer] → `ViewportTransform`(factor=1f) → onViewportTransform (엔진 진입 판정 — 도형 도구 무장 중이면 도형 path, 손가락-펜 켬이면 손글씨 path. 손가락-펜 켬이라도 텍스트 선택 핸들 · 선택된 element 위 down 은 그 조작) |
+ * | 1-finger drag | Touch | [EditorInputLayer] → `ViewportTransform`(factor=1f) → onViewportTransform (엔진 진입 판정 — 도형 도구 무장 중이면 도형 path, 올가미 모드면 현재 선택 위는 그 조작 · 그 밖은 올가미 path, 손가락-펜 켬이면 손글씨 path. 손가락-펜 켬이라도 텍스트 선택 핸들 · 선택된 element 위 down 은 그 조작) |
  * | 1-finger drag | Eraser (지우개 끝 · 측면 버튼을 누른 스타일러스) | [EditorInputLayer] 지우개 path (엔진 진입 판정 — InputMode · 현재 도구 무관, 지우개 도구 설정) |
- * | 1-finger drag | Stylus | [EditorInputLayer] 손글씨 path (엔진 진입 판정 — 도형 도구 무장 중이면 도형 path) |
+ * | 1-finger drag | Stylus | [EditorInputLayer] 손글씨 path (엔진 진입 판정 — 도형 도구 무장 중이면 도형 path, 올가미 모드면 올가미 path) |
  * | 2-finger pinch | 세는 Touch 둘(스타일러스 · 지우개 입력이 눌린 동안은 제외, 손가락 그리기 중이면 시작 창 안) | [EditorInputLayer] → `ViewportTransform`(zoom + pan) → onViewportTransform |
  * | 2-finger drag | 세는 Touch 둘(위와 같음) | [EditorInputLayer] → `ViewportTransform`(pan) → onViewportTransform |
- * | 1-finger tap | Touch | [EditorInputLayer] (TextInput → MoveCursor / element hit → 선택·조작 — 엔진 진입 판정: 도형 도구 무장 중이면 도형 path. 손가락-펜 켬이면 손글씨 path 가 slop 이내 150 ms 이하 tap 을 판정해 잉크를 거두고 이 처리로 넘긴다) |
+ * | 1-finger tap | Touch | [EditorInputLayer] (TextInput → MoveCursor / element hit → 선택·조작 — 엔진 진입 판정: 도형 도구 무장 중이면 도형 path, 올가미 모드면 현재 선택 위는 메뉴 · 그 밖은 선택 해제. 손가락-펜 켬이면 손글씨 path 가 slop 이내 150 ms 이하 tap 을 판정해 잉크를 거두고 이 처리로 넘긴다) |
  * | 1-finger tap | Eraser | [EditorInputLayer] 지우개 path (InputMode 무관, 엔진 진입 판정) |
- * | 1-finger tap | Stylus | [EditorInputLayer] 손글씨 path (엔진 진입 판정 — 도형 도구 무장 중이면 도형 path) |
+ * | 1-finger tap | Stylus | [EditorInputLayer] 손글씨 path (엔진 진입 판정 — 도형 도구 무장 중이면 도형 path, 올가미 모드면 올가미 path) |
  * | 1-pointer 누르기 · 끌기 · 떼기 (이미지 배치 모드) | 무관 | [EditorInputLayer] 배치 고스트 끌기 → 떼면 배치 확정 (엔진 진입 판정이 지우개 입력 · 손글씨 · 무시보다 먼저 배치로 보낸다 — [ImageViewModel.updatePlacementGhost] · [ImageViewModel.commitPlacement] 에 호출 시점의 편집 세대 layoutEngine 을 넘긴다) |
  *
  * # 좌표 정합 매트릭스
@@ -707,9 +707,8 @@ internal fun EditorCanvas(
     }
 
     // 포인터 배치 마크 래핑 — [EditorInputLayer.onTapDispatched] 하향 콜백을 지역 래핑해
-    //   파라미터 추가 0 으로 마크를 얻는다. `dispatchTapAtScreenPixel` 은 `MoveCursor` dispatch
-    //   직후 무조건 [onTapDispatched] 를 호출하므로(`EditorInputLayer.kt` `awaitEachGesture` tap
-    //   분기), 콜백 호출 시점의 VM `cursor`/`lastOutcome` 이 곧 이 tap 의 결과다(dispatch 는
+    //   파라미터 추가 0 으로 마크를 얻는다. `TextInputHandler` 는 `MoveCursor` dispatch
+    //   직후 무조건 [onTapDispatched] 를 호출하므로, 콜백 호출 시점의 VM `cursor`/`lastOutcome` 이 곧 이 tap 의 결과다(dispatch 는
     //   suspend 지점 0 으로 Main.immediate 완주). 커서가 바뀌었고 히트 실패로 인한 접기 착지가
     //   아닌 경우만 마크한다 — 같은 자리 재탭, 그리고 텍스트로 해상되지 않아 활성 선택을 접기만
     //   한 tap 은 찍은 지점에 커서를 놓은 것이 아니므로 마크에서 제외한다(추종 억제가 불필요한
@@ -726,8 +725,8 @@ internal fun EditorCanvas(
     // long-press 배치 마크 래핑 — [EditorInputLayer] 하향 [onTextSelectionDispatched] 를
     //   [onTapDispatchedWithFollowMark] 와 **동형**으로 지역 래핑한다. 포인터 배치의 정의는
     //   탭에 한정되지 않는다 — "화면을 직접 찍어(탭·long-press) 커서를 놓는 경로" 전체가 추종
-    //   트리거 집합에서 제외된다(renderer Spec §20.1). `dispatchSelectTextAtScreenPixel` 은
-    //   `SelectWordAt` dispatch **직후** 이 콜백을 호출하므로(`EditorInputLayer.kt`), 호출 시점의
+    //   트리거 집합에서 제외된다(renderer Spec §20.1). `TextInputHandler` 는
+    //   `SelectWordAt` dispatch **직후** 이 콜백을 호출하므로, 호출 시점의
     //   VM `cursor.value` 가 곧 "포인터가 놓은 커서" 다 — `SelectWordAt` 은 단어를 찾으면 그
     //   끝으로, 글자 밖이면 hit 지점으로 커서를 옮긴다.
     //   탭 래퍼와 **별 콜백**이라 long-press 경로의 `onTapDispatched` 호출 0 은 그대로 유지된다

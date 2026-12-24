@@ -1224,7 +1224,7 @@ graph LR
 - 포인터 종류(손가락 · 스타일러스 · 지우개 입력 · 마우스)와 손글씨 도구 선택 여부에 관계없이 누른 곳에 배치한다. 배치 모드 중에도 두 손가락으로 pan · zoom 할 수 있다 — 손가락 · 마우스로 끄는 중 두 번째 손가락이 닿으면 고스트만 거두고 viewport 변형으로 넘어간다(배치 모드 유지 — [Gesture Spec](../gesture/gesture-spec.md) §9). 마우스로 끄는 중에는 손가락 하나는 끌기를 끊지 않고 손가락 둘이면 viewport 로 넘어간다. 스타일러스 · 지우개 입력으로 끄는 동안 닿은 손가락은 하나든 둘이든 세지 않는다 — 끌기가 이어져 스타일러스를 뗀 곳에 배치된다([ADR-0207](../../Decisions/ADR-0207-다중포인터판정의Touch포인터수기준.md) — ADR-0165 5항의 이 부분을 부분 대체).
 - **끄는 중 시스템 터치 취소**(HOME · 최근 앱 · 시스템 제스처 · 손바닥 거부 등)는 확정이 아니다 — 고스트만 거두고 배치 모드는 유지되며, 다시 누르면 배치한다([ADR-0174](../../Decisions/ADR-0174-시스템터치취소의진행조작비확정과소비표지단일판별.md) · [Gesture Spec](../gesture/gesture-spec.md) §4.3). 떼어야 확정이다.
 
-코드 대응: `app/src/main/java/com/starpiece/typen/application/viewmodel/ImageViewModel.kt:commitPlacement` · `app/src/main/java/com/starpiece/typen/presentation/compose/screens/layers/EditorInputLayer.kt:resolvePlacementStart` · `app/src/main/java/com/starpiece/typen/presentation/compose/screens/layers/EditorInputLayer.kt:resolvePlacementMove`
+코드 대응: `app/src/main/java/com/starpiece/typen/application/viewmodel/ImageViewModel.kt:commitPlacement` · `app/src/main/java/com/starpiece/typen/presentation/compose/screens/input/PlacementInputHandler.kt:startPoint` · `app/src/main/java/com/starpiece/typen/presentation/compose/screens/input/PlacementInputHandler.kt:movePoint`
 
 ### 12.2 삽입 사각형 산식 [계약]
 

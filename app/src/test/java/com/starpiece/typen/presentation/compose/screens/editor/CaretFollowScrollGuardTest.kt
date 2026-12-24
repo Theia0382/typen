@@ -969,7 +969,7 @@ class CaretFollowScrollGuardTest : BaseTest() {
      * # 이 leg 이 필요한 이유 (병합 교차 결함)
      *
      * DOCUNOTE-252 는 포인터 배치 마크를 `onTapDispatched` 래핑에서만 세웠고, DOCUNOTE-242 의
-     * long-press 경로는 `onTapDispatched` 를 호출하지 않는다(`dispatchSelectTextAtScreenPixel` 은
+     * long-press 경로는 `onTapDispatched` 를 호출하지 않는다(`TextInputHandler.longPress` 는
      * `onTextSelectionDispatching`/`onTextSelectionDispatched` 만 호출하며, 242 의 `TextLongPress`
      * 라우팅 가드가 "`onTapDispatched` 0 회"를 명시 단언한다). 그런데 `SelectWordAt` 은 커서를
      * 이동시키므로(`WordSelected` 면 단어 끝, `WordAbsentCaretPlaced` 면 hit 지점) 마크 없이는
@@ -1360,7 +1360,7 @@ class CaretFollowScrollGuardTest : BaseTest() {
      * 낙하하고, 그 낙하는 IME 세션을 비활성화한다(254 `tapOutsidePage_deactivates` 동형).
      * 첫 tap 은 페이지 우측 안쪽(세션 활성 + 사슬 시작)에 두고, 둘째 tap 은 그로부터 80px
      * (< 슬롭 100px) 떨어진 우 회색을 사슬 창 안에서 두드린다 — `TextMultiTap` 이 산출되어
-     * `dispatchSelectTextAtScreenPixel` 이 미발생으로 낙하하는 경로를 실제로 태운다(mock VM
+     * `TextInputHandler.multiTap` 이 미발생으로 낙하하는 경로를 실제로 태운다(mock VM
      * leg 은 [com.starpiece.typen.presentation.compose.screens.layers.TextMultiTapRoutingTest]
      * 가 담당).
      */
@@ -1419,7 +1419,7 @@ class CaretFollowScrollGuardTest : BaseTest() {
      * viewport-local y 가 `[vh − 0.04·vh, vh − 12.5)` 에 드는 마지막 단락이다(상한 12.5 = 핸들 원
      * 반지름 — 원 중심이 뷰포트 안에 있어야 down 이 입력 레이어에 닿는다). end 핸들 원 중심 =
      * 마지막 selection rect 의 우하단 + (12.5, 12.5)(size 25px · density 1, `E2E-H1` 과 동형).
-     * grab 오프셋은 down 위치 기준(`TextSelectionGestureSession.downPx`)이라 원 중심을 down
+     * grab 오프셋은 down 위치 기준(`SelectionDragSession.downPx`)이라 원 중심을 down
      * 하면 `target = pointer − (12.5, 12.5 + 줄높이/2)` = focusRef 기준이 된다.
      *
      * 첫 이동(+40px, 수평)은 슬롭 초과로 grab 을 성립시키되 target x 가 텍스트 폭을 넘어

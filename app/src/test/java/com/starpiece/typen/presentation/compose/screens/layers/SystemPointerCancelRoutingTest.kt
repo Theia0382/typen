@@ -10,6 +10,7 @@ import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.IntSize
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.BaseTest
 import com.starpiece.typen.application.viewmodel.EditorViewModel
@@ -46,6 +47,7 @@ import com.starpiece.typen.core.document.geometry.RectEMU
 import com.starpiece.typen.core.document.shape.ShapeGeometry
 import com.starpiece.typen.core.document.shape.ShapeStyle
 import com.starpiece.typen.core.document.shape.ShapeType
+import com.starpiece.typen.presentation.compose.screens.input.EditorInputLayer
 import com.starpiece.typen.presentation.input.InputMode
 import com.starpiece.typen.presentation.rendering.ViewportManagerImpl
 import io.mockk.every
@@ -67,8 +69,8 @@ import com.starpiece.typen.core.document.testing.testMedia
 import com.starpiece.typen.core.document.testing.testImage
 
 /**
- * 편집 캔버스 입력 계층의 시스템 터치 취소 처분 — 실 [EditorInputLayer] 노드에 "누르기 → 끌기 → 취소" 를
- * 주입해, 진행 중 조작이 확정되지 않음을 잰다. 각 leg 는 같은 입력을 손을 떼어 끝낸 대조 leg 와 짝이다.
+ * 편집 캔버스 입력 계층의 시스템 터치 취소 처분(element 끌기는 두 번째 손가락도) — 실 [EditorInputLayer] 노드에
+ * "누르기 → 끌기 → 취소" 를 주입해, 진행 중 조작이 확정되지 않음을 잰다. 각 leg 는 같은 입력을 손을 떼어 끝낸 대조 leg 와 짝이다.
  *
  * # 주입 경로
  *
@@ -84,7 +86,8 @@ import com.starpiece.typen.core.document.testing.testImage
  * 아무것도 진행되지 않았다면 "확정 없음" 은 공허하다.
  *
  * 검증 항목:
- * 1. 미선택 도형 본체를 바로 끌다 취소 — 변형 확정 dispatch 0, 기하는 끌기 전, 선택은 남음 / 대조: 떼면 확정
+ * 1. 미선택 도형 본체를 바로 끌다 취소 — 변형 확정 dispatch 0, 기하는 끌기 전, 선택은 남음 / 대조: 떼면 확정.
+ *    끌다 두 번째 손가락이 닿아도 같고, 그 gesture 는 viewport 변형으로 이어진다
  * 2. crop 세션의 crop 핸들을 끌다 취소 — crop rect 가 끌기 전, 세션 유지 / 대조: 떼면 끈 창이 남음
  * 3. tap 대기 — 텍스트 위 누름 취소: 커서 이동 0 / 미선택 도형 위 누름 취소: 선택 없음 / 도형 선택 중 텍스트 위
  *    누름 취소: 선택 유지. 대조: 각각 떼면 기존 처분
@@ -144,6 +147,8 @@ class SystemPointerCancelRoutingTest : BaseTest() {
 
     private val pageId = PageId.generate()
 
+    private val transforms = mutableListOf<TransformState>()
+
     // ========================================================================
     // 1. element 본체 끌기
     // ========================================================================
@@ -163,6 +168,26 @@ class SystemPointerCancelRoutingTest : BaseTest() {
         assertThat(h.shapes.selectedElement.value?.transform).isEqualTo(ElementTransform.IDENTITY)
         assertThat(h.shapes.mode.value).isEqualTo(ElementTransformMode.SELECTED)
         assertThat(h.shapes.selectedId.value).isEqualTo(shape.id)
+    }
+
+    @Test
+    fun `도형을 끌다 두 번째 손가락이 닿으면 확정하지 않고 끌기 전으로 돌린 뒤 viewport 로 잇는다`() {
+        val h = elementHarness(overlays = listOf(shape))
+
+        touch { down(0, Offset(150f, 150f)); moveTo(0, Offset(190f, 150f)); moveTo(0, Offset(230f, 150f)) }
+        assertThat(h.shapes.mode.value).isEqualTo(ElementTransformMode.MOVING)
+        assertThat(h.shapes.selectedElement.value?.transform).isEqualTo(ElementTransform(offsetX = 1_016_000L))
+        assertThat(transforms).isEmpty()
+
+        touch { down(1, Offset(350f, 300f)); moveTo(1, Offset(380f, 300f)) }
+        // 손을 떼기 전 — 두 번째 손가락이 닿은 프레임에 되돌린다.
+        assertThat(h.shapes.selectedElement.value?.transform).isEqualTo(ElementTransform.IDENTITY)
+        assertThat(transforms).isNotEmpty()
+
+        touch { up(1); up(0) }
+        assertThat(h.overlayCommits).isEmpty()
+        assertThat(h.shapes.selectedElement.value?.transform).isEqualTo(ElementTransform.IDENTITY)
+        assertThat(h.shapes.mode.value).isEqualTo(ElementTransformMode.SELECTED)
     }
 
     @Test
@@ -535,6 +560,9 @@ class SystemPointerCancelRoutingTest : BaseTest() {
                     dpi = dpi,
                     tickClock = { composeTestRule.mainClock.currentTime },
                     onTapDispatched = onTapDispatched,
+                    onViewportTransform = { transforms += it },
+                    viewportCalculator = viewportManager,
+                    viewportSizeProvider = { IntSize(nodeWidthPx.toInt(), nodeHeightPx.toInt()) },
                     shapeViewModel = shapeViewModel,
                     elementControllers = elementControllers,
                     modifier = Modifier.testTag(tag)

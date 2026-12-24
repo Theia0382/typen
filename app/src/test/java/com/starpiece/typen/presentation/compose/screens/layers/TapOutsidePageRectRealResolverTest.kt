@@ -4,25 +4,34 @@ import androidx.compose.ui.input.pointer.PointerType
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.BaseTest
 import com.starpiece.typen.application.viewmodel.EditorViewModel
-import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.domain.editor.CursorTarget
 import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.domain.editor.ExecutionOutcome
-import com.starpiece.typen.domain.editor.TextSelectionUnit
+import com.starpiece.typen.domain.editor.LayoutBasis
 import com.starpiece.typen.domain.layout.PageFlowAxis
 import com.starpiece.typen.domain.layout.TransformState
+import com.starpiece.typen.core.document.geometry.PointEMU
+import com.starpiece.typen.domain.layout.model.PointPx
 import com.starpiece.typen.presentation.compose.screens.editor.PageNavigationGuardHarness
+import com.starpiece.typen.presentation.compose.screens.input.PlacementInputHandler
+import com.starpiece.typen.presentation.compose.screens.input.TapSession
+import com.starpiece.typen.presentation.compose.screens.input.TextInputHandler
+import com.starpiece.typen.presentation.compose.screens.input.handleAnchorsAt
+import com.starpiece.typen.presentation.compose.screens.input.isPageLocalOutsideSpan
+import com.starpiece.typen.presentation.compose.screens.input.recordingEditor
+import com.starpiece.typen.presentation.compose.screens.input.testMapping
+import com.starpiece.typen.presentation.compose.screens.input.testPlacementHandler
+import com.starpiece.typen.presentation.compose.screens.input.testTextInputCallbacks
+import com.starpiece.typen.presentation.compose.screens.input.testTextInputHandler
+import com.starpiece.typen.presentation.compose.screens.input.touchUpAt
 import com.starpiece.typen.presentation.rendering.ViewportManagerImpl
-import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import org.junit.Test
 
 /**
- * [dispatchTapAtScreenPixel] / [dispatchSelectTextAtScreenPixel](`unit = Word`) 의 페이지
+ * [TextInputHandler.tap] · [TextInputHandler.longPress] · [PlacementInputHandler.startPoint] 의 페이지
  * 사각형 밖
  * (editor Spec §18.8·§24.5 — 문서 세로 extent 밖 또는 페이지 안이나 좌우 회색) 판정을 실
  * [ViewportManagerImpl] 좌표 변환으로
@@ -45,21 +54,14 @@ class TapOutsidePageRectRealResolverTest : BaseTest() {
         val editorViewModel = mockk<EditorViewModel>(relaxed = true)
         var onTapDispatchedCalls = 0
         var onTapOutsidePageCalls = 0
-        dispatchTapAtScreenPixel(
-            documentProvider = { document },
-            editorViewModel = editorViewModel,
-            inputCoordinateResolver = resolver,
-            transformStateProvider = { TransformState.IDENTITY },
-            transformOriginScreenXProvider = { 0f },
-            transformOriginScreenYProvider = { 0f },
-            dpi = dpi,
-            screenX = screenX,
-            screenY = screenY,
-            pointerType = PointerType.Touch,
-            onTapDispatched = { onTapDispatchedCalls++ },
-            onTapOutsidePage = { onTapOutsidePageCalls++ },
-            resumesEditing = false
-        )
+        testTextInputHandler(
+            mapping = testMapping({ document }, resolver, dpi),
+            editing = editorViewModel,
+            callbacks = testTextInputCallbacks(
+                onTapDispatched = { onTapDispatchedCalls++ },
+                onTapOutsidePage = { onTapOutsidePageCalls++ }
+            )
+        ).tap(PointPx(screenX, screenY), touchUpAt(PointPx(screenX, screenY)), TapSession())
         return TapResult(editorViewModel, onTapDispatchedCalls, onTapOutsidePageCalls)
     }
 
@@ -81,7 +83,7 @@ class TapOutsidePageRectRealResolverTest : BaseTest() {
         val result = tap(screenX, screenY)
         verify(exactly = 1) {
             result.editorViewModel.dispatch(
-                EditorCommand.MoveCursor(CursorTarget.Coordinate(document.pages.first().id, expected))
+                EditorCommand.MoveCursor(CursorTarget.Coordinate(document.pages.first().id, expected, basis = LayoutBasis(document)))
             )
         }
         assertThat(result.onTapDispatchedCalls).isEqualTo(1)
@@ -109,56 +111,54 @@ class TapOutsidePageRectRealResolverTest : BaseTest() {
     @Test
     fun `long-press outside page rect dispatches nothing`() {
         for ((x, y) in listOf(-10f to 100f, 410f to 100f)) {
-            val editorViewModel = mockk<EditorViewModel>(relaxed = true)
+            val editorViewModel = recordingEditor(ExecutionOutcome.WordSelected)
             var onDispatchedCalls = 0
-            val outcome = dispatchSelectTextAtScreenPixel(
-                documentProvider = { document },
-                editorViewModel = editorViewModel,
-                inputCoordinateResolver = resolver,
-                transformStateProvider = { TransformState.IDENTITY },
-                transformOriginScreenXProvider = { 0f },
-                transformOriginScreenYProvider = { 0f },
-                dpi = dpi,
-                screenX = x,
-                screenY = y,
-                pointerType = PointerType.Touch,
-                unit = TextSelectionUnit.Word,
-                onDispatched = { onDispatchedCalls++ }
+            val text = testTextInputHandler(
+                mapping = testMapping({ document }, resolver, dpi),
+                editing = editorViewModel,
+                callbacks = testTextInputCallbacks(onTextSelectionDispatched = { onDispatchedCalls++ }),
+                anchors = { handleAnchorsAt(document.pages.first().id, PointEMU(0L, 0L)) }
             )
+            val drag = text.newDrag(downPx = PointPx(x, y))
+            text.longPress(PointPx(x, y), PointerType.Touch, tapCount = 1, TapSession(), drag)
             verify(exactly = 0) { editorViewModel.dispatch(any()) }
             assertThat(onDispatchedCalls).isEqualTo(0)
-            assertThat(outcome).isNull()
+            assertThat(drag.dragActive).isFalse()
         }
     }
 
     @Test
     fun `long-press inside page rect dispatches SelectWordAt`() {
-        val editorViewModel = mockk<EditorViewModel>(relaxed = true)
-        every { editorViewModel.lastOutcome } returns
-            MutableStateFlow<ExecutionOutcome>(ExecutionOutcome.WordSelected).asStateFlow()
+        val editorViewModel = recordingEditor(ExecutionOutcome.WordSelected)
         var onDispatchedCalls = 0
-        val outcome = dispatchSelectTextAtScreenPixel(
-            documentProvider = { document },
-            editorViewModel = editorViewModel,
-            inputCoordinateResolver = resolver,
-            transformStateProvider = { TransformState.IDENTITY },
-            transformOriginScreenXProvider = { 0f },
-            transformOriginScreenYProvider = { 0f },
-            dpi = dpi,
-            screenX = 200f,
-            screenY = 100f,
-            pointerType = PointerType.Touch,
-            unit = TextSelectionUnit.Word,
-            onDispatched = { onDispatchedCalls++ }
+        val text = testTextInputHandler(
+            mapping = testMapping({ document }, resolver, dpi),
+            editing = editorViewModel,
+            callbacks = testTextInputCallbacks(onTextSelectionDispatched = { onDispatchedCalls++ }),
+            anchors = { handleAnchorsAt(document.pages.first().id, PointEMU(0L, 0L)) }
         )
+        val drag = text.newDrag(downPx = PointPx(200f, 100f))
+        text.longPress(PointPx(200f, 100f), PointerType.Touch, tapCount = 1, TapSession(), drag)
         // 수기 독립 리터럴 — (200px, 100px) × 5,715 EMU/px = (1,143,000, 571,500), page 1(margins 0).
         verify(exactly = 1) {
             editorViewModel.dispatch(
-                EditorCommand.SelectWordAt(document.pages.first().id, PointEMU(1_143_000, 571_500))
+                EditorCommand.SelectWordAt(document.pages.first().id, PointEMU(1_143_000, 571_500), LayoutBasis(document))
             )
         }
         assertThat(onDispatchedCalls).isEqualTo(1)
-        assertThat(outcome).isEqualTo(ExecutionOutcome.WordSelected)
+        assertThat(drag.dragActive).isTrue()
+    }
+
+    @Test
+    fun `long-press that selects no word opens no drag even with handles showing`() {
+        val text = testTextInputHandler(
+            mapping = testMapping({ document }, resolver, dpi),
+            editing = recordingEditor(ExecutionOutcome.WordAbsentCaretPlaced),
+            anchors = { handleAnchorsAt(document.pages.first().id, PointEMU(0L, 0L)) }
+        )
+        val drag = text.newDrag(downPx = PointPx(200f, 100f))
+        text.longPress(PointPx(200f, 100f), PointerType.Touch, tapCount = 1, TapSession(), drag)
+        assertThat(drag.dragActive).isFalse()
     }
 
     // ============================================================
@@ -172,24 +172,17 @@ class TapOutsidePageRectRealResolverTest : BaseTest() {
     private val twoPageDocument: Document = PageNavigationGuardHarness.buildStaticDocument(2)
 
     private fun tapOnTwoPages(screenX: Float, screenY: Float): TapResult {
-        val editorViewModel = mockk<EditorViewModel>(relaxed = true)
+        val editorViewModel = recordingEditor(ExecutionOutcome.WordSelected)
         var onTapDispatchedCalls = 0
         var onTapOutsidePageCalls = 0
-        dispatchTapAtScreenPixel(
-            documentProvider = { twoPageDocument },
-            editorViewModel = editorViewModel,
-            inputCoordinateResolver = resolver,
-            transformStateProvider = { TransformState.IDENTITY },
-            transformOriginScreenXProvider = { 0f },
-            transformOriginScreenYProvider = { 0f },
-            dpi = dpi,
-            screenX = screenX,
-            screenY = screenY,
-            pointerType = PointerType.Touch,
-            onTapDispatched = { onTapDispatchedCalls++ },
-            onTapOutsidePage = { onTapOutsidePageCalls++ },
-            resumesEditing = false
-        )
+        testTextInputHandler(
+            mapping = testMapping({ twoPageDocument }, resolver, dpi),
+            editing = editorViewModel,
+            callbacks = testTextInputCallbacks(
+                onTapDispatched = { onTapDispatchedCalls++ },
+                onTapOutsidePage = { onTapOutsidePageCalls++ }
+            )
+        ).tap(PointPx(screenX, screenY), touchUpAt(PointPx(screenX, screenY)), TapSession())
         return TapResult(editorViewModel, onTapDispatchedCalls, onTapOutsidePageCalls)
     }
 
@@ -223,40 +216,25 @@ class TapOutsidePageRectRealResolverTest : BaseTest() {
     @Test
     fun `G6 long-press in the gap dispatches nothing`() {
         for (y in listOf(902f, 907f)) {
-            val editorViewModel = mockk<EditorViewModel>(relaxed = true)
+            val editorViewModel = recordingEditor(ExecutionOutcome.WordSelected)
             var onDispatchedCalls = 0
-            val outcome = dispatchSelectTextAtScreenPixel(
-                documentProvider = { twoPageDocument },
-                editorViewModel = editorViewModel,
-                inputCoordinateResolver = resolver,
-                transformStateProvider = { TransformState.IDENTITY },
-                transformOriginScreenXProvider = { 0f },
-                transformOriginScreenYProvider = { 0f },
-                dpi = dpi,
-                screenX = 200f,
-                screenY = y,
-                pointerType = PointerType.Touch,
-                unit = TextSelectionUnit.Word,
-                onDispatched = { onDispatchedCalls++ }
+            val text = testTextInputHandler(
+                mapping = testMapping({ twoPageDocument }, resolver, dpi),
+                editing = editorViewModel,
+                callbacks = testTextInputCallbacks(onTextSelectionDispatched = { onDispatchedCalls++ }),
+                anchors = { handleAnchorsAt(twoPageDocument.pages.first().id, PointEMU(0L, 0L)) }
             )
+            val drag = text.newDrag(downPx = PointPx(200f, y))
+            text.longPress(PointPx(200f, y), PointerType.Touch, tapCount = 1, TapSession(), drag)
             verify(exactly = 0) { editorViewModel.dispatch(any()) }
             assertThat(onDispatchedCalls).isEqualTo(0)
-            assertThat(outcome).isNull()
+            assertThat(drag.dragActive).isFalse()
         }
     }
 
     @Test
     fun `G6 image placement does not start in the gap but starts inside the second page`() {
-        fun start(y: Float) = resolvePlacementStart(
-            documentProvider = { twoPageDocument },
-            resolver = resolver,
-            screenX = 200f,
-            screenY = y,
-            dpi = dpi,
-            transformStateProvider = { TransformState.IDENTITY },
-            transformOriginScreenXProvider = { 0f },
-            transformOriginScreenYProvider = { 0f }
-        )
+        fun start(y: Float) = testPlacementHandler(testMapping({ twoPageDocument }, resolver, dpi)).startPoint(PointPx(200f, y))
         assertThat(start(902f)).isNull()
         assertThat(start(907f)).isNull()
         assertThat(start(920f)?.pageId).isEqualTo(twoPageDocument.pages[1].id)

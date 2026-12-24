@@ -10,6 +10,10 @@ import com.starpiece.typen.domain.common.input.PointerKind
 import com.starpiece.typen.core.document.model.PageId
 import com.starpiece.typen.domain.layout.model.PointPx
 import com.starpiece.typen.core.document.geometry.PointEMU
+import com.starpiece.typen.presentation.compose.screens.input.resolveInputPointerKind
+import com.starpiece.typen.presentation.compose.screens.input.toGrabBase
+import com.starpiece.typen.presentation.compose.screens.input.toPointPx
+import com.starpiece.typen.presentation.compose.screens.input.toPointerKind
 import com.starpiece.typen.presentation.gesture.GrabBase
 import com.starpiece.typen.presentation.rendering.PageLocalHit
 import org.junit.Test

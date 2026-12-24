@@ -1,4 +1,4 @@
-package com.starpiece.typen.presentation.compose.screens.layers
+package com.starpiece.typen.presentation.compose.screens.input
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.IntSize
@@ -24,7 +24,7 @@ internal object TextSelectionEdgeScroll {
     /**
      * 정지 손가락에서도 스크롤을 이어가는 tick 의 **웨이크업 상한**(ms) — 어댑터가 다음 포인터
      * 이벤트 대기에 거는 타임아웃 값이다. tick 프레임의 Δt 는 이 값이 **아니라** 주입 시계
-     * ([LocalUptimeClock] — 포인터 이벤트와 같은 시각축)의 실 경과다. 따라서 tick 이 이 값보다 늦게
+     * ([LocalUptimeClock][com.starpiece.typen.presentation.compose.screens.layers.LocalUptimeClock] — 포인터 이벤트와 같은 시각축)의 실 경과다. 따라서 tick 이 이 값보다 늦게
      * 깨어나도(코루틴 재개 지연 — 8 ms 상한에서 실 주기 10~12 ms 실측) 그 실 경과가 그대로 스텝에
      * 실려 초당 이동량은 발화 주기와 무관하고, 늦게 깨어난 만큼은 한 스텝의 크기가 커질 뿐이다
      * (상한은 [MAX_STEP_DT_MS]).

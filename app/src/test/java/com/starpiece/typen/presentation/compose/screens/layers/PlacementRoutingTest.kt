@@ -22,7 +22,6 @@ import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.BaseTest
 import com.starpiece.typen.application.viewmodel.EditorViewModel
 import com.starpiece.typen.application.viewmodel.HandwritingViewModel
-import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.DocumentId
 import com.starpiece.typen.core.document.model.PageId
@@ -30,13 +29,15 @@ import com.starpiece.typen.core.document.model.PageMargins
 import com.starpiece.typen.core.document.model.PageSettings
 import com.starpiece.typen.core.document.model.PageSize
 import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.stroke.PenType
-import com.starpiece.typen.core.document.stroke.StrokePoint
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.domain.handwriting.model.PenConfig
+import com.starpiece.typen.core.document.stroke.PenType
+import com.starpiece.typen.core.document.stroke.StrokePoint
 import com.starpiece.typen.domain.layout.PageFlowAxis
 import com.starpiece.typen.domain.layout.TransformState
+import com.starpiece.typen.core.document.geometry.PointEMU
+import com.starpiece.typen.presentation.compose.screens.input.EditorInputLayer
 import com.starpiece.typen.presentation.input.InputMode
 import com.starpiece.typen.presentation.rendering.ViewportManagerImpl
 import io.mockk.every
@@ -77,6 +78,8 @@ import org.robolectric.annotation.Config
  *    있다) — 끌어 뗀 곳에 확정. 마우스(5)와 같은 기대를 Compose 주입기가 만들지 못하는 스타일러스 도구 종류로 잰다
  * 8. 배치 모드 — 스타일러스로 끄는 중 손가락 둘이 닿아도 세지 않는다(스타일러스가 눌린 동안 손가락은 그 조작을 빼앗지
  *    않는다) — 고스트를 거두지 않고 스타일러스를 뗀 곳에 확정. 7 과 같은 확정 점이 대조다
+ * 9. 배치 모드 — 손가락으로 끄는 중 두 번째 손가락이 닿으면 고스트를 1회 거두고, 두 손가락을 떼도 확정하지 않는다. 배치 모드는
+ *    남아 다음 누르기가 배치한다. 한 손가락으로 끌어 떼면 확정하는 1 이 대조다
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, qualifiers = "w1000dp-h1600dp")
@@ -239,6 +242,43 @@ class PlacementRoutingTest : BaseTest() {
         assertThat(ghosts).containsExactly(firstPageId to PointEMU(1_270_000L, 3_810_000L))
         assertThat(ghostClears).isEqualTo(1)
         assertThat(commits).isEmpty()
+    }
+
+    @Test
+    fun `배치 모드 - 손가락으로 끄는 중 두 번째 손가락이 닿으면 고스트를 거두고 떼도 확정하지 않는다`() {
+        compose(placementActive = true)
+
+        composeTestRule.onNodeWithTag(tag).performTouchInput {
+            down(0, Offset(100f, 300f))
+            moveTo(0, Offset(100f, 400f))
+        }
+        composeTestRule.waitForIdle()
+        // 두 번째 손가락 전 — 고스트가 끈 점까지 따라와 있다.
+        assertThat(ghosts.last()).isEqualTo(firstPageId to PointEMU(1_270_000L, 5_080_000L))
+        assertThat(ghostClears).isEqualTo(0)
+
+        composeTestRule.onNodeWithTag(tag).performTouchInput {
+            down(1, Offset(250f, 400f))
+            moveTo(1, Offset(280f, 400f))
+        }
+        composeTestRule.waitForIdle()
+        // 손을 떼기 전 — 두 번째 손가락이 닿은 프레임에 거둔다.
+        assertThat(ghostClears).isEqualTo(1)
+
+        composeTestRule.onNodeWithTag(tag).performTouchInput {
+            up(1)
+            up(0)
+        }
+        composeTestRule.waitForIdle()
+        assertThat(commits).isEmpty()
+        assertThat(ghostClears).isEqualTo(1)
+
+        composeTestRule.onNodeWithTag(tag).performTouchInput {
+            down(Offset(200f, 100f))
+            up()
+        }
+        composeTestRule.waitForIdle()
+        assertThat(commits).containsExactly(firstPageId to PointEMU(2_540_000L, 1_270_000L))
     }
 
     @Test

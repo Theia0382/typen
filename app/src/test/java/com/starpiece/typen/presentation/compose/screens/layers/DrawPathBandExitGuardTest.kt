@@ -15,7 +15,6 @@ import com.starpiece.typen.BaseTest
 import com.starpiece.typen.application.viewmodel.EditorViewModel
 import com.starpiece.typen.application.viewmodel.HandwritingViewModel
 import com.starpiece.typen.application.viewmodel.ShapeViewModel
-import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.DocumentId
 import com.starpiece.typen.core.document.model.Page
@@ -24,13 +23,15 @@ import com.starpiece.typen.core.document.model.PageMargins
 import com.starpiece.typen.core.document.model.PageSettings
 import com.starpiece.typen.core.document.model.PageSize
 import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.stroke.PenType
-import com.starpiece.typen.core.document.stroke.StrokePoint
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.domain.handwriting.model.PenConfig
+import com.starpiece.typen.core.document.stroke.PenType
+import com.starpiece.typen.core.document.stroke.StrokePoint
 import com.starpiece.typen.domain.layout.PageFlowAxis
 import com.starpiece.typen.domain.layout.TransformState
+import com.starpiece.typen.core.document.geometry.PointEMU
+import com.starpiece.typen.presentation.compose.screens.input.EditorInputLayer
 import com.starpiece.typen.presentation.input.InputMode
 import com.starpiece.typen.presentation.rendering.ViewportManagerImpl
 import io.mockk.every
@@ -45,7 +46,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * `runStrokePath` / `runShapePath` / `runEraserPath` 의 owner 기준 연속 사상과 페이지 사각형
+ * 펜 · 도형 · 지우개 처리기의 owner 기준 연속 사상과 페이지 사각형
  * 시작 게이트를 봉인한다(ADR-0127).
  *
  * # 규칙 요지
@@ -60,7 +61,7 @@ import org.robolectric.annotation.Config
  * - **지우개** — ADR-0121 그대로다: owner band 이탈 프레임은 지우기·커서 갱신을
  *   건너뛰고 커서만 숨긴다. 대상 page 는 첫 hit band 로 고정(X3).
  * - **시작 게이트** — 그리기·지우기의 시작은 페이지 사각형 안 down 에서만 일어난다. first hit
- *   직후 그 지점이 페이지 사각형 밖이면(`isTapOutsidePageRect`) 아무 것도 시작하지 않고
+ *   직후 그 지점이 페이지 사각형 밖이면(`ScreenPageMapping.isOutsidePageRect`) 아무 것도 시작하지 않고
  *   [EditorInputLayer]의 `onTapOutsidePage` 를 호출한 뒤 종료한다(editor Spec §24.5 여백 tap ① 과 같은 처분).
  * - **문서 위 · 아래 밖**(G16-6 · 7 · 8) — owner 기준 사상은 첫 page 위 · 마지막 page 아래에서도 좌표를
  *   내므로 손글씨는 그 점을 누적하고 도형도 그 무clamp 점을 그대로 넘긴다(아래 → 아랫변 밖, 위 → 윗변 밖).

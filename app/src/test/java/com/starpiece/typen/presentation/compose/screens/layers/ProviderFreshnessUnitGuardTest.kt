@@ -2,21 +2,24 @@ package com.starpiece.typen.presentation.compose.screens.layers
 
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.typen.BaseTest
-import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.Page
 import com.starpiece.typen.core.document.model.PageId
 import com.starpiece.typen.core.document.model.PageSettings
 import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.domain.layout.TransformState
+import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.domain.layout.model.PointPx
+import com.starpiece.typen.presentation.compose.screens.input.InputHitResolver
+import com.starpiece.typen.presentation.compose.screens.input.testHitMetrics
+import com.starpiece.typen.presentation.compose.screens.input.testMapping
 import com.starpiece.typen.presentation.gesture.HitTarget
 import com.starpiece.typen.presentation.rendering.InputCoordinateResolver
 import com.starpiece.typen.presentation.rendering.PageLocalHit
+import com.starpiece.typen.sourcegate.kotlinCodeOnly
 import io.mockk.every
 import io.mockk.mockk
-import org.junit.Test
 import java.io.File
+import org.junit.Test
 
 /**
  * `documentProvider` 최신성 단위 가드 — 입력 계층이 문서를 provider 로 받아 호출 시점에 평가하는지 순수 단위로 잰다.
@@ -32,7 +35,7 @@ import java.io.File
  * # 두 leg
  *
  * - **leg A (동작)** — 하나의 provider 인스턴스가 호출마다 다른 [Document] 를 돌려주도록 두고
- *   [resolveHit] 를 두 번 호출한다. 두 번째 호출 결과가 **두 번째 문서**에 귀속돼야 한다.
+ *   [InputHitResolver.resolveHit] 를 두 번 호출한다. 두 번째 호출 결과가 **두 번째 문서**에 귀속돼야 한다.
  *   resolver 스텁이 "인자로 받은 document" 로부터 답을 만들어내므로, 관측된 `pageId` 가 곧
  *   *hop 사슬이 leaf 인자 위치에 실제로 넘긴 문서*의 신원이다. 검출 범위는 **호출 간
  *   캐시(메모이즈) 회귀**로 한정된다 — `resolveHit` 호출 자체를 캐싱해 두 번째 호출이 첫 문서
@@ -107,8 +110,11 @@ class ProviderFreshnessUnitGuardTest : BaseTest() {
     // ============================================================
 
     @Test
-    fun `EditorInputLayer 에 값형 document 파라미터와 provider 지역 고정이 남아있지 않다`() {
-        val source = File(EDITOR_INPUT_LAYER_SOURCE_PATH).readText()
+    fun `입력 폴더에 값형 document 파라미터와 provider 지역 고정이 남아있지 않다`() {
+        val inputFiles = File(INPUT_SOURCE_DIRECTORY).walkTopDown().filter { it.isFile && it.extension == "kt" }.sortedBy { it.path }.toList()
+        assertWithMessage("입력 폴더의 .kt 파일 수 — 경로가 빗나가면 아래 잔존 단언이 아무것도 읽지 않고 통과한다")
+            .that(inputFiles.size).isAtLeast(MIN_INPUT_FILES)
+        val source = inputFiles.joinToString("\n") { it.readText() }
 
         // 값형 파라미터 family — 심볼명 비결속에 더해 nullable(`Document?`) · 기본값 동반
         //   (`= …`) · 어노테이션 선행 형태를 함께 포괄한다. 이 셋은 전부 동일한 stale 회귀인데
@@ -119,11 +125,19 @@ class ProviderFreshnessUnitGuardTest : BaseTest() {
             RegexOption.MULTILINE
         ).findAll(source).map { it.value.trim() }.toList()
         assertWithMessage(
-            "provider 승격 회귀 — EditorInputLayer 에 값형 `<symbol>: Document` 파라미터가 " +
+            "provider 승격 회귀 — 입력 폴더에 값형 `<symbol>: Document` 파라미터가 " +
                 "되살아났다(심볼명은 결속하지 않는다 — `document` 가 아닌 다른 이름으로 되살아나도 " +
                 "동일 회귀다). 값형이면 pointerInput handler coroutine 이 기동 시점 문서에 " +
                 "고정된다 (잔존=$valueFormParams)"
         ).that(valueFormParams).isEmpty()
+
+        // 문서를 들고 있는 프로퍼티 — 처리기 · 변환은 입력 코루틴 수명이라, 생성자 프로퍼티(`private val document: Document,`)로
+        //   문서를 받으면 만든 시점에 고정된다. gesture 하나 · tap 사슬의 해석 기준 네 칸만 문서를 담는다.
+        val storedDocuments = inputFiles.flatMap { file ->
+            STORED_DOCUMENT.findAll(kotlinCodeOnly(file.readText())).map { "${file.name}:${it.groupValues[1]}" }.toList()
+        }
+        assertWithMessage("문서를 담는 프로퍼티는 텍스트 조작의 해석 기준뿐이다")
+            .that(storedDocuments).containsExactlyElementsIn(INTERPRETATION_BASIS_PROPERTIES)
 
         // documentProvider() 를 지역 변수에 고정하는 형태 전부 — 직접 대입뿐 아니라 타입 표기
         //   동반(`val d: Document = …`) · wrapper 경유(`remember { … }` / `derivedStateOf { … }`)
@@ -140,7 +154,7 @@ class ProviderFreshnessUnitGuardTest : BaseTest() {
             //   (`onSelectionChanging()`) 앞에서 화면에 그려진 문서를 한 번 잡아 해석 기준으로 쓴다(EditorInputLayer
             //   `@param documentProvider` KDoc 의 예외). 다중 tap 은 사슬 첫 tap 이 잡은 문서가, 손가락 펜 켬의 손가락이
             //   넘긴 tap · 해제 tap · long-press 는 잉크 경로 첫머리가 잡은 문서가 먼저다. 그 형태(`BASIS_CAPTURE` 바로 뒤
-            //   훅 호출)만 뺀다.
+            //   훅 호출)만 뺀다. 네 조작이 한 함수(`interpretOnce`)를 거친다.
             .filterNot { BASIS_CAPTURE.matches(it) }
         // 멤버 대입으로 고정하는 형태 — 지역 변수 대신 객체 필드(`session.doc = documentProvider()`)에 문서를 넣어 두는 것도
         //   같은 동결이다. 명명 인자 `document = documentProvider()` 는 왼쪽에 점이 없어 검출되지 않는다.
@@ -159,29 +173,26 @@ class ProviderFreshnessUnitGuardTest : BaseTest() {
             "provider 멤버 고정 회귀 — documentProvider() (또는 그 파생·체이닝 결과)를 객체 필드에 대입해 고정했다. 문서화된 예외는 " +
                 "잉크 경로 첫머리 포착 하나뿐이다 (잔존=$memberPinResidue)"
         ).that(memberPinResidue).isEmpty()
-        val basisCaptures = BASIS_CAPTURE.findAll(source).count()
+        assertWithMessage("해석 기준 포착(`${BASIS_CAPTURE.pattern}`)은 한 곳이다")
+            .that(BASIS_CAPTURE.findAll(source).count()).isEqualTo(1)
+        assertWithMessage("해석 기준 포착(`${BASIS_CAPTURE.pattern}`)은 편집형 칸 확정 훅 바로 앞에 둔다")
+            .that(
+                Regex(BASIS_CAPTURE.pattern + """\s*\n\s*(?://[^\n]*\n\s*)*callbacks\.onSelectionChanging\(\)""").findAll(source).count()
+            ).isEqualTo(1)
         assertWithMessage(
-            "해석 기준 포착(`${BASIS_CAPTURE.pattern}`)은 한 번의 텍스트 조작 네 갈래(tap · 해제 tap · long-press · 다중 tap)에 하나씩이다"
-        ).that(basisCaptures).isEqualTo(BASIS_CAPTURE_COUNT)
-        val basisCapturesBeforeHook = Regex(BASIS_CAPTURE.pattern + """\s*\n\s*(?://[^\n]*\n\s*)*onSelectionChanging\(\)""")
-            .findAll(source).count()
-        assertWithMessage(
-            "해석 기준 포착(`${BASIS_CAPTURE.pattern}`)은 편집형 칸 확정 훅 바로 앞에만 둔다 — 포착 수와 훅 앞 포착 수가 다르다"
-        ).that(basisCapturesBeforeHook).isEqualTo(basisCaptures)
-        assertWithMessage("다중 tap 은 사슬 첫 tap 이 잡은 해석 기준 문서를 잇는다 — 사슬 기준 포착이 한 곳이어야 한다")
-            .that(Regex(Regex.escape("val basis = textSession.chainBasis ?: documentProvider()")).findAll(source).count())
-            .isEqualTo(1)
-        assertWithMessage(
-            "손가락 펜 켬의 손가락이 넘긴 tap · 해제 tap · long-press 는 잉크 경로 첫머리가 잡은 문서로 해석한다 — " +
-                "잉크 시작 기준 포착이 세 곳이어야 한다"
-        )
-            .that(Regex(Regex.escape("val basis = textSession.inkStartBasis ?: documentProvider()")).findAll(source).count())
-            .isEqualTo(3)
+            "한 번의 텍스트 조작 넷이 이미 정해진 문서를 잇는다 — tap · 해제 tap · long-press 는 잉크 경로 첫머리가 잡은 문서, " +
+                "다중 tap 은 사슬 첫 tap 이 잡은 문서"
+        ).that(INTERPRET_ONCE_CALL.findAll(source).map { it.groupValues[1] }.toList())
+            .containsExactly("tap.inkStartBasis", "tap.inkStartBasis", "tap.inkStartBasis", "tap.chainBasis")
         assertWithMessage(
             "provider 지역 고정 회귀 — documentProvider() (또는 그 파생·체이닝 결과)를 지역 변수로 고정했다. " +
                 "지역 고정은 값형 파라미터와 동일한 stale 을 되살린다 — 역참조는 leaf 인자 " +
                 "위치에서만 한다 (잔존=$localPins)"
         ).that(localPins).isEmpty()
+
+        // 문서를 고정한 좌표 변환 — 해석 기준을 잡은 조작에서만 만든다. 다른 곳에서 부르면 문서 지역 고정과 같다.
+        assertWithMessage("문서를 고정한 변환(`readingFrom(`)은 해석 기준 `basis` 로 한 곳(`mappingOn`)에서만 만든다")
+            .that(READING_FROM_CALL.findAll(source).map { it.groupValues[1] }.toList()).containsExactly("basis")
 
         // positive — 승격 자체가 살아있는지(전건 삭제로 위 세 '잔존 0' 단언 — 값형 파라미터 · 멤버 고정 · 지역 고정 — 이
         //   vacuous GREEN 이 되는 것을 차단).
@@ -230,18 +241,16 @@ class ProviderFreshnessUnitGuardTest : BaseTest() {
     private fun resolveHitAt(
         documentProvider: () -> Document,
         resolver: InputCoordinateResolver
-    ): HitTarget = resolveHit(
-        documentProvider = documentProvider,
-        downPosition = PointPx(100f, 100f),
+    ): HitTarget = InputHitResolver(
+        mapping = testMapping(documentProvider, resolver, 160f),
         elementControllers = null,
-        inputCoordinateResolver = resolver,
-        transformStateProvider = { TransformState.IDENTITY },
-        transformOriginScreenXProvider = { 0f },
-        transformOriginScreenYProvider = { 0f },
-        dpi = 160f,
-        elementHandleHitRadiusPx = 24f,
-        elementRotationHandleOffsetPx = 40f
-    )
+        lasso = null,
+        anchorsProvider = { null },
+        metrics = testHitMetrics(
+            elementHandleHitRadiusPx = 24f,
+            elementRotationHandleOffsetPx = 40f
+        )
+    ).resolveHit(PointPx(100f, 100f))
 
     /** page id 가 매번 새로운 1-페이지 문서 — 두 fixture 의 신원 차이가 leg A 의 판별축이다. */
     private fun singlePageDocument(): Document {
@@ -259,30 +268,43 @@ class ProviderFreshnessUnitGuardTest : BaseTest() {
 
     private companion object {
         /**
-         * 지역 · 멤버 고정의 초기식 — `documentProvider()` 호출(wrapper 경유 · 파생 · 체이닝 포함), 앞에 elvis 대체값
-         * (`a ?: `)이 붙은 형태 포함.
+         * 지역 · 멤버 고정의 초기식 — `documentProvider()` 호출(wrapper 경유 · 파생 · 체이닝 포함). 앞에 수신자
+         * (`mapping.documentProvider()`)나 elvis 대체값(`a ?: `)이 붙은 형태를 포함한다.
          */
         const val PIN_INITIALIZER =
-            """(?:[\w.]+\s*\?:\s*)?(?:\w+\s*\{\s*)?documentProvider\(\)(?:\s*\.\s*\w+(?:\([^)]*\))?)*"""
+            """(?:[\w.]+\s*\?:\s*)?(?:\w+\s*\{\s*)?(?:\w+\s*\.\s*)*documentProvider\(\)(?:\s*\.\s*\w+(?:\([^)]*\))?)*"""
+
+        /** 문서 타입의 프로퍼티 · 지역 변수 선언 — 정규화 이름으로 적은 타입도 잡는다. */
+        val STORED_DOCUMENT = Regex("""\bva[lr]\s+(\w+)\s*:\s*(?:\w+\.)*Document\b""")
+
+        /** 문서를 담아도 되는 칸 — gesture 의 해석 기준 둘과 tap 사슬이 잇는 해석 기준 둘. */
+        val INTERPRETATION_BASIS_PROPERTIES =
+            listOf("GestureSession.kt:chainBasis", "GestureSession.kt:inkStartBasis", "TapChain.kt:basis", "TapChain.kt:basis")
 
         /**
-         * 한 번의 텍스트 조작이 편집형 칸 확정 훅 앞에서 해석 기준 문서를 잡는 형태 — 지역 고정 금지의 문서화된 예외.
-         * 다중 tap 은 사슬 첫 tap 이 잡은 문서(`textSession.chainBasis`)가, tap · 해제 tap · long-press 는 잉크 경로
-         * 첫머리가 잡은 문서(`textSession.inkStartBasis`)가 있으면 그것을 쓴다.
+         * 한 번의 텍스트 조작이 편집형 칸 확정 훅 앞에서 해석 기준 문서를 잡는 형태 — 지역 고정 금지의 문서화된 예외. 이미
+         * 정해진 문서(`prior`)가 있으면 그것을 쓴다.
          */
-        val BASIS_CAPTURE = Regex("""val basis = textSession\.(?:chainBasis|inkStartBasis) \?: documentProvider\(\)""")
+        val BASIS_CAPTURE = Regex("""val basis = prior \?: mapping\.documentProvider\(\)""")
+
+        /** [BASIS_CAPTURE] 를 거치는 조작과 그 `prior` — 선언(`fun interpretOnce(prior: …)`)은 걸리지 않는다. */
+        val INTERPRET_ONCE_CALL = Regex("""= interpretOnce\(([^)]*)\)""")
 
         /**
-         * 잉크 경로 첫머리가 편집형 칸 확정 훅 앞에서 해석 기준 문서를 gesture 세션에 잡는 형태 — 멤버 고정 금지의 문서화된
+         * 잉크 경로 첫머리가 편집형 칸 확정 훅 앞에서 해석 기준 문서를 gesture 상태에 잡는 형태 — 멤버 고정 금지의 문서화된
          * 예외. 손가락 펜 켬의 손가락은 그리기 경로의 판정(tap · long-press)이 훅 뒤 프레임에 난다.
          */
-        const val INK_START_CAPTURE = "textSession.inkStartBasis = documentProvider()"
+        const val INK_START_CAPTURE = "session.tap.inkStartBasis = documentProvider()"
 
-        /** [BASIS_CAPTURE] 를 두는 실행 갈래 수 — tap · 해제 tap · long-press · 다중 tap. */
-        const val BASIS_CAPTURE_COUNT = 4
+        /** `readingFrom` 의 호출과 그 인자 — 선언(`fun readingFrom(basis: Document)`)과 KDoc 링크는 걸리지 않는다. */
+        val READING_FROM_CALL = Regex("""\.readingFrom\(([^)]*)""")
 
-        const val EDITOR_INPUT_LAYER_SOURCE_PATH =
-            "src/main/java/com/starpiece/typen/presentation/compose/screens/layers/EditorInputLayer.kt"
+        /** 편집 화면 입력 코드의 폴더 — 여기에 생기는 파일은 모두 검사한다. */
+        const val INPUT_SOURCE_DIRECTORY = "src/main/java/com/starpiece/typen/presentation/compose/screens/input"
+
+        /** [INPUT_SOURCE_DIRECTORY] 의 파일 수 하한. */
+        const val MIN_INPUT_FILES = 21
+
         const val EDITOR_CANVAS_SOURCE_PATH =
             "src/main/java/com/starpiece/typen/presentation/compose/screens/EditorCanvas.kt"
     }

@@ -21,7 +21,6 @@ import com.starpiece.typen.core.document.model.ShapeElement
 import com.starpiece.typen.core.document.geometry.CoordinateSystem
 import com.starpiece.typen.domain.layout.LayoutEngineImpl
 import com.starpiece.typen.domain.layout.PageFlowAxis
-import com.starpiece.typen.domain.layout.TransformState
 import com.starpiece.typen.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.typen.domain.layout.fixtures.MockSingleLineBreaker
 import com.starpiece.typen.domain.layout.fixtures.MockTextMeasurement
@@ -33,6 +32,9 @@ import com.starpiece.typen.core.document.geometry.RectEMU
 import com.starpiece.typen.core.document.shape.ShapeGeometry
 import com.starpiece.typen.core.document.shape.ShapeStyle
 import com.starpiece.typen.core.document.shape.ShapeType
+import com.starpiece.typen.presentation.compose.screens.input.InputHitResolver
+import com.starpiece.typen.presentation.compose.screens.input.testHitMetrics
+import com.starpiece.typen.presentation.compose.screens.input.testMapping
 import com.starpiece.typen.presentation.gesture.GrabBase
 import com.starpiece.typen.presentation.gesture.HitTarget
 import com.starpiece.typen.presentation.rendering.ViewportManagerImpl
@@ -340,18 +342,16 @@ class ResolveHitSelfBodyOwnerLocalTest : BaseTest() {
     // ==============================
 
     private fun resolveDown(document: Document, downPx: PointPx, controllers: ElementControllerSet): HitTarget =
-        resolveHit(
-            documentProvider = { document },
-            downPosition = downPx,
+        InputHitResolver(
+            mapping = testMapping({ document }, viewportManager, dpi),
             elementControllers = controllers,
-            inputCoordinateResolver = viewportManager,
-            transformStateProvider = { TransformState.IDENTITY },
-            transformOriginScreenXProvider = { 0f },
-            transformOriginScreenYProvider = { 0f },
-            dpi = dpi,
-            elementHandleHitRadiusPx = 24f,
-            elementRotationHandleOffsetPx = 40f
-        )
+            lasso = null,
+            anchorsProvider = { null },
+            metrics = testHitMetrics(
+                elementHandleHitRadiusPx = 24f,
+                elementRotationHandleOffsetPx = 40f
+            )
+        ).resolveHit(downPx)
 
     /**
      * 두 controller + [ElementControllerSet] — `hitTestOverlay` 는 EditorScreen 합성 site 와 동일하게

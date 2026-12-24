@@ -355,7 +355,7 @@ class ElementTransformController<E : PageElement>(
      * pageId 를 일절 참조하지 않아 **page-keyed lookup 은 수행하지 않습니다**(handle 동형) — 대신
      * [point] 가 [selectedElement] 의 `bounds` 와 같은 좌표계라는 전제를 호출부가 책임집니다.
      * **전제**: [point] 는 element 의 **owner page-local 절대 EMU** 좌표입니다(band 좌표가 아님).
-     * 어댑터(`EditorInputLayer.resolveSelfOwnerLocal`)가 down 좌표를 owner page 기준으로 unclamped
+     * 어댑터(입력 코드의 hit 해상 `InputHitResolver`)가 down 좌표를 owner page 기준으로 unclamped
      * 재해석해 넘기므로, 이 함수는 세로(다른 band)·수평(같은 band, page 밖) 어느 page-out 돌출에도
      * band 원점 혼입 없이 판정합니다.
      *

@@ -5,7 +5,7 @@ import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.staticCompositionLocalOf
 
 /**
- * 포인터 이벤트 시각축의 "지금" 을 읽는 시계 — [EditorInputLayer] 의 가장자리 자동 스크롤 tick
+ * 포인터 이벤트 시각축의 "지금" 을 읽는 시계 — [EditorInputLayer][com.starpiece.typen.presentation.compose.screens.input.EditorInputLayer] 의 가장자리 자동 스크롤 tick
  * 이 Δt 적분에 쓰는 실 경과 시각의 소스(renderer Spec §22 "Δt 적분").
  *
  * # 축 계약
@@ -23,7 +23,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
  *   `mainClock` 과 함께 전진하지 않으므로 기본값을 그대로 두면 tick Δt 가 0 으로 붕괴한다.
  *
  * 값이 세션 중 바뀌지 않으므로 `static` 이다. 소비자는
- * [com.starpiece.typen.presentation.compose.screens.EditorCanvas] 하나이며, 그 값을 [EditorInputLayer]
+ * [com.starpiece.typen.presentation.compose.screens.EditorCanvas] 하나이며, 그 값을 [EditorInputLayer][com.starpiece.typen.presentation.compose.screens.input.EditorInputLayer]
  * 의 명시 인자(`tickClock`, 기본값 없음)로 내려보낸다.
  */
 internal val LocalUptimeClock: ProvidableCompositionLocal<() -> Long> =

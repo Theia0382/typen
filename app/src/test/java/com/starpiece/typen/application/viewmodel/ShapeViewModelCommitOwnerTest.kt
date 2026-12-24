@@ -40,7 +40,7 @@ import org.junit.Test
  *
  * [ShapeViewModel.startDrawing] 이 각인한 owner([LiveShapeState.ownerPageId])만이
  * [ShapeViewModel.commitShape] 의 [EditorCommand.AddOverlay] dispatch target 으로 흐름을 봉인한다.
- * [ElementCreationAttributionTest] 가 실 [com.starpiece.typen.presentation.compose.screens.layers.EditorInputLayer]
+ * [ElementCreationAttributionTest] 가 실 [com.starpiece.typen.presentation.compose.screens.input.EditorInputLayer]
  * pointer pump 로 "owner=band 각인" 원천을 봉인하는 것과 달리, 본 test 는 owner 를 시작에서 각인하고 확정에서는
  * page 인자를 받지 않는 구조가 만드는 seam — "각인된 상태 owner 가 커밋 dispatch 까지 실제로 흐르는가" — 을 ViewModel 단위로 봉인한다.
  *

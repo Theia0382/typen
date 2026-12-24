@@ -17,7 +17,7 @@ import kotlinx.serialization.Serializable
  * CROP_\* 핸들은 대응 resize 핸들과 부호를 공유하되 좌표·시각·라우팅이 분리됩니다.
  *
  * 호출 사슬 (판정 → 실행 → 렌더 3단):
- * - [com.starpiece.typen.presentation.compose.screens.layers.EditorInputLayer]: 화면 dp
+ * - [com.starpiece.typen.presentation.compose.screens.input.InputHitResolver]: 화면 dp
  *   (hit 반경 24dp·회전 오프셋 40dp)를 표시 시점 배율로 역보정한 EMU 값을 산출해
  *   `ElementTransformController.findHandleAt` 에 전달(라우팅)
  * - [com.starpiece.typen.application.viewmodel.element.ElementTransformController]:

@@ -24,7 +24,6 @@ import com.starpiece.typen.core.document.image.ImageCrop
 import com.starpiece.typen.core.document.image.ImageStyle
 import com.starpiece.typen.core.document.geometry.CoordinateSystem
 import com.starpiece.typen.domain.layout.PageFlowAxis
-import com.starpiece.typen.domain.layout.TransformState
 import com.starpiece.typen.core.document.geometry.ElementTransform
 import com.starpiece.typen.domain.layout.model.HandlePosition
 import com.starpiece.typen.core.document.geometry.PointEMU
@@ -33,9 +32,14 @@ import com.starpiece.typen.core.document.geometry.RectEMU
 import com.starpiece.typen.core.document.shape.ShapeGeometry
 import com.starpiece.typen.core.document.shape.ShapeStyle
 import com.starpiece.typen.core.document.shape.ShapeType
+import com.starpiece.typen.presentation.compose.screens.input.ElementDrag
+import com.starpiece.typen.presentation.compose.screens.input.ElementDragDriver
+import com.starpiece.typen.presentation.compose.screens.input.ElementInputHandler
 import com.starpiece.typen.presentation.gesture.GrabBase
 import com.starpiece.typen.presentation.gesture.HitTarget
 import com.starpiece.typen.presentation.rendering.ViewportManagerImpl
+import com.starpiece.typen.core.document.testing.testImage
+import com.starpiece.typen.core.document.testing.testMedia
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.spyk
@@ -52,12 +56,10 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
-import com.starpiece.typen.core.document.testing.testMedia
-import com.starpiece.typen.core.document.testing.testImage
 
 /**
  * owner≠band element 이동 정합 통합 가드 — 실 [ViewportManagerImpl] resolver 를
- * [executeElementGrab] / [executeElementDrag] drag-loop seam 에 결합해 구동한다.
+ * [ElementInputHandler.grab] / [ElementDrag.dragTo] drag-loop seam 에 결합해 구동한다.
  *
  * # 검증 축 (AC1 / AC2 / AC4)
  *
@@ -238,7 +240,7 @@ class ElementDragAlignmentTest : BaseTest() {
 
     /**
      * modality (ii) resize 핸들 grab, owner page-index≥1: owner=page1 (cumulativeTop>0) shape 의 corner
-     * handle 을 grab 한다. 실 [resolveSelfHandle] 은 핸들 grab 의 `grabBase.pageId` 를 owner(page1)로 seed
+     * handle 을 grab 한다. 실 `resolveSelfHandle` 은 핸들 grab 의 `grabBase.pageId` 를 owner(page1)로 seed
      * 하므로(`GrabBase(ownerPageId, ownerLocal)`) production-faithful 하게 [grabHandleOwner]로 owner
      * grabBase 를 주입한다 — body/first-select grab([grab], band grabBase)과 대비되는 handle-grab 불변식.
      *
@@ -278,9 +280,9 @@ class ElementDragAlignmentTest : BaseTest() {
     /**
      * modality (ii) rotate owner≠band: owner=page1 shape 의 rotation handle 이 owner 위쪽 band(page0)로
      * 돌출한 상태에서 grab. down screen-pixel 은 page0 band 에 물리적으로 놓이나(page-out 핸들 = 버그 Y),
-     * 실 [resolveSelfHandle] 은 핸들 grab 의 `grabBase.pageId` 를 **owner(page1)** 로 seed 한다
+     * 실 `resolveSelfHandle` 은 핸들 grab 의 `grabBase.pageId` 를 **owner(page1)** 로 seed 한다
      * (`GrabBase(ownerPageId, ownerLocal)`, ownerPageId = [ElementTransformController.ephemeralOwnerPageId]).
-     * 즉 핸들 grab 의 grabBase 는 band 가 아니라 owner 다 — [executeElementGrab] 의 grab seed·rotation
+     * 즉 핸들 grab 의 grabBase 는 band 가 아니라 owner 다 — [ElementInputHandler.grab] 의 grab seed·rotation
      * center owner 소스가 이 단일 grabBase 로 통일된다(SSoT).
      *
      * **활성 oracle**: `rotationCenter` 가 non-null seed 되어야만 매 프레임 rotate 호출된다 —
@@ -635,14 +637,13 @@ class ElementDragAlignmentTest : BaseTest() {
     }
 
     /**
-     * grab-loop 구동 컨텍스트 — controller spy + set + session + move Δ 캡처를 묶어 seam 을 구동한다.
+     * grab-loop 구동 컨텍스트 — controller spy + driver + move Δ 캡처를 묶어 seam 을 구동한다.
      * IDENTITY transform (scale=1) 에서 screen pixel == content 좌표라 origin pivot 항이 0 이다.
      */
     private inner class GrabContext(
         val shapeSpy: ElementTransformController<ShapeElement>,
         val imageController: ElementTransformController<ImageElement>,
-        private val set: ElementControllerSet,
-        private val session: ElementManipulationSession
+        private val driver: ElementDragDriver
     ) {
         val moveDeltaX = mutableListOf<Long>()
         val moveDeltaY = mutableListOf<Long>()
@@ -652,7 +653,7 @@ class ElementDragAlignmentTest : BaseTest() {
         val rotateSnaps = mutableListOf<Boolean>()
 
         /** grab 이 seed 한 회전 중심 content-global 앵커 (owner-pageId 승격 값-oracle 관찰용). */
-        val rotationCenter: PointEMU? get() = session.rotationCenter
+        val rotationCenter: PointEMU? get() = driver.rotationCenter
 
         fun selectShape(id: ElementId) = shapeSpy.select(id)
 
@@ -675,15 +676,15 @@ class ElementDragAlignmentTest : BaseTest() {
             assertThat(resolved).isNotNull()
             assertThat(resolved!!.pageId).isEqualTo(pageId)
             val hit = HitTarget.Element(elementId, handle, GrabBase(resolved.pageId, resolved.point))
-            executeElementGrab(hit, set, session, { document }, viewportManager, dpi)
+            driver.grab(hit, document)
         }
 
         /**
-         * 핸들 grab 을 실 [resolveSelfHandle] 산출과 동형으로 구동한다 — grabBase.pageId 를 band 가 아니라
+         * 핸들 grab 을 실 `resolveSelfHandle` 산출과 동형으로 구동한다 — grabBase.pageId 를 band 가 아니라
          * **owner** 로 seed 한다(`GrabBase(ownerPageId, ownerLocal)`). owner-local down 은 실
          * [ViewportManagerImpl.screenPixelToOwnerPageLocalEMU](unclamped, page-out 허용)로 사상한다.
          * body/first-select grab([grab])과 달리 핸들 grab 은 owner pageId 를 grabBase 에 실으므로,
-         * [executeElementGrab] 의 grab seed·rotation center owner 소스가 이 단일 owner grabBase 로 통일된다.
+         * [ElementInputHandler.grab] 의 grab seed·rotation center owner 소스가 이 단일 owner grabBase 로 통일된다.
          */
         fun grabHandleOwner(
             document: Document,
@@ -705,7 +706,7 @@ class ElementDragAlignmentTest : BaseTest() {
             // ownerPageId 를 통과하지 않고 RED (sibling grab 의 band-identity 봉인과 대칭).
             assertThat(shapeSpy.ephemeralOwnerPageId.value).isEqualTo(ownerPageId)
             val hit = HitTarget.Element(elementId, handle, GrabBase(ownerPageId, ownerLocal!!))
-            executeElementGrab(hit, set, session, { document }, viewportManager, dpi)
+            driver.grab(hit, document)
         }
 
         /** 이미지 핸들 grab — [grabHandleOwner] 와 같은 owner grabBase 산출을 이미지 controller 로. */
@@ -726,21 +727,11 @@ class ElementDragAlignmentTest : BaseTest() {
             assertThat(ownerLocal).isNotNull()
             assertThat(imageController.ephemeralOwnerPageId.value).isEqualTo(ownerPageId)
             val hit = HitTarget.Element(elementId, handle, GrabBase(ownerPageId, ownerLocal!!))
-            executeElementGrab(hit, set, session, { document }, viewportManager, dpi)
+            driver.grab(hit, document)
         }
 
         fun drag(document: Document, pos: PointPx, rotationSnap: Boolean = true) {
-            executeElementDrag(
-                documentProvider = { document },
-                pos = pos,
-                session = session,
-                inputCoordinateResolver = viewportManager,
-                transformStateProvider = { TransformState.IDENTITY },
-                transformOriginScreenXProvider = { 0f },
-                transformOriginScreenYProvider = { 0f },
-                dpi = dpi,
-                rotationSnap = rotationSnap
-            )
+            driver.dragTo(pos, document, rotationSnap)
         }
     }
 
@@ -750,9 +741,8 @@ class ElementDragAlignmentTest : BaseTest() {
         )
         val imageController =
             ElementTransformController(editorViewModel, ImageElementRebuilder(), ImageElement::class, scope)
-        val ctx = GrabContext(
-            shapeSpy, imageController, ElementControllerSet(shapeSpy, imageController), ElementManipulationSession()
-        )
+        val set = ElementControllerSet(shapeSpy, imageController)
+        val ctx = GrabContext(shapeSpy, imageController, ElementDragDriver(set, viewportManager, dpi))
         // move / resize Δ 캡처 (real 산식 유지 — spyk default callOriginal).
         every { shapeSpy.move(capture(ctx.moveDeltaX), capture(ctx.moveDeltaY)) } answers { callOriginal() }
         every {

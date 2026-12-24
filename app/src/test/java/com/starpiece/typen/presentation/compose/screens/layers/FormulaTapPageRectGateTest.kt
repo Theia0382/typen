@@ -2,20 +2,29 @@ package com.starpiece.typen.presentation.compose.screens.layers
 
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.BaseTest
-import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.PageId
 import com.starpiece.typen.core.document.model.ParagraphId
+import com.starpiece.typen.domain.editor.ExecutionOutcome
 import com.starpiece.typen.domain.editor.FormulaTarget
 import com.starpiece.typen.domain.editor.LayoutBasis
 import com.starpiece.typen.domain.layout.PageFlowAxis
 import com.starpiece.typen.domain.layout.TransformState
+import com.starpiece.typen.core.document.geometry.PointEMU
+import com.starpiece.typen.domain.layout.model.PointPx
 import com.starpiece.typen.presentation.compose.screens.editor.PageNavigationGuardHarness
+import com.starpiece.typen.presentation.compose.screens.input.TapSession
+import com.starpiece.typen.presentation.compose.screens.input.TextInputHandler
+import com.starpiece.typen.presentation.compose.screens.input.recordingEditor
+import com.starpiece.typen.presentation.compose.screens.input.testMapping
+import com.starpiece.typen.presentation.compose.screens.input.testTextInputCallbacks
+import com.starpiece.typen.presentation.compose.screens.input.testTextInputHandler
+import com.starpiece.typen.presentation.compose.screens.input.touchUpAt
 import com.starpiece.typen.presentation.rendering.ViewportManagerImpl
 import org.junit.Test
 
 /**
- * G7 — 수식 tap 판정([formulaAtScreenPixel])이 페이지 사각형 밖(페이지 사이 간격 · 교차축 회색) tap 에서 수식을 내지 않는지
+ * G7 — 수식 tap 판정([TextInputHandler.tap])이 페이지 사각형 밖(페이지 사이 간격 · 교차축 회색) tap 에서 수식을 내지 않는지
  * 가드한다. 사각형 밖 지점의 역변환 점은 page 변으로 clamp 되므로, 변에 닿은 수식이 있으면 사각형 밖 tap 이 그 수식을 짚을
  * 수 있다 — 그 tap 은 수식 편집을 열지 않고 텍스트 tap 의 사각형 밖 처분으로 가야 한다.
  *
@@ -40,18 +49,16 @@ class FormulaTapPageRectGateTest : BaseTest() {
         if (onFirstPage && (nearBottom || nearRight)) edgeFormula else null
     }
 
-    private fun formulaAtScreen(x: Float, y: Float): FormulaTarget? = formulaAtScreenPixel(
-        documentProvider = { document },
-        formulaAt = formulaAt,
-        inputCoordinateResolver = resolver,
-        transformStateProvider = { TransformState.IDENTITY },
-        transformOriginScreenXProvider = { 0f },
-        transformOriginScreenYProvider = { 0f },
-        dpi = dpi,
-        screenX = x,
-        screenY = y,
-        layoutBasis = null
-    )
+    /** 이 지점의 tap 이 연 수식. 수식을 열지 않았으면 null. */
+    private fun formulaAtScreen(x: Float, y: Float): FormulaTarget? {
+        var opened: FormulaTarget? = null
+        testTextInputHandler(
+            mapping = testMapping({ document }, resolver, dpi),
+            editing = recordingEditor(ExecutionOutcome.Success),
+            callbacks = testTextInputCallbacks(formulaAt = formulaAt, onFormulaTapped = { opened = it })
+        ).tap(PointPx(x, y), touchUpAt(PointPx(x, y)), TapSession())
+        return opened
+    }
 
     @Test
     fun `G7 tap in the gap below an edge formula does not open the formula`() {

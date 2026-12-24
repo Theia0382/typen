@@ -34,6 +34,9 @@ import com.starpiece.typen.core.document.stroke.PenType
 import com.starpiece.typen.domain.layout.PageFlowAxis
 import com.starpiece.typen.domain.layout.TransformState
 import com.starpiece.typen.core.document.geometry.PointEMU
+import com.starpiece.typen.presentation.compose.screens.input.DOUBLE_TAP_SLOP_DP
+import com.starpiece.typen.presentation.compose.screens.input.EditorInputLayer
+import com.starpiece.typen.presentation.compose.screens.input.nextTapCount
 import com.starpiece.typen.presentation.compose.screens.model.PageAnchoredPoint
 import com.starpiece.typen.presentation.compose.screens.model.SelectionHandleAnchors
 import com.starpiece.typen.presentation.input.InputMode
@@ -315,9 +318,9 @@ class TextMultiTapRoutingTest : BaseTest() {
      * 사슬 slop([DOUBLE_TAP_SLOP_DP] 100dp = mdpi 100px) 안이라 [nextTapCount] 가 2 를 내고,
      * band-clamp 는 y 만으로 페이지를 hit 시키므로 `resolveHit` 은 `HitTarget.Text` 를 낸다 —
      * 그래서 이 down/up 은 실제로 엔진의 `TextMultiTap(count=2)` 분기까지 도달하고,
-     * `isTapOutsidePageRect` 가 이 x 를 페이지 사각형 밖으로 판정해 그 안의 null 낙하 경로
+     * `ScreenPageMapping.isOutsidePageRect` 가 이 x 를 페이지 사각형 밖으로 판정해 그 안의 null 낙하 경로
      * (else 블록)로 떨어진다. 같은 두 술어(hit null · 페이지 사각형 밖)라
-     * `dispatchTapAtScreenPixel` 도 동일하게 낙하해 단일 tap 처분(`collapseSelectionIfActive`
+     * 커서 배치도 동일하게 낙하해 단일 tap 처분(`collapseSelectionIfActive`
      * + `onTapOutsidePage`)에 이른다. `SelectTextUnitAt` dispatch 는 0 이고, 낙하는 tap 사슬을
      * 잇지 않는다 — 셋째 tap 을 둘째 tap 과 70px(slop 안) 거리의 페이지 안(x=380)에 두어,
      * 낙하가 사슬을 이었다면 tapCount 2 → `SelectTextUnitAt` 이 나와 `MoveCursor` 계수 2 가
