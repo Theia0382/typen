@@ -32,6 +32,7 @@ python3 tools/adr_ledger.py --check                                       # ADR 
 ```
 
 - 단위 테스트는 `tools/unit_test_report.py` 가 내는 결과 XML 의 합계와 결손 대조로 확인한다 — 빌드 도구의 성공 줄만으로는 실행 0건이나 결과가 없는 클래스를 알 수 없다. 실행 규칙(격리 · 정상 완주 기준선)은 [테스트 실행 정책](docs/QA/테스트실행정책.md)
+- 단위 테스트에는 문서를 PDF · 썸네일 · 화면으로 그려 저장소의 기준 그림과 비교하는 검사(`RenderBaselineTest`)가 들어 있다. 실패하면 달라진 그림이 `app/build/reports/render-baseline/` 에 남는다. 보는 법과 갱신 방법은 [테스트 전략](docs/QA/테스트전략.md) §13
 - 문서 게이트의 종료 코드 2 는 판정 불가(코드 저장소 루트가 아님)이지 통과가 아니다. 검사 항목은 `tools/docs_gate.py` 머리 주석
 - 계측 테스트(`connectedDebugAndroidTest`)는 기기가 필요해 위 검사에 들지 않는다. 좌표 · 렌더 · 제스처 · 화면 동작을 바꾼 PR 은 실기기에서 확인하고 PR 의 확인 사항에 적는다
 
@@ -106,9 +107,10 @@ Issue: #12
 - **제목**은 커밋 메시지 제목과 같은 형식: `{유형}({영역}): {요지}`
 - **본문**은 [PR 템플릿](.github/pull_request_template.md)을 따른다 — 변경 요약, `Closes #{이슈 번호}`, 확인 사항. PR 에 남는 변경 기록이므로 저장소의 변경을 간추려 쓴다
 - **CI**: 체크 두 개가 모두 통과해야 merge 한다
-  - `build-test` — 앱 빌드 · 계측 테스트 컴파일 · 단위 테스트. 집계는 실행 화면의 요약에, 결과 XML 과 HTML 보고서는 산출물 `unit-test-results` 에 남는다
+  - `build-test` — 앱 빌드 · 계측 테스트 컴파일 · 단위 테스트. 집계는 실행 화면의 요약에, 결과 XML 과 HTML 보고서, 렌더 기준과 달라진 그림은 산출물 `unit-test-results` 에 남는다
   - `docs` — 문서 게이트 · ADR 원장
   - PR 의 체크는 작업 브랜치를 `main` 에 합친 상태를 검사한다. 작업 브랜치가 `main` 과 충돌하면 체크가 돌지 않는다
+- **기준 그림**: 렌더 결과를 일부러 바꾼 PR 은 기준 그림(`app/src/test/render-baseline/images/`)을 함께 갱신하고, 바뀐 그림과 이유를 확인 사항에 적는다. 코드를 옮기기만 하는 PR 은 갱신하지 않는다
 - **merge** 는 메인테이너가 한다
   - 방식은 **merge commit** 만 쓰고 squash · rebase merge 를 쓰지 않는다. 작업 브랜치의 커밋을 그대로 남긴다
   - merge 커밋 메시지는 저장소 설정이 만든다 — 제목 `Merge pull request #{번호} from {소유자}/{작업 브랜치}`, 본문은 PR 제목. merge 커밋은 [§4](#4-커밋-메시지) 형식을 따르지 않는다

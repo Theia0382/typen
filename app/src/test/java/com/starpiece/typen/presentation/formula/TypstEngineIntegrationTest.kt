@@ -13,10 +13,8 @@ import com.starpiece.typen.domain.formula.FormulaRequest
 import com.starpiece.typen.domain.formula.FormulaTypesetResult
 import com.starpiece.typen.presentation.formula.engine.FormulaEngineBinding
 import com.starpiece.typen.presentation.formula.engine.TypstNativeBinding
-import com.starpiece.typen.presentation.layout.FontResolver
 import io.mockk.mockk
 import org.junit.Test
-import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -29,14 +27,6 @@ import java.util.concurrent.atomic.AtomicInteger
  */
 class TypstEngineIntegrationTest {
 
-    /** 앱 자산의 수식 World 폰트를 파일에서 읽는다 — 경로는 앱과 같은 FontResolver 상수. */
-    private object HostFonts : FormulaFontSource {
-        private val assets = File(System.getProperty("typen.formula.fontDir")!!).parentFile
-        override val mathFontBytes = File(assets, FontResolver.ASSET_FORMULA_MATH).readBytes()
-        override val textFontBytes = File(assets, FontResolver.ASSET_NOTO_SANS_CJK_REGULAR).readBytes()
-        override val fontDigest = FormulaFontSource.digestOf(mathFontBytes, textFontBytes)
-    }
-
     /** 실제 엔진을 감싸 World 생성 횟수를 센다. */
     private class CountingEngine : FormulaEngineBinding by TypstNativeBinding {
         val creates = AtomicInteger()
@@ -45,7 +35,7 @@ class TypstEngineIntegrationTest {
     }
 
     private fun typesetter(timeoutMillis: Long = 10_000, engine: FormulaEngineBinding = TypstNativeBinding) =
-        TypstFormulaTypesetter(HostFonts, mockk<Logger>(relaxed = true), timeoutMillis, engine)
+        TypstFormulaTypesetter(HostFormulaFonts, mockk<Logger>(relaxed = true), timeoutMillis, engine)
 
     private val t = typesetter()
 

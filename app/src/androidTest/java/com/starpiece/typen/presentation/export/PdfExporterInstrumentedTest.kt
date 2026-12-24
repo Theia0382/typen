@@ -49,9 +49,9 @@ import org.junit.runner.RunWith
  * 조립·재-layout 채택 가드, 모두 `app/src/test` 별도 소스셋 — 본 KDoc 에서는 링크로
  * 해석되지 않는다)는 순수 산술 / 소스 텍스트 매칭 / 빈 문서 DI wiring 만 검증하며
  * 실 Paint 측정을 구동하지 않는다. 본 클래스가 실 Android 런타임에서 실 텍스트 측정과 PDF
- * 래스터화를 함께 구동하는 유일한 스위트다. 사용자 결정 §2.3 (시각 회귀 자동화 후속 이슈)
- * 정책에 따라 본 이슈에는 핵심 수용 기준만 포함하고, 정밀 폰트 임베딩 시각 회귀는 후속
- * 이슈로 분리한다.
+ * 래스터화를 함께 구동하는 유일한 스위트다. 여기서는 플랫폼 PDF 기록기를 거친 파일의 핵심만 본다 — 이전 결과와의
+ * 화소 비교는 호스트의 `RenderBaselineTest`(`app/src/test`)가 내보내기 코드의 그리기 결과로 하고, PDF 파일 안의 폰트
+ * 임베딩은 자동으로 검사하지 않는다.
  *
  * # 시나리오 (PEI-1 ~ PEI-6, PEI-S1, PEI-EDGE)
  *
@@ -62,7 +62,7 @@ import org.junit.runner.RunWith
  * | PEI-3 | MONOSPACE 한글 fallback | NotoSansKR fallback chain 작동 (R7) |
  * | PEI-4 | 10페이지 < 3초 | Jira 수용 기준 — `assertThat(durationMs).isLessThan(3000)` |
  * | PEI-5 | A4 페이지 크기 | 실 PDF 페이지 박스 595 x 842 (실효 치수 595.2756 x 841.8898 pt 의 정수 반올림) |
- * | PEI-6 | 손글씨 + 텍스트 통합 | 회귀 — 본 이슈는 텍스트 중심, 손글씨 통합 검증은 회귀 차원 |
+ * | PEI-6 | 손글씨가 없는 문서 | export 성공 + [PdfRenderer] 로 정상 렌더 |
  * | PEI-S1 | 걸침 문단 — cold 경로 정합 | 각 페이지 마지막 ink Y ≤ contentArea 하단 + `pageCount` == cold 재-layout chain 페이지 수 |
  * | PEI-EDGE | 빈 A4 페이지 가장자리 | 래스터 네 변의 모든 화소가 흰색 — 페이지 테두리는 화면 전용이라 PDF 에 없다. 비-흰색 표본 비율 0(글리프 하한의 대조) |
  *
@@ -154,9 +154,9 @@ class PdfExporterInstrumentedTest {
      * - [PdfRenderer] 가 첫 페이지를 비트맵으로 렌더 → 비-흰색 표본 비율 > [GLYPH_INK_MIN_RATIO]
      *   (빈 페이지가 아니라 잉크가 그려졌음을 본다 — 없는 글자 대신 그려지는 tofu 상자도 잉크라 이 지표로는 가르지 못한다)
      *
-     * # 한계 (사용자 결정 §2.3)
+     * # 한계
      *
-     * 폰트 임베딩 정밀 검증 (NotoSansKR-Regular 식별자 등) 은 manual + 시각 회귀 후속 이슈로 분리됨.
+     * PDF 에 임베딩된 폰트가 어느 것인지(NotoSansKR-Regular 식별자 등)는 보지 않는다.
      */
     @Test
     fun pei2_koreanText_rendersValidGlyphs() = runBlocking {
@@ -195,7 +195,7 @@ class PdfExporterInstrumentedTest {
      * - MONOSPACE family 로 한글 텍스트 export → NotoSansMono → NotoSansKR fallback 작동
      * - PEI-2 와 동일하게 비-흰색 표본 비율 > [GLYPH_INK_MIN_RATIO] (빈 페이지가 아님 — tofu 상자와는 가르지 못한다)
      *
-     * # R7 (사용자 결정 §2.3)
+     * # R7
      *
      * NotoSansMono 자체는 한글 미포함 → fallback 이 정확히 NotoSansKR 로 연결되어야 한글 글리프가 임베딩됩니다.
      * 실제 폰트 식별자 검증은 manual.
@@ -298,12 +298,12 @@ class PdfExporterInstrumentedTest {
     }
 
     /**
-     * PEI-6: 손글씨 path 통합 (회귀 차원 — 본 이슈는 텍스트 중심).
+     * PEI-6: 손글씨가 없는 문서.
      *
      * # 검증 (단순화)
      *
      * 손글씨 미포함 문서가 export() 성공 + PdfRenderer 로 정상 렌더 (회귀).
-     * 실제 손글씨 + 텍스트 통합 시각 검증은 후속 이슈 (사용자 결정 §12.7) 로 분리됩니다.
+     * 손글씨와 텍스트가 함께 그려진 결과는 호스트의 `RenderBaselineTest` 가 이전 결과와 비교합니다.
      */
     @Test
     fun pei6_textOnlyDocument_rendersWithoutDrawingElements() = runBlocking {
@@ -388,8 +388,8 @@ class PdfExporterInstrumentedTest {
      *
      * # 단순화
      *
-     * 정밀 픽셀 차이 (PSNR / SSIM) 는 시각 회귀 자동화 후속 이슈로 분리. 본 테스트는 "두 페이지가
-     * 1 비트라도 다르면 통과" 의 약한 비교로 핵심 회귀만 잡는다.
+     * "두 페이지가 1 비트라도 다르면 통과" 의 약한 비교로 핵심 회귀만 잡는다. 쪽마다 이전 결과와 같은지는 호스트의
+     * `RenderBaselineTest` 가 본다.
      */
     @Test
     fun peiPage1_multiPageContentDiffersAcrossPages() = runBlocking {
@@ -528,7 +528,7 @@ class PdfExporterInstrumentedTest {
      * # 사용자 보고 회귀 검증
      *
      * 사용자 보고: "이미지도 그래" — 이미지 포함 .typen 환경에서 좌표 어긋남.
-     * 본 이슈 instrumented fixture 환경에서 이미지 가용성 미보장 → 다수 단락의 분포 검증으로 대체.
+     * 이 테스트의 문서에는 이미지가 없다 — 다수 단락의 분포로 같은 좌표 변환을 검증한다.
      *
      * # 검증 흐름
      *
@@ -819,7 +819,7 @@ class PdfExporterInstrumentedTest {
      * 기존 버그 시 모든 PDF page 의 콘텐츠가 동일하므로 hash 도 동일.
      * fix 후 페이지별 콘텐츠가 다르면 hash 도 달라야 한다.
      *
-     * # 알고리즘 (단순 hash, 정확한 시각 비교는 후속 시각 회귀 자동화 이슈)
+     * # 알고리즘 (단순 hash)
      *
      * - step=4 sampling 으로 픽셀 추출
      * - 각 픽셀의 RGB 값을 누적 합산 (충돌 가능성 무시 가능 — 회귀 핵심 잡기 충분)

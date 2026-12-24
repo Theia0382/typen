@@ -53,7 +53,7 @@
 
 | 프로필 | 해당 종류 | 행 |
 |---|---|---|
-| A | 모든 새 종류 | §4 (A1 ~ A24) |
+| A | 모든 새 종류 | §4 (A1 ~ A25) |
 | B | 선택 · 변형 가능한 종류 — 첫 선택 후보 판정(A13)이 조작 controller 를 돌려주는 종류. 현행 도형 · 이미지와 같은 조작 대상이다 | §5 (B1 ~ B22) |
 | C | 능력 조건부 — 미디어 바이트를 참조하는 종류, 원본을 element 밖에 두는 종류, 지우개로 지워지는 종류, 새 도구 · 제스처로 만드는 종류 | §6 (C1 ~ C6, 행마다 조건) |
 
@@ -85,6 +85,7 @@
 | A22 | element 클립 사본 — `app/src/main/java/com/starpiece/typen/application/viewmodel/element/ElementClipboardController.kt:cloned` | 붙여넣기 사본(새 id · 원본 키 고정 — 원본을 element 밖에 두는 종류)을 만드는 갈래를 더한다 | 갈래가 없으면 빌드되지 않는다 | 컴파일 | [editor Spec §38](../Specs/editor/editor-spec.md) · [ADR-0301](../Decisions/ADR-0301-element클립보드는앱안문서간이고시스템클립보드표지로최신클립을가른다.md) |
 | A23 | 묶음 이동 미리보기 본체 — `app/src/main/java/com/starpiece/typen/presentation/compose/screens/layers/LassoSelectionLayer.kt:drawBundleBodies` | 이동 중 잡은 element 본체를 그 종류의 sub-renderer 로 그리는 갈래를 더한다(A8 의 렌더러를 쓴다 — 변위는 층의 레이어 이동이 맡는다) | 갈래가 없으면 빌드되지 않는다 | 컴파일 | [editor Spec §38](../Specs/editor/editor-spec.md) · [ui-assembly Spec §14.2](../Specs/ui-assembly/ui-assembly-spec.md) |
 | A24 | 멈춘 묶음의 페이지 밖 몫 — `app/src/main/java/com/starpiece/typen/presentation/compose/screens/layers/LassoSelectionLayer.kt:drawOffPageStrokeBodies` | 새 종류가 페이지 밖에 걸칠 수 있으면(선례 손글씨) 잉크 경계가 기준 페이지 밖일 때 그 종류의 sub-renderer 로 그리는 갈래를, 걸칠 수 없으면(선례 도형 · 이미지 — 배치 규칙으로 페이지 안) 그리지 않는 갈래를 더한다 — 페이지 안 몫은 문서 렌더가 그린다 | 갈래가 없으면 빌드되지 않는다. 페이지 밖에 걸칠 수 있는 종류를 그리지 않는 갈래에 두면 고른 그 종류의 페이지 밖 몫이 보이지 않는다 | 컴파일 (갈래) · 단위 테스트 `app/src/test/java/com/starpiece/typen/presentation/compose/screens/layers/LassoSelectionLayerTest.kt:LassoSelectionLayerTest` | [editor Spec §38.7](../Specs/editor/editor-spec.md) · [renderer Spec §23.4](../Specs/renderer/renderer-spec.md) |
+| A25 | 렌더 기준 문서 — 작성기 `app/src/test/java/com/starpiece/typen/renderbaseline/RenderBaselineDocument.kt:writeRenderBaselineDocument` · 종류 검사 `app/src/test/java/com/starpiece/typen/renderbaseline/RenderBaselineDocumentTest.kt:RenderBaselineDocumentTest` | 기준 문서에 새 종류를 하나 이상 넣고 문서와 기준 그림을 갱신한다([테스트 전략](../QA/테스트전략.md) §13.3) | 종류 검사가 기준 문서에 없는 종류로 실패한다 | 단위 테스트 | — |
 
 ### 4.1 wire 전방 호환 결정 [계약]
 

@@ -91,6 +91,7 @@ jobs:
           path: |
             app/build/test-results/testDebugUnitTest
             app/build/reports/tests/testDebugUnitTest
+            app/build/reports/render-baseline
           retention-days: 14
 
       - name: Rust 캐시 저장
