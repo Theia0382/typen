@@ -3,7 +3,7 @@ plugins {
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.kotlin.compose)  // Compose Compiler Plugin for Kotlin 2.0+
-    jacoco
+    id("typen.unit-test")
 }
 
 // 수식 엔진(Rust 크레이트 typen-formula) 경로 — 아래 cargo 작업과 단위 테스트 배선이 함께 쓴다
@@ -71,39 +71,10 @@ android {
             isIncludeAndroidResources = true
             isReturnDefaultValues = true  // Mock android.util.Log for unit tests
             all {
-                it.maxHeapSize = "2048m"  // OOM 방지
-                it.jvmArgs("-XX:MaxMetaspaceSize=512m")
-
-                // 테스트 JVM 은 병렬 수만큼 띄워 끝까지 이어 쓴다 — Robolectric 환경을 JVM 마다 한 번만 준비한다.
-                // 클래스가 남긴 상태는 BaseTest 가 치운다. 클래스 사이 오염이 의심되면 forkEvery=1 로 클래스마다
-                // 새 JVM 을 띄워 비교한다(결과가 달라지면 오염이다). 병렬 수는 병렬 세션 시 property 로 낮춘다.
-                // 기본값의 정본은 이 두 줄이다.
-                it.forkEvery = project.providers.gradleProperty("typen.unitTest.forkEvery")
-                    .map(String::toLong).getOrElse(0L)
-                it.maxParallelForks = project.providers.gradleProperty("typen.unitTest.maxParallelForks")
-                    .map(String::toInt).getOrElse(4)
-
-                // 테스트 JVM 의 JDK — Robolectric 은 테스트 JVM 의 JDK 클래스를 바이트코드로 읽고
-                // 계측하므로, 어느 JDK 로 도느냐에 따라 하네스 호환이 갈린다. 그래서 daemon 이나 셸의
-                // JDK 를 따르지 않고 여기서 고정한다. 기본값의 정본은 이 줄이고, property 로 그 실행
-                // 하나만 다른 JDK 로 돌릴 수 있다(교차 확인 · 다음 JDK 전환 전 점검). 설치된 JDK 만
-                // 탐지하고 자동 내려받기는 두지 않는다 — 맞는 JDK 가 없으면 테스트 전에 빌드가 멈춘다.
-                val unitTestJdk = project.providers.gradleProperty("typen.unitTest.jdk")
-                    .map(String::toInt).getOrElse(25)
-                it.javaLauncher.set(javaToolchains.launcherFor {
-                    languageVersion.set(JavaLanguageVersion.of(unitTestJdk))
-                })
-                // 그 실행의 테스트 JVM 을 로그에 남긴다 — 결과가 어느 JDK 로 돈 것인지의 증거다.
-                // 태스크 자신의 launcher 만 읽는다(configuration cache 직렬화 제약은 아래 gc 주석과 같다).
-                it.doFirst {
-                    val metadata = (this as Test).javaLauncher.get().metadata
-                    logger.lifecycle("단위 테스트 JVM: ${metadata.javaRuntimeVersion} (${metadata.installationPath})")
-                }
-
                 // 소스 게이트(소스 텍스트를 읽는 테스트 — 순수성 게이트 · 결선 게이트)와 고지 가드(의존 선언 · 고지 파일을
                 // 대조하는 테스트)가 읽는 파일을 테스트 태스크 입력으로 배선한다. 바이트코드를 바꾸지 않는 변경(주석 · KDoc ·
                 // 의존 선언 문면 · 고지 문면)에도 테스트가 최신이 아니게 되어 게이트가 다시 돈다(stale-pass 차단). 경로는 구성
-                // 시점 값이다(configuration cache 직렬화 제약은 아래 gc 주석과 같다).
+                // 시점 값이다(configuration cache 직렬화 제약 — 공통 설정 typen.unit-test 의 gc 주석과 같다).
                 it.inputs.dir(project.layout.projectDirectory.dir("src/main/java"))
                     .withPropertyName("sourceGateMainSources")
                     .withPathSensitivity(PathSensitivity.RELATIVE)
@@ -152,45 +123,13 @@ android {
                     project.providers.gradleProperty("typen.renderBaseline.update").getOrElse("")
                 )
                 it.doFirst { renderBaselineReportDir.deleteRecursively() }
-
-                // Heap Dump 자동 생성 (OOM 발생 시)
-                it.jvmArgs(
-                    "-XX:+HeapDumpOnOutOfMemoryError",
-                    "-XX:HeapDumpPath=${project.buildDir}/test-results/heap-dumps/java_pid%p.hprof"
-                )
-
-                // GC 로깅 — fork(워커)마다 별도 파일로 분리한다(그 실행의 워커 수 = 이 디렉터리의
-                // 파일 수). 디렉터리는 실행 시작 시 비우고 새로 만들어 이전 실행분이 누적되지 않는다.
-                // doFirst 클로저는 구성 시점에 계산한 File 만 캡처한다 (project 캡처는
-                // configuration cache 직렬화를 깨뜨린다).
-                val gcLogDir = project.layout.buildDirectory.dir("test-results/gc").get().asFile
-                it.doFirst {
-                    gcLogDir.deleteRecursively()
-                    gcLogDir.mkdirs()
-                }
-                it.jvmArgs(
-                    "-Xlog:gc*:file=${gcLogDir}/gc-%p.log:time,level,tags"
-                )
-
-                // Jacoco 설정 — 계측은 앱 패키지로 한정한다. 리포트(jacocoTestReport)가 앱 클래스만
-                // 대상으로 하므로 라이브러리 · Robolectric 클래스 계측은 쓰이지 않는 비용이다
-                it.configure<JacocoTaskExtension> {
-                    includes = listOf("com.starpiece.typen.*")
-                    isIncludeNoLocationClasses = true
-                    excludes = listOf("jdk.internal.*")
-                }
             }
         }
     }
 }
 
-// 텍스트 Run 의 세 인자 생성자(표지 TextRunConstructor — 테스트 전용)는 테스트 컴파일에만 허용한다. main 에서 부르면
-// opt-in 오류라, Run 을 다시 만드는 main 코드는 수식 조각 인자를 명시해야 한다.
-tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
-    if (name.contains("UnitTest") || name.contains("AndroidTest")) {
-        compilerOptions.optIn.add("com.starpiece.typen.domain.document.model.TextRunConstructor")
-    }
-}
+// 테스트 전용 생성자(표지 TextRunConstructor)는 테스트 컴파일에만 허용한다
+optInTestOnlyConstructors()
 
 // ── 수식 엔진(Rust 크레이트 typen-formula) 빌드 ─────────────────────────────────────────────────────────────
 // Android 대상(arm64-v8a)은 cargo-ndk 로 빌드해 빌드 유형마다 jniLibs 생성 원천으로 싣고, 호스트 대상은 엔진 통합 테스트와
@@ -265,39 +204,6 @@ tasks.register<Exec>("cargoTestHost") {
     val okMarker = layout.buildDirectory.file("rust/host/cargo-test.ok").get().asFile
     outputs.file(okMarker)
     doLast { okMarker.writeText("ok\n") }
-}
-
-tasks.register<JacocoReport>("jacocoTestReport") {
-    // 테스트 실패 시에도 리포트 생성 (dependsOn 제거)
-
-    reports {
-        xml.required.set(true)
-        html.required.set(true)
-        csv.required.set(false)
-    }
-
-    val fileFilter = listOf(
-        "**/R.class",
-        "**/R$*.class",
-        "**/BuildConfig.*",
-        "**/Manifest*.*",
-        "**/*Test*.*",
-        "android/**/*.*",
-        "**/data/binding/*",
-        "**/databinding/*"
-    )
-
-    val debugTree = fileTree("${project.layout.buildDirectory.get()}/tmp/kotlin-classes/debug") {
-        exclude(fileFilter)
-    }
-
-    val mainSrc = "${project.projectDir}/src/main/java"
-
-    sourceDirectories.setFrom(files(mainSrc))
-    classDirectories.setFrom(files(debugTree))
-    executionData.setFrom(fileTree(project.layout.buildDirectory.get()) {
-        include("jacoco/testDebugUnitTest.exec")
-    })
 }
 
 dependencies {
@@ -392,8 +298,8 @@ dependencies {
     testImplementation("org.robolectric:robolectric:4.17")
 
     // Assertion Libraries
-    testImplementation("com.google.truth:truth:1.1.5")
-    androidTestImplementation("com.google.truth:truth:1.1.5")
+    testImplementation(libs.truth)
+    androidTestImplementation(libs.truth)
 
     // Koin Test
     testImplementation(libs.koin.test)
