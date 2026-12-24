@@ -38,6 +38,7 @@ import com.starpiece.typen.domain.layout.model.RectEMU
 import com.starpiece.typen.domain.shape.model.ShapeGeometry
 import com.starpiece.typen.domain.shape.model.ShapeStyle
 import com.starpiece.typen.domain.shape.model.ShapeType
+import com.starpiece.typen.presentation.compose.screens.input.resolveHit
 import com.starpiece.typen.presentation.gesture.DefaultGestureEngine
 import com.starpiece.typen.presentation.gesture.GestureAction
 import com.starpiece.typen.presentation.gesture.GestureContext

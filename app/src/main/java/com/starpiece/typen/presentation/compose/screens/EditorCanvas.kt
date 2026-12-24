@@ -69,9 +69,9 @@ import com.starpiece.typen.presentation.compose.screens.layers.visiblePageRectsC
 import com.starpiece.typen.presentation.compose.screens.layers.ShapeLayer
 import com.starpiece.typen.presentation.compose.screens.components.SelectedElementContextMenu
 import com.starpiece.typen.presentation.compose.screens.components.TextContextMenu
+import com.starpiece.typen.presentation.compose.screens.input.EditorInputLayer
 import com.starpiece.typen.presentation.compose.screens.layers.ComposingUnderlineLayer
 import com.starpiece.typen.presentation.compose.screens.layers.CursorLayer
-import com.starpiece.typen.presentation.compose.screens.layers.EditorInputLayer
 import com.starpiece.typen.presentation.compose.screens.layers.InkPreviewLayer
 import com.starpiece.typen.presentation.compose.screens.layers.LocalUptimeClock
 import com.starpiece.typen.presentation.compose.screens.layers.RevealHighlightLayer

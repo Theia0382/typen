@@ -55,9 +55,9 @@ import com.starpiece.typen.domain.layout.model.RectEMU
 import com.starpiece.typen.domain.shape.model.ShapeGeometry
 import com.starpiece.typen.domain.shape.model.ShapeStyle
 import com.starpiece.typen.domain.shape.model.ShapeType
-import com.starpiece.typen.presentation.compose.screens.layers.EditorInputLayer
-import com.starpiece.typen.presentation.compose.screens.layers.TextSelectionGestureSession
-import com.starpiece.typen.presentation.compose.screens.layers.shouldTick
+import com.starpiece.typen.presentation.compose.screens.input.EditorInputLayer
+import com.starpiece.typen.presentation.compose.screens.input.TextSelectionGestureSession
+import com.starpiece.typen.presentation.compose.screens.input.shouldTick
 import com.starpiece.typen.presentation.compose.screens.model.PageAnchoredPoint
 import com.starpiece.typen.presentation.compose.screens.model.SelectionHandleAnchors
 import com.starpiece.typen.presentation.gesture.GestureState

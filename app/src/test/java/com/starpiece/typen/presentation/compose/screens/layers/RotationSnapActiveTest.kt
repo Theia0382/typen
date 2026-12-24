@@ -4,6 +4,7 @@ import android.view.KeyEvent
 import androidx.compose.ui.input.pointer.PointerKeyboardModifiers
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
+import com.starpiece.typen.presentation.compose.screens.input.rotationSnapActive
 
 /**
  * [rotationSnapActive] — 회전 스냅 설정이 켜져 있고 그 프레임 포인터 이벤트에서 Shift 를 누르지 않았을 때만 스냅한다.

@@ -10,6 +10,7 @@ import com.starpiece.typen.domain.document.model.PermanentPage
 import com.starpiece.typen.domain.layout.TransformState
 import com.starpiece.typen.domain.layout.model.PointEMU
 import com.starpiece.typen.domain.layout.model.PointPx
+import com.starpiece.typen.presentation.compose.screens.input.resolveHit
 import com.starpiece.typen.presentation.gesture.HitTarget
 import com.starpiece.typen.presentation.rendering.InputCoordinateResolver
 import com.starpiece.typen.presentation.rendering.PageLocalHit
@@ -107,8 +108,11 @@ class ProviderFreshnessUnitGuardTest : BaseTest() {
     // ============================================================
 
     @Test
-    fun `EditorInputLayer 에 값형 document 파라미터와 provider 지역 고정이 남아있지 않다`() {
-        val source = File(EDITOR_INPUT_LAYER_SOURCE_PATH).readText()
+    fun `입력 폴더에 값형 document 파라미터와 provider 지역 고정이 남아있지 않다`() {
+        val inputFiles = File(INPUT_SOURCE_DIRECTORY).walkTopDown().filter { it.isFile && it.extension == "kt" }.sortedBy { it.path }.toList()
+        assertWithMessage("입력 폴더의 .kt 파일 수 — 경로가 빗나가면 아래 잔존 단언이 아무것도 읽지 않고 통과한다")
+            .that(inputFiles.size).isAtLeast(MIN_INPUT_FILES)
+        val source = inputFiles.joinToString("\n") { it.readText() }
 
         // 값형 파라미터 family — 심볼명 비결속에 더해 nullable(`Document?`) · 기본값 동반
         //   (`= …`) · 어노테이션 선행 형태를 함께 포괄한다. 이 셋은 전부 동일한 stale 회귀인데
@@ -119,7 +123,7 @@ class ProviderFreshnessUnitGuardTest : BaseTest() {
             RegexOption.MULTILINE
         ).findAll(source).map { it.value.trim() }.toList()
         assertWithMessage(
-            "provider 승격 회귀 — EditorInputLayer 에 값형 `<symbol>: Document` 파라미터가 " +
+            "provider 승격 회귀 — 입력 폴더에 값형 `<symbol>: Document` 파라미터가 " +
                 "되살아났다(심볼명은 결속하지 않는다 — `document` 가 아닌 다른 이름으로 되살아나도 " +
                 "동일 회귀다). 값형이면 pointerInput handler coroutine 이 기동 시점 문서에 " +
                 "고정된다 (잔존=$valueFormParams)"
@@ -281,8 +285,12 @@ class ProviderFreshnessUnitGuardTest : BaseTest() {
         /** [BASIS_CAPTURE] 를 두는 실행 갈래 수 — tap · 해제 tap · long-press · 다중 tap. */
         const val BASIS_CAPTURE_COUNT = 4
 
-        const val EDITOR_INPUT_LAYER_SOURCE_PATH =
-            "src/main/java/com/starpiece/typen/presentation/compose/screens/layers/EditorInputLayer.kt"
+        /** 편집 화면 입력 코드의 폴더 — 여기에 생기는 파일은 모두 검사한다. */
+        const val INPUT_SOURCE_DIRECTORY = "src/main/java/com/starpiece/typen/presentation/compose/screens/input"
+
+        /** [INPUT_SOURCE_DIRECTORY] 의 파일 수 하한. */
+        const val MIN_INPUT_FILES = 4
+
         const val EDITOR_CANVAS_SOURCE_PATH =
             "src/main/java/com/starpiece/typen/presentation/compose/screens/EditorCanvas.kt"
     }

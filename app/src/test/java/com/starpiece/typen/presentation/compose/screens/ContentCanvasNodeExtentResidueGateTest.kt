@@ -24,11 +24,10 @@ import java.io.File
  *   크기(`size`/`drawContext`/`center`/`clipRect`/`clipOutRect`/`clipPath`)를 읽지 않는다는 구조 family 판정.
  *   denylist 가 아니라 family 정규식이며, 허용 예외는 개수까지 pin 한다. 자식 시각 Layer 는 고정
  *   목록이 아니라 `presentation/compose/screens/layers/` 의 `*Layer.kt` 를 스캔 우주에서 발견해
- *   얻는다(입력 어댑터 `EditorInputLayer.kt` 는 그리지 않으므로 제외). 발견된 집합은 실측 이름
- *   목록으로 pin 해, 레이어가 늘거나 줄면 그 시점에 목록과 허용 예외를 함께 다시 본다. 이름 규칙에만
+ *   얻는다. 발견된 집합은 실측 이름 목록으로 pin 해, 레이어가 늘거나 줄면 그 시점에 목록과 허용 예외를 함께 다시 본다. 이름 규칙에만
  *   기대지 않도록 같은 디렉터리에서 그리기 구문(`Canvas(`/`DrawScope`/`drawBehind`/`drawWithContent`/
  *   `drawWithCache`)을 가진 파일 집합이 발견 집합과 같은지도 대조한다 — 이름이 `*Layer.kt` 가 아닌
- *   그리기 파일이나 제외한 입력 어댑터가 그리기 시작하면 판정 밖으로 새지 않고 여기서 실패한다.
+ *   그리기 파일이 생기면 판정 밖으로 새지 않고 여기서 실패한다.
  * - **F5** — 절사 helper `clampNodeExtentPx(` 호출 4회·상수 `MAX_NODE_EXTENT_PX` 참조 1회가
  *   콘텐츠 캔버스 조립 단위(`EditorCanvas.kt` · `EditorContentLayers.kt`) 안에만 있고, `.toDp()` 호출은 그 안에서만(6행) 일어나며 그 밖(main)
  *   에는 0행이라는 소유자 pin. 심볼명이 아니라 `32_766` 원값을 그대로 인라인하는 회귀는 예산
@@ -235,8 +234,7 @@ class ContentCanvasNodeExtentResidueGateTest {
     fun `F4 - 자식 시각 Layer 전부와 CONTENT_CANVAS 본문은 허용 예외 외 자기 노드 크기를 읽지 않는다`() {
         val layerFiles = mainFiles.filter { file ->
             relativePath(file).startsWith(LAYER_DIRECTORY_PREFIX) &&
-                file.name.endsWith(LAYER_FILE_SUFFIX) &&
-                file.name !in NON_DRAWING_LAYER_FILE_NAMES
+                file.name.endsWith(LAYER_FILE_SUFFIX)
         }
         assertWithMessage(
             "F4 자식 시각 Layer 발견 집합이 실측 목록과 다르다 — 레이어가 늘거나 줄었으면 " +
@@ -244,15 +242,14 @@ class ContentCanvasNodeExtentResidueGateTest {
                 layerFiles.joinToString("\n") { relativePath(it) }
         ).that(layerFiles.map { it.name }).containsExactlyElementsIn(EXPECTED_F4_LAYER_FILE_NAMES)
         // 발견 우주의 완전성 — 같은 디렉터리에서 그리기 구문을 가진 파일 집합이 발견 집합과 같아야 한다.
-        //   이름 규칙 밖의 그리기 파일 · 제외 목록 파일의 그리기는 여기서, 그리지 않는 `*Layer.kt` 의
-        //   신설은 여기서 걸려 제외 목록을 다시 보게 한다.
+        //   이름 규칙 밖의 그리기 파일과, 그리지 않는 `*Layer.kt` 의 신설이 여기서 걸린다.
         val drawingFileNames = mainFiles
             .filter { relativePath(it).startsWith(LAYER_DIRECTORY_PREFIX) }
             .filter { nonCommentLinesMatching(it, DRAWING_CONSTRUCT_REGEX).isNotEmpty() }
             .map { it.name }
         assertWithMessage(
             "F4 발견 집합과 layers/ 의 그리기 구문 보유 파일 집합이 다르다 — 그리기 코드가 발견 우주 밖에 " +
-                "있거나 그리지 않는 *Layer.kt 가 생겼다(NON_DRAWING_LAYER_FILE_NAMES 를 함께 다시 본다)\n" +
+                "있거나 그리지 않는 *Layer.kt 가 생겼다\n" +
                 drawingFileNames.joinToString("\n")
         ).that(drawingFileNames).containsExactlyElementsIn(layerFiles.map { it.name })
         val layerHits = layerFiles.flatMap { nonCommentLinesMatching(it, DRAWSCOPE_SIZE_FAMILY_REGEX) }
@@ -440,12 +437,6 @@ class ContentCanvasNodeExtentResidueGateTest {
         private const val LAYER_DIRECTORY_PREFIX =
             "app/src/main/java/com/starpiece/typen/presentation/compose/screens/layers/"
         private const val LAYER_FILE_SUFFIX = "Layer.kt"
-
-        /**
-         * 발견 우주에서 빼는 파일 — 포인터 입력 어댑터라 DrawScope 로 그리지 않는다. 그리기 구문이 0 임은
-         * F4 의 발견 우주 완전성 대조([DRAWING_CONSTRUCT_REGEX])가 함께 확인한다.
-         */
-        private val NON_DRAWING_LAYER_FILE_NAMES = setOf("EditorInputLayer.kt")
 
         /** F4 자식 시각 Layer 실측 목록(2026-10 — 14종, 올가미 경로 · 묶음 선택 층 · 경계 막힘 하이라이트 포함). 발견 집합과 정확히 같아야 한다. */
         private val EXPECTED_F4_LAYER_FILE_NAMES = listOf(

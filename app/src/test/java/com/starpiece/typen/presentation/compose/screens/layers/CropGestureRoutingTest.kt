@@ -30,6 +30,9 @@ import com.starpiece.typen.domain.layout.model.HandlePosition
 import com.starpiece.typen.domain.layout.model.PointEMU
 import com.starpiece.typen.domain.layout.model.PointPx
 import com.starpiece.typen.domain.layout.model.RectEMU
+import com.starpiece.typen.presentation.compose.screens.input.ElementManipulationSession
+import com.starpiece.typen.presentation.compose.screens.input.executeElementDrag
+import com.starpiece.typen.presentation.compose.screens.input.executeElementGrab
 import com.starpiece.typen.presentation.gesture.GrabBase
 import com.starpiece.typen.presentation.gesture.HitTarget
 import com.starpiece.typen.presentation.rendering.ViewportManagerImpl

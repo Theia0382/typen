@@ -240,7 +240,7 @@ class TextSelectionImeBufferWiringSourceGateTest {
 
     private companion object {
         private const val EDITOR_INPUT_LAYER_SOURCE_PATH =
-            "src/main/java/com/starpiece/typen/presentation/compose/screens/layers/EditorInputLayer.kt"
+            "src/main/java/com/starpiece/typen/presentation/compose/screens/input/EditorInputLayer.kt"
         private const val EDITOR_SCREEN_SOURCE_PATH =
             "src/main/java/com/starpiece/typen/presentation/compose/screens/editor/EditorScreen.kt"
         private const val EDITOR_CANVAS_SOURCE_PATH =

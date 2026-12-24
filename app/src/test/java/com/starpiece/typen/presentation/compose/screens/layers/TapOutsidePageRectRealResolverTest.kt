@@ -13,6 +13,10 @@ import com.starpiece.typen.domain.layout.PageFlowAxis
 import com.starpiece.typen.domain.layout.TransformState
 import com.starpiece.typen.domain.layout.model.PointEMU
 import com.starpiece.typen.presentation.compose.screens.editor.PageNavigationGuardHarness
+import com.starpiece.typen.presentation.compose.screens.input.dispatchSelectTextAtScreenPixel
+import com.starpiece.typen.presentation.compose.screens.input.dispatchTapAtScreenPixel
+import com.starpiece.typen.presentation.compose.screens.input.isPageLocalOutsideSpan
+import com.starpiece.typen.presentation.compose.screens.input.resolvePlacementStart
 import com.starpiece.typen.presentation.rendering.ViewportManagerImpl
 import io.mockk.every
 import io.mockk.mockk

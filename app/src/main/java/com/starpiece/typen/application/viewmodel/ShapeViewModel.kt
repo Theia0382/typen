@@ -51,7 +51,7 @@ enum class ShapeDrawingMode {
  * @property shapeType 그리기 중인 도형 타입
  * @property start 시작점 (EMU, 그리기 시작한 owner page 의 page-local 절대 좌표)
  * @property end 현재 끝점 (EMU, owner page-local 좌표계). 호출자
- *   ([com.starpiece.typen.presentation.compose.screens.layers.EditorInputLayer])는 owner-local 로
+ *   ([com.starpiece.typen.presentation.compose.screens.input.EditorInputLayer])는 owner-local 로
  *   무clamp 사상한 점을 그대로 넘기고, [ShapeViewModel.updateDrawing] 이
  *   [ElementPagePlacement.drawingEndpoint] 로 owner page 사각형에 축별로 넣은 뒤 선 잉크 돌출량만큼
  *   안쪽 사각형으로 한 번 더 축별로 넣는다 — 이탈한 축만 경계에 고정되고 다른 축은 포인터를 그대로

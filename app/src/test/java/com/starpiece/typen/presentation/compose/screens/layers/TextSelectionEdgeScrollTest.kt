@@ -4,6 +4,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.IntSize
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
+import com.starpiece.typen.presentation.compose.screens.input.edgePanDelta
+import com.starpiece.typen.presentation.compose.screens.input.edgeStepPx
+import com.starpiece.typen.presentation.compose.screens.input.edgeVector
+import com.starpiece.typen.presentation.compose.screens.input.speedPxPerSec
 
 /**
  * [edgeVector] · [speedPxPerSec] · [edgeStepPx] · [edgePanDelta] 순수 단위 가드. 기대값은

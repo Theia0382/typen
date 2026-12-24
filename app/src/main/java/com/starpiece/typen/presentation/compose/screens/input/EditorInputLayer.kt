@@ -1,4 +1,4 @@
-package com.starpiece.typen.presentation.compose.screens.layers
+package com.starpiece.typen.presentation.compose.screens.input
 
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown

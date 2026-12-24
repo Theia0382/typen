@@ -160,7 +160,7 @@ class DecisionIdResidueSourceGateTest {
             "src/main/java/com/starpiece/typen/presentation/util/ClipboardTextNormalizer.kt",
             "src/main/java/com/starpiece/typen/presentation/compose/screens/model/SelectionHandleGeometry.kt",
             "src/main/java/com/starpiece/typen/presentation/compose/screens/layers/SelectionHandleLayer.kt",
-            "src/main/java/com/starpiece/typen/presentation/compose/screens/layers/TextSelectionEdgeScroll.kt",
+            "src/main/java/com/starpiece/typen/presentation/compose/screens/input/TextSelectionEdgeScroll.kt",
             "src/main/java/com/starpiece/typen/presentation/compose/theme/TextSelectionColors.kt",
             "src/test/java/com/starpiece/typen/presentation/compose/screens/model/SelectionHandleGeometryTest.kt",
             "src/test/java/com/starpiece/typen/presentation/compose/screens/layers/SelectionHandleLayerTest.kt",

@@ -50,9 +50,9 @@ import com.starpiece.typen.presentation.compose.screens.layers.ImagePlacementGho
 import com.starpiece.typen.presentation.compose.screens.layers.PageChromeLayer
 import com.starpiece.typen.presentation.compose.screens.layers.pageChromeScaleState
 import com.starpiece.typen.presentation.compose.screens.layers.ShapeLayer
+import com.starpiece.typen.presentation.compose.screens.input.EditorInputLayer
 import com.starpiece.typen.presentation.compose.screens.layers.ComposingUnderlineLayer
 import com.starpiece.typen.presentation.compose.screens.layers.CursorLayer
-import com.starpiece.typen.presentation.compose.screens.layers.EditorInputLayer
 import com.starpiece.typen.presentation.compose.screens.layers.InkPreviewLayer
 import com.starpiece.typen.presentation.compose.screens.layers.RevealHighlight
 import com.starpiece.typen.presentation.compose.screens.layers.RevealHighlightLayer

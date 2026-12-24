@@ -35,7 +35,7 @@ import com.starpiece.typen.presentation.rendering.StrokePathGenerator
  * # 책임
  *
  * [com.starpiece.typen.presentation.compose.screens.EditorCanvas] 의 Box 안 (Canvas 와
- * sibling, [com.starpiece.typen.presentation.compose.screens.layers.EditorInputLayer] 와
+ * sibling, [com.starpiece.typen.presentation.compose.screens.input.EditorInputLayer] 와
  * sibling) 에 **always-on** placement 되어(InputMode 결합 분기 없음 — stylus 입력 = "항상
  * 손글씨" 의미 정합) 다음을 책임진다:
  *
@@ -44,7 +44,7 @@ import com.starpiece.typen.presentation.rendering.StrokePathGenerator
  *    결합 상태([LiveStrokeState])와 ERASER drag 진행 중 시각 커서 상태
  *    ([com.starpiece.typen.application.viewmodel.EraserCursorState])를 매 emission frame
  *    리렌더링 source 로 활용. 두 상태는 수명이 독립이다(ERASER 는 liveStroke 를 갱신하지 않는다 —
- *    mutation 0 정합, [EditorInputLayer] 참조) — 어느 한쪽만 non-null 이어도 그 항만 그려진다.
+ *    mutation 0 정합, [EditorInputLayer][com.starpiece.typen.presentation.compose.screens.input.EditorInputLayer] 참조) — 어느 한쪽만 non-null 이어도 그 항만 그려진다.
  * 2. **owner 원점 해석(레이어 내부)** — [LiveStrokeState.ownerPageId] /
  *    [com.starpiece.typen.application.viewmodel.EraserCursorState.ownerPageId] 를 각각
  *    [InputCoordinateResolver.pageOriginContentPx] 로 content pixel 원점으로 독립 해석한다.
@@ -84,7 +84,7 @@ import com.starpiece.typen.presentation.rendering.StrokePathGenerator
  *
  * # SRP 분리
  *
- * [EditorInputLayer] (stroke 경로) 는 *입력* (pointer event 추적 +
+ * [EditorInputLayer][com.starpiece.typen.presentation.compose.screens.input.EditorInputLayer] (stroke 경로) 는 *입력* (pointer event 추적 +
  * AddOverlay dispatch) 만 책임진다 — 시각화는 책임 0. 시각화 책임은 본 [InkPreviewLayer]
  * 가 전담한다:
  *
@@ -147,7 +147,7 @@ import com.starpiece.typen.presentation.rendering.StrokePathGenerator
  * @see HandwritingViewModel.eraserCursor
  * @see BrushPathBuilder
  * @see StrokePathGenerator
- * @see com.starpiece.typen.presentation.compose.screens.layers.EditorInputLayer
+ * @see com.starpiece.typen.presentation.compose.screens.input.EditorInputLayer
  * @see com.starpiece.typen.presentation.compose.screens.layers.CursorLayer
  * @see com.starpiece.typen.presentation.compose.screens.EditorCanvas
  */

@@ -206,7 +206,7 @@ class ImeSessionResumeWiringSourceGateTest {
         private const val EDITOR_CANVAS_SOURCE_PATH =
             "src/main/java/com/starpiece/typen/presentation/compose/screens/EditorCanvas.kt"
         private const val EDITOR_INPUT_LAYER_SOURCE_PATH =
-            "src/main/java/com/starpiece/typen/presentation/compose/screens/layers/EditorInputLayer.kt"
+            "src/main/java/com/starpiece/typen/presentation/compose/screens/input/EditorInputLayer.kt"
 
         /** ① EditorCanvas → EditorInputLayer 하향 결선. */
         private const val IME_SESSION_ACTIVE_PROVIDER_WIRING_REGEX =
