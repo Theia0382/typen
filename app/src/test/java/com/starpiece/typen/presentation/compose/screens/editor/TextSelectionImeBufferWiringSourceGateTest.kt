@@ -279,7 +279,7 @@ class TextSelectionImeBufferWiringSourceGateTest {
         private val PUMP_LOOP_DECLARATION_REGEX = Regex(
             """private suspend fun AwaitPointerEventScope\.pumpLoop\(""" +
                 """[\s\S]{0,600}?onTapDispatched: \(\) -> Unit,\n""" +
-                """[\s\S]{0,200}?onViewportTransform"""
+                """[\s\S]{0,200}?viewport: ViewportWriter"""
         )
     }
 }

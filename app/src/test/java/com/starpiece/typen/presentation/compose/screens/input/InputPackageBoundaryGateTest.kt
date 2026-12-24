@@ -1,7 +1,7 @@
 package com.starpiece.typen.presentation.compose.screens.input
 
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.testing.stripKotlinComments
+import com.starpiece.typen.testing.kotlinCodeOnly
 import org.junit.Test
 import java.io.File
 
@@ -25,15 +25,12 @@ class InputPackageBoundaryGateTest {
         File(INPUT_SOURCE_DIRECTORY).walkTopDown().filter { it.isFile && it.extension == "kt" }.sortedBy { it.path }.toList()
     }
 
-    /** 주석과 문자열 · 문자 리터럴의 내용을 지운 코드. */
-    private fun codeOnly(source: String): String = stripKotlinComments(source).replace(LITERAL, "\"\"")
-
     @Test
     fun `입력 패키지는 캔버스 조립과 그리기 층을 참조하지 않는다`() {
         assertWithMessage("$INPUT_SOURCE_DIRECTORY 의 .kt 파일 수").that(inputFiles.size).isAtLeast(MIN_INPUT_FILES)
 
         val offenders = inputFiles.flatMap { file ->
-            CANVAS_SIDE_REFERENCE.findAll(codeOnly(file.readText())).map { "${file.name}: ${it.value}" }.toList()
+            CANVAS_SIDE_REFERENCE.findAll(kotlinCodeOnly(file.readText())).map { "${file.name}: ${it.value}" }.toList()
         }
         assertWithMessage("입력 코드가 캔버스 쪽을 참조한다 — 의존은 캔버스 → 입력 한 방향이다").that(offenders).isEmpty()
     }
@@ -49,7 +46,7 @@ class InputPackageBoundaryGateTest {
             "val mime = \"image/*\"\nEditorCanvas(document)\n/** 설명 */",
             "val quote = '\"'; EditorCanvas(\"a\")"
         )
-        positives.forEach { assertWithMessage(it).that(CANVAS_SIDE_REFERENCE.containsMatchIn(codeOnly(it))).isTrue() }
+        positives.forEach { assertWithMessage(it).that(CANVAS_SIDE_REFERENCE.containsMatchIn(kotlinCodeOnly(it))).isTrue() }
 
         val negatives = listOf(
             "// [EditorCanvas] 가 부른다",
@@ -58,15 +55,12 @@ class InputPackageBoundaryGateTest {
             "import com.starpiece.typen.presentation.compose.screens.model.ElementHandleMetrics",
             "val editorCanvasSize = 1"
         )
-        negatives.forEach { assertWithMessage(it).that(CANVAS_SIDE_REFERENCE.containsMatchIn(codeOnly(it))).isFalse() }
+        negatives.forEach { assertWithMessage(it).that(CANVAS_SIDE_REFERENCE.containsMatchIn(kotlinCodeOnly(it))).isFalse() }
     }
 
     private companion object {
         const val INPUT_SOURCE_DIRECTORY = "src/main/java/com/starpiece/typen/presentation/compose/screens/input"
-        const val MIN_INPUT_FILES = 4
-
-        /** 문자 리터럴 · 삼중 따옴표 문자열 · 문자열. 앞에서부터 한 번에 읽어 문자 리터럴 속 따옴표를 문자열의 시작으로 보지 않는다. */
-        val LITERAL = Regex("'(?:\\\\.|[^'\\\\\n])'|\"\"\"[\\s\\S]*?\"\"\"|\"(?:\\\\.|[^\"\\\\\n])*\"")
+        const val MIN_INPUT_FILES = 9
 
         val CANVAS_SIDE_REFERENCE =
             Regex("""\bpresentation\.compose\.screens\.layers\b|\bEditorCanvas\b|\bEditorContentLayers\b""")

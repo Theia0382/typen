@@ -9,11 +9,12 @@ import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.domain.editor.ExecutionOutcome
 import com.starpiece.typen.domain.editor.TextSelectionUnit
 import com.starpiece.typen.domain.layout.PageFlowAxis
-import com.starpiece.typen.domain.layout.TransformState
 import com.starpiece.typen.domain.layout.model.PointEMU
+import com.starpiece.typen.domain.layout.model.PointPx
 import com.starpiece.typen.presentation.compose.screens.editor.PageNavigationGuardHarness
 import com.starpiece.typen.presentation.compose.screens.input.EditorInputLayer
 import com.starpiece.typen.presentation.compose.screens.input.dispatchSelectTextAtScreenPixel
+import com.starpiece.typen.presentation.compose.screens.input.testMapping
 import com.starpiece.typen.presentation.rendering.InputCoordinateResolver
 import com.starpiece.typen.presentation.rendering.PageLocalHit
 import io.mockk.every
@@ -78,15 +79,9 @@ class SelectWordAtDispatchTest : BaseTest() {
         var onDispatchedCalls = 0
 
         val outcome = dispatchSelectTextAtScreenPixel(
-            documentProvider = { document },
+            mapping = testMapping({ document }, resolver, dpi),
             editorViewModel = editorViewModel,
-            inputCoordinateResolver = resolver,
-            transformStateProvider = { TransformState.IDENTITY },
-            transformOriginScreenXProvider = { 0f },
-            transformOriginScreenYProvider = { 0f },
-            dpi = dpi,
-            screenX = 40f,
-            screenY = 50f,
+            pos = PointPx(40f, 50f),
             pointerType = PointerType.Touch,
             unit = TextSelectionUnit.Word,
             onDispatched = { onDispatchedCalls++ }
@@ -141,15 +136,9 @@ class SelectWordAtDispatchTest : BaseTest() {
         var onDispatchedCalls = 0
 
         val outcome = dispatchSelectTextAtScreenPixel(
-            documentProvider = { document },
+            mapping = testMapping({ document }, resolver, dpi),
             editorViewModel = editorViewModel,
-            inputCoordinateResolver = resolver,
-            transformStateProvider = { TransformState.IDENTITY },
-            transformOriginScreenXProvider = { 0f },
-            transformOriginScreenYProvider = { 0f },
-            dpi = dpi,
-            screenX = 40f,
-            screenY = 50f,
+            pos = PointPx(40f, 50f),
             pointerType = PointerType.Touch,
             unit = TextSelectionUnit.Sentence,
             onDispatched = { onDispatchedCalls++ }
@@ -205,15 +194,9 @@ class SelectWordAtDispatchTest : BaseTest() {
         var onDispatchedCalls = 0
 
         val outcome = dispatchSelectTextAtScreenPixel(
-            documentProvider = { document },
+            mapping = testMapping({ document }, resolver, dpi),
             editorViewModel = editorViewModel,
-            inputCoordinateResolver = resolver,
-            transformStateProvider = { TransformState.IDENTITY },
-            transformOriginScreenXProvider = { 0f },
-            transformOriginScreenYProvider = { 0f },
-            dpi = dpi,
-            screenX = 40f,
-            screenY = 50f,
+            pos = PointPx(40f, 50f),
             pointerType = PointerType.Touch,
             unit = TextSelectionUnit.Paragraph,
             onDispatched = { onDispatchedCalls++ }
@@ -254,15 +237,9 @@ class SelectWordAtDispatchTest : BaseTest() {
         var onDispatchedCalls = 0
 
         val outcome = dispatchSelectTextAtScreenPixel(
-            documentProvider = { document },
+            mapping = testMapping({ document }, resolver, dpi),
             editorViewModel = editorViewModel,
-            inputCoordinateResolver = resolver,
-            transformStateProvider = { TransformState.IDENTITY },
-            transformOriginScreenXProvider = { 0f },
-            transformOriginScreenYProvider = { 0f },
-            dpi = dpi,
-            screenX = 999f,
-            screenY = 999f,
+            pos = PointPx(999f, 999f),
             pointerType = PointerType.Touch,
             unit = TextSelectionUnit.Word,
             onDispatched = { onDispatchedCalls++ }
@@ -306,15 +283,9 @@ class SelectWordAtDispatchTest : BaseTest() {
         var onDispatchedCalls = 0
 
         val outcome = dispatchSelectTextAtScreenPixel(
-            documentProvider = { document },
+            mapping = testMapping({ document }, resolver, dpi),
             editorViewModel = editorViewModel,
-            inputCoordinateResolver = resolver,
-            transformStateProvider = { TransformState.IDENTITY },
-            transformOriginScreenXProvider = { 0f },
-            transformOriginScreenYProvider = { 0f },
-            dpi = dpi,
-            screenX = -10f,
-            screenY = 100f,
+            pos = PointPx(-10f, 100f),
             pointerType = PointerType.Touch,
             unit = TextSelectionUnit.Word,
             onDispatched = { onDispatchedCalls++ }

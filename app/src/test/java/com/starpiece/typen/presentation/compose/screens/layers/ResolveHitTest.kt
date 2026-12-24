@@ -41,7 +41,9 @@ import com.starpiece.typen.domain.shape.model.ShapeGeometry
 import com.starpiece.typen.domain.shape.model.ShapeStyle
 import com.starpiece.typen.domain.shape.model.ShapeType
 import androidx.compose.ui.geometry.Offset
-import com.starpiece.typen.presentation.compose.screens.input.resolveHit
+import com.starpiece.typen.presentation.compose.screens.input.InputHitResolver
+import com.starpiece.typen.presentation.compose.screens.input.testHitMetrics
+import com.starpiece.typen.presentation.compose.screens.input.testMapping
 import com.starpiece.typen.presentation.compose.screens.model.PageAnchoredPoint
 import com.starpiece.typen.presentation.compose.screens.model.SelectionHandleAnchors
 import com.starpiece.typen.presentation.gesture.GrabBase
@@ -70,7 +72,7 @@ import com.starpiece.typen.testMedia
 import com.starpiece.typen.testImage
 
 /**
- * [resolveHit] 단위 테스트 — down 시점 [HitTarget] 산출 + select 부작용 0 검증.
+ * [InputHitResolver.resolveHit] 단위 테스트 — down 시점 [HitTarget] 산출 + select 부작용 0 검증.
  *
  * # 검증 영역
  *
@@ -128,18 +130,16 @@ class ResolveHitTest : BaseTest() {
         scale: Float = 1f,
         hitRadiusPx: Float = 24f,
         rotationOffsetPx: Float = 40f
-    ): HitTarget = resolveHit(
-        documentProvider = { documentFlow.value },
-        downPosition = PointPx(100f, 100f),
+    ): HitTarget = InputHitResolver(
+        mapping = testMapping({ documentFlow.value }, resolver, 160f, { TransformState.IDENTITY.copy(scale = scale) }),
         elementControllers = controllers,
-        inputCoordinateResolver = resolver,
-        transformStateProvider = { TransformState.IDENTITY.copy(scale = scale) },
-        transformOriginScreenXProvider = { 0f },
-        transformOriginScreenYProvider = { 0f },
-        dpi = 160f,
-        elementHandleHitRadiusPx = hitRadiusPx,
-        elementRotationHandleOffsetPx = rotationOffsetPx
-    )
+        lasso = null,
+        anchorsProvider = { null },
+        metrics = testHitMetrics(
+            elementHandleHitRadiusPx = hitRadiusPx,
+            elementRotationHandleOffsetPx = rotationOffsetPx
+        )
+    ).resolveHit(PointPx(100f, 100f))
 
     // ========================================
     // G19 — step1.5 텍스트 선택 핸들 판정
@@ -190,21 +190,18 @@ class ResolveHitTest : BaseTest() {
         sizePx: Float = 25f,
         hitRadiusPx: Float = 24f,
         controllers: ElementControllerSet? = null
-    ): HitTarget = resolveHit(
-        documentProvider = { documentFlow.value },
-        downPosition = downPosition,
+    ): HitTarget = InputHitResolver(
+        mapping = testMapping({ documentFlow.value }, HandleScreenPxResolver(resolver, screenPxByAnchor), 160f),
         elementControllers = controllers,
-        inputCoordinateResolver = HandleScreenPxResolver(resolver, screenPxByAnchor),
-        transformStateProvider = { TransformState.IDENTITY },
-        transformOriginScreenXProvider = { 0f },
-        transformOriginScreenYProvider = { 0f },
-        dpi = 160f,
-        elementHandleHitRadiusPx = 24f,
-        elementRotationHandleOffsetPx = 40f,
+        lasso = null,
         anchorsProvider = anchorsProvider,
-        selectionHandleSizePx = sizePx,
-        selectionHandleHitRadiusPx = hitRadiusPx
-    )
+        metrics = testHitMetrics(
+            elementHandleHitRadiusPx = 24f,
+            elementRotationHandleOffsetPx = 40f,
+            selectionHandleSizePx = sizePx,
+            selectionHandleHitRadiusPx = hitRadiusPx
+        )
+    ).resolveHit(downPosition)
 
     @Test
     fun `resolveHit — 텍스트 핸들 반경 안 down 시 SelectionHandle(End) (G19)`() = runTest {
@@ -1128,7 +1125,7 @@ class ResolveHitTest : BaseTest() {
     fun `resolveHit — 선택 없음 → resolveSelfHandle skip(owner-local 미호출) → 기존 firstHit 경로 (TC-NoSelection)`() = runTest {
         // 선택이 없으면 resolveSelfHandle 은 selectedId null 로 즉시 skip — owner-local 사상을 호출조차
         //   하지 않고 기존 firstHit(page-local) 경로로 진행한다. page hit + 선택 없음 → Text.
-        //   step4 의 페이지 사각형 게이트(isTapOutsidePageRect — 같은 owner-local 사상 소비)는 resolve
+        //   step4 의 페이지 사각형 게이트(ScreenPageMapping.isOutsidePageRect — 같은 owner-local 사상 소비)는 resolve
         //   가 element 를 찾았을 때만 평가되므로, hitTestOverlay null 인 본 케이스에서는 호출 0 이
         //   유지된다 — 아래 verify(exactly = 0) 가 "게이트는 resolve hit 뒤에만" 순서를 봉인한다.
         stubResolver(PageLocalHit(pageId, PointEMU(500_000, 500_000)))

@@ -21,7 +21,6 @@ import com.starpiece.typen.domain.document.model.ShapeElement
 import com.starpiece.typen.domain.document.model.displayBoundsEmu
 import com.starpiece.typen.domain.layout.CoordinateSystem
 import com.starpiece.typen.domain.layout.PageFlowAxis
-import com.starpiece.typen.domain.layout.TransformState
 import com.starpiece.typen.domain.layout.model.ElementTransform
 import com.starpiece.typen.domain.layout.model.PointEMU
 import com.starpiece.typen.domain.layout.model.PointPx
@@ -30,9 +29,11 @@ import com.starpiece.typen.domain.shape.model.ShapeGeometry
 import com.starpiece.typen.domain.shape.model.ShapeStyle
 import com.starpiece.typen.domain.shape.model.ShapeType
 import com.starpiece.typen.presentation.compose.screens.input.ElementManipulationSession
+import com.starpiece.typen.presentation.compose.screens.input.InputHitResolver
 import com.starpiece.typen.presentation.compose.screens.input.executeElementDrag
 import com.starpiece.typen.presentation.compose.screens.input.executeElementGrab
-import com.starpiece.typen.presentation.compose.screens.input.resolveHit
+import com.starpiece.typen.presentation.compose.screens.input.testHitMetrics
+import com.starpiece.typen.presentation.compose.screens.input.testMapping
 import com.starpiece.typen.presentation.gesture.HitTarget
 import com.starpiece.typen.presentation.rendering.ViewportManagerImpl
 import io.mockk.every
@@ -195,7 +196,7 @@ class ElementCrossWidthReattributionGuardTest : BaseTest() {
     }
 
     /**
-     * [shape] 를 select → 실 [resolveHit] → [executeElementGrab] → [executeElementDrag] 사슬로 down
+     * [shape] 를 select → 실 [InputHitResolver.resolveHit] → [executeElementGrab] → [executeElementDrag] 사슬로 down
      * (downX, downY) 에서 **수직으로만** 100px · 200px 끌고, 그 shape 의 컨트롤러를 돌려준다
      * (IDENTITY transform — content px == 화면 px).
      */
@@ -219,37 +220,30 @@ class ElementCrossWidthReattributionGuardTest : BaseTest() {
 
         val down = PointPx(downX, downY)
 
-        val hit = resolveHit(
-            documentProvider = { document },
-            downPosition = down,
+        val hit = InputHitResolver(
+            mapping = testMapping({ document }, viewportManager, dpi),
             elementControllers = set,
-            inputCoordinateResolver = viewportManager,
-            transformStateProvider = { TransformState.IDENTITY },
-            transformOriginScreenXProvider = { 0f },
-            transformOriginScreenYProvider = { 0f },
-            dpi = dpi,
-            elementHandleHitRadiusPx = 24f,
-            elementRotationHandleOffsetPx = 40f
-        )
+            lasso = null,
+            anchorsProvider = { null },
+            metrics = testHitMetrics(
+                elementHandleHitRadiusPx = 24f,
+                elementRotationHandleOffsetPx = 40f
+            )
+        ).resolveHit(down)
         assertThat(hit).isInstanceOf(HitTarget.Element::class.java)
         val element = hit as HitTarget.Element
         assertThat(element.grabbedHandle).isNull()
         assertThat(element.elementId).isEqualTo(shape.id)
 
-        executeElementGrab(element, set, session, { document }, viewportManager, dpi)
+        executeElementGrab(element, set, session, testMapping({ document }, viewportManager, dpi))
 
         // 수직으로만 200px 끌어(가로 이동 0) page1 로 횡단.
         val frames = listOf(down, PointPx(downX, downY + 100f), PointPx(downX, downY + 200f))
         frames.forEach { pos ->
             executeElementDrag(
-                documentProvider = { document },
+                mapping = testMapping({ document }, viewportManager, dpi),
                 pos = pos,
                 session = session,
-                inputCoordinateResolver = viewportManager,
-                transformStateProvider = { TransformState.IDENTITY },
-                transformOriginScreenXProvider = { 0f },
-                transformOriginScreenYProvider = { 0f },
-                dpi = dpi,
                 rotationSnap = true
             )
         }

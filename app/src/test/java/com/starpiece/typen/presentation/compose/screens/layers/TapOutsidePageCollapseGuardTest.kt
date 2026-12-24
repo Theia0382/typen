@@ -8,10 +8,11 @@ import com.starpiece.typen.domain.document.model.Document
 import com.starpiece.typen.domain.editor.CursorTarget
 import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.domain.layout.PageFlowAxis
-import com.starpiece.typen.domain.layout.TransformState
 import com.starpiece.typen.domain.layout.model.PointEMU
+import com.starpiece.typen.domain.layout.model.PointPx
 import com.starpiece.typen.presentation.compose.screens.editor.PageNavigationGuardHarness
 import com.starpiece.typen.presentation.compose.screens.input.dispatchTapAtScreenPixel
+import com.starpiece.typen.presentation.compose.screens.input.testMapping
 import com.starpiece.typen.presentation.rendering.InputCoordinateResolver
 import com.starpiece.typen.presentation.rendering.PageLocalHit
 import io.mockk.every
@@ -60,15 +61,9 @@ class TapOutsidePageCollapseGuardTest : BaseTest() {
         var onTapOutsidePageCalls = 0
 
         dispatchTapAtScreenPixel(
-            documentProvider = { document },
+            mapping = testMapping({ document }, resolver, dpi),
             editorViewModel = editorViewModel,
-            inputCoordinateResolver = resolver,
-            transformStateProvider = { TransformState.IDENTITY },
-            transformOriginScreenXProvider = { 0f },
-            transformOriginScreenYProvider = { 0f },
-            dpi = dpi,
-            screenX = 999f,
-            screenY = 999f,
+            pos = PointPx(999f, 999f),
             pointerType = PointerType.Touch,
             onTapDispatched = { onTapDispatchedCalls++ },
             onTapOutsidePage = { onTapOutsidePageCalls++ },
@@ -115,15 +110,9 @@ class TapOutsidePageCollapseGuardTest : BaseTest() {
         var onTapOutsidePageCalls = 0
 
         dispatchTapAtScreenPixel(
-            documentProvider = { document },
+            mapping = testMapping({ document }, resolver, dpi),
             editorViewModel = editorViewModel,
-            inputCoordinateResolver = resolver,
-            transformStateProvider = { TransformState.IDENTITY },
-            transformOriginScreenXProvider = { 0f },
-            transformOriginScreenYProvider = { 0f },
-            dpi = dpi,
-            screenX = 40f,
-            screenY = 50f,
+            pos = PointPx(40f, 50f),
             pointerType = PointerType.Touch,
             onTapDispatched = { onTapDispatchedCalls++ },
             onTapOutsidePage = { onTapOutsidePageCalls++ },
@@ -175,15 +164,9 @@ class TapOutsidePageCollapseGuardTest : BaseTest() {
         var onTapOutsidePageCalls = 0
 
         dispatchTapAtScreenPixel(
-            documentProvider = { document },
+            mapping = testMapping({ document }, resolver, dpi),
             editorViewModel = editorViewModel,
-            inputCoordinateResolver = resolver,
-            transformStateProvider = { TransformState.IDENTITY },
-            transformOriginScreenXProvider = { 0f },
-            transformOriginScreenYProvider = { 0f },
-            dpi = dpi,
-            screenX = -10f,
-            screenY = 100f,
+            pos = PointPx(-10f, 100f),
             pointerType = PointerType.Touch,
             onTapDispatched = { onTapDispatchedCalls++ },
             onTapOutsidePage = { onTapOutsidePageCalls++ },
@@ -229,15 +212,9 @@ class TapOutsidePageCollapseGuardTest : BaseTest() {
         var onTapOutsidePageCalls = 0
 
         dispatchTapAtScreenPixel(
-            documentProvider = { document },
+            mapping = testMapping({ document }, resolver, dpi),
             editorViewModel = editorViewModel,
-            inputCoordinateResolver = resolver,
-            transformStateProvider = { TransformState.IDENTITY },
-            transformOriginScreenXProvider = { 0f },
-            transformOriginScreenYProvider = { 0f },
-            dpi = dpi,
-            screenX = 40f,
-            screenY = 100f,
+            pos = PointPx(40f, 100f),
             pointerType = PointerType.Touch,
             onTapDispatched = { onTapDispatchedCalls++ },
             onTapOutsidePage = { onTapOutsidePageCalls++ },

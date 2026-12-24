@@ -16,11 +16,12 @@ import com.starpiece.typen.domain.document.model.RunId
 import com.starpiece.typen.domain.document.model.TextFlow
 import com.starpiece.typen.domain.document.model.TextFormat
 import com.starpiece.typen.domain.layout.PageFlowAxis
-import com.starpiece.typen.domain.layout.TransformState
 import com.starpiece.typen.domain.layout.model.PointEMU
+import com.starpiece.typen.domain.layout.model.PointPx
 import com.starpiece.typen.presentation.compose.screens.input.PlacementPoint
 import com.starpiece.typen.presentation.compose.screens.input.resolvePlacementMove
 import com.starpiece.typen.presentation.compose.screens.input.resolvePlacementStart
+import com.starpiece.typen.presentation.compose.screens.input.testMapping
 import com.starpiece.typen.presentation.rendering.ViewportManagerImpl
 import org.junit.Test
 
@@ -97,25 +98,13 @@ class InputLayerPageFlowAxisGuardTest : BaseTest() {
     }
 
     private fun move(resolver: ViewportManagerImpl, x: Float, y: Float): PlacementPoint? = resolvePlacementMove(
-        documentProvider = { document },
-        resolver = resolver,
-        screenX = x,
-        screenY = y,
-        dpi = dpi,
-        transformStateProvider = { TransformState.IDENTITY },
-        transformOriginScreenXProvider = { 0f },
-        transformOriginScreenYProvider = { 0f }
+        mapping = testMapping({ document }, resolver, dpi),
+        pos = PointPx(x, y)
     )
 
     private fun start(resolver: ViewportManagerImpl, x: Float, y: Float): PlacementPoint? = resolvePlacementStart(
-        documentProvider = { document },
-        resolver = resolver,
-        screenX = x,
-        screenY = y,
-        dpi = dpi,
-        transformStateProvider = { TransformState.IDENTITY },
-        transformOriginScreenXProvider = { 0f },
-        transformOriginScreenYProvider = { 0f }
+        mapping = testMapping({ document }, resolver, dpi),
+        pos = PointPx(x, y)
     )
 
     private fun page(id: PageId, widthPx: Int, heightPx: Int): PermanentPage {

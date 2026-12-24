@@ -26,7 +26,6 @@ import com.starpiece.typen.domain.document.model.TextFlow
 import com.starpiece.typen.domain.document.model.TextFormat
 import com.starpiece.typen.domain.layout.CoordinateSystem
 import com.starpiece.typen.domain.layout.PageFlowAxis
-import com.starpiece.typen.domain.layout.TransformState
 import com.starpiece.typen.domain.layout.model.ElementTransform
 import com.starpiece.typen.domain.layout.model.HandlePosition
 import com.starpiece.typen.domain.layout.model.PointEMU
@@ -36,8 +35,10 @@ import com.starpiece.typen.domain.shape.model.ShapeGeometry
 import com.starpiece.typen.domain.shape.model.ShapeStyle
 import com.starpiece.typen.domain.shape.model.ShapeType
 import com.starpiece.typen.presentation.compose.screens.input.ElementManipulationSession
+import com.starpiece.typen.presentation.compose.screens.input.InputHitResolver
 import com.starpiece.typen.presentation.compose.screens.input.executeElementGrab
-import com.starpiece.typen.presentation.compose.screens.input.resolveHit
+import com.starpiece.typen.presentation.compose.screens.input.testHitMetrics
+import com.starpiece.typen.presentation.compose.screens.input.testMapping
 import com.starpiece.typen.presentation.gesture.GrabBase
 import com.starpiece.typen.presentation.gesture.HitTarget
 import com.starpiece.typen.presentation.rendering.ViewportManagerImpl
@@ -74,9 +75,9 @@ import com.starpiece.typen.testImage
  *
  * # 두 가드 축 (동일 stale-closure 부류)
  *
- * - **가드 ① ([resolveHit] down-time / `resolveSelfHandle`)**: 선택 element 는 **live** document 로
+ * - **가드 ① ([InputHitResolver.resolveHit] down-time / `resolveSelfHandle`)**: 선택 element 는 **live** document 로
  *   seed 되어 [ElementTransformController.selectedId] / [ElementTransformController.ephemeralOwnerPageId]
- *   가 살아있으나, [resolveHit] 에 element **부재** stale document 를 주입하면
+ *   가 살아있으나, [InputHitResolver.resolveHit] 에 element **부재** stale document 를 주입하면
  *   `document.findOwnerPageId(selectedId)` 가 null 이 되어 핸들 판정이 body/deselect 로 fall-through
  *   한다(= in-page 핸들 grab 실패). in-page(정상 위치) crop/resize/rotation 핸들을 독립 리터럴
  *   [HandlePosition] 으로 단언한다.
@@ -240,7 +241,7 @@ class ResolveHitStaleDocumentHandleTest : BaseTest() {
         // 와 무관하게 non-null.
         val rawCenter = requireNotNull(imageCtl.rotationCenter())
 
-        executeElementGrab(hit, controllerSet(), session, { staleDoc() }, resolver, dpi)
+        executeElementGrab(hit, controllerSet(), session, testMapping({ staleDoc() }, resolver, dpi))
 
         // pre-fix: `:1948` D0.findOwnerPageId(elementId)=null → session.rotationCenter=null(회전 no-op).
         assertNotNull(
@@ -267,7 +268,7 @@ class ResolveHitStaleDocumentHandleTest : BaseTest() {
         )
         val rawCenter = requireNotNull(shapeCtl.rotationCenter())
 
-        executeElementGrab(hit, controllerSet(), session, { staleDoc() }, resolver, dpi)
+        executeElementGrab(hit, controllerSet(), session, testMapping({ staleDoc() }, resolver, dpi))
 
         assertNotNull(
             "stale document 하 rotation center 승격은 non-null 이어야 한다 (회전 모션 복원)",
@@ -288,19 +289,17 @@ class ResolveHitStaleDocumentHandleTest : BaseTest() {
             y = page2TopPx + CoordinateSystem.emuToPixel(visualLocalYEmu, dpi)
         )
 
-    /** stale document(D0 — element 부재)를 [resolveHit] 에 명시 주입. documentFlow 는 live D1 유지. */
-    private fun resolveStale(down: PointPx, controllers: ElementControllerSet): HitTarget = resolveHit(
-        documentProvider = { staleDoc() },
-        downPosition = down,
+    /** stale document(D0 — element 부재)를 [InputHitResolver.resolveHit] 에 명시 주입. documentFlow 는 live D1 유지. */
+    private fun resolveStale(down: PointPx, controllers: ElementControllerSet): HitTarget = InputHitResolver(
+        mapping = testMapping({ staleDoc() }, resolver, dpi),
         elementControllers = controllers,
-        inputCoordinateResolver = resolver,
-        transformStateProvider = { TransformState.IDENTITY },
-        transformOriginScreenXProvider = { 0f },
-        transformOriginScreenYProvider = { 0f },
-        dpi = dpi,
-        elementHandleHitRadiusPx = 24f,
-        elementRotationHandleOffsetPx = 40f
-    )
+        lasso = null,
+        anchorsProvider = { null },
+        metrics = testHitMetrics(
+            elementHandleHitRadiusPx = 24f,
+            elementRotationHandleOffsetPx = 40f
+        )
+    ).resolveHit(down)
 
     /** vacuous RED 배제 — gate 호출 직전 선택 상태 + ephemeral owner seed 를 확인한다. */
     private fun assertPreconditions(controller: ElementTransformController<*>, expectedId: ElementId) {

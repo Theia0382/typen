@@ -303,7 +303,7 @@ class TextSelectionEdgeScrollGuardTest : BaseTest() {
      * 정확히 100px(수기 리터럴, 클래스 KDoc 산식) 을 pan 한다.
      *
      * pre-fix RED — `executeSelectionDragFrame` 이 armed 전이만 관측하고 스텝을 적용하지 않는
-     * 구현(`bandPx = 0f` 하드코딩, `applyViewportAction` 미호출)에서는 이 가드가 그 상태에서
+     * 구현(`bandPx = 0f` 하드코딩, `ViewportWriter.apply` 미호출)에서는 이 가드가 그 상태에서
      * `probe.callCount == 0`(스크롤 전혀 없음)으로 실패했다(실측: RED).
      */
     @Test
@@ -490,7 +490,7 @@ class TextSelectionEdgeScrollGuardTest : BaseTest() {
      * 3000 − 600 = 2400 — 화면 세로 중앙이 문서 끝, [ViewportManagerImpl.constrainTransform] 의
      * 주축 clamp 산식, 이 파일이 재유도하지 않고 클래스 문서 높이·뷰포트 높이로 직접 계산한 값)에 도달하면
      * 그 값에 고정되고, 그 뒤 tick 은 `onViewportTransform` 을 추가 호출하지 않는다
-     * (`applyViewportAction(skipIfUnchanged = true)`).
+     * (`ViewportWriter.apply(skipIfUnchanged = true)`).
      */
     @Test
     fun `문서 끝에서 offsetY 가 clamp 되고 추가 write 가 없다`() {

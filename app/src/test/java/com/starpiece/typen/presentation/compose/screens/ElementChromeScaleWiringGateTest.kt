@@ -34,8 +34,8 @@ import java.io.File
  *   `ImageLayer.kt` 2)에만 있으며, 어느 행도 배율 인자를 숫자 리터럴로 주지 않는다. 두 Layer 는
  *   각자 `scaleProvider()` 를 draw 시점에 읽는 코드 행을 가진다.
  * - **③** — hit 축도 같은 dp SSoT 에서만 온다: `EditorInputLayer.kt` 가 `HIT_RADIUS_DP` /
- *   `ROTATION_HANDLE_OFFSET_DP` 를 각각 자기 이름의 지역 px 값으로 1회 환산하고, `resolveHit`
- *   호출에 **같은 이름끼리** 넘긴다. 두 인자는 둘 다 `Float` 라 맞바꾸거나 텍스트 핸들의
+ *   `ROTATION_HANDLE_OFFSET_DP` 를 각각 자기 이름의 지역 px 값으로 1회 환산하고, hit 크기 묶음(`HitMetricsPx`)을
+ *   만들 때 **같은 이름끼리** 넘긴다. 두 인자는 둘 다 `Float` 라 맞바꾸거나 텍스트 핸들의
  *   `SelectionHandleMetrics` 를 넘겨도 컴파일·단위 테스트가 통과하므로, 이름 항등 배선을
  *   구조로 고정해 그 교차를 RED 로 만든다.
  * - **④** — 스캔 우주는 `git ls-files`(추적 + 무시 대상이 아닌 미추적)로 산출하고,
@@ -178,7 +178,7 @@ class ElementChromeScaleWiringGateTest {
     }
 
     @Test
-    fun `③ hit 축 dp 환산과 resolveHit 배선이 element dp SSoT 에 이름 항등으로 묶인다`() {
+    fun `③ hit 축 dp 환산과 HitMetricsPx 배선이 element dp SSoT 에 이름 항등으로 묶인다`() {
         val adapter = mainFiles.single { it.name == HIT_WIRING_OWNER_FILE }
 
         ELEMENT_HIT_DP_DERIVATION.forEach { (localName, dpConstant) ->
@@ -197,7 +197,7 @@ class ElementChromeScaleWiringGateTest {
                 Regex("""\b""" + localName + """\s*=\s*""" + localName + """\s*,""")
             )
             assertWithMessage(
-                "$HIT_WIRING_OWNER_FILE 의 resolveHit 호출이 `$localName` 을 같은 이름으로 넘기지" +
+                "$HIT_WIRING_OWNER_FILE 의 HitMetricsPx 생성이 `$localName` 을 같은 이름으로 넘기지" +
                     " 않는다 — 두 인자가 같은 Float 타입이라 맞바꿔도 컴파일되므로 이름 항등을 고정한다"
             ).that(passThrough).hasSize(1)
         }

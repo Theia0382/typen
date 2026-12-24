@@ -24,7 +24,6 @@ import com.starpiece.typen.domain.image.model.ImageCrop
 import com.starpiece.typen.domain.image.model.ImageStyle
 import com.starpiece.typen.domain.layout.CoordinateSystem
 import com.starpiece.typen.domain.layout.PageFlowAxis
-import com.starpiece.typen.domain.layout.TransformState
 import com.starpiece.typen.domain.layout.model.ElementTransform
 import com.starpiece.typen.domain.layout.model.HandlePosition
 import com.starpiece.typen.domain.layout.model.PointEMU
@@ -36,6 +35,7 @@ import com.starpiece.typen.domain.shape.model.ShapeType
 import com.starpiece.typen.presentation.compose.screens.input.ElementManipulationSession
 import com.starpiece.typen.presentation.compose.screens.input.executeElementDrag
 import com.starpiece.typen.presentation.compose.screens.input.executeElementGrab
+import com.starpiece.typen.presentation.compose.screens.input.testMapping
 import com.starpiece.typen.presentation.gesture.GrabBase
 import com.starpiece.typen.presentation.gesture.HitTarget
 import com.starpiece.typen.presentation.rendering.ViewportManagerImpl
@@ -241,7 +241,7 @@ class ElementDragAlignmentTest : BaseTest() {
 
     /**
      * modality (ii) resize 핸들 grab, owner page-index≥1: owner=page1 (cumulativeTop>0) shape 의 corner
-     * handle 을 grab 한다. 실 [resolveSelfHandle] 은 핸들 grab 의 `grabBase.pageId` 를 owner(page1)로 seed
+     * handle 을 grab 한다. 실 `resolveSelfHandle` 은 핸들 grab 의 `grabBase.pageId` 를 owner(page1)로 seed
      * 하므로(`GrabBase(ownerPageId, ownerLocal)`) production-faithful 하게 [grabHandleOwner]로 owner
      * grabBase 를 주입한다 — body/first-select grab([grab], band grabBase)과 대비되는 handle-grab 불변식.
      *
@@ -281,7 +281,7 @@ class ElementDragAlignmentTest : BaseTest() {
     /**
      * modality (ii) rotate owner≠band: owner=page1 shape 의 rotation handle 이 owner 위쪽 band(page0)로
      * 돌출한 상태에서 grab. down screen-pixel 은 page0 band 에 물리적으로 놓이나(page-out 핸들 = 버그 Y),
-     * 실 [resolveSelfHandle] 은 핸들 grab 의 `grabBase.pageId` 를 **owner(page1)** 로 seed 한다
+     * 실 `resolveSelfHandle` 은 핸들 grab 의 `grabBase.pageId` 를 **owner(page1)** 로 seed 한다
      * (`GrabBase(ownerPageId, ownerLocal)`, ownerPageId = [ElementTransformController.ephemeralOwnerPageId]).
      * 즉 핸들 grab 의 grabBase 는 band 가 아니라 owner 다 — [executeElementGrab] 의 grab seed·rotation
      * center owner 소스가 이 단일 grabBase 로 통일된다(SSoT).
@@ -678,11 +678,11 @@ class ElementDragAlignmentTest : BaseTest() {
             assertThat(resolved).isNotNull()
             assertThat(resolved!!.pageId).isEqualTo(pageId)
             val hit = HitTarget.Element(elementId, handle, GrabBase(resolved.pageId, resolved.point))
-            executeElementGrab(hit, set, session, { document }, viewportManager, dpi)
+            executeElementGrab(hit, set, session, testMapping({ document }, viewportManager, dpi))
         }
 
         /**
-         * 핸들 grab 을 실 [resolveSelfHandle] 산출과 동형으로 구동한다 — grabBase.pageId 를 band 가 아니라
+         * 핸들 grab 을 실 `resolveSelfHandle` 산출과 동형으로 구동한다 — grabBase.pageId 를 band 가 아니라
          * **owner** 로 seed 한다(`GrabBase(ownerPageId, ownerLocal)`). owner-local down 은 실
          * [ViewportManagerImpl.screenPixelToOwnerPageLocalEMU](unclamped, page-out 허용)로 사상한다.
          * body/first-select grab([grab])과 달리 핸들 grab 은 owner pageId 를 grabBase 에 실으므로,
@@ -708,7 +708,7 @@ class ElementDragAlignmentTest : BaseTest() {
             // ownerPageId 를 통과하지 않고 RED (sibling grab 의 band-identity 봉인과 대칭).
             assertThat(shapeSpy.ephemeralOwnerPageId.value).isEqualTo(ownerPageId)
             val hit = HitTarget.Element(elementId, handle, GrabBase(ownerPageId, ownerLocal!!))
-            executeElementGrab(hit, set, session, { document }, viewportManager, dpi)
+            executeElementGrab(hit, set, session, testMapping({ document }, viewportManager, dpi))
         }
 
         /** 이미지 핸들 grab — [grabHandleOwner] 와 같은 owner grabBase 산출을 이미지 controller 로. */
@@ -729,19 +729,14 @@ class ElementDragAlignmentTest : BaseTest() {
             assertThat(ownerLocal).isNotNull()
             assertThat(imageController.ephemeralOwnerPageId.value).isEqualTo(ownerPageId)
             val hit = HitTarget.Element(elementId, handle, GrabBase(ownerPageId, ownerLocal!!))
-            executeElementGrab(hit, set, session, { document }, viewportManager, dpi)
+            executeElementGrab(hit, set, session, testMapping({ document }, viewportManager, dpi))
         }
 
         fun drag(document: Document, pos: PointPx, rotationSnap: Boolean = true) {
             executeElementDrag(
-                documentProvider = { document },
+                mapping = testMapping({ document }, viewportManager, dpi),
                 pos = pos,
                 session = session,
-                inputCoordinateResolver = viewportManager,
-                transformStateProvider = { TransformState.IDENTITY },
-                transformOriginScreenXProvider = { 0f },
-                transformOriginScreenYProvider = { 0f },
-                dpi = dpi,
                 rotationSnap = rotationSnap
             )
         }

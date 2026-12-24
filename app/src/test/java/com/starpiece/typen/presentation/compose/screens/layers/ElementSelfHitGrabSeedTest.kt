@@ -20,7 +20,6 @@ import com.starpiece.typen.domain.document.model.PermanentPage
 import com.starpiece.typen.domain.document.model.ShapeElement
 import com.starpiece.typen.domain.layout.CoordinateSystem
 import com.starpiece.typen.domain.layout.PageFlowAxis
-import com.starpiece.typen.domain.layout.TransformState
 import com.starpiece.typen.domain.layout.model.ElementTransform
 import com.starpiece.typen.domain.layout.model.PointEMU
 import com.starpiece.typen.domain.layout.model.PointPx
@@ -29,9 +28,11 @@ import com.starpiece.typen.domain.shape.model.ShapeGeometry
 import com.starpiece.typen.domain.shape.model.ShapeStyle
 import com.starpiece.typen.domain.shape.model.ShapeType
 import com.starpiece.typen.presentation.compose.screens.input.ElementManipulationSession
+import com.starpiece.typen.presentation.compose.screens.input.InputHitResolver
 import com.starpiece.typen.presentation.compose.screens.input.executeElementDrag
 import com.starpiece.typen.presentation.compose.screens.input.executeElementGrab
-import com.starpiece.typen.presentation.compose.screens.input.resolveHit
+import com.starpiece.typen.presentation.compose.screens.input.testHitMetrics
+import com.starpiece.typen.presentation.compose.screens.input.testMapping
 import com.starpiece.typen.presentation.gesture.HitTarget
 import com.starpiece.typen.presentation.rendering.ViewportManagerImpl
 import io.mockk.every
@@ -58,8 +59,8 @@ import com.starpiece.typen.testImage
  *
  * # 겨냥 결함
  *
- * 이미 선택된 element 의 본체를 owner page 가 아닌 다른 band 에서 다시 down 하면 [resolveHit] 이
- * [resolveSelfBody] 로 self-hit body grab 을 산출한다. 이 grab seed 의 `GrabBase` 가 `pageId` 는
+ * 이미 선택된 element 의 본체를 owner page 가 아닌 다른 band 에서 다시 down 하면 [InputHitResolver.resolveHit] 이
+ * `resolveSelfBody` 로 self-hit body grab 을 산출한다. 이 grab seed 의 `GrabBase` 가 `pageId` 는
  * owner page(band 아님), `point` 는 band-local 좌표인 **좌표계 불일치 쌍**이면, [executeElementGrab]
  * 의 `pageLocalToContentGlobalEMU(owner, band-local)` 승격이 grab pointer 의 참 content-global 을
  * `cumulativeTop(band) - cumulativeTop(owner)` 만큼 어긋나게 seed 한다. 결과로 down 위치와 동일한
@@ -67,7 +68,7 @@ import com.starpiece.typen.testImage
  *
  * # 관측 (독립 리터럴 + pre-fix RED)
  *
- * 실 [ViewportManagerImpl] resolver 를 [resolveHit] → [executeElementGrab] → [executeElementDrag]
+ * 실 [ViewportManagerImpl] resolver 를 [InputHitResolver.resolveHit] → [executeElementGrab] → [executeElementDrag]
  * seam 에 결합해 self-hit body grab 을 실제로 구동한다([ElementDragAlignmentTest] 선례 하네스).
  * 오라클은 grab seed 가 만든 첫 프레임 점프를 **독립 리터럴**로 겨냥한다 — 첫 drag 프레임(=down 위치
  * 재입력)의 move Δ 가 0(점프 부재)이고, net move Δ 가 순수 pixel 변위의 [CoordinateSystem.pixelToEMU]
@@ -75,10 +76,10 @@ import com.starpiece.typen.testImage
  * "0 + pixel 변위" 만으로 판별하므로 forward 산식 재유도(replica)가 아니다.
  *
  * 불일치 쌍 GrabBase(owner, band-local) 이면 첫 프레임 Δy = `cumulativeTop(band)`(owner=page0
- * 이므로 A4 page 높이 + page 사이 간격)만큼 점프해 RED 다. 현행 self-hit 는 [resolveSelfBody] 가 owner-local
+ * 이므로 A4 page 높이 + page 사이 간격)만큼 점프해 RED 다. 현행 self-hit 는 `resolveSelfBody` 가 owner-local
  * unclamped 재해석으로 GrabBase(owner, owner-local) clean 쌍을 굽고, 미선택 first-select 만 band 쌍
  * (페이지 사각형 안이라 clamp 항등)을 굽는다 — 어느 쪽이든 pageId 와 point 가 같은 좌표계라 첫 프레임
- * 점프가 0 이다. shape·image 대칭으로 [resolveSelfBody] 의 두 controller 호출을 각각 겨냥하며, 혼합
+ * 점프가 0 이다. shape·image 대칭으로 `resolveSelfBody` 의 두 controller 호출을 각각 겨냥하며, 혼합
  * 용지 leg 는 band 폭 X clamp 가 seed 에 섞이지 않음(X 점프 0)을 추가로 봉인한다.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -133,7 +134,7 @@ class ElementSelfHitGrabSeedTest : BaseTest() {
     }
 
     /**
-     * image self-hit: owner=page0 image 를 band=page1 body 에서 재-grab → [resolveSelfBody] image
+     * image self-hit: owner=page0 image 를 band=page1 body 에서 재-grab → `resolveSelfBody` image
      * 분기. shape 미선택으로 image 분기만 발화한다. 첫 프레임 점프 부재 + net Δ = pixel 변위. bounds
      * 확장 근거는 shape leg 와 동일(참 hit 을 담는 세로 extent).
      */
@@ -257,7 +258,7 @@ class ElementSelfHitGrabSeedTest : BaseTest() {
     // ==============================
 
     /**
-     * self-hit grab-loop 구동 컨텍스트 — 실 resolver 로 [resolveHit] → [executeElementGrab] →
+     * self-hit grab-loop 구동 컨텍스트 — 실 resolver 로 [InputHitResolver.resolveHit] → [executeElementGrab] →
      * [executeElementDrag] seam 을 구동하고, 활성 controller 의 move Δ 를 캡처한다. IDENTITY
      * transform (scale=1) 에서 screen pixel == content 좌표라 origin pivot 항이 0 이다.
      */
@@ -270,32 +271,25 @@ class ElementSelfHitGrabSeedTest : BaseTest() {
         val moveDeltaY: MutableList<Long>
     ) {
         fun resolveDown(document: Document, downPx: PointPx): HitTarget =
-            resolveHit(
-                documentProvider = { document },
-                downPosition = downPx,
+            InputHitResolver(
+                mapping = testMapping({ document }, viewportManager, dpi),
                 elementControllers = set,
-                inputCoordinateResolver = viewportManager,
-                transformStateProvider = { TransformState.IDENTITY },
-                transformOriginScreenXProvider = { 0f },
-                transformOriginScreenYProvider = { 0f },
-                dpi = dpi,
-                elementHandleHitRadiusPx = 24f,
-                elementRotationHandleOffsetPx = 40f
-            )
+                lasso = null,
+                anchorsProvider = { null },
+                metrics = testHitMetrics(
+                    elementHandleHitRadiusPx = 24f,
+                    elementRotationHandleOffsetPx = 40f
+                )
+            ).resolveHit(downPx)
 
         fun grab(hit: HitTarget.Element, document: Document) =
-            executeElementGrab(hit, set, session, { document }, viewportManager, dpi)
+            executeElementGrab(hit, set, session, testMapping({ document }, viewportManager, dpi))
 
         fun drag(document: Document, pos: PointPx) =
             executeElementDrag(
-                documentProvider = { document },
+                mapping = testMapping({ document }, viewportManager, dpi),
                 pos = pos,
                 session = session,
-                inputCoordinateResolver = viewportManager,
-                transformStateProvider = { TransformState.IDENTITY },
-                transformOriginScreenXProvider = { 0f },
-                transformOriginScreenYProvider = { 0f },
-                dpi = dpi,
                 rotationSnap = true
             )
     }

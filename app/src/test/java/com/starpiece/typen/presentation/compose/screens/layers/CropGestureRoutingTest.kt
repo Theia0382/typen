@@ -24,7 +24,6 @@ import com.starpiece.typen.domain.image.model.ImageCrop
 import com.starpiece.typen.domain.image.model.ImageStyle
 import com.starpiece.typen.domain.layout.CoordinateSystem
 import com.starpiece.typen.domain.layout.PageFlowAxis
-import com.starpiece.typen.domain.layout.TransformState
 import com.starpiece.typen.domain.layout.model.ElementTransform
 import com.starpiece.typen.domain.layout.model.HandlePosition
 import com.starpiece.typen.domain.layout.model.PointEMU
@@ -33,6 +32,7 @@ import com.starpiece.typen.domain.layout.model.RectEMU
 import com.starpiece.typen.presentation.compose.screens.input.ElementManipulationSession
 import com.starpiece.typen.presentation.compose.screens.input.executeElementDrag
 import com.starpiece.typen.presentation.compose.screens.input.executeElementGrab
+import com.starpiece.typen.presentation.compose.screens.input.testMapping
 import com.starpiece.typen.presentation.gesture.GrabBase
 import com.starpiece.typen.presentation.gesture.HitTarget
 import com.starpiece.typen.presentation.rendering.ViewportManagerImpl
@@ -202,19 +202,14 @@ class CropGestureRoutingTest : BaseTest() {
             assertThat(resolved).isNotNull()
             assertThat(resolved!!.pageId).isEqualTo(pageId)
             val hit = HitTarget.Element(elementId, handle, GrabBase(resolved.pageId, resolved.point))
-            executeElementGrab(hit, set, session, { document }, viewportManager, dpi)
+            executeElementGrab(hit, set, session, testMapping({ document }, viewportManager, dpi))
         }
 
         fun drag(document: Document, pos: PointPx) {
             executeElementDrag(
-                documentProvider = { document },
+                mapping = testMapping({ document }, viewportManager, dpi),
                 pos = pos,
                 session = session,
-                inputCoordinateResolver = viewportManager,
-                transformStateProvider = { TransformState.IDENTITY },
-                transformOriginScreenXProvider = { 0f },
-                transformOriginScreenYProvider = { 0f },
-                dpi = dpi,
                 rotationSnap = true
             )
         }

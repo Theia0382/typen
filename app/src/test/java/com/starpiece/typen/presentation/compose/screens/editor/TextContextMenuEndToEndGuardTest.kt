@@ -1427,7 +1427,7 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
      *
      * - tick 래퍼 부재(`shouldTick` 을 항상 false 로 되돌린 프로브): `edgeScroll` 로그 0 → "tick 이
      *   정확히 10 회" 단언 RED(`expected 10 but was 0`).
-     * - write 미도달(`applyViewportAction` 호출만 건너뛴 프로브): tick 은 10 회 돌지만 rootY 가
+     * - write 미도달(`ViewportWriter.apply` 호출만 건너뛴 프로브): tick 은 10 회 돌지만 rootY 가
      *   진입 위치 그대로 → "진입 rootY − 100" 리터럴 단언 RED. 복원 뒤 GREEN.
      */
     @Test

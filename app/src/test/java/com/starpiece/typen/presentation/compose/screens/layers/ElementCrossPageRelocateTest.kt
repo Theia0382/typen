@@ -30,7 +30,6 @@ import com.starpiece.typen.domain.document.model.ShapeElement
 import com.starpiece.typen.domain.document.model.displayBoundsEmu
 import com.starpiece.typen.domain.layout.CoordinateSystem
 import com.starpiece.typen.domain.layout.PageFlowAxis
-import com.starpiece.typen.domain.layout.TransformState
 import com.starpiece.typen.domain.layout.model.ElementTransform
 import com.starpiece.typen.domain.layout.model.PointEMU
 import com.starpiece.typen.domain.layout.model.PointPx
@@ -39,9 +38,11 @@ import com.starpiece.typen.domain.shape.model.ShapeGeometry
 import com.starpiece.typen.domain.shape.model.ShapeStyle
 import com.starpiece.typen.domain.shape.model.ShapeType
 import com.starpiece.typen.presentation.compose.screens.input.ElementManipulationSession
+import com.starpiece.typen.presentation.compose.screens.input.InputHitResolver
 import com.starpiece.typen.presentation.compose.screens.input.executeElementDrag
 import com.starpiece.typen.presentation.compose.screens.input.executeElementGrab
-import com.starpiece.typen.presentation.compose.screens.input.resolveHit
+import com.starpiece.typen.presentation.compose.screens.input.testHitMetrics
+import com.starpiece.typen.presentation.compose.screens.input.testMapping
 import com.starpiece.typen.presentation.gesture.HitTarget
 import com.starpiece.typen.presentation.rendering.ViewportManagerImpl
 import io.mockk.every
@@ -77,7 +78,7 @@ import com.starpiece.typen.testImage
  *
  * # 관측 (독립 리터럴 + guard-first pre-fix RED)
  *
- * 실 [ViewportManagerImpl] resolver 를 [resolveHit] → [executeElementGrab] → [executeElementDrag]
+ * 실 [ViewportManagerImpl] resolver 를 [InputHitResolver.resolveHit] → [executeElementGrab] → [executeElementDrag]
  * seam 에 결합해 owner=P1 element 를 P2 로 넘기는 mid-drag 를 실제로 구동한다([ElementSelfHitGrabSeedTest]
  * 선례 하네스). 세 관측을 독립 리터럴로 봉인한다:
  *
@@ -499,32 +500,25 @@ class ElementCrossPageRelocateTest : BaseTest() {
         var postRebaseVisibleTopEmu: Long = Long.MIN_VALUE
 
         fun resolveDown(document: Document, downPx: PointPx): HitTarget =
-            resolveHit(
-                documentProvider = { document },
-                downPosition = downPx,
+            InputHitResolver(
+                mapping = testMapping({ document }, viewportManager, dpi),
                 elementControllers = set,
-                inputCoordinateResolver = viewportManager,
-                transformStateProvider = { TransformState.IDENTITY },
-                transformOriginScreenXProvider = { 0f },
-                transformOriginScreenYProvider = { 0f },
-                dpi = dpi,
-                elementHandleHitRadiusPx = 24f,
-                elementRotationHandleOffsetPx = 40f
-            )
+                lasso = null,
+                anchorsProvider = { null },
+                metrics = testHitMetrics(
+                    elementHandleHitRadiusPx = 24f,
+                    elementRotationHandleOffsetPx = 40f
+                )
+            ).resolveHit(downPx)
 
         fun grab(hit: HitTarget.Element, document: Document) =
-            executeElementGrab(hit, set, session, { document }, viewportManager, dpi)
+            executeElementGrab(hit, set, session, testMapping({ document }, viewportManager, dpi))
 
         fun drag(document: Document, pos: PointPx) =
             executeElementDrag(
-                documentProvider = { document },
+                mapping = testMapping({ document }, viewportManager, dpi),
                 pos = pos,
                 session = session,
-                inputCoordinateResolver = viewportManager,
-                transformStateProvider = { TransformState.IDENTITY },
-                transformOriginScreenXProvider = { 0f },
-                transformOriginScreenYProvider = { 0f },
-                dpi = dpi,
                 rotationSnap = true
             )
     }

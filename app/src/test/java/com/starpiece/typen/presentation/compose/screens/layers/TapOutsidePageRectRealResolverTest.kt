@@ -12,11 +12,13 @@ import com.starpiece.typen.domain.editor.TextSelectionUnit
 import com.starpiece.typen.domain.layout.PageFlowAxis
 import com.starpiece.typen.domain.layout.TransformState
 import com.starpiece.typen.domain.layout.model.PointEMU
+import com.starpiece.typen.domain.layout.model.PointPx
 import com.starpiece.typen.presentation.compose.screens.editor.PageNavigationGuardHarness
 import com.starpiece.typen.presentation.compose.screens.input.dispatchSelectTextAtScreenPixel
 import com.starpiece.typen.presentation.compose.screens.input.dispatchTapAtScreenPixel
 import com.starpiece.typen.presentation.compose.screens.input.isPageLocalOutsideSpan
 import com.starpiece.typen.presentation.compose.screens.input.resolvePlacementStart
+import com.starpiece.typen.presentation.compose.screens.input.testMapping
 import com.starpiece.typen.presentation.rendering.ViewportManagerImpl
 import io.mockk.every
 import io.mockk.mockk
@@ -50,15 +52,9 @@ class TapOutsidePageRectRealResolverTest : BaseTest() {
         var onTapDispatchedCalls = 0
         var onTapOutsidePageCalls = 0
         dispatchTapAtScreenPixel(
-            documentProvider = { document },
+            mapping = testMapping({ document }, resolver, dpi),
             editorViewModel = editorViewModel,
-            inputCoordinateResolver = resolver,
-            transformStateProvider = { TransformState.IDENTITY },
-            transformOriginScreenXProvider = { 0f },
-            transformOriginScreenYProvider = { 0f },
-            dpi = dpi,
-            screenX = screenX,
-            screenY = screenY,
+            pos = PointPx(screenX, screenY),
             pointerType = PointerType.Touch,
             onTapDispatched = { onTapDispatchedCalls++ },
             onTapOutsidePage = { onTapOutsidePageCalls++ },
@@ -116,15 +112,9 @@ class TapOutsidePageRectRealResolverTest : BaseTest() {
             val editorViewModel = mockk<EditorViewModel>(relaxed = true)
             var onDispatchedCalls = 0
             val outcome = dispatchSelectTextAtScreenPixel(
-                documentProvider = { document },
+                mapping = testMapping({ document }, resolver, dpi),
                 editorViewModel = editorViewModel,
-                inputCoordinateResolver = resolver,
-                transformStateProvider = { TransformState.IDENTITY },
-                transformOriginScreenXProvider = { 0f },
-                transformOriginScreenYProvider = { 0f },
-                dpi = dpi,
-                screenX = x,
-                screenY = y,
+                pos = PointPx(x, y),
                 pointerType = PointerType.Touch,
                 unit = TextSelectionUnit.Word,
                 onDispatched = { onDispatchedCalls++ }
@@ -142,15 +132,9 @@ class TapOutsidePageRectRealResolverTest : BaseTest() {
             MutableStateFlow<ExecutionOutcome>(ExecutionOutcome.WordSelected).asStateFlow()
         var onDispatchedCalls = 0
         val outcome = dispatchSelectTextAtScreenPixel(
-            documentProvider = { document },
+            mapping = testMapping({ document }, resolver, dpi),
             editorViewModel = editorViewModel,
-            inputCoordinateResolver = resolver,
-            transformStateProvider = { TransformState.IDENTITY },
-            transformOriginScreenXProvider = { 0f },
-            transformOriginScreenYProvider = { 0f },
-            dpi = dpi,
-            screenX = 200f,
-            screenY = 100f,
+            pos = PointPx(200f, 100f),
             pointerType = PointerType.Touch,
             unit = TextSelectionUnit.Word,
             onDispatched = { onDispatchedCalls++ }
@@ -180,15 +164,9 @@ class TapOutsidePageRectRealResolverTest : BaseTest() {
         var onTapDispatchedCalls = 0
         var onTapOutsidePageCalls = 0
         dispatchTapAtScreenPixel(
-            documentProvider = { twoPageDocument },
+            mapping = testMapping({ twoPageDocument }, resolver, dpi),
             editorViewModel = editorViewModel,
-            inputCoordinateResolver = resolver,
-            transformStateProvider = { TransformState.IDENTITY },
-            transformOriginScreenXProvider = { 0f },
-            transformOriginScreenYProvider = { 0f },
-            dpi = dpi,
-            screenX = screenX,
-            screenY = screenY,
+            pos = PointPx(screenX, screenY),
             pointerType = PointerType.Touch,
             onTapDispatched = { onTapDispatchedCalls++ },
             onTapOutsidePage = { onTapOutsidePageCalls++ },
@@ -230,15 +208,9 @@ class TapOutsidePageRectRealResolverTest : BaseTest() {
             val editorViewModel = mockk<EditorViewModel>(relaxed = true)
             var onDispatchedCalls = 0
             val outcome = dispatchSelectTextAtScreenPixel(
-                documentProvider = { twoPageDocument },
+                mapping = testMapping({ twoPageDocument }, resolver, dpi),
                 editorViewModel = editorViewModel,
-                inputCoordinateResolver = resolver,
-                transformStateProvider = { TransformState.IDENTITY },
-                transformOriginScreenXProvider = { 0f },
-                transformOriginScreenYProvider = { 0f },
-                dpi = dpi,
-                screenX = 200f,
-                screenY = y,
+                pos = PointPx(200f, y),
                 pointerType = PointerType.Touch,
                 unit = TextSelectionUnit.Word,
                 onDispatched = { onDispatchedCalls++ }
@@ -252,14 +224,8 @@ class TapOutsidePageRectRealResolverTest : BaseTest() {
     @Test
     fun `G6 image placement does not start in the gap but starts inside the second page`() {
         fun start(y: Float) = resolvePlacementStart(
-            documentProvider = { twoPageDocument },
-            resolver = resolver,
-            screenX = 200f,
-            screenY = y,
-            dpi = dpi,
-            transformStateProvider = { TransformState.IDENTITY },
-            transformOriginScreenXProvider = { 0f },
-            transformOriginScreenYProvider = { 0f }
+            mapping = testMapping({ twoPageDocument }, resolver, dpi),
+            pos = PointPx(200f, y)
         )
         assertThat(start(902f)).isNull()
         assertThat(start(907f)).isNull()

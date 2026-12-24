@@ -10,8 +10,10 @@ import com.starpiece.typen.domain.editor.LayoutBasis
 import com.starpiece.typen.domain.layout.PageFlowAxis
 import com.starpiece.typen.domain.layout.TransformState
 import com.starpiece.typen.domain.layout.model.PointEMU
+import com.starpiece.typen.domain.layout.model.PointPx
 import com.starpiece.typen.presentation.compose.screens.editor.PageNavigationGuardHarness
 import com.starpiece.typen.presentation.compose.screens.input.formulaAtScreenPixel
+import com.starpiece.typen.presentation.compose.screens.input.testMapping
 import com.starpiece.typen.presentation.rendering.ViewportManagerImpl
 import org.junit.Test
 
@@ -42,15 +44,9 @@ class FormulaTapPageRectGateTest : BaseTest() {
     }
 
     private fun formulaAtScreen(x: Float, y: Float): FormulaTarget? = formulaAtScreenPixel(
-        documentProvider = { document },
+        mapping = testMapping({ document }, resolver, dpi),
         formulaAt = formulaAt,
-        inputCoordinateResolver = resolver,
-        transformStateProvider = { TransformState.IDENTITY },
-        transformOriginScreenXProvider = { 0f },
-        transformOriginScreenYProvider = { 0f },
-        dpi = dpi,
-        screenX = x,
-        screenY = y,
+        pos = PointPx(x, y),
         layoutBasis = null
     )
 

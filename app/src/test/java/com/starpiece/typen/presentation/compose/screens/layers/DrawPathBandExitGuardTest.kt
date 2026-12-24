@@ -61,7 +61,7 @@ import org.robolectric.annotation.Config
  * - **지우개** — ADR-0121 그대로다: owner band 이탈 프레임은 지우기·커서 갱신을
  *   건너뛰고 커서만 숨긴다. 대상 page 는 첫 hit band 로 고정(X3).
  * - **시작 게이트** — 그리기·지우기의 시작은 페이지 사각형 안 down 에서만 일어난다. first hit
- *   직후 그 지점이 페이지 사각형 밖이면(`isTapOutsidePageRect`) 아무 것도 시작하지 않고
+ *   직후 그 지점이 페이지 사각형 밖이면(`ScreenPageMapping.isOutsidePageRect`) 아무 것도 시작하지 않고
  *   [EditorInputLayer]의 `onTapOutsidePage` 를 호출한 뒤 종료한다(editor Spec §24.5 여백 tap ① 과 같은 처분).
  * - **문서 위 · 아래 밖**(G16-6 · 7 · 8) — owner 기준 사상은 첫 page 위 · 마지막 page 아래에서도 좌표를
  *   내므로 손글씨는 그 점을 누적하고 도형도 그 무clamp 점을 그대로 넘긴다(아래 → 아랫변 밖, 위 → 윗변 밖).

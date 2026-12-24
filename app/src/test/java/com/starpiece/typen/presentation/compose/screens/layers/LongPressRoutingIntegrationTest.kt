@@ -27,7 +27,6 @@ import com.starpiece.typen.domain.document.model.ShapeElement
 import com.starpiece.typen.domain.document.model.TextFlow
 import com.starpiece.typen.domain.document.model.TextFormat
 import com.starpiece.typen.domain.layout.LayoutEngineImpl
-import com.starpiece.typen.domain.layout.TransformState
 import com.starpiece.typen.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.typen.domain.layout.fixtures.MockSingleLineBreaker
 import com.starpiece.typen.domain.layout.fixtures.MockTextMeasurement
@@ -38,7 +37,9 @@ import com.starpiece.typen.domain.layout.model.RectEMU
 import com.starpiece.typen.domain.shape.model.ShapeGeometry
 import com.starpiece.typen.domain.shape.model.ShapeStyle
 import com.starpiece.typen.domain.shape.model.ShapeType
-import com.starpiece.typen.presentation.compose.screens.input.resolveHit
+import com.starpiece.typen.presentation.compose.screens.input.InputHitResolver
+import com.starpiece.typen.presentation.compose.screens.input.testHitMetrics
+import com.starpiece.typen.presentation.compose.screens.input.testMapping
 import com.starpiece.typen.presentation.gesture.DefaultGestureEngine
 import com.starpiece.typen.presentation.gesture.GestureAction
 import com.starpiece.typen.presentation.gesture.GestureContext
@@ -134,18 +135,16 @@ class LongPressRoutingIntegrationTest : BaseTest() {
         } returns hit?.point
     }
 
-    private fun resolve(controllers: ElementControllerSet?): HitTarget = resolveHit(
-        documentProvider = { documentFlow.value },
-        downPosition = PointPx(100f, 100f),
+    private fun resolve(controllers: ElementControllerSet?): HitTarget = InputHitResolver(
+        mapping = testMapping({ documentFlow.value }, resolver, 160f),
         elementControllers = controllers,
-        inputCoordinateResolver = resolver,
-        transformStateProvider = { TransformState.IDENTITY },
-        transformOriginScreenXProvider = { 0f },
-        transformOriginScreenYProvider = { 0f },
-        dpi = 160f,
-        elementHandleHitRadiusPx = 24f,
-        elementRotationHandleOffsetPx = 40f
-    )
+        lasso = null,
+        anchorsProvider = { null },
+        metrics = testHitMetrics(
+            elementHandleHitRadiusPx = 24f,
+            elementRotationHandleOffsetPx = 40f
+        )
+    ).resolveHit(PointPx(100f, 100f))
 
     /** down 시점 baking 된 [GestureContext](Touch, long-press 직전 SingleTouch 진입 전제). */
     private fun ctx(hit: HitTarget): GestureContext = GestureContext(
