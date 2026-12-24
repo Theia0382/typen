@@ -1,6 +1,6 @@
 package com.starpiece.typen.domain.editor.fixtures
 
-import com.starpiece.typen.domain.document.model.Document
+import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.layout.TextGeometryQuery
 import com.starpiece.typen.domain.layout.model.CaretPosition

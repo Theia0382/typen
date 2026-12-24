@@ -1,5 +1,10 @@
 package com.starpiece.typen.domain.formula
 
+import com.starpiece.typen.core.document.formula.FormulaItem
+import com.starpiece.typen.core.document.formula.FormulaLayout
+import com.starpiece.typen.core.document.formula.FormulaStroke
+import com.starpiece.typen.core.document.formula.FormulaTransform
+
 /**
  * 그룹 중첩 깊이의 상한 — 렌더러가 그룹을 재귀로 그리므로 스택을 지키는 기술 가드다(ADR-0296).
  *

@@ -1,7 +1,7 @@
 package com.starpiece.typen.application.viewmodel
 
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.PermanentPage
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.CursorTarget
 import com.starpiece.typen.domain.editor.EditorCommand
@@ -25,7 +25,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
-import com.starpiece.typen.TestBodies
+import com.starpiece.typen.core.document.testing.TestBodies
 
 /**
  * [EditorViewModel] 의 `verticalGoal` 슬롯 — `dispatch` Phase 2 주입 / Phase 5 갱신 계약을

@@ -1,7 +1,7 @@
 package com.starpiece.typen.presentation.compose.screens.editor
 
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.testing.stripKotlinComments
+import com.starpiece.typen.sourcegate.stripKotlinComments
 import org.junit.Test
 import java.io.File
 

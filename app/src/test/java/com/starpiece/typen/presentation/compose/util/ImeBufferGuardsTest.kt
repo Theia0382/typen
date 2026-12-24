@@ -3,7 +3,7 @@ package com.starpiece.typen.presentation.compose.util
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.domain.document.model.ParagraphId
+import com.starpiece.typen.core.document.model.ParagraphId
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.domain.layout.model.CursorAffinity

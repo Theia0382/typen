@@ -1,18 +1,18 @@
 package com.starpiece.typen.domain.library.model
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.domain.document.exception.DomainInvariantViolation
-import com.starpiece.typen.domain.document.version.TypenFormatVersion
-import com.starpiece.typen.domain.exception.CorruptedContainerException
-import com.starpiece.typen.domain.exception.DeserializationException
-import com.starpiece.typen.domain.exception.FileNotFoundException
-import com.starpiece.typen.domain.exception.IOException
-import com.starpiece.typen.domain.exception.InsufficientStorageException
-import com.starpiece.typen.domain.exception.InputTooLargeException
-import com.starpiece.typen.domain.exception.InvalidTypenFormatException
-import com.starpiece.typen.domain.exception.InvalidDocumentException
-import com.starpiece.typen.domain.exception.SerializationException
-import com.starpiece.typen.domain.exception.UnsupportedFormatVersionException
+import com.starpiece.typen.core.document.exception.DomainInvariantViolation
+import com.starpiece.typen.core.document.version.TypenFormatVersion
+import com.starpiece.typen.core.document.exception.CorruptedContainerException
+import com.starpiece.typen.core.document.exception.DeserializationException
+import com.starpiece.typen.core.document.exception.FileNotFoundException
+import com.starpiece.typen.core.document.exception.IOException
+import com.starpiece.typen.core.document.exception.InsufficientStorageException
+import com.starpiece.typen.core.document.exception.InputTooLargeException
+import com.starpiece.typen.core.document.exception.InvalidTypenFormatException
+import com.starpiece.typen.core.document.exception.InvalidDocumentException
+import com.starpiece.typen.core.document.exception.SerializationException
+import com.starpiece.typen.core.document.exception.UnsupportedFormatVersionException
 import org.junit.Test
 
 /** [SaveFailureReason.from] 분류 · [SaveFailureKind.fromName] 되읽기의 단위 계약 (ADR-0189). */

@@ -11,28 +11,28 @@ import com.starpiece.typen.application.residency.ResidencyController
 import com.starpiece.typen.application.viewmodel.text.TextContextMenuController
 import com.starpiece.typen.domain.common.logging.Logger
 import com.starpiece.typen.domain.common.logging.NoOpLogger
-import com.starpiece.typen.domain.document.canDeletePage
-import com.starpiece.typen.domain.document.exception.invariantIdOrNull
-import com.starpiece.typen.domain.document.findParagraph
-import com.starpiece.typen.domain.document.findParentPermanentPage
-import com.starpiece.typen.domain.document.formulaRunAt
-import com.starpiece.typen.domain.document.isPageContentEmpty
-import com.starpiece.typen.domain.document.pageNumberOf
-import com.starpiece.typen.domain.document.body.BodyLookup
-import com.starpiece.typen.domain.document.body.BodyPinning
-import com.starpiece.typen.domain.document.body.BodyStore
-import com.starpiece.typen.domain.document.body.MediaBody
-import com.starpiece.typen.domain.document.body.MediaBodyKey
-import com.starpiece.typen.domain.document.body.MemoryBodyStore
-import com.starpiece.typen.domain.document.body.StrokeBody
-import com.starpiece.typen.domain.document.body.StrokeBodyKey
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.EphemeralPage
-import com.starpiece.typen.domain.document.model.FormulaPiece
-import com.starpiece.typen.domain.document.model.PageId
-import com.starpiece.typen.domain.document.model.PageSettings
-import com.starpiece.typen.domain.document.model.PermanentPage
-import com.starpiece.typen.domain.document.model.TextFormat
+import com.starpiece.typen.core.document.canDeletePage
+import com.starpiece.typen.core.document.exception.invariantIdOrNull
+import com.starpiece.typen.core.document.findParagraph
+import com.starpiece.typen.core.document.findParentPermanentPage
+import com.starpiece.typen.core.document.formulaRunAt
+import com.starpiece.typen.core.document.isPageContentEmpty
+import com.starpiece.typen.core.document.pageNumberOf
+import com.starpiece.typen.core.document.body.BodyLookup
+import com.starpiece.typen.core.document.body.BodyPinning
+import com.starpiece.typen.core.document.body.BodyStore
+import com.starpiece.typen.core.document.body.MediaBody
+import com.starpiece.typen.core.document.body.MediaBodyKey
+import com.starpiece.typen.core.document.body.MemoryBodyStore
+import com.starpiece.typen.core.document.body.StrokeBody
+import com.starpiece.typen.core.document.body.StrokeBodyKey
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.EphemeralPage
+import com.starpiece.typen.core.document.model.FormulaPiece
+import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.core.document.model.PageSettings
+import com.starpiece.typen.core.document.model.PermanentPage
+import com.starpiece.typen.core.document.model.TextFormat
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.CursorTarget
 import com.starpiece.typen.domain.editor.EditorCommand
@@ -54,7 +54,7 @@ import com.starpiece.typen.domain.editor.isMoveCursorCoordinateUnresolvable
 import com.starpiece.typen.domain.editor.precedingTextSelection
 import com.starpiece.typen.domain.layout.LayoutEngine
 import com.starpiece.typen.domain.layout.ViewportHoldAnchor
-import com.starpiece.typen.domain.layout.model.PointEMU
+import com.starpiece.typen.core.document.geometry.PointEMU
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -254,7 +254,7 @@ class EditorViewModel(
  private val initialCursor: Cursor = run {
  val firstPage = initialDocument.pages.first()
  // initialDocument.createEmpty() 는 PermanentPage(첫 PageElement) + 첫 Paragraph 보장.
- val firstPermanentPage = firstPage as? com.starpiece.typen.domain.document.model.PermanentPage
+ val firstPermanentPage = firstPage as? com.starpiece.typen.core.document.model.PermanentPage
  ?: error("Document.createEmpty() invariant 위반 — pages.first() 가 PermanentPage 가 아님")
  val firstParagraph = firstPermanentPage.flow.paragraphs.first()
  Cursor(
@@ -364,7 +364,7 @@ class EditorViewModel(
  /**
  * [pages] 의 원본이 메모리에 오를 때까지 기다린다 — 원본으로 그린 그림이 필요한 연산(스포이드)이 그리기 전에 부른다.
  *
- * @throws com.starpiece.typen.domain.document.body.BodyUnavailableException 원본을 읽을 수 없거나 편집 세션이 끝난 경우.
+ * @throws com.starpiece.typen.core.document.body.BodyUnavailableException 원본을 읽을 수 없거나 편집 세션이 끝난 경우.
  */
  suspend fun awaitOriginals(pages: Set<PageId>) {
  residency.awaitOriginals(pages)
@@ -508,7 +508,7 @@ class EditorViewModel(
  *
  * # SSoT 관계
  *
- * [com.starpiece.typen.domain.document.model.Run.format] 은 영속 서식의 SSoT.
+ * [com.starpiece.typen.core.document.model.Run.format] 은 영속 서식의 SSoT.
  * pendingFormat 은 "아직 입력되지 않은 미래 서식 의도"의 transient state 입니다
  * (cursor blink / scroll position 과 동일 성격).
  *
@@ -665,7 +665,7 @@ class EditorViewModel(
  // ========================================
 
  /**
- * 페이지 삭제 버튼 enabled — [com.starpiece.typen.domain.document.canDeletePage]
+ * 페이지 삭제 버튼 enabled — [com.starpiece.typen.core.document.canDeletePage]
  * (도메인 단일 정의) 위임.
  *
  * 술어 리터럴(`pages.size > 1`)을 본 ViewModel 에 복제하지 않는다 — 정의는 도메인
@@ -681,8 +681,8 @@ class EditorViewModel(
  /**
  * [deletePageTarget] 계산 본체 — 초기값과 [combine] 변환이 동일 정의를 공유한다.
  *
- * 번호와 "파괴될 콘텐츠가 있는가" 는 도메인 단일 정의([com.starpiece.typen.domain.document.pageNumberOf]
- * · [com.starpiece.typen.domain.document.isPageContentEmpty])에 위임한다. [pageId] 가 문서에
+ * 번호와 "파괴될 콘텐츠가 있는가" 는 도메인 단일 정의([com.starpiece.typen.core.document.pageNumberOf]
+ * · [com.starpiece.typen.core.document.isPageContentEmpty])에 위임한다. [pageId] 가 문서에
  * 없으면 null — 화면은 삭제를 진행하지 않는다.
  */
  private fun computeDeletePageTarget(doc: Document, pageId: PageId): DeletePageTarget? {

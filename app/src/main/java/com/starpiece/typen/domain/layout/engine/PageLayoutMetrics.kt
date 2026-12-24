@@ -1,14 +1,15 @@
 package com.starpiece.typen.domain.layout.engine
 
+import com.starpiece.typen.core.document.findParentPermanentPage
+import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.EphemeralPage
+import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.core.document.model.PageSettings
+import com.starpiece.typen.core.document.model.Paragraph
+import com.starpiece.typen.core.document.model.ParagraphId
+import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.domain.common.logging.Logger
-import com.starpiece.typen.domain.document.findParentPermanentPage
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.EphemeralPage
-import com.starpiece.typen.domain.document.model.PageId
-import com.starpiece.typen.domain.document.model.PageSettings
-import com.starpiece.typen.domain.document.model.Paragraph
-import com.starpiece.typen.domain.document.model.ParagraphId
-import com.starpiece.typen.domain.document.model.PermanentPage
 import com.starpiece.typen.domain.layout.ILineBreaker
 import com.starpiece.typen.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.typen.domain.layout.cache.LineLayoutCache
@@ -17,7 +18,6 @@ import com.starpiece.typen.domain.layout.model.PageBoundaryMetric
 import com.starpiece.typen.domain.layout.model.PageTextSlice
 import com.starpiece.typen.domain.layout.model.ParagraphLineLayout
 import com.starpiece.typen.domain.layout.model.ParagraphSliceEntry
-import com.starpiece.typen.domain.layout.model.RectEMU
 
 /**
  * 레이아웃 엔진의 캐시 소유자 — 문단 line layout(Tier 1) · PermanentPage boundary metric(Tier 3) ·
@@ -140,7 +140,7 @@ internal class PageLayoutMetrics(
      *
      * `pageSettings.pageSize - margins` 의 직사각형을 Page-local EMU 좌표 [RectEMU] 로 반환한다.
      *
-     * [com.starpiece.typen.domain.document.model.PageSize] / [com.starpiece.typen.domain.document.model.PageMargins]
+     * [com.starpiece.typen.core.document.model.PageSize] / [com.starpiece.typen.core.document.model.PageMargins]
      * 의 EMU 값과 [RectEMU] 의 네 좌표는 모두 [Long] — Custom 페이지를 포함한 임의 치수를
      * narrowing 손실 없이 그대로 전달한다.
      *

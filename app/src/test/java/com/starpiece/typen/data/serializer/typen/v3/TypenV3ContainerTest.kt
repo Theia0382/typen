@@ -1,8 +1,8 @@
 package com.starpiece.typen.data.serializer.typen.v3
 
-import com.starpiece.typen.domain.document.format.MediaFormat
+import com.starpiece.typen.core.document.format.MediaFormat
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.TestImageLodEncoder
+import com.starpiece.typen.core.document.testing.TestImageLodEncoder
 import com.starpiece.typen.createPermanentPage
 import com.starpiece.typen.data.document.session.SessionBodyStore
 import com.starpiece.typen.data.serializer.OpenMode
@@ -11,30 +11,30 @@ import com.starpiece.typen.data.serializer.typen.TypenChecksum
 import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
 import com.starpiece.typen.data.serializer.typen.TypenFormat
 import com.starpiece.typen.data.serializer.typen.TypenManifest
-import com.starpiece.typen.domain.document.body.BodyKeys
-import com.starpiece.typen.domain.document.body.ImageLod
-import com.starpiece.typen.domain.document.body.LodFactory
-import com.starpiece.typen.domain.document.body.MediaBody
-import com.starpiece.typen.domain.document.body.MemoryBodyStore
-import com.starpiece.typen.domain.document.body.StrokeBody
-import com.starpiece.typen.domain.document.body.StrokePoints
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.DocumentId
-import com.starpiece.typen.domain.document.model.ElementId
-import com.starpiece.typen.domain.document.model.ImageElement
-import com.starpiece.typen.domain.document.model.PageElement
-import com.starpiece.typen.domain.document.model.PermanentPage
-import com.starpiece.typen.domain.document.model.ShapeElement
-import com.starpiece.typen.domain.document.model.StrokeElement
-import com.starpiece.typen.domain.exception.CorruptedContainerException
-import com.starpiece.typen.domain.exception.SerializationException
-import com.starpiece.typen.domain.handwriting.model.PenType
-import com.starpiece.typen.domain.handwriting.model.StrokePoint
-import com.starpiece.typen.domain.image.model.MediaBytes
-import com.starpiece.typen.domain.layout.model.PointEMU
-import com.starpiece.typen.domain.layout.model.RectEMU
+import com.starpiece.typen.core.document.body.BodyKeys
+import com.starpiece.typen.core.document.body.ImageLod
+import com.starpiece.typen.core.document.body.LodFactory
+import com.starpiece.typen.core.document.body.MediaBody
+import com.starpiece.typen.core.document.body.MemoryBodyStore
+import com.starpiece.typen.core.document.body.StrokeBody
+import com.starpiece.typen.core.document.body.StrokePoints
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.DocumentId
+import com.starpiece.typen.core.document.model.ElementId
+import com.starpiece.typen.core.document.model.ImageElement
+import com.starpiece.typen.core.document.model.PageElement
+import com.starpiece.typen.core.document.model.PermanentPage
+import com.starpiece.typen.core.document.model.ShapeElement
+import com.starpiece.typen.core.document.model.StrokeElement
+import com.starpiece.typen.core.document.exception.CorruptedContainerException
+import com.starpiece.typen.core.document.exception.SerializationException
+import com.starpiece.typen.core.document.stroke.PenType
+import com.starpiece.typen.core.document.stroke.StrokePoint
+import com.starpiece.typen.core.document.image.MediaBytes
+import com.starpiece.typen.core.document.geometry.PointEMU
+import com.starpiece.typen.core.document.geometry.RectEMU
 import com.starpiece.typen.domain.shape.ShapeEngineImpl
-import com.starpiece.typen.domain.shape.model.ShapeType
+import com.starpiece.typen.core.document.shape.ShapeType
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertThrows
 import org.junit.Rule
@@ -374,10 +374,10 @@ class TypenV3ContainerTest {
         return Document(id = DocumentId.generate(), pages = listOf(pageA, pageB)) to store
     }
 
-    private fun imageOf(id: String, key: com.starpiece.typen.domain.document.body.MediaBodyKey, mime: String) =
+    private fun imageOf(id: String, key: com.starpiece.typen.core.document.body.MediaBodyKey, mime: String) =
         ImageElement(ElementId(id), RectEMU(0, 0, 1_000, 1_000), 1, key, mime, ImageLod.Undecodable)
 
-    private fun stroke(id: String, key: com.starpiece.typen.domain.document.body.StrokeBodyKey, body: StrokeBody, pen: PenType) =
+    private fun stroke(id: String, key: com.starpiece.typen.core.document.body.StrokeBodyKey, body: StrokeBody, pen: PenType) =
         StrokeElement(ElementId(id), RectEMU(0, 0, 2, 2), 2, pen, 0, 2f, key, LodFactory.strokeLod(body))
 
     private fun boundsOf(points: List<StrokePoint>) =

@@ -1,8 +1,8 @@
 package com.starpiece.typen.presentation.rendering
 
 import android.graphics.Canvas
-// PageSettings 의 실제 코드 SSoT 는 domain.document.model.PageSettings.kt 이다.
-import com.starpiece.typen.domain.document.model.PageSettings
+// PageSettings 의 실제 코드 SSoT 는 core.document.model.PageSettings 이다.
+import com.starpiece.typen.core.document.model.PageSettings
 
 /**
  * 페이지 배경 sub-renderer interface.

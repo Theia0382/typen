@@ -1,6 +1,6 @@
 package com.starpiece.typen.domain.handwriting.model
 
-import com.starpiece.typen.domain.layout.CoordinateSystem
+import com.starpiece.typen.core.document.geometry.CoordinateSystem
 
 /**
  * 지우개 크기 산식 — 크기 값(pt, 지우개를 고른 [PenConfig.baseWidth])에서 반경 · 지름 · 필압 반경을 낸다.

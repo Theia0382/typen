@@ -4,13 +4,13 @@ import android.graphics.PointF
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.typen.BaseTest
-import com.starpiece.typen.domain.document.model.ElementId
-import com.starpiece.typen.domain.document.model.StrokeElement
-import com.starpiece.typen.domain.handwriting.brush.DeterministicBrush
-import com.starpiece.typen.domain.handwriting.model.PenType
-import com.starpiece.typen.domain.handwriting.model.StrokePoint
-import com.starpiece.typen.domain.layout.CoordinateSystem
-import com.starpiece.typen.domain.layout.model.RectEMU
+import com.starpiece.typen.core.document.model.ElementId
+import com.starpiece.typen.core.document.model.StrokeElement
+import com.starpiece.typen.core.document.stroke.DeterministicBrush
+import com.starpiece.typen.core.document.stroke.PenType
+import com.starpiece.typen.core.document.stroke.StrokePoint
+import com.starpiece.typen.core.document.geometry.CoordinateSystem
+import com.starpiece.typen.core.document.geometry.RectEMU
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -19,12 +19,12 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
-import com.starpiece.typen.testStroke
+import com.starpiece.typen.core.document.testing.testStroke
 import com.starpiece.typen.generateOutlinePath
 import com.starpiece.typen.generateOutlinePoints
-import com.starpiece.typen.domain.document.body.StrokeBody
-import com.starpiece.typen.domain.document.body.StrokePoints
-import com.starpiece.typen.domain.layout.model.PointEMU
+import com.starpiece.typen.core.document.body.StrokeBody
+import com.starpiece.typen.core.document.body.StrokePoints
+import com.starpiece.typen.core.document.geometry.PointEMU
 
 /**
  * StrokePathGenerator 단위 테스트 및 성능 검증

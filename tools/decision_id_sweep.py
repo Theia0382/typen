@@ -3,13 +3,13 @@
 
 This script does not own its own copy of the residue pattern family. It extracts the
 ``ID_RESIDUE_FAMILY`` raw-string constant straight out of the Kotlin JUnit source gate
-(``app/src/test/java/com/starpiece/typen/DecisionIdResidueSourceGateTest.kt``) and
+(``source-gate/src/test/kotlin/com/starpiece/typen/sourcegate/DecisionIdResidueSourceGateTest.kt``) and
 compiles that extracted text with ``re``. There is exactly one place that owns the family
 definition; this script only borrows it, so the two layers can never drift apart silently
 (a compile failure or an extraction miss surfaces immediately as a non-zero exit code).
 
 Two independent checks run over the *added* lines of a ``git diff`` between two commits,
-restricted to ``app/src/*.kt``:
+restricted to ``*.kt`` (every module):
 
   axis 1 (residue)   -- the extracted family, applied after stripping literals whose inner
                         text has no whitespace and no Hangul syllable (a "token-like"
@@ -53,7 +53,7 @@ from pathlib import Path
 from typing import Iterator, Pattern
 
 FAMILY_CONST_NAME = "ID_RESIDUE_FAMILY"
-FAMILY_SOURCE_RELPATH = "app/src/test/java/com/starpiece/typen/DecisionIdResidueSourceGateTest.kt"
+FAMILY_SOURCE_RELPATH = "source-gate/src/test/kotlin/com/starpiece/typen/sourcegate/DecisionIdResidueSourceGateTest.kt"
 
 LITERAL_RE = re.compile(r'"(?:[^"\\]|\\.)*"')
 
@@ -135,7 +135,7 @@ def load_spec_headings(wiki: Path) -> dict[str, dict[str, str]]:
 
 def iter_added_lines(repo: Path, base: str, head: str) -> Iterator[tuple[str, int, str]]:
     diff = subprocess.run(
-        ["git", "-C", str(repo), "diff", "-U0", f"{base}..{head}", "--", "app/src/*.kt"],
+        ["git", "-C", str(repo), "diff", "-U0", f"{base}..{head}", "--", "*.kt"],
         capture_output=True, text=True, check=True,
     ).stdout
     current_file: str | None = None

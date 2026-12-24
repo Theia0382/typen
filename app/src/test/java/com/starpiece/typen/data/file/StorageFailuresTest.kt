@@ -4,8 +4,8 @@ import android.system.ErrnoException
 import android.system.OsConstants
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.BaseTest
-import com.starpiece.typen.domain.exception.IOException as DomainIOException
-import com.starpiece.typen.domain.exception.InsufficientStorageException
+import com.starpiece.typen.core.document.exception.IOException as DomainIOException
+import com.starpiece.typen.core.document.exception.InsufficientStorageException
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner

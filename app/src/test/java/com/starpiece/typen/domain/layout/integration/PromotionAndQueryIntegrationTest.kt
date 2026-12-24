@@ -1,15 +1,15 @@
 package com.starpiece.typen.domain.layout.integration
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.domain.document.model.PermanentPage
-import com.starpiece.typen.domain.document.validation.DocumentValidator
+import com.starpiece.typen.core.document.geometry.PointEMU
+import com.starpiece.typen.core.document.model.PermanentPage
+import com.starpiece.typen.core.document.validation.DocumentValidator
 import com.starpiece.typen.domain.layout.LayoutEngineImpl
 import com.starpiece.typen.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.typen.domain.layout.fixtures.MockSingleLineBreaker
 import com.starpiece.typen.domain.layout.fixtures.MockTextMeasurement
 import com.starpiece.typen.domain.layout.fixtures.PromotionFixtures
 import com.starpiece.typen.domain.layout.model.CursorAffinity
-import com.starpiece.typen.domain.layout.model.PointEMU
 import org.junit.Test
 
 /**

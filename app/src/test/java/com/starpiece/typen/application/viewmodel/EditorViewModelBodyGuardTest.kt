@@ -4,20 +4,20 @@ import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.typen.BaseTest
 import com.starpiece.typen.ReachabilityProbe
-import com.starpiece.typen.domain.document.body.BodyKeys
-import com.starpiece.typen.domain.document.body.MemoryBodyStore
-import com.starpiece.typen.domain.document.body.StrokeBody
-import com.starpiece.typen.domain.document.body.StrokeBodyKey
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.PermanentPage
-import com.starpiece.typen.domain.document.model.StrokeElement
+import com.starpiece.typen.core.document.body.BodyKeys
+import com.starpiece.typen.core.document.body.MemoryBodyStore
+import com.starpiece.typen.core.document.body.StrokeBody
+import com.starpiece.typen.core.document.body.StrokeBodyKey
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.PermanentPage
+import com.starpiece.typen.core.document.model.StrokeElement
+import com.starpiece.typen.core.document.stroke.PenType
+import com.starpiece.typen.core.document.stroke.StrokePoint
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.DefaultUndoStack
 import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.domain.editor.EditorEngineImpl
 import com.starpiece.typen.domain.editor.Selection
-import com.starpiece.typen.domain.handwriting.model.PenType
-import com.starpiece.typen.domain.handwriting.model.StrokePoint
 import com.starpiece.typen.domain.layout.LayoutEngineImpl
 import com.starpiece.typen.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.typen.domain.layout.fixtures.MockSingleLineBreaker
@@ -213,8 +213,7 @@ class EditorViewModelBodyGuardTest : BaseTest() {
 
         assertWithMessage("이력을 비웠는데 원본 키가 풀리지 않았다 — 이력 밖에서 키를 쥐고 있다")
             .that(ReachabilityProbe.awaitCollected(key)).isTrue()
-        touchStore()
         assertWithMessage("원본 키가 풀린 뒤 저장소를 읽었는데 원본이 풀리지 않았다")
-            .that(ReachabilityProbe.awaitCollected(body)).isTrue()
+            .that(ReachabilityProbe.awaitCollected(body) { touchStore() }).isTrue()
     }
 }

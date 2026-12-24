@@ -2,7 +2,7 @@ package com.starpiece.typen.testing
 
 import android.content.Context
 import androidx.test.platform.app.InstrumentationRegistry
-import com.starpiece.typen.domain.document.repository.DocumentRepository
+import com.starpiece.typen.core.document.repository.DocumentRepository
 import com.starpiece.typen.domain.library.model.LibraryItem
 import com.starpiece.typen.domain.library.repository.LibraryRepository
 import kotlinx.coroutines.flow.first

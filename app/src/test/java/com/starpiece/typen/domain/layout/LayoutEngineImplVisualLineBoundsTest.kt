@@ -1,7 +1,7 @@
 package com.starpiece.typen.domain.layout
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.domain.document.model.ParagraphId
+import com.starpiece.typen.core.document.model.ParagraphId
 import com.starpiece.typen.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.typen.domain.layout.fixtures.LayoutEngineV2Fixtures
 import com.starpiece.typen.domain.layout.fixtures.MockTextMeasurement
@@ -27,7 +27,7 @@ class LayoutEngineImplVisualLineBoundsTest {
     )
 
     /** 11자 "ABCDEFGHIJK" 4/4/3 분할 단일 문단 문서 + 그 문단을 등록한 엔진. */
-    private fun fourFourThreeFixture(): Pair<LayoutEngineImpl, com.starpiece.typen.domain.document.model.Document> {
+    private fun fourFourThreeFixture(): Pair<LayoutEngineImpl, com.starpiece.typen.core.document.model.Document> {
         val breaker = RegistryLineBreaker()
         val paragraph = LayoutEngineV2Fixtures.paragraph(text = "ABCDEFGHIJK")
         breaker.register(paragraph, segmentedLineLayout(paragraph, List(3) { 50_000L }, charSplits = listOf(4, 4, 3)))
@@ -42,7 +42,7 @@ class LayoutEngineImplVisualLineBoundsTest {
     @Test
     fun `offset 5 lands on line 1 with lineStart 4, lineEndCaret 8, x 1000`() {
         val (engine, document) = fourFourThreeFixture()
-        val paragraphId = (document.pages.first() as com.starpiece.typen.domain.document.model.PermanentPage)
+        val paragraphId = (document.pages.first() as com.starpiece.typen.core.document.model.PermanentPage)
             .flow.paragraphs.first().id
 
         val location = engine.locateVisualLine(document, paragraphId, 5, CursorAffinity.Downstream)!!
@@ -59,7 +59,7 @@ class LayoutEngineImplVisualLineBoundsTest {
     @Test
     fun `boundary offset 4 attributes to the next line (line 1) with x 0 under Downstream`() {
         val (engine, document) = fourFourThreeFixture()
-        val paragraphId = (document.pages.first() as com.starpiece.typen.domain.document.model.PermanentPage)
+        val paragraphId = (document.pages.first() as com.starpiece.typen.core.document.model.PermanentPage)
             .flow.paragraphs.first().id
 
         val location = engine.locateVisualLine(document, paragraphId, 4, CursorAffinity.Downstream)!!
@@ -77,7 +77,7 @@ class LayoutEngineImplVisualLineBoundsTest {
     @Test
     fun `boundary offset 4 with Upstream attributes to line 0 with x at that line's end`() {
         val (engine, document) = fourFourThreeFixture()
-        val paragraphId = (document.pages.first() as com.starpiece.typen.domain.document.model.PermanentPage)
+        val paragraphId = (document.pages.first() as com.starpiece.typen.core.document.model.PermanentPage)
             .flow.paragraphs.first().id
 
         val location = engine.locateVisualLine(document, paragraphId, 4, CursorAffinity.Upstream)!!
@@ -91,7 +91,7 @@ class LayoutEngineImplVisualLineBoundsTest {
     @Test
     fun `offset 11 (paragraph end) lands on the terminal line 2 with lineStart 8, lineEndCaret 11, x 3000`() {
         val (engine, document) = fourFourThreeFixture()
-        val paragraphId = (document.pages.first() as com.starpiece.typen.domain.document.model.PermanentPage)
+        val paragraphId = (document.pages.first() as com.starpiece.typen.core.document.model.PermanentPage)
             .flow.paragraphs.first().id
 
         val location = engine.locateVisualLine(document, paragraphId, 11, CursorAffinity.Downstream)!!

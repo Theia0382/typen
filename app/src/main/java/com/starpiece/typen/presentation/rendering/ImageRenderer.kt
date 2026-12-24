@@ -2,7 +2,7 @@ package com.starpiece.typen.presentation.rendering
 
 import android.graphics.Canvas
 import com.starpiece.typen.application.viewmodel.element.CropRotationDrag
-import com.starpiece.typen.domain.document.model.ImageElement
+import com.starpiece.typen.core.document.model.ImageElement
 import com.starpiece.typen.domain.layout.model.RectPx
 
 /**

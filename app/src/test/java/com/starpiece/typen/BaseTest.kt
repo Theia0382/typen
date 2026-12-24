@@ -1,6 +1,7 @@
 package com.starpiece.typen
 
 import android.os.Looper
+import com.starpiece.typen.core.document.testing.TestBodies
 import com.starpiece.typen.testing.compose.StuckComposeDispatcherRule
 import io.mockk.clearAllMocks
 import io.mockk.unmockkAll
@@ -56,7 +57,7 @@ import org.robolectric.Shadows.shadowOf
  *
  * `@RunWith(RobolectricTestRunner::class)`(또는 `ParameterizedRobolectricTestRunner`·
  * `AndroidJUnit4`) 로 도는 테스트 클래스는 반드시 이 클래스를 상속해야 한다(강제:
- * [RobolectricBaseTestSourceGateTest]). main Looper 소진·Koin 정지 중 하나라도 빠진 테스트가
+ * source-gate 모듈의 `RobolectricBaseTestSourceGateTest`). main Looper 소진·Koin 정지 중 하나라도 빠진 테스트가
  * 하나 있으면, 그 테스트가 남긴 대기 작업·Koin 인스턴스가 같은 JVM 안 이후 테스트 전부를
  * 오염시킨다(순수 JVM 테스트는 이 소진·정지가 무동작이라 상속해도 해가 없다).
  */

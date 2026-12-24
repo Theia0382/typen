@@ -2,16 +2,16 @@ package com.starpiece.typen.presentation.compose.screens.input
 
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.BaseTest
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.DocumentId
-import com.starpiece.typen.domain.document.model.Page
-import com.starpiece.typen.domain.document.model.PageId
-import com.starpiece.typen.domain.document.model.PageMargins
-import com.starpiece.typen.domain.document.model.PageSettings
-import com.starpiece.typen.domain.document.model.PageSize
-import com.starpiece.typen.domain.document.model.PermanentPage
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.DocumentId
+import com.starpiece.typen.core.document.model.Page
+import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.core.document.model.PageMargins
+import com.starpiece.typen.core.document.model.PageSettings
+import com.starpiece.typen.core.document.model.PageSize
+import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.domain.layout.PageFlowAxis
-import com.starpiece.typen.domain.layout.model.PointEMU
+import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.presentation.rendering.ViewportManagerImpl
 import org.junit.Test
 

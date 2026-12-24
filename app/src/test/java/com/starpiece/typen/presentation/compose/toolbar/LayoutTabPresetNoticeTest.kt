@@ -14,9 +14,9 @@ import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.typen.BaseTest
-import com.starpiece.typen.domain.document.model.PageMargins
-import com.starpiece.typen.domain.document.model.PageSettings
-import com.starpiece.typen.domain.document.model.PageSize
+import com.starpiece.typen.core.document.model.PageMargins
+import com.starpiece.typen.core.document.model.PageSettings
+import com.starpiece.typen.core.document.model.PageSize
 import com.starpiece.typen.domain.layout.model.MarginPreset
 import com.starpiece.typen.domain.layout.model.PageSizePreset
 import com.starpiece.typen.presentation.compose.theme.TypenTheme

@@ -1,8 +1,8 @@
 package com.starpiece.typen.application.residency
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.domain.document.body.BodyKeys
-import com.starpiece.typen.domain.document.body.BodyUnavailableException
+import com.starpiece.typen.core.document.body.BodyKeys
+import com.starpiece.typen.core.document.body.BodyUnavailableException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertThrows
 import org.junit.Test

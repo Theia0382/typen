@@ -1,14 +1,14 @@
 package com.starpiece.typen.domain.editor
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.PageId
-import com.starpiece.typen.domain.document.model.ParagraphId
+import com.starpiece.typen.core.document.geometry.PointEMU
+import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.core.document.model.ParagraphId
 import com.starpiece.typen.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.typen.domain.editor.fixtures.StubLayoutEngine
 import com.starpiece.typen.domain.layout.LayoutEngine
-import com.starpiece.typen.domain.layout.model.PointEMU
-import com.starpiece.typen.domain.layout.model.RectEMU
 import com.starpiece.typen.domain.layout.model.SelectionFragment
 import com.starpiece.typen.domain.layout.model.TextHitResult
 import org.junit.Test

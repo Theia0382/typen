@@ -172,14 +172,14 @@ class EditorEngineImplComposingGroupTest {
         // 익명 EditorEngine 구현으로 default method 가 no-op / false / null 인지 검증.
         val minimalEngine = object : EditorEngine {
             override fun execute(
-                document: com.starpiece.typen.domain.document.model.Document,
+                document: com.starpiece.typen.core.document.model.Document,
                 cursor: Cursor,
                 selection: Selection,
                 command: EditorCommand
             ): EditorResult = throw NotImplementedError("Not used in this test")
 
             override fun extractSelectedFragment(
-                document: com.starpiece.typen.domain.document.model.Document,
+                document: com.starpiece.typen.core.document.model.Document,
                 selection: Selection
             ): com.starpiece.typen.domain.editor.fragment.FlowFragment? = null
 

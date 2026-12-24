@@ -1,6 +1,6 @@
 package com.starpiece.typen.domain.layout.model
 
-import com.starpiece.typen.domain.document.model.ParagraphId
+import com.starpiece.typen.core.document.model.ParagraphId
 
 /**
  * 텍스트 hit test 결과 — LayoutEngine spec §11.1 의 `hitTestText` 반환 타입.

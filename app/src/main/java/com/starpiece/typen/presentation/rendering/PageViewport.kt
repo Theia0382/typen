@@ -1,6 +1,6 @@
 package com.starpiece.typen.presentation.rendering
 
-import com.starpiece.typen.domain.document.model.Page
+import com.starpiece.typen.core.document.model.Page
 import com.starpiece.typen.domain.layout.model.PointPx
 
 /**

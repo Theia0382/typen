@@ -1,16 +1,16 @@
 package com.starpiece.typen.presentation.formula
 
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.core.document.formula.FormulaDisplay
+import com.starpiece.typen.core.document.formula.FormulaFailureKind
+import com.starpiece.typen.core.document.formula.FormulaFont
+import com.starpiece.typen.core.document.formula.FormulaGeometry
+import com.starpiece.typen.core.document.formula.FormulaItem
+import com.starpiece.typen.core.document.formula.FormulaLayout
+import com.starpiece.typen.core.document.formula.FormulaPaint
+import com.starpiece.typen.core.document.formula.FormulaRequest
+import com.starpiece.typen.core.document.formula.FormulaTypesetResult
 import com.starpiece.typen.domain.common.logging.Logger
-import com.starpiece.typen.domain.formula.FormulaDisplay
-import com.starpiece.typen.domain.formula.FormulaFailureKind
-import com.starpiece.typen.domain.formula.FormulaFont
-import com.starpiece.typen.domain.formula.FormulaGeometry
-import com.starpiece.typen.domain.formula.FormulaItem
-import com.starpiece.typen.domain.formula.FormulaLayout
-import com.starpiece.typen.domain.formula.FormulaPaint
-import com.starpiece.typen.domain.formula.FormulaRequest
-import com.starpiece.typen.domain.formula.FormulaTypesetResult
 import com.starpiece.typen.presentation.formula.engine.FormulaEngineBinding
 import com.starpiece.typen.presentation.formula.engine.TypstNativeBinding
 import io.mockk.mockk

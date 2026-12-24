@@ -7,7 +7,7 @@
 | Date | 2026-09-02 |
 | Status | Draft |
 | Scope | 이미지 element 모델 · 원본 · LOD 와 바이트 수명 · SAF 삽입 · crop · 테두리 스타일 · 비트맵 캐시 · 렌더링 |
-| Bounded Context | `domain/image`, `presentation/image` |
+| Bounded Context | `core/document/image`, `domain/image`, `presentation/image` |
 | Related | [Domain Model Spec](../domain-model/domain-model-spec.md), [Shape Spec](../shape/shape-spec.md), [Renderer Spec](../renderer/renderer-spec.md), [.typen 형식 Spec](../file-format/file-format-spec.md), [LayoutEngine Spec](../layout-engine/layout-engine-spec.md), [Editor Spec](../editor/editor-spec.md) |
 
 ---
@@ -192,7 +192,7 @@ interface ImageEngine {
 
 ### 2.3 ImageElement [목표 설계]
 
-**패키지**: `app/src/main/java/com/starpiece/typen/domain/document/model/`
+**패키지**: `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/`
 
 **sealed 분기**: `PageElement` (sealed interface) 의 자식 3/3.
 
@@ -238,11 +238,11 @@ class ImageElement(
 
 **immutability**: `class` (not `data class`)로 선언. 모든 프로퍼티 `val`. 변경 시 새 인스턴스 생성 (copy-on-write).
 
-코드 대응: `app/src/main/java/com/starpiece/typen/domain/document/model/ImageElement.kt:ImageElement`
+코드 대응: `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/ImageElement.kt:ImageElement`
 
 ### 2.4 ImageStyle / ImageCrop [계약]
 
-**패키지**: `app/src/main/java/com/starpiece/typen/domain/image/model/` (Android 비의존 — Domain Layer)
+**패키지**: `core/document/src/main/kotlin/com/starpiece/typen/core/document/image/` (Android 비의존 — Domain Layer)
 
 **책임**: 이미지 시각 스타일 (영구 테두리 + crop 영역). 불변 데이터 + with* builder.
 
@@ -284,7 +284,7 @@ data class ImageCrop(
 
 | 프로퍼티 | 타입 | 설명 |
 |---------|------|------|
-| `border` | `LineStyle?` | 영구 테두리 선 스타일. `null` = 테두리 없음 (기본). `domain/shape/model` 의 `LineStyle` 재사용 — color(ARGB Int) / width(Points) / dashPattern / capStyle / joinStyle ([Shape Spec](../shape/shape-spec.md) 참조) |
+| `border` | `LineStyle?` | 영구 테두리 선 스타일. `null` = 테두리 없음 (기본). `core/document/shape` 의 `LineStyle` 재사용 — color(ARGB Int) / width(Points) / dashPattern / capStyle / joinStyle ([Shape Spec](../shape/shape-spec.md) 참조) |
 | `crop` | `ImageCrop?` | crop 평행사변형 — crop rect 를 source 분율 공간으로 옮긴 값. 렌더링(알고리즘 상세 §5.2.1)·crop 편집 UI(§4.2·§5.1)·비-throw advisory 검증(`DocumentValidator.adviseImageCrop`) 전부 적용됨. `null` = crop 없음 (기본) |
 
 **with* builder 계약**: `withBorderColor` / `withBorderWidth` / `withBorderDash` 는 테두리 없음 (`border == null`) 상태에서 기본 `LineStyle` 로 활성 후 해당 속성을 적용합니다. `withBorder(null)` 이 테두리 해제입니다. `withCrop` 은 `crop` 만 교체하며 `border` 는 `copy()` 로 보존합니다.
@@ -309,7 +309,7 @@ data class ImageCrop(
 | 편집 | `ElementTransformController.enterCropMode` / `.crop` / `.rotate`(자르기 모드) / `.translateCrop` / `.commitCrop` / `.cancelCrop` 이 crop 세션 상태 전이와 프레임마다 `ImageCropGeometry` 산식(source 배치 → crop rect 조정 → 평행사변형)으로 `bounds`/`style.crop` 을 갱신하고 커밋한다 (§4.2·§4.4). crop rect 를 넓히는 마크는 잉크 경계가 owner 페이지 변에 닿으면 벽을 따라 미끄러지고, 줄인 crop rect 가 페이지 밖에 남으면 세션 커밋이 페이지 안으로 평행 이동한다([Editor Spec](../editor/editor-spec.md) §30.3 · §30.4) |
 | 모델 builder | `ImageStyle.withCrop` |
 
-코드 대응: `app/src/main/java/com/starpiece/typen/domain/image/model/ImageStyle.kt:ImageStyle` · `app/src/main/java/com/starpiece/typen/domain/image/model/ImageStyle.kt:ImageCrop` · `app/src/main/java/com/starpiece/typen/domain/image/model/ImageStyle.kt:contractTolerance` · `app/src/main/java/com/starpiece/typen/application/viewmodel/element/ImageCropGeometry.kt:ImageCropGeometry` · `app/src/main/java/com/starpiece/typen/application/viewmodel/element/SourcePlacement.kt:SourcePlacement` · `app/src/main/java/com/starpiece/typen/presentation/image/rendering/ImageRendererImpl.kt:renderCropPreview` · `app/src/main/java/com/starpiece/typen/domain/document/validation/DocumentValidator.kt:adviseImageCrop`
+코드 대응: `core/document/src/main/kotlin/com/starpiece/typen/core/document/image/ImageStyle.kt:ImageStyle` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/image/ImageStyle.kt:ImageCrop` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/image/ImageStyle.kt:contractTolerance` · `app/src/main/java/com/starpiece/typen/application/viewmodel/element/ImageCropGeometry.kt:ImageCropGeometry` · `app/src/main/java/com/starpiece/typen/application/viewmodel/element/SourcePlacement.kt:SourcePlacement` · `app/src/main/java/com/starpiece/typen/presentation/image/rendering/ImageRendererImpl.kt:renderCropPreview` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/validation/DocumentValidator.kt:adviseImageCrop`
 
 ### 2.5 이미지 바이트 조회 포트 (폐지) [위임]
 
@@ -332,7 +332,7 @@ data class ImageCrop(
 | `ImageDownscale.sampleSize` | 원본 · 목표 픽셀 크기 → 디코드 표본 배율(두 변이 목표 이상으로 남는 가장 큰 2 의 거듭제곱) (§6.2) | `app/src/main/java/com/starpiece/typen/domain/image/ImageDownscale.kt:sampleSize` |
 | `PixelSize` | 두 변 1 이상의 픽셀 크기 값 (§6.2) | `app/src/main/java/com/starpiece/typen/domain/image/ImageDownscale.kt:PixelSize` |
 | `ImagePlacement.place` | 원본 크기 · 중심점 · 페이지 사각형 · 본문 영역 → 삽입 사각형. 맞춤 기준 = 본문 영역 중 페이지 안 부분(페이지와 겹치지 않으면 페이지 전체 — 음수 여백으로 본문이 페이지 밖에 나간 입력도 받는다), 확대 없음, 중심점은 페이지 밖(음수 포함)도 받는다, 결과는 페이지 안 (§12.2) | `app/src/main/java/com/starpiece/typen/domain/image/ImagePlacement.kt:place` |
-| `MediaBytes` | 읽기 전용 원본 바이트(`size` · `openStream` · `writeTo` · `contentEquals`), 정체성 동등 (§13) | `app/src/main/java/com/starpiece/typen/domain/image/model/MediaBytes.kt:MediaBytes` |
+| `MediaBytes` | 읽기 전용 원본 바이트(`size` · `openStream` · `writeTo` · `contentEquals`), 정체성 동등 (§13) | `core/document/src/main/kotlin/com/starpiece/typen/core/document/image/MediaBytes.kt:MediaBytes` |
 | `ImageBitmapCache.get(key, body)` · `getLod(key, lod)` | 원본 · LOD → 그 자리에서 디코딩한 비트맵(원본은 긴 변 `ImageDownscale.MAX_DIMENSION`, LOD 는 `ImageLod.MAX_DIMENSION` 안). hit = 캐시 키(종류 + `raw`) 일치 + 원본 키 인스턴스 정체성, 디코드 · 축소 실패면 null, 메모리 부족이면 `ImageDecodeOutOfMemoryException`(원인은 메모리 부족 오류) — 실패는 캐시에 남지 않는다 | `app/src/main/java/com/starpiece/typen/presentation/image/cache/ImageBitmapCache.kt:ImageBitmapCache` |
 | `ImageBitmapCache.begin(session)` · `release(session)` (`session: BodyLookup` — 편집 ViewModel 의 원본 조회) | 편집 세션의 시작 · 해제 — 호출자는 편집 ViewModel 정의(DI) 하나다. `begin` 은 지금 세션을 바꾸고 아무것도 비우지 않는다. `release` 는 해제한 세션이 지금 세션이면(또는 지금 세션이 없으면) 비트맵 · 실패 기억 · 보존 범위 · 진행 중 요청을 모두 놓고 그 전에 낸 화면 디코드 요청의 결과를 넣지 않는다. 다음 세션이 이미 시작했으면 해제한 세션이 낸 요청만 버리고(결과도 넣지 않는다) LRU 를 비우며, 지금 세션의 보존 범위 · 보존 비트맵 · 진행 중 요청 · 실패 기억은 둔다(§5.3, [ADR-0249](../../Decisions/ADR-0249-편집이미지비트맵캐시는지금편집세션의해제에서만전부비운다.md)) | `app/src/main/java/com/starpiece/typen/presentation/image/cache/ImageBitmapCache.kt:begin` · `app/src/main/java/com/starpiece/typen/presentation/image/cache/ImageBitmapCache.kt:release` |
 | `ImageBitmapCache.screenOriginal(key, body, session)` → `ScreenOriginal` (`Ready(bitmap)` · `Pending` · `Undecodable`) | 화면의 원본 비트맵 — 기다리지 않는다. 캐시에 있으면 `Ready`, 같은 원본 키 인스턴스가 손상으로 확정됐으면 `Undecodable`, 그 밖은 디코드 작업자에 요청하고 `Pending`(§5.3 화면 원본 디코드). `session` 은 요청을 낸 화면의 세션 표지(화면 매체 문맥의 `bodies`) — 그 세션의 해제가 요청을 버린다 | `app/src/main/java/com/starpiece/typen/presentation/image/cache/ImageBitmapCache.kt:screenOriginal` · `app/src/main/java/com/starpiece/typen/presentation/image/cache/ScreenOriginal.kt:ScreenOriginal` |
@@ -342,21 +342,21 @@ data class ImageCrop(
 | `ImageRenderer` (render/renderHandles/renderCropPreview) | Page-local 좌표계 이미지 렌더링 — §5.1 이 계약 표 소유. 편집 chrome (핸들 · crop 마커) 의 크기 규격은 호출자가 표시 시점 배율로 역보정해 인자로 넘긴다 | `app/src/main/java/com/starpiece/typen/presentation/rendering/ImageRenderer.kt:ImageRenderer` |
 | `ImageViewModel` 공개 API | 배치 모드(준비·고스트·확정·취소)/선택/crop/스타일 편집/순서 조정 — 공개 메서드 목록은 §4.4 | `app/src/main/java/com/starpiece/typen/application/viewmodel/ImageViewModel.kt:ImageViewModel` |
 | `ImageViewModel.transformController` | 입력 레이어의 drag-loop 직접 구동 + `ElementControllerSet` 조립용 controller 노출 (§4.1) | `app/src/main/java/com/starpiece/typen/application/viewmodel/ImageViewModel.kt:transformController` |
-| `ImageCrop.contractTolerance(cropRectWidthEmu, cropRectHeightEmu)` | crop 평행사변형 덮임 계약의 꼭짓점 허용 오차 — `1e-5 + 2 EMU ÷ crop rect 짧은 변`(짧은 변 ≤ 0 이면 1e-5). 문서 검증 advisory 가 element 의 crop rect 크기로 부른다 (§2.4) | `app/src/main/java/com/starpiece/typen/domain/image/model/ImageStyle.kt:contractTolerance` |
-| `ImageCrop?.isAlignedToImageAxes()` | crop rect 가 이미지 축에 나란한가 — crop 없음(`null`) 또는 crop 평행사변형의 두 변이 각각 source 축 하나의 방향(0 · 180° 는 두 오프셋 0, 90 · 270° 는 `left == right` · `top == bottom`, 정확 비교). 거짓이면 자르기 모드 밖 크기 조절 핸들에서 변 중점 4 개를 뺀다 — 핸들 판정과 그림이 이 술어 하나를 쓴다 (§4.4 크기 조절 핸들 집합) | `app/src/main/java/com/starpiece/typen/domain/image/model/ImageStyle.kt:isAlignedToImageAxes` |
+| `ImageCrop.contractTolerance(cropRectWidthEmu, cropRectHeightEmu)` | crop 평행사변형 덮임 계약의 꼭짓점 허용 오차 — `1e-5 + 2 EMU ÷ crop rect 짧은 변`(짧은 변 ≤ 0 이면 1e-5). 문서 검증 advisory 가 element 의 crop rect 크기로 부른다 (§2.4) | `core/document/src/main/kotlin/com/starpiece/typen/core/document/image/ImageStyle.kt:contractTolerance` |
+| `ImageCrop?.isAlignedToImageAxes()` | crop rect 가 이미지 축에 나란한가 — crop 없음(`null`) 또는 crop 평행사변형의 두 변이 각각 source 축 하나의 방향(0 · 180° 는 두 오프셋 0, 90 · 270° 는 `left == right` · `top == bottom`, 정확 비교). 거짓이면 자르기 모드 밖 크기 조절 핸들에서 변 중점 4 개를 뺀다 — 핸들 판정과 그림이 이 술어 하나를 쓴다 (§4.4 크기 조절 핸들 집합) | `core/document/src/main/kotlin/com/starpiece/typen/core/document/image/ImageStyle.kt:isAlignedToImageAxes` |
 | `ImageCropGeometry` — `sourcePlacement` · `cropFor` · `cropForImageAxis` · `adjustCropRect` · `translateCropRect` · `sourceForCropRectRotation` · `fitCropRect` · `fitScale` · `sourceScreenAngleDegrees` | crop 산식 SSoT — crop rect + crop 평행사변형 ↔ source 배치(`SourcePlacement`) 왕복, crop 마크 · crop rect 이동의 source 안 · 추가 영역(페이지) 안 가장 가까운 자리, crop rect 회전에서 이미지를 화면에 고정하는 로컬 source 배치(선형부 `S⁻¹ · R(−δ) · S`), 회전 뒤 grab 크기 상한 맞춤(중심 기준 · 안쪽 반올림), 덮는 배율, 이미지 위 변의 화면 각도(스냅 이미지 축), 이미지 축에 붙인 결과의 잡음 접기(`cropForImageAxis`). 무-crop 접기는 꼭짓점 항등일 때만 (§2.4 · §4.4) | `app/src/main/java/com/starpiece/typen/application/viewmodel/element/ImageCropGeometry.kt:ImageCropGeometry` |
 
 ### 2.8 Outbound — 의존하는 타 모듈 API [계약]
 
 | 의존 API | 소유 | 코드 대응 |
 |---|---|---|
-| `CoordinateSystem.pixelToEMU` / `.emuToPixel` / `.pointToPixel` | [LayoutEngine Spec](../layout-engine/layout-engine-spec.md) | `app/src/main/java/com/starpiece/typen/domain/layout/CoordinateSystem.kt:CoordinateSystem` |
-| `RectEMU` / `ElementTransform` / `HandlePosition` | [LayoutEngine Spec](../layout-engine/layout-engine-spec.md) · 핸들 hit 반경 · 회전 오프셋 · 겹침 판정 계약은 [Editor Spec](../editor/editor-spec.md) §27 | `app/src/main/java/com/starpiece/typen/domain/layout/model/RectEMU.kt:RectEMU` · `app/src/main/java/com/starpiece/typen/domain/layout/model/HandlePosition.kt:HandlePosition` |
-| `PageElement` / `ImageElement` / `ElementId` / `DomainInvariantViolation` | [Domain Model Spec](../domain-model/domain-model-spec.md) | `app/src/main/java/com/starpiece/typen/domain/document/model/PageElement.kt:PageElement` |
-| `MediaBodyKey` · `BodyKeys.newMedia` · `MediaBody` · `ImageLod` · `ImageLodEncoder` · `BodyLookup` / `BodyPinning` (원본 키 · 원본 · LOD · 조회 / 고정 포트) | [Domain Model Spec](../domain-model/domain-model-spec.md) §12 | `app/src/main/java/com/starpiece/typen/domain/document/body/BodyKey.kt:BodyKeys` · `app/src/main/java/com/starpiece/typen/domain/document/body/ImageLod.kt:ImageLod` · `app/src/main/java/com/starpiece/typen/domain/document/body/ImageLodEncoder.kt:ImageLodEncoder` · `app/src/main/java/com/starpiece/typen/domain/document/body/BodyLookup.kt:BodyLookup` |
-| `MediaFormat` · `TypenMedia` (`.typen` 이미지 형식 집합 · media 항목 이름 규칙 — `BodyKeys.newMedia(format)` 가 쓴다) | [.typen 형식 Spec](../file-format/file-format-spec.md) §7 | `app/src/main/java/com/starpiece/typen/domain/document/format/MediaFormat.kt:MediaFormat` · `app/src/main/java/com/starpiece/typen/domain/document/format/TypenMedia.kt:TypenMedia` |
-| `StackingTier` (이미지가 배정받는 겹침 층 값의 단일 권위) · `OverlayReorder` (순서 연산 종류) | [Domain Model Spec](../domain-model/domain-model-spec.md) §3.9 | `app/src/main/java/com/starpiece/typen/domain/document/model/StackingTier.kt:StackingTier` · `app/src/main/java/com/starpiece/typen/domain/document/OverlayReorder.kt:OverlayReorder` |
-| `LineStyle` / `LineDash` (`ImageStyle.border` 재사용) | [Shape Spec](../shape/shape-spec.md) | `app/src/main/java/com/starpiece/typen/domain/shape/model/ShapeStyle.kt:LineStyle` |
+| `CoordinateSystem.pixelToEMU` / `.emuToPixel` / `.pointToPixel` | [LayoutEngine Spec](../layout-engine/layout-engine-spec.md) | `core/document/src/main/kotlin/com/starpiece/typen/core/document/geometry/CoordinateSystem.kt:CoordinateSystem` |
+| `RectEMU` / `ElementTransform` / `HandlePosition` | [LayoutEngine Spec](../layout-engine/layout-engine-spec.md) · 핸들 hit 반경 · 회전 오프셋 · 겹침 판정 계약은 [Editor Spec](../editor/editor-spec.md) §27 | `core/document/src/main/kotlin/com/starpiece/typen/core/document/geometry/RectEMU.kt:RectEMU` · `app/src/main/java/com/starpiece/typen/domain/layout/model/HandlePosition.kt:HandlePosition` |
+| `PageElement` / `ImageElement` / `ElementId` / `DomainInvariantViolation` | [Domain Model Spec](../domain-model/domain-model-spec.md) | `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/PageElement.kt:PageElement` |
+| `MediaBodyKey` · `BodyKeys.newMedia` · `MediaBody` · `ImageLod` · `ImageLodEncoder` · `BodyLookup` / `BodyPinning` (원본 키 · 원본 · LOD · 조회 / 고정 포트) | [Domain Model Spec](../domain-model/domain-model-spec.md) §12 | `core/document/src/main/kotlin/com/starpiece/typen/core/document/body/BodyKey.kt:BodyKeys` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/body/ImageLod.kt:ImageLod` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/body/ImageLodEncoder.kt:ImageLodEncoder` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/body/BodyLookup.kt:BodyLookup` |
+| `MediaFormat` · `TypenMedia` (`.typen` 이미지 형식 집합 · media 항목 이름 규칙 — `BodyKeys.newMedia(format)` 가 쓴다) | [.typen 형식 Spec](../file-format/file-format-spec.md) §7 | `core/document/src/main/kotlin/com/starpiece/typen/core/document/format/MediaFormat.kt:MediaFormat` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/format/TypenMedia.kt:TypenMedia` |
+| `StackingTier` (이미지가 배정받는 겹침 층 값의 단일 권위) · `OverlayReorder` (순서 연산 종류) | [Domain Model Spec](../domain-model/domain-model-spec.md) §3.9 | `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/StackingTier.kt:StackingTier` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/OverlayReorder.kt:OverlayReorder` |
+| `LineStyle` / `LineDash` (`ImageStyle.border` 재사용) | [Shape Spec](../shape/shape-spec.md) | `core/document/src/main/kotlin/com/starpiece/typen/core/document/shape/ShapeStyle.kt:LineStyle` |
 | `EditorCommand.AddOverlay` / `.RemoveOverlay` / `.ReplaceOverlay` / `.ReorderOverlay`, dispatch 계약 | [Overview](../../Overview.md) §5.4 · [Editor Spec](../editor/editor-spec.md) §11 · §28 | `app/src/main/java/com/starpiece/typen/domain/editor/EditorCommand.kt:EditorCommand` |
 | `LayoutEngine.computeContentArea` (배치 고스트 · 확정의 맞춤 기준 본문 영역 — 호출 인자로 받은 현 편집 세대 엔진을 역할 타입 `PageTextLayout` 으로 받는다) | [LayoutEngine Spec](../layout-engine/layout-engine-spec.md) | `app/src/main/java/com/starpiece/typen/domain/layout/LayoutEngine.kt:computeContentArea` |
 | `ElementPagePlacement.translationInto` (삽입 사각형을 페이지 안으로 넣는 최소 평행 이동 — 새 이미지는 테두리·회전·crop 이 없어 bounds 가 곧 잉크 경계) | [LayoutEngine Spec](../layout-engine/layout-engine-spec.md) §19.1 | `app/src/main/java/com/starpiece/typen/domain/layout/ElementPagePlacement.kt:translationInto` |
@@ -1125,7 +1125,7 @@ graph LR
 | `ElementTransformMode` | Image/Shape 공통 조작 상태 머신(IDLE/SELECTED/MOVING/RESIZING/ROTATING/CROPPING) — [Shape Spec](../shape/shape-spec.md) 과 공유. `CROPPING` 은 Image 전용 (§4.2) |
 | owner 페이지 원점 | 선택 element 가 귀속된 page 의 페이지 원점 — 그 page 좌상단의 content-pixel 위치(가로 · 세로 2 차원. 주축은 앞 page 주축 길이와 그 사이 페이지 간격의 누적, 교차축은 문서 최대 교차축 길이 중심축 정렬이라 교차축이 가장 긴 page 는 0 — 상하 배열이면 가로가 최대 폭 중심축 정렬, 세로가 앞 page 높이와 간격의 누적) — 계약 정본은 [Renderer Spec](../renderer/renderer-spec.md) §18 (§5.4) |
 
-코드 대응: `app/src/main/java/com/starpiece/typen/domain/document/body/ImageLod.kt:ImageLod` · `app/src/main/java/com/starpiece/typen/domain/image/model/ImageStyle.kt:ImageCrop` · `app/src/main/java/com/starpiece/typen/application/viewmodel/element/ImageCropGeometry.kt:ImageCropGeometry` · `app/src/main/java/com/starpiece/typen/application/viewmodel/element/SourcePlacement.kt:SourcePlacement` · `app/src/main/java/com/starpiece/typen/application/viewmodel/ImageViewModel.kt:ImageInsertMode` · `app/src/main/java/com/starpiece/typen/application/viewmodel/element/ElementTransformMode.kt:ElementTransformMode` · `app/src/main/java/com/starpiece/typen/application/viewmodel/ImageViewModel.kt:PendingImagePlacement` · `app/src/main/java/com/starpiece/typen/application/viewmodel/ImageViewModel.kt:PlacementGhost` · `app/src/main/java/com/starpiece/typen/domain/image/ImagePlacement.kt:naturalSize` · `app/src/main/java/com/starpiece/typen/domain/image/ImageDownscale.kt:targetSize` · `app/src/main/java/com/starpiece/typen/domain/image/ImageDownscale.kt:sampleSize`
+코드 대응: `core/document/src/main/kotlin/com/starpiece/typen/core/document/body/ImageLod.kt:ImageLod` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/image/ImageStyle.kt:ImageCrop` · `app/src/main/java/com/starpiece/typen/application/viewmodel/element/ImageCropGeometry.kt:ImageCropGeometry` · `app/src/main/java/com/starpiece/typen/application/viewmodel/element/SourcePlacement.kt:SourcePlacement` · `app/src/main/java/com/starpiece/typen/application/viewmodel/ImageViewModel.kt:ImageInsertMode` · `app/src/main/java/com/starpiece/typen/application/viewmodel/element/ElementTransformMode.kt:ElementTransformMode` · `app/src/main/java/com/starpiece/typen/application/viewmodel/ImageViewModel.kt:PendingImagePlacement` · `app/src/main/java/com/starpiece/typen/application/viewmodel/ImageViewModel.kt:PlacementGhost` · `app/src/main/java/com/starpiece/typen/domain/image/ImagePlacement.kt:naturalSize` · `app/src/main/java/com/starpiece/typen/domain/image/ImageDownscale.kt:targetSize` · `app/src/main/java/com/starpiece/typen/domain/image/ImageDownscale.kt:sampleSize`
 
 ## 10. 관련 ADR [위임]
 
@@ -1181,11 +1181,11 @@ graph LR
 | `app/src/main/java/com/starpiece/typen/domain/image/ImagePlacement.kt` | 원본 크기 환산 · 삽입 사각형 배치 산식 (§12.2) |
 | `app/src/main/java/com/starpiece/typen/domain/image/ImageDownscale.kt` | 긴 변 상한 산식 — 목표 크기 · 표본 배율 · `PixelSize` (§6.2) |
 | `app/src/main/java/com/starpiece/typen/domain/image/ImageIntake.kt` | 수용 포트 `ImageIntake` · `AcceptedImage` (§2.7 · §3.2) |
-| `app/src/main/java/com/starpiece/typen/domain/document/format/MediaFormat.kt` · `app/src/main/java/com/starpiece/typen/domain/document/format/TypenMedia.kt` | `.typen` 이미지 형식 집합 · media 항목 이름 규칙 (§3.2 — 정본은 [.typen 형식 Spec](../file-format/file-format-spec.md) §7) |
-| `app/src/main/java/com/starpiece/typen/domain/document/model/ImageElement.kt` | `PageElement` sealed 자식, immutable element 모델 (§2.3) |
-| `app/src/main/java/com/starpiece/typen/domain/image/model/ImageStyle.kt` | `ImageStyle` / `ImageCrop` — 테두리 + crop 스타일 모델 (§2.4) |
-| `app/src/main/java/com/starpiece/typen/domain/image/model/MediaBytes.kt` | 읽기 전용 원본 바이트 `MediaBytes` (§13) |
-| `app/src/main/java/com/starpiece/typen/domain/document/body/` | 원본 키 · 원본 · 이미지 LOD · LOD 인코더 포트 · 조회 / 고정 포트 ([Domain Model Spec](../domain-model/domain-model-spec.md) §12 정본) |
+| `core/document/src/main/kotlin/com/starpiece/typen/core/document/format/MediaFormat.kt` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/format/TypenMedia.kt` | `.typen` 이미지 형식 집합 · media 항목 이름 규칙 (§3.2 — 정본은 [.typen 형식 Spec](../file-format/file-format-spec.md) §7) |
+| `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/ImageElement.kt` | `PageElement` sealed 자식, immutable element 모델 (§2.3) |
+| `core/document/src/main/kotlin/com/starpiece/typen/core/document/image/ImageStyle.kt` | `ImageStyle` / `ImageCrop` — 테두리 + crop 스타일 모델 (§2.4) |
+| `core/document/src/main/kotlin/com/starpiece/typen/core/document/image/MediaBytes.kt` | 읽기 전용 원본 바이트 `MediaBytes` (§13) |
+| `core/document/src/main/kotlin/com/starpiece/typen/core/document/body/` | 원본 키 · 원본 · 이미지 LOD · LOD 인코더 포트 · 조회 / 고정 포트 ([Domain Model Spec](../domain-model/domain-model-spec.md) §12 정본) |
 | `app/src/main/java/com/starpiece/typen/data/serializer/typen/v3/OverlayWireV3Serializer.kt` · `app/src/main/java/com/starpiece/typen/data/serializer/typen/OverlayWireSerializer.kt` | 이미지 element 의 `document.json` 형상 — 3.0(참조 키 · LOD 크기, LOD 항목 읽기) · 2.x 읽기(media 항목 바이트 고정 · 이미지 LOD 생성) (§13) |
 | `app/src/main/java/com/starpiece/typen/presentation/image/lod/BitmapImageLodEncoder.kt` | 이미지 LOD 인코더 구현 (§13.1) |
 | `app/src/main/java/com/starpiece/typen/presentation/image/intake/BitmapImageIntake.kt` | 수용 포트 구현 — 바이트 판별 · 다시 부호화 (§2.7) |
@@ -1268,7 +1268,7 @@ graph LR
 - 이미지 LOD `ImageLod` — `Encoded(bytes, widthPx, heightPx)`(긴 변 `ImageLod.MAX_DIMENSION` 이하, WebP lossy 고정 품질 — 값은 `app/src/main/java/com/starpiece/typen/presentation/image/lod/BitmapImageLodEncoder.kt:WEBP_QUALITY`) 또는 `Undecodable`. 인코더 구현은 `BitmapImageLodEncoder` 이고(비트맵 캐시와 같은 디코드 · 축소 산식), 디코드 · 인코딩 실패 · 메모리 부족이면 `Undecodable` 이다 — 그 이미지는 원본이 없거나 원본 비트맵이 준비되기 전에 화면에서 대체 표시로 그려지고 문서는 그대로 열린다. 기기 코덱에 따라 같은 원본의 LOD 바이트가 다를 수 있다.
 - 원본 · 키 · LOD 를 만드는 곳은 둘이다: 배치 준비(SAF 로 읽은 바이트 → 수용 포트가 받아들인 원본(§3.2) → LOD 인코딩 → 새 원본 키 → 편집 화면 본문 저장소에 고정 — §4.4)와 컨테이너 읽기(§13.3). 배치 준비는 고른 순간 LOD 가 `Undecodable` 이면 그 이미지를 받아들이지 않는다(키 발급 · 고정 없음) — 컨테이너 읽기는 그런 이미지도 그대로 열어 대체 표시로 그린다.
 
-코드 대응: `app/src/main/java/com/starpiece/typen/domain/image/model/MediaBytes.kt:MediaBytes` · `app/src/main/java/com/starpiece/typen/domain/document/body/Body.kt:MediaBody` · `app/src/main/java/com/starpiece/typen/domain/document/body/ImageLod.kt:ImageLod` · `app/src/main/java/com/starpiece/typen/presentation/image/lod/BitmapImageLodEncoder.kt:BitmapImageLodEncoder` · `app/src/main/java/com/starpiece/typen/domain/document/model/ImageElement.kt:ImageElement`
+코드 대응: `core/document/src/main/kotlin/com/starpiece/typen/core/document/image/MediaBytes.kt:MediaBytes` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/body/Body.kt:MediaBody` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/body/ImageLod.kt:ImageLod` · `app/src/main/java/com/starpiece/typen/presentation/image/lod/BitmapImageLodEncoder.kt:BitmapImageLodEncoder` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/ImageElement.kt:ImageElement`
 
 ### 13.2 원본 수명 = 원본 키의 도달성 [계약]
 
@@ -1285,7 +1285,7 @@ graph LR
 - 비트맵 캐시는 원본 키를 약한 참조로만 기억한다(§5.3) — 보유자가 아니다.
 - 저장 · PDF · 썸네일은 문서와 한 쌍인 원본 조회에서 원본을 찾는다 — 메모리에 없으면 그 열기의 컨테이너에서 읽는다. 편집 화면은 원본을 열 때 올리지 않고 원본 상주 관리자가 보이는 페이지부터 예산 안에서 올린다 — 메모리에 없는 이미지는 화면이 LOD 로 그리고, 저장은 옛 컨테이너 항목을 옮겨 쓴다([Editor Spec](../editor/editor-spec.md) §33). 저장이 파일을 교체하기 전에, 문서는 참조하지 않지만 Undo 이력 등이 아직 쥔 원본은 메모리로 끌어올려 고정한다([Storage Spec](../storage/storage-spec.md) §13.3).
 
-코드 대응: `app/src/main/java/com/starpiece/typen/domain/document/body/MemoryBodyStore.kt:MemoryBodyStore` · `app/src/main/java/com/starpiece/typen/presentation/image/cache/ImageBitmapCache.kt:ImageBitmapCache` · `app/src/main/java/com/starpiece/typen/application/viewmodel/ImageViewModel.kt:cancelPlacement`
+코드 대응: `core/document/src/main/kotlin/com/starpiece/typen/core/document/body/MemoryBodyStore.kt:MemoryBodyStore` · `app/src/main/java/com/starpiece/typen/presentation/image/cache/ImageBitmapCache.kt:ImageBitmapCache` · `app/src/main/java/com/starpiece/typen/application/viewmodel/ImageViewModel.kt:cancelPlacement`
 
 ### 13.3 wire 형상과 직렬화 결선 [계약]
 

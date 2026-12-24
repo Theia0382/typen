@@ -2,9 +2,9 @@ package com.starpiece.typen.data.serializer.typen
 
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.BaseTest
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.version.TypenFormatVersion
-import com.starpiece.typen.domain.exception.UnsupportedFormatVersionException
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.version.TypenFormatVersion
+import com.starpiece.typen.core.document.exception.UnsupportedFormatVersionException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -20,7 +20,7 @@ import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 import com.starpiece.typen.deserializeDocument
 import com.starpiece.typen.serialize
-import com.starpiece.typen.TestImageLodEncoder
+import com.starpiece.typen.core.document.testing.TestImageLodEncoder
 
 /**
  * [TypenDocumentSerializer] schemaVersion / formatVersion **loose 검증** 테스트

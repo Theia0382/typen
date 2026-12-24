@@ -1,7 +1,7 @@
 package com.starpiece.typen.domain.editor
 
-import com.starpiece.typen.domain.document.model.FontFamily
-import com.starpiece.typen.domain.document.model.TextFormat
+import com.starpiece.typen.core.document.model.FontFamily
+import com.starpiece.typen.core.document.model.TextFormat
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

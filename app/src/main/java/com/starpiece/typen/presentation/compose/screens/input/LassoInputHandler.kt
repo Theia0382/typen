@@ -4,8 +4,8 @@ import com.starpiece.typen.BuildConfig
 import com.starpiece.typen.application.viewmodel.element.LassoKind
 import com.starpiece.typen.application.viewmodel.element.LassoPathState
 import com.starpiece.typen.application.viewmodel.element.LassoSelectionController
-import com.starpiece.typen.domain.document.model.PageId
-import com.starpiece.typen.domain.layout.model.PointEMU
+import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.domain.layout.model.PointPx
 import com.starpiece.typen.presentation.gesture.FingerPenTouch
 import com.starpiece.typen.presentation.gesture.HitTarget

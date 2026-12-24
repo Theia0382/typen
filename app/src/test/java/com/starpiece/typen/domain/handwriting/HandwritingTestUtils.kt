@@ -1,13 +1,13 @@
 package com.starpiece.typen.domain.handwriting
 
 import android.view.MotionEvent
-import com.starpiece.typen.domain.document.model.ElementId
-import com.starpiece.typen.domain.document.model.StrokeElement
-import com.starpiece.typen.domain.handwriting.model.PenType
-import com.starpiece.typen.domain.handwriting.model.StrokePoint
-import com.starpiece.typen.domain.layout.model.RectEMU
-import com.starpiece.typen.testStroke
-import com.starpiece.typen.absolutePoints
+import com.starpiece.typen.core.document.model.ElementId
+import com.starpiece.typen.core.document.model.StrokeElement
+import com.starpiece.typen.core.document.stroke.PenType
+import com.starpiece.typen.core.document.stroke.StrokePoint
+import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.core.document.testing.testStroke
+import com.starpiece.typen.core.document.testing.absolutePoints
 
 /**
  * 손글씨 모듈 통합 테스트 유틸리티 — Page-First Domain Model 정합.
@@ -206,7 +206,7 @@ object HandwritingTestUtils {
      *
      * 획 하나는 점 sequence 하나다 — 점은 `testStroke` 가 테스트 공용 본문 저장소에 원본으로 고정한다.
      * 호출 측이 다중 stroke 가 필요하면 [createTestStrokeElementSequence] 또는 [StrokeElement] 를
-     * 여러 개 만들어 [com.starpiece.typen.domain.document.model.PermanentPage.overlays] 에 추가.
+     * 여러 개 만들어 [com.starpiece.typen.core.document.model.PermanentPage.overlays] 에 추가.
      *
      * @param startX 시작 X 좌표 (Long EMU)
      * @param startY 시작 Y 좌표 (Long EMU)

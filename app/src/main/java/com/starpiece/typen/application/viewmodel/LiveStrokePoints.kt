@@ -1,6 +1,6 @@
 package com.starpiece.typen.application.viewmodel
 
-import com.starpiece.typen.domain.handwriting.model.StrokePoint
+import com.starpiece.typen.core.document.stroke.StrokePoint
 
 /**
  * 진행 중 획의 점 목록 — 덧붙이기 전용 공유 저장소의 앞 [size] 개를 보는 읽기 전용 목록.

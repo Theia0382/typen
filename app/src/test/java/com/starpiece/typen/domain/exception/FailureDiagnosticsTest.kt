@@ -1,7 +1,9 @@
 package com.starpiece.typen.domain.exception
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.domain.document.exception.DomainInvariantViolation
+import com.starpiece.typen.core.document.exception.DeserializationException
+import com.starpiece.typen.core.document.exception.DomainInvariantViolation
+import com.starpiece.typen.core.document.exception.IOException
 import org.junit.Test
 
 /** [failureDiagnosticCode] 의 단위 계약 — 클래스 이름 · 불변식 ID 만, 예외 메시지는 싣지 않는다 (ADR-0189). */

@@ -10,14 +10,14 @@ import com.starpiece.typen.data.file.LocalFileManager
 import com.starpiece.typen.createPermanentPage
 import com.starpiece.typen.data.serializer.DocumentSerializer
 import com.starpiece.typen.data.serializer.OpenMode
-import com.starpiece.typen.domain.document.body.BodyOrigins
-import com.starpiece.typen.domain.document.body.BodyStore
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.DocumentId
-import com.starpiece.typen.domain.exception.InvalidDocumentException
-import com.starpiece.typen.domain.exception.IOException as DomainIOException
-import com.starpiece.typen.domain.exception.InsufficientStorageException
-import com.starpiece.typen.domain.exception.SerializationException as DomainSerializationException
+import com.starpiece.typen.core.document.body.BodyOrigins
+import com.starpiece.typen.core.document.body.BodyStore
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.DocumentId
+import com.starpiece.typen.core.document.exception.InvalidDocumentException
+import com.starpiece.typen.core.document.exception.IOException as DomainIOException
+import com.starpiece.typen.core.document.exception.InsufficientStorageException
+import com.starpiece.typen.core.document.exception.SerializationException as DomainSerializationException
 import io.mockk.coEvery
 import io.mockk.mockk
 import kotlinx.coroutines.CancellationException
@@ -36,8 +36,8 @@ import java.io.OutputStream
 import com.starpiece.typen.openDocumentForTest
 import com.starpiece.typen.saveDocument
 import com.starpiece.typen.serialize
-import com.starpiece.typen.domain.document.repository.OpenedDocument
-import com.starpiece.typen.domain.document.body.MemoryBodyStore
+import com.starpiece.typen.core.document.repository.OpenedDocument
+import com.starpiece.typen.core.document.body.MemoryBodyStore
 
 /**
  * [LocalDocumentRepository] 의 실패 분류 가드 — 실 [LocalFileManager] 결선.

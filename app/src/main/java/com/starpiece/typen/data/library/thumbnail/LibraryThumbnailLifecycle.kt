@@ -1,11 +1,11 @@
 package com.starpiece.typen.data.library.thumbnail
 
+import com.starpiece.typen.core.document.body.BodyLookup
+import com.starpiece.typen.core.document.body.BodyStore
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.repository.DocumentRepository
 import com.starpiece.typen.data.file.moveReplacingAtomically
 import com.starpiece.typen.domain.common.logging.Logger
-import com.starpiece.typen.domain.document.body.BodyLookup
-import com.starpiece.typen.domain.document.body.BodyStore
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.repository.DocumentRepository
 import com.starpiece.typen.domain.library.thumbnail.ThumbnailGenerator
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -265,7 +265,8 @@ internal class LibraryThumbnailLifecycle(
      * (호출자가 필요 시 재호출).
      */
     suspend fun awaitIdle() {
-        jobs.values.toList().forEach { it.join() }
+        // `toList()` 는 크기를 먼저 읽고 원소를 꺼내므로, 그 사이 마지막 Job 이 등록부에서 빠지면 예외가 난다
+        ArrayList(jobs.values).forEach { it.join() }
     }
 
     /**

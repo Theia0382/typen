@@ -1,13 +1,13 @@
 package com.starpiece.typen.application.viewmodel.element
 
 import com.starpiece.typen.BaseTest
-import com.starpiece.typen.domain.image.model.ImageCrop
+import com.starpiece.typen.core.document.geometry.ElementTransform
+import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.core.document.geometry.Vec2
+import com.starpiece.typen.core.document.image.ImageCrop
 import com.starpiece.typen.domain.layout.ConvexRegion
 import com.starpiece.typen.domain.layout.HalfPlane
-import com.starpiece.typen.domain.layout.Vec2
-import com.starpiece.typen.domain.layout.model.ElementTransform
 import com.starpiece.typen.domain.layout.model.HandlePosition
-import com.starpiece.typen.domain.layout.model.RectEMU
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull

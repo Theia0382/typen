@@ -1,9 +1,9 @@
 package com.starpiece.typen.domain.editor
 
-import com.starpiece.typen.domain.document.model.TextAlignment
+import com.starpiece.typen.core.document.model.TextAlignment
 
 /**
- * [com.starpiece.typen.domain.document.model.ParagraphFormat] 의 partial diff — nullable
+ * [com.starpiece.typen.core.document.model.ParagraphFormat] 의 partial diff — nullable
  * field 만 변경 적용.
  *
  * **사용 예**:
@@ -18,7 +18,7 @@ import com.starpiece.typen.domain.document.model.TextAlignment
  * - patch 의 nullable field 만 변경되며, null field 는 기존 값 보존.
  *
  * **indent / spacing 단위**: EMU (English Metric Unit, 914,400 EMU = 1 inch).
- * [com.starpiece.typen.domain.document.model.ParagraphFormat] 의 indent / spacing field 들과
+ * [com.starpiece.typen.core.document.model.ParagraphFormat] 의 indent / spacing field 들과
  * 동일한 [Long] 타입.
  *
  * **lineSpacing**: 배수 (1.0 = 100%, 1.5 = 150%).

@@ -1,11 +1,11 @@
 package com.starpiece.typen.application.formula
 
+import com.starpiece.typen.core.document.formula.FormulaDiagnostic
+import com.starpiece.typen.core.document.formula.FormulaDisplay
+import com.starpiece.typen.core.document.formula.FormulaFailureKind
+import com.starpiece.typen.core.document.formula.FormulaLayout
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.FormulaTarget
-import com.starpiece.typen.domain.formula.FormulaDiagnostic
-import com.starpiece.typen.domain.formula.FormulaDisplay
-import com.starpiece.typen.domain.formula.FormulaFailureKind
-import com.starpiece.typen.domain.formula.FormulaLayout
 
 /**
  * 열린 수식 편집 패널의 표시 상태 — [FormulaPanelViewModel.state] 가 낸다(닫히면 null).

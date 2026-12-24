@@ -1,6 +1,6 @@
 package com.starpiece.typen.domain.editor
 
-import com.starpiece.typen.domain.document.model.ParagraphId
+import com.starpiece.typen.core.document.model.ParagraphId
 
 /**
  * 문서 안 수식 한 자리 — 수식이 든 문단과 그 수식 글자의 문단 안 offset.

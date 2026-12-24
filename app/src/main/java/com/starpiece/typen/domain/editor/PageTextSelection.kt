@@ -1,14 +1,14 @@
 package com.starpiece.typen.domain.editor
 
-import com.starpiece.typen.domain.document.findPage
-import com.starpiece.typen.domain.document.findParentPermanentPage
-import com.starpiece.typen.domain.document.flowSegmentsBetween
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.EphemeralPage
-import com.starpiece.typen.domain.document.model.Page
-import com.starpiece.typen.domain.document.model.PageId
-import com.starpiece.typen.domain.document.model.PermanentPage
-import com.starpiece.typen.domain.document.model.textLength
+import com.starpiece.typen.core.document.findPage
+import com.starpiece.typen.core.document.findParentPermanentPage
+import com.starpiece.typen.core.document.flowSegmentsBetween
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.EphemeralPage
+import com.starpiece.typen.core.document.model.Page
+import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.core.document.model.PermanentPage
+import com.starpiece.typen.core.document.model.textLength
 import com.starpiece.typen.domain.layout.model.CursorAffinity
 
 /**

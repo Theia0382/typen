@@ -6,7 +6,7 @@ import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
 import kotlinx.serialization.json.Json
 import org.koin.core.context.stopKoin
 import java.io.File
-import com.starpiece.typen.TestImageLodEncoder
+import com.starpiece.typen.core.document.testing.TestImageLodEncoder
 
 /**
  * [SidecarRecoverySnapshotStore] 단위 테스트([SidecarRecoverySnapshotStoreTest])와 격리

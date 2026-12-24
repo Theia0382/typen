@@ -1,8 +1,8 @@
 package com.starpiece.typen.domain.editor
 
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.domain.document.model.EphemeralPage
-import com.starpiece.typen.domain.document.model.PermanentPage
+import com.starpiece.typen.core.document.model.EphemeralPage
+import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.domain.layout.LayoutEngineImpl
 import com.starpiece.typen.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.typen.domain.layout.fixtures.LayoutEngineV2Fixtures

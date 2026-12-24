@@ -1,6 +1,7 @@
 package com.starpiece.typen.di
 
 import androidx.datastore.core.DataStore
+import com.starpiece.typen.core.document.repository.DocumentRepository
 import com.starpiece.typen.data.file.FileManager
 import com.starpiece.typen.data.file.LocalFileManager
 import com.starpiece.typen.data.library.LocalLibraryRepository
@@ -18,7 +19,6 @@ import com.starpiece.typen.data.repository.LocalDocumentRepository
 import com.starpiece.typen.data.serializer.DocumentSerializer
 import com.starpiece.typen.data.serializer.clipboard.JsonFlowFragmentCodec
 import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
-import com.starpiece.typen.domain.document.repository.DocumentRepository
 import com.starpiece.typen.domain.editor.fragment.FlowFragmentCodec
 import com.starpiece.typen.domain.library.naming.DefaultFileNameGenerator
 import com.starpiece.typen.domain.library.naming.DefaultFileNameGeneratorImpl
@@ -139,7 +139,7 @@ val dataModule = module {
  * 획 · 이미지 원본은 문서 값 밖 본문 저장소가 쥔다 — 저장은 호출자가 넘긴 원본 출처에서 원본을 얻고(메모리 원본은 부호화,
  * 옛 컨테이너 원본은 옮겨 쓰기), 읽기는 3.x 판이면 구조 · LOD 만 읽어 원본을 지연 읽는 세션 저장소를, 2.x 면 모든 원본을 고정한
  * 저장소를 돌려준다. 2.x 이미지 LOD 는 플랫폼 코덱이 필요해 Presentation 의
- * [com.starpiece.typen.domain.document.body.ImageLodEncoder] 구현을 주입받는다.
+ * [com.starpiece.typen.core.document.body.ImageLodEncoder] 구현을 주입받는다.
  */
  single { TypenDocumentSerializer(imageLodEncoder = get(), logger = get()) }
 

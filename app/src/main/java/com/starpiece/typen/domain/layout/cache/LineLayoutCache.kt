@@ -1,6 +1,6 @@
 package com.starpiece.typen.domain.layout.cache
 
-import com.starpiece.typen.domain.document.model.ParagraphId
+import com.starpiece.typen.core.document.model.ParagraphId
 import com.starpiece.typen.domain.layout.model.ParagraphLineLayout
 
 /**

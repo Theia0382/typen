@@ -1,20 +1,20 @@
 package com.starpiece.typen.domain.layout
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.EphemeralPage
-import com.starpiece.typen.domain.document.model.FlowRange
-import com.starpiece.typen.domain.document.model.PageId
-import com.starpiece.typen.domain.document.model.PageMargins
-import com.starpiece.typen.domain.document.model.PageSettings
-import com.starpiece.typen.domain.document.model.PageSize
-import com.starpiece.typen.domain.document.model.Paragraph
-import com.starpiece.typen.domain.document.model.ParagraphFormat
-import com.starpiece.typen.domain.document.model.ParagraphId
-import com.starpiece.typen.domain.document.model.PermanentPage
-import com.starpiece.typen.domain.document.model.Run
-import com.starpiece.typen.domain.document.model.RunId
-import com.starpiece.typen.domain.document.model.TextFormat
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.EphemeralPage
+import com.starpiece.typen.core.document.model.FlowRange
+import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.core.document.model.PageMargins
+import com.starpiece.typen.core.document.model.PageSettings
+import com.starpiece.typen.core.document.model.PageSize
+import com.starpiece.typen.core.document.model.Paragraph
+import com.starpiece.typen.core.document.model.ParagraphFormat
+import com.starpiece.typen.core.document.model.ParagraphId
+import com.starpiece.typen.core.document.model.PermanentPage
+import com.starpiece.typen.core.document.model.Run
+import com.starpiece.typen.core.document.model.RunId
+import com.starpiece.typen.core.document.model.TextFormat
 import com.starpiece.typen.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.typen.domain.layout.fixtures.LayoutEngineV2Fixtures
 import com.starpiece.typen.domain.layout.fixtures.MockTextMeasurement
@@ -543,7 +543,7 @@ class LayoutEngineImplVerticalNeighborTest {
     }
 
     /**
-     * chain 뒤에 이어붙은 4번째 [com.starpiece.typen.domain.document.model.PermanentPage] 의
+     * chain 뒤에 이어붙은 4번째 [com.starpiece.typen.core.document.model.PermanentPage] 의
      * 첫 문단에서 Up 으로 진입해도 같은 보정이 성립함을 확인한다 — 후보 탐색이 (c) 로 lastChild
      * 까지 전진(fromLast)하는 경로도 (a-Up)/(a-Down) 과 같은 `displayPageId` 공급을 받는다.
      */

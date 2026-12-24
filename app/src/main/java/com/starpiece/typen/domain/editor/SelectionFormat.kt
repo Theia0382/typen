@@ -1,15 +1,15 @@
 package com.starpiece.typen.domain.editor
 
-import com.starpiece.typen.domain.document.findOwningPermanentPage
-import com.starpiece.typen.domain.document.findRunAtOffset
-import com.starpiece.typen.domain.document.flowSegmentsBetween
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.FontFamily
-import com.starpiece.typen.domain.document.model.Paragraph
-import com.starpiece.typen.domain.document.model.Run
-import com.starpiece.typen.domain.document.model.TextAlignment
-import com.starpiece.typen.domain.document.model.TextFormat
-import com.starpiece.typen.domain.document.model.textLength
+import com.starpiece.typen.core.document.findOwningPermanentPage
+import com.starpiece.typen.core.document.findRunAtOffset
+import com.starpiece.typen.core.document.flowSegmentsBetween
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.FontFamily
+import com.starpiece.typen.core.document.model.Paragraph
+import com.starpiece.typen.core.document.model.Run
+import com.starpiece.typen.core.document.model.TextAlignment
+import com.starpiece.typen.core.document.model.TextFormat
+import com.starpiece.typen.core.document.model.textLength
 
 /**
  * 선택 서식을 산출하는 순수 함수 모음.

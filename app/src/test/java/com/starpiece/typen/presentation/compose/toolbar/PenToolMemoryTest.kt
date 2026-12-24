@@ -2,9 +2,9 @@ package com.starpiece.typen.presentation.compose.toolbar
 
 import androidx.compose.runtime.saveable.SaverScope
 import com.starpiece.typen.BaseTest
-import com.starpiece.typen.domain.handwriting.model.HighlighterColors
+import com.starpiece.typen.core.document.stroke.HighlighterColors
+import com.starpiece.typen.core.document.stroke.PenType
 import com.starpiece.typen.domain.handwriting.model.PenConfig
-import com.starpiece.typen.domain.handwriting.model.PenType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test

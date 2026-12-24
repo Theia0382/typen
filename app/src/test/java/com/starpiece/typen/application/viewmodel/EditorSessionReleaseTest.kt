@@ -4,30 +4,30 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.TestImageLodEncoder
 import com.starpiece.typen.application.autosave.AutoSaveDeps
 import com.starpiece.typen.application.autosave.SavingState
+import com.starpiece.typen.core.document.body.BodyKeys
+import com.starpiece.typen.core.document.body.BodyStore
+import com.starpiece.typen.core.document.body.LodFactory
+import com.starpiece.typen.core.document.body.MemoryBodyStore
+import com.starpiece.typen.core.document.body.StrokeBody
+import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.DocumentId
+import com.starpiece.typen.core.document.model.ElementId
+import com.starpiece.typen.core.document.model.PermanentPage
+import com.starpiece.typen.core.document.model.StrokeElement
+import com.starpiece.typen.core.document.stroke.PenType
+import com.starpiece.typen.core.document.stroke.StrokePoint
+import com.starpiece.typen.core.document.testing.TestImageLodEncoder
 import com.starpiece.typen.createPermanentPage
 import com.starpiece.typen.data.document.session.SessionBodyStore
 import com.starpiece.typen.data.serializer.OpenMode
 import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
 import com.starpiece.typen.domain.common.logging.NoOpLogger
-import com.starpiece.typen.domain.document.body.BodyKeys
-import com.starpiece.typen.domain.document.body.BodyStore
-import com.starpiece.typen.domain.document.body.LodFactory
-import com.starpiece.typen.domain.document.body.MemoryBodyStore
-import com.starpiece.typen.domain.document.body.StrokeBody
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.DocumentId
-import com.starpiece.typen.domain.document.model.ElementId
-import com.starpiece.typen.domain.document.model.PermanentPage
-import com.starpiece.typen.domain.document.model.StrokeElement
 import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.domain.editor.EditorEngineImpl
 import com.starpiece.typen.domain.editor.fixtures.StubLayoutEngine
-import com.starpiece.typen.domain.handwriting.model.PenType
-import com.starpiece.typen.domain.handwriting.model.StrokePoint
-import com.starpiece.typen.domain.layout.model.RectEMU
 import com.starpiece.typen.domain.library.repository.LibraryRepository
 import com.starpiece.typen.domain.library.repository.NoOpRecoverySnapshotStore
 import com.starpiece.typen.domain.library.repository.NoOpSaveFailureStore
@@ -148,7 +148,7 @@ class EditorSessionReleaseTest {
     // ============================================================
 
     /** 획 하나를 담은 3.x 판 문서를 편집 모드 · 전부 적재 없이 연다. */
-    private fun openLazySession(): com.starpiece.typen.domain.document.repository.OpenedDocument {
+    private fun openLazySession(): com.starpiece.typen.core.document.repository.OpenedDocument {
         val bodies = MemoryBodyStore()
         val points = listOf(StrokePoint(1_000, 2_000, 0.5f, 100), StrokePoint(1_300, 2_600, 0.625f, 108))
         val bounds = RectEMU(1_000, 2_000, 1_301, 2_601)
@@ -173,7 +173,7 @@ class EditorSessionReleaseTest {
     }
 
     private fun viewModelOn(
-        session: com.starpiece.typen.domain.document.repository.OpenedDocument,
+        session: com.starpiece.typen.core.document.repository.OpenedDocument,
         repository: LibraryRepository,
     ): Pair<ViewModelStore, EditorViewModel> {
         val store = ViewModelStore()

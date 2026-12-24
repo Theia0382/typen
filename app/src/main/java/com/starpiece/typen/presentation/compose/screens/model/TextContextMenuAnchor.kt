@@ -1,10 +1,10 @@
 package com.starpiece.typen.presentation.compose.screens.model
 
-import com.starpiece.typen.domain.document.model.PageId
-import com.starpiece.typen.domain.layout.model.PointEMU
-import com.starpiece.typen.domain.layout.model.RectEMU
-import com.starpiece.typen.domain.layout.model.bottomCenter
-import com.starpiece.typen.domain.layout.model.topCenter
+import com.starpiece.typen.core.document.geometry.PointEMU
+import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.core.document.geometry.bottomCenter
+import com.starpiece.typen.core.document.geometry.topCenter
+import com.starpiece.typen.core.document.model.PageId
 
 /**
  * page 귀속 rect — 텍스트 selection fragment 의 line rect 또는 caret rect.

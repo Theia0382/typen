@@ -8,35 +8,35 @@ import com.starpiece.typen.application.viewmodel.element.ElementTransformControl
 import com.starpiece.typen.application.viewmodel.element.ElementTransformMode
 import com.starpiece.typen.application.viewmodel.element.ImageElementRebuilder
 import com.starpiece.typen.application.viewmodel.element.ShapeElementRebuilder
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.DocumentId
-import com.starpiece.typen.domain.document.model.ElementId
-import com.starpiece.typen.domain.document.model.ImageElement
-import com.starpiece.typen.domain.document.model.Page
-import com.starpiece.typen.domain.document.model.PageElement
-import com.starpiece.typen.domain.document.model.PageId
-import com.starpiece.typen.domain.document.model.PageMargins
-import com.starpiece.typen.domain.document.model.PageSettings
-import com.starpiece.typen.domain.document.model.PageSize
-import com.starpiece.typen.domain.document.model.PermanentPage
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.DocumentId
+import com.starpiece.typen.core.document.model.ElementId
+import com.starpiece.typen.core.document.model.ImageElement
+import com.starpiece.typen.core.document.model.Page
+import com.starpiece.typen.core.document.model.PageElement
+import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.core.document.model.PageMargins
+import com.starpiece.typen.core.document.model.PageSettings
+import com.starpiece.typen.core.document.model.PageSize
+import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.domain.editor.EditorCommand
-import com.starpiece.typen.domain.image.model.ImageCrop
-import com.starpiece.typen.domain.image.model.ImageStyle
-import com.starpiece.typen.domain.layout.CoordinateSystem
+import com.starpiece.typen.core.document.image.ImageCrop
+import com.starpiece.typen.core.document.image.ImageStyle
+import com.starpiece.typen.core.document.geometry.CoordinateSystem
 import com.starpiece.typen.domain.layout.PageFlowAxis
-import com.starpiece.typen.domain.layout.model.ElementTransform
+import com.starpiece.typen.core.document.geometry.ElementTransform
 import com.starpiece.typen.domain.layout.model.HandlePosition
-import com.starpiece.typen.domain.layout.model.PointEMU
+import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.domain.layout.model.PointPx
-import com.starpiece.typen.domain.layout.model.RectEMU
+import com.starpiece.typen.core.document.geometry.RectEMU
 import com.starpiece.typen.presentation.compose.screens.input.ElementDrag
 import com.starpiece.typen.presentation.compose.screens.input.ElementDragDriver
 import com.starpiece.typen.presentation.compose.screens.input.ElementInputHandler
 import com.starpiece.typen.presentation.gesture.GrabBase
 import com.starpiece.typen.presentation.gesture.HitTarget
 import com.starpiece.typen.presentation.rendering.ViewportManagerImpl
-import com.starpiece.typen.testImage
-import com.starpiece.typen.testMedia
+import com.starpiece.typen.core.document.testing.testImage
+import com.starpiece.typen.core.document.testing.testMedia
 import io.mockk.Runs
 import io.mockk.every
 import io.mockk.just
@@ -213,7 +213,7 @@ class CropGestureRoutingTest : BaseTest() {
             ElementTransformController(editorViewModel, ImageElementRebuilder(), ImageElement::class, scope)
         )
         val shapeController =
-            ElementTransformController(editorViewModel, ShapeElementRebuilder(), com.starpiece.typen.domain.document.model.ShapeElement::class, scope)
+            ElementTransformController(editorViewModel, ShapeElementRebuilder(), com.starpiece.typen.core.document.model.ShapeElement::class, scope)
         val set = ElementControllerSet(shapeController, imageSpy)
         val ctx = GrabContext(imageSpy, ElementDragDriver(set, viewportManager, dpi))
         // crop grab·cur 두 hit 점 캡처 — 라우팅 인자만 관측하고 산식 실행은 격리(just Runs —

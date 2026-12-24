@@ -1,18 +1,18 @@
 package com.starpiece.typen.presentation.util
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.domain.document.version.TypenFormatVersion
-import com.starpiece.typen.domain.exception.CorruptedContainerException
-import com.starpiece.typen.domain.exception.DeserializationException
-import com.starpiece.typen.domain.exception.DocumentException
-import com.starpiece.typen.domain.exception.FileNotFoundException as DomainFileNotFoundException
-import com.starpiece.typen.domain.exception.IOException as DomainIOException
-import com.starpiece.typen.domain.exception.InputTooLargeException
-import com.starpiece.typen.domain.exception.InsufficientStorageException
-import com.starpiece.typen.domain.exception.InvalidTypenFormatException
-import com.starpiece.typen.domain.exception.InvalidDocumentException
-import com.starpiece.typen.domain.exception.SerializationException
-import com.starpiece.typen.domain.exception.UnsupportedFormatVersionException
+import com.starpiece.typen.core.document.version.TypenFormatVersion
+import com.starpiece.typen.core.document.exception.CorruptedContainerException
+import com.starpiece.typen.core.document.exception.DeserializationException
+import com.starpiece.typen.core.document.exception.DocumentException
+import com.starpiece.typen.core.document.exception.FileNotFoundException as DomainFileNotFoundException
+import com.starpiece.typen.core.document.exception.IOException as DomainIOException
+import com.starpiece.typen.core.document.exception.InputTooLargeException
+import com.starpiece.typen.core.document.exception.InsufficientStorageException
+import com.starpiece.typen.core.document.exception.InvalidTypenFormatException
+import com.starpiece.typen.core.document.exception.InvalidDocumentException
+import com.starpiece.typen.core.document.exception.SerializationException
+import com.starpiece.typen.core.document.exception.UnsupportedFormatVersionException
 import org.junit.Test
 import java.io.FileNotFoundException as JavaFileNotFoundException
 import java.io.IOException as JavaIOException
@@ -62,7 +62,7 @@ class ImportFailureMessagesTest {
         assertThat(importFailureMessage(cause)).isEqualTo(FORMAT_REJECTED)
     }
 
-    // ② 비형식 실패 — domain.exception 3종
+    // ② 비형식 실패 — core.document.exception 3종
 
     @Test
     fun domainIOException_mapsToNonFormatFailureMessage() {

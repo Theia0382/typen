@@ -1,9 +1,9 @@
 package com.starpiece.typen.presentation.export
 
 import android.graphics.pdf.PdfDocument
-import com.starpiece.typen.domain.document.body.BodyLookup
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.Page
+import com.starpiece.typen.core.document.body.BodyLookup
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.Page
 import com.starpiece.typen.domain.export.PdfExporter
 import com.starpiece.typen.presentation.logging.AndroidLogger
 import com.starpiece.typen.presentation.rendering.ColorSpaceHint
@@ -184,11 +184,11 @@ class PdfExporterImpl(
  * PDF 페이지 박스 크기 (pt) — 페이지별 [Page.pageSettings] 의 `pageSize` 기준.
  *
  * `widthEmu`/`heightEmu` 는 실효 치수 원값이다 — 방향은 이 값의 대소
- * ([com.starpiece.typen.domain.document.model.PageSize.isWide]) 로 파생될 뿐 별도
+ * ([com.starpiece.typen.core.document.model.PageSize.isWide]) 로 파생될 뿐 별도
  * swap 이 없다. 페이지 박스·배경([com.starpiece.typen.presentation.rendering.BackgroundRendererImpl])·
  * element clip 이 전부 같은 `pageSize` 원값을 소비해 정합한다.
- * [com.starpiece.typen.domain.document.model.EphemeralPage] 의 `pageSettings` 는 부모
- * [com.starpiece.typen.domain.document.model.PermanentPage] 의 사본(I-EP2)이라 자연
+ * [com.starpiece.typen.core.document.model.EphemeralPage] 의 `pageSettings` 는 부모
+ * [com.starpiece.typen.core.document.model.PermanentPage] 의 사본(I-EP2)이라 자연
  * 정합된다.
  *
  * `widthEmu`/`heightEmu` 는 `Long` 그대로 [PdfFormat.pageBoxPoint] 에 넘긴다 — 환산 전에 `Int` 로 좁히지 않으므로

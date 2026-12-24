@@ -2,37 +2,37 @@ package com.starpiece.typen.presentation.rendering.fixtures
 
 import android.graphics.Canvas
 import com.starpiece.typen.application.viewmodel.element.CropRotationDrag
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.DocumentId
-import com.starpiece.typen.domain.document.model.ElementId
-import com.starpiece.typen.domain.document.model.EphemeralPage
-import com.starpiece.typen.domain.document.model.FlowRange
-import com.starpiece.typen.domain.document.model.ImageElement
-import com.starpiece.typen.domain.document.model.PageElement
-import com.starpiece.typen.domain.document.model.PageId
-import com.starpiece.typen.domain.document.model.PageSettings
-import com.starpiece.typen.domain.document.model.Paragraph
-import com.starpiece.typen.domain.document.model.ParagraphFormat
-import com.starpiece.typen.domain.document.model.ParagraphId
-import com.starpiece.typen.domain.document.model.PermanentPage
-import com.starpiece.typen.domain.document.model.Run
-import com.starpiece.typen.domain.document.model.RunId
-import com.starpiece.typen.domain.document.model.ShapeElement
-import com.starpiece.typen.domain.document.model.StrokeElement
-import com.starpiece.typen.domain.document.model.TextFlow
-import com.starpiece.typen.domain.document.model.TextFormat
-import com.starpiece.typen.domain.handwriting.model.PenType
-import com.starpiece.typen.domain.handwriting.model.StrokePoint
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.DocumentId
+import com.starpiece.typen.core.document.model.ElementId
+import com.starpiece.typen.core.document.model.EphemeralPage
+import com.starpiece.typen.core.document.model.FlowRange
+import com.starpiece.typen.core.document.model.ImageElement
+import com.starpiece.typen.core.document.model.PageElement
+import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.core.document.model.PageSettings
+import com.starpiece.typen.core.document.model.Paragraph
+import com.starpiece.typen.core.document.model.ParagraphFormat
+import com.starpiece.typen.core.document.model.ParagraphId
+import com.starpiece.typen.core.document.model.PermanentPage
+import com.starpiece.typen.core.document.model.Run
+import com.starpiece.typen.core.document.model.RunId
+import com.starpiece.typen.core.document.model.ShapeElement
+import com.starpiece.typen.core.document.model.StrokeElement
+import com.starpiece.typen.core.document.model.TextFlow
+import com.starpiece.typen.core.document.model.TextFormat
+import com.starpiece.typen.core.document.stroke.PenType
+import com.starpiece.typen.core.document.stroke.StrokePoint
 import com.starpiece.typen.domain.layout.LayoutEngine
 import com.starpiece.typen.domain.layout.model.LineInfo
 import com.starpiece.typen.domain.layout.model.PageTextSlice
 import com.starpiece.typen.domain.layout.model.ParagraphLineLayout
 import com.starpiece.typen.domain.layout.model.ParagraphSliceEntry
-import com.starpiece.typen.domain.layout.model.PointEMU
-import com.starpiece.typen.domain.layout.model.RectEMU
-import com.starpiece.typen.domain.shape.model.ShapeGeometry
-import com.starpiece.typen.domain.shape.model.ShapeStyle
-import com.starpiece.typen.domain.shape.model.ShapeType
+import com.starpiece.typen.core.document.geometry.PointEMU
+import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.core.document.shape.ShapeGeometry
+import com.starpiece.typen.core.document.shape.ShapeStyle
+import com.starpiece.typen.core.document.shape.ShapeType
 import com.starpiece.typen.presentation.rendering.BackgroundRenderer
 import com.starpiece.typen.presentation.rendering.ColorSpaceHint
 import com.starpiece.typen.presentation.rendering.CropDim
@@ -47,10 +47,10 @@ import com.starpiece.typen.presentation.rendering.ResolvedHandleChrome
 import com.starpiece.typen.presentation.rendering.ShapeRenderer
 import com.starpiece.typen.presentation.rendering.StrokeRenderer
 import com.starpiece.typen.presentation.rendering.TextRenderer
-import com.starpiece.typen.testMedia
-import com.starpiece.typen.testStroke
-import com.starpiece.typen.testImage
-import com.starpiece.typen.TestBodies
+import com.starpiece.typen.core.document.testing.testMedia
+import com.starpiece.typen.core.document.testing.testStroke
+import com.starpiece.typen.core.document.testing.testImage
+import com.starpiece.typen.core.document.testing.TestBodies
 
 /**
  * RenderingFixtures.
@@ -516,18 +516,18 @@ object RenderingFixtures {
         data class Call(
             val canvas: Canvas,
             val document: Document,
-            val page: com.starpiece.typen.domain.document.model.Page,
+            val page: com.starpiece.typen.core.document.model.Page,
             val mediaContext: RenderMediaContext,
-            val skipElementIds: Set<com.starpiece.typen.domain.document.model.ElementId>
+            val skipElementIds: Set<com.starpiece.typen.core.document.model.ElementId>
         )
         val callHistory: MutableList<Call> = mutableListOf()
 
         override fun render(
             canvas: Canvas,
             document: Document,
-            page: com.starpiece.typen.domain.document.model.Page,
+            page: com.starpiece.typen.core.document.model.Page,
             mediaContext: RenderMediaContext,
-            skipElementIds: Set<com.starpiece.typen.domain.document.model.ElementId>
+            skipElementIds: Set<com.starpiece.typen.core.document.model.ElementId>
         ) {
             callCount++
             callHistory.add(Call(canvas, document, page, mediaContext, skipElementIds))
@@ -551,7 +551,7 @@ object RenderingFixtures {
         override fun renderPage(
             canvas: Canvas,
             document: Document,
-            page: com.starpiece.typen.domain.document.model.Page,
+            page: com.starpiece.typen.core.document.model.Page,
             mediaContext: RenderMediaContext
         ) {
             renderPageCallCount++
@@ -562,7 +562,7 @@ object RenderingFixtures {
             document: Document,
             viewportPages: List<PageViewport>,
             mediaContext: RenderMediaContext,
-            skipElementIds: Set<com.starpiece.typen.domain.document.model.ElementId>
+            skipElementIds: Set<com.starpiece.typen.core.document.model.ElementId>
         ) {
             renderViewportCallCount++
         }

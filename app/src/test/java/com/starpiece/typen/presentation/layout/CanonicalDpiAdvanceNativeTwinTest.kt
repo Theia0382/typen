@@ -5,8 +5,8 @@ import android.graphics.Paint
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.typen.BaseTest
-import com.starpiece.typen.domain.document.model.FontFamily
-import com.starpiece.typen.domain.document.model.TextFormat
+import com.starpiece.typen.core.document.model.FontFamily
+import com.starpiece.typen.core.document.model.TextFormat
 import com.starpiece.typen.presentation.layout.CanonicalDpiAdvanceLiterals.Grade
 import com.starpiece.typen.presentation.layout.CanonicalDpiAdvanceLiterals.Glyph
 import com.starpiece.typen.presentation.layout.CanonicalDpiAdvanceLiterals.Key

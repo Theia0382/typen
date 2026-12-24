@@ -2,7 +2,7 @@ package com.starpiece.typen.presentation.export
 
 import com.starpiece.typen.presentation.formula.rendering.FormulaRendererImpl
 import com.starpiece.typen.presentation.formula.rendering.FormulaGlyphFonts
-import com.starpiece.typen.domain.formula.FormulaFontIdentity
+import com.starpiece.typen.core.document.formula.FormulaFontIdentity
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
@@ -14,20 +14,20 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.typen.domain.common.logging.NoOpLogger
-import com.starpiece.typen.domain.document.body.MemoryBodyStore
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.EphemeralPage
-import com.starpiece.typen.domain.document.model.FontFamily
-import com.starpiece.typen.domain.document.model.Paragraph
-import com.starpiece.typen.domain.document.model.ParagraphFormat
-import com.starpiece.typen.domain.document.model.ParagraphId
-import com.starpiece.typen.domain.document.model.PermanentPage
-import com.starpiece.typen.domain.document.model.Run
-import com.starpiece.typen.domain.document.model.RunId
-import com.starpiece.typen.domain.document.model.TextFlow
-import com.starpiece.typen.domain.document.model.TextFormat
+import com.starpiece.typen.core.document.body.MemoryBodyStore
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.EphemeralPage
+import com.starpiece.typen.core.document.model.FontFamily
+import com.starpiece.typen.core.document.model.Paragraph
+import com.starpiece.typen.core.document.model.ParagraphFormat
+import com.starpiece.typen.core.document.model.ParagraphId
+import com.starpiece.typen.core.document.model.PermanentPage
+import com.starpiece.typen.core.document.model.Run
+import com.starpiece.typen.core.document.model.RunId
+import com.starpiece.typen.core.document.model.TextFlow
+import com.starpiece.typen.core.document.model.TextFormat
 import com.starpiece.typen.domain.editor.model.SimpleTextFormat
-import com.starpiece.typen.domain.layout.CoordinateSystem
+import com.starpiece.typen.core.document.geometry.CoordinateSystem
 import com.starpiece.typen.presentation.layout.FontResolver
 import com.starpiece.typen.presentation.rendering.assembly.RenderStackAssembler
 import java.io.File
@@ -271,7 +271,7 @@ class PdfExporterInstrumentedTest {
      *
      * # 검증
      *
-     * - 기본 [com.starpiece.typen.domain.document.model.PageSettings] = A4 (7,560,000 × 10,692,000 EMU)
+     * - 기본 [com.starpiece.typen.core.document.model.PageSettings] = A4 (7,560,000 × 10,692,000 EMU)
      * - 실효 치수 595.2756 × 841.8898 pt 를 정수 반올림한 페이지 박스 = 595 × 842
      * - [PdfRenderer] page.width/height 가 그 박스와 일치
      */
@@ -728,7 +728,7 @@ class PdfExporterInstrumentedTest {
      *
      * # PageSettings 기본값
      *
-     * [Document.createEmpty] 의 첫 [PermanentPage] 의 [com.starpiece.typen.domain.document.model.PageSettings]
+     * [Document.createEmpty] 의 첫 [PermanentPage] 의 [com.starpiece.typen.core.document.model.PageSettings]
      * (A4 + 40mm margin + Portrait) 를 재사용하여 PEI-5 (ISO 216) 시각 동등성 보존.
      *
      * @param texts 단락별 텍스트 — 각 entry 가 1 Paragraph + 1 Run 으로 expand

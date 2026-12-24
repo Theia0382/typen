@@ -1,9 +1,18 @@
 package com.starpiece.typen.domain.document.model
 
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.core.document.exception.DomainInvariantViolation
+import com.starpiece.typen.core.document.formula.FormulaDisplay
+import com.starpiece.typen.core.document.model.FlowRange
+import com.starpiece.typen.core.document.model.FormulaPiece
+import com.starpiece.typen.core.document.model.Paragraph
+import com.starpiece.typen.core.document.model.ParagraphFormat
+import com.starpiece.typen.core.document.model.ParagraphId
+import com.starpiece.typen.core.document.model.Run
+import com.starpiece.typen.core.document.model.RunId
+import com.starpiece.typen.core.document.model.TextFormat
+import com.starpiece.typen.core.document.model.isBlockFormula
 import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
-import com.starpiece.typen.domain.document.exception.DomainInvariantViolation
-import com.starpiece.typen.domain.formula.FormulaDisplay
 import com.starpiece.typen.domain.layout.engine.ParagraphRangeSplitter
 import org.junit.Assert.assertThrows
 import org.junit.Test

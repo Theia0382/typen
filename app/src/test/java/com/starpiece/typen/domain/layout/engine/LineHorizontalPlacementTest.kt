@@ -1,11 +1,11 @@
 package com.starpiece.typen.domain.layout.engine
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.domain.document.model.ParagraphFormat
-import com.starpiece.typen.domain.document.model.Run
-import com.starpiece.typen.domain.document.model.RunId
-import com.starpiece.typen.domain.document.model.TextAlignment
-import com.starpiece.typen.domain.document.model.TextFormat
+import com.starpiece.typen.core.document.model.ParagraphFormat
+import com.starpiece.typen.core.document.model.Run
+import com.starpiece.typen.core.document.model.RunId
+import com.starpiece.typen.core.document.model.TextAlignment
+import com.starpiece.typen.core.document.model.TextFormat
 import com.starpiece.typen.domain.layout.model.LineInfo
 import com.starpiece.typen.domain.layout.model.LineSegment
 import com.starpiece.typen.domain.layout.model.ParagraphLineLayout

@@ -1,13 +1,13 @@
 package com.starpiece.typen.presentation.util
 
-import com.starpiece.typen.domain.document.exception.invariantIdOrNull
-import com.starpiece.typen.domain.exception.CorruptedContainerException
-import com.starpiece.typen.domain.exception.DeserializationException
-import com.starpiece.typen.domain.exception.FileNotFoundException as DomainFileNotFoundException
-import com.starpiece.typen.domain.exception.IOException as DomainIOException
-import com.starpiece.typen.domain.exception.InvalidTypenFormatException
-import com.starpiece.typen.domain.exception.InvalidDocumentException
-import com.starpiece.typen.domain.exception.UnsupportedFormatVersionException
+import com.starpiece.typen.core.document.exception.invariantIdOrNull
+import com.starpiece.typen.core.document.exception.CorruptedContainerException
+import com.starpiece.typen.core.document.exception.DeserializationException
+import com.starpiece.typen.core.document.exception.FileNotFoundException as DomainFileNotFoundException
+import com.starpiece.typen.core.document.exception.IOException as DomainIOException
+import com.starpiece.typen.core.document.exception.InvalidTypenFormatException
+import com.starpiece.typen.core.document.exception.InvalidDocumentException
+import com.starpiece.typen.core.document.exception.UnsupportedFormatVersionException
 import com.starpiece.typen.domain.library.model.SaveFailureKind
 
 /**

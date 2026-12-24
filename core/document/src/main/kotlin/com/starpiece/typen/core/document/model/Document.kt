@@ -1,0 +1,166 @@
+package com.starpiece.typen.core.document.model
+
+import kotlinx.serialization.Serializable
+
+/**
+ * 문서 (Document) — Page-First Domain Model 의 최상위 entity.
+ *
+ * [Page] (PermanentPage / EphemeralPage) 가 평탄 (flat) sequence 로 나열된 [pages] 와
+ * 선택적 [metadata] 를 보유합니다. Permanent-scoped TextFlow 모델 — 본 클래스의
+ * [pages] 는 PermanentPage 1..n 과 각 PermanentPage 의 자식 EphemeralPage 0..n 으로 구성되며,
+ * 각 PermanentPage 가 자기 텍스트 흐름의 owner 입니다.
+ *
+ * # 구조
+ *
+ * - 자식 컬렉션: `pages: List<Page>` immutable, sealed class 분기.
+ * - id 타입: [DocumentId] (typed value class).
+ * - 메타데이터: `metadata: DocumentMetadata?`.
+ * - 부모 참조: 단방향 트리 (양방향 참조 없음).
+ * - mutator API: immutable 패턴 (copy-on-write).
+ * - helper / 검증 API: [com.starpiece.typen.core.document.validation.DocumentValidator] 가 담당.
+ *
+ * # invariant
+ *
+ * - 본 클래스의 init 검증은 0 (단일 인스턴스 invariant 부재). [pages] 의 다음 관계 invariant 는
+ *   [com.starpiece.typen.core.document.validation.DocumentValidator] 가 검증:
+ *   - I-D2 (`pages.first()` 는 항상 PermanentPage)
+ *   - I-D3 (PermanentPage 가 owner 인 EphemeralPage 만 [pages] 에 등장)
+ *   - I-D4 ([pages] 안 EphemeralPage 등장 순서 = 부모 PermanentPage 의 [PermanentPage.ephemeralPageIds] 순서)
+ *   - I-D6 ([pages] 안 [PageId] 유일)
+ *   - I-PP2 (PermanentPage 의 [PermanentPage.flow] 가 다른 PermanentPage 와 instance identity 충돌 없음)
+ *   - I-PP3 / I-PP4 / I-EP2 / I-EP4 / I-TF1 등
+ * - Document 는 invariant 가 강한 entity 로 `class`
+ *   정의 (Domain Model Spec §3.1 일치). `data class` 의 `copy()` 가 향후 init 검증 추가 시 우회
+ *   위험을 만들지 않도록 회피.
+ * - Document 는 sealed 분기를 사용하지 않습니다. [pages] 의
+ *   sealed 분기는 [Page] 의 `permanent` / `ephemeral` 자식이며, 본 클래스는 평탄 List 로 보유.
+ *
+ * # createEmpty() 정책
+ *
+ * [Document.Companion.createEmpty] 는 Document → PermanentPage
+ * → TextFlow → Paragraph → Run 의 5 단 (PermanentPage 는 자기 흐름 owner) 을 생성합니다:
+ *
+ * ```kotlin
+ * Document(
+ *   id = DocumentId.generate(),
+ *   pages = listOf(
+ *     PermanentPage(
+ *       id = PageId.generate(),
+ *       pageSettings = PageSettings.DEFAULT,    // A4 + 40mm + Portrait
+ *       overlays = emptyList(),
+ *       flow = TextFlow(
+ *         paragraphs = listOf(
+ *           Paragraph(
+ *             id = ParagraphId.generate(),
+ *             format = ParagraphFormat(),       // 기본 정렬 / 들여쓰기 / 줄간격
+ *             runs = listOf(
+ *               Run(
+ *                 id = RunId.generate(),
+ *                 text = "",                    // 사용자 입력 전 초기 상태
+ *                 format = TextFormat.DOCUMENT_DEFAULT       // 12pt
+ *               )
+ *             )
+ *           )
+ *         )
+ *       ),
+ *       ephemeralPageIds = emptyList()
+ *     )
+ *   ),
+ *   metadata = null
+ * )
+ * ```
+ *
+ * # 기본 문자 서식 SSoT
+ *
+ * `Run` 의 [TextFormat] 기본 생성자 ([TextFormat.fontSize] = 22 = 11pt) 는
+ * kotlinx.serialization 의 생략 필드 복원 의미론 전용 값이며, 문서 기본 서식과는
+ * 별개입니다. [Document.Companion.createEmpty] 는 [TextFormat.DOCUMENT_DEFAULT]
+ * (`FontSizePresets.DEFAULT = 12f` 원천)를 사용하여 새 문서 생성 시 폰트 크기 12pt
+ * (UI / Editor SSoT) 가 자연 적용되도록 합니다.
+ *
+ * # 향후 createEmpty 호출처 (참고)
+ *
+ * - `presentation/compose/screens/library/LibraryRepository.createDocument`
+ * - `presentation/...EditorScreen` (새 문서 생성 시)
+ * - `app/src/test/.../TestUtils.kt` (단위 테스트 인프라)
+ *
+ * # Domain Layer 순수성
+ *
+ * `android.*` / `androidx.*` 의존 0. 직렬화는 [kotlinx.serialization] 으로 수행되며,
+ * `pages` 가 sealed [Page] 의 polymorphic 직렬화 (`@SerialName("permanent" / "ephemeral")`)
+ * 로 자연 처리됩니다. 단방향 트리 구조이므로 양방향 참조 reflection 복원기가 필요하지 않습니다.
+ *
+ * @property id 문서 식별자 ([DocumentId], 라이브러리 항목 단위 유일).
+ * @property pages PermanentPage / EphemeralPage 평탄 sequence (자식 EphemeralPage 들이
+ *                 부모 PermanentPage 다음에 [PermanentPage.ephemeralPageIds] 순서로 연속 배치).
+ * @property metadata 선택적 메타데이터 ([DocumentMetadata]). 기본값 `null` — 미설정 시
+ *                    별도 객체 미생성 (직렬화 시 필드 자체 생략).
+ *
+ * @see Page
+ * @see PermanentPage
+ * @see EphemeralPage
+ * @see DocumentMetadata
+ * @see DocumentId
+ * @see <a href="docs/Specs/domain-model/domain-model-spec.md">Domain Model Spec §3.1 / §5.1</a>
+ */
+@Serializable
+class Document(
+    val id: DocumentId,
+    val pages: List<Page>,
+    val metadata: DocumentMetadata? = null
+) {
+
+    companion object {
+        /**
+         * 빈 문서 factory.
+         *
+         * [Document] → [PermanentPage] (자기 [TextFlow] owner) → [Paragraph] (1 개, 빈 [Run])
+         * 의 최소 valid 구조를 생성합니다. 다음 invariant 가 자연 만족됩니다:
+         *
+         * - **I-D1** (`pages` non-null) — `pages` 는 Kotlin nullable 아님, 비어있을 수 있음 (본 factory 는 1 개)
+         * - **I-D2** (`pages.first()` 는 PermanentPage) ✓ — 1 개의 [PermanentPage]
+         * - **I-D6** (`pages` 안 [PageId] 유일) ✓ — 1 개
+         * - **I-PP1** ([PermanentPage.flow] 항상 존재) ✓ — `TextFlow` 비어있지 않음
+         * - **I-PP3** (자식 EphemeralPage 부재 일관) ✓ — `ephemeralPageIds` empty
+         * - **I-EP1** (해당 없음 — EphemeralPage 0 개)
+         * - **I-TF1** (TextFlow owner 단일) ✓ — 1 개의 [TextFlow] 인스턴스가 1 개의 [PermanentPage] 에 owned
+         * - **I-TF3** (`paragraphs` 안 [ParagraphId] 유일) ✓ — 1 개
+         * - **I-PA2** (`runs` 안 [RunId] 유일) ✓ — 1 개
+         * - **I-P2** ([PageSettings] margins fit) ✓ — [PageSettings.DEFAULT] 가 valid
+         * - **I-P3** (`overlays` ElementId 유일) ✓ — empty
+         *
+         * @return 비어있는 새 [Document] (PermanentPage 1 + 빈 paragraph 1 + 빈 run 1)
+         */
+        fun createEmpty(): Document {
+            // TextFormat.DOCUMENT_DEFAULT — fontSize = 12pt (24 half-points)
+            val initialTextFormat = TextFormat.DOCUMENT_DEFAULT
+
+            val initialRun = Run(
+                id = RunId.generate(),
+                text = "",
+                format = initialTextFormat,
+                formula = null
+            )
+            val initialParagraph = Paragraph(
+                id = ParagraphId.generate(),
+                format = ParagraphFormat(),
+                runs = listOf(initialRun)
+            )
+            val initialFlow = TextFlow(
+                paragraphs = listOf(initialParagraph)
+            )
+            val firstPage = PermanentPage(
+                id = PageId.generate(),
+                pageSettings = PageSettings.DEFAULT,
+                overlays = emptyList(),
+                flow = initialFlow,
+                ephemeralPageIds = emptyList()
+            )
+            return Document(
+                id = DocumentId.generate(),
+                pages = listOf(firstPage),
+                metadata = null
+            )
+        }
+    }
+}

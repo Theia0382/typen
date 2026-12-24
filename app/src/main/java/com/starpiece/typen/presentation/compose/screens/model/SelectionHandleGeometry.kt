@@ -1,10 +1,10 @@
 package com.starpiece.typen.presentation.compose.screens.model
 
 import androidx.compose.ui.geometry.Offset
+import com.starpiece.typen.core.document.geometry.PointEMU
+import com.starpiece.typen.core.document.geometry.bottomLeft
+import com.starpiece.typen.core.document.geometry.bottomRight
 import com.starpiece.typen.domain.editor.SelectionEdge
-import com.starpiece.typen.domain.layout.model.PointEMU
-import com.starpiece.typen.domain.layout.model.bottomLeft
-import com.starpiece.typen.domain.layout.model.bottomRight
 
 /**
  * 텍스트 선택 핸들 두 끝의 page 귀속 시각 anchor 와 grab 오프셋 기준점.

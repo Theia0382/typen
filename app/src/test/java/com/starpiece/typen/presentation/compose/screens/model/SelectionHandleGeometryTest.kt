@@ -2,9 +2,9 @@ package com.starpiece.typen.presentation.compose.screens.model
 
 import androidx.compose.ui.geometry.Offset
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.domain.document.model.PageId
+import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.core.document.model.PageId
 import com.starpiece.typen.domain.editor.SelectionEdge
-import com.starpiece.typen.domain.layout.model.RectEMU
 import org.junit.Test
 
 /**

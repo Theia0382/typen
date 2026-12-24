@@ -2,7 +2,7 @@ package com.starpiece.typen.data.library
 
 import android.os.Looper
 import com.starpiece.typen.BaseTest
-import com.starpiece.typen.domain.document.model.Document
+import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.domain.library.model.SaveFailureKind
 import com.starpiece.typen.domain.library.model.SaveFailureReason
 import java.util.concurrent.CountDownLatch

@@ -1,14 +1,14 @@
 package com.starpiece.typen.domain.editor.engine
 
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.Page
-import com.starpiece.typen.domain.document.model.PageElement
-import com.starpiece.typen.domain.document.model.PageId
-import com.starpiece.typen.domain.document.model.PageSettings
-import com.starpiece.typen.domain.document.model.Paragraph
-import com.starpiece.typen.domain.document.model.ParagraphFormat
-import com.starpiece.typen.domain.document.model.PermanentPage
-import com.starpiece.typen.domain.document.model.TextFlow
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.Page
+import com.starpiece.typen.core.document.model.PageElement
+import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.core.document.model.PageSettings
+import com.starpiece.typen.core.document.model.Paragraph
+import com.starpiece.typen.core.document.model.ParagraphFormat
+import com.starpiece.typen.core.document.model.PermanentPage
+import com.starpiece.typen.core.document.model.TextFlow
 
 // 편집 엔진의 immutable copy-on-write 보조.
 //

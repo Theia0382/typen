@@ -4,10 +4,10 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.PorterDuff
-import com.starpiece.typen.domain.document.body.BodyLookup
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.Page
-import com.starpiece.typen.domain.layout.CoordinateSystem
+import com.starpiece.typen.core.document.body.BodyLookup
+import com.starpiece.typen.core.document.geometry.CoordinateSystem
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.Page
 import com.starpiece.typen.domain.layout.PageSurfaceGeometry
 import com.starpiece.typen.domain.layout.model.PointPx
 import com.starpiece.typen.domain.library.thumbnail.ThumbnailGenerator
@@ -125,7 +125,7 @@ class CanvasThumbnailGenerator(
      * 표면에 페이지를 맞춰 넣는 책임은 호출자인 본 seam 이 진다. 생성기 자신은 EMU→px·fit·
      * 중앙 정렬 산술을 갖지 않는다:
      *
-     * 1. [com.starpiece.typen.domain.document.model.PageSettings.pageSize] — 첫 페이지의
+     * 1. [com.starpiece.typen.core.document.model.PageSettings.pageSize] — 첫 페이지의
      *    실효 치수(EMU). 방향 개념이 없다 — 가로 문서는 이미 `widthEmu > heightEmu` 로
      *    저장돼 있다.
      * 2. [CoordinateSystem.emuToPixel] — 위 extent 를 [stack] 의 DPI 로 px 환산.
@@ -136,7 +136,7 @@ class CanvasThumbnailGenerator(
      *    사상된다. `save`/`restore` 로 변환을 격리해 호출자 Canvas 상태를 보존한다.
      *
      * contentArea(텍스트 줄바꿈 폭 등)도 같은
-     * [com.starpiece.typen.domain.document.model.PageSettings.pageSize] 실효 치수로
+     * [com.starpiece.typen.core.document.model.PageSettings.pageSize] 실효 치수로
      * 산출되므로, fit 의 입력과 contentArea·element clip 은 같은 extent 다.
      *
      * # seam 역할
@@ -224,7 +224,7 @@ class CanvasThumbnailGenerator(
          * 썸네일 래스터 DPI = 72f — 첫 페이지의 EMU 를 page-local px 로 환산하는 스칼라. 표면(400 × 560)에 맞추는 fit 은
          * 이 값과 별개로 [renderToCanvas] 의 contain-fit 배율이 맡는다.
          *
-         * [com.starpiece.typen.domain.layout.CoordinateValidator.MIN_DPI] 경계값에서 독립 도출된 썸네일 매체 고유 상수다 —
+         * [com.starpiece.typen.core.document.geometry.CoordinateValidator.MIN_DPI] 경계값에서 독립 도출된 썸네일 매체 고유 상수다 —
          * PDF 래스터 DPI([com.starpiece.typen.presentation.export.PdfFormat.RASTER_DPI])와 값은 같지만 서로 다른 SSoT 이며,
          * 썸네일은 그 상수를 import 하지 않는다(Library → Export 횡단 의존 금지).
          */

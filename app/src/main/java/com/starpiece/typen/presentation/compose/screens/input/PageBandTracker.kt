@@ -1,7 +1,7 @@
 package com.starpiece.typen.presentation.compose.screens.input
 
-import com.starpiece.typen.domain.document.model.PageId
-import com.starpiece.typen.domain.layout.model.PointEMU
+import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.core.document.geometry.PointEMU
 
 /**
  * 끄는 동안 포인터가 다른 페이지의 band 로 넘어간 순간을 알아낸다 — 단일 element 이동과 올가미 묶음 이동이 함께 쓴다.

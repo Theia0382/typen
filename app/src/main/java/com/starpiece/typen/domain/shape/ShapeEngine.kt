@@ -1,10 +1,10 @@
 package com.starpiece.typen.domain.shape
 
-import com.starpiece.typen.domain.document.model.ShapeElement
-import com.starpiece.typen.domain.layout.model.PointEMU
-import com.starpiece.typen.domain.layout.model.RectEMU
-import com.starpiece.typen.domain.shape.model.ShapeStyle
-import com.starpiece.typen.domain.shape.model.ShapeType
+import com.starpiece.typen.core.document.geometry.PointEMU
+import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.core.document.model.ShapeElement
+import com.starpiece.typen.core.document.shape.ShapeStyle
+import com.starpiece.typen.core.document.shape.ShapeType
 
 /**
  * 도형 빌더 엔진 인터페이스 — Page-First Domain Model.
@@ -22,7 +22,7 @@ import com.starpiece.typen.domain.shape.model.ShapeType
  *   atomic transaction 으로 통합한다 (본 엔진은 element 산출만 담당).
  * - Page.overlays 변경은 호출자 (ViewModel) 가 [com.starpiece.typen.domain.editor.EditorCommand] 로 dispatch
  *   한다 — 본 엔진은 문서를 읽거나 고치지 않는다.
- * - element 식별자는 [com.starpiece.typen.domain.document.model.ElementId] 다 —
+ * - element 식별자는 [com.starpiece.typen.core.document.model.ElementId] 다 —
  *   builder 가 새 ElementId 를 자동 발급한다.
  *
  * # 사용 예
@@ -48,9 +48,9 @@ interface ShapeEngine {
      *
      * # bounds 산출
      *
-     * [type] 에 따라 [com.starpiece.typen.domain.shape.model.ShapeType.createGeometry]
-     * 가 [com.starpiece.typen.domain.shape.model.ShapeGeometry] 를 산출하고, 그 geometry
-     * 의 [com.starpiece.typen.domain.shape.model.ShapeGeometry.calculateBounds] 결과가
+     * [type] 에 따라 [com.starpiece.typen.core.document.shape.ShapeType.createGeometry]
+     * 가 [com.starpiece.typen.core.document.shape.ShapeGeometry] 를 산출하고, 그 geometry
+     * 의 [com.starpiece.typen.core.document.shape.ShapeGeometry.calculateBounds] 결과가
      * [ShapeElement.bounds] 로 사용됩니다 (page-local 절대 EMU 좌표).
      *
      * # invariant 보장

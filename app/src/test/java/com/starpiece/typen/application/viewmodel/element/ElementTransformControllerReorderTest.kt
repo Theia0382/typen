@@ -2,27 +2,27 @@ package com.starpiece.typen.application.viewmodel.element
 
 import com.starpiece.typen.BaseTest
 import com.starpiece.typen.application.viewmodel.EditorViewModel
-import com.starpiece.typen.domain.document.OverlayReorder
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.ElementId
-import com.starpiece.typen.domain.document.model.ImageElement
-import com.starpiece.typen.domain.document.model.Page
-import com.starpiece.typen.domain.document.model.PageElement
-import com.starpiece.typen.domain.document.model.PageId
-import com.starpiece.typen.domain.document.model.PageSettings
-import com.starpiece.typen.domain.document.model.PermanentPage
-import com.starpiece.typen.domain.document.model.ShapeElement
-import com.starpiece.typen.domain.document.model.StrokeElement
+import com.starpiece.typen.core.document.OverlayReorder
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.ElementId
+import com.starpiece.typen.core.document.model.ImageElement
+import com.starpiece.typen.core.document.model.Page
+import com.starpiece.typen.core.document.model.PageElement
+import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.core.document.model.PageSettings
+import com.starpiece.typen.core.document.model.PermanentPage
+import com.starpiece.typen.core.document.model.ShapeElement
+import com.starpiece.typen.core.document.model.StrokeElement
 import com.starpiece.typen.domain.editor.EditorCommand
-import com.starpiece.typen.domain.handwriting.model.PenType
-import com.starpiece.typen.domain.handwriting.model.StrokePoint
-import com.starpiece.typen.domain.image.model.ImageStyle
-import com.starpiece.typen.domain.layout.model.ElementTransform
-import com.starpiece.typen.domain.layout.model.PointEMU
-import com.starpiece.typen.domain.layout.model.RectEMU
-import com.starpiece.typen.domain.shape.model.ShapeGeometry
-import com.starpiece.typen.domain.shape.model.ShapeStyle
-import com.starpiece.typen.domain.shape.model.ShapeType
+import com.starpiece.typen.core.document.stroke.PenType
+import com.starpiece.typen.core.document.stroke.StrokePoint
+import com.starpiece.typen.core.document.image.ImageStyle
+import com.starpiece.typen.core.document.geometry.ElementTransform
+import com.starpiece.typen.core.document.geometry.PointEMU
+import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.core.document.shape.ShapeGeometry
+import com.starpiece.typen.core.document.shape.ShapeStyle
+import com.starpiece.typen.core.document.shape.ShapeType
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -42,14 +42,14 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Before
 import org.junit.Test
-import com.starpiece.typen.testMedia
-import com.starpiece.typen.testStroke
-import com.starpiece.typen.testImage
+import com.starpiece.typen.core.document.testing.testMedia
+import com.starpiece.typen.core.document.testing.testStroke
+import com.starpiece.typen.core.document.testing.testImage
 
 /**
  * [ElementTransformController.enabledReorders] / [ElementTransformController.reorder] 단위 테스트.
  *
- * 겹침 층 순서 연산 자체([OverlayReorder]·[com.starpiece.typen.domain.document.enabledReorders])
+ * 겹침 층 순서 연산 자체([OverlayReorder]·[com.starpiece.typen.core.document.enabledReorders])
  * 는 도메인 레벨에서 이미 리터럴 오라클로 검증되어 있다 — 본 클래스는 controller 가 그 위에
  * 얹는 **wiring** (선택 축 결합 · 조작-중 가드 · dispatch 환류 · document 재정합 시 재산출)만
  * 검증한다.

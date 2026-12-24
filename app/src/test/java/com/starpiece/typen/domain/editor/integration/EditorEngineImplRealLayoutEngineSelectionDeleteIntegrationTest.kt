@@ -1,11 +1,11 @@
 package com.starpiece.typen.domain.editor.integration
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.EphemeralPage
-import com.starpiece.typen.domain.document.model.PageId
-import com.starpiece.typen.domain.document.model.PermanentPage
-import com.starpiece.typen.domain.document.validation.DocumentValidator
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.EphemeralPage
+import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.core.document.model.PermanentPage
+import com.starpiece.typen.core.document.validation.DocumentValidator
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.CursorTarget
 import com.starpiece.typen.domain.editor.DefaultUndoStack
@@ -86,7 +86,7 @@ class EditorEngineImplRealLayoutEngineSelectionDeleteIntegrationTest {
      * `ExtendSelection(Down)` 3회를 연속 dispatch해 첫 자식 밴드(idx `[4,8)`) 안("P5", idx4)까지
      * 선택을 늘린 뒤 `DeleteSelection` 을 dispatch한다.
      *
-     * 삭제는 "P2" head("P")와 "P5" tail("5")를 "P2" 의 [com.starpiece.typen.domain.document.model.ParagraphId]
+     * 삭제는 "P2" head("P")와 "P5" tail("5")를 "P2" 의 [com.starpiece.typen.core.document.model.ParagraphId]
      * 로 접합하고, 선택 밖("P1"·"P6~P10")은 완전히 무변동으로 보존하며, 밴드 밖 문단 수만큼
      * (`10 → 7`) paragraph 가 줄어 자식 chain 이 재계산(밴드 3개 `[4,7)`으로 수렴)된다 — 총
      * 페이지 수도 `3(parent+자식2) → 2(parent+자식1)`로 줄어든다.

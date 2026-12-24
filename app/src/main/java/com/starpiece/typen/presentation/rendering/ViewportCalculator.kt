@@ -1,12 +1,12 @@
 package com.starpiece.typen.presentation.rendering
 
 import androidx.compose.ui.unit.IntSize
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.PageId
+import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.PageId
 import com.starpiece.typen.domain.layout.PageFlowAxis
 import com.starpiece.typen.domain.layout.TransformState
 import com.starpiece.typen.domain.layout.ViewportAnchor
-import com.starpiece.typen.domain.layout.model.RectEMU
 
 /**
  * Viewport 산출 + transform clamp + cumulative content size 산출 interface.

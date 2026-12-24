@@ -194,10 +194,10 @@ sequenceDiagram
 
 | 의존 API | 소유 모듈 (Spec) | 코드 대응 |
 |---|---|---|
-| `PointPx` (화면 px 좌표) · `PointEMU` (grab base 좌표) | [Domain Model Spec](../domain-model/domain-model-spec.md) §3.13 | `app/src/main/java/com/starpiece/typen/domain/layout/model/PointPx.kt:PointPx` · `app/src/main/java/com/starpiece/typen/domain/layout/model/PointEMU.kt:PointEMU` |
+| `PointPx` (화면 px 좌표) · `PointEMU` (grab base 좌표) | [Domain Model Spec](../domain-model/domain-model-spec.md) §3.13 | `app/src/main/java/com/starpiece/typen/domain/layout/model/PointPx.kt:PointPx` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/geometry/PointEMU.kt:PointEMU` |
 | `HandlePosition` (잡은 element 핸들) | [Shape Spec](../shape/shape-spec.md) | `app/src/main/java/com/starpiece/typen/domain/layout/model/HandlePosition.kt:HandlePosition` |
 | `SelectionEdge` (잡은 텍스트 선택 끝) | [Editor Spec](../editor/editor-spec.md) §24.9 | `app/src/main/java/com/starpiece/typen/domain/editor/SelectionEdge.kt:SelectionEdge` |
-| `PageId` · `ElementId` | [Domain Model Spec](../domain-model/domain-model-spec.md) §3.12 | `app/src/main/java/com/starpiece/typen/domain/document/model/Identifiers.kt:PageId` · `app/src/main/java/com/starpiece/typen/domain/document/model/Identifiers.kt:ElementId` |
+| `PageId` · `ElementId` | [Domain Model Spec](../domain-model/domain-model-spec.md) §3.12 | `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/Identifiers.kt:PageId` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/Identifiers.kt:ElementId` |
 
 경계 계약(§4 · §7)이 지목하는 어댑터의 실행처:
 

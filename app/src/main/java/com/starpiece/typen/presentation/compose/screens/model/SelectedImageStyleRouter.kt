@@ -1,7 +1,7 @@
 package com.starpiece.typen.presentation.compose.screens.model
 
-import com.starpiece.typen.domain.document.model.ImageElement
-import com.starpiece.typen.domain.image.model.ImageStyle
+import com.starpiece.typen.core.document.image.ImageStyle
+import com.starpiece.typen.core.document.model.ImageElement
 
 /**
  * insert 탭 Image 스타일 패널 emit 의 라우팅 대상.

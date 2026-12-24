@@ -1,25 +1,25 @@
 package com.starpiece.typen.data.library
 
-import com.starpiece.typen.domain.document.body.BodyOrigins
+import com.starpiece.typen.core.document.body.BodyOrigins
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.BaseTest
 import com.starpiece.typen.data.file.LocalFileManager
 import com.starpiece.typen.data.library.index.LibraryIndexStore
 import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.DocumentId
-import com.starpiece.typen.domain.document.model.PageId
-import com.starpiece.typen.domain.document.model.PageSettings
-import com.starpiece.typen.domain.document.model.Paragraph
-import com.starpiece.typen.domain.document.model.ParagraphFormat
-import com.starpiece.typen.domain.document.model.ParagraphId
-import com.starpiece.typen.domain.document.model.PermanentPage
-import com.starpiece.typen.domain.document.model.Run
-import com.starpiece.typen.domain.document.model.RunId
-import com.starpiece.typen.domain.document.model.TextFlow
-import com.starpiece.typen.domain.document.model.TextFormat
-import com.starpiece.typen.domain.document.repository.DocumentRepository
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.DocumentId
+import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.core.document.model.PageSettings
+import com.starpiece.typen.core.document.model.Paragraph
+import com.starpiece.typen.core.document.model.ParagraphFormat
+import com.starpiece.typen.core.document.model.ParagraphId
+import com.starpiece.typen.core.document.model.PermanentPage
+import com.starpiece.typen.core.document.model.Run
+import com.starpiece.typen.core.document.model.RunId
+import com.starpiece.typen.core.document.model.TextFlow
+import com.starpiece.typen.core.document.model.TextFormat
+import com.starpiece.typen.core.document.repository.DocumentRepository
 import com.starpiece.typen.domain.export.PdfExporter
 import com.starpiece.typen.domain.library.fixtures.InMemoryPageFlowAxisStore
 import com.starpiece.typen.domain.library.fixtures.InMemoryViewportAnchorStore
@@ -50,10 +50,10 @@ import com.starpiece.typen.deserializeDocument
 import com.starpiece.typen.generate
 import com.starpiece.typen.saveDocument
 import com.starpiece.typen.serialize
-import com.starpiece.typen.TestImageLodEncoder
-import com.starpiece.typen.domain.document.body.BodyLookup
-import com.starpiece.typen.domain.document.repository.OpenedDocument
-import com.starpiece.typen.TestBodies
+import com.starpiece.typen.core.document.testing.TestImageLodEncoder
+import com.starpiece.typen.core.document.body.BodyLookup
+import com.starpiece.typen.core.document.repository.OpenedDocument
+import com.starpiece.typen.core.document.testing.TestBodies
 
 /**
  * 편집 저장과 Library 변경 연산(삭제 · 이름 변경)이 같은 항목에서 겹치지 않는다 — 편집 저장의 조회 · 본문 쓰기 ·

@@ -1,17 +1,17 @@
 package com.starpiece.typen.data.serializer.typen
 
+import com.starpiece.typen.core.document.body.BodyLookup
+import com.starpiece.typen.core.document.body.BodyUnavailableException
+import com.starpiece.typen.core.document.body.StrokePoints
+import com.starpiece.typen.core.document.exception.SerializationException
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.ImageElement
+import com.starpiece.typen.core.document.model.PageElement
+import com.starpiece.typen.core.document.model.ShapeElement
+import com.starpiece.typen.core.document.model.StrokeElement
+import com.starpiece.typen.core.document.version.TypenFormatVersion
 import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer.Companion.toLowerHex
 import com.starpiece.typen.data.serializer.typen.io.NoCloseOutputStream
-import com.starpiece.typen.domain.document.body.BodyLookup
-import com.starpiece.typen.domain.document.body.BodyUnavailableException
-import com.starpiece.typen.domain.document.body.StrokePoints
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.ImageElement
-import com.starpiece.typen.domain.document.model.PageElement
-import com.starpiece.typen.domain.document.model.ShapeElement
-import com.starpiece.typen.domain.document.model.StrokeElement
-import com.starpiece.typen.domain.document.version.TypenFormatVersion
-import com.starpiece.typen.domain.exception.SerializationException
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.descriptors.SerialDescriptor
@@ -59,7 +59,7 @@ object Typen27TestWriter {
     /** [document] 를 2.7 로 [output] 에 쓴다(스트림은 닫지 않는다). */
     @OptIn(ExperimentalSerializationApi::class)
     fun write(document: Document, bodies: BodyLookup, output: OutputStream) {
-        val images = LinkedHashMap<String, Pair<String, com.starpiece.typen.domain.image.model.MediaBytes>>()
+        val images = LinkedHashMap<String, Pair<String, com.starpiece.typen.core.document.image.MediaBytes>>()
         for (page in document.pages) {
             for (element in page.overlays) {
                 if (element !is ImageElement) continue

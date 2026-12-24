@@ -3,11 +3,11 @@ package com.starpiece.typen.presentation.compose.screens.input
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.unit.IntSize
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.PageId
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.PageId
 import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.domain.editor.SelectionEdge
-import com.starpiece.typen.domain.layout.model.PointEMU
+import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.domain.layout.model.PointPx
 
 /**

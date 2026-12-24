@@ -1,6 +1,6 @@
 package com.starpiece.typen.presentation.formula.engine
 
-import com.starpiece.typen.domain.formula.FormulaDisplay
+import com.starpiece.typen.core.document.formula.FormulaDisplay
 
 /**
  * 수식 엔진 네이티브 라이브러리(`libtypen_formula.so` — Rust 크레이트 `typen-formula`)의 JNI 선언.

@@ -5,10 +5,10 @@ import com.starpiece.typen.data.file.FileManager
 import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
 import com.starpiece.typen.domain.common.logging.Logger
 import com.starpiece.typen.domain.common.logging.NoOpLogger
-import com.starpiece.typen.domain.document.body.bodyKeys
-import com.starpiece.typen.domain.document.body.BodyOrigins
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.repository.OpenedDocument
+import com.starpiece.typen.core.document.body.bodyKeys
+import com.starpiece.typen.core.document.body.BodyOrigins
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.repository.OpenedDocument
 import com.starpiece.typen.domain.library.model.SaveFailureKind
 import com.starpiece.typen.domain.library.model.SaveFailureReason
 import com.starpiece.typen.domain.library.repository.RecoverySnapshotMeta

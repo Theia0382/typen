@@ -34,7 +34,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.starpiece.typen.application.library.LibraryUiState
 import com.starpiece.typen.application.library.LibraryViewModel
 import com.starpiece.typen.application.notice.ExportKind
-import com.starpiece.typen.domain.document.format.TypenFileType
+import com.starpiece.typen.core.document.format.TypenFileType
 import com.starpiece.typen.domain.library.model.LibraryItem
 import com.starpiece.typen.domain.library.repository.LibraryRepository
 import com.starpiece.typen.presentation.compose.navigation.rememberResumedOnly

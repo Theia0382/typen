@@ -1,5 +1,17 @@
 package com.starpiece.typen.data.serializer.typen
 
+import com.starpiece.typen.core.document.body.BodyKeyInterner
+import com.starpiece.typen.core.document.body.BodyOrigins
+import com.starpiece.typen.core.document.body.BodyPinning
+import com.starpiece.typen.core.document.body.ImageLodEncoder
+import com.starpiece.typen.core.document.exception.CorruptedContainerException
+import com.starpiece.typen.core.document.exception.DeserializationException
+import com.starpiece.typen.core.document.exception.InvalidTypenFormatException
+import com.starpiece.typen.core.document.exception.SerializationException
+import com.starpiece.typen.core.document.exception.UnsupportedFormatVersionException
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.PageElement
+import com.starpiece.typen.core.document.repository.OpenedDocument
 import com.starpiece.typen.data.serializer.DocumentSerializer
 import com.starpiece.typen.data.serializer.OpenMode
 import com.starpiece.typen.data.serializer.typen.v2.TypenV2Reader
@@ -7,18 +19,6 @@ import com.starpiece.typen.data.serializer.typen.v3.TypenV3Reader
 import com.starpiece.typen.data.serializer.typen.v3.TypenV3Writer
 import com.starpiece.typen.domain.common.logging.Logger
 import com.starpiece.typen.domain.common.logging.NoOpLogger
-import com.starpiece.typen.domain.document.body.BodyKeyInterner
-import com.starpiece.typen.domain.document.body.BodyOrigins
-import com.starpiece.typen.domain.document.body.BodyPinning
-import com.starpiece.typen.domain.document.body.ImageLodEncoder
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.PageElement
-import com.starpiece.typen.domain.document.repository.OpenedDocument
-import com.starpiece.typen.domain.exception.CorruptedContainerException
-import com.starpiece.typen.domain.exception.DeserializationException
-import com.starpiece.typen.domain.exception.InvalidTypenFormatException
-import com.starpiece.typen.domain.exception.SerializationException
-import com.starpiece.typen.domain.exception.UnsupportedFormatVersionException
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.ClassDiscriminatorMode
@@ -44,8 +44,8 @@ import java.util.zip.ZipFile
  *   분류(빈 파일 · mimetype 누락 · 컨테이너 손상)를 그대로 받는다 — 그 reader 는 순차로 읽은 manifest 의 Major 를 같은 규칙으로
  *   다시 본다(Major 가 [TypenV3Reader.MAJORS] 면 중앙 디렉터리가 손상된 3.x 판 = 손상)
  *
- * 관계 불변식 검증([com.starpiece.typen.domain.document.validation.DocumentValidator])은 표준 읽기([open])가 reader 의 마지막
- * 단계로 하고, 복구 읽기([openForRecovery])는 생략한다 — 위반은 [com.starpiece.typen.domain.document.exception.DomainInvariantViolation]
+ * 관계 불변식 검증([com.starpiece.typen.core.document.validation.DocumentValidator])은 표준 읽기([open])가 reader 의 마지막
+ * 단계로 하고, 복구 읽기([openForRecovery])는 생략한다 — 위반은 [com.starpiece.typen.core.document.exception.DomainInvariantViolation]
  * 그대로 나간다(재포장하지 않는다 — Editor 로드 실패 진단의 전제).
  *
  * forward compat: sealed `Page` · overlay 갈래의 모르는 discriminator 는 [DeserializationException] 으로 거부한다(조용히 버리지 않는다).
@@ -71,7 +71,7 @@ class TypenDocumentSerializer(
  * [document] 를 `.typen` 현행 형식으로 [output] 에 쓴다.
  *
  * @throws SerializationException kotlinx 직렬화 실패 · 같은 원본 키의 획 둘 · 같은 이미지 이름에 다른 원본 · LOD
- * @throws com.starpiece.typen.domain.document.body.BodyUnavailableException 원본을 얻을 수 없는 획 · 이미지
+ * @throws com.starpiece.typen.core.document.body.BodyUnavailableException 원본을 얻을 수 없는 획 · 이미지
  * @throws IOException 스트림 쓰기 실패
  */
  override fun serialize(document: Document, origins: BodyOrigins, output: OutputStream) {
@@ -85,7 +85,7 @@ class TypenDocumentSerializer(
  * @throws CorruptedContainerException 컨테이너 무결성 손상
  * @throws UnsupportedFormatVersionException Major 가 2 · [TypenV3Reader.MAJORS] 밖
  * @throws DeserializationException 도메인 역직렬화 실패(모르는 갈래 포함)
- * @throws com.starpiece.typen.domain.document.exception.DomainInvariantViolation 관계 불변식 위반
+ * @throws com.starpiece.typen.core.document.exception.DomainInvariantViolation 관계 불변식 위반
  * @throws IOException 파일 읽기 실패
  */
  override fun open(file: File, mode: OpenMode): OpenedDocument = openCommon(file, mode, validate = true)
@@ -154,8 +154,8 @@ class TypenDocumentSerializer(
  * - `ignoreUnknownKeys = true`: forward compat (필드 추가 시 reader 안전 — §8.2).
  * `document.json` 의 `schemaVersion` (향후 추가 필드) 도 본 옵션으로 자동 흡수됨.
  * - `encodeDefaults = true`: 기본값 명시적 인코딩 (호환성 보장)
- * - `classDiscriminator = "type"`: sealed [com.starpiece.typen.domain.document.model.Page]
- * polymorphic 직렬화와 overlay [com.starpiece.typen.domain.document.model.PageElement] 갈래([OverlayWireSerializer]
+ * - `classDiscriminator = "type"`: sealed [com.starpiece.typen.core.document.model.Page]
+ * polymorphic 직렬화와 overlay [com.starpiece.typen.core.document.model.PageElement] 갈래([OverlayWireSerializer]
  * — 이 설정 값을 읽는다)의 discriminator 키 명시 (wire format 안정성). kotlinx.serialization 기본값과
  * 동일하나, 자기문서화 + 라이브러리 기본값 변경 대비 명시화
  * - `classDiscriminatorMode = ClassDiscriminatorMode.POLYMORPHIC`: sealed type 만

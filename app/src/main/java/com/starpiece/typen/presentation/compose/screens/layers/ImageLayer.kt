@@ -8,7 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import com.starpiece.typen.application.viewmodel.element.CropRotationDrag
-import com.starpiece.typen.domain.document.model.ImageElement
+import com.starpiece.typen.core.document.model.ImageElement
 import com.starpiece.typen.domain.layout.model.PointPx
 import com.starpiece.typen.domain.layout.model.RectPx
 import com.starpiece.typen.presentation.compose.screens.model.elementCropChrome

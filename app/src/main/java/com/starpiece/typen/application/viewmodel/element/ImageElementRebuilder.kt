@@ -1,11 +1,11 @@
 package com.starpiece.typen.application.viewmodel.element
 
-import com.starpiece.typen.domain.document.model.ImageElement
-import com.starpiece.typen.domain.image.model.ImageCrop
-import com.starpiece.typen.domain.layout.model.ElementTransform
+import com.starpiece.typen.core.document.geometry.ElementTransform
+import com.starpiece.typen.core.document.geometry.PointEMU
+import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.core.document.image.ImageCrop
+import com.starpiece.typen.core.document.model.ImageElement
 import com.starpiece.typen.domain.layout.model.HandlePosition
-import com.starpiece.typen.domain.layout.model.PointEMU
-import com.starpiece.typen.domain.layout.model.RectEMU
 
 /**
  * [ImageElement] 변환 산술 전략 — bounds 기반.

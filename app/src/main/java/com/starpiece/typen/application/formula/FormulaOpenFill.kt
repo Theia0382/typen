@@ -1,11 +1,11 @@
 package com.starpiece.typen.application.formula
 
-import com.starpiece.typen.domain.document.FormulaLayoutFill
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.formula.FormulaDisplay
-import com.starpiece.typen.domain.formula.FormulaFontIdentity
-import com.starpiece.typen.domain.formula.FormulaRequest
-import com.starpiece.typen.domain.formula.FormulaTypesetter
+import com.starpiece.typen.core.document.FormulaLayoutFill
+import com.starpiece.typen.core.document.formula.FormulaDisplay
+import com.starpiece.typen.core.document.formula.FormulaFontIdentity
+import com.starpiece.typen.core.document.formula.FormulaRequest
+import com.starpiece.typen.core.document.formula.FormulaTypesetter
+import com.starpiece.typen.core.document.model.Document
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive

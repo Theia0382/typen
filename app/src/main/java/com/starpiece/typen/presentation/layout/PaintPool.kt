@@ -3,9 +3,9 @@ package com.starpiece.typen.presentation.layout
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.util.LruCache
-import com.starpiece.typen.domain.document.model.FontFamily
-import com.starpiece.typen.domain.document.model.TextFormat
-import com.starpiece.typen.domain.layout.CoordinateSystem
+import com.starpiece.typen.core.document.geometry.CoordinateSystem
+import com.starpiece.typen.core.document.model.FontFamily
+import com.starpiece.typen.core.document.model.TextFormat
 
 /**
  * Paint 객체 풀 관리자

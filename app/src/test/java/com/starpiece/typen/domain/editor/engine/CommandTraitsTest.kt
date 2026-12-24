@@ -2,13 +2,15 @@ package com.starpiece.typen.domain.editor.engine
 
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.domain.document.OverlayReorder
-import com.starpiece.typen.domain.document.model.ElementId
-import com.starpiece.typen.domain.document.model.FormulaPiece
-import com.starpiece.typen.domain.document.model.PageId
-import com.starpiece.typen.domain.document.model.PageSettings
-import com.starpiece.typen.domain.document.model.ParagraphId
-import com.starpiece.typen.domain.document.model.TextFormat
+import com.starpiece.typen.core.document.OverlayReorder
+import com.starpiece.typen.core.document.formula.FormulaDisplay
+import com.starpiece.typen.core.document.geometry.PointEMU
+import com.starpiece.typen.core.document.model.ElementId
+import com.starpiece.typen.core.document.model.FormulaPiece
+import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.core.document.model.PageSettings
+import com.starpiece.typen.core.document.model.ParagraphId
+import com.starpiece.typen.core.document.model.TextFormat
 import com.starpiece.typen.domain.editor.CursorTarget
 import com.starpiece.typen.domain.editor.DeletePageFailureException
 import com.starpiece.typen.domain.editor.DocumentSnapshot
@@ -26,9 +28,7 @@ import com.starpiece.typen.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.typen.domain.editor.fragment.FlowFragment
 import com.starpiece.typen.domain.editor.fragment.FragmentParagraph
 import com.starpiece.typen.domain.editor.fragment.FragmentPiece
-import com.starpiece.typen.domain.formula.FormulaDisplay
 import com.starpiece.typen.domain.layout.exception.PromotionFailureException
-import com.starpiece.typen.domain.layout.model.PointEMU
 import org.junit.Test
 
 /**

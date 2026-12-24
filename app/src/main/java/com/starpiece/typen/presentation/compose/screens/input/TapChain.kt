@@ -1,6 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens.input
 
-import com.starpiece.typen.domain.document.model.Document
+import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.domain.editor.TextSelectionUnit
 import com.starpiece.typen.domain.layout.model.PointPx
 import com.starpiece.typen.presentation.gesture.GestureAction

@@ -1,5 +1,7 @@
 package com.starpiece.typen.domain.layout.model
 
+import com.starpiece.typen.core.document.geometry.PointEMU
+import com.starpiece.typen.core.document.geometry.RectEMU
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 

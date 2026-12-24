@@ -2,11 +2,11 @@ package com.starpiece.typen.presentation.formula
 
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
+import com.starpiece.typen.core.document.formula.FormulaDisplay
+import com.starpiece.typen.core.document.formula.FormulaLayout
+import com.starpiece.typen.core.document.formula.FormulaRequest
+import com.starpiece.typen.core.document.formula.FormulaTypesetResult
 import com.starpiece.typen.domain.common.logging.Logger
-import com.starpiece.typen.domain.formula.FormulaDisplay
-import com.starpiece.typen.domain.formula.FormulaLayout
-import com.starpiece.typen.domain.formula.FormulaRequest
-import com.starpiece.typen.domain.formula.FormulaTypesetResult
 import com.starpiece.typen.domain.formula.MAX_GROUP_DEPTH
 import com.starpiece.typen.domain.formula.groupDepth
 import com.starpiece.typen.domain.formula.isWellFormed

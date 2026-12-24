@@ -1,13 +1,13 @@
 package com.starpiece.typen.application.viewmodel.element
 
-import com.starpiece.typen.domain.document.model.ShapeElement
-import com.starpiece.typen.domain.image.model.ImageCrop
-import com.starpiece.typen.domain.layout.model.ElementTransform
+import com.starpiece.typen.core.document.geometry.ElementTransform
+import com.starpiece.typen.core.document.geometry.PointEMU
+import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.core.document.image.ImageCrop
+import com.starpiece.typen.core.document.model.ShapeElement
+import com.starpiece.typen.core.document.shape.ShapeGeometry
+import com.starpiece.typen.core.document.shape.ShapeType
 import com.starpiece.typen.domain.layout.model.HandlePosition
-import com.starpiece.typen.domain.layout.model.PointEMU
-import com.starpiece.typen.domain.layout.model.RectEMU
-import com.starpiece.typen.domain.shape.model.ShapeGeometry
-import com.starpiece.typen.domain.shape.model.ShapeType
 
 /**
  * [ShapeElement] 변환 산술 전략 — geometry 기반.

@@ -3,11 +3,11 @@ package com.starpiece.typen.presentation.compose.screens.input
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.BaseTest
 import com.starpiece.typen.application.viewmodel.HandwritingViewModel
-import com.starpiece.typen.domain.document.model.Document
+import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.domain.handwriting.model.PenConfig
-import com.starpiece.typen.domain.handwriting.model.StrokePoint
+import com.starpiece.typen.core.document.stroke.StrokePoint
 import com.starpiece.typen.domain.layout.PageFlowAxis
-import com.starpiece.typen.domain.layout.model.PointEMU
+import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.presentation.compose.screens.editor.PageNavigationGuardHarness
 import com.starpiece.typen.presentation.gesture.FingerPenTouch
 import com.starpiece.typen.presentation.rendering.PageLocalHit

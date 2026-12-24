@@ -1,26 +1,26 @@
 package com.starpiece.typen.application.viewmodel.element
 
-import com.starpiece.typen.domain.document.model.PageElement
-import com.starpiece.typen.domain.image.model.ImageCrop
-import com.starpiece.typen.domain.layout.model.ElementTransform
+import com.starpiece.typen.core.document.geometry.ElementTransform
+import com.starpiece.typen.core.document.geometry.PointEMU
+import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.core.document.image.ImageCrop
+import com.starpiece.typen.core.document.model.PageElement
 import com.starpiece.typen.domain.layout.model.HandlePosition
-import com.starpiece.typen.domain.layout.model.PointEMU
-import com.starpiece.typen.domain.layout.model.RectEMU
 
 /**
  * element-고유 변환 산술 전략. [ElementTransformController] 가 공통 라이프사이클 안에서 호출.
  *
  * **element 산출 산술의 단일 권위** — [PageElement] sealed interface 는 `id` / `bounds` /
  * `zOrder` 만 노출하고 `transform` 속성을 갖지 않으며, 자식 구체 타입
- * ([com.starpiece.typen.domain.document.model.ShapeElement] /
- * [com.starpiece.typen.domain.document.model.ImageElement]) 은 `data class` 가 아닌 일반
+ * ([com.starpiece.typen.core.document.model.ShapeElement] /
+ * [com.starpiece.typen.core.document.model.ImageElement]) 은 `data class` 가 아닌 일반
  * `class` 라 auto `copy()` 가 없고 생성자도 상이합니다. 따라서 `E : PageElement` 로 bound 된
  * 제네릭 controller 는 generic 하게 element 를 재구성할 수 없으므로, move / resize / rotate
  * 산출 전부를 본 전략 구현이 책임집니다. 자식별 필드 보존(Shape = geometry / style /
  * shapeType / Image = 원본 키 / mimeType / LOD)도 각 구현이 책임집니다.
  *
- * @param E 변환 대상 element 타입 ([com.starpiece.typen.domain.document.model.ShapeElement] /
- *          [com.starpiece.typen.domain.document.model.ImageElement]).
+ * @param E 변환 대상 element 타입 ([com.starpiece.typen.core.document.model.ShapeElement] /
+ *          [com.starpiece.typen.core.document.model.ImageElement]).
  */
 interface ElementRebuilder<E : PageElement> {
 

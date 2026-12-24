@@ -8,10 +8,10 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.typen.BaseTest
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.PageId
-import com.starpiece.typen.domain.document.model.ParagraphId
-import com.starpiece.typen.domain.document.model.PermanentPage
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.core.document.model.ParagraphId
+import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.domain.editor.EditorEngineImpl
@@ -34,7 +34,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * DOCUNOTE-228 Iter02 축 2 — 오버플로 자식 [com.starpiece.typen.domain.document.model.EphemeralPage]
+ * DOCUNOTE-228 Iter02 축 2 — 오버플로 자식 [com.starpiece.typen.core.document.model.EphemeralPage]
  * id reflow 간 불안정성이 유발하는 `onCurrentPageChanged` 상향 통지 회귀 가드(증상 축, AC2/AC3).
  *
  * # 조립 경계 (DP-5 — Koin·`PageNavigationGuardHarness` 무경유)

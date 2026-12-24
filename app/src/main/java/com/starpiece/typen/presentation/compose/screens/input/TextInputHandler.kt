@@ -4,8 +4,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerType
 import com.starpiece.typen.BuildConfig
 import com.starpiece.typen.application.viewmodel.TextInteractionSession
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.PageId
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.PageId
 import com.starpiece.typen.domain.editor.CursorTarget
 import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.domain.editor.ExecutionOutcome
@@ -13,7 +13,7 @@ import com.starpiece.typen.domain.editor.FormulaTarget
 import com.starpiece.typen.domain.editor.LayoutBasis
 import com.starpiece.typen.domain.editor.SelectionEdge
 import com.starpiece.typen.domain.editor.TextSelectionUnit
-import com.starpiece.typen.domain.layout.model.PointEMU
+import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.domain.layout.model.PointPx
 import com.starpiece.typen.presentation.compose.screens.model.SelectionHandleAnchors
 import com.starpiece.typen.presentation.gesture.GestureAction

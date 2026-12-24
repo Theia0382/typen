@@ -50,7 +50,7 @@ class LayoutEngineCacheIntegrationTest {
         return engine to counting
     }
 
-    private fun contentWidthOf(page: com.starpiece.typen.domain.document.model.PermanentPage): Long {
+    private fun contentWidthOf(page: com.starpiece.typen.core.document.model.PermanentPage): Long {
         // contentArea.width = pageSize.width - margins.left - margins.right
         //    정합 — LayoutEngine.getLineLayout(contentWidthEmu: Long) 격상으로 반환 Long.
         return page.pageSettings.pageSize.widthEmu - page.pageSettings.margins.left - page.pageSettings.margins.right

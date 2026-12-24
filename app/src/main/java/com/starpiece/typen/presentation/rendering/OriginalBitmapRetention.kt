@@ -1,10 +1,10 @@
 package com.starpiece.typen.presentation.rendering
 
-import com.starpiece.typen.domain.document.body.MediaBodyKey
-import com.starpiece.typen.domain.document.model.ImageElement
-import com.starpiece.typen.domain.document.model.ShapeElement
-import com.starpiece.typen.domain.document.model.StrokeElement
-import com.starpiece.typen.domain.document.model.displayBoundsEmu
+import com.starpiece.typen.core.document.body.MediaBodyKey
+import com.starpiece.typen.core.document.model.ImageElement
+import com.starpiece.typen.core.document.model.ShapeElement
+import com.starpiece.typen.core.document.model.StrokeElement
+import com.starpiece.typen.core.document.model.displayBoundsEmu
 import com.starpiece.typen.domain.layout.PageFlowAxis
 import com.starpiece.typen.presentation.layout.pageLocalRectToContentPx
 

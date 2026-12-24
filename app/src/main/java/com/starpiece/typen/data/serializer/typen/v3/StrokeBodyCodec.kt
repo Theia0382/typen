@@ -1,7 +1,7 @@
 package com.starpiece.typen.data.serializer.typen.v3
 
-import com.starpiece.typen.domain.document.body.StrokeBody
-import com.starpiece.typen.domain.handwriting.model.StrokePoint
+import com.starpiece.typen.core.document.body.StrokeBody
+import com.starpiece.typen.core.document.stroke.StrokePoint
 import java.io.ByteArrayOutputStream
 
 /**
@@ -49,7 +49,7 @@ internal object StrokeBodyCodec {
     /**
      * [bytes] 의 [offset] 부터 [length] 바이트를 획 원본으로 되살린다.
      *
-     * @throws com.starpiece.typen.domain.exception.CorruptedContainerException 잘렸거나 남는 바이트가 있는 경우.
+     * @throws com.starpiece.typen.core.document.exception.CorruptedContainerException 잘렸거나 남는 바이트가 있는 경우.
      */
     fun decodePayload(bytes: ByteArray, offset: Int, length: Int, entryName: String): StrokeBody {
         val reader = VarInt.Reader(bytes, offset, offset + length, entryName)

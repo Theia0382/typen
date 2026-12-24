@@ -1,13 +1,14 @@
 package com.starpiece.typen.domain.editor
 
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.core.document.geometry.PointEMU
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.PageMargins
+import com.starpiece.typen.core.document.model.PageSettings
+import com.starpiece.typen.core.document.model.PageSize
+import com.starpiece.typen.core.document.model.Paragraph
+import com.starpiece.typen.core.document.model.ParagraphId
 import com.starpiece.typen.domain.common.logging.identityHex
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.PageMargins
-import com.starpiece.typen.domain.document.model.PageSettings
-import com.starpiece.typen.domain.document.model.PageSize
-import com.starpiece.typen.domain.document.model.Paragraph
-import com.starpiece.typen.domain.document.model.ParagraphId
 import com.starpiece.typen.domain.editor.fixtures.RecordingLogger
 import com.starpiece.typen.domain.layout.ILineBreaker
 import com.starpiece.typen.domain.layout.LayoutEngineImpl
@@ -16,7 +17,6 @@ import com.starpiece.typen.domain.layout.fixtures.LayoutEngineV2Fixtures
 import com.starpiece.typen.domain.layout.fixtures.MockTextMeasurement
 import com.starpiece.typen.domain.layout.fixtures.RegistryLineBreaker
 import com.starpiece.typen.domain.layout.fixtures.segmentedLineLayout
-import com.starpiece.typen.domain.layout.model.PointEMU
 import org.junit.Test
 
 /**

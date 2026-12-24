@@ -3,15 +3,15 @@ package com.starpiece.typen.presentation.rendering
 import android.graphics.Canvas
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.BaseTest
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.DocumentId
-import com.starpiece.typen.domain.document.model.EphemeralPage
-import com.starpiece.typen.domain.document.model.PageId
-import com.starpiece.typen.domain.document.model.PageSettings
-import com.starpiece.typen.domain.document.model.Paragraph
-import com.starpiece.typen.domain.document.model.ParagraphFormat
-import com.starpiece.typen.domain.document.model.PermanentPage
-import com.starpiece.typen.domain.document.model.TextFlow
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.DocumentId
+import com.starpiece.typen.core.document.model.EphemeralPage
+import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.core.document.model.PageSettings
+import com.starpiece.typen.core.document.model.Paragraph
+import com.starpiece.typen.core.document.model.ParagraphFormat
+import com.starpiece.typen.core.document.model.PermanentPage
+import com.starpiece.typen.core.document.model.TextFlow
 import com.starpiece.typen.domain.layout.LayoutEngine
 import com.starpiece.typen.domain.layout.LayoutEngineImpl
 import com.starpiece.typen.domain.layout.cache.LayoutCacheConfig
@@ -24,8 +24,8 @@ import com.starpiece.typen.domain.layout.model.CursorAffinity
 import com.starpiece.typen.domain.layout.model.LineInfo
 import com.starpiece.typen.domain.layout.model.PageTextSlice
 import com.starpiece.typen.domain.layout.model.ParagraphLineLayout
-import com.starpiece.typen.domain.layout.model.PointEMU
-import com.starpiece.typen.domain.layout.model.RectEMU
+import com.starpiece.typen.core.document.geometry.PointEMU
+import com.starpiece.typen.core.document.geometry.RectEMU
 import io.mockk.clearMocks
 import io.mockk.every
 import io.mockk.mockk
@@ -36,13 +36,13 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import com.starpiece.typen.TestBodies
+import com.starpiece.typen.core.document.testing.TestBodies
 
 /**
  * Auto-Creation (실 [LayoutEngineImpl] 구동) 산출 [EphemeralPage] 를 [DefaultPageRenderer] 로
  * 실제 렌더시킨 결과의 렌더 정합 가드 (AC3-c 렌더 축) — 통합 정직성의 **load-bearing** 오라클.
  *
- * [DefaultPageRendererTest] 의 DPR-4 계열은 손조립 [com.starpiece.typen.domain.document.model.FlowRange]
+ * [DefaultPageRendererTest] 의 DPR-4 계열은 손조립 [com.starpiece.typen.core.document.model.FlowRange]
  * 로 "몇 개" paragraph 가 렌더됐는지만 단언한다. 본 클래스는 실 Auto-Creation 이 산출한
  * flowRange 로 렌더한 결과가 **어느 paragraph** 인지까지 단언해, ADR-0023 D1 합집합 모델의
  * fit 경계 시작 자식이 렌더 계층에서도 올바른 뷰포트 슬라이스를 만들어냄을 실증한다.

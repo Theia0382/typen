@@ -1,9 +1,9 @@
 package com.starpiece.typen.presentation.rendering
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.domain.layout.model.RectEMU
+import com.starpiece.typen.core.document.geometry.RectEMU
 import org.junit.Test
-import com.starpiece.typen.TestBodies
+import com.starpiece.typen.core.document.testing.TestBodies
 
 /**
  * RenderMediaContext / RenderTarget / ColorSpaceHint / RenderingException 단위 테스트.

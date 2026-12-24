@@ -1,6 +1,6 @@
 package com.starpiece.typen.domain.editor
 
-import com.starpiece.typen.domain.document.model.Document
+import com.starpiece.typen.core.document.model.Document
 
 /**
  * 좌표 기반 명령의 해석 기준 — 사용자가 조작할 때 화면에 그려져 있던 문서.

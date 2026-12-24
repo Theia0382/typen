@@ -4,7 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.typen.application.viewmodel.element.ContextMenuRequest
 import com.starpiece.typen.application.viewmodel.text.TextContextMenuRequest
-import com.starpiece.typen.domain.document.model.ElementId
+import com.starpiece.typen.core.document.model.ElementId
 import com.starpiece.typen.presentation.compose.screens.model.TextContextMenuAction
 import org.junit.Test
 

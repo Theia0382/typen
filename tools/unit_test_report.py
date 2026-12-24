@@ -3,18 +3,26 @@
 
 빌드 도구의 성공만으로는 실행 0건이나 결과가 없는 클래스를 알 수 없다. 완주의 정의는 QA 문서 "테스트 실행 정책"
 (docs/QA/테스트실행정책.md) §3 이고, 판정의 실행 정본은 이 파일의 verdict() 다. 테스트는 돌리지 않는다 — 먼저
-`./gradlew testDebugUnitTest` 를 돌린 트리에서 부른다.
+`./gradlew test` 를 돌린 트리에서 부른다.
 
 사용:
-  python3 tools/unit_test_report.py <모듈 디렉터리>      (예: app)
+  python3 tools/unit_test_report.py                         모든 모듈 (목록은 settings.gradle.kts 의 include)
+  python3 tools/unit_test_report.py <모듈 디렉터리>...      그 모듈만 (예: app)
+  python3 tools/unit_test_report.py --tasks                 단위 테스트가 있는 모듈의 테스트 작업 이름을 한 줄에 하나씩
   python3 tools/unit_test_report.py --self-test
 
-입력 (모듈 디렉터리 기준):
-  선언 집합  build/tmp/kotlin-classes/debugUnitTest 와 (있으면) build/intermediates/javac/debugUnitTest/classes 에서
-             상수 풀에 org.junit.Test 애너테이션이 있는 클래스
-  결과 집합  build/test-results/testDebugUnitTest/*.xml 의 testsuite 이름
+단위 테스트가 있는 모듈은 `src/test` 아래에 Kotlin · Java 파일이 있는 모듈이다. 그런 모듈에 컴파일 결과나 결과 XML 이 없으면
+통과가 아니라 판정 불가(종료 코드 2)다 — 빌드 명령이 모듈 하나를 빠뜨린 것이다.
+
+입력 (모듈 디렉터리 기준 — `src/main/AndroidManifest.xml` 이 있으면 Android 모듈, 없으면 순수 Kotlin 모듈):
+  선언 집합  상수 풀에 org.junit.Test 애너테이션이 있는 클래스
+             Android  build/tmp/kotlin-classes/debugUnitTest · build/intermediates/javac/debugUnitTest/classes
+             Kotlin   build/classes/kotlin/test · build/classes/java/test
+  결과 집합  결과 XML 의 testsuite 이름
+             Android  build/test-results/testDebugUnitTest · Kotlin  build/test-results/test
 
 출력:
+  MODULE <디렉터리> suites <n> · tests <n> · …              모듈이 둘 이상일 때 모듈마다 한 줄
   TOTAL suites <n> · tests <n> · passed <n> · failures <n> · errors <n> · skipped <n>
   DECLARED <n> / RESULTS <n> / MISSING <n> / EXTRA <n> / SKIPPED-ONLY <n>   (한 줄에 하나)
   이어서 목록 — "MISSING <클래스>" · "EXTRA <클래스>" · "SKIPPED-ONLY <클래스>" · "FAILED <클래스> > <테스트>"
@@ -26,22 +34,44 @@
 선언 집합은 @Test 를 직접 선언한 클래스만 센다. 테스트를 추상 클래스에 두고 상속만 하면 추상 클래스는 MISSING, 하위
 클래스는 EXTRA 로 실패한다 — 테스트 메서드는 실행되는 클래스에 선언한다.
 
-종료 코드: 0 통과 · 1 실행 0건이거나 실패 · 오류 · MISSING · EXTRA · SKIPPED-ONLY 가 있음(자기 검사 실패 포함)
-          · 2 인자 오류, 입력 디렉터리 없음, 읽을 수 없는 결과 XML
+종료 코드: 0 통과 · 1 실행 0건(모듈이 여럿이면 하나라도)이거나 실패 · 오류 · MISSING · EXTRA · SKIPPED-ONLY 가 있음(자기 검사 실패 포함)
+          · 2 인자 오류, 입력 디렉터리 없음, 읽을 수 없는 결과 XML · include, 단위 테스트가 있는 모듈을 하나도 찾지 못함
 """
 
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 import tempfile
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from pathlib import Path
 
-KOTLIN_CLASSES = Path("build/tmp/kotlin-classes/debugUnitTest")
-JAVAC_CLASSES = Path("build/intermediates/javac/debugUnitTest/classes")
-RESULTS = Path("build/test-results/testDebugUnitTest")
+ROOT = Path(__file__).resolve().parent.parent
+SETTINGS = "settings.gradle.kts"
+INCLUDE = re.compile(r'\binclude\((.*?)\)', re.DOTALL)
+MODULE_PATH = re.compile(r'"([^"$]+)"')
+
+
+@dataclass(frozen=True)
+class Layout:
+    """모듈 종류마다 다른 산출물 자리와 테스트 작업 이름."""
+    classes: tuple[Path, ...]
+    results: Path
+    task: str
+
+
+ANDROID = Layout(
+    (Path("build/tmp/kotlin-classes/debugUnitTest"), Path("build/intermediates/javac/debugUnitTest/classes")),
+    Path("build/test-results/testDebugUnitTest"),
+    "testDebugUnitTest",
+)
+KOTLIN = Layout(
+    (Path("build/classes/kotlin/test"), Path("build/classes/java/test")),
+    Path("build/test-results/test"),
+    "test",
+)
 TEST_ANNOTATION = b"Lorg/junit/Test;"
 
 
@@ -73,11 +103,48 @@ class Report:
         return self.tests - self.failures - self.errors - self.skipped
 
 
-def declared_classes(module: Path) -> set[str]:
-    if not (module / KOTLIN_CLASSES).is_dir():
-        raise InputError(f"컴파일된 테스트 클래스 디렉터리가 없다: {module / KOTLIN_CLASSES}")
+def layout_of(module: Path) -> Layout:
+    return ANDROID if (module / "src/main/AndroidManifest.xml").is_file() else KOTLIN
+
+
+def included_modules(root: Path) -> list[str]:
+    """settings.gradle.kts 가 include 하는 Gradle 경로(`:core:document`). 앞의 `:` 은 Gradle 처럼 없어도 된다.
+
+    문자열로 적지 않은 include 는 모듈을 조용히 빠뜨리지 않게 InputError 로 알린다.
+    """
+    settings = root / SETTINGS
+    if not settings.is_file():
+        raise InputError(f"모듈 목록을 읽을 파일이 없다: {settings}")
+    text = re.sub(r"//[^\n]*", "", settings.read_text(encoding="utf-8"))
+    modules = []
+    for call in INCLUDE.findall(text):
+        paths = MODULE_PATH.findall(call)
+        if not paths:
+            raise InputError(f"include 의 모듈 경로를 읽지 못했다: include({call})")
+        modules += [f":{path.lstrip(':')}" for path in paths]
+    return modules
+
+
+def directory_of(gradle_path: str) -> Path:
+    return Path(*gradle_path.strip(":").split(":"))
+
+
+def has_unit_tests(module: Path) -> bool:
+    return any(path.suffix in (".kt", ".java") for path in (module / "src/test").rglob("*"))
+
+
+def tested_modules(root: Path) -> list[str]:
+    paths = [path for path in included_modules(root) if has_unit_tests(root / directory_of(path))]
+    if not paths:
+        raise InputError(f"단위 테스트가 있는 모듈을 {root / SETTINGS} 에서 찾지 못했다")
+    return paths
+
+
+def declared_classes(module: Path, layout: Layout) -> set[str]:
+    if not (module / layout.classes[0]).is_dir():
+        raise InputError(f"컴파일된 테스트 클래스 디렉터리가 없다: {module / layout.classes[0]}")
     names = set()
-    for root in (module / KOTLIN_CLASSES, module / JAVAC_CLASSES):
+    for root in (module / classes for classes in layout.classes):
         for path in root.rglob("*.class"):
             if TEST_ANNOTATION in path.read_bytes():
                 names.add(".".join(path.relative_to(root).with_suffix("").parts))
@@ -85,10 +152,11 @@ def declared_classes(module: Path) -> set[str]:
 
 
 def collect(module: Path) -> Report:
-    report = Report(declared_classes(module))
-    if not (module / RESULTS).is_dir():
-        raise InputError(f"결과 XML 디렉터리가 없다: {module / RESULTS}")
-    for path in sorted((module / RESULTS).glob("*.xml")):
+    layout = layout_of(module)
+    report = Report(declared_classes(module, layout))
+    if not (module / layout.results).is_dir():
+        raise InputError(f"결과 XML 디렉터리가 없다: {module / layout.results}")
+    for path in sorted((module / layout.results).glob("*.xml")):
         try:
             suite = ET.parse(path).getroot()
             name = suite.attrib["name"]
@@ -110,6 +178,21 @@ def collect(module: Path) -> Report:
     return report
 
 
+def merge(reports: list[Report]) -> Report:
+    """모듈 보고서를 하나로 합친다. 클래스의 전체 이름은 저장소에서 유일하다(패키지 하나는 모듈 하나에만 있다)."""
+    total = Report(set())
+    for report in reports:
+        total.declared |= report.declared
+        total.results |= report.results
+        total.skipped_only += report.skipped_only
+        total.failed += report.failed
+        total.tests += report.tests
+        total.failures += report.failures
+        total.errors += report.errors
+        total.skipped += report.skipped
+    return total
+
+
 def verdict(report: Report) -> list[str]:
     """통과가 아닌 사유. 비어 있으면 통과다."""
     reasons = []
@@ -127,11 +210,14 @@ def verdict(report: Report) -> list[str]:
     return reasons
 
 
-def render(report: Report) -> str:
-    reasons = verdict(report)
+def counts(report: Report) -> str:
+    return (f"suites {len(report.results)} · tests {report.tests} · passed {report.passed}"
+            f" · failures {report.failures} · errors {report.errors} · skipped {report.skipped}")
+
+
+def render(report: Report, reasons: list[str]) -> str:
     return "\n".join([
-        f"TOTAL suites {len(report.results)} · tests {report.tests} · passed {report.passed}"
-        f" · failures {report.failures} · errors {report.errors} · skipped {report.skipped}",
+        f"TOTAL {counts(report)}",
         f"DECLARED {len(report.declared)}",
         f"RESULTS {len(report.results)}",
         f"MISSING {len(report.missing)}",
@@ -145,12 +231,32 @@ def render(report: Report) -> str:
     ])
 
 
-def run(module: Path) -> tuple[int, str]:
+def run(modules: list[Path]) -> tuple[int, str]:
     try:
-        report = collect(module)
+        reports = [(module, collect(module)) for module in modules]
     except InputError as ex:
         return 2, str(ex)
-    return (1 if verdict(report) else 0), render(report)
+    total = merge([report for _, report in reports])
+    reasons = verdict(total)
+    # 다른 모듈의 합계에 가려지지 않게, 테스트를 하나도 돌리지 않은 모듈을 따로 본다
+    reasons += [f"{module} 실행 0건" for module, report in reports if report.tests == 0 and total.tests > 0]
+    lines = [f"MODULE {module} {counts(report)}" for module, report in reports] if len(reports) > 1 else []
+    return (1 if reasons else 0), "\n".join([*lines, render(total, reasons)])
+
+
+def run_repository(root: Path) -> tuple[int, str]:
+    try:
+        paths = tested_modules(root)
+    except InputError as ex:
+        return 2, str(ex)
+    return run([root / directory_of(path) for path in paths])
+
+
+def list_tasks(root: Path) -> tuple[int, str]:
+    try:
+        return 0, "\n".join(f"{path}:{layout_of(root / directory_of(path)).task}" for path in tested_modules(root))
+    except InputError as ex:
+        return 2, str(ex)
 
 
 # ── 자기 검사 ────────────────────────────────────────────────────────────────
@@ -158,6 +264,24 @@ def run(module: Path) -> tuple[int, str]:
 def _suite(name: str, body: str, tests: int, failures: int = 0, errors: int = 0, skipped: int = 0) -> str:
     return (f'<testsuite name="{name}" tests="{tests}" skipped="{skipped}" failures="{failures}"'
             f' errors="{errors}">{body}</testsuite>')
+
+
+def _write_module(module: Path, layout: Layout, classes: list[str] | None, results: list[str] | None) -> None:
+    """가짜 빌드 산출물을 쓴다. classes · results 가 None 이면 그 디렉터리를 만들지 않는다."""
+    if layout is ANDROID:
+        (module / "src/main").mkdir(parents=True, exist_ok=True)
+        (module / "src/main/AndroidManifest.xml").write_text("<manifest/>", encoding="utf-8")
+    if classes is not None:
+        package = module / layout.classes[0] / "p"
+        package.mkdir(parents=True)
+        for name in classes:
+            (package / f"{name}.class").write_bytes(b"\xca\xfe" + TEST_ANNOTATION)
+        # 테스트가 아닌 클래스는 선언 집합에 들지 않아야 한다
+        (package / "Helper.class").write_bytes(b"\xca\xfe")
+    if results is not None:
+        (module / layout.results).mkdir(parents=True)
+        for i, text in enumerate(results):
+            (module / layout.results / f"TEST-{i}.xml").write_text(text, encoding="utf-8")
 
 
 def self_test() -> int:
@@ -188,40 +312,75 @@ def self_test() -> int:
         ("깨진 결과 XML", ["ATest"], ["<testsuite"], 2, []),
     ]
     bad = 0
-    for title, classes, results, want_code, want_lines in cases:
-        with tempfile.TemporaryDirectory() as tmp:
-            module = Path(tmp)
-            package = module / KOTLIN_CLASSES / "p"
-            package.mkdir(parents=True)
-            for name in classes:
-                (package / f"{name}.class").write_bytes(b"\xca\xfe" + TEST_ANNOTATION)
-            # 테스트가 아닌 클래스는 선언 집합에 들지 않아야 한다
-            (package / "Helper.class").write_bytes(b"\xca\xfe")
-            if results is not None:
-                (module / RESULTS).mkdir(parents=True)
-                for i, text in enumerate(results):
-                    (module / RESULTS / f"TEST-{i}.xml").write_text(text, encoding="utf-8")
-            code, out = run(module)
+    total = 0
+
+    def check(title: str, code: int, out: str, want_code: int, want_lines: list[str]) -> None:
+        nonlocal bad, total
+        total += 1
         absent = [line for line in want_lines if line not in out.splitlines()]
         if code == want_code and not absent:
             print(f"  ok   {title}")
         else:
             bad += 1
             print(f"  FAIL {title} — 종료 코드 {code}(기대 {want_code}), 없는 줄 {absent}\n{out}")
-    print(f"자기 검사: {len(cases) - bad}/{len(cases)}")
+
+    for title, classes, results, want_code, want_lines in cases:
+        for layout in (ANDROID, KOTLIN):
+            with tempfile.TemporaryDirectory() as tmp:
+                module = Path(tmp)
+                _write_module(module, layout, classes, results)
+                check(f"{title} ({layout.task})", *run([module]), want_code, want_lines)
+
+    # 저장소 단위 — 모듈 목록은 settings.gradle.kts 에서 온다. (이름, 모듈별 (배치, 클래스, 결과), 종료 코드, 있어야 할 줄)
+    settings = ('pluginManagement { includeBuild("build-logic") }\ninclude(":app")\ninclude("core:document", ":bench")\n'
+                '// include(":gone")\n')
+    both = {"app": (ANDROID, ["ATest"], [ok_a]), "core/document": (KOTLIN, ["BTest"], [ok_b])}
+    repository_cases = [
+        ("두 모듈 모두 통과 · 테스트 없는 모듈은 세지 않음", both, 0,
+         ["TOTAL suites 2 · tests 2 · passed 2 · failures 0 · errors 0 · skipped 0", "DECLARED 2", "VERDICT PASS"]),
+        ("모듈 하나의 결과가 통째로 없음", {**both, "core/document": (KOTLIN, ["BTest"], None)}, 2, []),
+        ("모듈 하나가 컴파일되지 않음", {**both, "core/document": (KOTLIN, None, None)}, 2, []),
+        ("모듈 하나의 실패가 합계에 드러남",
+         {**both, "core/document": (KOTLIN, ["BTest"], [
+             _suite("p.BTest", '<testcase name="b" classname="p.BTest"><failure/></testcase>', 1, failures=1)])}, 1,
+         ["FAILED p.BTest > b", "VERDICT FAIL (failures 1)"]),
+        ("모듈 하나만 실행 0건", {**both, "core/document": (KOTLIN, [], [])}, 1, ["TOTAL suites 1 · tests 1 · passed 1"
+         " · failures 0 · errors 0 · skipped 0", "MISSING 0"]),
+        ("단위 테스트가 있는 모듈이 없음", {}, 2, []),
+    ]
+    for title, modules, want_code, want_lines in repository_cases:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / SETTINGS).write_text(settings, encoding="utf-8")
+            (root / "bench/src/main").mkdir(parents=True)
+            for directory, (layout, classes, results) in modules.items():
+                (root / directory / "src/test").mkdir(parents=True)
+                (root / directory / "src/test/Sample.kt").write_text("", encoding="utf-8")
+                _write_module(root / directory, layout, classes, results)
+            check(title, *run_repository(root), want_code, want_lines)
+            if modules is both:
+                check("테스트 작업 목록", *list_tasks(root), 0, [":app:testDebugUnitTest", ":core:document:test"])
+                (root / SETTINGS).write_text(settings + "include(extraModule)\n", encoding="utf-8")
+                check("문자열이 아닌 include", *list_tasks(root), 2, [])
+
+    print(f"자기 검사: {total - bad}/{total}")
     return 1 if bad else 0
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="JVM 단위 테스트 결과 집계 · 완주 판정")
-    parser.add_argument("module", nargs="?", type=Path, help="모듈 디렉터리 (예: app)")
+    parser.add_argument("modules", nargs="*", type=Path, help="모듈 디렉터리 (예: app). 없으면 모든 모듈")
+    parser.add_argument("--tasks", action="store_true", help="단위 테스트가 있는 모듈의 테스트 작업 이름을 낸다")
     parser.add_argument("--self-test", action="store_true", help="이 도구의 판정을 가짜 입력으로 검사한다")
     args = parser.parse_args()
     if args.self_test:
         return self_test()
-    if args.module is None:
-        parser.error("모듈 디렉터리를 준다 (예: app)")
-    code, out = run(args.module)
+    if args.tasks:
+        code, out = list_tasks(ROOT)
+    elif args.modules:
+        code, out = run(args.modules)
+    else:
+        code, out = run_repository(ROOT)
     print(out, file=sys.stderr if code == 2 else sys.stdout)
     return code
 

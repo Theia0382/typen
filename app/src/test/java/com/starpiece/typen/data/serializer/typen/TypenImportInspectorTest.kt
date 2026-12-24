@@ -1,10 +1,10 @@
 package com.starpiece.typen.data.serializer.typen
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.TestBodies
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.exception.CorruptedContainerException
-import com.starpiece.typen.domain.exception.InputTooLargeException
+import com.starpiece.typen.core.document.testing.TestBodies
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.exception.CorruptedContainerException
+import com.starpiece.typen.core.document.exception.InputTooLargeException
 import com.starpiece.typen.testing.TypenFixtureFactory
 import com.starpiece.typen.testing.ImportFixtureFiles
 import org.junit.Assert.assertThrows

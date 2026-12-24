@@ -17,7 +17,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.BaseTest
-import com.starpiece.typen.domain.document.OverlayReorder
+import com.starpiece.typen.core.document.OverlayReorder
 import com.starpiece.typen.presentation.compose.screens.model.SelectedElementDeleteTarget
 import com.starpiece.typen.presentation.compose.screens.model.SelectedElementMenuAction
 import com.starpiece.typen.presentation.compose.screens.model.isEnabledFor

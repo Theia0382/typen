@@ -1,7 +1,7 @@
 package com.starpiece.typen.presentation.rendering
 
-import com.starpiece.typen.domain.document.body.BodyLookup
-import com.starpiece.typen.domain.layout.model.RectEMU
+import com.starpiece.typen.core.document.body.BodyLookup
+import com.starpiece.typen.core.document.geometry.RectEMU
 
 /**
  * 매체별 렌더링 파라미터 — 매체 차이와 그 렌더가 읽는 원본 출처. 동일 RenderingPipeline.renderPage 가 매체에 따라

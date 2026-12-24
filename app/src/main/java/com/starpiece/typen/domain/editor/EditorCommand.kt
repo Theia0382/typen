@@ -1,15 +1,15 @@
 package com.starpiece.typen.domain.editor
 
-import com.starpiece.typen.domain.document.OverlayReorder
-import com.starpiece.typen.domain.document.model.ElementId
-import com.starpiece.typen.domain.document.model.FormulaPiece
-import com.starpiece.typen.domain.document.model.PageElement
-import com.starpiece.typen.domain.document.model.PageId
-import com.starpiece.typen.domain.document.model.PageSettings
-import com.starpiece.typen.domain.document.model.ParagraphId
-import com.starpiece.typen.domain.document.model.TextFormat
+import com.starpiece.typen.core.document.OverlayReorder
+import com.starpiece.typen.core.document.geometry.PointEMU
+import com.starpiece.typen.core.document.model.ElementId
+import com.starpiece.typen.core.document.model.FormulaPiece
+import com.starpiece.typen.core.document.model.PageElement
+import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.core.document.model.PageSettings
+import com.starpiece.typen.core.document.model.ParagraphId
+import com.starpiece.typen.core.document.model.TextFormat
 import com.starpiece.typen.domain.editor.fragment.FlowFragment
-import com.starpiece.typen.domain.layout.model.PointEMU
 
 /**
  * 사용자 액션을 표현하는 sealed interface — Editor 현재 single dispatch 진입점.
@@ -160,7 +160,7 @@ sealed interface EditorCommand {
      * 수식 조각의 결과는 그 글자 크기로 조판한 것이어야 유효하다(아니면 자리 표지로 그려지고 편집 화면을 다시 열 때 채워진다).
      * 커서는 넣은 수식 뒤로 간다. 비-collapsed selection 이면 `execute` 의 공통 프롤로그가 범위를 먼저 삭제한 뒤 넣는다.
      *
-     * 인라인 표시 형식이면 커서 자리에 수식 Run 하나, 블록 표시 형식([com.starpiece.typen.domain.formula.FormulaDisplay.BLOCK])
+     * 인라인 표시 형식이면 커서 자리에 수식 Run 하나, 블록 표시 형식([com.starpiece.typen.core.document.formula.FormulaDisplay.BLOCK])
      * 이면 커서 자리에서 문단을 나눠 그 사이에 블록 수식 문단(수식 하나만 담은 문단 — 커서가 문단 머리면 그 앞, 끝이면 뒤, 빈
      * 문단이면 그 문단)을 넣는다(editor Spec §36 · ADR-0288).
      *
@@ -525,16 +525,16 @@ sealed interface EditorCommand {
      *
      * # element 좌표는 호출자 책임
      *
-     * [element] 의 **effective 위치**(base geometry + [com.starpiece.typen.domain.layout.model.ElementTransform])
+     * [element] 의 **effective 위치**(base geometry + [com.starpiece.typen.core.document.geometry.ElementTransform])
      * 가 [toPageId] page-local 로 정합하며, cross-page 변위는 transform.offset 에 담깁니다 (base geometry /
      * vertices 는 rebase 하지 않습니다). Editor(Domain Layer)는 좌표를 해석하지 않고 id 매칭으로 이동만
      * 수행합니다(도메인 순수성 — geometry 모델·직렬화 무변경).
      *
      * # 대상 page 분기
      *
-     * - [toPageId] 가 [com.starpiece.typen.domain.document.model.PermanentPage] → `overlays`
+     * - [toPageId] 가 [com.starpiece.typen.core.document.model.PermanentPage] → `overlays`
      *   단순 append (격상 트리거 0), outcome [ExecutionOutcome.Success].
-     * - [toPageId] 가 [com.starpiece.typen.domain.document.model.EphemeralPage] → 격상 트리거
+     * - [toPageId] 가 [com.starpiece.typen.core.document.model.EphemeralPage] → 격상 트리거
      *   발동([AddOverlay] 대칭, I-EP1 보존), outcome [ExecutionOutcome.OverlayAdded].
      *
      * **outcome** — `EditorResult.outcome`:
@@ -552,7 +552,7 @@ sealed interface EditorCommand {
      *           id 부재 시 NoOp.
      * @property toPageId 추가 대상 target Page 의 [PageId]. not found 시 NoOp.
      * @property element 재귀속할 완성된 [PageElement] (effective 위치 = base geometry +
-     *           [com.starpiece.typen.domain.layout.model.ElementTransform] 가 [toPageId] page-local 로
+     *           [com.starpiece.typen.core.document.geometry.ElementTransform] 가 [toPageId] page-local 로
      *           정합; cross-page 변위는 transform.offset 에 담기고 base geometry 는 rebase 하지 않음).
      */
     data class RelocateOverlay(
@@ -629,9 +629,9 @@ sealed interface EditorCommand {
      * overlay 순서 조정 — 겹침 층 안에서 element 하나를 [reorder] 만큼 옮긴다.
      *
      * [pageId] 의 PermanentPage 의 `overlays` 에서 [elementId] 를 [reorder]
-     * ([com.starpiece.typen.domain.document.OverlayReorder]) 로 옮긴 결과를
-     * `overlays.reordered(elementId, reorder)`(`domain/document/OverlayReorder.kt`)로 구한다.
-     * 대상의 겹침 층([com.starpiece.typen.domain.document.model.StackingTier])은 바뀌지
+     * ([com.starpiece.typen.core.document.OverlayReorder]) 로 옮긴 결과를
+     * `overlays.reordered(elementId, reorder)`(`core/document/OverlayReorder.kt`)로 구한다.
+     * 대상의 겹침 층([com.starpiece.typen.core.document.model.StackingTier])은 바뀌지
      * 않는다 — 이동은 같은 겹침 층을 공유하는 이웃 범위로 한정된다.
      *
      * **이웃은 execute 시점 문서에서 해상된다** — 이 명령은 대상 id 와 연산만 싣는 의미 연산이고,
@@ -686,20 +686,20 @@ sealed interface EditorCommand {
      * 대상은 호출자가 정한다 — 편집 화면은 사이드바가 하이라이트하는 페이지를 싣는다(참고:
      * editor Spec §8.7.1). 커서 · selection 은 대상 해상에 쓰이지 않는다. [pageId] 가 문서에 없으면
      * [ExecutionOutcome.NoOp] 이고, [pageId] 를 그대로 대상으로 삼는다 —
-     * [com.starpiece.typen.domain.document.findOwningPermanentPage] 로의 owner 정규화 폴백은
+     * [com.starpiece.typen.core.document.findOwningPermanentPage] 로의 owner 정규화 폴백은
      * 없다(EphemeralPage 면 그 밴드 자체가 대상). 대상 타입에 따라 거동이 갈린다:
      *
-     * - 대상이 [com.starpiece.typen.domain.document.model.PermanentPage] 이고 자식
-     *   [com.starpiece.typen.domain.document.model.EphemeralPage] 를 보유하면, 첫 자식을
+     * - 대상이 [com.starpiece.typen.core.document.model.PermanentPage] 이고 자식
+     *   [com.starpiece.typen.core.document.model.EphemeralPage] 를 보유하면, 첫 자식을
      *   [com.starpiece.typen.domain.layout.LayoutEngine.promote] 로 격상시켜 승계한 뒤 (자식이 없어진) 원 페이지를 제거한다
      *   (자식 동반 소멸이 아니라 자식 승계).
-     * - 대상이 무자식 [com.starpiece.typen.domain.document.model.PermanentPage] 이면 그
+     * - 대상이 무자식 [com.starpiece.typen.core.document.model.PermanentPage] 이면 그
      *   페이지만 단순 제거한다.
-     * - 대상이 [com.starpiece.typen.domain.document.model.EphemeralPage] 이면, promotion
+     * - 대상이 [com.starpiece.typen.core.document.model.EphemeralPage] 이면, promotion
      *   없이 그 페이지가 표시하던 owner flow 의 범위를 삭제하고 표준 reflow 로 나머지 체인을
      *   재접합한다 — 그 범위의 텍스트는 영구 삭제된다 (Undo 로만 복원).
      * - Document 의 유일 남은 page 를 대상으로 하면 [ExecutionOutcome.NoOp] (삭제 시 Document
-     *   가 완전히 비게 되므로 차단 — [com.starpiece.typen.domain.document.canDeletePage]
+     *   가 완전히 비게 되므로 차단 — [com.starpiece.typen.core.document.canDeletePage]
      *   단일 정의).
      *
      * 삭제 뒤 커서는 지워지는 범위 밖이면 같은 글자 앞에 남고(격상 · 접합으로 문단 id 가 바뀌면
@@ -746,17 +746,17 @@ sealed interface EditorCommand {
      * dispatch 합니다.
      *
      * **처리 (`Formatting.applyPageSettings`)**:
-     * 1. [pageId] 의 [com.starpiece.typen.domain.document.model.Page] 검색
-     *    ([com.starpiece.typen.domain.document.findPage]) — 미발견 시 [ExecutionOutcome.NoOp]
+     * 1. [pageId] 의 [com.starpiece.typen.core.document.model.Page] 검색
+     *    ([com.starpiece.typen.core.document.findPage]) — 미발견 시 [ExecutionOutcome.NoOp]
      *    + Document 무변동.
-     * 2. 대상 Page 가 [com.starpiece.typen.domain.document.model.EphemeralPage] 인 경우
+     * 2. 대상 Page 가 [com.starpiece.typen.core.document.model.EphemeralPage] 인 경우
      *    [ExecutionOutcome.NoOp] + Document 무변동 (
      *    PermanentPage 만 허용. EphemeralPage 의 pageSettings 는 부모 PermanentPage 사본 — I-EP2
      *    invariant 에 의해 자식 EphemeralPage 의 pageSettings 변경은 반드시 부모 PermanentPage
      *    PageId 입력으로만 수행 가능).
-     * 3. 대상 [com.starpiece.typen.domain.document.model.PermanentPage] 의 pageSettings 를
+     * 3. 대상 [com.starpiece.typen.core.document.model.PermanentPage] 의 pageSettings 를
      *    [pageSettings] 로 교체 (immutable copy-on-write — flow / ephemeralPageIds 보존). overlays 는
-     *    새 페이지 사각형 기준으로 [com.starpiece.typen.domain.document.model.translatedIntoPage] 를
+     *    새 페이지 사각형 기준으로 [com.starpiece.typen.domain.layout.translatedIntoPage] 를
      *    적용한다 — 새 치수에서 페이지 밖에 놓이게 된 도형·이미지는 같은 명령 안에서 페이지 안으로
      *    평행 이동하고(되돌리면 용지와 위치가 함께 돌아온다), 손글씨와 이미 안에 있는 element 는 같은
      *    인스턴스로 남는다.

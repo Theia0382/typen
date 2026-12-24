@@ -2,9 +2,9 @@ package com.starpiece.typen.data.serializer.typen
 
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.typen.BaseTest
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.PageId
-import com.starpiece.typen.domain.document.model.PermanentPage
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.domain.layout.LayoutEngineImpl
 import com.starpiece.typen.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.typen.domain.layout.fixtures.LayoutEngineV2Fixtures
@@ -15,10 +15,10 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import com.starpiece.typen.deserializeDocument
 import com.starpiece.typen.serialize
-import com.starpiece.typen.TestImageLodEncoder
+import com.starpiece.typen.core.document.testing.TestImageLodEncoder
 
 /**
- * 오버플로 자식 [com.starpiece.typen.domain.document.model.EphemeralPage] id 안정화가
+ * 오버플로 자식 [com.starpiece.typen.core.document.model.EphemeralPage] id 안정화가
  * `.typen` 직렬화 round-trip 을 거쳐도 성립하는지 확인하는 흡수 검증 가드 — 순수 JVM.
  *
  * 자식 chain 길이가 불변인 두 reflow 를 각각 저장하면, 순번 재사용(pool = 로드된 문서 자신의

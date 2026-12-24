@@ -1,12 +1,13 @@
 package com.starpiece.typen.domain.editor.engine
 
+import com.starpiece.typen.core.document.findNextNonEmptyFlowPermanentPage
+import com.starpiece.typen.core.document.findOwningPermanentPage
+import com.starpiece.typen.core.document.findPreviousNonEmptyFlowPermanentPage
+import com.starpiece.typen.core.document.geometry.PointEMU
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.PageId
 import com.starpiece.typen.domain.common.logging.Logger
 import com.starpiece.typen.domain.common.logging.identityHex
-import com.starpiece.typen.domain.document.findNextNonEmptyFlowPermanentPage
-import com.starpiece.typen.domain.document.findOwningPermanentPage
-import com.starpiece.typen.domain.document.findPreviousNonEmptyFlowPermanentPage
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.PageId
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.CursorTarget
 import com.starpiece.typen.domain.editor.EditorResult
@@ -19,7 +20,6 @@ import com.starpiece.typen.domain.editor.MoveGranularity
 import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.domain.layout.TextGeometryQuery
 import com.starpiece.typen.domain.layout.model.CursorAffinity
-import com.starpiece.typen.domain.layout.model.PointEMU
 import com.starpiece.typen.domain.layout.model.VerticalDirection
 
 /**
@@ -358,7 +358,7 @@ internal class CursorNavigation(
      * - cursor.charOffset > 0 → charOffset 1 감소 (paragraph 안 단순 이동).
      * - cursor.charOffset == 0 + 직전 paragraph 존재 (같은 PermanentPage 안) → 그 끝 (charOffset == previousLength).
      * - cursor.charOffset == 0 + owner PermanentPage 의 첫 paragraph →
-     *   [com.starpiece.typen.domain.document.findPreviousNonEmptyFlowPermanentPage] 로 빈 flow
+     *   [com.starpiece.typen.core.document.findPreviousNonEmptyFlowPermanentPage] 로 빈 flow
      *   PermanentPage 를 건너뛴 첫 PermanentPage 를 찾아 그 마지막 paragraph 의 끝으로 이동한다.
      *   Document 처음까지 없으면 null.
      * - granularity != Character → null (이 경로는 Character 단위만 해상한다).
@@ -401,7 +401,7 @@ internal class CursorNavigation(
      * - cursor.charOffset < paragraphLength → charOffset 1 증가.
      * - cursor.charOffset == paragraphLength + 다음 paragraph 존재 (같은 PermanentPage 안) → 그 시작.
      * - cursor.charOffset == paragraphLength + owner PermanentPage 의 마지막 paragraph →
-     *   [com.starpiece.typen.domain.document.findNextNonEmptyFlowPermanentPage] 로 빈 flow
+     *   [com.starpiece.typen.core.document.findNextNonEmptyFlowPermanentPage] 로 빈 flow
      *   PermanentPage 를 건너뛴 다음 PermanentPage 를 찾아 그 첫 paragraph 의 시작으로 이동한다.
      *   Document 끝까지 없으면 null.
      * - granularity != Character → null (이 경로는 Character 단위만 해상한다).

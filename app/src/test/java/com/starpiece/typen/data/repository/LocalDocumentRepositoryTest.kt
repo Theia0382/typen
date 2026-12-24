@@ -3,15 +3,15 @@ package com.starpiece.typen.data.repository
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.data.file.FileManager
 import com.starpiece.typen.data.serializer.DocumentSerializer
-import com.starpiece.typen.domain.document.exception.DomainInvariantViolation
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.exception.DeserializationException
+import com.starpiece.typen.core.document.exception.DomainInvariantViolation
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.exception.DeserializationException
 import io.mockk.coEvery
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
-import com.starpiece.typen.domain.document.repository.OpenedDocument
-import com.starpiece.typen.domain.document.body.MemoryBodyStore
+import com.starpiece.typen.core.document.repository.OpenedDocument
+import com.starpiece.typen.core.document.body.MemoryBodyStore
 
 /**
  * [LocalDocumentRepository.openDocument] 단위 테스트 — T10 (F9 로드 일원화 회귀 가드).

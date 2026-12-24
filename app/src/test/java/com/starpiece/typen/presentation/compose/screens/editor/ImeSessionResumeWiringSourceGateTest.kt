@@ -2,7 +2,7 @@ package com.starpiece.typen.presentation.compose.screens.editor
 
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.testing.kotlinCodeOnly
+import com.starpiece.typen.sourcegate.kotlinCodeOnly
 import org.junit.Test
 import java.io.File
 

@@ -1,7 +1,7 @@
 package com.starpiece.typen.data.serializer.typen
 
+import com.starpiece.typen.core.document.exception.InvalidTypenFormatException
 import com.starpiece.typen.data.serializer.typen.io.NoCloseInputStream
-import com.starpiece.typen.domain.exception.InvalidTypenFormatException
 import java.io.BufferedInputStream
 import java.io.InputStream
 import java.util.zip.ZipEntry

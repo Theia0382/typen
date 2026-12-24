@@ -1,7 +1,7 @@
 package com.starpiece.typen.presentation.compose.screens.input
 
 import androidx.compose.ui.unit.IntSize
-import com.starpiece.typen.domain.document.model.Document
+import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.domain.layout.TransformState
 import com.starpiece.typen.presentation.gesture.GestureAction
 import com.starpiece.typen.presentation.layout.ViewportPivot

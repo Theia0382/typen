@@ -1,8 +1,8 @@
 package com.starpiece.typen.domain.editor
 
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.ParagraphId
-import com.starpiece.typen.domain.document.model.PermanentPage
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.ParagraphId
+import com.starpiece.typen.core.document.model.PermanentPage
 
 /**
  * [orderSelectionByDocumentPosition] 의 결과 — start (앞쪽) / end (뒤쪽) cursor pair.
@@ -78,7 +78,7 @@ internal fun absoluteParagraphIndex(
  *
  * 동일 paragraph 면 charOffset 비교(단축 갈래 — owner 해상을 하지 않고도 non-null 을
  * 반환하므로, 파괴 연산 호출자는 이 non-null 을 owner 해상 보장으로 여기지 말고 각자
- * [com.starpiece.typen.domain.document.findOwningPermanentPage] 로 명시 재검사해야
+ * [com.starpiece.typen.core.document.findOwningPermanentPage] 로 명시 재검사해야
  * 한다). 다른 paragraph 면 [orderSelectionByDocumentPositionOrNull] 에 위임한다 — 그
  * 변형이 anchor / focus 각각의 Document 전역 paragraph index([absoluteParagraphIndex])를
  * 한 번씩만 구해 어느 한쪽이라도 미해상(어느 PermanentPage 에도 없음)이면 `null` 을

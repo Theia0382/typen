@@ -1,6 +1,6 @@
 package com.starpiece.typen.domain.editor.model
 
-import com.starpiece.typen.domain.document.model.TextFormat
+import com.starpiece.typen.core.document.model.TextFormat
 import org.junit.Test
 import org.junit.Assert.*
 

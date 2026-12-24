@@ -8,22 +8,24 @@ import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.data.serializer.DocumentSerializer
 import com.starpiece.typen.data.serializer.OpenMode
 import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
-import com.starpiece.typen.domain.document.body.bodyKeys
-import com.starpiece.typen.domain.document.body.StrokePoints
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.ImageElement
-import com.starpiece.typen.domain.document.model.StrokeElement
-import com.starpiece.typen.domain.document.repository.DocumentRepository
-import com.starpiece.typen.domain.document.repository.OpenedDocument
+import com.starpiece.typen.core.document.body.bodyKeys
+import com.starpiece.typen.core.document.body.StrokePoints
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.ImageElement
+import com.starpiece.typen.core.document.model.StrokeElement
+import com.starpiece.typen.core.document.repository.DocumentRepository
+import com.starpiece.typen.core.document.repository.OpenedDocument
 import com.starpiece.typen.domain.export.PdfExporter
 import com.starpiece.typen.domain.image.ImageEngine
-import com.starpiece.typen.domain.layout.model.RectEMU
+import com.starpiece.typen.core.document.geometry.RectEMU
 import com.starpiece.typen.domain.library.model.SaveFailureReason
 import com.starpiece.typen.domain.library.repository.LibraryRepository
 import com.starpiece.typen.domain.library.repository.RecoverySnapshotStore
 import com.starpiece.typen.domain.library.repository.SaveDocumentOutcome
 import com.starpiece.typen.domain.library.thumbnail.ThumbnailGenerator
 import com.starpiece.typen.presentation.rendering.StrokePathGenerator
+import com.starpiece.typen.core.document.testing.TestBodies
+import com.starpiece.typen.core.document.testing.TestMedia
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
@@ -111,7 +113,7 @@ fun ImageEngine.buildImage(media: TestMedia, mimeType: String, bounds: RectEMU):
     buildImage(media.key, ImageLodForTest, mimeType, bounds)
 
 /** 테스트 이미지의 LOD — 테스트 바이트는 디코딩되지 않는다. */
-val ImageLodForTest = com.starpiece.typen.domain.document.body.ImageLod.Undecodable
+val ImageLodForTest = com.starpiece.typen.core.document.body.ImageLod.Undecodable
 
 /** 획 element 의 원본 점 열(절대 EMU) — [TestBodies.store] 에서. */
 fun StrokeElement.pointSourceForTest() =

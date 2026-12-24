@@ -1,18 +1,18 @@
 package com.starpiece.typen.domain.editor.fragment
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.domain.document.model.FormulaPiece
-import com.starpiece.typen.domain.document.model.TextFormat
-import com.starpiece.typen.domain.formula.FormulaDiagnostic
-import com.starpiece.typen.domain.formula.FormulaDigests
-import com.starpiece.typen.domain.formula.FormulaDisplay
-import com.starpiece.typen.domain.formula.FormulaFailureKind
-import com.starpiece.typen.domain.formula.FormulaFontIdentity
-import com.starpiece.typen.domain.formula.FormulaLayout
-import com.starpiece.typen.domain.formula.FormulaLayoutKey
-import com.starpiece.typen.domain.formula.FormulaRequest
-import com.starpiece.typen.domain.formula.FormulaTypesetResult
-import com.starpiece.typen.domain.formula.FormulaTypesetter
+import com.starpiece.typen.core.document.formula.FormulaDiagnostic
+import com.starpiece.typen.core.document.formula.FormulaDigests
+import com.starpiece.typen.core.document.formula.FormulaDisplay
+import com.starpiece.typen.core.document.formula.FormulaFailureKind
+import com.starpiece.typen.core.document.formula.FormulaFontIdentity
+import com.starpiece.typen.core.document.formula.FormulaLayout
+import com.starpiece.typen.core.document.formula.FormulaLayoutKey
+import com.starpiece.typen.core.document.formula.FormulaRequest
+import com.starpiece.typen.core.document.formula.FormulaTypesetResult
+import com.starpiece.typen.core.document.formula.FormulaTypesetter
+import com.starpiece.typen.core.document.model.FormulaPiece
+import com.starpiece.typen.core.document.model.TextFormat
 import org.junit.Test
 
 /**

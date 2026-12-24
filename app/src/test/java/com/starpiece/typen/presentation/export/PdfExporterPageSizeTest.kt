@@ -1,19 +1,19 @@
 package com.starpiece.typen.presentation.export
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.domain.document.model.EphemeralPage
-import com.starpiece.typen.domain.document.model.FlowRange
-import com.starpiece.typen.domain.document.model.PageId
-import com.starpiece.typen.domain.document.model.PageSettings
-import com.starpiece.typen.domain.document.model.PageSize
-import com.starpiece.typen.domain.document.model.Paragraph
-import com.starpiece.typen.domain.document.model.ParagraphFormat
-import com.starpiece.typen.domain.document.model.ParagraphId
-import com.starpiece.typen.domain.document.model.PermanentPage
-import com.starpiece.typen.domain.document.model.Run
-import com.starpiece.typen.domain.document.model.RunId
-import com.starpiece.typen.domain.document.model.TextFlow
-import com.starpiece.typen.domain.document.model.TextFormat
+import com.starpiece.typen.core.document.model.EphemeralPage
+import com.starpiece.typen.core.document.model.FlowRange
+import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.core.document.model.PageSettings
+import com.starpiece.typen.core.document.model.PageSize
+import com.starpiece.typen.core.document.model.Paragraph
+import com.starpiece.typen.core.document.model.ParagraphFormat
+import com.starpiece.typen.core.document.model.ParagraphId
+import com.starpiece.typen.core.document.model.PermanentPage
+import com.starpiece.typen.core.document.model.Run
+import com.starpiece.typen.core.document.model.RunId
+import com.starpiece.typen.core.document.model.TextFlow
+import com.starpiece.typen.core.document.model.TextFormat
 import org.junit.Test
 
 /**
@@ -124,7 +124,7 @@ class PdfExporterPageSizeTest {
 
     /**
      * [EphemeralPage] 는 [PermanentPage] 와 마찬가지로 [pdfPageSizePt] 가 `page.pageSettings` 만 읽는 sealed
-     * [com.starpiece.typen.domain.document.model.Page] 다형 경로를 탄다 — 부모가 A5 인 EphemeralPage(부모 페이지 설정의
+     * [com.starpiece.typen.core.document.model.Page] 다형 경로를 탄다 — 부모가 A5 인 EphemeralPage(부모 페이지 설정의
      * 사본)도 A5 와 같은 (420, 595) 를 산출해야 한다.
      */
     @Test

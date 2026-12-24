@@ -1,10 +1,10 @@
 package com.starpiece.typen.application.autosave
 
+import com.starpiece.typen.core.document.body.BodyStore
+import com.starpiece.typen.core.document.body.MemoryBodyStore
+import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.domain.common.logging.Logger
 import com.starpiece.typen.domain.common.logging.NoOpLogger
-import com.starpiece.typen.domain.document.body.BodyStore
-import com.starpiece.typen.domain.document.body.MemoryBodyStore
-import com.starpiece.typen.domain.document.model.Document
 import com.starpiece.typen.domain.library.model.LibraryItem
 import com.starpiece.typen.domain.library.model.SaveFailureReason
 import com.starpiece.typen.domain.library.repository.LibraryRepository

@@ -1,7 +1,8 @@
 package com.starpiece.typen.domain.layout
 
-import com.starpiece.typen.domain.layout.model.PointEMU
-import com.starpiece.typen.domain.layout.model.RectEMU
+import com.starpiece.typen.core.document.geometry.PointEMU
+import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.core.document.geometry.Vec2
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.roundToLong
@@ -12,7 +13,7 @@ import kotlin.math.sqrt
  * 도형·이미지 배치 경계의 페이지 사각형 배치 산식 SSoT.
  *
  * 도형·이미지는 잉크 경계(회전·이동이 반영된 축 정렬 경계 상자를 선 잉크 돌출만큼 넓힌 경계 —
- * [com.starpiece.typen.domain.document.model.inkBoundsEmu])가 owner 페이지 사각형
+ * [com.starpiece.typen.core.document.model.inkBoundsEmu])가 owner 페이지 사각형
  * (`pageSettings.pageSize.toRectEMU()` — committed 렌더의 element clip 과 같은 사각형) 안에
  * 머문다 — 벽에 닿은 선이 잘리지 않는다. 이 object 는 사각형(과 사각형을 내는 함수)만 받으며, 어떤 경계를
  * 넘길지는 호출측이 정한다(배치 경로는 모두 잉크 경계를 넘긴다).

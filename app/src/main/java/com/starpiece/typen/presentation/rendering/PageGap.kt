@@ -1,6 +1,6 @@
 package com.starpiece.typen.presentation.rendering
 
-import com.starpiece.typen.domain.layout.CoordinateSystem
+import com.starpiece.typen.core.document.geometry.CoordinateSystem
 
 /**
  * 편집 화면에서 이웃한 두 페이지 사이 주축 간격과, 그 간격을 나누는 소속 띠 규칙의 단일 출처.

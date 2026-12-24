@@ -1,11 +1,11 @@
 package com.starpiece.typen.data.file
 
 import android.content.Context
+import com.starpiece.typen.core.document.exception.FileNotFoundException
+import com.starpiece.typen.core.document.exception.IOException
 import com.starpiece.typen.data.serializer.typen.TypenFormat
 import com.starpiece.typen.domain.common.logging.Logger
 import com.starpiece.typen.domain.common.logging.NoOpLogger
-import com.starpiece.typen.domain.exception.FileNotFoundException
-import com.starpiece.typen.domain.exception.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File

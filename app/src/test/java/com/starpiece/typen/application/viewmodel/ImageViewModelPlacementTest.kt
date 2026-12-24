@@ -8,32 +8,32 @@ import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.typen.BaseTest
 import com.starpiece.typen.ReachabilityProbe
-import com.starpiece.typen.domain.document.format.MediaFormat
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.DocumentId
-import com.starpiece.typen.domain.document.model.ImageElement
-import com.starpiece.typen.domain.document.model.PageId
-import com.starpiece.typen.domain.document.model.PageSettings
-import com.starpiece.typen.domain.document.model.PageSize
-import com.starpiece.typen.domain.document.model.Paragraph
-import com.starpiece.typen.domain.document.model.ParagraphFormat
-import com.starpiece.typen.domain.document.model.ParagraphId
-import com.starpiece.typen.domain.document.model.PermanentPage
-import com.starpiece.typen.domain.document.model.Run
-import com.starpiece.typen.domain.document.model.RunId
-import com.starpiece.typen.domain.document.model.TextFlow
-import com.starpiece.typen.domain.document.model.TextFormat
+import com.starpiece.typen.core.document.format.MediaFormat
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.DocumentId
+import com.starpiece.typen.core.document.model.ImageElement
+import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.core.document.model.PageSettings
+import com.starpiece.typen.core.document.model.PageSize
+import com.starpiece.typen.core.document.model.Paragraph
+import com.starpiece.typen.core.document.model.ParagraphFormat
+import com.starpiece.typen.core.document.model.ParagraphId
+import com.starpiece.typen.core.document.model.PermanentPage
+import com.starpiece.typen.core.document.model.Run
+import com.starpiece.typen.core.document.model.RunId
+import com.starpiece.typen.core.document.model.TextFlow
+import com.starpiece.typen.core.document.model.TextFormat
 import com.starpiece.typen.domain.editor.DefaultUndoStack
 import com.starpiece.typen.domain.editor.EditorEngineImpl
 import com.starpiece.typen.domain.image.ImageEngineImpl
 import com.starpiece.typen.domain.image.PixelSize
-import com.starpiece.typen.domain.image.model.MediaBytes
+import com.starpiece.typen.core.document.image.MediaBytes
 import com.starpiece.typen.domain.layout.LayoutEngineImpl
 import com.starpiece.typen.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.typen.domain.layout.fixtures.MockSingleLineBreaker
 import com.starpiece.typen.domain.layout.fixtures.MockTextMeasurement
-import com.starpiece.typen.domain.layout.model.PointEMU
-import com.starpiece.typen.domain.layout.model.RectEMU
+import com.starpiece.typen.core.document.geometry.PointEMU
+import com.starpiece.typen.core.document.geometry.RectEMU
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
@@ -49,15 +49,15 @@ import java.io.ByteArrayInputStream
 import java.lang.ref.WeakReference
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
-import com.starpiece.typen.TestBodies
+import com.starpiece.typen.core.document.testing.TestBodies
 import com.starpiece.typen.FakeImageIntake
-import com.starpiece.typen.TestEncodedImageLodEncoder
-import com.starpiece.typen.TestImageLodEncoder
-import com.starpiece.typen.domain.document.body.BodyKeys
-import com.starpiece.typen.domain.document.body.ImageLodEncoder
-import com.starpiece.typen.domain.document.body.MemoryBodyStore
-import com.starpiece.typen.domain.document.body.MediaBodyKey
-import com.starpiece.typen.mediaBytes
+import com.starpiece.typen.core.document.testing.TestEncodedImageLodEncoder
+import com.starpiece.typen.core.document.testing.TestImageLodEncoder
+import com.starpiece.typen.core.document.body.BodyKeys
+import com.starpiece.typen.core.document.body.ImageLodEncoder
+import com.starpiece.typen.core.document.body.MemoryBodyStore
+import com.starpiece.typen.core.document.body.MediaBodyKey
+import com.starpiece.typen.core.document.testing.mediaBytes
 
 /**
  * 이미지 배치 모드 — [ImageViewModel] 의 준비 · 고스트 · 확정 · 취소를 실 협력 객체로 결선해 잰다.
@@ -426,10 +426,9 @@ class ImageViewModelPlacementTest : BaseTest() {
 
         assertWithMessage("배치를 취소했는데 고른 이미지의 원본 키가 해제되지 않았다 — 문서 밖 보유가 남아 있다")
             .that(ReachabilityProbe.awaitCollected(key)).isTrue()
-        // 본문 저장소는 풀린 키의 항목을 다음 접근에서 정리한다 — 저장소를 한 번 읽어 정리를 일으킨다.
-        editorViewModel.bodies.peek(BodyKeys.newStroke())
+        // 본문 저장소는 풀린 키의 항목을 다음 접근에서 정리한다 — 기다리는 동안 저장소를 읽어 정리를 일으킨다.
         assertWithMessage("원본 키가 풀린 뒤 저장소를 읽었는데 고른 이미지의 바이트가 해제되지 않았다")
-            .that(ReachabilityProbe.awaitCollected(bytes)).isTrue()
+            .that(ReachabilityProbe.awaitCollected(bytes) { editorViewModel.bodies.peek(BodyKeys.newStroke()) }).isTrue()
     }
 
     @Test

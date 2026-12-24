@@ -14,7 +14,7 @@ Typen 의 개발 규약이다. 아래 규약의 정본은 이 문서다.
 
 ### 필요한 것
 
-- **JDK 25** — 단위 테스트 JVM 을 이 판으로 고정한다(`app/build.gradle.kts` — 맞는 JDK 가 없으면 테스트 전에 빌드가 멈춘다). Gradle 은 따로 설치하지 않고 저장소의 wrapper(`./gradlew`)를 쓴다
+- **JDK 25** — 단위 테스트 JVM 을 이 판으로 고정한다(`build-logic/src/main/kotlin/typen.unit-test.gradle.kts` — 맞는 JDK 가 없으면 테스트 전에 빌드가 멈춘다). Gradle 은 따로 설치하지 않고 저장소의 wrapper(`./gradlew`)를 쓴다
 - **Android SDK** — `compileSdk` · `minSdk` 는 `gradle/libs.versions.toml`, 경로는 저장소 루트의 `local.properties`(`sdk.dir`, gitignore)
 - **Android NDK** — 판은 `app/build.gradle.kts` 의 `ndkVersion`
 - **Rust** — 판은 `app/src/main/rust/typen-formula/rust-toolchain.toml` 이 고정한다(target `aarch64-linux-android`). 교차 빌드에 **cargo-ndk** 4.1.2 를 쓴다
@@ -25,13 +25,13 @@ Typen 의 개발 규약이다. 아래 규약의 정본은 이 문서다.
 PR 을 올리기 전에 돌리는 검사다. 저장소 루트에서 실행한다. `main` 대상 PR 과 `main` push 때 CI([`.github/workflows/ci.yml`](.github/workflows/ci.yml))도 같은 검사를 돌린다([§5](#5-pr)).
 
 ```sh
-./gradlew assembleDebug compileDebugAndroidTestKotlin testDebugUnitTest   # 앱 빌드 · 계측 테스트 컴파일 · JVM 단위 테스트
-python3 tools/unit_test_report.py app                                     # 단위 테스트 결과 집계 — 종료 코드 0 이 통과
-python3 tools/docs_gate.py                                                # 문서 게이트 — 종료 코드 0 이 통과
-python3 tools/adr_ledger.py --check                                       # ADR 원장 생성 영역이 최신인지
+./gradlew --continue assembleDebug compileDebugAndroidTestKotlin test   # 앱 빌드 · 계측 테스트 컴파일 · 모든 모듈의 JVM 단위 테스트
+python3 tools/unit_test_report.py                                      # 단위 테스트 결과 집계 — 종료 코드 0 이 통과
+python3 tools/docs_gate.py                                             # 문서 게이트 — 종료 코드 0 이 통과
+python3 tools/adr_ledger.py --check                                    # ADR 원장 생성 영역이 최신인지
 ```
 
-- 단위 테스트는 `tools/unit_test_report.py` 가 내는 결과 XML 의 합계와 결손 대조로 확인한다 — 빌드 도구의 성공 줄만으로는 실행 0건이나 결과가 없는 클래스를 알 수 없다. 실행 규칙(격리 · 정상 완주 기준선)은 [테스트 실행 정책](docs/QA/테스트실행정책.md)
+- 단위 테스트는 `tools/unit_test_report.py` 가 내는 결과 XML 의 합계와 결손 대조로 확인한다 — 빌드 도구의 성공 줄만으로는 실행 0건이나 결과가 없는 클래스 · 모듈을 알 수 없다. 모듈 하나만 돌릴 때는 `./gradlew :core:document:test` 처럼 그 모듈의 태스크를 부른다. 실행 규칙(격리 · 정상 완주 기준선)은 [테스트 실행 정책](docs/QA/테스트실행정책.md)
 - 단위 테스트에는 문서를 PDF · 썸네일 · 화면으로 그려 저장소의 기준 그림과 비교하는 검사(`RenderBaselineTest`)가 들어 있다. 실패하면 달라진 그림이 `app/build/reports/render-baseline/` 에 남는다. 보는 법과 갱신 방법은 [테스트 전략](docs/QA/테스트전략.md) §13
 - 문서 게이트의 종료 코드 2 는 판정 불가(코드 저장소 루트가 아님)이지 통과가 아니다. 검사 항목은 `tools/docs_gate.py` 머리 주석
 - 계측 테스트(`connectedDebugAndroidTest`)는 기기가 필요해 위 검사에 들지 않는다. 좌표 · 렌더 · 제스처 · 화면 동작을 바꾼 PR 은 실기기에서 확인하고 PR 의 확인 사항에 적는다
@@ -126,7 +126,7 @@ Issue: #12
 
 ## 7. 코드
 
-- 레이어 · 모듈 경계와 의존 방향은 [Overview](docs/Overview.md) §4, 모듈의 계약은 각 모듈 Spec, 결정의 근거는 ADR 을 따른다
+- 레이어 · 모듈 경계와 의존 방향은 [Overview](docs/Overview.md) §4, Gradle 모듈의 규칙은 [ADR-0316](docs/Decisions/ADR-0316-최상위를Gradle모듈로나누고계층은모듈안에둔다.md), 모듈의 계약은 각 모듈 Spec, 결정의 근거는 ADR 을 따른다
 - 모든 public API 에 KDoc 을 쓴다. 복잡한 로직 · 알고리즘 · 최적화에는 이유를 줄 주석으로 남긴다
 - KDoc · 주석은 현재 상태만 쓴다 — 이슈 번호 · 변경 이력을 쓰지 않고, 알려진 결함 · 제약은 발생 조건과 귀결을 그 자리에서 쓴다
 - `PageElement` 에 새 종류를 더할 때는 [element 종류 추가 가이드](docs/Guidelines/element종류추가가이드.md)의 결정 지점을 모두 본다

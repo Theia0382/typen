@@ -1,6 +1,6 @@
 package com.starpiece.typen.domain.layout.model
 
-import com.starpiece.typen.domain.document.model.ParagraphId
+import com.starpiece.typen.core.document.model.ParagraphId
 
 /**
  * 수직 이동(Up/Down)이 착지하는 시각 라인 — goal X 역매핑 + wrap 경계 caret 상한 적용 결과.

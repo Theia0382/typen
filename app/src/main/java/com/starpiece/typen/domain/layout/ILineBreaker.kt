@@ -1,6 +1,6 @@
 package com.starpiece.typen.domain.layout
 
-import com.starpiece.typen.domain.document.model.Paragraph
+import com.starpiece.typen.core.document.model.Paragraph
 import com.starpiece.typen.domain.layout.model.ParagraphLineLayout
 
 /**

@@ -1,5 +1,15 @@
 package com.starpiece.typen.data.library
 
+import com.starpiece.typen.core.document.body.BodyStore
+import com.starpiece.typen.core.document.body.BodyUnavailableException
+import com.starpiece.typen.core.document.body.MemoryBodyStore
+import com.starpiece.typen.core.document.body.bodyKeys
+import com.starpiece.typen.core.document.exception.CorruptedContainerException
+import com.starpiece.typen.core.document.exception.FileNotFoundException
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.DocumentMetadata
+import com.starpiece.typen.core.document.repository.DocumentRepository
+import com.starpiece.typen.core.document.repository.OpenedDocument
 import com.starpiece.typen.data.file.LocalFileManager
 import com.starpiece.typen.data.library.index.LibraryIndexFile
 import com.starpiece.typen.data.library.index.LibraryIndexStore
@@ -8,16 +18,6 @@ import com.starpiece.typen.data.serializer.typen.TypenFormat
 import com.starpiece.typen.data.serializer.typen.TypenImportInspector
 import com.starpiece.typen.domain.common.logging.Logger
 import com.starpiece.typen.domain.common.logging.NoOpLogger
-import com.starpiece.typen.domain.document.body.BodyStore
-import com.starpiece.typen.domain.document.body.BodyUnavailableException
-import com.starpiece.typen.domain.document.body.MemoryBodyStore
-import com.starpiece.typen.domain.document.body.bodyKeys
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.DocumentMetadata
-import com.starpiece.typen.domain.document.repository.DocumentRepository
-import com.starpiece.typen.domain.document.repository.OpenedDocument
-import com.starpiece.typen.domain.exception.CorruptedContainerException
-import com.starpiece.typen.domain.exception.FileNotFoundException
 import com.starpiece.typen.domain.export.PdfExporter
 import com.starpiece.typen.domain.library.model.LibraryItem
 import com.starpiece.typen.domain.library.naming.DefaultFileNameGenerator
@@ -107,7 +107,7 @@ import java.util.UUID
  * 신규 [Document] 인스턴스 생성 (id / pages 보존, metadata 만 교체).
  * - [DocumentMetadata] 는 `data class` 이므로 `copy(displayName = ..., modifiedAt = ...)` 안전.
  * 2. `documentRepository.saveDocument(updated, bodies, sourceUri)` 호출(표시명 인자 없음 — 표시명은 문서 값이 싣는다)
- * - `LocalDocumentRepository.saveDocument` 가 [com.starpiece.typen.domain.document.validation.DocumentValidator] 검증 + atomic write 수행.
+ * - `LocalDocumentRepository.saveDocument` 가 [com.starpiece.typen.core.document.validation.DocumentValidator] 검증 + atomic write 수행.
  * - serialize 내부에서 `document.metadata?.displayName` 을 자동 추출하여 `manifest.displayName` 영속화.
  *
  * 이 흐름으로 Editor 흐름과 Library 흐름이 동일한 SSoT 동기화 규약을 따릅니다 — 본문을 쓰는 세 경로
@@ -476,7 +476,7 @@ class LocalLibraryRepository(
  * # 동작 — 조회 · 본문 쓰기 · 항목 반영을 저장소 잠금 한 구간에서
  *
  * 1. [ensureLoaded] 로 init 완료 보장 (잠금 밖 진입). 이어서 잠금 밖에서 끌어올림
- *    ([com.starpiece.typen.domain.document.body.BodyOrigins.pinRetainedOutside]) — 문서가 더는 참조하지 않지만 아직
+ *    ([com.starpiece.typen.core.document.body.BodyOrigins.pinRetainedOutside]) — 문서가 더는 참조하지 않지만 아직
  *    누가 쥔 컨테이너 원본을 메모리에 고정한다(교체되면 다시 읽을 곳이 없다). 본문 항목을 읽을 수 있어 잠금 밖이다
  * 2. 저장소 잠금([withRepositoryLock]) 안에서 [_items] 의 [itemId] 를 찾는다. 없으면(저장 도중
  *    [delete] 됨) 본문 write 를 생략하고 [SaveDocumentOutcome.TARGET_ABSENT] 를 반환한다.
@@ -486,7 +486,7 @@ class LocalLibraryRepository(
  * 4. `documentRepository.saveDocument(…, bodies, item.sourceUri)` 로 본문 .typen write (suspend, 동기 await).
  *    atomic write + SHA-256 + 검증은 `LocalDocumentRepository.saveDocument` 내부에 봉인되어 있으므로
  *    재구현 없이 위임 (SSoT). 예외 · 취소는 그대로 전파한다. 쓰기가 끝나면 [bodies] 를 방금 쓴 파일로 재결선한다
- *    ([com.starpiece.typen.domain.document.body.BodyOrigins.rebindTo] — 실패는 경고만, 세션은 옛 핸들로 같은 내용을 읽는다).
+ *    ([com.starpiece.typen.core.document.body.BodyOrigins.rebindTo] — 실패는 경고만, 세션은 옛 핸들로 같은 내용을 읽는다).
  * 5. 항목 수정 시각 `max(지금, createdAt)` 과 본문 크기를 담은 목록 스냅샷으로 인덱스를 저장하고(실패는
  *    흡수, 취소는 전파), 그 뒤에 목록을 공개한다.
  * 6. 썸네일 생성을 시작하고([LibraryThumbnailLifecycle.launch] — 기다리지 않음, [bodies] 의 보유를 하나 더 넘겨 생성이
@@ -986,14 +986,14 @@ class LocalLibraryRepository(
  *
  * # 예외 정책
  *
- * - .typen 형식이 아님 (앞부분 · magic 판정) → [com.starpiece.typen.domain.exception.InvalidTypenFormatException]
+ * - .typen 형식이 아님 (앞부분 · magic 판정) → [com.starpiece.typen.core.document.exception.InvalidTypenFormatException]
  * - ZIP 손상 · 두 ZIP 해석의 불일치 · 같은 이름 항목 · 본문 항목 손상 → [CorruptedContainerException]
- * - 기술 상한 초과 → [com.starpiece.typen.domain.exception.InputTooLargeException]
+ * - 기술 상한 초과 → [com.starpiece.typen.core.document.exception.InputTooLargeException]
  * - 열기 실패(manifest 누락 · 역직렬화 · 검증 · 버전 비호환) → 문서 저장소의 로드 예외 그대로(대개
- * [com.starpiece.typen.domain.exception.DeserializationException] — 원인 사슬에 상세)
- * - 공간 부족 → [com.starpiece.typen.domain.exception.InsufficientStorageException] (스테이징 복사 · 본문 선검증 · 다시 쓰기)
+ * [com.starpiece.typen.core.document.exception.DeserializationException] — 원인 사슬에 상세)
+ * - 공간 부족 → [com.starpiece.typen.core.document.exception.InsufficientStorageException] (스테이징 복사 · 본문 선검증 · 다시 쓰기)
  * - I/O 실패 → 입력 읽기는 `java.io.IOException`, 스테이징 쓰기 · 본문 읽기 · 다시 쓰기는 도메인
- * [com.starpiece.typen.domain.exception.IOException]
+ * [com.starpiece.typen.core.document.exception.IOException]
  */
  override suspend fun importFromStream(
  input: InputStream,

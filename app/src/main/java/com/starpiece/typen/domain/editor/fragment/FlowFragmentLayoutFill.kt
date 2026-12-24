@@ -1,8 +1,8 @@
 package com.starpiece.typen.domain.editor.fragment
 
-import com.starpiece.typen.domain.document.FormulaLayoutFill
-import com.starpiece.typen.domain.formula.FormulaFontIdentity
-import com.starpiece.typen.domain.formula.FormulaTypesetter
+import com.starpiece.typen.core.document.FormulaLayoutFill
+import com.starpiece.typen.core.document.formula.FormulaFontIdentity
+import com.starpiece.typen.core.document.formula.FormulaTypesetter
 
 /**
  * 흐름 조각 안 수식의 조판 결과 채움 — 붙여넣기 준비가 조각을 문서에 넣기 전에 부른다(ADR-0283 · ADR-0295).

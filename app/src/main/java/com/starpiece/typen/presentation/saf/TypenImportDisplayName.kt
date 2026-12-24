@@ -1,6 +1,6 @@
 package com.starpiece.typen.presentation.saf
 
-import com.starpiece.typen.domain.document.format.TypenFileType
+import com.starpiece.typen.core.document.format.TypenFileType
 
 /**
  * 가져올 `.typen` 문서의 표시명 — 문서 선택기 표시 이름에서 끝의 `.typen` 을 뗀 값.

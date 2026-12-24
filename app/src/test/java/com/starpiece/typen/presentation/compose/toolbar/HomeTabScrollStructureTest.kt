@@ -15,7 +15,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.typen.BaseTest
-import com.starpiece.typen.domain.document.model.TextAlignment
+import com.starpiece.typen.core.document.model.TextAlignment
 import com.starpiece.typen.domain.editor.model.SimpleTextFormat
 import com.starpiece.typen.presentation.compose.theme.TypenTheme
 import org.junit.Rule

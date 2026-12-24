@@ -1,11 +1,11 @@
 package com.starpiece.typen.data.serializer.typen.v3
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.domain.document.body.StrokeBody
-import com.starpiece.typen.domain.document.body.StrokeLod
-import com.starpiece.typen.domain.document.model.PageId
-import com.starpiece.typen.domain.exception.CorruptedContainerException
-import com.starpiece.typen.domain.handwriting.model.StrokePoint
+import com.starpiece.typen.core.document.body.StrokeBody
+import com.starpiece.typen.core.document.body.StrokeLod
+import com.starpiece.typen.core.document.exception.CorruptedContainerException
+import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.core.document.stroke.StrokePoint
 import org.junit.Assert.assertThrows
 import org.junit.Test
 import java.io.ByteArrayOutputStream

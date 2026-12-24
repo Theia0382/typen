@@ -1,6 +1,6 @@
 package com.starpiece.typen.domain.editor.model
 
-import com.starpiece.typen.domain.model.FontSizePresets
+import com.starpiece.typen.core.document.model.FontSizePresets
 
 /**
  * 간소화된 텍스트 서식
@@ -42,18 +42,18 @@ data class SimpleTextFormat(
     val isUnderline: Boolean = false,
     val isStrikethrough: Boolean = false,
     val fontSize: Float = FontSizePresets.DEFAULT,
-    val fontFamily: com.starpiece.typen.domain.document.model.FontFamily = com.starpiece.typen.domain.document.model.FontFamily.SANS_SERIF,
+    val fontFamily: com.starpiece.typen.core.document.model.FontFamily = com.starpiece.typen.core.document.model.FontFamily.SANS_SERIF,
     val color: Int = 0xFF000000.toInt()  // ARGB: 검정색
 ) {
     /**
      * TextFormat으로 변환
      *
-     * domain.document.model.TextFormat으로 변환합니다.
+     * core.document.model.TextFormat으로 변환합니다.
      *
      * @return TextFormat 객체
      */
-    fun toTextFormat(): com.starpiece.typen.domain.document.model.TextFormat {
-        return com.starpiece.typen.domain.document.model.TextFormat(
+    fun toTextFormat(): com.starpiece.typen.core.document.model.TextFormat {
+        return com.starpiece.typen.core.document.model.TextFormat(
             fontFamily = fontFamily,
             bold = isBold,
             italic = isItalic,
@@ -71,7 +71,7 @@ data class SimpleTextFormat(
          * @param textFormat 변환할 TextFormat
          * @return SimpleTextFormat 객체
          */
-        fun fromTextFormat(textFormat: com.starpiece.typen.domain.document.model.TextFormat): SimpleTextFormat {
+        fun fromTextFormat(textFormat: com.starpiece.typen.core.document.model.TextFormat): SimpleTextFormat {
             return SimpleTextFormat(
                 fontFamily = textFormat.fontFamily,
                 isBold = textFormat.bold,

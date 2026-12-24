@@ -1,7 +1,7 @@
 package com.starpiece.typen.presentation.compose.screens.editor
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.domain.document.model.ElementId
+import com.starpiece.typen.core.document.model.ElementId
 import com.starpiece.typen.presentation.input.InputMode
 import org.junit.Test
 

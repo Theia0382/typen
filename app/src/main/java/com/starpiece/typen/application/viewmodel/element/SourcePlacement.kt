@@ -1,6 +1,6 @@
 package com.starpiece.typen.application.viewmodel.element
 
-import com.starpiece.typen.domain.layout.Vec2
+import com.starpiece.typen.core.document.geometry.Vec2
 
 /**
  * source rect(이미지 원본 전체가 놓인 사각형)의 element 로컬 배치 — source 분율 (s, t) 를 element 로컬 page-local EMU

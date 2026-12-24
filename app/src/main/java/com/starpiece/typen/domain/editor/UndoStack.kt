@@ -5,7 +5,7 @@ package com.starpiece.typen.domain.editor
  *
  * # 책임
  *
- * [com.starpiece.typen.domain.document.model.Document] / [Cursor] / [Selection] 의 immutable
+ * [com.starpiece.typen.core.document.model.Document] / [Cursor] / [Selection] 의 immutable
  * snapshot 을 stack 으로 보관 — Document 는 Kotlin data class 의 구조적 공유 (변경되지 않은
  * paragraph / Run / overlay 등 하위 element 인스턴스가 보존됨) 로 reference 보유만으로 충분
  * (얕은 복제 비용).

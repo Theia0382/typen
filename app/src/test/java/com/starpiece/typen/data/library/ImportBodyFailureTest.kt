@@ -1,12 +1,12 @@
 package com.starpiece.typen.data.library
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.domain.document.body.BodyUnavailableException
-import com.starpiece.typen.domain.exception.CorruptedContainerException
-import com.starpiece.typen.domain.exception.InsufficientStorageException
+import com.starpiece.typen.core.document.body.BodyUnavailableException
+import com.starpiece.typen.core.document.exception.CorruptedContainerException
+import com.starpiece.typen.core.document.exception.InsufficientStorageException
 import org.junit.Test
 import java.util.zip.ZipException
-import com.starpiece.typen.domain.exception.IOException as DomainIOException
+import com.starpiece.typen.core.document.exception.IOException as DomainIOException
 
 /** [importBodyFailure] — 본문 선검증 실패를 원인 사슬로 문서 예외에 사상한다. */
 class ImportBodyFailureTest {

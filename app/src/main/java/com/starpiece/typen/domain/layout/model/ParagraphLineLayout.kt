@@ -1,6 +1,6 @@
 package com.starpiece.typen.domain.layout.model
 
-import com.starpiece.typen.domain.document.model.Run
+import com.starpiece.typen.core.document.model.Run
 
 /**
  * 줄 바꿈 계산 결과

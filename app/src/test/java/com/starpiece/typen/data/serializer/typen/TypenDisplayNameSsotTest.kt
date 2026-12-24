@@ -1,16 +1,16 @@
 package com.starpiece.typen.data.serializer.typen
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.DocumentMetadata
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.DocumentMetadata
 import kotlinx.serialization.json.Json
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.util.zip.ZipInputStream
 import com.starpiece.typen.serialize
-import com.starpiece.typen.TestImageLodEncoder
-import com.starpiece.typen.domain.document.body.MemoryBodyStore
+import com.starpiece.typen.core.document.testing.TestImageLodEncoder
+import com.starpiece.typen.core.document.body.MemoryBodyStore
 
 /**
  * [TypenDocumentSerializer] 의 displayName SSoT 동기화 검증 테스트.

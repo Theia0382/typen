@@ -1,7 +1,7 @@
 package com.starpiece.typen.presentation.rendering
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.domain.document.model.DocumentId
+import com.starpiece.typen.core.document.model.DocumentId
 import com.starpiece.typen.domain.layout.PageFlowAxis
 import com.starpiece.typen.presentation.compose.screens.CenterTrigger
 import com.starpiece.typen.presentation.compose.screens.CenterTriggerDecision

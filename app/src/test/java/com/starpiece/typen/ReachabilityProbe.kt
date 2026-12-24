@@ -23,10 +23,14 @@ object ReachabilityProbe {
     /**
      * [reference] 의 대상이 해제될 때까지 GC 를 유도한다.
      *
+     * @param onEachAttempt 회차마다 먼저 부르는 동작. 약한 맵(`WeakHashMap`)이 쥔 값을 관측할 때 맵을 읽는 데 쓴다 — 풀린 키의
+     *   항목은 맵에 접근할 때 정리되는데, JVM 이 풀린 키를 맵에 알리는 일은 약한 참조가 비워진 **뒤** 다른 스레드가 한다.
+     *   한 번만 읽으면 그 알림보다 먼저 읽어 항목이 끝까지 남을 수 있다.
      * @return 상한 안에 해제되면 true, 상한까지 남아 있으면 false.
      */
-    fun awaitCollected(reference: WeakReference<*>): Boolean {
+    fun awaitCollected(reference: WeakReference<*>, onEachAttempt: () -> Unit = {}): Boolean {
         repeat(MAX_ATTEMPTS) {
+            onEachAttempt()
             if (reference.get() == null) return true
             System.gc()
             // 할당 압력 — 명시 GC 만으로 젊은 세대를 비우지 않는 수집기에서도 수집을 일으킨다.

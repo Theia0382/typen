@@ -1,7 +1,7 @@
 package com.starpiece.typen.data.serializer.typen
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.domain.document.version.TypenFormatVersion
+import com.starpiece.typen.core.document.version.TypenFormatVersion
 import org.junit.Test
 
 /**

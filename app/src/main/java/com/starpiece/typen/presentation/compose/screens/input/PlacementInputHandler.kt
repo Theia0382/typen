@@ -1,7 +1,7 @@
 package com.starpiece.typen.presentation.compose.screens.input
 
-import com.starpiece.typen.domain.document.model.PageId
-import com.starpiece.typen.domain.layout.model.PointEMU
+import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.domain.layout.model.PointPx
 
 /**

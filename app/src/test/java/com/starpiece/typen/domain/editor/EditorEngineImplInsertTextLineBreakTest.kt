@@ -1,11 +1,11 @@
 package com.starpiece.typen.domain.editor
 
-import com.starpiece.typen.domain.document.findOwningPermanentPage
-import com.starpiece.typen.domain.document.model.PermanentPage
+import com.starpiece.typen.core.document.findOwningPermanentPage
+import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.typen.domain.editor.fixtures.StubLayoutEngine
 import com.starpiece.typen.domain.layout.model.CaretPosition
-import com.starpiece.typen.domain.layout.model.RectEMU
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertSame
@@ -53,7 +53,7 @@ class EditorEngineImplInsertTextLineBreakTest {
         engine = EditorEngineImpl(layoutEngine = stubLayoutEngine)
         // 다른 명령 경로가 참조할 수 있는 stub 의 단순 echo 응답 기본값.
         stubLayoutEngine.stubCaretPosition = CaretPosition(
-            pageId = com.starpiece.typen.domain.document.model.PageId.generate(),
+            pageId = com.starpiece.typen.core.document.model.PageId.generate(),
             rect = RectEMU(left = 0, top = 0, right = 0, bottom = 0),
             baselineOffsetEmu = 0
         )

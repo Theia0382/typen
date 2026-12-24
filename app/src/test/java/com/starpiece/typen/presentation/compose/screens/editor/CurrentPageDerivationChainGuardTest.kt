@@ -20,7 +20,7 @@ import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.typen.BaseTest
-import com.starpiece.typen.domain.document.model.PageId
+import com.starpiece.typen.core.document.model.PageId
 import com.starpiece.typen.domain.layout.PageFlowAxis
 import com.starpiece.typen.presentation.compose.screens.TestEditorCanvas
 import com.starpiece.typen.presentation.compose.screens.PageThumbnailPanelTestTags

@@ -8,7 +8,7 @@ package com.starpiece.typen.presentation.layout
  *
  * [com.starpiece.typen.presentation.export.PdfFormat.RASTER_DPI] /
  * [com.starpiece.typen.presentation.library.thumbnail.CanvasThumbnailGenerator.THUMBNAIL_DPI] /
- * [com.starpiece.typen.domain.layout.CoordinateValidator.MIN_DPI] 와 값(72f)이 같지만
+ * [com.starpiece.typen.core.document.geometry.CoordinateValidator.MIN_DPI] 와 값(72f)이 같지만
  * 서로 다른 SSoT 다 — 어느 쪽도 이 상수를 import 하지 않으며, 이 상수도 그쪽을 import 하지
  * 않는다.
  */
