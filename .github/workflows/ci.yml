@@ -30,7 +30,7 @@ jobs:
         with:
           persist-credentials: false
 
-      # 단위 테스트 JVM 의 판은 app/build.gradle.kts 가 정한다. 여기서는 그 판을 준비한다.
+      # 단위 테스트 JVM 의 판은 build-logic 의 typen.unit-test 가 정한다. 여기서는 그 판을 준비한다.
       # Android SDK · NDK 는 runner 이미지에 있는 것을 쓴다
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -67,13 +67,14 @@ jobs:
       - name: 빌드 · 단위 테스트
         id: gradle
         timeout-minutes: 25
-        run: ./gradlew assembleDebug compileDebugAndroidTestKotlin testDebugUnitTest
+        # 한 모듈의 테스트가 실패해도 나머지 모듈까지 돌려 실패를 한 번에 본다
+        run: ./gradlew --continue assembleDebug compileDebugAndroidTestKotlin test
 
       - name: 단위 테스트 결과 집계
         if: ${{ !cancelled() && steps.gradle.outcome != 'skipped' }}
         run: |
           code=0
-          python3 tools/unit_test_report.py app > "$RUNNER_TEMP/unit-test-report.txt" 2>&1 || code=$?
+          python3 tools/unit_test_report.py > "$RUNNER_TEMP/unit-test-report.txt" 2>&1 || code=$?
           cat "$RUNNER_TEMP/unit-test-report.txt"
           {
             echo '### 단위 테스트'
@@ -89,8 +90,8 @@ jobs:
         with:
           name: unit-test-results
           path: |
-            app/build/test-results/testDebugUnitTest
-            app/build/reports/tests/testDebugUnitTest
+            **/build/test-results/test*/
+            **/build/reports/tests/
             app/build/reports/render-baseline
           retention-days: 14
 

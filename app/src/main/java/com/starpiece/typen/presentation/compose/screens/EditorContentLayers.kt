@@ -30,11 +30,11 @@ import com.starpiece.typen.application.viewmodel.ImageViewModel
 import com.starpiece.typen.application.viewmodel.LiveShapeState
 import com.starpiece.typen.application.viewmodel.PlacementGhost
 import com.starpiece.typen.application.viewmodel.ShapeViewModel
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.ElementId
-import com.starpiece.typen.domain.document.model.ImageElement
-import com.starpiece.typen.domain.document.model.PageId
-import com.starpiece.typen.domain.document.model.ShapeElement
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.ElementId
+import com.starpiece.typen.core.document.model.ImageElement
+import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.core.document.model.ShapeElement
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.handwriting.model.PenConfig
 import com.starpiece.typen.domain.layout.GraphicsLayerSpec

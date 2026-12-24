@@ -1,8 +1,9 @@
 package com.starpiece.typen.domain.handwriting.brush
 
 import com.starpiece.typen.BaseTest
-import com.starpiece.typen.domain.handwriting.model.BrushProfile
-import com.starpiece.typen.domain.handwriting.model.PenType
+import com.starpiece.typen.core.document.stroke.BrushProfile
+import com.starpiece.typen.core.document.stroke.DeterministicBrush
+import com.starpiece.typen.core.document.stroke.PenType
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 import org.junit.runner.RunWith

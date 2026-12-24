@@ -1,9 +1,9 @@
 package com.starpiece.typen.application.viewstate
 
-import com.starpiece.typen.domain.document.model.TextAlignment
-import com.starpiece.typen.domain.document.model.TextFormat
-import com.starpiece.typen.domain.model.FontSizePresets
-import com.starpiece.typen.domain.model.LineSpacingPresets
+import com.starpiece.typen.core.document.model.FontSizePresets
+import com.starpiece.typen.core.document.model.LineSpacingPresets
+import com.starpiece.typen.core.document.model.TextAlignment
+import com.starpiece.typen.core.document.model.TextFormat
 
 /**
  * HOME 툴바의 텍스트 서식 표시 상태 — 편집 화면이 문서 · 커서 · 선택 · 대기 서식에서 매번

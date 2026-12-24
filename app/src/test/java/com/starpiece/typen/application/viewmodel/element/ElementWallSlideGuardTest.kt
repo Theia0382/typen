@@ -2,26 +2,26 @@ package com.starpiece.typen.application.viewmodel.element
 
 import com.starpiece.typen.BaseTest
 import com.starpiece.typen.application.viewmodel.EditorViewModel
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.ElementId
-import com.starpiece.typen.domain.document.model.ImageElement
-import com.starpiece.typen.domain.document.model.Page
-import com.starpiece.typen.domain.document.model.PageElement
-import com.starpiece.typen.domain.document.model.PageId
-import com.starpiece.typen.domain.document.model.PageSettings
-import com.starpiece.typen.domain.document.model.PermanentPage
-import com.starpiece.typen.domain.document.model.ShapeElement
-import com.starpiece.typen.domain.document.model.displayBoundsEmu
-import com.starpiece.typen.domain.document.model.inkBoundsEmu
-import com.starpiece.typen.domain.image.model.ImageCrop
-import com.starpiece.typen.domain.image.model.ImageStyle
-import com.starpiece.typen.domain.layout.model.ElementTransform
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.ElementId
+import com.starpiece.typen.core.document.model.ImageElement
+import com.starpiece.typen.core.document.model.Page
+import com.starpiece.typen.core.document.model.PageElement
+import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.core.document.model.PageSettings
+import com.starpiece.typen.core.document.model.PermanentPage
+import com.starpiece.typen.core.document.model.ShapeElement
+import com.starpiece.typen.core.document.model.displayBoundsEmu
+import com.starpiece.typen.core.document.model.inkBoundsEmu
+import com.starpiece.typen.core.document.image.ImageCrop
+import com.starpiece.typen.core.document.image.ImageStyle
+import com.starpiece.typen.core.document.geometry.ElementTransform
 import com.starpiece.typen.domain.layout.model.HandlePosition
-import com.starpiece.typen.domain.layout.model.PointEMU
-import com.starpiece.typen.domain.layout.model.RectEMU
-import com.starpiece.typen.domain.shape.model.ShapeGeometry
-import com.starpiece.typen.domain.shape.model.ShapeStyle
-import com.starpiece.typen.domain.shape.model.ShapeType
+import com.starpiece.typen.core.document.geometry.PointEMU
+import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.core.document.shape.ShapeGeometry
+import com.starpiece.typen.core.document.shape.ShapeStyle
+import com.starpiece.typen.core.document.shape.ShapeType
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.CoroutineScope
@@ -39,8 +39,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import kotlin.math.abs
-import com.starpiece.typen.testMedia
-import com.starpiece.typen.testImage
+import com.starpiece.typen.core.document.testing.testMedia
+import com.starpiece.typen.core.document.testing.testImage
 
 /**
  * 리사이즈·crop 이 페이지 벽을 따라 미끄러지는지 가드한다 — 벽 쪽으로 미는 성분만 멈추고 다른 성분은 포인터를

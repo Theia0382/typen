@@ -5,7 +5,7 @@ import androidx.compose.runtime.LaunchedEffect
 import com.starpiece.typen.BuildConfig
 import com.starpiece.typen.application.viewmodel.element.ContextMenuRequest
 import com.starpiece.typen.application.viewmodel.text.TextContextMenuRequest
-import com.starpiece.typen.domain.document.model.ElementId
+import com.starpiece.typen.core.document.model.ElementId
 import com.starpiece.typen.presentation.input.InputMode
 import com.starpiece.typen.presentation.input.ModeSelectionGuard
 import com.starpiece.typen.presentation.input.ShapeToolRelease

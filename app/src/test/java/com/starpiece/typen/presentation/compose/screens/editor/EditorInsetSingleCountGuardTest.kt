@@ -1,9 +1,9 @@
 package com.starpiece.typen.presentation.compose.screens.editor
 
 import com.starpiece.typen.data.serializer.OpenMode
-import com.starpiece.typen.domain.document.body.BodyOrigins
+import com.starpiece.typen.core.document.body.BodyOrigins
 import java.io.File
-import com.starpiece.typen.domain.document.body.BodyStore
+import com.starpiece.typen.core.document.body.BodyStore
 import android.view.View
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalView
@@ -24,8 +24,8 @@ import com.starpiece.typen.di.dataModule
 import com.starpiece.typen.di.domainModule
 import com.starpiece.typen.di.presentationModule
 import com.starpiece.typen.di.viewModelModule
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.formula.FormulaTypesetter
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.formula.FormulaTypesetter
 import com.starpiece.typen.domain.formula.UnavailableFormulaTypesetter
 import com.starpiece.typen.domain.library.model.LibraryItem
 import com.starpiece.typen.domain.library.repository.LibraryRepository
@@ -56,9 +56,9 @@ import java.io.InputStream
 import java.io.OutputStream
 import com.starpiece.typen.saveDocument
 import com.starpiece.typen.serialize
-import com.starpiece.typen.domain.document.body.BodyLookup
-import com.starpiece.typen.domain.document.repository.OpenedDocument
-import com.starpiece.typen.domain.document.body.MemoryBodyStore
+import com.starpiece.typen.core.document.body.BodyLookup
+import com.starpiece.typen.core.document.repository.OpenedDocument
+import com.starpiece.typen.core.document.body.MemoryBodyStore
 
 /**
  * systemBars 인셋 이중 계상 회귀 가드 — 실 `EditorScreenHost` 조립 위에서 콘텐츠 원점 4변을

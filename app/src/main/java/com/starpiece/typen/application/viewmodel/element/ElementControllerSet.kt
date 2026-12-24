@@ -1,12 +1,12 @@
 package com.starpiece.typen.application.viewmodel.element
 
-import com.starpiece.typen.domain.document.model.ElementId
-import com.starpiece.typen.domain.document.model.ImageElement
-import com.starpiece.typen.domain.document.model.PageElement
-import com.starpiece.typen.domain.document.model.PageId
-import com.starpiece.typen.domain.document.model.ShapeElement
-import com.starpiece.typen.domain.document.model.StrokeElement
-import com.starpiece.typen.domain.layout.model.PointEMU
+import com.starpiece.typen.core.document.geometry.PointEMU
+import com.starpiece.typen.core.document.model.ElementId
+import com.starpiece.typen.core.document.model.ImageElement
+import com.starpiece.typen.core.document.model.PageElement
+import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.core.document.model.ShapeElement
+import com.starpiece.typen.core.document.model.StrokeElement
 
 /**
  * element 조작 controller 묶음 + hit 판정 단일 권위.

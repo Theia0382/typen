@@ -1,15 +1,15 @@
 package com.starpiece.typen.application.viewmodel
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.domain.document.model.PageMargins
-import com.starpiece.typen.domain.document.model.PageSettings
-import com.starpiece.typen.domain.document.model.PageSize
-import com.starpiece.typen.domain.document.model.Paragraph
-import com.starpiece.typen.domain.document.model.ParagraphFormat
-import com.starpiece.typen.domain.document.model.ParagraphId
-import com.starpiece.typen.domain.document.model.Run
-import com.starpiece.typen.domain.document.model.RunId
-import com.starpiece.typen.domain.document.model.TextFormat
+import com.starpiece.typen.core.document.model.PageMargins
+import com.starpiece.typen.core.document.model.PageSettings
+import com.starpiece.typen.core.document.model.PageSize
+import com.starpiece.typen.core.document.model.Paragraph
+import com.starpiece.typen.core.document.model.ParagraphFormat
+import com.starpiece.typen.core.document.model.ParagraphId
+import com.starpiece.typen.core.document.model.Run
+import com.starpiece.typen.core.document.model.RunId
+import com.starpiece.typen.core.document.model.TextFormat
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.CursorTarget
 import com.starpiece.typen.domain.editor.EditorCommand
@@ -32,7 +32,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
-import com.starpiece.typen.TestBodies
+import com.starpiece.typen.core.document.testing.TestBodies
 
 /**
  * [EditorViewModel] 이 실 [EditorEngineImpl] + 실 [LayoutEngineImpl] 을 관통해 수직 이동
@@ -75,7 +75,7 @@ class EditorViewModelVerticalGoalIntegrationTest {
 
     /** 29자(12/5/12) 단일 문단 + 단일 PermanentPage 문서. */
     private fun twelveFiveTwelveDocument(breaker: RegistryLineBreaker):
-        Pair<com.starpiece.typen.domain.document.model.Document, Paragraph> {
+        Pair<com.starpiece.typen.core.document.model.Document, Paragraph> {
         val para = paragraph(charText(29))
         breaker.register(para, segmentedLineLayout(para, List(3) { 50_000L }, charSplits = listOf(12, 5, 12)))
         val page = LayoutEngineV2Fixtures.permanentPage(pageSettings = zeroMarginSettings(), paragraphs = listOf(para))
@@ -85,7 +85,7 @@ class EditorViewModelVerticalGoalIntegrationTest {
 
     /** 17자(12/5, 말단) 단일 문단 + 단일 PermanentPage 문서. */
     private fun twelveFiveDocument(breaker: RegistryLineBreaker):
-        Pair<com.starpiece.typen.domain.document.model.Document, Paragraph> {
+        Pair<com.starpiece.typen.core.document.model.Document, Paragraph> {
         val para = paragraph(charText(17))
         breaker.register(para, segmentedLineLayout(para, listOf(50_000L, 50_000L), charSplits = listOf(12, 5)))
         val page = LayoutEngineV2Fixtures.permanentPage(pageSettings = zeroMarginSettings(), paragraphs = listOf(para))
@@ -99,7 +99,7 @@ class EditorViewModelVerticalGoalIntegrationTest {
      * 하이라이트 기준으로 남는지 검증하는 전용 조립.
      */
     private fun twoPagesWithDistinctMarginsDocument(breaker: RegistryLineBreaker):
-        Triple<com.starpiece.typen.domain.document.model.Document, Paragraph, Paragraph> {
+        Triple<com.starpiece.typen.core.document.model.Document, Paragraph, Paragraph> {
         val p1 = paragraph(charText(3))
         val p2 = paragraph("")
         breaker.register(p1, segmentedLineLayout(p1, listOf(50_000L)))
@@ -115,7 +115,7 @@ class EditorViewModelVerticalGoalIntegrationTest {
     }
 
     private fun newViewModel(
-        document: com.starpiece.typen.domain.document.model.Document,
+        document: com.starpiece.typen.core.document.model.Document,
         breaker: RegistryLineBreaker
     ): EditorViewModel {
         val engine = EditorEngineImpl(

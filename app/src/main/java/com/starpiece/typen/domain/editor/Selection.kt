@@ -46,7 +46,7 @@ data class Selection(
      *
      * **CRITICAL**: cross-paragraph 비교는 본 메서드의 책임이 아닙니다. anchor 와 focus 가
      * 다른 paragraph 에 있을 경우 [anchor] 를 그대로 반환하며, 정확한 paragraph 순서 정렬은
-     * 호출자가 [com.starpiece.typen.domain.document.model.Document] 의 paragraph 순서
+     * 호출자가 [com.starpiece.typen.core.document.model.Document] 의 paragraph 순서
      * 정보로 결정해야 합니다.
      *
      * @return 동일 paragraph 면 charOffset 작은 쪽 cursor, 다른 paragraph 면 [anchor].

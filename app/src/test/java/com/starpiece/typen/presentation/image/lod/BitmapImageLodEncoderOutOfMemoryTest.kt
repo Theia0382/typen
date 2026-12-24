@@ -3,9 +3,9 @@ package com.starpiece.typen.presentation.image.lod
 import android.graphics.BitmapFactory
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.BaseTest
-import com.starpiece.typen.domain.document.body.ImageLod
-import com.starpiece.typen.domain.document.body.MediaBody
-import com.starpiece.typen.domain.image.model.MediaBytes
+import com.starpiece.typen.core.document.body.ImageLod
+import com.starpiece.typen.core.document.body.MediaBody
+import com.starpiece.typen.core.document.image.MediaBytes
 import io.mockk.every
 import io.mockk.mockkStatic
 import io.mockk.unmockkStatic

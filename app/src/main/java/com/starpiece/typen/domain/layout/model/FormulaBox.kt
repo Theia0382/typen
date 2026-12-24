@@ -1,6 +1,6 @@
 package com.starpiece.typen.domain.layout.model
 
-import com.starpiece.typen.domain.formula.FormulaLayout
+import com.starpiece.typen.core.document.formula.FormulaLayout
 
 /**
  * 줄 안 수식 한 자리의 상자 — 줄바꿈 · 줄 높이 · hit · 렌더가 함께 쓰는 크기와 그릴 결과.

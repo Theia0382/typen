@@ -1,6 +1,6 @@
 package com.starpiece.typen.data.serializer.typen.v3
 
-import com.starpiece.typen.domain.exception.CorruptedContainerException
+import com.starpiece.typen.core.document.exception.CorruptedContainerException
 import java.io.OutputStream
 
 /**

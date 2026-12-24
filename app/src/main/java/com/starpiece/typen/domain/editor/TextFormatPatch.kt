@@ -1,10 +1,10 @@
 package com.starpiece.typen.domain.editor
 
-import com.starpiece.typen.domain.document.model.FontFamily
-import com.starpiece.typen.domain.document.model.TextFormat
+import com.starpiece.typen.core.document.model.FontFamily
+import com.starpiece.typen.core.document.model.TextFormat
 
 /**
- * [com.starpiece.typen.domain.document.model.TextFormat] 의 partial diff — nullable field 만
+ * [com.starpiece.typen.core.document.model.TextFormat] 의 partial diff — nullable field 만
  * 변경 적용.
  *
  * **사용 예**:
@@ -17,11 +17,11 @@ import com.starpiece.typen.domain.document.model.TextFormat
  * - 인접 Run 의 format 이 정확히 동일하면 텍스트 concat + 단일 Run 으로 병합.
  * - patch 의 nullable field 만 변경되며, null field 는 기존 값 보존.
  *
- * **fontSize 단위**: Half-points (220 = 11pt). [com.starpiece.typen.domain.document.model.TextFormat.fontSize]
+ * **fontSize 단위**: Half-points (220 = 11pt). [com.starpiece.typen.core.document.model.TextFormat.fontSize]
  * 와 동일한 단위입니다.
  *
  * **color 형식**: ARGB Int (예: `0xFF000000.toInt()` = 검정).
- * [com.starpiece.typen.domain.document.model.TextFormat.color] 와 동일한 형식입니다.
+ * [com.starpiece.typen.core.document.model.TextFormat.color] 와 동일한 형식입니다.
  *
  * @property fontFamily 폰트 패밀리 변경. null 이면 기존 값 보존.
  * @property fontSize 폰트 크기 (half-points). null 이면 기존 값 보존.

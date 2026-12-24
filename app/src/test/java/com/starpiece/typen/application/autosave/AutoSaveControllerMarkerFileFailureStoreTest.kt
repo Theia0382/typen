@@ -6,7 +6,7 @@ import com.starpiece.typen.BaseTest
 import com.starpiece.typen.data.file.LocalFileManager
 import com.starpiece.typen.data.library.MarkerFileSaveFailureStore
 import com.starpiece.typen.domain.common.logging.NoOpLogger
-import com.starpiece.typen.domain.document.model.Document
+import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.domain.library.model.SaveFailureKind
 import com.starpiece.typen.domain.library.model.SaveFailureReason
 import com.starpiece.typen.domain.library.repository.LibraryRepository
@@ -32,7 +32,7 @@ import org.koin.core.context.stopKoin
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
-import com.starpiece.typen.TestBodies
+import com.starpiece.typen.core.document.testing.TestBodies
 import com.starpiece.typen.saveDocument
 
 /**

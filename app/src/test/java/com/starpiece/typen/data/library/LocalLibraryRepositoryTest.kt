@@ -1,6 +1,6 @@
 package com.starpiece.typen.data.library
 
-import com.starpiece.typen.domain.document.body.BodyOrigins
+import com.starpiece.typen.core.document.body.BodyOrigins
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.BaseTest
@@ -13,27 +13,27 @@ import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
 import com.starpiece.typen.data.serializer.typen.TypenFormat
 import com.starpiece.typen.data.serializer.typen.FormatDetectorTestFixtures
 import com.starpiece.typen.presentation.util.importFailureMessage
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.DocumentId
-import com.starpiece.typen.domain.document.model.DocumentMetadata
-import com.starpiece.typen.domain.document.model.EphemeralPage
-import com.starpiece.typen.domain.document.model.PageId
-import com.starpiece.typen.domain.document.model.PageSettings
-import com.starpiece.typen.domain.document.model.Paragraph
-import com.starpiece.typen.domain.document.model.ParagraphFormat
-import com.starpiece.typen.domain.document.model.ParagraphId
-import com.starpiece.typen.domain.document.model.PermanentPage
-import com.starpiece.typen.domain.document.model.Run
-import com.starpiece.typen.domain.document.model.RunId
-import com.starpiece.typen.domain.document.model.TextFlow
-import com.starpiece.typen.domain.document.model.TextFormat
-import com.starpiece.typen.domain.document.repository.DocumentRepository
-import com.starpiece.typen.domain.document.validation.DocumentValidator
-import com.starpiece.typen.domain.exception.CorruptedContainerException
-import com.starpiece.typen.domain.exception.DeserializationException
-import com.starpiece.typen.domain.exception.FileNotFoundException
-import com.starpiece.typen.domain.exception.InputTooLargeException
-import com.starpiece.typen.domain.exception.InvalidTypenFormatException
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.DocumentId
+import com.starpiece.typen.core.document.model.DocumentMetadata
+import com.starpiece.typen.core.document.model.EphemeralPage
+import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.core.document.model.PageSettings
+import com.starpiece.typen.core.document.model.Paragraph
+import com.starpiece.typen.core.document.model.ParagraphFormat
+import com.starpiece.typen.core.document.model.ParagraphId
+import com.starpiece.typen.core.document.model.PermanentPage
+import com.starpiece.typen.core.document.model.Run
+import com.starpiece.typen.core.document.model.RunId
+import com.starpiece.typen.core.document.model.TextFlow
+import com.starpiece.typen.core.document.model.TextFormat
+import com.starpiece.typen.core.document.repository.DocumentRepository
+import com.starpiece.typen.core.document.validation.DocumentValidator
+import com.starpiece.typen.core.document.exception.CorruptedContainerException
+import com.starpiece.typen.core.document.exception.DeserializationException
+import com.starpiece.typen.core.document.exception.FileNotFoundException
+import com.starpiece.typen.core.document.exception.InputTooLargeException
+import com.starpiece.typen.core.document.exception.InvalidTypenFormatException
 import com.starpiece.typen.domain.export.PdfExporter
 import com.starpiece.typen.domain.layout.LayoutEngineImpl
 import com.starpiece.typen.domain.layout.ViewportAnchor
@@ -98,10 +98,10 @@ import com.starpiece.typen.generate
 import com.starpiece.typen.record
 import com.starpiece.typen.saveDocument
 import com.starpiece.typen.serialize
-import com.starpiece.typen.TestImageLodEncoder
-import com.starpiece.typen.domain.document.body.BodyLookup
-import com.starpiece.typen.domain.document.repository.OpenedDocument
-import com.starpiece.typen.domain.document.body.MemoryBodyStore
+import com.starpiece.typen.core.document.testing.TestImageLodEncoder
+import com.starpiece.typen.core.document.body.BodyLookup
+import com.starpiece.typen.core.document.repository.OpenedDocument
+import com.starpiece.typen.core.document.body.MemoryBodyStore
 
 /**
  * [LocalLibraryRepository] 단위 테스트
@@ -959,7 +959,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  // baseDir 을 readonly 로 만들어 writeAtomic 실패 유도 — Robolectric 환경에서는 어렵다.
  // 대신 documentRepository.createDocument 가 throw 하도록 변경.
  coEvery { documentRepository.createDocument() } throws
- com.starpiece.typen.domain.exception.IOException("simulated create failure")
+ com.starpiece.typen.core.document.exception.IOException("simulated create failure")
 
  var thrown: Throwable? = null
  try {

@@ -1,8 +1,8 @@
 package com.starpiece.typen.domain.layout
 
-import com.starpiece.typen.domain.document.model.ParagraphId
+import com.starpiece.typen.core.document.geometry.PointEMU
+import com.starpiece.typen.core.document.model.ParagraphId
 import com.starpiece.typen.domain.layout.model.CursorAffinity
-import com.starpiece.typen.domain.layout.model.PointEMU
 
 /**
  * 화면 중앙이 가리키던 텍스트 지점 — 페이지 명령 뒤 화면 유지의 내용 기준 앵커.

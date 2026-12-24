@@ -1,7 +1,7 @@
 package com.starpiece.typen.domain.editor.engine
 
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.PermanentPage
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.domain.editor.Cursor
 
 // 문서 가장자리 커서 — 커서 이동(DocumentStart · DocumentEnd)과 페이지 삭제(마지막 페이지를 지운 뒤

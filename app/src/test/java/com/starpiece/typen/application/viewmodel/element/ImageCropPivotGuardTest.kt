@@ -1,18 +1,18 @@
 package com.starpiece.typen.application.viewmodel.element
 
 import com.starpiece.typen.BaseTest
-import com.starpiece.typen.domain.document.model.ElementId
-import com.starpiece.typen.domain.document.model.ImageElement
-import com.starpiece.typen.domain.image.model.ImageCrop
-import com.starpiece.typen.domain.image.model.ImageStyle
-import com.starpiece.typen.domain.layout.model.ElementTransform
-import com.starpiece.typen.domain.layout.model.PointEMU
-import com.starpiece.typen.domain.layout.model.RectEMU
+import com.starpiece.typen.core.document.model.ElementId
+import com.starpiece.typen.core.document.model.ImageElement
+import com.starpiece.typen.core.document.image.ImageCrop
+import com.starpiece.typen.core.document.image.ImageStyle
+import com.starpiece.typen.core.document.geometry.ElementTransform
+import com.starpiece.typen.core.document.geometry.PointEMU
+import com.starpiece.typen.core.document.geometry.RectEMU
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Test
-import com.starpiece.typen.testMedia
-import com.starpiece.typen.testImage
+import com.starpiece.typen.core.document.testing.testMedia
+import com.starpiece.typen.core.document.testing.testImage
 
 /**
  * crop 이미지 pivot 통일 재발방지 가드 (AC2 — 제약2·hit) — crop 이미지의 회전 pivot 과 hit 역변환

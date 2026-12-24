@@ -3,9 +3,9 @@ package com.starpiece.typen.presentation.rendering.util
 import android.graphics.Paint
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.typen.BaseTest
-import com.starpiece.typen.domain.shape.model.LineInkExtent
-import com.starpiece.typen.domain.shape.model.LineJoin
-import com.starpiece.typen.domain.shape.model.LineStyle
+import com.starpiece.typen.core.document.shape.LineInkExtent
+import com.starpiece.typen.core.document.shape.LineJoin
+import com.starpiece.typen.core.document.shape.LineStyle
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner

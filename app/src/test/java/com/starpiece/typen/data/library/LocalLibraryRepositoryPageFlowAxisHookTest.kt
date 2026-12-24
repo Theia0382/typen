@@ -6,8 +6,8 @@ import com.starpiece.typen.BaseTest
 import com.starpiece.typen.data.file.LocalFileManager
 import com.starpiece.typen.data.library.index.LibraryIndexStore
 import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.repository.DocumentRepository
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.repository.DocumentRepository
 import com.starpiece.typen.domain.export.PdfExporter
 import com.starpiece.typen.domain.library.fixtures.InMemoryViewportAnchorStore
 import com.starpiece.typen.domain.library.naming.DefaultFileNameGenerator
@@ -36,10 +36,10 @@ import com.starpiece.typen.openDocumentForTest
 import com.starpiece.typen.generate
 import com.starpiece.typen.saveDocument
 import com.starpiece.typen.serialize
-import com.starpiece.typen.TestImageLodEncoder
-import com.starpiece.typen.domain.document.body.BodyLookup
-import com.starpiece.typen.domain.document.repository.OpenedDocument
-import com.starpiece.typen.domain.document.body.MemoryBodyStore
+import com.starpiece.typen.core.document.testing.TestImageLodEncoder
+import com.starpiece.typen.core.document.body.BodyLookup
+import com.starpiece.typen.core.document.repository.OpenedDocument
+import com.starpiece.typen.core.document.body.MemoryBodyStore
 
 /**
  * [LocalLibraryRepository] 의 문서별 페이지 배열 축 사이드카 정리 훅 — 항목별 삭제 · Missing reconcile 소거, 로드

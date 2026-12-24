@@ -1,15 +1,15 @@
 package com.starpiece.typen.domain.editor
 
-import com.starpiece.typen.domain.document.findOwningPermanentPage
-import com.starpiece.typen.domain.document.findRunAtOffset
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.Paragraph
-import com.starpiece.typen.domain.document.model.PermanentPage
-import com.starpiece.typen.domain.document.model.Run
-import com.starpiece.typen.domain.document.model.RunId
-import com.starpiece.typen.domain.document.model.TextFlow
-import com.starpiece.typen.domain.document.model.TextFormat
-import com.starpiece.typen.domain.document.plainText
+import com.starpiece.typen.core.document.findOwningPermanentPage
+import com.starpiece.typen.core.document.findRunAtOffset
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.Paragraph
+import com.starpiece.typen.core.document.model.PermanentPage
+import com.starpiece.typen.core.document.model.Run
+import com.starpiece.typen.core.document.model.RunId
+import com.starpiece.typen.core.document.model.TextFlow
+import com.starpiece.typen.core.document.model.TextFormat
+import com.starpiece.typen.core.document.plainText
 import com.starpiece.typen.domain.editor.fixtures.DocumentBuilderResult
 import com.starpiece.typen.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.typen.domain.editor.fixtures.StubLayoutEngine
@@ -53,7 +53,7 @@ class EditorEngineImplSelectionReplacementTest {
         engine = EditorEngineImpl(layoutEngine = stubLayoutEngine)
     }
 
-    private fun paragraphText(document: com.starpiece.typen.domain.document.model.Document, paragraphId: com.starpiece.typen.domain.document.model.ParagraphId): String =
+    private fun paragraphText(document: com.starpiece.typen.core.document.model.Document, paragraphId: com.starpiece.typen.core.document.model.ParagraphId): String =
         document.findOwningPermanentPage(paragraphId)!!.let { (owner, index) -> owner.flow.paragraphs[index].plainText() }
 
     // =================================================================================
@@ -364,28 +364,28 @@ class EditorEngineImplSelectionReplacementTest {
 
     @Test
     fun `typing over a multi paragraph selection starting in an empty carrier paragraph should fall back to the carrier format`() {
-        val pageId = com.starpiece.typen.domain.document.model.PageId.generate()
-        val emptyParagraphId = com.starpiece.typen.domain.document.model.ParagraphId.generate()
-        val secondParagraphId = com.starpiece.typen.domain.document.model.ParagraphId.generate()
-        val emptyParagraph = com.starpiece.typen.domain.document.model.Paragraph(
+        val pageId = com.starpiece.typen.core.document.model.PageId.generate()
+        val emptyParagraphId = com.starpiece.typen.core.document.model.ParagraphId.generate()
+        val secondParagraphId = com.starpiece.typen.core.document.model.ParagraphId.generate()
+        val emptyParagraph = com.starpiece.typen.core.document.model.Paragraph(
             id = emptyParagraphId,
-            format = com.starpiece.typen.domain.document.model.ParagraphFormat(),
-            runs = listOf(Run(id = com.starpiece.typen.domain.document.model.RunId.generate(), text = "", format = TextFormat(bold = true)))
+            format = com.starpiece.typen.core.document.model.ParagraphFormat(),
+            runs = listOf(Run(id = com.starpiece.typen.core.document.model.RunId.generate(), text = "", format = TextFormat(bold = true)))
         )
-        val secondParagraph = com.starpiece.typen.domain.document.model.Paragraph(
+        val secondParagraph = com.starpiece.typen.core.document.model.Paragraph(
             id = secondParagraphId,
-            format = com.starpiece.typen.domain.document.model.ParagraphFormat(),
-            runs = listOf(Run(id = com.starpiece.typen.domain.document.model.RunId.generate(), text = "World", format = TextFormat(bold = false)))
+            format = com.starpiece.typen.core.document.model.ParagraphFormat(),
+            runs = listOf(Run(id = com.starpiece.typen.core.document.model.RunId.generate(), text = "World", format = TextFormat(bold = false)))
         )
         val permanentPage = PermanentPage(
             id = pageId,
             pageSettings = EditorEngineFixtures.defaultPageSettings(),
             overlays = emptyList(),
-            flow = com.starpiece.typen.domain.document.model.TextFlow(paragraphs = listOf(emptyParagraph, secondParagraph)),
+            flow = com.starpiece.typen.core.document.model.TextFlow(paragraphs = listOf(emptyParagraph, secondParagraph)),
             ephemeralPageIds = emptyList()
         )
-        val document = com.starpiece.typen.domain.document.model.Document(
-            id = com.starpiece.typen.domain.document.model.DocumentId.generate(),
+        val document = com.starpiece.typen.core.document.model.Document(
+            id = com.starpiece.typen.core.document.model.DocumentId.generate(),
             pages = listOf(permanentPage),
             metadata = null
         )

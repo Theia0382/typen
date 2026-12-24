@@ -1,8 +1,8 @@
 package com.starpiece.typen.domain.editor
 
+import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.typen.domain.editor.fixtures.StubLayoutEngine
-import com.starpiece.typen.domain.layout.model.PointEMU
 import com.starpiece.typen.domain.layout.model.TextHitResult
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull

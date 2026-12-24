@@ -1,5 +1,7 @@
 package com.starpiece.typen.domain.layout.model
 
+import com.starpiece.typen.core.document.geometry.RectEMU
+
 /**
  * 여백 프리셋
  *
@@ -18,7 +20,7 @@ package com.starpiece.typen.domain.layout.model
  *
  * 4면 필드 순서는 `left, top, right, bottom` 으로 통일됩니다. 이는 Android Framework
  * (`Rect` / `RectF`) 와 본 모듈의 [RectEMU] / [RectPx] / [com.starpiece.typen
- * .domain.document.model.PageMargins] 의 필드 순서와 일관됩니다.
+ * .core.document.model.PageMargins] 의 필드 순서와 일관됩니다.
  * 모든 호출 site 는 named argument 사용을 강제합니다.
  *
  * # 비영속 정책 (v2 는 preset 을 저장하지 않는다)

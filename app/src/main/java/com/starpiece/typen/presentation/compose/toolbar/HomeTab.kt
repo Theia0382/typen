@@ -56,10 +56,10 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupProperties
-import com.starpiece.typen.domain.document.model.TextAlignment
+import com.starpiece.typen.core.document.model.FontSizePresets
+import com.starpiece.typen.core.document.model.LineSpacingPresets
+import com.starpiece.typen.core.document.model.TextAlignment
 import com.starpiece.typen.domain.editor.TextFormatToggle
-import com.starpiece.typen.domain.model.FontSizePresets
-import com.starpiece.typen.domain.model.LineSpacingPresets
 import com.starpiece.typen.presentation.compose.components.OutlinedStateTextField
 import com.starpiece.typen.presentation.compose.theme.TypenTheme
 import com.starpiece.typen.presentation.compose.util.editableFocusClaim

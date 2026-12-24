@@ -6,13 +6,13 @@ import com.starpiece.typen.BaseTest
 import com.starpiece.typen.application.viewmodel.EditorViewModel
 import com.starpiece.typen.application.viewmodel.ImageViewModel
 import com.starpiece.typen.application.viewmodel.ShapeViewModel
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.ImageElement
-import com.starpiece.typen.domain.document.model.PageElement
-import com.starpiece.typen.domain.document.model.PageId
-import com.starpiece.typen.domain.document.model.PermanentPage
-import com.starpiece.typen.domain.document.model.ShapeElement
-import com.starpiece.typen.domain.layout.model.RectEMU
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.ImageElement
+import com.starpiece.typen.core.document.model.PageElement
+import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.core.document.model.PermanentPage
+import com.starpiece.typen.core.document.model.ShapeElement
+import com.starpiece.typen.core.document.geometry.RectEMU
 import com.starpiece.typen.domain.editor.DefaultUndoStack
 import com.starpiece.typen.domain.editor.EditorEngineImpl
 import com.starpiece.typen.domain.editor.fixtures.DocumentBuilderResult
@@ -20,7 +20,7 @@ import com.starpiece.typen.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.typen.domain.editor.fixtures.StubLayoutEngine
 import com.starpiece.typen.domain.image.ImageEngineImpl
 import com.starpiece.typen.domain.layout.model.HandlePosition
-import com.starpiece.typen.domain.layout.model.PointEMU
+import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.domain.shape.ShapeEngineImpl
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
@@ -33,9 +33,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import com.starpiece.typen.TestBodies
+import com.starpiece.typen.core.document.testing.TestBodies
 import com.starpiece.typen.FakeImageIntake
-import com.starpiece.typen.TestImageLodEncoder
+import com.starpiece.typen.core.document.testing.TestImageLodEncoder
 
 /**
  * element release 커밋이 호출자 반환 전에 이미 반영돼 있다는 전제를 실 main 루퍼에서 고정한다.

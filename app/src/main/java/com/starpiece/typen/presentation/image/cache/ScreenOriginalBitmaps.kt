@@ -1,8 +1,8 @@
 package com.starpiece.typen.presentation.image.cache
 
-import com.starpiece.typen.domain.document.body.BodyLookup
-import com.starpiece.typen.domain.document.body.MediaBody
-import com.starpiece.typen.domain.document.body.MediaBodyKey
+import com.starpiece.typen.core.document.body.BodyLookup
+import com.starpiece.typen.core.document.body.MediaBody
+import com.starpiece.typen.core.document.body.MediaBodyKey
 import kotlinx.coroutines.flow.StateFlow
 
 /**

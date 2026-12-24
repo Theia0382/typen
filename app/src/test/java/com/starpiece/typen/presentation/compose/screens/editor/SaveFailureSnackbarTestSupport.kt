@@ -1,9 +1,9 @@
 package com.starpiece.typen.presentation.compose.screens.editor
 
-import com.starpiece.typen.domain.document.body.BodyStore
+import com.starpiece.typen.core.document.body.BodyStore
 import com.starpiece.typen.application.autosave.AutoSaveController
 import com.starpiece.typen.domain.common.logging.NoOpLogger
-import com.starpiece.typen.domain.document.model.Document
+import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.domain.library.model.LibraryItem
 import com.starpiece.typen.domain.library.repository.LibraryRepository
 import com.starpiece.typen.domain.library.repository.NoOpRecoverySnapshotStore
@@ -16,9 +16,9 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.util.Collections
 import java.util.concurrent.atomic.AtomicInteger
-import com.starpiece.typen.TestBodies
+import com.starpiece.typen.core.document.testing.TestBodies
 import com.starpiece.typen.saveDocument
-import com.starpiece.typen.domain.document.body.BodyLookup
+import com.starpiece.typen.core.document.body.BodyLookup
 
 /**
  * [ScriptedGateRepository] 호출 계수 스냅샷 — 델타 계산용.

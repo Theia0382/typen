@@ -1,6 +1,6 @@
 package com.starpiece.typen.domain.editor
 
-import com.starpiece.typen.domain.document.model.ParagraphId
+import com.starpiece.typen.core.document.model.ParagraphId
 import com.starpiece.typen.domain.layout.model.CursorAffinity
 
 /**
@@ -9,7 +9,7 @@ import com.starpiece.typen.domain.layout.model.CursorAffinity
  *
  * - [paragraphId] 는 유일한 SSoT 식별자입니다 (ADR-0031 규정 1). 페이지 정체는 cursor 가
  *   보유하지 않으며, 필요한 소비자가 소비 시점에 산출합니다 (ADR-0031 규정 3, ADR-0037) —
- *   소유 PermanentPage 는 [com.starpiece.typen.domain.document.findOwningPermanentPage],
+ *   소유 PermanentPage 는 [com.starpiece.typen.core.document.findOwningPermanentPage],
  *   표시 페이지는 `LayoutEngine.resolveCaretPosition` 이 권위입니다.
  * - [paragraphId] 는 격상(promote) 시작 경계 split 에서 재발급될 수 있으며, 그 경우
  *   promote 반환 표면의 splitMappings 로 Editor 가 재매핑합니다 (`PromotionResult`).

@@ -25,9 +25,9 @@ private const val STAGING_COPY_BUFFER_SIZE = 64 * 1024
  * 스트림을 닫지 않는다 — 여닫는 것은 호출자다.
  *
  * @param targetPath [output] 이 쓰는 파일 경로 — 쓰기 실패 분류 메시지용.
- * @throws com.starpiece.typen.domain.exception.InvalidTypenFormatException 앞부분이 `.typen` 이 아님
- * @throws com.starpiece.typen.domain.exception.InsufficientStorageException 쓰기가 공간 부족으로 실패
- * @throws com.starpiece.typen.domain.exception.IOException 그 밖의 쓰기 실패
+ * @throws com.starpiece.typen.core.document.exception.InvalidTypenFormatException 앞부분이 `.typen` 이 아님
+ * @throws com.starpiece.typen.core.document.exception.InsufficientStorageException 쓰기가 공간 부족으로 실패
+ * @throws com.starpiece.typen.core.document.exception.IOException 그 밖의 쓰기 실패
  * @throws java.io.IOException 읽기 실패
  */
 internal suspend fun copyToStaging(input: InputStream, output: OutputStream, targetPath: String) =

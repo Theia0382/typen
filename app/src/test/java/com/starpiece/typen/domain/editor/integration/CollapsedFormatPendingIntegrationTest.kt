@@ -1,8 +1,9 @@
 package com.starpiece.typen.domain.editor.integration
 
-import com.starpiece.typen.domain.document.findOwningPermanentPage
-import com.starpiece.typen.domain.document.model.PermanentPage
-import com.starpiece.typen.domain.document.model.TextFormat
+import com.starpiece.typen.core.document.findOwningPermanentPage
+import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.core.document.model.PermanentPage
+import com.starpiece.typen.core.document.model.TextFormat
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.DefaultUndoStack
 import com.starpiece.typen.domain.editor.EditorCommand
@@ -13,7 +14,6 @@ import com.starpiece.typen.domain.editor.TextFormatPatch
 import com.starpiece.typen.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.typen.domain.editor.fixtures.StubLayoutEngine
 import com.starpiece.typen.domain.layout.model.CaretPosition
-import com.starpiece.typen.domain.layout.model.RectEMU
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -478,7 +478,7 @@ class CollapsedFormatPendingIntegrationTest {
      *    bold 로 시드되어 "CD" 가 그 carrier 에 착지 — "CD" 도 bold.
      * 4. paragraph 분할 발생: paragraph 1 = "HelloAB", paragraph 2 = "CD".
      *
-     * @see com.starpiece.typen.domain.document.model.Run
+     * @see com.starpiece.typen.core.document.model.Run
      * @see <a href="/Decisions/ADR-0041-빈문단문자서식carrier불변식">ADR-0041</a>
      */
     @Test

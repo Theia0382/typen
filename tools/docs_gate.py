@@ -10,6 +10,8 @@
                          — `/` 로 시작하는 절대 경로 링크는 대상과 무관하게 위반이다
   G2  도달성             진입점(README)에서 링크로 집합 S 전량에 닿는가
   G3  없는 심볼 지목     문서의 코드 앵커(경로 · 경로:심볼 · 패키지 경로)가 코드에 실존하는가
+                         — Gradle 모듈 아래의 경로와 `…/src/…` 꼴의 경로를 앵커로 본다. 뒤의 꼴은 모듈 목록에
+                         없어도 보므로, 없어진 모듈을 가리키는 앵커도 부재로 잡힌다
   G4  버전 파일명 금지   `Specs/` 아래 버전 파일명(-v0.0) 잔존·신규 생성 금지
   G5  버전 직링크 금지   현행 문서가 동결 버전 파일을 직접 링크하지 않는가
   G6  등급 무표기 검출   `§0 표기 규약` 보유 Spec 의 모든 절이 등급을 표기하는가
@@ -81,10 +83,12 @@ import subprocess
 import sys
 import tempfile
 import time
+from pathlib import Path
 from urllib.parse import unquote
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import adr_ledger  # noqa: E402 — 같은 디렉토리의 원장 생성기 (G9 검사 본체)
+import unit_test_report  # noqa: E402 — Gradle 모듈 목록(settings.gradle.kts)을 읽는 함수의 정본
 
 # ---------------------------------------------------------------------------
 # 상수
@@ -127,7 +131,8 @@ G7_ALLOW_PATTERNS = [r"^" + re.escape(e) + r"$" for e in ENTRY_POINTS] + [
 ]
 
 VERSION_PAT = re.compile(r"-v\d+\.\d+")
-SRC_PREFIX = "app/src/main/java/com/starpiece/typen/"
+# 모듈 안에서 앱 패키지(com.starpiece.typen)가 시작하는 자리 — Android 모듈은 java, 순수 Kotlin 모듈은 kotlin 폴더다
+PACKAGE_ROOTS = ("src/main/java/com/starpiece/typen/", "src/main/kotlin/com/starpiece/typen/")
 
 HEADING_RE = re.compile(r"^(#{1,6})\s+(.*?)\s*$")
 GRADE_RE = re.compile(r"\[(계약|목표 설계|위임)\]")
@@ -141,9 +146,9 @@ META_VERSION_BOLD_RE = re.compile(r"^\*\*Version\*\*")
 CODESPAN_RE = re.compile(r"`([^`\n]+)`")
 FENCE_RE = re.compile(r"^(`{3,}|~{3,})(.*)$")
 
-# 코드 앵커 형태
-ANCHOR_FILE_RE = re.compile(r"^(app/[^\s:]+\.[A-Za-z0-9]+)(?::([A-Za-z_][A-Za-z0-9_]*))?$")
-ANCHOR_DIR_RE = re.compile(r"^(app/[^\s:]+/)$")
+# 코드 앵커 형태 — 경로가 코드를 가리키는지는 Ctx.is_code_path 가 가른다
+ANCHOR_FILE_RE = re.compile(r"^([A-Za-z][^\s:/]*/[^\s:]+\.[A-Za-z0-9]+)(?::([A-Za-z_][A-Za-z0-9_]*))?$")
+ANCHOR_DIR_RE = re.compile(r"^([A-Za-z][^\s:/]*/(?:[^\s:]+/)?)$")
 ANCHOR_TAIL_SYMBOL_RE = re.compile(r"^:([A-Za-z_][A-Za-z0-9_]*)$")
 PACKAGE_PATH_RE = re.compile(r"^[a-z][a-z0-9]*(?:/[a-zA-Z][a-zA-Z0-9]*)*$")
 PASCAL_RE = re.compile(r"^[A-Z][a-z0-9]+(?:[A-Z][A-Za-z0-9]*)+$")
@@ -244,6 +249,7 @@ class Ctx:
             self.docs[rel] = Doc(self.wiki_root, rel)
         self.set_s = set(self.docs)
         self._code_files = None
+        self._module_dirs = None
         self._file_text = {}
         self._declared = None
 
@@ -263,6 +269,22 @@ class Ctx:
                             files.add(rel.replace(os.sep, "/"))
             self._code_files = files
         return self._code_files
+
+    @property
+    def module_dirs(self):
+        """Gradle 모듈의 디렉토리 (루트 기준 `/` 구분). 목록을 읽지 못하면 unit_test_report.InputError 다."""
+        if self._module_dirs is None:
+            self._module_dirs = [unit_test_report.directory_of(m).as_posix()
+                                 for m in unit_test_report.included_modules(Path(self.code_root))]
+        return self._module_dirs
+
+    def is_code_path(self, path):
+        return "/src/" in path or any(path.startswith(m + "/") for m in self.module_dirs)
+
+    def has_package(self, package):
+        """어느 모듈의 main 소스에든 이 패키지(앱 패키지 아래 경로)가 있는가."""
+        return any(os.path.isdir(os.path.join(self.code_root, m, root + package))
+                   for m in self.module_dirs for root in PACKAGE_ROOTS)
 
     def code_text(self, rel):
         if rel not in self._file_text:
@@ -293,13 +315,14 @@ class Ctx:
         return self._declared
 
     def code_package_dirs(self):
-        """소스 루트 아래에서 실제 .kt 를 담는 패키지 디렉토리 (최대 2단계로 정규화)."""
+        """모든 모듈의 main 소스에서 실제 .kt 를 담는 패키지 디렉토리 (최대 2단계로 정규화)."""
+        prefixes = tuple("%s/%s" % (m, root) for m in self.module_dirs for root in PACKAGE_ROOTS)
         dirs = set()
         for rel in self.code_files:
-            if not rel.startswith(SRC_PREFIX) or not rel.endswith(".kt"):
+            prefix = next((x for x in prefixes if rel.startswith(x)), None)
+            if prefix is None or not rel.endswith(".kt"):
                 continue
-            sub = rel[len(SRC_PREFIX):]
-            parts = sub.split("/")[:-1]
+            parts = rel[len(prefix):].split("/")[:-1]
             if not parts:
                 continue
             dirs.add("/".join(parts[:2]))
@@ -517,7 +540,7 @@ def gate_g3(ctx):
 
             # (a)(b) 파일 경로 / 파일 경로 + 심볼
             m = ANCHOR_FILE_RE.match(span)
-            if m:
+            if m and ctx.is_code_path(m.group(1)):
                 path, sym = m.group(1), m.group(2)
                 last_path_on_line[lineno] = path
                 if path not in code_files:
@@ -540,7 +563,7 @@ def gate_g3(ctx):
 
             # 디렉토리 앵커
             m = ANCHOR_DIR_RE.match(span)
-            if m:
+            if m and ctx.is_code_path(m.group(1)):
                 d = m.group(1).rstrip("/")
                 if not os.path.isdir(os.path.join(ctx.code_root, d)):
                     vs.append(Violation("G3", rel, lineno, "dir:" + d,
@@ -550,8 +573,7 @@ def gate_g3(ctx):
             # Overview §4 모듈 표의 패키지 경로 열
             if pkg_range and pkg_range[0] <= lineno <= pkg_range[1] \
                     and PACKAGE_PATH_RE.match(span) and "/" in span:
-                d = SRC_PREFIX + span
-                if not os.path.isdir(os.path.join(ctx.code_root, d)):
+                if not ctx.has_package(span):
                     vs.append(Violation("G3", rel, lineno, "pkg:" + span,
                                         "패키지 디렉토리 부재: %s" % span, sev))
                 continue
@@ -877,6 +899,7 @@ SELF_TEST_FILES = {
 | 모듈 | 코드 패키지 경로 |
 |---|---|
 | Alpha | `domain/alpha` |
+| Delta | `core/delta`, `core/delta/inner` |
 | Ghost | `domain/ghost` |
 
 버전 라벨(비-`Specs/` 문서에서도 검출 — G8 검사 범위는 집합 S 전역):
@@ -899,6 +922,13 @@ SELF_TEST_FILES = {
 부재 파일: `app/src/main/java/com/starpiece/typen/domain/alpha/Missing.kt`.
 부재 심볼: `app/src/main/java/com/starpiece/typen/domain/alpha/Alpha.kt:reflowPermanentPage`.
 부재 심볼 2: `app/src/main/java/com/starpiece/typen/domain/alpha/Alpha.kt:beginTransaction`.
+다른 모듈의 실재 파일: `core/delta/src/main/kotlin/com/starpiece/typen/core/delta/inner/Delta.kt:Delta`.
+다른 모듈의 부재 파일: `core/delta/src/main/kotlin/com/starpiece/typen/core/delta/Missing.kt`.
+다른 모듈의 부재 심볼: `core/delta/src/main/kotlin/com/starpiece/typen/core/delta/inner/Delta.kt:notInDelta`.
+다른 모듈의 부재 빌드 파일: `core/delta/missing.gradle.kts`.
+다른 모듈의 부재 디렉토리: `core/delta/src/main/kotlin/com/starpiece/typen/core/delta/gone/`.
+없어진 모듈의 파일: `core/gone/src/main/kotlin/com/starpiece/typen/core/gone/Gone.kt`.
+코드가 아닌 경로는 검사 밖: `media/img-1.png` · `docs/NoSuch.md` · `pages/`.
 부재 타입: `DefaultLineBreaker`.
 fun interface 타입: `AlphaEncoder` · `app/src/main/java/com/starpiece/typen/domain/alpha/Alpha.kt:AlphaEncoder`.
 깨진 링크: [없음](../../NoSuchDoc.md).
@@ -1020,6 +1050,11 @@ wire 세대 라벨 x 변종: [wire v2.x 형상](../../Overview.md).
 }
 
 SELF_TEST_CODE = {
+    "settings.gradle.kts": 'include(":app")\ninclude(":core:delta")\n',
+    "core/delta/src/main/kotlin/com/starpiece/typen/core/delta/inner/Delta.kt":
+        "package com.starpiece.typen.core.delta.inner\n\nclass Delta\n",
+    "core/delta/src/main/kotlin/com/starpiece/typen/core/epsilon/Epsilon.kt":
+        "package com.starpiece.typen.core.epsilon\n\nclass Epsilon\n",
     "app/src/main/java/com/starpiece/typen/domain/alpha/Alpha.kt":
         "package com.starpiece.typen.domain.alpha\n\n"
         "class Alpha {\n    fun computeAlpha(): Int = 0\n}\n\n"
@@ -1047,6 +1082,16 @@ SELF_TEST_EXPECT = {
     ("G3", "Specs/alpha/alpha-spec.md", "pascal:DefaultLineBreaker"),
     ("G3", "Overview.md", "pkg:domain/ghost"),
     ("G3", "Overview.md", "map:domain/beta"),
+    ("G3", "Overview.md", "map:core/epsilon"),                               # app 밖 모듈의 패키지도 지도에 있어야 한다
+    ("G3", "Specs/alpha/alpha-spec.md",
+     "path:core/delta/src/main/kotlin/com/starpiece/typen/core/delta/Missing.kt"),
+    ("G3", "Specs/alpha/alpha-spec.md",
+     "sym:core/delta/src/main/kotlin/com/starpiece/typen/core/delta/inner/Delta.kt:notInDelta"),
+    ("G3", "Specs/alpha/alpha-spec.md", "path:core/delta/missing.gradle.kts"),
+    ("G3", "Specs/alpha/alpha-spec.md",
+     "dir:core/delta/src/main/kotlin/com/starpiece/typen/core/delta/gone"),
+    ("G3", "Specs/alpha/alpha-spec.md",
+     "path:core/gone/src/main/kotlin/com/starpiece/typen/core/gone/Gone.kt"),  # 모듈 목록에 없는 모듈
     ("G4", "Specs/beta/beta-spec-v0.3.md", "versioned-file"),
     ("G5", "Specs/alpha/alpha-spec.md", "../../Archives/Specs/alpha/alpha-spec-v0.1.md"),
     ("G6", "Specs/alpha/alpha-spec.md", "heading:3. 무표기 절"),
@@ -1087,6 +1132,14 @@ SELF_TEST_FORBID = {
     ("G7", "README.md", "missing-row:Specs/spec-template.md"),          # 템플릿은 S 밖
     ("G3", "Specs/alpha/alpha-spec.md",
      "sym:app/src/main/java/com/starpiece/typen/domain/alpha/Alpha.kt:computeAlpha"),
+    ("G3", "Specs/alpha/alpha-spec.md",
+     "sym:core/delta/src/main/kotlin/com/starpiece/typen/core/delta/inner/Delta.kt:Delta"),
+    ("G3", "Overview.md", "pkg:core/delta"),
+    ("G3", "Overview.md", "pkg:core/delta/inner"),
+    ("G3", "Overview.md", "map:core/delta"),
+    ("G3", "Specs/alpha/alpha-spec.md", "path:media/img-1.png"),         # 모듈 밖 · src 없는 경로
+    ("G3", "Specs/alpha/alpha-spec.md", "path:docs/NoSuch.md"),
+    ("G3", "Specs/alpha/alpha-spec.md", "dir:pages"),
     ("G3", "Specs/alpha/alpha-spec.md", "pascal:AlphaEncoder"),          # fun interface 선언 인식(전역 선언 집합)
     ("G3", "Specs/alpha/alpha-spec.md",
      "sym:app/src/main/java/com/starpiece/typen/domain/alpha/Alpha.kt:AlphaEncoder"),
@@ -1242,10 +1295,11 @@ def _g9_root_run(tmp, name, files):
     return {v.ident: v for v in gate_g9(_C())}
 
 
-def _default_code_root_run(tmp, name, with_app):
+def _default_code_root_run(tmp, name, with_app, with_settings=True):
     """코드 저장소 배치(`<repo>/tools/` 의 이 스크립트 사본, `<repo>/docs/` Wiki 트리)로 `--wiki-root` · `--code-root` 없이 실행한다.
 
-    `with_app` 이 거짓이면 `<repo>/app/` 을 만들지 않는다 — 기본 code-root 가 코드 저장소가 아닌 경우.
+    `with_app` 이 거짓이면 `<repo>/app/` 을 만들지 않는다 — 기본 code-root 가 코드 저장소가 아닌 경우. `with_settings` 가
+    거짓이면 모듈 목록(`settings.gradle.kts`)을 만들지 않는다.
     반환: (exit code, 표준 출력)
     """
     repo = os.path.join(tmp, name)
@@ -1253,7 +1307,7 @@ def _default_code_root_run(tmp, name, with_app):
     os.makedirs(tools_dir)
     os.makedirs(os.path.join(repo, "docs"))
     here = os.path.dirname(os.path.abspath(__file__))
-    for script in ("docs_gate.py", "adr_ledger.py"):
+    for script in ("docs_gate.py", "adr_ledger.py", "unit_test_report.py"):
         with open(os.path.join(here, script), encoding="utf-8") as src, \
                 open(os.path.join(tools_dir, script), "w", encoding="utf-8") as dst:
             dst.write(src.read())
@@ -1261,6 +1315,9 @@ def _default_code_root_run(tmp, name, with_app):
         f.write("# 문서\n")
     if with_app:
         os.makedirs(os.path.join(repo, "app", "src"))
+    if with_settings:
+        with open(os.path.join(repo, "settings.gradle.kts"), "w", encoding="utf-8") as f:
+            f.write('include(":app")\n')
     r = subprocess.run([sys.executable, os.path.join(tools_dir, "docs_gate.py"), "--no-baseline"],
                        capture_output=True, text=True)
     return r.returncode, r.stdout
@@ -1354,6 +1411,10 @@ def self_test():
         hit = rc == 2 and "G3 를 실행할 수 없다" in out
         ok &= hit
         print("    %s app/ 없음 → exit 2 + 사유 행 (실제 %d)" % ("OK " if hit else "MISS", rc))
+        rc, out = _default_code_root_run(tmp, "repo-without-settings", True, with_settings=False)
+        hit = rc == 2 and "모듈 목록을 읽지 못했다" in out
+        ok &= hit
+        print("    %s settings.gradle.kts 없음 → exit 2 + 사유 행 (실제 %d)" % ("OK " if hit else "MISS", rc))
 
         print("\nself-test: %s" % ("PASS" if ok else "FAIL"))
         return 0 if ok else 1
@@ -1375,7 +1436,7 @@ def main(argv=None):
     ap.add_argument("--wiki-root", default=default_wiki, help="Wiki 트리 루트 (코드 저장소의 docs/)")
     ap.add_argument("--code-root", default=default_code,
                     help="코드 저장소 루트 (G3 대조 대상, 기본: 이 스크립트가 있는 tools/ 의 부모). "
-                         "G3 를 실행하는데 app/ 이 없으면 exit 2")
+                         "G3 를 실행하는데 app/ 이 없거나 모듈 목록을 읽지 못하면 exit 2")
     ap.add_argument("--baseline", default=None,
                     help="baseline 파일 경로 (기본: 이 스크립트 옆의 docs_gate_baseline.json)")
     ap.add_argument("--only", default=None, help="부분 실행 (예: --only G1,G3)")
@@ -1405,6 +1466,12 @@ def main(argv=None):
         print("  --code-root <코드 저장소 루트> 를 주거나, G3 를 빼려면 --only 로 게이트를 고른다")
         return 2
     ctx = Ctx(args.wiki_root, code_root)
+    if "G3" in gates:
+        try:
+            ctx.module_dirs
+        except unit_test_report.InputError as ex:
+            print("G3 를 실행할 수 없다: 모듈 목록을 읽지 못했다 — %s" % ex)
+            return 2
     revision = code_revision(code_root)
     baseline_path = args.baseline or os.path.join(here, "docs_gate_baseline.json")
 

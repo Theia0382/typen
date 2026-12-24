@@ -2,8 +2,8 @@ package com.starpiece.typen.presentation.compose.toolbar
 
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
+import com.starpiece.typen.core.document.stroke.PenType
 import com.starpiece.typen.domain.handwriting.model.PenConfig
-import com.starpiece.typen.domain.handwriting.model.PenType
 
 /**
  * 도구(penType)별 마지막 사용 색 · 두께 기억.

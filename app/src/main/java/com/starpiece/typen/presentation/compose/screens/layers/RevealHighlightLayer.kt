@@ -17,7 +17,7 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.testTag
-import com.starpiece.typen.domain.document.model.PageId
+import com.starpiece.typen.core.document.model.PageId
 import com.starpiece.typen.presentation.rendering.PageViewport
 import com.starpiece.typen.presentation.rendering.RenderMediaContext
 import com.starpiece.typen.presentation.rendering.ShapeRenderer

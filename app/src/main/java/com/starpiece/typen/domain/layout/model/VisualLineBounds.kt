@@ -1,6 +1,6 @@
 package com.starpiece.typen.domain.layout.model
 
-import com.starpiece.typen.domain.document.model.ParagraphId
+import com.starpiece.typen.core.document.model.ParagraphId
 
 /**
  * 수직 방향(위/아래) 시각 라인 탐색 방향 — layout-local 열거형.

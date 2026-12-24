@@ -1,19 +1,19 @@
 package com.starpiece.typen
 
-import com.starpiece.typen.domain.formula.FormulaFontIdentity
+import com.starpiece.typen.core.document.formula.FormulaFontIdentity
 import com.starpiece.typen.domain.layout.FormulaBoxes
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.DocumentId
-import com.starpiece.typen.domain.document.model.PageId
-import com.starpiece.typen.domain.document.model.PageSettings
-import com.starpiece.typen.domain.document.model.Paragraph
-import com.starpiece.typen.domain.document.model.ParagraphFormat
-import com.starpiece.typen.domain.document.model.ParagraphId
-import com.starpiece.typen.domain.document.model.PermanentPage
-import com.starpiece.typen.domain.document.model.Run
-import com.starpiece.typen.domain.document.model.RunId
-import com.starpiece.typen.domain.document.model.TextFlow
-import com.starpiece.typen.domain.document.model.TextFormat
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.DocumentId
+import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.core.document.model.PageSettings
+import com.starpiece.typen.core.document.model.Paragraph
+import com.starpiece.typen.core.document.model.ParagraphFormat
+import com.starpiece.typen.core.document.model.ParagraphId
+import com.starpiece.typen.core.document.model.PermanentPage
+import com.starpiece.typen.core.document.model.Run
+import com.starpiece.typen.core.document.model.RunId
+import com.starpiece.typen.core.document.model.TextFlow
+import com.starpiece.typen.core.document.model.TextFormat
 import com.starpiece.typen.domain.layout.ITextMeasurement
 import io.mockk.every
 import io.mockk.mockk
@@ -81,13 +81,13 @@ fun createMockTextMeasurement(): ITextMeasurement {
         // 텍스트 높이: fontSize 기반 (half-points * 1.2 * EMU_PER_PT / 2)
         every { getTextHeight(any()) } answers {
             val format = it.invocation.args[0] as TextFormat
-            (format.fontSize * 1.2f * com.starpiece.typen.domain.layout.CoordinateSystem.EMU_PER_PT / 2).toLong()
+            (format.fontSize * 1.2f * com.starpiece.typen.core.document.geometry.CoordinateSystem.EMU_PER_PT / 2).toLong()
         }
 
         // baseline offset: 높이의 80%
         every { getBaselineOffset(any()) } answers {
             val format = it.invocation.args[0] as TextFormat
-            (format.fontSize * 1.2f * com.starpiece.typen.domain.layout.CoordinateSystem.EMU_PER_PT / 2 * 0.8).toLong()
+            (format.fontSize * 1.2f * com.starpiece.typen.core.document.geometry.CoordinateSystem.EMU_PER_PT / 2 * 0.8).toLong()
         }
 
         // breakText: EMU 기반 maxWidth / charWidthEmu
@@ -379,7 +379,7 @@ fun createDocumentWithParagraphs(vararg texts: String): Document {
  */
 fun pointToEMU(pt: Double): Int {
     // CoordinateSystem.pointToEMU(Long) 반환값을 test util Int 시그니처에 맞추기 위한 .toInt() 변환.
-    return com.starpiece.typen.domain.layout.CoordinateSystem.pointToEMU(pt.toFloat()).toInt()
+    return com.starpiece.typen.core.document.geometry.CoordinateSystem.pointToEMU(pt.toFloat()).toInt()
 }
 
 /**
@@ -398,5 +398,5 @@ fun pointToEMU(pt: Double): Int {
  */
 fun emuToPixel(emu: Int): Float {
     // CoordinateSystem.emuToPixel(Long) 에 맞추기 위한 .toLong() 변환.
-    return com.starpiece.typen.domain.layout.CoordinateSystem.emuToPixel(emu.toLong(), 160f)
+    return com.starpiece.typen.core.document.geometry.CoordinateSystem.emuToPixel(emu.toLong(), 160f)
 }

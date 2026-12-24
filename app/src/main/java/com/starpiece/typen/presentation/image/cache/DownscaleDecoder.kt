@@ -2,9 +2,9 @@ package com.starpiece.typen.presentation.image.cache
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import com.starpiece.typen.core.document.image.MediaBytes
 import com.starpiece.typen.domain.image.ImageDownscale
 import com.starpiece.typen.domain.image.PixelSize
-import com.starpiece.typen.domain.image.model.MediaBytes
 import com.starpiece.typen.presentation.logging.AndroidLogger
 
 /**

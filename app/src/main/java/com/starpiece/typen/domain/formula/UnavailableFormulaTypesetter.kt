@@ -1,5 +1,11 @@
 package com.starpiece.typen.domain.formula
 
+import com.starpiece.typen.core.document.formula.FormulaDiagnostic
+import com.starpiece.typen.core.document.formula.FormulaFailureKind
+import com.starpiece.typen.core.document.formula.FormulaRequest
+import com.starpiece.typen.core.document.formula.FormulaTypesetResult
+import com.starpiece.typen.core.document.formula.FormulaTypesetter
+
 /**
  * 엔진이 결선되지 않은 자리의 조판 포트 — 모든 요청에 [FormulaFailureKind.ENGINE_UNAVAILABLE] 실패를 돌려준다.
  *

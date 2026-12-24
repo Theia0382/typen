@@ -4,7 +4,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.typen.BaseTest
-import com.starpiece.typen.domain.document.model.PermanentPage
+import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.domain.layout.LayoutEngine
 import com.starpiece.typen.domain.layout.fixtures.assertDisplayConservation
 import com.starpiece.typen.presentation.compose.screens.editor.EDITOR_SCOPE_QUALIFIER
@@ -27,7 +27,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * 같은 [com.starpiece.typen.domain.document.model.Document] 를 화면 조립(편집 scope)과 격리 조립(PDF · 썸네일)이
+ * 같은 [com.starpiece.typen.core.document.model.Document] 를 화면 조립(편집 scope)과 격리 조립(PDF · 썸네일)이
  * 각자 엔진으로 재-layout 했을 때, 그 `layoutDocument` chain 이 서로 같은 line 경계를 내는지
  * 검사하는 교차 매체 가드.
  *

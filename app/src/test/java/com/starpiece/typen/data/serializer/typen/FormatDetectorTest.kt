@@ -1,7 +1,7 @@
 package com.starpiece.typen.data.serializer.typen
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.domain.exception.InvalidTypenFormatException
+import com.starpiece.typen.core.document.exception.InvalidTypenFormatException
 import org.junit.Test
 import org.junit.function.ThrowingRunnable
 import java.io.ByteArrayInputStream

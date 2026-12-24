@@ -1,9 +1,9 @@
 package com.starpiece.typen.domain.layout.cache
 
-import com.starpiece.typen.domain.document.model.PageId
-import com.starpiece.typen.domain.document.model.TextFlow
+import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.core.document.model.TextFlow
 import com.starpiece.typen.domain.layout.model.PageBoundaryMetric
-import com.starpiece.typen.domain.layout.model.RectEMU
 
 /**
  * Tier 3 (Page boundary metric) LRU 캐시 — LayoutEngine spec §12.3 / §13.2 정합.

@@ -12,8 +12,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import com.starpiece.typen.testMedia
-import com.starpiece.typen.TestMedia
+import com.starpiece.typen.core.document.testing.testMedia
+import com.starpiece.typen.core.document.testing.TestMedia
 
 /**
  * 단위 테스트 — [ImageBitmapCache] 가 긴 변 2048 px 를 넘는 이미지를 긴 변 2048 의 목표 크기로 정확히 디코드한다.

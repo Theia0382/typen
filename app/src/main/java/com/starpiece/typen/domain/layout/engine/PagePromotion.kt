@@ -1,18 +1,18 @@
 package com.starpiece.typen.domain.layout.engine
 
-import com.starpiece.typen.domain.document.exception.DomainInvariantViolation
-import com.starpiece.typen.domain.document.findParentPermanentPage
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.EphemeralPage
-import com.starpiece.typen.domain.document.model.FlowRange
-import com.starpiece.typen.domain.document.model.Page
-import com.starpiece.typen.domain.document.model.PageElement
-import com.starpiece.typen.domain.document.model.PageId
-import com.starpiece.typen.domain.document.model.Paragraph
-import com.starpiece.typen.domain.document.model.PermanentPage
-import com.starpiece.typen.domain.document.model.TextFlow
-import com.starpiece.typen.domain.document.model.textLength
-import com.starpiece.typen.domain.document.validation.DocumentValidator
+import com.starpiece.typen.core.document.exception.DomainInvariantViolation
+import com.starpiece.typen.core.document.findParentPermanentPage
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.EphemeralPage
+import com.starpiece.typen.core.document.model.FlowRange
+import com.starpiece.typen.core.document.model.Page
+import com.starpiece.typen.core.document.model.PageElement
+import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.core.document.model.Paragraph
+import com.starpiece.typen.core.document.model.PermanentPage
+import com.starpiece.typen.core.document.model.TextFlow
+import com.starpiece.typen.core.document.model.textLength
+import com.starpiece.typen.core.document.validation.DocumentValidator
 import com.starpiece.typen.domain.layout.exception.PromotionFailureException
 import com.starpiece.typen.domain.layout.model.PromotionResult
 
@@ -91,7 +91,7 @@ internal class PagePromotion(private val pagination: FlowPagination) {
      *
      * # 구성 단계 함수
      *
-     * - [resolvePromotionTarget] — Pre-condition ([com.starpiece.typen.domain.document.findParentPermanentPage]
+     * - [resolvePromotionTarget] — Pre-condition ([com.starpiece.typen.core.document.findParentPermanentPage]
      *   top-level extension SSoT 로 부모 검색)
      * - [buildStagedPromotion] — Step 1 ~ 5 와 그 예외 매핑 ([stagePromotion] · [translateFollowingChildren] ·
      *   [recalibratePrecedingChildren] · [assembleStagedPages])

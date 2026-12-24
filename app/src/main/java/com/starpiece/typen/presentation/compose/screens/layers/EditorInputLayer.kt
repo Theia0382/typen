@@ -34,9 +34,9 @@ import com.starpiece.typen.application.viewmodel.element.ElementControllerSet
 import com.starpiece.typen.application.viewmodel.element.ElementTransformController
 import com.starpiece.typen.application.viewmodel.element.ElementTransformMode
 import com.starpiece.typen.domain.common.input.PointerKind
-import com.starpiece.typen.domain.document.findPage
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.PageId
+import com.starpiece.typen.core.document.findPage
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.PageId
 import com.starpiece.typen.domain.editor.FormulaTarget
 import com.starpiece.typen.domain.editor.CursorTarget
 import com.starpiece.typen.domain.editor.EditorCommand
@@ -47,13 +47,13 @@ import com.starpiece.typen.domain.editor.SelectionEdge
 import com.starpiece.typen.domain.editor.TextSelectionUnit
 import com.starpiece.typen.domain.handwriting.model.EraserSize
 import com.starpiece.typen.domain.handwriting.model.PenConfig
-import com.starpiece.typen.domain.handwriting.model.PenType
-import com.starpiece.typen.domain.handwriting.model.StrokePoint
-import com.starpiece.typen.domain.layout.CoordinateSystem
+import com.starpiece.typen.core.document.stroke.PenType
+import com.starpiece.typen.core.document.stroke.StrokePoint
+import com.starpiece.typen.core.document.geometry.CoordinateSystem
 import com.starpiece.typen.domain.layout.TransformState
 import com.starpiece.typen.domain.layout.model.HandlePosition
 import com.starpiece.typen.domain.layout.model.PointPx
-import com.starpiece.typen.domain.layout.model.PointEMU
+import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.presentation.compose.screens.model.ElementHandleMetrics
 import com.starpiece.typen.presentation.compose.screens.model.SelectionHandleAnchors
 import com.starpiece.typen.presentation.compose.screens.model.SelectionHandleMetrics
@@ -3384,7 +3384,7 @@ internal fun isPageLocalOutsideSpan(localEmu: Long, spanEmu: Long): Boolean =
  *    [com.starpiece.typen.application.viewmodel.LiveShapeState.ownerPageId] 로 1회 각인한다
  *    (본 helper 에 dispatch target 지역 변수 없음 — 인자 이중화 제거).
  * 3. **startDrawing** — firstHit.pageId(owner=band) + first hit 의 page-local
- *    [com.starpiece.typen.domain.layout.model.PointEMU] 로 [ShapeViewModel.startDrawing] dispatch
+ *    [com.starpiece.typen.core.document.geometry.PointEMU] 로 [ShapeViewModel.startDrawing] dispatch
  *    — owner 를 [com.starpiece.typen.application.viewmodel.LiveShapeState.ownerPageId] 로 1회
  *    각인하고 [ShapeViewModel.liveShapeState] StateFlow 를 활성화한다(SSoT — ShapeLayer 의
  *    collectAsState 결선 자연 시각화).

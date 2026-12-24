@@ -1,19 +1,20 @@
 package com.starpiece.typen.domain.editor.engine
 
+import com.starpiece.typen.core.document.findOwningPermanentPage
+import com.starpiece.typen.core.document.findRunAtOffset
+import com.starpiece.typen.core.document.formula.FormulaDisplay
+import com.starpiece.typen.core.document.formulaRunAt
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.FormulaPiece
+import com.starpiece.typen.core.document.model.Paragraph
+import com.starpiece.typen.core.document.model.ParagraphId
+import com.starpiece.typen.core.document.model.Run
+import com.starpiece.typen.core.document.model.RunId
+import com.starpiece.typen.core.document.model.TextFlow
+import com.starpiece.typen.core.document.model.TextFormat
+import com.starpiece.typen.core.document.model.isBlockFormula
+import com.starpiece.typen.core.document.model.textLength
 import com.starpiece.typen.domain.common.logging.Logger
-import com.starpiece.typen.domain.document.findOwningPermanentPage
-import com.starpiece.typen.domain.document.findRunAtOffset
-import com.starpiece.typen.domain.document.formulaRunAt
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.FormulaPiece
-import com.starpiece.typen.domain.document.model.Paragraph
-import com.starpiece.typen.domain.document.model.ParagraphId
-import com.starpiece.typen.domain.document.model.Run
-import com.starpiece.typen.domain.document.model.RunId
-import com.starpiece.typen.domain.document.model.TextFlow
-import com.starpiece.typen.domain.document.model.TextFormat
-import com.starpiece.typen.domain.document.model.isBlockFormula
-import com.starpiece.typen.domain.document.model.textLength
 import com.starpiece.typen.domain.editor.BLOCK_FORMULA_BOUNDARY_REASON
 import com.starpiece.typen.domain.editor.BackspaceImpact
 import com.starpiece.typen.domain.editor.Cursor
@@ -26,7 +27,6 @@ import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.domain.editor.fragment.FlowFragment
 import com.starpiece.typen.domain.editor.fragment.FragmentParagraph
 import com.starpiece.typen.domain.editor.fragment.FragmentPiece
-import com.starpiece.typen.domain.formula.FormulaDisplay
 import com.starpiece.typen.domain.layout.LayoutEngine
 import com.starpiece.typen.domain.layout.model.CursorAffinity
 
@@ -923,10 +923,10 @@ internal class TextEditing(
      * # 알고리즘
      *
      * 1. cursor.paragraphId 의 owner [PermanentPage] 를 lookup
-     *    ([com.starpiece.typen.domain.document.findOwningPermanentPage]).
+     *    ([com.starpiece.typen.core.document.findOwningPermanentPage]).
      * 2. cursor 가 가리키는 paragraph 를 [ParagraphRunEdits.splitAt] 로 두 paragraph 로 분할.
      *    leftPart 는 원본 [ParagraphId] 승계, rightPart 는 새 [ParagraphId] 발급.
-     *    [com.starpiece.typen.domain.document.model.ParagraphFormat] 은 양쪽 paragraph 모두
+     *    [com.starpiece.typen.core.document.model.ParagraphFormat] 은 양쪽 paragraph 모두
      *    원본 값을 보존한다 — 원본이 블록 수식 문단이면 빈 쪽(수식 앞이면 leftPart, 수식 뒤면
      *    rightPart)만 이웃 서식([BlockFormulaParagraphs.neighborFormat])을 받는다(editor Spec §36).
      * 3. owner [PermanentPage] 의 `flow.paragraphs` 안 paragraphIndex 위치를 leftPart 로 교체 +
@@ -941,7 +941,7 @@ internal class TextEditing(
      *
      * split 조립 직후, reflow 이전에 좌우 빈 part 에 문자 서식 carrier(zero-length [Run])를
      * 시드한다. 승계 기준은 분할 전 원본 paragraph 에 대한
-     * `originalParagraph.[com.starpiece.typen.domain.document.findRunAtOffset]([cursor].charOffset)`
+     * `originalParagraph.[com.starpiece.typen.core.document.findRunAtOffset]([cursor].charOffset)`
      * 이다 (경계 정책 — offset 이 정확히 Run 경계면 직전 Run, `charOffset == 0` 이면 첫 Run).
      *
      * - **leftPart** (charOffset == 0 으로 비는 경우): `runs.isEmpty()` 이고 원본 승계값이
@@ -961,7 +961,7 @@ internal class TextEditing(
      *
      * # invariant 정합
      *
-     * - **I-PA2** ([Paragraph.runs] 안 [com.starpiece.typen.domain.document.model.RunId] 유일):
+     * - **I-PA2** ([Paragraph.runs] 안 [com.starpiece.typen.core.document.model.RunId] 유일):
      *   leftPart / rightPart 모두 [ParagraphRunEdits.splitAt] 가 boundary 에서 split 시 새
      *   RunId 발급 (Run 가로지름 시), 그 외에는 원본 RunId 보존 — 결과 paragraph 안에서 RunId
      *   유일성 보장. carrier 시드가 발급하는 RunId 도 [RunId.generate] 로 신규 발급되어 유일성을

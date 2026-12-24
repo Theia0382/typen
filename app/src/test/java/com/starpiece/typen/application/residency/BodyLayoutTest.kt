@@ -1,19 +1,19 @@
 package com.starpiece.typen.application.residency
 
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.core.document.body.BodyKeys
+import com.starpiece.typen.core.document.body.LodFactory
+import com.starpiece.typen.core.document.body.StrokeBody
+import com.starpiece.typen.core.document.body.StrokeBodyKey
+import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.DocumentId
+import com.starpiece.typen.core.document.model.ElementId
+import com.starpiece.typen.core.document.model.PermanentPage
+import com.starpiece.typen.core.document.model.StrokeElement
+import com.starpiece.typen.core.document.stroke.PenType
+import com.starpiece.typen.core.document.stroke.StrokePoint
 import com.starpiece.typen.createPermanentPage
-import com.starpiece.typen.domain.document.body.BodyKeys
-import com.starpiece.typen.domain.document.body.LodFactory
-import com.starpiece.typen.domain.document.body.StrokeBody
-import com.starpiece.typen.domain.document.body.StrokeBodyKey
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.DocumentId
-import com.starpiece.typen.domain.document.model.ElementId
-import com.starpiece.typen.domain.document.model.PermanentPage
-import com.starpiece.typen.domain.document.model.StrokeElement
-import com.starpiece.typen.domain.handwriting.model.PenType
-import com.starpiece.typen.domain.handwriting.model.StrokePoint
-import com.starpiece.typen.domain.layout.model.RectEMU
 import org.junit.Test
 
 /**

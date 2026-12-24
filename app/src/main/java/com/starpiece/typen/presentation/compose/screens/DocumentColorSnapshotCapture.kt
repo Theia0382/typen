@@ -6,9 +6,9 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import com.starpiece.typen.BuildConfig
-import com.starpiece.typen.domain.document.model.Document
+import com.starpiece.typen.core.document.geometry.PointEMU
+import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.domain.layout.TransformState
-import com.starpiece.typen.domain.layout.model.PointEMU
 import com.starpiece.typen.presentation.compose.toolbar.DocumentColorSnapshot
 import com.starpiece.typen.presentation.layout.ViewportPivot
 import com.starpiece.typen.presentation.logging.AndroidLogger

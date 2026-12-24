@@ -1,15 +1,15 @@
 package com.starpiece.typen.domain.editor
 
-import com.starpiece.typen.domain.document.inCompositionOrder
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.ElementId
-import com.starpiece.typen.domain.document.model.EphemeralPage
-import com.starpiece.typen.domain.document.model.Page
-import com.starpiece.typen.domain.document.model.PageElement
-import com.starpiece.typen.domain.document.model.PageId
-import com.starpiece.typen.domain.document.model.Paragraph
-import com.starpiece.typen.domain.document.model.ParagraphId
-import com.starpiece.typen.domain.document.model.PermanentPage
+import com.starpiece.typen.core.document.inCompositionOrder
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.ElementId
+import com.starpiece.typen.core.document.model.EphemeralPage
+import com.starpiece.typen.core.document.model.Page
+import com.starpiece.typen.core.document.model.PageElement
+import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.core.document.model.Paragraph
+import com.starpiece.typen.core.document.model.ParagraphId
+import com.starpiece.typen.core.document.model.PermanentPage
 
 /**
  * 복원 전후 두 문서의 **instance identity diff** 로 [RevealTarget] 을 산출한다.
@@ -47,7 +47,7 @@ import com.starpiece.typen.domain.document.model.PermanentPage
  *
  * # 거짓 양성 차단 (3단계 우선순위 3)
  *
- * [Document]·[PermanentPage]·[PageElement]·[com.starpiece.typen.domain.document.model.TextFlow]·
+ * [Document]·[PermanentPage]·[PageElement]·[com.starpiece.typen.core.document.model.TextFlow]·
  * [Paragraph] 는 전부 평범한 `class` 로 `equals` override 가 없다 — `==` 는 이미 참조
  * 동일성이다. `undo`/`redo` 는 [before] 를 재계산 전 문서, [after] 를 재계산 전 snapshot
  * 문서로 넘기지만, 두 인자 중 하나가 [com.starpiece.typen.domain.layout.LayoutEngine.layoutDocument]
@@ -178,7 +178,7 @@ private fun isStructuralChange(before: Document, after: Document): Boolean {
  *
  * [beforeElements]/[afterElements] 는 각각 `ElementId → (element, 소유 [Page.id])` 맵,
  * [beforeParagraphs]/[afterParagraphs] 는 각각 `ParagraphId → (문단, 소유 [Page.id])` 맵이다
- * — [EphemeralPage] 는 자기 [com.starpiece.typen.domain.document.model.TextFlow] 가 없어
+ * — [EphemeralPage] 는 자기 [com.starpiece.typen.core.document.model.TextFlow] 가 없어
  * 문단 색인에서 제외된다.
  */
 private class RevealIdentityIndex(before: Document, after: Document) {
@@ -218,7 +218,7 @@ private class RevealIdentityIndex(before: Document, after: Document) {
  * [before] 와 같은 인스턴스로 공유된 페이지는 건너뛴다 — 그 overlay 는 들고 나지 못한다.
  *
  * - [PermanentPage] `p` — [overlayChangesForPermanentPage] 로 `p` 자신의 overlay 변경을 찾는다.
- * - [EphemeralPage] `e` — `e` 는 [com.starpiece.typen.domain.document.model.Page.overlays]
+ * - [EphemeralPage] `e` — `e` 는 [com.starpiece.typen.core.document.model.Page.overlays]
  *   가 항상 빈 리스트다(`I-EP1`) — 직접 변경을 실을 수 없다. 대신 [before] 의 같은 id 페이지가
  *   [PermanentPage] 였다면(**강등** — 격상의 역방향) 그 페이지가 갖고 있던 overlay 가 `e` 로는
  *   옮겨질 수 없으므로(빈 리스트 invariant), 그 overlay 가 전역적으로 사라졌는지([RevealIdentityIndex
@@ -386,7 +386,7 @@ private fun overlayChangesForDemotedPage(
 }
 
 /**
- * 한 페이지의 [com.starpiece.typen.domain.document.model.TextFlow] 변경분을
+ * 한 페이지의 [com.starpiece.typen.core.document.model.TextFlow] 변경분을
  * **실제로 바뀐 문자 범위 하나**([RevealArea.ParagraphSpan])로 좁힌다.
  *
  * `flow` 인스턴스가 같으면(참조 동일) 이 페이지의 텍스트는 무변경이므로 즉시 `null` 이다.

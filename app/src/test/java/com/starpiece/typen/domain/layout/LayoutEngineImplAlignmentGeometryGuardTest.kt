@@ -1,17 +1,17 @@
 package com.starpiece.typen.domain.layout
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.PageMargins
-import com.starpiece.typen.domain.document.model.PageSettings
-import com.starpiece.typen.domain.document.model.PageSize
-import com.starpiece.typen.domain.document.model.Paragraph
-import com.starpiece.typen.domain.document.model.ParagraphFormat
-import com.starpiece.typen.domain.document.model.TextAlignment
+import com.starpiece.typen.core.document.geometry.PointEMU
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.PageMargins
+import com.starpiece.typen.core.document.model.PageSettings
+import com.starpiece.typen.core.document.model.PageSize
+import com.starpiece.typen.core.document.model.Paragraph
+import com.starpiece.typen.core.document.model.ParagraphFormat
+import com.starpiece.typen.core.document.model.TextAlignment
 import com.starpiece.typen.domain.layout.fixtures.LayoutEngineV2Fixtures
 import com.starpiece.typen.domain.layout.fixtures.MockTextMeasurement
 import com.starpiece.typen.domain.layout.model.CursorAffinity
-import com.starpiece.typen.domain.layout.model.PointEMU
 import com.starpiece.typen.domain.layout.model.VerticalDirection
 import com.starpiece.typen.presentation.layout.AndroidLineBreaker
 import org.junit.Test

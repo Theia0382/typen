@@ -1,8 +1,8 @@
 package com.starpiece.typen.domain.editor
 
-import com.starpiece.typen.domain.document.findOwningPermanentPage
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.textLength
+import com.starpiece.typen.core.document.findOwningPermanentPage
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.textLength
 
 /**
  * 커서 직전 문단 지역 텍스트를 조회하는 순수 함수 — IME 버퍼↔모델 정합 술어의 입력 소스.

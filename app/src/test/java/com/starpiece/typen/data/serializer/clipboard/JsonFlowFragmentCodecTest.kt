@@ -1,24 +1,24 @@
 package com.starpiece.typen.data.serializer.clipboard
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.domain.document.model.FormulaPiece
-import com.starpiece.typen.domain.document.model.TextFormat
+import com.starpiece.typen.core.document.formula.FormulaDisplay
+import com.starpiece.typen.core.document.formula.FormulaFillRule
+import com.starpiece.typen.core.document.formula.FormulaFont
+import com.starpiece.typen.core.document.formula.FormulaGeometry
+import com.starpiece.typen.core.document.formula.FormulaItem
+import com.starpiece.typen.core.document.formula.FormulaLayout
+import com.starpiece.typen.core.document.formula.FormulaLayoutKey
+import com.starpiece.typen.core.document.formula.FormulaPaint
+import com.starpiece.typen.core.document.formula.FormulaStroke
+import com.starpiece.typen.core.document.formula.FormulaTransform
+import com.starpiece.typen.core.document.model.FormulaPiece
+import com.starpiece.typen.core.document.model.TextFormat
+import com.starpiece.typen.core.document.shape.LineCap
+import com.starpiece.typen.core.document.shape.LineJoin
 import com.starpiece.typen.domain.editor.fragment.FlowFragment
 import com.starpiece.typen.domain.editor.fragment.FragmentParagraph
 import com.starpiece.typen.domain.editor.fragment.FragmentPiece
-import com.starpiece.typen.domain.formula.FormulaDisplay
-import com.starpiece.typen.domain.formula.FormulaFillRule
-import com.starpiece.typen.domain.formula.FormulaFont
-import com.starpiece.typen.domain.formula.FormulaGeometry
-import com.starpiece.typen.domain.formula.FormulaItem
-import com.starpiece.typen.domain.formula.FormulaLayout
-import com.starpiece.typen.domain.formula.FormulaLayoutKey
-import com.starpiece.typen.domain.formula.FormulaPaint
-import com.starpiece.typen.domain.formula.FormulaStroke
-import com.starpiece.typen.domain.formula.FormulaTransform
 import com.starpiece.typen.domain.formula.MAX_GROUP_DEPTH
-import com.starpiece.typen.domain.shape.model.LineCap
-import com.starpiece.typen.domain.shape.model.LineJoin
 import org.junit.Test
 
 /**

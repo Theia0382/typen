@@ -11,7 +11,7 @@ import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import com.starpiece.typen.domain.handwriting.model.PenConfig
-import com.starpiece.typen.domain.handwriting.model.PenType
+import com.starpiece.typen.core.document.stroke.PenType
 import com.starpiece.typen.presentation.compose.toolbar.PenToolMemory
 import com.starpiece.typen.application.viewmodel.element.LassoKind
 import com.starpiece.typen.presentation.input.InputMode

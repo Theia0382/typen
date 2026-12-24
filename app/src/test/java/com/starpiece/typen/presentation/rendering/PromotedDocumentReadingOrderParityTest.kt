@@ -3,10 +3,10 @@ package com.starpiece.typen.presentation.rendering
 import android.graphics.Canvas
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.BaseTest
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.PageId
-import com.starpiece.typen.domain.document.model.Paragraph
-import com.starpiece.typen.domain.document.model.PermanentPage
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.core.document.model.Paragraph
+import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.domain.layout.LayoutEngine
 import com.starpiece.typen.domain.layout.LayoutEngineImpl
 import com.starpiece.typen.domain.layout.cache.LayoutCacheConfig
@@ -16,7 +16,7 @@ import com.starpiece.typen.domain.layout.fixtures.MockTextMeasurement
 import com.starpiece.typen.domain.layout.fixtures.PromotionFixtures
 import com.starpiece.typen.domain.layout.model.LineInfo
 import com.starpiece.typen.domain.layout.model.ParagraphLineLayout
-import com.starpiece.typen.domain.layout.model.RectEMU
+import com.starpiece.typen.core.document.geometry.RectEMU
 import io.mockk.clearMocks
 import io.mockk.every
 import io.mockk.mockk
@@ -26,7 +26,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import com.starpiece.typen.TestBodies
+import com.starpiece.typen.core.document.testing.TestBodies
 
 /**
  * 격상(promote) 산출 [Document] 를 `Document.pages` 시각 순서로 실제 [DefaultPageRenderer] 로

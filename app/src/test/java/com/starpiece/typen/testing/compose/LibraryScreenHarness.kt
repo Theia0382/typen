@@ -17,10 +17,10 @@ import androidx.navigation.compose.rememberNavController
 import com.starpiece.typen.application.library.LibraryViewModel
 import com.starpiece.typen.application.notice.UserNotice
 import com.starpiece.typen.application.operation.CompletingOperations
+import com.starpiece.typen.core.document.body.BodyLookup
+import com.starpiece.typen.core.document.body.BodyStore
+import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.domain.common.logging.NoOpLogger
-import com.starpiece.typen.domain.document.body.BodyLookup
-import com.starpiece.typen.domain.document.body.BodyStore
-import com.starpiece.typen.domain.document.model.Document
 import com.starpiece.typen.domain.export.PdfExporter
 import com.starpiece.typen.domain.library.model.LibraryItem
 import com.starpiece.typen.domain.library.repository.LibraryRepository

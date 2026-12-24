@@ -1,6 +1,6 @@
 package com.starpiece.typen.presentation.gesture
 
-import com.starpiece.typen.domain.document.model.ElementId
+import com.starpiece.typen.core.document.model.ElementId
 import com.starpiece.typen.domain.editor.SelectionEdge
 import com.starpiece.typen.domain.layout.model.HandlePosition
 

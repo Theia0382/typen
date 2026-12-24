@@ -4,31 +4,31 @@ import com.starpiece.typen.deserialize
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.typen.ReachabilityProbe
-import com.starpiece.typen.TestImageLodEncoder
-import com.starpiece.typen.domain.document.body.BodyKeys
-import com.starpiece.typen.domain.document.body.BodyStore
-import com.starpiece.typen.domain.document.body.ImageLod
-import com.starpiece.typen.domain.document.body.MediaBody
-import com.starpiece.typen.domain.document.body.MediaBodyKey
-import com.starpiece.typen.domain.document.body.MemoryBodyStore
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.ElementId
-import com.starpiece.typen.domain.document.model.ImageElement
-import com.starpiece.typen.domain.document.model.PageElement
-import com.starpiece.typen.domain.document.model.PermanentPage
-import com.starpiece.typen.domain.document.repository.OpenedDocument
+import com.starpiece.typen.core.document.testing.TestImageLodEncoder
+import com.starpiece.typen.core.document.body.BodyKeys
+import com.starpiece.typen.core.document.body.BodyStore
+import com.starpiece.typen.core.document.body.ImageLod
+import com.starpiece.typen.core.document.body.MediaBody
+import com.starpiece.typen.core.document.body.MediaBodyKey
+import com.starpiece.typen.core.document.body.MemoryBodyStore
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.ElementId
+import com.starpiece.typen.core.document.model.ImageElement
+import com.starpiece.typen.core.document.model.PageElement
+import com.starpiece.typen.core.document.model.PermanentPage
+import com.starpiece.typen.core.document.repository.OpenedDocument
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.DefaultUndoStack
 import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.domain.editor.EditorEngineImpl
 import com.starpiece.typen.domain.editor.Selection
-import com.starpiece.typen.domain.exception.SerializationException
-import com.starpiece.typen.domain.image.model.MediaBytes
+import com.starpiece.typen.core.document.exception.SerializationException
+import com.starpiece.typen.core.document.image.MediaBytes
 import com.starpiece.typen.domain.layout.LayoutEngineImpl
 import com.starpiece.typen.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.typen.domain.layout.fixtures.MockSingleLineBreaker
 import com.starpiece.typen.domain.layout.fixtures.MockTextMeasurement
-import com.starpiece.typen.domain.layout.model.RectEMU
+import com.starpiece.typen.core.document.geometry.RectEMU
 import org.junit.Assert.assertThrows
 import org.junit.Test
 import java.io.ByteArrayInputStream
@@ -232,9 +232,8 @@ class ImageMediaLifecycleGuardTest {
         held = null
         assertWithMessage("세션을 놓았는데 원본 키가 해제되지 않았다")
             .that(ReachabilityProbe.awaitCollected(key)).isTrue()
-        store.peek(BodyKeys.newStroke())
         assertWithMessage("세션을 놓고 저장소를 읽었는데 이미지 바이트가 해제되지 않았다")
-            .that(ReachabilityProbe.awaitCollected(bytes)).isTrue()
+            .that(ReachabilityProbe.awaitCollected(bytes) { store.peek(BodyKeys.newStroke()) }).isTrue()
     }
 
     @Test

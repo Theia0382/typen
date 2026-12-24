@@ -1,7 +1,7 @@
 package com.starpiece.typen.data.serializer.typen
 
-import com.starpiece.typen.domain.document.version.TypenFormatVersion
-import com.starpiece.typen.domain.exception.CorruptedContainerException
+import com.starpiece.typen.core.document.exception.CorruptedContainerException
+import com.starpiece.typen.core.document.version.TypenFormatVersion
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json

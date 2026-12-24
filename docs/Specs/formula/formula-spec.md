@@ -7,7 +7,7 @@
 | Date | 2026-10-18 |
 | Status | Draft |
 | Scope | 수식 — typst 수식 소스 하나를 엔진과 무관한 조판 결과로 바꾸는 조판 포트와 그 결과 모델, 내장 typst 엔진(Rust 네이티브 라이브러리)을 감싼 어댑터(감싸기 형상 · 샌드박스 · 작업자 · 시간 제한 · 실패 종류), 조판 결과를 Canvas 에 그리는 수식 렌더러, 엔진 판 · 수식 폰트 고정과 엔진 고지 생성 |
-| Bounded Context | 수식 (`domain/formula` · `presentation/formula` · `application/formula` · Rust 크레이트 `app/src/main/rust/typen-formula`) — 인라인 수식 · 블록 수식 문단으로 문서 모델 · 레이아웃 · 렌더 스택 · 편집 엔진 · 편집 화면 열기에 결선되어 있다(§1.2) |
+| Bounded Context | 수식 (`core/document/formula` · `domain/formula` · `presentation/formula` · `application/formula` · Rust 크레이트 `app/src/main/rust/typen-formula`) — 인라인 수식 · 블록 수식 문단으로 문서 모델 · 레이아웃 · 렌더 스택 · 편집 엔진 · 편집 화면 열기에 결선되어 있다(§1.2) |
 | Related | [Renderer Spec](../renderer/renderer-spec.md), [LayoutEngine Spec](../layout-engine/layout-engine-spec.md), [Domain Model Spec](../domain-model/domain-model-spec.md), [Editor Spec](../editor/editor-spec.md), [typen Format Spec](../file-format/file-format-spec.md), [Foundation Spec](../foundation/foundation-spec.md), [UI 조립 Spec](../ui-assembly/ui-assembly-spec.md) |
 
 ---
@@ -29,7 +29,7 @@
 
 ## 1. Purpose 와 경계 [계약]
 
-코드 대응(대표 앵커 — 조판 포트 · 어댑터 · 렌더러): `app/src/main/java/com/starpiece/typen/domain/formula/FormulaTypesetter.kt:FormulaTypesetter` · `app/src/main/java/com/starpiece/typen/presentation/formula/TypstFormulaTypesetter.kt:TypstFormulaTypesetter` · `app/src/main/java/com/starpiece/typen/presentation/formula/rendering/FormulaRendererImpl.kt:FormulaRendererImpl`
+코드 대응(대표 앵커 — 조판 포트 · 어댑터 · 렌더러): `core/document/src/main/kotlin/com/starpiece/typen/core/document/formula/FormulaTypesetter.kt:FormulaTypesetter` · `app/src/main/java/com/starpiece/typen/presentation/formula/TypstFormulaTypesetter.kt:TypstFormulaTypesetter` · `app/src/main/java/com/starpiece/typen/presentation/formula/rendering/FormulaRendererImpl.kt:FormulaRendererImpl`
 
 ### 1.1 목적 [계약]
 
@@ -37,7 +37,7 @@ typst 수식 문법으로 쓴 수식 하나를 조판해 그림과 크기를 얻
 
 모듈은 세 부분이다. domain 은 조판 포트와 조판 결과 모델을 둔다(Android 비의존). presentation 은 포트의 유일한 구현인 typst 엔진 어댑터(JNI · 레코드 해독 · 작업자)와 수식 렌더러를 둔다. Rust 크레이트는 엔진을 감싸 수식 하나를 컴파일하고 결과를 레코드로 돌려주는 네이티브 라이브러리다.
 
-코드 대응: `app/src/main/java/com/starpiece/typen/domain/formula/FormulaLayout.kt:FormulaLayout` · `app/src/main/java/com/starpiece/typen/presentation/formula/engine/TypstNative.kt:TypstNative` · `app/src/main/java/com/starpiece/typen/presentation/rendering/FormulaRenderer.kt:FormulaRenderer`
+코드 대응: `core/document/src/main/kotlin/com/starpiece/typen/core/document/formula/FormulaLayout.kt:FormulaLayout` · `app/src/main/java/com/starpiece/typen/presentation/formula/engine/TypstNative.kt:TypstNative` · `app/src/main/java/com/starpiece/typen/presentation/rendering/FormulaRenderer.kt:FormulaRenderer`
 
 ### 1.2 경계와 범위 밖 [계약]
 
@@ -68,7 +68,7 @@ typst 수식 문법으로 쓴 수식 하나를 조판해 그림과 크기를 얻
 | 번들 고지 정본(`LICENSE.txt`)과 오픈소스 라이선스 화면 | [UI 조립 Spec](../ui-assembly/ui-assembly-spec.md) |
 | 로깅 추상 · 비디버그 기록 수준 | [Foundation Spec](../foundation/foundation-spec.md) |
 
-코드 대응: `app/src/main/java/com/starpiece/typen/presentation/layout/FontResolver.kt:ASSET_FORMULA_MATH` · `app/src/main/java/com/starpiece/typen/domain/layout/CoordinateSystem.kt:pointToEMURounded`
+코드 대응: `app/src/main/java/com/starpiece/typen/presentation/layout/FontResolver.kt:ASSET_FORMULA_MATH` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/geometry/CoordinateSystem.kt:pointToEMURounded`
 
 ### 1.3 종단 시나리오 [계약]
 
@@ -98,21 +98,21 @@ sequenceDiagram
 
 ## 2. 공개 인터페이스 [계약]
 
-코드 대응(대표 앵커): `app/src/main/java/com/starpiece/typen/domain/formula/FormulaTypesetter.kt:FormulaTypesetter`
+코드 대응(대표 앵커): `core/document/src/main/kotlin/com/starpiece/typen/core/document/formula/FormulaTypesetter.kt:FormulaTypesetter`
 
 ### 2.1 Inbound — 제공하는 API [계약]
 
 | API | 계약 요약 | 코드 대응 |
 |---|---|---|
-| 조판 포트 `typeset(요청) → 결과` | 동기. 실패는 예외가 아니라 결과의 실패 종류로. 기다리는 중 인터럽트는 예외로 다시 던진다. 부르는 자리는 FML-INV17. 운영 소비자: 편집 엔진(글자 크기 서식) · 편집 화면 열기 채움 · 수식 편집 패널(미리보기 단계 — 인터럽트하지 않는다, §5.2) · 붙여넣기 준비의 조각 결과 채움. DI 는 typst 어댑터를 앱 수명 single 로 등록한다 | `app/src/main/java/com/starpiece/typen/domain/formula/FormulaTypesetter.kt:FormulaTypesetter` · `app/src/main/java/com/starpiece/typen/di/PresentationModule.kt:presentationModule` |
-| 조판 요청 (소스 · 표시 형식 · 반 포인트 크기) | 크기는 문자 서식과 같은 반 포인트 단위(22 = 11pt), 양수 | `app/src/main/java/com/starpiece/typen/domain/formula/FormulaTypesetter.kt:FormulaRequest` |
-| 표시 형식 (인라인 / 블록) | 블록은 display 형식 — 큰 연산자 · 극한 · 분수 크기가 인라인과 다르다. 블록 표시 형식 수식은 수식 하나만 담은 블록 수식 문단에만 있다(Domain Model I-PA4) | `app/src/main/java/com/starpiece/typen/domain/formula/FormulaTypesetter.kt:FormulaDisplay` |
-| 조판 결과 · 실패 종류 · 진단 | §3 FML-INV2 · FML-INV7 | `app/src/main/java/com/starpiece/typen/domain/formula/FormulaTypesetResult.kt:FormulaTypesetResult` · `app/src/main/java/com/starpiece/typen/domain/formula/FormulaTypesetResult.kt:FormulaFailureKind` · `app/src/main/java/com/starpiece/typen/domain/formula/FormulaTypesetResult.kt:FormulaDiagnostic` |
-| 조판 결과 모델 (크기 · 항목 · 무효 판정 키) | §3 FML-INV2 · FML-INV13 | `app/src/main/java/com/starpiece/typen/domain/formula/FormulaLayout.kt:FormulaLayout` · `app/src/main/java/com/starpiece/typen/domain/formula/FormulaLayout.kt:FormulaItem` · `app/src/main/java/com/starpiece/typen/domain/formula/FormulaLayout.kt:FormulaLayoutKey` |
+| 조판 포트 `typeset(요청) → 결과` | 동기. 실패는 예외가 아니라 결과의 실패 종류로. 기다리는 중 인터럽트는 예외로 다시 던진다. 부르는 자리는 FML-INV17. 운영 소비자: 편집 엔진(글자 크기 서식) · 편집 화면 열기 채움 · 수식 편집 패널(미리보기 단계 — 인터럽트하지 않는다, §5.2) · 붙여넣기 준비의 조각 결과 채움. DI 는 typst 어댑터를 앱 수명 single 로 등록한다 | `core/document/src/main/kotlin/com/starpiece/typen/core/document/formula/FormulaTypesetter.kt:FormulaTypesetter` · `app/src/main/java/com/starpiece/typen/di/PresentationModule.kt:presentationModule` |
+| 조판 요청 (소스 · 표시 형식 · 반 포인트 크기) | 크기는 문자 서식과 같은 반 포인트 단위(22 = 11pt), 양수 | `core/document/src/main/kotlin/com/starpiece/typen/core/document/formula/FormulaTypesetter.kt:FormulaRequest` |
+| 표시 형식 (인라인 / 블록) | 블록은 display 형식 — 큰 연산자 · 극한 · 분수 크기가 인라인과 다르다. 블록 표시 형식 수식은 수식 하나만 담은 블록 수식 문단에만 있다(Domain Model I-PA4) | `core/document/src/main/kotlin/com/starpiece/typen/core/document/formula/FormulaTypesetter.kt:FormulaDisplay` |
+| 조판 결과 · 실패 종류 · 진단 | §3 FML-INV2 · FML-INV7 | `core/document/src/main/kotlin/com/starpiece/typen/core/document/formula/FormulaTypesetResult.kt:FormulaTypesetResult` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/formula/FormulaTypesetResult.kt:FormulaFailureKind` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/formula/FormulaTypesetResult.kt:FormulaDiagnostic` |
+| 조판 결과 모델 (크기 · 항목 · 무효 판정 키) | §3 FML-INV2 · FML-INV13 | `core/document/src/main/kotlin/com/starpiece/typen/core/document/formula/FormulaLayout.kt:FormulaLayout` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/formula/FormulaLayout.kt:FormulaItem` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/formula/FormulaLayout.kt:FormulaLayoutKey` |
 | typst 엔진 어댑터 (앱 구성: 폰트 원천 · 로거) | 포트의 유일한 구현 | `app/src/main/java/com/starpiece/typen/presentation/formula/TypstFormulaTypesetter.kt:TypstFormulaTypesetter` |
-| 수식 World 폰트 원천 (자산 · 바이트 · digest) | 경로는 `FontResolver` 상수 둘뿐. 폰트 정체(digest 만)는 domain 포트로 따로 두어 레이아웃의 유효 판정이 같은 인스턴스를 받는다 | `app/src/main/java/com/starpiece/typen/presentation/formula/FormulaFontSource.kt:FormulaFontSource` · `app/src/main/java/com/starpiece/typen/presentation/formula/FormulaFontSource.kt:FormulaFontAssets` · `app/src/main/java/com/starpiece/typen/domain/formula/FormulaFontIdentity.kt:FormulaFontIdentity` |
-| 무효 판정 키의 digest 산식 (소스 · 바이트 SHA-256 소문자 16 진) | 어댑터 · 수식 조각의 유효 판정이 같은 한 곳을 쓴다 | `app/src/main/java/com/starpiece/typen/domain/formula/FormulaDigests.kt:FormulaDigests` |
-| 편집 화면 열기 채움 `fill(문서)` · 엔진 선적재 `warmUp(문서)` | 작업 스레드에서만. `fill` 은 결과가 없거나 무효인 수식만 조판해 채운 문서(없으면 같은 인스턴스, 수식 하나마다 호출 코루틴 취소 확인), 채운 결과는 다음 편집 저장에 실린다. `warmUp` 은 수식이 든 문서에서 작은 요청 하나로 엔진 적재 · World 생성을 끝낸다 | `app/src/main/java/com/starpiece/typen/application/formula/FormulaOpenFill.kt:FormulaOpenFill` · `app/src/main/java/com/starpiece/typen/domain/document/FormulaLayoutFill.kt:FormulaLayoutFill` |
+| 수식 World 폰트 원천 (자산 · 바이트 · digest) | 경로는 `FontResolver` 상수 둘뿐. 폰트 정체(digest 만)는 domain 포트로 따로 두어 레이아웃의 유효 판정이 같은 인스턴스를 받는다 | `app/src/main/java/com/starpiece/typen/presentation/formula/FormulaFontSource.kt:FormulaFontSource` · `app/src/main/java/com/starpiece/typen/presentation/formula/FormulaFontSource.kt:FormulaFontAssets` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/formula/FormulaFontIdentity.kt:FormulaFontIdentity` |
+| 무효 판정 키의 digest 산식 (소스 · 바이트 SHA-256 소문자 16 진) | 어댑터 · 수식 조각의 유효 판정이 같은 한 곳을 쓴다 | `core/document/src/main/kotlin/com/starpiece/typen/core/document/formula/FormulaDigests.kt:FormulaDigests` |
+| 편집 화면 열기 채움 `fill(문서)` · 엔진 선적재 `warmUp(문서)` | 작업 스레드에서만. `fill` 은 결과가 없거나 무효인 수식만 조판해 채운 문서(없으면 같은 인스턴스, 수식 하나마다 호출 코루틴 취소 확인), 채운 결과는 다음 편집 저장에 실린다. `warmUp` 은 수식이 든 문서에서 작은 요청 하나로 엔진 적재 · World 생성을 끝낸다 | `app/src/main/java/com/starpiece/typen/application/formula/FormulaOpenFill.kt:FormulaOpenFill` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/FormulaLayoutFill.kt:FormulaLayoutFill` |
 | 수식 렌더러 `render(Canvas, 결과, 원점 x, baseline y, 글자 색, 매체 문맥)` | 원점은 그 Canvas 좌표(매체 px). 상태 없음 · 조판 안 함. 운영 소비자: 텍스트 렌더러(렌더 스택 조립기가 넘김, DI single) | `app/src/main/java/com/starpiece/typen/presentation/rendering/FormulaRenderer.kt:FormulaRenderer` · `app/src/main/java/com/starpiece/typen/presentation/formula/rendering/FormulaRendererImpl.kt:FormulaRendererImpl` |
 | 글리프 폰트 대응 | 결과의 폰트 순번 → 같은 자산의 `android.graphics.fonts.Font` | `app/src/main/java/com/starpiece/typen/presentation/formula/rendering/FormulaGlyphFonts.kt:FormulaGlyphFonts` |
 
@@ -120,13 +120,13 @@ sequenceDiagram
 
 | 의존 API | 소유 모듈 (Spec) | 코드 대응 |
 |---|---|---|
-| 부호 있는 pt → EMU 반올림 · EMU → px | [Domain Model Spec](../domain-model/domain-model-spec.md) §3.13.6 (변환 함수 · 입력 정의역) · [Overview](../../Overview.md) §5.2 | `app/src/main/java/com/starpiece/typen/domain/layout/CoordinateSystem.kt:pointToEMURounded` · `app/src/main/java/com/starpiece/typen/domain/layout/CoordinateSystem.kt:emuToPixel` |
-| 반 포인트 → pt | [Domain Model Spec](../domain-model/domain-model-spec.md) | `app/src/main/java/com/starpiece/typen/domain/model/FontSizePresets.kt:fromHalfPoints` |
+| 부호 있는 pt → EMU 반올림 · EMU → px | [Domain Model Spec](../domain-model/domain-model-spec.md) §3.13.6 (변환 함수 · 입력 정의역) · [Overview](../../Overview.md) §5.2 | `core/document/src/main/kotlin/com/starpiece/typen/core/document/geometry/CoordinateSystem.kt:pointToEMURounded` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/geometry/CoordinateSystem.kt:emuToPixel` |
+| 반 포인트 → pt | [Domain Model Spec](../domain-model/domain-model-spec.md) | `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/FontSizePresets.kt:fromHalfPoints` |
 | 수식 폰트 · 본문 폰트 자산 경로 | [Renderer Spec](../renderer/renderer-spec.md) §9.2 | `app/src/main/java/com/starpiece/typen/presentation/layout/FontResolver.kt:ASSET_FORMULA_MATH` · `app/src/main/java/com/starpiece/typen/presentation/layout/FontResolver.kt:ASSET_NOTO_SANS_CJK_REGULAR` |
 | 매체 문맥 (dpi) | [Renderer Spec](../renderer/renderer-spec.md) §3.2 | `app/src/main/java/com/starpiece/typen/presentation/rendering/RenderMediaContext.kt:RenderMediaContext` |
 | 선 끝 · 연결 → Paint 대응 | [Renderer Spec](../renderer/renderer-spec.md) §5.6 | `app/src/main/java/com/starpiece/typen/presentation/rendering/util/LinePaintConfigurator.kt:paintCap` · `app/src/main/java/com/starpiece/typen/presentation/rendering/util/LinePaintConfigurator.kt:paintJoin` |
 | 래스터 텍스트 플래그 | [Renderer Spec](../renderer/renderer-spec.md) §9.1 | `app/src/main/java/com/starpiece/typen/presentation/layout/PaintPoolRole.kt:PaintPoolRole` |
-| 선 끝 · 연결 어휘 | [Shape Spec](../shape/shape-spec.md) | `app/src/main/java/com/starpiece/typen/domain/shape/model/ShapeStyle.kt:LineCap` · `app/src/main/java/com/starpiece/typen/domain/shape/model/ShapeStyle.kt:LineJoin` |
+| 선 끝 · 연결 어휘 | [Shape Spec](../shape/shape-spec.md) | `core/document/src/main/kotlin/com/starpiece/typen/core/document/shape/ShapeStyle.kt:LineCap` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/shape/ShapeStyle.kt:LineJoin` |
 | 수식 편집 진입 — 반영 명령(넣기 · 교체 · 삭제) dispatch · 패널 세션 group · 새 수식 서식 · 수식 조회 | [Editor Spec](../editor/editor-spec.md) §13.5 · §35.7 · §10.6 | `app/src/main/java/com/starpiece/typen/application/viewmodel/EditorViewModel.kt:dispatchFormulaEdit` · `app/src/main/java/com/starpiece/typen/domain/editor/EditorCommand.kt:RemoveFormula` · `app/src/main/java/com/starpiece/typen/domain/editor/FormulaTarget.kt:FormulaTarget` |
 | 화면 dpi · 미리보기 렌더 | [Renderer Spec](../renderer/renderer-spec.md) §3.2 | `app/src/main/java/com/starpiece/typen/domain/layout/DpiConstants.kt:DpiConstants` · `app/src/main/java/com/starpiece/typen/presentation/rendering/FormulaRenderer.kt:FormulaRenderer` |
 | 로깅 | [Foundation Spec](../foundation/foundation-spec.md) | `app/src/main/java/com/starpiece/typen/domain/common/logging/Logger.kt:Logger` |
@@ -135,27 +135,27 @@ sequenceDiagram
 
 ## 3. 핵심 규칙 [계약]
 
-코드 대응(대표 앵커): `app/src/main/java/com/starpiece/typen/domain/formula/FormulaLayout.kt:FormulaLayout`
+코드 대응(대표 앵커): `core/document/src/main/kotlin/com/starpiece/typen/core/document/formula/FormulaLayout.kt:FormulaLayout`
 
 | ID | 규칙 | 코드 대응 |
 |---|---|---|
 | FML-INV1 | **감싸기 형상** — 엔진에 넘기는 문서는 쪽 크기 자동 · 여백 0, 글자 = 수식 폰트 · 본문 폰트 · 요청 크기 · 기본 색은 표지 색 `rgb(1, 2, 3)` · 글자 위아래 경계 `bounds`(잉크), 그리고 수식 하나를 담은 `#box($소스$)`(블록은 `#box($ 소스 $)`)다. 수식 크기 · baseline 은 그 box 프레임에서 잰다 — box 없이는 단순 수식의 baseline 이 페이지 프레임에 녹아 사라지고, 기본 글자 경계로는 분모 · 첨자가 크기 밖으로 나간다. 감싸기 문자열의 정본은 Rust 쪽 한 곳이다 | `app/src/main/rust/typen-formula/src/wrap.rs` |
-| FML-INV2 | **결과 좌표계** — 모든 길이 · 위치는 EMU, +y 는 아래. 최상위 항목의 원점은 수식의 왼쪽 baseline 점, 그룹 안 항목은 그룹 좌표계 기준이고 그룹 변환(위치 포함)이 부모 좌표로 옮긴다. ascent · descent 는 잉크 경계(baseline 위 · 아래)다. 항목은 글리프 묶음 · 도형(선 · 사각형 · 곡선) · 그룹(변환 · clip 곡선)뿐이다 | `app/src/main/java/com/starpiece/typen/domain/formula/FormulaLayout.kt:FormulaLayout` · `app/src/main/java/com/starpiece/typen/domain/formula/FormulaLayout.kt:FormulaTransform` |
+| FML-INV2 | **결과 좌표계** — 모든 길이 · 위치는 EMU, +y 는 아래. 최상위 항목의 원점은 수식의 왼쪽 baseline 점, 그룹 안 항목은 그룹 좌표계 기준이고 그룹 변환(위치 포함)이 부모 좌표로 옮긴다. ascent · descent 는 잉크 경계(baseline 위 · 아래)다. 항목은 글리프 묶음 · 도형(선 · 사각형 · 곡선) · 그룹(변환 · clip 곡선)뿐이다 | `core/document/src/main/kotlin/com/starpiece/typen/core/document/formula/FormulaLayout.kt:FormulaLayout` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/formula/FormulaLayout.kt:FormulaTransform` |
 | FML-INV3 | **실제 크기로 조판** — 요청 크기(반 포인트)를 pt 로 바꿔 그 크기로 조판한다. 정규화 크기 · 배율 방식은 쓰지 않는다(`#` 코드의 절대 길이가 비례를 깬다). 크기는 무효 판정 키에 든다 | `app/src/main/java/com/starpiece/typen/presentation/formula/TypstFormulaTypesetter.kt:TypstFormulaTypesetter` |
-| FML-INV4 | **환산 한 곳** — 엔진은 pt 를 내고, 해독기가 부호 있는 대칭 반올림(0.5 는 0 에서 먼 쪽)으로만 EMU 로 바꾼다. 어댑터 · 렌더러는 12,700 을 직접 쓰지 않는다 | `app/src/main/java/com/starpiece/typen/presentation/formula/engine/FormulaRecordDecoder.kt:FormulaRecordDecoder` · `app/src/main/java/com/starpiece/typen/domain/layout/CoordinateSystem.kt:pointToEMURounded` |
-| FML-INV5 | **칠** — 불투명 표지 색으로 칠해진 글리프 · 선 · 채움은 "색을 정하지 않음"(렌더 시점의 글자 색), 그 밖의 단색은 소스가 정한 색 그대로다. `#line` · `#rect` 같은 도형 함수는 색을 정하지 않아도 typst 기본값 검정이다. 표지 색과 똑같은 색을 소스가 쓰면 글자 색으로 그려진다 | `app/src/main/java/com/starpiece/typen/domain/formula/FormulaLayout.kt:FormulaPaint` · `app/src/main/rust/typen-formula/src/record.rs` |
+| FML-INV4 | **환산 한 곳** — 엔진은 pt 를 내고, 해독기가 부호 있는 대칭 반올림(0.5 는 0 에서 먼 쪽)으로만 EMU 로 바꾼다. 어댑터 · 렌더러는 12,700 을 직접 쓰지 않는다 | `app/src/main/java/com/starpiece/typen/presentation/formula/engine/FormulaRecordDecoder.kt:FormulaRecordDecoder` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/geometry/CoordinateSystem.kt:pointToEMURounded` |
+| FML-INV5 | **칠** — 불투명 표지 색으로 칠해진 글리프 · 선 · 채움은 "색을 정하지 않음"(렌더 시점의 글자 색), 그 밖의 단색은 소스가 정한 색 그대로다. `#line` · `#rect` 같은 도형 함수는 색을 정하지 않아도 typst 기본값 검정이다. 표지 색과 똑같은 색을 소스가 쓰면 글자 색으로 그려진다 | `core/document/src/main/kotlin/com/starpiece/typen/core/document/formula/FormulaLayout.kt:FormulaPaint` · `app/src/main/rust/typen-formula/src/record.rs` |
 | FML-INV6 | **지원 밖 내용은 소스 오류** — 이미지, 단색이 아닌 칠(그라디언트 · 타일링), 글자 외곽선, box 밖으로 빠져나간 내용(쪽이 둘 이상이거나 최상위 그림이 box 하나가 아님)은 조판하지 않고 소스 오류로 돌려준다 — 조용히 버려 소스와 다른 그림을 내지 않는다 | `app/src/main/rust/typen-formula/src/record.rs` |
-| FML-INV7 | **실패 종류 넷** — 소스 오류(문법 · 평가 오류 · FML-INV6), 시간 초과(기기 속도에 따라 갈림), 엔진 패닉(엔진 결함 — Rust 패닉 · World 생성 실패 · 엔진 호출 예외 · 형식에 맞지 않는 레코드 포함), 엔진 없음(이 기기에서 네이티브 라이브러리를 적재하지 못함 — 기기 사정). 진단은 엔진 원문 메시지와 요청 소스의 UTF-16 범위(소스 밖이면 없음)다 | `app/src/main/java/com/starpiece/typen/domain/formula/FormulaTypesetResult.kt:FormulaFailureKind` |
+| FML-INV7 | **실패 종류 넷** — 소스 오류(문법 · 평가 오류 · FML-INV6), 시간 초과(기기 속도에 따라 갈림), 엔진 패닉(엔진 결함 — Rust 패닉 · World 생성 실패 · 엔진 호출 예외 · 형식에 맞지 않는 레코드 포함), 엔진 없음(이 기기에서 네이티브 라이브러리를 적재하지 못함 — 기기 사정). 진단은 엔진 원문 메시지와 요청 소스의 UTF-16 범위(소스 밖이면 없음)다 | `core/document/src/main/kotlin/com/starpiece/typen/core/document/formula/FormulaTypesetResult.kt:FormulaFailureKind` |
 | FML-INV8 | **시간 제한** — 호출당 1 초. 엔진 계산은 멈출 수 없으므로 시간 제한은 기다림을 끊고, 그 작업자는 버려 교체한다. 버린 작업자는 하나까지 — 버린 계산이 아직 돌 때 또 시간 초과가 나면 그 계산이 끝날 때까지 이후 요청은 정상 수식이어도 곧바로 시간 초과다(§5) | `app/src/main/java/com/starpiece/typen/presentation/formula/TypstFormulaTypesetter.kt:DEFAULT_TIMEOUT_MILLIS` |
 | FML-INV9 | **샌드박스** — 엔진 World 는 파일 읽기(`#read` · 경로 이미지 · 플러그인 · 패키지 매니페스트)를 항상 접근 거부로, 날짜를 없음으로 돌려준다. 패키지 내려받기 기능은 넣지 않는다. 그 밖의 `#` 코드는 수식 안에서 그대로 쓴다 | `app/src/main/rust/typen-formula/src/world.rs` |
 | FML-INV10 | **엔진 판 고정** — typst 는 정확 판 0.15.1(`Cargo.toml` 정확 지정 · `Cargo.lock` 의 typst 패키지 전부 · 엔진 판 문면 `"typst 0.15.1"`)이고, Rust 툴체인은 1.99.1 로 고정한다. 판을 올리는 것은 그 자체로 결정이다 | `app/src/main/rust/typen-formula/Cargo.toml` · `app/src/main/rust/typen-formula/src/lib.rs` · `app/src/main/rust/typen-formula/rust-toolchain.toml` |
-| FML-INV11 | **결정론 범위** — 같은 요청 · 같은 엔진 판 · 같은 폰트 바이트면 같은 결과다(같은 World · 새 World 모두). 호스트(x86_64)와 기기(arm64)의 결과가 같다는 것은 관측 사실(소수 4 자리 pt 요약)일 뿐 보장이 아니다 — 테스트 오라클은 호스트 결과를 기기 결과와 비교하지 않는다 | `app/src/main/java/com/starpiece/typen/domain/formula/FormulaTypesetter.kt:FormulaTypesetter` |
+| FML-INV11 | **결정론 범위** — 같은 요청 · 같은 엔진 판 · 같은 폰트 바이트면 같은 결과다(같은 World · 새 World 모두). 호스트(x86_64)와 기기(arm64)의 결과가 같다는 것은 관측 사실(소수 4 자리 pt 요약)일 뿐 보장이 아니다 — 테스트 오라클은 호스트 결과를 기기 결과와 비교하지 않는다 | `core/document/src/main/kotlin/com/starpiece/typen/core/document/formula/FormulaTypesetter.kt:FormulaTypesetter` |
 | FML-INV12 | **폰트 한 원천** — 엔진 World 에 등록하는 폰트 바이트(수식 폰트 New Computer Modern Math Book · 본문 Noto Sans KR Regular)와 렌더러의 글리프 폰트는 같은 자산 파일에서 온다(같은 바이트여야 글리프 ID 가 맞다). 경로는 `FontResolver` 상수 둘뿐이다. 수식 폰트 바이트는 typst-assets 0.15.1 의 파일 그대로다 | `app/src/main/java/com/starpiece/typen/presentation/layout/FontResolver.kt:ASSET_FORMULA_MATH` · `app/src/main/java/com/starpiece/typen/presentation/formula/rendering/FormulaGlyphFonts.kt:FormulaGlyphFonts` |
-| FML-INV13 | **무효 판정 키** — 소스 UTF-8 의 SHA-256 · 표시 형식 · 반 포인트 크기 · 폰트 digest(등록한 두 폰트 바이트를 등록 순서대로 이은 것의 SHA-256) · 엔진 판(기록용 — 엔진 판이 달라도 키로 결과를 버리지 않는다). 저장된 결과는 엔진 판을 뺀 넷이 지금 수식 · 글자 크기 · 폰트와 같을 때만 유효하다 | `app/src/main/java/com/starpiece/typen/domain/formula/FormulaLayout.kt:FormulaLayoutKey` · `app/src/main/java/com/starpiece/typen/domain/formula/FormulaDigests.kt:FormulaDigests` · `app/src/main/java/com/starpiece/typen/domain/document/model/FormulaPiece.kt:validLayout` |
+| FML-INV13 | **무효 판정 키** — 소스 UTF-8 의 SHA-256 · 표시 형식 · 반 포인트 크기 · 폰트 digest(등록한 두 폰트 바이트를 등록 순서대로 이은 것의 SHA-256) · 엔진 판(기록용 — 엔진 판이 달라도 키로 결과를 버리지 않는다). 저장된 결과는 엔진 판을 뺀 넷이 지금 수식 · 글자 크기 · 폰트와 같을 때만 유효하다 | `core/document/src/main/kotlin/com/starpiece/typen/core/document/formula/FormulaLayout.kt:FormulaLayoutKey` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/formula/FormulaDigests.kt:FormulaDigests` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/FormulaPiece.kt:validLayout` |
 | FML-INV14 | **렌더러 그리기** — §7 | `app/src/main/java/com/starpiece/typen/presentation/formula/rendering/FormulaRendererImpl.kt:FormulaRendererImpl` |
-| FML-INV15 | (폐기 — 글자 크기 서식의 예외를 담아 FML-INV16 이 대체) | `app/src/main/java/com/starpiece/typen/domain/formula/FormulaTypesetter.kt:FormulaTypesetter` |
-| FML-INV16 | (폐기 — 붙여넣기 준비의 조판 자리를 담아 FML-INV17 이 대체) | `app/src/main/java/com/starpiece/typen/domain/formula/FormulaTypesetter.kt:FormulaTypesetter` |
-| FML-INV17 | **포트 호출 자리** — 레이아웃은 조판 포트를 부르지 않고 저장된 결과(유효할 때) 또는 결정적 자리 표지의 크기만 읽는다. 편집 명령도 부르지 않는다 — 예외는 글자 크기를 바꾸는 서식 명령 하나로, 크기가 바뀐 수식만 그 명령 안에서 동기로 다시 조판한다(조판이 글자 크기에 정확히 비례함이 확인되지 않았다). 그 밖의 조판은 명령 · 레이아웃 밖(편집 화면 열기 · 복구 읽기의 채움, 수식 편집 패널의 미리보기 단계, 붙여넣기 준비의 조각 결과 채움 — 셋 다 작업 스레드)에서 끝내고 명령은 끝난 결과를 받는다. 붙여넣기 준비는 문서에 들어가기 전의 클립보드 조각에서 결과가 없거나 무효인 수식만 그 수식 서식의 크기로 조판한다(문서 채움과 같은 판정 · 조판 — [ADR-0295](../../Decisions/ADR-0295-수식이든조각의붙여넣기는작업스레드에서준비하고메인에서적용한다.md)). 패널은 진행 중인 조판을 인터럽트하지 않는다(인터럽트는 작업자를 버린다 — §5.2) | `app/src/main/java/com/starpiece/typen/domain/editor/engine/Formatting.kt:retypesetResizedFormulas` · `app/src/main/java/com/starpiece/typen/application/formula/FormulaOpenFill.kt:FormulaOpenFill` · `app/src/main/java/com/starpiece/typen/application/formula/FormulaPanelViewModel.kt:FormulaPanelViewModel` · `app/src/main/java/com/starpiece/typen/domain/editor/fragment/FlowFragmentLayoutFill.kt:fillInvalid` · `app/src/main/java/com/starpiece/typen/domain/document/FormulaLayoutFill.kt:filledPiece` |
+| FML-INV15 | (폐기 — 글자 크기 서식의 예외를 담아 FML-INV16 이 대체) | `core/document/src/main/kotlin/com/starpiece/typen/core/document/formula/FormulaTypesetter.kt:FormulaTypesetter` |
+| FML-INV16 | (폐기 — 붙여넣기 준비의 조판 자리를 담아 FML-INV17 이 대체) | `core/document/src/main/kotlin/com/starpiece/typen/core/document/formula/FormulaTypesetter.kt:FormulaTypesetter` |
+| FML-INV17 | **포트 호출 자리** — 레이아웃은 조판 포트를 부르지 않고 저장된 결과(유효할 때) 또는 결정적 자리 표지의 크기만 읽는다. 편집 명령도 부르지 않는다 — 예외는 글자 크기를 바꾸는 서식 명령 하나로, 크기가 바뀐 수식만 그 명령 안에서 동기로 다시 조판한다(조판이 글자 크기에 정확히 비례함이 확인되지 않았다). 그 밖의 조판은 명령 · 레이아웃 밖(편집 화면 열기 · 복구 읽기의 채움, 수식 편집 패널의 미리보기 단계, 붙여넣기 준비의 조각 결과 채움 — 셋 다 작업 스레드)에서 끝내고 명령은 끝난 결과를 받는다. 붙여넣기 준비는 문서에 들어가기 전의 클립보드 조각에서 결과가 없거나 무효인 수식만 그 수식 서식의 크기로 조판한다(문서 채움과 같은 판정 · 조판 — [ADR-0295](../../Decisions/ADR-0295-수식이든조각의붙여넣기는작업스레드에서준비하고메인에서적용한다.md)). 패널은 진행 중인 조판을 인터럽트하지 않는다(인터럽트는 작업자를 버린다 — §5.2) | `app/src/main/java/com/starpiece/typen/domain/editor/engine/Formatting.kt:retypesetResizedFormulas` · `app/src/main/java/com/starpiece/typen/application/formula/FormulaOpenFill.kt:FormulaOpenFill` · `app/src/main/java/com/starpiece/typen/application/formula/FormulaPanelViewModel.kt:FormulaPanelViewModel` · `app/src/main/java/com/starpiece/typen/domain/editor/fragment/FlowFragmentLayoutFill.kt:fillInvalid` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/FormulaLayoutFill.kt:filledPiece` |
 | FML-INV18 | **붙여넣기 표현의 결과 형상 검사** — 클립보드 앱 전용 표현에서 해독한 조판 결과는 렌더러로 바로 가는 값의 형상을 검사하고, 어긋나면 그 결과만 버린다(수식은 남고 붙여넣기 준비가 다시 조판한다). 검사: 그룹 중첩 깊이 ≤ 64(렌더러 재귀의 기술 가드 — 엔진은 항등이 아닌 변환 · clip 그룹만 남겨 깊이는 사용자가 겹친 변환 · clip 수와 같고, 실제 엔진 코퍼스 74 결과의 최대가 4) · 변환 계수와 선 이음 한계가 유한 · 글자 크기 > 0 · 선 굵기 ≥ 0 · 점선 간격 각각 ≥ 0. advance · ascent · descent 부호는 보지 않는다(잉크 경계라 정상 수식에서 음수일 수 있다). `.typen` 가져오기의 결과는 이 검사를 거치지 않는다 — [ADR-0296](../../Decisions/ADR-0296-붙여넣기표현의조판결과는해독때구조를검사하고어긋난결과만버려다시조판한다.md) | `app/src/main/java/com/starpiece/typen/domain/formula/FormulaLayoutChecks.kt:isWellFormed` · `app/src/main/java/com/starpiece/typen/domain/formula/FormulaLayoutChecks.kt:MAX_GROUP_DEPTH` |
 
 ---
@@ -268,20 +268,20 @@ JNI 진입점은 넷이다 — World 생성(폰트 바이트 둘 → 핸들, 실
 
 엔진 라이브러리에 링크되는 Rust 크레이트(대상 플랫폼 빌드가 실제로 컴파일하는 것 — proc-macro · 빌드 전용 · 다른 플랫폼 · 켜지지 않은 선택 의존 제외)의 고지는 번들 고지 정본의 PART 4 로 생성한다 — 크레이트마다 고른 라이선스(선택 표현은 Apache-2.0 → MIT → 첫 선택지) · 저작권 줄 · 출처, 라이선스 전문은 종류마다 한 번(실제 크레이트의 파일에서), NOTICE 파일 전문. 뺀 잠금 파일 패키지는 사유와 함께 제외 목록에 함께 생성한다. PART 4 머리에는 잠금 파일 SHA-256 이 실리고, 단위 테스트가 그 digest 와 "PART 4 목록 ∪ 제외 목록 = 잠금 파일 패키지 전체" 를 본다. 수식 폰트는 PART 1 항목으로(GUST Font License · LaTeX Project Public License 1.3c 전문, 묶음 중 한 파일만 수정 없이 실음 · 완전한 원본 출처) 싣는다.
 
-코드 대응: `tools/rust_crate_notice.py` · `app/src/main/rust/typen-formula/notice-excluded.txt` · `app/src/main/assets/LICENSE.txt` · `app/src/test/java/com/starpiece/typen/presentation/compose/screens/licenses/BundledLicenseNoticeGuardTest.kt:BundledLicenseNoticeGuardTest`
+코드 대응: `tools/rust_crate_notice.py` · `app/src/main/rust/typen-formula/notice-excluded.txt` · `app/src/main/assets/LICENSE.txt` · `source-gate/src/test/kotlin/com/starpiece/typen/sourcegate/BundledLicenseNoticeGuardTest.kt:BundledLicenseNoticeGuardTest`
 
 ---
 
 ## 9. 모듈 용어 [계약]
 
-코드 대응(대표 앵커): `app/src/main/java/com/starpiece/typen/domain/formula/FormulaLayout.kt:FormulaLayout`
+코드 대응(대표 앵커): `core/document/src/main/kotlin/com/starpiece/typen/core/document/formula/FormulaLayout.kt:FormulaLayout`
 
 | 용어 | 정의 | 코드 대응 |
 |---|---|---|
-| 수식 | typst 수식 문법으로 쓴 소스 하나(`$` 없이) | `app/src/main/java/com/starpiece/typen/domain/formula/FormulaTypesetter.kt:FormulaRequest` |
-| 표시 형식 | 인라인(텍스트 줄 안) / 블록(display 형식) | `app/src/main/java/com/starpiece/typen/domain/formula/FormulaTypesetter.kt:FormulaDisplay` |
-| 조판 결과 | 수식 하나의 그림(글리프 묶음 · 도형 · 그룹)과 크기(advance · ascent · descent) — 엔진과 무관한 EMU 값 | `app/src/main/java/com/starpiece/typen/domain/formula/FormulaLayout.kt:FormulaLayout` |
-| 무효 판정 키 | 조판 결과를 만든 입력(소스 · 표시 형식 · 크기 · 폰트 digest · 엔진 판) | `app/src/main/java/com/starpiece/typen/domain/formula/FormulaLayout.kt:FormulaLayoutKey` |
+| 수식 | typst 수식 문법으로 쓴 소스 하나(`$` 없이) | `core/document/src/main/kotlin/com/starpiece/typen/core/document/formula/FormulaTypesetter.kt:FormulaRequest` |
+| 표시 형식 | 인라인(텍스트 줄 안) / 블록(display 형식) | `core/document/src/main/kotlin/com/starpiece/typen/core/document/formula/FormulaTypesetter.kt:FormulaDisplay` |
+| 조판 결과 | 수식 하나의 그림(글리프 묶음 · 도형 · 그룹)과 크기(advance · ascent · descent) — 엔진과 무관한 EMU 값 | `core/document/src/main/kotlin/com/starpiece/typen/core/document/formula/FormulaLayout.kt:FormulaLayout` |
+| 무효 판정 키 | 조판 결과를 만든 입력(소스 · 표시 형식 · 크기 · 폰트 digest · 엔진 판) | `core/document/src/main/kotlin/com/starpiece/typen/core/document/formula/FormulaLayout.kt:FormulaLayoutKey` |
 | 표지 색 | 감싸기의 기본 글자 색 `rgb(1, 2, 3)` — 이 색의 칠은 "색을 정하지 않음" 으로 읽는다 | `app/src/main/rust/typen-formula/src/wrap.rs` |
 | 감싸기 | 수식 하나를 엔진이 컴파일할 문서로 만드는 형상(FML-INV1) | `app/src/main/rust/typen-formula/src/wrap.rs` |
 | 작업자 | 엔진 World 를 소유하고 조판을 직렬로 도는 스레드 하나 | `app/src/main/java/com/starpiece/typen/presentation/formula/TypstFormulaTypesetter.kt:TypstFormulaTypesetter` |
@@ -321,14 +321,14 @@ JNI 진입점은 넷이다 — World 생성(폰트 바이트 둘 → 핸들, 실
 
 | 목적 | 경로 |
 |---|---|
-| 조판 포트 · 요청 · 표시 형식 | `app/src/main/java/com/starpiece/typen/domain/formula/FormulaTypesetter.kt` |
-| 결과 · 실패 종류 · 진단 | `app/src/main/java/com/starpiece/typen/domain/formula/FormulaTypesetResult.kt` |
-| 조판 결과 모델 · 무효 판정 키 | `app/src/main/java/com/starpiece/typen/domain/formula/FormulaLayout.kt` |
+| 조판 포트 · 요청 · 표시 형식 | `core/document/src/main/kotlin/com/starpiece/typen/core/document/formula/FormulaTypesetter.kt` |
+| 결과 · 실패 종류 · 진단 | `core/document/src/main/kotlin/com/starpiece/typen/core/document/formula/FormulaTypesetResult.kt` |
+| 조판 결과 모델 · 무효 판정 키 | `core/document/src/main/kotlin/com/starpiece/typen/core/document/formula/FormulaLayout.kt` |
 | typst 엔진 어댑터 · 작업자 | `app/src/main/java/com/starpiece/typen/presentation/formula/TypstFormulaTypesetter.kt` |
 | 수식 World 폰트 원천 · digest | `app/src/main/java/com/starpiece/typen/presentation/formula/FormulaFontSource.kt` |
-| 폰트 정체 포트 · digest 산식 | `app/src/main/java/com/starpiece/typen/domain/formula/FormulaFontIdentity.kt` · `app/src/main/java/com/starpiece/typen/domain/formula/FormulaDigests.kt` |
+| 폰트 정체 포트 · digest 산식 | `core/document/src/main/kotlin/com/starpiece/typen/core/document/formula/FormulaFontIdentity.kt` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/formula/FormulaDigests.kt` |
 | 엔진 없는 조판기(편집 엔진 생성자 기본값) | `app/src/main/java/com/starpiece/typen/domain/formula/UnavailableFormulaTypesetter.kt` |
-| 문서 단위 결과 채움 · 재조판 · 수식 조각 단위 채움 | `app/src/main/java/com/starpiece/typen/domain/document/FormulaLayoutFill.kt` |
+| 문서 단위 결과 채움 · 재조판 · 수식 조각 단위 채움 | `core/document/src/main/kotlin/com/starpiece/typen/core/document/FormulaLayoutFill.kt` |
 | 붙여넣기 조각 결과 채움 · 결과 형상 검사 | `app/src/main/java/com/starpiece/typen/domain/editor/fragment/FlowFragmentLayoutFill.kt` · `app/src/main/java/com/starpiece/typen/domain/formula/FormulaLayoutChecks.kt` |
 | 편집 화면 열기 채움 · 엔진 선적재 | `app/src/main/java/com/starpiece/typen/application/formula/FormulaOpenFill.kt` | 
 | 수식 편집 패널 보유자 · 상태 | `app/src/main/java/com/starpiece/typen/application/formula/FormulaPanelViewModel.kt` · `app/src/main/java/com/starpiece/typen/application/formula/FormulaPanelState.kt` |

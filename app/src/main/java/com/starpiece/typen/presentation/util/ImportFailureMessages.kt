@@ -1,16 +1,16 @@
 package com.starpiece.typen.presentation.util
 
-import com.starpiece.typen.domain.exception.CorruptedContainerException
-import com.starpiece.typen.domain.exception.DeserializationException
-import com.starpiece.typen.domain.exception.DocumentException
-import com.starpiece.typen.domain.exception.FileNotFoundException as DomainFileNotFoundException
-import com.starpiece.typen.domain.exception.IOException as DomainIOException
-import com.starpiece.typen.domain.exception.InputTooLargeException
-import com.starpiece.typen.domain.exception.InsufficientStorageException
-import com.starpiece.typen.domain.exception.InvalidTypenFormatException
-import com.starpiece.typen.domain.exception.InvalidDocumentException
-import com.starpiece.typen.domain.exception.SerializationException
-import com.starpiece.typen.domain.exception.UnsupportedFormatVersionException
+import com.starpiece.typen.core.document.exception.CorruptedContainerException
+import com.starpiece.typen.core.document.exception.DeserializationException
+import com.starpiece.typen.core.document.exception.DocumentException
+import com.starpiece.typen.core.document.exception.FileNotFoundException as DomainFileNotFoundException
+import com.starpiece.typen.core.document.exception.IOException as DomainIOException
+import com.starpiece.typen.core.document.exception.InputTooLargeException
+import com.starpiece.typen.core.document.exception.InsufficientStorageException
+import com.starpiece.typen.core.document.exception.InvalidTypenFormatException
+import com.starpiece.typen.core.document.exception.InvalidDocumentException
+import com.starpiece.typen.core.document.exception.SerializationException
+import com.starpiece.typen.core.document.exception.UnsupportedFormatVersionException
 
 private const val FORMAT_REJECTED_MESSAGE =
     "Import 실패: 이 형식은 가져올 수 없습니다 (.typen 파일이 아님)"
@@ -48,7 +48,7 @@ private const val INSUFFICIENT_STORAGE_MESSAGE =
  *
  * # FQN 규율
  *
- * `domain.exception` 패키지는 [DomainFileNotFoundException]·[DomainIOException] 이라는 이름을
+ * `core.document.exception` 패키지는 [DomainFileNotFoundException]·[DomainIOException] 이라는 이름을
  * `java.io` 의 동명 타입과 동일하게 사용한다. 이 함수는 도메인 타입만 `import ... as` 별칭
  * ([DomainFileNotFoundException]·[DomainIOException])으로 참조하고, `java.io` 의 동명 타입은
  * [DocumentException] 계열 밖이므로 `else` 분기가 흡수한다 — 두 계열을 혼동할 여지가 없다.

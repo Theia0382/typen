@@ -1,7 +1,7 @@
 package com.starpiece.typen.domain.layout.model
 
-import com.starpiece.typen.domain.document.model.PageId
-import com.starpiece.typen.domain.document.model.ParagraphId
+import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.core.document.model.ParagraphId
 
 /**
  * 한 Page 가 표시하는 텍스트의 문단별 line 슬라이스 — "페이지 표시 슬라이스" 의 유일 표현.
@@ -10,8 +10,8 @@ import com.starpiece.typen.domain.document.model.ParagraphId
  * ([com.starpiece.typen.domain.layout.LayoutEngine.computePageTextSlice]) 의 반환 타입이다.
  * 좌표는 전부 contentArea-local EMU. platform-agnostic (`android.*` 의존 0).
  *
- * @property pageId 슬라이스의 대상 Page ([com.starpiece.typen.domain.document.model.PermanentPage] /
- *                   [com.starpiece.typen.domain.document.model.EphemeralPage])
+ * @property pageId 슬라이스의 대상 Page ([com.starpiece.typen.core.document.model.PermanentPage] /
+ *                   [com.starpiece.typen.core.document.model.EphemeralPage])
  * @property ownerPermanentPageId 문단 원본을 소유한 PermanentPage 의 [PageId] — [pageId] 가
  *                                 PermanentPage 면 자기 자신
  * @property entries [pageId] 에 표시되는 문단 순서대로의 슬라이스 항목. 빈 list 허용
@@ -29,7 +29,7 @@ data class PageTextSlice(
  * [PageTextSlice] 안 문단 하나의 표시 슬라이스 — line 범위 + 배치 Y + 부분 높이.
  *
  * @property paraIndex owner PermanentPage 의 `flow.paragraphs` 안 0-based 절대 index
- * @property paragraphId 이 슬라이스가 가리키는 [com.starpiece.typen.domain.document.model.Paragraph] 의 식별자
+ * @property paragraphId 이 슬라이스가 가리키는 [com.starpiece.typen.core.document.model.Paragraph] 의 식별자
  * @property visibleLines [ParagraphLineLayout.lines] 안 표시 line 범위 (inclusive). 빈 범위의
  *                         표현은 [IntRange.EMPTY] 하나로 고정된다 (역순 range 로 빈 범위를
  *                         표현하지 않는다 — 생산자

@@ -1,23 +1,23 @@
 package com.starpiece.typen.application.viewmodel
 
 import com.starpiece.typen.BaseTest
-import com.starpiece.typen.domain.document.OverlayReorder
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.ElementId
-import com.starpiece.typen.domain.document.model.Page
-import com.starpiece.typen.domain.document.model.PageId
-import com.starpiece.typen.domain.document.model.PageSettings
-import com.starpiece.typen.domain.document.model.PermanentPage
-import com.starpiece.typen.domain.document.model.ShapeElement
+import com.starpiece.typen.core.document.OverlayReorder
+import com.starpiece.typen.core.document.geometry.ElementTransform
+import com.starpiece.typen.core.document.geometry.PointEMU
+import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.ElementId
+import com.starpiece.typen.core.document.model.Page
+import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.core.document.model.PageSettings
+import com.starpiece.typen.core.document.model.PermanentPage
+import com.starpiece.typen.core.document.model.ShapeElement
+import com.starpiece.typen.core.document.shape.LineStyle
+import com.starpiece.typen.core.document.shape.ShapeGeometry
+import com.starpiece.typen.core.document.shape.ShapeStyle
+import com.starpiece.typen.core.document.shape.ShapeType
 import com.starpiece.typen.domain.editor.EditorCommand
-import com.starpiece.typen.domain.layout.model.ElementTransform
-import com.starpiece.typen.domain.layout.model.PointEMU
-import com.starpiece.typen.domain.layout.model.RectEMU
 import com.starpiece.typen.domain.shape.ShapeEngine
-import com.starpiece.typen.domain.shape.model.LineStyle
-import com.starpiece.typen.domain.shape.model.ShapeGeometry
-import com.starpiece.typen.domain.shape.model.ShapeStyle
-import com.starpiece.typen.domain.shape.model.ShapeType
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
@@ -527,7 +527,7 @@ class ShapeViewModelTest : BaseTest() {
  expectedBounds: RectEMU,
  expectedStyle: ShapeStyle,
  expectedTransform: ElementTransform,
- actual: com.starpiece.typen.domain.document.model.PageElement
+ actual: com.starpiece.typen.core.document.model.PageElement
  ) {
  check(actual is ShapeElement) { "expected ShapeElement but got ${actual::class.simpleName}" }
  assertEquals(expectedSource.id, actual.id)
@@ -638,7 +638,7 @@ class ShapeViewModelTest : BaseTest() {
  /**
  * 2 개의 [PermanentPage] 를 보유하는 Document fixture — multi-page traversal 검증용.
  *
- * 두 번째 page 는 자체 [com.starpiece.typen.domain.document.model.TextFlow] owner 로
+ * 두 번째 page 는 자체 [com.starpiece.typen.core.document.model.TextFlow] owner 로
  * 독립 — I-D2 (pages[0] = PermanentPage) + I-D6 (PageId 유일) + I-TF1 (TextFlow owner 단일)
  * 자연 만족.
  */

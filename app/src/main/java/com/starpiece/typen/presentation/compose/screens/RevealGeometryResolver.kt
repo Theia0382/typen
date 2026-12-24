@@ -1,15 +1,15 @@
 package com.starpiece.typen.presentation.compose.screens
 
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.PageId
-import com.starpiece.typen.domain.document.model.PermanentPage
-import com.starpiece.typen.domain.document.model.displayBoundsEmu
+import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.core.document.model.PermanentPage
+import com.starpiece.typen.core.document.model.displayBoundsEmu
 import com.starpiece.typen.domain.editor.RevealArea
 import com.starpiece.typen.domain.editor.RevealTarget
 import com.starpiece.typen.domain.layout.LayoutEngine
 import com.starpiece.typen.domain.layout.TextGeometryQuery
 import com.starpiece.typen.domain.layout.model.CursorAffinity
-import com.starpiece.typen.domain.layout.model.RectEMU
 import com.starpiece.typen.presentation.compose.screens.layers.RevealBandShape
 import com.starpiece.typen.presentation.compose.screens.layers.RevealHighlightBand
 import com.starpiece.typen.presentation.compose.screens.layers.revealBandShapes
@@ -67,7 +67,7 @@ internal data class RevealGeometry(
  *
  * | [RevealTarget.area] | 해상 |
  * |---|---|
- * | [RevealArea.Overlays] | [RevealArea.Overlays.overflowChildIndex] 가 있으면 [RevealTarget.ownerPageId] 페이지의 그 순번 오버플로 자식을 표시 page 로(해상 실패 시 `null`), 없으면 [RevealTarget.ownerPageId] 자신. 그 page 가 [document] 에 있으면 각 element 의 표시 rect([com.starpiece.typen.domain.document.model.displayBoundsEmu]) 합집합을 [RevealGeometry.bandRect] 로, [com.starpiece.typen.presentation.compose.screens.layers.revealBandShapes] 가 분류한 종류별 형상을 [RevealGeometry.bands] 로 |
+ * | [RevealArea.Overlays] | [RevealArea.Overlays.overflowChildIndex] 가 있으면 [RevealTarget.ownerPageId] 페이지의 그 순번 오버플로 자식을 표시 page 로(해상 실패 시 `null`), 없으면 [RevealTarget.ownerPageId] 자신. 그 page 가 [document] 에 있으면 각 element 의 표시 rect([com.starpiece.typen.core.document.model.displayBoundsEmu]) 합집합을 [RevealGeometry.bandRect] 로, [com.starpiece.typen.presentation.compose.screens.layers.revealBandShapes] 가 분류한 종류별 형상을 [RevealGeometry.bands] 로 |
  * | [RevealArea.ParagraphSpan] | [TextGeometryQuery.resolveSelectionBounds] 로 fragment 를 얻어, 있으면 band = 첫 fragment 의 rect 합집합·bands = 전 fragment(`TEXT_SPAN` — fragment 수에 상한이 없다: 큰 변경은 전 fragment 를 강조하고 첫 fragment 로 착지한다), 하나도 없으면(붕괴) caret 줄 × 측정 폭 폴백(`TEXT_COLLAPSED_FALLBACK` — [resolveCollapsedParagraphSpanFallback]) |
  * | [RevealArea.WholePage] | [document] 에서 페이지를 찾아 [TextGeometryQuery.computeContentArea] 로 본문 영역 rect 를 band 로 |
  *
@@ -163,7 +163,7 @@ internal fun resolveRevealGeometry(
  * 쓴다. 그 외에는 측정 폭을 본문 폭 상한으로 clamp 한다("본문 폭 상한"). 그 결과 `right <= left`
  * 로 퇴화하면(극단 입력) 폭 0 이하 밴드를 만들지 않도록 본문 영역 전체로 대체한다.
  *
- * 밴드 페이지는 `caret.pageId`(표시 페이지 — [com.starpiece.typen.domain.document.model.EphemeralPage]
+ * 밴드 페이지는 `caret.pageId`(표시 페이지 — [com.starpiece.typen.core.document.model.EphemeralPage]
  * 일 수 있다)다. [RevealTarget.ownerPageId](항상 PermanentPage)가 아니다.
  *
  * @return 해상된 [RevealGeometry], 또는 `null`(caret 미해상 · 대상 페이지 소멸).

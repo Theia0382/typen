@@ -1,7 +1,7 @@
 package com.starpiece.typen.domain.layout.model
 
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.ParagraphId
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.ParagraphId
 
 /**
  * [com.starpiece.typen.domain.layout.LayoutEngine.promote] 의 반환 표면.

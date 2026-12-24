@@ -2,12 +2,12 @@ package com.starpiece.typen.data.serializer.typen
 
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.typen.BaseTest
-import com.starpiece.typen.TestImageLodEncoder
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.ParagraphFormat
+import com.starpiece.typen.core.document.model.PermanentPage
+import com.starpiece.typen.core.document.model.TextAlignment
+import com.starpiece.typen.core.document.testing.TestImageLodEncoder
 import com.starpiece.typen.deserializeDocument
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.ParagraphFormat
-import com.starpiece.typen.domain.document.model.PermanentPage
-import com.starpiece.typen.domain.document.model.TextAlignment
 import com.starpiece.typen.domain.layout.fixtures.LayoutEngineV2Fixtures
 import com.starpiece.typen.serialize
 import org.junit.Test

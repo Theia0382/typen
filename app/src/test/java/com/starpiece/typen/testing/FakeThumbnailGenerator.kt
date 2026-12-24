@@ -1,10 +1,10 @@
 package com.starpiece.typen.testing
 
-import com.starpiece.typen.domain.document.model.Document
+import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.domain.library.thumbnail.ThumbnailGenerator
 import java.io.File
 import com.starpiece.typen.generate
-import com.starpiece.typen.domain.document.body.BodyLookup
+import com.starpiece.typen.core.document.body.BodyLookup
 
 /**
  * 테스트용 [ThumbnailGenerator] fake 구현.

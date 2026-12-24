@@ -1,6 +1,6 @@
 package com.starpiece.typen.domain.layout
 
-import com.starpiece.typen.domain.layout.model.PointEMU
+import com.starpiece.typen.core.document.geometry.PointEMU
 
 /**
  * 리사이즈·crop 의 벽 따라 미끄러짐 한 프레임의 결과 — [ElementPagePlacement.wallSlideDelta] 가 내고, 호출측이

@@ -1,12 +1,12 @@
 package com.starpiece.typen.application.viewmodel.element
 
-import com.starpiece.typen.domain.image.model.ImageCrop
+import com.starpiece.typen.core.document.geometry.ElementTransform
+import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.core.document.geometry.Vec2
+import com.starpiece.typen.core.document.image.ImageCrop
 import com.starpiece.typen.domain.layout.ConvexRegion
 import com.starpiece.typen.domain.layout.HalfPlane
-import com.starpiece.typen.domain.layout.Vec2
-import com.starpiece.typen.domain.layout.model.ElementTransform
 import com.starpiece.typen.domain.layout.model.HandlePosition
-import com.starpiece.typen.domain.layout.model.RectEMU
 
 /**
  * 이미지 crop geometry 산식의 단일 권위(SSoT) — 순수 Kotlin (Android 무의존).
@@ -23,7 +23,7 @@ import com.starpiece.typen.domain.layout.model.RectEMU
  *
  * **경계**: crop 판정은 presentation/gesture, crop **산식은 application** — 본 object 가 그 산식.
  *
- * **좌표 순수성**: crop 산식은 [com.starpiece.typen.domain.layout.CoordinateSystem](EMU↔pixel DPI
+ * **좌표 순수성**: crop 산식은 [com.starpiece.typen.core.document.geometry.CoordinateSystem](EMU↔pixel DPI
  * 변환)을 우회하는 순수 Float/Long 연산이므로 도메인/애플리케이션 순수성을 보존합니다.
  */
 object ImageCropGeometry {

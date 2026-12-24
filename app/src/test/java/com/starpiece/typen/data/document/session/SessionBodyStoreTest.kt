@@ -1,16 +1,16 @@
 package com.starpiece.typen.data.document.session
 
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.core.document.body.BodyKeys
+import com.starpiece.typen.core.document.body.BodyOrigin
+import com.starpiece.typen.core.document.body.BodyUnavailableException
+import com.starpiece.typen.core.document.body.MediaBody
+import com.starpiece.typen.core.document.body.StrokeBody
+import com.starpiece.typen.core.document.format.MediaFormat
+import com.starpiece.typen.core.document.image.MediaBytes
+import com.starpiece.typen.core.document.stroke.StrokePoint
 import com.starpiece.typen.data.serializer.typen.v3.StrokeBodyCodec
 import com.starpiece.typen.domain.common.logging.NoOpLogger
-import com.starpiece.typen.domain.document.body.BodyKeys
-import com.starpiece.typen.domain.document.body.BodyOrigin
-import com.starpiece.typen.domain.document.body.BodyUnavailableException
-import com.starpiece.typen.domain.document.body.MediaBody
-import com.starpiece.typen.domain.document.body.StrokeBody
-import com.starpiece.typen.domain.document.format.MediaFormat
-import com.starpiece.typen.domain.handwriting.model.StrokePoint
-import com.starpiece.typen.domain.image.model.MediaBytes
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertThrows
 import org.junit.Rule
@@ -262,7 +262,7 @@ class SessionBodyStoreTest {
         assertThat(store.peek(fixture.strokeB)).isNull()
 
         // 페이지 B 만 든 문서로 재결선해 새 컨테이너 색인에 strokeA 가 없어도, 고정이라 메모리에 남는다
-        val onlyB = com.starpiece.typen.domain.document.model.Document(
+        val onlyB = com.starpiece.typen.core.document.model.Document(
             id = fixture.document.id,
             pages = listOf(fixture.pageB),
         )

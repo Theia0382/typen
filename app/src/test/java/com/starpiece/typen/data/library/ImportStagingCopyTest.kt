@@ -3,8 +3,8 @@ package com.starpiece.typen.data.library
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.data.serializer.typen.FormatDetectorTestFixtures
 import com.starpiece.typen.data.serializer.typen.FormatDetectorTestFixtures.CountingInputStream
-import com.starpiece.typen.domain.exception.InsufficientStorageException
-import com.starpiece.typen.domain.exception.InvalidTypenFormatException
+import com.starpiece.typen.core.document.exception.InsufficientStorageException
+import com.starpiece.typen.core.document.exception.InvalidTypenFormatException
 import com.starpiece.typen.testing.TypenFixtureFactory
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -15,7 +15,7 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.io.OutputStream
-import com.starpiece.typen.domain.exception.IOException as DomainIOException
+import com.starpiece.typen.core.document.exception.IOException as DomainIOException
 
 /**
  * [copyToStaging] — 앞부분 판정(`.typen` 이 아니면 나머지를 읽지 않음), 쓰기 쪽 실패 분류, 읽기 쪽 실패 보존, 정상 입력 전량 복사,

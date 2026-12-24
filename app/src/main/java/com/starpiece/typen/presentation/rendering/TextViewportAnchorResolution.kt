@@ -1,10 +1,10 @@
 package com.starpiece.typen.presentation.rendering
 
-import com.starpiece.typen.domain.document.model.Document
+import com.starpiece.typen.core.document.geometry.PointEMU
+import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.domain.layout.TextGeometryQuery
 import com.starpiece.typen.domain.layout.TextViewportAnchor
 import com.starpiece.typen.domain.layout.ViewportAnchor
-import com.starpiece.typen.domain.layout.model.PointEMU
 
 /**
  * 화면 중앙 page 앵커 [page] 에서 내용 기준 앵커를 만든다 — 페이지 명령 뒤 화면 유지가 "보던 글"

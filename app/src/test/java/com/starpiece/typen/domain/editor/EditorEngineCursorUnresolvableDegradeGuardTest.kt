@@ -1,8 +1,8 @@
 package com.starpiece.typen.domain.editor
 
-import com.starpiece.typen.domain.document.model.ParagraphId
-import com.starpiece.typen.domain.document.model.PageId
-import com.starpiece.typen.domain.document.model.TextAlignment
+import com.starpiece.typen.core.document.model.ParagraphId
+import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.core.document.model.TextAlignment
 import com.starpiece.typen.domain.editor.engine.TextEditing
 import com.starpiece.typen.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.typen.domain.editor.fixtures.RecordingLogger

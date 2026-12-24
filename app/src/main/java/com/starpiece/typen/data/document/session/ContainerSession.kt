@@ -1,15 +1,15 @@
 package com.starpiece.typen.data.document.session
 
+import com.starpiece.typen.core.document.exception.CorruptedContainerException
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.ImageElement
+import com.starpiece.typen.core.document.model.ShapeElement
+import com.starpiece.typen.core.document.model.StrokeElement
 import com.starpiece.typen.data.serializer.typen.TypenChecksum
 import com.starpiece.typen.data.serializer.typen.TypenFormat
 import com.starpiece.typen.data.serializer.typen.TypenManifest
 import com.starpiece.typen.data.serializer.typen.v3.TypenV3Entries
 import com.starpiece.typen.domain.common.logging.Logger
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.ImageElement
-import com.starpiece.typen.domain.document.model.ShapeElement
-import com.starpiece.typen.domain.document.model.StrokeElement
-import com.starpiece.typen.domain.exception.CorruptedContainerException
 import kotlinx.serialization.json.Json
 import java.io.File
 import java.io.IOException

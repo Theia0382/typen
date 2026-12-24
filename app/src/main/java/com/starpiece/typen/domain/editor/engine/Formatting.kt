@@ -1,21 +1,21 @@
 package com.starpiece.typen.domain.editor.engine
 
+import com.starpiece.typen.core.document.FormulaLayoutFill
+import com.starpiece.typen.core.document.findOwningPermanentPage
+import com.starpiece.typen.core.document.findPage
+import com.starpiece.typen.core.document.flowSegmentsBetween
+import com.starpiece.typen.core.document.formula.FormulaTypesetter
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.EphemeralPage
+import com.starpiece.typen.core.document.model.Page
+import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.core.document.model.PageSettings
+import com.starpiece.typen.core.document.model.Paragraph
+import com.starpiece.typen.core.document.model.ParagraphFormat
+import com.starpiece.typen.core.document.model.ParagraphId
+import com.starpiece.typen.core.document.model.PermanentPage
+import com.starpiece.typen.core.document.model.TextFlow
 import com.starpiece.typen.domain.common.logging.Logger
-import com.starpiece.typen.domain.document.FormulaLayoutFill
-import com.starpiece.typen.domain.document.findOwningPermanentPage
-import com.starpiece.typen.domain.document.findPage
-import com.starpiece.typen.domain.document.flowSegmentsBetween
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.EphemeralPage
-import com.starpiece.typen.domain.document.model.Page
-import com.starpiece.typen.domain.document.model.PageId
-import com.starpiece.typen.domain.document.model.PageSettings
-import com.starpiece.typen.domain.document.model.Paragraph
-import com.starpiece.typen.domain.document.model.ParagraphFormat
-import com.starpiece.typen.domain.document.model.ParagraphId
-import com.starpiece.typen.domain.document.model.PermanentPage
-import com.starpiece.typen.domain.document.model.TextFlow
-import com.starpiece.typen.domain.document.model.translatedIntoPage
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.domain.editor.EditorResult
@@ -27,8 +27,8 @@ import com.starpiece.typen.domain.editor.TextFormatPatch
 import com.starpiece.typen.domain.editor.orderSelectionEndpoints
 import com.starpiece.typen.domain.editor.paragraphFormatTargets
 import com.starpiece.typen.domain.editor.precedingTextSelection
-import com.starpiece.typen.domain.formula.FormulaTypesetter
 import com.starpiece.typen.domain.layout.LayoutEngine
+import com.starpiece.typen.domain.layout.translatedIntoPage
 
 /**
  * 서식 실행부 — 선택 범위 문자 서식 · 커서 앞 N자 문자 서식 · 문단 서식 · 페이지 설정 (editor Spec
@@ -62,7 +62,7 @@ internal class Formatting(
      *   끝 paragraph (end) / 중간 paragraph 들 모두에 patch 적용 (각 paragraph 안 영향
      *   범위 별).
      * - selection 이 여러 PermanentPage(흐름)에 걸치면
-     *   [com.starpiece.typen.domain.document.flowSegmentsBetween] 이 분해한 구간마다
+     *   [com.starpiece.typen.core.document.flowSegmentsBetween] 이 분해한 구간마다
      *   위와 같은 규칙을 독립적으로 적용하고, 영향받은 흐름 전체를 한 번의
      *   [LayoutEngine.applyTextFlowChange] 로 reflow 한다 — 흐름끼리는 잇지 않는다(흐름 격리,
      *   ADR-0134 4항).
@@ -333,9 +333,9 @@ internal class Formatting(
      *
      * # 알고리즘
      *
-     * 1. [pageId] 의 [Page] 검색 ([com.starpiece.typen.domain.document.findPage]) — 미발견 시
+     * 1. [pageId] 의 [Page] 검색 ([com.starpiece.typen.core.document.findPage]) — 미발견 시
      *    [ExecutionOutcome.NoOp] + Document 무변동.
-     * 2. 대상 Page 가 [com.starpiece.typen.domain.document.model.EphemeralPage] 인 경우
+     * 2. 대상 Page 가 [com.starpiece.typen.core.document.model.EphemeralPage] 인 경우
      *    [ExecutionOutcome.NoOp] + Document 무변동 (
      *    PermanentPage 만 허용).
      * 3. 대상 [PermanentPage] 의 pageSettings 를 [pageSettings] 로 교체 (immutable

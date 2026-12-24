@@ -1,6 +1,6 @@
 package com.starpiece.typen.domain.editor
 
-import com.starpiece.typen.domain.document.model.ParagraphId
+import com.starpiece.typen.core.document.model.ParagraphId
 import com.starpiece.typen.domain.layout.model.CursorAffinity
 import org.junit.Test
 import org.junit.Assert.assertEquals

@@ -1,6 +1,6 @@
 package com.starpiece.typen.presentation.export
 
-import com.starpiece.typen.domain.layout.CoordinateSystem
+import com.starpiece.typen.core.document.geometry.CoordinateSystem
 
 /**
  * PDF 파일 형식 상수 정의.

@@ -1,7 +1,7 @@
 package com.starpiece.typen.domain.layout.engine
 
-import com.starpiece.typen.domain.document.model.ParagraphFormat
-import com.starpiece.typen.domain.document.model.TextAlignment
+import com.starpiece.typen.core.document.model.ParagraphFormat
+import com.starpiece.typen.core.document.model.TextAlignment
 import com.starpiece.typen.domain.layout.JustifyUnits
 import com.starpiece.typen.domain.layout.model.LineInfo
 import com.starpiece.typen.domain.layout.model.ParagraphLineLayout

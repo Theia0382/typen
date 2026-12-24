@@ -1,14 +1,14 @@
 package com.starpiece.typen.presentation.compose.screens.editor
 
-import com.starpiece.typen.domain.formula.FormulaTypesetter
+import com.starpiece.typen.core.document.formula.FormulaTypesetter
 import com.starpiece.typen.domain.formula.UnavailableFormulaTypesetter
 import com.starpiece.typen.presentation.compose.screens.DebugLogViewportWriteObserver
 import com.starpiece.typen.presentation.compose.screens.LocalViewportWriteObserver
 import com.starpiece.typen.presentation.compose.screens.ViewportWriteObserver
 import com.starpiece.typen.data.serializer.OpenMode
-import com.starpiece.typen.domain.document.body.BodyOrigins
+import com.starpiece.typen.core.document.body.BodyOrigins
 import java.io.File
-import com.starpiece.typen.domain.document.body.BodyStore
+import com.starpiece.typen.core.document.body.BodyStore
 import android.view.View
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Offset
@@ -45,33 +45,33 @@ import com.starpiece.typen.di.dataModule
 import com.starpiece.typen.di.domainModule
 import com.starpiece.typen.di.presentationModule
 import com.starpiece.typen.di.viewModelModule
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.DocumentId
-import com.starpiece.typen.domain.document.model.ElementId
-import com.starpiece.typen.domain.document.model.ImageElement
-import com.starpiece.typen.domain.document.model.PageId
-import com.starpiece.typen.domain.document.model.PageMargins
-import com.starpiece.typen.domain.document.model.PageSettings
-import com.starpiece.typen.domain.document.model.PageSize
-import com.starpiece.typen.domain.document.model.Paragraph
-import com.starpiece.typen.domain.document.model.ParagraphId
-import com.starpiece.typen.domain.document.model.PermanentPage
-import com.starpiece.typen.domain.document.model.Run
-import com.starpiece.typen.domain.document.model.RunId
-import com.starpiece.typen.domain.document.model.ShapeElement
-import com.starpiece.typen.domain.document.model.TextFlow
-import com.starpiece.typen.domain.document.model.textLength
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.DocumentId
+import com.starpiece.typen.core.document.model.ElementId
+import com.starpiece.typen.core.document.model.ImageElement
+import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.core.document.model.PageMargins
+import com.starpiece.typen.core.document.model.PageSettings
+import com.starpiece.typen.core.document.model.PageSize
+import com.starpiece.typen.core.document.model.Paragraph
+import com.starpiece.typen.core.document.model.ParagraphId
+import com.starpiece.typen.core.document.model.PermanentPage
+import com.starpiece.typen.core.document.model.Run
+import com.starpiece.typen.core.document.model.RunId
+import com.starpiece.typen.core.document.model.ShapeElement
+import com.starpiece.typen.core.document.model.TextFlow
+import com.starpiece.typen.core.document.model.textLength
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.library.model.LibraryItem
 import com.starpiece.typen.domain.layout.DpiConstants
 import com.starpiece.typen.domain.layout.TransformState
-import com.starpiece.typen.domain.layout.model.PointEMU
-import com.starpiece.typen.domain.layout.model.RectEMU
+import com.starpiece.typen.core.document.geometry.PointEMU
+import com.starpiece.typen.core.document.geometry.RectEMU
 import com.starpiece.typen.domain.library.repository.LibraryRepository
 import com.starpiece.typen.domain.library.repository.SaveDocumentOutcome
-import com.starpiece.typen.domain.shape.model.ShapeGeometry
-import com.starpiece.typen.domain.shape.model.ShapeStyle
-import com.starpiece.typen.domain.shape.model.ShapeType
+import com.starpiece.typen.core.document.shape.ShapeGeometry
+import com.starpiece.typen.core.document.shape.ShapeStyle
+import com.starpiece.typen.core.document.shape.ShapeType
 import com.starpiece.typen.presentation.compose.screens.EditorCanvasTestTags
 import com.starpiece.typen.presentation.compose.screens.PageThumbnailPanelTestTags
 import com.starpiece.typen.presentation.compose.screens.layers.LocalUptimeClock
@@ -90,12 +90,12 @@ import org.koin.core.qualifier.named
 import org.koin.dsl.module
 import java.io.InputStream
 import java.io.OutputStream
-import com.starpiece.typen.testMedia
-import com.starpiece.typen.testImage
+import com.starpiece.typen.core.document.testing.testMedia
+import com.starpiece.typen.core.document.testing.testImage
 import com.starpiece.typen.saveDocument
 import com.starpiece.typen.serialize
-import com.starpiece.typen.domain.document.repository.OpenedDocument
-import com.starpiece.typen.TestBodies
+import com.starpiece.typen.core.document.repository.OpenedDocument
+import com.starpiece.typen.core.document.testing.TestBodies
 
 /**
  * 페이지 네비게이션 가드 공용 하네스 — 실 [EditorScreenHost] 조립 + N-페이지 fixture +
@@ -138,7 +138,7 @@ internal object PageNavigationGuardHarness {
     const val DPI: Float = 160f
 
     /**
-     * 1 px = 914_400/160 EMU (dpi=160) — [com.starpiece.typen.domain.layout.CoordinateSystem]
+     * 1 px = 914_400/160 EMU (dpi=160) — [com.starpiece.typen.core.document.geometry.CoordinateSystem]
      * 환산과 동형. `internal` 로 노출해 [CaretFollowScrollGuardTest]/[CaretFollowLatchGuardTest]
      * 의 px 변환 헬퍼가 값을 복제하지 않고 이 상수를 직접 참조하게 한다(단일 권위).
      *

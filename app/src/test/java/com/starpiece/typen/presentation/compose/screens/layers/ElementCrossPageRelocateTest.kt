@@ -8,36 +8,36 @@ import com.starpiece.typen.application.viewmodel.element.ElementTransformControl
 import com.starpiece.typen.application.viewmodel.element.ImageCropGeometry
 import com.starpiece.typen.application.viewmodel.element.ImageElementRebuilder
 import com.starpiece.typen.application.viewmodel.element.ShapeElementRebuilder
-import com.starpiece.typen.domain.document.findOwnerPageId
-import com.starpiece.typen.domain.document.findPage
+import com.starpiece.typen.core.document.findOwnerPageId
+import com.starpiece.typen.core.document.findPage
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.domain.editor.EditorEngineImpl
 import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.domain.editor.fixtures.StubLayoutEngine
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.DocumentId
-import com.starpiece.typen.domain.document.model.ElementId
-import com.starpiece.typen.domain.document.model.ImageElement
-import com.starpiece.typen.domain.document.model.PageId
-import com.starpiece.typen.domain.image.model.ImageCrop
-import com.starpiece.typen.domain.image.model.ImageStyle
-import com.starpiece.typen.domain.document.model.PageMargins
-import com.starpiece.typen.domain.document.model.PageSettings
-import com.starpiece.typen.domain.document.model.PageSize
-import com.starpiece.typen.domain.document.model.PermanentPage
-import com.starpiece.typen.domain.document.model.ShapeElement
-import com.starpiece.typen.domain.document.model.displayBoundsEmu
-import com.starpiece.typen.domain.layout.CoordinateSystem
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.DocumentId
+import com.starpiece.typen.core.document.model.ElementId
+import com.starpiece.typen.core.document.model.ImageElement
+import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.core.document.image.ImageCrop
+import com.starpiece.typen.core.document.image.ImageStyle
+import com.starpiece.typen.core.document.model.PageMargins
+import com.starpiece.typen.core.document.model.PageSettings
+import com.starpiece.typen.core.document.model.PageSize
+import com.starpiece.typen.core.document.model.PermanentPage
+import com.starpiece.typen.core.document.model.ShapeElement
+import com.starpiece.typen.core.document.model.displayBoundsEmu
+import com.starpiece.typen.core.document.geometry.CoordinateSystem
 import com.starpiece.typen.domain.layout.PageFlowAxis
 import com.starpiece.typen.domain.layout.TransformState
-import com.starpiece.typen.domain.layout.model.ElementTransform
-import com.starpiece.typen.domain.layout.model.PointEMU
+import com.starpiece.typen.core.document.geometry.ElementTransform
+import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.domain.layout.model.PointPx
-import com.starpiece.typen.domain.layout.model.RectEMU
-import com.starpiece.typen.domain.shape.model.ShapeGeometry
-import com.starpiece.typen.domain.shape.model.ShapeStyle
-import com.starpiece.typen.domain.shape.model.ShapeType
+import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.core.document.shape.ShapeGeometry
+import com.starpiece.typen.core.document.shape.ShapeStyle
+import com.starpiece.typen.core.document.shape.ShapeType
 import com.starpiece.typen.presentation.gesture.HitTarget
 import com.starpiece.typen.presentation.rendering.ViewportManagerImpl
 import io.mockk.every
@@ -56,8 +56,8 @@ import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import kotlin.math.abs
-import com.starpiece.typen.testMedia
-import com.starpiece.typen.testImage
+import com.starpiece.typen.core.document.testing.testMedia
+import com.starpiece.typen.core.document.testing.testImage
 
 /**
  * cross-page element 이동 통합 정합 가드 (relocate commit · 포인터 기준 페이지 전환).
@@ -616,7 +616,7 @@ class ElementCrossPageRelocateTest : BaseTest() {
         )
 
     /** owner=P1(A4) + P2(A4) fixture. element 는 P1 overlays 에만 귀속. */
-    private fun docWith(element: com.starpiece.typen.domain.document.model.PageElement): Triple<Document, PermanentPage, PermanentPage> {
+    private fun docWith(element: com.starpiece.typen.core.document.model.PageElement): Triple<Document, PermanentPage, PermanentPage> {
         val page1 = page(PageId.generate(), listOf(element))
         val page2 = page(PageId.generate(), emptyList())
         val document = Document(id = DocumentId.generate(), pages = listOf(page1, page2), metadata = null)
@@ -624,14 +624,14 @@ class ElementCrossPageRelocateTest : BaseTest() {
     }
 
     /** P1(A4) + owner=P2(A4) fixture. element 는 P2 overlays 에만 귀속. */
-    private fun docWithOnSecond(element: com.starpiece.typen.domain.document.model.PageElement): Triple<Document, PermanentPage, PermanentPage> {
+    private fun docWithOnSecond(element: com.starpiece.typen.core.document.model.PageElement): Triple<Document, PermanentPage, PermanentPage> {
         val page1 = page(PageId.generate(), emptyList())
         val page2 = page(PageId.generate(), listOf(element))
         val document = Document(id = DocumentId.generate(), pages = listOf(page1, page2), metadata = null)
         return Triple(document, page1, page2)
     }
 
-    private fun page(pageId: PageId, overlays: List<com.starpiece.typen.domain.document.model.PageElement>): PermanentPage {
+    private fun page(pageId: PageId, overlays: List<com.starpiece.typen.core.document.model.PageElement>): PermanentPage {
         val base = Document.createEmpty().pages.first() as PermanentPage
         return PermanentPage(
             id = pageId,

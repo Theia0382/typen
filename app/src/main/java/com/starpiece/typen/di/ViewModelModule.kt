@@ -3,8 +3,8 @@ package com.starpiece.typen.di
 import com.starpiece.typen.application.formula.FormulaOpenFill
 import com.starpiece.typen.domain.editor.fragment.FlowFragment
 import com.starpiece.typen.domain.editor.fragment.FlowFragmentLayoutFill
-import com.starpiece.typen.domain.formula.FormulaFontIdentity
-import com.starpiece.typen.domain.formula.FormulaTypesetter
+import com.starpiece.typen.core.document.formula.FormulaFontIdentity
+import com.starpiece.typen.core.document.formula.FormulaTypesetter
 import com.starpiece.typen.application.library.LibraryViewModel
 import com.starpiece.typen.application.library.PageFlowAxisController
 import com.starpiece.typen.application.library.ViewportAnchorController
@@ -12,8 +12,8 @@ import com.starpiece.typen.application.operation.CompletingOperations
 import com.starpiece.typen.application.preferences.DefaultPageFlowAxisController
 import com.starpiece.typen.application.preferences.RecentColorController
 import com.starpiece.typen.application.preferences.RotationSnapController
-import com.starpiece.typen.domain.document.body.BodyStore
-import com.starpiece.typen.domain.document.model.Document
+import com.starpiece.typen.core.document.body.BodyStore
+import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.domain.image.ImageEngine
 import com.starpiece.typen.domain.image.ImageEngineImpl
 import com.starpiece.typen.domain.layout.LayoutEngine

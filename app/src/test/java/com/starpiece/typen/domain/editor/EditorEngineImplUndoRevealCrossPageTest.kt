@@ -1,22 +1,22 @@
 package com.starpiece.typen.domain.editor
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.domain.document.model.ElementId
-import com.starpiece.typen.domain.document.model.PermanentPage
-import com.starpiece.typen.domain.handwriting.model.PenType
-import com.starpiece.typen.domain.handwriting.model.StrokePoint
-import com.starpiece.typen.domain.document.model.StrokeElement
+import com.starpiece.typen.core.document.model.ElementId
+import com.starpiece.typen.core.document.model.PermanentPage
+import com.starpiece.typen.core.document.stroke.PenType
+import com.starpiece.typen.core.document.stroke.StrokePoint
+import com.starpiece.typen.core.document.model.StrokeElement
 import com.starpiece.typen.domain.layout.LayoutEngineImpl
 import com.starpiece.typen.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.typen.domain.layout.fixtures.LayoutEngineV2Fixtures
 import com.starpiece.typen.domain.layout.fixtures.MockSingleLineBreaker
 import com.starpiece.typen.domain.layout.fixtures.MockTextMeasurement
-import com.starpiece.typen.domain.layout.model.RectEMU
+import com.starpiece.typen.core.document.geometry.RectEMU
 import com.starpiece.typen.presentation.compose.screens.RevealResolution
 import com.starpiece.typen.presentation.compose.screens.resolveRevealGeometry
 import org.junit.Before
 import org.junit.Test
-import com.starpiece.typen.testStroke
+import com.starpiece.typen.core.document.testing.testStroke
 
 /**
  * 단위 테스트 — [computeRevealTarget] 이 EphemeralPage 격상·강등을 가로지르는 [com.starpiece.typen.domain.editor.engine.UndoHistory.undo]

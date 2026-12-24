@@ -1,10 +1,10 @@
 package com.starpiece.typen.data.serializer
 
-import com.starpiece.typen.domain.document.body.BodyOrigins
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.repository.OpenedDocument
-import com.starpiece.typen.domain.exception.DeserializationException
-import com.starpiece.typen.domain.exception.SerializationException
+import com.starpiece.typen.core.document.body.BodyOrigins
+import com.starpiece.typen.core.document.exception.DeserializationException
+import com.starpiece.typen.core.document.exception.SerializationException
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.repository.OpenedDocument
 import java.io.File
 import java.io.IOException
 import java.io.OutputStream

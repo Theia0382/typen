@@ -1,6 +1,7 @@
 package com.starpiece.typen.domain.layout.model
 
-import com.starpiece.typen.domain.document.model.PageId
+import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.core.document.model.PageId
 
 /**
  * Page boundary metric — LayoutEngine spec §12.3 의 Tier 3 캐시 값.

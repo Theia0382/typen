@@ -5,7 +5,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.BaseTest
 import com.starpiece.typen.domain.layout.model.PointPx
-import com.starpiece.typen.domain.layout.model.RectEMU
+import com.starpiece.typen.core.document.geometry.RectEMU
 import com.starpiece.typen.domain.layout.model.SelectionFragment
 import com.starpiece.typen.presentation.compose.screens.model.selectionHandleDrawSpec
 import com.starpiece.typen.presentation.rendering.PageViewport

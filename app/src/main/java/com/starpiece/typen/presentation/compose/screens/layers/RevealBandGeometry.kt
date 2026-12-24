@@ -4,26 +4,26 @@ import android.graphics.Canvas
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
-import com.starpiece.typen.domain.document.model.ImageElement
-import com.starpiece.typen.domain.document.model.PageElement
-import com.starpiece.typen.domain.document.model.ShapeElement
-import com.starpiece.typen.domain.document.body.BodyLookup
-import com.starpiece.typen.domain.document.body.StrokeBody
-import com.starpiece.typen.domain.document.body.StrokeLod
-import com.starpiece.typen.domain.document.model.StrokeElement
-import com.starpiece.typen.domain.document.model.displayBoundsEmu
-import com.starpiece.typen.domain.handwriting.brush.DeterministicBrush
-import com.starpiece.typen.domain.handwriting.model.PenType
-import com.starpiece.typen.domain.layout.CoordinateSystem
+import com.starpiece.typen.core.document.model.ImageElement
+import com.starpiece.typen.core.document.model.PageElement
+import com.starpiece.typen.core.document.model.ShapeElement
+import com.starpiece.typen.core.document.body.BodyLookup
+import com.starpiece.typen.core.document.body.StrokeBody
+import com.starpiece.typen.core.document.body.StrokeLod
+import com.starpiece.typen.core.document.model.StrokeElement
+import com.starpiece.typen.core.document.model.displayBoundsEmu
+import com.starpiece.typen.core.document.stroke.DeterministicBrush
+import com.starpiece.typen.core.document.stroke.PenType
+import com.starpiece.typen.core.document.geometry.CoordinateSystem
 import com.starpiece.typen.domain.layout.TransformState
-import com.starpiece.typen.domain.layout.model.PointEMU
+import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.domain.layout.model.PointPx
-import com.starpiece.typen.domain.layout.model.RectEMU
+import com.starpiece.typen.core.document.geometry.RectEMU
 import com.starpiece.typen.domain.layout.model.RectPx
-import com.starpiece.typen.domain.shape.model.FillStyle
-import com.starpiece.typen.domain.shape.model.FillType
-import com.starpiece.typen.domain.shape.model.LineDash
-import com.starpiece.typen.domain.shape.model.ShapeStyle
+import com.starpiece.typen.core.document.shape.FillStyle
+import com.starpiece.typen.core.document.shape.FillType
+import com.starpiece.typen.core.document.shape.LineDash
+import com.starpiece.typen.core.document.shape.ShapeStyle
 import com.starpiece.typen.presentation.handwriting.rendering.BrushPathBuilder
 import com.starpiece.typen.presentation.layout.pageLocalRectToContentPx
 import com.starpiece.typen.presentation.layout.pageLocalToContentPx
@@ -175,7 +175,7 @@ internal class RevealGlowPathCache {
  *   `renderShapeElement` 가 실패 시 조용히 아무것도 그리지 않으므로(draw 결과로는 알 수 없다)
  *   호출 **전** 여기서 선판정한다.
  * - [ImageElement] → [RevealBandShape.Quad] — 꼭짓점 변환은
- *   [com.starpiece.typen.domain.layout.model.ElementTransform.transformedCorners] 한 곳만
+ *   [com.starpiece.typen.core.document.geometry.ElementTransform.transformedCorners] 한 곳만
  *   소비한다(presentation 안 꼭짓점 변환 산식 0).
  *
  * @param elements 강조 대상 element list([com.starpiece.typen.domain.editor.RevealArea.Overlays]
@@ -287,7 +287,7 @@ internal sealed interface RevealDrawItem {
  *
  * [RevealBandShape.Stroke] 가 [BrushPathBuilder.buildPath] 로 path 산출에 실패하면(ERASER —
  * outline/center path 어느 것도 정의되지 않는다) 그 항은 [element] 의 [displayBoundsEmu] 사각형
- * 폴백([RevealDrawItem.RectItem])으로 대체된다. 대상 [PageId][com.starpiece.typen.domain.document.model.PageId]
+ * 폴백([RevealDrawItem.RectItem])으로 대체된다. 대상 [PageId][com.starpiece.typen.core.document.model.PageId]
  * 가 [pageViewports] 에 없으면(뷰포트 밖 page — culling) 그 band 는 빈 항 목록을 낸다.
  *
  * @param bands 산출된 강조 대상(page-local EMU).

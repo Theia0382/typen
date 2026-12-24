@@ -1,12 +1,12 @@
 package com.starpiece.typen.domain.editor.engine
 
-import com.starpiece.typen.domain.document.findParagraph
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.PageId
-import com.starpiece.typen.domain.document.plainText
+import com.starpiece.typen.core.document.findParagraph
+import com.starpiece.typen.core.document.geometry.PointEMU
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.core.document.plainText
 import com.starpiece.typen.domain.editor.LayoutBasis
 import com.starpiece.typen.domain.layout.TextGeometryQuery
-import com.starpiece.typen.domain.layout.model.PointEMU
 import com.starpiece.typen.domain.layout.model.TextHitResult
 
 /**

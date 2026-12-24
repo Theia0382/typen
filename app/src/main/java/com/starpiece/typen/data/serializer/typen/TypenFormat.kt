@@ -1,8 +1,8 @@
 package com.starpiece.typen.data.serializer.typen
 
-import com.starpiece.typen.domain.document.format.TypenFileType
-import com.starpiece.typen.domain.document.format.TypenMedia
-import com.starpiece.typen.domain.document.version.TypenFormatVersion
+import com.starpiece.typen.core.document.format.TypenFileType
+import com.starpiece.typen.core.document.format.TypenMedia
+import com.starpiece.typen.core.document.version.TypenFormatVersion
 
 /**
  * .typen 파일 형식 상수 정의 (SSoT).

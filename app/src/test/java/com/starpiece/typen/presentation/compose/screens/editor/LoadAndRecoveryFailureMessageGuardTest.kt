@@ -11,10 +11,10 @@ import com.starpiece.typen.data.library.SidecarRecoverySnapshotStore
 import com.starpiece.typen.data.repository.LocalDocumentRepository
 import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
 import com.starpiece.typen.domain.common.logging.NoOpLogger
-import com.starpiece.typen.domain.document.exception.DomainInvariantViolation
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.exception.DeserializationException
-import com.starpiece.typen.domain.exception.IOException as DomainIOException
+import com.starpiece.typen.core.document.exception.DomainInvariantViolation
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.exception.DeserializationException
+import com.starpiece.typen.core.document.exception.IOException as DomainIOException
 import com.starpiece.typen.domain.library.repository.LibraryRepository
 import io.mockk.coEvery
 import io.mockk.mockk
@@ -30,10 +30,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
 import java.io.RandomAccessFile
-import com.starpiece.typen.TestBodies
+import com.starpiece.typen.core.document.testing.TestBodies
 import com.starpiece.typen.openDocumentForTest
 import com.starpiece.typen.saveDocument
-import com.starpiece.typen.TestImageLodEncoder
+import com.starpiece.typen.core.document.testing.TestImageLodEncoder
 
 /**
  * 로드 실패 다이얼로그 · 복구 제안 modal 문면 가드 — 실 저장 스택이 만든 실패를 문면 함수에 넣는다.

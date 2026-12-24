@@ -1,9 +1,9 @@
 package com.starpiece.typen.domain.image
 
-import com.starpiece.typen.domain.document.model.ImageElement
-import com.starpiece.typen.domain.document.body.ImageLod
-import com.starpiece.typen.domain.document.body.MediaBodyKey
-import com.starpiece.typen.domain.layout.model.RectEMU
+import com.starpiece.typen.core.document.model.ImageElement
+import com.starpiece.typen.core.document.body.ImageLod
+import com.starpiece.typen.core.document.body.MediaBodyKey
+import com.starpiece.typen.core.document.geometry.RectEMU
 
 /**
  * 이미지 빌더 엔진 인터페이스 — Page-First Domain Model.
@@ -64,7 +64,7 @@ interface ImageEngine {
      *   고정돼 있어야 한다.
      * @param lod 원본에서 만든 LOD.
      * @param mimeType MIME 타입 — 새로 넣는 이미지는
-     *   [com.starpiece.typen.domain.document.format.MediaFormat.mimeType] 셋(`"image/png"`, `"image/jpeg"`,
+     *   [com.starpiece.typen.core.document.format.MediaFormat.mimeType] 셋(`"image/png"`, `"image/jpeg"`,
      *   `"image/webp"`) 중 하나다.
      * @param bounds 삽입 사각형 (page-local EMU, 폭·높이 1 이상).
      * @return 새 ElementId 가 발급된 immutable [ImageElement].

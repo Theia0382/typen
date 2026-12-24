@@ -10,23 +10,23 @@ import com.starpiece.typen.data.serializer.typen.v3.TypenV3Entries
 import com.starpiece.typen.data.serializer.typen.v3.RecordEntryCodec
 import com.starpiece.typen.data.serializer.typen.v3.StrokeBodyCodec
 import com.starpiece.typen.domain.common.logging.NoOpLogger
-import com.starpiece.typen.domain.document.body.BodyKeys
-import com.starpiece.typen.domain.document.body.ImageLod
-import com.starpiece.typen.domain.document.body.LodFactory
-import com.starpiece.typen.domain.document.body.MediaBodyKey
-import com.starpiece.typen.domain.document.body.StrokeBody
-import com.starpiece.typen.domain.document.body.StrokeBodyKey
-import com.starpiece.typen.domain.document.body.bodyKeys
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.DocumentId
-import com.starpiece.typen.domain.document.model.ElementId
-import com.starpiece.typen.domain.document.model.ImageElement
-import com.starpiece.typen.domain.document.model.PermanentPage
-import com.starpiece.typen.domain.document.model.StrokeElement
-import com.starpiece.typen.domain.handwriting.model.PenType
-import com.starpiece.typen.domain.handwriting.model.StrokePoint
-import com.starpiece.typen.domain.layout.model.RectEMU
-import com.starpiece.typen.domain.document.version.TypenFormatVersion
+import com.starpiece.typen.core.document.body.BodyKeys
+import com.starpiece.typen.core.document.body.ImageLod
+import com.starpiece.typen.core.document.body.LodFactory
+import com.starpiece.typen.core.document.body.MediaBodyKey
+import com.starpiece.typen.core.document.body.StrokeBody
+import com.starpiece.typen.core.document.body.StrokeBodyKey
+import com.starpiece.typen.core.document.body.bodyKeys
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.DocumentId
+import com.starpiece.typen.core.document.model.ElementId
+import com.starpiece.typen.core.document.model.ImageElement
+import com.starpiece.typen.core.document.model.PermanentPage
+import com.starpiece.typen.core.document.model.StrokeElement
+import com.starpiece.typen.core.document.stroke.PenType
+import com.starpiece.typen.core.document.stroke.StrokePoint
+import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.core.document.version.TypenFormatVersion
 import java.io.File
 import java.io.FileOutputStream
 import java.util.zip.CRC32
@@ -145,7 +145,7 @@ internal class SessionFixture(
             lod = ImageLod.Undecodable,
         )
 
-        private fun withOverlays(page: PermanentPage, overlays: List<com.starpiece.typen.domain.document.model.PageElement>) =
+        private fun withOverlays(page: PermanentPage, overlays: List<com.starpiece.typen.core.document.model.PageElement>) =
             PermanentPage(id = page.id, pageSettings = page.pageSettings, overlays = overlays, flow = page.flow)
 
         private fun stored(zip: ZipOutputStream, name: String, bytes: ByteArray) {

@@ -1,7 +1,7 @@
 package com.starpiece.typen.presentation.compose.screens.editor
 
-import com.starpiece.typen.domain.document.body.BodyOrigins
-import com.starpiece.typen.domain.document.body.BodyStore
+import com.starpiece.typen.core.document.body.BodyOrigins
+import com.starpiece.typen.core.document.body.BodyStore
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -15,7 +15,7 @@ import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.typen.BaseTest
-import com.starpiece.typen.domain.document.model.Document
+import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.domain.library.model.LibraryItem
 import com.starpiece.typen.domain.library.model.SaveFailureKind
@@ -48,9 +48,9 @@ import java.io.OutputStream
 import java.util.concurrent.atomic.AtomicInteger
 import com.starpiece.typen.record
 import com.starpiece.typen.saveDocument
-import com.starpiece.typen.domain.document.body.BodyLookup
-import com.starpiece.typen.domain.document.repository.OpenedDocument
-import com.starpiece.typen.TestBodies
+import com.starpiece.typen.core.document.body.BodyLookup
+import com.starpiece.typen.core.document.repository.OpenedDocument
+import com.starpiece.typen.core.document.testing.TestBodies
 
 /**
  * Editor 진입 호스트가 composition 범위 코루틴에서 메인이 아닌 스레드에서 끝나는 작업을 기다린 뒤,

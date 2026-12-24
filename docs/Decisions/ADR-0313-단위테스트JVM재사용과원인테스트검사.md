@@ -58,3 +58,4 @@ A 는 테스트가 늘수록 비용이 비례해 늘고 CI 에서 쓸 수 없는
 ## 근거 기록
 
 - 이슈: [#27](https://github.com/Theia0382/typen/issues/27) / commit: 8555295f5 (새는 테스트 정리와 검사) · d950e4048 (JVM 재사용) · 629de739b (CI 시간 제한)
+- 후속 기록 (2026-12-24): 단위 테스트 설정의 정본이 `app/build.gradle.kts` 에서 모든 모듈이 함께 쓰는 `build-logic/src/main/kotlin/typen.unit-test.gradle.kts` 로 옮겨졌다([#46](https://github.com/Theia0382/typen/issues/46)). 이 이동으로 바뀐 것은 자리뿐이다

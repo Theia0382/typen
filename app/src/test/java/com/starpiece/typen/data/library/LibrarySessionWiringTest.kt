@@ -1,12 +1,12 @@
 package com.starpiece.typen.data.library
 
 import com.starpiece.typen.domain.common.logging.NoOpLogger
-import com.starpiece.typen.domain.document.format.MediaFormat
+import com.starpiece.typen.core.document.format.MediaFormat
 import com.starpiece.typen.data.serializer.typen.Typen27TestWriter
 import com.starpiece.typen.data.serializer.typen.TypenChecksum
 import com.starpiece.typen.data.serializer.typen.TypenImportInspector
-import com.starpiece.typen.domain.exception.CorruptedContainerException
-import com.starpiece.typen.domain.exception.DeserializationException
+import com.starpiece.typen.core.document.exception.CorruptedContainerException
+import com.starpiece.typen.core.document.exception.DeserializationException
 import com.starpiece.typen.presentation.util.importFailureMessage
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.JsonArray
@@ -17,7 +17,7 @@ import kotlinx.serialization.json.jsonObject
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.BaseTest
-import com.starpiece.typen.TestImageLodEncoder
+import com.starpiece.typen.core.document.testing.TestImageLodEncoder
 import com.starpiece.typen.createPermanentPage
 import com.starpiece.typen.data.document.session.SessionBodyStore
 import com.starpiece.typen.data.file.FileManager
@@ -29,31 +29,31 @@ import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
 import com.starpiece.typen.data.serializer.typen.TypenFormat
 import com.starpiece.typen.data.serializer.typen.TypenManifest
 import com.starpiece.typen.data.serializer.typen.v3.TypenV3Entries
-import com.starpiece.typen.domain.document.body.BodyKeys
-import com.starpiece.typen.domain.document.body.BodyLookup
-import com.starpiece.typen.domain.document.body.BodyOrigins
-import com.starpiece.typen.domain.document.body.BodyStore
-import com.starpiece.typen.domain.document.body.BodyUnavailableException
-import com.starpiece.typen.domain.document.body.ImageLod
-import com.starpiece.typen.domain.document.body.LodFactory
-import com.starpiece.typen.domain.document.body.MediaBody
-import com.starpiece.typen.domain.document.body.MemoryBodyStore
-import com.starpiece.typen.domain.document.body.StrokeBody
-import com.starpiece.typen.domain.document.body.StrokePoints
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.DocumentId
-import com.starpiece.typen.domain.document.model.ElementId
-import com.starpiece.typen.domain.document.model.ImageElement
-import com.starpiece.typen.domain.document.model.PageElement
-import com.starpiece.typen.domain.document.model.PermanentPage
-import com.starpiece.typen.domain.document.model.StrokeElement
-import com.starpiece.typen.domain.document.repository.DocumentRepository
-import com.starpiece.typen.domain.document.repository.OpenedDocument
+import com.starpiece.typen.core.document.body.BodyKeys
+import com.starpiece.typen.core.document.body.BodyLookup
+import com.starpiece.typen.core.document.body.BodyOrigins
+import com.starpiece.typen.core.document.body.BodyStore
+import com.starpiece.typen.core.document.body.BodyUnavailableException
+import com.starpiece.typen.core.document.body.ImageLod
+import com.starpiece.typen.core.document.body.LodFactory
+import com.starpiece.typen.core.document.body.MediaBody
+import com.starpiece.typen.core.document.body.MemoryBodyStore
+import com.starpiece.typen.core.document.body.StrokeBody
+import com.starpiece.typen.core.document.body.StrokePoints
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.DocumentId
+import com.starpiece.typen.core.document.model.ElementId
+import com.starpiece.typen.core.document.model.ImageElement
+import com.starpiece.typen.core.document.model.PageElement
+import com.starpiece.typen.core.document.model.PermanentPage
+import com.starpiece.typen.core.document.model.StrokeElement
+import com.starpiece.typen.core.document.repository.DocumentRepository
+import com.starpiece.typen.core.document.repository.OpenedDocument
 import com.starpiece.typen.domain.export.PdfExporter
-import com.starpiece.typen.domain.handwriting.model.PenType
-import com.starpiece.typen.domain.handwriting.model.StrokePoint
-import com.starpiece.typen.domain.image.model.MediaBytes
-import com.starpiece.typen.domain.layout.model.RectEMU
+import com.starpiece.typen.core.document.stroke.PenType
+import com.starpiece.typen.core.document.stroke.StrokePoint
+import com.starpiece.typen.core.document.image.MediaBytes
+import com.starpiece.typen.core.document.geometry.RectEMU
 import com.starpiece.typen.domain.library.fixtures.InMemoryPageFlowAxisStore
 import com.starpiece.typen.domain.library.fixtures.InMemoryViewportAnchorStore
 import com.starpiece.typen.domain.library.model.LibraryItem
@@ -205,7 +205,7 @@ class LibrarySessionWiringTest : BaseTest() {
         assertThat(absolute(session.bodies.require(kept.body), kept)).isEqualTo(pointsA2)
         assertThat(after.entryReads.get()).isEqualTo(readsBefore)
         assertThat((session.bodies as BodyOrigins).originOf(added.body))
-            .isInstanceOf(com.starpiece.typen.domain.document.body.BodyOrigin.InMemory::class.java)
+            .isInstanceOf(com.starpiece.typen.core.document.body.BodyOrigin.InMemory::class.java)
         session.close()
     }
 

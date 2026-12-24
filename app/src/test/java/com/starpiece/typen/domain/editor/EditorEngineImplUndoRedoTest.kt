@@ -1,11 +1,11 @@
 package com.starpiece.typen.domain.editor
 
-import com.starpiece.typen.domain.document.findOwningPermanentPage
+import com.starpiece.typen.core.document.findOwningPermanentPage
+import com.starpiece.typen.core.document.geometry.PointEMU
+import com.starpiece.typen.core.document.geometry.RectEMU
 import com.starpiece.typen.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.typen.domain.editor.fixtures.StubLayoutEngine
 import com.starpiece.typen.domain.layout.model.CaretPosition
-import com.starpiece.typen.domain.layout.model.PointEMU
-import com.starpiece.typen.domain.layout.model.RectEMU
 import com.starpiece.typen.domain.layout.model.SelectionFragment
 import com.starpiece.typen.domain.layout.model.TextHitResult
 import org.junit.Assert.assertEquals

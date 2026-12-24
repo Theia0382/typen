@@ -1,17 +1,21 @@
 package com.starpiece.typen.domain.document.model
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.domain.handwriting.model.PenType
-import com.starpiece.typen.domain.handwriting.model.StrokePoint
+import com.starpiece.typen.core.document.stroke.PenType
+import com.starpiece.typen.core.document.stroke.StrokePoint
 import com.starpiece.typen.domain.image.ImageEngineImpl
-import com.starpiece.typen.domain.layout.model.PointEMU
-import com.starpiece.typen.domain.layout.model.RectEMU
+import com.starpiece.typen.core.document.geometry.PointEMU
+import com.starpiece.typen.core.document.geometry.RectEMU
 import com.starpiece.typen.domain.shape.ShapeEngineImpl
-import com.starpiece.typen.domain.shape.model.ShapeType
-import com.starpiece.typen.testMedia
+import com.starpiece.typen.core.document.shape.ShapeType
+import com.starpiece.typen.core.document.testing.testMedia
 import org.junit.Test
-import com.starpiece.typen.testCreateStroke
+import com.starpiece.typen.core.document.testing.testCreateStroke
 import com.starpiece.typen.buildImage
+import com.starpiece.typen.core.document.model.ImageElement
+import com.starpiece.typen.core.document.model.ShapeElement
+import com.starpiece.typen.core.document.model.StackingTier
+import com.starpiece.typen.core.document.model.StrokeElement
 
 /**
  * [StackingTier] 단위 테스트 — type → 겹침 층 분류(`of`)와 겹침 층 값(`zOrder`) 리터럴,

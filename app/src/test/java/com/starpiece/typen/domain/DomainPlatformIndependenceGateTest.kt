@@ -6,7 +6,7 @@ import java.io.File
 import org.junit.Test
 
 /**
- * domain 계층의 플랫폼 독립 게이트 — `domain/` 소스가 Android 프레임워크 · AndroidX · 앱 빌드 산출물
+ * domain 계층의 플랫폼 독립 게이트 — `app` 모듈의 `domain/` 소스가 Android 프레임워크 · AndroidX · 앱 빌드 산출물
  * (`BuildConfig` · 리소스 `R` · `Manifest`)에 기대지 않음을 소스 스캔으로 봉인한다.
  *
  * domain 은 순수 JVM 단위 테스트로 검증되고 Android 빌드 종류와 무관하게 같은 동작을 해야 한다. 빌드가
@@ -25,7 +25,7 @@ import org.junit.Test
  *
  * # 공허 통과 차단
  *
- * - 스캔한 domain `.kt` 파일 수의 하한(150)을 먼저 단언한다 — 경로가 틀려 0 개를 스캔하면 위반 0 이
+ * - 스캔한 domain `.kt` 파일 수의 하한(100)을 먼저 단언한다 — 경로가 틀려 0 개를 스캔하면 위반 0 이
  *   거짓 통과가 된다
  * - 같은 스캐너 · 정규식이 presentation 의 알려진 import(`presentation/layout/PaintPool.kt` 의
  *   `import android.graphics.Paint`)와 정규화된 참조 · `BuildConfig` · `R` · `Manifest` 샘플 문자열을 잡는지 대조한다
@@ -63,7 +63,7 @@ class DomainPlatformIndependenceGateTest {
         assertThat(lineViolation("import com.starpiece.typen.Manifest")).isTrue()
         assertThat(lineViolation("import com.starpiece.typen.RecentColorPolicy")).isFalse()
         assertThat(lineViolation(" * Android `android.graphics.PointF` 대체용 도메인 타입")).isFalse()
-        assertThat(lineViolation("import com.starpiece.typen.domain.layout.CoordinateSystem")).isFalse()
+        assertThat(lineViolation("import com.starpiece.typen.core.document.geometry.CoordinateSystem")).isFalse()
     }
 
     private fun domainKotlinFiles(dir: File): List<File> =
@@ -84,7 +84,7 @@ class DomainPlatformIndependenceGateTest {
     }
 
     private companion object {
-        const val MIN_DOMAIN_FILES = 150
+        const val MIN_DOMAIN_FILES = 100
         val PLATFORM_IMPORT = Regex("""^import (android|androidx)\.""")
         val QUALIFIED_PLATFORM_REFERENCE = Regex("""\b(android|androidx)\.[a-z]""")
         val BUILD_CONFIG = Regex("""\bBuildConfig\b""")

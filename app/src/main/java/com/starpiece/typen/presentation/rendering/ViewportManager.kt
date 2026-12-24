@@ -2,18 +2,18 @@ package com.starpiece.typen.presentation.rendering
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.IntSize
-import com.starpiece.typen.domain.document.findOwnerPageId
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.ElementId
-import com.starpiece.typen.domain.document.model.Page
-import com.starpiece.typen.domain.document.model.PageId
-import com.starpiece.typen.domain.layout.CoordinateSystem
+import com.starpiece.typen.core.document.findOwnerPageId
+import com.starpiece.typen.core.document.geometry.CoordinateSystem
+import com.starpiece.typen.core.document.geometry.PointEMU
+import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.ElementId
+import com.starpiece.typen.core.document.model.Page
+import com.starpiece.typen.core.document.model.PageId
 import com.starpiece.typen.domain.layout.PageFlowAxis
 import com.starpiece.typen.domain.layout.TransformState
 import com.starpiece.typen.domain.layout.ViewportAnchor
-import com.starpiece.typen.domain.layout.model.PointEMU
 import com.starpiece.typen.domain.layout.model.PointPx
-import com.starpiece.typen.domain.layout.model.RectEMU
 import com.starpiece.typen.presentation.layout.ViewportPivot
 import com.starpiece.typen.presentation.layout.pageLocalRectToContentPx
 import com.starpiece.typen.presentation.layout.pageLocalToContentPx
@@ -61,7 +61,7 @@ class ViewportManagerImpl(
     // ==============================
 
     /**
-     * 가시 영역 안 [Page][com.starpiece.typen.domain.document.model.Page] 들을 산출한다.
+     * 가시 영역 안 [Page][com.starpiece.typen.core.document.model.Page] 들을 산출한다.
      *
      * 본 메서드는 [Document.pages] 를 평탄 (flat) sequence 로 순회하며([forEachPageOrigin]) 각
      * page 의 **주축** 구간(원점의 주축 성분부터 그 page 의 주축 길이만큼 — 상하는 세로, 좌우는

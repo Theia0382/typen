@@ -1,8 +1,8 @@
 package com.starpiece.typen.presentation.formula
 
 import android.content.res.AssetManager
-import com.starpiece.typen.domain.formula.FormulaDigests
-import com.starpiece.typen.domain.formula.FormulaFontIdentity
+import com.starpiece.typen.core.document.formula.FormulaDigests
+import com.starpiece.typen.core.document.formula.FormulaFontIdentity
 import com.starpiece.typen.presentation.layout.FontResolver
 
 /**

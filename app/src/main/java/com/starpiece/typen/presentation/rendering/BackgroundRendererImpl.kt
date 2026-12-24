@@ -3,8 +3,8 @@ package com.starpiece.typen.presentation.rendering
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import com.starpiece.typen.domain.document.model.PageSettings
-import com.starpiece.typen.domain.layout.CoordinateSystem
+import com.starpiece.typen.core.document.geometry.CoordinateSystem
+import com.starpiece.typen.core.document.model.PageSettings
 
 /**
  * [BackgroundRenderer] 의 표준 구현.

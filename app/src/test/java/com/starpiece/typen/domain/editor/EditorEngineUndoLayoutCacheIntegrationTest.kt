@@ -1,8 +1,8 @@
 package com.starpiece.typen.domain.editor
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.domain.document.model.PageElement
-import com.starpiece.typen.domain.document.model.PermanentPage
+import com.starpiece.typen.core.document.model.PageElement
+import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.typen.domain.layout.LayoutEngineImpl
 import com.starpiece.typen.domain.layout.fixtures.MockSingleLineBreaker
@@ -91,7 +91,7 @@ class EditorEngineUndoLayoutCacheIntegrationTest {
     private fun contentWidthOf(layoutEngine: LayoutEngineImpl, page: PermanentPage): Long =
         layoutEngine.computeContentArea(page.pageSettings).width
 
-    private fun firstPermanentPage(document: com.starpiece.typen.domain.document.model.Document): PermanentPage =
+    private fun firstPermanentPage(document: com.starpiece.typen.core.document.model.Document): PermanentPage =
         document.pages.first { it is PermanentPage } as PermanentPage
 
     // =================================================================================

@@ -1,6 +1,6 @@
 package com.starpiece.typen.domain.editor
 
-import com.starpiece.typen.domain.document.model.PageId
+import com.starpiece.typen.core.document.model.PageId
 import com.starpiece.typen.domain.layout.exception.PromotionFailureException
 
 /**

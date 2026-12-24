@@ -2,14 +2,14 @@ package com.starpiece.typen.data.serializer.typen
 
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.BaseTest
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.ElementId
-import com.starpiece.typen.domain.document.model.ImageElement
-import com.starpiece.typen.domain.document.model.PageElement
-import com.starpiece.typen.domain.document.model.PermanentPage
-import com.starpiece.typen.domain.exception.CorruptedContainerException
-import com.starpiece.typen.domain.image.model.MediaBytes
-import com.starpiece.typen.domain.layout.model.RectEMU
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.ElementId
+import com.starpiece.typen.core.document.model.ImageElement
+import com.starpiece.typen.core.document.model.PageElement
+import com.starpiece.typen.core.document.model.PermanentPage
+import com.starpiece.typen.core.document.exception.CorruptedContainerException
+import com.starpiece.typen.core.document.image.MediaBytes
+import com.starpiece.typen.core.document.geometry.RectEMU
 import kotlinx.serialization.json.decodeFromStream
 import org.junit.Assert.assertThrows
 import org.junit.Test
@@ -19,12 +19,12 @@ import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
-import com.starpiece.typen.testImage
+import com.starpiece.typen.core.document.testing.testImage
 import com.starpiece.typen.deserializeDocument
 import com.starpiece.typen.serialize
-import com.starpiece.typen.TestImageLodEncoder
-import com.starpiece.typen.mediaBytes
-import com.starpiece.typen.testMedia
+import com.starpiece.typen.core.document.testing.TestImageLodEncoder
+import com.starpiece.typen.core.document.testing.mediaBytes
+import com.starpiece.typen.core.document.testing.testMedia
 import kotlinx.serialization.builtins.ListSerializer
 
 /**
@@ -36,7 +36,7 @@ import kotlinx.serialization.builtins.ListSerializer
  * - **wire 형상 불변 (G7)**: 이미지 element 의 `document.json` 은 참조 키 문자열을 직접 가진 element(형식 2.7 의 기점 앱)와
  *   한 글자도 다르지 않다(`.typen` 형식 2.7). 기대 JSON 은 수기 리터럴이다.
  * - **누락 항목 거부의 분류 (G6)**: 참조 키의 media 항목이 없는 컨테이너는 `document.json` 해석 안에서
- *   거부되며, 그 예외는 해석 실패([com.starpiece.typen.domain.exception.DeserializationException])로
+ *   거부되며, 그 예외는 해석 실패([com.starpiece.typen.core.document.exception.DeserializationException])로
  *   감싸이지 않고 [CorruptedContainerException] 그대로 나온다.
  */
 class ImageMediaContainerGuardTest : BaseTest() {

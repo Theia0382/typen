@@ -1,31 +1,31 @@
 package com.starpiece.typen.data.serializer.typen
 
 import com.starpiece.typen.BaseTest
-import com.starpiece.typen.domain.document.version.TypenFormatVersion
+import com.starpiece.typen.core.document.version.TypenFormatVersion
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.DocumentId
-import com.starpiece.typen.domain.document.model.EphemeralPage
-import com.starpiece.typen.domain.document.model.FlowRange
-import com.starpiece.typen.domain.document.model.FormulaPiece
-import com.starpiece.typen.domain.document.exception.invariantIdOrNull
-import com.starpiece.typen.domain.formula.FormulaDisplay
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.DocumentId
+import com.starpiece.typen.core.document.model.EphemeralPage
+import com.starpiece.typen.core.document.model.FlowRange
+import com.starpiece.typen.core.document.model.FormulaPiece
+import com.starpiece.typen.core.document.exception.invariantIdOrNull
+import com.starpiece.typen.core.document.formula.FormulaDisplay
 import com.starpiece.typen.presentation.util.loadFailureReasonText
-import com.starpiece.typen.domain.document.model.PageId
-import com.starpiece.typen.domain.document.model.PageMargins
-import com.starpiece.typen.domain.document.model.PageSettings
-import com.starpiece.typen.domain.document.model.PageSize
-import com.starpiece.typen.domain.document.model.Paragraph
-import com.starpiece.typen.domain.document.model.ParagraphFormat
-import com.starpiece.typen.domain.document.model.ParagraphId
-import com.starpiece.typen.domain.document.model.PermanentPage
-import com.starpiece.typen.domain.document.model.Run
-import com.starpiece.typen.domain.document.model.RunId
-import com.starpiece.typen.domain.document.model.TextFlow
-import com.starpiece.typen.domain.document.model.TextFormat
-import com.starpiece.typen.domain.document.validation.DocumentValidator
-import com.starpiece.typen.domain.exception.DeserializationException
+import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.core.document.model.PageMargins
+import com.starpiece.typen.core.document.model.PageSettings
+import com.starpiece.typen.core.document.model.PageSize
+import com.starpiece.typen.core.document.model.Paragraph
+import com.starpiece.typen.core.document.model.ParagraphFormat
+import com.starpiece.typen.core.document.model.ParagraphId
+import com.starpiece.typen.core.document.model.PermanentPage
+import com.starpiece.typen.core.document.model.Run
+import com.starpiece.typen.core.document.model.RunId
+import com.starpiece.typen.core.document.model.TextFlow
+import com.starpiece.typen.core.document.model.TextFormat
+import com.starpiece.typen.core.document.validation.DocumentValidator
+import com.starpiece.typen.core.document.exception.DeserializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -47,7 +47,7 @@ import java.util.zip.ZipOutputStream
 import com.starpiece.typen.deserializeDocument
 import com.starpiece.typen.deserializeForRecoveryDocument
 import com.starpiece.typen.serialize
-import com.starpiece.typen.TestImageLodEncoder
+import com.starpiece.typen.core.document.testing.TestImageLodEncoder
 
 /**
  * [TypenDocumentSerializer] forward compatibility 테스트
@@ -64,8 +64,8 @@ import com.starpiece.typen.TestImageLodEncoder
  * 과 결합.
  *
  * 2. **sealed unknown 자식 strict-fail** (UDQ-5 권장 채택):
- * sealed [com.starpiece.typen.domain.document.model.Page] (`@SerialName("permanent" / "ephemeral")`)
- * 또는 sealed [com.starpiece.typen.domain.document.model.PageElement]
+ * sealed [com.starpiece.typen.core.document.model.Page] (`@SerialName("permanent" / "ephemeral")`)
+ * 또는 sealed [com.starpiece.typen.core.document.model.PageElement]
  * (`@SerialName("stroke" / "shape" / "image")`) 에 등록되지 않은 discriminator
  * 값 (예: `"chart"`, `"math"`) 만나면 [kotlinx.serialization.SerializationException]
  * strict-fail. [TypenDocumentSerializer.parseDocument] 의 catch 블록이 이를
@@ -99,8 +99,8 @@ import com.starpiece.typen.TestImageLodEncoder
  * 함께 갱신하여 verifyChecksums 의 통과를 보장 (본 테스트의 관심사는 ZIP 외 영역).
  *
  * @see TypenDocumentSerializer
- * @see com.starpiece.typen.domain.document.model.Page
- * @see com.starpiece.typen.domain.document.model.PageElement
+ * @see com.starpiece.typen.core.document.model.Page
+ * @see com.starpiece.typen.core.document.model.PageElement
  */
 class ForwardCompatTest : BaseTest() {
 

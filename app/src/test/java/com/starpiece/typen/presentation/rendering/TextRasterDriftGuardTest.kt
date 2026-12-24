@@ -5,9 +5,9 @@ import android.graphics.Paint
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.typen.BaseTest
-import com.starpiece.typen.domain.document.model.PermanentPage
-import com.starpiece.typen.domain.document.model.TextFormat
-import com.starpiece.typen.domain.layout.CoordinateSystem
+import com.starpiece.typen.core.document.geometry.CoordinateSystem
+import com.starpiece.typen.core.document.model.PermanentPage
+import com.starpiece.typen.core.document.model.TextFormat
 import com.starpiece.typen.presentation.layout.FontResolver
 import com.starpiece.typen.presentation.layout.fixtures.CanonicalDpiStackFixtures
 import org.junit.Test

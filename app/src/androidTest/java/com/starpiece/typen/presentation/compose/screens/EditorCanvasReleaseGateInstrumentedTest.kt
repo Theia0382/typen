@@ -1,13 +1,13 @@
 package com.starpiece.typen.presentation.compose.screens
 
-import com.starpiece.typen.domain.formula.FormulaFontIdentity
-import com.starpiece.typen.domain.document.format.MediaFormat
+import com.starpiece.typen.core.document.formula.FormulaFontIdentity
+import com.starpiece.typen.core.document.format.MediaFormat
 import androidx.compose.runtime.remember
 import com.starpiece.typen.application.viewmodel.HandwritingViewModel
 import com.starpiece.typen.application.viewmodel.element.ElementControllerSet
 import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.domain.handwriting.model.PenConfig
-import com.starpiece.typen.domain.handwriting.model.PenType
+import com.starpiece.typen.core.document.stroke.PenType
 import com.starpiece.typen.domain.layout.LayoutEngine
 import com.starpiece.typen.presentation.image.cache.ImageBitmapCache
 import com.starpiece.typen.presentation.image.rendering.ImageRendererImpl
@@ -28,23 +28,23 @@ import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.typen.application.viewmodel.EditorViewModel
 import com.starpiece.typen.application.viewmodel.ImageViewModel
 import com.starpiece.typen.application.viewmodel.ShapeViewModel
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.ElementId
-import com.starpiece.typen.domain.document.model.ImageElement
-import com.starpiece.typen.domain.document.model.PageId
-import com.starpiece.typen.domain.document.model.PermanentPage
-import com.starpiece.typen.domain.document.model.ShapeElement
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.ElementId
+import com.starpiece.typen.core.document.model.ImageElement
+import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.core.document.model.PermanentPage
+import com.starpiece.typen.core.document.model.ShapeElement
 import com.starpiece.typen.domain.editor.DefaultUndoStack
 import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.domain.editor.EditorEngineImpl
 import com.starpiece.typen.domain.image.ImageEngineImpl
 import com.starpiece.typen.domain.layout.LayoutEngineImpl
 import com.starpiece.typen.domain.layout.PageFlowAxis
-import com.starpiece.typen.domain.layout.model.PointEMU
-import com.starpiece.typen.domain.layout.model.RectEMU
+import com.starpiece.typen.core.document.geometry.PointEMU
+import com.starpiece.typen.core.document.geometry.RectEMU
 import com.starpiece.typen.domain.shape.ShapeEngineImpl
-import com.starpiece.typen.domain.shape.model.ShapeStyle
-import com.starpiece.typen.domain.shape.model.ShapeType
+import com.starpiece.typen.core.document.shape.ShapeStyle
+import com.starpiece.typen.core.document.shape.ShapeType
 import com.starpiece.typen.presentation.input.InputMode
 import com.starpiece.typen.presentation.layout.AndroidLineBreaker
 import com.starpiece.typen.presentation.layout.AndroidTextMeasurement
@@ -62,11 +62,11 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import com.starpiece.typen.domain.document.body.BodyKeys
-import com.starpiece.typen.domain.document.body.ImageLod
-import com.starpiece.typen.domain.document.body.MediaBody
-import com.starpiece.typen.domain.document.body.MemoryBodyStore
-import com.starpiece.typen.domain.image.model.MediaBytes
+import com.starpiece.typen.core.document.body.BodyKeys
+import com.starpiece.typen.core.document.body.ImageLod
+import com.starpiece.typen.core.document.body.MediaBody
+import com.starpiece.typen.core.document.body.MemoryBodyStore
+import com.starpiece.typen.core.document.image.MediaBytes
 import com.starpiece.typen.presentation.image.intake.BitmapImageIntake
 import com.starpiece.typen.presentation.image.lod.BitmapImageLodEncoder
 import com.starpiece.typen.application.viewmodel.element.LassoSelectionController
@@ -539,7 +539,7 @@ private class RecordingRenderingPipeline : RenderingPipeline {
     override fun renderPage(
         canvas: Canvas,
         document: Document,
-        page: com.starpiece.typen.domain.document.model.Page,
+        page: com.starpiece.typen.core.document.model.Page,
         mediaContext: RenderMediaContext
     ) {
         // 본 가드는 renderViewport 경로만 관측한다 — 전체 페이지 강제 출력 경로는 미사용.

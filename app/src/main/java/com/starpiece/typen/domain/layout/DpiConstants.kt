@@ -1,5 +1,7 @@
 package com.starpiece.typen.domain.layout
 
+import com.starpiece.typen.core.document.geometry.CoordinateSystem
+
 /**
  * DPI 변환 상수 및 등식 헬퍼 (SSoT)
  *

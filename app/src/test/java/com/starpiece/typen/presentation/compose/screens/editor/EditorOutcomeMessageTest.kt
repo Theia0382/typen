@@ -4,8 +4,8 @@ import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.domain.editor.DeletePageFailureException
 import com.starpiece.typen.domain.editor.ExecutionOutcome
 import com.starpiece.typen.domain.editor.OverlayAddResult
-import com.starpiece.typen.domain.document.exception.DomainInvariantViolation
-import com.starpiece.typen.domain.document.model.PageId
+import com.starpiece.typen.core.document.exception.DomainInvariantViolation
+import com.starpiece.typen.core.document.model.PageId
 import com.starpiece.typen.domain.layout.exception.PromotionFailureException
 import org.junit.Test
 

@@ -15,10 +15,10 @@ import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.typen.BaseTest
 import com.starpiece.typen.application.autosave.SavingState
 import com.starpiece.typen.application.library.ViewportAnchorController
-import com.starpiece.typen.domain.document.model.PermanentPage
+import com.starpiece.typen.core.document.geometry.PointEMU
+import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.layout.ViewportAnchor
-import com.starpiece.typen.domain.layout.model.PointEMU
 import com.starpiece.typen.domain.library.fixtures.InMemoryViewportAnchorStore
 import com.starpiece.typen.domain.library.repository.ViewportAnchorStore
 import com.starpiece.typen.presentation.compose.screens.PageThumbnailPanelTestTags

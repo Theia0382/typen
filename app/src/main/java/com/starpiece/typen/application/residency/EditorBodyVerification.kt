@@ -1,7 +1,7 @@
 package com.starpiece.typen.application.residency
 
-import com.starpiece.typen.domain.document.body.bodyKeys
-import com.starpiece.typen.domain.document.repository.OpenedDocument
+import com.starpiece.typen.core.document.body.bodyKeys
+import com.starpiece.typen.core.document.repository.OpenedDocument
 
 /**
  * 편집 화면 진입의 원본 검증 — 문서를 설치하기 전에 문서의 모든 획 · 이미지 원본을 읽어 검증만 하고 메모리에 남기지
@@ -18,7 +18,7 @@ object EditorBodyVerification {
      * [opened] 의 모든 원본을 읽어 검증하고 그대로 돌려준다. 검증이 실패하거나 취소되면 [opened] 를 닫고 그 예외를 던진다 —
      * 열린 컨테이너 핸들을 남기지 않는다.
      *
-     * @throws com.starpiece.typen.domain.document.body.BodyUnavailableException 읽을 수 없는 원본이 있는 경우.
+     * @throws com.starpiece.typen.core.document.body.BodyUnavailableException 읽을 수 없는 원본이 있는 경우.
      */
     suspend fun verified(opened: OpenedDocument): OpenedDocument {
         try {

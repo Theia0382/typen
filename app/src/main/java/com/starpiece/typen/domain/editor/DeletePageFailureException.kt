@@ -15,10 +15,10 @@ package com.starpiece.typen.domain.editor
  * - (b) 경로의 첫 자식 EphemeralPage 격상이 실패
  *   ([com.starpiece.typen.domain.layout.exception.PromotionFailureException] 을 cause 로 보존).
  * - 삭제 후 Document 가 관계 invariant 를 위반
- *   ([com.starpiece.typen.domain.document.exception.DomainInvariantViolation] 을 cause 로 보존).
+ *   ([com.starpiece.typen.core.document.exception.DomainInvariantViolation] 을 cause 로 보존).
  *
  * cause 는 항상 non-null 로 보존한다 — `Throwable.invariantIdOrNull`
- * ([com.starpiece.typen.domain.document.exception]) 이 cause 사슬을 따라 근본
+ * ([com.starpiece.typen.core.document.exception]) 이 cause 사슬을 따라 근본
  * invariant ID 를 추출할 수 있어야 하기 때문이다.
  *
  * @param message 실패 사유

@@ -1,23 +1,23 @@
 package com.starpiece.typen.data.document.session
 
+import com.starpiece.typen.core.document.body.Body
+import com.starpiece.typen.core.document.body.BodyKey
+import com.starpiece.typen.core.document.body.BodyOrigin
+import com.starpiece.typen.core.document.body.BodyStore
+import com.starpiece.typen.core.document.body.BodyUnavailableException
+import com.starpiece.typen.core.document.body.BodyWeight
+import com.starpiece.typen.core.document.body.EncodedBody
+import com.starpiece.typen.core.document.body.MediaBody
+import com.starpiece.typen.core.document.body.MediaBodyKey
+import com.starpiece.typen.core.document.body.StrokeBody
+import com.starpiece.typen.core.document.body.StrokeBodyKey
+import com.starpiece.typen.core.document.body.bodyKeys
+import com.starpiece.typen.core.document.body.memoryWeight
+import com.starpiece.typen.core.document.image.MediaBytes
+import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.data.serializer.typen.v3.RecordEntryCodec
 import com.starpiece.typen.data.serializer.typen.v3.StrokeBodyCodec
 import com.starpiece.typen.domain.common.logging.Logger
-import com.starpiece.typen.domain.document.body.Body
-import com.starpiece.typen.domain.document.body.BodyKey
-import com.starpiece.typen.domain.document.body.BodyOrigin
-import com.starpiece.typen.domain.document.body.BodyStore
-import com.starpiece.typen.domain.document.body.BodyUnavailableException
-import com.starpiece.typen.domain.document.body.BodyWeight
-import com.starpiece.typen.domain.document.body.EncodedBody
-import com.starpiece.typen.domain.document.body.MediaBody
-import com.starpiece.typen.domain.document.body.MediaBodyKey
-import com.starpiece.typen.domain.document.body.StrokeBody
-import com.starpiece.typen.domain.document.body.StrokeBodyKey
-import com.starpiece.typen.domain.document.body.bodyKeys
-import com.starpiece.typen.domain.document.body.memoryWeight
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.image.model.MediaBytes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -446,7 +446,7 @@ internal class SessionBodyStore private constructor(private val core: Core) : Bo
 
         /**
          * 획 본문 항목 바이트 → 메모리 무게 계수 — 컨테이너에만 있는 획의 무게 추정(항목 크기 × 이 계수 ÷ 그 항목의 획 수)에
-         * 쓴다. 점 하나의 메모리 [com.starpiece.typen.domain.document.body.StrokeBody.MEMORY_BYTES_PER_POINT](40 B) ÷
+         * 쓴다. 점 하나의 메모리 [com.starpiece.typen.core.document.body.StrokeBody.MEMORY_BYTES_PER_POINT](40 B) ÷
          * 부호화된 점 하나 약 11.2 B(실측 — 100 쪽 합성 손글씨 문서의 획 본문 항목 합 ÷ 점 수) ≈ 3.6, 올려서 4.
          */
         const val STROKE_ENTRY_MEMORY_FACTOR: Long = 4

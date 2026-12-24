@@ -39,10 +39,10 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.starpiece.typen.domain.document.model.PageMargins
-import com.starpiece.typen.domain.document.model.PageSettings
-import com.starpiece.typen.domain.document.model.PageSize
-import com.starpiece.typen.domain.layout.CoordinateSystem
+import com.starpiece.typen.core.document.geometry.CoordinateSystem
+import com.starpiece.typen.core.document.model.PageMargins
+import com.starpiece.typen.core.document.model.PageSettings
+import com.starpiece.typen.core.document.model.PageSize
 import com.starpiece.typen.domain.layout.model.MarginPreset
 import com.starpiece.typen.domain.layout.model.PageSizePreset
 import com.starpiece.typen.presentation.compose.components.OutlinedStateTextField
@@ -66,8 +66,8 @@ import kotlin.math.roundToInt
  * 두 번째 구조 불변이 있다 — 본 컴포저블이 발행하는 모든 [PageSettings] 는 로컬
  * `publish` 함수 하나만을 거친다. 그 함수는 상위 콜백을 직접 호출하기 전에 본문 최소
  * 여백 보장 정규화(editor Spec §26.4)를 적용하므로, 값을 바꾸는 6개 발행 지점 중
- * 어느 것도 정규화를 우회할 수 없다. 이 구조는 [com.starpiece.typen.domain.document
- * .model.PageExtentResidueSourceGateTest] 가 pin 한다.
+ * 어느 것도 정규화를 우회할 수 없다. 이 구조는 소스 검사 모듈(source-gate)의
+ * `PageExtentResidueSourceGateTest` 가 pin 한다.
  *
  * # 용지 프리셋 명시 상태 (의도 채널, one-shot)
  *

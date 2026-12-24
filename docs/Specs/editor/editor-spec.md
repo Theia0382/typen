@@ -263,13 +263,13 @@ Editor 자신은 파일 I/O 를 수행하지 않습니다 — 저장은 `EditorV
 | `CursorAffinity` — wrap·페이지 fit 경계에서 caret 이 앞 줄 끝(Upstream)/다음 줄 시작(Downstream) 중 어디를 겨냥하는지의 시각 축 enum. `Cursor.affinity`(§3.1)의 필드 타입이자 위 세 질의(`resolveCaretPosition`/`locateVisualLine`/`resolveVerticalNeighbor`)의 필수 인자 | [LayoutEngine Spec](../layout-engine/layout-engine-spec.md) | `app/src/main/java/com/starpiece/typen/domain/layout/model/CursorAffinity.kt:CursorAffinity` |
 | `pageLocalRectToContentPx(rect, pageOrigin, dpi)` — 선택 하이라이트 fragment rect 를 그 page 원점 위 content px 로 놓는 위치 합성 (§24.3) | Layout — [Overview](../../Overview.md) §5.2 (위치 계산 행) | `app/src/main/java/com/starpiece/typen/presentation/layout/PageLocalContentConversions.kt:pageLocalRectToContentPx` |
 | `InputCoordinateResolver.pageLocalEmuToScreenPx(document, pageId, anchor, dpi, …)` — 메뉴 anchor 의 page-local EMU → viewport-local px 변환 (§24.4 배치 3분할 2단계) | [Renderer Spec](../renderer/renderer-spec.md) §11.9.2 | `app/src/main/java/com/starpiece/typen/presentation/rendering/InputCoordinateResolver.kt:pageLocalEmuToScreenPx` |
-| `ElementTransform.transformedAabb(bounds)` — 선택 element 컨텍스트 메뉴 anchor 의 base 점(회전 AABB 의 상·하 중앙) 산출 (§24.4 배치 3분할 1단계) | [Shape Spec](../shape/shape-spec.md) §2.6 | `app/src/main/java/com/starpiece/typen/domain/layout/model/ElementTransform.kt:transformedAabb` |
-| `Document` / `Page` / `PermanentPage` / `EphemeralPage` / `TextFlow` / `Paragraph` / `Run` / `PageElement` / 식별자 타입 | [Domain Model Spec](../domain-model/domain-model-spec.md) | `app/src/main/java/com/starpiece/typen/domain/document/model/Document.kt:Document` |
-| `OverlayReorder` · `List<PageElement>.reordered(elementId, reorder)` · `Document.enabledReorders(elementId)` — 겹침 층 안 순서 연산과 그 활성 집합(명령의 NoOp 조건과 같은 판정, §28.1 · §28.2) · `List<PageElement>.inCompositionOrder()` — overlay 합성 순서(되돌림 대상 산출의 합성 순서 대조, §28.7) | [Domain Model Spec](../domain-model/domain-model-spec.md) §10 | `app/src/main/java/com/starpiece/typen/domain/document/OverlayReorder.kt:OverlayReorder` · `:reordered` · `:enabledReorders` · `app/src/main/java/com/starpiece/typen/domain/document/OverlayComposition.kt:inCompositionOrder` |
-| `DocumentValidator.validate(document)` | [Domain Model Spec](../domain-model/domain-model-spec.md) | `app/src/main/java/com/starpiece/typen/domain/document/validation/DocumentValidator.kt:validate` |
-| `splitRunsAtCharOffset(runs, charOffset, boundary)` · `RunSplitBoundary` — 문단 분할의 Run 분할 산식(레이아웃 엔진의 격상 문단 범위 추출과 공유). 편집 쪽은 `RunSplitBoundary.CodeUnit` 으로 부른다([ADR-0259](../../Decisions/ADR-0259-Run분할산식은공용함수하나가맡고서로게이트경계보정은호출자가경계정책인자로고른다.md)) | [Domain Model Spec](../domain-model/domain-model-spec.md) §10.1 | `app/src/main/java/com/starpiece/typen/domain/document/RunSplit.kt:splitRunsAtCharOffset` · `app/src/main/java/com/starpiece/typen/domain/document/RunSplit.kt:RunSplitBoundary` |
-| `PageElement.translatedIntoPage(page)` — 용지 변경 명령이 새 치수 밖에 놓이게 된 도형·이미지를 페이지 안으로 옮기는 데 쓴다(§8.6.1 · §26.5 · §30.5) · `PageElement.inkBoundsEmu()` — 배치 판정 입력(잉크 경계, §30) | [Domain Model Spec](../domain-model/domain-model-spec.md) §5.2 I-P6 · §10.1 | `app/src/main/java/com/starpiece/typen/domain/document/model/PageElement.kt:translatedIntoPage` · `app/src/main/java/com/starpiece/typen/domain/document/model/PageElement.kt:inkBoundsEmu` |
-| `BodyStore`(`BodyLookup` · `BodyPinning` · `BodyResidency` · `BodyOrigins`) — 편집 세션의 설치 저장소(§11.2). 원본 상주 관리자가 `peek` · `load` · `evictExcept`(내린 수) · `weightOf` · `pinnedBytes` · `pinTransitions` · `residencyGeneration` 을 쓴다(§33.1). element 클립보드가 붙일 원본을 `pin` 으로, 같은 문서 이미지는 `pinIfAbsent` 로 고정한다(§38.5) · `ResidencyPlanner.plan` — 남길 페이지 계산(§33.1) · `Page.bodyKeys()` — 원본 구성 · 원본 대기의 페이지 원본 키(§33) | [Domain Model Spec](../domain-model/domain-model-spec.md) §12.1 · §12.4 · §12.5 | `app/src/main/java/com/starpiece/typen/domain/document/body/BodyLookup.kt:BodyStore` · `app/src/main/java/com/starpiece/typen/domain/document/body/ResidencyPlanner.kt:ResidencyPlanner` · `app/src/main/java/com/starpiece/typen/domain/document/body/DocumentBodyKeys.kt:bodyKeys` |
+| `ElementTransform.transformedAabb(bounds)` — 선택 element 컨텍스트 메뉴 anchor 의 base 점(회전 AABB 의 상·하 중앙) 산출 (§24.4 배치 3분할 1단계) | [Shape Spec](../shape/shape-spec.md) §2.6 | `core/document/src/main/kotlin/com/starpiece/typen/core/document/geometry/ElementTransform.kt:transformedAabb` |
+| `Document` / `Page` / `PermanentPage` / `EphemeralPage` / `TextFlow` / `Paragraph` / `Run` / `PageElement` / 식별자 타입 | [Domain Model Spec](../domain-model/domain-model-spec.md) | `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/Document.kt:Document` |
+| `OverlayReorder` · `List<PageElement>.reordered(elementId, reorder)` · `Document.enabledReorders(elementId)` — 겹침 층 안 순서 연산과 그 활성 집합(명령의 NoOp 조건과 같은 판정, §28.1 · §28.2) · `List<PageElement>.inCompositionOrder()` — overlay 합성 순서(되돌림 대상 산출의 합성 순서 대조, §28.7) | [Domain Model Spec](../domain-model/domain-model-spec.md) §10 | `core/document/src/main/kotlin/com/starpiece/typen/core/document/OverlayReorder.kt:OverlayReorder` · `:reordered` · `:enabledReorders` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/OverlayComposition.kt:inCompositionOrder` |
+| `DocumentValidator.validate(document)` | [Domain Model Spec](../domain-model/domain-model-spec.md) | `core/document/src/main/kotlin/com/starpiece/typen/core/document/validation/DocumentValidator.kt:validate` |
+| `splitRunsAtCharOffset(runs, charOffset, boundary)` · `RunSplitBoundary` — 문단 분할의 Run 분할 산식(레이아웃 엔진의 격상 문단 범위 추출과 공유). 편집 쪽은 `RunSplitBoundary.CodeUnit` 으로 부른다([ADR-0259](../../Decisions/ADR-0259-Run분할산식은공용함수하나가맡고서로게이트경계보정은호출자가경계정책인자로고른다.md)) | [Domain Model Spec](../domain-model/domain-model-spec.md) §10.1 | `core/document/src/main/kotlin/com/starpiece/typen/core/document/RunSplit.kt:splitRunsAtCharOffset` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/RunSplit.kt:RunSplitBoundary` |
+| `PageElement.translatedIntoPage(page)` — 용지 변경 명령이 새 치수 밖에 놓이게 된 도형·이미지를 페이지 안으로 옮기는 데 쓴다(§8.6.1 · §26.5 · §30.5) · `PageElement.inkBoundsEmu()` — 배치 판정 입력(잉크 경계, §30) | 옮기는 함수는 [LayoutEngine Spec](../layout-engine/layout-engine-spec.md) §19, 규칙과 잉크 경계는 [Domain Model Spec](../domain-model/domain-model-spec.md) §5.2 I-P6 · §10.1 | `app/src/main/java/com/starpiece/typen/domain/layout/ElementPageTranslation.kt:translatedIntoPage` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/PageElement.kt:inkBoundsEmu` |
+| `BodyStore`(`BodyLookup` · `BodyPinning` · `BodyResidency` · `BodyOrigins`) — 편집 세션의 설치 저장소(§11.2). 원본 상주 관리자가 `peek` · `load` · `evictExcept`(내린 수) · `weightOf` · `pinnedBytes` · `pinTransitions` · `residencyGeneration` 을 쓴다(§33.1). element 클립보드가 붙일 원본을 `pin` 으로, 같은 문서 이미지는 `pinIfAbsent` 로 고정한다(§38.5) · `ResidencyPlanner.plan` — 남길 페이지 계산(§33.1) · `Page.bodyKeys()` — 원본 구성 · 원본 대기의 페이지 원본 키(§33) | [Domain Model Spec](../domain-model/domain-model-spec.md) §12.1 · §12.4 · §12.5 | `core/document/src/main/kotlin/com/starpiece/typen/core/document/body/BodyLookup.kt:BodyStore` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/body/ResidencyPlanner.kt:ResidencyPlanner` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/body/DocumentBodyKeys.kt:bodyKeys` |
 | `ElementPagePlacement.translationInto(visible, page)` · `.overflowNotIncreased(candidate, reference, page)` · `.wallSlideDelta(dx, dy, reference, page, boundsAt, previous)` · `.translationRegion(visible, page, xAxis, yAxis)` — 선택 element 조작이 잉크 경계를 owner 페이지 안으로 들이고(이동 · 페이지 전환 · 커밋 · 스타일 변경 커밋) 리사이즈 · crop 마크를 페이지 변에 닿아 벽을 따라 미끄러지게 하며 crop rect 이동을 페이지 안 변위로 묶는 판정에 쓴다(§30.1 ~ §30.4 · §30.6) · `.blockedSides(candidate, page)` · `WallSlide.blocked` · `BundleMove.blocked` — 조작이 막힌 변(§39.1) | [LayoutEngine Spec](../layout-engine/layout-engine-spec.md) §19 | `app/src/main/java/com/starpiece/typen/domain/layout/ElementPagePlacement.kt:translationInto` · `app/src/main/java/com/starpiece/typen/domain/layout/ElementPagePlacement.kt:overflowNotIncreased` · `app/src/main/java/com/starpiece/typen/domain/layout/ElementPagePlacement.kt:wallSlideDelta` · `app/src/main/java/com/starpiece/typen/domain/layout/ElementPagePlacement.kt:translationRegion` · `app/src/main/java/com/starpiece/typen/domain/layout/ElementPagePlacement.kt:blockedSides` · `app/src/main/java/com/starpiece/typen/domain/layout/WallSlide.kt:WallSlide` |
 | `AutoSaveDeps` (자동 저장 협력자 묶음 — `LibraryRepository.saveDocument`/`RecoverySnapshotStore`/`SaveFailureStore` 포함) | [Library Spec](../library/library-spec.md) §2.1 | `app/src/main/java/com/starpiece/typen/application/autosave/AutoSaveDeps.kt:AutoSaveDeps` |
 | `LibraryRepository.saveDocument(itemId, document, bodies)` | [Library Spec](../library/library-spec.md) §2.1 · §2.3 | `app/src/main/java/com/starpiece/typen/domain/library/repository/LibraryRepository.kt:saveDocument` |
@@ -597,7 +597,7 @@ fun deleteBackward(
 
 **Undo/buffer**: 명령 속성 `EditorCommand.traits()`(`else` 없는 전수 `when`)에서 `DeleteSelection` 은 다른 mutation 명령과 동형으로 `recordsUndo = true` 이고 실제 기록은 outcome 판정(`mutatesForUndo` — NoOp 이면 자동으로 push 0)이다. 흐름 횡단 삭제도 단일 dispatch 이므로 Undo 1단위로 전 흐름이 복원된다. `bufferable = false` — 독립 dispatch(메뉴 "삭제"·잘라내기)는 항상 별도 entry.
 
-**코드 대응**: `app/src/main/java/com/starpiece/typen/domain/editor/EditorCommand.kt:DeleteSelection` · `app/src/main/java/com/starpiece/typen/domain/editor/engine/SelectionEditing.kt:deleteSelection` · `app/src/main/java/com/starpiece/typen/domain/editor/engine/FlowRangeDeletion.kt:deleteFlowCharRange` · `app/src/main/java/com/starpiece/typen/domain/editor/engine/FlowRangeDeletion.kt:FlowCharSpan` · `app/src/main/java/com/starpiece/typen/domain/editor/SelectionOrdering.kt:orderSelectionEndpoints` · `app/src/main/java/com/starpiece/typen/domain/document/FlowSegments.kt:flowSegmentsBetween`
+**코드 대응**: `app/src/main/java/com/starpiece/typen/domain/editor/EditorCommand.kt:DeleteSelection` · `app/src/main/java/com/starpiece/typen/domain/editor/engine/SelectionEditing.kt:deleteSelection` · `app/src/main/java/com/starpiece/typen/domain/editor/engine/FlowRangeDeletion.kt:deleteFlowCharRange` · `app/src/main/java/com/starpiece/typen/domain/editor/engine/FlowRangeDeletion.kt:FlowCharSpan` · `app/src/main/java/com/starpiece/typen/domain/editor/SelectionOrdering.kt:orderSelectionEndpoints` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/FlowSegments.kt:flowSegmentsBetween`
 
 관련 ADR: [ADR-0086](../../Decisions/ADR-0086-선택대체semantics의도메인단일transaction.md) · [ADR-0134](../../Decisions/ADR-0134-흐름횡단텍스트선택의개방과범위편집의흐름별구간처리.md)(흐름별 구간 삭제·비접합)(§17).
 
@@ -662,7 +662,7 @@ fun applyTextFormat(
     return reflowed to selection
 ```
 
-`splitRunsAtCharOffset` 는 의사코드의 단계 이름이다 — 같은 이름의 공용 Run 분할 함수(`domain/document/RunSplit.kt`, 한 지점에서 두 조각으로 가르는 문단 분할 · 격상 범위 추출용 — [ADR-0259](../../Decisions/ADR-0259-Run분할산식은공용함수하나가맡고서로게이트경계보정은호출자가경계정책인자로고른다.md))와 다르며, 서식 적용은 그 함수를 쓰지 않는다. 구현(`ParagraphRunEdits.applyTextFormat`)은 적용 범위와 겹치는 Run 을 최대 3 조각(before / target / after)으로 직접 가른다 (Run.text 와 Run.format 만 갈라짐, RunId 는 한 조각이 승계 + 새 RunId 발급). 의사코드의 `mergeAdjacentSameFormatRuns`(구현 `ParagraphRunEdits.mergeAdjacentSameFormat`)는 인접 Run 의 format 이 정확히 동일하면 텍스트 concat + 단일 Run 으로 병합.
+`splitRunsAtCharOffset` 는 의사코드의 단계 이름이다 — 같은 이름의 공용 Run 분할 함수(`core/document/src/main/kotlin/com/starpiece/typen/core/document/RunSplit.kt`, 한 지점에서 두 조각으로 가르는 문단 분할 · 격상 범위 추출용 — [ADR-0259](../../Decisions/ADR-0259-Run분할산식은공용함수하나가맡고서로게이트경계보정은호출자가경계정책인자로고른다.md))와 다르며, 서식 적용은 그 함수를 쓰지 않는다. 구현(`ParagraphRunEdits.applyTextFormat`)은 적용 범위와 겹치는 Run 을 최대 3 조각(before / target / after)으로 직접 가른다 (Run.text 와 Run.format 만 갈라짐, RunId 는 한 조각이 승계 + 새 RunId 발급). 의사코드의 `mergeAdjacentSameFormatRuns`(구현 `ParagraphRunEdits.mergeAdjacentSameFormat`)는 인접 Run 의 format 이 정확히 동일하면 텍스트 concat + 단일 Run 으로 병합.
 
 ParagraphFormat 적용 (alignment / lineSpacing / firstLineIndent 등) 은 paragraph 단위로 paragraph.format 만 교체하며 Run 분할 / 병합은 발생하지 않습니다. 대상 문단은 selection 이 collapsed 면 커서 문단 하나이고, 비-collapsed 면 위 1 단계의 흐름 구간마다 시작 문단부터 끝 문단까지입니다(끝 offset 이 0 이어도 끝 문단을 포함) — 흐름 횡단 selection 이어도 같은 한 번의 reflow 와 Undo 1단위로 적용됩니다.
 
@@ -1070,10 +1070,10 @@ selection 의 anchor 와 focus 는 서로 다른 PermanentPage(흐름)에 속할
 
 ViewModel / 외부 컴포넌트가 Page 인스턴스를 직접 보유하면 격상 시 stale reference 문제가 발생합니다 (E 인스턴스가 E' 인스턴스로 교체됨). 이를 회피하기 위해 **외부 컴포넌트는 PageId 만 보유**하고, 매번 `Document.findPage(PageId)` 로 인스턴스를 lookup 합니다.
 
-**DocumentLookups (top-level extension SSoT)**: Document v2 의 lookup helper 는 `app/src/main/java/com/starpiece/typen/domain/document/DocumentLookups.kt` 에 top-level extension 으로 단일 정의됩니다. `Document` data class 의 본문에는 lookup 로직을 두지 않으며, 모든 호출자 (Editor / LayoutEngine / ViewModel / Renderer) 는 동일 SSoT 의 함수를 호출합니다.
+**DocumentLookups (top-level extension SSoT)**: Document v2 의 lookup helper 는 `core/document/src/main/kotlin/com/starpiece/typen/core/document/DocumentLookups.kt` 에 top-level extension 으로 단일 정의됩니다. `Document` data class 의 본문에는 lookup 로직을 두지 않으며, 모든 호출자 (Editor / LayoutEngine / ViewModel / Renderer) 는 동일 SSoT 의 함수를 호출합니다.
 
 ```kotlin
-// domain/document/DocumentLookups.kt — top-level extension SSoT
+// core/document/DocumentLookups.kt — top-level extension SSoT
 fun Document.findPage(pageId: PageId): Page?
 fun Document.findParentPermanentPage(pageId: PageId): PermanentPage?
 //  반환: pageId 가 EphemeralPage 인 경우 그 부모 PermanentPage. PermanentPage 인 경우 자기 자신
@@ -1086,7 +1086,7 @@ fun Document.findParentPermanentPage(pageId: PageId): PermanentPage?
 cursor / selection 이 보유하는 ParagraphId 도 동일 원칙. reflow 에서는 paragraph 인스턴스 자체가 보존되며 (Domain Model 의 paragraph 는 동일 인스턴스로 다른 PermanentPage / EphemeralPage 에 표시), ParagraphId 는 그 인스턴스 식별의 SSoT 입니다. 격상은 시작 경계에서 paragraph 를 분할할 수 있으므로 split 대상만 예외이며, 그 재매핑은 `PromotionResult.splitMappings` 를 유일 입력으로 §6.2 가 수행합니다.
 
 ```kotlin
-// domain/document/DocumentLookups.kt — top-level extension SSoT (계속)
+// core/document/DocumentLookups.kt — top-level extension SSoT (계속)
 fun Document.findParagraph(paragraphId: ParagraphId): Paragraph?
 fun Document.findOwningPermanentPage(paragraphId: ParagraphId): Pair<PermanentPage, Int>?
 //  반환: (paragraph 의 owner PermanentPage, paragraph 의 owner.flow.paragraphs 안 인덱스)
@@ -1097,7 +1097,7 @@ fun Document.findOwningPermanentPage(paragraphId: ParagraphId): Pair<PermanentPa
 페이지 관리 액션(§8.7)과 커서의 `PermanentPage` 흐름 횡단(§23.3)이 소비하는 술어·조회도 같은 top-level extension SSoT 에 둡니다 — 술어 리터럴이 application/presentation 레이어로 복제되지 않도록 정의를 도메인 단일 지점에 고정하기 위함입니다.
 
 ```kotlin
-// domain/document/DocumentLookups.kt — 페이지 관리 액션 · 커서 흐름 횡단용 (계속)
+// core/document/DocumentLookups.kt — 페이지 관리 액션 · 커서 흐름 횡단용 (계속)
 fun Document.findPreviousPermanentPage(pageId: PageId): PermanentPage?
 //  pages 순서에서 대상 앞의 마지막 PermanentPage — 커서 Left 방향 흐름 횡단(§23.3)의 이전 페이지 조회
 fun Document.findNextPermanentPage(pageId: PageId): PermanentPage?
@@ -1322,7 +1322,7 @@ EphemeralPage 의 `pageSettings` 는 부모 PermanentPage 의 사본 (I-EP2) 으
 
 #### 8.7.2 마지막 페이지 가드 [목표 설계]
 
-`Document.canDeletePage()` (`app/src/main/java/com/starpiece/typen/domain/document/DocumentLookups.kt`, = `pages.size > 1`) 가 false 면 — 즉 Document 에 남은 page 가 정확히 하나면 — 삭제를 진행하지 않고 `ExecutionOutcome.NoOp("DeletePage last-page-guard")` 로 종료합니다. 이 술어의 정의는 `app/src/main/java/com/starpiece/typen/domain/document/DocumentLookups.kt` 의 `Document.canDeletePage()` 단일 소유입니다 — 삭제 버튼의 enabled 파생 상태와 실행기의 도메인 가드가 모두 이 함수를 호출하며, `pages.size > 1` 을 각 레이어에 리터럴로 복제하지 않습니다(이중 방어는 유지하되 정의는 단일).
+`Document.canDeletePage()` (`core/document/src/main/kotlin/com/starpiece/typen/core/document/DocumentLookups.kt`, = `pages.size > 1`) 가 false 면 — 즉 Document 에 남은 page 가 정확히 하나면 — 삭제를 진행하지 않고 `ExecutionOutcome.NoOp("DeletePage last-page-guard")` 로 종료합니다. 이 술어의 정의는 `core/document/src/main/kotlin/com/starpiece/typen/core/document/DocumentLookups.kt` 의 `Document.canDeletePage()` 단일 소유입니다 — 삭제 버튼의 enabled 파생 상태와 실행기의 도메인 가드가 모두 이 함수를 호출하며, `pages.size > 1` 을 각 레이어에 리터럴로 복제하지 않습니다(이중 방어는 유지하되 정의는 단일).
 
 #### 8.7.3 경로 1 — 대상이 PermanentPage (자식 보유·무자식) [목표 설계]
 
@@ -1389,7 +1389,7 @@ EphemeralPage 의 `pageSettings` 는 부모 PermanentPage 의 사본 (I-EP2) 으
 
 삭제는 파괴적이고 성공 시 무음이므로, `DeletePage` 를 dispatch 하기 전에 **파괴될 콘텐츠가 있는 경우에만** 확인 다이얼로그를 거칩니다 ([ADR-0032](../../Decisions/ADR-0032-페이지삭제의파괴적명령화와자식승계의미론.md)).
 
-판정 술어는 `Document.isPageContentEmpty(pageId)` (`app/src/main/java/com/starpiece/typen/domain/document/DocumentLookups.kt`) 단일 소유이며, 대상 페이지는 §8.7.1 의 하이라이트 페이지입니다 — 게이팅 · 문면 번호 · 실행 인자가 버튼 tap 시점의 같은 스냅숏(`deletePageTarget`)에서 나와, 확인 다이얼로그가 묻는 페이지와 실제로 삭제되는 페이지가 갈리지 않습니다. 술어 규칙:
+판정 술어는 `Document.isPageContentEmpty(pageId)` (`core/document/src/main/kotlin/com/starpiece/typen/core/document/DocumentLookups.kt`) 단일 소유이며, 대상 페이지는 §8.7.1 의 하이라이트 페이지입니다 — 게이팅 · 문면 번호 · 실행 인자가 버튼 tap 시점의 같은 스냅숏(`deletePageTarget`)에서 나와, 확인 다이얼로그가 묻는 페이지와 실제로 삭제되는 페이지가 갈리지 않습니다. 술어 규칙:
 
 - **빈 PermanentPage** (overlays 없음 ∧ 모든 paragraph 텍스트 길이 0) → 파괴될 콘텐츠 없음. 다이얼로그 없이 즉시 dispatch.
 - **텍스트 또는 overlays 를 보유한 PermanentPage** → 확인 다이얼로그 경유.
@@ -2588,7 +2588,7 @@ sealed interface ExecutionOutcome {
 class DeletePageFailureException(message: String, cause: Throwable) : RuntimeException(message, cause)
 ```
 
-`DeletePageFailureException` 이 이종 원인(`promote` 의 `PromotionFailureException` / validator 의 `DomainInvariantViolation` / 그 밖의 내부 예외)을 감싸므로, 상위 레이어는 `Throwable.invariantIdOrNull`(`domain/document/exception` — cause 사슬 전체 순회) 하나로 근본 invariant ID 를 추출합니다.
+`DeletePageFailureException` 이 이종 원인(`promote` 의 `PromotionFailureException` / validator 의 `DomainInvariantViolation` / 그 밖의 내부 예외)을 감싸므로, 상위 레이어는 `Throwable.invariantIdOrNull`(`core/document/exception` — cause 사슬 전체 순회) 하나로 근본 invariant ID 를 추출합니다.
 
 코드 대응: `app/src/main/java/com/starpiece/typen/domain/editor/EditorEngine.kt:EditorEngine`, `app/src/main/java/com/starpiece/typen/domain/editor/DeletePageFailureException.kt:DeletePageFailureException`.
 
@@ -2738,7 +2738,7 @@ selection 이 흐름(PermanentPage) 경계를 넘을 수 있는지는 정책 설
 | Editor 구현체 (파사드 — 진입과 Undo 기록 · 명령 분기 · Undo 그룹 위임 · 재바인딩) | `app/src/main/java/com/starpiece/typen/domain/editor/EditorEngineImpl.kt` |
 | 편집 엔진 협력 객체 (텍스트 편집 · 선택 · 선택 대체 · 커서 이동 · 서식 · overlay · 페이지 구조 · Undo 이력) · 공용 단위(결과 조립 · 문서 복사 · 문단 Run 수술 · 흐름 범위 삭제 · 격상 커서 재사상 · 문서 가장자리 커서) · 명령 속성(`EditorCommand.traits()` — §10.2) | `app/src/main/java/com/starpiece/typen/domain/editor/engine/` |
 | EditorCommand sealed interface | `app/src/main/java/com/starpiece/typen/domain/editor/EditorCommand.kt` |
-| 블록 수식 문단 편집 (판정 · 넣는 자리 · 안의 입력 · 나누기 · 경계 병합 · 범위 접합 — §36) | `app/src/main/java/com/starpiece/typen/domain/editor/engine/BlockFormulaParagraphs.kt` · `app/src/main/java/com/starpiece/typen/domain/editor/engine/TextEditing.kt` · `app/src/main/java/com/starpiece/typen/domain/editor/engine/FlowRangeDeletion.kt` · `app/src/main/java/com/starpiece/typen/domain/document/model/Paragraph.kt` |
+| 블록 수식 문단 편집 (판정 · 넣는 자리 · 안의 입력 · 나누기 · 경계 병합 · 범위 접합 — §36) | `app/src/main/java/com/starpiece/typen/domain/editor/engine/BlockFormulaParagraphs.kt` · `app/src/main/java/com/starpiece/typen/domain/editor/engine/TextEditing.kt` · `app/src/main/java/com/starpiece/typen/domain/editor/engine/FlowRangeDeletion.kt` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/Paragraph.kt` |
 | 인라인 수식 편집 (넣기 · 교체 · 서식 · 크기 재조판 — §35) | `app/src/main/java/com/starpiece/typen/domain/editor/engine/TextEditing.kt` · `app/src/main/java/com/starpiece/typen/domain/editor/engine/ParagraphRunEdits.kt` · `app/src/main/java/com/starpiece/typen/domain/editor/engine/Formatting.kt` · `app/src/main/java/com/starpiece/typen/domain/editor/TextFormatPatch.kt` |
 | Cursor 모델 | `app/src/main/java/com/starpiece/typen/domain/editor/Cursor.kt` |
 | Selection 모델 | `app/src/main/java/com/starpiece/typen/domain/editor/Selection.kt` |
@@ -2749,7 +2749,7 @@ selection 이 흐름(PermanentPage) 경계를 넘을 수 있는지는 정책 설
 | RevealRequest (되돌림 지점 노출 신호 채널 — 연속 번호 단발 요청) | `app/src/main/java/com/starpiece/typen/application/viewmodel/RevealRequest.kt` |
 | TextFormatPatch | `app/src/main/java/com/starpiece/typen/domain/editor/TextFormatPatch.kt` |
 | TextFormatToggle (서식 토글 4종 → 단일 필드 패치 — §11.4.1) | `app/src/main/java/com/starpiece/typen/domain/editor/TextFormatToggle.kt` |
-| DocumentLookups (top-level extension SSoT) | `app/src/main/java/com/starpiece/typen/domain/document/DocumentLookups.kt` |
+| DocumentLookups (top-level extension SSoT) | `core/document/src/main/kotlin/com/starpiece/typen/core/document/DocumentLookups.kt` |
 | ImeTextDiff helper (suffix-stripping diff) | `app/src/main/java/com/starpiece/typen/presentation/compose/util/ImeTextDiff.kt` |
 | ImeInputCoordinator (composing/commit buffer 소유, 기대 에코 억제 · 모델 관측 재동기 — §25) | `app/src/main/java/com/starpiece/typen/presentation/compose/util/ImeInputCoordinator.kt` |
 | ImeBufferGuards (에코 · 건전성 판정, `judgeImeValue` 합성 — §25.2 · §25.3) | `app/src/main/java/com/starpiece/typen/presentation/compose/util/ImeBufferGuards.kt` |
@@ -2764,7 +2764,7 @@ selection 이 흐름(PermanentPage) 경계를 넘을 수 있는지는 정책 설
 | SelectionOrdering (selection 문서 순서 정렬 SSoT) | `app/src/main/java/com/starpiece/typen/domain/editor/SelectionOrdering.kt` |
 | SelectionFormat (삽입 base 서식 · 선택 범위 서식 요약 산출 SSoT — §4.1.4 · §11.4.3) | `app/src/main/java/com/starpiece/typen/domain/editor/SelectionFormat.kt` |
 | PageTextSelection (전체 선택 범위 산식 · 선택 인지 기준점과 그 소유 페이지 SSoT) | `app/src/main/java/com/starpiece/typen/domain/editor/PageTextSelection.kt` |
-| FlowSegments (선택 범위의 흐름 구간 분해 SSoT — Editor·LayoutEngine 공용) | `app/src/main/java/com/starpiece/typen/domain/document/FlowSegments.kt` |
+| FlowSegments (선택 범위의 흐름 구간 분해 SSoT — Editor·LayoutEngine 공용) | `core/document/src/main/kotlin/com/starpiece/typen/core/document/FlowSegments.kt` |
 | ClipboardTextNormalizer (클립보드 개행 정규화) | `app/src/main/java/com/starpiece/typen/presentation/util/ClipboardTextNormalizer.kt` |
 | TextContextMenuRequest / TextContextMenuController (텍스트 메뉴 신호 채널) | `app/src/main/java/com/starpiece/typen/application/viewmodel/text/` |
 | SelectionLayer (선택 하이라이트 렌더) | `app/src/main/java/com/starpiece/typen/presentation/compose/screens/layers/SelectionLayer.kt` |
@@ -3220,7 +3220,7 @@ IME 기본 focus 소유자(§18.1)의 focus 보유와 독립된 **IME 세션 활
 
 문자 서식이 영속되는 자리는 `Run.format` 뿐이다([Domain Model §3.8](../domain-model/domain-model-spec.md)) — `Paragraph` 에는 문자 서식을 담을 필드가 없다. 문단의 `runs` 가 빈 리스트가 되는 순간 그 문단의 문자 서식은 구조적으로 소실된다. 본 절은 `EditorEngine` 이 이 소실을 막기 위해 유지하는 불변식과, 그 불변식이 기대는 승계 산식·정리 규칙을 규정한다. 결정 근거는 [ADR-0041](../../Decisions/ADR-0041-빈문단문자서식carrier불변식.md) 이 소유하며 본 절은 계약 서술만 담는다.
 
-코드 대응: `app/src/main/java/com/starpiece/typen/domain/document/model/Run.kt:format` (문자 서식이 영속되는 유일한 자리) · `app/src/main/java/com/starpiece/typen/domain/editor/EditorEngineImpl.kt:EditorEngineImpl` (carrier 규범 주체).
+코드 대응: `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/Run.kt:format` (문자 서식이 영속되는 유일한 자리) · `app/src/main/java/com/starpiece/typen/domain/editor/EditorEngineImpl.kt:EditorEngineImpl` (carrier 규범 주체).
 
 ### 20.1 불변식 (I-EE1) [계약]
 
@@ -3253,7 +3253,7 @@ carrier 의 format 은 새 산식이 아니라 커서 위치 실효 서식 조�
 
 **Run 경계 중간 분할의 우측 문단이 비어있지 않은 경우**는 조건부로 선두에 carrier 를 시드한다 — 분할 후 우측 첫 Run 의 format 이 유효 서식(override 전달 시 그 값, 아니면 F — §20.3 표와 동일 기준)과 다를 때만 시드하고, 같으면 시드하지 않는다(무변화·garbage 0). 이 조건부 시드가 "분리 지점의 표시 서식(F)"과 "첫 입력이 실제로 받는 서식"을 같은 원천(carrier)으로 일치시킨다.
 
-코드 대응: `app/src/main/java/com/starpiece/typen/domain/document/ParagraphLookups.kt:findRunAtOffset` · `app/src/main/java/com/starpiece/typen/domain/document/ParagraphLookups.kt:findRunIndexAtOffset`.
+코드 대응: `core/document/src/main/kotlin/com/starpiece/typen/core/document/ParagraphLookups.kt:findRunAtOffset` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/ParagraphLookups.kt:findRunIndexAtOffset`.
 
 ### 20.3 시드 지점 [계약]
 
@@ -3298,7 +3298,7 @@ collapsed `ApplyTextFormat` 은 도메인 NoOp 을 유지한다 — 빈 문단�
 
 carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단의 첫 입력, 빈 줄 높이 측정의 무 carrier 폴백 등)은 `TextFormat.DOCUMENT_DEFAULT`(12pt, [Overview §5.2](../../Overview.md) SSoT 지정)로 통일한다. `TextFormat()` 생성자 기본값(11pt)과 `DOCUMENT_DEFAULT`(12pt)는 서로 다른 값이므로, 낙하 지점의 첫 입력 서식과 빈 줄 높이는 후자를 기준으로 관측된다. `TextFormat()` 생성자 자체의 기본값은 변경하지 않는다 — kotlinx.serialization 의 생략 필드 복원 의미론이 걸려 있다.
 
-코드 대응: `app/src/main/java/com/starpiece/typen/domain/document/model/TextFormat.kt:DOCUMENT_DEFAULT`.
+코드 대응: `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/TextFormat.kt:DOCUMENT_DEFAULT`.
 
 ### 20.6 소비 (조회·착지·측정) [계약]
 
@@ -3306,7 +3306,7 @@ carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단�
 - **착지**: override 없는 삽입의 착지 Run 은 F 와 같은 조회(`findRunIndexAtOffset`)로 정해지므로 §20.2 케이스 표가 그대로 착지 표다. 단독·선두의 도달 가능한 carrier 는 그 조회가 자연 반환하므로 직접 삽입되어 실 Run 이 된다. override 있는 삽입(§4.3.3.2)은 carrier 앞에 새 Run 을 삽입하고, §20.4 의 정리 규칙이 남은 carrier 를 제거한다.
 - **측정**: 빈 문단의 줄 높이·baseline 측정은 carrier Run 의 format 을 기준으로 한다 — 승계 서식이 빈 줄의 표시 높이에도 반영된다. 승계 원천이 없는 legacy 무 carrier 문단은 §20.5 문서 기본 상수로 측정한다.
 
-코드 대응: `app/src/main/java/com/starpiece/typen/domain/document/ParagraphLookups.kt:findRunAtOffset` · `app/src/main/java/com/starpiece/typen/domain/document/ParagraphLookups.kt:findRunIndexAtOffset` · `app/src/main/java/com/starpiece/typen/domain/editor/engine/ParagraphRunEdits.kt:insert`.
+코드 대응: `core/document/src/main/kotlin/com/starpiece/typen/core/document/ParagraphLookups.kt:findRunAtOffset` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/ParagraphLookups.kt:findRunIndexAtOffset` · `app/src/main/java/com/starpiece/typen/domain/editor/engine/ParagraphRunEdits.kt:insert`.
 
 관련 ADR: [ADR-0095](../../Decisions/ADR-0095-Run경계착지정책의단일소유.md)(§17).
 
@@ -3470,8 +3470,8 @@ carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단�
 | 진입 홀더 | 편집 창 focus 진입 홀더 — IME 기본 focus 소유자의 요청자와 편집형 양보 카운터를 한 벌로 묶은 것. 편집 진입 호스트가 만들어, 진입 리다이렉트와 Editor 화면(IME 통로 필드 결선 · 재획득 · 양보 집계)이 같은 인스턴스를 쓴다(§18.1 · §18.5) | `app/src/main/java/com/starpiece/typen/presentation/compose/screens/editor/EditorFocusEntry.kt:EditorFocusEntry` · `app/src/main/java/com/starpiece/typen/presentation/compose/screens/editor/EditorFocusEntry.kt:rememberEditorFocusEntry` |
 | 스크롤 보유 탭 | §19.1 계약을 만족하는 탭 — 콘텐츠 루트 `Column` 이 `verticalScroll` 조상을 보유한다. 현행 4탭 전건이 이에 해당하고, 신설 탭의 기본값도 이 쪽이다 | §19.4 정의처의 스크롤 보유 탭 소스 집합 |
 | 무스크롤 탭 | 위 계약을 만족하지 않는 탭 — 우주에서 스크롤 보유 탭을 뺀 여집합이며 현재 공집합이다. 콘텐츠가 패널 세로 예산을 넘으면 압착·클립되므로, 이 탭에만 성립하는 판정(세로 예산 초과 부기 등)은 대상이 비어 도달 불가 상태다 | §19.4 정의처의 무스크롤 탭 소스 집합 |
-| carrier (Run) | `text = ""` 인 `Run` 으로서 빈 문단의 문자 서식 운반체. Domain Model 상 특별 타입이 아니다 | `app/src/main/java/com/starpiece/typen/domain/document/model/Run.kt` |
-| 승계 기준 F | 분리 지점의 실효 서식 조회 산식 — `findRunAtOffset` 경계 정책의 재사용 | `app/src/main/java/com/starpiece/typen/domain/document/ParagraphLookups.kt:findRunAtOffset` · `app/src/main/java/com/starpiece/typen/domain/document/ParagraphLookups.kt:findRunIndexAtOffset` |
+| carrier (Run) | `text = ""` 인 `Run` 으로서 빈 문단의 문자 서식 운반체. Domain Model 상 특별 타입이 아니다 | `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/Run.kt` |
+| 승계 기준 F | 분리 지점의 실효 서식 조회 산식 — `findRunAtOffset` 경계 정책의 재사용 | `core/document/src/main/kotlin/com/starpiece/typen/core/document/ParagraphLookups.kt:findRunAtOffset` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/ParagraphLookups.kt:findRunIndexAtOffset` |
 | 복구 스냅샷 (사이드카) | 저장 실패 시점의 편집 문서 본문을 본 `.typen` 과 분리 보존한 사본 — 도메인 검증을 통과했다는 보장이 없는 상태 그대로 담긴다 | `app/src/main/java/com/starpiece/typen/domain/library/repository/RecoverySnapshotStore.kt` |
 | 진입 전 게이트 | `EditorContent` composition 이전에 강제되는 필수 선택 modal — 미선택 상태에서는 자동 저장이 기동하지 않는다 | `app/src/main/java/com/starpiece/typen/presentation/compose/screens/editor/RecoveryProposalDialog.kt:RecoveryProposalDialog` |
 | 세대 (generation) | 사이드카 기록 시점의 본 `.typen` 상태(mtime 기준선)와 현재 상태의 대조 단위 — 계보가 끊기면 제시하지 않는다 | `app/src/main/java/com/starpiece/typen/domain/library/repository/RecoverySnapshotStore.kt:findProposable` |
@@ -3502,7 +3502,7 @@ carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단�
 | 선택 인지 표시 페이지 | 선택이 있으면 그 선택이 시작된 지점(Document 순서 시작점), collapsed 면 커서 — 두 갈래 모두 표시 페이지는 소비 시점 산출이다. 전체 선택의 한 장 갈래(§24.8)와 그 활성 술어가 쓰는 편집 엔진 내부 합성 지점이다(페이지 단위 명령의 대상은 하이라이트 페이지 — 아래 행) | `app/src/main/java/com/starpiece/typen/domain/editor/engine/SelectionEditing.kt:resolveDisplayPageId` |
 | 하이라이트 페이지 (사이드바 현재 페이지) | 사이드바가 하이라이트하는 페이지 — 뷰포트 중앙점을 품은 페이지를 1-based 표시 인덱스로 사상한 값(renderer Spec §16.2 · §16.5)을 화면이 ViewModel 에 통지한다. 페이지 삭제의 대상, LAYOUT 표시·적용과 새 페이지 삽입의 대상(그 소유 PermanentPage)이며 커서 · selection 과 무관하다(§8.1 · §8.6.4 · §8.7.1 · [ADR-0233](../../Decisions/ADR-0233-페이지단위명령의대상은사이드바하이라이트페이지.md)) | `app/src/main/java/com/starpiece/typen/application/viewmodel/EditorViewModel.kt:highlightedPageId` · `app/src/main/java/com/starpiece/typen/presentation/compose/screens/editor/EditorScreen.kt:EditorScreen` |
 | 화면 유지 요청 | 페이지 삭제 · LAYOUT 적용이 성공한 직후 한 번, 편집 캔버스가 커서 추종 대신 명령 직전 화면 중앙 앵커를 다시 화면 중앙에 두게 하는 단발 요청(§11.2 · renderer Spec §20.4 8 항 ⑩ · §24.8 · [ADR-0234](../../Decisions/ADR-0234-페이지명령뒤커서보존과적용전화면중앙자리유지.md)) | `app/src/main/java/com/starpiece/typen/application/viewmodel/EditorViewModel.kt:viewportHoldRequest` · `app/src/main/java/com/starpiece/typen/application/viewmodel/ViewportHoldRequest.kt:ViewportHoldRequest` |
-| 흐름 구간 | Document 순서로 정렬한 selection 범위가 한 흐름(PermanentPage) 안에서 차지하는 부분 — 시작 흐름은 시작점부터 흐름 끝까지, 사이 흐름은 전부, 끝 흐름은 흐름 머리부터 끝점까지이며 문단이 없는 흐름은 구간을 만들지 않는다. 선택 하이라이트 산출, 범위 편집 소비자(추출·삭제·서식·전체 선택), 툴바 서식 표시의 선택 범위 요약(§11.4.3)이 공유하는 분해 단위다(§6.3) | `app/src/main/java/com/starpiece/typen/domain/document/FlowSegments.kt:flowSegmentsBetween` · `:FlowSegment` |
+| 흐름 구간 | Document 순서로 정렬한 selection 범위가 한 흐름(PermanentPage) 안에서 차지하는 부분 — 시작 흐름은 시작점부터 흐름 끝까지, 사이 흐름은 전부, 끝 흐름은 흐름 머리부터 끝점까지이며 문단이 없는 흐름은 구간을 만들지 않는다. 선택 하이라이트 산출, 범위 편집 소비자(추출·삭제·서식·전체 선택), 툴바 서식 표시의 선택 범위 요약(§11.4.3)이 공유하는 분해 단위다(§6.3) | `core/document/src/main/kotlin/com/starpiece/typen/core/document/FlowSegments.kt:flowSegmentsBetween` · `:FlowSegment` |
 | 흐름 조각 | 선택 범위를 클립보드로 옮기는 값 — 문단 목록이고 문단마다 텍스트 · 인라인 수식 조각(비면 빈 줄) 또는 블록 수식 하나. 텍스트는 서식을 싣지 않고 수식은 복사한 Run 서식을 싣는다. 평문은 이 값에서 파생한다(§24.2 · §37.1) | `app/src/main/java/com/starpiece/typen/domain/editor/fragment/FlowFragment.kt:FlowFragment` |
 | 앱 전용 표현 | 흐름 조각을 직렬화한 문자열 — 수식이 든 복사에서 클립 설명 extras 에 평문과 함께 실려, 앱 붙여넣기 경로가 수식을 되살리는 데 쓴다(§24.4 · §37.5) | `app/src/main/java/com/starpiece/typen/domain/editor/fragment/FlowFragmentCodec.kt:FlowFragmentCodec` |
 | 걸친 페이지 | selection 이 텍스트를 걸친 시각 페이지(PermanentPage 자신 또는 그 자식 EphemeralPage) — 흐름 구간과 그 장의 텍스트 범위(끝점 정규형)가 문서 위치 순서로 겹치면 걸친 것이다. 장 안의 문단 break 만 덮어도 걸치고, 장의 마지막 글자 뒤에서 시작하는 구간은 그 장에 걸치지 않으며, 흐름 경계만 덮은 selection 은 어느 장에도 걸치지 않는다. 두 장 이상이면 전체 선택이 걸친 장 전부로 넓어진다(§24.8) | `app/src/main/java/com/starpiece/typen/domain/editor/PageTextSelection.kt:spannedRange` |
@@ -3521,8 +3521,8 @@ carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단�
 | 선택 chrome (화면 상수) | 선택된 도형·이미지 위에 그려지는 편집 표면 일체 — 8 방향 resize 핸들 · 회전 핸들 · 선택 bounding box 테두리 · crop 미리보기 외곽선과 모서리 마크. 크기가 문서 길이가 아니라 화면 dp 로 규정되어 배율(zoom)과 무관하게 화면에서 같은 크기로 보이고 같은 면적으로 잡힌다(§27). 텍스트 선택 핸들(§24.9)과 같은 규약을 쓰되 dp 상수는 서로 독립이다 | `app/src/main/java/com/starpiece/typen/presentation/compose/screens/model/ElementHandleMetrics.kt:ElementHandleMetrics` · `app/src/main/java/com/starpiece/typen/presentation/rendering/ElementChrome.kt:ResolvedHandleChrome` |
 | 회전 핸들 오프셋 (화면 dp) | 회전 핸들 중심이 선택 bounding box 상단 중앙에서 위로 떨어지는 거리(40 dp) — 화면 상수라 hit 반경(24 dp) · 핸들 시각 반지름(8 dp) 과의 비가 배율 무관이며, 그 덕분에 회전 핸들 중심이 어떤 배율에서도 인접 상단 중앙 핸들의 hit 원 밖에 있다(§27). 텍스트 컨텍스트 메뉴의 anchor 세로 gap 과는 무관한 별개 축이다 | `app/src/main/java/com/starpiece/typen/presentation/compose/screens/model/ElementHandleMetrics.kt:ROTATION_HANDLE_OFFSET_DP` |
 | 되돌림 대상 (RevealTarget) | Undo / Redo 가 복원한 변경 지점을 owner PermanentPage 와 영역(변경 요소 자체 — 표시 자리가 오버플로 자식이면 그 오버플로 자식 순번과 함께 · 실제로 바뀐 문자 범위와 그 범위에서 사라진 조각 · 페이지 본문 영역 전체)으로 기술하는 값 — 복원 결과가 선택 필드로 운반하고 화면이 소비한다(§10.4). 요소와 문단은 문서 전역 식별자로 대조되어 다른 page 로 옮겨진 요소는 도착 page 의 변경이며, 문자 범위는 복원 후 문서의 모델 좌표(문단 식별자 + UTF-16 오프셋)다. 표시 좌표 · 형상은 골라 싣지 않는다(요소는 자기 기하를 가진 채 그대로 실린다) — 요소의 `bounds` 는 변환 이전 기준 사각형이라 화면에 보이는 자리가 아니며, 화면이 재계산 후 문서에 대한 해상으로 착지 사각형과 강조의 **표시 기하**(대상이 화면에 보이는 형상 — 줄 사각형 · 획 경로 · 도형 · 이미지 회전 사각형)를 정한다. 표시(뷰포트 배치 · 강조 렌더)의 계약 정본은 [renderer Spec](../renderer/renderer-spec.md) §23 이다 | `app/src/main/java/com/starpiece/typen/domain/editor/RevealTarget.kt:RevealTarget` · `:RevealArea` |
-| 순서 조정 (reorder) | 선택된 도형·이미지 하나를 같은 겹침 층 안에서 앞뒤로 옮기는 네 동작 — 맨 앞으로 · 앞으로 · 뒤로 · 맨 뒤로(§28.1). 층을 넘지 않으므로 손글씨 위로 올라가거나 텍스트 뒤로 내려가지 않는다. 겹침 층의 정의는 [Domain Model Spec](../domain-model/domain-model-spec.md) §11 이 소유한다 | `app/src/main/java/com/starpiece/typen/domain/document/OverlayReorder.kt:OverlayReorder` |
-| 이웃 (순서 조정) | 순서 조정 대상과 같은 겹침 층에 속한 같은 page 의 element 들 — 합성 순서에서 대상과 같은 층 값을 가진 원소만 걸러 낸 부분열이며, "한 칸" 과 "맨 앞 · 맨 뒤" 는 이 부분열 위에서 센다(§28.1) | `app/src/main/java/com/starpiece/typen/domain/document/OverlayReorder.kt:canReorder` |
+| 순서 조정 (reorder) | 선택된 도형·이미지 하나를 같은 겹침 층 안에서 앞뒤로 옮기는 네 동작 — 맨 앞으로 · 앞으로 · 뒤로 · 맨 뒤로(§28.1). 층을 넘지 않으므로 손글씨 위로 올라가거나 텍스트 뒤로 내려가지 않는다. 겹침 층의 정의는 [Domain Model Spec](../domain-model/domain-model-spec.md) §11 이 소유한다 | `core/document/src/main/kotlin/com/starpiece/typen/core/document/OverlayReorder.kt:OverlayReorder` |
+| 이웃 (순서 조정) | 순서 조정 대상과 같은 겹침 층에 속한 같은 page 의 element 들 — 합성 순서에서 대상과 같은 층 값을 가진 원소만 걸러 낸 부분열이며, "한 칸" 과 "맨 앞 · 맨 뒤" 는 이 부분열 위에서 센다(§28.1) | `core/document/src/main/kotlin/com/starpiece/typen/core/document/OverlayReorder.kt:canReorder` |
 | 순서 조정 활성 집합 | 선택 element 가 지금 받을 수 있는 순서 조정 동작의 집합 — 선택이 없으면 없음(`null`), 조작 중이면 빈 집합, 그 밖에는 명령의 `NoOp` 조건과 같은 판정으로 산출한다. 두 진입 표면이 이 한 값을 공유한다(§28.2) | `app/src/main/java/com/starpiece/typen/application/viewmodel/element/ElementTransformController.kt:enabledReorders` |
 | 최근 사용 색 | 커스텀 색 편집 팝업에서 확정해 그 팝업이 닫힐 때 대상에 남은 색, 색상 팔레트 팝업의 최근 사용 색 행에서 다시 고른 색, 스포이드 카드로 고른 색의 앱 전역 목록 — RGB 24비트 · 최신 우선 · 최대 6개이며 문서 · 표면과 무관하게 하나다. 각 표면은 자기 알파로 합성하고 자기 팔레트에 이미 있는 색을 뺀 결과를 팝업의 한 행으로 보인다. 문서 상태가 아니어서 편집 명령 · Undo · 자동 저장과 무관하다(§29) | `app/src/main/java/com/starpiece/typen/domain/preferences/RecentColorPolicy.kt:RecentColorPolicy` · `app/src/main/java/com/starpiece/typen/presentation/compose/toolbar/RecentColorRow.kt:RecentColorRow` |
 | 색상 팔레트 모달 창 | 색상 팔레트의 세 카드(색상 팔레트 팝업 · 커스텀 색 편집 팝업 · 스포이드 카드)가 뜨는 focus 를 갖는 전체 화면 대화상자 창 — 트리거 아래에 뜨는 두 팝업은 창 밖 전체를, 스포이드 카드는 고를 영역 밖을 dim 하고, 모든 입력을 막으며, 열린 동안 편집형 양보 1 을 쥐어 문서 IME 세션을 끝내되 선택을 보존한다. 세 카드는 창을 바꾸지 않고 카드만 교체된다(§18.9). §18.7 의 focus 무보유 규범의 명시 예외다 | `app/src/main/java/com/starpiece/typen/presentation/compose/toolbar/PaletteModalWindow.kt:PaletteModalWindow` |
@@ -3593,7 +3593,7 @@ carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단�
 
 **I-FP5 와의 관계**: 흐름 격리·Backspace 문단 병합 차단(I-FP5, [Domain Model Spec](../domain-model/domain-model-spec.md))은 변이 명령(Backspace)에만 적용되는 제약이며, 비변이 커서 이동(Up/Down/Left/Right)의 흐름 횡단을 제약하지 않는다(ADR-0063).
 
-**코드 대응**: `app/src/main/java/com/starpiece/typen/domain/editor/engine/CursorNavigation.kt:resolveVerticalCursor` · `app/src/main/java/com/starpiece/typen/domain/document/DocumentLookups.kt:findPreviousPermanentPage` · `app/src/main/java/com/starpiece/typen/domain/document/DocumentLookups.kt:findNextPermanentPage`
+**코드 대응**: `app/src/main/java/com/starpiece/typen/domain/editor/engine/CursorNavigation.kt:resolveVerticalCursor` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/DocumentLookups.kt:findPreviousPermanentPage` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/DocumentLookups.kt:findNextPermanentPage`
 
 ### 23.4 wrap 경계 caret 상한 (`I-EE8`) [계약]
 
@@ -3700,7 +3700,7 @@ return rects 중 하나라도 pointPageLocal 을 포함
 
 long-press 실행의 `InputMode` 무게이팅, 히트 해상 실패 시의 무dispatch, down 소비의 판정은 [Gesture Spec](../gesture/gesture-spec.md) §7.3 이 규정한다.
 
-**코드 대응**: `app/src/main/java/com/starpiece/typen/domain/editor/EditorCommand.kt:SelectWordAt` · `app/src/main/java/com/starpiece/typen/domain/editor/EditorResult.kt:WordSelected` · `app/src/main/java/com/starpiece/typen/domain/editor/EditorResult.kt:WordAbsentCaretPlaced` · `app/src/main/java/com/starpiece/typen/domain/editor/engine/SelectionEditing.kt:selectTextUnit` · `app/src/main/java/com/starpiece/typen/domain/editor/engine/SelectionEditing.kt:isPointOnGlyphAt` · `app/src/main/java/com/starpiece/typen/domain/editor/ExecutionOutcomeReasons.kt:SELECT_WORD_AT_UNRESOLVABLE_REASON` · `app/src/main/java/com/starpiece/typen/domain/editor/TextBoundaryResolver.kt:wordRangeAt` · `app/src/main/java/com/starpiece/typen/domain/editor/TextBoundaryResolver.kt:TextUnitRange` · `app/src/main/java/com/starpiece/typen/domain/document/ParagraphLookups.kt:plainText` · `app/src/main/java/com/starpiece/typen/presentation/compose/screens/layers/EditorInputLayer.kt:dispatchSelectTextAtScreenPixel`
+**코드 대응**: `app/src/main/java/com/starpiece/typen/domain/editor/EditorCommand.kt:SelectWordAt` · `app/src/main/java/com/starpiece/typen/domain/editor/EditorResult.kt:WordSelected` · `app/src/main/java/com/starpiece/typen/domain/editor/EditorResult.kt:WordAbsentCaretPlaced` · `app/src/main/java/com/starpiece/typen/domain/editor/engine/SelectionEditing.kt:selectTextUnit` · `app/src/main/java/com/starpiece/typen/domain/editor/engine/SelectionEditing.kt:isPointOnGlyphAt` · `app/src/main/java/com/starpiece/typen/domain/editor/ExecutionOutcomeReasons.kt:SELECT_WORD_AT_UNRESOLVABLE_REASON` · `app/src/main/java/com/starpiece/typen/domain/editor/TextBoundaryResolver.kt:wordRangeAt` · `app/src/main/java/com/starpiece/typen/domain/editor/TextBoundaryResolver.kt:TextUnitRange` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/ParagraphLookups.kt:plainText` · `app/src/main/java/com/starpiece/typen/presentation/compose/screens/layers/EditorInputLayer.kt:dispatchSelectTextAtScreenPixel`
 
 ### 24.2 선택 조각 추출 — `extractSelectedFragment` [계약]
 
@@ -3721,7 +3721,7 @@ long-press 실행의 `InputMode` 무게이팅, 히트 해상 실패 시의 무di
 
 흐름 경계를 문단 경계로 적으므로, 흐름을 넘는 범위를 잘라내 같은 자리에 붙여 넣으면 원래 구조로 돌아오지 않는다 — 클립보드는 흐름 경계를 싣지 못해 붙여넣기(§4.1.4 선택 대체 · §37)가 끝 흐름의 내용을 시작 흐름 안의 새 문단으로 넣는다.
 
-**흐름 구간 분해 소유**: selection 범위를 흐름 구간으로 나누는 규칙은 `Document.flowSegmentsBetween`(`domain/document`) 하나가 정의한다 — 정렬은 하지 않고 Document 순서로 정렬된 두 점을 받으며, 어느 끝점이든 소유 PermanentPage 로 해상되지 않거나 두 점이 역순이면 `null` 이다. 구간의 char offset 은 범위 검사 없이 실리고, 범위 밖 offset 의 처분(추출 clamp · 삭제 NoOp · 화면 좌표 clamp)은 소비자 정책이다. 소비자는 `LayoutEngine` 의 선택 하이라이트 산출, 본 절의 추출, `DeleteSelection`(§4.2.4), 두 서식 명령(§4.3), 걸친 페이지 판정(§24.8), 툴바 서식 표시의 선택 범위 서식 요약(§11.4.3)이다.
+**흐름 구간 분해 소유**: selection 범위를 흐름 구간으로 나누는 규칙은 `Document.flowSegmentsBetween`(`core/document`) 하나가 정의한다 — 정렬은 하지 않고 Document 순서로 정렬된 두 점을 받으며, 어느 끝점이든 소유 PermanentPage 로 해상되지 않거나 두 점이 역순이면 `null` 이다. 구간의 char offset 은 범위 검사 없이 실리고, 범위 밖 offset 의 처분(추출 clamp · 삭제 NoOp · 화면 좌표 clamp)은 소비자 정책이다. 소비자는 `LayoutEngine` 의 선택 하이라이트 산출, 본 절의 추출, `DeleteSelection`(§4.2.4), 두 서식 명령(§4.3), 걸친 페이지 판정(§24.8), 툴바 서식 표시의 선택 범위 서식 요약(§11.4.3)이다.
 
 **default body 를 두지 않는다.** 무동작 fallback 은 복사가 아무것도 싣지 않는 침묵 결함이 되므로, 구현체가 이 멤버를 반드시 채우도록 추상 멤버로 남긴다(§13.1 `rebindLayoutEngine` 과 같은 근거).
 
@@ -3729,7 +3729,7 @@ long-press 실행의 `InputMode` 무게이팅, 히트 해상 실패 시의 무di
 
 `orderSelectionByDocumentPosition(document, selection): OrderedSelection` 과 그 보조 `absoluteParagraphIndex` 는 `domain/editor/SelectionOrdering.kt` 가 소유하는 **selection 문서 순서 정렬의 단일 SSoT** 다. anchor / focus 의 문서 순서 비교는 `Document.pages` 안 `PermanentPage.flow.paragraphs` 의 문단 index 누적으로 수행한다. 소비자는 일곱이다 — 본 절의 추출, 화면이 선택 기하를 질의하기 전 수행하는 정규화(§24.3), `AlignSelectionFocus` 의 역할 정렬(§24.9), `orderSelectionEndpoints`(§4.2.4 `DeleteSelection` 과 §4.3 서식 적용이 쓰는 owner 해상 전 정렬), `SelectionFormat.insertionBase`(§4.1.4 삽입 base 서식), 그리고 `PageTextSelection.anchorPoint` 와 `PageTextSelection.isFullySelected`(§24.8 대상 페이지 권위·전부 선택 판정). `PageTextSelection.spannedRange`(§24.8 걸친 페이지 판정)와 `SelectionFormat.summarize`(§11.4.3 선택 범위 서식 요약)는 아래 null 전파 변형을 직접 쓴다. 화면 정규화 소비자(§24.3)가 필수인 이유는 `LayoutEngine.resolveSelectionBounds` 가 역순 입력에 빈 결과를 돌려주고 정상화 책임을 Editor 영역으로 명시하기 때문이다. `orderSelectionEndpoints` 는 이 SSoT 를 감싸는 **null 강등 래퍼(위임)** 위상이다 — 동일 문단 안 selection 은 owner 해상 없이 charOffset 만 비교해 단축하고(owner 해상은 이 갈래에서 수행되지 않으므로 호출자가 그 사실을 알고 별도로 검사해야 한다), 다른 문단 selection 은 SSoT 의 null 전파 변형 `orderSelectionByDocumentPositionOrNull`(양 끝점의 `absoluteParagraphIndex` 를 한 번씩만 구해 하나라도 미해상이면 `null`)에 위임한다 — 새 정렬 알고리즘도 null 검사용 index 재계산도 두지 않는다.
 
-**코드 대응**: `app/src/main/java/com/starpiece/typen/domain/editor/EditorEngine.kt:extractSelectedFragment` · `app/src/main/java/com/starpiece/typen/domain/editor/EditorEngineImpl.kt:extractSelectedFragment` · `app/src/main/java/com/starpiece/typen/domain/editor/SelectionFragment.kt:extract` · `app/src/main/java/com/starpiece/typen/domain/editor/fragment/FlowFragment.kt:FlowFragment` · `app/src/main/java/com/starpiece/typen/domain/editor/SelectionOrdering.kt:orderSelectionByDocumentPosition` · `app/src/main/java/com/starpiece/typen/domain/editor/SelectionOrdering.kt:orderSelectionByDocumentPositionOrNull` · `app/src/main/java/com/starpiece/typen/domain/editor/SelectionOrdering.kt:absoluteParagraphIndex` · `app/src/main/java/com/starpiece/typen/domain/editor/SelectionOrdering.kt:orderSelectionEndpoints` · `app/src/main/java/com/starpiece/typen/domain/document/FlowSegments.kt:flowSegmentsBetween`
+**코드 대응**: `app/src/main/java/com/starpiece/typen/domain/editor/EditorEngine.kt:extractSelectedFragment` · `app/src/main/java/com/starpiece/typen/domain/editor/EditorEngineImpl.kt:extractSelectedFragment` · `app/src/main/java/com/starpiece/typen/domain/editor/SelectionFragment.kt:extract` · `app/src/main/java/com/starpiece/typen/domain/editor/fragment/FlowFragment.kt:FlowFragment` · `app/src/main/java/com/starpiece/typen/domain/editor/SelectionOrdering.kt:orderSelectionByDocumentPosition` · `app/src/main/java/com/starpiece/typen/domain/editor/SelectionOrdering.kt:orderSelectionByDocumentPositionOrNull` · `app/src/main/java/com/starpiece/typen/domain/editor/SelectionOrdering.kt:absoluteParagraphIndex` · `app/src/main/java/com/starpiece/typen/domain/editor/SelectionOrdering.kt:orderSelectionEndpoints` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/FlowSegments.kt:flowSegmentsBetween`
 
 관련 ADR: [ADR-0134](../../Decisions/ADR-0134-흐름횡단텍스트선택의개방과범위편집의흐름별구간처리.md)(흐름 경계 = 줄바꿈 · 흐름 구간 분해)(§17).
 
@@ -4116,7 +4116,7 @@ Compose 의 `BasicTextField` 는 recomposition 시점에 자신의 `EditingBuffe
 - **입력은 정수 mm, 표시는 저장값 실값이다** — 입력 필터는 정수 문자열(빈 문자열 포함)만 받으므로 화면 입력으로 도달하는 값은 정수 mm 뿐이고, 저장값이 비정수인 필드(범위 밖 로드 문서의 실치수 · 비정수 카탈로그값을 가진 여백 프리셋 · 본문 하한 접힘값)는 소수 1 자리로 실값을 그대로 보인다 — 표시를 위해 값을 반올림하지 않으며, 편집 없는 focus 이탈은 소수 표시값을 건드리지 않는다. 소수 표시값을 편집하면 첫 편집에서 소수부가 떨어져(소수점 앞 정수부만 남는다) 정수 입력으로 이어지고, 정수 표시값에 소수점을 넣는 편집은 거부되어 필드가 그대로다. 소프트 키보드에는 정수 입력 힌트를 준다.
 - **붙여넣기는 되돌아가지 않는다** — mm 필드의 텍스트는 붙여넣기(하드웨어 Ctrl+V · 텍스트 메뉴) · 잘라내기 · 필드 되돌리기 · IME 입력이 함께 편집하는 한 상태다. 그래서 붙여넣은 직후 IME 의 편집 명령(조합 확정 등)이 와도 붙여넣기 전 텍스트로 되돌아가지 않고, 이어지는 확정은 붙여넣은 값을 확정한다. 붙여넣은 문자열도 같은 입력 필터를 지나 위 정수 입력 규칙(소수 표시값에서 벗어나는 첫 편집의 절사 포함)을 그대로 따르므로, 숫자가 아닌 문자열은 통째로 거부된다. 결정 근거는 [ADR-0197](../../Decisions/ADR-0197-레거시텍스트필드의상태기반예방전환과붙여넣기되울림종결.md) 가 소유한다.
 
-**코드 대응**: `app/src/main/java/com/starpiece/typen/presentation/compose/toolbar/LayoutTab.kt:LayoutTab` · `app/src/main/java/com/starpiece/typen/presentation/compose/toolbar/LayoutTab.kt:PageSizeDropdown` · `app/src/main/java/com/starpiece/typen/presentation/compose/toolbar/LayoutTab.kt:PageSizeInputFields` · `app/src/main/java/com/starpiece/typen/presentation/compose/toolbar/LayoutTab.kt:MmTextField` · `app/src/main/java/com/starpiece/typen/presentation/compose/toolbar/LayoutTab.kt:withContentFloor` · `app/src/main/java/com/starpiece/typen/presentation/compose/toolbar/LayoutTab.kt:MIN_CONTENT_EXTENT_EMU` · `app/src/main/java/com/starpiece/typen/presentation/compose/toolbar/LayoutTab.kt:MIN_PAGE_DIMENSION_EMU` · `app/src/main/java/com/starpiece/typen/presentation/compose/toolbar/LayoutTab.kt:MAX_PAGE_DIMENSION_EMU` · `app/src/main/java/com/starpiece/typen/presentation/compose/toolbar/LayoutTab.kt:clampPageDimensionEmu` · `app/src/main/java/com/starpiece/typen/presentation/compose/toolbar/LayoutTab.kt:dimensionLabel` · `app/src/main/java/com/starpiece/typen/domain/layout/model/PageSizePreset.kt:PageSizePreset` · `app/src/main/java/com/starpiece/typen/domain/document/model/PageSettings.kt:withPageSize` · `app/src/main/java/com/starpiece/typen/domain/document/model/PageSettings.kt:clampedTo` · `app/src/main/java/com/starpiece/typen/presentation/compose/toolbar/ToolbarPanel.kt:ToolbarPanel`
+**코드 대응**: `app/src/main/java/com/starpiece/typen/presentation/compose/toolbar/LayoutTab.kt:LayoutTab` · `app/src/main/java/com/starpiece/typen/presentation/compose/toolbar/LayoutTab.kt:PageSizeDropdown` · `app/src/main/java/com/starpiece/typen/presentation/compose/toolbar/LayoutTab.kt:PageSizeInputFields` · `app/src/main/java/com/starpiece/typen/presentation/compose/toolbar/LayoutTab.kt:MmTextField` · `app/src/main/java/com/starpiece/typen/presentation/compose/toolbar/LayoutTab.kt:withContentFloor` · `app/src/main/java/com/starpiece/typen/presentation/compose/toolbar/LayoutTab.kt:MIN_CONTENT_EXTENT_EMU` · `app/src/main/java/com/starpiece/typen/presentation/compose/toolbar/LayoutTab.kt:MIN_PAGE_DIMENSION_EMU` · `app/src/main/java/com/starpiece/typen/presentation/compose/toolbar/LayoutTab.kt:MAX_PAGE_DIMENSION_EMU` · `app/src/main/java/com/starpiece/typen/presentation/compose/toolbar/LayoutTab.kt:clampPageDimensionEmu` · `app/src/main/java/com/starpiece/typen/presentation/compose/toolbar/LayoutTab.kt:dimensionLabel` · `app/src/main/java/com/starpiece/typen/domain/layout/model/PageSizePreset.kt:PageSizePreset` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/PageSettings.kt:withPageSize` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/PageSettings.kt:clampedTo` · `app/src/main/java/com/starpiece/typen/presentation/compose/toolbar/ToolbarPanel.kt:ToolbarPanel`
 
 ### 26.5 페이지 밖으로 나간 element [계약]
 
@@ -4126,7 +4126,7 @@ Compose 의 `BasicTextField` 는 recomposition 시점에 자신의 `EditingBuffe
 
 페이지 밖에 놓인 도형·이미지(기존 문서를 열었을 때 — 로드는 보정하지 않는다)의 본체도 잘려 보이지 않고, **이미 선택된 element 가 아니면** 조작으로 닿을 수 없다(페이지 사각형 밖의 down 은 element 첫 선택을 일으키지 않는다). 이미 선택된 element 는 선택 테두리와 핸들이 페이지 밖에서도 그려지며, 그 안쪽은 본체가 보이지 않아도 핸들·본체 모두 잡힌다 — 단 **문서 주축 범위 밖**(상하 배열은 첫 페이지 위 · 마지막 페이지 아래, 좌우 배열은 첫 페이지 왼쪽 · 마지막 페이지 오른쪽)에서는 핸들만 잡히고 본체는 잡히지 않는다(본체 재-grab 은 페이지 hit 뒤라 문서 주축 범위 안에서만 판정한다 — [Gesture Spec](../gesture/gesture-spec.md) §5.3). 상하 배열에서 첫 페이지 윗변에 붙은 element 의 회전 핸들(윗변 위 40dp)도 이렇게 잡힌다. 그 element 는 모델에 그대로 남는다.
 
-**코드 대응**: `app/src/main/java/com/starpiece/typen/domain/document/model/PageElement.kt:translatedIntoPage` · `app/src/main/java/com/starpiece/typen/presentation/compose/screens/layers/EditorInputLayer.kt:resolveHit` · `app/src/main/java/com/starpiece/typen/presentation/compose/screens/layers/EditorInputLayer.kt:isTapOutsidePageRect` · `app/src/main/java/com/starpiece/typen/application/viewmodel/element/ElementTransformController.kt:containsBody`
+**코드 대응**: `app/src/main/java/com/starpiece/typen/domain/layout/ElementPageTranslation.kt:translatedIntoPage` · `app/src/main/java/com/starpiece/typen/presentation/compose/screens/layers/EditorInputLayer.kt:resolveHit` · `app/src/main/java/com/starpiece/typen/presentation/compose/screens/layers/EditorInputLayer.kt:isTapOutsidePageRect` · `app/src/main/java/com/starpiece/typen/application/viewmodel/element/ElementTransformController.kt:containsBody`
 
 관련 ADR: [ADR-0163](../../Decisions/ADR-0163-용지변경시도형이미지페이지안밀어넣기와손글씨로드무보정.md) · [ADR-0122](../../Decisions/ADR-0122-선택element의pageagnostic조작도달성과첫선택의페이지사각형한정.md) · [ADR-0172](../../Decisions/ADR-0172-문서위아래밖포인터의연속좌표와선택핸들도달성.md)(문서 밖 핸들만 · 본체 제외)(§17).
 
@@ -4152,7 +4152,7 @@ Editor 좌측 페이지 패널은 페이지별 용지 · 방향을 반영하지 
 - **표출 위치와 표시 형태**: 항목 첫 줄(이름) · 둘째 줄(용지는 카탈로그 치수 부제, 여백은 카탈로그 여백 설명) 아래 셋째 줄이며, 둘째 줄과 같은 보조 스타일이다. 기본 구성(A4 + 보통)에서는 두 드롭다운 모두 고지가 없다. 고지 줄은 프리셋 이름을 접미로 하는 테스트 태그로 식별한다 — 고지 문자열은 프리셋 간에 같을 수 있어 텍스트 단독 식별이 불안정하다.
 - 고지는 **지금 상태 기준의 예고**다 — 같은 프리셋이 문서마다 다른 고지를 달 수 있고, 현재 페이지 설정이 바뀌면 문면도 바뀐다.
 
-**코드 대응**: `app/src/main/java/com/starpiece/typen/presentation/compose/toolbar/LayoutTab.kt:presetClampNotice` · `app/src/main/java/com/starpiece/typen/presentation/compose/toolbar/LayoutTab.kt:pagePresetMarginPreview` · `app/src/main/java/com/starpiece/typen/presentation/compose/toolbar/LayoutTab.kt:marginPresetPreview` · `app/src/main/java/com/starpiece/typen/presentation/compose/toolbar/LayoutTab.kt:PageSizeDropdown` · `app/src/main/java/com/starpiece/typen/presentation/compose/toolbar/LayoutTab.kt:MarginPresetDropdown` · `app/src/main/java/com/starpiece/typen/presentation/compose/toolbar/LayoutTab.kt:LayoutTabTestTags` · `app/src/main/java/com/starpiece/typen/presentation/compose/toolbar/LayoutTab.kt:applyPagePreset` · `app/src/main/java/com/starpiece/typen/presentation/compose/toolbar/LayoutTab.kt:applyMarginPreset` · `app/src/main/java/com/starpiece/typen/presentation/compose/toolbar/LayoutTab.kt:withContentFloor` · `app/src/main/java/com/starpiece/typen/domain/document/model/PageSettings.kt:clampedTo` · `app/src/main/java/com/starpiece/typen/domain/layout/model/MarginPreset.kt:MarginPreset`
+**코드 대응**: `app/src/main/java/com/starpiece/typen/presentation/compose/toolbar/LayoutTab.kt:presetClampNotice` · `app/src/main/java/com/starpiece/typen/presentation/compose/toolbar/LayoutTab.kt:pagePresetMarginPreview` · `app/src/main/java/com/starpiece/typen/presentation/compose/toolbar/LayoutTab.kt:marginPresetPreview` · `app/src/main/java/com/starpiece/typen/presentation/compose/toolbar/LayoutTab.kt:PageSizeDropdown` · `app/src/main/java/com/starpiece/typen/presentation/compose/toolbar/LayoutTab.kt:MarginPresetDropdown` · `app/src/main/java/com/starpiece/typen/presentation/compose/toolbar/LayoutTab.kt:LayoutTabTestTags` · `app/src/main/java/com/starpiece/typen/presentation/compose/toolbar/LayoutTab.kt:applyPagePreset` · `app/src/main/java/com/starpiece/typen/presentation/compose/toolbar/LayoutTab.kt:applyMarginPreset` · `app/src/main/java/com/starpiece/typen/presentation/compose/toolbar/LayoutTab.kt:withContentFloor` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/PageSettings.kt:clampedTo` · `app/src/main/java/com/starpiece/typen/domain/layout/model/MarginPreset.kt:MarginPreset`
 
 ---
 
@@ -4235,7 +4235,7 @@ base 점 산출(회전 4 꼭짓점의 AABB 상·하 중앙)·배치 사다리·P
 
 **조건부 성립**: 화면 상수성은 element 자신의 변형 배율이 1 인 경우에 성립한다. `ElementTransform` 의 scale 은 렌더에서 캔버스 배율로, hit 에서 좌표 역변환으로 적용되고 chrome 길이·판정 반경에는 적용되지 않으므로, scale ≠ 1 인 element 위에서는 chrome 이 그 배율만큼 함께 확대되어 보이고 같은 비율로 잡힌다. 현행 UI 의 리사이즈는 `bounds` 재작성으로 처리해 신규 element 의 scale 은 1 이며, 이 비대칭의 해소는 본 절의 범위 밖이다 — 계약이 무조건 성립한다고 적으면 거짓이 된다.
 
-**코드 대응**: `app/src/main/java/com/starpiece/typen/presentation/image/rendering/ImageRendererImpl.kt:renderCropPreview` · `app/src/main/java/com/starpiece/typen/domain/layout/model/ElementTransform.kt:ElementTransform`
+**코드 대응**: `app/src/main/java/com/starpiece/typen/presentation/image/rendering/ImageRendererImpl.kt:renderCropPreview` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/geometry/ElementTransform.kt:ElementTransform`
 
 관련 ADR: [ADR-0128](../../Decisions/ADR-0128-element선택chrome의화면dp고정과핸들겹침최근접판정.md)(주 소유) · [ADR-0114](../../Decisions/ADR-0114-텍스트선택핸들드래그확장모델과드래그중메뉴프레임게이트.md)(텍스트 축 원 규약 — 본 절이 부분 확장하며 대체하지 않는다) · [ADR-0122](../../Decisions/ADR-0122-선택element의pageagnostic조작도달성과첫선택의페이지사각형한정.md)(판정 정의역, 무대체)(§17).
 
@@ -4245,7 +4245,7 @@ base 점 산출(회전 4 꼭짓점의 AABB 상·하 중앙)·배치 사다리·P
 
 선택된 도형·이미지를 같은 겹침 층 안에서 앞뒤로 옮기는 계약이다. 겹침 층은 페이지 overlay 의 합성 1차 구분으로, 도형·이미지 층이 아래 · 손글씨 층이 위이고 텍스트는 둘 다보다 아래다 — 층의 정의와 element 종류별 층 값 배정은 [Domain Model Spec](../domain-model/domain-model-spec.md) §3.9 · §11 이, 합성 순서(겹침 층 → 층 안 `overlays` 리스트 순서)의 렌더 계약은 [renderer Spec](../renderer/renderer-spec.md) §4.3 이 소유한다. 이 절은 그 합성 순서 위에서 사용자가 층 안 앞뒤를 바꾸는 명령 · 활성 판정 · 진입 표면 · 첫 선택 · 표시 귀결 · Undo 를 정한다.
 
-코드 대응: `app/src/main/java/com/starpiece/typen/domain/editor/EditorCommand.kt:ReorderOverlay` · `app/src/main/java/com/starpiece/typen/domain/document/OverlayReorder.kt:OverlayReorder`
+코드 대응: `app/src/main/java/com/starpiece/typen/domain/editor/EditorCommand.kt:ReorderOverlay` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/OverlayReorder.kt:OverlayReorder`
 
 ### 28.1 명령과 네 연산 [계약]
 
@@ -4270,7 +4270,7 @@ base 점 산출(회전 4 꼭짓점의 AABB 상·하 중앙)·배치 사다리·P
 - **Success** — `overlays` 만 새 순서로 교체한 PermanentPage 로 바꾼다. `flow` · `pageSettings` 는 인스턴스를 그대로 두고 cursor · selection 도 그대로다. 텍스트 흐름과 무관하므로 reflow 가 없고, 대상이 이미 overlay 를 가진 PermanentPage 라 격상도 없다.
 - **NoOp** — Page 부재 · EphemeralPage(`I-EP1` — overlay 가 없다) · 그 방향으로 더 옮길 곳이 없음(대상 부재 포함). 세 경우 모두 입력 Document **인스턴스를 그대로** 돌려준다 — 문서가 dirty 가 되지 않고 Undo entry 도 생기지 않는다.
 
-코드 대응: `app/src/main/java/com/starpiece/typen/domain/editor/EditorCommand.kt:ReorderOverlay` · `app/src/main/java/com/starpiece/typen/domain/editor/engine/OverlayEditing.kt:reorder` · `:reorderOverlayInPermanentPage` · `app/src/main/java/com/starpiece/typen/domain/document/OverlayReorder.kt:reordered` · `:canReorder`
+코드 대응: `app/src/main/java/com/starpiece/typen/domain/editor/EditorCommand.kt:ReorderOverlay` · `app/src/main/java/com/starpiece/typen/domain/editor/engine/OverlayEditing.kt:reorder` · `:reorderOverlayInPermanentPage` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/OverlayReorder.kt:reordered` · `:canReorder`
 
 ### 28.2 활성 집합 — 명령의 NoOp 조건과 같은 판정 [계약]
 
@@ -4288,7 +4288,7 @@ UI 가 어느 동작을 누를 수 있게 둘지는 **명령이 NoOp 이 되는�
 
 선택은 element 식별자로 유지되므로 순서를 바꾼 뒤에도 같은 element 가 선택 상태로 남고, 활성 집합은 새 순서에서 다시 산출된다 — 끝에 닿은 방향이 그 자리에서 비활성이 된다.
 
-코드 대응: `app/src/main/java/com/starpiece/typen/domain/document/OverlayReorder.kt:enabledReorders` · `app/src/main/java/com/starpiece/typen/application/viewmodel/element/ElementTransformController.kt:enabledReorders` · `:reorder` · `app/src/main/java/com/starpiece/typen/application/viewmodel/ShapeViewModel.kt:shapeEnabledReorders` · `:reorderSelectedShape` · `app/src/main/java/com/starpiece/typen/application/viewmodel/ImageViewModel.kt:imageEnabledReorders` · `:reorderSelectedImage`
+코드 대응: `core/document/src/main/kotlin/com/starpiece/typen/core/document/OverlayReorder.kt:enabledReorders` · `app/src/main/java/com/starpiece/typen/application/viewmodel/element/ElementTransformController.kt:enabledReorders` · `:reorder` · `app/src/main/java/com/starpiece/typen/application/viewmodel/ShapeViewModel.kt:shapeEnabledReorders` · `:reorderSelectedShape` · `app/src/main/java/com/starpiece/typen/application/viewmodel/ImageViewModel.kt:imageEnabledReorders` · `:reorderSelectedImage`
 
 ### 28.3 진입 표면 두 곳 [계약]
 
@@ -4320,7 +4320,7 @@ UI 가 어느 동작을 누를 수 있게 둘지는 **명령이 NoOp 이 되는�
 
 새로 넣은 도형·이미지와 다른 page 로 옮긴 element 는 대상 page `overlays` 의 끝에 붙으므로 **그 층의 맨 위**에 놓인다 — 손글씨는 여전히 그 위다. 새 손글씨 획도 손글씨 층의 맨 위에 놓인다. 층 값은 생산 시점에 element 종류가 정하며, 이동 · 변형 · 순서 조정은 층 값을 바꾸지 않는다.
 
-코드 대응: `app/src/main/java/com/starpiece/typen/domain/editor/engine/OverlayEditing.kt:addOverlayToPermanentPage` · `:relocate` · `app/src/main/java/com/starpiece/typen/domain/document/model/StackingTier.kt:StackingTier`
+코드 대응: `app/src/main/java/com/starpiece/typen/domain/editor/engine/OverlayEditing.kt:addOverlayToPermanentPage` · `:relocate` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/StackingTier.kt:StackingTier`
 
 ### 28.6 조작 중 · 그리기 미리보기의 표시 [계약]
 
@@ -4460,7 +4460,7 @@ UI 가 어느 동작을 누를 수 있게 둘지는 **명령이 NoOp 이 되는�
 
 선택 element 의 스타일 변경(선 두께 · 패턴 · cap · join · 색, 이미지 테두리)은 단발 교체 커밋(`ElementTransformController.replace`)이 dispatch 직전 새 스타일의 잉크 경계를 owner 페이지 안으로 평행 이동한다 — 두께를 키우거나 테두리를 더해 잉크가 벽 밖이 되면 늘어난 돌출량만큼 안으로 옮겨진다. 기준 사각형은 dispatch 대상과 같은 owner 의 페이지 사각형이다. 잉크가 이미 페이지 밖이던 element(로드 무보정으로 열린 걸친 element — 표시 rect 는 페이지 안이지만 선 바깥이 벽 밖에 걸친 채 저장된 도형 포함)는 색만 바꿔도 이 커밋에서 들어온다 — §30.4 에서 grab 시점에 이미 밖이던 element 를 놓는 순간 들이는 처분과 같은 규칙이다. 잉크가 페이지 안에 있고 새 스타일도 안이면 위치는 그대로다(같은 인스턴스). crop 세션 커밋(`commitCrop`)도 이 커밋을 거친다.
 
-**코드 대응**: `app/src/main/java/com/starpiece/typen/application/viewmodel/element/ElementTransformController.kt:move` · `app/src/main/java/com/starpiece/typen/application/viewmodel/element/ElementTransformController.kt:rebaseOwner` · `app/src/main/java/com/starpiece/typen/application/viewmodel/element/ElementTransformController.kt:resize` · `app/src/main/java/com/starpiece/typen/application/viewmodel/element/ElementTransformController.kt:crop` · `app/src/main/java/com/starpiece/typen/application/viewmodel/element/ElementTransformController.kt:finishTransform` · `app/src/main/java/com/starpiece/typen/application/viewmodel/element/ElementTransformController.kt:commitCrop` · `app/src/main/java/com/starpiece/typen/application/viewmodel/element/ElementTransformController.kt:replace` · `app/src/main/java/com/starpiece/typen/domain/document/model/PageElement.kt:inkBoundsEmu` · `app/src/main/java/com/starpiece/typen/domain/layout/ElementPagePlacement.kt:wallSlideDelta` · `app/src/main/java/com/starpiece/typen/application/viewmodel/element/ImageCropGeometry.kt:adjustCropRect` · `app/src/main/java/com/starpiece/typen/presentation/compose/screens/layers/EditorInputLayer.kt:reattributeOwnerToPointerBand` · `app/src/main/java/com/starpiece/typen/domain/editor/engine/Formatting.kt:applyPageSettings` · `app/src/main/java/com/starpiece/typen/domain/document/model/PageElement.kt:translatedIntoPage` · `app/src/main/java/com/starpiece/typen/domain/layout/ElementPagePlacement.kt:ElementPagePlacement`
+**코드 대응**: `app/src/main/java/com/starpiece/typen/application/viewmodel/element/ElementTransformController.kt:move` · `app/src/main/java/com/starpiece/typen/application/viewmodel/element/ElementTransformController.kt:rebaseOwner` · `app/src/main/java/com/starpiece/typen/application/viewmodel/element/ElementTransformController.kt:resize` · `app/src/main/java/com/starpiece/typen/application/viewmodel/element/ElementTransformController.kt:crop` · `app/src/main/java/com/starpiece/typen/application/viewmodel/element/ElementTransformController.kt:finishTransform` · `app/src/main/java/com/starpiece/typen/application/viewmodel/element/ElementTransformController.kt:commitCrop` · `app/src/main/java/com/starpiece/typen/application/viewmodel/element/ElementTransformController.kt:replace` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/PageElement.kt:inkBoundsEmu` · `app/src/main/java/com/starpiece/typen/domain/layout/ElementPagePlacement.kt:wallSlideDelta` · `app/src/main/java/com/starpiece/typen/application/viewmodel/element/ImageCropGeometry.kt:adjustCropRect` · `app/src/main/java/com/starpiece/typen/presentation/compose/screens/layers/EditorInputLayer.kt:reattributeOwnerToPointerBand` · `app/src/main/java/com/starpiece/typen/domain/editor/engine/Formatting.kt:applyPageSettings` · `app/src/main/java/com/starpiece/typen/domain/layout/ElementPageTranslation.kt:translatedIntoPage` · `app/src/main/java/com/starpiece/typen/domain/layout/ElementPagePlacement.kt:ElementPagePlacement`
 
 관련 ADR: [ADR-0162](../../Decisions/ADR-0162-도형이미지배치경계의owner페이지사각형한정과포인터기준페이지전환.md)(주 소유 — 배치 경계 규칙 · 벽 · 포인터 기준 전환 · 커밋 평행 이동) · [ADR-0169](../../Decisions/ADR-0169-리사이즈crop벽따라미끄러짐의축기준1D풀이와튐없음보장.md)(리사이즈·crop 벽 따라 미끄러짐 — §30.3) · [ADR-0171](../../Decisions/ADR-0171-crop벽따라미끄러짐의단일규칙적용과원본끝포화의창산식소유.md)(crop 단일 규칙 · 뒤처짐 — §30.3) · [ADR-0170](../../Decisions/ADR-0170-다각형리사이즈의거울상뒤집힘.md)(다각형 뒤집힘 — §30.3) · [ADR-0172](../../Decisions/ADR-0172-문서위아래밖포인터의연속좌표와선택핸들도달성.md)(문서 위 · 아래 밖 포인터 — §30.1 · §30.2 · §30.3) · [ADR-0168](../../Decisions/ADR-0168-배치판정입력의잉크경계와선폭반영.md)(판정 입력 = 잉크 경계 · 스타일 변경 커밋 — §30 본문 · §30.6) · [ADR-0163](../../Decisions/ADR-0163-용지변경시도형이미지페이지안밀어넣기와손글씨로드무보정.md)(용지 변경 · 손글씨 · 로드) · [ADR-0164](../../Decisions/ADR-0164-페이지설정변경항목의되돌림대상페이지전체우선.md)(되돌림 강조)(§17).
 
@@ -4551,7 +4551,7 @@ IME 가 아직 확정하지 않은 글자(조합 중인 글자 — §22 "조합 
 
 ViewModel 이 해제되면(`onCleared`) 설치된 저장소의 보유를 닫고 그 참조를 원본을 쥐지 않는 닫힌 저장소로 바꾸며, 상주 관리자도 저장소 참조를 놓는다. 해제된 ViewModel 을 화면 쪽 내부 상태가 다음 편집 화면까지 붙들어도 문서 원본에 닿는 길이 남지 않는다. 대체 저장소는 닫힌 보유처럼 응답한다 — 해제 뒤 예약 없이 도는 자동 저장은 보유를 얻지 못해 저장을 건너뛰고(실패로 기록하지 않는다), 화면 이탈 flush 는 해제 전에 예약한 보유로 저장한다(§12.2).
 
-코드 대응: `app/src/main/java/com/starpiece/typen/application/residency/ResidencyController.kt:ResidencyController` · `app/src/main/java/com/starpiece/typen/application/residency/BodyLayout.kt:BodyLayout` · `app/src/main/java/com/starpiece/typen/application/residency/ResidencyBudget.kt:ResidencyBudget` · `app/src/main/java/com/starpiece/typen/domain/document/body/ResidencyPlanner.kt:ResidencyPlanner` · `app/src/main/java/com/starpiece/typen/application/residency/ReleasedBodyStore.kt:ReleasedBodyStore` · `app/src/main/java/com/starpiece/typen/application/viewmodel/EditorViewModel.kt:EditorViewModel` · `app/src/test/java/com/starpiece/typen/application/residency/ResidencyControllerTest.kt` · `app/src/test/java/com/starpiece/typen/application/residency/ResidencyControllerMemoTest.kt` · `app/src/test/java/com/starpiece/typen/application/residency/ResidencyControllerReleaseGuardTest.kt` · `app/src/test/java/com/starpiece/typen/domain/document/body/ResidencyPlannerTest.kt` · `app/src/test/java/com/starpiece/typen/application/viewmodel/EditorViewModelReleaseGuardTest.kt`
+코드 대응: `app/src/main/java/com/starpiece/typen/application/residency/ResidencyController.kt:ResidencyController` · `app/src/main/java/com/starpiece/typen/application/residency/BodyLayout.kt:BodyLayout` · `app/src/main/java/com/starpiece/typen/application/residency/ResidencyBudget.kt:ResidencyBudget` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/body/ResidencyPlanner.kt:ResidencyPlanner` · `app/src/main/java/com/starpiece/typen/application/residency/ReleasedBodyStore.kt:ReleasedBodyStore` · `app/src/main/java/com/starpiece/typen/application/viewmodel/EditorViewModel.kt:EditorViewModel` · `app/src/test/java/com/starpiece/typen/application/residency/ResidencyControllerTest.kt` · `app/src/test/java/com/starpiece/typen/application/residency/ResidencyControllerMemoTest.kt` · `app/src/test/java/com/starpiece/typen/application/residency/ResidencyControllerReleaseGuardTest.kt` · `core/document/src/test/kotlin/com/starpiece/typen/core/document/body/ResidencyPlannerTest.kt` · `app/src/test/java/com/starpiece/typen/application/viewmodel/EditorViewModelReleaseGuardTest.kt`
 
 ---
 
@@ -4626,13 +4626,13 @@ ViewModel 이 해제되면(`onCleared`) 설치된 저장소의 보유를 닫고 
 
 수식은 실제 크기로 조판하므로(크기가 무효 판정 키에 든다) 글자 크기가 바뀐 수식의 저장 결과는 무효가 된다. 서식 명령(`ApplyTextFormat` · `ApplyTextFormatToPrecedingText`)은 적용 전 · 뒤 문단을 비교해 **글자 크기가 바뀐 수식 Run 만** 새 크기로 그 명령 안에서 동기로 다시 조판한다 — 레이아웃 · 편집 명령이 조판 포트를 부르지 않는다는 규칙의 유일한 예외다([수식 Spec](../formula/formula-spec.md) FML-INV17 · [ADR-0282](../../Decisions/ADR-0282-수식은편집패널에서넣고고치며조판은패널미리보기단계에서끝내레이아웃과편집명령이엔진을기다리지않는다.md)). 조판에 실패하면 그 수식은 결과 없음으로 남아 자리 표지로 그려진다. 크기가 그대로인 수식(색만 바뀜)은 조판하지 않는다. 명령 안 조판은 메인 스레드를 시간 제한(1 초)까지 붙들 수 있다 — 편집 화면 열기가 엔진을 미리 적재해(§35.6) 첫 조판의 엔진 적재 비용을 덜어 둔다.
 
-**코드 대응**: `app/src/main/java/com/starpiece/typen/domain/editor/engine/Formatting.kt:retypesetResizedFormulas` · `app/src/main/java/com/starpiece/typen/domain/document/FormulaLayoutFill.kt:retypeset`
+**코드 대응**: `app/src/main/java/com/starpiece/typen/domain/editor/engine/Formatting.kt:retypesetResizedFormulas` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/FormulaLayoutFill.kt:retypeset`
 
 ### 35.5 단위 선택 [계약]
 
 수식 위 hit 는 수식 폭의 절반 기준으로 수식 앞 · 뒤에 붙는다([LayoutEngine Spec](../layout-engine/layout-engine-spec.md)). 그래서 단위 선택(`SelectWordAt` · `SelectTextUnitAt`)의 "지점 아래 글자" 는 hit offset 의 글자, 또는 hit 가 절반 기준으로 수식 뒤에 붙었고 지점이 그 수식 box 안이면 그 수식 글자다. `Word` 단위는 수식 위에서 그 수식 하나를 고른다(단어 경계 탐색은 U+FFFC 를 단어로 보지 않는다). 문장 · 문단 단위는 수식 글자를 기준점으로 같은 규칙을 쓴다. 선택 조각 추출(§24.2)은 수식을 인라인 수식 조각으로 내고, 그 평문은 `$소스$` 다(§37).
 
-**코드 대응**: `app/src/main/java/com/starpiece/typen/domain/editor/engine/SelectionEditing.kt:selectTextUnit` · `app/src/main/java/com/starpiece/typen/domain/document/ParagraphLookups.kt:isFormulaCharAt`
+**코드 대응**: `app/src/main/java/com/starpiece/typen/domain/editor/engine/SelectionEditing.kt:selectTextUnit` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/ParagraphLookups.kt:isFormulaCharAt`
 
 ### 35.6 편집 화면 열기의 결과 채움 [계약]
 
@@ -4663,7 +4663,7 @@ ViewModel 이 해제되면(`onCleared`) 설치된 저장소의 보유를 닫고 
 
 블록 수식 문단은 표시 형식이 블록인 수식 Run 하나만 담은 문단이다([Domain Model Spec](../domain-model/domain-model-spec.md) §3.7 · I-PA4 — 빈 carrier 도 두지 않는다). 커서는 그 안에서 수식 앞(offset 0) · 뒤(offset 1)에 선다. 편집 엔진은 문단을 만들거나 잇는 모든 자리에서 블록 수식과 다른 내용이 한 문단에 섞이지 않게 하고, 그 처분을 한 곳(`BlockFormulaParagraphs` — 블록 문단 서식 · 이웃 서식 · 두 문단 잇기 처분)에서 정한다([ADR-0288](../../Decisions/ADR-0288-블록수식문단은커서자리에넣고안의입력은이웃새문단으로보내며경계병합은빈쪽만지우고서식은넣은자리서식에서가운데정렬로둔다.md)). I-PA4 는 `Paragraph` 생성자가 검사하므로 처분을 빠뜨린 편집 경로는 예외로 끝난다.
 
-**코드 대응**: `app/src/main/java/com/starpiece/typen/domain/document/model/Paragraph.kt:isBlockFormula` · `app/src/main/java/com/starpiece/typen/domain/editor/engine/BlockFormulaParagraphs.kt:BlockFormulaParagraphs` · `app/src/main/java/com/starpiece/typen/domain/editor/engine/BlockFormulaParagraphs.kt:BlockJoin`
+**코드 대응**: `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/Paragraph.kt:isBlockFormula` · `app/src/main/java/com/starpiece/typen/domain/editor/engine/BlockFormulaParagraphs.kt:BlockFormulaParagraphs` · `app/src/main/java/com/starpiece/typen/domain/editor/engine/BlockFormulaParagraphs.kt:BlockJoin`
 
 ### 36.1 넣는 자리 [계약]
 

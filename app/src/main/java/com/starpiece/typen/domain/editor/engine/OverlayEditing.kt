@@ -1,19 +1,19 @@
 package com.starpiece.typen.domain.editor.engine
 
+import com.starpiece.typen.core.document.OverlayReorder
+import com.starpiece.typen.core.document.findOwnerPageId
+import com.starpiece.typen.core.document.findOwningPermanentPage
+import com.starpiece.typen.core.document.findPage
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.ElementId
+import com.starpiece.typen.core.document.model.EphemeralPage
+import com.starpiece.typen.core.document.model.Page
+import com.starpiece.typen.core.document.model.PageElement
+import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.core.document.model.ParagraphId
+import com.starpiece.typen.core.document.model.PermanentPage
+import com.starpiece.typen.core.document.reordered
 import com.starpiece.typen.domain.common.logging.Logger
-import com.starpiece.typen.domain.document.OverlayReorder
-import com.starpiece.typen.domain.document.findOwnerPageId
-import com.starpiece.typen.domain.document.findOwningPermanentPage
-import com.starpiece.typen.domain.document.findPage
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.ElementId
-import com.starpiece.typen.domain.document.model.EphemeralPage
-import com.starpiece.typen.domain.document.model.Page
-import com.starpiece.typen.domain.document.model.PageElement
-import com.starpiece.typen.domain.document.model.PageId
-import com.starpiece.typen.domain.document.model.ParagraphId
-import com.starpiece.typen.domain.document.model.PermanentPage
-import com.starpiece.typen.domain.document.reordered
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.domain.editor.EditorResult
@@ -290,9 +290,9 @@ internal class OverlayEditing(
      * - I-D5 (ephemeralPageIds 중복 0): overlays 영역만 변경, 무관.
      * - I-FP3 (격상 시 PageId 보존): 격상 트리거 0 — 무관.
      * - I-PE1 (element bounds width / height > 0): newElement 는 이미 완성된 [PageElement]
-     *   이며 bounds 양수는 element 생성 시점 ([com.starpiece.typen.domain.document.model.ShapeElement]
-     *   / [com.starpiece.typen.domain.document.model.ImageElement] /
-     *   [com.starpiece.typen.domain.document.model.StrokeElement] init) 에 강제되므로 engine
+     *   이며 bounds 양수는 element 생성 시점 ([com.starpiece.typen.core.document.model.ShapeElement]
+     *   / [com.starpiece.typen.core.document.model.ImageElement] /
+     *   [com.starpiece.typen.core.document.model.StrokeElement] init) 에 강제되므로 engine
      *   재검증이 불필요합니다.
      *
      * @see EditorCommand.ReplaceOverlay
@@ -382,7 +382,7 @@ internal class OverlayEditing(
     /**
      * [PermanentPage] 의 `overlays` 에서 [targetElementId] 를 [reorder] 만큼 옮긴다.
      *
-     * `overlays.reordered(targetElementId, reorder)`(`domain/document/OverlayReorder.kt`)가
+     * `overlays.reordered(targetElementId, reorder)`(`core/document/OverlayReorder.kt`)가
      * `null` 이면(대상 부재, 또는 같은 겹침 층 이웃 부분열의 끝에 있어 그 방향으로 더 옮길
      * 곳이 없음) NoOp — Document 는 입력 인스턴스 그대로 반환합니다(mutation 0). 아니면 그
      * 결과로 `overlays` 만 교체한 새 [PermanentPage] 로 immutable copy-on-write 하고, [PermanentPage.id] /
@@ -446,7 +446,7 @@ internal class OverlayEditing(
      *
      * # 좌표 무해석 (도메인 순수성)
      *
-     * [element] 의 **effective 위치**(base geometry + [com.starpiece.typen.domain.layout.model.ElementTransform])
+     * [element] 의 **effective 위치**(base geometry + [com.starpiece.typen.core.document.geometry.ElementTransform])
      * 가 [toPageId] page-local 로 정합하며, cross-page 변위는 transform.offset 에 담긴다 (base
      * geometry/vertices 는 rebase 하지 않는다). 본 helper 는 좌표를 해석하지 않고 id 매칭 이동만 수행합니다.
      *

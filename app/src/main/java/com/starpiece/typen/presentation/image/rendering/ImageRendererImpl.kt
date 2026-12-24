@@ -11,18 +11,18 @@ import android.graphics.RectF
 import com.starpiece.typen.application.viewmodel.element.CropRotationDrag
 import com.starpiece.typen.application.viewmodel.element.ImageCropGeometry
 import com.starpiece.typen.application.viewmodel.element.SourcePlacement
-import com.starpiece.typen.domain.document.model.ImageElement
-import com.starpiece.typen.domain.image.model.isAlignedToImageAxes
-import com.starpiece.typen.domain.layout.CoordinateSystem
-import com.starpiece.typen.domain.layout.Vec2
+import com.starpiece.typen.core.document.model.ImageElement
+import com.starpiece.typen.core.document.image.isAlignedToImageAxes
+import com.starpiece.typen.core.document.geometry.CoordinateSystem
+import com.starpiece.typen.core.document.geometry.Vec2
 import com.starpiece.typen.domain.layout.model.HandlePosition
-import com.starpiece.typen.domain.layout.model.PointEMU
-import com.starpiece.typen.domain.layout.model.RectEMU
+import com.starpiece.typen.core.document.geometry.PointEMU
+import com.starpiece.typen.core.document.geometry.RectEMU
 import com.starpiece.typen.presentation.image.cache.ImageBitmapCache
 import com.starpiece.typen.presentation.image.cache.ImageDecodeOutOfMemoryException
 import com.starpiece.typen.presentation.image.cache.ScreenOriginal
-import com.starpiece.typen.domain.document.body.BodyUnavailableException
-import com.starpiece.typen.domain.document.body.ImageLod
+import com.starpiece.typen.core.document.body.BodyUnavailableException
+import com.starpiece.typen.core.document.body.ImageLod
 import com.starpiece.typen.presentation.rendering.RenderMediaContext
 import com.starpiece.typen.presentation.rendering.allowsLod
 import com.starpiece.typen.presentation.rendering.decodesOriginalOffDraw
@@ -53,9 +53,9 @@ import kotlin.math.roundToLong
  *    원본이 없으면 실패한다)
  * 2. EMU 좌표 -> Pixel 좌표 변환
  * 3. [CanvasTransformHelper.withElementTransform]으로 transform 적용
- * 4. [Canvas.drawBitmap]으로 렌더링 ([com.starpiece.typen.domain.image.model.ImageStyle.crop]
+ * 4. [Canvas.drawBitmap]으로 렌더링 ([com.starpiece.typen.core.document.image.ImageStyle.crop]
  *    non-null 시 crop rect 로 clip 하고 source rect 배치 행렬 아래 crop rect 근처 부분 비트맵만 — null 이면 전체 소스)
- * 5. 사용자 테두리 렌더링 ([com.starpiece.typen.domain.image.model.ImageStyle.border]
+ * 5. 사용자 테두리 렌더링 ([com.starpiece.typen.core.document.image.ImageStyle.border]
  *    non-null 시 — [LinePaintConfigurator] 로 Paint 구성 후 [Canvas.drawRect])
  *
  * 패턴 참조: [ShapeRendererImpl][com.starpiece.typen.presentation.shape.rendering.ShapeRendererImpl]
@@ -222,7 +222,7 @@ class ImageRendererImpl(
     /**
      * 영구 테두리 Paint (재사용)
      *
-     * [com.starpiece.typen.domain.image.model.ImageStyle.border] 가 non-null 인
+     * [com.starpiece.typen.core.document.image.ImageStyle.border] 가 non-null 인
      * 이미지의 사용자 테두리 렌더링에 사용됩니다. per-element 속성
      * (color / strokeWidth / cap / join / pathEffect)은 매 호출
      * [LinePaintConfigurator.configure] 가 전부 재설정하므로 element 간 속성 누수가
@@ -379,7 +379,7 @@ class ImageRendererImpl(
      * 4. [Canvas.drawBitmap] 또는 플레이스홀더 렌더링 — crop non-null 시 [drawCropped](crop rect clip · source 배치
      *    행렬 · crop rect 근처 부분 비트맵), null 이면 전체 소스를 bounds 에. 3 committed 인스턴스(Editor/PDF/Thumbnail)가
      *    동일 코드로 공유
-     * 5. 사용자 테두리 ([com.starpiece.typen.domain.image.model.ImageStyle.border]
+     * 5. 사용자 테두리 ([com.starpiece.typen.core.document.image.ImageStyle.border]
      *    non-null 시) — drawBitmap 직후 [borderPaint] 로 [Canvas.drawRect].
      *    플레이스홀더 경로에는 적용하지 않음 (오류 진단 시각과 스타일 비결합).
      *

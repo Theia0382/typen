@@ -5,8 +5,8 @@ import com.starpiece.typen.domain.editor.Selection
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import com.starpiece.typen.domain.document.model.PageId
-import com.starpiece.typen.domain.layout.model.PointEMU
+import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.core.document.geometry.PointEMU
 
 /**
  * 텍스트 컨텍스트 메뉴 신호 채널 — [com.starpiece.typen.application.viewmodel.EditorViewModel] 이

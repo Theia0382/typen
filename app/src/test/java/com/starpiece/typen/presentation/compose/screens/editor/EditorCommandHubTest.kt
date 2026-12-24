@@ -6,9 +6,9 @@ import com.starpiece.typen.application.viewmodel.DeletePageTarget
 import com.starpiece.typen.application.viewmodel.EditorViewModel
 import com.starpiece.typen.application.viewmodel.ImageViewModel
 import com.starpiece.typen.application.viewmodel.ShapeViewModel
-import com.starpiece.typen.domain.document.model.PageId
-import com.starpiece.typen.domain.document.model.ParagraphId
-import com.starpiece.typen.domain.document.model.TextAlignment
+import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.core.document.model.ParagraphId
+import com.starpiece.typen.core.document.model.TextAlignment
 import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.domain.editor.ParagraphFormatPatch
 import com.starpiece.typen.domain.handwriting.model.PenConfig
@@ -16,7 +16,7 @@ import com.starpiece.typen.domain.layout.TextViewportAnchor
 import com.starpiece.typen.domain.layout.ViewportAnchor
 import com.starpiece.typen.domain.layout.ViewportHoldAnchor
 import com.starpiece.typen.domain.layout.model.CursorAffinity
-import com.starpiece.typen.domain.layout.model.PointEMU
+import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.presentation.compose.screens.model.TextContextMenuAction
 import com.starpiece.typen.presentation.compose.toolbar.PenToolMemory
 import com.starpiece.typen.presentation.compose.util.ImeInputCoordinator
@@ -27,7 +27,7 @@ import io.mockk.verify
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Test
 import com.starpiece.typen.application.viewmodel.element.LassoKind
-import com.starpiece.typen.domain.handwriting.model.PenType
+import com.starpiece.typen.core.document.stroke.PenType
 
 /**
  * [EditorCommandHub] 의 두 분기 표 가드 — 텍스트 메뉴 동작의 IME 프롤로그 · 에필로그 순서와 페이지 삭제 요청의 세 갈래 —

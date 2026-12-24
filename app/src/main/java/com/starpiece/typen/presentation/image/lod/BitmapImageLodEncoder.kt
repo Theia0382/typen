@@ -1,10 +1,10 @@
 package com.starpiece.typen.presentation.image.lod
 
 import android.graphics.Bitmap
-import com.starpiece.typen.domain.document.body.ImageLod
-import com.starpiece.typen.domain.document.body.ImageLodEncoder
-import com.starpiece.typen.domain.document.body.MediaBody
-import com.starpiece.typen.domain.image.model.MediaBytes
+import com.starpiece.typen.core.document.body.ImageLod
+import com.starpiece.typen.core.document.body.ImageLodEncoder
+import com.starpiece.typen.core.document.body.MediaBody
+import com.starpiece.typen.core.document.image.MediaBytes
 import com.starpiece.typen.presentation.image.cache.DownscaleDecoder
 import com.starpiece.typen.presentation.image.cache.ImageDecodeOutOfMemoryException
 import com.starpiece.typen.presentation.logging.AndroidLogger

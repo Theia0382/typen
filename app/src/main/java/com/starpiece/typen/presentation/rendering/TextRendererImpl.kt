@@ -2,13 +2,13 @@ package com.starpiece.typen.presentation.rendering
 
 import android.graphics.Canvas
 import android.graphics.Paint
-import com.starpiece.typen.domain.document.model.Paragraph
-import com.starpiece.typen.domain.layout.CoordinateSystem
+import com.starpiece.typen.core.document.geometry.CoordinateSystem
+import com.starpiece.typen.core.document.geometry.PointEMU
+import com.starpiece.typen.core.document.model.Paragraph
 import com.starpiece.typen.domain.layout.FormulaBoxes
 import com.starpiece.typen.domain.layout.model.LineInfo
 import com.starpiece.typen.domain.layout.model.LineSegment
 import com.starpiece.typen.domain.layout.model.ParagraphLineLayout
-import com.starpiece.typen.domain.layout.model.PointEMU
 import com.starpiece.typen.presentation.layout.PaintPool
 import com.starpiece.typen.presentation.layout.PaintPoolRole
 

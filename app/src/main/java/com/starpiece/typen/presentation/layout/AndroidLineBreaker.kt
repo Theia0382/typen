@@ -1,15 +1,15 @@
 package com.starpiece.typen.presentation.layout
 
-import com.starpiece.typen.domain.document.model.Paragraph
-import com.starpiece.typen.domain.document.model.TextFormat
-import com.starpiece.typen.domain.layout.CoordinateSystem
+import com.starpiece.typen.core.document.geometry.CoordinateSystem
+import com.starpiece.typen.core.document.model.LineSpacingPresets
+import com.starpiece.typen.core.document.model.Paragraph
+import com.starpiece.typen.core.document.model.TextFormat
 import com.starpiece.typen.domain.layout.ILineBreaker
 import com.starpiece.typen.domain.layout.ITextMeasurement
 import com.starpiece.typen.domain.layout.LayoutConstants
 import com.starpiece.typen.domain.layout.model.LineInfo
 import com.starpiece.typen.domain.layout.model.LineSegment
 import com.starpiece.typen.domain.layout.model.ParagraphLineLayout
-import com.starpiece.typen.domain.model.LineSpacingPresets
 import kotlin.math.max
 
 /**

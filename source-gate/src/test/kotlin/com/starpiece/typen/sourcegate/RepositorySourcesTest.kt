@@ -1,0 +1,66 @@
+package com.starpiece.typen.sourcegate
+
+import com.google.common.truth.Truth.assertThat
+import org.junit.Assert.assertThrows
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+/** [RepositorySources] 가 모듈을 빠뜨리지 않고, 빠뜨릴 상황이면 실패하는지 본다. */
+class RepositorySourcesTest {
+
+    @get:Rule
+    val folder = TemporaryFolder()
+
+    @Test
+    fun `모든 모듈의 소스가 범위에 들고 도구 모듈의 main 은 빠진다`() {
+        write("app/src/main/java/com/starpiece/typen/A.kt")
+        write("app/src/test/java/ATest.kt")
+        write("app/src/androidTest/java/ADeviceTest.kt")
+        write("core/document/src/main/kotlin/com/starpiece/typen/core/document/D.kt")
+        write("core/document/src/test/kotlin/DTest.kt")
+        write("core/document/src/testFixtures/kotlin/DFixtures.kt")
+        write("benchmark/src/main/java/B.kt")
+        write("source-gate/src/test/kotlin/GateTest.kt")
+        write("app/src/main/assets/note.txt")
+        val sources = RepositorySources(folder.root, listOf("app", "benchmark", "core/document", "source-gate"))
+
+        assertThat(sources.mainKotlin().map(sources::pathOf)).containsExactly(
+            "app/src/main/java/com/starpiece/typen/A.kt",
+            "core/document/src/main/kotlin/com/starpiece/typen/core/document/D.kt",
+        )
+        assertThat(sources.testKotlin().map { it.name })
+            .containsExactly("ATest.kt", "DTest.kt", "DFixtures.kt", "GateTest.kt")
+        assertThat(sources.androidTestKotlin().map { it.name }).containsExactly("ADeviceTest.kt")
+        assertThat(sources.allKotlin()).hasSize(8)
+        assertThat(sources.mainKotlin().map(sources::packagePathOf)).containsExactly("A.kt", "core/document/D.kt")
+    }
+
+    @Test
+    fun `소스가 없는 모듈이 하나라도 있으면 실패한다`() {
+        write("app/src/main/java/A.kt")
+        write("app/src/test/java/ATest.kt")
+        folder.root.resolve("core/document/src/test").mkdirs()
+        val sources = RepositorySources(folder.root, listOf("app", "core/document"))
+
+        assertThat(assertThrows(IllegalStateException::class.java) { sources.mainKotlin() }).hasMessageThat()
+            .contains("core/document")
+        assertThat(assertThrows(IllegalStateException::class.java) { sources.testKotlin() }).hasMessageThat()
+            .contains("core/document")
+    }
+
+    /** 빌드가 넘긴 실제 모듈 목록이 비거나 앱 모듈을 놓치지 않았는지 — 여기가 틀리면 모든 검사가 엉뚱한 곳을 본다. */
+    @Test
+    fun `이 저장소의 모듈 목록에 앱이 들고 이 검사 모듈의 소스가 보인다`() {
+        val sources = RepositorySources.repository
+
+        assertThat(sources.shippingModules).contains("app")
+        assertThat(sources.shippingModules).containsNoneIn(RepositorySources.TOOLING_MODULES)
+        assertThat(sources.testKotlin().map(sources::pathOf))
+            .contains("source-gate/src/test/kotlin/com/starpiece/typen/sourcegate/RepositorySourcesTest.kt")
+    }
+
+    private fun write(path: String) {
+        folder.root.resolve(path).apply { parentFile!!.mkdirs() }.writeText("")
+    }
+}

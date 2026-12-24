@@ -1,6 +1,6 @@
 package com.starpiece.typen.domain.layout.engine
 
-import com.starpiece.typen.domain.document.model.Run
+import com.starpiece.typen.core.document.model.Run
 import com.starpiece.typen.domain.layout.ITextMeasurement
 import com.starpiece.typen.domain.layout.model.LineInfo
 import com.starpiece.typen.domain.layout.model.LineSegment

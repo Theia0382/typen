@@ -1,8 +1,8 @@
 package com.starpiece.typen.domain.editor.fragment
 
-import com.starpiece.typen.domain.document.model.FormulaPiece
-import com.starpiece.typen.domain.document.model.TextFormat
-import com.starpiece.typen.domain.formula.FormulaDisplay
+import com.starpiece.typen.core.document.formula.FormulaDisplay
+import com.starpiece.typen.core.document.model.FormulaPiece
+import com.starpiece.typen.core.document.model.TextFormat
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 

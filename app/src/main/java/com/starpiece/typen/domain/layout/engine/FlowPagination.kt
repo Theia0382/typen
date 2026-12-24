@@ -1,12 +1,12 @@
 package com.starpiece.typen.domain.layout.engine
 
-import com.starpiece.typen.domain.document.exception.DomainInvariantViolation
-import com.starpiece.typen.domain.document.model.Document
-import com.starpiece.typen.domain.document.model.EphemeralPage
-import com.starpiece.typen.domain.document.model.FlowRange
-import com.starpiece.typen.domain.document.model.PageId
-import com.starpiece.typen.domain.document.model.ParagraphId
-import com.starpiece.typen.domain.document.model.PermanentPage
+import com.starpiece.typen.core.document.exception.DomainInvariantViolation
+import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.document.model.EphemeralPage
+import com.starpiece.typen.core.document.model.FlowRange
+import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.core.document.model.ParagraphId
+import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.domain.layout.ILineBreaker
 
 /**
@@ -169,7 +169,7 @@ internal class FlowPagination(private val metrics: PageLayoutMetrics) {
      * @param invalidatedParagraphIds Tier 1 lineLayout 캐시 무효화 대상 paragraph 식별자 set
      *                                (empty 면 캐시 무효화 0)
      * @return reflow 후 갱신된 [Document] (immutable copy-on-write)
-     * @throws com.starpiece.typen.domain.document.exception.DomainInvariantViolation
+     * @throws com.starpiece.typen.core.document.exception.DomainInvariantViolation
      *         I-LE1 cascading 단조 증가 위반 시 ([autoCreateForPermanentPage] 가 throw)
      */
     fun applyTextFlowChange(

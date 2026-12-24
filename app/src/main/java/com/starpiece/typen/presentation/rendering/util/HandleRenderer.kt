@@ -3,10 +3,10 @@ package com.starpiece.typen.presentation.rendering.util
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import com.starpiece.typen.domain.layout.CoordinateSystem
-import com.starpiece.typen.domain.layout.model.ElementTransform
+import com.starpiece.typen.core.document.geometry.CoordinateSystem
+import com.starpiece.typen.core.document.geometry.ElementTransform
+import com.starpiece.typen.core.document.geometry.RectEMU
 import com.starpiece.typen.domain.layout.model.HandlePosition
-import com.starpiece.typen.domain.layout.model.RectEMU
 import com.starpiece.typen.presentation.rendering.ResolvedHandleChrome
 
 /**
@@ -96,8 +96,8 @@ class HandleRenderer {
     /**
      * 편집 핸들 렌더링 (bounds + transform 직접 path)
      *
-     * [com.starpiece.typen.domain.document.model.ShapeElement] /
-     * [com.starpiece.typen.domain.document.model.ImageElement] 의 `bounds` /
+     * [com.starpiece.typen.core.document.model.ShapeElement] /
+     * [com.starpiece.typen.core.document.model.ImageElement] 의 `bounds` /
      * `transform` 필드를 직접 인자로 받아 편집 핸들을 렌더링합니다.
      *
      * element 의 `bounds` / `transform` 필드만 사용하여 선택 핸들(꼭짓점 4 · 변 중점 4 · 회전 1, 변 중점은
@@ -139,8 +139,8 @@ class HandleRenderer {
      *   않게 호출자가 정한다.
      *
      * @see HandlePosition.boundsHandlePositions
-     * @see com.starpiece.typen.domain.document.model.ShapeElement
-     * @see com.starpiece.typen.domain.document.model.ImageElement
+     * @see com.starpiece.typen.core.document.model.ShapeElement
+     * @see com.starpiece.typen.core.document.model.ImageElement
      */
     fun renderHandles(
         canvas: Canvas,

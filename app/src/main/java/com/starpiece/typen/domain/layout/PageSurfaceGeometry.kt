@@ -3,7 +3,7 @@ package com.starpiece.typen.domain.layout
 /**
  * 페이지 표면 contain 배치 산식 SSoT.
  *
- * 페이지 표면 extent 는 [com.starpiece.typen.domain.document.model.PageSettings.pageSize]
+ * 페이지 표면 extent 는 [com.starpiece.typen.core.document.model.PageSettings.pageSize]
  * 실효 치수 하나이며 방향 개념이 없다 — 전 매체(Screen·PDF·Thumbnail)가 같은 값을 그대로
  * 소비한다. 본 object 는 그 extent 를 임의 표면(surface) 위에 contain 방식(전체 포함)으로
  * 중앙 배치하는 scale·offset 산식([computeContainPlacement]) 하나만 소유한다.
