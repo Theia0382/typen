@@ -170,7 +170,7 @@ class GestureActionRouterTest : BaseTest() {
         pen = PenInputHandler(mapping, handwriting, PenConfig()),
         eraser = EraserInputHandler(mapping, handwriting),
         shape = ShapeInputHandler(mapping, mockk(relaxed = true)),
-        viewport = ViewportWriter(
+        viewport = InputViewportWriter(
             mapping = mapping,
             transformStateProvider = { TransformState.IDENTITY },
             viewportCalculator = resolver,

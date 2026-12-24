@@ -11,8 +11,8 @@ import com.starpiece.typen.domain.layout.model.PointEMU
 import com.starpiece.typen.domain.layout.model.PointPx
 
 /**
- * gesture 하나의 실행 상태 — 첫 down 마다 새로 만들고 이 gesture 의 모든 펌프가 함께 쓴다. 처리기는 상태를 갖지 않고 이 묶음에서
- * 자기 몫만 받는다.
+ * gesture 하나의 실행 상태 — 첫 down 마다 새로 만들고 이 gesture 의 모든 펌프가 함께 쓴다. 액션을 실행하는 처리기는 이 묶음에서
+ * 자기 몫만 받는다. 그리는 중의 상태는 여기 없고 그리기 처리기([DrawingHandler])가 갖는다.
  *
  * @property tap 텍스트 조작이 위치를 해석할 문서와 tap 기록.
  * @property selectionDrag 텍스트 선택 드래그.

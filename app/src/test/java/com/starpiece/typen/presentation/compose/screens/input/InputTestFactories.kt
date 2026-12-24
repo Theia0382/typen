@@ -90,7 +90,7 @@ internal fun testTextInputHandler(
     editing = editing,
     callbacks = callbacks,
     anchorsProvider = anchors,
-    viewport = ViewportWriter(
+    viewport = InputViewportWriter(
         mapping = mapping,
         transformStateProvider = { TransformState.IDENTITY },
         viewportCalculator = null,

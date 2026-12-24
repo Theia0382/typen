@@ -70,7 +70,7 @@ internal class TextInputHandler(
     private val editing: TextInteractionSession,
     private val callbacks: TextInputCallbacks,
     private val anchorsProvider: () -> SelectionHandleAnchors?,
-    private val viewport: ViewportWriter,
+    private val viewport: InputViewportWriter,
     private val edgeBandPx: Float,
     private val density: Float
 ) {

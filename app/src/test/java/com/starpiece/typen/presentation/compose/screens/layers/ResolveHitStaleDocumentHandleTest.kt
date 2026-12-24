@@ -152,7 +152,7 @@ class ResolveHitStaleDocumentHandleTest : BaseTest() {
     }
 
     // ========================================
-    // 가드 ① — resolveHit down-time (:648 stale findOwnerPageId null)
+    // 가드 ① — resolveHit down-time (stale document 의 findOwnerPageId 가 null)
     //   매트릭스: image {resize, rotation, crop} + shape {resize, rotation}
     // ========================================
 
@@ -221,7 +221,7 @@ class ResolveHitStaleDocumentHandleTest : BaseTest() {
     }
 
     // ========================================
-    // 가드 ② — ElementInputHandler.grab rotation center (:1948 stale findOwnerPageId null)
+    // 가드 ② — ElementInputHandler.grab rotation center (stale document 의 findOwnerPageId 가 null)
     //   ROTATION 한정, image + shape. driver.rotationCenter non-null 단언.
     // ========================================
 
@@ -232,7 +232,7 @@ class ResolveHitStaleDocumentHandleTest : BaseTest() {
 
         assertPreconditions(imageCtl, image.id)
         val driver = ElementDragDriver(controllerSet(), resolver, dpi)
-        // 라이브 owner P2 를 실은 ROTATION GrabBase(post-`:648`-fix 산출과 동형) 를 합성.
+        // 라이브 owner P2 를 실은 ROTATION GrabBase([InputHitResolver.resolveHit] 의 핸들 판정이 내는 것과 같은 꼴)를 합성.
         val hit = HitTarget.Element(
             elementId = image.id,
             grabbedHandle = HandlePosition.ROTATION,
@@ -244,7 +244,7 @@ class ResolveHitStaleDocumentHandleTest : BaseTest() {
 
         driver.grab(hit, staleDoc())
 
-        // pre-fix: `:1948` D0.findOwnerPageId(elementId)=null → driver.rotationCenter=null(회전 no-op).
+        // owner 를 stale document 에서 다시 찾으면 D0.findOwnerPageId(elementId)=null 이라 driver.rotationCenter=null(회전 no-op)이 된다.
         assertNotNull(
             "stale document 하 rotation center 승격은 non-null 이어야 한다 (회전 모션 복원)",
             driver.rotationCenter

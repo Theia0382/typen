@@ -362,7 +362,7 @@ fun EditorInputLayer(
                     originYProvider = transformOriginScreenYProvider,
                     dpi = dpi
                 )
-                val viewport = ViewportWriter(
+                val viewport = InputViewportWriter(
                     mapping = mapping,
                     transformStateProvider = transformStateProvider,
                     viewportCalculator = viewportCalculator,

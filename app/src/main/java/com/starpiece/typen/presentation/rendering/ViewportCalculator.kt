@@ -50,8 +50,7 @@ import com.starpiece.typen.domain.layout.model.RectEMU
  * 모두를 소비한다 — 캔버스는 축 · 가시 page · 누적 크기 · fit 상자를, 중재기는 변환 산출 · clamp 를 부른다
  * ([computeAnchorCenteredTransform] 은 방향 전환 writer 와 페이지 명령 뒤 화면 유지 writer).
  * [constrainTransform] 의 직접 호출자는 셋이다 —
- * [EditorInputLayer]
- * [com.starpiece.typen.presentation.compose.screens.input.EditorInputLayer] (제스처 cascade
+ * 입력 어댑터의 [viewportCascade][com.starpiece.typen.presentation.compose.screens.input.viewportCascade] (제스처 cascade
  * 경유 — pan/zoom 판정 결과를 clamp), 뷰포트 중재기의 재-clamp writer (문서·viewport
  * 기하 변화 시 사용자 조작과 무관하게 clamp 를 재적용 — 단 문서 교차축 최대 길이가 바뀐 사용자 변형
  * 상태에서는 [constrainTransformKeepingCenterAxis] 가 중심축 보정 뒤 이 메서드를 대신 경유한다),

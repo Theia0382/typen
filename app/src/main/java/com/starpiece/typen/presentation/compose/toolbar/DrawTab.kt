@@ -89,7 +89,8 @@ import com.starpiece.typen.presentation.logging.AndroidLogger
  * | 입력 | 처리 |
  * |------|------|
  * | Eraser (스타일러스 지우개 끝 · 접촉 시작에 측면 버튼을 누른 스타일러스) | InputMode · 현재 도구 무관 — EditorInputLayer(stroke 경로)의 지우개 path, 지우개 도구의 크기 · 필압 반영 (이미지 배치 모드에서는 배치) |
- * | Stylus | fingerAsPenEnabled 무관 — 도형 도구 무장 중이면 도형 경로, 아니면 EditorInputLayer(stroke 경로) |
+ * | Stylus | fingerAsPenEnabled 무관 — 도형 도구 무장 중이면 도형 경로, 올가미 모드면 올가미 경로, 아니면 EditorInputLayer(stroke 경로) |
+ * | Touch + 올가미 모드 | fingerAsPenEnabled 무관 — 현재 선택 위면 그 조작 · 메뉴, 그 밖은 올가미 경로 |
  * | Touch + Switch ON | fingerAsPenEnabled = true → EditorInputLayer(stroke 경로) 처리 (Finger as Pen). 단 slop 이내 150 ms 이하 tap · 기기 long-press 시간 정지는 그리던 것을 거두고 tap 경로의 tap · long-press 로, 텍스트 선택 핸들 · 선택된 element 위 down 은 바로 tap 경로로 간다(EditorInputLayer 의 손가락 펜 판정) |
  * | Touch + Switch OFF + InputMode.TextInput | fingerAsPenEnabled = false → EditorInputLayer(tap 경로) 위임 |
  *

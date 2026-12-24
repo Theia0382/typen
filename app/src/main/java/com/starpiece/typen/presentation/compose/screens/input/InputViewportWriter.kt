@@ -20,7 +20,7 @@ import com.starpiece.typen.presentation.rendering.ViewportCalculator
  * @param viewportSizeProvider 현재 viewport 크기(px). 아직 재지 않았으면 [IntSize.Zero].
  * @param onViewportTransform 제한까지 끝난 변환을 받는 콜백 — 호출자(EditorCanvas)가 자기 상태를 갱신한다.
  */
-internal class ViewportWriter(
+internal class InputViewportWriter(
     private val mapping: ScreenPageMapping,
     private val transformStateProvider: () -> TransformState,
     private val viewportCalculator: ViewportCalculator?,

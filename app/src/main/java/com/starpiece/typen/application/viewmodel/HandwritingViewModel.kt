@@ -32,7 +32,7 @@ import kotlin.math.sqrt
  *
  * @property ownerPageId stroke 를 그리기 시작한 owner page(그린 밴드).
  * @property points page-local EMU 좌표 + 필압 정보가 담긴 누적 [StrokePoint] list. 전부
- *   [ownerPageId] 기준 연속 사상이다 — 호출자([com.starpiece.typen.presentation.compose.screens.input.EditorInputLayer])
+ *   [ownerPageId] 기준 연속 사상이다 — 호출자([com.starpiece.typen.presentation.compose.screens.input.PenInputHandler])
  *   가 owner band 를 벗어난 프레임도 무clamp 로 그대로 넘긴다(페이지 밖·음수 좌표 허용). 첫 점은
  *   페이지 사각형 안(시작 게이트)이고, 표시는 committed·프리뷰 모두 owner page 사각형으로 잘린다.
  *   값은 [LiveStrokePoints] 다 — 점을 덧붙여도 이미 내보낸 목록은 바뀌지 않는다.
@@ -283,7 +283,7 @@ class HandwritingViewModel(
     /**
      * ERASER 시각 커서 갱신 — UI ERASER drag (first frame / drag frame) 진입점.
      *
-     * caller([EditorInputLayer])는 같은 입력 프레임의 [eraseStrokeElementsAt] 과 **같은 인자**로 본 메서드를
+     * caller([지우개 처리기][com.starpiece.typen.presentation.compose.screens.input.EraserInputHandler])는 같은 입력 프레임의 [eraseStrokeElementsAt] 과 **같은 인자**로 본 메서드를
      * 호출해 시각 커서가 실제 지우기 호출과 좌표·페이지·반경까지 완전 동치가 되도록 한다(SSoT —
      * [EraserCursorState] KDoc 참조). 손가락 지우개(손가락 펜 켬)는 판정(잉크 · 점 · tap · long-press)이 나기 전까지 지우기를
      * 미루므로 그동안은 커서가 지우기보다 먼저 불리고, 지우기는 판정이 잉크 · 점으로 날 때 같은 인자로 재생된다(tap · long-press 면

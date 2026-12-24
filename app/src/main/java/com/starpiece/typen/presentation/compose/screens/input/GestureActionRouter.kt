@@ -61,7 +61,7 @@ internal class GestureActionRouter(
     private val pen: PenInputHandler,
     private val eraser: EraserInputHandler,
     private val shape: ShapeInputHandler?,
-    private val viewport: ViewportWriter,
+    private val viewport: InputViewportWriter,
     private val rotationSnapEnabled: () -> Boolean,
     private val tickClock: () -> Long
 ) {

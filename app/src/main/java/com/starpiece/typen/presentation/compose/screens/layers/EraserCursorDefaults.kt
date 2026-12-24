@@ -9,9 +9,9 @@ import androidx.compose.ui.graphics.Color
  * 는 이 객체가 정하지 않는다 — [com.starpiece.typen.application.viewmodel.EraserCursorState.radiusEmu]
  * (실제 지우기 히트 반경)를 그대로 픽셀 환산해 쓴다(시각=히트 SSoT).
  *
- * DRAW 탭에서 PenType.ERASER 를 고른 상태에서(InputMode 무관 — 손글씨 라우팅은
- * [com.starpiece.typen.presentation.compose.screens.input.EditorInputLayer] 의 PointerType·
- * finger-as-pen 술어가 정한다)
+ * DRAW 탭에서 PenType.ERASER 를 고른 상태에서(지우개로 문지르는 입력인지는 제스처 엔진의 진입
+ * 전이([com.starpiece.typen.presentation.gesture.DefaultGestureEngine])가 입력 모드 · 포인터 종류 · 손가락 펜
+ * 설정으로 정한다)
  * `InkPreviewLayer` 가 [com.starpiece.typen.application.viewmodel.HandwritingViewModel.eraserCursor]
  * 를 구독해 사용자 stylus / finger drag position 에 원형 cursor 를 그린다
  * ([com.starpiece.typen.presentation.compose.screens.layers.drawEraserCursorContent]).
