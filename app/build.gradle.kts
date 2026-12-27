@@ -194,11 +194,11 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.turbine)
     testImplementation(libs.androidx.test.core) // ApplicationProvider for unit tests
-    testImplementation(libs.androidx.test.ext.junit) // AndroidJUnit4 for unit tests
 
     // UI Testing (추가)
+    // 테스트 코드는 쓰지 않지만 빼면 계측 테스트가 빌드되지 않는다 — 앱이 고정한 concurrent-futures 1.1.0 과 androidx.test 가 요구하는 1.2.0 이
+    // 충돌한다
     androidTestImplementation(libs.androidx.espresso.contrib)
-    androidTestImplementation(libs.androidx.espresso.intents)
     androidTestImplementation(libs.androidx.test.uiautomator)
 
     // Robolectric (빠른 UI 테스트)

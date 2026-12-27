@@ -34,7 +34,6 @@ mockk = "1.13.8"
 coroutinesTest = "1.7.3"
 turbine = "1.0.0"
 androidxTestCore = "1.5.0"
-androidxTestExtJunit = "1.1.5"
 robolectric = "4.17"
 # 계측 테스트
 espressoExtras = "3.5.1"
@@ -83,12 +82,10 @@ mockk = { group = "io.mockk", name = "mockk", version.ref = "mockk" }
 kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-test", version.ref = "coroutinesTest" }
 turbine = { group = "app.cash.turbine", name = "turbine", version.ref = "turbine" }
 androidx-test-core = { group = "androidx.test", name = "core", version.ref = "androidxTestCore" }
-androidx-test-ext-junit = { group = "androidx.test.ext", name = "junit", version.ref = "androidxTestExtJunit" }
 robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
 
 # 계측 테스트
 androidx-espresso-contrib = { group = "androidx.test.espresso", name = "espresso-contrib", version.ref = "espressoExtras" }
-androidx-espresso-intents = { group = "androidx.test.espresso", name = "espresso-intents", version.ref = "espressoExtras" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
