@@ -20,10 +20,10 @@ import com.starpiece.typen.core.document.testing.createSimpleDocument
 import com.starpiece.typen.core.layout.model.CaretPosition
 import com.starpiece.typen.core.layout.model.PointPx
 import com.starpiece.typen.core.layout.testing.createMockTextMeasurement
+import com.starpiece.typen.core.rendering.PageViewport
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.presentation.compose.screens.fixtures.CompositionCountTracer
-import com.starpiece.typen.presentation.rendering.PageViewport
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.delay
 import org.junit.After

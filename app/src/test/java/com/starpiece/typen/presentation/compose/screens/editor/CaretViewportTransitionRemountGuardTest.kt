@@ -46,8 +46,8 @@ private const val ISOLATION_PROBE_TAG = "caret_transition_isolation_probe_canvas
  *
  * # fixture 선정 — 산술로 강제된다
  *
- * culling 은 버퍼 없는 순수 Y밴드 교차다([com.starpiece.typen.presentation.rendering
- * .ViewportManager] 의 `viewportTopContent`/`viewportBottomContent` 교차 판정). scale=1.0 전제
+ * culling 은 버퍼 없는 순수 Y밴드 교차다([com.starpiece.typen.core.rendering.ViewportManager]
+ * 의 `viewportTopContent`/`viewportBottomContent` 교차 판정). scale=1.0 전제
  * (fitScale=1.0, [PageNavigationGuardHarness.assertFitScaleIsOne]) 아래 pan clamp 상한은
  * `cumulativeContentHeightPx − viewportHeightPx` 로 단순화되므로(center-pivot 보정항이 scale=1.0
  * 에서 0), page 0(`[0, PAGE_HEIGHT_PX)`)이 최대 pan 에서 가시 밴드 밖으로 완전히 밀려나려면

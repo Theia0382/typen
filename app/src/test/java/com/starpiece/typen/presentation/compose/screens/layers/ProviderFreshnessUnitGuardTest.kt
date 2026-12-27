@@ -8,13 +8,13 @@ import com.starpiece.typen.core.document.model.PageSettings
 import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.core.layout.model.PointPx
+import com.starpiece.typen.core.rendering.InputCoordinateResolver
+import com.starpiece.typen.core.rendering.PageLocalHit
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.presentation.compose.screens.input.InputHitResolver
 import com.starpiece.typen.presentation.compose.screens.input.testHitMetrics
 import com.starpiece.typen.presentation.compose.screens.input.testMapping
 import com.starpiece.typen.presentation.gesture.HitTarget
-import com.starpiece.typen.presentation.rendering.InputCoordinateResolver
-import com.starpiece.typen.presentation.rendering.PageLocalHit
 import com.starpiece.typen.sourcegate.kotlinCodeOnly
 import io.mockk.every
 import io.mockk.mockk

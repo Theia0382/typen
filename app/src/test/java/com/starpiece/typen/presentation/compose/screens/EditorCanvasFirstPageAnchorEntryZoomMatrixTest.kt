@@ -27,12 +27,12 @@ import com.starpiece.typen.core.document.model.RunId
 import com.starpiece.typen.core.document.model.TextFlow
 import com.starpiece.typen.core.layout.PageFlowAxis
 import com.starpiece.typen.core.layout.TransformState
+import com.starpiece.typen.core.rendering.ViewportManagerImpl
+import com.starpiece.typen.core.rendering.ViewportPivot
+import com.starpiece.typen.core.rendering.testing.NoOpRenderingPipeline
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.editor.model.SimpleTextFormat
 import com.starpiece.typen.presentation.input.InputMode
-import com.starpiece.typen.presentation.layout.ViewportPivot
-import com.starpiece.typen.presentation.rendering.ViewportManagerImpl
-import com.starpiece.typen.presentation.rendering.fixtures.NoOpRenderingPipeline
 import io.mockk.mockk
 import java.util.concurrent.atomic.AtomicReference
 import org.junit.Rule
@@ -71,9 +71,9 @@ import org.robolectric.annotation.Config
  * MIN_SCALE / MAX_SCALE 는 사용자 pinch zoom 으로만 도달하는 상태다. JVM/Robolectric 의 Compose
  * touch injection 은 production 의 `awaitEachGesture` 2-finger zoom 펌프를 구동하지 못하므로 (실측
  * 확인), 실 노드를 그 scale 로 고착시킬 수 없다. 대신 production zoom cascade
- * ([com.starpiece.typen.presentation.rendering.ViewportManagerImpl.computeInitialTransform] →
+ * ([com.starpiece.typen.core.rendering.ViewportManagerImpl.computeInitialTransform] →
  * [TransformState.zoom] (viewport-center pivot = [ViewportPivot.center]) →
- * [com.starpiece.typen.presentation.rendering.ViewportManagerImpl.constrainTransform]) 로 MIN/MAX
+ * [com.starpiece.typen.core.rendering.ViewportManagerImpl.constrainTransform]) 로 MIN/MAX
  * [TransformState] 를 산출하고, production graphicsLayer 의 forward 식
  * (`screen = (content − offset)·scale + pivot·(1 − scale)`, [TransformState] KDoc 명시) 으로 첫 페이지
  * rect 의 화면 좌표를 합성한다. 이때 **첫 페이지 content 치수 (anchor 의 local span)** 와 **pivot**

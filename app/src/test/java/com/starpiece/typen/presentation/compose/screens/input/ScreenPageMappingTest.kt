@@ -12,9 +12,9 @@ import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.core.layout.PageFlowAxis
 import com.starpiece.typen.core.layout.TransformState
 import com.starpiece.typen.core.layout.model.PointPx
+import com.starpiece.typen.core.rendering.ViewportManagerImpl
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.presentation.rendering.ViewportManagerImpl
 import org.junit.Test
 
 /**

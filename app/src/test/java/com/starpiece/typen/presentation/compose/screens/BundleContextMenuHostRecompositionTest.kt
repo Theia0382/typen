@@ -11,8 +11,8 @@ import com.starpiece.typen.core.document.model.ElementId
 import com.starpiece.typen.core.document.model.PageId
 import com.starpiece.typen.core.layout.PageFlowAxis
 import com.starpiece.typen.core.layout.TransformState
+import com.starpiece.typen.core.rendering.ViewportManagerImpl
 import com.starpiece.typen.core.testing.BaseTest
-import com.starpiece.typen.presentation.rendering.ViewportManagerImpl
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.flow.MutableStateFlow

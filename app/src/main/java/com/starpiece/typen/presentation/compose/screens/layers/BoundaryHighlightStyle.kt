@@ -2,7 +2,7 @@ package com.starpiece.typen.presentation.compose.screens.layers
 
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
-import com.starpiece.typen.presentation.rendering.util.ElementChromeColors
+import com.starpiece.typen.core.rendering.util.ElementChromeColors
 
 /**
  * 경계 막힘 하이라이트(네온)의 화면 규격 · 시간 · 색 상수 SSoT.

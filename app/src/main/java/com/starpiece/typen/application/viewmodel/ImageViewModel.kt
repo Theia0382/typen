@@ -26,10 +26,10 @@ import com.starpiece.typen.core.document.model.ImageElement
 import com.starpiece.typen.core.document.model.PageId
 import com.starpiece.typen.core.layout.PageTextLayout
 import com.starpiece.typen.core.layout.crop.CropRotationDrag
+import com.starpiece.typen.core.rendering.image.ImageDownscale
+import com.starpiece.typen.core.rendering.image.ImageIntake
 import com.starpiece.typen.domain.editor.EditorCommand
-import com.starpiece.typen.domain.image.ImageDownscale
 import com.starpiece.typen.domain.image.ImageEngine
-import com.starpiece.typen.domain.image.ImageIntake
 import com.starpiece.typen.domain.image.ImagePlacement
 import com.starpiece.typen.platform.logging.api.Logger
 import com.starpiece.typen.platform.logging.api.NoOpLogger

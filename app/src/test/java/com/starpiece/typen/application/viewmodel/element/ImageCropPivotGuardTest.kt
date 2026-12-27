@@ -29,7 +29,7 @@ import com.starpiece.typen.core.testing.BaseTest
  * 아래 두 fixture 는 off-center crop 으로 `F.center ≠ bounds.center` 를 강제하므로, 기각된 F 중심 pivot
  * 값과 규약 `bounds.center` pivot 값이 **실제로 상이**하다 → 만약 pivot 이 F 중심으로 회귀하면 두 단언이
  * RED 로 실패한다(false-green 차단). (렌더-경로 실 CTM 봉인은
- * [com.starpiece.typen.presentation.image.rendering] 의 crop×rotate 실 CTM 가드가 담당하며, 본 파일은
+ * `core/rendering` 의 crop×rotate 실 CTM 가드가 담당하며, 본 파일은
  * rebuilder-레벨 pivot 산식을 봉인한다.)
  */
 class ImageCropPivotGuardTest : BaseTest() {

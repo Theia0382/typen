@@ -38,6 +38,14 @@ import com.starpiece.typen.core.layout.model.CaretPosition
 import com.starpiece.typen.core.layout.model.PointPx
 import com.starpiece.typen.core.layout.model.SelectionFragment
 import com.starpiece.typen.core.layout.screenLengthToPageLocalEmu
+import com.starpiece.typen.core.rendering.InputCoordinateResolver
+import com.starpiece.typen.core.rendering.PageGap
+import com.starpiece.typen.core.rendering.PageViewport
+import com.starpiece.typen.core.rendering.RenderMediaContext
+import com.starpiece.typen.core.rendering.RenderTarget
+import com.starpiece.typen.core.rendering.RenderingPipeline
+import com.starpiece.typen.core.rendering.ViewportCalculator
+import com.starpiece.typen.core.rendering.ViewportPivot
 import com.starpiece.typen.domain.common.tracing.TraceSectionNames
 import com.starpiece.typen.BuildConfig
 import com.starpiece.typen.R
@@ -89,14 +97,6 @@ import com.starpiece.typen.presentation.compose.screens.model.selectionHandleAnc
 import com.starpiece.typen.presentation.compose.screens.model.toOverlayReorder
 import com.starpiece.typen.presentation.compose.screens.model.textContextMenuAnchors
 import com.starpiece.typen.presentation.input.InputMode
-import com.starpiece.typen.presentation.layout.ViewportPivot
-import com.starpiece.typen.presentation.rendering.PageGap
-import com.starpiece.typen.presentation.rendering.PageViewport
-import com.starpiece.typen.presentation.rendering.RenderMediaContext
-import com.starpiece.typen.presentation.rendering.RenderTarget
-import com.starpiece.typen.presentation.rendering.RenderingPipeline
-import com.starpiece.typen.presentation.rendering.InputCoordinateResolver
-import com.starpiece.typen.presentation.rendering.ViewportCalculator
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import com.starpiece.typen.presentation.compose.screens.layers.movingBundleIds
@@ -203,7 +203,7 @@ internal const val EDITOR_CANVAS_LOG_TAG = "EditorCanvas"
  *    (MIN_SCALE = 0.25 ~ MAX_SCALE = 4.0) + 축별 pan boundary clamp — 축 역할마다 규칙이 다르다:
  *    주축은 화면 중앙이 문서 주축 범위 안(배율 무관 — page 가장자리가 화면 중앙까지), 교차축은
  *    문서가 끝단 여유까지 화면에 들면 중앙 고정, 아니면 끝단 여유만큼 회색이 보이는 데까지 pan. 상세
- *    산식은 [com.starpiece.typen.presentation.rendering.ViewportManagerImpl.constrainTransform] 위임.
+ *    산식은 [com.starpiece.typen.core.rendering.ViewportManagerImpl.constrainTransform] 위임.
  *    이 gesture cascade 는 [ViewportCalculator.constrainTransform] 의 유일한 호출 경로가 아니다 —
  *    문서·viewport 기하 변화(문서 축소 등) 시 뷰포트 중재기의 재-clamp writer 가
  *    같은 메서드를 **직접** 호출한다 (clamp 재적용 자체는 사용자 조작 여부와 무관). 예외는 문서

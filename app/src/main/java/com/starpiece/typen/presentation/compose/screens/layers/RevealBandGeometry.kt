@@ -26,12 +26,12 @@ import com.starpiece.typen.core.layout.model.PointPx
 import com.starpiece.typen.core.layout.model.RectPx
 import com.starpiece.typen.core.layout.pageLocalRectToContentPx
 import com.starpiece.typen.core.layout.pageLocalToContentPx
-import com.starpiece.typen.presentation.handwriting.rendering.BrushPathBuilder
-import com.starpiece.typen.presentation.rendering.PageViewport
-import com.starpiece.typen.presentation.rendering.RenderMediaContext
-import com.starpiece.typen.presentation.rendering.ShapeRenderer
-import com.starpiece.typen.presentation.rendering.StrokePathGenerator
-import com.starpiece.typen.presentation.rendering.strokePointsToDraw
+import com.starpiece.typen.core.rendering.PageViewport
+import com.starpiece.typen.core.rendering.RenderMediaContext
+import com.starpiece.typen.core.rendering.ShapeRenderer
+import com.starpiece.typen.core.rendering.StrokePathGenerator
+import com.starpiece.typen.core.rendering.handwriting.rendering.BrushPathBuilder
+import com.starpiece.typen.core.rendering.strokePointsToDraw
 
 /**
  * 되돌림(Undo/Redo) 강조가 element 종류별로 그리는 **표시 기하** — page-local EMU 좌표 전용

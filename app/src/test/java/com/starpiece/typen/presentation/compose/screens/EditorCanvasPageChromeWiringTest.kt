@@ -25,11 +25,11 @@ import com.starpiece.typen.core.document.model.Run
 import com.starpiece.typen.core.document.model.RunId
 import com.starpiece.typen.core.document.model.TextFlow
 import com.starpiece.typen.core.layout.PageFlowAxis
+import com.starpiece.typen.core.rendering.ViewportManagerImpl
+import com.starpiece.typen.core.rendering.testing.NoOpRenderingPipeline
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.editor.model.SimpleTextFormat
 import com.starpiece.typen.presentation.input.InputMode
-import com.starpiece.typen.presentation.rendering.ViewportManagerImpl
-import com.starpiece.typen.presentation.rendering.fixtures.NoOpRenderingPipeline
 import com.starpiece.typen.testing.compose.isDrawInvalidationIsolationElement
 import io.mockk.mockk
 import org.junit.Rule

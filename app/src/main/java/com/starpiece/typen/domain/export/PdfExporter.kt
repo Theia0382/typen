@@ -75,7 +75,7 @@ import java.io.OutputStream
  * ```
  *
  * @see com.starpiece.typen.presentation.export.PdfExporterImpl  Android PdfDocument 기반 구현
- * @see com.starpiece.typen.presentation.rendering.assembly.RenderStackAssembler  렌더 스택 조립 함수
+ * @see com.starpiece.typen.core.rendering.assembly.RenderStackAssembler  렌더 스택 조립 함수
  * @see com.starpiece.typen.presentation.export.PdfFormat  형식 상수 / 래스터 DPI / 페이지 박스 환산
  */
 interface PdfExporter {

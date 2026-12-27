@@ -28,11 +28,11 @@ import com.starpiece.typen.core.document.formula.FormulaLayout
 import com.starpiece.typen.core.document.formula.FormulaLayoutKey
 import com.starpiece.typen.core.document.model.ParagraphId
 import com.starpiece.typen.core.document.testing.TestBodies
+import com.starpiece.typen.core.rendering.FormulaRenderer
+import com.starpiece.typen.core.rendering.RenderMediaContext
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.presentation.compose.theme.TypenTheme
-import com.starpiece.typen.presentation.rendering.FormulaRenderer
-import com.starpiece.typen.presentation.rendering.RenderMediaContext
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith

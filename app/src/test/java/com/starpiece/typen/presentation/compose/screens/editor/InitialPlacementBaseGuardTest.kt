@@ -8,6 +8,8 @@ import com.starpiece.typen.core.layout.ViewportAnchor
 import com.starpiece.typen.core.layout.cache.LayoutCacheConfig
 import com.starpiece.typen.core.layout.testing.MockSingleLineBreaker
 import com.starpiece.typen.core.layout.testing.MockTextMeasurement
+import com.starpiece.typen.core.rendering.ViewportManagerImpl
+import com.starpiece.typen.core.rendering.testing.NoOpRenderingPipeline
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.presentation.compose.screens.LocalViewportWriteObserver
 import com.starpiece.typen.presentation.compose.screens.ViewportSkipReason
@@ -46,8 +48,6 @@ import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.presentation.compose.screens.TestEditorCanvas
 import com.starpiece.typen.presentation.compose.screens.EditorCanvasTestTags
 import com.starpiece.typen.presentation.input.InputMode
-import com.starpiece.typen.presentation.rendering.ViewportManagerImpl
-import com.starpiece.typen.presentation.rendering.fixtures.NoOpRenderingPipeline
 import io.mockk.mockk
 import java.util.concurrent.atomic.AtomicReference
 import org.junit.Rule

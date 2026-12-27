@@ -24,6 +24,11 @@ import com.starpiece.typen.core.document.model.ShapeElement
 import com.starpiece.typen.core.document.geometry.CoordinateSystem
 import com.starpiece.typen.core.layout.PageFlowAxis
 import com.starpiece.typen.core.layout.model.PointPx
+import com.starpiece.typen.core.rendering.ImageRenderer
+import com.starpiece.typen.core.rendering.InputCoordinateResolver
+import com.starpiece.typen.core.rendering.ShapeRenderer
+import com.starpiece.typen.core.rendering.ViewportManagerImpl
+import com.starpiece.typen.core.rendering.testing.NoOpRenderingPipeline
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.core.document.geometry.ElementTransform
 import com.starpiece.typen.core.document.geometry.PointEMU
@@ -32,11 +37,6 @@ import com.starpiece.typen.core.document.shape.ShapeGeometry
 import com.starpiece.typen.core.document.shape.ShapeStyle
 import com.starpiece.typen.core.document.shape.ShapeType
 import com.starpiece.typen.presentation.input.InputMode
-import com.starpiece.typen.presentation.rendering.ImageRenderer
-import com.starpiece.typen.presentation.rendering.InputCoordinateResolver
-import com.starpiece.typen.presentation.rendering.ShapeRenderer
-import com.starpiece.typen.presentation.rendering.ViewportManagerImpl
-import com.starpiece.typen.presentation.rendering.fixtures.NoOpRenderingPipeline
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.flow.MutableStateFlow

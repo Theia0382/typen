@@ -21,15 +21,15 @@ import com.starpiece.typen.core.layout.PageFlowAxis
 import com.starpiece.typen.core.layout.TextGeometryQuery
 import com.starpiece.typen.core.layout.TransformState
 import com.starpiece.typen.core.layout.ViewportAnchor
+import com.starpiece.typen.core.rendering.InputCoordinateResolver
+import com.starpiece.typen.core.rendering.ViewportCalculator
+import com.starpiece.typen.core.rendering.resolveTextViewportAnchor
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.RevealTarget
 import com.starpiece.typen.core.document.geometry.RectEMU
 import com.starpiece.typen.platform.logging.android.AndroidLogger
 import com.starpiece.typen.presentation.compose.screens.layers.RevealHighlight
 import com.starpiece.typen.presentation.input.InputMode
-import com.starpiece.typen.presentation.rendering.InputCoordinateResolver
-import com.starpiece.typen.presentation.rendering.ViewportCalculator
-import com.starpiece.typen.presentation.rendering.resolveTextViewportAnchor
 
 /**
  * 편집 화면 뷰포트 writer 의 처리 순서 — 이 enum 의 선언 순서가 한 처리 안의 실행 순서다(코드 한 곳).

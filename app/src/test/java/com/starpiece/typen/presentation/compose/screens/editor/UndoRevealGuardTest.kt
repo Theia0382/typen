@@ -59,7 +59,7 @@ import org.robolectric.annotation.Config
  *
  * # 오라클 규율
  *
- * 어느 가드도 [com.starpiece.typen.presentation.rendering.ViewportCalculator
+ * 어느 가드도 [com.starpiece.typen.core.rendering.ViewportCalculator
  * .computeBringIntoViewTransform] 을 호출해 기대값을 만들지 않는다. 기대값은
  * [PageNavigationGuardHarness] 의 고정 기하(scale=1 전제, `assertFitScaleIsOne` 이 매 leg 에서
  * 그 전제를 스스로 단언한다)와 renderer Spec §20.3 의 scale=1 퇴화식(`offsetY = bandTop − p` /

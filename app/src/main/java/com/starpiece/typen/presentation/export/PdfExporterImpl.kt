@@ -4,14 +4,14 @@ import android.graphics.pdf.PdfDocument
 import com.starpiece.typen.core.document.body.BodyLookup
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.Page
+import com.starpiece.typen.core.rendering.ColorSpaceHint
+import com.starpiece.typen.core.rendering.RenderMediaContext
+import com.starpiece.typen.core.rendering.RenderTarget
+import com.starpiece.typen.core.rendering.assembly.RenderStack
+import com.starpiece.typen.core.rendering.assembly.RenderStackAssembler
+import com.starpiece.typen.core.rendering.renderPagesScoped
 import com.starpiece.typen.domain.export.PdfExporter
 import com.starpiece.typen.platform.logging.android.AndroidLogger
-import com.starpiece.typen.presentation.rendering.ColorSpaceHint
-import com.starpiece.typen.presentation.rendering.RenderMediaContext
-import com.starpiece.typen.presentation.rendering.RenderTarget
-import com.starpiece.typen.presentation.rendering.assembly.RenderStack
-import com.starpiece.typen.presentation.rendering.assembly.RenderStackAssembler
-import com.starpiece.typen.presentation.rendering.renderPagesScoped
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.OutputStream
@@ -30,7 +30,7 @@ import java.io.OutputStream
  *
  * 본 구현체는 [renderPagesScoped] 로 페이지를 차례로 돌며 페이지마다 그 페이지의 획 · 이미지 원본만 쥔 조회를 만들고,
  * [PdfDocument.startPage] 의 새 [android.graphics.Canvas] 에
- * [com.starpiece.typen.presentation.rendering.RenderingPipeline.renderPage] 로 그린 뒤 [PdfDocument.finishPage] 합니다.
+ * [com.starpiece.typen.core.rendering.RenderingPipeline.renderPage] 로 그린 뒤 [PdfDocument.finishPage] 합니다.
  * 앞 페이지의 원본은 다음 페이지로 가면 놓으므로, 원본을 남기지 않는 단발 연산 저장소로 내보내면 원본 메모리가 한 페이지분으로
  * 묶입니다.
  *
@@ -80,7 +80,7 @@ import java.io.OutputStream
  *
  * @see PdfExporter
  * @see RenderStackAssembler
- * @see com.starpiece.typen.presentation.rendering.RenderingPipeline
+ * @see com.starpiece.typen.core.rendering.RenderingPipeline
  */
 class PdfExporterImpl(
     private val renderStackAssembler: RenderStackAssembler,
@@ -100,7 +100,7 @@ class PdfExporterImpl(
      *    반환한다 (Layout 캐시도 이 시점에 warm)
      * 2. 페이지 루프 [renderPagesScoped] — `stack.document` 의 페이지마다 그 페이지 원본만 쥔 조회를 확보하고(얻을 수
      *    없으면 그 페이지를 시작하기 전에 실패), [pdfPageSizePt] 로 [PdfDocument.startPage],
-     *    [com.starpiece.typen.presentation.rendering.RenderingPipeline.renderPage], [PdfDocument.finishPage].
+     *    [com.starpiece.typen.core.rendering.RenderingPipeline.renderPage], [PdfDocument.finishPage].
      * 3. `pdfDocument.writeTo(output)` 으로 호출자 제공 [OutputStream] 에 작성
      *
      * # OutputStream 생명주기
@@ -185,7 +185,7 @@ class PdfExporterImpl(
  *
  * `widthEmu`/`heightEmu` 는 실효 치수 원값이다 — 방향은 이 값의 대소
  * ([com.starpiece.typen.core.document.model.PageSize.isWide]) 로 파생될 뿐 별도
- * swap 이 없다. 페이지 박스·배경([com.starpiece.typen.presentation.rendering.BackgroundRendererImpl])·
+ * swap 이 없다. 페이지 박스·배경([com.starpiece.typen.core.rendering.BackgroundRendererImpl])·
  * element clip 이 전부 같은 `pageSize` 원값을 소비해 정합한다.
  * [com.starpiece.typen.core.document.model.EphemeralPage] 의 `pageSettings` 는 부모
  * [com.starpiece.typen.core.document.model.PermanentPage] 의 사본(I-EP2)이라 자연

@@ -1,10 +1,14 @@
 package com.starpiece.typen.presentation.export
 
 import com.starpiece.typen.core.layout.testing.TestFormulaFonts
+import com.starpiece.typen.core.rendering.ColorSpaceHint
+import com.starpiece.typen.core.rendering.RenderMediaContext
+import com.starpiece.typen.core.rendering.RenderTarget
+import com.starpiece.typen.core.rendering.assembly.RenderStackAssembler
+import com.starpiece.typen.core.rendering.testing.RecordingFormulaRenderer
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.core.typography.FontResolver
 import com.starpiece.typen.platform.logging.api.NoOpLogger
-import com.starpiece.typen.presentation.rendering.fixtures.RecordingFormulaRenderer
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -24,10 +28,6 @@ import com.starpiece.typen.core.document.geometry.RectEMU
 import com.starpiece.typen.core.document.shape.ShapeGeometry
 import com.starpiece.typen.core.document.shape.ShapeStyle
 import com.starpiece.typen.core.document.shape.ShapeType
-import com.starpiece.typen.presentation.rendering.ColorSpaceHint
-import com.starpiece.typen.presentation.rendering.RenderMediaContext
-import com.starpiece.typen.presentation.rendering.RenderTarget
-import com.starpiece.typen.presentation.rendering.assembly.RenderStackAssembler
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -41,7 +41,7 @@ import org.robolectric.annotation.GraphicsMode
  *
  * # 구동
  *
- * 격리 조립한 렌더 스택([com.starpiece.typen.presentation.rendering.assembly.RenderStackAssembler.assembleIsolated], 래스터 DPI 72)의 `renderPage` 를 `RenderTarget.Pdf` 문맥으로
+ * 격리 조립한 렌더 스택([com.starpiece.typen.core.rendering.assembly.RenderStackAssembler.assembleIsolated], 래스터 DPI 72)의 `renderPage` 를 `RenderTarget.Pdf` 문맥으로
  * 600 × 846 ARGB Bitmap 에 그린다. 72 dpi 에서 A4(7,560,000 × 10,692,000 EMU) = 595.2756 × 841.8898 px —
  * 용지는 안티에일리어싱 없는 채움이라 화소 중심이 용지 안인 열 0 ~ 594 · 행 0 ~ 841 만 칠해진다. 비트맵을
  * 페이지보다 크게 잡아 페이지 오른쪽 · 아래 바깥 화소를 읽는다.

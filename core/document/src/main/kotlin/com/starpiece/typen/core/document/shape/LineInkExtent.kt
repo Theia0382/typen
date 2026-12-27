@@ -35,8 +35,7 @@ import kotlin.math.sqrt
  *
  * # Domain Layer 순수성
  *
- * `android.*` / `androidx.*` 의존 0. 렌더러
- * (`presentation/rendering/util/LinePaintConfigurator`)가 [MITER_LIMIT] 를 Paint 에 그대로 설정해 두
+ * `android.*` / `androidx.*` 의존 0. 렌더러(`LinePaintConfigurator`)가 [MITER_LIMIT] 를 Paint 에 그대로 설정해 두
  * 층이 같은 한도를 쓴다.
  */
 object LineInkExtent {

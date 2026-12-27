@@ -25,18 +25,18 @@ import com.starpiece.typen.core.layout.TextGeometryQuery
 import com.starpiece.typen.core.layout.TransformState
 import com.starpiece.typen.core.layout.ViewportAnchor
 import com.starpiece.typen.core.layout.ViewportHoldAnchor
+import com.starpiece.typen.core.rendering.InputCoordinateResolver
+import com.starpiece.typen.core.rendering.PageViewport
+import com.starpiece.typen.core.rendering.RenderMediaContext
+import com.starpiece.typen.core.rendering.RenderingPipeline
+import com.starpiece.typen.core.rendering.ViewportCalculator
+import com.starpiece.typen.core.rendering.captureTextViewportAnchor
+import com.starpiece.typen.core.rendering.image.cache.ScreenOriginalBitmaps
+import com.starpiece.typen.core.rendering.originalBitmapRetentionKeys
+import com.starpiece.typen.core.rendering.retentionBand
 import com.starpiece.typen.platform.logging.android.AndroidLogger
 import com.starpiece.typen.presentation.compose.toolbar.DocumentColorSnapshot
 import com.starpiece.typen.presentation.compose.util.withMainResume
-import com.starpiece.typen.presentation.image.cache.ScreenOriginalBitmaps
-import com.starpiece.typen.presentation.rendering.PageViewport
-import com.starpiece.typen.presentation.rendering.RenderMediaContext
-import com.starpiece.typen.presentation.rendering.RenderingPipeline
-import com.starpiece.typen.presentation.rendering.originalBitmapRetentionKeys
-import com.starpiece.typen.presentation.rendering.retentionBand
-import com.starpiece.typen.presentation.rendering.InputCoordinateResolver
-import com.starpiece.typen.presentation.rendering.captureTextViewportAnchor
-import com.starpiece.typen.presentation.rendering.ViewportCalculator
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 /**

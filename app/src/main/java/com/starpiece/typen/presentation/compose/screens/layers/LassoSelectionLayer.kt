@@ -38,15 +38,15 @@ import com.starpiece.typen.core.layout.model.PointPx
 import com.starpiece.typen.core.layout.pageLocalRectToContentPx
 import com.starpiece.typen.core.layout.pageLocalToContentPx
 import com.starpiece.typen.core.layout.screenLengthToContentPx
+import com.starpiece.typen.core.rendering.ImageRenderer
+import com.starpiece.typen.core.rendering.InputCoordinateResolver
+import com.starpiece.typen.core.rendering.PageViewport
+import com.starpiece.typen.core.rendering.RenderMediaContext
+import com.starpiece.typen.core.rendering.ShapeRenderer
+import com.starpiece.typen.core.rendering.StrokeRenderer
+import com.starpiece.typen.core.rendering.toMediaRectF
+import com.starpiece.typen.core.rendering.util.ElementChromeColors
 import com.starpiece.typen.presentation.compose.screens.model.ElementHandleMetrics
-import com.starpiece.typen.presentation.layout.toMediaRectF
-import com.starpiece.typen.presentation.rendering.ImageRenderer
-import com.starpiece.typen.presentation.rendering.InputCoordinateResolver
-import com.starpiece.typen.presentation.rendering.PageViewport
-import com.starpiece.typen.presentation.rendering.RenderMediaContext
-import com.starpiece.typen.presentation.rendering.ShapeRenderer
-import com.starpiece.typen.presentation.rendering.StrokeRenderer
-import com.starpiece.typen.presentation.rendering.util.ElementChromeColors
 
 /**
  * 올가미 선 · 묶음 경계 점선의 화면 dp 규격 — 화면 배율과 무관하게 같은 굵기 · 간격으로 보인다. 선 두께는 element 선택

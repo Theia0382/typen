@@ -32,6 +32,8 @@ import com.starpiece.typen.core.layout.model.HandlePosition
 import com.starpiece.typen.core.layout.model.PointPx
 import com.starpiece.typen.core.layout.testing.MockSingleLineBreaker
 import com.starpiece.typen.core.layout.testing.MockTextMeasurement
+import com.starpiece.typen.core.rendering.InputCoordinateResolver
+import com.starpiece.typen.core.rendering.PageLocalHit
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.core.document.geometry.ElementTransform
 import com.starpiece.typen.core.document.geometry.PointEMU
@@ -48,8 +50,6 @@ import com.starpiece.typen.presentation.compose.screens.model.PageAnchoredPoint
 import com.starpiece.typen.presentation.compose.screens.model.SelectionHandleAnchors
 import com.starpiece.typen.presentation.gesture.GrabBase
 import com.starpiece.typen.presentation.gesture.HitTarget
-import com.starpiece.typen.presentation.rendering.InputCoordinateResolver
-import com.starpiece.typen.presentation.rendering.PageLocalHit
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify

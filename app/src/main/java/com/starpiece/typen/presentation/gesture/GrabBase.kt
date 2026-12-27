@@ -6,7 +6,7 @@ import com.starpiece.typen.core.document.model.PageId
 /**
  * element grab base — down 시점에 1회 baking 된 page-local 좌표.
  *
- * 엔진은 presentation `PageLocalHit`(`presentation/rendering/InputCoordinateResolver`)을
+ * 엔진은 렌더링 모듈의 `PageLocalHit`(`InputCoordinateResolver` 의 반환 타입)을
  * 직접 참조하지 않는다. `PageLocalHit` 가 담는 실데이터 `(PageId, PointEMU)` 는 둘 다 domain
  * 타입이므로, 엔진-local record [GrabBase] 로 동등 표현한다. 어댑터(`EditorInputLayer`)가
  * `PageLocalHit` 를 [GrabBase] 로 분해 변환한 뒤 엔진에 전달한다.

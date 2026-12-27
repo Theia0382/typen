@@ -23,6 +23,8 @@ import com.starpiece.typen.core.layout.PageFlowAxis
 import com.starpiece.typen.core.layout.cache.LayoutCacheConfig
 import com.starpiece.typen.core.layout.testing.MockSingleLineBreaker
 import com.starpiece.typen.core.layout.testing.MockTextMeasurement
+import com.starpiece.typen.core.rendering.ViewportManagerImpl
+import com.starpiece.typen.core.rendering.testing.NoOpRenderingPipeline
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.CursorTarget
@@ -33,8 +35,6 @@ import com.starpiece.typen.presentation.compose.screens.TestEditorCanvas
 import com.starpiece.typen.presentation.compose.screens.EditorCanvasTestTags
 import com.starpiece.typen.presentation.compose.screens.layers.CursorLayerTestTags
 import com.starpiece.typen.presentation.input.InputMode
-import com.starpiece.typen.presentation.rendering.ViewportManagerImpl
-import com.starpiece.typen.presentation.rendering.fixtures.NoOpRenderingPipeline
 import io.mockk.mockk
 import org.junit.Rule
 import org.junit.Test

@@ -2,7 +2,7 @@ package com.starpiece.typen.presentation.compose.screens.layers
 
 import com.starpiece.typen.core.layout.model.RectPx
 import com.starpiece.typen.core.layout.pageLocalRectToContentPx
-import com.starpiece.typen.presentation.rendering.PageViewport
+import com.starpiece.typen.core.rendering.PageViewport
 
 /**
  * 가시 페이지마다 그 페이지 사각형(content px) — 편집 캔버스의 형제 레이어가 페이지 영역을 그릴 때 쓰는 단일 산출점이다

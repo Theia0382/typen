@@ -80,8 +80,8 @@ import kotlinx.serialization.Serializable
  *
  * # 향후 createEmpty 호출처 (참고)
  *
- * - `presentation/compose/screens/library/LibraryRepository.createDocument`
- * - `presentation/...EditorScreen` (새 문서 생성 시)
+ * - `LibraryRepository.createDocument`
+ * - `EditorScreen` (새 문서 생성 시)
  *
  * # Domain Layer 순수성
  *

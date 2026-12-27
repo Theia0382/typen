@@ -25,6 +25,8 @@ import com.starpiece.typen.core.layout.model.CaretPosition
 import com.starpiece.typen.core.layout.model.PointPx
 import com.starpiece.typen.core.layout.model.RectPx
 import com.starpiece.typen.core.layout.model.SelectionFragment
+import com.starpiece.typen.core.rendering.ViewportManagerImpl
+import com.starpiece.typen.core.rendering.testing.NoOpRenderingPipeline
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.Selection
@@ -34,8 +36,6 @@ import com.starpiece.typen.core.document.geometry.RectEMU
 import com.starpiece.typen.presentation.compose.screens.layers.ComposingUnderlineLayerTestTags
 import com.starpiece.typen.presentation.compose.screens.layers.CursorLayerTestTags
 import com.starpiece.typen.presentation.input.InputMode
-import com.starpiece.typen.presentation.rendering.ViewportManagerImpl
-import com.starpiece.typen.presentation.rendering.fixtures.NoOpRenderingPipeline
 import com.starpiece.typen.presentation.compose.screens.fixtures.CompositionCountTracer
 import org.junit.After
 import org.junit.Before

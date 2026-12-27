@@ -6,12 +6,12 @@ import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.core.layout.LayoutEngine
 import com.starpiece.typen.core.layout.testing.assertDisplayConservation
+import com.starpiece.typen.core.rendering.assembly.RenderStackAssembler
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.core.typography.testing.CanonicalDpiStackFixtures
 import com.starpiece.typen.core.typography.testing.LayoutChainDigest
 import com.starpiece.typen.presentation.compose.screens.editor.EDITOR_SCOPE_QUALIFIER
 import com.starpiece.typen.presentation.compose.screens.editor.EditorDependencies
-import com.starpiece.typen.presentation.rendering.assembly.RenderStackAssembler
 import org.junit.After
 import org.junit.Before
 import org.junit.Test

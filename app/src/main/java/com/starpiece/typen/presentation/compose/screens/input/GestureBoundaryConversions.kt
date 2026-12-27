@@ -5,9 +5,9 @@ import androidx.compose.ui.input.pointer.PointerButtons
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.isPrimaryPressed
 import com.starpiece.typen.core.layout.model.PointPx
+import com.starpiece.typen.core.rendering.PageLocalHit
 import com.starpiece.typen.domain.common.input.PointerKind
 import com.starpiece.typen.presentation.gesture.GrabBase
-import com.starpiece.typen.presentation.rendering.PageLocalHit
 
 /**
  * 어댑터(`EditorInputLayer`)와 순수 제스처 엔진(`presentation/gesture/`) 사이의 경계 변환 helper.

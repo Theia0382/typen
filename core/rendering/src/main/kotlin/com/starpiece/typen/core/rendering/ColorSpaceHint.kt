@@ -1,0 +1,10 @@
+package com.starpiece.typen.core.rendering
+
+/**
+ * 색공간 hint. sRGB 만 지원.
+ *
+ * Renderer spec §11.7 정합.
+ */
+enum class ColorSpaceHint {
+    SRGB
+}

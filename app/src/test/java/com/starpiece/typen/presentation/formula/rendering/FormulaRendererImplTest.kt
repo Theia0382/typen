@@ -19,9 +19,9 @@ import com.starpiece.typen.core.document.formula.FormulaStroke
 import com.starpiece.typen.core.document.formula.FormulaTransform
 import com.starpiece.typen.core.document.shape.LineCap
 import com.starpiece.typen.core.document.shape.LineJoin
+import com.starpiece.typen.core.rendering.RenderMediaContext
+import com.starpiece.typen.core.rendering.RenderTarget
 import com.starpiece.typen.core.testing.BaseTest
-import com.starpiece.typen.presentation.rendering.RenderMediaContext
-import com.starpiece.typen.presentation.rendering.RenderTarget
 import io.mockk.every
 import io.mockk.mockk
 import org.junit.Test

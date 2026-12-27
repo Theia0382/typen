@@ -15,6 +15,8 @@ import com.starpiece.typen.core.document.fragment.FlowFragment
 import com.starpiece.typen.core.document.fragment.FlowFragmentLayoutFill
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.layout.LayoutEngine
+import com.starpiece.typen.core.rendering.assembly.RenderStackAssembler
+import com.starpiece.typen.core.rendering.image.cache.ImageBitmapCache
 import com.starpiece.typen.core.typography.FontResolver
 import com.starpiece.typen.domain.image.ImageEngine
 import com.starpiece.typen.domain.image.ImageEngineImpl
@@ -23,8 +25,6 @@ import com.starpiece.typen.domain.shape.ShapeEngineImpl
 import com.starpiece.typen.platform.logging.api.Logger
 import com.starpiece.typen.presentation.compose.screens.editor.EDITOR_SCOPE_QUALIFIER
 import com.starpiece.typen.presentation.compose.screens.editor.EditorDependencies
-import com.starpiece.typen.presentation.image.cache.ImageBitmapCache
-import com.starpiece.typen.presentation.rendering.assembly.RenderStackAssembler
 import com.starpiece.typen.application.autosave.AutoSaveDeps
 import com.starpiece.typen.application.residency.ResidencyBudget
 import com.starpiece.typen.application.viewmodel.EditorViewModel
@@ -315,7 +315,7 @@ val viewModelModule = module {
  // 페이지 배열 축마다 불변 인스턴스 하나가 두 interface 를 함께 구현. EditorCanvas 는
  // ViewportCalculator 에만, 입력 계층은 InputCoordinateResolver 에만 의존 (ISP).
  val viewportManagers = com.starpiece.typen.core.layout.PageFlowAxis.entries.associateWith { axis ->
- com.starpiece.typen.presentation.rendering.ViewportManagerImpl(axis)
+ com.starpiece.typen.core.rendering.ViewportManagerImpl(axis)
  }
 
  EditorDependencies(

@@ -19,11 +19,11 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.core.layout.PageFlowAxis
+import com.starpiece.typen.core.rendering.PageLocalHit
+import com.starpiece.typen.core.rendering.ViewportManagerImpl
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.presentation.compose.screens.editor.PageNavigationGuardHarness
 import com.starpiece.typen.presentation.gesture.FingerPenTouch
-import com.starpiece.typen.presentation.rendering.PageLocalHit
-import com.starpiece.typen.presentation.rendering.ViewportManagerImpl
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith

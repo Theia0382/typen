@@ -17,6 +17,8 @@ import com.starpiece.typen.core.layout.cache.LayoutCacheConfig
 import com.starpiece.typen.core.layout.testing.LayoutEngineV2Fixtures
 import com.starpiece.typen.core.layout.testing.MockSingleLineBreaker
 import com.starpiece.typen.core.layout.testing.MockTextMeasurement
+import com.starpiece.typen.core.rendering.ViewportManagerImpl
+import com.starpiece.typen.core.rendering.testing.NoOpRenderingPipeline
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.EditorCommand
@@ -25,8 +27,6 @@ import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.domain.editor.TextFormatPatch
 import com.starpiece.typen.presentation.compose.screens.TestEditorCanvas
 import com.starpiece.typen.presentation.input.InputMode
-import com.starpiece.typen.presentation.rendering.ViewportManagerImpl
-import com.starpiece.typen.presentation.rendering.fixtures.NoOpRenderingPipeline
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -286,7 +286,7 @@ class EphemeralIdReflowNotificationGuardTest : BaseTest() {
      * 경합을 만든다.
      *
      * pre-fix(자식 id 전량 재발급): reflow 후 문서에 요청 대상 id 가 더 이상 존재하지 않아
-     * [com.starpiece.typen.presentation.rendering.ViewportManager.computePageJumpTransform]
+     * [com.starpiece.typen.core.rendering.ViewportCalculator.computePageJumpTransform]
      * 의 `pageOriginContentPx` 조회가 미발견으로 no-op 되어 점프가 조용히 소실된다. 자식 chain
      * 길이가 불변인 reflow 아래 순번 재사용이 적용되면 요청 대상
      * id 가 reflow 후에도 존속해 점프가 정상 성립한다.

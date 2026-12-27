@@ -26,11 +26,11 @@ import com.starpiece.typen.core.layout.LayoutEngineImpl
 import com.starpiece.typen.core.layout.cache.LayoutCacheConfig
 import com.starpiece.typen.core.layout.testing.MockSingleLineBreaker
 import com.starpiece.typen.core.layout.testing.MockTextMeasurement
+import com.starpiece.typen.core.rendering.image.PixelSize
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.editor.DefaultUndoStack
 import com.starpiece.typen.domain.editor.EditorEngineImpl
 import com.starpiece.typen.domain.image.ImageEngineImpl
-import com.starpiece.typen.domain.image.PixelSize
 import com.starpiece.typen.core.document.image.MediaBytes
 import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.core.document.geometry.RectEMU

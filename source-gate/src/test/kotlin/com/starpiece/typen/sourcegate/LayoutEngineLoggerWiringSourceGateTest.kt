@@ -91,7 +91,7 @@ class LayoutEngineLoggerWiringSourceGateTest {
         val LOGGER_LOOKUP = Regex("""logger\s*=\s*get(<Logger>)?\(\s*\)""")
         val LOGGER_PARAMETER_WITHOUT_DEFAULT = Regex("""private\s+val\s+logger\s*:\s*Logger\s*[,)\n]""")
 
-        const val ASSEMBLER_FILE = "presentation/rendering/assembly/RenderStackAssembler.kt"
+        const val ASSEMBLER_FILE = "core/rendering/assembly/RenderStackAssembler.kt"
         const val PRESENTATION_MODULE_FILE = "di/PresentationModule.kt"
     }
 }

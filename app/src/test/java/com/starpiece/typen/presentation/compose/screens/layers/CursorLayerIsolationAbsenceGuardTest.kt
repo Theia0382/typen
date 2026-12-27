@@ -14,10 +14,10 @@ import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.core.document.testing.createSimpleDocument
 import com.starpiece.typen.core.layout.model.CaretPosition
 import com.starpiece.typen.core.layout.model.PointPx
+import com.starpiece.typen.core.rendering.PageViewport
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.presentation.compose.util.drawInvalidationIsolation
-import com.starpiece.typen.presentation.rendering.PageViewport
 import com.starpiece.typen.testing.compose.assertDrawInvalidationIsolationDetected
 import com.starpiece.typen.testing.compose.assertNoDrawInvalidationIsolation
 import io.mockk.mockk

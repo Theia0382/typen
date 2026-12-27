@@ -8,7 +8,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import com.starpiece.typen.core.layout.model.RectPx
-import com.starpiece.typen.presentation.rendering.util.DimOverlay
+import com.starpiece.typen.core.rendering.util.DimOverlay
 
 /**
  * 이미지 배치 모드의 페이지 바깥 dim 레이어 — [outer] 전체를 칠하되 [holes](페이지 사각형)를 뚫어, 이미지를 놓을 수

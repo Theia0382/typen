@@ -7,7 +7,7 @@ import java.io.File
 
 /**
  * 화면 dim 정의 하나 — 농도는 [DimLevel] 에만 있고, 소비자는 `dimColor(DimLevel.…)` 로 색을 얻으며 구멍 뚫기는
- * [com.starpiece.typen.presentation.rendering.util.DimOverlay] 하나로 그린다.
+ * [com.starpiece.typen.core.rendering.util.DimOverlay] 하나로 그린다.
  *
  * - 단계 농도 리터럴: 1단계 0.2(팔레트 · 스포이드 · 이미지 배치의 dim 과 같은 값), 2단계 0.5.
  * - dim 소비자 네 파일은 각자 기대한 단계로 `dimColor` 를 부른다.

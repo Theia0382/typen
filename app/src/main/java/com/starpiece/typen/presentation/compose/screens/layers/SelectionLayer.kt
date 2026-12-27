@@ -12,8 +12,8 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.platform.testTag
 import com.starpiece.typen.core.layout.model.RectPx
 import com.starpiece.typen.core.layout.model.SelectionFragment
+import com.starpiece.typen.core.rendering.PageViewport
 import com.starpiece.typen.presentation.compose.theme.TextSelectionColors
-import com.starpiece.typen.presentation.rendering.PageViewport
 
 /**
  * 텍스트 선택 하이라이트 Layer Composable.

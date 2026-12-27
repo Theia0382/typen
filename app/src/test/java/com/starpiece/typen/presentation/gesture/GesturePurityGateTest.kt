@@ -98,9 +98,9 @@ class GesturePurityGateTest {
         assertThat(frameworkQualifiedNameRegex.containsMatchIn(kotlinCodeOnly("/** androidx `PointerType` 에 의존하지 않도록 */"))).isFalse()
         assertThat(frameworkQualifiedNameRegex.containsMatchIn(kotlinCodeOnly("""val action = "android.intent""""))).isFalse()
 
-        assertThat(disallowedImports("import com.starpiece.typen.presentation.rendering.PageLocalHit", GESTURE_ALLOWED))
-            .containsExactly("presentation.rendering.PageLocalHit")
-        assertThat(disallowedImports("import com.starpiece.typen.core.rendering.PageLocalHit", GESTURE_ALLOWED)).hasSize(1)
+        assertThat(disallowedImports("import com.starpiece.typen.core.rendering.PageLocalHit", GESTURE_ALLOWED))
+            .containsExactly("core.rendering.PageLocalHit")
+        assertThat(disallowedImports("import com.starpiece.typen.presentation.compose.screens.EditorCanvas", GESTURE_ALLOWED)).hasSize(1)
         assertThat(disallowedImports("import com.starpiece.typen.core.ui.theme.TypenTheme", GESTURE_ALLOWED)).hasSize(1)
         assertThat(disallowedImports("import com.starpiece.typen.presentation.input.InputMode", GESTURE_ALLOWED)).isEmpty()
         assertThat(disallowedImports("import com.starpiece.typen.presentation.input.InputMode", INPUT_ALLOWED)).hasSize(1)

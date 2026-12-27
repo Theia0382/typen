@@ -8,7 +8,7 @@ import androidx.compose.ui.graphics.Color
  * 화면 강조용 dim 의 단계 — 색은 테마 `scrim`, 농도만 여기서 정한다(정의 하나 — ADR-0278).
  *
  * dim 은 화면에서만 그리는 표시 효과다 — 문서 렌더(PDF · 썸네일)에는 들지 않는다. 소비자는 [dimColor] 로 색을 얻고, 구멍을
- * 뚫는 그리기는 [com.starpiece.typen.presentation.rendering.util.DimOverlay] 하나를 쓴다.
+ * 뚫는 그리기는 [com.starpiece.typen.core.rendering.util.DimOverlay] 하나를 쓴다.
  *
  * @property alpha 테마 scrim 에 씌우는 농도(0..1).
  */

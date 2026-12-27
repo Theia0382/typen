@@ -1,5 +1,10 @@
 package com.starpiece.typen.integration
 
+import com.starpiece.typen.core.rendering.RenderMediaContext
+import com.starpiece.typen.core.rendering.RenderTarget
+import com.starpiece.typen.core.rendering.image.cache.ImageBitmapCache
+import com.starpiece.typen.core.rendering.image.lod.BitmapImageLodEncoder
+import com.starpiece.typen.core.rendering.image.rendering.ImageRendererImpl
 import com.starpiece.typen.core.storage.testing.Typen27TestWriter
 import com.starpiece.typen.core.storage.testing.deserialize
 import com.starpiece.typen.core.storage.testing.testTypenSerializer
@@ -19,11 +24,6 @@ import com.starpiece.typen.core.document.model.PageElement
 import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.core.document.repository.OpenedDocument
 import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.presentation.image.cache.ImageBitmapCache
-import com.starpiece.typen.presentation.image.lod.BitmapImageLodEncoder
-import com.starpiece.typen.presentation.image.rendering.ImageRendererImpl
-import com.starpiece.typen.presentation.rendering.RenderMediaContext
-import com.starpiece.typen.presentation.rendering.RenderTarget
 import com.starpiece.typen.core.document.testing.TestBodies
 import com.starpiece.typen.core.document.testing.testImage
 import com.starpiece.typen.core.document.testing.testMedia

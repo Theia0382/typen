@@ -88,6 +88,8 @@ class PlatformLogConfinementSourceGateTest {
         assertThat(upperReferences("import com.starpiece.typen.core.ui.theme.TypenTheme\n")).hasSize(1)
         assertThat(upperReferences("import com.starpiece.typen.core.rendering.*\n")).containsExactly("com.starpiece.typen.core.rendering.*")
         assertThat(upperReferences("import com.starpiece.typen.presentation.*\n")).hasSize(1)
+        assertThat(upperReferences("import com.starpiece.typen.core.rendering.image.ImageDownscale.MAX_DIMENSION\n")).isEmpty()
+        assertThat(upperReferences("import com.starpiece.typen.core.rendering.image.ImageDownscaleExtra\n")).hasSize(1)
         assertThat(upperReferences("import com.starpiece.typen.platform.logging.api.Logger\n")).isEmpty()
         assertThat(upperReferences("import com.starpiece.typen.core.document.model.Document\n")).isEmpty()
     }
@@ -114,7 +116,10 @@ class PlatformLogConfinementSourceGateTest {
         )
 
         /** [UPPER_PACKAGES] 안에 있지만 하위 계층이 써도 되는 타입의 전체 이름 — 포트와 순수 산식. */
-        val ALLOWED_UPPER_TYPES = emptySet<String>()
+        val ALLOWED_UPPER_TYPES = setOf(
+            "com.starpiece.typen.core.rendering.image.ImageDownscale",
+            "com.starpiece.typen.core.rendering.image.ImageIntake",
+        )
 
         val UPPER_REFERENCE =
             Regex("""\bcom\.starpiece\.typen\.(?:${UPPER_PACKAGES.joinToString("|") { Regex.escape(it) }})\.[\w.]*[\w*]""")

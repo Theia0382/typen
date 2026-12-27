@@ -25,6 +25,7 @@ import com.starpiece.typen.core.document.geometry.CoordinateSystem
 import com.starpiece.typen.core.layout.PageFlowAxis
 import com.starpiece.typen.core.layout.model.HandlePosition
 import com.starpiece.typen.core.layout.model.PointPx
+import com.starpiece.typen.core.rendering.ViewportManagerImpl
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.core.document.geometry.ElementTransform
 import com.starpiece.typen.core.document.geometry.PointEMU
@@ -37,7 +38,6 @@ import com.starpiece.typen.presentation.compose.screens.input.ElementDragDriver
 import com.starpiece.typen.presentation.compose.screens.input.ElementInputHandler
 import com.starpiece.typen.presentation.gesture.GrabBase
 import com.starpiece.typen.presentation.gesture.HitTarget
-import com.starpiece.typen.presentation.rendering.ViewportManagerImpl
 import com.starpiece.typen.core.document.testing.testImage
 import com.starpiece.typen.core.document.testing.testMedia
 import io.mockk.every

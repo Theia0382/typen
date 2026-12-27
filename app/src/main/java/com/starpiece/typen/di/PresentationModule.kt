@@ -2,7 +2,11 @@ package com.starpiece.typen.di
 
 import com.starpiece.typen.application.notice.UserNotifier
 import com.starpiece.typen.core.document.body.ImageLodEncoder
-import com.starpiece.typen.domain.image.ImageIntake
+import com.starpiece.typen.core.rendering.FormulaRenderer
+import com.starpiece.typen.core.rendering.assembly.RenderStackAssembler
+import com.starpiece.typen.core.rendering.image.ImageIntake
+import com.starpiece.typen.core.rendering.image.intake.BitmapImageIntake
+import com.starpiece.typen.core.rendering.image.lod.BitmapImageLodEncoder
 import com.starpiece.typen.domain.export.PdfExporter
 import com.starpiece.typen.core.document.formula.FormulaFontIdentity
 import com.starpiece.typen.core.document.formula.FormulaTypesetter
@@ -15,12 +19,8 @@ import com.starpiece.typen.presentation.formula.FormulaFontSource
 import com.starpiece.typen.presentation.formula.TypstFormulaTypesetter
 import com.starpiece.typen.presentation.formula.rendering.FormulaGlyphFonts
 import com.starpiece.typen.presentation.formula.rendering.FormulaRendererImpl
-import com.starpiece.typen.presentation.image.intake.BitmapImageIntake
-import com.starpiece.typen.presentation.image.lod.BitmapImageLodEncoder
 import com.starpiece.typen.presentation.library.thumbnail.CanvasThumbnailGenerator
 import com.starpiece.typen.presentation.notice.ToastUserNotifier
-import com.starpiece.typen.presentation.rendering.FormulaRenderer
-import com.starpiece.typen.presentation.rendering.assembly.RenderStackAssembler
 import com.starpiece.typen.presentation.saf.AndroidSafDocumentResolver
 import com.starpiece.typen.presentation.saf.SafDocumentResolver
 import com.starpiece.typen.presentation.saf.SafDocumentTransfers

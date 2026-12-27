@@ -47,7 +47,7 @@ import org.junit.Test
  * # 본 영역 외
  *
  * - promote 적용 후 재검증 (경로 c 의 격상 파급) — 별도 가드 영역
- * - 렌더 정합 축 — `presentation/rendering` 의 `DefaultPageRendererTest` 계열
+ * - 렌더 정합 축 — `core/rendering` 의 `DefaultPageRendererTest` 계열
  */
 class AutoCreationValidatorCrossCheckTest {
 

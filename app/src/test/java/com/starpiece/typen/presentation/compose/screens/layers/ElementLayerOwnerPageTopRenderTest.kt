@@ -23,6 +23,18 @@ import com.starpiece.typen.core.layout.PageFlowAxis
 import com.starpiece.typen.core.layout.TransformState
 import com.starpiece.typen.core.layout.model.PointPx
 import com.starpiece.typen.core.layout.model.RectPx
+import com.starpiece.typen.core.rendering.CropDim
+import com.starpiece.typen.core.rendering.ImageRenderer
+import com.starpiece.typen.core.rendering.PageRenderer
+import com.starpiece.typen.core.rendering.PageViewport
+import com.starpiece.typen.core.rendering.RenderMediaContext
+import com.starpiece.typen.core.rendering.RenderTarget
+import com.starpiece.typen.core.rendering.RenderingPipelineImpl
+import com.starpiece.typen.core.rendering.ResolvedCropChrome
+import com.starpiece.typen.core.rendering.ResolvedHandleChrome
+import com.starpiece.typen.core.rendering.ShapeRenderer
+import com.starpiece.typen.core.rendering.StrokePathGenerator
+import com.starpiece.typen.core.rendering.ViewportManagerImpl
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.handwriting.model.PenConfig
 import com.starpiece.typen.core.document.stroke.PenType
@@ -34,18 +46,6 @@ import com.starpiece.typen.core.document.geometry.RectEMU
 import com.starpiece.typen.core.document.shape.ShapeGeometry
 import com.starpiece.typen.core.document.shape.ShapeStyle
 import com.starpiece.typen.core.document.shape.ShapeType
-import com.starpiece.typen.presentation.rendering.CropDim
-import com.starpiece.typen.presentation.rendering.ImageRenderer
-import com.starpiece.typen.presentation.rendering.PageRenderer
-import com.starpiece.typen.presentation.rendering.PageViewport
-import com.starpiece.typen.presentation.rendering.RenderMediaContext
-import com.starpiece.typen.presentation.rendering.RenderTarget
-import com.starpiece.typen.presentation.rendering.RenderingPipelineImpl
-import com.starpiece.typen.presentation.rendering.ResolvedCropChrome
-import com.starpiece.typen.presentation.rendering.ResolvedHandleChrome
-import com.starpiece.typen.presentation.rendering.ShapeRenderer
-import com.starpiece.typen.presentation.rendering.StrokePathGenerator
-import com.starpiece.typen.presentation.rendering.ViewportManagerImpl
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
@@ -317,8 +317,8 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
     /**
      * PEN 계열 draw 본체([drawInkPreviewContent]) — owner 원점 translate + owner page 사각형
      * clip 을 실 draw 경로로 봉인한다. reusablePath/reusablePaint 는
-     * [com.starpiece.typen.presentation.handwriting.rendering.BrushPathBuilder.buildPath] /
-     * [com.starpiece.typen.presentation.handwriting.rendering.BrushPathBuilder.configureLivePaint] 가 in-place 로 채우는
+     * [com.starpiece.typen.core.rendering.handwriting.rendering.BrushPathBuilder.buildPath] /
+     * [com.starpiece.typen.core.rendering.handwriting.rendering.BrushPathBuilder.configureLivePaint] 가 in-place 로 채우는
      * 그 인스턴스이므로, `canvas.drawPath` 캡처가 동일 참조로 호출됨을 함께 확인한다.
      *
      * clip rect 리터럴([ownerA4ClipPx]) 은 A4 실효 치수(210·297 mm)를 dpi 160 으로 독립 변환한

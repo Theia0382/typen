@@ -7,6 +7,7 @@ import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.layout.PageFlowAxis
 import com.starpiece.typen.core.layout.TransformState
 import com.starpiece.typen.core.layout.model.PointPx
+import com.starpiece.typen.core.rendering.ViewportManagerImpl
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.editor.CursorTarget
 import com.starpiece.typen.domain.editor.EditorCommand
@@ -25,7 +26,6 @@ import com.starpiece.typen.presentation.compose.screens.input.testPlacementHandl
 import com.starpiece.typen.presentation.compose.screens.input.testTextInputCallbacks
 import com.starpiece.typen.presentation.compose.screens.input.testTextInputHandler
 import com.starpiece.typen.presentation.compose.screens.input.touchUpAt
-import com.starpiece.typen.presentation.rendering.ViewportManagerImpl
 import io.mockk.mockk
 import io.mockk.verify
 import org.junit.Test

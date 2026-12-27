@@ -21,6 +21,7 @@ import com.starpiece.typen.core.document.model.displayBoundsEmu
 import com.starpiece.typen.core.document.geometry.CoordinateSystem
 import com.starpiece.typen.core.layout.PageFlowAxis
 import com.starpiece.typen.core.layout.model.PointPx
+import com.starpiece.typen.core.rendering.ViewportManagerImpl
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.core.document.geometry.ElementTransform
 import com.starpiece.typen.core.document.geometry.PointEMU
@@ -35,7 +36,6 @@ import com.starpiece.typen.presentation.compose.screens.input.InputHitResolver
 import com.starpiece.typen.presentation.compose.screens.input.testHitMetrics
 import com.starpiece.typen.presentation.compose.screens.input.testMapping
 import com.starpiece.typen.presentation.gesture.HitTarget
-import com.starpiece.typen.presentation.rendering.ViewportManagerImpl
 import io.mockk.every
 import io.mockk.mockk
 import kotlin.math.abs

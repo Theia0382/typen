@@ -27,6 +27,9 @@ import com.starpiece.typen.application.viewmodel.element.ElementTransformControl
 import com.starpiece.typen.application.viewmodel.element.ElementTransformMode
 import com.starpiece.typen.core.layout.TransformState
 import com.starpiece.typen.core.layout.model.PointPx
+import com.starpiece.typen.core.rendering.InputCoordinateResolver
+import com.starpiece.typen.core.rendering.PageLocalHit
+import com.starpiece.typen.core.rendering.ViewportCalculator
 import com.starpiece.typen.domain.common.input.PointerKind
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.PageId
@@ -52,9 +55,6 @@ import com.starpiece.typen.presentation.gesture.HitTarget
 import com.starpiece.typen.presentation.gesture.PumpPhase
 import com.starpiece.typen.presentation.gesture.shouldExitPump
 import com.starpiece.typen.presentation.input.InputMode
-import com.starpiece.typen.presentation.rendering.InputCoordinateResolver
-import com.starpiece.typen.presentation.rendering.PageLocalHit
-import com.starpiece.typen.presentation.rendering.ViewportCalculator
 import kotlinx.coroutines.withTimeoutOrNull
 import com.starpiece.typen.application.viewmodel.element.LassoSelectionController
 import com.starpiece.typen.application.viewmodel.element.LassoKind

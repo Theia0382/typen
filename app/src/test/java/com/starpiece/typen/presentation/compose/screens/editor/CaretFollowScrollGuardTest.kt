@@ -1013,7 +1013,7 @@ class CaretFollowScrollGuardTest : BaseTest() {
 
         // 화면 하단 경계 근접 long-press.
         //   x 기준은 L9 탭 반과 같은 `viewportRect.left` 다 — 입력 좌표 해상은
-        //   [com.starpiece.typen.presentation.rendering.InputCoordinateResolver] 의 pivot 기반
+        //   [com.starpiece.typen.core.rendering.InputCoordinateResolver] 의 pivot 기반
         //   역변환이라 CONTENT_ANCHOR 의 root x(그리기 원점)와 기준이 다르다. 실측으로 확인한
         //   유효 사상은 page-local x = `rootX − viewportRect.left` 다(anchorX=380 기준으로 잡은
         //   지점은 page hit 자체에 실패했다).

@@ -33,6 +33,12 @@ import com.starpiece.typen.core.layout.ViewportHoldAnchor
 import com.starpiece.typen.core.layout.cache.LayoutCacheConfig
 import com.starpiece.typen.core.layout.testing.MockSingleLineBreaker
 import com.starpiece.typen.core.layout.testing.MockTextMeasurement
+import com.starpiece.typen.core.rendering.ImageRenderer
+import com.starpiece.typen.core.rendering.InputCoordinateResolver
+import com.starpiece.typen.core.rendering.RenderingPipeline
+import com.starpiece.typen.core.rendering.ShapeRenderer
+import com.starpiece.typen.core.rendering.ViewportCalculator
+import com.starpiece.typen.core.rendering.image.cache.ScreenOriginalBitmaps
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.EditorEngineImpl
 import com.starpiece.typen.domain.editor.Selection
@@ -44,13 +50,7 @@ import com.starpiece.typen.domain.shape.ShapeEngineImpl
 import com.starpiece.typen.presentation.compose.screens.model.SelectedElementMenuAction
 import com.starpiece.typen.presentation.compose.screens.model.TextContextMenuAction
 import com.starpiece.typen.presentation.compose.toolbar.DocumentColorSnapshot
-import com.starpiece.typen.presentation.image.cache.ScreenOriginalBitmaps
 import com.starpiece.typen.presentation.input.InputMode
-import com.starpiece.typen.presentation.rendering.ImageRenderer
-import com.starpiece.typen.presentation.rendering.InputCoordinateResolver
-import com.starpiece.typen.presentation.rendering.RenderingPipeline
-import com.starpiece.typen.presentation.rendering.ShapeRenderer
-import com.starpiece.typen.presentation.rendering.ViewportCalculator
 import io.mockk.mockk
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow

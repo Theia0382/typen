@@ -28,13 +28,13 @@ import com.starpiece.typen.core.document.model.Run
 import com.starpiece.typen.core.document.model.RunId
 import com.starpiece.typen.core.document.model.TextFlow
 import com.starpiece.typen.core.document.model.TextFormat
+import com.starpiece.typen.core.rendering.image.cache.ImageBitmapCache
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.library.model.LibraryItem
 import com.starpiece.typen.domain.library.repository.LibraryRepository
 import com.starpiece.typen.domain.library.repository.SaveDocumentOutcome
 import com.starpiece.typen.presentation.compose.screens.editor.EDITOR_SCOPE_QUALIFIER
 import com.starpiece.typen.presentation.compose.screens.editor.EditorDependencies
-import com.starpiece.typen.presentation.image.cache.ImageBitmapCache
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow

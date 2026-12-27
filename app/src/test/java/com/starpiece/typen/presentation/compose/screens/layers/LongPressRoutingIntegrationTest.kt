@@ -30,6 +30,8 @@ import com.starpiece.typen.core.layout.cache.LayoutCacheConfig
 import com.starpiece.typen.core.layout.model.PointPx
 import com.starpiece.typen.core.layout.testing.MockSingleLineBreaker
 import com.starpiece.typen.core.layout.testing.MockTextMeasurement
+import com.starpiece.typen.core.rendering.InputCoordinateResolver
+import com.starpiece.typen.core.rendering.PageLocalHit
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.core.document.geometry.ElementTransform
 import com.starpiece.typen.core.document.geometry.PointEMU
@@ -47,8 +49,6 @@ import com.starpiece.typen.presentation.gesture.GestureEvent
 import com.starpiece.typen.presentation.gesture.GestureState
 import com.starpiece.typen.presentation.gesture.HitTarget
 import com.starpiece.typen.presentation.input.InputMode
-import com.starpiece.typen.presentation.rendering.InputCoordinateResolver
-import com.starpiece.typen.presentation.rendering.PageLocalHit
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.CoroutineScope

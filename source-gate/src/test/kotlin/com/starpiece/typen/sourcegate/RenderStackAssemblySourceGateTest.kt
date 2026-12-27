@@ -146,10 +146,10 @@ class RenderStackAssemblySourceGateTest {
         assertThat(constructionOf("TextRendererImpl").containsMatchIn("val t = TextRendererImpl { dpi -> pool(dpi) }")).isTrue()
         assertThat(token.containsMatchIn("class ShapeRendererImpl : ShapeRenderer {")).isFalse()
         assertThat(constructionOf("LayoutEngineImpl").containsMatchIn("class LayoutEngineImpl(\n    val x: Int\n)")).isFalse()
-        assertThat(token.containsMatchIn("import com.starpiece.typen.presentation.shape.rendering.ShapeRendererImpl\n")).isFalse()
+        assertThat(token.containsMatchIn("import com.starpiece.typen.core.rendering.shape.rendering.ShapeRendererImpl\n")).isFalse()
         assertThat(token.containsMatchIn(stripKotlinComments("/** [ShapeRendererImpl()] 예시 */ val y = 1"))).isFalse()
         assertThat(token.containsMatchIn("val s: ShapeRendererImpl = get()")).isFalse()
-        assertThat(token.containsMatchIn("val s = com.starpiece.typen.presentation.shape.rendering.ShapeRendererImpl()")).isTrue()
+        assertThat(token.containsMatchIn("val s = com.starpiece.typen.core.rendering.shape.rendering.ShapeRendererImpl()")).isTrue()
         assertThat(token.containsMatchIn("factoryOf(::ShapeRendererImpl)")).isTrue()
         assertThat(token.containsMatchIn("val k = ShapeRendererImpl::class")).isFalse()
         assertThat(ANONYMOUS_RENDERER.containsMatchIn("val r = object : ShapeRenderer {")).isTrue()
@@ -170,7 +170,7 @@ class RenderStackAssemblySourceGateTest {
         /** 스캔 파일 수 하한 — 실측(약 480)의 여유. 범위가 통째로 비는 공허 통과만 막는다. */
         const val MIN_SCANNED_FILES = 200
 
-        const val ASSEMBLER_FILE = "presentation/rendering/assembly/RenderStackAssembler.kt"
+        const val ASSEMBLER_FILE = "core/rendering/assembly/RenderStackAssembler.kt"
         const val PDF_EXPORTER_FILE = "presentation/export/PdfExporterImpl.kt"
         const val THUMBNAIL_GENERATOR_FILE = "presentation/library/thumbnail/CanvasThumbnailGenerator.kt"
         const val VIEW_MODEL_MODULE_FILE = "di/ViewModelModule.kt"

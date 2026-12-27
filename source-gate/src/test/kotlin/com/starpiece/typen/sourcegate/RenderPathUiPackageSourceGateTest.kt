@@ -40,10 +40,10 @@ class RenderPathUiPackageSourceGateTest {
     }
 
     @Test
-    fun `대조 - 스캔이 렌더 경로의 presentation import 줄을 실제로 읽는다`() {
-        val presentationImports = sources.values.sumOf { code -> PRESENTATION_IMPORT.findAll(code).count() }
-        assertWithMessage("스캔한 소스의 presentation.layout · presentation.rendering import 줄 수 — 0 이면 스캐너가 import 줄을 읽지 못한 것이다")
-            .that(presentationImports).isAtLeast(1)
+    fun `대조 - 스캔이 렌더 경로의 import 줄을 실제로 읽는다`() {
+        val renderImports = sources.values.sumOf { code -> RENDER_IMPORT.findAll(code).count() }
+        assertWithMessage("스캔한 소스의 core.typography · core.rendering import 줄 수 — 0 이면 스캐너가 import 줄을 읽지 못한 것이다")
+            .that(renderImports).isAtLeast(1)
     }
 
     @Test
@@ -69,19 +69,15 @@ class RenderPathUiPackageSourceGateTest {
     private companion object {
         /** 렌더 경로 — 앱 패키지 아래 경로. */
         val RENDER_PACKAGES = listOf(
-            "presentation/rendering",
-            "presentation/handwriting",
-            "presentation/shape",
-            "presentation/image",
+            "core/rendering",
+            "core/typography",
             "presentation/export",
             "presentation/library/thumbnail",
-            "presentation/layout",
-            "core/typography",
         )
 
         /** 앱 UI 패키지 이름 — import 줄과 코드 속 완전한 이름 모두(주석은 판정 전에 걷는다). */
         val UI_PACKAGE_REFERENCE = Regex("""\bcom\.starpiece\.typen\.(?:presentation\.compose|core\.ui)\.""")
 
-        val PRESENTATION_IMPORT = Regex("""(?m)^import com\.starpiece\.typen\.presentation\.(?:layout|rendering)\.""")
+        val RENDER_IMPORT = Regex("""(?m)^import com\.starpiece\.typen\.core\.(?:typography|rendering)\.""")
     }
 }

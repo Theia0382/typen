@@ -33,7 +33,7 @@ class BoundaryHighlightScreenOnlyGateTest {
 
     private companion object {
         /** 문서 출력 경로 — 렌더 파이프라인 · PDF 내보내기 · 썸네일. */
-        val OUTPUT_PACKAGES = listOf("presentation/rendering", "presentation/export", "presentation/library/thumbnail")
+        val OUTPUT_PACKAGES = listOf("core/rendering", "presentation/export", "presentation/library/thumbnail")
 
         val REFERENCE = Regex("""\bBoundary(Block|Highlight\w*)\b""")
     }

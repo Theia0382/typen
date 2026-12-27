@@ -16,6 +16,7 @@ import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.ElementId
 import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.core.rendering.testing.RenderingFixtures
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.ExecutionOutcome
@@ -25,7 +26,6 @@ import com.starpiece.typen.presentation.compose.screens.model.BundleMenuAction
 import com.starpiece.typen.presentation.compose.screens.model.PageAnchoredPoint
 import com.starpiece.typen.presentation.compose.toolbar.PenToolMemory
 import com.starpiece.typen.presentation.input.InputMode
-import com.starpiece.typen.presentation.rendering.fixtures.RenderingFixtures
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot

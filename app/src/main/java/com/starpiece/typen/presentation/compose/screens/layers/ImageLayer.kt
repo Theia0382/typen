@@ -12,15 +12,15 @@ import com.starpiece.typen.core.layout.contentRectToPageLocalPx
 import com.starpiece.typen.core.layout.crop.CropRotationDrag
 import com.starpiece.typen.core.layout.model.PointPx
 import com.starpiece.typen.core.layout.model.RectPx
+import com.starpiece.typen.core.rendering.CropDim
+import com.starpiece.typen.core.rendering.ImageRenderer
+import com.starpiece.typen.core.rendering.RenderMediaContext
+import com.starpiece.typen.core.rendering.ResolvedCropChrome
+import com.starpiece.typen.core.rendering.ResolvedHandleChrome
 import com.starpiece.typen.presentation.compose.screens.model.elementCropChrome
 import com.starpiece.typen.presentation.compose.screens.model.elementHandleChrome
 import com.starpiece.typen.presentation.compose.theme.DimLevel
 import com.starpiece.typen.presentation.compose.theme.dimColor
-import com.starpiece.typen.presentation.rendering.CropDim
-import com.starpiece.typen.presentation.rendering.ImageRenderer
-import com.starpiece.typen.presentation.rendering.RenderMediaContext
-import com.starpiece.typen.presentation.rendering.ResolvedCropChrome
-import com.starpiece.typen.presentation.rendering.ResolvedHandleChrome
 
 /**
  * ImageLayer Composable - 이미지 편집 핸들 렌더링 레이어
@@ -80,10 +80,10 @@ import com.starpiece.typen.presentation.rendering.ResolvedHandleChrome
  * @param ownerPageOriginContentPx 선택 이미지 owner page 의 페이지 원점(content pixel, X·Y) — page-local
  *   geometry 를 content 좌표로 올리는 원점 offset. 선택 영역 본체/핸들 블록에
  *   `translate(origin.x, origin.y)` 단일 항으로 주입되어, owner 페이지의 ephemeral 렌더가
- *   committed 경로([com.starpiece.typen.presentation.rendering.RenderingPipeline] per-page
+ *   committed 경로([com.starpiece.typen.core.rendering.RenderingPipeline] per-page
  *   원점 translate)와 동일 좌표계로 정합한다. EditorCanvas 가 `ephemeralOwnerPageId ?:
  *   findOwnerPageId` 로 산출한 effective owner 의
- *   [com.starpiece.typen.presentation.rendering.InputCoordinateResolver.pageOriginContentPx]
+ *   [com.starpiece.typen.core.rendering.InputCoordinateResolver.pageOriginContentPx]
  *   를 하향 전달한다. **null(owner 미해결)이면 그 프레임 선택 영역 블록이 그려지지 않는다**
  *   (원점 fallback 금지 — 1페이지 밴드 오위치 재생산 차단, [ShapeLayer] 의 동일 규율과 정합).
  * @param mediaContext 렌더 매체 컨텍스트(EditorCanvas 의 remember(dpi) SSoT 하향 전달).
@@ -109,7 +109,7 @@ import com.starpiece.typen.presentation.rendering.ResolvedHandleChrome
  *
  * @see com.starpiece.typen.presentation.compose.screens.layers.ShapeLayer ShapeLayer 패턴 참조
  * @see com.starpiece.typen.application.viewmodel.ImageViewModel 상태 관리
- * @see com.starpiece.typen.presentation.image.rendering.ImageRenderer 렌더링 위임
+ * @see com.starpiece.typen.core.rendering.ImageRenderer 렌더링 위임
  * @see com.starpiece.typen.presentation.compose.screens.EditorCanvas 레이어 배치
  */
 @Composable

@@ -42,8 +42,8 @@ import org.robolectric.annotation.Config
  *
  * # 오라클 규율
  *
- * 기대값은 하네스 고정 기하와 위 식으로 손계산한다 — [com.starpiece.typen.presentation.rendering
- * .ViewportCalculator.computeAnchorCenteredTransform] 을 불러 기대값을 만들지 않는다.
+ * 기대값은 하네스 고정 기하와 위 식으로 손계산한다 —
+ * [com.starpiece.typen.core.rendering.ViewportCalculator.computeAnchorCenteredTransform] 을 불러 기대값을 만들지 않는다.
  *
  * @see PageNavigationGuardHarness
  * @see UndoRevealGuardTest

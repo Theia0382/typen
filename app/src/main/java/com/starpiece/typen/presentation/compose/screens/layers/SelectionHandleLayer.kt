@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.dp
 import com.starpiece.typen.core.layout.model.SelectionFragment
 import com.starpiece.typen.core.layout.pageLocalToContentPx
 import com.starpiece.typen.core.layout.screenLengthToContentPx
+import com.starpiece.typen.core.rendering.PageViewport
 import com.starpiece.typen.domain.editor.SelectionEdge
 import com.starpiece.typen.presentation.compose.screens.model.HandleDrawSpec
 import com.starpiece.typen.presentation.compose.screens.model.PageAnchoredPoint
@@ -22,7 +23,6 @@ import com.starpiece.typen.presentation.compose.screens.model.selectionHandleAnc
 import com.starpiece.typen.presentation.compose.screens.model.selectionHandleCircleCenter
 import com.starpiece.typen.presentation.compose.screens.model.selectionHandleDrawSpec
 import com.starpiece.typen.presentation.compose.theme.TextSelectionColors
-import com.starpiece.typen.presentation.rendering.PageViewport
 
 /**
  * 텍스트 선택 핸들 Layer Composable.

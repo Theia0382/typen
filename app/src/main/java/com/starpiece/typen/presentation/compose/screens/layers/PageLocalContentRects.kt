@@ -4,7 +4,7 @@ import com.starpiece.typen.core.document.geometry.RectEMU
 import com.starpiece.typen.core.document.model.PageId
 import com.starpiece.typen.core.layout.model.RectPx
 import com.starpiece.typen.core.layout.pageLocalRectToContentPx
-import com.starpiece.typen.presentation.rendering.PageViewport
+import com.starpiece.typen.core.rendering.PageViewport
 
 /**
  * page-local EMU 좌표 [rects] 를 content space pixel [RectPx] list 로 변환한다 — [SelectionLayer]

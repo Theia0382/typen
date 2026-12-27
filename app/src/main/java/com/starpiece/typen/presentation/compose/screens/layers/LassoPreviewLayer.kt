@@ -12,7 +12,7 @@ import androidx.compose.ui.platform.LocalDensity
 import com.starpiece.typen.application.viewmodel.element.LassoPathState
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.layout.pageLocalToContentPx
-import com.starpiece.typen.presentation.rendering.InputCoordinateResolver
+import com.starpiece.typen.core.rendering.InputCoordinateResolver
 
 /**
  * 진행 중 올가미 경로 — 소유 페이지 원점 위에 page-local 점을 잇는 점선(손 떼기 전이라 닫지 않는다).

@@ -21,8 +21,8 @@ import java.io.File
  * # ①②③ chrome 세 축 · ④ 조합 구간 표지 축
  *
  * - **①** — 매체 경로 우주(`presentation/export/` 2파일 + `presentation/library/` 1파일 +
- *   `presentation/rendering/assembly/` 1파일(렌더 스택 조립 함수) + `presentation/rendering/RenderingPipeline*.kt` 2파일 +
- *   `presentation/rendering/DefaultPageRenderer*.kt` 1파일 = 실측 7파일)에 구조 family 정규식
+ *   `core/rendering/assembly/` 1파일(렌더 스택 조립 함수) + `core/rendering/RenderingPipeline*.kt` 2파일 +
+ *   `core/rendering/DefaultPageRenderer*.kt` 1파일 = 실측 7파일)에 구조 family 정규식
  *   `HandleRenderer|renderHandles|renderCropPreview|ResolvedHandleChrome|ResolvedCropChrome`
  *   매치가 0행이다(주석 포함 — denylist 가 아니라 family 정규식이며, 현재 0이므로 더 엄격한
  *   기준을 그대로 채택한다).
@@ -207,9 +207,9 @@ class ElementChromeMediaResidueGateTest {
         private val MEDIA_PATH_PREFIXES = listOf(
             "presentation/export/",
             "presentation/library/",
-            "presentation/rendering/assembly/",
-            "presentation/rendering/RenderingPipeline",
-            "presentation/rendering/DefaultPageRenderer",
+            "core/rendering/assembly/",
+            "core/rendering/RenderingPipeline",
+            "core/rendering/DefaultPageRenderer",
         )
         private const val DOCUMENT_COLOR_SNAPSHOT_FILE = "presentation/compose/screens/DocumentColorSnapshotCapture.kt"
 

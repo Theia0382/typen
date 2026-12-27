@@ -12,8 +12,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
 import com.starpiece.typen.core.layout.model.CaretPosition
+import com.starpiece.typen.core.rendering.PageViewport
 import com.starpiece.typen.domain.editor.Cursor
-import com.starpiece.typen.presentation.rendering.PageViewport
 import kotlinx.coroutines.delay
 
 /**
@@ -99,7 +99,7 @@ private const val CARET_BLINK_HALF_PERIOD_MS = 500L
  *   가 단일 산출점으로 hoist 해 넘기는 caret 위치([com.starpiece.typen.core.layout.LayoutEngine.resolveCaretPosition] 결과,
  *   display PageId + Page-local EMU rect + baseline) — 미해상(null) 시 caller 가 본 Layer 를
  *   아예 호출하지 않으므로 non-null.
- * @param pageViewports 현재 가시 영역 안 [PageViewport] list ([com.starpiece.typen.presentation.rendering.ViewportCalculator.getPageViewports]
+ * @param pageViewports 현재 가시 영역 안 [PageViewport] list ([com.starpiece.typen.core.rendering.ViewportCalculator.getPageViewports]
  *   결과). 본 Layer 는 caret 의 displayPage 가 본 list 안에 있을 때만 표시 — viewport 외 caret
  *   은 자연 culling.
  * @param dpi 매체 래스터 DPI — 원점을 낸 콘텐츠 캔버스의 dpi 와 같은 값. EditorCanvas 가 자기

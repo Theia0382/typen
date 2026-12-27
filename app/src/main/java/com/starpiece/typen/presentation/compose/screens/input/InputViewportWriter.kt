@@ -3,10 +3,10 @@ package com.starpiece.typen.presentation.compose.screens.input
 import androidx.compose.ui.unit.IntSize
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.layout.TransformState
+import com.starpiece.typen.core.rendering.ViewportCalculator
+import com.starpiece.typen.core.rendering.ViewportPivot
 import com.starpiece.typen.platform.logging.android.AndroidLogger
 import com.starpiece.typen.presentation.gesture.GestureAction
-import com.starpiece.typen.presentation.layout.ViewportPivot
-import com.starpiece.typen.presentation.rendering.ViewportCalculator
 
 /**
  * 입력이 화면 변환(확대 · 이동)을 쓰는 유일한 자리.

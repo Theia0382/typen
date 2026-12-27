@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.export
 
+import com.starpiece.typen.core.rendering.assembly.RenderStackAssembler
 import com.starpiece.typen.core.typography.FontResolver
 import com.starpiece.typen.platform.logging.api.NoOpLogger
 import com.starpiece.typen.presentation.formula.rendering.FormulaRendererImpl
@@ -29,7 +30,6 @@ import com.starpiece.typen.core.document.model.TextFlow
 import com.starpiece.typen.core.document.model.TextFormat
 import com.starpiece.typen.domain.editor.model.SimpleTextFormat
 import com.starpiece.typen.core.document.geometry.CoordinateSystem
-import com.starpiece.typen.presentation.rendering.assembly.RenderStackAssembler
 import java.io.File
 import java.io.FileOutputStream
 import kotlin.system.measureTimeMillis
