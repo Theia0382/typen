@@ -11,6 +11,7 @@ import org.junit.runner.Description
 import org.junit.runner.RunWith
 import org.junit.runners.model.Statement
 import org.koin.core.context.GlobalContext
+import org.koin.core.context.startKoin
 import org.robolectric.RobolectricTestRunner
 
 /** [StuckComposeDispatcherRule] 이 멈춘 디스패처에서만 테스트를 실패시키는지 본다. */
@@ -34,8 +35,8 @@ class StuckComposeDispatcherRuleTest : BaseTest() {
         rule.apply(body, Description.createTestDescription("p.Culprit", "leaks")).evaluate()
         assertThat(ran).isEqualTo(1)
 
-        // Robolectric 이 만든 Application 이 Koin 을 시작해 둔 상태다
-        assertThat(GlobalContext.getOrNull()).isNotNull()
+        // 앱에서는 Robolectric 이 만든 Application 이 Koin 을 시작해 둔다
+        startKoin { }
 
         // 콜백 없이 예약 플래그만 선 상태 = 멈춤
         ComposeDispatcherState.trampolineScheduled = true

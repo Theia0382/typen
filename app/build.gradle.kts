@@ -199,7 +199,10 @@ tasks.register<Exec>("cargoTestHost") {
 
 dependencies {
     implementation(project(":core:document"))
+    implementation(project(":platform:logging:android"))
+    implementation(project(":platform:logging:api"))
     testImplementation(testFixtures(project(":core:document"))) // TestBodies
+    testImplementation(project(":core:testing")) // BaseTest
 
     // ===== Jetpack Compose =====
     val composeBom = platform(libs.androidx.compose.bom)

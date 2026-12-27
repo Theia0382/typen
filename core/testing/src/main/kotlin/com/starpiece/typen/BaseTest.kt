@@ -142,10 +142,18 @@ abstract class BaseTest {
          *
          * 적재 기록은 클래스 로더에 남으므로, 한 클래스가 걸리면 같은 Robolectric 환경의 뒤 클래스도 함께 걸린다 —
          * 먼저 실행된 클래스가 원인이다.
+         *
+         * 엔진 클래스가 클래스패스에 없는 모듈의 테스트는 적재할 수도 없으므로 건너뛴다. 이름이 틀려서 찾지 못하는 경우는
+         * `BaseTestFormulaEngineNameSourceGateTest` 가 막는다.
          */
         private fun checkFormulaEngineNotLoaded() {
             if (Looper.getMainLooper() == null) return // Robolectric 환경이 아니다
-            val loaded = Class.forName(FORMULA_ENGINE_CLASS).getDeclaredField("loaded")
+            val engine = try {
+                Class.forName(FORMULA_ENGINE_CLASS)
+            } catch (e: ClassNotFoundException) {
+                return
+            }
+            val loaded = engine.getDeclaredField("loaded")
                 .apply { isAccessible = true }
                 .get(null)
             check(loaded == null) {
