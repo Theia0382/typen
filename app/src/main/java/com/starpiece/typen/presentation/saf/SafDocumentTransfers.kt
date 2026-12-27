@@ -10,7 +10,7 @@ import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.domain.export.PdfExporter
 import com.starpiece.typen.domain.library.model.LibraryItem
 import com.starpiece.typen.domain.library.repository.LibraryRepository
-import com.starpiece.typen.presentation.logging.AndroidLogger
+import com.starpiece.typen.platform.logging.android.AndroidLogger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers

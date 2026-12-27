@@ -12,11 +12,11 @@ import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.application.autosave.SavingState
 import com.starpiece.typen.application.library.ViewportAnchorController
 import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.core.document.model.PermanentPage
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.layout.ViewportAnchor
 import com.starpiece.typen.domain.library.fixtures.InMemoryViewportAnchorStore

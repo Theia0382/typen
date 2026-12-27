@@ -3,8 +3,6 @@ package com.starpiece.typen.data.library
 import com.starpiece.typen.data.serializer.OpenMode
 import com.starpiece.typen.data.file.FileManager
 import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
-import com.starpiece.typen.domain.common.logging.Logger
-import com.starpiece.typen.domain.common.logging.NoOpLogger
 import com.starpiece.typen.core.document.body.bodyKeys
 import com.starpiece.typen.core.document.body.BodyOrigins
 import com.starpiece.typen.core.document.model.Document
@@ -13,6 +11,8 @@ import com.starpiece.typen.domain.library.model.SaveFailureKind
 import com.starpiece.typen.domain.library.model.SaveFailureReason
 import com.starpiece.typen.domain.library.repository.RecoverySnapshotMeta
 import com.starpiece.typen.domain.library.repository.RecoverySnapshotStore
+import com.starpiece.typen.platform.logging.api.Logger
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock

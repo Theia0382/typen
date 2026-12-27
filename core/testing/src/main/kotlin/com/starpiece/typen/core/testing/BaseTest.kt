@@ -1,8 +1,7 @@
-package com.starpiece.typen
+package com.starpiece.typen.core.testing
 
 import android.os.Looper
 import com.starpiece.typen.core.document.testing.TestBodies
-import com.starpiece.typen.testing.compose.StuckComposeDispatcherRule
 import io.mockk.clearAllMocks
 import io.mockk.unmockkAll
 import org.junit.After

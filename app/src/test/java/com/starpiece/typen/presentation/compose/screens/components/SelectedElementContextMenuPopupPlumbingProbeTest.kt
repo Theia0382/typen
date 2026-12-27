@@ -16,7 +16,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.BaseTest
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.presentation.compose.screens.model.SelectedElementMenuAction
 import com.starpiece.typen.presentation.compose.theme.TypenTheme
 import kotlin.math.hypot

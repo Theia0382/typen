@@ -1,7 +1,7 @@
 package com.starpiece.typen.data.repository
 
 import androidx.test.core.app.ApplicationProvider
-import com.starpiece.typen.BaseTest
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.data.file.LocalFileManager
 import com.starpiece.typen.data.library.LocalLibraryRepository
 import com.starpiece.typen.data.library.index.LibraryIndexStore

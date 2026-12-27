@@ -11,7 +11,6 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.DocumentId
 import com.starpiece.typen.core.document.model.PageId
@@ -25,6 +24,7 @@ import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.core.document.model.Run
 import com.starpiece.typen.core.document.model.RunId
 import com.starpiece.typen.core.document.model.TextFlow
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.editor.model.SimpleTextFormat
 import com.starpiece.typen.domain.layout.PageFlowAxis
 import com.starpiece.typen.presentation.input.InputMode

@@ -32,8 +32,8 @@ tasks.register<JacocoReport>("jacocoTestReport") {
         "**/data/binding/*",
         "**/databinding/*",
     )
-    // 하위 프로젝트에서 읽는 것은 디렉터리 위치뿐이다
-    val moduleDirs = subprojects.map { it.projectDir }
+    // 하위 프로젝트에서 읽는 것은 디렉터리 위치뿐이다. 앱에 들어가지 않는 테스트 도구 모듈은 재지 않는다
+    val moduleDirs = subprojects.filter { it.path != ":core:testing" }.map { it.projectDir }
     // main 의 컴파일된 클래스가 놓이는 자리 — 옛 Kotlin 플러그인을 쓰는 Android 모듈, AGP 내장 Kotlin 을 쓰는 Android 모듈, 순수 Kotlin
     // 모듈. 모듈마다 하나에만 있다
     val classLocations = listOf(

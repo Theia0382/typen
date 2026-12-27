@@ -1,6 +1,6 @@
 package com.starpiece.typen.domain.layout.model
 
-import com.starpiece.typen.BaseTest
+import com.starpiece.typen.core.testing.BaseTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Test

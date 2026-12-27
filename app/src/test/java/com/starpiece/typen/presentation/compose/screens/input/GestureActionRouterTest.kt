@@ -8,7 +8,6 @@ import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.unit.IntSize
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.application.viewmodel.HandwritingViewModel
 import com.starpiece.typen.application.viewmodel.element.ElementControllerSet
 import com.starpiece.typen.application.viewmodel.element.ElementTransformController
@@ -18,6 +17,7 @@ import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.ElementId
 import com.starpiece.typen.core.document.model.ImageElement
 import com.starpiece.typen.core.document.model.ShapeElement
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.domain.editor.ExecutionOutcome
 import com.starpiece.typen.domain.editor.SelectionEdge

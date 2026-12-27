@@ -1,6 +1,5 @@
 package com.starpiece.typen.application.viewmodel.element
 
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.application.viewmodel.EditorViewModel
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.ElementId
@@ -13,6 +12,7 @@ import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.core.document.model.inkBoundsEmu
 import com.starpiece.typen.core.document.image.ImageCrop
 import com.starpiece.typen.core.document.image.ImageStyle
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.layout.ElementPagePlacement
 import com.starpiece.typen.domain.layout.WallSlide
 import com.starpiece.typen.core.document.geometry.ElementTransform

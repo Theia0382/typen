@@ -3,7 +3,6 @@ package com.starpiece.typen.presentation.rendering
 import android.graphics.Canvas
 import android.graphics.Paint
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.core.document.formula.FormulaDisplay
 import com.starpiece.typen.core.document.formula.FormulaLayout
 import com.starpiece.typen.core.document.formula.FormulaLayoutKey
@@ -16,6 +15,7 @@ import com.starpiece.typen.core.document.model.Run
 import com.starpiece.typen.core.document.model.RunId
 import com.starpiece.typen.core.document.model.TextFormat
 import com.starpiece.typen.core.document.testing.TestBodies
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.layout.model.FormulaBox
 import com.starpiece.typen.domain.layout.model.LineInfo
 import com.starpiece.typen.domain.layout.model.LineSegment

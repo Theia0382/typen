@@ -36,7 +36,7 @@ class RepositorySourcesTest {
             "platform/logging/api/src/main/kotlin/com/starpiece/typen/platform/logging/api/L.kt",
         )
         assertThat(sources.testKotlin().map { it.name })
-            .containsExactly("ATest.kt", "DTest.kt", "DFixtures.kt", "GateTest.kt")
+            .containsExactly("ATest.kt", "DTest.kt", "DFixtures.kt", "GateTest.kt", "T.kt")
         assertThat(sources.androidTestKotlin().map { it.name }).containsExactly("ADeviceTest.kt")
         assertThat(sources.allKotlin()).hasSize(10)
         assertThat(sources.mainKotlin().map(sources::packagePathOf))
@@ -81,6 +81,17 @@ class RepositorySourcesTest {
     }
 
     @Test
+    fun `테스트 리소스는 모든 모듈의 test 와 테스트 도구 모듈의 main 에서 찾는다`() {
+        write("app/src/test/resources/a/r.properties")
+        write("app/src/main/resources/r.properties")
+        write("core/testing/src/main/resources/r.properties")
+        val sources = RepositorySources(folder.root, listOf("app", "core/testing"))
+
+        assertThat(sources.testResources("r.properties").map(sources::pathOf))
+            .containsExactly("app/src/test/resources/a/r.properties", "core/testing/src/main/resources/r.properties")
+    }
+
+    @Test
     fun `이 저장소의 순수 Kotlin 모듈에 문서 모듈이 들고 앱은 들지 않는다`() {
         assertThat(RepositorySources.repository.pureKotlinModules()).contains("core/document")
         assertThat(RepositorySources.repository.pureKotlinModules()).doesNotContain("app")
@@ -93,8 +104,10 @@ class RepositorySourcesTest {
 
         assertThat(sources.shippingModules).contains("app")
         assertThat(sources.shippingModules).containsNoneIn(RepositorySources.NOT_SHIPPED_MODULES)
-        assertThat(sources.testKotlin().map(sources::pathOf))
-            .contains("source-gate/src/test/kotlin/com/starpiece/typen/sourcegate/RepositorySourcesTest.kt")
+        assertThat(sources.testKotlin().map(sources::pathOf)).containsAtLeast(
+            "source-gate/src/test/kotlin/com/starpiece/typen/sourcegate/RepositorySourcesTest.kt",
+            "core/testing/src/main/kotlin/com/starpiece/typen/core/testing/BaseTest.kt",
+        )
     }
 
     private fun write(path: String, text: String = "") {

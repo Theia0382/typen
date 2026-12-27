@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.application.viewmodel.EditorViewModel
 import com.starpiece.typen.application.viewmodel.PreparedPaste
 import com.starpiece.typen.core.document.findParagraph
@@ -15,6 +14,7 @@ import com.starpiece.typen.core.document.model.ParagraphId
 import com.starpiece.typen.core.document.model.Run
 import com.starpiece.typen.core.document.model.TextFormat
 import com.starpiece.typen.core.document.plainText
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.data.serializer.clipboard.JsonFlowFragmentCodec
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.EditorCommand

@@ -1,4 +1,4 @@
-package com.starpiece.typen.presentation.logging
+package com.starpiece.typen.platform.logging.android
 
 import android.util.Log
 import com.google.common.truth.Truth.assertThat

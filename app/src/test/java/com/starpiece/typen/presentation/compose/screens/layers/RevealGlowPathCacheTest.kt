@@ -2,11 +2,11 @@ package com.starpiece.typen.presentation.compose.screens.layers
 
 import android.graphics.Path
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.core.document.body.LodFactory
 import com.starpiece.typen.core.document.body.StrokeBody
 import com.starpiece.typen.core.document.stroke.PenType
 import com.starpiece.typen.core.document.stroke.StrokePoint
+import com.starpiece.typen.core.testing.BaseTest
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner

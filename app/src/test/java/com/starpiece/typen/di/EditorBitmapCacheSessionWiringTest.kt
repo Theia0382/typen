@@ -8,7 +8,6 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.application.viewmodel.EditorViewModel
 import com.starpiece.typen.core.document.body.BodyKeys
 import com.starpiece.typen.core.document.body.BodyStore
@@ -28,6 +27,7 @@ import com.starpiece.typen.core.document.model.Run
 import com.starpiece.typen.core.document.model.RunId
 import com.starpiece.typen.core.document.model.TextFlow
 import com.starpiece.typen.core.document.model.TextFormat
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.formula.UnavailableFormulaTypesetter
 import com.starpiece.typen.domain.library.model.LibraryItem
 import com.starpiece.typen.domain.library.repository.LibraryRepository

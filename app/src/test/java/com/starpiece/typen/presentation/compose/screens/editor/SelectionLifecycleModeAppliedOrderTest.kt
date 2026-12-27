@@ -5,7 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.BaseTest
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.presentation.input.InputMode
 import org.junit.Rule
 import org.junit.Test

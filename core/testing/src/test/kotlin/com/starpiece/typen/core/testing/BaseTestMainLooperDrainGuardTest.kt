@@ -1,4 +1,4 @@
-package com.starpiece.typen
+package com.starpiece.typen.core.testing
 
 import android.os.Looper
 import androidx.compose.foundation.text.BasicText
@@ -8,7 +8,6 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.runComposeUiTest
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.testing.compose.ComposeDispatcherState
 import org.junit.FixMethodOrder
 import org.junit.Test
 import org.junit.runner.RunWith

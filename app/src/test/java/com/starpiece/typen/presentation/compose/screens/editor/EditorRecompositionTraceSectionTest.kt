@@ -2,7 +2,7 @@ package com.starpiece.typen.presentation.compose.screens.editor
 
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.BaseTest
+import com.starpiece.typen.core.testing.BaseTest
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test

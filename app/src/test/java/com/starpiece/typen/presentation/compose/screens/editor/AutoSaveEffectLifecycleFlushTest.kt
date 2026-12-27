@@ -9,11 +9,10 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.application.autosave.AutoSaveController
 import com.starpiece.typen.application.viewmodel.EditorViewModel
-import com.starpiece.typen.domain.common.logging.NoOpLogger
 import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.library.model.LibraryItem
 import com.starpiece.typen.domain.library.repository.LibraryRepository
 import com.starpiece.typen.domain.library.repository.NoOpRecoverySnapshotStore
@@ -34,6 +33,7 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.util.concurrent.atomic.AtomicInteger
 import com.starpiece.typen.core.document.testing.TestBodies
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 import com.starpiece.typen.saveDocument
 import com.starpiece.typen.core.document.body.BodyLookup
 

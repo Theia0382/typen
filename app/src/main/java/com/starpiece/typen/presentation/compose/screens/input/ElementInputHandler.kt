@@ -7,8 +7,8 @@ import com.starpiece.typen.application.viewmodel.element.ElementTransformMode
 import com.starpiece.typen.domain.layout.model.HandlePosition
 import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.domain.layout.model.PointPx
+import com.starpiece.typen.platform.logging.android.AndroidLogger
 import com.starpiece.typen.presentation.gesture.HitTarget
-import com.starpiece.typen.presentation.logging.AndroidLogger
 import kotlin.math.atan2
 
 /**

@@ -23,7 +23,6 @@ import com.starpiece.typen.core.document.stroke.PenType
 import com.starpiece.typen.core.document.stroke.StrokePoint
 import com.starpiece.typen.createPermanentPage
 import com.starpiece.typen.data.serializer.typen.testTypenSerializer
-import com.starpiece.typen.domain.common.logging.NoOpLogger
 import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.domain.editor.EditorEngineImpl
 import com.starpiece.typen.domain.editor.fixtures.StubLayoutEngine
@@ -31,6 +30,7 @@ import com.starpiece.typen.domain.library.repository.LibraryRepository
 import com.starpiece.typen.domain.library.repository.NoOpRecoverySnapshotStore
 import com.starpiece.typen.domain.library.repository.NoOpSaveFailureStore
 import com.starpiece.typen.domain.library.repository.SaveDocumentOutcome
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk

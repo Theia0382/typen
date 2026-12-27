@@ -5,7 +5,7 @@ import com.starpiece.typen.core.document.formula.FormulaDisplay
 import com.starpiece.typen.core.document.formula.FormulaFailureKind
 import com.starpiece.typen.core.document.formula.FormulaRequest
 import com.starpiece.typen.core.document.formula.FormulaTypesetResult
-import com.starpiece.typen.domain.common.logging.Logger
+import com.starpiece.typen.platform.logging.api.Logger
 import com.starpiece.typen.presentation.formula.engine.FormulaEngineBinding
 import com.starpiece.typen.presentation.formula.engine.FormulaRecordBytes
 import io.mockk.mockk

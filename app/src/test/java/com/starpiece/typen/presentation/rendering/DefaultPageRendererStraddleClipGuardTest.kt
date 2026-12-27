@@ -2,7 +2,6 @@ package com.starpiece.typen.presentation.rendering
 
 import android.graphics.Canvas
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.DocumentId
 import com.starpiece.typen.core.document.model.EphemeralPage
@@ -18,6 +17,7 @@ import com.starpiece.typen.core.document.model.Run
 import com.starpiece.typen.core.document.model.RunId
 import com.starpiece.typen.core.document.model.TextFlow
 import com.starpiece.typen.core.document.model.TextFormat
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.layout.LayoutEngine
 import com.starpiece.typen.domain.layout.model.LineInfo
 import com.starpiece.typen.domain.layout.model.LineSegment

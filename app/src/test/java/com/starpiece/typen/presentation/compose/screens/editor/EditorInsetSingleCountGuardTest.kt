@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens.editor
 
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.data.serializer.OpenMode
 import com.starpiece.typen.core.document.body.BodyOrigins
 import java.io.File
@@ -17,7 +18,6 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.data.file.FileManager
 import com.starpiece.typen.data.serializer.DocumentSerializer
 import com.starpiece.typen.di.dataModule

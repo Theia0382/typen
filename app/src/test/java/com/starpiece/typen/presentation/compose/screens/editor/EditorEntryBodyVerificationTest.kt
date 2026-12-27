@@ -10,7 +10,6 @@ import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.core.document.body.BodyKey
 import com.starpiece.typen.core.document.body.BodyOrigins
 import com.starpiece.typen.core.document.body.BodyStore
@@ -19,6 +18,7 @@ import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.ImageElement
 import com.starpiece.typen.core.document.repository.OpenedDocument
 import com.starpiece.typen.core.document.testing.TestBodies
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.data.serializer.DocumentSerializer
 import com.starpiece.typen.data.serializer.OpenMode
 import com.starpiece.typen.domain.library.model.SaveFailureKind

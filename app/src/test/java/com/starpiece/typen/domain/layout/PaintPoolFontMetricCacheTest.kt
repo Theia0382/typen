@@ -1,11 +1,11 @@
 package com.starpiece.typen.domain.layout
 
 import android.graphics.Paint
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.core.document.model.FontFamily
 import com.starpiece.typen.core.document.model.TextFormat
 import com.starpiece.typen.core.document.geometry.CoordinateSystem
 import android.graphics.Typeface
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.presentation.layout.CachedFontMetrics
 import com.starpiece.typen.presentation.layout.FontMetricKey
 import com.starpiece.typen.presentation.layout.FontResolver

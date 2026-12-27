@@ -1,7 +1,7 @@
 package com.starpiece.typen.application.preferences
 
-import com.starpiece.typen.domain.common.logging.Logger
 import com.starpiece.typen.domain.preferences.RecentColorRepository
+import com.starpiece.typen.platform.logging.api.Logger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted

@@ -6,10 +6,10 @@ import android.system.OsConstants
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.core.document.exception.FileNotFoundException as DomainFileNotFoundException
 import com.starpiece.typen.core.document.exception.IOException as DomainIOException
 import com.starpiece.typen.core.document.exception.InsufficientStorageException
+import com.starpiece.typen.core.testing.BaseTest
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Before

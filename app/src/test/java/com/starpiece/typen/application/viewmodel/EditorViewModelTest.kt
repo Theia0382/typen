@@ -2,8 +2,6 @@ package com.starpiece.typen.application.viewmodel
 
 import androidx.lifecycle.viewModelScope
 import com.starpiece.typen.application.autosave.AutoSaveDeps
-import com.starpiece.typen.domain.common.logging.Logger
-import com.starpiece.typen.domain.common.logging.NoOpLogger
 import com.starpiece.typen.core.document.exception.DomainInvariantViolation
 import com.starpiece.typen.createPermanentPage
 import com.starpiece.typen.core.document.model.Document
@@ -86,6 +84,8 @@ import org.junit.Test
 import com.starpiece.typen.core.document.testing.TestBodies
 import com.starpiece.typen.installDocument
 import com.starpiece.typen.installRecoveredDocument
+import com.starpiece.typen.platform.logging.api.Logger
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 import com.starpiece.typen.saveDocument
 
 /**

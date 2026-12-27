@@ -4,7 +4,6 @@ import android.graphics.Canvas
 import androidx.compose.ui.unit.IntSize
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.DocumentId
 import com.starpiece.typen.core.document.model.PageId
@@ -18,6 +17,7 @@ import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.core.document.model.Run
 import com.starpiece.typen.core.document.model.RunId
 import com.starpiece.typen.core.document.model.TextFlow
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.editor.model.SimpleTextFormat
 import com.starpiece.typen.core.document.geometry.CoordinateSystem
 import com.starpiece.typen.domain.layout.PageFlowAxis

@@ -3,7 +3,6 @@ package com.starpiece.typen.presentation.image.rendering
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Matrix
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.application.viewmodel.EditorViewModel
 import com.starpiece.typen.application.viewmodel.element.ElementTransformController
 import com.starpiece.typen.application.viewmodel.element.ElementTransformMode
@@ -15,6 +14,7 @@ import com.starpiece.typen.core.document.model.Page
 import com.starpiece.typen.core.document.model.PageId
 import com.starpiece.typen.core.document.model.PageSettings
 import com.starpiece.typen.core.document.model.PermanentPage
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.core.document.image.ImageCrop
 import com.starpiece.typen.core.document.image.ImageStyle

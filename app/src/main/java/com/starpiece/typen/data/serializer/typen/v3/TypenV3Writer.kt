@@ -15,7 +15,7 @@ import com.starpiece.typen.data.serializer.typen.TypenFormat
 import com.starpiece.typen.data.serializer.typen.TypenManifest
 import com.starpiece.typen.data.serializer.typen.TypenPartEntry
 import com.starpiece.typen.data.serializer.typen.io.NoCloseOutputStream
-import com.starpiece.typen.domain.common.logging.Logger
+import com.starpiece.typen.platform.logging.api.Logger
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.encodeToStream

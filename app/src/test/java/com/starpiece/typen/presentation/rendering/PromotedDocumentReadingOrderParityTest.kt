@@ -2,11 +2,11 @@ package com.starpiece.typen.presentation.rendering
 
 import android.graphics.Canvas
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.PageId
 import com.starpiece.typen.core.document.model.Paragraph
 import com.starpiece.typen.core.document.model.PermanentPage
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.layout.LayoutEngine
 import com.starpiece.typen.domain.layout.LayoutEngineImpl
 import com.starpiece.typen.domain.layout.cache.LayoutCacheConfig

@@ -1,9 +1,9 @@
 package com.starpiece.typen.presentation.compose.screens.layers
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.application.viewmodel.EditorViewModel
 import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.editor.CursorTarget
 import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.domain.editor.LayoutBasis

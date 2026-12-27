@@ -9,8 +9,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.application.autosave.SavingState
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.layout.PageFlowAxis
 import org.junit.Rule
 import org.junit.Test

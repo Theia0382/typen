@@ -1,5 +1,7 @@
 package com.starpiece.typen.presentation.compose.screens
 
+import com.starpiece.typen.core.testing.BaseTest
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 import com.starpiece.typen.presentation.rendering.fixtures.RecordingFormulaRenderer
 import com.starpiece.typen.TestFormulaFonts
 import android.graphics.Color
@@ -9,9 +11,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.core.document.testing.TestBodies
-import com.starpiece.typen.domain.common.logging.NoOpLogger
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.DocumentId
 import com.starpiece.typen.core.document.model.ElementId

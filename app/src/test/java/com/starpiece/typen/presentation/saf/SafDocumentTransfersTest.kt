@@ -3,12 +3,12 @@ package com.starpiece.typen.presentation.saf
 import android.net.Uri
 import android.os.Looper
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.application.notice.ExportKind
 import com.starpiece.typen.application.notice.UserNotice
 import com.starpiece.typen.application.operation.CompletingOperations
 import com.starpiece.typen.core.document.body.BodyStore
 import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.export.PdfExporter
 import com.starpiece.typen.domain.library.model.LibraryItem
 import com.starpiece.typen.domain.library.repository.LibraryRepository

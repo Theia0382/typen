@@ -2,10 +2,10 @@ package com.starpiece.typen.presentation.rendering.integration
 
 import android.graphics.Canvas
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.core.document.model.FlowRange
 import com.starpiece.typen.core.document.model.Page
 import com.starpiece.typen.core.document.model.PermanentPage
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.layout.model.PointPx
 import com.starpiece.typen.core.document.geometry.RectEMU
 import com.starpiece.typen.presentation.rendering.DefaultPageRenderer

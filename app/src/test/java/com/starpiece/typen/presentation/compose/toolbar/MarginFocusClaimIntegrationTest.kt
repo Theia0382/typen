@@ -34,10 +34,10 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.application.viewstate.FormattingViewState
 import com.starpiece.typen.core.document.model.PageSettings
 import com.starpiece.typen.core.document.model.PageSize
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.handwriting.model.PenConfig
 import com.starpiece.typen.domain.layout.model.MarginPreset
 import com.starpiece.typen.presentation.compose.screens.editor.ImeFocusReclaimEffect

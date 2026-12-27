@@ -10,7 +10,7 @@ import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.domain.editor.TextFormatPatch
-import com.starpiece.typen.presentation.logging.AndroidLogger
+import com.starpiece.typen.platform.logging.android.AndroidLogger
 
 /**
  * invisible `BasicTextField` 의 IME composing/commit buffer 를 보유하는 state-holder.

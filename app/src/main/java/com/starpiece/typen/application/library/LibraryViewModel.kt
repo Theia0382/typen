@@ -7,8 +7,8 @@ import com.starpiece.typen.application.notice.ExportKind
 import com.starpiece.typen.application.notice.UserNotice
 import com.starpiece.typen.application.notice.UserNotifier
 import com.starpiece.typen.application.operation.CompletingOperations
-import com.starpiece.typen.domain.common.logging.Logger
 import com.starpiece.typen.domain.library.repository.LibraryRepository
+import com.starpiece.typen.platform.logging.api.Logger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow

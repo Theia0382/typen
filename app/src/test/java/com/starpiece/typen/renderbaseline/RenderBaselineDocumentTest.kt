@@ -19,7 +19,7 @@ import com.starpiece.typen.core.document.shape.ShapeType
 import com.starpiece.typen.core.document.stroke.PenType
 import com.starpiece.typen.data.serializer.OpenMode
 import com.starpiece.typen.data.serializer.typen.testTypenSerializer
-import com.starpiece.typen.domain.common.logging.NoOpLogger
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 import com.starpiece.typen.presentation.formula.HostFormulaFonts
 import com.starpiece.typen.presentation.formula.TypstFormulaTypesetter
 import org.junit.After

@@ -17,7 +17,6 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextDecoration
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.application.formula.FormulaPanelAnchor
 import com.starpiece.typen.application.formula.FormulaPanelFailure
 import com.starpiece.typen.application.formula.FormulaPanelMode
@@ -29,6 +28,7 @@ import com.starpiece.typen.core.document.formula.FormulaLayout
 import com.starpiece.typen.core.document.formula.FormulaLayoutKey
 import com.starpiece.typen.core.document.model.ParagraphId
 import com.starpiece.typen.core.document.testing.TestBodies
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.presentation.compose.theme.TypenTheme
 import com.starpiece.typen.presentation.rendering.FormulaRenderer

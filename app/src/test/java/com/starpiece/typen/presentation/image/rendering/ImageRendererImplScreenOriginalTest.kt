@@ -8,7 +8,6 @@ import android.graphics.Rect
 import android.graphics.RectF
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.core.document.body.BodyKeys
 import com.starpiece.typen.core.document.body.ImageLod
 import com.starpiece.typen.core.document.body.MediaBody
@@ -17,6 +16,7 @@ import com.starpiece.typen.core.document.model.ElementId
 import com.starpiece.typen.core.document.model.ImageElement
 import com.starpiece.typen.core.document.image.MediaBytes
 import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.presentation.image.cache.ImageBitmapCache
 import com.starpiece.typen.presentation.rendering.RenderMediaContext
 import com.starpiece.typen.presentation.rendering.RenderTarget

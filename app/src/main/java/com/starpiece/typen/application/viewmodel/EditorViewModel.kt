@@ -9,8 +9,6 @@ import com.starpiece.typen.application.autosave.AutoSaveDeps
 import com.starpiece.typen.application.residency.ReleasedBodyStore
 import com.starpiece.typen.application.residency.ResidencyController
 import com.starpiece.typen.application.viewmodel.text.TextContextMenuController
-import com.starpiece.typen.domain.common.logging.Logger
-import com.starpiece.typen.domain.common.logging.NoOpLogger
 import com.starpiece.typen.core.document.canDeletePage
 import com.starpiece.typen.core.document.exception.invariantIdOrNull
 import com.starpiece.typen.core.document.findParagraph
@@ -71,6 +69,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import com.starpiece.typen.application.viewmodel.text.CaretPress
+import com.starpiece.typen.platform.logging.api.Logger
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  * LAYOUT 탭 표시·재-seed 판정용 파생값 — 사이드바 하이라이트 페이지의 소유 PermanentPage 의

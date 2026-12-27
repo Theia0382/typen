@@ -1,6 +1,5 @@
 package com.starpiece.typen.application.viewmodel
 
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.application.viewmodel.element.BoundaryBlock
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.Page
@@ -8,6 +7,7 @@ import com.starpiece.typen.core.document.model.PageId
 import com.starpiece.typen.core.document.model.PageSettings
 import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.core.document.model.displayBoundsEmu
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.domain.layout.PageSides
 import com.starpiece.typen.core.document.geometry.RectEMU

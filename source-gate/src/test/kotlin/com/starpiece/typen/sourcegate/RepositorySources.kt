@@ -37,10 +37,10 @@ internal class RepositorySources(private val root: File, private val modules: Li
         shippingModules.filter { "id(\"typen.kotlin-module\")" in stripKotlinComments(buildScripts().getValue(it).readText()) }
 
     /**
-     * 모든 모듈의 `src/test` · `src/testFixtures` 에 있는 Kotlin 파일. `src/test` 폴더가 있는데 파일이 없는 모듈이 있으면
-     * 실패한다.
+     * 모든 모듈의 `src/test` · `src/testFixtures` 와 [TESTING_MODULE] 의 `src/main` 에 있는 Kotlin 파일 — 이 모듈의 main 은
+     * 테스트가 쓰는 도구라 테스트 소스로 본다. `src/test` 폴더가 있는데 파일이 없는 모듈이 있으면 실패한다.
      */
-    fun testKotlin(): List<File> = modules.flatMap { module ->
+    fun testKotlin(): List<File> = kotlinFiles(TESTING_MODULE, "main") + modules.flatMap { module ->
         val tests = kotlinFiles(module, "test")
         check(tests.isNotEmpty() || !sourceSet(module, "test").isDirectory) { "$module 의 test 소스에서 Kotlin 파일을 찾지 못했다" }
         tests + kotlinFiles(module, "testFixtures")
@@ -56,10 +56,11 @@ internal class RepositorySources(private val root: File, private val modules: Li
             .also { check(it.isNotEmpty()) { "$module 에서 Kotlin 파일을 찾지 못했다" } }
     }
 
-    /** 모든 모듈의 `src/test/resources` 에서 이름이 `name` 인 파일. */
-    fun testResources(name: String): List<File> = modules.flatMap { module ->
-        sourceSet(module, "test").resolve("resources").walkTopDown().filter { it.isFile && it.name == name }.toList()
-    }
+    /** 모든 모듈의 `src/test/resources` 와 [TESTING_MODULE] 의 `src/main/resources` 에서 이름이 `name` 인 파일. */
+    fun testResources(name: String): List<File> =
+        (modules.map { sourceSet(it, "test") } + sourceSet(TESTING_MODULE, "main")).flatMap { directory ->
+            directory.resolve("resources").walkTopDown().filter { it.isFile && it.name == name }.toList()
+        }
 
     /** 모듈 디렉터리 → 그 빌드 파일. */
     fun buildScripts(): Map<String, File> = modules.associateWith { root.resolve(it).resolve("build.gradle.kts") }

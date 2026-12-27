@@ -23,7 +23,7 @@ import org.koin.core.context.startKoin
  *
  * Koin 모듈 구성:
  * - dataModule: FileManager, Serializer, Repository
- * - domainModule: Domain Layer `Logger` 인터페이스의 구현(`AndroidLogger`) 바인딩
+ * - domainModule: 로깅 포트 `Logger` 의 Android 구현(`AndroidLogger`) 바인딩
  * - presentationModule: Presentation Layer 의존성
  * - viewModelModule: ViewModel
  *

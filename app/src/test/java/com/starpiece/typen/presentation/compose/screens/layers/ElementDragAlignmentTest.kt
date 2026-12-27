@@ -1,7 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens.layers
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.application.viewmodel.EditorViewModel
 import com.starpiece.typen.application.viewmodel.element.ElementControllerSet
 import com.starpiece.typen.application.viewmodel.element.ElementTransformController
@@ -23,6 +22,7 @@ import com.starpiece.typen.core.document.model.inkBoundsEmu
 import com.starpiece.typen.core.document.image.ImageCrop
 import com.starpiece.typen.core.document.image.ImageStyle
 import com.starpiece.typen.core.document.geometry.CoordinateSystem
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.layout.PageFlowAxis
 import com.starpiece.typen.core.document.geometry.ElementTransform
 import com.starpiece.typen.domain.layout.model.HandlePosition

@@ -13,7 +13,6 @@ import com.starpiece.typen.core.document.model.PageId
 import com.starpiece.typen.core.document.model.ParagraphId
 import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.core.document.reordered
-import com.starpiece.typen.domain.common.logging.Logger
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.domain.editor.EditorResult
@@ -23,6 +22,7 @@ import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.domain.layout.LayoutEngine
 import com.starpiece.typen.domain.layout.exception.PromotionFailureException
 import com.starpiece.typen.domain.layout.model.PromotionResult
+import com.starpiece.typen.platform.logging.api.Logger
 
 /**
  * overlay 실행부 — 추가 · 제거 · 교체 · 재배치 · 겹침 순서 (editor Spec §5 · §28), 그리고 그 다건판(묶음 추가 · 제거 ·

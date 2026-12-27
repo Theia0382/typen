@@ -5,7 +5,6 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.fonts.Font
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.core.document.body.MemoryBodyStore
 import com.starpiece.typen.core.document.formula.FormulaCurveCommand
 import com.starpiece.typen.core.document.formula.FormulaDisplay
@@ -20,6 +19,7 @@ import com.starpiece.typen.core.document.formula.FormulaStroke
 import com.starpiece.typen.core.document.formula.FormulaTransform
 import com.starpiece.typen.core.document.shape.LineCap
 import com.starpiece.typen.core.document.shape.LineJoin
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.presentation.rendering.RenderMediaContext
 import com.starpiece.typen.presentation.rendering.RenderTarget
 import io.mockk.every

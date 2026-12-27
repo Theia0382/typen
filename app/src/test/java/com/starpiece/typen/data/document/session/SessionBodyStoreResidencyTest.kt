@@ -1,6 +1,5 @@
 package com.starpiece.typen.data.document.session
 
-import com.starpiece.typen.domain.common.logging.NoOpLogger
 import com.starpiece.typen.core.document.format.MediaFormat
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.data.serializer.typen.v3.TypenV3Entries
@@ -12,6 +11,7 @@ import com.starpiece.typen.core.document.body.StrokeBody
 import com.starpiece.typen.core.document.body.bodyKeys
 import com.starpiece.typen.core.document.stroke.StrokePoint
 import com.starpiece.typen.core.document.image.MediaBytes
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertThrows
 import org.junit.Rule

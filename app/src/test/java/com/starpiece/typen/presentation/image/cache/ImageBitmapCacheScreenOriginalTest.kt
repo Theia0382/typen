@@ -5,13 +5,13 @@ import android.graphics.BitmapFactory
 import android.graphics.Color
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.core.document.body.BodyKeys
 import com.starpiece.typen.core.document.body.ImageLod
 import com.starpiece.typen.core.document.body.MediaBody
 import com.starpiece.typen.core.document.body.MediaBodyKey
 import com.starpiece.typen.core.document.body.MemoryBodyStore
 import com.starpiece.typen.core.document.image.MediaBytes
+import com.starpiece.typen.core.testing.BaseTest
 import io.mockk.every
 import io.mockk.mockkStatic
 import io.mockk.unmockkStatic

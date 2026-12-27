@@ -7,11 +7,11 @@ import android.net.Uri
 import android.os.PersistableBundle
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.application.viewmodel.EditorViewModel
 import com.starpiece.typen.core.document.formula.FormulaDisplay
 import com.starpiece.typen.core.document.model.FormulaPiece
 import com.starpiece.typen.core.document.model.TextFormat
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.data.serializer.clipboard.JsonFlowFragmentCodec
 import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.domain.editor.fragment.FlowFragment

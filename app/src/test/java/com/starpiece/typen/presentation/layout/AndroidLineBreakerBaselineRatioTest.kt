@@ -1,7 +1,7 @@
 package com.starpiece.typen.presentation.layout
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.BaseTest
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.layout.LayoutConstants
 import org.junit.Test
 

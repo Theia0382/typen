@@ -6,7 +6,6 @@ import android.os.Looper
 import androidx.lifecycle.ViewModelStore
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.ReachabilityProbe
 import com.starpiece.typen.core.document.format.MediaFormat
 import com.starpiece.typen.core.document.model.Document
@@ -23,6 +22,7 @@ import com.starpiece.typen.core.document.model.Run
 import com.starpiece.typen.core.document.model.RunId
 import com.starpiece.typen.core.document.model.TextFlow
 import com.starpiece.typen.core.document.model.TextFormat
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.editor.DefaultUndoStack
 import com.starpiece.typen.domain.editor.EditorEngineImpl
 import com.starpiece.typen.domain.image.ImageEngineImpl

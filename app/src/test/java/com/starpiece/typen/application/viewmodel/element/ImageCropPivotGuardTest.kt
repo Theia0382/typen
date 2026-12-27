@@ -1,6 +1,5 @@
 package com.starpiece.typen.application.viewmodel.element
 
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.core.document.model.ElementId
 import com.starpiece.typen.core.document.model.ImageElement
 import com.starpiece.typen.core.document.image.ImageCrop
@@ -13,6 +12,7 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Test
 import com.starpiece.typen.core.document.testing.testMedia
 import com.starpiece.typen.core.document.testing.testImage
+import com.starpiece.typen.core.testing.BaseTest
 
 /**
  * crop 이미지 pivot 통일 재발방지 가드 (AC2 — 제약2·hit) — crop 이미지의 회전 pivot 과 hit 역변환

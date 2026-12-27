@@ -9,7 +9,7 @@ import com.starpiece.typen.core.document.body.MediaBody
 import com.starpiece.typen.core.document.body.MediaBodyKey
 import com.starpiece.typen.core.document.image.MediaBytes
 import com.starpiece.typen.domain.image.ImageDownscale
-import com.starpiece.typen.presentation.logging.AndroidLogger
+import com.starpiece.typen.platform.logging.android.AndroidLogger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope

@@ -1,12 +1,12 @@
 package com.starpiece.typen.presentation.rendering
 
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.presentation.rendering.fixtures.RecordingFormulaRenderer
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.core.document.testing.TestBodies
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.DocumentId

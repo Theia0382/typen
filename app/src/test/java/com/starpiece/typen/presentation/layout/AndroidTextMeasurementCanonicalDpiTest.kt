@@ -4,8 +4,8 @@ import com.starpiece.typen.TestFormulaFonts
 import android.graphics.Typeface
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.core.document.model.TextFormat
+import com.starpiece.typen.core.testing.BaseTest
 import io.mockk.every
 import io.mockk.mockk
 import org.junit.Test

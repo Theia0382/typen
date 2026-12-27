@@ -5,9 +5,9 @@ import com.starpiece.typen.core.document.testing.TestImageLodEncoder
 import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
 import com.starpiece.typen.data.serializer.typen.FormatDetectorTestFixtures
 import com.starpiece.typen.data.serializer.typen.FormatDetectorTestFixtures.CountingInputStream
-import com.starpiece.typen.domain.common.logging.NoOpLogger
 import com.starpiece.typen.core.document.exception.CorruptedContainerException
 import com.starpiece.typen.core.document.exception.InvalidTypenFormatException
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 import org.junit.Assert.assertThrows
 import org.junit.Test
 import java.io.ByteArrayInputStream

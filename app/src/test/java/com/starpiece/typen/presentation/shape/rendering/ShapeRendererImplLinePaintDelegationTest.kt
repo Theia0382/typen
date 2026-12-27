@@ -4,7 +4,6 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.core.document.model.ElementId
 import com.starpiece.typen.core.document.model.ShapeElement
 import com.starpiece.typen.core.document.geometry.PointEMU
@@ -16,6 +15,7 @@ import com.starpiece.typen.core.document.shape.LineStyle
 import com.starpiece.typen.core.document.shape.ShapeGeometry
 import com.starpiece.typen.core.document.shape.ShapeStyle
 import com.starpiece.typen.core.document.shape.ShapeType
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.presentation.rendering.ColorSpaceHint
 import com.starpiece.typen.presentation.rendering.RenderMediaContext
 import com.starpiece.typen.presentation.rendering.RenderTarget

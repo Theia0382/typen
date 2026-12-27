@@ -14,8 +14,9 @@ import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.testing.BaseTest
+import com.starpiece.typen.core.testing.OffMainSnapshotProbe
 import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.domain.library.model.LibraryItem
 import com.starpiece.typen.domain.library.model.SaveFailureKind
@@ -28,7 +29,6 @@ import com.starpiece.typen.domain.library.repository.SaveFailureRecord
 import com.starpiece.typen.domain.library.repository.SaveFailureStore
 import com.starpiece.typen.presentation.compose.screens.PageThumbnailPanelTestTags
 import com.starpiece.typen.presentation.compose.screens.layers.LocalUptimeClock
-import com.starpiece.typen.testing.compose.OffMainSnapshotProbe
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow

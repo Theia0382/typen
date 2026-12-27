@@ -3,11 +3,11 @@ package com.starpiece.typen.presentation.rendering.util
 import android.graphics.DashPathEffect
 import android.graphics.Paint
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.core.document.shape.LineCap
 import com.starpiece.typen.core.document.shape.LineDash
 import com.starpiece.typen.core.document.shape.LineJoin
 import com.starpiece.typen.core.document.shape.LineStyle
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.presentation.export.PdfFormat
 import org.junit.Test
 import org.junit.runner.RunWith

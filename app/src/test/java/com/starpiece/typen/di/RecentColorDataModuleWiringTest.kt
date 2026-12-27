@@ -4,7 +4,7 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.BaseTest
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.data.preferences.DataStoreRecentColorRepository
 import com.starpiece.typen.data.preferences.UserPreferencesRecord
 import com.starpiece.typen.domain.preferences.RecentColorRepository

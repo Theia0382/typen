@@ -10,7 +10,7 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.BaseTest
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.preferences.RecentColorRepository
 import com.starpiece.typen.presentation.compose.toolbar.tapPaletteScrimOutsideCard
 import kotlinx.coroutines.runBlocking

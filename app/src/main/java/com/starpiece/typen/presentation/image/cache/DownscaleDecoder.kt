@@ -5,7 +5,7 @@ import android.graphics.BitmapFactory
 import com.starpiece.typen.core.document.image.MediaBytes
 import com.starpiece.typen.domain.image.ImageDownscale
 import com.starpiece.typen.domain.image.PixelSize
-import com.starpiece.typen.presentation.logging.AndroidLogger
+import com.starpiece.typen.platform.logging.android.AndroidLogger
 
 /**
  * 인코딩 바이트를 긴 변 상한 안의 비트맵으로 디코드한다 — 이미지 비트맵 캐시와 이미지 LOD 인코더가 같이 쓰는 산식.

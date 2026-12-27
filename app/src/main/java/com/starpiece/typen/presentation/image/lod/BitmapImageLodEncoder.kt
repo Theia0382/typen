@@ -5,9 +5,9 @@ import com.starpiece.typen.core.document.body.ImageLod
 import com.starpiece.typen.core.document.body.ImageLodEncoder
 import com.starpiece.typen.core.document.body.MediaBody
 import com.starpiece.typen.core.document.image.MediaBytes
+import com.starpiece.typen.platform.logging.android.AndroidLogger
 import com.starpiece.typen.presentation.image.cache.DownscaleDecoder
 import com.starpiece.typen.presentation.image.cache.ImageDecodeOutOfMemoryException
-import com.starpiece.typen.presentation.logging.AndroidLogger
 import java.io.ByteArrayOutputStream
 
 /**

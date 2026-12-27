@@ -9,9 +9,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.core.document.geometry.RectEMU
 import com.starpiece.typen.core.document.model.PermanentPage
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.createSimpleDocument
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.layout.model.CaretPosition

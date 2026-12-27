@@ -10,8 +10,6 @@ import com.starpiece.typen.core.document.model.PageSettings
 import com.starpiece.typen.core.document.model.ParagraphId
 import com.starpiece.typen.core.document.model.Run
 import com.starpiece.typen.core.document.model.StrokeElement
-import com.starpiece.typen.domain.common.logging.Logger
-import com.starpiece.typen.domain.common.logging.NoOpLogger
 import com.starpiece.typen.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.typen.domain.layout.engine.CaretQueries
 import com.starpiece.typen.domain.layout.engine.FlowPagination
@@ -34,6 +32,8 @@ import com.starpiece.typen.domain.layout.model.TextHitResult
 import com.starpiece.typen.domain.layout.model.VerticalDirection
 import com.starpiece.typen.domain.layout.model.VisualLineBounds
 import com.starpiece.typen.domain.layout.model.VisualLineNeighbor
+import com.starpiece.typen.platform.logging.api.Logger
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  * Page-First Domain Model 의 LayoutEngine 표준 구현 — 협력 객체를 조립해 위임하는 파사드.

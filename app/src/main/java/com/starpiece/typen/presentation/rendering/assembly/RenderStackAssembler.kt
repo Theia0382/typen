@@ -1,8 +1,8 @@
 package com.starpiece.typen.presentation.rendering.assembly
 
+import com.starpiece.typen.platform.logging.api.Logger
 import com.starpiece.typen.presentation.rendering.FormulaRenderer
 import com.starpiece.typen.core.document.formula.FormulaFontIdentity
-import com.starpiece.typen.domain.common.logging.Logger
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.domain.layout.LayoutEngine
 import com.starpiece.typen.domain.layout.LayoutEngineImpl

@@ -81,7 +81,7 @@ import org.robolectric.annotation.Config
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w1280dp-h1280dp-land-mdpi")
-class UndoRevealGuardTest : com.starpiece.typen.BaseTest() {
+class UndoRevealGuardTest : com.starpiece.typen.core.testing.BaseTest() {
 
     @get:Rule
     val composeTestRule = createComposeRule()

@@ -1,6 +1,5 @@
 package com.starpiece.typen.application.viewmodel
 
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.core.document.model.PageId
 import com.starpiece.typen.core.document.stroke.PenType
 import com.starpiece.typen.core.document.stroke.StrokePoint
@@ -19,6 +18,7 @@ import org.junit.Test
 import com.starpiece.typen.core.document.testing.absolutePoints
 import io.mockk.every
 import com.starpiece.typen.core.document.testing.TestBodies
+import com.starpiece.typen.core.testing.BaseTest
 
 /**
  * 단위 테스트 — [HandwritingViewModel.endLiveStroke] 가 본문 저장소에 고정하는 획 원본의 점 목록은 진행 중

@@ -19,7 +19,6 @@ import com.starpiece.typen.core.document.model.RunId
 import com.starpiece.typen.core.document.model.TextFlow
 import com.starpiece.typen.core.document.model.TextFormat
 import com.starpiece.typen.core.document.validation.DocumentValidator
-import com.starpiece.typen.domain.common.logging.Logger
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.DeletePageFailureException
 import com.starpiece.typen.domain.editor.EditorResult
@@ -28,6 +27,7 @@ import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.domain.editor.SelectionFormat
 import com.starpiece.typen.domain.layout.LayoutEngine
 import com.starpiece.typen.domain.layout.exception.PromotionFailureException
+import com.starpiece.typen.platform.logging.api.Logger
 
 /**
  * 페이지 구조 실행부 — 새 페이지 삽입 · 페이지 삭제 (editor Spec §8.1 · §8.7).

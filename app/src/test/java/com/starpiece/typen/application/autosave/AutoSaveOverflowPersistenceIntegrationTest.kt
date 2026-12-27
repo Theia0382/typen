@@ -2,13 +2,12 @@ package com.starpiece.typen.application.autosave
 
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.BaseTest
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.data.file.LocalFileManager
 import com.starpiece.typen.data.library.LocalLibraryRepository
 import com.starpiece.typen.data.library.MarkerFileSaveFailureStore
 import com.starpiece.typen.data.library.index.LibraryIndexStore
 import com.starpiece.typen.data.repository.LocalDocumentRepository
-import com.starpiece.typen.domain.common.logging.NoOpLogger
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.EphemeralPage
 import com.starpiece.typen.core.document.model.PageId
@@ -46,6 +45,7 @@ import com.starpiece.typen.openDocumentForTest
 import com.starpiece.typen.generate
 import com.starpiece.typen.core.document.body.BodyLookup
 import com.starpiece.typen.data.serializer.typen.testTypenSerializer
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  * 격상(promote) 산출 문서 × 실 저장 경로 결합 가드 — I-PP3 검증기 정합화와 자동 저장 재설계가

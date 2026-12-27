@@ -1,6 +1,5 @@
 package com.starpiece.typen.domain.editor.fixtures
 
-import com.starpiece.typen.domain.common.logging.Logger
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.DocumentId
 import com.starpiece.typen.core.document.model.ElementId
@@ -44,6 +43,7 @@ import com.starpiece.typen.core.document.shape.ShapeType
 import com.starpiece.typen.core.document.testing.testMedia
 import com.starpiece.typen.core.document.testing.testStroke
 import com.starpiece.typen.core.document.testing.testImage
+import com.starpiece.typen.platform.logging.api.Logger
 
 /**
  * EditorEngineImpl 단위 테스트 표준 fixture (A — 별도 파일).

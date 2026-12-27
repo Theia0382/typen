@@ -1,7 +1,6 @@
 package com.starpiece.typen.data.serializer.typen
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.DocumentMetadata
 import kotlinx.serialization.json.Json
@@ -10,6 +9,7 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.time.Instant
 import java.util.zip.ZipInputStream
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.deserializeDocument
 import com.starpiece.typen.serialize
 

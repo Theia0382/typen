@@ -1,6 +1,5 @@
 package com.starpiece.typen.presentation.compose.screens.model
 
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.application.viewmodel.ImageViewModel
 import com.starpiece.typen.core.document.model.ElementId
 import com.starpiece.typen.core.document.model.ImageElement
@@ -14,6 +13,7 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 import com.starpiece.typen.core.document.testing.testMedia
 import com.starpiece.typen.core.document.testing.testImage
+import com.starpiece.typen.core.testing.BaseTest
 
 /**
  * insert 탭 Image 스타일 패널 라우팅 / 표시값 derive 순수 helper 단위 테스트.

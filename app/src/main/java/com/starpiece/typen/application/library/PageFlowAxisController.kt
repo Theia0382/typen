@@ -1,8 +1,8 @@
 package com.starpiece.typen.application.library
 
-import com.starpiece.typen.domain.common.logging.Logger
 import com.starpiece.typen.domain.layout.PageFlowAxis
 import com.starpiece.typen.domain.library.repository.PageFlowAxisStore
+import com.starpiece.typen.platform.logging.api.Logger
 import kotlinx.coroutines.CoroutineScope
 
 private const val LOG_TAG = "PageFlowAxisController"

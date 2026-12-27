@@ -2,7 +2,7 @@ package com.starpiece.typen.domain.layout
 
 import android.graphics.Color
 import android.graphics.Paint
-import com.starpiece.typen.BaseTest
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.createMockTextMeasurement
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.FontFamily

@@ -50,7 +50,7 @@ import org.robolectric.annotation.Config
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w1280dp-h1280dp-land-mdpi")
-class ViewportHoldGuardTest : com.starpiece.typen.BaseTest() {
+class ViewportHoldGuardTest : com.starpiece.typen.core.testing.BaseTest() {
 
     @get:Rule
     val composeTestRule = createComposeRule()

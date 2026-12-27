@@ -11,7 +11,7 @@ import com.starpiece.typen.core.document.model.Page
 import com.starpiece.typen.domain.layout.PageSurfaceGeometry
 import com.starpiece.typen.domain.layout.model.PointPx
 import com.starpiece.typen.domain.library.thumbnail.ThumbnailGenerator
-import com.starpiece.typen.presentation.logging.AndroidLogger
+import com.starpiece.typen.platform.logging.android.AndroidLogger
 import com.starpiece.typen.presentation.rendering.ColorSpaceHint
 import com.starpiece.typen.presentation.rendering.PageViewport
 import com.starpiece.typen.presentation.rendering.RenderMediaContext

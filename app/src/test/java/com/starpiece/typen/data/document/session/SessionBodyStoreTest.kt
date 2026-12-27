@@ -10,7 +10,7 @@ import com.starpiece.typen.core.document.format.MediaFormat
 import com.starpiece.typen.core.document.image.MediaBytes
 import com.starpiece.typen.core.document.stroke.StrokePoint
 import com.starpiece.typen.data.serializer.typen.v3.StrokeBodyCodec
-import com.starpiece.typen.domain.common.logging.NoOpLogger
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertThrows
 import org.junit.Rule

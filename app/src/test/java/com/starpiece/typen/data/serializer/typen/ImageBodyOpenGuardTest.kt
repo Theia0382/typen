@@ -1,12 +1,12 @@
 package com.starpiece.typen.data.serializer.typen
 
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.deserialize
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.core.document.body.BodyUnavailableException
 import com.starpiece.typen.core.document.body.ImageLod
 import com.starpiece.typen.core.document.body.MemoryBodyStore

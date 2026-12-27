@@ -46,7 +46,6 @@ import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.core.document.repository.DocumentRepository
 import com.starpiece.typen.core.document.repository.OpenedDocument
-import com.starpiece.typen.domain.common.logging.identityHex
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.domain.exception.failureDiagnosticCode
@@ -59,9 +58,10 @@ import com.starpiece.typen.domain.library.repository.RecoverySnapshotMeta
 import com.starpiece.typen.domain.library.repository.RecoverySnapshotStore
 import com.starpiece.typen.domain.library.repository.SaveFailureRecord
 import com.starpiece.typen.domain.library.repository.SaveFailureStore
+import com.starpiece.typen.platform.logging.android.AndroidLogger
+import com.starpiece.typen.platform.logging.api.identityHex
 import com.starpiece.typen.presentation.compose.util.withMainResume
 import com.starpiece.typen.presentation.export.PdfFormat
-import com.starpiece.typen.presentation.logging.AndroidLogger
 import com.starpiece.typen.presentation.saf.SafDocumentTransfers
 import com.starpiece.typen.presentation.util.loadFailureReasonText
 import com.starpiece.typen.presentation.util.sanitizeForFileName

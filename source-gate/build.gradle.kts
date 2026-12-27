@@ -17,7 +17,7 @@ tasks.test {
     systemProperty("typen.sourceGate.modules", modules.joinToString(",") { it.relativeTo(rootDir).invariantSeparatorsPath })
 
     // 검사가 읽는 파일 전부 — 바이트코드를 바꾸지 않는 변경(주석 · 의존 선언 · 고지 문면)에도 다시 돈다(stale-pass 차단)
-    inputs.files(modules.map { module -> fileTree(module.resolve("src")) { include("**/*.kt", "test/resources/**") } })
+    inputs.files(modules.map { module -> fileTree(module.resolve("src")) { include("**/*.kt", "test/resources/**", "main/resources/**") } })
         .withPropertyName("repositorySources").withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.files(modules.map { it.resolve("build.gradle.kts") })
         .withPropertyName("moduleBuildScripts").withPathSensitivity(PathSensitivity.RELATIVE)

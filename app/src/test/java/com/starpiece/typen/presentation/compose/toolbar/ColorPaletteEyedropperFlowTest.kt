@@ -29,8 +29,8 @@ import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.core.document.stroke.HighlighterColors
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.presentation.compose.components.ModeHintBannerTestTags
 import com.starpiece.typen.presentation.compose.theme.TypenTheme
 import kotlinx.coroutines.CompletableDeferred

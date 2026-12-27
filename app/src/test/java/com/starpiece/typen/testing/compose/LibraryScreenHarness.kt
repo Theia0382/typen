@@ -20,11 +20,11 @@ import com.starpiece.typen.application.operation.CompletingOperations
 import com.starpiece.typen.core.document.body.BodyLookup
 import com.starpiece.typen.core.document.body.BodyStore
 import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.domain.common.logging.NoOpLogger
 import com.starpiece.typen.domain.export.PdfExporter
 import com.starpiece.typen.domain.library.model.LibraryItem
 import com.starpiece.typen.domain.library.repository.LibraryRepository
 import com.starpiece.typen.domain.library.repository.SaveDocumentOutcome
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 import com.starpiece.typen.presentation.compose.navigation.AppNavHost
 import com.starpiece.typen.presentation.compose.navigation.ExternalOpenRequests
 import com.starpiece.typen.presentation.compose.screens.library.LibraryScreen

@@ -5,14 +5,14 @@ import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.EphemeralPage
 import com.starpiece.typen.core.document.model.Paragraph
 import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.domain.common.logging.Logger
-import com.starpiece.typen.domain.common.logging.NoOpLogger
 import com.starpiece.typen.domain.editor.fixtures.RecordingLogger
 import com.starpiece.typen.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.typen.domain.layout.fixtures.LayoutEngineV2Fixtures
 import com.starpiece.typen.domain.layout.fixtures.MockTextMeasurement
 import com.starpiece.typen.domain.layout.fixtures.RegistryLineBreaker
 import com.starpiece.typen.domain.layout.fixtures.segmentedLineLayout
+import com.starpiece.typen.platform.logging.api.Logger
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 import org.junit.Test
 
 /**

@@ -1,8 +1,8 @@
 package com.starpiece.typen.domain.layout
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.core.document.geometry.CoordinateSystem
+import com.starpiece.typen.core.testing.BaseTest
 import org.junit.Test
 
 /**

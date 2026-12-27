@@ -6,8 +6,6 @@ import com.starpiece.typen.core.document.findPreviousNonEmptyFlowPermanentPage
 import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.domain.common.logging.Logger
-import com.starpiece.typen.domain.common.logging.identityHex
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.CursorTarget
 import com.starpiece.typen.domain.editor.EditorResult
@@ -21,6 +19,8 @@ import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.domain.layout.TextGeometryQuery
 import com.starpiece.typen.domain.layout.model.CursorAffinity
 import com.starpiece.typen.domain.layout.model.VerticalDirection
+import com.starpiece.typen.platform.logging.api.Logger
+import com.starpiece.typen.platform.logging.api.identityHex
 
 /**
  * 커서 이동 · 선택 확장 실행부 — 좌표(탭) · 방향키(문자 · 시각 라인 · 행 끝 · 문단 끝 · 문서 끝) 단위

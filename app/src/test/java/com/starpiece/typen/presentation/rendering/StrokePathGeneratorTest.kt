@@ -3,7 +3,6 @@ package com.starpiece.typen.presentation.rendering
 import android.graphics.PointF
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.core.document.model.ElementId
 import com.starpiece.typen.core.document.model.StrokeElement
 import com.starpiece.typen.core.document.stroke.DeterministicBrush
@@ -20,6 +19,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
 import com.starpiece.typen.core.document.testing.testStroke
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.generateOutlinePath
 import com.starpiece.typen.generateOutlinePoints
 import com.starpiece.typen.core.document.body.StrokeBody

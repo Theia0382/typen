@@ -8,7 +8,6 @@ import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
 import com.starpiece.typen.data.serializer.typen.TypenFormat
 import com.starpiece.typen.data.serializer.typen.TypenManifest
 import com.starpiece.typen.data.serializer.typen.FormatDetector
-import com.starpiece.typen.domain.common.logging.Logger
 import com.starpiece.typen.core.document.body.BodyKeys
 import com.starpiece.typen.core.document.body.StrokeLod
 import com.starpiece.typen.core.document.body.bodyKeys
@@ -18,6 +17,7 @@ import com.starpiece.typen.core.document.repository.OpenedDocument
 import com.starpiece.typen.core.document.validation.DocumentValidator
 import com.starpiece.typen.core.document.exception.CorruptedContainerException
 import com.starpiece.typen.core.document.exception.DeserializationException
+import com.starpiece.typen.platform.logging.api.Logger
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.decodeFromStream

@@ -1,6 +1,6 @@
 package com.starpiece.typen.domain.layout
 
-import com.starpiece.typen.BaseTest
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.presentation.compose.screens.ContentCanvasNodeExtentBudget
 import org.junit.Assert.*
 import org.junit.Test

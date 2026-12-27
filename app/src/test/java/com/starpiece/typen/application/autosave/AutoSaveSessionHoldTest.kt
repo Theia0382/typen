@@ -7,11 +7,11 @@ import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.data.document.session.SessionBodyStore
 import com.starpiece.typen.data.serializer.OpenMode
 import com.starpiece.typen.data.serializer.typen.testTypenSerializer
-import com.starpiece.typen.domain.common.logging.Logger
 import com.starpiece.typen.domain.library.repository.LibraryRepository
 import com.starpiece.typen.domain.library.repository.NoOpRecoverySnapshotStore
 import com.starpiece.typen.domain.library.repository.NoOpSaveFailureStore
 import com.starpiece.typen.domain.library.repository.SaveDocumentOutcome
+import com.starpiece.typen.platform.logging.api.Logger
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk

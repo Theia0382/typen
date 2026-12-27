@@ -1,7 +1,7 @@
 package com.starpiece.typen.data.library.recovery
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.BaseTest
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.data.file.LocalFileManager
 import com.starpiece.typen.data.library.RecoverySidecarTestFixture
 import com.starpiece.typen.data.library.SidecarRecoverySnapshotStore

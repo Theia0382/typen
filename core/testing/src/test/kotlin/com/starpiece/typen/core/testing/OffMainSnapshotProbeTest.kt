@@ -1,4 +1,4 @@
-package com.starpiece.typen.testing.compose
+package com.starpiece.typen.core.testing
 
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.Snapshot

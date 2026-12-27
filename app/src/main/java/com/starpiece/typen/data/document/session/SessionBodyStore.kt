@@ -17,7 +17,7 @@ import com.starpiece.typen.core.document.image.MediaBytes
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.data.serializer.typen.v3.RecordEntryCodec
 import com.starpiece.typen.data.serializer.typen.v3.StrokeBodyCodec
-import com.starpiece.typen.domain.common.logging.Logger
+import com.starpiece.typen.platform.logging.api.Logger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow

@@ -40,7 +40,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.BaseTest
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.handwriting.model.PenColors
 import com.starpiece.typen.presentation.compose.theme.TypenTheme
 import org.junit.Rule

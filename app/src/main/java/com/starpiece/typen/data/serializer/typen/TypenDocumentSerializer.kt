@@ -17,8 +17,8 @@ import com.starpiece.typen.data.serializer.OpenMode
 import com.starpiece.typen.data.serializer.typen.v2.TypenV2Reader
 import com.starpiece.typen.data.serializer.typen.v3.TypenV3Reader
 import com.starpiece.typen.data.serializer.typen.v3.TypenV3Writer
-import com.starpiece.typen.domain.common.logging.Logger
-import com.starpiece.typen.domain.common.logging.NoOpLogger
+import com.starpiece.typen.platform.logging.api.Logger
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.ClassDiscriminatorMode

@@ -1,4 +1,4 @@
-package com.starpiece.typen.testing.compose
+package com.starpiece.typen.core.testing
 
 import android.os.Looper
 import org.junit.rules.TestRule

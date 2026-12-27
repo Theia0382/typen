@@ -6,8 +6,6 @@ import com.starpiece.typen.core.document.model.PageMargins
 import com.starpiece.typen.core.document.model.PageSettings
 import com.starpiece.typen.core.document.model.PageSize
 import com.starpiece.typen.core.document.model.Paragraph
-import com.starpiece.typen.domain.common.logging.Logger
-import com.starpiece.typen.domain.common.logging.identityHex
 import com.starpiece.typen.domain.editor.fixtures.RecordingLogger
 import com.starpiece.typen.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.typen.domain.layout.fixtures.LayoutEngineV2Fixtures
@@ -16,6 +14,8 @@ import com.starpiece.typen.domain.layout.fixtures.RegistryLineBreaker
 import com.starpiece.typen.domain.layout.fixtures.segmentedLineLayout
 import com.starpiece.typen.domain.layout.model.CursorAffinity
 import com.starpiece.typen.domain.layout.model.VerticalDirection
+import com.starpiece.typen.platform.logging.api.Logger
+import com.starpiece.typen.platform.logging.api.identityHex
 import org.junit.Test
 
 /**

@@ -3,8 +3,6 @@ package com.starpiece.typen.application.autosave
 import com.starpiece.typen.core.document.body.BodyStore
 import com.starpiece.typen.core.document.body.MemoryBodyStore
 import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.domain.common.logging.Logger
-import com.starpiece.typen.domain.common.logging.NoOpLogger
 import com.starpiece.typen.domain.library.model.LibraryItem
 import com.starpiece.typen.domain.library.model.SaveFailureReason
 import com.starpiece.typen.domain.library.repository.LibraryRepository
@@ -14,6 +12,8 @@ import com.starpiece.typen.domain.library.repository.RecoverySnapshotStore
 import com.starpiece.typen.domain.library.repository.SaveDocumentOutcome
 import com.starpiece.typen.domain.library.repository.SaveFailureRecord
 import com.starpiece.typen.domain.library.repository.SaveFailureStore
+import com.starpiece.typen.platform.logging.api.Logger
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope

@@ -1,7 +1,7 @@
 package com.starpiece.typen.data.library
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.BaseTest
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.data.file.FileManager
 import com.starpiece.typen.data.file.LocalFileManager
 import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer

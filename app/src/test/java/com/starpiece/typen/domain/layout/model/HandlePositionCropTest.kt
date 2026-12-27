@@ -1,9 +1,9 @@
 package com.starpiece.typen.domain.layout.model
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.core.testing.BaseTest
 import org.junit.Test
 
 /**

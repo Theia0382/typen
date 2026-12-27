@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens.editor
 
+import com.starpiece.typen.platform.logging.android.AndroidLogger
 import com.starpiece.typen.presentation.compose.screens.EditorCanvasSession
 import com.starpiece.typen.presentation.compose.screens.EditorCanvasCollaborators
 import com.starpiece.typen.presentation.compose.screens.CanvasPenState
@@ -124,7 +125,6 @@ import com.starpiece.typen.presentation.compose.util.ImeModelObservation
 import com.starpiece.typen.presentation.compose.util.IME_PRECEDING_TEXT_WINDOW
 import com.starpiece.typen.presentation.input.InputMode
 import com.starpiece.typen.presentation.input.ShapeToolRelease
-import com.starpiece.typen.presentation.logging.AndroidLogger
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch

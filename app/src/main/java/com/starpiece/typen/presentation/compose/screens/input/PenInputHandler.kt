@@ -5,8 +5,8 @@ import com.starpiece.typen.application.viewmodel.HandwritingViewModel
 import com.starpiece.typen.core.document.model.PageId
 import com.starpiece.typen.domain.handwriting.model.PenConfig
 import com.starpiece.typen.core.document.stroke.StrokePoint
+import com.starpiece.typen.platform.logging.android.AndroidLogger
 import com.starpiece.typen.presentation.gesture.FingerPenTouch
-import com.starpiece.typen.presentation.logging.AndroidLogger
 import com.starpiece.typen.presentation.rendering.PageLocalHit
 
 /**

@@ -8,7 +8,6 @@ import com.starpiece.typen.data.serializer.typen.TypenManifest
 import com.starpiece.typen.data.serializer.typen.FormatDetector
 import com.starpiece.typen.data.serializer.typen.io.NoCloseInputStream
 import com.starpiece.typen.data.serializer.typen.v3.TypenV3Reader
-import com.starpiece.typen.domain.common.logging.Logger
 import com.starpiece.typen.core.document.body.BodyKeys
 import com.starpiece.typen.core.document.body.BodyPinning
 import com.starpiece.typen.core.document.body.ImageLodEncoder
@@ -20,6 +19,7 @@ import com.starpiece.typen.core.document.exception.CorruptedContainerException
 import com.starpiece.typen.core.document.exception.DeserializationException
 import com.starpiece.typen.core.document.exception.InvalidTypenFormatException
 import com.starpiece.typen.core.document.exception.UnsupportedFormatVersionException
+import com.starpiece.typen.platform.logging.api.Logger
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.decodeFromStream

@@ -2,8 +2,8 @@ package com.starpiece.typen.presentation.compose.screens.editor
 
 import androidx.compose.ui.input.key.Key
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.application.viewmodel.element.ElementTransformMode
+import com.starpiece.typen.core.testing.BaseTest
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner

@@ -3,7 +3,7 @@ package com.starpiece.typen.presentation.compose.screens.library
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
-import com.starpiece.typen.BaseTest
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.presentation.compose.theme.TypenTheme
 import org.junit.Rule
 import org.junit.Test

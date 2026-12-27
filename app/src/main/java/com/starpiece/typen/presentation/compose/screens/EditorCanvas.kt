@@ -37,7 +37,6 @@ import com.starpiece.typen.application.viewmodel.PlacementGhost
 import com.starpiece.typen.application.viewmodel.element.ContextMenuRequest
 import com.starpiece.typen.application.viewmodel.element.ElementTransformMode
 import com.starpiece.typen.application.viewmodel.text.TextContextMenuRequest
-import com.starpiece.typen.domain.common.logging.identityHex
 import com.starpiece.typen.core.document.OverlayReorder
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.findOwnerPageId
@@ -60,6 +59,8 @@ import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.domain.layout.model.PointPx
 import com.starpiece.typen.core.document.geometry.RectEMU
 import com.starpiece.typen.domain.layout.model.SelectionFragment
+import com.starpiece.typen.platform.logging.android.AndroidLogger
+import com.starpiece.typen.platform.logging.api.identityHex
 import com.starpiece.typen.presentation.compose.components.ModeHintBanner
 import com.starpiece.typen.presentation.compose.screens.layers.ImageLayer
 import com.starpiece.typen.presentation.compose.screens.layers.ImagePlacementDimLayer
@@ -89,7 +90,6 @@ import com.starpiece.typen.presentation.compose.screens.model.textContextMenuAnc
 import com.starpiece.typen.presentation.input.InputMode
 import com.starpiece.typen.presentation.layout.ViewportPivot
 import com.starpiece.typen.presentation.layout.screenLengthToPageLocalEmu
-import com.starpiece.typen.presentation.logging.AndroidLogger
 import com.starpiece.typen.presentation.rendering.PageGap
 import com.starpiece.typen.presentation.rendering.PageViewport
 import com.starpiece.typen.presentation.rendering.RenderMediaContext

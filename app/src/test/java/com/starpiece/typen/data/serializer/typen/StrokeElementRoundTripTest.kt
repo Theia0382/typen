@@ -1,7 +1,6 @@
 package com.starpiece.typen.data.serializer.typen
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.DocumentId
 import com.starpiece.typen.core.document.model.ElementId
@@ -27,6 +26,7 @@ import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import com.starpiece.typen.core.document.testing.testStroke
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.deserializeDocument
 import com.starpiece.typen.serialize
 import com.starpiece.typen.core.document.testing.absolutePoints

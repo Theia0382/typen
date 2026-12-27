@@ -1,7 +1,7 @@
 package com.starpiece.typen.presentation.gesture
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.BaseTest
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.common.input.PointerKind
 import com.starpiece.typen.core.document.model.ElementId
 import com.starpiece.typen.core.document.model.PageId

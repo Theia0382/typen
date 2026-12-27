@@ -5,8 +5,8 @@ import com.starpiece.typen.core.document.body.BodyStore
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.repository.DocumentRepository
 import com.starpiece.typen.data.file.moveReplacingAtomically
-import com.starpiece.typen.domain.common.logging.Logger
 import com.starpiece.typen.domain.library.thumbnail.ThumbnailGenerator
+import com.starpiece.typen.platform.logging.api.Logger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope

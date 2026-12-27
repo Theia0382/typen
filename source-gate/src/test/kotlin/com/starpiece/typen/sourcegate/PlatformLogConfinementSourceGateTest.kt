@@ -79,8 +79,8 @@ class PlatformLogConfinementSourceGateTest {
         assertThat(BYPASS_OUTPUT.containsMatchIn("val printlnCount = 1")).isFalse()
         assertThat(BYPASS_OUTPUT.containsMatchIn("writer.println(line)")).isFalse()
 
-        assertThat(upperReferences("import com.starpiece.typen.presentation.logging.AndroidLogger\n"))
-            .containsExactly("com.starpiece.typen.presentation.logging.AndroidLogger")
+        assertThat(upperReferences("import com.starpiece.typen.presentation.input.InputMode\n"))
+            .containsExactly("com.starpiece.typen.presentation.input.InputMode")
         assertThat(upperReferences("import com.starpiece.typen.platform.logging.android.AndroidLogger\n")).hasSize(1)
         assertThat(upperReferences("val x = com.starpiece.typen.core.rendering.PageGap.EMU\n")).hasSize(1)
         assertThat(upperReferences("import com.starpiece.typen.core.typography.PaintPool\n")).hasSize(1)
@@ -93,8 +93,8 @@ class PlatformLogConfinementSourceGateTest {
     }
 
     private companion object {
-        const val MAIN_ROOT = "app/src/main/java/com/starpiece/typen"
-        const val ALLOWED_PATH = "$MAIN_ROOT/presentation/logging/AndroidLogger.kt"
+        const val ALLOWED_PATH =
+            "platform/logging/android/src/main/kotlin/com/starpiece/typen/platform/logging/android/AndroidLogger.kt"
 
         /** 스캔 파일 수 하한 — 범위가 통째로 비는 공허 통과만 막는다. */
         const val MIN_SCANNED_FILES = 400

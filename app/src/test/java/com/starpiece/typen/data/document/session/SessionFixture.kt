@@ -8,7 +8,6 @@ import com.starpiece.typen.data.serializer.typen.TypenPartEntry
 import com.starpiece.typen.data.serializer.typen.v3.TypenV3Entries
 import com.starpiece.typen.data.serializer.typen.v3.RecordEntryCodec
 import com.starpiece.typen.data.serializer.typen.v3.StrokeBodyCodec
-import com.starpiece.typen.domain.common.logging.NoOpLogger
 import com.starpiece.typen.core.document.body.BodyKeys
 import com.starpiece.typen.core.document.body.ImageLod
 import com.starpiece.typen.core.document.body.LodFactory
@@ -36,6 +35,7 @@ import com.starpiece.typen.core.document.stroke.PenType
 import com.starpiece.typen.core.document.stroke.StrokePoint
 import com.starpiece.typen.core.document.geometry.RectEMU
 import com.starpiece.typen.core.document.version.TypenFormatVersion
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 import java.io.File
 import java.io.FileOutputStream
 import java.util.zip.CRC32

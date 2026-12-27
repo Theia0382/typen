@@ -4,8 +4,8 @@ import android.content.Context
 import com.starpiece.typen.core.document.exception.FileNotFoundException
 import com.starpiece.typen.core.document.exception.IOException
 import com.starpiece.typen.data.serializer.typen.TypenFormat
-import com.starpiece.typen.domain.common.logging.Logger
-import com.starpiece.typen.domain.common.logging.NoOpLogger
+import com.starpiece.typen.platform.logging.api.Logger
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File

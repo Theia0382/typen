@@ -25,14 +25,14 @@ import com.starpiece.typen.core.document.image.MediaBytes
 import com.starpiece.typen.core.document.model.ElementId
 import com.starpiece.typen.core.document.model.ImageElement
 import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.domain.common.logging.Logger
-import com.starpiece.typen.domain.common.logging.NoOpLogger
 import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.domain.image.ImageDownscale
 import com.starpiece.typen.domain.image.ImageEngine
 import com.starpiece.typen.domain.image.ImageIntake
 import com.starpiece.typen.domain.image.ImagePlacement
 import com.starpiece.typen.domain.layout.PageTextLayout
+import com.starpiece.typen.platform.logging.api.Logger
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job

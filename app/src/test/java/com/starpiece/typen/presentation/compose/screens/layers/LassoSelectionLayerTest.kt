@@ -4,7 +4,6 @@ import android.graphics.Canvas
 import android.graphics.RectF
 import androidx.compose.ui.unit.Density
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.application.viewmodel.element.BundleMovePreview
 import com.starpiece.typen.application.viewmodel.element.BundleSelection
 import com.starpiece.typen.core.document.geometry.PointEMU
@@ -18,6 +17,7 @@ import com.starpiece.typen.core.document.model.PageMargins
 import com.starpiece.typen.core.document.model.PageSettings
 import com.starpiece.typen.core.document.model.PageSize
 import com.starpiece.typen.core.document.model.PermanentPage
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.layout.model.PointPx
 import com.starpiece.typen.presentation.rendering.ImageRenderer
 import com.starpiece.typen.presentation.rendering.RenderMediaContext

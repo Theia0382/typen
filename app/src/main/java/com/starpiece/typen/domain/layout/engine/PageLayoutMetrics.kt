@@ -9,7 +9,6 @@ import com.starpiece.typen.core.document.model.PageSettings
 import com.starpiece.typen.core.document.model.Paragraph
 import com.starpiece.typen.core.document.model.ParagraphId
 import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.domain.common.logging.Logger
 import com.starpiece.typen.domain.layout.ILineBreaker
 import com.starpiece.typen.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.typen.domain.layout.cache.LineLayoutCache
@@ -18,6 +17,7 @@ import com.starpiece.typen.domain.layout.model.PageBoundaryMetric
 import com.starpiece.typen.domain.layout.model.PageTextSlice
 import com.starpiece.typen.domain.layout.model.ParagraphLineLayout
 import com.starpiece.typen.domain.layout.model.ParagraphSliceEntry
+import com.starpiece.typen.platform.logging.api.Logger
 
 /**
  * 레이아웃 엔진의 캐시 소유자 — 문단 line layout(Tier 1) · PermanentPage boundary metric(Tier 3) ·

@@ -35,11 +35,11 @@ import com.starpiece.typen.core.document.formula.FormulaTypesetResult
 import com.starpiece.typen.core.document.geometry.CoordinateSystem
 import com.starpiece.typen.domain.layout.DpiConstants
 import com.starpiece.typen.domain.layout.GraphicsLayerSpec
+import com.starpiece.typen.platform.logging.android.AndroidLogger
 import com.starpiece.typen.presentation.compose.screens.applyContentTransform
 import com.starpiece.typen.presentation.export.PdfFormat
 import com.starpiece.typen.presentation.formula.rendering.FormulaGlyphFonts
 import com.starpiece.typen.presentation.formula.rendering.FormulaRendererImpl
-import com.starpiece.typen.presentation.logging.AndroidLogger
 import com.starpiece.typen.presentation.rendering.RenderMediaContext
 import com.starpiece.typen.presentation.rendering.RenderTarget
 import org.junit.FixMethodOrder

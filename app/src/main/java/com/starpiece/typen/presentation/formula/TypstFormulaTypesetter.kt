@@ -8,7 +8,7 @@ import com.starpiece.typen.core.document.formula.FormulaRequest
 import com.starpiece.typen.core.document.formula.FormulaTypesetResult
 import com.starpiece.typen.core.document.formula.FormulaTypesetter
 import com.starpiece.typen.core.document.model.FontSizePresets
-import com.starpiece.typen.domain.common.logging.Logger
+import com.starpiece.typen.platform.logging.api.Logger
 import com.starpiece.typen.presentation.formula.engine.FormulaEngineBinding
 import com.starpiece.typen.presentation.formula.engine.FormulaRecordDecoder
 import com.starpiece.typen.presentation.formula.engine.TypstNative

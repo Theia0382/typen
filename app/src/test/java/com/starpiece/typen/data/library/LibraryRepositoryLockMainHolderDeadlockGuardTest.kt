@@ -2,12 +2,11 @@ package com.starpiece.typen.data.library
 
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.application.autosave.AutoSaveController
 import com.starpiece.typen.application.autosave.SavingState
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.data.file.LocalFileManager
 import com.starpiece.typen.data.library.index.LibraryIndexStore
-import com.starpiece.typen.domain.common.logging.NoOpLogger
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.repository.DocumentRepository
 import com.starpiece.typen.domain.library.fixtures.InMemoryPageFlowAxisStore
@@ -50,6 +49,7 @@ import org.robolectric.Shadows.shadowOf
 import com.starpiece.typen.core.document.testing.TestBodies
 import com.starpiece.typen.openDocumentForTest
 import com.starpiece.typen.generate
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 import com.starpiece.typen.saveDocument
 import com.starpiece.typen.core.document.body.BodyLookup
 import com.starpiece.typen.core.document.repository.OpenedDocument

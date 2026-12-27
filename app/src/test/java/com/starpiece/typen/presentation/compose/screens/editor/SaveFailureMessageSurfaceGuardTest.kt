@@ -3,7 +3,6 @@ package com.starpiece.typen.presentation.compose.screens.editor
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.application.autosave.AutoSaveController
 import com.starpiece.typen.application.autosave.SavingState
-import com.starpiece.typen.domain.common.logging.NoOpLogger
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.exception.IOException as DomainIOException
 import com.starpiece.typen.domain.library.repository.LibraryRepository
@@ -16,6 +15,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import com.starpiece.typen.core.document.testing.TestBodies
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 import com.starpiece.typen.saveDocument
 
 /**

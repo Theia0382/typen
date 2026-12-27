@@ -206,7 +206,7 @@ class DecisionIdResidueSourceGateTest {
             "source-gate/src/test/kotlin/com/starpiece/typen/sourcegate/InputModeHygieneResidueGateTest.kt",
             "app/src/test/java/com/starpiece/typen/presentation/compose/screens/editor/TextSelectionEdgeScrollGuardTest.kt",
             "app/src/test/java/com/starpiece/typen/presentation/compose/screens/editor/EditorScreenShapeSelectionMirrorEffectGuardTest.kt",
-            "app/src/test/java/com/starpiece/typen/BaseTestMainLooperDrainGuardTest.kt",
+            "core/testing/src/test/kotlin/com/starpiece/typen/core/testing/BaseTestMainLooperDrainGuardTest.kt",
             "source-gate/src/test/kotlin/com/starpiece/typen/sourcegate/RobolectricBaseTestSourceGateTest.kt",
             "app/src/test/java/com/starpiece/typen/presentation/rendering/PageOriginPlacementGuardTest.kt",
             "app/src/test/java/com/starpiece/typen/presentation/compose/screens/layers/ElementCrossWidthReattributionGuardTest.kt",

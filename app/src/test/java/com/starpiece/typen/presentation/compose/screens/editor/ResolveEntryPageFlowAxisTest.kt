@@ -3,10 +3,10 @@ package com.starpiece.typen.presentation.compose.screens.editor
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.application.library.PageFlowAxisController
 import com.starpiece.typen.application.preferences.DefaultPageFlowAxisController
-import com.starpiece.typen.domain.common.logging.Logger
 import com.starpiece.typen.domain.layout.PageFlowAxis
 import com.starpiece.typen.domain.library.fixtures.InMemoryPageFlowAxisStore
 import com.starpiece.typen.domain.preferences.DefaultPageFlowAxisRepository
+import com.starpiece.typen.platform.logging.api.Logger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob

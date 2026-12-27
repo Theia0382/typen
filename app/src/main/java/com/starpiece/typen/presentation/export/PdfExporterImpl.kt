@@ -5,7 +5,7 @@ import com.starpiece.typen.core.document.body.BodyLookup
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.Page
 import com.starpiece.typen.domain.export.PdfExporter
-import com.starpiece.typen.presentation.logging.AndroidLogger
+import com.starpiece.typen.platform.logging.android.AndroidLogger
 import com.starpiece.typen.presentation.rendering.ColorSpaceHint
 import com.starpiece.typen.presentation.rendering.RenderMediaContext
 import com.starpiece.typen.presentation.rendering.RenderTarget

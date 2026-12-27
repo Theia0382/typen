@@ -4,7 +4,6 @@ import android.graphics.Canvas
 import android.graphics.Path
 import android.graphics.RectF
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.core.document.geometry.RectEMU
 import com.starpiece.typen.core.document.model.ElementId
 import com.starpiece.typen.core.document.stroke.PenType
@@ -13,6 +12,7 @@ import com.starpiece.typen.core.document.testing.TestBodies
 import com.starpiece.typen.core.document.testing.testImage
 import com.starpiece.typen.core.document.testing.testMedia
 import com.starpiece.typen.core.document.testing.testStroke
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.presentation.handwriting.rendering.HandwritingRenderer
 import com.starpiece.typen.presentation.image.cache.ImageBitmapCache
 import com.starpiece.typen.presentation.image.cache.ScreenOriginal

@@ -8,8 +8,6 @@ import com.starpiece.typen.core.document.model.PageId
 import com.starpiece.typen.core.document.model.Paragraph
 import com.starpiece.typen.core.document.model.ParagraphId
 import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.domain.common.logging.Logger
-import com.starpiece.typen.domain.common.logging.identityHex
 import com.starpiece.typen.domain.layout.ILineBreaker
 import com.starpiece.typen.domain.layout.model.CaretPosition
 import com.starpiece.typen.domain.layout.model.CursorAffinity
@@ -19,6 +17,8 @@ import com.starpiece.typen.domain.layout.model.ParagraphSliceEntry
 import com.starpiece.typen.domain.layout.model.VerticalDirection
 import com.starpiece.typen.domain.layout.model.VisualLineBounds
 import com.starpiece.typen.domain.layout.model.VisualLineNeighbor
+import com.starpiece.typen.platform.logging.api.Logger
+import com.starpiece.typen.platform.logging.api.identityHex
 
 /**
  * 커서 기하 질의 — caret 사각형 · 시각 라인 · 상하 인접 시각 라인 (LayoutEngine Spec §10.1 · §13.1 —

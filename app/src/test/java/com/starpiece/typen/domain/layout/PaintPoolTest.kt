@@ -3,10 +3,10 @@ package com.starpiece.typen.domain.layout
 import android.graphics.Paint
 import android.graphics.Typeface
 import androidx.test.core.app.ApplicationProvider
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.core.document.geometry.CoordinateSystem
 import com.starpiece.typen.core.document.model.FontFamily
 import com.starpiece.typen.core.document.model.TextFormat
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.presentation.layout.CanonicalLayoutDpi
 import com.starpiece.typen.presentation.layout.FontResolver
 import com.starpiece.typen.presentation.layout.PaintPool

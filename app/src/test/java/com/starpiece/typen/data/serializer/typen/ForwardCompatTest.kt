@@ -1,6 +1,5 @@
 package com.starpiece.typen.data.serializer.typen
 
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.core.document.version.TypenFormatVersion
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
@@ -11,6 +10,7 @@ import com.starpiece.typen.core.document.model.FlowRange
 import com.starpiece.typen.core.document.model.FormulaPiece
 import com.starpiece.typen.core.document.exception.invariantIdOrNull
 import com.starpiece.typen.core.document.formula.FormulaDisplay
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.presentation.util.loadFailureReasonText
 import com.starpiece.typen.core.document.model.PageId
 import com.starpiece.typen.core.document.model.PageMargins

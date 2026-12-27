@@ -25,10 +25,10 @@ import com.starpiece.typen.domain.layout.PageFlowAxis
 import com.starpiece.typen.domain.layout.TransformState
 import com.starpiece.typen.domain.layout.ViewportAnchor
 import com.starpiece.typen.domain.layout.ViewportHoldAnchor
+import com.starpiece.typen.platform.logging.android.AndroidLogger
 import com.starpiece.typen.presentation.compose.toolbar.DocumentColorSnapshot
 import com.starpiece.typen.presentation.compose.util.withMainResume
 import com.starpiece.typen.presentation.image.cache.ScreenOriginalBitmaps
-import com.starpiece.typen.presentation.logging.AndroidLogger
 import com.starpiece.typen.presentation.rendering.PageViewport
 import com.starpiece.typen.presentation.rendering.RenderMediaContext
 import com.starpiece.typen.presentation.rendering.RenderingPipeline

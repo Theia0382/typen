@@ -2,9 +2,9 @@ package com.starpiece.typen.presentation.rendering
 
 import android.graphics.Canvas
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.core.document.model.StrokeElement
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.typen.core.document.model.PageId
 import com.starpiece.typen.domain.layout.LayoutEngine

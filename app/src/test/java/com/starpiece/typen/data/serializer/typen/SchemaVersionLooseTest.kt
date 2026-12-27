@@ -1,7 +1,6 @@
 package com.starpiece.typen.data.serializer.typen
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.version.TypenFormatVersion
 import com.starpiece.typen.core.document.exception.UnsupportedFormatVersionException
@@ -18,6 +17,7 @@ import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.deserializeDocument
 import com.starpiece.typen.serialize
 

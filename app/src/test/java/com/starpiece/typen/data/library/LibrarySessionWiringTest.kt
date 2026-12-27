@@ -1,7 +1,7 @@
 package com.starpiece.typen.data.library
 
-import com.starpiece.typen.domain.common.logging.NoOpLogger
 import com.starpiece.typen.core.document.format.MediaFormat
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.data.serializer.typen.Typen27TestWriter
 import com.starpiece.typen.data.serializer.typen.TypenChecksum
 import com.starpiece.typen.data.serializer.typen.TypenImportInspector
@@ -15,7 +15,6 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.createPermanentPage
 import com.starpiece.typen.data.document.session.SessionBodyStore
 import com.starpiece.typen.data.file.FileManager
@@ -62,6 +61,7 @@ import com.starpiece.typen.domain.library.naming.DefaultFileNameGeneratorImpl
 import com.starpiece.typen.domain.library.repository.NoOpSaveFailureStore
 import com.starpiece.typen.domain.library.repository.SaveDocumentOutcome
 import com.starpiece.typen.domain.library.thumbnail.ThumbnailGenerator
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart

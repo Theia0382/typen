@@ -6,8 +6,8 @@ import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.application.viewmodel.EditorViewModel
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.editor.CursorPrecedingText
 import com.starpiece.typen.presentation.compose.screens.layers.ComposingUnderlineLayerTestTags
 import com.starpiece.typen.presentation.compose.screens.layers.CursorLayerTestTags

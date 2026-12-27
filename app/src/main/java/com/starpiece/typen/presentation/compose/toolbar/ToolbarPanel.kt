@@ -33,10 +33,10 @@ import com.starpiece.typen.domain.layout.model.MarginPreset
 import com.starpiece.typen.domain.layout.model.PageSizePreset
 import com.starpiece.typen.core.document.shape.ShapeStyle
 import com.starpiece.typen.core.document.shape.ShapeType
+import com.starpiece.typen.platform.logging.android.AndroidLogger
 import com.starpiece.typen.presentation.input.InputMode
 import com.starpiece.typen.application.viewstate.FormattingViewState
 import com.starpiece.typen.presentation.compose.theme.TypenTheme
-import com.starpiece.typen.presentation.logging.AndroidLogger
 import com.starpiece.typen.application.viewmodel.element.LassoKind
 
 private const val TAG = "ToolbarPanel"

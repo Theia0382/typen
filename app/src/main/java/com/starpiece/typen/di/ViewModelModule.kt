@@ -19,6 +19,7 @@ import com.starpiece.typen.domain.image.ImageEngineImpl
 import com.starpiece.typen.domain.layout.LayoutEngine
 import com.starpiece.typen.domain.shape.ShapeEngine
 import com.starpiece.typen.domain.shape.ShapeEngineImpl
+import com.starpiece.typen.platform.logging.api.Logger
 import com.starpiece.typen.presentation.compose.screens.editor.EDITOR_SCOPE_QUALIFIER
 import com.starpiece.typen.presentation.compose.screens.editor.EditorDependencies
 import com.starpiece.typen.presentation.image.cache.ImageBitmapCache
@@ -28,7 +29,6 @@ import com.starpiece.typen.application.autosave.AutoSaveDeps
 import com.starpiece.typen.application.residency.ResidencyBudget
 import com.starpiece.typen.application.viewmodel.EditorViewModel
 import com.starpiece.typen.application.viewmodel.element.ElementClipboard
-import com.starpiece.typen.domain.common.logging.Logger
 import com.starpiece.typen.domain.library.repository.LibraryRepository
 import com.starpiece.typen.domain.library.repository.RecoverySnapshotStore
 import com.starpiece.typen.domain.library.repository.SaveFailureStore

@@ -3,9 +3,9 @@ package com.starpiece.typen.presentation.image.intake
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.core.document.format.MediaFormat
 import com.starpiece.typen.core.document.image.MediaBytes
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.image.PixelSize
 import java.io.ByteArrayOutputStream
 import org.junit.Test

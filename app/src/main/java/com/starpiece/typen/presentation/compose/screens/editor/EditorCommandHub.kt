@@ -23,6 +23,7 @@ import com.starpiece.typen.domain.layout.ViewportHoldAnchor
 import com.starpiece.typen.core.document.model.FontSizePresets
 import com.starpiece.typen.core.document.shape.ShapeStyle
 import com.starpiece.typen.core.document.shape.ShapeType
+import com.starpiece.typen.platform.logging.android.AndroidLogger
 import com.starpiece.typen.presentation.compose.screens.model.ImageStyleTarget
 import com.starpiece.typen.presentation.compose.screens.model.SelectedElementDeleteTarget
 import com.starpiece.typen.presentation.compose.screens.model.ShapeStyleTarget
@@ -35,7 +36,6 @@ import com.starpiece.typen.presentation.compose.toolbar.toggledLassoKinds
 import com.starpiece.typen.presentation.compose.util.ImeInputCoordinator
 import com.starpiece.typen.presentation.compose.util.applyToolbarTextFormat
 import com.starpiece.typen.presentation.input.InputMode
-import com.starpiece.typen.presentation.logging.AndroidLogger
 
 /**
  * 텍스트 클립보드 동작 — 편집 진입 호스트가 클립보드 host 에 결선해 화면에 내린 콜백 묶음(UI 조립 Spec §4.5).

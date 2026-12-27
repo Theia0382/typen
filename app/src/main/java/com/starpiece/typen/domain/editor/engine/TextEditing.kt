@@ -14,7 +14,6 @@ import com.starpiece.typen.core.document.model.TextFlow
 import com.starpiece.typen.core.document.model.TextFormat
 import com.starpiece.typen.core.document.model.isBlockFormula
 import com.starpiece.typen.core.document.model.textLength
-import com.starpiece.typen.domain.common.logging.Logger
 import com.starpiece.typen.domain.editor.BLOCK_FORMULA_BOUNDARY_REASON
 import com.starpiece.typen.domain.editor.BackspaceImpact
 import com.starpiece.typen.domain.editor.Cursor
@@ -29,6 +28,7 @@ import com.starpiece.typen.domain.editor.fragment.FragmentParagraph
 import com.starpiece.typen.domain.editor.fragment.FragmentPiece
 import com.starpiece.typen.domain.layout.LayoutEngine
 import com.starpiece.typen.domain.layout.model.CursorAffinity
+import com.starpiece.typen.platform.logging.api.Logger
 
 /**
  * 텍스트 편집 실행부 — 삽입(줄바꿈 포함) · Backspace · Delete · 문단 나눔 (editor Spec §4.1 · §4.2).

@@ -4,9 +4,9 @@ import android.graphics.Canvas
 import android.graphics.Path
 import android.util.LruCache
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.core.document.model.ElementId
 import com.starpiece.typen.core.document.model.ShapeElement
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.presentation.rendering.ColorSpaceHint
 import com.starpiece.typen.presentation.rendering.RenderMediaContext
 import com.starpiece.typen.presentation.rendering.RenderTarget

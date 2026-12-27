@@ -1,10 +1,10 @@
 package com.starpiece.typen.application.viewmodel.element
 
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.core.document.geometry.ElementTransform
 import com.starpiece.typen.core.document.geometry.RectEMU
 import com.starpiece.typen.core.document.geometry.Vec2
 import com.starpiece.typen.core.document.image.ImageCrop
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.layout.ConvexRegion
 import com.starpiece.typen.domain.layout.HalfPlane
 import com.starpiece.typen.domain.layout.model.HandlePosition

@@ -10,6 +10,7 @@ import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.PointerInputChange
 import com.starpiece.typen.BuildConfig
 import com.starpiece.typen.domain.layout.model.PointPx
+import com.starpiece.typen.platform.logging.android.AndroidLogger
 import com.starpiece.typen.presentation.compose.util.isSystemPointerCancel
 import com.starpiece.typen.presentation.gesture.GestureAction
 import com.starpiece.typen.presentation.gesture.GestureContext
@@ -18,7 +19,6 @@ import com.starpiece.typen.presentation.gesture.GestureEvent
 import com.starpiece.typen.presentation.gesture.GestureState
 import com.starpiece.typen.presentation.gesture.PumpPhase
 import com.starpiece.typen.presentation.gesture.shouldExitPump
-import com.starpiece.typen.presentation.logging.AndroidLogger
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**

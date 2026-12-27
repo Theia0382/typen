@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.export
 
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 import com.starpiece.typen.presentation.formula.rendering.FormulaRendererImpl
 import com.starpiece.typen.presentation.formula.rendering.FormulaGlyphFonts
 import com.starpiece.typen.core.document.formula.FormulaFontIdentity
@@ -13,7 +14,6 @@ import androidx.test.filters.LargeTest
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.domain.common.logging.NoOpLogger
 import com.starpiece.typen.core.document.body.MemoryBodyStore
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.EphemeralPage

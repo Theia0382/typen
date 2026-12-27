@@ -1,7 +1,7 @@
 package com.starpiece.typen.data.library
 
 import com.starpiece.typen.data.file.FileManager
-import com.starpiece.typen.domain.common.logging.Logger
+import com.starpiece.typen.platform.logging.api.Logger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext

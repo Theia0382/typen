@@ -1,10 +1,9 @@
-package com.starpiece.typen.testing.compose
+package com.starpiece.typen.core.testing
 
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.runComposeUiTest
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.BaseTest
 import org.junit.Assert.assertThrows
 import org.junit.Test
 import org.junit.runner.Description

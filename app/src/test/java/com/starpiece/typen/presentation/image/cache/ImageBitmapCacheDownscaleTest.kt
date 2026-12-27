@@ -1,7 +1,6 @@
 package com.starpiece.typen.presentation.image.cache
 
 import android.graphics.Bitmap
-import com.starpiece.typen.BaseTest
 import java.io.ByteArrayOutputStream
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -14,6 +13,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import com.starpiece.typen.core.document.testing.testMedia
 import com.starpiece.typen.core.document.testing.TestMedia
+import com.starpiece.typen.core.testing.BaseTest
 
 /**
  * 단위 테스트 — [ImageBitmapCache] 가 긴 변 2048 px 를 넘는 이미지를 긴 변 2048 의 목표 크기로 정확히 디코드한다.

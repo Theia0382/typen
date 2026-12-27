@@ -1,7 +1,7 @@
 package com.starpiece.typen.di
 
-import com.starpiece.typen.presentation.logging.LogLevel
-import com.starpiece.typen.presentation.logging.minimumLogLevel
+import com.starpiece.typen.platform.logging.android.LogLevel
+import com.starpiece.typen.platform.logging.android.minimumLogLevel
 import org.koin.core.logger.Level
 
 /**

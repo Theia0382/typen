@@ -3,7 +3,7 @@ package com.starpiece.typen.presentation.layout
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.IntSize
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.BaseTest
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.layout.TransformState
 import com.starpiece.typen.presentation.compose.screens.ContentCanvasNodeExtentBudget
 import org.junit.Test

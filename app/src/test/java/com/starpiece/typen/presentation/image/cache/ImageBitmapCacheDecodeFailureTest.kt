@@ -2,7 +2,6 @@ package com.starpiece.typen.presentation.image.cache
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import com.starpiece.typen.BaseTest
 import io.mockk.every
 import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
@@ -22,6 +21,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import com.starpiece.typen.core.document.testing.testMedia
 import com.starpiece.typen.core.document.testing.TestMedia
+import com.starpiece.typen.core.testing.BaseTest
 
 /**
  * 단위 테스트 — [ImageBitmapCache.get] 의 픽셀 디코드나 목표 크기 축소가 예외로 실패하면 `null` 을 돌려준다(렌더러가 대체

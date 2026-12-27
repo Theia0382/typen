@@ -8,9 +8,9 @@ import com.starpiece.typen.domain.image.AcceptedImage
 import com.starpiece.typen.domain.image.ImageDownscale
 import com.starpiece.typen.domain.image.ImageIntake
 import com.starpiece.typen.domain.image.PixelSize
+import com.starpiece.typen.platform.logging.android.AndroidLogger
 import com.starpiece.typen.presentation.image.cache.DownscaleDecoder
 import com.starpiece.typen.presentation.image.cache.ImageDecodeOutOfMemoryException
-import com.starpiece.typen.presentation.logging.AndroidLogger
 import java.io.ByteArrayOutputStream
 
 /**

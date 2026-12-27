@@ -1,6 +1,5 @@
 package com.starpiece.typen.domain.editor.engine
 
-import com.starpiece.typen.domain.common.logging.Logger
 import com.starpiece.typen.core.document.findOwningPermanentPage
 import com.starpiece.typen.core.document.findParagraph
 import com.starpiece.typen.core.document.flowSegmentsBetween
@@ -31,6 +30,7 @@ import com.starpiece.typen.domain.editor.orderSelectionByDocumentPosition
 import com.starpiece.typen.domain.editor.orderSelectionEndpoints
 import com.starpiece.typen.domain.layout.LayoutEngine
 import com.starpiece.typen.core.document.geometry.PointEMU
+import com.starpiece.typen.platform.logging.api.Logger
 
 /**
  * 텍스트 선택 표면 실행부 — 지점 기반 단어 · 문장 · 문단 선택, 끝점 정렬, 접기, 선택 범위 삭제, 전체

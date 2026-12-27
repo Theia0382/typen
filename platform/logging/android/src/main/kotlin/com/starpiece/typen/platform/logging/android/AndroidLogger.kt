@@ -1,8 +1,7 @@
-package com.starpiece.typen.presentation.logging
+package com.starpiece.typen.platform.logging.android
 
 import android.util.Log
-import com.starpiece.typen.domain.common.logging.Logger
-import com.starpiece.typen.platform.logging.android.BuildConfig
+import com.starpiece.typen.platform.logging.api.Logger
 
 /**
  * 앱의 로그 출력 지점 — [Logger] 포트의 Android 구현 객체.

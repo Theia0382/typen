@@ -2,7 +2,6 @@ package com.starpiece.typen.domain.editor.engine
 
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.TextFormat
-import com.starpiece.typen.domain.common.logging.Logger
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.domain.editor.EditorResult
@@ -10,6 +9,7 @@ import com.starpiece.typen.domain.editor.ExecutionOutcome
 import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.domain.editor.SelectionFormat
 import com.starpiece.typen.domain.editor.precedingTextSelection
+import com.starpiece.typen.platform.logging.api.Logger
 
 /**
  * 선택 대체 — 비-collapsed 선택 위의 입력(삽입 · 문단 나눔 · Backspace · Delete)과 커서 앞 N자 대체가
