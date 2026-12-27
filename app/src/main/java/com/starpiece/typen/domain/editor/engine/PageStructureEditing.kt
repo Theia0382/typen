@@ -19,14 +19,14 @@ import com.starpiece.typen.core.document.model.RunId
 import com.starpiece.typen.core.document.model.TextFlow
 import com.starpiece.typen.core.document.model.TextFormat
 import com.starpiece.typen.core.document.validation.DocumentValidator
+import com.starpiece.typen.core.layout.LayoutEngine
+import com.starpiece.typen.core.layout.exception.PromotionFailureException
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.DeletePageFailureException
 import com.starpiece.typen.domain.editor.EditorResult
 import com.starpiece.typen.domain.editor.ExecutionOutcome
 import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.domain.editor.SelectionFormat
-import com.starpiece.typen.domain.layout.LayoutEngine
-import com.starpiece.typen.domain.layout.exception.PromotionFailureException
 import com.starpiece.typen.platform.logging.api.Logger
 
 /**

@@ -633,7 +633,7 @@ class PdfExporterInstrumentedTest {
      *
      * 1. 한 문단이 페이지 경계를 가로지르도록 충분히 긴 다단락 문서를 export
      * 2. 걸침 sanity — 적어도 하나의 [EphemeralPage] 가 문단 중간(`visibleLines.first > 0`)
-     *    에서 시작함을 [com.starpiece.typen.domain.layout.LayoutEngine.computePageTextSlice]
+     *    에서 시작함을 [com.starpiece.typen.core.layout.LayoutEngine.computePageTextSlice]
      *    로 직접 확인한다 (필러 문단이 우연히 페이지 경계와 정렬돼 걸침 자체가 발생하지 않으면
      *    이하 단언이 전부 공허해지므로, 그 상태를 통과가 아니라 실패로 표면화한다)
      * 3. `renderer.pageCount` == 같은 문서를 독립적으로 [RenderStackAssembler.assembleIsolated] 한

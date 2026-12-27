@@ -30,15 +30,15 @@ import com.starpiece.typen.core.document.model.TextFlow
 import com.starpiece.typen.core.document.model.TextFormat
 import com.starpiece.typen.core.document.stroke.PenType
 import com.starpiece.typen.core.document.stroke.StrokePoint
+import com.starpiece.typen.core.layout.LayoutEngine
+import com.starpiece.typen.core.layout.model.LineInfo
+import com.starpiece.typen.core.layout.model.PageTextSlice
+import com.starpiece.typen.core.layout.model.ParagraphLineLayout
+import com.starpiece.typen.core.layout.model.ParagraphSliceEntry
 import com.starpiece.typen.core.testing.BaseTest
-import com.starpiece.typen.domain.layout.LayoutEngine
 import com.starpiece.typen.core.document.shape.ShapeGeometry
 import com.starpiece.typen.core.document.shape.ShapeStyle
 import com.starpiece.typen.core.document.shape.ShapeType
-import com.starpiece.typen.domain.layout.model.LineInfo
-import com.starpiece.typen.domain.layout.model.PageTextSlice
-import com.starpiece.typen.domain.layout.model.ParagraphLineLayout
-import com.starpiece.typen.domain.layout.model.ParagraphSliceEntry
 import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.core.document.geometry.RectEMU
 import io.mockk.every
@@ -85,7 +85,7 @@ import com.starpiece.typen.core.document.testing.TestBodies
  * - 5 sub-renderer + LayoutEngine 모두 mockk relaxed mock — 각 호출 인자 / 호출 수 검증.
  * - LayoutEngine.computeContentArea / getLineLayout / computePageTextSlice 는 registry 기반
  *   stub return ([stubLineLayout] / [stubSlice]) — Renderer 의 위임 책임만 검증 (slice 산출
- *   자체의 정직성은 도메인 `LayoutEngineImplPageTextSliceTest` 별도 영역).
+ *   자체의 정직성은 `core/layout` 의 `LayoutEngineImplPageTextSliceTest` 별도 영역).
  * - [Document] / [Page] / [PageElement] 는 실제 도메인 인스턴스 — sealed 분기 자연 정합.
  *
  * @see DefaultPageRenderer
@@ -235,7 +235,7 @@ class DefaultPageRendererTest : BaseTest() {
     /**
      * DPR-2: [DefaultPageRenderer] 는 slice 의 `entries` 를 그대로 순회해 [TextRenderer]
      * 를 호출한다 — 3 entry 를 준 slice → 3 회 호출. 부모 fit 절단 자체의 정직성(어느
-     * 문단까지 fit 하는가)은 도메인 `LayoutEngineImplPageTextSliceTest` 의 D-S1/D-S3 가
+     * 문단까지 fit 하는가)은 `core/layout` 의 `LayoutEngineImplPageTextSliceTest` 의 D-S1/D-S3 가
      * 전담한다 (본 테스트는 렌더러의 slice 준수만 검증).
      */
     @Test
@@ -328,7 +328,7 @@ class DefaultPageRendererTest : BaseTest() {
     /**
      * DPR-4: EphemeralPage 렌더는 slice.entries 의 `paraIndex` 로 owner(부모 PermanentPage)
      * 의 `flow.paragraphs` 에서 문단을 찾아 그린다 — [FlowRange] → slice 산출 자체의
-     * 정직성(어느 paragraph 가 이 페이지에 표시되는가)은 도메인 `LayoutEngineImplPageTextSliceTest`
+     * 정직성(어느 paragraph 가 이 페이지에 표시되는가)은 `core/layout` 의 `LayoutEngineImplPageTextSliceTest`
      * 의 D-S2 가 전담한다. 본 테스트는 EphemeralPage 렌더가 자기 자신이 아닌 **owner** 의
      * 문단 목록에서 대상을 찾음을 검증한다 (owner 재해석 소비 계약).
      */

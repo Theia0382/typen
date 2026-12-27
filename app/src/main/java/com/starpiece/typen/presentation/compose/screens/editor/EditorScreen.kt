@@ -1,5 +1,9 @@
 package com.starpiece.typen.presentation.compose.screens.editor
 
+import com.starpiece.typen.core.layout.PageFlowAxis
+import com.starpiece.typen.core.layout.ViewportAnchor
+import com.starpiece.typen.core.layout.ViewportHoldAnchor
+import com.starpiece.typen.core.layout.model.MarginPreset
 import com.starpiece.typen.platform.logging.android.AndroidLogger
 import com.starpiece.typen.presentation.compose.screens.EditorCanvasSession
 import com.starpiece.typen.presentation.compose.screens.EditorCanvasCollaborators
@@ -103,10 +107,6 @@ import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.domain.editor.SelectionFormat
 import com.starpiece.typen.domain.editor.TextFormatPatch
 import com.starpiece.typen.domain.handwriting.model.PenConfig
-import com.starpiece.typen.domain.layout.PageFlowAxis
-import com.starpiece.typen.domain.layout.ViewportAnchor
-import com.starpiece.typen.domain.layout.ViewportHoldAnchor
-import com.starpiece.typen.domain.layout.model.MarginPreset
 import com.starpiece.typen.core.document.model.FontSizePresets
 import com.starpiece.typen.core.document.model.LineSpacingPresets
 import com.starpiece.typen.presentation.compose.screens.CurrentPageIndexCache

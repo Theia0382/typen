@@ -1,10 +1,10 @@
 package com.starpiece.typen.presentation.gesture
 
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.core.layout.model.PointPx
 import com.starpiece.typen.domain.common.input.PointerKind
 import com.starpiece.typen.core.document.model.ElementId
 import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.domain.layout.model.PointPx
 import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.presentation.input.InputMode
 import org.junit.Test

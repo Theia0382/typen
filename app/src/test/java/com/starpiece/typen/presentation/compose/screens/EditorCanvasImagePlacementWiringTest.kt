@@ -24,9 +24,10 @@ import com.starpiece.typen.core.document.model.PageSettings
 import com.starpiece.typen.core.document.model.PageSize
 import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.core.document.model.StackingTier
+import com.starpiece.typen.core.document.testing.ImageLodForTest
+import com.starpiece.typen.core.layout.PageFlowAxis
+import com.starpiece.typen.core.layout.model.PointPx
 import com.starpiece.typen.core.testing.BaseTest
-import com.starpiece.typen.domain.layout.PageFlowAxis
-import com.starpiece.typen.domain.layout.model.PointPx
 import com.starpiece.typen.core.document.geometry.RectEMU
 import com.starpiece.typen.presentation.compose.components.ModeHintBannerTestTags
 import com.starpiece.typen.presentation.input.InputMode
@@ -45,7 +46,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import com.starpiece.typen.core.document.testing.testMedia
 import com.starpiece.typen.core.document.testing.testImage
-import com.starpiece.typen.ImageLodForTest
 
 /**
  * 편집 캔버스의 이미지 배치 모드 결선 — 실 [EditorCanvas] 호스팅.

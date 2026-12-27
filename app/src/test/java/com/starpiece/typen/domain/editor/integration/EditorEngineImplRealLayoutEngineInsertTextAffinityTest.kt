@@ -8,20 +8,20 @@ import com.starpiece.typen.core.document.model.PageMargins
 import com.starpiece.typen.core.document.model.PageSettings
 import com.starpiece.typen.core.document.model.PageSize
 import com.starpiece.typen.core.document.model.Paragraph
+import com.starpiece.typen.core.layout.ILineBreaker
+import com.starpiece.typen.core.layout.LayoutEngineImpl
+import com.starpiece.typen.core.layout.cache.LayoutCacheConfig
+import com.starpiece.typen.core.layout.model.CursorAffinity
+import com.starpiece.typen.core.layout.testing.LayoutEngineV2Fixtures
+import com.starpiece.typen.core.layout.testing.MockTextMeasurement
+import com.starpiece.typen.core.layout.testing.RegistryLineBreaker
+import com.starpiece.typen.core.layout.testing.segmentedLineLayout
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.domain.editor.EditorEngineImpl
 import com.starpiece.typen.domain.editor.ExecutionOutcome
 import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.domain.editor.fixtures.caretOf
-import com.starpiece.typen.domain.layout.ILineBreaker
-import com.starpiece.typen.domain.layout.LayoutEngineImpl
-import com.starpiece.typen.domain.layout.cache.LayoutCacheConfig
-import com.starpiece.typen.domain.layout.fixtures.LayoutEngineV2Fixtures
-import com.starpiece.typen.domain.layout.fixtures.MockTextMeasurement
-import com.starpiece.typen.domain.layout.fixtures.RegistryLineBreaker
-import com.starpiece.typen.domain.layout.fixtures.segmentedLineLayout
-import com.starpiece.typen.domain.layout.model.CursorAffinity
 import org.junit.Test
 
 /**

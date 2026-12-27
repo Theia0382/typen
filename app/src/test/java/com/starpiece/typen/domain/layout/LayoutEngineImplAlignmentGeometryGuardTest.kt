@@ -9,10 +9,11 @@ import com.starpiece.typen.core.document.model.PageSize
 import com.starpiece.typen.core.document.model.Paragraph
 import com.starpiece.typen.core.document.model.ParagraphFormat
 import com.starpiece.typen.core.document.model.TextAlignment
-import com.starpiece.typen.domain.layout.fixtures.LayoutEngineV2Fixtures
-import com.starpiece.typen.domain.layout.fixtures.MockTextMeasurement
-import com.starpiece.typen.domain.layout.model.CursorAffinity
-import com.starpiece.typen.domain.layout.model.VerticalDirection
+import com.starpiece.typen.core.layout.LayoutEngineImpl
+import com.starpiece.typen.core.layout.model.CursorAffinity
+import com.starpiece.typen.core.layout.model.VerticalDirection
+import com.starpiece.typen.core.layout.testing.LayoutEngineV2Fixtures
+import com.starpiece.typen.core.layout.testing.MockTextMeasurement
 import com.starpiece.typen.presentation.layout.AndroidLineBreaker
 import org.junit.Test
 

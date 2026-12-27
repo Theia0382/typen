@@ -17,8 +17,8 @@ import com.starpiece.typen.core.document.model.PageMargins
 import com.starpiece.typen.core.document.model.PageSettings
 import com.starpiece.typen.core.document.model.PageSize
 import com.starpiece.typen.core.document.model.PermanentPage
+import com.starpiece.typen.core.layout.model.PointPx
 import com.starpiece.typen.core.testing.BaseTest
-import com.starpiece.typen.domain.layout.model.PointPx
 import com.starpiece.typen.presentation.rendering.ImageRenderer
 import com.starpiece.typen.presentation.rendering.RenderMediaContext
 import com.starpiece.typen.presentation.rendering.ShapeRenderer

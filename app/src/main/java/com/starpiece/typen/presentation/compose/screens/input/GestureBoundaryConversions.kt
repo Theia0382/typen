@@ -4,8 +4,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerButtons
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.isPrimaryPressed
+import com.starpiece.typen.core.layout.model.PointPx
 import com.starpiece.typen.domain.common.input.PointerKind
-import com.starpiece.typen.domain.layout.model.PointPx
 import com.starpiece.typen.presentation.gesture.GrabBase
 import com.starpiece.typen.presentation.rendering.PageLocalHit
 

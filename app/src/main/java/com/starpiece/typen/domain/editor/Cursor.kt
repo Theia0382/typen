@@ -1,7 +1,7 @@
 package com.starpiece.typen.domain.editor
 
 import com.starpiece.typen.core.document.model.ParagraphId
-import com.starpiece.typen.domain.layout.model.CursorAffinity
+import com.starpiece.typen.core.layout.model.CursorAffinity
 
 /**
  * Editor 의 현재 cursor 위치 — 논리 위치 `(paragraphId, charOffset)` 2-tuple 에 시각 축

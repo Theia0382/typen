@@ -1,9 +1,9 @@
 package com.starpiece.typen.presentation.compose.screens.layers
 
 import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.domain.layout.PageSide
-import com.starpiece.typen.domain.layout.model.PointPx
-import com.starpiece.typen.presentation.layout.pageLocalRectToContentPx
+import com.starpiece.typen.core.layout.PageSide
+import com.starpiece.typen.core.layout.model.PointPx
+import com.starpiece.typen.core.layout.pageLocalRectToContentPx
 
 /**
  * 막힌 [side] 위 접촉 구간 — [contactBounds](지금 보이는 결과의 잉크 경계)를 그 변 방향으로 투영해 페이지 변 길이로 자른

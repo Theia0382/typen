@@ -6,12 +6,12 @@ import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.core.document.stroke.PenType
 import com.starpiece.typen.core.document.stroke.StrokePoint
 import com.starpiece.typen.core.document.model.StrokeElement
-import com.starpiece.typen.domain.layout.LayoutEngineImpl
-import com.starpiece.typen.domain.layout.cache.LayoutCacheConfig
-import com.starpiece.typen.domain.layout.fixtures.LayoutEngineV2Fixtures
-import com.starpiece.typen.domain.layout.fixtures.MockSingleLineBreaker
-import com.starpiece.typen.domain.layout.fixtures.MockTextMeasurement
 import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.core.layout.LayoutEngineImpl
+import com.starpiece.typen.core.layout.cache.LayoutCacheConfig
+import com.starpiece.typen.core.layout.testing.LayoutEngineV2Fixtures
+import com.starpiece.typen.core.layout.testing.MockSingleLineBreaker
+import com.starpiece.typen.core.layout.testing.MockTextMeasurement
 import com.starpiece.typen.presentation.compose.screens.RevealResolution
 import com.starpiece.typen.presentation.compose.screens.resolveRevealGeometry
 import org.junit.Before
@@ -25,7 +25,7 @@ import com.starpiece.typen.core.document.testing.testStroke
  * 유지되는지를 검증한다.
  *
  * [RevealTargetScannerTest] 가 [computeRevealTarget] 자체를 합성 fixture 로 전담하는 것과 달리,
- * 본 파일은 실 [LayoutEngineImpl] 로 격상([com.starpiece.typen.domain.layout.LayoutEngine.promote])·
+ * 본 파일은 실 [LayoutEngineImpl] 로 격상([com.starpiece.typen.core.layout.LayoutEngine.promote])·
  * reflow 를 실제로 구동해 그 산출물을 [EditorEngineImpl] 에 흘려 넣는다 — 합성 fixture 로는 만들
  * 수 없는 EphemeralPage ↔ PermanentPage 세대 전환(자식 chain 형성·PageId 승계)이 정확성의 근거다.
  */

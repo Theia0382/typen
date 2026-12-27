@@ -3,11 +3,11 @@ package com.starpiece.typen.domain.editor
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.typen.core.document.model.EphemeralPage
 import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.domain.layout.LayoutEngineImpl
-import com.starpiece.typen.domain.layout.cache.LayoutCacheConfig
-import com.starpiece.typen.domain.layout.fixtures.LayoutEngineV2Fixtures
-import com.starpiece.typen.domain.layout.fixtures.MockSingleLineBreaker
-import com.starpiece.typen.domain.layout.fixtures.MockTextMeasurement
+import com.starpiece.typen.core.layout.LayoutEngineImpl
+import com.starpiece.typen.core.layout.cache.LayoutCacheConfig
+import com.starpiece.typen.core.layout.testing.LayoutEngineV2Fixtures
+import com.starpiece.typen.core.layout.testing.MockSingleLineBreaker
+import com.starpiece.typen.core.layout.testing.MockTextMeasurement
 import org.junit.Test
 
 /**

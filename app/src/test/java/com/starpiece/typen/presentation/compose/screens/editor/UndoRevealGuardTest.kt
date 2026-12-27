@@ -1,5 +1,7 @@
 package com.starpiece.typen.presentation.compose.screens.editor
 
+import com.starpiece.typen.core.layout.LayoutEngine
+import com.starpiece.typen.core.layout.model.CursorAffinity
 import com.starpiece.typen.presentation.compose.screens.RevealResolution
 import com.starpiece.typen.presentation.compose.screens.ViewportSkipReason
 import com.starpiece.typen.presentation.compose.screens.ViewportWriteDetail
@@ -36,8 +38,6 @@ import com.starpiece.typen.core.document.model.textLength
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.domain.editor.Selection
-import com.starpiece.typen.domain.layout.LayoutEngine
-import com.starpiece.typen.domain.layout.model.CursorAffinity
 import com.starpiece.typen.core.document.geometry.ElementTransform
 import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.core.document.geometry.RectEMU

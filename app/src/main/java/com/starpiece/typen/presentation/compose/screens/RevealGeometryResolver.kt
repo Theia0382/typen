@@ -5,11 +5,11 @@ import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.PageId
 import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.core.document.model.displayBoundsEmu
+import com.starpiece.typen.core.layout.LayoutEngine
+import com.starpiece.typen.core.layout.TextGeometryQuery
+import com.starpiece.typen.core.layout.model.CursorAffinity
 import com.starpiece.typen.domain.editor.RevealArea
 import com.starpiece.typen.domain.editor.RevealTarget
-import com.starpiece.typen.domain.layout.LayoutEngine
-import com.starpiece.typen.domain.layout.TextGeometryQuery
-import com.starpiece.typen.domain.layout.model.CursorAffinity
 import com.starpiece.typen.presentation.compose.screens.layers.RevealBandShape
 import com.starpiece.typen.presentation.compose.screens.layers.RevealHighlightBand
 import com.starpiece.typen.presentation.compose.screens.layers.revealBandShapes

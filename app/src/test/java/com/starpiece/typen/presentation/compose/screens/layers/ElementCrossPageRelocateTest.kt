@@ -4,7 +4,6 @@ import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.application.viewmodel.EditorViewModel
 import com.starpiece.typen.application.viewmodel.element.ElementControllerSet
 import com.starpiece.typen.application.viewmodel.element.ElementTransformController
-import com.starpiece.typen.application.viewmodel.element.ImageCropGeometry
 import com.starpiece.typen.application.viewmodel.element.ImageElementRebuilder
 import com.starpiece.typen.application.viewmodel.element.ShapeElementRebuilder
 import com.starpiece.typen.core.document.findOwnerPageId
@@ -20,6 +19,9 @@ import com.starpiece.typen.core.document.model.PageSize
 import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.core.document.model.ShapeElement
 import com.starpiece.typen.core.document.model.displayBoundsEmu
+import com.starpiece.typen.core.layout.PageFlowAxis
+import com.starpiece.typen.core.layout.crop.ImageCropGeometry
+import com.starpiece.typen.core.layout.model.PointPx
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.EditorCommand
@@ -29,10 +31,8 @@ import com.starpiece.typen.domain.editor.fixtures.StubLayoutEngine
 import com.starpiece.typen.core.document.image.ImageCrop
 import com.starpiece.typen.core.document.image.ImageStyle
 import com.starpiece.typen.core.document.geometry.CoordinateSystem
-import com.starpiece.typen.domain.layout.PageFlowAxis
 import com.starpiece.typen.core.document.geometry.ElementTransform
 import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.domain.layout.model.PointPx
 import com.starpiece.typen.core.document.geometry.RectEMU
 import com.starpiece.typen.core.document.shape.ShapeGeometry
 import com.starpiece.typen.core.document.shape.ShapeStyle

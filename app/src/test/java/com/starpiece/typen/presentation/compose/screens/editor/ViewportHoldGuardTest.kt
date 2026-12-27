@@ -1,5 +1,7 @@
 package com.starpiece.typen.presentation.compose.screens.editor
 
+import com.starpiece.typen.core.layout.ViewportAnchor
+import com.starpiece.typen.core.layout.ViewportHoldAnchor
 import com.starpiece.typen.presentation.compose.screens.ViewportSkipReason
 import com.starpiece.typen.presentation.compose.screens.ViewportWriteRecorder
 import com.starpiece.typen.presentation.compose.screens.ViewportWriter
@@ -17,8 +19,6 @@ import com.starpiece.typen.core.document.model.PageSize
 import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.Selection
-import com.starpiece.typen.domain.layout.ViewportAnchor
-import com.starpiece.typen.domain.layout.ViewportHoldAnchor
 import com.starpiece.typen.core.document.geometry.PointEMU
 import org.junit.Rule
 import org.junit.Test

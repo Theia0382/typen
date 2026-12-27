@@ -2,7 +2,6 @@ package com.starpiece.typen.application.viewmodel
 
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.ReachabilityProbe
 import com.starpiece.typen.core.document.body.BodyKeys
 import com.starpiece.typen.core.document.body.MemoryBodyStore
 import com.starpiece.typen.core.document.body.StrokeBody
@@ -12,16 +11,17 @@ import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.core.document.model.StrokeElement
 import com.starpiece.typen.core.document.stroke.PenType
 import com.starpiece.typen.core.document.stroke.StrokePoint
+import com.starpiece.typen.core.document.testing.ReachabilityProbe
+import com.starpiece.typen.core.layout.LayoutEngineImpl
+import com.starpiece.typen.core.layout.cache.LayoutCacheConfig
+import com.starpiece.typen.core.layout.testing.MockSingleLineBreaker
+import com.starpiece.typen.core.layout.testing.MockTextMeasurement
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.DefaultUndoStack
 import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.domain.editor.EditorEngineImpl
 import com.starpiece.typen.domain.editor.Selection
-import com.starpiece.typen.domain.layout.LayoutEngineImpl
-import com.starpiece.typen.domain.layout.cache.LayoutCacheConfig
-import com.starpiece.typen.domain.layout.fixtures.MockSingleLineBreaker
-import com.starpiece.typen.domain.layout.fixtures.MockTextMeasurement
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.resetMain
 import org.junit.Before

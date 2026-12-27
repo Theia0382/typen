@@ -7,8 +7,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
-import com.starpiece.typen.domain.layout.model.RectPx
-import com.starpiece.typen.domain.layout.model.SelectionFragment
+import com.starpiece.typen.core.layout.model.RectPx
+import com.starpiece.typen.core.layout.model.SelectionFragment
 import com.starpiece.typen.presentation.rendering.PageViewport
 
 /**

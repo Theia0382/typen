@@ -20,8 +20,10 @@ import com.starpiece.typen.core.document.model.EphemeralPage
 import com.starpiece.typen.core.document.model.ParagraphId
 import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.core.document.model.textLength
+import com.starpiece.typen.core.layout.LayoutEngine
+import com.starpiece.typen.core.layout.TransformState
+import com.starpiece.typen.core.layout.model.CaretPosition
 import com.starpiece.typen.core.testing.BaseTest
-import com.starpiece.typen.domain.layout.LayoutEngine
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.CursorTarget
 import com.starpiece.typen.domain.editor.EditorCommand
@@ -31,8 +33,6 @@ import com.starpiece.typen.domain.editor.ExecutionOutcome
 import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.domain.editor.TextSelectionUnit
 import com.starpiece.typen.domain.editor.isMoveCursorCoordinateUnresolvable
-import com.starpiece.typen.domain.layout.TransformState
-import com.starpiece.typen.domain.layout.model.CaretPosition
 import com.starpiece.typen.presentation.compose.screens.EditorCanvasTestTags
 import com.starpiece.typen.presentation.compose.screens.components.TextContextMenuTestTags
 import com.starpiece.typen.presentation.compose.screens.layers.CursorLayerTestTags

@@ -3,6 +3,7 @@ package com.starpiece.typen.domain.editor.engine
 import com.starpiece.typen.core.document.findOwningPermanentPage
 import com.starpiece.typen.core.document.findParagraph
 import com.starpiece.typen.core.document.flowSegmentsBetween
+import com.starpiece.typen.core.document.fragment.FlowFragment
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.PageId
 import com.starpiece.typen.core.document.model.Paragraph
@@ -11,6 +12,7 @@ import com.starpiece.typen.core.document.model.TextFlow
 import com.starpiece.typen.core.document.model.textLength
 import com.starpiece.typen.core.document.isFormulaCharAt
 import com.starpiece.typen.core.document.plainText
+import com.starpiece.typen.core.layout.LayoutEngine
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.domain.editor.EditorResult
@@ -22,13 +24,11 @@ import com.starpiece.typen.domain.editor.SELECT_WORD_AT_UNRESOLVABLE_REASON
 import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.domain.editor.SelectionEdge
 import com.starpiece.typen.domain.editor.SelectionFragment
-import com.starpiece.typen.domain.editor.fragment.FlowFragment
 import com.starpiece.typen.domain.editor.TextBoundaryResolver
 import com.starpiece.typen.domain.editor.TextUnitRange
 import com.starpiece.typen.domain.editor.TextSelectionUnit
 import com.starpiece.typen.domain.editor.orderSelectionByDocumentPosition
 import com.starpiece.typen.domain.editor.orderSelectionEndpoints
-import com.starpiece.typen.domain.layout.LayoutEngine
 import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.platform.logging.api.Logger
 

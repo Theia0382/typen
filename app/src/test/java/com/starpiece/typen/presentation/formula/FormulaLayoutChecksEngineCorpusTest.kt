@@ -6,9 +6,9 @@ import com.starpiece.typen.core.document.formula.FormulaDisplay
 import com.starpiece.typen.core.document.formula.FormulaLayout
 import com.starpiece.typen.core.document.formula.FormulaRequest
 import com.starpiece.typen.core.document.formula.FormulaTypesetResult
-import com.starpiece.typen.domain.formula.MAX_GROUP_DEPTH
-import com.starpiece.typen.domain.formula.groupDepth
-import com.starpiece.typen.domain.formula.isWellFormed
+import com.starpiece.typen.core.document.formula.MAX_GROUP_DEPTH
+import com.starpiece.typen.core.document.formula.isWellFormed
+import com.starpiece.typen.core.document.testing.groupDepth
 import com.starpiece.typen.platform.logging.api.Logger
 import com.starpiece.typen.presentation.formula.engine.TypstNativeBinding
 import io.mockk.mockk

@@ -8,16 +8,16 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
-import com.starpiece.typen.application.viewmodel.element.CropRotationDrag
-import com.starpiece.typen.application.viewmodel.element.ImageCropGeometry
-import com.starpiece.typen.application.viewmodel.element.SourcePlacement
 import com.starpiece.typen.core.document.model.ImageElement
 import com.starpiece.typen.core.document.image.isAlignedToImageAxes
 import com.starpiece.typen.core.document.geometry.CoordinateSystem
 import com.starpiece.typen.core.document.geometry.Vec2
-import com.starpiece.typen.domain.layout.model.HandlePosition
 import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.core.layout.crop.CropRotationDrag
+import com.starpiece.typen.core.layout.crop.ImageCropGeometry
+import com.starpiece.typen.core.layout.crop.SourcePlacement
+import com.starpiece.typen.core.layout.model.HandlePosition
 import com.starpiece.typen.presentation.image.cache.ImageBitmapCache
 import com.starpiece.typen.presentation.image.cache.ImageDecodeOutOfMemoryException
 import com.starpiece.typen.presentation.image.cache.ScreenOriginal
@@ -444,7 +444,7 @@ class ImageRendererImpl(
      * 선택된 이미지의 편집 핸들 렌더링
      *
      * 각 핸들은 흰색 채우기 + 파란색 테두리의 원으로 표시됩니다.
-     * 핸들 위치는 [com.starpiece.typen.domain.layout.model.HandlePosition.boundsHandlePositions]
+     * 핸들 위치는 [com.starpiece.typen.core.layout.model.HandlePosition.boundsHandlePositions]
      * 에서 EMU 좌표로 계산되며, [HandleRenderer] 가 EMU → Pixel 변환 후 렌더합니다.
      *
      * # 핸들 렌더링 위임
@@ -471,7 +471,7 @@ class ImageRendererImpl(
      * @param mediaContext 매체 문맥 — 핸들 위치의 픽셀 환산은 그 [RenderMediaContext.dpi].
      *
      * @see HandleRenderer.renderHandles
-     * @see com.starpiece.typen.domain.layout.model.HandlePosition.boundsHandlePositions
+     * @see com.starpiece.typen.core.layout.model.HandlePosition.boundsHandlePositions
      */
     override fun renderHandles(
         canvas: Canvas,

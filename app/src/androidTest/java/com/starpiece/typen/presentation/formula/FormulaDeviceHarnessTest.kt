@@ -33,8 +33,8 @@ import com.starpiece.typen.core.document.formula.FormulaLayout
 import com.starpiece.typen.core.document.formula.FormulaRequest
 import com.starpiece.typen.core.document.formula.FormulaTypesetResult
 import com.starpiece.typen.core.document.geometry.CoordinateSystem
-import com.starpiece.typen.domain.layout.DpiConstants
-import com.starpiece.typen.domain.layout.GraphicsLayerSpec
+import com.starpiece.typen.core.layout.DpiConstants
+import com.starpiece.typen.core.layout.GraphicsLayerSpec
 import com.starpiece.typen.platform.logging.android.AndroidLogger
 import com.starpiece.typen.presentation.compose.screens.applyContentTransform
 import com.starpiece.typen.presentation.export.PdfFormat

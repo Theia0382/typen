@@ -7,8 +7,8 @@ import com.starpiece.typen.core.document.model.ParagraphId
 import com.starpiece.typen.core.document.model.Run
 import com.starpiece.typen.core.document.model.RunId
 import com.starpiece.typen.core.document.model.TextFormat
+import com.starpiece.typen.core.layout.testing.createMockTextMeasurement
 import com.starpiece.typen.core.testing.BaseTest
-import com.starpiece.typen.createMockTextMeasurement
 import org.junit.Test
 
 /**
@@ -25,7 +25,7 @@ import org.junit.Test
  * `fontSize * 1.2f * EMU_PER_PT / 2`, `getBaselineOffset` = 그 값의 80%)으로 산출한 독립
  * 리터럴이다 — `AndroidLineBreaker` 자체의 산식을 재유도하지 않는다.
  *
- * @see com.starpiece.typen.createMockTextMeasurement
+ * @see com.starpiece.typen.core.layout.testing.createMockTextMeasurement
  * @see com.starpiece.typen.domain.editor.integration.CarrierHeightPaginationGuardTest
  */
 class AndroidLineBreakerEmptyParagraphFormatTest : BaseTest() {

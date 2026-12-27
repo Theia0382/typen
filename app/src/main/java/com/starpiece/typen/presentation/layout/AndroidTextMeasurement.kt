@@ -4,10 +4,10 @@ import android.graphics.Paint
 import com.starpiece.typen.core.document.model.Run
 import com.starpiece.typen.core.document.model.TextFormat
 import com.starpiece.typen.core.document.formula.FormulaFontIdentity
-import com.starpiece.typen.domain.layout.FormulaBoxes
 import com.starpiece.typen.core.document.geometry.CoordinateSystem
-import com.starpiece.typen.domain.layout.ITextMeasurement
-import com.starpiece.typen.domain.layout.model.FormulaBox
+import com.starpiece.typen.core.layout.FormulaBoxes
+import com.starpiece.typen.core.layout.ITextMeasurement
+import com.starpiece.typen.core.layout.model.FormulaBox
 import kotlin.math.abs
 
 /**

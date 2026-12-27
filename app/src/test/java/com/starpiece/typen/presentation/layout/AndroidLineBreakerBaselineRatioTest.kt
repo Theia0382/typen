@@ -1,8 +1,8 @@
 package com.starpiece.typen.presentation.layout
 
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.core.layout.LayoutConstants
 import com.starpiece.typen.core.testing.BaseTest
-import com.starpiece.typen.domain.layout.LayoutConstants
 import org.junit.Test
 
 /**
@@ -40,7 +40,7 @@ import org.junit.Test
  * - `BaselineRatio` 명명으로 책임 명시 (Float vs Double 정밀도 검증 도메인)
  * - LayoutConstantsTest (const 정책) 와 도메인 분리 — 본 클래스는 production 산술 검증
  *
- * @see com.starpiece.typen.domain.layout.LayoutConstants.BASELINE_OFFSET_RATIO
+ * @see com.starpiece.typen.core.layout.LayoutConstants.BASELINE_OFFSET_RATIO
  * @see com.starpiece.typen.presentation.layout.AndroidLineBreaker
  */
 class AndroidLineBreakerBaselineRatioTest : BaseTest() {

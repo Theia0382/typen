@@ -21,6 +21,8 @@ tasks.test {
         .withPropertyName("repositorySources").withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.files(modules.map { it.resolve("build.gradle.kts") })
         .withPropertyName("moduleBuildScripts").withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.file(rootDir.resolve("config/compose-stability.conf"))
+        .withPropertyName("composeStabilityList").withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.files(fileTree(rootDir.resolve("build-logic/src")))
         .withPropertyName("conventionPlugins").withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.files(

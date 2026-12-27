@@ -70,7 +70,7 @@ import com.starpiece.typen.core.document.formula.FormulaFailureKind
 import com.starpiece.typen.core.document.formula.FormulaLayout
 import com.starpiece.typen.core.document.geometry.CoordinateSystem
 import com.starpiece.typen.core.document.geometry.CoordinateValidator
-import com.starpiece.typen.domain.layout.DpiConstants
+import com.starpiece.typen.core.layout.DpiConstants
 import com.starpiece.typen.presentation.rendering.FormulaRenderer
 import com.starpiece.typen.presentation.rendering.RenderMediaContext
 import com.starpiece.typen.presentation.rendering.RenderTarget

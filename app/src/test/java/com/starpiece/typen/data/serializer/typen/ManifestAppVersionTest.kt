@@ -1,7 +1,7 @@
 package com.starpiece.typen.data.serializer.typen
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.createSimpleDocument
+import com.starpiece.typen.core.document.testing.createSimpleDocument
 import com.starpiece.typen.serialize
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream

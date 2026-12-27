@@ -3,7 +3,7 @@ package com.starpiece.typen.presentation.rendering
 import com.starpiece.typen.core.document.format.MediaFormat
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.application.viewmodel.EditorViewModel
-import com.starpiece.typen.createPermanentPage
+import com.starpiece.typen.core.document.testing.createPermanentPage
 import com.starpiece.typen.data.serializer.OpenMode
 import com.starpiece.typen.data.serializer.typen.v3.TypenV3Entries
 import com.starpiece.typen.core.document.body.BodyKeys

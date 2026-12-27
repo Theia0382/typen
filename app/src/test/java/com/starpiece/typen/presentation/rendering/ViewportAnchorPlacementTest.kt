@@ -16,11 +16,11 @@ import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.core.document.model.Run
 import com.starpiece.typen.core.document.model.RunId
 import com.starpiece.typen.core.document.model.TextFlow
+import com.starpiece.typen.core.layout.PageFlowAxis
+import com.starpiece.typen.core.layout.TransformState
+import com.starpiece.typen.core.layout.ViewportAnchor
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.editor.model.SimpleTextFormat
-import com.starpiece.typen.domain.layout.PageFlowAxis
-import com.starpiece.typen.domain.layout.TransformState
-import com.starpiece.typen.domain.layout.ViewportAnchor
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith

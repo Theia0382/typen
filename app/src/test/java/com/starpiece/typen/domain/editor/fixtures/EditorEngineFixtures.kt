@@ -21,23 +21,23 @@ import com.starpiece.typen.core.document.model.ShapeElement
 import com.starpiece.typen.core.document.model.StrokeElement
 import com.starpiece.typen.core.document.model.TextFlow
 import com.starpiece.typen.core.document.model.TextFormat
+import com.starpiece.typen.core.layout.LayoutEngine
+import com.starpiece.typen.core.layout.exception.PromotionFailureException
+import com.starpiece.typen.core.layout.model.CaretPosition
+import com.starpiece.typen.core.layout.model.CursorAffinity
+import com.starpiece.typen.core.layout.model.ParagraphLineLayout
+import com.starpiece.typen.core.layout.model.PromotionResult
+import com.starpiece.typen.core.layout.model.SelectionFragment
+import com.starpiece.typen.core.layout.model.TextHitResult
+import com.starpiece.typen.core.layout.model.VerticalDirection
+import com.starpiece.typen.core.layout.model.VisualLineBounds
+import com.starpiece.typen.core.layout.model.VisualLineNeighbor
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.core.document.stroke.PenType
 import com.starpiece.typen.core.document.stroke.StrokePoint
-import com.starpiece.typen.domain.layout.LayoutEngine
 import com.starpiece.typen.core.document.model.ParagraphId as ParagraphIdAlias
-import com.starpiece.typen.domain.layout.exception.PromotionFailureException
-import com.starpiece.typen.domain.layout.model.CaretPosition
-import com.starpiece.typen.domain.layout.model.CursorAffinity
-import com.starpiece.typen.domain.layout.model.ParagraphLineLayout
 import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.domain.layout.model.PromotionResult
 import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.domain.layout.model.SelectionFragment
-import com.starpiece.typen.domain.layout.model.TextHitResult
-import com.starpiece.typen.domain.layout.model.VerticalDirection
-import com.starpiece.typen.domain.layout.model.VisualLineNeighbor
-import com.starpiece.typen.domain.layout.model.VisualLineBounds
 import com.starpiece.typen.core.document.shape.ShapeGeometry
 import com.starpiece.typen.core.document.shape.ShapeType
 import com.starpiece.typen.core.document.testing.testMedia
@@ -57,7 +57,7 @@ import com.starpiece.typen.core.document.testing.testImage
  *
  * # 책임 분리 (PromotionFixtures sibling)
  *
- * - `domain/layout/fixtures/PromotionFixtures.kt` — 격상 시나리오 영역.
+ * - `core/layout` 의 `PromotionFixtures` — 격상 시나리오 영역.
  * - 본 fixture — Editor 의 Insert / Delete / Backspace / Format 시나리오 영역.
  *
  * # Domain Layer 순수성
@@ -744,7 +744,7 @@ internal data class DocumentBuilderResult(
  * # 본 영역 외
  *
  * - Auto-Creation / Auto-Disposal / Reflow 시뮬레이션 — [LayoutEngineV2Fixtures]
- * - 격상 시뮬레이션 — [com.starpiece.typen.domain.layout.fixtures.PromotionFixtures]
+ * - 격상 시뮬레이션 — [com.starpiece.typen.core.layout.testing.PromotionFixtures]
  */
 internal class StubLayoutEngine : LayoutEngine {
 

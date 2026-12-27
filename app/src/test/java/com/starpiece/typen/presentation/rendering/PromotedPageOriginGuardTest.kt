@@ -3,14 +3,14 @@ package com.starpiece.typen.presentation.rendering
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.core.document.geometry.CoordinateSystem
 import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.domain.layout.LayoutEngineImpl
-import com.starpiece.typen.domain.layout.PageFlowAxis
-import com.starpiece.typen.domain.layout.cache.LayoutCacheConfig
-import com.starpiece.typen.domain.layout.fixtures.LayoutEngineV2Fixtures
-import com.starpiece.typen.domain.layout.fixtures.MockSingleLineBreaker
-import com.starpiece.typen.domain.layout.fixtures.MockTextMeasurement
-import com.starpiece.typen.domain.layout.fixtures.PromotionFixtures
-import com.starpiece.typen.domain.layout.model.PointPx
+import com.starpiece.typen.core.layout.LayoutEngineImpl
+import com.starpiece.typen.core.layout.PageFlowAxis
+import com.starpiece.typen.core.layout.cache.LayoutCacheConfig
+import com.starpiece.typen.core.layout.model.PointPx
+import com.starpiece.typen.core.layout.testing.LayoutEngineV2Fixtures
+import com.starpiece.typen.core.layout.testing.MockSingleLineBreaker
+import com.starpiece.typen.core.layout.testing.MockTextMeasurement
+import com.starpiece.typen.core.layout.testing.PromotionFixtures
 import org.junit.Test
 
 /**

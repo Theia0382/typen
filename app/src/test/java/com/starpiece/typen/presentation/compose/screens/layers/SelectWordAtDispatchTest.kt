@@ -3,14 +3,14 @@ package com.starpiece.typen.presentation.compose.screens.layers
 import androidx.compose.ui.input.pointer.PointerType
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.layout.PageFlowAxis
+import com.starpiece.typen.core.layout.model.PointPx
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.domain.editor.ExecutionOutcome
 import com.starpiece.typen.domain.editor.LayoutBasis
 import com.starpiece.typen.domain.editor.TextSelectionUnit
-import com.starpiece.typen.domain.layout.PageFlowAxis
 import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.domain.layout.model.PointPx
 import com.starpiece.typen.presentation.compose.screens.editor.PageNavigationGuardHarness
 import com.starpiece.typen.presentation.compose.screens.input.EditorInputLayer
 import com.starpiece.typen.presentation.compose.screens.input.TapSession

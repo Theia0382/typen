@@ -5,8 +5,8 @@ import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.core.document.model.FlowRange
 import com.starpiece.typen.core.document.model.Page
 import com.starpiece.typen.core.document.model.PermanentPage
+import com.starpiece.typen.core.layout.model.PointPx
 import com.starpiece.typen.core.testing.BaseTest
-import com.starpiece.typen.domain.layout.model.PointPx
 import com.starpiece.typen.core.document.geometry.RectEMU
 import com.starpiece.typen.presentation.rendering.DefaultPageRenderer
 import com.starpiece.typen.presentation.rendering.PageViewport
@@ -240,7 +240,7 @@ class RenderingPipelineIntegrationTest : BaseTest() {
             override fun renderParagraph(
                 canvas: Canvas,
                 paragraph: com.starpiece.typen.core.document.model.Paragraph,
-                lineLayout: com.starpiece.typen.domain.layout.model.ParagraphLineLayout,
+                lineLayout: com.starpiece.typen.core.layout.model.ParagraphLineLayout,
                 visibleLines: IntRange,
                 paragraphTopPageLocal: com.starpiece.typen.core.document.geometry.PointEMU,
                 mediaContext: com.starpiece.typen.presentation.rendering.RenderMediaContext

@@ -1,5 +1,7 @@
 package com.starpiece.typen.presentation.compose.screens.editor
 
+import com.starpiece.typen.core.document.formula.UnavailableFormulaTypesetter
+import com.starpiece.typen.core.document.testing.saveDocument
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.data.serializer.OpenMode
 import com.starpiece.typen.core.document.body.BodyOrigins
@@ -26,7 +28,6 @@ import com.starpiece.typen.di.presentationModule
 import com.starpiece.typen.di.viewModelModule
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.formula.FormulaTypesetter
-import com.starpiece.typen.domain.formula.UnavailableFormulaTypesetter
 import com.starpiece.typen.domain.library.model.LibraryItem
 import com.starpiece.typen.domain.library.repository.LibraryRepository
 import com.starpiece.typen.domain.library.repository.RecoverySnapshotStore

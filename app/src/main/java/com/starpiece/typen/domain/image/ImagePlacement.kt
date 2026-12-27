@@ -3,7 +3,7 @@ package com.starpiece.typen.domain.image
 import com.starpiece.typen.core.document.geometry.CoordinateSystem
 import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.domain.layout.ElementPagePlacement
+import com.starpiece.typen.core.layout.ElementPagePlacement
 
 /**
  * 이미지 삽입 배치 산식 — 원본 크기 환산과 "누른 점 + 대상 페이지 → 삽입 사각형" 산출의 단일 권위.

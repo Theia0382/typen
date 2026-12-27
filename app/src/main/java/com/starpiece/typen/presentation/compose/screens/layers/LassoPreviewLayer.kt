@@ -11,7 +11,7 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalDensity
 import com.starpiece.typen.application.viewmodel.element.LassoPathState
 import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.presentation.layout.pageLocalToContentPx
+import com.starpiece.typen.core.layout.pageLocalToContentPx
 import com.starpiece.typen.presentation.rendering.InputCoordinateResolver
 
 /**

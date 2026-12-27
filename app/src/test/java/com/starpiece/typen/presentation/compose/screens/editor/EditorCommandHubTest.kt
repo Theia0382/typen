@@ -9,13 +9,13 @@ import com.starpiece.typen.application.viewmodel.ShapeViewModel
 import com.starpiece.typen.core.document.model.PageId
 import com.starpiece.typen.core.document.model.ParagraphId
 import com.starpiece.typen.core.document.model.TextAlignment
+import com.starpiece.typen.core.layout.TextViewportAnchor
+import com.starpiece.typen.core.layout.ViewportAnchor
+import com.starpiece.typen.core.layout.ViewportHoldAnchor
+import com.starpiece.typen.core.layout.model.CursorAffinity
 import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.domain.editor.ParagraphFormatPatch
 import com.starpiece.typen.domain.handwriting.model.PenConfig
-import com.starpiece.typen.domain.layout.TextViewportAnchor
-import com.starpiece.typen.domain.layout.ViewportAnchor
-import com.starpiece.typen.domain.layout.ViewportHoldAnchor
-import com.starpiece.typen.domain.layout.model.CursorAffinity
 import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.presentation.compose.screens.model.TextContextMenuAction
 import com.starpiece.typen.presentation.compose.toolbar.PenToolMemory

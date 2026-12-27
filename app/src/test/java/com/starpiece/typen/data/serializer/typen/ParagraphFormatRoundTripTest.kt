@@ -5,9 +5,9 @@ import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.ParagraphFormat
 import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.core.document.model.TextAlignment
+import com.starpiece.typen.core.layout.testing.LayoutEngineV2Fixtures
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.deserializeDocument
-import com.starpiece.typen.domain.layout.fixtures.LayoutEngineV2Fixtures
 import com.starpiece.typen.serialize
 import org.junit.Test
 import java.io.ByteArrayInputStream

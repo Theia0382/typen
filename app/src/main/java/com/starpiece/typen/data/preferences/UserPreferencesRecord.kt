@@ -1,6 +1,6 @@
 package com.starpiece.typen.data.preferences
 
-import com.starpiece.typen.data.serializer.PageFlowAxisWire
+import com.starpiece.typen.core.layout.PageFlowAxisWire
 import com.starpiece.typen.domain.preferences.DefaultPageFlowAxisPolicy
 import com.starpiece.typen.domain.preferences.RotationSnapPolicy
 import kotlinx.serialization.Serializable

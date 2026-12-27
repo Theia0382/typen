@@ -10,8 +10,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.starpiece.typen.core.layout.model.SelectionFragment
+import com.starpiece.typen.core.layout.pageLocalToContentPx
+import com.starpiece.typen.core.layout.screenLengthToContentPx
 import com.starpiece.typen.domain.editor.SelectionEdge
-import com.starpiece.typen.domain.layout.model.SelectionFragment
 import com.starpiece.typen.presentation.compose.screens.model.HandleDrawSpec
 import com.starpiece.typen.presentation.compose.screens.model.PageAnchoredPoint
 import com.starpiece.typen.presentation.compose.screens.model.PageAnchoredRect
@@ -20,8 +22,6 @@ import com.starpiece.typen.presentation.compose.screens.model.selectionHandleAnc
 import com.starpiece.typen.presentation.compose.screens.model.selectionHandleCircleCenter
 import com.starpiece.typen.presentation.compose.screens.model.selectionHandleDrawSpec
 import com.starpiece.typen.presentation.compose.theme.TextSelectionColors
-import com.starpiece.typen.presentation.layout.pageLocalToContentPx
-import com.starpiece.typen.presentation.layout.screenLengthToContentPx
 import com.starpiece.typen.presentation.rendering.PageViewport
 
 /**

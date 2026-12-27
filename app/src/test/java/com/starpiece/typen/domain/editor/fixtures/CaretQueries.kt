@@ -1,9 +1,9 @@
 package com.starpiece.typen.domain.editor.fixtures
 
 import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.layout.TextGeometryQuery
+import com.starpiece.typen.core.layout.model.CaretPosition
 import com.starpiece.typen.domain.editor.Cursor
-import com.starpiece.typen.domain.layout.TextGeometryQuery
-import com.starpiece.typen.domain.layout.model.CaretPosition
 
 /**
  * [cursor] 지점의 caret — 편집 엔진이 쥔 바로 그 엔진에 커서의 식별자(paragraphId · charOffset ·

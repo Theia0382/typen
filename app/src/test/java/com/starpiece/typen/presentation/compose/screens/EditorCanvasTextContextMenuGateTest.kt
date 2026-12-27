@@ -23,14 +23,14 @@ import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.core.document.model.Run
 import com.starpiece.typen.core.document.model.RunId
 import com.starpiece.typen.core.document.model.TextFlow
+import com.starpiece.typen.core.layout.PageFlowAxis
+import com.starpiece.typen.core.layout.model.CaretPosition
+import com.starpiece.typen.core.layout.model.SelectionFragment
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.domain.editor.fixtures.StubLayoutEngine
 import com.starpiece.typen.domain.editor.model.SimpleTextFormat
-import com.starpiece.typen.domain.layout.PageFlowAxis
-import com.starpiece.typen.domain.layout.model.CaretPosition
-import com.starpiece.typen.domain.layout.model.SelectionFragment
 import com.starpiece.typen.presentation.compose.screens.components.TextContextMenuTestTags
 import com.starpiece.typen.presentation.compose.screens.model.TextContextMenuAction
 import com.starpiece.typen.presentation.input.InputMode

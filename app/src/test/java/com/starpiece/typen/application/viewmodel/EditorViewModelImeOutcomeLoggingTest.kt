@@ -1,5 +1,6 @@
 package com.starpiece.typen.application.viewmodel
 
+import com.starpiece.typen.core.layout.model.TextHitResult
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.CursorTarget
 import com.starpiece.typen.domain.editor.DefaultUndoStack
@@ -13,7 +14,6 @@ import com.starpiece.typen.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.typen.domain.editor.fixtures.StubLayoutEngine
 import com.starpiece.typen.domain.editor.isMoveCursorCoordinateUnresolvable
 import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.domain.layout.model.TextHitResult
 import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.Dispatchers

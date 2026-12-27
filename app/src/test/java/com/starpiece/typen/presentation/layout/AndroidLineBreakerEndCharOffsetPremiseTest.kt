@@ -7,17 +7,16 @@ import com.starpiece.typen.core.document.model.ParagraphId
 import com.starpiece.typen.core.document.model.Run
 import com.starpiece.typen.core.document.model.RunId
 import com.starpiece.typen.core.document.model.TextFormat
+import com.starpiece.typen.core.layout.testing.createMockTextMeasurement
+import com.starpiece.typen.core.layout.testing.cumulativeSegmentChars
 import com.starpiece.typen.core.testing.BaseTest
-import com.starpiece.typen.createMockTextMeasurement
-import com.starpiece.typen.domain.layout.fixtures.cumulativeSegmentChars
 import org.junit.Test
 
 /**
  * `ParagraphLineLayout.lineEndCaretOffset`/`lineStartCharOffset` 성립 전제
  * (`endCharOffset == Σ segment 문자수`) 가 실 [AndroidLineBreaker] 산출에서 성립함을 검증한다.
  *
- * [com.starpiece.typen.domain.layout.model.ParagraphLineLayoutLineBoundsTest] 의 전제
- * 동치 오라클은 `segmentedLineLayout`(테스트 픽스처, `endCharOffset` 을 요청값 그대로 세팅)을
+ * `ParagraphLineLayoutLineBoundsTest` 의 전제 동치 오라클은 `segmentedLineLayout`(테스트 픽스처, `endCharOffset` 을 요청값 그대로 세팅)을
  * 소비해 그 동치가 픽스처 구성상 항진이다 — 실 줄바꿈 구현이 같은 동치를 실제로 지키는지는
  * 별도로 증명해야 한다. 본 클래스가 그 증명을 `createMockTextMeasurement()`(글자당 100,000
  * EMU) 로 조립한 실 [AndroidLineBreaker] 로 담당한다.
@@ -31,8 +30,7 @@ import org.junit.Test
  * 는 `firstLineIndent` 를 clamp 하지 않아, indent 가 폭을 다 먹으면 line 0 이 `segments` 빈
  * 채로 완결되는 비말단 0자 줄이 실제로 산출됨을 봉인한다.
  *
- * @see com.starpiece.typen.domain.layout.model.ParagraphLineLayoutLineBoundsTest
- * @see com.starpiece.typen.domain.layout.model.ParagraphLineLayout.lineEndCaretOffset
+ * @see com.starpiece.typen.core.layout.model.ParagraphLineLayout.lineEndCaretOffset
  */
 class AndroidLineBreakerEndCharOffsetPremiseTest : BaseTest() {
 

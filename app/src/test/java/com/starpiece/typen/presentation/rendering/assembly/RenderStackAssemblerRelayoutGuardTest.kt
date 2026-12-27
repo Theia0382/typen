@@ -1,9 +1,10 @@
 package com.starpiece.typen.presentation.rendering.assembly
 
+import com.starpiece.typen.core.layout.testing.TestFormulaFonts
+import com.starpiece.typen.core.layout.testing.assertDisplayConservation
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.platform.logging.api.NoOpLogger
 import com.starpiece.typen.presentation.rendering.fixtures.RecordingFormulaRenderer
-import com.starpiece.typen.TestFormulaFonts
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
@@ -20,7 +21,6 @@ import com.starpiece.typen.core.document.model.Run
 import com.starpiece.typen.core.document.model.RunId
 import com.starpiece.typen.core.document.model.TextFlow
 import com.starpiece.typen.core.document.model.TextFormat
-import com.starpiece.typen.domain.layout.fixtures.assertDisplayConservation
 import com.starpiece.typen.presentation.layout.FontResolver
 import com.starpiece.typen.presentation.layout.fixtures.CanonicalDpiStackFixtures
 import com.starpiece.typen.presentation.layout.fixtures.LayoutChainDigest

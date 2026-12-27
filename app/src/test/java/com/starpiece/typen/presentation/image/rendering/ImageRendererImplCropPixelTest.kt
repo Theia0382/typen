@@ -5,8 +5,6 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.application.viewmodel.element.CropRotationDrag
-import com.starpiece.typen.application.viewmodel.element.ImageCropGeometry
 import com.starpiece.typen.core.document.geometry.ElementTransform
 import com.starpiece.typen.core.document.geometry.RectEMU
 import com.starpiece.typen.core.document.geometry.Vec2
@@ -17,6 +15,8 @@ import com.starpiece.typen.core.document.model.ImageElement
 import com.starpiece.typen.core.document.testing.TestBodies
 import com.starpiece.typen.core.document.testing.testImage
 import com.starpiece.typen.core.document.testing.testMedia
+import com.starpiece.typen.core.layout.crop.CropRotationDrag
+import com.starpiece.typen.core.layout.crop.ImageCropGeometry
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.presentation.image.cache.ImageBitmapCache
 import com.starpiece.typen.presentation.image.cache.ScreenOriginal

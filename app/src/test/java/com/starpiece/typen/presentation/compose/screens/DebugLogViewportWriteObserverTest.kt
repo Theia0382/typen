@@ -5,11 +5,11 @@ import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.core.document.geometry.RectEMU
 import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.core.layout.PageFlowAxis
+import com.starpiece.typen.core.layout.TransformState
+import com.starpiece.typen.core.layout.ViewportAnchor
 import com.starpiece.typen.domain.editor.RevealArea
 import com.starpiece.typen.domain.editor.RevealTarget
-import com.starpiece.typen.domain.layout.PageFlowAxis
-import com.starpiece.typen.domain.layout.TransformState
-import com.starpiece.typen.domain.layout.ViewportAnchor
 import org.junit.Test
 
 /**

@@ -3,8 +3,8 @@ package com.starpiece.typen.presentation.layout
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.core.document.model.Paragraph
 import com.starpiece.typen.core.document.model.ParagraphFormat
-import com.starpiece.typen.domain.layout.fixtures.LayoutEngineV2Fixtures
-import com.starpiece.typen.domain.layout.fixtures.MockTextMeasurement
+import com.starpiece.typen.core.layout.testing.LayoutEngineV2Fixtures
+import com.starpiece.typen.core.layout.testing.MockTextMeasurement
 import org.junit.Test
 
 /**

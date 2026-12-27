@@ -1,7 +1,7 @@
 package com.starpiece.typen.domain.editor
 
 import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.domain.layout.exception.PromotionFailureException
+import com.starpiece.typen.core.layout.exception.PromotionFailureException
 
 /**
  * `EditorEngine.execute(command)` 의 결과 — 새 [Document] / [Cursor] / [Selection] + outcome.

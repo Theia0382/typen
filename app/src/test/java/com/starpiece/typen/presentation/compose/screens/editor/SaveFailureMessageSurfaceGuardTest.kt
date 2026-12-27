@@ -5,6 +5,7 @@ import com.starpiece.typen.application.autosave.AutoSaveController
 import com.starpiece.typen.application.autosave.SavingState
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.exception.IOException as DomainIOException
+import com.starpiece.typen.core.document.testing.saveDocument
 import com.starpiece.typen.domain.library.repository.LibraryRepository
 import com.starpiece.typen.domain.library.repository.RecoverySnapshotStore
 import com.starpiece.typen.domain.library.repository.SaveDocumentOutcome

@@ -1,9 +1,12 @@
 package com.starpiece.typen.domain.editor
 
 import com.starpiece.typen.core.document.formula.FormulaTypesetter
+import com.starpiece.typen.core.document.formula.UnavailableFormulaTypesetter
+import com.starpiece.typen.core.document.fragment.FlowFragment
 import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.core.layout.LayoutEngine
 import com.starpiece.typen.domain.editor.engine.CommandTraits
 import com.starpiece.typen.domain.editor.engine.CursorNavigation
 import com.starpiece.typen.domain.editor.engine.EDITOR_ENGINE_LOG_TAG
@@ -19,9 +22,6 @@ import com.starpiece.typen.domain.editor.engine.deleteFlowCharRange
 import com.starpiece.typen.domain.editor.engine.mutatesForUndo
 import com.starpiece.typen.domain.editor.engine.noOpResult
 import com.starpiece.typen.domain.editor.engine.traits
-import com.starpiece.typen.domain.editor.fragment.FlowFragment
-import com.starpiece.typen.domain.formula.UnavailableFormulaTypesetter
-import com.starpiece.typen.domain.layout.LayoutEngine
 import com.starpiece.typen.platform.logging.api.Logger
 import com.starpiece.typen.platform.logging.api.NoOpLogger
 import com.starpiece.typen.platform.logging.api.identityHex

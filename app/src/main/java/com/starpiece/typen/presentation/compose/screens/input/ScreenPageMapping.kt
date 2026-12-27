@@ -4,10 +4,10 @@ import com.starpiece.typen.core.document.findPage
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.PageId
 import com.starpiece.typen.core.document.geometry.CoordinateSystem
-import com.starpiece.typen.domain.layout.TransformState
 import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.domain.layout.model.PointPx
-import com.starpiece.typen.presentation.layout.screenLengthToPageLocalEmu
+import com.starpiece.typen.core.layout.TransformState
+import com.starpiece.typen.core.layout.model.PointPx
+import com.starpiece.typen.core.layout.screenLengthToPageLocalEmu
 import com.starpiece.typen.presentation.rendering.InputCoordinateResolver
 import com.starpiece.typen.presentation.rendering.PageLocalHit
 

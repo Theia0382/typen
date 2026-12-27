@@ -1,9 +1,9 @@
 package com.starpiece.typen.presentation.export
 
+import com.starpiece.typen.core.layout.testing.TestFormulaFonts
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.platform.logging.api.NoOpLogger
 import com.starpiece.typen.presentation.rendering.fixtures.RecordingFormulaRenderer
-import com.starpiece.typen.TestFormulaFonts
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color

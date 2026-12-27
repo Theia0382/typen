@@ -4,12 +4,12 @@ import com.starpiece.typen.core.document.geometry.CoordinateSystem
 import com.starpiece.typen.core.document.model.LineSpacingPresets
 import com.starpiece.typen.core.document.model.Paragraph
 import com.starpiece.typen.core.document.model.TextFormat
-import com.starpiece.typen.domain.layout.ILineBreaker
-import com.starpiece.typen.domain.layout.ITextMeasurement
-import com.starpiece.typen.domain.layout.LayoutConstants
-import com.starpiece.typen.domain.layout.model.LineInfo
-import com.starpiece.typen.domain.layout.model.LineSegment
-import com.starpiece.typen.domain.layout.model.ParagraphLineLayout
+import com.starpiece.typen.core.layout.ILineBreaker
+import com.starpiece.typen.core.layout.ITextMeasurement
+import com.starpiece.typen.core.layout.LayoutConstants
+import com.starpiece.typen.core.layout.model.LineInfo
+import com.starpiece.typen.core.layout.model.LineSegment
+import com.starpiece.typen.core.layout.model.ParagraphLineLayout
 import kotlin.math.max
 
 /**

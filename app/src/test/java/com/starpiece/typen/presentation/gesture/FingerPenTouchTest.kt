@@ -4,9 +4,9 @@ import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.core.document.model.ElementId
 import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.core.layout.model.HandlePosition
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.editor.SelectionEdge
-import com.starpiece.typen.domain.layout.model.HandlePosition
 import com.starpiece.typen.presentation.gesture.FingerPenTouch.Verdict
 import org.junit.Test
 

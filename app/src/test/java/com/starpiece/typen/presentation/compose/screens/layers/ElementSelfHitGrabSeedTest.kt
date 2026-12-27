@@ -18,11 +18,11 @@ import com.starpiece.typen.core.document.model.PageSize
 import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.core.document.model.ShapeElement
 import com.starpiece.typen.core.document.geometry.CoordinateSystem
+import com.starpiece.typen.core.layout.PageFlowAxis
+import com.starpiece.typen.core.layout.model.PointPx
 import com.starpiece.typen.core.testing.BaseTest
-import com.starpiece.typen.domain.layout.PageFlowAxis
 import com.starpiece.typen.core.document.geometry.ElementTransform
 import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.domain.layout.model.PointPx
 import com.starpiece.typen.core.document.geometry.RectEMU
 import com.starpiece.typen.core.document.shape.ShapeGeometry
 import com.starpiece.typen.core.document.shape.ShapeStyle

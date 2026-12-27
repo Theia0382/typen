@@ -12,12 +12,13 @@ import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.core.document.model.inkBoundsEmu
 import com.starpiece.typen.core.document.image.ImageCrop
 import com.starpiece.typen.core.document.image.ImageStyle
+import com.starpiece.typen.core.layout.ElementPagePlacement
+import com.starpiece.typen.core.layout.WallSlide
+import com.starpiece.typen.core.layout.crop.ImageCropGeometry
+import com.starpiece.typen.core.layout.model.HandlePosition
+import com.starpiece.typen.core.layout.testing.wallSlideBeforeMoveLimit
 import com.starpiece.typen.core.testing.BaseTest
-import com.starpiece.typen.domain.layout.ElementPagePlacement
-import com.starpiece.typen.domain.layout.WallSlide
 import com.starpiece.typen.core.document.geometry.ElementTransform
-import com.starpiece.typen.domain.layout.fixtures.wallSlideBeforeMoveLimit
-import com.starpiece.typen.domain.layout.model.HandlePosition
 import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.core.document.geometry.RectEMU
 import io.mockk.every

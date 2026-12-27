@@ -13,13 +13,13 @@ import com.starpiece.typen.core.document.model.ImageElement
 import com.starpiece.typen.core.document.model.PageSettings
 import com.starpiece.typen.core.document.model.ShapeElement
 import com.starpiece.typen.core.document.model.TextAlignment
+import com.starpiece.typen.core.layout.ViewportHoldAnchor
 import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.domain.editor.ParagraphFormatPatch
 import com.starpiece.typen.domain.editor.TextFormatPatch
 import com.starpiece.typen.domain.editor.TextFormatToggle
 import com.starpiece.typen.domain.handwriting.model.PenConfig
 import com.starpiece.typen.core.document.image.ImageStyle
-import com.starpiece.typen.domain.layout.ViewportHoldAnchor
 import com.starpiece.typen.core.document.model.FontSizePresets
 import com.starpiece.typen.core.document.shape.ShapeStyle
 import com.starpiece.typen.core.document.shape.ShapeType

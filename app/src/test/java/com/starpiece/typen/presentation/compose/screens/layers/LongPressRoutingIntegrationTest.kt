@@ -25,13 +25,13 @@ import com.starpiece.typen.core.document.model.RunId
 import com.starpiece.typen.core.document.model.ShapeElement
 import com.starpiece.typen.core.document.model.TextFlow
 import com.starpiece.typen.core.document.model.TextFormat
+import com.starpiece.typen.core.layout.LayoutEngineImpl
+import com.starpiece.typen.core.layout.cache.LayoutCacheConfig
+import com.starpiece.typen.core.layout.model.PointPx
+import com.starpiece.typen.core.layout.testing.MockSingleLineBreaker
+import com.starpiece.typen.core.layout.testing.MockTextMeasurement
 import com.starpiece.typen.core.testing.BaseTest
-import com.starpiece.typen.domain.layout.LayoutEngineImpl
-import com.starpiece.typen.domain.layout.cache.LayoutCacheConfig
-import com.starpiece.typen.domain.layout.fixtures.MockSingleLineBreaker
-import com.starpiece.typen.domain.layout.fixtures.MockTextMeasurement
 import com.starpiece.typen.core.document.geometry.ElementTransform
-import com.starpiece.typen.domain.layout.model.PointPx
 import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.core.document.geometry.RectEMU
 import com.starpiece.typen.core.document.shape.ShapeGeometry
@@ -89,8 +89,8 @@ import org.junit.Test
  *
  * # Domain 순수성
  *
- * `hitTestOverlay` 는 Mock [com.starpiece.typen.domain.layout.ITextMeasurement] /
- * Mock [com.starpiece.typen.domain.layout.ILineBreaker] 로 구동(Robolectric 불요).
+ * `hitTestOverlay` 는 Mock [com.starpiece.typen.core.layout.ITextMeasurement] /
+ * Mock [com.starpiece.typen.core.layout.ILineBreaker] 로 구동(Robolectric 불요).
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class LongPressRoutingIntegrationTest : BaseTest() {

@@ -32,8 +32,8 @@ import com.starpiece.typen.core.document.stroke.PenType
 import com.starpiece.typen.core.document.stroke.StrokePoint
 import com.starpiece.typen.core.document.testing.TestBodies
 import com.starpiece.typen.core.document.testing.testStroke
+import com.starpiece.typen.core.layout.model.PointPx
 import com.starpiece.typen.core.testing.BaseTest
-import com.starpiece.typen.domain.layout.model.PointPx
 import com.starpiece.typen.presentation.handwriting.rendering.BrushPathBuilder
 import com.starpiece.typen.presentation.rendering.PageViewport
 import com.starpiece.typen.presentation.rendering.RenderMediaContext

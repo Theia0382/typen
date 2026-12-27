@@ -1,9 +1,13 @@
 package com.starpiece.typen.data.serializer.typen
 
+import com.starpiece.typen.core.document.testing.ReachabilityProbe
+import com.starpiece.typen.core.layout.LayoutEngineImpl
+import com.starpiece.typen.core.layout.cache.LayoutCacheConfig
+import com.starpiece.typen.core.layout.testing.MockSingleLineBreaker
+import com.starpiece.typen.core.layout.testing.MockTextMeasurement
 import com.starpiece.typen.deserialize
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.ReachabilityProbe
 import com.starpiece.typen.core.document.body.BodyKeys
 import com.starpiece.typen.core.document.body.BodyStore
 import com.starpiece.typen.core.document.body.ImageLod
@@ -23,10 +27,6 @@ import com.starpiece.typen.domain.editor.EditorEngineImpl
 import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.core.document.exception.SerializationException
 import com.starpiece.typen.core.document.image.MediaBytes
-import com.starpiece.typen.domain.layout.LayoutEngineImpl
-import com.starpiece.typen.domain.layout.cache.LayoutCacheConfig
-import com.starpiece.typen.domain.layout.fixtures.MockSingleLineBreaker
-import com.starpiece.typen.domain.layout.fixtures.MockTextMeasurement
 import com.starpiece.typen.core.document.geometry.RectEMU
 import org.junit.Assert.assertThrows
 import org.junit.Test

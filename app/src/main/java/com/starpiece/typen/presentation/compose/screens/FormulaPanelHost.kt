@@ -11,8 +11,8 @@ import com.starpiece.typen.application.formula.FormulaPanelCloseReason
 import com.starpiece.typen.application.formula.FormulaPanelState
 import com.starpiece.typen.core.document.body.BodyLookup
 import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.domain.layout.TextGeometryQuery
-import com.starpiece.typen.domain.layout.TransformState
+import com.starpiece.typen.core.layout.TextGeometryQuery
+import com.starpiece.typen.core.layout.TransformState
 import com.starpiece.typen.presentation.compose.components.ModalCardDismissReason
 import com.starpiece.typen.presentation.compose.components.ModalCardPlacement
 import com.starpiece.typen.presentation.compose.components.ModalCardWindow

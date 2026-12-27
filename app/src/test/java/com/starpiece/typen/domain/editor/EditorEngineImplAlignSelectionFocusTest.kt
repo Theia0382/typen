@@ -1,8 +1,8 @@
 package com.starpiece.typen.domain.editor
 
+import com.starpiece.typen.core.layout.model.CursorAffinity
 import com.starpiece.typen.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.typen.domain.editor.fixtures.StubLayoutEngine
-import com.starpiece.typen.domain.layout.model.CursorAffinity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Before

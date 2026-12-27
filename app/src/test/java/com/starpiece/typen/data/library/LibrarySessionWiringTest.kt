@@ -1,6 +1,7 @@
 package com.starpiece.typen.data.library
 
 import com.starpiece.typen.core.document.format.MediaFormat
+import com.starpiece.typen.core.document.testing.createPermanentPage
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.data.serializer.typen.Typen27TestWriter
 import com.starpiece.typen.data.serializer.typen.TypenChecksum
@@ -15,7 +16,6 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.createPermanentPage
 import com.starpiece.typen.data.document.session.SessionBodyStore
 import com.starpiece.typen.data.file.FileManager
 import com.starpiece.typen.data.file.LocalFileManager

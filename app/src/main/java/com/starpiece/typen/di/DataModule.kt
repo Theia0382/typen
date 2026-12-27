@@ -2,6 +2,7 @@ package com.starpiece.typen.di
 
 import androidx.datastore.core.DataStore
 import com.starpiece.typen.BuildConfig
+import com.starpiece.typen.core.document.fragment.FlowFragmentCodec
 import com.starpiece.typen.core.document.repository.DocumentRepository
 import com.starpiece.typen.data.file.FileManager
 import com.starpiece.typen.data.file.LocalFileManager
@@ -20,7 +21,6 @@ import com.starpiece.typen.data.repository.LocalDocumentRepository
 import com.starpiece.typen.data.serializer.DocumentSerializer
 import com.starpiece.typen.data.serializer.clipboard.JsonFlowFragmentCodec
 import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
-import com.starpiece.typen.domain.editor.fragment.FlowFragmentCodec
 import com.starpiece.typen.domain.library.naming.DefaultFileNameGenerator
 import com.starpiece.typen.domain.library.naming.DefaultFileNameGeneratorImpl
 import com.starpiece.typen.domain.library.repository.LibraryRepository

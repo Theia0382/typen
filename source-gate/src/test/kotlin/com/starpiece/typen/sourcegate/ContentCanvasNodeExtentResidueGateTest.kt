@@ -361,7 +361,7 @@ class ContentCanvasNodeExtentResidueGateTest {
     fun `F8 판별식이 위조 양성 샘플을 매치하고 음성 샘플은 미매치한다`() {
         assertThat(FRAMEWORK_IMPORT_REGEX.containsMatchIn("import androidx.compose.ui.unit.Density")).isTrue()
         assertThat(FRAMEWORK_IMPORT_REGEX.containsMatchIn("import android.graphics.Canvas")).isTrue()
-        assertThat(FRAMEWORK_IMPORT_REGEX.containsMatchIn("import com.starpiece.typen.domain.layout.PointEMU")).isFalse()
+        assertThat(FRAMEWORK_IMPORT_REGEX.containsMatchIn("import com.starpiece.typen.core.document.geometry.PointEMU")).isFalse()
     }
 
     /**

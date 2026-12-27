@@ -13,10 +13,10 @@ import com.starpiece.typen.core.document.model.Run
 import com.starpiece.typen.core.document.model.RunId
 import com.starpiece.typen.core.document.model.TextFlow
 import com.starpiece.typen.core.document.model.TextFormat
+import com.starpiece.typen.core.layout.TextGeometryQuery
+import com.starpiece.typen.core.layout.model.TextHitResult
 import com.starpiece.typen.domain.editor.LayoutBasis
-import com.starpiece.typen.domain.layout.TextGeometryQuery
 import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.domain.layout.model.TextHitResult
 import io.mockk.every
 import io.mockk.mockk
 import org.junit.Test

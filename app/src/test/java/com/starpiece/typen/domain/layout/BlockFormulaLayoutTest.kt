@@ -23,8 +23,11 @@ import com.starpiece.typen.core.document.model.RunId
 import com.starpiece.typen.core.document.model.TextAlignment
 import com.starpiece.typen.core.document.model.TextFlow
 import com.starpiece.typen.core.document.model.TextFormat
-import com.starpiece.typen.domain.layout.model.FormulaBox
-import com.starpiece.typen.domain.layout.model.LineInfo
+import com.starpiece.typen.core.layout.FormulaBoxes
+import com.starpiece.typen.core.layout.ITextMeasurement
+import com.starpiece.typen.core.layout.LayoutEngineImpl
+import com.starpiece.typen.core.layout.model.FormulaBox
+import com.starpiece.typen.core.layout.model.LineInfo
 import com.starpiece.typen.presentation.layout.AndroidLineBreaker
 import org.junit.Test
 

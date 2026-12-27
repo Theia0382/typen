@@ -13,7 +13,7 @@ import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.core.document.model.StrokeElement
 import com.starpiece.typen.core.document.stroke.PenType
 import com.starpiece.typen.core.document.stroke.StrokePoint
-import com.starpiece.typen.createPermanentPage
+import com.starpiece.typen.core.document.testing.createPermanentPage
 import org.junit.Test
 
 /**

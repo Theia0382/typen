@@ -25,12 +25,12 @@ import com.starpiece.typen.core.document.model.PageSize
 import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.core.document.stroke.PenType
 import com.starpiece.typen.core.document.stroke.StrokePoint
+import com.starpiece.typen.core.layout.PageFlowAxis
+import com.starpiece.typen.core.layout.model.PointPx
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.domain.handwriting.model.PenConfig
-import com.starpiece.typen.domain.layout.PageFlowAxis
-import com.starpiece.typen.domain.layout.model.PointPx
 import com.starpiece.typen.presentation.compose.screens.layers.InkPreviewLayer
 import com.starpiece.typen.presentation.compose.screens.layers.resolveOwnerPageClipPx
 import com.starpiece.typen.presentation.input.InputMode
@@ -71,9 +71,9 @@ import org.robolectric.annotation.Config
  *
  * EditorCanvas 는 뷰포트 writer 효과 단위([EditorViewportWriterEffects])의 초기 배치 수집(`snapshotFlow`)이 중재기를 거쳐
  * `viewportCalculator.computeInitialTransform(document, viewportSize, dpi, anchor)` 로 초기
- * [com.starpiece.typen.domain.layout.TransformState] 를 산출한다(복원 앵커가 없으면 `anchor` 는
+ * [com.starpiece.typen.core.layout.TransformState] 를 산출한다(복원 앵커가 없으면 `anchor` 는
  * `null`). 본 테스트는 **동일 [ViewportManagerImpl] 인스턴스**로 동일 인자를
- * 미리 호출해 그 결과를 재현하고, [com.starpiece.typen.domain.layout.TransformState.contentToScreen]
+ * 미리 호출해 그 결과를 재현하고, [com.starpiece.typen.core.layout.TransformState.contentToScreen]
  * (production forward 함수, pivot = [ViewportPivot.center] — EditorCanvas 의
  * `transformOriginScreenXProvider`/`YProvider` 와 동일 SSoT)으로 "두 번째 page 밴드 안 content 점"을
  * 실제 주입할 screen 점으로 정변환한다. 이 계산은 **터치 주입 좌표를 구하는 테스트 하네스 설정**이며,

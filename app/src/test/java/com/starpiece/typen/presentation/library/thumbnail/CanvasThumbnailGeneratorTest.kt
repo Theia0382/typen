@@ -1,9 +1,9 @@
 package com.starpiece.typen.presentation.library.thumbnail
 
+import com.starpiece.typen.core.layout.testing.TestFormulaFonts
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.platform.logging.api.NoOpLogger
 import com.starpiece.typen.presentation.rendering.fixtures.RecordingFormulaRenderer
-import com.starpiece.typen.TestFormulaFonts
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -729,7 +729,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
      * 좁은 [A4 세로, A4 가로] 2쪽 fixture 에서, 파이프라인 자신의 page-advance translate
      * ([recordTransform.translateCalls] 의 두 번째 항목 — 표면-정합 translate 다음)가 정확히
      * `(0f, 0f)` 이어야 한다. 썸네일 생성기가 첫 page 를
-     * [com.starpiece.typen.domain.layout.model.PointPx.ORIGIN] 원점으로 `renderViewport` 에 넘기고,
+     * [com.starpiece.typen.core.layout.model.PointPx.ORIGIN] 원점으로 `renderViewport` 에 넘기고,
      * [com.starpiece.typen.presentation.rendering.RenderingPipelineImpl.renderViewport] 는 넘겨받은
      * 원점만 소비하기 때문이다 — `renderViewport` 가 문서에서 원점을 스스로 산출하는 회귀(다른 page
      * 의 폭이 썸네일 표면 위치에 새어 들어오는 회귀)가 있었다면 x 가 274.01575 가 된다.

@@ -1,7 +1,6 @@
 package com.starpiece.typen.presentation.rendering.fixtures
 
 import android.graphics.Canvas
-import com.starpiece.typen.application.viewmodel.element.CropRotationDrag
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.DocumentId
 import com.starpiece.typen.core.document.model.ElementId
@@ -23,16 +22,17 @@ import com.starpiece.typen.core.document.model.TextFlow
 import com.starpiece.typen.core.document.model.TextFormat
 import com.starpiece.typen.core.document.stroke.PenType
 import com.starpiece.typen.core.document.stroke.StrokePoint
-import com.starpiece.typen.domain.layout.LayoutEngine
-import com.starpiece.typen.domain.layout.model.LineInfo
-import com.starpiece.typen.domain.layout.model.PageTextSlice
-import com.starpiece.typen.domain.layout.model.ParagraphLineLayout
-import com.starpiece.typen.domain.layout.model.ParagraphSliceEntry
 import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.core.document.geometry.RectEMU
 import com.starpiece.typen.core.document.shape.ShapeGeometry
 import com.starpiece.typen.core.document.shape.ShapeStyle
 import com.starpiece.typen.core.document.shape.ShapeType
+import com.starpiece.typen.core.layout.LayoutEngine
+import com.starpiece.typen.core.layout.crop.CropRotationDrag
+import com.starpiece.typen.core.layout.model.LineInfo
+import com.starpiece.typen.core.layout.model.PageTextSlice
+import com.starpiece.typen.core.layout.model.ParagraphLineLayout
+import com.starpiece.typen.core.layout.model.ParagraphSliceEntry
 import com.starpiece.typen.presentation.rendering.BackgroundRenderer
 import com.starpiece.typen.presentation.rendering.ColorSpaceHint
 import com.starpiece.typen.presentation.rendering.CropDim

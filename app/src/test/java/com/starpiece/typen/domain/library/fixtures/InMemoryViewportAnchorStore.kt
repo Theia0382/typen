@@ -1,6 +1,6 @@
 package com.starpiece.typen.domain.library.fixtures
 
-import com.starpiece.typen.domain.layout.ViewportAnchor
+import com.starpiece.typen.core.layout.ViewportAnchor
 import com.starpiece.typen.domain.library.repository.ViewportAnchorStore
 import java.util.concurrent.ConcurrentHashMap
 

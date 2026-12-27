@@ -3,8 +3,8 @@ package com.starpiece.typen.di
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.BuildConfig
+import com.starpiece.typen.core.document.testing.createSimpleDocument
 import com.starpiece.typen.core.testing.BaseTest
-import com.starpiece.typen.createSimpleDocument
 import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
 import com.starpiece.typen.serialize
 import java.io.ByteArrayInputStream

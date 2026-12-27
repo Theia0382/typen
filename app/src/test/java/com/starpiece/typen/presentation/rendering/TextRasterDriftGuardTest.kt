@@ -30,7 +30,7 @@ import kotlin.math.abs
  *
  * # leg① — 렌더 δ
  *
- * 측정 스택([CanonicalDpiStackFixtures.measurementStack])으로 얻은 [line.width][com.starpiece.typen.domain.layout.model.LineInfo.width]
+ * 측정 스택([CanonicalDpiStackFixtures.measurementStack])으로 얻은 [line.width][com.starpiece.typen.core.layout.model.LineInfo.width]
  * (EMU) 를 래스터 DPI 로 환산한 px 와, 래스터 풀([CanonicalDpiStackFixtures.rasterPool])의
  * `getRunAdvance` 세그먼트 합(px) 을 줄마다 비교한다. 단독 글리프 문단(`'1'`·`'J'`·`'가'`)은
  * `|δ| ≤ 0.5px`, 한글 혼합 문단은 `|δ| ≤ 0.03px × 그 줄의 글리프 수`(도출식 상한 — 항별 절사

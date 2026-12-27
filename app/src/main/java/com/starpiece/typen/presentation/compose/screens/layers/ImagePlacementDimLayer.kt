@@ -7,7 +7,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
-import com.starpiece.typen.domain.layout.model.RectPx
+import com.starpiece.typen.core.layout.model.RectPx
 import com.starpiece.typen.presentation.rendering.util.DimOverlay
 
 /**

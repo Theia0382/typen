@@ -5,10 +5,12 @@ import com.starpiece.typen.core.document.format.MediaFormat
 import androidx.compose.runtime.remember
 import com.starpiece.typen.application.viewmodel.HandwritingViewModel
 import com.starpiece.typen.application.viewmodel.element.ElementControllerSet
+import com.starpiece.typen.core.layout.LayoutEngine
+import com.starpiece.typen.core.layout.LayoutEngineImpl
+import com.starpiece.typen.core.layout.PageFlowAxis
 import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.domain.handwriting.model.PenConfig
 import com.starpiece.typen.core.document.stroke.PenType
-import com.starpiece.typen.domain.layout.LayoutEngine
 import com.starpiece.typen.presentation.image.cache.ImageBitmapCache
 import com.starpiece.typen.presentation.image.rendering.ImageRendererImpl
 import android.graphics.Canvas
@@ -38,8 +40,6 @@ import com.starpiece.typen.domain.editor.DefaultUndoStack
 import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.domain.editor.EditorEngineImpl
 import com.starpiece.typen.domain.image.ImageEngineImpl
-import com.starpiece.typen.domain.layout.LayoutEngineImpl
-import com.starpiece.typen.domain.layout.PageFlowAxis
 import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.core.document.geometry.RectEMU
 import com.starpiece.typen.domain.shape.ShapeEngineImpl

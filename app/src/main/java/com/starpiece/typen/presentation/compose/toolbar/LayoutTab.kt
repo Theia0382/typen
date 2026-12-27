@@ -43,8 +43,8 @@ import com.starpiece.typen.core.document.geometry.CoordinateSystem
 import com.starpiece.typen.core.document.model.PageMargins
 import com.starpiece.typen.core.document.model.PageSettings
 import com.starpiece.typen.core.document.model.PageSize
-import com.starpiece.typen.domain.layout.model.MarginPreset
-import com.starpiece.typen.domain.layout.model.PageSizePreset
+import com.starpiece.typen.core.layout.model.MarginPreset
+import com.starpiece.typen.core.layout.model.PageSizePreset
 import com.starpiece.typen.presentation.compose.components.OutlinedStateTextField
 import com.starpiece.typen.presentation.compose.theme.TypenTheme
 import com.starpiece.typen.presentation.compose.util.editableFocusClaim

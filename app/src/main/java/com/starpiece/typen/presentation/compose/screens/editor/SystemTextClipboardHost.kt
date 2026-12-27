@@ -11,9 +11,9 @@ import androidx.annotation.VisibleForTesting
 import com.starpiece.typen.BuildConfig
 import com.starpiece.typen.application.viewmodel.EditorViewModel
 import com.starpiece.typen.application.viewmodel.element.ElementClipMarker
+import com.starpiece.typen.core.document.fragment.FlowFragment
+import com.starpiece.typen.core.document.fragment.FlowFragmentCodec
 import com.starpiece.typen.domain.editor.EditorCommand
-import com.starpiece.typen.domain.editor.fragment.FlowFragment
-import com.starpiece.typen.domain.editor.fragment.FlowFragmentCodec
 import com.starpiece.typen.platform.logging.android.AndroidLogger
 import com.starpiece.typen.presentation.util.normalizeClipboardLineBreaks
 

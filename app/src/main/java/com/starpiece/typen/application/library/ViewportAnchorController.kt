@@ -1,6 +1,6 @@
 package com.starpiece.typen.application.library
 
-import com.starpiece.typen.domain.layout.ViewportAnchor
+import com.starpiece.typen.core.layout.ViewportAnchor
 import com.starpiece.typen.domain.library.repository.ViewportAnchorStore
 import com.starpiece.typen.platform.logging.api.Logger
 import kotlinx.coroutines.CoroutineScope

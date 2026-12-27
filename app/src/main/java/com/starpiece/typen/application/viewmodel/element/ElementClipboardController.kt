@@ -25,8 +25,8 @@ import com.starpiece.typen.core.document.model.StrokeElement
 import com.starpiece.typen.core.document.model.translatedBy
 import com.starpiece.typen.core.document.model.unionDisplayBoundsEmu
 import com.starpiece.typen.core.document.model.unionInkBoundsEmu
+import com.starpiece.typen.core.layout.ElementPagePlacement
 import com.starpiece.typen.domain.editor.EditorCommand
-import com.starpiece.typen.domain.layout.ElementPagePlacement
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch

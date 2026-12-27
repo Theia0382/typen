@@ -19,9 +19,9 @@ import com.starpiece.typen.core.document.model.inkBoundsEmu
 import com.starpiece.typen.core.document.shape.LineInkExtent
 import com.starpiece.typen.core.document.shape.ShapeStyle
 import com.starpiece.typen.core.document.shape.ShapeType
+import com.starpiece.typen.core.layout.ElementPagePlacement
+import com.starpiece.typen.core.layout.translatedIntoPage
 import com.starpiece.typen.domain.editor.EditorCommand
-import com.starpiece.typen.domain.layout.ElementPagePlacement
-import com.starpiece.typen.domain.layout.translatedIntoPage
 import com.starpiece.typen.domain.shape.ShapeEngine
 import com.starpiece.typen.platform.logging.api.Logger
 import com.starpiece.typen.platform.logging.api.NoOpLogger

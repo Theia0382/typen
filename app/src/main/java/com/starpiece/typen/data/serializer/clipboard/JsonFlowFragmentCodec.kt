@@ -1,9 +1,9 @@
 package com.starpiece.typen.data.serializer.clipboard
 
+import com.starpiece.typen.core.document.formula.isWellFormed
+import com.starpiece.typen.core.document.fragment.FlowFragment
+import com.starpiece.typen.core.document.fragment.FlowFragmentCodec
 import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
-import com.starpiece.typen.domain.editor.fragment.FlowFragment
-import com.starpiece.typen.domain.editor.fragment.FlowFragmentCodec
-import com.starpiece.typen.domain.formula.isWellFormed
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 

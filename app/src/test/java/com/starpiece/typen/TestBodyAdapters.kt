@@ -4,8 +4,12 @@ import com.starpiece.typen.application.viewmodel.EditorViewModel
 import com.starpiece.typen.core.document.geometry.RectEMU
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.ImageElement
+import com.starpiece.typen.core.document.testing.ImageLodForTest
 import com.starpiece.typen.core.document.testing.TestBodies
 import com.starpiece.typen.core.document.testing.TestMedia
+import com.starpiece.typen.core.document.testing.adoptForTest
+import com.starpiece.typen.core.document.testing.loadAllForTest
+import com.starpiece.typen.core.document.testing.saveDocument
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.domain.export.PdfExporter

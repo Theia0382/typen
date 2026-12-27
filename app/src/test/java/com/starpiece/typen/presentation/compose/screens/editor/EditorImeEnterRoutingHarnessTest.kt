@@ -5,6 +5,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.application.viewmodel.EditorViewModel
+import com.starpiece.typen.core.layout.model.CaretPosition
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.editor.DefaultUndoStack
 import com.starpiece.typen.domain.editor.EditorCommand
@@ -13,7 +14,6 @@ import com.starpiece.typen.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.typen.domain.editor.fixtures.StubLayoutEngine
 import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.domain.editor.Cursor
-import com.starpiece.typen.domain.layout.model.CaretPosition
 import com.starpiece.typen.core.document.geometry.RectEMU
 import com.starpiece.typen.presentation.compose.util.ImeInputCoordinator
 import com.starpiece.typen.presentation.compose.util.imeModelObserver

@@ -1,5 +1,8 @@
 package com.starpiece.typen.application.viewmodel
 
+import com.starpiece.typen.core.document.fragment.FlowFragment
+import com.starpiece.typen.core.document.fragment.FragmentParagraph
+import com.starpiece.typen.core.document.fragment.FragmentPiece
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.domain.editor.Cursor
@@ -10,9 +13,6 @@ import com.starpiece.typen.domain.editor.ExecutionOutcome
 import com.starpiece.typen.domain.editor.OverlayAddResult
 import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.domain.editor.TextFormatPatch
-import com.starpiece.typen.domain.editor.fragment.FlowFragment
-import com.starpiece.typen.domain.editor.fragment.FragmentParagraph
-import com.starpiece.typen.domain.editor.fragment.FragmentPiece
 import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.application.viewmodel.text.TextContextMenuRequest
 import io.mockk.every

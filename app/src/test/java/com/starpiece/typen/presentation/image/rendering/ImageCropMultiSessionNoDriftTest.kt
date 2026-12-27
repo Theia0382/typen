@@ -3,7 +3,6 @@ package com.starpiece.typen.presentation.image.rendering
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Matrix
-import com.starpiece.typen.application.viewmodel.element.ImageCropGeometry
 import com.starpiece.typen.application.viewmodel.element.ImageElementRebuilder
 import com.starpiece.typen.core.document.model.ElementId
 import com.starpiece.typen.core.document.model.ImageElement
@@ -11,6 +10,7 @@ import com.starpiece.typen.core.document.image.ImageCrop
 import com.starpiece.typen.core.document.image.ImageStyle
 import com.starpiece.typen.core.document.geometry.ElementTransform
 import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.core.layout.crop.ImageCropGeometry
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.presentation.image.cache.ImageBitmapCache
 import com.starpiece.typen.presentation.image.cache.ScreenOriginal

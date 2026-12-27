@@ -22,7 +22,7 @@ import com.starpiece.typen.core.document.model.StrokeElement
 import com.starpiece.typen.core.document.stroke.PenType
 import com.starpiece.typen.core.document.stroke.StrokePoint
 import com.starpiece.typen.core.document.testing.TestBodies
-import com.starpiece.typen.createPermanentPage
+import com.starpiece.typen.core.document.testing.createPermanentPage
 import com.starpiece.typen.platform.logging.api.Logger
 import com.starpiece.typen.platform.logging.api.NoOpLogger
 import kotlinx.coroutines.CompletableDeferred

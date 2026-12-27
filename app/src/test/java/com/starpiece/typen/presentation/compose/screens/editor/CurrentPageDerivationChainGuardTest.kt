@@ -20,8 +20,8 @@ import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.core.layout.PageFlowAxis
 import com.starpiece.typen.core.testing.BaseTest
-import com.starpiece.typen.domain.layout.PageFlowAxis
 import com.starpiece.typen.presentation.compose.screens.TestEditorCanvas
 import com.starpiece.typen.presentation.compose.screens.PageThumbnailPanelTestTags
 import com.starpiece.typen.presentation.input.InputMode

@@ -7,7 +7,7 @@ import com.starpiece.typen.core.document.image.ImageCrop
 import com.starpiece.typen.core.document.model.ShapeElement
 import com.starpiece.typen.core.document.shape.ShapeGeometry
 import com.starpiece.typen.core.document.shape.ShapeType
-import com.starpiece.typen.domain.layout.model.HandlePosition
+import com.starpiece.typen.core.layout.model.HandlePosition
 
 /**
  * [ShapeElement] 변환 산술 전략 — geometry 기반.

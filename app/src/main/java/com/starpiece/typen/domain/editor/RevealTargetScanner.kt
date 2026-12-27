@@ -50,7 +50,7 @@ import com.starpiece.typen.core.document.model.PermanentPage
  * [Document]·[PermanentPage]·[PageElement]·[com.starpiece.typen.core.document.model.TextFlow]·
  * [Paragraph] 는 전부 평범한 `class` 로 `equals` override 가 없다 — `==` 는 이미 참조
  * 동일성이다. `undo`/`redo` 는 [before] 를 재계산 전 문서, [after] 를 재계산 전 snapshot
- * 문서로 넘기지만, 두 인자 중 하나가 [com.starpiece.typen.domain.layout.LayoutEngine.layoutDocument]
+ * 문서로 넘기지만, 두 인자 중 하나가 [com.starpiece.typen.core.layout.LayoutEngine.layoutDocument]
  * 를 지난 재계산 세대일 수 있다 — 그 재계산은 자식 chain 을 보유한 [PermanentPage] 를 전량
  * 새 인스턴스로 만들되 `pageSettings`/`overlays`/`flow` 는 **인스턴스까지 보존**한다. 3단계
  * 우선순위 3 이 이 사실에 의존해 "래퍼만 다른" 페이지를 실 변경과 구별한다.

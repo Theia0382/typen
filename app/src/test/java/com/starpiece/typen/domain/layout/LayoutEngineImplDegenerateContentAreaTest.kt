@@ -16,11 +16,12 @@ import com.starpiece.typen.core.document.model.Run
 import com.starpiece.typen.core.document.model.RunId
 import com.starpiece.typen.core.document.model.TextFlow
 import com.starpiece.typen.core.document.model.TextFormat
-import com.starpiece.typen.createMockTextMeasurement
-import com.starpiece.typen.domain.layout.cache.LayoutCacheConfig
-import com.starpiece.typen.domain.layout.fixtures.MockSingleLineBreaker
-import com.starpiece.typen.domain.layout.fixtures.MockTextMeasurement
-import com.starpiece.typen.domain.layout.fixtures.cachedBoundaryMetric
+import com.starpiece.typen.core.layout.LayoutEngineImpl
+import com.starpiece.typen.core.layout.cache.LayoutCacheConfig
+import com.starpiece.typen.core.layout.testing.MockSingleLineBreaker
+import com.starpiece.typen.core.layout.testing.MockTextMeasurement
+import com.starpiece.typen.core.layout.testing.cachedBoundaryMetric
+import com.starpiece.typen.core.layout.testing.createMockTextMeasurement
 import com.starpiece.typen.presentation.layout.AndroidLineBreaker
 import org.junit.Test
 
@@ -61,8 +62,8 @@ import org.junit.Test
  *
  * # 본 영역 외
  *
- * - 정상 구성의 boundary 검출 — [LayoutEngineImplAutoCreationTest]
- * - 정상 구성의 hit test — [LayoutEngineImplHitTestTest]
+ * - 정상 구성의 boundary 검출 — `LayoutEngineImplAutoCreationTest`
+ * - 정상 구성의 hit test — `LayoutEngineImplHitTestTest`
  *
  * Domain Layer 순수성: `android.*` / `androidx.*` 의존 0.
  */

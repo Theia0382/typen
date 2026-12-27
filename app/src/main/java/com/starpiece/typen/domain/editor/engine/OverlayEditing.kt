@@ -13,15 +13,15 @@ import com.starpiece.typen.core.document.model.PageId
 import com.starpiece.typen.core.document.model.ParagraphId
 import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.core.document.reordered
+import com.starpiece.typen.core.layout.LayoutEngine
+import com.starpiece.typen.core.layout.exception.PromotionFailureException
+import com.starpiece.typen.core.layout.model.PromotionResult
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.domain.editor.EditorResult
 import com.starpiece.typen.domain.editor.ExecutionOutcome
 import com.starpiece.typen.domain.editor.OverlayAddResult
 import com.starpiece.typen.domain.editor.Selection
-import com.starpiece.typen.domain.layout.LayoutEngine
-import com.starpiece.typen.domain.layout.exception.PromotionFailureException
-import com.starpiece.typen.domain.layout.model.PromotionResult
 import com.starpiece.typen.platform.logging.api.Logger
 
 /**
@@ -324,7 +324,7 @@ internal class OverlayEditing(
      * copy-on-write (id 보존). [PermanentPage.id] / [PermanentPage.flow] /
      * [PermanentPage.pageSettings] / [PermanentPage.ephemeralPageIds] 는 모두 보존됩니다.
      *
-     * overlays 변경은 텍스트 흐름과 무관하므로 [com.starpiece.typen.domain.layout.LayoutEngine.applyTextFlowChange]
+     * overlays 변경은 텍스트 흐름과 무관하므로 [com.starpiece.typen.core.layout.LayoutEngine.applyTextFlowChange]
      * 호출 불필요 (cursor / selection 보존).
      */
     private fun replaceOverlayInPermanentPage(
@@ -390,7 +390,7 @@ internal class OverlayEditing(
      * 는 모두 보존됩니다.
      *
      * overlays 재배열은 텍스트 흐름과 무관하므로
-     * [com.starpiece.typen.domain.layout.LayoutEngine.applyTextFlowChange] 호출이 불필요
+     * [com.starpiece.typen.core.layout.LayoutEngine.applyTextFlowChange] 호출이 불필요
      * (cursor / selection 보존).
      */
     private fun reorderOverlayInPermanentPage(

@@ -181,10 +181,10 @@ class EditorEngineImplComposingGroupTest {
             override fun extractSelectedFragment(
                 document: com.starpiece.typen.core.document.model.Document,
                 selection: Selection
-            ): com.starpiece.typen.domain.editor.fragment.FlowFragment? = null
+            ): com.starpiece.typen.core.document.fragment.FlowFragment? = null
 
             override fun rebindLayoutEngine(
-                layoutEngine: com.starpiece.typen.domain.layout.LayoutEngine
+                layoutEngine: com.starpiece.typen.core.layout.LayoutEngine
             ) = throw NotImplementedError("Not used in this test")
         }
 

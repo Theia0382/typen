@@ -10,13 +10,13 @@ import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.ElementId
 import com.starpiece.typen.core.document.model.Page
 import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.domain.layout.PageFlowAxis
-import com.starpiece.typen.domain.layout.TransformState
-import com.starpiece.typen.domain.layout.ViewportAnchor
-import com.starpiece.typen.domain.layout.model.PointPx
+import com.starpiece.typen.core.layout.PageFlowAxis
+import com.starpiece.typen.core.layout.TransformState
+import com.starpiece.typen.core.layout.ViewportAnchor
+import com.starpiece.typen.core.layout.model.PointPx
+import com.starpiece.typen.core.layout.pageLocalRectToContentPx
+import com.starpiece.typen.core.layout.pageLocalToContentPx
 import com.starpiece.typen.presentation.layout.ViewportPivot
-import com.starpiece.typen.presentation.layout.pageLocalRectToContentPx
-import com.starpiece.typen.presentation.layout.pageLocalToContentPx
 import kotlin.math.max
 import kotlin.math.min
 
@@ -607,7 +607,7 @@ class ViewportManagerImpl(
 
     /**
      * page-local EMU 좌표를 [pageId] 의 원점 위 content pixel 로 놓는다 — 원점을 [pageOriginContentPx]
-     * 로 찾고, 합성은 위치 계산 권위 [com.starpiece.typen.presentation.layout.pageLocalToContentPx] 에
+     * 로 찾고, 합성은 위치 계산 권위 [com.starpiece.typen.core.layout.pageLocalToContentPx] 에
      * 맡긴다. [pageLocalEmuToScreenPx] (pageId 키 overload) 의 1~2 단계이며, [anchorContentPointPx] 와
      * [pageLocalEmuToScreenPx] 가 이 산출점을 공유한다.
      *

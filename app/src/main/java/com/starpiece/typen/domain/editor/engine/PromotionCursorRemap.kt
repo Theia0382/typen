@@ -4,10 +4,10 @@ import com.starpiece.typen.core.document.findParagraph
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.ParagraphId
 import com.starpiece.typen.core.document.model.textLength
+import com.starpiece.typen.core.layout.LayoutEngine
+import com.starpiece.typen.core.layout.model.CursorAffinity
+import com.starpiece.typen.core.layout.model.PromotionResult
 import com.starpiece.typen.domain.editor.Cursor
-import com.starpiece.typen.domain.layout.LayoutEngine
-import com.starpiece.typen.domain.layout.model.CursorAffinity
-import com.starpiece.typen.domain.layout.model.PromotionResult
 
 // 격상 뒤 커서 재사상 — overlay 추가의 격상과 페이지 삭제의 자식 승계가 함께 쓴다.
 

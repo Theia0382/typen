@@ -1,5 +1,6 @@
 package com.starpiece.typen.application.autosave
 
+import com.starpiece.typen.core.document.testing.openDocumentForTest
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.data.serializer.OpenMode
 import com.starpiece.typen.core.document.body.BodyOrigins
@@ -46,7 +47,6 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import com.starpiece.typen.core.document.testing.TestBodies
 import com.starpiece.typen.deserializeDocument
-import com.starpiece.typen.openDocumentForTest
 import com.starpiece.typen.generate
 import com.starpiece.typen.platform.logging.api.NoOpLogger
 import com.starpiece.typen.serialize

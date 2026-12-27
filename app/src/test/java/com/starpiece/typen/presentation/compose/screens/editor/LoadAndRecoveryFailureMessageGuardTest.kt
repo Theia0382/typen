@@ -4,6 +4,8 @@ import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.typen.application.autosave.AutoSaveController
+import com.starpiece.typen.core.document.testing.openDocumentForTest
+import com.starpiece.typen.core.document.testing.saveDocument
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.data.file.LocalFileManager
 import com.starpiece.typen.data.library.MarkerFileSaveFailureStore
@@ -30,7 +32,6 @@ import java.io.File
 import java.io.RandomAccessFile
 import com.starpiece.typen.core.document.testing.TestBodies
 import com.starpiece.typen.data.serializer.typen.testTypenSerializer
-import com.starpiece.typen.openDocumentForTest
 import com.starpiece.typen.platform.logging.api.NoOpLogger
 import com.starpiece.typen.saveDocument
 

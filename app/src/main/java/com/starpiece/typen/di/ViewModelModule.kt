@@ -1,8 +1,6 @@
 package com.starpiece.typen.di
 
 import com.starpiece.typen.application.formula.FormulaOpenFill
-import com.starpiece.typen.domain.editor.fragment.FlowFragment
-import com.starpiece.typen.domain.editor.fragment.FlowFragmentLayoutFill
 import com.starpiece.typen.core.document.formula.FormulaFontIdentity
 import com.starpiece.typen.core.document.formula.FormulaTypesetter
 import com.starpiece.typen.application.library.LibraryViewModel
@@ -13,10 +11,12 @@ import com.starpiece.typen.application.preferences.DefaultPageFlowAxisController
 import com.starpiece.typen.application.preferences.RecentColorController
 import com.starpiece.typen.application.preferences.RotationSnapController
 import com.starpiece.typen.core.document.body.BodyStore
+import com.starpiece.typen.core.document.fragment.FlowFragment
+import com.starpiece.typen.core.document.fragment.FlowFragmentLayoutFill
 import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.layout.LayoutEngine
 import com.starpiece.typen.domain.image.ImageEngine
 import com.starpiece.typen.domain.image.ImageEngineImpl
-import com.starpiece.typen.domain.layout.LayoutEngine
 import com.starpiece.typen.domain.shape.ShapeEngine
 import com.starpiece.typen.domain.shape.ShapeEngineImpl
 import com.starpiece.typen.platform.logging.api.Logger
@@ -314,7 +314,7 @@ val viewModelModule = module {
  // ViewportManagerImpl (ViewportCalculator + InputCoordinateResolver ISP 분리)
  // 페이지 배열 축마다 불변 인스턴스 하나가 두 interface 를 함께 구현. EditorCanvas 는
  // ViewportCalculator 에만, 입력 계층은 InputCoordinateResolver 에만 의존 (ISP).
- val viewportManagers = com.starpiece.typen.domain.layout.PageFlowAxis.entries.associateWith { axis ->
+ val viewportManagers = com.starpiece.typen.core.layout.PageFlowAxis.entries.associateWith { axis ->
  com.starpiece.typen.presentation.rendering.ViewportManagerImpl(axis)
  }
 

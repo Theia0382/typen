@@ -11,14 +11,14 @@ import com.starpiece.typen.core.document.formula.FormulaLayoutKey
 import com.starpiece.typen.core.document.formula.FormulaPaint
 import com.starpiece.typen.core.document.formula.FormulaStroke
 import com.starpiece.typen.core.document.formula.FormulaTransform
+import com.starpiece.typen.core.document.formula.MAX_GROUP_DEPTH
+import com.starpiece.typen.core.document.fragment.FlowFragment
+import com.starpiece.typen.core.document.fragment.FragmentParagraph
+import com.starpiece.typen.core.document.fragment.FragmentPiece
 import com.starpiece.typen.core.document.model.FormulaPiece
 import com.starpiece.typen.core.document.model.TextFormat
 import com.starpiece.typen.core.document.shape.LineCap
 import com.starpiece.typen.core.document.shape.LineJoin
-import com.starpiece.typen.domain.editor.fragment.FlowFragment
-import com.starpiece.typen.domain.editor.fragment.FragmentParagraph
-import com.starpiece.typen.domain.editor.fragment.FragmentPiece
-import com.starpiece.typen.domain.formula.MAX_GROUP_DEPTH
 import org.junit.Test
 
 /**

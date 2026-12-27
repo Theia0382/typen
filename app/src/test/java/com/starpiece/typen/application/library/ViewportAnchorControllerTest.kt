@@ -3,7 +3,7 @@ package com.starpiece.typen.application.library
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.domain.layout.ViewportAnchor
+import com.starpiece.typen.core.layout.ViewportAnchor
 import com.starpiece.typen.domain.library.repository.ViewportAnchorStore
 import com.starpiece.typen.platform.logging.api.Logger
 import kotlinx.coroutines.CancellationException

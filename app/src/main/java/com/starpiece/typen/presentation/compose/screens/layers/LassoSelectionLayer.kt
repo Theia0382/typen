@@ -34,11 +34,11 @@ import com.starpiece.typen.core.document.model.ShapeElement
 import com.starpiece.typen.core.document.model.StrokeElement
 import com.starpiece.typen.core.document.model.inkBoundsEmu
 import com.starpiece.typen.core.document.model.unionInkBoundsEmu
-import com.starpiece.typen.domain.layout.model.PointPx
+import com.starpiece.typen.core.layout.model.PointPx
+import com.starpiece.typen.core.layout.pageLocalRectToContentPx
+import com.starpiece.typen.core.layout.pageLocalToContentPx
+import com.starpiece.typen.core.layout.screenLengthToContentPx
 import com.starpiece.typen.presentation.compose.screens.model.ElementHandleMetrics
-import com.starpiece.typen.presentation.layout.pageLocalRectToContentPx
-import com.starpiece.typen.presentation.layout.pageLocalToContentPx
-import com.starpiece.typen.presentation.layout.screenLengthToContentPx
 import com.starpiece.typen.presentation.layout.toMediaRectF
 import com.starpiece.typen.presentation.rendering.ImageRenderer
 import com.starpiece.typen.presentation.rendering.InputCoordinateResolver

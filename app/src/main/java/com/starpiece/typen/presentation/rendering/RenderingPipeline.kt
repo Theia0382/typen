@@ -24,7 +24,7 @@ import com.starpiece.typen.core.document.model.Page
  * - Page 격자 합성 단일 위임 — [PageRenderer] 책임 (내부 위임 interface)
  * - Sub-renderer 책임 — [TextRenderer] / [StrokeRenderer] / [ShapeRenderer] /
  *   [ImageRenderer] / [BackgroundRenderer] 책임
- * - 줄 바꿈 / 페이지 분리 — [com.starpiece.typen.domain.layout.LayoutEngine] 책임
+ * - 줄 바꿈 / 페이지 분리 — [com.starpiece.typen.core.layout.LayoutEngine] 책임
  *
  * # 합성 순서 (Renderer spec §11.1)
  *

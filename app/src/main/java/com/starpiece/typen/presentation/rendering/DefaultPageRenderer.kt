@@ -15,9 +15,9 @@ import com.starpiece.typen.core.document.model.Paragraph
 import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.core.document.model.ShapeElement
 import com.starpiece.typen.core.document.model.StrokeElement
-import com.starpiece.typen.domain.layout.PageTextLayout
-import com.starpiece.typen.domain.layout.model.PageTextSlice
-import com.starpiece.typen.domain.layout.model.ParagraphSliceEntry
+import com.starpiece.typen.core.layout.PageTextLayout
+import com.starpiece.typen.core.layout.model.PageTextSlice
+import com.starpiece.typen.core.layout.model.ParagraphSliceEntry
 import com.starpiece.typen.presentation.layout.toMediaRectF
 
 /**
@@ -300,7 +300,7 @@ class DefaultPageRenderer(
      * 겹침 층([com.starpiece.typen.core.document.model.StackingTier] zOrder 값) 오름차순
      * — 같은 층 안 element 들은 입력 list 순서를 그대로 보존한다(stable sort). 순서의 유일
      * 권위는 [inCompositionOrder] 하나이며 (Renderer spec §4.3 참고), hit
-     * test([com.starpiece.typen.domain.layout.LayoutEngine.hitTestOverlay])도 이 순서의
+     * test([com.starpiece.typen.core.layout.LayoutEngine.hitTestOverlay])도 이 순서의
      * 역순을 쓴다.
      *
      * # dirtyRect culling

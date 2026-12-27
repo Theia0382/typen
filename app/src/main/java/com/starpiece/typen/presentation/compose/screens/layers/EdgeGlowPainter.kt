@@ -11,8 +11,8 @@ import android.graphics.Paint
 import android.graphics.RadialGradient
 import android.graphics.Shader
 import androidx.compose.animation.core.Easing
-import com.starpiece.typen.domain.layout.PageSide
-import com.starpiece.typen.domain.layout.model.RectPx
+import com.starpiece.typen.core.layout.PageSide
+import com.starpiece.typen.core.layout.model.RectPx
 
 /**
  * 사각형 한 변 위의 빛 선분 (content px) — [rect] 의 [side] 위 구간 [from]..[to] 에서 나와 [rect] 밖에만 번진다.

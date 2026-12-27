@@ -3,6 +3,9 @@ package com.starpiece.typen.application.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.tracing.trace
+import com.starpiece.typen.core.document.fragment.FlowFragment
+import com.starpiece.typen.core.layout.LayoutEngine
+import com.starpiece.typen.core.layout.ViewportHoldAnchor
 import com.starpiece.typen.domain.common.tracing.TraceSectionNames
 import com.starpiece.typen.application.autosave.AutoSaveController
 import com.starpiece.typen.application.autosave.AutoSaveDeps
@@ -47,11 +50,8 @@ import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.domain.editor.SelectionFormat
 import com.starpiece.typen.domain.editor.TextFormatPatch
 import com.starpiece.typen.domain.editor.UndoGroupOwner
-import com.starpiece.typen.domain.editor.fragment.FlowFragment
 import com.starpiece.typen.domain.editor.isMoveCursorCoordinateUnresolvable
 import com.starpiece.typen.domain.editor.precedingTextSelection
-import com.starpiece.typen.domain.layout.LayoutEngine
-import com.starpiece.typen.domain.layout.ViewportHoldAnchor
 import com.starpiece.typen.core.document.geometry.PointEMU
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -388,7 +388,7 @@ class EditorViewModel(
  * (anchor / focus) 2 [Cursor]. [Selection.isCollapsed] == true 면 단순 cursor 와 동치 (시각적
  * selection rectangle 면적 0). [EditorCommand.MoveCursor] 는 collapse, [EditorCommand.ExtendSelection]
  * 은 anchor 보존 + focus 이동. 렌더 소스는 화면이 조립한 `LayoutEngine` 으로 산출한
- * [com.starpiece.typen.domain.layout.model.SelectionFragment] 목록이며, 본 [StateFlow] 는 그
+ * [com.starpiece.typen.core.layout.model.SelectionFragment] 목록이며, 본 [StateFlow] 는 그
  * 산출의 입력 식별자다 (본 ViewModel 이 보유한 `EditorEngine` 의 LayoutEngine 은 Activity 재생성
  * 세션에서 화면과 세대가 어긋날 수 있어 기하 산출 자체는 화면 쪽에 둔다). editor Spec §24.3.
  */
@@ -1258,7 +1258,7 @@ class EditorViewModel(
  * 배선(라우트 itemId = NavBackStackEntry = ViewModel = `LibraryItem.id`)에서는 결속이 깨진
  * 상이 sourceKey 설치가 도달 불가하므로 별도 코드 가드를 두지 않는다.
  *
- * 편집 엔진이 참조하는 [com.starpiece.typen.domain.layout.LayoutEngine] 세대는 본
+ * 편집 엔진이 참조하는 [com.starpiece.typen.core.layout.LayoutEngine] 세대는 본
  * ViewModel 생성 시점의 Koin scope 와 같다 — [document] 도 같은 scope 산출이므로 세대가
  * 갈릴 여지가 없고, 이 진입로는 재바인딩을 수행하지 않는다. 재바인딩은 [adoptRelayout] 만
  * 수행한다.
@@ -1300,7 +1300,7 @@ class EditorViewModel(
  * 상태로 되감지 않는다. 가드가 발동(반환 `false`)하면 호출자는 [adoptRelayout] 폴백으로
  * 현재 문서를 재-layout 채택해야 한다.
  *
- * 편집 엔진이 참조하는 [com.starpiece.typen.domain.layout.LayoutEngine] 세대는 본
+ * 편집 엔진이 참조하는 [com.starpiece.typen.core.layout.LayoutEngine] 세대는 본
  * ViewModel 생성 시점의 Koin scope 와 같다 — 이 진입로는 재바인딩을 수행하지 않는다.
  * 재바인딩은 [adoptRelayout] 만 수행한다.
  *

@@ -43,6 +43,7 @@ import com.starpiece.typen.core.document.model.textLength
 import com.starpiece.typen.core.document.plainText
 import com.starpiece.typen.core.document.shape.ShapeGeometry
 import com.starpiece.typen.core.document.shape.ShapeType
+import com.starpiece.typen.core.layout.LayoutEngine
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.CursorTarget
@@ -52,7 +53,6 @@ import com.starpiece.typen.domain.editor.MoveDirection
 import com.starpiece.typen.domain.editor.MoveGranularity
 import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.domain.editor.TextSelectionUnit
-import com.starpiece.typen.domain.layout.LayoutEngine
 import com.starpiece.typen.presentation.compose.screens.components.TextContextMenuTestTags
 import com.starpiece.typen.presentation.compose.screens.layers.SelectionLayerTestTags
 import com.starpiece.typen.testing.compose.keyDown
@@ -989,7 +989,7 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
      * 판정 → 어댑터 dispatch → VM 반영 → 하이라이트/메뉴 재렌더 → 클립보드 host)을 종단으로
      * 확인한다.
      *
-     * # 좌표 유도(오라클이 아니다 — 실 프로덕션 [com.starpiece.typen.domain.layout.LayoutEngine]
+     * # 좌표 유도(오라클이 아니다 — 실 프로덕션 [com.starpiece.typen.core.layout.LayoutEngine]
      * 로 "핸들이 실제로 그려질 위치"를 구하는 준비 단계다)
      *
      * [PageNavigationGuardHarness.startTestKoin] 이 조립한 production Koin 그래프에서

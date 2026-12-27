@@ -2,7 +2,7 @@ package com.starpiece.typen.data.serializer.typen.v3
 
 import com.starpiece.typen.core.document.format.MediaFormat
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.createPermanentPage
+import com.starpiece.typen.core.document.testing.createPermanentPage
 import com.starpiece.typen.data.document.session.SessionBodyStore
 import com.starpiece.typen.data.serializer.OpenMode
 import com.starpiece.typen.data.serializer.typen.Typen27TestWriter

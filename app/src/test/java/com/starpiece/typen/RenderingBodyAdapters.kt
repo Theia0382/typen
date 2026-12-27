@@ -3,6 +3,7 @@ package com.starpiece.typen
 import android.graphics.Path
 import android.graphics.PointF
 import com.starpiece.typen.core.document.model.StrokeElement
+import com.starpiece.typen.core.document.testing.pointSourceForTest
 import com.starpiece.typen.presentation.rendering.StrokePathGenerator
 
 /*

@@ -8,8 +8,8 @@ import com.starpiece.typen.core.document.body.BodyLookup
 import com.starpiece.typen.core.document.geometry.CoordinateSystem
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.Page
-import com.starpiece.typen.domain.layout.PageSurfaceGeometry
-import com.starpiece.typen.domain.layout.model.PointPx
+import com.starpiece.typen.core.layout.PageSurfaceGeometry
+import com.starpiece.typen.core.layout.model.PointPx
 import com.starpiece.typen.domain.library.thumbnail.ThumbnailGenerator
 import com.starpiece.typen.platform.logging.android.AndroidLogger
 import com.starpiece.typen.presentation.rendering.ColorSpaceHint

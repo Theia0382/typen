@@ -1,6 +1,6 @@
 package com.starpiece.typen.presentation.rendering.fixtures
 
-import com.starpiece.typen.domain.layout.model.RectPx
+import com.starpiece.typen.core.layout.model.RectPx
 import com.starpiece.typen.presentation.rendering.CropDim
 import com.starpiece.typen.presentation.rendering.ResolvedHandleChrome
 

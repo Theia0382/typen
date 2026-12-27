@@ -1,7 +1,7 @@
 package com.starpiece.typen.data.preferences
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.domain.layout.PageFlowAxis
+import com.starpiece.typen.core.layout.PageFlowAxis
 import com.starpiece.typen.testing.LibraryTestEnvironment
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

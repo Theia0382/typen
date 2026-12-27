@@ -9,9 +9,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
-import com.starpiece.typen.domain.layout.TransformState
-import com.starpiece.typen.domain.layout.model.RectPx
-import com.starpiece.typen.presentation.layout.screenLengthToContentPx
+import com.starpiece.typen.core.layout.TransformState
+import com.starpiece.typen.core.layout.model.RectPx
+import com.starpiece.typen.core.layout.screenLengthToContentPx
 
 /**
  * 화면 전용 페이지 구분 표시(테두리)의 시각 값 — 이 값들의 단일 출처.

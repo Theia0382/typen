@@ -1,6 +1,5 @@
 package com.starpiece.typen.presentation.layout.fixtures
 
-import com.starpiece.typen.TestFormulaFonts
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.starpiece.typen.core.document.model.Document
@@ -16,8 +15,9 @@ import com.starpiece.typen.core.document.model.Run
 import com.starpiece.typen.core.document.model.RunId
 import com.starpiece.typen.core.document.model.TextFlow
 import com.starpiece.typen.core.document.model.TextFormat
-import com.starpiece.typen.domain.layout.LayoutEngine
-import com.starpiece.typen.domain.layout.LayoutEngineImpl
+import com.starpiece.typen.core.layout.LayoutEngine
+import com.starpiece.typen.core.layout.LayoutEngineImpl
+import com.starpiece.typen.core.layout.testing.TestFormulaFonts
 import com.starpiece.typen.presentation.layout.AndroidLineBreaker
 import com.starpiece.typen.presentation.layout.AndroidTextMeasurement
 import com.starpiece.typen.presentation.layout.FontResolver

@@ -5,8 +5,8 @@ import com.starpiece.typen.core.document.model.ImageElement
 import com.starpiece.typen.core.document.model.ShapeElement
 import com.starpiece.typen.core.document.model.StrokeElement
 import com.starpiece.typen.core.document.model.displayBoundsEmu
-import com.starpiece.typen.domain.layout.PageFlowAxis
-import com.starpiece.typen.presentation.layout.pageLocalRectToContentPx
+import com.starpiece.typen.core.layout.PageFlowAxis
+import com.starpiece.typen.core.layout.pageLocalRectToContentPx
 
 /**
  * 원본 비트맵 보존 범위의 띠 폭 — 화면 주축 길이의 배수. 화면을 주 스크롤 방향 양쪽으로 이만큼 넓힌 띠에 걸친 이미지의 원본

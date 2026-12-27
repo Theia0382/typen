@@ -2,7 +2,6 @@ package com.starpiece.typen.application.residency
 
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.ReachabilityProbe
 import com.starpiece.typen.core.document.body.BodyKey
 import com.starpiece.typen.core.document.body.BodyKeys
 import com.starpiece.typen.core.document.body.BodyStore
@@ -28,8 +27,9 @@ import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.core.document.model.StrokeElement
 import com.starpiece.typen.core.document.stroke.PenType
 import com.starpiece.typen.core.document.stroke.StrokePoint
+import com.starpiece.typen.core.document.testing.ReachabilityProbe
 import com.starpiece.typen.core.document.testing.TestBodies
-import com.starpiece.typen.createPermanentPage
+import com.starpiece.typen.core.document.testing.createPermanentPage
 import com.starpiece.typen.platform.logging.api.Logger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi

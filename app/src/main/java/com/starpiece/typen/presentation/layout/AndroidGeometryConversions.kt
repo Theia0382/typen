@@ -5,8 +5,8 @@ import android.graphics.Rect
 import android.graphics.RectF
 import com.starpiece.typen.core.document.geometry.CoordinateSystem
 import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.domain.layout.model.PointPx
-import com.starpiece.typen.domain.layout.model.RectPx
+import com.starpiece.typen.core.layout.model.PointPx
+import com.starpiece.typen.core.layout.model.RectPx
 
 /**
  * Android Geometry ↔ Domain Geometry 변환 Extension Function
@@ -23,8 +23,8 @@ import com.starpiece.typen.domain.layout.model.RectPx
  * - `pointPx.toAndroidPointF()`
  * - `rectEMU.toMediaRectF(dpi)`
  *
- * @see com.starpiece.typen.domain.layout.model.RectPx
- * @see com.starpiece.typen.domain.layout.model.PointPx
+ * @see com.starpiece.typen.core.layout.model.RectPx
+ * @see com.starpiece.typen.core.layout.model.PointPx
  * @see com.starpiece.typen.core.document.geometry.RectEMU
  */
 

@@ -15,11 +15,11 @@ import com.starpiece.typen.core.document.model.Run
 import com.starpiece.typen.core.document.model.RunId
 import com.starpiece.typen.core.document.model.TextFormat
 import com.starpiece.typen.core.document.testing.TestBodies
+import com.starpiece.typen.core.layout.model.FormulaBox
+import com.starpiece.typen.core.layout.model.LineInfo
+import com.starpiece.typen.core.layout.model.LineSegment
+import com.starpiece.typen.core.layout.model.ParagraphLineLayout
 import com.starpiece.typen.core.testing.BaseTest
-import com.starpiece.typen.domain.layout.model.FormulaBox
-import com.starpiece.typen.domain.layout.model.LineInfo
-import com.starpiece.typen.domain.layout.model.LineSegment
-import com.starpiece.typen.domain.layout.model.ParagraphLineLayout
 import com.starpiece.typen.presentation.layout.PaintPool
 import com.starpiece.typen.presentation.layout.PaintPoolRole
 import com.starpiece.typen.presentation.rendering.fixtures.RecordingFormulaRenderer

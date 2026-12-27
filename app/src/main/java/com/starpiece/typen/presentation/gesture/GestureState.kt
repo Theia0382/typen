@@ -1,6 +1,6 @@
 package com.starpiece.typen.presentation.gesture
 
-import com.starpiece.typen.domain.layout.model.PointPx
+import com.starpiece.typen.core.layout.model.PointPx
 
 /**
  * 통합 제스처 엔진의 유한 상태 기계(FSM) 상태 — 10개 arm.

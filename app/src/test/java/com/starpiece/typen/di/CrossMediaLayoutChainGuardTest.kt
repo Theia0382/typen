@@ -4,9 +4,9 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.typen.core.document.model.PermanentPage
+import com.starpiece.typen.core.layout.LayoutEngine
+import com.starpiece.typen.core.layout.testing.assertDisplayConservation
 import com.starpiece.typen.core.testing.BaseTest
-import com.starpiece.typen.domain.layout.LayoutEngine
-import com.starpiece.typen.domain.layout.fixtures.assertDisplayConservation
 import com.starpiece.typen.presentation.compose.screens.editor.EDITOR_SCOPE_QUALIFIER
 import com.starpiece.typen.presentation.compose.screens.editor.EditorDependencies
 import com.starpiece.typen.presentation.layout.fixtures.CanonicalDpiStackFixtures

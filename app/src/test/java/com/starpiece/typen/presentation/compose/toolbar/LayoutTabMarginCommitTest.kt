@@ -22,8 +22,8 @@ import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.typen.core.document.model.PageMargins
 import com.starpiece.typen.core.document.model.PageSettings
 import com.starpiece.typen.core.document.model.PageSize
+import com.starpiece.typen.core.layout.model.MarginPreset
 import com.starpiece.typen.core.testing.BaseTest
-import com.starpiece.typen.domain.layout.model.MarginPreset
 import com.starpiece.typen.presentation.compose.theme.TypenTheme
 import java.util.Locale
 import org.junit.After

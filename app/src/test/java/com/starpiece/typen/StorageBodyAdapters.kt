@@ -3,6 +3,9 @@ package com.starpiece.typen
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.repository.OpenedDocument
 import com.starpiece.typen.core.document.testing.TestBodies
+import com.starpiece.typen.core.document.testing.adoptForTest
+import com.starpiece.typen.core.document.testing.loadAllForTest
+import com.starpiece.typen.core.document.testing.testFileOf
 import com.starpiece.typen.data.serializer.DocumentSerializer
 import com.starpiece.typen.data.serializer.OpenMode
 import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer

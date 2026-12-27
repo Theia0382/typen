@@ -25,7 +25,7 @@ import org.junit.Test
  *
  * # 공허 통과 차단
  *
- * - 스캔한 domain `.kt` 파일 수의 하한(100)을 먼저 단언한다 — 경로가 틀려 0 개를 스캔하면 위반 0 이
+ * - 스캔한 domain `.kt` 파일 수의 하한(60)을 먼저 단언한다 — 경로가 틀려 0 개를 스캔하면 위반 0 이
  *   거짓 통과가 된다
  * - 같은 스캐너 · 정규식이 presentation 의 알려진 import(`UptimeClock.kt` 의
  *   `import android.os.SystemClock`)와 정규화된 참조 · `BuildConfig` · `R` · `Manifest` 샘플 문자열을 잡는지 대조한다
@@ -84,7 +84,7 @@ class DomainPlatformIndependenceGateTest {
     }
 
     private companion object {
-        const val MIN_DOMAIN_FILES = 100
+        const val MIN_DOMAIN_FILES = 60
         val PLATFORM_IMPORT = Regex("""^import (android|androidx)\.""")
         val QUALIFIED_PLATFORM_REFERENCE = Regex("""\b(android|androidx)\.[a-z]""")
         val BUILD_CONFIG = Regex("""\bBuildConfig\b""")

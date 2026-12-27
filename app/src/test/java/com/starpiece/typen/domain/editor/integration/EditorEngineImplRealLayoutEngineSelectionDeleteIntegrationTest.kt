@@ -6,6 +6,12 @@ import com.starpiece.typen.core.document.model.EphemeralPage
 import com.starpiece.typen.core.document.model.PageId
 import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.core.document.validation.DocumentValidator
+import com.starpiece.typen.core.layout.LayoutEngineImpl
+import com.starpiece.typen.core.layout.cache.LayoutCacheConfig
+import com.starpiece.typen.core.layout.testing.LayoutEngineV2Fixtures
+import com.starpiece.typen.core.layout.testing.MockMultiLineBreaker
+import com.starpiece.typen.core.layout.testing.MockSingleLineBreaker
+import com.starpiece.typen.core.layout.testing.MockTextMeasurement
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.CursorTarget
 import com.starpiece.typen.domain.editor.DefaultUndoStack
@@ -15,12 +21,6 @@ import com.starpiece.typen.domain.editor.ExecutionOutcome
 import com.starpiece.typen.domain.editor.MoveDirection
 import com.starpiece.typen.domain.editor.MoveGranularity
 import com.starpiece.typen.domain.editor.Selection
-import com.starpiece.typen.domain.layout.LayoutEngineImpl
-import com.starpiece.typen.domain.layout.cache.LayoutCacheConfig
-import com.starpiece.typen.domain.layout.fixtures.LayoutEngineV2Fixtures
-import com.starpiece.typen.domain.layout.fixtures.MockMultiLineBreaker
-import com.starpiece.typen.domain.layout.fixtures.MockSingleLineBreaker
-import com.starpiece.typen.domain.layout.fixtures.MockTextMeasurement
 import org.junit.Before
 import org.junit.Test
 
@@ -252,7 +252,7 @@ class EditorEngineImplRealLayoutEngineSelectionDeleteIntegrationTest {
     /**
      * parent fit 경계가 문단 중간(char 20)에서 끝나는 문서에서 parent 자기 fit 안(offset 5)의
      * 커서로 `SelectPageText` 를 dispatch하면 focus 는 그 경계 offset(20) 그대로다 — 그
-     * 경계 tuple 자체는 [com.starpiece.typen.domain.layout.LayoutEngine.resolveCaretPosition]
+     * 경계 tuple 자체는 [com.starpiece.typen.core.layout.LayoutEngine.resolveCaretPosition]
      * 규약상 후행(자식) 페이지로 해상되지만, `canSelectPageText` 는 anchorPoint(=선택 시작점)
      * 기준으로 재질의하므로 "이미 전부 선택됨" 을 정확히 판정한다(editor Spec §24.8).
      */

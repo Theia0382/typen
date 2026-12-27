@@ -6,7 +6,7 @@ import android.graphics.Paint
 import com.starpiece.typen.core.document.geometry.CoordinateSystem
 import com.starpiece.typen.core.document.geometry.ElementTransform
 import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.domain.layout.model.HandlePosition
+import com.starpiece.typen.core.layout.model.HandlePosition
 import com.starpiece.typen.presentation.rendering.ResolvedHandleChrome
 
 /**
@@ -51,7 +51,7 @@ import com.starpiece.typen.presentation.rendering.ResolvedHandleChrome
  * ```
  *
  * @see CanvasTransformHelper
- * @see com.starpiece.typen.domain.layout.model.HandlePosition
+ * @see com.starpiece.typen.core.layout.model.HandlePosition
  */
 class HandleRenderer {
 

@@ -1,7 +1,7 @@
 package com.starpiece.typen.presentation.compose.screens.layers
 
-import com.starpiece.typen.domain.layout.model.RectPx
-import com.starpiece.typen.presentation.layout.pageLocalRectToContentPx
+import com.starpiece.typen.core.layout.model.RectPx
+import com.starpiece.typen.core.layout.pageLocalRectToContentPx
 import com.starpiece.typen.presentation.rendering.PageViewport
 
 /**

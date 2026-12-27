@@ -1,7 +1,7 @@
 package com.starpiece.typen.domain.editor
 
 import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.domain.layout.exception.PromotionFailureException
+import com.starpiece.typen.core.layout.exception.PromotionFailureException
 
 /**
  * [EditorCommand.AddOverlay] command 의 실행 결과 — ViewModel 이 사용자 피드백 결정에 사용.

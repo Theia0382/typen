@@ -2,8 +2,8 @@ package com.starpiece.typen.presentation.compose.screens.model
 
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import com.starpiece.typen.presentation.layout.screenLengthToContentPx
-import com.starpiece.typen.presentation.layout.screenLengthToPageLocalEmu
+import com.starpiece.typen.core.layout.screenLengthToContentPx
+import com.starpiece.typen.core.layout.screenLengthToPageLocalEmu
 import com.starpiece.typen.presentation.rendering.ResolvedCropChrome
 import com.starpiece.typen.presentation.rendering.ResolvedHandleChrome
 
