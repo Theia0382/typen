@@ -230,7 +230,7 @@ flowchart TB
 | `core/layout` | 페이지 분배 · 줄 배치 · hit test · 배치와 자르기 산식. 순수 Kotlin 이다 | `core/document`, `platform/logging/api` | 들어간다 |
 | `core/typography` | 텍스트 측정 · 줄바꿈의 Android 구현, Paint · Typeface 자원, 폰트 파일 | `core/layout` | 들어간다 |
 | `core/rendering` | 렌더 파이프라인과 손글씨 · 도형 · 이미지 렌더러, 렌더 스택 조립, 비트맵 캐시, 이미지 축소와 수용 | `core/typography`, `platform/logging/android` | 들어간다 |
-| `core/formula` | 내장 typst 엔진의 어댑터와 수식 렌더러, Rust 크레이트 | `core/rendering`, `platform/logging/android` | 들어간다 |
+| `core/formula` | 내장 typst 엔진의 어댑터와 수식 렌더러, Rust 크레이트 | `core/rendering`, `platform/logging/api` | 들어간다 |
 | `core/storage` | `.typen` 읽기 / 쓰기, 파일 I/O, 문서 저장소 구현, 열린 컨테이너의 세션 | `core/document`, `platform/logging/api` | 들어간다 |
 | `core/ui` | 테마, 둘 이상의 화면이 쓰는 컴포넌트와 Compose 도구, 결과 알림 | `core/document`, `core/typography`, `platform/logging/android` | 들어간다 |
 | `app` | 아직 나누지 않은 나머지 전부 | `core` 와 `platform` 의 위 모듈 전부. 테스트는 `source-gate` 의 test fixtures 도 쓴다 | 들어간다 |
@@ -245,8 +245,8 @@ app ─▶ core/formula ─▶ core/rendering ─▶ core/typography ─▶ core
  ├───▶ core/ui ─▶ core/typography · core/document
  └───▶ core/storage ─▶ core/document
 
-platform/logging/api       ◀─ core/layout · core/storage · platform/logging/android · app
-platform/logging/android   ◀─ core/rendering · core/formula · core/ui · app
+platform/logging/api       ◀─ core/layout · core/formula · core/storage · platform/logging/android · app
+platform/logging/android   ◀─ core/rendering · core/ui · app
 ```
 
 **기능 사이 의존의 예외**는 지금 없다. 생기면 이 자리에 이유를 적고 의존 규칙 검사(`source-gate/src/test/kotlin/com/starpiece/typen/sourcegate/ModuleDependencyRuleTest.kt:ModuleDependencyRuleTest`)의 허용 목록에 올린다.

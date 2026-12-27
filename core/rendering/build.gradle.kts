@@ -27,7 +27,6 @@ dependencies {
     testImplementation(testFixtures(project(":core:document"))) // TestBodies · TestDocuments
     testImplementation(testFixtures(project(":core:layout"))) // 시험용 텍스트 측정 · 줄바꿈
     testImplementation(testFixtures(project(":core:typography"))) // 실제 폰트의 측정 · 래스터 조립
-    testImplementation(testFixtures(project(":platform:logging:api"))) // RecordingLogger
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

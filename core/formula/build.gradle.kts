@@ -102,11 +102,10 @@ tasks.register<Exec>("cargoTestHost") {
 
 dependencies {
     api(project(":core:rendering")) // FormulaRenderer 를 구현한다. 조판 포트와 폰트 해석기도 이 아래에 있다
-    implementation(project(":platform:logging:android"))
+    api(project(":platform:logging:api")) // 조판 어댑터가 생성자로 Logger 를 받는다
 
     testImplementation(project(":core:testing")) // BaseTest
     testImplementation(testFixtures(project(":core:document"))) // TestBodies · 조판 결과의 깊이
-    testImplementation(testFixtures(project(":platform:logging:api"))) // RecordingLogger
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.junit)
     testImplementation(libs.mockk)
