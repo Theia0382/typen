@@ -82,7 +82,6 @@ import kotlinx.serialization.Serializable
  *
  * - `presentation/compose/screens/library/LibraryRepository.createDocument`
  * - `presentation/...EditorScreen` (새 문서 생성 시)
- * - `app/src/test/.../TestUtils.kt` (단위 테스트 인프라)
  *
  * # Domain Layer 순수성
  *

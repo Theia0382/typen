@@ -24,6 +24,7 @@ import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.typen.domain.layout.fixtures.CountingLineBreaker
 import com.starpiece.typen.domain.layout.fixtures.assertDisplayConservation
+import com.starpiece.typen.domain.layout.fixtures.cachedBoundaryMetric
 import com.starpiece.typen.domain.layout.model.CursorAffinity
 import com.starpiece.typen.presentation.layout.AndroidLineBreaker
 import org.junit.Test
@@ -99,7 +100,7 @@ class LayoutEngineImplCrossGenerationBoundaryMetricGuardTest {
         engineB.layoutDocument(v0)
 
         // 비공허성 선행 단언 — B 가 부모 boundary metric 을 실제로 캐시했음을 pin.
-        val bMetricBeforeEdit = engineB.metrics.getBoundaryMetric(parentId)
+        val bMetricBeforeEdit = engineB.cachedBoundaryMetric(parentId)
         assertWithMessage("gen-2 의 layoutDocument(v0) 직후 부모 boundary metric 캐시가 비어 있다")
             .that(bMetricBeforeEdit).isNotNull()
         assertWithMessage("gen-2 의 v0 부모 boundary metric (lastFitParaIndex, lastFitCharInPara) 이 손계산과 다르다")
@@ -121,13 +122,13 @@ class LayoutEngineImplCrossGenerationBoundaryMetricGuardTest {
             .that(parent1.flow.paragraphs.size).isEqualTo(4)
 
         // 세대 분리(stale) 가 실제로 성립함을 pin — gen-1 은 새 fit 을 보유, gen-2 는 v0 시점 값 그대로.
-        val aMetricAfterEdit = engineA.metrics.getBoundaryMetric(parentId)
+        val aMetricAfterEdit = engineA.cachedBoundaryMetric(parentId)
         assertWithMessage("gen-1 의 편집 뒤 부모 boundary metric 캐시가 비어 있다")
             .that(aMetricAfterEdit).isNotNull()
         assertWithMessage("gen-1 의 편집 뒤 부모 boundary metric (lastFitParaIndex, lastFitCharInPara) 이 손계산과 다르다")
             .that(aMetricAfterEdit!!.lastFitParaIndex to aMetricAfterEdit.lastFitCharInPara)
             .isEqualTo(2 to 3)
-        val bMetricAfterEdit = engineB.metrics.getBoundaryMetric(parentId)
+        val bMetricAfterEdit = engineB.cachedBoundaryMetric(parentId)
         assertWithMessage(
             "gen-1 편집이 gen-2 의 캐시된 부모 boundary metric 을 앞당겨 바꿨다 — " +
                 "세대 분리 전제가 성립하지 않는다"
@@ -160,7 +161,7 @@ class LayoutEngineImplCrossGenerationBoundaryMetricGuardTest {
 
         // 비공허성 선행 단언 — B 가 부모 boundary metric 을 실제로 캐시했음을 pin.
         assertWithMessage("gen-2 의 layoutDocument(v0) 직후 부모 boundary metric 캐시가 비어 있다")
-            .that(engineB.metrics.getBoundaryMetric(parentId)).isNotNull()
+            .that(engineB.cachedBoundaryMetric(parentId)).isNotNull()
 
         assertDisplayConservation(engineB, v0AfterB, parent0)
     }

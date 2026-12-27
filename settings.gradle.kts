@@ -24,6 +24,7 @@ rootProject.name = "Typen"
 include(":app")
 include(":benchmark")
 include(":core:document")
+include(":core:layout")
 include(":core:testing")
 include(":platform:logging:android")
 include(":platform:logging:api")

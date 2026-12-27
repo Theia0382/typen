@@ -199,9 +199,12 @@ tasks.register<Exec>("cargoTestHost") {
 
 dependencies {
     implementation(project(":core:document"))
+    implementation(project(":core:layout"))
     implementation(project(":platform:logging:android"))
     implementation(project(":platform:logging:api"))
-    testImplementation(testFixtures(project(":core:document"))) // TestBodies
+    testImplementation(testFixtures(project(":core:document"))) // TestBodies · TestDocuments
+    testImplementation(testFixtures(project(":core:layout"))) // 시험용 텍스트 측정 · 줄바꿈
+    testImplementation(testFixtures(project(":platform:logging:api"))) // RecordingLogger
     testImplementation(project(":core:testing")) // BaseTest
 
     // ===== Jetpack Compose =====

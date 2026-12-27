@@ -23,7 +23,6 @@ import com.starpiece.typen.core.document.model.RunId
 import com.starpiece.typen.core.document.model.TextAlignment
 import com.starpiece.typen.core.document.model.TextFlow
 import com.starpiece.typen.core.document.model.TextFormat
-import com.starpiece.typen.domain.layout.engine.LineHorizontalPlacement
 import com.starpiece.typen.domain.layout.model.FormulaBox
 import com.starpiece.typen.domain.layout.model.LineInfo
 import com.starpiece.typen.presentation.layout.AndroidLineBreaker
@@ -64,6 +63,11 @@ class BlockFormulaLayoutTest {
         listOf(formulaRun(FormulaDisplay.BLOCK, advance, ascent, descent))
     )
 
+    /** 본문 폭 3,000,000 의 페이지에 [paragraph] 하나만 놓고 엔진이 가로 배치까지 채운 줄 레이아웃. */
+    private fun placedLayoutOf(paragraph: Paragraph) = LayoutEngineImpl(measurement, breaker).run {
+        getLineLayout(layoutDocument(documentOf(pageHeight = 1_100_000, paragraph)), paragraph.id, 3_000_000)!!
+    }
+
     private fun LineInfo.metrics() = Triple(lineHeight, baselineOffset, leading)
 
     // ── 줄 · 가로 배치 ─────────────────────────────────────────────────────────────────────────
@@ -86,7 +90,7 @@ class BlockFormulaLayoutTest {
     fun `가운데 정렬 블록 수식은 본문 폭 가운데에 놓인다`() {
         val paragraph = blockParagraph(advance = 1_000_000, ascent = 400_000, descent = 200_000)
 
-        val placed = LineHorizontalPlacement.place(breaker.calculateLineLayout(paragraph, 3_000_000), paragraph.format, 3_000_000)
+        val placed = placedLayoutOf(paragraph)
 
         // slack = 3,000,000 − 1,000,000 = 2,000,000 → startX = 1,000,000
         assertThat(placed.lines.single().startX).isEqualTo(1_000_000L)
@@ -96,7 +100,7 @@ class BlockFormulaLayoutTest {
     fun `본문보다 넓은 블록 수식은 들여쓰기 위치에서 시작해 오른쪽으로 넘친다`() {
         val paragraph = blockParagraph(advance = 4_000_000, ascent = 400_000, descent = 200_000)
 
-        val placed = LineHorizontalPlacement.place(breaker.calculateLineLayout(paragraph, 3_000_000), paragraph.format, 3_000_000)
+        val placed = placedLayoutOf(paragraph)
 
         assertThat(placed.lines.single().segments.single().widthEMU).isEqualTo(4_000_000L)
         assertThat(placed.lines.single().startX).isEqualTo(0L)
@@ -116,13 +120,17 @@ class BlockFormulaLayoutTest {
             listOf(formulaRun(FormulaDisplay.INLINE, advance = 1_000, ascent = 400_000, descent = 100_000, source = "x"))
         )
         val block = blockParagraph(advance = 1_000_000, ascent = 400_000, descent = 200_000, lineSpacing = 1.0f)
+        return documentOf(pageHeight, first, block)
+    }
+
+    private fun documentOf(pageHeight: Long, vararg paragraphs: Paragraph): Document {
         val settings = PageSettings(
             pageSize = PageSize(widthEmu = 3_000_000, heightEmu = pageHeight),
             margins = PageMargins(left = 0, top = 0, right = 0, bottom = 0)
         )
         return Document(
             DocumentId.generate(),
-            listOf(PermanentPage(PageId.generate(), settings, emptyList(), TextFlow(listOf(first, block)), emptyList())),
+            listOf(PermanentPage(PageId.generate(), settings, emptyList(), TextFlow(paragraphs.toList()), emptyList())),
             null
         )
     }

@@ -27,16 +27,13 @@ import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.domain.editor.EditorEngineImpl
 import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.domain.editor.TextSelectionUnit
-import com.starpiece.typen.domain.layout.engine.LineXGeometry
 import com.starpiece.typen.domain.layout.model.FormulaBox
 import com.starpiece.typen.domain.layout.model.LineInfo
-import com.starpiece.typen.domain.layout.model.LineSegment
-import com.starpiece.typen.domain.layout.model.ParagraphLineLayout
 import com.starpiece.typen.presentation.layout.AndroidLineBreaker
 import org.junit.Test
 
 /**
- * 인라인 수식의 측정 · 줄바꿈 · 줄 높이 · hit · 캐시 해시(ADR-0281 · ADR-0287).
+ * 인라인 수식의 측정 · 줄바꿈 · 줄 높이 · 단위 선택 · 캐시 해시(ADR-0281 · ADR-0287).
  *
  * 기대값은 아래 측정 표에서 손으로 계산한 리터럴이다 — 줄 높이 산식을 테스트 안에서 다시 계산하지 않는다.
  */
@@ -207,60 +204,6 @@ class FormulaLayoutTest {
         assertThat(line.segments.single().widthEMU).isEqualTo(3_000L)
         assertThat(line.segments.single().formula).isNull()
         assertThat(measurement.formulaQueries).isEqualTo(0)
-    }
-
-    // ── hit (절반 규칙) · 폭 합 ───────────────────────────────────────────────────────────
-
-    private val geometry = LineXGeometry(measurement)
-
-    private fun formulaSegment(width: Long) = formula(width, 50, 5).let {
-        LineSegment(it, 0, 1, width, FormulaBox(width, 50, 5, it.formula!!.layout))
-    }
-
-    @Test
-    fun `수식 위 hit 는 폭의 절반 기준으로 앞 · 뒤에 붙는다`() {
-        val ab = text("ab")
-        val line = LineInfo(0, listOf(LineSegment(ab, 0, 2, 2_000), formulaSegment(6_000)), 100, 90, 8_000, 3)
-        val layout = ParagraphLineLayout("p", listOf(line), 100)
-
-        assertThat(geometry.locateXInLine(layout, 0, 2_000L + 2_999L).second).isEqualTo(2)
-        assertThat(geometry.locateXInLine(layout, 0, 2_000L + 3_000L).second).isEqualTo(3)
-    }
-
-    @Test
-    fun `양쪽 정렬 줄의 수식 단위도 절반 기준이다`() {
-        val a = text("a")
-        val b = text("b")
-        // 단위 [0,1) a · [1,2) 수식 · [2,3) b, 간격 500 → 수식 왼쪽 = 1,000 + 500 = 1,500, 절반 경계 = 1,500 + 3,000
-        val line = LineInfo(
-            0, listOf(LineSegment(a, 0, 1, 1_000), formulaSegment(6_000), LineSegment(b, 0, 1, 1_000)),
-            100, 90, 8_000, 3, justifyGap = 500, justifyUnitStarts = listOf(1, 2)
-        )
-        val layout = ParagraphLineLayout("p", listOf(line), 100)
-
-        assertThat(geometry.locateXInLine(layout, 0, 4_499).second).isEqualTo(1)
-        assertThat(geometry.locateXInLine(layout, 0, 4_500).second).isEqualTo(2)
-    }
-
-    @Test
-    fun `수식 앞 · 뒤 caret X 는 수식 폭을 건너뛴다`() {
-        val ab = text("ab")
-        val plain = LineInfo(0, listOf(LineSegment(ab, 0, 2, 2_000), formulaSegment(6_000)), 100, 90, 8_000, 3)
-        assertThat(geometry.xInContentAt(plain, 2)).isEqualTo(2_000L)
-        assertThat(geometry.xInContentAt(plain, 3)).isEqualTo(8_000L)
-
-        // 양쪽 정렬(간격 500, 단위 a · 수식 · b): 수식 앞 = 1,000 + 500, 수식 뒤 = 7,000 + 500 × 2
-        val justified = LineInfo(
-            0, listOf(LineSegment(text("a"), 0, 1, 1_000), formulaSegment(6_000), LineSegment(text("b"), 0, 1, 1_000)),
-            100, 90, 8_000, 3, justifyGap = 500, justifyUnitStarts = listOf(1, 2)
-        )
-        assertThat(geometry.xInContentAt(justified, 1)).isEqualTo(1_500L)
-        assertThat(geometry.xInContentAt(justified, 2)).isEqualTo(8_000L)
-    }
-
-    @Test
-    fun `run 폭 합은 수식 Run 에 수식 상자 advance 를 쓴다`() {
-        assertThat(geometry.measureRunsWidth(listOf(text("ab"), formula(7_000, 50, 5)))).isEqualTo(9_000L)
     }
 
     // ── 줄 레이아웃 캐시 · 실제 엔진 위 단위 선택 ──────────────────────────────────────────

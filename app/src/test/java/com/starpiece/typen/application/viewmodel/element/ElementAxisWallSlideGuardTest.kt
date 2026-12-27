@@ -19,6 +19,7 @@ import com.starpiece.typen.core.document.shape.ShapeStyle
 import com.starpiece.typen.core.document.shape.ShapeType
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.layout.ElementPagePlacement
+import com.starpiece.typen.domain.layout.fixtures.wallSlideBeforeMoveLimit
 import com.starpiece.typen.domain.layout.model.HandlePosition
 import io.mockk.every
 import io.mockk.mockk
@@ -333,7 +334,7 @@ class ElementAxisWallSlideGuardTest : BaseTest() {
             var previous: com.starpiece.typen.domain.layout.WallSlide? = null
             var rule: com.starpiece.typen.domain.layout.WallSlide? = null
             for (p in pts) {
-                rule = ElementPagePlacement.wallSlideRule(p.x, p.y, reference, A4, boundsAt, previous)
+                rule = wallSlideBeforeMoveLimit(p.x, p.y, reference, A4, boundsAt, previous)
                 val shown = ElementPagePlacement.wallSlideDelta(p.x, p.y, reference, A4, boundsAt, previous)
                 if (shown.delta != rule.delta) stat.limited++
                 stat.frames++

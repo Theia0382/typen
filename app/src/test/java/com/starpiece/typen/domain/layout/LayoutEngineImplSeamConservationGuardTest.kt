@@ -16,6 +16,7 @@ import com.starpiece.typen.domain.layout.fixtures.LayoutEngineV2Fixtures
 import com.starpiece.typen.domain.layout.fixtures.MockTextMeasurement
 import com.starpiece.typen.domain.layout.fixtures.RegistryLineBreaker
 import com.starpiece.typen.domain.layout.fixtures.assertDisplayConservation
+import com.starpiece.typen.domain.layout.fixtures.cachedBoundaryMetric
 import com.starpiece.typen.domain.layout.fixtures.segmentedLineLayout
 import com.starpiece.typen.presentation.layout.AndroidLineBreaker
 import org.junit.Test
@@ -81,7 +82,7 @@ class LayoutEngineImplSeamConservationGuardTest {
             .that(firstChild.flowRange.startCharInPara).isGreaterThan(0)
 
         // 손계산 pin — 위 KDoc 산식의 실제 관측(부모 fit `(1, 2)`).
-        val metric = engine.metrics.getBoundaryMetric(parent.id)
+        val metric = engine.cachedBoundaryMetric(parent.id)
         assertWithMessage("fixture precondition: 부모 boundary metric 이 캐시돼 있어야 한다")
             .that(metric).isNotNull()
         assertWithMessage("fixture precondition: 부모 boundary 는 (1, 2) 여야 한다")
@@ -148,7 +149,7 @@ class LayoutEngineImplSeamConservationGuardTest {
         }
         val firstChildBefore = laidOut.pages
             .first { it.id == parentBefore.ephemeralPageIds.first() } as EphemeralPage
-        val metricBefore = engine.metrics.getBoundaryMetric(parentBefore.id)
+        val metricBefore = engine.cachedBoundaryMetric(parentBefore.id)
         assertWithMessage("fixture precondition: 부모 boundary metric 이 캐시돼 있어야 한다")
             .that(metricBefore).isNotNull()
         val preTuple = metricBefore!!.lastFitParaIndex to metricBefore.lastFitCharInPara
@@ -184,7 +185,7 @@ class LayoutEngineImplSeamConservationGuardTest {
         }
         val firstChildAfter = result.document.pages
             .first { it.id == parentAfter.ephemeralPageIds.first() } as EphemeralPage
-        val metricAfter = engine.metrics.getBoundaryMetric(parentAfter.id)
+        val metricAfter = engine.cachedBoundaryMetric(parentAfter.id)
         assertWithMessage("fixture precondition: dispatch 후 부모 boundary metric 이 캐시돼 있어야 한다")
             .that(metricAfter).isNotNull()
         val postTuple = metricAfter!!.lastFitParaIndex to metricAfter.lastFitCharInPara
