@@ -471,7 +471,7 @@ mod tests {
 
     /// 앱 자산 폰트 — 앱이 World 에 넘기는 것과 같은 파일.
     fn world() -> FormulaWorld {
-        let fonts = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../../core/typography/src/main/assets/fonts/");
+        let fonts = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../../typography/src/main/assets/fonts/");
         let math = std::fs::read(format!("{fonts}NewCMMath-Book.otf")).unwrap();
         let text = std::fs::read(format!("{fonts}NotoSansKR-Regular.otf")).unwrap();
         FormulaWorld::new(math, text).unwrap()

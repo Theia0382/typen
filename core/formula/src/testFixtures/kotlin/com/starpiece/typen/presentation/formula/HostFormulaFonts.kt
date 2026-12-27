@@ -8,7 +8,7 @@ import java.io.File
  *
  * 경로는 앱과 같은 [FontResolver] 상수이고, 자산 폴더는 빌드 설정이 시스템 속성 `typen.fontDir` 로 넘긴다.
  */
-internal object HostFormulaFonts : FormulaFontSource {
+object HostFormulaFonts : FormulaFontSource {
     private val assets = File(System.getProperty("typen.fontDir")!!).parentFile
     override val mathFontBytes = File(assets, FontResolver.ASSET_FORMULA_MATH).readBytes()
     override val textFontBytes = File(assets, FontResolver.ASSET_NOTO_SANS_CJK_REGULAR).readBytes()

@@ -24,6 +24,7 @@ rootProject.name = "Typen"
 include(":app")
 include(":benchmark")
 include(":core:document")
+include(":core:formula")
 include(":core:layout")
 include(":core:rendering")
 include(":core:storage")

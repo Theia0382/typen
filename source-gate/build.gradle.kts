@@ -27,7 +27,7 @@ tasks.test {
         .withPropertyName("conventionPlugins").withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.files(
         rootDir.resolve("app/src/main/assets/LICENSE.txt"),
-        rootDir.resolve("app/src/main/rust/typen-formula/Cargo.lock"),
-        rootDir.resolve("app/src/main/rust/typen-formula/notice-excluded.txt"),
+        rootDir.resolve("core/formula/src/main/rust/typen-formula/Cargo.lock"),
+        rootDir.resolve("core/formula/src/main/rust/typen-formula/notice-excluded.txt"),
     ).withPropertyName("licenseNotice").withPathSensitivity(PathSensitivity.RELATIVE)
 }
