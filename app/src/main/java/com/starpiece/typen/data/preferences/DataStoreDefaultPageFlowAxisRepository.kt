@@ -1,8 +1,8 @@
 package com.starpiece.typen.data.preferences
 
 import androidx.datastore.core.DataStore
-import com.starpiece.typen.data.serializer.PageFlowAxisWire
-import com.starpiece.typen.domain.layout.PageFlowAxis
+import com.starpiece.typen.core.layout.PageFlowAxis
+import com.starpiece.typen.core.layout.PageFlowAxisWire
 import com.starpiece.typen.domain.preferences.DefaultPageFlowAxisPolicy
 import com.starpiece.typen.domain.preferences.DefaultPageFlowAxisRepository
 import kotlinx.coroutines.flow.Flow

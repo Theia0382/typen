@@ -43,12 +43,12 @@ import com.starpiece.typen.core.document.geometry.CoordinateSystem
 import com.starpiece.typen.core.document.model.PageMargins
 import com.starpiece.typen.core.document.model.PageSettings
 import com.starpiece.typen.core.document.model.PageSize
-import com.starpiece.typen.domain.layout.model.MarginPreset
-import com.starpiece.typen.domain.layout.model.PageSizePreset
-import com.starpiece.typen.presentation.compose.components.OutlinedStateTextField
-import com.starpiece.typen.presentation.compose.theme.TypenTheme
-import com.starpiece.typen.presentation.compose.util.editableFocusClaim
-import com.starpiece.typen.presentation.compose.util.rememberEditableFocusClaimState
+import com.starpiece.typen.core.layout.model.MarginPreset
+import com.starpiece.typen.core.layout.model.PageSizePreset
+import com.starpiece.typen.core.ui.components.OutlinedStateTextField
+import com.starpiece.typen.core.ui.theme.TypenTheme
+import com.starpiece.typen.core.ui.util.editableFocusClaim
+import com.starpiece.typen.core.ui.util.rememberEditableFocusClaimState
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -920,7 +920,7 @@ private fun PageSizeInputFields(
  *
  * focus 획득/상실마다 [onFocusClaimChanged] 를 발화해(획득=true/상실=false, 실제 전이에서만
  * — 중복 발화 방지) IME 기본 focus 소유자의 조건부 재획득을 억제·해제한다. 발화 관용구는
- * [com.starpiece.typen.presentation.compose.util.editableFocusClaim] 1곳이며(claim
+ * [com.starpiece.typen.core.ui.util.editableFocusClaim] 1곳이며(claim
  * 토글 + dispose 시 stale claim 해제 — 필드가 컴포지션에서 이탈해도 release 를 보증), 이
  * 탭에서는 이 필드 단독이 쓴다.
  *

@@ -2,9 +2,8 @@ package com.starpiece.typen.application.autosave
 
 import com.starpiece.typen.core.document.body.BodyOrigins
 import android.os.Looper
-import com.starpiece.typen.BaseTest
-import com.starpiece.typen.domain.common.logging.NoOpLogger
 import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.library.model.SaveFailureReason
 import com.starpiece.typen.domain.library.repository.LibraryRepository
 import com.starpiece.typen.domain.library.repository.RecoverySnapshotMeta
@@ -39,6 +38,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import com.starpiece.typen.core.document.testing.TestBodies
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 import com.starpiece.typen.record
 import com.starpiece.typen.saveDocument
 import com.starpiece.typen.core.document.body.BodyLookup

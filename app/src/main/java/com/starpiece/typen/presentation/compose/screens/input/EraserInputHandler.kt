@@ -3,12 +3,12 @@ package com.starpiece.typen.presentation.compose.screens.input
 import com.starpiece.typen.BuildConfig
 import com.starpiece.typen.application.viewmodel.HandwritingViewModel
 import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.core.rendering.PageLocalHit
 import com.starpiece.typen.domain.handwriting.model.EraserSize
 import com.starpiece.typen.domain.handwriting.model.PenConfig
 import com.starpiece.typen.core.document.geometry.PointEMU
+import com.starpiece.typen.platform.logging.android.AndroidLogger
 import com.starpiece.typen.presentation.gesture.FingerPenTouch
-import com.starpiece.typen.presentation.logging.AndroidLogger
-import com.starpiece.typen.presentation.rendering.PageLocalHit
 
 /**
  * 획 지우개. 지우개 도구와 스타일러스의 지우개 입력(지우개 끝 · 측면 버튼)이 서로 다른 설정을 쓰므로, 설정은 그리기를 시작할 때 받는다.

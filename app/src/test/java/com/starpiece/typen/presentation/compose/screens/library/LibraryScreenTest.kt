@@ -9,10 +9,10 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.application.library.LibraryUiState
+import com.starpiece.typen.core.testing.BaseTest
+import com.starpiece.typen.core.ui.theme.TypenTheme
 import com.starpiece.typen.domain.library.model.LibraryItem
-import com.starpiece.typen.presentation.compose.theme.TypenTheme
 import com.starpiece.typen.testing.compose.LibraryTabletViewport
 import com.starpiece.typen.testing.compose.cardMoreButton
 import io.mockk.every

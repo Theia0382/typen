@@ -5,11 +5,11 @@ import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.PageId
 import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.core.document.model.displayBoundsEmu
+import com.starpiece.typen.core.layout.LayoutEngine
+import com.starpiece.typen.core.layout.TextGeometryQuery
+import com.starpiece.typen.core.layout.model.CursorAffinity
 import com.starpiece.typen.domain.editor.RevealArea
 import com.starpiece.typen.domain.editor.RevealTarget
-import com.starpiece.typen.domain.layout.LayoutEngine
-import com.starpiece.typen.domain.layout.TextGeometryQuery
-import com.starpiece.typen.domain.layout.model.CursorAffinity
 import com.starpiece.typen.presentation.compose.screens.layers.RevealBandShape
 import com.starpiece.typen.presentation.compose.screens.layers.RevealHighlightBand
 import com.starpiece.typen.presentation.compose.screens.layers.revealBandShapes
@@ -38,7 +38,7 @@ internal enum class RevealResolution {
  * [resolveRevealGeometry] 가 산출하는 기하 — 뷰포트 이동([bandPageId]/[bandRect])과 강조
  * 표시([bands]) 가 각각 소비하는 형태로 나뉜다.
  *
- * @property bandPageId [com.starpiece.typen.presentation.rendering.ViewportCalculator.computeBringIntoViewTransform]
+ * @property bandPageId [com.starpiece.typen.core.rendering.ViewportCalculator.computeBringIntoViewTransform]
  *   의 `pageId` 인자로 그대로 넘어가는 대상 Page 식별자.
  * @property bandRect 같은 호출의 `rectPageLocal` 인자 — page-local EMU 절대 rect. 여러
  *   [RevealArea.ParagraphSpan] fragment 에 걸친 경우 **첫 fragment** 의 rect 합집합이다

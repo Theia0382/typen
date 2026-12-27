@@ -8,7 +8,7 @@ import com.starpiece.typen.core.document.geometry.CoordinateSystem
  * Typen 의 PDF Export 결과물에 대한 식별자, MIME 타입, 래스터 DPI, 페이지 박스 환산을
  * 정의합니다. PDF 는 단방향 출력 (Presentation 매체 — 화면 렌더링과 동질) 이므로
  * `presentation/export/` 에 배치합니다. `.typen` 의
- * [com.starpiece.typen.data.serializer.typen.TypenFormat] 은 양방향 (read + write —
+ * [com.starpiece.typen.core.storage.serializer.typen.TypenFormat] 은 양방향 (read + write —
  * 외부 데이터 소스) 이므로 위치 비대칭은 본질 차이로 정당화됩니다.
  *
  * 본 object 는 상수 + 페이지 박스 정책만 보유하며, PDF 직렬화 로직은
@@ -21,7 +21,7 @@ import com.starpiece.typen.core.document.geometry.CoordinateSystem
  * - **변환 비율**: 1 point = 12,700 EMU ([CoordinateSystem.EMU_PER_PT]).
  *
  * @see PdfExporterImpl
- * @see com.starpiece.typen.data.serializer.typen.TypenFormat
+ * @see com.starpiece.typen.core.storage.serializer.typen.TypenFormat
  */
 object PdfFormat {
 
@@ -47,7 +47,7 @@ object PdfFormat {
      * point 다.
      *
      * [PdfExporterImpl] 이 이 값을 렌더 매체 문맥의 dpi 에 싣고, 렌더러는 그 dpi 로 좌표 · 두께 · 글자 크기를 환산한다. 텍스트
-     * 측정 격자는 이 값에서 파생하지 않는다 — 측정 정준 DPI([com.starpiece.typen.presentation.layout.CanonicalLayoutDpi.DPI])
+     * 측정 격자는 이 값에서 파생하지 않는다 — 측정 정준 DPI([com.starpiece.typen.core.typography.CanonicalLayoutDpi.DPI])
      * 와 썸네일 래스터 DPI 는 값만 같은 별개 권위다.
      */
     const val RASTER_DPI: Float = 72f

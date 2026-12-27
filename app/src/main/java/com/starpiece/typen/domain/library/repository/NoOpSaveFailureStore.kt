@@ -10,7 +10,7 @@ package com.starpiece.typen.domain.library.repository
  * 2. [SaveFailureStore] 를 주입하지 않는 호출자를 위한 생성자 기본값 — 실패 사실의 세션 밖
  *    영속 기록만 잃고 저장 자체(본문 영속화)는 정상 동작한다.
  *
- * [com.starpiece.typen.domain.common.logging.NoOpLogger] 와 동일한 규약의 도메인 계층
+ * [com.starpiece.typen.platform.logging.api.NoOpLogger] 와 동일한 규약의 도메인 계층
  * no-op 구현이다 — 플랫폼 의존 0.
  */
 object NoOpSaveFailureStore : SaveFailureStore {

@@ -7,6 +7,9 @@ import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.core.document.body.MemoryBodyStore
 import com.starpiece.typen.core.document.findParagraph
 import com.starpiece.typen.core.document.formula.FormulaDisplay
+import com.starpiece.typen.core.document.fragment.FlowFragment
+import com.starpiece.typen.core.document.fragment.FragmentParagraph
+import com.starpiece.typen.core.document.fragment.FragmentPiece
 import com.starpiece.typen.core.document.model.FormulaPiece
 import com.starpiece.typen.core.document.model.Run
 import com.starpiece.typen.core.document.model.TextFormat
@@ -20,9 +23,6 @@ import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.domain.editor.TextFormatPatch
 import com.starpiece.typen.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.typen.domain.editor.fixtures.StubLayoutEngine
-import com.starpiece.typen.domain.editor.fragment.FlowFragment
-import com.starpiece.typen.domain.editor.fragment.FragmentParagraph
-import com.starpiece.typen.domain.editor.fragment.FragmentPiece
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi

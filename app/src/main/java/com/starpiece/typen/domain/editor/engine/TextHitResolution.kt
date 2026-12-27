@@ -5,9 +5,9 @@ import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.PageId
 import com.starpiece.typen.core.document.plainText
+import com.starpiece.typen.core.layout.TextGeometryQuery
+import com.starpiece.typen.core.layout.model.TextHitResult
 import com.starpiece.typen.domain.editor.LayoutBasis
-import com.starpiece.typen.domain.layout.TextGeometryQuery
-import com.starpiece.typen.domain.layout.model.TextHitResult
 
 /**
  * 좌표 해석에 쓴 문서의 갈래 — 디버그 관측용.

@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens.editor
 
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.presentation.compose.screens.ViewportWriteDetail
 import com.starpiece.typen.presentation.compose.screens.ViewportWriteRecorder
 import com.starpiece.typen.presentation.compose.screens.ViewportWriter
@@ -13,7 +14,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.application.viewmodel.EditorViewModel
 import com.starpiece.typen.core.document.model.PageSize
 import com.starpiece.typen.core.document.model.PermanentPage

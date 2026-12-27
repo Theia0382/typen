@@ -1,8 +1,8 @@
 package com.starpiece.typen.presentation.gesture
 
 import com.starpiece.typen.core.document.model.ElementId
+import com.starpiece.typen.core.layout.model.HandlePosition
 import com.starpiece.typen.domain.editor.SelectionEdge
-import com.starpiece.typen.domain.layout.model.HandlePosition
 
 /**
  * down 시점 hit 판정 결과.

@@ -1,7 +1,5 @@
 package com.starpiece.typen.application.viewmodel.element
 
-import com.starpiece.typen.application.notice.UserNotice
-import com.starpiece.typen.application.notice.UserNotifier
 import com.starpiece.typen.application.viewmodel.EditorViewModel
 import com.starpiece.typen.core.document.body.BodyKeys
 import com.starpiece.typen.core.document.body.BodyUnavailableException
@@ -25,8 +23,10 @@ import com.starpiece.typen.core.document.model.StrokeElement
 import com.starpiece.typen.core.document.model.translatedBy
 import com.starpiece.typen.core.document.model.unionDisplayBoundsEmu
 import com.starpiece.typen.core.document.model.unionInkBoundsEmu
+import com.starpiece.typen.core.layout.ElementPagePlacement
+import com.starpiece.typen.core.ui.notice.UserNotice
+import com.starpiece.typen.core.ui.notice.UserNotifier
 import com.starpiece.typen.domain.editor.EditorCommand
-import com.starpiece.typen.domain.layout.ElementPagePlacement
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch

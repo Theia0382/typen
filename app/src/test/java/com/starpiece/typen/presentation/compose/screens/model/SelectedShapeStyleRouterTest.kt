@@ -1,6 +1,5 @@
 package com.starpiece.typen.presentation.compose.screens.model
 
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.application.viewmodel.ShapeViewModel
 import com.starpiece.typen.core.document.geometry.ElementTransform
 import com.starpiece.typen.core.document.geometry.PointEMU
@@ -11,6 +10,7 @@ import com.starpiece.typen.core.document.shape.LineStyle
 import com.starpiece.typen.core.document.shape.ShapeGeometry
 import com.starpiece.typen.core.document.shape.ShapeStyle
 import com.starpiece.typen.core.document.shape.ShapeType
+import com.starpiece.typen.core.testing.BaseTest
 import io.mockk.mockk
 import io.mockk.verify
 import org.junit.Assert.assertEquals

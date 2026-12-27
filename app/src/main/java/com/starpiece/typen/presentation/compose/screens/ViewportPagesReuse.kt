@@ -1,6 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens
 
-import com.starpiece.typen.presentation.rendering.PageViewport
+import com.starpiece.typen.core.rendering.PageViewport
 
 /**
  * 편집 캔버스의 가시 페이지 목록 정체성 유지 — 새로 산출한 목록이 직전 목록과 같으면 직전 인스턴스를 돌려준다.

@@ -11,7 +11,7 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.withKeyDown
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.BaseTest
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.presentation.compose.screens.EditorCanvasTestTags
 import org.junit.Rule
 import org.junit.Test

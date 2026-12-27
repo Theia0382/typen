@@ -1,24 +1,13 @@
 package com.starpiece.typen.di
 
-import com.starpiece.typen.domain.common.logging.Logger
-import com.starpiece.typen.presentation.logging.AndroidLogger
+import com.starpiece.typen.platform.logging.android.AndroidLogger
+import com.starpiece.typen.platform.logging.api.Logger
 import org.koin.dsl.module
 
 /**
- * Domain Layer 의존성 모듈
+ * 로깅 포트의 의존성 모듈
  *
- * Domain Layer의 독립적인 컴포넌트들을 Koin DI로 정의합니다.
- *
- * Clean Architecture 원칙:
- * - Domain Layer 인터페이스를 타입으로 사용
- * - Presentation Layer 구현체를 바인딩 (Logger)
- *
- * 의존성 그래프:
- * ```
- * Logger (Domain Interface)
- * ↑ 구현
- * AndroidLogger (Presentation)
- * ```
+ * 로깅 포트 `Logger`(`platform/logging/api`)에 Android 구현 `AndroidLogger`(`platform/logging/android`)를 바인딩합니다.
  *
  * 사용 예시:
  * ```kotlin
@@ -31,10 +20,7 @@ val domainModule = module {
  /**
  * Logger (Singleton)
  *
- * Domain Layer의 Logger 인터페이스를 Presentation Layer의 AndroidLogger 객체로 구현합니다.
- * Clean Architecture DIP (Dependency Inversion Principle) 준수:
- * - Domain Layer는 Logger 인터페이스에 의존
- * - Presentation Layer에서 AndroidLogger 구현 제공
+ * 로그 발신자는 Logger 포트에만 의존하고, 어떤 구현을 쓸지는 여기서 정합니다.
  *
  * AndroidLogger 는 앱의 로그 출력 지점인 단일 객체라 그대로 넘깁니다 — presentation 이 직접 부르는
  * 객체와 같은 인스턴스입니다.

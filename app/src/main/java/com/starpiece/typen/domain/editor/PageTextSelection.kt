@@ -9,7 +9,7 @@ import com.starpiece.typen.core.document.model.Page
 import com.starpiece.typen.core.document.model.PageId
 import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.core.document.model.textLength
-import com.starpiece.typen.domain.layout.model.CursorAffinity
+import com.starpiece.typen.core.layout.model.CursorAffinity
 
 /**
  * "표시 페이지가 담는 텍스트 전체" 또는 "선택이 걸친 시각 페이지 전 구간" 을 [Selection] 으로

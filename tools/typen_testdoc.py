@@ -23,7 +23,7 @@
                          document.json 이 Import 게이트의 2.x 합 상한을 넘는다)
   scale-mixed.typen      A4 100 페이지, 페이지마다 scale-text 와 같은 단락 10 개 + 본문 아래쪽 40 % 에 합성 손글씨 획 20 개,
                          10 · 20 · … · 100 쪽에 합성 사진 1600 × 1200, 1 쪽에 사각형 하나 (2.7)
-  --set formula — 수식 실기기 검증(앱 단위 테스트 자원으로도 커밋한다: app/src/test/resources/typen-formula/)
+  --set formula — 수식 실기기 검증(저장 모듈의 단위 테스트 자원으로도 커밋한다: core/storage/src/test/resources/typen-formula/)
   formula-inline.typen   A4 permanent 페이지 하나(4.1, 획 · 이미지 없음) — 결과 없는 인라인 수식(layout null)만 싣는다:
                          혼합 문장 단락(왼쪽 정렬) · 수식 많은 단락(줄바꿈) · 양쪽 정렬 단락 · 오류 수식 둘 · 줄보다 넓은 수식 ·
                          텍스트 Run 안 U+FFFC · 큰 글자(20 pt) 수식 단락, 이어서 수식 든 단락 40 개가 페이지 경계를 넘긴다

@@ -1,5 +1,7 @@
 package com.starpiece.typen.presentation.compose.screens.editor
 
+import com.starpiece.typen.core.layout.ViewportAnchor
+import com.starpiece.typen.core.layout.ViewportHoldAnchor
 import com.starpiece.typen.presentation.compose.screens.ViewportSkipReason
 import com.starpiece.typen.presentation.compose.screens.ViewportWriteRecorder
 import com.starpiece.typen.presentation.compose.screens.ViewportWriter
@@ -17,8 +19,6 @@ import com.starpiece.typen.core.document.model.PageSize
 import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.Selection
-import com.starpiece.typen.domain.layout.ViewportAnchor
-import com.starpiece.typen.domain.layout.ViewportHoldAnchor
 import com.starpiece.typen.core.document.geometry.PointEMU
 import org.junit.Rule
 import org.junit.Test
@@ -42,15 +42,15 @@ import org.robolectric.annotation.Config
  *
  * # 오라클 규율
  *
- * 기대값은 하네스 고정 기하와 위 식으로 손계산한다 — [com.starpiece.typen.presentation.rendering
- * .ViewportCalculator.computeAnchorCenteredTransform] 을 불러 기대값을 만들지 않는다.
+ * 기대값은 하네스 고정 기하와 위 식으로 손계산한다 —
+ * [com.starpiece.typen.core.rendering.ViewportCalculator.computeAnchorCenteredTransform] 을 불러 기대값을 만들지 않는다.
  *
  * @see PageNavigationGuardHarness
  * @see UndoRevealGuardTest
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w1280dp-h1280dp-land-mdpi")
-class ViewportHoldGuardTest : com.starpiece.typen.BaseTest() {
+class ViewportHoldGuardTest : com.starpiece.typen.core.testing.BaseTest() {
 
     @get:Rule
     val composeTestRule = createComposeRule()

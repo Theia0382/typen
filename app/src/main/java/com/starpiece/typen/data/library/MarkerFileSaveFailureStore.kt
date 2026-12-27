@@ -1,12 +1,12 @@
 package com.starpiece.typen.data.library
 
-import com.starpiece.typen.data.file.FileManager
-import com.starpiece.typen.domain.common.logging.Logger
-import com.starpiece.typen.domain.common.logging.NoOpLogger
+import com.starpiece.typen.core.storage.file.FileManager
 import com.starpiece.typen.domain.library.model.SaveFailureKind
 import com.starpiece.typen.domain.library.model.SaveFailureReason
 import com.starpiece.typen.domain.library.repository.SaveFailureRecord
 import com.starpiece.typen.domain.library.repository.SaveFailureStore
+import com.starpiece.typen.platform.logging.api.Logger
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -37,7 +37,7 @@ import java.io.File
  * @property json 마커 페이로드 직렬화용 Json
  * @property baseDirProvider 라이브러리 .typen 디렉토리 제공자 — 마커가 본문과 같은 디렉토리에
  *   놓인다는 위 "스캔 비오염" 논거의 전제라, 경로 SSoT
- *   ([com.starpiece.typen.data.file.LocalFileManager.getDefaultDirectory])를 상수 복제
+ *   ([com.starpiece.typen.core.storage.file.LocalFileManager.getDefaultDirectory])를 상수 복제
  *   대신 주입으로 공유한다
  *   ([com.starpiece.typen.data.library.index.LibraryIndexStore] 와 동형)
  * @property logger 마커 읽기 · 삭제 실패를 남기는 로깅 포트

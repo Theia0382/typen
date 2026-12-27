@@ -7,9 +7,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
-import com.starpiece.typen.domain.layout.model.RectPx
-import com.starpiece.typen.domain.layout.model.SelectionFragment
-import com.starpiece.typen.presentation.rendering.PageViewport
+import com.starpiece.typen.core.layout.model.RectPx
+import com.starpiece.typen.core.layout.model.SelectionFragment
+import com.starpiece.typen.core.rendering.PageViewport
 
 /**
  * 조합 구간 표지 Layer Composable — IME 가 아직 확정하지 않은 글자(조합 중인 글자) 아래에 밑줄을 긋는다.

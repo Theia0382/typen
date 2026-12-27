@@ -2,25 +2,25 @@ package com.starpiece.typen.application.autosave
 
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.BaseTest
-import com.starpiece.typen.data.file.LocalFileManager
+import com.starpiece.typen.core.document.testing.openDocumentForTest
+import com.starpiece.typen.core.layout.LayoutEngineImpl
+import com.starpiece.typen.core.layout.testing.LayoutEngineV2Fixtures
+import com.starpiece.typen.core.layout.testing.MockSingleLineBreaker
+import com.starpiece.typen.core.layout.testing.MockTextMeasurement
+import com.starpiece.typen.core.layout.testing.PromotionFixtures
+import com.starpiece.typen.core.storage.file.LocalFileManager
+import com.starpiece.typen.core.storage.repository.LocalDocumentRepository
+import com.starpiece.typen.core.storage.testing.testTypenSerializer
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.data.library.LocalLibraryRepository
 import com.starpiece.typen.data.library.MarkerFileSaveFailureStore
 import com.starpiece.typen.data.library.index.LibraryIndexStore
-import com.starpiece.typen.data.repository.LocalDocumentRepository
-import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
-import com.starpiece.typen.domain.common.logging.NoOpLogger
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.EphemeralPage
 import com.starpiece.typen.core.document.model.PageId
 import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.core.document.validation.DocumentValidator
 import com.starpiece.typen.domain.export.PdfExporter
-import com.starpiece.typen.domain.layout.LayoutEngineImpl
-import com.starpiece.typen.domain.layout.fixtures.LayoutEngineV2Fixtures
-import com.starpiece.typen.domain.layout.fixtures.MockSingleLineBreaker
-import com.starpiece.typen.domain.layout.fixtures.MockTextMeasurement
-import com.starpiece.typen.domain.layout.fixtures.PromotionFixtures
 import com.starpiece.typen.domain.library.fixtures.InMemoryPageFlowAxisStore
 import com.starpiece.typen.domain.library.fixtures.InMemoryViewportAnchorStore
 import com.starpiece.typen.domain.library.naming.DefaultFileNameGeneratorImpl
@@ -43,10 +43,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
 import com.starpiece.typen.core.document.testing.TestBodies
-import com.starpiece.typen.openDocumentForTest
 import com.starpiece.typen.generate
-import com.starpiece.typen.core.document.testing.TestImageLodEncoder
 import com.starpiece.typen.core.document.body.BodyLookup
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  * 격상(promote) 산출 문서 × 실 저장 경로 결합 가드 — I-PP3 검증기 정합화와 자동 저장 재설계가
@@ -98,7 +97,7 @@ class AutoSaveOverflowPersistenceIntegrationTest : BaseTest() {
 
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         fileManager = LocalFileManager(context)
-        val typenSerializer = TypenDocumentSerializer(TestImageLodEncoder)
+        val typenSerializer = testTypenSerializer()
         documentRepository = LocalDocumentRepository(fileManager, typenSerializer)
 
         val json = Json {

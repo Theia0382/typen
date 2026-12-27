@@ -1,17 +1,22 @@
 package com.starpiece.typen.data.library
 
-import com.starpiece.typen.data.serializer.OpenMode
+import com.starpiece.typen.core.document.testing.openDocumentForTest
+import com.starpiece.typen.core.document.testing.saveDocument
+import com.starpiece.typen.core.storage.file.FileManager
+import com.starpiece.typen.core.storage.file.LocalFileManager
+import com.starpiece.typen.core.storage.repository.LocalDocumentRepository
+import com.starpiece.typen.core.storage.serializer.DocumentSerializer
+import com.starpiece.typen.core.storage.serializer.OpenMode
+import com.starpiece.typen.core.storage.serializer.typen.TypenDocumentSerializer
+import com.starpiece.typen.core.storage.testing.deserializeDocument
+import com.starpiece.typen.core.storage.testing.serialize
+import com.starpiece.typen.core.storage.testing.testTypenSerializer
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.core.document.body.BodyOrigins
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.BaseTest
-import com.starpiece.typen.data.file.FileManager
-import com.starpiece.typen.data.file.LocalFileManager
 import com.starpiece.typen.data.library.index.LibraryIndexStore
-import com.starpiece.typen.data.repository.LocalDocumentRepository
-import com.starpiece.typen.data.serializer.DocumentSerializer
-import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.repository.DocumentRepository
 import com.starpiece.typen.domain.export.PdfExporter
@@ -48,12 +53,7 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
-import com.starpiece.typen.deserializeDocument
-import com.starpiece.typen.openDocumentForTest
 import com.starpiece.typen.generate
-import com.starpiece.typen.saveDocument
-import com.starpiece.typen.serialize
-import com.starpiece.typen.core.document.testing.TestImageLodEncoder
 import com.starpiece.typen.core.document.body.BodyLookup
 import com.starpiece.typen.core.document.repository.OpenedDocument
 
@@ -83,7 +83,7 @@ class LocalLibraryRepositoryCancellationTest : BaseTest() {
     private lateinit var applicationScope: CoroutineScope
     private lateinit var callerScope: CoroutineScope
 
-    private val typenSerializer = TypenDocumentSerializer(TestImageLodEncoder)
+    private val typenSerializer = testTypenSerializer()
 
     /** 이번 테스트가 취소할 호출 Job — 훅이 켜지면 훅 자리에서 이 Job 을 취소한다. */
     private val callerJob = AtomicReference<Job?>(null)

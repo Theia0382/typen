@@ -1,6 +1,13 @@
 package com.starpiece.typen.presentation.compose.screens
 
 import com.starpiece.typen.core.document.model.PermanentPage
+import com.starpiece.typen.core.layout.LayoutEngine
+import com.starpiece.typen.core.layout.PageFlowAxis
+import com.starpiece.typen.core.layout.TransformState
+import com.starpiece.typen.core.layout.ViewportAnchor
+import com.starpiece.typen.core.layout.ViewportHoldAnchor
+import com.starpiece.typen.core.rendering.ViewportCalculator
+import com.starpiece.typen.core.rendering.ViewportManagerImpl
 import com.starpiece.typen.domain.editor.Cursor
 import androidx.compose.ui.unit.IntSize
 import com.google.common.truth.Truth.assertThat
@@ -14,19 +21,12 @@ import com.starpiece.typen.core.document.model.ShapeElement
 import com.starpiece.typen.core.document.shape.ShapeGeometry
 import com.starpiece.typen.domain.editor.RevealArea
 import com.starpiece.typen.domain.editor.RevealTarget
-import com.starpiece.typen.domain.layout.LayoutEngine
-import com.starpiece.typen.domain.layout.PageFlowAxis
-import com.starpiece.typen.domain.layout.TransformState
-import com.starpiece.typen.domain.layout.ViewportAnchor
-import com.starpiece.typen.domain.layout.ViewportHoldAnchor
 import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.core.document.geometry.RectEMU
 import com.starpiece.typen.core.document.shape.ShapeStyle
 import com.starpiece.typen.core.document.shape.ShapeType
 import com.starpiece.typen.presentation.compose.screens.editor.PageNavigationGuardHarness
 import com.starpiece.typen.presentation.input.InputMode
-import com.starpiece.typen.presentation.rendering.ViewportCalculator
-import com.starpiece.typen.presentation.rendering.ViewportManagerImpl
 import io.mockk.mockk
 import org.junit.Test
 

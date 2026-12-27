@@ -14,7 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.starpiece.typen.presentation.compose.theme.TypenTheme
+import com.starpiece.typen.core.ui.theme.TypenTheme
 
 /**
  * 페이지 썸네일 아이템 (Composable)

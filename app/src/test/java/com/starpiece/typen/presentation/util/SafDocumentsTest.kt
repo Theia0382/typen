@@ -5,7 +5,7 @@ import android.database.MatrixCursor
 import android.net.Uri
 import android.provider.OpenableColumns
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.BaseTest
+import com.starpiece.typen.core.testing.BaseTest
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify

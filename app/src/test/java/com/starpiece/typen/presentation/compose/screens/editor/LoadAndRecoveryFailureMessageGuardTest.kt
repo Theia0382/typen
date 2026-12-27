@@ -3,14 +3,15 @@ package com.starpiece.typen.presentation.compose.screens.editor
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.application.autosave.AutoSaveController
-import com.starpiece.typen.data.file.LocalFileManager
+import com.starpiece.typen.core.document.testing.openDocumentForTest
+import com.starpiece.typen.core.document.testing.saveDocument
+import com.starpiece.typen.core.storage.file.LocalFileManager
+import com.starpiece.typen.core.storage.repository.LocalDocumentRepository
+import com.starpiece.typen.core.storage.testing.testTypenSerializer
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.data.library.MarkerFileSaveFailureStore
 import com.starpiece.typen.data.library.SidecarRecoverySnapshotStore
-import com.starpiece.typen.data.repository.LocalDocumentRepository
-import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
-import com.starpiece.typen.domain.common.logging.NoOpLogger
 import com.starpiece.typen.core.document.exception.DomainInvariantViolation
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.exception.DeserializationException
@@ -31,9 +32,7 @@ import org.robolectric.annotation.Config
 import java.io.File
 import java.io.RandomAccessFile
 import com.starpiece.typen.core.document.testing.TestBodies
-import com.starpiece.typen.openDocumentForTest
-import com.starpiece.typen.saveDocument
-import com.starpiece.typen.core.document.testing.TestImageLodEncoder
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  * 로드 실패 다이얼로그 · 복구 제안 modal 문면 가드 — 실 저장 스택이 만든 실패를 문면 함수에 넣는다.
@@ -64,7 +63,7 @@ class LoadAndRecoveryFailureMessageGuardTest : BaseTest() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         fileManager = LocalFileManager(context)
         baseDir = File(fileManager.getDefaultDirectory()).apply { mkdirs() }
-        val serializer = TypenDocumentSerializer(TestImageLodEncoder)
+        val serializer = testTypenSerializer()
         documentRepository = LocalDocumentRepository(fileManager, serializer)
         val json = Json {
             prettyPrint = false

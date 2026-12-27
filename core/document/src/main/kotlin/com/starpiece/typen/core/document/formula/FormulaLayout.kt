@@ -83,7 +83,7 @@ sealed interface FormulaItem {
     ) : FormulaItem
 }
 
-/** 글리프의 폰트 — 수식 엔진에 등록한 폰트. 자산 파일과의 대응은 presentation 한 곳이 갖는다. */
+/** 글리프의 폰트 — 수식 엔진에 등록한 폰트. 자산 파일과의 대응은 `core/formula` 한 곳이 갖는다. */
 @Serializable
 enum class FormulaFont {
     /** 수식 폰트. */

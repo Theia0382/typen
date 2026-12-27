@@ -203,8 +203,8 @@ class BundledLicenseNoticeGuardTest {
     private companion object {
         const val NOTICE_FILE = "app/src/main/assets/LICENSE.txt"
 
-        const val LOCK_FILE = "app/src/main/rust/typen-formula/Cargo.lock"
-        const val EXCLUDED_FILE = "app/src/main/rust/typen-formula/notice-excluded.txt"
+        const val LOCK_FILE = "core/formula/src/main/rust/typen-formula/Cargo.lock"
+        const val EXCLUDED_FILE = "core/formula/src/main/rust/typen-formula/notice-excluded.txt"
 
         const val CONVENTION_PLUGINS = "build-logic/src/main/kotlin"
 
@@ -268,9 +268,9 @@ class BundledLicenseNoticeGuardTest {
             "androidx.compose.material:material-icons-extended" to "AndroidX",
             "androidx.compose.foundation:foundation" to "AndroidX",
             "androidx.compose.foundation:foundation-layout" to "AndroidX",
-            "androidx.activity:activity-compose:1.9.0" to "AndroidX",
-            "androidx.lifecycle:lifecycle-viewmodel-compose:2.7.0" to "AndroidX",
-            "androidx.lifecycle:lifecycle-runtime-compose:2.7.0" to "AndroidX",
+            "libs.androidx.activity.compose" to "AndroidX",
+            "libs.androidx.lifecycle.viewmodel.compose" to "AndroidX",
+            "libs.androidx.lifecycle.runtime.compose" to "AndroidX",
             "libs.androidx.core.ktx" to "AndroidX",
             "libs.androidx.appcompat" to "AndroidX",
             "libs.material" to "Material Components for Android",

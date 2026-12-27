@@ -20,9 +20,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.starpiece.typen.BuildConfig
 import com.starpiece.typen.application.viewmodel.element.BoundaryBlock
-import com.starpiece.typen.presentation.layout.screenLengthToContentPx
-import com.starpiece.typen.presentation.logging.AndroidLogger
-import com.starpiece.typen.presentation.rendering.PageViewport
+import com.starpiece.typen.core.layout.screenLengthToContentPx
+import com.starpiece.typen.core.rendering.PageViewport
+import com.starpiece.typen.platform.logging.android.AndroidLogger
 import kotlinx.coroutines.flow.collectLatest
 
 /**

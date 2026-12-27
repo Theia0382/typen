@@ -18,9 +18,9 @@ import java.io.File
  *
  * 1. `import android.` · `import androidx.` 가 없다
  * 2. 주석 · 문자열을 뺀 코드에 정규화 이름 `android.…` · `androidx.…` 사용이 없다(import 없는 FQN 사용 차단)
- * 3. presentation 의존 방향 — `presentation/gesture` 는 presentation 중 `presentation.input.` 만 import 하고,
- *    `presentation/input` 은 presentation 을 import 하지 않으며, `domain/common/input` 은 presentation · application · data 를
- *    import 하지 않는다
+ * 3. 앱 안의 의존 — `presentation/gesture` 는 [GESTURE_ALLOWED] 만, `presentation/input` 은 [INPUT_ALLOWED] 만 import 하고,
+ *    `domain/common/input` 은 앱의 다른 코드를 import 하지 않는다. 막을 것이 아니라 허용할 것을 적으므로, 렌더링 · 화면 코드가
+ *    다른 모듈로 옮겨 가 이름이 바뀌어도 계속 막힌다
  * 4. 스캔 파일 수 하한(디렉터리별 1 이상, 합계 18) — 경로가 빗나가 아무것도 읽지 않고 통과하는 것을 막는다
  *
  * 정규식이 무력화되면 위 단언이 영구 GREEN 이 되므로, 마지막 테스트가 같은 정규식으로 양성 · 음성 견본을 대조한다. 게이트가
@@ -39,9 +39,11 @@ class GesturePurityGateTest {
     private val frameworkImportRegex = Regex("""^import (android|androidx)\.""", RegexOption.MULTILINE)
     private val frameworkQualifiedNameRegex = Regex("""\b(android|androidx)\.[A-Za-z]""")
 
-    private val presentationImportRegex = Regex("""^import com\.starpiece\.typen\.presentation\.(\S+)""", RegexOption.MULTILINE)
-    private val upperLayerImportRegex =
-        Regex("""^import com\.starpiece\.typen\.(presentation|application|data)\.""", RegexOption.MULTILINE)
+    private val appImportRegex = Regex("""^import com\.starpiece\.typen\.(\S+)""", RegexOption.MULTILINE)
+
+    /** [source] 의 앱 안 import 가운데 [allowed](앱 패키지 아래 이름의 머리)에 들지 않는 것. */
+    private fun disallowedImports(source: String, allowed: List<String>): List<String> =
+        appImportRegex.findAll(source).map { it.groupValues[1] }.filterNot { name -> allowed.any(name::startsWith) }.toList()
 
     private fun ktFiles(dir: File): List<File> =
         dir.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
@@ -72,30 +74,11 @@ class GesturePurityGateTest {
     }
 
     @Test
-    fun `gesture package imports only the input package from presentation`() {
-        val offenders = ktFiles(gestureDir).flatMap { file ->
-            presentationImportRegex.findAll(file.readText())
-                .map { it.groupValues[1] }
-                .filterNot { it.startsWith("input.") || it.startsWith("gesture.") }
-                .map { "${file.path}: presentation.$it" }
-                .toList()
-        }
-        assertThat(offenders).isEmpty()
-    }
-
-    @Test
-    fun `input package imports nothing from presentation`() {
-        val offenders = ktFiles(inputDir).flatMap { file ->
-            presentationImportRegex.findAll(file.readText()).map { "${file.path}: ${it.value}" }.toList()
-        }
-        assertThat(offenders).isEmpty()
-    }
-
-    @Test
-    fun `pointer kind package imports no upper layer`() {
-        val offenders = ktFiles(pointerKindDir).flatMap { file ->
-            upperLayerImportRegex.findAll(file.readText()).map { "${file.path}: ${it.value}" }.toList()
-        }
+    fun `gesture module imports only allowed app packages`() {
+        val offenders = listOf(gestureDir to GESTURE_ALLOWED, inputDir to INPUT_ALLOWED, pointerKindDir to emptyList())
+            .flatMap { (dir, allowed) ->
+                ktFiles(dir).flatMap { file -> disallowedImports(file.readText(), allowed).map { "${file.path}: $it" } }
+            }
         assertThat(offenders).isEmpty()
     }
 
@@ -107,7 +90,7 @@ class GesturePurityGateTest {
     fun `gate regexes match violations and not others`() {
         assertThat(frameworkImportRegex.containsMatchIn("import android.os.SystemClock")).isTrue()
         assertThat(frameworkImportRegex.containsMatchIn("import androidx.compose.runtime.Composable")).isTrue()
-        assertThat(frameworkImportRegex.containsMatchIn("import com.starpiece.typen.domain.layout.model.PointPx")).isFalse()
+        assertThat(frameworkImportRegex.containsMatchIn("import com.starpiece.typen.core.layout.model.PointPx")).isFalse()
 
         assertThat(frameworkQualifiedNameRegex.containsMatchIn(kotlinCodeOnly("""    android.util.Log.d(TAG, "x")"""))).isTrue()
         assertThat(frameworkQualifiedNameRegex.containsMatchIn(kotlinCodeOnly("    val id = android.R.string.ok"))).isTrue()
@@ -115,9 +98,27 @@ class GesturePurityGateTest {
         assertThat(frameworkQualifiedNameRegex.containsMatchIn(kotlinCodeOnly("/** androidx `PointerType` 에 의존하지 않도록 */"))).isFalse()
         assertThat(frameworkQualifiedNameRegex.containsMatchIn(kotlinCodeOnly("""val action = "android.intent""""))).isFalse()
 
-        assertThat(presentationImportRegex.find("import com.starpiece.typen.presentation.rendering.PageLocalHit")?.groupValues?.get(1))
-            .isEqualTo("rendering.PageLocalHit")
-        assertThat(upperLayerImportRegex.containsMatchIn("import com.starpiece.typen.presentation.input.InputMode")).isTrue()
-        assertThat(upperLayerImportRegex.containsMatchIn("import com.starpiece.typen.domain.layout.model.PointPx")).isFalse()
+        assertThat(disallowedImports("import com.starpiece.typen.core.rendering.PageLocalHit", GESTURE_ALLOWED))
+            .containsExactly("core.rendering.PageLocalHit")
+        assertThat(disallowedImports("import com.starpiece.typen.presentation.compose.screens.EditorCanvas", GESTURE_ALLOWED)).hasSize(1)
+        assertThat(disallowedImports("import com.starpiece.typen.core.ui.theme.TypenTheme", GESTURE_ALLOWED)).hasSize(1)
+        assertThat(disallowedImports("import com.starpiece.typen.presentation.input.InputMode", GESTURE_ALLOWED)).isEmpty()
+        assertThat(disallowedImports("import com.starpiece.typen.presentation.input.InputMode", INPUT_ALLOWED)).hasSize(1)
+        assertThat(disallowedImports("import com.starpiece.typen.core.layout.model.PointPx", GESTURE_ALLOWED)).isEmpty()
+    }
+
+    private companion object {
+        /** 제스처 엔진이 써도 되는 앱 패키지 — 문서 모델과 좌표, 포인터 종류, 선택 핸들의 끝, 입력 모드. */
+        val GESTURE_ALLOWED = listOf(
+            "core.document.",
+            "core.layout.model.",
+            "domain.common.input.",
+            "domain.editor.SelectionEdge",
+            "presentation.gesture.",
+            "presentation.input.",
+        )
+
+        /** 입력 모드가 써도 되는 앱 패키지. */
+        val INPUT_ALLOWED = listOf("core.document.")
     }
 }

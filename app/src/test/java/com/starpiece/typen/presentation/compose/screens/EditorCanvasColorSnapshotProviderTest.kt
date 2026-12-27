@@ -17,7 +17,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.core.document.testing.TestBodies
 import com.starpiece.typen.application.viewmodel.EditorViewModel
 import com.starpiece.typen.core.document.body.BodyKey
@@ -30,6 +29,11 @@ import com.starpiece.typen.core.document.body.StrokeBody
 import com.starpiece.typen.core.document.body.StrokeBodyKey
 import com.starpiece.typen.core.document.model.ElementId
 import com.starpiece.typen.core.document.model.PageElement
+import com.starpiece.typen.core.layout.PageFlowAxis
+import com.starpiece.typen.core.rendering.ViewportManagerImpl
+import com.starpiece.typen.core.rendering.image.cache.ScreenOriginalBitmaps
+import com.starpiece.typen.core.rendering.testing.NoOpRenderingPipeline
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.editor.EditorEngineImpl
 import com.starpiece.typen.domain.editor.fixtures.StubLayoutEngine
 import com.starpiece.typen.core.document.stroke.PenType
@@ -52,12 +56,8 @@ import com.starpiece.typen.core.document.model.Run
 import com.starpiece.typen.core.document.model.RunId
 import com.starpiece.typen.core.document.model.TextFlow
 import com.starpiece.typen.domain.editor.model.SimpleTextFormat
-import com.starpiece.typen.domain.layout.PageFlowAxis
 import com.starpiece.typen.presentation.compose.toolbar.DocumentColorSnapshot
-import com.starpiece.typen.presentation.image.cache.ScreenOriginalBitmaps
 import com.starpiece.typen.presentation.input.InputMode
-import com.starpiece.typen.presentation.rendering.ViewportManagerImpl
-import com.starpiece.typen.presentation.rendering.fixtures.NoOpRenderingPipeline
 import io.mockk.mockk
 import kotlin.math.abs
 import kotlinx.coroutines.CompletableDeferred

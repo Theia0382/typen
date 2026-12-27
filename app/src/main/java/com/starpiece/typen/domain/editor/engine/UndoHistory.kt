@@ -1,6 +1,7 @@
 package com.starpiece.typen.domain.editor.engine
 
 import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.layout.LayoutEngine
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.DocumentSnapshot
 import com.starpiece.typen.domain.editor.EditorCommand
@@ -9,7 +10,6 @@ import com.starpiece.typen.domain.editor.ExecutionOutcome
 import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.domain.editor.UndoStack
 import com.starpiece.typen.domain.editor.computeRevealTarget
-import com.starpiece.typen.domain.layout.LayoutEngine
 
 /**
  * Undo / Redo 복원과 IME 조합 취소 롤백 (editor Spec §10 · §11.1).

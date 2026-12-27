@@ -10,7 +10,7 @@ import org.junit.Test
 
 /**
  * 단위 테스트 — [EditorEngine.extractSelectedFragment] (`EditorEngineImpl` → [SelectionFragment.extract]
- * 위임)의 평문([com.starpiece.typen.domain.editor.fragment.FlowFragment.plainText]). 수식이 없는 문서의 평문이
+ * 위임)의 평문([com.starpiece.typen.core.document.fragment.FlowFragment.plainText]). 수식이 없는 문서의 평문이
  * 선택 범위의 문단 텍스트를 문단 경계마다 `"\n"` 1 자로 이은 것과 글자 단위로 같은지 지킨다.
  */
 class EditorEngineImplExtractSelectedFragmentTest {

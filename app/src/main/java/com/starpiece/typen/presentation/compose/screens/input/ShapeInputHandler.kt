@@ -3,9 +3,9 @@ package com.starpiece.typen.presentation.compose.screens.input
 import com.starpiece.typen.BuildConfig
 import com.starpiece.typen.application.viewmodel.ShapeViewModel
 import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.core.rendering.PageLocalHit
+import com.starpiece.typen.platform.logging.android.AndroidLogger
 import com.starpiece.typen.presentation.gesture.FingerPenTouch
-import com.starpiece.typen.presentation.logging.AndroidLogger
-import com.starpiece.typen.presentation.rendering.PageLocalHit
 
 /**
  * 도형 그리기 — 첫 점의 페이지가 도형을 소유하고, 끝점은 그 페이지 기준 page-local EMU 다.

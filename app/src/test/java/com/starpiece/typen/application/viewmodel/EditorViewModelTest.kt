@@ -2,10 +2,10 @@ package com.starpiece.typen.application.viewmodel
 
 import androidx.lifecycle.viewModelScope
 import com.starpiece.typen.application.autosave.AutoSaveDeps
-import com.starpiece.typen.domain.common.logging.Logger
-import com.starpiece.typen.domain.common.logging.NoOpLogger
 import com.starpiece.typen.core.document.exception.DomainInvariantViolation
-import com.starpiece.typen.createPermanentPage
+import com.starpiece.typen.core.document.fragment.FlowFragment
+import com.starpiece.typen.core.document.fragment.FragmentParagraph
+import com.starpiece.typen.core.document.fragment.FragmentPiece
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.DocumentId
 import com.starpiece.typen.core.document.model.ElementId
@@ -22,14 +22,16 @@ import com.starpiece.typen.core.document.model.Run
 import com.starpiece.typen.core.document.model.RunId
 import com.starpiece.typen.core.document.model.ShapeElement
 import com.starpiece.typen.core.document.model.TextFlow
+import com.starpiece.typen.core.document.testing.createPermanentPage
+import com.starpiece.typen.core.layout.LayoutEngine
+import com.starpiece.typen.core.layout.ViewportAnchor
+import com.starpiece.typen.core.layout.ViewportHoldAnchor
+import com.starpiece.typen.core.layout.exception.PromotionFailureException
+import com.starpiece.typen.core.layout.model.CursorAffinity
 import com.starpiece.typen.domain.library.repository.LibraryRepository
 import com.starpiece.typen.domain.library.repository.NoOpRecoverySnapshotStore
 import com.starpiece.typen.domain.library.repository.NoOpSaveFailureStore
-import com.starpiece.typen.domain.layout.LayoutEngine
-import com.starpiece.typen.domain.layout.model.CursorAffinity
 import com.starpiece.typen.core.document.geometry.ElementTransform
-import com.starpiece.typen.domain.layout.ViewportAnchor
-import com.starpiece.typen.domain.layout.ViewportHoldAnchor
 import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.core.document.geometry.RectEMU
 import com.starpiece.typen.core.document.shape.ShapeGeometry
@@ -49,10 +51,6 @@ import com.starpiece.typen.domain.editor.CursorTarget
 import com.starpiece.typen.domain.editor.OverlayAddResult
 import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.domain.editor.TextFormatPatch
-import com.starpiece.typen.domain.editor.fragment.FlowFragment
-import com.starpiece.typen.domain.editor.fragment.FragmentParagraph
-import com.starpiece.typen.domain.editor.fragment.FragmentPiece
-import com.starpiece.typen.domain.layout.exception.PromotionFailureException
 import com.starpiece.typen.core.document.model.TextFormat
 import com.starpiece.typen.domain.editor.DocumentSnapshot
 import io.mockk.coVerify
@@ -86,6 +84,8 @@ import org.junit.Test
 import com.starpiece.typen.core.document.testing.TestBodies
 import com.starpiece.typen.installDocument
 import com.starpiece.typen.installRecoveredDocument
+import com.starpiece.typen.platform.logging.api.Logger
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 import com.starpiece.typen.saveDocument
 
 /**

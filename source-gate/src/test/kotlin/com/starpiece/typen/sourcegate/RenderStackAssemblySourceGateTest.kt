@@ -23,6 +23,8 @@ import java.io.File
  *   `AndroidTextMeasurement` · `AndroidLineBreaker` · `PaintPool.measurement(`)
  * - **소비 결선**: PDF 내보내기 · 썸네일 생성이 `assembleIsolated(` 를, 편집 스코프가 앱 수명 비트맵 캐시를 넘기는
  *   `assemble(document, imageBitmapCache)` 를 부른다
+ * - **재-layout 문서**: 조립 함수가 렌더러를 만들기 전에 문서를 다시 레이아웃해 그 결과를 돌려주고, 편집 스코프가 디스크의 원본이
+ *   아니라 그 문서를 넘긴다. 어긋나면 화면이 다른 엔진의 배치를 그린다
  *
  * 대조 leg 가 판정식의 공허함을 막는다 — 스캔 파일 수 하한, 뽑은 구현 클래스 집합이 알려진 7개를 포함, 각 토큰이 조립
  * 함수 파일에서 실제로 잡힘, 주석 · 선언 표본은 잡지 않음.
@@ -82,6 +84,47 @@ class RenderStackAssemblySourceGateTest {
         assertWithMessage("$PRESENTATION_MODULE_FILE 의 조립기 등록").that(diCode).containsMatch(DI_ASSEMBLER_FORMULA_ARGS.pattern)
     }
 
+    /**
+     * 렌더 스택 조립 함수가 `layoutEngine.layoutDocument(document)` 산출을 렌더러 생성보다 먼저 만들어
+     * `RenderStack(document = ...)` 로 반환하고, `ViewModelModule` EditorDependencies scoped factory 가 그 조립 산출의
+     * 문서를 `EditorDependencies(document = ...)` 로 넘기는 결선.
+     */
+    @Test
+    fun `조립 함수는 재-layout 문서를 만들어 돌려주고 편집 스코프가 그것을 넘긴다`() {
+        val assemblerCode = mainSources.getValue(ASSEMBLER_FILE)
+        val viewModelModuleCode = mainSources.getValue(VIEW_MODEL_MODULE_FILE)
+        val relayout = Regex("""val\s+laidOutDocument\s*=\s*layoutEngine\.layoutDocument\(\s*document\s*\)""")
+            .find(assemblerCode)
+        assertWithMessage(
+            "RenderStackAssembler 소스에서 layoutEngine.layoutDocument(document) 호출을 찾지 못했다 —" +
+                " 조립 함수가 재-layout 산출을 만들지 않는다"
+        ).that(relayout).isNotNull()
+
+        val firstRendererConstruction = Regex(
+            """\b(?:TextRendererImpl\s*\{|(?:HandwritingRenderer|ShapeRendererImpl|ImageRendererImpl|BackgroundRendererImpl|""" +
+                """DefaultPageRenderer|RenderingPipelineImpl)\s*\()"""
+        ).find(assemblerCode)
+        assertWithMessage("RenderStackAssembler 소스에서 렌더러 생성을 찾지 못했다")
+            .that(firstRendererConstruction).isNotNull()
+        assertWithMessage(
+            "재-layout 이 렌더러 생성보다 뒤에 있다 — 렌더러를 조립하기 전에 렌더 대상 문서를 확정해야 한다"
+        ).that(relayout!!.range.first).isLessThan(firstRendererConstruction!!.range.first)
+
+        assertWithMessage(
+            "RenderStackAssembler 소스에서 RenderStack(document = laidOutDocument, 결선을 찾지 못했다 — 재-layout" +
+                " 산출을 만들어도 스택이 입력 document 를 그대로 반환하면 그 산출은 폐기된 계산이다"
+        )
+            .that(assemblerCode)
+            .containsMatch("""RenderStack\(\s*document\s*=\s*laidOutDocument\s*,""")
+
+        assertWithMessage(
+            "ViewModelModule 소스에서 EditorDependencies(document = stack.document, 결선을 찾지 못했다 —" +
+                " 조립 산출의 재-layout 문서를 버리고 디스크 원본 document 를 넘기면 화면이 다른 엔진의 chain 을 그린다"
+        )
+            .that(viewModelModuleCode)
+            .containsMatch("""EditorDependencies\(\s*document\s*=\s*stack\.document\s*,""")
+    }
+
     @Test
     fun `대조 - 뽑은 렌더러 구현은 알려진 일곱 클래스를 포함한다`() {
         assertWithMessage("main 선언에서 뽑은 렌더 인터페이스 구현 클래스")
@@ -103,10 +146,10 @@ class RenderStackAssemblySourceGateTest {
         assertThat(constructionOf("TextRendererImpl").containsMatchIn("val t = TextRendererImpl { dpi -> pool(dpi) }")).isTrue()
         assertThat(token.containsMatchIn("class ShapeRendererImpl : ShapeRenderer {")).isFalse()
         assertThat(constructionOf("LayoutEngineImpl").containsMatchIn("class LayoutEngineImpl(\n    val x: Int\n)")).isFalse()
-        assertThat(token.containsMatchIn("import com.starpiece.typen.presentation.shape.rendering.ShapeRendererImpl\n")).isFalse()
+        assertThat(token.containsMatchIn("import com.starpiece.typen.core.rendering.shape.rendering.ShapeRendererImpl\n")).isFalse()
         assertThat(token.containsMatchIn(stripKotlinComments("/** [ShapeRendererImpl()] 예시 */ val y = 1"))).isFalse()
         assertThat(token.containsMatchIn("val s: ShapeRendererImpl = get()")).isFalse()
-        assertThat(token.containsMatchIn("val s = com.starpiece.typen.presentation.shape.rendering.ShapeRendererImpl()")).isTrue()
+        assertThat(token.containsMatchIn("val s = com.starpiece.typen.core.rendering.shape.rendering.ShapeRendererImpl()")).isTrue()
         assertThat(token.containsMatchIn("factoryOf(::ShapeRendererImpl)")).isTrue()
         assertThat(token.containsMatchIn("val k = ShapeRendererImpl::class")).isFalse()
         assertThat(ANONYMOUS_RENDERER.containsMatchIn("val r = object : ShapeRenderer {")).isTrue()
@@ -127,7 +170,7 @@ class RenderStackAssemblySourceGateTest {
         /** 스캔 파일 수 하한 — 실측(약 480)의 여유. 범위가 통째로 비는 공허 통과만 막는다. */
         const val MIN_SCANNED_FILES = 200
 
-        const val ASSEMBLER_FILE = "presentation/rendering/assembly/RenderStackAssembler.kt"
+        const val ASSEMBLER_FILE = "core/rendering/assembly/RenderStackAssembler.kt"
         const val PDF_EXPORTER_FILE = "presentation/export/PdfExporterImpl.kt"
         const val THUMBNAIL_GENERATOR_FILE = "presentation/library/thumbnail/CanvasThumbnailGenerator.kt"
         const val VIEW_MODEL_MODULE_FILE = "di/ViewModelModule.kt"

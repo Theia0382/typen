@@ -10,10 +10,10 @@ import com.starpiece.typen.core.document.model.RunId
 import com.starpiece.typen.core.document.model.TextFlow
 import com.starpiece.typen.core.document.model.TextFormat
 import com.starpiece.typen.core.document.plainText
+import com.starpiece.typen.core.layout.model.CursorAffinity
 import com.starpiece.typen.domain.editor.fixtures.DocumentBuilderResult
 import com.starpiece.typen.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.typen.domain.editor.fixtures.StubLayoutEngine
-import com.starpiece.typen.domain.layout.model.CursorAffinity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame

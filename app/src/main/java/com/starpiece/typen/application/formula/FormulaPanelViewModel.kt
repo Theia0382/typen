@@ -9,13 +9,13 @@ import com.starpiece.typen.core.document.formula.FormulaTypesetResult
 import com.starpiece.typen.core.document.formula.FormulaTypesetter
 import com.starpiece.typen.core.document.model.FormulaPiece
 import com.starpiece.typen.core.document.model.TextFormat
-import com.starpiece.typen.domain.common.logging.Logger
-import com.starpiece.typen.domain.common.logging.NoOpLogger
 import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.domain.editor.EditorResult
 import com.starpiece.typen.domain.editor.ExecutionOutcome
 import com.starpiece.typen.domain.editor.FormulaTarget
 import com.starpiece.typen.domain.editor.orderSelectionByDocumentPosition
+import com.starpiece.typen.platform.logging.api.Logger
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel

@@ -12,6 +12,12 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tracing.trace
+import com.starpiece.typen.core.layout.model.PointPx
+import com.starpiece.typen.core.layout.pageLocalToContentPx
+import com.starpiece.typen.core.rendering.InputCoordinateResolver
+import com.starpiece.typen.core.rendering.StrokePathGenerator
+import com.starpiece.typen.core.rendering.handwriting.rendering.BrushPathBuilder
+import com.starpiece.typen.core.rendering.toMediaRectF
 import com.starpiece.typen.domain.common.tracing.TraceSectionNames
 import com.starpiece.typen.application.viewmodel.EraserCursorState
 import com.starpiece.typen.application.viewmodel.HandwritingViewModel
@@ -22,12 +28,6 @@ import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.PageId
 import com.starpiece.typen.domain.handwriting.model.PenConfig
 import com.starpiece.typen.core.document.geometry.CoordinateSystem
-import com.starpiece.typen.domain.layout.model.PointPx
-import com.starpiece.typen.presentation.handwriting.rendering.BrushPathBuilder
-import com.starpiece.typen.presentation.layout.pageLocalToContentPx
-import com.starpiece.typen.presentation.layout.toMediaRectF
-import com.starpiece.typen.presentation.rendering.InputCoordinateResolver
-import com.starpiece.typen.presentation.rendering.StrokePathGenerator
 
 /**
  * 손글씨 live preview + ERASER 시각 커서 시각화 Layer Composable.
@@ -59,7 +59,7 @@ import com.starpiece.typen.presentation.rendering.StrokePathGenerator
  *    page-local pixel 변환을 담당 ([com.starpiece.typen.core.document.geometry.CoordinateSystem.emuToPixel]
  *    SSoT). 본 Layer 는 owner 원점을 [android.graphics.Canvas.translate] 로 적용하고, owner
  *    page 사각형([resolveOwnerPageClipPx] — committed clip 과 같은
- *    [com.starpiece.typen.presentation.layout.toMediaRectF] 산출점)으로
+ *    [com.starpiece.typen.core.rendering.toMediaRectF] 산출점)으로
  *    [android.graphics.Canvas.clipRect] 해 page 밖으로 나간 잉크를 표시에서만 잘라낸다(저장 좌표
  *    무가공 — [LiveStrokeState.points] 는 page 밖 좌표를 허용한다).
  * 4. **PenType 분기 시각화** ([drawInkPreviewContent] 위임):
@@ -69,7 +69,7 @@ import com.starpiece.typen.presentation.rendering.StrokePathGenerator
  *    - **PRESSURE_PEN** → [StrokePathGenerator.generateOutlinePath] (variable-width outline path —
  *      필압 반영) + [android.graphics.Paint.Style.FILL] (path 안 width 인코딩).
  * 5. **ERASER 커서 시각화** ([drawEraserCursorContent] 위임) — 중심은 위치 계산 권위
- *    [com.starpiece.typen.presentation.layout.pageLocalToContentPx] 로 owner 원점 위에, 반경은
+ *    [com.starpiece.typen.core.layout.pageLocalToContentPx] 로 owner 원점 위에, 반경은
  *    [com.starpiece.typen.core.document.geometry.CoordinateSystem.emuToPixel] 로
  *    [com.starpiece.typen.application.viewmodel.EraserCursorState.radiusEmu](실제 히트 반경)
  *    를 그대로 환산한다 — 시각 원과 실제 지워지는 범위가 동일 값 소비로 일치한다(SSoT).
@@ -109,8 +109,8 @@ import com.starpiece.typen.presentation.rendering.StrokePathGenerator
  * | page-local EMU ([com.starpiece.typen.core.document.stroke.StrokePoint]) | [StrokePathGenerator.generateOutlinePath] / [StrokePathGenerator.generateCenterPath] 안 [com.starpiece.typen.core.document.geometry.CoordinateSystem.emuToPixel] | [com.starpiece.typen.core.document.geometry.CoordinateSystem] SSoT |
  * | page-local pixel ([android.graphics.Path] 안) | nativeCanvas.translate(ownerPageOriginContentPx.x, ownerPageOriginContentPx.y) | [InputCoordinateResolver.pageOriginContentPx] SSoT |
  * | content space pixel ([android.graphics.Canvas.drawPath] 적용) | 결과 좌표 = ownerPageOriginContentPx + page-local pixel | [InputCoordinateResolver.pageOriginContentPx] SSoT |
- * | owner page 사각형 clip(page-local EMU `[0,W]×[0,H]` → pixel) | [resolveOwnerPageClipPx] → [com.starpiece.typen.presentation.layout.toMediaRectF], translate 뒤 [android.graphics.Canvas.clipRect] | committed clip([com.starpiece.typen.presentation.rendering.DefaultPageRenderer])과 같은 `toMediaRectF` 산출점·같은 dpi |
- * | ERASER 커서 중심(page-local EMU, [com.starpiece.typen.application.viewmodel.EraserCursorState.center]) | [com.starpiece.typen.presentation.layout.pageLocalToContentPx] (ownerPageOriginContentPx · 레이어 dpi) | 위치 계산 권위 |
+ * | owner page 사각형 clip(page-local EMU `[0,W]×[0,H]` → pixel) | [resolveOwnerPageClipPx] → [com.starpiece.typen.core.rendering.toMediaRectF], translate 뒤 [android.graphics.Canvas.clipRect] | committed clip([com.starpiece.typen.core.rendering.DefaultPageRenderer])과 같은 `toMediaRectF` 산출점·같은 dpi |
+ * | ERASER 커서 중심(page-local EMU, [com.starpiece.typen.application.viewmodel.EraserCursorState.center]) | [com.starpiece.typen.core.layout.pageLocalToContentPx] (ownerPageOriginContentPx · 레이어 dpi) | 위치 계산 권위 |
  * | ERASER 커서 반경(EMU, [com.starpiece.typen.application.viewmodel.EraserCursorState.radiusEmu]) | [com.starpiece.typen.core.document.geometry.CoordinateSystem.emuToPixel] with 레이어 dpi | 길이 환산 — 중심 · 원점과 같은 dpi |
  *
  * # 진입 가드 (defensive — 타입 강제)
@@ -269,8 +269,8 @@ fun InkPreviewLayer(
  * @param ownerPageOriginContentPx [liveStroke] 의 owner page 원점(content pixel, X·Y) — 호출자
  *   ([InkPreviewLayer]) 가 owner 미해결 시 이 함수 자체를 호출하지 않는다(fallback 대입 경로 없음).
  * @param ownerPageClipPx [liveStroke] 의 owner page 사각형(pixel) — owner page 밖으로 나간 잉크를
- *   잘라낸다. committed clip([com.starpiece.typen.presentation.rendering.DefaultPageRenderer])과
- *   같은 [com.starpiece.typen.presentation.layout.toMediaRectF] 산출점을 공유한다. 호출자가
+ *   잘라낸다. committed clip([com.starpiece.typen.core.rendering.DefaultPageRenderer])과
+ *   같은 [com.starpiece.typen.core.rendering.toMediaRectF] 산출점을 공유한다. 호출자가
  *   [ownerPageOriginContentPx] 와 같은 조건(owner page 발견)에서만 이 함수를 호출한다.
  * @param penConfig 시각화 분기 SSoT.
  * @param strokePathGenerator Path 산출기.
@@ -307,7 +307,9 @@ internal fun drawInkPreviewContent(
     // Step 3 — Paint 설정 (helper 활용 — configureLivePaint, ROUND/ROUND).
     val drawPathRequired = BrushPathBuilder.configureLivePaint(
         paint = reusablePaint,
-        penConfig = penConfig,
+        penType = penConfig.penType,
+        color = penConfig.color,
+        baseWidth = penConfig.baseWidth,
         dpi = dpi
     )
     if (!drawPathRequired) return
@@ -332,7 +334,7 @@ internal fun drawInkPreviewContent(
  * # dpi 권위
  *
  * 중심 · owner 원점 · 반경이 모두 [dpi] 하나를 쓴다 — 중심은 위치 계산 권위
- * [com.starpiece.typen.presentation.layout.pageLocalToContentPx] 로 [ownerPageOriginContentPx] 위에
+ * [com.starpiece.typen.core.layout.pageLocalToContentPx] 로 [ownerPageOriginContentPx] 위에
  * 놓고, 반경은 길이라 [com.starpiece.typen.core.document.geometry.CoordinateSystem.emuToPixel] 로 환산한다.
  * 원점도 호출자([InkPreviewLayer] → [InputCoordinateResolver.pageOriginContentPx])가 같은 레이어 dpi 로
  * 산출하므로 한 원 안에서 dpi 출처가 섞이지 않는다 — "커서 원 = 실제 지워지는 범위" 가 한 dpi 위에서
@@ -374,8 +376,8 @@ internal fun drawEraserCursorContent(
 /**
  * [ownerId] page 의 page-local 사각형(EMU `[0,W]×[0,H]`)을 [dpi] 로 pixel 변환한 clip 대상.
  *
- * [com.starpiece.typen.presentation.rendering.DefaultPageRenderer] 의 committed clip 과 같은
- * [com.starpiece.typen.presentation.layout.toMediaRectF] 산출점을 같은 dpi 인자로 소비한다 —
+ * [com.starpiece.typen.core.rendering.DefaultPageRenderer] 의 committed clip 과 같은
+ * [com.starpiece.typen.core.rendering.toMediaRectF] 산출점을 같은 dpi 인자로 소비한다 —
  * live 프리뷰와 committed 표시가 같은 px 공간에서 잘린다. [ownerId] page 가 [document] 에 없으면
  * `null`(호출자가 그 프레임의 프리뷰를 skip — 기본 사각형 fallback 없음).
  *

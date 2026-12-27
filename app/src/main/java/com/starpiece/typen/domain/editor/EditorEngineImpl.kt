@@ -1,12 +1,12 @@
 package com.starpiece.typen.domain.editor
 
 import com.starpiece.typen.core.document.formula.FormulaTypesetter
+import com.starpiece.typen.core.document.formula.UnavailableFormulaTypesetter
+import com.starpiece.typen.core.document.fragment.FlowFragment
 import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.domain.common.logging.Logger
-import com.starpiece.typen.domain.common.logging.NoOpLogger
-import com.starpiece.typen.domain.common.logging.identityHex
+import com.starpiece.typen.core.layout.LayoutEngine
 import com.starpiece.typen.domain.editor.engine.CommandTraits
 import com.starpiece.typen.domain.editor.engine.CursorNavigation
 import com.starpiece.typen.domain.editor.engine.EDITOR_ENGINE_LOG_TAG
@@ -22,9 +22,9 @@ import com.starpiece.typen.domain.editor.engine.deleteFlowCharRange
 import com.starpiece.typen.domain.editor.engine.mutatesForUndo
 import com.starpiece.typen.domain.editor.engine.noOpResult
 import com.starpiece.typen.domain.editor.engine.traits
-import com.starpiece.typen.domain.editor.fragment.FlowFragment
-import com.starpiece.typen.domain.formula.UnavailableFormulaTypesetter
-import com.starpiece.typen.domain.layout.LayoutEngine
+import com.starpiece.typen.platform.logging.api.Logger
+import com.starpiece.typen.platform.logging.api.NoOpLogger
+import com.starpiece.typen.platform.logging.api.identityHex
 
 /**
  * Editor Spec §4 ~ §10 알고리즘의 표준 구현체 — 명령 실행 진입([execute])과 Undo 기록을 맡고, 명령

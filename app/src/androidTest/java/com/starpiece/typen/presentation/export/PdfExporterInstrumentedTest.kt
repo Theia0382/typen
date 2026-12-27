@@ -1,7 +1,10 @@
 package com.starpiece.typen.presentation.export
 
-import com.starpiece.typen.presentation.formula.rendering.FormulaRendererImpl
-import com.starpiece.typen.presentation.formula.rendering.FormulaGlyphFonts
+import com.starpiece.typen.core.formula.rendering.FormulaGlyphFonts
+import com.starpiece.typen.core.formula.rendering.FormulaRendererImpl
+import com.starpiece.typen.core.rendering.assembly.RenderStackAssembler
+import com.starpiece.typen.core.typography.FontResolver
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 import com.starpiece.typen.core.document.formula.FormulaFontIdentity
 import android.content.Context
 import android.graphics.Bitmap
@@ -13,7 +16,6 @@ import androidx.test.filters.LargeTest
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.domain.common.logging.NoOpLogger
 import com.starpiece.typen.core.document.body.MemoryBodyStore
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.EphemeralPage
@@ -28,8 +30,6 @@ import com.starpiece.typen.core.document.model.TextFlow
 import com.starpiece.typen.core.document.model.TextFormat
 import com.starpiece.typen.domain.editor.model.SimpleTextFormat
 import com.starpiece.typen.core.document.geometry.CoordinateSystem
-import com.starpiece.typen.presentation.layout.FontResolver
-import com.starpiece.typen.presentation.rendering.assembly.RenderStackAssembler
 import java.io.File
 import java.io.FileOutputStream
 import kotlin.system.measureTimeMillis
@@ -46,8 +46,8 @@ import org.junit.runner.RunWith
  *
  * Robolectric JVM 스위트(`PdfExporterWiringSourceGateTest` — 결선 소스 게이트,
  * `RenderStackAssemblerTest` / `RenderStackAssemblerRelayoutGuardTest` — 조립 함수
- * 조립·재-layout 채택 가드, 모두 `app/src/test` 별도 소스셋 — 본 KDoc 에서는 링크로
- * 해석되지 않는다)는 순수 산술 / 소스 텍스트 매칭 / 빈 문서 DI wiring 만 검증하며
+ * 조립·재-layout 채택 가드. 앞의 것은 `app` 의 단위 테스트, 뒤의 둘은 `core/rendering` 의 테스트라
+ * 본 KDoc 에서는 링크로 해석되지 않는다)는 순수 산술 / 소스 텍스트 매칭 / 빈 문서 DI wiring 만 검증하며
  * 실 Paint 측정을 구동하지 않는다. 본 클래스가 실 Android 런타임에서 실 텍스트 측정과 PDF
  * 래스터화를 함께 구동하는 유일한 스위트다. 여기서는 플랫폼 PDF 기록기를 거친 파일의 핵심만 본다 — 이전 결과와의
  * 화소 비교는 호스트의 `RenderBaselineTest`(`app/src/test`)가 내보내기 코드의 그리기 결과로 하고, PDF 파일 안의 폰트
@@ -633,7 +633,7 @@ class PdfExporterInstrumentedTest {
      *
      * 1. 한 문단이 페이지 경계를 가로지르도록 충분히 긴 다단락 문서를 export
      * 2. 걸침 sanity — 적어도 하나의 [EphemeralPage] 가 문단 중간(`visibleLines.first > 0`)
-     *    에서 시작함을 [com.starpiece.typen.domain.layout.LayoutEngine.computePageTextSlice]
+     *    에서 시작함을 [com.starpiece.typen.core.layout.LayoutEngine.computePageTextSlice]
      *    로 직접 확인한다 (필러 문단이 우연히 페이지 경계와 정렬돼 걸침 자체가 발생하지 않으면
      *    이하 단언이 전부 공허해지므로, 그 상태를 통과가 아니라 실패로 표면화한다)
      * 3. `renderer.pageCount` == 같은 문서를 독립적으로 [RenderStackAssembler.assembleIsolated] 한
@@ -931,7 +931,7 @@ class PdfExporterInstrumentedTest {
          * contentArea 상단부터 첫 ink 가 나타날 것으로 기대하는 허용 폭 (pt) — 기본 12pt 안팎
          * 폰트 한 줄의 ascent + leading 을 넉넉히 덮는 값이다.
          *
-         * 좌표 SSoT 위반(과거 실기기 결함 — [com.starpiece.typen.presentation.layout.PaintPool]
+         * 좌표 SSoT 위반(과거 실기기 결함 — [com.starpiece.typen.core.typography.PaintPool]
          * 72f vs RenderingPipeline DPI 160f 불일치, `160/72 ≈ 2.222×`)이 재발하면 첫 ink 가
          * 이 허용 폭을 훌쩍 넘는 위치로 밀려나 즉시 걸린다.
          */

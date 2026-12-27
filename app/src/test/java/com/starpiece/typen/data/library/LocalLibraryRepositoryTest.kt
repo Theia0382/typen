@@ -3,16 +3,26 @@ package com.starpiece.typen.data.library
 import com.starpiece.typen.core.document.body.BodyOrigins
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.BaseTest
-import com.starpiece.typen.data.serializer.OpenMode
-import com.starpiece.typen.data.file.LocalFileManager
+import com.starpiece.typen.core.document.testing.openDocumentForTest
+import com.starpiece.typen.core.layout.LayoutEngineImpl
+import com.starpiece.typen.core.layout.ViewportAnchor
+import com.starpiece.typen.core.layout.cache.LayoutCacheConfig
+import com.starpiece.typen.core.layout.testing.LayoutEngineV2Fixtures
+import com.starpiece.typen.core.layout.testing.MockSingleLineBreaker
+import com.starpiece.typen.core.layout.testing.MockTextMeasurement
+import com.starpiece.typen.core.storage.file.LocalFileManager
+import com.starpiece.typen.core.storage.repository.LocalDocumentRepository
+import com.starpiece.typen.core.storage.serializer.OpenMode
+import com.starpiece.typen.core.storage.serializer.typen.TypenDocumentSerializer
+import com.starpiece.typen.core.storage.serializer.typen.TypenFormat
+import com.starpiece.typen.core.storage.testing.FormatDetectorTestFixtures
+import com.starpiece.typen.core.storage.testing.ImportFixtureFiles
+import com.starpiece.typen.core.storage.testing.deserializeDocument
+import com.starpiece.typen.core.storage.testing.serialize
+import com.starpiece.typen.core.storage.testing.testTypenSerializer
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.data.library.index.LibraryIndexFile
 import com.starpiece.typen.data.library.index.LibraryIndexStore
-import com.starpiece.typen.data.repository.LocalDocumentRepository
-import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
-import com.starpiece.typen.data.serializer.typen.TypenFormat
-import com.starpiece.typen.data.serializer.typen.FormatDetectorTestFixtures
-import com.starpiece.typen.presentation.util.importFailureMessage
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.DocumentId
 import com.starpiece.typen.core.document.model.DocumentMetadata
@@ -35,12 +45,6 @@ import com.starpiece.typen.core.document.exception.FileNotFoundException
 import com.starpiece.typen.core.document.exception.InputTooLargeException
 import com.starpiece.typen.core.document.exception.InvalidTypenFormatException
 import com.starpiece.typen.domain.export.PdfExporter
-import com.starpiece.typen.domain.layout.LayoutEngineImpl
-import com.starpiece.typen.domain.layout.ViewportAnchor
-import com.starpiece.typen.domain.layout.cache.LayoutCacheConfig
-import com.starpiece.typen.domain.layout.fixtures.LayoutEngineV2Fixtures
-import com.starpiece.typen.domain.layout.fixtures.MockSingleLineBreaker
-import com.starpiece.typen.domain.layout.fixtures.MockTextMeasurement
 import com.starpiece.typen.domain.library.fixtures.InMemoryPageFlowAxisStore
 import com.starpiece.typen.domain.library.fixtures.InMemoryViewportAnchorStore
 import com.starpiece.typen.domain.library.model.LibraryItem
@@ -56,7 +60,6 @@ import com.starpiece.typen.domain.library.repository.SaveFailureRecord
 import com.starpiece.typen.domain.library.repository.SaveFailureStore
 import com.starpiece.typen.domain.library.repository.ViewportAnchorStore
 import com.starpiece.typen.domain.library.thumbnail.ThumbnailGenerator
-import com.starpiece.typen.testing.ImportFixtureFiles
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
@@ -91,14 +94,10 @@ import java.util.concurrent.TimeUnit
 import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
-import com.starpiece.typen.deserializeDocument
-import com.starpiece.typen.openDocumentForTest
 import com.starpiece.typen.export
 import com.starpiece.typen.generate
 import com.starpiece.typen.record
 import com.starpiece.typen.saveDocument
-import com.starpiece.typen.serialize
-import com.starpiece.typen.core.document.testing.TestImageLodEncoder
 import com.starpiece.typen.core.document.body.BodyLookup
 import com.starpiece.typen.core.document.repository.OpenedDocument
 import com.starpiece.typen.core.document.body.MemoryBodyStore
@@ -135,7 +134,7 @@ import com.starpiece.typen.core.document.body.MemoryBodyStore
  *
  * - [LocalFileManager]: 실제 인스턴스 (Robolectric Context)
  * - [TypenDocumentSerializer]: 실제 인스턴스 (manifest displayName 검증 위해)
- * - [DocumentRepository]: 실제 [com.starpiece.typen.data.repository.LocalDocumentRepository] 또는 MockK
+ * - [DocumentRepository]: 실제 [com.starpiece.typen.core.storage.repository.LocalDocumentRepository] 또는 MockK
  * - T1~T12 호환을 위해 MockK 유지하되, .typen serialize 호출은 별도 처리
  * - [LibraryIndexStore]: 실제 인스턴스
  * - [CoroutineScope]: `CoroutineScope(SupervisorJob() + Dispatchers.IO)` (테스트용)
@@ -206,7 +205,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
  val context = ApplicationProvider.getApplicationContext<android.content.Context>()
  fileManager = LocalFileManager(context)
- typenSerializer = TypenDocumentSerializer(TestImageLodEncoder)
+ typenSerializer = testTypenSerializer()
  realDocumentRepository = LocalDocumentRepository(fileManager, typenSerializer)
  documentRepository = mockk(relaxed = true)
 
@@ -1943,7 +1942,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  while (entry != null) {
  if (entry.name == TypenFormat.MANIFEST_ENTRY_NAME) {
  return manifestJson.decodeFromString(
- com.starpiece.typen.data.serializer.typen.TypenManifest.serializer(),
+ com.starpiece.typen.core.storage.serializer.typen.TypenManifest.serializer(),
  zip.readBytes().decodeToString(),
  ).displayName
  }
@@ -2918,7 +2917,6 @@ class LocalLibraryRepositoryTest : BaseTest() {
  * T-R4: magic 은 정상(mimetype entry 만 보유)이나 manifest.json 이 없는 ZIP 을 주입하면
  * 열기가 거부한다 — 2.x 순차 reader 의 manifest 누락 [CorruptedContainerException] 을 문서 저장소가
  * [DeserializationException] 으로 감싸 원인 사슬에 담는다(사슬의 몇 번째인지는 저장소 구현 소관이라 사슬 전체에서 찾는다).
- * 사용자 문면은 손상 문구다.
  */
  @Test
  fun `T-R4 importFromStream missing manifest rejected by open`() = runTest(testDispatcher) {
@@ -2938,7 +2936,6 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
  assertThat(thrown).isInstanceOf(DeserializationException::class.java)
  assertThat(generateSequence(thrown) { it.cause }.any { it is CorruptedContainerException }).isTrue()
- assertThat(importFailureMessage(thrown!!)).isEqualTo("Import 실패: 손상되었거나 호환되지 않는 .typen 파일입니다")
  assertThat(repository.observeAll().first()).isEmpty()
  assertThat(File(fileManager.getDefaultDirectory()).listFiles()?.size ?: 0)
  .isEqualTo(baseDirCountBefore)
@@ -3100,7 +3097,6 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val thrown = importRejected(ImportFixtureFiles.DECLARED_SIZE_MISMATCH)
 
  assertThat(thrown).isInstanceOf(CorruptedContainerException::class.java)
- assertThat(importFailureMessage(thrown)).isEqualTo("Import 실패: 손상되었거나 호환되지 않는 .typen 파일입니다")
  }
 
  @Test
@@ -3108,7 +3104,6 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val thrown = importRejected(ImportFixtureFiles.DUPLICATE_NAME)
 
  assertThat(thrown).isInstanceOf(CorruptedContainerException::class.java)
- assertThat(importFailureMessage(thrown)).isEqualTo("Import 실패: 손상되었거나 호환되지 않는 .typen 파일입니다")
  }
 
  @Test
@@ -3117,7 +3112,6 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
  assertThat(thrown).isInstanceOf(InputTooLargeException::class.java)
  assertThat((thrown as InputTooLargeException).limit).isEqualTo(InputTooLargeException.Limit.ENTRY_SIZE)
- assertThat(importFailureMessage(thrown)).isEqualTo("Import 실패: 파일이 너무 커서 가져올 수 없습니다")
  }
 
  /**

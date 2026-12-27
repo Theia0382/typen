@@ -2,10 +2,10 @@ package com.starpiece.typen.presentation.compose.screens.model
 
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import com.starpiece.typen.presentation.layout.screenLengthToContentPx
-import com.starpiece.typen.presentation.layout.screenLengthToPageLocalEmu
-import com.starpiece.typen.presentation.rendering.ResolvedCropChrome
-import com.starpiece.typen.presentation.rendering.ResolvedHandleChrome
+import com.starpiece.typen.core.layout.screenLengthToContentPx
+import com.starpiece.typen.core.layout.screenLengthToPageLocalEmu
+import com.starpiece.typen.core.rendering.ResolvedCropChrome
+import com.starpiece.typen.core.rendering.ResolvedHandleChrome
 
 /**
  * element(도형·이미지) 선택 핸들·테두리·crop 마크·context menu gap 의 화면 dp 규격 — 단일

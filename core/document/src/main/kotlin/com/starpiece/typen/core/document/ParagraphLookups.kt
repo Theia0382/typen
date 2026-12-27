@@ -9,7 +9,7 @@ import com.starpiece.typen.core.document.model.Run
  * # 배경 (DRY 추출)
  *
  * Paragraph 안 charOffset 위치의 [Run] 을 검색하는 로직은 EditorEngineImpl (Domain),
- * domain/editor SelectionFormat (Domain), EditorScreen (Presentation) 등 여러 레이어에서
+ * SelectionFormat (Domain), EditorScreen (Presentation) 등 여러 레이어에서
  * 동일하게 필요합니다. 레이어 간 중복을 제거하기 위해 Domain Layer 의 공용 확장 함수로
  * 추출합니다.
  *

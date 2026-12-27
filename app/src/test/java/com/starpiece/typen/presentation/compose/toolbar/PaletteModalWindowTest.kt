@@ -55,10 +55,10 @@ import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.BaseTest
-import com.starpiece.typen.presentation.compose.components.LocalModalCardWindowOriginOnScreen
+import com.starpiece.typen.core.testing.BaseTest
+import com.starpiece.typen.core.ui.components.LocalModalCardWindowOriginOnScreen
+import com.starpiece.typen.core.ui.theme.TypenTheme
 import com.starpiece.typen.presentation.compose.screens.editor.PageNavigationGuardHarness
-import com.starpiece.typen.presentation.compose.theme.TypenTheme
 import org.junit.After
 import org.junit.Rule
 import org.junit.Test
@@ -69,7 +69,7 @@ import org.robolectric.util.ReflectionHelpers
 
 /**
  * [PaletteModalWindow] 창 골격의 성질(전체 화면 대화상자 창·창 속성·시스템 제스처 비제외·
- * scrim·바깥 tap 판정·Back·Esc·창 안 focus 유지·일시정지 닫힘)과 카드 배치([com.starpiece.typen.presentation.compose.components.placeTriggerAnchoredCard]
+ * scrim·바깥 tap 판정·Back·Esc·창 안 focus 유지·일시정지 닫힘)과 카드 배치([com.starpiece.typen.core.ui.components.placeTriggerAnchoredCard]
  * 결선·키보드 가림)를 실 호스팅으로 봉인한다. 이름·메시지에 결정·방침 ID 를 두지 않는다 —
  * 오라클은 좌표·창 속성·이벤트 목록 리터럴이다.
  *

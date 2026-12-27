@@ -2,7 +2,7 @@ package com.starpiece.typen.presentation.compose.screens.input
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.IntSize
-import com.starpiece.typen.domain.layout.model.PointPx
+import com.starpiece.typen.core.layout.model.PointPx
 
 /**
  * 텍스트 선택 드래그 중 뷰포트 가장자리 자동 스크롤의 밴드 폭·속도 상수 — dp 단위 SSoT.

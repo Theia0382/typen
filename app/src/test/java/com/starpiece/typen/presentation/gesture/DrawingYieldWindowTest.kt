@@ -1,8 +1,8 @@
 package com.starpiece.typen.presentation.gesture
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.BaseTest
-import com.starpiece.typen.domain.layout.model.PointPx
+import com.starpiece.typen.core.layout.model.PointPx
+import com.starpiece.typen.core.testing.BaseTest
 import org.junit.Test
 
 /**

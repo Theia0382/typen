@@ -4,7 +4,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.BaseTest
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.presentation.compose.screens.EditorCanvasTestTags
 import com.starpiece.typen.presentation.compose.screens.PageThumbnailPanelTestTags
 import com.starpiece.typen.testing.compose.CLIP_EQUATION_TOLERANCE_PX

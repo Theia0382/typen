@@ -8,7 +8,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.BaseTest
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.presentation.compose.screens.EditorCanvasTestTags
 import com.starpiece.typen.presentation.compose.screens.PageThumbnailPanelTestTags
 import org.junit.Rule

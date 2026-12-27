@@ -22,7 +22,7 @@ import org.junit.Test
  * # 검증 영역
  *
  * - **접합 문단의 캐시 무효화 인자** — `deleteFlowCharRange` 가 반환하는 `invalidatedParagraphIds` 가
- *   [com.starpiece.typen.domain.layout.LayoutEngine.applyTextFlowChange] 에 그대로(명시)
+ *   [com.starpiece.typen.core.layout.LayoutEngine.applyTextFlowChange] 에 그대로(명시)
  *   전달되는지 — 접합 paragraph id 단일 원소 집합, 빈 집합이 아님을 직접 확인한다. 접합 문단은
  *   head 의 ParagraphId 를 재사용하면서 runs 만 바뀐다. `FlowPagination.applyTextFlowChange` 는
  *   `if (invalidatedParagraphIds.isNotEmpty())` 게이트로 이 인자가 비면 Tier-1 line layout 캐시의

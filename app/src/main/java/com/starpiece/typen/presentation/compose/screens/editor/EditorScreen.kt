@@ -1,5 +1,11 @@
 package com.starpiece.typen.presentation.compose.screens.editor
 
+import com.starpiece.typen.core.layout.PageFlowAxis
+import com.starpiece.typen.core.layout.ViewportAnchor
+import com.starpiece.typen.core.layout.ViewportHoldAnchor
+import com.starpiece.typen.core.layout.model.MarginPreset
+import com.starpiece.typen.core.rendering.FormulaRenderer
+import com.starpiece.typen.platform.logging.android.AndroidLogger
 import com.starpiece.typen.presentation.compose.screens.EditorCanvasSession
 import com.starpiece.typen.presentation.compose.screens.EditorCanvasCollaborators
 import com.starpiece.typen.presentation.compose.screens.CanvasPenState
@@ -7,7 +13,6 @@ import com.starpiece.typen.presentation.compose.screens.ElementMenuBinding
 import com.starpiece.typen.presentation.compose.screens.TextMenuBinding
 import com.starpiece.typen.presentation.compose.screens.CanvasInputCallbacks
 import com.starpiece.typen.presentation.compose.screens.FormulaPanelBinding
-import com.starpiece.typen.presentation.rendering.FormulaRenderer
 import org.koin.compose.koinInject
 import com.starpiece.typen.presentation.compose.screens.ViewportRequests
 import com.starpiece.typen.presentation.compose.screens.ViewportCallbacks
@@ -102,10 +107,6 @@ import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.domain.editor.SelectionFormat
 import com.starpiece.typen.domain.editor.TextFormatPatch
 import com.starpiece.typen.domain.handwriting.model.PenConfig
-import com.starpiece.typen.domain.layout.PageFlowAxis
-import com.starpiece.typen.domain.layout.ViewportAnchor
-import com.starpiece.typen.domain.layout.ViewportHoldAnchor
-import com.starpiece.typen.domain.layout.model.MarginPreset
 import com.starpiece.typen.core.document.model.FontSizePresets
 import com.starpiece.typen.core.document.model.LineSpacingPresets
 import com.starpiece.typen.presentation.compose.screens.CurrentPageIndexCache
@@ -124,7 +125,6 @@ import com.starpiece.typen.presentation.compose.util.ImeModelObservation
 import com.starpiece.typen.presentation.compose.util.IME_PRECEDING_TEXT_WINDOW
 import com.starpiece.typen.presentation.input.InputMode
 import com.starpiece.typen.presentation.input.ShapeToolRelease
-import com.starpiece.typen.presentation.logging.AndroidLogger
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -248,7 +248,7 @@ internal fun shouldReseedMarginPreset(previousOwnerPageId: PageId?, ownerPageId:
  * - **ContentResolver byte path**:
  *   [ImageViewModel.prepareImagePlacement] 본문이 [android.content.ContentResolver.openInputStream] 으로
  *   바이트를 읽고, 형식 판별 · 픽셀 크기 · (PNG · JPEG · WebP 밖 형식의) 다시 부호화는 이미지 수용 포트
- *   ([com.starpiece.typen.domain.image.ImageIntake])가 한다 — EditorScreen 의 SAF launcher 는 URI 만 dispatch 한다
+ *   ([com.starpiece.typen.core.rendering.image.ImageIntake])가 한다 — EditorScreen 의 SAF launcher 는 URI 만 dispatch 한다
  *   (ByteArray 변환은 ImageViewModel 안 IO thread 영역 — ContentResolver 는 ViewModelModule 의 ImageViewModel factory 가
  *   주입하는 `androidContext()` 의 것이 SSoT 다).
  *
@@ -2074,5 +2074,5 @@ internal fun imagePlacementPrepareMessage(result: PlacementPrepareResult): Strin
 }
 
 //   EditorCanvas 본문은 [com.starpiece.typen.presentation.compose.screens.EditorCanvas]
-//   (public) 에 있으며, [com.starpiece.typen.presentation.rendering.RenderingPipeline.renderViewport]
+//   (public) 에 있으며, [com.starpiece.typen.core.rendering.RenderingPipeline.renderViewport]
 //   를 현행 시그니처 (`viewportPages: List<PageViewport>`) 정합으로 호출합니다.

@@ -14,7 +14,7 @@ tasks.withType<Test>().configureEach {
     jvmArgs("-XX:MaxMetaspaceSize=512m")
 
     // 테스트 JVM 은 병렬 수만큼 띄워 끝까지 이어 쓴다 — Robolectric 환경을 JVM 마다 한 번만 준비한다. 클래스가 남긴 상태는
-    // app 의 BaseTest 가 치운다. 클래스 사이 오염이 의심되면 forkEvery=1 로 클래스마다 새 JVM 을 띄워 비교한다(결과가
+    // core/testing 의 BaseTest 가 치운다. 클래스 사이 오염이 의심되면 forkEvery=1 로 클래스마다 새 JVM 을 띄워 비교한다(결과가
     // 달라지면 오염이다). 병렬 수는 병렬 세션 시 property 로 낮춘다.
     forkEvery = providers.gradleProperty("typen.unitTest.forkEvery").map(String::toLong).getOrElse(0L)
     maxParallelForks = providers.gradleProperty("typen.unitTest.maxParallelForks").map(String::toInt).getOrElse(4)

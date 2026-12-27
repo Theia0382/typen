@@ -3,7 +3,7 @@
 
 입력(--base): 앱의 3.0 직렬화기가 쓴 정상 .typen — 항목 순서가 mimetype → … → 페이지 획 본문 · 획 LOD(페이지 하나) →
 document.json → manifest.json 이고, 로컬 레코드가 중앙 디렉터리 순서대로 빈틈없이 놓이며 EOCD 주석이 없어야 한다.
-기본값은 저장소에 둔 원본 app/src/test/resources/typen-import/original.typen 다(획 1 개 · PNG 1 장 · 텍스트 한 문단 문서를
+기본값은 저장소에 둔 원본 core/storage/src/testFixtures/resources/typen-import/original.typen 다(획 1 개 · PNG 1 장 · 텍스트 한 문단 문서를
 3.0 직렬화기로 쓴 파일 — 그 바이트가 fixture 의 기준이라 직렬화기로 다시 쓰지 않고, 형식 식별자가 바뀌면 mimetype ·
 manifest.json 두 항목만 고쳐 쓴다).
 

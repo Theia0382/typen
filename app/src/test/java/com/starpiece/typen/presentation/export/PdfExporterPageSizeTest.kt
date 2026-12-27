@@ -20,7 +20,7 @@ import org.junit.Test
  * [pdfPageSizePt] 순수 함수 단위 가드 — PDF 페이지 박스는 페이지 실효 치수를 정수 point 로 **반올림**(가장 가까운 정수,
  * 정확히 .5 는 올림)한 값이다.
  *
- * 기대값은 [PageSizePreset][com.starpiece.typen.domain.layout.model.PageSizePreset] 의 실측 EMU 와 가로 · 정사각
+ * 기대값은 [PageSizePreset][com.starpiece.typen.core.layout.model.PageSizePreset] 의 실측 EMU 와 가로 · 정사각
  * 표본을 12,700(`EMU_PER_PT`)으로 **손으로 나눠 반올림한 독립 리터럴**이다 — 구현의 환산 함수를 다시 불러 기대값을
  * 유도하지 않는다(재유도는 구현이 잘못돼도 항상 통과하는 복제 오라클이다).
  *

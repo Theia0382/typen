@@ -11,7 +11,7 @@ import com.starpiece.typen.core.document.exception.InvalidTypenFormatException
 import com.starpiece.typen.core.document.exception.InvalidDocumentException
 import com.starpiece.typen.core.document.exception.SerializationException
 import com.starpiece.typen.core.document.exception.UnsupportedFormatVersionException
-import com.starpiece.typen.domain.exception.failureDiagnosticCode
+import com.starpiece.typen.core.document.exception.failureDiagnosticCode
 
 /**
  * 저장 실패의 분류 — 사용자 문면을 고르는 축이다(ADR-0189).

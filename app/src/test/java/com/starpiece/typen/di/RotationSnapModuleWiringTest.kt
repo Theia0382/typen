@@ -2,8 +2,8 @@ package com.starpiece.typen.di
 
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.application.preferences.RotationSnapController
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.data.preferences.DataStoreRotationSnapRepository
 import com.starpiece.typen.domain.preferences.RotationSnapRepository
 import kotlinx.coroutines.CoroutineScope

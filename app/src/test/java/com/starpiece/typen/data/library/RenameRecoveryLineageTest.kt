@@ -2,11 +2,12 @@ package com.starpiece.typen.data.library
 
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.BaseTest
-import com.starpiece.typen.data.file.LocalFileManager
+import com.starpiece.typen.core.document.testing.openDocumentForTest
+import com.starpiece.typen.core.storage.file.LocalFileManager
+import com.starpiece.typen.core.storage.repository.LocalDocumentRepository
+import com.starpiece.typen.core.storage.testing.testTypenSerializer
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.data.library.index.LibraryIndexStore
-import com.starpiece.typen.data.repository.LocalDocumentRepository
-import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.DocumentId
 import com.starpiece.typen.core.document.model.DocumentMetadata
@@ -44,12 +45,10 @@ import org.koin.core.context.stopKoin
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
-import com.starpiece.typen.openDocumentForTest
 import com.starpiece.typen.readDocumentForTest
 import com.starpiece.typen.generate
 import com.starpiece.typen.record
 import com.starpiece.typen.saveDocument
-import com.starpiece.typen.core.document.testing.TestImageLodEncoder
 import com.starpiece.typen.core.document.body.BodyLookup
 
 /**
@@ -92,7 +91,7 @@ class RenameRecoveryLineageTest : BaseTest() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val fileManager = LocalFileManager(context)
         baseDir = File(fileManager.getDefaultDirectory()).apply { mkdirs() }
-        val serializer = TypenDocumentSerializer(TestImageLodEncoder)
+        val serializer = testTypenSerializer()
         val json = Json {
             prettyPrint = false
             ignoreUnknownKeys = true

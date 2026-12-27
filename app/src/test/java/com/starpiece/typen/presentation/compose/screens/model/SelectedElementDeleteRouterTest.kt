@@ -1,10 +1,10 @@
 package com.starpiece.typen.presentation.compose.screens.model
 
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.application.viewmodel.ImageViewModel
 import com.starpiece.typen.application.viewmodel.ShapeViewModel
 import com.starpiece.typen.application.viewmodel.element.ContextMenuRequest
 import com.starpiece.typen.core.document.model.ElementId
+import com.starpiece.typen.core.testing.BaseTest
 import io.mockk.mockk
 import io.mockk.verify
 import org.junit.Assert.assertEquals

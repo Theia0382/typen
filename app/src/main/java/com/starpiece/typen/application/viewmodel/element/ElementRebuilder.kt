@@ -5,7 +5,8 @@ import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.core.document.geometry.RectEMU
 import com.starpiece.typen.core.document.image.ImageCrop
 import com.starpiece.typen.core.document.model.PageElement
-import com.starpiece.typen.domain.layout.model.HandlePosition
+import com.starpiece.typen.core.layout.crop.ImageCropGeometry
+import com.starpiece.typen.core.layout.model.HandlePosition
 
 /**
  * element-고유 변환 산술 전략. [ElementTransformController] 가 공통 라이프사이클 안에서 호출.

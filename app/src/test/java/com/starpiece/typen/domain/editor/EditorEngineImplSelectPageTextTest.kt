@@ -4,11 +4,11 @@ import com.starpiece.typen.core.document.geometry.RectEMU
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.EphemeralPage
 import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.core.layout.LayoutEngine
+import com.starpiece.typen.core.layout.model.CaretPosition
+import com.starpiece.typen.core.layout.model.CursorAffinity
 import com.starpiece.typen.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.typen.domain.editor.fixtures.StubLayoutEngine
-import com.starpiece.typen.domain.layout.LayoutEngine
-import com.starpiece.typen.domain.layout.model.CaretPosition
-import com.starpiece.typen.domain.layout.model.CursorAffinity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -179,7 +179,7 @@ class EditorEngineImplSelectPageTextTest {
         override fun execute(document: Document, cursor: Cursor, selection: Selection, command: EditorCommand): EditorResult =
             throw NotImplementedError("Not used in this test")
 
-        override fun extractSelectedFragment(document: Document, selection: Selection): com.starpiece.typen.domain.editor.fragment.FlowFragment? = null
+        override fun extractSelectedFragment(document: Document, selection: Selection): com.starpiece.typen.core.document.fragment.FlowFragment? = null
 
         override fun rebindLayoutEngine(layoutEngine: LayoutEngine) = throw NotImplementedError("Not used in this test")
     }

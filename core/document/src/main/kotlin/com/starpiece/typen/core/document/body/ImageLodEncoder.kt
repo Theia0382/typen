@@ -1,7 +1,7 @@
 package com.starpiece.typen.core.document.body
 
 /**
- * 이미지 원본에서 [ImageLod] 를 만드는 포트 — 디코드 · 인코드에 플랫폼 코덱이 필요해 구현은 Presentation 에 둔다.
+ * 이미지 원본에서 [ImageLod] 를 만드는 포트 — 디코드 · 인코드에 플랫폼 코덱이 필요해 구현은 `core/rendering` 에 둔다.
  *
  * 같은 원본이어도 기기 코덱에 따라 결과 바이트가 다를 수 있다 — 결정론은 입력(원본 · 긴 변 상한)에만 걸린다.
  */

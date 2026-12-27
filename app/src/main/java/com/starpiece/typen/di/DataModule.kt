@@ -1,9 +1,15 @@
 package com.starpiece.typen.di
 
 import androidx.datastore.core.DataStore
+import com.starpiece.typen.BuildConfig
+import com.starpiece.typen.core.document.fragment.FlowFragmentCodec
 import com.starpiece.typen.core.document.repository.DocumentRepository
-import com.starpiece.typen.data.file.FileManager
-import com.starpiece.typen.data.file.LocalFileManager
+import com.starpiece.typen.core.storage.file.FileManager
+import com.starpiece.typen.core.storage.file.LocalFileManager
+import com.starpiece.typen.core.storage.repository.LocalDocumentRepository
+import com.starpiece.typen.core.storage.serializer.DocumentSerializer
+import com.starpiece.typen.core.storage.serializer.clipboard.JsonFlowFragmentCodec
+import com.starpiece.typen.core.storage.serializer.typen.TypenDocumentSerializer
 import com.starpiece.typen.data.library.LocalLibraryRepository
 import com.starpiece.typen.data.library.MarkerFileSaveFailureStore
 import com.starpiece.typen.data.library.SidecarPageFlowAxisStore
@@ -15,11 +21,6 @@ import com.starpiece.typen.data.preferences.DataStoreRecentColorRepository
 import com.starpiece.typen.data.preferences.DataStoreRotationSnapRepository
 import com.starpiece.typen.data.preferences.UserPreferencesRecord
 import com.starpiece.typen.data.preferences.createUserPreferencesDataStore
-import com.starpiece.typen.data.repository.LocalDocumentRepository
-import com.starpiece.typen.data.serializer.DocumentSerializer
-import com.starpiece.typen.data.serializer.clipboard.JsonFlowFragmentCodec
-import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
-import com.starpiece.typen.domain.editor.fragment.FlowFragmentCodec
 import com.starpiece.typen.domain.library.naming.DefaultFileNameGenerator
 import com.starpiece.typen.domain.library.naming.DefaultFileNameGeneratorImpl
 import com.starpiece.typen.domain.library.repository.LibraryRepository
@@ -141,7 +142,7 @@ val dataModule = module {
  * 저장소를 돌려준다. 2.x 이미지 LOD 는 플랫폼 코덱이 필요해 Presentation 의
  * [com.starpiece.typen.core.document.body.ImageLodEncoder] 구현을 주입받는다.
  */
- single { TypenDocumentSerializer(imageLodEncoder = get(), logger = get()) }
+ single { TypenDocumentSerializer(imageLodEncoder = get(), appVersion = BuildConfig.VERSION_NAME, logger = get()) }
 
  /**
  * DocumentSerializer alias (동일 [TypenDocumentSerializer] 인스턴스).

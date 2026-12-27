@@ -5,14 +5,14 @@ import com.starpiece.typen.core.document.findParagraph
 import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.core.document.model.EphemeralPage
 import com.starpiece.typen.core.document.model.FlowRange
+import com.starpiece.typen.core.layout.model.CursorAffinity
+import com.starpiece.typen.core.layout.testing.LayoutEngineV2Fixtures
+import com.starpiece.typen.core.layout.testing.segmentedLineLayout
 import com.starpiece.typen.domain.editor.fixtures.caretOf
-import com.starpiece.typen.domain.layout.fixtures.LayoutEngineV2Fixtures
-import com.starpiece.typen.domain.layout.fixtures.segmentedLineLayout
-import com.starpiece.typen.domain.layout.model.CursorAffinity
 import org.junit.Test
 
 /**
- * [EditorEngineImpl.rebindLayoutEngine] — 재-layout 채택 시 편집 엔진의 [com.starpiece.typen.domain.layout.LayoutEngine]
+ * [EditorEngineImpl.rebindLayoutEngine] — 재-layout 채택 시 편집 엔진의 [com.starpiece.typen.core.layout.LayoutEngine]
  * 참조 재바인딩을 검증한다.
  *
  * 픽스처는 전부 [LayoutEngineV2Fixtures.crossGridEmptyEntryChain]([CrossGridEmptyEntryChain.engineA]

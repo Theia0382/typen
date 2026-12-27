@@ -7,9 +7,9 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import com.starpiece.typen.core.document.geometry.CoordinateSystem
 import com.starpiece.typen.core.document.model.ImageElement
-import com.starpiece.typen.domain.layout.model.PointPx
-import com.starpiece.typen.presentation.rendering.ImageRenderer
-import com.starpiece.typen.presentation.rendering.RenderMediaContext
+import com.starpiece.typen.core.layout.model.PointPx
+import com.starpiece.typen.core.rendering.ImageRenderer
+import com.starpiece.typen.core.rendering.RenderMediaContext
 import kotlin.math.roundToInt
 
 /**

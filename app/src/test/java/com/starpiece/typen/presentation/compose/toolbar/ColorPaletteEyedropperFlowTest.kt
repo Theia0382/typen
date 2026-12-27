@@ -29,10 +29,10 @@ import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.core.document.stroke.HighlighterColors
-import com.starpiece.typen.presentation.compose.components.ModeHintBannerTestTags
-import com.starpiece.typen.presentation.compose.theme.TypenTheme
+import com.starpiece.typen.core.testing.BaseTest
+import com.starpiece.typen.core.ui.testing.onModeHintBannerCancel
+import com.starpiece.typen.core.ui.theme.TypenTheme
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Rule
 import org.junit.Test
@@ -179,7 +179,7 @@ class ColorPaletteEyedropperFlowTest : BaseTest() {
         host()
         enterEyedropper()
 
-        composeRule.onNodeWithTag(ModeHintBannerTestTags.CANCEL).performClick()
+        composeRule.onModeHintBannerCancel().performClick()
         composeRule.waitForIdle()
 
         assertThat(committed).isEmpty()
@@ -228,7 +228,7 @@ class ColorPaletteEyedropperFlowTest : BaseTest() {
 
         composeRule.onNodeWithTag("palettePicker-eyedropper").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag(ModeHintBannerTestTags.CANCEL).performClick()
+        composeRule.onModeHintBannerCancel().performClick()
         composeRule.waitForIdle()
         assertWithMessage("취소 뒤 해제").that(snapshots[1].bitmap.isRecycled).isTrue()
 

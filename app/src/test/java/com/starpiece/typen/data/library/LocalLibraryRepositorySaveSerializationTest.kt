@@ -3,10 +3,13 @@ package com.starpiece.typen.data.library
 import com.starpiece.typen.core.document.body.BodyOrigins
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.BaseTest
-import com.starpiece.typen.data.file.LocalFileManager
+import com.starpiece.typen.core.storage.file.LocalFileManager
+import com.starpiece.typen.core.storage.serializer.typen.TypenDocumentSerializer
+import com.starpiece.typen.core.storage.testing.deserializeDocument
+import com.starpiece.typen.core.storage.testing.serialize
+import com.starpiece.typen.core.storage.testing.testTypenSerializer
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.data.library.index.LibraryIndexStore
-import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.DocumentId
 import com.starpiece.typen.core.document.model.PageId
@@ -46,11 +49,8 @@ import org.koin.core.context.stopKoin
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
-import com.starpiece.typen.deserializeDocument
 import com.starpiece.typen.generate
 import com.starpiece.typen.saveDocument
-import com.starpiece.typen.serialize
-import com.starpiece.typen.core.document.testing.TestImageLodEncoder
 import com.starpiece.typen.core.document.body.BodyLookup
 import com.starpiece.typen.core.document.repository.OpenedDocument
 import com.starpiece.typen.core.document.testing.TestBodies
@@ -86,7 +86,7 @@ class LocalLibraryRepositorySaveSerializationTest : BaseTest() {
     private lateinit var applicationScope: CoroutineScope
     private lateinit var documents: GatedDocumentRepository
 
-    private val typenSerializer = TypenDocumentSerializer(TestImageLodEncoder)
+    private val typenSerializer = testTypenSerializer()
 
     @Before
     fun setUp() {

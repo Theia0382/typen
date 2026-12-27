@@ -1,6 +1,6 @@
 package com.starpiece.typen.presentation.gesture
 
-import com.starpiece.typen.domain.layout.model.PointPx
+import com.starpiece.typen.core.layout.model.PointPx
 
 /**
  * [pos] 가 [anchor] 에서 slop([touchSlopPx])을 넘었는지 — 유클리드 거리가 slop 보다 크면 넘었다(거리 = slop 은 넘지 않음).

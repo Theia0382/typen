@@ -30,7 +30,7 @@ import androidx.compose.ui.test.performKeyPress
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.BaseTest
+import com.starpiece.typen.core.testing.BaseTest
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith

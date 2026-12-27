@@ -10,9 +10,9 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.application.autosave.AutoSaveController
 import com.starpiece.typen.application.autosave.SavingState
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.library.repository.SaveDocumentOutcome
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope

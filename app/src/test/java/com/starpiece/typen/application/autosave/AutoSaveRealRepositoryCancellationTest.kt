@@ -1,19 +1,21 @@
 package com.starpiece.typen.application.autosave
 
-import com.starpiece.typen.data.serializer.OpenMode
+import com.starpiece.typen.core.document.testing.openDocumentForTest
+import com.starpiece.typen.core.storage.file.LocalFileManager
+import com.starpiece.typen.core.storage.repository.LocalDocumentRepository
+import com.starpiece.typen.core.storage.serializer.DocumentSerializer
+import com.starpiece.typen.core.storage.serializer.OpenMode
+import com.starpiece.typen.core.storage.testing.deserializeDocument
+import com.starpiece.typen.core.storage.testing.serialize
+import com.starpiece.typen.core.storage.testing.testTypenSerializer
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.core.document.body.BodyOrigins
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.BaseTest
-import com.starpiece.typen.data.file.LocalFileManager
 import com.starpiece.typen.data.library.LocalLibraryRepository
 import com.starpiece.typen.data.library.MarkerFileSaveFailureStore
 import com.starpiece.typen.data.library.SidecarRecoverySnapshotStore
 import com.starpiece.typen.data.library.index.LibraryIndexStore
-import com.starpiece.typen.data.repository.LocalDocumentRepository
-import com.starpiece.typen.data.serializer.DocumentSerializer
-import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
-import com.starpiece.typen.domain.common.logging.NoOpLogger
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.DocumentMetadata
 import com.starpiece.typen.domain.export.PdfExporter
@@ -47,11 +49,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import com.starpiece.typen.core.document.testing.TestBodies
-import com.starpiece.typen.deserializeDocument
-import com.starpiece.typen.openDocumentForTest
 import com.starpiece.typen.generate
-import com.starpiece.typen.serialize
-import com.starpiece.typen.core.document.testing.TestImageLodEncoder
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 import com.starpiece.typen.core.document.body.BodyLookup
 import com.starpiece.typen.core.document.repository.OpenedDocument
 
@@ -80,7 +79,7 @@ class AutoSaveRealRepositoryCancellationTest : BaseTest() {
     private lateinit var applicationScope: CoroutineScope
     private lateinit var loopScope: CoroutineScope
 
-    private val typenSerializer = TypenDocumentSerializer(TestImageLodEncoder)
+    private val typenSerializer = testTypenSerializer()
     private val hookArmed = AtomicBoolean(false)
     private val hookedSerializeCalls = AtomicInteger(0)
     private val jobToCancel = AtomicReference<Job?>(null)

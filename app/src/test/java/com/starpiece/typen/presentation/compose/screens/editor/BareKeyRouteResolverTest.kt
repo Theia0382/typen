@@ -2,7 +2,7 @@ package com.starpiece.typen.presentation.compose.screens.editor
 
 import androidx.compose.ui.input.key.Key
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.BaseTest
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.editor.CursorTarget
 import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.domain.editor.MoveDirection

@@ -2,10 +2,12 @@ package com.starpiece.typen.data.library.index
 
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.BaseTest
-import com.starpiece.typen.data.file.LocalFileManager
-import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
-import com.starpiece.typen.data.serializer.typen.TypenFormat
+import com.starpiece.typen.core.storage.file.LocalFileManager
+import com.starpiece.typen.core.storage.serializer.typen.TypenDocumentSerializer
+import com.starpiece.typen.core.storage.serializer.typen.TypenFormat
+import com.starpiece.typen.core.storage.testing.serialize
+import com.starpiece.typen.core.storage.testing.testTypenSerializer
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.DocumentMetadata
 import com.starpiece.typen.domain.library.model.LibraryItem
@@ -19,8 +21,6 @@ import org.koin.core.context.stopKoin
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
-import com.starpiece.typen.serialize
-import com.starpiece.typen.core.document.testing.TestImageLodEncoder
 
 /**
  * [LibraryIndexStore] 단위 테스트
@@ -65,7 +65,7 @@ class LibraryIndexStoreTest : BaseTest() {
 
  val context = ApplicationProvider.getApplicationContext<android.content.Context>()
  fileManager = LocalFileManager(context)
- typenSerializer = TypenDocumentSerializer(TestImageLodEncoder)
+ typenSerializer = testTypenSerializer()
 
  indexJson = Json {
  prettyPrint = true

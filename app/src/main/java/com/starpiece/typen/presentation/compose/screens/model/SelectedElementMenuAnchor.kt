@@ -10,7 +10,7 @@ import com.starpiece.typen.core.document.geometry.topCenter
  * 선택 element (도형 / 이미지) context menu 의 상·하 anchor(page-local EMU)를 산출합니다.
  *
  * 반환은 `(상단 anchor, 하단 anchor)` 쌍이며, 소비측(EditorCanvas)이 각각을
- * [com.starpiece.typen.presentation.rendering.InputCoordinateResolver.pageLocalEmuToScreenPx]
+ * [com.starpiece.typen.core.rendering.InputCoordinateResolver.pageLocalEmuToScreenPx]
  * 로 forward 한 뒤 [com.starpiece.typen.presentation.compose.screens.components.SelectedElementContextMenu]
  * 에 공급합니다 — 이 헬퍼는 EMU 단계에만 관여하며 px 변환·window 재기준·배치 분기는 알지
  * 못합니다 (SRP).

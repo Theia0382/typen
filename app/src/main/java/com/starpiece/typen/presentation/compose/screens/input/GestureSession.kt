@@ -5,10 +5,10 @@ import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.unit.IntSize
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.core.layout.model.PointPx
 import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.domain.editor.SelectionEdge
 import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.domain.layout.model.PointPx
 
 /**
  * gesture 하나의 실행 상태 — 첫 down 마다 새로 만들고 이 gesture 의 모든 펌프가 함께 쓴다. 액션을 실행하는 처리기는 이 묶음에서

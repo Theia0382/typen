@@ -1,11 +1,16 @@
 package com.starpiece.typen.presentation.compose.screens.editor
 
 import com.starpiece.typen.core.document.formula.FormulaTypesetter
-import com.starpiece.typen.domain.formula.UnavailableFormulaTypesetter
+import com.starpiece.typen.core.document.formula.UnavailableFormulaTypesetter
+import com.starpiece.typen.core.layout.DpiConstants
+import com.starpiece.typen.core.layout.TransformState
+import com.starpiece.typen.core.storage.file.FileManager
+import com.starpiece.typen.core.storage.serializer.DocumentSerializer
+import com.starpiece.typen.core.storage.serializer.OpenMode
+import com.starpiece.typen.core.storage.testing.serialize
 import com.starpiece.typen.presentation.compose.screens.DebugLogViewportWriteObserver
 import com.starpiece.typen.presentation.compose.screens.LocalViewportWriteObserver
 import com.starpiece.typen.presentation.compose.screens.ViewportWriteObserver
-import com.starpiece.typen.data.serializer.OpenMode
 import com.starpiece.typen.core.document.body.BodyOrigins
 import java.io.File
 import com.starpiece.typen.core.document.body.BodyStore
@@ -39,8 +44,6 @@ import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.typen.application.viewmodel.EditorViewModel
-import com.starpiece.typen.data.file.FileManager
-import com.starpiece.typen.data.serializer.DocumentSerializer
 import com.starpiece.typen.di.dataModule
 import com.starpiece.typen.di.domainModule
 import com.starpiece.typen.di.presentationModule
@@ -63,8 +66,6 @@ import com.starpiece.typen.core.document.model.TextFlow
 import com.starpiece.typen.core.document.model.textLength
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.library.model.LibraryItem
-import com.starpiece.typen.domain.layout.DpiConstants
-import com.starpiece.typen.domain.layout.TransformState
 import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.core.document.geometry.RectEMU
 import com.starpiece.typen.domain.library.repository.LibraryRepository
@@ -93,7 +94,6 @@ import java.io.OutputStream
 import com.starpiece.typen.core.document.testing.testMedia
 import com.starpiece.typen.core.document.testing.testImage
 import com.starpiece.typen.saveDocument
-import com.starpiece.typen.serialize
 import com.starpiece.typen.core.document.repository.OpenedDocument
 import com.starpiece.typen.core.document.testing.TestBodies
 
@@ -134,7 +134,7 @@ internal object PageNavigationGuardHarness {
 
     const val ITEM_ID: String = "00000000-0000-4000-8000-000000000228"
 
-    /** mdpi(density=1.0) 기준 dpi — [com.starpiece.typen.domain.layout.DpiConstants.densityToDpi]. */
+    /** mdpi(density=1.0) 기준 dpi — [com.starpiece.typen.core.layout.DpiConstants.densityToDpi]. */
     const val DPI: Float = 160f
 
     /**
@@ -709,7 +709,7 @@ internal object PageNavigationGuardHarness {
      * density=1.0 전제를 봉인한다 — 이 하네스의 모든 손계산 리터럴은 페이지 기하를 px 로 고정한
      * [pageSettings]([EMU_PER_PX] = 914_400/[DPI]) 위에 서 있고, 그 EMU→px 환산이 성립하려면
      * 실행 density 가 [DPI] 에 대응하는 1.0 이어야 한다(프로덕션 dpi 는 `ViewModelModule` 이
-     * [com.starpiece.typen.domain.layout.DpiConstants.densityToDpi] 로 density 에서 산출한다).
+     * [com.starpiece.typen.core.layout.DpiConstants.densityToDpi] 로 density 에서 산출한다).
      *
      * [assertFitScaleIsOne] 은 fit >= 1.0 만 보므로 density 가 바뀌어도 통과할 수 있어 이 전제를
      * 대체하지 못한다 — `@Config` qualifiers 의 `mdpi` 가 바뀌기만 해도 이 하네스를 소비하는 각

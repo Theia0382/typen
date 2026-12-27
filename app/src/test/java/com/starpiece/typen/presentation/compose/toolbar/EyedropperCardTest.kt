@@ -16,10 +16,10 @@ import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.BaseTest
-import com.starpiece.typen.presentation.compose.components.LocalModalCardWindowOriginOnScreen
-import com.starpiece.typen.presentation.compose.components.ModeHintBannerTestTags
-import com.starpiece.typen.presentation.compose.theme.TypenTheme
+import com.starpiece.typen.core.testing.BaseTest
+import com.starpiece.typen.core.ui.components.LocalModalCardWindowOriginOnScreen
+import com.starpiece.typen.core.ui.testing.onModeHintBannerCancel
+import com.starpiece.typen.core.ui.theme.TypenTheme
 import androidx.compose.ui.test.assertCountEquals
 import org.junit.Rule
 import org.junit.Test
@@ -210,7 +210,7 @@ class EyedropperCardTest : BaseTest() {
     @Test
     fun `안내 배너를 누른 포인터도 두 번째 포인터로 세어 고르지 않는다`() {
         hostCard()
-        val cancelCenter = composeTestRule.onNodeWithTag(ModeHintBannerTestTags.CANCEL)
+        val cancelCenter = composeTestRule.onModeHintBannerCancel()
             .fetchSemanticsNode().boundsInRoot.center
         val cardTopLeft = card().fetchSemanticsNode().boundsInRoot.topLeft
 
@@ -270,7 +270,7 @@ class EyedropperCardTest : BaseTest() {
     fun `안내 배너의 취소는 onCancel을 한 번 부르고 고르지 않는다`() {
         hostCard()
 
-        composeTestRule.onNodeWithTag(ModeHintBannerTestTags.CANCEL).performClick()
+        composeTestRule.onModeHintBannerCancel().performClick()
         composeTestRule.waitForIdle()
 
         assertThat(cancelCount).isEqualTo(1)
@@ -287,7 +287,7 @@ class EyedropperCardTest : BaseTest() {
         bitmap.eraseColor(0xFF00FF00.toInt())
         hostCard(DocumentColorSnapshot(bitmap, IntOffset(0, 0), listOf(IntRect(0, 0, 1000, 600))))
 
-        composeTestRule.onNodeWithTag(ModeHintBannerTestTags.CANCEL).performClick()
+        composeTestRule.onModeHintBannerCancel().performClick()
         composeTestRule.waitForIdle()
 
         assertWithMessage("배너 취소 누르기가 고르기를 냈다").that(picked).isEmpty()

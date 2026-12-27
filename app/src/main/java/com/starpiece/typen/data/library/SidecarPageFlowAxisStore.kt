@@ -1,11 +1,11 @@
 package com.starpiece.typen.data.library
 
-import com.starpiece.typen.data.file.FileManager
-import com.starpiece.typen.data.serializer.PageFlowAxisWire
-import com.starpiece.typen.domain.common.logging.Logger
-import com.starpiece.typen.domain.common.logging.NoOpLogger
-import com.starpiece.typen.domain.layout.PageFlowAxis
+import com.starpiece.typen.core.layout.PageFlowAxis
+import com.starpiece.typen.core.layout.PageFlowAxisWire
+import com.starpiece.typen.core.storage.file.FileManager
 import com.starpiece.typen.domain.library.repository.PageFlowAxisStore
+import com.starpiece.typen.platform.logging.api.Logger
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File

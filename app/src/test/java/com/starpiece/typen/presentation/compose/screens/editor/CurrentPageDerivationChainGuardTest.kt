@@ -19,14 +19,14 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.domain.layout.PageFlowAxis
+import com.starpiece.typen.core.layout.PageFlowAxis
+import com.starpiece.typen.core.rendering.ViewportManagerImpl
+import com.starpiece.typen.core.rendering.testing.NoOpRenderingPipeline
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.presentation.compose.screens.TestEditorCanvas
 import com.starpiece.typen.presentation.compose.screens.PageThumbnailPanelTestTags
 import com.starpiece.typen.presentation.input.InputMode
-import com.starpiece.typen.presentation.rendering.ViewportManagerImpl
-import com.starpiece.typen.presentation.rendering.fixtures.NoOpRenderingPipeline
 import io.mockk.mockk
 import org.junit.Rule
 import org.junit.Test
@@ -122,7 +122,7 @@ class CurrentPageDerivationChainGuardTest : BaseTest() {
      * clamp 밴드 `[−v/2, cumulative − v/2]` 는 화면 중앙이 문서 안이기만 하면 되므로 끝 page 점프를
      * 끌어올리지 않는다. 점프 결과가 사이드바 하이라이트까지 실제로 전파돼 "뷰포트 중앙에 실제로
      * 걸린 page 가 강조된다" 는 파생 의미가 탭 대상과 일치하는지를 본다. 점프 offsetY 리터럴은
-     * [com.starpiece.typen.presentation.rendering.ViewportManagerTest] 의
+     * `ViewportManagerTest` 의
      * `computePageJumpTransform to last page centers it without clamp` 가 순수 단위로 진다.
      *
      * # 기하 — 이종 높이([PageNavigationGuardHarness.buildDocumentWithPageHeights])

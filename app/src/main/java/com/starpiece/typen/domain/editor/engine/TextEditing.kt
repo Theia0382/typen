@@ -4,6 +4,9 @@ import com.starpiece.typen.core.document.findOwningPermanentPage
 import com.starpiece.typen.core.document.findRunAtOffset
 import com.starpiece.typen.core.document.formula.FormulaDisplay
 import com.starpiece.typen.core.document.formulaRunAt
+import com.starpiece.typen.core.document.fragment.FlowFragment
+import com.starpiece.typen.core.document.fragment.FragmentParagraph
+import com.starpiece.typen.core.document.fragment.FragmentPiece
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.FormulaPiece
 import com.starpiece.typen.core.document.model.Paragraph
@@ -14,7 +17,8 @@ import com.starpiece.typen.core.document.model.TextFlow
 import com.starpiece.typen.core.document.model.TextFormat
 import com.starpiece.typen.core.document.model.isBlockFormula
 import com.starpiece.typen.core.document.model.textLength
-import com.starpiece.typen.domain.common.logging.Logger
+import com.starpiece.typen.core.layout.LayoutEngine
+import com.starpiece.typen.core.layout.model.CursorAffinity
 import com.starpiece.typen.domain.editor.BLOCK_FORMULA_BOUNDARY_REASON
 import com.starpiece.typen.domain.editor.BackspaceImpact
 import com.starpiece.typen.domain.editor.Cursor
@@ -24,11 +28,7 @@ import com.starpiece.typen.domain.editor.INSERT_TEXT_EMPTY_REASON
 import com.starpiece.typen.domain.editor.REMOVE_FORMULA_NOT_FORMULA_REASON
 import com.starpiece.typen.domain.editor.REPLACE_FORMULA_NOT_FORMULA_REASON
 import com.starpiece.typen.domain.editor.Selection
-import com.starpiece.typen.domain.editor.fragment.FlowFragment
-import com.starpiece.typen.domain.editor.fragment.FragmentParagraph
-import com.starpiece.typen.domain.editor.fragment.FragmentPiece
-import com.starpiece.typen.domain.layout.LayoutEngine
-import com.starpiece.typen.domain.layout.model.CursorAffinity
+import com.starpiece.typen.platform.logging.api.Logger
 
 /**
  * 텍스트 편집 실행부 — 삽입(줄바꿈 포함) · Backspace · Delete · 문단 나눔 (editor Spec §4.1 · §4.2).

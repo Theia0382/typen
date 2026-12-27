@@ -16,16 +16,16 @@ import com.starpiece.typen.core.document.model.Run
 import com.starpiece.typen.core.document.model.RunId
 import com.starpiece.typen.core.document.model.TextFlow
 import com.starpiece.typen.core.document.model.TextFormat
+import com.starpiece.typen.core.layout.LayoutEngineImpl
+import com.starpiece.typen.core.layout.cache.LayoutCacheConfig
+import com.starpiece.typen.core.layout.testing.MockSingleLineBreaker
+import com.starpiece.typen.core.layout.testing.MockTextMeasurement
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.CursorTarget
 import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.domain.editor.EditorEngineImpl
 import com.starpiece.typen.domain.editor.ExecutionOutcome
 import com.starpiece.typen.domain.editor.Selection
-import com.starpiece.typen.domain.layout.LayoutEngineImpl
-import com.starpiece.typen.domain.layout.cache.LayoutCacheConfig
-import com.starpiece.typen.domain.layout.fixtures.MockSingleLineBreaker
-import com.starpiece.typen.domain.layout.fixtures.MockTextMeasurement
 import org.junit.Before
 import org.junit.Test
 
@@ -37,7 +37,7 @@ import org.junit.Test
  *
  * # hit-test 층 가드와의 역할 분리
  *
- * [LayoutEngineImplHitTestIntegrationTest] 의 T9 는 `hitTestText` 단일 호출의 non-null
+ * `LayoutEngineImplHitTestIntegrationTest` 의 T9 는 `hitTestText` 단일 호출의 non-null
  * 전환만 본다. 본 클래스는 그 결과가 `resolveCursorAtPoint` → `MoveCursor` → 실제 `Cursor`
  * 배치 → 뒤이은 `InsertText` 착지까지 Application chain 전체를 관통하는지를 검증한다 —
  * hit-test 층 가드(T9~T13)만으로는 '입력 착지'를 증명하지 못하므로 이 실엔진 end-to-end

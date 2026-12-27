@@ -15,11 +15,11 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.core.document.model.PageMargins
 import com.starpiece.typen.core.document.model.PageSettings
-import com.starpiece.typen.domain.layout.model.MarginPreset
-import com.starpiece.typen.presentation.compose.theme.TypenTheme
+import com.starpiece.typen.core.layout.model.MarginPreset
+import com.starpiece.typen.core.testing.BaseTest
+import com.starpiece.typen.core.ui.theme.TypenTheme
 import com.starpiece.typen.testing.compose.keyDown
 import org.junit.Rule
 import org.junit.Test

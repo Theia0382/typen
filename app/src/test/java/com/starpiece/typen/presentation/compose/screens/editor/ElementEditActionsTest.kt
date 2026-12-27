@@ -2,7 +2,6 @@ package com.starpiece.typen.presentation.compose.screens.editor
 
 import androidx.compose.runtime.mutableStateOf
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.application.viewmodel.EditorViewModel
 import com.starpiece.typen.application.viewmodel.ImageViewModel
 import com.starpiece.typen.application.viewmodel.ShapeViewModel
@@ -17,6 +16,8 @@ import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.ElementId
 import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.core.rendering.testing.RenderingFixtures
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.ExecutionOutcome
 import com.starpiece.typen.domain.editor.Selection
@@ -25,7 +26,6 @@ import com.starpiece.typen.presentation.compose.screens.model.BundleMenuAction
 import com.starpiece.typen.presentation.compose.screens.model.PageAnchoredPoint
 import com.starpiece.typen.presentation.compose.toolbar.PenToolMemory
 import com.starpiece.typen.presentation.input.InputMode
-import com.starpiece.typen.presentation.rendering.fixtures.RenderingFixtures
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot

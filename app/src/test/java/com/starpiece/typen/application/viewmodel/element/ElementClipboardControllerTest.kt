@@ -1,8 +1,6 @@
 package com.starpiece.typen.application.viewmodel.element
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.BaseTest
-import com.starpiece.typen.application.notice.UserNotice
 import com.starpiece.typen.application.viewmodel.EditorViewModel
 import com.starpiece.typen.core.document.body.BodyKeys
 import com.starpiece.typen.core.document.body.BodyStore
@@ -36,6 +34,8 @@ import com.starpiece.typen.core.document.testing.TestBodies
 import com.starpiece.typen.core.document.testing.testCreateStroke
 import com.starpiece.typen.core.document.testing.testImage
 import com.starpiece.typen.core.document.testing.testMedia
+import com.starpiece.typen.core.testing.BaseTest
+import com.starpiece.typen.core.ui.notice.UserNotice
 import com.starpiece.typen.domain.editor.DefaultUndoStack
 import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.domain.editor.EditorEngineImpl

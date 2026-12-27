@@ -1,6 +1,6 @@
 package com.starpiece.typen.domain.preferences
 
-import com.starpiece.typen.domain.layout.PageFlowAxis
+import com.starpiece.typen.core.layout.PageFlowAxis
 
 /**
  * 앱 기본 페이지 배열 축의 초기값 정책이다 — 이 값의 유일한 정의처다.

@@ -9,8 +9,8 @@ import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.core.document.model.Run
 import com.starpiece.typen.core.document.model.RunId
 import com.starpiece.typen.core.document.model.isBlockFormula
+import com.starpiece.typen.core.layout.LayoutEngine
 import com.starpiece.typen.domain.editor.Cursor
-import com.starpiece.typen.domain.layout.LayoutEngine
 
 // 흐름(owner PermanentPage 의 TextFlow) 안 char 범위 삭제 — 선택 범위 삭제와 페이지 삭제(EphemeralPage
 // 대상)가 함께 쓰는 순수 코어와 그 입력 정규화 · 삭제 뒤 커서 재사상.

@@ -6,6 +6,7 @@ import com.starpiece.typen.BuildConfig
 import com.starpiece.typen.application.viewmodel.TextInteractionSession
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.core.layout.model.PointPx
 import com.starpiece.typen.domain.editor.CursorTarget
 import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.domain.editor.ExecutionOutcome
@@ -14,10 +15,9 @@ import com.starpiece.typen.domain.editor.LayoutBasis
 import com.starpiece.typen.domain.editor.SelectionEdge
 import com.starpiece.typen.domain.editor.TextSelectionUnit
 import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.domain.layout.model.PointPx
+import com.starpiece.typen.platform.logging.android.AndroidLogger
 import com.starpiece.typen.presentation.compose.screens.model.SelectionHandleAnchors
 import com.starpiece.typen.presentation.gesture.GestureAction
-import com.starpiece.typen.presentation.logging.AndroidLogger
 
 /**
  * 텍스트 조작이 화면에 알리거나 묻는 것. 기본값을 두지 않는다 — 배선을 빠뜨린 호출부는 컴파일되지 않는다. 각 항목의 계약은

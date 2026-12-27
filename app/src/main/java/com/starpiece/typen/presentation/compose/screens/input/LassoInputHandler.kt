@@ -6,11 +6,11 @@ import com.starpiece.typen.application.viewmodel.element.LassoPathState
 import com.starpiece.typen.application.viewmodel.element.LassoSelectionController
 import com.starpiece.typen.core.document.model.PageId
 import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.domain.layout.model.PointPx
+import com.starpiece.typen.core.layout.model.PointPx
+import com.starpiece.typen.core.rendering.PageLocalHit
+import com.starpiece.typen.platform.logging.android.AndroidLogger
 import com.starpiece.typen.presentation.gesture.FingerPenTouch
 import com.starpiece.typen.presentation.gesture.HitTarget
-import com.starpiece.typen.presentation.logging.AndroidLogger
-import com.starpiece.typen.presentation.rendering.PageLocalHit
 
 /**
  * 올가미 — 경로를 그려 고르기와, 고른 묶음의 끌기 · 메뉴.

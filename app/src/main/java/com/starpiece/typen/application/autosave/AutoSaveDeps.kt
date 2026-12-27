@@ -1,9 +1,9 @@
 package com.starpiece.typen.application.autosave
 
-import com.starpiece.typen.domain.common.logging.Logger
 import com.starpiece.typen.domain.library.repository.LibraryRepository
 import com.starpiece.typen.domain.library.repository.RecoverySnapshotStore
 import com.starpiece.typen.domain.library.repository.SaveFailureStore
+import com.starpiece.typen.platform.logging.api.Logger
 
 /**
  * [AutoSaveController] 조립에 필요한 외부 의존성 묶음.

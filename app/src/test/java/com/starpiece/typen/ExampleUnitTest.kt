@@ -1,9 +1,9 @@
 package com.starpiece.typen
 
+import com.starpiece.typen.core.testing.BaseTest
 import org.junit.Test
 
 import org.junit.Assert.*
-import com.starpiece.typen.BaseTest
 
 /**
  * Example local unit test, which will execute on the development machine (host).

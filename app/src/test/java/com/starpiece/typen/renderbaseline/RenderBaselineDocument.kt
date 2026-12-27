@@ -50,12 +50,11 @@ import com.starpiece.typen.core.document.shape.ShapeType
 import com.starpiece.typen.core.document.stroke.PenType
 import com.starpiece.typen.core.document.stroke.StrokePoint
 import com.starpiece.typen.core.document.testing.TestBodies
-import com.starpiece.typen.core.document.testing.TestImageLodEncoder
 import com.starpiece.typen.core.document.testing.TestMedia
 import com.starpiece.typen.core.document.testing.testCreateStroke
 import com.starpiece.typen.core.document.testing.testImage
 import com.starpiece.typen.core.document.testing.testMedia
-import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
+import com.starpiece.typen.core.storage.testing.testTypenSerializer
 import java.io.File
 import kotlin.math.PI
 import kotlin.math.sin
@@ -82,7 +81,7 @@ internal fun writeRenderBaselineDocument(target: File, typesetter: FormulaTypese
         metadata = null,
     )
     val filled = FormulaLayoutFill.fillInvalid(document, typesetter, fonts)
-    target.outputStream().use { TypenDocumentSerializer(TestImageLodEncoder).serialize(filled, TestBodies.store, it) }
+    target.outputStream().use { testTypenSerializer().serialize(filled, TestBodies.store, it) }
 }
 
 private const val MM = 36_000L

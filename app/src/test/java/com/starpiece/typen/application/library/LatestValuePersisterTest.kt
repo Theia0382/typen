@@ -1,7 +1,7 @@
 package com.starpiece.typen.application.library
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.domain.common.logging.Logger
+import com.starpiece.typen.platform.logging.api.Logger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.TestScope

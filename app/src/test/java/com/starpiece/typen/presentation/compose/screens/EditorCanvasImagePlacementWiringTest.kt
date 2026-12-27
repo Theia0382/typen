@@ -7,11 +7,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithTag
-import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.application.viewmodel.ImageViewModel
 import com.starpiece.typen.application.viewmodel.PendingImagePlacement
 import com.starpiece.typen.application.viewmodel.PlacementGhost
@@ -25,15 +22,19 @@ import com.starpiece.typen.core.document.model.PageSettings
 import com.starpiece.typen.core.document.model.PageSize
 import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.core.document.model.StackingTier
-import com.starpiece.typen.domain.layout.PageFlowAxis
-import com.starpiece.typen.domain.layout.model.PointPx
+import com.starpiece.typen.core.document.testing.ImageLodForTest
+import com.starpiece.typen.core.layout.PageFlowAxis
+import com.starpiece.typen.core.layout.model.PointPx
+import com.starpiece.typen.core.rendering.ImageRenderer
+import com.starpiece.typen.core.rendering.InputCoordinateResolver
+import com.starpiece.typen.core.rendering.ViewportManagerImpl
+import com.starpiece.typen.core.rendering.testing.NoOpRenderingPipeline
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.presentation.compose.components.ModeHintBannerTestTags
+import com.starpiece.typen.core.ui.testing.onAllModeHintBanners
+import com.starpiece.typen.core.ui.testing.onModeHintBanner
+import com.starpiece.typen.core.ui.testing.onModeHintBannerCancel
 import com.starpiece.typen.presentation.input.InputMode
-import com.starpiece.typen.presentation.rendering.ImageRenderer
-import com.starpiece.typen.presentation.rendering.InputCoordinateResolver
-import com.starpiece.typen.presentation.rendering.ViewportManagerImpl
-import com.starpiece.typen.presentation.rendering.fixtures.NoOpRenderingPipeline
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -45,7 +46,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import com.starpiece.typen.core.document.testing.testMedia
 import com.starpiece.typen.core.document.testing.testImage
-import com.starpiece.typen.ImageLodForTest
 
 /**
  * 편집 캔버스의 이미지 배치 모드 결선 — 실 [EditorCanvas] 호스팅.
@@ -53,7 +53,7 @@ import com.starpiece.typen.ImageLodForTest
  * 배치 모드의 권위([ImageViewModel.pendingPlacement])가 non-null 인 동안 캔버스가 안내 배너를 합성하고 그 취소
  * 버튼이 [ImageViewModel.cancelPlacement] 로 이어지는지, 배치 고스트가 있으면 고스트 페이지의 content 원점을
  * [InputCoordinateResolver.pageOriginContentPx] 로 그 페이지에 대해 구하는지를 잰다. 배너 컴포저블 자신의 문구 ·
- * 콜백은 [com.starpiece.typen.presentation.compose.components.ModeHintBannerTest] 가, 고스트
+ * 콜백은 `ModeHintBannerTest` 가, 고스트
  * 그리기 본문과 dim 구멍 산출은 [com.starpiece.typen.presentation.compose.screens.layers.ImagePlacementLayersTest]
  * 가 잰다 — 이 파일은 그 사이의 캔버스 결선(합성 조건 · 취소 진입점 · 고스트 원점 산출)을 맡는다.
  *
@@ -89,8 +89,8 @@ class EditorCanvasImagePlacementWiringTest : BaseTest() {
 
         host(document, RecordingInputCoordinateResolver(ViewportManagerImpl(PageFlowAxis.VERTICAL)), imageViewModel)
 
-        composeTestRule.onNodeWithTag(ModeHintBannerTestTags.BANNER).assertIsDisplayed()
-        composeTestRule.onNodeWithTag(ModeHintBannerTestTags.CANCEL).performClick()
+        composeTestRule.onModeHintBanner().assertIsDisplayed()
+        composeTestRule.onModeHintBannerCancel().performClick()
         composeTestRule.waitForIdle()
 
         verify(exactly = 1) { imageViewModel.cancelPlacement() }
@@ -103,7 +103,7 @@ class EditorCanvasImagePlacementWiringTest : BaseTest() {
 
         host(document, RecordingInputCoordinateResolver(ViewportManagerImpl(PageFlowAxis.VERTICAL)), imageViewModel)
 
-        composeTestRule.onAllNodesWithTag(ModeHintBannerTestTags.BANNER).assertCountEquals(0)
+        composeTestRule.onAllModeHintBanners().assertCountEquals(0)
         verify(exactly = 0) { imageViewModel.cancelPlacement() }
     }
 

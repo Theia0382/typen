@@ -11,17 +11,17 @@ import com.starpiece.typen.application.formula.FormulaPanelCloseReason
 import com.starpiece.typen.application.formula.FormulaPanelState
 import com.starpiece.typen.core.document.body.BodyLookup
 import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.domain.layout.TextGeometryQuery
-import com.starpiece.typen.domain.layout.TransformState
-import com.starpiece.typen.presentation.compose.components.ModalCardDismissReason
-import com.starpiece.typen.presentation.compose.components.ModalCardPlacement
-import com.starpiece.typen.presentation.compose.components.ModalCardWindow
+import com.starpiece.typen.core.layout.TextGeometryQuery
+import com.starpiece.typen.core.layout.TransformState
+import com.starpiece.typen.core.rendering.InputCoordinateResolver
+import com.starpiece.typen.core.rendering.ViewportPivot
+import com.starpiece.typen.core.ui.components.ModalCardDismissReason
+import com.starpiece.typen.core.ui.components.ModalCardPlacement
+import com.starpiece.typen.core.ui.components.ModalCardWindow
 import com.starpiece.typen.presentation.compose.screens.model.PageAnchoredPoint
 import com.starpiece.typen.presentation.compose.screens.model.PageAnchoredRect
 import com.starpiece.typen.presentation.compose.screens.model.textContextMenuAnchors
 import com.starpiece.typen.presentation.formula.panel.FormulaPanelCard
-import com.starpiece.typen.presentation.layout.ViewportPivot
-import com.starpiece.typen.presentation.rendering.InputCoordinateResolver
 import kotlin.math.roundToInt
 
 /**

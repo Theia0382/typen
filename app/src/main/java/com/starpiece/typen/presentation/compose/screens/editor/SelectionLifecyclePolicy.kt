@@ -6,10 +6,10 @@ import com.starpiece.typen.BuildConfig
 import com.starpiece.typen.application.viewmodel.element.ContextMenuRequest
 import com.starpiece.typen.application.viewmodel.text.TextContextMenuRequest
 import com.starpiece.typen.core.document.model.ElementId
+import com.starpiece.typen.platform.logging.android.AndroidLogger
 import com.starpiece.typen.presentation.input.InputMode
 import com.starpiece.typen.presentation.input.ModeSelectionGuard
 import com.starpiece.typen.presentation.input.ShapeToolRelease
-import com.starpiece.typen.presentation.logging.AndroidLogger
 
 /**
  * 텍스트 선택 · element 선택의 상호 배제와 접기 시점 — UI 조립 Spec §12.4 표 가운데 화면 효과 · 툴바 탭 행의 단일 소재

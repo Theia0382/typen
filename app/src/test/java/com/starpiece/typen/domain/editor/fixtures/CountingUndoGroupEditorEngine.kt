@@ -1,6 +1,7 @@
 package com.starpiece.typen.domain.editor.fixtures
 
 import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.layout.LayoutEngine
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.DocumentSnapshot
 import com.starpiece.typen.domain.editor.EditorCommand
@@ -8,7 +9,6 @@ import com.starpiece.typen.domain.editor.EditorEngine
 import com.starpiece.typen.domain.editor.EditorResult
 import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.domain.editor.UndoGroupOwner
-import com.starpiece.typen.domain.layout.LayoutEngine
 
 /**
  * 실 [EditorEngine] 구현체를 감싸는 delegating counting decorator — 모든 호출을 실 impl 로
@@ -34,7 +34,7 @@ class CountingUndoGroupEditorEngine(private val delegate: EditorEngine) : Editor
         command: EditorCommand
     ): EditorResult = delegate.execute(document, cursor, selection, command)
 
-    override fun extractSelectedFragment(document: Document, selection: Selection): com.starpiece.typen.domain.editor.fragment.FlowFragment? =
+    override fun extractSelectedFragment(document: Document, selection: Selection): com.starpiece.typen.core.document.fragment.FlowFragment? =
         delegate.extractSelectedFragment(document, selection)
 
     override fun rebindLayoutEngine(layoutEngine: LayoutEngine) =

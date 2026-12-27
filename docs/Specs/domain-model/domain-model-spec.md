@@ -22,7 +22,7 @@
 - 절 번호는 개정 간 안정 유지한다. 재배열·번호 재사용 금지, 신설 절은 말미 추가. (코드 KDoc 의 무버전 인용 "Domain Model Spec §N" 이 성립하기 위한 전제)
 - 본 문서가 정의하는 모델 invariant ID(`I-D…` / `I-P…` / `I-PP…` / `I-EP…` / `I-TF…` / `I-PA…` / `I-R…` / `I-PE…` / `I-FP…` / `I-BK…` / `I-SP…` / `I-LOD…`, §5)는 문서 이력 전체에서 전역 유일하다. 의미가 바뀌면 재정의하지 않고 새 ID 를 부여한다.
 - 타 모듈의 책임을 서술하지 않는다. 책임 분배의 정본은 [Overview](../../Overview.md) 의 모듈 지도이며, 본 문서는 자기 모듈의 의존 관계를 §10.2 Outbound 로만 표현한다.
-- 코드 대응 앵커는 심볼 기반 (`{경로.kt:심볼}`) 으로 적고 라인 번호는 적지 않는다. 경로는 코드 저장소 루트 기준이다 (`app/src/main/java/com/starpiece/typen/…`).
+- 코드 대응 앵커는 심볼 기반 (`{경로.kt:심볼}`) 으로 적고 라인 번호는 적지 않는다. 경로는 코드 저장소 루트 기준이다.
 
 ---
 
@@ -52,7 +52,7 @@ Typen 의 **Domain Model 정적 구조**를 정의합니다. 본 명세는 Domai
 - **Permanent-scoped TextFlow**: 텍스트 흐름은 PermanentPage 단위로 격리. PermanentPage 간 텍스트 영향 없음. EphemeralPage 는 부모 흐름의 viewport.
 - **Sealed class 분기**: Page 의 분류는 `sealed class Page` + `PermanentPage` / `EphemeralPage` 로 표현. **enum 으로 분류 표현하지 않음**. 직렬화 discriminator 는 `@Serializable` + `@SerialName("permanent")` / `@SerialName("ephemeral")` 자동 생성.
 - **단방향 부모→자식 참조**: Page → 자식 EphemeralPage 는 `PageId` 기반 단방향. 자식 → 부모 참조 미보유. 부모 도출이 필요하면 호출자가 컨텍스트 명시 인자로 전달.
-- **Domain Layer 순수성**: Domain Layer 는 `android.graphics.*` 등 플랫폼 타입에 의존하지 않음. 자체 EMU 좌표 타입 (`RectEMU` / `PointEMU` / `StrokePoint`, §3.13.1 / §3.13.2 / §3.13.3) 과 Pixel 좌표 타입 (`RectPx` / `PointPx`, §3.13.4 / §3.13.5 — 코드 소재는 Layout 모듈 패키지) 만 사용. EMU ↔ Pixel 변환 책임은 Layout 모듈의 `core/document/src/main/kotlin/com/starpiece/typen/core/document/geometry/CoordinateSystem.kt:CoordinateSystem`(스칼라 · 길이 환산) · `app/src/main/java/com/starpiece/typen/presentation/layout/PageLocalContentConversions.kt:pageLocalToContentPx`(page-local 점 · 사각형을 page 원점 위 content px 로 놓는 위치 합성) 와 `app/src/main/java/com/starpiece/typen/presentation/layout/AndroidGeometryConversions.kt` 에 위임.
+- **Domain Layer 순수성**: Domain Layer 는 `android.graphics.*` 등 플랫폼 타입에 의존하지 않음. 자체 EMU 좌표 타입 (`RectEMU` / `PointEMU` / `StrokePoint`, §3.13.1 / §3.13.2 / §3.13.3) 과 Pixel 좌표 타입 (`RectPx` / `PointPx`, §3.13.4 / §3.13.5 — 코드 소재는 Layout 모듈 패키지) 만 사용. EMU ↔ Pixel 변환 책임은 Layout 모듈의 `core/document/src/main/kotlin/com/starpiece/typen/core/document/geometry/CoordinateSystem.kt:CoordinateSystem`(스칼라 · 길이 환산) · `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/PageLocalContentConversions.kt:pageLocalToContentPx`(page-local 점 · 사각형을 page 원점 위 content px 로 놓는 위치 합성) 와 `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/AndroidGeometryConversions.kt` 에 위임.
 - **EMU 단위**: 모든 좌표 / 기하 값은 ISO/IEC 29500 EMU 단위 (`914,400 EMU = 1 inch`).
 - **식별자 = value class**: 모든 ID 는 `@JvmInline value class` 로 컴파일 타임 typing 강화 + 런타임 box 비용 0.
 
@@ -64,7 +64,7 @@ Typen 의 **Domain Model 정적 구조**를 정의합니다. 본 명세는 Domai
 |------|------|------|
 | Page-local 좌표 원점 | EMU (`Long`) | Page 좌상단 = `(0L, 0L)` (§3.13.1 RectEMU / §3.13.2 PointEMU / §3.13.3 StrokePoint) |
 | `PageElement.bounds` | EMU (Page-local, `Long`) | Page 좌상단 기준 절대 좌표 |
-| TextBlock-local EMU (LayoutEngine 산출) | EMU (`Long`) | `PageTextSlice.topYInContent` — contentArea 좌상단 원점. 정의 정본은 [Overview](../../Overview.md) §5.6, page-local 과의 가산 규칙 정본은 [LayoutEngine Spec](../layout-engine/layout-engine-spec.md) §1.4 (`app/src/main/java/com/starpiece/typen/domain/layout/model/PageTextSlice.kt:PageTextSlice`) |
+| TextBlock-local EMU (LayoutEngine 산출) | EMU (`Long`) | `PageTextSlice.topYInContent` — contentArea 좌상단 원점. 정의 정본은 [Overview](../../Overview.md) §5.6, page-local 과의 가산 규칙 정본은 [LayoutEngine Spec](../layout-engine/layout-engine-spec.md) §1.4 (`core/layout/src/main/kotlin/com/starpiece/typen/core/layout/model/PageTextSlice.kt:PageTextSlice`) |
 | Screen 픽셀 좌표 (`RectPx` / `PointPx`) | Pixel (`Float`) | Screen 좌상단 = `(0f, 0f)` — Layout 모듈 패키지 소재, §3.13.4 / §3.13.5 가 정의 정본 |
 | 변환 상수 SSoT | `core/document/src/main/kotlin/com/starpiece/typen/core/document/geometry/CoordinateSystem.kt:CoordinateSystem` | `EMU_PER_INCH: Int = 914,400`, `EMU_PER_CM: Int = 360,000`, `EMU_PER_PT: Int = 12,700` (§3.13.6) |
 
@@ -700,7 +700,7 @@ val newParagraph: Paragraph = Paragraph(
 
 ### 3.13 좌표 / 기하 타입 [목표 설계]
 
-Domain Layer 는 `android.graphics.*` 등 플랫폼 타입에 의존하지 않습니다. 자체 EMU 좌표 타입 (`RectEMU` / `PointEMU` / `StrokePoint`) 과 Layout 모듈 패키지의 Pixel 좌표 타입 (`RectPx` / `PointPx`, §3.13.4 / §3.13.5) 만 사용하며, Pixel 좌표의 `android.graphics.*` 변환 책임은 `app/src/main/java/com/starpiece/typen/presentation/layout/AndroidGeometryConversions.kt` 에 있습니다.
+Domain Layer 는 `android.graphics.*` 등 플랫폼 타입에 의존하지 않습니다. 자체 EMU 좌표 타입 (`RectEMU` / `PointEMU` / `StrokePoint`) 과 Layout 모듈 패키지의 Pixel 좌표 타입 (`RectPx` / `PointPx`, §3.13.4 / §3.13.5) 만 사용하며, Pixel 좌표의 `android.graphics.*` 변환 책임은 `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/AndroidGeometryConversions.kt` 에 있습니다.
 
 본 절의 sub-section 은 단위 그룹 순으로 배치됩니다 — EMU (§3.13.1~§3.13.3) → Pixel (§3.13.4~§3.13.5) → Meta (§3.13.6).
 
@@ -846,7 +846,7 @@ data class StrokePoint(
 
 #### 3.13.4 RectPx [계약]
 
-픽셀 직사각형 값 타입. 코드 소재는 **Layout 모듈 패키지**(`app/src/main/java/com/starpiece/typen/domain/layout/model/RectPx.kt:RectPx`)이며 본 절이 정의 정본이다 ([LayoutEngine Spec](../layout-engine/layout-engine-spec.md) §1.4 가 본 절을 참조한다). Hit test 는 제공하지 않음 — Hit test SSoT 는 `RectEMU.contains` (EMU 도메인) 입니다.
+픽셀 직사각형 값 타입. 코드 소재는 **Layout 모듈 패키지**(`core/layout/src/main/kotlin/com/starpiece/typen/core/layout/model/RectPx.kt:RectPx`)이며 본 절이 정의 정본이다 ([LayoutEngine Spec](../layout-engine/layout-engine-spec.md) §1.4 가 본 절을 참조한다). Hit test 는 제공하지 않음 — Hit test SSoT 는 `RectEMU.contains` (EMU 도메인) 입니다.
 
 ```kotlin
 data class RectPx(
@@ -888,11 +888,11 @@ data class RectPx(
 
 **좌표계**: content pixel space (DPI 변환 후 · 페이지 원점 가산 — 뷰포트 확대 · 이동 전의 캔버스 좌표), 또는 page 원점으로 평행 이동한 캔버스의 page-local px(`contentRectToPageLocalPx` 의 반환 — 원점만 뺀 같은 단위). 픽셀 타입은 공간을 구분하지 않는다. Domain Layer 는 EMU (`RectEMU`) 가 SSoT 이며, Pixel 표현이 필요한 경계 (Renderer / Compose 등) 에서 `RectPx` 사용.
 
-**책임**: 픽셀 사각형 표현 — 위치 합성 함수 `pageLocalRectToContentPx` 의 반환 타입(`app/src/main/java/com/starpiece/typen/presentation/layout/PageLocalContentConversions.kt:pageLocalRectToContentPx`)이자 그 위치 몫의 역 `contentRectToPageLocalPx` 의 입력 · 반환 타입(`app/src/main/java/com/starpiece/typen/presentation/layout/PageLocalContentConversions.kt:contentRectToPageLocalPx`). Hit test 는 **제공하지 않음** — `RectEMU.contains` (EMU 도메인) 가 hit test SSoT.
+**책임**: 픽셀 사각형 표현 — 위치 합성 함수 `pageLocalRectToContentPx` 의 반환 타입(`core/layout/src/main/kotlin/com/starpiece/typen/core/layout/PageLocalContentConversions.kt:pageLocalRectToContentPx`)이자 그 위치 몫의 역 `contentRectToPageLocalPx` 의 입력 · 반환 타입(`core/layout/src/main/kotlin/com/starpiece/typen/core/layout/PageLocalContentConversions.kt:contentRectToPageLocalPx`). Hit test 는 **제공하지 않음** — `RectEMU.contains` (EMU 도메인) 가 hit test SSoT.
 
-**Platform-agnostic**: `android.graphics.*` 의존 0. `android.graphics.RectF` / `Rect` 변환은 Presentation Layer extension 이 담당.
+**Platform-agnostic**: `android.graphics.*` 의존 0. `android.graphics.RectF` / `Rect` 변환은 렌더링 모듈(`core/rendering`)의 extension 이 담당.
 
-**변환 (Presentation Layer 책임)**: `app/src/main/java/com/starpiece/typen/presentation/layout/AndroidGeometryConversions.kt` 의 extension —
+**변환 (`core/rendering` 책임)**: `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/AndroidGeometryConversions.kt` 의 extension —
 - `RectPx.toAndroidRectF(): RectF`
 - `RectF.toRectPx(): RectPx`
 - `Rect.toRectPx(): RectPx`
@@ -906,7 +906,7 @@ data class RectPx(
 
 #### 3.13.5 PointPx [계약]
 
-픽셀 점 값 타입. 코드 소재는 **Layout 모듈 패키지**(`app/src/main/java/com/starpiece/typen/domain/layout/model/PointPx.kt:PointPx`)이며 본 절이 정의 정본이다.
+픽셀 점 값 타입. 코드 소재는 **Layout 모듈 패키지**(`core/layout/src/main/kotlin/com/starpiece/typen/core/layout/model/PointPx.kt:PointPx`)이며 본 절이 정의 정본이다.
 
 ```kotlin
 data class PointPx(
@@ -932,11 +932,11 @@ data class PointPx(
 
 **좌표계**: 타입이 좌표 공간을 정하지 않고 쓰는 쪽이 정한다 — 위치 합성 함수의 반환과 페이지 원점은 content pixel space(DPI 변환 후 · 페이지 원점 가산), 입력 포인터 위치(입력 어댑터가 Compose `Offset` 을 그대로 옮겨 제스처 엔진에 넘기는 값 — `app/src/main/java/com/starpiece/typen/presentation/compose/screens/input/GestureBoundaryConversions.kt:toPointPx`)는 screen pixel space(viewport 좌표)다.
 
-**책임**: 위치 합성 함수 `pageLocalToContentPx` 의 반환 타입(`app/src/main/java/com/starpiece/typen/presentation/layout/PageLocalContentConversions.kt:pageLocalToContentPx`) · 페이지 원점(`pageOriginContentPx`)의 값 타입. content↔screen 변환은 `TransformState.contentToScreen` / `screenToContent`(`app/src/main/java/com/starpiece/typen/domain/layout/TransformState.kt:TransformState`) 가 `Float` 쌍으로 다루며 `PointPx` 를 반환하지 않는다. `screenToDocumentPixel` 은 없다. `RectPx.center` 반환 타입.
+**책임**: 위치 합성 함수 `pageLocalToContentPx` 의 반환 타입(`core/layout/src/main/kotlin/com/starpiece/typen/core/layout/PageLocalContentConversions.kt:pageLocalToContentPx`) · 페이지 원점(`pageOriginContentPx`)의 값 타입. content↔screen 변환은 `TransformState.contentToScreen` / `screenToContent`(`core/layout/src/main/kotlin/com/starpiece/typen/core/layout/TransformState.kt:TransformState`) 가 `Float` 쌍으로 다루며 `PointPx` 를 반환하지 않는다. `screenToDocumentPixel` 은 없다. `RectPx.center` 반환 타입.
 
-**Platform-agnostic**: `android.graphics.*` 의존 0. `android.graphics.PointF` 변환은 Presentation Layer extension 이 담당.
+**Platform-agnostic**: `android.graphics.*` 의존 0. `android.graphics.PointF` 변환은 렌더링 모듈(`core/rendering`)의 extension 이 담당.
 
-**변환 (Presentation Layer 책임)**: `app/src/main/java/com/starpiece/typen/presentation/layout/AndroidGeometryConversions.kt` 의 extension —
+**변환 (`core/rendering` 책임)**: `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/AndroidGeometryConversions.kt` 의 extension —
 - `PointPx.toAndroidPointF(): PointF`
 - `PointF.toPointPx(): PointPx`
 
@@ -949,7 +949,7 @@ data class PointPx(
 
 #### 3.13.6 좌표 단위 / 범위 [계약]
 
-본 절이 다루는 픽셀 좌표 값 타입(§3.13.4 / §3.13.5)의 코드 소재는 **Layout 모듈 패키지**(`app/src/main/java/com/starpiece/typen/domain/layout/model/`)이며 본 절이 정의 정본이다. 본 절은 §3.13.1~§3.13.5 의 좌표 타입을 단위 / 범위 / 변환 / 좌표 원점 관점에서 단일 표로 정리합니다.
+본 절이 다루는 픽셀 좌표 값 타입(§3.13.4 / §3.13.5)의 코드 소재는 **Layout 모듈 패키지**(`core/layout/src/main/kotlin/com/starpiece/typen/core/layout/model/`)이며 본 절이 정의 정본이다. 본 절은 §3.13.1~§3.13.5 의 좌표 타입을 단위 / 범위 / 변환 / 좌표 원점 관점에서 단일 표로 정리합니다.
 
 | 항목 | 값 |
 |------|-----|
@@ -982,11 +982,11 @@ data class PointPx(
 **상세 구현 위치**:
 
 - EMU (Page-local): `core/document/src/main/kotlin/com/starpiece/typen/core/document/geometry/RectEMU.kt:RectEMU`, `core/document/src/main/kotlin/com/starpiece/typen/core/document/geometry/PointEMU.kt:PointEMU`, `core/document/src/main/kotlin/com/starpiece/typen/core/document/stroke/StrokePoint.kt:StrokePoint`
-- Pixel: `app/src/main/java/com/starpiece/typen/domain/layout/model/RectPx.kt:RectPx`, `app/src/main/java/com/starpiece/typen/domain/layout/model/PointPx.kt:PointPx`
+- Pixel: `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/model/RectPx.kt:RectPx`, `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/model/PointPx.kt:PointPx`
 - 변환 상수 SSoT: `core/document/src/main/kotlin/com/starpiece/typen/core/document/geometry/CoordinateSystem.kt:CoordinateSystem`
-- 위치 합성: `app/src/main/java/com/starpiece/typen/presentation/layout/PageLocalContentConversions.kt:pageLocalToContentPx`
+- 위치 합성: `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/PageLocalContentConversions.kt:pageLocalToContentPx`
 - DPI 인자 검증: `core/document/src/main/kotlin/com/starpiece/typen/core/document/geometry/CoordinateValidator.kt:CoordinateValidator`
-- Presentation 변환: `app/src/main/java/com/starpiece/typen/presentation/layout/AndroidGeometryConversions.kt`
+- Android 타입 변환: `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/AndroidGeometryConversions.kt`
 
 ---
 
@@ -1074,7 +1074,7 @@ EphemeralPage `E` 의 `flowRange` 가 빈 범위 (`(startParaIndex, startCharInP
 
 I-P1 은 코드 ID 문자열 없음 — `Document`/`PageElement` 등의 컴파일 타임 `PageId` 타입 사용과 I-D6 (PageId 유일) 조합으로 성립한다. I-P2 는 문면 그대로이며, `pageSize` 를 바꾸는 생성 경로가 `PageSettings.withPageSize` (§3.10) 로 수렴한다 (여백만 바꾸는 경로의 clamp 는 그 소유자가 따로 진다). I-P6 은 생성자·`DocumentValidator`·로드가 검증하거나 보정하는 불변식이 아니라 **UI 발행 경계에서 집행하는 규칙**이다 — 도형·이미지를 바꾸는 조작의 커밋(이동은 조작 중 페이지 변에서 멈추고 리사이즈·crop 은 변에 닿아 벽을 따라 미끄러지며, 회전을 포함한 모든 커밋은 놓는 순간 페이지 안으로 평행 이동 — [editor Spec](../editor/editor-spec.md) §30), 스타일 변경 커밋(editor Spec §30.6), 도형 그리기 확정([shape Spec](../shape/shape-spec.md) §4.4), 이미지 삽입 배치 확정(삽입 사각형을 처음부터 페이지 안에서 만든다 — [image Spec](../image/image-spec.md) §12.2), 용지 크기·방향 변경 명령(`translatedIntoPage` — [layout-engine Spec](../layout-engine/layout-engine-spec.md) §19)이 페이지 안으로 들인다. 모델과 로드 경로는 페이지 밖 좌표를 그대로 표현한다(기존 문서를 열 때 보정하지 않는다). 판정 산식은 [layout-engine Spec](../layout-engine/layout-engine-spec.md) §19 의 `ElementPagePlacement` 가 단일 소유한다.
 
-**코드 대응**: `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/PermanentPage.kt:PermanentPage` (I-P3 `init` 블록 + I-P6 집행 위치 명시 KDoc) · `app/src/main/java/com/starpiece/typen/domain/layout/ElementPageTranslation.kt:translatedIntoPage` (I-P6 — 용지 변경) · `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/PageElement.kt:inkBoundsEmu` (I-P6 판정 입력) · `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/PageSettings.kt:PageSettings` (I-P2, `init` 블록)
+**코드 대응**: `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/PermanentPage.kt:PermanentPage` (I-P3 `init` 블록 + I-P6 집행 위치 명시 KDoc) · `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/ElementPageTranslation.kt:translatedIntoPage` (I-P6 — 용지 변경) · `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/PageElement.kt:inkBoundsEmu` (I-P6 판정 입력) · `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/PageSettings.kt:PageSettings` (I-P2, `init` 블록)
 
 ### 5.3 PermanentPage 전용 [계약]
 
@@ -1198,7 +1198,7 @@ I-FP2 / I-FP4 는 코드 ID 문자열 없음 — 절차는 [layout-engine Spec �
 |------|-----------|
 | Domain document model | `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/` |
 | EMU 좌표 · 변형 값 타입 (§3.13) | `core/document/src/main/kotlin/com/starpiece/typen/core/document/geometry/` |
-| Pixel 좌표 값 타입 (§3.13.4 · §3.13.5) | `app/src/main/java/com/starpiece/typen/domain/layout/model/` |
+| Pixel 좌표 값 타입 (§3.13.4 · §3.13.5) | `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/model/` |
 | 좌표 변환 SSoT | `core/document/src/main/kotlin/com/starpiece/typen/core/document/geometry/CoordinateSystem.kt:CoordinateSystem` |
 | 원본 키 · 원본 · LOD · 본문 저장소 (§12) | `core/document/src/main/kotlin/com/starpiece/typen/core/document/body/` |
 
@@ -1313,7 +1313,7 @@ I-FP2 / I-FP4 는 코드 ID 문자열 없음 — 절차는 [layout-engine Spec �
 | `LineInkExtent` (선 잉크 돌출량 산식) | Shape ([Shape Spec](../shape/shape-spec.md) §2.8) | `core/document/src/main/kotlin/com/starpiece/typen/core/document/shape/LineInkExtent.kt:LineInkExtent` |
 | `FormulaDisplay` / `FormulaLayout` / `FormulaDigests` (수식 조각의 필드 · 유효 판정) · `FormulaTypesetter` / `FormulaFontIdentity` (결과 채움의 조판 포트 · 폰트 정체) | 수식 ([수식 Spec](../formula/formula-spec.md) §2.1) | `core/document/src/main/kotlin/com/starpiece/typen/core/document/formula/FormulaLayout.kt:FormulaLayout` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/formula/FormulaTypesetter.kt:FormulaTypesetter` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/formula/FormulaFontIdentity.kt:FormulaFontIdentity` |
 
-`RectPx` / `PointPx` (§3.13.4 / §3.13.5) 는 본 문서가 정의 정본이나 코드는 Layout(`domain/layout/model`)에 있고 모델이 쓰지 않는다. `TransformState` 도 쓰지 않으며, 위치 합성 함수의 규정은 [Overview](../../Overview.md) §5.2 · [Renderer Spec](../renderer/renderer-spec.md) §8.5.1, `TransformState` 의 규정은 [Renderer Spec](../renderer/renderer-spec.md) §8.6·§20 소관이다.
+`RectPx` / `PointPx` (§3.13.4 / §3.13.5) 는 본 문서가 정의 정본이나 코드는 Layout(`core/layout/model`)에 있고 모델이 쓰지 않는다. `TransformState` 도 쓰지 않으며, 위치 합성 함수의 규정은 [Overview](../../Overview.md) §5.2 · [Renderer Spec](../renderer/renderer-spec.md) §8.5.1, `TransformState` 의 규정은 [Renderer Spec](../renderer/renderer-spec.md) §8.6·§20 소관이다.
 
 `Logger` 등 로깅 추상에 대한 의존은 없다 (`core/document` 는 로깅을 호출하지 않는다).
 

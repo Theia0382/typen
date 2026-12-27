@@ -11,7 +11,7 @@ import com.starpiece.typen.core.document.body.StrokeBodyKey
 import com.starpiece.typen.core.document.body.bodyKeys
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.domain.common.logging.Logger
+import com.starpiece.typen.platform.logging.api.Logger
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

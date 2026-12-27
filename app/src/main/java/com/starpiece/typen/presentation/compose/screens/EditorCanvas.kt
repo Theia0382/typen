@@ -29,6 +29,24 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.tracing.trace
+import com.starpiece.typen.core.layout.DpiConstants
+import com.starpiece.typen.core.layout.GraphicsLayerSpec
+import com.starpiece.typen.core.layout.PageFlowAxis
+import com.starpiece.typen.core.layout.TextGeometryQuery
+import com.starpiece.typen.core.layout.TransformState
+import com.starpiece.typen.core.layout.model.CaretPosition
+import com.starpiece.typen.core.layout.model.PointPx
+import com.starpiece.typen.core.layout.model.SelectionFragment
+import com.starpiece.typen.core.layout.screenLengthToPageLocalEmu
+import com.starpiece.typen.core.rendering.InputCoordinateResolver
+import com.starpiece.typen.core.rendering.PageGap
+import com.starpiece.typen.core.rendering.PageViewport
+import com.starpiece.typen.core.rendering.RenderMediaContext
+import com.starpiece.typen.core.rendering.RenderTarget
+import com.starpiece.typen.core.rendering.RenderingPipeline
+import com.starpiece.typen.core.rendering.ViewportCalculator
+import com.starpiece.typen.core.rendering.ViewportPivot
+import com.starpiece.typen.core.ui.components.ModeHintBanner
 import com.starpiece.typen.domain.common.tracing.TraceSectionNames
 import com.starpiece.typen.BuildConfig
 import com.starpiece.typen.R
@@ -37,7 +55,6 @@ import com.starpiece.typen.application.viewmodel.PlacementGhost
 import com.starpiece.typen.application.viewmodel.element.ContextMenuRequest
 import com.starpiece.typen.application.viewmodel.element.ElementTransformMode
 import com.starpiece.typen.application.viewmodel.text.TextContextMenuRequest
-import com.starpiece.typen.domain.common.logging.identityHex
 import com.starpiece.typen.core.document.OverlayReorder
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.findOwnerPageId
@@ -49,18 +66,11 @@ import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.domain.editor.isMoveCursorCoordinateUnresolvable
 import com.starpiece.typen.domain.editor.orderSelectionByDocumentPosition
-import com.starpiece.typen.domain.layout.DpiConstants
-import com.starpiece.typen.domain.layout.GraphicsLayerSpec
-import com.starpiece.typen.domain.layout.PageFlowAxis
-import com.starpiece.typen.domain.layout.TextGeometryQuery
-import com.starpiece.typen.domain.layout.TransformState
-import com.starpiece.typen.domain.layout.model.CaretPosition
 import com.starpiece.typen.core.document.geometry.ElementTransform
 import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.domain.layout.model.PointPx
 import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.domain.layout.model.SelectionFragment
-import com.starpiece.typen.presentation.compose.components.ModeHintBanner
+import com.starpiece.typen.platform.logging.android.AndroidLogger
+import com.starpiece.typen.platform.logging.api.identityHex
 import com.starpiece.typen.presentation.compose.screens.layers.ImageLayer
 import com.starpiece.typen.presentation.compose.screens.layers.ImagePlacementDimLayer
 import com.starpiece.typen.presentation.compose.screens.layers.ImagePlacementGhostLayer
@@ -87,16 +97,6 @@ import com.starpiece.typen.presentation.compose.screens.model.selectionHandleAnc
 import com.starpiece.typen.presentation.compose.screens.model.toOverlayReorder
 import com.starpiece.typen.presentation.compose.screens.model.textContextMenuAnchors
 import com.starpiece.typen.presentation.input.InputMode
-import com.starpiece.typen.presentation.layout.ViewportPivot
-import com.starpiece.typen.presentation.layout.screenLengthToPageLocalEmu
-import com.starpiece.typen.presentation.logging.AndroidLogger
-import com.starpiece.typen.presentation.rendering.PageGap
-import com.starpiece.typen.presentation.rendering.PageViewport
-import com.starpiece.typen.presentation.rendering.RenderMediaContext
-import com.starpiece.typen.presentation.rendering.RenderTarget
-import com.starpiece.typen.presentation.rendering.RenderingPipeline
-import com.starpiece.typen.presentation.rendering.InputCoordinateResolver
-import com.starpiece.typen.presentation.rendering.ViewportCalculator
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import com.starpiece.typen.presentation.compose.screens.layers.movingBundleIds
@@ -203,7 +203,7 @@ internal const val EDITOR_CANVAS_LOG_TAG = "EditorCanvas"
  *    (MIN_SCALE = 0.25 ~ MAX_SCALE = 4.0) + 축별 pan boundary clamp — 축 역할마다 규칙이 다르다:
  *    주축은 화면 중앙이 문서 주축 범위 안(배율 무관 — page 가장자리가 화면 중앙까지), 교차축은
  *    문서가 끝단 여유까지 화면에 들면 중앙 고정, 아니면 끝단 여유만큼 회색이 보이는 데까지 pan. 상세
- *    산식은 [com.starpiece.typen.presentation.rendering.ViewportManagerImpl.constrainTransform] 위임.
+ *    산식은 [com.starpiece.typen.core.rendering.ViewportManagerImpl.constrainTransform] 위임.
  *    이 gesture cascade 는 [ViewportCalculator.constrainTransform] 의 유일한 호출 경로가 아니다 —
  *    문서·viewport 기하 변화(문서 축소 등) 시 뷰포트 중재기의 재-clamp writer 가
  *    같은 메서드를 **직접** 호출한다 (clamp 재적용 자체는 사용자 조작 여부와 무관). 예외는 문서
@@ -883,7 +883,7 @@ internal fun EditorCanvas(
 
     // currentPage 파생 — 뷰포트 중앙점이 든 소속 띠의 페이지 (viewportPages 기반, 주축 판정).
     //   파생 위치는 이 지점 단일 (다른 곳의 재유도는 SSoT 이중화이므로 금지). 중앙점의 content 좌표
-    //   산출은 domain 역변환 (TransformState.screenToContent) 을 재사용한다 — 산식을 손으로
+    //   산출은 레이아웃 모듈의 역변환 (TransformState.screenToContent) 을 재사용한다 — 산식을 손으로
     //   다시 쓰지 않는다 (재유도 금지). center-pivot 에서 화면 중앙은 고정점이므로 결과는
     //   scale 무관이나, 이 값 자체를 재유도하지 않고 순수 inverse 호출로 얻는다.
     //   포함은 입력 역변환과 같은 주축 소속 띠로 판정한다 — 이웃한 page 사이 간격은 중간점으로 나뉘어 가까운
@@ -1626,7 +1626,7 @@ private fun anyTextMenuRectIntersectsViewport(
  * viewport clip 의 소유자는 outer Box 하나다). 다른 곳에서 이 layer 의 속성을 쓰지 않는다는 성질과 이 함수가 clip 을
  * 켜지 않는다는 성질은 봉인 테스트가 지킨다.
  *
- * @param spec [com.starpiece.typen.domain.layout.TransformState.graphicsLayerSpec] 산출.
+ * @param spec [com.starpiece.typen.core.layout.TransformState.graphicsLayerSpec] 산출.
  */
 internal fun GraphicsLayer.applyContentTransform(spec: GraphicsLayerSpec) {
     scaleX = spec.scale

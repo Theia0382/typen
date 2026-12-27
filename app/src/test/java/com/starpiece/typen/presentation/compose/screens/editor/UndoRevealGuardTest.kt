@@ -1,5 +1,7 @@
 package com.starpiece.typen.presentation.compose.screens.editor
 
+import com.starpiece.typen.core.layout.LayoutEngine
+import com.starpiece.typen.core.layout.model.CursorAffinity
 import com.starpiece.typen.presentation.compose.screens.RevealResolution
 import com.starpiece.typen.presentation.compose.screens.ViewportSkipReason
 import com.starpiece.typen.presentation.compose.screens.ViewportWriteDetail
@@ -36,8 +38,6 @@ import com.starpiece.typen.core.document.model.textLength
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.domain.editor.Selection
-import com.starpiece.typen.domain.layout.LayoutEngine
-import com.starpiece.typen.domain.layout.model.CursorAffinity
 import com.starpiece.typen.core.document.geometry.ElementTransform
 import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.core.document.geometry.RectEMU
@@ -59,7 +59,7 @@ import org.robolectric.annotation.Config
  *
  * # 오라클 규율
  *
- * 어느 가드도 [com.starpiece.typen.presentation.rendering.ViewportCalculator
+ * 어느 가드도 [com.starpiece.typen.core.rendering.ViewportCalculator
  * .computeBringIntoViewTransform] 을 호출해 기대값을 만들지 않는다. 기대값은
  * [PageNavigationGuardHarness] 의 고정 기하(scale=1 전제, `assertFitScaleIsOne` 이 매 leg 에서
  * 그 전제를 스스로 단언한다)와 renderer Spec §20.3 의 scale=1 퇴화식(`offsetY = bandTop − p` /
@@ -81,7 +81,7 @@ import org.robolectric.annotation.Config
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w1280dp-h1280dp-land-mdpi")
-class UndoRevealGuardTest : com.starpiece.typen.BaseTest() {
+class UndoRevealGuardTest : com.starpiece.typen.core.testing.BaseTest() {
 
     @get:Rule
     val composeTestRule = createComposeRule()

@@ -3,7 +3,7 @@ package com.starpiece.typen.presentation.saf
 import android.content.ContentResolver
 import android.net.Uri
 import android.provider.DocumentsContract
-import com.starpiece.typen.presentation.logging.AndroidLogger
+import com.starpiece.typen.platform.logging.android.AndroidLogger
 import com.starpiece.typen.presentation.util.openExportOutputStream
 import com.starpiece.typen.presentation.util.queryDisplayName
 import com.starpiece.typen.presentation.util.querySize

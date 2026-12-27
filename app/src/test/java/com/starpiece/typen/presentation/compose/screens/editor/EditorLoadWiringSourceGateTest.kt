@@ -1,14 +1,13 @@
 package com.starpiece.typen.presentation.compose.screens.editor
 
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.sourcegate.stripKotlinComments
 import org.junit.Test
 import java.io.File
 
 /**
- * 화면 로드 경로의 **결선** 소스 드리프트 게이트 (ADR-0038 규정 1) — 렌더 스택 조립 함수의 재-layout 채택 반환,
- * `ViewModelModule` scoped factory 가 그 산출을 `EditorDependencies` 로 넘기는 결선, `EditorScreenHost` 의 install
- * 대상 교체가 실제로 이어져 있는가를 잡는다.
+ * 화면 로드 경로의 **결선** 소스 드리프트 게이트 (ADR-0038 규정 1) — `EditorScreenHost` 의 install 대상 교체가 실제로 이어져
+ * 있는가를 잡는다. 그 앞의 결선(렌더 스택 조립 함수가 재-layout 문서를 돌려주고 `ViewModelModule` 이 그것을 넘긴다)은 여러
+ * 모듈에 걸쳐 있어 `source-gate` 의 `RenderStackAssemblySourceGateTest` 가 본다.
  *
  * # 왜 소스 텍스트 게이트인가
  *
@@ -23,9 +22,7 @@ import java.io.File
  * 결함(재-layout 산출을 폐기하고 디스크 원본을 그대로 `EditorDependencies.document`/install
  * 대상으로 넘기는 퇴화)이 다른 모든 스위트를 GREEN 인 채로 통과한다. 그 공백을 소스 텍스트의
  * 구조적 정규식으로 메운다 (선례 `PdfExporterWiringSourceGateTest` — export 축의 동형 게이트,
- * `EditorFocusWiringSourceGateTest` — 같은 파일을 같은 방식으로 스캔한다). `ViewModelModule` 축의
- * 두 케이스는 XE-1 이 값으로 이미 봉인하는 결선을 문면으로 한 번 더 pin 하는 셈이지만, 두 오라클이
- * 서로 독립(문면 vs 값)이라 한쪽의 위양성 축이 다른 쪽을 오염시키지 않는다 — 존치한다.
+ * `EditorFocusWiringSourceGateTest` — 같은 파일을 같은 방식으로 스캔한다).
  *
  * # 오라클 성격
  *
@@ -35,7 +32,7 @@ import java.io.File
  *
  * # legacy wrapper 부재 검사의 자기지시 회피
  *
- * 세 번째 케이스는 두 대상 파일에 삭제 예정 legacy 재계산 wrapper 메서드 호출이 남아있지
+ * 두 번째 케이스는 두 대상 파일에 삭제 예정 legacy 재계산 wrapper 메서드 호출이 남아있지
  * 않은지를 검사한다. 그 심볼명을 이 파일에 문자 그대로 이어 적으면 (repo 전역 잔여 0 을
  * 요구하는) zero-residue 스윕 자신이 이 검사 코드를 오탐 히트로 잡는다 — 검사기가 자기
  * 존재로 스스로의 판정 우주를 오염시키는 자기지시 문제다. [LEGACY_WRAPPER_SYMBOL] 은 그 심볼을
@@ -45,50 +42,7 @@ import java.io.File
 class EditorLoadWiringSourceGateTest {
 
     private val viewModelModuleSource: String by lazy { File(VIEW_MODEL_MODULE_SOURCE_PATH).readText() }
-    // 주석을 걷고 읽는다 — KDoc 의 조립 순서 서술이 실제 생성 위치로 오인되지 않는다.
-    private val renderStackAssemblerSource: String by lazy {
-        stripKotlinComments(File(RENDER_STACK_ASSEMBLER_SOURCE_PATH).readText())
-    }
     private val editorScreenHostSource: String by lazy { File(EDITOR_SCREEN_HOST_SOURCE_PATH).readText() }
-
-    /**
-     * 렌더 스택 조립 함수가 `layoutEngine.layoutDocument(document)` 산출을 렌더러 생성보다 먼저 만들어
-     * `RenderStack(document = ...)` 로 반환하고, `ViewModelModule` EditorDependencies scoped factory 가 그 조립 산출의
-     * 문서를 `EditorDependencies(document = ...)` 로 넘기는 결선.
-     */
-    @Test
-    fun editorDependenciesScopedFactoryReturnsTheRelaidDocument() {
-        val relayout = Regex("""val\s+laidOutDocument\s*=\s*layoutEngine\.layoutDocument\(\s*document\s*\)""")
-            .find(renderStackAssemblerSource)
-        assertWithMessage(
-            "RenderStackAssembler 소스에서 layoutEngine.layoutDocument(document) 호출을 찾지 못했다 —" +
-                " 조립 함수가 재-layout 산출을 만들지 않는다"
-        ).that(relayout).isNotNull()
-
-        val firstRendererConstruction = Regex(
-            """\b(?:TextRendererImpl\s*\{|(?:HandwritingRenderer|ShapeRendererImpl|ImageRendererImpl|BackgroundRendererImpl|""" +
-                """DefaultPageRenderer|RenderingPipelineImpl)\s*\()"""
-        ).find(renderStackAssemblerSource)
-        assertWithMessage("RenderStackAssembler 소스에서 렌더러 생성을 찾지 못했다")
-            .that(firstRendererConstruction).isNotNull()
-        assertWithMessage(
-            "재-layout 이 렌더러 생성보다 뒤에 있다 — 렌더러를 조립하기 전에 렌더 대상 문서를 확정해야 한다"
-        ).that(relayout!!.range.first).isLessThan(firstRendererConstruction!!.range.first)
-
-        assertWithMessage(
-            "RenderStackAssembler 소스에서 RenderStack(document = laidOutDocument, 결선을 찾지 못했다 — 재-layout" +
-                " 산출을 만들어도 스택이 입력 document 를 그대로 반환하면 그 산출은 폐기된 계산이다"
-        )
-            .that(renderStackAssemblerSource)
-            .containsMatch("""RenderStack\(\s*document\s*=\s*laidOutDocument\s*,""")
-
-        assertWithMessage(
-            "ViewModelModule 소스에서 EditorDependencies(document = stack.document, 결선을 찾지 못했다 —" +
-                " 조립 산출의 재-layout 문서를 버리고 디스크 원본 document 를 넘기면 화면이 다른 엔진의 chain 을 그린다"
-        )
-            .that(viewModelModuleSource)
-            .containsMatch("""EditorDependencies\(\s*document\s*=\s*stack\.document\s*,""")
-    }
 
     /**
      * `EditorScreenHost` — install 대상이 `document`(디스크 원본)가 아니라 `editorDeps.document`
@@ -154,8 +108,6 @@ class EditorLoadWiringSourceGateTest {
 
         private const val VIEW_MODEL_MODULE_SOURCE_PATH =
             "src/main/java/com/starpiece/typen/di/ViewModelModule.kt"
-        private const val RENDER_STACK_ASSEMBLER_SOURCE_PATH =
-            "src/main/java/com/starpiece/typen/presentation/rendering/assembly/RenderStackAssembler.kt"
         private const val EDITOR_SCREEN_HOST_SOURCE_PATH =
             "src/main/java/com/starpiece/typen/presentation/compose/screens/editor/EditorScreenHost.kt"
     }

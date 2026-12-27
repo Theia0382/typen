@@ -6,8 +6,9 @@ import com.starpiece.typen.core.document.findPreviousNonEmptyFlowPermanentPage
 import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.domain.common.logging.Logger
-import com.starpiece.typen.domain.common.logging.identityHex
+import com.starpiece.typen.core.layout.TextGeometryQuery
+import com.starpiece.typen.core.layout.model.CursorAffinity
+import com.starpiece.typen.core.layout.model.VerticalDirection
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.CursorTarget
 import com.starpiece.typen.domain.editor.EditorResult
@@ -18,9 +19,8 @@ import com.starpiece.typen.domain.editor.MOVE_CURSOR_TARGET_UNRESOLVABLE_REASON
 import com.starpiece.typen.domain.editor.MoveDirection
 import com.starpiece.typen.domain.editor.MoveGranularity
 import com.starpiece.typen.domain.editor.Selection
-import com.starpiece.typen.domain.layout.TextGeometryQuery
-import com.starpiece.typen.domain.layout.model.CursorAffinity
-import com.starpiece.typen.domain.layout.model.VerticalDirection
+import com.starpiece.typen.platform.logging.api.Logger
+import com.starpiece.typen.platform.logging.api.identityHex
 
 /**
  * 커서 이동 · 선택 확장 실행부 — 좌표(탭) · 방향키(문자 · 시각 라인 · 행 끝 · 문단 끝 · 문서 끝) 단위
@@ -455,8 +455,8 @@ internal class CursorNavigation(
      * 적중 게이트 밖(텍스트 extent 밖 여백) / EphemeralPage orphan / 빈 슬라이스 — 게이트 안
      * 빈 영역은 마지막 표시 line 으로 clamp 되어 hit 한다).
      *
-     * **identifier-based lookup 정합** — hit test 결과의 [com.starpiece.typen.domain.layout.model.TextHitResult.paragraphId]
-     * 와 [com.starpiece.typen.domain.layout.model.TextHitResult.charOffset] 가 SSoT 식별자다.
+     * **identifier-based lookup 정합** — hit test 결과의 [com.starpiece.typen.core.layout.model.TextHitResult.paragraphId]
+     * 와 [com.starpiece.typen.core.layout.model.TextHitResult.charOffset] 가 SSoT 식별자다.
      * [pageId] 는 hit test 입력(어느 Page 안에서 히트테스트할지)일 뿐 결과 [Cursor] 는 페이지
      * 정체를 보유하지 않는다.
      *

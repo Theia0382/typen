@@ -20,7 +20,10 @@ heap-diff 판정 (어느 하나라도 걸리면 종료 3):
   2. 주기 비례 증가 — 앱 패키지 클래스 중 (끝 − 첫) ≥ cycles − 1 인 것(주기마다 하나씩 남는 클래스). 누수 후보이며, 덤프를
      열어 참조 경로를 본 뒤 누수 여부를 판정한다
 
-종료 코드: 0 성공 · 1 해석 실패(찾을 행 · 열이 없음, 모르는 HPROF 하위 태그) · 2 인자 오류 · 3 heap-diff 판정 걸림
+세션 클래스는 문서를 한 번이라도 열었으면 적재돼 있다. 끝 덤프에 적재된 클래스로 없으면 이름이 낡았거나 문서를 열지 않은 측정이라
+"인스턴스 0" 이 통과를 뜻하지 않는다 — 해석 실패로 끝낸다.
+
+종료 코드: 0 성공 · 1 해석 실패(찾을 행 · 열 · 세션 클래스가 없음, 모르는 HPROF 하위 태그) · 2 인자 오류 · 3 heap-diff 판정 걸림
 """
 
 from __future__ import annotations
@@ -39,8 +42,8 @@ import tempfile
 SESSION_CLASSES = (
     "com.starpiece.typen.application.viewmodel.EditorViewModel",
     "com.starpiece.typen.application.residency.ResidencyController",
-    "com.starpiece.typen.data.document.session.SessionBodyStore",
-    "com.starpiece.typen.data.document.session.ContainerSession",
+    "com.starpiece.typen.core.storage.session.SessionBodyStore",
+    "com.starpiece.typen.core.storage.session.ContainerSession",
 )
 DEFAULT_PACKAGE = "com.starpiece.typen"
 
@@ -236,11 +239,12 @@ BASIC_SIZES = {4: 1, 5: 2, 6: 4, 7: 8, 8: 1, 9: 2, 10: 4, 11: 8}  # 2 (object) �
 
 
 class HprofHistogram:
-    """표준 HPROF 의 클래스별 INSTANCE DUMP 수 · 얕은 바이트."""
+    """표준 HPROF 의 클래스별 INSTANCE DUMP 수 · 얕은 바이트와, 인스턴스가 없어도 남는 적재된 클래스(LOAD CLASS)의 이름."""
 
-    def __init__(self, counts: dict[str, int], shallow: dict[str, int]):
+    def __init__(self, counts: dict[str, int], shallow: dict[str, int], loaded: set[str]):
         self.counts = counts
         self.shallow = shallow
+        self.loaded = loaded
 
 
 def parse_hprof(data: bytes) -> HprofHistogram:
@@ -346,7 +350,7 @@ def parse_hprof(data: bytes) -> HprofHistogram:
         name = name_of(class_id)
         named_counts[name] = named_counts.get(name, 0) + n
         named_shallow[name] = named_shallow.get(name, 0) + shallow[class_id]
-    return HprofHistogram(named_counts, named_shallow)
+    return HprofHistogram(named_counts, named_shallow, {name_of(class_id) for class_id in class_names})
 
 
 def read_hprof(path: str) -> HprofHistogram:
@@ -359,6 +363,10 @@ def read_hprof(path: str) -> HprofHistogram:
 
 def heap_diff(first: HprofHistogram, last: HprofHistogram, cycles: int, package: str) -> tuple[str, bool]:
     """(보고 Markdown, 판정 걸림 여부)."""
+    missing = [c for c in SESSION_CLASSES if c not in last.loaded]
+    if missing:
+        raise ParseError("끝 덤프에 적재되지 않은 세션 클래스 — SESSION_CLASSES 의 이름이 코드와 다르거나 문서를 열지 않았다: "
+                         + ", ".join(missing))
     lines = []
     hit = False
     remaining = [(c, last.counts.get(c, 0)) for c in SESSION_CLASSES]
@@ -531,7 +539,8 @@ def run_self_test() -> int:
         check("0x77" in str(e), str(e))
 
     # heap-diff 규칙 1 · 2 — 걸리는 쌍 · 안 걸리는 쌍
-    base = {"com.starpiece.typen.A": 3, "com.starpiece.typen.Leaky": 1, "java.lang.String": 10}
+    base = {"com.starpiece.typen.A": 3, "com.starpiece.typen.Leaky": 1, "java.lang.String": 10,
+            **{name: 0 for name in SESSION_CLASSES}}
     first = parse_hprof(_hprof_bytes(base))
     _, hit = heap_diff(first, parse_hprof(_hprof_bytes({**base, "com.starpiece.typen.Leaky": 1})), 20, DEFAULT_PACKAGE)
     check(not hit, "변화 없는 쌍이 걸렸다")
@@ -544,6 +553,12 @@ def run_self_test() -> int:
     check(not hit, "패키지 밖 클래스가 규칙 2 에 걸렸다")
     report, hit = heap_diff(first, parse_hprof(_hprof_bytes({**base, SESSION_CLASSES[0]: 1})), 20, DEFAULT_PACKAGE)
     check(hit and f"걸림  {SESSION_CLASSES[0]}: 1" in report, f"규칙 1 미검출:\n{report}")
+    try:
+        heap_diff(first, parse_hprof(_hprof_bytes({k: v for k, v in base.items() if k != SESSION_CLASSES[-1]})), 20,
+                  DEFAULT_PACKAGE)
+        check(False, "적재되지 않은 세션 클래스를 인스턴스 0 으로 통과시켰다")
+    except ParseError as e:
+        check(SESSION_CLASSES[-1] in str(e) and SESSION_CLASSES[0] not in str(e), str(e))
 
     print("self-test: OK")
     return 0

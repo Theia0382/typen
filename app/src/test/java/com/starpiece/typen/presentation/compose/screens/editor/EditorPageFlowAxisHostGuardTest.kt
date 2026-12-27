@@ -9,9 +9,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.application.preferences.DefaultPageFlowAxisController
-import com.starpiece.typen.domain.layout.PageFlowAxis
+import com.starpiece.typen.core.layout.PageFlowAxis
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.library.fixtures.InMemoryPageFlowAxisStore
 import com.starpiece.typen.domain.library.repository.PageFlowAxisStore
 import com.starpiece.typen.presentation.compose.screens.EditorCanvasTestTags

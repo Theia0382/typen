@@ -18,9 +18,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.starpiece.typen.BuildConfig
-import com.starpiece.typen.presentation.compose.util.EditableFocusClaimState
+import com.starpiece.typen.core.ui.util.EditableFocusClaimState
+import com.starpiece.typen.platform.logging.android.AndroidLogger
 import com.starpiece.typen.presentation.compose.util.ImeInputCoordinator
-import com.starpiece.typen.presentation.logging.AndroidLogger
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 /**

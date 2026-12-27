@@ -45,3 +45,4 @@ Compose 컴파일러는 composable 의 인자 타입이 바뀌지 않는 값인�
 
 - 이슈: [#46](https://github.com/Theia0382/typen/issues/46) / commit: 012f30041
 - 실측: `app` debug 의 Compose 컴파일러 보고서. 안정 · 불안정 · 미정 인자가 나누기 전 6,269 · 309 · 71, 목록 없이 나눈 뒤 6,238 · 353 · 58, 목록을 준 뒤 6,269 · 320 · 60. 건너뛸 수 있는 composable 은 셋 모두 351
+- 후속 기록 (2026-12-27): 목록과 규칙의 대조를 `core/layout` · `core/typography` · `core/storage` · `core/formula` 로 넓혔다. 규칙은 `core/document` 의 test fixtures(`ComposeStabilityCheck`)에 있고 모듈마다 `ComposeStabilityListTest` 가 자기 클래스를 대조한다. 목록에 적힌 클래스가 실제로 어느 모듈의 것인지는 `source-gate` 의 `ComposeStabilityListOwnerSourceGateTest` 가 본다. Compose 컴파일러를 쓰는 `core/rendering` · `core/ui` 는 컴파일러가 직접 판정하므로 목록에 올리지 않는다. 컴파일러 보고서로 견준 안정 인자의 수와 건너뛸 수 있는 composable 의 수는 나누기 전과 같다. 다른 모듈로 간 인터페이스를 받는 인자 30개는 미정에서 불안정으로, 7개는 불안정에서 미정으로 판정이 바뀌었다([#47](https://github.com/Theia0382/typen/issues/47), commit: dd47bb003 · d5a67f70c)

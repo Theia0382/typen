@@ -1,6 +1,5 @@
 package com.starpiece.typen.application.viewmodel.element
 
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.application.viewmodel.EditorViewModel
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.ElementId
@@ -13,10 +12,13 @@ import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.core.document.model.inkBoundsEmu
 import com.starpiece.typen.core.document.image.ImageCrop
 import com.starpiece.typen.core.document.image.ImageStyle
-import com.starpiece.typen.domain.layout.ElementPagePlacement
-import com.starpiece.typen.domain.layout.WallSlide
+import com.starpiece.typen.core.layout.ElementPagePlacement
+import com.starpiece.typen.core.layout.WallSlide
+import com.starpiece.typen.core.layout.crop.ImageCropGeometry
+import com.starpiece.typen.core.layout.model.HandlePosition
+import com.starpiece.typen.core.layout.testing.wallSlideBeforeMoveLimit
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.core.document.geometry.ElementTransform
-import com.starpiece.typen.domain.layout.model.HandlePosition
 import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.core.document.geometry.RectEMU
 import io.mockk.every
@@ -229,7 +231,7 @@ class ElementAxisCropWallSlideGuardTest : BaseTest() {
      * 결과보다 512 EMU 넘게 뒤처진 조작이 각 모음에서 1% 이하이고, 그때도 표시 결과의 잉크 경계가 벽에 닿아 있다.
      *
      * 규칙 결과(이동 한도 전)는 controller 가 드러내지 않으므로 같은 후보 산식(로컬 역변환 차분 → `adjustCropRect` →
-     * `rebuildCropped`)의 경계 함수로 [ElementPagePlacement.wallSlideRule] · [ElementPagePlacement.wallSlideDelta] 를 직접
+     * `rebuildCropped`)의 경계 함수로 [wallSlideBeforeMoveLimit] · [ElementPagePlacement.wallSlideDelta] 를 직접
      * 돌린다. 이 직접 경로가 controller 와 같은 결과를 내는지 25회마다 controller 로 다시 돌려 확인한다.
      */
     @Test
@@ -241,7 +243,7 @@ class ElementAxisCropWallSlideGuardTest : BaseTest() {
             var previous: WallSlide? = null
             var rule: WallSlide? = null
             for (p in pts) {
-                rule = ElementPagePlacement.wallSlideRule(p.x, p.y, reference, A4, boundsAt, previous)
+                rule = wallSlideBeforeMoveLimit(p.x, p.y, reference, A4, boundsAt, previous)
                 val shown = ElementPagePlacement.wallSlideDelta(p.x, p.y, reference, A4, boundsAt, previous)
                 if (shown.delta != rule.delta) stat.limited++
                 stat.frames++

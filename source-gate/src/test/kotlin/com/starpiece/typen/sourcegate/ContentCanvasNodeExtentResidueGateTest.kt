@@ -72,9 +72,10 @@ class ContentCanvasNodeExtentResidueGateTest {
     private val mainFiles: List<File> by lazy { sources.mainKotlin() }
     private val testFiles: List<File> by lazy { sources.testKotlin().filter { it.name != SELF_FILE_NAME } }
 
-    /** 화면을 모르는 순수 로직 — 문서 모듈 전체와 `app` 의 `domain/`. */
+    /** 화면을 모르는 순수 로직 — 순수 Kotlin 모듈 전체와 `app` 의 `domain/`. */
     private val domainFiles: List<File> by lazy {
-        mainFiles.filter { file -> DOMAIN_PATH_PREFIXES.any { relativePath(file).startsWith(it) } }
+        val prefixes = sources.pureKotlinModules().map { "$it/" } + APP_DOMAIN_PREFIX
+        mainFiles.filter { file -> prefixes.any { relativePath(file).startsWith(it) } }
     }
 
     /** 콘텐츠 캔버스 조립 단위 — `EditorCanvas.kt`(노드 바인딩 파생값 산출) + `EditorContentLayers.kt`(그 값을 바인딩하는 노드). */
@@ -360,7 +361,7 @@ class ContentCanvasNodeExtentResidueGateTest {
     fun `F8 판별식이 위조 양성 샘플을 매치하고 음성 샘플은 미매치한다`() {
         assertThat(FRAMEWORK_IMPORT_REGEX.containsMatchIn("import androidx.compose.ui.unit.Density")).isTrue()
         assertThat(FRAMEWORK_IMPORT_REGEX.containsMatchIn("import android.graphics.Canvas")).isTrue()
-        assertThat(FRAMEWORK_IMPORT_REGEX.containsMatchIn("import com.starpiece.typen.domain.layout.PointEMU")).isFalse()
+        assertThat(FRAMEWORK_IMPORT_REGEX.containsMatchIn("import com.starpiece.typen.core.document.geometry.PointEMU")).isFalse()
     }
 
     /**
@@ -384,7 +385,7 @@ class ContentCanvasNodeExtentResidueGateTest {
          */
         private const val SELF_FILE_NAME = "ContentCanvasNodeExtentResidueGateTest.kt"
 
-        private val DOMAIN_PATH_PREFIXES = listOf("core/document/", "app/src/main/java/com/starpiece/typen/domain/")
+        private const val APP_DOMAIN_PREFIX = "app/src/main/java/com/starpiece/typen/domain/"
 
         /** main 소스 스캔 우주 하한(2026-09 실측 291) — vacuous-green 방지. */
         private const val MIN_SCANNED_MAIN_KT_FILES = 200

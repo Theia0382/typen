@@ -32,11 +32,9 @@ import java.io.File
  *   test 소스셋([TEST_SOURCE_SET_FOLDERS]) 경로에만 적용한다(main 은 실 구현을 정당 보유해
  *   대상 밖). 심볼명 뒤가 아니라 상위 타입 선언 꼬리(`: RenderingPipeline {`)에 앵커를 둬,
  *   생성자 파라미터 목록이나 개행으로 나뉜 선언도 놓치지 않는다. 소유자는 세 파일이다 —
- *   `app/src/test` 의 `NoOpRenderingPipeline.kt` · `RenderingFixtures.kt` 에 더해,
+ *   `core/rendering` 의 test fixtures 인 `NoOpRenderingPipeline.kt` · `RenderingFixtures.kt` 에 더해,
  *   `app/src/androidTest` 의 `EditorCanvasReleaseGateInstrumentedTest.kt` 가 선언하는
- *   `RecordingRenderingPipeline` 도 정당한 소유자다: androidTest 소스셋은 `app/src/test` 를
- *   컴파일 의존으로 참조할 수 없어 그 소스셋의 no-op 대역을 재사용하지 못하고,
- *   `RecordingRenderingPipeline` 은 그 no-op 의 사본도 아니다 — 아무것도 안 그리는 no-op 과
+ *   `RecordingRenderingPipeline` 도 정당한 소유자다: 그 no-op 의 사본이 아니다 — 아무것도 안 그리는 no-op 과
  *   달리 `renderViewport` 호출마다 전달된 `skipElementIds` 와 호출 횟수를 기록하는 별개
  *   오라클이라서다.
  * - **축 3 — 이름 축(무음 shadow 차단)**: [AXIS_3_NAME_REGEX]. Kotlin 은 같은 파일 스코프
@@ -302,10 +300,8 @@ class ViewportClipGuardResidueGateTest {
         private const val FIXTURES_FILE_NAME = "RenderingFixtures.kt"
 
         /**
-         * 축 2 의 세 번째 소유자 — `app/src/androidTest` 의 draw 경계 기록형 가드. `app/src/test`
-         * 소스셋의 no-op 대역을 컴파일 의존으로 재사용할 수 없는 소스셋이라 별도 정의가
-         * 정당하고, 대역 자체도 no-op 이 아니라 호출 인자를 기록하는 별개 오라클이라 사본이
-         * 아니다.
+         * 축 2 의 세 번째 소유자 — `app/src/androidTest` 의 draw 경계 기록형 가드. 대역이 no-op 이 아니라 호출
+         * 인자를 기록하는 별개 오라클이라 사본이 아니다.
          */
         private const val RELEASE_GATE_FILE_NAME = "EditorCanvasReleaseGateInstrumentedTest.kt"
 

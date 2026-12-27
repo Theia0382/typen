@@ -231,7 +231,7 @@ class RecoverySnapshotCallSiteGateTest {
             Regex(RECEIVER_PREFIX_OPTIONAL + """openForRecovery\(""")
 
         private val SERIALIZE_ALLOWED_PATHS = setOf(
-            "app/src/main/java/com/starpiece/typen/data/repository/LocalDocumentRepository.kt",
+            "core/storage/src/main/kotlin/com/starpiece/typen/core/storage/repository/LocalDocumentRepository.kt",
             "app/src/main/java/com/starpiece/typen/data/library/SidecarRecoverySnapshotStore.kt",
         )
 

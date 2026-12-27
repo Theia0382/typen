@@ -1,8 +1,8 @@
 package com.starpiece.typen.application.preferences
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.domain.common.logging.Logger
 import com.starpiece.typen.domain.preferences.RotationSnapRepository
+import com.starpiece.typen.platform.logging.api.Logger
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

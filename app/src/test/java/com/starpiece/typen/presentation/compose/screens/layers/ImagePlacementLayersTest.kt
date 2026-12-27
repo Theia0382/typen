@@ -2,7 +2,6 @@ package com.starpiece.typen.presentation.compose.screens.layers
 
 import androidx.compose.ui.unit.IntSize
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.DocumentId
 import com.starpiece.typen.core.document.model.ElementId
@@ -13,15 +12,16 @@ import com.starpiece.typen.core.document.model.PageSettings
 import com.starpiece.typen.core.document.model.PageSize
 import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.core.document.model.StackingTier
-import com.starpiece.typen.domain.layout.PageFlowAxis
-import com.starpiece.typen.domain.layout.TransformState
-import com.starpiece.typen.domain.layout.model.PointPx
+import com.starpiece.typen.core.layout.PageFlowAxis
+import com.starpiece.typen.core.layout.TransformState
+import com.starpiece.typen.core.layout.model.PointPx
+import com.starpiece.typen.core.layout.model.RectPx
+import com.starpiece.typen.core.rendering.ImageRenderer
+import com.starpiece.typen.core.rendering.RenderMediaContext
+import com.starpiece.typen.core.rendering.RenderTarget
+import com.starpiece.typen.core.rendering.ViewportManagerImpl
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.domain.layout.model.RectPx
-import com.starpiece.typen.presentation.rendering.ImageRenderer
-import com.starpiece.typen.presentation.rendering.RenderMediaContext
-import com.starpiece.typen.presentation.rendering.RenderTarget
-import com.starpiece.typen.presentation.rendering.ViewportManagerImpl
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify

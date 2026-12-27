@@ -6,7 +6,7 @@ import kotlinx.serialization.Serializable
  * 폰트 패밀리.
  *
  * 텍스트의 폰트 종류를 정의합니다. 세 패밀리 모두 앱에 내장한 Noto 폰트로 그리며,
- * 패밀리를 Typeface 로 바꾸는 일은 presentation 계층의 FontResolver 가 맡습니다
+ * 패밀리를 Typeface 로 바꾸는 일은 `core/typography` 의 FontResolver 가 맡습니다
  * (내장 폰트에 없는 글자만 시스템 폰트로 대체).
  *
  * @see TextFormat

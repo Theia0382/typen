@@ -40,8 +40,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import com.starpiece.typen.presentation.compose.components.OutlinedStateTextField
-import com.starpiece.typen.presentation.compose.util.isSystemPointerCancel
+import com.starpiece.typen.core.ui.components.OutlinedStateTextField
+import com.starpiece.typen.core.ui.util.isSystemPointerCancel
 import com.starpiece.typen.presentation.compose.util.rememberSystemPointerCancelLatch
 
 /** SV 2D 면 높이 (폭은 호출부 `fillMaxWidth()`). */
@@ -308,10 +308,10 @@ private const val HexFieldErrorMessage = "6자리 RRGGBB 형식이 아닙니다"
  * 자기 발 commit 은 emit 하기 직전 `synced` 에 먼저 기록되므로 그 재동기에서 제외된다 — commit
  * 직후 같은 프레임에 들어온 후속 편집이 재동기로 되돌아가지 않는다(caret 도 튀지 않는다).
  *
- * 이 필드는 편집형 양보(claim) 채널([com.starpiece.typen.presentation.compose.util.editableFocusClaim])
+ * 이 필드는 편집형 양보(claim) 채널([com.starpiece.typen.core.ui.util.editableFocusClaim])
  * 에 스스로 합류하지 않는다 — [CustomColorPickerPopup] 이 열리는 [PaletteModalWindow] 가 별도
  * focus 창이라, 창이 컴포지션에 존재하는 동안 내내 양보 1을 쥐는 컴포지션 수명형 관용구
- * ([com.starpiece.typen.presentation.compose.util.EditableFocusClaimHold])로 양보가 이미
+ * ([com.starpiece.typen.core.ui.util.EditableFocusClaimHold])로 양보가 이미
  * 성립해 있다. 이 필드가 focus 를 얻거나 잃어도 활동 창의 IME 기본 focus 소유자와 경쟁할 일이
  * 없다(창이 다르다) — 그래서 mm 필드와 달리 이 필드 자신의 focus 실전이는 양보를 발화하지 않는다.
  *

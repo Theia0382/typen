@@ -4,7 +4,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.ReachabilityProbe
 import com.starpiece.typen.application.autosave.AutoSaveDeps
 import com.starpiece.typen.application.autosave.SavingState
 import com.starpiece.typen.core.document.body.BodyKeys
@@ -21,10 +20,9 @@ import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.core.document.model.StrokeElement
 import com.starpiece.typen.core.document.stroke.PenType
 import com.starpiece.typen.core.document.stroke.StrokePoint
-import com.starpiece.typen.core.document.testing.TestImageLodEncoder
-import com.starpiece.typen.createPermanentPage
-import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
-import com.starpiece.typen.domain.common.logging.NoOpLogger
+import com.starpiece.typen.core.document.testing.ReachabilityProbe
+import com.starpiece.typen.core.document.testing.createPermanentPage
+import com.starpiece.typen.core.storage.testing.testTypenSerializer
 import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.domain.editor.EditorEngineImpl
 import com.starpiece.typen.domain.editor.fixtures.StubLayoutEngine
@@ -32,6 +30,7 @@ import com.starpiece.typen.domain.library.repository.LibraryRepository
 import com.starpiece.typen.domain.library.repository.NoOpRecoverySnapshotStore
 import com.starpiece.typen.domain.library.repository.NoOpSaveFailureStore
 import com.starpiece.typen.domain.library.repository.SaveDocumentOutcome
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
@@ -60,7 +59,7 @@ import java.lang.ref.WeakReference
 @OptIn(ExperimentalCoroutinesApi::class)
 class EditorViewModelReleaseGuardTest {
 
-    private val serializer = TypenDocumentSerializer(TestImageLodEncoder)
+    private val serializer = testTypenSerializer()
 
     @Before
     fun setUp() {

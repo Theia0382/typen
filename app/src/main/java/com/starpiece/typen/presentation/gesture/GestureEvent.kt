@@ -1,7 +1,7 @@
 package com.starpiece.typen.presentation.gesture
 
+import com.starpiece.typen.core.layout.model.PointPx
 import com.starpiece.typen.domain.common.input.PointerKind
-import com.starpiece.typen.domain.layout.model.PointPx
 
 /**
  * 통합 제스처 엔진의 입력 이벤트.

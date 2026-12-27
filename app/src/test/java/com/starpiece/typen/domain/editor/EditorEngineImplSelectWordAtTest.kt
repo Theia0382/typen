@@ -1,12 +1,12 @@
 package com.starpiece.typen.domain.editor
 
+import com.starpiece.typen.core.layout.model.CursorAffinity
+import com.starpiece.typen.core.layout.model.SelectionFragment
+import com.starpiece.typen.core.layout.model.TextHitResult
 import com.starpiece.typen.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.typen.domain.editor.fixtures.StubLayoutEngine
-import com.starpiece.typen.domain.layout.model.CursorAffinity
 import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.domain.layout.model.SelectionFragment
-import com.starpiece.typen.domain.layout.model.TextHitResult
 import com.starpiece.typen.core.document.model.PageId
 import com.starpiece.typen.core.document.model.ParagraphId
 import org.junit.Assert.assertEquals

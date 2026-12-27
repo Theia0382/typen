@@ -11,13 +11,15 @@ import org.junit.Test
  *
  * # 규칙
  *
- * - 의존은 `app` → 기능 → `core` 로만 흐른다. `core` 는 `core` 만, 기능은 `core` 와 같은 기능 안의 모듈만 쓴다. 아무도 `app` 을
- *   쓰지 않는다
+ * - 의존은 `app` → 기능 → `core` → `platform` 으로만 흐른다. `platform` 은 `platform` 만, `core` 는 `core` 와 `platform` 만, 기능은
+ *   그 둘과 같은 기능 안의 모듈만 쓴다. 아무도 `app` 을 쓰지 않는다
  * - `editor` 아래의 모듈들은 한 기능이다. 그 밖의 최상위 모듈(`library` 등)은 저마다 한 기능이다
  * - 서로 다른 기능 사이의 의존은 상대가 공개한 포트만 쓰거나 화면 조립 모듈이 이어 붙이는 경우만 허용하고,
  *   [ALLOWED_FEATURE_DEPENDENCIES] 에 올린다. 이유는 Overview §4 에 적는다
  * - 도구 모듈([RepositorySources.TOOLING_MODULES])은 앱의 모듈을 쓰지 않는다. 앱의 모듈은 `source-gate` 의 test fixtures 를
  *   테스트 구성에서만 쓸 수 있다
+ * - 테스트 환경 모듈([RepositorySources.TESTING_MODULE])은 앱에 들어가지 않으므로 테스트 구성에서만 쓴다. `core` 의 모듈을 알기
+ *   때문에 `platform` 은 테스트에서도 쓰지 못한다
  * - 패키지 하나는 모듈 하나에만 있다(테스트 소스도 같다) — import 만 보고 어느 모듈의 것인지 안다
  *
  * 테스트 구성의 의존도 같은 방향을 따른다.
@@ -75,6 +77,12 @@ class ModuleDependencyRuleTest {
         assertThat(violationsIn("core/layout", """api(project(":core:document"))""")).isEmpty()
         assertThat(violationsIn("app", """testImplementation(testFixtures(project(":source-gate")))""")).isEmpty()
         assertThat(violationsIn("core/layout", """testImplementation(testFixtures(project(":core:document")))""")).isEmpty()
+        assertThat(violationsIn("platform/logging/android", """api(project(":platform:logging:api"))""")).isEmpty()
+        assertThat(violationsIn("core/layout", """implementation(project(":platform:logging:api"))""")).isEmpty()
+        assertThat(violationsIn("library", """implementation(project(":platform:logging:android"))""")).isEmpty()
+        assertThat(violationsIn("core/typography", """testImplementation(project(":core:testing"))""")).isEmpty()
+        assertThat(violationsIn("core/typography", """testFixturesApi(project(":core:testing"))""")).isEmpty()
+        assertThat(violationsIn("core/testing", """api(testFixtures(project(":core:document")))""")).isEmpty()
     }
 
     @Test
@@ -88,6 +96,11 @@ class ModuleDependencyRuleTest {
         assertThat(violationsIn("app", """implementation(testFixtures(project(":source-gate")))""")).hasSize(1)
         assertThat(violationsIn("app", """implementation(project(":benchmark"))""")).hasSize(1)
         assertThat(violationsIn("source-gate", """testImplementation(project(":core:document"))""")).hasSize(1)
+        assertThat(violationsIn("platform/logging/api", """implementation(project(":core:document"))""")).hasSize(1)
+        assertThat(violationsIn("platform/logging/api", """implementation(project(":library"))""")).hasSize(1)
+        assertThat(violationsIn("platform/logging/android", """testImplementation(project(":core:testing"))""")).hasSize(1)
+        assertThat(violationsIn("core/ui", """implementation(project(":core:testing"))""")).hasSize(1)
+        assertThat(violationsIn("core/testing", """implementation(project(":library"))""")).hasSize(1)
     }
 
     @Test
@@ -133,12 +146,16 @@ class ModuleDependencyRuleTest {
                 target == "source-gate" -> declaration.testFixtures && TEST_CONFIGURATION.matches(declaration.configuration)
                 module in RepositorySources.TOOLING_MODULES || target in RepositorySources.TOOLING_MODULES -> false
                 target == "app" -> false
-                module == "app" || isCore(target) -> true
+                isPlatform(module) -> isPlatform(target)
+                target == RepositorySources.TESTING_MODULE -> TEST_CONFIGURATION.matches(declaration.configuration)
+                module == "app" || isPlatform(target) || isCore(target) -> true
                 isCore(module) -> false
                 featureOf(module) == featureOf(target) -> true
                 else -> module to target in ALLOWED_FEATURE_DEPENDENCIES
             }
         }
+
+        private fun isPlatform(module: String): Boolean = module.startsWith("platform/")
 
         private fun isCore(module: String): Boolean = module.startsWith("core/")
 

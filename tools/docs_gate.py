@@ -315,8 +315,11 @@ class Ctx:
         return self._declared
 
     def code_package_dirs(self):
-        """모든 모듈의 main 소스에서 실제 .kt 를 담는 패키지 디렉토리 (최대 2단계로 정규화)."""
-        prefixes = tuple("%s/%s" % (m, root) for m in self.module_dirs for root in PACKAGE_ROOTS)
+        """모든 모듈의 main 소스에서 실제 .kt 를 담는 패키지 디렉토리.
+
+        앞 2단계로 줄인다. 모듈 경로가 더 깊으면(`platform/logging/api`) 그 깊이까지 둔다 — 모듈 지도는 모듈을 경로 전체로 적는다.
+        """
+        prefixes = {"%s/%s" % (m, root): max(2, m.count("/") + 1) for m in self.module_dirs for root in PACKAGE_ROOTS}
         dirs = set()
         for rel in self.code_files:
             prefix = next((x for x in prefixes if rel.startswith(x)), None)
@@ -325,7 +328,7 @@ class Ctx:
             parts = rel[len(prefix):].split("/")[:-1]
             if not parts:
                 continue
-            dirs.add("/".join(parts[:2]))
+            dirs.add("/".join(parts[:prefixes[prefix]]))
         return dirs
 
 
@@ -900,6 +903,7 @@ SELF_TEST_FILES = {
 |---|---|
 | Alpha | `domain/alpha` |
 | Delta | `core/delta`, `core/delta/inner` |
+| Zeta | `platform/zeta/api` |
 | Ghost | `domain/ghost` |
 
 버전 라벨(비-`Specs/` 문서에서도 검출 — G8 검사 범위는 집합 S 전역):
@@ -927,6 +931,8 @@ SELF_TEST_FILES = {
 다른 모듈의 부재 심볼: `core/delta/src/main/kotlin/com/starpiece/typen/core/delta/inner/Delta.kt:notInDelta`.
 다른 모듈의 부재 빌드 파일: `core/delta/missing.gradle.kts`.
 다른 모듈의 부재 디렉토리: `core/delta/src/main/kotlin/com/starpiece/typen/core/delta/gone/`.
+세 단계 경로 모듈의 실재 파일: `platform/zeta/api/src/main/kotlin/com/starpiece/typen/platform/zeta/api/Zeta.kt:Zeta`.
+세 단계 경로 모듈의 부재 파일: `platform/zeta/api/src/main/kotlin/com/starpiece/typen/platform/zeta/api/Missing.kt`.
 없어진 모듈의 파일: `core/gone/src/main/kotlin/com/starpiece/typen/core/gone/Gone.kt`.
 코드가 아닌 경로는 검사 밖: `media/img-1.png` · `docs/NoSuch.md` · `pages/`.
 부재 타입: `DefaultLineBreaker`.
@@ -1050,7 +1056,12 @@ wire 세대 라벨 x 변종: [wire v2.x 형상](../../Overview.md).
 }
 
 SELF_TEST_CODE = {
-    "settings.gradle.kts": 'include(":app")\ninclude(":core:delta")\n',
+    "settings.gradle.kts": 'include(":app")\ninclude(":core:delta")\ninclude(":platform:zeta:api")\n'
+                           'include(":platform:eta:api")\n',
+    "platform/zeta/api/src/main/kotlin/com/starpiece/typen/platform/zeta/api/Zeta.kt":
+        "package com.starpiece.typen.platform.zeta.api\n\nclass Zeta\n",
+    "platform/eta/api/src/main/kotlin/com/starpiece/typen/platform/eta/api/Eta.kt":
+        "package com.starpiece.typen.platform.eta.api\n\nclass Eta\n",
     "core/delta/src/main/kotlin/com/starpiece/typen/core/delta/inner/Delta.kt":
         "package com.starpiece.typen.core.delta.inner\n\nclass Delta\n",
     "core/delta/src/main/kotlin/com/starpiece/typen/core/epsilon/Epsilon.kt":
@@ -1083,11 +1094,14 @@ SELF_TEST_EXPECT = {
     ("G3", "Overview.md", "pkg:domain/ghost"),
     ("G3", "Overview.md", "map:domain/beta"),
     ("G3", "Overview.md", "map:core/epsilon"),                               # app 밖 모듈의 패키지도 지도에 있어야 한다
+    ("G3", "Overview.md", "map:platform/eta/api"),                           # 세 단계 경로 모듈은 모듈 경로로 찾는다
     ("G3", "Specs/alpha/alpha-spec.md",
      "path:core/delta/src/main/kotlin/com/starpiece/typen/core/delta/Missing.kt"),
     ("G3", "Specs/alpha/alpha-spec.md",
      "sym:core/delta/src/main/kotlin/com/starpiece/typen/core/delta/inner/Delta.kt:notInDelta"),
     ("G3", "Specs/alpha/alpha-spec.md", "path:core/delta/missing.gradle.kts"),
+    ("G3", "Specs/alpha/alpha-spec.md",
+     "path:platform/zeta/api/src/main/kotlin/com/starpiece/typen/platform/zeta/api/Missing.kt"),
     ("G3", "Specs/alpha/alpha-spec.md",
      "dir:core/delta/src/main/kotlin/com/starpiece/typen/core/delta/gone"),
     ("G3", "Specs/alpha/alpha-spec.md",
@@ -1134,6 +1148,11 @@ SELF_TEST_FORBID = {
      "sym:app/src/main/java/com/starpiece/typen/domain/alpha/Alpha.kt:computeAlpha"),
     ("G3", "Specs/alpha/alpha-spec.md",
      "sym:core/delta/src/main/kotlin/com/starpiece/typen/core/delta/inner/Delta.kt:Delta"),
+    ("G3", "Specs/alpha/alpha-spec.md",
+     "sym:platform/zeta/api/src/main/kotlin/com/starpiece/typen/platform/zeta/api/Zeta.kt:Zeta"),
+    ("G3", "Overview.md", "pkg:platform/zeta/api"),
+    ("G3", "Overview.md", "map:platform/zeta/api"),
+    ("G3", "Overview.md", "map:platform/zeta"),                              # 세 단계 경로 모듈을 두 단계로 줄여 찾지 않는다
     ("G3", "Overview.md", "pkg:core/delta"),
     ("G3", "Overview.md", "pkg:core/delta/inner"),
     ("G3", "Overview.md", "map:core/delta"),

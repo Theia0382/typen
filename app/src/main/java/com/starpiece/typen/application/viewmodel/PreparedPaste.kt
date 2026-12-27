@@ -1,9 +1,9 @@
 package com.starpiece.typen.application.viewmodel
 
+import com.starpiece.typen.core.document.fragment.FlowFragment
 import com.starpiece.typen.core.document.model.TextFormat
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.Selection
-import com.starpiece.typen.domain.editor.fragment.FlowFragment
 
 /**
  * 준비가 끝난 흐름 조각 붙여넣기 — [EditorViewModel.pasteFragment] 가 만들고 [EditorViewModel.applyPreparedPaste] 가 적용한다

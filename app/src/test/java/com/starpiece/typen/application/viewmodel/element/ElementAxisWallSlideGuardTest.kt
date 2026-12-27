@@ -1,6 +1,5 @@
 package com.starpiece.typen.application.viewmodel.element
 
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.application.viewmodel.EditorViewModel
 import com.starpiece.typen.core.document.geometry.ElementTransform
 import com.starpiece.typen.core.document.geometry.PointEMU
@@ -18,8 +17,10 @@ import com.starpiece.typen.core.document.model.inkBoundsEmu
 import com.starpiece.typen.core.document.shape.ShapeGeometry
 import com.starpiece.typen.core.document.shape.ShapeStyle
 import com.starpiece.typen.core.document.shape.ShapeType
-import com.starpiece.typen.domain.layout.ElementPagePlacement
-import com.starpiece.typen.domain.layout.model.HandlePosition
+import com.starpiece.typen.core.layout.ElementPagePlacement
+import com.starpiece.typen.core.layout.model.HandlePosition
+import com.starpiece.typen.core.layout.testing.wallSlideBeforeMoveLimit
+import com.starpiece.typen.core.testing.BaseTest
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.CoroutineScope
@@ -330,10 +331,10 @@ class ElementAxisWallSlideGuardTest : BaseTest() {
             val rebuilder = ShapeElementRebuilder()
             val reference = shape.inkBoundsEmu()
             val boundsAt = { x: Long, y: Long -> rebuilder.rebuildResized(shape, handle, x, y).inkBoundsEmu() }
-            var previous: com.starpiece.typen.domain.layout.WallSlide? = null
-            var rule: com.starpiece.typen.domain.layout.WallSlide? = null
+            var previous: com.starpiece.typen.core.layout.WallSlide? = null
+            var rule: com.starpiece.typen.core.layout.WallSlide? = null
             for (p in pts) {
-                rule = ElementPagePlacement.wallSlideRule(p.x, p.y, reference, A4, boundsAt, previous)
+                rule = wallSlideBeforeMoveLimit(p.x, p.y, reference, A4, boundsAt, previous)
                 val shown = ElementPagePlacement.wallSlideDelta(p.x, p.y, reference, A4, boundsAt, previous)
                 if (shown.delta != rule.delta) stat.limited++
                 stat.frames++

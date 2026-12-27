@@ -19,10 +19,10 @@ import com.starpiece.typen.core.document.model.RunId
 import com.starpiece.typen.core.document.model.TextAlignment
 import com.starpiece.typen.core.document.model.TextFlow
 import com.starpiece.typen.core.document.model.TextFormat
+import com.starpiece.typen.core.layout.model.CaretPosition
 import com.starpiece.typen.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.typen.domain.editor.fixtures.StubLayoutEngine
 import com.starpiece.typen.domain.editor.fixtures.caretOf
-import com.starpiece.typen.domain.layout.model.CaretPosition
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -44,7 +44,7 @@ import org.junit.Test
  * 오라클은 전부 독립 리터럴이며, 산출값을 산출 코드와 같은 산식으로 재유도하지 않는다.
  *
  * @see com.starpiece.typen.core.document.findRunAtOffset
- * @see com.starpiece.typen.data.serializer.typen.CarrierRunRoundTripTest
+ * @see com.starpiece.typen.domain.editor.integration.CarrierRunRoundTripTest
  * @see <a href="/Decisions/ADR-0041-빈문단문자서식carrier불변식">ADR-0041</a>
  */
 class EditorEngineImplFormatInheritanceTest {

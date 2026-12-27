@@ -11,6 +11,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.starpiece.typen.core.ui.util.rememberResumedOnly
 import com.starpiece.typen.presentation.compose.screens.editor.EditorScreenHost
 import com.starpiece.typen.presentation.compose.screens.library.LibraryScreen
 import com.starpiece.typen.presentation.compose.screens.licenses.OpenSourceLicensesScreen

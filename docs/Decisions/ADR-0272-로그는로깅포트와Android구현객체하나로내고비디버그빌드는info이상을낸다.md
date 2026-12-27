@@ -67,3 +67,4 @@ presentation 의 로깅 수단:
 
 - 이슈: [DOCUNOTE-315](https://starpiecenet.atlassian.net/browse/DOCUNOTE-315) / commit: 등재 시점 topic 기점 `04c076328`
 - 관련 결정: [ADR-0235](ADR-0235-프레임시간측정은Macrobenchmark와비디버그profileable측정빌드로한다.md)(측정 빌드는 디버그 로그를 내지 않는다 — 결정 보존) · [ADR-0008](ADR-0008-KoinDI채택.md)(Koin 채택 — 컨테이너 로거 수준만 정한다)
+- 후속 기록 (2026-12-27): 플랫폼 로그를 참조하는 파일 하나가 `platform/logging/android` 모듈의 `AndroidLogger.kt` 로, 로깅 포트가 `platform/logging/api` 로 갔다. 컨테이너 로거 수준을 Koin 수준으로 옮기는 함수는 `app` 의 DI 패키지로 갔고 같은 하한을 읽는다([#47](https://github.com/Theia0382/typen/issues/47), commit: 12b4c767b · f07da61c2)

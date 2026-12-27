@@ -7,7 +7,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.starpiece.typen.BuildConfig
 import com.starpiece.typen.application.viewmodel.EditorViewModel
-import com.starpiece.typen.presentation.logging.AndroidLogger
+import com.starpiece.typen.platform.logging.android.AndroidLogger
 
 private const val TAG = "TextSelectionPauseCollapseEffect"
 

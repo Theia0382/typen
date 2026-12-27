@@ -14,7 +14,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.application.viewmodel.EditorViewModel
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.DocumentId
@@ -29,20 +28,21 @@ import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.core.document.model.Run
 import com.starpiece.typen.core.document.model.RunId
 import com.starpiece.typen.core.document.model.TextFlow
+import com.starpiece.typen.core.layout.LayoutEngineImpl
+import com.starpiece.typen.core.layout.PageFlowAxis
+import com.starpiece.typen.core.layout.cache.LayoutCacheConfig
+import com.starpiece.typen.core.layout.testing.MockSingleLineBreaker
+import com.starpiece.typen.core.layout.testing.MockTextMeasurement
+import com.starpiece.typen.core.rendering.ViewportManagerImpl
+import com.starpiece.typen.core.rendering.testing.NoOpRenderingPipeline
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.domain.editor.EditorEngineImpl
 import com.starpiece.typen.domain.editor.model.SimpleTextFormat
-import com.starpiece.typen.domain.layout.LayoutEngineImpl
-import com.starpiece.typen.domain.layout.PageFlowAxis
-import com.starpiece.typen.domain.layout.cache.LayoutCacheConfig
-import com.starpiece.typen.domain.layout.fixtures.MockSingleLineBreaker
-import com.starpiece.typen.domain.layout.fixtures.MockTextMeasurement
 import com.starpiece.typen.presentation.compose.screens.EditorCanvasTestFixtures
 import com.starpiece.typen.presentation.compose.screens.TestEditorCanvas
 import com.starpiece.typen.presentation.compose.screens.EditorCanvasTestTags
 import com.starpiece.typen.presentation.input.InputMode
-import com.starpiece.typen.presentation.rendering.ViewportManagerImpl
-import com.starpiece.typen.presentation.rendering.fixtures.NoOpRenderingPipeline
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -84,7 +84,7 @@ import com.starpiece.typen.core.document.testing.TestBodies
  * `ViewportManagerTest` / `DocumentGrowthPanGuardTest` R8 규율 승계)이다 — 검증 대상인 재-clamp
  * writer 가 호출하는 그 함수를 테스트가 재호출해 기대값을 만들지 않는다. 각 leg 의 viewport /
  * page 치수는 `TransformState.computeFitScale` 이 정확히 1.0 을 산출하도록(폭·높이 raw fit 비율이
- * 모두 [com.starpiece.typen.domain.layout.TransformState.MARGIN_FACTOR] 역수 이상) 선택했다 —
+ * 모두 [com.starpiece.typen.core.layout.TransformState.MARGIN_FACTOR] 역수 이상) 선택했다 —
  * ②-b 만 예외로, 유일 광폭 페이지
  * 자체가 raw fit 비율을 1 미만으로 강제하므로 scale=0.5 로 고정한 뒤 pivot 항을 손계산에 포함한다.
  *

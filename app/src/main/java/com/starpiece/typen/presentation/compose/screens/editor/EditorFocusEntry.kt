@@ -7,7 +7,7 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
-import com.starpiece.typen.presentation.compose.util.EditableFocusClaimState
+import com.starpiece.typen.core.ui.util.EditableFocusClaimState
 
 /**
  * 편집 창 focus 진입 홀더 — IME 기본 focus 소유자(편집 화면의 invisible BasicTextField)의

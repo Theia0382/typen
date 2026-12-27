@@ -4,13 +4,13 @@ import androidx.compose.ui.geometry.Offset
 import com.starpiece.typen.application.viewmodel.element.ElementControllerSet
 import com.starpiece.typen.application.viewmodel.element.ElementTransformController
 import com.starpiece.typen.application.viewmodel.element.LassoSelectionController
+import com.starpiece.typen.core.layout.model.PointPx
+import com.starpiece.typen.core.rendering.InputCoordinateResolver
 import com.starpiece.typen.domain.editor.SelectionEdge
-import com.starpiece.typen.domain.layout.model.PointPx
 import com.starpiece.typen.presentation.compose.screens.model.SelectionHandleAnchors
 import com.starpiece.typen.presentation.compose.screens.model.selectionHandleCircleCenter
 import com.starpiece.typen.presentation.gesture.GrabBase
 import com.starpiece.typen.presentation.gesture.HitTarget
-import com.starpiece.typen.presentation.rendering.InputCoordinateResolver
 
 /**
  * hit 판정에 쓰는 화면 px 크기 — 입력 레이어가 dp 규격을 한 번 환산해 넘긴다. 같은 `Float` 넷이라 맞바꿔도 컴파일되므로 이름으로

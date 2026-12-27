@@ -35,7 +35,7 @@ import com.starpiece.typen.core.document.testing.TestBodies
  *
  * [EditorEngine] 을 mockk 로 대역해 dispatch 마다 어떤 [EditorCommand] 가 [EditorEngine.execute]
  * 로 전달됐는지(`goalXInContent` 필드 값)를 직접 관찰한다 — VM 이 슬롯을 소유·재작성하는
- * 계약만을 겨눈 화이트박스 검증이며, 실 [com.starpiece.typen.domain.layout.LayoutEngineImpl]
+ * 계약만을 겨눈 화이트박스 검증이며, 실 [com.starpiece.typen.core.layout.LayoutEngineImpl]
  * 관통 시나리오(goal X 열 보존의 실제 산출값)는
  * [EditorViewModelVerticalGoalIntegrationTest](T-V2) 소관으로 분리한다.
  *

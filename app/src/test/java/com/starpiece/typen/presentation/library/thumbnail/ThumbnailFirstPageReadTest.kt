@@ -1,17 +1,18 @@
 package com.starpiece.typen.presentation.library.thumbnail
 
-import com.starpiece.typen.presentation.rendering.fixtures.RecordingFormulaRenderer
-import com.starpiece.typen.TestFormulaFonts
+import com.starpiece.typen.core.document.testing.createPermanentPage
+import com.starpiece.typen.core.layout.testing.TestFormulaFonts
+import com.starpiece.typen.core.rendering.assembly.RenderStackAssembler
+import com.starpiece.typen.core.rendering.testing.RecordingFormulaRenderer
+import com.starpiece.typen.core.storage.serializer.OpenMode
+import com.starpiece.typen.core.storage.testing.SessionProbe
+import com.starpiece.typen.core.storage.testing.testTypenSerializer
+import com.starpiece.typen.core.testing.BaseTest
+import com.starpiece.typen.core.typography.FontResolver
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 import com.starpiece.typen.core.document.format.MediaFormat
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.BaseTest
-import com.starpiece.typen.core.document.testing.TestImageLodEncoder
-import com.starpiece.typen.createPermanentPage
-import com.starpiece.typen.data.document.session.SessionBodyStore
-import com.starpiece.typen.data.serializer.OpenMode
-import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
-import com.starpiece.typen.domain.common.logging.NoOpLogger
 import com.starpiece.typen.core.document.body.BodyKeys
 import com.starpiece.typen.core.document.body.ImageLod
 import com.starpiece.typen.core.document.body.LodFactory
@@ -29,8 +30,6 @@ import com.starpiece.typen.core.document.stroke.PenType
 import com.starpiece.typen.core.document.stroke.StrokePoint
 import com.starpiece.typen.core.document.image.MediaBytes
 import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.presentation.layout.FontResolver
-import com.starpiece.typen.presentation.rendering.assembly.RenderStackAssembler
 import java.io.File
 import java.io.FileOutputStream
 import kotlinx.coroutines.Dispatchers
@@ -53,7 +52,7 @@ class ThumbnailFirstPageReadTest : BaseTest() {
     @Test
     fun thumbnail_readsOnlyTheFirstPageBodyEntry() = runBlocking<Unit> {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        val serializer = TypenDocumentSerializer(TestImageLodEncoder)
+        val serializer = testTypenSerializer()
         val bodies = MemoryBodyStore()
         fun strokeOf(id: String, points: List<StrokePoint>): StrokeElement {
             val bounds = RectEMU(points.minOf { it.x }, points.minOf { it.y }, points.maxOf { it.x } + 1, points.maxOf { it.y } + 1)
@@ -74,7 +73,7 @@ class ThumbnailFirstPageReadTest : BaseTest() {
         val file = File(context.cacheDir, "thumbnail-first-page.typen")
         FileOutputStream(file).use { serializer.serialize(Document(id = DocumentId.generate(), pages = listOf(pageA, pageB)), bodies, it) }
         val opened = serializer.open(file, OpenMode.SINGLE_OPERATION)
-        val reads = (opened.bodies as SessionBodyStore).containerForTest!!.entryReads
+        val session = SessionProbe(opened.bodies)
         val generator = CanvasThumbnailGenerator(
             renderStackAssembler = RenderStackAssembler(fontResolver = FontResolver(context.assets), logger = NoOpLogger, formulaFonts = TestFormulaFonts, formulaRenderer = RecordingFormulaRenderer()),
             width = 100,
@@ -85,7 +84,7 @@ class ThumbnailFirstPageReadTest : BaseTest() {
         val ok = generator.generate(opened.document, opened.bodies, File(context.cacheDir, "thumbnail-first-page.webp"))
 
         assertThat(ok).isTrue()
-        assertThat(reads.get()).isEqualTo(1)
+        assertThat(session.entryReads).isEqualTo(1)
         opened.close()
     }
 

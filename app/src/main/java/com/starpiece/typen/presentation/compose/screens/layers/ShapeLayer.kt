@@ -8,11 +8,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.nativeCanvas
 import com.starpiece.typen.application.viewmodel.LiveShapeState
 import com.starpiece.typen.core.document.model.ShapeElement
-import com.starpiece.typen.domain.layout.model.PointPx
+import com.starpiece.typen.core.layout.model.PointPx
+import com.starpiece.typen.core.rendering.RenderMediaContext
+import com.starpiece.typen.core.rendering.ResolvedHandleChrome
+import com.starpiece.typen.core.rendering.ShapeRenderer
 import com.starpiece.typen.presentation.compose.screens.model.elementHandleChrome
-import com.starpiece.typen.presentation.rendering.RenderMediaContext
-import com.starpiece.typen.presentation.rendering.ResolvedHandleChrome
-import com.starpiece.typen.presentation.rendering.ShapeRenderer
 
 /**
  * ShapeLayer Composable - 도형 렌더링 레이어
@@ -65,7 +65,7 @@ import com.starpiece.typen.presentation.rendering.ShapeRenderer
  * @param liveShapeOwnerPageOriginContentPx [liveShapeState] 의
  *   [com.starpiece.typen.application.viewmodel.LiveShapeState.ownerPageId](그리기 시작 시점
  *   각인된 owner)에 대한 페이지 원점(content pixel, X·Y) — EditorCanvas 가
- *   [com.starpiece.typen.presentation.rendering.InputCoordinateResolver.pageOriginContentPx] 로
+ *   [com.starpiece.typen.core.rendering.InputCoordinateResolver.pageOriginContentPx] 로
  *   해석해 하향 전달한다. **null(owner 미해결)이면 그 프레임 liveShape 프리뷰 블록이 그려지지
  *   않는다** — 타입으로 강제되는 skip 이며 원점 fallback(1페이지 밴드 오위치 재생산)을 두지 않는다.
  *   선택 도형 owner 항([ownerPageOriginContentPx])과 별도 항인 이유는 선택 도형이 InputMode 전환
@@ -81,9 +81,9 @@ import com.starpiece.typen.presentation.rendering.ShapeRenderer
  * @param ownerPageOriginContentPx 선택 도형 owner page 의 페이지 원점(content pixel, X·Y) —
  *   page-local geometry 를 content 좌표로 올리는 원점 offset. 선택 영역 본체/핸들 블록에 `translate(origin.x, origin.y)`
  *   단일 항으로 주입되어, owner 페이지의 ephemeral 렌더가 committed 경로
- *   ([com.starpiece.typen.presentation.rendering.RenderingPipeline] per-page 원점 translate)와
+ *   ([com.starpiece.typen.core.rendering.RenderingPipeline] per-page 원점 translate)와
  *   동일 좌표계로 정합한다. EditorCanvas 가 `ephemeralOwnerPageId ?: findOwnerPageId` 로 산출한
- *   effective owner 의 [com.starpiece.typen.presentation.rendering.InputCoordinateResolver.pageOriginContentPx]
+ *   effective owner 의 [com.starpiece.typen.core.rendering.InputCoordinateResolver.pageOriginContentPx]
  *   를 하향 전달한다. **null(owner 미해결)이면 그 프레임 선택 영역 블록이 그려지지 않는다**
  *   (원점 fallback 금지 — [liveShapeOwnerPageOriginContentPx] 와 동일 규율).
  * @param mediaContext 렌더 매체 컨텍스트(EditorCanvas 의 remember(dpi) SSoT 하향 전달).
@@ -98,7 +98,7 @@ import com.starpiece.typen.presentation.rendering.ShapeRenderer
  *
  * @see com.starpiece.typen.presentation.compose.screens.layers.InkPreviewLayer InkPreviewLayer 패턴 참조
  * @see com.starpiece.typen.application.viewmodel.ShapeViewModel 상태 관리
- * @see com.starpiece.typen.presentation.rendering.ShapeRenderer 렌더링 위임
+ * @see com.starpiece.typen.core.rendering.ShapeRenderer 렌더링 위임
  * @see com.starpiece.typen.presentation.compose.screens.EditorCanvas 레이어 배치
  */
 @Composable

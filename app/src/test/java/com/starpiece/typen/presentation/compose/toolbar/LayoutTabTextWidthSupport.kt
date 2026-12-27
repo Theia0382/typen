@@ -1,7 +1,7 @@
 package com.starpiece.typen.presentation.compose.toolbar
 
 import androidx.compose.ui.unit.fontscaling.FontScaleConverterFactory
-import com.starpiece.typen.presentation.layout.FontResolver
+import com.starpiece.typen.core.typography.FontResolver
 import java.io.File
 
 /**
@@ -19,12 +19,12 @@ internal object LayoutTabTextWidthSupport {
      */
     val FONT_SCALES: List<Double> = listOf(0.8, 0.9, 1.0, 1.08, 1.15, 1.3, 1.5, 1.7, 2.0)
 
-    /** 앱 main 자산 디렉터리 — Gradle 단위 테스트의 작업 디렉터리(`:app` 모듈 루트) 기준 상대 경로. */
-    private const val MAIN_ASSETS_DIR = "src/main/assets"
+    /** 폰트가 든 자산 디렉터리 — 빌드 설정이 폰트 폴더를 시스템 속성 `typen.fontDir` 로 넘긴다. */
+    private val assetsDir = File(System.getProperty("typen.fontDir")!!).parentFile
 
     /** 앱 내장 SANS Regular 자산(`FontResolver.ASSET_NOTO_SANS_CJK_REGULAR`)의 advance 메트릭. */
     val sansRegular: SfntAdvanceMetrics by lazy {
-        val file = File(MAIN_ASSETS_DIR, FontResolver.ASSET_NOTO_SANS_CJK_REGULAR)
+        val file = File(assetsDir, FontResolver.ASSET_NOTO_SANS_CJK_REGULAR)
         check(file.isFile) { "앱 내장 폰트 자산을 찾지 못했다: ${file.absolutePath}" }
         SfntAdvanceParser.parse(file.readBytes())
     }
@@ -74,7 +74,7 @@ internal class SfntAdvanceMetrics(
 
 /**
  * 비압축 sfnt(TrueType/OpenType) 바이트열에서 `head`·`hhea`·`hmtx`·`cmap` 만 판독한다. 앱 내장 폰트
- * 자산(`src/main/assets/fonts/` 아래 `.otf` 파일)은 WOFF 압축이 아닌 원본 sfnt 컨테이너다.
+ * 자산(`core/typography` 의 `.otf` 파일)은 WOFF 압축이 아닌 원본 sfnt 컨테이너다.
  */
 internal object SfntAdvanceParser {
 

@@ -1,7 +1,7 @@
 package com.starpiece.typen.data.library
 
-import com.starpiece.typen.data.file.classifyWriteFailure
-import com.starpiece.typen.data.serializer.typen.FormatDetector
+import com.starpiece.typen.core.storage.file.classifyWriteFailure
+import com.starpiece.typen.core.storage.serializer.typen.FormatDetector
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive

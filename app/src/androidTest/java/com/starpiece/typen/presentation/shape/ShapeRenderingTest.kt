@@ -13,11 +13,11 @@ import com.starpiece.typen.core.document.shape.LineDash
 import com.starpiece.typen.core.document.shape.ShapeGeometry
 import com.starpiece.typen.core.document.shape.ShapeStyle
 import com.starpiece.typen.core.document.shape.ShapeType
-import com.starpiece.typen.presentation.rendering.RenderMediaContext
-import com.starpiece.typen.presentation.rendering.RenderTarget
-import com.starpiece.typen.presentation.rendering.ResolvedHandleChrome
+import com.starpiece.typen.core.rendering.RenderMediaContext
+import com.starpiece.typen.core.rendering.RenderTarget
+import com.starpiece.typen.core.rendering.ResolvedHandleChrome
+import com.starpiece.typen.core.rendering.shape.rendering.ShapeRendererImpl
 import com.starpiece.typen.presentation.shape.fixtures.makeShapeElement
-import com.starpiece.typen.presentation.shape.rendering.ShapeRendererImpl
 import org.junit.After
 import org.junit.Before
 import org.junit.Test

@@ -1,6 +1,5 @@
 package com.starpiece.typen.application.viewmodel.element
 
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.core.document.model.ElementId
 import com.starpiece.typen.core.document.model.ImageElement
 import com.starpiece.typen.core.document.image.ImageCrop
@@ -13,6 +12,7 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Test
 import com.starpiece.typen.core.document.testing.testMedia
 import com.starpiece.typen.core.document.testing.testImage
+import com.starpiece.typen.core.testing.BaseTest
 
 /**
  * crop 이미지 pivot 통일 재발방지 가드 (AC2 — 제약2·hit) — crop 이미지의 회전 pivot 과 hit 역변환
@@ -29,7 +29,7 @@ import com.starpiece.typen.core.document.testing.testImage
  * 아래 두 fixture 는 off-center crop 으로 `F.center ≠ bounds.center` 를 강제하므로, 기각된 F 중심 pivot
  * 값과 규약 `bounds.center` pivot 값이 **실제로 상이**하다 → 만약 pivot 이 F 중심으로 회귀하면 두 단언이
  * RED 로 실패한다(false-green 차단). (렌더-경로 실 CTM 봉인은
- * [com.starpiece.typen.presentation.image.rendering] 의 crop×rotate 실 CTM 가드가 담당하며, 본 파일은
+ * `core/rendering` 의 crop×rotate 실 CTM 가드가 담당하며, 본 파일은
  * rebuilder-레벨 pivot 산식을 봉인한다.)
  */
 class ImageCropPivotGuardTest : BaseTest() {

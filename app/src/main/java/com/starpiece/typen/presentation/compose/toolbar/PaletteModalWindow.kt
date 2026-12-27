@@ -3,8 +3,8 @@ package com.starpiece.typen.presentation.compose.toolbar
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
-import com.starpiece.typen.presentation.compose.components.ModalCardPlacement
-import com.starpiece.typen.presentation.compose.components.ModalCardWindow
+import com.starpiece.typen.core.ui.components.ModalCardPlacement
+import com.starpiece.typen.core.ui.components.ModalCardWindow
 
 /**
  * 색상 팔레트의 카드 셋(스와치 그리드 · 커스텀 색 편집기 — 트리거 아래 카드, 스포이드 카드 — 창 전체

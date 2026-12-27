@@ -15,7 +15,8 @@ import com.starpiece.typen.core.document.model.ParagraphFormat
 import com.starpiece.typen.core.document.model.ParagraphId
 import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.core.document.model.TextFlow
-import com.starpiece.typen.domain.common.logging.Logger
+import com.starpiece.typen.core.layout.LayoutEngine
+import com.starpiece.typen.core.layout.translatedIntoPage
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.domain.editor.EditorResult
@@ -27,8 +28,7 @@ import com.starpiece.typen.domain.editor.TextFormatPatch
 import com.starpiece.typen.domain.editor.orderSelectionEndpoints
 import com.starpiece.typen.domain.editor.paragraphFormatTargets
 import com.starpiece.typen.domain.editor.precedingTextSelection
-import com.starpiece.typen.domain.layout.LayoutEngine
-import com.starpiece.typen.domain.layout.translatedIntoPage
+import com.starpiece.typen.platform.logging.api.Logger
 
 /**
  * 서식 실행부 — 선택 범위 문자 서식 · 커서 앞 N자 문자 서식 · 문단 서식 · 페이지 설정 (editor Spec

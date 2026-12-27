@@ -5,7 +5,7 @@ import androidx.compose.ui.platform.InspectableValue
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.BaseTest
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.presentation.compose.screens.editor.PageNavigationGuardHarness
 import org.junit.Rule
 import org.junit.Test

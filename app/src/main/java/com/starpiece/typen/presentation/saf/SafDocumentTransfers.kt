@@ -1,16 +1,16 @@
 package com.starpiece.typen.presentation.saf
 
 import android.net.Uri
-import com.starpiece.typen.application.notice.ExportKind
-import com.starpiece.typen.application.notice.UserNotice
-import com.starpiece.typen.application.notice.UserNotifier
 import com.starpiece.typen.application.operation.CompletingOperations
 import com.starpiece.typen.core.document.body.BodyStore
 import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.ui.notice.ExportKind
+import com.starpiece.typen.core.ui.notice.UserNotice
+import com.starpiece.typen.core.ui.notice.UserNotifier
 import com.starpiece.typen.domain.export.PdfExporter
 import com.starpiece.typen.domain.library.model.LibraryItem
 import com.starpiece.typen.domain.library.repository.LibraryRepository
-import com.starpiece.typen.presentation.logging.AndroidLogger
+import com.starpiece.typen.platform.logging.android.AndroidLogger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers

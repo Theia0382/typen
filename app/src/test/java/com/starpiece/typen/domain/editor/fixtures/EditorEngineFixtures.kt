@@ -1,6 +1,5 @@
 package com.starpiece.typen.domain.editor.fixtures
 
-import com.starpiece.typen.domain.common.logging.Logger
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.DocumentId
 import com.starpiece.typen.core.document.model.ElementId
@@ -22,23 +21,23 @@ import com.starpiece.typen.core.document.model.ShapeElement
 import com.starpiece.typen.core.document.model.StrokeElement
 import com.starpiece.typen.core.document.model.TextFlow
 import com.starpiece.typen.core.document.model.TextFormat
+import com.starpiece.typen.core.layout.LayoutEngine
+import com.starpiece.typen.core.layout.exception.PromotionFailureException
+import com.starpiece.typen.core.layout.model.CaretPosition
+import com.starpiece.typen.core.layout.model.CursorAffinity
+import com.starpiece.typen.core.layout.model.ParagraphLineLayout
+import com.starpiece.typen.core.layout.model.PromotionResult
+import com.starpiece.typen.core.layout.model.SelectionFragment
+import com.starpiece.typen.core.layout.model.TextHitResult
+import com.starpiece.typen.core.layout.model.VerticalDirection
+import com.starpiece.typen.core.layout.model.VisualLineBounds
+import com.starpiece.typen.core.layout.model.VisualLineNeighbor
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.core.document.stroke.PenType
 import com.starpiece.typen.core.document.stroke.StrokePoint
-import com.starpiece.typen.domain.layout.LayoutEngine
 import com.starpiece.typen.core.document.model.ParagraphId as ParagraphIdAlias
-import com.starpiece.typen.domain.layout.exception.PromotionFailureException
-import com.starpiece.typen.domain.layout.model.CaretPosition
-import com.starpiece.typen.domain.layout.model.CursorAffinity
-import com.starpiece.typen.domain.layout.model.ParagraphLineLayout
 import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.domain.layout.model.PromotionResult
 import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.domain.layout.model.SelectionFragment
-import com.starpiece.typen.domain.layout.model.TextHitResult
-import com.starpiece.typen.domain.layout.model.VerticalDirection
-import com.starpiece.typen.domain.layout.model.VisualLineNeighbor
-import com.starpiece.typen.domain.layout.model.VisualLineBounds
 import com.starpiece.typen.core.document.shape.ShapeGeometry
 import com.starpiece.typen.core.document.shape.ShapeType
 import com.starpiece.typen.core.document.testing.testMedia
@@ -58,7 +57,7 @@ import com.starpiece.typen.core.document.testing.testImage
  *
  * # 책임 분리 (PromotionFixtures sibling)
  *
- * - `domain/layout/fixtures/PromotionFixtures.kt` — 격상 시나리오 영역.
+ * - `core/layout` 의 `PromotionFixtures` — 격상 시나리오 영역.
  * - 본 fixture — Editor 의 Insert / Delete / Backspace / Format 시나리오 영역.
  *
  * # Domain Layer 순수성
@@ -745,7 +744,7 @@ internal data class DocumentBuilderResult(
  * # 본 영역 외
  *
  * - Auto-Creation / Auto-Disposal / Reflow 시뮬레이션 — [LayoutEngineV2Fixtures]
- * - 격상 시뮬레이션 — [com.starpiece.typen.domain.layout.fixtures.PromotionFixtures]
+ * - 격상 시뮬레이션 — [com.starpiece.typen.core.layout.testing.PromotionFixtures]
  */
 internal class StubLayoutEngine : LayoutEngine {
 
@@ -1172,52 +1171,4 @@ internal class StubLayoutEngine : LayoutEngine {
         )
         return null
     }
-}
-
-/**
- * [Logger] 채록 fake — 단위 테스트가 관측 부작용(예: [EditorEngineImpl] 의 AddOverlay 폴백
- * 사다리 발동 시 `logger.warning` 호출, `EditorViewModel` 의 페이지 설정 적용 헬퍼의
- * `logger.debug` 무변동 채록)을 검증할 때 사용하는 저장소 전역 단일 위치.
- *
- * # 책임 범위
- *
- * `warning` / `debug` 호출만 채록한다 — 소비 경로가 이 둘뿐이고, 다른 레벨(`verbose`/`info`/
- * `error`)은 소비자가 없어 no-op 으로 둔다(YAGNI). 새 소비자가 다른 레벨을 관측해야 하면 그
- * 레벨의 채록을 여기 추가한다 — 파일별 중복 fake 신설 금지.
- */
-internal class RecordingLogger : Logger {
-
-    /**
-     * `warning` 호출 1건 — 단위 테스트가 tag / message 를 검증할 때 사용.
-     */
-    data class WarningCall(val tag: String, val message: String)
-
-    /**
-     * `debug` 호출 1건 — 단위 테스트가 tag / message 를 검증할 때 사용.
-     */
-    data class DebugCall(val tag: String, val message: String)
-
-    /**
-     * `warning` 호출 기록 — 단위 테스트가 verify 시 사용.
-     */
-    val warnings: MutableList<WarningCall> = mutableListOf()
-
-    /**
-     * `debug` 호출 기록 — 단위 테스트가 verify 시 사용.
-     */
-    val debugs: MutableList<DebugCall> = mutableListOf()
-
-    override fun verbose(tag: String, message: String) {}
-
-    override fun debug(tag: String, message: String, throwable: Throwable?) {
-        debugs += DebugCall(tag, message)
-    }
-
-    override fun info(tag: String, message: String) {}
-
-    override fun warning(tag: String, message: String, throwable: Throwable?) {
-        warnings += WarningCall(tag, message)
-    }
-
-    override fun error(tag: String, message: String, throwable: Throwable?) {}
 }

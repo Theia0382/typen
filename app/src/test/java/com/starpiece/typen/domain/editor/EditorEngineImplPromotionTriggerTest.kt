@@ -224,7 +224,7 @@ class EditorEngineImplPromotionTriggerTest {
      *
      * splitMappings 가 비어 있으므로 overlay 협력 객체(`OverlayEditing`)가 부르는 `remapCursorAfterPromotion` 은 항상
      * 조기 반환 leg 를 탄다 — 재매핑이 실제로 동작하는 leg(paragraph split 대상)는 real
-     * [com.starpiece.typen.domain.layout.LayoutEngineImpl] 로 구동하는
+     * [com.starpiece.typen.core.layout.LayoutEngineImpl] 로 구동하는
      * [EditorEnginePromoteCursorRemapGuardTest] 가 담당한다.
      */
     @Test

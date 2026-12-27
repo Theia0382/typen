@@ -124,7 +124,7 @@ object CoordinateSystem {
      *   PDF Export / Library 썸네일의 래스터 DPI(`PdfFormat.RASTER_DPI` · `CanvasThumbnailGenerator.THUMBNAIL_DPI` — 둘 다
      *   72f, 값만 같고 독립 상수)는 본 const 에서 파생되지 않는다.
      * - 본 const 는 어디까지나 **래스터** DPI 의 기준값이다. 텍스트 줄바꿈 측정 격자는 이 값과
-     *   완전히 별개인 정준 DPI 상수(`com.starpiece.typen.presentation.layout.CanonicalLayoutDpi.DPI`,
+     *   완전히 별개인 정준 DPI 상수(`CanonicalLayoutDpi.DPI`,
      *   72f 고정, 측정 풀 전용)를 쓴다 — 두 상수는 매체·density 변경에도 서로 영향을 주지 않는다.
      *
      * **단위**: dpi (dots per inch)

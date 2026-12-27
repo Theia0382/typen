@@ -8,7 +8,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import com.starpiece.typen.presentation.compose.components.OutlinedStateTextField
+import com.starpiece.typen.core.ui.components.OutlinedStateTextField
 
 /**
  * 라이브러리 항목 이름 변경 다이얼로그.

@@ -18,9 +18,9 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.testTag
 import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.presentation.rendering.PageViewport
-import com.starpiece.typen.presentation.rendering.RenderMediaContext
-import com.starpiece.typen.presentation.rendering.ShapeRenderer
+import com.starpiece.typen.core.rendering.PageViewport
+import com.starpiece.typen.core.rendering.RenderMediaContext
+import com.starpiece.typen.core.rendering.ShapeRenderer
 
 /**
  * 강조 hold 지속(ms) — 페이드가 시작되기 전 피크 알파(1.0)를 유지하는 구간.

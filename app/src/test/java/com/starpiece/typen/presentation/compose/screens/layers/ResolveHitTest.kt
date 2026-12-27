@@ -1,6 +1,5 @@
 package com.starpiece.typen.presentation.compose.screens.layers
 
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.application.viewmodel.EditorViewModel
 import com.starpiece.typen.application.viewmodel.element.ElementControllerSet
 import com.starpiece.typen.application.viewmodel.element.ElementTransformController
@@ -26,14 +25,17 @@ import com.starpiece.typen.core.document.model.RunId
 import com.starpiece.typen.core.document.model.ShapeElement
 import com.starpiece.typen.core.document.model.TextFlow
 import com.starpiece.typen.core.document.model.TextFormat
-import com.starpiece.typen.domain.layout.LayoutEngineImpl
-import com.starpiece.typen.domain.layout.TransformState
-import com.starpiece.typen.domain.layout.cache.LayoutCacheConfig
-import com.starpiece.typen.domain.layout.fixtures.MockSingleLineBreaker
-import com.starpiece.typen.domain.layout.fixtures.MockTextMeasurement
+import com.starpiece.typen.core.layout.LayoutEngineImpl
+import com.starpiece.typen.core.layout.TransformState
+import com.starpiece.typen.core.layout.cache.LayoutCacheConfig
+import com.starpiece.typen.core.layout.model.HandlePosition
+import com.starpiece.typen.core.layout.model.PointPx
+import com.starpiece.typen.core.layout.testing.MockSingleLineBreaker
+import com.starpiece.typen.core.layout.testing.MockTextMeasurement
+import com.starpiece.typen.core.rendering.InputCoordinateResolver
+import com.starpiece.typen.core.rendering.PageLocalHit
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.core.document.geometry.ElementTransform
-import com.starpiece.typen.domain.layout.model.HandlePosition
-import com.starpiece.typen.domain.layout.model.PointPx
 import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.core.document.geometry.RectEMU
 import com.starpiece.typen.domain.editor.SelectionEdge
@@ -48,8 +50,6 @@ import com.starpiece.typen.presentation.compose.screens.model.PageAnchoredPoint
 import com.starpiece.typen.presentation.compose.screens.model.SelectionHandleAnchors
 import com.starpiece.typen.presentation.gesture.GrabBase
 import com.starpiece.typen.presentation.gesture.HitTarget
-import com.starpiece.typen.presentation.rendering.InputCoordinateResolver
-import com.starpiece.typen.presentation.rendering.PageLocalHit
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -1176,8 +1176,8 @@ class ResolveHitTest : BaseTest() {
     /**
      * EditorScreen 합성 site 와 동일한 `layoutEngine::hitTestOverlay { document }` 배선 모사 —
      * stub 이 아닌 실 [LayoutEngineImpl] 인스턴스에 위임한다([LayoutEngineImpl] 은 domain 순수라
-     * Robolectric 불요, Mock [com.starpiece.typen.domain.layout.ITextMeasurement] /
-     * Mock [com.starpiece.typen.domain.layout.ILineBreaker] 로 구동). document 는 콜백 호출
+     * Robolectric 불요, Mock [com.starpiece.typen.core.layout.ITextMeasurement] /
+     * Mock [com.starpiece.typen.core.layout.ILineBreaker] 로 구동). document 는 콜백 호출
      * 시점 fresh read(`documentProvider`)라 page 갱신 후에도 정합한다.
      */
     private fun realHitTestOverlay(

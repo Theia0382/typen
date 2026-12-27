@@ -8,17 +8,17 @@ import com.starpiece.typen.core.document.body.BodyLookup
 import com.starpiece.typen.core.document.geometry.CoordinateSystem
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.Page
-import com.starpiece.typen.domain.layout.PageSurfaceGeometry
-import com.starpiece.typen.domain.layout.model.PointPx
+import com.starpiece.typen.core.layout.PageSurfaceGeometry
+import com.starpiece.typen.core.layout.model.PointPx
+import com.starpiece.typen.core.rendering.ColorSpaceHint
+import com.starpiece.typen.core.rendering.PageViewport
+import com.starpiece.typen.core.rendering.RenderMediaContext
+import com.starpiece.typen.core.rendering.RenderTarget
+import com.starpiece.typen.core.rendering.assembly.RenderStack
+import com.starpiece.typen.core.rendering.assembly.RenderStackAssembler
+import com.starpiece.typen.core.rendering.pageScopedBodies
 import com.starpiece.typen.domain.library.thumbnail.ThumbnailGenerator
-import com.starpiece.typen.presentation.logging.AndroidLogger
-import com.starpiece.typen.presentation.rendering.ColorSpaceHint
-import com.starpiece.typen.presentation.rendering.PageViewport
-import com.starpiece.typen.presentation.rendering.RenderMediaContext
-import com.starpiece.typen.presentation.rendering.RenderTarget
-import com.starpiece.typen.presentation.rendering.assembly.RenderStack
-import com.starpiece.typen.presentation.rendering.assembly.RenderStackAssembler
-import com.starpiece.typen.presentation.rendering.pageScopedBodies
+import com.starpiece.typen.platform.logging.android.AndroidLogger
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -120,7 +120,7 @@ class CanvasThumbnailGenerator(
      *
      * # 표면-정합 변환 (fit)
      *
-     * 파이프라인([com.starpiece.typen.presentation.rendering.RenderingPipelineImpl])은
+     * 파이프라인([com.starpiece.typen.core.rendering.RenderingPipelineImpl])은
      * page-local px 만 그리므로, [width]×[height]
      * 표면에 페이지를 맞춰 넣는 책임은 호출자인 본 seam 이 진다. 생성기 자신은 EMU→px·fit·
      * 중앙 정렬 산술을 갖지 않는다:

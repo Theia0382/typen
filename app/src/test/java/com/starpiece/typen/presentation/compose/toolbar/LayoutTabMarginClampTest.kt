@@ -6,8 +6,8 @@ import com.starpiece.typen.core.document.geometry.CoordinateSystem
 import com.starpiece.typen.core.document.model.PageMargins
 import com.starpiece.typen.core.document.model.PageSettings
 import com.starpiece.typen.core.document.model.PageSize
-import com.starpiece.typen.domain.layout.model.MarginPreset
-import com.starpiece.typen.domain.layout.model.PageSizePreset
+import com.starpiece.typen.core.layout.model.MarginPreset
+import com.starpiece.typen.core.layout.model.PageSizePreset
 import org.junit.Test
 
 /**

@@ -14,9 +14,9 @@ import com.starpiece.typen.core.document.model.StrokeElement
 import com.starpiece.typen.core.document.stroke.PenType
 import com.starpiece.typen.core.document.stroke.StrokeInkExtent
 import com.starpiece.typen.core.document.stroke.StrokePoint
-import com.starpiece.typen.domain.common.logging.Logger
-import com.starpiece.typen.domain.common.logging.NoOpLogger
 import com.starpiece.typen.domain.editor.EditorCommand
+import com.starpiece.typen.platform.logging.api.Logger
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -85,7 +85,7 @@ data class EraserCursorState(
  * # StrokeSerializerUtil 폐기
  *
  * 본 ViewModel 은 직렬화 utility 를 직접 호출하지 않습니다 — 모든 .typen 직렬화는
- * [com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer] 의 overlay 직렬화기가 처리합니다
+ * [com.starpiece.typen.core.storage.serializer.typen.TypenDocumentSerializer] 의 overlay 직렬화기가 처리합니다
  * (획은 원본 저장소에서 점을 찾아 `"stroke"` 갈래로 쓴다).
  *
  * # Compose live preview

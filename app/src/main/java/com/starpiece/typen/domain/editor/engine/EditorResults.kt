@@ -2,11 +2,11 @@ package com.starpiece.typen.domain.editor.engine
 
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.ParagraphId
-import com.starpiece.typen.domain.common.logging.Logger
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.EditorResult
 import com.starpiece.typen.domain.editor.ExecutionOutcome
 import com.starpiece.typen.domain.editor.Selection
+import com.starpiece.typen.platform.logging.api.Logger
 
 /**
  * 편집 엔진과 그 협력 객체가 남기는 로그의 태그 — 협력 객체로 나뉜 뒤에도 관측 문면이 한 태그로

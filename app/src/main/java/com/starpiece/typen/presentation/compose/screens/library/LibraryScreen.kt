@@ -33,16 +33,16 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.starpiece.typen.application.library.LibraryUiState
 import com.starpiece.typen.application.library.LibraryViewModel
-import com.starpiece.typen.application.notice.ExportKind
 import com.starpiece.typen.core.document.format.TypenFileType
+import com.starpiece.typen.core.ui.notice.ExportKind
+import com.starpiece.typen.core.ui.util.rememberResumedOnly
+import com.starpiece.typen.core.ui.util.sanitizeForFileName
 import com.starpiece.typen.domain.library.model.LibraryItem
 import com.starpiece.typen.domain.library.repository.LibraryRepository
-import com.starpiece.typen.presentation.compose.navigation.rememberResumedOnly
 import com.starpiece.typen.presentation.compose.screens.library.dialogs.DeleteConfirmDialog
 import com.starpiece.typen.presentation.compose.screens.library.dialogs.RenameDialog
 import com.starpiece.typen.presentation.export.PdfFormat
 import com.starpiece.typen.presentation.saf.SafDocumentTransfers
-import com.starpiece.typen.presentation.util.sanitizeForFileName
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 

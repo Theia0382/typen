@@ -8,14 +8,14 @@ import androidx.compose.ui.unit.IntSize
 import com.starpiece.typen.BuildConfig
 import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.domain.layout.TransformState
+import com.starpiece.typen.core.layout.TransformState
+import com.starpiece.typen.core.rendering.InputCoordinateResolver
+import com.starpiece.typen.core.rendering.PageViewport
+import com.starpiece.typen.core.rendering.RenderMediaContext
+import com.starpiece.typen.core.rendering.RenderingPipeline
+import com.starpiece.typen.core.rendering.ViewportPivot
+import com.starpiece.typen.platform.logging.android.AndroidLogger
 import com.starpiece.typen.presentation.compose.toolbar.DocumentColorSnapshot
-import com.starpiece.typen.presentation.layout.ViewportPivot
-import com.starpiece.typen.presentation.logging.AndroidLogger
-import com.starpiece.typen.presentation.rendering.InputCoordinateResolver
-import com.starpiece.typen.presentation.rendering.PageViewport
-import com.starpiece.typen.presentation.rendering.RenderMediaContext
-import com.starpiece.typen.presentation.rendering.RenderingPipeline
 import kotlin.math.ceil
 import kotlin.math.floor
 

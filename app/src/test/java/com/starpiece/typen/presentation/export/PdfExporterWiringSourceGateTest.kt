@@ -24,7 +24,7 @@ import java.io.File
  *
  * # XP-3 — 재-layout 채택 결선 (약한 증거)
  *
- * [com.starpiece.typen.presentation.rendering.assembly.RenderStackAssemblerRelayoutGuardTest](XP-1) 가 격리 조립
+ * `RenderStackAssemblerRelayoutGuardTest`(XP-1) 가 격리 조립
  * (`assembleIsolated`) 산출의 행동을 실측하지만,
  * "그 산출이 실제로 렌더에 쓰이는가"(페이지 루프 · `renderPage` 결선)는 소스 텍스트로만 값싸게 pin 할
  * 수 있다.

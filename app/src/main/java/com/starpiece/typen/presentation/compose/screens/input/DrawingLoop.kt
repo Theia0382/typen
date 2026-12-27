@@ -7,14 +7,14 @@ import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.changedToUp
 import com.starpiece.typen.BuildConfig
-import com.starpiece.typen.domain.layout.model.PointPx
-import com.starpiece.typen.presentation.compose.util.isSystemPointerCancel
+import com.starpiece.typen.core.layout.model.PointPx
+import com.starpiece.typen.core.rendering.PageLocalHit
+import com.starpiece.typen.core.ui.util.isSystemPointerCancel
+import com.starpiece.typen.platform.logging.android.AndroidLogger
 import com.starpiece.typen.presentation.gesture.DrawingYieldWindow
 import com.starpiece.typen.presentation.gesture.FingerPenTouch
 import com.starpiece.typen.presentation.gesture.GestureState
 import com.starpiece.typen.presentation.gesture.movedBeyondSlop
-import com.starpiece.typen.presentation.logging.AndroidLogger
-import com.starpiece.typen.presentation.rendering.PageLocalHit
 
 /**
  * 그리기 한 종류의 실행 — 펜 · 지우개 · 도형 · 올가미. 이벤트를 받고 어느 끝인지 정하는 일은 [runDrawing] 이 하고, 처리기는 정해진

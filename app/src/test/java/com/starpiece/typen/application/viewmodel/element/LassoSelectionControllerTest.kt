@@ -1,7 +1,6 @@
 package com.starpiece.typen.application.viewmodel.element
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.FakeImageIntake
 import com.starpiece.typen.application.viewmodel.EditorViewModel
 import com.starpiece.typen.application.viewmodel.ImageViewModel
@@ -30,13 +29,17 @@ import com.starpiece.typen.core.document.stroke.StrokePoint
 import com.starpiece.typen.core.document.testing.TestBodies
 import com.starpiece.typen.core.document.testing.TestImageLodEncoder
 import com.starpiece.typen.core.document.testing.testCreateStroke
+import com.starpiece.typen.core.layout.LayoutEngineImpl
+import com.starpiece.typen.core.layout.cache.LayoutCacheConfig
+import com.starpiece.typen.core.layout.testing.MockSingleLineBreaker
+import com.starpiece.typen.core.layout.testing.MockTextMeasurement
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.editor.DefaultUndoStack
 import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.domain.editor.EditorEngineImpl
 import com.starpiece.typen.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.typen.domain.editor.fixtures.StubLayoutEngine
 import com.starpiece.typen.domain.image.ImageEngineImpl
-import com.starpiece.typen.domain.layout.engine.LassoHitTest
 import com.starpiece.typen.domain.shape.ShapeEngineImpl
 import io.mockk.mockk
 import kotlinx.coroutines.CoroutineScope
@@ -68,6 +71,12 @@ class LassoSelectionControllerTest : BaseTest() {
     private lateinit var shapeViewModel: ShapeViewModel
     private lateinit var elementControllers: ElementControllerSet
     private lateinit var lasso: LassoSelectionController
+
+    private val lassoEngine = LayoutEngineImpl(
+        textMeasurement = MockTextMeasurement(),
+        lineBreaker = MockSingleLineBreaker(),
+        cacheConfig = LayoutCacheConfig.default()
+    )
 
     @OptIn(ExperimentalCoroutinesApi::class)
     @Before
@@ -124,7 +133,7 @@ class LassoSelectionControllerTest : BaseTest() {
             editorViewModel = editorViewModel,
             elementControllers = elementControllers,
             hitTestLasso = { pageId, points, isCandidate ->
-                LassoHitTest.select(editorViewModel.document.value, pageId, points, isCandidate) { editorViewModel.bodies.strokePointsOf(it) }
+                lassoEngine.hitTestLasso(editorViewModel.document.value, pageId, points, isCandidate) { editorViewModel.bodies.strokePointsOf(it) }
             },
             pageRect = { pageRect },
             scope = CoroutineScope(Dispatchers.Unconfined)
@@ -373,7 +382,7 @@ class LassoSelectionControllerTest : BaseTest() {
         val s1 = stroke("s1", 40_000L to 40_000L, 50_000L to 50_000L)
         build(listOf(s1))
         lasso.selectByLasso(pageA, square(30_000L, 30_000L, 60_000L, 60_000L), all)
-        val right = com.starpiece.typen.domain.layout.PageSides(left = false, top = false, right = true, bottom = false)
+        val right = com.starpiece.typen.core.layout.PageSides(left = false, top = false, right = true, bottom = false)
 
         lasso.beginMove()
         assertThat(lasso.boundaryBlock.value).isNull()

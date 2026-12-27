@@ -13,7 +13,6 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.core.view.ViewCompat
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.BaseTest
 import com.starpiece.typen.application.viewmodel.EditorViewModel
 import com.starpiece.typen.core.document.findOwningPermanentPage
 import com.starpiece.typen.core.document.model.Document
@@ -21,7 +20,10 @@ import com.starpiece.typen.core.document.model.EphemeralPage
 import com.starpiece.typen.core.document.model.ParagraphId
 import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.core.document.model.textLength
-import com.starpiece.typen.domain.layout.LayoutEngine
+import com.starpiece.typen.core.layout.LayoutEngine
+import com.starpiece.typen.core.layout.TransformState
+import com.starpiece.typen.core.layout.model.CaretPosition
+import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.CursorTarget
 import com.starpiece.typen.domain.editor.EditorCommand
@@ -31,8 +33,6 @@ import com.starpiece.typen.domain.editor.ExecutionOutcome
 import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.domain.editor.TextSelectionUnit
 import com.starpiece.typen.domain.editor.isMoveCursorCoordinateUnresolvable
-import com.starpiece.typen.domain.layout.TransformState
-import com.starpiece.typen.domain.layout.model.CaretPosition
 import com.starpiece.typen.presentation.compose.screens.EditorCanvasTestTags
 import com.starpiece.typen.presentation.compose.screens.components.TextContextMenuTestTags
 import com.starpiece.typen.presentation.compose.screens.layers.CursorLayerTestTags
@@ -1013,7 +1013,7 @@ class CaretFollowScrollGuardTest : BaseTest() {
 
         // 화면 하단 경계 근접 long-press.
         //   x 기준은 L9 탭 반과 같은 `viewportRect.left` 다 — 입력 좌표 해상은
-        //   [com.starpiece.typen.presentation.rendering.InputCoordinateResolver] 의 pivot 기반
+        //   [com.starpiece.typen.core.rendering.InputCoordinateResolver] 의 pivot 기반
         //   역변환이라 CONTENT_ANCHOR 의 root x(그리기 원점)와 기준이 다르다. 실측으로 확인한
         //   유효 사상은 page-local x = `rootX − viewportRect.left` 다(anchorX=380 기준으로 잡은
         //   지점은 page hit 자체에 실패했다).

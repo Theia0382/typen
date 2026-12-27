@@ -1,10 +1,10 @@
 package com.starpiece.typen.domain.editor.engine
 
+import com.starpiece.typen.core.document.fragment.FlowFragment
 import com.starpiece.typen.core.document.model.FormulaPiece
 import com.starpiece.typen.core.document.model.TextFormat
 import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.domain.editor.ExecutionOutcome
-import com.starpiece.typen.domain.editor.fragment.FlowFragment
 
 /**
  * 비-collapsed 선택 위에서 명령이 선택 삭제 뒤 이어 할 본 동작 (editor Spec §4.1.4 · §4.2.4).

@@ -16,7 +16,10 @@ import com.starpiece.typen.core.document.model.Run
 import com.starpiece.typen.core.document.model.RunId
 import com.starpiece.typen.core.document.model.TextFlow
 import com.starpiece.typen.core.document.model.TextFormat
-import com.starpiece.typen.createMockTextMeasurement
+import com.starpiece.typen.core.layout.LayoutEngineImpl
+import com.starpiece.typen.core.layout.cache.LayoutCacheConfig
+import com.starpiece.typen.core.layout.testing.createMockTextMeasurement
+import com.starpiece.typen.core.typography.AndroidLineBreaker
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.DefaultUndoStack
 import com.starpiece.typen.domain.editor.EditorCommand
@@ -24,9 +27,6 @@ import com.starpiece.typen.domain.editor.EditorEngineImpl
 import com.starpiece.typen.domain.editor.ExecutionOutcome
 import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.domain.editor.fixtures.caretOf
-import com.starpiece.typen.domain.layout.LayoutEngineImpl
-import com.starpiece.typen.domain.layout.cache.LayoutCacheConfig
-import com.starpiece.typen.presentation.layout.AndroidLineBreaker
 import org.junit.Test
 
 /**
@@ -52,7 +52,6 @@ import org.junit.Test
  * carrier(100pt, 1,524,000 EMU) 단독으로는 여전히 1 page 에 담길 만큼(cascading 단조 진행 유지)
  * 넉넉하게 잡았다 — filler+carrier 합산만 넘치도록.
  *
- * @see com.starpiece.typen.presentation.layout.AndroidLineBreakerEmptyParagraphFormatTest
  */
 class CarrierHeightPaginationGuardTest {
 

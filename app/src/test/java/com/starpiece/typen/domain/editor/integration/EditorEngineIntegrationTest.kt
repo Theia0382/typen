@@ -3,6 +3,7 @@ package com.starpiece.typen.domain.editor.integration
 import com.starpiece.typen.core.document.findParagraph
 import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.core.document.model.TextFormat
+import com.starpiece.typen.core.layout.exception.PromotionFailureException
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.DefaultUndoStack
 import com.starpiece.typen.domain.editor.DocumentSnapshot
@@ -13,7 +14,6 @@ import com.starpiece.typen.domain.editor.OverlayAddResult
 import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.typen.domain.editor.fixtures.StubLayoutEngine
-import com.starpiece.typen.domain.layout.exception.PromotionFailureException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals

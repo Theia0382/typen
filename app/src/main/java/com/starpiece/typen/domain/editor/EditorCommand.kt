@@ -1,6 +1,7 @@
 package com.starpiece.typen.domain.editor
 
 import com.starpiece.typen.core.document.OverlayReorder
+import com.starpiece.typen.core.document.fragment.FlowFragment
 import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.core.document.model.ElementId
 import com.starpiece.typen.core.document.model.FormulaPiece
@@ -9,7 +10,6 @@ import com.starpiece.typen.core.document.model.PageId
 import com.starpiece.typen.core.document.model.PageSettings
 import com.starpiece.typen.core.document.model.ParagraphId
 import com.starpiece.typen.core.document.model.TextFormat
-import com.starpiece.typen.domain.editor.fragment.FlowFragment
 
 /**
  * 사용자 액션을 표현하는 sealed interface — Editor 현재 single dispatch 진입점.
@@ -691,7 +691,7 @@ sealed interface EditorCommand {
      *
      * - 대상이 [com.starpiece.typen.core.document.model.PermanentPage] 이고 자식
      *   [com.starpiece.typen.core.document.model.EphemeralPage] 를 보유하면, 첫 자식을
-     *   [com.starpiece.typen.domain.layout.LayoutEngine.promote] 로 격상시켜 승계한 뒤 (자식이 없어진) 원 페이지를 제거한다
+     *   [com.starpiece.typen.core.layout.LayoutEngine.promote] 로 격상시켜 승계한 뒤 (자식이 없어진) 원 페이지를 제거한다
      *   (자식 동반 소멸이 아니라 자식 승계).
      * - 대상이 무자식 [com.starpiece.typen.core.document.model.PermanentPage] 이면 그
      *   페이지만 단순 제거한다.
@@ -756,11 +756,11 @@ sealed interface EditorCommand {
      *    PageId 입력으로만 수행 가능).
      * 3. 대상 [com.starpiece.typen.core.document.model.PermanentPage] 의 pageSettings 를
      *    [pageSettings] 로 교체 (immutable copy-on-write — flow / ephemeralPageIds 보존). overlays 는
-     *    새 페이지 사각형 기준으로 [com.starpiece.typen.domain.layout.translatedIntoPage] 를
+     *    새 페이지 사각형 기준으로 [com.starpiece.typen.core.layout.translatedIntoPage] 를
      *    적용한다 — 새 치수에서 페이지 밖에 놓이게 된 도형·이미지는 같은 명령 안에서 페이지 안으로
      *    평행 이동하고(되돌리면 용지와 위치가 함께 돌아온다), 손글씨와 이미 안에 있는 element 는 같은
      *    인스턴스로 남는다.
-     * 4. [com.starpiece.typen.domain.layout.LayoutEngine.applyTextFlowChange] 호출 —
+     * 4. [com.starpiece.typen.core.layout.LayoutEngine.applyTextFlowChange] 호출 —
      *    `changedPermanentPageIds = setOf(pageId)` (변경 PermanentPage 만
      *    reflow, 다른 PermanentPage 의 흐름 격리 — I-FP5 정합).
      * 5. cursor / selection 보존 — pageSettings 변경은 paragraph 식별자 / charOffset 자체에는
