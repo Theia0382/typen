@@ -890,9 +890,9 @@ data class RectPx(
 
 **책임**: 픽셀 사각형 표현 — 위치 합성 함수 `pageLocalRectToContentPx` 의 반환 타입(`core/layout/src/main/kotlin/com/starpiece/typen/core/layout/PageLocalContentConversions.kt:pageLocalRectToContentPx`)이자 그 위치 몫의 역 `contentRectToPageLocalPx` 의 입력 · 반환 타입(`core/layout/src/main/kotlin/com/starpiece/typen/core/layout/PageLocalContentConversions.kt:contentRectToPageLocalPx`). Hit test 는 **제공하지 않음** — `RectEMU.contains` (EMU 도메인) 가 hit test SSoT.
 
-**Platform-agnostic**: `android.graphics.*` 의존 0. `android.graphics.RectF` / `Rect` 변환은 Presentation Layer extension 이 담당.
+**Platform-agnostic**: `android.graphics.*` 의존 0. `android.graphics.RectF` / `Rect` 변환은 렌더링 모듈(`core/rendering`)의 extension 이 담당.
 
-**변환 (Presentation Layer 책임)**: `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/AndroidGeometryConversions.kt` 의 extension —
+**변환 (`core/rendering` 책임)**: `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/AndroidGeometryConversions.kt` 의 extension —
 - `RectPx.toAndroidRectF(): RectF`
 - `RectF.toRectPx(): RectPx`
 - `Rect.toRectPx(): RectPx`
@@ -934,9 +934,9 @@ data class PointPx(
 
 **책임**: 위치 합성 함수 `pageLocalToContentPx` 의 반환 타입(`core/layout/src/main/kotlin/com/starpiece/typen/core/layout/PageLocalContentConversions.kt:pageLocalToContentPx`) · 페이지 원점(`pageOriginContentPx`)의 값 타입. content↔screen 변환은 `TransformState.contentToScreen` / `screenToContent`(`core/layout/src/main/kotlin/com/starpiece/typen/core/layout/TransformState.kt:TransformState`) 가 `Float` 쌍으로 다루며 `PointPx` 를 반환하지 않는다. `screenToDocumentPixel` 은 없다. `RectPx.center` 반환 타입.
 
-**Platform-agnostic**: `android.graphics.*` 의존 0. `android.graphics.PointF` 변환은 Presentation Layer extension 이 담당.
+**Platform-agnostic**: `android.graphics.*` 의존 0. `android.graphics.PointF` 변환은 렌더링 모듈(`core/rendering`)의 extension 이 담당.
 
-**변환 (Presentation Layer 책임)**: `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/AndroidGeometryConversions.kt` 의 extension —
+**변환 (`core/rendering` 책임)**: `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/AndroidGeometryConversions.kt` 의 extension —
 - `PointPx.toAndroidPointF(): PointF`
 - `PointF.toPointPx(): PointPx`
 
@@ -986,7 +986,7 @@ data class PointPx(
 - 변환 상수 SSoT: `core/document/src/main/kotlin/com/starpiece/typen/core/document/geometry/CoordinateSystem.kt:CoordinateSystem`
 - 위치 합성: `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/PageLocalContentConversions.kt:pageLocalToContentPx`
 - DPI 인자 검증: `core/document/src/main/kotlin/com/starpiece/typen/core/document/geometry/CoordinateValidator.kt:CoordinateValidator`
-- Presentation 변환: `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/AndroidGeometryConversions.kt`
+- Android 타입 변환: `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/AndroidGeometryConversions.kt`
 
 ---
 

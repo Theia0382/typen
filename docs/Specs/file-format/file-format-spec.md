@@ -231,7 +231,7 @@ writer(`TypenDocumentSerializer.serialize`)는 `createdAt` 과 `modifiedAt` 에 
 |------|------|:---:|------|------|------|
 | `format` | string | O | 기본값 `"typen"` | `== "typen"` (정확히 일치, 대소문자 구분) | 다른 ZIP 기반 형식과 식별 |
 | `formatVersion` | string | O | 기본값 = 현행 wire 버전(`TypenFormatVersion.CURRENT`) | `^(0\|[1-9]\d*)\.(0\|[1-9]\d*)$` | "Major.Minor" 형식. 현행 writer 는 항상 `"4.1"`. reader 는 Major 로 판을 고른다 — `"2.x"` · `"3.x"` · `"4.x"` 수용 |
-| `appVersion` | string | O | 기본값 `""` | 비어있을 수 있음 | `BuildConfig.VERSION_NAME` |
+| `appVersion` | string | O | 기본값 `""` | 비어있을 수 있음 | 파일을 쓴 앱의 판. DI 가 앱의 `BuildConfig.VERSION_NAME` 을 직렬화기에 넘긴다 |
 | `displayName` | string | O | 기본값 `""` | 비어있을 수 있음 | `Document.metadata.displayName` (SSoT) 의 직렬화 사본. DocumentRepository 가 `save` 시점에 자동 동기화 (§5.6). Library 가 문서 파일에서 항목을 만들 때(인덱스 스캔 재구성 · orphan 흡수) 표시명으로 읽는다 — 가져오기는 열린 문서의 `metadata.displayName`(이 필드의 원본)을 쓴다 — Library 그리드는 이 필드를 읽지 않는다 (§5.6.5) |
 | `createdAt` | string | O | 기본값 `""` | ISO-8601 UTC | writer 가 `Instant.now().toString()` 주입 |
 | `modifiedAt` | string | O | 기본값 `""` | ISO-8601 UTC | 저장 시점 갱신 — writer 는 `createdAt` 과 동일 시각 주입 (§5.2) |

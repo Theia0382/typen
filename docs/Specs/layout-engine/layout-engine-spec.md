@@ -7,7 +7,7 @@
 | Date | 2026-08-10 |
 | Status | Stable |
 | Scope | LayoutEngine 동적 알고리즘 (Layout 계산 / EphemeralPage 자동 생성·소멸 / Reflow / 격상 atomicity / Hit Test / 캐싱) |
-| Bounded Context | 문서 흐름을 페이지에 분배하고 EMU 좌표를 산출하는 경계 (`core/document/geometry` 의 좌표 환산 · `core/layout`) |
+| Bounded Context | 문서 흐름을 페이지에 분배하고 EMU 좌표를 산출하는 경계 (`core/document/geometry` 의 좌표 환산 · `core/layout` · 텍스트 측정과 줄바꿈의 Android 구현 `core/typography`) |
 | Related | [Domain Model Spec](../domain-model/domain-model-spec.md) |
 
 ---
@@ -64,8 +64,8 @@ LayoutEngine 은 Domain Model 의 정적 구조 위에서 다음 동적 동작�
 
 ### 1.3 핵심 설계 원칙 [계약]
 
-- **Domain Layer 위치**: `LayoutEngine` 인터페이스와 `LayoutEngineImpl` 구현체(협력 객체 패키지 `core.layout.engine` 포함) 모두 Domain Layer 에 있으며 `android.*` / `androidx.*` 에 의존하지 않습니다. 좌표는 자체 `RectEMU` / `PointEMU` 만 사용합니다. 코드 대응: `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/LayoutEngineImpl.kt:LayoutEngineImpl`.
-- **측정·줄바꿈 추상화**: 텍스트 폭 / 높이 / baseline 측정은 `ITextMeasurement` 로, 줄 분할은 `ILineBreaker` 로 위임합니다. 두 인터페이스는 Domain Layer 에 정의되지만 **구현체는 Presentation Layer** 에 있습니다 (`AndroidTextMeasurement` / `AndroidLineBreaker`) — 줄 분할 알고리즘 자체가 Domain Layer 안에서 실행된다는 뜻이 아닙니다 (§13.3 / §13.4).
+- **순수 Kotlin 모듈**: `LayoutEngine` 인터페이스와 `LayoutEngineImpl` 구현체(협력 객체 패키지 `core.layout.engine` 포함) 모두 순수 Kotlin 모듈 `core/layout` 에 있어 `android.*` / `androidx.*` 를 쓰면 컴파일되지 않습니다. 좌표는 자체 `RectEMU` / `PointEMU` 만 사용합니다. 코드 대응: `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/LayoutEngineImpl.kt:LayoutEngineImpl`.
+- **측정·줄바꿈 추상화**: 텍스트 폭 / 높이 / baseline 측정은 `ITextMeasurement` 로, 줄 분할은 `ILineBreaker` 로 위임합니다. 두 인터페이스는 `core/layout` 에 정의되지만 **구현체는 Android 모듈 `core/typography`** 에 있습니다 (`AndroidTextMeasurement` / `AndroidLineBreaker`) — 줄 분할 알고리즘 자체가 `core/layout` 안에서 실행된다는 뜻이 아닙니다 (§13.3 / §13.4).
 - **EMU 단위**: 모든 좌표 / 기하 / 측정 값은 EMU 입니다. 변환 상수의 SSoT 는 `core/document/src/main/kotlin/com/starpiece/typen/core/document/geometry/CoordinateSystem.kt:CoordinateSystem`.
 - **PermanentPage 별 격리**: 한 PermanentPage 의 reflow 는 자기 흐름과 자식 EphemeralPage 들로만 cascading 합니다. 다른 PermanentPage 에 영향 0.
 - **연쇄 (cascading) 알고리즘**: 자동 생성 / 자동 소멸 / reflow 모두 boundary 수렴 시까지 자기 자식 chain 안에서 반복합니다.
@@ -96,7 +96,7 @@ LayoutEngine 자체는 EMU 만 다룹니다. 픽셀 변환 (DPI 적용) 은 Rend
 
 ### 2.1 ITextMeasurement (텍스트 측정 abstraction) [계약]
 
-LayoutEngine 은 텍스트 폭 / 높이 / line-break 위치 측정을 `ITextMeasurement` 인터페이스로 위임합니다. Presentation Layer 가 Android Paint 기반으로 구현 (`AndroidTextMeasurement`), 테스트 시 Mock 구현 사용. 측정 Paint 는 매체·기기 DPI 와 무관한 **측정 정준 DPI**(§17 — 정의 정본은 [Overview](../../Overview.md) §5.2) 격자에서 **선형 advance** 로 폭을 내며(§3.4.2 규칙 5), 픽셀 변환에 쓰이는 매체 DPI 는 이 abstraction 에 들어오지 않습니다(§1.4).
+LayoutEngine 은 텍스트 폭 / 높이 / line-break 위치 측정을 `ITextMeasurement` 인터페이스로 위임합니다. `core/typography` 가 Android Paint 기반으로 구현 (`AndroidTextMeasurement`), 테스트 시 Mock 구현 사용. 측정 Paint 는 매체·기기 DPI 와 무관한 **측정 정준 DPI**(§17 — 정의 정본은 [Overview](../../Overview.md) §5.2) 격자에서 **선형 advance** 로 폭을 내며(§3.4.2 규칙 5), 픽셀 변환에 쓰이는 매체 DPI 는 이 abstraction 에 들어오지 않습니다(§1.4).
 
 코드 대응: `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/ITextMeasurement.kt:ITextMeasurement` · `core/typography/src/main/kotlin/com/starpiece/typen/core/typography/AndroidTextMeasurement.kt:AndroidTextMeasurement` · `core/typography/src/main/kotlin/com/starpiece/typen/core/typography/CanonicalLayoutDpi.kt:CanonicalLayoutDpi`
 
@@ -154,8 +154,8 @@ LayoutEngine 의 **출력**은 새 `Document` 인스턴스입니다 (Page 추가
 | `PageSize.toRectEMU()` — page bounds `(0, 0, widthEmu, heightEmu)` 산식 (적중 게이트의 `∩ page bounds` 항, §11.1 — 렌더의 텍스트 clip 과 같은 산식) | [Domain Model Spec](../domain-model/domain-model-spec.md) | `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/PageSettings.kt:toRectEMU` |
 | `DocumentValidator.validate(document)` — staged Document 의 모델 invariant 통합 검증 | [Domain Model Spec](../domain-model/domain-model-spec.md) | `core/document/src/main/kotlin/com/starpiece/typen/core/document/validation/DocumentValidator.kt:validate` |
 | `splitRunsAtCharOffset(runs, charOffset, boundary)` · `RunSplitBoundary` — 격상 문단 범위 추출(§7.2 Step 1)의 Run 분할 산식. 서로게이트 쌍을 보존하도록 `RunSplitBoundary.SurrogatePairSafe` 로 부른다([ADR-0259](../../Decisions/ADR-0259-Run분할산식은공용함수하나가맡고서로게이트경계보정은호출자가경계정책인자로고른다.md)) | [Domain Model Spec](../domain-model/domain-model-spec.md) §10.1 | `core/document/src/main/kotlin/com/starpiece/typen/core/document/RunSplit.kt:splitRunsAtCharOffset` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/RunSplit.kt:RunSplitBoundary` |
-| `ITextMeasurement` 구현 (텍스트 폭·높이·baseline·breakText) | Presentation Layer 구현체 — 전담 Spec 없음 | `core/typography/src/main/kotlin/com/starpiece/typen/core/typography/AndroidTextMeasurement.kt:AndroidTextMeasurement` |
-| `ILineBreaker` 구현 (줄 분할) | Presentation Layer 구현체 — 전담 Spec 없음 | `core/typography/src/main/kotlin/com/starpiece/typen/core/typography/AndroidLineBreaker.kt:AndroidLineBreaker` |
+| `ITextMeasurement` 구현 (텍스트 폭·높이·baseline·breakText) | `core/typography` 의 구현체 — 계약은 본 문서 §13.3 | `core/typography/src/main/kotlin/com/starpiece/typen/core/typography/AndroidTextMeasurement.kt:AndroidTextMeasurement` |
+| `ILineBreaker` 구현 (줄 분할) | `core/typography` 의 구현체 — 계약은 본 문서 §13.4 | `core/typography/src/main/kotlin/com/starpiece/typen/core/typography/AndroidLineBreaker.kt:AndroidLineBreaker` |
 | `Logger` (경고 채록 · 시각 라인 이웃 해상 진단 채록, 기본 `NoOpLogger`) | [Foundation Spec](../foundation/foundation-spec.md) §2.1 · §5.1 | `platform/logging/api/src/main/kotlin/com/starpiece/typen/platform/logging/api/Logger.kt:Logger` |
 
 `ITextMeasurement`·`ILineBreaker`·`Logger` 는 생성자로 주입되는 추상이며, 모듈 지도([Overview](../../Overview.md) §4.1)가 DI·로깅 기반에 화살표를 표기하지 않는 면제는 본 절에는 적용되지 않는다.
@@ -1201,7 +1201,7 @@ fun hitTestLasso(
 
 ### 12.2 Run baseline 캐시 [목표 설계]
 
-**책임 위임**: Run baseline / 텍스트 높이 캐시는 LayoutEngine 자체가 보유하지 않습니다. `ITextMeasurement` 구현체 (Presentation Layer 의 `AndroidTextMeasurement`) 가 PaintPool / FontMetrics 단위로 자체 캐시를 관리하며, LayoutEngine 은 매 호출마다 `ITextMeasurement.getBaselineOffset(format)` / `getTextHeight(format)` 을 그대로 위임 호출합니다 (DIP — 측정 비용 최적화는 측정 abstraction 의 책임).
+**책임 위임**: Run baseline / 텍스트 높이 캐시는 LayoutEngine 자체가 보유하지 않습니다. `ITextMeasurement` 구현체 (`core/typography` 의 `AndroidTextMeasurement`) 가 PaintPool / FontMetrics 단위로 자체 캐시를 관리하며, LayoutEngine 은 매 호출마다 `ITextMeasurement.getBaselineOffset(format)` / `getTextHeight(format)` 을 그대로 위임 호출합니다 (DIP — 측정 비용 최적화는 측정 abstraction 의 책임).
 
 **키 (ITextMeasurement 측 권장)**: `TextFormat` hash.
 
@@ -1560,9 +1560,9 @@ data class ParagraphSliceEntry(
 )
 ```
 
-### 13.2 LayoutEngineImpl (Domain Layer 위치) [계약]
+### 13.2 LayoutEngineImpl (순수 Kotlin 모듈 `core/layout`) [계약]
 
-LayoutEngine 의 표준 구현체. Domain Layer 에 위치하며, `android.graphics.*` 등 플랫폼 타입에 의존하지 않습니다. 상태를 갖지 않고 `core.layout.engine` 의 internal 협력 객체를 조립해 위임하는 파사드입니다.
+LayoutEngine 의 표준 구현체. 순수 Kotlin 모듈 `core/layout` 에 위치하며, `android.graphics.*` 등 플랫폼 타입에 의존하지 않습니다. 상태를 갖지 않고 `core.layout.engine` 의 internal 협력 객체를 조립해 위임하는 파사드입니다.
 
 ```kotlin
 class LayoutEngineImpl(
@@ -1598,9 +1598,9 @@ data class LayoutCacheConfig(
 
 **코드 대응**: `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/LayoutEngineImpl.kt:LayoutEngineImpl`, `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/cache/LayoutCacheConfig.kt:LayoutCacheConfig`. 협력 객체는 `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/engine/PageLayoutMetrics.kt:PageLayoutMetrics` · `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/engine/FlowPagination.kt:FlowPagination` · `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/engine/PagePromotion.kt:PagePromotion` · `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/engine/ParagraphRangeSplitter.kt:ParagraphRangeSplitter` · `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/engine/TextHitTester.kt:TextHitTester` · `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/engine/OverlayHitTest.kt:OverlayHitTest` · `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/engine/CaretQueries.kt:CaretQueries` · `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/engine/SelectionGeometry.kt:SelectionGeometry` · `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/engine/ParagraphLocator.kt:ParagraphLocator` · `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/engine/LineXGeometry.kt:LineXGeometry`. Tier 1 / Tier 3 캐시 구현은 `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/cache/LineLayoutCache.kt:LineLayoutCache` / `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/cache/PageBoundaryCache.kt:PageBoundaryCache` 입니다.
 
-### 13.3 ITextMeasurement interface (Presentation Layer 구현) [계약]
+### 13.3 ITextMeasurement interface (Android 구현) [계약]
 
-§2.1 의 시그니처와 동일합니다. 인터페이스는 Domain Layer 에, 구현체는 Presentation Layer 에 있습니다. 구현체 `AndroidTextMeasurement` 는 측정 전용 Paint 풀 하나와 수식 폰트 정체를 받으며(DPI 인자 없음 — DPI 는 그 풀이 보유한 측정 정준 DPI 를 읽는다), 풀의 역할이 측정용이 아니면 생성이 거부됩니다. 폭은 세그먼트 `[start, end)` 를 셰이핑 컨텍스트로 하는 선형 advance(정수 px 올림 없음)를 EMU 로 변환한 값이고, 매체 DPI(화면 density · PDF · 썸네일)는 구현체에 들어오지 않습니다(§3.4.2 규칙 5). 근거는 [ADR-0123](../../Decisions/ADR-0123-레이아웃측정정준DPI72f채택과측정래스터PaintPool역할분리.md) · [ADR-0124](../../Decisions/ADR-0124-텍스트측정래스터Paint의선형advance채택.md).
+§2.1 의 시그니처와 동일합니다. 인터페이스는 `core/layout` 에, 구현체는 `core/typography` 에 있습니다. 구현체 `AndroidTextMeasurement` 는 측정 전용 Paint 풀 하나와 수식 폰트 정체를 받으며(DPI 인자 없음 — DPI 는 그 풀이 보유한 측정 정준 DPI 를 읽는다), 풀의 역할이 측정용이 아니면 생성이 거부됩니다. 폭은 세그먼트 `[start, end)` 를 셰이핑 컨텍스트로 하는 선형 advance(정수 px 올림 없음)를 EMU 로 변환한 값이고, 매체 DPI(화면 density · PDF · 썸네일)는 구현체에 들어오지 않습니다(§3.4.2 규칙 5). 근거는 [ADR-0123](../../Decisions/ADR-0123-레이아웃측정정준DPI72f채택과측정래스터PaintPool역할분리.md) · [ADR-0124](../../Decisions/ADR-0124-텍스트측정래스터Paint의선형advance채택.md).
 
 **코드 대응**: `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/ITextMeasurement.kt:ITextMeasurement`, `core/typography/src/main/kotlin/com/starpiece/typen/core/typography/AndroidTextMeasurement.kt:AndroidTextMeasurement`, `core/typography/src/main/kotlin/com/starpiece/typen/core/typography/CanonicalLayoutDpi.kt:CanonicalLayoutDpi`.
 
@@ -1634,7 +1634,7 @@ interface ILineBreaker {
 }
 ```
 
-인터페이스는 Domain Layer 에 있으나 **유일한 production 구현체는 Presentation Layer 의 `AndroidLineBreaker`** 입니다 (알고리즘 §3.2.1). Domain Layer 안의 기본 구현체는 존재하지 않으며, Domain 단위 테스트는 mock 구현체를 주입합니다. hyphenation·word-wrap 정책의 다양화는 다른 `ILineBreaker` 구현체 주입으로 처리합니다.
+인터페이스는 `core/layout` 에 있으나 **유일한 production 구현체는 `core/typography` 의 `AndroidLineBreaker`** 입니다 (알고리즘 §3.2.1). `core/layout` 안의 기본 구현체는 존재하지 않으며, 이 모듈의 단위 테스트는 mock 구현체를 주입합니다. hyphenation·word-wrap 정책의 다양화는 다른 `ILineBreaker` 구현체 주입으로 처리합니다.
 
 **코드 대응**: `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/ILineBreaker.kt:ILineBreaker`, `core/typography/src/main/kotlin/com/starpiece/typen/core/typography/AndroidLineBreaker.kt:AndroidLineBreaker`.
 
@@ -1706,8 +1706,8 @@ interface ILineBreaker {
 | Tier 3 boundary metric 캐시 | `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/cache/PageBoundaryCache.kt` |
 | 캐시 설정 | `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/cache/LayoutCacheConfig.kt` |
 | 격상 실패 예외 | `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/exception/LayoutEngineExceptions.kt` |
-| ITextMeasurement 구현 (Presentation) | `core/typography/src/main/kotlin/com/starpiece/typen/core/typography/AndroidTextMeasurement.kt` |
-| ILineBreaker 구현 (Presentation) | `core/typography/src/main/kotlin/com/starpiece/typen/core/typography/AndroidLineBreaker.kt` |
+| ITextMeasurement 구현 (Android) | `core/typography/src/main/kotlin/com/starpiece/typen/core/typography/AndroidTextMeasurement.kt` |
+| ILineBreaker 구현 (Android) | `core/typography/src/main/kotlin/com/starpiece/typen/core/typography/AndroidLineBreaker.kt` |
 | staged Document 검증 위임 대상 | `core/document/src/main/kotlin/com/starpiece/typen/core/document/validation/DocumentValidator.kt` |
 | 회전 스냅 산식 (§20) | `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/RotationSnap.kt` |
 
@@ -1764,7 +1764,7 @@ interface ILineBreaker {
 
 | ADR | 제목 | 본 문서와의 관계 |
 |---|---|---|
-| [ADR-0001](../../Decisions/ADR-0001-클린아키텍처MVVM채택.md) | 클린 아키텍처 + MVVM 채택 | §1.3 의 Domain Layer 위치와 측정·줄바꿈 추상화 (인터페이스는 Domain, 구현은 Presentation) 의 근거 |
+| [ADR-0001](../../Decisions/ADR-0001-클린아키텍처MVVM채택.md) | 클린 아키텍처 + MVVM 채택 | §1.3 의 플랫폼 비의존과 측정·줄바꿈 추상화 (인터페이스는 계산 쪽, 구현은 Android 쪽) 의 근거 |
 | [ADR-0009](../../Decisions/ADR-0009-EMU정수좌표단위채택.md) | EMU 정수 좌표 단위 채택 (ISO/IEC 29500) | §1.4 의 EMU 단위 규정과 변환 상수 SSoT 지정의 근거 |
 | [ADR-0010](../../Decisions/ADR-0010-element좌표owner페이지로컬EMU.md) | element geometry = owner page-local 절대 EMU | §13.5 `hitTestOverlay` 가 element 를 owner page-local 좌표로 적중 판정하는 기준 |
 | [ADR-0019](../../Decisions/ADR-0019-프리셋의도채널의Presentation귀속.md) | 프리셋 의도 채널의 Presentation 귀속 (도메인 preset 필드 비영속) | `PageSizePreset`/`MarginPreset` 이 페이지 크기·여백의 **표시 라벨 파생**만 담당하고 도메인 `PageSettings` 에 preset 필드를 두지 않는 근거 — 프리셋 선택 의도는 Presentation 이 보유한다 |
@@ -1819,6 +1819,7 @@ interface ILineBreaker {
 | [ADR-0300](../../Decisions/ADR-0300-묶음선택은한페이지소유이며이동은비악화벽과포인터기준페이지전환을따르고변경은다건원자명령하나다.md) | 묶음 선택은 한 페이지 소유이며 이동은 비악화 벽과 포인터 기준 페이지 전환을 따르고 변경은 다건 원자 명령 하나다 | §19.7 묶음 이동 산식(허용 초과량 · 페이지 전환 뒤 0) |
 | [ADR-0308](../../Decisions/ADR-0308-element조작이페이지벽에막히면막힌변의접촉구간을파랑네온으로잠깐밝힌다.md) | element 조작이 페이지 벽에 막히면 막힌 변의 접촉 구간을 파랑 네온으로 잠깐 밝힌다 | §19 머리의 막힌 변 판정 · §19.3 `WallSlide.blocked` · §19.7 `BundleMove.blocked` · §19.8 `blockedSides` · §19.9 막힌 변 |
 | [ADR-0309](../../Decisions/ADR-0309-도형그리기끝점clamp는배치산식한함수가하고사각형clamphelper는domain에둔다.md) | 도형 그리기 끝점 clamp 는 배치 산식 한 함수가 하고 사각형 clamp helper 는 domain 에 둔다 | §19.9 `drawingEndpoint` 와 `PointEMU.clampTo` 의 domain 거처 |
+| [ADR-0316](../../Decisions/ADR-0316-최상위를Gradle모듈로나누고계층은모듈안에둔다.md) | 최상위를 Gradle 모듈로 나누고 계층은 모듈 안에 둔다 | 레이아웃 계산(`core/layout`)과 그 Android 구현(`core/typography`)이 다른 Gradle 모듈에 있고 의존이 한 방향인 근거(§1.3 · §13.3 · §13.4) |
 
 ---
 

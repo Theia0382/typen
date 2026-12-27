@@ -552,9 +552,8 @@ class HandwritingRenderer : StrokeRenderer
 
 1. `strokePointsToDraw(element, mediaContext.bodies, mediaContext.target.allowsLod)` — 그릴 점 열(원본 · LOD). 점 0 개면 그리지 않는다
 2. `BrushPathBuilder.buildPath(points, element.penType, element.baseWidth, strokePathGenerator, reusablePath)` — 생성기는 `mediaContext.dpi` 의 것 — PenType 분기 Path 산출
-3. StrokeElement → `PenConfig` 변환
-4. `BrushPathBuilder.configureLivePaint(paint, penConfig, mediaContext.dpi)` — Paint 설정
-5. `canvas.drawPath(path, paint)`
+3. `BrushPathBuilder.configureLivePaint(paint, element.penType, element.color, element.baseWidth, mediaContext.dpi)` — Paint 설정
+4. `canvas.drawPath(path, paint)`
 
 **성능 최적화**:
 
@@ -674,7 +673,7 @@ internal object BrushPathBuilder
 
 #### 5.4.3 configureLivePaint [계약]
 
-`Paint` in-place 설정 (GC 압력 최소화):
+펜 종류 · 색(ARGB) · 기본 굵기(pt) · 매체 dpi 를 받아 `Paint` 를 in-place 로 설정한다 (GC 압력 최소화). 색의 alpha 는 쓰지 않고 아래 표의 값으로 바꾼다. 도구 설정(`PenConfig`)은 받지 않는다 — 렌더링 모듈은 편집 도구를 모른다.
 
 | PenType | Style | Cap/Join | Width | Alpha |
 |---------|-------|----------|-------|-------|

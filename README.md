@@ -17,8 +17,9 @@
 
 | 경로 | 내용 |
 |---|---|
-| [`app/`](app/) | Android 앱 — 아직 모듈로 나누지 않은 소스(`src/main`), JVM 단위 테스트(`src/test`), 계측 테스트(`src/androidTest`), 수식 엔진 Rust 크레이트(`src/main/rust/typen-formula`) |
-| [`core/document/`](core/document/) | 문서 모델과 그 값 타입 — Android 에 의존하지 않는 Kotlin 모듈 |
+| [`app/`](app/) | Android 앱 — 아직 모듈로 나누지 않은 소스(`src/main`), JVM 단위 테스트(`src/test`), 계측 테스트(`src/androidTest`) |
+| [`core/`](core/) | 여러 기능이 함께 쓰는 모듈 — 문서 모델(`document`), 레이아웃 계산(`layout`), 텍스트 측정과 폰트(`typography`), 렌더링(`rendering`), 수식 엔진과 Rust 크레이트(`formula`), 파일 저장(`storage`), 테마와 공용 화면 부품(`ui`), 테스트 환경(`testing`) |
+| [`platform/`](platform/) | 앱의 내용을 모르는 기반 모듈 — 로깅 |
 | [`source-gate/`](source-gate/) | 저장소 전체의 소스 · 빌드 파일을 검사하는 테스트 |
 | [`build-logic/`](build-logic/) | 모듈이 함께 쓰는 빌드 설정 |
 | [`benchmark/`](benchmark/) | 프레임 시간 측정 모듈 (Macrobenchmark) |
