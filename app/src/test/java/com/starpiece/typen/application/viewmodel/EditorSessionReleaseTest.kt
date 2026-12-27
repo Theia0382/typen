@@ -20,7 +20,7 @@ import com.starpiece.typen.core.document.model.StrokeElement
 import com.starpiece.typen.core.document.stroke.PenType
 import com.starpiece.typen.core.document.stroke.StrokePoint
 import com.starpiece.typen.core.document.testing.createPermanentPage
-import com.starpiece.typen.data.document.session.SessionBodyStore
+import com.starpiece.typen.data.document.session.SessionProbe
 import com.starpiece.typen.data.serializer.OpenMode
 import com.starpiece.typen.data.serializer.typen.testTypenSerializer
 import com.starpiece.typen.domain.editor.EditorCommand
@@ -83,14 +83,14 @@ class EditorSessionReleaseTest {
         val reserved = viewModel.autoSave.reserveFlush()
         store.clear()
         assertThat(reserved).isNotNull()
-        assertThat((session.bodies as SessionBodyStore).containerForTest).isNotNull()
+        assertThat(SessionProbe(session.bodies).isOpen).isTrue()
 
         viewModel.autoSave.flushNow(reserved)
         reserved!!.close()
 
         coVerify(exactly = 1) { repository.saveDocument(any(), any(), any()) }
         assertThat(viewModel.autoSave.savingState.value).isEqualTo(SavingState.Idle)
-        assertThat((session.bodies as SessionBodyStore).containerForTest).isNull()
+        assertThat(SessionProbe(session.bodies).isOpen).isFalse()
     }
 
     /** 대조 — 예약 없이 ViewModel 정리 뒤 flush 하면 세션은 이미 닫혀 저장 없이 끝난다(실패 전이 없음). */
@@ -102,7 +102,7 @@ class EditorSessionReleaseTest {
         viewModel.dispatch(EditorCommand.InsertText("X"))
 
         store.clear()
-        assertThat((session.bodies as SessionBodyStore).containerForTest).isNull()
+        assertThat(SessionProbe(session.bodies).isOpen).isFalse()
 
         viewModel.autoSave.flushNow()
 
@@ -123,12 +123,12 @@ class EditorSessionReleaseTest {
         val shared = viewModel.shareBodies()
         store.clear()
         assertThat(shared).isNotNull()
-        assertThat((session.bodies as SessionBodyStore).containerForTest).isNotNull()
+        assertThat(SessionProbe(session.bodies).isOpen).isTrue()
 
         assertThat(shared!!.require(strokeKey).points).hasSize(2)
         shared.close()
 
-        assertThat((session.bodies as SessionBodyStore).containerForTest).isNull()
+        assertThat(SessionProbe(session.bodies).isOpen).isFalse()
     }
 
     /** 대조 — ViewModel 정리 뒤에는 보유를 더 얻을 수 없다. */

@@ -52,7 +52,6 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import com.starpiece.typen.deserializeDocument
 import com.starpiece.typen.generate
-import com.starpiece.typen.saveDocument
 import com.starpiece.typen.serialize
 import com.starpiece.typen.core.document.body.BodyLookup
 import com.starpiece.typen.core.document.repository.OpenedDocument

@@ -1,6 +1,8 @@
 package com.starpiece.typen.presentation.util
 
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.core.document.exception.DeserializationException
+import com.starpiece.typen.core.document.exception.DomainInvariantViolation
 import com.starpiece.typen.core.document.exception.InvalidTypenFormatException
 import com.starpiece.typen.core.document.exception.InvalidDocumentException
 import com.starpiece.typen.domain.library.model.SaveFailureKind
@@ -28,6 +30,16 @@ class DocumentFailureMessagesTest {
         assertThat(loadFailureReasonText(InvalidDocumentException("Document validation failed: /p (I-1: x)")))
             .isEqualTo("문서 구조 검증에 실패했습니다")
         assertThat(loadFailureReasonText(InvalidTypenFormatException(InvalidTypenFormatException.Reason.values().first())))
+            .isEqualTo("문서 파일이 손상되었습니다")
+    }
+
+    /** 문서 저장소는 역직렬화 실패를 [DeserializationException] 으로 감싸 내보낸다 — 문구는 그 안의 불변식 위반으로 정해진다. */
+    @Test
+    fun loadFailureReasonText_invariantViolationInsideDeserializationFailure() {
+        val violation = DomainInvariantViolation(message = "formula run text", invariantId = "I-R3")
+        assertThat(loadFailureReasonText(DeserializationException("Failed to deserialize document", violation)))
+            .isEqualTo("문서 구조 검증에 실패했습니다")
+        assertThat(loadFailureReasonText(DeserializationException("Failed to deserialize document", IllegalStateException("x"))))
             .isEqualTo("문서 파일이 손상되었습니다")
     }
 

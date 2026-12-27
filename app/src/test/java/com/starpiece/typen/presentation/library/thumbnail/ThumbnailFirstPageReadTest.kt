@@ -4,12 +4,12 @@ import com.starpiece.typen.core.document.testing.createPermanentPage
 import com.starpiece.typen.core.layout.testing.TestFormulaFonts
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.core.typography.FontResolver
+import com.starpiece.typen.data.document.session.SessionProbe
 import com.starpiece.typen.platform.logging.api.NoOpLogger
 import com.starpiece.typen.presentation.rendering.fixtures.RecordingFormulaRenderer
 import com.starpiece.typen.core.document.format.MediaFormat
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.data.document.session.SessionBodyStore
 import com.starpiece.typen.data.serializer.OpenMode
 import com.starpiece.typen.core.document.body.BodyKeys
 import com.starpiece.typen.core.document.body.ImageLod
@@ -73,7 +73,7 @@ class ThumbnailFirstPageReadTest : BaseTest() {
         val file = File(context.cacheDir, "thumbnail-first-page.typen")
         FileOutputStream(file).use { serializer.serialize(Document(id = DocumentId.generate(), pages = listOf(pageA, pageB)), bodies, it) }
         val opened = serializer.open(file, OpenMode.SINGLE_OPERATION)
-        val reads = (opened.bodies as SessionBodyStore).containerForTest!!.entryReads
+        val session = SessionProbe(opened.bodies)
         val generator = CanvasThumbnailGenerator(
             renderStackAssembler = RenderStackAssembler(fontResolver = FontResolver(context.assets), logger = NoOpLogger, formulaFonts = TestFormulaFonts, formulaRenderer = RecordingFormulaRenderer()),
             width = 100,
@@ -84,7 +84,7 @@ class ThumbnailFirstPageReadTest : BaseTest() {
         val ok = generator.generate(opened.document, opened.bodies, File(context.cacheDir, "thumbnail-first-page.webp"))
 
         assertThat(ok).isTrue()
-        assertThat(reads.get()).isEqualTo(1)
+        assertThat(session.entryReads).isEqualTo(1)
         opened.close()
     }
 

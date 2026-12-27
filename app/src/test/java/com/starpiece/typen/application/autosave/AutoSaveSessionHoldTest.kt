@@ -4,7 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.core.document.body.BodyStore
 import com.starpiece.typen.core.document.body.MemoryBodyStore
 import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.data.document.session.SessionBodyStore
+import com.starpiece.typen.data.document.session.SessionProbe
 import com.starpiece.typen.data.serializer.OpenMode
 import com.starpiece.typen.data.serializer.typen.testTypenSerializer
 import com.starpiece.typen.domain.library.repository.LibraryRepository
@@ -33,10 +33,10 @@ class AutoSaveSessionHoldTest {
 
     private val serializer = testTypenSerializer()
 
-    private fun openSession(): SessionBodyStore {
+    private fun openSession(): BodyStore {
         val file = temp.newFile("doc.typen")
         FileOutputStream(file).use { serializer.serialize(Document.createEmpty(), MemoryBodyStore(), it) }
-        return serializer.open(file, OpenMode.EDIT).bodies as SessionBodyStore
+        return serializer.open(file, OpenMode.EDIT).bodies
     }
 
     private fun controller(session: BodyStore, repository: LibraryRepository) = AutoSaveController(
@@ -60,7 +60,7 @@ class AutoSaveSessionHoldTest {
             received = thirdArg()
             // 저장 중에는 편집 화면의 보유가 닫혀도 세션이 열려 있다
             session.close()
-            openDuringSave = session.containerForTest != null
+            openDuringSave = SessionProbe(session).isOpen
             SaveDocumentOutcome.SAVED
         }
 
@@ -69,7 +69,7 @@ class AutoSaveSessionHoldTest {
         assertThat(received).isNotNull()
         assertThat(received).isNotSameInstanceAs(session)
         assertThat(openDuringSave).isTrue()
-        assertThat(session.containerForTest).isNull()
+        assertThat(SessionProbe(session).isOpen).isFalse()
     }
 
     @Test

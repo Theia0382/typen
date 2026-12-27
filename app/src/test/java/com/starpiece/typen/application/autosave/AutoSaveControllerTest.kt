@@ -2,7 +2,6 @@ package com.starpiece.typen.application.autosave
 
 import com.starpiece.typen.core.document.body.BodyOrigins
 import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.testing.saveDocument
 import com.starpiece.typen.domain.library.model.SaveFailureKind
 import com.starpiece.typen.domain.library.model.SaveFailureReason
 import com.starpiece.typen.domain.library.repository.LibraryRepository

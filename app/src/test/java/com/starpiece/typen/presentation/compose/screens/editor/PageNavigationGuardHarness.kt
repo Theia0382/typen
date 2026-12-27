@@ -2,7 +2,6 @@ package com.starpiece.typen.presentation.compose.screens.editor
 
 import com.starpiece.typen.core.document.formula.FormulaTypesetter
 import com.starpiece.typen.core.document.formula.UnavailableFormulaTypesetter
-import com.starpiece.typen.core.document.testing.saveDocument
 import com.starpiece.typen.core.layout.DpiConstants
 import com.starpiece.typen.core.layout.TransformState
 import com.starpiece.typen.presentation.compose.screens.DebugLogViewportWriteObserver

@@ -3,9 +3,9 @@ package com.starpiece.typen.application.residency
 import com.starpiece.typen.core.document.format.MediaFormat
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.core.document.testing.createPermanentPage
-import com.starpiece.typen.data.document.session.SessionBodyStore
+import com.starpiece.typen.data.document.session.SessionProbe
 import com.starpiece.typen.data.serializer.OpenMode
-import com.starpiece.typen.data.serializer.typen.v3.TypenV3Entries
+import com.starpiece.typen.data.serializer.typen.strokesEntryName
 import com.starpiece.typen.core.document.body.BodyKeys
 import com.starpiece.typen.core.document.body.BodyUnavailableException
 import com.starpiece.typen.core.document.body.ImageLod
@@ -56,13 +56,13 @@ class EditorBodyVerificationTest {
     fun verified_v3Document_readsEveryEntry_keepsNoBodyInMemory() = runBlocking<Unit> {
         val (document, file) = writeFixture()
         val opened = serializer.open(file, OpenMode.EDIT)
-        val reads = (opened.bodies as SessionBodyStore).containerForTest!!.entryReads
+        val session = SessionProbe(opened.bodies)
 
         val verified = EditorBodyVerification.verified(opened)
 
         assertThat(verified).isSameInstanceAs(opened)
         // 페이지 획 본문 항목 둘 + 사진 항목 하나를 읽었다.
-        assertThat(reads.get()).isEqualTo(3)
+        assertThat(session.entryReads).isEqualTo(3)
         val strokes = strokesOf(verified.document)
         strokes.forEach { assertThat(verified.bodies.peek(it.body)).isNull() }
         val image = verified.document.pages.flatMap { it.overlays }.filterIsInstance<ImageElement>().single()
@@ -77,14 +77,14 @@ class EditorBodyVerificationTest {
     @Test
     fun verified_corruptBodyEntry_failsAndClosesTheOpenedDocument() = runBlocking<Unit> {
         val (document, file) = writeFixture()
-        val corrupt = corruptEntry(file, TypenV3Entries.pageStrokes(document.pages[1].id))
+        val corrupt = corruptEntry(file, strokesEntryName(document.pages[1].id))
         val opened = serializer.open(corrupt, OpenMode.EDIT)
-        val store = opened.bodies as SessionBodyStore
-        assertThat(store.containerForTest).isNotNull()
+        val session = SessionProbe(opened.bodies)
+        assertThat(session.isOpen).isTrue()
 
         assertThrows(BodyUnavailableException::class.java) { runBlocking { EditorBodyVerification.verified(opened) } }
 
-        assertThat(store.containerForTest).isNull()
+        assertThat(session.isOpen).isFalse()
         // 손상 항목의 획은 메모리에 없다 — 닫힌 저장소는 컨테이너를 읽지 않는다
         val corrupted = strokesOf(opened.document).last()
         assertThat(opened.bodies.peek(corrupted.body)).isNull()

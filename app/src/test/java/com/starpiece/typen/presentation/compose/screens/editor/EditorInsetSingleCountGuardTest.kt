@@ -1,7 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens.editor
 
 import com.starpiece.typen.core.document.formula.UnavailableFormulaTypesetter
-import com.starpiece.typen.core.document.testing.saveDocument
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.data.serializer.OpenMode
 import com.starpiece.typen.core.document.body.BodyOrigins

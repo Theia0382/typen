@@ -33,7 +33,6 @@ import java.io.RandomAccessFile
 import com.starpiece.typen.core.document.testing.TestBodies
 import com.starpiece.typen.data.serializer.typen.testTypenSerializer
 import com.starpiece.typen.platform.logging.api.NoOpLogger
-import com.starpiece.typen.saveDocument
 
 /**
  * 로드 실패 다이얼로그 · 복구 제안 modal 문면 가드 — 실 저장 스택이 만든 실패를 문면 함수에 넣는다.

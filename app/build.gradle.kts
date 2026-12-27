@@ -202,11 +202,13 @@ tasks.register<Exec>("cargoTestHost") {
 dependencies {
     implementation(project(":core:document"))
     implementation(project(":core:layout"))
+    implementation(project(":core:storage"))
     implementation(project(":core:typography"))
     implementation(project(":platform:logging:android"))
     implementation(project(":platform:logging:api"))
     testImplementation(testFixtures(project(":core:document"))) // TestBodies · TestDocuments
     testImplementation(testFixtures(project(":core:layout"))) // 시험용 텍스트 측정 · 줄바꿈
+    testImplementation(testFixtures(project(":core:storage"))) // 시험용 직렬화기 · 저장 세션 관측 · 시험 파일
     testImplementation(testFixtures(project(":core:typography"))) // 실제 폰트의 측정 · 래스터 조립
     testImplementation(testFixtures(project(":platform:logging:api"))) // RecordingLogger
     testImplementation(project(":core:testing")) // BaseTest

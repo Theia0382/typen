@@ -5,7 +5,6 @@ import androidx.test.core.app.ApplicationProvider
 import com.starpiece.typen.application.autosave.AutoSaveController
 import com.starpiece.typen.application.autosave.SavingState
 import com.starpiece.typen.core.document.testing.openDocumentForTest
-import com.starpiece.typen.core.document.testing.saveDocument
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.data.file.LocalFileManager
 import com.starpiece.typen.data.library.index.LibraryIndexStore

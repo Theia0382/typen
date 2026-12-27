@@ -5,7 +5,7 @@ import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.application.viewmodel.EditorViewModel
 import com.starpiece.typen.core.document.testing.createPermanentPage
 import com.starpiece.typen.data.serializer.OpenMode
-import com.starpiece.typen.data.serializer.typen.v3.TypenV3Entries
+import com.starpiece.typen.data.serializer.typen.strokesEntryName
 import com.starpiece.typen.core.document.body.BodyKeys
 import com.starpiece.typen.core.document.body.BodyLookup
 import com.starpiece.typen.core.document.body.BodyStore
@@ -109,7 +109,7 @@ class PageScopedBodiesTest {
     @Test
     fun renderPagesScoped_unreadablePage_failsBeforeThatPageIsRendered() = runBlocking<Unit> {
         val document = documentOf()
-        val corrupt = corruptEntry(writeThreePageDocument(document), TypenV3Entries.pageStrokes(document.pages[1].id))
+        val corrupt = corruptEntry(writeThreePageDocument(document), strokesEntryName(document.pages[1].id))
         val opened = serializer.open(corrupt, OpenMode.SINGLE_OPERATION)
         val rendered = mutableListOf<Int>()
 

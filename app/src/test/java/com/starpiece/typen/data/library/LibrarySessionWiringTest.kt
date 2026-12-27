@@ -3,8 +3,8 @@ package com.starpiece.typen.data.library
 import com.starpiece.typen.core.document.format.MediaFormat
 import com.starpiece.typen.core.document.testing.createPermanentPage
 import com.starpiece.typen.core.testing.BaseTest
+import com.starpiece.typen.data.document.session.SessionProbe
 import com.starpiece.typen.data.serializer.typen.Typen27TestWriter
-import com.starpiece.typen.data.serializer.typen.TypenChecksum
 import com.starpiece.typen.data.serializer.typen.TypenImportInspector
 import com.starpiece.typen.core.document.exception.CorruptedContainerException
 import com.starpiece.typen.core.document.exception.DeserializationException
@@ -16,7 +16,6 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.data.document.session.SessionBodyStore
 import com.starpiece.typen.data.file.FileManager
 import com.starpiece.typen.data.file.LocalFileManager
 import com.starpiece.typen.data.library.index.LibraryIndexStore
@@ -25,7 +24,8 @@ import com.starpiece.typen.data.repository.LocalDocumentRepository
 import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
 import com.starpiece.typen.data.serializer.typen.TypenFormat
 import com.starpiece.typen.data.serializer.typen.TypenManifest
-import com.starpiece.typen.data.serializer.typen.v3.TypenV3Entries
+import com.starpiece.typen.data.serializer.typen.entryChecksum
+import com.starpiece.typen.data.serializer.typen.strokesEntryName
 import com.starpiece.typen.core.document.body.BodyKeys
 import com.starpiece.typen.core.document.body.BodyLookup
 import com.starpiece.typen.core.document.body.BodyOrigins
@@ -185,24 +185,26 @@ class LibrarySessionWiringTest : BaseTest() {
     fun save_rebindsTheSessionToTheWrittenFile() = runBlocking {
         val item = seed()
         val session = documentRepository.openDocument(item.sourceUri)
-        val before = (session.bodies as SessionBodyStore).containerForTest!!
+        val before = SessionProbe(session.bodies).container
+        assertThat(before).isNotNull()
         val added = newStroke(session.bodies, "new", pointsB1Edited)
         val edited = withElementOnPage(session.document, pageIndex = 1, element = added)
 
         repository.saveDocument(item.id, edited, session.bodies)
         thumbnailsIdle()
 
-        val after = (session.bodies as SessionBodyStore).containerForTest!!
-        assertThat(after).isNotSameInstanceAs(before)
+        val after = SessionProbe(session.bodies)
+        assertThat(after.isOpen).isTrue()
+        assertThat(after.container).isNotSameInstanceAs(before)
         assertThat(after.file).isEqualTo(File(item.sourceUri))
         // 썸네일 생성이 첫 페이지 첫 획(a1)을 새 파일에서 읽었다 — 남기지 않는 읽기는 그 페이지 항목을 마지막 항목으로
         // 두므로, 같은 항목의 a2 는 메모리에 없어도 새 파일의 그 항목에서 다시 읽지 않고 나온다
-        val readsBefore = after.entryReads.get()
+        val readsBefore = after.entryReads
         assertThat(readsBefore).isAtLeast(1)
         val kept = strokesOf(edited)[1]
         assertThat(session.bodies.peek(kept.body)).isNull()
         assertThat(absolute(session.bodies.require(kept.body), kept)).isEqualTo(pointsA2)
-        assertThat(after.entryReads.get()).isEqualTo(readsBefore)
+        assertThat(after.entryReads).isEqualTo(readsBefore)
         assertThat((session.bodies as BodyOrigins).originOf(added.body))
             .isInstanceOf(com.starpiece.typen.core.document.body.BodyOrigin.InMemory::class.java)
         session.close()
@@ -217,7 +219,7 @@ class LibrarySessionWiringTest : BaseTest() {
     fun rename_rewritesBodyEntriesByteForByte() = runBlocking {
         val item = seed()
         val pageIds = reopen(item).pages.map { it.id }
-        val names = pageIds.map { TypenV3Entries.pageStrokes(it) } + mediaEntryNames(item)
+        val names = pageIds.map { strokesEntryName(it) } + mediaEntryNames(item)
         val before = entryBytes(item, names)
 
         assertThat(repository.rename(item.id, "새 이름")).isTrue()
@@ -237,10 +239,11 @@ class LibrarySessionWiringTest : BaseTest() {
     fun rename_thenEditorSessionSave_copiesBodiesFromTheOldHandle_andKeepsTheNewName() = runBlocking {
         val item = seed()
         val session = documentRepository.openDocument(item.sourceUri)
-        val beforeRename = (session.bodies as SessionBodyStore).containerForTest!!
+        val beforeRename = SessionProbe(session.bodies).container
+        assertThat(beforeRename).isNotNull()
 
         assertThat(repository.rename(item.id, "새 이름")).isTrue()
-        assertThat((session.bodies as SessionBodyStore).containerForTest).isSameInstanceAs(beforeRename)
+        assertThat(SessionProbe(session.bodies).container).isSameInstanceAs(beforeRename)
 
         assertThat(repository.saveDocument(item.id, session.document, session.bodies)).isEqualTo(SaveDocumentOutcome.SAVED)
 
@@ -372,7 +375,7 @@ class LibrarySessionWiringTest : BaseTest() {
 
         assertThat(job.isCancelled).isTrue()
         assertThat(reads.get()).isEqualTo(cancelOnRead)
-        assertThat((opened.get().bodies as SessionBodyStore).containerForTest).isNull()
+        assertThat(SessionProbe(opened.get().bodies).isOpen).isFalse()
     }
 
     /** 복구 읽기는 본문 항목까지 검증하되 원본을 메모리에 올리지 않고 돌려준다 — 무엇을 올릴지는 받는 쪽이 정한다. */
@@ -399,7 +402,7 @@ class LibrarySessionWiringTest : BaseTest() {
         recoveryStore.record(item.id, editor.document, editor.bodies, failedAt = 1L, reason = REASON)
         val pageB = editor.document.pages[1].id
         editor.close()
-        corruptEntryInPlace(payloadFile(item.id), TypenV3Entries.pageStrokes(pageB))
+        corruptEntryInPlace(payloadFile(item.id), strokesEntryName(pageB))
 
         assertThat(recoveryStore.readDocument(item.id)).isNull()
         assertThat(payloadFile(item.id).exists()).isFalse()
@@ -439,13 +442,13 @@ class LibrarySessionWiringTest : BaseTest() {
         repository.saveDocument(item.id, session.document, session.bodies)
         withTimeout(10_000) { thumbnailGenerator.entered.await() }
         session.close()
-        val store = session.bodies as SessionBodyStore
-        assertThat(store.containerForTest).isNotNull()
+        val probe = SessionProbe(session.bodies)
+        assertThat(probe.isOpen).isTrue()
 
         thumbnailGenerator.gate!!.complete(Unit)
         thumbnailsIdle()
         assertThat(thumbnailGenerator.firstStrokePoints.last()).isEqualTo(pointsA1)
-        assertThat(store.containerForTest).isNull()
+        assertThat(probe.isOpen).isFalse()
     }
 
     /** 썸네일 생성이 실패로 끝나도 보유를 놓는다. */
@@ -459,7 +462,7 @@ class LibrarySessionWiringTest : BaseTest() {
         thumbnailsIdle()
         session.close()
 
-        assertThat((session.bodies as SessionBodyStore).containerForTest).isNull()
+        assertThat(SessionProbe(session.bodies).isOpen).isFalse()
     }
 
     /**
@@ -487,7 +490,7 @@ class LibrarySessionWiringTest : BaseTest() {
         session.close()
 
         assertThat(thumbnailGenerator.firstStrokePoints.size).isEqualTo(generated)
-        assertThat((session.bodies as SessionBodyStore).containerForTest).isNull()
+        assertThat(SessionProbe(session.bodies).isOpen).isFalse()
     }
 
     /** Import 는 스테이징을 연 세션의 보유를 썸네일에 넘기고(스테이징 파일을 지운 뒤에도 생성이 원본을 읽는다), 생성이 끝나면 닫힌다. */
@@ -509,7 +512,7 @@ class LibrarySessionWiringTest : BaseTest() {
         thumbnailGenerator.gate!!.complete(Unit)
         thumbnailsIdle()
         assertThat(thumbnailGenerator.firstStrokePoints.last()).isEqualTo(pointsA1)
-        assertThat((staging.bodies as SessionBodyStore).containerForTest).isNull()
+        assertThat(SessionProbe(staging.bodies).isOpen).isFalse()
         assertSeedBodies(imported)
     }
 
@@ -615,7 +618,7 @@ class LibrarySessionWiringTest : BaseTest() {
         assertThat(repository.ensureThumbnail(item.id)).isNotNull()
 
         val opened = documentRepository.opened.single()
-        assertThat((opened.bodies as SessionBodyStore).containerForTest).isNull()
+        assertThat(SessionProbe(opened.bodies).isOpen).isFalse()
         assertThat(thumbnailGenerator.firstStrokePoints.last()).isEqualTo(pointsA1)
     }
 
@@ -706,7 +709,7 @@ class LibrarySessionWiringTest : BaseTest() {
         assertThat(opened.bodies.require(image.body).bytes.contentEquals(MediaBytes(photoBytes))).isTrue()
     }
 
-    private fun containerFile(opened: OpenedDocument): File? = (opened.bodies as SessionBodyStore).containerForTest?.file
+    private fun containerFile(opened: OpenedDocument): File? = SessionProbe(opened.bodies).file
 
     private fun payloadFile(itemId: String) =
         File(File(fileManager.getDefaultDirectory(), "recovery"), "$itemId.typen.recovery")
@@ -780,7 +783,7 @@ class LibrarySessionWiringTest : BaseTest() {
         val manifest = json.decodeFromString(TypenManifest.serializer(), entries[manifestIndex].third.decodeToString())
         val fixed = manifest.copy(
             parts = manifest.parts.map {
-                if (it.name == TypenFormat.DOCUMENT_ENTRY_NAME) it.copy(checksum = TypenChecksum.of(documentBytes)) else it
+                if (it.name == TypenFormat.DOCUMENT_ENTRY_NAME) it.copy(checksum = entryChecksum(documentBytes)) else it
             }
         )
         entries[manifestIndex] = Triple(

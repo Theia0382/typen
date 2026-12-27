@@ -28,7 +28,6 @@ import org.robolectric.annotation.Config
 import java.io.File
 import com.starpiece.typen.readDocumentForTest
 import com.starpiece.typen.record
-import com.starpiece.typen.saveDocument
 
 /**
  * DOCUNOTE-249 T-AC4-3/T-AC4-4 — AC4(격리) 통합 시나리오.

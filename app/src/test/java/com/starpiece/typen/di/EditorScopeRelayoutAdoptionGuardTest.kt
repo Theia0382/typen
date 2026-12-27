@@ -21,7 +21,6 @@ import com.starpiece.typen.core.document.model.RunId
 import com.starpiece.typen.core.document.model.TextFlow
 import com.starpiece.typen.core.document.model.TextFormat
 import com.starpiece.typen.core.document.formula.FormulaTypesetter
-import com.starpiece.typen.core.document.testing.saveDocument
 import com.starpiece.typen.core.layout.testing.assertDisplayConservation
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.library.model.LibraryItem
