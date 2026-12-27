@@ -13,27 +13,34 @@ class RepositorySourcesTest {
     val folder = TemporaryFolder()
 
     @Test
-    fun `모든 모듈의 소스가 범위에 들고 도구 모듈의 main 은 빠진다`() {
+    fun `모든 모듈의 소스가 범위에 들고 앱에 들어가지 않는 모듈의 main 은 빠진다`() {
         write("app/src/main/java/com/starpiece/typen/A.kt")
         write("app/src/test/java/ATest.kt")
         write("app/src/androidTest/java/ADeviceTest.kt")
         write("core/document/src/main/kotlin/com/starpiece/typen/core/document/D.kt")
         write("core/document/src/test/kotlin/DTest.kt")
         write("core/document/src/testFixtures/kotlin/DFixtures.kt")
+        write("platform/logging/api/src/main/kotlin/com/starpiece/typen/platform/logging/api/L.kt")
+        write("core/testing/src/main/kotlin/com/starpiece/typen/core/testing/T.kt")
         write("benchmark/src/main/java/B.kt")
         write("source-gate/src/test/kotlin/GateTest.kt")
         write("app/src/main/assets/note.txt")
-        val sources = RepositorySources(folder.root, listOf("app", "benchmark", "core/document", "source-gate"))
+        val sources = RepositorySources(
+            folder.root,
+            listOf("app", "benchmark", "core/document", "core/testing", "platform/logging/api", "source-gate"),
+        )
 
         assertThat(sources.mainKotlin().map(sources::pathOf)).containsExactly(
             "app/src/main/java/com/starpiece/typen/A.kt",
             "core/document/src/main/kotlin/com/starpiece/typen/core/document/D.kt",
+            "platform/logging/api/src/main/kotlin/com/starpiece/typen/platform/logging/api/L.kt",
         )
         assertThat(sources.testKotlin().map { it.name })
             .containsExactly("ATest.kt", "DTest.kt", "DFixtures.kt", "GateTest.kt")
         assertThat(sources.androidTestKotlin().map { it.name }).containsExactly("ADeviceTest.kt")
-        assertThat(sources.allKotlin()).hasSize(8)
-        assertThat(sources.mainKotlin().map(sources::packagePathOf)).containsExactly("A.kt", "core/document/D.kt")
+        assertThat(sources.allKotlin()).hasSize(10)
+        assertThat(sources.mainKotlin().map(sources::packagePathOf))
+            .containsExactly("A.kt", "core/document/D.kt", "platform/logging/api/L.kt")
     }
 
     @Test
@@ -55,7 +62,7 @@ class RepositorySourcesTest {
         val sources = RepositorySources.repository
 
         assertThat(sources.shippingModules).contains("app")
-        assertThat(sources.shippingModules).containsNoneIn(RepositorySources.TOOLING_MODULES)
+        assertThat(sources.shippingModules).containsNoneIn(RepositorySources.NOT_SHIPPED_MODULES)
         assertThat(sources.testKotlin().map(sources::pathOf))
             .contains("source-gate/src/test/kotlin/com/starpiece/typen/sourcegate/RepositorySourcesTest.kt")
     }

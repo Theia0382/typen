@@ -14,8 +14,8 @@ import java.io.File
  */
 internal class RepositorySources(private val root: File, private val modules: List<String>) {
 
-    /** 앱에 들어가는 모듈 — [TOOLING_MODULES] 만 이름으로 뺀다. 그래서 새 모듈은 저절로 든다. */
-    val shippingModules: List<String> = modules - TOOLING_MODULES
+    /** 앱에 들어가는 모듈 — [NOT_SHIPPED_MODULES] 만 이름으로 뺀다. 그래서 새 모듈은 저절로 든다. */
+    val shippingModules: List<String> = modules - NOT_SHIPPED_MODULES
 
     /** 앱에 들어가는 모듈의 `src/main` 에 있는 Kotlin 파일. 파일이 없는 모듈이 있으면 실패한다. */
     fun mainKotlin(): List<File> = shippingModules.flatMap { module ->
@@ -67,8 +67,14 @@ internal class RepositorySources(private val root: File, private val modules: Li
         directory.walkTopDown().filter { it.isFile && it.extension == "kt" }.sortedBy { it.path }.toList()
 
     companion object {
-        /** 앱에 들어가지 않는 모듈 — 프레임 측정과 이 검사 모듈. */
+        /** 앱의 모듈을 쓰지 않는 도구 모듈 — 프레임 측정과 이 검사 모듈. */
         val TOOLING_MODULES = setOf("benchmark", "source-gate")
+
+        /** 여러 모듈의 테스트가 쓰는 실행 환경 도구의 모듈 — 도구 모듈과 달리 앱의 모듈을 쓴다. */
+        const val TESTING_MODULE = "core/testing"
+
+        /** 앱에 들어가지 않는 모듈. */
+        val NOT_SHIPPED_MODULES = TOOLING_MODULES + TESTING_MODULE
 
         /** 이 저장소 — 루트와 모듈 목록은 빌드(`source-gate/build.gradle.kts`)가 system property 로 넘긴다. */
         val repository: RepositorySources by lazy {

@@ -1,10 +1,8 @@
-import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
-
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.serialization)
-    alias(libs.plugins.kotlin.compose)  // Compose Compiler Plugin for Kotlin 2.0+
+    id("typen.compose")
     id("typen.unit-test")
 }
 
@@ -124,17 +122,6 @@ android {
 // main 에서 막아 둔 생성자(표지 TextRunConstructor · StrokeLodConstructor)를 테스트 컴파일에 허용한다
 optInTestOnlyConstructors()
 
-// Compose 컴파일러는 Compose 를 쓰지 않는 모듈의 클래스를 불안정으로 본다. 바뀌지 않는 값 클래스를 알려 주지 않으면 그 값을 받는
-// composable 이 값이 같아도 인스턴스가 다를 때마다 다시 그린다. 목록이 규칙과 맞는지는 core/document 의 ComposeStabilityListTest 가 본다
-val composeStabilityList = rootProject.layout.projectDirectory.file("config/compose-stability.conf")
-composeCompiler {
-    stabilityConfigurationFiles.add(composeStabilityList)
-}
-tasks.withType<KotlinCompile>().configureEach {
-    // Compose 플러그인은 이 파일을 컴파일 입력으로 등록하지 않는다 — 목록만 바뀌어도 다시 컴파일하게 한다
-    inputs.file(composeStabilityList).withPropertyName("composeStabilityList").withPathSensitivity(PathSensitivity.NONE)
-}
-
 // ── 수식 엔진(Rust 크레이트 typen-formula) 빌드 ─────────────────────────────────────────────────────────────
 // Android 대상(arm64-v8a)은 cargo-ndk 로 빌드해 빌드 유형마다 jniLibs 생성 원천으로 싣고, 호스트 대상은 엔진 통합 테스트와
 // Rust 테스트용으로 빌드한다. Rust 는 debug 앱에서도 release 프로필로 빌드한다(조판 시간 실측은 최적화한 엔진의 값이어야
@@ -215,7 +202,7 @@ dependencies {
     testImplementation(testFixtures(project(":core:document"))) // TestBodies
 
     // ===== Jetpack Compose =====
-    val composeBom = platform("androidx.compose:compose-bom:2024.09.03")
+    val composeBom = platform(libs.androidx.compose.bom)
     implementation(composeBom)
     androidTestImplementation(composeBom)
 
@@ -233,13 +220,13 @@ dependencies {
     implementation("androidx.compose.foundation:foundation-layout")
 
     // Integration with Activities
-    implementation("androidx.activity:activity-compose:1.9.0")
+    implementation(libs.androidx.activity.compose)
 
     // ViewModel integration
-    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.7.0")
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
 
     // StateFlow integration
-    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.7.0")
+    implementation(libs.androidx.lifecycle.runtime.compose)
 
     // Compose Tooling (Debug only)
     debugImplementation("androidx.compose.ui:ui-tooling")
@@ -288,21 +275,21 @@ dependencies {
     androidTestImplementation(libs.androidx.espresso.core)
 
     // Unit Testing (추가)
-    testImplementation("org.mockito.kotlin:mockito-kotlin:5.2.1")
-    testImplementation("io.mockk:mockk:1.13.8")
-    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.7.3")
-    testImplementation("app.cash.turbine:turbine:1.0.0")
-    testImplementation("androidx.arch.core:core-testing:2.2.0") // InstantTaskExecutorRule
-    testImplementation("androidx.test:core:1.5.0") // ApplicationProvider for unit tests
-    testImplementation("androidx.test.ext:junit:1.1.5") // AndroidJUnit4 for unit tests
+    testImplementation(libs.mockito.kotlin)
+    testImplementation(libs.mockk)
+    testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.turbine)
+    testImplementation(libs.androidx.arch.core.testing) // InstantTaskExecutorRule
+    testImplementation(libs.androidx.test.core) // ApplicationProvider for unit tests
+    testImplementation(libs.androidx.test.ext.junit) // AndroidJUnit4 for unit tests
 
     // UI Testing (추가)
-    androidTestImplementation("androidx.test.espresso:espresso-contrib:3.5.1")
-    androidTestImplementation("androidx.test.espresso:espresso-intents:3.5.1")
+    androidTestImplementation(libs.androidx.espresso.contrib)
+    androidTestImplementation(libs.androidx.espresso.intents)
     androidTestImplementation(libs.androidx.test.uiautomator)
 
     // Robolectric (빠른 UI 테스트)
-    testImplementation("org.robolectric:robolectric:4.17")
+    testImplementation(libs.robolectric)
 
     // Assertion Libraries
     testImplementation(libs.truth)

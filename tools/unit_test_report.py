@@ -14,9 +14,11 @@
 단위 테스트가 있는 모듈은 `src/test` 아래에 Kotlin · Java 파일이 있는 모듈이다. 그런 모듈에 컴파일 결과나 결과 XML 이 없으면
 통과가 아니라 판정 불가(종료 코드 2)다 — 빌드 명령이 모듈 하나를 빠뜨린 것이다.
 
-입력 (모듈 디렉터리 기준 — `src/main/AndroidManifest.xml` 이 있으면 Android 모듈, 없으면 순수 Kotlin 모듈):
+입력 (모듈 디렉터리 기준 — 빌드 파일이 Android 플러그인을 쓰면 Android 모듈, 아니면 순수 Kotlin 모듈):
   선언 집합  상수 풀에 org.junit.Test 애너테이션이 있는 클래스
-             Android  build/tmp/kotlin-classes/debugUnitTest · build/intermediates/javac/debugUnitTest/classes
+             Android  build/tmp/kotlin-classes/debugUnitTest (옛 Kotlin 플러그인)
+                      · build/intermediates/built_in_kotlinc/debugUnitTest/compileDebugUnitTestKotlin/classes (AGP 내장 Kotlin)
+                      · build/intermediates/javac/debugUnitTest/classes
              Kotlin   build/classes/kotlin/test · build/classes/java/test
   결과 집합  결과 XML 의 testsuite 이름
              Android  build/test-results/testDebugUnitTest · Kotlin  build/test-results/test
@@ -56,23 +58,32 @@ MODULE_PATH = re.compile(r'"([^"$]+)"')
 
 @dataclass(frozen=True)
 class Layout:
-    """모듈 종류마다 다른 산출물 자리와 테스트 작업 이름."""
-    classes: tuple[Path, ...]
+    """모듈 종류마다 다른 산출물 자리와 테스트 작업 이름. 테스트는 Kotlin 이라 kotlin_classes 의 자리 가운데 하나는 있어야 한다."""
+    kotlin_classes: tuple[Path, ...]
+    java_classes: Path
     results: Path
     task: str
 
 
 ANDROID = Layout(
-    (Path("build/tmp/kotlin-classes/debugUnitTest"), Path("build/intermediates/javac/debugUnitTest/classes")),
+    (
+        Path("build/tmp/kotlin-classes/debugUnitTest"),
+        Path("build/intermediates/built_in_kotlinc/debugUnitTest/compileDebugUnitTestKotlin/classes"),
+    ),
+    Path("build/intermediates/javac/debugUnitTest/classes"),
     Path("build/test-results/testDebugUnitTest"),
     "testDebugUnitTest",
 )
 KOTLIN = Layout(
-    (Path("build/classes/kotlin/test"), Path("build/classes/java/test")),
+    (Path("build/classes/kotlin/test"),),
+    Path("build/classes/java/test"),
     Path("build/test-results/test"),
     "test",
 )
 TEST_ANNOTATION = b"Lorg/junit/Test;"
+BUILD_SCRIPT = "build.gradle.kts"
+# 빌드 파일이 Android 모듈임을 알리는 플러그인 선언 — 카탈로그 별칭과 공통 설정
+ANDROID_PLUGIN = re.compile(r'alias\(libs\.plugins\.android\.|id\("(?:typen\.android-library|com\.android\.)')
 
 
 class InputError(Exception):
@@ -104,7 +115,11 @@ class Report:
 
 
 def layout_of(module: Path) -> Layout:
-    return ANDROID if (module / "src/main/AndroidManifest.xml").is_file() else KOTLIN
+    script = module / BUILD_SCRIPT
+    if not script.is_file():
+        raise InputError(f"모듈의 종류를 읽을 빌드 파일이 없다: {script}")
+    text = re.sub(r"//[^\n]*", "", script.read_text(encoding="utf-8"))
+    return ANDROID if ANDROID_PLUGIN.search(text) else KOTLIN
 
 
 def included_modules(root: Path) -> list[str]:
@@ -141,10 +156,11 @@ def tested_modules(root: Path) -> list[str]:
 
 
 def declared_classes(module: Path, layout: Layout) -> set[str]:
-    if not (module / layout.classes[0]).is_dir():
-        raise InputError(f"컴파일된 테스트 클래스 디렉터리가 없다: {module / layout.classes[0]}")
+    if not any((module / classes).is_dir() for classes in layout.kotlin_classes):
+        places = " · ".join(str(module / classes) for classes in layout.kotlin_classes)
+        raise InputError(f"컴파일된 테스트 클래스 디렉터리가 없다: {places}")
     names = set()
-    for root in (module / classes for classes in layout.classes):
+    for root in (module / classes for classes in (*layout.kotlin_classes, layout.java_classes)):
         for path in root.rglob("*.class"):
             if TEST_ANNOTATION in path.read_bytes():
                 names.add(".".join(path.relative_to(root).with_suffix("").parts))
@@ -266,22 +282,36 @@ def _suite(name: str, body: str, tests: int, failures: int = 0, errors: int = 0,
             f' errors="{errors}">{body}</testsuite>')
 
 
-def _write_module(module: Path, layout: Layout, classes: list[str] | None, results: list[str] | None) -> None:
-    """가짜 빌드 산출물을 쓴다. classes · results 가 None 이면 그 디렉터리를 만들지 않는다."""
-    if layout is ANDROID:
-        (module / "src/main").mkdir(parents=True, exist_ok=True)
-        (module / "src/main/AndroidManifest.xml").write_text("<manifest/>", encoding="utf-8")
+OLD_ANDROID_SCRIPT = "plugins {\n    alias(libs.plugins.android.application)\n}\n"
+ANDROID_LIBRARY_SCRIPT = 'plugins {\n    id("typen.android-library")\n}\n'
+KOTLIN_SCRIPT = '// android 를 쓰지 않는다 — id("typen.android-library") 가 아니다\nplugins {\n    id("typen.kotlin-module")\n}\n'
+
+
+# 가짜 산출물을 놓는 자리(클래스, 결과 XML) — 위 Layout 에서 읽지 않고 따로 적는다. 읽어 오면 Layout 의 경로가 틀려도 통과한다
+SAMPLE_PLACES = {
+    OLD_ANDROID_SCRIPT: ("build/tmp/kotlin-classes/debugUnitTest", "build/test-results/testDebugUnitTest"),
+    ANDROID_LIBRARY_SCRIPT: ("build/intermediates/built_in_kotlinc/debugUnitTest/compileDebugUnitTestKotlin/classes",
+                             "build/test-results/testDebugUnitTest"),
+    KOTLIN_SCRIPT: ("build/classes/kotlin/test", "build/test-results/test"),
+}
+
+
+def _write_module(module: Path, script: str, classes: list[str] | None, results: list[str] | None) -> None:
+    """가짜 모듈과 빌드 산출물을 쓴다. classes · results 가 None 이면 그 디렉터리를 만들지 않는다."""
+    module.mkdir(parents=True, exist_ok=True)
+    (module / BUILD_SCRIPT).write_text(script, encoding="utf-8")
+    class_place, result_place = SAMPLE_PLACES[script]
     if classes is not None:
-        package = module / layout.classes[0] / "p"
+        package = module / class_place / "p"
         package.mkdir(parents=True)
         for name in classes:
             (package / f"{name}.class").write_bytes(b"\xca\xfe" + TEST_ANNOTATION)
         # 테스트가 아닌 클래스는 선언 집합에 들지 않아야 한다
         (package / "Helper.class").write_bytes(b"\xca\xfe")
     if results is not None:
-        (module / layout.results).mkdir(parents=True)
+        (module / result_place).mkdir(parents=True)
         for i, text in enumerate(results):
-            (module / layout.results / f"TEST-{i}.xml").write_text(text, encoding="utf-8")
+            (module / result_place / f"TEST-{i}.xml").write_text(text, encoding="utf-8")
 
 
 def self_test() -> int:
@@ -325,26 +355,40 @@ def self_test() -> int:
             print(f"  FAIL {title} — 종료 코드 {code}(기대 {want_code}), 없는 줄 {absent}\n{out}")
 
     for title, classes, results, want_code, want_lines in cases:
-        for layout in (ANDROID, KOTLIN):
+        for kind, script in (("앱", OLD_ANDROID_SCRIPT), ("Android 라이브러리", ANDROID_LIBRARY_SCRIPT), ("Kotlin", KOTLIN_SCRIPT)):
             with tempfile.TemporaryDirectory() as tmp:
                 module = Path(tmp)
-                _write_module(module, layout, classes, results)
-                check(f"{title} ({layout.task})", *run([module]), want_code, want_lines)
+                _write_module(module, script, classes, results)
+                check(f"{title} ({kind})", *run([module]), want_code, want_lines)
+    for kind, script, java_place in (
+            ("Android 라이브러리", ANDROID_LIBRARY_SCRIPT, "build/intermediates/javac/debugUnitTest/classes"),
+            ("Kotlin", KOTLIN_SCRIPT, "build/classes/java/test")):
+        with tempfile.TemporaryDirectory() as tmp:
+            _write_module(Path(tmp), script, None, [ok_a])
+            (Path(tmp) / java_place).mkdir(parents=True)
+            check(f"Java 클래스 자리만 있음 ({kind})", *run([Path(tmp)]), 2, [])
+    with tempfile.TemporaryDirectory() as tmp:
+        check("빌드 파일 없음", *run([Path(tmp)]), 2, [])
 
-    # 저장소 단위 — 모듈 목록은 settings.gradle.kts 에서 온다. (이름, 모듈별 (배치, 클래스, 결과), 종료 코드, 있어야 할 줄)
+    # 저장소 단위 — 모듈 목록은 settings.gradle.kts 에서 온다. (이름, 모듈별 (빌드 파일, 클래스, 결과), 종료 코드, 있어야 할 줄)
     settings = ('pluginManagement { includeBuild("build-logic") }\ninclude(":app")\ninclude("core:document", ":bench")\n'
+                'include(":platform:logging:android")\n'
                 '// include(":gone")\n')
-    both = {"app": (ANDROID, ["ATest"], [ok_a]), "core/document": (KOTLIN, ["BTest"], [ok_b])}
+    both = {"app": (OLD_ANDROID_SCRIPT, ["ATest"], [ok_a]), "core/document": (KOTLIN_SCRIPT, ["BTest"], [ok_b])}
+    ok_c = _suite("p.CTest", '<testcase name="c" classname="p.CTest"/>', 1)
+    nested = {**both, "platform/logging/android": (ANDROID_LIBRARY_SCRIPT, ["CTest"], [ok_c])}
     repository_cases = [
         ("두 모듈 모두 통과 · 테스트 없는 모듈은 세지 않음", both, 0,
          ["TOTAL suites 2 · tests 2 · passed 2 · failures 0 · errors 0 · skipped 0", "DECLARED 2", "VERDICT PASS"]),
-        ("모듈 하나의 결과가 통째로 없음", {**both, "core/document": (KOTLIN, ["BTest"], None)}, 2, []),
-        ("모듈 하나가 컴파일되지 않음", {**both, "core/document": (KOTLIN, None, None)}, 2, []),
+        ("세 단계 경로의 라이브러리 모듈도 셈", nested, 0,
+         ["TOTAL suites 3 · tests 3 · passed 3 · failures 0 · errors 0 · skipped 0", "DECLARED 3", "VERDICT PASS"]),
+        ("모듈 하나의 결과가 통째로 없음", {**both, "core/document": (KOTLIN_SCRIPT, ["BTest"], None)}, 2, []),
+        ("모듈 하나가 컴파일되지 않음", {**both, "core/document": (KOTLIN_SCRIPT, None, None)}, 2, []),
         ("모듈 하나의 실패가 합계에 드러남",
-         {**both, "core/document": (KOTLIN, ["BTest"], [
+         {**both, "core/document": (KOTLIN_SCRIPT, ["BTest"], [
              _suite("p.BTest", '<testcase name="b" classname="p.BTest"><failure/></testcase>', 1, failures=1)])}, 1,
          ["FAILED p.BTest > b", "VERDICT FAIL (failures 1)"]),
-        ("모듈 하나만 실행 0건", {**both, "core/document": (KOTLIN, [], [])}, 1, ["TOTAL suites 1 · tests 1 · passed 1"
+        ("모듈 하나만 실행 0건", {**both, "core/document": (KOTLIN_SCRIPT, [], [])}, 1, ["TOTAL suites 1 · tests 1 · passed 1"
          " · failures 0 · errors 0 · skipped 0", "MISSING 0"]),
         ("단위 테스트가 있는 모듈이 없음", {}, 2, []),
     ]
@@ -353,11 +397,14 @@ def self_test() -> int:
             root = Path(tmp)
             (root / SETTINGS).write_text(settings, encoding="utf-8")
             (root / "bench/src/main").mkdir(parents=True)
-            for directory, (layout, classes, results) in modules.items():
+            for directory, (script, classes, results) in modules.items():
                 (root / directory / "src/test").mkdir(parents=True)
                 (root / directory / "src/test/Sample.kt").write_text("", encoding="utf-8")
-                _write_module(root / directory, layout, classes, results)
+                _write_module(root / directory, script, classes, results)
             check(title, *run_repository(root), want_code, want_lines)
+            if modules is nested:
+                check("테스트 작업 목록 — 세 단계 경로", *list_tasks(root), 0,
+                      [":app:testDebugUnitTest", ":core:document:test", ":platform:logging:android:testDebugUnitTest"])
             if modules is both:
                 check("테스트 작업 목록", *list_tasks(root), 0, [":app:testDebugUnitTest", ":core:document:test"])
                 (root / SETTINGS).write_text(settings + "include(extraModule)\n", encoding="utf-8")
