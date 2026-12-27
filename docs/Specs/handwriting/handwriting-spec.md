@@ -7,7 +7,7 @@
 | Date | 2026-09-02 |
 | Status | Draft |
 | Scope | 손글씨 입력 처리 / 결정론적 Brush 렌더링 (Domain Model · DeterministicBrush 알고리즘 · HandwritingViewModel · Rendering) |
-| Bounded Context | 손글씨 스트로크 입력과 결정론적 렌더링을 담당하는 경계 (`core/document/stroke` · `domain/handwriting` · `presentation/handwriting`) |
+| Bounded Context | 손글씨 스트로크 입력과 결정론적 렌더링을 담당하는 경계 (`core/document/stroke` · `domain/handwriting` · `core/rendering/handwriting`) |
 | Related | [Domain Model Spec](../domain-model/domain-model-spec.md) |
 
 ---
@@ -22,7 +22,7 @@
 - 절 번호는 개정 간 안정 유지한다. 재배열·번호 재사용 금지, 신설 절은 말미 추가. (코드 KDoc 의 무버전 인용 "Handwriting Spec §N" 이 성립하기 위한 전제)
 - 모델 계층의 invariant ID (`I-PE1` 등 `I-…`) 는 [Domain Model Spec](../domain-model/domain-model-spec.md) 이 정의하며 본 문서는 인용만 한다. Handwriting Module 자체 invariant ID 는 없다.
 - 타 모듈의 책임을 서술하지 않는다. 책임 분배의 정본은 [Overview](../../Overview.md) 의 모듈 지도이며, 본 문서는 자기 모듈의 의존 관계를 §2.9 Outbound 로만 표현한다.
-- 코드 대응 앵커는 심볼 기반 (`{경로.kt:심볼}`) 으로 적고 라인 번호는 적지 않는다. 경로는 코드 저장소 루트 기준이다 (`app/src/main/java/com/starpiece/typen/…`).
+- 코드 대응 앵커는 심볼 기반 (`{경로.kt:심볼}`) 으로 적고 라인 번호는 적지 않는다. 경로는 코드 저장소 루트 기준이다.
 
 ---
 
@@ -301,13 +301,13 @@ YELLOW / GREEN / PINK / ORANGE / BLUE / PURPLE - 모두 alpha 0x80 (128).
 | `RectEMU` | Domain Model (`core/document/geometry`) | `StrokeElement.bounds` 타입 — `EPSILON` padding 상수 소비 (§2.1) |
 | `CoordinateSystem.emuToPixel` / `pointToPixel` | Layout (`core/document/geometry`) | EMU → pixel / pt → pixel 변환 SSoT — `StrokePathGenerator`·`BrushPathBuilder` 가 소비 (§5.3·§5.4) |
 | `CoordinateSystem.pointToEMU` | Layout (`core/document/geometry`) | pt → EMU 변환 SSoT — `EraserSize`(지우개 반경)·`StrokeInkExtent`(잉크 반폭)가 소비 (§2.10·§4.5) |
-| 위치 합성 `pageLocalToContentPx` | Layout (`presentation/layout`) | ERASER 커서 중심을 owner 페이지 원점 위 content px 로 (§5.5) |
-| `InputCoordinateResolver.pageOriginContentPx` | Rendering (`presentation/rendering`) | owner page 의 페이지 원점(content px 2 차원 값 — 주축은 앞 page 주축 길이와 그 사이 페이지 간격의 누적, 교차축은 문서 최대 교차축 길이 중심축 정렬. 상하 배열이면 세로 누적 · 가로 최대 폭 중심축 정렬) 해석 — 계약 정본은 [Renderer Spec](../renderer/renderer-spec.md) §18.1 (§5.5) |
+| 위치 합성 `pageLocalToContentPx` | Layout (`core/layout`) | ERASER 커서 중심을 owner 페이지 원점 위 content px 로 (§5.5) |
+| `InputCoordinateResolver.pageOriginContentPx` | Rendering (`core/rendering`) | owner page 의 페이지 원점(content px 2 차원 값 — 주축은 앞 page 주축 길이와 그 사이 페이지 간격의 누적, 교차축은 문서 최대 교차축 길이 중심축 정렬. 상하 배열이면 세로 누적 · 가로 최대 폭 중심축 정렬) 해석 — 계약 정본은 [Renderer Spec](../renderer/renderer-spec.md) §18.1 (§5.5) |
 | `EditorViewModel.dispatch` + `EditorCommand.AddOverlay` / `RemoveOverlay` | Editor (`application/viewmodel`, `domain/editor`) | live stroke commit / 지우개 삭제의 유일 dispatch 진입점 (§4.2·§4.3·§4.5) |
 | `EditorViewModel.beginEraseGroup` · `commitEraseGroup` | Editor (`application/viewmodel` — [Editor Spec](../editor/editor-spec.md) §10.7) | 지우개 문지르기 group 의 열기(첫 실제 지움 직전) · 확정(`endErasing`) (§4.5) |
-| 로깅 포트 `Logger` — 손글씨 ViewModel 이 생성자로 받는다(기본값 무동작 구현, DI 결선이 실 구현을 넘긴다) | [Foundation Spec](../foundation/foundation-spec.md) §5.3 · §3 FND-INV7 | `app/src/main/java/com/starpiece/typen/domain/common/logging/Logger.kt:Logger` · `app/src/main/java/com/starpiece/typen/application/viewmodel/HandwritingViewModel.kt:HandwritingViewModel` |
+| 로깅 포트 `Logger` — 손글씨 ViewModel 이 생성자로 받는다(기본값 무동작 구현, DI 결선이 실 구현을 넘긴다) | [Foundation Spec](../foundation/foundation-spec.md) §5.3 · §3 FND-INV7 | `platform/logging/api/src/main/kotlin/com/starpiece/typen/platform/logging/api/Logger.kt:Logger` · `app/src/main/java/com/starpiece/typen/application/viewmodel/HandwritingViewModel.kt:HandwritingViewModel` |
 
-코드 대응: `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/PageElement.kt:PageElement` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/Identifiers.kt:ElementId` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/StackingTier.kt:StackingTier` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/geometry/RectEMU.kt:RectEMU` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/geometry/CoordinateSystem.kt:CoordinateSystem` · `app/src/main/java/com/starpiece/typen/presentation/layout/PageLocalContentConversions.kt:pageLocalToContentPx` · `app/src/main/java/com/starpiece/typen/presentation/rendering/InputCoordinateResolver.kt:pageOriginContentPx` · `app/src/main/java/com/starpiece/typen/application/viewmodel/HandwritingViewModel.kt:HandwritingViewModel`
+코드 대응: `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/PageElement.kt:PageElement` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/Identifiers.kt:ElementId` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/StackingTier.kt:StackingTier` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/geometry/RectEMU.kt:RectEMU` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/geometry/CoordinateSystem.kt:CoordinateSystem` · `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/PageLocalContentConversions.kt:pageLocalToContentPx` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/InputCoordinateResolver.kt:pageOriginContentPx` · `app/src/main/java/com/starpiece/typen/application/viewmodel/HandwritingViewModel.kt:HandwritingViewModel`
 
 ### 2.10 EraserSize — 지우개 크기 산식 [계약]
 
@@ -525,7 +525,7 @@ discriminant = b^2 - 4ac
 
 ### 5.1 StrokeRenderer Interface [목표 설계]
 
-**패키지**: `app/src/main/java/com/starpiece/typen/presentation/rendering/`
+**패키지**: `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/`
 
 ```kotlin
 interface StrokeRenderer {
@@ -540,7 +540,7 @@ interface StrokeRenderer {
 
 ### 5.2 HandwritingRenderer [목표 설계]
 
-**패키지**: `app/src/main/java/com/starpiece/typen/presentation/handwriting/rendering/`
+**패키지**: `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/handwriting/rendering/`
 
 `StrokeRenderer` interface의 표준 구현체.
 
@@ -566,7 +566,7 @@ class HandwritingRenderer : StrokeRenderer
 
 ### 5.3 StrokePathGenerator [목표 설계]
 
-**패키지**: `app/src/main/java/com/starpiece/typen/presentation/rendering/`
+**패키지**: `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/`
 
 StrokePoint 리스트를 Android Path로 변환합니다. 두 가지 Path 생성 경로를 제공합니다.
 
@@ -649,7 +649,7 @@ cubicTo(CP1, CP2, to)
 
 ### 5.4 BrushPathBuilder [목표 설계]
 
-**패키지**: `app/src/main/java/com/starpiece/typen/presentation/handwriting/rendering/` — 영구 렌더러(`HandwritingRenderer`) 옆. 화면 레이어(InkPreviewLayer · 되돌림 강조)가 이 패키지를 import 하는 방향이며, 렌더 경로는 화면 레이어 패키지를 참조하지 않는다.
+**패키지**: `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/handwriting/rendering/` — 영구 렌더러(`HandwritingRenderer`) 옆. 화면 레이어(InkPreviewLayer · 되돌림 강조)가 이 패키지를 import 하는 방향이며, 렌더 경로는 화면 레이어 패키지를 참조하지 않는다.
 
 실시간 preview (InkPreviewLayer)와 영구 stroke (HandwritingRenderer)의 Path/Paint 산출 **단일 SSoT**. 되돌림 강조 · 올가미 묶음 선택 강조의 획 글로우([Renderer Spec](../renderer/renderer-spec.md) §23.4)도 `buildPath` 의 Path 를 그대로 재사용하며, 글로우 폭 · 끝단은 강조 쪽이 그 Path 를 기하 산출 때 면 경로로 펼치면서 정하고 색은 그릴 때 정합니다([ADR-0303](../../Decisions/ADR-0303-획강조글로우는기하산출때최대화면배율정밀도의면경로로펼쳐두고그리기는채우기만한다.md)).
 
@@ -685,7 +685,7 @@ internal object BrushPathBuilder
 
 alpha 값 정의: §2.5 표.
 
-코드 대응: `app/src/main/java/com/starpiece/typen/presentation/handwriting/rendering/BrushPathBuilder.kt:configureLivePaint`
+코드 대응: `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/handwriting/rendering/BrushPathBuilder.kt:configureLivePaint`
 
 ### 5.5 InkPreviewLayer [목표 설계]
 
@@ -732,7 +732,7 @@ fun InkPreviewLayer(
 | StrokePathGenerator | `remember(dpi) { StrokePathGenerator(dpi) }` |
 | clip rect | `remember(ownerId, document, dpi)` — stroke 당 1회 산출, point 갱신마다 재산출하지 않음 |
 
-코드 대응: `app/src/main/java/com/starpiece/typen/presentation/compose/screens/layers/InkPreviewLayer.kt:drawInkPreviewContent` · `app/src/main/java/com/starpiece/typen/presentation/compose/screens/layers/InkPreviewLayer.kt:resolveOwnerPageClipPx` · `app/src/main/java/com/starpiece/typen/presentation/layout/AndroidGeometryConversions.kt:toMediaRectF`(clip rect 단일 산출점 — committed clip `app/src/main/java/com/starpiece/typen/presentation/rendering/DefaultPageRenderer.kt:render` 과 공유)
+코드 대응: `app/src/main/java/com/starpiece/typen/presentation/compose/screens/layers/InkPreviewLayer.kt:drawInkPreviewContent` · `app/src/main/java/com/starpiece/typen/presentation/compose/screens/layers/InkPreviewLayer.kt:resolveOwnerPageClipPx` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/AndroidGeometryConversions.kt:toMediaRectF`(clip rect 단일 산출점 — committed clip `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/DefaultPageRenderer.kt:render` 과 공유)
 
 ### 5.6 EraserCursorDefaults [목표 설계]
 
@@ -821,7 +821,7 @@ emu = CoordinateSystem.pixelToEMU(pixel: Float, dpi: Float)
 
 **HandwritingRenderer**: DI 정의가 없다. 렌더 스택 조립 함수(`RenderStackAssembler` — [Renderer Spec](../renderer/renderer-spec.md) §11.10)가 스택마다 `HandwritingRenderer()` 를 만들어 페이지 렌더러의 `strokeRenderer` 로 넘긴다 — 편집 화면 · PDF · 썸네일 공통. dpi 는 생성 인자가 아니라 렌더 시점의 매체 문맥에서 읽는다.
 
-코드 대응: `app/src/main/java/com/starpiece/typen/presentation/rendering/assembly/RenderStackAssembler.kt:assemble`
+코드 대응: `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/assembly/RenderStackAssembler.kt:assemble`
 
 **HandwritingViewModel viewModel 등록**:
 
@@ -900,7 +900,7 @@ graph TD
 
 컨텍스트 횡단 용어(결정론적 브러시 등)의 정의는 [Overview](../../Overview.md) §5.6 이 소유하며 여기서 중복 정의하지 않는다 — 본 표는 모듈 고유 용어만 싣는다.
 
-코드 대응: `app/src/main/java/com/starpiece/typen/application/viewmodel/HandwritingViewModel.kt:LiveStrokeState` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/stroke/BrushProfile.kt:BrushProfile` · `app/src/main/java/com/starpiece/typen/presentation/rendering/StrokePathGenerator.kt:StrokePathGenerator` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/stroke/DeterministicBrush.kt:DeterministicBrush` · `app/src/main/java/com/starpiece/typen/domain/handwriting/model/EraserSize.kt:EraserSize` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/stroke/StrokeInkExtent.kt:StrokeInkExtent`
+코드 대응: `app/src/main/java/com/starpiece/typen/application/viewmodel/HandwritingViewModel.kt:LiveStrokeState` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/stroke/BrushProfile.kt:BrushProfile` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/StrokePathGenerator.kt:StrokePathGenerator` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/stroke/DeterministicBrush.kt:DeterministicBrush` · `app/src/main/java/com/starpiece/typen/domain/handwriting/model/EraserSize.kt:EraserSize` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/stroke/StrokeInkExtent.kt:StrokeInkExtent`
 
 ---
 
@@ -947,7 +947,7 @@ graph TD
 | `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/StrokeElement.kt` | `PageElement` sealed 자식 — 손글씨 스트로크 element (§2.1) |
 | `core/document/src/main/kotlin/com/starpiece/typen/core/document/stroke/StrokePoint.kt` | 필압 포함 스트로크 점 (§2.2) |
 | `core/document/src/main/kotlin/com/starpiece/typen/core/document/body/` | 획 원본 키 · 원본 · LOD · 그릴 점 열 · 원본 조회 / 고정 포트 (정본 [Domain Model Spec](../domain-model/domain-model-spec.md) §12) |
-| `app/src/main/java/com/starpiece/typen/presentation/rendering/BodyResolution.kt` | 그릴 점 열 해석(원본 → LOD) — 렌더러 · 되돌림 강조 공유 (§5.2) |
+| `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/BodyResolution.kt` | 그릴 점 열 해석(원본 → LOD) — 렌더러 · 되돌림 강조 공유 (§5.2) |
 | `core/document/src/main/kotlin/com/starpiece/typen/core/document/stroke/PenType.kt` | 펜 타입 enum + 기본값 SSoT 메서드 (§2.3) |
 | `app/src/main/java/com/starpiece/typen/domain/handwriting/model/PenConfig.kt` | 사용자 펜 설정 (§2.4) |
 | `core/document/src/main/kotlin/com/starpiece/typen/core/document/stroke/BrushProfile.kt` | PenType별 결정론적 렌더링 파라미터 (§2.5) |
@@ -958,11 +958,11 @@ graph TD
 | `core/document/src/main/kotlin/com/starpiece/typen/core/document/stroke/StrokeCurveGeometry.kt` | 획 렌더 곡선 매개변수 — 렌더와 획 잉크 경계 산출의 공통 상수 (§5.3) |
 | `app/src/main/java/com/starpiece/typen/application/viewmodel/HandwritingViewModel.kt` | 실시간 stroke 수집 + 지우개 처리 (§4) |
 | `app/src/main/java/com/starpiece/typen/application/viewmodel/LiveStrokePoints.kt` | 진행 중 획의 덧붙이기 전용 점 목록 (§4.3) |
-| `app/src/main/java/com/starpiece/typen/presentation/rendering/StrokeRenderer.kt` | 손글씨 sub-renderer interface (§5.1) |
-| `app/src/main/java/com/starpiece/typen/presentation/handwriting/rendering/HandwritingRenderer.kt` | `StrokeRenderer` 표준 구현체 (§5.2) |
-| `app/src/main/java/com/starpiece/typen/presentation/rendering/StrokePathGenerator.kt` | Catmull-Rom + variable-width outline Path 생성 (§5.3) |
-| `app/src/main/java/com/starpiece/typen/presentation/handwriting/rendering/BrushPathBuilder.kt` | Path/Paint 산출 단일 SSoT (§5.4) |
+| `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/StrokeRenderer.kt` | 손글씨 sub-renderer interface (§5.1) |
+| `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/handwriting/rendering/HandwritingRenderer.kt` | `StrokeRenderer` 표준 구현체 (§5.2) |
+| `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/StrokePathGenerator.kt` | Catmull-Rom + variable-width outline Path 생성 (§5.3) |
+| `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/handwriting/rendering/BrushPathBuilder.kt` | Path/Paint 산출 단일 SSoT (§5.4) |
 | `app/src/main/java/com/starpiece/typen/presentation/compose/screens/layers/InkPreviewLayer.kt` | 실시간 preview + ERASER 커서 (§5.5) |
 | `app/src/main/java/com/starpiece/typen/presentation/compose/screens/layers/EraserCursorDefaults.kt` | ERASER 커서 스타일 상수 (§5.6) |
 | `app/src/main/java/com/starpiece/typen/di/ViewModelModule.kt` | HandwritingViewModel DI 등록 (§7) |
-| `app/src/main/java/com/starpiece/typen/presentation/rendering/assembly/RenderStackAssembler.kt` | HandwritingRenderer 를 만드는 렌더 스택 조립 (§7) |
+| `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/assembly/RenderStackAssembler.kt` | HandwritingRenderer 를 만드는 렌더 스택 조립 (§7) |

@@ -7,7 +7,7 @@
 | Date | 2026-09-02 |
 | Status | Draft |
 | Scope | 도형(Shape) 모듈 — 6종 도형 생성 · 선택/이동/크기조절/회전 · 스타일(선/채우기) · 렌더링(완성 도형 · 실시간 프리뷰 · 편집 핸들) |
-| Bounded Context | 도형의 생성 · 변형 · 렌더 담당 (`core/document/shape`, `domain/shape`, `presentation/shape`) |
+| Bounded Context | 도형의 생성 · 변형 · 렌더 담당 (`core/document/shape`, `domain/shape`, `core/rendering/shape`) |
 | Related | [Domain Model Spec](../domain-model/domain-model-spec.md) |
 
 ---
@@ -22,7 +22,7 @@
 - 절 번호는 개정 간 안정 유지한다. 재배열·번호 재사용 금지, 신설 절은 말미 추가. (코드 KDoc 의 무버전 인용 "Shape Spec §N" 이 성립하기 위한 전제)
 - `PageElement` 공통 invariant(I-PE1)는 [Domain Model Spec](../domain-model/domain-model-spec.md) 이 정의하며 본 문서는 인용만 한다. Shape 자체 invariant 는 I-SE1(§2.1) 이다. ID 의 의미가 바뀌면 재정의하지 않고 새 ID 를 부여한다.
 - 타 모듈의 책임을 서술하지 않는다. 책임 분배의 정본은 [Overview](../../Overview.md) §4.2 모듈 표이며, 본 문서는 자기 모듈의 의존 관계를 §3.4 Outbound 로만 표현한다.
-- 코드 대응 앵커는 심볼 기반 (`{경로.kt:심볼}`) 으로 적고 라인 번호는 적지 않는다. 경로는 코드 저장소 루트 기준이다 (`app/src/main/java/com/starpiece/typen/…`).
+- 코드 대응 앵커는 심볼 기반 (`{경로.kt:심볼}`) 으로 적고 라인 번호는 적지 않는다. 경로는 코드 저장소 루트 기준이다.
 
 ---
 
@@ -488,15 +488,15 @@ Shape Module 이 의존하는 타 모듈 API입니다. §1.1 이 열거하던 "�
 | 의존 API | 소유 | 코드 대응 |
 |---|---|---|
 | `CoordinateSystem.emuToPixel` / `pointToPixel` (EMU ↔ pixel 변환) | [Layout Engine Spec](../layout-engine/layout-engine-spec.md) | `core/document/src/main/kotlin/com/starpiece/typen/core/document/geometry/CoordinateSystem.kt:CoordinateSystem` |
-| `TypenDocumentSerializer` (.typen 직렬화 / 영속화) | [.typen 형식 Spec](../file-format/file-format-spec.md) | `app/src/main/java/com/starpiece/typen/data/serializer/typen/TypenDocumentSerializer.kt:TypenDocumentSerializer` |
-| `DefaultPageRenderer` (텍스트 / 손글씨 / 이미지 sub-renderer 합성) | [Renderer Spec](../renderer/renderer-spec.md) | `app/src/main/java/com/starpiece/typen/presentation/rendering/DefaultPageRenderer.kt:DefaultPageRenderer` |
+| `TypenDocumentSerializer` (.typen 직렬화 / 영속화) | [.typen 형식 Spec](../file-format/file-format-spec.md) | `core/storage/src/main/kotlin/com/starpiece/typen/core/storage/serializer/typen/TypenDocumentSerializer.kt:TypenDocumentSerializer` |
+| `DefaultPageRenderer` (텍스트 / 손글씨 / 이미지 sub-renderer 합성) | [Renderer Spec](../renderer/renderer-spec.md) | `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/DefaultPageRenderer.kt:DefaultPageRenderer` |
 | `EditorInputLayer` (포인터 입력 어댑터 — 도형 그리기 입력을 `ShapeViewModel.startDrawing` / `updateDrawing` / `commitShape` / `cancelDrawing` 으로 넘긴다. 호출 방향은 어댑터 → 도형이며 도형 모듈 코드는 어댑터에 의존하지 않는다) | 판정 — [Gesture Spec](../gesture/gesture-spec.md) §11.1 (진입 라우팅의 도형 그리기 경로) · §9.2 (그리기 경로의 두 번째 손가락 핸드오프), 배치 — [UI 조립 Spec](../ui-assembly/ui-assembly-spec.md) §14 | `app/src/main/java/com/starpiece/typen/presentation/compose/screens/input/EditorInputLayer.kt:EditorInputLayer` · `app/src/main/java/com/starpiece/typen/presentation/compose/screens/input/ShapeInputHandler.kt:ShapeInputHandler` |
 | `EditorEngine` / `EditorCommand` (Document mutation — Page.overlays 추가 / 교체 / 제거 / 순서 조정) | [Editor Spec](../editor/editor-spec.md) | `app/src/main/java/com/starpiece/typen/domain/editor/EditorEngine.kt:EditorEngine` |
-| `LayoutEngine.hitTestOverlay(document, pageId, pointPageLocal, isCandidate)` (첫 선택 hit — 합성 순서의 역순에서 후보 술어를 만족하는 첫 element. 후보 술어는 기본값 없는 필수 인자, §4.6) | [Layout Engine Spec](../layout-engine/layout-engine-spec.md) §11.2 | `app/src/main/java/com/starpiece/typen/domain/layout/LayoutEngine.kt:hitTestOverlay` |
+| `LayoutEngine.hitTestOverlay(document, pageId, pointPageLocal, isCandidate)` (첫 선택 hit — 합성 순서의 역순에서 후보 술어를 만족하는 첫 element. 후보 술어는 기본값 없는 필수 인자, §4.6) | [Layout Engine Spec](../layout-engine/layout-engine-spec.md) §11.2 | `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/LayoutEngine.kt:hitTestOverlay` |
 | `StackingTier` (도형이 배정받는 겹침 층 값의 단일 권위) · `OverlayReorder` (순서 연산 종류) | [Domain Model Spec](../domain-model/domain-model-spec.md) §3.9 | `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/StackingTier.kt:StackingTier` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/OverlayReorder.kt:OverlayReorder` |
-| `ElementPagePlacement.drawingEndpoint(pointer, page, outsetAt)` (그리기 끝점의 owner 사각형 · 돌출량 안쪽 두 단계 clamp 와 막힌 변 — §4.4) | [Layout Engine Spec](../layout-engine/layout-engine-spec.md) §19.9 | `app/src/main/java/com/starpiece/typen/domain/layout/ElementPagePlacement.kt:drawingEndpoint` |
-| `PageElement.translatedIntoPage(page)` (그리기 확정이 잉크 경계가 owner 페이지 밖인 도형을 페이지 안으로 평행 이동 — §4.4) | [LayoutEngine Spec](../layout-engine/layout-engine-spec.md) §19 (규칙은 [Domain Model Spec](../domain-model/domain-model-spec.md) §5.2 I-P6) | `app/src/main/java/com/starpiece/typen/domain/layout/ElementPageTranslation.kt:translatedIntoPage` |
-| 로깅 포트 `Logger` — 도형 ViewModel 이 생성자로 받는다(기본값 무동작 구현, DI 결선이 실 구현을 넘긴다) | [Foundation Spec](../foundation/foundation-spec.md) §5.3 · §3 FND-INV7 | `app/src/main/java/com/starpiece/typen/domain/common/logging/Logger.kt:Logger` · `app/src/main/java/com/starpiece/typen/application/viewmodel/ShapeViewModel.kt:ShapeViewModel` |
+| `ElementPagePlacement.drawingEndpoint(pointer, page, outsetAt)` (그리기 끝점의 owner 사각형 · 돌출량 안쪽 두 단계 clamp 와 막힌 변 — §4.4) | [Layout Engine Spec](../layout-engine/layout-engine-spec.md) §19.9 | `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/ElementPagePlacement.kt:drawingEndpoint` |
+| `PageElement.translatedIntoPage(page)` (그리기 확정이 잉크 경계가 owner 페이지 밖인 도형을 페이지 안으로 평행 이동 — §4.4) | [LayoutEngine Spec](../layout-engine/layout-engine-spec.md) §19 (규칙은 [Domain Model Spec](../domain-model/domain-model-spec.md) §5.2 I-P6) | `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/ElementPageTranslation.kt:translatedIntoPage` |
+| 로깅 포트 `Logger` — 도형 ViewModel 이 생성자로 받는다(기본값 무동작 구현, DI 결선이 실 구현을 넘긴다) | [Foundation Spec](../foundation/foundation-spec.md) §5.3 · §3 FND-INV7 | `platform/logging/api/src/main/kotlin/com/starpiece/typen/platform/logging/api/Logger.kt:Logger` · `app/src/main/java/com/starpiece/typen/application/viewmodel/ShapeViewModel.kt:ShapeViewModel` |
 
 Shape Module 이 제공하는 API(Inbound)는 §3.3 입니다.
 
@@ -634,7 +634,7 @@ data class LiveShapeState(
 2. `ElementControllerSet.resolve(pageId, point)` 가 이 콜백을 **단 1회** 호출하며, 후보 술어로 "조작 controller 를 가진 종류(도형 · 이미지)이면서 그 controller 가 지금 선택 중이 아닌 element" 를 넘긴다 — 선택 중인 element 의 hit 는 입력 레이어의 라이브 기하(핸들 · 본체) 판정이 먼저 정하므로 결과는 같다. 손글씨는 후보가 아니므로 위 층에 있어도 그 아래 도형 · 이미지의 첫 선택을 가리지 않는다. 반환된 element 의 타입(`ShapeElement` / `ImageElement`)으로 담당 controller 를 선택한다 — controller 별 narrowing hit test 를 두면 합성 순서 정합이 깨지므로(예: Image 가 Shape 위에 겹친 지점에서 ShapeController 가 hit 을 가로챔), 판정은 이 set 1곳에 캡슐화된다. 후보 술어에는 기본값이 없어 누락은 컴파일 오류다.
 3. 선택된 controller 의 선택 콜백(Shape 는 `ShapeViewModel.selectShape` wrap, §4.1)이 호출된다.
 
-**코드 대응**: `app/src/main/java/com/starpiece/typen/domain/layout/LayoutEngine.kt:hitTestOverlay`, `app/src/main/java/com/starpiece/typen/application/viewmodel/element/ElementControllerSet.kt:resolve`.
+**코드 대응**: `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/LayoutEngine.kt:hitTestOverlay`, `app/src/main/java/com/starpiece/typen/application/viewmodel/element/ElementControllerSet.kt:resolve`.
 
 ---
 
@@ -642,7 +642,7 @@ data class LiveShapeState(
 
 ### 5.1 ShapeRenderer interface [계약]
 
-**파일**: `app/src/main/java/com/starpiece/typen/presentation/rendering/ShapeRenderer.kt`
+**파일**: `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/ShapeRenderer.kt`
 
 ```kotlin
 interface ShapeRenderer {
@@ -668,11 +668,11 @@ interface ShapeRenderer {
 
 **chrome 주입 계약**: `renderHandles` 의 `chrome` 은 화면 dp 규격을 표시 시점 viewport 배율로 이미 나눈 값이다 — 길이 3 종 (핸들 반지름 · 핸들 테두리 두께 · 선택 테두리 두께) 은 content px 이고 회전 핸들 오프셋은 page-local EMU 다. 따라서 이 메서드는 배율을 인자로 받지 않으며, 그려진 chrome 은 배율이 몇이든 화면에서 같은 크기다. 규격의 단일 원천과 배율 역보정 산식은 [Editor Spec](../editor/editor-spec.md) §27 이 소유한다. 이 메서드의 호출자는 편집 화면 레이어뿐이며 PDF · 썸네일 렌더 경로는 호출하지 않는다 — 선택 chrome 은 매체 출력물에 나타나지 않는다.
 
-**코드 대응**: `app/src/main/java/com/starpiece/typen/presentation/rendering/ShapeRenderer.kt:ShapeRenderer` · `app/src/main/java/com/starpiece/typen/presentation/rendering/ElementChrome.kt:ResolvedHandleChrome`.
+**코드 대응**: `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/ShapeRenderer.kt:ShapeRenderer` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/ElementChrome.kt:ResolvedHandleChrome`.
 
 ### 5.2 ShapeRendererImpl [계약]
 
-**파일**: `app/src/main/java/com/starpiece/typen/presentation/shape/rendering/ShapeRendererImpl.kt`
+**파일**: `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/shape/rendering/ShapeRendererImpl.kt`
 
 ```kotlin
 class ShapeRendererImpl : ShapeRenderer
@@ -721,7 +721,7 @@ dpi 는 생성 인자가 아니라 세 진입점(`render` · `renderLiveShape` �
 
 **renderHandles**: `HandleRenderer.renderHandles(canvas, bounds, transform, dpi, chrome, includeEdgeMidpoints = true)` 위임(도형은 변 중점을 늘 그린다 — 변 중점을 빼는 것은 기운 crop 의 이미지뿐) — 받은 `chrome` 을 그대로 통과시키고 자체 가공하지 않는다. 핸들 좌표는 `HandlePosition.boundsHandlePositions(bounds, chrome.rotationHandleOffsetEmu, includeEdgeMidpoints = true)` 에서 EMU 로 계산하며, 회전 핸들 오프셋도 `chrome` 이 실어 온다 (렌더가 그리는 회전 핸들 자리와 hit 판정이 읽는 자리가 같은 값을 공유한다).
 
-**코드 대응**: `app/src/main/java/com/starpiece/typen/presentation/shape/rendering/ShapeRendererImpl.kt:ShapeRendererImpl`.
+**코드 대응**: `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/shape/rendering/ShapeRendererImpl.kt:ShapeRendererImpl`.
 
 ### 5.3 ShapeLayer Composable [목표 설계]
 
@@ -824,7 +824,7 @@ geometry (SSoT)
 
 ## 7. DI Configuration [목표 설계]
 
-**파일**: `app/src/main/java/com/starpiece/typen/di/ViewModelModule.kt`, `app/src/main/java/com/starpiece/typen/presentation/compose/screens/editor/EditorDependencies.kt`, `app/src/main/java/com/starpiece/typen/presentation/rendering/assembly/RenderStackAssembler.kt`
+**파일**: `app/src/main/java/com/starpiece/typen/di/ViewModelModule.kt`, `app/src/main/java/com/starpiece/typen/presentation/compose/screens/editor/EditorDependencies.kt`, `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/assembly/RenderStackAssembler.kt`
 
 ```mermaid
 graph TB
@@ -959,8 +959,8 @@ class EditorDependencies(
 | ShapeViewModel | `app/src/main/java/com/starpiece/typen/application/viewmodel/ShapeViewModel.kt` |
 | ElementTransformController / ElementTransformMode / ElementControllerSet (공통 조작 controller) | `app/src/main/java/com/starpiece/typen/application/viewmodel/element/` |
 | ShapeElementRebuilder (변형 산술) | `app/src/main/java/com/starpiece/typen/application/viewmodel/element/ShapeElementRebuilder.kt` |
-| ShapeRenderer 인터페이스 | `app/src/main/java/com/starpiece/typen/presentation/rendering/ShapeRenderer.kt` |
-| ShapeRendererImpl 구현체 | `app/src/main/java/com/starpiece/typen/presentation/shape/rendering/ShapeRendererImpl.kt` |
-| LinePaintConfigurator (LineStyle → Paint 변환 SSoT) | `app/src/main/java/com/starpiece/typen/presentation/rendering/util/LinePaintConfigurator.kt` |
+| ShapeRenderer 인터페이스 | `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/ShapeRenderer.kt` |
+| ShapeRendererImpl 구현체 | `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/shape/rendering/ShapeRendererImpl.kt` |
+| LinePaintConfigurator (LineStyle → Paint 변환 SSoT) | `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/util/LinePaintConfigurator.kt` |
 | LineInkExtent (선 잉크 돌출량 산식 · miter 한도 SSoT) | `core/document/src/main/kotlin/com/starpiece/typen/core/document/shape/LineInkExtent.kt` |
 | ShapeLayer Composable | `app/src/main/java/com/starpiece/typen/presentation/compose/screens/layers/ShapeLayer.kt` |

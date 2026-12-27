@@ -7,7 +7,7 @@
 | Date | 2026-06-11 |
 | Status | Stable |
 | Scope | `.typen` 컨테이너 / `document.json` schema / 다형 직렬화 정책 — wire 형식 한정. 구현(직렬화기 · 파일 I/O · 저장소)은 [Storage Spec](../storage/storage-spec.md) |
-| Bounded Context | `data/serializer/typen` |
+| Bounded Context | `core/storage/serializer/typen` |
 | Related | [Domain Model Spec](../domain-model/domain-model-spec.md), [Storage Spec](../storage/storage-spec.md), [Library Spec](../library/library-spec.md) |
 
 ---
@@ -22,7 +22,7 @@
 - 절 번호는 개정 간 안정 유지한다. 재배열·번호 재사용 금지, 신설 절은 말미 추가. (코드 KDoc 의 무버전 인용 ".typen 형식 Spec §N" 이 성립하기 위한 전제)
 - 모델 계층의 invariant ID (`I-D…` / `I-PP…` / `I-EP…` / `I-FP…` / `I-TF…`) 는 [Domain Model Spec](../domain-model/domain-model-spec.md) 이 정의하며 본 문서는 인용만 한다. 본 문서 자체 invariant 는 wellformedness 검증 항목 `W-1`~`W-16`(§9.1) 와 writer 보장 항목 `WR-1`~`WR-9`(§9.2) 이다. ID 의 의미가 바뀌면 재정의하지 않고 새 ID 를 부여한다.
 - 타 모듈의 책임을 서술하지 않는다. 책임 분배의 정본은 [Overview](../../Overview.md) 의 모듈 지도이며, 본 문서는 자기 모듈의 의존 관계를 §13.2 Outbound 로만 표현한다.
-- 코드 대응 앵커는 심볼 기반 (`{경로.kt:심볼}`) 으로 적고 라인 번호는 적지 않는다. 경로는 코드 저장소 루트 기준이다 (`app/src/main/java/com/starpiece/typen/…`).
+- 코드 대응 앵커는 심볼 기반 (`{경로.kt:심볼}`) 으로 적고 라인 번호는 적지 않는다. 경로는 코드 저장소 루트 기준이다.
 
 ---
 
@@ -125,7 +125,7 @@ wire 2.x 파일은 1 · 2 · 5 · 6 만 담는다(획 점은 `document.json` 안
 - 원본 · LOD 항목 먼저: 큰 binary 를 앞에 배치하여 streaming reader 친화
 - `manifest.json` 마지막: writer 가 모든 part 의 SHA-256 누적 후 작성 가능 (1-pass)
 
-코드 대응: `app/src/main/java/com/starpiece/typen/data/serializer/typen/FormatDetector.kt:verifyMagic`(3.0 reader 첫 entry 강제) · `app/src/main/java/com/starpiece/typen/data/serializer/typen/FormatDetector.kt:verifyFirstEntry`(첫 entry 판정 지점 — magic 판정 · 2.x reader 공통) · `app/src/main/java/com/starpiece/typen/data/serializer/typen/v2/TypenV2Reader.kt:readAllEntries`(2.x reader 첫 entry 강제) · `app/src/main/java/com/starpiece/typen/data/serializer/typen/v3/TypenV3Writer.kt:write`(writer 순서 보장)
+코드 대응: `core/storage/src/main/kotlin/com/starpiece/typen/core/storage/serializer/typen/FormatDetector.kt:verifyMagic`(3.0 reader 첫 entry 강제) · `core/storage/src/main/kotlin/com/starpiece/typen/core/storage/serializer/typen/FormatDetector.kt:verifyFirstEntry`(첫 entry 판정 지점 — magic 판정 · 2.x reader 공통) · `core/storage/src/main/kotlin/com/starpiece/typen/core/storage/serializer/typen/v2/TypenV2Reader.kt:readAllEntries`(2.x reader 첫 entry 강제) · `core/storage/src/main/kotlin/com/starpiece/typen/core/storage/serializer/typen/v3/TypenV3Writer.kt:write`(writer 순서 보장)
 
 ### 3.2 ZIP 인코딩 [목표 설계]
 
@@ -221,7 +221,7 @@ DEFLATE level 6 근거: 압축비/속도 균형. `media/*` · `lod/*.webp` 는 P
 
 writer(`TypenDocumentSerializer.serialize`)는 `createdAt` 과 `modifiedAt` 에 매 저장마다 같은 `Instant.now()` 값을 주입합니다 — 두 필드가 다른 시각을 갖는 것은 이 모델의 정상 상태가 아닙니다 (문서의 최초 생성 시각은 `Document.metadata` 가 별도로 보유하며, manifest 의 두 필드는 그 값을 승계하지 않습니다).
 
-코드 대응: `app/src/main/java/com/starpiece/typen/data/serializer/typen/TypenManifest.kt:TypenManifest`
+코드 대응: `core/storage/src/main/kotlin/com/starpiece/typen/core/storage/serializer/typen/TypenManifest.kt:TypenManifest`
 
 ### 5.3 필드 정의 [계약]
 
@@ -237,7 +237,7 @@ writer(`TypenDocumentSerializer.serialize`)는 `createdAt` 과 `modifiedAt` 에 
 | `modifiedAt` | string | O | 기본값 `""` | ISO-8601 UTC | 저장 시점 갱신 — writer 는 `createdAt` 과 동일 시각 주입 (§5.2) |
 | `parts` | array | O | 기본값 빈 배열 | 빈 배열 허용 | document.json + media/* (+ 3.0 의 lod/* · pages/*) 의 메타데이터 |
 
-코드 대응: `app/src/main/java/com/starpiece/typen/data/serializer/typen/TypenManifest.kt:TypenManifest`
+코드 대응: `core/storage/src/main/kotlin/com/starpiece/typen/core/storage/serializer/typen/TypenManifest.kt:TypenManifest`
 
 ### 5.4 parts 항목 (TypenPartEntry) [목표 설계]
 
@@ -288,7 +288,7 @@ fun serialize(document: Document, output: OutputStream) {
 }
 ```
 
-코드 대응: `app/src/main/java/com/starpiece/typen/data/serializer/typen/TypenDocumentSerializer.kt:serialize` · `app/src/main/java/com/starpiece/typen/data/serializer/typen/TypenPartEntry.kt:TypenPartEntry` · `app/src/main/java/com/starpiece/typen/data/repository/LocalDocumentRepository.kt:saveDocument` (트리거 경로)
+코드 대응: `core/storage/src/main/kotlin/com/starpiece/typen/core/storage/serializer/typen/TypenDocumentSerializer.kt:serialize` · `core/storage/src/main/kotlin/com/starpiece/typen/core/storage/serializer/typen/TypenPartEntry.kt:TypenPartEntry` · `core/storage/src/main/kotlin/com/starpiece/typen/core/storage/repository/LocalDocumentRepository.kt:saveDocument` (트리거 경로)
 
 #### 5.6.3 책임 분배 (SRP) [목표 설계]
 
@@ -336,7 +336,7 @@ reader 는 불일치를 즉시 수정하기 위해 추가 쓰기를 발생시키
 - wire 3.x 앱은 4.x 파일을 Major 불일치로 거부합니다(§1.2). wire 4.0 앱은 4.1 파일을 열되 수식 키를 버린다(§1.2 · §6.5.2).
 - wire `"2.6"` 이하 reader 는 `pageSettings` 의 `orientation` 키 부재를 자기 기본값으로 읽고 `pageSize` 를 원값 그대로 소비하므로, 가로 page 도 실효 치수 그대로 같은 그림을 냅니다 (forward — §6.7). wire 2.x 앱은 3.0 파일을 Major 불일치로 거부합니다.
 
-코드 대응: `app/src/main/java/com/starpiece/typen/data/serializer/typen/TypenDocumentSerializer.kt:openCommon` · `app/src/main/java/com/starpiece/typen/data/serializer/typen/v2/TypenV2Reader.kt:verifyMajor` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/version/TypenFormatVersion.kt:CURRENT`
+코드 대응: `core/storage/src/main/kotlin/com/starpiece/typen/core/storage/serializer/typen/TypenDocumentSerializer.kt:openCommon` · `core/storage/src/main/kotlin/com/starpiece/typen/core/storage/serializer/typen/v2/TypenV2Reader.kt:verifyMajor` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/version/TypenFormatVersion.kt:CURRENT`
 
 ---
 
@@ -408,7 +408,7 @@ fun createDefaultJson(): Json = Json {
 | `PermanentPage` | `@SerialName("permanent")` | `"permanent"` |
 | `EphemeralPage` | `@SerialName("ephemeral")` | `"ephemeral"` |
 
-코드 대응: `app/src/main/java/com/starpiece/typen/data/serializer/typen/TypenDocumentSerializer.kt:createDefaultJson` (§8.2 와 동일 설정 — 본 절은 `Page` sealed 자식 discriminator 에 한정 서술)
+코드 대응: `core/storage/src/main/kotlin/com/starpiece/typen/core/storage/serializer/typen/TypenDocumentSerializer.kt:createDefaultJson` (§8.2 와 동일 설정 — 본 절은 `Page` sealed 자식 discriminator 에 한정 서술)
 
 #### 6.2.2 PermanentPage [계약]
 
@@ -787,7 +787,7 @@ sealed interface PageElement {
 
 **`zOrder` writer 정책 — 겹침 층 값**: writer 는 `zOrder` 에 element 종류가 속한 겹침 층 값만 기록합니다 — `"shape"` · `"image"` 는 `0`(도형·이미지 층), `"stroke"` 는 `1`(손글씨 층) ([Domain Model Spec](../domain-model/domain-model-spec.md) §3.9 · I-PE3). 같은 층 안의 앞뒤는 `overlays` 배열 순서로 표현하며(I-PE4), 층 값을 지킨 파일의 렌더 순서는 위 표의 규정("`zOrder` 오름차순, 같은 값은 배열 순서") 그대로입니다. reader 는 값 범위를 강제하지 않습니다 — 층 값을 어긴 파일(모든 element 를 `0` 으로 쓴 구 writer 의 파일 포함)은 로드 시 겹침 층 관용 정규화로 흡수하며, 층 안의 앞뒤는 파일의 렌더 순서를 보존하되 손글씨는 도형·이미지 위로 옵니다 (§8.2).
 
-코드 대응: `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/PageElement.kt:PageElement` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/StackingTier.kt:StackingTier` · `app/src/main/java/com/starpiece/typen/data/serializer/typen/v3/OverlayWireV3Serializer.kt:OverlayWireV3Serializer` · `app/src/main/java/com/starpiece/typen/data/serializer/typen/OverlayWireSerializer.kt:OverlayWireSerializer` · `app/src/main/java/com/starpiece/typen/data/serializer/typen/OverlayWireTypes.kt:OverlayWireTypes`
+코드 대응: `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/PageElement.kt:PageElement` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/StackingTier.kt:StackingTier` · `core/storage/src/main/kotlin/com/starpiece/typen/core/storage/serializer/typen/v3/OverlayWireV3Serializer.kt:OverlayWireV3Serializer` · `core/storage/src/main/kotlin/com/starpiece/typen/core/storage/serializer/typen/OverlayWireSerializer.kt:OverlayWireSerializer` · `core/storage/src/main/kotlin/com/starpiece/typen/core/storage/serializer/typen/OverlayWireTypes.kt:OverlayWireTypes`
 
 #### 6.6.2 StrokeElement [계약]
 
@@ -864,7 +864,7 @@ JSON:
 
 **점 범위 (2.x reader)**: 점에서 원점을 뺀 상대 좌표가 `Long` 을 넘거나, LOD 좌표(`Int`)에 담을 수 없으면 손상 문서로 거부합니다(`DeserializationException`) — 잘라서 모양을 바꾸지 않는다. `bounds` 는 점의 최소 · 최대이므로 정상 파일의 상대 좌표는 0 이상이고 획 폭 · 높이 이하다.
 
-코드 대응: `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/StrokeElement.kt:StrokeElement` · `app/src/main/java/com/starpiece/typen/data/serializer/typen/v3/OverlayWireV3Serializer.kt:StrokeWire3` · `app/src/main/java/com/starpiece/typen/data/serializer/typen/OverlayWireSerializer.kt:StrokeWire` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/stroke/StrokePoint.kt:StrokePoint` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/stroke/PenType.kt:PenType`
+코드 대응: `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/StrokeElement.kt:StrokeElement` · `core/storage/src/main/kotlin/com/starpiece/typen/core/storage/serializer/typen/v3/OverlayWireV3Serializer.kt:StrokeWire3` · `core/storage/src/main/kotlin/com/starpiece/typen/core/storage/serializer/typen/OverlayWireSerializer.kt:StrokeWire` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/stroke/StrokePoint.kt:StrokePoint` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/stroke/PenType.kt:PenType`
 
 #### 6.6.3 ShapeElement [계약]
 
@@ -1084,7 +1084,7 @@ JSON (writer 는 `encodeDefaults` + `explicitNulls` 로 `style` 키를 항상 �
 
 `referenceKey` 는 `media/` 디렉토리 안 ZIP entry name 과 정확히 일치합니다 (§7).
 
-코드 대응: `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/ImageElement.kt:ImageElement` · `app/src/main/java/com/starpiece/typen/data/serializer/typen/v3/OverlayWireV3Serializer.kt:ImageWire3` · `app/src/main/java/com/starpiece/typen/data/serializer/typen/v3/OverlayWireV3Serializer.kt:ImageLodWire` · `app/src/main/java/com/starpiece/typen/data/serializer/typen/OverlayWireSerializer.kt:ImageWire` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/image/ImageStyle.kt:ImageStyle` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/image/ImageStyle.kt:ImageCrop`
+코드 대응: `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/ImageElement.kt:ImageElement` · `core/storage/src/main/kotlin/com/starpiece/typen/core/storage/serializer/typen/v3/OverlayWireV3Serializer.kt:ImageWire3` · `core/storage/src/main/kotlin/com/starpiece/typen/core/storage/serializer/typen/v3/OverlayWireV3Serializer.kt:ImageLodWire` · `core/storage/src/main/kotlin/com/starpiece/typen/core/storage/serializer/typen/OverlayWireSerializer.kt:ImageWire` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/image/ImageStyle.kt:ImageStyle` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/image/ImageStyle.kt:ImageCrop`
 
 ### 6.7 PageSettings [계약]
 
@@ -1281,7 +1281,7 @@ writer 와 reader 는 이미지 `mimeType` 을 검사하지 않습니다 — wri
 
 이 앱의 이전 판이 쓴 문서에는 표 밖 MIME 의 이미지(예: GIF · HEIC 바이트가 `png` 확장자 · 그 MIME 으로 기록된 항목)가 있을 수 있습니다 — 위 첫 문단대로 그대로 읽고, 저장할 때도 다시 쓰지 않습니다(이름 · type 그대로). 그런 항목의 확장자는 바이트 형식을 보장하지 않습니다.
 
-코드 대응: `app/src/main/java/com/starpiece/typen/data/serializer/typen/v3/TypenV3Writer.kt:writeMedia` · `app/src/main/java/com/starpiece/typen/data/serializer/typen/OverlayWireSerializer.kt:ImageWire` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/body/BodyKey.kt:newMedia` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/format/MediaFormat.kt:MediaFormat` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/format/TypenMedia.kt:TypenMedia` · `app/src/main/java/com/starpiece/typen/presentation/image/intake/BitmapImageIntake.kt:BitmapImageIntake`
+코드 대응: `core/storage/src/main/kotlin/com/starpiece/typen/core/storage/serializer/typen/v3/TypenV3Writer.kt:writeMedia` · `core/storage/src/main/kotlin/com/starpiece/typen/core/storage/serializer/typen/OverlayWireSerializer.kt:ImageWire` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/body/BodyKey.kt:newMedia` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/format/MediaFormat.kt:MediaFormat` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/format/TypenMedia.kt:TypenMedia` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/image/intake/BitmapImageIntake.kt:BitmapImageIntake`
 
 ### 7.3 압축 [목표 설계]
 
@@ -1336,7 +1336,7 @@ fun createDefaultJson(): Json = Json {
 - **겹침 층 관용 정규화**: `document.json` 을 역직렬화한 직후, reader 는 각 `PermanentPage.overlays` 를 겹침 층 규칙(§6.6.1)으로 정규화합니다. `zOrder` 가 겹침 층 값과 다른 element 가 하나라도 있는 page 는, 파일의 `zOrder` 로 구한 렌더 순서(오름차순, 같은 값은 배열 순서)를 층별로 보존한 채 배열을 그 순서로 다시 쓰고 각 element 의 `zOrder` 를 층 값으로 맞춥니다 — 모든 element 가 `0` 인 파일은 배열 순서가 그대로이고 손글씨만 `1` 이 됩니다. 이미 층 값을 지킨 page 는 그대로 통과합니다. 정규화는 메모리 안에서만 일어나며 reader 는 파일을 다시 쓰지 않습니다 — 정규형은 그 문서를 다시 저장하는 쓰기(편집 뒤 저장 · 이름 변경처럼 읽은 뒤 저장하는 경로)에만 실립니다. 표준 read(`open`)와 복구 전용 read(`openForRecovery`, §9.3)가 두 판의 reader 에서 같은 정규화를 거치며, 관계 invariant 검증(§9.1)은 정규화된 문서에 대해 수행됩니다. 정규화 규칙(층 배정 · 순서 보존 · 인스턴스 보존)의 정본은 [Domain Model Spec](../domain-model/domain-model-spec.md) §3.9 이며, 본 절은 그 적용 지점이 reader(두 판 각각의 `document.json` 해석 직후)라는 사실만 규정합니다.
 - **명시적 null 직렬화**: `explicitNulls` 는 kotlinx.serialization JSON 기본값 (`true`) 을 별도 설정 없이 사용합니다 — nullable 필드의 null 값이 키 생략이 아닌 명시적 `null` 로 직렬화됩니다 (§6.6.4 `ImageStyle.border` / `crop` 의 null 명시 wire 형상의 근거).
 
-코드 대응: `app/src/main/java/com/starpiece/typen/data/serializer/typen/TypenDocumentSerializer.kt:createDefaultJson` · `app/src/main/java/com/starpiece/typen/data/serializer/typen/v3/TypenV3Reader.kt:read` · `app/src/main/java/com/starpiece/typen/data/serializer/typen/v2/TypenV2Reader.kt:read`(겹침 층 관용 정규화 적용 지점) · `core/document/src/main/kotlin/com/starpiece/typen/core/document/OverlayStackNormalization.kt:normalizedStacking`
+코드 대응: `core/storage/src/main/kotlin/com/starpiece/typen/core/storage/serializer/typen/TypenDocumentSerializer.kt:createDefaultJson` · `core/storage/src/main/kotlin/com/starpiece/typen/core/storage/serializer/typen/v3/TypenV3Reader.kt:read` · `core/storage/src/main/kotlin/com/starpiece/typen/core/storage/serializer/typen/v2/TypenV2Reader.kt:read`(겹침 층 관용 정규화 적용 지점) · `core/document/src/main/kotlin/com/starpiece/typen/core/document/OverlayStackNormalization.kt:normalizedStacking`
 
 ### 8.3 formatVersion bump 정책 [목표 설계]
 
@@ -1470,11 +1470,11 @@ writer 는 직렬화 전 Domain Model invariant (§9.1 의 Domain 항목들) 을
 
 ## 13. 공개 인터페이스 [계약]
 
-본 명세가 규정하는 wire 형식의 공개 표면은 `.typen` 직렬화기 하나로 수렴합니다 — 대표 심볼은 `app/src/main/java/com/starpiece/typen/data/serializer/typen/TypenDocumentSerializer.kt:TypenDocumentSerializer` 이며, 진입 표면(§13.1)과 직렬화 대상 모델 의존(§13.2)으로 나누어 규정합니다.
+본 명세가 규정하는 wire 형식의 공개 표면은 `.typen` 직렬화기 하나로 수렴합니다 — 대표 심볼은 `core/storage/src/main/kotlin/com/starpiece/typen/core/storage/serializer/typen/TypenDocumentSerializer.kt:TypenDocumentSerializer` 이며, 진입 표면(§13.1)과 직렬화 대상 모델 의존(§13.2)으로 나누어 규정합니다.
 
 ### 13.1 Inbound — wire 형식의 진입 표면 [계약]
 
-`.typen` wire 형식을 실제로 읽고 쓰는 코드 표면입니다 — `DocumentSerializer`(`app/src/main/java/com/starpiece/typen/data/serializer/DocumentSerializer.kt:DocumentSerializer`) 인터페이스와 그 `.typen` 구현체(`TypenDocumentSerializer`)의 공개 API, 그리고 그 앞단의 형식 식별 진입점입니다.
+`.typen` wire 형식을 실제로 읽고 쓰는 코드 표면입니다 — `DocumentSerializer`(`core/storage/src/main/kotlin/com/starpiece/typen/core/storage/serializer/DocumentSerializer.kt:DocumentSerializer`) 인터페이스와 그 `.typen` 구현체(`TypenDocumentSerializer`)의 공개 API, 그리고 그 앞단의 형식 식별 진입점입니다.
 
 | 메서드 | 시그니처 | 역할 |
 |---|---|---|
@@ -1487,7 +1487,7 @@ writer 는 직렬화 전 Domain Model invariant (§9.1 의 Domain 항목들) 을
 
 이 표면을 부르는 생산 코드는 문서 저장소(`serialize` · `open` — [Storage Spec](../storage/storage-spec.md) §2.1 · §7), 복구 사이드카 저장소(`serialize` · `openForRecovery` — [Library Spec](../library/library-spec.md) §9.2), Import 의 스테이징 복사 · 검사 게이트(`verifyHead` · `verifyMagic` — [Library Spec](../library/library-spec.md) §7.1)입니다. import 수용/거부 판정 권위와 그 게이트 규칙의 정본은 [Overview](../../Overview.md) §5.2 가 소유하며(게이트의 순서 · 예외는 [Library Spec](../library/library-spec.md) §7 — 본 문서의 Bounded Context 밖입니다), 본 문서는 그 판정이 소비하는 wire 표면만 규정합니다.
 
-코드 대응: `app/src/main/java/com/starpiece/typen/data/serializer/typen/TypenDocumentSerializer.kt:serialize` · `app/src/main/java/com/starpiece/typen/data/serializer/typen/TypenDocumentSerializer.kt:open` · `app/src/main/java/com/starpiece/typen/data/serializer/typen/TypenDocumentSerializer.kt:openForRecovery` · `app/src/main/java/com/starpiece/typen/data/serializer/DocumentSerializer.kt:OpenMode` · `app/src/main/java/com/starpiece/typen/data/serializer/typen/FormatDetector.kt:verifyMagic` · `app/src/main/java/com/starpiece/typen/data/serializer/typen/FormatDetector.kt:verifyHead` · `app/src/main/java/com/starpiece/typen/data/serializer/typen/TypenFormat.kt:CURRENT_FORMAT_VERSION` · `app/src/main/java/com/starpiece/typen/data/serializer/typen/v3/TypenV3Writer.kt:collectImages` · `app/src/main/java/com/starpiece/typen/data/repository/LocalDocumentRepository.kt:saveDocument` · `app/src/main/java/com/starpiece/typen/data/library/SidecarRecoverySnapshotStore.kt:record` · `app/src/main/java/com/starpiece/typen/data/library/LocalLibraryRepository.kt:importFromStream`
+코드 대응: `core/storage/src/main/kotlin/com/starpiece/typen/core/storage/serializer/typen/TypenDocumentSerializer.kt:serialize` · `core/storage/src/main/kotlin/com/starpiece/typen/core/storage/serializer/typen/TypenDocumentSerializer.kt:open` · `core/storage/src/main/kotlin/com/starpiece/typen/core/storage/serializer/typen/TypenDocumentSerializer.kt:openForRecovery` · `core/storage/src/main/kotlin/com/starpiece/typen/core/storage/serializer/DocumentSerializer.kt:OpenMode` · `core/storage/src/main/kotlin/com/starpiece/typen/core/storage/serializer/typen/FormatDetector.kt:verifyMagic` · `core/storage/src/main/kotlin/com/starpiece/typen/core/storage/serializer/typen/FormatDetector.kt:verifyHead` · `core/storage/src/main/kotlin/com/starpiece/typen/core/storage/serializer/typen/TypenFormat.kt:CURRENT_FORMAT_VERSION` · `core/storage/src/main/kotlin/com/starpiece/typen/core/storage/serializer/typen/v3/TypenV3Writer.kt:collectImages` · `core/storage/src/main/kotlin/com/starpiece/typen/core/storage/repository/LocalDocumentRepository.kt:saveDocument` · `app/src/main/java/com/starpiece/typen/data/library/SidecarRecoverySnapshotStore.kt:record` · `app/src/main/java/com/starpiece/typen/data/library/LocalLibraryRepository.kt:importFromStream`
 
 ### 13.2 Outbound — 직렬화 대상 모델 [계약]
 
@@ -1506,14 +1506,14 @@ writer 는 직렬화 전 Domain Model invariant (§9.1 의 Domain 항목들) 을
 
 | 용어 | 정의 (이 컨텍스트에서의 의미) | 코드 대응 |
 |---|---|---|
-| part | manifest.json 의 `parts` 배열 항목 1개 — ZIP entry(`document.json` · `media/*` · `lod/*.webp` · `pages/*`) 의 이름·타입·필수 여부·체크섬을 담는 메타데이터 (§5.4) | `app/src/main/java/com/starpiece/typen/data/serializer/typen/TypenPartEntry.kt:TypenPartEntry` |
-| manifest | `.typen` ZIP 의 마지막 entry(`manifest.json`) — 형식 식별자·버전·displayName 캐시·parts 인덱스를 담는 최상위 스키마 (§5) | `app/src/main/java/com/starpiece/typen/data/serializer/typen/TypenManifest.kt:TypenManifest` |
-| discriminator | sealed 다형 직렬화의 JSON 판별 키 — 본 명세 전 sealed 계층에서 공통으로 `"type"`(overlay 갈래 이름도 같은 키를 읽어 쓴다) (§8.1) | `app/src/main/java/com/starpiece/typen/data/serializer/typen/TypenDocumentSerializer.kt:createDefaultJson` |
-| referenceKey | `ImageElement` 가 자신이 참조하는 `media/*` entry 이름을 가리키는 식별자(모델의 원본 키 `raw`) — ZIP entry name 과 정확히 일치해야 함 (§7.1, W-10) | `app/src/main/java/com/starpiece/typen/data/serializer/typen/OverlayWireSerializer.kt:ImageWire` |
-| Loose Major 호환 | reader 가 `manifest.formatVersion` 의 major 로만 판을 고르고 minor 차이는 `ignoreUnknownKeys` 로 안전 흡수하는 호환성 정책 (§1.2·§5.7·§8.3, W-1) | `app/src/main/java/com/starpiece/typen/data/serializer/typen/TypenDocumentSerializer.kt:openCommon` |
-| 본문 항목 · LOD 항목 | (3.0) 페이지 하나의 획 원본 · 획 LOD 를 레코드로 담은 `pages/{pageId}/strokes` · `pages/{pageId}/lod` (§16.1) | `app/src/main/java/com/starpiece/typen/data/serializer/typen/v3/TypenV3Entries.kt:TypenV3Entries` |
-| 레코드 | (3.0) 본문 · LOD 항목 안의 획 하나 — 원본 키 이름과 payload. 앞뒤 레코드와 무관하게 바이트 그대로 옮길 수 있다 (§17) | `app/src/main/java/com/starpiece/typen/data/serializer/typen/v3/RecordEntryCodec.kt:RecordEntryCodec` |
-| 이미지 LOD 항목 | (3.0) 이미지 하나의 부호화된 LOD — `lod/{media 파일 이름}.webp` (§16.1) | `app/src/main/java/com/starpiece/typen/data/serializer/typen/v3/TypenV3Entries.kt:imageLod` |
+| part | manifest.json 의 `parts` 배열 항목 1개 — ZIP entry(`document.json` · `media/*` · `lod/*.webp` · `pages/*`) 의 이름·타입·필수 여부·체크섬을 담는 메타데이터 (§5.4) | `core/storage/src/main/kotlin/com/starpiece/typen/core/storage/serializer/typen/TypenPartEntry.kt:TypenPartEntry` |
+| manifest | `.typen` ZIP 의 마지막 entry(`manifest.json`) — 형식 식별자·버전·displayName 캐시·parts 인덱스를 담는 최상위 스키마 (§5) | `core/storage/src/main/kotlin/com/starpiece/typen/core/storage/serializer/typen/TypenManifest.kt:TypenManifest` |
+| discriminator | sealed 다형 직렬화의 JSON 판별 키 — 본 명세 전 sealed 계층에서 공통으로 `"type"`(overlay 갈래 이름도 같은 키를 읽어 쓴다) (§8.1) | `core/storage/src/main/kotlin/com/starpiece/typen/core/storage/serializer/typen/TypenDocumentSerializer.kt:createDefaultJson` |
+| referenceKey | `ImageElement` 가 자신이 참조하는 `media/*` entry 이름을 가리키는 식별자(모델의 원본 키 `raw`) — ZIP entry name 과 정확히 일치해야 함 (§7.1, W-10) | `core/storage/src/main/kotlin/com/starpiece/typen/core/storage/serializer/typen/OverlayWireSerializer.kt:ImageWire` |
+| Loose Major 호환 | reader 가 `manifest.formatVersion` 의 major 로만 판을 고르고 minor 차이는 `ignoreUnknownKeys` 로 안전 흡수하는 호환성 정책 (§1.2·§5.7·§8.3, W-1) | `core/storage/src/main/kotlin/com/starpiece/typen/core/storage/serializer/typen/TypenDocumentSerializer.kt:openCommon` |
+| 본문 항목 · LOD 항목 | (3.0) 페이지 하나의 획 원본 · 획 LOD 를 레코드로 담은 `pages/{pageId}/strokes` · `pages/{pageId}/lod` (§16.1) | `core/storage/src/main/kotlin/com/starpiece/typen/core/storage/serializer/typen/v3/TypenV3Entries.kt:TypenV3Entries` |
+| 레코드 | (3.0) 본문 · LOD 항목 안의 획 하나 — 원본 키 이름과 payload. 앞뒤 레코드와 무관하게 바이트 그대로 옮길 수 있다 (§17) | `core/storage/src/main/kotlin/com/starpiece/typen/core/storage/serializer/typen/v3/RecordEntryCodec.kt:RecordEntryCodec` |
+| 이미지 LOD 항목 | (3.0) 이미지 하나의 부호화된 LOD — `lod/{media 파일 이름}.webp` (§16.1) | `core/storage/src/main/kotlin/com/starpiece/typen/core/storage/serializer/typen/v3/TypenV3Entries.kt:imageLod` |
 | wellformedness | 역직렬화된 `Document` 가 만족해야 하는 관계 invariant 전체 — reader 가 `DocumentValidator.validate` 로 검증하는 대상 (§9.1) | `core/document/src/main/kotlin/com/starpiece/typen/core/document/validation/DocumentValidator.kt:validate` |
 
 컨텍스트 횡단 용어 (EMU, page-local 좌표, 결정론성 등) 의 정의는 [Overview](../../Overview.md) 가 소유하며 여기서 중복 정의하지 않습니다.
@@ -1522,14 +1522,14 @@ writer 는 직렬화 전 Domain Model invariant (§9.1 의 Domain 항목들) 을
 
 | 코드 위치 | 역할 |
 |---|---|
-| `app/src/main/java/com/starpiece/typen/data/serializer/typen/TypenDocumentSerializer.kt` | wire 형식 진입 파사드 (§3~§9) — `serialize` / `open` / `openForRecovery` / `createDefaultJson` |
-| `app/src/main/java/com/starpiece/typen/data/serializer/typen/v3/` | 3.0 writer · reader · overlay 형상 · 레코드 부호 · 항목 이름 (§16 · §17) |
-| `app/src/main/java/com/starpiece/typen/data/serializer/typen/v2/TypenV2Reader.kt` | 2.x reader (§18) |
-| `app/src/main/java/com/starpiece/typen/data/serializer/typen/TypenManifest.kt` | manifest.json 최상위 스키마 (§5.2·§5.3) |
-| `app/src/main/java/com/starpiece/typen/data/serializer/typen/TypenPartEntry.kt` | parts 배열 항목 스키마 (§5.4) |
-| `app/src/main/java/com/starpiece/typen/data/serializer/typen/TypenFormat.kt` | 형식 상수 SSoT — 확장자·MIME·entry 이름·체크섬 규칙 (§2·§7.4). 확장자 · MIME · media 접두는 domain 정의를 가리킨다 |
+| `core/storage/src/main/kotlin/com/starpiece/typen/core/storage/serializer/typen/TypenDocumentSerializer.kt` | wire 형식 진입 파사드 (§3~§9) — `serialize` / `open` / `openForRecovery` / `createDefaultJson` |
+| `core/storage/src/main/kotlin/com/starpiece/typen/core/storage/serializer/typen/v3/` | 3.0 writer · reader · overlay 형상 · 레코드 부호 · 항목 이름 (§16 · §17) |
+| `core/storage/src/main/kotlin/com/starpiece/typen/core/storage/serializer/typen/v2/TypenV2Reader.kt` | 2.x reader (§18) |
+| `core/storage/src/main/kotlin/com/starpiece/typen/core/storage/serializer/typen/TypenManifest.kt` | manifest.json 최상위 스키마 (§5.2·§5.3) |
+| `core/storage/src/main/kotlin/com/starpiece/typen/core/storage/serializer/typen/TypenPartEntry.kt` | parts 배열 항목 스키마 (§5.4) |
+| `core/storage/src/main/kotlin/com/starpiece/typen/core/storage/serializer/typen/TypenFormat.kt` | 형식 상수 SSoT — 확장자·MIME·entry 이름·체크섬 규칙 (§2·§7.4). 확장자 · MIME · media 접두는 domain 정의를 가리킨다 |
 | `core/document/src/main/kotlin/com/starpiece/typen/core/document/format/MediaFormat.kt` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/format/TypenMedia.kt` | 새 이미지의 형식 집합 · media 항목 이름 규칙 (§7.1 · §7.2) |
-| `app/src/main/java/com/starpiece/typen/data/serializer/typen/FormatDetector.kt` | magic bytes 단일 식별 · 첫 entry 판정 지점 · 스테이징 앞부분 판정 (§2.3 · §2.4) |
+| `core/storage/src/main/kotlin/com/starpiece/typen/core/storage/serializer/typen/FormatDetector.kt` | magic bytes 단일 식별 · 첫 entry 판정 지점 · 스테이징 앞부분 판정 (§2.3 · §2.4) |
 | `core/document/src/main/kotlin/com/starpiece/typen/core/document/version/TypenFormatVersion.kt` | wire 버전 값 타입 · 현행 버전 (§5.7·§8.3) |
 | `core/document/src/main/kotlin/com/starpiece/typen/core/document/version/TypenFormatVersionSerializer.kt` | `TypenFormatVersion` ↔ JSON String 커스텀 Serializer |
 | `core/document/src/main/kotlin/com/starpiece/typen/core/document/validation/DocumentValidator.kt` | reader 가 deserialize 직후 호출하는 관계 invariant 검증 (§9.1) |
@@ -1542,7 +1542,7 @@ writer 는 직렬화 전 Domain Model invariant (§9.1 의 Domain 항목들) 을
 
 형식 4.x 는 이 절의 컨테이너 구조를 그대로 쓴다 — 이 절과 §17 의 "3.0" 은 컨테이너 세대 이름이며 wire Major 3 · 4 를 함께 가리킨다(§5.7).
 
-코드 대응(대표 앵커 — 항목 이름 · writer · reader): `app/src/main/java/com/starpiece/typen/data/serializer/typen/v3/TypenV3Entries.kt:TypenV3Entries` · `app/src/main/java/com/starpiece/typen/data/serializer/typen/v3/TypenV3Writer.kt:write` · `app/src/main/java/com/starpiece/typen/data/serializer/typen/v3/TypenV3Reader.kt:read`
+코드 대응(대표 앵커 — 항목 이름 · writer · reader): `core/storage/src/main/kotlin/com/starpiece/typen/core/storage/serializer/typen/v3/TypenV3Entries.kt:TypenV3Entries` · `core/storage/src/main/kotlin/com/starpiece/typen/core/storage/serializer/typen/v3/TypenV3Writer.kt:write` · `core/storage/src/main/kotlin/com/starpiece/typen/core/storage/serializer/typen/v3/TypenV3Reader.kt:read`
 
 ### 16.1 항목 [계약]
 
@@ -1555,29 +1555,29 @@ writer 는 직렬화 전 Domain Model invariant (§9.1 의 Domain 항목들) 을
 
 획이 없는 페이지는 페이지 항목이 없다. `document.json` 의 획 객체는 `body`(원본 키 이름 — 레코드의 key), 이미지 객체는 `lod`(§6.6.4)를 싣는다.
 
-코드 대응: `app/src/main/java/com/starpiece/typen/data/serializer/typen/v3/TypenV3Entries.kt:pageStrokes` · `app/src/main/java/com/starpiece/typen/data/serializer/typen/v3/TypenV3Entries.kt:pageLod` · `app/src/main/java/com/starpiece/typen/data/serializer/typen/v3/TypenV3Entries.kt:imageLod` · `app/src/main/java/com/starpiece/typen/data/serializer/typen/v3/OverlayWireV3Serializer.kt:StrokeWire3` · `app/src/main/java/com/starpiece/typen/data/serializer/typen/v3/OverlayWireV3Serializer.kt:ImageWire3`
+코드 대응: `core/storage/src/main/kotlin/com/starpiece/typen/core/storage/serializer/typen/v3/TypenV3Entries.kt:pageStrokes` · `core/storage/src/main/kotlin/com/starpiece/typen/core/storage/serializer/typen/v3/TypenV3Entries.kt:pageLod` · `core/storage/src/main/kotlin/com/starpiece/typen/core/storage/serializer/typen/v3/TypenV3Entries.kt:imageLod` · `core/storage/src/main/kotlin/com/starpiece/typen/core/storage/serializer/typen/v3/OverlayWireV3Serializer.kt:StrokeWire3` · `core/storage/src/main/kotlin/com/starpiece/typen/core/storage/serializer/typen/v3/OverlayWireV3Serializer.kt:ImageWire3`
 
 ### 16.2 쓰기 [계약]
 
 writer 는 §3.1 순서로 항목을 쓰고, 모든 항목(mimetype · manifest 제외)의 SHA-256 을 manifest parts 에 적는다. 획의 레코드는 그 획이 지금 속한 페이지의 항목에 들어간다(WR-9). 이미지는 원본 키 이름마다 media 항목 하나 · LOD 항목 하나(부호화된 LOD 일 때)를 쓴다.
 
-코드 대응: `app/src/main/java/com/starpiece/typen/data/serializer/typen/v3/TypenV3Writer.kt:write` · `app/src/test/java/com/starpiece/typen/data/serializer/typen/v3/TypenV3ContainerTest.kt:strokeMovedToAnotherPage_isWrittenIntoItsNewPageEntry_fromTheOldEntryBytes`
+코드 대응: `core/storage/src/main/kotlin/com/starpiece/typen/core/storage/serializer/typen/v3/TypenV3Writer.kt:write` · `core/storage/src/test/kotlin/com/starpiece/typen/core/storage/serializer/typen/v3/TypenV3ContainerTest.kt:strokeMovedToAnotherPage_isWrittenIntoItsNewPageEntry_fromTheOldEntryBytes`
 
 ### 16.3 읽기 [계약]
 
 reader(3.0)는 열 때 첫 entry(magic), 필수 part 존재, 획 LOD 항목 전부, `document.json`, 부호화 LOD 를 가진 이미지의 LOD 항목을 읽어 SHA-256 을 대조한다(W-11 · W-15 · W-16). 획 원본 항목 · media 항목은 읽지 않는다 — 원본을 처음 찾을 때 그 항목을 통째로 읽어 SHA-256 을 대조하고 레코드를 해석한다. 그래서 본문 항목 하나의 손상은 열기를 막지 않고 그 페이지 원본의 읽기만 실패시킨다(구현의 세션 · 지연 읽기 — [Storage Spec](../storage/storage-spec.md) §13). ZIP 의 STORED 항목 CRC 는 읽기가 검사하지 않으므로 지연 읽기의 무결성은 manifest 체크섬이 보장한다.
 
-코드 대응: `app/src/main/java/com/starpiece/typen/data/serializer/typen/v3/TypenV3Reader.kt:read` · `app/src/main/java/com/starpiece/typen/data/document/session/ContainerSession.kt:readVerified`
+코드 대응: `core/storage/src/main/kotlin/com/starpiece/typen/core/storage/serializer/typen/v3/TypenV3Reader.kt:read` · `core/storage/src/main/kotlin/com/starpiece/typen/core/storage/session/ContainerSession.kt:readVerified`
 
 ### 16.4 옮겨 쓰기 [계약]
 
 저장은 메모리에 없는 원본을 옛 컨테이너의 레코드(획) · 항목(이미지) 바이트 그대로 옮겨 쓸 수 있다 — 레코드는 앞뒤 레코드와 무관한 자기완결 바이트라 다른 페이지 항목으로도 옮길 수 있다. 옮기는 획 레코드의 부호 판(§17.1)이 현행과 다르면 writer 가 거부한다. 옮긴 이미지 항목의 손상은 받는 쪽 ZIP 의 CRC(옛 중앙 디렉터리 값)와 새 SHA-256 누적이 잡는다([ADR-0222](../../Decisions/ADR-0222-획본문LOD의이진부호와무압축항목.md) · [ADR-0224](../../Decisions/ADR-0224-저장은메모리에있는원본을새로부호화하고메모리에없는원본만옮겨쓴다.md)).
 
-코드 대응: `app/src/main/java/com/starpiece/typen/data/serializer/typen/v3/TypenV3Writer.kt:strokePayload` · `app/src/main/java/com/starpiece/typen/data/serializer/typen/v3/TypenV3Writer.kt:writeMedia`
+코드 대응: `core/storage/src/main/kotlin/com/starpiece/typen/core/storage/serializer/typen/v3/TypenV3Writer.kt:strokePayload` · `core/storage/src/main/kotlin/com/starpiece/typen/core/storage/serializer/typen/v3/TypenV3Writer.kt:writeMedia`
 
 ## 17. 레코드 이진 부호 [계약]
 
-코드 대응(대표 앵커): `app/src/main/java/com/starpiece/typen/data/serializer/typen/v3/RecordEntryCodec.kt:RecordEntryCodec` · `app/src/main/java/com/starpiece/typen/data/serializer/typen/v3/StrokeBodyCodec.kt:StrokeBodyCodec` · `app/src/main/java/com/starpiece/typen/data/serializer/typen/v3/StrokeLodCodec.kt:StrokeLodCodec` · `app/src/main/java/com/starpiece/typen/data/serializer/typen/v3/VarInt.kt:VarInt`
+코드 대응(대표 앵커): `core/storage/src/main/kotlin/com/starpiece/typen/core/storage/serializer/typen/v3/RecordEntryCodec.kt:RecordEntryCodec` · `core/storage/src/main/kotlin/com/starpiece/typen/core/storage/serializer/typen/v3/StrokeBodyCodec.kt:StrokeBodyCodec` · `core/storage/src/main/kotlin/com/starpiece/typen/core/storage/serializer/typen/v3/StrokeLodCodec.kt:StrokeLodCodec` · `core/storage/src/main/kotlin/com/starpiece/typen/core/storage/serializer/typen/v3/VarInt.kt:VarInt`
 
 ### 17.1 항목 틀 [계약]
 
@@ -1607,13 +1607,13 @@ payload = n varint · n × ( zigzag Δx · zigzag Δy · pressureStep u8 )
 
 x · y 는 LOD 의 원점 상대 EMU(`Int`), 차분의 기준은 직전 점. 되살린 좌표가 `Int` 범위를 넘으면 손상이다.
 
-코드 대응: `app/src/main/java/com/starpiece/typen/data/serializer/typen/v3/StrokeBodyCodec.kt:encodePayload` · `app/src/main/java/com/starpiece/typen/data/serializer/typen/v3/StrokeLodCodec.kt:encodePayload` · `app/src/test/java/com/starpiece/typen/data/serializer/typen/v3/StrokeRecordCodecTest.kt`
+코드 대응: `core/storage/src/main/kotlin/com/starpiece/typen/core/storage/serializer/typen/v3/StrokeBodyCodec.kt:encodePayload` · `core/storage/src/main/kotlin/com/starpiece/typen/core/storage/serializer/typen/v3/StrokeLodCodec.kt:encodePayload` · `core/storage/src/test/kotlin/com/starpiece/typen/core/storage/serializer/typen/v3/StrokeRecordCodecTest.kt`
 
 ## 18. 2.x 읽기 호환 [계약]
 
 현행 앱은 wire 2.x(`"2.3"` ~ `"2.7"`)를 읽는다 — 2.x reader 는 전 항목을 메모리로 읽어 §3 ~ §9 의 2.x 규칙(획 점은 `document.json` 안 page-local 절대 EMU, LOD 는 reader 가 만든다 — §6.6.2 · §6.6.4)대로 해석하고 원본을 메모리 저장소에 고정한다. 앱은 2.x 를 쓰지 않는다 — 2.x 로 연 문서의 다음 저장이 4.1 을 쓴다(열기만으로 파일을 다시 쓰지 않는다). 2.x writer 는 테스트 지원(2.x 읽기 경로 검증의 입력 생성)으로만 남는다.
 
-코드 대응: `app/src/main/java/com/starpiece/typen/data/serializer/typen/v2/TypenV2Reader.kt:read` · `app/src/main/java/com/starpiece/typen/data/serializer/typen/OverlayWireSerializer.kt:OverlayWireSerializer` · `app/src/test/java/com/starpiece/typen/data/serializer/typen/Typen27TestWriter.kt:Typen27TestWriter` · `app/src/test/java/com/starpiece/typen/data/serializer/typen/v3/TypenV3ContainerTest.kt:v2Document_openedAndSaved_becomesV3WithTheSameContent`
+코드 대응: `core/storage/src/main/kotlin/com/starpiece/typen/core/storage/serializer/typen/v2/TypenV2Reader.kt:read` · `core/storage/src/main/kotlin/com/starpiece/typen/core/storage/serializer/typen/OverlayWireSerializer.kt:OverlayWireSerializer` · `core/storage/src/testFixtures/kotlin/com/starpiece/typen/core/storage/testing/Typen27TestWriter.kt:Typen27TestWriter` · `core/storage/src/test/kotlin/com/starpiece/typen/core/storage/serializer/typen/v3/TypenV3ContainerTest.kt:v2Document_openedAndSaved_becomesV3WithTheSameContent`
 
 ---
 
