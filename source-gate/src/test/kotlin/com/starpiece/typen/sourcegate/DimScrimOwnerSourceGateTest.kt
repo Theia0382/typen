@@ -36,7 +36,7 @@ class DimScrimOwnerSourceGateTest {
         val DIM_COLOR_CALL_REGEX = Regex("""\bdimColor\(\s*DimLevel\.(\w+)\s*\)""")
 
         val CONSUMERS: Map<String, List<String>> = mapOf(
-            "presentation/compose/components/ModalCardWindow.kt" to listOf("LIGHT"),
+            "core/ui/components/ModalCardWindow.kt" to listOf("LIGHT"),
             "presentation/compose/toolbar/EyedropperCard.kt" to listOf("LIGHT"),
             "presentation/compose/screens/EditorContentLayers.kt" to listOf("LIGHT"),
             "presentation/compose/screens/layers/ImageLayer.kt" to listOf("STRONG", "LIGHT")

@@ -24,9 +24,12 @@ class ColorPaletteSurfaceSourceGateTest {
     private val editorScreenSource: String by lazy { sourceOf(EDITOR_SCREEN_SOURCE_PATH) }
     private val editorScreenHostSource: String by lazy { sourceOf(EDITOR_SCREEN_HOST_SOURCE_PATH) }
 
-    /** 앱 패키지 아래 경로 [path] 의 main 소스 — 어느 모듈에 있는지와 무관하다. */
+    /**
+     * 앱 패키지 아래 경로 [path] 의 main 소스 — 어느 모듈에 있는지와 무관하다. 주석 행은 지운다: KDoc 이 결선을 예로 적어 두면
+     * 호출 블록 추출이 실제 호출보다 그 예를 먼저 찾아, 코드가 바뀌어도 통과한다.
+     */
     private fun sourceOf(path: String): String =
-        RepositorySources.repository.run { mainKotlin().single { packagePathOf(it) == path }.readText() }
+        RepositorySources.repository.run { mainKotlin().single { packagePathOf(it) == path }.readText().stripCommentLines() }
 
     /**
      * (a) 팔레트 창의 골격 `ModalCardWindow` 가 `DialogProperties(usePlatformDefaultWidth = false,
@@ -63,38 +66,37 @@ class ColorPaletteSurfaceSourceGateTest {
                 " 블록=$block"
         ).that(block).containsMatch("""dismissOnClickOutside\s*=\s*false""")
 
-        val ownSource = paletteModalWindowSource.stripCommentLines()
         assertWithMessage("ModalCardWindow.kt 비주석 행에 Popup( 호출이 남아 있다")
-            .that(ownSource).doesNotContainMatch("""(?<![A-Za-z0-9_])Popup\(""")
+            .that(paletteModalWindowSource).doesNotContainMatch("""(?<![A-Za-z0-9_])Popup\(""")
         assertWithMessage("ModalCardWindow.kt 비주석 행에 PopupProperties( 호출이 남아 있다")
-            .that(ownSource).doesNotContain("PopupProperties(")
+            .that(paletteModalWindowSource).doesNotContain("PopupProperties(")
         assertWithMessage(
             "ModalCardWindow.kt 비주석 행에 SideEffect 가 남아 있다 — 창 속성은 재구성마다" +
                 " 다시 걸면 안 된다(DisposableEffect 로 1회)"
-        ).that(ownSource).doesNotContain("SideEffect")
-        val dialogCallCount = Regex("""(?<![A-Za-z0-9_])Dialog\(""").findAll(ownSource).count()
+        ).that(paletteModalWindowSource).doesNotContain("SideEffect")
+        val dialogCallCount = Regex("""(?<![A-Za-z0-9_])Dialog\(""").findAll(paletteModalWindowSource).count()
         assertWithMessage(
             "ModalCardWindow.kt 비주석 행의 Dialog( 호출이 1회가 아니다(실측=$dialogCallCount)"
         ).that(dialogCallCount).isEqualTo(1)
 
         assertWithMessage("ModalCardWindow.kt 에 FLAG_DIM_BEHIND 해제가 없다")
-            .that(ownSource).contains("FLAG_DIM_BEHIND")
+            .that(paletteModalWindowSource).contains("FLAG_DIM_BEHIND")
         assertWithMessage("ModalCardWindow.kt 에 SOFT_INPUT_ADJUST_NOTHING 이 없다")
-            .that(ownSource).contains("SOFT_INPUT_ADJUST_NOTHING")
+            .that(paletteModalWindowSource).contains("SOFT_INPUT_ADJUST_NOTHING")
         assertWithMessage("ModalCardWindow.kt 에 fitInsetsTypes 지정이 없다")
-            .that(ownSource).contains("fitInsetsTypes")
+            .that(paletteModalWindowSource).contains("fitInsetsTypes")
         assertWithMessage(
             "ModalCardWindow.kt 비주석 행에 setLayout(MATCH_PARENT, MATCH_PARENT) 호출이 없다" +
                 " — 창 크기를 화면 전체로 고정하지 않는다"
-        ).that(ownSource).containsMatch(
+        ).that(paletteModalWindowSource).containsMatch(
             """setLayout\(\s*[\w.]*MATCH_PARENT\s*,\s*[\w.]*MATCH_PARENT\s*\)"""
         )
         assertWithMessage("ModalCardWindow.kt 비주석 행에 setGravity( 호출이 없다")
-            .that(ownSource).containsMatch("""setGravity\(""")
+            .that(paletteModalWindowSource).containsMatch("""setGravity\(""")
         assertWithMessage(
             "ModalCardWindow.kt 에 창 전이 0 지정(setWindowAnimations(0) 또는" +
                 " windowAnimations = 0)이 없다"
-        ).that(ownSource).containsMatch("""setWindowAnimations\(0\)|windowAnimations\s*=\s*0""")
+        ).that(paletteModalWindowSource).containsMatch("""setWindowAnimations\(0\)|windowAnimations\s*=\s*0""")
 
         val universe = listOf(
             POPUP_SOURCE_PATH to popupSource,
@@ -104,7 +106,7 @@ class ColorPaletteSurfaceSourceGateTest {
             EYEDROPPER_CARD_SOURCE_PATH to sourceOf(EYEDROPPER_CARD_SOURCE_PATH),
         )
         universe.forEach { (path, source) ->
-            val matches = FORBIDDEN_WINDOW_CALL_REGEX.findAll(source.stripCommentLines())
+            val matches = FORBIDDEN_WINDOW_CALL_REGEX.findAll(source)
                 .map { it.value }
                 .toList()
             assertWithMessage(
@@ -118,7 +120,7 @@ class ColorPaletteSurfaceSourceGateTest {
             "ModalCardWindow.kt 비주석 행에 addFlags(…FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS) 호출이" +
                 " 없다 — 창 관리자가 이 창을 상태바·내비게이션 바 배경 창으로 잡을 때마다 그 바를" +
                 " 불투명으로 바꾸는 것을 막는 플래그가 없다"
-        ).that(ownSource).containsMatch(
+        ).that(paletteModalWindowSource).containsMatch(
             """addFlags\(\s*[\w.]*FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS\s*\)"""
         )
     }
@@ -331,7 +333,7 @@ class ColorPaletteSurfaceSourceGateTest {
      */
     @Test
     fun hexColorFieldUsesTextFieldStateWiring() {
-        val block = extractHexColorFieldBlock().stripCommentLines()
+        val block = extractHexColorFieldBlock()
 
         assertWithMessage("HexColorField 블록에 TextFieldState 결선이 없다 — 실제 블록=$block")
             .that(block).contains("TextFieldState")
@@ -375,6 +377,13 @@ class ColorPaletteSurfaceSourceGateTest {
             ?.groupValues?.get(1)
         assertThat(negativeBlock).isNotNull()
         assertThat(Regex("""usePlatformDefaultWidth\s*=\s*false""").containsMatchIn(negativeBlock!!)).isFalse()
+
+        // 주석 행을 지운 소스에서는 KDoc 의 예가 아니라 실제 호출의 블록을 잡는다
+        val blockBelowKDoc = DIALOG_PROPERTIES_REGEX.find(
+            ("/**\n * `DialogProperties(dismissOnClickOutside = false)` 로 만든다.\n */\n" +
+                "properties = DialogProperties(dismissOnClickOutside = true),").stripCommentLines()
+        )?.groupValues?.get(1)
+        assertThat(blockBelowKDoc).isEqualTo("dismissOnClickOutside = true")
 
         // (a) 창 부재 판정 — 식별자 경계를 앞에 두어 ColorPalettePopup(/CustomColorPickerPopup(
         // 선언·호출은 오검출하지 않고, 주석 행은 제외한다. DialogProperties( 도 잡는다(부재
@@ -530,7 +539,7 @@ class ColorPaletteSurfaceSourceGateTest {
             "presentation/compose/toolbar/EyedropperCard.kt"
         // 창 속성 지정점 · 양보 보유는 팔레트 창이 쓰는 모달 창 골격(ModalCardWindow.kt) 한 곳이다.
         private const val PALETTE_MODAL_WINDOW_SOURCE_PATH =
-            "presentation/compose/components/ModalCardWindow.kt"
+            "core/ui/components/ModalCardWindow.kt"
         private const val HOME_TAB_SOURCE_PATH =
             "presentation/compose/toolbar/HomeTab.kt"
         private const val DRAW_TAB_SOURCE_PATH =
@@ -587,16 +596,16 @@ class ColorPaletteSurfaceSourceGateTest {
         /**
          * 카드 콘텐츠·셀렉터 파일에 창을 만드는 호출이 없음을 재는 부재 판정식 — 식별자 경계
          * (`(?<![A-Za-z0-9_])`)를 앞에 둬 `ColorPalettePopup(`·`CustomColorPickerPopup(` 같은
-         * 선언·호출을 오검출하지 않는다. 검사 전 [stripCommentLines] 로 주석 행을 제거해 KDoc
-         * 산문 안의 언급도 오검출하지 않는다.
+         * 선언·호출을 오검출하지 않는다. [sourceOf] 가 주석 행을 지우므로 KDoc 산문 안의
+         * 언급도 오검출하지 않는다.
          */
         private val FORBIDDEN_WINDOW_CALL_REGEX =
             Regex("""(?<![A-Za-z0-9_])(?:Popup|DropdownMenu|Dialog|PopupProperties|DialogProperties)\(""")
 
-        /** 행머리 공백 뒤 `*` 또는 `//` 로 시작하는 주석 행을 제거한다. */
+        /** 행머리 공백 뒤 별표 · 두 빗금 · 블록 주석 여는 표시로 시작하는 주석 행을 제거한다. */
         private fun String.stripCommentLines(): String =
             lineSequence().filterNot { line -> COMMENT_LINE_REGEX.containsMatchIn(line) }.joinToString("\n")
 
-        private val COMMENT_LINE_REGEX = Regex("""^\s*(?:\*|//)""")
+        private val COMMENT_LINE_REGEX = Regex("""^\s*(?:/?\*|//)""")
     }
 }

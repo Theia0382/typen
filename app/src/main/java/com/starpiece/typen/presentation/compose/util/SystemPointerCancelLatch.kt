@@ -7,6 +7,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
+import com.starpiece.typen.core.ui.util.isSystemPointerCancel
 
 /**
  * 끌기 컨트롤 **바깥**에서 포인터 제스처의 끝을 관찰해, 컨트롤의 끝 콜백이 시스템 터치 취소로 온 것인지 가르는

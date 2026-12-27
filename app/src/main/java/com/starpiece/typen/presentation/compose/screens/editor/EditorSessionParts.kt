@@ -9,7 +9,6 @@ import com.starpiece.typen.application.viewmodel.HandwritingViewModel
 import com.starpiece.typen.application.viewmodel.ImageViewModel
 import com.starpiece.typen.application.viewmodel.ShapeViewModel
 import androidx.compose.runtime.rememberCoroutineScope
-import com.starpiece.typen.application.notice.UserNotifier
 import com.starpiece.typen.application.viewmodel.element.ElementClipMarker
 import com.starpiece.typen.application.viewmodel.element.ElementClipboard
 import com.starpiece.typen.application.viewmodel.element.ElementClipboardController
@@ -19,6 +18,7 @@ import com.starpiece.typen.core.document.body.strokePointsOf
 import com.starpiece.typen.core.document.findPage
 import com.starpiece.typen.core.document.model.PageId
 import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.core.ui.notice.UserNotifier
 import kotlinx.coroutines.Dispatchers
 import org.koin.compose.koinInject
 import org.koin.androidx.compose.koinViewModel

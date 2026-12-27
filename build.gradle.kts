@@ -46,16 +46,21 @@ tasks.register<JacocoReport>("jacocoTestReport") {
         moduleDirs.flatMap { module -> classLocations.map(module::resolve) }
             .map { classes -> fileTree(classes) { exclude(generatedClasses) } }
     )
-    // 클래스의 자리가 바뀌면 그 모듈은 보고서에서 오류 없이 빠진다 — main 소스가 있고 테스트를 돌린 모듈인데 클래스가 없으면 멈춘다
+    // 실행 기록이 놓이는 자리 — jacoco 플러그인의 기본 자리(앱 · 순수 Kotlin 모듈)와 AGP 가 라이브러리 모듈에 정하는 자리
+    val executionLocations = listOf("build/jacoco", "build/outputs/unit_test_code_coverage")
+    executionData.setFrom(
+        moduleDirs.flatMap { module -> executionLocations.map(module::resolve) }.map { fileTree(it) { include("**/*.exec") } }
+    )
+    // 클래스나 실행 기록의 자리가 바뀌면 그 모듈의 몫은 보고서에서 오류 없이 빠진다 — main 소스가 있고 테스트를 돌린 모듈인데 둘 중
+    // 하나라도 없으면 멈춘다
     doFirst {
-        val missing = moduleDirs.filter { module ->
-            module.resolve("src/main").walkTopDown().any { it.extension == "kt" } &&
-                module.resolve("build/jacoco").walkTopDown().any { it.extension == "exec" } &&
-                classLocations.none { module.resolve(it).isDirectory }
-        }
-        check(missing.isEmpty()) { "컴파일된 클래스를 찾지 못한 모듈: $missing" }
+        fun File.has(extension: String) = walkTopDown().any { it.extension == extension }
+        val tested = moduleDirs.filter { it.resolve("src/main").has("kt") && it.resolve("build/test-results").has("xml") }
+        val noClasses = tested.filter { module -> classLocations.none { module.resolve(it).isDirectory } }
+        check(noClasses.isEmpty()) { "컴파일된 클래스를 찾지 못한 모듈: $noClasses" }
+        val noRecords = tested.filter { module -> executionLocations.none { module.resolve(it).has("exec") } }
+        check(noRecords.isEmpty()) { "실행 기록을 찾지 못한 모듈: $noRecords" }
     }
-    executionData.setFrom(moduleDirs.map { fileTree(it.resolve("build/jacoco")) { include("*.exec") } })
     // 순수 Kotlin 모듈에는 jacoco 플러그인이 만든 같은 이름의 작업이 있어 `jacocoTestReport` 로 부르면 그 모듈의 컴파일도 함께 돈다.
     // 테스트와 한 번에 부를 때도 있다. 둘 다 이 작업이 읽는 파일을 쓰므로 뒤에 돌게 한다
     mustRunAfter(subprojects.map { it.tasks.matching { task -> task.name.startsWith("compile") || task.name.startsWith("test") } })

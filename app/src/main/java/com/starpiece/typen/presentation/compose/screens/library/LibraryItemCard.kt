@@ -39,8 +39,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.starpiece.typen.core.ui.util.withMainResume
 import com.starpiece.typen.domain.library.model.LibraryItem
-import com.starpiece.typen.presentation.compose.util.withMainResume
 import com.starpiece.typen.presentation.util.formatFileSize
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext

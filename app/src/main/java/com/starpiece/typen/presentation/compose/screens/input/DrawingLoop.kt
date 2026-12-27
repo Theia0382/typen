@@ -9,8 +9,8 @@ import androidx.compose.ui.input.pointer.changedToUp
 import com.starpiece.typen.BuildConfig
 import com.starpiece.typen.core.layout.model.PointPx
 import com.starpiece.typen.core.rendering.PageLocalHit
+import com.starpiece.typen.core.ui.util.isSystemPointerCancel
 import com.starpiece.typen.platform.logging.android.AndroidLogger
-import com.starpiece.typen.presentation.compose.util.isSystemPointerCancel
 import com.starpiece.typen.presentation.gesture.DrawingYieldWindow
 import com.starpiece.typen.presentation.gesture.FingerPenTouch
 import com.starpiece.typen.presentation.gesture.GestureState

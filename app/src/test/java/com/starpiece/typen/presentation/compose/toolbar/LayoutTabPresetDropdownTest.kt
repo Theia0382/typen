@@ -28,8 +28,8 @@ import com.starpiece.typen.core.document.model.PageSize
 import com.starpiece.typen.core.layout.model.MarginPreset
 import com.starpiece.typen.core.layout.model.PageSizePreset
 import com.starpiece.typen.core.testing.BaseTest
+import com.starpiece.typen.core.ui.theme.TypenTheme
 import com.starpiece.typen.domain.handwriting.model.PenConfig
-import com.starpiece.typen.presentation.compose.theme.TypenTheme
 import com.starpiece.typen.presentation.input.InputMode
 import org.junit.Rule
 import org.junit.Test

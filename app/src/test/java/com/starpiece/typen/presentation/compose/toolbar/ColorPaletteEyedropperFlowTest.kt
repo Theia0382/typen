@@ -31,8 +31,8 @@ import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.typen.core.document.stroke.HighlighterColors
 import com.starpiece.typen.core.testing.BaseTest
-import com.starpiece.typen.presentation.compose.components.onModeHintBannerCancel
-import com.starpiece.typen.presentation.compose.theme.TypenTheme
+import com.starpiece.typen.core.ui.testing.onModeHintBannerCancel
+import com.starpiece.typen.core.ui.theme.TypenTheme
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Rule
 import org.junit.Test

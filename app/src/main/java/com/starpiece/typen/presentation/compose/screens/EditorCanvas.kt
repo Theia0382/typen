@@ -46,6 +46,7 @@ import com.starpiece.typen.core.rendering.RenderTarget
 import com.starpiece.typen.core.rendering.RenderingPipeline
 import com.starpiece.typen.core.rendering.ViewportCalculator
 import com.starpiece.typen.core.rendering.ViewportPivot
+import com.starpiece.typen.core.ui.components.ModeHintBanner
 import com.starpiece.typen.domain.common.tracing.TraceSectionNames
 import com.starpiece.typen.BuildConfig
 import com.starpiece.typen.R
@@ -70,7 +71,6 @@ import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.core.document.geometry.RectEMU
 import com.starpiece.typen.platform.logging.android.AndroidLogger
 import com.starpiece.typen.platform.logging.api.identityHex
-import com.starpiece.typen.presentation.compose.components.ModeHintBanner
 import com.starpiece.typen.presentation.compose.screens.layers.ImageLayer
 import com.starpiece.typen.presentation.compose.screens.layers.ImagePlacementDimLayer
 import com.starpiece.typen.presentation.compose.screens.layers.ImagePlacementGhostLayer

@@ -7,10 +7,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.unit.dp
 import com.starpiece.typen.application.library.LibraryUiState
+import com.starpiece.typen.core.ui.theme.TypenTheme
 import com.starpiece.typen.domain.library.model.LibraryItem
 import com.starpiece.typen.presentation.compose.screens.library.LibraryScreenContent
 import com.starpiece.typen.presentation.compose.screens.library.ThumbnailBitmapCache
-import com.starpiece.typen.presentation.compose.theme.TypenTheme
 import io.mockk.every
 import io.mockk.mockk
 

@@ -41,7 +41,7 @@ import org.junit.Test
  *
  * # 스캔
  *
- * 범위는 `presentation/compose` 아래와, 앱에 들어가는 모든 모듈에서 Compose 런타임(`androidx.compose.runtime`)을 import 하는
+ * 범위는 `presentation/compose` · `core/ui` 아래와, 앱에 들어가는 모든 모듈에서 Compose 런타임(`androidx.compose.runtime`)을 import 하는
  * `.kt` 다. composable 은 이 import 없이 쓸 수 없으므로 화면 코드가 다른 모듈로 옮겨 가도 범위에 남는다. 정의
  * 파일 [DEFINITION_FILE] 은 뺀다 — 함수 본문 자체가 `withContext(Dispatchers.Main.immediate, block)` 이다.
  * 판정 전에 주석 · 문자열 · 문자 리터럴을 공백으로 지워(줄 · 위치 보존) 문면 속 출현을 세지 않는다.
@@ -53,7 +53,7 @@ class CompositionMainResumeSourceGateTest {
     private val scanned: List<SourceFile> by lazy {
         RepositorySources.repository.run {
             mainKotlin().filter { it.name != DEFINITION_FILE }
-                .filter { packagePathOf(it).startsWith(SCREEN_PACKAGE) || COMPOSE_RUNTIME_IMPORT.containsMatchIn(it.readText()) }
+                .filter { SCREEN_PACKAGES.any(packagePathOf(it)::startsWith) || COMPOSE_RUNTIME_IMPORT.containsMatchIn(it.readText()) }
                 .map { SourceFile(packagePathOf(it), sanitize(it.readText())) }
                 .sortedBy { it.path }
         }
@@ -170,7 +170,7 @@ class CompositionMainResumeSourceGateTest {
     }
 
     private companion object {
-        const val SCREEN_PACKAGE = "presentation/compose/"
+        val SCREEN_PACKAGES = listOf("presentation/compose/", "core/ui/")
 
         val COMPOSE_RUNTIME_IMPORT = Regex("""(?m)^import androidx\.compose\.runtime\.""")
 

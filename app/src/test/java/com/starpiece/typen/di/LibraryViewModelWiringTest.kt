@@ -5,11 +5,11 @@ import androidx.activity.ComponentActivity
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.application.library.LibraryViewModel
 import com.starpiece.typen.application.library.PendingExport
-import com.starpiece.typen.application.notice.ExportKind
-import com.starpiece.typen.application.notice.UserNotifier
 import com.starpiece.typen.core.document.body.BodyStore
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.testing.BaseTest
+import com.starpiece.typen.core.ui.notice.ExportKind
+import com.starpiece.typen.core.ui.notice.UserNotifier
 import com.starpiece.typen.domain.library.model.LibraryItem
 import com.starpiece.typen.domain.library.repository.LibraryRepository
 import com.starpiece.typen.domain.library.repository.SaveDocumentOutcome

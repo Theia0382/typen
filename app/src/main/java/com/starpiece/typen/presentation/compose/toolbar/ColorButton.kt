@@ -28,8 +28,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.starpiece.typen.core.ui.theme.TypenTheme
 import com.starpiece.typen.domain.handwriting.model.PenColors
-import com.starpiece.typen.presentation.compose.theme.TypenTheme
 
 /** 선택 이중 링 — 표면색 간극 (색 원과 primary 외곽 링 사이). */
 private val SelectionGapRingWidth = 2.dp

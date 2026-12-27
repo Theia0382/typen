@@ -15,11 +15,12 @@ import androidx.lifecycle.ViewModelStore
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import com.starpiece.typen.application.library.LibraryViewModel
-import com.starpiece.typen.application.notice.UserNotice
 import com.starpiece.typen.application.operation.CompletingOperations
 import com.starpiece.typen.core.document.body.BodyLookup
 import com.starpiece.typen.core.document.body.BodyStore
 import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.ui.notice.UserNotice
+import com.starpiece.typen.core.ui.theme.TypenTheme
 import com.starpiece.typen.domain.export.PdfExporter
 import com.starpiece.typen.domain.library.model.LibraryItem
 import com.starpiece.typen.domain.library.repository.LibraryRepository
@@ -29,7 +30,6 @@ import com.starpiece.typen.presentation.compose.navigation.AppNavHost
 import com.starpiece.typen.presentation.compose.navigation.ExternalOpenRequests
 import com.starpiece.typen.presentation.compose.screens.library.LibraryScreen
 import com.starpiece.typen.presentation.compose.screens.library.ThumbnailBitmapCache
-import com.starpiece.typen.presentation.compose.theme.TypenTheme
 import com.starpiece.typen.presentation.saf.SafDocumentResolver
 import com.starpiece.typen.presentation.saf.SafDocumentTransfers
 import kotlinx.coroutines.CoroutineScope

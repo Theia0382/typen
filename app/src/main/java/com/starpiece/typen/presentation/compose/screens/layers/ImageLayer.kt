@@ -17,10 +17,10 @@ import com.starpiece.typen.core.rendering.ImageRenderer
 import com.starpiece.typen.core.rendering.RenderMediaContext
 import com.starpiece.typen.core.rendering.ResolvedCropChrome
 import com.starpiece.typen.core.rendering.ResolvedHandleChrome
+import com.starpiece.typen.core.ui.theme.DimLevel
+import com.starpiece.typen.core.ui.theme.dimColor
 import com.starpiece.typen.presentation.compose.screens.model.elementCropChrome
 import com.starpiece.typen.presentation.compose.screens.model.elementHandleChrome
-import com.starpiece.typen.presentation.compose.theme.DimLevel
-import com.starpiece.typen.presentation.compose.theme.dimColor
 
 /**
  * ImageLayer Composable - 이미지 편집 핸들 렌더링 레이어

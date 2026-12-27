@@ -15,9 +15,9 @@ import com.starpiece.typen.core.layout.TextGeometryQuery
 import com.starpiece.typen.core.layout.TransformState
 import com.starpiece.typen.core.rendering.InputCoordinateResolver
 import com.starpiece.typen.core.rendering.ViewportPivot
-import com.starpiece.typen.presentation.compose.components.ModalCardDismissReason
-import com.starpiece.typen.presentation.compose.components.ModalCardPlacement
-import com.starpiece.typen.presentation.compose.components.ModalCardWindow
+import com.starpiece.typen.core.ui.components.ModalCardDismissReason
+import com.starpiece.typen.core.ui.components.ModalCardPlacement
+import com.starpiece.typen.core.ui.components.ModalCardWindow
 import com.starpiece.typen.presentation.compose.screens.model.PageAnchoredPoint
 import com.starpiece.typen.presentation.compose.screens.model.PageAnchoredRect
 import com.starpiece.typen.presentation.compose.screens.model.textContextMenuAnchors

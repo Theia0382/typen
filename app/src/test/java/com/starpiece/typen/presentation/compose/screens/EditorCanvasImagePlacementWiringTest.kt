@@ -31,9 +31,9 @@ import com.starpiece.typen.core.rendering.ViewportManagerImpl
 import com.starpiece.typen.core.rendering.testing.NoOpRenderingPipeline
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.presentation.compose.components.onAllModeHintBanners
-import com.starpiece.typen.presentation.compose.components.onModeHintBanner
-import com.starpiece.typen.presentation.compose.components.onModeHintBannerCancel
+import com.starpiece.typen.core.ui.testing.onAllModeHintBanners
+import com.starpiece.typen.core.ui.testing.onModeHintBanner
+import com.starpiece.typen.core.ui.testing.onModeHintBannerCancel
 import com.starpiece.typen.presentation.input.InputMode
 import io.mockk.every
 import io.mockk.mockk
@@ -53,7 +53,7 @@ import com.starpiece.typen.core.document.testing.testImage
  * 배치 모드의 권위([ImageViewModel.pendingPlacement])가 non-null 인 동안 캔버스가 안내 배너를 합성하고 그 취소
  * 버튼이 [ImageViewModel.cancelPlacement] 로 이어지는지, 배치 고스트가 있으면 고스트 페이지의 content 원점을
  * [InputCoordinateResolver.pageOriginContentPx] 로 그 페이지에 대해 구하는지를 잰다. 배너 컴포저블 자신의 문구 ·
- * 콜백은 [com.starpiece.typen.presentation.compose.components.ModeHintBannerTest] 가, 고스트
+ * 콜백은 `ModeHintBannerTest` 가, 고스트
  * 그리기 본문과 dim 구멍 산출은 [com.starpiece.typen.presentation.compose.screens.layers.ImagePlacementLayersTest]
  * 가 잰다 — 이 파일은 그 사이의 캔버스 결선(합성 조건 · 취소 진입점 · 고스트 원점 산출)을 맡는다.
  *

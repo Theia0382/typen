@@ -90,6 +90,8 @@ class PlatformLogConfinementSourceGateTest {
         assertThat(upperReferences("import com.starpiece.typen.presentation.*\n")).hasSize(1)
         assertThat(upperReferences("import com.starpiece.typen.core.rendering.image.ImageDownscale.MAX_DIMENSION\n")).isEmpty()
         assertThat(upperReferences("import com.starpiece.typen.core.rendering.image.ImageDownscaleExtra\n")).hasSize(1)
+        assertThat(upperReferences("import com.starpiece.typen.core.ui.notice.UserNotice.ImportFailed\n")).isEmpty()
+        assertThat(upperReferences("import com.starpiece.typen.core.ui.notice.ToastUserNotifier\n")).hasSize(1)
         assertThat(upperReferences("import com.starpiece.typen.platform.logging.api.Logger\n")).isEmpty()
         assertThat(upperReferences("import com.starpiece.typen.core.document.model.Document\n")).isEmpty()
     }
@@ -119,6 +121,9 @@ class PlatformLogConfinementSourceGateTest {
         val ALLOWED_UPPER_TYPES = setOf(
             "com.starpiece.typen.core.rendering.image.ImageDownscale",
             "com.starpiece.typen.core.rendering.image.ImageIntake",
+            "com.starpiece.typen.core.ui.notice.ExportKind",
+            "com.starpiece.typen.core.ui.notice.UserNotice",
+            "com.starpiece.typen.core.ui.notice.UserNotifier",
         )
 
         val UPPER_REFERENCE =

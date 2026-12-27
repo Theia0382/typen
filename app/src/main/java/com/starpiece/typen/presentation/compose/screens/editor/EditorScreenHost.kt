@@ -49,6 +49,8 @@ import com.starpiece.typen.core.document.repository.DocumentRepository
 import com.starpiece.typen.core.document.repository.OpenedDocument
 import com.starpiece.typen.core.layout.PageFlowAxis
 import com.starpiece.typen.core.layout.ViewportAnchor
+import com.starpiece.typen.core.ui.util.sanitizeForFileName
+import com.starpiece.typen.core.ui.util.withMainResume
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.domain.library.model.LibraryItem
@@ -60,11 +62,9 @@ import com.starpiece.typen.domain.library.repository.SaveFailureRecord
 import com.starpiece.typen.domain.library.repository.SaveFailureStore
 import com.starpiece.typen.platform.logging.android.AndroidLogger
 import com.starpiece.typen.platform.logging.api.identityHex
-import com.starpiece.typen.presentation.compose.util.withMainResume
 import com.starpiece.typen.presentation.export.PdfFormat
 import com.starpiece.typen.presentation.saf.SafDocumentTransfers
 import com.starpiece.typen.presentation.util.loadFailureReasonText
-import com.starpiece.typen.presentation.util.sanitizeForFileName
 import com.starpiece.typen.presentation.util.saveFailureReasonText
 import com.starpiece.typen.presentation.util.withDiagnostic
 import kotlinx.coroutines.CancellationException

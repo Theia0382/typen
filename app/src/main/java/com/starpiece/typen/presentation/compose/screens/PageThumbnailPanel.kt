@@ -10,7 +10,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
-import com.starpiece.typen.presentation.compose.theme.TypenTheme
+import com.starpiece.typen.core.ui.theme.TypenTheme
 
 /**
  * 좌측 페이지 썸네일 패널 (Composable)

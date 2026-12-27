@@ -5,8 +5,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.application.notice.UserNotice
 import com.starpiece.typen.core.testing.BaseTest
+import com.starpiece.typen.core.ui.notice.UserNotice
 import com.starpiece.typen.testing.compose.LibraryCardRobot
 import com.starpiece.typen.testing.compose.LibraryScreenHarness
 import org.junit.After

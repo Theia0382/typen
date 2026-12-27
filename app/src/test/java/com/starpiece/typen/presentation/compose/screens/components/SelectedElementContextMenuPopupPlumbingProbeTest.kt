@@ -17,8 +17,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.typen.core.testing.BaseTest
+import com.starpiece.typen.core.ui.theme.TypenTheme
 import com.starpiece.typen.presentation.compose.screens.model.SelectedElementMenuAction
-import com.starpiece.typen.presentation.compose.theme.TypenTheme
 import kotlin.math.hypot
 import org.junit.Rule
 import org.junit.Test

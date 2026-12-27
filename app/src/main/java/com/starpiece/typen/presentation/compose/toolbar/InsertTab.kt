@@ -66,7 +66,7 @@ import com.starpiece.typen.core.document.shape.LineDash
 import com.starpiece.typen.core.document.shape.LineStyle
 import com.starpiece.typen.core.document.shape.ShapeStyle
 import com.starpiece.typen.core.document.shape.ShapeType
-import com.starpiece.typen.presentation.compose.theme.TypenTheme
+import com.starpiece.typen.core.ui.theme.TypenTheme
 import com.starpiece.typen.presentation.compose.util.rememberSystemPointerCancelLatch
 import com.starpiece.typen.presentation.input.InputMode
 

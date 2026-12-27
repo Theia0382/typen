@@ -39,6 +39,8 @@ import com.starpiece.typen.core.rendering.RenderingPipeline
 import com.starpiece.typen.core.rendering.ShapeRenderer
 import com.starpiece.typen.core.rendering.StrokeRenderer
 import com.starpiece.typen.core.rendering.ViewportCalculator
+import com.starpiece.typen.core.ui.theme.DimLevel
+import com.starpiece.typen.core.ui.theme.dimColor
 import com.starpiece.typen.domain.common.tracing.TraceSectionNames
 import com.starpiece.typen.application.viewmodel.HandwritingViewModel
 import com.starpiece.typen.application.viewmodel.ImageViewModel
@@ -66,8 +68,6 @@ import com.starpiece.typen.presentation.compose.screens.layers.RevealHighlight
 import com.starpiece.typen.presentation.compose.screens.layers.RevealHighlightLayer
 import com.starpiece.typen.presentation.compose.screens.layers.SelectionHandleLayer
 import com.starpiece.typen.presentation.compose.screens.layers.SelectionLayer
-import com.starpiece.typen.presentation.compose.theme.DimLevel
-import com.starpiece.typen.presentation.compose.theme.dimColor
 import com.starpiece.typen.presentation.compose.util.drawInvalidationIsolation
 import com.starpiece.typen.presentation.input.InputMode
 import kotlin.math.roundToInt

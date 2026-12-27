@@ -28,6 +28,7 @@ import com.starpiece.typen.core.document.model.PageSettings
 import com.starpiece.typen.core.document.model.TextAlignment
 import com.starpiece.typen.core.layout.model.MarginPreset
 import com.starpiece.typen.core.layout.model.PageSizePreset
+import com.starpiece.typen.core.ui.theme.TypenTheme
 import com.starpiece.typen.domain.editor.TextFormatToggle
 import com.starpiece.typen.domain.handwriting.model.PenConfig
 import com.starpiece.typen.core.document.image.ImageStyle
@@ -36,7 +37,6 @@ import com.starpiece.typen.core.document.shape.ShapeType
 import com.starpiece.typen.platform.logging.android.AndroidLogger
 import com.starpiece.typen.presentation.input.InputMode
 import com.starpiece.typen.application.viewstate.FormattingViewState
-import com.starpiece.typen.presentation.compose.theme.TypenTheme
 import com.starpiece.typen.application.viewmodel.element.LassoKind
 
 private const val TAG = "ToolbarPanel"

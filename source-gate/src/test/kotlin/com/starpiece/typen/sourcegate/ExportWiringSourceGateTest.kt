@@ -146,7 +146,7 @@ class ExportWiringSourceGateTest {
         const val LIBRARY_SCREEN = "presentation/compose/screens/library/LibraryScreen.kt"
         const val EDITOR_HOST = "presentation/compose/screens/editor/EditorScreenHost.kt"
         const val TRANSFERS = "presentation/saf/SafDocumentTransfers.kt"
-        const val NOTIFIER = "presentation/notice/ToastUserNotifier.kt"
+        const val NOTIFIER = "core/ui/notice/ToastUserNotifier.kt"
 
         /** 스캔 파일 수 하한(도입 시점 실측 378 — 범위가 통째로 비는 공허 통과만 막는다). */
         const val MIN_SCANNED_FILES = 300

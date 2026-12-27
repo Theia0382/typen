@@ -19,7 +19,7 @@ import com.starpiece.typen.core.document.model.PageMargins
 import com.starpiece.typen.core.document.model.PageSettings
 import com.starpiece.typen.core.layout.model.MarginPreset
 import com.starpiece.typen.core.testing.BaseTest
-import com.starpiece.typen.presentation.compose.theme.TypenTheme
+import com.starpiece.typen.core.ui.theme.TypenTheme
 import com.starpiece.typen.testing.compose.keyDown
 import org.junit.Rule
 import org.junit.Test

@@ -6,8 +6,8 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
 import com.starpiece.typen.core.testing.BaseTest
+import com.starpiece.typen.core.ui.theme.TypenTheme
 import com.starpiece.typen.domain.handwriting.model.PenConfig
-import com.starpiece.typen.presentation.compose.theme.TypenTheme
 import com.starpiece.typen.presentation.input.InputMode
 import org.junit.Rule
 import org.junit.Test

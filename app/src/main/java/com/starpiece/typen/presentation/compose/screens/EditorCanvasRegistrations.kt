@@ -34,9 +34,9 @@ import com.starpiece.typen.core.rendering.captureTextViewportAnchor
 import com.starpiece.typen.core.rendering.image.cache.ScreenOriginalBitmaps
 import com.starpiece.typen.core.rendering.originalBitmapRetentionKeys
 import com.starpiece.typen.core.rendering.retentionBand
+import com.starpiece.typen.core.ui.util.withMainResume
 import com.starpiece.typen.platform.logging.android.AndroidLogger
 import com.starpiece.typen.presentation.compose.toolbar.DocumentColorSnapshot
-import com.starpiece.typen.presentation.compose.util.withMainResume
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 /**

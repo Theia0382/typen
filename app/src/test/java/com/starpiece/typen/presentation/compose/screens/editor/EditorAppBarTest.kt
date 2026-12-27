@@ -15,9 +15,9 @@ import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.application.autosave.SavingState
 import com.starpiece.typen.core.layout.PageFlowAxis
 import com.starpiece.typen.core.testing.BaseTest
+import com.starpiece.typen.core.ui.theme.TypenTheme
 import com.starpiece.typen.domain.library.model.SaveFailureKind
 import com.starpiece.typen.domain.library.model.SaveFailureReason
-import com.starpiece.typen.presentation.compose.theme.TypenTheme
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith

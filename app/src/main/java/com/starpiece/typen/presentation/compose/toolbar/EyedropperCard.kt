@@ -46,11 +46,11 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.starpiece.typen.R
 import com.starpiece.typen.core.rendering.util.DimOverlay
-import com.starpiece.typen.presentation.compose.components.LocalModalCardWindowOriginOnScreen
-import com.starpiece.typen.presentation.compose.components.ModeHintBanner
-import com.starpiece.typen.presentation.compose.theme.DimLevel
-import com.starpiece.typen.presentation.compose.theme.dimColor
-import com.starpiece.typen.presentation.compose.util.isSystemPointerCancel
+import com.starpiece.typen.core.ui.components.LocalModalCardWindowOriginOnScreen
+import com.starpiece.typen.core.ui.components.ModeHintBanner
+import com.starpiece.typen.core.ui.theme.DimLevel
+import com.starpiece.typen.core.ui.theme.dimColor
+import com.starpiece.typen.core.ui.util.isSystemPointerCancel
 import kotlin.math.roundToInt
 
 /** 돋보기 지름. */
