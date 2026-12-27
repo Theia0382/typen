@@ -2,11 +2,9 @@ package com.starpiece.typen.application.residency
 
 import com.starpiece.typen.core.document.format.MediaFormat
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.testing.TestImageLodEncoder
 import com.starpiece.typen.createPermanentPage
 import com.starpiece.typen.data.document.session.SessionBodyStore
 import com.starpiece.typen.data.serializer.OpenMode
-import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
 import com.starpiece.typen.data.serializer.typen.v3.TypenV3Entries
 import com.starpiece.typen.core.document.body.BodyKeys
 import com.starpiece.typen.core.document.body.BodyUnavailableException
@@ -27,6 +25,7 @@ import com.starpiece.typen.core.document.stroke.PenType
 import com.starpiece.typen.core.document.stroke.StrokePoint
 import com.starpiece.typen.core.document.image.MediaBytes
 import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.data.serializer.typen.testTypenSerializer
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertThrows
 import org.junit.Rule
@@ -48,7 +47,7 @@ class EditorBodyVerificationTest {
     @get:Rule
     val temp = TemporaryFolder()
 
-    private val serializer = TypenDocumentSerializer(TestImageLodEncoder)
+    private val serializer = testTypenSerializer()
     private val pointsA = listOf(StrokePoint(1_000, 2_000, 0.5f, 100), StrokePoint(1_300, 2_600, 0.625f, 108))
     private val pointsB = listOf(StrokePoint(9_000, 100, 0.75f, 300), StrokePoint(9_500, 900, 0.5f, 308))
     private val photoBytes = byteArrayOf(0x50, 0x48, 0x4F, 0x54, 0x4F)

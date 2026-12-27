@@ -20,7 +20,6 @@ import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 import com.starpiece.typen.deserializeDocument
 import com.starpiece.typen.serialize
-import com.starpiece.typen.core.document.testing.TestImageLodEncoder
 
 /**
  * [TypenDocumentSerializer] schemaVersion / formatVersion **loose 검증** 테스트
@@ -65,7 +64,7 @@ import com.starpiece.typen.core.document.testing.TestImageLodEncoder
  */
 class SchemaVersionLooseTest : BaseTest() {
 
- private val serializer = TypenDocumentSerializer(TestImageLodEncoder)
+ private val serializer = testTypenSerializer()
 
  /** manifest.json rewrite 용 Json (정렬 무관, encodeDefaults 보존). */
  private val rebuildJson = Json {

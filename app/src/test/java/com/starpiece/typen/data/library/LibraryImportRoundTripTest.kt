@@ -13,6 +13,7 @@ import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.core.document.model.ShapeElement
 import com.starpiece.typen.core.document.model.StrokeElement
 import com.starpiece.typen.core.document.repository.DocumentRepository
+import com.starpiece.typen.data.serializer.typen.testTypenSerializer
 import com.starpiece.typen.domain.export.PdfExporter
 import com.starpiece.typen.domain.library.fixtures.InMemoryPageFlowAxisStore
 import com.starpiece.typen.domain.library.naming.DefaultFileNameGenerator
@@ -42,7 +43,6 @@ import java.io.File
 import com.starpiece.typen.deserializeDocument
 import com.starpiece.typen.openDocumentForTest
 import com.starpiece.typen.export
-import com.starpiece.typen.core.document.testing.TestImageLodEncoder
 
 /**
  * **LIB-INT-IMPORT-1 (Tier 1)** — Repository import 라운드트립 단위 테스트
@@ -132,7 +132,7 @@ class LibraryImportRoundTripTest : BaseTest() {
  }
 
  fileManager = LocalFileManager(context)
- typenSerializer = TypenDocumentSerializer(TestImageLodEncoder)
+ typenSerializer = testTypenSerializer()
  // 실 문서 저장소 — Import 의 열기 · 본문 선검증 · 다시 쓰기(등재)가 실제 파일을 지난다.
  documentRepository = LocalDocumentRepository(fileManager, typenSerializer)
 

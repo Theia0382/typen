@@ -6,7 +6,6 @@ import com.starpiece.typen.BaseTest
 import com.starpiece.typen.data.file.LocalFileManager
 import com.starpiece.typen.data.library.index.LibraryIndexStore
 import com.starpiece.typen.data.repository.LocalDocumentRepository
-import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.DocumentId
 import com.starpiece.typen.core.document.model.DocumentMetadata
@@ -49,8 +48,8 @@ import com.starpiece.typen.readDocumentForTest
 import com.starpiece.typen.generate
 import com.starpiece.typen.record
 import com.starpiece.typen.saveDocument
-import com.starpiece.typen.core.document.testing.TestImageLodEncoder
 import com.starpiece.typen.core.document.body.BodyLookup
+import com.starpiece.typen.data.serializer.typen.testTypenSerializer
 
 /**
  * 이름 변경과 복구 사이드카 계보 — 실 [LocalLibraryRepository] · 실 [SidecarRecoverySnapshotStore] ·
@@ -92,7 +91,7 @@ class RenameRecoveryLineageTest : BaseTest() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val fileManager = LocalFileManager(context)
         baseDir = File(fileManager.getDefaultDirectory()).apply { mkdirs() }
-        val serializer = TypenDocumentSerializer(TestImageLodEncoder)
+        val serializer = testTypenSerializer()
         val json = Json {
             prettyPrint = false
             ignoreUnknownKeys = true

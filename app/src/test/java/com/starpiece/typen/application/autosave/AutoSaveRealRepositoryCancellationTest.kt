@@ -12,7 +12,6 @@ import com.starpiece.typen.data.library.SidecarRecoverySnapshotStore
 import com.starpiece.typen.data.library.index.LibraryIndexStore
 import com.starpiece.typen.data.repository.LocalDocumentRepository
 import com.starpiece.typen.data.serializer.DocumentSerializer
-import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
 import com.starpiece.typen.domain.common.logging.NoOpLogger
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.DocumentMetadata
@@ -51,9 +50,9 @@ import com.starpiece.typen.deserializeDocument
 import com.starpiece.typen.openDocumentForTest
 import com.starpiece.typen.generate
 import com.starpiece.typen.serialize
-import com.starpiece.typen.core.document.testing.TestImageLodEncoder
 import com.starpiece.typen.core.document.body.BodyLookup
 import com.starpiece.typen.core.document.repository.OpenedDocument
+import com.starpiece.typen.data.serializer.typen.testTypenSerializer
 
 /**
  * 실 저장 스택에서 자동 저장 루프의 취소가 "저장 실패" 로 기록되지 않는지 — AC1 의 Editor 축 가드.
@@ -80,7 +79,7 @@ class AutoSaveRealRepositoryCancellationTest : BaseTest() {
     private lateinit var applicationScope: CoroutineScope
     private lateinit var loopScope: CoroutineScope
 
-    private val typenSerializer = TypenDocumentSerializer(TestImageLodEncoder)
+    private val typenSerializer = testTypenSerializer()
     private val hookArmed = AtomicBoolean(false)
     private val hookedSerializeCalls = AtomicInteger(0)
     private val jobToCancel = AtomicReference<Job?>(null)

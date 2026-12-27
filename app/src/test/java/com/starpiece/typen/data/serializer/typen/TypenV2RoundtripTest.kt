@@ -37,7 +37,6 @@ import java.util.zip.ZipInputStream
 import com.starpiece.typen.core.document.testing.testStroke
 import com.starpiece.typen.deserializeDocument
 import com.starpiece.typen.serialize
-import com.starpiece.typen.core.document.testing.TestImageLodEncoder
 import com.starpiece.typen.core.document.testing.absolutePoints
 
 /**
@@ -115,7 +114,7 @@ import com.starpiece.typen.core.document.testing.absolutePoints
  */
 class TypenV2RoundtripTest : BaseTest() {
 
- private val serializer = TypenDocumentSerializer(TestImageLodEncoder)
+ private val serializer = testTypenSerializer()
 
  // ============================================================
  // 시나리오 1 — 빈 Document (createEmpty)

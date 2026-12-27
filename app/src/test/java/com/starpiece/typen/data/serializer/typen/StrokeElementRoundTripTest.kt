@@ -29,7 +29,6 @@ import java.io.ByteArrayOutputStream
 import com.starpiece.typen.core.document.testing.testStroke
 import com.starpiece.typen.deserializeDocument
 import com.starpiece.typen.serialize
-import com.starpiece.typen.core.document.testing.TestImageLodEncoder
 import com.starpiece.typen.core.document.testing.absolutePoints
 
 /**
@@ -64,7 +63,7 @@ import com.starpiece.typen.core.document.testing.absolutePoints
  */
 class StrokeElementRoundTripTest : BaseTest() {
 
- private val serializer = TypenDocumentSerializer(TestImageLodEncoder)
+ private val serializer = testTypenSerializer()
 
  // ============================================================
  // 4 brush 종류 별 round-trip — PEN / PRESSURE_PEN / HIGHLIGHTER / ERASER

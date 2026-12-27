@@ -19,11 +19,10 @@ import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.core.document.model.StrokeElement
 import com.starpiece.typen.core.document.stroke.PenType
 import com.starpiece.typen.core.document.stroke.StrokePoint
-import com.starpiece.typen.core.document.testing.TestImageLodEncoder
 import com.starpiece.typen.createPermanentPage
 import com.starpiece.typen.data.document.session.SessionBodyStore
 import com.starpiece.typen.data.serializer.OpenMode
-import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
+import com.starpiece.typen.data.serializer.typen.testTypenSerializer
 import com.starpiece.typen.domain.common.logging.NoOpLogger
 import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.domain.editor.EditorEngineImpl
@@ -62,7 +61,7 @@ class EditorSessionReleaseTest {
     @get:Rule
     val temp = TemporaryFolder()
 
-    private val serializer = TypenDocumentSerializer(TestImageLodEncoder)
+    private val serializer = testTypenSerializer()
 
     @Before
     fun setUp() {

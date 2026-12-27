@@ -5,7 +5,6 @@ import com.starpiece.typen.core.document.formula.FormulaDisplay
 import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.core.document.model.Run
 import com.starpiece.typen.core.document.model.TextAlignment
-import com.starpiece.typen.core.document.testing.TestImageLodEncoder
 import com.starpiece.typen.data.serializer.OpenMode
 import org.junit.Rule
 import org.junit.Test
@@ -37,7 +36,7 @@ class FormulaFixtureReadTest {
         val file = fixtureFile()
         TypenImportInspector.inspect(file)
 
-        TypenDocumentSerializer(TestImageLodEncoder).open(file, OpenMode.EDIT).use { opened ->
+        testTypenSerializer().open(file, OpenMode.EDIT).use { opened ->
             val paragraphs = (opened.document.pages.single() as PermanentPage).flow.paragraphs
             val runs = paragraphs.flatMap { it.runs }
             val formulas = runs.mapNotNull { it.formula }
@@ -61,7 +60,7 @@ class FormulaFixtureReadTest {
         val file = fixtureFile("formula-block.typen")
         TypenImportInspector.inspect(file)
 
-        TypenDocumentSerializer(TestImageLodEncoder).open(file, OpenMode.EDIT).use { opened ->
+        testTypenSerializer().open(file, OpenMode.EDIT).use { opened ->
             val paragraphs = (opened.document.pages.single() as PermanentPage).flow.paragraphs
             val blockIndices = paragraphs.indices.filter { i -> paragraphs[i].runs.any { it.formula?.display == FormulaDisplay.BLOCK } }
 

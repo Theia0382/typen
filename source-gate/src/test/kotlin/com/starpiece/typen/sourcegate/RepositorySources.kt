@@ -23,6 +23,20 @@ internal class RepositorySources(private val root: File, private val modules: Li
     }
 
     /**
+     * 앱에 들어가는 모듈의 main 소스 가운데 [packages](앱 패키지 아래 경로, 예: `presentation/rendering`) 아래의 파일 — 어느
+     * 모듈에 있는지와 무관하다. 파일이 없는 패키지가 하나라도 있으면 실패한다. 코드가 옮겨지거나 이름이 바뀌면 그 패키지만
+     * 조용히 빠지지 않고 여기서 드러난다.
+     */
+    fun mainKotlinIn(packages: List<String>): List<File> = packages.flatMap { name ->
+        mainKotlin().filter { packagePathOf(it).startsWith("$name/") }
+            .also { check(it.isNotEmpty()) { "main 소스에서 패키지 $name 의 Kotlin 파일을 찾지 못했다" } }
+    }
+
+    /** 앱에 들어가는 모듈 가운데 순수 Kotlin 모듈 — 빌드 파일이 `typen.kotlin-module` 을 쓴다. */
+    fun pureKotlinModules(): List<String> =
+        shippingModules.filter { "id(\"typen.kotlin-module\")" in stripKotlinComments(buildScripts().getValue(it).readText()) }
+
+    /**
      * 모든 모듈의 `src/test` · `src/testFixtures` 에 있는 Kotlin 파일. `src/test` 폴더가 있는데 파일이 없는 모듈이 있으면
      * 실패한다.
      */

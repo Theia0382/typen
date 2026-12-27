@@ -1,12 +1,11 @@
-package com.starpiece.typen.presentation.compose
+package com.starpiece.typen.sourcegate
 
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import org.junit.Test
-import java.io.File
 
 /**
- * composition 범위 코루틴의 메인 복귀 규칙(ui-assembly Spec UI-INV7)이 `presentation/compose` 소스에서
+ * composition 범위 코루틴의 메인 복귀 규칙(ui-assembly Spec UI-INV7)이 화면 소스에서
  * 지켜지는지 보는 구조 게이트.
  *
  * 규칙: composition 범위 코루틴이 메인이 아닌 스레드에서 끝날 수 있는 작업을 기다리면, 그 결과는
@@ -42,7 +41,8 @@ import java.io.File
  *
  * # 스캔
  *
- * 범위는 `src/main/java/com/starpiece/typen/presentation/compose/` 아래 모든 `.kt`(재귀)다. 정의
+ * 범위는 `presentation/compose` 아래와, 앱에 들어가는 모든 모듈에서 Compose 런타임(`androidx.compose.runtime`)을 import 하는
+ * `.kt` 다. composable 은 이 import 없이 쓸 수 없으므로 화면 코드가 다른 모듈로 옮겨 가도 범위에 남는다. 정의
  * 파일 [DEFINITION_FILE] 은 뺀다 — 함수 본문 자체가 `withContext(Dispatchers.Main.immediate, block)` 이다.
  * 판정 전에 주석 · 문자열 · 문자 리터럴을 공백으로 지워(줄 · 위치 보존) 문면 속 출현을 세지 않는다.
  * 경로 오타 · 범위 이동으로 스캔이 비어 공허하게 통과하지 않도록 스캔 파일 수 · `withContext(` 출현 수의
@@ -51,19 +51,17 @@ import java.io.File
 class CompositionMainResumeSourceGateTest {
 
     private val scanned: List<SourceFile> by lazy {
-        val root = File(SCAN_ROOT)
-        root.walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
-            .map { it to it.relativeTo(root).invariantSeparatorsPath }
-            .filter { (_, relative) -> relative != DEFINITION_FILE }
-            .map { (file, relative) -> SourceFile(relative, sanitize(file.readText())) }
-            .sortedBy { it.path }
-            .toList()
+        RepositorySources.repository.run {
+            mainKotlin().filter { it.name != DEFINITION_FILE }
+                .filter { packagePathOf(it).startsWith(SCREEN_PACKAGE) || COMPOSE_RUNTIME_IMPORT.containsMatchIn(it.readText()) }
+                .map { SourceFile(packagePathOf(it), sanitize(it.readText())) }
+                .sortedBy { it.path }
+        }
     }
 
     @Test
     fun `스캔 범위가 비어 있지 않다`() {
-        assertWithMessage("스캔 루트 $SCAN_ROOT 에서 .kt 파일을 찾지 못했다(경로 · 작업 디렉터리 확인)")
+        assertWithMessage("화면 소스를 찾지 못했다")
             .that(scanned.size).isAtLeast(MIN_SCANNED_FILES)
         val withContextCount = scanned.sumOf { WITH_CONTEXT_CALL.findAll(it.text).count() }
         assertWithMessage("스캔 범위의 withContext( 출현이 하한보다 적다 — 범위가 줄었거나 판정 대상이 사라졌다")
@@ -92,7 +90,7 @@ class CompositionMainResumeSourceGateTest {
         val missing = mutableListOf<String>()
         val violations = mutableListOf<String>()
         for ((path, call) in LEDGER) {
-            val source = scanned.firstOrNull { it.path == path }
+            val source = scanned.firstOrNull { it.path.endsWith("/$path") }
             val positions = source?.let { s -> s.positionsOf(call) }.orEmpty()
             if (source == null || positions.isEmpty()) {
                 missing += "$path — $call"
@@ -102,7 +100,7 @@ class CompositionMainResumeSourceGateTest {
                 .forEach { violations += "${source.path}:${source.lineOf(it)} — $call" }
         }
         for ((path, call) in COLLECT_LEDGER) {
-            val source = scanned.firstOrNull { it.path == path }
+            val source = scanned.firstOrNull { it.path.endsWith("/$path") }
             val positions = source?.let { s -> s.positionsOf(call) }.orEmpty()
             if (source == null || positions.isEmpty()) {
                 missing += "$path — $call"
@@ -172,12 +170,14 @@ class CompositionMainResumeSourceGateTest {
     }
 
     private companion object {
-        const val SCAN_ROOT = "src/main/java/com/starpiece/typen/presentation/compose"
+        const val SCREEN_PACKAGE = "presentation/compose/"
+
+        val COMPOSE_RUNTIME_IMPORT = Regex("""(?m)^import androidx\.compose\.runtime\.""")
 
         /** 규칙의 정의 파일 — 본문이 `withContext(Dispatchers.Main.immediate, block)` 이라 스캔에서 뺀다. */
-        const val DEFINITION_FILE = "util/MainResume.kt"
+        const val DEFINITION_FILE = "MainResume.kt"
 
-        /** 스캔 파일 수 하한(도입 시점 실측 100 — 정의 파일 제외). */
+        /** 스캔 파일 수 하한(실측 수의 여유 — 정의 파일 제외). */
         const val MIN_SCANNED_FILES = 90
 
         /** 스캔 범위의 `withContext(` 출현 하한(실측 4). */
@@ -187,7 +187,7 @@ class CompositionMainResumeSourceGateTest {
 
         const val MAIN_RESUME = "withMainResume"
 
-        /** 호출자에 `withContext` 가 없는 off-main 완료 지점 — (스캔 루트 기준 경로, 호출 문면). */
+        /** 호출자에 `withContext` 가 없는 off-main 완료 지점 — (경로의 끝, 호출 문면). */
         val LEDGER = listOf(
             "screens/editor/EditorScreenHost.kt" to "saveFailureStore.get(item.id)",
             "screens/library/LibraryItemCard.kt" to "onEnsureThumbnail(item.id)",

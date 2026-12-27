@@ -52,6 +52,7 @@ import java.util.zip.ZipFile
  *
  * 자원 관리: [serialize] 는 받은 스트림을 닫지 않는다. [open] 이 돌려준 문서는 3.x 판(Major 3 · 4)이면 파일 핸들을 쥔다 — 받은 쪽이 닫는다.
  *
+ * @param appVersion manifest 에 적는, 이 파일을 쓴 앱의 판. 기본값을 두지 않는다 — 넘기는 것을 잊으면 컴파일되지 않는다
  * @param logger 원본 출처 집계 · 컨테이너 세션 닫힘 로그를 남기는 로깅 포트 — writer · reader 와 그들이 여는 세션에 넘긴다
  * @see DocumentSerializer
  * @see TypenFormat
@@ -59,11 +60,12 @@ import java.util.zip.ZipFile
  */
 class TypenDocumentSerializer(
  private val imageLodEncoder: ImageLodEncoder,
+ appVersion: String,
  private val json: Json = createDefaultJson(),
  logger: Logger = NoOpLogger,
 ) : DocumentSerializer {
 
- private val writer = TypenV3Writer(json, logger)
+ private val writer = TypenV3Writer(json, appVersion, logger)
  private val v2Reader = TypenV2Reader(json, imageLodEncoder, logger)
  private val v3Reader = TypenV3Reader(json, logger)
 

@@ -315,7 +315,7 @@ class DecisionIdResidueSourceGateTest {
             "app/src/test/java/com/starpiece/typen/application/library/LibraryViewModelTest.kt",
             "app/src/test/java/com/starpiece/typen/application/operation/CompletingOperationsTest.kt",
             "app/src/test/java/com/starpiece/typen/di/LibraryViewModelWiringTest.kt",
-            "app/src/test/java/com/starpiece/typen/presentation/LayerBoundarySourceGateTest.kt",
+            "source-gate/src/test/kotlin/com/starpiece/typen/sourcegate/LayerBoundarySourceGateTest.kt",
             "app/src/test/java/com/starpiece/typen/presentation/compose/navigation/NavigationGuardsTest.kt",
             "app/src/test/java/com/starpiece/typen/presentation/compose/screens/editor/SystemTextClipboardHostTest.kt",
             "app/src/test/java/com/starpiece/typen/presentation/compose/screens/library/LibraryScreenStateTest.kt",

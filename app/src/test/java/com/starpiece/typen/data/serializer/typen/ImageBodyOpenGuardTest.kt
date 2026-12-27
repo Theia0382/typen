@@ -51,7 +51,7 @@ import java.io.ByteArrayOutputStream
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ImageBodyOpenGuardTest : BaseTest() {
 
-    private val serializer = TypenDocumentSerializer(BitmapImageLodEncoder())
+    private val serializer = testTypenSerializer(BitmapImageLodEncoder())
 
     /** 4×4 [color] 단색 PNG 바이트. */
     private fun solidPng(color: Int): ByteArray {

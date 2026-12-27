@@ -9,7 +9,6 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.util.zip.ZipInputStream
 import com.starpiece.typen.serialize
-import com.starpiece.typen.core.document.testing.TestImageLodEncoder
 import com.starpiece.typen.core.document.body.MemoryBodyStore
 
 /**
@@ -49,7 +48,7 @@ import com.starpiece.typen.core.document.body.MemoryBodyStore
  */
 class TypenDisplayNameSsotTest {
 
- private val serializer = TypenDocumentSerializer(TestImageLodEncoder)
+ private val serializer = testTypenSerializer()
  private val parserJson: Json = TypenDocumentSerializer.createDefaultJson()
 
  /**

@@ -50,10 +50,10 @@ import com.starpiece.typen.deserializeDocument
 import com.starpiece.typen.generate
 import com.starpiece.typen.saveDocument
 import com.starpiece.typen.serialize
-import com.starpiece.typen.core.document.testing.TestImageLodEncoder
 import com.starpiece.typen.core.document.body.BodyLookup
 import com.starpiece.typen.core.document.repository.OpenedDocument
 import com.starpiece.typen.core.document.testing.TestBodies
+import com.starpiece.typen.data.serializer.typen.testTypenSerializer
 
 /**
  * 편집 저장과 Library 변경 연산(삭제 · 이름 변경)이 같은 항목에서 겹치지 않는다 — 편집 저장의 조회 · 본문 쓰기 ·
@@ -86,7 +86,7 @@ class LocalLibraryRepositorySaveSerializationTest : BaseTest() {
     private lateinit var applicationScope: CoroutineScope
     private lateinit var documents: GatedDocumentRepository
 
-    private val typenSerializer = TypenDocumentSerializer(TestImageLodEncoder)
+    private val typenSerializer = testTypenSerializer()
 
     @Before
     fun setUp() {

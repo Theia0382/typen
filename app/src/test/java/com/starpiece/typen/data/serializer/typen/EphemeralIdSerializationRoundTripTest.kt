@@ -15,7 +15,6 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import com.starpiece.typen.deserializeDocument
 import com.starpiece.typen.serialize
-import com.starpiece.typen.core.document.testing.TestImageLodEncoder
 
 /**
  * 오버플로 자식 [com.starpiece.typen.core.document.model.EphemeralPage] id 안정화가
@@ -32,7 +31,7 @@ import com.starpiece.typen.core.document.testing.TestImageLodEncoder
  */
 class EphemeralIdSerializationRoundTripTest : BaseTest() {
 
-    private val serializer = TypenDocumentSerializer(TestImageLodEncoder)
+    private val serializer = testTypenSerializer()
 
     private fun newEngine(): LayoutEngineImpl = LayoutEngineImpl(
         textMeasurement = MockTextMeasurement(),

@@ -1,6 +1,5 @@
 package com.starpiece.typen.data.serializer.typen.v3
 
-import com.starpiece.typen.BuildConfig
 import com.starpiece.typen.core.document.body.BodyOrigin
 import com.starpiece.typen.core.document.body.BodyOrigins
 import com.starpiece.typen.core.document.body.ImageLod
@@ -51,7 +50,11 @@ import java.util.zip.ZipOutputStream
  *
  * 자원 관리: [write] 는 받은 스트림을 close 하지 않는다.
  */
-internal class TypenV3Writer(private val json: Json, private val logger: Logger) {
+internal class TypenV3Writer(
+    private val json: Json,
+    private val appVersion: String,
+    private val logger: Logger,
+) {
 
     /**
      * @throws SerializationException 같은 원본 키의 획 element 가 둘이거나, 같은 이미지 이름에 다른 원본 · LOD 가 실린 경우,
@@ -246,7 +249,7 @@ internal class TypenV3Writer(private val json: Json, private val logger: Logger)
         val manifest = TypenManifest(
             format = TypenFormat.FORMAT_IDENTIFIER,
             formatVersion = TypenFormat.CURRENT_FORMAT_VERSION,
-            appVersion = BuildConfig.VERSION_NAME,
+            appVersion = appVersion,
             displayName = document.metadata?.displayName ?: "",
             createdAt = now,
             modifiedAt = now,

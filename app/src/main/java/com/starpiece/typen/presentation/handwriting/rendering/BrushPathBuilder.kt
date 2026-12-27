@@ -6,7 +6,6 @@ import com.starpiece.typen.core.document.body.StrokePointSource
 import com.starpiece.typen.core.document.geometry.CoordinateSystem
 import com.starpiece.typen.core.document.stroke.DeterministicBrush
 import com.starpiece.typen.core.document.stroke.PenType
-import com.starpiece.typen.domain.handwriting.model.PenConfig
 import com.starpiece.typen.presentation.rendering.StrokePathGenerator
 
 /**
@@ -124,15 +123,15 @@ internal object BrushPathBuilder {
      *
      * | PenType | Style | Cap/Join | Width | Color | Alpha |
      * |---------|-------|----------|-------|-------|-------|
-     * | PEN | STROKE | ROUND/ROUND | calculateWidth(pressure=0f) → pointToPixel | penConfig.color | profile.alpha (255) |
-     * | PRESSURE_PEN | FILL | (불필요 — outline path FILL) | (path 안 인코딩) | penConfig.color | profile.alpha (255) |
-     * | HIGHLIGHTER | STROKE | ROUND/ROUND | calculateWidth(pressure=0f) × 3.0x widthMultiplier → pointToPixel | penConfig.color | profile.alpha (128) |
+     * | PEN | STROKE | ROUND/ROUND | calculateWidth(pressure=0f) → pointToPixel | color | profile.alpha (255) |
+     * | PRESSURE_PEN | FILL | (불필요 — outline path FILL) | (path 안 인코딩) | color | profile.alpha (255) |
+     * | HIGHLIGHTER | STROKE | ROUND/ROUND | calculateWidth(pressure=0f) × 3.0x widthMultiplier → pointToPixel | color | profile.alpha (128) |
      * | ERASER | (caller 가 drawCircle cursor 처리 — false return) | — | — | — | — |
      *
      * # alpha SSoT
      *
      * 잉크 alpha 의 SSoT 는 `DeterministicBrush.getProfile(penType).alpha` (handwriting Spec §5.4).
-     * [PenConfig] 는 alpha 를 갖지 않는다.
+     * 색 인자의 alpha 는 쓰지 않는다.
      *
      * # in-place reset
      *
@@ -140,27 +139,31 @@ internal object BrushPathBuilder {
      * 매 frame 신규 [Paint] 인스턴스 생성 0.
      *
      * @param paint caller 의 reusable [Paint] 인스턴스 (in-place 변경).
-     * @param penConfig 현재 [PenConfig] (penType / color / baseWidth 활용).
+     * @param penType 펜 종류.
+     * @param color 잉크 색 (ARGB — alpha 는 프로필 값으로 바뀐다).
+     * @param baseWidth 기본 선 굵기 (pt).
      * @param dpi 매체 dpi (Editor: `DpiConstants.densityToDpi(LocalDensity.current.density)`).
      * @return true (PEN / PRESSURE_PEN / HIGHLIGHTER — drawPath 호출 정합) /
      *   false (ERASER — caller 가 drawCircle cursor 처리 영역).
      */
     fun configureLivePaint(
         paint: Paint,
-        penConfig: PenConfig,
+        penType: PenType,
+        color: Int,
+        baseWidth: Float,
         dpi: Float
     ): Boolean {
-        if (penConfig.penType == PenType.ERASER) {
+        if (penType == PenType.ERASER) {
             // ERASER cursor drawCircle 영역 — caller 가 별도 처리.
             return false
         }
 
-        val profile = DeterministicBrush.getProfile(penConfig.penType)
+        val profile = DeterministicBrush.getProfile(penType)
         paint.reset()
         paint.isAntiAlias = true
-        paint.color = penConfig.color
+        paint.color = color
 
-        if (penConfig.penType.supportsVariableWidth()) {
+        if (penType.supportsVariableWidth()) {
             // PRESSURE_PEN — variable-width outline path → Style.FILL.
             //   path 안에 width 가 인코딩되므로 paint.strokeWidth 활용 0.
             paint.style = Paint.Style.FILL
@@ -170,7 +173,7 @@ internal object BrushPathBuilder {
             paint.style = Paint.Style.STROKE
             val effectiveWidth = DeterministicBrush.calculateWidth(
                 profile = profile,
-                baseWidth = penConfig.baseWidth,
+                baseWidth = baseWidth,
                 pressure = 0f
             )
             paint.strokeWidth = CoordinateSystem.pointToPixel(effectiveWidth, dpi)

@@ -1,11 +1,11 @@
 package com.starpiece.typen
 
 import android.app.Application
+import com.starpiece.typen.di.containerLogLevel
 import com.starpiece.typen.di.dataModule
 import com.starpiece.typen.di.domainModule
 import com.starpiece.typen.di.presentationModule
 import com.starpiece.typen.di.viewModelModule
-import com.starpiece.typen.presentation.logging.containerLogLevel
 import org.koin.android.ext.koin.androidContext
 import org.koin.android.ext.koin.androidLogger
 import org.koin.core.context.startKoin

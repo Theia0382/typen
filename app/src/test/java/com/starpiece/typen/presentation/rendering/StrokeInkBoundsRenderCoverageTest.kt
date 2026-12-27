@@ -15,7 +15,6 @@ import com.starpiece.typen.core.document.model.inkBoundsEmu
 import com.starpiece.typen.core.document.stroke.PenType
 import com.starpiece.typen.core.document.stroke.StrokePoint
 import com.starpiece.typen.core.document.testing.testStroke
-import com.starpiece.typen.domain.handwriting.model.PenConfig
 import com.starpiece.typen.presentation.handwriting.rendering.BrushPathBuilder
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -82,7 +81,7 @@ class StrokeInkBoundsRenderCoverageTest : BaseTest() {
         ) ?: return
         val drawn = RectF().also { path.computeBounds(it, true) }
         val paint = Paint()
-        BrushPathBuilder.configureLivePaint(paint, PenConfig(penType = element.penType, baseWidth = element.baseWidth), dpi)
+        BrushPathBuilder.configureLivePaint(paint, element.penType, element.color, element.baseWidth, dpi)
         if (paint.style == Paint.Style.STROKE) drawn.inset(-paint.strokeWidth / 2f, -paint.strokeWidth / 2f)
         val ink = element.inkBoundsEmu()
         val tolerance = 0.01f

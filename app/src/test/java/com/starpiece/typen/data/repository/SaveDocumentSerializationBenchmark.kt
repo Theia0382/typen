@@ -44,8 +44,8 @@ import org.robolectric.annotation.Config
 import java.io.File
 import com.starpiece.typen.generate
 import com.starpiece.typen.saveDocument
-import com.starpiece.typen.core.document.testing.TestImageLodEncoder
 import com.starpiece.typen.core.document.body.BodyLookup
+import com.starpiece.typen.data.serializer.typen.testTypenSerializer
 
 /**
  * 자동 저장 본문 영속화 경로의 직렬화/flush 시간 측정 벤치.
@@ -128,7 +128,7 @@ class SaveDocumentSerializationBenchmark : BaseTest() {
     private fun newDocumentRepository(): Pair<LocalDocumentRepository, File> {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val fileManager = LocalFileManager(context)
-        val repo = LocalDocumentRepository(fileManager, TypenDocumentSerializer(TestImageLodEncoder))
+        val repo = LocalDocumentRepository(fileManager, testTypenSerializer())
         val target = File(context.filesDir, "library/bench-${System.nanoTime()}.typen")
         target.parentFile?.mkdirs()
         return repo to target
@@ -143,7 +143,7 @@ class SaveDocumentSerializationBenchmark : BaseTest() {
     private fun newLibraryRepository(): Triple<LocalLibraryRepository, String, CoroutineScope> {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val fileManager = LocalFileManager(context)
-        val documentRepository = LocalDocumentRepository(fileManager, TypenDocumentSerializer(TestImageLodEncoder))
+        val documentRepository = LocalDocumentRepository(fileManager, testTypenSerializer())
 
         val itemId = java.util.UUID.randomUUID().toString()
         val fileName = fileManager.generateLibraryFileName(itemId)

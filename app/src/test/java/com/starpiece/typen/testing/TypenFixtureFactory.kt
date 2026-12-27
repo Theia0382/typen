@@ -13,11 +13,11 @@ import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.core.document.model.Run
 import com.starpiece.typen.core.document.model.RunId
 import com.starpiece.typen.core.document.model.TextFlow
+import com.starpiece.typen.data.serializer.typen.testTypenSerializer
 import com.starpiece.typen.domain.editor.model.SimpleTextFormat
 import java.io.ByteArrayOutputStream
 import java.io.File
 import com.starpiece.typen.serialize
-import com.starpiece.typen.core.document.testing.TestImageLodEncoder
 
 /**
  * .typen ZIP 컨테이너 fixture 생성 헬퍼.
@@ -49,7 +49,7 @@ import com.starpiece.typen.core.document.testing.TestImageLodEncoder
  */
 object TypenFixtureFactory {
 
-    private val serializer: TypenDocumentSerializer by lazy { TypenDocumentSerializer(TestImageLodEncoder) }
+    private val serializer: TypenDocumentSerializer by lazy { testTypenSerializer() }
 
     /**
      * 최소 유효 .typen 파일을 byte 배열로 생성한다.

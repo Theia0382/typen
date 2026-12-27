@@ -1,10 +1,8 @@
-package com.starpiece.typen.presentation.rendering
+package com.starpiece.typen.sourcegate
 
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.sourcegate.stripKotlinComments
 import org.junit.Test
-import java.io.File
 
 /**
  * 렌더 경로 → 앱 UI 패키지 의존 0 게이트 — 렌더 파이프라인 · sub-renderer 구현 · 매체 출력(PDF · 썸네일) · 레이아웃
@@ -16,29 +14,20 @@ import java.io.File
  *
  * # 판정
  *
- * - 스캔 범위: `presentation/rendering`(하위 포함) · `presentation/handwriting` · `presentation/shape` · `presentation/image`
- *   · `presentation/export` · `presentation/library/thumbnail` · `presentation/layout`
- * - 주석을 걷은 소스([stripKotlinComments])에서 앱 UI 패키지 이름 `com.starpiece.typen.presentation.compose.` 가 import
+ * - 스캔 범위: [RENDER_PACKAGES] — 어느 모듈에 있든 찾고, 하나라도 비면 실패한다([RepositorySources.mainKotlinIn])
+ * - 주석을 걷은 소스([stripKotlinComments])에서 앱 UI 패키지 이름 `com.starpiece.typen.presentation.compose.` · `com.starpiece.typen.core.ui.` 가 import
  *   줄에도, 코드 속 완전한 이름으로도 나오지 않는다. KDoc 이 화면 레이어를 링크로 가리키는 것은 의존이 아니라 세지 않는다
  * - Compose 라이브러리의 값 타입(`androidx.compose.ui.geometry` · `androidx.compose.ui.unit`)은 판정 대상이 아니다 — 앱 UI
  *   패키지가 아니고, 화면 매체 전용 표면(뷰포트 산출 · 입력 좌표)에서만 쓴다
  *
- * 스캔 범위가 비어 공허하게 통과하지 않도록 파일 수 하한과, 스캐너가 import 줄을 실제로 읽는다는 대조를 함께 단언한다.
+ * 스캐너가 import 줄을 실제로 읽는다는 대조를 함께 단언한다.
  */
 class RenderPathUiPackageSourceGateTest {
 
     private val sources: Map<String, String> by lazy {
-        SCAN_ROOTS.flatMap { root ->
-            File("$PRESENTATION_ROOT/$root").walkTopDown()
-                .filter { it.isFile && it.extension == "kt" }
-                .map { it.invariantSeparatorsPath.removePrefix("$PRESENTATION_ROOT/") to stripKotlinComments(it.readText()) }
-                .toList()
-        }.toMap()
-    }
-
-    @Test
-    fun `스캔 범위가 비어 있지 않다`() {
-        assertWithMessage("렌더 경로 스캔 파일 수").that(sources.size).isAtLeast(MIN_SCANNED_FILES)
+        RepositorySources.repository.run {
+            mainKotlinIn(RENDER_PACKAGES).associate { packagePathOf(it) to stripKotlinComments(it.readText()) }
+        }
     }
 
     @Test
@@ -46,7 +35,7 @@ class RenderPathUiPackageSourceGateTest {
         val violations = sources.flatMap { (path, code) ->
             UI_PACKAGE_REFERENCE.findAll(code).map { "$path: ${lineAt(code, it.range.first)}" }.toList()
         }
-        assertWithMessage("렌더 경로의 앱 UI 패키지(presentation.compose) 참조 — UI → 렌더 방향만 허용한다")
+        assertWithMessage("렌더 경로의 앱 UI 패키지(presentation.compose · core.ui) 참조 — UI → 렌더 방향만 허용한다")
             .that(violations).isEmpty()
     }
 
@@ -65,6 +54,8 @@ class RenderPathUiPackageSourceGateTest {
         assertThat(UI_PACKAGE_REFERENCE.containsMatchIn(stripKotlinComments("/** [com.starpiece.typen.presentation.compose.screens.layers.Foo] */ val y = 1"))).isFalse()
         assertThat(UI_PACKAGE_REFERENCE.containsMatchIn(stripKotlinComments("// com.starpiece.typen.presentation.compose.Foo\n"))).isFalse()
         assertThat(UI_PACKAGE_REFERENCE.containsMatchIn(stripKotlinComments("val z = 1 // com.starpiece.typen.presentation.compose.Foo\n"))).isFalse()
+        assertThat(UI_PACKAGE_REFERENCE.containsMatchIn("import com.starpiece.typen.core.ui.theme.TypenTheme\n")).isTrue()
+        assertThat(UI_PACKAGE_REFERENCE.containsMatchIn("import com.starpiece.typen.core.uikit.Foo\n")).isFalse()
         assertThat(UI_PACKAGE_REFERENCE.containsMatchIn("import androidx.compose.ui.geometry.Offset\n")).isFalse()
         assertThat(UI_PACKAGE_REFERENCE.containsMatchIn("import com.starpiece.typen.presentation.composer.Foo\n")).isFalse()
     }
@@ -76,15 +67,19 @@ class RenderPathUiPackageSourceGateTest {
     }
 
     private companion object {
-        const val PRESENTATION_ROOT = "src/main/java/com/starpiece/typen/presentation"
-
-        val SCAN_ROOTS = listOf("rendering", "handwriting", "shape", "image", "export", "library/thumbnail", "layout")
-
-        /** 스캔 파일 수 하한 — 실측(51)의 여유. 범위가 통째로 비는 공허 통과만 막는다. */
-        const val MIN_SCANNED_FILES = 45
+        /** 렌더 경로 — 앱 패키지 아래 경로. */
+        val RENDER_PACKAGES = listOf(
+            "presentation/rendering",
+            "presentation/handwriting",
+            "presentation/shape",
+            "presentation/image",
+            "presentation/export",
+            "presentation/library/thumbnail",
+            "presentation/layout",
+        )
 
         /** 앱 UI 패키지 이름 — import 줄과 코드 속 완전한 이름 모두(주석은 판정 전에 걷는다). */
-        val UI_PACKAGE_REFERENCE = Regex("""\bcom\.starpiece\.typen\.presentation\.compose\.""")
+        val UI_PACKAGE_REFERENCE = Regex("""\bcom\.starpiece\.typen\.(?:presentation\.compose|core\.ui)\.""")
 
         val PRESENTATION_IMPORT = Regex("""(?m)^import com\.starpiece\.typen\.presentation\.(?:layout|rendering)\.""")
     }

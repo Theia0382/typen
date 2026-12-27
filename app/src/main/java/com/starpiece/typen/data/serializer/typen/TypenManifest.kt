@@ -50,7 +50,7 @@ import java.io.ByteArrayInputStream
  *
  * @property format 형식 식별자 (반드시 "typen")
  * @property formatVersion 형식 버전 (Custom Serializer로 String 변환)
- * @property appVersion 생성한 앱 버전 (예: "0.1.0", BuildConfig.VERSION_NAME)
+ * @property appVersion 생성한 앱 버전 (예: "0.1.0") — 앱이 직렬화기에 넘긴 값
  * @property displayName 라이브러리 표시 이름
  * @property createdAt 생성 시각 (ISO-8601 UTC String, 모델은 검증 안 함)
  * @property modifiedAt 수정 시각 (ISO-8601 UTC String, 모델은 검증 안 함)

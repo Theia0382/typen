@@ -40,7 +40,6 @@ import com.starpiece.typen.core.document.testing.testMedia
 import com.starpiece.typen.core.document.testing.testImage
 import com.starpiece.typen.deserializeDocument
 import com.starpiece.typen.serialize
-import com.starpiece.typen.core.document.testing.TestImageLodEncoder
 import com.starpiece.typen.core.document.testing.mediaBytes
 
 /**
@@ -81,7 +80,7 @@ import com.starpiece.typen.core.document.testing.mediaBytes
  */
 class ShapeImageElementRoundTripTest : BaseTest() {
 
- private val serializer = TypenDocumentSerializer(TestImageLodEncoder)
+ private val serializer = testTypenSerializer()
  /** 2.7 테스트 writer 의 `document.json` 쓰기와 같은 [Json] ([Typen27TestWriter.documentWriteJson]). */
  private val json: Json = testOverlayWriteJson()
 

@@ -1,52 +1,88 @@
 package com.starpiece.typen.presentation.logging
 
+import android.util.Log
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.BaseTest
+import io.mockk.every
+import io.mockk.mockkStatic
+import io.mockk.unmockkStatic
+import org.junit.After
 import org.junit.Before
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.koin.core.logger.Level
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.shadows.ShadowLog
 
 /**
  * 빌드별 로그 출력 판정 — 디버그 빌드는 다섯 수준을 모두, 그 밖의 빌드(release · 측정 빌드)는 info · warning ·
- * error 만 플랫폼 로그로 내보내고, Koin 컨테이너 로거 수준이 같은 하한을 따르는가.
+ * error 만 플랫폼 로그로 내보내는가.
  *
  * 단위 테스트는 디버그 변형이라 `BuildConfig.DEBUG` 가 늘 참이다. 그래서 비디버그 빌드의 판정은 빌드 여부를 인자로
  * 받는 [PlatformLogSink] 로 재고, [AndroidLogger] 는 디버그 빌드의 실 위임만 잰다. [AndroidLogger] 가
  * `BuildConfig.DEBUG` 를 넘기는지는 소스 문면 게이트(`LoggerWiringSourceGateTest`)가 본다.
  *
- * 오라클은 수기 리터럴이다 — 기대 우선순위는 `android.util.Log` 의 상수 값(VERBOSE 2 · DEBUG 3 · INFO 4 · WARN 5 ·
- * ERROR 6)을 숫자로 적고, 판정식에서 계산하지 않는다.
+ * `android.util.Log` 에서 로그를 내는 정적 함수를 모두 가로채 불린 순서대로 적는다(`wtf` · `println` 포함). 그래서 버려야 할
+ * 수준이 나가거나 다른 함수로 새면 기록이 늘어 실패한다.
  */
-@RunWith(RobolectricTestRunner::class)
-class PlatformLogSinkTest : BaseTest() {
+class PlatformLogSinkTest {
+
+    /** 플랫폼 로그 호출 하나 — [function] 은 `android.util.Log` 의 함수 이름. */
+    private data class Emitted(val function: String, val tag: String, val message: String, val cause: String? = null)
+
+    private val emitted = mutableListOf<Emitted>()
 
     @Before
-    fun clearLogs() {
-        ShadowLog.reset()
+    fun interceptPlatformLog() {
+        mockkStatic(Log::class)
+        every { Log.v(any(), any<String>()) } answers { record("v") }
+        every { Log.v(any(), any(), any()) } answers { record("v") }
+        every { Log.d(any(), any<String>()) } answers { record("d") }
+        every { Log.d(any(), any(), any()) } answers { record("d") }
+        every { Log.i(any(), any<String>()) } answers { record("i") }
+        every { Log.i(any(), any(), any()) } answers { record("i") }
+        every { Log.w(any(), any<String>()) } answers { record("w") }
+        every { Log.w(any(), any(), any()) } answers { record("w") }
+        every { Log.w(any(), any<Throwable>()) } answers { recordOther("w(Throwable)") }
+        every { Log.wtf(any(), any<String>()) } answers { recordOther("wtf") }
+        every { Log.wtf(any(), any<Throwable>()) } answers { recordOther("wtf") }
+        every { Log.wtf(any(), any(), any()) } answers { recordOther("wtf") }
+        every { Log.println(any(), any(), any()) } answers { recordOther("println") }
+        every { Log.e(any(), any<String>()) } answers { record("e") }
+        every { Log.e(any(), any(), any()) } answers { record("e") }
+    }
+
+    @After
+    fun releasePlatformLog() = unmockkStatic(Log::class)
+
+    private fun io.mockk.MockKAnswerScope<Int, Int>.record(function: String): Int {
+        emitted += Emitted(function, firstArg(), secondArg(), (args.getOrNull(2) as Throwable?)?.message)
+        return 0
+    }
+
+    /** 출력 판정이 쓰지 않아야 하는 함수의 호출 — 인자 모양이 저마다 달라 이름만 적는다. */
+    private fun recordOther(function: String): Int {
+        emitted += Emitted(function, tag = "", message = "")
+        return 0
     }
 
     @Test
     fun `비디버그 빌드는 info · warning · error 만 내보내고 경고 · 오류는 넘긴 예외를 싣는다`() {
         emitAllLevels(PlatformLogSink(debugBuild = false))
 
-        val logs = ShadowLog.getLogsForTag(TAG)
-        assertThat(logs.map { it.type to it.msg })
-            .containsExactly(4 to "i-msg", 5 to "w-msg", 6 to "e-msg")
-            .inOrder()
-        assertThat(logs.single { it.msg == "w-msg" }.throwable?.message).isEqualTo("w-cause")
-        assertThat(logs.single { it.msg == "e-msg" }.throwable?.message).isEqualTo("e-cause")
+        assertThat(emitted).containsExactly(
+            Emitted("i", TAG, "i-msg"),
+            Emitted("w", TAG, "w-msg", "w-cause"),
+            Emitted("e", TAG, "e-msg", "e-cause"),
+        ).inOrder()
     }
 
     @Test
     fun `디버그 빌드는 다섯 수준을 모두 내보낸다`() {
         emitAllLevels(PlatformLogSink(debugBuild = true))
 
-        assertThat(ShadowLog.getLogsForTag(TAG).map { it.type to it.msg })
-            .containsExactly(2 to "v-msg", 3 to "d-msg", 4 to "i-msg", 5 to "w-msg", 6 to "e-msg")
-            .inOrder()
+        assertThat(emitted).containsExactly(
+            Emitted("v", TAG, "v-msg"),
+            Emitted("d", TAG, "d-msg"),
+            Emitted("i", TAG, "i-msg"),
+            Emitted("w", TAG, "w-msg", "w-cause"),
+            Emitted("e", TAG, "e-msg", "e-cause"),
+        ).inOrder()
     }
 
     @Test
@@ -55,9 +91,7 @@ class PlatformLogSinkTest : BaseTest() {
         sink.warning(TAG, "w-plain")
         sink.error(TAG, "e-plain")
 
-        val logs = ShadowLog.getLogsForTag(TAG)
-        assertThat(logs.map { it.type to it.msg }).containsExactly(5 to "w-plain", 6 to "e-plain").inOrder()
-        assertThat(logs.map { it.throwable }).containsExactly(null, null)
+        assertThat(emitted).containsExactly(Emitted("w", TAG, "w-plain"), Emitted("e", TAG, "e-plain")).inOrder()
     }
 
     @Test
@@ -65,22 +99,14 @@ class PlatformLogSinkTest : BaseTest() {
         PlatformLogSink(debugBuild = true).debug(TAG, "d-with-cause", IllegalStateException("d-cause"))
         PlatformLogSink(debugBuild = false).debug(TAG, "d-dropped", IllegalStateException("d-dropped-cause"))
 
-        val logs = ShadowLog.getLogsForTag(TAG)
-        assertThat(logs.map { it.type to it.msg }).containsExactly(3 to "d-with-cause")
-        assertThat(logs.single().throwable?.message).isEqualTo("d-cause")
+        assertThat(emitted).containsExactly(Emitted("d", TAG, "d-with-cause", "d-cause"))
     }
 
     @Test
     fun `Android 구현 객체는 디버그 변형 단위 테스트에서 debug 수준을 내보낸다`() {
         AndroidLogger.debug(TAG, "object-d-msg")
 
-        assertThat(ShadowLog.getLogsForTag(TAG).map { it.type to it.msg }).containsExactly(3 to "object-d-msg")
-    }
-
-    @Test
-    fun `컨테이너 로거 수준은 디버그 빌드 DEBUG · 그 밖의 빌드 INFO 다`() {
-        assertThat(containerLogLevel(debugBuild = true)).isEqualTo(Level.DEBUG)
-        assertThat(containerLogLevel(debugBuild = false)).isEqualTo(Level.INFO)
+        assertThat(emitted).containsExactly(Emitted("d", TAG, "object-d-msg"))
     }
 
     private fun emitAllLevels(sink: PlatformLogSink) {

@@ -27,8 +27,8 @@ import org.junit.Test
  *
  * - 스캔한 domain `.kt` 파일 수의 하한(100)을 먼저 단언한다 — 경로가 틀려 0 개를 스캔하면 위반 0 이
  *   거짓 통과가 된다
- * - 같은 스캐너 · 정규식이 presentation 의 알려진 import(`presentation/layout/PaintPool.kt` 의
- *   `import android.graphics.Paint`)와 정규화된 참조 · `BuildConfig` · `R` · `Manifest` 샘플 문자열을 잡는지 대조한다
+ * - 같은 스캐너 · 정규식이 presentation 의 알려진 import(`UptimeClock.kt` 의
+ *   `import android.os.SystemClock`)와 정규화된 참조 · `BuildConfig` · `R` · `Manifest` 샘플 문자열을 잡는지 대조한다
  *
  * 경로는 Gradle 테스트 작업 디렉터리(모듈 루트) 기준 `src/main/java/...` 다. 이 게이트는 빌드가 입력으로
  * 모르는 소스 원문을 읽으므로, 소스만 바꾼 뒤의 재판정은 테스트 태스크를 다시 실행시켜야 한다(`--rerun`).
@@ -53,9 +53,9 @@ class DomainPlatformIndependenceGateTest {
 
     @Test
     fun `scanner detects known platform references outside domain`() {
-        val paintPool = File("src/main/java/com/starpiece/typen/presentation/layout/PaintPool.kt")
+        val uptimeClock = File("src/main/java/com/starpiece/typen/presentation/compose/screens/layers/UptimeClock.kt")
 
-        assertThat(violationsIn(paintPool)).contains("PaintPool.kt: import android.graphics.Paint")
+        assertThat(violationsIn(uptimeClock)).contains("UptimeClock.kt: import android.os.SystemClock")
         assertThat(lineViolation("        android.util.Log.d(TAG, message)")).isTrue()
         assertThat(lineViolation("        if (BuildConfig.DEBUG) {")).isTrue()
         assertThat(lineViolation("import com.starpiece.typen.R")).isTrue()

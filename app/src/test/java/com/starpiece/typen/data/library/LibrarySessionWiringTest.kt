@@ -7,7 +7,6 @@ import com.starpiece.typen.data.serializer.typen.TypenChecksum
 import com.starpiece.typen.data.serializer.typen.TypenImportInspector
 import com.starpiece.typen.core.document.exception.CorruptedContainerException
 import com.starpiece.typen.core.document.exception.DeserializationException
-import com.starpiece.typen.presentation.util.importFailureMessage
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -17,7 +16,6 @@ import kotlinx.serialization.json.jsonObject
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.BaseTest
-import com.starpiece.typen.core.document.testing.TestImageLodEncoder
 import com.starpiece.typen.createPermanentPage
 import com.starpiece.typen.data.document.session.SessionBodyStore
 import com.starpiece.typen.data.file.FileManager
@@ -54,6 +52,7 @@ import com.starpiece.typen.core.document.stroke.PenType
 import com.starpiece.typen.core.document.stroke.StrokePoint
 import com.starpiece.typen.core.document.image.MediaBytes
 import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.data.serializer.typen.testTypenSerializer
 import com.starpiece.typen.domain.library.fixtures.InMemoryPageFlowAxisStore
 import com.starpiece.typen.domain.library.fixtures.InMemoryViewportAnchorStore
 import com.starpiece.typen.domain.library.model.LibraryItem
@@ -129,7 +128,7 @@ class LibrarySessionWiringTest : BaseTest() {
         File(context.filesDir, "library").deleteRecursively()
         File(context.cacheDir, "library").deleteRecursively()
         fileManager = LocalFileManager(context)
-        serializer = TypenDocumentSerializer(TestImageLodEncoder)
+        serializer = testTypenSerializer()
         documentRepository = CapturingDocumentRepository(LocalDocumentRepository(fileManager, serializer))
         val json = Json {
             prettyPrint = false
@@ -544,7 +543,6 @@ class LibrarySessionWiringTest : BaseTest() {
         // 본문 선검증의 실패 분류를 지났다 — 본문 저장소가 원본을 얻지 못한 예외가 원인 사슬에 있다(코루틴 경계의 예외 복사가 한
         // 겹을 더할 수 있어 사슬 전체에서 찾는다)
         assertThat(generateSequence(thrown) { it.cause }.any { it is BodyUnavailableException }).isTrue()
-        assertThat(importFailureMessage(thrown!!)).isEqualTo("Import 실패: 손상되었거나 호환되지 않는 .typen 파일입니다")
         assertThat(repository.observeAll().first()).isEqualTo(itemsBefore)
         assertThat(baseDir.listFiles { f -> f.name.endsWith(".typen") }!!.map { it.name }.toSet()).isEqualTo(filesBefore)
     }

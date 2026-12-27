@@ -21,7 +21,6 @@ import java.util.zip.ZipOutputStream
 import com.starpiece.typen.deserializeDocument
 import com.starpiece.typen.deserializeForRecoveryDocument
 import com.starpiece.typen.serialize
-import com.starpiece.typen.core.document.testing.TestImageLodEncoder
 
 /**
  * 복구 전용 읽기([TypenDocumentSerializer.openForRecovery]) 검증 테스트 (T-AC2-1).
@@ -38,7 +37,7 @@ import com.starpiece.typen.core.document.testing.TestImageLodEncoder
  */
 class DeserializeForRecoveryTest : BaseTest() {
 
-    private val serializer = TypenDocumentSerializer(TestImageLodEncoder)
+    private val serializer = testTypenSerializer()
 
     /**
      * I-D2 위반 컨테이너 (Document 생성자는 단일 인스턴스 invariant 만 검증 — 관계

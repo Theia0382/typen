@@ -35,7 +35,6 @@ import com.starpiece.typen.core.document.testing.testImage
 import com.starpiece.typen.deserializeDocument
 import com.starpiece.typen.deserializeForRecoveryDocument
 import com.starpiece.typen.serialize
-import com.starpiece.typen.core.document.testing.TestImageLodEncoder
 
 /**
  * `.typen` reader 의 겹침 층 로드 정규화(`normalizedStacking`) 가드.
@@ -48,7 +47,7 @@ import com.starpiece.typen.core.document.testing.TestImageLodEncoder
 class TypenStackNormalizationGuardTest : BaseTest() {
 
     private val referenceKey = "media/img-normalization-guard.png"
-    private val serializer = TypenDocumentSerializer(TestImageLodEncoder)
+    private val serializer = testTypenSerializer()
 
     private val sampleBounds = RectEMU(left = 0, top = 0, right = 100_000, bottom = 100_000)
 

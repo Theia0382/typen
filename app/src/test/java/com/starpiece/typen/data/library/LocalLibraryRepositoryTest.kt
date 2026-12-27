@@ -12,7 +12,6 @@ import com.starpiece.typen.data.repository.LocalDocumentRepository
 import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
 import com.starpiece.typen.data.serializer.typen.TypenFormat
 import com.starpiece.typen.data.serializer.typen.FormatDetectorTestFixtures
-import com.starpiece.typen.presentation.util.importFailureMessage
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.DocumentId
 import com.starpiece.typen.core.document.model.DocumentMetadata
@@ -98,10 +97,10 @@ import com.starpiece.typen.generate
 import com.starpiece.typen.record
 import com.starpiece.typen.saveDocument
 import com.starpiece.typen.serialize
-import com.starpiece.typen.core.document.testing.TestImageLodEncoder
 import com.starpiece.typen.core.document.body.BodyLookup
 import com.starpiece.typen.core.document.repository.OpenedDocument
 import com.starpiece.typen.core.document.body.MemoryBodyStore
+import com.starpiece.typen.data.serializer.typen.testTypenSerializer
 
 /**
  * [LocalLibraryRepository] 단위 테스트
@@ -206,7 +205,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
  val context = ApplicationProvider.getApplicationContext<android.content.Context>()
  fileManager = LocalFileManager(context)
- typenSerializer = TypenDocumentSerializer(TestImageLodEncoder)
+ typenSerializer = testTypenSerializer()
  realDocumentRepository = LocalDocumentRepository(fileManager, typenSerializer)
  documentRepository = mockk(relaxed = true)
 
@@ -2918,7 +2917,6 @@ class LocalLibraryRepositoryTest : BaseTest() {
  * T-R4: magic 은 정상(mimetype entry 만 보유)이나 manifest.json 이 없는 ZIP 을 주입하면
  * 열기가 거부한다 — 2.x 순차 reader 의 manifest 누락 [CorruptedContainerException] 을 문서 저장소가
  * [DeserializationException] 으로 감싸 원인 사슬에 담는다(사슬의 몇 번째인지는 저장소 구현 소관이라 사슬 전체에서 찾는다).
- * 사용자 문면은 손상 문구다.
  */
  @Test
  fun `T-R4 importFromStream missing manifest rejected by open`() = runTest(testDispatcher) {
@@ -2938,7 +2936,6 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
  assertThat(thrown).isInstanceOf(DeserializationException::class.java)
  assertThat(generateSequence(thrown) { it.cause }.any { it is CorruptedContainerException }).isTrue()
- assertThat(importFailureMessage(thrown!!)).isEqualTo("Import 실패: 손상되었거나 호환되지 않는 .typen 파일입니다")
  assertThat(repository.observeAll().first()).isEmpty()
  assertThat(File(fileManager.getDefaultDirectory()).listFiles()?.size ?: 0)
  .isEqualTo(baseDirCountBefore)
@@ -3100,7 +3097,6 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val thrown = importRejected(ImportFixtureFiles.DECLARED_SIZE_MISMATCH)
 
  assertThat(thrown).isInstanceOf(CorruptedContainerException::class.java)
- assertThat(importFailureMessage(thrown)).isEqualTo("Import 실패: 손상되었거나 호환되지 않는 .typen 파일입니다")
  }
 
  @Test
@@ -3108,7 +3104,6 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val thrown = importRejected(ImportFixtureFiles.DUPLICATE_NAME)
 
  assertThat(thrown).isInstanceOf(CorruptedContainerException::class.java)
- assertThat(importFailureMessage(thrown)).isEqualTo("Import 실패: 손상되었거나 호환되지 않는 .typen 파일입니다")
  }
 
  @Test
@@ -3117,7 +3112,6 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
  assertThat(thrown).isInstanceOf(InputTooLargeException::class.java)
  assertThat((thrown as InputTooLargeException).limit).isEqualTo(InputTooLargeException.Limit.ENTRY_SIZE)
- assertThat(importFailureMessage(thrown)).isEqualTo("Import 실패: 파일이 너무 커서 가져올 수 없습니다")
  }
 
  /**

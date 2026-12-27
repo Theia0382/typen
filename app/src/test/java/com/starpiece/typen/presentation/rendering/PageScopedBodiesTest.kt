@@ -2,11 +2,9 @@ package com.starpiece.typen.presentation.rendering
 
 import com.starpiece.typen.core.document.format.MediaFormat
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.testing.TestImageLodEncoder
 import com.starpiece.typen.application.viewmodel.EditorViewModel
 import com.starpiece.typen.createPermanentPage
 import com.starpiece.typen.data.serializer.OpenMode
-import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
 import com.starpiece.typen.data.serializer.typen.v3.TypenV3Entries
 import com.starpiece.typen.core.document.body.BodyKeys
 import com.starpiece.typen.core.document.body.BodyLookup
@@ -31,6 +29,7 @@ import com.starpiece.typen.core.document.stroke.PenType
 import com.starpiece.typen.core.document.stroke.StrokePoint
 import com.starpiece.typen.core.document.image.MediaBytes
 import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.data.serializer.typen.testTypenSerializer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.runBlocking
@@ -62,7 +61,7 @@ class PageScopedBodiesTest {
     @get:Rule
     val temp = TemporaryFolder()
 
-    private val serializer = TypenDocumentSerializer(TestImageLodEncoder)
+    private val serializer = testTypenSerializer()
     private val points = listOf(
         listOf(StrokePoint(1_000, 2_000, 0.5f, 100), StrokePoint(1_300, 2_600, 0.625f, 108)),
         listOf(StrokePoint(5_000, 5_000, 1.0f, 200), StrokePoint(4_000, 6_000, 0.25f, 208)),

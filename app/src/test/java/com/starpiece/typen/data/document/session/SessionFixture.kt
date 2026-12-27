@@ -1,6 +1,5 @@
 package com.starpiece.typen.data.document.session
 
-import com.starpiece.typen.createPermanentPage
 import com.starpiece.typen.data.serializer.typen.TypenChecksum
 import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
 import com.starpiece.typen.data.serializer.typen.TypenFormat
@@ -21,8 +20,18 @@ import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.DocumentId
 import com.starpiece.typen.core.document.model.ElementId
 import com.starpiece.typen.core.document.model.ImageElement
+import com.starpiece.typen.core.document.model.PageElement
+import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.core.document.model.PageSettings
+import com.starpiece.typen.core.document.model.Paragraph
+import com.starpiece.typen.core.document.model.ParagraphFormat
+import com.starpiece.typen.core.document.model.ParagraphId
 import com.starpiece.typen.core.document.model.PermanentPage
+import com.starpiece.typen.core.document.model.Run
+import com.starpiece.typen.core.document.model.RunId
 import com.starpiece.typen.core.document.model.StrokeElement
+import com.starpiece.typen.core.document.model.TextFlow
+import com.starpiece.typen.core.document.model.TextFormat
 import com.starpiece.typen.core.document.stroke.PenType
 import com.starpiece.typen.core.document.stroke.StrokePoint
 import com.starpiece.typen.core.document.geometry.RectEMU
@@ -110,8 +119,8 @@ internal class SessionFixture(
                 strokeA2?.let { stroke("sa2", it, bodyA2!!) },
                 image("ia", media),
             )
-            val pageA = withOverlays(createPermanentPage("a"), overlaysA)
-            val pageB = withOverlays(createPermanentPage("b"), listOf(stroke("sb", strokeB, bodyB)))
+            val pageA = page("a", overlaysA)
+            val pageB = page("b", listOf(stroke("sb", strokeB, bodyB)))
             val document = Document(id = DocumentId.generate(), pages = listOf(pageA, pageB))
             return SessionFixture(document, strokeA, strokeB, media, bodyA, bodyB, strokeA2, bodyA2)
         }
@@ -145,8 +154,13 @@ internal class SessionFixture(
             lod = ImageLod.Undecodable,
         )
 
-        private fun withOverlays(page: PermanentPage, overlays: List<com.starpiece.typen.core.document.model.PageElement>) =
-            PermanentPage(id = page.id, pageSettings = page.pageSettings, overlays = overlays, flow = page.flow)
+        /** 글자가 [text] 인 문단 하나와 [overlays] 를 가진 페이지. */
+        private fun page(text: String, overlays: List<PageElement>) = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = PageSettings.DEFAULT,
+            overlays = overlays,
+            flow = TextFlow(listOf(Paragraph(ParagraphId.generate(), ParagraphFormat(), listOf(Run(RunId.generate(), text, TextFormat()))))),
+        )
 
         private fun stored(zip: ZipOutputStream, name: String, bytes: ByteArray) {
             zip.putNextEntry(

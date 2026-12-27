@@ -14,6 +14,7 @@ import androidx.navigation.navArgument
 import com.starpiece.typen.presentation.compose.screens.editor.EditorScreenHost
 import com.starpiece.typen.presentation.compose.screens.library.LibraryScreen
 import com.starpiece.typen.presentation.compose.screens.licenses.OpenSourceLicensesScreen
+import com.starpiece.typen.presentation.compose.util.rememberResumedOnly
 import kotlinx.coroutines.Dispatchers
 import org.koin.compose.koinInject
 

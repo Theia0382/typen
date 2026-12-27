@@ -17,9 +17,8 @@ import com.starpiece.typen.core.document.shape.LineDash
 import com.starpiece.typen.core.document.shape.LineJoin
 import com.starpiece.typen.core.document.shape.ShapeType
 import com.starpiece.typen.core.document.stroke.PenType
-import com.starpiece.typen.core.document.testing.TestImageLodEncoder
 import com.starpiece.typen.data.serializer.OpenMode
-import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
+import com.starpiece.typen.data.serializer.typen.testTypenSerializer
 import com.starpiece.typen.domain.common.logging.NoOpLogger
 import com.starpiece.typen.presentation.formula.HostFormulaFonts
 import com.starpiece.typen.presentation.formula.TypstFormulaTypesetter
@@ -37,7 +36,7 @@ import org.junit.Test
  */
 class RenderBaselineDocumentTest {
 
-    private val opened = TypenDocumentSerializer(TestImageLodEncoder).open(RenderBaselineFiles.document, OpenMode.EDIT)
+    private val opened = testTypenSerializer().open(RenderBaselineFiles.document, OpenMode.EDIT)
     private val pages = opened.document.pages.filterIsInstance<PermanentPage>()
     private val paragraphs = pages.flatMap { it.flow.paragraphs }
     private val runs = paragraphs.flatMap { it.runs }

@@ -4,7 +4,6 @@ import com.starpiece.typen.deserialize
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.typen.ReachabilityProbe
-import com.starpiece.typen.core.document.testing.TestImageLodEncoder
 import com.starpiece.typen.core.document.body.BodyKeys
 import com.starpiece.typen.core.document.body.BodyStore
 import com.starpiece.typen.core.document.body.ImageLod
@@ -56,7 +55,7 @@ import java.util.zip.ZipInputStream
  */
 class ImageMediaLifecycleGuardTest {
 
-    private val serializer = TypenDocumentSerializer(TestImageLodEncoder)
+    private val serializer = testTypenSerializer()
 
     /** 대조 leg 가 강한 참조를 쥐는 자리 — 테스트 함수 지역 변수가 아닌 필드. */
     private var held: Any? = null

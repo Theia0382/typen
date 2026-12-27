@@ -28,7 +28,6 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import com.starpiece.typen.deserializeDocument
 import com.starpiece.typen.serialize
-import com.starpiece.typen.core.document.testing.TestImageLodEncoder
 
 /**
  * 빈 문단 문자 서식 carrier(zero-length Run)의 `.typen` 직렬화 round-trip 가드 (guard-first).
@@ -42,7 +41,7 @@ import com.starpiece.typen.core.document.testing.TestImageLodEncoder
  */
 class CarrierRunRoundTripTest : BaseTest() {
 
-    private val serializer = TypenDocumentSerializer(TestImageLodEncoder)
+    private val serializer = testTypenSerializer()
 
     private val customFormat = TextFormat(
         fontFamily = FontFamily.SERIF,

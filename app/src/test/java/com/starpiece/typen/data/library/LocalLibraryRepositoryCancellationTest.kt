@@ -53,9 +53,9 @@ import com.starpiece.typen.openDocumentForTest
 import com.starpiece.typen.generate
 import com.starpiece.typen.saveDocument
 import com.starpiece.typen.serialize
-import com.starpiece.typen.core.document.testing.TestImageLodEncoder
 import com.starpiece.typen.core.document.body.BodyLookup
 import com.starpiece.typen.core.document.repository.OpenedDocument
+import com.starpiece.typen.data.serializer.typen.testTypenSerializer
 
 /**
  * [LocalLibraryRepository] 의 취소 처분 가드 — 실 [LocalDocumentRepository] · 실 [LocalFileManager] 결선.
@@ -83,7 +83,7 @@ class LocalLibraryRepositoryCancellationTest : BaseTest() {
     private lateinit var applicationScope: CoroutineScope
     private lateinit var callerScope: CoroutineScope
 
-    private val typenSerializer = TypenDocumentSerializer(TestImageLodEncoder)
+    private val typenSerializer = testTypenSerializer()
 
     /** 이번 테스트가 취소할 호출 Job — 훅이 켜지면 훅 자리에서 이 Job 을 취소한다. */
     private val callerJob = AtomicReference<Job?>(null)

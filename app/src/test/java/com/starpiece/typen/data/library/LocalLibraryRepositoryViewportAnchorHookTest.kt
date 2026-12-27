@@ -36,10 +36,10 @@ import com.starpiece.typen.openDocumentForTest
 import com.starpiece.typen.generate
 import com.starpiece.typen.saveDocument
 import com.starpiece.typen.serialize
-import com.starpiece.typen.core.document.testing.TestImageLodEncoder
 import com.starpiece.typen.core.document.body.BodyLookup
 import com.starpiece.typen.core.document.repository.OpenedDocument
 import com.starpiece.typen.core.document.body.MemoryBodyStore
+import com.starpiece.typen.data.serializer.typen.testTypenSerializer
 
 /**
  * [LocalLibraryRepository] 의 뷰포트 앵커 사이드카 정리 훅 단위 테스트 — 항목별 삭제·
@@ -80,7 +80,7 @@ class LocalLibraryRepositoryViewportAnchorHookTest : BaseTest() {
 
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         fileManager = LocalFileManager(context)
-        typenSerializer = TypenDocumentSerializer(TestImageLodEncoder)
+        typenSerializer = testTypenSerializer()
         documentRepository = mockk(relaxed = true)
 
         coEvery { documentRepository.createDocument() } returns Document.createEmpty()

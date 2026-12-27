@@ -12,7 +12,6 @@ import java.time.Instant
 import java.util.zip.ZipInputStream
 import com.starpiece.typen.deserializeDocument
 import com.starpiece.typen.serialize
-import com.starpiece.typen.core.document.testing.TestImageLodEncoder
 
 /**
  * displayName SSoT 동기화 — *동기화 흐름* 통합 검증
@@ -51,7 +50,7 @@ import com.starpiece.typen.core.document.testing.TestImageLodEncoder
  */
 class TypenV2DisplayNameSyncTest : BaseTest() {
 
- private val serializer = TypenDocumentSerializer(TestImageLodEncoder)
+ private val serializer = testTypenSerializer()
  private val parserJson: Json = TypenDocumentSerializer.createDefaultJson()
 
  /**

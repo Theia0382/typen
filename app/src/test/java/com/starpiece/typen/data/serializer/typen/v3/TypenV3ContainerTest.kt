@@ -2,7 +2,6 @@ package com.starpiece.typen.data.serializer.typen.v3
 
 import com.starpiece.typen.core.document.format.MediaFormat
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.testing.TestImageLodEncoder
 import com.starpiece.typen.createPermanentPage
 import com.starpiece.typen.data.document.session.SessionBodyStore
 import com.starpiece.typen.data.serializer.OpenMode
@@ -35,6 +34,7 @@ import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.core.document.geometry.RectEMU
 import com.starpiece.typen.domain.shape.ShapeEngineImpl
 import com.starpiece.typen.core.document.shape.ShapeType
+import com.starpiece.typen.data.serializer.typen.testTypenSerializer
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertThrows
 import org.junit.Rule
@@ -58,7 +58,7 @@ class TypenV3ContainerTest {
     @get:Rule
     val temp = TemporaryFolder()
 
-    private val serializer = TypenDocumentSerializer(TestImageLodEncoder)
+    private val serializer = testTypenSerializer()
 
     /** 페이지 A 의 획 둘 · 페이지 B 의 획 하나(page-local 절대 EMU). */
     private val strokeA1 = listOf(StrokePoint(1_000, 2_000, 0.5f, 100), StrokePoint(1_300, 2_600, 0.625f, 108))

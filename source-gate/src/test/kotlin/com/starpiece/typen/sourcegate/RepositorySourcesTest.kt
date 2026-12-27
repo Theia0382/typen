@@ -56,6 +56,36 @@ class RepositorySourcesTest {
             .contains("core/document")
     }
 
+    @Test
+    fun `패키지로 고르면 어느 모듈에 있든 찾고 없는 패키지가 있으면 실패한다`() {
+        write("app/src/main/java/com/starpiece/typen/presentation/export/E.kt")
+        write("core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/image/I.kt")
+        write("core/rendering/src/main/kotlin/com/starpiece/typen/core/renderingextra/X.kt")
+        val sources = RepositorySources(folder.root, listOf("app", "core/rendering"))
+
+        assertThat(sources.mainKotlinIn(listOf("presentation/export", "core/rendering")).map { it.name })
+            .containsExactly("E.kt", "I.kt")
+        assertThat(
+            assertThrows(IllegalStateException::class.java) { sources.mainKotlinIn(listOf("presentation/export", "core/gone")) }
+        ).hasMessageThat().contains("core/gone")
+    }
+
+    @Test
+    fun `순수 Kotlin 모듈은 빌드 파일의 선언으로 가리고 주석 속 언급은 세지 않는다`() {
+        write("core/layout/build.gradle.kts", "plugins {\n    id(\"typen.kotlin-module\")\n}\n")
+        write("core/ui/build.gradle.kts", "// id(\"typen.kotlin-module\") 이 아니다\nplugins {\n    id(\"typen.android-library\")\n}\n")
+        write("source-gate/build.gradle.kts", "plugins {\n    id(\"typen.kotlin-module\")\n}\n")
+
+        assertThat(RepositorySources(folder.root, listOf("core/layout", "core/ui", "source-gate")).pureKotlinModules())
+            .containsExactly("core/layout")
+    }
+
+    @Test
+    fun `이 저장소의 순수 Kotlin 모듈에 문서 모듈이 들고 앱은 들지 않는다`() {
+        assertThat(RepositorySources.repository.pureKotlinModules()).contains("core/document")
+        assertThat(RepositorySources.repository.pureKotlinModules()).doesNotContain("app")
+    }
+
     /** 빌드가 넘긴 실제 모듈 목록이 비거나 앱 모듈을 놓치지 않았는지 — 여기가 틀리면 모든 검사가 엉뚱한 곳을 본다. */
     @Test
     fun `이 저장소의 모듈 목록에 앱이 들고 이 검사 모듈의 소스가 보인다`() {
@@ -67,7 +97,7 @@ class RepositorySourcesTest {
             .contains("source-gate/src/test/kotlin/com/starpiece/typen/sourcegate/RepositorySourcesTest.kt")
     }
 
-    private fun write(path: String) {
-        folder.root.resolve(path).apply { parentFile!!.mkdirs() }.writeText("")
+    private fun write(path: String, text: String = "") {
+        folder.root.resolve(path).apply { parentFile!!.mkdirs() }.writeText(text)
     }
 }

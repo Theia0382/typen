@@ -307,7 +307,9 @@ internal fun drawInkPreviewContent(
     // Step 3 — Paint 설정 (helper 활용 — configureLivePaint, ROUND/ROUND).
     val drawPathRequired = BrushPathBuilder.configureLivePaint(
         paint = reusablePaint,
-        penConfig = penConfig,
+        penType = penConfig.penType,
+        color = penConfig.color,
+        baseWidth = penConfig.baseWidth,
         dpi = dpi
     )
     if (!drawPathRequired) return

@@ -23,7 +23,6 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import com.starpiece.typen.deserializeDocument
 import com.starpiece.typen.serialize
-import com.starpiece.typen.core.document.testing.TestImageLodEncoder
 
 /**
  * [TypenDocumentSerializer] 의 deserialize 직후 [DocumentValidator.validate] 자동 호출
@@ -63,7 +62,7 @@ import com.starpiece.typen.core.document.testing.TestImageLodEncoder
  */
 class DocumentValidatorAutoInvocationTest : BaseTest() {
 
- private val serializer = TypenDocumentSerializer(TestImageLodEncoder)
+ private val serializer = testTypenSerializer()
 
  /** valid Run / Paragraph / TextFlow 빌드 헬퍼 (테스트 fixture 영역). */
  private fun buildValidFlow(): TextFlow {

@@ -4,10 +4,9 @@ import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.core.document.body.BodyStore
 import com.starpiece.typen.core.document.body.MemoryBodyStore
 import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.testing.TestImageLodEncoder
 import com.starpiece.typen.data.document.session.SessionBodyStore
 import com.starpiece.typen.data.serializer.OpenMode
-import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
+import com.starpiece.typen.data.serializer.typen.testTypenSerializer
 import com.starpiece.typen.domain.common.logging.Logger
 import com.starpiece.typen.domain.library.repository.LibraryRepository
 import com.starpiece.typen.domain.library.repository.NoOpRecoverySnapshotStore
@@ -32,7 +31,7 @@ class AutoSaveSessionHoldTest {
     @get:Rule
     val temp = TemporaryFolder()
 
-    private val serializer = TypenDocumentSerializer(TestImageLodEncoder)
+    private val serializer = testTypenSerializer()
 
     private fun openSession(): SessionBodyStore {
         val file = temp.newFile("doc.typen")

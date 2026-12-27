@@ -3,7 +3,6 @@ package com.starpiece.typen.data.serializer.typen
 import com.starpiece.typen.deserialize
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.core.document.testing.TestBodies
-import com.starpiece.typen.core.document.testing.TestImageLodEncoder
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.ElementId
 import com.starpiece.typen.core.document.model.PageElement
@@ -141,7 +140,7 @@ class OverlayWireLiteralGuardTest {
         error("document.json 이 없다")
     }
 
-    private val serializer = TypenDocumentSerializer(TestImageLodEncoder)
+    private val serializer = testTypenSerializer()
 
     /** 2.7 컨테이너 — 이 가드는 wire 2.x 형상(2.x reader 가 읽는 것)을 본다. 앱의 3.x 판 쓰기 형상은 [com.starpiece.typen.data.serializer.typen.v3] 테스트 몫. */
     private fun write(document: Document): ByteArray = Typen27TestWriter.write(document, TestBodies.store)

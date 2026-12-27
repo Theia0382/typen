@@ -5,7 +5,6 @@ import android.graphics.Paint
 import android.graphics.Path
 import com.starpiece.typen.core.document.model.StrokeElement
 import com.starpiece.typen.core.document.stroke.PenType
-import com.starpiece.typen.domain.handwriting.model.PenConfig
 import com.starpiece.typen.presentation.rendering.RenderMediaContext
 import com.starpiece.typen.presentation.rendering.StrokePathGenerator
 import com.starpiece.typen.presentation.rendering.StrokeRenderer
@@ -126,26 +125,19 @@ class HandwritingRenderer : StrokeRenderer {
             reusePath = reusablePath
         ) ?: return  // ERASER 분기 — buildPath null → 본 영구 stroke 진입점에서 도달 0.
 
-        // Step 2 — PenConfig 변환.
-        //   StrokeElement 의 penType / color / baseWidth → PenConfig 로 packing.
-        //   BrushPathBuilder.configureLivePaint 인자 시그니처 정합.
-        val penConfig = PenConfig(
-            penType = element.penType,
-            color = element.color,
-            baseWidth = element.baseWidth
-        )
-
-        // Step 3 — Paint 풀 활용 (per-PenType reusable Paint, GC 압력 0).
+        // Step 2 — Paint 풀 활용 (per-PenType reusable Paint, GC 압력 0).
         //   매 frame 신규 Paint 인스턴스 생성 0. configureLivePaint 가 in-place reset + reconfigure.
         val paint = acquirePaintForPenType(element.penType)
         val configured = BrushPathBuilder.configureLivePaint(
             paint = paint,
-            penConfig = penConfig,
+            penType = element.penType,
+            color = element.color,
+            baseWidth = element.baseWidth,
             dpi = mediaContext.dpi
         )
         if (!configured) return  // ERASER 분기 — configureLivePaint false → 본 진입점에서 도달 0.
 
-        // Step 4 — 단일 Path drawPath.
+        // Step 3 — 단일 Path drawPath.
         //   호출자 (DefaultPageRenderer) 가 canvas 를 page-local origin 으로 정렬한 상태.
         canvas.drawPath(path, paint)
     }

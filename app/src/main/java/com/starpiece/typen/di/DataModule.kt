@@ -1,6 +1,7 @@
 package com.starpiece.typen.di
 
 import androidx.datastore.core.DataStore
+import com.starpiece.typen.BuildConfig
 import com.starpiece.typen.core.document.repository.DocumentRepository
 import com.starpiece.typen.data.file.FileManager
 import com.starpiece.typen.data.file.LocalFileManager
@@ -141,7 +142,7 @@ val dataModule = module {
  * 저장소를 돌려준다. 2.x 이미지 LOD 는 플랫폼 코덱이 필요해 Presentation 의
  * [com.starpiece.typen.core.document.body.ImageLodEncoder] 구현을 주입받는다.
  */
- single { TypenDocumentSerializer(imageLodEncoder = get(), logger = get()) }
+ single { TypenDocumentSerializer(imageLodEncoder = get(), appVersion = BuildConfig.VERSION_NAME, logger = get()) }
 
  /**
  * DocumentSerializer alias (동일 [TypenDocumentSerializer] 인스턴스).

@@ -47,7 +47,6 @@ import java.util.zip.ZipOutputStream
 import com.starpiece.typen.deserializeDocument
 import com.starpiece.typen.deserializeForRecoveryDocument
 import com.starpiece.typen.serialize
-import com.starpiece.typen.core.document.testing.TestImageLodEncoder
 
 /**
  * [TypenDocumentSerializer] forward compatibility 테스트
@@ -104,7 +103,7 @@ import com.starpiece.typen.core.document.testing.TestImageLodEncoder
  */
 class ForwardCompatTest : BaseTest() {
 
- private val serializer = TypenDocumentSerializer(TestImageLodEncoder)
+ private val serializer = testTypenSerializer()
 
  /** rewrite 용 Json (정렬 무관, encodeDefaults 보존). */
  private val rebuildJson = Json {

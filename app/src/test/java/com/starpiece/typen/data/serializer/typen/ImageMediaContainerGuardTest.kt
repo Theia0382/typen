@@ -22,7 +22,6 @@ import java.util.zip.ZipOutputStream
 import com.starpiece.typen.core.document.testing.testImage
 import com.starpiece.typen.deserializeDocument
 import com.starpiece.typen.serialize
-import com.starpiece.typen.core.document.testing.TestImageLodEncoder
 import com.starpiece.typen.core.document.testing.mediaBytes
 import com.starpiece.typen.core.document.testing.testMedia
 import kotlinx.serialization.builtins.ListSerializer
@@ -67,7 +66,7 @@ class ImageMediaContainerGuardTest : BaseTest() {
  /** [document] 의 정상 컨테이너 — 이미지 원본 바이트(본문 저장소)가 media 항목으로 실린다. */
  private fun containerOf(document: Document): ByteArray {
  val output = ByteArrayOutputStream()
- TypenDocumentSerializer(TestImageLodEncoder).serialize(document, output)
+ testTypenSerializer().serialize(document, output)
  return output.toByteArray()
  }
 
@@ -127,7 +126,7 @@ class ImageMediaContainerGuardTest : BaseTest() {
  val container = withoutEntry(containerOf(documentWith(imageElement(key, imageBytes))), key)
 
  val thrown = assertThrows(CorruptedContainerException::class.java) {
- TypenDocumentSerializer(TestImageLodEncoder).deserializeDocument(ByteArrayInputStream(container))
+ testTypenSerializer().deserializeDocument(ByteArrayInputStream(container))
  }
 
  assertThat(thrown).hasMessageThat().contains("referenceKey=$key")
@@ -138,7 +137,7 @@ class ImageMediaContainerGuardTest : BaseTest() {
  val key = "media/img-guard.png"
  val container = containerOf(documentWith(imageElement(key, imageBytes)))
 
- val restored = TypenDocumentSerializer(TestImageLodEncoder).deserializeDocument(ByteArrayInputStream(container))
+ val restored = testTypenSerializer().deserializeDocument(ByteArrayInputStream(container))
 
  val image = (restored.pages.first() as PermanentPage).overlays.single() as ImageElement
  assertThat(image.body.raw).isEqualTo(key)

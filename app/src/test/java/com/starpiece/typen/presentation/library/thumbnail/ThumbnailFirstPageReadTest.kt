@@ -6,11 +6,9 @@ import com.starpiece.typen.core.document.format.MediaFormat
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.BaseTest
-import com.starpiece.typen.core.document.testing.TestImageLodEncoder
 import com.starpiece.typen.createPermanentPage
 import com.starpiece.typen.data.document.session.SessionBodyStore
 import com.starpiece.typen.data.serializer.OpenMode
-import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
 import com.starpiece.typen.domain.common.logging.NoOpLogger
 import com.starpiece.typen.core.document.body.BodyKeys
 import com.starpiece.typen.core.document.body.ImageLod
@@ -29,6 +27,7 @@ import com.starpiece.typen.core.document.stroke.PenType
 import com.starpiece.typen.core.document.stroke.StrokePoint
 import com.starpiece.typen.core.document.image.MediaBytes
 import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.data.serializer.typen.testTypenSerializer
 import com.starpiece.typen.presentation.layout.FontResolver
 import com.starpiece.typen.presentation.rendering.assembly.RenderStackAssembler
 import java.io.File
@@ -53,7 +52,7 @@ class ThumbnailFirstPageReadTest : BaseTest() {
     @Test
     fun thumbnail_readsOnlyTheFirstPageBodyEntry() = runBlocking<Unit> {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        val serializer = TypenDocumentSerializer(TestImageLodEncoder)
+        val serializer = testTypenSerializer()
         val bodies = MemoryBodyStore()
         fun strokeOf(id: String, points: List<StrokePoint>): StrokeElement {
             val bounds = RectEMU(points.minOf { it.x }, points.minOf { it.y }, points.maxOf { it.x } + 1, points.maxOf { it.y } + 1)

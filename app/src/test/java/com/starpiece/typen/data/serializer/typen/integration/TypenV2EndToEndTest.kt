@@ -17,6 +17,7 @@ import com.starpiece.typen.core.document.model.Run
 import com.starpiece.typen.core.document.model.RunId
 import com.starpiece.typen.core.document.model.TextFlow
 import com.starpiece.typen.core.document.model.TextFormat
+import com.starpiece.typen.data.serializer.typen.testTypenSerializer
 import kotlinx.serialization.json.Json
 import org.junit.Test
 import java.io.ByteArrayInputStream
@@ -25,7 +26,6 @@ import java.security.MessageDigest
 import java.util.zip.ZipInputStream
 import com.starpiece.typen.deserializeDocument
 import com.starpiece.typen.serialize
-import com.starpiece.typen.core.document.testing.TestImageLodEncoder
 
 /**
  * .typen end-to-end 통합 테스트
@@ -68,7 +68,7 @@ import com.starpiece.typen.core.document.testing.TestImageLodEncoder
  */
 class TypenV2EndToEndTest : BaseTest() {
 
- private val serializer = TypenDocumentSerializer(TestImageLodEncoder)
+ private val serializer = testTypenSerializer()
  private val parserJson: Json = TypenDocumentSerializer.createDefaultJson()
 
  // ============================================================

@@ -35,8 +35,11 @@ import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.domain.editor.EditorEngineImpl
 import com.starpiece.typen.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.typen.domain.editor.fixtures.StubLayoutEngine
+import com.starpiece.typen.domain.layout.LayoutEngineImpl
+import com.starpiece.typen.domain.layout.cache.LayoutCacheConfig
+import com.starpiece.typen.domain.layout.fixtures.MockSingleLineBreaker
+import com.starpiece.typen.domain.layout.fixtures.MockTextMeasurement
 import com.starpiece.typen.domain.image.ImageEngineImpl
-import com.starpiece.typen.domain.layout.engine.LassoHitTest
 import com.starpiece.typen.domain.shape.ShapeEngineImpl
 import io.mockk.mockk
 import kotlinx.coroutines.CoroutineScope
@@ -68,6 +71,12 @@ class LassoSelectionControllerTest : BaseTest() {
     private lateinit var shapeViewModel: ShapeViewModel
     private lateinit var elementControllers: ElementControllerSet
     private lateinit var lasso: LassoSelectionController
+
+    private val lassoEngine = LayoutEngineImpl(
+        textMeasurement = MockTextMeasurement(),
+        lineBreaker = MockSingleLineBreaker(),
+        cacheConfig = LayoutCacheConfig.default()
+    )
 
     @OptIn(ExperimentalCoroutinesApi::class)
     @Before
@@ -124,7 +133,7 @@ class LassoSelectionControllerTest : BaseTest() {
             editorViewModel = editorViewModel,
             elementControllers = elementControllers,
             hitTestLasso = { pageId, points, isCandidate ->
-                LassoHitTest.select(editorViewModel.document.value, pageId, points, isCandidate) { editorViewModel.bodies.strokePointsOf(it) }
+                lassoEngine.hitTestLasso(editorViewModel.document.value, pageId, points, isCandidate) { editorViewModel.bodies.strokePointsOf(it) }
             },
             pageRect = { pageRect },
             scope = CoroutineScope(Dispatchers.Unconfined)
