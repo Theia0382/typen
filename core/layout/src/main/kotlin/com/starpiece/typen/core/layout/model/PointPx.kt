@@ -6,7 +6,7 @@ package com.starpiece.typen.core.layout.model
  * Clean Architecture 원칙:
  * - Domain Layer 는 플랫폼 독립적이어야 함
  * - android.graphics.PointF 대체용 도메인 타입
- * - **변환 책임은 Presentation Layer** (`AndroidGeometryConversions.kt`)
+ * - **변환 책임은 `core/rendering`** (`AndroidGeometryConversions.kt`)
  *
  * 픽셀 좌표 SSoT — 단일 타입으로 page-local → content px 위치 계산의 반환 / Transform 변환 결과를 모두 표현한다.
  *
@@ -14,7 +14,7 @@ package com.starpiece.typen.core.layout.model
  * - 화면 픽셀 좌표 표현
  * - page-local → content px 위치 계산(`PageLocalContentConversions.kt`)의 반환 타입
  *
- * 변환 (Presentation Layer 책임):
+ * 변환 (`core/rendering` 책임):
  * - `PointPx.toAndroidPointF()` (extension): `AndroidGeometryConversions.kt`
  * - `PointF.toPointPx()` (extension): 동일 파일
  *
@@ -23,7 +23,7 @@ package com.starpiece.typen.core.layout.model
  * // Domain Layer (변환 없음)
  * val position = PointPx(x = 160f, y = 80f)
  *
- * // Presentation Layer (extension import 후 변환)
+ * // core/rendering 을 쓰는 코드 (extension import 후 변환)
  * val androidPoint: PointF = position.toAndroidPointF()
  * ```
  *

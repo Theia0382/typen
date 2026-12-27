@@ -193,7 +193,6 @@ dependencies {
     testImplementation(libs.mockk)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.turbine)
-    testImplementation(libs.androidx.arch.core.testing) // InstantTaskExecutorRule
     testImplementation(libs.androidx.test.core) // ApplicationProvider for unit tests
     testImplementation(libs.androidx.test.ext.junit) // AndroidJUnit4 for unit tests
 
@@ -209,8 +208,4 @@ dependencies {
     testImplementation(libs.truth)
     testImplementation(testFixtures(project(":source-gate"))) // stripKotlinComments · kotlinCodeOnly
     androidTestImplementation(libs.truth)
-
-    // Koin Test
-    testImplementation(libs.koin.test)
-    testImplementation(libs.koin.test.junit4)
 }

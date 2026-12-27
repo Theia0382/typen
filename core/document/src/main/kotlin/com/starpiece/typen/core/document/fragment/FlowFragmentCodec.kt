@@ -3,7 +3,7 @@ package com.starpiece.typen.core.document.fragment
 /**
  * 흐름 조각 ↔ 클립보드 앱 전용 표현(문자열) 변환 포트 — 클립 설명 extras 에 싣는 값(ADR-0293).
  *
- * 구현은 Document Management 모듈(data)이 맡는다 — 클립보드 host(presentation)는 이 포트만 안다.
+ * 구현은 저장 모듈(`core/storage`)이 맡는다 — 클립보드 host(presentation)는 이 포트만 안다.
  */
 interface FlowFragmentCodec {
 

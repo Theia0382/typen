@@ -58,7 +58,7 @@ import com.starpiece.typen.platform.logging.api.NoOpLogger
  * # Domain Layer 순수성
  *
  * `android.*` / `androidx.*` 의존 0. [ITextMeasurement] / [ILineBreaker] 는 Domain Layer interface
- * (Presentation Layer 가 구현체 주입 — DI 정합).
+ * (구현체는 `core/typography` 에 있고 렌더 스택 조립이 주입한다).
  *
  * @param textMeasurement 텍스트 폭/높이 측정 interface — [LineXGeometry] 가 쓴다
  * @param lineBreaker 줄 바꿈 계산 interface — [PageLayoutMetrics] 가 쓴다

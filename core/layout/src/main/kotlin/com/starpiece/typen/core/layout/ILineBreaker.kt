@@ -7,8 +7,8 @@ import com.starpiece.typen.core.layout.model.ParagraphLineLayout
  * 줄 바꿈 인터페이스 (Domain Layer)
  *
  * Paragraph를 줄 단위로 분할하는 인터페이스.
- * Clean Architecture DIP 준수: Domain Layer에 인터페이스 정의,
- * Presentation Layer에서 구현 (AndroidLineBreaker).
+ * 인터페이스는 순수 Kotlin 인 이 모듈에 두고,
+ * 구현(AndroidLineBreaker)은 Android 모듈 `core/typography` 에 둔다.
  *
  * 설계 원칙:
  * - Domain Layer에 위치하므로 Android Framework 의존성 없음

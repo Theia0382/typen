@@ -15,7 +15,7 @@ import com.starpiece.typen.core.layout.model.FormulaBox
  * - 텍스트 크기 측정 (폭, 높이) — EMU (English Metric Unit) 반환
  * - 텍스트 baseline offset 산출 (line top 기준)
  * - 수식 자리의 상자 산출 ([measureFormula] — 산식은 [FormulaBoxes])
- * - Platform-specific 구현은 Presentation Layer에서 제공
+ * - Android 구현은 `core/typography` 가 제공
  *
  * 구현:
  * - `AndroidTextMeasurement` - Android Paint 기반 구현
@@ -23,7 +23,7 @@ import com.starpiece.typen.core.layout.model.FormulaBox
  *
  * 사용 예:
  * ```kotlin
- * // Presentation Layer에서 주입 — 측정 전용 풀(정준 DPI)과 수식 폰트 정체를 받는다
+ * // 조립하는 쪽에서 주입 — 측정 전용 풀(정준 DPI)과 수식 폰트 정체를 받는다
  * val textMeasurement: ITextMeasurement = AndroidTextMeasurement(paintPool, formulaFonts)
  * val lineBreaker: ILineBreaker = AndroidLineBreaker(textMeasurement)
  *

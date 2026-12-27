@@ -60,7 +60,7 @@ import org.junit.Test
  * `MockSingleLineBreaker` 가 paragraph 의 첫 Run 만 단일 segment 로 표현 (start=0,
  * end=text.length, widthEMU = textLength * 1_000). 본 테스트는 line 시작 / 끝 위치 (charOffsetInLine
  * == 0 또는 == segment.length) 에서 caret 검증 — 부분 폭 산출 (`textMeasurement.measureTextWidth →
- * pixelToEMU` 변환) 의 Mock 비일관성 회피. 정밀 부분 폭 검증은 Presentation Layer 통합 테스트 영역.
+ * pixelToEMU` 변환) 의 Mock 비일관성 회피. 실제 글자 폭의 측정은 `core/typography` 의 테스트가 본다.
  */
 class LayoutEngineImplCursorQueryTest {
 

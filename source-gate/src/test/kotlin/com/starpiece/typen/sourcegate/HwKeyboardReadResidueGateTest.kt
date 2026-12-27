@@ -31,7 +31,7 @@ import java.io.File
  *
  * # vacuous-green 방지
  *
- * 스캔 우주 크기 하한([MIN_SCANNED_MAIN_KT_FILES])을 둔다. 이 게이트 자신은 `app/src/test` 라
+ * 스캔 우주 크기 하한([MIN_SCANNED_MAIN_KT_FILES])을 둔다. 이 게이트 자신은 `source-gate` 의 테스트라
  * 우주 밖이므로 자기 파일 제외는 불필요하다(판별 정규식 리터럴이 우주에 섞이지 않는다).
  */
 class HwKeyboardReadResidueGateTest {

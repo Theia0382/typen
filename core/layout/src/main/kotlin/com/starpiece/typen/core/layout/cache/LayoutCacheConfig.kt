@@ -8,7 +8,7 @@ package com.starpiece.typen.core.layout.cache
  * | tier | 키 | 값 | 책임 위치 |
  * |---|---|---|---|
  * | Tier 1 (Paragraph lineLayout) | `LineLayoutCacheKey(paragraphId, contentWidthEmu, contentHash)` | `ParagraphLineLayout` | LayoutEngine (Domain Layer) |
- * | Tier 2 (Run baseline) | `(TextFormat hash)` | `FontMetrics` | PaintPool (Presentation Layer 위임) |
+ * | Tier 2 (Run baseline) | `(TextFormat hash)` | `FontMetrics` | PaintPool (`core/typography` 에 위임) |
  * | Tier 3 (Page boundary metric) | `PageId` | `PageBoundaryMetric` | LayoutEngine (Domain Layer) |
  *
  * # default 값 정책 (spec §13.2 기준)

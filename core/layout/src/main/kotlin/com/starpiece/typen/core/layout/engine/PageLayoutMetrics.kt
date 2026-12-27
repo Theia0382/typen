@@ -36,7 +36,7 @@ import com.starpiece.typen.platform.logging.api.Logger
  *   - **Tier 1** (Paragraph lineLayout) — [LineLayoutCache] (capacity = `cacheConfig.maxLineLayoutEntries`,
  *     spec default 2,000). 키: `(ParagraphId, contentWidthEmu, contentHash)`.
  *   - **Tier 2** (Run baseline · 텍스트 높이) — 이 객체는 보유하지 않는다(spec §12.2).
- *     `ITextMeasurement` 구현체(Presentation Layer 의 `AndroidTextMeasurement` · `PaintPool`)가 자체
+ *     `ITextMeasurement` 구현체(`core/typography` 의 `AndroidTextMeasurement` · `PaintPool`)가 자체
  *     캐시를 관리하고, 그 수명은 측정 스택(측정 풀 인스턴스)과 같다 — 폰트 자산 또는 측정 정준 DPI
  *     상수 변경은 측정 스택 재조립으로 흡수된다. [LayoutCacheConfig.maxBaselineEntries] 는 정보적
  *     필드다.

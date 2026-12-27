@@ -629,7 +629,7 @@ class TransformStateTest {
     // T8 (DOCUNOTE-228) — segmentCenterOffset 리터럴 + centered 위임 등가 (DP9)
     //
     // 사본 SSoT 귀속(§2.3.2): domain helper 신설 + centered 세로항 위임 + (clamp 교차검증은
-    // ViewportManagerTest 에 위치 — presentation 층 ViewportManagerImpl 의존).
+    // `core/rendering` 의 ViewportManagerTest 에 위치 — ViewportManager 의존).
     // ========================================================================
 
     @Test

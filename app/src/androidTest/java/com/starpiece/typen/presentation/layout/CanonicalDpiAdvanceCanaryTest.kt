@@ -25,8 +25,8 @@ import org.junit.runner.RunWith
  *
  * # 왜 리터럴을 여기 다시 적는가 (androidTest 는 test 소스셋을 공유하지 못한다)
  *
- * `app/src/test`(단위 테스트)와 `app/src/androidTest`(instrumented)는 서로 다른 소스셋이라
- * 클래스를 공유할 수 없다 — `CanonicalDpiAdvanceLiterals` 를 여기서 import 할 수 없으므로,
+ * `CanonicalDpiAdvanceLiterals` 는 `core/typography` 의 단위 테스트 소스셋에 있어
+ * `app/src/androidTest`(instrumented)에서 import 할 수 없으므로,
  * 같은 값을 이 파일 안에 독립된 사본으로 갖는다. 두 사본이 갈리면 `CanonicalDpiAdvanceLiterals`
  * KDoc 의 "기기값" 이 어느 쪽인지 불분명해지므로, 갱신 시 두 파일을 함께 고친다.
  *

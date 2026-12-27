@@ -106,7 +106,6 @@ dependencies {
 
     testImplementation(project(":core:testing")) // BaseTest
     testImplementation(testFixtures(project(":core:document"))) // TestBodies · 조판 결과의 깊이
-    testImplementation(libs.androidx.test.core)
     testImplementation(libs.junit)
     testImplementation(libs.mockk)
     testImplementation(libs.robolectric)

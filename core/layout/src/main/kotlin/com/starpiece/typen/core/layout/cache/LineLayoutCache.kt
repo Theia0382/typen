@@ -21,7 +21,7 @@ import com.starpiece.typen.core.layout.model.ParagraphLineLayout
  * # Tier 2 (Run baseline) 와의 격리
  *
  * 본 캐시는 Tier 1 (lineLayout) 만 보관. Tier 2 (Run baseline) 는 spec §12.2 정합으로
- * LayoutEngine / 본 캐시가 보유하지 않으며, `ITextMeasurement` 구현체 (Presentation Layer 의
+ * LayoutEngine / 본 캐시가 보유하지 않으며, `ITextMeasurement` 구현체 (`core/typography` 의
  * `AndroidTextMeasurement` / `PaintPool` / `FontMetrics`) 가 자체 정책으로 캐시 관리.
  * LayoutEngine 은 매 호출마다 `ITextMeasurement.getBaselineOffset(format)` 위임만 수행.
  *

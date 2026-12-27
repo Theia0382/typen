@@ -30,7 +30,6 @@ dependencies {
     testImplementation(project(":core:testing")) // BaseTest
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.junit)
-    testImplementation(libs.mockk)
     testImplementation(libs.robolectric)
     testImplementation(libs.truth)
     testImplementation(kotlin("reflect")) // 테마 값을 모두 훑는 검사
