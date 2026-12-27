@@ -22,7 +22,7 @@ jobs:
   build-test:
     runs-on: ubuntu-24.04
     # 테스트가 멈춰 Gradle 단계가 상한에 끊겨도 결과 단계가 돌도록 단계 상한보다 길게 둔다
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       CARGO_NDK_VERSION: 4.1.2
     steps:
@@ -66,7 +66,8 @@ jobs:
 
       - name: 빌드 · 단위 테스트
         id: gradle
-        timeout-minutes: 25
+        # 캐시 없이 도는 실행도 끝나야 한다 — main 이 실패하면 캐시가 저장되지 않아 다음 실행도 캐시 없이 돈다
+        timeout-minutes: 40
         # 한 모듈의 테스트가 실패해도 나머지 모듈까지 돌려 실패를 한 번에 본다
         run: ./gradlew --continue assembleDebug compileDebugAndroidTestKotlin test
 
