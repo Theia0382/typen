@@ -4,7 +4,6 @@ import android.content.res.AssetManager
 import android.graphics.Typeface
 import android.graphics.fonts.Font
 import android.graphics.fonts.FontStyle
-import androidx.annotation.RequiresApi
 import com.starpiece.typen.core.document.model.FontFamily
 import android.graphics.fonts.FontFamily as AndroidFontFamily
 
@@ -48,7 +47,6 @@ import android.graphics.fonts.FontFamily as AndroidFontFamily
  *
  * @see PaintPool
  */
-@RequiresApi(29) // CustomFallbackBuilder, Font.Builder 모두 API 29+. minSdk=31 이므로 안전.
 class FontResolver(private val assets: AssetManager) {
 
     /** SANS_SERIF 메인 family (NotoSansKR Reg + Bold) — 첫 호출 시 빌드. */

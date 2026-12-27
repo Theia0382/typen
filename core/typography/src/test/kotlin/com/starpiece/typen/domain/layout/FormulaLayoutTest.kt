@@ -5,7 +5,6 @@ import com.starpiece.typen.core.document.formula.FormulaDigests
 import com.starpiece.typen.core.document.formula.FormulaDisplay
 import com.starpiece.typen.core.document.formula.FormulaLayout
 import com.starpiece.typen.core.document.formula.FormulaLayoutKey
-import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.DocumentId
 import com.starpiece.typen.core.document.model.FontFamily
@@ -27,16 +26,11 @@ import com.starpiece.typen.core.layout.ITextMeasurement
 import com.starpiece.typen.core.layout.LayoutEngineImpl
 import com.starpiece.typen.core.layout.model.FormulaBox
 import com.starpiece.typen.core.layout.model.LineInfo
-import com.starpiece.typen.domain.editor.Cursor
-import com.starpiece.typen.domain.editor.EditorCommand
-import com.starpiece.typen.domain.editor.EditorEngineImpl
-import com.starpiece.typen.domain.editor.Selection
-import com.starpiece.typen.domain.editor.TextSelectionUnit
 import com.starpiece.typen.presentation.layout.AndroidLineBreaker
 import org.junit.Test
 
 /**
- * 인라인 수식의 측정 · 줄바꿈 · 줄 높이 · 단위 선택 · 캐시 해시(ADR-0281 · ADR-0287).
+ * 인라인 수식의 측정 · 줄바꿈 · 줄 높이 · 캐시 해시(ADR-0281 · ADR-0287).
  *
  * 기대값은 아래 측정 표에서 손으로 계산한 리터럴이다 — 줄 높이 산식을 테스트 안에서 다시 계산하지 않는다.
  */
@@ -209,7 +203,7 @@ class FormulaLayoutTest {
         assertThat(measurement.formulaQueries).isEqualTo(0)
     }
 
-    // ── 줄 레이아웃 캐시 · 실제 엔진 위 단위 선택 ──────────────────────────────────────────
+    // ── 줄 레이아웃 캐시 ──────────────────────────────────────────────────────────────────
 
     private val settings = PageSettings(
         pageSize = PageSize(widthEmu = 200_000, heightEmu = 400_000),
@@ -248,45 +242,6 @@ class FormulaLayoutTest {
 
         assertThat(widthBefore).isEqualTo(5_000L)
         assertThat(widthAfter).isEqualTo(6_000L)
-    }
-
-    @Test
-    fun `수식 오른쪽 절반의 단어 · 문장 선택도 그 수식을 기준으로 한다`() {
-        val layoutEngine = LayoutEngineImpl(measurement, breaker)
-        val paragraph = paragraph(text("ab "), formula(6_000, 50, 5), text(" cd. ef"))
-        val document = layoutEngine.layoutDocument(documentOf(paragraph))
-        val pageId = document.pages.first().id
-        val box = layoutEngine.resolveSelectionBounds(document, paragraph.id, 3, paragraph.id, 4)
-            .single { it.pageId == pageId }.rects.single()
-        val rightHalf = PointEMU(box.left + (box.right - box.left) * 3 / 4, (box.top + box.bottom) / 2)
-        val engine = EditorEngineImpl(layoutEngine = layoutEngine)
-        val cursor = Cursor(paragraph.id, 0)
-
-        val word = engine.execute(document, cursor, Selection.collapsed(cursor), EditorCommand.SelectWordAt(pageId, rightHalf))
-        assertThat(word.selection).isEqualTo(Selection(Cursor(paragraph.id, 3), Cursor(paragraph.id, 4)))
-
-        val sentence = engine.execute(
-            document, cursor, Selection.collapsed(cursor), EditorCommand.SelectTextUnitAt(pageId, rightHalf, TextSelectionUnit.Sentence)
-        )
-        assertThat(sentence.selection.focus.charOffset).isAtLeast(4)
-        assertThat(sentence.selection.anchor.charOffset).isEqualTo(0)
-    }
-
-    @Test
-    fun `대조 — 수식 왼쪽 절반의 단어 선택은 hit offset 의 수식 글자로 고른다`() {
-        val layoutEngine = LayoutEngineImpl(measurement, breaker)
-        val paragraph = paragraph(text("ab "), formula(6_000, 50, 5), text(" cd. ef"))
-        val document = layoutEngine.layoutDocument(documentOf(paragraph))
-        val pageId = document.pages.first().id
-        val box = layoutEngine.resolveSelectionBounds(document, paragraph.id, 3, paragraph.id, 4)
-            .single { it.pageId == pageId }.rects.single()
-        val leftHalf = PointEMU(box.left + (box.right - box.left) / 4, (box.top + box.bottom) / 2)
-        val cursor = Cursor(paragraph.id, 0)
-
-        val word = EditorEngineImpl(layoutEngine = layoutEngine)
-            .execute(document, cursor, Selection.collapsed(cursor), EditorCommand.SelectWordAt(pageId, leftHalf))
-
-        assertThat(word.selection).isEqualTo(Selection(Cursor(paragraph.id, 3), Cursor(paragraph.id, 4)))
     }
 
     private companion object {

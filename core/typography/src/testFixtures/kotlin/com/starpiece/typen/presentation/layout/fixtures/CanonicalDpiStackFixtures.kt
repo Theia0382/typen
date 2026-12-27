@@ -38,7 +38,7 @@ import com.starpiece.typen.presentation.layout.PaintPool
  * 고정한다 — 래스터 DPI 는 line 경계에 관여하지 않으므로 두 함수는 래스터 DPI 인자를 받지
  * 않는다.
  */
-internal object CanonicalDpiStackFixtures {
+object CanonicalDpiStackFixtures {
 
     /**
      * 화면 scope 조립의 측정 축을 미러링한 chain — [document] 를 이 chain 자신의 엔진으로
@@ -149,7 +149,7 @@ internal object CanonicalDpiStackFixtures {
  * @property pageCount [Document.pages] 전체 개수 (PermanentPage + EphemeralPage)
  * @property permanentPages 원본 문서의 [PermanentPage] 순서를 보존한 지문 목록
  */
-internal data class LayoutChainDigest(
+data class LayoutChainDigest(
     val pageCount: Int,
     val permanentPages: List<PermanentPageDigest>
 ) {

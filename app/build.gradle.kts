@@ -11,8 +11,8 @@ val formulaCrateDir = layout.projectDirectory.dir("src/main/rust/typen-formula")
 val formulaCargoTargetDir = layout.buildDirectory.dir("rust/target").get().asFile
 /** 호스트용 수식 엔진 라이브러리(cargoBuildHost 산출) — 엔진 통합 테스트가 적재한다. */
 val formulaHostLibrary = formulaCargoTargetDir.resolve("release/libtypen_formula.so")
-/** 수식 엔진 World 에 넣는 폰트가 있는 앱 자산 디렉터리 — Rust 테스트와 엔진 통합 테스트가 읽는다. */
-val formulaFontDir = layout.projectDirectory.dir("src/main/assets/fonts")
+/** 앱에 싣는 폰트의 자산 디렉터리 — Rust 테스트와, 폰트를 파일로 읽는 단위 테스트가 쓴다. */
+val fontDir = rootProject.layout.projectDirectory.dir("core/typography/src/main/assets/fonts")
 
 android {
     namespace = "com.starpiece.typen"
@@ -97,7 +97,9 @@ android {
                     listOfNotNull(formulaHostLibrary.parentFile.absolutePath, System.getProperty("java.library.path"))
                         .joinToString(File.pathSeparator)
                 )
-                it.systemProperty("typen.formula.fontDir", formulaFontDir.asFile.absolutePath)
+                // 폰트를 파일로 읽는 테스트(실제 수식 엔진 · 글자 폭 예산 · 수식 폰트 고정) — 다른 모듈의 자산이라 입력으로 배선한다
+                it.inputs.dir(fontDir).withPropertyName("fonts").withPathSensitivity(PathSensitivity.RELATIVE)
+                it.systemProperty("typen.fontDir", fontDir.asFile.absolutePath)
 
                 // 렌더 기준 비교(renderbaseline 패키지) — 기준 문서 · 그림의 자리와, 실패한 그림을 남길 자리를 넘긴다. 기준만 바뀌어도
                 // 다시 돌도록 입력으로 배선한다(stale-pass 차단). 기준을 다시 쓸 때만
@@ -190,7 +192,7 @@ tasks.register<Exec>("cargoTestHost") {
     environment("CARGO_TARGET_DIR", formulaCargoTargetDir.absolutePath)
     environment("PATH", cargoSearchPath)
     inputs.files(formulaCrateInputs).withPropertyName("formulaCrate").withPathSensitivity(PathSensitivity.RELATIVE)
-    inputs.dir(formulaFontDir).withPropertyName("formulaFonts")
+    inputs.dir(fontDir).withPropertyName("formulaFonts")
         .withPathSensitivity(PathSensitivity.RELATIVE)
     val okMarker = layout.buildDirectory.file("rust/host/cargo-test.ok").get().asFile
     outputs.file(okMarker)
@@ -200,10 +202,12 @@ tasks.register<Exec>("cargoTestHost") {
 dependencies {
     implementation(project(":core:document"))
     implementation(project(":core:layout"))
+    implementation(project(":core:typography"))
     implementation(project(":platform:logging:android"))
     implementation(project(":platform:logging:api"))
     testImplementation(testFixtures(project(":core:document"))) // TestBodies · TestDocuments
     testImplementation(testFixtures(project(":core:layout"))) // 시험용 텍스트 측정 · 줄바꿈
+    testImplementation(testFixtures(project(":core:typography"))) // 실제 폰트의 측정 · 래스터 조립
     testImplementation(testFixtures(project(":platform:logging:api"))) // RecordingLogger
     testImplementation(project(":core:testing")) // BaseTest
 

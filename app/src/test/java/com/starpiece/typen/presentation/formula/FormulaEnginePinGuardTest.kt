@@ -49,7 +49,7 @@ class FormulaEnginePinGuardTest {
 
     @Test
     fun `P-4 - the bundled math font is the typst-assets 0_15_1 file`() {
-        val bytes = File("src/main/assets", FontResolver.ASSET_FORMULA_MATH).readBytes()
+        val bytes = File(File(System.getProperty("typen.fontDir")!!).parentFile, FontResolver.ASSET_FORMULA_MATH).readBytes()
         val sha256 = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
         assertThat(sha256).isEqualTo("2ea09ebc9167b1e1a66f31390dc917f2d4004ecfca72d51b28010e4ad6becd95")
         assertThat(bytes.size).isEqualTo(1_432_068)
