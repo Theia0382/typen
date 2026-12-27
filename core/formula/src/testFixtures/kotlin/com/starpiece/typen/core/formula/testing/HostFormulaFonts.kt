@@ -1,5 +1,6 @@
-package com.starpiece.typen.presentation.formula
+package com.starpiece.typen.core.formula.testing
 
+import com.starpiece.typen.core.formula.FormulaFontSource
 import com.starpiece.typen.core.typography.FontResolver
 import java.io.File
 

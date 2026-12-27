@@ -1,4 +1,4 @@
-package com.starpiece.typen.presentation.formula.rendering
+package com.starpiece.typen.core.formula.rendering
 
 import android.graphics.Canvas
 import android.graphics.Paint

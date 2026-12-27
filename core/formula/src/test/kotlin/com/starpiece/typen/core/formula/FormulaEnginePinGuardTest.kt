@@ -1,4 +1,4 @@
-package com.starpiece.typen.presentation.formula
+package com.starpiece.typen.core.formula
 
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage

@@ -1,4 +1,4 @@
-package com.starpiece.typen.presentation.formula
+package com.starpiece.typen.core.formula
 
 import android.content.res.AssetManager
 import com.starpiece.typen.core.document.formula.FormulaDigests

@@ -160,6 +160,6 @@ abstract class BaseTest {
             }
         }
 
-        private const val FORMULA_ENGINE_CLASS = "com.starpiece.typen.presentation.formula.engine.TypstNative"
+        private const val FORMULA_ENGINE_CLASS = "com.starpiece.typen.core.formula.engine.TypstNative"
     }
 }

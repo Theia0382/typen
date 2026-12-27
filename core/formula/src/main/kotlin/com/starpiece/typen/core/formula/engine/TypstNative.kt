@@ -1,11 +1,11 @@
-package com.starpiece.typen.presentation.formula.engine
+package com.starpiece.typen.core.formula.engine
 
 import com.starpiece.typen.core.document.formula.FormulaDisplay
 
 /**
  * 수식 엔진 네이티브 라이브러리(`libtypen_formula.so` — Rust 크레이트 `typen-formula`)의 JNI 선언.
  *
- * `external` 함수는 Rust `src/jni.rs` 의 `Java_com_starpiece_typen_presentation_formula_engine_TypstNative_*` 진입점과
+ * `external` 함수는 Rust `src/jni.rs` 의 `Java_com_starpiece_typen_core_formula_engine_TypstNative_*` 진입점과
  * 짝이다 — 이 객체의 패키지 · 이름 · 함수 이름을 바꾸면 그 진입점 이름도 함께 바꾼다. 진입점은 모두 Rust 패닉을 잡아 예외
  * 없이 돌려준다. World 핸들은 [nativeCreate] 를 부른 스레드에서만 쓴다.
  */

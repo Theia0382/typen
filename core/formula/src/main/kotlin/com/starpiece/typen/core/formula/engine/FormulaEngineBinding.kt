@@ -1,4 +1,4 @@
-package com.starpiece.typen.presentation.formula.engine
+package com.starpiece.typen.core.formula.engine
 
 /**
  * 조판 어댑터가 엔진을 부르는 seam. 운영 구현은 [TypstNativeBinding] 하나이고, 테스트는 적재 실패 · 계산 지연 · 패닉

@@ -1,4 +1,4 @@
-package com.starpiece.typen.presentation.formula.rendering
+package com.starpiece.typen.core.formula.rendering
 
 import android.content.res.AssetManager
 import android.graphics.fonts.Font

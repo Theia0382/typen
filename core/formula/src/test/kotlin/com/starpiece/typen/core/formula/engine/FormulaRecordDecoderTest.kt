@@ -1,4 +1,4 @@
-package com.starpiece.typen.presentation.formula.engine
+package com.starpiece.typen.core.formula.engine
 
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.core.document.formula.FormulaCurveCommand

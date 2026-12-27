@@ -1,4 +1,4 @@
-package com.starpiece.typen.presentation.formula
+package com.starpiece.typen.core.formula
 
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.core.document.formula.FormulaDisplay
@@ -10,9 +10,10 @@ import com.starpiece.typen.core.document.formula.FormulaLayout
 import com.starpiece.typen.core.document.formula.FormulaPaint
 import com.starpiece.typen.core.document.formula.FormulaRequest
 import com.starpiece.typen.core.document.formula.FormulaTypesetResult
+import com.starpiece.typen.core.formula.engine.FormulaEngineBinding
+import com.starpiece.typen.core.formula.engine.TypstNativeBinding
+import com.starpiece.typen.core.formula.testing.HostFormulaFonts
 import com.starpiece.typen.platform.logging.api.Logger
-import com.starpiece.typen.presentation.formula.engine.FormulaEngineBinding
-import com.starpiece.typen.presentation.formula.engine.TypstNativeBinding
 import io.mockk.mockk
 import org.junit.Test
 import java.util.concurrent.atomic.AtomicInteger

@@ -2,6 +2,11 @@ package com.starpiece.typen.di
 
 import com.starpiece.typen.application.notice.UserNotifier
 import com.starpiece.typen.core.document.body.ImageLodEncoder
+import com.starpiece.typen.core.formula.FormulaFontAssets
+import com.starpiece.typen.core.formula.FormulaFontSource
+import com.starpiece.typen.core.formula.TypstFormulaTypesetter
+import com.starpiece.typen.core.formula.rendering.FormulaGlyphFonts
+import com.starpiece.typen.core.formula.rendering.FormulaRendererImpl
 import com.starpiece.typen.core.rendering.FormulaRenderer
 import com.starpiece.typen.core.rendering.assembly.RenderStackAssembler
 import com.starpiece.typen.core.rendering.image.ImageIntake
@@ -14,11 +19,6 @@ import com.starpiece.typen.domain.library.thumbnail.ThumbnailGenerator
 import com.starpiece.typen.presentation.compose.navigation.ExternalOpenRequests
 import com.starpiece.typen.presentation.compose.screens.library.ThumbnailBitmapCache
 import com.starpiece.typen.presentation.export.PdfExporterImpl
-import com.starpiece.typen.presentation.formula.FormulaFontAssets
-import com.starpiece.typen.presentation.formula.FormulaFontSource
-import com.starpiece.typen.presentation.formula.TypstFormulaTypesetter
-import com.starpiece.typen.presentation.formula.rendering.FormulaGlyphFonts
-import com.starpiece.typen.presentation.formula.rendering.FormulaRendererImpl
 import com.starpiece.typen.presentation.library.thumbnail.CanvasThumbnailGenerator
 import com.starpiece.typen.presentation.notice.ToastUserNotifier
 import com.starpiece.typen.presentation.saf.AndroidSafDocumentResolver

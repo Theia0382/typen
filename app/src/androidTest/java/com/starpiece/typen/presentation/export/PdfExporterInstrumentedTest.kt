@@ -1,10 +1,10 @@
 package com.starpiece.typen.presentation.export
 
+import com.starpiece.typen.core.formula.rendering.FormulaGlyphFonts
+import com.starpiece.typen.core.formula.rendering.FormulaRendererImpl
 import com.starpiece.typen.core.rendering.assembly.RenderStackAssembler
 import com.starpiece.typen.core.typography.FontResolver
 import com.starpiece.typen.platform.logging.api.NoOpLogger
-import com.starpiece.typen.presentation.formula.rendering.FormulaRendererImpl
-import com.starpiece.typen.presentation.formula.rendering.FormulaGlyphFonts
 import com.starpiece.typen.core.document.formula.FormulaFontIdentity
 import android.content.Context
 import android.graphics.Bitmap

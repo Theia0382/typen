@@ -1,4 +1,4 @@
-package com.starpiece.typen.presentation.formula
+package com.starpiece.typen.core.formula
 
 import com.starpiece.typen.core.document.formula.FormulaDiagnostic
 import com.starpiece.typen.core.document.formula.FormulaDigests
@@ -8,11 +8,11 @@ import com.starpiece.typen.core.document.formula.FormulaRequest
 import com.starpiece.typen.core.document.formula.FormulaTypesetResult
 import com.starpiece.typen.core.document.formula.FormulaTypesetter
 import com.starpiece.typen.core.document.model.FontSizePresets
+import com.starpiece.typen.core.formula.engine.FormulaEngineBinding
+import com.starpiece.typen.core.formula.engine.FormulaRecordDecoder
+import com.starpiece.typen.core.formula.engine.TypstNative
+import com.starpiece.typen.core.formula.engine.TypstNativeBinding
 import com.starpiece.typen.platform.logging.api.Logger
-import com.starpiece.typen.presentation.formula.engine.FormulaEngineBinding
-import com.starpiece.typen.presentation.formula.engine.FormulaRecordDecoder
-import com.starpiece.typen.presentation.formula.engine.TypstNative
-import com.starpiece.typen.presentation.formula.engine.TypstNativeBinding
 import java.util.concurrent.Callable
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.ExecutorService

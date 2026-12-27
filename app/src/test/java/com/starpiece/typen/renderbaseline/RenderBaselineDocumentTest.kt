@@ -17,11 +17,11 @@ import com.starpiece.typen.core.document.shape.LineDash
 import com.starpiece.typen.core.document.shape.LineJoin
 import com.starpiece.typen.core.document.shape.ShapeType
 import com.starpiece.typen.core.document.stroke.PenType
+import com.starpiece.typen.core.formula.TypstFormulaTypesetter
+import com.starpiece.typen.core.formula.testing.HostFormulaFonts
 import com.starpiece.typen.core.storage.serializer.OpenMode
 import com.starpiece.typen.core.storage.testing.testTypenSerializer
 import com.starpiece.typen.platform.logging.api.NoOpLogger
-import com.starpiece.typen.presentation.formula.HostFormulaFonts
-import com.starpiece.typen.presentation.formula.TypstFormulaTypesetter
 import org.junit.After
 import org.junit.Assume.assumeTrue
 import org.junit.BeforeClass
