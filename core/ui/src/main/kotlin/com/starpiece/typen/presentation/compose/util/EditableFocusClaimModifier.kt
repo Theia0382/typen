@@ -23,7 +23,7 @@ import androidx.compose.ui.focus.onFocusChanged
  * focus event 전파 순서에 claim 해제와 커밋의 선후가 맡겨진다.
  */
 @Composable
-internal fun Modifier.editableFocusClaim(
+fun Modifier.editableFocusClaim(
     onFocusClaimChanged: (Boolean) -> Unit,
     onLoseFocus: (() -> Unit)? = null,
 ): Modifier {

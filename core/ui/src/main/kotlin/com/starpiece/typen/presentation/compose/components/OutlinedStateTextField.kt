@@ -83,7 +83,7 @@ private val OutlinedStateTextFieldLabelTopPadding = 8.sp
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun OutlinedStateTextField(
+fun OutlinedStateTextField(
     state: TextFieldState,
     label: String?,
     modifier: Modifier = Modifier,

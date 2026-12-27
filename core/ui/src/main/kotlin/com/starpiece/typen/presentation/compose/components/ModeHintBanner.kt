@@ -27,7 +27,7 @@ import androidx.compose.ui.unit.dp
  * @param modifier 배치 modifier
  */
 @Composable
-internal fun ModeHintBanner(
+fun ModeHintBanner(
     message: String,
     cancelLabel: String,
     onCancel: () -> Unit,

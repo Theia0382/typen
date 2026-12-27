@@ -102,6 +102,7 @@ dependencies {
     implementation(project(":core:rendering"))
     implementation(project(":core:storage"))
     implementation(project(":core:typography"))
+    implementation(project(":core:ui"))
     implementation(project(":platform:logging:android"))
     implementation(project(":platform:logging:api"))
     testImplementation(testFixtures(project(":core:document"))) // TestBodies · TestDocuments
@@ -110,6 +111,7 @@ dependencies {
     testImplementation(testFixtures(project(":core:rendering"))) // 렌더 기록 · 시험용 렌더러
     testImplementation(testFixtures(project(":core:storage"))) // 시험용 직렬화기 · 저장 세션 관측 · 시험 파일
     testImplementation(testFixtures(project(":core:typography"))) // 실제 폰트의 측정 · 래스터 조립
+    testImplementation(testFixtures(project(":core:ui"))) // 모드 안내 배너 찾기
     testImplementation(testFixtures(project(":platform:logging:api"))) // RecordingLogger
     testImplementation(project(":core:testing")) // BaseTest
 
@@ -211,7 +213,4 @@ dependencies {
     // Koin Test
     testImplementation(libs.koin.test)
     testImplementation(libs.koin.test.junit4)
-
-    // Kotlin Reflection (테마 객체 프로퍼티 반사 열거 — memberProperties 기반 값 추출)
-    testImplementation(kotlin("reflect"))
 }

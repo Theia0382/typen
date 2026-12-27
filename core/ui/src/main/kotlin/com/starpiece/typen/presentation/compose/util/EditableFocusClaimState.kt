@@ -43,7 +43,7 @@ internal fun applyEditableFocusClaimDelta(current: Int, focused: Boolean): Int =
  * 발화해도 settled 값이 보존되기 위함이다.
  */
 @Stable
-internal class EditableFocusClaimState {
+class EditableFocusClaimState {
     var claims: Int by mutableIntStateOf(0)
         private set
 
@@ -54,5 +54,5 @@ internal class EditableFocusClaimState {
 
 /** [EditableFocusClaimState] 를 composition 에 hoist 한다. */
 @Composable
-internal fun rememberEditableFocusClaimState(): EditableFocusClaimState =
+fun rememberEditableFocusClaimState(): EditableFocusClaimState =
     remember { EditableFocusClaimState() }

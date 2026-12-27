@@ -34,7 +34,7 @@ import androidx.compose.ui.input.pointer.PointerEvent
  * @return 시스템 취소이면 true. 포인터가 하나도 없거나, 아직 눌린 포인터가 있거나, 떨어짐이 소비되지
  *   않았으면(실제 손 뗌) false.
  */
-internal fun PointerEvent.isSystemPointerCancel(): Boolean =
+fun PointerEvent.isSystemPointerCancel(): Boolean =
     changes.isNotEmpty() &&
         changes.all { !it.pressed } &&
         changes.any { it.previousPressed && it.isConsumed }

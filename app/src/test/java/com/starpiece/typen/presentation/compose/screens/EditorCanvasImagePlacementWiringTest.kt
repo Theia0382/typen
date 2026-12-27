@@ -7,8 +7,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithTag
-import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.application.viewmodel.ImageViewModel
@@ -33,7 +31,9 @@ import com.starpiece.typen.core.rendering.ViewportManagerImpl
 import com.starpiece.typen.core.rendering.testing.NoOpRenderingPipeline
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.presentation.compose.components.ModeHintBannerTestTags
+import com.starpiece.typen.presentation.compose.components.onAllModeHintBanners
+import com.starpiece.typen.presentation.compose.components.onModeHintBanner
+import com.starpiece.typen.presentation.compose.components.onModeHintBannerCancel
 import com.starpiece.typen.presentation.input.InputMode
 import io.mockk.every
 import io.mockk.mockk
@@ -89,8 +89,8 @@ class EditorCanvasImagePlacementWiringTest : BaseTest() {
 
         host(document, RecordingInputCoordinateResolver(ViewportManagerImpl(PageFlowAxis.VERTICAL)), imageViewModel)
 
-        composeTestRule.onNodeWithTag(ModeHintBannerTestTags.BANNER).assertIsDisplayed()
-        composeTestRule.onNodeWithTag(ModeHintBannerTestTags.CANCEL).performClick()
+        composeTestRule.onModeHintBanner().assertIsDisplayed()
+        composeTestRule.onModeHintBannerCancel().performClick()
         composeTestRule.waitForIdle()
 
         verify(exactly = 1) { imageViewModel.cancelPlacement() }
@@ -103,7 +103,7 @@ class EditorCanvasImagePlacementWiringTest : BaseTest() {
 
         host(document, RecordingInputCoordinateResolver(ViewportManagerImpl(PageFlowAxis.VERTICAL)), imageViewModel)
 
-        composeTestRule.onAllNodesWithTag(ModeHintBannerTestTags.BANNER).assertCountEquals(0)
+        composeTestRule.onAllModeHintBanners().assertCountEquals(0)
         verify(exactly = 0) { imageViewModel.cancelPlacement() }
     }
 

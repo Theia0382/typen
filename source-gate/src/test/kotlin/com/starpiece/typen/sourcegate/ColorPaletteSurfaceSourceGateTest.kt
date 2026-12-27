@@ -1,29 +1,32 @@
-package com.starpiece.typen.presentation.compose.toolbar
+package com.starpiece.typen.sourcegate
 
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import org.junit.Test
-import java.io.File
 
 /**
  * 색상 팔레트의 모달 창 이관·claim 배선의 **결선 좌표** 소스 드리프트 게이트 — 값·동작은
- * 실호스팅 가드([ColorPalettePopupFlagsGuardTest] · [ColorPaletteSelectorTest] ·
- * [ImeSessionColorSurfaceGuardTest])가 재고, 이 게이트는 그 값이 실제로 프레임워크·다음
- * 홉에 전달되는지만 구조적 정규식으로 pin 한다([ImeSessionWiringSourceGateTest] 동형).
+ * 실호스팅 가드(`ColorPalettePopupFlagsGuardTest` · `ColorPaletteSelectorTest` ·
+ * `ImeSessionColorSurfaceGuardTest`)가 재고, 이 게이트는 그 값이 실제로 프레임워크·다음
+ * 홉에 전달되는지만 구조적 정규식으로 pin 한다(`ImeSessionWiringSourceGateTest` 동형).
  */
 class ColorPaletteSurfaceSourceGateTest {
 
-    private val popupSource: String by lazy { File(POPUP_SOURCE_PATH).readText() }
-    private val selectorSource: String by lazy { File(SELECTOR_SOURCE_PATH).readText() }
-    private val customPickerSource: String by lazy { File(CUSTOM_PICKER_SOURCE_PATH).readText() }
-    private val paletteModalWindowSource: String by lazy { File(PALETTE_MODAL_WINDOW_SOURCE_PATH).readText() }
-    private val homeTabSource: String by lazy { File(HOME_TAB_SOURCE_PATH).readText() }
-    private val drawTabSource: String by lazy { File(DRAW_TAB_SOURCE_PATH).readText() }
-    private val insertTabSource: String by lazy { File(INSERT_TAB_SOURCE_PATH).readText() }
-    private val hsvColorFieldSource: String by lazy { File(HSV_COLOR_FIELD_SOURCE_PATH).readText() }
-    private val toolbarPanelSource: String by lazy { File(TOOLBAR_PANEL_SOURCE_PATH).readText() }
-    private val editorScreenSource: String by lazy { File(EDITOR_SCREEN_SOURCE_PATH).readText() }
-    private val editorScreenHostSource: String by lazy { File(EDITOR_SCREEN_HOST_SOURCE_PATH).readText() }
+    private val popupSource: String by lazy { sourceOf(POPUP_SOURCE_PATH) }
+    private val selectorSource: String by lazy { sourceOf(SELECTOR_SOURCE_PATH) }
+    private val customPickerSource: String by lazy { sourceOf(CUSTOM_PICKER_SOURCE_PATH) }
+    private val paletteModalWindowSource: String by lazy { sourceOf(PALETTE_MODAL_WINDOW_SOURCE_PATH) }
+    private val homeTabSource: String by lazy { sourceOf(HOME_TAB_SOURCE_PATH) }
+    private val drawTabSource: String by lazy { sourceOf(DRAW_TAB_SOURCE_PATH) }
+    private val insertTabSource: String by lazy { sourceOf(INSERT_TAB_SOURCE_PATH) }
+    private val hsvColorFieldSource: String by lazy { sourceOf(HSV_COLOR_FIELD_SOURCE_PATH) }
+    private val toolbarPanelSource: String by lazy { sourceOf(TOOLBAR_PANEL_SOURCE_PATH) }
+    private val editorScreenSource: String by lazy { sourceOf(EDITOR_SCREEN_SOURCE_PATH) }
+    private val editorScreenHostSource: String by lazy { sourceOf(EDITOR_SCREEN_HOST_SOURCE_PATH) }
+
+    /** 앱 패키지 아래 경로 [path] 의 main 소스 — 어느 모듈에 있는지와 무관하다. */
+    private fun sourceOf(path: String): String =
+        RepositorySources.repository.run { mainKotlin().single { packagePathOf(it) == path }.readText() }
 
     /**
      * (a) 팔레트 창의 골격 `ModalCardWindow` 가 `DialogProperties(usePlatformDefaultWidth = false,
@@ -33,9 +36,9 @@ class ColorPaletteSurfaceSourceGateTest {
      * (`FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS`) — 은 `configureModalCardWindow` 한 곳이 공개
      * `Window` API 로 건다), 이 파일 비주석 행에
      * `Popup(`/`PopupProperties(`/`SideEffect` 가 없고 `Dialog(` 호출이 1회뿐이며, 두 카드
-     * 콘텐츠 파일 + [RecentColorRow] + [ColorPaletteSelector] + 스포이드 카드([EyedropperCard]) 어디에도
+     * 콘텐츠 파일 + `RecentColorRow` + `ColorPaletteSelector` + 스포이드 카드(`EyedropperCard`) 어디에도
      * `Popup(`/`DropdownMenu(`/`Dialog(`/`PopupProperties(`/`DialogProperties(` 호출이 없다 —
-     * 카드는 창을 만들지 않는다(창은 [PaletteModalWindow] 가 쓰는 골격 `ModalCardWindow` 한 곳뿐이다).
+     * 카드는 창을 만들지 않는다(창은 `PaletteModalWindow` 가 쓰는 골격 `ModalCardWindow` 한 곳뿐이다).
      */
     @Test
     fun paletteModalWindowIsTheSoleWindowPropertySite() {
@@ -96,9 +99,9 @@ class ColorPaletteSurfaceSourceGateTest {
         val universe = listOf(
             POPUP_SOURCE_PATH to popupSource,
             CUSTOM_PICKER_SOURCE_PATH to customPickerSource,
-            RECENT_COLOR_ROW_SOURCE_PATH to File(RECENT_COLOR_ROW_SOURCE_PATH).readText(),
+            RECENT_COLOR_ROW_SOURCE_PATH to sourceOf(RECENT_COLOR_ROW_SOURCE_PATH),
             SELECTOR_SOURCE_PATH to selectorSource,
-            EYEDROPPER_CARD_SOURCE_PATH to File(EYEDROPPER_CARD_SOURCE_PATH).readText(),
+            EYEDROPPER_CARD_SOURCE_PATH to sourceOf(EYEDROPPER_CARD_SOURCE_PATH),
         )
         universe.forEach { (path, source) ->
             val matches = FORBIDDEN_WINDOW_CALL_REGEX.findAll(source.stripCommentLines())
@@ -342,7 +345,7 @@ class ColorPaletteSurfaceSourceGateTest {
 
     /**
      * (f) 정규식 양성/음성 자기 대조 — 판정식이 실제로 매치 능력을 보유함을 리터럴로 직접
-     * 확인한다([ImeSessionWiringSourceGateTest] 의 자기 대조 형태와 동형).
+     * 확인한다(`ImeSessionWiringSourceGateTest` 의 자기 대조 형태와 동형).
      */
     @Test
     fun wiringRegexesMatchPositiveLiteralsAndRejectNegativeOnes() {
@@ -478,7 +481,7 @@ class ColorPaletteSurfaceSourceGateTest {
 
     /**
      * `internal fun HexColorField(` 선언부터 함수 본문이 끝나는(중괄호 깊이 0 복귀) 지점까지를
-     * 잘라낸다 — 같은 파일의 [HsvColorField] 본문과 섞이지 않게 한다. 파라미터 목록에 빈 람다
+     * 잘라낸다 — 같은 파일의 `HsvColorField` 본문과 섞이지 않게 한다. 파라미터 목록에 빈 람다
      * 기본값(`… = {}`)이 들어오면 선언 뒤 첫 `{` 를 곧장 본문 시작으로 보는 판정은 그 빈 `{}` 를
      * 본문으로 오인한다 — 그 형상이 다시 생겨도 무너지지 않도록 괄호 깊이 계수로 파라미터 목록을
      * 먼저 건너뛴 뒤에야 진짜 본문 여는 중괄호를 찾는다.
@@ -518,22 +521,22 @@ class ColorPaletteSurfaceSourceGateTest {
 
     private companion object {
         private const val POPUP_SOURCE_PATH =
-            "src/main/java/com/starpiece/typen/presentation/compose/toolbar/ColorPalettePopup.kt"
+            "presentation/compose/toolbar/ColorPalettePopup.kt"
         private const val SELECTOR_SOURCE_PATH =
-            "src/main/java/com/starpiece/typen/presentation/compose/toolbar/ColorPaletteSelector.kt"
+            "presentation/compose/toolbar/ColorPaletteSelector.kt"
         private const val CUSTOM_PICKER_SOURCE_PATH =
-            "src/main/java/com/starpiece/typen/presentation/compose/toolbar/CustomColorPickerPopup.kt"
+            "presentation/compose/toolbar/CustomColorPickerPopup.kt"
         private const val EYEDROPPER_CARD_SOURCE_PATH =
-            "src/main/java/com/starpiece/typen/presentation/compose/toolbar/EyedropperCard.kt"
+            "presentation/compose/toolbar/EyedropperCard.kt"
         // 창 속성 지정점 · 양보 보유는 팔레트 창이 쓰는 모달 창 골격(ModalCardWindow.kt) 한 곳이다.
         private const val PALETTE_MODAL_WINDOW_SOURCE_PATH =
-            "src/main/java/com/starpiece/typen/presentation/compose/components/ModalCardWindow.kt"
+            "presentation/compose/components/ModalCardWindow.kt"
         private const val HOME_TAB_SOURCE_PATH =
-            "src/main/java/com/starpiece/typen/presentation/compose/toolbar/HomeTab.kt"
+            "presentation/compose/toolbar/HomeTab.kt"
         private const val DRAW_TAB_SOURCE_PATH =
-            "src/main/java/com/starpiece/typen/presentation/compose/toolbar/DrawTab.kt"
+            "presentation/compose/toolbar/DrawTab.kt"
         private const val INSERT_TAB_SOURCE_PATH =
-            "src/main/java/com/starpiece/typen/presentation/compose/toolbar/InsertTab.kt"
+            "presentation/compose/toolbar/InsertTab.kt"
         /** 최근 사용 색 값 관통 — 같은 이름 인자를 그대로 넘기는 형상. */
         private const val RECENT_COLORS_PASS_THROUGH = """recentColors\s*=\s*recentColors"""
 
@@ -564,18 +567,18 @@ class ColorPaletteSurfaceSourceGateTest {
         private const val OUTLINED_TEXT_FIELD_CALL_PATTERN = """(?<![A-Za-z0-9_])OutlinedTextField\("""
 
         private const val HSV_COLOR_FIELD_SOURCE_PATH =
-            "src/main/java/com/starpiece/typen/presentation/compose/toolbar/HsvColorField.kt"
+            "presentation/compose/toolbar/HsvColorField.kt"
         private const val RECENT_COLOR_ROW_SOURCE_PATH =
-            "src/main/java/com/starpiece/typen/presentation/compose/toolbar/RecentColorRow.kt"
+            "presentation/compose/toolbar/RecentColorRow.kt"
         private const val TOOLBAR_PANEL_SOURCE_PATH =
-            "src/main/java/com/starpiece/typen/presentation/compose/toolbar/ToolbarPanel.kt"
+            "presentation/compose/toolbar/ToolbarPanel.kt"
         private const val EDITOR_SCREEN_SOURCE_PATH =
-            "src/main/java/com/starpiece/typen/presentation/compose/screens/editor/EditorScreen.kt"
+            "presentation/compose/screens/editor/EditorScreen.kt"
         private const val EDITOR_SCREEN_HOST_SOURCE_PATH =
-            "src/main/java/com/starpiece/typen/presentation/compose/screens/editor/EditorScreenHost.kt"
+            "presentation/compose/screens/editor/EditorScreenHost.kt"
 
         /**
-         * `DialogProperties(` 블록 추출 — 중첩 괄호가 없는 전제([DialogProperties] 의 인자에
+         * `DialogProperties(` 블록 추출 — 중첩 괄호가 없는 전제(`DialogProperties` 의 인자에
          * 함수 호출이 없다)를 쓰는 이 판정식은 단일행·다중행 양 형상을 수용한다(문자 클래스
          * `[^()]` 가 개행도 포함하므로 `ModalCardWindow.kt` 의 실제 다중행 형상에도 매치된다).
          */

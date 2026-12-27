@@ -63,7 +63,7 @@ import androidx.compose.ui.window.DialogWindowProvider
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.starpiece.typen.BuildConfig
+import com.starpiece.typen.core.ui.BuildConfig
 import com.starpiece.typen.platform.logging.android.AndroidLogger
 import com.starpiece.typen.presentation.compose.theme.DimLevel
 import com.starpiece.typen.presentation.compose.theme.dimColor
@@ -167,7 +167,7 @@ import kotlin.math.roundToInt
  * @param content 창 안에 뜰 카드 콘텐츠
  */
 @Composable
-internal fun ModalCardWindow(
+fun ModalCardWindow(
     onDismissRequest: (ModalCardDismissReason) -> Unit,
     onFocusClaimChanged: (Boolean) -> Unit,
     placement: ModalCardPlacement,
@@ -498,7 +498,7 @@ private fun configureModalCardWindow(window: Window) {
 }
 
 /** [ModalCardWindow] 의 카드 배치 방식. */
-internal sealed interface ModalCardPlacement {
+sealed interface ModalCardPlacement {
 
     /** 호출 자리(트리거를 감싸는 부모 레이아웃) 아래 카드 — 넘치는 만큼만 위로, 뒤집지 않음(색상 팔레트 격자 · 커스텀 편집기). */
     data object BelowTrigger : ModalCardPlacement
@@ -519,7 +519,7 @@ internal sealed interface ModalCardPlacement {
 }
 
 /** [ModalCardWindow] 의 닫힘 요청 사유 — [label] 은 디버그 로그의 사유 문자열이다. */
-internal enum class ModalCardDismissReason(val label: String) {
+enum class ModalCardDismissReason(val label: String) {
     BACK("back"),
     ESCAPE("escape"),
     OUTSIDE("outside"),
@@ -531,7 +531,7 @@ internal enum class ModalCardDismissReason(val label: String) {
  * [ModalCardWindow] 가 잰 창 콘텐츠 루트의 화면 좌표 — 카드 content 가 읽는다. 아직 재지 않았으면
  * [Offset.Unspecified].
  */
-internal val LocalModalCardWindowOriginOnScreen = compositionLocalOf { Offset.Unspecified }
+val LocalModalCardWindowOriginOnScreen = compositionLocalOf { Offset.Unspecified }
 
 /** 디버그 빌드에서만 [ModalCardWindow] 의 닫힘 요청 사유 1줄을 남긴다. */
 private fun logModalCardDismiss(logTag: String, reason: String) {
