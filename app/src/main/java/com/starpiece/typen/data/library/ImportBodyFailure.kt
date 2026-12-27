@@ -5,8 +5,8 @@ import com.starpiece.typen.core.document.exception.CorruptedContainerException
 import com.starpiece.typen.core.document.exception.DocumentException
 import com.starpiece.typen.core.document.exception.IOException
 import com.starpiece.typen.core.document.exception.InsufficientStorageException
-import com.starpiece.typen.data.file.causeChain
-import com.starpiece.typen.data.file.isNoSpaceLeft
+import com.starpiece.typen.core.storage.file.causeChain
+import com.starpiece.typen.core.storage.file.isNoSpaceLeft
 import java.util.zip.ZipException
 
 /**

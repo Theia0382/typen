@@ -9,7 +9,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
-import com.starpiece.typen.data.serializer.typen.TypenFormat
+import com.starpiece.typen.core.storage.serializer.typen.TypenFormat
 import com.starpiece.typen.domain.library.repository.LibraryRepository
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking

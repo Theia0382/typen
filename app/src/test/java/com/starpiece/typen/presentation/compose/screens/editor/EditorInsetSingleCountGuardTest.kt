@@ -1,8 +1,11 @@
 package com.starpiece.typen.presentation.compose.screens.editor
 
 import com.starpiece.typen.core.document.formula.UnavailableFormulaTypesetter
+import com.starpiece.typen.core.storage.file.FileManager
+import com.starpiece.typen.core.storage.serializer.DocumentSerializer
+import com.starpiece.typen.core.storage.serializer.OpenMode
+import com.starpiece.typen.core.storage.testing.serialize
 import com.starpiece.typen.core.testing.BaseTest
-import com.starpiece.typen.data.serializer.OpenMode
 import com.starpiece.typen.core.document.body.BodyOrigins
 import java.io.File
 import com.starpiece.typen.core.document.body.BodyStore
@@ -19,8 +22,6 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.data.file.FileManager
-import com.starpiece.typen.data.serializer.DocumentSerializer
 import com.starpiece.typen.di.dataModule
 import com.starpiece.typen.di.domainModule
 import com.starpiece.typen.di.presentationModule
@@ -55,7 +56,6 @@ import java.io.ByteArrayInputStream
 import java.io.InputStream
 import java.io.OutputStream
 import com.starpiece.typen.saveDocument
-import com.starpiece.typen.serialize
 import com.starpiece.typen.core.document.body.BodyLookup
 import com.starpiece.typen.core.document.repository.OpenedDocument
 import com.starpiece.typen.core.document.body.MemoryBodyStore

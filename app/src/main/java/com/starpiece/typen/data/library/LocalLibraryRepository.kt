@@ -10,12 +10,12 @@ import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.DocumentMetadata
 import com.starpiece.typen.core.document.repository.DocumentRepository
 import com.starpiece.typen.core.document.repository.OpenedDocument
-import com.starpiece.typen.data.file.LocalFileManager
+import com.starpiece.typen.core.storage.file.LocalFileManager
+import com.starpiece.typen.core.storage.serializer.typen.TypenFormat
+import com.starpiece.typen.core.storage.serializer.typen.TypenImportInspector
 import com.starpiece.typen.data.library.index.LibraryIndexFile
 import com.starpiece.typen.data.library.index.LibraryIndexStore
 import com.starpiece.typen.data.library.thumbnail.LibraryThumbnailLifecycle
-import com.starpiece.typen.data.serializer.typen.TypenFormat
-import com.starpiece.typen.data.serializer.typen.TypenImportInspector
 import com.starpiece.typen.domain.export.PdfExporter
 import com.starpiece.typen.domain.library.model.LibraryItem
 import com.starpiece.typen.domain.library.naming.DefaultFileNameGenerator

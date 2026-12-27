@@ -1,12 +1,12 @@
 package com.starpiece.typen.data.library
 
-import com.starpiece.typen.data.serializer.OpenMode
-import com.starpiece.typen.data.file.FileManager
-import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
 import com.starpiece.typen.core.document.body.bodyKeys
 import com.starpiece.typen.core.document.body.BodyOrigins
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.repository.OpenedDocument
+import com.starpiece.typen.core.storage.file.FileManager
+import com.starpiece.typen.core.storage.serializer.OpenMode
+import com.starpiece.typen.core.storage.serializer.typen.TypenDocumentSerializer
 import com.starpiece.typen.domain.library.model.SaveFailureKind
 import com.starpiece.typen.domain.library.model.SaveFailureReason
 import com.starpiece.typen.domain.library.repository.RecoverySnapshotMeta
@@ -80,7 +80,7 @@ import java.io.File
  * # 본 `.typen` 명명 규약 소비
  *
  * [mainFileNameProvider] 는 본 라이브러리 파일의 이름 파생 규약
- * ([com.starpiece.typen.data.file.LocalFileManager.generateLibraryFileName]) 을 함수
+ * ([com.starpiece.typen.core.storage.file.LocalFileManager.generateLibraryFileName]) 을 함수
  * 참조로 주입받는다 — 이 저장소가 `"$itemId.typen"` 형태 문자열을 직접 조립하면, 명명
  * 규약이 바뀔 때 이 클래스가 조용히 어긋나는 중복 지식이 생긴다. [FileManager] 인터페이스
  * 자체에는 그 파생 메서드가 없어([FileManager] 는 path 기반 4 연산만 제공) 함수 참조

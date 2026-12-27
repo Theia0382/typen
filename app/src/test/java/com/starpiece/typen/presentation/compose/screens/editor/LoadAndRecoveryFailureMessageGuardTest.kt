@@ -6,11 +6,12 @@ import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.typen.application.autosave.AutoSaveController
 import com.starpiece.typen.core.document.testing.openDocumentForTest
 import com.starpiece.typen.core.document.testing.saveDocument
+import com.starpiece.typen.core.storage.file.LocalFileManager
+import com.starpiece.typen.core.storage.repository.LocalDocumentRepository
+import com.starpiece.typen.core.storage.testing.testTypenSerializer
 import com.starpiece.typen.core.testing.BaseTest
-import com.starpiece.typen.data.file.LocalFileManager
 import com.starpiece.typen.data.library.MarkerFileSaveFailureStore
 import com.starpiece.typen.data.library.SidecarRecoverySnapshotStore
-import com.starpiece.typen.data.repository.LocalDocumentRepository
 import com.starpiece.typen.core.document.exception.DomainInvariantViolation
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.exception.DeserializationException
@@ -31,7 +32,6 @@ import org.robolectric.annotation.Config
 import java.io.File
 import java.io.RandomAccessFile
 import com.starpiece.typen.core.document.testing.TestBodies
-import com.starpiece.typen.data.serializer.typen.testTypenSerializer
 import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**

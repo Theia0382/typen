@@ -91,7 +91,7 @@ class LayerBoundarySourceGateTest {
 
     private companion object {
         /** 저장소 구현과 조립 루트 — 앱 패키지 아래 경로의 머리. */
-        val EXEMPT = listOf("data/", "di/", "TypenApplication.kt")
+        val EXEMPT = listOf("core/storage/", "data/", "di/", "TypenApplication.kt")
 
         /** 스캔 파일 수 하한(실측 수의 여유 — 범위가 통째로 비는 공허 통과만 막는다). */
         const val MIN_SCANNED_FILES = 400

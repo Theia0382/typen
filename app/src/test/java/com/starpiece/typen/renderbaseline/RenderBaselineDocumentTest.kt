@@ -17,8 +17,8 @@ import com.starpiece.typen.core.document.shape.LineDash
 import com.starpiece.typen.core.document.shape.LineJoin
 import com.starpiece.typen.core.document.shape.ShapeType
 import com.starpiece.typen.core.document.stroke.PenType
-import com.starpiece.typen.data.serializer.OpenMode
-import com.starpiece.typen.data.serializer.typen.testTypenSerializer
+import com.starpiece.typen.core.storage.serializer.OpenMode
+import com.starpiece.typen.core.storage.testing.testTypenSerializer
 import com.starpiece.typen.platform.logging.api.NoOpLogger
 import com.starpiece.typen.presentation.formula.HostFormulaFonts
 import com.starpiece.typen.presentation.formula.TypstFormulaTypesetter

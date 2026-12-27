@@ -10,7 +10,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
 import androidx.test.uiautomator.UiDevice
-import com.starpiece.typen.data.serializer.typen.TypenFormat
+import com.starpiece.typen.core.storage.serializer.typen.TypenFormat
 import com.starpiece.typen.domain.library.repository.LibraryRepository
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking

@@ -3,8 +3,8 @@ package com.starpiece.typen.data.library
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.core.layout.PageFlowAxis
+import com.starpiece.typen.core.storage.file.LocalFileManager
 import com.starpiece.typen.core.testing.BaseTest
-import com.starpiece.typen.data.file.LocalFileManager
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import org.junit.After

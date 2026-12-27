@@ -14,8 +14,8 @@ import com.starpiece.typen.core.document.fragment.FragmentParagraph
 import com.starpiece.typen.core.document.fragment.FragmentPiece
 import com.starpiece.typen.core.document.model.FormulaPiece
 import com.starpiece.typen.core.document.model.TextFormat
+import com.starpiece.typen.core.storage.serializer.clipboard.JsonFlowFragmentCodec
 import com.starpiece.typen.core.testing.BaseTest
-import com.starpiece.typen.data.serializer.clipboard.JsonFlowFragmentCodec
 import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.presentation.view.MainActivity
 import io.mockk.every

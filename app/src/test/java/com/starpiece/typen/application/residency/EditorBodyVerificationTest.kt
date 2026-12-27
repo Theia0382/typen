@@ -3,9 +3,6 @@ package com.starpiece.typen.application.residency
 import com.starpiece.typen.core.document.format.MediaFormat
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.core.document.testing.createPermanentPage
-import com.starpiece.typen.data.document.session.SessionProbe
-import com.starpiece.typen.data.serializer.OpenMode
-import com.starpiece.typen.data.serializer.typen.strokesEntryName
 import com.starpiece.typen.core.document.body.BodyKeys
 import com.starpiece.typen.core.document.body.BodyUnavailableException
 import com.starpiece.typen.core.document.body.ImageLod
@@ -25,7 +22,10 @@ import com.starpiece.typen.core.document.stroke.PenType
 import com.starpiece.typen.core.document.stroke.StrokePoint
 import com.starpiece.typen.core.document.image.MediaBytes
 import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.data.serializer.typen.testTypenSerializer
+import com.starpiece.typen.core.storage.serializer.OpenMode
+import com.starpiece.typen.core.storage.testing.SessionProbe
+import com.starpiece.typen.core.storage.testing.strokesEntryName
+import com.starpiece.typen.core.storage.testing.testTypenSerializer
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertThrows
 import org.junit.Rule

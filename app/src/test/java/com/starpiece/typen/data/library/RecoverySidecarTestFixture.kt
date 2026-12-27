@@ -1,9 +1,9 @@
 package com.starpiece.typen.data.library
 
 import androidx.test.core.app.ApplicationProvider
-import com.starpiece.typen.data.file.LocalFileManager
-import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
-import com.starpiece.typen.data.serializer.typen.testTypenSerializer
+import com.starpiece.typen.core.storage.file.LocalFileManager
+import com.starpiece.typen.core.storage.serializer.typen.TypenDocumentSerializer
+import com.starpiece.typen.core.storage.testing.testTypenSerializer
 import kotlinx.serialization.json.Json
 import org.koin.core.context.stopKoin
 import java.io.File

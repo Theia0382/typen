@@ -3,18 +3,20 @@ package com.starpiece.typen.data.library
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.core.document.testing.openDocumentForTest
+import com.starpiece.typen.core.storage.file.LocalFileManager
+import com.starpiece.typen.core.storage.repository.LocalDocumentRepository
+import com.starpiece.typen.core.storage.serializer.typen.TypenDocumentSerializer
+import com.starpiece.typen.core.storage.testing.TypenFixtureFactory
+import com.starpiece.typen.core.storage.testing.deserializeDocument
+import com.starpiece.typen.core.storage.testing.testTypenSerializer
 import com.starpiece.typen.core.testing.BaseTest
-import com.starpiece.typen.data.file.LocalFileManager
 import com.starpiece.typen.data.library.index.LibraryIndexStore
-import com.starpiece.typen.data.repository.LocalDocumentRepository
-import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.ImageElement
 import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.core.document.model.ShapeElement
 import com.starpiece.typen.core.document.model.StrokeElement
 import com.starpiece.typen.core.document.repository.DocumentRepository
-import com.starpiece.typen.data.serializer.typen.testTypenSerializer
 import com.starpiece.typen.domain.export.PdfExporter
 import com.starpiece.typen.domain.library.fixtures.InMemoryPageFlowAxisStore
 import com.starpiece.typen.domain.library.naming.DefaultFileNameGenerator
@@ -22,7 +24,6 @@ import com.starpiece.typen.domain.library.naming.DefaultFileNameGeneratorImpl
 import com.starpiece.typen.domain.library.repository.NoOpRecoverySnapshotStore
 import com.starpiece.typen.domain.library.fixtures.InMemoryViewportAnchorStore
 import com.starpiece.typen.domain.library.repository.NoOpSaveFailureStore
-import com.starpiece.typen.testing.TypenFixtureFactory
 import com.starpiece.typen.testing.FakeThumbnailGenerator
 import io.mockk.coEvery
 import io.mockk.mockk
@@ -41,7 +42,6 @@ import org.koin.core.context.stopKoin
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
-import com.starpiece.typen.deserializeDocument
 import com.starpiece.typen.export
 
 /**
@@ -51,7 +51,7 @@ import com.starpiece.typen.export
  *
  * - LIB-INT-IMPORT-1 (Tier 1) 명세와 testcase 표
  * ([DOCUNOTE-141 Library 통합 UI 테스트](https://starpiecenet.atlassian.net/browse/DOCUNOTE-141))
- * - 테스트 helper — [com.starpiece.typen.testing.TypenFixtureFactory] ·
+ * - 테스트 helper — [com.starpiece.typen.core.storage.testing.TypenFixtureFactory] ·
  * [com.starpiece.typen.testing.FakeThumbnailGenerator]
  *
  * # 검증 범위
@@ -99,7 +99,7 @@ import com.starpiece.typen.export
  * recursive delete 한 뒤, [LocalLibraryRepository] 인스턴스를 새로 생성한다.
  * - `@After` : 동일 디렉터리 다시 recursive delete + Koin / mockk 정리 (BaseTest).
  *
- * @see com.starpiece.typen.testing.TypenFixtureFactory
+ * @see com.starpiece.typen.core.storage.testing.TypenFixtureFactory
  * @see com.starpiece.typen.testing.FakeThumbnailGenerator
  * @see com.starpiece.typen.data.library.LocalLibraryRepository
  */

@@ -4,9 +4,9 @@ import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.core.document.body.BodyStore
 import com.starpiece.typen.core.document.body.MemoryBodyStore
 import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.data.document.session.SessionProbe
-import com.starpiece.typen.data.serializer.OpenMode
-import com.starpiece.typen.data.serializer.typen.testTypenSerializer
+import com.starpiece.typen.core.storage.serializer.OpenMode
+import com.starpiece.typen.core.storage.testing.SessionProbe
+import com.starpiece.typen.core.storage.testing.testTypenSerializer
 import com.starpiece.typen.domain.library.repository.LibraryRepository
 import com.starpiece.typen.domain.library.repository.NoOpRecoverySnapshotStore
 import com.starpiece.typen.domain.library.repository.NoOpSaveFailureStore

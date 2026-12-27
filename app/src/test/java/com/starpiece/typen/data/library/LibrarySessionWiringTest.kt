@@ -2,10 +2,19 @@ package com.starpiece.typen.data.library
 
 import com.starpiece.typen.core.document.format.MediaFormat
 import com.starpiece.typen.core.document.testing.createPermanentPage
+import com.starpiece.typen.core.storage.file.FileManager
+import com.starpiece.typen.core.storage.file.LocalFileManager
+import com.starpiece.typen.core.storage.repository.LocalDocumentRepository
+import com.starpiece.typen.core.storage.serializer.typen.TypenDocumentSerializer
+import com.starpiece.typen.core.storage.serializer.typen.TypenFormat
+import com.starpiece.typen.core.storage.serializer.typen.TypenImportInspector
+import com.starpiece.typen.core.storage.serializer.typen.TypenManifest
+import com.starpiece.typen.core.storage.testing.SessionProbe
+import com.starpiece.typen.core.storage.testing.Typen27TestWriter
+import com.starpiece.typen.core.storage.testing.entryChecksum
+import com.starpiece.typen.core.storage.testing.strokesEntryName
+import com.starpiece.typen.core.storage.testing.testTypenSerializer
 import com.starpiece.typen.core.testing.BaseTest
-import com.starpiece.typen.data.document.session.SessionProbe
-import com.starpiece.typen.data.serializer.typen.Typen27TestWriter
-import com.starpiece.typen.data.serializer.typen.TypenImportInspector
 import com.starpiece.typen.core.document.exception.CorruptedContainerException
 import com.starpiece.typen.core.document.exception.DeserializationException
 import kotlinx.coroutines.flow.first
@@ -16,16 +25,8 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.data.file.FileManager
-import com.starpiece.typen.data.file.LocalFileManager
 import com.starpiece.typen.data.library.index.LibraryIndexStore
 import com.starpiece.typen.data.library.thumbnail.LibraryThumbnailLifecycle
-import com.starpiece.typen.data.repository.LocalDocumentRepository
-import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
-import com.starpiece.typen.data.serializer.typen.TypenFormat
-import com.starpiece.typen.data.serializer.typen.TypenManifest
-import com.starpiece.typen.data.serializer.typen.entryChecksum
-import com.starpiece.typen.data.serializer.typen.strokesEntryName
 import com.starpiece.typen.core.document.body.BodyKeys
 import com.starpiece.typen.core.document.body.BodyLookup
 import com.starpiece.typen.core.document.body.BodyOrigins
@@ -51,7 +52,6 @@ import com.starpiece.typen.core.document.stroke.PenType
 import com.starpiece.typen.core.document.stroke.StrokePoint
 import com.starpiece.typen.core.document.image.MediaBytes
 import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.data.serializer.typen.testTypenSerializer
 import com.starpiece.typen.domain.library.fixtures.InMemoryPageFlowAxisStore
 import com.starpiece.typen.domain.library.fixtures.InMemoryViewportAnchorStore
 import com.starpiece.typen.domain.library.model.LibraryItem
@@ -682,16 +682,16 @@ class LibrarySessionWiringTest : BaseTest() {
 
     /** [item] 파일을 새 세션으로 연 문서(원본은 읽지 않는다). */
     private fun reopen(item: LibraryItem): Document =
-        serializer.open(File(item.sourceUri), com.starpiece.typen.data.serializer.OpenMode.EDIT).use { it.document }
+        serializer.open(File(item.sourceUri), com.starpiece.typen.core.storage.serializer.OpenMode.EDIT).use { it.document }
 
     private suspend fun requireFresh(item: LibraryItem, stroke: StrokeElement): StrokeBody =
-        serializer.open(File(item.sourceUri), com.starpiece.typen.data.serializer.OpenMode.EDIT).use { opened ->
+        serializer.open(File(item.sourceUri), com.starpiece.typen.core.storage.serializer.OpenMode.EDIT).use { opened ->
             opened.bodies.require(strokesOf(opened.document).single { it.id == stroke.id }.body)
         }
 
     /** [item] 파일의 획 · 이미지 원본이 시드 리터럴과 같다 — 새 세션의 `require` 로(먼저 `peek` null). */
     private suspend fun assertSeedBodies(item: LibraryItem) {
-        serializer.open(File(item.sourceUri), com.starpiece.typen.data.serializer.OpenMode.EDIT).use { opened ->
+        serializer.open(File(item.sourceUri), com.starpiece.typen.core.storage.serializer.OpenMode.EDIT).use { opened ->
             assertBodies(opened)
         }
     }

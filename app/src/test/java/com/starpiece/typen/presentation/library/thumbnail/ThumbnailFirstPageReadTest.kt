@@ -2,15 +2,16 @@ package com.starpiece.typen.presentation.library.thumbnail
 
 import com.starpiece.typen.core.document.testing.createPermanentPage
 import com.starpiece.typen.core.layout.testing.TestFormulaFonts
+import com.starpiece.typen.core.storage.serializer.OpenMode
+import com.starpiece.typen.core.storage.testing.SessionProbe
+import com.starpiece.typen.core.storage.testing.testTypenSerializer
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.core.typography.FontResolver
-import com.starpiece.typen.data.document.session.SessionProbe
 import com.starpiece.typen.platform.logging.api.NoOpLogger
 import com.starpiece.typen.presentation.rendering.fixtures.RecordingFormulaRenderer
 import com.starpiece.typen.core.document.format.MediaFormat
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.data.serializer.OpenMode
 import com.starpiece.typen.core.document.body.BodyKeys
 import com.starpiece.typen.core.document.body.ImageLod
 import com.starpiece.typen.core.document.body.LodFactory
@@ -28,7 +29,6 @@ import com.starpiece.typen.core.document.stroke.PenType
 import com.starpiece.typen.core.document.stroke.StrokePoint
 import com.starpiece.typen.core.document.image.MediaBytes
 import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.data.serializer.typen.testTypenSerializer
 import com.starpiece.typen.presentation.rendering.assembly.RenderStackAssembler
 import java.io.File
 import java.io.FileOutputStream

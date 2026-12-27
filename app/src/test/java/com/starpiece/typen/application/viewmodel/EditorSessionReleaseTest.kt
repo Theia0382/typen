@@ -20,9 +20,9 @@ import com.starpiece.typen.core.document.model.StrokeElement
 import com.starpiece.typen.core.document.stroke.PenType
 import com.starpiece.typen.core.document.stroke.StrokePoint
 import com.starpiece.typen.core.document.testing.createPermanentPage
-import com.starpiece.typen.data.document.session.SessionProbe
-import com.starpiece.typen.data.serializer.OpenMode
-import com.starpiece.typen.data.serializer.typen.testTypenSerializer
+import com.starpiece.typen.core.storage.serializer.OpenMode
+import com.starpiece.typen.core.storage.testing.SessionProbe
+import com.starpiece.typen.core.storage.testing.testTypenSerializer
 import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.domain.editor.EditorEngineImpl
 import com.starpiece.typen.domain.editor.fixtures.StubLayoutEngine

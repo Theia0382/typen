@@ -14,8 +14,8 @@ import com.starpiece.typen.core.document.model.ParagraphId
 import com.starpiece.typen.core.document.model.Run
 import com.starpiece.typen.core.document.model.TextFormat
 import com.starpiece.typen.core.document.plainText
+import com.starpiece.typen.core.storage.serializer.clipboard.JsonFlowFragmentCodec
 import com.starpiece.typen.core.testing.BaseTest
-import com.starpiece.typen.data.serializer.clipboard.JsonFlowFragmentCodec
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.domain.editor.Selection

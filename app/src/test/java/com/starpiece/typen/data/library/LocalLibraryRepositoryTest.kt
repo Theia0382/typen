@@ -10,15 +10,19 @@ import com.starpiece.typen.core.layout.cache.LayoutCacheConfig
 import com.starpiece.typen.core.layout.testing.LayoutEngineV2Fixtures
 import com.starpiece.typen.core.layout.testing.MockSingleLineBreaker
 import com.starpiece.typen.core.layout.testing.MockTextMeasurement
+import com.starpiece.typen.core.storage.file.LocalFileManager
+import com.starpiece.typen.core.storage.repository.LocalDocumentRepository
+import com.starpiece.typen.core.storage.serializer.OpenMode
+import com.starpiece.typen.core.storage.serializer.typen.TypenDocumentSerializer
+import com.starpiece.typen.core.storage.serializer.typen.TypenFormat
+import com.starpiece.typen.core.storage.testing.FormatDetectorTestFixtures
+import com.starpiece.typen.core.storage.testing.ImportFixtureFiles
+import com.starpiece.typen.core.storage.testing.deserializeDocument
+import com.starpiece.typen.core.storage.testing.serialize
+import com.starpiece.typen.core.storage.testing.testTypenSerializer
 import com.starpiece.typen.core.testing.BaseTest
-import com.starpiece.typen.data.serializer.OpenMode
-import com.starpiece.typen.data.file.LocalFileManager
 import com.starpiece.typen.data.library.index.LibraryIndexFile
 import com.starpiece.typen.data.library.index.LibraryIndexStore
-import com.starpiece.typen.data.repository.LocalDocumentRepository
-import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
-import com.starpiece.typen.data.serializer.typen.TypenFormat
-import com.starpiece.typen.data.serializer.typen.FormatDetectorTestFixtures
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.DocumentId
 import com.starpiece.typen.core.document.model.DocumentMetadata
@@ -56,7 +60,6 @@ import com.starpiece.typen.domain.library.repository.SaveFailureRecord
 import com.starpiece.typen.domain.library.repository.SaveFailureStore
 import com.starpiece.typen.domain.library.repository.ViewportAnchorStore
 import com.starpiece.typen.domain.library.thumbnail.ThumbnailGenerator
-import com.starpiece.typen.testing.ImportFixtureFiles
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
@@ -91,16 +94,13 @@ import java.util.concurrent.TimeUnit
 import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
-import com.starpiece.typen.deserializeDocument
 import com.starpiece.typen.export
 import com.starpiece.typen.generate
 import com.starpiece.typen.record
 import com.starpiece.typen.saveDocument
-import com.starpiece.typen.serialize
 import com.starpiece.typen.core.document.body.BodyLookup
 import com.starpiece.typen.core.document.repository.OpenedDocument
 import com.starpiece.typen.core.document.body.MemoryBodyStore
-import com.starpiece.typen.data.serializer.typen.testTypenSerializer
 
 /**
  * [LocalLibraryRepository] 단위 테스트
@@ -134,7 +134,7 @@ import com.starpiece.typen.data.serializer.typen.testTypenSerializer
  *
  * - [LocalFileManager]: 실제 인스턴스 (Robolectric Context)
  * - [TypenDocumentSerializer]: 실제 인스턴스 (manifest displayName 검증 위해)
- * - [DocumentRepository]: 실제 [com.starpiece.typen.data.repository.LocalDocumentRepository] 또는 MockK
+ * - [DocumentRepository]: 실제 [com.starpiece.typen.core.storage.repository.LocalDocumentRepository] 또는 MockK
  * - T1~T12 호환을 위해 MockK 유지하되, .typen serialize 호출은 별도 처리
  * - [LibraryIndexStore]: 실제 인스턴스
  * - [CoroutineScope]: `CoroutineScope(SupervisorJob() + Dispatchers.IO)` (테스트용)
@@ -1942,7 +1942,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  while (entry != null) {
  if (entry.name == TypenFormat.MANIFEST_ENTRY_NAME) {
  return manifestJson.decodeFromString(
- com.starpiece.typen.data.serializer.typen.TypenManifest.serializer(),
+ com.starpiece.typen.core.storage.serializer.typen.TypenManifest.serializer(),
  zip.readBytes().decodeToString(),
  ).displayName
  }

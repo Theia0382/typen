@@ -306,7 +306,7 @@ class ImageRendererImplCommitNoJumpTest : BaseTest() {
      * 무관-필드 배제 검정).
      *
      * R1 backward-compat 의 나머지 다리(=`.typen` roundtrip 이 이 3 필드를 값-보존)는
-     * [com.starpiece.typen.data.serializer.typen.ShapeImageElementRoundTripTest] 의 crop non-null
+     * `ShapeImageElementRoundTripTest` 의 crop non-null
      * roundtrip 이 봉인한다. 두 다리(필드 보존 + CTM 의 3필드 종속)의 합성으로 재렌더 시각 delta = 0 이
      * 성립한다(마이그레이션 불요 — crop 은 feature 브랜치 미출시라 보존 대상 실 저장 crop 파일 ≈0). 본
      * 테스트는 실 직렬화 roundtrip 을 수행하지 않는다(그 책임은 위 roundtrip 테스트).

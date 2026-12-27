@@ -1,10 +1,11 @@
 package com.starpiece.typen.data.library
 
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.core.storage.file.FileManager
+import com.starpiece.typen.core.storage.file.LocalFileManager
+import com.starpiece.typen.core.storage.serializer.typen.TypenDocumentSerializer
+import com.starpiece.typen.core.storage.testing.deserializeDocument
 import com.starpiece.typen.core.testing.BaseTest
-import com.starpiece.typen.data.file.FileManager
-import com.starpiece.typen.data.file.LocalFileManager
-import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.DocumentId
 import com.starpiece.typen.core.document.model.ElementId
@@ -46,7 +47,6 @@ import java.io.InputStream
 import java.io.OutputStream
 import com.starpiece.typen.core.document.testing.testMedia
 import com.starpiece.typen.core.document.testing.testImage
-import com.starpiece.typen.deserializeDocument
 import com.starpiece.typen.readDocumentForTest
 import com.starpiece.typen.record
 import com.starpiece.typen.core.document.testing.mediaBytes

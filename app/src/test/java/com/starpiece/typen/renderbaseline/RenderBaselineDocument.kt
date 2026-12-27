@@ -54,7 +54,7 @@ import com.starpiece.typen.core.document.testing.TestMedia
 import com.starpiece.typen.core.document.testing.testCreateStroke
 import com.starpiece.typen.core.document.testing.testImage
 import com.starpiece.typen.core.document.testing.testMedia
-import com.starpiece.typen.data.serializer.typen.testTypenSerializer
+import com.starpiece.typen.core.storage.testing.testTypenSerializer
 import java.io.File
 import kotlin.math.PI
 import kotlin.math.sin

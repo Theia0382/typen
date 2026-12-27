@@ -4,7 +4,7 @@ import com.starpiece.typen.core.document.body.BodyLookup
 import com.starpiece.typen.core.document.body.BodyStore
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.repository.DocumentRepository
-import com.starpiece.typen.data.file.moveReplacingAtomically
+import com.starpiece.typen.core.storage.file.moveReplacingAtomically
 import com.starpiece.typen.domain.library.thumbnail.ThumbnailGenerator
 import com.starpiece.typen.platform.logging.api.Logger
 import kotlinx.coroutines.CancellationException

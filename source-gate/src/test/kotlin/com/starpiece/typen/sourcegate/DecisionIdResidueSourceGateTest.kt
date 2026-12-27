@@ -248,7 +248,7 @@ class DecisionIdResidueSourceGateTest {
             "app/src/test/java/com/starpiece/typen/presentation/compose/screens/editor/ViewportRestoreHostGuardTest.kt",
             "app/src/test/java/com/starpiece/typen/presentation/compose/screens/editor/InitialPlacementBaseGuardTest.kt",
             "app/src/test/java/com/starpiece/typen/presentation/compose/screens/InitialPlacementBaseDecisionTest.kt",
-            "app/src/test/java/com/starpiece/typen/domain/document/model/PageElementKindTripwireTest.kt",
+            "core/storage/src/test/kotlin/com/starpiece/typen/core/storage/serializer/PageElementKindTripwireTest.kt",
             "app/src/test/java/com/starpiece/typen/presentation/compose/util/ImeInputCoordinatorRealInputConnectionComposingTest.kt",
             "app/src/test/java/com/starpiece/typen/presentation/compose/util/ImeModelObservationFixtures.kt",
             "app/src/test/java/com/starpiece/typen/presentation/compose/screens/editor/EditorFocusEntryGuardTest.kt",

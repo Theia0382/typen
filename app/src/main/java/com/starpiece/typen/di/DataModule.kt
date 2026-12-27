@@ -4,8 +4,12 @@ import androidx.datastore.core.DataStore
 import com.starpiece.typen.BuildConfig
 import com.starpiece.typen.core.document.fragment.FlowFragmentCodec
 import com.starpiece.typen.core.document.repository.DocumentRepository
-import com.starpiece.typen.data.file.FileManager
-import com.starpiece.typen.data.file.LocalFileManager
+import com.starpiece.typen.core.storage.file.FileManager
+import com.starpiece.typen.core.storage.file.LocalFileManager
+import com.starpiece.typen.core.storage.repository.LocalDocumentRepository
+import com.starpiece.typen.core.storage.serializer.DocumentSerializer
+import com.starpiece.typen.core.storage.serializer.clipboard.JsonFlowFragmentCodec
+import com.starpiece.typen.core.storage.serializer.typen.TypenDocumentSerializer
 import com.starpiece.typen.data.library.LocalLibraryRepository
 import com.starpiece.typen.data.library.MarkerFileSaveFailureStore
 import com.starpiece.typen.data.library.SidecarPageFlowAxisStore
@@ -17,10 +21,6 @@ import com.starpiece.typen.data.preferences.DataStoreRecentColorRepository
 import com.starpiece.typen.data.preferences.DataStoreRotationSnapRepository
 import com.starpiece.typen.data.preferences.UserPreferencesRecord
 import com.starpiece.typen.data.preferences.createUserPreferencesDataStore
-import com.starpiece.typen.data.repository.LocalDocumentRepository
-import com.starpiece.typen.data.serializer.DocumentSerializer
-import com.starpiece.typen.data.serializer.clipboard.JsonFlowFragmentCodec
-import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
 import com.starpiece.typen.domain.library.naming.DefaultFileNameGenerator
 import com.starpiece.typen.domain.library.naming.DefaultFileNameGeneratorImpl
 import com.starpiece.typen.domain.library.repository.LibraryRepository

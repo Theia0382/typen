@@ -2,12 +2,12 @@ package com.starpiece.typen.data.library.recovery
 
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.core.document.testing.saveDocument
+import com.starpiece.typen.core.storage.file.LocalFileManager
+import com.starpiece.typen.core.storage.repository.LocalDocumentRepository
+import com.starpiece.typen.core.storage.serializer.typen.TypenDocumentSerializer
 import com.starpiece.typen.core.testing.BaseTest
-import com.starpiece.typen.data.file.LocalFileManager
 import com.starpiece.typen.data.library.RecoverySidecarTestFixture
 import com.starpiece.typen.data.library.SidecarRecoverySnapshotStore
-import com.starpiece.typen.data.repository.LocalDocumentRepository
-import com.starpiece.typen.data.serializer.typen.TypenDocumentSerializer
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.DocumentId
 import com.starpiece.typen.core.document.model.EphemeralPage
@@ -88,7 +88,7 @@ class RecoverySnapshotIsolationIntegrationTest : BaseTest() {
 
     /**
      * I-D2 위반 문서(첫 page 가 [EphemeralPage]) —
-     * [com.starpiece.typen.data.serializer.typen.DeserializeForRecoveryTest] 의 fixture
+     * `DeserializeForRecoveryTest` 의 fixture
      * 패턴 승계. 관계 invariant 위반이라 표준 저장 게이트
      * ([com.starpiece.typen.core.document.validation.DocumentValidator.validate])는
      * 이를 거부하지만, 무검증 표면(serialize/openForRecovery)은 그대로 통과시킨다.

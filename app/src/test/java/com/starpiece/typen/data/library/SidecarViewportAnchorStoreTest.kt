@@ -5,8 +5,8 @@ import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.core.document.model.PageId
 import com.starpiece.typen.core.layout.ViewportAnchor
+import com.starpiece.typen.core.storage.file.LocalFileManager
 import com.starpiece.typen.core.testing.BaseTest
-import com.starpiece.typen.data.file.LocalFileManager
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import org.junit.After

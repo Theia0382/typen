@@ -4,10 +4,13 @@ import com.starpiece.typen.core.document.formula.FormulaTypesetter
 import com.starpiece.typen.core.document.formula.UnavailableFormulaTypesetter
 import com.starpiece.typen.core.layout.DpiConstants
 import com.starpiece.typen.core.layout.TransformState
+import com.starpiece.typen.core.storage.file.FileManager
+import com.starpiece.typen.core.storage.serializer.DocumentSerializer
+import com.starpiece.typen.core.storage.serializer.OpenMode
+import com.starpiece.typen.core.storage.testing.serialize
 import com.starpiece.typen.presentation.compose.screens.DebugLogViewportWriteObserver
 import com.starpiece.typen.presentation.compose.screens.LocalViewportWriteObserver
 import com.starpiece.typen.presentation.compose.screens.ViewportWriteObserver
-import com.starpiece.typen.data.serializer.OpenMode
 import com.starpiece.typen.core.document.body.BodyOrigins
 import java.io.File
 import com.starpiece.typen.core.document.body.BodyStore
@@ -41,8 +44,6 @@ import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.typen.application.viewmodel.EditorViewModel
-import com.starpiece.typen.data.file.FileManager
-import com.starpiece.typen.data.serializer.DocumentSerializer
 import com.starpiece.typen.di.dataModule
 import com.starpiece.typen.di.domainModule
 import com.starpiece.typen.di.presentationModule
@@ -93,7 +94,6 @@ import java.io.OutputStream
 import com.starpiece.typen.core.document.testing.testMedia
 import com.starpiece.typen.core.document.testing.testImage
 import com.starpiece.typen.saveDocument
-import com.starpiece.typen.serialize
 import com.starpiece.typen.core.document.repository.OpenedDocument
 import com.starpiece.typen.core.document.testing.TestBodies
 
