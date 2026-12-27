@@ -47,7 +47,7 @@ object PdfFormat {
      * point 다.
      *
      * [PdfExporterImpl] 이 이 값을 렌더 매체 문맥의 dpi 에 싣고, 렌더러는 그 dpi 로 좌표 · 두께 · 글자 크기를 환산한다. 텍스트
-     * 측정 격자는 이 값에서 파생하지 않는다 — 측정 정준 DPI([com.starpiece.typen.presentation.layout.CanonicalLayoutDpi.DPI])
+     * 측정 격자는 이 값에서 파생하지 않는다 — 측정 정준 DPI([com.starpiece.typen.core.typography.CanonicalLayoutDpi.DPI])
      * 와 썸네일 래스터 DPI 는 값만 같은 별개 권위다.
      */
     const val RASTER_DPI: Float = 72f

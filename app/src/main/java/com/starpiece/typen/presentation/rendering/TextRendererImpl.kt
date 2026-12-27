@@ -9,8 +9,8 @@ import com.starpiece.typen.core.layout.FormulaBoxes
 import com.starpiece.typen.core.layout.model.LineInfo
 import com.starpiece.typen.core.layout.model.LineSegment
 import com.starpiece.typen.core.layout.model.ParagraphLineLayout
-import com.starpiece.typen.presentation.layout.PaintPool
-import com.starpiece.typen.presentation.layout.PaintPoolRole
+import com.starpiece.typen.core.typography.PaintPool
+import com.starpiece.typen.core.typography.PaintPoolRole
 
 /**
  * [TextRenderer] 의 표준 구현.

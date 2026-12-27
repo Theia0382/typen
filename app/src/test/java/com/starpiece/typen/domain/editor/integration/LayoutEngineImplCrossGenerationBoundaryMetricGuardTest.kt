@@ -24,12 +24,12 @@ import com.starpiece.typen.core.layout.testing.CountingLineBreaker
 import com.starpiece.typen.core.layout.testing.assertDisplayConservation
 import com.starpiece.typen.core.layout.testing.cachedBoundaryMetric
 import com.starpiece.typen.core.layout.testing.createMockTextMeasurement
+import com.starpiece.typen.core.typography.AndroidLineBreaker
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.domain.editor.EditorEngineImpl
 import com.starpiece.typen.domain.editor.ExecutionOutcome
 import com.starpiece.typen.domain.editor.Selection
-import com.starpiece.typen.presentation.layout.AndroidLineBreaker
 import org.junit.Test
 
 /**

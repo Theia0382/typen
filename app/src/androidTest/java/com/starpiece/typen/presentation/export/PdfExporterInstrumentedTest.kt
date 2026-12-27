@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.export
 
+import com.starpiece.typen.core.typography.FontResolver
 import com.starpiece.typen.platform.logging.api.NoOpLogger
 import com.starpiece.typen.presentation.formula.rendering.FormulaRendererImpl
 import com.starpiece.typen.presentation.formula.rendering.FormulaGlyphFonts
@@ -28,7 +29,6 @@ import com.starpiece.typen.core.document.model.TextFlow
 import com.starpiece.typen.core.document.model.TextFormat
 import com.starpiece.typen.domain.editor.model.SimpleTextFormat
 import com.starpiece.typen.core.document.geometry.CoordinateSystem
-import com.starpiece.typen.presentation.layout.FontResolver
 import com.starpiece.typen.presentation.rendering.assembly.RenderStackAssembler
 import java.io.File
 import java.io.FileOutputStream
@@ -931,7 +931,7 @@ class PdfExporterInstrumentedTest {
          * contentArea 상단부터 첫 ink 가 나타날 것으로 기대하는 허용 폭 (pt) — 기본 12pt 안팎
          * 폰트 한 줄의 ascent + leading 을 넉넉히 덮는 값이다.
          *
-         * 좌표 SSoT 위반(과거 실기기 결함 — [com.starpiece.typen.presentation.layout.PaintPool]
+         * 좌표 SSoT 위반(과거 실기기 결함 — [com.starpiece.typen.core.typography.PaintPool]
          * 72f vs RenderingPipeline DPI 160f 불일치, `160/72 ≈ 2.222×`)이 재발하면 첫 ink 가
          * 이 허용 폭을 훌쩍 넘는 위치로 밀려나 즉시 걸린다.
          */

@@ -1,7 +1,7 @@
 package com.starpiece.typen.presentation.compose.toolbar
 
 import androidx.compose.ui.unit.fontscaling.FontScaleConverterFactory
-import com.starpiece.typen.presentation.layout.FontResolver
+import com.starpiece.typen.core.typography.FontResolver
 import java.io.File
 
 /**

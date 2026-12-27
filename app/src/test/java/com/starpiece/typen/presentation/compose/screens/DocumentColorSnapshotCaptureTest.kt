@@ -4,6 +4,7 @@ import com.starpiece.typen.core.layout.PageFlowAxis
 import com.starpiece.typen.core.layout.TransformState
 import com.starpiece.typen.core.layout.testing.TestFormulaFonts
 import com.starpiece.typen.core.testing.BaseTest
+import com.starpiece.typen.core.typography.FontResolver
 import com.starpiece.typen.platform.logging.api.NoOpLogger
 import com.starpiece.typen.presentation.rendering.fixtures.RecordingFormulaRenderer
 import android.graphics.Color
@@ -28,7 +29,6 @@ import com.starpiece.typen.core.document.shape.ShapeGeometry
 import com.starpiece.typen.core.document.shape.ShapeStyle
 import com.starpiece.typen.core.document.shape.ShapeType
 import com.starpiece.typen.presentation.compose.toolbar.DocumentColorSnapshot
-import com.starpiece.typen.presentation.layout.FontResolver
 import com.starpiece.typen.presentation.rendering.RenderMediaContext
 import com.starpiece.typen.presentation.rendering.RenderTarget
 import com.starpiece.typen.presentation.rendering.RenderingPipeline

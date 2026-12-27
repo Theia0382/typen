@@ -4,6 +4,9 @@ import com.starpiece.typen.core.layout.LayoutEngineImpl
 import com.starpiece.typen.core.layout.testing.LayoutEngineV2Fixtures
 import com.starpiece.typen.core.layout.testing.MockTextMeasurement
 import com.starpiece.typen.core.testing.BaseTest
+import com.starpiece.typen.core.typography.AndroidLineBreaker
+import com.starpiece.typen.core.typography.PaintPool
+import com.starpiece.typen.core.typography.PaintPoolRole
 import com.starpiece.typen.presentation.rendering.fixtures.RecordingFormulaRenderer
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -16,9 +19,6 @@ import com.starpiece.typen.core.document.model.PageSize
 import com.starpiece.typen.core.document.model.Paragraph
 import com.starpiece.typen.core.document.model.ParagraphFormat
 import com.starpiece.typen.core.document.model.TextAlignment
-import com.starpiece.typen.presentation.layout.AndroidLineBreaker
-import com.starpiece.typen.presentation.layout.PaintPool
-import com.starpiece.typen.presentation.layout.PaintPoolRole
 import io.mockk.every
 import io.mockk.mockk
 import org.junit.Before

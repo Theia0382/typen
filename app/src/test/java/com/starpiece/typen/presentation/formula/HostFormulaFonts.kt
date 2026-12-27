@@ -1,6 +1,6 @@
 package com.starpiece.typen.presentation.formula
 
-import com.starpiece.typen.presentation.layout.FontResolver
+import com.starpiece.typen.core.typography.FontResolver
 import java.io.File
 
 /**

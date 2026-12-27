@@ -4,7 +4,7 @@ import android.content.res.AssetManager
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import com.starpiece.typen.presentation.layout.FontResolver
+import com.starpiece.typen.core.typography.FontResolver
 
 /**
  * assets/fonts 의 Noto Sans KR(Regular/Bold) 로 chrome UI 전용 Compose SANS [FontFamily] 를 구성합니다.

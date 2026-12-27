@@ -2,6 +2,9 @@ package com.starpiece.typen.presentation.rendering.assembly
 
 import com.starpiece.typen.core.layout.testing.TestFormulaFonts
 import com.starpiece.typen.core.testing.BaseTest
+import com.starpiece.typen.core.typography.CanonicalLayoutDpi
+import com.starpiece.typen.core.typography.FontResolver
+import com.starpiece.typen.core.typography.PaintPoolRole
 import com.starpiece.typen.platform.logging.api.NoOpLogger
 import com.starpiece.typen.presentation.rendering.fixtures.RecordingFormulaRenderer
 import android.graphics.Bitmap
@@ -21,9 +24,6 @@ import com.starpiece.typen.core.document.model.TextFlow
 import com.starpiece.typen.core.document.model.TextFormat
 import com.starpiece.typen.core.document.geometry.RectEMU
 import com.starpiece.typen.presentation.image.cache.ImageBitmapCache
-import com.starpiece.typen.presentation.layout.CanonicalLayoutDpi
-import com.starpiece.typen.presentation.layout.FontResolver
-import com.starpiece.typen.presentation.layout.PaintPoolRole
 import com.starpiece.typen.presentation.rendering.RenderMediaContext
 import com.starpiece.typen.presentation.rendering.RenderTarget
 import com.starpiece.typen.core.document.testing.testImage

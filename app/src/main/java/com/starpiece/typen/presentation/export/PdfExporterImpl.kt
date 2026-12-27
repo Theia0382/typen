@@ -63,7 +63,7 @@ import java.io.OutputStream
  *
  * # FontResolver
  *
- * [renderStackAssembler] 가 [com.starpiece.typen.presentation.layout.FontResolver]
+ * [renderStackAssembler] 가 [com.starpiece.typen.core.typography.FontResolver]
  * 를 PaintPool 에 자동 주입. `Canvas.drawText` → PDF text object 변환 시 앱 내장 폰트
  * 글리프가 임베딩됩니다.
  *

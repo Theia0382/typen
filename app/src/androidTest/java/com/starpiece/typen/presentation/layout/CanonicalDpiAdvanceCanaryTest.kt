@@ -6,12 +6,14 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.typen.core.document.model.FontFamily
 import com.starpiece.typen.core.document.model.TextFormat
+import com.starpiece.typen.core.typography.FontResolver
+import com.starpiece.typen.core.typography.PaintPool
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * 정준 DPI advance 카나리아 — 실기기에서 [CanonicalDpiAdvanceLiterals](단위 테스트 소스셋)와
+ * 정준 DPI advance 카나리아 — 실기기에서 `CanonicalDpiAdvanceLiterals`(단위 테스트 소스셋)와
  * 같은 값을 재현하는지 확인한다 (D1=A · D2=C · P13 · P14).
  *
  * # 카나리아다 — 게이트가 아니다
@@ -24,8 +26,8 @@ import org.junit.runner.RunWith
  * # 왜 리터럴을 여기 다시 적는가 (androidTest 는 test 소스셋을 공유하지 못한다)
  *
  * `app/src/test`(단위 테스트)와 `app/src/androidTest`(instrumented)는 서로 다른 소스셋이라
- * 클래스를 공유할 수 없다 — [CanonicalDpiAdvanceLiterals] 를 여기서 import 할 수 없으므로,
- * 같은 값을 이 파일 안에 독립된 사본으로 갖는다. 두 사본이 갈리면 [CanonicalDpiAdvanceLiterals]
+ * 클래스를 공유할 수 없다 — `CanonicalDpiAdvanceLiterals` 를 여기서 import 할 수 없으므로,
+ * 같은 값을 이 파일 안에 독립된 사본으로 갖는다. 두 사본이 갈리면 `CanonicalDpiAdvanceLiterals`
  * KDoc 의 "기기값" 이 어느 쪽인지 불분명해지므로, 갱신 시 두 파일을 함께 고친다.
  *
  * # 범위 축소 — spike 대비
@@ -59,7 +61,7 @@ class CanonicalDpiAdvanceCanaryTest {
     /** `breakText` 대조에 쓰는 200자 반복의 최대 폭(px). */
     private val maxWidthPx = mapOf(72 to 368.5039f, 160 to 818.8976f, 280 to 1433.0709f)
 
-    /** 기기값 원장(API 36) — [CanonicalDpiAdvanceLiterals.DEVICE] 와 동일한 값의 독립 사본. */
+    /** 기기값 원장(API 36) — `CanonicalDpiAdvanceLiterals.DEVICE` 와 동일한 값의 독립 사본. */
     private val device: Map<Triple<Grade, Int, Glyph>, TextWidthsRow> = mapOf(
         Triple(Grade.LINEAR, 72, Glyph.J) to TextWidthsRow(5.3867f, 5.8828f, 68),
         Triple(Grade.LINEAR, 72, Glyph.ONE) to uniform(6.1016f, 60),

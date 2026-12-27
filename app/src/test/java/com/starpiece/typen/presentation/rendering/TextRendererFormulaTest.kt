@@ -20,8 +20,8 @@ import com.starpiece.typen.core.layout.model.LineInfo
 import com.starpiece.typen.core.layout.model.LineSegment
 import com.starpiece.typen.core.layout.model.ParagraphLineLayout
 import com.starpiece.typen.core.testing.BaseTest
-import com.starpiece.typen.presentation.layout.PaintPool
-import com.starpiece.typen.presentation.layout.PaintPoolRole
+import com.starpiece.typen.core.typography.PaintPool
+import com.starpiece.typen.core.typography.PaintPoolRole
 import com.starpiece.typen.presentation.rendering.fixtures.RecordingFormulaRenderer
 import io.mockk.every
 import io.mockk.mockk

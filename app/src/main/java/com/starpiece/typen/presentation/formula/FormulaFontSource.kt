@@ -3,7 +3,7 @@ package com.starpiece.typen.presentation.formula
 import android.content.res.AssetManager
 import com.starpiece.typen.core.document.formula.FormulaDigests
 import com.starpiece.typen.core.document.formula.FormulaFontIdentity
-import com.starpiece.typen.presentation.layout.FontResolver
+import com.starpiece.typen.core.typography.FontResolver
 
 /**
  * 수식 엔진 World 에 등록하는 폰트 바이트 — 수식 폰트와 수식 안 한글 · 문자열 텍스트용 본문 폰트.

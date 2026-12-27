@@ -15,7 +15,7 @@ import com.starpiece.typen.core.document.geometry.RectEMU
  *
  * @property target 매체 종류 (Screen / Pdf / Thumbnail)
  * @property dpi 매체의 dot-per-inch. EMU → 매체 단위 **래스터** 변환의 유일한 스칼라 — 텍스트
- *                줄바꿈 측정 격자는 이 값과 무관하게 [com.starpiece.typen.presentation.layout.CanonicalLayoutDpi]
+ *                줄바꿈 측정 격자는 이 값과 무관하게 [com.starpiece.typen.core.typography.CanonicalLayoutDpi]
  *                로 고정된다.
  * @property bodies 렌더하는 문서의 원본 본문 조회 — 그 문서와 한 쌍인 저장소. 기본값이 없다.
  * @property dirtyRect 변경된 Page-local 영역 (EMU). null 이면 전체 재렌더. 부분 재렌더 시 sub-renderer 가 자기 bounds ∩ dirtyRect 만 그림.

@@ -2,6 +2,10 @@ package com.starpiece.typen.presentation.rendering.assembly
 
 import com.starpiece.typen.core.layout.LayoutEngine
 import com.starpiece.typen.core.layout.LayoutEngineImpl
+import com.starpiece.typen.core.typography.AndroidLineBreaker
+import com.starpiece.typen.core.typography.AndroidTextMeasurement
+import com.starpiece.typen.core.typography.FontResolver
+import com.starpiece.typen.core.typography.PaintPool
 import com.starpiece.typen.platform.logging.api.Logger
 import com.starpiece.typen.presentation.rendering.FormulaRenderer
 import com.starpiece.typen.core.document.formula.FormulaFontIdentity
@@ -9,10 +13,6 @@ import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.presentation.handwriting.rendering.HandwritingRenderer
 import com.starpiece.typen.presentation.image.cache.ImageBitmapCache
 import com.starpiece.typen.presentation.image.rendering.ImageRendererImpl
-import com.starpiece.typen.presentation.layout.AndroidLineBreaker
-import com.starpiece.typen.presentation.layout.AndroidTextMeasurement
-import com.starpiece.typen.presentation.layout.FontResolver
-import com.starpiece.typen.presentation.layout.PaintPool
 import com.starpiece.typen.presentation.rendering.BackgroundRendererImpl
 import com.starpiece.typen.presentation.rendering.DefaultPageRenderer
 import com.starpiece.typen.presentation.rendering.ImageRenderer

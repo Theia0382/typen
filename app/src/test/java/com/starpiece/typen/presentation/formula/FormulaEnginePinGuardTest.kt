@@ -2,7 +2,7 @@ package com.starpiece.typen.presentation.formula
 
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.presentation.layout.FontResolver
+import com.starpiece.typen.core.typography.FontResolver
 import org.junit.Test
 import java.io.File
 import java.security.MessageDigest

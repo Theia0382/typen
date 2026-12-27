@@ -2,6 +2,7 @@ package com.starpiece.typen.presentation.library.thumbnail
 
 import com.starpiece.typen.core.layout.testing.TestFormulaFonts
 import com.starpiece.typen.core.testing.BaseTest
+import com.starpiece.typen.core.typography.FontResolver
 import com.starpiece.typen.platform.logging.api.NoOpLogger
 import com.starpiece.typen.presentation.rendering.fixtures.RecordingFormulaRenderer
 import android.graphics.BitmapFactory
@@ -16,7 +17,6 @@ import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.core.document.model.TextFlow
 import com.starpiece.typen.core.document.geometry.RectEMU
 import com.starpiece.typen.generate
-import com.starpiece.typen.presentation.layout.FontResolver
 import com.starpiece.typen.presentation.rendering.assembly.RenderStackAssembler
 import com.starpiece.typen.core.document.testing.testImage
 import com.starpiece.typen.core.document.testing.testMedia

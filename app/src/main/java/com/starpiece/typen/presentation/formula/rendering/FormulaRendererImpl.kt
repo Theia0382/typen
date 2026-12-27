@@ -13,7 +13,7 @@ import com.starpiece.typen.core.document.formula.FormulaLayout
 import com.starpiece.typen.core.document.formula.FormulaPaint
 import com.starpiece.typen.core.document.formula.FormulaStroke
 import com.starpiece.typen.core.document.geometry.CoordinateSystem
-import com.starpiece.typen.presentation.layout.PaintPoolRole
+import com.starpiece.typen.core.typography.PaintPoolRole
 import com.starpiece.typen.presentation.rendering.FormulaRenderer
 import com.starpiece.typen.presentation.rendering.RenderMediaContext
 import com.starpiece.typen.presentation.rendering.util.LinePaintConfigurator

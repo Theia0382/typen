@@ -8,6 +8,10 @@ import com.starpiece.typen.application.viewmodel.element.ElementControllerSet
 import com.starpiece.typen.core.layout.LayoutEngine
 import com.starpiece.typen.core.layout.LayoutEngineImpl
 import com.starpiece.typen.core.layout.PageFlowAxis
+import com.starpiece.typen.core.typography.AndroidLineBreaker
+import com.starpiece.typen.core.typography.AndroidTextMeasurement
+import com.starpiece.typen.core.typography.FontResolver
+import com.starpiece.typen.core.typography.PaintPool
 import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.domain.handwriting.model.PenConfig
 import com.starpiece.typen.core.document.stroke.PenType
@@ -46,10 +50,6 @@ import com.starpiece.typen.domain.shape.ShapeEngineImpl
 import com.starpiece.typen.core.document.shape.ShapeStyle
 import com.starpiece.typen.core.document.shape.ShapeType
 import com.starpiece.typen.presentation.input.InputMode
-import com.starpiece.typen.presentation.layout.AndroidLineBreaker
-import com.starpiece.typen.presentation.layout.AndroidTextMeasurement
-import com.starpiece.typen.presentation.layout.FontResolver
-import com.starpiece.typen.presentation.layout.PaintPool
 import com.starpiece.typen.presentation.rendering.PageViewport
 import com.starpiece.typen.presentation.rendering.RenderMediaContext
 import com.starpiece.typen.presentation.rendering.RenderingPipeline

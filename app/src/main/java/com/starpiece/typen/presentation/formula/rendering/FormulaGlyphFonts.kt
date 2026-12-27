@@ -3,7 +3,7 @@ package com.starpiece.typen.presentation.formula.rendering
 import android.content.res.AssetManager
 import android.graphics.fonts.Font
 import com.starpiece.typen.core.document.formula.FormulaFont
-import com.starpiece.typen.presentation.layout.FontResolver
+import com.starpiece.typen.core.typography.FontResolver
 
 /**
  * 수식 글리프를 그리는 폰트 — 조판 결과의 [FormulaFont] 를 자산 파일의 [Font] 로 바꾸는 유일한 대응.

@@ -1,6 +1,9 @@
 package com.starpiece.typen.presentation.rendering
 
 import com.starpiece.typen.core.testing.BaseTest
+import com.starpiece.typen.core.typography.FontResolver
+import com.starpiece.typen.core.typography.PaintPool
+import com.starpiece.typen.core.typography.testing.CanonicalDpiStackFixtures
 import com.starpiece.typen.presentation.rendering.fixtures.RecordingFormulaRenderer
 import android.content.Context
 import android.graphics.Canvas
@@ -23,9 +26,6 @@ import com.starpiece.typen.core.document.model.TextFlow
 import com.starpiece.typen.core.document.model.TextFormat
 import com.starpiece.typen.core.document.geometry.CoordinateSystem
 import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.presentation.layout.FontResolver
-import com.starpiece.typen.presentation.layout.PaintPool
-import com.starpiece.typen.presentation.layout.fixtures.CanonicalDpiStackFixtures
 import io.mockk.every
 import io.mockk.mockk
 import org.junit.Test
@@ -41,7 +41,7 @@ import org.robolectric.annotation.GraphicsMode
  * 위치를 정수 px 로 올리는 `Paint.measureText` 누적으로 정하면 단위마다 올림이 쌓여 줄 끝이 본문 끝을 넘는다
  * (advance 가 정수 px 가 아닌 단위마다 올림이 붙는다 — 72 dpi 의 11 pt 한글처럼 1 em 이 정수 px 인 글자는 붙지
  * 않는다). 올림 없는 래스터 advance 로 정하면 남는 차는 측정 · 래스터 선형 advance 의 차뿐이다 — 그 상한은
- * [TextRasterDriftGuardTest] 와 같은 0.03 px × 그 줄의 글리프 수다.
+ * `TextRasterDriftGuardTest` 와 같은 0.03 px × 그 줄의 글리프 수다.
  *
  * 양쪽 정렬 줄은 본문 끝까지 채워져야 하므로 같은 상한 안에서 본문 끝에 못 미치지도 않는다 — 간격을 빼먹거나
  * 단위 위치를 앞당기는 렌더러를 잡는다.
@@ -163,7 +163,7 @@ class TextRendererJustifyRasterGuardTest : BaseTest() {
         private const val PDF_DPI = 72f
         private const val SCREEN_DPI = 280f
 
-        /** 측정 · 래스터 선형 advance 의 글리프당 차 상한 — [TextRasterDriftGuardTest] 의 혼합 문단 상한과 같은 값. */
+        /** 측정 · 래스터 선형 advance 의 글리프당 차 상한 — `TextRasterDriftGuardTest` 의 혼합 문단 상한과 같은 값. */
         private const val DRIFT_PER_GLYPH_PX = 0.03f
 
         /** 라틴 · 공백 · 숫자 · 한글이 섞인 여러 줄 문단. */

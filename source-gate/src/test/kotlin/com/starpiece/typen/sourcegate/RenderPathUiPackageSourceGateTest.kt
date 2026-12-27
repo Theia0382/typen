@@ -76,6 +76,7 @@ class RenderPathUiPackageSourceGateTest {
             "presentation/export",
             "presentation/library/thumbnail",
             "presentation/layout",
+            "core/typography",
         )
 
         /** 앱 UI 패키지 이름 — import 줄과 코드 속 완전한 이름 모두(주석은 판정 전에 걷는다). */
