@@ -44,6 +44,14 @@ class CodeModelReaderTest {
     }
 
     @Test
+    fun `최상위 함수 · 속성의 인라인 여부를 읽는다`() {
+        assertThat(code.declarationOf("alpha.domain.doubledInline")?.isInline).isTrue()
+        assertThat(code.declarationOf("alpha.domain.halfInline")?.isInline).isTrue()
+        assertThat(code.declarationOf("alpha.domain.tripledInline")?.let { it.isInline && it.isPrivate }).isTrue()
+        assertThat(code.declarationOf("alpha.domain.double")?.isInline).isFalse()
+    }
+
+    @Test
     fun `import 없이 추론된 타입도 클래스에서 찾는다`() {
         val note = referencesOf("alpha/application/AlphaReader.kt").filter { it.target == "doc.model.Note" }
         assertThat(note.map { it.source }).containsExactly(ReferenceSource.CLASS_FILE)

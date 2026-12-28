@@ -59,6 +59,43 @@ class ScanCompletenessTest {
     }
 
     @Test
+    fun `하위 모듈을 가진 모듈 바로 아래의 층 폴더는 배치되지 않고 하위 모듈의 층 폴더와 루트는 배치된다`() {
+        val withSubmodules = ModuleLayout(
+            basePackage = "app",
+            placements = emptyList(),
+            dependencies = mapOf("doc" to emptySet(), "doc/model" to emptySet()),
+            rootNames = emptySet(),
+            entityModule = "doc",
+            entities = emptySet(),
+            rootClasses = emptySet(),
+            entryPoints = emptySet(),
+        )
+        assertThat(withSubmodules.placeOf("doc/domain/Index.kt")).isNull()
+        assertThat(withSubmodules.placeOf("doc/Session.kt")).isEqualTo(Place("doc", isRoot = true))
+        assertThat(withSubmodules.placeOf("doc/model/domain/Rules.kt")).isEqualTo(Place("doc", "model", Layer.DOMAIN))
+        assertThat(layout.placeOf("beta/domain/B.kt")).isEqualTo(Place("beta", layer = Layer.DOMAIN))
+    }
+
+    @Test
+    fun `옮기지 않은 패키지의 줄도 하위 모듈을 가진 모듈의 층에는 배치하지 않는다`() {
+        val withSubmodules = ModuleLayout(
+            basePackage = "app",
+            placements = listOf(
+                Placement("old/parent/", Place("doc", layer = Layer.DOMAIN)),
+                Placement("old/model/", Place("doc", "model", Layer.DOMAIN)),
+            ),
+            dependencies = mapOf("doc" to emptySet(), "doc/model" to emptySet()),
+            rootNames = emptySet(),
+            entityModule = "doc",
+            entities = emptySet(),
+            rootClasses = emptySet(),
+            entryPoints = emptySet(),
+        )
+        assertThat(withSubmodules.placeOf("old/parent/Index.kt")).isNull()
+        assertThat(withSubmodules.placeOf("old/model/Rules.kt")).isEqualTo(Place("doc", "model", Layer.DOMAIN))
+    }
+
+    @Test
     fun `선언이 있는데 클래스가 없는 소스는 조짐이고 선언 없는 소스는 아니다`() {
         val files = complete + file("beta/Lost.kt", hasClasses = false) + file("beta/Empty.kt", hasClasses = false, declaresCode = false)
         assertThat(ScanCompleteness(CodeModel(files, emptySet()), layout).problems()).containsExactly("클래스가 없는 소스: beta/Lost.kt")

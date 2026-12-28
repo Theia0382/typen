@@ -49,12 +49,14 @@ internal class CodeFile(
  *
  * @property name 앱 패키지 아래의 이름. 최상위 함수 · 속성은 파일 클래스(`FooKt`)가 아니라 함수 · 속성의 이름이다
  * @property signatureTypes 공개된 필드 · 메서드 · 상위 타입에 나오는 앱 선언의 이름 — 중첩 타입의 것도 든다
+ * @property isInline 인라인 최상위 함수 · 속성인가 — 부르는 쪽 클래스에 호출이 남지 않는다
  */
 internal data class Declaration(
     val name: String,
     val kind: DeclarationKind,
     val isPrivate: Boolean,
     val signatureTypes: Set<String> = emptySet(),
+    val isInline: Boolean = false,
 )
 
 /** 선언의 종류 — Kotlin 메타데이터로 가린다. */

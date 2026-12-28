@@ -115,6 +115,10 @@ android {
                 it.systemProperty("typen.architecture.debugSourceRoots", debugSourceRoots.joinToString(",") { root -> root.absolutePath })
                 it.systemProperty("typen.architecture.sourceRoots", productSourceRoots.joinToString(",") { root -> root.absolutePath })
                 it.systemProperty("typen.architecture.moduleDirs", productModules.joinToString(",") { module -> module.projectDir.absolutePath })
+                // Overview §4.4 의 의존 표와 규칙별 수를 배치표 · 예외 목록과 대조한다 — 문서만 바뀌어도 다시 돌도록 입력으로 배선한다
+                val overview = project.rootProject.layout.projectDirectory.file("docs/Overview.md").asFile
+                it.inputs.file(overview).withPropertyName("architectureOverview").withPathSensitivity(PathSensitivity.RELATIVE)
+                it.systemProperty("typen.architecture.overview", overview.absolutePath)
                 it.systemProperty(
                     "typen.architecture.reportDir",
                     project.layout.buildDirectory.dir("reports/architecture").get().asFile.absolutePath

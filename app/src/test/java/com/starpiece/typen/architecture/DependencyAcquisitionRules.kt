@@ -21,22 +21,32 @@ internal class GlobalObjectRule : ArchitectureRule {
 /**
  * 다른 파일의 함수를 함수만 가져다 쓰지 않는다 — 함수는 타입의 멤버이거나 주입받는 클래스의 메서드여야 한다.
  *
- * 최상위 함수, 확장 함수, 계산하는 최상위 속성(확장 속성 · 접근자를 쓴 속성)이 대상이다. Composable 은 Compose 가 최상위
- * 함수로 쓰게 하므로 뺀다. `private` 은 다른 파일에서 쓸 수 없다. 컴파일된 클래스만 본다. 진입점과 앱의 `di`, 모듈의 `di/` 는
- * 보지 않는다.
+ * 최상위 함수, 확장 함수, Composable, 계산하는 최상위 속성(확장 속성 · 접근자를 쓴 속성)이 대상이다. 다른 파일의 Composable 이
+ * 필요하면 그것을 멤버로 가진 화면 부품을 받아서 부른다. `private` 은 다른 파일에서 쓸 수 없다. 컴파일된 클래스만 본다. 진입점과
+ * 앱의 `di`, 모듈의 `di/` 는 보지 않는다.
+ *
+ * 인라인 함수는 본문이 부르는 쪽에 복사되어 부르는 쪽 클래스에 호출이 남지 않는다. 그래서 `private` 이 아닌 최상위 인라인 함수 ·
+ * 속성은 선언 자체를 위반으로 본다 — 다른 파일이 쓸 수 없으니 공개할 이유가 없다. 이 위반은 선언한 파일과 그 이름으로 적는다.
  */
 internal class FreeFunctionRule : ArchitectureRule {
     override val id = "free-function"
 
-    override fun violations(code: CodeModel, layout: ModuleLayout): Set<Violation> =
-        ReferenceSites(code, layout).all().filter { site ->
+    override fun violations(code: CodeModel, layout: ModuleLayout): Set<Violation> {
+        val uses = ReferenceSites(code, layout).all().filter { site ->
             !site.place.isEntry && site.place.layer != Layer.DI &&
                 site.reference.source == ReferenceSource.CLASS_FILE &&
                 site.declaration?.kind in FUNCTIONS
-        }.mapTo(sortedSetOf(compareBy { it.line })) { Violation(it.file.path, it.reference.target) }
+        }.map { Violation(it.file.path, it.reference.target) }
+        val inlineDeclarations = code.files.filter { file ->
+            layout.placeOf(file.path)?.let { !it.isEntry && it.layer != Layer.DI } == true
+        }.flatMap { file ->
+            file.declarations.filter { it.isInline && !it.isPrivate && it.kind in FUNCTIONS }.map { Violation(file.path, it.name) }
+        }
+        return (uses + inlineDeclarations).toSortedSet(compareBy { it.line })
+    }
 
     private companion object {
-        val FUNCTIONS = setOf(DeclarationKind.FUNCTION, DeclarationKind.COMPUTED_PROPERTY)
+        val FUNCTIONS = setOf(DeclarationKind.FUNCTION, DeclarationKind.COMPOSABLE, DeclarationKind.COMPUTED_PROPERTY)
     }
 }
 

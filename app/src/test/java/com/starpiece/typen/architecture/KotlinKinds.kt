@@ -8,6 +8,7 @@ import kotlin.metadata.Visibility
 import kotlin.metadata.isConst
 import kotlin.metadata.isData
 import kotlin.metadata.isDelegated
+import kotlin.metadata.isInline
 import kotlin.metadata.isNotDefault
 import kotlin.metadata.isValue
 import kotlin.metadata.isVar
@@ -84,12 +85,13 @@ internal class KotlinKinds {
                 if (composable) DeclarationKind.COMPOSABLE else DeclarationKind.FUNCTION,
                 function.visibility == Visibility.PRIVATE,
                 setOf(jvmName),
+                isInline = function.isInline,
             )
         }
         for (property in km.properties) {
             val kind = if (property.isConst || !property.isComputed()) DeclarationKind.CONSTANT else DeclarationKind.COMPUTED_PROPERTY
             val jvmNames = setOfNotNull(property.getterSignature?.name, property.setterSignature?.name, property.fieldSignature?.name)
-            members += Member(property.name, kind, property.visibility == Visibility.PRIVATE, jvmNames)
+            members += Member(property.name, kind, property.visibility == Visibility.PRIVATE, jvmNames, isInline = property.getter.isInline)
         }
         for (alias in km.typeAliases) {
             members += Member(alias.name, DeclarationKind.TYPE_ALIAS, alias.visibility == Visibility.PRIVATE, emptySet())
@@ -116,8 +118,9 @@ internal class KotlinKinds {
      * 파일 클래스의 최상위 선언 하나.
      *
      * @property jvmNames 클래스 파일에서 이 선언을 가리키는 메서드 · 필드의 이름
+     * @property isInline 인라인 함수이거나 접근자가 인라인인 속성인가
      */
-    class Member(val name: String, val kind: DeclarationKind, val isPrivate: Boolean, val jvmNames: Set<String>)
+    class Member(val name: String, val kind: DeclarationKind, val isPrivate: Boolean, val jvmNames: Set<String>, val isInline: Boolean = false)
 
     private companion object {
         const val COMPOSER = "Landroidx/compose/runtime/Composer;"

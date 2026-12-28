@@ -59,8 +59,7 @@ internal class ModuleDependencyRule : ArchitectureRule {
  * - 다른 최상위 모듈의 것은 그 모듈의 루트(폴더 바로 아래의 파일, 또는 그 모듈의 [RootName])여야 한다. 다른 모듈의 하위
  *   모듈은 루트라도 쓰지 못한다
  * - 같은 모듈 안에서 하위 모듈의 것을 형제 하위 모듈이나 부모가 쓰면 그 하위 모듈의 루트여야 한다. 부모의 루트에 갈 이름이어도
- *   된다
- * - 하위 모듈이 부모의 것을 쓰면 부모의 루트여야 한다
+ *   된다. 하위 모듈을 가진 모듈에는 루트와 하위 모듈만 있어(그 바로 아래의 층은 배치되지 않는다) 하위 모듈이 부모의 것을 쓰면 늘 루트다
  * - 문서 엔티티는 세지 않는다 — [EntityBoundaryRule] 이 본다
  * - 진입점과 앱의 `di` 는 보지 않는다. 모듈의 `di/` 는 본다 — 자기 모듈의 안쪽만 자유롭게 쓴다
  */
@@ -77,8 +76,6 @@ internal class ModuleRootRule : ArchitectureRule {
                     !(target.submodule == null && target.isRoot) && RootName(target.module, name) !in layout.rootNames
                 target.submodule != null && target.submodule != site.place.submodule ->
                     !target.isRoot && RootName(target.unit, name) !in layout.rootNames && RootName(target.module, name) !in layout.rootNames
-                site.place.submodule != null && target.submodule == null ->
-                    !target.isRoot && RootName(target.module, name) !in layout.rootNames
                 else -> false
             }
         }.mapTo(sortedSetOf(compareBy { it.line })) { Violation(it.file.path, it.reference.target) }

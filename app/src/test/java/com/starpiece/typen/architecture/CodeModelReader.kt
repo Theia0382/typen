@@ -51,7 +51,7 @@ internal class CodeModelReader(
                 for (member in shape.members) {
                     val name = declarationName(type.name, member.name)
                     member.jvmNames.forEach { members[it] = name }
-                    declarations.getOrPut(file) { ArrayList() } += Declaration(name, member.kind, member.isPrivate)
+                    declarations.getOrPut(file) { ArrayList() } += Declaration(name, member.kind, member.isPrivate, isInline = member.isInline)
                 }
                 fileMembers[type.name] = members
             }

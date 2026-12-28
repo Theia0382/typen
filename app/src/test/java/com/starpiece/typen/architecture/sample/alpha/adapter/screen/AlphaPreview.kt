@@ -1,5 +1,6 @@
 package com.starpiece.typen.architecture.sample.alpha.adapter.screen
 
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
 
@@ -7,5 +8,5 @@ import androidx.compose.ui.tooling.preview.Preview
 @Preview
 @Composable
 private fun AlphaBadgePreview() {
-    AlphaBadge(1)
+    BasicText("1")
 }

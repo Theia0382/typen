@@ -47,13 +47,12 @@ class ArchitectureRuleSamplesTest {
     }
 
     @Test
-    fun `module-root - 다른 모듈의 안쪽 · 다른 모듈의 하위 모듈 · 형제의 안쪽 · 부모의 안쪽을 쓰면 위반이다`() {
+    fun `module-root - 다른 모듈의 안쪽 · 다른 모듈의 하위 모듈 · 형제의 안쪽을 쓰면 위반이다`() {
         assertThat(linesOf(ModuleRootRule())).containsExactly(
             "alpha/di/AlphaWiring.kt -> beta.adapter.one.OneAdapter",
             "alpha/di/AlphaWiring.kt -> beta.adapter.two.TwoAdapter",
             "alpha/domain/AlphaRules.kt -> beta.domain.BetaRecord",
             "alpha/domain/AlphaRules.kt -> doc.layout.Measure",
-            "doc/layout/domain/Layouter.kt -> doc.domain.NoteIndex",
             "doc/layout/domain/Layouter.kt -> doc.model.domain.NoteRules",
         ).inOrder()
     }
@@ -101,12 +100,15 @@ class ArchitectureRuleSamplesTest {
     }
 
     @Test
-    fun `free-function - 다른 파일의 함수 · 확장 함수 · 계산하는 속성을 쓰면 위반이다`() {
+    fun `free-function - 다른 파일의 함수 · 확장 함수 · Composable · 계산하는 속성을 쓰거나 공개 최상위 인라인 함수를 두면 위반이다`() {
         assertThat(linesOf(FreeFunctionRule())).containsExactly(
+            "alpha/adapter/screen/AlphaScreen.kt -> alpha.adapter.screen.AlphaBadge",
             "alpha/domain/AlphaCalc.kt -> alpha.domain.double",
             "alpha/domain/AlphaCalc.kt -> alpha.domain.half",
             "alpha/domain/AlphaCalc.kt -> alpha.domain.scaled",
             "alpha/domain/AlphaCalc.kt -> alpha.domain.triple",
+            "alpha/domain/AlphaInline.kt -> alpha.domain.doubledInline",
+            "alpha/domain/AlphaInline.kt -> alpha.domain.halfInline",
         ).inOrder()
     }
 
