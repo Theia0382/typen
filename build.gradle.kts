@@ -2,9 +2,7 @@
 plugins {
     alias(libs.plugins.android.application) apply false
     alias(libs.plugins.android.library) apply false
-    alias(libs.plugins.android.builtInKotlin) apply false
     alias(libs.plugins.android.test) apply false
-    alias(libs.plugins.kotlin.android) apply false
     alias(libs.plugins.kotlin.jvm) apply false
     alias(libs.plugins.kotlin.serialization) apply false
     alias(libs.plugins.kotlin.compose) apply false
@@ -34,10 +32,8 @@ tasks.register<JacocoReport>("jacocoTestReport") {
     )
     // 하위 프로젝트에서 읽는 것은 디렉터리 위치뿐이다. 앱에 들어가지 않는 테스트 도구 모듈은 재지 않는다
     val moduleDirs = subprojects.filter { it.path != ":core:testing" }.map { it.projectDir }
-    // main 의 컴파일된 클래스가 놓이는 자리 — 옛 Kotlin 플러그인을 쓰는 Android 모듈, AGP 내장 Kotlin 을 쓰는 Android 모듈, 순수 Kotlin
-    // 모듈. 모듈마다 하나에만 있다
+    // main 의 컴파일된 클래스가 놓이는 자리 — AGP 내장 Kotlin 을 쓰는 Android 모듈, 순수 Kotlin 모듈. 모듈마다 하나에만 있다
     val classLocations = listOf(
-        "build/tmp/kotlin-classes/debug",
         "build/intermediates/built_in_kotlinc/debug/compileDebugKotlin/classes",
         "build/classes/kotlin/main",
     )

@@ -16,8 +16,7 @@
 
 입력 (모듈 디렉터리 기준 — 빌드 파일이 Android 플러그인을 쓰면 Android 모듈, 아니면 순수 Kotlin 모듈):
   선언 집합  상수 풀에 org.junit.Test 애너테이션이 있는 클래스
-             Android  build/tmp/kotlin-classes/debugUnitTest (옛 Kotlin 플러그인)
-                      · build/intermediates/built_in_kotlinc/debugUnitTest/compileDebugUnitTestKotlin/classes (AGP 내장 Kotlin)
+             Android  build/intermediates/built_in_kotlinc/debugUnitTest/compileDebugUnitTestKotlin/classes (AGP 내장 Kotlin)
                       · build/intermediates/javac/debugUnitTest/classes
              Kotlin   build/classes/kotlin/test · build/classes/java/test
   결과 집합  결과 XML 의 testsuite 이름
@@ -67,7 +66,6 @@ class Layout:
 
 ANDROID = Layout(
     (
-        Path("build/tmp/kotlin-classes/debugUnitTest"),
         Path("build/intermediates/built_in_kotlinc/debugUnitTest/compileDebugUnitTestKotlin/classes"),
     ),
     Path("build/intermediates/javac/debugUnitTest/classes"),
@@ -282,14 +280,15 @@ def _suite(name: str, body: str, tests: int, failures: int = 0, errors: int = 0,
             f' errors="{errors}">{body}</testsuite>')
 
 
-OLD_ANDROID_SCRIPT = "plugins {\n    alias(libs.plugins.android.application)\n}\n"
+APP_SCRIPT = "plugins {\n    alias(libs.plugins.android.application)\n}\n"
 ANDROID_LIBRARY_SCRIPT = 'plugins {\n    id("typen.android-library")\n}\n'
 KOTLIN_SCRIPT = '// android 를 쓰지 않는다 — id("typen.android-library") 가 아니다\nplugins {\n    id("typen.kotlin-module")\n}\n'
 
 
 # 가짜 산출물을 놓는 자리(클래스, 결과 XML) — 위 Layout 에서 읽지 않고 따로 적는다. 읽어 오면 Layout 의 경로가 틀려도 통과한다
 SAMPLE_PLACES = {
-    OLD_ANDROID_SCRIPT: ("build/tmp/kotlin-classes/debugUnitTest", "build/test-results/testDebugUnitTest"),
+    APP_SCRIPT: ("build/intermediates/built_in_kotlinc/debugUnitTest/compileDebugUnitTestKotlin/classes",
+                 "build/test-results/testDebugUnitTest"),
     ANDROID_LIBRARY_SCRIPT: ("build/intermediates/built_in_kotlinc/debugUnitTest/compileDebugUnitTestKotlin/classes",
                              "build/test-results/testDebugUnitTest"),
     KOTLIN_SCRIPT: ("build/classes/kotlin/test", "build/test-results/test"),
@@ -355,7 +354,7 @@ def self_test() -> int:
             print(f"  FAIL {title} — 종료 코드 {code}(기대 {want_code}), 없는 줄 {absent}\n{out}")
 
     for title, classes, results, want_code, want_lines in cases:
-        for kind, script in (("앱", OLD_ANDROID_SCRIPT), ("Android 라이브러리", ANDROID_LIBRARY_SCRIPT), ("Kotlin", KOTLIN_SCRIPT)):
+        for kind, script in (("앱", APP_SCRIPT), ("Android 라이브러리", ANDROID_LIBRARY_SCRIPT), ("Kotlin", KOTLIN_SCRIPT)):
             with tempfile.TemporaryDirectory() as tmp:
                 module = Path(tmp)
                 _write_module(module, script, classes, results)
@@ -374,7 +373,7 @@ def self_test() -> int:
     settings = ('pluginManagement { includeBuild("build-logic") }\ninclude(":app")\ninclude("core:document", ":bench")\n'
                 'include(":platform:logging:android")\n'
                 '// include(":gone")\n')
-    both = {"app": (OLD_ANDROID_SCRIPT, ["ATest"], [ok_a]), "core/document": (KOTLIN_SCRIPT, ["BTest"], [ok_b])}
+    both = {"app": (APP_SCRIPT, ["ATest"], [ok_a]), "core/document": (KOTLIN_SCRIPT, ["BTest"], [ok_b])}
     ok_c = _suite("p.CTest", '<testcase name="c" classname="p.CTest"/>', 1)
     nested = {**both, "platform/logging/android": (ANDROID_LIBRARY_SCRIPT, ["CTest"], [ok_c])}
     repository_cases = [

@@ -1,7 +1,4 @@
-// Android 라이브러리 모듈의 공통 설정
-//
-// Kotlin 은 AGP 내장 Kotlin 으로 컴파일한다. gradle.properties 가 내장 Kotlin 을 끄고 있어 모듈마다 플러그인으로 켠다. 옛 Kotlin
-// 플러그인(org.jetbrains.kotlin.android)은 test fixtures 의 Kotlin 을 컴파일하지 않으면서 빌드는 성공시킨다.
+// Android 라이브러리 모듈의 공통 설정 — Kotlin 은 AGP 내장 Kotlin 이 컴파일한다(AGP 9 의 기본값)
 
 import com.android.build.api.dsl.LibraryExtension
 
@@ -10,7 +7,6 @@ plugins {
 }
 
 pluginManager.apply("com.android.library")
-pluginManager.apply("com.android.built-in-kotlin")
 
 val catalog = extensions.getByType<VersionCatalogsExtension>().named("libs")
 

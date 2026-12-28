@@ -2,7 +2,6 @@
 // self-instrumenting 이라 측정 APK 가 자기 프로세스에서 측정 앱을 조작한다. 판정 정의 · 쓰임은 QA 문서 "프레임 성능 측정".
 plugins {
     alias(libs.plugins.android.test)
-    alias(libs.plugins.kotlin.android)
 }
 
 android {
@@ -30,9 +29,6 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
-    }
-    kotlinOptions {
-        jvmTarget = "11"
     }
 }
 
