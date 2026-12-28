@@ -87,6 +87,12 @@ android {
                     project.providers.gradleProperty("typen.renderBaseline.update").getOrElse("")
                 )
                 it.doFirst { renderBaselineReportDir.deleteRecursively() }
+
+                // 구조 검사(architecture 패키지)의 견본 — 견본 앱의 import 를 읽으려고 테스트 소스 폴더를 넘긴다
+                it.systemProperty(
+                    "typen.architecture.sampleSourceRoot",
+                    project.layout.projectDirectory.dir("src/test/java").asFile.absolutePath
+                )
             }
         }
     }
@@ -203,6 +209,10 @@ dependencies {
 
     // Robolectric (빠른 UI 테스트)
     testImplementation(libs.robolectric)
+
+    // 구조 검사 — 컴파일된 클래스의 참조와 Kotlin 선언의 종류를 읽는다
+    testImplementation(libs.asm)
+    testImplementation(libs.kotlin.metadata.jvm)
 
     // Assertion Libraries
     testImplementation(libs.truth)
