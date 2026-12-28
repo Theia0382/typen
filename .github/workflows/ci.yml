@@ -47,19 +47,19 @@ jobs:
           path: &rust-cache-path |
             ~/.cargo/registry
             ~/.cargo/bin/cargo-ndk
-            core/formula/build/rust/target
-          key: rust-${{ runner.os }}-ndk${{ env.CARGO_NDK_VERSION }}-${{ hashFiles('core/formula/src/main/rust/typen-formula/Cargo.toml', 'core/formula/src/main/rust/typen-formula/Cargo.lock', 'core/formula/src/main/rust/typen-formula/rust-toolchain.toml') }}
+            app/build/rust/target
+          key: rust-${{ runner.os }}-ndk${{ env.CARGO_NDK_VERSION }}-${{ hashFiles('app/src/main/rust/typen-formula/Cargo.toml', 'app/src/main/rust/typen-formula/Cargo.lock', 'app/src/main/rust/typen-formula/rust-toolchain.toml') }}
 
       - name: Robolectric 캐시 복원
         id: robolectric-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.m2/repository/org/robolectric
-          key: robolectric-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml', 'core/testing/src/main/resources/robolectric.properties') }}
+          key: robolectric-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml', 'app/src/test/resources/robolectric.properties') }}
 
       - name: Rust 준비
         run: |
-          (cd core/formula/src/main/rust/typen-formula && rustup toolchain install)
+          (cd app/src/main/rust/typen-formula && rustup toolchain install)
           if [ ! -x ~/.cargo/bin/cargo-ndk ]; then
             cargo install cargo-ndk --version "$CARGO_NDK_VERSION" --locked
           fi

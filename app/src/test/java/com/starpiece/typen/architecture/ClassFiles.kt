@@ -6,7 +6,7 @@ import java.util.zip.ZipFile
 /**
  * 클래스 경로에서 [basePackage] 아래의 클래스 파일 바이트를 꺼낸다.
  *
- * 단위 테스트의 클래스 경로에는 모든 모듈의 제품 클래스와 함께 테스트 · test fixtures 의 클래스도 있다. 여기서는 가리지 않고
+ * 단위 테스트의 클래스 경로에는 제품 클래스와 함께 테스트의 클래스도 있다. 여기서는 가리지 않고
  * 꺼내고, 제품 소스와 맞는 클래스만 남기는 일은 [CodeModelReader] 가 한다. 같은 이름의 클래스가 여러 곳에 있으면 처음 것을 쓴다.
  *
  * @param basePackage 꺼낼 패키지(`com.starpiece.typen`)

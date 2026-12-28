@@ -32,7 +32,7 @@ import java.io.File
  *   test 소스셋([TEST_SOURCE_SET_FOLDERS]) 경로에만 적용한다(main 은 실 구현을 정당 보유해
  *   대상 밖). 심볼명 뒤가 아니라 상위 타입 선언 꼬리(`: RenderingPipeline {`)에 앵커를 둬,
  *   생성자 파라미터 목록이나 개행으로 나뉜 선언도 놓치지 않는다. 소유자는 세 파일이다 —
- *   `core/rendering` 의 test fixtures 인 `NoOpRenderingPipeline.kt` · `RenderingFixtures.kt` 에 더해,
+ *   `core/rendering/testing` 의 테스트 도구인 `NoOpRenderingPipeline.kt` · `RenderingFixtures.kt` 에 더해,
  *   `app/src/androidTest` 의 `EditorCanvasReleaseGateInstrumentedTest.kt` 가 선언하는
  *   `RecordingRenderingPipeline` 도 정당한 소유자다: 그 no-op 의 사본이 아니다 — 아무것도 안 그리는 no-op 과
  *   달리 `renderViewport` 호출마다 전달된 `skipElementIds` 와 호출 횟수를 기록하는 별개

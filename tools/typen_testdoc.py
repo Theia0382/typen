@@ -23,7 +23,7 @@
                          document.json 이 Import 게이트의 2.x 합 상한을 넘는다)
   scale-mixed.typen      A4 100 페이지, 페이지마다 scale-text 와 같은 단락 10 개 + 본문 아래쪽 40 % 에 합성 손글씨 획 20 개,
                          10 · 20 · … · 100 쪽에 합성 사진 1600 × 1200, 1 쪽에 사각형 하나 (2.7)
-  --set formula — 수식 실기기 검증(저장 모듈의 단위 테스트 자원으로도 커밋한다: core/storage/src/test/resources/typen-formula/)
+  --set formula — 수식 실기기 검증(저장 패키지의 단위 테스트 자원으로도 커밋한다: app/src/test/resources/typen-formula/)
   formula-inline.typen   A4 permanent 페이지 하나(4.1, 획 · 이미지 없음) — 결과 없는 인라인 수식(layout null)만 싣는다:
                          혼합 문장 단락(왼쪽 정렬) · 수식 많은 단락(줄바꿈) · 양쪽 정렬 단락 · 오류 수식 둘 · 줄보다 넓은 수식 ·
                          텍스트 Run 안 U+FFFC · 큰 글자(20 pt) 수식 단락, 이어서 수식 든 단락 40 개가 페이지 경계를 넘긴다
@@ -47,12 +47,12 @@ writer 이고, 앱이 실제로 읽는지는 실기기에서 확인한다. §3.2
 이름에서 끄므로 싣지 않는다 — 항목 이름이 모두 ASCII 라 reader 가 읽는 이름은 같다. 아래 리터럴은 앱 기본값의 사본이며
 시험 데이터의 값이다(앱 쪽 값이 바뀌어도 생성 문서는 여전히 유효하고, 측정 비교성을 위해 따라 바꾸지 않는다 — 마지막 줄의
 획 LOD 두 값만 예외로 앱을 따른다):
-  A4 · 여백 40 mm      — core/document/src/main/kotlin/com/starpiece/typen/core/document/model/PageSettings.kt
+  A4 · 여백 40 mm      — app/src/main/java/com/starpiece/typen/core/document/model/PageSettings.kt
   빈 문단 · run 서식   — Document.createEmpty (Document.kt) · TextFormat.DOCUMENT_DEFAULT (TextFormat.kt, fontSize 24)
   획 bounds 의 +1      — StrokeElement.create · RectEMU.EPSILON (RectEMU.kt)
   획 최소 점 수 2      — HandwritingViewModel MIN_VALID_POINT_COUNT
   획 LOD 허용 오차 1,440 EMU · 필압 255 단계 — LodFactory.STROKE_TOLERANCE_EMU · PRESSURE_STEPS
-                       (core/document/src/main/kotlin/com/starpiece/typen/core/document/body/LodFactory.kt — 3.0 의 LOD 레코드는
+                       (app/src/main/java/com/starpiece/typen/core/document/body/LodFactory.kt — 3.0 의 LOD 레코드는
                        앱이 만드는 LOD 와 같아야 하므로 이 둘과 솎기 산술을 그대로 옮겼다. 앱이 바꾸면 따라 바꾼다)
 
 요구: Python 3.10+, Pillow 10.1+(FreeType — 크기를 받는 기본 글꼴), NumPy(사용자 site-packages 에 있으면 `python3 -I` 로

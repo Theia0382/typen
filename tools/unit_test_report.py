@@ -80,8 +80,8 @@ KOTLIN = Layout(
 )
 TEST_ANNOTATION = b"Lorg/junit/Test;"
 BUILD_SCRIPT = "build.gradle.kts"
-# 빌드 파일이 Android 모듈임을 알리는 플러그인 선언 — 카탈로그 별칭과 공통 설정
-ANDROID_PLUGIN = re.compile(r'alias\(libs\.plugins\.android\.|id\("(?:typen\.android-library|com\.android\.)')
+# 빌드 파일이 Android 모듈임을 알리는 플러그인 선언 — 카탈로그 별칭과 플러그인 id
+ANDROID_PLUGIN = re.compile(r'alias\(libs\.plugins\.android\.|id\("com\.android\.')
 
 
 class InputError(Exception):
@@ -121,7 +121,7 @@ def layout_of(module: Path) -> Layout:
 
 
 def included_modules(root: Path) -> list[str]:
-    """settings.gradle.kts 가 include 하는 Gradle 경로(`:core:document`). 앞의 `:` 은 Gradle 처럼 없어도 된다.
+    """settings.gradle.kts 가 include 하는 Gradle 경로(`:source-gate`). 앞의 `:` 은 Gradle 처럼 없어도 된다.
 
     문자열로 적지 않은 include 는 모듈을 조용히 빠뜨리지 않게 InputError 로 알린다.
     """
@@ -281,16 +281,13 @@ def _suite(name: str, body: str, tests: int, failures: int = 0, errors: int = 0,
 
 
 APP_SCRIPT = "plugins {\n    alias(libs.plugins.android.application)\n}\n"
-ANDROID_LIBRARY_SCRIPT = 'plugins {\n    id("typen.android-library")\n}\n'
-KOTLIN_SCRIPT = '// android 를 쓰지 않는다 — id("typen.android-library") 가 아니다\nplugins {\n    id("typen.kotlin-module")\n}\n'
+KOTLIN_SCRIPT = '// android 를 쓰지 않는다 — alias(libs.plugins.android.application) 이 아니다\nplugins {\n    id("typen.kotlin-module")\n}\n'
 
 
 # 가짜 산출물을 놓는 자리(클래스, 결과 XML) — 위 Layout 에서 읽지 않고 따로 적는다. 읽어 오면 Layout 의 경로가 틀려도 통과한다
 SAMPLE_PLACES = {
     APP_SCRIPT: ("build/intermediates/built_in_kotlinc/debugUnitTest/compileDebugUnitTestKotlin/classes",
                  "build/test-results/testDebugUnitTest"),
-    ANDROID_LIBRARY_SCRIPT: ("build/intermediates/built_in_kotlinc/debugUnitTest/compileDebugUnitTestKotlin/classes",
-                             "build/test-results/testDebugUnitTest"),
     KOTLIN_SCRIPT: ("build/classes/kotlin/test", "build/test-results/test"),
 }
 
@@ -354,13 +351,13 @@ def self_test() -> int:
             print(f"  FAIL {title} — 종료 코드 {code}(기대 {want_code}), 없는 줄 {absent}\n{out}")
 
     for title, classes, results, want_code, want_lines in cases:
-        for kind, script in (("앱", APP_SCRIPT), ("Android 라이브러리", ANDROID_LIBRARY_SCRIPT), ("Kotlin", KOTLIN_SCRIPT)):
+        for kind, script in (("앱", APP_SCRIPT), ("Kotlin", KOTLIN_SCRIPT)):
             with tempfile.TemporaryDirectory() as tmp:
                 module = Path(tmp)
                 _write_module(module, script, classes, results)
                 check(f"{title} ({kind})", *run([module]), want_code, want_lines)
     for kind, script, java_place in (
-            ("Android 라이브러리", ANDROID_LIBRARY_SCRIPT, "build/intermediates/javac/debugUnitTest/classes"),
+            ("앱", APP_SCRIPT, "build/intermediates/javac/debugUnitTest/classes"),
             ("Kotlin", KOTLIN_SCRIPT, "build/classes/java/test")):
         with tempfile.TemporaryDirectory() as tmp:
             _write_module(Path(tmp), script, None, [ok_a])
@@ -375,11 +372,11 @@ def self_test() -> int:
                 '// include(":gone")\n')
     both = {"app": (APP_SCRIPT, ["ATest"], [ok_a]), "core/document": (KOTLIN_SCRIPT, ["BTest"], [ok_b])}
     ok_c = _suite("p.CTest", '<testcase name="c" classname="p.CTest"/>', 1)
-    nested = {**both, "platform/logging/android": (ANDROID_LIBRARY_SCRIPT, ["CTest"], [ok_c])}
+    nested = {**both, "platform/logging/android": (APP_SCRIPT, ["CTest"], [ok_c])}
     repository_cases = [
         ("두 모듈 모두 통과 · 테스트 없는 모듈은 세지 않음", both, 0,
          ["TOTAL suites 2 · tests 2 · passed 2 · failures 0 · errors 0 · skipped 0", "DECLARED 2", "VERDICT PASS"]),
-        ("세 단계 경로의 라이브러리 모듈도 셈", nested, 0,
+        ("세 단계 경로의 모듈도 셈", nested, 0,
          ["TOTAL suites 3 · tests 3 · passed 3 · failures 0 · errors 0 · skipped 0", "DECLARED 3", "VERDICT PASS"]),
         ("모듈 하나의 결과가 통째로 없음", {**both, "core/document": (KOTLIN_SCRIPT, ["BTest"], None)}, 2, []),
         ("모듈 하나가 컴파일되지 않음", {**both, "core/document": (KOTLIN_SCRIPT, None, None)}, 2, []),

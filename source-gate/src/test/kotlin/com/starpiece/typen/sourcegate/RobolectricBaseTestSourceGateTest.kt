@@ -26,7 +26,7 @@ import java.io.File
  *
  * # 판별 방식
  *
- * 우주는 모든 모듈의 테스트 소스 · test fixtures 와 테스트 도구 모듈이다([RepositorySources.testKotlin]). 이
+ * 우주는 모든 모듈의 테스트 소스 · test fixtures 다([RepositorySources.testKotlin]). 이
  * 게이트 자신은 우주에서 제외한다 — 아래 위조 샘플 리터럴이 러너 어노테이션과 `class` 선언
  * 형태를 그대로 담고 있어, 포함하면 게이트가 자기 자신만 보고 상시 위반한다.
  *

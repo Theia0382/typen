@@ -11,7 +11,7 @@ dependencies {
 }
 
 tasks.test {
-    // 모듈 목록의 정본은 settings.gradle.kts 다. 빌드 파일이 없는 중간 경로(:core)는 모듈이 아니다
+    // 모듈 목록의 정본은 settings.gradle.kts 다. 빌드 파일이 없는 중간 경로는 모듈이 아니다
     val modules = rootProject.subprojects.filter { it.buildFile.isFile }.map { it.projectDir }
     systemProperty("typen.sourceGate.root", rootDir.absolutePath)
     systemProperty("typen.sourceGate.modules", modules.joinToString(",") { it.relativeTo(rootDir).invariantSeparatorsPath })
@@ -27,7 +27,7 @@ tasks.test {
         .withPropertyName("conventionPlugins").withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.files(
         rootDir.resolve("app/src/main/assets/LICENSE.txt"),
-        rootDir.resolve("core/formula/src/main/rust/typen-formula/Cargo.lock"),
-        rootDir.resolve("core/formula/src/main/rust/typen-formula/notice-excluded.txt"),
+        rootDir.resolve("app/src/main/rust/typen-formula/Cargo.lock"),
+        rootDir.resolve("app/src/main/rust/typen-formula/notice-excluded.txt"),
     ).withPropertyName("licenseNotice").withPathSensitivity(PathSensitivity.RELATIVE)
 }

@@ -32,7 +32,7 @@ class BaseTestFormulaEngineNameSourceGateTest {
     }
 
     private companion object {
-        const val BASE_TEST_PATH = "core/testing/src/main/kotlin/com/starpiece/typen/core/testing/BaseTest.kt"
+        const val BASE_TEST_PATH = "app/src/test/java/com/starpiece/typen/core/testing/BaseTest.kt"
         val ENGINE_CLASS_NAME = Regex("""FORMULA_ENGINE_CLASS = "([\w.]+)"""")
         val LOADED_FIELD_NAME = Regex("""getDeclaredField\("(\w+)"\)""")
     }

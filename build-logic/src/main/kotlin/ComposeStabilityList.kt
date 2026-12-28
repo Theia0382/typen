@@ -18,7 +18,7 @@ fun Project.verifyComposeStabilityList() {
     val list = rootDir.resolve("config/compose-stability.conf")
     // 목록과 대조할 이 모듈의 클래스 — 테스트 클래스패스에는 jar 로 올라와 폴더로 훑을 수 없다. Android 모듈의 단위 테스트는 디버그
     // 변형이라 그 컴파일 작업의 출력 폴더를 읽는다
-    val classes: FileCollection = if (pluginManager.hasPlugin("com.android.library")) {
+    val classes: FileCollection = if (pluginManager.hasPlugin("com.android.library") || pluginManager.hasPlugin("com.android.application")) {
         files(provider { tasks.named<KotlinCompile>("compileDebugKotlin").flatMap { it.destinationDirectory } })
     } else {
         extensions.getByType<SourceSetContainer>().getByName("main").output.classesDirs
