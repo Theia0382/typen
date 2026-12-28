@@ -21,13 +21,12 @@ class RepositorySourcesTest {
         write("core/document/src/test/kotlin/DTest.kt")
         write("core/document/src/testFixtures/kotlin/DFixtures.kt")
         write("platform/logging/api/src/main/kotlin/com/starpiece/typen/platform/logging/api/L.kt")
-        write("core/testing/src/main/kotlin/com/starpiece/typen/core/testing/T.kt")
         write("benchmark/src/main/java/B.kt")
         write("source-gate/src/test/kotlin/GateTest.kt")
         write("app/src/main/assets/note.txt")
         val sources = RepositorySources(
             folder.root,
-            listOf("app", "benchmark", "core/document", "core/testing", "platform/logging/api", "source-gate"),
+            listOf("app", "benchmark", "core/document", "platform/logging/api", "source-gate"),
         )
 
         assertThat(sources.mainKotlin().map(sources::pathOf)).containsExactly(
@@ -36,9 +35,9 @@ class RepositorySourcesTest {
             "platform/logging/api/src/main/kotlin/com/starpiece/typen/platform/logging/api/L.kt",
         )
         assertThat(sources.testKotlin().map { it.name })
-            .containsExactly("ATest.kt", "DTest.kt", "DFixtures.kt", "GateTest.kt", "T.kt")
+            .containsExactly("ATest.kt", "DTest.kt", "DFixtures.kt", "GateTest.kt")
         assertThat(sources.androidTestKotlin().map { it.name }).containsExactly("ADeviceTest.kt")
-        assertThat(sources.allKotlin()).hasSize(10)
+        assertThat(sources.allKotlin()).hasSize(9)
         assertThat(sources.mainKotlin().map(sources::packagePathOf))
             .containsExactly("A.kt", "core/document/D.kt", "platform/logging/api/L.kt")
     }
@@ -71,30 +70,14 @@ class RepositorySourcesTest {
     }
 
     @Test
-    fun `순수 Kotlin 모듈은 빌드 파일의 선언으로 가리고 주석 속 언급은 세지 않는다`() {
-        write("core/layout/build.gradle.kts", "plugins {\n    id(\"typen.kotlin-module\")\n}\n")
-        write("core/ui/build.gradle.kts", "// id(\"typen.kotlin-module\") 이 아니다\nplugins {\n    id(\"typen.android-library\")\n}\n")
-        write("source-gate/build.gradle.kts", "plugins {\n    id(\"typen.kotlin-module\")\n}\n")
-
-        assertThat(RepositorySources(folder.root, listOf("core/layout", "core/ui", "source-gate")).pureKotlinModules())
-            .containsExactly("core/layout")
-    }
-
-    @Test
-    fun `테스트 리소스는 모든 모듈의 test 와 테스트 도구 모듈의 main 에서 찾는다`() {
+    fun `테스트 리소스는 모든 모듈의 test 에서 찾는다`() {
         write("app/src/test/resources/a/r.properties")
         write("app/src/main/resources/r.properties")
-        write("core/testing/src/main/resources/r.properties")
-        val sources = RepositorySources(folder.root, listOf("app", "core/testing"))
+        write("source-gate/src/test/resources/r.properties")
+        val sources = RepositorySources(folder.root, listOf("app", "source-gate"))
 
         assertThat(sources.testResources("r.properties").map(sources::pathOf))
-            .containsExactly("app/src/test/resources/a/r.properties", "core/testing/src/main/resources/r.properties")
-    }
-
-    @Test
-    fun `이 저장소의 순수 Kotlin 모듈에 문서 모듈이 들고 앱은 들지 않는다`() {
-        assertThat(RepositorySources.repository.pureKotlinModules()).contains("core/document")
-        assertThat(RepositorySources.repository.pureKotlinModules()).doesNotContain("app")
+            .containsExactly("app/src/test/resources/a/r.properties", "source-gate/src/test/resources/r.properties")
     }
 
     /** 빌드가 넘긴 실제 모듈 목록이 비거나 앱 모듈을 놓치지 않았는지 — 여기가 틀리면 모든 검사가 엉뚱한 곳을 본다. */
@@ -103,10 +86,10 @@ class RepositorySourcesTest {
         val sources = RepositorySources.repository
 
         assertThat(sources.shippingModules).contains("app")
-        assertThat(sources.shippingModules).containsNoneIn(RepositorySources.NOT_SHIPPED_MODULES)
+        assertThat(sources.shippingModules).containsNoneIn(RepositorySources.TOOLING_MODULES)
         assertThat(sources.testKotlin().map(sources::pathOf)).containsAtLeast(
             "source-gate/src/test/kotlin/com/starpiece/typen/sourcegate/RepositorySourcesTest.kt",
-            "core/testing/src/main/kotlin/com/starpiece/typen/core/testing/BaseTest.kt",
+            "app/src/test/java/com/starpiece/typen/core/testing/BaseTest.kt",
         )
     }
 

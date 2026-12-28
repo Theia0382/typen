@@ -55,7 +55,8 @@ import java.io.File
  *
  * main 소스(`MIN_SCANNED_MAIN_KT_FILES` 하한) · 테스트 소스(F2 전용, `MIN_SCANNED_TEST_KT_FILES`
  * 하한) · 순수 로직(F8 전용, `MIN_SCANNED_DOMAIN_KT_FILES` 하한)을 각각의 우주로 삼는다. 앞의 둘은
- * [RepositorySources] 가 정하고, 순수 로직은 문서 모듈(`core/document`) 전체와 `app` 의 `domain/` 이다.
+ * [RepositorySources] 가 정하고, 순수 로직은 패키지 경로로 고른다 — 문서 모델 · 레이아웃 · 로그 인터페이스(`core/document` ·
+ * `core/layout` · `platform/logging/api`)와 `domain/` 이다.
  * 이 파일 자신은 F2 판별 리터럴을 본문에 담고 있어 `SELF_FILE_NAME` 으로 테스트 우주에서
  * 제외한다(사유는 companion 의 `SELF_FILE_NAME` KDoc).
  *
@@ -72,10 +73,9 @@ class ContentCanvasNodeExtentResidueGateTest {
     private val mainFiles: List<File> by lazy { sources.mainKotlin() }
     private val testFiles: List<File> by lazy { sources.testKotlin().filter { it.name != SELF_FILE_NAME } }
 
-    /** 화면을 모르는 순수 로직 — 순수 Kotlin 모듈 전체와 `app` 의 `domain/`. */
+    /** 화면을 모르는 순수 로직 — [DOMAIN_PACKAGES] 아래의 main 소스. */
     private val domainFiles: List<File> by lazy {
-        val prefixes = sources.pureKotlinModules().map { "$it/" } + APP_DOMAIN_PREFIX
-        mainFiles.filter { file -> prefixes.any { relativePath(file).startsWith(it) } }
+        mainFiles.filter { file -> DOMAIN_PACKAGES.any { sources.packagePathOf(file).startsWith(it) } }
     }
 
     /** 콘텐츠 캔버스 조립 단위 — `EditorCanvas.kt`(노드 바인딩 파생값 산출) + `EditorContentLayers.kt`(그 값을 바인딩하는 노드). */
@@ -385,7 +385,8 @@ class ContentCanvasNodeExtentResidueGateTest {
          */
         private const val SELF_FILE_NAME = "ContentCanvasNodeExtentResidueGateTest.kt"
 
-        private const val APP_DOMAIN_PREFIX = "app/src/main/java/com/starpiece/typen/domain/"
+        /** 순수 로직의 패키지(앱 패키지 아래 경로) — 엔티티 층으로 배치된 패키지와 `domain/`. */
+        private val DOMAIN_PACKAGES = listOf("core/document/", "core/layout/", "platform/logging/api/", "domain/")
 
         /** main 소스 스캔 우주 하한(2026-09 실측 291) — vacuous-green 방지. */
         private const val MIN_SCANNED_MAIN_KT_FILES = 200

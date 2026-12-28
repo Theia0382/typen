@@ -18,7 +18,7 @@ class ArchitectureScanTest {
     @Test
     fun `제품 모듈을 모두 읽는다`() {
         val modules = ProductCode.moduleDirs.map { it.name }
-        assertThat(modules).containsAtLeast("app", "document", "rendering")
+        assertThat(modules).containsExactly("app")
         assertThat(code.files.size).isAtLeast(MIN_PRODUCT_FILES)
     }
 
@@ -52,9 +52,9 @@ class ArchitectureScanTest {
     }
 
     private companion object {
-        /** 제품 소스 파일 수의 하한 — 범위가 통째로 비는 것만 막는다(모듈이 빠진 것은 모듈마다 본다). */
+        /** 제품 소스 파일 수의 하한 — 범위가 통째로 비는 것만 막는다. */
         const val MIN_PRODUCT_FILES = 500
 
-        val ALLOWED_SOURCE_SETS = setOf("main", "debug", "test", "testFixtures", "androidTest")
+        val ALLOWED_SOURCE_SETS = setOf("main", "debug", "test", "androidTest")
     }
 }

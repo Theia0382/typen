@@ -125,7 +125,7 @@ class LoggerWiringSourceGateTest {
     private companion object {
         const val MAIN_ROOT = "app/src/main/java/com/starpiece/typen"
         const val ANDROID_LOGGER_PATH =
-            "platform/logging/android/src/main/kotlin/com/starpiece/typen/platform/logging/android/AndroidLogger.kt"
+            "app/src/main/java/com/starpiece/typen/platform/logging/android/AndroidLogger.kt"
         const val APPLICATION_PATH = "$MAIN_ROOT/TypenApplication.kt"
 
         /** 스캔 파일 수 하한 — 범위가 통째로 비는 공허 통과만 막는다. */

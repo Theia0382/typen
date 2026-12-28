@@ -1,15 +1,18 @@
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.serialization)
     id("typen.compose")
     id("typen.unit-test")
 }
 
+// 수식 엔진 — 내장 typst 엔진(Rust 크레이트 typen-formula)의 자리. 빌드 작업은 아래 "수식 엔진의 빌드" 에 있다
+val crateDir = layout.projectDirectory.dir("src/main/rust/typen-formula")
+val cargoTargetDir = formulaHostLibrary.parentFile.parentFile // 라이브러리는 이 아래 release/ 에 놓인다
+
 android {
     namespace = "com.starpiece.typen"
     compileSdk = libs.versions.compileSdk.get().toInt()
-    ndkVersion = libs.versions.ndk.get() // 네이티브 라이브러리의 심볼을 떼는 데 쓴다
+    ndkVersion = libs.versions.ndk.get() // 수식 엔진의 교차 빌드(cargo-ndk)와 네이티브 라이브러리의 심볼을 떼는 데 쓴다
 
     defaultConfig {
         applicationId = "com.starpiece.typen"
@@ -43,9 +46,6 @@ android {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
     }
-    kotlinOptions {
-        jvmTarget = "11"
-    }
 
     buildFeatures {
         buildConfig = true  // Enable BuildConfig generation
@@ -71,6 +71,11 @@ android {
                     .withPathSensitivity(PathSensitivity.RELATIVE)
                 // 렌더 기준 비교가 실제 수식 엔진을, 글자 폭 예산 테스트가 폰트 파일을 쓴다
                 it.useFormulaEngine()
+                // Rust 테스트는 단위 테스트 전체 실행에 함께 걸린다
+                it.dependsOn("cargoTestHost")
+                // 엔진 판 고정 가드가 읽는 크레이트 선언 · 잠금 파일 · 엔진 판 문면 — 라이브러리 바이트가 그대로인 판 지정 변경에도 다시 돈다
+                it.inputs.files(crateDir.file("Cargo.toml"), crateDir.file("Cargo.lock"), crateDir.file("src/lib.rs"))
+                    .withPropertyName("formulaPinGuardCrate").withPathSensitivity(PathSensitivity.RELATIVE)
 
                 // 렌더 기준 비교(renderbaseline 패키지) — 기준 문서 · 그림의 자리와, 실패한 그림을 남길 자리를 넘긴다. 기준만 바뀌어도
                 // 다시 돌도록 입력으로 배선한다(stale-pass 차단). 기준을 다시 쓸 때만
@@ -94,11 +99,9 @@ android {
                     project.layout.projectDirectory.dir("src/test/java").asFile.absolutePath
                 )
 
-                // 구조 검사가 읽는 제품 코드 — 이 모듈과 이 모듈이 implementation 으로 쓰는 모듈(앱에 들어가는 모듈)의 main 소스.
-                // 모듈이 빠지면 그 모듈의 클래스를 가리키는 참조가 풀리지 않아 검사가 실패한다. import 만 바꾼 변경에도 다시 돌도록
-                // 소스를 입력으로 배선한다(stale-pass 차단)
-                val productModules = listOf(project) + project.configurations.getByName("implementation").dependencies
-                    .withType(ProjectDependency::class.java).map { dependency -> checkNotNull(project.rootProject.findProject(dependency.path)) }
+                // 구조 검사가 읽는 제품 코드 — 앱 코드는 이 모듈 하나에 있다. import 만 바꾼 변경에도 다시 돌도록 소스를 입력으로
+                // 배선한다(stale-pass 차단)
+                val productModules = listOf(project)
                 val productSourceRoots = productModules.flatMap { module ->
                     listOf("src/main/kotlin", "src/main/java").map(module.projectDir::resolve).filter { root -> root.isDirectory }
                 }
@@ -131,26 +134,82 @@ android {
 // main 에서 막아 둔 생성자(표지 TextRunConstructor · StrokeLodConstructor)를 테스트 컴파일에 허용한다
 optInTestOnlyConstructors()
 
-dependencies {
-    implementation(project(":core:document"))
-    implementation(project(":core:formula"))
-    implementation(project(":core:layout"))
-    implementation(project(":core:rendering"))
-    implementation(project(":core:storage"))
-    implementation(project(":core:typography"))
-    implementation(project(":core:ui"))
-    implementation(project(":platform:logging:android"))
-    implementation(project(":platform:logging:api"))
-    testImplementation(testFixtures(project(":core:document"))) // TestBodies · TestDocuments
-    testImplementation(testFixtures(project(":core:formula"))) // 실제 수식 엔진에 넣는 폰트
-    testImplementation(testFixtures(project(":core:layout"))) // 시험용 텍스트 측정 · 줄바꿈
-    testImplementation(testFixtures(project(":core:rendering"))) // 렌더 기록 · 시험용 렌더러
-    testImplementation(testFixtures(project(":core:storage"))) // 시험용 직렬화기 · 저장 세션 관측 · 시험 파일
-    testImplementation(testFixtures(project(":core:typography"))) // 실제 폰트의 측정 · 래스터 조립
-    testImplementation(testFixtures(project(":core:ui"))) // 모드 안내 배너 찾기
-    testImplementation(testFixtures(project(":platform:logging:api"))) // RecordingLogger
-    testImplementation(project(":core:testing")) // BaseTest
+// ===== 수식 엔진의 빌드 =====
+// Android 대상(arm64-v8a)은 cargo-ndk 로 빌드해 빌드 유형마다 jniLibs 생성 원천으로 싣고, 호스트 대상은 엔진 통합 테스트와
+// Rust 테스트용으로 빌드한다. Rust 는 debug 앱에서도 release 프로필로 빌드한다(조판 시간 실측은 최적화한 엔진의 값이어야
+// 한다). 툴체인 판은 크레이트의 rust-toolchain.toml 이 고정한다. cargo · cargo-ndk 는 ~/.cargo/bin 을 먼저 찾는다 —
+// Gradle daemon 의 PATH 에 그 디렉터리가 없을 수 있다.
 
+/**
+ * cargo-ndk 로 Android 라이브러리를 빌드해 [jniLibsDir]/<ABI>/ 에 놓는 작업 — 출력 디렉터리는 AGP 가 정하고, 실행마다 비운 뒤
+ * 채운다(이름이 바뀌거나 없어진 라이브러리가 남아 APK 에 함께 실리지 않게).
+ */
+abstract class CargoNdkBuild : Exec() {
+    @get:OutputDirectory
+    abstract val jniLibsDir: DirectoryProperty
+}
+
+val cargoBinDir = File(providers.environmentVariable("HOME").get(), ".cargo/bin")
+val cargoExecutable = cargoBinDir.resolve("cargo").takeIf { it.canExecute() }?.absolutePath ?: "cargo"
+val cargoSearchPath = listOf(cargoBinDir.absolutePath, providers.environmentVariable("PATH").getOrElse(""))
+    .joinToString(File.pathSeparator)
+val crateInputs = listOf("src", "Cargo.toml", "Cargo.lock", "rust-toolchain.toml").map { crateDir.file(it).asFile }
+val androidNdkDir = androidComponents.sdkComponents.ndkDirectory
+
+androidComponents {
+    onVariants { variant ->
+        val cargoBuildAndroid = tasks.register<CargoNdkBuild>(
+            "cargoBuildAndroid${variant.name.replaceFirstChar { it.uppercase() }}"
+        ) {
+            description = "수식 엔진 Rust 라이브러리를 arm64-v8a 로 빌드한다 (${variant.name})"
+            workingDir = crateDir.asFile
+            executable = cargoExecutable
+            environment("CARGO_TARGET_DIR", cargoTargetDir.absolutePath)
+            environment("PATH", cargoSearchPath)
+            inputs.files(crateInputs).withPropertyName("formulaCrate").withPathSensitivity(PathSensitivity.RELATIVE)
+            val outDir = jniLibsDir
+            val ndkDir = androidNdkDir
+            // cargo-ndk 의 선택지는 cargo 인자 앞에 와야 하므로 인자 전체를 실행 시점 값으로 만든다
+            argumentProviders.add(CommandLineArgumentProvider {
+                listOf(
+                    "ndk", "-t", "arm64-v8a", "--platform", "31", "-o", outDir.get().asFile.absolutePath,
+                    "build", "--release", "--locked",
+                )
+            })
+            doFirst {
+                outDir.get().asFile.run { deleteRecursively(); mkdirs() }
+                (this as Exec).environment("ANDROID_NDK_HOME", ndkDir.get().asFile.absolutePath)
+            }
+        }
+        variant.sources.jniLibs?.addGeneratedSourceDirectory(cargoBuildAndroid, CargoNdkBuild::jniLibsDir)
+    }
+}
+
+tasks.register<Exec>("cargoBuildHost") {
+    description = "수식 엔진 Rust 라이브러리를 호스트용으로 빌드한다 (엔진 통합 테스트 입력, 테스트 진입점 포함)"
+    workingDir = crateDir.asFile
+    commandLine(cargoExecutable, "build", "--release", "--locked", "--features", "test-hooks")
+    environment("CARGO_TARGET_DIR", cargoTargetDir.absolutePath)
+    environment("PATH", cargoSearchPath)
+    inputs.files(crateInputs).withPropertyName("formulaCrate").withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.file(formulaHostLibrary)
+}
+
+tasks.register<Exec>("cargoTestHost") {
+    description = "수식 엔진 Rust 단위 테스트를 돌린다 (단위 테스트 전체 실행에 함께 걸린다)"
+    workingDir = crateDir.asFile
+    commandLine(cargoExecutable, "test", "--release", "--locked", "--features", "test-hooks")
+    environment("CARGO_TARGET_DIR", cargoTargetDir.absolutePath)
+    environment("PATH", cargoSearchPath)
+    inputs.files(crateInputs).withPropertyName("formulaCrate").withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.dir(fontDir).withPropertyName("formulaFonts")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    val okMarker = layout.buildDirectory.file("rust/host/cargo-test.ok").get().asFile
+    outputs.file(okMarker)
+    doLast { okMarker.writeText("ok\n") }
+}
+
+dependencies {
     // ===== Jetpack Compose =====
     val composeBom = platform(libs.androidx.compose.bom)
     implementation(composeBom)
@@ -228,6 +287,8 @@ dependencies {
     testImplementation(libs.mockito.kotlin)
     testImplementation(libs.mockk)
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.koin.test)
+    testImplementation(kotlin("reflect")) // 테마 값을 모두 훑는 검사
     testImplementation(libs.turbine)
     testImplementation(libs.androidx.test.core) // ApplicationProvider for unit tests
 

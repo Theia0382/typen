@@ -6,16 +6,16 @@ import java.io.File
  * 소스 검사가 훑는 파일의 정의 — 모든 검사가 여기서 파일을 얻는다. 검사마다 폴더를 따로 적으면 모듈이 늘 때 그 모듈만
  * 조용히 빠진다.
  *
- * 빈 스캔은 전체 개수가 아니라 **모듈마다** 막는다 — 비지 않아야 할 모듈에서 파일을 하나도 찾지 못하면 실패한다. 파일이
- * 모듈 사이를 옮겨 다녀도 전체 개수는 그대로라, 개수의 하한으로는 모듈 하나가 빠진 것을 알 수 없다.
+ * 빈 스캔은 전체 개수가 아니라 **모듈마다** 막는다 — 비지 않아야 할 모듈에서 파일을 하나도 찾지 못하면 실패한다. 전체 개수의
+ * 하한으로는 작은 모듈 하나가 통째로 빠진 것을 알 수 없다.
  *
  * @param root 저장소 루트
  * @param modules 모듈 디렉터리(루트 기준 `/` 구분 경로). [repository] 는 빌드가 넘긴 Gradle 모듈 전체다
  */
 internal class RepositorySources(private val root: File, private val modules: List<String>) {
 
-    /** 앱에 들어가는 모듈 — [NOT_SHIPPED_MODULES] 만 이름으로 뺀다. 그래서 새 모듈은 저절로 든다. */
-    val shippingModules: List<String> = modules - NOT_SHIPPED_MODULES
+    /** 앱에 들어가는 모듈 — [TOOLING_MODULES] 만 이름으로 뺀다. 그래서 새 모듈은 저절로 든다. */
+    val shippingModules: List<String> = modules - TOOLING_MODULES
 
     /** 앱에 들어가는 모듈의 `src/main` 에 있는 Kotlin 파일. 파일이 없는 모듈이 있으면 실패한다. */
     fun mainKotlin(): List<File> = shippingModules.flatMap { module ->
@@ -32,15 +32,10 @@ internal class RepositorySources(private val root: File, private val modules: Li
             .also { check(it.isNotEmpty()) { "main 소스에서 패키지 $name 의 Kotlin 파일을 찾지 못했다" } }
     }
 
-    /** 앱에 들어가는 모듈 가운데 순수 Kotlin 모듈 — 빌드 파일이 `typen.kotlin-module` 을 쓴다. */
-    fun pureKotlinModules(): List<String> =
-        shippingModules.filter { "id(\"typen.kotlin-module\")" in stripKotlinComments(buildScripts().getValue(it).readText()) }
-
     /**
-     * 모든 모듈의 `src/test` · `src/testFixtures` 와 [TESTING_MODULE] 의 `src/main` 에 있는 Kotlin 파일 — 이 모듈의 main 은
-     * 테스트가 쓰는 도구라 테스트 소스로 본다. `src/test` 폴더가 있는데 파일이 없는 모듈이 있으면 실패한다.
+     * 모든 모듈의 `src/test` · `src/testFixtures` 에 있는 Kotlin 파일. `src/test` 폴더가 있는데 파일이 없는 모듈이 있으면 실패한다.
      */
-    fun testKotlin(): List<File> = kotlinFiles(TESTING_MODULE, "main") + modules.flatMap { module ->
+    fun testKotlin(): List<File> = modules.flatMap { module ->
         val tests = kotlinFiles(module, "test")
         check(tests.isNotEmpty() || !sourceSet(module, "test").isDirectory) { "$module 의 test 소스에서 Kotlin 파일을 찾지 못했다" }
         tests + kotlinFiles(module, "testFixtures")
@@ -56,9 +51,9 @@ internal class RepositorySources(private val root: File, private val modules: Li
             .also { check(it.isNotEmpty()) { "$module 에서 Kotlin 파일을 찾지 못했다" } }
     }
 
-    /** 모든 모듈의 `src/test/resources` 와 [TESTING_MODULE] 의 `src/main/resources` 에서 이름이 `name` 인 파일. */
+    /** 모든 모듈의 `src/test/resources` 에서 이름이 `name` 인 파일. */
     fun testResources(name: String): List<File> =
-        (modules.map { sourceSet(it, "test") } + sourceSet(TESTING_MODULE, "main")).flatMap { directory ->
+        modules.map { sourceSet(it, "test") }.flatMap { directory ->
             directory.resolve("resources").walkTopDown().filter { it.isFile && it.name == name }.toList()
         }
 
@@ -82,14 +77,8 @@ internal class RepositorySources(private val root: File, private val modules: Li
         directory.walkTopDown().filter { it.isFile && it.extension == "kt" }.sortedBy { it.path }.toList()
 
     companion object {
-        /** 앱의 모듈을 쓰지 않는 도구 모듈 — 프레임 측정과 이 검사 모듈. */
+        /** 앱에 들어가지 않는 도구 모듈 — 프레임 측정과 이 검사 모듈. 앱의 코드를 쓰지 않는다. */
         val TOOLING_MODULES = setOf("benchmark", "source-gate")
-
-        /** 여러 모듈의 테스트가 쓰는 실행 환경 도구의 모듈 — 도구 모듈과 달리 앱의 모듈을 쓴다. */
-        const val TESTING_MODULE = "core/testing"
-
-        /** 앱에 들어가지 않는 모듈. */
-        val NOT_SHIPPED_MODULES = TOOLING_MODULES + TESTING_MODULE
 
         /** 이 저장소 — 루트와 모듈 목록은 빌드(`source-gate/build.gradle.kts`)가 system property 로 넘긴다. */
         val repository: RepositorySources by lazy {

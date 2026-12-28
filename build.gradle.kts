@@ -1,10 +1,7 @@
 // 저장소 전체에 걸리는 설정 — 플러그인 판과 전 모듈을 합치는 커버리지 보고서. 모듈이 함께 쓰는 설정은 build-logic 에 둔다.
 plugins {
     alias(libs.plugins.android.application) apply false
-    alias(libs.plugins.android.library) apply false
-    alias(libs.plugins.android.builtInKotlin) apply false
     alias(libs.plugins.android.test) apply false
-    alias(libs.plugins.kotlin.android) apply false
     alias(libs.plugins.kotlin.jvm) apply false
     alias(libs.plugins.kotlin.serialization) apply false
     alias(libs.plugins.kotlin.compose) apply false
@@ -32,12 +29,10 @@ tasks.register<JacocoReport>("jacocoTestReport") {
         "**/data/binding/*",
         "**/databinding/*",
     )
-    // 하위 프로젝트에서 읽는 것은 디렉터리 위치뿐이다. 앱에 들어가지 않는 테스트 도구 모듈은 재지 않는다
-    val moduleDirs = subprojects.filter { it.path != ":core:testing" }.map { it.projectDir }
-    // main 의 컴파일된 클래스가 놓이는 자리 — 옛 Kotlin 플러그인을 쓰는 Android 모듈, AGP 내장 Kotlin 을 쓰는 Android 모듈, 순수 Kotlin
-    // 모듈. 모듈마다 하나에만 있다
+    // 하위 프로젝트에서 읽는 것은 디렉터리 위치뿐이다
+    val moduleDirs = subprojects.map { it.projectDir }
+    // main 의 컴파일된 클래스가 놓이는 자리 — AGP 내장 Kotlin 을 쓰는 Android 모듈, 순수 Kotlin 모듈. 모듈마다 하나에만 있다
     val classLocations = listOf(
-        "build/tmp/kotlin-classes/debug",
         "build/intermediates/built_in_kotlinc/debug/compileDebugKotlin/classes",
         "build/classes/kotlin/main",
     )
@@ -46,8 +41,8 @@ tasks.register<JacocoReport>("jacocoTestReport") {
         moduleDirs.flatMap { module -> classLocations.map(module::resolve) }
             .map { classes -> fileTree(classes) { exclude(generatedClasses) } }
     )
-    // 실행 기록이 놓이는 자리 — jacoco 플러그인의 기본 자리(앱 · 순수 Kotlin 모듈)와 AGP 가 라이브러리 모듈에 정하는 자리
-    val executionLocations = listOf("build/jacoco", "build/outputs/unit_test_code_coverage")
+    // 실행 기록이 놓이는 자리 — jacoco 플러그인의 기본 자리(앱 · 순수 Kotlin 모듈)
+    val executionLocations = listOf("build/jacoco")
     executionData.setFrom(
         moduleDirs.flatMap { module -> executionLocations.map(module::resolve) }.map { fileTree(it) { include("**/*.exec") } }
     )

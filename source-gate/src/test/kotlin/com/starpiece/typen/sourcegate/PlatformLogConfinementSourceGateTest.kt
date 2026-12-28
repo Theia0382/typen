@@ -98,7 +98,7 @@ class PlatformLogConfinementSourceGateTest {
 
     private companion object {
         const val ALLOWED_PATH =
-            "platform/logging/android/src/main/kotlin/com/starpiece/typen/platform/logging/android/AndroidLogger.kt"
+            "app/src/main/java/com/starpiece/typen/platform/logging/android/AndroidLogger.kt"
 
         /** 스캔 파일 수 하한 — 범위가 통째로 비는 공허 통과만 막는다. */
         const val MIN_SCANNED_FILES = 400

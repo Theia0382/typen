@@ -20,5 +20,5 @@ fun Project.optInTestOnlyConstructors() {
     }
 }
 
-/** 테스트 컴파일 작업 이름에 드는 토막 — Android 단위 · 계측 테스트, 순수 Kotlin 모듈의 테스트, 두 종류 모듈의 test fixtures. */
-private val TEST_COMPILE_NAMES = listOf("UnitTest", "AndroidTest", "compileTest", "TestFixtures")
+/** 테스트 컴파일 작업 이름에 드는 토막 — Android 단위 · 계측 테스트. */
+private val TEST_COMPILE_NAMES = listOf("UnitTest", "AndroidTest")

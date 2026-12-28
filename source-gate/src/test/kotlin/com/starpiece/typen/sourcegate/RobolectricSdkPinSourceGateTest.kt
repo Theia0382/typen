@@ -5,7 +5,7 @@ import org.junit.Test
 import java.io.File
 
 /**
- * Robolectric 하네스의 Android SDK 정본이 `core/testing` 의 `robolectric.properties` 하나인지를
+ * Robolectric 하네스의 Android SDK 정본이 `app` 테스트 자원의 `robolectric.properties` 하나인지를
  * 소스 텍스트로 검사한다.
  *
  * # 지키는 규약
@@ -23,7 +23,7 @@ import java.io.File
  *
  * # 판별 방식
  *
- * 우주는 모든 모듈의 테스트 소스 · test fixtures 와 테스트 도구 모듈이고([RepositorySources.testKotlin]), 이 게이트 자신은 제외한다 — 아래 위조 샘플 리터럴이
+ * 우주는 모든 모듈의 테스트 소스 · test fixtures 이고([RepositorySources.testKotlin]), 이 게이트 자신은 제외한다 — 아래 위조 샘플 리터럴이
  * 개별 고정 애노테이션 문면을 그대로 담고 있다.
  *
  * 판정은 [judge] 한 곳이 한다 — 파일 스캔과 위조 샘플 대조가 같은 함수를 거친다. [stripKotlinComments]
@@ -89,7 +89,7 @@ class RobolectricSdkPinSourceGateTest {
         val propertyFiles = sources.testResources(PROPERTIES_FILE_NAME)
         assertWithMessage("$PROPERTIES_FILE_NAME 는 모든 모듈의 테스트가 읽는 리소스를 합쳐 1개뿐이어야 한다")
             .that(propertyFiles.map(sources::pathOf))
-            .containsExactly("core/testing/src/main/resources/$PROPERTIES_FILE_NAME")
+            .containsExactly("app/src/test/resources/$PROPERTIES_FILE_NAME")
 
         val sdkLines = sdkKeyLines(propertyFiles.single().readLines(Charsets.UTF_8))
         assertWithMessage("$PROPERTIES_FILE_NAME 의 sdk 줄은 정확히 1개여야 한다")

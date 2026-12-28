@@ -203,8 +203,8 @@ class BundledLicenseNoticeGuardTest {
     private companion object {
         const val NOTICE_FILE = "app/src/main/assets/LICENSE.txt"
 
-        const val LOCK_FILE = "core/formula/src/main/rust/typen-formula/Cargo.lock"
-        const val EXCLUDED_FILE = "core/formula/src/main/rust/typen-formula/notice-excluded.txt"
+        const val LOCK_FILE = "app/src/main/rust/typen-formula/Cargo.lock"
+        const val EXCLUDED_FILE = "app/src/main/rust/typen-formula/notice-excluded.txt"
 
         const val CONVENTION_PLUGINS = "build-logic/src/main/kotlin"
 
