@@ -71,16 +71,6 @@ class RepositorySourcesTest {
     }
 
     @Test
-    fun `순수 Kotlin 모듈은 빌드 파일의 선언으로 가리고 주석 속 언급은 세지 않는다`() {
-        write("core/layout/build.gradle.kts", "plugins {\n    id(\"typen.kotlin-module\")\n}\n")
-        write("core/ui/build.gradle.kts", "// id(\"typen.kotlin-module\") 이 아니다\nplugins {\n    id(\"typen.android-library\")\n}\n")
-        write("source-gate/build.gradle.kts", "plugins {\n    id(\"typen.kotlin-module\")\n}\n")
-
-        assertThat(RepositorySources(folder.root, listOf("core/layout", "core/ui", "source-gate")).pureKotlinModules())
-            .containsExactly("core/layout")
-    }
-
-    @Test
     fun `테스트 리소스는 모든 모듈의 test 와 테스트 도구 모듈의 main 에서 찾는다`() {
         write("app/src/test/resources/a/r.properties")
         write("app/src/main/resources/r.properties")
@@ -89,12 +79,6 @@ class RepositorySourcesTest {
 
         assertThat(sources.testResources("r.properties").map(sources::pathOf))
             .containsExactly("app/src/test/resources/a/r.properties", "core/testing/src/main/resources/r.properties")
-    }
-
-    @Test
-    fun `이 저장소의 순수 Kotlin 모듈에 문서 모듈이 들고 앱은 들지 않는다`() {
-        assertThat(RepositorySources.repository.pureKotlinModules()).contains("core/document")
-        assertThat(RepositorySources.repository.pureKotlinModules()).doesNotContain("app")
     }
 
     /** 빌드가 넘긴 실제 모듈 목록이 비거나 앱 모듈을 놓치지 않았는지 — 여기가 틀리면 모든 검사가 엉뚱한 곳을 본다. */

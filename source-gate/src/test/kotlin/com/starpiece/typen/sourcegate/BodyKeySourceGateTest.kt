@@ -1,4 +1,4 @@
-package com.starpiece.typen.core.document.body
+package com.starpiece.typen.sourcegate
 
 import com.google.common.truth.Truth.assertWithMessage
 import org.junit.Test
@@ -11,17 +11,22 @@ import java.io.File
  * 밖에서 만들어지면 "같은 키 = 같은 원본" 이 조용히 깨진다(다른 원본이 같은 키로 묶이거나, 한 원본이 다른 키로 갈라져
  * 고정이 풀린다). 이 성질은 실행 테스트로는 위반을 찾아내기 어려워 소스 텍스트로 잠근다.
  *
- * - [BodyKey] 와 하위 클래스는 `equals` · `hashCode` 를 재정의하지 않고, 그것을 생성하는 `data` · `value` 클래스도 아니다.
- * - 키 생성자(`StrokeBodyKey(` · `MediaBodyKey(`)와 [BodyKey] 상속은 `BodyKey.kt` 밖에 없다 — 발급은 [BodyKeys] 하나.
- *   생성자가 `internal` 이고 [BodyKey] 가 봉인 타입이라 다른 모듈은 컴파일되지 않으므로, 이 모듈의 소스만 본다.
+ * - `BodyKey` 와 하위 클래스는 `equals` · `hashCode` 를 재정의하지 않고, 그것을 생성하는 `data` · `value` 클래스도 아니다.
+ * - 키 생성자(`StrokeBodyKey(` · `MediaBodyKey(`)와 `BodyKey` 상속은 `BodyKey.kt` 밖에 없다 — 발급은 `BodyKeys` 하나.
+ *   생성자가 `internal` 이어도 같은 Gradle 모듈 안에서는 막히지 않으므로 앱에 들어가는 모든 모듈의 main 소스를 본다.
+ *   판정은 줄 원문이다 — 주석 속 생성 호출도 잡는다.
  */
 class BodyKeySourceGateTest {
 
-    private val keySource: String by lazy { File(KEY_SOURCE_PATH).readText() }
+    private val sources = RepositorySources.repository
+
+    private val keyFile: File by lazy { sources.mainKotlinIn(listOf(KEY_PACKAGE)).single { it.name == KEY_FILE_NAME } }
+
+    private val keySource: String by lazy { keyFile.readText() }
 
     @Test
     fun bodyKeys_doNotOverrideEquality() {
-        assertWithMessage("BodyKey.kt 에서 키 선언을 찾지 못했다(경로 · 작업 디렉터리 확인)")
+        assertWithMessage("BodyKey.kt 에서 키 선언을 찾지 못했다(경로 확인)")
             .that(keySource).containsMatch("""sealed\s+class\s+BodyKey\b""")
         assertWithMessage("BodyKey.kt 에 equals / hashCode 재정의가 있다 — 키 비교는 인스턴스 정체성이어야 한다")
             .that(keySource).doesNotContainMatch("""fun\s+(equals|hashCode)\s*\(""")
@@ -32,15 +37,13 @@ class BodyKeySourceGateTest {
     @Test
     fun bodyKeys_areConstructedOnlyInTheKeyFile() {
         val construction = Regex("""\b(StrokeBodyKey|MediaBodyKey)\s*\(|:\s*BodyKey\s*\(\s*\)""")
-        val scanned = File(MAIN_SOURCE_ROOT).walkTopDown()
-            .filter { it.isFile && it.extension == "kt" && it.path.replace('\\', '/') != KEY_SOURCE_PATH }
-            .toList()
-        assertWithMessage("스캔 루트 $MAIN_SOURCE_ROOT 에서 .kt 파일을 찾지 못했다(경로 · 작업 디렉터리 확인)")
+        val scanned = sources.mainKotlin().filter { it != keyFile }
+        assertWithMessage("앱에 들어가는 모든 모듈의 main 소스에서 스캔한 .kt 파일 수")
             .that(scanned.size).isAtLeast(MIN_SCANNED_FILES)
         val offenders = scanned
             .flatMap { file ->
                 file.readLines().mapIndexedNotNull { index, line ->
-                    if (construction.containsMatchIn(line)) "${file.path}:${index + 1}: ${line.trim()}" else null
+                    if (construction.containsMatchIn(line)) "${sources.pathOf(file)}:${index + 1}: ${line.trim()}" else null
                 }
             }
 
@@ -49,10 +52,11 @@ class BodyKeySourceGateTest {
     }
 
     private companion object {
-        private const val MAIN_SOURCE_ROOT = "src/main/kotlin"
-        private const val KEY_SOURCE_PATH = "src/main/kotlin/com/starpiece/typen/core/document/body/BodyKey.kt"
+        /** 키 파일의 패키지(앱 패키지 아래 경로)와 이름. */
+        const val KEY_PACKAGE = "core/document/body"
+        const val KEY_FILE_NAME = "BodyKey.kt"
 
-        /** 스캔한 생산 `.kt` 파일 수의 하한 — 루트가 빗나가 빈 스캔이 통과하는 것을 막는다. */
-        private const val MIN_SCANNED_FILES = 60
+        /** 스캔한 생산 `.kt` 파일 수의 하한 — 실측 577(키 파일 제외)의 여유. 범위가 문서 모델(85)로 좁아지거나 통째로 비는 것을 막는다. */
+        const val MIN_SCANNED_FILES = 400
     }
 }

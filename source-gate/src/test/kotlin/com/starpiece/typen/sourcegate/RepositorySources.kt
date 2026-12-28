@@ -32,10 +32,6 @@ internal class RepositorySources(private val root: File, private val modules: Li
             .also { check(it.isNotEmpty()) { "main 소스에서 패키지 $name 의 Kotlin 파일을 찾지 못했다" } }
     }
 
-    /** 앱에 들어가는 모듈 가운데 순수 Kotlin 모듈 — 빌드 파일이 `typen.kotlin-module` 을 쓴다. */
-    fun pureKotlinModules(): List<String> =
-        shippingModules.filter { "id(\"typen.kotlin-module\")" in stripKotlinComments(buildScripts().getValue(it).readText()) }
-
     /**
      * 모든 모듈의 `src/test` · `src/testFixtures` 와 [TESTING_MODULE] 의 `src/main` 에 있는 Kotlin 파일 — 이 모듈의 main 은
      * 테스트가 쓰는 도구라 테스트 소스로 본다. `src/test` 폴더가 있는데 파일이 없는 모듈이 있으면 실패한다.

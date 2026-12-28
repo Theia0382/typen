@@ -34,8 +34,8 @@ class StuckComposeDispatcherRuleTest : BaseTest() {
         rule.apply(body, Description.createTestDescription("p.Culprit", "leaks")).evaluate()
         assertThat(ran).isEqualTo(1)
 
-        // 앱에서는 Robolectric 이 만든 Application 이 Koin 을 시작해 둔다
-        startKoin { }
+        // 앱의 Application 은 Koin 을 시작해 둔다 — 그렇지 않은 환경에서는 여기서 시작해 같은 상태를 만든다
+        if (GlobalContext.getOrNull() == null) startKoin { }
 
         // 콜백 없이 예약 플래그만 선 상태 = 멈춤
         ComposeDispatcherState.trampolineScheduled = true

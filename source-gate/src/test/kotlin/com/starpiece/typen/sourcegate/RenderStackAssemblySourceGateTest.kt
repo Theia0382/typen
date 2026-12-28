@@ -20,7 +20,8 @@ import java.io.File
  *   참조 `::X`, 선언 `class X(` · import 줄 제외)이나 렌더 인터페이스를 즉석 구현하는 익명 객체(`object : I`)를 가진 파일
  *   집합이 조립 함수 파일 하나와 같다. 조립 토큰 = 렌더 인터페이스 구현 클래스(main 선언에서 뽑는다 — 상위 타입 목록의 어느
  *   자리에 렌더 인터페이스가 있든 새 렌더러 구현이 생기면 자동으로 들어온다) + 측정 사슬(`LayoutEngineImpl` ·
- *   `AndroidTextMeasurement` · `AndroidLineBreaker` · `PaintPool.measurement(`)
+ *   `AndroidTextMeasurement` · `AndroidLineBreaker` · `PaintPool.measurement(`) + 렌더 스택(`RenderStack` — 생성자가 `internal` 이어도 같은
+ *   Gradle 모듈 안에서는 막히지 않으므로 여기서 본다)
  * - **소비 결선**: PDF 내보내기 · 썸네일 생성이 `assembleIsolated(` 를, 편집 스코프가 앱 수명 비트맵 캐시를 넘기는
  *   `assemble(document, imageBitmapCache)` 를 부른다
  * - **재-layout 문서**: 조립 함수가 렌더러를 만들기 전에 문서를 다시 레이아웃해 그 결과를 돌려주고, 편집 스코프가 디스크의 원본이
@@ -41,7 +42,7 @@ class RenderStackAssemblySourceGateTest {
     }
 
     private val constructionTokens: List<Regex> by lazy {
-        (rendererImplementations + MEASUREMENT_CHAIN_CLASSES).map(::constructionOf) + PAINT_POOL_MEASUREMENT
+        (rendererImplementations + MEASUREMENT_CHAIN_CLASSES + RENDER_STACK_CLASS).map(::constructionOf) + PAINT_POOL_MEASUREMENT
     }
 
     @Test
@@ -155,6 +156,9 @@ class RenderStackAssemblySourceGateTest {
         assertThat(ANONYMOUS_RENDERER.containsMatchIn("val r = object : ShapeRenderer {")).isTrue()
         assertThat(ANONYMOUS_RENDERER.containsMatchIn("companion object : Foo {")).isFalse()
         assertThat(ANONYMOUS_RENDERER.containsMatchIn("object Renderers : Foo, ShapeRenderer {")).isFalse()
+        assertThat(constructionOf(RENDER_STACK_CLASS).containsMatchIn("return RenderStack(document = laidOutDocument,")).isTrue()
+        assertThat(constructionOf(RENDER_STACK_CLASS).containsMatchIn("class RenderStack internal constructor(")).isFalse()
+        assertThat(constructionOf(RENDER_STACK_CLASS).containsMatchIn("val stack: RenderStack = assembler.assemble(document)")).isFalse()
         assertThat(PAINT_POOL_MEASUREMENT.containsMatchIn("PaintPool.measurement(fontResolver)")).isTrue()
         assertThat(PAINT_POOL_MEASUREMENT.containsMatchIn(stripKotlinComments("// PaintPool.measurement(x)\n"))).isFalse()
         assertThat(RENDERER_IMPLEMENTATION.find("class Foo(\n    val a: Int,\n) : TextRenderer {")?.groupValues?.get(1)).isEqualTo("Foo")
@@ -200,6 +204,9 @@ class RenderStackAssemblySourceGateTest {
         )
 
         val MEASUREMENT_CHAIN_CLASSES = listOf("LayoutEngineImpl", "AndroidTextMeasurement", "AndroidLineBreaker")
+
+        /** 조립 산출 — 렌더 대상 문서와 렌더 부품 묶음. 조립 함수 밖에서 만들면 조립을 우회한다. */
+        const val RENDER_STACK_CLASS = "RenderStack"
 
         val PAINT_POOL_MEASUREMENT = Regex("""\bPaintPool\.measurement\(""")
 
