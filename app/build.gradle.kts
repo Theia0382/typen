@@ -93,6 +93,32 @@ android {
                     "typen.architecture.sampleSourceRoot",
                     project.layout.projectDirectory.dir("src/test/java").asFile.absolutePath
                 )
+
+                // 구조 검사가 읽는 제품 코드 — 이 모듈과 이 모듈이 implementation 으로 쓰는 모듈(앱에 들어가는 모듈)의 main 소스.
+                // 모듈이 빠지면 그 모듈의 클래스를 가리키는 참조가 풀리지 않아 검사가 실패한다. import 만 바꾼 변경에도 다시 돌도록
+                // 소스를 입력으로 배선한다(stale-pass 차단)
+                val productModules = listOf(project) + project.configurations.getByName("implementation").dependencies
+                    .withType(ProjectDependency::class.java).map { dependency -> checkNotNull(project.rootProject.findProject(dependency.path)) }
+                val productSourceRoots = productModules.flatMap { module ->
+                    listOf("src/main/kotlin", "src/main/java").map(module.projectDir::resolve).filter { root -> root.isDirectory }
+                }
+                it.inputs.files(productSourceRoots)
+                    .withPropertyName("architectureSources")
+                    .withPathSensitivity(PathSensitivity.RELATIVE)
+                // 디버그 소스는 미리보기만 담는지 본다 — 없는 폴더도 입력으로 두어 생기면 다시 돈다
+                it.inputs.files(productModules.map { module -> module.projectDir.resolve("src/debug") })
+                    .withPropertyName("architectureDebugSources")
+                    .withPathSensitivity(PathSensitivity.RELATIVE)
+                val debugSourceRoots = productModules.flatMap { module ->
+                    listOf("src/debug/kotlin", "src/debug/java").map(module.projectDir::resolve).filter { root -> root.isDirectory }
+                }
+                it.systemProperty("typen.architecture.debugSourceRoots", debugSourceRoots.joinToString(",") { root -> root.absolutePath })
+                it.systemProperty("typen.architecture.sourceRoots", productSourceRoots.joinToString(",") { root -> root.absolutePath })
+                it.systemProperty("typen.architecture.moduleDirs", productModules.joinToString(",") { module -> module.projectDir.absolutePath })
+                it.systemProperty(
+                    "typen.architecture.reportDir",
+                    project.layout.buildDirectory.dir("reports/architecture").get().asFile.absolutePath
+                )
             }
         }
     }

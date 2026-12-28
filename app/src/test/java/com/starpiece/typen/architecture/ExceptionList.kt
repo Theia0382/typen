@@ -13,11 +13,7 @@ internal class ExceptionList(lines: List<String>) {
     private val lines: List<String> = lines.filter { it.isNotBlank() }
 
     /** 꼴의 결함 — `파일 -> 이름` 꼴이 아닌 줄, 정렬되지 않았거나 겹친 줄. */
-    fun formatProblems(): List<String> {
-        val malformed = lines.filterNot { LINE.matches(it) }.map { "꼴이 다르다: $it" }
-        val unordered = lines.zipWithNext().filter { (a, b) -> a >= b }.map { (a, b) -> "정렬되지 않았거나 겹친다: $a / $b" }
-        return malformed + unordered
-    }
+    fun formatProblems(): List<String> = SortedLines(LINE).problems(lines)
 
     /** [actual] 가운데 목록에 없는 위반 — 고치거나 목록에 더해야 한다. */
     fun missing(actual: Set<Violation>): List<String> {

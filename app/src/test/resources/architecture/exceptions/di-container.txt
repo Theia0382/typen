@@ -1,0 +1,5 @@
+presentation/compose/screens/editor/EditorDependencies.kt -> org.koin
+presentation/compose/screens/editor/EditorScreen.kt -> org.koin
+presentation/compose/screens/editor/EditorScreenHost.kt -> org.koin
+presentation/compose/screens/editor/EditorSessionParts.kt -> org.koin
+presentation/compose/screens/library/LibraryScreen.kt -> org.koin

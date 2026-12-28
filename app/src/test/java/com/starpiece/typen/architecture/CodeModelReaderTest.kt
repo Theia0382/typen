@@ -57,6 +57,13 @@ class CodeModelReaderTest {
     }
 
     @Test
+    fun `인라인 본문을 옮긴 클래스와 호출 가능 참조도 그 파일의 참조로 푼다`() {
+        val targets = referencesOf("alpha/domain/AlphaCalc.kt").filter { it.source == ReferenceSource.CLASS_FILE }.map { it.target }
+        assertThat(targets).contains("alpha.domain.double")
+        assertThat(code.unresolved.filter { it.startsWith("alpha/domain/AlphaCalc.kt") }).isEmpty()
+    }
+
+    @Test
     fun `const val 은 클래스에 흔적이 없고 import 로만 보인다`() {
         val tools = referencesOf("alpha/adapter/screen/AlphaLimits.kt").filter { it.target == "beta.BetaTools" && it.exact }
         assertThat(tools.map { it.source }).containsExactly(ReferenceSource.IMPORT)

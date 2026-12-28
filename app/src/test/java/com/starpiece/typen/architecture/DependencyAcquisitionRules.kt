@@ -74,7 +74,8 @@ internal class PreviewPlacementRule : ArchitectureRule {
         ReferenceSites(code, layout).all().filter { it.reference.target.startsWith("$PREVIEW.") }
             .mapTo(sortedSetOf(compareBy { it.line })) { Violation(it.file.path, PREVIEW) }
 
-    private companion object {
+    companion object {
+        /** Compose 미리보기 애너테이션의 패키지. */
         const val PREVIEW = "androidx.compose.ui.tooling.preview"
     }
 }

@@ -66,7 +66,8 @@ internal data class RootName(val module: String, val name: String)
  *   방법으로 읽는다. 폴더 바로 아래의 파일은 루트다. `adapter/` 바로 아래의 폴더가 어댑터의 이름이다
  *
  * 앱 패키지 바로 아래의 파일은 [entryPoints] 에 있으면 진입점이고, 앱의 `di` 폴더도 진입점과 같이 본다. 그 밖에 어느 쪽에도
- * 맞지 않는 파일(표에 없는 모듈, 층도 하위 모듈도 아닌 폴더, 목록에 없는 바로 아래 파일)은 배치되지 않은 것이다.
+ * 맞지 않는 파일(표에 없는 모듈, 층도 하위 모듈도 아닌 폴더, 목록에 없는 바로 아래 파일)은 배치되지 않은 것이다. 옮기지 않은
+ * 패키지의 줄이 맞아도 그 자리의 모듈(하위 모듈이면 하위 모듈)이 의존 표에 없으면 배치되지 않은 것이다.
  *
  * @property basePackage 앱 패키지
  * @property placements 옮기지 않은 패키지의 자리
@@ -90,7 +91,7 @@ internal class ModuleLayout(
 
     /** [path] 의 자리. 배치되지 않은 파일이면 `null`. */
     fun placeOf(path: String): Place? {
-        placements.firstOrNull { it.covers(path) }?.let { return it.place }
+        placements.firstOrNull { it.covers(path) }?.let { line -> return line.place.takeIf { it.isEntry || it.unit in dependencies } }
         val parts = path.split('/')
         if (parts.size == 1) return if (parts[0] in entryPoints) Place.ENTRY else null
         if (parts[0] == APP_DI) return Place.ENTRY

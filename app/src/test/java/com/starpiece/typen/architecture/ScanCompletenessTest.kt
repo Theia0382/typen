@@ -43,6 +43,22 @@ class ScanCompletenessTest {
     }
 
     @Test
+    fun `배치 줄의 모듈이 의존 표에 없으면 그 줄의 파일은 배치되지 않은 것이다`() {
+        val stray = ModuleLayout(
+            basePackage = "app",
+            placements = listOf(Placement("old/", Place("gamma", layer = Layer.DOMAIN))),
+            dependencies = layout.dependencies,
+            rootNames = emptySet(),
+            entityModule = "alpha",
+            entities = emptySet(),
+            rootClasses = emptySet(),
+            entryPoints = setOf("Main.kt"),
+        )
+        assertThat(ScanCompleteness(CodeModel(complete, emptySet()), stray).problems())
+            .containsExactly("배치되지 않은 파일: old/A.kt", "클래스가 없는 모듈: alpha")
+    }
+
+    @Test
     fun `선언이 있는데 클래스가 없는 소스는 조짐이고 선언 없는 소스는 아니다`() {
         val files = complete + file("beta/Lost.kt", hasClasses = false) + file("beta/Empty.kt", hasClasses = false, declaresCode = false)
         assertThat(ScanCompleteness(CodeModel(files, emptySet()), layout).problems()).containsExactly("클래스가 없는 소스: beta/Lost.kt")

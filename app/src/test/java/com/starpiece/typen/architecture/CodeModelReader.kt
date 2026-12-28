@@ -7,8 +7,8 @@ import kotlin.metadata.visibility
  * 클래스 파일과 소스에서 [CodeModel] 을 만든다.
  *
  * 1. 소스 파일마다 경로를 정한다([ProductSources])
- * 2. 클래스마다 나온 소스 파일을 찾는다 — 패키지와 클래스 파일이 적은 소스 파일 이름으로. 이름을 적지 않은 클래스는 바깥
- *    클래스의 파일에 붙인다. 소스 목록에 없는 파일에서 나온 클래스(테스트 · test fixtures)는 버린다
+ * 2. 클래스마다 나온 소스 파일을 찾는다 — 패키지와 클래스 파일이 적은 소스 파일 이름으로. 중첩 클래스는 바깥 클래스의
+ *    파일에 붙인다. 소스 목록에 없는 파일에서 나온 클래스(테스트 · test fixtures)는 버린다
  * 3. 파일마다 최상위 선언과 그 종류를 Kotlin 메타데이터로 만든다([KotlinKinds])
  * 4. 클래스가 쓰는 클래스 · 멤버를 최상위 선언으로 바꾼다. 중첩 타입 · 동반 객체 · 람다는 바깥 선언이고, 파일 클래스의
  *    메서드는 그 최상위 함수 · 속성이다(기본 인자의 `$default` 는 떼고 찾는다). 같은 파일 안의 참조는 버린다
@@ -31,10 +31,11 @@ internal class CodeModelReader(
         val sourceFiles = sources.files().associateBy { it.path }
         val all = classes.read().map(BytecodeClass::parse).associateBy { it.name }
         val fileOfClass = HashMap<String, String?>()
+        // 중첩 클래스는 바깥 클래스의 파일에 붙인다 — 인라인 함수의 본문을 옮겨 만든 클래스(`…$$inlined$map$1`)는 소스 파일
+        // 이름으로 그 인라인 함수의 파일을 적는다. 바깥 클래스가 없는 클래스(`ComposableSingletons$XKt`)는 자기가 적은 이름을 쓴다
         fun fileOf(name: String): String? = fileOfClass.getOrPut(name) {
-            val type = all[name]
-            val file = type?.sourceFile?.let { packagePathOf(name) + it }
-            file ?: name.substringBeforeLast('$', "").takeIf { it.isNotEmpty() }?.let { fileOf(it) }
+            val top = name.substringBeforeLast('/') + "/" + name.substringAfterLast('/').substringBefore('$')
+            if (top != name && top in all) fileOf(top) else all[name]?.sourceFile?.let { packagePathOf(name) + it }
         }
         val product = all.values.filter { fileOf(it.name) in sourceFiles }
         val shapes = product.associate { it.name to kinds.shapeOf(it) }
@@ -77,7 +78,9 @@ internal class CodeModelReader(
             val top = owner.substringBefore('$').let { if ('$' in owner.substringAfterLast('/')) it else owner }
             topDeclarations[top]?.let { return Reference(it, file, source, exact = owner == top) }
             val members = fileMembers[owner]
-            if (members != null && use.member != null) {
+            if (members != null) {
+                // 호출 가능 참조(`::foo`)는 파일 클래스를 리터럴로도 적는다 — 함수 호출은 따로 남으므로 멤버 없는 쪽은 버린다
+                if (use.member == null) return null
                 members[use.member.removeSuffix("\$default")]?.let { return Reference(it, file, source, exact = true) }
             }
             unresolved += "$fromFile -> $owner${use.member?.let { ".$it" }.orEmpty()}"

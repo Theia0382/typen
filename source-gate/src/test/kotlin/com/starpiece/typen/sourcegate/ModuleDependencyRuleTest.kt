@@ -5,7 +5,8 @@ import com.google.common.truth.Truth.assertWithMessage
 import org.junit.Test
 
 /**
- * 모듈 사이의 의존이 정해진 방향으로만 흐르는지 빌드 파일로 검사한다.
+ * Gradle 모듈 사이의 의존이 정해진 방향으로만 흐르는지 빌드 파일로 검사한다. Gradle 모듈의 목록과 이 방향은 Overview §4.3 에
+ * 있다. 앱 패키지 아래의 폴더를 모듈로 보는 구조 규칙은 `app` 의 구조 검사(`com.starpiece.typen.architecture`)가 본다.
  *
  * 빌드 파일에 선언하지 않은 모듈은 컴파일러가 보지 못하므로, 선언만 규칙을 지키면 코드도 지킨다. 순환은 Gradle 이 막는다.
  *
@@ -15,7 +16,7 @@ import org.junit.Test
  *   그 둘과 같은 기능 안의 모듈만 쓴다. 아무도 `app` 을 쓰지 않는다
  * - `editor` 아래의 모듈들은 한 기능이다. 그 밖의 최상위 모듈(`library` 등)은 저마다 한 기능이다
  * - 서로 다른 기능 사이의 의존은 상대가 공개한 포트만 쓰거나 화면 조립 모듈이 이어 붙이는 경우만 허용하고,
- *   [ALLOWED_FEATURE_DEPENDENCIES] 에 올린다. 이유는 Overview §4 에 적는다
+ *   [ALLOWED_FEATURE_DEPENDENCIES] 에 올린다. 이유는 Overview §4.3 에 적는다
  * - 도구 모듈([RepositorySources.TOOLING_MODULES])은 앱의 모듈을 쓰지 않는다. 앱의 모듈은 `source-gate` 의 test fixtures 를
  *   테스트 구성에서만 쓸 수 있다
  * - 테스트 환경 모듈([RepositorySources.TESTING_MODULE])은 앱에 들어가지 않으므로 테스트 구성에서만 쓴다. `core` 의 모듈을 알기

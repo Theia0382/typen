@@ -1,0 +1,3 @@
+application/viewmodel/element/ElementClipboardController.kt -> application.viewmodel.EditorViewModel
+application/viewmodel/element/ElementTransformController.kt -> application.viewmodel.EditorViewModel
+application/viewmodel/element/LassoSelectionController.kt -> application.viewmodel.EditorViewModel
