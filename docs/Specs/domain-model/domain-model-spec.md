@@ -1255,7 +1255,7 @@ I-FP2 / I-FP4 는 코드 ID 문자열 없음 — 절차는 [layout-engine Spec �
 | [ADR-0304](../../Decisions/ADR-0304-획강조글로우면경로는획원점기준좌표로펼쳐같은모양이면재사용하고위치는그릴때옮긴다.md) | 획 강조 글로우 면 경로는 획 원점 기준 좌표로 펼쳐 같은 모양이면 재사용하고 위치는 그릴 때 옮긴다 | §12.2 I-SP2(I-SP1 대체) — 화면 강조 글로우의 원점 따로 옮김 예외 |
 | [ADR-0306](../../Decisions/ADR-0306-획잉크경계는LOD렌더곡선의제어점상한으로element만으로산출한다.md) | 획 잉크 경계는 LOD 렌더 곡선의 제어점 상한으로 element 만으로 산출한다 | §3.9 `inkBoundsEmu` 획 갈래(ADR-0300 결정 2 의 획 경계 산식 부분 대체) · 용어 표 "잉크 경계" |
 | [ADR-0309](../../Decisions/ADR-0309-도형그리기끝점clamp는배치산식한함수가하고사각형clamphelper는domain에둔다.md) | 도형 그리기 끝점 clamp 는 배치 산식 한 함수가 하고 사각형 clamp helper 는 domain 에 둔다 | §3.13.2 `PointEMU.clampTo` — 사각형 축별 clamp helper 가 domain 점 타입의 멤버인 근거 |
-| [ADR-0321](../../Decisions/ADR-0321-앱패키지아래의폴더를모듈로삼고모듈안에서층을나눈다.md) | 앱 패키지 아래의 폴더를 모듈로 삼고 모듈 안에서 층을 나눈다 | §10 — 본 모델의 코드가 지금 다른 모듈에 의존하지 않는 Gradle 모듈(`core/document`)이고 앱 코드를 한 모듈로 합칠 때까지 남는 근거, 문서 엔티티가 문서 모듈(`document`) 밖으로 나가지 않는 규칙의 근거 |
+| [ADR-0321](../../Decisions/ADR-0321-앱패키지아래의폴더를모듈로삼고모듈안에서층을나눈다.md) | 앱 패키지 아래의 폴더를 모듈로 삼고 모듈 안에서 층을 나눈다 | §10 — 본 모델의 코드(`core/document`)가 같은 모듈의 다른 하위 모듈을 쓰지 않는 하위 모듈 `document/model` 인 근거, 문서 엔티티가 문서 모듈(`document`) 밖으로 나가지 않는 규칙의 근거 |
 
 ---
 
@@ -1301,7 +1301,7 @@ I-FP2 / I-FP4 는 코드 ID 문자열 없음 — 절차는 [layout-engine Spec �
 
 ### 10.2 Outbound — 의존하는 타 모듈 API [계약]
 
-모델 필드가 보유하지만 정의 정본이 다른 모듈의 Spec 에 있는 타입이다. 본 문서는 모델이 이 타입들을 보유한다는 사실만 적는다. 코드는 모두 문서 모듈(`core/document`) 안에 있고, 이 모듈은 다른 Gradle 모듈에 의존하지 않는다 — 빌드 파일에 모듈 의존을 더하면 `source-gate/src/test/kotlin/com/starpiece/typen/sourcegate/ModuleDependencyRuleTest.kt:ModuleDependencyRuleTest` 가 실패한다.
+모델 필드가 보유하지만 정의 정본이 다른 모듈의 Spec 에 있는 타입이다. 본 문서는 모델이 이 타입들을 보유한다는 사실만 적는다. 코드는 모두 문서 모듈(`core/document`) 안에 있고, 이 하위 모듈(`document/model`)은 같은 모듈의 다른 하위 모듈을 쓰지 않는다 — 쓰면 구조 검사의 `module-dependency` 가 실패한다(의존 표 `app/src/test/java/com/starpiece/typen/architecture/TypenModuleLayout.kt:TypenModuleLayout`). 문서 모듈 밖으로 열린 의존은 `logging` 하나이고 이 하위 모듈은 그것도 쓰지 않는다.
 
 | 타입 | 소유 모듈 (정의 정본) | 코드 대응 |
 |---|---|---|

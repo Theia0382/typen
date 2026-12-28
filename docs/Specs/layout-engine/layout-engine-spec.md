@@ -64,8 +64,8 @@ LayoutEngine 은 Domain Model 의 정적 구조 위에서 다음 동적 동작�
 
 ### 1.3 핵심 설계 원칙 [계약]
 
-- **순수 Kotlin 모듈**: `LayoutEngine` 인터페이스와 `LayoutEngineImpl` 구현체(협력 객체 패키지 `core.layout.engine` 포함) 모두 순수 Kotlin 모듈 `core/layout` 에 있어 `android.*` / `androidx.*` 를 쓰면 컴파일되지 않습니다. 좌표는 자체 `RectEMU` / `PointEMU` 만 사용합니다. 코드 대응: `app/src/main/java/com/starpiece/typen/core/layout/LayoutEngineImpl.kt:LayoutEngineImpl`.
-- **측정·줄바꿈 추상화**: 텍스트 폭 / 높이 / baseline 측정은 `ITextMeasurement` 로, 줄 분할은 `ILineBreaker` 로 위임합니다. 두 인터페이스는 `core/layout` 에 정의되지만 **구현체는 Android 모듈 `core/typography`** 에 있습니다 (`AndroidTextMeasurement` / `AndroidLineBreaker`) — 줄 분할 알고리즘 자체가 `core/layout` 안에서 실행된다는 뜻이 아닙니다 (§13.3 / §13.4).
+- **Android 비의존**: `LayoutEngine` 인터페이스와 `LayoutEngineImpl` 구현체(협력 객체 패키지 `core.layout.engine` 포함) 모두 엔티티 층인 `core/layout` 에 있어 `android.*` / `androidx.*` 를 쓰면 구조 검사의 `layer-direction` 이 실패합니다. 좌표는 자체 `RectEMU` / `PointEMU` 만 사용합니다. 코드 대응: `app/src/main/java/com/starpiece/typen/core/layout/LayoutEngineImpl.kt:LayoutEngineImpl`.
+- **측정·줄바꿈 추상화**: 텍스트 폭 / 높이 / baseline 측정은 `ITextMeasurement` 로, 줄 분할은 `ILineBreaker` 로 위임합니다. 두 인터페이스는 `core/layout` 에 정의되지만 **Android 구현체는 `core/typography`** 에 있습니다 (`AndroidTextMeasurement` / `AndroidLineBreaker`) — 줄 분할 알고리즘 자체가 `core/layout` 안에서 실행된다는 뜻이 아닙니다 (§13.3 / §13.4).
 - **EMU 단위**: 모든 좌표 / 기하 / 측정 값은 EMU 입니다. 변환 상수의 SSoT 는 `app/src/main/java/com/starpiece/typen/core/document/geometry/CoordinateSystem.kt:CoordinateSystem`.
 - **PermanentPage 별 격리**: 한 PermanentPage 의 reflow 는 자기 흐름과 자식 EphemeralPage 들로만 cascading 합니다. 다른 PermanentPage 에 영향 0.
 - **연쇄 (cascading) 알고리즘**: 자동 생성 / 자동 소멸 / reflow 모두 boundary 수렴 시까지 자기 자식 chain 안에서 반복합니다.
@@ -1560,9 +1560,9 @@ data class ParagraphSliceEntry(
 )
 ```
 
-### 13.2 LayoutEngineImpl (순수 Kotlin 모듈 `core/layout`) [계약]
+### 13.2 LayoutEngineImpl (`core/layout`) [계약]
 
-LayoutEngine 의 표준 구현체. 순수 Kotlin 모듈 `core/layout` 에 위치하며, `android.graphics.*` 등 플랫폼 타입에 의존하지 않습니다. 상태를 갖지 않고 `core.layout.engine` 의 internal 협력 객체를 조립해 위임하는 파사드입니다.
+LayoutEngine 의 표준 구현체. Android 를 쓰지 않는 `core/layout` 에 위치하며, `android.graphics.*` 등 플랫폼 타입에 의존하지 않습니다. 상태를 갖지 않고 `core.layout.engine` 의 internal 협력 객체를 조립해 위임하는 파사드입니다.
 
 ```kotlin
 class LayoutEngineImpl(
@@ -1819,7 +1819,7 @@ interface ILineBreaker {
 | [ADR-0300](../../Decisions/ADR-0300-묶음선택은한페이지소유이며이동은비악화벽과포인터기준페이지전환을따르고변경은다건원자명령하나다.md) | 묶음 선택은 한 페이지 소유이며 이동은 비악화 벽과 포인터 기준 페이지 전환을 따르고 변경은 다건 원자 명령 하나다 | §19.7 묶음 이동 산식(허용 초과량 · 페이지 전환 뒤 0) |
 | [ADR-0308](../../Decisions/ADR-0308-element조작이페이지벽에막히면막힌변의접촉구간을파랑네온으로잠깐밝힌다.md) | element 조작이 페이지 벽에 막히면 막힌 변의 접촉 구간을 파랑 네온으로 잠깐 밝힌다 | §19 머리의 막힌 변 판정 · §19.3 `WallSlide.blocked` · §19.7 `BundleMove.blocked` · §19.8 `blockedSides` · §19.9 막힌 변 |
 | [ADR-0309](../../Decisions/ADR-0309-도형그리기끝점clamp는배치산식한함수가하고사각형clamphelper는domain에둔다.md) | 도형 그리기 끝점 clamp 는 배치 산식 한 함수가 하고 사각형 clamp helper 는 domain 에 둔다 | §19.9 `drawingEndpoint` 와 `PointEMU.clampTo` 의 domain 거처 |
-| [ADR-0321](../../Decisions/ADR-0321-앱패키지아래의폴더를모듈로삼고모듈안에서층을나눈다.md) | 앱 패키지 아래의 폴더를 모듈로 삼고 모듈 안에서 층을 나눈다 | 레이아웃 계산(`core/layout`)과 그 Android 구현(`core/typography`)이 지금 다른 Gradle 모듈에 있고 의존이 한 방향인 근거(§1.3 · §13.3 · §13.4) — 목표 구조에서 계산은 문서 모듈의 하위 모듈 `layout`, Android 구현은 `typography` 모듈이다 |
+| [ADR-0321](../../Decisions/ADR-0321-앱패키지아래의폴더를모듈로삼고모듈안에서층을나눈다.md) | 앱 패키지 아래의 폴더를 모듈로 삼고 모듈 안에서 층을 나눈다 | 레이아웃 계산(`core/layout`)과 그 Android 구현(`core/typography`)의 의존이 한 방향인 근거(§1.3 · §13.3 · §13.4) — 목표 구조에서 계산은 문서 모듈의 하위 모듈 `layout`, Android 구현은 `typography` 모듈이다 |
 
 ---
 

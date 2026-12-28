@@ -75,7 +75,7 @@ Renderer 는 Domain Model + LayoutEngine 의 결과 위에서 다음 시각화 �
 - **EMU 입력 / 매체별 출력**: Renderer 의 input 좌표는 EMU. 매체별 단위 (screen px / PDF point / thumbnail px) 래스터 변환은 `RenderMediaContext.dpi`(래스터 DPI) 만으로 결정. 입력 EMU 를 만든 텍스트 측정은 정준 DPI 에서 수행되어 LayoutEngine 결과로 들어오므로, 래스터 DPI 는 line 격자를 바꾸지 않음.
 - **좌표 변환 단일 권위**: page-local EMU ↔ 매체 px 의 스칼라 변환 권위는 `CoordinateSystem` (§8.4), page-local px 을 content px 공간의 제자리로 옮기는 **페이지 원점 병진**(주축 누적 · 교차축 문서 최대 길이 중심축 정렬 — 페이지 배열 축 §25)의 산출 권위는 `ViewportManagerImpl` (§3.4·§11.9.4 — 기존 구현체 안의 단일 순회, 캐시 없음), content px ↔ screen px 의 zoom/pan 변환 권위는 `TransformState` (§8.6). 이 권위들 외 신규 변환 layer 를 도입하지 않음 (§8.6 INV-F).
 - **Sub-renderer SRP**: Text / Stroke / Shape / Image / Background 각각 독립 인터페이스. 새 element 종류는 sub-renderer 인터페이스·구현 추가와 함께 분배 갈래 · `DefaultPageRenderer` 생성자 인자 · 렌더 스택 조립 함수(Editor · PDF · 썸네일 공통 — §11.10)를 고친다 — 분배는 포괄 갈래 없는 분기라 누락이 컴파일 오류로 드러난다. 전체 지점은 [element 종류 추가 가이드](../../Guidelines/element종류추가가이드.md).
-- **문서 모델과 레이아웃의 순수성**: Renderer 인터페이스는 Android 모듈 `core/rendering` 에 있다 (`app/src/main/java/com/starpiece/typen/core/rendering/`). Renderer 자체는 Android Canvas / Paint / Path API 를 사용한다. `core/document` 와 `core/layout` (Document / Page / TextFlow / Paragraph / `CoordinateSystem` / `TransformState`) 은 플랫폼 의존 0.
+- **문서 모델과 레이아웃의 순수성**: Renderer 인터페이스는 Android 를 쓰는 `core/rendering` 에 있다 (`app/src/main/java/com/starpiece/typen/core/rendering/`). Renderer 자체는 Android Canvas / Paint / Path API 를 사용한다. `core/document` 와 `core/layout` (Document / Page / TextFlow / Paragraph / `CoordinateSystem` / `TransformState`) 은 플랫폼 의존 0.
 - **PDF 시각 동등성**: Screen / PDF / Thumbnail 모두 동일 entry point + 동일 LayoutEngine cache + 동일 폰트 + 동일 결정론적 Brush 사용. 매체별 차이는 래스터 DPI 만 — 측정은 정준 DPI 라 line 격자 · 쪽수까지 매체 공통.
 
 ### 1.4 관련 명세 [위임]
@@ -1027,7 +1027,7 @@ Matrix 기반 일괄 변환은 채택하지 않는다 — Android Canvas API 의
 1. **Paint 속성 비대칭**: `Canvas.concat(matrix)` 는 draw 좌표만 변환하고 `Paint.textSize`, `Paint.strokeWidth`, `DashPathEffect` interval 은 변환하지 않는다. Matrix 적용 시 Paint 속성의 별도 pixel 변환이 강제되어 이중 변환 경로가 발생한다.
 2. **StrokePathGenerator pixel-first 알고리즘**: EMU → pixel 변환 후 Catmull-Rom 보간 + variable-width outline 을 pixel 공간에서 수행한다. halfWidth (pixel) 와 좌표 (EMU) 가 혼재하면 법선 벡터 정규화가 왜곡되므로 Matrix 기반 접근과 호환되지 않는다.
 3. **DRY / SSoT**: `CoordinateSystem.emuToPixel` 단일 함수가 모든 sub-renderer 의 EMU → 매체 단위 변환을 담당한다. 변환 경로가 단일화되어 DRY 를 보장한다.
-4. **Clean Architecture**: `CoordinateSystem` 은 순수 Kotlin 모듈 `core/document` 에 있어 모든 모듈이 쓸 수 있다. `android.graphics.Matrix` 는 Android 타입이라 이 모듈에 정의할 수 없다.
+4. **Clean Architecture**: `CoordinateSystem` 은 Android 를 쓰지 않는 문서 모델(`core/document`)에 있어 모든 모듈이 쓸 수 있다. `android.graphics.Matrix` 는 Android 타입이라 이 패키지에 둘 수 없다(구조 검사의 `layer-direction`).
 
 매체별 분기 (`Screen/Thumbnail` vs `Pdf`) 는 래스터 `dpi` 값 차이로 자연 흡수된다. PDF 매체에서 `dpi = 72f` 를 전달하면 Screen 공식 (`emu * dpi / EMU_PER_INCH`) 이 PDF 공식 (`emu / EMU_PER_PT`) 과 동일한 결과를 산출한다 (`72 / 914400 = 1 / 12700`).
 

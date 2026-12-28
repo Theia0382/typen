@@ -1357,7 +1357,7 @@ dp 규격 값의 정본은 `ElementHandleMetrics` · `SelectionHandleMetrics` �
 | [ADR-0310](../../Decisions/ADR-0310-편집화면의이웃페이지사이에간격을두고간격안포인터는가까운페이지의사각형밖으로처분한다.md) | 편집 화면의 이웃 페이지 사이에 간격을 두고, 간격 안 포인터는 가까운 페이지의 사각형 밖으로 처분한다 | §15.4 현재 페이지의 소속 띠 경계 · §16.1 배치 고스트 누르기 행의 간격 표지 · 끌기 행의 간격 중간점 band |
 | [ADR-0311](../../Decisions/ADR-0311-편집화면페이지chrome은그림자없이용지바로바깥화면1px테두리만그린다.md) | 편집 화면 페이지 chrome 은 그림자 없이 용지 바로 바깥의 화면 1 px 테두리만 그린다 | §14.1 3항 페이지 chrome 레이어의 용지 바로 바깥 화면 1 px 띠 · 배율 파생 상태 · pinch 프레임에만 재기록, §14.2 본문 Canvas 아래 행 |
 | [ADR-0315](../../Decisions/ADR-0315-편집입력의실행은책임별처리기가하고액션라우터와그리기루프는하나씩이다.md) | 편집 입력의 실행은 책임별 처리기가 하고 액션 라우터와 그리기 루프는 하나씩이다 | §14.1 6항 입력 어댑터 · §15.2 제스처 writer · §21 입력 어댑터 위치 — 어댑터 안의 구조와 의존 방향은 [Gesture Spec](../gesture/gesture-spec.md) §1.1 |
-| [ADR-0318](../../Decisions/ADR-0318-Compose를쓰지않는모듈의불변클래스는목록으로알린다.md) | Compose 를 쓰지 않는 모듈의 불변 클래스는 목록으로 알린다 | composable 이 받는 문서 모듈의 값 타입을 Compose 컴파일러가 안정하다고 보는 근거 — `config/compose-stability.conf` |
+| [ADR-0323](../../Decisions/ADR-0323-Compose안정성은컴파일러의판정만쓴다.md) | Compose 안정성은 컴파일러의 판정만 쓴다 | composable 이 받는 문서 모듈의 값 타입을 Compose 컴파일러가 직접 판정하는 근거 — 안정성 목록을 두지 않는다 |
 
 ---
 

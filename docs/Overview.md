@@ -4,7 +4,7 @@ Typen 시스템 전체의 조망 문서다. 제품 목표·시스템 경계·모
 
 본문은 모듈명과 문서 링크까지만 내려간다 — 클래스 구조·알고리즘·API 시그니처는 여기서 서술하지 않는다. 코드에 직접 대응하는 것은 **§4 모듈 표의 코드 패키지 경로 열**과 **§5 표의 코드 대응 열** 둘뿐이며, 이 둘은 문서 게이트의 기계 검사 대상이다.
 
-경로 표기: §4 의 코드 패키지 경로는 앱 패키지 `com.starpiece.typen` 아래의 **패키지 디렉토리**이고(어느 Gradle 모듈에 있는지는 §4.3), §5 의 코드 대응은 코드 저장소 루트 기준 **파일 경로 + 심볼**(`{경로.kt:심볼}`)이다.
+경로 표기: §4 의 코드 패키지 경로는 앱 패키지 `com.starpiece.typen` 아래의 **패키지 디렉토리**이고(앱 코드는 모두 Gradle 모듈 `app` 에 있다 — §4.3), §5 의 코드 대응은 코드 저장소 루트 기준 **파일 경로 + 심볼**(`{경로.kt:심볼}`)이다.
 
 ---
 
@@ -185,7 +185,7 @@ flowchart TB
 - **수식은 인라인 수식과 블록 수식 문단으로 결선되어 있다.** 수식의 결과 모델과 조판 포트는 문서 모듈에 있고(`core/document/formula`), 이 지도의 수식은 엔진 어댑터 · 렌더러 · 편집 패널과 열기 채움이다. 모듈 밖에서 이것을 import 하는 것은 UI 조립(편집 화면 열기 채움 · 수식 편집 패널의 보유자 · 상태 · 카드 결선 — 8건, UI → FM)과 배선 모듈이다. 조판 포트의 기본값과 결과 구조 검사는 문서 모듈에 있어 Editor 와 저장·직렬화는 이것을 import 하지 않는다. 수식이 import 하는 것은 Document Model(결과 모델 · 수식 조각 · 문서 값 · 좌표 환산 — 59건, FM → DM), Editor(수식 편집 패널의 반영 명령 · 결과 · 수식 자리 · 선택 순서 — 7건, FM → ED. 편집 ViewModel 을 받는 1건은 명령 dispatch 쪽), 렌더 파이프라인(sub-renderer interface · 매체 문맥 · 선 Paint 구성 · 패널 미리보기의 수식 렌더러 — 6건, FM → RP), Layout(폰트 자산 경로 · 래스터 역할 · 패널 미리보기의 dpi 환산 — 4건, 임계 미만) · 로깅 추상이다.
 - **APP → LB 는 자동 저장 오케스트레이션이 만든다.** `application/autosave` 의 `AutoSaveController`/`AutoSaveDeps`/`SavingState` 가 `LibraryRepository`·`SaveFailureStore`·`RecoverySnapshotStore`(저장 실패 시점 편집 스냅샷의 격리 보존 포트)·`LibraryItem`·`SaveFailureReason`(저장 실패 원인 — 분류 · 진단 코드) 을 import 한다(13건).
 - **DI·로깅 기반은 화살표를 그리지 않는다.** 배선 모듈은 거의 모든 모듈을 참조하므로 선을 그리면 지도가 읽히지 않는다.
-- **Document Model 에서 나가는 화살표는 없다.** `core/document` 는 다른 모듈에 의존하지 않는 Gradle 모듈이다(§4.3). 다른 모듈의 타입을 쓰면 컴파일되지 않는다. 좌표 값 타입과 변형 표현도 이 모듈에 있어, Layout 과 수식은 문서 모델을 한 방향으로만 쓴다(정의 정본은 §4.2 하단 참조 — 각각 Domain Model Spec §3.13 · Shape Spec §2.6).
+- **Document Model 에서 나가는 화살표는 없다.** `core/document` 는 문서 모듈의 하위 모듈 `model` 이고 같은 모듈의 다른 하위 모듈을 쓰지 못한다(§4.4 — 쓰면 구조 검사가 실패한다). 문서 모듈 밖으로 열린 의존은 `logging` 하나이고 이 하위 모듈은 그것도 쓰지 않는다. 좌표 값 타입과 변형 표현도 이 모듈에 있어, Layout 과 수식은 문서 모델을 한 방향으로만 쓴다(정의 정본은 §4.2 하단 참조 — 각각 Domain Model Spec §3.13 · Shape Spec §2.6).
 - **일부 모듈은 여러 레이어에 걸친다** (Library · Image · Handwriting · Shape · Export · 사용자 설정 · Layout · 제스처 엔진 · 수식). 지도에서는 주 소재 레이어에 두고, 실제 분포는 아래 표의 코드 패키지 경로 열이 보여준다.
 - 모듈 내부 구조(클래스 · 협력 관계)는 그리지 않는다. 그 지식은 모듈 Spec 과 코드가 소유한다.
 
@@ -209,7 +209,7 @@ flowchart TB
 | Library | 다중 문서 관리(CRUD · Import / Export) · 자가 복구 인덱스 · 썸네일 생성과 캐시 · 저장 실패 사실 기록(SaveFailureStore) · 저장 실패 시점 편집 스냅샷 격리 보존(RecoverySnapshotStore — 본 `.typen` 과 분리된 사이드카) · 항목별 마지막 뷰포트 앵커의 앱 로컬 영속(ViewportAnchorStore — 본 `.typen` 과 분리된 사이드카)과 그 앱 수명 보유(ViewportAnchorController) · 항목별 페이지 배열 축(이 문서만의 방향)의 앱 로컬 영속(PageFlowAxisStore — 사이드카)과 그 앱 수명 보유(PageFlowAxisController) | `domain/library`, `data/library`, `application/library`(Library 화면 상태 보유자 포함), `presentation/library`, 썸네일 메모리 캐시는 Library 화면 패키지 `presentation/compose/screens/library` | [Library Spec](Specs/library/library-spec.md) — 저장 실패 스냅샷 복구 사슬의 재진입 게이트·표출 계약은 [Editor Spec](Specs/editor/editor-spec.md) §21 이, 뷰포트 앵커의 캡처·초기 배치 복원은 [Renderer Spec](Specs/renderer/renderer-spec.md) §24 가 규정 |
 | 저장·직렬화 | `.typen` 컨테이너 읽기 / 쓰기(4.1 쓰기 · 2.x / 3.x · 4.x 읽기 — 4.x 는 3.0 컨테이너), 원자적 쓰기 · 체크섬, 경로 기반 파일 I/O, 문서 저장소 구현, 열린 3.0 컨테이너의 세션과 세션 본문 저장소, 클립보드 앱 전용 표현(흐름 조각) 직렬화 | `core/storage` | [Storage Spec](Specs/storage/storage-spec.md) (문서 저장소 · 파일 연산 · 원자 쓰기 · 직렬화기 구현). wire 형식은 [.typen 형식 Spec](Specs/file-format/file-format-spec.md) |
 | 사용자 설정 | 문서와 무관하게 앱 재시작을 넘어 유지되는 앱 전역 값의 영속(팔레트 최근 사용 색 · 문서별 값이 없는 문서를 여는 앱 기본 페이지 배열 축) — 목록 규칙의 순수 정책과 설정별 저장소 포트, 사용자 설정 파일의 typed DataStore 구현, 관찰 공유 · 기록 수명 · I/O 예외 흡수를 맡는 설정별 앱 수명 보유자. 문서 상태가 아니며 편집 명령을 거치지 않는다 | `domain/preferences`, `data/preferences`, `application/preferences` | [사용자 설정 Spec](Specs/preferences/preferences-spec.md) (목록 규칙 · 영속 · 앱 수명 보유자). 팔레트 최근 사용 색의 표시 · 기록 시점 · 공급 경로는 [Editor Spec](Specs/editor/editor-spec.md) §29 가 규정 |
-| DI·로깅 기반 | Koin 모듈 배선과 편집기 스코프, 로깅 추상과 그 Android 구현 | `di`, `platform/logging/api`, `platform/logging/android` | [Foundation Spec](Specs/foundation/foundation-spec.md) |
+| DI·로깅 기반 | Koin 모듈 배선과 편집기 스코프, 로깅 추상과 그 Android 구현 | `di`, `platform/logging` (`platform/logging/api`, `platform/logging/android`) | [Foundation Spec](Specs/foundation/foundation-spec.md) |
 | 수식 | typst 수식 소스 하나를 엔진과 무관한 조판 결과로 바꾸는 조판 포트와 결과 모델 · 폰트 정체 · digest 산식, 내장 typst 엔진(Rust 네이티브 라이브러리 — 샌드박스 · 작업자 · 시간 제한 · 실패 종류)을 감싼 어댑터, 조판 결과를 Canvas 에 그리는 수식 렌더러, 편집 화면 열기의 결과 채움 · 엔진 선적재, 수식 편집 패널(미리보기 단계 조판 · 문서 반영 보유자와 카드), 엔진 판 · 수식 폰트 고정과 엔진 고지 생성. 인라인 수식 · 블록 수식 문단의 문서 모델 · 레이아웃 · 렌더 · 편집 계약은 각 모듈 Spec 이 소유한다 | `core/document/formula`, `core/formula`, `presentation/formula`(편집 패널), `application/formula`, Rust 크레이트 `app/src/main/rust/typen-formula` | [수식 Spec](Specs/formula/formula-spec.md) |
 
 문서 열의 "문서 없음" 은 공백의 명시다 — 공백은 지도에 있어야 발견된다. 그런 모듈의 정본은 코드와 KDoc 뿐이며, Spec 신설은 [Specs 인덱스](Specs.md)가 관리한다.
@@ -220,36 +220,15 @@ flowchart TB
 
 ### 4.3 Gradle 모듈
 
-위 표의 모듈은 책임의 구분이고, Gradle 모듈은 컴파일러가 의존을 막는 구분이다. 앱 코드는 Gradle 모듈 하나로 합치기로 했고([ADR-0321](Decisions/ADR-0321-앱패키지아래의폴더를모듈로삼고모듈안에서층을나눈다.md)) 목표 모듈은 §4.4 에 있다. 합칠 때까지 지금의 Gradle 모듈과 그 의존 방향이 남는다 — 방향은 의존 규칙 검사(`source-gate/src/test/kotlin/com/starpiece/typen/sourcegate/ModuleDependencyRuleTest.kt:ModuleDependencyRuleTest`)가 빌드 파일로 보고, 앱에 들어가지 않는 모듈과 테스트 전용 모듈의 규칙은 [ADR-0319](Decisions/ADR-0319-platform묶음을두고로깅을인터페이스와Android구현모듈로나눈다.md) 가 정한다. 이 절은 지금의 목록을 적는다. 모듈 목록의 정본은 `settings.gradle.kts` 다.
+위 표의 모듈은 책임의 구분이고, 앱 코드는 모두 Gradle 모듈 하나(`app`)에 있다([ADR-0321](Decisions/ADR-0321-앱패키지아래의폴더를모듈로삼고모듈안에서층을나눈다.md)). 모듈 사이의 경계는 컴파일러가 아니라 구조 검사가 지킨다(§4.4). 빌드 방식 · 테스트 도구의 자리 · 컴파일러가 하던 보장을 대신하는 검사는 [ADR-0324](Decisions/ADR-0324-앱코드를합친뒤Android모듈은내장Kotlin으로컴파일하고테스트도구는앱의테스트소스에둔다.md) 가 정한다. 모듈 목록의 정본은 `settings.gradle.kts` 다.
 
 | Gradle 모듈 | 담는 것 | 의존하는 모듈 | 앱에 들어가는가 |
 |---|---|---|---|
-| `platform/logging/api` | 로그 인터페이스와 무동작 구현. 순수 Kotlin 이다 | 없음 | 들어간다 |
-| `platform/logging/android` | 로그의 Android 구현과 빌드별 출력 하한 | `platform/logging/api` | 들어간다 |
-| `core/document` | 문서 모델과 그 값 타입(좌표 · 획 · 도형 · 이미지 스타일 · 수식 조판 결과), 본문 저장소 포트, 문서 저장소 포트. 순수 Kotlin 이다 | 없음 | 들어간다 |
-| `core/layout` | 페이지 분배 · 줄 배치 · hit test · 배치와 자르기 산식. 순수 Kotlin 이다 | `core/document`, `platform/logging/api` | 들어간다 |
-| `core/typography` | 텍스트 측정 · 줄바꿈의 Android 구현, Paint · Typeface 자원, 폰트 파일 | `core/layout` | 들어간다 |
-| `core/rendering` | 렌더 파이프라인과 손글씨 · 도형 · 이미지 렌더러, 렌더 스택 조립, 비트맵 캐시, 이미지 축소와 수용 | `core/typography`, `platform/logging/android` | 들어간다 |
-| `core/formula` | 내장 typst 엔진의 어댑터와 수식 렌더러, Rust 크레이트 | `core/rendering`, `platform/logging/api` | 들어간다 |
-| `core/storage` | `.typen` 읽기 / 쓰기, 파일 I/O, 문서 저장소 구현, 열린 컨테이너의 세션 | `core/document`, `platform/logging/api` | 들어간다 |
-| `core/ui` | 테마, 둘 이상의 화면이 쓰는 컴포넌트와 Compose 도구, 결과 알림 | `core/document`, `core/typography`, `platform/logging/android` | 들어간다 |
-| `app` | 아직 나누지 않은 나머지 전부 | `core` 와 `platform` 의 위 모듈 전부. 테스트는 `source-gate` 의 test fixtures 도 쓴다 | 들어간다 |
-| `core/testing` | Robolectric 테스트의 공용 베이스와 실행 환경 설정. 다른 모듈은 테스트 구성에서만 쓴다 | `core/document`(test fixtures) | 아니다 |
+| `app` | 앱 코드 전부(앱 패키지 아래의 모듈 폴더와 진입점), 폰트 자산, 수식 엔진의 Rust 크레이트, 단위 · 계측 테스트와 테스트 도구 | 테스트 구성에서 `source-gate` 의 test fixtures | 들어간다 |
 | `source-gate` | 저장소 전체의 소스 · 빌드 파일을 읽는 테스트 | 없음 | 아니다 |
 | `benchmark` | 프레임 측정(패키지 `macrobenchmark`) | `app` 을 설치해 잰다 | 아니다 |
 
-"의존하는 모듈"은 빌드 파일에 직접 선언한 것이다. 선언한 모듈이 내보이는 모듈(`api`)도 함께 보인다 — 예: `core/rendering` 은 `core/typography` 를 거쳐 레이아웃과 문서 모델을 쓴다.
-
-```
-app ─▶ core/formula ─▶ core/rendering ─▶ core/typography ─▶ core/layout ─▶ core/document
- ├───▶ core/ui ─▶ core/typography · core/document
- └───▶ core/storage ─▶ core/document
-
-platform/logging/api       ◀─ core/layout · core/formula · core/storage · platform/logging/android · app
-platform/logging/android   ◀─ core/rendering · core/ui · app
-```
-
-**Gradle 모듈 사이 기능 의존의 예외**는 없다(의존 규칙 검사의 허용 목록이 비어 있다). 생기면 이 자리에 이유를 적고 그 허용 목록에 올린다.
+허용하는 프로젝트 의존은 `app` 이 `source-gate` 의 test fixtures 를 테스트 구성에서 쓰는 것 하나다 — 의존 규칙 검사(`source-gate/src/test/kotlin/com/starpiece/typen/sourcegate/ModuleDependencyRuleTest.kt:ModuleDependencyRuleTest`)가 빌드 파일로 본다.
 
 **경로 표기** — 이 문서와 Spec 이 `domain/editor` · `core/document/model` 처럼 짧게 적은 것은 앱 패키지 `com.starpiece.typen` 아래의 패키지 경로다. 파일 경로는 저장소 루트부터 적는다.
 

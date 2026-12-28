@@ -55,3 +55,4 @@ A 는 사유가 사라진 두 갈래와 사본 231개를 그대로 남긴다. C 
 - 확정 경로: 승인 게이트 ① D2 = B (2026-10-07)
 - 관련 결정: [ADR-0205](ADR-0205-단위테스트JVM의빌드설정toolchain고정과property교차실행.md) (같은 이슈의 테스트 JVM 고정)
 - 후속 기록 (2026-12-27): 하네스 SDK 의 정본인 `robolectric.properties` 가 `core/testing/src/main/resources/` 로 갔다. 모든 모듈의 Robolectric 테스트가 이 파일 하나를 읽는다([#47](https://github.com/Theia0382/typen/issues/47), commit: f07da61c2)
+- 후속 기록 (2026-12-28): 앱 코드를 Gradle 모듈 하나로 합치며 `robolectric.properties` 가 `app/src/test/resources/` 로 갔다. 전역 정본이 이 파일 하나인 것은 그대로다([#65](https://github.com/Theia0382/typen/issues/65), commit: d6d67398f)

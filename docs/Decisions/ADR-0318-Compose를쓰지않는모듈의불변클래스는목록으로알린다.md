@@ -2,7 +2,7 @@
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | Accepted |
+| 상태 | Superseded by [ADR-0323](ADR-0323-Compose안정성은컴파일러의판정만쓴다.md) |
 | 결정일 | 2026-12-24 |
 | 이슈 | #46 |
 | 관련 모듈 | UI 조립, 문서 모듈(`core/document`) |
