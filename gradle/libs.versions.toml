@@ -35,6 +35,8 @@ coroutinesTest = "1.7.3"
 turbine = "1.0.0"
 androidxTestCore = "1.5.0"
 robolectric = "4.17"
+# 구조 검사 — 컴파일된 클래스를 읽는다. 메타데이터 판은 kotlin 을 따른다
+asm = "9.10.1"
 # 계측 테스트
 espressoExtras = "3.5.1"
 
@@ -83,6 +85,8 @@ kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-cor
 turbine = { group = "app.cash.turbine", name = "turbine", version.ref = "turbine" }
 androidx-test-core = { group = "androidx.test", name = "core", version.ref = "androidxTestCore" }
 robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
+asm = { group = "org.ow2.asm", name = "asm", version.ref = "asm" }
+kotlin-metadata-jvm = { group = "org.jetbrains.kotlin", name = "kotlin-metadata-jvm", version.ref = "kotlin" }
 
 # 계측 테스트
 androidx-espresso-contrib = { group = "androidx.test.espresso", name = "espresso-contrib", version.ref = "espressoExtras" }

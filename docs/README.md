@@ -44,7 +44,8 @@ flowchart TB
 | 트리거 (변경 유형) | 갱신 대상 |
 |---|---|
 | 모듈 공개 인터페이스(제공 API) 변경 | 해당 모듈 Spec 의 Inbound 절 + 의존측 모듈 Spec 의 Outbound 절 |
-| 모듈 신설·폐지·의존 방향 변경 | Overview §4 모듈 지도(Gradle 모듈이면 §4.3 목록, 기능 사이 의존이면 이유와 `ModuleDependencyRuleTest` 의 허용 목록) + 본 문서 §3 현행 문서 표 |
+| 모듈 신설·폐지·의존 방향 변경 | Overview §4 모듈 지도(목표 모듈과 의존 표는 §4.4 와 구조 검사의 배치표 `app/src/test/java/com/starpiece/typen/architecture/TypenModuleLayout.kt`, Gradle 모듈이면 §4.3 목록) + 본 문서 §3 현행 문서 표 |
+| 구조 규칙의 예외 목록 · 루트로 갈 이름의 줄 변경(`app/src/test/resources/architecture/`) | Overview §4.4 의 규칙별 예외 수 · 루트로 갈 이름의 줄 수 |
 | 횡단 규약(EMU·좌표 공간·DPI SSoT·결정론성) 변경 | Overview §5 + 소유 Spec 의 해당 절 |
 | keystone 계약 변경 | Overview §5 + 소유 Spec + ADR (역전이면 supersede) |
 | 도메인 용어 신설·rename | 해당 Spec 의 모듈 용어 표 + (횡단 용어면) Overview §5 용어 표 |

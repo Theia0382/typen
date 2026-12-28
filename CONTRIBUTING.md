@@ -126,7 +126,8 @@ Issue: #12
 
 ## 7. 코드
 
-- 레이어 · 모듈 경계와 의존 방향은 [Overview](docs/Overview.md) §4, Gradle 모듈의 규칙은 [ADR-0316](docs/Decisions/ADR-0316-최상위를Gradle모듈로나누고계층은모듈안에둔다.md) · [ADR-0319](docs/Decisions/ADR-0319-platform묶음을두고로깅을인터페이스와Android구현모듈로나눈다.md), 모듈의 계약은 각 모듈 Spec, 결정의 근거는 ADR 을 따른다
+- 모듈 경계와 의존 방향은 [Overview](docs/Overview.md) §4, 모듈 · 층 · 루트 · 의존을 받는 방법의 규칙은 [ADR-0321](docs/Decisions/ADR-0321-앱패키지아래의폴더를모듈로삼고모듈안에서층을나눈다.md), 그 검사와 예외 목록은 [ADR-0322](docs/Decisions/ADR-0322-구조규칙은컴파일된클래스와import로검사하고위반은예외목록으로줄여간다.md), 모듈의 계약은 각 모듈 Spec, 결정의 근거는 ADR 을 따른다
+- 구조 검사(`ArchitectureRulesTest`)가 실패하면 규칙을 어긴 코드를 고친다. 고친 위반의 줄은 예외 목록에서 지우고, 파일을 옮겼으면 줄의 경로를 고치고, 고칠 수 없는 위반을 목록에 더하면 Overview §4.4 의 수도 올린다 — 방법은 Overview §4.4 "목록을 고치는 법"
 - 모든 public API 에 KDoc 을 쓴다. 복잡한 로직 · 알고리즘 · 최적화에는 이유를 줄 주석으로 남긴다
 - KDoc · 주석은 현재 상태만 쓴다 — 이슈 번호 · 변경 이력을 쓰지 않고, 알려진 결함 · 제약은 발생 조건과 귀결을 그 자리에서 쓴다
 - `PageElement` 에 새 종류를 더할 때는 [element 종류 추가 가이드](docs/Guidelines/element종류추가가이드.md)의 결정 지점을 모두 본다

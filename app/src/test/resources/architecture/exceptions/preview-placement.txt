@@ -1,0 +1,9 @@
+core/ui/theme/Theme.kt -> androidx.compose.ui.tooling.preview
+presentation/compose/screens/PageThumbnailPanel.kt -> androidx.compose.ui.tooling.preview
+presentation/compose/screens/ThumbnailItem.kt -> androidx.compose.ui.tooling.preview
+presentation/compose/toolbar/ColorButton.kt -> androidx.compose.ui.tooling.preview
+presentation/compose/toolbar/DrawTab.kt -> androidx.compose.ui.tooling.preview
+presentation/compose/toolbar/HomeTab.kt -> androidx.compose.ui.tooling.preview
+presentation/compose/toolbar/InsertTab.kt -> androidx.compose.ui.tooling.preview
+presentation/compose/toolbar/LayoutTab.kt -> androidx.compose.ui.tooling.preview
+presentation/compose/toolbar/ToolbarPanel.kt -> androidx.compose.ui.tooling.preview

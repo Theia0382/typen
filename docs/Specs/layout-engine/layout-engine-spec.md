@@ -1819,7 +1819,7 @@ interface ILineBreaker {
 | [ADR-0300](../../Decisions/ADR-0300-묶음선택은한페이지소유이며이동은비악화벽과포인터기준페이지전환을따르고변경은다건원자명령하나다.md) | 묶음 선택은 한 페이지 소유이며 이동은 비악화 벽과 포인터 기준 페이지 전환을 따르고 변경은 다건 원자 명령 하나다 | §19.7 묶음 이동 산식(허용 초과량 · 페이지 전환 뒤 0) |
 | [ADR-0308](../../Decisions/ADR-0308-element조작이페이지벽에막히면막힌변의접촉구간을파랑네온으로잠깐밝힌다.md) | element 조작이 페이지 벽에 막히면 막힌 변의 접촉 구간을 파랑 네온으로 잠깐 밝힌다 | §19 머리의 막힌 변 판정 · §19.3 `WallSlide.blocked` · §19.7 `BundleMove.blocked` · §19.8 `blockedSides` · §19.9 막힌 변 |
 | [ADR-0309](../../Decisions/ADR-0309-도형그리기끝점clamp는배치산식한함수가하고사각형clamphelper는domain에둔다.md) | 도형 그리기 끝점 clamp 는 배치 산식 한 함수가 하고 사각형 clamp helper 는 domain 에 둔다 | §19.9 `drawingEndpoint` 와 `PointEMU.clampTo` 의 domain 거처 |
-| [ADR-0316](../../Decisions/ADR-0316-최상위를Gradle모듈로나누고계층은모듈안에둔다.md) | 최상위를 Gradle 모듈로 나누고 계층은 모듈 안에 둔다 | 레이아웃 계산(`core/layout`)과 그 Android 구현(`core/typography`)이 다른 Gradle 모듈에 있고 의존이 한 방향인 근거(§1.3 · §13.3 · §13.4) |
+| [ADR-0321](../../Decisions/ADR-0321-앱패키지아래의폴더를모듈로삼고모듈안에서층을나눈다.md) | 앱 패키지 아래의 폴더를 모듈로 삼고 모듈 안에서 층을 나눈다 | 레이아웃 계산(`core/layout`)과 그 Android 구현(`core/typography`)이 지금 다른 Gradle 모듈에 있고 의존이 한 방향인 근거(§1.3 · §13.3 · §13.4) — 목표 구조에서 계산은 문서 모듈의 하위 모듈 `layout`, Android 구현은 `typography` 모듈이다 |
 
 ---
 
