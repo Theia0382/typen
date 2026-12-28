@@ -64,7 +64,7 @@ Renderer 는 Domain Model + LayoutEngine 의 결과 위에서 다음 시각화 �
 | **G. 캐싱** | Paint Pool / Typeface LRU / Bitmap 캐시. Baseline 캐시는 LayoutEngine 위임 |
 | **H. PDF 시각 동등성 보장** | 동일 entry point + 동일 LayoutEngine 결과 + 동일 폰트 + 동일 결정론적 Brush |
 
-코드 대응: `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/DefaultPageRenderer.kt:DefaultPageRenderer`
+코드 대응: `app/src/main/java/com/starpiece/typen/core/rendering/DefaultPageRenderer.kt:DefaultPageRenderer`
 
 ### 1.3 핵심 설계 원칙 [목표 설계]
 
@@ -75,7 +75,7 @@ Renderer 는 Domain Model + LayoutEngine 의 결과 위에서 다음 시각화 �
 - **EMU 입력 / 매체별 출력**: Renderer 의 input 좌표는 EMU. 매체별 단위 (screen px / PDF point / thumbnail px) 래스터 변환은 `RenderMediaContext.dpi`(래스터 DPI) 만으로 결정. 입력 EMU 를 만든 텍스트 측정은 정준 DPI 에서 수행되어 LayoutEngine 결과로 들어오므로, 래스터 DPI 는 line 격자를 바꾸지 않음.
 - **좌표 변환 단일 권위**: page-local EMU ↔ 매체 px 의 스칼라 변환 권위는 `CoordinateSystem` (§8.4), page-local px 을 content px 공간의 제자리로 옮기는 **페이지 원점 병진**(주축 누적 · 교차축 문서 최대 길이 중심축 정렬 — 페이지 배열 축 §25)의 산출 권위는 `ViewportManagerImpl` (§3.4·§11.9.4 — 기존 구현체 안의 단일 순회, 캐시 없음), content px ↔ screen px 의 zoom/pan 변환 권위는 `TransformState` (§8.6). 이 권위들 외 신규 변환 layer 를 도입하지 않음 (§8.6 INV-F).
 - **Sub-renderer SRP**: Text / Stroke / Shape / Image / Background 각각 독립 인터페이스. 새 element 종류는 sub-renderer 인터페이스·구현 추가와 함께 분배 갈래 · `DefaultPageRenderer` 생성자 인자 · 렌더 스택 조립 함수(Editor · PDF · 썸네일 공통 — §11.10)를 고친다 — 분배는 포괄 갈래 없는 분기라 누락이 컴파일 오류로 드러난다. 전체 지점은 [element 종류 추가 가이드](../../Guidelines/element종류추가가이드.md).
-- **문서 모델과 레이아웃의 순수성**: Renderer 인터페이스는 Android 모듈 `core/rendering` 에 있다 (`core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/`). Renderer 자체는 Android Canvas / Paint / Path API 를 사용한다. `core/document` 와 `core/layout` (Document / Page / TextFlow / Paragraph / `CoordinateSystem` / `TransformState`) 은 플랫폼 의존 0.
+- **문서 모델과 레이아웃의 순수성**: Renderer 인터페이스는 Android 모듈 `core/rendering` 에 있다 (`app/src/main/java/com/starpiece/typen/core/rendering/`). Renderer 자체는 Android Canvas / Paint / Path API 를 사용한다. `core/document` 와 `core/layout` (Document / Page / TextFlow / Paragraph / `CoordinateSystem` / `TransformState`) 은 플랫폼 의존 0.
 - **PDF 시각 동등성**: Screen / PDF / Thumbnail 모두 동일 entry point + 동일 LayoutEngine cache + 동일 폰트 + 동일 결정론적 Brush 사용. 매체별 차이는 래스터 DPI 만 — 측정은 정준 DPI 라 line 격자 · 쪽수까지 매체 공통.
 
 ### 1.4 관련 명세 [위임]
@@ -104,13 +104,13 @@ Renderer 의 좌표는 6 단계 공간 체인으로 정의됩니다. 인접 공�
 | Screen 출력 단위 (px) | `px = emu / 914400 * dpi` | `dpi` 는 디바이스 density |
 | PDF 출력 단위 (PDF point) | `point = emu / 12700` | 1pt = 1/72 inch, 12,700 EMU = 1 PDF point |
 | Thumbnail 출력 단위 (px) | `px = emu / 914400 * dpi` | 매체 DPI 는 [Overview](../../Overview.md) §5.2 SSoT 표 (PDF·썸네일 72f 고정, 화면 density×160) — 정의 위치 §8.2 |
-| 변환 상수 SSoT | `core/document/src/main/kotlin/com/starpiece/typen/core/document/geometry/CoordinateSystem.kt:CoordinateSystem` | `EMU_PER_INCH = 914,400`, `EMU_PER_PT = 12,700`, `EMU_PER_CM = 360,000` |
+| 변환 상수 SSoT | `app/src/main/java/com/starpiece/typen/core/document/geometry/CoordinateSystem.kt:CoordinateSystem` | `EMU_PER_INCH = 914,400`, `EMU_PER_PT = 12,700`, `EMU_PER_CM = 360,000` |
 
 손글씨 획의 원본 · LOD 점은 element 원점(`bounds` 좌상단) 기준 상대 EMU 다 — 점 열(`StrokePointSource`)이 원점과 상대 좌표를 `Long` 으로 한 번 더해 page-local EMU 를 내고, 그 값이 위 체인의 page-local EMU 단계로 들어간다([Domain Model Spec](../domain-model/domain-model-spec.md) §12.2 I-SP2). 렌더러는 원점 · 상대 좌표를 따로 변환해 더하지 않는다 — 예외는 화면 전용 강조 글로우 하나다(§23.4).
 
 Renderer 는 래스터 DPI 를 보유하지 않고 렌더 호출마다 매체 문맥(`RenderMediaContext.dpi`)에서 읽습니다 — 한 프레임의 dpi 출처는 매체 문맥 하나입니다(§8.2). EMU 변환 상수는 Domain Layer 의 `CoordinateSystem` 을 그대로 호출합니다 (DRY / SSoT). 페이지 원점은 Renderer 가 산출하지 않고 `PageViewport` 로 전달받아 적용만 합니다 (§3.4) — PDF 는 page 마다 전용 표면이라 원점 병진이 없고, Thumbnail 은 첫 page 단독 표면이라 원점이 `(0, 0)` 입니다. content px ↔ screen px 의 zoom/pan 변환은 Domain Layer 의 `TransformState` (Android 타입 의존 0) 가 유일 권위이며, Screen 매체에서만 적용됩니다 (PDF / Thumbnail 은 content px = 매체 px 로 zoom/pan 무관).
 
-코드 대응: `core/document/src/main/kotlin/com/starpiece/typen/core/document/geometry/CoordinateSystem.kt:CoordinateSystem` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/ViewportManager.kt:ViewportManagerImpl` · `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/TransformState.kt:TransformState`
+코드 대응: `app/src/main/java/com/starpiece/typen/core/document/geometry/CoordinateSystem.kt:CoordinateSystem` · `app/src/main/java/com/starpiece/typen/core/rendering/ViewportManager.kt:ViewportManagerImpl` · `app/src/main/java/com/starpiece/typen/core/layout/TransformState.kt:TransformState`
 
 ---
 
@@ -144,7 +144,7 @@ Renderer 는 [LayoutEngine Spec](../layout-engine/layout-engine-spec.md) 의 다
 
 Renderer 는 LayoutEngine 의 `applyTextFlowChange` / `promote` 등 모델 변경 API 는 호출하지 않습니다. 조회 전용 query API 3종 (`computeContentArea` / `getLineLayout` / `computePageTextSlice`) 만 사용합니다.
 
-코드 대응: `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/DefaultPageRenderer.kt:render`
+코드 대응: `app/src/main/java/com/starpiece/typen/core/rendering/DefaultPageRenderer.kt:render`
 
 ### 2.3 Android Canvas / Paint / Path [목표 설계]
 
@@ -168,27 +168,27 @@ Screen 매체에서는 추가로 편집 캔버스의 변환 layer(Compose 명시
 
 | 의존 API | 소유 | 코드 대응 |
 |---|---|---|
-| `LayoutEngine.computePageTextSlice(document, pageId)` | [LayoutEngine Spec](../layout-engine/layout-engine-spec.md) | `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/LayoutEngine.kt:computePageTextSlice` |
-| `LayoutEngine.computeContentArea(pageSettings)` | [LayoutEngine Spec](../layout-engine/layout-engine-spec.md) | `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/LayoutEngine.kt:computeContentArea` |
-| `LayoutEngine.getLineLayout(document, paragraphId, contentWidthEmu)` | [LayoutEngine Spec](../layout-engine/layout-engine-spec.md) | `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/LayoutEngine.kt:getLineLayout` |
-| `LayoutEngine.resolveCaretPosition(document, paragraphId, charOffset, affinity)` | [LayoutEngine Spec](../layout-engine/layout-engine-spec.md) | `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/LayoutEngine.kt:resolveCaretPosition` |
-| `LayoutEngine.resolveSelectionBounds(document, start…, end…)` | [LayoutEngine Spec](../layout-engine/layout-engine-spec.md) | `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/LayoutEngine.kt:resolveSelectionBounds` |
-| `LayoutEngine.measureRunsWidth(runs)` (§23.5 — 문자 0 개로 접힌 텍스트 되돌림 대상의 밴드 폭 = 사라진 조각의 측정 폭) | [LayoutEngine Spec](../layout-engine/layout-engine-spec.md) | `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/LayoutEngine.kt:measureRunsWidth` |
-| `Document` / `Page` / `PermanentPage` / `EphemeralPage` / `TextFlow` / `Paragraph` / `Run` / `PageElement` / `RectEMU` / `PointEMU` · `PageElement.displayBoundsEmu()` (변환이 반영된 표시 rect — §23.2 착지 사각형의 재료, 정의는 [Domain Model Spec](../domain-model/domain-model-spec.md) §3.9) | [Domain Model Spec](../domain-model/domain-model-spec.md) | `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/Document.kt:Document` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/PageElement.kt:displayBoundsEmu` |
-| `List<PageElement>.inCompositionOrder()` (§4.3 — overlay 합성 순서의 유일 권위. overlay hit-test · 순서 조정 · §23.2 되돌림 대조가 같은 함수를 공유한다) | [Domain Model Spec](../domain-model/domain-model-spec.md) §3.9 | `core/document/src/main/kotlin/com/starpiece/typen/core/document/OverlayComposition.kt:inCompositionOrder` |
-| `CoordinateSystem` (EMU ↔ 매체 단위 스칼라 변환) | [Domain Model Spec](../domain-model/domain-model-spec.md) §3.13.6 | `core/document/src/main/kotlin/com/starpiece/typen/core/document/geometry/CoordinateSystem.kt:CoordinateSystem` |
-| `TransformState` (content px ↔ screen px 가역 변환 — 계약 소유는 본 명세 §8.6) | 본 명세 | `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/TransformState.kt:TransformState` |
-| `ViewportAnchor` (뷰포트 앵커 값 타입 — 페이지 id · 평탄 순번 · page-local EMU 점. `TransformState` 와 같은 `core/layout` 패키지이며 계약 소유는 본 명세 §24) | 본 명세 | `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/ViewportAnchor.kt:ViewportAnchor` |
-| `TextViewportAnchor` · `ViewportHoldAnchor` (페이지 명령 뒤 화면 유지의 앵커 값 타입 — 내용 기준 앵커(문단 · offset · affinity · caret 사각형 왼쪽 위에서의 page-local 차이)와, page 앵커 + 내용 앵커의 쌍. `ViewportAnchor` 와 같은 `core/layout` 패키지이며 계약 소유는 본 명세 §24.8) | 본 명세 | `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/ViewportHoldAnchor.kt:TextViewportAnchor` · `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/ViewportHoldAnchor.kt:ViewportHoldAnchor` |
-| `DpiConstants` (density ↔ DPI 등식) | [Overview](../../Overview.md) §5.2 SSoT 표 | `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/DpiConstants.kt:DpiConstants` |
-| `DeterministicBrush` (Brush 종류별 outline 산출 정책) | [handwriting Spec](../handwriting/handwriting-spec.md) | `core/document/src/main/kotlin/com/starpiece/typen/core/document/stroke/DeterministicBrush.kt:DeterministicBrush` |
-| `BrushPathBuilder.buildPath(points, penType, baseWidth, strokePathGenerator, reusablePath)` (§23.4 — 획 글로우가 잉크와 같은 경로를 재사용) | [handwriting Spec](../handwriting/handwriting-spec.md) §5.4 | `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/handwriting/rendering/BrushPathBuilder.kt:buildPath` |
-| `ShapeType` / `ShapeStyle` | [shape Spec](../shape/shape-spec.md) | `core/document/src/main/kotlin/com/starpiece/typen/core/document/shape/ShapeType.kt:ShapeType` |
-| `LineInkExtent.MITER_LIMIT` (§5.6 — 선 Paint 의 `strokeMiter`. 배치 판정의 선 잉크 돌출 산식과 같은 miter 한도) | [shape Spec](../shape/shape-spec.md) §2.8 | `core/document/src/main/kotlin/com/starpiece/typen/core/document/shape/LineInkExtent.kt:MITER_LIMIT` |
-| `ElementTransform.transformedCorners(bounds)` (§23.4 — 이미지 강조의 회전 사각형 꼭짓점, 둘레 순서) | [shape Spec](../shape/shape-spec.md) §2.6 | `core/document/src/main/kotlin/com/starpiece/typen/core/document/geometry/ElementTransform.kt:transformedCorners` |
-| `ImageBitmapCache` (원본 · LOD 비트맵 — PDF · 썸네일은 동기 `get`, 화면은 기다리지 않는 `screenOriginal`) · `ScreenOriginal` | [image Spec](../image/image-spec.md) §5.3 · §13 | `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/image/cache/ImageBitmapCache.kt:ImageBitmapCache` |
-| `BodyLookup` (원본 조회 — `peek` · `require`) · `StrokePoints` / `StrokePointSource` (그릴 점 열) · `StrokeLod` / `ImageLod` · `BodyUnavailableException` (§26) | [Domain Model Spec](../domain-model/domain-model-spec.md) §12 | `core/document/src/main/kotlin/com/starpiece/typen/core/document/body/BodyLookup.kt:BodyLookup` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/body/StrokePointSource.kt:StrokePoints` |
-| `LinePaintConfigurator` (본 명세 자체 소유 — §5.6) | 본 명세 | `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/util/LinePaintConfigurator.kt:LinePaintConfigurator` |
+| `LayoutEngine.computePageTextSlice(document, pageId)` | [LayoutEngine Spec](../layout-engine/layout-engine-spec.md) | `app/src/main/java/com/starpiece/typen/core/layout/LayoutEngine.kt:computePageTextSlice` |
+| `LayoutEngine.computeContentArea(pageSettings)` | [LayoutEngine Spec](../layout-engine/layout-engine-spec.md) | `app/src/main/java/com/starpiece/typen/core/layout/LayoutEngine.kt:computeContentArea` |
+| `LayoutEngine.getLineLayout(document, paragraphId, contentWidthEmu)` | [LayoutEngine Spec](../layout-engine/layout-engine-spec.md) | `app/src/main/java/com/starpiece/typen/core/layout/LayoutEngine.kt:getLineLayout` |
+| `LayoutEngine.resolveCaretPosition(document, paragraphId, charOffset, affinity)` | [LayoutEngine Spec](../layout-engine/layout-engine-spec.md) | `app/src/main/java/com/starpiece/typen/core/layout/LayoutEngine.kt:resolveCaretPosition` |
+| `LayoutEngine.resolveSelectionBounds(document, start…, end…)` | [LayoutEngine Spec](../layout-engine/layout-engine-spec.md) | `app/src/main/java/com/starpiece/typen/core/layout/LayoutEngine.kt:resolveSelectionBounds` |
+| `LayoutEngine.measureRunsWidth(runs)` (§23.5 — 문자 0 개로 접힌 텍스트 되돌림 대상의 밴드 폭 = 사라진 조각의 측정 폭) | [LayoutEngine Spec](../layout-engine/layout-engine-spec.md) | `app/src/main/java/com/starpiece/typen/core/layout/LayoutEngine.kt:measureRunsWidth` |
+| `Document` / `Page` / `PermanentPage` / `EphemeralPage` / `TextFlow` / `Paragraph` / `Run` / `PageElement` / `RectEMU` / `PointEMU` · `PageElement.displayBoundsEmu()` (변환이 반영된 표시 rect — §23.2 착지 사각형의 재료, 정의는 [Domain Model Spec](../domain-model/domain-model-spec.md) §3.9) | [Domain Model Spec](../domain-model/domain-model-spec.md) | `app/src/main/java/com/starpiece/typen/core/document/model/Document.kt:Document` · `app/src/main/java/com/starpiece/typen/core/document/model/PageElement.kt:displayBoundsEmu` |
+| `List<PageElement>.inCompositionOrder()` (§4.3 — overlay 합성 순서의 유일 권위. overlay hit-test · 순서 조정 · §23.2 되돌림 대조가 같은 함수를 공유한다) | [Domain Model Spec](../domain-model/domain-model-spec.md) §3.9 | `app/src/main/java/com/starpiece/typen/core/document/OverlayComposition.kt:inCompositionOrder` |
+| `CoordinateSystem` (EMU ↔ 매체 단위 스칼라 변환) | [Domain Model Spec](../domain-model/domain-model-spec.md) §3.13.6 | `app/src/main/java/com/starpiece/typen/core/document/geometry/CoordinateSystem.kt:CoordinateSystem` |
+| `TransformState` (content px ↔ screen px 가역 변환 — 계약 소유는 본 명세 §8.6) | 본 명세 | `app/src/main/java/com/starpiece/typen/core/layout/TransformState.kt:TransformState` |
+| `ViewportAnchor` (뷰포트 앵커 값 타입 — 페이지 id · 평탄 순번 · page-local EMU 점. `TransformState` 와 같은 `core/layout` 패키지이며 계약 소유는 본 명세 §24) | 본 명세 | `app/src/main/java/com/starpiece/typen/core/layout/ViewportAnchor.kt:ViewportAnchor` |
+| `TextViewportAnchor` · `ViewportHoldAnchor` (페이지 명령 뒤 화면 유지의 앵커 값 타입 — 내용 기준 앵커(문단 · offset · affinity · caret 사각형 왼쪽 위에서의 page-local 차이)와, page 앵커 + 내용 앵커의 쌍. `ViewportAnchor` 와 같은 `core/layout` 패키지이며 계약 소유는 본 명세 §24.8) | 본 명세 | `app/src/main/java/com/starpiece/typen/core/layout/ViewportHoldAnchor.kt:TextViewportAnchor` · `app/src/main/java/com/starpiece/typen/core/layout/ViewportHoldAnchor.kt:ViewportHoldAnchor` |
+| `DpiConstants` (density ↔ DPI 등식) | [Overview](../../Overview.md) §5.2 SSoT 표 | `app/src/main/java/com/starpiece/typen/core/layout/DpiConstants.kt:DpiConstants` |
+| `DeterministicBrush` (Brush 종류별 outline 산출 정책) | [handwriting Spec](../handwriting/handwriting-spec.md) | `app/src/main/java/com/starpiece/typen/core/document/stroke/DeterministicBrush.kt:DeterministicBrush` |
+| `BrushPathBuilder.buildPath(points, penType, baseWidth, strokePathGenerator, reusablePath)` (§23.4 — 획 글로우가 잉크와 같은 경로를 재사용) | [handwriting Spec](../handwriting/handwriting-spec.md) §5.4 | `app/src/main/java/com/starpiece/typen/core/rendering/handwriting/rendering/BrushPathBuilder.kt:buildPath` |
+| `ShapeType` / `ShapeStyle` | [shape Spec](../shape/shape-spec.md) | `app/src/main/java/com/starpiece/typen/core/document/shape/ShapeType.kt:ShapeType` |
+| `LineInkExtent.MITER_LIMIT` (§5.6 — 선 Paint 의 `strokeMiter`. 배치 판정의 선 잉크 돌출 산식과 같은 miter 한도) | [shape Spec](../shape/shape-spec.md) §2.8 | `app/src/main/java/com/starpiece/typen/core/document/shape/LineInkExtent.kt:MITER_LIMIT` |
+| `ElementTransform.transformedCorners(bounds)` (§23.4 — 이미지 강조의 회전 사각형 꼭짓점, 둘레 순서) | [shape Spec](../shape/shape-spec.md) §2.6 | `app/src/main/java/com/starpiece/typen/core/document/geometry/ElementTransform.kt:transformedCorners` |
+| `ImageBitmapCache` (원본 · LOD 비트맵 — PDF · 썸네일은 동기 `get`, 화면은 기다리지 않는 `screenOriginal`) · `ScreenOriginal` | [image Spec](../image/image-spec.md) §5.3 · §13 | `app/src/main/java/com/starpiece/typen/core/rendering/image/cache/ImageBitmapCache.kt:ImageBitmapCache` |
+| `BodyLookup` (원본 조회 — `peek` · `require`) · `StrokePoints` / `StrokePointSource` (그릴 점 열) · `StrokeLod` / `ImageLod` · `BodyUnavailableException` (§26) | [Domain Model Spec](../domain-model/domain-model-spec.md) §12 | `app/src/main/java/com/starpiece/typen/core/document/body/BodyLookup.kt:BodyLookup` · `app/src/main/java/com/starpiece/typen/core/document/body/StrokePointSource.kt:StrokePoints` |
+| `LinePaintConfigurator` (본 명세 자체 소유 — §5.6) | 본 명세 | `app/src/main/java/com/starpiece/typen/core/rendering/util/LinePaintConfigurator.kt:LinePaintConfigurator` |
 | `EditorViewModel.lastOutcome` / `ExecutionOutcome.isMoveCursorCoordinateUnresolvable()` (§20.1 제외 경로 판별 — 탭 dispatch 가 커서를 찍은 지점에 놓았는지) | [Editor Spec](../editor/editor-spec.md) §13.5·§24.5 | `app/src/main/java/com/starpiece/typen/domain/editor/ExecutionOutcomeReasons.kt:isMoveCursorCoordinateUnresolvable` |
 | `RevealTarget` / `RevealArea` (되돌림 대상 — §23.2 가 소비하는 산출값) · `EditorViewModel.revealRequest` / `:onRevealHandled` (§23.1 단발 요청 채널의 생산·소진 표면) | [Editor Spec](../editor/editor-spec.md) §10.4·§13.5 | `app/src/main/java/com/starpiece/typen/domain/editor/RevealTarget.kt:RevealTarget` · `app/src/main/java/com/starpiece/typen/application/viewmodel/EditorViewModel.kt:revealRequest` |
 
@@ -305,7 +305,7 @@ EMU → 매체 단위 변환은 각 sub-renderer 가 `CoordinateSystem.emuToPixe
 
 **잔여 대역 — 페이지 경계 절단.** clip 이 page bounds 이므로 텍스트 블록의 clip 이 실제로 무언가를 잘라내는 구성은 텍스트가 **페이지 밖**으로 나가는 것뿐입니다 — 세로는 강제 1줄의 줄 높이가 상 여백 아래 남은 높이를 넘을 때(`margins.top + lineHeight > pageSize.height`), 가로는 강제 1문자의 advance 가 좌 여백 오른쪽 남은 폭을 넘을 때(`margins.left + advance > pageSize.width`)이며, 그 구간의 구체 대역(폰트 metric 파생)은 [LayoutEngine Spec](../layout-engine/layout-engine-spec.md) §3.4 가 소유합니다. 이 대역에서 페이지 종류·구성에 따른 분기는 없습니다 — 줄 간격·문단 전후 간격이 퇴화한 구성도 같은 규칙("페이지 안이면 보인다")을 따릅니다. 페이지 밖으로 나간 부분은 텍스트 블록의 page bounds clip 이 매체 무관하게 잘라냅니다. 매체별 귀결: Screen 은 이웃 page 사이에 간격(§3.4)이 있어 page 가 주축 끝 쪽(상하 모드는 하단, 좌우 모드는 오른쪽 — §25)으로 흘린 텍스트도 그 page 변에서 잘린 채 간격 앞에서 끝나며, 교차축 쪽 · 마지막 page 뒤도 같습니다. PDF 는 page 마다 새 페이지 Canvas(§6.2 — 페이지 박스 = 같은 실효 치수)라 페이지 박스 밖으로 나가지 않고, Thumbnail 은 page 표면 전체를 contain-fit(§6.3)하므로 page bounds 까지의 텍스트가 표면 안에 듭니다.
 
-코드 대응: `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/DefaultPageRenderer.kt:render`
+코드 대응: `app/src/main/java/com/starpiece/typen/core/rendering/DefaultPageRenderer.kt:render`
 
 ### 3.4 viewport 합성 (renderViewport) [계약]
 
@@ -336,7 +336,7 @@ content 좌표 공간의 크기는 상하 모드가 (max 폭, 높이 합 + 간�
 
 `renderViewport` 가 입력받는 좌표는 모두 content px 공간이며, content px ↔ screen px 의 zoom/pan 변환은 Renderer 외부의 Compose graphicsLayer 가 합성합니다 (§6.1 / §8.6). 즉 `renderViewport` 본문은 zoom/pan 을 모릅니다 (§8.5 의 2단계 분리 — page-local 그리기는 Renderer, viewport 합성은 graphicsLayer). 화면 매체의 `renderViewport` 소비자는 둘입니다 — 콘텐츠 캔버스(graphicsLayer 합성)와 색상 팔레트 스포이드 스냅샷(같은 정변환을 오프스크린 캔버스 변환으로 건다 — §12.4). 어느 쪽이든 zoom/pan 은 Renderer 밖에서 합성됩니다.
 
-코드 대응: `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/RenderingPipelineImpl.kt:renderViewport` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/PageViewport.kt:PageViewport` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/ViewportManager.kt:forEachPageOrigin` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/ViewportManager.kt:pageOriginContentPx` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/ViewportManager.kt:pageLocalToContentGlobalEMU` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/PageGap.kt:PageGap`
+코드 대응: `app/src/main/java/com/starpiece/typen/core/rendering/RenderingPipelineImpl.kt:renderViewport` · `app/src/main/java/com/starpiece/typen/core/rendering/PageViewport.kt:PageViewport` · `app/src/main/java/com/starpiece/typen/core/rendering/ViewportManager.kt:forEachPageOrigin` · `app/src/main/java/com/starpiece/typen/core/rendering/ViewportManager.kt:pageOriginContentPx` · `app/src/main/java/com/starpiece/typen/core/rendering/ViewportManager.kt:pageLocalToContentGlobalEMU` · `app/src/main/java/com/starpiece/typen/core/rendering/PageGap.kt:PageGap`
 
 ---
 
@@ -357,7 +357,7 @@ content 좌표 공간의 크기는 상하 모드가 (max 폭, 높이 합 + 간�
 
 배경 합성은 용지 면 하나이며 page bounds 를 넘지 않습니다. 페이지를 캔버스 배경과 구분하는 **테두리**는 문서가 아니라 화면 표시 효과라 Background 에 들지 않습니다 — 편집 화면의 페이지 chrome 레이어(§6.1.1)가 렌더 파이프라인 밖에서 그리므로 PDF · 썸네일 · 스포이드 그림에는 나타나지 않습니다(§27).
 
-코드 대응: `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/BackgroundRendererImpl.kt:BackgroundRendererImpl`
+코드 대응: `app/src/main/java/com/starpiece/typen/core/rendering/BackgroundRendererImpl.kt:BackgroundRendererImpl`
 
 ### 4.2 TextFlow [목표 설계]
 
@@ -406,7 +406,7 @@ fun renderTextFlow(
 
 `ownerParagraphs`(슬라이스 `ownerPermanentPageId` 가 가리키는 PermanentPage 의 `flow.paragraphs`)는 부모·자식 호출 모두 **같은 리스트**이며, `entry.paraIndex` 는 그 안의 절대 index 입니다. `entry.topYInContent` 는 이 문단의 `spaceBefore` 를 이미 가산한 TextBlock-local EMU 좌표이며, page-local EMU 로의 가산 규칙 정본은 [LayoutEngine Spec](../layout-engine/layout-engine-spec.md) §1.4 (LayoutEngine Spec §3.4.1 재적용 규약 — 페이지 진입 시 재소비), `entry.visibleLines` 는 `ParagraphLineLayout.lines` 안에서 이 페이지가 표시할 range 입니다. Renderer 는 `accumulatedY` 누적, `spaceBefore`/`spaceAfter` 가산, `totalHeight` advance 어느 것도 직접 수행하지 않습니다 — Y 배치·line 범위 산출은 전부 `computePageTextSlice` 가 이미 확정해 `entry` 에 실어 넘긴 값입니다.
 
-코드 대응: `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/DefaultPageRenderer.kt:renderTextFlow`
+코드 대응: `app/src/main/java/com/starpiece/typen/core/rendering/DefaultPageRenderer.kt:renderTextFlow`
 
 #### 4.2.2 EphemeralPage 의 flowRange viewport [계약]
 
@@ -418,7 +418,7 @@ LayoutEngine 의 `getLineLayout` 은 paragraph 단위 cache (paragraphId × cont
 
 **중요**: EphemeralPage 좌표 처리는 [LayoutEngine Spec](../layout-engine/layout-engine-spec.md) 의 정의에 따릅니다. TextBlock-local Y 오프셋의 reset 기준은 **paragraph 가 아니라 line** 입니다 — 슬라이스의 첫 entry 가 걸침 문단의 뒷부분(line 중간)을 가리키면, 0 으로 reset 되는 것은 그 문단의 첫 표시 line(`entry.visibleLines.first`)이지 문단 자체의 line 0 이 아닙니다. 이 line 입도 규정은 §5.1 의 `paragraphTopPageLocal`("첫 가시 line 의 좌상단") 재정의와 함께 적용됩니다 — 자식 페이지는 부모가 이미 그린 line 을 다시 그리지 않습니다. Renderer 는 이 정의를 그대로 사용하며, 자기 산출을 추가하지 않습니다.
 
-코드 대응: `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/DefaultPageRenderer.kt:renderTextFlow`
+코드 대응: `app/src/main/java/com/starpiece/typen/core/rendering/DefaultPageRenderer.kt:renderTextFlow`
 
 #### 4.2.3 paragraph 의 line / segment 그리기 [목표 설계]
 
@@ -524,7 +524,7 @@ fun renderParagraph(
 
 **Color 처리**(§9.1 위임): `TextFormat.color` 를 `paint.color` 에 적용. 색공간은 sRGB.
 
-코드 대응: `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/TextRendererImpl.kt:renderParagraph` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/TextRendererImpl.kt:drawJustifiedLine` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/TextRendererImpl.kt:drawFormula` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/TextRendererImpl.kt:FORMULA_ERROR_COLOR` · `core/typography/src/main/kotlin/com/starpiece/typen/core/typography/PaintPool.kt:acquireGlyphPaint` · `core/typography/src/main/kotlin/com/starpiece/typen/core/typography/PaintPool.kt:decorationLines`
+코드 대응: `app/src/main/java/com/starpiece/typen/core/rendering/TextRendererImpl.kt:renderParagraph` · `app/src/main/java/com/starpiece/typen/core/rendering/TextRendererImpl.kt:drawJustifiedLine` · `app/src/main/java/com/starpiece/typen/core/rendering/TextRendererImpl.kt:drawFormula` · `app/src/main/java/com/starpiece/typen/core/rendering/TextRendererImpl.kt:FORMULA_ERROR_COLOR` · `app/src/main/java/com/starpiece/typen/core/typography/PaintPool.kt:acquireGlyphPaint` · `app/src/main/java/com/starpiece/typen/core/typography/PaintPool.kt:decorationLines`
 
 ### 5.2 StrokeRenderer (DeterministicBrush) [목표 설계]
 
@@ -566,7 +566,7 @@ fun render(canvas: Canvas, element: StrokeElement, mediaContext: RenderMediaCont
 
 ### 5.3 ShapeRenderer [계약]
 
-**코드 대응**: `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/shape/rendering/ShapeRendererImpl.kt:ShapeRendererImpl`
+**코드 대응**: `app/src/main/java/com/starpiece/typen/core/rendering/shape/rendering/ShapeRendererImpl.kt:ShapeRendererImpl`
 
 `ShapeElement` 의 시각화. Paint 는 풀을 경유하지 않고 **자체 보유 `linePaint`/`fillPaint` 필드를 매 호출 재설정**합니다 — `PaintPool` 이 텍스트 렌더링 전용이기 때문입니다 (§9.1). Path 는 id + geometry 서명 + dpi 합성 key 로 LRU 캐시(`PATH_CACHE_SIZE` = 100)됩니다 — dpi 는 렌더 시점 매체 문맥의 값이라, 같은 도형을 다른 dpi 로 그리면 그 dpi 의 경로를 새로 만듭니다.
 
@@ -629,7 +629,7 @@ fun render(canvas: Canvas, element: ImageElement, mediaContext: RenderMediaConte
 - **placeholder 미적용**: 테두리 drawRect 가 bitmap non-null 분기 내부에만 존재하므로 placeholder (회색 박스 + X 오류 진단 시각) 에는 스타일이 결합하지 않습니다.
 - **매체 동등성**: Editor / PDF / Thumbnail / ephemeral 매체가 동일 본문을 공유하며 래스터 DPI 만 매체 문맥마다 다릅니다 (§8.2 래스터 DPI SSoT) — 테두리도 본문 단일성으로 매체 시각 동등이 보장됩니다.
 
-비트맵 해석(`ImageBitmapCache.get` · `getLod` · `screenOriginal` — `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/image/cache/ImageBitmapCache.kt:ImageBitmapCache`)은 §9.3 의 정책을 따릅니다. committed 렌더와 crop 미리보기가 같은 해석 함수를 씁니다. 디코드 · 축소가 실패하면(손상 · 미지원 형식) 비트맵은 null 이고 placeholder 를 그립니다. 그리는 자리에서 한 디코드 · 축소 중 메모리가 모자라면 캐시가 `ImageDecodeOutOfMemoryException` 으로 알리고, 렌더러가 매체에 따라 처분합니다(§26) — 화면(LOD 디코드)은 placeholder(다음 그리기에서 다시 디코딩), 원본으로만 그리는 PDF · 썸네일은 예외를 그대로 던져 그 출력을 실패로 돌립니다([ADR-0239](../../Decisions/ADR-0239-원본으로만그리는매체의이미지디코드메모리부족은출력실패다.md)). 화면 원본 디코드는 그리기 밖 작업자가 하므로 그 메모리 부족은 렌더러에 오지 않고 화면은 LOD 를 계속 그립니다([ADR-0247](../../Decisions/ADR-0247-편집화면원본이미지비트맵은그리기밖에서디코드하고준비전에는LOD를그린다.md)). 참조 키(원본 키의 `raw`)의 의미와 `.typen` `media/` 디렉터리 구조는 [.typen 형식 Spec](../file-format/file-format-spec.md) 영역.
+비트맵 해석(`ImageBitmapCache.get` · `getLod` · `screenOriginal` — `app/src/main/java/com/starpiece/typen/core/rendering/image/cache/ImageBitmapCache.kt:ImageBitmapCache`)은 §9.3 의 정책을 따릅니다. committed 렌더와 crop 미리보기가 같은 해석 함수를 씁니다. 디코드 · 축소가 실패하면(손상 · 미지원 형식) 비트맵은 null 이고 placeholder 를 그립니다. 그리는 자리에서 한 디코드 · 축소 중 메모리가 모자라면 캐시가 `ImageDecodeOutOfMemoryException` 으로 알리고, 렌더러가 매체에 따라 처분합니다(§26) — 화면(LOD 디코드)은 placeholder(다음 그리기에서 다시 디코딩), 원본으로만 그리는 PDF · 썸네일은 예외를 그대로 던져 그 출력을 실패로 돌립니다([ADR-0239](../../Decisions/ADR-0239-원본으로만그리는매체의이미지디코드메모리부족은출력실패다.md)). 화면 원본 디코드는 그리기 밖 작업자가 하므로 그 메모리 부족은 렌더러에 오지 않고 화면은 LOD 를 계속 그립니다([ADR-0247](../../Decisions/ADR-0247-편집화면원본이미지비트맵은그리기밖에서디코드하고준비전에는LOD를그린다.md)). 참조 키(원본 키의 `raw`)의 의미와 `.typen` `media/` 디렉터리 구조는 [.typen 형식 Spec](../file-format/file-format-spec.md) 영역.
 
 `ImageStyle.crop` 은 crop rect clip · source 배치 행렬 · 바깥 반올림 부분 비트맵의 한 경로로 렌더에 적용됩니다(축 정렬 · 기운 crop 공통 — 세 매체 같은 코드) — 계약 정본은 [Image Spec](../image/image-spec.md) §2.4 · §5.1 · §5.2.1.
 
@@ -658,7 +658,7 @@ fun render(canvas: Canvas, pageSettings: PageSettings, mediaContext: RenderMedia
 
 ### 5.6 공유 Paint 구성 유틸 (LinePaintConfigurator) [목표 설계]
 
-`LineStyle` → `Paint` 변환 SSoT (`core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/util/` — `CanvasTransformHelper` / `HandleRenderer` 와 동일 공유 유틸 패키지). Shape 외곽선과 Image 테두리가 동일 `LineStyle` 입력에 대해 동일 Paint 구성을 얻습니다.
+`LineStyle` → `Paint` 변환 SSoT (`app/src/main/java/com/starpiece/typen/core/rendering/util/` — `CanvasTransformHelper` / `HandleRenderer` 와 동일 공유 유틸 패키지). Shape 외곽선과 Image 테두리가 동일 `LineStyle` 입력에 대해 동일 Paint 구성을 얻습니다.
 
 ```kotlin
 object LinePaintConfigurator {
@@ -689,7 +689,7 @@ object LinePaintConfigurator {
 
 ### 5.7 FormulaRenderer [계약]
 
-**코드 대응**: `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/FormulaRenderer.kt:FormulaRenderer` · `core/formula/src/main/kotlin/com/starpiece/typen/core/formula/rendering/FormulaRendererImpl.kt:FormulaRendererImpl`
+**코드 대응**: `app/src/main/java/com/starpiece/typen/core/rendering/FormulaRenderer.kt:FormulaRenderer` · `app/src/main/java/com/starpiece/typen/core/formula/rendering/FormulaRendererImpl.kt:FormulaRendererImpl`
 
 수식 조판 결과 하나를 Canvas 에 그리는 sub-renderer 다. 원점(수식 왼쪽 baseline 점)은 호출자가 그 Canvas 의 좌표(매체 px)로 주고, 수식 안 EMU 는 매체 문맥의 dpi 로 px 가 된다 — 화면 · PDF · 썸네일 공통이고 상태가 없다. 그리기 규칙(글리프 `drawGlyphs` · 선과 곡선 `drawPath` · 그룹 변환 · clip · 칠)의 정본은 [수식 Spec](../formula/formula-spec.md) §7 이다. **소비자는 텍스트 renderer 하나다** — 텍스트 renderer 가 유효 결과가 있는 수식 segment 를 넘긴다(§5.1). 렌더러는 상태가 없어 DI 가 앱 수명 single 로 만들고(글리프 폰트 대응과 함께), 렌더 스택 조립 함수(§11.10)는 생성자로 받은 그 인스턴스를 텍스트 renderer 에 넘긴다 — 렌더 부품 생성의 "조립 함수 파일 하나" 규칙은 렌더 인터페이스 일곱(텍스트 · 손글씨 · 도형 · 이미지 · 배경 · 페이지 · 파이프라인)에 대한 것이고, 이 결선은 조립기 소스 게이트가 따로 고정한다.
 
@@ -932,7 +932,7 @@ fun generateThumbnail(document: Document, bodies: BodyLookup, sizePx: IntSize): 
 
 썸네일 표면은 첫 page 단독이므로 `PageViewport` 의 원점은 `PointPx.ORIGIN` `(0, 0)` 고정입니다 — 문서에 교차축이 더 큰 page 가 있어도 Screen 매체의 교차축 중심축 정렬(§3.4)은 썸네일에 적용되지 않습니다 — 썸네일은 페이지 배열 축(§25)과 무관합니다. `renderViewport` 는 원점을 문서에서 스스로 산출하지 않고 전달받은 값만 적용하므로(§3.4), 이 고정값이 그대로 표면 원점이 됩니다.
 
-생성된 Bitmap 은 WEBP_LOSSY q=85 로 부호화되어 Library 모듈의 디스크 캐시(cacheDir) 파일이 됩니다. 썸네일의 수명 — 생성 시점 · 디스크 캐시와 메모리 캐시 · 무효화, 그리고 이 절의 매체 정책 · 호출 알고리즘이 바뀔 때 올리는 렌더 규약 버전 — 은 [Library Spec](../library/library-spec.md) §6 이 정합니다. fit 배치 산식(`computeContainPlacement`)의 정의는 `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/PageSurfaceGeometry.kt:PageSurfaceGeometry` 영역이며, 그 입력 extent 는 §3.3 의 텍스트·element clip extent 와 같은 실효 치수입니다.
+생성된 Bitmap 은 WEBP_LOSSY q=85 로 부호화되어 Library 모듈의 디스크 캐시(cacheDir) 파일이 됩니다. 썸네일의 수명 — 생성 시점 · 디스크 캐시와 메모리 캐시 · 무효화, 그리고 이 절의 매체 정책 · 호출 알고리즘이 바뀔 때 올리는 렌더 규약 버전 — 은 [Library Spec](../library/library-spec.md) §6 이 정합니다. fit 배치 산식(`computeContainPlacement`)의 정의는 `app/src/main/java/com/starpiece/typen/core/layout/PageSurfaceGeometry.kt:PageSurfaceGeometry` 영역이며, 그 입력 extent 는 §3.3 의 텍스트·element clip extent 와 같은 실효 치수입니다.
 
 ---
 
@@ -970,7 +970,7 @@ PSNR / SSIM 같은 전체 유사도 지표는 쓰지 않습니다 — 획 몇 �
 
 ### 8.1 변환 공식 (EMU ↔ 매체 단위) [계약]
 
-매체별 단위 변환의 SSoT 는 `core/document/src/main/kotlin/com/starpiece/typen/core/document/geometry/CoordinateSystem.kt:CoordinateSystem` 입니다 (Domain Model 정의 — 환산 함수의 입력 정의역은 [Domain Model Spec](../domain-model/domain-model-spec.md) §3.13.6). Renderer 는 변환 상수를 직접 정의하지 않고 `CoordinateSystem` 을 호출합니다.
+매체별 단위 변환의 SSoT 는 `app/src/main/java/com/starpiece/typen/core/document/geometry/CoordinateSystem.kt:CoordinateSystem` 입니다 (Domain Model 정의 — 환산 함수의 입력 정의역은 [Domain Model Spec](../domain-model/domain-model-spec.md) §3.13.6). Renderer 는 변환 상수를 직접 정의하지 않고 `CoordinateSystem` 을 호출합니다.
 
 | 변환 | 공식 | 비고 |
 |------|------|------|
@@ -1047,7 +1047,7 @@ Matrix 기반 일괄 변환은 채택하지 않는다 — Android Canvas API 의
 | content px ↔ screen px | `TransformState` (§8.6) | `contentToScreen` | `screenToContent` | **Screen 만** |
 | screen px ↔ Compose Offset | Compose framework | graphicsLayer | pointerInput | Screen 만 |
 
-코드 대응: `core/document/src/main/kotlin/com/starpiece/typen/core/document/geometry/CoordinateSystem.kt:CoordinateSystem` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/ViewportManager.kt:pageOriginContentPx` · `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/TransformState.kt:TransformState` · `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/LayoutEngine.kt:computePageTextSlice` · `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/LayoutEngine.kt:computeContentArea`
+코드 대응: `app/src/main/java/com/starpiece/typen/core/document/geometry/CoordinateSystem.kt:CoordinateSystem` · `app/src/main/java/com/starpiece/typen/core/rendering/ViewportManager.kt:pageOriginContentPx` · `app/src/main/java/com/starpiece/typen/core/layout/TransformState.kt:TransformState` · `app/src/main/java/com/starpiece/typen/core/layout/LayoutEngine.kt:computePageTextSlice` · `app/src/main/java/com/starpiece/typen/core/layout/LayoutEngine.kt:computeContentArea`
 
 #### 8.5.1 정변환 / 역변환의 비대칭 합성 [계약]
 
@@ -1064,7 +1064,7 @@ Matrix 기반 일괄 변환은 채택하지 않는다 — Android Canvas API 의
 
 조작 중(커밋 전) ephemeral/프리뷰 렌더는 committed 의 per-page translate 를 타지 않고 **owner 페이지 원점을 별도 주입**받아 같은 content px 공간에 도달한다 (§18).
 
-코드 대응: `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/InputCoordinateResolver.kt:screenPixelToPageLocalEMU` · `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/PageLocalContentConversions.kt:pageLocalToContentPx` · `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/PageLocalContentConversions.kt:pageLocalRectToContentPx`
+코드 대응: `app/src/main/java/com/starpiece/typen/core/rendering/InputCoordinateResolver.kt:screenPixelToPageLocalEMU` · `app/src/main/java/com/starpiece/typen/core/layout/PageLocalContentConversions.kt:pageLocalToContentPx` · `app/src/main/java/com/starpiece/typen/core/layout/PageLocalContentConversions.kt:pageLocalRectToContentPx`
 
 #### 8.5.2 layout-engine-spec 과의 경계 [위임]
 
@@ -1155,9 +1155,9 @@ ReplaceOverlay (editor-spec §5.5) 가 다루는 element 의 EMU 좌표는 §8.5
 
 ### 9.1 Paint Pool [계약]
 
-**코드 대응**: `core/typography/src/main/kotlin/com/starpiece/typen/core/typography/PaintPool.kt:PaintPool`
+**코드 대응**: `app/src/main/java/com/starpiece/typen/core/typography/PaintPool.kt:PaintPool`
 
-`PaintPool` 은 **텍스트 전용**입니다. `TextFormat` 이 적용된 `Paint` 를 공급하는 단일 소재이며, 인스턴스는 역할(`PaintPoolRole`)별로 둘로 나뉩니다 — **래스터 풀** ↔ `TextRenderer` (`core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/TextRendererImpl.kt:TextRendererImpl`), **측정 풀** ↔ baseline/텍스트 폭 측정의 `AndroidTextMeasurement` (`core/typography/src/main/kotlin/com/starpiece/typen/core/typography/AndroidTextMeasurement.kt:AndroidTextMeasurement`). 두 소비자는 서로의 풀을 쓰지 않으며 생성 시 역할을 검사합니다. 역할은 텍스트 플래그 조합의 SSoT 이기도 합니다(아래 "역할별 텍스트 플래그").
+`PaintPool` 은 **텍스트 전용**입니다. `TextFormat` 이 적용된 `Paint` 를 공급하는 단일 소재이며, 인스턴스는 역할(`PaintPoolRole`)별로 둘로 나뉩니다 — **래스터 풀** ↔ `TextRenderer` (`app/src/main/java/com/starpiece/typen/core/rendering/TextRendererImpl.kt:TextRendererImpl`), **측정 풀** ↔ baseline/텍스트 폭 측정의 `AndroidTextMeasurement` (`app/src/main/java/com/starpiece/typen/core/typography/AndroidTextMeasurement.kt:AndroidTextMeasurement`). 두 소비자는 서로의 풀을 쓰지 않으며 생성 시 역할을 검사합니다. 역할은 텍스트 플래그 조합의 SSoT 이기도 합니다(아래 "역할별 텍스트 플래그").
 
 **적용 범위**:
 
@@ -1177,7 +1177,7 @@ Stroke / Shape / Image 는 서식 조합의 카디널리티가 낮아 인스턴�
 
 **호출자 계약 (수명)**: 반환된 `Paint` 는 **이후 `maxPoolSize` 회의 `acquirePaint` 까지만** 유효합니다. 그 뒤에는 같은 슬롯이 다른 서식으로 덮어써집니다. 반환값을 보관하지 말고 즉시 소비해야 합니다. `releasePaint` 는 API 대칭을 위한 no-op 이며 호출 의무가 없습니다.
 
-**DPI 와 역할은 키가 아니라 인스턴스 축**: `dpi` 는 생성자 인자이고 `paint.textSize = fontSizeInPoints * (dpi / POINTS_PER_INCH)` 산출에만 쓰입니다. 역할도 인스턴스 축입니다 — **래스터 풀**은 매체 래스터 DPI(렌더 시점 매체 문맥의 `dpi` — 화면 = density × 160 / PDF·썸네일 = 72, §8.2)로 만든 별도 인스턴스이고, **측정 풀**은 매체 무관하게 측정 정준 DPI(`CanonicalLayoutDpi.DPI`, [Overview](../../Overview.md) §5.2)로 만들며 생성 시 그 값이 고정됩니다(정준값이 아니면 생성이 거부됩니다). 두 풀의 생성 경로는 역할별 팩토리(측정 / 래스터) 하나씩입니다. 측정 풀은 렌더 스택 조립 함수(화면 · PDF · 썸네일 공통 — §11.10)가 만들어 레이아웃 측정에 넘기고, 래스터 풀은 **텍스트 renderer 가 매체 문맥의 dpi 로 만들어 소유**합니다(조립 함수는 래스터 풀을 만드는 공급 함수만 넘깁니다) — `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/TextRendererImpl.kt:TextRendererImpl` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/assembly/RenderStackAssembler.kt:assemble` ([ADR-0255](../../Decisions/ADR-0255-렌더경로의dpi는매체문맥하나에서읽고렌더러는dpi를생성인자로받지않는다.md)). 따라서 래스터 DPI 변경은 캐시 무효화 사건이 아니라 텍스트 renderer 가 그 dpi 의 **래스터 풀 인스턴스로 바꾸는** 사건(dpi 가 바뀔 때만 교체)이고, 측정 정준 DPI 는 상수라 변경 사건 자체가 없습니다(상수 또는 폰트 자산이 바뀌면 전 문서의 줄바꿈이 바뀌는 스택 재구성 사건입니다).
+**DPI 와 역할은 키가 아니라 인스턴스 축**: `dpi` 는 생성자 인자이고 `paint.textSize = fontSizeInPoints * (dpi / POINTS_PER_INCH)` 산출에만 쓰입니다. 역할도 인스턴스 축입니다 — **래스터 풀**은 매체 래스터 DPI(렌더 시점 매체 문맥의 `dpi` — 화면 = density × 160 / PDF·썸네일 = 72, §8.2)로 만든 별도 인스턴스이고, **측정 풀**은 매체 무관하게 측정 정준 DPI(`CanonicalLayoutDpi.DPI`, [Overview](../../Overview.md) §5.2)로 만들며 생성 시 그 값이 고정됩니다(정준값이 아니면 생성이 거부됩니다). 두 풀의 생성 경로는 역할별 팩토리(측정 / 래스터) 하나씩입니다. 측정 풀은 렌더 스택 조립 함수(화면 · PDF · 썸네일 공통 — §11.10)가 만들어 레이아웃 측정에 넘기고, 래스터 풀은 **텍스트 renderer 가 매체 문맥의 dpi 로 만들어 소유**합니다(조립 함수는 래스터 풀을 만드는 공급 함수만 넘깁니다) — `app/src/main/java/com/starpiece/typen/core/rendering/TextRendererImpl.kt:TextRendererImpl` · `app/src/main/java/com/starpiece/typen/core/rendering/assembly/RenderStackAssembler.kt:assemble` ([ADR-0255](../../Decisions/ADR-0255-렌더경로의dpi는매체문맥하나에서읽고렌더러는dpi를생성인자로받지않는다.md)). 따라서 래스터 DPI 변경은 캐시 무효화 사건이 아니라 텍스트 renderer 가 그 dpi 의 **래스터 풀 인스턴스로 바꾸는** 사건(dpi 가 바뀔 때만 교체)이고, 측정 정준 DPI 는 상수라 변경 사건 자체가 없습니다(상수 또는 폰트 자산이 바뀌면 전 문서의 줄바꿈이 바뀌는 스택 재구성 사건입니다).
 
 **역할별 텍스트 플래그**: 역할이 Paint 의 텍스트 플래그 조합을 정합니다 — **측정 풀 = 선형 advance(`isLinearText = true`)**, **래스터 풀 = 선형 advance + 서브픽셀 위치(`isLinearText = true ∧ isSubpixelText = true`)**. 선형 advance 는 글리프 advance 를 정수 ppem 절사 · 힌팅 반올림에서 떼어내 em 에 선형으로 두므로 측정 격자가 DPI 무관해지고, 같은 산식의 advance 를 래스터 풀도 쓰므로 세그먼트 단위 `drawText`(§5.1)가 유지됩니다. 서브픽셀 위치는 측정에 무영향이라 측정 풀에는 켜지 않고, 래스터 풀에서만 글리프 위치의 정수 px 스냅을 막습니다. `hinting` 은 기본값 유지입니다(선형 advance 아래에서 advance 에 무영향). 플래그는 풀 Paint 생성 시 base 로 설정되고 `acquirePaint` 의 서식 적용에서 재보장됩니다(`textSkewX` 와 같은 이유 — 풀 순환 재사용 누수 방지). 근거는 [ADR-0124](../../Decisions/ADR-0124-텍스트측정래스터Paint의선형advance채택.md), 측정↔래스터 잔차의 상한은 [ADR-0125](../../Decisions/ADR-0125-측정래스터드리프트의세그먼트drawText유지와상한봉인.md).
 
@@ -1189,11 +1189,11 @@ Stroke / Shape / Image 는 서식 조합의 카디널리티가 낮아 인스턴�
 
 ### 9.2 Typeface / FontMetric LRU 캐시 [계약]
 
-**코드 대응**: `core/typography/src/main/kotlin/com/starpiece/typen/core/typography/PaintPool.kt:PaintPool` · `core/typography/src/main/kotlin/com/starpiece/typen/core/typography/FontResolver.kt:FontResolver`
+**코드 대응**: `app/src/main/java/com/starpiece/typen/core/typography/PaintPool.kt:PaintPool` · `app/src/main/java/com/starpiece/typen/core/typography/FontResolver.kt:FontResolver`
 
 두 캐시 모두 `PaintPool` 내부에 있습니다 — 별도 클래스가 아닙니다. §9.1 의 링 버퍼가 설정 결과를 보존하지 않으므로, 반복 설정 비용을 실제로 걷어내는 것은 이 두 캐시입니다.
 
-`FontResolver` 의 자산 경로 상수에는 수식 폰트 `ASSET_FORMULA_MATH`(New Computer Modern Math Book)도 있다 — 수식 엔진에 등록하는 폰트 바이트와 수식 렌더러의 글리프 폰트가 함께 읽는 유일한 경로이고, 문자 서식의 `FontFamily` 해석에는 쓰지 않는다(`core/typography/src/main/kotlin/com/starpiece/typen/core/typography/FontResolver.kt:ASSET_FORMULA_MATH`, 수식 Spec §3 FML-INV12).
+`FontResolver` 의 자산 경로 상수에는 수식 폰트 `ASSET_FORMULA_MATH`(New Computer Modern Math Book)도 있다 — 수식 엔진에 등록하는 폰트 바이트와 수식 렌더러의 글리프 폰트가 함께 읽는 유일한 경로이고, 문자 서식의 `FontFamily` 해석에는 쓰지 않는다(`app/src/main/java/com/starpiece/typen/core/typography/FontResolver.kt:ASSET_FORMULA_MATH`, 수식 Spec §3 FML-INV12).
 
 | 캐시 | 키 | 크기 | 값 |
 |---|---|---|---|
@@ -1210,7 +1210,7 @@ Stroke / Shape / Image 는 서식 조합의 카디널리티가 낮아 인스턴�
 
 ### 9.3 Bitmap 캐시 (Image) [계약]
 
-**코드 대응**: `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/image/cache/ImageBitmapCache.kt:ImageBitmapCache`
+**코드 대응**: `app/src/main/java/com/starpiece/typen/core/rendering/image/cache/ImageBitmapCache.kt:ImageBitmapCache`
 
 이미지 원본 키로 디코딩된 원본 · LOD Bitmap 을 캐시하는 `ImageBitmapCache` (생성 인자는 화면 원본 디코드 작업자 디스패처 하나 — 기본값이 한 번에 하나만 도는 작업자라 PDF · 썸네일 스택은 인자 없이 만든다). 원본 바이트를 디코딩하는 비용을 element 그릴 때마다 반복 발생하지 않도록 합니다. 렌더러는 PDF · 썸네일에서 `get(element.body, 원본)`(그 자리에서 디코드), 화면에서 `screenOriginal(element.body, 원본, 문맥의 원본 조회)`(기다리지 않는다 — 준비 전이면 작업자에 디코드를 요청하고 `Pending`. 문맥의 원본 조회가 요청의 세션 표지다), 그리고 `getLod(element.body, lod)` 로 비트맵을 얻고(§5.4 · §26), 실패하면 null 을 받습니다. hit 는 원본 키 인스턴스 정체성으로 판정합니다. 편집 화면은 같은 인스턴스를 `ScreenOriginalBitmaps`(준비 신호 `readyEpoch` · 보존 범위 `retain` · 준비 대기 `awaitDecoded`)로도 씁니다(§26 · [UI 조립 Spec](../ui-assembly/ui-assembly-spec.md) §22, [ADR-0247](../../Decisions/ADR-0247-편집화면원본이미지비트맵은그리기밖에서디코드하고준비전에는LOD를그린다.md)).
 
@@ -1226,7 +1226,7 @@ Renderer 는 baseline 캐시를 별도 보유하지 않습니다. LayoutEngine �
 
 LayoutEngine cache miss 시에는 Renderer 가 `getLineLayout` 호출로 강제 산출을 트리거하지 않으며, 호출 측 (Editor / ViewModel) 이 `applyTextFlowChange` / `layoutDocument` 를 통해 caching 을 보장한 후 Renderer 를 호출하는 것을 전제로 합니다.
 
-코드 대응: `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/LayoutEngine.kt:getLineLayout` · `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/LayoutEngine.kt:applyTextFlowChange` · `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/LayoutEngine.kt:layoutDocument`
+코드 대응: `app/src/main/java/com/starpiece/typen/core/layout/LayoutEngine.kt:getLineLayout` · `app/src/main/java/com/starpiece/typen/core/layout/LayoutEngine.kt:applyTextFlowChange` · `app/src/main/java/com/starpiece/typen/core/layout/LayoutEngine.kt:layoutDocument`
 
 ---
 
@@ -1382,7 +1382,7 @@ interface BackgroundRenderer {
 }
 ```
 
-코드 대응: `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/TextRenderer.kt:TextRenderer` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/StrokeRenderer.kt:StrokeRenderer` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/ShapeRenderer.kt:ShapeRenderer` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/ImageRenderer.kt:ImageRenderer` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/BackgroundRenderer.kt:BackgroundRenderer` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/DefaultPageRenderer.kt:dispatchOverlayElement`
+코드 대응: `app/src/main/java/com/starpiece/typen/core/rendering/TextRenderer.kt:TextRenderer` · `app/src/main/java/com/starpiece/typen/core/rendering/StrokeRenderer.kt:StrokeRenderer` · `app/src/main/java/com/starpiece/typen/core/rendering/ShapeRenderer.kt:ShapeRenderer` · `app/src/main/java/com/starpiece/typen/core/rendering/ImageRenderer.kt:ImageRenderer` · `app/src/main/java/com/starpiece/typen/core/rendering/BackgroundRenderer.kt:BackgroundRenderer` · `app/src/main/java/com/starpiece/typen/core/rendering/DefaultPageRenderer.kt:dispatchOverlayElement`
 
 수식 sub-renderer interface 도 이 패키지에 있다 — 페이지 렌더러가 직접 쓰지 않고 텍스트 renderer 가 수식 segment 를 넘긴다(§5.1 · §5.7).
 
@@ -1393,7 +1393,7 @@ interface FormulaRenderer {
 }
 ```
 
-코드 대응: `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/FormulaRenderer.kt:FormulaRenderer`
+코드 대응: `app/src/main/java/com/starpiece/typen/core/rendering/FormulaRenderer.kt:FormulaRenderer`
 
 ### 11.4 RenderMediaContext data class [목표 설계]
 
@@ -1480,7 +1480,7 @@ PageViewport 의 산출 책임은 외부 (ViewportCalculator — `ViewportManage
 
 두 주 소비자 모두 자신의 주 책임 interface 외에 상대 interface 도 일부 사용합니다. EditorInputLayer 는 `constrainTransform` 하나만을 목적으로 `ViewportCalculator` 에 의존하며 (12 메서드 중 다른 메서드는 쓰지 않음), EditorCanvas 는 owner 원점 주입 · 배치 고스트 원점 · 커서 추종 트리거 키의 주축 성분 산출에 `InputCoordinateResolver.pageOriginContentPx` 를, 컨텍스트 메뉴 anchor 배치와 스포이드 그림 provider 의 고를 영역 산출에 `pageLocalEmuToScreenPx` 를, 뷰포트 이탈 시점의 앵커 캡처와 방향 전환 직전의 화면 중앙 캡처에 `captureViewportAnchor` 를 사용합니다. **InkPreviewLayer 는 예외로 resolver 를 생성 인자로 직접 주입받아 레이어 안에서 owner 원점을 해석합니다** — 진행 중 stroke 의 per-point 갱신이 EditorCanvas 재구성을 유발하지 않게 하기 위한 배치이며, 산출원은 EditorCanvas 경로와 동일한 `pageOriginContentPx` 하나입니다 (SSoT 는 하나). 이 교차 의존은 ISP 순도를 완전히 만족시키지 않는 **수용된 긴장**입니다 — 구현체가 `ViewportManagerImpl` 단일이라 인터페이스 추가 분할의 LSP 대체 후보가 없고, 분할 시 DI 등록·양쪽 배선·테스트 fake 가 3중화되는 비용이 ISP 순도보다 크다고 판단해 분할하지 않습니다.
 
-코드 대응: `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/InputCoordinateResolver.kt:pageOriginContentPx` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/InputCoordinateResolver.kt:pageLocalEmuToScreenPx` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/InputCoordinateResolver.kt:captureViewportAnchor` · `app/src/main/java/com/starpiece/typen/presentation/compose/screens/editor/EditorDependencies.kt:viewportCalculatorFor` · `app/src/main/java/com/starpiece/typen/presentation/compose/screens/editor/EditorDependencies.kt:inputCoordinateResolverFor`
+코드 대응: `app/src/main/java/com/starpiece/typen/core/rendering/InputCoordinateResolver.kt:pageOriginContentPx` · `app/src/main/java/com/starpiece/typen/core/rendering/InputCoordinateResolver.kt:pageLocalEmuToScreenPx` · `app/src/main/java/com/starpiece/typen/core/rendering/InputCoordinateResolver.kt:captureViewportAnchor` · `app/src/main/java/com/starpiece/typen/presentation/compose/screens/editor/EditorDependencies.kt:viewportCalculatorFor` · `app/src/main/java/com/starpiece/typen/presentation/compose/screens/editor/EditorDependencies.kt:inputCoordinateResolverFor`
 
 #### 11.9.1 ViewportCalculator [계약]
 
@@ -1774,7 +1774,7 @@ interface ViewportCalculator {
 
 `getPageViewports` 가 운반하는 원점과 `InputCoordinateResolver.pageOriginContentPx` (§11.9.2) 는 같은 인스턴스의 같은 원점 순회에서 같은 가산 순서로 나오므로 비트 단위로 같습니다 (구조 보장 — §20.5). 주축 누적 크기(상하 모드 `computeCumulativeContentHeightPx`, 좌우 모드 `computeCumulativeContentWidthPx`)는 원점이 아니라 총 길이이며, 같은 순차 가산이라 마지막 page 원점의 주축 성분에 그 page 주축 길이를 더한 값과 일치합니다 (DRY / SSoT).
 
-코드 대응: `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/ViewportCalculator.kt:ViewportCalculator` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/ViewportCalculator.kt:computeFitBoxPx` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/ViewportCalculator.kt:computeInitialTransform` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/ViewportCalculator.kt:computeAnchorCenteredTransform` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/ViewportCalculator.kt:constrainTransformKeepingCenterAxis` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/ViewportManager.kt:constrainTransform` · `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/TransformState.kt:clampMainAxisOffset` · `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/TransformState.kt:clampCrossAxisOffset` · `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/TransformState.kt:CROSS_AXIS_EDGE_MARGIN_FACTOR` · `app/src/main/java/com/starpiece/typen/presentation/compose/screens/EditorViewportArbiter.kt:ContentWidthReclampDecision` · `app/src/main/java/com/starpiece/typen/presentation/compose/screens/EditorViewportArbiter.kt:CenterTrigger`
+코드 대응: `app/src/main/java/com/starpiece/typen/core/rendering/ViewportCalculator.kt:ViewportCalculator` · `app/src/main/java/com/starpiece/typen/core/rendering/ViewportCalculator.kt:computeFitBoxPx` · `app/src/main/java/com/starpiece/typen/core/rendering/ViewportCalculator.kt:computeInitialTransform` · `app/src/main/java/com/starpiece/typen/core/rendering/ViewportCalculator.kt:computeAnchorCenteredTransform` · `app/src/main/java/com/starpiece/typen/core/rendering/ViewportCalculator.kt:constrainTransformKeepingCenterAxis` · `app/src/main/java/com/starpiece/typen/core/rendering/ViewportManager.kt:constrainTransform` · `app/src/main/java/com/starpiece/typen/core/layout/TransformState.kt:clampMainAxisOffset` · `app/src/main/java/com/starpiece/typen/core/layout/TransformState.kt:clampCrossAxisOffset` · `app/src/main/java/com/starpiece/typen/core/layout/TransformState.kt:CROSS_AXIS_EDGE_MARGIN_FACTOR` · `app/src/main/java/com/starpiece/typen/presentation/compose/screens/EditorViewportArbiter.kt:ContentWidthReclampDecision` · `app/src/main/java/com/starpiece/typen/presentation/compose/screens/EditorViewportArbiter.kt:CenterTrigger`
 
 #### 11.9.2 InputCoordinateResolver (9 이름 · 10 선언) [목표 설계]
 
@@ -1853,11 +1853,11 @@ interface InputCoordinateResolver {
 
 귀결: ① 교차축 길이가 모두 같은 문서는 원점 교차축 성분이 0, `pixelToEMU(0) = 0` 이라 다섯 변환의 교차축 원점 항이 정확히 소거되고, page-local 교차축 좌표와 content-global 교차축 좌표가 비트 단위로 같습니다. ② `screenPixelToPageLocalEMU` 와 `screenPixelToOwnerPageLocalEMU` 는 pointer 가 owner page 안일 때 **교차축 성분이 정확히 같습니다**(같은 convert-then-subtract 순서). 주축 성분은 두 변환의 절삭 순서가 달라(subtract-then-convert 대 convert-then-subtract) 정확 등호가 아니며, float32 정밀도상 page 주축 원점이 클수록 차가 커져 수 EMU 에 이릅니다 — hit 판정 반경에 비해 무시할 크기라 판정에는 무해하나, 같은 이유로 "page 사각형 밖인가" 의 판정은 주축 성분을 owner 역변환으로 다시 환산해 비교하지 않습니다 — 주축은 소속 판정이 함께 낸 간격 표지(`inPageGap`)로, 교차축은 교차축 성분 비교로 판정합니다(입력 계층의 페이지 사각형 밖 술어 · §25.6). ③ `pageLocalToContentGlobalEMU` 의 교차축은 `screenPixelToOwnerPageLocalEMU` 교차축의 정확한 역입니다 — 교차축을 주축과 같은 px 왕복 형태로 쓰면 `pixelToEMU(emuToPixel(x))` 절삭 왕복이 끼어 ① 이 깨지므로 EMU 가산 한 단계로 둡니다. ④ 상하 모드에서 다섯 산식은 X = 교차축 · Y = 주축으로 고정한 산식과 같은 연산 순서이므로, 축을 역할로 읽는 구조가 상하 모드의 좌표 결과를 바꾸지 않습니다.
 
-코드 대응: `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/InputCoordinateResolver.kt:pageOriginContentPx` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/InputCoordinateResolver.kt:captureViewportAnchor` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/InputCoordinateResolver.kt:screenPixelToNearestPageLocalEMU` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/InputCoordinateResolver.kt:pageOriginDeltaEmu` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/ViewportManager.kt:screenPixelToPageLocalEMU` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/ViewportManager.kt:screenPixelToOwnerPageLocalEMU` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/ViewportManager.kt:pageLocalToContentGlobalEMU` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/PageGap.kt:bandStartMainPx`
+코드 대응: `app/src/main/java/com/starpiece/typen/core/rendering/InputCoordinateResolver.kt:pageOriginContentPx` · `app/src/main/java/com/starpiece/typen/core/rendering/InputCoordinateResolver.kt:captureViewportAnchor` · `app/src/main/java/com/starpiece/typen/core/rendering/InputCoordinateResolver.kt:screenPixelToNearestPageLocalEMU` · `app/src/main/java/com/starpiece/typen/core/rendering/InputCoordinateResolver.kt:pageOriginDeltaEmu` · `app/src/main/java/com/starpiece/typen/core/rendering/ViewportManager.kt:screenPixelToPageLocalEMU` · `app/src/main/java/com/starpiece/typen/core/rendering/ViewportManager.kt:screenPixelToOwnerPageLocalEMU` · `app/src/main/java/com/starpiece/typen/core/rendering/ViewportManager.kt:pageLocalToContentGlobalEMU` · `app/src/main/java/com/starpiece/typen/core/rendering/PageGap.kt:bandStartMainPx`
 
 **null 계약의 분리** — 역변환 네 개의 null 은 뜻이 다르다. `screenPixelToPageLocalEMU` 는 소속 띠 판정이라 문서 주축 범위 `[0, 주축 누적 길이)` 밖(상하 모드는 첫 page 위 · 마지막 page 아래, 좌우 모드는 첫 page 왼쪽 · 마지막 page 오른쪽)이면 null 이고 — 페이지 사이 간격은 범위 안이라 null 이 아니라 가까운 page 의 간격 표지 hit 이다 — 이 null 이 "포인터가 문서 밖인가" 의 판정원이다(hit 해상의 페이지 hit · 페이지 밖 tap · 첫 선택 · 그리기 시작 게이트 · 지우개). `screenPixelToNearestPageLocalEMU` 는 같은 band 판정 위에서 문서 밖을 가까운 끝 page 로 귀속해 빈 문서만 null 이다(뷰포트 이탈 캡처 · 이동 중 페이지 전환의 band). 연속 역변환 `screenPixelToContentGlobalEMU` · `screenPixelToOwnerPageLocalEMU` 는 문서 밖에서도 좌표(주축 음수 · 주축 누적 길이 이상)를 내며, null 은 빈 문서와(owner 기준 변환은) owner page 미발견뿐이다 — element 조작 · 그리기 · 선택 핸들 판정이 문서 밖에서도 이어지게 하는 계약이다([Editor Spec](../editor/editor-spec.md) §30 · [ADR-0172](../../Decisions/ADR-0172-문서위아래밖포인터의연속좌표와선택핸들도달성.md)).
 
-page-local 사상 5단계의 사각형 clamp 산출점은 인터페이스 선언이 아닌 domain 점 타입의 멤버(`core/document/src/main/kotlin/com/starpiece/typen/core/document/geometry/PointEMU.kt:clampTo` — `PointEMU.clampTo(RectEMU)`, 축별 닫힌 구간 clamp) 하나이며, 도형 그리기 끝점의 두 단계 clamp(배치 산식 `ElementPagePlacement.drawingEndpoint` — [LayoutEngine Spec](../layout-engine/layout-engine-spec.md) §19.9)가 같은 helper 를 소비한다 — 산식 복제 금지. 입력 어댑터는 그리기 끝점을 clamp 하지 않고 무clamp 점을 넘긴다([ADR-0309](../../Decisions/ADR-0309-도형그리기끝점clamp는배치산식한함수가하고사각형clamphelper는domain에둔다.md)).
+page-local 사상 5단계의 사각형 clamp 산출점은 인터페이스 선언이 아닌 domain 점 타입의 멤버(`app/src/main/java/com/starpiece/typen/core/document/geometry/PointEMU.kt:clampTo` — `PointEMU.clampTo(RectEMU)`, 축별 닫힌 구간 clamp) 하나이며, 도형 그리기 끝점의 두 단계 clamp(배치 산식 `ElementPagePlacement.drawingEndpoint` — [LayoutEngine Spec](../layout-engine/layout-engine-spec.md) §19.9)가 같은 helper 를 소비한다 — 산식 복제 금지. 입력 어댑터는 그리기 끝점을 clamp 하지 않고 무clamp 점을 넘긴다([ADR-0309](../../Decisions/ADR-0309-도형그리기끝점clamp는배치산식한함수가하고사각형clamphelper는domain에둔다.md)).
 
 **center-pivot screen point provider**: `transformOriginScreenXProvider` / `transformOriginScreenYProvider` 는 `ViewportPivot.center(viewportSize) = (w/2, h/2)` (presentation SSoT) 를 `screenToContent` 의 pivot `(Px, Py)` 로 전달합니다. default `{ 0f }` 는 origin=0 (pivot-naive) 역변환과 동치입니다 (테스트 / IDENTITY 경로). center-pivot 모델 (INV-D) 에서 provider 는 forward graphicsLayer 가 인코딩하는 center-pivot `(Px, Py)` 와 동일 값을 공급하므로 **활성 유지가 필수**입니다 — 폐기하면 forward (center-pivot) 와 inverse (origin=0) 의 pivot 불일치로 round-trip 이 깨지고 collapse 회귀가 발생하므로, provider 시그니처는 동결합니다.
 
@@ -1892,7 +1892,7 @@ class ViewportManagerImpl(override val axis: PageFlowAxis) : ViewportCalculator,
 }
 ```
 
-코드 대응: `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/ViewportManager.kt:ViewportManagerImpl`
+코드 대응: `app/src/main/java/com/starpiece/typen/core/rendering/ViewportManager.kt:ViewportManagerImpl`
 
 ---
 
@@ -1902,27 +1902,27 @@ class ViewportManagerImpl(override val axis: PageFlowAxis) : ViewportCalculator,
 
 | API | 계약 요약 | 코드 대응 |
 |---|---|---|
-| `RenderingPipeline.renderPage(canvas, document, page, mediaContext)` | 매체 무관 단일 Page 렌더 진입점 (§3) | `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/RenderingPipeline.kt:renderPage` |
-| `RenderingPipeline.renderViewport(canvas, document, viewportPages, mediaContext, skipElementIds)` | 가시 영역 페이지만 렌더 (Screen 매체 최적화, §3.4) | `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/RenderingPipeline.kt:renderViewport` |
-| `PageRenderer.render(canvas, document, page, mediaContext, skipElementIds)` | 한 Page 의 합성 (Background → TextFlow → overlays, 내부 위임 인터페이스, §3.3) | `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/PageRenderer.kt:render` |
-| `TextRenderer.renderParagraph(...)` | Paragraph 의 visibleLines 구간 렌더 (§5.1) | `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/TextRenderer.kt:renderParagraph` |
-| `StrokeRenderer.render(canvas, element, mediaContext)` | StrokeElement 렌더 (§5.2) | `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/StrokeRenderer.kt:render` |
-| `ShapeRenderer.render(canvas, element, mediaContext, strokeWidthMarginPt = 0f)` | ShapeElement 렌더 (§5.3) — 선 폭 여유는 선 두께에만 더하고 경로 · 화살촉 길이 · dash 간격은 원본 선 폭으로 산출 (§5.3 · §23.4) | `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/ShapeRenderer.kt:render` |
-| `ImageRenderer.render(canvas, element, mediaContext)` | ImageElement 렌더 (§5.4) | `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/ImageRenderer.kt:render` |
-| `BackgroundRenderer.render(canvas, pageSettings, mediaContext)` | Page 배경 렌더 (§5.5) | `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/BackgroundRenderer.kt:render` |
-| `FormulaRenderer.render(canvas, layout, originX, baselineY, runColor, mediaContext)` | 수식 조판 결과 렌더 (§5.7) — 소비자는 텍스트 renderer(§5.1) | `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/FormulaRenderer.kt:render` |
-| `RenderStackAssembler.assemble(document, imageBitmapCache)` · `assembleIsolated(document)` → `RenderStack` | 렌더 스택 조립의 유일한 자리 — 생성자로 폰트 해석 · 로거 · 수식 폰트 정체 · 수식 렌더러를 받는다(DI). 측정 Paint 풀(정준 DPI) → 텍스트 측정(수식 폰트 정체 — 수식 결과의 유효 판정) → 줄바꿈 → LayoutEngine(DI 의 로거) → 입력 문서 재-layout → sub-renderer 5종(텍스트 renderer 에 수식 렌더러) → `DefaultPageRenderer` → `RenderingPipelineImpl` 을 호출마다 새로 엮는다. 재-layout 은 렌더러 생성보다 먼저이고 그 산출이 스택의 유일한 렌더 대상(`RenderStack.document`)이다. 편집 화면은 앱 수명 이미지 비트맵 캐시를 넘기고(`assemble` — 산출의 획 · 도형 · 이미지 렌더러를 파이프라인 밖에서도 쓴다 — 획 렌더러는 올가미 묶음 이동 미리보기), PDF · 썸네일은 호출마다 새 캐시로 조립한다(`assembleIsolated`). dpi 는 받지 않는다 — 렌더 시점 매체 문맥이 운반한다. 렌더 부품을 생성하는 생산 파일은 이 조립 함수 파일 하나다([ADR-0262](../../Decisions/ADR-0262-렌더스택조립은Rendering모듈의조립함수하나가맡고매체차이는이미지비트맵캐시인자로만표현한다.md)) | `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/assembly/RenderStackAssembler.kt:assemble` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/assembly/RenderStackAssembler.kt:assembleIsolated` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/assembly/RenderStackAssembler.kt:RenderStack` · `source-gate/src/test/kotlin/com/starpiece/typen/sourcegate/RenderStackAssemblySourceGateTest.kt:RenderStackAssemblySourceGateTest` |
-| `ViewportCalculator.axis` + 12 메서드 (`getPageViewports` / `visibleMainRangeContentPx` / `getPageViewportsInMainRange` / `constrainTransform` / `computeCumulativeContentHeightPx` / `computeCumulativeContentWidthPx` / `computeFitBoxPx` / `computeInitialTransform` / `computePageJumpTransform` / `computeBringIntoViewTransform` / `computeAnchorCenteredTransform` / `constrainTransformKeepingCenterAxis`) | 페이지 배열 축(§25)에 묶인 viewport 산출(가시 page 와 그 페이지 원점) + transform clamp(pan 경계 — 주축 화면 중앙 · 교차축 여유 중앙 수렴, 교차축 최대 길이 변화 시 중심축 보존 보정 포함) + fit 상자 + 배치 transform 산출 (초기·점프·추종/되돌림·방향 전환·화면 유지, §11.9.1·§16.1·§20.3·§25·§24.8 — 초기 배치 · 방향 전환 · 화면 유지는 뷰포트 앵커를 목표점 입력으로 받는다, §24.4) | `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/ViewportCalculator.kt:ViewportCalculator` |
-| `InputCoordinateResolver.screenPixelToPageLocalEMU(...)` | screen px → page-local EMU 입력 역변환 — 주축 소속 띠로 page 를 정하고 페이지 사이 간격 안이면 가까운 page 변으로 접은 점과 간격 표지(`PageLocalHit.inPageGap`)를 낸다, 문서 주축 범위 밖만 `null` (§11.9.2) | `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/InputCoordinateResolver.kt:screenPixelToPageLocalEMU` |
-| `InputCoordinateResolver.pageLocalEmuToScreenPx(document, pageId, anchor, dpi, …)` — `elementId` 키 overload 포함 2 선언 | page-local EMU anchor → viewport-local px 정변환 — element 핸들·컨텍스트 메뉴 anchor 배치의 유일 산출원 (§11.9.2) | `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/InputCoordinateResolver.kt:pageLocalEmuToScreenPx` |
-| `InputCoordinateResolver.captureViewportAnchor(document, transformState, viewportSize, dpi)` | viewport 중앙이 가리키는 문서 지점을 `ViewportAnchor` 로 캡처(최근접 page 해상 — 화면 중앙이 문서 주축 범위 밖이면 가까운 끝 page. 측정 전 · 빈 문서만 `null`) — 재열기 뷰포트 복원의 저장 단위이자 방향 전환의 기준점 산출원 (§11.9.2·§24.2·§25) | `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/InputCoordinateResolver.kt:captureViewportAnchor` |
-| `InputCoordinateResolver.captureViewportAnchorOn(document, pageId, transformState, viewportSize, dpi)` | viewport 중앙을 **지정 페이지**의 page-local 점으로 캡처한 `ViewportAnchor` — 점은 자르지 않는다(배치가 clamp). 측정 전 · 페이지 미존재면 `null`. 페이지 명령 뒤 화면 유지의 page 앵커 산출원(§24.8) | `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/InputCoordinateResolver.kt:captureViewportAnchorOn` |
-| `captureTextViewportAnchor(document, layoutEngine, page)` / `resolveTextViewportAnchor(document, layoutEngine, text)` | 페이지 명령 뒤 화면 유지의 내용 기준 앵커 캡처 · 재해상 — 텍스트 hit 과 caret 질의만 쓰고 새 좌표 산식이 없다(§24.8) | `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/TextViewportAnchorResolution.kt:captureTextViewportAnchor` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/TextViewportAnchorResolution.kt:resolveTextViewportAnchor` |
-| `InputCoordinateResolver.pageOriginContentPx(document, pageId, dpi)` | page 의 페이지 원점(content px `PointPx` — 주축은 page 주축 길이와 페이지 간격의 누적 · 교차축 문서 최대 길이 중심축 정렬, 비가시 page 포함, 미발견 `null`) 산출 — 진행 중 프리뷰 owner 원점의 유일 산출원이자 커서 추종 목표 사각형의 원점(2D) · 트리거 키의 주축 성분 산출원 (§11.9.2·§18.1·§20.5) | `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/InputCoordinateResolver.kt:pageOriginContentPx` |
-| `InputCoordinateResolver.screenPixelToNearestPageLocalEMU(...)` | 포인터를 가장 가까운 page 에 귀속하는 해상 — 문서 주축 범위 밖이면 주축 부호로 첫/끝 page, 점은 그 page 사각형으로 clamp, 빈 문서만 `null` (§11.9.2) | `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/InputCoordinateResolver.kt:screenPixelToNearestPageLocalEMU` |
-| `InputCoordinateResolver.pageOriginDeltaEmu(document, fromPageId, toPageId, dpi)` | 두 page 원점의 차(EMU, 역할 기준 환산 순서) — element 재귀속의 오프셋 보정량 (§11.9.2) | `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/InputCoordinateResolver.kt:pageOriginDeltaEmu` |
-| `InputCoordinateResolver.axis` | 이 산출점의 페이지 배열 축 — 입력 계층의 페이지 사각형 밖 게이트(교차축 비교) · 입력 세션 재시작 키 (§25) | `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/InputCoordinateResolver.kt:InputCoordinateResolver` |
-| `PageGap.EMU` · `PageGap.contentPx(dpi)` · `PageGap.bandStartMainPx(originMainPx, dpi)` | 편집 화면 페이지 간격(문서 길이 1.5 mm = 54,000 EMU)과 그 content px 환산(page 치수와 같은 `CoordinateSystem.emuToPixel`), 첫 page 가 아닌 page 의 소속 띠 주축 시작(원점 − 간격 절반) — 원점 순회 · 주축 누적 길이 · 소속 판정이 쓰고, 현재 페이지 파생(§16.2)이 같은 띠 경계를 쓴다 (§3.4 · §11.9.2) | `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/PageGap.kt:PageGap` |
+| `RenderingPipeline.renderPage(canvas, document, page, mediaContext)` | 매체 무관 단일 Page 렌더 진입점 (§3) | `app/src/main/java/com/starpiece/typen/core/rendering/RenderingPipeline.kt:renderPage` |
+| `RenderingPipeline.renderViewport(canvas, document, viewportPages, mediaContext, skipElementIds)` | 가시 영역 페이지만 렌더 (Screen 매체 최적화, §3.4) | `app/src/main/java/com/starpiece/typen/core/rendering/RenderingPipeline.kt:renderViewport` |
+| `PageRenderer.render(canvas, document, page, mediaContext, skipElementIds)` | 한 Page 의 합성 (Background → TextFlow → overlays, 내부 위임 인터페이스, §3.3) | `app/src/main/java/com/starpiece/typen/core/rendering/PageRenderer.kt:render` |
+| `TextRenderer.renderParagraph(...)` | Paragraph 의 visibleLines 구간 렌더 (§5.1) | `app/src/main/java/com/starpiece/typen/core/rendering/TextRenderer.kt:renderParagraph` |
+| `StrokeRenderer.render(canvas, element, mediaContext)` | StrokeElement 렌더 (§5.2) | `app/src/main/java/com/starpiece/typen/core/rendering/StrokeRenderer.kt:render` |
+| `ShapeRenderer.render(canvas, element, mediaContext, strokeWidthMarginPt = 0f)` | ShapeElement 렌더 (§5.3) — 선 폭 여유는 선 두께에만 더하고 경로 · 화살촉 길이 · dash 간격은 원본 선 폭으로 산출 (§5.3 · §23.4) | `app/src/main/java/com/starpiece/typen/core/rendering/ShapeRenderer.kt:render` |
+| `ImageRenderer.render(canvas, element, mediaContext)` | ImageElement 렌더 (§5.4) | `app/src/main/java/com/starpiece/typen/core/rendering/ImageRenderer.kt:render` |
+| `BackgroundRenderer.render(canvas, pageSettings, mediaContext)` | Page 배경 렌더 (§5.5) | `app/src/main/java/com/starpiece/typen/core/rendering/BackgroundRenderer.kt:render` |
+| `FormulaRenderer.render(canvas, layout, originX, baselineY, runColor, mediaContext)` | 수식 조판 결과 렌더 (§5.7) — 소비자는 텍스트 renderer(§5.1) | `app/src/main/java/com/starpiece/typen/core/rendering/FormulaRenderer.kt:render` |
+| `RenderStackAssembler.assemble(document, imageBitmapCache)` · `assembleIsolated(document)` → `RenderStack` | 렌더 스택 조립의 유일한 자리 — 생성자로 폰트 해석 · 로거 · 수식 폰트 정체 · 수식 렌더러를 받는다(DI). 측정 Paint 풀(정준 DPI) → 텍스트 측정(수식 폰트 정체 — 수식 결과의 유효 판정) → 줄바꿈 → LayoutEngine(DI 의 로거) → 입력 문서 재-layout → sub-renderer 5종(텍스트 renderer 에 수식 렌더러) → `DefaultPageRenderer` → `RenderingPipelineImpl` 을 호출마다 새로 엮는다. 재-layout 은 렌더러 생성보다 먼저이고 그 산출이 스택의 유일한 렌더 대상(`RenderStack.document`)이다. 편집 화면은 앱 수명 이미지 비트맵 캐시를 넘기고(`assemble` — 산출의 획 · 도형 · 이미지 렌더러를 파이프라인 밖에서도 쓴다 — 획 렌더러는 올가미 묶음 이동 미리보기), PDF · 썸네일은 호출마다 새 캐시로 조립한다(`assembleIsolated`). dpi 는 받지 않는다 — 렌더 시점 매체 문맥이 운반한다. 렌더 부품을 생성하는 생산 파일은 이 조립 함수 파일 하나다([ADR-0262](../../Decisions/ADR-0262-렌더스택조립은Rendering모듈의조립함수하나가맡고매체차이는이미지비트맵캐시인자로만표현한다.md)) | `app/src/main/java/com/starpiece/typen/core/rendering/assembly/RenderStackAssembler.kt:assemble` · `app/src/main/java/com/starpiece/typen/core/rendering/assembly/RenderStackAssembler.kt:assembleIsolated` · `app/src/main/java/com/starpiece/typen/core/rendering/assembly/RenderStackAssembler.kt:RenderStack` · `source-gate/src/test/kotlin/com/starpiece/typen/sourcegate/RenderStackAssemblySourceGateTest.kt:RenderStackAssemblySourceGateTest` |
+| `ViewportCalculator.axis` + 12 메서드 (`getPageViewports` / `visibleMainRangeContentPx` / `getPageViewportsInMainRange` / `constrainTransform` / `computeCumulativeContentHeightPx` / `computeCumulativeContentWidthPx` / `computeFitBoxPx` / `computeInitialTransform` / `computePageJumpTransform` / `computeBringIntoViewTransform` / `computeAnchorCenteredTransform` / `constrainTransformKeepingCenterAxis`) | 페이지 배열 축(§25)에 묶인 viewport 산출(가시 page 와 그 페이지 원점) + transform clamp(pan 경계 — 주축 화면 중앙 · 교차축 여유 중앙 수렴, 교차축 최대 길이 변화 시 중심축 보존 보정 포함) + fit 상자 + 배치 transform 산출 (초기·점프·추종/되돌림·방향 전환·화면 유지, §11.9.1·§16.1·§20.3·§25·§24.8 — 초기 배치 · 방향 전환 · 화면 유지는 뷰포트 앵커를 목표점 입력으로 받는다, §24.4) | `app/src/main/java/com/starpiece/typen/core/rendering/ViewportCalculator.kt:ViewportCalculator` |
+| `InputCoordinateResolver.screenPixelToPageLocalEMU(...)` | screen px → page-local EMU 입력 역변환 — 주축 소속 띠로 page 를 정하고 페이지 사이 간격 안이면 가까운 page 변으로 접은 점과 간격 표지(`PageLocalHit.inPageGap`)를 낸다, 문서 주축 범위 밖만 `null` (§11.9.2) | `app/src/main/java/com/starpiece/typen/core/rendering/InputCoordinateResolver.kt:screenPixelToPageLocalEMU` |
+| `InputCoordinateResolver.pageLocalEmuToScreenPx(document, pageId, anchor, dpi, …)` — `elementId` 키 overload 포함 2 선언 | page-local EMU anchor → viewport-local px 정변환 — element 핸들·컨텍스트 메뉴 anchor 배치의 유일 산출원 (§11.9.2) | `app/src/main/java/com/starpiece/typen/core/rendering/InputCoordinateResolver.kt:pageLocalEmuToScreenPx` |
+| `InputCoordinateResolver.captureViewportAnchor(document, transformState, viewportSize, dpi)` | viewport 중앙이 가리키는 문서 지점을 `ViewportAnchor` 로 캡처(최근접 page 해상 — 화면 중앙이 문서 주축 범위 밖이면 가까운 끝 page. 측정 전 · 빈 문서만 `null`) — 재열기 뷰포트 복원의 저장 단위이자 방향 전환의 기준점 산출원 (§11.9.2·§24.2·§25) | `app/src/main/java/com/starpiece/typen/core/rendering/InputCoordinateResolver.kt:captureViewportAnchor` |
+| `InputCoordinateResolver.captureViewportAnchorOn(document, pageId, transformState, viewportSize, dpi)` | viewport 중앙을 **지정 페이지**의 page-local 점으로 캡처한 `ViewportAnchor` — 점은 자르지 않는다(배치가 clamp). 측정 전 · 페이지 미존재면 `null`. 페이지 명령 뒤 화면 유지의 page 앵커 산출원(§24.8) | `app/src/main/java/com/starpiece/typen/core/rendering/InputCoordinateResolver.kt:captureViewportAnchorOn` |
+| `captureTextViewportAnchor(document, layoutEngine, page)` / `resolveTextViewportAnchor(document, layoutEngine, text)` | 페이지 명령 뒤 화면 유지의 내용 기준 앵커 캡처 · 재해상 — 텍스트 hit 과 caret 질의만 쓰고 새 좌표 산식이 없다(§24.8) | `app/src/main/java/com/starpiece/typen/core/rendering/TextViewportAnchorResolution.kt:captureTextViewportAnchor` · `app/src/main/java/com/starpiece/typen/core/rendering/TextViewportAnchorResolution.kt:resolveTextViewportAnchor` |
+| `InputCoordinateResolver.pageOriginContentPx(document, pageId, dpi)` | page 의 페이지 원점(content px `PointPx` — 주축은 page 주축 길이와 페이지 간격의 누적 · 교차축 문서 최대 길이 중심축 정렬, 비가시 page 포함, 미발견 `null`) 산출 — 진행 중 프리뷰 owner 원점의 유일 산출원이자 커서 추종 목표 사각형의 원점(2D) · 트리거 키의 주축 성분 산출원 (§11.9.2·§18.1·§20.5) | `app/src/main/java/com/starpiece/typen/core/rendering/InputCoordinateResolver.kt:pageOriginContentPx` |
+| `InputCoordinateResolver.screenPixelToNearestPageLocalEMU(...)` | 포인터를 가장 가까운 page 에 귀속하는 해상 — 문서 주축 범위 밖이면 주축 부호로 첫/끝 page, 점은 그 page 사각형으로 clamp, 빈 문서만 `null` (§11.9.2) | `app/src/main/java/com/starpiece/typen/core/rendering/InputCoordinateResolver.kt:screenPixelToNearestPageLocalEMU` |
+| `InputCoordinateResolver.pageOriginDeltaEmu(document, fromPageId, toPageId, dpi)` | 두 page 원점의 차(EMU, 역할 기준 환산 순서) — element 재귀속의 오프셋 보정량 (§11.9.2) | `app/src/main/java/com/starpiece/typen/core/rendering/InputCoordinateResolver.kt:pageOriginDeltaEmu` |
+| `InputCoordinateResolver.axis` | 이 산출점의 페이지 배열 축 — 입력 계층의 페이지 사각형 밖 게이트(교차축 비교) · 입력 세션 재시작 키 (§25) | `app/src/main/java/com/starpiece/typen/core/rendering/InputCoordinateResolver.kt:InputCoordinateResolver` |
+| `PageGap.EMU` · `PageGap.contentPx(dpi)` · `PageGap.bandStartMainPx(originMainPx, dpi)` | 편집 화면 페이지 간격(문서 길이 1.5 mm = 54,000 EMU)과 그 content px 환산(page 치수와 같은 `CoordinateSystem.emuToPixel`), 첫 page 가 아닌 page 의 소속 띠 주축 시작(원점 − 간격 절반) — 원점 순회 · 주축 누적 길이 · 소속 판정이 쓰고, 현재 페이지 파생(§16.2)이 같은 띠 경계를 쓴다 (§3.4 · §11.9.2) | `app/src/main/java/com/starpiece/typen/core/rendering/PageGap.kt:PageGap` |
 
 `InputCoordinateResolver` 의 나머지 메서드는 §11.9.2 를 참조합니다.
 
@@ -2009,7 +2009,7 @@ internal fun EditorCanvas(
 
 `viewportCalculator.getPageViewports` 는 ViewportCalculator 영역 — Renderer 는 `List<PageViewport>` 를 입력으로 받기만 합니다. 각 PageViewport 의 `pageOriginContentPx` 산출 (content px 공간 안 page 좌상단 — 주축은 page 주축 길이와 페이지 간격의 누적 · 교차축 문서 최대 길이 중심축 정렬, §3.4) 은 외부 책임입니다.
 
-**Compose recomposition 과 dirty rect**: `Document` 가 바뀌면 Compose recomposition 으로 content Canvas 가 다시 그려지고, 그때마다 `renderViewport` 가 가시 page 전체를 그립니다 (전체 재렌더). 화면 경로의 `RenderMediaContext` 는 `dirtyRect` 를 지정하지 않아 기본값 null 이고 PDF · 썸네일 진입점도 null 을 넘기므로, non-null `dirtyRect` 를 만드는 호출자가 없습니다. `DefaultPageRenderer` 의 dirtyRect culling (§4.2.1 · §4.3) 은 non-null 입력에서만 동작하므로 현행에는 발현하지 않으며, 변경 영역만 다시 그리는 부분 재렌더는 §6.1 · §10.2 의 목표 설계입니다. 코드 대응: `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/RenderMediaContext.kt:dirtyRect` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/DefaultPageRenderer.kt:renderTextFlow`
+**Compose recomposition 과 dirty rect**: `Document` 가 바뀌면 Compose recomposition 으로 content Canvas 가 다시 그려지고, 그때마다 `renderViewport` 가 가시 page 전체를 그립니다 (전체 재렌더). 화면 경로의 `RenderMediaContext` 는 `dirtyRect` 를 지정하지 않아 기본값 null 이고 PDF · 썸네일 진입점도 null 을 넘기므로, non-null `dirtyRect` 를 만드는 호출자가 없습니다. `DefaultPageRenderer` 의 dirtyRect culling (§4.2.1 · §4.3) 은 non-null 입력에서만 동작하므로 현행에는 발현하지 않으며, 변경 영역만 다시 그리는 부분 재렌더는 §6.1 · §10.2 의 목표 설계입니다. 코드 대응: `app/src/main/java/com/starpiece/typen/core/rendering/RenderMediaContext.kt:dirtyRect` · `app/src/main/java/com/starpiece/typen/core/rendering/DefaultPageRenderer.kt:renderTextFlow`
 
 ### 12.2 PDF Export (격리 렌더 스택) [계약]
 
@@ -2017,7 +2017,7 @@ Export 모듈의 PDF 출력 포트 `PdfExporter` (Presentation Layer 의 구현 
 
 **렌더 대상은 호출 인자 `document` 가 아니라 `stack.document`**입니다 ([Export Spec](../export/export-spec.md) §3 INV-EX2) — 렌더 스택 조립 함수의 격리 조립(`assembleIsolated`, §11.10)이 이미 자기 엔진으로 `document` 를 재-layout 하고 그 laid-out 산출을 `stack.document` 에 실어 반환합니다([LayoutEngine Spec §13.5](../layout-engine/layout-engine-spec.md) 소비 전제 — ADR-0038). 페이지 루프는 그 laid-out 산출의 페이지만 돌므로, 표시 슬라이스가 소비하는 `flowRange` chain 은 언제나 이 PDF 엔진 자신이 만든 것입니다.
 
-코드 대응: `app/src/main/java/com/starpiece/typen/presentation/export/PdfExporterImpl.kt:export` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/BodyResolution.kt:renderPagesScoped` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/RenderingPipeline.kt:renderPage` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/assembly/RenderStackAssembler.kt:document`
+코드 대응: `app/src/main/java/com/starpiece/typen/presentation/export/PdfExporterImpl.kt:export` · `app/src/main/java/com/starpiece/typen/core/rendering/BodyResolution.kt:renderPagesScoped` · `app/src/main/java/com/starpiece/typen/core/rendering/RenderingPipeline.kt:renderPage` · `app/src/main/java/com/starpiece/typen/core/rendering/assembly/RenderStackAssembler.kt:document`
 
 페이지 박스(EMU → 정수 point 반올림)는 `PdfFormat.pageBoxPoint` (`app/src/main/java/com/starpiece/typen/presentation/export/PdfFormat.kt:pageBoxPoint` — [Export Spec](../export/export-spec.md) INV-EX7), DPI 는 `PdfFormat.RASTER_DPI` (§8.2) — 둘은 서로 다른 권위다. Renderer 는 `mediaContext.dpi` 만 읽습니다. PDF 매체는 zoom/pan 이 없으므로 `TransformState` 를 적용하지 않습니다 (§8.6 은 Screen 매체 한정).
 
@@ -2035,7 +2035,7 @@ Renderer 는 받은 Canvas 에 그리기만 합니다 — Bitmap 생성과 WEBP_
 
 - **호출** — 편집 캔버스가 등록한 provider(§12.1)가 `captureDocumentColorSnapshot` 을 부릅니다. viewport 크기의 ARGB_8888 Bitmap 에 content 원점의 화면 사상값(`transformState.contentToScreen(0, 0, pivot.x, pivot.y)`, pivot = `ViewportPivot.center(viewportSize)`)으로 `canvas.translate` · `canvas.scale(scale, scale)` 을 건 뒤 `renderViewport(canvas, document, viewportPages, mediaContext)` 를 한 번 부릅니다 — 콘텐츠 캔버스 graphicsLayer 와 같은 정변환입니다(§8.6). 배율은 캔버스 변환으로만 주고 `mediaContext.dpi` 는 화면 래스터 DPI(§8.2) 그대로 둡니다 — 가시 페이지의 content 원점(`viewportPages`)은 편집 캔버스 dpi 로 산출된 값이라, `mediaContext.dpi` 로 배율을 주면 페이지 안 그림은 배율을 따르고 페이지 원점은 따르지 않아 둘이 어긋납니다.
 - **매체 문맥** — 편집 캔버스의 `RenderMediaContext` 를 그대로 씁니다(target `Screen` · `dirtyRect` null — culling 없음). `renderViewport` 의 `skipElementIds` 는 기본값(빈 집합)으로 두어 committed 문서를 그립니다. 화면 매체 문맥이지만 렌더 파이프라인은 매체에 따라 그리는 것을 가르지 않으므로(§27) 이 그림은 PDF · 썸네일과 같은 문서 그림입니다 — 페이지 테두리는 page chrome layer(§6.1.1)가 그리므로 들지 않고, 스포이드는 페이지 가장자리에서 테두리 색을 집지 않습니다([ADR-0238](../../Decisions/ADR-0238-렌더파이프라인은문서만그리고화면표시효과는형제레이어가그린다.md)).
-- **고를 영역** — 가시 페이지마다 page-local `(0, 0)` · `(폭, 높이)` 를 `InputCoordinateResolver.pageLocalEmuToScreenPx` 로 viewport px 로 바꿔 안쪽으로 정수화(left · top 올림, right · bottom 내림)하고 viewport 와 교집합합니다. 배경 렌더러(§5.5)의 용지 채우기 Paint 는 안티에일리어싱을 쓰지 않아(`core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/BackgroundRendererImpl.kt:BackgroundRendererImpl`) 화소 중심이 용지 안인 화소만 칠해지므로, 안쪽 정수화한 영역의 화소는 모두 불투명입니다.
+- **고를 영역** — 가시 페이지마다 page-local `(0, 0)` · `(폭, 높이)` 를 `InputCoordinateResolver.pageLocalEmuToScreenPx` 로 viewport px 로 바꿔 안쪽으로 정수화(left · top 올림, right · bottom 내림)하고 viewport 와 교집합합니다. 배경 렌더러(§5.5)의 용지 채우기 Paint 는 안티에일리어싱을 쓰지 않아(`app/src/main/java/com/starpiece/typen/core/rendering/BackgroundRendererImpl.kt:BackgroundRendererImpl`) 화소 중심이 용지 안인 화소만 칠해지므로, 안쪽 정수화한 영역의 화소는 모두 불투명입니다.
 - **그림을 만들지 않는 조건** — viewport 미측정 · 가시 페이지 없음 · 고를 영역 없음 · 렌더 예외면 null 을 돌려줍니다(디버그 빌드는 원인 1줄 — 태그 `Eyedropper`, 메시지 접두 `capture skipped:` · `capture failed:`. 성공하면 `capture ms=… size=…`).
 - **스레드 · 수명** — main 스레드의 입력 처리에서 동기로 불립니다(Paint 풀 단일 스레드 가정 — 하위 렌더러의 재사용 Paint · Path 는 그리기 호출마다 값을 새로 써 draw 단계와 순차 호출이면 섞이지 않습니다). 매 호출 새 Bitmap 을 만들고, 해제(`recycle`)는 소비자(팔레트)가 합니다.
 
@@ -2073,21 +2073,21 @@ Renderer 는 받은 Canvas 에 그리기만 합니다 — Bitmap 생성과 WEBP_
 
 | 모듈 | 절대 경로 |
 |------|-----------|
-| RenderingPipeline 인터페이스 / 구현 | `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/RenderingPipeline.kt` |
-| 렌더 스택 조립 함수 · 조립 산출 (화면 · PDF · 썸네일 공통) | `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/assembly/RenderStackAssembler.kt` |
-| PageViewport (data class — `page` / `pageOriginContentPx` 필드) | `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/PageViewport.kt` |
-| ViewportCalculator 인터페이스 (`axis` + `getPageViewports` / `constrainTransform` / `computeCumulativeContentHeightPx` / `computeCumulativeContentWidthPx` / `computeFitBoxPx` / `computeInitialTransform` / `computePageJumpTransform` / `computeBringIntoViewTransform` / `computeAnchorCenteredTransform` / `constrainTransformKeepingCenterAxis`) | `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/ViewportCalculator.kt` |
-| InputCoordinateResolver 인터페이스 (`axis` · `screenPixelToPageLocalEMU` · `screenPixelToNearestPageLocalEMU` · `pageOriginContentPx` · `pageOriginDeltaEmu` 외) + PageLocalHit | `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/InputCoordinateResolver.kt` |
-| ViewportManagerImpl (ViewportCalculator + InputCoordinateResolver 구현체 — 축 생성 인자 · 페이지 원점 단일 순회) | `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/ViewportManager.kt` |
-| 페이지 간격 · 소속 띠 경계 (`PageGap`, §3.4 · §11.9.2) | `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/PageGap.kt` |
-| TextRenderer | `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/TextRenderer.kt` |
-| BackgroundRenderer | `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/BackgroundRenderer.kt` |
-| Stroke path 산출 | `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/StrokePathGenerator.kt` |
-| Canvas 변환 helper | `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/util/CanvasTransformHelper.kt` |
-| LineStyle → Paint 변환 SSoT | `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/util/LinePaintConfigurator.kt` |
-| 좌표 변환 SSoT — EMU ↔ 단위 (Domain) | `core/document/src/main/kotlin/com/starpiece/typen/core/document/geometry/CoordinateSystem.kt` |
-| 좌표 변환 SSoT — content ↔ screen 가역 변환 (Domain) | `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/TransformState.kt` |
-| 뷰포트 앵커 값 타입 — 재열기 뷰포트 복원 단위 (Domain, §24) | `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/ViewportAnchor.kt` |
+| RenderingPipeline 인터페이스 / 구현 | `app/src/main/java/com/starpiece/typen/core/rendering/RenderingPipeline.kt` |
+| 렌더 스택 조립 함수 · 조립 산출 (화면 · PDF · 썸네일 공통) | `app/src/main/java/com/starpiece/typen/core/rendering/assembly/RenderStackAssembler.kt` |
+| PageViewport (data class — `page` / `pageOriginContentPx` 필드) | `app/src/main/java/com/starpiece/typen/core/rendering/PageViewport.kt` |
+| ViewportCalculator 인터페이스 (`axis` + `getPageViewports` / `constrainTransform` / `computeCumulativeContentHeightPx` / `computeCumulativeContentWidthPx` / `computeFitBoxPx` / `computeInitialTransform` / `computePageJumpTransform` / `computeBringIntoViewTransform` / `computeAnchorCenteredTransform` / `constrainTransformKeepingCenterAxis`) | `app/src/main/java/com/starpiece/typen/core/rendering/ViewportCalculator.kt` |
+| InputCoordinateResolver 인터페이스 (`axis` · `screenPixelToPageLocalEMU` · `screenPixelToNearestPageLocalEMU` · `pageOriginContentPx` · `pageOriginDeltaEmu` 외) + PageLocalHit | `app/src/main/java/com/starpiece/typen/core/rendering/InputCoordinateResolver.kt` |
+| ViewportManagerImpl (ViewportCalculator + InputCoordinateResolver 구현체 — 축 생성 인자 · 페이지 원점 단일 순회) | `app/src/main/java/com/starpiece/typen/core/rendering/ViewportManager.kt` |
+| 페이지 간격 · 소속 띠 경계 (`PageGap`, §3.4 · §11.9.2) | `app/src/main/java/com/starpiece/typen/core/rendering/PageGap.kt` |
+| TextRenderer | `app/src/main/java/com/starpiece/typen/core/rendering/TextRenderer.kt` |
+| BackgroundRenderer | `app/src/main/java/com/starpiece/typen/core/rendering/BackgroundRenderer.kt` |
+| Stroke path 산출 | `app/src/main/java/com/starpiece/typen/core/rendering/StrokePathGenerator.kt` |
+| Canvas 변환 helper | `app/src/main/java/com/starpiece/typen/core/rendering/util/CanvasTransformHelper.kt` |
+| LineStyle → Paint 변환 SSoT | `app/src/main/java/com/starpiece/typen/core/rendering/util/LinePaintConfigurator.kt` |
+| 좌표 변환 SSoT — EMU ↔ 단위 (Domain) | `app/src/main/java/com/starpiece/typen/core/document/geometry/CoordinateSystem.kt` |
+| 좌표 변환 SSoT — content ↔ screen 가역 변환 (Domain) | `app/src/main/java/com/starpiece/typen/core/layout/TransformState.kt` |
+| 뷰포트 앵커 값 타입 — 재열기 뷰포트 복원 단위 (Domain, §24) | `app/src/main/java/com/starpiece/typen/core/layout/ViewportAnchor.kt` |
 | 화면 합성 (graphicsLayer / page chrome layer / content Canvas / sub-Box) | `app/src/main/java/com/starpiece/typen/presentation/compose/screens/EditorCanvas.kt` |
 | 페이지 chrome — 화면 전용 테두리 · 배율 파생 상태 (§27) | `app/src/main/java/com/starpiece/typen/presentation/compose/screens/layers/PageChromeLayer.kt` |
 | 가시 페이지 사각형 산출 (page chrome · 배치 dim 공유) | `app/src/main/java/com/starpiece/typen/presentation/compose/screens/layers/VisiblePageRects.kt` |
@@ -2108,7 +2108,7 @@ Renderer 는 받은 Canvas 에 그리기만 합니다 — Bitmap 생성과 WEBP_
 
 본 절은 사이드바(페이지 썸네일 패널) 등 외부 컴포넌트가 §12.1 의 페이지 점프 · 현재 페이지 결선(`viewportRequests.pageJump` / `viewportCallbacks.onPageJumpHandled` / `viewportCallbacks.onCurrentPageChanged`)으로 EditorCanvas 에 페이지 전환을 요청·통지받는 계약을 규정합니다.
 
-코드 대응: `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/ViewportCalculator.kt:computePageJumpTransform` · `app/src/main/java/com/starpiece/typen/presentation/compose/screens/EditorCanvas.kt:EditorCanvas`
+코드 대응: `app/src/main/java/com/starpiece/typen/core/rendering/ViewportCalculator.kt:computePageJumpTransform` · `app/src/main/java/com/starpiece/typen/presentation/compose/screens/EditorCanvas.kt:EditorCanvas`
 
 ### 16.1 페이지 점프 산식 (JUMP-MAIN) [계약]
 
@@ -2125,7 +2125,7 @@ mainOffset = segmentStartPx + (segmentLengthPx − viewportLengthPx) / 2      //
 
 pivot 항은 forward/inverse 양변에서 약분되어 결과에 나타나지 않습니다 (center-pivot 모델의 귀결, §8.6) — 산식은 **scale 무관**이며, 확대 상태를 포함해 항상 순수 주축 중앙을 산출합니다 (분기 없음. 대상 page 가 viewport 보다 큰 확대 상태에서도 페이지 중앙부가 보이는 것이 "중앙 배치"의 자연 귀결입니다). 위임 소비자는 세 범주입니다 — ① 초기 배치 (§11.9.1 `computeInitialTransform`): `TransformState.centered` 양축 중앙 배치의 각 축 항 (`segmentStartPx = 0f` · fit 상자의 그 축 길이 — 첫 페이지 중앙) 과 뷰포트 앵커 · 방향 전환 목표점의 두 축 항 (`segmentStartPx` = 그 지점의 그 축 content 좌표 · `segmentLengthPx = 0f` — 지점 자체가 목표라 구간 길이가 없다, §24.4 · §25) ② `computePageJumpTransform` (대상 page) ③ pan 경계의 교차축 중앙 수렴 (`segmentStartPx = 0f` · 문서 교차축 최대 길이, §11.9.1). 세 범주 모두 목표점이 pivot 인 중앙 배치를 공유하므로 이 동일 함수에 위임하여 사본을 두지 않습니다 (DRY).
 
-코드 대응: `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/TransformState.kt:segmentCenterOffset` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/ViewportCalculator.kt:computePageJumpTransform`
+코드 대응: `app/src/main/java/com/starpiece/typen/core/layout/TransformState.kt:segmentCenterOffset` · `app/src/main/java/com/starpiece/typen/core/rendering/ViewportCalculator.kt:computePageJumpTransform`
 
 산출 지점은 `ViewportCalculator.computePageJumpTransform` (§11.9.1) 이며, 교차축 offset · `scale` 은 호출 시점 `currentTransform` 값을 보존합니다. 대상 page 원점의 **교차축 성분은 쓰지 않습니다** — 교차축 크기가 다른 page 로 점프해도 교차축 위치는 그대로이며, 확대 상태에서 교차축이 작은 page 가 교차축으로 화면 밖에 있으면 사용자가 교차축 pan 으로 찾습니다 ([ADR-0145](../../Decisions/ADR-0145-폭이다른페이지의가로중심축정렬과페이지원점2D단일권위.md) · [ADR-0200](../../Decisions/ADR-0200-페이지배열축의선택과영속과전환.md) 7항). 최종 결과는 항상 `constrainTransform` (§11.9.1) 을 경유합니다 — **clamp 경유는 불변식**입니다. 주축 pan 경계는 화면 중앙의 content 좌표가 문서 주축 범위 `[0, C]` 안이기만 하면 되므로, 대상 page 의 중앙(언제나 문서 안)은 주축 clamp 에 걸리지 않습니다 — **첫 · 마지막 page 를 포함해 모든 대상 page 가 정확히 주축 가운데에 놓이고**, 주축 도착 offset 은 clamp 뒤에도 배율과 무관합니다. 보존한 교차축 offset 은 같은 배율 · 같은 문서에서 이미 clamp 를 지난 값이라 통상 그대로 남습니다.
 
@@ -2135,7 +2135,7 @@ pivot 항은 forward/inverse 양변에서 약분되어 결과에 나타나지 �
 
 currentPage 는 **뷰포트 중앙점이 든 소속 띠(§11.9.2)의 page** 로 정의됩니다. 파생 위치는 EditorCanvas 내부 단일 지점이며(가시 `PageViewport` list 산출 직후), 다른 위치에서의 재유도는 금지됩니다 (SSoT 이중화 방지). 판정은 **주축 성분**으로, 입력 역변환과 같은 **소속 띠**(§11.9.2)로 합니다 — 가시 `PageViewport` 의 소속 띠 시작 `PageGap.bandStartMainPx(원점 주축 성분, dpi)` 가 화면 중앙점 content 좌표(`TransformState.screenToContent` 로 산출, §8.6 재사용 — 재유도 없음)의 주축 성분 **이하인 마지막 가시 page** 입니다(상하 모드 = Y, 좌우 모드 = X). 화면 중앙이 페이지 간격의 뒤쪽 절반이면 뒤 page 이고, 이것은 뷰포트 앵커 캡처(최근접 해상 — §24.2)가 같은 화면 중앙에 대해 고르는 page 와 같습니다. 문서 첫 page 의 띠 시작은 `0` 이지만 이 식은 원점 `0` 에서 간격 절반을 뺀 값을 쓰며, 문서 안 중앙점(≥ 0)에 대해 결과가 같습니다. 교차축 성분은 판정에 쓰지 않습니다 — 교차축이 작은 page 옆 교차축 회색에 놓인 중앙점도 그 page 소속입니다. 중앙점이 첫 가시 page 의 띠 시작보다 앞인 경우는 첫 가시 page 로 귀속하며, 이 갈래는 **방어 갈래**입니다 — 주축 pan 경계가 화면 중앙을 언제나 문서 주축 범위 `[0, C]` 안에 두므로(§11.9.1), 이 귀속이 필요한 것은 재-clamp 가 아직 적용되지 않은 stale transform 프레임뿐입니다. 여기서 viewport 는 캔버스 **측정 크기**이며, 소프트 키보드 표출로 축소된 높이를 그대로 포함합니다(§20.1). 가시 page 의 소속 띠는 주축으로 연속이고 중앙점은 viewport 안이므로, 이 판정에 page 주축 길이는 불필요합니다. 판정의 축은 적용 축(§25)이며, 파생은 적용 축이 바뀌면 다시 평가됩니다.
 
-코드 대응: `app/src/main/java/com/starpiece/typen/presentation/compose/screens/EditorCanvas.kt:EditorCanvas` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/PageGap.kt:bandStartMainPx`
+코드 대응: `app/src/main/java/com/starpiece/typen/presentation/compose/screens/EditorCanvas.kt:EditorCanvas` · `app/src/main/java/com/starpiece/typen/core/rendering/PageGap.kt:bandStartMainPx`
 
 파생값 변화는 `onCurrentPageChanged` (§12.1) 로 page 경계 교차 시에만 상향 발화하며, pan 프레임마다 발화하지 않습니다 (§10.2 성능 목표 보존). §16.1 주축 중앙 배치와의 자기정합으로, 점프 직후 파생 currentPage 는 탭한 대상 page 와 일치합니다 — 주축 pan 경계가 대상 page 중앙을 옮기지 않으므로 첫 · 마지막 page 도 예외가 아니며, 이 일치가 키보드 페이지 이동의 연속 전진 · 후진이 같은 page 에서 멈추거나 page 를 건너뛰지 않는 전제입니다. 방향 전환(§25)도 currentPage 를 바꾸지 않습니다 — 전환은 화면 중앙이 가리키던 page 위 지점을 새 배치의 화면 중앙에 두고, 그 점이 문서 안이라 주축 clamp 가 옮기지 않으며(교차축 clamp 는 이 판정에 쓰이지 않는다), 주축 끝 변의 점은 1 px 안쪽 규칙(§24.4)이 같은 page 에 남기기 때문입니다.
 
@@ -2280,13 +2280,13 @@ currentPage 는 **뷰포트 중앙점이 든 소속 띠(§11.9.2)의 page** 로 
 
 본 절은 두 항으로 분리한다 — 렌더 계약만 renderer 가 소유하고, Application 상태의 수명 규범은 소유 Spec 으로 위임한다. 근거: renderer Spec 자신이 §8.6.4·§13 에서 "element 좌표 산술은 Presentation·Application 책임, 본 명세는 완성 좌표의 변환·합성만" 이라는 직교 분담을 규정하므로, owner 각인 수명까지 renderer 가 단독 소유하면 이후 ViewModel 계약 변경의 갱신 트리거가 renderer Spec 으로만 향한다.
 
-코드 대응: `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/InputCoordinateResolver.kt:pageOriginContentPx`
+코드 대응: `app/src/main/java/com/starpiece/typen/core/rendering/InputCoordinateResolver.kt:pageOriginContentPx`
 
 ### 18.1 프리뷰 렌더 좌표 계약 [계약]
 
 진행 중(커밋 전) 프리뷰 2종(손글씨 live stroke / 도형 liveShape), ERASER 시각 커서, 그리고 element 선택 핸들·crop 미리보기(`app/src/main/java/com/starpiece/typen/presentation/compose/screens/layers/ImageLayer.kt:drawImageLayerContent` · `app/src/main/java/com/starpiece/typen/presentation/compose/screens/layers/ShapeLayer.kt:drawShapeLayerContent`)의 geometry 는 **owner page-local 절대 EMU** — element 저장 공간(ADR-0010)과 동일하다.
 
-프리뷰 draw 는 owner 페이지 원점(content px 2D `PointPx` — 주축 누적 · 교차축 문서 최대 길이 중심축 정렬, §3.4)을 별도 주입받아 두 성분을 함께 적용한다 (`canvas.translate(o.x, o.y)` 또는 좌표에 `o.x` · `o.y` 가산) — 산출원은 `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/InputCoordinateResolver.kt:pageOriginContentPx` 하나다 (비가시 owner 해결. 가시 한정 `PageViewport` 조회 금지). 주입 항은 한 축 스칼라가 아니라 2D 원점 하나이므로, 소비 지점은 다른 축 성분을 따로 조회하지 않는다. 원점은 적용 축(§25)의 인스턴스가 내며, 원점을 캐시하는 소비 지점은 그 캐시의 키에 축을 둔다 — 방향 전환 뒤 옛 축의 원점이 남지 않는다(§25). 그 산출원을 **누가 호출하는가**는 레이어별로 다르다 — 도형 liveShape 은 `EditorCanvas` 가 해석해 인자로 하향하고, 손글씨/ERASER 커서는 `InkPreviewLayer` 가 resolver 를 직접 주입받아 레이어 안에서 해석하며, 선택 핸들·crop 미리보기는 `EditorCanvas` 가 effective owner 를 해석해 `ImageLayer`/`ShapeLayer` 로 하향한다 (§11.9 소비자 매트릭스). 산출원이 하나이므로 두 배치는 좌표 계약상 동등하다.
+프리뷰 draw 는 owner 페이지 원점(content px 2D `PointPx` — 주축 누적 · 교차축 문서 최대 길이 중심축 정렬, §3.4)을 별도 주입받아 두 성분을 함께 적용한다 (`canvas.translate(o.x, o.y)` 또는 좌표에 `o.x` · `o.y` 가산) — 산출원은 `app/src/main/java/com/starpiece/typen/core/rendering/InputCoordinateResolver.kt:pageOriginContentPx` 하나다 (비가시 owner 해결. 가시 한정 `PageViewport` 조회 금지). 주입 항은 한 축 스칼라가 아니라 2D 원점 하나이므로, 소비 지점은 다른 축 성분을 따로 조회하지 않는다. 원점은 적용 축(§25)의 인스턴스가 내며, 원점을 캐시하는 소비 지점은 그 캐시의 키에 축을 둔다 — 방향 전환 뒤 옛 축의 원점이 남지 않는다(§25). 그 산출원을 **누가 호출하는가**는 레이어별로 다르다 — 도형 liveShape 은 `EditorCanvas` 가 해석해 인자로 하향하고, 손글씨/ERASER 커서는 `InkPreviewLayer` 가 resolver 를 직접 주입받아 레이어 안에서 해석하며, 선택 핸들·crop 미리보기는 `EditorCanvas` 가 effective owner 를 해석해 `ImageLayer`/`ShapeLayer` 로 하향한다 (§11.9 소비자 매트릭스). 산출원이 하나이므로 두 배치는 좌표 계약상 동등하다.
 
 owner 원점 미해결 시 그 프레임의 프리뷰를 그리지 않는다 — **대체값 fallback 금지**(원점 `(0, 0)` 대입 포함 — 오위치 조용 재생산 차단). 미해결은 주입 항의 nullable 타입으로 표현하며 draw 본체의 블록 진입 조건이 된다.
 
@@ -2294,7 +2294,7 @@ caret·selection 은 cursor / selection 소속이므로 본 계약 비적용이�
 
 ERASER 시각 커서는 지우개 반경(EMU — 지우기 호출이 받는 바로 그 값, 획마다의 잉크 반폭 여유는 지우기 판정 안에서 더한다)을 상태로 운반받아 동일 값을 시각화하며, 중심·반경이 동일 dpi 권위를 소비한다 — 시각=히트 SSoT. 커서 중심은 page-local px 에 owner 원점의 두 성분을 더한 content px 이다.
 
-코드 대응: `app/src/main/java/com/starpiece/typen/presentation/compose/screens/layers/InkPreviewLayer.kt:drawInkPreviewContent`, `app/src/main/java/com/starpiece/typen/presentation/compose/screens/layers/InkPreviewLayer.kt:drawEraserCursorContent`, `app/src/main/java/com/starpiece/typen/presentation/compose/screens/layers/ShapeLayer.kt:drawShapeLayerContent`, `app/src/main/java/com/starpiece/typen/presentation/compose/screens/layers/ImageLayer.kt:drawImageLayerContent`, `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/InputCoordinateResolver.kt:pageOriginContentPx`
+코드 대응: `app/src/main/java/com/starpiece/typen/presentation/compose/screens/layers/InkPreviewLayer.kt:drawInkPreviewContent`, `app/src/main/java/com/starpiece/typen/presentation/compose/screens/layers/InkPreviewLayer.kt:drawEraserCursorContent`, `app/src/main/java/com/starpiece/typen/presentation/compose/screens/layers/ShapeLayer.kt:drawShapeLayerContent`, `app/src/main/java/com/starpiece/typen/presentation/compose/screens/layers/ImageLayer.kt:drawImageLayerContent`, `app/src/main/java/com/starpiece/typen/core/rendering/InputCoordinateResolver.kt:pageOriginContentPx`
 
 ### 18.2 owner 각인 규범 [위임]
 
@@ -2306,47 +2306,47 @@ owner 는 **입력 시작 시점의 first-hit band 가 1회 각인**되고 진�
 
 | 용어 | 정의 | 코드 대응 |
 |---|---|---|
-| content px | dpi 기준, zoom 무관 Canvas content 좌표계의 px 단위 — §1.5·§8.5 6 공간 체인의 4번째 공간 | `core/document/src/main/kotlin/com/starpiece/typen/core/document/geometry/CoordinateSystem.kt:CoordinateSystem` |
+| content px | dpi 기준, zoom 무관 Canvas content 좌표계의 px 단위 — §1.5·§8.5 6 공간 체인의 4번째 공간 | `app/src/main/java/com/starpiece/typen/core/document/geometry/CoordinateSystem.kt:CoordinateSystem` |
 | page-local EMU | page 좌상단을 `(0, 0)` 으로 하는 EMU 좌표 — 정의 정본은 [Overview](../../Overview.md) §5.6 | — |
-| 페이지 원점 | page-local `(0, 0)` 이 content px 공간에서 갖는 위치(`PointPx`) — 주축 성분은 앞 page 주축 길이와 그 사이 페이지 간격의 누적, 교차축 성분은 문서 교차축 최대 길이 중심축 정렬 `(L − l) / 2` 이며(상하 모드: X = `(W − w) / 2` · Y = 높이와 간격의 누적), Screen 매체 한정이다 (§3.4). 정의 정본은 [Overview](../../Overview.md) §5.6 | `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/InputCoordinateResolver.kt:pageOriginContentPx` |
-| 페이지 간격 | 편집 화면에서 이웃한 두 page 사이에만 두는 주축 간격 — 문서 길이 1.5 mm(54,000 EMU)를 page 치수와 같은 dpi 로 content px 환산한 값이다(첫 page 앞 · 마지막 page 뒤 없음, 교차축 배치 무관). 문서 주축 범위 안이며 "페이지 사각형 밖" 의 한 형상이다. Screen 매체 한정 — PDF · 썸네일에는 없다 (§3.4). 정의 정본은 [Overview](../../Overview.md) §5.6 | `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/PageGap.kt:PageGap` |
-| 소속 띠 | 입력 역변환이 포인터를 page 에 귀속하는 주축 반열린 구간 — page 주축 구간을 이웃 page 와의 페이지 간격 중간점까지 넓힌 것이다(첫 page 띠 시작 `0`, 마지막 page 띠 끝 = 주축 누적 길이, 중간점 자신은 뒤 page). 간격 안 포인터는 가까운 page 변으로 접히고 간격 표지 `inPageGap` 을 받는다. currentPage 파생도 같은 띠 경계를 쓴다 (§11.9.2 · §16.2) | `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/PageGap.kt:bandStartMainPx` |
-| owner 페이지 원점 | 진행 중(커밋 전) 프리뷰 렌더가 committed per-page translate 대신 별도 주입받는 owner page 의 페이지 원점 — 가로·세로 두 성분을 함께 적용한다 (§18.1) | `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/InputCoordinateResolver.kt:pageOriginContentPx` |
-| 순차 2블록 clip | 텍스트 블록과 element 블록을 — 둘 다 page bounds 로 — 완전히 분리된 save/clipRect/restore 쌍으로 순차 적용하는 합성 규약. 두 블록의 extent 가 같으므로 규약의 판별자는 clip 범위가 아니라 쌍의 개수(2)와 비중첩 순서다 (§3.3) | `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/DefaultPageRenderer.kt:render` |
-| 표시 슬라이스 소비 | `LayoutEngine.computePageTextSlice` 가 산출하는 `entries` 를 그대로 그리는 소비자 역할 — Renderer 는 Y 누적·line 범위 산출을 직접 수행하지 않는다 (§4.2) | `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/LayoutEngine.kt:computePageTextSlice` |
+| 페이지 원점 | page-local `(0, 0)` 이 content px 공간에서 갖는 위치(`PointPx`) — 주축 성분은 앞 page 주축 길이와 그 사이 페이지 간격의 누적, 교차축 성분은 문서 교차축 최대 길이 중심축 정렬 `(L − l) / 2` 이며(상하 모드: X = `(W − w) / 2` · Y = 높이와 간격의 누적), Screen 매체 한정이다 (§3.4). 정의 정본은 [Overview](../../Overview.md) §5.6 | `app/src/main/java/com/starpiece/typen/core/rendering/InputCoordinateResolver.kt:pageOriginContentPx` |
+| 페이지 간격 | 편집 화면에서 이웃한 두 page 사이에만 두는 주축 간격 — 문서 길이 1.5 mm(54,000 EMU)를 page 치수와 같은 dpi 로 content px 환산한 값이다(첫 page 앞 · 마지막 page 뒤 없음, 교차축 배치 무관). 문서 주축 범위 안이며 "페이지 사각형 밖" 의 한 형상이다. Screen 매체 한정 — PDF · 썸네일에는 없다 (§3.4). 정의 정본은 [Overview](../../Overview.md) §5.6 | `app/src/main/java/com/starpiece/typen/core/rendering/PageGap.kt:PageGap` |
+| 소속 띠 | 입력 역변환이 포인터를 page 에 귀속하는 주축 반열린 구간 — page 주축 구간을 이웃 page 와의 페이지 간격 중간점까지 넓힌 것이다(첫 page 띠 시작 `0`, 마지막 page 띠 끝 = 주축 누적 길이, 중간점 자신은 뒤 page). 간격 안 포인터는 가까운 page 변으로 접히고 간격 표지 `inPageGap` 을 받는다. currentPage 파생도 같은 띠 경계를 쓴다 (§11.9.2 · §16.2) | `app/src/main/java/com/starpiece/typen/core/rendering/PageGap.kt:bandStartMainPx` |
+| owner 페이지 원점 | 진행 중(커밋 전) 프리뷰 렌더가 committed per-page translate 대신 별도 주입받는 owner page 의 페이지 원점 — 가로·세로 두 성분을 함께 적용한다 (§18.1) | `app/src/main/java/com/starpiece/typen/core/rendering/InputCoordinateResolver.kt:pageOriginContentPx` |
+| 순차 2블록 clip | 텍스트 블록과 element 블록을 — 둘 다 page bounds 로 — 완전히 분리된 save/clipRect/restore 쌍으로 순차 적용하는 합성 규약. 두 블록의 extent 가 같으므로 규약의 판별자는 clip 범위가 아니라 쌍의 개수(2)와 비중첩 순서다 (§3.3) | `app/src/main/java/com/starpiece/typen/core/rendering/DefaultPageRenderer.kt:render` |
+| 표시 슬라이스 소비 | `LayoutEngine.computePageTextSlice` 가 산출하는 `entries` 를 그대로 그리는 소비자 역할 — Renderer 는 Y 누적·line 범위 산출을 직접 수행하지 않는다 (§4.2) | `app/src/main/java/com/starpiece/typen/core/layout/LayoutEngine.kt:computePageTextSlice` |
 | currentPage (파생) | 뷰포트 중앙점이 든 소속 띠의 page — 주축 성분으로 판정한다(상하 모드 = Y, 좌우 모드 = X). §16.2 의 판정으로 EditorCanvas 내부 단일 지점에서 산출되는 값 | `app/src/main/java/com/starpiece/typen/presentation/compose/screens/EditorCanvas.kt:EditorCanvas` |
-| 페이지 점프 | 사이드바 등 외부 요청으로 대상 page 를 viewport 주축 중앙에 배치하는(교차축 위치 · 배율 보존) 단발 뷰포트 전환 — 문서 모델을 변경하지 않는다 (§16.1) | `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/ViewportCalculator.kt:computePageJumpTransform` |
+| 페이지 점프 | 사이드바 등 외부 요청으로 대상 page 를 viewport 주축 중앙에 배치하는(교차축 위치 · 배율 보존) 단발 뷰포트 전환 — 문서 모델을 변경하지 않는다 (§16.1) | `app/src/main/java/com/starpiece/typen/core/rendering/ViewportCalculator.kt:computePageJumpTransform` |
 | 표시 캐시 | 1-based 인덱스 사상 지점이 보유하는 직전 유효 인덱스 — 식별자 미발견 시 표시 연속성을 위해 유지하는 지역 값이며 채널 권위가 아니다 (§16.5) | `app/src/main/java/com/starpiece/typen/presentation/compose/screens/CurrentPageIndexMapping.kt:CurrentPageIndexCache` |
-| 커서 추종 | 텍스트 입력으로 caret 사각형이 여백 밴드(§20.6) 밖으로 나갔을 때 그 사각형을 여백 밴드 안으로 축마다 최소 이동으로 되돌리는 뷰포트 전용 이동 — 문서 모델을 변경하지 않으며 편집 명령 진입점을 경유하지 않는다 (§20) | `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/ViewportCalculator.kt:computeBringIntoViewTransform` |
-| edge 정렬 | 한 축에서, 가시 구간을 가장자리 여백만큼 안쪽으로 들여놓은 **여백 밴드**(§20.6)의 가장자리에 대상 구간을 붙이는 최소 이동 배치 — 시작 쪽(위 · 왼쪽)으로 이탈이면 구간 시작을 여백 밴드 시작에, 끝 쪽(아래 · 오른쪽)으로 이탈이면 구간 끝을 여백 밴드 끝에 맞추고, 둘 다 이탈이면 시작 쪽이 우선이다. 가로 · 세로 두 축에 같은 규칙을 따로 적용한다. 중앙 배치(§16.1)와 목표점이 달라 pivot 항이 약분되지 않는다 (§20.3) | `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/TransformState.kt:bringRectIntoViewOffset` |
-| 가장자리 여백 | 가시 영역의 각 축 양 가장자리를 대칭으로 들여놓아 여백 밴드를 만드는 양 — 그 축 viewport 길이에 대한 **비율**이라 content 축에서는 `factor × 그 축 viewport 길이 / scale`, screen 축에서는 배율 무관 상수 길이다 (§20.6) | `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/TransformState.kt:FOLLOW_EDGE_INSET_FACTOR` |
+| 커서 추종 | 텍스트 입력으로 caret 사각형이 여백 밴드(§20.6) 밖으로 나갔을 때 그 사각형을 여백 밴드 안으로 축마다 최소 이동으로 되돌리는 뷰포트 전용 이동 — 문서 모델을 변경하지 않으며 편집 명령 진입점을 경유하지 않는다 (§20) | `app/src/main/java/com/starpiece/typen/core/rendering/ViewportCalculator.kt:computeBringIntoViewTransform` |
+| edge 정렬 | 한 축에서, 가시 구간을 가장자리 여백만큼 안쪽으로 들여놓은 **여백 밴드**(§20.6)의 가장자리에 대상 구간을 붙이는 최소 이동 배치 — 시작 쪽(위 · 왼쪽)으로 이탈이면 구간 시작을 여백 밴드 시작에, 끝 쪽(아래 · 오른쪽)으로 이탈이면 구간 끝을 여백 밴드 끝에 맞추고, 둘 다 이탈이면 시작 쪽이 우선이다. 가로 · 세로 두 축에 같은 규칙을 따로 적용한다. 중앙 배치(§16.1)와 목표점이 달라 pivot 항이 약분되지 않는다 (§20.3) | `app/src/main/java/com/starpiece/typen/core/layout/TransformState.kt:bringRectIntoViewOffset` |
+| 가장자리 여백 | 가시 영역의 각 축 양 가장자리를 대칭으로 들여놓아 여백 밴드를 만드는 양 — 그 축 viewport 길이에 대한 **비율**이라 content 축에서는 `factor × 그 축 viewport 길이 / scale`, screen 축에서는 배율 무관 상수 길이다 (§20.6) | `app/src/main/java/com/starpiece/typen/core/layout/TransformState.kt:FOLLOW_EDGE_INSET_FACTOR` |
 | 포인터 배치 | 화면을 직접 찍어(탭·long-press) **그 지점에** 커서를 놓는 경로 — 찍은 지점이 이미 화면 안이므로 추종 트리거 집합에서 제외된다. 찍은 지점에 커서가 놓이지 않은 tap(텍스트 미해상 tap 이 활성 선택을 시작점으로 접는 경우)은 포인터 배치가 아니다 (§20.1) | `app/src/main/java/com/starpiece/typen/presentation/compose/screens/EditorCanvas.kt:EditorCanvas` |
 | 노드 extent 예산 | 콘텐츠 캔버스 노드 한 축의 px 상한(32,766) — Compose `Constraints` 의 비트 패킹 한계에서 유도한 플랫폼 상수다. 노드 치수 바인딩에만 쓰이며 좌표 공간의 extent 가 아니다 (§21 ⑧) | `app/src/main/java/com/starpiece/typen/presentation/compose/screens/ContentCanvasNodeExtentBudget.kt:MAX_NODE_EXTENT_PX` |
-| 측정 정준 DPI | 텍스트 측정 풀(§9.1)의 Paint 격자 DPI (72) — 기기 · 매체와 무관하게 고정되며 `RenderMediaContext.dpi` 와 역할이 다르다. 정의 정본은 [Overview](../../Overview.md) §5.6 | `core/typography/src/main/kotlin/com/starpiece/typen/core/typography/CanonicalLayoutDpi.kt:CanonicalLayoutDpi` |
-| 원본 조회 (bodies) | 렌더 문맥이 운반하는 렌더 문서의 원본 조회(`BodyLookup`) — 획 점 열 · 이미지 원본을 원본 키로 찾는다. 매체 차이가 아니라 원본 출처다(§3.2 · §26) | `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/RenderMediaContext.kt:RenderMediaContext` |
-| LOD 허용 매체 | 원본이 메모리에 없거나 원본 비트맵이 준비되기 전에 LOD 를 그려도 되는 매체 — 화면만. PDF · 썸네일은 원본으로만 그린다(§26) | `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/BodyResolution.kt:allowsLod` |
-| 원본 비트맵 보존 범위 | 편집 화면의 이미지 비트맵 캐시가 LRU 상한 밖에 쥐는 원본 비트맵의 범위 — 가시 페이지의 이미지 전부 · 화면 주축 구간을 양쪽으로 화면 1 개만큼 넓힌 띠에 표시 범위가 걸친 이미지 · 이미지 배치 고스트(§26) | `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/OriginalBitmapRetention.kt:originalBitmapRetentionKeys` |
-| 래스터 DPI | `RenderMediaContext.dpi` — EMU → 매체 단위 래스터 변환의 유일한 스칼라이며 래스터 풀(§9.1)의 `textSize` 산출에 쓰인다. 매체별 값의 정의 위치는 §8.2, 정의 정본은 [Overview](../../Overview.md) §5.6 | `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/RenderMediaContext.kt:RenderMediaContext` |
+| 측정 정준 DPI | 텍스트 측정 풀(§9.1)의 Paint 격자 DPI (72) — 기기 · 매체와 무관하게 고정되며 `RenderMediaContext.dpi` 와 역할이 다르다. 정의 정본은 [Overview](../../Overview.md) §5.6 | `app/src/main/java/com/starpiece/typen/core/typography/CanonicalLayoutDpi.kt:CanonicalLayoutDpi` |
+| 원본 조회 (bodies) | 렌더 문맥이 운반하는 렌더 문서의 원본 조회(`BodyLookup`) — 획 점 열 · 이미지 원본을 원본 키로 찾는다. 매체 차이가 아니라 원본 출처다(§3.2 · §26) | `app/src/main/java/com/starpiece/typen/core/rendering/RenderMediaContext.kt:RenderMediaContext` |
+| LOD 허용 매체 | 원본이 메모리에 없거나 원본 비트맵이 준비되기 전에 LOD 를 그려도 되는 매체 — 화면만. PDF · 썸네일은 원본으로만 그린다(§26) | `app/src/main/java/com/starpiece/typen/core/rendering/BodyResolution.kt:allowsLod` |
+| 원본 비트맵 보존 범위 | 편집 화면의 이미지 비트맵 캐시가 LRU 상한 밖에 쥐는 원본 비트맵의 범위 — 가시 페이지의 이미지 전부 · 화면 주축 구간을 양쪽으로 화면 1 개만큼 넓힌 띠에 표시 범위가 걸친 이미지 · 이미지 배치 고스트(§26) | `app/src/main/java/com/starpiece/typen/core/rendering/OriginalBitmapRetention.kt:originalBitmapRetentionKeys` |
+| 래스터 DPI | `RenderMediaContext.dpi` — EMU → 매체 단위 래스터 변환의 유일한 스칼라이며 래스터 풀(§9.1)의 `textSize` 산출에 쓰인다. 매체별 값의 정의 위치는 §8.2, 정의 정본은 [Overview](../../Overview.md) §5.6 | `app/src/main/java/com/starpiece/typen/core/rendering/RenderMediaContext.kt:RenderMediaContext` |
 | 되돌림 지점 노출 (reveal) | Undo·Redo 가 복원한 변경 지점을 뷰포트 안으로 들여오고 그 영역을 일시 강조하는 단발 동작 — 문서 모델을 변경하지 않으며 편집 명령 진입점을 경유하지 않는다 (§23) | `app/src/main/java/com/starpiece/typen/presentation/compose/screens/RevealGeometryResolver.kt:resolveRevealGeometry` |
 | 되돌림 대상 | 되돌림이 문서의 어디를 바꿨는지를 owner PermanentPage 와 영역(변경 요소 자체 — 표시 자리가 오버플로 자식이면 그 오버플로 자식 순번과 함께 · 실제로 바뀐 문자 범위와 그 범위에서 사라진 조각 · 페이지 본문 영역 전체)으로 기술하는 값 — 요소와 문단은 문서 전역 식별자로 대조되어, 다른 page 로 옮겨진 요소는 도착 page 의 변경이다. 표시 좌표·형상을 골라 싣지 않으며(요소는 자기 기하를 가진 채 그대로 실립니다), 착지 사각형과 강조의 표시 기하는 재계산 후 문서에 대한 해상(§23.2·§23.4)이 정한다. 정의 정본은 [Editor Spec](../editor/editor-spec.md) §10.4 이며 본 명세는 소비 계약(§23.2·§23.3)만 규정한다 | `app/src/main/java/com/starpiece/typen/domain/editor/RevealTarget.kt:RevealTarget` |
 | 강조 밴드 | 되돌림 영역을 한 page 단위로 묶은 **표시 기하** 목록 — 표시 기하는 대상이 화면에 보이는 형상이며, 대상 종류에 따라 텍스트 줄·본문 영역 사각형, 획 경로, 도형, 이미지 회전 사각형(네 꼭짓점) 중 하나다(§23.4). 좌표는 page-local EMU 이고, 강조 Layer 가 §23.4 의 경로별 변환으로 화면 px 로 옮겨 채운다 | `app/src/main/java/com/starpiece/typen/presentation/compose/screens/layers/RevealHighlightLayer.kt:RevealHighlightBand` · `app/src/main/java/com/starpiece/typen/presentation/compose/screens/layers/RevealBandGeometry.kt:RevealBandShape` |
-| 뷰포트 앵커 | 뷰포트 중앙이 가리키던 문서 지점 — 그 페이지의 식별자 · 평탄 순번(식별자 미발견 시 폴백) · page-local EMU 점의 세 값이며 배율은 담지 않는다. 재열기 · 재생성 뷰포트 복원의 저장 단위이자 초기 배치의 목표점 입력이고, 방향 전환과 페이지 명령 뒤 화면 유지의 배치 입력이다. 정의 정본은 §24 | `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/ViewportAnchor.kt:ViewportAnchor` |
+| 뷰포트 앵커 | 뷰포트 중앙이 가리키던 문서 지점 — 그 페이지의 식별자 · 평탄 순번(식별자 미발견 시 폴백) · page-local EMU 점의 세 값이며 배율은 담지 않는다. 재열기 · 재생성 뷰포트 복원의 저장 단위이자 초기 배치의 목표점 입력이고, 방향 전환과 페이지 명령 뒤 화면 유지의 배치 입력이다. 정의 정본은 §24 | `app/src/main/java/com/starpiece/typen/core/layout/ViewportAnchor.kt:ViewportAnchor` |
 | 화면 유지 요청 | 페이지 삭제 · LAYOUT 적용이 성공한 직후 한 번, 편집 캔버스가 커서 추종 대신 명령 직전 화면 중앙 앵커(page 앵커 + 내용 앵커)를 다시 화면 중앙에 두게 하는 단발 요청 — 정의 정본은 §24.8 ([ADR-0234](../../Decisions/ADR-0234-페이지명령뒤커서보존과적용전화면중앙자리유지.md)) | `app/src/main/java/com/starpiece/typen/application/viewmodel/ViewportHoldRequest.kt:ViewportHoldRequest` |
-| 내용 기준 앵커 | 화면 중앙이 가리키던 글자(문단 · offset · affinity)와 그 caret 사각형 왼쪽 위에서 화면 중앙까지의 page-local 차이 — 문서가 다시 나뉜 뒤 같은 글자의 caret 으로 재해상해 보던 글을 화면 중앙에 둔다(§24.8) | `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/ViewportHoldAnchor.kt:TextViewportAnchor` |
+| 내용 기준 앵커 | 화면 중앙이 가리키던 글자(문단 · offset · affinity)와 그 caret 사각형 왼쪽 위에서 화면 중앙까지의 page-local 차이 — 문서가 다시 나뉜 뒤 같은 글자의 caret 으로 재해상해 보던 글을 화면 중앙에 둔다(§24.8) | `app/src/main/java/com/starpiece/typen/core/layout/ViewportHoldAnchor.kt:TextViewportAnchor` |
 | 효과 없는 문서 그림 | 편집 캔버스의 지금 viewport(배율 · 위치)로 렌더 파이프라인이 다시 그린 그림 — 렌더 파이프라인이 그리는 것(용지 · 텍스트 · 손글씨 · 도형 · 이미지 · 디코딩 불가 이미지의 대체 표시)만 담고, 콘텐츠 캔버스의 형제 레이어가 그리는 화면 효과(페이지 테두리 · 선택 하이라이트 · 선택 핸들 · caret · 조합 구간 표지 · 되돌림 강조 · 배치 dim · 고스트)는 담지 않는다. 색상 팔레트 스포이드가 색을 고르는 원천이다 (§12.4) | `app/src/main/java/com/starpiece/typen/presentation/compose/screens/DocumentColorSnapshotCapture.kt:captureDocumentColorSnapshot` |
-| 문서 렌더 | 렌더 파이프라인(`renderPage` · `renderViewport`)이 그리는 것 — 문서 상태만으로 정해지는 그림이며 모든 매체(화면 · PDF · 썸네일 · 스포이드 그림)가 공유한다 (§27) | `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/DefaultPageRenderer.kt:DefaultPageRenderer` |
+| 문서 렌더 | 렌더 파이프라인(`renderPage` · `renderViewport`)이 그리는 것 — 문서 상태만으로 정해지는 그림이며 모든 매체(화면 · PDF · 썸네일 · 스포이드 그림)가 공유한다 (§27) | `app/src/main/java/com/starpiece/typen/core/rendering/DefaultPageRenderer.kt:DefaultPageRenderer` |
 | 화면 표시 효과 | 편집 상태 · 뷰 상태가 정하는 표시 — 편집 캔버스의 형제 레이어가 렌더 파이프라인 밖에서 그리며 화면에만 나타난다 (§27) | `app/src/main/java/com/starpiece/typen/presentation/compose/screens/EditorCanvas.kt:EditorCanvas` |
 | 페이지 chrome | 페이지를 캔버스 배경과 구분하는 테두리 — 용지 바로 바깥의 화면 1 px 띠(색 `#DDDDDD`, 그림자 없음). 화면 표시 효과이며 page chrome layer(§6.1.1)가 content Canvas 아래에 그린다 (§27) | `app/src/main/java/com/starpiece/typen/presentation/compose/screens/layers/PageChromeLayer.kt:PageChromeLayer` |
-| 페이지 배열 축 | 편집 화면에서 page 가 이어지는 축 — 상하(`VERTICAL` — page 가 위에서 아래로)와 좌우(`HORIZONTAL` — 왼쪽에서 오른쪽으로) 둘이며, 사용자가 고르는 스크롤 방향이다. 화면 배치에만 쓰이고 page-local 좌표 · 문서 모델 · PDF · 썸네일과 무관하다 (§25). 정의 정본은 [Overview](../../Overview.md) §5.6 | `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/PageFlowAxis.kt:PageFlowAxis` |
-| 주축 | 페이지 배열 축에서 page 가 누적되는 축 — 상하 모드는 Y, 좌우 모드는 X. 원점 누적 · 페이지 간격 · 컬링 · 소속 띠 판정 · 페이지 점프 · currentPage 판정이 이 축으로 이뤄진다 (§3.4 · §25). 정의 정본은 [Overview](../../Overview.md) §5.6 | `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/PageFlowAxis.kt:main` |
-| 교차축 | 주축에 직교하는 축 — 상하 모드는 X, 좌우 모드는 Y. 크기가 다른 page 가 문서 교차축 최대 길이의 중심축에 가운데 정렬되고, pan 경계가 여유 중앙 수렴 규칙을 쓴다 (§3.4 · §11.9.1). 정의 정본은 [Overview](../../Overview.md) §5.6 | `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/PageFlowAxis.kt:cross` |
+| 페이지 배열 축 | 편집 화면에서 page 가 이어지는 축 — 상하(`VERTICAL` — page 가 위에서 아래로)와 좌우(`HORIZONTAL` — 왼쪽에서 오른쪽으로) 둘이며, 사용자가 고르는 스크롤 방향이다. 화면 배치에만 쓰이고 page-local 좌표 · 문서 모델 · PDF · 썸네일과 무관하다 (§25). 정의 정본은 [Overview](../../Overview.md) §5.6 | `app/src/main/java/com/starpiece/typen/core/layout/PageFlowAxis.kt:PageFlowAxis` |
+| 주축 | 페이지 배열 축에서 page 가 누적되는 축 — 상하 모드는 Y, 좌우 모드는 X. 원점 누적 · 페이지 간격 · 컬링 · 소속 띠 판정 · 페이지 점프 · currentPage 판정이 이 축으로 이뤄진다 (§3.4 · §25). 정의 정본은 [Overview](../../Overview.md) §5.6 | `app/src/main/java/com/starpiece/typen/core/layout/PageFlowAxis.kt:main` |
+| 교차축 | 주축에 직교하는 축 — 상하 모드는 X, 좌우 모드는 Y. 크기가 다른 page 가 문서 교차축 최대 길이의 중심축에 가운데 정렬되고, pan 경계가 여유 중앙 수렴 규칙을 쓴다 (§3.4 · §11.9.1). 정의 정본은 [Overview](../../Overview.md) §5.6 | `app/src/main/java/com/starpiece/typen/core/layout/PageFlowAxis.kt:cross` |
 | 적용 축 | 편집 캔버스가 지금 렌더 · 입력 · 파생에 쓰는 축 — 호스트가 내린 유효 축과 달라지는 구간은 방향 전환 writer 가 적용 축과 변환을 함께 바꾸기 전까지뿐이다 (§25) | `app/src/main/java/com/starpiece/typen/presentation/compose/screens/EditorCanvas.kt:EditorCanvas` |
 | 유효 축 | 문서를 여는 데 쓰는 축 — 그 문서의 문서별 값이 있으면 그것, 없으면 앱 기본값이다. 편집 진입 경로가 캔버스 합성 전에 정해 캔버스에 내린다 (정의 · 영속 정본은 [UI 조립 Spec](../ui-assembly/ui-assembly-spec.md) · [Library Spec](../library/library-spec.md), 근거 [ADR-0200](../../Decisions/ADR-0200-페이지배열축의선택과영속과전환.md)) | `app/src/main/java/com/starpiece/typen/presentation/compose/screens/EditorCanvas.kt:EditorCanvas` |
-| fit 상자 | 초기 fit 배율 · 첫 페이지 중앙 배치의 대상 사각형 — 주축은 첫 page 의 주축 길이, 교차축은 문서 교차축 최대 길이(상하 모드: 최대 폭 × 첫 page 높이, 좌우 모드: 첫 page 폭 × 최대 높이). 누적 크기와 구분되는 1급 개념이다 (§11.9.1 · §21 ⑤) | `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/ViewportCalculator.kt:computeFitBoxPx` |
-| pan 경계 | `constrainTransform` 이 offset 에 거는 축별 한계 — 주축은 화면 중앙의 content 좌표가 문서 주축 범위 `[0, C]` 안(`offset ∈ [−P, C − P]`), 교차축은 `s·W + 2m ≤ V` 이면 `(W − V) / 2` 수렴, 아니면 여유 `m` 만큼 넓힌 pan 밴드다 (§11.9.1) | `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/TransformState.kt:clampMainAxisOffset` · `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/TransformState.kt:clampCrossAxisOffset` |
-| 교차축 여유 | pan 경계 교차축 끝단에서 문서 변과 화면 변 사이에 보이는 회색의 화면 폭 — `CROSS_AXIS_EDGE_MARGIN_FACTOR × 화면 교차축 길이`, 비율은 독립 상수 0.12 다 (§11.9.1) | `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/TransformState.kt:CROSS_AXIS_EDGE_MARGIN_FACTOR` |
-| 최근접 해상 | 포인터를 가장 가까운 page 에 귀속하는 좌표 해상 — 문서 주축 범위 안(페이지 간격 포함)이면 소속 띠의 page, 밖이면 주축 부호로 첫 · 마지막 page 에 붙이고 점은 그 page 사각형으로 clamp 한다. 뷰포트 이탈 캡처와 조작 중 element 의 band 판정이 쓴다 (§11.9.2) | `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/InputCoordinateResolver.kt:screenPixelToNearestPageLocalEMU` |
-| 방향 전환 | 유효 축이 바뀔 때 화면 중앙이 가리키던 page 위 지점을 새 배치의 화면 중앙에 두고 배율을 유지하는 단발 뷰포트 전환 — 문서 편집이 아니며 사용자 변형 래치를 세운다 (§25) | `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/ViewportCalculator.kt:computeAnchorCenteredTransform` |
+| fit 상자 | 초기 fit 배율 · 첫 페이지 중앙 배치의 대상 사각형 — 주축은 첫 page 의 주축 길이, 교차축은 문서 교차축 최대 길이(상하 모드: 최대 폭 × 첫 page 높이, 좌우 모드: 첫 page 폭 × 최대 높이). 누적 크기와 구분되는 1급 개념이다 (§11.9.1 · §21 ⑤) | `app/src/main/java/com/starpiece/typen/core/rendering/ViewportCalculator.kt:computeFitBoxPx` |
+| pan 경계 | `constrainTransform` 이 offset 에 거는 축별 한계 — 주축은 화면 중앙의 content 좌표가 문서 주축 범위 `[0, C]` 안(`offset ∈ [−P, C − P]`), 교차축은 `s·W + 2m ≤ V` 이면 `(W − V) / 2` 수렴, 아니면 여유 `m` 만큼 넓힌 pan 밴드다 (§11.9.1) | `app/src/main/java/com/starpiece/typen/core/layout/TransformState.kt:clampMainAxisOffset` · `app/src/main/java/com/starpiece/typen/core/layout/TransformState.kt:clampCrossAxisOffset` |
+| 교차축 여유 | pan 경계 교차축 끝단에서 문서 변과 화면 변 사이에 보이는 회색의 화면 폭 — `CROSS_AXIS_EDGE_MARGIN_FACTOR × 화면 교차축 길이`, 비율은 독립 상수 0.12 다 (§11.9.1) | `app/src/main/java/com/starpiece/typen/core/layout/TransformState.kt:CROSS_AXIS_EDGE_MARGIN_FACTOR` |
+| 최근접 해상 | 포인터를 가장 가까운 page 에 귀속하는 좌표 해상 — 문서 주축 범위 안(페이지 간격 포함)이면 소속 띠의 page, 밖이면 주축 부호로 첫 · 마지막 page 에 붙이고 점은 그 page 사각형으로 clamp 한다. 뷰포트 이탈 캡처와 조작 중 element 의 band 판정이 쓴다 (§11.9.2) | `app/src/main/java/com/starpiece/typen/core/rendering/InputCoordinateResolver.kt:screenPixelToNearestPageLocalEMU` |
+| 방향 전환 | 유효 축이 바뀔 때 화면 중앙이 가리키던 page 위 지점을 새 배치의 화면 중앙에 두고 배율을 유지하는 단발 뷰포트 전환 — 문서 편집이 아니며 사용자 변형 래치를 세운다 (§25) | `app/src/main/java/com/starpiece/typen/core/rendering/ViewportCalculator.kt:computeAnchorCenteredTransform` |
 | 추종 억제 표지 | 방향 전환 writer 가 새 축에서의 커서 추종 키를 남겨 두는 일회성 표지 — 추종 writer 가 같은 키를 관측하면 소비하고 write 하지 않는다. 전환만으로 키가 바뀌어 추종이 전환 결과를 덮는 것을 막는다 (§20.4 · §25) | `app/src/main/java/com/starpiece/typen/presentation/compose/screens/EditorViewportArbiter.kt:CaretFollowKey` |
 
 ---
@@ -2357,7 +2357,7 @@ owner 는 **입력 시작 시점의 first-hit band 가 1회 각인**되고 진�
 
 추종은 **뷰포트 전용 write** 입니다. 편집 명령을 신설하지 않고 dispatch 를 경유하지 않으며(§20.4), caret 기하와 목표 사각형의 좌표는 이미 존재하는 산출원을 그대로 소비합니다(§20.5).
 
-코드 대응: `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/TransformState.kt:bringRectIntoViewOffset` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/ViewportCalculator.kt:computeBringIntoViewTransform` · `app/src/main/java/com/starpiece/typen/presentation/compose/screens/EditorCanvas.kt:EditorCanvas`
+코드 대응: `app/src/main/java/com/starpiece/typen/core/layout/TransformState.kt:bringRectIntoViewOffset` · `app/src/main/java/com/starpiece/typen/core/rendering/ViewportCalculator.kt:computeBringIntoViewTransform` · `app/src/main/java/com/starpiece/typen/presentation/compose/screens/EditorCanvas.kt:EditorCanvas`
 
 ### 20.1 트리거 [계약]
 
@@ -2411,7 +2411,7 @@ insetEnd      = visibleStart + visibleLen - p
 
 술어와 산식은 **한 함수**가 함께 소유합니다 — 그 축이 "안" 이면 그 성분이 `null` 이며, 두 성분이 모두 `null` 이면 그것이 곧 "이동 불요" 신호입니다 (§20.3 no-op 3갈래의 ③).
 
-코드 대응: `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/TransformState.kt:bringRectIntoViewOffset`
+코드 대응: `app/src/main/java/com/starpiece/typen/core/layout/TransformState.kt:bringRectIntoViewOffset`
 
 ### 20.3 정렬 산식 (FOLLOW-2D) [계약]
 
@@ -2443,7 +2443,7 @@ insetEnd      = visibleStart + visibleLen - p
 
 **보존**: `scale` 은 출발 transform 값을 보존하고, 여백 밴드 안인 축의 offset 도 보존합니다 — 추종은 이탈한 축만 움직입니다. caret 이 교차축 크기가 다른 page 로 넘어가 교차축으로 여백 밴드를 벗어나면 교차축으로도 최소 이동합니다 — 교차축을 보존하는 페이지 점프(§16.1)와 다른 규칙입니다 ([ADR-0202](../../Decisions/ADR-0202-커서추종과되돌림노출의양축최소이동.md)).
 
-코드 대응: `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/TransformState.kt:bringRectIntoViewOffset` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/ViewportCalculator.kt:computeBringIntoViewTransform` · `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/TransformState.kt:clampMainAxisOffset` · `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/TransformState.kt:clampCrossAxisOffset`
+코드 대응: `app/src/main/java/com/starpiece/typen/core/layout/TransformState.kt:bringRectIntoViewOffset` · `app/src/main/java/com/starpiece/typen/core/rendering/ViewportCalculator.kt:computeBringIntoViewTransform` · `app/src/main/java/com/starpiece/typen/core/layout/TransformState.kt:clampMainAxisOffset` · `app/src/main/java/com/starpiece/typen/core/layout/TransformState.kt:clampCrossAxisOffset`
 
 ### 20.4 write 프로토콜 [계약]
 
@@ -2468,7 +2468,7 @@ insetEnd      = visibleStart + visibleLen - p
 
 **등가의 구조 보장**: 추종 목표의 원점 (`InputCoordinateResolver.pageOriginContentPx`) 과 caret 표시의 원점 (`PageViewport.pageOriginContentPx`) 은 같은 축 인스턴스의 `ViewportManagerImpl` 안 **같은 원점 순회**가 같은 가산 순서로 산출한 값입니다 (§3.4·§11.9.4) — 두 값의 등가는 규약이 아니라 구조로 성립하며, 등가 가드는 이 공유 구조를 정확 등식으로 봉인합니다. 원점을 누적하는 루프가 둘로 갈리면 등가가 깨지고, 추종은 caret 이 실제로 그려지는 위치와 다른 사각형을 화면 안으로 들여옵니다.
 
-코드 대응: `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/LayoutEngine.kt:resolveCaretPosition` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/InputCoordinateResolver.kt:pageOriginContentPx` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/ViewportManager.kt:getPageViewports`
+코드 대응: `app/src/main/java/com/starpiece/typen/core/layout/LayoutEngine.kt:resolveCaretPosition` · `app/src/main/java/com/starpiece/typen/core/rendering/InputCoordinateResolver.kt:pageOriginContentPx` · `app/src/main/java/com/starpiece/typen/core/rendering/ViewportManager.kt:getPageViewports`
 
 ### 20.6 가장자리 여백 [계약]
 
@@ -2489,7 +2489,7 @@ p_screen  = factor * (그 축 viewport 길이)              (screen 축 — scal
 
 **clamp 와의 관계**: 여백은 pan 경계를 넓히지 않습니다. 주축 pan 경계는 화면 중앙까지의 여유를 가지므로 문서 첫/끝 줄에서도 여백이 흡수되지 않고, 교차축 끝단 여유는 여백 이상의 화면 비율이라 문서 교차축 끝의 사각형도 여백을 남깁니다(§20.3 "clamp 와의 관계").
 
-코드 대응: `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/TransformState.kt:FOLLOW_EDGE_INSET_FACTOR` · `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/TransformState.kt:bringRectIntoViewOffset`
+코드 대응: `app/src/main/java/com/starpiece/typen/core/layout/TransformState.kt:FOLLOW_EDGE_INSET_FACTOR` · `app/src/main/java/com/starpiece/typen/core/layout/TransformState.kt:bringRectIntoViewOffset`
 
 ---
 
@@ -2515,7 +2515,7 @@ p_screen  = factor * (그 축 viewport 길이)              (screen 축 — scal
 
 **⑨ 화면 입력 상한과 예산의 접점** — 페이지 설정 화면의 용지 치수 입력 범위(100mm ~ 1,500mm, 소유는 [Editor Spec](../editor/editor-spec.md) §26.4)의 상한 1,500mm 는 화면 조작만으로 **⑧ 절사가 발동하는 구성**을 만듭니다. 발동 조건은 두 축으로 갈립니다. ⒜ **원 px 축은 원칙적으로 무발동**입니다 — 한 변 1,500mm 의 content px 는 `54,000,000 / 914,400 × dpi ≈ 59.06 × dpi` 이며(예: 280dpi 에서 약 16,535 px), 이 원값이 예산 32,766 px 를 넘는 것은 `dpi ≥ 554.9`(density ≥ 3.468) 기기뿐입니다. ⒝ **발동은 padded 축에서 배율과 무관하게 일어납니다** — `TransformState.graphicsLayerSpec` 의 padded 치수는 `cumulative + 2 × 여백`(여백 = `ceil(viewport / MIN_SCALE)` — viewport 의 4배, 배율 무관)이라 원 px 가 예산 아래여도 합이 예산을 넘습니다(세로 viewport 1,683 px 면 누적 높이 약 19,300 px 부터). viewport 폭이 높이보다 크면 가로 축이 더 이르게 발동합니다 — 폭 2,330 px 면 가로 누적 약 14,100 px 부터이고, 가로 누적은 좌우 넘김이면 폭의 합 · 상하 넘김이면 최대 폭이라 폭 넓은 용지 한 장으로도 넘습니다(이 viewport 폭에서 폭 1,500 mm 용지는 화면 밀도 약 240 dpi 이상 기기면 한 장으로 넘는다). 절사의 성질은 ⑧ 그대로입니다 — 노드 치수만 절사되고 좌표 변환·pan 경계·hit-test·컬링은 원값을 소비하며, 변환 layer pivot 이 layer-local px 라 정변환 모델(§8.6)은 불변입니다. 여백을 배율과 무관하게 두는 대가로 이 발동 조건을 수용합니다([ADR-0250](../../Decisions/ADR-0250-편집화면변환노드의여백은viewport를최소배율로나눈값으로배율과무관하게둔다.md)). 화면 입력 범위는 화면 강제일 뿐 모델·로드 경로는 강제하지 않으므로(범위 밖 치수의 문서는 보정 없이 열린다) ⑧ 의 "page 표면 extent 에 상한을 두지 않는다" 는 그대로이며, 범위 수치와 화면 강제 / 모델 무강제 비대칭의 근거는 [ADR-0103](../../Decisions/ADR-0103-용지치수범위재설정과프리셋적용값사전고지.md) 이 소유합니다.
 
-코드 대응: `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/ViewportManager.kt:computeCumulativeContentWidthPx` · `:computeCumulativeContentHeightPx` · `:computeFitBoxPx` · `:computeInitialTransform` · `:pageOriginContentPx` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/PageGap.kt:contentPx` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/RenderingPipelineImpl.kt:renderViewport` · `app/src/main/java/com/starpiece/typen/presentation/compose/screens/EditorCanvas.kt:EditorCanvasTestTags` · `app/src/main/java/com/starpiece/typen/presentation/compose/screens/ContentCanvasNodeExtentBudget.kt:ContentCanvasNodeExtentBudget` · `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/TransformState.kt:graphicsLayerSpec`
+코드 대응: `app/src/main/java/com/starpiece/typen/core/rendering/ViewportManager.kt:computeCumulativeContentWidthPx` · `:computeCumulativeContentHeightPx` · `:computeFitBoxPx` · `:computeInitialTransform` · `:pageOriginContentPx` · `app/src/main/java/com/starpiece/typen/core/rendering/PageGap.kt:contentPx` · `app/src/main/java/com/starpiece/typen/core/rendering/RenderingPipelineImpl.kt:renderViewport` · `app/src/main/java/com/starpiece/typen/presentation/compose/screens/EditorCanvas.kt:EditorCanvasTestTags` · `app/src/main/java/com/starpiece/typen/presentation/compose/screens/ContentCanvasNodeExtentBudget.kt:ContentCanvasNodeExtentBudget` · `app/src/main/java/com/starpiece/typen/core/layout/TransformState.kt:graphicsLayerSpec`
 
 ---
 
@@ -2545,7 +2545,7 @@ p_screen  = factor * (그 축 viewport 길이)              (screen 축 — scal
 
 **§20 과의 정의역 분리**: [Editor Spec](../editor/editor-spec.md) §24.4 표출 게이트 8 항과 본 문서 §20.4 8 항이 규정하듯, 선택 드래그 진행 프레임은 §20 커서 추종의 write 후보에서 제외됩니다. 그 역도 성립합니다 — **포인터 체류를 계기로 제스처 경로가 쓰는 본 절의 write 는 §20 의 추종이 아닙니다.** 커서 추종 결정군([ADR-0071](../../Decisions/ADR-0071-커서추종스크롤의트리거범위와포인터배치제외.md)·[ADR-0072](../../Decisions/ADR-0072-커서추종의edge정렬채택과페이지점프세로중앙의원리분리.md)·[ADR-0075](../../Decisions/ADR-0075-커서추종의비율여백밴드채택과edge정렬여백항도입.md))는 caret 좌표 변화를 트리거로 삼는 정의와 직교하는 축이라 이 write 경로를 대체하지 않으며, 판정 엔진의 의도 산출 밖에서 어댑터가 직접 여는 유일한 뷰포트 write 경로라는 점에서, 판정 엔진을 시간·Android 비의존 순수 함수로 유지하는 원칙([ADR-0014](../../Decisions/ADR-0014-제스처엔진presentation귀속.md))의 명시된 예외입니다.
 
-코드 대응: `app/src/main/java/com/starpiece/typen/presentation/compose/screens/input/TextSelectionEdgeScroll.kt:TextSelectionEdgeScroll` · `:edgeVector` · `:speedPxPerSec` · `:edgeStepPx` · `:edgePanDelta` · `app/src/main/java/com/starpiece/typen/presentation/compose/screens/layers/UptimeClock.kt:LocalUptimeClock` · `app/src/main/java/com/starpiece/typen/presentation/compose/screens/input/GesturePump.kt:edgeTickPointer` · `:pumpLoop` · `:classifyGestureEvent` · `app/src/main/java/com/starpiece/typen/presentation/compose/screens/input/TextInputHandler.kt:dragTo` · `app/src/main/java/com/starpiece/typen/presentation/compose/screens/input/InputViewportWriter.kt:InputViewportWriter` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/ViewportCalculator.kt:constrainTransform`
+코드 대응: `app/src/main/java/com/starpiece/typen/presentation/compose/screens/input/TextSelectionEdgeScroll.kt:TextSelectionEdgeScroll` · `:edgeVector` · `:speedPxPerSec` · `:edgeStepPx` · `:edgePanDelta` · `app/src/main/java/com/starpiece/typen/presentation/compose/screens/layers/UptimeClock.kt:LocalUptimeClock` · `app/src/main/java/com/starpiece/typen/presentation/compose/screens/input/GesturePump.kt:edgeTickPointer` · `:pumpLoop` · `:classifyGestureEvent` · `app/src/main/java/com/starpiece/typen/presentation/compose/screens/input/TextInputHandler.kt:dragTo` · `app/src/main/java/com/starpiece/typen/presentation/compose/screens/input/InputViewportWriter.kt:InputViewportWriter` · `app/src/main/java/com/starpiece/typen/core/rendering/ViewportCalculator.kt:constrainTransform`
 
 관련 ADR: [ADR-0117](../../Decisions/ADR-0117-텍스트선택드래그의뷰포트가장자리자동스크롤과커서추종정의역분리.md)(주 소유) · [ADR-0120](../../Decisions/ADR-0120-가장자리자동스크롤tick의시각을주입시계의실경과로.md)(tick 프레임의 Δt 시각 — 주입 시계의 실 경과) · [ADR-0071](../../Decisions/ADR-0071-커서추종스크롤의트리거범위와포인터배치제외.md) · [ADR-0072](../../Decisions/ADR-0072-커서추종의edge정렬채택과페이지점프세로중앙의원리분리.md) · [ADR-0075](../../Decisions/ADR-0075-커서추종의비율여백밴드채택과edge정렬여백항도입.md)(관련, 무대체)(§17).
 
@@ -2557,7 +2557,7 @@ p_screen  = factor * (그 축 viewport 길이)              (screen 축 — scal
 
 노출은 **뷰포트 전용 write 와 합성층 오버레이 렌더**로 이뤄집니다 — 편집 명령을 신설하지 않고 dispatch 를 경유하지 않으며(§20.4 7항과 같은 성질), 배치 술어·산식은 §20.2·§20.3 을 그대로 재사용합니다(§23.3).
 
-코드 대응: `app/src/main/java/com/starpiece/typen/presentation/compose/screens/RevealGeometryResolver.kt:resolveRevealGeometry` · `app/src/main/java/com/starpiece/typen/presentation/compose/screens/EditorCanvas.kt:EditorCanvas` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/ViewportCalculator.kt:computeBringIntoViewTransform`
+코드 대응: `app/src/main/java/com/starpiece/typen/presentation/compose/screens/RevealGeometryResolver.kt:resolveRevealGeometry` · `app/src/main/java/com/starpiece/typen/presentation/compose/screens/EditorCanvas.kt:EditorCanvas` · `app/src/main/java/com/starpiece/typen/core/rendering/ViewportCalculator.kt:computeBringIntoViewTransform`
 
 관련 ADR: [ADR-0129](../../Decisions/ADR-0129-되돌림지점의산출권위를복원전후문서identitydiff로.md)(대상 산출 권위 — 주 소유) · [ADR-0130](../../Decisions/ADR-0130-UndoRedo프레임의뷰포트배치소유를커서추종에서되돌림노출로이전.md)(Undo·Redo 프레임의 배치 소유 이전과 산식 재사용) · [ADR-0131](../../Decisions/ADR-0131-되돌림강조의채움페이드형상과시간축Layer소유.md)(강조의 채움 형상·색 역할·시간 축 소유) · [ADR-0132](../../Decisions/ADR-0132-overlay겹침순서의겹침층모델과구문서reader관용정규화.md)(합성 순서 갈래 — 대조 항목 확장) · [ADR-0138](../../Decisions/ADR-0138-0자되돌림대상의측정폭caret줄밴드와미해상침묵.md)(0 자 텍스트 대상의 밴드 폭·자리와 미해상 침묵) · [ADR-0139](../../Decisions/ADR-0139-되돌림강조형상의element종류별정책과표시기하합성층소유.md)(강조 형상의 종류별 정책과 표시 기하의 합성층 소유) · [ADR-0140](../../Decisions/ADR-0140-텍스트되돌림대상의실제로바뀐문자범위하나와사라진조각.md)(텍스트 대상의 입도 — 실제로 바뀐 문자 범위 하나와 사라진 조각) · [ADR-0141](../../Decisions/ADR-0141-도형renderer의선폭여유입력과강조의원본기하유지.md)(도형 강조의 선 폭 여유 입력) · [ADR-0142](../../Decisions/ADR-0142-되돌림대상의문서전역식별과비구조항목의요소우선.md)(대상 선택의 문서 전역 식별과 page 신설·삭제가 없는 항목의 요소 우선) · [ADR-0164](../../Decisions/ADR-0164-페이지설정변경항목의되돌림대상페이지전체우선.md)(페이지 설정 변경 항목의 페이지 전체 우선)(§17).
 
@@ -2599,7 +2599,7 @@ p_screen  = factor * (그 축 viewport 길이)              (screen 축 — scal
 
 **조합 취소(IME composing cancel)의 복원은 본 절의 계기가 아닙니다** — 같은 복원 형태(snapshot 복원 + 전체 재계산 + 성공 반환)를 쓰지만 다른 사건이며, 그 정의역 한정은 [Editor Spec](../editor/editor-spec.md) §10.4 가 소유합니다.
 
-코드 대응: `app/src/main/java/com/starpiece/typen/domain/editor/RevealTargetScanner.kt:computeRevealTarget` · `:movedByCompositionOrder` · `app/src/main/java/com/starpiece/typen/domain/editor/RevealTextChangeRange.kt:changedTextRange` · `app/src/main/java/com/starpiece/typen/domain/editor/RevealTarget.kt:RevealTarget` · `:RevealArea` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/model/PageElement.kt:displayBoundsEmu`
+코드 대응: `app/src/main/java/com/starpiece/typen/domain/editor/RevealTargetScanner.kt:computeRevealTarget` · `:movedByCompositionOrder` · `app/src/main/java/com/starpiece/typen/domain/editor/RevealTextChangeRange.kt:changedTextRange` · `app/src/main/java/com/starpiece/typen/domain/editor/RevealTarget.kt:RevealTarget` · `:RevealArea` · `app/src/main/java/com/starpiece/typen/core/document/model/PageElement.kt:displayBoundsEmu`
 
 ### 23.3 배치 산식 [위임]
 
@@ -2645,7 +2645,7 @@ base 분기는 §20.4 1항과 같습니다 — 사용자 변형이 있었거나 
 
 **조정 규약**: 지속 시간 두 값(hold·fade — 총 지속은 둘의 합이며 별도 상수를 두지 않습니다)과 피크 알파 한 값, 글로우 여유 한 값의 조정은 코드 상수에서 이뤄지며, 본 절의 수치 서술은 그 상수의 현행 값을 미러합니다(§20.6 여백 상수·§22 밴드 상수와 같은 조정 규약) — 조정 시 함께 갱신합니다.
 
-코드 대응: `app/src/main/java/com/starpiece/typen/presentation/compose/screens/layers/RevealHighlightLayer.kt:RevealHighlightLayer` · `:revealFadeFactor` · `:REVEAL_HOLD_MS` · `:REVEAL_FADE_MS` · `:RevealHighlightColors` · `app/src/main/java/com/starpiece/typen/presentation/compose/screens/layers/RevealBandGeometry.kt:RevealBandShape` · `:revealBandShapes` · `:buildRevealDrawItems` · `:drawRevealHighlightContent` · `:revealHighlightShapeStyle` · `:REVEAL_GLOW_MARGIN_PT` · `:revealGlowFillPath` · `:REVEAL_GLOW_FILL_PRECISION` · `:RevealGlowPathCache` · `:RevealGlowKey` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/ShapeRenderer.kt:render`
+코드 대응: `app/src/main/java/com/starpiece/typen/presentation/compose/screens/layers/RevealHighlightLayer.kt:RevealHighlightLayer` · `:revealFadeFactor` · `:REVEAL_HOLD_MS` · `:REVEAL_FADE_MS` · `:RevealHighlightColors` · `app/src/main/java/com/starpiece/typen/presentation/compose/screens/layers/RevealBandGeometry.kt:RevealBandShape` · `:revealBandShapes` · `:buildRevealDrawItems` · `:drawRevealHighlightContent` · `:revealHighlightShapeStyle` · `:REVEAL_GLOW_MARGIN_PT` · `:revealGlowFillPath` · `:REVEAL_GLOW_FILL_PRECISION` · `:RevealGlowPathCache` · `:RevealGlowKey` · `app/src/main/java/com/starpiece/typen/core/rendering/ShapeRenderer.kt:render`
 
 ### 23.5 무동작 규칙 [계약]
 
@@ -2685,7 +2685,7 @@ Undo·Redo 프레임의 뷰포트 배치 권위는 **본 절에 있습니다** �
 
 관련 ADR: [ADR-0154](../../Decisions/ADR-0154-마지막뷰포트위치의앱로컬항목별사이드카영속과위치전용복원.md)(앵커 단위 · 위치 전용 복원 · 캡처 판정 — 주 소유) · [ADR-0155](../../Decisions/ADR-0155-잔여재생성경로뷰포트위치의재열기영속경로복원.md)(재생성 경로의 같은 경로 복원) · [ADR-0156](../../Decisions/ADR-0156-래치거짓구간기준변환의초기배치반영판정.md)(래치 거짓 구간의 기준 변환) · [ADR-0201](../../Decisions/ADR-0201-pan경계의주축화면중앙과교차축여유중앙수렴.md)(주축 끝단 캡처의 최근접 해상 · 문서 경계에 붙지 않는 착지) · [ADR-0200](../../Decisions/ADR-0200-페이지배열축의선택과영속과전환.md)(같은 앵커를 방향 전환의 기준점으로) · [ADR-0234](../../Decisions/ADR-0234-페이지명령뒤커서보존과적용전화면중앙자리유지.md)(같은 앵커 단위를 페이지 명령 뒤 화면 유지의 배치 입력으로 — §24.8)(§17).
 
-코드 대응: `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/ViewportAnchor.kt:ViewportAnchor` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/InputCoordinateResolver.kt:captureViewportAnchor` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/ViewportCalculator.kt:computeInitialTransform` · `app/src/main/java/com/starpiece/typen/presentation/compose/screens/EditorCanvas.kt:EditorCanvas`
+코드 대응: `app/src/main/java/com/starpiece/typen/core/layout/ViewportAnchor.kt:ViewportAnchor` · `app/src/main/java/com/starpiece/typen/core/rendering/InputCoordinateResolver.kt:captureViewportAnchor` · `app/src/main/java/com/starpiece/typen/core/rendering/ViewportCalculator.kt:computeInitialTransform` · `app/src/main/java/com/starpiece/typen/presentation/compose/screens/EditorCanvas.kt:EditorCanvas`
 
 ### 24.1 앵커 단위 [계약]
 
@@ -2699,7 +2699,7 @@ Undo·Redo 프레임의 뷰포트 배치 권위는 **본 절에 있습니다** �
 
 **배율을 담지 않습니다.** 화면 중앙은 center-pivot(§8.6 INV-D)에서 배율 불변 고정점이라 복원 offset 이 `목표 content 좌표 − 화면 중앙` 한 식으로 닫히고, page-local EMU 는 화면 밀도 · viewport 크기 · 페이지 원점(§3.4) · 페이지 배열 축(§25)과 무관합니다 — 밀도가 바뀐 재생성 · 분할 화면 · 다른 viewport 크기에서도, 방향을 바꾼 뒤에도 같은 문서 지점을 가리킵니다. 그래서 같은 값이 방향 전환의 기준점(§25)으로도 쓰입니다. 값 타입은 `TransformState` 와 같은 domain 패키지에 있으며 Android 와 저장 형식을 알지 않습니다.
 
-코드 대응: `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/ViewportAnchor.kt:ViewportAnchor`
+코드 대응: `app/src/main/java/com/starpiece/typen/core/layout/ViewportAnchor.kt:ViewportAnchor`
 
 ### 24.2 캡처 산식 [계약]
 
@@ -2712,7 +2712,7 @@ Undo·Redo 프레임의 뷰포트 배치 권위는 **본 절에 있습니다** �
 - `null` 갈래는 둘입니다 — viewport 미측정(폭 또는 높이 ≤ 0)과 빈 `Document.pages`.
 - 넘기는 `viewportSize` 는 유효 viewport(소프트 키보드 축소 반영 — §11.9.1 "두 공간 규칙" 의 나머지 소비처)입니다. 캡처 순간 보이던 영역의 중앙이 앵커가 되고, 복원은 그 지점을 새 viewport 의 중앙에 둡니다.
 
-코드 대응: `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/InputCoordinateResolver.kt:captureViewportAnchor` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/ViewportManager.kt:captureViewportAnchor` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/ViewportManager.kt:screenPixelToNearestPageLocalEMU`
+코드 대응: `app/src/main/java/com/starpiece/typen/core/rendering/InputCoordinateResolver.kt:captureViewportAnchor` · `app/src/main/java/com/starpiece/typen/core/rendering/ViewportManager.kt:captureViewportAnchor` · `app/src/main/java/com/starpiece/typen/core/rendering/ViewportManager.kt:screenPixelToNearestPageLocalEMU`
 
 ### 24.3 캡처 시점과 판정 [계약]
 
@@ -2760,7 +2760,7 @@ result  = constrainTransform(document, target, viewportSize, dpi)
 - **주축** — pan 경계(§11.9.1)는 화면 중앙의 content 좌표가 문서 주축 범위 안이면 옮기지 않으므로, 첫 페이지 중앙 목표도 앵커 목표도 clamp 에 걸리지 않고 그대로 착지합니다. 저장값 없는 진입은 첫 page 가 화면 주축 가운데에 놓이고, 첫 페이지 앞머리 · 마지막 페이지 끝 근처 앵커도 그 지점이 정확히 화면 중앙에 옵니다(그 바깥 회색이 화면 절반까지 보일 수 있습니다). 문서 경계(첫 page 앞 · 마지막 page 끝)를 화면 가장자리에 붙이는 배치는 없습니다.
 - **교차축** — fit-whole 배율에서 문서 교차축 최대 길이가 끝단 여유까지 화면 교차축 안에 들면(`s · W + 2m ≤ V`, 곧 `s · W ≤ 0.76 · V`) 교차축이 clamp 의 중앙 수렴에 흡수됩니다. 교차축이 맞춤을 정하는 화면(좌우 배열의 세로 용지 · 상하 배열의 가로 용지 등 — 맞춤 교차축 점유가 76% 를 넘는 경우)에서는 맞춤 배율에서도 pan 밴드라, 앵커의 교차축 성분이 밴드(가운데 ±8% 이내) 안에서 살아남습니다. 배율이 하한(`TransformState.MIN_SCALE` = 0.25)에 걸리는 대형 용지도 같습니다.
 
-코드 대응: `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/ViewportCalculator.kt:computeInitialTransform` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/ViewportManager.kt:computeInitialTransform` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/ViewportManager.kt:anchorContentPointPx` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/ViewportManager.kt:ANCHOR_MAIN_AXIS_END_INSET_PX` · `core/document/src/main/kotlin/com/starpiece/typen/core/document/geometry/PointEMU.kt:clampTo` · `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/TransformState.kt:segmentCenterOffset`
+코드 대응: `app/src/main/java/com/starpiece/typen/core/rendering/ViewportCalculator.kt:computeInitialTransform` · `app/src/main/java/com/starpiece/typen/core/rendering/ViewportManager.kt:computeInitialTransform` · `app/src/main/java/com/starpiece/typen/core/rendering/ViewportManager.kt:anchorContentPointPx` · `app/src/main/java/com/starpiece/typen/core/rendering/ViewportManager.kt:ANCHOR_MAIN_AXIS_END_INSET_PX` · `app/src/main/java/com/starpiece/typen/core/document/geometry/PointEMU.kt:clampTo` · `app/src/main/java/com/starpiece/typen/core/layout/TransformState.kt:segmentCenterOffset`
 
 ### 24.5 적용 — 초기 배치와 기준값 [계약]
 
@@ -2819,7 +2819,7 @@ DEBUG 빌드에서 `EditorCanvas` 태그로 두 로그를 남깁니다 — 실�
 - 명령 성공 직후 같은 프레임에 다른 dispatch 가 끼면(예: IME 회신) 그 진입이 미소진 요청을 지워 그 프레임은 커서를 따라간다.
 - 하이라이트 장이 곧 커서 장이고 그 장이 커지면 caret 이 화면 밖에 남을 수 있다 — 다음 입력이 추종으로 정정한다.
 
-코드 대응: `app/src/main/java/com/starpiece/typen/presentation/compose/screens/EditorCanvas.kt:EditorCanvas` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/TextViewportAnchorResolution.kt:captureTextViewportAnchor` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/TextViewportAnchorResolution.kt:resolveTextViewportAnchor` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/InputCoordinateResolver.kt:captureViewportAnchorOn` · `app/src/main/java/com/starpiece/typen/application/viewmodel/EditorViewModel.kt:viewportHoldRequest`
+코드 대응: `app/src/main/java/com/starpiece/typen/presentation/compose/screens/EditorCanvas.kt:EditorCanvas` · `app/src/main/java/com/starpiece/typen/core/rendering/TextViewportAnchorResolution.kt:captureTextViewportAnchor` · `app/src/main/java/com/starpiece/typen/core/rendering/TextViewportAnchorResolution.kt:resolveTextViewportAnchor` · `app/src/main/java/com/starpiece/typen/core/rendering/InputCoordinateResolver.kt:captureViewportAnchorOn` · `app/src/main/java/com/starpiece/typen/application/viewmodel/EditorViewModel.kt:viewportHoldRequest`
 
 ## 25. 페이지 배열 축과 전환 [계약]
 
@@ -2827,7 +2827,7 @@ DEBUG 빌드에서 `EditorCanvas` 태그로 두 로그를 남깁니다 — 실�
 
 관련 ADR: [ADR-0200](../../Decisions/ADR-0200-페이지배열축의선택과영속과전환.md)(축의 선택 · 영속 · 전환 — 주 소유) · [ADR-0201](../../Decisions/ADR-0201-pan경계의주축화면중앙과교차축여유중앙수렴.md)(pan 경계 · 최근접 해상) · [ADR-0202](../../Decisions/ADR-0202-커서추종과되돌림노출의양축최소이동.md)(추종 · 되돌림의 양축 이동)(§17).
 
-코드 대응: `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/PageFlowAxis.kt:PageFlowAxis` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/ViewportManager.kt:ViewportManagerImpl` · `app/src/main/java/com/starpiece/typen/presentation/compose/screens/EditorCanvas.kt:EditorCanvas`
+코드 대응: `app/src/main/java/com/starpiece/typen/core/layout/PageFlowAxis.kt:PageFlowAxis` · `app/src/main/java/com/starpiece/typen/core/rendering/ViewportManager.kt:ViewportManagerImpl` · `app/src/main/java/com/starpiece/typen/presentation/compose/screens/EditorCanvas.kt:EditorCanvas`
 
 ### 25.1 축 값 [계약]
 
@@ -2842,7 +2842,7 @@ DEBUG 빌드에서 `EditorCanvas` 태그로 두 로그를 남깁니다 — 실�
 
 용지 방향(가로 · 세로 용지 — page 의 실효 치수, §21 ①)과 페이지 배열 축은 서로 무관합니다 — 가로 용지를 상하로 이을 수도, 세로 용지를 좌우로 이을 수도 있습니다.
 
-코드 대응: `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/PageFlowAxis.kt:PageFlowAxis` · `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/PageFlowAxis.kt:main` · `core/layout/src/main/kotlin/com/starpiece/typen/core/layout/PageFlowAxis.kt:cross`
+코드 대응: `app/src/main/java/com/starpiece/typen/core/layout/PageFlowAxis.kt:PageFlowAxis` · `app/src/main/java/com/starpiece/typen/core/layout/PageFlowAxis.kt:main` · `app/src/main/java/com/starpiece/typen/core/layout/PageFlowAxis.kt:cross`
 
 ### 25.2 축별 인스턴스 [계약]
 
@@ -2850,7 +2850,7 @@ DEBUG 빌드에서 `EditorCanvas` 태그로 두 로그를 남깁니다 — 실�
 
 편집 캔버스는 두 접근자와 호스트가 정한 **유효 축**(`pageFlowAxis`)을 받고, 자신이 소유한 **적용 축** 상태로 두 지역 산출점을 얻어 렌더 · 입력 · 파생에 씁니다. 적용 축은 문서마다 유효 축으로 시작하며(`remember(document.id)`), 유효 축과 다를 수 있는 구간은 전환 writer(§25.4)가 축과 변환을 함께 바꾸기 전까지뿐입니다. 하위 레이어(입력 레이어 · 손글씨 프리뷰 레이어 · 스포이드 그림)는 적용 축의 인스턴스를 그대로 받으며 시그니처가 축을 모릅니다.
 
-코드 대응: `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/ViewportManager.kt:ViewportManagerImpl` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/ViewportCalculator.kt:axis` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/InputCoordinateResolver.kt:axis` · `app/src/main/java/com/starpiece/typen/presentation/compose/screens/editor/EditorDependencies.kt:viewportCalculatorFor` · `app/src/main/java/com/starpiece/typen/presentation/compose/screens/editor/EditorDependencies.kt:inputCoordinateResolverFor`
+코드 대응: `app/src/main/java/com/starpiece/typen/core/rendering/ViewportManager.kt:ViewportManagerImpl` · `app/src/main/java/com/starpiece/typen/core/rendering/ViewportCalculator.kt:axis` · `app/src/main/java/com/starpiece/typen/core/rendering/InputCoordinateResolver.kt:axis` · `app/src/main/java/com/starpiece/typen/presentation/compose/screens/editor/EditorDependencies.kt:viewportCalculatorFor` · `app/src/main/java/com/starpiece/typen/presentation/compose/screens/editor/EditorDependencies.kt:inputCoordinateResolverFor`
 
 ### 25.3 역할 사상 [계약]
 
@@ -2872,7 +2872,7 @@ DEBUG 빌드에서 `EditorCanvas` 태그로 두 로그를 남깁니다 — 실�
 
 환산 순서까지 역할로 옮기므로 상하 모드의 산식은 X = 교차축 · Y = 주축으로 고정한 산식과 비트 단위로 같습니다 — 축을 역할로 읽는 구조가 상하 모드의 좌표 결과를 바꾸지 않습니다. 초기 배치와 방향 전환의 목표점 산식(두 축 모두 `segmentCenterOffset(c 의 그 축 성분, 0, 그 축 viewport 길이)` — §24.4)은 목표점 = pivot 이라 두 축이 같은 식이므로 역할 분기가 없습니다.
 
-코드 대응: `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/ViewportManager.kt:forEachPageOrigin` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/ViewportManager.kt:computeFitBoxPx` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/ViewportManager.kt:constrainTransform` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/ViewportManager.kt:pageLocalToContentGlobalEMU`
+코드 대응: `app/src/main/java/com/starpiece/typen/core/rendering/ViewportManager.kt:forEachPageOrigin` · `app/src/main/java/com/starpiece/typen/core/rendering/ViewportManager.kt:computeFitBoxPx` · `app/src/main/java/com/starpiece/typen/core/rendering/ViewportManager.kt:constrainTransform` · `app/src/main/java/com/starpiece/typen/core/rendering/ViewportManager.kt:pageLocalToContentGlobalEMU`
 
 ### 25.4 전환 writer 프로토콜 [계약]
 
@@ -2891,7 +2891,7 @@ DEBUG 빌드에서 `EditorCanvas` 태그로 두 로그를 남깁니다 — 실�
 - **편집이 아님** — 방향 전환은 문서를 바꾸지 않습니다 — 편집 명령 · Undo 이력 · 자동 저장과 무관하며, 문서별 값의 기록은 호스트가 맡습니다([UI 조립 Spec](../ui-assembly/ui-assembly-spec.md)).
 - **관측** — DEBUG 빌드에서 `EditorCanvas` 태그로 `axis switch <옛 축>→<새 축> anchor page#=<순번 + 1> point=<page-local EMU> scale=<전>→<후> offset (<x>,<y>)→(<x′>,<y′>)` 를 남깁니다.
 
-코드 대응: `app/src/main/java/com/starpiece/typen/presentation/compose/screens/EditorCanvas.kt:EditorCanvas` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/ViewportCalculator.kt:computeAnchorCenteredTransform` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/ViewportManager.kt:computeAnchorCenteredTransform` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/InputCoordinateResolver.kt:captureViewportAnchor`
+코드 대응: `app/src/main/java/com/starpiece/typen/presentation/compose/screens/EditorCanvas.kt:EditorCanvas` · `app/src/main/java/com/starpiece/typen/core/rendering/ViewportCalculator.kt:computeAnchorCenteredTransform` · `app/src/main/java/com/starpiece/typen/core/rendering/ViewportManager.kt:computeAnchorCenteredTransform` · `app/src/main/java/com/starpiece/typen/core/rendering/InputCoordinateResolver.kt:captureViewportAnchor`
 
 ### 25.5 파생 캐시의 축 키 [계약]
 
@@ -2912,7 +2912,7 @@ DEBUG 빌드에서 `EditorCanvas` 태그로 두 로그를 남깁니다 — 실�
 - **페이지 사각형 밖 게이트** — hit 이 성립한 지점이 page 사각형 밖인지는 두 축을 서로 다른 출처로 판정합니다. 주축(이웃 page 사이 페이지 간격)은 소속 판정이 함께 낸 간격 표지 `PageLocalHit.inPageGap` 으로, 교차축(교차축이 작은 page 옆 교차축 회색)은 owner 기준 역변환(clamp 없음)의 **교차축 성분**을 그 page 의 교차축 길이와 비교하는 한 축 술어로 판정합니다. 주축 성분은 owner 역변환으로 다시 환산해 비교하지 않습니다 — 두 역변환의 주축 절삭 순서 차(§11.9.2 귀결 ②)로 page 경계에서 수 EMU 어긋나 경계 탭 판정이 바뀌기 때문입니다.
 - **band 폴백과 재귀속** — 조작 중 element 의 band(포인터가 놓인 page — 페이지 간격 안이면 간격 중간점 기준 가까운 page)는 최근접 해상(§11.9.2)으로 고르고, element 를 다른 page 소유로 옮길 때의 오프셋 보정량은 원점 차 `pageOriginDeltaEmu`(§11.9.2)로 받습니다 — 입력 계층은 끝 page 귀속 규칙도, 원점 환산 순서도 스스로 두지 않습니다.
 
-코드 대응: `app/src/main/java/com/starpiece/typen/presentation/compose/screens/input/EditorInputLayer.kt:EditorInputLayer` · `app/src/main/java/com/starpiece/typen/presentation/compose/screens/input/ScreenPageMapping.kt:isOutsidePageRect` · `app/src/main/java/com/starpiece/typen/presentation/compose/screens/input/ScreenPageMapping.kt:isPageLocalOutsideSpan` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/InputCoordinateResolver.kt:screenPixelToNearestPageLocalEMU` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/InputCoordinateResolver.kt:pageOriginDeltaEmu`
+코드 대응: `app/src/main/java/com/starpiece/typen/presentation/compose/screens/input/EditorInputLayer.kt:EditorInputLayer` · `app/src/main/java/com/starpiece/typen/presentation/compose/screens/input/ScreenPageMapping.kt:isOutsidePageRect` · `app/src/main/java/com/starpiece/typen/presentation/compose/screens/input/ScreenPageMapping.kt:isPageLocalOutsideSpan` · `app/src/main/java/com/starpiece/typen/core/rendering/InputCoordinateResolver.kt:screenPixelToNearestPageLocalEMU` · `app/src/main/java/com/starpiece/typen/core/rendering/InputCoordinateResolver.kt:pageOriginDeltaEmu`
 
 ### 25.7 모듈 용어 [위임]
 
@@ -2941,7 +2941,7 @@ DEBUG 빌드에서 `EditorCanvas` 태그로 두 로그를 남깁니다 — 실�
 - **원본이 올라온 뒤 · 원본 비트맵이 준비된 뒤의 다시 그리기** — 편집 화면에서 어느 원본이 메모리에 있을지는 원본 상주 관리자가 정한다([Editor Spec](../editor/editor-spec.md) §33). 원본이 올라오면 편집 캔버스가 상주 신호를, 원본 비트맵이 준비되면 캐시의 준비 신호를 그리기 단계에서 읽어 다시 그린다([UI 조립 Spec](../ui-assembly/ui-assembly-spec.md) §22) — 렌더러는 그리는 순간의 `peek` 과 캐시 조회 결과만 따르고 신호를 모른다. 정지 화면은 보이는 페이지가 언제나 원본이고 그 원본 비트맵이 결국 준비되므로 원본으로 그려진다([ADR-0217](../../Decisions/ADR-0217-원본상주범위와LOD표시.md) · [ADR-0247](../../Decisions/ADR-0247-편집화면원본이미지비트맵은그리기밖에서디코드하고준비전에는LOD를그린다.md)). 원본이 내려간 이미지는 캐시에 원본 비트맵이 남아 있어도 LOD 를 그린다. 화면의 원본 · LOD 선택이 원본 비트맵 준비 여부에 기대므로 "캐시는 파생 데이터라 비워도 화면이 같아야 한다" 는 정지 화면 단위로 읽는다 — 캐시를 비우면 다시 디코드될 때까지의 프레임이 LOD 이고, 정지 화면은 같다.
 - **화면 원본 비트맵 보존 범위** — 편집 화면은 가시 페이지의 이미지 전부 · 화면 주축 구간을 양쪽으로 화면 주축 길이 1 개만큼 넓힌 띠에 표시 범위(회전 반영)가 걸친 이미지 · 이미지 배치 고스트를 보존 범위로 캐시에 넘기고, 캐시는 그 원본 비트맵을 LRU 상한 밖에 쥔다(§9.3). 산출은 `originalBitmapRetentionKeys` · `retentionBand` 이고 띠의 기준 구간은 가시 페이지 culling 과 같은 `ViewportCalculator.visibleMainRangeContentPx`(§11.9.1)다.
 
-코드 대응: `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/BodyResolution.kt:allowsLod` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/BodyResolution.kt:decodesOriginalOffDraw` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/image/cache/ImageBitmapCache.kt:screenOriginal` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/OriginalBitmapRetention.kt:originalBitmapRetentionKeys` · `core/rendering/src/test/kotlin/com/starpiece/typen/core/rendering/image/rendering/ImageRendererImplScreenOriginalTest.kt` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/RenderTarget.kt:drawsPlaceholderOnOutOfMemory` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/image/cache/ImageDecodeOutOfMemoryException.kt:ImageDecodeOutOfMemoryException` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/BodyResolution.kt:strokePointsToDraw` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/BodyResolution.kt:pageScopedBodies` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/BodyResolution.kt:renderPagesScoped` · `app/src/test/java/com/starpiece/typen/integration/PageScopedBodiesTest.kt` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/handwriting/rendering/HandwritingRenderer.kt:HandwritingRenderer` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/image/rendering/ImageRendererImpl.kt:ImageRendererImpl` · `app/src/main/java/com/starpiece/typen/presentation/export/PdfExporterImpl.kt:PdfExporterImpl` · `app/src/main/java/com/starpiece/typen/presentation/library/thumbnail/CanvasThumbnailGenerator.kt:CanvasThumbnailGenerator` · `app/src/main/java/com/starpiece/typen/presentation/compose/screens/EditorCanvas.kt:EditorCanvas`
+코드 대응: `app/src/main/java/com/starpiece/typen/core/rendering/BodyResolution.kt:allowsLod` · `app/src/main/java/com/starpiece/typen/core/rendering/BodyResolution.kt:decodesOriginalOffDraw` · `app/src/main/java/com/starpiece/typen/core/rendering/image/cache/ImageBitmapCache.kt:screenOriginal` · `app/src/main/java/com/starpiece/typen/core/rendering/OriginalBitmapRetention.kt:originalBitmapRetentionKeys` · `app/src/test/java/com/starpiece/typen/core/rendering/image/rendering/ImageRendererImplScreenOriginalTest.kt` · `app/src/main/java/com/starpiece/typen/core/rendering/RenderTarget.kt:drawsPlaceholderOnOutOfMemory` · `app/src/main/java/com/starpiece/typen/core/rendering/image/cache/ImageDecodeOutOfMemoryException.kt:ImageDecodeOutOfMemoryException` · `app/src/main/java/com/starpiece/typen/core/rendering/BodyResolution.kt:strokePointsToDraw` · `app/src/main/java/com/starpiece/typen/core/rendering/BodyResolution.kt:pageScopedBodies` · `app/src/main/java/com/starpiece/typen/core/rendering/BodyResolution.kt:renderPagesScoped` · `app/src/test/java/com/starpiece/typen/integration/PageScopedBodiesTest.kt` · `app/src/main/java/com/starpiece/typen/core/rendering/handwriting/rendering/HandwritingRenderer.kt:HandwritingRenderer` · `app/src/main/java/com/starpiece/typen/core/rendering/image/rendering/ImageRendererImpl.kt:ImageRendererImpl` · `app/src/main/java/com/starpiece/typen/presentation/export/PdfExporterImpl.kt:PdfExporterImpl` · `app/src/main/java/com/starpiece/typen/presentation/library/thumbnail/CanvasThumbnailGenerator.kt:CanvasThumbnailGenerator` · `app/src/main/java/com/starpiece/typen/presentation/compose/screens/EditorCanvas.kt:EditorCanvas`
 
 ---
 
@@ -2969,7 +2969,7 @@ DEBUG 빌드에서 `EditorCanvas` 태그로 두 로그를 남깁니다 — 실�
 
 새 화면 표시가 필요하면 형제 레이어로 두며, 렌더 파이프라인에 매체 · 화면 전용 표시 분기를 더하지 않습니다.
 
-코드 대응: `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/BackgroundRendererImpl.kt:BackgroundRendererImpl` · `app/src/main/java/com/starpiece/typen/presentation/compose/screens/layers/PageChromeLayer.kt:PageChromeLayer` · `app/src/main/java/com/starpiece/typen/presentation/compose/screens/layers/PageChromeLayer.kt:PageChromeStyle` · `app/src/main/java/com/starpiece/typen/presentation/compose/screens/layers/PageChromeLayer.kt:pageChromeScaleState` · `app/src/main/java/com/starpiece/typen/presentation/compose/screens/EditorCanvas.kt:EditorCanvas` · `app/src/main/java/com/starpiece/typen/presentation/library/thumbnail/CanvasThumbnailGenerator.kt:CanvasThumbnailGenerator` · `core/rendering/src/main/kotlin/com/starpiece/typen/core/rendering/RenderTarget.kt:drawsPlaceholderOnOutOfMemory` · `app/src/test/java/com/starpiece/typen/presentation/export/PdfMediaPageEdgeTest.kt` · `app/src/test/java/com/starpiece/typen/presentation/compose/screens/EditorCanvasPageChromeWiringTest.kt`
+코드 대응: `app/src/main/java/com/starpiece/typen/core/rendering/BackgroundRendererImpl.kt:BackgroundRendererImpl` · `app/src/main/java/com/starpiece/typen/presentation/compose/screens/layers/PageChromeLayer.kt:PageChromeLayer` · `app/src/main/java/com/starpiece/typen/presentation/compose/screens/layers/PageChromeLayer.kt:PageChromeStyle` · `app/src/main/java/com/starpiece/typen/presentation/compose/screens/layers/PageChromeLayer.kt:pageChromeScaleState` · `app/src/main/java/com/starpiece/typen/presentation/compose/screens/EditorCanvas.kt:EditorCanvas` · `app/src/main/java/com/starpiece/typen/presentation/library/thumbnail/CanvasThumbnailGenerator.kt:CanvasThumbnailGenerator` · `app/src/main/java/com/starpiece/typen/core/rendering/RenderTarget.kt:drawsPlaceholderOnOutOfMemory` · `app/src/test/java/com/starpiece/typen/presentation/export/PdfMediaPageEdgeTest.kt` · `app/src/test/java/com/starpiece/typen/presentation/compose/screens/EditorCanvasPageChromeWiringTest.kt`
 
 ---
 
