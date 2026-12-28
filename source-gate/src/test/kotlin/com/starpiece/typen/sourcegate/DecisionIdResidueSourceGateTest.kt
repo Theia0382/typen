@@ -328,7 +328,6 @@ class DecisionIdResidueSourceGateTest {
             "app/src/main/java/com/starpiece/typen/core/document/geometry/Vec2.kt",
             "app/src/test/java/com/starpiece/typen/FakeImageIntake.kt",
             "build-logic/src/main/kotlin/TestOnlyConstructors.kt",
-            "app/src/test/java/com/starpiece/typen/core/document/ComposeStabilityListTest.kt",
             "source-gate/src/test/kotlin/com/starpiece/typen/sourcegate/DimScrimOwnerSourceGateTest.kt",
             "source-gate/src/test/kotlin/com/starpiece/typen/sourcegate/ModuleDependencyRuleTest.kt",
             "source-gate/src/test/kotlin/com/starpiece/typen/sourcegate/RepositorySources.kt",

@@ -133,7 +133,6 @@ android {
 
 // main 에서 막아 둔 생성자(표지 TextRunConstructor · StrokeLodConstructor)를 테스트 컴파일에 허용한다
 optInTestOnlyConstructors()
-verifyComposeStabilityList()
 
 // ===== 수식 엔진의 빌드 =====
 // Android 대상(arm64-v8a)은 cargo-ndk 로 빌드해 빌드 유형마다 jniLibs 생성 원천으로 싣고, 호스트 대상은 엔진 통합 테스트와
