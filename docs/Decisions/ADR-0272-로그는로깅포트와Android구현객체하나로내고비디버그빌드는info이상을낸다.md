@@ -2,7 +2,7 @@
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | Accepted |
+| 상태 | Accepted (Decision Outcome 1항의 화면 쪽이 Android 구현 객체를 직접 부르는 것과 2항의 생성자 기본값을 무동작 구현으로 두는 것 — [ADR-0321](ADR-0321-앱패키지아래의폴더를모듈로삼고모듈안에서층을나눈다.md) 로 부분 대체) |
 | 결정일 | 2026-10-16 |
 | 이슈 | DOCUNOTE-315 |
 | 관련 모듈 | DI·로깅 기반 (로깅 포트 · Android 구현 · 컨테이너 로거), 저장·직렬화 · Library (data 로그 발신자), Handwriting · Shape · Image (ViewModel 로그 발신자), UI 조립 · Export · Image · Library (presentation 로그 호출) |

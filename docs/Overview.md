@@ -23,7 +23,7 @@ Typen 은 정형화된 텍스트 편집과 자유로운 손글씨를 하나의 �
 | 메모리 | 같은 회차 Library 유휴 대비 증분 PSS(GC 직후) 512 MiB 이하 — 기준 문서의 측정 시점마다 판정한다(판정 정의 · 측정 조건 · 기준선: [메모리 측정](QA/메모리측정.md)). 현행 기준선은 달성이다 | [ADR-0251](Decisions/ADR-0251-메모리품질목표의지표는Library유휴대비증분PSS이고수치는기준선뒤에정한다.md), [ADR-0252](Decisions/ADR-0252-메모리측정은dumpsysmeminfo와반복전후힙덤프의호스트비교로한다.md) |
 | 오프라인 데이터 무결성 | 네트워크 의존 0(권한 선언 0건), 저장은 원자적 쓰기 + 체크섬 | [ADR-0004](Decisions/ADR-0004-dnote자체포맷채택.md), [ADR-0006](Decisions/ADR-0006-SAF앱전용내부저장소.md) |
 | 좌표 재현성 | 정수 EMU 단일 단위 — 부동소수 누적 오차 없음 | [ADR-0009](Decisions/ADR-0009-EMU정수좌표단위채택.md), [ADR-0010](Decisions/ADR-0010-element좌표owner페이지로컬EMU.md) |
-| 구조 유지보수성 | 레이어 의존 단방향 + keystone 계약 2건(§5.4)의 단일 권위 유지 | [ADR-0001](Decisions/ADR-0001-클린아키텍처MVVM채택.md), [ADR-0011](Decisions/ADR-0011-가역Viewport변환계약.md), [ADR-0012](Decisions/ADR-0012-명령dispatchSSoT.md) |
+| 구조 유지보수성 | 모듈 경계와 층 의존 단방향을 구조 검사로 지킴(§4.4) + keystone 계약 2건(§5.4)의 단일 권위 유지 | [ADR-0001](Decisions/ADR-0001-클린아키텍처MVVM채택.md), [ADR-0321](Decisions/ADR-0321-앱패키지아래의폴더를모듈로삼고모듈안에서층을나눈다.md), [ADR-0011](Decisions/ADR-0011-가역Viewport변환계약.md), [ADR-0012](Decisions/ADR-0012-명령dispatchSSoT.md) |
 
 렌더 성능은 측정 체계와 기준선이 있으나 목표에 미달이고, 메모리는 측정 체계와 기준선이 있고 현행 기준선(기준 기기)이 증분 PSS 목표를 달성한다. 이 문서는 측정되지 않은 값을 달성으로 적지 않는다.
 
@@ -102,8 +102,8 @@ flowchart LR
 | 좌표 재현성 | element 기하는 소유 페이지 기준 page-local 절대 EMU 로 저장한다 | [ADR-0010](Decisions/ADR-0010-element좌표owner페이지로컬EMU.md) |
 | 메모리 | 획 · 이미지 원본을 문서 값 밖 본문 저장소에 두고 element 는 원본 키 · LOD 만 갖는다 — 원본이 메모리에 없어도 화면은 LOD 로 그린다. 편집 화면은 3.0 원본을 열 때 올리지 않고(진입은 검증만 — 2.x 는 열 때 전부 고정이고 편집이 현행 형식으로 저장된 뒤부터 내릴 수 있다) 보이는 페이지는 언제나 원본, 그 밖은 힙 상한의 1/16 예산 안에서 가까운 순으로 원본을 메모리에 두며, 편집 세션이 끝나면 원본과 편집 비트맵 캐시를 놓는다. `.typen` 3.0 컨테이너(현행 형식 4.1 이 그대로 쓴다)는 원본을 페이지 단위 항목으로 두어 열 때 구조 · LOD 만 읽고 원본은 열린 파일에서 필요할 때 읽으며, 저장은 메모리에 없는 원본의 옛 항목 바이트를 옮긴다. 2.x 는 읽기만 한다 | [ADR-0215](Decisions/ADR-0215-문서원본의문서값밖보유와페이지단위컨테이너형식30.md), [ADR-0220](Decisions/ADR-0220-LOD는원본이생기는순간만든다.md), [ADR-0221](Decisions/ADR-0221-원본조회는렌더매체문맥이운반한다.md), [ADR-0222](Decisions/ADR-0222-획본문LOD의이진부호와무압축항목.md), [ADR-0224](Decisions/ADR-0224-저장은메모리에있는원본을새로부호화하고메모리에없는원본만옮겨쓴다.md), [ADR-0217](Decisions/ADR-0217-원본상주범위와LOD표시.md), [ADR-0225](Decisions/ADR-0225-원본상주바이트예산은힙상한의16분의1.md), [ADR-0226](Decisions/ADR-0226-편집화면진입은전본문항목을검증만하고손상이면열지않는다.md), [ADR-0230](Decisions/ADR-0230-편집비트맵캐시는편집세션해제때비운다.md) |
 | 렌더 성능 | 가시 viewport 만 렌더하고, 줄 레이아웃 · 페이지 경계 · Paint / Typeface 를 캐시·풀링한다 (§5.5) | — |
-| 유지보수성 | 레이어 의존을 단방향으로 두고 도메인에 Android 의존을 두지 않는다 | [ADR-0001](Decisions/ADR-0001-클린아키텍처MVVM채택.md) |
-| 유지보수성 | 코드를 Gradle 모듈로 나눠, 허용하지 않은 모듈 의존이 컴파일되지 않게 한다. 계층은 모듈 안에 둔다 (§4.3) | [ADR-0316](Decisions/ADR-0316-최상위를Gradle모듈로나누고계층은모듈안에둔다.md), [ADR-0319](Decisions/ADR-0319-platform묶음을두고로깅을인터페이스와Android구현모듈로나눈다.md) |
+| 유지보수성 | 앱 패키지 아래의 폴더를 모듈로 삼아 다른 모듈은 루트만 쓰게 하고, 모듈 안에서 층의 의존을 안쪽으로만 둔다. 엔티티 · 유스케이스 층은 Android 를 모르고, 문서 엔티티는 문서 모듈 밖으로 나가지 않는다 (§4.4) | [ADR-0001](Decisions/ADR-0001-클린아키텍처MVVM채택.md), [ADR-0321](Decisions/ADR-0321-앱패키지아래의폴더를모듈로삼고모듈안에서층을나눈다.md) |
+| 유지보수성 | 모듈 경계는 컴파일된 클래스를 읽는 구조 검사가 지키고, 아직 고치지 못한 위반은 예외 목록으로 줄여 간다 (§4.4) | [ADR-0322](Decisions/ADR-0322-구조규칙은컴파일된클래스와import로검사하고위반은예외목록으로줄여간다.md) |
 | 유지보수성 | 뷰포트 변환과 편집 명령을 각각 단일 권위로 고정한다 (keystone 계약 2건, §5.4) | [ADR-0011](Decisions/ADR-0011-가역Viewport변환계약.md), [ADR-0012](Decisions/ADR-0012-명령dispatchSSoT.md) |
 | 유지보수성 | 제스처를 판정 · 라우팅 · 실행 3단으로 분리해 판정부를 순수하게 유지한다 | [ADR-0014](Decisions/ADR-0014-제스처엔진presentation귀속.md) |
 | 개발 생산성 | UI 는 Compose 전면 채택, 의존 배선은 Koin | [ADR-0002](Decisions/ADR-0002-JetpackCompose전면전환.md), [ADR-0008](Decisions/ADR-0008-KoinDI채택.md) |
@@ -220,7 +220,7 @@ flowchart TB
 
 ### 4.3 Gradle 모듈
 
-위 표의 모듈은 책임의 구분이고, Gradle 모듈은 컴파일러가 의존을 막는 구분이다. 코드를 Gradle 모듈로 옮기는 중이라 지금은 둘이 다르다. 묶음 · 의존 방향 · 기능 사이 의존의 예외 · 패키지 이름의 규칙은 [ADR-0316](Decisions/ADR-0316-최상위를Gradle모듈로나누고계층은모듈안에둔다.md)이, `platform` 묶음과 테스트 전용 모듈의 규칙은 [ADR-0319](Decisions/ADR-0319-platform묶음을두고로깅을인터페이스와Android구현모듈로나눈다.md)가 정하고, 이 절은 지금의 목록과 목표를 적는다. 모듈 목록의 정본은 `settings.gradle.kts` 다.
+위 표의 모듈은 책임의 구분이고, Gradle 모듈은 컴파일러가 의존을 막는 구분이다. 앱 코드는 Gradle 모듈 하나로 합치기로 했고([ADR-0321](Decisions/ADR-0321-앱패키지아래의폴더를모듈로삼고모듈안에서층을나눈다.md)) 목표 모듈은 §4.4 에 있다. 합칠 때까지 지금의 Gradle 모듈과 그 의존 방향이 남는다 — 방향은 의존 규칙 검사(`source-gate/src/test/kotlin/com/starpiece/typen/sourcegate/ModuleDependencyRuleTest.kt:ModuleDependencyRuleTest`)가 빌드 파일로 보고, 앱에 들어가지 않는 모듈과 테스트 전용 모듈의 규칙은 [ADR-0319](Decisions/ADR-0319-platform묶음을두고로깅을인터페이스와Android구현모듈로나눈다.md) 가 정한다. 이 절은 지금의 목록을 적는다. 모듈 목록의 정본은 `settings.gradle.kts` 다.
 
 | Gradle 모듈 | 담는 것 | 의존하는 모듈 | 앱에 들어가는가 |
 |---|---|---|---|
@@ -249,25 +249,98 @@ platform/logging/api       ◀─ core/layout · core/formula · core/storage ·
 platform/logging/android   ◀─ core/rendering · core/ui · app
 ```
 
-**기능 사이 의존의 예외**는 지금 없다. 생기면 이 자리에 이유를 적고 의존 규칙 검사(`source-gate/src/test/kotlin/com/starpiece/typen/sourcegate/ModuleDependencyRuleTest.kt:ModuleDependencyRuleTest`)의 허용 목록에 올린다.
-
-**목표** — `platform` 과 `core` 는 나눴고 기능이 남았다. 옮기면서 경계가 바뀔 수 있다.
-
-```
-platform/ logging(api · android)
-core/     document · layout · typography · rendering · formula · storage · ui · testing(테스트 전용)
-editor/   engine · session · gesture · element · ink · formula-panel · toolbar · input · canvas · screen
-library/  export/  preferences/
-app/      진입점 · 내비게이션 · DI
-```
-
-- `core/layout` 은 Android 에 의존하지 않는 계산만 갖고, Android 로 텍스트를 재는 코드는 `core/typography` 에 둔다
-- 책임을 말하지 않는 `common` 모듈은 두지 않는다. 자리가 정해지지 않은 공용 코드(`domain/common` · `application/operation`)는 기능을 나눌 때까지 `app` 에 둔다
-- 편집 화면의 입력 처리(editor 의 input)와 그리기(canvas)를 나눈다
-- 편집 명령과 Undo 이력은 editor 의 engine 하나가 갖고 더 나누지 않는다
-- 목표 구조에서 예상하는 기능 사이 의존은 셋이다. 편집 세션이 Library 의 저장소 포트를, Library 가 Export 의 포트를 쓰고, 편집 화면 조립이 Library · Export · 사용자 설정을 이어 붙인다
+**Gradle 모듈 사이 기능 의존의 예외**는 없다(의존 규칙 검사의 허용 목록이 비어 있다). 생기면 이 자리에 이유를 적고 그 허용 목록에 올린다.
 
 **경로 표기** — 이 문서와 Spec 이 `domain/editor` · `core/document/model` 처럼 짧게 적은 것은 앱 패키지 `com.starpiece.typen` 아래의 패키지 경로다. 파일 경로는 저장소 루트부터 적는다.
+
+### 4.4 목표 모듈과 구조 검사
+
+앱 코드는 Gradle 모듈 하나에 두고 앱 패키지 바로 아래의 폴더를 모듈로 삼는다. 모듈의 틀 · 층 · 루트 · 문서 엔티티의 경계 · 의존을 받는 방법의 규칙은 [ADR-0321](Decisions/ADR-0321-앱패키지아래의폴더를모듈로삼고모듈안에서층을나눈다.md)이, 규칙을 검사하는 방법과 아직 고치지 못한 위반을 다루는 방법은 [ADR-0322](Decisions/ADR-0322-구조규칙은컴파일된클래스와import로검사하고위반은예외목록으로줄여간다.md)가 정한다. 이 절은 옮기면서 바뀌는 것 — 목표 모듈과 의존 표, 지금의 위반 수 — 을 적는다.
+
+배치표(옮기지 않은 패키지의 자리와 의존 표)의 정본은 `app/src/test/java/com/starpiece/typen/architecture/TypenModuleLayout.kt:TypenModuleLayout`, 예외 목록과 루트로 갈 이름의 정본은 `app/src/test/resources/architecture/` 다. 아래 의존 표와 수는 구조 검사가 그 둘과 대조한다.
+
+```
+com/starpiece/typen/
+  TypenApplication.kt …   진입점(앱 패키지 바로 아래의 파일)
+  di/                     앱의 조립
+  document/               문서 — 하위 모듈 model · layout · storage · editing · residency
+  editor/                 편집 화면 — 하위 모듈은 편집 화면을 나눌 때 정한다
+  library/  export/  preferences/  licenses/
+  rendering/  typography/  formula/  ui/  logging/
+```
+
+모듈마다 루트(폴더 바로 아래)에 다른 모듈이 쓰는 데이터와 인터페이스를 두고, 그 아래에 층 폴더 `domain` · `application` · `adapter` · `di` 를 둔다. 하위 모듈을 가진 모듈은 루트와 하위 모듈만 둔다. 아직 새 틀로 옮긴 모듈은 없다 — 지금 패키지의 자리는 "지금의 자리" 열이고, 진입점은 `TypenApplication.kt` · `presentation/view` · `presentation/compose/navigation` · `di` 다.
+
+| 모듈 | 책임 | 지금의 자리 |
+|---|---|---|
+| `logging` | 로그 인터페이스와 그 Android 구현 | `platform/logging/api` · `platform/logging/android` |
+| `document` | 열린 문서를 쥐고 명령을 받고 조회에 답한다. 문서 엔티티는 이 모듈 밖으로 나가지 않는다 | 아래 하위 모듈 |
+| └ `model` | 문서 엔티티와 값 타입, 본문 저장소, 문서 저장소 포트 | `core/document` |
+| └ `layout` | 페이지 분배 · 줄 배치 · hit test · 배치와 자르기 산식 | `core/layout` |
+| └ `storage` | `.typen` 읽기 / 쓰기, 파일 연산, 열린 컨테이너의 세션 | `core/storage` |
+| └ `editing` | 편집 명령과 Undo 이력 | `domain/editor` |
+| └ `residency` | 편집 화면의 원본 상주 관리 | `application/residency` |
+| `typography` | 텍스트 측정 · 줄바꿈의 Android 구현, 폰트 | `core/typography` |
+| `rendering` | 렌더 파이프라인과 종류별 렌더러, 렌더 스택 조립 | `core/rendering` |
+| `formula` | 내장 typst 엔진의 어댑터와 수식 렌더러 | `core/formula` |
+| `ui` | 테마와 둘 이상의 화면이 쓰는 화면 부품 | `core/ui` |
+| `export` | PDF 내보내기 | `domain/export` · `presentation/export` |
+| `preferences` | 문서와 무관한 앱 전역 사용자 설정 | `domain` · `application` · `data` 의 `preferences` |
+| `licenses` | 오픈소스 라이선스 화면 | `presentation/compose/screens/licenses` |
+| `library` | 문서 목록 · 가져오기 · 내보내기 · 썸네일, 사용자가 확인한 연산을 끝까지 실행하는 실행기 | `domain/library` · `data/library` · `application/operation` · Library 화면과 상태 보유자 · 썸네일 생성 · 문서 선택기 결선 |
+| `editor` | 편집 화면 | 그 밖의 `domain` · `application` · `presentation` |
+
+**의존 표** — 모듈(하위 모듈은 `모듈/하위 모듈`)이 쓰는 모듈이다. 지금의 의존이라 표에 없는 의존이 생기거나 쓰지 않게 된 줄이 남으면 구조 검사가 실패한다. 진입점과 앱의 `di` 는 모든 모듈을 쓴다.
+
+```text
+logging             → 없음
+document            → logging
+document/model      → 없음
+document/layout     → document/model
+document/storage    → document/model
+document/editing    → document/layout, document/model
+document/residency  → document/model
+typography          → document
+rendering           → document, logging, typography
+formula             → document, logging, rendering, typography
+ui                  → document, logging, typography
+export              → document, logging, rendering
+preferences         → document, logging
+licenses            → ui
+library             → document, export, logging, rendering, ui
+editor              → document, export, library, logging, preferences, rendering, ui
+```
+
+목표에서는 의존이 줄어든다 — 예: `ui` 가 `document` 를 쓰는 것은 가져오기 실패 문면이 문서 예외를 가리기 때문이고, 아래의 결과 알림을 옮기면 없어진다.
+
+**자리를 정한 공용 코드** — 코드는 그 모듈을 옮기는 일이 옮긴다.
+
+- 결과 알림: 알림의 종류와 문면은 `library` 와 `editor` 가 저마다 갖고, `ui` 의 루트에는 글을 띄우는 인터페이스만 둔다
+- 화면을 떠나도 끝까지 실행하는 연산 실행기: `library`
+- 문서 형식과 무관한 파일 연산(원자 쓰기 · 읽기 · 삭제 · 원자 이동 · 공간 부족 판별): 새 모듈 `files`. `logging` 만 쓰고 자기 예외를 가지며, 문서 예외로 바꾸는 일은 `document` 의 저장 어댑터가 한다. 옮기기 전까지는 문서 모듈의 하위 모듈 storage 의 어댑터 `file` 이다
+
+**지금의 위반** — 규칙마다 예외 목록(`app/src/test/resources/architecture/exceptions/` 의 규칙 이름 파일)의 줄 수다. 목록은 줄어들기만 한다.
+
+| 규칙 | 지키는 것 | 예외 |
+|---|---|---:|
+| `module-dependency` | 모듈 사이의 의존이 의존 표와 같다 | 0 |
+| `module-root` | 다른 모듈은 루트만 쓰고, 하위 모듈은 형제와 부모의 루트만 쓴다 | 453 |
+| `root-content` | 루트에는 데이터와 인터페이스만 두고, 최상위 모듈의 루트는 문서 엔티티를 드러내지 않는다 | 24 |
+| `entity-boundary` | 문서 엔티티는 `document` 밖에서 쓰지 않는다 | 185 |
+| `layer-direction` | 층의 의존은 안쪽으로만 흐르고, 엔티티 · 유스케이스 층은 Android 를 모른다 | 3 |
+| `adapter-isolation` | 같은 모듈의 어댑터끼리 서로 부르지 않는다 | 3 |
+| `global-object` | 함수를 가진 `object` 를 직접 쓰지 않는다 | 231 |
+| `free-function` | 다른 파일의 최상위 함수 · 확장 함수 · Composable · 계산하는 속성을 쓰지 않고, 최상위 인라인 함수 · 속성은 `private` 으로만 둔다 | 499 |
+| `di-container` | 화면은 DI 컨테이너를 쓰지 않는다 | 5 |
+| `preview-placement` | 제품 소스에 미리보기를 두지 않는다 | 9 |
+
+루트로 갈 이름(`app/src/test/resources/architecture/root-names.txt`) — 아직 옮기지 않은 모듈에서 다른 모듈이 써도 되는 데이터 · 인터페이스다. 모듈을 옮기는 일이 이름을 루트 폴더로 옮기며 줄을 지운다.
+
+| 목록 | 줄 |
+|---|---:|
+| `root-names` | 199 |
+
+**목록을 고치는 법** — 구조 검사(`app/src/test/java/com/starpiece/typen/architecture/ArchitectureRulesTest.kt:ArchitectureRulesTest`)가 실패하면 더할 줄과 지울 줄을 보여 주고, 규칙마다 지금의 위반 전부를 빌드 보고서 폴더(app/build/reports/architecture)의 규칙 이름 파일에 쓴다. 위반을 고쳤으면 목록에서 줄을 지우고 위반 표의 수를 줄인다. 파일을 옮겼으면 줄의 경로를 새 경로로 고친다. 고칠 수 없는 위반을 목록에 더하면 위반 표의 수도 올린다 — 수가 목록과 다르면 검사가 실패한다.
 
 ---
 
