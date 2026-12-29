@@ -758,7 +758,7 @@ Spec 이 있는 모듈은 그 Spec 의 "관련 ADR" 절이 모듈별 결정 목�
 
 ### 테스트 체계
 
-21건 (주 15 · 보조 6)
+22건 (주 16 · 보조 6)
 
 | 번호 | 제목 | 상태 | 결정일 | 소속 |
 |---|---|---|---|---|
@@ -777,6 +777,7 @@ Spec 이 있는 모듈은 그 Spec 의 "관련 ADR" 절이 모듈별 결정 목�
 | [ADR-0317](Decisions/ADR-0317-공용테스트도구는타입의모듈에두고저장소전체소스검사는전용모듈에둔다.md) | 공용 테스트 도구는 타입의 모듈에 두고 저장소 전체 소스 검사는 전용 모듈에 둔다 | Accepted · 부분 대체 → [ADR-0320](Decisions/ADR-0320-새Android모듈은AGP내장Kotlin으로컴파일하고테스트환경도구는전용모듈에둔다.md) · [ADR-0322](Decisions/ADR-0322-구조규칙은컴파일된클래스와import로검사하고위반은예외목록으로줄여간다.md) · [ADR-0324](Decisions/ADR-0324-앱코드를합친뒤Android모듈은내장Kotlin으로컴파일하고테스트도구는앱의테스트소스에둔다.md) | 2026-12-24 | 주 |
 | [ADR-0320](Decisions/ADR-0320-새Android모듈은AGP내장Kotlin으로컴파일하고테스트환경도구는전용모듈에둔다.md) | 새 Android 모듈은 AGP 내장 Kotlin 으로 컴파일하고 테스트 환경 도구는 전용 모듈에 둔다 | Superseded → [ADR-0324](Decisions/ADR-0324-앱코드를합친뒤Android모듈은내장Kotlin으로컴파일하고테스트도구는앱의테스트소스에둔다.md) | 2026-12-27 | 주 |
 | [ADR-0322](Decisions/ADR-0322-구조규칙은컴파일된클래스와import로검사하고위반은예외목록으로줄여간다.md) | 구조 규칙은 컴파일된 클래스와 import 로 검사하고 위반은 예외 목록으로 줄여 간다 | Accepted | 2026-12-28 | 주 |
+| [ADR-0325](Decisions/ADR-0325-Robolectric런타임은Gradle의존성으로받아테스트JVM이내려받지않게한다.md) | Robolectric 런타임은 Gradle 의존성으로 받아 테스트 JVM 이 내려받지 않게 한다 | Accepted | 2026-12-29 | 주 |
 | [ADR-0194](Decisions/ADR-0194-composition범위코루틴결과의메인스레드반영규약.md) | composition 범위 코루틴 결과의 메인 스레드 반영 규약 | Accepted | 2026-10-06 | 보조 |
 | [ADR-0235](Decisions/ADR-0235-프레임시간측정은Macrobenchmark와비디버그profileable측정빌드로한다.md) | 프레임 시간 측정은 Jetpack Macrobenchmark 와 비디버그 · profileable 측정 빌드로 한다 | Accepted | 2026-10-11 | 보조 |
 | [ADR-0237](Decisions/ADR-0237-프레임측정은게이트가아니고기준선과성능이슈AC와요청시에만잰다.md) | 프레임 측정은 게이트가 아니다 | Accepted | 2026-10-11 | 보조 |
@@ -1137,6 +1138,7 @@ Spec 이 있는 모듈은 그 Spec 의 "관련 ADR" 절이 모듈별 결정 목�
 | [ADR-0322](Decisions/ADR-0322-구조규칙은컴파일된클래스와import로검사하고위반은예외목록으로줄여간다.md) | 구조 규칙은 컴파일된 클래스와 import 로 검사하고 위반은 예외 목록으로 줄여 간다 | Accepted | 2026-12-28 | 테스트 체계, 아키텍처 · 기반 기술 | 실질 대안(읽는 것 3 · 검사의 자리 2 · 옮기기 전 루트 3) + 사용자 확정(#64 게이트 ① 옮기기 전 루트) + 전 모듈 규약(구조 검사와 예외 목록) + ADR-0317 부분 대체 + "왜 클래스 파일을 읽나 · 예외 목록은 어떻게 줄이나" 6개월 뒤 질문 |
 | [ADR-0323](Decisions/ADR-0323-Compose안정성은컴파일러의판정만쓴다.md) | Compose 안정성은 컴파일러의 판정만 쓴다 | Accepted | 2026-12-28 | 아키텍처 · 기반 기술, 렌더링 층 | 실질 대안 2(목록과 검사를 없앤다 / 남긴다) + 사용자 확정(#65 게이트 ① D1 = A · D5 = A) + ADR-0318 대체 + "왜 불변 클래스 목록이 없나" 6개월 뒤 질문 |
 | [ADR-0324](Decisions/ADR-0324-앱코드를합친뒤Android모듈은내장Kotlin으로컴파일하고테스트도구는앱의테스트소스에둔다.md) | 앱 코드를 합친 뒤 Android 모듈은 내장 Kotlin 으로 컴파일하고 테스트 도구는 앱의 테스트 소스에 둔다 | Accepted | 2026-12-28 | 아키텍처 · 기반 기술, 테스트 체계 | 실질 대안(Kotlin 컴파일 3 · 옮긴 테스트의 환경 3) + 사용자 확정(#65 게이트 ① D2 = B · D3 = A, 게이트 ② D4 = B) + 전 모듈 규약(빌드 방식 · 테스트 도구의 자리 · 컴파일러 보장의 대체) + ADR-0320 대체 · ADR-0317 · ADR-0319 부분 대체 |
+| [ADR-0325](Decisions/ADR-0325-Robolectric런타임은Gradle의존성으로받아테스트JVM이내려받지않게한다.md) | Robolectric 런타임은 Gradle 의존성으로 받아 테스트 JVM 이 내려받지 않게 한다 | Accepted | 2026-12-29 | 테스트 체계 | 실질 대안 3(Gradle 의존성 · CI 전용 받기 단계 · 캐시 키만 고침) + 사용자 확정(#56 Plan 게이트 D2 = A) + 모든 환경의 테스트 실행 방식 + "왜 판 문자열을 Robolectric 밖에 적었나" 6개월 뒤 질문 |
 
 ## 결번
 

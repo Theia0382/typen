@@ -9,6 +9,20 @@ plugins {
 val crateDir = layout.projectDirectory.dir("src/main/rust/typen-formula")
 val cargoTargetDir = formulaHostLibrary.parentFile.parentFile // 라이브러리는 이 아래 release/ 에 놓인다
 
+// Robolectric 런타임(android-all-instrumented) — Gradle 이 테스트 전에 받아 한 폴더에 모으고, 테스트 JVM 은 그 폴더에서만 찾는다
+// (robolectric.dependency.dir 을 주면 Robolectric 은 내려받지 않는다). 좌표는 버전 카탈로그의 robolectric-runtime 묶음이 정본이다.
+// 테스트가 쓰는 SDK 의 jar 가 폴더에 없으면 그 SDK 의 테스트가 "Path is not a file" 로 실패한다.
+// 좌표마다 따로 해석한다 — 모두 같은 모듈의 다른 판이라 한 설정에 담으면 Gradle 의 판 충돌 해결이 하나만 남긴다
+val robolectricRuntimeJars = libs.bundles.robolectric.runtime.get().map { jar ->
+    configurations.detachedConfiguration(dependencies.create("${jar.module}:${jar.version}")).apply { isTransitive = false }
+}
+val robolectricRuntimeDir = layout.buildDirectory.dir("robolectric-runtime")
+val syncRobolectricRuntime = tasks.register<Sync>("syncRobolectricRuntime") {
+    description = "Robolectric 런타임 jar 를 단위 테스트가 읽는 폴더에 모은다"
+    from(robolectricRuntimeJars)
+    into(robolectricRuntimeDir)
+}
+
 android {
     namespace = "com.starpiece.typen"
     compileSdk = libs.versions.compileSdk.get().toInt()
@@ -71,6 +85,10 @@ android {
                     .withPathSensitivity(PathSensitivity.RELATIVE)
                 // 렌더 기준 비교가 실제 수식 엔진을, 글자 폭 예산 테스트가 폰트 파일을 쓴다
                 it.useFormulaEngine()
+                // Robolectric 런타임 — 모은 jar 를 입력으로 배선하고(모으는 작업에 의존한다) 그 폴더를 Robolectric 에 넘긴다
+                it.inputs.files(syncRobolectricRuntime).withPropertyName("robolectricRuntime")
+                    .withPathSensitivity(PathSensitivity.NAME_ONLY)
+                it.systemProperty("robolectric.dependency.dir", robolectricRuntimeDir.get().asFile.absolutePath)
                 // Rust 테스트는 단위 테스트 전체 실행에 함께 걸린다
                 it.dependsOn("cargoTestHost")
                 // 엔진 판 고정 가드가 읽는 크레이트 선언 · 잠금 파일 · 엔진 판 문면 — 라이브러리 바이트가 그대로인 판 지정 변경에도 다시 돈다
