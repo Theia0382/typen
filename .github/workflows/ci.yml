@@ -30,14 +30,14 @@ concurrency:
 #   — build 은 cargoBuildAndroidDebug 의 출력, unit-test 는 단위 테스트 작업의 결과 XML(그 작업은 cargoBuildHost · cargoTestHost
 #   에 의존한다 — app/build.gradle.kts · build-logic 의 useFormulaEngine)
 #
-# 시간 제한 — 캐시가 하나도 없는 실행도 끝나야 한다(그 실행이 끝나야 캐시가 저장된다). 두 job 모두 Rust 의존 크레이트를
-# 처음부터 빌드하는 실행의 어림(15 ~ 18분)의 두 배 안팎이다. 테스트가 멈춰 Gradle 단계가 끊겨도 결과 · 저장 단계가 돌도록
-# job 제한을 단계 제한보다 길게 둔다.
+# 시간 제한 — 캐시가 하나도 없는 실행도 끝나야 한다(그 실행이 끝나야 캐시가 저장된다). 그 실행(Rust 의존 크레이트까지
+# 처음부터 빌드)의 Gradle 단계 실측 — build 7분 12초 · unit-test 11분 38초 — 의 두 배 안팎으로 둔다. 테스트가 멈춰 Gradle
+# 단계가 끊겨도 결과 · 저장 단계가 돌도록 job 제한을 단계 제한보다 길게 둔다.
 
 jobs:
   build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 20
     env:
       CARGO_NDK_VERSION: 4.1.2
     steps:
@@ -106,7 +106,7 @@ jobs:
         run: find app/src/main/rust/typen-formula -exec touch -h -d '2000-01-01T00:00:00Z' {} +
 
       - name: 빌드 · 계측 테스트 컴파일
-        timeout-minutes: 30
+        timeout-minutes: 15
         run: ./gradlew assembleDebug compileDebugAndroidTestKotlin
 
       # daemon 이 캐시 파일을 쥔 채 압축하지 않도록 멈춘 뒤 저장한다
