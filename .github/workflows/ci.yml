@@ -43,16 +43,15 @@ concurrency:
 #   — build 는 cargoBuildAndroidDebug 의 출력, unit-test 는 단위 테스트 작업의 결과 XML(그 작업은 cargoBuildHost · cargoTestHost
 #   에 의존한다 — app/build.gradle.kts · build-logic 의 useFormulaEngine)
 #
-# 시간 제한 — Gradle 캐시가 하나도 없는 실행도 끝나야 한다(그 실행이 끝나야 캐시가 저장된다). 그 실행은 이미지를 빌드하고
-# (어림 — test 단계 약 2 ~ 3분 · full 단계 약 4 ~ 5분, base 이미지 · SDK · 툴체인을 받는 시간 포함) Rust 의존 크레이트까지 처음부터
-# 빌드한다(표준 환경 runner 실측 Gradle — unit-test 11분 54초, build 는 완주 실측이 없고 실패하기까지 8분 51초).
-# 단계 제한은 그 둘을 더한 값의 두 배 안팎이다. 테스트가 멈춰 단계가 끊겨도 결과 · 저장 단계가 돌도록 job 제한을 단계 제한보다
-# 길게 둔다.
+# 시간 제한 — Gradle 캐시가 하나도 없는 실행도 끝나야 한다(그 실행이 끝나야 캐시가 저장된다). 그 실행의 runner 실측(이미지를
+# 처음부터 빌드 · Rust 의존 크레이트까지 처음부터): unit-test 단계 12분 56초(이미지 약 1분 + Gradle 11분 46초), build 단계 7분 46초
+# (이미지 약 1분 30초 + Gradle 6분 14초). 단계 제한은 그 실측의 1.5 ~ 3배 안에 둔다 — 벗어나면 고친다. 테스트가 멈춰 단계가 끊겨도
+# 결과 · 저장 단계가 돌도록 job 제한을 단계 제한보다 길게 둔다.
 
 jobs:
   build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 30
     steps:
       - &checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -104,7 +103,7 @@ jobs:
         run: find app/src/main/rust/typen-formula -exec touch -h -d '2000-01-01T00:00:00Z' {} +
 
       - name: 빌드 · 계측 테스트 컴파일
-        timeout-minutes: 30
+        timeout-minutes: 20
         run: TYPEN_DEV_ENV_CACHE="$HOME/.cache/typen-dev-env" tools/dev-env/run.sh ./gradlew assembleDebug compileDebugAndroidTestKotlin
 
       - &save-gradle-cache
