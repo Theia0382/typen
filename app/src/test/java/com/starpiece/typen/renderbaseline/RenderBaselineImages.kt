@@ -38,7 +38,9 @@ internal class RenderBaselineImages(private val prefix: String) {
             compareImage(name, read(baselineFile(name)), actual.getValue(name))?.let { problems += it }
         }
         if (problems.isNotEmpty()) {
-            throw AssertionError("렌더 결과가 기준과 다르다 — ${problems.size}건\n" + problems.joinToString("\n"))
+            val outside = if (RenderBaselineFiles.devEnv == "standard") "" else "\n표준 개발 환경 밖에서 돈 비교다 — 다른 환경은 같은 코드도 " +
+                "화소가 다를 수 있다. `tools/dev-env/run.sh` 로 다시 돌려 확인한다 (테스트 전략 §13.3)"
+            throw AssertionError("렌더 결과가 기준과 다르다 — ${problems.size}건\n" + problems.joinToString("\n") + outside)
         }
     }
 

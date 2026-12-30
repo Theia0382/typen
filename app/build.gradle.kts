@@ -110,6 +110,8 @@ android {
                     "typen.renderBaseline.update",
                     project.providers.gradleProperty("typen.renderBaseline.update").getOrElse("")
                 )
+                // 기준을 다시 쓰는 실행은 표준 개발 환경에서만 받는다 — 그 표지를 넘긴다
+                it.systemProperty("typen.devEnv", project.devEnv)
                 it.doFirst { renderBaselineReportDir.deleteRecursively() }
 
                 // 구조 검사(architecture 패키지)의 견본 — 견본 앱의 import 를 읽으려고 테스트 소스 폴더를 넘긴다
