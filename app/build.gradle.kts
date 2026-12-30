@@ -26,6 +26,7 @@ val syncRobolectricRuntime = tasks.register<Sync>("syncRobolectricRuntime") {
 android {
     namespace = "com.starpiece.typen"
     compileSdk = libs.versions.compileSdk.get().toInt()
+    buildToolsVersion = libs.versions.buildTools.get()
     ndkVersion = libs.versions.ndk.get() // 수식 엔진의 교차 빌드(cargo-ndk)와 네이티브 라이브러리의 심볼을 떼는 데 쓴다
 
     defaultConfig {
@@ -109,6 +110,8 @@ android {
                     "typen.renderBaseline.update",
                     project.providers.gradleProperty("typen.renderBaseline.update").getOrElse("")
                 )
+                // 기준을 다시 쓰는 실행은 표준 개발 환경에서만 받는다 — 그 표지를 넘긴다
+                it.systemProperty("typen.devEnv", project.devEnv)
                 it.doFirst { renderBaselineReportDir.deleteRecursively() }
 
                 // 구조 검사(architecture 패키지)의 견본 — 견본 앱의 import 를 읽으려고 테스트 소스 폴더를 넘긴다
@@ -167,8 +170,8 @@ abstract class CargoNdkBuild : Exec() {
     abstract val jniLibsDir: DirectoryProperty
 }
 
-val cargoBinDir = File(providers.environmentVariable("HOME").get(), ".cargo/bin")
-val cargoExecutable = cargoBinDir.resolve("cargo").takeIf { it.canExecute() }?.absolutePath ?: "cargo"
+val cargoBinDir = File(providers.systemProperty("user.home").get(), ".cargo/bin")
+val cargoExecutable = listOf("cargo", "cargo.exe").map(cargoBinDir::resolve).firstOrNull { it.canExecute() }?.absolutePath ?: "cargo"
 val cargoSearchPath = listOf(cargoBinDir.absolutePath, providers.environmentVariable("PATH").getOrElse(""))
     .joinToString(File.pathSeparator)
 val crateInputs = listOf("src", "Cargo.toml", "Cargo.lock", "rust-toolchain.toml").map { crateDir.file(it).asFile }

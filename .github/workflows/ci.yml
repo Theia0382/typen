@@ -18,54 +18,59 @@ concurrency:
   group: ci-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
-# 캐시 — job 마다 Gradle 사용자 폴더와 Rust 빌드를 따로 둔다(두 job 이 같은 키에 저장하려 부딪히지 않게).
+# 표준 개발 환경 — build · unit-test 는 로컬과 같은 스크립트(tools/dev-env/run.sh)로 Gradle 을 돌린다. 스크립트가 실행마다
+# tools/dev-env/Dockerfile 로 이미지를 빌드하고 그 컨테이너에서 명령을 돌린다. JDK · Android SDK · NDK · Rust 는 이미지의 것이다.
+# - unit-test 는 이미지의 test 단계(NDK 없음)로 돈다(TYPEN_DEV_ENV_TARGET). 단위 테스트는 NDK 를 쓰지 않고, 그만큼 job 마다
+#   빌드 · 적재하는 이미지가 작다. build 는 run.sh 의 기본 단계(full)다
+# - 이미지의 layer 캐시는 두지 않는다 — 실행마다 runner 의 기본 빌더로 이미지를 처음부터 빌드한다. 저장소의 Actions 캐시는 한도가
+#   있고, 이미지 layer 가 그것을 나눠 쓰면 아래 Gradle · Rust 캐시가 밀려나 Gradle 이 캐시 없이 돌게 된다
+# - 컨테이너의 쓰기 캐시(Gradle 사용자 폴더 · crate registry)는 호스트 폴더 ~/.cache/typen-dev-env 다(TYPEN_DEV_ENV_CACHE). 아래
+#   Gradle · Rust 캐시가 그 폴더를 저장 · 복원한다. 컨테이너는 Gradle daemon 을 끈 채 돌아(Dockerfile 의 GRADLE_OPTS) 빌드가 끝나면
+#   캐시를 닫고 끝나므로, 저장할 때 파일을 쥔 프로세스가 없다
+# - docs 는 Python · git 만 쓰는 검사라 runner 에서 바로 돈다
+#
+# Gradle · Rust 캐시 — job 마다 따로 둔다(두 job 이 같은 키에 저장하려 부딪히지 않게).
 # - 저장은 main 만 한다. PR 이 저장한 캐시는 그 PR 에서만 쓸 수 있어 저장소 한도만 차지한다
 # - 저장은 Gradle 단계의 결과와 상관없이 한다. 실패한 실행이 저장하지 않으면 다음 실행도 캐시 없이 돌아 Maven Central 에서
 #   다시 많이 받게 되고, 그때 요청 과다 거부(HTTP 429)를 맞기 쉽다. 취소된 실행의 반쯤 쓴 상태는 저장하지 않는다
 # - 키가 바뀌어도(빌드 파일 · 크레이트를 고친 PR) restore-keys 가 그 job 의 가장 최근 main 항목을 되살린다 — 새로 받거나
 #   빌드하는 것은 바뀐 몫뿐이다
+# - Rust 캐시의 키는 이미지 정의(tools/dev-env/Dockerfile)의 해시로 시작한다. 호스트용 Rust 산출물은 이미지의 glibc · 링커에 묶이는데
+#   cargo 의 지문은 그것을 보지 않으므로, 이미지 정의가 바뀌면 옛 이미지의 산출물을 되살리지 않는다(restore-keys 도 그 접두를 쓴다)
 # - Rust 캐시는 이번 실행이 크레이트를 빌드했을 때만 저장한다. 키가 바뀐 실행이 크레이트를 빌드하기 전에 실패한 채 저장하면,
 #   restore-keys 로 되살린 옛 원본의 빌드가 새 키에 들어가고, 다음 실행이 그 키에 정확히 맞아 "크레이트 수정 시각 고정"으로
 #   옛 빌드를 그대로 쓴다. 빌드했다는 흔적은 캐시 경로 밖에 있고 그 job 이 쓰는 Rust 빌드가 모두 성공해야 생기는 출력이다
-#   — build 은 cargoBuildAndroidDebug 의 출력, unit-test 는 단위 테스트 작업의 결과 XML(그 작업은 cargoBuildHost · cargoTestHost
+#   — build 는 cargoBuildAndroidDebug 의 출력, unit-test 는 단위 테스트 작업의 결과 XML(그 작업은 cargoBuildHost · cargoTestHost
 #   에 의존한다 — app/build.gradle.kts · build-logic 의 useFormulaEngine)
 #
-# 시간 제한 — 캐시가 하나도 없는 실행도 끝나야 한다(그 실행이 끝나야 캐시가 저장된다). 그 실행(Rust 의존 크레이트까지
-# 처음부터 빌드)의 Gradle 단계 실측 — build 7분 12초 · unit-test 11분 38초 — 의 두 배 안팎으로 둔다. 테스트가 멈춰 Gradle
-# 단계가 끊겨도 결과 · 저장 단계가 돌도록 job 제한을 단계 제한보다 길게 둔다.
+# 시간 제한 — Gradle 캐시가 하나도 없는 실행도 끝나야 한다(그 실행이 끝나야 캐시가 저장된다). 그 실행의 runner 실측(이미지를
+# 처음부터 빌드 · Rust 의존 크레이트까지 처음부터): unit-test 단계 12분 56초(이미지 약 1분 + Gradle 11분 46초), build 단계 7분 46초
+# (이미지 약 1분 30초 + Gradle 6분 14초). 단계 제한은 그 실측의 1.5 ~ 3배 안에 둔다 — 벗어나면 고친다. 테스트가 멈춰 단계가 끊겨도
+# 결과 · 저장 단계가 돌도록 job 제한을 단계 제한보다 길게 둔다.
 
 jobs:
   build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    env:
-      CARGO_NDK_VERSION: 4.1.2
+    timeout-minutes: 30
     steps:
       - &checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      # 단위 테스트 JVM 의 판은 build-logic 의 typen.unit-test 가 정한다. 여기서는 그 판을 준비한다.
-      # Android SDK · NDK 는 runner 이미지에 있는 것을 쓴다. 의존성 캐시는 아래 Gradle 캐시 단계가 맡는다
-      - &setup-java
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: '25'
-
-      # 캐시 키의 재료 — 두 job 이 같은 식을 쓴다
+      # 캐시 키의 재료 — 두 job 이 같은 식을 쓴다. 도구 판은 버전 카탈로그를 읽는 규칙(catalog-version.sh)으로 뽑는다
       - &cache-keys
         name: 캐시 키
         id: keys
         run: |
+          ndk="$(tools/dev-env/catalog-version.sh ndk)"
+          cargo_ndk="$(tools/dev-env/catalog-version.sh cargoNdk)"
           {
             echo "gradle=${{ hashFiles('**/*.gradle*', '**/gradle.properties', '**/gradle-wrapper.properties', 'gradle/*.versions.toml') }}"
             echo "crate=${{ hashFiles('app/src/main/rust/typen-formula/**') }}"
-            # NDK 판의 정본은 버전 카탈로그다(CRLF 파일이라 \r 을 지운다)
-            ndk="$(sed -n 's/^ndk = "\(.*\)".*/\1/p' gradle/libs.versions.toml | tr -d '\r')"
-            test -n "$ndk"
+            echo "devenv=${{ hashFiles('tools/dev-env/Dockerfile') }}"
             echo "ndk=$ndk"
+            echo "cargoNdk=$cargo_ndk"
           } >> "$GITHUB_OUTPUT"
 
       - name: Gradle 캐시 복원
@@ -73,8 +78,8 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: &gradle-cache-path |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
+            ~/.cache/typen-dev-env/gradle/caches
+            ~/.cache/typen-dev-env/gradle/wrapper
           key: gradle-build-${{ runner.os }}-${{ steps.keys.outputs.gradle }}
           restore-keys: gradle-build-${{ runner.os }}-
 
@@ -83,19 +88,11 @@ jobs:
         id: rust-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: &rust-build-cache-path |
-            ~/.cargo/registry
-            ~/.cargo/bin/cargo-ndk
-            app/build/rust/target
-          key: rust-build-${{ runner.os }}-cargo-ndk${{ env.CARGO_NDK_VERSION }}-ndk${{ steps.keys.outputs.ndk }}-${{ steps.keys.outputs.crate }}
-          restore-keys: rust-build-${{ runner.os }}-cargo-ndk${{ env.CARGO_NDK_VERSION }}-ndk${{ steps.keys.outputs.ndk }}-
-
-      - name: Rust 준비
-        run: |
-          (cd app/src/main/rust/typen-formula && rustup toolchain install)
-          if [ ! -x ~/.cargo/bin/cargo-ndk ]; then
-            cargo install cargo-ndk --version "$CARGO_NDK_VERSION" --locked
-          fi
+          path: &rust-cache-path |
+            ~/.cache/typen-dev-env/cargo/registry
+            app/build/rust/target-dev-env
+          key: rust-build-${{ runner.os }}-devenv${{ steps.keys.outputs.devenv }}-cargo-ndk${{ steps.keys.outputs.cargoNdk }}-ndk${{ steps.keys.outputs.ndk }}-${{ steps.keys.outputs.crate }}
+          restore-keys: rust-build-${{ runner.os }}-devenv${{ steps.keys.outputs.devenv }}-cargo-ndk${{ steps.keys.outputs.cargoNdk }}-ndk${{ steps.keys.outputs.ndk }}-
 
       # cargo 는 경로 크레이트의 원본 수정 시각을 캐시된 빌드와 견주는데, checkout 은 원본의 수정 시각을 새로 매긴다. 그대로 두면
       # 크레이트가 그대로여도 LTO 빌드를 다시 한다. 키가 정확히 맞았을 때만(원본이 캐시를 만든 때와 바이트까지 같을 때) 원본을
@@ -106,14 +103,8 @@ jobs:
         run: find app/src/main/rust/typen-formula -exec touch -h -d '2000-01-01T00:00:00Z' {} +
 
       - name: 빌드 · 계측 테스트 컴파일
-        timeout-minutes: 15
-        run: ./gradlew assembleDebug compileDebugAndroidTestKotlin
-
-      # daemon 이 캐시 파일을 쥔 채 압축하지 않도록 멈춘 뒤 저장한다
-      - &stop-gradle
-        name: Gradle daemon 정지
-        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.gradle-cache.outputs.cache-hit != 'true' }}
-        run: ./gradlew --stop
+        timeout-minutes: 20
+        run: TYPEN_DEV_ENV_CACHE="$HOME/.cache/typen-dev-env" tools/dev-env/run.sh ./gradlew assembleDebug compileDebugAndroidTestKotlin
 
       - &save-gradle-cache
         name: Gradle 캐시 저장
@@ -128,7 +119,7 @@ jobs:
         if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.rust-cache.outputs.cache-hit != 'true' && hashFiles('app/build/generated/jniLibs/cargoBuildAndroidDebug/**/libtypen_formula.so') != '' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: *rust-build-cache-path
+          path: *rust-cache-path
           key: ${{ steps.rust-cache.outputs.cache-primary-key }}
 
   unit-test:
@@ -136,7 +127,6 @@ jobs:
     timeout-minutes: 35
     steps:
       - *checkout
-      - *setup-java
       - *cache-keys
 
       - name: Gradle 캐시 복원
@@ -152,14 +142,9 @@ jobs:
         id: rust-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: &rust-unit-test-cache-path |
-            ~/.cargo/registry
-            app/build/rust/target
-          key: rust-unit-test-${{ runner.os }}-${{ steps.keys.outputs.crate }}
-          restore-keys: rust-unit-test-${{ runner.os }}-
-
-      - name: Rust 준비
-        run: (cd app/src/main/rust/typen-formula && rustup toolchain install)
+          path: *rust-cache-path
+          key: rust-unit-test-${{ runner.os }}-devenv${{ steps.keys.outputs.devenv }}-${{ steps.keys.outputs.crate }}
+          restore-keys: rust-unit-test-${{ runner.os }}-devenv${{ steps.keys.outputs.devenv }}-
 
       - *freeze-crate-mtime
 
@@ -167,7 +152,7 @@ jobs:
         id: gradle
         timeout-minutes: 30
         # 한 모듈의 테스트가 실패해도 나머지 모듈까지 돌려 실패를 한 번에 본다
-        run: ./gradlew --continue test
+        run: TYPEN_DEV_ENV_TARGET=test TYPEN_DEV_ENV_CACHE="$HOME/.cache/typen-dev-env" tools/dev-env/run.sh ./gradlew --continue test
 
       - name: 단위 테스트 결과 집계
         if: ${{ !cancelled() && steps.gradle.outcome != 'skipped' }}
@@ -194,7 +179,6 @@ jobs:
             app/build/reports/render-baseline
           retention-days: 14
 
-      - *stop-gradle
       - *save-gradle-cache
 
       # 흔적: 단위 테스트 작업의 결과 XML — 테스트가 실패해도 남고, 호스트용 Rust 빌드 둘이 성공해야 그 작업이 시작한다
@@ -202,7 +186,7 @@ jobs:
         if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.rust-cache.outputs.cache-hit != 'true' && hashFiles('app/build/test-results/testDebugUnitTest/*.xml') != '' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: *rust-unit-test-cache-path
+          path: *rust-cache-path
           key: ${{ steps.rust-cache.outputs.cache-primary-key }}
 
   docs:

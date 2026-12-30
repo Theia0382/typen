@@ -8,6 +8,7 @@ android {
     // 측정 APK 의 package — 측정 앱 applicationId(com.starpiece.typen.benchmark)와 겹치면 설치가 서로를 덮어쓴다
     namespace = "com.starpiece.typen.macrobenchmark"
     compileSdk = libs.versions.compileSdk.get().toInt()
+    buildToolsVersion = libs.versions.buildTools.get()
 
     defaultConfig {
         minSdk = libs.versions.minSdk.get().toInt()
