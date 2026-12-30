@@ -14,8 +14,6 @@
 #   TYPEN_DEV_ENV_CACHE        Gradle 사용자 폴더 · crate registry · 홈을 둘 호스트 폴더 (기본 ${XDG_CACHE_HOME:-~/.cache}/typen-dev-env)
 #   TYPEN_DEV_ENV_TARGET       이미지 단계 — full(기본, 앱 빌드에 NDK 가 든다) · test(NDK 없음 — 단위 테스트만 돌리는 CI job 이
 #                              받고 적재하는 크기를 줄인다). 단계의 내용은 tools/dev-env/Dockerfile 머리 주석
-#   TYPEN_DEV_ENV_BUILD_FLAGS  docker buildx build 에 덧붙일 선택지 — CI 가 layer 캐시를 넘긴다. 공백으로 나눠 읽으므로 선택지 하나의
-#                              값 안에 공백 · 따옴표를 넣지 않는다
 set -euo pipefail
 
 if [ $# -eq 0 ]; then
@@ -46,7 +44,6 @@ ndk="$("$here/catalog-version.sh" ndk)"
 compile_sdk="$("$here/catalog-version.sh" compileSdk)"
 build_tools="$("$here/catalog-version.sh" buildTools)"
 cargo_ndk="$("$here/catalog-version.sh" cargoNdk)"
-read -r -a build_flags <<< "${TYPEN_DEV_ENV_BUILD_FLAGS:-}"
 iidfile="$(mktemp)"
 trap 'rm -f "$iidfile"' EXIT
 docker buildx build --platform linux/amd64 --load --iidfile "$iidfile" \
@@ -55,7 +52,6 @@ docker buildx build --platform linux/amd64 --load --iidfile "$iidfile" \
   --build-arg COMPILE_SDK="$compile_sdk" \
   --build-arg BUILD_TOOLS="$build_tools" \
   --build-arg CARGO_NDK_VERSION="$cargo_ndk" \
-  ${build_flags[@]+"${build_flags[@]}"} \
   "$root" >&2
 image="$(cat "$iidfile")"
 rm -f "$iidfile"

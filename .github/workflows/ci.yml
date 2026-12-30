@@ -20,9 +20,10 @@ concurrency:
 
 # 표준 개발 환경 — build · unit-test 는 로컬과 같은 스크립트(tools/dev-env/run.sh)로 Gradle 을 돌린다. 스크립트가 실행마다
 # tools/dev-env/Dockerfile 로 이미지를 빌드하고 그 컨테이너에서 명령을 돌린다. JDK · Android SDK · NDK · Rust 는 이미지의 것이다.
-# - 이미지의 layer 캐시는 Actions 캐시(scope dev-env)에 둔다. 두 job 이 같은 scope 를 읽고, 저장은 build job 의 main 실행만 한다
-#   (두 job 이 같은 scope 에 쓰지 않게). 캐시 선택지는 TYPEN_DEV_ENV_BUILD_FLAGS 로 넘긴다 — 값의 규칙은 run.sh 의 머리 주석.
-#   buildx 가 Actions 캐시에 닿는 토큰은 ghaction-github-runtime 이 내보낸다
+# - unit-test 는 이미지의 test 단계(NDK 없음)로 돈다(TYPEN_DEV_ENV_TARGET). 단위 테스트는 NDK 를 쓰지 않고, 그만큼 job 마다
+#   빌드 · 적재하는 이미지가 작다. build 는 run.sh 의 기본 단계(full)다
+# - 이미지의 layer 캐시는 두지 않는다 — 실행마다 runner 의 기본 빌더로 이미지를 처음부터 빌드한다. 저장소의 Actions 캐시는 한도가
+#   있고, 이미지 layer 가 그것을 나눠 쓰면 아래 Gradle · Rust 캐시가 밀려나 Gradle 이 캐시 없이 돌게 된다
 # - 컨테이너의 쓰기 캐시(Gradle 사용자 폴더 · crate registry)는 호스트 폴더 ~/.cache/typen-dev-env 다(TYPEN_DEV_ENV_CACHE). 아래
 #   Gradle · Rust 캐시가 그 폴더를 저장 · 복원한다. 컨테이너는 Gradle daemon 을 끈 채 돌아(Dockerfile 의 GRADLE_OPTS) 빌드가 끝나면
 #   캐시를 닫고 끝나므로, 저장할 때 파일을 쥔 프로세스가 없다
@@ -39,31 +40,24 @@ concurrency:
 # - Rust 캐시는 이번 실행이 크레이트를 빌드했을 때만 저장한다. 키가 바뀐 실행이 크레이트를 빌드하기 전에 실패한 채 저장하면,
 #   restore-keys 로 되살린 옛 원본의 빌드가 새 키에 들어가고, 다음 실행이 그 키에 정확히 맞아 "크레이트 수정 시각 고정"으로
 #   옛 빌드를 그대로 쓴다. 빌드했다는 흔적은 캐시 경로 밖에 있고 그 job 이 쓰는 Rust 빌드가 모두 성공해야 생기는 출력이다
-#   — build 은 cargoBuildAndroidDebug 의 출력, unit-test 는 단위 테스트 작업의 결과 XML(그 작업은 cargoBuildHost · cargoTestHost
+#   — build 는 cargoBuildAndroidDebug 의 출력, unit-test 는 단위 테스트 작업의 결과 XML(그 작업은 cargoBuildHost · cargoTestHost
 #   에 의존한다 — app/build.gradle.kts · build-logic 의 useFormulaEngine)
 #
-# 시간 제한 — 캐시가 하나도 없는 실행도 끝나야 한다(그 실행이 끝나야 캐시가 저장된다). 그 실행은 이미지를 처음부터 빌드하고
-# (개발 기기 실측 약 9분 — 대부분 날짜를 고정한 Ubuntu snapshot 서버에서 OS 패키지를 받는 시간이라 그 서버의 속도에 따라 크게
-# 달라진다) Rust 의존 크레이트까지 처음부터 빌드한다(표준 환경 전 runner 실측 Gradle 단계 build 7분 12초 · unit-test 11분 38초).
+# 시간 제한 — Gradle 캐시가 하나도 없는 실행도 끝나야 한다(그 실행이 끝나야 캐시가 저장된다). 그 실행은 이미지를 빌드하고
+# (어림 — test 단계 약 2 ~ 3분 · full 단계 약 4 ~ 5분, base 이미지 · SDK · 툴체인을 받는 시간 포함) Rust 의존 크레이트까지 처음부터
+# 빌드한다(표준 환경 runner 실측 Gradle — unit-test 11분 54초, build 는 완주 실측이 없고 실패하기까지 8분 51초).
 # 단계 제한은 그 둘을 더한 값의 두 배 안팎이다. 테스트가 멈춰 단계가 끊겨도 결과 · 저장 단계가 돌도록 job 제한을 단계 제한보다
 # 길게 둔다.
 
 jobs:
   build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 35
     steps:
       - &checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
-      # 이미지 layer 캐시(type=gha)는 docker-container 빌더가 필요하다
-      - &setup-buildx
-        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-
-      - &github-runtime
-        uses: crazy-max/ghaction-github-runtime@878d8b7a6623bf7103d29f99dc61bf060c1253a5 # v4.1.0
 
       # 캐시 키의 재료 — 두 job 이 같은 식을 쓴다. 도구 판은 버전 카탈로그를 읽는 규칙(catalog-version.sh)으로 뽑는다
       - &cache-keys
@@ -110,11 +104,7 @@ jobs:
         run: find app/src/main/rust/typen-formula -exec touch -h -d '2000-01-01T00:00:00Z' {} +
 
       - name: 빌드 · 계측 테스트 컴파일
-        timeout-minutes: 35
-        env:
-          TYPEN_DEV_ENV_BUILD_FLAGS: >-
-            --cache-from type=gha,scope=dev-env
-            ${{ github.ref == 'refs/heads/main' && '--cache-to type=gha,scope=dev-env,mode=max' || '' }}
+        timeout-minutes: 30
         run: TYPEN_DEV_ENV_CACHE="$HOME/.cache/typen-dev-env" tools/dev-env/run.sh ./gradlew assembleDebug compileDebugAndroidTestKotlin
 
       - &save-gradle-cache
@@ -135,11 +125,9 @@ jobs:
 
   unit-test:
     runs-on: ubuntu-24.04
-    timeout-minutes: 50
+    timeout-minutes: 35
     steps:
       - *checkout
-      - *setup-buildx
-      - *github-runtime
       - *cache-keys
 
       - name: Gradle 캐시 복원
@@ -163,11 +151,9 @@ jobs:
 
       - name: 단위 테스트
         id: gradle
-        timeout-minutes: 45
-        env:
-          TYPEN_DEV_ENV_BUILD_FLAGS: --cache-from type=gha,scope=dev-env
+        timeout-minutes: 30
         # 한 모듈의 테스트가 실패해도 나머지 모듈까지 돌려 실패를 한 번에 본다
-        run: TYPEN_DEV_ENV_CACHE="$HOME/.cache/typen-dev-env" tools/dev-env/run.sh ./gradlew --continue test
+        run: TYPEN_DEV_ENV_TARGET=test TYPEN_DEV_ENV_CACHE="$HOME/.cache/typen-dev-env" tools/dev-env/run.sh ./gradlew --continue test
 
       - name: 단위 테스트 결과 집계
         if: ${{ !cancelled() && steps.gradle.outcome != 'skipped' }}
