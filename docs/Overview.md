@@ -31,7 +31,7 @@ Typen 은 정형화된 텍스트 편집과 자유로운 손글씨를 하나의 �
 
 | 제약 | 내용 |
 |---|---|
-| 플랫폼 | Android 12(API 31) 이상, target / compile SDK 36 |
+| 플랫폼 | Android 12(API 31) 이상. target · compile SDK 의 판은 [버전 카탈로그](../gradle/libs.versions.toml) |
 | 폼팩터 | 태블릿 전용(10인치 이상), 가로 방향 고정(`screenOrientation="landscape"`) |
 | 입력 | 스타일러스 펜 + 하드웨어 키보드 전제 |
 | 네트워크 | 없음 — 매니페스트에 권한 선언이 하나도 없다 |

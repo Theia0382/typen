@@ -12,27 +12,57 @@ Typen 의 개발 규약이다. 아래 규약의 정본은 이 문서다.
 
 ## 1. 개발 환경
 
-### 필요한 것
+### 표준 개발 환경
 
-- **JDK 25** — 단위 테스트 JVM 을 이 판으로 고정한다(`build-logic/src/main/kotlin/typen.unit-test.gradle.kts` — 맞는 JDK 가 없으면 테스트 전에 빌드가 멈춘다). Gradle 은 따로 설치하지 않고 저장소의 wrapper(`./gradlew`)를 쓴다
-- **Android SDK** — `compileSdk` · `minSdk` 는 `gradle/libs.versions.toml`, 경로는 저장소 루트의 `local.properties`(`sdk.dir`, gitignore)
-- **Android NDK** — 판은 `gradle/libs.versions.toml` 의 `ndk`
-- **Rust** — 판은 `app/src/main/rust/typen-formula/rust-toolchain.toml` 이 고정한다(target `aarch64-linux-android`). 교차 빌드에 **cargo-ndk** 4.1.2 를 쓴다
+빌드와 단위 테스트를 돌리는 환경은 저장소가 정의한다 — 이미지 정의 [`tools/dev-env/Dockerfile`](tools/dev-env/Dockerfile)과 실행 스크립트 [`tools/dev-env/run.sh`](tools/dev-env/run.sh)다. 아래 [검사](#검사), 렌더 기준 갱신, CI 가 이 환경에서 돈다. 이렇게 정한 이유는 [ADR-0326](docs/Decisions/ADR-0326-개발환경은저장소의이미지정의로정하고로컬검사와CI가매번빌드해쓴다.md).
+
+**필요한 것** — docker 엔진(x86_64 — 다른 CPU 구조는 아래 지원 범위)과 buildx(Docker 23 이상의 기본), git, bash. Windows 는 WSL2 안에 저장소를 clone 하고 거기서 돌린다 — Windows 쪽 git 이 줄 끝을 CRLF 로 바꾸면 스크립트가 돌지 않는다.
+
+**쓰는 법** — 저장소 안에서 명령 앞에 `tools/dev-env/run.sh` 를 붙인다.
+
+```sh
+tools/dev-env/run.sh ./gradlew test
+```
+
+- 스크립트는 실행마다 정의에서 이미지를 빌드하고(정의가 그대로면 layer 캐시로 곧 끝난다) 그 컨테이너에서 명령을 돌린다. 첫 실행은 이미지를 처음부터 빌드한다 — 이미지는 약 5.3 GiB 이고 개발 기기에서 약 9분 걸렸다. 그 대부분은 날짜를 고정한 Ubuntu snapshot 서버에서 OS 패키지를 받는 시간이라 그 서버의 속도에 따라 달라진다
+- 저장소는 호스트와 같은 경로로 마운트되어, 빌드 산출물이 작업 트리의 `build/` 에 남는다. Gradle 사용자 폴더와 crate registry 는 호스트의 `~/.cache/typen-dev-env` 에 둔다(환경 변수 `TYPEN_DEV_ENV_CACHE` 로 바꾼다) — 빈 폴더에서 전체 검사를 한 번 돌리면 약 2.8 GB 가 된다
+- 명령마다 컨테이너와 Gradle 이 새로 뜬다(Gradle daemon 을 다시 쓰지 않는다)
+
+**도구 판** — 판은 정본 파일에만 적는다.
+
+| 도구 | 정본 |
+|---|---|
+| compileSdk · NDK · build-tools · cargo-ndk | [`gradle/libs.versions.toml`](gradle/libs.versions.toml) |
+| Rust 툴체인 · 대상 | [`app/src/main/rust/typen-formula/rust-toolchain.toml`](app/src/main/rust/typen-formula/rust-toolchain.toml) |
+| OS · JDK(판매처 · patch) · OS 패키지 | [`tools/dev-env/Dockerfile`](tools/dev-env/Dockerfile) |
+| 단위 테스트 JVM 의 JDK 메이저 | [`build-logic/src/main/kotlin/typen.unit-test.gradle.kts`](build-logic/src/main/kotlin/typen.unit-test.gradle.kts) — 맞는 JDK 가 없으면 테스트 전에 빌드가 멈춘다 |
+| Gradle | 저장소의 wrapper(`./gradlew`) — 따로 설치하지 않는다 |
+
+**지원 범위**
+
+| 환경 | 상태 |
+|---|---|
+| Linux x86_64 의 docker | 표준 환경이다. 렌더 기준 그림을 다시 쓸 수 있다 — rootless 엔진에서 쟀고, rootful 엔진은 CI 가 쓴다 |
+| Windows(WSL2) · Intel Mac 의 Docker Desktop | 엔진이 x86_64 라 스크립트는 표준 환경으로 본다(렌더 기준 갱신이 막히지 않는다). 이 환경에서 돌려 보지는 않았다 — 마운트한 파일의 소유자 표시가 다를 수 있다 |
+| Apple Silicon 등 x86_64 가 아닌 docker 엔진 | amd64 이미지를 에뮬레이션으로 돌린다. 빌드 · 테스트는 할 수 있지만 그 환경의 화소를 재지 않아 렌더 기준을 다시 쓰지 못한다(갱신 실행이 실패한다). 렌더를 바꾼 PR 이면 CI 의 산출물 `unit-test-results` 에 달라진 그림마다 남는 `{이름}-actual.png` 를 확인해 `{이름}.png` 로 기준 폴더에 넣는다 — CI 가 표준 환경이다. 기준에 없던 그림이 새로 생긴 변경과 기준 문서를 고치는 변경은 이 길이 없다 |
+| 컨테이너 밖(호스트에 도구를 직접 설치) | 빌드 · 테스트를 막지 않지만 판정의 근거가 아니다. 렌더 기준 비교는 같은 코드도 실패할 수 있고, 렌더 기준 갱신은 실패한다. Windows · macOS 호스트에서 바로 돌리는 빌드는 재지 않았다 |
+
+- IDE 와 실기기 실행은 표준 환경이 다루지 않는다. Android Studio 로 앱을 실행하려면 호스트에 위 판의 도구를 설치한다
 - 실기기 확인 · 계측 테스트에는 Android 12(API 31) 이상의 가로 방향 태블릿(10인치 이상)
 
 ### 검사
 
-PR 을 올리기 전에 돌리는 검사다. 저장소 루트에서 실행한다. `main` 대상 PR 과 `main` push 때 CI([`.github/workflows/ci.yml`](.github/workflows/ci.yml))도 같은 검사를 돌린다([§5](#5-pr)).
+PR 을 올리기 전에 돌리는 검사다. 저장소 루트에서 표준 개발 환경으로 실행한다. `main` 대상 PR 과 `main` push 때 CI([`.github/workflows/ci.yml`](.github/workflows/ci.yml))도 같은 검사를 같은 환경에서 돌린다([§5](#5-pr)).
 
 ```sh
-./gradlew --continue assembleDebug compileDebugAndroidTestKotlin test   # 앱 빌드 · 계측 테스트 컴파일 · 모든 모듈의 JVM 단위 테스트
-python3 tools/unit_test_report.py                                      # 단위 테스트 결과 집계 — 종료 코드 0 이 통과
-python3 tools/docs_gate.py                                             # 문서 게이트 — 종료 코드 0 이 통과
-python3 tools/adr_ledger.py --check                                    # ADR 원장 생성 영역이 최신인지
+tools/dev-env/run.sh ./gradlew --continue assembleDebug compileDebugAndroidTestKotlin test   # 앱 빌드 · 계측 테스트 컴파일 · 모든 모듈의 JVM 단위 테스트
+tools/dev-env/run.sh python3 tools/unit_test_report.py                                      # 단위 테스트 결과 집계 — 종료 코드 0 이 통과
+tools/dev-env/run.sh python3 tools/docs_gate.py                                             # 문서 게이트 — 종료 코드 0 이 통과
+tools/dev-env/run.sh python3 tools/adr_ledger.py --check                                    # ADR 원장 생성 영역이 최신인지
 ```
 
-- 단위 테스트는 `tools/unit_test_report.py` 가 내는 결과 XML 의 합계와 결손 대조로 확인한다 — 빌드 도구의 성공 줄만으로는 실행 0건이나 결과가 없는 클래스 · 모듈을 알 수 없다. 모듈 하나만 돌릴 때는 `./gradlew :app:testDebugUnitTest` · `./gradlew :source-gate:test` 처럼 그 모듈의 태스크를 부른다. 실행 규칙(격리 · 정상 완주 기준선)은 [테스트 실행 정책](docs/QA/테스트실행정책.md)
-- 단위 테스트에는 문서를 PDF · 썸네일 · 화면으로 그려 저장소의 기준 그림과 비교하는 검사(`RenderBaselineTest`)가 들어 있다. 실패하면 달라진 그림이 `app/build/reports/render-baseline/` 에 남는다. 보는 법과 갱신 방법은 [테스트 전략](docs/QA/테스트전략.md) §13
+- 단위 테스트는 `tools/unit_test_report.py` 가 내는 결과 XML 의 합계와 결손 대조로 확인한다 — 빌드 도구의 성공 줄만으로는 실행 0건이나 결과가 없는 클래스 · 모듈을 알 수 없다. 모듈 하나만 돌릴 때는 `tools/dev-env/run.sh ./gradlew :app:testDebugUnitTest` · `tools/dev-env/run.sh ./gradlew :source-gate:test` 처럼 그 모듈의 태스크를 부른다. 실행 규칙(격리 · 정상 완주 기준선)은 [테스트 실행 정책](docs/QA/테스트실행정책.md)
+- 단위 테스트에는 문서를 PDF · 썸네일 · 화면으로 그려 저장소의 기준 그림과 비교하는 검사(`RenderBaselineTest`)가 들어 있다. 실패하면 달라진 그림이 `app/build/reports/render-baseline/` 에 남는다. 보는 법과 갱신 방법(표준 개발 환경에서만 된다)은 [테스트 전략](docs/QA/테스트전략.md) §13
 - 문서 게이트의 종료 코드 2 는 판정 불가(코드 저장소 루트가 아님)이지 통과가 아니다. 검사 항목은 `tools/docs_gate.py` 머리 주석
 - 계측 테스트(`connectedDebugAndroidTest`)는 기기가 필요해 위 검사에 들지 않는다. 좌표 · 렌더 · 제스처 · 화면 동작을 바꾼 PR 은 실기기에서 확인하고 PR 의 확인 사항에 적는다
 
@@ -106,12 +136,12 @@ Issue: #12
 - **대상**은 `main`. 하나의 이슈에 PR 하나
 - **제목**은 커밋 메시지 제목과 같은 형식: `{유형}({영역}): {요지}`
 - **본문**은 [PR 템플릿](.github/pull_request_template.md)을 따른다 — 변경 요약, `Closes #{이슈 번호}`, 확인 사항. PR 에 남는 변경 기록이므로 저장소의 변경을 간추려 쓴다
-- **CI**: 체크 세 개가 모두 통과해야 merge 한다
+- **CI**: 체크 세 개가 모두 통과해야 merge 한다. `build` · `unit-test` 는 [§1](#1-개발-환경)의 표준 개발 환경 스크립트로 돈다 — 첫 실행이나 이미지 정의를 고친 PR 은 이미지를 처음부터 빌드해 오래 걸린다
   - `build` — 앱 빌드 · 계측 테스트 컴파일
   - `unit-test` — 모든 모듈의 단위 테스트. 집계는 실행 화면의 요약에, 결과 XML 과 HTML 보고서, 렌더 기준과 달라진 그림은 산출물 `unit-test-results` 에 남는다
   - `docs` — 문서 게이트 · ADR 원장
   - PR 의 체크는 작업 브랜치를 `main` 에 합친 상태를 검사한다. 작업 브랜치가 `main` 과 충돌하면 체크가 돌지 않는다
-- **기준 그림**: 렌더 결과를 일부러 바꾼 PR 은 기준 그림(`app/src/test/render-baseline/images/`)을 함께 갱신하고, 바뀐 그림과 이유를 확인 사항에 적는다. 코드를 옮기기만 하는 PR 은 갱신하지 않는다
+- **기준 그림**: 렌더 결과를 일부러 바꾼 PR 은 기준 그림(`app/src/test/render-baseline/images/`)을 표준 개발 환경에서 함께 갱신하고, 바뀐 그림과 이유를 확인 사항에 적는다. 코드를 옮기기만 하는 PR 은 갱신하지 않는다
 - **merge** 는 메인테이너가 한다
   - 방식은 **merge commit** 만 쓰고 squash · rebase merge 를 쓰지 않는다. 작업 브랜치의 커밋을 그대로 남긴다
   - merge 커밋 메시지는 저장소 설정이 만든다 — 제목 `Merge pull request #{번호} from {소유자}/{작업 브랜치}`, 본문은 PR 제목. merge 커밋은 [§4](#4-커밋-메시지) 형식을 따르지 않는다

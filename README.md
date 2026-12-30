@@ -17,24 +17,22 @@
 
 | 경로 | 내용 |
 |---|---|
-| [`app/`](app/) | Android 앱 — 아직 모듈로 나누지 않은 소스(`src/main`), JVM 단위 테스트(`src/test`), 계측 테스트(`src/androidTest`) |
-| [`core/`](core/) | 여러 기능이 함께 쓰는 모듈 — 문서 모델(`document`), 레이아웃 계산(`layout`), 텍스트 측정과 폰트(`typography`), 렌더링(`rendering`), 수식 엔진과 Rust 크레이트(`formula`), 파일 저장(`storage`), 테마와 공용 화면 부품(`ui`), 테스트 환경(`testing`) |
-| [`platform/`](platform/) | 앱의 내용을 모르는 기반 모듈 — 로깅 |
+| [`app/`](app/) | Android 앱 — 앱 코드 전부(`src/main`, 수식 엔진 Rust 크레이트 `src/main/rust/typen-formula`), JVM 단위 테스트(`src/test`), 계측 테스트(`src/androidTest`) |
 | [`source-gate/`](source-gate/) | 저장소 전체의 소스 · 빌드 파일을 검사하는 테스트 |
 | [`build-logic/`](build-logic/) | 모듈이 함께 쓰는 빌드 설정 |
 | [`benchmark/`](benchmark/) | 프레임 시간 측정 모듈 (Macrobenchmark) |
 | [`docs/`](docs/README.md) | 설계 문서 — 시스템 개요, 모듈 Spec, 아키텍처 결정 기록(ADR), 테스트 전략 |
-| [`tools/`](tools/) | 저장소 도구 — 문서 게이트 · ADR 원장 생성기, 단위 테스트 결과 집계, 시험 문서 생성기, 측정 결과 정리 |
+| [`tools/`](tools/) | 저장소 도구 — 표준 개발 환경 정의(`dev-env`), 문서 게이트 · ADR 원장 생성기, 단위 테스트 결과 집계, 시험 문서 생성기, 측정 결과 정리 |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | 개발 환경, 이슈 · 브랜치 · 커밋 · PR 규약 |
 
 ## 개발
 
-JDK 25, Android SDK · NDK, Rust(cargo-ndk)가 필요합니다. 판과 설정은 [`CONTRIBUTING.md`](CONTRIBUTING.md#1-개발-환경)에 있습니다. 저장소 루트에서 실행합니다.
+빌드와 테스트는 저장소가 정의하는 표준 개발 환경(docker 컨테이너)에서 돌립니다. 필요한 것 · 쓰는 법 · 지원 범위는 [`CONTRIBUTING.md`](CONTRIBUTING.md#1-개발-환경)에 있습니다. 저장소 루트에서 실행합니다.
 
 ```sh
-./gradlew assembleDebug          # 디버그 APK 빌드 (수식 엔진 Rust 라이브러리 포함)
-./gradlew test                   # 모든 모듈의 JVM 단위 테스트
-python3 tools/docs_gate.py       # 문서 게이트
+tools/dev-env/run.sh ./gradlew assembleDebug        # 디버그 APK 빌드 (수식 엔진 Rust 라이브러리 포함)
+tools/dev-env/run.sh ./gradlew test                 # 모든 모듈의 JVM 단위 테스트
+tools/dev-env/run.sh python3 tools/docs_gate.py     # 문서 게이트
 ```
 
 ## 문서
