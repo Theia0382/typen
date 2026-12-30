@@ -167,8 +167,8 @@ abstract class CargoNdkBuild : Exec() {
     abstract val jniLibsDir: DirectoryProperty
 }
 
-val cargoBinDir = File(providers.environmentVariable("HOME").get(), ".cargo/bin")
-val cargoExecutable = cargoBinDir.resolve("cargo").takeIf { it.canExecute() }?.absolutePath ?: "cargo"
+val cargoBinDir = File(providers.systemProperty("user.home").get(), ".cargo/bin")
+val cargoExecutable = listOf("cargo", "cargo.exe").map(cargoBinDir::resolve).firstOrNull { it.canExecute() }?.absolutePath ?: "cargo"
 val cargoSearchPath = listOf(cargoBinDir.absolutePath, providers.environmentVariable("PATH").getOrElse(""))
     .joinToString(File.pathSeparator)
 val crateInputs = listOf("src", "Cargo.toml", "Cargo.lock", "rust-toolchain.toml").map { crateDir.file(it).asFile }
