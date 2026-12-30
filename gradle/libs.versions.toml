@@ -5,6 +5,10 @@ minSdk = "31"
 targetSdk = "36"
 # 수식 엔진(Rust) 교차 빌드 — 16KB 페이지 정렬은 r28 이상 기본
 ndk = "30.0.16248370"
+# Android build-tools — AGP 의 기본값에 기대지 않고 고정한다. 표준 개발 환경(tools/dev-env)의 이미지가 이 판을 설치한다
+buildTools = "36.0.0"
+# 수식 엔진 교차 빌드 도구 cargo-ndk — Gradle 의존성이 아니다. 표준 개발 환경(tools/dev-env)의 이미지가 이 판을 설치한다
+cargoNdk = "4.1.2"
 agp = "9.4.0"
 kotlin = "2.2.10"
 coreKtx = "1.17.0"

@@ -1,0 +1,3 @@
+# tools/dev-env/Dockerfile 의 빌드 컨텍스트(저장소 루트)에서 이미지에 넣는 파일의 허용 목록
+*
+!app/src/main/rust/typen-formula/rust-toolchain.toml

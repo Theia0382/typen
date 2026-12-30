@@ -26,6 +26,7 @@ val syncRobolectricRuntime = tasks.register<Sync>("syncRobolectricRuntime") {
 android {
     namespace = "com.starpiece.typen"
     compileSdk = libs.versions.compileSdk.get().toInt()
+    buildToolsVersion = libs.versions.buildTools.get()
     ndkVersion = libs.versions.ndk.get() // 수식 엔진의 교차 빌드(cargo-ndk)와 네이티브 라이브러리의 심볼을 떼는 데 쓴다
 
     defaultConfig {
