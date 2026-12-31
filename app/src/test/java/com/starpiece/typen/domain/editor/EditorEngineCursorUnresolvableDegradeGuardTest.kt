@@ -1,8 +1,8 @@
 package com.starpiece.typen.domain.editor
 
-import com.starpiece.typen.core.document.model.ParagraphId
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.model.TextAlignment
+import com.starpiece.typen.document.ParagraphId
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.TextAlignment
 import com.starpiece.typen.domain.editor.engine.TextEditing
 import com.starpiece.typen.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.typen.domain.editor.fixtures.StubLayoutEngine
@@ -11,7 +11,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.starpiece.typen.core.layout.DefaultElementPageTranslation
+import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
 
 /**
  * paragraph 식별자(cursor / backspace impact / selection 끝점)가 어느 PermanentPage 에도

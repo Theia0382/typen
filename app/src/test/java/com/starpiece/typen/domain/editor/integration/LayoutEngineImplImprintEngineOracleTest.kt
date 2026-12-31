@@ -1,9 +1,9 @@
 package com.starpiece.typen.domain.editor.integration
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.layout.model.CursorAffinity
-import com.starpiece.typen.core.layout.testing.LayoutEngineV2Fixtures
-import com.starpiece.typen.core.layout.testing.segmentedLineLayout
+import com.starpiece.typen.document.CursorAffinity
+import com.starpiece.typen.document.layout.domain.testing.LayoutEngineV2Fixtures
+import com.starpiece.typen.document.layout.domain.testing.segmentedLineLayout
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.CursorTarget
 import com.starpiece.typen.domain.editor.EditorCommand
@@ -14,7 +14,7 @@ import com.starpiece.typen.domain.editor.MoveGranularity
 import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.domain.editor.fixtures.caretOf
 import org.junit.Test
-import com.starpiece.typen.core.layout.DefaultElementPageTranslation
+import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
 
 /**
  * 편집 엔진이 발산 격자([LayoutEngineV2Fixtures.crossGridEmptyEntryChain] 의 `engineB`)로 상하

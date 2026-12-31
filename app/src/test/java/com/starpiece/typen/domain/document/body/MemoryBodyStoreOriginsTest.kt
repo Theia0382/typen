@@ -1,32 +1,32 @@
 package com.starpiece.typen.domain.document.body
 
-import com.starpiece.typen.core.document.format.MediaFormat
+import com.starpiece.typen.document.MediaFormat
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.ElementId
-import com.starpiece.typen.core.document.model.ImageElement
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.model.ShapeElement
-import com.starpiece.typen.core.document.model.StrokeElement
-import com.starpiece.typen.core.document.stroke.PenType
-import com.starpiece.typen.core.document.stroke.StrokePoint
-import com.starpiece.typen.core.document.image.MediaBytes
-import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.model.ImageElement
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.model.ShapeElement
+import com.starpiece.typen.document.model.StrokeElement
+import com.starpiece.typen.document.PenType
+import com.starpiece.typen.document.StrokePoint
+import com.starpiece.typen.document.MediaBytes
+import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.domain.shape.ShapeEngineImpl
-import com.starpiece.typen.core.document.shape.ShapeType
-import com.starpiece.typen.core.document.body.BodyOrigin
-import com.starpiece.typen.core.document.body.BodyUnavailableException
-import com.starpiece.typen.core.document.body.ImageLod
-import com.starpiece.typen.core.document.body.MediaBody
-import com.starpiece.typen.core.document.body.MediaBodyKey
-import com.starpiece.typen.core.document.body.MemoryBodyStore
-import com.starpiece.typen.core.document.body.StrokeBody
+import com.starpiece.typen.document.ShapeType
+import com.starpiece.typen.document.BodyOrigin
+import com.starpiece.typen.document.BodyUnavailableException
+import com.starpiece.typen.document.ImageLod
+import com.starpiece.typen.document.MediaBody
+import com.starpiece.typen.document.MediaBodyKey
+import com.starpiece.typen.document.model.domain.body.MemoryBodyStore
+import com.starpiece.typen.document.StrokeBody
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertThrows
 import org.junit.Test
-import com.starpiece.typen.core.document.body.BodyKey
-import com.starpiece.typen.core.document.body.ArrayStrokeLod
+import com.starpiece.typen.document.BodyKey
+import com.starpiece.typen.document.model.domain.body.ArrayStrokeLod
 
 /**
  * 메모리 저장소의 쓰는 쪽 · 상주 포트 계약과 문서 값의 원본 키 집합.

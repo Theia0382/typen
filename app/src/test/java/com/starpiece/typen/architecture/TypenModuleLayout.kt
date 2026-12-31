@@ -31,19 +31,13 @@ internal class TypenModuleLayout(rootNames: Set<RootName>) {
 
         /** 옮기지 않은 패키지의 자리. */
         val PLACEMENTS: List<Placement> = listOf(
-            // document — 하위 모듈 model · layout · storage · editing · residency
-            Placement("core/document/", Place("document", "model", Layer.DOMAIN)),
-            Placement("core/layout/", Place("document", "layout", Layer.DOMAIN)),
-            Placement("core/storage/", Place("document", "storage", Layer.ADAPTER, "typen")),
+            // document — 아직 옮기지 않은 하위 모듈 editing · residency (model · layout · storage 는 새 틀의 폴더)
             Placement("domain/editor/", Place("document", "editing", Layer.APPLICATION)),
             Placement("application/residency/", Place("document", "residency", Layer.APPLICATION)),
 
-            // 화면 공용 · 글자 측정 · 그리기 · 수식 · 로깅
+            // 화면 공용 · 그리기 · 로깅
             Placement("core/ui/", Place("ui", layer = Layer.ADAPTER, adapter = "compose")),
-            Placement("core/typography/", Place("typography", layer = Layer.ADAPTER, adapter = "android")),
             Placement("core/rendering/", Place("rendering", layer = Layer.ADAPTER, adapter = "canvas")),
-            Placement("core/formula/rendering/", Place("formula", layer = Layer.ADAPTER, adapter = "canvas")),
-            Placement("core/formula/", Place("formula", layer = Layer.ADAPTER, adapter = "typst")),
             Placement("platform/logging/api/", Place("logging", layer = Layer.DOMAIN)),
             Placement("platform/logging/android/", Place("logging", layer = Layer.ADAPTER, adapter = "android")),
 
@@ -85,6 +79,7 @@ internal class TypenModuleLayout(rootNames: Set<RootName>) {
         val DEPENDENCIES: Map<String, Set<String>> = mapOf(
             "logging" to emptySet(),
             "files" to setOf("logging"),
+            "viewport" to setOf("document"),
             "document" to setOf("files", "logging"),
             "document/model" to emptySet(),
             "document/layout" to setOf("document/model"),
@@ -92,29 +87,29 @@ internal class TypenModuleLayout(rootNames: Set<RootName>) {
             "document/editing" to setOf("document/layout", "document/model"),
             "document/residency" to setOf("document/model"),
             "typography" to setOf("document"),
-            "rendering" to setOf("document", "logging", "typography"),
+            "rendering" to setOf("document", "logging", "typography", "viewport"),
             "formula" to setOf("document", "logging", "rendering", "typography"),
             "ui" to setOf("document", "logging", "typography"),
             "export" to setOf("document", "logging", "rendering"),
-            "preferences" to setOf("document", "logging"),
+            "preferences" to setOf("logging", "viewport"),
             "licenses" to setOf("ui"),
-            "library" to setOf("document", "export", "files", "logging", "rendering", "ui"),
-            "editor" to setOf("document", "export", "library", "logging", "preferences", "rendering", "ui"),
+            "library" to setOf("document", "export", "files", "logging", "rendering", "ui", "viewport"),
+            "editor" to setOf("document", "export", "library", "logging", "preferences", "rendering", "ui", "viewport"),
         )
 
         /** 문서 엔티티 — `document` 밖으로 나가지 않는다. */
         val ENTITIES: Set<String> = setOf(
             "Document", "Page", "PermanentPage", "EphemeralPage", "TextFlow", "Paragraph", "Run",
             "PageElement", "StrokeElement", "ShapeElement", "ImageElement",
-        ).mapTo(sortedSetOf()) { "core.document.model.$it" }
+        ).mapTo(sortedSetOf()) { "document.model.$it" }
 
         /** 일반 클래스이지만 루트에 둘 수 있는 원본 키와 원본 — 표시용 데이터가 키로 가리키고 렌더러가 조회해 받는다. */
         val ROOT_CLASSES: Set<String> = setOf(
-            "core.document.body.StrokeBodyKey",
-            "core.document.body.MediaBodyKey",
-            "core.document.body.StrokeBody",
-            "core.document.body.MediaBody",
-            "core.document.image.MediaBytes",
+            "document.StrokeBodyKey",
+            "document.MediaBodyKey",
+            "document.StrokeBody",
+            "document.MediaBody",
+            "document.MediaBytes",
         )
     }
 }

@@ -1,4 +1,4 @@
-//! JNI 진입점 — `com.starpiece.typen.core.formula.engine.TypstNativeBinding` 의 `external` 선언과 짝이다.
+//! JNI 진입점 — `com.starpiece.typen.formula.adapter.typst.engine.TypstNativeBinding` 의 `external` 선언과 짝이다.
 //!
 //! 모든 진입점은 패닉을 잡는다 — Rust 패닉이 JNI 경계를 넘으면 정의되지 않은 동작이다. 조판 중 패닉은 "엔진 패닉"
 //! 레코드로, 그 밖의 진입점의 패닉은 실패 값(핸들 0 · null)으로 돌려준다. 핸들(World)은 만든 스레드에서만 쓴다.
@@ -16,7 +16,7 @@ use crate::wrap::Display;
 
 /// `nativeCreate(mathFont: ByteArray, textFont: ByteArray): Long` — World 핸들. 폰트를 읽지 못하면 0.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_starpiece_typen_core_formula_engine_TypstNativeBinding_nativeCreate(
+pub extern "system" fn Java_com_starpiece_typen_formula_adapter_typst_engine_TypstNativeBinding_nativeCreate(
     env: JNIEnv,
     _this: JObject,
     math_font: JByteArray,
@@ -37,7 +37,7 @@ pub extern "system" fn Java_com_starpiece_typen_core_formula_engine_TypstNativeB
 /// `nativeTypeset(handle: Long, source: String, display: Int, sizePt: Double): ByteArray` — 레코드 v1.
 /// 성공 · 소스 오류 · 엔진 패닉을 모두 레코드로 돌려주고 예외를 던지지 않는다.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_starpiece_typen_core_formula_engine_TypstNativeBinding_nativeTypeset(
+pub extern "system" fn Java_com_starpiece_typen_formula_adapter_typst_engine_TypstNativeBinding_nativeTypeset(
     mut env: JNIEnv,
     _this: JObject,
     handle: jlong,
@@ -73,7 +73,7 @@ pub extern "system" fn Java_com_starpiece_typen_core_formula_engine_TypstNativeB
 
 /// `nativeDestroy(handle: Long)` — World 해제. 0 이면 아무것도 하지 않는다.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_starpiece_typen_core_formula_engine_TypstNativeBinding_nativeDestroy(
+pub extern "system" fn Java_com_starpiece_typen_formula_adapter_typst_engine_TypstNativeBinding_nativeDestroy(
     _env: JNIEnv,
     _this: JObject,
     handle: jlong,
@@ -88,7 +88,7 @@ pub extern "system" fn Java_com_starpiece_typen_core_formula_engine_TypstNativeB
 
 /// `nativeEngineVersion(): String` — 내장 엔진 판. 만들지 못하면 null.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_starpiece_typen_core_formula_engine_TypstNativeBinding_nativeEngineVersion(
+pub extern "system" fn Java_com_starpiece_typen_formula_adapter_typst_engine_TypstNativeBinding_nativeEngineVersion(
     env: JNIEnv,
     _this: JObject,
 ) -> jstring {

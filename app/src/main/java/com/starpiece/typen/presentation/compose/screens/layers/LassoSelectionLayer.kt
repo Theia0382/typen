@@ -20,17 +20,17 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.starpiece.typen.application.viewmodel.element.BundleMovePreview
 import com.starpiece.typen.application.viewmodel.element.BundleSelection
-import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.ElementId
-import com.starpiece.typen.core.document.model.ImageElement
-import com.starpiece.typen.core.document.model.PageElement
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.model.ShapeElement
-import com.starpiece.typen.core.document.model.StrokeElement
-import com.starpiece.typen.core.layout.model.PointPx
+import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.RectEMU
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.model.ImageElement
+import com.starpiece.typen.document.model.PageElement
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.model.ShapeElement
+import com.starpiece.typen.document.model.StrokeElement
+import com.starpiece.typen.viewport.PointPx
 import com.starpiece.typen.core.rendering.ImageRenderer
 import com.starpiece.typen.core.rendering.InputCoordinateResolver
 import com.starpiece.typen.core.rendering.PageViewport
@@ -40,8 +40,8 @@ import com.starpiece.typen.core.rendering.StrokeRenderer
 import com.starpiece.typen.core.rendering.toMediaRectF
 import com.starpiece.typen.core.rendering.util.ElementChromeColors
 import com.starpiece.typen.presentation.compose.screens.model.ElementHandleMetrics
-import com.starpiece.typen.core.layout.TransformState
-import com.starpiece.typen.core.layout.model.RectPx
+import com.starpiece.typen.viewport.TransformState
+import com.starpiece.typen.viewport.RectPx
 
 /**
  * 올가미 선 · 묶음 경계 점선의 화면 dp 규격 — 화면 배율과 무관하게 같은 굵기 · 간격으로 보인다. 선 두께는 element 선택

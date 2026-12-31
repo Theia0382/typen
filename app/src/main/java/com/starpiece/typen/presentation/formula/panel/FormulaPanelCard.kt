@@ -63,17 +63,17 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.starpiece.typen.application.formula.FormulaPanelFailure
 import com.starpiece.typen.application.formula.FormulaPanelState
-import com.starpiece.typen.core.document.body.BodyLookup
-import com.starpiece.typen.core.document.formula.FormulaDiagnostic
-import com.starpiece.typen.core.document.formula.FormulaDisplay
-import com.starpiece.typen.core.document.formula.FormulaFailureKind
-import com.starpiece.typen.core.document.formula.FormulaLayout
-import com.starpiece.typen.core.document.geometry.CoordinateSystem
+import com.starpiece.typen.document.BodyLookup
+import com.starpiece.typen.document.FormulaDiagnostic
+import com.starpiece.typen.document.FormulaDisplay
+import com.starpiece.typen.document.FormulaFailureKind
+import com.starpiece.typen.document.FormulaLayout
+import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
 import com.starpiece.typen.core.rendering.FormulaRenderer
 import com.starpiece.typen.core.rendering.RenderMediaContext
 import com.starpiece.typen.core.rendering.RenderTarget
 import kotlin.math.ceil
-import com.starpiece.typen.core.layout.ScreenDensity
+import com.starpiece.typen.viewport.ScreenDensity
 
 /**
  * 수식 편집 패널의 카드 — 위는 미리보기 그림, 아래는 typst 소스 칸, 그 아래 인라인 / 블록 선택과 닫기(ADR-0289).
@@ -327,7 +327,7 @@ internal fun previewSize(layout: FormulaLayout, dpi: Float) = PreviewSize(
 )
 
 /**
- * 미리보기 dpi — 화면 래스터 dpi([com.starpiece.typen.core.layout.ScreenDensity.dpi])의 [FormulaPanelMetrics.PREVIEW_SCALE] 배. 문서 배율과 무관하고,
+ * 미리보기 dpi — 화면 래스터 dpi([com.starpiece.typen.viewport.ScreenDensity.dpi])의 [FormulaPanelMetrics.PREVIEW_SCALE] 배. 문서 배율과 무관하고,
  * 좌표 환산이 받는 dpi 상한([CoordinateSystem.MAX_DPI])을 넘지 않는다.
  */
 internal fun previewDpi(density: Float): Float =

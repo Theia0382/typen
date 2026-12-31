@@ -1,6 +1,6 @@
 package com.starpiece.typen.application.viewmodel
 
-import com.starpiece.typen.core.layout.model.TextHitResult
+import com.starpiece.typen.document.TextHitResult
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.CursorTarget
 import com.starpiece.typen.domain.editor.DefaultUndoStack
@@ -13,7 +13,7 @@ import com.starpiece.typen.domain.editor.MoveGranularity
 import com.starpiece.typen.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.typen.domain.editor.fixtures.StubLayoutEngine
 import com.starpiece.typen.domain.editor.isMoveCursorCoordinateUnresolvable
-import com.starpiece.typen.core.document.geometry.PointEMU
+import com.starpiece.typen.document.PointEMU
 import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
@@ -28,9 +28,9 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
-import com.starpiece.typen.core.document.testing.TestBodies
+import com.starpiece.typen.document.model.domain.testing.TestBodies
 import com.starpiece.typen.platform.logging.api.Logger
-import com.starpiece.typen.core.layout.DefaultElementPageTranslation
+import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
 
 /**
  * [EditorViewModel.applyResult] 의 IME 관련 dispatch outcome 관측성 채록(OL-1~3) 가드.

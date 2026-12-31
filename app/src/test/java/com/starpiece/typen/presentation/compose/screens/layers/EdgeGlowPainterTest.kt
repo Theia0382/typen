@@ -6,8 +6,8 @@ import android.graphics.Color
 import androidx.compose.animation.core.CubicBezierEasing
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.core.layout.PageSide
-import com.starpiece.typen.core.layout.model.RectPx
+import com.starpiece.typen.document.PageSide
+import com.starpiece.typen.viewport.RectPx
 import com.starpiece.typen.core.testing.BaseTest
 import org.junit.After
 import org.junit.Test

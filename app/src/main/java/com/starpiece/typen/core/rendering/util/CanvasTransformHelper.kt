@@ -2,9 +2,9 @@ package com.starpiece.typen.core.rendering.util
 
 import android.graphics.Canvas
 import android.graphics.Matrix
-import com.starpiece.typen.core.document.geometry.CoordinateSystem
-import com.starpiece.typen.core.document.geometry.ElementTransform
-import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.ElementTransform
+import com.starpiece.typen.document.RectEMU
 
 /**
  * Canvas에 [ElementTransform]을 적용하는 공유 유틸리티

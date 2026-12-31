@@ -10,8 +10,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.stroke.HighlighterColors
-import com.starpiece.typen.core.document.stroke.PenType
+import com.starpiece.typen.document.model.domain.stroke.HighlighterColors
+import com.starpiece.typen.document.PenType
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.core.ui.theme.TypenTheme
 import com.starpiece.typen.domain.handwriting.model.PenColors

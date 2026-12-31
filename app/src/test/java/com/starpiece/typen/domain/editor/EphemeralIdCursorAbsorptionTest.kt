@@ -1,16 +1,16 @@
 package com.starpiece.typen.domain.editor
 
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.core.document.model.EphemeralPage
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.layout.LayoutEngineImpl
-import com.starpiece.typen.core.layout.cache.LayoutCacheConfig
-import com.starpiece.typen.core.layout.testing.LayoutEngineV2Fixtures
-import com.starpiece.typen.core.layout.testing.MockSingleLineBreaker
-import com.starpiece.typen.core.layout.testing.MockTextMeasurement
+import com.starpiece.typen.document.model.EphemeralPage
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.layout.domain.LayoutEngineImpl
+import com.starpiece.typen.document.LayoutCacheConfig
+import com.starpiece.typen.document.layout.domain.testing.LayoutEngineV2Fixtures
+import com.starpiece.typen.document.layout.domain.testing.MockSingleLineBreaker
+import com.starpiece.typen.document.layout.domain.testing.MockTextMeasurement
 import org.junit.Test
-import com.starpiece.typen.core.layout.testing.TestFormulaFonts
-import com.starpiece.typen.core.layout.DefaultElementPageTranslation
+import com.starpiece.typen.document.layout.domain.testing.TestFormulaFonts
+import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
 import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**

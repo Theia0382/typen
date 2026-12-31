@@ -5,12 +5,12 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.model.ElementId
-import com.starpiece.typen.core.document.model.ImageElement
-import com.starpiece.typen.core.document.image.ImageStyle
-import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.core.document.shape.LineDash
-import com.starpiece.typen.core.document.shape.LineStyle
+import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.model.ImageElement
+import com.starpiece.typen.document.ImageStyle
+import com.starpiece.typen.document.RectEMU
+import com.starpiece.typen.document.LineDash
+import com.starpiece.typen.document.LineStyle
 import com.starpiece.typen.core.rendering.ColorSpaceHint
 import com.starpiece.typen.core.rendering.RenderMediaContext
 import com.starpiece.typen.core.rendering.RenderTarget
@@ -22,9 +22,9 @@ import io.mockk.verify
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import com.starpiece.typen.core.document.testing.testMedia
-import com.starpiece.typen.core.document.testing.testImage
-import com.starpiece.typen.core.document.testing.TestBodies
+import com.starpiece.typen.document.model.domain.testing.testMedia
+import com.starpiece.typen.document.model.domain.testing.testImage
+import com.starpiece.typen.document.model.domain.testing.TestBodies
 
 /**
  * [ImageRendererImpl] 사용자 테두리 렌더링 단위 테스트.

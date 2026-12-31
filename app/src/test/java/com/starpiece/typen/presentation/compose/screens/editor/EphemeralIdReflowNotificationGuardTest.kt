@@ -7,16 +7,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.model.ParagraphId
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.layout.LayoutEngineImpl
-import com.starpiece.typen.core.layout.PageFlowAxis
-import com.starpiece.typen.core.layout.cache.LayoutCacheConfig
-import com.starpiece.typen.core.layout.testing.LayoutEngineV2Fixtures
-import com.starpiece.typen.core.layout.testing.MockSingleLineBreaker
-import com.starpiece.typen.core.layout.testing.MockTextMeasurement
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.ParagraphId
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.layout.domain.LayoutEngineImpl
+import com.starpiece.typen.viewport.PageFlowAxis
+import com.starpiece.typen.document.LayoutCacheConfig
+import com.starpiece.typen.document.layout.domain.testing.LayoutEngineV2Fixtures
+import com.starpiece.typen.document.layout.domain.testing.MockSingleLineBreaker
+import com.starpiece.typen.document.layout.domain.testing.MockTextMeasurement
 import com.starpiece.typen.core.rendering.ViewportManagerImpl
 import com.starpiece.typen.core.rendering.testing.NoOpRenderingPipeline
 import com.starpiece.typen.core.testing.BaseTest
@@ -32,13 +32,13 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import com.starpiece.typen.core.layout.engine.LineBreaker
-import com.starpiece.typen.core.layout.testing.TestFormulaFonts
-import com.starpiece.typen.core.layout.DefaultElementPageTranslation
+import com.starpiece.typen.document.layout.domain.engine.LineBreaker
+import com.starpiece.typen.document.layout.domain.testing.TestFormulaFonts
+import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
 import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
- * DOCUNOTE-228 Iter02 축 2 — 오버플로 자식 [com.starpiece.typen.core.document.model.EphemeralPage]
+ * DOCUNOTE-228 Iter02 축 2 — 오버플로 자식 [com.starpiece.typen.document.model.EphemeralPage]
  * id reflow 간 불안정성이 유발하는 `onCurrentPageChanged` 상향 통지 회귀 가드(증상 축, AC2/AC3).
  *
  * # 조립 경계 (DP-5 — Koin·`PageNavigationGuardHarness` 무경유)

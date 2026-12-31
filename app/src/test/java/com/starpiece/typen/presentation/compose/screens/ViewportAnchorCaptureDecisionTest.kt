@@ -1,9 +1,9 @@
 package com.starpiece.typen.presentation.compose.screens
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.layout.ViewportAnchor
+import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.viewport.ViewportAnchor
 import org.junit.Test
 
 /**

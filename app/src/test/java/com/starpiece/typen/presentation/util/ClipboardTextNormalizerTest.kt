@@ -8,7 +8,7 @@ import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.typen.domain.editor.fixtures.StubLayoutEngine
 import org.junit.Test
-import com.starpiece.typen.core.layout.DefaultElementPageTranslation
+import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
 
 /**
  * [normalizeClipboardLineBreaks] 단위 테스트(T13) + 잘라내기 → 붙여넣기 왕복의 원문 복원(T13b).

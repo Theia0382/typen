@@ -3,8 +3,8 @@ package com.starpiece.typen.core.rendering.image.intake
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.format.MediaFormat
-import com.starpiece.typen.core.document.image.MediaBytes
+import com.starpiece.typen.document.MediaFormat
+import com.starpiece.typen.document.MediaBytes
 import com.starpiece.typen.core.rendering.image.PixelSize
 import com.starpiece.typen.core.testing.BaseTest
 import java.io.ByteArrayOutputStream

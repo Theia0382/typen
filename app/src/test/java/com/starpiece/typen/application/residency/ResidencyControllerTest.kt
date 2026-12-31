@@ -1,26 +1,26 @@
 package com.starpiece.typen.application.residency
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.body.BodyKey
-import com.starpiece.typen.core.document.body.BodyResidency
-import com.starpiece.typen.core.document.body.BodyStore
-import com.starpiece.typen.core.document.body.BodyUnavailableException
-import com.starpiece.typen.core.document.body.BodyWeight
-import com.starpiece.typen.core.document.body.MediaBody
-import com.starpiece.typen.core.document.body.MediaBodyKey
-import com.starpiece.typen.core.document.body.StrokeBody
-import com.starpiece.typen.core.document.body.StrokeBodyKey
-import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.DocumentId
-import com.starpiece.typen.core.document.model.ElementId
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.model.StrokeElement
-import com.starpiece.typen.core.document.stroke.PenType
-import com.starpiece.typen.core.document.stroke.StrokePoint
-import com.starpiece.typen.core.document.testing.TestBodies
-import com.starpiece.typen.core.document.testing.createPermanentPage
+import com.starpiece.typen.document.BodyKey
+import com.starpiece.typen.document.BodyResidency
+import com.starpiece.typen.document.BodyStore
+import com.starpiece.typen.document.BodyUnavailableException
+import com.starpiece.typen.document.BodyWeight
+import com.starpiece.typen.document.MediaBody
+import com.starpiece.typen.document.MediaBodyKey
+import com.starpiece.typen.document.StrokeBody
+import com.starpiece.typen.document.StrokeBodyKey
+import com.starpiece.typen.document.RectEMU
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.DocumentId
+import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.model.StrokeElement
+import com.starpiece.typen.document.PenType
+import com.starpiece.typen.document.StrokePoint
+import com.starpiece.typen.document.model.domain.testing.TestBodies
+import com.starpiece.typen.document.model.domain.testing.createPermanentPage
 import com.starpiece.typen.platform.logging.api.Logger
 import com.starpiece.typen.platform.logging.api.NoOpLogger
 import kotlinx.coroutines.CompletableDeferred
@@ -38,8 +38,8 @@ import org.junit.After
 import org.junit.Assert.assertThrows
 import org.junit.Test
 import java.util.concurrent.CopyOnWriteArrayList
-import com.starpiece.typen.core.document.body.BodyKeyInterner
-import com.starpiece.typen.core.document.body.ArrayStrokeLod
+import com.starpiece.typen.document.BodyKeyInterner
+import com.starpiece.typen.document.model.domain.body.ArrayStrokeLod
 
 /**
  * 원본 상주 관리자 — 보이는 페이지 · 문서의 원본 구성 · 묶인 저장소 · 저장소의 고정 전환이 바뀔 때마다 내리기를 먼저,

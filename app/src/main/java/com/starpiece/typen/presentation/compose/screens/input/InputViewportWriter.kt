@@ -1,8 +1,8 @@
 package com.starpiece.typen.presentation.compose.screens.input
 
 import androidx.compose.ui.unit.IntSize
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.layout.TransformState
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.viewport.TransformState
 import com.starpiece.typen.core.rendering.ViewportCalculator
 import com.starpiece.typen.core.rendering.ViewportPivot
 import com.starpiece.typen.platform.logging.android.AndroidLogger

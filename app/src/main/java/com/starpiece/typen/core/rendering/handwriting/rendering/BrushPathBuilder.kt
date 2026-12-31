@@ -2,9 +2,9 @@ package com.starpiece.typen.core.rendering.handwriting.rendering
 
 import android.graphics.Paint
 import android.graphics.Path
-import com.starpiece.typen.core.document.body.StrokePointSource
-import com.starpiece.typen.core.document.geometry.CoordinateSystem
-import com.starpiece.typen.core.document.stroke.PenType
+import com.starpiece.typen.document.StrokePointSource
+import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.PenType
 import com.starpiece.typen.core.rendering.StrokePathGenerator
 
 /**
@@ -24,7 +24,7 @@ import com.starpiece.typen.core.rendering.StrokePathGenerator
  *    - ERASER → null (`InkPreviewLayer` 의 ERASER 분기 = drawCircle cursor 영역 — Path 산출 0)
  * 2. **configureLivePaint** — [Paint] 설정 (in-place — caller 의 reusablePaint 활용 정합).
  *    PenType 별 Paint 설정:
- *    - PEN / HIGHLIGHTER → STROKE + ROUND cap + ROUND join + [com.starpiece.typen.core.document.stroke.BrushProfile.calculateWidth]
+ *    - PEN / HIGHLIGHTER → STROKE + ROUND cap + ROUND join + [com.starpiece.typen.document.BrushProfile.calculateWidth]
  *      (uniform width — pressure=0f) → [CoordinateSystem.pointToPixel]
  *    - PRESSURE_PEN → FILL (variable-width outline path 안 self-contained width — Stroke.strokeWidth 활용 0)
  *    - ERASER → false return (caller 의 ERASER 분기 = drawCircle cursor 영역 — Paint 설정 0)
@@ -58,7 +58,7 @@ import com.starpiece.typen.core.rendering.StrokePathGenerator
  *
  * @see HandwritingRenderer
  * @see StrokePathGenerator
- * @see com.starpiece.typen.core.document.stroke.BrushProfile
+ * @see com.starpiece.typen.document.BrushProfile
  */
 object BrushPathBuilder {
 

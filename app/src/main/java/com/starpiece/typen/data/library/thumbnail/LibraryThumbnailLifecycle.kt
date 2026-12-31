@@ -1,9 +1,9 @@
 package com.starpiece.typen.data.library.thumbnail
 
-import com.starpiece.typen.core.document.body.BodyLookup
-import com.starpiece.typen.core.document.body.BodyStore
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.repository.DocumentRepository
+import com.starpiece.typen.document.BodyLookup
+import com.starpiece.typen.document.BodyStore
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.DocumentRepository
 import com.starpiece.typen.domain.library.thumbnail.ThumbnailGenerator
 import com.starpiece.typen.files.FileManager
 import com.starpiece.typen.files.FileOperationException

@@ -2,20 +2,20 @@ package com.starpiece.typen.core.rendering
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.IntSize
-import com.starpiece.typen.core.document.geometry.CoordinateSystem
-import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.ElementId
-import com.starpiece.typen.core.document.model.Page
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.layout.PageFlowAxis
-import com.starpiece.typen.core.layout.TransformState
-import com.starpiece.typen.core.layout.ViewportAnchor
-import com.starpiece.typen.core.layout.model.PointPx
+import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.RectEMU
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.model.Page
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.viewport.PageFlowAxis
+import com.starpiece.typen.viewport.TransformState
+import com.starpiece.typen.viewport.ViewportAnchor
+import com.starpiece.typen.viewport.PointPx
 import kotlin.math.max
 import kotlin.math.min
-import com.starpiece.typen.core.layout.model.RectPx
+import com.starpiece.typen.viewport.RectPx
 
 /**
  * Viewport Manager
@@ -58,7 +58,7 @@ class ViewportManagerImpl(
     // ==============================
 
     /**
-     * 가시 영역 안 [Page][com.starpiece.typen.core.document.model.Page] 들을 산출한다.
+     * 가시 영역 안 [Page][com.starpiece.typen.document.model.Page] 들을 산출한다.
      *
      * 본 메서드는 [Document.pages] 를 평탄 (flat) sequence 로 순회하며([forEachPageOrigin]) 각
      * page 의 **주축** 구간(원점의 주축 성분부터 그 page 의 주축 길이만큼 — 상하는 세로, 좌우는
@@ -604,7 +604,7 @@ class ViewportManagerImpl(
 
     /**
      * page-local EMU 좌표를 [pageId] 의 원점 위 content pixel 로 놓는다 — 원점을 [pageOriginContentPx]
-     * 로 찾고, 합성은 위치 계산 권위 [com.starpiece.typen.core.layout.model.PointPx.Companion.fromPageLocal] 에
+     * 로 찾고, 합성은 위치 계산 권위 [com.starpiece.typen.viewport.PointPx.Companion.fromPageLocal] 에
      * 맡긴다. [pageLocalEmuToScreenPx] (pageId 키 overload) 의 1~2 단계이며, [anchorContentPointPx] 와
      * [pageLocalEmuToScreenPx] 가 이 산출점을 공유한다.
      *

@@ -1,13 +1,13 @@
 package com.starpiece.typen.presentation.compose.screens.editor
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.exception.CorruptedContainerException
-import com.starpiece.typen.core.document.exception.DeserializationException
-import com.starpiece.typen.core.document.exception.DomainInvariantViolation
-import com.starpiece.typen.core.document.exception.FileNotFoundException
-import com.starpiece.typen.core.document.exception.IOException
-import com.starpiece.typen.core.document.exception.UnsupportedFormatVersionException
-import com.starpiece.typen.core.document.version.TypenFormatVersion
+import com.starpiece.typen.document.CorruptedContainerException
+import com.starpiece.typen.document.DeserializationException
+import com.starpiece.typen.document.DomainInvariantViolation
+import com.starpiece.typen.document.FileNotFoundException
+import com.starpiece.typen.document.IOException
+import com.starpiece.typen.document.UnsupportedFormatVersionException
+import com.starpiece.typen.document.model.TypenFormatVersion
 import org.junit.Test
 
 /**

@@ -1,11 +1,11 @@
 package com.starpiece.typen.data.library
 
-import com.starpiece.typen.core.document.body.BodyOrigins
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.repository.OpenedDocument
+import com.starpiece.typen.document.BodyOrigins
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.model.OpenedDocument
 import com.starpiece.typen.files.FileManager
-import com.starpiece.typen.core.storage.serializer.OpenMode
-import com.starpiece.typen.core.storage.serializer.typen.TypenDocumentSerializer
+import com.starpiece.typen.document.OpenMode
+import com.starpiece.typen.document.storage.adapter.typen.serializer.typen.TypenDocumentSerializer
 import com.starpiece.typen.domain.library.model.SaveFailureKind
 import com.starpiece.typen.domain.library.model.SaveFailureReason
 import com.starpiece.typen.domain.library.repository.RecoverySnapshotMeta

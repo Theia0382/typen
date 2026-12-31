@@ -1,12 +1,12 @@
 package com.starpiece.typen.application.autosave
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.body.BodyStore
-import com.starpiece.typen.core.document.body.MemoryBodyStore
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.storage.serializer.OpenMode
-import com.starpiece.typen.core.storage.testing.SessionProbe
-import com.starpiece.typen.core.storage.testing.testTypenSerializer
+import com.starpiece.typen.document.BodyStore
+import com.starpiece.typen.document.model.domain.body.MemoryBodyStore
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.OpenMode
+import com.starpiece.typen.document.storage.adapter.typen.testing.SessionProbe
+import com.starpiece.typen.document.storage.adapter.typen.testing.testTypenSerializer
 import com.starpiece.typen.domain.library.repository.LibraryRepository
 import com.starpiece.typen.domain.library.repository.NoOpRecoverySnapshotStore
 import com.starpiece.typen.domain.library.repository.NoOpSaveFailureStore

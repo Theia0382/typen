@@ -5,28 +5,28 @@ import com.starpiece.typen.core.rendering.RenderTarget
 import com.starpiece.typen.core.rendering.image.cache.ImageBitmapCache
 import com.starpiece.typen.core.rendering.image.lod.BitmapImageLodEncoder
 import com.starpiece.typen.core.rendering.image.rendering.ImageRendererImpl
-import com.starpiece.typen.core.storage.testing.Typen27TestWriter
-import com.starpiece.typen.core.storage.testing.deserialize
-import com.starpiece.typen.core.storage.testing.testTypenSerializer
+import com.starpiece.typen.document.storage.adapter.typen.testing.Typen27TestWriter
+import com.starpiece.typen.document.storage.adapter.typen.testing.deserialize
+import com.starpiece.typen.document.storage.adapter.typen.testing.testTypenSerializer
 import com.starpiece.typen.core.testing.BaseTest
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.core.document.body.BodyUnavailableException
-import com.starpiece.typen.core.document.body.ImageLod
-import com.starpiece.typen.core.document.body.MemoryBodyStore
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.ElementId
-import com.starpiece.typen.core.document.model.ImageElement
-import com.starpiece.typen.core.document.model.PageElement
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.repository.OpenedDocument
-import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.core.document.testing.TestBodies
-import com.starpiece.typen.core.document.testing.testImage
-import com.starpiece.typen.core.document.testing.testMedia
+import com.starpiece.typen.document.BodyUnavailableException
+import com.starpiece.typen.document.ImageLod
+import com.starpiece.typen.document.model.domain.body.MemoryBodyStore
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.model.ImageElement
+import com.starpiece.typen.document.model.PageElement
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.model.OpenedDocument
+import com.starpiece.typen.document.RectEMU
+import com.starpiece.typen.document.model.domain.testing.TestBodies
+import com.starpiece.typen.document.model.domain.testing.testImage
+import com.starpiece.typen.document.model.domain.testing.testMedia
 import org.junit.Assert.assertThrows
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -35,7 +35,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
-import com.starpiece.typen.core.layout.crop.DefaultImageCropGeometry
+import com.starpiece.typen.document.layout.domain.crop.DefaultImageCropGeometry
 
 /**
  * 2.7 컨테이너를 열 때 이미지 원본 키 · LOD 가 서는 방식 — 같은 항목 이름의 이미지들은 원본 키 하나를 공유하고, 디코드할 수
@@ -181,8 +181,8 @@ class ImageBodyOpenGuardTest : BaseTest() {
     @Test
     fun `대조 - 원본이 없어도 LOD 가 있으면 화면은 LOD 를 그린다`() {
         val encoded = BitmapImageLodEncoder().encode(
-            com.starpiece.typen.core.document.body.MediaBody(
-                com.starpiece.typen.core.document.image.MediaBytes(solidPng(Color.BLUE))
+            com.starpiece.typen.document.MediaBody(
+                com.starpiece.typen.document.MediaBytes(solidPng(Color.BLUE))
             )
         )
         val bitmap = renderWithoutOriginal(lodOnly(encoded), RenderTarget.Screen)

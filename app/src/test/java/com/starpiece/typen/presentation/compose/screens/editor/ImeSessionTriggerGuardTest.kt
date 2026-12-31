@@ -34,9 +34,9 @@ import com.starpiece.typen.application.viewmodel.EditorViewModel
 import com.starpiece.typen.application.viewmodel.HandwritingViewModel
 import com.starpiece.typen.application.viewmodel.ImageViewModel
 import com.starpiece.typen.application.viewmodel.ShapeViewModel
-import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.document.stroke.PenType
-import com.starpiece.typen.core.document.stroke.StrokePoint
+import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.PenType
+import com.starpiece.typen.document.StrokePoint
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.editor.CursorTarget
 import com.starpiece.typen.domain.editor.EditorCommand

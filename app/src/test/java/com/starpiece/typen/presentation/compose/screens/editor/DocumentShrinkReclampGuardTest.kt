@@ -15,24 +15,24 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.typen.application.viewmodel.EditorViewModel
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.DocumentId
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.model.PageMargins
-import com.starpiece.typen.core.document.model.PageSettings
-import com.starpiece.typen.core.document.model.PageSize
-import com.starpiece.typen.core.document.model.Paragraph
-import com.starpiece.typen.core.document.model.ParagraphFormat
-import com.starpiece.typen.core.document.model.ParagraphId
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.model.Run
-import com.starpiece.typen.core.document.model.RunId
-import com.starpiece.typen.core.document.model.TextFlow
-import com.starpiece.typen.core.layout.LayoutEngineImpl
-import com.starpiece.typen.core.layout.PageFlowAxis
-import com.starpiece.typen.core.layout.cache.LayoutCacheConfig
-import com.starpiece.typen.core.layout.testing.MockSingleLineBreaker
-import com.starpiece.typen.core.layout.testing.MockTextMeasurement
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.DocumentId
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.PageMargins
+import com.starpiece.typen.document.PageSettings
+import com.starpiece.typen.document.PageSize
+import com.starpiece.typen.document.model.Paragraph
+import com.starpiece.typen.document.ParagraphFormat
+import com.starpiece.typen.document.ParagraphId
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.model.Run
+import com.starpiece.typen.document.RunId
+import com.starpiece.typen.document.model.TextFlow
+import com.starpiece.typen.document.layout.domain.LayoutEngineImpl
+import com.starpiece.typen.viewport.PageFlowAxis
+import com.starpiece.typen.document.LayoutCacheConfig
+import com.starpiece.typen.document.layout.domain.testing.MockSingleLineBreaker
+import com.starpiece.typen.document.layout.domain.testing.MockTextMeasurement
 import com.starpiece.typen.core.rendering.ViewportManagerImpl
 import com.starpiece.typen.core.rendering.testing.NoOpRenderingPipeline
 import com.starpiece.typen.core.testing.BaseTest
@@ -48,9 +48,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import com.starpiece.typen.core.document.testing.TestBodies
-import com.starpiece.typen.core.layout.testing.TestFormulaFonts
-import com.starpiece.typen.core.layout.DefaultElementPageTranslation
+import com.starpiece.typen.document.model.domain.testing.TestBodies
+import com.starpiece.typen.document.layout.domain.testing.TestFormulaFonts
+import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
 import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
@@ -87,7 +87,7 @@ import com.starpiece.typen.platform.logging.api.NoOpLogger
  * `ViewportManagerTest` / `DocumentGrowthPanGuardTest` R8 규율 승계)이다 — 검증 대상인 재-clamp
  * writer 가 호출하는 그 함수를 테스트가 재호출해 기대값을 만들지 않는다. 각 leg 의 viewport /
  * page 치수는 `TransformState.computeFitScale` 이 정확히 1.0 을 산출하도록(폭·높이 raw fit 비율이
- * 모두 [com.starpiece.typen.core.layout.TransformState.MARGIN_FACTOR] 역수 이상) 선택했다 —
+ * 모두 [com.starpiece.typen.viewport.TransformState.MARGIN_FACTOR] 역수 이상) 선택했다 —
  * ②-b 만 예외로, 유일 광폭 페이지
  * 자체가 raw fit 비율을 1 미만으로 강제하므로 scale=0.5 로 고정한 뒤 pivot 항을 손계산에 포함한다.
  *

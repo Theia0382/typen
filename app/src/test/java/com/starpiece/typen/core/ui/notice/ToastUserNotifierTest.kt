@@ -5,7 +5,7 @@ import android.os.Looper
 import android.widget.Toast
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.exception.InvalidTypenFormatException
+import com.starpiece.typen.document.InvalidTypenFormatException
 import com.starpiece.typen.core.testing.BaseTest
 import org.junit.Test
 import org.junit.runner.RunWith

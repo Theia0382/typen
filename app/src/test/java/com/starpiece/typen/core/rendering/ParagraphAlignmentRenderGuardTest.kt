@@ -1,23 +1,23 @@
 package com.starpiece.typen.core.rendering
 
-import com.starpiece.typen.core.layout.LayoutEngineImpl
-import com.starpiece.typen.core.layout.testing.LayoutEngineV2Fixtures
-import com.starpiece.typen.core.layout.testing.MockTextMeasurement
+import com.starpiece.typen.document.layout.domain.LayoutEngineImpl
+import com.starpiece.typen.document.layout.domain.testing.LayoutEngineV2Fixtures
+import com.starpiece.typen.document.layout.domain.testing.MockTextMeasurement
 import com.starpiece.typen.core.rendering.testing.RecordingFormulaRenderer
 import com.starpiece.typen.core.testing.BaseTest
-import com.starpiece.typen.core.typography.PaintPool
-import com.starpiece.typen.core.typography.PaintPoolRole
+import com.starpiece.typen.typography.adapter.android.PaintPool
+import com.starpiece.typen.typography.PaintPoolRole
 import android.graphics.Canvas
 import android.graphics.Paint
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.testing.TestBodies
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.PageMargins
-import com.starpiece.typen.core.document.model.PageSettings
-import com.starpiece.typen.core.document.model.PageSize
-import com.starpiece.typen.core.document.model.Paragraph
-import com.starpiece.typen.core.document.model.ParagraphFormat
-import com.starpiece.typen.core.document.model.TextAlignment
+import com.starpiece.typen.document.model.domain.testing.TestBodies
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.PageMargins
+import com.starpiece.typen.document.PageSettings
+import com.starpiece.typen.document.PageSize
+import com.starpiece.typen.document.model.Paragraph
+import com.starpiece.typen.document.ParagraphFormat
+import com.starpiece.typen.document.TextAlignment
 import io.mockk.every
 import io.mockk.mockk
 import org.junit.Before
@@ -25,8 +25,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import com.starpiece.typen.core.layout.engine.LineBreaker
-import com.starpiece.typen.core.layout.testing.TestFormulaFonts
+import com.starpiece.typen.document.layout.domain.engine.LineBreaker
+import com.starpiece.typen.document.layout.domain.testing.TestFormulaFonts
 import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**

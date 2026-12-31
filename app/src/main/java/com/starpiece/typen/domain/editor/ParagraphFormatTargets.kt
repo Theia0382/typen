@@ -1,8 +1,8 @@
 package com.starpiece.typen.domain.editor
 
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.ParagraphId
-import com.starpiece.typen.core.document.model.PermanentPage
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.ParagraphId
+import com.starpiece.typen.document.model.PermanentPage
 
 /**
  * 비-collapsed 선택이 덮는 **문단 서식 대상 범위** — 문단 서식 적용(`ApplyParagraphFormat`)과 툴바의

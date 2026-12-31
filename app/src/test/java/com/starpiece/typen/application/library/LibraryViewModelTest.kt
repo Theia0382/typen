@@ -6,8 +6,8 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.application.operation.CompletingOperations
-import com.starpiece.typen.core.document.body.BodyStore
-import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.document.BodyStore
+import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.core.ui.notice.ExportKind
 import com.starpiece.typen.core.ui.notice.UserNotice
 import com.starpiece.typen.domain.library.model.LibraryItem

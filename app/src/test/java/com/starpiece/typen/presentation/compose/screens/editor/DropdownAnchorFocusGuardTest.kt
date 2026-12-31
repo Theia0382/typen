@@ -12,8 +12,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
-import com.starpiece.typen.core.document.model.PageSettings
-import com.starpiece.typen.core.document.model.TextAlignment
+import com.starpiece.typen.document.PageSettings
+import com.starpiece.typen.document.TextAlignment
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.core.ui.theme.TypenTheme
 import com.starpiece.typen.domain.editor.model.SimpleTextFormat

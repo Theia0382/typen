@@ -1,25 +1,25 @@
 package com.starpiece.typen.application.viewmodel.element
 
 import com.starpiece.typen.application.viewmodel.EditorViewModel
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.ElementId
-import com.starpiece.typen.core.document.model.ImageElement
-import com.starpiece.typen.core.document.model.Page
-import com.starpiece.typen.core.document.model.PageElement
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.model.PageSettings
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.image.ImageCrop
-import com.starpiece.typen.core.document.image.ImageStyle
-import com.starpiece.typen.core.layout.ElementPagePlacement
-import com.starpiece.typen.core.layout.WallSlide
-import com.starpiece.typen.core.layout.crop.ImageCropGeometry
-import com.starpiece.typen.core.layout.model.HandlePosition
-import com.starpiece.typen.core.layout.testing.wallSlideBeforeMoveLimit
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.model.ImageElement
+import com.starpiece.typen.document.model.Page
+import com.starpiece.typen.document.model.PageElement
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.PageSettings
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.ImageCrop
+import com.starpiece.typen.document.ImageStyle
+import com.starpiece.typen.document.ElementPagePlacement
+import com.starpiece.typen.document.WallSlide
+import com.starpiece.typen.document.ImageCropGeometry
+import com.starpiece.typen.document.HandlePosition
+import com.starpiece.typen.document.layout.domain.testing.wallSlideBeforeMoveLimit
 import com.starpiece.typen.core.testing.BaseTest
-import com.starpiece.typen.core.document.geometry.ElementTransform
-import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.document.ElementTransform
+import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.RectEMU
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
@@ -41,10 +41,10 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
-import com.starpiece.typen.core.document.testing.testMedia
-import com.starpiece.typen.core.document.testing.testImage
-import com.starpiece.typen.core.layout.DefaultElementPagePlacement
-import com.starpiece.typen.core.layout.crop.DefaultImageCropGeometry
+import com.starpiece.typen.document.model.domain.testing.testMedia
+import com.starpiece.typen.document.model.domain.testing.testImage
+import com.starpiece.typen.document.layout.domain.DefaultElementPagePlacement
+import com.starpiece.typen.document.layout.domain.crop.DefaultImageCropGeometry
 
 /**
  * 회전 이미지 crop 이 벽에 닿으면 벽 쪽으로 미는 성분만 멈추고 다른 성분은 손가락을 따른다 — 원본 끝(더 넓힐 수 없는

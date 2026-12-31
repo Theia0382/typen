@@ -1,13 +1,13 @@
 package com.starpiece.typen.presentation.shape.fixtures
 
-import com.starpiece.typen.core.document.geometry.ElementTransform
-import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.core.document.model.ElementId
-import com.starpiece.typen.core.document.model.ShapeElement
-import com.starpiece.typen.core.document.shape.ShapeGeometry
-import com.starpiece.typen.core.document.shape.ShapeStyle
-import com.starpiece.typen.core.document.shape.ShapeType
+import com.starpiece.typen.document.ElementTransform
+import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.RectEMU
+import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.model.ShapeElement
+import com.starpiece.typen.document.ShapeGeometry
+import com.starpiece.typen.document.ShapeStyle
+import com.starpiece.typen.document.ShapeType
 
 /**
  * androidTest 공유 [ShapeElement] v2 fixture.

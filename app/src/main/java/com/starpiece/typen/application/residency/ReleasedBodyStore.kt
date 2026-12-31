@@ -1,16 +1,16 @@
 package com.starpiece.typen.application.residency
 
-import com.starpiece.typen.core.document.body.BodyKey
-import com.starpiece.typen.core.document.body.BodyOrigin
-import com.starpiece.typen.core.document.body.BodyResidency
-import com.starpiece.typen.core.document.body.BodyStore
-import com.starpiece.typen.core.document.body.BodyUnavailableException
-import com.starpiece.typen.core.document.body.BodyWeight
-import com.starpiece.typen.core.document.body.MediaBody
-import com.starpiece.typen.core.document.body.MediaBodyKey
-import com.starpiece.typen.core.document.body.StrokeBody
-import com.starpiece.typen.core.document.body.StrokeBodyKey
-import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.document.BodyKey
+import com.starpiece.typen.document.BodyOrigin
+import com.starpiece.typen.document.BodyResidency
+import com.starpiece.typen.document.BodyStore
+import com.starpiece.typen.document.BodyUnavailableException
+import com.starpiece.typen.document.BodyWeight
+import com.starpiece.typen.document.MediaBody
+import com.starpiece.typen.document.MediaBodyKey
+import com.starpiece.typen.document.StrokeBody
+import com.starpiece.typen.document.StrokeBodyKey
+import com.starpiece.typen.document.model.Document
 
 /**
  * 편집 세션이 끝난 ViewModel 이 설치된 저장소 대신 쥐는 저장소 — 원본을 쥐지 않고, 닫힌 보유와 같게 응답한다.

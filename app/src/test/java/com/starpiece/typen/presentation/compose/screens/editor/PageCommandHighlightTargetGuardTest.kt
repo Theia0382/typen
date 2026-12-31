@@ -15,8 +15,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.typen.application.viewmodel.EditorViewModel
-import com.starpiece.typen.core.document.model.PageSize
-import com.starpiece.typen.core.document.model.PermanentPage
+import com.starpiece.typen.document.PageSize
+import com.starpiece.typen.document.model.PermanentPage
 import com.starpiece.typen.presentation.compose.screens.PageThumbnailPanelTestTags
 import com.starpiece.typen.presentation.compose.toolbar.LayoutTabTestTags
 import org.junit.Rule

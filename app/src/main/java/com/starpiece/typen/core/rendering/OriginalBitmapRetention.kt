@@ -1,11 +1,11 @@
 package com.starpiece.typen.core.rendering
 
-import com.starpiece.typen.core.document.body.MediaBodyKey
-import com.starpiece.typen.core.document.model.ImageElement
-import com.starpiece.typen.core.document.model.ShapeElement
-import com.starpiece.typen.core.document.model.StrokeElement
-import com.starpiece.typen.core.layout.PageFlowAxis
-import com.starpiece.typen.core.layout.model.RectPx
+import com.starpiece.typen.document.MediaBodyKey
+import com.starpiece.typen.document.model.ImageElement
+import com.starpiece.typen.document.model.ShapeElement
+import com.starpiece.typen.document.model.StrokeElement
+import com.starpiece.typen.viewport.PageFlowAxis
+import com.starpiece.typen.viewport.RectPx
 
 /**
  * 원본 비트맵 보존 범위의 띠 폭 — 화면 주축 길이의 배수. 화면을 주 스크롤 방향 양쪽으로 이만큼 넓힌 띠에 걸친 이미지의 원본

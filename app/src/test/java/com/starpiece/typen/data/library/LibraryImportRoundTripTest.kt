@@ -2,21 +2,21 @@ package com.starpiece.typen.data.library
 
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.testing.openDocumentForTest
+import com.starpiece.typen.document.model.domain.testing.openDocumentForTest
 import com.starpiece.typen.files.adapter.local.LocalFileManager
-import com.starpiece.typen.core.storage.repository.LocalDocumentRepository
-import com.starpiece.typen.core.storage.serializer.typen.TypenDocumentSerializer
-import com.starpiece.typen.core.storage.testing.TypenFixtureFactory
-import com.starpiece.typen.core.storage.testing.deserializeDocument
-import com.starpiece.typen.core.storage.testing.testTypenSerializer
+import com.starpiece.typen.document.storage.adapter.typen.repository.LocalDocumentRepository
+import com.starpiece.typen.document.storage.adapter.typen.serializer.typen.TypenDocumentSerializer
+import com.starpiece.typen.document.storage.adapter.typen.testing.TypenFixtureFactory
+import com.starpiece.typen.document.storage.adapter.typen.testing.deserializeDocument
+import com.starpiece.typen.document.storage.adapter.typen.testing.testTypenSerializer
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.data.library.index.LibraryIndexStore
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.ImageElement
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.model.ShapeElement
-import com.starpiece.typen.core.document.model.StrokeElement
-import com.starpiece.typen.core.document.repository.DocumentRepository
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.model.ImageElement
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.model.ShapeElement
+import com.starpiece.typen.document.model.StrokeElement
+import com.starpiece.typen.document.DocumentRepository
 import com.starpiece.typen.domain.export.PdfExporter
 import com.starpiece.typen.domain.library.fixtures.InMemoryPageFlowAxisStore
 import com.starpiece.typen.domain.library.naming.DefaultFileNameGenerator
@@ -46,9 +46,9 @@ import com.starpiece.typen.export
 import com.starpiece.typen.files.adapter.local.AndroidStorageFailureClassifier
 import com.starpiece.typen.testing.testFileManager
 import com.starpiece.typen.testing.testLibraryFiles
-import com.starpiece.typen.core.storage.serializer.typen.ContainerCodecs
-import com.starpiece.typen.core.storage.serializer.typen.DefaultFormatDetector
-import com.starpiece.typen.core.storage.serializer.typen.DefaultTypenImportInspector
+import com.starpiece.typen.document.storage.adapter.typen.serializer.typen.ContainerCodecs
+import com.starpiece.typen.document.storage.adapter.typen.serializer.typen.DefaultFormatDetector
+import com.starpiece.typen.document.storage.adapter.typen.serializer.typen.DefaultTypenImportInspector
 
 /**
  * **LIB-INT-IMPORT-1 (Tier 1)** — Repository import 라운드트립 단위 테스트
@@ -57,7 +57,7 @@ import com.starpiece.typen.core.storage.serializer.typen.DefaultTypenImportInspe
  *
  * - LIB-INT-IMPORT-1 (Tier 1) 명세와 testcase 표
  * ([DOCUNOTE-141 Library 통합 UI 테스트](https://starpiecenet.atlassian.net/browse/DOCUNOTE-141))
- * - 테스트 helper — [com.starpiece.typen.core.storage.testing.TypenFixtureFactory] ·
+ * - 테스트 helper — [com.starpiece.typen.document.storage.adapter.typen.testing.TypenFixtureFactory] ·
  * [com.starpiece.typen.testing.FakeThumbnailGenerator]
  *
  * # 검증 범위
@@ -105,7 +105,7 @@ import com.starpiece.typen.core.storage.serializer.typen.DefaultTypenImportInspe
  * recursive delete 한 뒤, [LocalLibraryRepository] 인스턴스를 새로 생성한다.
  * - `@After` : 동일 디렉터리 다시 recursive delete + Koin / mockk 정리 (BaseTest).
  *
- * @see com.starpiece.typen.core.storage.testing.TypenFixtureFactory
+ * @see com.starpiece.typen.document.storage.adapter.typen.testing.TypenFixtureFactory
  * @see com.starpiece.typen.testing.FakeThumbnailGenerator
  * @see com.starpiece.typen.data.library.LocalLibraryRepository
  */
@@ -422,7 +422,7 @@ class LibraryImportRoundTripTest : BaseTest() {
 
  /**
  * **LIB-INT-IMPORT-1-E**: 손상된 byte 시퀀스를 import 하면 스테이징 복사의 앞부분 판정이
- * [com.starpiece.typen.core.document.exception.InvalidTypenFormatException] 또는 I/O 계열
+ * [com.starpiece.typen.document.InvalidTypenFormatException] 또는 I/O 계열
  * 예외를 던지며, 인덱스에 변동이 없다. (LocalLibraryRepository.importFromStream
  * + LocalLibraryRepositoryTest.T28 패턴 인용)
  */

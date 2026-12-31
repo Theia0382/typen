@@ -14,19 +14,19 @@ import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.typen.application.viewmodel.EditorViewModel
 import com.starpiece.typen.application.viewmodel.HandwritingViewModel
-import com.starpiece.typen.core.document.geometry.CoordinateSystem
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.DocumentId
-import com.starpiece.typen.core.document.model.Page
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.model.PageMargins
-import com.starpiece.typen.core.document.model.PageSettings
-import com.starpiece.typen.core.document.model.PageSize
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.stroke.PenType
-import com.starpiece.typen.core.document.stroke.StrokePoint
-import com.starpiece.typen.core.layout.PageFlowAxis
-import com.starpiece.typen.core.layout.model.PointPx
+import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.DocumentId
+import com.starpiece.typen.document.model.Page
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.PageMargins
+import com.starpiece.typen.document.PageSettings
+import com.starpiece.typen.document.PageSize
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.PenType
+import com.starpiece.typen.document.StrokePoint
+import com.starpiece.typen.viewport.PageFlowAxis
+import com.starpiece.typen.viewport.PointPx
 import com.starpiece.typen.core.rendering.InputCoordinateResolver
 import com.starpiece.typen.core.rendering.ViewportManagerImpl
 import com.starpiece.typen.core.rendering.ViewportPivot
@@ -71,9 +71,9 @@ import org.robolectric.annotation.Config
  *
  * EditorCanvas 는 뷰포트 writer 효과 단위([EditorViewportWriterEffects])의 초기 배치 수집(`snapshotFlow`)이 중재기를 거쳐
  * `viewportCalculator.computeInitialTransform(document, viewportSize, dpi, anchor)` 로 초기
- * [com.starpiece.typen.core.layout.TransformState] 를 산출한다(복원 앵커가 없으면 `anchor` 는
+ * [com.starpiece.typen.viewport.TransformState] 를 산출한다(복원 앵커가 없으면 `anchor` 는
  * `null`). 본 테스트는 **동일 [ViewportManagerImpl] 인스턴스**로 동일 인자를
- * 미리 호출해 그 결과를 재현하고, [com.starpiece.typen.core.layout.TransformState.contentToScreen]
+ * 미리 호출해 그 결과를 재현하고, [com.starpiece.typen.viewport.TransformState.contentToScreen]
  * (production forward 함수, pivot = [ViewportPivot.center] — EditorCanvas 의
  * `transformOriginScreenXProvider`/`YProvider` 와 동일 SSoT)으로 "두 번째 page 밴드 안 content 점"을
  * 실제 주입할 screen 점으로 정변환한다. 이 계산은 **터치 주입 좌표를 구하는 테스트 하네스 설정**이며,

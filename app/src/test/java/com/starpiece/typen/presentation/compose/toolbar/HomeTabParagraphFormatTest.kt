@@ -20,7 +20,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.core.document.model.TextAlignment
+import com.starpiece.typen.document.TextAlignment
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.core.ui.theme.TypenTheme
 import org.junit.Rule

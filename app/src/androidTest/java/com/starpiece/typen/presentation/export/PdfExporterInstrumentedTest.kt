@@ -1,11 +1,11 @@
 package com.starpiece.typen.presentation.export
 
-import com.starpiece.typen.core.formula.rendering.FormulaGlyphFonts
-import com.starpiece.typen.core.formula.rendering.FormulaRendererImpl
+import com.starpiece.typen.formula.adapter.canvas.FormulaGlyphFonts
+import com.starpiece.typen.formula.adapter.canvas.FormulaRendererImpl
 import com.starpiece.typen.core.rendering.assembly.RenderStackAssembler
-import com.starpiece.typen.core.typography.FontResolver
+import com.starpiece.typen.typography.adapter.android.FontResolver
 import com.starpiece.typen.platform.logging.api.NoOpLogger
-import com.starpiece.typen.core.document.formula.FormulaFontIdentity
+import com.starpiece.typen.document.FormulaFontIdentity
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
@@ -16,20 +16,20 @@ import androidx.test.filters.LargeTest
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.core.document.body.MemoryBodyStore
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.EphemeralPage
-import com.starpiece.typen.core.document.model.FontFamily
-import com.starpiece.typen.core.document.model.Paragraph
-import com.starpiece.typen.core.document.model.ParagraphFormat
-import com.starpiece.typen.core.document.model.ParagraphId
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.model.Run
-import com.starpiece.typen.core.document.model.RunId
-import com.starpiece.typen.core.document.model.TextFlow
-import com.starpiece.typen.core.document.model.TextFormat
+import com.starpiece.typen.document.model.domain.body.MemoryBodyStore
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.model.EphemeralPage
+import com.starpiece.typen.document.FontFamily
+import com.starpiece.typen.document.model.Paragraph
+import com.starpiece.typen.document.ParagraphFormat
+import com.starpiece.typen.document.ParagraphId
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.model.Run
+import com.starpiece.typen.document.RunId
+import com.starpiece.typen.document.model.TextFlow
+import com.starpiece.typen.document.TextFormat
 import com.starpiece.typen.domain.editor.model.SimpleTextFormat
-import com.starpiece.typen.core.document.geometry.CoordinateSystem
+import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
 import java.io.File
 import java.io.FileOutputStream
 import kotlin.system.measureTimeMillis
@@ -38,7 +38,7 @@ import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import com.starpiece.typen.core.layout.crop.DefaultImageCropGeometry
+import com.starpiece.typen.document.layout.domain.crop.DefaultImageCropGeometry
 
 /**
  * [PdfExporterImpl] 실 디바이스/에뮬레이터 검증.
@@ -273,7 +273,7 @@ class PdfExporterInstrumentedTest {
      *
      * # 검증
      *
-     * - 기본 [com.starpiece.typen.core.document.model.PageSettings] = A4 (7,560,000 × 10,692,000 EMU)
+     * - 기본 [com.starpiece.typen.document.PageSettings] = A4 (7,560,000 × 10,692,000 EMU)
      * - 실효 치수 595.2756 × 841.8898 pt 를 정수 반올림한 페이지 박스 = 595 × 842
      * - [PdfRenderer] page.width/height 가 그 박스와 일치
      */
@@ -635,7 +635,7 @@ class PdfExporterInstrumentedTest {
      *
      * 1. 한 문단이 페이지 경계를 가로지르도록 충분히 긴 다단락 문서를 export
      * 2. 걸침 sanity — 적어도 하나의 [EphemeralPage] 가 문단 중간(`visibleLines.first > 0`)
-     *    에서 시작함을 [com.starpiece.typen.core.layout.LayoutEngine.computePageTextSlice]
+     *    에서 시작함을 [com.starpiece.typen.document.LayoutEngine.computePageTextSlice]
      *    로 직접 확인한다 (필러 문단이 우연히 페이지 경계와 정렬돼 걸침 자체가 발생하지 않으면
      *    이하 단언이 전부 공허해지므로, 그 상태를 통과가 아니라 실패로 표면화한다)
      * 3. `renderer.pageCount` == 같은 문서를 독립적으로 [RenderStackAssembler.assembleIsolated] 한
@@ -730,7 +730,7 @@ class PdfExporterInstrumentedTest {
      *
      * # PageSettings 기본값
      *
-     * [Document.createEmpty] 의 첫 [PermanentPage] 의 [com.starpiece.typen.core.document.model.PageSettings]
+     * [Document.createEmpty] 의 첫 [PermanentPage] 의 [com.starpiece.typen.document.PageSettings]
      * (A4 + 40mm margin + Portrait) 를 재사용하여 PEI-5 (ISO 216) 시각 동등성 보존.
      *
      * @param texts 단락별 텍스트 — 각 entry 가 1 Paragraph + 1 Run 으로 expand
@@ -933,7 +933,7 @@ class PdfExporterInstrumentedTest {
          * contentArea 상단부터 첫 ink 가 나타날 것으로 기대하는 허용 폭 (pt) — 기본 12pt 안팎
          * 폰트 한 줄의 ascent + leading 을 넉넉히 덮는 값이다.
          *
-         * 좌표 SSoT 위반(과거 실기기 결함 — [com.starpiece.typen.core.typography.PaintPool]
+         * 좌표 SSoT 위반(과거 실기기 결함 — [com.starpiece.typen.typography.adapter.android.PaintPool]
          * 72f vs RenderingPipeline DPI 160f 불일치, `160/72 ≈ 2.222×`)이 재발하면 첫 ink 가
          * 이 허용 폭을 훌쩍 넘는 위치로 밀려나 즉시 걸린다.
          */

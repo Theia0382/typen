@@ -4,15 +4,15 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.body.MemoryBodyStore
-import com.starpiece.typen.core.document.formula.FormulaDisplay
-import com.starpiece.typen.core.document.fragment.FlowFragment
-import com.starpiece.typen.core.document.fragment.FragmentParagraph
-import com.starpiece.typen.core.document.fragment.FragmentPiece
-import com.starpiece.typen.core.document.model.FormulaPiece
-import com.starpiece.typen.core.document.model.Run
-import com.starpiece.typen.core.document.model.TextFormat
-import com.starpiece.typen.core.document.testing.TestBodies
+import com.starpiece.typen.document.model.domain.body.MemoryBodyStore
+import com.starpiece.typen.document.FormulaDisplay
+import com.starpiece.typen.document.FlowFragment
+import com.starpiece.typen.document.FragmentParagraph
+import com.starpiece.typen.document.FragmentPiece
+import com.starpiece.typen.document.FormulaPiece
+import com.starpiece.typen.document.model.Run
+import com.starpiece.typen.document.TextFormat
+import com.starpiece.typen.document.model.domain.testing.TestBodies
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.DefaultUndoStack
 import com.starpiece.typen.domain.editor.EditorCommand
@@ -39,7 +39,7 @@ import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
-import com.starpiece.typen.core.layout.DefaultElementPageTranslation
+import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
 
 /**
  * [EditorViewModel.pasteFragment] · [EditorViewModel.applyPreparedPaste] — 흐름 조각 붙여넣기의 준비(작업 디스패처) · 적용(메인)
@@ -69,7 +69,7 @@ class EditorViewModelPasteFragmentTest {
         dispatcher: CoroutineDispatcher,
         fill: (FlowFragment) -> FlowFragment = { it },
         store: ViewModelStore? = null,
-    ): Pair<EditorViewModel, com.starpiece.typen.core.document.model.ParagraphId> {
+    ): Pair<EditorViewModel, com.starpiece.typen.document.ParagraphId> {
         val built = EditorEngineFixtures.singleParagraphMultiRunDocument(listOf(text to plain))
         val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), undoStack = DefaultUndoStack(bufferWindowMs = 0L), pageTranslation = DefaultElementPageTranslation())
         fun create() = EditorViewModel(
@@ -95,7 +95,7 @@ class EditorViewModelPasteFragmentTest {
         return viewModel to built.paragraphIds.first()
     }
 
-    private fun EditorViewModel.paragraphText(id: com.starpiece.typen.core.document.model.ParagraphId): String =
+    private fun EditorViewModel.paragraphText(id: com.starpiece.typen.document.ParagraphId): String =
         document.value.findParagraph(id)!!.plainText()
 
     private fun formulaFragment(vararg pieces: FragmentPiece) = FlowFragment(listOf(FragmentParagraph.Inline(pieces.toList())))

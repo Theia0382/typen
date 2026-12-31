@@ -1,6 +1,6 @@
 package com.starpiece.typen.presentation.compose.util
 
-import com.starpiece.typen.core.document.formula.FormulaFontIdentity
+import com.starpiece.typen.document.FormulaFontIdentity
 import android.text.InputType
 import android.view.KeyEvent as NativeKeyEvent
 import android.view.View
@@ -27,13 +27,13 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.application.viewmodel.EditorViewModel
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.layout.LayoutEngineImpl
-import com.starpiece.typen.core.layout.engine.LineBreaker
-import com.starpiece.typen.core.typography.AndroidTextMeasurement
-import com.starpiece.typen.core.typography.FontResolver
-import com.starpiece.typen.core.typography.PaintPool
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.layout.domain.LayoutEngineImpl
+import com.starpiece.typen.document.layout.domain.engine.LineBreaker
+import com.starpiece.typen.typography.adapter.android.AndroidTextMeasurement
+import com.starpiece.typen.typography.adapter.android.FontResolver
+import com.starpiece.typen.typography.adapter.android.PaintPool
 import com.starpiece.typen.domain.editor.CursorPolicy
 import com.starpiece.typen.domain.editor.CursorPrecedingText
 import com.starpiece.typen.domain.editor.DefaultUndoStack
@@ -42,8 +42,8 @@ import com.starpiece.typen.presentation.compose.screens.editor.handleEditorPrevi
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import com.starpiece.typen.core.document.body.MemoryBodyStore
-import com.starpiece.typen.core.layout.DefaultElementPageTranslation
+import com.starpiece.typen.document.model.domain.body.MemoryBodyStore
+import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
 import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
@@ -58,7 +58,7 @@ import com.starpiece.typen.platform.logging.api.NoOpLogger
  * `onValueChange` 를 거쳐 [ImeInputCoordinator.onImeValueChange] 에 도달하는지를 검증한다.
  * `dispatch`/`notifyComposing` 콜백은 실 [EditorViewModel] + 실
  * [com.starpiece.typen.domain.editor.EditorEngineImpl] + 실
- * [com.starpiece.typen.core.layout.LayoutEngineImpl] 로 결선한다(fake 미사용).
+ * [com.starpiece.typen.document.layout.domain.LayoutEngineImpl] 로 결선한다(fake 미사용).
  *
  * `InputConnection` 은 focus 를 쥔 invisible `BasicTextField` 가 등록한 IME 세션을 소유하는
  * 루트 Compose View(`AndroidComposeView`) 로부터 획득한다 — `View.onCreateInputConnection`

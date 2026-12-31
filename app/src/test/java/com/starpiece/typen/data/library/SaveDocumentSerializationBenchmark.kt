@@ -1,25 +1,25 @@
 package com.starpiece.typen.data.library
 
 import androidx.test.core.app.ApplicationProvider
-import com.starpiece.typen.core.document.testing.saveDocument
+import com.starpiece.typen.document.model.domain.testing.saveDocument
 import com.starpiece.typen.files.adapter.local.LocalFileManager
-import com.starpiece.typen.core.storage.repository.LocalDocumentRepository
-import com.starpiece.typen.core.storage.serializer.typen.TypenDocumentSerializer
-import com.starpiece.typen.core.storage.testing.testTypenSerializer
+import com.starpiece.typen.document.storage.adapter.typen.repository.LocalDocumentRepository
+import com.starpiece.typen.document.storage.adapter.typen.serializer.typen.TypenDocumentSerializer
+import com.starpiece.typen.document.storage.adapter.typen.testing.testTypenSerializer
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.data.library.index.LibraryIndexStore
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.DocumentId
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.model.PageSettings
-import com.starpiece.typen.core.document.model.Paragraph
-import com.starpiece.typen.core.document.model.ParagraphFormat
-import com.starpiece.typen.core.document.model.ParagraphId
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.model.Run
-import com.starpiece.typen.core.document.model.RunId
-import com.starpiece.typen.core.document.model.TextFlow
-import com.starpiece.typen.core.document.model.TextFormat
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.DocumentId
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.PageSettings
+import com.starpiece.typen.document.model.Paragraph
+import com.starpiece.typen.document.ParagraphFormat
+import com.starpiece.typen.document.ParagraphId
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.model.Run
+import com.starpiece.typen.document.RunId
+import com.starpiece.typen.document.model.TextFlow
+import com.starpiece.typen.document.TextFormat
 import com.starpiece.typen.domain.export.PdfExporter
 import com.starpiece.typen.domain.library.fixtures.InMemoryPageFlowAxisStore
 import com.starpiece.typen.domain.library.model.LibraryItem
@@ -45,14 +45,14 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
 import com.starpiece.typen.generate
-import com.starpiece.typen.core.document.body.BodyLookup
+import com.starpiece.typen.document.BodyLookup
 import com.starpiece.typen.saveDocument
 import com.starpiece.typen.files.adapter.local.AndroidStorageFailureClassifier
 import com.starpiece.typen.testing.testFileManager
 import com.starpiece.typen.testing.testLibraryFiles
-import com.starpiece.typen.core.storage.serializer.typen.ContainerCodecs
-import com.starpiece.typen.core.storage.serializer.typen.DefaultFormatDetector
-import com.starpiece.typen.core.storage.serializer.typen.DefaultTypenImportInspector
+import com.starpiece.typen.document.storage.adapter.typen.serializer.typen.ContainerCodecs
+import com.starpiece.typen.document.storage.adapter.typen.serializer.typen.DefaultFormatDetector
+import com.starpiece.typen.document.storage.adapter.typen.serializer.typen.DefaultTypenImportInspector
 
 /**
  * 자동 저장 본문 영속화 경로의 직렬화/flush 시간 측정 벤치.

@@ -12,10 +12,10 @@ import com.starpiece.typen.application.viewmodel.element.LassoSelectionControlle
 import com.starpiece.typen.application.viewmodel.element.PastedElements
 import com.starpiece.typen.application.viewmodel.text.CaretPress
 import com.starpiece.typen.application.viewmodel.text.TextContextMenuController
-import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.ElementId
-import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.PageId
 import com.starpiece.typen.core.rendering.testing.RenderingFixtures
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.editor.Cursor
@@ -247,5 +247,5 @@ class ElementEditActionsTest : BaseTest() {
     }
 
     private fun Document.firstParagraphId() =
-        (pages.first() as com.starpiece.typen.core.document.model.PermanentPage).flow.paragraphs.first().id
+        (pages.first() as com.starpiece.typen.document.model.PermanentPage).flow.paragraphs.first().id
 }

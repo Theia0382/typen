@@ -1,25 +1,25 @@
 package com.starpiece.typen.domain.editor.integration
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.model.EphemeralPage
-import com.starpiece.typen.core.document.model.PageMargins
-import com.starpiece.typen.core.document.model.PageSettings
-import com.starpiece.typen.core.document.model.PageSize
-import com.starpiece.typen.core.document.model.Paragraph
-import com.starpiece.typen.core.document.model.ParagraphFormat
-import com.starpiece.typen.core.document.model.ParagraphId
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.model.Run
-import com.starpiece.typen.core.document.model.RunId
-import com.starpiece.typen.core.document.model.TextFormat
-import com.starpiece.typen.core.layout.ILineBreaker
-import com.starpiece.typen.core.layout.LayoutEngineImpl
-import com.starpiece.typen.core.layout.cache.LayoutCacheConfig
-import com.starpiece.typen.core.layout.model.CursorAffinity
-import com.starpiece.typen.core.layout.testing.LayoutEngineV2Fixtures
-import com.starpiece.typen.core.layout.testing.MockTextMeasurement
-import com.starpiece.typen.core.layout.testing.RegistryLineBreaker
-import com.starpiece.typen.core.layout.testing.segmentedLineLayout
+import com.starpiece.typen.document.model.EphemeralPage
+import com.starpiece.typen.document.PageMargins
+import com.starpiece.typen.document.PageSettings
+import com.starpiece.typen.document.PageSize
+import com.starpiece.typen.document.model.Paragraph
+import com.starpiece.typen.document.ParagraphFormat
+import com.starpiece.typen.document.ParagraphId
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.model.Run
+import com.starpiece.typen.document.RunId
+import com.starpiece.typen.document.TextFormat
+import com.starpiece.typen.document.ILineBreaker
+import com.starpiece.typen.document.layout.domain.LayoutEngineImpl
+import com.starpiece.typen.document.LayoutCacheConfig
+import com.starpiece.typen.document.CursorAffinity
+import com.starpiece.typen.document.layout.domain.testing.LayoutEngineV2Fixtures
+import com.starpiece.typen.document.layout.domain.testing.MockTextMeasurement
+import com.starpiece.typen.document.layout.domain.testing.RegistryLineBreaker
+import com.starpiece.typen.document.layout.domain.testing.segmentedLineLayout
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.CursorTarget
 import com.starpiece.typen.domain.editor.EditorCommand
@@ -31,8 +31,8 @@ import com.starpiece.typen.domain.editor.MoveGranularity
 import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.domain.editor.fixtures.caretOf
 import org.junit.Test
-import com.starpiece.typen.core.layout.testing.TestFormulaFonts
-import com.starpiece.typen.core.layout.DefaultElementPageTranslation
+import com.starpiece.typen.document.layout.domain.testing.TestFormulaFonts
+import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
 import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
@@ -109,7 +109,7 @@ class EditorEngineImplRealLayoutEngineVerticalMoveIntegrationTest {
         breaker: RegistryLineBreaker,
         heightEmu: Long = 400_000L,
         withTrailingPage: Boolean = false
-    ): Pair<com.starpiece.typen.core.document.model.Document, Paragraph> {
+    ): Pair<com.starpiece.typen.document.model.Document, Paragraph> {
         val para = LayoutEngineV2Fixtures.paragraph(text = "ABCDEFGHIJK")
         breaker.register(para, segmentedLineLayout(para, List(3) { 50_000L }, charSplits = listOf(4, 4, 3)))
         val page = LayoutEngineV2Fixtures.permanentPage(pageSettings = zeroMarginSettings(heightEmu = heightEmu), paragraphs = listOf(para))

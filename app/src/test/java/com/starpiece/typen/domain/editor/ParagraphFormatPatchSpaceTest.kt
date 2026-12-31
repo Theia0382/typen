@@ -1,8 +1,8 @@
 package com.starpiece.typen.domain.editor
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.model.ParagraphFormat
-import com.starpiece.typen.core.document.model.TextAlignment
+import com.starpiece.typen.document.ParagraphFormat
+import com.starpiece.typen.document.TextAlignment
 import com.starpiece.typen.core.testing.BaseTest
 import org.junit.Test
 

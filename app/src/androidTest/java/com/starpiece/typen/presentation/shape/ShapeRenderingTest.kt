@@ -5,14 +5,14 @@ import android.graphics.Canvas
 import android.graphics.Color
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.model.ShapeElement
-import com.starpiece.typen.core.document.geometry.CoordinateSystem
-import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.document.shape.FillType
-import com.starpiece.typen.core.document.shape.LineDash
-import com.starpiece.typen.core.document.shape.ShapeGeometry
-import com.starpiece.typen.core.document.shape.ShapeStyle
-import com.starpiece.typen.core.document.shape.ShapeType
+import com.starpiece.typen.document.model.ShapeElement
+import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.FillType
+import com.starpiece.typen.document.LineDash
+import com.starpiece.typen.document.ShapeGeometry
+import com.starpiece.typen.document.ShapeStyle
+import com.starpiece.typen.document.ShapeType
 import com.starpiece.typen.core.rendering.RenderMediaContext
 import com.starpiece.typen.core.rendering.RenderTarget
 import com.starpiece.typen.core.rendering.ResolvedHandleChrome
@@ -22,7 +22,7 @@ import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import com.starpiece.typen.core.document.body.MemoryBodyStore
+import com.starpiece.typen.document.model.domain.body.MemoryBodyStore
 
 /**
  * ShapeRendererImpl 렌더링 통합 테스트

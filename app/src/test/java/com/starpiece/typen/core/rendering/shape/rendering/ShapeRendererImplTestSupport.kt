@@ -2,14 +2,14 @@ package com.starpiece.typen.core.rendering.shape.rendering
 
 import android.graphics.Path
 import android.util.LruCache
-import com.starpiece.typen.core.document.geometry.ElementTransform
-import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.core.document.model.ElementId
-import com.starpiece.typen.core.document.model.ShapeElement
-import com.starpiece.typen.core.document.shape.ShapeGeometry
-import com.starpiece.typen.core.document.shape.ShapeStyle
-import com.starpiece.typen.core.document.shape.ShapeType
+import com.starpiece.typen.document.ElementTransform
+import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.RectEMU
+import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.model.ShapeElement
+import com.starpiece.typen.document.ShapeGeometry
+import com.starpiece.typen.document.ShapeStyle
+import com.starpiece.typen.document.ShapeType
 import java.lang.ref.WeakReference
 
 /**

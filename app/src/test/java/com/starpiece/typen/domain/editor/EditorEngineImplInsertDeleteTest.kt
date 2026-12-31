@@ -1,7 +1,7 @@
 package com.starpiece.typen.domain.editor
 
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.model.TextFormat
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.TextFormat
 import com.starpiece.typen.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.typen.domain.editor.fixtures.StubLayoutEngine
 import org.junit.Assert.assertEquals
@@ -11,7 +11,7 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
-import com.starpiece.typen.core.layout.DefaultElementPageTranslation
+import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
 
 /**
  * 단위 테스트 — EditorEngineImpl 의 §4 Insert / Delete / Backspace / Format
@@ -465,7 +465,7 @@ class EditorEngineImplInsertDeleteTest {
             cursor = cursor,
             selection = selection,
             command = EditorCommand.ApplyParagraphFormat(
-                ParagraphFormatPatch(alignment = com.starpiece.typen.core.document.model.TextAlignment.CENTER)
+                ParagraphFormatPatch(alignment = com.starpiece.typen.document.TextAlignment.CENTER)
             )
         )
 
@@ -473,11 +473,11 @@ class EditorEngineImplInsertDeleteTest {
         val owner = result.document.findOwningPermanentPage(builder.paragraphIds[0])!!.first
         // 첫 번째 paragraph 만 alignment = CENTER, 두 번째 paragraph 는 LEFT 보존.
         assertEquals(
-            com.starpiece.typen.core.document.model.TextAlignment.CENTER,
+            com.starpiece.typen.document.TextAlignment.CENTER,
             owner.flow.paragraphs[0].format.alignment
         )
         assertEquals(
-            com.starpiece.typen.core.document.model.TextAlignment.LEFT,
+            com.starpiece.typen.document.TextAlignment.LEFT,
             owner.flow.paragraphs[1].format.alignment
         )
     }
@@ -496,7 +496,7 @@ class EditorEngineImplInsertDeleteTest {
             cursor = focus,
             selection = selection,
             command = EditorCommand.ApplyParagraphFormat(
-                ParagraphFormatPatch(alignment = com.starpiece.typen.core.document.model.TextAlignment.RIGHT)
+                ParagraphFormatPatch(alignment = com.starpiece.typen.document.TextAlignment.RIGHT)
             )
         )
 
@@ -505,7 +505,7 @@ class EditorEngineImplInsertDeleteTest {
         // 모든 paragraph (3 개) 가 alignment = RIGHT.
         owner.flow.paragraphs.forEach { paragraph ->
             assertEquals(
-                com.starpiece.typen.core.document.model.TextAlignment.RIGHT,
+                com.starpiece.typen.document.TextAlignment.RIGHT,
                 paragraph.format.alignment
             )
         }
@@ -514,7 +514,7 @@ class EditorEngineImplInsertDeleteTest {
     /**
      * ApplyTextFormat 축과 대칭인 흐름 횡단 대조 leg — selection 이 서로 다른 PermanentPage(흐름)
      * 에 걸치면 ApplyParagraphFormat 도 ApplyTextFormat 과 동일하게
-     * [com.starpiece.typen.core.document.flowSegmentsBetween] 이 분해한 구간마다 독립적으로
+     * [com.starpiece.typen.document.model.Document.flowSegmentsBetween] 이 분해한 구간마다 독립적으로
      * 적용된다(흐름끼리는 잇지 않음, 참고: editor Spec §4.3.1 · §4.3.2).
      */
     @Test
@@ -540,7 +540,7 @@ class EditorEngineImplInsertDeleteTest {
             selection = selection,
             command = EditorCommand.ApplyParagraphFormat(
                 ParagraphFormatPatch(
-                    alignment = com.starpiece.typen.core.document.model.TextAlignment.CENTER
+                    alignment = com.starpiece.typen.document.TextAlignment.CENTER
                 )
             )
         )
@@ -549,11 +549,11 @@ class EditorEngineImplInsertDeleteTest {
         val page1 = result.document.findOwningPermanentPage(builder.paragraphIds[0])!!.first
         val page2 = result.document.findOwningPermanentPage(builder.paragraphIds[1])!!.first
         assertEquals(
-            com.starpiece.typen.core.document.model.TextAlignment.CENTER,
+            com.starpiece.typen.document.TextAlignment.CENTER,
             page1.flow.paragraphs.single().format.alignment
         )
         assertEquals(
-            com.starpiece.typen.core.document.model.TextAlignment.CENTER,
+            com.starpiece.typen.document.TextAlignment.CENTER,
             page2.flow.paragraphs.single().format.alignment
         )
         assertEquals(2, result.document.pages.size)

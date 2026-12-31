@@ -10,20 +10,20 @@ import com.starpiece.typen.application.viewmodel.element.ContextMenuRequest
 import com.starpiece.typen.application.viewmodel.element.ElementTransformController
 import com.starpiece.typen.application.viewmodel.element.ElementTransformMode
 import com.starpiece.typen.application.viewmodel.element.ImageElementRebuilder
-import com.starpiece.typen.core.document.OverlayReorder
-import com.starpiece.typen.core.document.body.ImageLod
-import com.starpiece.typen.core.document.body.ImageLodEncoder
-import com.starpiece.typen.core.document.body.MediaBody
-import com.starpiece.typen.core.document.body.MediaBodyKey
-import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.core.document.image.ImageStyle
-import com.starpiece.typen.core.document.image.MediaBytes
-import com.starpiece.typen.core.document.model.ElementId
-import com.starpiece.typen.core.document.model.ImageElement
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.layout.PageTextLayout
-import com.starpiece.typen.core.layout.crop.CropRotationDrag
+import com.starpiece.typen.document.OverlayReorder
+import com.starpiece.typen.document.ImageLod
+import com.starpiece.typen.document.ImageLodEncoder
+import com.starpiece.typen.document.MediaBody
+import com.starpiece.typen.document.MediaBodyKey
+import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.RectEMU
+import com.starpiece.typen.document.ImageStyle
+import com.starpiece.typen.document.MediaBytes
+import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.model.ImageElement
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.PageTextLayout
+import com.starpiece.typen.document.CropRotationDrag
 import com.starpiece.typen.core.rendering.image.ImageDownscale
 import com.starpiece.typen.core.rendering.image.ImageIntake
 import com.starpiece.typen.domain.editor.EditorCommand
@@ -39,9 +39,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import com.starpiece.typen.core.document.body.BodyKey
-import com.starpiece.typen.core.layout.ElementPagePlacement
-import com.starpiece.typen.core.layout.crop.ImageCropGeometry
+import com.starpiece.typen.document.BodyKey
+import com.starpiece.typen.document.ElementPagePlacement
+import com.starpiece.typen.document.ImageCropGeometry
 
 /**
  * 이미지 생성 상태 — 삽입(insertion) 라이프사이클 전용.
@@ -92,7 +92,7 @@ enum class PlacementPrepareResult {
  * @property body 고른 이미지의 원본 키 — 새로 발급한 참조 키(`media/img-{uuid}.{ext}`).
  * @property lod 고른 순간 원본에서 만든 LOD.
  * @property mimeType MIME 타입 — 수용 포트가 받아들인 형식의 MIME
- *   ([com.starpiece.typen.core.document.format.MediaFormat.mimeType]).
+ *   ([com.starpiece.typen.document.MediaFormat.mimeType]).
  * @property natural 원본 크기 원점 사각형 — [ImagePlacement.naturalSize] 를 고른 시점에 한 번 구한 값.
  */
 data class PendingImagePlacement(
@@ -152,7 +152,7 @@ data class PlacementGhost(
  *
  * # 수용 · 원본 키 발급 · 고정
  *
- * 고른 바이트는 [imageIntake] 가 받아들인다 — 형식을 바이트로 판별해 [com.starpiece.typen.core.document.format.MediaFormat]
+ * 고른 바이트는 [imageIntake] 가 받아들인다 — 형식을 바이트로 판별해 [com.starpiece.typen.document.MediaFormat]
  * 셋 중 하나면 그대로, 그 밖은 셋 중 하나로 다시 부호화한다(문서 선택기가 알려 준 MIME 은 쓰지 않는다). 받아들인 형식으로
  * 원본 키([BodyKey.newMedia] — `media/img-{uuid}.{ext}` 명명 규칙)를 발급하고, 원본을 현재 문서의 본문 저장소에
  * 고정하며([EditorViewModel.bodyPinning]), 그 자리에서 LOD 를 만든다.

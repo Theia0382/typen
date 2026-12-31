@@ -10,11 +10,11 @@ import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.core.document.body.BodyOrigins
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.repository.OpenedDocument
-import com.starpiece.typen.core.storage.serializer.DocumentSerializer
-import com.starpiece.typen.core.storage.serializer.OpenMode
+import com.starpiece.typen.document.BodyOrigins
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.model.OpenedDocument
+import com.starpiece.typen.document.storage.adapter.typen.serializer.DocumentSerializer
+import com.starpiece.typen.document.OpenMode
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.library.model.SaveFailureKind
 import com.starpiece.typen.domain.library.model.SaveFailureReason
@@ -205,6 +205,6 @@ class EditorEntryRecoveryBranchTest : BaseTest() {
         const val DISCARD_BUTTON_TEXT = "폐기"
         const val NOT_FOUND_TEXT = "항목을 찾을 수 없습니다"
         const val CORRUPTED_NOTICE = "스냅샷이 손상되어 복구할 수 없습니다"
-        val TestBodiesStore = com.starpiece.typen.core.document.testing.TestBodies.store
+        val TestBodiesStore = com.starpiece.typen.document.model.domain.testing.TestBodies.store
     }
 }

@@ -3,17 +3,17 @@ package com.starpiece.typen.data.library
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.core.document.testing.openDocumentForTest
+import com.starpiece.typen.document.model.domain.testing.openDocumentForTest
 import com.starpiece.typen.files.adapter.local.LocalFileManager
-import com.starpiece.typen.core.storage.serializer.typen.TypenDocumentSerializer
-import com.starpiece.typen.core.storage.testing.serialize
-import com.starpiece.typen.core.storage.testing.testTypenSerializer
+import com.starpiece.typen.document.storage.adapter.typen.serializer.typen.TypenDocumentSerializer
+import com.starpiece.typen.document.storage.adapter.typen.testing.serialize
+import com.starpiece.typen.document.storage.adapter.typen.testing.testTypenSerializer
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.data.library.index.LibraryIndexStore
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.DocumentMetadata
-import com.starpiece.typen.core.document.repository.DocumentRepository
-import com.starpiece.typen.core.document.exception.FileNotFoundException
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.DocumentMetadata
+import com.starpiece.typen.document.DocumentRepository
+import com.starpiece.typen.document.FileNotFoundException
 import com.starpiece.typen.domain.export.PdfExporter
 import com.starpiece.typen.domain.library.fixtures.InMemoryPageFlowAxisStore
 import com.starpiece.typen.domain.library.naming.DefaultFileNameGenerator
@@ -44,15 +44,15 @@ import java.io.File
 import com.starpiece.typen.export
 import com.starpiece.typen.generate
 import com.starpiece.typen.saveDocument
-import com.starpiece.typen.core.document.body.BodyLookup
-import com.starpiece.typen.core.document.repository.OpenedDocument
-import com.starpiece.typen.core.document.body.MemoryBodyStore
+import com.starpiece.typen.document.BodyLookup
+import com.starpiece.typen.document.model.OpenedDocument
+import com.starpiece.typen.document.model.domain.body.MemoryBodyStore
 import com.starpiece.typen.files.adapter.local.AndroidStorageFailureClassifier
 import com.starpiece.typen.testing.testFileManager
 import com.starpiece.typen.testing.testLibraryFiles
-import com.starpiece.typen.core.storage.serializer.typen.ContainerCodecs
-import com.starpiece.typen.core.storage.serializer.typen.DefaultFormatDetector
-import com.starpiece.typen.core.storage.serializer.typen.DefaultTypenImportInspector
+import com.starpiece.typen.document.storage.adapter.typen.serializer.typen.ContainerCodecs
+import com.starpiece.typen.document.storage.adapter.typen.serializer.typen.DefaultFormatDetector
+import com.starpiece.typen.document.storage.adapter.typen.serializer.typen.DefaultTypenImportInspector
 
 /**
  * Library Repository 의 displayName SSoT 동기화 검증.
@@ -81,10 +81,10 @@ import com.starpiece.typen.core.storage.serializer.typen.DefaultTypenImportInspe
  * - [LocalFileManager], [LibraryIndexStore]: 실제 인스턴스 (Robolectric Context, displayName 영속화 검증)
  * - [TypenDocumentSerializer]: 실제 인스턴스 (manifest displayName 영속화 검증)
  * - [DocumentRepository]: MockK — saveDocument 가 실제 typenSerializer 로 쓰도록 wire (표시명 인자 없는 serialize)
- * (production [com.starpiece.typen.core.storage.repository.LocalDocumentRepository] 와 동등 동작)
+ * (production [com.starpiece.typen.document.storage.adapter.typen.repository.LocalDocumentRepository] 와 동등 동작)
  *
  * @see com.starpiece.typen.data.library.LocalLibraryRepository
- * @see com.starpiece.typen.core.storage.serializer.typen.TypenDocumentSerializer
+ * @see com.starpiece.typen.document.storage.adapter.typen.serializer.typen.TypenDocumentSerializer
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE)

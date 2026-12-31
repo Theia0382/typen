@@ -8,20 +8,20 @@ import com.starpiece.typen.application.viewmodel.ImageViewModel
 import com.starpiece.typen.application.viewmodel.ShapeViewModel
 import com.starpiece.typen.application.viewmodel.element.ContextMenuRequest
 import com.starpiece.typen.application.viewmodel.element.LassoKind
-import com.starpiece.typen.core.document.OverlayReorder
-import com.starpiece.typen.core.document.model.ImageElement
-import com.starpiece.typen.core.document.model.PageSettings
-import com.starpiece.typen.core.document.model.ShapeElement
-import com.starpiece.typen.core.document.model.TextAlignment
-import com.starpiece.typen.core.layout.ViewportHoldAnchor
+import com.starpiece.typen.document.OverlayReorder
+import com.starpiece.typen.document.model.ImageElement
+import com.starpiece.typen.document.PageSettings
+import com.starpiece.typen.document.model.ShapeElement
+import com.starpiece.typen.document.TextAlignment
+import com.starpiece.typen.viewport.ViewportHoldAnchor
 import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.domain.editor.ParagraphFormatPatch
 import com.starpiece.typen.domain.editor.TextFormatPatch
 import com.starpiece.typen.domain.editor.TextFormatToggle
 import com.starpiece.typen.domain.handwriting.model.PenConfig
-import com.starpiece.typen.core.document.image.ImageStyle
-import com.starpiece.typen.core.document.shape.ShapeStyle
-import com.starpiece.typen.core.document.shape.ShapeType
+import com.starpiece.typen.document.ImageStyle
+import com.starpiece.typen.document.ShapeStyle
+import com.starpiece.typen.document.ShapeType
 import com.starpiece.typen.platform.logging.android.AndroidLogger
 import com.starpiece.typen.presentation.compose.screens.model.ImageStyleTarget
 import com.starpiece.typen.presentation.compose.screens.model.SelectedElementDeleteTarget
@@ -35,7 +35,7 @@ import com.starpiece.typen.presentation.compose.toolbar.toggledLassoKinds
 import com.starpiece.typen.presentation.compose.util.ImeInputCoordinator
 import com.starpiece.typen.presentation.compose.util.applyToolbarTextFormat
 import com.starpiece.typen.presentation.input.InputMode
-import com.starpiece.typen.core.document.model.TextFormat
+import com.starpiece.typen.document.TextFormat
 
 /**
  * 텍스트 클립보드 동작 — 편집 진입 호스트가 클립보드 host 에 결선해 화면에 내린 콜백 묶음(UI 조립 Spec §4.5).

@@ -1,12 +1,12 @@
 package com.starpiece.typen.domain.editor
 
-import com.starpiece.typen.core.document.formula.FormulaTypesetter
-import com.starpiece.typen.core.document.formula.UnavailableFormulaTypesetter
-import com.starpiece.typen.core.document.fragment.FlowFragment
-import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.layout.LayoutEngine
+import com.starpiece.typen.document.FormulaTypesetter
+import com.starpiece.typen.document.model.domain.formula.UnavailableFormulaTypesetter
+import com.starpiece.typen.document.FlowFragment
+import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.LayoutEngine
 import com.starpiece.typen.domain.editor.engine.CommandTraits
 import com.starpiece.typen.domain.editor.engine.CursorNavigation
 import com.starpiece.typen.domain.editor.engine.EDITOR_ENGINE_LOG_TAG
@@ -25,8 +25,8 @@ import com.starpiece.typen.domain.editor.engine.traits
 import com.starpiece.typen.platform.logging.api.Logger
 import com.starpiece.typen.platform.logging.api.NoOpLogger
 import com.starpiece.typen.platform.logging.api.identityHex
-import com.starpiece.typen.core.document.validation.DocumentValidator
-import com.starpiece.typen.core.layout.ElementPageTranslation
+import com.starpiece.typen.document.model.DocumentValidator
+import com.starpiece.typen.document.layout.ElementPageTranslation
 
 /**
  * Editor Spec §4 ~ §10 알고리즘의 표준 구현체 — 명령 실행 진입([execute])과 Undo 기록을 맡고, 명령

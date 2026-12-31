@@ -17,11 +17,11 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.core.document.model.PageMargins
-import com.starpiece.typen.core.document.model.PageSettings
-import com.starpiece.typen.core.document.model.PageSize
-import com.starpiece.typen.core.layout.model.MarginPreset
-import com.starpiece.typen.core.layout.model.PageSizePreset
+import com.starpiece.typen.document.PageMargins
+import com.starpiece.typen.document.PageSettings
+import com.starpiece.typen.document.PageSize
+import com.starpiece.typen.document.MarginPreset
+import com.starpiece.typen.document.PageSizePreset
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.core.ui.theme.TypenTheme
 import org.junit.Rule

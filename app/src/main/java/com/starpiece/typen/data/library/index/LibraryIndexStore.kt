@@ -1,8 +1,8 @@
 package com.starpiece.typen.data.library.index
 
 import com.starpiece.typen.files.FileManager
-import com.starpiece.typen.core.storage.serializer.typen.TypenFormat
-import com.starpiece.typen.core.storage.serializer.typen.TypenManifest
+import com.starpiece.typen.document.storage.adapter.typen.serializer.typen.TypenFormat
+import com.starpiece.typen.document.TypenManifest
 import com.starpiece.typen.domain.library.model.LibraryItem
 import com.starpiece.typen.platform.logging.api.Logger
 import com.starpiece.typen.platform.logging.api.NoOpLogger

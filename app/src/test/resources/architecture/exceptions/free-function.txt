@@ -1,7 +1,6 @@
 application/formula/FormulaPanelViewModel.kt -> domain.editor.orderSelectionByDocumentPosition
 application/viewmodel/EditorViewModel.kt -> domain.editor.isMoveCursorCoordinateUnresolvable
 application/viewmodel/EditorViewModel.kt -> domain.editor.precedingTextSelection
-core/layout/engine/CaretQueries.kt -> platform.logging.api.identityHex
 core/rendering/DefaultPageRenderer.kt -> core.rendering.toMediaRectF
 core/rendering/handwriting/rendering/HandwritingRenderer.kt -> core.rendering.allowsLod
 core/rendering/handwriting/rendering/HandwritingRenderer.kt -> core.rendering.strokePointsToDraw
@@ -17,6 +16,7 @@ core/ui/theme/Theme.kt -> core.ui.theme.buildTypenSansFontFamily
 core/ui/theme/Theme.kt -> core.ui.theme.buildTypenTypography
 data/library/LocalLibraryRepository.kt -> data.library.copyToStaging
 data/library/LocalLibraryRepository.kt -> data.library.importBodyFailure
+document/layout/domain/engine/CaretQueries.kt -> platform.logging.api.identityHex
 domain/editor/EditorEngineImpl.kt -> domain.editor.engine.mutatesForUndo
 domain/editor/EditorEngineImpl.kt -> domain.editor.engine.traits
 domain/editor/EditorEngineImpl.kt -> platform.logging.api.identityHex

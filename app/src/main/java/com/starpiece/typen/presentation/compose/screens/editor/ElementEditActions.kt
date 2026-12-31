@@ -10,9 +10,9 @@ import com.starpiece.typen.application.viewmodel.element.ContextMenuRequest
 import com.starpiece.typen.application.viewmodel.element.ElementClipboardController
 import com.starpiece.typen.application.viewmodel.element.LassoSelectionController
 import com.starpiece.typen.application.viewmodel.element.PastedElements
-import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.document.model.ElementId
-import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.PageId
 import com.starpiece.typen.presentation.compose.screens.model.BundleMenuAction
 import com.starpiece.typen.presentation.compose.screens.model.PageAnchoredPoint
 import com.starpiece.typen.presentation.input.InputMode

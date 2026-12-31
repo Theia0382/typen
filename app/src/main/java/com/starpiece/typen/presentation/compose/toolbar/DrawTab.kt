@@ -41,10 +41,10 @@ import com.starpiece.typen.BuildConfig
 import com.starpiece.typen.application.viewmodel.element.LassoKind
 import com.starpiece.typen.core.ui.theme.TypenTheme
 import com.starpiece.typen.domain.handwriting.model.EraserSize
-import com.starpiece.typen.core.document.stroke.HighlighterColors
+import com.starpiece.typen.document.model.domain.stroke.HighlighterColors
 import com.starpiece.typen.domain.handwriting.model.PenColors
 import com.starpiece.typen.domain.handwriting.model.PenConfig
-import com.starpiece.typen.core.document.stroke.PenType
+import com.starpiece.typen.document.PenType
 import com.starpiece.typen.platform.logging.android.AndroidLogger
 import com.starpiece.typen.presentation.compose.util.SystemPointerCancelLatch
 import com.starpiece.typen.presentation.compose.util.rememberSystemPointerCancelLatch

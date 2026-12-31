@@ -1,14 +1,14 @@
 package com.starpiece.typen.presentation.util
 
-import com.starpiece.typen.core.document.exception.CorruptedContainerException
-import com.starpiece.typen.core.document.exception.DeserializationException
-import com.starpiece.typen.core.document.exception.FileNotFoundException as DomainFileNotFoundException
-import com.starpiece.typen.core.document.exception.IOException as DomainIOException
-import com.starpiece.typen.core.document.exception.InvalidTypenFormatException
-import com.starpiece.typen.core.document.exception.InvalidDocumentException
-import com.starpiece.typen.core.document.exception.UnsupportedFormatVersionException
+import com.starpiece.typen.document.CorruptedContainerException
+import com.starpiece.typen.document.DeserializationException
+import com.starpiece.typen.document.FileNotFoundException as DomainFileNotFoundException
+import com.starpiece.typen.document.IOException as DomainIOException
+import com.starpiece.typen.document.InvalidTypenFormatException
+import com.starpiece.typen.document.InvalidDocumentException
+import com.starpiece.typen.document.UnsupportedFormatVersionException
 import com.starpiece.typen.domain.library.model.SaveFailureKind
-import com.starpiece.typen.core.document.exception.DomainInvariantViolation
+import com.starpiece.typen.document.DomainInvariantViolation
 
 /**
  * 저장 실패 분류를 사용자 문면의 사유 문구로 바꾼다 — 저장 실패 사유 문면의 SSoT (ADR-0189).

@@ -5,11 +5,11 @@ import android.graphics.BitmapFactory
 import android.graphics.Color
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.core.document.body.ImageLod
-import com.starpiece.typen.core.document.body.MediaBody
-import com.starpiece.typen.core.document.body.MediaBodyKey
-import com.starpiece.typen.core.document.body.MemoryBodyStore
-import com.starpiece.typen.core.document.image.MediaBytes
+import com.starpiece.typen.document.ImageLod
+import com.starpiece.typen.document.MediaBody
+import com.starpiece.typen.document.MediaBodyKey
+import com.starpiece.typen.document.model.domain.body.MemoryBodyStore
+import com.starpiece.typen.document.MediaBytes
 import com.starpiece.typen.core.testing.BaseTest
 import io.mockk.every
 import io.mockk.mockkStatic
@@ -25,7 +25,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
-import com.starpiece.typen.core.document.body.BodyKeyInterner
+import com.starpiece.typen.document.BodyKeyInterner
 
 /**
  * [ImageBitmapCache] 의 화면 원본 조회([ImageBitmapCache.screenOriginal])와 디코드 작업자 · 보존 범위 · 실패 기억 · 세션

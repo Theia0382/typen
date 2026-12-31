@@ -13,20 +13,20 @@ import com.starpiece.typen.application.viewmodel.element.ElementControllerSet
 import com.starpiece.typen.application.viewmodel.element.ElementTransformController
 import com.starpiece.typen.application.viewmodel.element.ImageElementRebuilder
 import com.starpiece.typen.application.viewmodel.element.ShapeElementRebuilder
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.ElementId
-import com.starpiece.typen.core.document.model.ImageElement
-import com.starpiece.typen.core.document.model.ShapeElement
-import com.starpiece.typen.core.layout.PageFlowAxis
-import com.starpiece.typen.core.layout.TransformState
-import com.starpiece.typen.core.layout.model.PointPx
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.model.ImageElement
+import com.starpiece.typen.document.model.ShapeElement
+import com.starpiece.typen.viewport.PageFlowAxis
+import com.starpiece.typen.viewport.TransformState
+import com.starpiece.typen.viewport.PointPx
 import com.starpiece.typen.core.rendering.ViewportManagerImpl
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.domain.editor.ExecutionOutcome
 import com.starpiece.typen.domain.editor.SelectionEdge
 import com.starpiece.typen.domain.handwriting.model.PenConfig
-import com.starpiece.typen.core.document.geometry.PointEMU
+import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.presentation.gesture.GestureAction
 import com.starpiece.typen.presentation.gesture.GestureContext
 import com.starpiece.typen.presentation.gesture.GrabBase
@@ -41,8 +41,8 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Test
-import com.starpiece.typen.core.layout.DefaultElementPagePlacement
-import com.starpiece.typen.core.layout.crop.DefaultImageCropGeometry
+import com.starpiece.typen.document.layout.domain.DefaultElementPagePlacement
+import com.starpiece.typen.document.layout.domain.crop.DefaultImageCropGeometry
 
 /**
  * [GestureActionRouter] 의 소비 규칙(gesture Spec §7.1 의 소비 열)과 `Deselect` 의 순서 — 실 처리기를 붙이고, 액션마다 프레임의 추적

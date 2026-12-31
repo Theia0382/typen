@@ -6,7 +6,7 @@ import com.starpiece.typen.core.rendering.image.cache.ScreenOriginal
 import com.starpiece.typen.core.rendering.image.rendering.ImageRendererImpl
 import io.mockk.every
 import io.mockk.mockk
-import com.starpiece.typen.core.layout.crop.DefaultImageCropGeometry
+import com.starpiece.typen.document.layout.domain.crop.DefaultImageCropGeometry
 
 /**
  * [bitmap] 을 원본 비트맵으로 돌려주는 캐시를 단 [ImageRendererImpl].

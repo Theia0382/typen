@@ -1,7 +1,7 @@
 package com.starpiece.typen.domain.document
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.model.ParagraphId
+import com.starpiece.typen.document.ParagraphId
 import com.starpiece.typen.domain.editor.fixtures.EditorEngineFixtures
 import org.junit.Test
 

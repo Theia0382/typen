@@ -6,9 +6,9 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import com.starpiece.typen.BuildConfig
-import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.layout.TransformState
+import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.viewport.TransformState
 import com.starpiece.typen.core.rendering.InputCoordinateResolver
 import com.starpiece.typen.core.rendering.PageViewport
 import com.starpiece.typen.core.rendering.RenderMediaContext

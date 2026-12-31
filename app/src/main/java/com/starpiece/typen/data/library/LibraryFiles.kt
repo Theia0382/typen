@@ -1,6 +1,6 @@
 package com.starpiece.typen.data.library
 
-import com.starpiece.typen.core.document.format.TypenFileType
+import com.starpiece.typen.document.TypenFileType
 import java.io.File
 
 /**

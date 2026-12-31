@@ -1,52 +1,52 @@
 package com.starpiece.typen.presentation.compose.screens
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.DocumentId
-import com.starpiece.typen.core.document.model.ElementId
-import com.starpiece.typen.core.document.model.ImageElement
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.model.PageMargins
-import com.starpiece.typen.core.document.model.PageSettings
-import com.starpiece.typen.core.document.model.PageSize
-import com.starpiece.typen.core.document.model.Paragraph
-import com.starpiece.typen.core.document.model.ParagraphFormat
-import com.starpiece.typen.core.document.model.ParagraphId
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.model.Run
-import com.starpiece.typen.core.document.model.RunId
-import com.starpiece.typen.core.document.model.ShapeElement
-import com.starpiece.typen.core.document.model.StrokeElement
-import com.starpiece.typen.core.document.model.TextFlow
-import com.starpiece.typen.core.document.model.TextFormat
-import com.starpiece.typen.core.layout.ILineBreaker
-import com.starpiece.typen.core.layout.LayoutEngineImpl
-import com.starpiece.typen.core.layout.cache.LayoutCacheConfig
-import com.starpiece.typen.core.layout.model.LineInfo
-import com.starpiece.typen.core.layout.model.LineSegment
-import com.starpiece.typen.core.layout.model.ParagraphLineLayout
-import com.starpiece.typen.core.layout.testing.LayoutEngineV2Fixtures
-import com.starpiece.typen.core.layout.testing.MockMultiLineBreaker
-import com.starpiece.typen.core.layout.testing.MockSingleLineBreaker
-import com.starpiece.typen.core.layout.testing.MockTextMeasurement
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.DocumentId
+import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.model.ImageElement
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.PageMargins
+import com.starpiece.typen.document.PageSettings
+import com.starpiece.typen.document.PageSize
+import com.starpiece.typen.document.model.Paragraph
+import com.starpiece.typen.document.ParagraphFormat
+import com.starpiece.typen.document.ParagraphId
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.model.Run
+import com.starpiece.typen.document.RunId
+import com.starpiece.typen.document.model.ShapeElement
+import com.starpiece.typen.document.model.StrokeElement
+import com.starpiece.typen.document.model.TextFlow
+import com.starpiece.typen.document.TextFormat
+import com.starpiece.typen.document.ILineBreaker
+import com.starpiece.typen.document.layout.domain.LayoutEngineImpl
+import com.starpiece.typen.document.LayoutCacheConfig
+import com.starpiece.typen.document.LineInfo
+import com.starpiece.typen.document.LineSegment
+import com.starpiece.typen.document.ParagraphLineLayout
+import com.starpiece.typen.document.layout.domain.testing.LayoutEngineV2Fixtures
+import com.starpiece.typen.document.layout.domain.testing.MockMultiLineBreaker
+import com.starpiece.typen.document.layout.domain.testing.MockSingleLineBreaker
+import com.starpiece.typen.document.layout.domain.testing.MockTextMeasurement
 import com.starpiece.typen.domain.editor.RevealArea
 import com.starpiece.typen.domain.editor.RevealTarget
 import com.starpiece.typen.domain.editor.computeRevealTarget
-import com.starpiece.typen.core.document.stroke.PenType
-import com.starpiece.typen.core.document.geometry.ElementTransform
-import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.core.document.shape.ShapeGeometry
-import com.starpiece.typen.core.document.shape.ShapeStyle
-import com.starpiece.typen.core.document.shape.ShapeType
+import com.starpiece.typen.document.PenType
+import com.starpiece.typen.document.ElementTransform
+import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.RectEMU
+import com.starpiece.typen.document.ShapeGeometry
+import com.starpiece.typen.document.ShapeStyle
+import com.starpiece.typen.document.ShapeType
 import com.starpiece.typen.presentation.compose.screens.layers.RevealBandShape
 import com.starpiece.typen.presentation.compose.screens.layers.RevealHighlightBand
 import org.junit.Test
-import com.starpiece.typen.core.document.testing.testMedia
-import com.starpiece.typen.core.document.testing.testStroke
-import com.starpiece.typen.core.document.testing.testImage
-import com.starpiece.typen.core.layout.testing.TestFormulaFonts
-import com.starpiece.typen.core.layout.testing.lineSegment
+import com.starpiece.typen.document.model.domain.testing.testMedia
+import com.starpiece.typen.document.model.domain.testing.testStroke
+import com.starpiece.typen.document.model.domain.testing.testImage
+import com.starpiece.typen.document.layout.domain.testing.TestFormulaFonts
+import com.starpiece.typen.document.layout.domain.testing.lineSegment
 import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
@@ -287,7 +287,7 @@ class RevealGeometryResolverTest {
     /**
      * L-B1′ — 종류별 다중 element(획 · 이동한 도형 · 회전 이미지)의 band 는 각 표시 rect 의
      * union 이다. 리터럴은 손계산 — 획은 변환 없음(bounds 그대로), 도형은 순수 평행이동, 이미지는
-     * [com.starpiece.typen.core.document.geometry.ElementTransform] 90° 회전 결과([bounds]=
+     * [com.starpiece.typen.document.ElementTransform] 90° 회전 결과([bounds]=
      * `ElementDisplayBoundsTest` 와 같은 값을 재사용해 그 손계산 리터럴을 그대로 인용한다 — ±1 EMU
      * 허용은 같은 파일의 회전 leg 규약을 승계한다)를 각각 손으로 구해 union 한다.
      */

@@ -3,8 +3,8 @@ package com.starpiece.typen.core.rendering.handwriting.rendering
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
-import com.starpiece.typen.core.document.model.StrokeElement
-import com.starpiece.typen.core.document.stroke.PenType
+import com.starpiece.typen.document.model.StrokeElement
+import com.starpiece.typen.document.PenType
 import com.starpiece.typen.core.rendering.RenderMediaContext
 import com.starpiece.typen.core.rendering.StrokePathGenerator
 import com.starpiece.typen.core.rendering.StrokeRenderer
@@ -97,7 +97,7 @@ class HandwritingRenderer : StrokeRenderer {
      *
      * 점은 [RenderMediaContext.bodies] 에 원본이 있으면 원본, 없으면 화면([RenderMediaContext.target] = Screen)에서만
      * 그 획의 LOD 다. PDF · 썸네일에서 원본이 없으면
-     * [com.starpiece.typen.core.document.body.BodyUnavailableException] 을 던진다 — 그 매체는 언제나 원본으로
+     * [com.starpiece.typen.document.BodyUnavailableException] 을 던진다 — 그 매체는 언제나 원본으로
      * 그린다.
      *
      * @param element 렌더링할 [StrokeElement] (penType / color / baseWidth / 원본 키 / LOD).

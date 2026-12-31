@@ -4,7 +4,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.starpiece.typen.core.rendering.ResolvedCropChrome
 import com.starpiece.typen.core.rendering.ResolvedHandleChrome
-import com.starpiece.typen.core.layout.TransformState
+import com.starpiece.typen.viewport.TransformState
 
 /**
  * element(도형·이미지) 선택 핸들·테두리·crop 마크·context menu gap 의 화면 dp 규격 — 단일

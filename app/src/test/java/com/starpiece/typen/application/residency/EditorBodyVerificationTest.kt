@@ -1,28 +1,28 @@
 package com.starpiece.typen.application.residency
 
-import com.starpiece.typen.core.document.format.MediaFormat
+import com.starpiece.typen.document.MediaFormat
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.testing.createPermanentPage
-import com.starpiece.typen.core.document.body.BodyUnavailableException
-import com.starpiece.typen.core.document.body.ImageLod
-import com.starpiece.typen.core.document.body.MediaBody
-import com.starpiece.typen.core.document.body.MemoryBodyStore
-import com.starpiece.typen.core.document.body.StrokeBody
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.DocumentId
-import com.starpiece.typen.core.document.model.ElementId
-import com.starpiece.typen.core.document.model.ImageElement
-import com.starpiece.typen.core.document.model.PageElement
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.model.StrokeElement
-import com.starpiece.typen.core.document.stroke.PenType
-import com.starpiece.typen.core.document.stroke.StrokePoint
-import com.starpiece.typen.core.document.image.MediaBytes
-import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.core.storage.serializer.OpenMode
-import com.starpiece.typen.core.storage.testing.SessionProbe
-import com.starpiece.typen.core.storage.testing.strokesEntryName
-import com.starpiece.typen.core.storage.testing.testTypenSerializer
+import com.starpiece.typen.document.model.domain.testing.createPermanentPage
+import com.starpiece.typen.document.BodyUnavailableException
+import com.starpiece.typen.document.ImageLod
+import com.starpiece.typen.document.MediaBody
+import com.starpiece.typen.document.model.domain.body.MemoryBodyStore
+import com.starpiece.typen.document.StrokeBody
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.DocumentId
+import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.model.ImageElement
+import com.starpiece.typen.document.model.PageElement
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.model.StrokeElement
+import com.starpiece.typen.document.PenType
+import com.starpiece.typen.document.StrokePoint
+import com.starpiece.typen.document.MediaBytes
+import com.starpiece.typen.document.RectEMU
+import com.starpiece.typen.document.OpenMode
+import com.starpiece.typen.document.storage.adapter.typen.testing.SessionProbe
+import com.starpiece.typen.document.storage.adapter.typen.testing.strokesEntryName
+import com.starpiece.typen.document.storage.adapter.typen.testing.testTypenSerializer
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertThrows
 import org.junit.Rule
@@ -34,8 +34,8 @@ import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
-import com.starpiece.typen.core.document.body.BodyKey
-import com.starpiece.typen.core.document.body.ArrayStrokeLod
+import com.starpiece.typen.document.BodyKey
+import com.starpiece.typen.document.model.domain.body.ArrayStrokeLod
 
 /**
  * 편집 화면 진입의 원본 검증: 3.x 판 문서를 열면 설치 전에 모든 원본 항목을 읽어 검증하되 메모리에 남기지 않고, 본문 항목

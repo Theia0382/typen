@@ -1,7 +1,7 @@
 package com.starpiece.typen.presentation.compose.screens.layers
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.layout.model.PointPx
+import com.starpiece.typen.viewport.PointPx
 import com.starpiece.typen.domain.editor.TextSelectionUnit
 import com.starpiece.typen.presentation.compose.screens.input.TapChain
 import com.starpiece.typen.presentation.compose.screens.input.nextTapCount

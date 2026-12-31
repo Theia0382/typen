@@ -33,7 +33,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.starpiece.typen.application.library.LibraryUiState
 import com.starpiece.typen.application.library.LibraryViewModel
-import com.starpiece.typen.core.document.format.TypenFileType
+import com.starpiece.typen.document.TypenFileType
 import com.starpiece.typen.core.ui.notice.ExportKind
 import com.starpiece.typen.core.ui.util.rememberResumedOnly
 import com.starpiece.typen.core.ui.util.sanitizeForFileName

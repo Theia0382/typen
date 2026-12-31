@@ -1,7 +1,7 @@
 package com.starpiece.typen.data.library
 
-import com.starpiece.typen.core.document.exception.DocumentException
-import com.starpiece.typen.core.storage.serializer.typen.FormatDetector
+import com.starpiece.typen.document.DocumentException
+import com.starpiece.typen.document.FormatDetector
 import com.starpiece.typen.files.StorageFailureClassifier
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -29,9 +29,9 @@ private const val STAGING_COPY_BUFFER_SIZE = 64 * 1024
  * @param targetPath [output] 이 쓰는 파일 경로 — 쓰기 실패 분류 메시지용.
  * @param failures 쓰기 실패를 공간 부족과 입출력 실패로 가른다
  * @param formatDetector 앞부분의 서명 · 첫 항목 이름 판정
- * @throws com.starpiece.typen.core.document.exception.InvalidTypenFormatException 앞부분이 `.typen` 이 아님
- * @throws com.starpiece.typen.core.document.exception.InsufficientStorageException 쓰기가 공간 부족으로 실패
- * @throws com.starpiece.typen.core.document.exception.IOException 그 밖의 쓰기 실패
+ * @throws com.starpiece.typen.document.InvalidTypenFormatException 앞부분이 `.typen` 이 아님
+ * @throws com.starpiece.typen.document.InsufficientStorageException 쓰기가 공간 부족으로 실패
+ * @throws com.starpiece.typen.document.IOException 그 밖의 쓰기 실패
  * @throws java.io.IOException 읽기 실패
  */
 internal suspend fun copyToStaging(

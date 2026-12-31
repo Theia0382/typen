@@ -1,12 +1,12 @@
 package com.starpiece.typen.domain.editor.engine
 
-import com.starpiece.typen.core.document.RunSplitBoundary
-import com.starpiece.typen.core.document.model.FormulaPiece
-import com.starpiece.typen.core.document.model.Paragraph
-import com.starpiece.typen.core.document.model.ParagraphId
-import com.starpiece.typen.core.document.model.Run
-import com.starpiece.typen.core.document.model.RunId
-import com.starpiece.typen.core.document.model.TextFormat
+import com.starpiece.typen.document.model.RunSplitBoundary
+import com.starpiece.typen.document.FormulaPiece
+import com.starpiece.typen.document.model.Paragraph
+import com.starpiece.typen.document.ParagraphId
+import com.starpiece.typen.document.model.Run
+import com.starpiece.typen.document.RunId
+import com.starpiece.typen.document.TextFormat
 import com.starpiece.typen.domain.editor.TextFormatPatch
 
 /**

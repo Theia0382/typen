@@ -1,8 +1,8 @@
 package com.starpiece.typen.presentation.compose.screens
 
-import com.starpiece.typen.core.layout.PageFlowAxis
-import com.starpiece.typen.core.layout.TransformState
-import com.starpiece.typen.core.layout.testing.TestFormulaFonts
+import com.starpiece.typen.viewport.PageFlowAxis
+import com.starpiece.typen.viewport.TransformState
+import com.starpiece.typen.document.layout.domain.testing.TestFormulaFonts
 import com.starpiece.typen.core.rendering.RenderMediaContext
 import com.starpiece.typen.core.rendering.RenderTarget
 import com.starpiece.typen.core.rendering.RenderingPipeline
@@ -11,7 +11,7 @@ import com.starpiece.typen.core.rendering.assembly.RenderStack
 import com.starpiece.typen.core.rendering.assembly.RenderStackAssembler
 import com.starpiece.typen.core.rendering.testing.RecordingFormulaRenderer
 import com.starpiece.typen.core.testing.BaseTest
-import com.starpiece.typen.core.typography.FontResolver
+import com.starpiece.typen.typography.adapter.android.FontResolver
 import com.starpiece.typen.platform.logging.api.NoOpLogger
 import android.graphics.Color
 import androidx.compose.ui.unit.IntOffset
@@ -20,20 +20,20 @@ import androidx.compose.ui.unit.IntSize
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.core.document.testing.TestBodies
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.DocumentId
-import com.starpiece.typen.core.document.model.ElementId
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.model.PageSettings
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.model.ShapeElement
-import com.starpiece.typen.core.document.model.TextFlow
-import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.core.document.shape.ShapeGeometry
-import com.starpiece.typen.core.document.shape.ShapeStyle
-import com.starpiece.typen.core.document.shape.ShapeType
+import com.starpiece.typen.document.model.domain.testing.TestBodies
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.DocumentId
+import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.PageSettings
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.model.ShapeElement
+import com.starpiece.typen.document.model.TextFlow
+import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.RectEMU
+import com.starpiece.typen.document.ShapeGeometry
+import com.starpiece.typen.document.ShapeStyle
+import com.starpiece.typen.document.ShapeType
 import com.starpiece.typen.presentation.compose.toolbar.DocumentColorSnapshot
 import io.mockk.every
 import io.mockk.mockk
@@ -44,7 +44,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import com.starpiece.typen.core.layout.crop.DefaultImageCropGeometry
+import com.starpiece.typen.document.layout.domain.crop.DefaultImageCropGeometry
 
 /**
  * [captureDocumentColorSnapshot] 계약 — 스포이드가 색을 고르는 "효과 없는 문서 그림" 과 고를 영역.

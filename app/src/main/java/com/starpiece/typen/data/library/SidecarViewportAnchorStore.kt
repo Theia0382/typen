@@ -1,8 +1,8 @@
 package com.starpiece.typen.data.library
 
-import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.layout.ViewportAnchor
+import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.viewport.ViewportAnchor
 import com.starpiece.typen.files.FileManager
 import com.starpiece.typen.domain.library.repository.ViewportAnchorStore
 import com.starpiece.typen.platform.logging.api.Logger

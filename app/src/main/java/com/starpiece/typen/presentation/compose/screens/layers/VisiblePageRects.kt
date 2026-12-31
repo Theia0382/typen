@@ -1,13 +1,13 @@
 package com.starpiece.typen.presentation.compose.screens.layers
 
-import com.starpiece.typen.core.layout.model.RectPx
+import com.starpiece.typen.viewport.RectPx
 import com.starpiece.typen.core.rendering.PageViewport
 
 /**
  * 가시 페이지마다 그 페이지 사각형(content px) — 편집 캔버스의 형제 레이어가 페이지 영역을 그릴 때 쓰는 단일 산출점이다
  * (이미지 배치 dim 의 구멍 · 페이지 chrome 레이어의 테두리). 원점은 [PageViewport.pageOriginContentPx]
  * (주축은 누적, 교차축은 문서 교차축 최대 길이 중심축 정렬)이고, 페이지 전체 page-local 사각형
- * ([com.starpiece.typen.core.document.model.PageSize.toRectEMU])을 위치 계산 권위 [RectPx.fromPageLocal] 로
+ * ([com.starpiece.typen.document.PageSize.toRectEMU])을 위치 계산 권위 [RectPx.fromPageLocal] 로
  * 그 원점 위에 놓는다.
  *
  * @param viewportPages 가시 페이지와 그 content 원점.

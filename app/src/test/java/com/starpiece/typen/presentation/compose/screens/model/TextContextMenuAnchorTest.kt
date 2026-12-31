@@ -1,8 +1,8 @@
 package com.starpiece.typen.presentation.compose.screens.model
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.document.RectEMU
+import com.starpiece.typen.document.PageId
 import org.junit.Test
 
 /**
@@ -19,7 +19,7 @@ import org.junit.Test
  * | 음수 여유 | `bottomClearanceEmu = -1` | `IllegalArgumentException` |
  *
  * 화면 px → page-local EMU 여유 환산 자체의 가드는
- * `ScreenLengthConversionsTest` 가 전담한다.
+ * `TransformStateScreenLengthTest` 가 전담한다.
  *
  * @see textContextMenuAnchors
  */

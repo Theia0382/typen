@@ -55,8 +55,8 @@ import java.io.File
  *
  * main 소스(`MIN_SCANNED_MAIN_KT_FILES` 하한) · 테스트 소스(F2 전용, `MIN_SCANNED_TEST_KT_FILES`
  * 하한) · 순수 로직(F8 전용, `MIN_SCANNED_DOMAIN_KT_FILES` 하한)을 각각의 우주로 삼는다. 앞의 둘은
- * [RepositorySources] 가 정하고, 순수 로직은 패키지 경로로 고른다 — 문서 모델 · 레이아웃 · 로그 인터페이스(`core/document` ·
- * `core/layout` · `platform/logging/api`)와 `domain/` 이다.
+ * [RepositorySources] 가 정하고, 순수 로직은 패키지 경로로 고른다 — 문서 · 화면 기하 · 로그 인터페이스(`document` ·
+ * `viewport` · `platform/logging/api`)와 `domain/` 이다.
  * 이 파일 자신은 F2 판별 리터럴을 본문에 담고 있어 `SELF_FILE_NAME` 으로 테스트 우주에서
  * 제외한다(사유는 companion 의 `SELF_FILE_NAME` KDoc).
  *
@@ -361,7 +361,7 @@ class ContentCanvasNodeExtentResidueGateTest {
     fun `F8 판별식이 위조 양성 샘플을 매치하고 음성 샘플은 미매치한다`() {
         assertThat(FRAMEWORK_IMPORT_REGEX.containsMatchIn("import androidx.compose.ui.unit.Density")).isTrue()
         assertThat(FRAMEWORK_IMPORT_REGEX.containsMatchIn("import android.graphics.Canvas")).isTrue()
-        assertThat(FRAMEWORK_IMPORT_REGEX.containsMatchIn("import com.starpiece.typen.core.document.geometry.PointEMU")).isFalse()
+        assertThat(FRAMEWORK_IMPORT_REGEX.containsMatchIn("import com.starpiece.typen.document.PointEMU")).isFalse()
     }
 
     /**
@@ -386,7 +386,7 @@ class ContentCanvasNodeExtentResidueGateTest {
         private const val SELF_FILE_NAME = "ContentCanvasNodeExtentResidueGateTest.kt"
 
         /** 순수 로직의 패키지(앱 패키지 아래 경로) — 엔티티 층으로 배치된 패키지와 `domain/`. */
-        private val DOMAIN_PACKAGES = listOf("core/document/", "core/layout/", "platform/logging/api/", "domain/")
+        private val DOMAIN_PACKAGES = listOf("document/", "viewport/", "platform/logging/api/", "domain/")
 
         /** main 소스 스캔 우주 하한(2026-09 실측 291) — vacuous-green 방지. */
         private const val MIN_SCANNED_MAIN_KT_FILES = 200

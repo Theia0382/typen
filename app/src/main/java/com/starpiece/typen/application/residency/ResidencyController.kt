@@ -1,15 +1,15 @@
 package com.starpiece.typen.application.residency
 
-import com.starpiece.typen.core.document.body.BodyKey
-import com.starpiece.typen.core.document.body.BodyLookup
-import com.starpiece.typen.core.document.body.BodyStore
-import com.starpiece.typen.core.document.body.BodyUnavailableException
-import com.starpiece.typen.core.document.body.MediaBodyKey
-import com.starpiece.typen.core.document.body.PageWeight
-import com.starpiece.typen.core.document.body.ResidencyPlan
-import com.starpiece.typen.core.document.body.StrokeBodyKey
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.document.BodyKey
+import com.starpiece.typen.document.BodyLookup
+import com.starpiece.typen.document.BodyStore
+import com.starpiece.typen.document.BodyUnavailableException
+import com.starpiece.typen.document.MediaBodyKey
+import com.starpiece.typen.document.model.PageWeight
+import com.starpiece.typen.document.model.ResidencyPlan
+import com.starpiece.typen.document.StrokeBodyKey
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.PageId
 import com.starpiece.typen.platform.logging.api.Logger
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope

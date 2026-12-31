@@ -2,12 +2,12 @@ package com.starpiece.typen.presentation.compose.toolbar
 
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.core.document.geometry.CoordinateSystem
-import com.starpiece.typen.core.document.model.PageMargins
-import com.starpiece.typen.core.document.model.PageSettings
-import com.starpiece.typen.core.document.model.PageSize
-import com.starpiece.typen.core.layout.model.MarginPreset
-import com.starpiece.typen.core.layout.model.PageSizePreset
+import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.PageMargins
+import com.starpiece.typen.document.PageSettings
+import com.starpiece.typen.document.PageSize
+import com.starpiece.typen.document.MarginPreset
+import com.starpiece.typen.document.PageSizePreset
 import org.junit.Test
 
 /**

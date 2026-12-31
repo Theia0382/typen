@@ -4,7 +4,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.snapshots.SnapshotStateObserver
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.core.layout.TransformState
+import com.starpiece.typen.viewport.TransformState
 import com.starpiece.typen.core.testing.BaseTest
 import org.junit.After
 import org.junit.Before

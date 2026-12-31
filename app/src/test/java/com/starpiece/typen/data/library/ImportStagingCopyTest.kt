@@ -1,8 +1,8 @@
 package com.starpiece.typen.data.library
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.exception.InsufficientStorageException
-import com.starpiece.typen.core.document.exception.InvalidTypenFormatException
+import com.starpiece.typen.document.InsufficientStorageException
+import com.starpiece.typen.document.InvalidTypenFormatException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -12,12 +12,12 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.io.OutputStream
-import com.starpiece.typen.core.document.exception.IOException as DomainIOException
-import com.starpiece.typen.core.storage.testing.FormatDetectorTestFixtures
-import com.starpiece.typen.core.storage.testing.FormatDetectorTestFixtures.CountingInputStream
-import com.starpiece.typen.core.storage.testing.TypenFixtureFactory
+import com.starpiece.typen.document.IOException as DomainIOException
+import com.starpiece.typen.document.storage.adapter.typen.testing.FormatDetectorTestFixtures
+import com.starpiece.typen.document.storage.adapter.typen.testing.TypenFixtureFactory
 import com.starpiece.typen.files.adapter.local.AndroidStorageFailureClassifier
-import com.starpiece.typen.core.storage.serializer.typen.DefaultFormatDetector
+import com.starpiece.typen.document.storage.adapter.typen.serializer.typen.DefaultFormatDetector
+import com.starpiece.typen.document.storage.adapter.typen.testing.FormatDetectorTestFixtures.CountingInputStream
 
 /**
  * [copyToStaging] — 앞부분 판정(`.typen` 이 아니면 나머지를 읽지 않음), 쓰기 쪽 실패 분류, 읽기 쪽 실패 보존, 정상 입력 전량 복사,

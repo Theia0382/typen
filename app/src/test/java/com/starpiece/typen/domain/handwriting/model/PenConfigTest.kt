@@ -1,8 +1,8 @@
 package com.starpiece.typen.domain.handwriting.model
 
 import org.junit.Assert.*
-import com.starpiece.typen.core.document.stroke.HighlighterColors
-import com.starpiece.typen.core.document.stroke.PenType
+import com.starpiece.typen.document.model.domain.stroke.HighlighterColors
+import com.starpiece.typen.document.PenType
 import com.starpiece.typen.core.testing.BaseTest
 import org.junit.Test
 

@@ -1,13 +1,13 @@
 package com.starpiece.typen.presentation.compose.screens.layers
 
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.Page
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.model.PageSettings
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.layout.model.PointPx
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.model.Page
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.PageSettings
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.viewport.PointPx
 import com.starpiece.typen.core.rendering.InputCoordinateResolver
 import com.starpiece.typen.core.rendering.PageLocalHit
 import com.starpiece.typen.core.testing.BaseTest

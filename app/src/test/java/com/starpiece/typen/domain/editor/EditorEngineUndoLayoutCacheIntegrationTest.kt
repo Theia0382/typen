@@ -1,15 +1,15 @@
 package com.starpiece.typen.domain.editor
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.model.PageElement
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.layout.LayoutEngineImpl
-import com.starpiece.typen.core.layout.testing.MockSingleLineBreaker
-import com.starpiece.typen.core.layout.testing.MockTextMeasurement
+import com.starpiece.typen.document.model.PageElement
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.layout.domain.LayoutEngineImpl
+import com.starpiece.typen.document.layout.domain.testing.MockSingleLineBreaker
+import com.starpiece.typen.document.layout.domain.testing.MockTextMeasurement
 import com.starpiece.typen.domain.editor.fixtures.EditorEngineFixtures
 import org.junit.Test
-import com.starpiece.typen.core.layout.testing.TestFormulaFonts
-import com.starpiece.typen.core.layout.DefaultElementPageTranslation
+import com.starpiece.typen.document.layout.domain.testing.TestFormulaFonts
+import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
 import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
@@ -94,7 +94,7 @@ class EditorEngineUndoLayoutCacheIntegrationTest {
     private fun contentWidthOf(layoutEngine: LayoutEngineImpl, page: PermanentPage): Long =
         layoutEngine.computeContentArea(page.pageSettings).width
 
-    private fun firstPermanentPage(document: com.starpiece.typen.core.document.model.Document): PermanentPage =
+    private fun firstPermanentPage(document: com.starpiece.typen.document.model.Document): PermanentPage =
         document.pages.first { it is PermanentPage } as PermanentPage
 
     // =================================================================================

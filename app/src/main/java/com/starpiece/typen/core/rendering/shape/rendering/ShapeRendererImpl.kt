@@ -4,15 +4,15 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import android.util.LruCache
-import com.starpiece.typen.core.document.model.ElementId
-import com.starpiece.typen.core.document.model.ShapeElement
-import com.starpiece.typen.core.document.geometry.CoordinateSystem
-import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.document.shape.FillStyle
-import com.starpiece.typen.core.document.shape.FillType
-import com.starpiece.typen.core.document.shape.LineStyle
-import com.starpiece.typen.core.document.shape.ShapeStyle
-import com.starpiece.typen.core.document.shape.ShapeType
+import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.model.ShapeElement
+import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.FillStyle
+import com.starpiece.typen.document.FillType
+import com.starpiece.typen.document.LineStyle
+import com.starpiece.typen.document.ShapeStyle
+import com.starpiece.typen.document.ShapeType
 import com.starpiece.typen.core.rendering.RenderMediaContext
 import com.starpiece.typen.core.rendering.ResolvedHandleChrome
 import com.starpiece.typen.core.rendering.util.CanvasTransformHelper
@@ -365,7 +365,7 @@ class ShapeRendererImpl : ShapeRenderer {
      * 선택된 도형의 편집 핸들 렌더링 (Compose ShapeLayer에서 호출)
      *
      * 각 핸들은 흰색 채우기 + 파란색 테두리의 원으로 표시됩니다.
-     * 핸들 위치는 [com.starpiece.typen.core.layout.model.HandlePosition.boundsHandlePositions]
+     * 핸들 위치는 [com.starpiece.typen.document.HandlePosition.boundsHandlePositions]
      * 에서 EMU 좌표로 계산되며, [HandleRenderer] 가 EMU → Pixel 변환 후 렌더합니다.
      *
      * # 핸들 렌더링 위임
@@ -385,7 +385,7 @@ class ShapeRendererImpl : ShapeRenderer {
      * # 선 · 화살표
      *
      * 선 · 화살표도 같은 9 핸들을 그립니다 — LINE_START / LINE_END 는
-     * [com.starpiece.typen.core.layout.model.HandlePosition.boundsHandlePositions] 집합에 없고 선택 핸들로
+     * [com.starpiece.typen.document.HandlePosition.boundsHandlePositions] 집합에 없고 선택 핸들로
      * 그리지 않습니다.
      *
      * @param canvas Android Canvas (nativeCanvas)
@@ -394,7 +394,7 @@ class ShapeRendererImpl : ShapeRenderer {
      * @param mediaContext 매체 문맥 — 핸들 위치의 픽셀 환산은 그 [RenderMediaContext.dpi].
      *
      * @see HandleRenderer.renderHandles
-     * @see com.starpiece.typen.core.layout.model.HandlePosition.boundsHandlePositions
+     * @see com.starpiece.typen.document.HandlePosition.boundsHandlePositions
      */
     override fun renderHandles(
         canvas: Canvas,

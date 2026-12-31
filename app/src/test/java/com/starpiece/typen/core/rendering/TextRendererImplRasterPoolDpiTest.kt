@@ -1,33 +1,33 @@
 package com.starpiece.typen.core.rendering
 
-import com.starpiece.typen.core.layout.model.LineInfo
-import com.starpiece.typen.core.layout.model.LineSegment
-import com.starpiece.typen.core.layout.model.ParagraphLineLayout
+import com.starpiece.typen.document.LineInfo
+import com.starpiece.typen.document.LineSegment
+import com.starpiece.typen.document.ParagraphLineLayout
 import com.starpiece.typen.core.rendering.testing.RecordingFormulaRenderer
 import com.starpiece.typen.core.testing.BaseTest
-import com.starpiece.typen.core.typography.FontResolver
-import com.starpiece.typen.core.typography.PaintPool
+import com.starpiece.typen.typography.adapter.android.FontResolver
+import com.starpiece.typen.typography.adapter.android.PaintPool
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.testing.TestBodies
-import com.starpiece.typen.core.document.model.Paragraph
-import com.starpiece.typen.core.document.model.ParagraphFormat
-import com.starpiece.typen.core.document.model.ParagraphId
-import com.starpiece.typen.core.document.model.Run
-import com.starpiece.typen.core.document.model.RunId
-import com.starpiece.typen.core.document.model.TextAlignment
-import com.starpiece.typen.core.document.model.TextFormat
-import com.starpiece.typen.core.document.geometry.PointEMU
+import com.starpiece.typen.document.model.domain.testing.TestBodies
+import com.starpiece.typen.document.model.Paragraph
+import com.starpiece.typen.document.ParagraphFormat
+import com.starpiece.typen.document.ParagraphId
+import com.starpiece.typen.document.model.Run
+import com.starpiece.typen.document.RunId
+import com.starpiece.typen.document.TextAlignment
+import com.starpiece.typen.document.TextFormat
+import com.starpiece.typen.document.PointEMU
 import io.mockk.every
 import io.mockk.mockk
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import com.starpiece.typen.core.layout.testing.lineSegment
+import com.starpiece.typen.document.layout.domain.testing.lineSegment
 
 /**
  * [TextRendererImpl] 의 글자 크기가 매체 문맥의 dpi 를 따른다는 성질 — 한 프레임의 텍스트 위치와 글자 크기가

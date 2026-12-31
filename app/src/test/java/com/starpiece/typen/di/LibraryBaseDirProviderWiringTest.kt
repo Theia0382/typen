@@ -3,10 +3,10 @@ package com.starpiece.typen.di
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.layout.PageFlowAxis
-import com.starpiece.typen.core.layout.ViewportAnchor
+import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.viewport.PageFlowAxis
+import com.starpiece.typen.viewport.ViewportAnchor
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.data.library.index.LibraryIndexFile
 import com.starpiece.typen.data.library.index.LibraryIndexStore

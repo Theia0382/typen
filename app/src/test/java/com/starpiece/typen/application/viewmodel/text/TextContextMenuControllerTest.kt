@@ -1,8 +1,8 @@
 package com.starpiece.typen.application.viewmodel.text
 
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.model.ParagraphId
-import com.starpiece.typen.core.document.geometry.PointEMU
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.ParagraphId
+import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.ExecutionOutcome
 import com.starpiece.typen.domain.editor.OverlayAddResult

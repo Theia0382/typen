@@ -1,6 +1,6 @@
 package com.starpiece.typen.domain.library.repository
 
-import com.starpiece.typen.core.layout.ViewportAnchor
+import com.starpiece.typen.viewport.ViewportAnchor
 
 /**
  * 항목별 마지막 뷰포트 앵커의 영속 기록 포트.

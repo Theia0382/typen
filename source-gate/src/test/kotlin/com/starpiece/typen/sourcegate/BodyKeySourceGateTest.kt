@@ -53,7 +53,7 @@ class BodyKeySourceGateTest {
 
     private companion object {
         /** 키 파일의 패키지(앱 패키지 아래 경로)와 이름. */
-        const val KEY_PACKAGE = "core/document/body"
+        const val KEY_PACKAGE = "document"
         const val KEY_FILE_NAME = "BodyKey.kt"
 
         /** 스캔한 생산 `.kt` 파일 수의 하한 — 실측 577(키 파일 제외)의 여유. 범위가 문서 모델(85)로 좁아지거나 통째로 비는 것을 막는다. */

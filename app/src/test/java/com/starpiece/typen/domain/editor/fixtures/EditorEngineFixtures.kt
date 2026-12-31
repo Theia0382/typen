@@ -1,48 +1,48 @@
 package com.starpiece.typen.domain.editor.fixtures
 
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.DocumentId
-import com.starpiece.typen.core.document.model.ElementId
-import com.starpiece.typen.core.document.model.EphemeralPage
-import com.starpiece.typen.core.document.model.FlowRange
-import com.starpiece.typen.core.document.model.ImageElement
-import com.starpiece.typen.core.document.model.Page
-import com.starpiece.typen.core.document.model.PageElement
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.model.PageSettings
-import com.starpiece.typen.core.document.model.PageSize
-import com.starpiece.typen.core.document.model.Paragraph
-import com.starpiece.typen.core.document.model.ParagraphFormat
-import com.starpiece.typen.core.document.model.ParagraphId
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.model.Run
-import com.starpiece.typen.core.document.model.RunId
-import com.starpiece.typen.core.document.model.ShapeElement
-import com.starpiece.typen.core.document.model.StrokeElement
-import com.starpiece.typen.core.document.model.TextFlow
-import com.starpiece.typen.core.document.model.TextFormat
-import com.starpiece.typen.core.layout.LayoutEngine
-import com.starpiece.typen.core.layout.exception.PromotionFailureException
-import com.starpiece.typen.core.layout.model.CaretPosition
-import com.starpiece.typen.core.layout.model.CursorAffinity
-import com.starpiece.typen.core.layout.model.ParagraphLineLayout
-import com.starpiece.typen.core.layout.model.PromotionResult
-import com.starpiece.typen.core.layout.model.SelectionFragment
-import com.starpiece.typen.core.layout.model.TextHitResult
-import com.starpiece.typen.core.layout.model.VerticalDirection
-import com.starpiece.typen.core.layout.model.VisualLineBounds
-import com.starpiece.typen.core.layout.model.VisualLineNeighbor
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.DocumentId
+import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.model.EphemeralPage
+import com.starpiece.typen.document.model.FlowRange
+import com.starpiece.typen.document.model.ImageElement
+import com.starpiece.typen.document.model.Page
+import com.starpiece.typen.document.model.PageElement
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.PageSettings
+import com.starpiece.typen.document.PageSize
+import com.starpiece.typen.document.model.Paragraph
+import com.starpiece.typen.document.ParagraphFormat
+import com.starpiece.typen.document.ParagraphId
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.model.Run
+import com.starpiece.typen.document.RunId
+import com.starpiece.typen.document.model.ShapeElement
+import com.starpiece.typen.document.model.StrokeElement
+import com.starpiece.typen.document.model.TextFlow
+import com.starpiece.typen.document.TextFormat
+import com.starpiece.typen.document.LayoutEngine
+import com.starpiece.typen.document.PromotionFailureException
+import com.starpiece.typen.document.CaretPosition
+import com.starpiece.typen.document.CursorAffinity
+import com.starpiece.typen.document.ParagraphLineLayout
+import com.starpiece.typen.document.layout.PromotionResult
+import com.starpiece.typen.document.SelectionFragment
+import com.starpiece.typen.document.TextHitResult
+import com.starpiece.typen.document.layout.VerticalDirection
+import com.starpiece.typen.document.layout.VisualLineBounds
+import com.starpiece.typen.document.layout.VisualLineNeighbor
 import com.starpiece.typen.domain.editor.Cursor
-import com.starpiece.typen.core.document.stroke.PenType
-import com.starpiece.typen.core.document.stroke.StrokePoint
-import com.starpiece.typen.core.document.model.ParagraphId as ParagraphIdAlias
-import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.core.document.shape.ShapeGeometry
-import com.starpiece.typen.core.document.shape.ShapeType
-import com.starpiece.typen.core.document.testing.testMedia
-import com.starpiece.typen.core.document.testing.testStroke
-import com.starpiece.typen.core.document.testing.testImage
+import com.starpiece.typen.document.PenType
+import com.starpiece.typen.document.StrokePoint
+import com.starpiece.typen.document.ParagraphId as ParagraphIdAlias
+import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.RectEMU
+import com.starpiece.typen.document.ShapeGeometry
+import com.starpiece.typen.document.ShapeType
+import com.starpiece.typen.document.model.domain.testing.testMedia
+import com.starpiece.typen.document.model.domain.testing.testStroke
+import com.starpiece.typen.document.model.domain.testing.testImage
 
 /**
  * EditorEngineImpl 단위 테스트 표준 fixture (A — 별도 파일).
@@ -57,7 +57,7 @@ import com.starpiece.typen.core.document.testing.testImage
  *
  * # 책임 분리 (PromotionFixtures sibling)
  *
- * - `core/layout` 의 `PromotionFixtures` — 격상 시나리오 영역.
+ * - `document/layout` 의 `PromotionFixtures` — 격상 시나리오 영역.
  * - 본 fixture — Editor 의 Insert / Delete / Backspace / Format 시나리오 영역.
  *
  * # Domain Layer 순수성
@@ -744,7 +744,7 @@ internal data class DocumentBuilderResult(
  * # 본 영역 외
  *
  * - Auto-Creation / Auto-Disposal / Reflow 시뮬레이션 — [LayoutEngineV2Fixtures]
- * - 격상 시뮬레이션 — [com.starpiece.typen.core.layout.testing.PromotionFixtures]
+ * - 격상 시뮬레이션 — [com.starpiece.typen.document.layout.domain.testing.PromotionFixtures]
  */
 internal class StubLayoutEngine : LayoutEngine {
 

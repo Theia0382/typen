@@ -1,10 +1,10 @@
 package com.starpiece.typen.presentation.util
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.exception.DeserializationException
-import com.starpiece.typen.core.document.exception.DomainInvariantViolation
-import com.starpiece.typen.core.document.exception.InvalidTypenFormatException
-import com.starpiece.typen.core.document.exception.InvalidDocumentException
+import com.starpiece.typen.document.DeserializationException
+import com.starpiece.typen.document.DomainInvariantViolation
+import com.starpiece.typen.document.InvalidTypenFormatException
+import com.starpiece.typen.document.InvalidDocumentException
 import com.starpiece.typen.domain.library.model.SaveFailureKind
 import org.junit.Test
 

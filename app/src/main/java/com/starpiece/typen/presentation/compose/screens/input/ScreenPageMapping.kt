@@ -1,11 +1,11 @@
 package com.starpiece.typen.presentation.compose.screens.input
 
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.geometry.CoordinateSystem
-import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.layout.TransformState
-import com.starpiece.typen.core.layout.model.PointPx
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.viewport.TransformState
+import com.starpiece.typen.viewport.PointPx
 import com.starpiece.typen.core.rendering.InputCoordinateResolver
 import com.starpiece.typen.core.rendering.PageLocalHit
 

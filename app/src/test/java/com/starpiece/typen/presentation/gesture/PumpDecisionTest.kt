@@ -1,7 +1,7 @@
 package com.starpiece.typen.presentation.gesture
 
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.core.layout.model.PointPx
+import com.starpiece.typen.viewport.PointPx
 import org.junit.Test
 
 /**

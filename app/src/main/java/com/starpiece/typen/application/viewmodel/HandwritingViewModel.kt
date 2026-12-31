@@ -2,16 +2,16 @@ package com.starpiece.typen.application.viewmodel
 
 import androidx.lifecycle.ViewModel
 import com.starpiece.typen.BuildConfig
-import com.starpiece.typen.core.document.body.StrokePointSource
-import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.NewStroke
-import com.starpiece.typen.core.document.model.Page
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.model.StrokeElement
-import com.starpiece.typen.core.document.stroke.PenType
-import com.starpiece.typen.core.document.stroke.StrokePoint
+import com.starpiece.typen.document.StrokePointSource
+import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.RectEMU
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.model.domain.model.NewStroke
+import com.starpiece.typen.document.model.Page
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.model.StrokeElement
+import com.starpiece.typen.document.PenType
+import com.starpiece.typen.document.StrokePoint
 import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.platform.logging.api.Logger
 import com.starpiece.typen.platform.logging.api.NoOpLogger
@@ -83,7 +83,7 @@ data class EraserCursorState(
  * # StrokeSerializerUtil 폐기
  *
  * 본 ViewModel 은 직렬화 utility 를 직접 호출하지 않습니다 — 모든 .typen 직렬화는
- * [com.starpiece.typen.core.storage.serializer.typen.TypenDocumentSerializer] 의 overlay 직렬화기가 처리합니다
+ * [com.starpiece.typen.document.storage.adapter.typen.serializer.typen.TypenDocumentSerializer] 의 overlay 직렬화기가 처리합니다
  * (획은 원본 저장소에서 점을 찾아 `"stroke"` 갈래로 쓴다).
  *
  * # Compose live preview
@@ -335,7 +335,7 @@ class HandwritingViewModel(
      * # 알고리즘
      *
      * 지우개 원이 획의 **보이는 잉크**에 닿으면 그 획을 지운다 — 중심선이 아니라 잉크 가장자리가 기준이다.
-     * 잉크 반폭은 렌더와 같은 굵기 산식에서 온다([com.starpiece.typen.core.document.stroke.BrushProfile.halfWidthEmu]).
+     * 잉크 반폭은 렌더와 같은 굵기 산식에서 온다([com.starpiece.typen.document.BrushProfile.halfWidthEmu]).
      *
      * 1. **Bounding Box 빠른 필터링**: 지우개 영역을 그 획의 잉크 반폭 상한만큼 넓혀 [StrokeElement] 를 사전 필터.
      * 2. **선분-원 정밀 검사**: 각 선분마다 판정 반경 = 지우개 반경 + 그 선분 양끝 잉크 반폭 중 큰 값으로 교차 확인.

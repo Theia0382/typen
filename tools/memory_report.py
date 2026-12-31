@@ -42,8 +42,8 @@ import tempfile
 SESSION_CLASSES = (
     "com.starpiece.typen.application.viewmodel.EditorViewModel",
     "com.starpiece.typen.application.residency.ResidencyController",
-    "com.starpiece.typen.core.storage.session.SessionBodyStore",
-    "com.starpiece.typen.core.storage.session.ContainerSession",
+    "com.starpiece.typen.document.storage.adapter.typen.session.SessionBodyStore",
+    "com.starpiece.typen.document.storage.adapter.typen.session.ContainerSession",
 )
 DEFAULT_PACKAGE = "com.starpiece.typen"
 

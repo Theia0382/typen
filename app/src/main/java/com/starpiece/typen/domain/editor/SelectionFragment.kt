@@ -1,10 +1,10 @@
 package com.starpiece.typen.domain.editor
 
-import com.starpiece.typen.core.document.fragment.FlowFragment
-import com.starpiece.typen.core.document.fragment.FragmentParagraph
-import com.starpiece.typen.core.document.fragment.FragmentPiece
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.Paragraph
+import com.starpiece.typen.document.FlowFragment
+import com.starpiece.typen.document.FragmentParagraph
+import com.starpiece.typen.document.FragmentPiece
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.model.Paragraph
 
 /**
  * selection 범위의 흐름 조각 추출 — 순수 함수(Editor 명령 dispatch 밖).

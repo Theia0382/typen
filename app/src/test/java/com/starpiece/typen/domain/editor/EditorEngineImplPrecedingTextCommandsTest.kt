@@ -1,10 +1,10 @@
 package com.starpiece.typen.domain.editor
 
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.ParagraphId
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.model.Run
-import com.starpiece.typen.core.document.model.TextFormat
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.ParagraphId
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.model.Run
+import com.starpiece.typen.document.TextFormat
 import com.starpiece.typen.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.typen.domain.editor.fixtures.StubLayoutEngine
 import org.junit.Assert.assertEquals
@@ -12,7 +12,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.starpiece.typen.core.layout.DefaultElementPageTranslation
+import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
 
 /**
  * 커서 앞 N자 명령 두 개 — [EditorCommand.ReplaceTextBeforeCursor] · [EditorCommand.ApplyTextFormatToPrecedingText]

@@ -3,14 +3,14 @@ package com.starpiece.typen.core.rendering
 import android.graphics.Path
 import android.graphics.RectF
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.stroke.PenType
-import com.starpiece.typen.core.document.stroke.StrokePoint
+import com.starpiece.typen.document.PenType
+import com.starpiece.typen.document.StrokePoint
 import com.starpiece.typen.core.testing.BaseTest
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
-import com.starpiece.typen.core.document.body.StrokePointSource
+import com.starpiece.typen.document.StrokePointSource
 
 /**
  * 수정 가드 — 작은 필압 펜 획의 "점으로 그릴 만큼 작은가" 판정이 획의 위치에 의존하지 않는다.

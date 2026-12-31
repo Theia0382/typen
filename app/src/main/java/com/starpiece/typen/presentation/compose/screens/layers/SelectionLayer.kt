@@ -10,8 +10,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.platform.testTag
-import com.starpiece.typen.core.layout.model.RectPx
-import com.starpiece.typen.core.layout.model.SelectionFragment
+import com.starpiece.typen.viewport.RectPx
+import com.starpiece.typen.document.SelectionFragment
 import com.starpiece.typen.core.rendering.PageViewport
 import com.starpiece.typen.presentation.compose.theme.TextSelectionColors
 
@@ -27,10 +27,10 @@ import com.starpiece.typen.presentation.compose.theme.TextSelectionColors
  *
  * 1. **fragment → content rect 변환** ([computeSelectionContentRects]) — page-local EMU 좌표인
  *    [fragments] 를 [pageViewports] 의 `pageOriginContentPx` 위에 위치 계산 권위
- *    [com.starpiece.typen.core.layout.model.RectPx.Companion.fromPageLocal] 로 놓아 content space pixel
+ *    [com.starpiece.typen.viewport.RectPx.Companion.fromPageLocal] 로 놓아 content space pixel
  *    rect list 로 바꾼다.
  *    선택 기하 질의([fragments] 산출) 자체는 호출자([EditorCanvas])가 화면
- *    [com.starpiece.typen.core.layout.LayoutEngine] 인스턴스로 hoist하며, 본 Composable
+ *    [com.starpiece.typen.document.LayoutEngine] 인스턴스로 hoist하며, 본 Composable
  *    은 이미 산출된 [fragments] 만 소비한다.
  * 2. **반투명 하이라이트 렌더** ([drawSelectionHighlightContent]) — 변환된 rect 마다
  *    [TextSelectionColors.highlight] 색으로 채운 사각형을 그린다.

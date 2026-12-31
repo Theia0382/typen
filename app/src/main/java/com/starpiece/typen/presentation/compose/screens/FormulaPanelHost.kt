@@ -9,10 +9,10 @@ import androidx.compose.ui.unit.IntSize
 import com.starpiece.typen.application.formula.FormulaPanelAnchor
 import com.starpiece.typen.application.formula.FormulaPanelCloseReason
 import com.starpiece.typen.application.formula.FormulaPanelState
-import com.starpiece.typen.core.document.body.BodyLookup
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.layout.TextGeometryQuery
-import com.starpiece.typen.core.layout.TransformState
+import com.starpiece.typen.document.BodyLookup
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.TextGeometryQuery
+import com.starpiece.typen.viewport.TransformState
 import com.starpiece.typen.core.rendering.InputCoordinateResolver
 import com.starpiece.typen.core.rendering.ViewportPivot
 import com.starpiece.typen.core.ui.components.ModalCardDismissReason

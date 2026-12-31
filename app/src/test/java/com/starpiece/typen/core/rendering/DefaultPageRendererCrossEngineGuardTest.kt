@@ -2,22 +2,22 @@ package com.starpiece.typen.core.rendering
 
 import android.graphics.Canvas
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.EphemeralPage
-import com.starpiece.typen.core.document.model.FlowRange
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.model.Paragraph
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.layout.ILineBreaker
-import com.starpiece.typen.core.layout.LayoutEngineImpl
-import com.starpiece.typen.core.layout.cache.LayoutCacheConfig
-import com.starpiece.typen.core.layout.model.ParagraphLineLayout
-import com.starpiece.typen.core.layout.testing.LayoutEngineV2Fixtures
-import com.starpiece.typen.core.layout.testing.MockTextMeasurement
-import com.starpiece.typen.core.layout.testing.RegistryLineBreaker
-import com.starpiece.typen.core.layout.testing.segmentedLineLayout
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.model.EphemeralPage
+import com.starpiece.typen.document.model.FlowRange
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.model.Paragraph
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.ILineBreaker
+import com.starpiece.typen.document.layout.domain.LayoutEngineImpl
+import com.starpiece.typen.document.LayoutCacheConfig
+import com.starpiece.typen.document.ParagraphLineLayout
+import com.starpiece.typen.document.layout.domain.testing.LayoutEngineV2Fixtures
+import com.starpiece.typen.document.layout.domain.testing.MockTextMeasurement
+import com.starpiece.typen.document.layout.domain.testing.RegistryLineBreaker
+import com.starpiece.typen.document.layout.domain.testing.segmentedLineLayout
 import com.starpiece.typen.core.testing.BaseTest
-import com.starpiece.typen.core.document.geometry.PointEMU
+import com.starpiece.typen.document.PointEMU
 import io.mockk.clearMocks
 import io.mockk.mockk
 import io.mockk.verify
@@ -25,8 +25,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import com.starpiece.typen.core.document.testing.TestBodies
-import com.starpiece.typen.core.layout.testing.TestFormulaFonts
+import com.starpiece.typen.document.model.domain.testing.TestBodies
+import com.starpiece.typen.document.layout.domain.testing.TestFormulaFonts
 import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**

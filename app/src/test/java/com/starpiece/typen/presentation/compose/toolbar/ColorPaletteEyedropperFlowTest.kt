@@ -29,7 +29,7 @@ import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.core.document.stroke.HighlighterColors
+import com.starpiece.typen.document.model.domain.stroke.HighlighterColors
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.core.ui.testing.onModeHintBannerCancel
 import com.starpiece.typen.core.ui.theme.TypenTheme

@@ -1,17 +1,17 @@
 package com.starpiece.typen.domain.editor.integration
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.EphemeralPage
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.validation.DocumentValidator
-import com.starpiece.typen.core.layout.LayoutEngineImpl
-import com.starpiece.typen.core.layout.cache.LayoutCacheConfig
-import com.starpiece.typen.core.layout.testing.LayoutEngineV2Fixtures
-import com.starpiece.typen.core.layout.testing.MockMultiLineBreaker
-import com.starpiece.typen.core.layout.testing.MockSingleLineBreaker
-import com.starpiece.typen.core.layout.testing.MockTextMeasurement
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.model.EphemeralPage
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.model.DocumentValidator
+import com.starpiece.typen.document.layout.domain.LayoutEngineImpl
+import com.starpiece.typen.document.LayoutCacheConfig
+import com.starpiece.typen.document.layout.domain.testing.LayoutEngineV2Fixtures
+import com.starpiece.typen.document.layout.domain.testing.MockMultiLineBreaker
+import com.starpiece.typen.document.layout.domain.testing.MockSingleLineBreaker
+import com.starpiece.typen.document.layout.domain.testing.MockTextMeasurement
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.CursorTarget
 import com.starpiece.typen.domain.editor.DefaultUndoStack
@@ -23,8 +23,8 @@ import com.starpiece.typen.domain.editor.MoveGranularity
 import com.starpiece.typen.domain.editor.Selection
 import org.junit.Before
 import org.junit.Test
-import com.starpiece.typen.core.layout.testing.TestFormulaFonts
-import com.starpiece.typen.core.layout.DefaultElementPageTranslation
+import com.starpiece.typen.document.layout.domain.testing.TestFormulaFonts
+import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
 import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
@@ -93,7 +93,7 @@ class EditorEngineImplRealLayoutEngineSelectionDeleteIntegrationTest {
      * `ExtendSelection(Down)` 3회를 연속 dispatch해 첫 자식 밴드(idx `[4,8)`) 안("P5", idx4)까지
      * 선택을 늘린 뒤 `DeleteSelection` 을 dispatch한다.
      *
-     * 삭제는 "P2" head("P")와 "P5" tail("5")를 "P2" 의 [com.starpiece.typen.core.document.model.ParagraphId]
+     * 삭제는 "P2" head("P")와 "P5" tail("5")를 "P2" 의 [com.starpiece.typen.document.ParagraphId]
      * 로 접합하고, 선택 밖("P1"·"P6~P10")은 완전히 무변동으로 보존하며, 밴드 밖 문단 수만큼
      * (`10 → 7`) paragraph 가 줄어 자식 chain 이 재계산(밴드 3개 `[4,7)`으로 수렴)된다 — 총
      * 페이지 수도 `3(parent+자식2) → 2(parent+자식1)`로 줄어든다.
@@ -259,7 +259,7 @@ class EditorEngineImplRealLayoutEngineSelectionDeleteIntegrationTest {
     /**
      * parent fit 경계가 문단 중간(char 20)에서 끝나는 문서에서 parent 자기 fit 안(offset 5)의
      * 커서로 `SelectPageText` 를 dispatch하면 focus 는 그 경계 offset(20) 그대로다 — 그
-     * 경계 tuple 자체는 [com.starpiece.typen.core.layout.LayoutEngine.resolveCaretPosition]
+     * 경계 tuple 자체는 [com.starpiece.typen.document.LayoutEngine.resolveCaretPosition]
      * 규약상 후행(자식) 페이지로 해상되지만, `canSelectPageText` 는 anchorPoint(=선택 시작점)
      * 기준으로 재질의하므로 "이미 전부 선택됨" 을 정확히 판정한다(editor Spec §24.8).
      */

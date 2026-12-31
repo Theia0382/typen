@@ -3,9 +3,9 @@ package com.starpiece.typen.core.rendering.image.cache
 import android.graphics.Bitmap
 import android.graphics.Color
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.body.MediaBody
-import com.starpiece.typen.core.document.body.MemoryBodyStore
-import com.starpiece.typen.core.document.image.MediaBytes
+import com.starpiece.typen.document.MediaBody
+import com.starpiece.typen.document.model.domain.body.MemoryBodyStore
+import com.starpiece.typen.document.MediaBytes
 import com.starpiece.typen.core.testing.BaseTest
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -13,7 +13,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.ByteArrayOutputStream
-import com.starpiece.typen.core.document.body.BodyKeyInterner
+import com.starpiece.typen.document.BodyKeyInterner
 
 /** 지금 편집 세션의 해제([ImageBitmapCache.release])는 캐시한 비트맵을 모두 놓는다 — 같은 원본 키의 다음 조회는 다시 디코딩한다. */
 @RunWith(RobolectricTestRunner::class)

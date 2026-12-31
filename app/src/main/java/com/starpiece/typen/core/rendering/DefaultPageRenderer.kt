@@ -2,21 +2,21 @@ package com.starpiece.typen.core.rendering
 
 import android.graphics.Canvas
 import android.graphics.RectF
-import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.ElementId
-import com.starpiece.typen.core.document.model.ImageElement
-import com.starpiece.typen.core.document.model.Page
-import com.starpiece.typen.core.document.model.PageElement
-import com.starpiece.typen.core.document.model.PageSettings
-import com.starpiece.typen.core.document.model.Paragraph
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.model.ShapeElement
-import com.starpiece.typen.core.document.model.StrokeElement
-import com.starpiece.typen.core.layout.PageTextLayout
-import com.starpiece.typen.core.layout.model.PageTextSlice
-import com.starpiece.typen.core.layout.model.ParagraphSliceEntry
+import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.RectEMU
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.model.ImageElement
+import com.starpiece.typen.document.model.Page
+import com.starpiece.typen.document.model.PageElement
+import com.starpiece.typen.document.PageSettings
+import com.starpiece.typen.document.model.Paragraph
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.model.ShapeElement
+import com.starpiece.typen.document.model.StrokeElement
+import com.starpiece.typen.document.PageTextLayout
+import com.starpiece.typen.document.PageTextSlice
+import com.starpiece.typen.document.ParagraphSliceEntry
 
 /**
  * [PageRenderer] 의 표준 구현 — Renderer spec §3.3 / §11.2 정합.
@@ -295,10 +295,10 @@ class DefaultPageRenderer(
      *
      * # 합성 순서
      *
-     * 겹침 층([com.starpiece.typen.core.document.model.StackingTier] zOrder 값) 오름차순
+     * 겹침 층([com.starpiece.typen.document.StackingTier] zOrder 값) 오름차순
      * — 같은 층 안 element 들은 입력 list 순서를 그대로 보존한다(stable sort). 순서의 유일
      * 권위는 [PageElement.inCompositionOrder] 하나이며 (Renderer spec §4.3 참고), hit
-     * test([com.starpiece.typen.core.layout.LayoutEngine.hitTestOverlay])도 이 순서의
+     * test([com.starpiece.typen.document.LayoutEngine.hitTestOverlay])도 이 순서의
      * 역순을 쓴다.
      *
      * # dirtyRect culling

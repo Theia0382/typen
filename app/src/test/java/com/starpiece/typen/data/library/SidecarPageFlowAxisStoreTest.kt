@@ -2,7 +2,7 @@ package com.starpiece.typen.data.library
 
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.layout.PageFlowAxis
+import com.starpiece.typen.viewport.PageFlowAxis
 import com.starpiece.typen.files.adapter.local.LocalFileManager
 import com.starpiece.typen.core.testing.BaseTest
 import kotlinx.coroutines.test.runTest

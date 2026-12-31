@@ -1,11 +1,11 @@
 package com.starpiece.typen.domain.image
 
-import com.starpiece.typen.core.document.body.ImageLod
-import com.starpiece.typen.core.document.body.MediaBodyKey
-import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.core.document.model.ElementId
-import com.starpiece.typen.core.document.model.ImageElement
-import com.starpiece.typen.core.document.model.StackingTier
+import com.starpiece.typen.document.ImageLod
+import com.starpiece.typen.document.MediaBodyKey
+import com.starpiece.typen.document.RectEMU
+import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.model.ImageElement
+import com.starpiece.typen.document.StackingTier
 
 /**
  * [ImageEngine] 의 표준 구현 — Page-First Domain Model.

@@ -1,49 +1,49 @@
 package com.starpiece.typen.data.library
 
-import com.starpiece.typen.core.document.body.BodyOrigins
+import com.starpiece.typen.document.BodyOrigins
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.testing.openDocumentForTest
-import com.starpiece.typen.core.layout.LayoutEngineImpl
-import com.starpiece.typen.core.layout.ViewportAnchor
-import com.starpiece.typen.core.layout.cache.LayoutCacheConfig
-import com.starpiece.typen.core.layout.testing.LayoutEngineV2Fixtures
-import com.starpiece.typen.core.layout.testing.MockSingleLineBreaker
-import com.starpiece.typen.core.layout.testing.MockTextMeasurement
+import com.starpiece.typen.document.model.domain.testing.openDocumentForTest
+import com.starpiece.typen.document.layout.domain.LayoutEngineImpl
+import com.starpiece.typen.viewport.ViewportAnchor
+import com.starpiece.typen.document.LayoutCacheConfig
+import com.starpiece.typen.document.layout.domain.testing.LayoutEngineV2Fixtures
+import com.starpiece.typen.document.layout.domain.testing.MockSingleLineBreaker
+import com.starpiece.typen.document.layout.domain.testing.MockTextMeasurement
 import com.starpiece.typen.files.adapter.local.LocalFileManager
-import com.starpiece.typen.core.storage.repository.LocalDocumentRepository
-import com.starpiece.typen.core.storage.serializer.OpenMode
-import com.starpiece.typen.core.storage.serializer.typen.TypenDocumentSerializer
-import com.starpiece.typen.core.storage.serializer.typen.TypenFormat
-import com.starpiece.typen.core.storage.testing.FormatDetectorTestFixtures
-import com.starpiece.typen.core.storage.testing.ImportFixtureFiles
-import com.starpiece.typen.core.storage.testing.deserializeDocument
-import com.starpiece.typen.core.storage.testing.serialize
-import com.starpiece.typen.core.storage.testing.testTypenSerializer
+import com.starpiece.typen.document.storage.adapter.typen.repository.LocalDocumentRepository
+import com.starpiece.typen.document.OpenMode
+import com.starpiece.typen.document.storage.adapter.typen.serializer.typen.TypenDocumentSerializer
+import com.starpiece.typen.document.storage.adapter.typen.serializer.typen.TypenFormat
+import com.starpiece.typen.document.storage.adapter.typen.testing.FormatDetectorTestFixtures
+import com.starpiece.typen.document.storage.adapter.typen.testing.ImportFixtureFiles
+import com.starpiece.typen.document.storage.adapter.typen.testing.deserializeDocument
+import com.starpiece.typen.document.storage.adapter.typen.testing.serialize
+import com.starpiece.typen.document.storage.adapter.typen.testing.testTypenSerializer
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.data.library.index.LibraryIndexFile
 import com.starpiece.typen.data.library.index.LibraryIndexStore
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.DocumentId
-import com.starpiece.typen.core.document.model.DocumentMetadata
-import com.starpiece.typen.core.document.model.EphemeralPage
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.model.PageSettings
-import com.starpiece.typen.core.document.model.Paragraph
-import com.starpiece.typen.core.document.model.ParagraphFormat
-import com.starpiece.typen.core.document.model.ParagraphId
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.model.Run
-import com.starpiece.typen.core.document.model.RunId
-import com.starpiece.typen.core.document.model.TextFlow
-import com.starpiece.typen.core.document.model.TextFormat
-import com.starpiece.typen.core.document.repository.DocumentRepository
-import com.starpiece.typen.core.document.validation.DocumentValidator
-import com.starpiece.typen.core.document.exception.CorruptedContainerException
-import com.starpiece.typen.core.document.exception.DeserializationException
-import com.starpiece.typen.core.document.exception.FileNotFoundException
-import com.starpiece.typen.core.document.exception.InputTooLargeException
-import com.starpiece.typen.core.document.exception.InvalidTypenFormatException
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.DocumentId
+import com.starpiece.typen.document.DocumentMetadata
+import com.starpiece.typen.document.model.EphemeralPage
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.PageSettings
+import com.starpiece.typen.document.model.Paragraph
+import com.starpiece.typen.document.ParagraphFormat
+import com.starpiece.typen.document.ParagraphId
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.model.Run
+import com.starpiece.typen.document.RunId
+import com.starpiece.typen.document.model.TextFlow
+import com.starpiece.typen.document.TextFormat
+import com.starpiece.typen.document.DocumentRepository
+import com.starpiece.typen.document.model.DocumentValidator
+import com.starpiece.typen.document.CorruptedContainerException
+import com.starpiece.typen.document.DeserializationException
+import com.starpiece.typen.document.FileNotFoundException
+import com.starpiece.typen.document.InputTooLargeException
+import com.starpiece.typen.document.InvalidTypenFormatException
 import com.starpiece.typen.domain.export.PdfExporter
 import com.starpiece.typen.domain.library.fixtures.InMemoryPageFlowAxisStore
 import com.starpiece.typen.domain.library.fixtures.InMemoryViewportAnchorStore
@@ -98,16 +98,16 @@ import com.starpiece.typen.export
 import com.starpiece.typen.generate
 import com.starpiece.typen.record
 import com.starpiece.typen.saveDocument
-import com.starpiece.typen.core.document.body.BodyLookup
-import com.starpiece.typen.core.document.repository.OpenedDocument
-import com.starpiece.typen.core.document.body.MemoryBodyStore
-import com.starpiece.typen.core.layout.testing.TestFormulaFonts
+import com.starpiece.typen.document.BodyLookup
+import com.starpiece.typen.document.model.OpenedDocument
+import com.starpiece.typen.document.model.domain.body.MemoryBodyStore
+import com.starpiece.typen.document.layout.domain.testing.TestFormulaFonts
 import com.starpiece.typen.files.adapter.local.AndroidStorageFailureClassifier
 import com.starpiece.typen.testing.testFileManager
 import com.starpiece.typen.testing.testLibraryFiles
-import com.starpiece.typen.core.storage.serializer.typen.ContainerCodecs
-import com.starpiece.typen.core.storage.serializer.typen.DefaultFormatDetector
-import com.starpiece.typen.core.storage.serializer.typen.DefaultTypenImportInspector
+import com.starpiece.typen.document.storage.adapter.typen.serializer.typen.ContainerCodecs
+import com.starpiece.typen.document.storage.adapter.typen.serializer.typen.DefaultFormatDetector
+import com.starpiece.typen.document.storage.adapter.typen.serializer.typen.DefaultTypenImportInspector
 import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
@@ -142,7 +142,7 @@ import com.starpiece.typen.platform.logging.api.NoOpLogger
  *
  * - [LocalFileManager]: 실제 인스턴스 (Robolectric Context)
  * - [TypenDocumentSerializer]: 실제 인스턴스 (manifest displayName 검증 위해)
- * - [DocumentRepository]: 실제 [com.starpiece.typen.core.storage.repository.LocalDocumentRepository] 또는 MockK
+ * - [DocumentRepository]: 실제 [com.starpiece.typen.document.storage.adapter.typen.repository.LocalDocumentRepository] 또는 MockK
  * - T1~T12 호환을 위해 MockK 유지하되, .typen serialize 호출은 별도 처리
  * - [LibraryIndexStore]: 실제 인스턴스
  * - [CoroutineScope]: `CoroutineScope(SupervisorJob() + Dispatchers.IO)` (테스트용)
@@ -998,7 +998,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  // baseDir 을 readonly 로 만들어 writeAtomic 실패 유도 — Robolectric 환경에서는 어렵다.
  // 대신 documentRepository.createDocument 가 throw 하도록 변경.
  coEvery { documentRepository.createDocument() } throws
- com.starpiece.typen.core.document.exception.IOException("simulated create failure")
+ com.starpiece.typen.document.IOException("simulated create failure")
 
  var thrown: Throwable? = null
  try {
@@ -2024,7 +2024,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  while (entry != null) {
  if (entry.name == TypenFormat.MANIFEST_ENTRY_NAME) {
  return manifestJson.decodeFromString(
- com.starpiece.typen.core.storage.serializer.typen.TypenManifest.serializer(),
+ com.starpiece.typen.document.TypenManifest.serializer(),
  zip.readBytes().decodeToString(),
  ).displayName
  }

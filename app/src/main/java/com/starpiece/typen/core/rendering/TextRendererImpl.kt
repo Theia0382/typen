@@ -2,14 +2,14 @@ package com.starpiece.typen.core.rendering
 
 import android.graphics.Canvas
 import android.graphics.Paint
-import com.starpiece.typen.core.document.geometry.CoordinateSystem
-import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.document.model.Paragraph
-import com.starpiece.typen.core.layout.model.LineInfo
-import com.starpiece.typen.core.layout.model.LineSegment
-import com.starpiece.typen.core.layout.model.ParagraphLineLayout
-import com.starpiece.typen.core.typography.PaintPool
-import com.starpiece.typen.core.typography.PaintPoolRole
+import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.model.Paragraph
+import com.starpiece.typen.document.LineInfo
+import com.starpiece.typen.document.LineSegment
+import com.starpiece.typen.document.ParagraphLineLayout
+import com.starpiece.typen.typography.adapter.android.PaintPool
+import com.starpiece.typen.typography.PaintPoolRole
 
 /**
  * [TextRenderer] 의 표준 구현.
@@ -31,10 +31,10 @@ import com.starpiece.typen.core.typography.PaintPoolRole
  * 3. **baseline 산출** — 각 line 의 `currentTopY + line.baselineOffset (EMU → pixel)` — baselineOffset 은
  *    줄 간격으로 늘어난 공간([LineInfo.leading], 줄 박스 위쪽)을 포함하므로 글자가 줄 박스 아래쪽에 놓인다.
  * 4. **줄 시작 X** — `paragraphLeftX + emuToPixel(line.startX)`. 정렬 · 첫 줄 들여쓰기는 도메인의
- *    줄 가로 배치([com.starpiece.typen.core.layout.engine.LineHorizontalPlacement])가 [LineInfo.startX]
+ *    줄 가로 배치([com.starpiece.typen.document.layout.domain.engine.LineHorizontalPlacement])가 [LineInfo.startX]
  *    에 이미 실어 두었다 — 렌더러는 정렬 산식을 갖지 않으며, caret · 선택 · hit test 가 같은 값을 쓴다.
  * 5. **segment 단위 렌더링** — 양쪽 정렬 간격이 없는 줄은 각
- *    [com.starpiece.typen.core.layout.model.LineSegment] 를 [PaintPool.acquirePaint] 의 Paint 로
+ *    [com.starpiece.typen.document.LineSegment] 를 [PaintPool.acquirePaint] 의 Paint 로
  *    [Canvas.drawText] 한 번에 그리고 `widthEMU` 만큼 전진한다(밑줄 · 취소선은 Paint 플래그).
  * 6. **양쪽 정렬 줄** ([LineInfo.justifyGap] > 0) — 분배 단위([LineInfo.justifyUnitStarts] 가 경계)마다
  *    따로 그린다. 단위 `u` 의 X = 줄 시작 X + 그 segment 시작까지의 `widthEMU` 합(px) + segment 안 앞 단위들의
@@ -43,7 +43,7 @@ import com.starpiece.typen.core.typography.PaintPoolRole
  *    밑줄 · 취소선은 [PaintPool.decorationLines] 의 치수로 segment 의 시각 구간(첫 단위 X ~ 다음 segment
  *    시작 X, 마지막 segment 는 줄 시각 끝)에 사각형 하나로 긋는다 — 간격 위로 장식이 이어진다.
  * 7. **다음 line advance** — `currentTopY += line.lineHeight (EMU → pixel)`.
- * 8. **수식 segment** ([com.starpiece.typen.core.layout.model.LineSegment.formula]) — 두 경로 모두
+ * 8. **수식 segment** ([com.starpiece.typen.document.LineSegment.formula]) — 두 경로 모두
  *    대체 문자를 그리지 않는다. 상자에 결과가 있으면 [formulaRenderer] 로 segment X · 줄 baseline 에 그리고(색 = 그
  *    Run 의 글자 색), 결과가 없으면(조판 전 · 실패 · 무효) 자리 표지 문자열을 자리 표지 서식 + 오류 색 · 밑줄로 그린다.
  *    수식 위에는 밑줄 · 취소선을 긋지 않는다 — 수식에 쓰는 서식은 글자 크기 · 색뿐이다(ADR-0281).

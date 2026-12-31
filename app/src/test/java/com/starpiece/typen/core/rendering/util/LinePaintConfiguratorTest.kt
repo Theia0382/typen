@@ -3,10 +3,10 @@ package com.starpiece.typen.core.rendering.util
 import android.graphics.DashPathEffect
 import android.graphics.Paint
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.shape.LineCap
-import com.starpiece.typen.core.document.shape.LineDash
-import com.starpiece.typen.core.document.shape.LineJoin
-import com.starpiece.typen.core.document.shape.LineStyle
+import com.starpiece.typen.document.LineCap
+import com.starpiece.typen.document.LineDash
+import com.starpiece.typen.document.LineJoin
+import com.starpiece.typen.document.LineStyle
 import com.starpiece.typen.core.testing.BaseTest
 import org.junit.Test
 import org.junit.runner.RunWith

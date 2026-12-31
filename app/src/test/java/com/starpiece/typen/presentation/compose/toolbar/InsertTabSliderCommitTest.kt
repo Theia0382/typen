@@ -22,11 +22,11 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.image.ImageStyle
-import com.starpiece.typen.core.document.shape.FillStyle
-import com.starpiece.typen.core.document.shape.LineStyle
-import com.starpiece.typen.core.document.shape.ShapeStyle
-import com.starpiece.typen.core.document.shape.ShapeType
+import com.starpiece.typen.document.ImageStyle
+import com.starpiece.typen.document.FillStyle
+import com.starpiece.typen.document.LineStyle
+import com.starpiece.typen.document.ShapeStyle
+import com.starpiece.typen.document.ShapeType
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.core.ui.theme.TypenTheme
 import com.starpiece.typen.presentation.input.InputMode

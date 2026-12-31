@@ -1,6 +1,6 @@
 package com.starpiece.typen.domain.library.fixtures
 
-import com.starpiece.typen.core.layout.PageFlowAxis
+import com.starpiece.typen.viewport.PageFlowAxis
 import com.starpiece.typen.domain.library.repository.PageFlowAxisStore
 import java.util.concurrent.ConcurrentHashMap
 

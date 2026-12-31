@@ -7,7 +7,7 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
-import com.starpiece.typen.core.layout.DefaultElementPageTranslation
+import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
 
 /**
  * 단위 테스트 — [com.starpiece.typen.domain.editor.engine.UndoHistory.undo] / [com.starpiece.typen.domain.editor.engine.UndoHistory.redo] 가 복원하는 selection 이

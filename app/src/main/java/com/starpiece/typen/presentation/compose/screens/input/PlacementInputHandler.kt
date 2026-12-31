@@ -1,8 +1,8 @@
 package com.starpiece.typen.presentation.compose.screens.input
 
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.layout.model.PointPx
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.viewport.PointPx
 
 /**
  * 이미지 배치 모드의 고스트 끌기.

@@ -1,8 +1,8 @@
 package com.starpiece.typen.presentation.compose.screens.editor
 
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.layout.LayoutEngine
-import com.starpiece.typen.core.layout.PageFlowAxis
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.LayoutEngine
+import com.starpiece.typen.viewport.PageFlowAxis
 import com.starpiece.typen.core.rendering.ImageRenderer
 import com.starpiece.typen.core.rendering.InputCoordinateResolver
 import com.starpiece.typen.core.rendering.RenderingPipeline
@@ -12,7 +12,7 @@ import com.starpiece.typen.core.rendering.ViewportCalculator
 import com.starpiece.typen.core.rendering.image.cache.ScreenOriginalBitmaps
 import org.koin.core.qualifier.Qualifier
 import org.koin.core.qualifier.named
-import com.starpiece.typen.core.layout.ElementPagePlacement
+import com.starpiece.typen.document.ElementPagePlacement
 
 /**
  * Editor 모듈의 공유 의존성

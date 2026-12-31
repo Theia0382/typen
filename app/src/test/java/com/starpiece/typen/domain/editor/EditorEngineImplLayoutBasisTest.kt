@@ -1,18 +1,18 @@
 package com.starpiece.typen.domain.editor
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.model.ParagraphId
-import com.starpiece.typen.core.layout.LayoutEngine
-import com.starpiece.typen.core.layout.model.SelectionFragment
-import com.starpiece.typen.core.layout.model.TextHitResult
+import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.RectEMU
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.ParagraphId
+import com.starpiece.typen.document.LayoutEngine
+import com.starpiece.typen.document.SelectionFragment
+import com.starpiece.typen.document.TextHitResult
 import com.starpiece.typen.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.typen.domain.editor.fixtures.StubLayoutEngine
 import org.junit.Test
-import com.starpiece.typen.core.layout.DefaultElementPageTranslation
+import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
 
 /**
  * 좌표 명령이 실은 해석 기준 문서([LayoutBasis])가 편집 엔진의 실행부까지 가는지 — 커서 이동([CursorTarget.Coordinate]),

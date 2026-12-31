@@ -1,19 +1,19 @@
 package com.starpiece.typen.core.rendering
 
-import com.starpiece.typen.core.document.body.Body
-import com.starpiece.typen.core.document.body.BodyKey
-import com.starpiece.typen.core.document.body.BodyLookup
-import com.starpiece.typen.core.document.body.BodyUnavailableException
-import com.starpiece.typen.core.document.body.MediaBody
-import com.starpiece.typen.core.document.body.MediaBodyKey
-import com.starpiece.typen.core.document.body.StrokeBody
-import com.starpiece.typen.core.document.body.StrokeBodyKey
-import com.starpiece.typen.core.document.body.StrokePointSource
-import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.document.model.ImageElement
-import com.starpiece.typen.core.document.model.Page
-import com.starpiece.typen.core.document.model.ShapeElement
-import com.starpiece.typen.core.document.model.StrokeElement
+import com.starpiece.typen.document.Body
+import com.starpiece.typen.document.BodyKey
+import com.starpiece.typen.document.BodyLookup
+import com.starpiece.typen.document.BodyUnavailableException
+import com.starpiece.typen.document.MediaBody
+import com.starpiece.typen.document.MediaBodyKey
+import com.starpiece.typen.document.StrokeBody
+import com.starpiece.typen.document.StrokeBodyKey
+import com.starpiece.typen.document.StrokePointSource
+import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.model.ImageElement
+import com.starpiece.typen.document.model.Page
+import com.starpiece.typen.document.model.ShapeElement
+import com.starpiece.typen.document.model.StrokeElement
 import java.util.IdentityHashMap
 
 /**

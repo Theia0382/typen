@@ -3,7 +3,7 @@ package com.starpiece.typen.data.preferences
 import com.starpiece.typen.domain.preferences.DefaultPageFlowAxisPolicy
 import com.starpiece.typen.domain.preferences.RotationSnapPolicy
 import kotlinx.serialization.Serializable
-import com.starpiece.typen.core.layout.PageFlowAxis
+import com.starpiece.typen.viewport.PageFlowAxis
 
 /**
  * 사용자 설정 파일(`user_preferences.json`)의 wire 레코드다.

@@ -2,7 +2,7 @@ package com.starpiece.typen.presentation.compose.screens.input
 
 import com.starpiece.typen.BuildConfig
 import com.starpiece.typen.application.viewmodel.ShapeViewModel
-import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.document.PageId
 import com.starpiece.typen.core.rendering.PageLocalHit
 import com.starpiece.typen.platform.logging.android.AndroidLogger
 import com.starpiece.typen.presentation.gesture.FingerPenTouch

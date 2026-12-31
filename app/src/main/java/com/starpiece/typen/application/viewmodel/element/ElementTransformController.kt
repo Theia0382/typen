@@ -1,20 +1,20 @@
 package com.starpiece.typen.application.viewmodel.element
 
 import com.starpiece.typen.application.viewmodel.EditorViewModel
-import com.starpiece.typen.core.document.OverlayReorder
-import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.core.document.geometry.Vec2
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.ElementId
-import com.starpiece.typen.core.document.model.PageElement
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.layout.ElementPagePlacement
-import com.starpiece.typen.core.layout.PageSides
-import com.starpiece.typen.core.layout.WallSlide
-import com.starpiece.typen.core.layout.crop.CropRotationDrag
-import com.starpiece.typen.core.layout.crop.ImageCropGeometry
-import com.starpiece.typen.core.layout.model.HandlePosition
+import com.starpiece.typen.document.OverlayReorder
+import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.RectEMU
+import com.starpiece.typen.document.Vec2
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.model.PageElement
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.ElementPagePlacement
+import com.starpiece.typen.document.PageSides
+import com.starpiece.typen.document.WallSlide
+import com.starpiece.typen.document.CropRotationDrag
+import com.starpiece.typen.document.ImageCropGeometry
+import com.starpiece.typen.document.HandlePosition
 import com.starpiece.typen.domain.editor.EditorCommand
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,8 +26,8 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlin.reflect.KClass
-import com.starpiece.typen.core.document.image.ImageCrop
-import com.starpiece.typen.core.document.geometry.ElementTransform
+import com.starpiece.typen.document.ImageCrop
+import com.starpiece.typen.document.ElementTransform
 
 /**
  * element(Image/Shape) 공통 조작 SSoT — 선택 상태 + 조작 라이프사이클 + dispatch 환류.
@@ -197,7 +197,7 @@ class ElementTransformController<E : PageElement>(
      *
      * 막힌 변은 포인터를 그대로 따른 후보(벽 적용 전)가 넘는 벽의 변이다([ElementPagePlacement] 가 판정): 이동([move] ·
      * [rebaseOwner])은 clamp 전 위치([dragIntent])의 잉크 경계로 [ElementPagePlacement.blockedSides], 리사이즈 · crop 마크
-     * ([resize] · [crop])는 벽 따라 미끄러짐 결과의 [com.starpiece.typen.core.layout.WallSlide.blocked], 자르기 모드
+     * ([resize] · [crop])는 벽 따라 미끄러짐 결과의 [com.starpiece.typen.document.WallSlide.blocked], 자르기 모드
      * crop rect 이동([translateCrop])은 페이지 영역이 결과를 바꿨을 때만 source 안만 지킨 자리의 잉크 경계로
      * [ElementPagePlacement.blockedSides] 다(source 끝에만 막히면 null). 회전은 조작 중 막지 않으므로 null 이다.
      *

@@ -1,22 +1,22 @@
 package com.starpiece.typen.data.library
 
-import com.starpiece.typen.core.document.format.MediaFormat
-import com.starpiece.typen.core.document.testing.createPermanentPage
+import com.starpiece.typen.document.MediaFormat
+import com.starpiece.typen.document.model.domain.testing.createPermanentPage
 import com.starpiece.typen.files.FileManager
 import com.starpiece.typen.files.adapter.local.LocalFileManager
-import com.starpiece.typen.core.storage.repository.LocalDocumentRepository
-import com.starpiece.typen.core.storage.serializer.typen.TypenDocumentSerializer
-import com.starpiece.typen.core.storage.serializer.typen.TypenFormat
-import com.starpiece.typen.core.storage.serializer.typen.TypenImportInspector
-import com.starpiece.typen.core.storage.serializer.typen.TypenManifest
-import com.starpiece.typen.core.storage.testing.SessionProbe
-import com.starpiece.typen.core.storage.testing.Typen27TestWriter
-import com.starpiece.typen.core.storage.testing.entryChecksum
-import com.starpiece.typen.core.storage.testing.strokesEntryName
-import com.starpiece.typen.core.storage.testing.testTypenSerializer
+import com.starpiece.typen.document.storage.adapter.typen.repository.LocalDocumentRepository
+import com.starpiece.typen.document.storage.adapter.typen.serializer.typen.TypenDocumentSerializer
+import com.starpiece.typen.document.storage.adapter.typen.serializer.typen.TypenFormat
+import com.starpiece.typen.document.TypenImportInspector
+import com.starpiece.typen.document.TypenManifest
+import com.starpiece.typen.document.storage.adapter.typen.testing.SessionProbe
+import com.starpiece.typen.document.storage.adapter.typen.testing.Typen27TestWriter
+import com.starpiece.typen.document.storage.adapter.typen.testing.entryChecksum
+import com.starpiece.typen.document.storage.adapter.typen.testing.strokesEntryName
+import com.starpiece.typen.document.storage.adapter.typen.testing.testTypenSerializer
 import com.starpiece.typen.core.testing.BaseTest
-import com.starpiece.typen.core.document.exception.CorruptedContainerException
-import com.starpiece.typen.core.document.exception.DeserializationException
+import com.starpiece.typen.document.CorruptedContainerException
+import com.starpiece.typen.document.DeserializationException
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -27,28 +27,28 @@ import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.data.library.index.LibraryIndexStore
 import com.starpiece.typen.data.library.thumbnail.LibraryThumbnailLifecycle
-import com.starpiece.typen.core.document.body.BodyLookup
-import com.starpiece.typen.core.document.body.BodyOrigins
-import com.starpiece.typen.core.document.body.BodyStore
-import com.starpiece.typen.core.document.body.BodyUnavailableException
-import com.starpiece.typen.core.document.body.ImageLod
-import com.starpiece.typen.core.document.body.MediaBody
-import com.starpiece.typen.core.document.body.MemoryBodyStore
-import com.starpiece.typen.core.document.body.StrokeBody
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.DocumentId
-import com.starpiece.typen.core.document.model.ElementId
-import com.starpiece.typen.core.document.model.ImageElement
-import com.starpiece.typen.core.document.model.PageElement
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.model.StrokeElement
-import com.starpiece.typen.core.document.repository.DocumentRepository
-import com.starpiece.typen.core.document.repository.OpenedDocument
+import com.starpiece.typen.document.BodyLookup
+import com.starpiece.typen.document.BodyOrigins
+import com.starpiece.typen.document.BodyStore
+import com.starpiece.typen.document.BodyUnavailableException
+import com.starpiece.typen.document.ImageLod
+import com.starpiece.typen.document.MediaBody
+import com.starpiece.typen.document.model.domain.body.MemoryBodyStore
+import com.starpiece.typen.document.StrokeBody
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.DocumentId
+import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.model.ImageElement
+import com.starpiece.typen.document.model.PageElement
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.model.StrokeElement
+import com.starpiece.typen.document.DocumentRepository
+import com.starpiece.typen.document.model.OpenedDocument
 import com.starpiece.typen.domain.export.PdfExporter
-import com.starpiece.typen.core.document.stroke.PenType
-import com.starpiece.typen.core.document.stroke.StrokePoint
-import com.starpiece.typen.core.document.image.MediaBytes
-import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.document.PenType
+import com.starpiece.typen.document.StrokePoint
+import com.starpiece.typen.document.MediaBytes
+import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.domain.library.fixtures.InMemoryPageFlowAxisStore
 import com.starpiece.typen.domain.library.fixtures.InMemoryViewportAnchorStore
 import com.starpiece.typen.domain.library.model.LibraryItem
@@ -88,11 +88,11 @@ import com.starpiece.typen.testing.testFileManager
 import com.starpiece.typen.testing.testLibraryFiles
 import com.starpiece.typen.files.FileOperationException
 import kotlinx.coroutines.CoroutineExceptionHandler
-import com.starpiece.typen.core.document.body.BodyKey
-import com.starpiece.typen.core.document.body.ArrayStrokeLod
-import com.starpiece.typen.core.storage.serializer.typen.ContainerCodecs
-import com.starpiece.typen.core.storage.serializer.typen.DefaultFormatDetector
-import com.starpiece.typen.core.storage.serializer.typen.DefaultTypenImportInspector
+import com.starpiece.typen.document.BodyKey
+import com.starpiece.typen.document.model.domain.body.ArrayStrokeLod
+import com.starpiece.typen.document.storage.adapter.typen.serializer.typen.ContainerCodecs
+import com.starpiece.typen.document.storage.adapter.typen.serializer.typen.DefaultFormatDetector
+import com.starpiece.typen.document.storage.adapter.typen.serializer.typen.DefaultTypenImportInspector
 
 /**
  * Library 저장소 · 복구 저장소가 편집 세션 저장소(3.x 판 지연 세션)를 다루는 방식 — 끌어올림, 재결선, 열린 핸들로 읽기,
@@ -213,7 +213,7 @@ class LibrarySessionWiringTest : BaseTest() {
         assertThat(absolute(session.bodies.require(kept.body), kept)).isEqualTo(pointsA2)
         assertThat(after.entryReads).isEqualTo(readsBefore)
         assertThat((session.bodies as BodyOrigins).originOf(added.body))
-            .isInstanceOf(com.starpiece.typen.core.document.body.BodyOrigin.InMemory::class.java)
+            .isInstanceOf(com.starpiece.typen.document.BodyOrigin.InMemory::class.java)
         session.close()
     }
 
@@ -731,16 +731,16 @@ class LibrarySessionWiringTest : BaseTest() {
 
     /** [item] 파일을 새 세션으로 연 문서(원본은 읽지 않는다). */
     private fun reopen(item: LibraryItem): Document =
-        serializer.open(File(item.sourceUri), com.starpiece.typen.core.storage.serializer.OpenMode.EDIT).use { it.document }
+        serializer.open(File(item.sourceUri), com.starpiece.typen.document.OpenMode.EDIT).use { it.document }
 
     private suspend fun requireFresh(item: LibraryItem, stroke: StrokeElement): StrokeBody =
-        serializer.open(File(item.sourceUri), com.starpiece.typen.core.storage.serializer.OpenMode.EDIT).use { opened ->
+        serializer.open(File(item.sourceUri), com.starpiece.typen.document.OpenMode.EDIT).use { opened ->
             opened.bodies.require(strokesOf(opened.document).single { it.id == stroke.id }.body)
         }
 
     /** [item] 파일의 획 · 이미지 원본이 시드 리터럴과 같다 — 새 세션의 `require` 로(먼저 `peek` null). */
     private suspend fun assertSeedBodies(item: LibraryItem) {
-        serializer.open(File(item.sourceUri), com.starpiece.typen.core.storage.serializer.OpenMode.EDIT).use { opened ->
+        serializer.open(File(item.sourceUri), com.starpiece.typen.document.OpenMode.EDIT).use { opened ->
             assertBodies(opened)
         }
     }

@@ -1,8 +1,8 @@
 package com.starpiece.typen.presentation.compose.screens.editor
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.repository.OpenedDocument
-import com.starpiece.typen.core.layout.PageFlowAxis
+import com.starpiece.typen.document.model.OpenedDocument
+import com.starpiece.typen.viewport.PageFlowAxis
 import com.starpiece.typen.domain.library.model.LibraryItem
 import com.starpiece.typen.domain.library.repository.RecoverySnapshotMeta
 import io.mockk.mockk

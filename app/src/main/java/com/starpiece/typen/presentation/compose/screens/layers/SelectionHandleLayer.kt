@@ -10,7 +10,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import com.starpiece.typen.core.layout.model.SelectionFragment
+import com.starpiece.typen.document.SelectionFragment
 import com.starpiece.typen.core.rendering.PageViewport
 import com.starpiece.typen.domain.editor.SelectionEdge
 import com.starpiece.typen.presentation.compose.screens.model.HandleDrawSpec
@@ -21,8 +21,8 @@ import com.starpiece.typen.presentation.compose.screens.model.selectionHandleAnc
 import com.starpiece.typen.presentation.compose.screens.model.selectionHandleCircleCenter
 import com.starpiece.typen.presentation.compose.screens.model.selectionHandleDrawSpec
 import com.starpiece.typen.presentation.compose.theme.TextSelectionColors
-import com.starpiece.typen.core.layout.TransformState
-import com.starpiece.typen.core.layout.model.PointPx
+import com.starpiece.typen.viewport.TransformState
+import com.starpiece.typen.viewport.PointPx
 
 /**
  * 텍스트 선택 핸들 Layer Composable.

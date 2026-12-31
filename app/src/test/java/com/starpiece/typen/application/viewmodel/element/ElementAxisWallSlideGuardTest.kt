@@ -1,23 +1,23 @@
 package com.starpiece.typen.application.viewmodel.element
 
 import com.starpiece.typen.application.viewmodel.EditorViewModel
-import com.starpiece.typen.core.document.geometry.ElementTransform
-import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.ElementId
-import com.starpiece.typen.core.document.model.Page
-import com.starpiece.typen.core.document.model.PageElement
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.model.PageSettings
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.model.ShapeElement
-import com.starpiece.typen.core.document.shape.ShapeGeometry
-import com.starpiece.typen.core.document.shape.ShapeStyle
-import com.starpiece.typen.core.document.shape.ShapeType
-import com.starpiece.typen.core.layout.ElementPagePlacement
-import com.starpiece.typen.core.layout.model.HandlePosition
-import com.starpiece.typen.core.layout.testing.wallSlideBeforeMoveLimit
+import com.starpiece.typen.document.ElementTransform
+import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.RectEMU
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.model.Page
+import com.starpiece.typen.document.model.PageElement
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.PageSettings
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.model.ShapeElement
+import com.starpiece.typen.document.ShapeGeometry
+import com.starpiece.typen.document.ShapeStyle
+import com.starpiece.typen.document.ShapeType
+import com.starpiece.typen.document.ElementPagePlacement
+import com.starpiece.typen.document.HandlePosition
+import com.starpiece.typen.document.layout.domain.testing.wallSlideBeforeMoveLimit
 import com.starpiece.typen.core.testing.BaseTest
 import io.mockk.every
 import io.mockk.mockk
@@ -41,8 +41,8 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
-import com.starpiece.typen.core.layout.DefaultElementPagePlacement
-import com.starpiece.typen.core.layout.crop.DefaultImageCropGeometry
+import com.starpiece.typen.document.layout.domain.DefaultElementPagePlacement
+import com.starpiece.typen.document.layout.domain.crop.DefaultImageCropGeometry
 
 /**
  * 리사이즈가 벽에 닿으면 **벽 쪽으로 미는 성분만 멈추고 다른 성분은 손가락을 그대로 따른다** — 도형이 납작해져
@@ -331,8 +331,8 @@ class ElementAxisWallSlideGuardTest : BaseTest() {
             val rebuilder = ShapeElementRebuilder()
             val reference = shape.inkBoundsEmu()
             val boundsAt = { x: Long, y: Long -> rebuilder.rebuildResized(shape, handle, x, y).inkBoundsEmu() }
-            var previous: com.starpiece.typen.core.layout.WallSlide? = null
-            var rule: com.starpiece.typen.core.layout.WallSlide? = null
+            var previous: com.starpiece.typen.document.WallSlide? = null
+            var rule: com.starpiece.typen.document.WallSlide? = null
             for (p in pts) {
                 rule = wallSlideBeforeMoveLimit(p.x, p.y, reference, A4, boundsAt, previous)
                 val shown = DefaultElementPagePlacement().wallSlideDelta(p.x, p.y, reference, A4, boundsAt, previous)

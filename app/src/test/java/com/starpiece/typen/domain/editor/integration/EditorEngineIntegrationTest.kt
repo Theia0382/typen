@@ -1,8 +1,8 @@
 package com.starpiece.typen.domain.editor.integration
 
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.model.TextFormat
-import com.starpiece.typen.core.layout.exception.PromotionFailureException
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.TextFormat
+import com.starpiece.typen.document.PromotionFailureException
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.DefaultUndoStack
 import com.starpiece.typen.domain.editor.DocumentSnapshot
@@ -22,7 +22,7 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
-import com.starpiece.typen.core.layout.DefaultElementPageTranslation
+import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
 
 /**
  * EditorEngine + UndoStack 통합 시나리오 검증.

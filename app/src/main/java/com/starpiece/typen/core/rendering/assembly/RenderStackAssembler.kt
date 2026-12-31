@@ -1,8 +1,8 @@
 package com.starpiece.typen.core.rendering.assembly
 
-import com.starpiece.typen.core.layout.LayoutEngine
-import com.starpiece.typen.core.layout.LayoutEngineImpl
-import com.starpiece.typen.core.layout.engine.LineBreaker
+import com.starpiece.typen.document.LayoutEngine
+import com.starpiece.typen.document.layout.domain.LayoutEngineImpl
+import com.starpiece.typen.document.layout.domain.engine.LineBreaker
 import com.starpiece.typen.core.rendering.BackgroundRendererImpl
 import com.starpiece.typen.core.rendering.DefaultPageRenderer
 import com.starpiece.typen.core.rendering.FormulaRenderer
@@ -16,13 +16,13 @@ import com.starpiece.typen.core.rendering.handwriting.rendering.HandwritingRende
 import com.starpiece.typen.core.rendering.image.cache.ImageBitmapCache
 import com.starpiece.typen.core.rendering.image.rendering.ImageRendererImpl
 import com.starpiece.typen.core.rendering.shape.rendering.ShapeRendererImpl
-import com.starpiece.typen.core.typography.AndroidTextMeasurement
-import com.starpiece.typen.core.typography.FontResolver
-import com.starpiece.typen.core.typography.PaintPool
+import com.starpiece.typen.typography.adapter.android.AndroidTextMeasurement
+import com.starpiece.typen.typography.adapter.android.FontResolver
+import com.starpiece.typen.typography.adapter.android.PaintPool
 import com.starpiece.typen.platform.logging.api.Logger
-import com.starpiece.typen.core.document.formula.FormulaFontIdentity
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.layout.crop.ImageCropGeometry
+import com.starpiece.typen.document.FormulaFontIdentity
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.ImageCropGeometry
 
 /**
  * 렌더 스택 조립의 유일한 자리 — 측정 사슬 · 재-layout · sub-renderer 5종 · 페이지 렌더러 · 파이프라인을 한 구성으로 엮는다.

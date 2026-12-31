@@ -1,12 +1,12 @@
 package com.starpiece.typen.domain.image
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.core.testing.BaseTest
 import org.junit.Assert.assertThrows
 import org.junit.Test
-import com.starpiece.typen.core.layout.DefaultElementPagePlacement
+import com.starpiece.typen.document.layout.domain.DefaultElementPagePlacement
 
 /**
  * [ImagePlacement] 단위 테스트 — 이미지 원본 크기 환산과 삽입 사각형 산식.

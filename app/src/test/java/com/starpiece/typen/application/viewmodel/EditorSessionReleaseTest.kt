@@ -6,21 +6,21 @@ import androidx.lifecycle.ViewModelStore
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.application.autosave.AutoSaveDeps
 import com.starpiece.typen.application.autosave.SavingState
-import com.starpiece.typen.core.document.body.BodyStore
-import com.starpiece.typen.core.document.body.MemoryBodyStore
-import com.starpiece.typen.core.document.body.StrokeBody
-import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.DocumentId
-import com.starpiece.typen.core.document.model.ElementId
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.model.StrokeElement
-import com.starpiece.typen.core.document.stroke.PenType
-import com.starpiece.typen.core.document.stroke.StrokePoint
-import com.starpiece.typen.core.document.testing.createPermanentPage
-import com.starpiece.typen.core.storage.serializer.OpenMode
-import com.starpiece.typen.core.storage.testing.SessionProbe
-import com.starpiece.typen.core.storage.testing.testTypenSerializer
+import com.starpiece.typen.document.BodyStore
+import com.starpiece.typen.document.model.domain.body.MemoryBodyStore
+import com.starpiece.typen.document.StrokeBody
+import com.starpiece.typen.document.RectEMU
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.DocumentId
+import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.model.StrokeElement
+import com.starpiece.typen.document.PenType
+import com.starpiece.typen.document.StrokePoint
+import com.starpiece.typen.document.model.domain.testing.createPermanentPage
+import com.starpiece.typen.document.OpenMode
+import com.starpiece.typen.document.storage.adapter.typen.testing.SessionProbe
+import com.starpiece.typen.document.storage.adapter.typen.testing.testTypenSerializer
 import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.domain.editor.EditorEngineImpl
 import com.starpiece.typen.domain.editor.fixtures.StubLayoutEngine
@@ -45,9 +45,9 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.ByteArrayOutputStream
 import java.io.FileOutputStream
-import com.starpiece.typen.core.document.body.BodyKey
-import com.starpiece.typen.core.document.body.ArrayStrokeLod
-import com.starpiece.typen.core.layout.DefaultElementPageTranslation
+import com.starpiece.typen.document.BodyKey
+import com.starpiece.typen.document.model.domain.body.ArrayStrokeLod
+import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
 
 /**
  * 편집 세션의 수명 — ViewModel 정리는 설치된 저장소의 보유를 닫고, 화면 이탈 때 예약한 flush 는 그 뒤에 시작해도 예약 보유로
@@ -148,7 +148,7 @@ class EditorSessionReleaseTest {
     // ============================================================
 
     /** 획 하나를 담은 3.x 판 문서를 편집 모드 · 전부 적재 없이 연다. */
-    private fun openLazySession(): com.starpiece.typen.core.document.repository.OpenedDocument {
+    private fun openLazySession(): com.starpiece.typen.document.model.OpenedDocument {
         val bodies = MemoryBodyStore()
         val points = listOf(StrokePoint(1_000, 2_000, 0.5f, 100), StrokePoint(1_300, 2_600, 0.625f, 108))
         val bounds = RectEMU(1_000, 2_000, 1_301, 2_601)
@@ -173,7 +173,7 @@ class EditorSessionReleaseTest {
     }
 
     private fun viewModelOn(
-        session: com.starpiece.typen.core.document.repository.OpenedDocument,
+        session: com.starpiece.typen.document.model.OpenedDocument,
         repository: LibraryRepository,
     ): Pair<ViewModelStore, EditorViewModel> {
         val store = ViewModelStore()

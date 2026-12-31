@@ -1,8 +1,8 @@
 package com.starpiece.typen.domain.editor.engine
 
-import com.starpiece.typen.core.document.fragment.FlowFragment
-import com.starpiece.typen.core.document.model.FormulaPiece
-import com.starpiece.typen.core.document.model.TextFormat
+import com.starpiece.typen.document.FlowFragment
+import com.starpiece.typen.document.FormulaPiece
+import com.starpiece.typen.document.TextFormat
 import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.domain.editor.ExecutionOutcome
 

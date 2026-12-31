@@ -1,9 +1,9 @@
 package com.starpiece.typen.presentation.compose.screens.editor
 
-import com.starpiece.typen.core.layout.PageFlowAxis
-import com.starpiece.typen.core.layout.ViewportAnchor
-import com.starpiece.typen.core.layout.ViewportHoldAnchor
-import com.starpiece.typen.core.layout.model.MarginPreset
+import com.starpiece.typen.viewport.PageFlowAxis
+import com.starpiece.typen.viewport.ViewportAnchor
+import com.starpiece.typen.viewport.ViewportHoldAnchor
+import com.starpiece.typen.document.MarginPreset
 import com.starpiece.typen.core.rendering.FormulaRenderer
 import com.starpiece.typen.platform.logging.android.AndroidLogger
 import com.starpiece.typen.presentation.compose.screens.EditorCanvasSession
@@ -25,9 +25,9 @@ import com.starpiece.typen.application.viewmodel.RevealRequest
 import com.starpiece.typen.application.viewmodel.ViewportHoldRequest
 import com.starpiece.typen.application.viewmodel.element.ContextMenuRequest
 import com.starpiece.typen.application.viewmodel.element.ElementTransformMode
-import com.starpiece.typen.core.document.shape.ShapeType
-import com.starpiece.typen.core.document.shape.ShapeStyle
-import com.starpiece.typen.core.document.image.ImageStyle
+import com.starpiece.typen.document.ShapeType
+import com.starpiece.typen.document.ShapeStyle
+import com.starpiece.typen.document.ImageStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -89,14 +89,14 @@ import com.starpiece.typen.presentation.compose.screens.model.resolveSelectedEle
 import com.starpiece.typen.presentation.compose.screens.model.resolveShapeStyleTarget
 import com.starpiece.typen.presentation.compose.screens.model.selectedElementMenuActionsFor
 import com.starpiece.typen.domain.common.tracing.TraceSectionNames
-import com.starpiece.typen.core.document.OverlayReorder
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.ImageElement
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.model.Paragraph
-import com.starpiece.typen.core.document.model.ShapeElement
-import com.starpiece.typen.core.document.model.TextAlignment
-import com.starpiece.typen.core.document.model.TextFormat
+import com.starpiece.typen.document.OverlayReorder
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.model.ImageElement
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.model.Paragraph
+import com.starpiece.typen.document.model.ShapeElement
+import com.starpiece.typen.document.TextAlignment
+import com.starpiece.typen.document.TextFormat
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.CursorPrecedingText
 import com.starpiece.typen.domain.editor.ExecutionOutcome
@@ -125,7 +125,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import com.starpiece.typen.presentation.compose.screens.LassoMenuBinding
-import com.starpiece.typen.core.document.model.ParagraphFormat
+import com.starpiece.typen.document.ParagraphFormat
 
 /**
  * 편집 화면 조립 단위(화면 · IME 세션 · 선택 수명 · 명령 허브)의 DEBUG 로그 태그 — 실기기 검증의 로그 앵커가 이 태그로

@@ -1,6 +1,6 @@
 package com.starpiece.typen.data.library
 
-import com.starpiece.typen.core.layout.PageFlowAxis
+import com.starpiece.typen.viewport.PageFlowAxis
 import com.starpiece.typen.files.FileManager
 import com.starpiece.typen.domain.library.repository.PageFlowAxisStore
 import com.starpiece.typen.platform.logging.api.Logger

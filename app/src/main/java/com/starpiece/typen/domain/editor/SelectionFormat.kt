@@ -1,11 +1,11 @@
 package com.starpiece.typen.domain.editor
 
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.FontFamily
-import com.starpiece.typen.core.document.model.Paragraph
-import com.starpiece.typen.core.document.model.Run
-import com.starpiece.typen.core.document.model.TextAlignment
-import com.starpiece.typen.core.document.model.TextFormat
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.FontFamily
+import com.starpiece.typen.document.model.Paragraph
+import com.starpiece.typen.document.model.Run
+import com.starpiece.typen.document.TextAlignment
+import com.starpiece.typen.document.TextFormat
 
 /**
  * 선택 서식을 산출하는 순수 함수 모음.

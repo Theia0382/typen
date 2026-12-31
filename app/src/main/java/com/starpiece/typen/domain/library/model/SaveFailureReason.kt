@@ -1,16 +1,16 @@
 package com.starpiece.typen.domain.library.model
 
-import com.starpiece.typen.core.document.exception.CorruptedContainerException
-import com.starpiece.typen.core.document.exception.DeserializationException
-import com.starpiece.typen.core.document.exception.DocumentException
-import com.starpiece.typen.core.document.exception.FileNotFoundException
-import com.starpiece.typen.core.document.exception.IOException
-import com.starpiece.typen.core.document.exception.InputTooLargeException
-import com.starpiece.typen.core.document.exception.InsufficientStorageException
-import com.starpiece.typen.core.document.exception.InvalidTypenFormatException
-import com.starpiece.typen.core.document.exception.InvalidDocumentException
-import com.starpiece.typen.core.document.exception.SerializationException
-import com.starpiece.typen.core.document.exception.UnsupportedFormatVersionException
+import com.starpiece.typen.document.CorruptedContainerException
+import com.starpiece.typen.document.DeserializationException
+import com.starpiece.typen.document.DocumentException
+import com.starpiece.typen.document.FileNotFoundException
+import com.starpiece.typen.document.IOException
+import com.starpiece.typen.document.InputTooLargeException
+import com.starpiece.typen.document.InsufficientStorageException
+import com.starpiece.typen.document.InvalidTypenFormatException
+import com.starpiece.typen.document.InvalidDocumentException
+import com.starpiece.typen.document.SerializationException
+import com.starpiece.typen.document.UnsupportedFormatVersionException
 
 /**
  * 저장 실패의 분류 — 사용자 문면을 고르는 축이다(ADR-0189).

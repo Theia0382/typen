@@ -1,10 +1,10 @@
 package com.starpiece.typen.application.viewmodel
 
-import com.starpiece.typen.core.document.fragment.FlowFragment
-import com.starpiece.typen.core.document.fragment.FragmentParagraph
-import com.starpiece.typen.core.document.fragment.FragmentPiece
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.PermanentPage
+import com.starpiece.typen.document.FlowFragment
+import com.starpiece.typen.document.FragmentParagraph
+import com.starpiece.typen.document.FragmentPiece
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.model.PermanentPage
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.domain.editor.EditorEngine
@@ -13,7 +13,7 @@ import com.starpiece.typen.domain.editor.ExecutionOutcome
 import com.starpiece.typen.domain.editor.OverlayAddResult
 import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.domain.editor.TextFormatPatch
-import com.starpiece.typen.core.document.geometry.PointEMU
+import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.application.viewmodel.text.TextContextMenuRequest
 import io.mockk.every
 import io.mockk.justRun
@@ -30,7 +30,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Before
 import org.junit.Test
-import com.starpiece.typen.core.document.testing.TestBodies
+import com.starpiece.typen.document.model.domain.testing.TestBodies
 
 /**
  * [EditorViewModel] 의 텍스트 선택·메뉴 확장([EditorViewModel.textContextMenu] /
@@ -54,7 +54,7 @@ class EditorViewModelTextSelectionTest {
  private lateinit var nonCollapsedSelection: Selection
  private lateinit var viewModel: EditorViewModel
  private lateinit var firstPage: PermanentPage
- private val firstPageId: com.starpiece.typen.core.document.model.PageId
+ private val firstPageId: com.starpiece.typen.document.PageId
  get() = firstPage.id
 
  @Before

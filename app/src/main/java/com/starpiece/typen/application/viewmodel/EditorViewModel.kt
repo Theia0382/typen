@@ -3,30 +3,30 @@ package com.starpiece.typen.application.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.tracing.trace
-import com.starpiece.typen.core.document.fragment.FlowFragment
-import com.starpiece.typen.core.layout.LayoutEngine
-import com.starpiece.typen.core.layout.ViewportHoldAnchor
+import com.starpiece.typen.document.FlowFragment
+import com.starpiece.typen.document.LayoutEngine
+import com.starpiece.typen.viewport.ViewportHoldAnchor
 import com.starpiece.typen.domain.common.tracing.TraceSectionNames
 import com.starpiece.typen.application.autosave.AutoSaveController
 import com.starpiece.typen.application.autosave.AutoSaveDeps
 import com.starpiece.typen.application.residency.ReleasedBodyStore
 import com.starpiece.typen.application.residency.ResidencyController
 import com.starpiece.typen.application.viewmodel.text.TextContextMenuController
-import com.starpiece.typen.core.document.body.BodyLookup
-import com.starpiece.typen.core.document.body.BodyPinning
-import com.starpiece.typen.core.document.body.BodyStore
-import com.starpiece.typen.core.document.body.MediaBody
-import com.starpiece.typen.core.document.body.MediaBodyKey
-import com.starpiece.typen.core.document.body.MemoryBodyStore
-import com.starpiece.typen.core.document.body.StrokeBody
-import com.starpiece.typen.core.document.body.StrokeBodyKey
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.EphemeralPage
-import com.starpiece.typen.core.document.model.FormulaPiece
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.model.PageSettings
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.model.TextFormat
+import com.starpiece.typen.document.BodyLookup
+import com.starpiece.typen.document.BodyPinning
+import com.starpiece.typen.document.BodyStore
+import com.starpiece.typen.document.MediaBody
+import com.starpiece.typen.document.MediaBodyKey
+import com.starpiece.typen.document.model.domain.body.MemoryBodyStore
+import com.starpiece.typen.document.StrokeBody
+import com.starpiece.typen.document.StrokeBodyKey
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.model.EphemeralPage
+import com.starpiece.typen.document.FormulaPiece
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.PageSettings
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.TextFormat
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.CursorTarget
 import com.starpiece.typen.domain.editor.EditorCommand
@@ -45,7 +45,7 @@ import com.starpiece.typen.domain.editor.TextFormatPatch
 import com.starpiece.typen.domain.editor.UndoGroupOwner
 import com.starpiece.typen.domain.editor.isMoveCursorCoordinateUnresolvable
 import com.starpiece.typen.domain.editor.precedingTextSelection
-import com.starpiece.typen.core.document.geometry.PointEMU
+import com.starpiece.typen.document.PointEMU
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -64,7 +64,7 @@ import kotlinx.coroutines.withContext
 import com.starpiece.typen.application.viewmodel.text.CaretPress
 import com.starpiece.typen.platform.logging.api.Logger
 import com.starpiece.typen.platform.logging.api.NoOpLogger
-import com.starpiece.typen.core.document.exception.DomainInvariantViolation
+import com.starpiece.typen.document.DomainInvariantViolation
 
 /**
  * LAYOUT 탭 표시·재-seed 판정용 파생값 — 사이드바 하이라이트 페이지의 소유 PermanentPage 의
@@ -248,7 +248,7 @@ class EditorViewModel(
  private val initialCursor: Cursor = run {
  val firstPage = initialDocument.pages.first()
  // initialDocument.createEmpty() 는 PermanentPage(첫 PageElement) + 첫 Paragraph 보장.
- val firstPermanentPage = firstPage as? com.starpiece.typen.core.document.model.PermanentPage
+ val firstPermanentPage = firstPage as? com.starpiece.typen.document.model.PermanentPage
  ?: error("Document.createEmpty() invariant 위반 — pages.first() 가 PermanentPage 가 아님")
  val firstParagraph = firstPermanentPage.flow.paragraphs.first()
  Cursor(
@@ -358,7 +358,7 @@ class EditorViewModel(
  /**
  * [pages] 의 원본이 메모리에 오를 때까지 기다린다 — 원본으로 그린 그림이 필요한 연산(스포이드)이 그리기 전에 부른다.
  *
- * @throws com.starpiece.typen.core.document.body.BodyUnavailableException 원본을 읽을 수 없거나 편집 세션이 끝난 경우.
+ * @throws com.starpiece.typen.document.BodyUnavailableException 원본을 읽을 수 없거나 편집 세션이 끝난 경우.
  */
  suspend fun awaitOriginals(pages: Set<PageId>) {
  residency.awaitOriginals(pages)
@@ -382,7 +382,7 @@ class EditorViewModel(
  * (anchor / focus) 2 [Cursor]. [Selection.isCollapsed] == true 면 단순 cursor 와 동치 (시각적
  * selection rectangle 면적 0). [EditorCommand.MoveCursor] 는 collapse, [EditorCommand.ExtendSelection]
  * 은 anchor 보존 + focus 이동. 렌더 소스는 화면이 조립한 `LayoutEngine` 으로 산출한
- * [com.starpiece.typen.core.layout.model.SelectionFragment] 목록이며, 본 [StateFlow] 는 그
+ * [com.starpiece.typen.document.SelectionFragment] 목록이며, 본 [StateFlow] 는 그
  * 산출의 입력 식별자다 (본 ViewModel 이 보유한 `EditorEngine` 의 LayoutEngine 은 Activity 재생성
  * 세션에서 화면과 세대가 어긋날 수 있어 기하 산출 자체는 화면 쪽에 둔다). editor Spec §24.3.
  */
@@ -502,7 +502,7 @@ class EditorViewModel(
  *
  * # SSoT 관계
  *
- * [com.starpiece.typen.core.document.model.Run.format] 은 영속 서식의 SSoT.
+ * [com.starpiece.typen.document.model.Run.format] 은 영속 서식의 SSoT.
  * pendingFormat 은 "아직 입력되지 않은 미래 서식 의도"의 transient state 입니다
  * (cursor blink / scroll position 과 동일 성격).
  *
@@ -659,7 +659,7 @@ class EditorViewModel(
  // ========================================
 
  /**
- * 페이지 삭제 버튼 enabled — [com.starpiece.typen.core.document.canDeletePage]
+ * 페이지 삭제 버튼 enabled — [com.starpiece.typen.document.model.Document.canDeletePage]
  * (도메인 단일 정의) 위임.
  *
  * 술어 리터럴(`pages.size > 1`)을 본 ViewModel 에 복제하지 않는다 — 정의는 도메인
@@ -675,8 +675,8 @@ class EditorViewModel(
  /**
  * [deletePageTarget] 계산 본체 — 초기값과 [combine] 변환이 동일 정의를 공유한다.
  *
- * 번호와 "파괴될 콘텐츠가 있는가" 는 도메인 단일 정의([com.starpiece.typen.core.document.pageNumberOf]
- * · [com.starpiece.typen.core.document.isPageContentEmpty])에 위임한다. [pageId] 가 문서에
+ * 번호와 "파괴될 콘텐츠가 있는가" 는 도메인 단일 정의([com.starpiece.typen.document.model.Page.Companion.pageNumberOf]
+ * · [com.starpiece.typen.document.model.Document.isPageContentEmpty])에 위임한다. [pageId] 가 문서에
  * 없으면 null — 화면은 삭제를 진행하지 않는다.
  */
  private fun computeDeletePageTarget(doc: Document, pageId: PageId): DeletePageTarget? {
@@ -1252,7 +1252,7 @@ class EditorViewModel(
  * 배선(라우트 itemId = NavBackStackEntry = ViewModel = `LibraryItem.id`)에서는 결속이 깨진
  * 상이 sourceKey 설치가 도달 불가하므로 별도 코드 가드를 두지 않는다.
  *
- * 편집 엔진이 참조하는 [com.starpiece.typen.core.layout.LayoutEngine] 세대는 본
+ * 편집 엔진이 참조하는 [com.starpiece.typen.document.LayoutEngine] 세대는 본
  * ViewModel 생성 시점의 Koin scope 와 같다 — [document] 도 같은 scope 산출이므로 세대가
  * 갈릴 여지가 없고, 이 진입로는 재바인딩을 수행하지 않는다. 재바인딩은 [adoptRelayout] 만
  * 수행한다.
@@ -1294,7 +1294,7 @@ class EditorViewModel(
  * 상태로 되감지 않는다. 가드가 발동(반환 `false`)하면 호출자는 [adoptRelayout] 폴백으로
  * 현재 문서를 재-layout 채택해야 한다.
  *
- * 편집 엔진이 참조하는 [com.starpiece.typen.core.layout.LayoutEngine] 세대는 본
+ * 편집 엔진이 참조하는 [com.starpiece.typen.document.LayoutEngine] 세대는 본
  * ViewModel 생성 시점의 Koin scope 와 같다 — 이 진입로는 재바인딩을 수행하지 않는다.
  * 재바인딩은 [adoptRelayout] 만 수행한다.
  *

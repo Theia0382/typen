@@ -3,12 +3,12 @@ package com.starpiece.typen.core.rendering
 import android.graphics.PointF
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.core.document.model.ElementId
-import com.starpiece.typen.core.document.model.StrokeElement
-import com.starpiece.typen.core.document.stroke.PenType
-import com.starpiece.typen.core.document.stroke.StrokePoint
-import com.starpiece.typen.core.document.geometry.CoordinateSystem
-import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.model.StrokeElement
+import com.starpiece.typen.document.PenType
+import com.starpiece.typen.document.StrokePoint
+import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.RectEMU
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -17,10 +17,10 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
-import com.starpiece.typen.core.document.testing.testStroke
+import com.starpiece.typen.document.model.domain.testing.testStroke
 import com.starpiece.typen.core.testing.BaseTest
-import com.starpiece.typen.core.document.body.StrokeBody
-import com.starpiece.typen.core.document.geometry.PointEMU
+import com.starpiece.typen.document.StrokeBody
+import com.starpiece.typen.document.PointEMU
 
 /**
  * StrokePathGenerator 단위 테스트 및 성능 검증
@@ -37,7 +37,7 @@ import com.starpiece.typen.core.document.geometry.PointEMU
  * - G. 다양한 baseWidth 조합
  *
  * @see StrokePathGenerator
- * @see com.starpiece.typen.core.document.stroke.BrushProfile
+ * @see com.starpiece.typen.document.BrushProfile
  */
 @RunWith(RobolectricTestRunner::class)
 class StrokePathGeneratorTest : BaseTest() {

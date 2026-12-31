@@ -12,12 +12,12 @@ import com.starpiece.typen.application.viewmodel.ViewportHoldRequest
 import com.starpiece.typen.application.viewmodel.element.ContextMenuRequest
 import com.starpiece.typen.application.viewmodel.element.ElementControllerSet
 import com.starpiece.typen.application.viewmodel.text.TextContextMenuRequest
-import com.starpiece.typen.core.document.OverlayReorder
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.layout.PageFlowAxis
-import com.starpiece.typen.core.layout.TextGeometryQuery
-import com.starpiece.typen.core.layout.ViewportAnchor
-import com.starpiece.typen.core.layout.ViewportHoldAnchor
+import com.starpiece.typen.document.OverlayReorder
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.viewport.PageFlowAxis
+import com.starpiece.typen.document.TextGeometryQuery
+import com.starpiece.typen.viewport.ViewportAnchor
+import com.starpiece.typen.viewport.ViewportHoldAnchor
 import com.starpiece.typen.core.rendering.FormulaRenderer
 import com.starpiece.typen.core.rendering.ImageRenderer
 import com.starpiece.typen.core.rendering.InputCoordinateResolver
@@ -27,7 +27,7 @@ import com.starpiece.typen.core.rendering.StrokeRenderer
 import com.starpiece.typen.core.rendering.ViewportCalculator
 import com.starpiece.typen.core.rendering.image.cache.ScreenOriginalBitmaps
 import com.starpiece.typen.domain.editor.FormulaTarget
-import com.starpiece.typen.core.document.formula.FormulaDisplay
+import com.starpiece.typen.document.FormulaDisplay
 import com.starpiece.typen.domain.handwriting.model.PenConfig
 import com.starpiece.typen.presentation.compose.screens.model.SelectedElementMenuAction
 import com.starpiece.typen.presentation.compose.screens.model.TextContextMenuAction
@@ -36,7 +36,7 @@ import com.starpiece.typen.application.viewmodel.element.LassoSelectionControlle
 import com.starpiece.typen.application.viewmodel.element.LassoKind
 import com.starpiece.typen.presentation.compose.screens.model.BundleMenuAction
 import com.starpiece.typen.presentation.compose.screens.model.PageAnchoredPoint
-import com.starpiece.typen.core.document.geometry.PointEMU
+import com.starpiece.typen.document.PointEMU
 
 // 편집 캔버스([EditorCanvas])의 인자 묶음. 묶음은 equals 를 정의하지 않는다(참조 동일성) — 호출자(편집 화면 본문)가
 //   `remember` 로 만들고, 키는 묶음이 담는 composition 값 전부다. 키가 빠지면 묶음 안 람다가 옛 값에 고착된다.

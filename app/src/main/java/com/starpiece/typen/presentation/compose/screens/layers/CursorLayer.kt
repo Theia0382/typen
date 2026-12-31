@@ -11,7 +11,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
-import com.starpiece.typen.core.layout.model.CaretPosition
+import com.starpiece.typen.document.CaretPosition
 import com.starpiece.typen.core.rendering.PageViewport
 import com.starpiece.typen.domain.editor.Cursor
 import kotlinx.coroutines.delay
@@ -31,7 +31,7 @@ private const val CARET_BLINK_HALF_PERIOD_MS = 500L
  * sub-Box(`EditorCanvasTestTags.CONTENT_ANCHOR`) 안 자식(다른 시각 Layer 와 sibling)으로
  * placement 되어 다음을 책임진다:
  *
- * 1. **caret 위치 수신** — caret 위치 산출([com.starpiece.typen.core.layout.LayoutEngine.resolveCaretPosition])은 caller
+ * 1. **caret 위치 수신** — caret 위치 산출([com.starpiece.typen.document.LayoutEngine.resolveCaretPosition])은 caller
  *    ([com.starpiece.typen.presentation.compose.screens.EditorCanvas])가 단일 산출점으로
  *    hoist 해 [caretPosition] 인자로 넘긴다(본 Layer 는 질의하지 않는다 — DRY: 동일 질의를 caller
  *    가 다른 목적으로도 재사용하는 소비 site 가 늘어나도 프로덕션 호출 site 는 1곳으로 유지).
@@ -96,7 +96,7 @@ private const val CARET_BLINK_HALF_PERIOD_MS = 500L
  *
  * @param cursor 현재 [Cursor] (paragraphId / charOffset SSoT 식별자).
  * @param caretPosition caller ([com.starpiece.typen.presentation.compose.screens.EditorCanvas])
- *   가 단일 산출점으로 hoist 해 넘기는 caret 위치([com.starpiece.typen.core.layout.LayoutEngine.resolveCaretPosition] 결과,
+ *   가 단일 산출점으로 hoist 해 넘기는 caret 위치([com.starpiece.typen.document.LayoutEngine.resolveCaretPosition] 결과,
  *   display PageId + Page-local EMU rect + baseline) — 미해상(null) 시 caller 가 본 Layer 를
  *   아예 호출하지 않으므로 non-null.
  * @param pageViewports 현재 가시 영역 안 [PageViewport] list ([com.starpiece.typen.core.rendering.ViewportCalculator.getPageViewports]
@@ -107,7 +107,7 @@ private const val CARET_BLINK_HALF_PERIOD_MS = 500L
  * @param modifier Compose [Modifier] (호출자 EditorCanvas 가 [Modifier.fillMaxSize] 등으로 layout
  *   결정).
  *
- * @see com.starpiece.typen.core.layout.LayoutEngine.resolveCaretPosition
+ * @see com.starpiece.typen.document.LayoutEngine.resolveCaretPosition
  * @see CaretPosition
  * @see PageViewport
  * @see com.starpiece.typen.presentation.compose.screens.EditorCanvas

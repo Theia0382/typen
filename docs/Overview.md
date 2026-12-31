@@ -274,6 +274,7 @@ com/starpiece/typen/
 ```text
 logging             → 없음
 files               → logging
+viewport            → document
 document            → files, logging
 document/model      → 없음
 document/layout     → document/model
@@ -281,14 +282,14 @@ document/storage    → document/model
 document/editing    → document/layout, document/model
 document/residency  → document/model
 typography          → document
-rendering           → document, logging, typography
+rendering           → document, logging, typography, viewport
 formula             → document, logging, rendering, typography
 ui                  → document, logging, typography
 export              → document, logging, rendering
-preferences         → document, logging
+preferences         → logging, viewport
 licenses            → ui
-library             → document, export, files, logging, rendering, ui
-editor              → document, export, library, logging, preferences, rendering, ui
+library             → document, export, files, logging, rendering, ui, viewport
+editor              → document, export, library, logging, preferences, rendering, ui, viewport
 ```
 
 목표에서는 의존이 줄어든다 — 예: `ui` 가 `document` 를 쓰는 것은 가져오기 실패 문면이 문서 예외를 가리기 때문이고, 아래의 결과 알림을 옮기면 없어진다.
@@ -304,7 +305,7 @@ editor              → document, export, library, logging, preferences, renderi
 | 규칙 | 지키는 것 | 예외 |
 |---|---|---:|
 | `module-dependency` | 모듈 사이의 의존이 의존 표와 같다 | 0 |
-| `module-root` | 다른 모듈은 루트만 쓰고, 하위 모듈은 형제와 부모의 루트만 쓴다 | 222 |
+| `module-root` | 다른 모듈은 루트만 쓰고, 하위 모듈은 형제와 부모의 루트만 쓴다 | 213 |
 | `root-content` | 루트에는 데이터와 인터페이스만 두고, 최상위 모듈의 루트는 문서 엔티티를 드러내지 않는다 | 22 |
 | `entity-boundary` | 문서 엔티티는 `document` 밖에서 쓰지 않는다 | 181 |
 | `layer-direction` | 층의 의존은 안쪽으로만 흐르고, 엔티티 · 유스케이스 층은 Android 를 모른다 | 3 |
@@ -318,7 +319,7 @@ editor              → document, export, library, logging, preferences, renderi
 
 | 목록 | 줄 |
 |---|---:|
-| `root-names` | 208 |
+| `root-names` | 61 |
 
 **목록을 고치는 법** — 구조 검사(`app/src/test/java/com/starpiece/typen/architecture/ArchitectureRulesTest.kt:ArchitectureRulesTest`)가 실패하면 더할 줄과 지울 줄을 보여 주고, 규칙마다 지금의 위반 전부를 빌드 보고서 폴더(app/build/reports/architecture)의 규칙 이름 파일에 쓴다. 위반을 고쳤으면 목록에서 줄을 지우고 위반 표의 수를 줄인다. 파일을 옮겼으면 줄의 경로를 새 경로로 고친다. 고칠 수 없는 위반을 목록에 더하면 위반 표의 수도 올린다 — 수가 목록과 다르면 검사가 실패한다.
 

@@ -1,11 +1,11 @@
 package com.starpiece.typen.di
 
-import com.starpiece.typen.core.document.body.ImageLodEncoder
-import com.starpiece.typen.core.formula.FormulaFontAssets
-import com.starpiece.typen.core.formula.FormulaFontSource
-import com.starpiece.typen.core.formula.TypstFormulaTypesetter
-import com.starpiece.typen.core.formula.rendering.FormulaGlyphFonts
-import com.starpiece.typen.core.formula.rendering.FormulaRendererImpl
+import com.starpiece.typen.document.ImageLodEncoder
+import com.starpiece.typen.formula.adapter.typst.FormulaFontAssets
+import com.starpiece.typen.formula.adapter.typst.FormulaFontSource
+import com.starpiece.typen.formula.adapter.typst.TypstFormulaTypesetter
+import com.starpiece.typen.formula.adapter.canvas.FormulaGlyphFonts
+import com.starpiece.typen.formula.adapter.canvas.FormulaRendererImpl
 import com.starpiece.typen.core.rendering.FormulaRenderer
 import com.starpiece.typen.core.rendering.assembly.RenderStackAssembler
 import com.starpiece.typen.core.rendering.image.ImageIntake
@@ -14,8 +14,8 @@ import com.starpiece.typen.core.rendering.image.lod.BitmapImageLodEncoder
 import com.starpiece.typen.core.ui.notice.ToastUserNotifier
 import com.starpiece.typen.core.ui.notice.UserNotifier
 import com.starpiece.typen.domain.export.PdfExporter
-import com.starpiece.typen.core.document.formula.FormulaFontIdentity
-import com.starpiece.typen.core.document.formula.FormulaTypesetter
+import com.starpiece.typen.document.FormulaFontIdentity
+import com.starpiece.typen.document.FormulaTypesetter
 import com.starpiece.typen.domain.library.thumbnail.ThumbnailGenerator
 import com.starpiece.typen.presentation.compose.navigation.ExternalOpenRequests
 import com.starpiece.typen.presentation.compose.screens.library.ThumbnailBitmapCache
@@ -27,14 +27,14 @@ import com.starpiece.typen.presentation.saf.SafDocumentTransfers
 import org.koin.android.ext.koin.androidContext
 import org.koin.dsl.binds
 import org.koin.dsl.module
-import com.starpiece.typen.core.layout.DefaultElementPagePlacement
-import com.starpiece.typen.core.layout.DefaultElementPageTranslation
-import com.starpiece.typen.core.layout.ElementPagePlacement
-import com.starpiece.typen.core.layout.ElementPageTranslation
-import com.starpiece.typen.core.layout.crop.DefaultImageCropGeometry
-import com.starpiece.typen.core.layout.crop.ImageCropGeometry
-import com.starpiece.typen.core.formula.engine.TypstNativeBinding
-import com.starpiece.typen.core.formula.engine.FormulaRecordDecoder
+import com.starpiece.typen.document.layout.domain.DefaultElementPagePlacement
+import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
+import com.starpiece.typen.document.ElementPagePlacement
+import com.starpiece.typen.document.layout.ElementPageTranslation
+import com.starpiece.typen.document.layout.domain.crop.DefaultImageCropGeometry
+import com.starpiece.typen.document.ImageCropGeometry
+import com.starpiece.typen.formula.adapter.typst.engine.TypstNativeBinding
+import com.starpiece.typen.formula.adapter.typst.engine.FormulaRecordDecoder
 
 /**
  * Presentation Layer 의존성 모듈

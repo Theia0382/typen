@@ -1,9 +1,9 @@
 package com.starpiece.typen.core.rendering
 
 import android.graphics.Canvas
-import com.starpiece.typen.core.document.model.ImageElement
-import com.starpiece.typen.core.layout.crop.CropRotationDrag
-import com.starpiece.typen.core.layout.model.RectPx
+import com.starpiece.typen.document.model.ImageElement
+import com.starpiece.typen.document.CropRotationDrag
+import com.starpiece.typen.viewport.RectPx
 
 /**
  * 이미지 sub-renderer interface.
@@ -76,7 +76,7 @@ interface ImageRenderer {
      *
      * committed [render] 는 crop rect 안만 그리지만, crop 모드에서는 이미지 원본 전체를 보며 crop rect 를 조정하므로 다른 그림을
      * 그린다. source rect 는 [element] 의 `bounds`(crop rect)와 `style.crop`(crop 평행사변형)에서 구한다
-     * ([com.starpiece.typen.core.layout.crop.ImageCropGeometry.sourcePlacement]) — crop rect 가 source 에 대해
+     * ([com.starpiece.typen.document.ImageCropGeometry.sourcePlacement]) — crop rect 가 source 에 대해
      * 돌았으면 기운 사각형이다.
      *
      * # 그리는 순서
@@ -86,7 +86,7 @@ interface ImageRenderer {
      * 3. source rect 안 · crop rect 밖을 1단계 dim 으로 덮는다.
      * 4. crop rect 외곽선, crop 마크 뒤 흰 반투명 원, crop 마크를 그린다.
      * 5. 회전 핸들 원 — 끄지 않을 때는 crop rect 상단 중앙 위, 끄는 동안([rotationDrag])은 grab 반높이 + 오프셋 자리
-     *    ([com.starpiece.typen.core.layout.model.HandlePosition]). 둘 다 element 로컬 점이라 화면의 회전은 element 변환이
+     *    ([com.starpiece.typen.document.HandlePosition]). 둘 다 element 로컬 점이라 화면의 회전은 element 변환이
      *    준다.
      *
      * 2 ~ 5 는 committed [render] 와 같은 element 변환 공간이라 미리보기 · committed · 핸들 판정이 정합한다. bitmap 은

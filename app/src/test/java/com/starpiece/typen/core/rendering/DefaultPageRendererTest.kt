@@ -5,41 +5,41 @@ import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.DocumentId
-import com.starpiece.typen.core.document.model.ElementId
-import com.starpiece.typen.core.document.model.EphemeralPage
-import com.starpiece.typen.core.document.model.FlowRange
-import com.starpiece.typen.core.document.model.ImageElement
-import com.starpiece.typen.core.document.model.Page
-import com.starpiece.typen.core.document.model.PageElement
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.model.PageMargins
-import com.starpiece.typen.core.document.model.PageSettings
-import com.starpiece.typen.core.document.model.PageSize
-import com.starpiece.typen.core.document.model.Paragraph
-import com.starpiece.typen.core.document.model.ParagraphFormat
-import com.starpiece.typen.core.document.model.ParagraphId
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.model.Run
-import com.starpiece.typen.core.document.model.RunId
-import com.starpiece.typen.core.document.model.ShapeElement
-import com.starpiece.typen.core.document.model.StrokeElement
-import com.starpiece.typen.core.document.model.TextFlow
-import com.starpiece.typen.core.document.model.TextFormat
-import com.starpiece.typen.core.document.stroke.PenType
-import com.starpiece.typen.core.document.stroke.StrokePoint
-import com.starpiece.typen.core.layout.LayoutEngine
-import com.starpiece.typen.core.layout.model.LineInfo
-import com.starpiece.typen.core.layout.model.PageTextSlice
-import com.starpiece.typen.core.layout.model.ParagraphLineLayout
-import com.starpiece.typen.core.layout.model.ParagraphSliceEntry
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.DocumentId
+import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.model.EphemeralPage
+import com.starpiece.typen.document.model.FlowRange
+import com.starpiece.typen.document.model.ImageElement
+import com.starpiece.typen.document.model.Page
+import com.starpiece.typen.document.model.PageElement
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.PageMargins
+import com.starpiece.typen.document.PageSettings
+import com.starpiece.typen.document.PageSize
+import com.starpiece.typen.document.model.Paragraph
+import com.starpiece.typen.document.ParagraphFormat
+import com.starpiece.typen.document.ParagraphId
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.model.Run
+import com.starpiece.typen.document.RunId
+import com.starpiece.typen.document.model.ShapeElement
+import com.starpiece.typen.document.model.StrokeElement
+import com.starpiece.typen.document.model.TextFlow
+import com.starpiece.typen.document.TextFormat
+import com.starpiece.typen.document.PenType
+import com.starpiece.typen.document.StrokePoint
+import com.starpiece.typen.document.LayoutEngine
+import com.starpiece.typen.document.LineInfo
+import com.starpiece.typen.document.PageTextSlice
+import com.starpiece.typen.document.ParagraphLineLayout
+import com.starpiece.typen.document.ParagraphSliceEntry
 import com.starpiece.typen.core.testing.BaseTest
-import com.starpiece.typen.core.document.shape.ShapeGeometry
-import com.starpiece.typen.core.document.shape.ShapeStyle
-import com.starpiece.typen.core.document.shape.ShapeType
-import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.document.ShapeGeometry
+import com.starpiece.typen.document.ShapeStyle
+import com.starpiece.typen.document.ShapeType
+import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.RectEMU
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -51,10 +51,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import com.starpiece.typen.core.document.testing.testMedia
-import com.starpiece.typen.core.document.testing.testStroke
-import com.starpiece.typen.core.document.testing.testImage
-import com.starpiece.typen.core.document.testing.TestBodies
+import com.starpiece.typen.document.model.domain.testing.testMedia
+import com.starpiece.typen.document.model.domain.testing.testStroke
+import com.starpiece.typen.document.model.domain.testing.testImage
+import com.starpiece.typen.document.model.domain.testing.TestBodies
 
 /**
  * [DefaultPageRenderer] 단위 테스트.
@@ -84,7 +84,7 @@ import com.starpiece.typen.core.document.testing.TestBodies
  * - 5 sub-renderer + LayoutEngine 모두 mockk relaxed mock — 각 호출 인자 / 호출 수 검증.
  * - LayoutEngine.computeContentArea / getLineLayout / computePageTextSlice 는 registry 기반
  *   stub return ([stubLineLayout] / [stubSlice]) — Renderer 의 위임 책임만 검증 (slice 산출
- *   자체의 정직성은 `core/layout` 의 `LayoutEngineImplPageTextSliceTest` 별도 영역).
+ *   자체의 정직성은 `document/layout` 의 `LayoutEngineImplPageTextSliceTest` 별도 영역).
  * - [Document] / [Page] / [PageElement] 는 실제 도메인 인스턴스 — sealed 분기 자연 정합.
  *
  * @see DefaultPageRenderer
@@ -234,7 +234,7 @@ class DefaultPageRendererTest : BaseTest() {
     /**
      * DPR-2: [DefaultPageRenderer] 는 slice 의 `entries` 를 그대로 순회해 [TextRenderer]
      * 를 호출한다 — 3 entry 를 준 slice → 3 회 호출. 부모 fit 절단 자체의 정직성(어느
-     * 문단까지 fit 하는가)은 `core/layout` 의 `LayoutEngineImplPageTextSliceTest` 의 D-S1/D-S3 가
+     * 문단까지 fit 하는가)은 `document/layout` 의 `LayoutEngineImplPageTextSliceTest` 의 D-S1/D-S3 가
      * 전담한다 (본 테스트는 렌더러의 slice 준수만 검증).
      */
     @Test
@@ -327,7 +327,7 @@ class DefaultPageRendererTest : BaseTest() {
     /**
      * DPR-4: EphemeralPage 렌더는 slice.entries 의 `paraIndex` 로 owner(부모 PermanentPage)
      * 의 `flow.paragraphs` 에서 문단을 찾아 그린다 — [FlowRange] → slice 산출 자체의
-     * 정직성(어느 paragraph 가 이 페이지에 표시되는가)은 `core/layout` 의 `LayoutEngineImplPageTextSliceTest`
+     * 정직성(어느 paragraph 가 이 페이지에 표시되는가)은 `document/layout` 의 `LayoutEngineImplPageTextSliceTest`
      * 의 D-S2 가 전담한다. 본 테스트는 EphemeralPage 렌더가 자기 자신이 아닌 **owner** 의
      * 문단 목록에서 대상을 찾음을 검증한다 (owner 재해석 소비 계약).
      */

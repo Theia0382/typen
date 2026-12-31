@@ -42,12 +42,12 @@ import com.starpiece.typen.application.preferences.RecentColorController
 import com.starpiece.typen.application.preferences.RotationSnapController
 import com.starpiece.typen.application.residency.EditorBodyVerification
 import com.starpiece.typen.application.viewmodel.EditorViewModel
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.repository.DocumentRepository
-import com.starpiece.typen.core.document.repository.OpenedDocument
-import com.starpiece.typen.core.layout.PageFlowAxis
-import com.starpiece.typen.core.layout.ViewportAnchor
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.DocumentRepository
+import com.starpiece.typen.document.model.OpenedDocument
+import com.starpiece.typen.viewport.PageFlowAxis
+import com.starpiece.typen.viewport.ViewportAnchor
 import com.starpiece.typen.core.ui.util.sanitizeForFileName
 import com.starpiece.typen.core.ui.util.withMainResume
 import com.starpiece.typen.domain.editor.Cursor
@@ -84,7 +84,7 @@ import java.util.Collections
 import java.util.Date
 import java.util.IdentityHashMap
 import java.util.Locale
-import com.starpiece.typen.core.document.exception.DocumentException
+import com.starpiece.typen.document.DocumentException
 
 private const val TAG = "EditorScreenHost"
 

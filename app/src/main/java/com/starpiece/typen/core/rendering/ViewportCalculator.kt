@@ -1,12 +1,12 @@
 package com.starpiece.typen.core.rendering
 
 import androidx.compose.ui.unit.IntSize
-import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.layout.PageFlowAxis
-import com.starpiece.typen.core.layout.TransformState
-import com.starpiece.typen.core.layout.ViewportAnchor
+import com.starpiece.typen.document.RectEMU
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.viewport.PageFlowAxis
+import com.starpiece.typen.viewport.TransformState
+import com.starpiece.typen.viewport.ViewportAnchor
 
 /**
  * Viewport 산출 + transform clamp + cumulative content size 산출 interface.
@@ -280,7 +280,7 @@ interface ViewportCalculator {
      * 커서 추종과 Undo/Redo 되돌림 노출의 공통 산출점이다. 두 페이지 배열 축 모두 가로 · 세로 양축으로
      * 움직인다.
      *
-     * 사각형 px = 위치 계산 권위 [RectPx.fromPageLocal][com.starpiece.typen.core.layout.model.RectPx.Companion.fromPageLocal]
+     * 사각형 px = 위치 계산 권위 [RectPx.fromPageLocal][com.starpiece.typen.viewport.RectPx.Companion.fromPageLocal]
      * 로 rectPageLocal 을 page 원점([pageOriginContentPx][InputCoordinateResolver.pageOriginContentPx] 의 2D 값)
      * 위에 놓은 content px(page 치수 환산과 같은 dpi).
      * [TransformState.bringRectIntoViewOffset] 에 사각형 px + viewport 크기 +

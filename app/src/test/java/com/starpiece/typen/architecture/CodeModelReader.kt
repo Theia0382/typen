@@ -164,7 +164,7 @@ internal class CodeModelReader(
         return false
     }
 
-    /** 앱 패키지 아래 경로의 폴더 부분(`core/document/model/`, 앱 패키지 바로 아래면 빈 문자열). */
+    /** 앱 패키지 아래 경로의 폴더 부분(`document/model/`, 앱 패키지 바로 아래면 빈 문자열). */
     private fun packagePathOf(internalName: String): String {
         val folder = internalName.substringBeforeLast('/', "")
         return if (folder == basePath) "" else folder.removePrefix("$basePath/") + "/"

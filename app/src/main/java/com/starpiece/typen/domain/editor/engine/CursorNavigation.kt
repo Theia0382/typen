@@ -1,11 +1,11 @@
 package com.starpiece.typen.domain.editor.engine
 
-import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.layout.TextGeometryQuery
-import com.starpiece.typen.core.layout.model.CursorAffinity
-import com.starpiece.typen.core.layout.model.VerticalDirection
+import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.TextGeometryQuery
+import com.starpiece.typen.document.CursorAffinity
+import com.starpiece.typen.document.layout.VerticalDirection
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.CursorTarget
 import com.starpiece.typen.domain.editor.EditorResult
@@ -355,7 +355,7 @@ internal class CursorNavigation(
      * - cursor.charOffset > 0 → charOffset 1 감소 (paragraph 안 단순 이동).
      * - cursor.charOffset == 0 + 직전 paragraph 존재 (같은 PermanentPage 안) → 그 끝 (charOffset == previousLength).
      * - cursor.charOffset == 0 + owner PermanentPage 의 첫 paragraph →
-     *   [com.starpiece.typen.core.document.findPreviousNonEmptyFlowPermanentPage] 로 빈 flow
+     *   [com.starpiece.typen.document.model.Document.findPreviousNonEmptyFlowPermanentPage] 로 빈 flow
      *   PermanentPage 를 건너뛴 첫 PermanentPage 를 찾아 그 마지막 paragraph 의 끝으로 이동한다.
      *   Document 처음까지 없으면 null.
      * - granularity != Character → null (이 경로는 Character 단위만 해상한다).
@@ -398,7 +398,7 @@ internal class CursorNavigation(
      * - cursor.charOffset < paragraphLength → charOffset 1 증가.
      * - cursor.charOffset == paragraphLength + 다음 paragraph 존재 (같은 PermanentPage 안) → 그 시작.
      * - cursor.charOffset == paragraphLength + owner PermanentPage 의 마지막 paragraph →
-     *   [com.starpiece.typen.core.document.findNextNonEmptyFlowPermanentPage] 로 빈 flow
+     *   [com.starpiece.typen.document.model.Document.findNextNonEmptyFlowPermanentPage] 로 빈 flow
      *   PermanentPage 를 건너뛴 다음 PermanentPage 를 찾아 그 첫 paragraph 의 시작으로 이동한다.
      *   Document 끝까지 없으면 null.
      * - granularity != Character → null (이 경로는 Character 단위만 해상한다).
@@ -452,8 +452,8 @@ internal class CursorNavigation(
      * 적중 게이트 밖(텍스트 extent 밖 여백) / EphemeralPage orphan / 빈 슬라이스 — 게이트 안
      * 빈 영역은 마지막 표시 line 으로 clamp 되어 hit 한다).
      *
-     * **identifier-based lookup 정합** — hit test 결과의 [com.starpiece.typen.core.layout.model.TextHitResult.paragraphId]
-     * 와 [com.starpiece.typen.core.layout.model.TextHitResult.charOffset] 가 SSoT 식별자다.
+     * **identifier-based lookup 정합** — hit test 결과의 [com.starpiece.typen.document.TextHitResult.paragraphId]
+     * 와 [com.starpiece.typen.document.TextHitResult.charOffset] 가 SSoT 식별자다.
      * [pageId] 는 hit test 입력(어느 Page 안에서 히트테스트할지)일 뿐 결과 [Cursor] 는 페이지
      * 정체를 보유하지 않는다.
      *

@@ -1,20 +1,20 @@
 package com.starpiece.typen.application.viewmodel
 
 import com.starpiece.typen.application.viewmodel.element.BoundaryBlock
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.Page
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.model.PageSettings
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.layout.PageSides
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.model.Page
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.PageSettings
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.PageSides
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.editor.EditorCommand
-import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.core.document.geometry.PointEMU
+import com.starpiece.typen.document.RectEMU
+import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.domain.shape.ShapeEngineImpl
-import com.starpiece.typen.core.document.shape.LineStyle
-import com.starpiece.typen.core.document.shape.ShapeStyle
-import com.starpiece.typen.core.document.shape.ShapeType
+import com.starpiece.typen.document.LineStyle
+import com.starpiece.typen.document.ShapeStyle
+import com.starpiece.typen.document.ShapeType
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
@@ -32,9 +32,9 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
-import com.starpiece.typen.core.layout.DefaultElementPagePlacement
-import com.starpiece.typen.core.layout.DefaultElementPageTranslation
-import com.starpiece.typen.core.layout.crop.DefaultImageCropGeometry
+import com.starpiece.typen.document.layout.domain.DefaultElementPagePlacement
+import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
+import com.starpiece.typen.document.layout.domain.crop.DefaultImageCropGeometry
 
 /**
  * 도형 그리기가 선 폭을 반영하는지 가드한다 — 그리는 끝점은 잉크 돌출량만큼 안쪽에서 멈추고, 확정 시 시작점

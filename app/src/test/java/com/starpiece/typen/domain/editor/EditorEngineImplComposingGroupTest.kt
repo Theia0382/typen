@@ -10,7 +10,7 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
-import com.starpiece.typen.core.layout.DefaultElementPageTranslation
+import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
 
 /**
  * 단위 테스트 — [EditorEngineImpl] 의 composing group 위임 API.
@@ -173,19 +173,19 @@ class EditorEngineImplComposingGroupTest {
         // 익명 EditorEngine 구현으로 default method 가 no-op / false / null 인지 검증.
         val minimalEngine = object : EditorEngine {
             override fun execute(
-                document: com.starpiece.typen.core.document.model.Document,
+                document: com.starpiece.typen.document.model.Document,
                 cursor: Cursor,
                 selection: Selection,
                 command: EditorCommand
             ): EditorResult = throw NotImplementedError("Not used in this test")
 
             override fun extractSelectedFragment(
-                document: com.starpiece.typen.core.document.model.Document,
+                document: com.starpiece.typen.document.model.Document,
                 selection: Selection
-            ): com.starpiece.typen.core.document.fragment.FlowFragment? = null
+            ): com.starpiece.typen.document.FlowFragment? = null
 
             override fun rebindLayoutEngine(
-                layoutEngine: com.starpiece.typen.core.layout.LayoutEngine
+                layoutEngine: com.starpiece.typen.document.LayoutEngine
             ) = throw NotImplementedError("Not used in this test")
         }
 

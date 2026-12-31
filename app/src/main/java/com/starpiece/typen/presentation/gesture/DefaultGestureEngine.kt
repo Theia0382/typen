@@ -1,6 +1,6 @@
 package com.starpiece.typen.presentation.gesture
 
-import com.starpiece.typen.core.layout.model.PointPx
+import com.starpiece.typen.viewport.PointPx
 import com.starpiece.typen.domain.common.input.PointerKind
 import com.starpiece.typen.presentation.input.InputMode
 

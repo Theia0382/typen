@@ -4,8 +4,8 @@ import android.graphics.Canvas
 import android.graphics.Path
 import android.util.LruCache
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.model.ElementId
-import com.starpiece.typen.core.document.model.ShapeElement
+import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.model.ShapeElement
 import com.starpiece.typen.core.rendering.ColorSpaceHint
 import com.starpiece.typen.core.rendering.RenderMediaContext
 import com.starpiece.typen.core.rendering.RenderTarget
@@ -14,7 +14,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.lang.ref.WeakReference
-import com.starpiece.typen.core.document.testing.TestBodies
+import com.starpiece.typen.document.model.domain.testing.TestBodies
 
 /**
  * [ShapeRendererImpl.currentKeyById] 자립 수명(self-bound) 단위 검증.

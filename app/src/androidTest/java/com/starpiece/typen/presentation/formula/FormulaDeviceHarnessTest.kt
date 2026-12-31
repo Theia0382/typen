@@ -27,17 +27,17 @@ import androidx.compose.ui.unit.Constraints
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.body.MemoryBodyStore
-import com.starpiece.typen.core.document.formula.FormulaDisplay
-import com.starpiece.typen.core.document.formula.FormulaLayout
-import com.starpiece.typen.core.document.formula.FormulaRequest
-import com.starpiece.typen.core.document.formula.FormulaTypesetResult
-import com.starpiece.typen.core.document.geometry.CoordinateSystem
-import com.starpiece.typen.core.formula.FormulaFontAssets
-import com.starpiece.typen.core.formula.TypstFormulaTypesetter
-import com.starpiece.typen.core.formula.rendering.FormulaGlyphFonts
-import com.starpiece.typen.core.formula.rendering.FormulaRendererImpl
-import com.starpiece.typen.core.layout.GraphicsLayerSpec
+import com.starpiece.typen.document.model.domain.body.MemoryBodyStore
+import com.starpiece.typen.document.FormulaDisplay
+import com.starpiece.typen.document.FormulaLayout
+import com.starpiece.typen.document.FormulaRequest
+import com.starpiece.typen.document.FormulaTypesetResult
+import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.formula.adapter.typst.FormulaFontAssets
+import com.starpiece.typen.formula.adapter.typst.TypstFormulaTypesetter
+import com.starpiece.typen.formula.adapter.canvas.FormulaGlyphFonts
+import com.starpiece.typen.formula.adapter.canvas.FormulaRendererImpl
+import com.starpiece.typen.viewport.GraphicsLayerSpec
 import com.starpiece.typen.core.rendering.RenderMediaContext
 import com.starpiece.typen.core.rendering.RenderTarget
 import com.starpiece.typen.platform.logging.android.AndroidLogger
@@ -49,9 +49,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.junit.runners.MethodSorters
 import java.io.File
-import com.starpiece.typen.core.layout.ScreenDensity
-import com.starpiece.typen.core.formula.engine.FormulaRecordDecoder
-import com.starpiece.typen.core.formula.engine.TypstNativeBinding
+import com.starpiece.typen.viewport.ScreenDensity
+import com.starpiece.typen.formula.adapter.typst.engine.FormulaRecordDecoder
+import com.starpiece.typen.formula.adapter.typst.engine.TypstNativeBinding
 
 /**
  * 수식 엔진 · 수식 렌더러의 실기기 계측 하니스 — 판정할 파일과 시간을 남긴다.

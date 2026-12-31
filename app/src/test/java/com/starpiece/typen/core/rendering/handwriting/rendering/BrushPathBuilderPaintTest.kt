@@ -2,7 +2,7 @@ package com.starpiece.typen.core.rendering.handwriting.rendering
 
 import android.graphics.Paint
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.stroke.PenType
+import com.starpiece.typen.document.PenType
 import com.starpiece.typen.core.testing.BaseTest
 import org.junit.Test
 import org.junit.runner.RunWith

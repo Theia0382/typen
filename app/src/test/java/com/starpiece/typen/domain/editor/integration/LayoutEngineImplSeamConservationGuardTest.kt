@@ -1,20 +1,20 @@
 package com.starpiece.typen.domain.editor.integration
 
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.core.document.model.EphemeralPage
-import com.starpiece.typen.core.document.model.Paragraph
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.layout.ILineBreaker
-import com.starpiece.typen.core.layout.ITextMeasurement
-import com.starpiece.typen.core.layout.LayoutEngineImpl
-import com.starpiece.typen.core.layout.cache.LayoutCacheConfig
-import com.starpiece.typen.core.layout.testing.LayoutEngineV2Fixtures
-import com.starpiece.typen.core.layout.testing.MockTextMeasurement
-import com.starpiece.typen.core.layout.testing.RegistryLineBreaker
-import com.starpiece.typen.core.layout.testing.assertDisplayConservation
-import com.starpiece.typen.core.layout.testing.cachedBoundaryMetric
-import com.starpiece.typen.core.layout.testing.createFormatSensitiveMockTextMeasurement
-import com.starpiece.typen.core.layout.testing.segmentedLineLayout
+import com.starpiece.typen.document.model.EphemeralPage
+import com.starpiece.typen.document.model.Paragraph
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.ILineBreaker
+import com.starpiece.typen.document.TextMeasurement
+import com.starpiece.typen.document.layout.domain.LayoutEngineImpl
+import com.starpiece.typen.document.LayoutCacheConfig
+import com.starpiece.typen.document.layout.domain.testing.LayoutEngineV2Fixtures
+import com.starpiece.typen.document.layout.domain.testing.MockTextMeasurement
+import com.starpiece.typen.document.layout.domain.testing.RegistryLineBreaker
+import com.starpiece.typen.document.layout.domain.testing.assertDisplayConservation
+import com.starpiece.typen.document.layout.domain.testing.cachedBoundaryMetric
+import com.starpiece.typen.document.layout.domain.testing.createFormatSensitiveMockTextMeasurement
+import com.starpiece.typen.document.layout.domain.testing.segmentedLineLayout
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.domain.editor.EditorEngineImpl
@@ -22,9 +22,9 @@ import com.starpiece.typen.domain.editor.ExecutionOutcome
 import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.domain.editor.TextFormatPatch
 import org.junit.Test
-import com.starpiece.typen.core.layout.engine.LineBreaker
-import com.starpiece.typen.core.layout.testing.TestFormulaFonts
-import com.starpiece.typen.core.layout.DefaultElementPageTranslation
+import com.starpiece.typen.document.layout.domain.engine.LineBreaker
+import com.starpiece.typen.document.layout.domain.testing.TestFormulaFonts
+import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
 import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
@@ -46,7 +46,7 @@ class LayoutEngineImplSeamConservationGuardTest {
 
     private fun newEngine(
         breaker: ILineBreaker,
-        textMeasurement: ITextMeasurement = MockTextMeasurement()
+        textMeasurement: TextMeasurement = MockTextMeasurement()
     ): LayoutEngineImpl = LayoutEngineImpl(
         textMeasurement = textMeasurement,
         lineBreaker = breaker,

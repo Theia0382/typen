@@ -1,10 +1,3 @@
-core/document/body/BodyOrigins.kt -> core.document.body.BodyOrigins
-core/document/model/StackingTier.kt -> core.document.model.StackingTier
-core/document/repository/DocumentRepository.kt -> core.document.repository.DocumentRepository
-core/layout/ILineBreaker.kt -> core.layout.ILineBreaker
-core/layout/LayoutEngine.kt -> core.layout.LayoutEngine
-core/layout/LayoutEngine.kt -> core.layout.PageTextLayout
-core/layout/LayoutEngine.kt -> core.layout.TextGeometryQuery
 core/rendering/ImageRenderer.kt -> core.rendering.ImageRenderer
 core/rendering/InputCoordinateResolver.kt -> core.rendering.InputCoordinateResolver
 core/rendering/PageViewport.kt -> core.rendering.PageViewport
@@ -12,6 +5,13 @@ core/rendering/RenderingPipeline.kt -> core.rendering.RenderingPipeline
 core/rendering/ShapeRenderer.kt -> core.rendering.ShapeRenderer
 core/rendering/StrokeRenderer.kt -> core.rendering.StrokeRenderer
 core/rendering/ViewportCalculator.kt -> core.rendering.ViewportCalculator
+document/BodyOrigins.kt -> document.BodyOrigins
+document/DocumentRepository.kt -> document.DocumentRepository
+document/ILineBreaker.kt -> document.ILineBreaker
+document/LayoutEngine.kt -> document.LayoutEngine
+document/LayoutEngine.kt -> document.PageTextLayout
+document/LayoutEngine.kt -> document.TextGeometryQuery
+document/StackingTier.kt -> document.StackingTier
 domain/editor/DocumentSnapshot.kt -> domain.editor.DocumentSnapshot
 domain/editor/EditorCommand.kt -> domain.editor.EditorCommand
 domain/editor/EditorEngine.kt -> domain.editor.EditorEngine

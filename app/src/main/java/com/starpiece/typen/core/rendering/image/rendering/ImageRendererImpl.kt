@@ -8,20 +8,20 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
-import com.starpiece.typen.core.document.model.ImageElement
-import com.starpiece.typen.core.document.geometry.CoordinateSystem
-import com.starpiece.typen.core.document.geometry.Vec2
-import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.core.layout.crop.CropRotationDrag
-import com.starpiece.typen.core.layout.crop.ImageCropGeometry
-import com.starpiece.typen.core.layout.crop.SourcePlacement
-import com.starpiece.typen.core.layout.model.HandlePosition
+import com.starpiece.typen.document.model.ImageElement
+import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Vec2
+import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.RectEMU
+import com.starpiece.typen.document.CropRotationDrag
+import com.starpiece.typen.document.ImageCropGeometry
+import com.starpiece.typen.document.SourcePlacement
+import com.starpiece.typen.document.HandlePosition
 import com.starpiece.typen.core.rendering.image.cache.ImageBitmapCache
 import com.starpiece.typen.core.rendering.image.cache.ImageDecodeOutOfMemoryException
 import com.starpiece.typen.core.rendering.image.cache.ScreenOriginal
-import com.starpiece.typen.core.document.body.BodyUnavailableException
-import com.starpiece.typen.core.document.body.ImageLod
+import com.starpiece.typen.document.BodyUnavailableException
+import com.starpiece.typen.document.ImageLod
 import com.starpiece.typen.core.rendering.RenderMediaContext
 import com.starpiece.typen.core.rendering.allowsLod
 import com.starpiece.typen.core.rendering.decodesOriginalOffDraw
@@ -39,7 +39,7 @@ import com.starpiece.typen.core.rendering.ImageRenderer
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToLong
-import com.starpiece.typen.core.document.image.ImageCrop
+import com.starpiece.typen.document.ImageCrop
 
 /**
  * Canvas 기반 이미지 렌더러
@@ -53,9 +53,9 @@ import com.starpiece.typen.core.document.image.ImageCrop
  *    원본이 없으면 실패한다)
  * 2. EMU 좌표 -> Pixel 좌표 변환
  * 3. [CanvasTransformHelper.withElementTransform]으로 transform 적용
- * 4. [Canvas.drawBitmap]으로 렌더링 ([com.starpiece.typen.core.document.image.ImageStyle.crop]
+ * 4. [Canvas.drawBitmap]으로 렌더링 ([com.starpiece.typen.document.ImageStyle.crop]
  *    non-null 시 crop rect 로 clip 하고 source rect 배치 행렬 아래 crop rect 근처 부분 비트맵만 — null 이면 전체 소스)
- * 5. 사용자 테두리 렌더링 ([com.starpiece.typen.core.document.image.ImageStyle.border]
+ * 5. 사용자 테두리 렌더링 ([com.starpiece.typen.document.ImageStyle.border]
  *    non-null 시 — [LinePaintConfigurator] 로 Paint 구성 후 [Canvas.drawRect])
  *
  * 패턴 참조: [ShapeRendererImpl][com.starpiece.typen.core.rendering.shape.rendering.ShapeRendererImpl]
@@ -224,7 +224,7 @@ class ImageRendererImpl(
     /**
      * 영구 테두리 Paint (재사용)
      *
-     * [com.starpiece.typen.core.document.image.ImageStyle.border] 가 non-null 인
+     * [com.starpiece.typen.document.ImageStyle.border] 가 non-null 인
      * 이미지의 사용자 테두리 렌더링에 사용됩니다. per-element 속성
      * (color / strokeWidth / cap / join / pathEffect)은 매 호출
      * [LinePaintConfigurator.configure] 가 전부 재설정하므로 element 간 속성 누수가
@@ -381,7 +381,7 @@ class ImageRendererImpl(
      * 4. [Canvas.drawBitmap] 또는 플레이스홀더 렌더링 — crop non-null 시 [drawCropped](crop rect clip · source 배치
      *    행렬 · crop rect 근처 부분 비트맵), null 이면 전체 소스를 bounds 에. 3 committed 인스턴스(Editor/PDF/Thumbnail)가
      *    동일 코드로 공유
-     * 5. 사용자 테두리 ([com.starpiece.typen.core.document.image.ImageStyle.border]
+     * 5. 사용자 테두리 ([com.starpiece.typen.document.ImageStyle.border]
      *    non-null 시) — drawBitmap 직후 [borderPaint] 로 [Canvas.drawRect].
      *    플레이스홀더 경로에는 적용하지 않음 (오류 진단 시각과 스타일 비결합).
      *
@@ -446,7 +446,7 @@ class ImageRendererImpl(
      * 선택된 이미지의 편집 핸들 렌더링
      *
      * 각 핸들은 흰색 채우기 + 파란색 테두리의 원으로 표시됩니다.
-     * 핸들 위치는 [com.starpiece.typen.core.layout.model.HandlePosition.boundsHandlePositions]
+     * 핸들 위치는 [com.starpiece.typen.document.HandlePosition.boundsHandlePositions]
      * 에서 EMU 좌표로 계산되며, [HandleRenderer] 가 EMU → Pixel 변환 후 렌더합니다.
      *
      * # 핸들 렌더링 위임
@@ -473,7 +473,7 @@ class ImageRendererImpl(
      * @param mediaContext 매체 문맥 — 핸들 위치의 픽셀 환산은 그 [RenderMediaContext.dpi].
      *
      * @see HandleRenderer.renderHandles
-     * @see com.starpiece.typen.core.layout.model.HandlePosition.boundsHandlePositions
+     * @see com.starpiece.typen.document.HandlePosition.boundsHandlePositions
      */
     override fun renderHandles(
         canvas: Canvas,

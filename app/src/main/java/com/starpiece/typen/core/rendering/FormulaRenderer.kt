@@ -1,7 +1,7 @@
 package com.starpiece.typen.core.rendering
 
 import android.graphics.Canvas
-import com.starpiece.typen.core.document.formula.FormulaLayout
+import com.starpiece.typen.document.FormulaLayout
 
 /**
  * 수식 sub-renderer interface — 조판 결과 하나를 Canvas 에 그린다.

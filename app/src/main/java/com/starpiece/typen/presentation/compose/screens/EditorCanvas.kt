@@ -29,13 +29,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.tracing.trace
-import com.starpiece.typen.core.layout.GraphicsLayerSpec
-import com.starpiece.typen.core.layout.PageFlowAxis
-import com.starpiece.typen.core.layout.TextGeometryQuery
-import com.starpiece.typen.core.layout.TransformState
-import com.starpiece.typen.core.layout.model.CaretPosition
-import com.starpiece.typen.core.layout.model.PointPx
-import com.starpiece.typen.core.layout.model.SelectionFragment
+import com.starpiece.typen.viewport.GraphicsLayerSpec
+import com.starpiece.typen.viewport.PageFlowAxis
+import com.starpiece.typen.document.TextGeometryQuery
+import com.starpiece.typen.viewport.TransformState
+import com.starpiece.typen.document.CaretPosition
+import com.starpiece.typen.viewport.PointPx
+import com.starpiece.typen.document.SelectionFragment
 import com.starpiece.typen.core.rendering.InputCoordinateResolver
 import com.starpiece.typen.core.rendering.PageGap
 import com.starpiece.typen.core.rendering.PageViewport
@@ -53,19 +53,19 @@ import com.starpiece.typen.application.viewmodel.PlacementGhost
 import com.starpiece.typen.application.viewmodel.element.ContextMenuRequest
 import com.starpiece.typen.application.viewmodel.element.ElementTransformMode
 import com.starpiece.typen.application.viewmodel.text.TextContextMenuRequest
-import com.starpiece.typen.core.document.OverlayReorder
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.ElementId
-import com.starpiece.typen.core.document.model.ImageElement
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.model.ShapeElement
+import com.starpiece.typen.document.OverlayReorder
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.model.ImageElement
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.model.ShapeElement
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.domain.editor.isMoveCursorCoordinateUnresolvable
 import com.starpiece.typen.domain.editor.orderSelectionByDocumentPosition
-import com.starpiece.typen.core.document.geometry.ElementTransform
-import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.document.ElementTransform
+import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.platform.logging.android.AndroidLogger
 import com.starpiece.typen.platform.logging.api.identityHex
 import com.starpiece.typen.presentation.compose.screens.layers.ImageLayer
@@ -102,7 +102,7 @@ import com.starpiece.typen.presentation.compose.screens.components.LassoPasteMen
 import com.starpiece.typen.presentation.compose.screens.model.BundleMenuAction
 import com.starpiece.typen.presentation.compose.screens.model.PageAnchoredPoint
 import com.starpiece.typen.application.viewmodel.element.LassoSelectionController
-import com.starpiece.typen.core.layout.ScreenDensity
+import com.starpiece.typen.viewport.ScreenDensity
 
 /**
  * 편집 캔버스 · 뷰포트 중재기의 DEBUG 로그 태그 — 실기기 검증의 로그 앵커(caret 해상 · 뷰포트 writer 기록 · 이탈 캡처)가 이 태그로
@@ -238,7 +238,7 @@ internal const val EDITOR_CANVAS_LOG_TAG = "EditorCanvas"
  *
  * # DPI 정합
  *
- * [RenderMediaContext.dpi] 는 [com.starpiece.typen.core.layout.ScreenDensity.dpi]([LocalDensity.current].density) 로
+ * [RenderMediaContext.dpi] 는 [com.starpiece.typen.viewport.ScreenDensity.dpi]([LocalDensity.current].density) 로
  * 산출 — Compose 의 dp ↔ px 변환 단위와 정합 (mdpi 160 등식은 [ScreenDensity] 에 귀속). 이 값은
  * **래스터** 변환 DPI 다 — 텍스트 줄바꿈 측정은 이 화면 density 와 무관한 정준 DPI
  * (`CanonicalLayoutDpi.DPI`, 72f 고정) 측정 풀이 이미 layout 산출에 반영한 결과를 그대로 그릴
@@ -1624,7 +1624,7 @@ private fun anyTextMenuRectIntersectsViewport(
  * viewport clip 의 소유자는 outer Box 하나다). 다른 곳에서 이 layer 의 속성을 쓰지 않는다는 성질과 이 함수가 clip 을
  * 켜지 않는다는 성질은 봉인 테스트가 지킨다.
  *
- * @param spec [com.starpiece.typen.core.layout.TransformState.graphicsLayerSpec] 산출.
+ * @param spec [com.starpiece.typen.viewport.TransformState.graphicsLayerSpec] 산출.
  */
 internal fun GraphicsLayer.applyContentTransform(spec: GraphicsLayerSpec) {
     scaleX = spec.scale

@@ -1,21 +1,21 @@
 package com.starpiece.typen.domain.editor
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.Paragraph
-import com.starpiece.typen.core.document.model.ParagraphFormat
-import com.starpiece.typen.core.document.model.ParagraphId
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.model.Run
-import com.starpiece.typen.core.document.model.RunId
-import com.starpiece.typen.core.document.model.TextFlow
-import com.starpiece.typen.core.document.model.TextFormat
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.model.Paragraph
+import com.starpiece.typen.document.ParagraphFormat
+import com.starpiece.typen.document.ParagraphId
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.model.Run
+import com.starpiece.typen.document.RunId
+import com.starpiece.typen.document.model.TextFlow
+import com.starpiece.typen.document.TextFormat
 import com.starpiece.typen.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.typen.domain.editor.fixtures.EphemeralPageScenario
 import com.starpiece.typen.domain.editor.fixtures.StubLayoutEngine
 import org.junit.Before
 import org.junit.Test
-import com.starpiece.typen.core.layout.DefaultElementPageTranslation
+import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
 
 /**
  * 단위 테스트 — `EditorEngineImpl.execute(DeletePage)` 의 (c) 경로 (StubLayoutEngine 경유).
@@ -23,7 +23,7 @@ import com.starpiece.typen.core.layout.DefaultElementPageTranslation
  * # 검증 영역
  *
  * - **접합 문단의 캐시 무효화 인자** — `deleteFlowCharRange` 가 반환하는 `invalidatedParagraphIds` 가
- *   [com.starpiece.typen.core.layout.LayoutEngine.applyTextFlowChange] 에 그대로(명시)
+ *   [com.starpiece.typen.document.LayoutEngine.applyTextFlowChange] 에 그대로(명시)
  *   전달되는지 — 접합 paragraph id 단일 원소 집합, 빈 집합이 아님을 직접 확인한다. 접합 문단은
  *   head 의 ParagraphId 를 재사용하면서 runs 만 바뀐다. `FlowPagination.applyTextFlowChange` 는
  *   `if (invalidatedParagraphIds.isNotEmpty())` 게이트로 이 인자가 비면 Tier-1 line layout 캐시의

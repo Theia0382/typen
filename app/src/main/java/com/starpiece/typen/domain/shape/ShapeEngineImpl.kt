@@ -1,11 +1,11 @@
 package com.starpiece.typen.domain.shape
 
-import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.document.model.ElementId
-import com.starpiece.typen.core.document.model.ShapeElement
-import com.starpiece.typen.core.document.model.StackingTier
-import com.starpiece.typen.core.document.shape.ShapeStyle
-import com.starpiece.typen.core.document.shape.ShapeType
+import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.model.ShapeElement
+import com.starpiece.typen.document.StackingTier
+import com.starpiece.typen.document.ShapeStyle
+import com.starpiece.typen.document.ShapeType
 
 /**
  * [ShapeEngine] 의 표준 구현 — Page-First Domain Model.

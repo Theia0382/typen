@@ -43,7 +43,7 @@ class ModuleDependencyRuleTest {
             { file -> modules.single { sources.pathOf(file).startsWith("$it/src/") } },
         ).mapValues { it.value.toSet() }
 
-        assertThat(modulesByPackage).containsKey("com.starpiece.typen.core.document.model")
+        assertThat(modulesByPackage).containsKey("com.starpiece.typen.document.model")
         assertWithMessage("두 모듈에 걸친 패키지").that(modulesByPackage.filterValues { it.size > 1 }).isEmpty()
     }
 

@@ -19,8 +19,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import com.starpiece.typen.core.document.testing.testMedia
-import com.starpiece.typen.core.document.testing.TestMedia
+import com.starpiece.typen.document.model.domain.testing.testMedia
+import com.starpiece.typen.document.model.domain.testing.TestMedia
 import com.starpiece.typen.core.testing.BaseTest
 
 /**

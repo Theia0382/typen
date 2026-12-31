@@ -1,10 +1,10 @@
 package com.starpiece.typen.data.library
 
-import com.starpiece.typen.core.document.body.BodyUnavailableException
-import com.starpiece.typen.core.document.exception.CorruptedContainerException
-import com.starpiece.typen.core.document.exception.DocumentException
-import com.starpiece.typen.core.document.exception.IOException
-import com.starpiece.typen.core.document.exception.InsufficientStorageException
+import com.starpiece.typen.document.BodyUnavailableException
+import com.starpiece.typen.document.CorruptedContainerException
+import com.starpiece.typen.document.DocumentException
+import com.starpiece.typen.document.IOException
+import com.starpiece.typen.document.InsufficientStorageException
 import com.starpiece.typen.files.StorageFailureClassifier
 import java.util.zip.ZipException
 

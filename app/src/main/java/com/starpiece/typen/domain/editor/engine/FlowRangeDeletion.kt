@@ -1,13 +1,13 @@
 package com.starpiece.typen.domain.editor.engine
 
-import com.starpiece.typen.core.document.model.EphemeralPage
-import com.starpiece.typen.core.document.model.FlowRange
-import com.starpiece.typen.core.document.model.Paragraph
-import com.starpiece.typen.core.document.model.ParagraphId
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.model.Run
-import com.starpiece.typen.core.document.model.RunId
-import com.starpiece.typen.core.layout.LayoutEngine
+import com.starpiece.typen.document.model.EphemeralPage
+import com.starpiece.typen.document.model.FlowRange
+import com.starpiece.typen.document.model.Paragraph
+import com.starpiece.typen.document.ParagraphId
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.model.Run
+import com.starpiece.typen.document.RunId
+import com.starpiece.typen.document.LayoutEngine
 import com.starpiece.typen.domain.editor.Cursor
 
 // 흐름(owner PermanentPage 의 TextFlow) 안 char 범위 삭제 — 선택 범위 삭제와 페이지 삭제(EphemeralPage

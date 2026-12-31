@@ -1,20 +1,20 @@
 package com.starpiece.typen.domain.editor.engine
 
-import com.starpiece.typen.core.document.exception.DomainInvariantViolation
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.EphemeralPage
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.model.Paragraph
-import com.starpiece.typen.core.document.model.ParagraphFormat
-import com.starpiece.typen.core.document.model.ParagraphId
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.model.Run
-import com.starpiece.typen.core.document.model.RunId
-import com.starpiece.typen.core.document.model.TextFlow
-import com.starpiece.typen.core.document.model.TextFormat
-import com.starpiece.typen.core.document.validation.DocumentValidator
-import com.starpiece.typen.core.layout.LayoutEngine
-import com.starpiece.typen.core.layout.exception.PromotionFailureException
+import com.starpiece.typen.document.DomainInvariantViolation
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.model.EphemeralPage
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.model.Paragraph
+import com.starpiece.typen.document.ParagraphFormat
+import com.starpiece.typen.document.ParagraphId
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.model.Run
+import com.starpiece.typen.document.RunId
+import com.starpiece.typen.document.model.TextFlow
+import com.starpiece.typen.document.TextFormat
+import com.starpiece.typen.document.model.DocumentValidator
+import com.starpiece.typen.document.LayoutEngine
+import com.starpiece.typen.document.PromotionFailureException
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.DeletePageFailureException
 import com.starpiece.typen.domain.editor.EditorResult
@@ -44,12 +44,12 @@ internal class PageStructureEditing(
      * # 알고리즘
      *
      * 1. [anchorPageId] 의 anchor owner [PermanentPage] 를
-     *    [com.starpiece.typen.core.document.findParentPermanentPage] 로 단일 조회 —
+     *    [com.starpiece.typen.document.model.Document.findParentPermanentPage] 로 단일 조회 —
      *    [anchorPageId] 가 [PermanentPage] 자신이면 그대로, [EphemeralPage] 면 그 부모.
      *    [anchorPageId] 가 Document 에 없거나 orphan EphemeralPage 면 [ExecutionOutcome.NoOp]
      *    으로 강등한다 — anchor 는 명령 인자로 전달되므로, Document 안에 없는 인자를 다른
      *    위치로 재해석하는 폴백은 의미론을 갖지 않기 때문이다.
-     * 2. anchor owner 의 [com.starpiece.typen.core.document.model.PageSettings] 를 사본으로
+     * 2. anchor owner 의 [com.starpiece.typen.document.PageSettings] 를 사본으로
      *    가져와 새 [PermanentPage] 의 PageSettings 로 사용 (spec §8.1.1).
      * 3. 새 [PermanentPage] 생성 — 빈 [TextFlow] (단일 빈 [Paragraph] 1 개, [selection] 이
      *    collapsed 면 [cursor] 문단의 실효 서식(zero-length carrier Run 1 개,
@@ -223,7 +223,7 @@ internal class PageStructureEditing(
      * catch 를 벗어나면 `dispatch` 코루틴에서 크래시로 착지해 실패 표면화(Snackbar)·관측성
      * 채록이 함께 우회되므로, 세 갈래를 모두 outcome 으로 착지시킨다. 원인 예외는 cause 사슬에
      * 보존되어 `DomainInvariantViolation.invariantIdOrNull(Throwable)`
-     * ([com.starpiece.typen.core.document.exception]) 이 근본 invariant ID 를 추출한다.
+     * ([com.starpiece.typen.document]) 이 근본 invariant ID 를 추출한다.
      */
     fun deletePage(
         document: Document,

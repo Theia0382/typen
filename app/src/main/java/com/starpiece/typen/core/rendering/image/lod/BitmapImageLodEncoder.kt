@@ -1,10 +1,10 @@
 package com.starpiece.typen.core.rendering.image.lod
 
 import android.graphics.Bitmap
-import com.starpiece.typen.core.document.body.ImageLod
-import com.starpiece.typen.core.document.body.ImageLodEncoder
-import com.starpiece.typen.core.document.body.MediaBody
-import com.starpiece.typen.core.document.image.MediaBytes
+import com.starpiece.typen.document.ImageLod
+import com.starpiece.typen.document.ImageLodEncoder
+import com.starpiece.typen.document.MediaBody
+import com.starpiece.typen.document.MediaBytes
 import com.starpiece.typen.core.rendering.image.cache.DownscaleDecoder
 import com.starpiece.typen.core.rendering.image.cache.ImageDecodeOutOfMemoryException
 import com.starpiece.typen.platform.logging.android.AndroidLogger

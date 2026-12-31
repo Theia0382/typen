@@ -2,12 +2,12 @@ package com.starpiece.typen.di
 
 import androidx.datastore.core.DataStore
 import com.starpiece.typen.BuildConfig
-import com.starpiece.typen.core.document.fragment.FlowFragmentCodec
-import com.starpiece.typen.core.document.repository.DocumentRepository
-import com.starpiece.typen.core.storage.repository.LocalDocumentRepository
-import com.starpiece.typen.core.storage.serializer.DocumentSerializer
-import com.starpiece.typen.core.storage.serializer.clipboard.JsonFlowFragmentCodec
-import com.starpiece.typen.core.storage.serializer.typen.TypenDocumentSerializer
+import com.starpiece.typen.document.FlowFragmentCodec
+import com.starpiece.typen.document.DocumentRepository
+import com.starpiece.typen.document.storage.adapter.typen.repository.LocalDocumentRepository
+import com.starpiece.typen.document.storage.adapter.typen.serializer.DocumentSerializer
+import com.starpiece.typen.document.storage.adapter.typen.serializer.clipboard.JsonFlowFragmentCodec
+import com.starpiece.typen.document.storage.adapter.typen.serializer.typen.TypenDocumentSerializer
 import com.starpiece.typen.data.library.LocalLibraryRepository
 import com.starpiece.typen.data.library.LibraryFiles
 import com.starpiece.typen.data.library.MarkerFileSaveFailureStore
@@ -44,13 +44,13 @@ import org.koin.core.qualifier.named
 import org.koin.core.scope.Scope
 import org.koin.dsl.module
 import java.io.File
-import com.starpiece.typen.core.document.body.StrokeLodFactory
-import com.starpiece.typen.core.document.validation.DocumentValidator
-import com.starpiece.typen.core.storage.serializer.typen.FormatDetector
-import com.starpiece.typen.core.storage.serializer.typen.DefaultFormatDetector
-import com.starpiece.typen.core.storage.serializer.typen.TypenImportInspector
-import com.starpiece.typen.core.storage.serializer.typen.DefaultTypenImportInspector
-import com.starpiece.typen.core.storage.serializer.typen.ContainerCodecs
+import com.starpiece.typen.document.model.StrokeLodFactory
+import com.starpiece.typen.document.model.DocumentValidator
+import com.starpiece.typen.document.FormatDetector
+import com.starpiece.typen.document.storage.adapter.typen.serializer.typen.DefaultFormatDetector
+import com.starpiece.typen.document.TypenImportInspector
+import com.starpiece.typen.document.storage.adapter.typen.serializer.typen.DefaultTypenImportInspector
+import com.starpiece.typen.document.storage.adapter.typen.serializer.typen.ContainerCodecs
 
 /**
  * Data Layer 의존성 모듈
@@ -154,7 +154,7 @@ val dataModule = module {
  * 획 · 이미지 원본은 문서 값 밖 본문 저장소가 쥔다 — 저장은 호출자가 넘긴 원본 출처에서 원본을 얻고(메모리 원본은 부호화,
  * 옛 컨테이너 원본은 옮겨 쓰기), 읽기는 3.x 판이면 구조 · LOD 만 읽어 원본을 지연 읽는 세션 저장소를, 2.x 면 모든 원본을 고정한
  * 저장소를 돌려준다. 2.x 이미지 LOD 는 플랫폼 코덱이 필요해 Presentation 의
- * [com.starpiece.typen.core.document.body.ImageLodEncoder] 구현을 주입받는다.
+ * [com.starpiece.typen.document.ImageLodEncoder] 구현을 주입받는다.
  */
  single {
  TypenDocumentSerializer(

@@ -1,10 +1,10 @@
 package com.starpiece.typen.domain.editor.engine
 
-import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.layout.TextGeometryQuery
-import com.starpiece.typen.core.layout.model.TextHitResult
+import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.TextGeometryQuery
+import com.starpiece.typen.document.TextHitResult
 import com.starpiece.typen.domain.editor.LayoutBasis
 
 /**

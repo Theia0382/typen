@@ -3,26 +3,26 @@ package com.starpiece.typen.core.rendering
 import android.graphics.Canvas
 import android.graphics.Paint
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.formula.FormulaDisplay
-import com.starpiece.typen.core.document.formula.FormulaLayout
-import com.starpiece.typen.core.document.formula.FormulaLayoutKey
-import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.document.model.FormulaPiece
-import com.starpiece.typen.core.document.model.Paragraph
-import com.starpiece.typen.core.document.model.ParagraphFormat
-import com.starpiece.typen.core.document.model.ParagraphId
-import com.starpiece.typen.core.document.model.Run
-import com.starpiece.typen.core.document.model.RunId
-import com.starpiece.typen.core.document.model.TextFormat
-import com.starpiece.typen.core.document.testing.TestBodies
-import com.starpiece.typen.core.layout.model.FormulaBox
-import com.starpiece.typen.core.layout.model.LineInfo
-import com.starpiece.typen.core.layout.model.LineSegment
-import com.starpiece.typen.core.layout.model.ParagraphLineLayout
+import com.starpiece.typen.document.FormulaDisplay
+import com.starpiece.typen.document.FormulaLayout
+import com.starpiece.typen.document.FormulaLayoutKey
+import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.FormulaPiece
+import com.starpiece.typen.document.model.Paragraph
+import com.starpiece.typen.document.ParagraphFormat
+import com.starpiece.typen.document.ParagraphId
+import com.starpiece.typen.document.model.Run
+import com.starpiece.typen.document.RunId
+import com.starpiece.typen.document.TextFormat
+import com.starpiece.typen.document.model.domain.testing.TestBodies
+import com.starpiece.typen.document.FormulaBox
+import com.starpiece.typen.document.LineInfo
+import com.starpiece.typen.document.LineSegment
+import com.starpiece.typen.document.ParagraphLineLayout
 import com.starpiece.typen.core.rendering.testing.RecordingFormulaRenderer
 import com.starpiece.typen.core.testing.BaseTest
-import com.starpiece.typen.core.typography.PaintPool
-import com.starpiece.typen.core.typography.PaintPoolRole
+import com.starpiece.typen.typography.adapter.android.PaintPool
+import com.starpiece.typen.typography.PaintPoolRole
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -31,7 +31,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import com.starpiece.typen.core.layout.testing.lineSegment
+import com.starpiece.typen.document.layout.domain.testing.lineSegment
 
 /**
  * 텍스트 렌더러의 인라인 수식 segment — 결과는 수식 렌더러로, 결과가 없으면 자리 표지로, 대체 문자는 그리지 않는다.

@@ -56,14 +56,14 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupProperties
-import com.starpiece.typen.core.document.model.TextAlignment
+import com.starpiece.typen.document.TextAlignment
 import com.starpiece.typen.core.ui.components.OutlinedStateTextField
 import com.starpiece.typen.core.ui.theme.TypenTheme
 import com.starpiece.typen.core.ui.util.editableFocusClaim
 import com.starpiece.typen.core.ui.util.rememberEditableFocusClaimState
 import com.starpiece.typen.domain.editor.TextFormatToggle
-import com.starpiece.typen.core.document.model.TextFormat
-import com.starpiece.typen.core.document.model.ParagraphFormat
+import com.starpiece.typen.document.TextFormat
+import com.starpiece.typen.document.ParagraphFormat
 
 /**
  * HOME 탭 컨텐츠 (텍스트 서식 도구)

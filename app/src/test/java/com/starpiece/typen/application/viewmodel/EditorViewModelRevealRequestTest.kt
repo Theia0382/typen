@@ -1,11 +1,11 @@
 package com.starpiece.typen.application.viewmodel
 
 import app.cash.turbine.test
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.ElementId
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.model.StrokeElement
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.model.StrokeElement
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.domain.editor.EditorEngine
@@ -14,8 +14,8 @@ import com.starpiece.typen.domain.editor.ExecutionOutcome
 import com.starpiece.typen.domain.editor.RevealArea
 import com.starpiece.typen.domain.editor.RevealTarget
 import com.starpiece.typen.domain.editor.Selection
-import com.starpiece.typen.core.document.stroke.PenType
-import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.document.PenType
+import com.starpiece.typen.document.RectEMU
 import io.mockk.every
 import io.mockk.justRun
 import io.mockk.mockk
@@ -30,8 +30,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
-import com.starpiece.typen.core.document.testing.testStroke
-import com.starpiece.typen.core.document.testing.TestBodies
+import com.starpiece.typen.document.model.domain.testing.testStroke
+import com.starpiece.typen.document.model.domain.testing.TestBodies
 
 /**
  * [EditorViewModel.revealRequest] 요청 채널 — 연속 번호 부여([RevealRequest.sequence]) ·

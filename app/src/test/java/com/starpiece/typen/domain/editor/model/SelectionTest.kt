@@ -1,6 +1,6 @@
 package com.starpiece.typen.domain.editor.model
 
-import com.starpiece.typen.core.document.model.ParagraphId
+import com.starpiece.typen.document.ParagraphId
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.Selection

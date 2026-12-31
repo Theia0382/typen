@@ -1,18 +1,18 @@
 package com.starpiece.typen.presentation.compose.screens.editor
 
-import com.starpiece.typen.core.document.formula.FormulaTypesetter
-import com.starpiece.typen.core.document.formula.UnavailableFormulaTypesetter
-import com.starpiece.typen.core.layout.TransformState
+import com.starpiece.typen.document.FormulaTypesetter
+import com.starpiece.typen.document.model.domain.formula.UnavailableFormulaTypesetter
+import com.starpiece.typen.viewport.TransformState
 import com.starpiece.typen.files.FileManager
-import com.starpiece.typen.core.storage.serializer.DocumentSerializer
-import com.starpiece.typen.core.storage.serializer.OpenMode
-import com.starpiece.typen.core.storage.testing.serialize
+import com.starpiece.typen.document.storage.adapter.typen.serializer.DocumentSerializer
+import com.starpiece.typen.document.OpenMode
+import com.starpiece.typen.document.storage.adapter.typen.testing.serialize
 import com.starpiece.typen.presentation.compose.screens.DebugLogViewportWriteObserver
 import com.starpiece.typen.presentation.compose.screens.LocalViewportWriteObserver
 import com.starpiece.typen.presentation.compose.screens.ViewportWriteObserver
-import com.starpiece.typen.core.document.body.BodyOrigins
+import com.starpiece.typen.document.BodyOrigins
 import java.io.File
-import com.starpiece.typen.core.document.body.BodyStore
+import com.starpiece.typen.document.BodyStore
 import android.view.View
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Offset
@@ -47,32 +47,32 @@ import com.starpiece.typen.di.dataModule
 import com.starpiece.typen.di.domainModule
 import com.starpiece.typen.di.presentationModule
 import com.starpiece.typen.di.viewModelModule
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.DocumentId
-import com.starpiece.typen.core.document.model.ElementId
-import com.starpiece.typen.core.document.model.ImageElement
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.model.PageMargins
-import com.starpiece.typen.core.document.model.PageSettings
-import com.starpiece.typen.core.document.model.PageSize
-import com.starpiece.typen.core.document.model.Paragraph
-import com.starpiece.typen.core.document.model.ParagraphId
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.model.Run
-import com.starpiece.typen.core.document.model.RunId
-import com.starpiece.typen.core.document.model.ShapeElement
-import com.starpiece.typen.core.document.model.TextFlow
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.DocumentId
+import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.model.ImageElement
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.PageMargins
+import com.starpiece.typen.document.PageSettings
+import com.starpiece.typen.document.PageSize
+import com.starpiece.typen.document.model.Paragraph
+import com.starpiece.typen.document.ParagraphId
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.model.Run
+import com.starpiece.typen.document.RunId
+import com.starpiece.typen.document.model.ShapeElement
+import com.starpiece.typen.document.model.TextFlow
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.library.model.LibraryItem
-import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.domain.library.repository.LibraryRepository
 import com.starpiece.typen.domain.library.repository.NoOpSaveFailureStore
 import com.starpiece.typen.domain.library.repository.SaveDocumentOutcome
 import com.starpiece.typen.domain.library.repository.SaveFailureStore
-import com.starpiece.typen.core.document.shape.ShapeGeometry
-import com.starpiece.typen.core.document.shape.ShapeStyle
-import com.starpiece.typen.core.document.shape.ShapeType
+import com.starpiece.typen.document.ShapeGeometry
+import com.starpiece.typen.document.ShapeStyle
+import com.starpiece.typen.document.ShapeType
 import com.starpiece.typen.presentation.compose.screens.EditorCanvasTestTags
 import com.starpiece.typen.presentation.compose.screens.PageThumbnailPanelTestTags
 import com.starpiece.typen.presentation.compose.screens.layers.LocalUptimeClock
@@ -91,12 +91,12 @@ import org.koin.core.qualifier.named
 import org.koin.dsl.module
 import java.io.InputStream
 import java.io.OutputStream
-import com.starpiece.typen.core.document.testing.testMedia
-import com.starpiece.typen.core.document.testing.testImage
+import com.starpiece.typen.document.model.domain.testing.testMedia
+import com.starpiece.typen.document.model.domain.testing.testImage
 import com.starpiece.typen.saveDocument
-import com.starpiece.typen.core.document.repository.OpenedDocument
-import com.starpiece.typen.core.document.testing.TestBodies
-import com.starpiece.typen.core.layout.ScreenDensity
+import com.starpiece.typen.document.model.OpenedDocument
+import com.starpiece.typen.document.model.domain.testing.TestBodies
+import com.starpiece.typen.viewport.ScreenDensity
 
 /**
  * 페이지 네비게이션 가드 공용 하네스 — 실 [EditorScreenHost] 조립 + N-페이지 fixture +
@@ -135,11 +135,11 @@ internal object PageNavigationGuardHarness {
 
     const val ITEM_ID: String = "00000000-0000-4000-8000-000000000228"
 
-    /** mdpi(density=1.0) 기준 dpi — [com.starpiece.typen.core.layout.ScreenDensity.dpi]. */
+    /** mdpi(density=1.0) 기준 dpi — [com.starpiece.typen.viewport.ScreenDensity.dpi]. */
     const val DPI: Float = 160f
 
     /**
-     * 1 px = 914_400/160 EMU (dpi=160) — [com.starpiece.typen.core.document.geometry.CoordinateSystem]
+     * 1 px = 914_400/160 EMU (dpi=160) — [com.starpiece.typen.document.model.domain.geometry.CoordinateSystem]
      * 환산과 동형. `internal` 로 노출해 [CaretFollowScrollGuardTest]/[CaretFollowLatchGuardTest]
      * 의 px 변환 헬퍼가 값을 복제하지 않고 이 상수를 직접 참조하게 한다(단일 권위).
      *
@@ -724,7 +724,7 @@ internal object PageNavigationGuardHarness {
      * density=1.0 전제를 봉인한다 — 이 하네스의 모든 손계산 리터럴은 페이지 기하를 px 로 고정한
      * [pageSettings]([EMU_PER_PX] = 914_400/[DPI]) 위에 서 있고, 그 EMU→px 환산이 성립하려면
      * 실행 density 가 [DPI] 에 대응하는 1.0 이어야 한다(프로덕션 dpi 는 `ViewModelModule` 이
-     * [com.starpiece.typen.core.layout.ScreenDensity.dpi] 로 density 에서 산출한다).
+     * [com.starpiece.typen.viewport.ScreenDensity.dpi] 로 density 에서 산출한다).
      *
      * [assertFitScaleIsOne] 은 fit >= 1.0 만 보므로 density 가 바뀌어도 통과할 수 있어 이 전제를
      * 대체하지 못한다 — `@Config` qualifiers 의 `mdpi` 가 바뀌기만 해도 이 하네스를 소비하는 각

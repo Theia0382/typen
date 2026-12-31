@@ -4,9 +4,9 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.core.document.body.ImageLod
-import com.starpiece.typen.core.document.body.MediaBody
-import com.starpiece.typen.core.document.image.MediaBytes
+import com.starpiece.typen.document.ImageLod
+import com.starpiece.typen.document.MediaBody
+import com.starpiece.typen.document.MediaBytes
 import com.starpiece.typen.core.testing.BaseTest
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -14,7 +14,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.ByteArrayOutputStream
-import com.starpiece.typen.core.document.body.BodyKeyInterner
+import com.starpiece.typen.document.BodyKeyInterner
 
 /**
  * [ImageBitmapCache] 의 hit 는 항목 이름(`raw`)만이 아니라 원본 키 인스턴스의 정체성으로 판정한다.

@@ -10,7 +10,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.storage.serializer.typen.TypenFormat
+import com.starpiece.typen.document.storage.adapter.typen.serializer.typen.TypenFormat
 import com.starpiece.typen.presentation.compose.screens.library.TYPEN_GENERIC_MIME_TYPE
 import org.junit.Test
 import org.junit.runner.RunWith

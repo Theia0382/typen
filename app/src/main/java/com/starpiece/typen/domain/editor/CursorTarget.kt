@@ -1,7 +1,7 @@
 package com.starpiece.typen.domain.editor
 
-import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.PageId
 
 /**
  * cursor 이동 / selection 확장의 목표 위치 표현.
