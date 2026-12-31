@@ -198,23 +198,25 @@ flowchart TB
 | UI 조립 | 화면 조립 · 내비게이션 · 진입점 · IME 연동 · 표시 서식 유틸 · 문서 선택기 · 외부 열기의 가져오기 · 내보내기 결선 · 사용자가 확인한 문서 연산의 앱 수명 실행과 결과 알림 | `presentation/compose`, `presentation/view`, `presentation/util`, `presentation/saf`, `application/operation`, `core/ui`(테마 · 공용 컴포넌트 · 결과 알림) | [UI 조립 Spec](Specs/ui-assembly/ui-assembly-spec.md) (합성 · 상태 소유 · 명령 경로 · 결선). 화면의 행동 계약은 기능 Spec 이 소유하며 위임 목록은 그 문서 §1.2 가 가진다 — 그중 색상 팔레트 최근 사용 색(팝업 행의 표시 · 탭 커밋 · 커스텀 색 편집 팝업 닫힘과 스포이드 고르기의 기록)은 [Editor Spec](Specs/editor/editor-spec.md) §29 가 규정 |
 | 제스처 엔진 | 포인터 입력의 순수 판정(잡기 · 이동 · 확정 · 진행 조작 종료). 액션 실행은 하지 않는다 | `presentation/gesture`, `presentation/input`, `domain/common/input` | [Gesture Spec](Specs/gesture/gesture-spec.md) |
 | 렌더 파이프라인 | 텍스트 · 손글씨 · 도형 · 이미지의 z-order 합성, viewport / 페이지 / 문서 단위 렌더, 뷰포트 변환 소비, 렌더 스택 조립(화면 · PDF · 썸네일이 함께 쓰는 조립 함수 하나) | `core/rendering` | [Renderer Spec](Specs/renderer/renderer-spec.md) |
+| Viewport | 문서 좌표와 화면 좌표 사이의 변환 상태(확대 · 이동 — 가역 뷰포트 변환의 유일 권위), 화면 중앙 앵커, 페이지 배열 축과 그 저장 문자열, 화면 px 좌표 값과 page-local → content px 위치 합성, 표면 contain 배치, 화면 밀도. 문서의 값만 쓰고 문서 엔티티를 모른다 | `viewport` | [Renderer Spec](Specs/renderer/renderer-spec.md) (뷰포트 변환 · 앵커 · 배열 축의 계약) |
 | Export | 문서를 PDF 로 출력 — 렌더 스택 조립 함수의 격리 조립으로 화면과 시각 동등성 유지, 페이지 박스 정책 | `domain/export`, `presentation/export` | [Export Spec](Specs/export/export-spec.md) |
 | 명령 dispatch·화면 상태 | 모든 편집 · 변형 · 서식 변경이 통과하는 단일 관문과 화면 상태 보유, element 변형 제어, 자동 저장 오케스트레이션(dirty 판정 · debounce · 직렬화 · 실패 표면화), 편집 화면의 원본 상주 관리(보이는 페이지와 바이트 예산으로 원본을 올리고 내림 · 진입 검증) | `application/viewmodel`, `application/viewstate`, `application/autosave`, `application/residency` | [Editor Spec](Specs/editor/editor-spec.md) (dispatch · ViewModel 통합 범위, §12 auto-save 협력) |
 | Editor | 텍스트 편집 동작, 커서 · 선택 영역, 격상 트리거 판정, Undo / Redo 대상 명령 처리 | `domain/editor` | [Editor Spec](Specs/editor/editor-spec.md) |
-| Layout | 좌표 변환 · 페이지 분배 · hit test 계산의 SSoT, 그리고 그 Android 구현(텍스트 측정 · 줄바꿈 · Paint / Typeface 자원) | `core/document/geometry`, `core/layout`(계산), `core/typography`(Android 구현 · 폰트 파일) | [LayoutEngine Spec](Specs/layout-engine/layout-engine-spec.md) |
+| Layout | 좌표 변환 · 페이지 분배 · 줄바꿈 · hit test 계산의 SSoT(줄바꿈 알고리즘과 수식 자리의 상자 산식 포함), 그리고 텍스트 측정 · Paint / Typeface 자원의 Android 구현 | `document`(좌표 값 타입), `document/model/domain/geometry`(환산), `document/layout`(계산 · 줄바꿈), `typography`(텍스트 측정의 Android 구현 · 폰트 파일) | [LayoutEngine Spec](Specs/layout-engine/layout-engine-spec.md) |
 | Document Model | 문서 구조(Document → Page → 텍스트 흐름 → 오버레이)와 불변식 · 검증의 소유, 획 · 이미지 원본의 원본 키 · LOD · 본문 저장소(`core/document/body`) | `core/document` | [Domain Model Spec](Specs/domain-model/domain-model-spec.md) |
 | Handwriting | 스트로크 모델 · 브러시 종류 · 필압 처리 · 결정론적 path 생성과 렌더 | `core/document/stroke`, `domain/handwriting`, `core/rendering/handwriting` | [Handwriting Spec](Specs/handwriting/handwriting-spec.md) |
 | Shape | 도형 6종 모델 · 스타일(선 · 채우기 · cap / join) · 변형 · 렌더 | `core/document/shape`, `domain/shape`, `core/rendering/shape` | [Shape Spec](Specs/shape/shape-spec.md) |
 | Image | 이미지 element 모델 · 이미지 원본 · LOD(원본은 본문 저장소) · crop · 테두리 · 비트맵 캐시 | `core/document/image`, `domain/image`, `core/rendering/image` | [Image Spec](Specs/image/image-spec.md) |
 | Library | 다중 문서 관리(CRUD · Import / Export) · 자가 복구 인덱스 · 썸네일 생성과 캐시 · 저장 실패 사실 기록(SaveFailureStore) · 저장 실패 시점 편집 스냅샷 격리 보존(RecoverySnapshotStore — 본 `.typen` 과 분리된 사이드카) · 항목별 마지막 뷰포트 앵커의 앱 로컬 영속(ViewportAnchorStore — 본 `.typen` 과 분리된 사이드카)과 그 앱 수명 보유(ViewportAnchorController) · 항목별 페이지 배열 축(이 문서만의 방향)의 앱 로컬 영속(PageFlowAxisStore — 사이드카)과 그 앱 수명 보유(PageFlowAxisController) | `domain/library`, `data/library`, `application/library`(Library 화면 상태 보유자 포함), `presentation/library`, 썸네일 메모리 캐시는 Library 화면 패키지 `presentation/compose/screens/library` | [Library Spec](Specs/library/library-spec.md) — 저장 실패 스냅샷 복구 사슬의 재진입 게이트·표출 계약은 [Editor Spec](Specs/editor/editor-spec.md) §21 이, 뷰포트 앵커의 캡처·초기 배치 복원은 [Renderer Spec](Specs/renderer/renderer-spec.md) §24 가 규정 |
-| 저장·직렬화 | `.typen` 컨테이너 읽기 / 쓰기(4.1 쓰기 · 2.x / 3.x · 4.x 읽기 — 4.x 는 3.0 컨테이너), 원자적 쓰기 · 체크섬, 경로 기반 파일 I/O, 문서 저장소 구현, 열린 3.0 컨테이너의 세션과 세션 본문 저장소, 클립보드 앱 전용 표현(흐름 조각) 직렬화 | `core/storage` | [Storage Spec](Specs/storage/storage-spec.md) (문서 저장소 · 파일 연산 · 원자 쓰기 · 직렬화기 구현). wire 형식은 [.typen 형식 Spec](Specs/file-format/file-format-spec.md) |
+| 저장·직렬화 | `.typen` 컨테이너 읽기 / 쓰기(4.1 쓰기 · 2.x / 3.x · 4.x 읽기 — 4.x 는 3.0 컨테이너), 체크섬, 문서 저장소 구현(파일 연산의 실패를 문서 예외로 바꾼다), 열린 3.0 컨테이너의 세션과 세션 본문 저장소, 클립보드 앱 전용 표현(흐름 조각) 직렬화 | `document/storage` | [Storage Spec](Specs/storage/storage-spec.md) (문서 저장소 · 파일 연산 · 원자 쓰기 · 직렬화기 구현). wire 형식은 [.typen 형식 Spec](Specs/file-format/file-format-spec.md) |
+| 파일 연산 | 문서 형식과 무관한 원자 쓰기 · 읽기 · 삭제 · 존재 확인 · 원자 교체 이동, 쓰기 실패의 공간 부족 판별. 자기 예외(파일 없음 · 공간 부족 · 그 밖의 입출력 실패)를 던지고 경로 배치를 모른다 | `files` | [Storage Spec](Specs/storage/storage-spec.md) (파일 연산 · 원자 쓰기) |
 | 사용자 설정 | 문서와 무관하게 앱 재시작을 넘어 유지되는 앱 전역 값의 영속(팔레트 최근 사용 색 · 문서별 값이 없는 문서를 여는 앱 기본 페이지 배열 축) — 목록 규칙의 순수 정책과 설정별 저장소 포트, 사용자 설정 파일의 typed DataStore 구현, 관찰 공유 · 기록 수명 · I/O 예외 흡수를 맡는 설정별 앱 수명 보유자. 문서 상태가 아니며 편집 명령을 거치지 않는다 | `domain/preferences`, `data/preferences`, `application/preferences` | [사용자 설정 Spec](Specs/preferences/preferences-spec.md) (목록 규칙 · 영속 · 앱 수명 보유자). 팔레트 최근 사용 색의 표시 · 기록 시점 · 공급 경로는 [Editor Spec](Specs/editor/editor-spec.md) §29 가 규정 |
 | DI·로깅 기반 | Koin 모듈 배선과 편집기 스코프, 로깅 추상과 그 Android 구현 | `di`, `platform/logging` (`platform/logging/api`, `platform/logging/android`) | [Foundation Spec](Specs/foundation/foundation-spec.md) |
 | 수식 | typst 수식 소스 하나를 엔진과 무관한 조판 결과로 바꾸는 조판 포트와 결과 모델 · 폰트 정체 · digest 산식, 내장 typst 엔진(Rust 네이티브 라이브러리 — 샌드박스 · 작업자 · 시간 제한 · 실패 종류)을 감싼 어댑터, 조판 결과를 Canvas 에 그리는 수식 렌더러, 편집 화면 열기의 결과 채움 · 엔진 선적재, 수식 편집 패널(미리보기 단계 조판 · 문서 반영 보유자와 카드), 엔진 판 · 수식 폰트 고정과 엔진 고지 생성. 인라인 수식 · 블록 수식 문단의 문서 모델 · 레이아웃 · 렌더 · 편집 계약은 각 모듈 Spec 이 소유한다 | `core/document/formula`, `core/formula`, `presentation/formula`(편집 패널), `application/formula`, Rust 크레이트 `app/src/main/rust/typen-formula` | [수식 Spec](Specs/formula/formula-spec.md) |
 
 문서 열의 "문서 없음" 은 공백의 명시다 — 공백은 지도에 있어야 발견된다. 그런 모듈의 정본은 코드와 KDoc 뿐이며, Spec 신설은 [Specs 인덱스](Specs.md)가 관리한다.
 
-좌표 값 타입(`PointEMU`·`RectEMU`·`PointPx`·`RectPx`)의 정의 정본은 [Domain Model Spec](Specs/domain-model/domain-model-spec.md) §3.13 이다. 코드는 EMU 쪽이 `core/document/geometry` 에, 픽셀 쪽이 `core/layout/model` 에 있다 — 뒤쪽은 문서 소유와 코드 패키지가 갈리는 사례 중 하나다(그 밖에 Renderer Spec §9.1·§9.2 가 `core/typography` 의 `PaintPool`·`FontResolver` 를, Shape Spec §2.6·§2.7 이 `core/document/geometry` 의 `ElementTransform`·`RectEMU` 확장을 규정한다).
+좌표 값 타입(`PointEMU`·`RectEMU`·`PointPx`·`RectPx`)의 정의 정본은 [Domain Model Spec](Specs/domain-model/domain-model-spec.md) §3.13 이다. 코드는 EMU 쪽이 `document` 루트에, 픽셀 쪽이 `viewport` 에 있다 — 뒤쪽은 문서 소유와 코드 패키지가 갈리는 사례 중 하나다(그 밖에 Renderer Spec §9.1·§9.2 가 `core/typography` 의 `PaintPool`·`FontResolver` 를, Shape Spec §2.6·§2.7 이 `core/document/geometry` 의 `ElementTransform`·`RectEMU` 확장을 규정한다).
 
 `domain/common` 은 모듈이 아니라 상위 패키지다 — `domain/common/input`(포인터 종류 어휘)은 제스처 엔진에 속하고, `domain/common/tracing`(프레임 측정 구간의 이름)은 명령 dispatch 와 UI 조립이 함께 쓴다.
 
@@ -230,7 +232,7 @@ flowchart TB
 
 허용하는 프로젝트 의존은 `app` 이 `source-gate` 의 test fixtures 를 테스트 구성에서 쓰는 것 하나다 — 의존 규칙 검사(`source-gate/src/test/kotlin/com/starpiece/typen/sourcegate/ModuleDependencyRuleTest.kt:ModuleDependencyRuleTest`)가 빌드 파일로 본다.
 
-**경로 표기** — 이 문서와 Spec 이 `domain/editor` · `core/document/model` 처럼 짧게 적은 것은 앱 패키지 `com.starpiece.typen` 아래의 패키지 경로다. 파일 경로는 저장소 루트부터 적는다.
+**경로 표기** — 이 문서와 Spec 이 `domain/editor` · `document/model` 처럼 짧게 적은 것은 앱 패키지 `com.starpiece.typen` 아래의 패키지 경로다. 파일 경로는 저장소 루트부터 적는다.
 
 ### 4.4 목표 모듈과 구조 검사
 
@@ -245,23 +247,25 @@ com/starpiece/typen/
   document/               문서 — 하위 모듈 model · layout · storage · editing · residency
   editor/                 편집 화면 — 하위 모듈은 편집 화면을 나눌 때 정한다
   library/  export/  preferences/  licenses/
-  rendering/  typography/  formula/  ui/  logging/
+  rendering/  viewport/  typography/  formula/  files/  ui/  logging/
 ```
 
-모듈마다 루트(폴더 바로 아래)에 다른 모듈이 쓰는 데이터와 인터페이스를 두고, 그 아래에 층 폴더 `domain` · `application` · `adapter` · `di` 를 둔다. 하위 모듈을 가진 모듈은 루트와 하위 모듈만 둔다. 아직 새 틀로 옮긴 모듈은 없다 — 지금 패키지의 자리는 "지금의 자리" 열이고, 진입점은 `TypenApplication.kt` · `presentation/view` · `presentation/compose/navigation` · `di` 다.
+모듈마다 루트(폴더 바로 아래)에 다른 모듈이 쓰는 데이터와 인터페이스를 두고, 그 아래에 층 폴더 `domain` · `application` · `adapter` · `di` 를 둔다. 하위 모듈을 가진 모듈은 루트와 하위 모듈만 둔다. 새 틀로 옮긴 모듈은 `document` 의 하위 모듈 `model` · `layout` · `storage` 와 `viewport` · `typography` · `formula` · `files` 이고 "지금의 자리" 열이 그 폴더다(배치표에 줄이 없다). 그 밖의 모듈은 아직 옛 패키지에 있고 "지금의 자리" 열이 그 자리다. 진입점은 `TypenApplication.kt` · `presentation/view` · `presentation/compose/navigation` · `di` 다.
 
 | 모듈 | 책임 | 지금의 자리 |
 |---|---|---|
 | `logging` | 로그 인터페이스와 그 Android 구현 | `platform/logging/api` · `platform/logging/android` |
 | `document` | 열린 문서를 쥐고 명령을 받고 조회에 답한다. 문서 엔티티는 이 모듈 밖으로 나가지 않는다 | 아래 하위 모듈 |
-| └ `model` | 문서 엔티티와 값 타입, 본문 저장소, 문서 저장소 포트 | `core/document` |
-| └ `layout` | 페이지 분배 · 줄 배치 · hit test · 배치와 자르기 산식 | `core/layout` |
-| └ `storage` | `.typen` 읽기 / 쓰기, 파일 연산, 열린 컨테이너의 세션 | `core/storage` |
+| └ `model` | 문서 엔티티와 형제 하위 모듈이 쓰는 값, 문서 규칙 · 본문 저장소 · 검증 | `document/model` (새 틀) |
+| └ `layout` | 페이지 분배 · 줄바꿈 · 줄 배치 · hit test · 배치와 자르기 산식 | `document/layout` (새 틀) |
+| └ `storage` | `.typen` 읽기 / 쓰기, 문서 저장소, 열린 컨테이너의 세션 | `document/storage` (새 틀) |
 | └ `editing` | 편집 명령과 Undo 이력 | `domain/editor` |
 | └ `residency` | 편집 화면의 원본 상주 관리 | `application/residency` |
-| `typography` | 텍스트 측정 · 줄바꿈의 Android 구현, 폰트 | `core/typography` |
+| `typography` | 텍스트 측정의 Android 구현, 폰트 · Paint 자원 — 서식과 문자열만 받는다 | `typography` (새 틀) |
+| `viewport` | 문서 좌표와 화면 좌표 사이의 변환 상태와 화면 배치 값 — 확대 · 이동 변환, 화면 중앙 앵커, 페이지 배열 축, 화면 px 좌표 | `viewport` (새 틀) |
 | `rendering` | 렌더 파이프라인과 종류별 렌더러, 렌더 스택 조립 | `core/rendering` |
-| `formula` | 내장 typst 엔진의 어댑터와 수식 렌더러 | `core/formula` |
+| `formula` | 내장 typst 엔진의 어댑터와 수식 렌더러 | `formula` (새 틀) |
+| `files` | 문서 형식과 무관한 파일 연산 — 원자 쓰기 · 읽기 · 삭제 · 원자 이동 · 공간 부족 판별. 자기 예외를 던진다 | `files` (새 틀) |
 | `ui` | 테마와 둘 이상의 화면이 쓰는 화면 부품 | `core/ui` |
 | `export` | PDF 내보내기 | `domain/export` · `presentation/export` |
 | `preferences` | 문서와 무관한 앱 전역 사용자 설정 | `domain` · `application` · `data` 의 `preferences` |
@@ -298,7 +302,7 @@ editor              → document, export, library, logging, preferences, renderi
 
 - 결과 알림: 알림의 종류와 문면은 `library` 와 `editor` 가 저마다 갖고, `ui` 의 루트에는 글을 띄우는 인터페이스만 둔다
 - 화면을 떠나도 끝까지 실행하는 연산 실행기: `library`
-- 문서 형식과 무관한 파일 연산(원자 쓰기 · 읽기 · 삭제 · 원자 이동 · 공간 부족 판별): 새 모듈 `files`. `logging` 만 쓰고 자기 예외를 가지며, 문서 예외로 바꾸는 일은 `document` 의 저장 어댑터가 한다. 옮기기 전까지는 문서 모듈의 하위 모듈 storage 의 어댑터 `file` 이다
+- 문서 형식과 무관한 파일 연산(원자 쓰기 · 읽기 · 삭제 · 원자 이동 · 공간 부족 판별): 모듈 `files`. `logging` 만 쓰고 자기 예외를 가진다. 문서 예외로 바꾸는 규칙은 `document` 루트의 `DocumentException.fromFileFailure` 한 곳이고, 문서 저장소와 Library 가져오기가 쓴다. Library 의 `.typen` 디렉터리와 항목 파일 이름은 Library 의 `LibraryFiles` 가 정한다([ADR-0328](Decisions/ADR-0328-줄바꿈은문서레이아웃에화면기하는viewport모듈에파일연산은files모듈에둔다.md))
 
 **지금의 위반** — 규칙마다 예외 목록(`app/src/test/resources/architecture/exceptions/` 의 규칙 이름 파일)의 줄 수다. 목록은 줄어들기만 한다.
 
@@ -352,8 +356,8 @@ editor              → document, export, library, logging, preferences, renderi
 | 값 · 규약 | 유일 권위 | 코드 대응 |
 |---|---|---|
 | EMU 변환 상수 (inch / cm / mm / pt) | `CoordinateSystem` | `app/src/main/java/com/starpiece/typen/core/document/geometry/CoordinateSystem.kt:CoordinateSystem` |
-| density ↔ DPI 등식 (× 160) | `DpiConstants` | `app/src/main/java/com/starpiece/typen/core/layout/DpiConstants.kt:DpiConstants` |
-| 위치 계산 (page-local EMU 점 · 사각형을 그 page 원점 위 content px 에 놓는 합성 — 원점 가산과 EMU → px 환산을 한 번에. 그 역방향으로 content px 사각형을 page 원점으로 옮긴 캔버스의 page-local px 로 — 원점 빼기만. 스칼라 · 길이 환산은 위 `CoordinateSystem`) ([ADR-0254](Decisions/ADR-0254-pagelocal좌표를content픽셀에놓는위치계산은공개위치합성함수하나가맡는다.md)) | 위치 합성 함수 `pageLocalToContentPx` · `pageLocalRectToContentPx` · `contentRectToPageLocalPx` | `app/src/main/java/com/starpiece/typen/core/layout/PageLocalContentConversions.kt:pageLocalToContentPx` |
+| density ↔ DPI 등식 (× 160) | `ScreenDensity` | `app/src/main/java/com/starpiece/typen/core/layout/DpiConstants.kt:DpiConstants` |
+| 위치 계산 (page-local EMU 점 · 사각형을 그 page 원점 위 content px 에 놓는 합성 — 원점 가산과 EMU → px 환산을 한 번에. 그 역방향으로 content px 사각형을 page 원점으로 옮긴 캔버스의 page-local px 로 — 원점 빼기만. 스칼라 · 길이 환산은 위 `CoordinateSystem`) ([ADR-0254](Decisions/ADR-0254-pagelocal좌표를content픽셀에놓는위치계산은공개위치합성함수하나가맡는다.md)) | 위치 합성 함수 `PointPx.fromPageLocal` · `RectPx.fromPageLocal` · `RectPx.toPageLocal` | `app/src/main/java/com/starpiece/typen/core/layout/PageLocalContentConversions.kt:pageLocalToContentPx` |
 | 텍스트 hit test (page-local EMU 점 → 커서 위치) | `LayoutEngine.hitTestText` | `app/src/main/java/com/starpiece/typen/core/layout/LayoutEngine.kt:hitTestText` |
 | 레이아웃 측정 정준 DPI (72) — 텍스트 줄바꿈 · fit · caret 측정 격자, 화면 · PDF · 썸네일 공통 | `CanonicalLayoutDpi.DPI` (PDF · 썸네일 래스터 DPI 와 값이 같으나 역할이 다른 별개 권위 — 서로 import 하지 않는다) | `app/src/main/java/com/starpiece/typen/core/typography/CanonicalLayoutDpi.kt:CanonicalLayoutDpi` |
 | PDF 래스터 DPI (72) | `PdfFormat.RASTER_DPI` | `app/src/main/java/com/starpiece/typen/presentation/export/PdfFormat.kt:RASTER_DPI` |

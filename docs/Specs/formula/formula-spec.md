@@ -7,7 +7,7 @@
 | Date | 2026-10-18 |
 | Status | Draft |
 | Scope | 수식 — typst 수식 소스 하나를 엔진과 무관한 조판 결과로 바꾸는 조판 포트와 그 결과 모델, 내장 typst 엔진(Rust 네이티브 라이브러리)을 감싼 어댑터(감싸기 형상 · 샌드박스 · 작업자 · 시간 제한 · 실패 종류), 조판 결과를 Canvas 에 그리는 수식 렌더러, 엔진 판 · 수식 폰트 고정과 엔진 고지 생성 |
-| Bounded Context | 수식 (`core/document/formula` · `core/formula` · `presentation/formula/panel` · `application/formula` · Rust 크레이트 `app/src/main/rust/typen-formula`) — 인라인 수식 · 블록 수식 문단으로 문서 모델 · 레이아웃 · 렌더 스택 · 편집 엔진 · 편집 화면 열기에 결선되어 있다(§1.2) |
+| Bounded Context | 수식 (조판 포트 · 결과 모델은 문서 모듈의 루트 `document` · 엔진 어댑터와 렌더러는 수식 모듈 `formula` · `presentation/formula/panel` · `application/formula` · Rust 크레이트 `app/src/main/rust/typen-formula`) — 인라인 수식 · 블록 수식 문단으로 문서 모델 · 레이아웃 · 렌더 스택 · 편집 엔진 · 편집 화면 열기에 결선되어 있다(§1.2) |
 | Related | [Renderer Spec](../renderer/renderer-spec.md), [LayoutEngine Spec](../layout-engine/layout-engine-spec.md), [Domain Model Spec](../domain-model/domain-model-spec.md), [Editor Spec](../editor/editor-spec.md), [typen Format Spec](../file-format/file-format-spec.md), [Foundation Spec](../foundation/foundation-spec.md), [UI 조립 Spec](../ui-assembly/ui-assembly-spec.md) |
 
 ---
@@ -35,9 +35,9 @@
 
 typst 수식 문법으로 쓴 수식 하나를 조판해 그림과 크기를 얻고, 그 그림을 화면 · PDF · 썸네일에 같은 결과로 그린다. 조판은 고정 판의 typst 공식 엔진이 하고, 앱은 그 결과를 엔진과 무관한 값(조판 결과)으로 받아 앱 렌더러로 그린다 — 엔진의 출력 파일 형식(PDF · SVG · PNG)은 쓰지 않는다.
 
-모듈은 세 부분이다. domain 은 조판 포트와 조판 결과 모델을 둔다(Android 비의존). presentation 은 포트의 유일한 구현인 typst 엔진 어댑터(JNI · 레코드 해독 · 작업자)와 수식 렌더러를 둔다. Rust 크레이트는 엔진을 감싸 수식 하나를 컴파일하고 결과를 레코드로 돌려주는 네이티브 라이브러리다.
+모듈은 세 부분이다. 조판 포트와 조판 결과 모델은 문서 모듈의 루트(`document`)에 있다(Android 비의존 — 레이아웃 · 저장 · 편집이 같은 값을 쓴다). 수식 모듈(`formula`)의 어댑터 층은 포트의 유일한 구현인 typst 엔진 어댑터(`adapter/typst` — JNI · 레코드 해독 · 작업자)와 수식 렌더러(`adapter/canvas`)를 둔다. 수식 모듈은 루트를 두지 않는다 — 다른 모듈은 문서 루트의 조판 포트와 렌더링의 수식 렌더러 인터페이스(`FormulaRenderer`)로만 쓴다. Rust 크레이트는 엔진을 감싸 수식 하나를 컴파일하고 결과를 레코드로 돌려주는 네이티브 라이브러리다.
 
-코드 대응: `app/src/main/java/com/starpiece/typen/core/document/formula/FormulaLayout.kt:FormulaLayout` · `app/src/main/java/com/starpiece/typen/core/formula/engine/TypstNative.kt:TypstNative` · `app/src/main/java/com/starpiece/typen/core/rendering/FormulaRenderer.kt:FormulaRenderer`
+코드 대응: `app/src/main/java/com/starpiece/typen/document/FormulaLayout.kt:FormulaLayout` · `app/src/main/java/com/starpiece/typen/formula/adapter/typst/engine/TypstNativeBinding.kt:TypstNativeBinding` · `app/src/main/java/com/starpiece/typen/core/rendering/FormulaRenderer.kt:FormulaRenderer`
 
 ### 1.2 경계와 범위 밖 [계약]
 
@@ -162,25 +162,25 @@ sequenceDiagram
 
 ## 4. 엔진 내장 [계약]
 
-코드 대응(대표 앵커): `app/src/main/java/com/starpiece/typen/core/formula/engine/TypstNative.kt:TypstNative`
+코드 대응(대표 앵커): `app/src/main/java/com/starpiece/typen/formula/adapter/typst/engine/TypstNativeBinding.kt:TypstNativeBinding`
 
 ### 4.1 네이티브 라이브러리와 빌드 [계약]
 
-엔진은 Rust 크레이트 `typen-formula`(라이브러리 이름 `typen_formula`)다. 수식 모듈(`core/formula`)의 빌드가 cargo-ndk 로 소스에서 빌드해 `arm64-v8a` 라이브러리 하나를 빌드 유형마다 jniLibs 생성 원천으로 싣는다(Rust 는 debug 앱에서도 release 프로필 — 크기 최적화 · LTO · strip · `panic = "unwind"`). 16KB 페이지 정렬은 NDK r28 이상 기본이다(NDK 판은 버전 카탈로그가 고정). 엔진을 쓰는 모듈의 단위 테스트 작업은 호스트용 라이브러리(테스트 진입점 기능 포함)에 의존하고 그 라이브러리를 입력으로 받으며, 수식 모듈의 단위 테스트 작업은 Rust 단위 테스트 작업에도 의존한다 — 엔진이 바뀌면 엔진 통합 테스트가 다시 돈다.
+엔진은 Rust 크레이트 `typen-formula`(라이브러리 이름 `typen_formula`)다. 앱 빌드(Gradle 모듈 `app`)가 cargo-ndk 로 소스에서 빌드해 `arm64-v8a` 라이브러리 하나를 빌드 유형마다 jniLibs 생성 원천으로 싣는다(Rust 는 debug 앱에서도 release 프로필 — 크기 최적화 · LTO · strip · `panic = "unwind"`). 16KB 페이지 정렬은 NDK r28 이상 기본이다(NDK 판은 버전 카탈로그가 고정). 엔진을 쓰는 모듈의 단위 테스트 작업은 호스트용 라이브러리(테스트 진입점 기능 포함)에 의존하고 그 라이브러리를 입력으로 받으며, 수식 모듈의 단위 테스트 작업은 Rust 단위 테스트 작업에도 의존한다 — 엔진이 바뀌면 엔진 통합 테스트가 다시 돈다.
 
-코드 대응: `core/formula/build.gradle.kts` · `gradle/libs.versions.toml` · `build-logic/src/main/kotlin/FormulaEngine.kt` · `app/src/main/rust/typen-formula/Cargo.toml` · `app/src/main/java/com/starpiece/typen/core/formula/engine/TypstNative.kt:TypstNative`
+코드 대응: `core/formula/build.gradle.kts` · `gradle/libs.versions.toml` · `build-logic/src/main/kotlin/FormulaEngine.kt` · `app/src/main/rust/typen-formula/Cargo.toml` · `app/src/main/java/com/starpiece/typen/formula/adapter/typst/engine/TypstNativeBinding.kt:TypstNativeBinding`
 
 ### 4.2 적재 [계약]
 
 라이브러리는 첫 조판 요청에서 한 번 적재하고 결과를 기억한다. 적재하지 못하면(라이브러리가 없는 ABI 의 기기 — x86_64 에뮬레이터 · 32 비트 기기) 그 뒤 모든 요청이 엔진 없음(FML-INV7)이고, 진단에 적재 실패 원인이 실린다. 적재와 World 생성 시간은 info 로그로 남는다.
 
-코드 대응: `app/src/main/java/com/starpiece/typen/core/formula/engine/TypstNative.kt:load` · `app/src/main/java/com/starpiece/typen/core/formula/TypstFormulaTypesetter.kt:TypstFormulaTypesetter`
+코드 대응: `app/src/main/java/com/starpiece/typen/formula/adapter/typst/engine/TypstNativeBinding.kt:load` · `app/src/main/java/com/starpiece/typen/core/formula/TypstFormulaTypesetter.kt:TypstFormulaTypesetter`
 
 ### 4.3 JNI 경계와 패닉 [계약]
 
-JNI 진입점은 넷이다 — World 생성(폰트 바이트 둘 → 핸들, 실패 0) · 조판(핸들 · 소스 · 표시 형식 정수 · pt 크기 → 레코드) · World 해제 · 엔진 판. 모든 진입점은 Rust 패닉을 잡는다 — 조판 중 패닉은 엔진 패닉 레코드로, 그 밖의 진입점은 실패 값으로 돌려주고 예외를 던지지 않는다. 표시 형식 정수(0 인라인 · 1 블록)의 대응은 앱 쪽 한 곳이다. 호스트 테스트 빌드에만 있는 패닉 표지 소스가 실제 진입점의 패닉 경계와 앱 쪽 World 교체를 함께 시험한다(Android 라이브러리에는 없다).
+JNI 진입점은 넷이다 — World 생성(폰트 바이트 둘 → 핸들, 실패 0) · 조판(핸들 · 소스 · 표시 형식 정수 · pt 크기 → 레코드) · World 해제 · 엔진 판. 모든 진입점은 Rust 패닉을 잡는다 — 조판 중 패닉은 엔진 패닉 레코드로, 그 밖의 진입점은 실패 값으로 돌려주고 예외를 던지지 않는다. 표시 형식 정수(0 인라인 · 1 블록)의 대응은 앱 쪽 한 곳이다. 앱 쪽 바인딩은 엔진 seam(`FormulaEngineBinding`)의 운영 구현 클래스 `TypstNativeBinding` 하나이고, 진입점 이름(`Java_com_starpiece_typen_formula_adapter_typst_engine_TypstNativeBinding_*`)은 그 클래스의 패키지 · 이름 · 함수 이름에서 나온다 — 셋 중 하나를 바꾸면 Rust 쪽 진입점 이름을 함께 바꾼다. 라이브러리 적재 상태는 프로세스에 하나라 그 클래스의 companion 이 기억한다. 호스트 테스트 빌드에만 있는 패닉 표지 소스가 실제 진입점의 패닉 경계와 앱 쪽 World 교체를 함께 시험한다(Android 라이브러리에는 없다).
 
-코드 대응: `app/src/main/rust/typen-formula/src/jni.rs` · `app/src/main/rust/typen-formula/src/test_hooks.rs` · `app/src/main/java/com/starpiece/typen/core/formula/engine/TypstNative.kt:displayCode`
+코드 대응: `app/src/main/rust/typen-formula/src/jni.rs` · `app/src/main/rust/typen-formula/src/test_hooks.rs` · `app/src/main/java/com/starpiece/typen/formula/adapter/typst/engine/TypstNativeBinding.kt:displayCode`
 
 ### 4.4 엔진 메모리 [계약]
 
@@ -333,7 +333,7 @@ JNI 진입점은 넷이다 — World 생성(폰트 바이트 둘 → 핸들, 실
 | 편집 화면 열기 채움 · 엔진 선적재 | `app/src/main/java/com/starpiece/typen/application/formula/FormulaOpenFill.kt` | 
 | 수식 편집 패널 보유자 · 상태 | `app/src/main/java/com/starpiece/typen/application/formula/FormulaPanelViewModel.kt` · `app/src/main/java/com/starpiece/typen/application/formula/FormulaPanelState.kt` |
 | 수식 편집 패널 카드 · 창 호스트 | `app/src/main/java/com/starpiece/typen/presentation/formula/panel/FormulaPanelCard.kt` · `app/src/main/java/com/starpiece/typen/presentation/compose/screens/FormulaPanelHost.kt` |
-| JNI 선언 · 적재 | `app/src/main/java/com/starpiece/typen/core/formula/engine/TypstNative.kt` |
+| JNI 선언 · 적재 | `app/src/main/java/com/starpiece/typen/formula/adapter/typst/engine/TypstNativeBinding.kt` |
 | 엔진 seam | `app/src/main/java/com/starpiece/typen/core/formula/engine/FormulaEngineBinding.kt` |
 | 레코드 해독 | `app/src/main/java/com/starpiece/typen/core/formula/engine/FormulaRecordDecoder.kt` |
 | 수식 렌더러 interface | `app/src/main/java/com/starpiece/typen/core/rendering/FormulaRenderer.kt` |

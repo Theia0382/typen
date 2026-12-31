@@ -52,7 +52,7 @@ Typen 의 **Domain Model 정적 구조**를 정의합니다. 본 명세는 Domai
 - **Permanent-scoped TextFlow**: 텍스트 흐름은 PermanentPage 단위로 격리. PermanentPage 간 텍스트 영향 없음. EphemeralPage 는 부모 흐름의 viewport.
 - **Sealed class 분기**: Page 의 분류는 `sealed class Page` + `PermanentPage` / `EphemeralPage` 로 표현. **enum 으로 분류 표현하지 않음**. 직렬화 discriminator 는 `@Serializable` + `@SerialName("permanent")` / `@SerialName("ephemeral")` 자동 생성.
 - **단방향 부모→자식 참조**: Page → 자식 EphemeralPage 는 `PageId` 기반 단방향. 자식 → 부모 참조 미보유. 부모 도출이 필요하면 호출자가 컨텍스트 명시 인자로 전달.
-- **Domain Layer 순수성**: Domain Layer 는 `android.graphics.*` 등 플랫폼 타입에 의존하지 않음. 자체 EMU 좌표 타입 (`RectEMU` / `PointEMU` / `StrokePoint`, §3.13.1 / §3.13.2 / §3.13.3) 과 Pixel 좌표 타입 (`RectPx` / `PointPx`, §3.13.4 / §3.13.5 — 코드 소재는 Layout 모듈 패키지) 만 사용. EMU ↔ Pixel 변환 책임은 Layout 모듈의 `app/src/main/java/com/starpiece/typen/core/document/geometry/CoordinateSystem.kt:CoordinateSystem`(스칼라 · 길이 환산) · `app/src/main/java/com/starpiece/typen/core/layout/PageLocalContentConversions.kt:pageLocalToContentPx`(page-local 점 · 사각형을 page 원점 위 content px 로 놓는 위치 합성) 와 `app/src/main/java/com/starpiece/typen/core/rendering/AndroidGeometryConversions.kt` 에 위임.
+- **Domain Layer 순수성**: Domain Layer 는 `android.graphics.*` 등 플랫폼 타입에 의존하지 않음. 자체 EMU 좌표 타입 (`RectEMU` / `PointEMU` / `StrokePoint`, §3.13.1 / §3.13.2 / §3.13.3) 과 Pixel 좌표 타입 (`RectPx` / `PointPx`, §3.13.4 / §3.13.5 — 코드 소재는 화면 기하 모듈 `viewport`) 만 사용. EMU ↔ Pixel 변환 책임은 Layout 모듈의 `app/src/main/java/com/starpiece/typen/core/document/geometry/CoordinateSystem.kt:CoordinateSystem`(스칼라 · 길이 환산) · `app/src/main/java/com/starpiece/typen/core/layout/PageLocalContentConversions.kt:pageLocalToContentPx`(page-local 점 · 사각형을 page 원점 위 content px 로 놓는 위치 합성) 와 `app/src/main/java/com/starpiece/typen/core/rendering/AndroidGeometryConversions.kt` 에 위임.
 - **EMU 단위**: 모든 좌표 / 기하 값은 ISO/IEC 29500 EMU 단위 (`914,400 EMU = 1 inch`).
 - **식별자 = value class**: 모든 ID 는 `@JvmInline value class` 로 컴파일 타임 typing 강화 + 런타임 box 비용 0.
 
@@ -65,7 +65,7 @@ Typen 의 **Domain Model 정적 구조**를 정의합니다. 본 명세는 Domai
 | Page-local 좌표 원점 | EMU (`Long`) | Page 좌상단 = `(0L, 0L)` (§3.13.1 RectEMU / §3.13.2 PointEMU / §3.13.3 StrokePoint) |
 | `PageElement.bounds` | EMU (Page-local, `Long`) | Page 좌상단 기준 절대 좌표 |
 | TextBlock-local EMU (LayoutEngine 산출) | EMU (`Long`) | `PageTextSlice.topYInContent` — contentArea 좌상단 원점. 정의 정본은 [Overview](../../Overview.md) §5.6, page-local 과의 가산 규칙 정본은 [LayoutEngine Spec](../layout-engine/layout-engine-spec.md) §1.4 (`app/src/main/java/com/starpiece/typen/core/layout/model/PageTextSlice.kt:PageTextSlice`) |
-| Screen 픽셀 좌표 (`RectPx` / `PointPx`) | Pixel (`Float`) | Screen 좌상단 = `(0f, 0f)` — Layout 모듈 패키지 소재, §3.13.4 / §3.13.5 가 정의 정본 |
+| Screen 픽셀 좌표 (`RectPx` / `PointPx`) | Pixel (`Float`) | Screen 좌상단 = `(0f, 0f)` — 화면 기하 모듈 `viewport` 소재, §3.13.4 / §3.13.5 가 정의 정본 |
 | 변환 상수 SSoT | `app/src/main/java/com/starpiece/typen/core/document/geometry/CoordinateSystem.kt:CoordinateSystem` | `EMU_PER_INCH: Int = 914,400`, `EMU_PER_CM: Int = 360,000`, `EMU_PER_PT: Int = 12,700` (§3.13.6) |
 
 ---
@@ -397,19 +397,19 @@ sealed interface PageElement {
 
 `withZOrder(zOrder: Int): PageElement` — `zOrder` 만 바꾼 인스턴스를 반환하는 공개 추상 멤버. 요청 값이 현재 값과 같으면 **같은 인스턴스**를 반환하고, 다르면 `zOrder` 외 전 필드를 보존한 새 인스턴스를 반환한다 — 획 · 이미지는 원본 키(`body`)와 LOD(`lod`) 참조를 그대로 옮긴다(원본은 복제되지 않는다 — §12). 자식 3 종이 각자 구현하며, 추상 멤버이므로 새 자식 종류는 이 멤버를 구현하기 전까지 컴파일되지 않는다. 소비자는 아래 "로드 정규화" 하나다.
 
-`PageElement.displayBoundsEmu(): RectEMU` — element 가 화면에 실제로 보이는 **표시 rect**(축 정렬 외접 사각형, Page-local EMU)를 반환하는 공개 확장 함수. `StrokeElement` 는 `transform` 이 없어 `bounds` 그대로이고, `ShapeElement` / `ImageElement` 는 `bounds` 네 꼭짓점에 `transform` 을 적용한 점들의 외접 사각형이다 — 꼭짓점 변환 산식은 `ElementTransform.transformedAabb` 가 단일 소유하며 ([Shape Spec](../shape/shape-spec.md) §2.6) 이 함수는 자식 종류별 분기만 담당한다. 사용자가 보는 위치가 필요한 소비자(되돌림 노출의 착지 사각형 — [Renderer Spec](../renderer/renderer-spec.md) §23.2)는 `bounds` 가 아니라 이 값을 읽는다. 분기에 포괄 갈래가 없으므로 새 자식 종류는 이 함수가 그 종류를 다루기 전까지 컴파일되지 않으며, 변환이 없는 종류의 최소 구현은 `bounds` 를 그대로 반환하는 것이다.
+`PageElement.displayBoundsEmu(): RectEMU` — element 가 화면에 실제로 보이는 **표시 rect**(축 정렬 외접 사각형, Page-local EMU)를 반환하는 공개 멤버 함수. `StrokeElement` 는 `transform` 이 없어 `bounds` 그대로이고, `ShapeElement` / `ImageElement` 는 `bounds` 네 꼭짓점에 `transform` 을 적용한 점들의 외접 사각형이다 — 꼭짓점 변환 산식은 `ElementTransform.transformedAabb` 가 단일 소유하며 ([Shape Spec](../shape/shape-spec.md) §2.6) 이 함수는 자식 종류별 분기만 담당한다. 사용자가 보는 위치가 필요한 소비자(되돌림 노출의 착지 사각형 — [Renderer Spec](../renderer/renderer-spec.md) §23.2)는 `bounds` 가 아니라 이 값을 읽는다. 분기에 포괄 갈래가 없으므로 새 자식 종류는 이 함수가 그 종류를 다루기 전까지 컴파일되지 않으며, 변환이 없는 종류의 최소 구현은 `bounds` 를 그대로 반환하는 것이다.
 
-`PageElement.inkBoundsEmu(): RectEMU` — 표시 rect 를 선 잉크가 그 밖으로 나가는 만큼 사방으로 넓힌 **잉크 경계**(Page-local EMU)를 반환하는 공개 확장 함수. 도형·이미지를 페이지 안에 두는 배치 판정과 올가미 묶음 이동 · 붙여넣기의 배치 판정 입력이다(I-P6 — 벽에 닿은 선이 잘리지 않게). `ShapeElement` 는 외곽선 돌출량(`ShapeElement.inkOutsetEmu()`), `ImageElement` 는 테두리 돌출량(`ImageElement.inkOutsetEmu()` — 테두리가 없으면 0)만큼 넓히고, `StrokeElement` 는 LOD 로 그린 렌더 곡선 · 끝 캡 · 반폭이 넘지 않는 상한이다(`strokeInkBoundsEmu`) — 렌더는 점을 Catmull-Rom 곡선으로 이어 점 범위 밖으로 휠 수 있고 그 전에 가까운 점을 걸러내며 필압 펜은 반폭보다 둥근 끝 캡을 그리므로([Handwriting Spec](../handwriting/handwriting-spec.md) §5.3), 렌더가 걸러낼 수 있는 앞 · 뒤 이웃이 만드는 Catmull-Rom 제어점의 축별 범위를 펜 종류별 반폭 배수(펜 · 형광펜 1 — 둥근 끝, 필압 펜 5/2 — 외곽선 · 끝 캡)와 LOD 허용 오차만큼 넓힌다. 입력은 element 의 필드뿐(점 범위 · LOD · 펜 종류 · 굵기)이라 원본 상주 여부와 무관하다(같은 element → 같은 경계). 결과는 점 범위를 반폭 상한(`StrokeInkExtent.maxHalfWidthEmu`)만큼 넓힌 사각형을 언제나 포함한다. 원본으로 그린 곡선은 산식이 보장하지 않는다 — LOD 는 원본 점을 직선까지의 거리로 솎아 버린 점이 만드는 돌출을 모른다([ADR-0306](../../Decisions/ADR-0306-획잉크경계는LOD렌더곡선의제어점상한으로element만으로산출한다.md)). 그리기는 이 함수를 쓰지 않아 페이지 밖으로 이어 그릴 수 있고, 올가미로 고른 묶음을 옮기거나 붙일 때 획 잉크가 페이지 안에 든다([ADR-0300](../../Decisions/ADR-0300-묶음선택은한페이지소유이며이동은비악화벽과포인터기준페이지전환을따르고변경은다건원자명령하나다.md)). 올가미 판정은 이 경계로 정밀 판정 전 후보를 거르고, 올가미 묶음의 메뉴 anchor · 손가락 재-grab hit · 점선 사각형은 묶음의 합집합 잉크 경계를 쓴다. 돌출량 산식(선 폭 절반 × cap · join 배수 × 레거시 scale 의 보수적 상한)은 [Shape Spec](../shape/shape-spec.md) 의 `LineInkExtent` 가 소유하고, 두 `inkOutsetEmu` 는 종류별 인자(모서리 비율 · 열린 경로 여부 · 레거시 배율)만 넘긴다. 표시 rect 의 소비자(선택 메뉴 anchor · 되돌림 강조 · 뷰포트 착지 · hit)는 이 값으로 바뀌지 않는다. 분기에 포괄 갈래가 없어 새 자식 종류는 잉크를 정하기 전까지 컴파일되지 않는다.
+`PageElement.inkBoundsEmu(): RectEMU` — 표시 rect 를 선 잉크가 그 밖으로 나가는 만큼 사방으로 넓힌 **잉크 경계**(Page-local EMU)를 반환하는 공개 멤버 함수. 도형·이미지를 페이지 안에 두는 배치 판정과 올가미 묶음 이동 · 붙여넣기의 배치 판정 입력이다(I-P6 — 벽에 닿은 선이 잘리지 않게). `ShapeElement` 는 외곽선 돌출량(`ShapeElement.inkOutsetEmu()`), `ImageElement` 는 테두리 돌출량(`ImageElement.inkOutsetEmu()` — 테두리가 없으면 0)만큼 넓히고, `StrokeElement` 는 LOD 로 그린 렌더 곡선 · 끝 캡 · 반폭이 넘지 않는 상한이다(`strokeInkBoundsEmu`) — 렌더는 점을 Catmull-Rom 곡선으로 이어 점 범위 밖으로 휠 수 있고 그 전에 가까운 점을 걸러내며 필압 펜은 반폭보다 둥근 끝 캡을 그리므로([Handwriting Spec](../handwriting/handwriting-spec.md) §5.3), 렌더가 걸러낼 수 있는 앞 · 뒤 이웃이 만드는 Catmull-Rom 제어점의 축별 범위를 펜 종류별 반폭 배수(펜 · 형광펜 1 — 둥근 끝, 필압 펜 5/2 — 외곽선 · 끝 캡)와 LOD 허용 오차만큼 넓힌다. 입력은 element 의 필드뿐(점 범위 · LOD · 펜 종류 · 굵기)이라 원본 상주 여부와 무관하다(같은 element → 같은 경계). 결과는 점 범위를 반폭 상한(`StrokeInkExtent.maxHalfWidthEmu`)만큼 넓힌 사각형을 언제나 포함한다. 원본으로 그린 곡선은 산식이 보장하지 않는다 — LOD 는 원본 점을 직선까지의 거리로 솎아 버린 점이 만드는 돌출을 모른다([ADR-0306](../../Decisions/ADR-0306-획잉크경계는LOD렌더곡선의제어점상한으로element만으로산출한다.md)). 그리기는 이 함수를 쓰지 않아 페이지 밖으로 이어 그릴 수 있고, 올가미로 고른 묶음을 옮기거나 붙일 때 획 잉크가 페이지 안에 든다([ADR-0300](../../Decisions/ADR-0300-묶음선택은한페이지소유이며이동은비악화벽과포인터기준페이지전환을따르고변경은다건원자명령하나다.md)). 올가미 판정은 이 경계로 정밀 판정 전 후보를 거르고, 올가미 묶음의 메뉴 anchor · 손가락 재-grab hit · 점선 사각형은 묶음의 합집합 잉크 경계를 쓴다. 돌출량 산식(선 폭 절반 × cap · join 배수 × 레거시 scale 의 보수적 상한)은 [Shape Spec](../shape/shape-spec.md) 의 `LineInkExtent` 가 소유하고, 두 `inkOutsetEmu` 는 종류별 인자(모서리 비율 · 열린 경로 여부 · 레거시 배율)만 넘긴다. 표시 rect 의 소비자(선택 메뉴 anchor · 되돌림 강조 · 뷰포트 착지 · hit)는 이 값으로 바뀌지 않는다. 분기에 포괄 갈래가 없어 새 자식 종류는 잉크를 정하기 전까지 컴파일되지 않는다.
 
-`Collection<PageElement>.unionInkBoundsEmu()` · `unionDisplayBoundsEmu()` — 여러 element 의 잉크 경계 · 표시 rect 를 모두 덮는 최소 사각형(비면 null). 올가미 묶음의 이동 벽 · 점선 사각형 · 붙여넣기 페이지 안 들이기(잉크)와 붙여넣기 위치의 중심(표시)이 쓴다.
+`PageElement.unionInkBoundsEmu(elements)` · `PageElement.unionDisplayBoundsEmu(elements)` — 여러 element 의 잉크 경계 · 표시 rect 를 모두 덮는 최소 사각형(비면 null). 올가미 묶음의 이동 벽 · 점선 사각형 · 붙여넣기 페이지 안 들이기(잉크)와 붙여넣기 위치의 중심(표시)이 쓴다.
 
 `PageElement.translatedBy(dx, dy)` — 종류별 평행 이동 사본(같은 id): 도형 · 이미지는 `translated`(변환 offset 이동), 획은 `StrokeElement.translated`(bounds 만 옮긴다 — 원본 · LOD 점은 bounds 좌상단 기준 상대 좌표라 원본 키 · LOD 인스턴스를 그대로 옮기고 저장 레코드가 바뀌지 않는다, 이동량 0 이면 같은 인스턴스). 포괄 갈래가 없다.
 
 **단일 list + 겹침 층** 정책: `Page.overlays: List<PageElement>` 단일 리스트에 모든 element 를 보관합니다. 겹침 순서는 두 단계 키로 정해집니다 — 1차는 element 종류가 속한 **겹침 층**(`zOrder` 값), 2차는 같은 층 안의 리스트 순서입니다. 텍스트 흐름은 overlay 블록보다 먼저 그려지므로(합성 절차는 [Renderer Spec](../renderer/renderer-spec.md) 소관) 페이지 전체의 겹침은 텍스트 < 도형·이미지 층 < 손글씨 층입니다.
 
 - **겹침 층 배정** — `StackingTier` 가 두 층과 그 `zOrder` 값의 단일 권위다: `GRAPHICS`(도형·이미지 층) = 0, `HANDWRITING`(손글씨 층) = 1. element 종류 → 층 분류는 `StackingTier.of(element)` 하나이며, 포괄 갈래 없는 분기라 새 자식 종류는 층을 정하기 전까지 컴파일되지 않는다. element 를 새로 만드는 생산자(손글씨 확정 `StrokeElement.create`, 도형 builder, 이미지 builder)는 자기 종류의 층 값을 쓰며, 호출자가 `zOrder` 를 지정하는 인자를 두지 않는다 — 층을 깨는 값을 넣을 통로를 만들지 않는다.
-- **합성 순서** — `List<PageElement>.inCompositionOrder()` 가 아래 → 위 순서의 단일 정의다: `zOrder` 오름차순, 같은 값끼리는 리스트 순서를 보존한다(stable). 렌더(이 순서대로 아래부터 그림) · overlay hit-test(역순에서 첫 후보 — [LayoutEngine Spec](../layout-engine/layout-engine-spec.md) §11.2) · 순서 연산 · 로드 정규화 · 되돌림 대상 대조([Renderer Spec](../renderer/renderer-spec.md) §23.2)가 이 함수를 공유하며, 각자 정렬 규칙을 따로 두지 않는다.
-- **순서 연산** — `OverlayReorder`(`TO_FRONT` 맨 앞으로 · `FORWARD` 앞으로 · `BACKWARD` 뒤로 · `TO_BACK` 맨 뒤로)는 element 하나를 **같은 겹침 층 안에서만** 옮기는 의미 연산이다. 이웃은 합성 순서(`inCompositionOrder` 결과)에서 대상과 같은 `zOrder` 를 가진 원소만 걸러 낸 부분열이며, 네 연산은 이 부분열 안에서 대상 하나를 층 맨 위(`TO_FRONT`) · 한 칸 위(`FORWARD`) · 한 칸 아래(`BACKWARD`) · 층 맨 아래(`TO_BACK`)로 옮긴다. 대상 외 원소의 상대 순서는 바뀌지 않는다 — 다른 층 원소는 리스트 인덱스만 밀릴 수 있다. `List<PageElement>.canReorder(elementId, reorder)` 는 대상이 리스트에 있고 옮길 자리가 있을 때만 참이며(위로 가는 두 연산은 대상이 부분열 끝, 아래로 가는 두 연산은 부분열 처음이면 거짓), `reordered(elementId, reorder)` 는 같은 판정이 참일 때만 새 리스트를, 거짓이면 `null` 을 반환한다. `Document.enabledReorders(elementId)` 는 대상의 owner page 안에서 지금 가능한 연산 집합이며(대상 부재 · 층 안 단독이면 빈 집합), 순서 조정 UI 의 활성 판정이 이 질의를 직접 소비한다 — 명령의 무동작 조건과 UI 활성 판정이 같은 술어다. 연산은 element 종류를 해석하지 않으며, 도형·이미지로의 한정은 선택 표면이 진다. 이 연산을 문서에 적용하는 명령(`EditorCommand.ReorderOverlay`)의 계약은 [Editor Spec](../editor/editor-spec.md) §28 이 소유한다(연산별 자리는 §28.1, 활성 집합은 §28.2).
+- **합성 순서** — `PageElement.inCompositionOrder(elements)` 가 아래 → 위 순서의 단일 정의다: `zOrder` 오름차순, 같은 값끼리는 리스트 순서를 보존한다(stable). 렌더(이 순서대로 아래부터 그림) · overlay hit-test(역순에서 첫 후보 — [LayoutEngine Spec](../layout-engine/layout-engine-spec.md) §11.2) · 순서 연산 · 로드 정규화 · 되돌림 대상 대조([Renderer Spec](../renderer/renderer-spec.md) §23.2)가 이 함수를 공유하며, 각자 정렬 규칙을 따로 두지 않는다.
+- **순서 연산** — `OverlayReorder`(`TO_FRONT` 맨 앞으로 · `FORWARD` 앞으로 · `BACKWARD` 뒤로 · `TO_BACK` 맨 뒤로)는 element 하나를 **같은 겹침 층 안에서만** 옮기는 의미 연산이다. 이웃은 합성 순서(`inCompositionOrder` 결과)에서 대상과 같은 `zOrder` 를 가진 원소만 걸러 낸 부분열이며, 네 연산은 이 부분열 안에서 대상 하나를 층 맨 위(`TO_FRONT`) · 한 칸 위(`FORWARD`) · 한 칸 아래(`BACKWARD`) · 층 맨 아래(`TO_BACK`)로 옮긴다. 대상 외 원소의 상대 순서는 바뀌지 않는다 — 다른 층 원소는 리스트 인덱스만 밀릴 수 있다. `PageElement.canReorder(elements, elementId, reorder)` 는 대상이 리스트에 있고 옮길 자리가 있을 때만 참이며(위로 가는 두 연산은 대상이 부분열 끝, 아래로 가는 두 연산은 부분열 처음이면 거짓), `PageElement.reordered(elements, elementId, reorder)` 는 같은 판정이 참일 때만 새 리스트를, 거짓이면 `null` 을 반환한다. `Document.enabledReorders(elementId)` 는 대상의 owner page 안에서 지금 가능한 연산 집합이며(대상 부재 · 층 안 단독이면 빈 집합), 순서 조정 UI 의 활성 판정이 이 질의를 직접 소비한다 — 명령의 무동작 조건과 UI 활성 판정이 같은 술어다. 연산은 element 종류를 해석하지 않으며, 도형·이미지로의 한정은 선택 표면이 진다. 이 연산을 문서에 적용하는 명령(`EditorCommand.ReorderOverlay`)의 계약은 [Editor Spec](../editor/editor-spec.md) §28 이 소유한다(연산별 자리는 §28.1, 활성 집합은 §28.2).
 - **로드 정규화** — `Document.normalizedStacking()` / `PermanentPage.normalizedStacking()` 은 겹침 층 값을 지키지 않은 문서(모든 element 를 `zOrder` 0 으로 쓴 구 writer 의 문서 · 층 규칙을 모르는 외래 writer 의 문서)를 겹침 층 규칙으로 옮기는 순수 함수다. 파일의 `zOrder` 로 구한 합성 순서 — 그 문서를 쓴 앱이 그리던 겹침 — 를 층별로 보존한 채 리스트를 그 순서로 다시 쓰고, 각 element 의 `zOrder` 를 자기 층 값으로 둔다(`withZOrder`). 모든 element 가 이미 층 값이면 같은 page 인스턴스를, 바뀐 page 가 없으면 같은 `Document` 인스턴스를 반환하며, 값이 바뀌지 않은 element 도 인스턴스를 유지한다. `EphemeralPage` 는 대상이 아니다(I-EP1). 적용 지점은 `.typen` reader(두 판 각각의 `document.json` 해석 직후)이고 결과를 파일에 다시 쓰지 않는다 — 적용 지점과 wire 호환 분류의 정본은 [.typen 형식 Spec](../file-format/file-format-spec.md) §8.2 · §8.3 이다.
 
 **코드 대응**: `app/src/main/java/com/starpiece/typen/core/document/model/PageElement.kt:PageElement` · `:withZOrder` · `:displayBoundsEmu` · `:inkBoundsEmu` · `:unionInkBoundsEmu` · `:unionDisplayBoundsEmu` · `:translatedBy` · `app/src/main/java/com/starpiece/typen/core/document/model/StrokeInkBounds.kt:strokeInkBoundsEmu` · `app/src/main/java/com/starpiece/typen/core/document/stroke/StrokeCurveGeometry.kt:StrokeCurveGeometry` · `app/src/main/java/com/starpiece/typen/core/document/model/StrokeElement.kt:translated` · `app/src/main/java/com/starpiece/typen/core/document/model/ShapeElement.kt:inkOutsetEmu` · `app/src/main/java/com/starpiece/typen/core/document/model/ImageElement.kt:inkOutsetEmu` · `app/src/main/java/com/starpiece/typen/core/document/model/StackingTier.kt:StackingTier` · `app/src/main/java/com/starpiece/typen/core/document/OverlayComposition.kt:inCompositionOrder` · `app/src/main/java/com/starpiece/typen/core/document/OverlayReorder.kt:OverlayReorder` · `:canReorder` · `:reordered` · `:enabledReorders` · `app/src/main/java/com/starpiece/typen/core/document/OverlayStackNormalization.kt:normalizedStacking`
@@ -700,7 +700,7 @@ val newParagraph: Paragraph = Paragraph(
 
 ### 3.13 좌표 / 기하 타입 [목표 설계]
 
-Domain Layer 는 `android.graphics.*` 등 플랫폼 타입에 의존하지 않습니다. 자체 EMU 좌표 타입 (`RectEMU` / `PointEMU` / `StrokePoint`) 과 Layout 모듈 패키지의 Pixel 좌표 타입 (`RectPx` / `PointPx`, §3.13.4 / §3.13.5) 만 사용하며, Pixel 좌표의 `android.graphics.*` 변환 책임은 `app/src/main/java/com/starpiece/typen/core/rendering/AndroidGeometryConversions.kt` 에 있습니다.
+Domain Layer 는 `android.graphics.*` 등 플랫폼 타입에 의존하지 않습니다. 자체 EMU 좌표 타입 (`RectEMU` / `PointEMU` / `StrokePoint`) 과 화면 기하 모듈 `viewport` 의 Pixel 좌표 타입 (`RectPx` / `PointPx`, §3.13.4 / §3.13.5) 만 사용하며, Pixel 좌표의 `android.graphics.*` 변환 책임은 `app/src/main/java/com/starpiece/typen/core/rendering/AndroidGeometryConversions.kt` 에 있습니다.
 
 본 절의 sub-section 은 단위 그룹 순으로 배치됩니다 — EMU (§3.13.1~§3.13.3) → Pixel (§3.13.4~§3.13.5) → Meta (§3.13.6).
 
@@ -846,7 +846,7 @@ data class StrokePoint(
 
 #### 3.13.4 RectPx [계약]
 
-픽셀 직사각형 값 타입. 코드 소재는 **Layout 모듈 패키지**(`app/src/main/java/com/starpiece/typen/core/layout/model/RectPx.kt:RectPx`)이며 본 절이 정의 정본이다 ([LayoutEngine Spec](../layout-engine/layout-engine-spec.md) §1.4 가 본 절을 참조한다). Hit test 는 제공하지 않음 — Hit test SSoT 는 `RectEMU.contains` (EMU 도메인) 입니다.
+픽셀 직사각형 값 타입. 코드 소재는 **화면 기하 모듈 `viewport`**(`app/src/main/java/com/starpiece/typen/viewport/RectPx.kt:RectPx`)이며 본 절이 정의 정본이다 ([LayoutEngine Spec](../layout-engine/layout-engine-spec.md) §1.4 가 본 절을 참조한다). Hit test 는 제공하지 않음 — Hit test SSoT 는 `RectEMU.contains` (EMU 도메인) 입니다.
 
 ```kotlin
 data class RectPx(
@@ -864,12 +864,14 @@ data class RectPx(
     fun isEmpty(): Boolean // width <= 0f || height <= 0f
     fun offset(dx: Float, dy: Float): RectPx
     fun inset(dx: Float, dy: Float): RectPx
+    fun toPageLocal(pageOrigin: PointPx): RectPx   // content px → page 원점으로 옮긴 캔버스의 page-local px (원점 빼기만)
 
     // contains(Float,Float) / contains(PointPx) 폐기 — 호출처 0 (dead method).
     // Hit test SSoT 는 RectEMU.contains (EMU 도메인) — RectPx 는 Pixel 표현 전용
 
     companion object {
         val EMPTY = RectPx(0f, 0f, 0f, 0f)
+        fun fromPageLocal(rect: RectEMU, pageOrigin: PointPx, dpi: Float): RectPx   // 위치 합성 함수
     }
 }
 ```
@@ -886,9 +888,9 @@ data class RectPx(
 | `centerY` (파생) | `Float` | Pixel | `(top + bottom) / 2f` |
 | `center` (파생) | `PointPx` | Pixel | `PointPx(centerX, centerY)` |
 
-**좌표계**: content pixel space (DPI 변환 후 · 페이지 원점 가산 — 뷰포트 확대 · 이동 전의 캔버스 좌표), 또는 page 원점으로 평행 이동한 캔버스의 page-local px(`contentRectToPageLocalPx` 의 반환 — 원점만 뺀 같은 단위). 픽셀 타입은 공간을 구분하지 않는다. Domain Layer 는 EMU (`RectEMU`) 가 SSoT 이며, Pixel 표현이 필요한 경계 (Renderer / Compose 등) 에서 `RectPx` 사용.
+**좌표계**: content pixel space (DPI 변환 후 · 페이지 원점 가산 — 뷰포트 확대 · 이동 전의 캔버스 좌표), 또는 page 원점으로 평행 이동한 캔버스의 page-local px(`RectPx.toPageLocal` 의 반환 — 원점만 뺀 같은 단위). 픽셀 타입은 공간을 구분하지 않는다. Domain Layer 는 EMU (`RectEMU`) 가 SSoT 이며, Pixel 표현이 필요한 경계 (Renderer / Compose 등) 에서 `RectPx` 사용.
 
-**책임**: 픽셀 사각형 표현 — 위치 합성 함수 `pageLocalRectToContentPx` 의 반환 타입(`app/src/main/java/com/starpiece/typen/core/layout/PageLocalContentConversions.kt:pageLocalRectToContentPx`)이자 그 위치 몫의 역 `contentRectToPageLocalPx` 의 입력 · 반환 타입(`app/src/main/java/com/starpiece/typen/core/layout/PageLocalContentConversions.kt:contentRectToPageLocalPx`). Hit test 는 **제공하지 않음** — `RectEMU.contains` (EMU 도메인) 가 hit test SSoT.
+**책임**: 픽셀 사각형 표현 — 위치 합성 함수 `RectPx.fromPageLocal` 의 반환 타입(`app/src/main/java/com/starpiece/typen/core/layout/PageLocalContentConversions.kt:pageLocalRectToContentPx`)이자 그 위치 몫의 역 `RectPx.toPageLocal` 의 입력 · 반환 타입(`app/src/main/java/com/starpiece/typen/core/layout/PageLocalContentConversions.kt:contentRectToPageLocalPx`). Hit test 는 **제공하지 않음** — `RectEMU.contains` (EMU 도메인) 가 hit test SSoT.
 
 **Platform-agnostic**: `android.graphics.*` 의존 0. `android.graphics.RectF` / `Rect` 변환은 렌더링 모듈(`core/rendering`)의 extension 이 담당.
 
@@ -906,7 +908,7 @@ data class RectPx(
 
 #### 3.13.5 PointPx [계약]
 
-픽셀 점 값 타입. 코드 소재는 **Layout 모듈 패키지**(`app/src/main/java/com/starpiece/typen/core/layout/model/PointPx.kt:PointPx`)이며 본 절이 정의 정본이다.
+픽셀 점 값 타입. 코드 소재는 **화면 기하 모듈 `viewport`**(`app/src/main/java/com/starpiece/typen/viewport/PointPx.kt:PointPx`)이며 본 절이 정의 정본이다.
 
 ```kotlin
 data class PointPx(
@@ -921,6 +923,7 @@ data class PointPx(
 
     companion object {
         val ORIGIN = PointPx(0f, 0f)
+        fun fromPageLocal(point: PointEMU, pageOrigin: PointPx, dpi: Float): PointPx   // 위치 합성 함수
     }
 }
 ```
@@ -932,7 +935,7 @@ data class PointPx(
 
 **좌표계**: 타입이 좌표 공간을 정하지 않고 쓰는 쪽이 정한다 — 위치 합성 함수의 반환과 페이지 원점은 content pixel space(DPI 변환 후 · 페이지 원점 가산), 입력 포인터 위치(입력 어댑터가 Compose `Offset` 을 그대로 옮겨 제스처 엔진에 넘기는 값 — `app/src/main/java/com/starpiece/typen/presentation/compose/screens/input/GestureBoundaryConversions.kt:toPointPx`)는 screen pixel space(viewport 좌표)다.
 
-**책임**: 위치 합성 함수 `pageLocalToContentPx` 의 반환 타입(`app/src/main/java/com/starpiece/typen/core/layout/PageLocalContentConversions.kt:pageLocalToContentPx`) · 페이지 원점(`pageOriginContentPx`)의 값 타입. content↔screen 변환은 `TransformState.contentToScreen` / `screenToContent`(`app/src/main/java/com/starpiece/typen/core/layout/TransformState.kt:TransformState`) 가 `Float` 쌍으로 다루며 `PointPx` 를 반환하지 않는다. `screenToDocumentPixel` 은 없다. `RectPx.center` 반환 타입.
+**책임**: 위치 합성 함수 `PointPx.fromPageLocal` 의 반환 타입(`app/src/main/java/com/starpiece/typen/core/layout/PageLocalContentConversions.kt:pageLocalToContentPx`) · 페이지 원점(`pageOriginContentPx`)의 값 타입. content↔screen 변환은 `TransformState.contentToScreen` / `screenToContent`(`app/src/main/java/com/starpiece/typen/core/layout/TransformState.kt:TransformState`) 가 `Float` 쌍으로 다루며 `PointPx` 를 반환하지 않는다. `screenToDocumentPixel` 은 없다. `RectPx.center` 반환 타입.
 
 **Platform-agnostic**: `android.graphics.*` 의존 0. `android.graphics.PointF` 변환은 렌더링 모듈(`core/rendering`)의 extension 이 담당.
 

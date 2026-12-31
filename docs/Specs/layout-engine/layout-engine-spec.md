@@ -60,12 +60,12 @@ LayoutEngine 은 Domain Model 의 정적 구조 위에서 다음 동적 동작�
 | **H. Hit Test** | (PageId, PointEMU) → (paragraph, run, charOffset) 또는 (PageElement) 매핑 |
 | **I. cursor / selection 위치 query** | Editor 가 (paragraphId, charOffset) 으로 실 좌표 조회 |
 | **J. PermanentPage 사이의 흐름 격리** | 한 PermanentPage 의 reflow 가 다른 PermanentPage 의 layout 호출 안 함 |
-| **K. 캐싱** | 문단 lineLayout(`ParagraphLineLayout`) / Page boundary metric 캐시 + 무효화. baseline·텍스트 높이는 `ITextMeasurement` 위임(§12.2). 코드 대응: `app/src/main/java/com/starpiece/typen/core/layout/cache/LineLayoutCache.kt:LineLayoutCache` · `app/src/main/java/com/starpiece/typen/core/layout/cache/PageBoundaryCache.kt:PageBoundaryCache` |
+| **K. 캐싱** | 문단 lineLayout(`ParagraphLineLayout`) / Page boundary metric 캐시 + 무효화. baseline·텍스트 높이는 `TextMeasurement` 위임(§12.2). 코드 대응: `app/src/main/java/com/starpiece/typen/core/layout/cache/LineLayoutCache.kt:LineLayoutCache` · `app/src/main/java/com/starpiece/typen/core/layout/cache/PageBoundaryCache.kt:PageBoundaryCache` |
 
 ### 1.3 핵심 설계 원칙 [계약]
 
-- **Android 비의존**: `LayoutEngine` 인터페이스와 `LayoutEngineImpl` 구현체(협력 객체 패키지 `core.layout.engine` 포함) 모두 엔티티 층인 `core/layout` 에 있어 `android.*` / `androidx.*` 를 쓰면 구조 검사의 `layer-direction` 이 실패합니다. 좌표는 자체 `RectEMU` / `PointEMU` 만 사용합니다. 코드 대응: `app/src/main/java/com/starpiece/typen/core/layout/LayoutEngineImpl.kt:LayoutEngineImpl`.
-- **측정·줄바꿈 추상화**: 텍스트 폭 / 높이 / baseline 측정은 `ITextMeasurement` 로, 줄 분할은 `ILineBreaker` 로 위임합니다. 두 인터페이스는 `core/layout` 에 정의되지만 **Android 구현체는 `core/typography`** 에 있습니다 (`AndroidTextMeasurement` / `AndroidLineBreaker`) — 줄 분할 알고리즘 자체가 `core/layout` 안에서 실행된다는 뜻이 아닙니다 (§13.3 / §13.4).
+- **Android 비의존**: `LayoutEngine` 인터페이스는 문서 모듈의 루트(`document`)에, `LayoutEngineImpl` 구현체와 줄바꿈 구현을 포함한 협력 객체(`document.layout.domain.engine`)는 하위 모듈 layout 의 엔티티 층(`document/layout/domain`)에 있어 `android.*` / `androidx.*` 를 쓰면 구조 검사의 `layer-direction` 이 실패합니다. 좌표는 자체 `RectEMU` / `PointEMU` 만 사용합니다. 코드 대응: `app/src/main/java/com/starpiece/typen/document/layout/domain/LayoutEngineImpl.kt:LayoutEngineImpl`.
+- **측정·줄바꿈 추상화**: 텍스트 폭 / 높이 / baseline 측정은 `TextMeasurement` 로, 줄 분할은 `ILineBreaker` 로 위임합니다. 두 인터페이스는 문서 모듈의 루트에 있습니다. **줄 분할 알고리즘(`LineBreaker`)과 수식 상자 산식(`FormulaBoxMeasurer`)은 이 모듈 안에 있고**, Android 구현이 필요한 것은 텍스트 측정뿐입니다 — 그 구현(`AndroidTextMeasurement`)은 글자 측정 모듈(`typography`)에 있으며 서식과 문자열만 받아 문서 엔티티를 모릅니다 (§13.3 / §13.4, [ADR-0328](../../Decisions/ADR-0328-줄바꿈은문서레이아웃에화면기하는viewport모듈에파일연산은files모듈에둔다.md)).
 - **EMU 단위**: 모든 좌표 / 기하 / 측정 값은 EMU 입니다. 변환 상수의 SSoT 는 `app/src/main/java/com/starpiece/typen/core/document/geometry/CoordinateSystem.kt:CoordinateSystem`.
 - **PermanentPage 별 격리**: 한 PermanentPage 의 reflow 는 자기 흐름과 자식 EphemeralPage 들로만 cascading 합니다. 다른 PermanentPage 에 영향 0.
 - **연쇄 (cascading) 알고리즘**: 자동 생성 / 자동 소멸 / reflow 모두 boundary 수렴 시까지 자기 자식 chain 안에서 반복합니다.
@@ -92,16 +92,16 @@ LayoutEngine 자체는 EMU 만 다룹니다. 픽셀 변환 (DPI 적용) 은 Rend
 
 ## 2. 의존 인터페이스 [계약]
 
-코드 대응: `app/src/main/java/com/starpiece/typen/core/layout/ITextMeasurement.kt:ITextMeasurement` · `app/src/main/java/com/starpiece/typen/core/layout/ILineBreaker.kt:ILineBreaker` — 하위 절 §2.1~§2.3 이 각 abstraction 의 계약을 규정합니다.
+코드 대응: `app/src/main/java/com/starpiece/typen/document/TextMeasurement.kt:TextMeasurement` · `app/src/main/java/com/starpiece/typen/document/ILineBreaker.kt:ILineBreaker` — 하위 절 §2.1~§2.3 이 각 abstraction 의 계약을 규정합니다.
 
-### 2.1 ITextMeasurement (텍스트 측정 abstraction) [계약]
+### 2.1 TextMeasurement (텍스트 측정 abstraction) [계약]
 
-LayoutEngine 은 텍스트 폭 / 높이 / line-break 위치 측정을 `ITextMeasurement` 인터페이스로 위임합니다. `core/typography` 가 Android Paint 기반으로 구현 (`AndroidTextMeasurement`), 테스트 시 Mock 구현 사용. 측정 Paint 는 매체·기기 DPI 와 무관한 **측정 정준 DPI**(§17 — 정의 정본은 [Overview](../../Overview.md) §5.2) 격자에서 **선형 advance** 로 폭을 내며(§3.4.2 규칙 5), 픽셀 변환에 쓰이는 매체 DPI 는 이 abstraction 에 들어오지 않습니다(§1.4).
+LayoutEngine 은 텍스트 폭 / 높이 / line-break 위치 측정을 `TextMeasurement` 인터페이스로 위임합니다. 입력은 서식(`TextFormat`)과 문자열뿐이며 문서 엔티티(`Run` · `Paragraph`)를 받지 않습니다. 글자 측정 모듈(`typography`)이 Android Paint 기반으로 구현 (`AndroidTextMeasurement`), 테스트 시 Mock 구현 사용. 측정 Paint 는 매체·기기 DPI 와 무관한 **측정 정준 DPI**(§17 — 정의 정본은 [Overview](../../Overview.md) §5.2) 격자에서 **선형 advance** 로 폭을 내며(§3.4.2 규칙 5), 픽셀 변환에 쓰이는 매체 DPI 는 이 abstraction 에 들어오지 않습니다(§1.4).
 
-코드 대응: `app/src/main/java/com/starpiece/typen/core/layout/ITextMeasurement.kt:ITextMeasurement` · `app/src/main/java/com/starpiece/typen/core/typography/AndroidTextMeasurement.kt:AndroidTextMeasurement` · `app/src/main/java/com/starpiece/typen/core/typography/CanonicalLayoutDpi.kt:CanonicalLayoutDpi`
+코드 대응: `app/src/main/java/com/starpiece/typen/document/TextMeasurement.kt:TextMeasurement` · `app/src/main/java/com/starpiece/typen/typography/adapter/android/AndroidTextMeasurement.kt:AndroidTextMeasurement` · `app/src/main/java/com/starpiece/typen/typography/adapter/android/CanonicalLayoutDpi.kt:CanonicalLayoutDpi`
 
 ```kotlin
-interface ITextMeasurement {
+interface TextMeasurement {
     /** 단일 Run 의 전체 텍스트 폭 (EMU). 동일 format 의 텍스트 측정 단위. */
     fun measureTextWidth(format: TextFormat, text: String): Long
 
@@ -116,16 +116,13 @@ interface ITextMeasurement {
 
     /**
      * 주어진 maxWidthEmu 에 들어가는 최대 문자 수 반환.
-     * AndroidLineBreaker → Android Paint.breakText() 추상화.
+     * 줄바꿈(LineBreaker)이 쓰는 Android Paint.breakText() 추상화.
      */
     fun breakText(format: TextFormat, text: String, start: Int, end: Int, maxWidthEmu: Long): Int
-
-    /** 수식 Run 의 상자 (advance · ascent · descent · 유효 결과) — 엔진을 부르지 않는다 (§22). */
-    fun measureFormula(run: Run): FormulaBox
 }
 ```
 
-LayoutEngine 은 `ITextMeasurement` 만 의존합니다. Android Paint / Typeface 등은 직접 참조하지 않습니다.
+LayoutEngine 은 `TextMeasurement` 만 의존합니다. Android Paint / Typeface 등은 직접 참조하지 않습니다. 수식 Run 의 상자는 이 인터페이스가 아니라 레이아웃의 수식 상자 산식이 잽니다(§22.1).
 
 ### 2.2 Domain Model 입력 [계약]
 
@@ -154,11 +151,11 @@ LayoutEngine 의 **출력**은 새 `Document` 인스턴스입니다 (Page 추가
 | `PageSize.toRectEMU()` — page bounds `(0, 0, widthEmu, heightEmu)` 산식 (적중 게이트의 `∩ page bounds` 항, §11.1 — 렌더의 텍스트 clip 과 같은 산식) | [Domain Model Spec](../domain-model/domain-model-spec.md) | `app/src/main/java/com/starpiece/typen/core/document/model/PageSettings.kt:toRectEMU` |
 | `DocumentValidator.validate(document)` — staged Document 의 모델 invariant 통합 검증 | [Domain Model Spec](../domain-model/domain-model-spec.md) | `app/src/main/java/com/starpiece/typen/core/document/validation/DocumentValidator.kt:validate` |
 | `splitRunsAtCharOffset(runs, charOffset, boundary)` · `RunSplitBoundary` — 격상 문단 범위 추출(§7.2 Step 1)의 Run 분할 산식. 서로게이트 쌍을 보존하도록 `RunSplitBoundary.SurrogatePairSafe` 로 부른다([ADR-0259](../../Decisions/ADR-0259-Run분할산식은공용함수하나가맡고서로게이트경계보정은호출자가경계정책인자로고른다.md)) | [Domain Model Spec](../domain-model/domain-model-spec.md) §10.1 | `app/src/main/java/com/starpiece/typen/core/document/RunSplit.kt:splitRunsAtCharOffset` · `app/src/main/java/com/starpiece/typen/core/document/RunSplit.kt:RunSplitBoundary` |
-| `ITextMeasurement` 구현 (텍스트 폭·높이·baseline·breakText) | `core/typography` 의 구현체 — 계약은 본 문서 §13.3 | `app/src/main/java/com/starpiece/typen/core/typography/AndroidTextMeasurement.kt:AndroidTextMeasurement` |
-| `ILineBreaker` 구현 (줄 분할) | `core/typography` 의 구현체 — 계약은 본 문서 §13.4 | `app/src/main/java/com/starpiece/typen/core/typography/AndroidLineBreaker.kt:AndroidLineBreaker` |
-| `Logger` (경고 채록 · 시각 라인 이웃 해상 진단 채록, 기본 `NoOpLogger`) | [Foundation Spec](../foundation/foundation-spec.md) §2.1 · §5.1 | `app/src/main/java/com/starpiece/typen/platform/logging/api/Logger.kt:Logger` |
+| `TextMeasurement` 구현 (텍스트 폭·높이·baseline·breakText) | 글자 측정 모듈(`typography`)의 구현체 — 계약은 본 문서 §13.3 | `app/src/main/java/com/starpiece/typen/typography/adapter/android/AndroidTextMeasurement.kt:AndroidTextMeasurement` |
+| `ILineBreaker` 구현 (줄 분할) | 이 모듈의 구현체(렌더 스택 조립이 생성해 주입) — 계약은 본 문서 §13.4 | `app/src/main/java/com/starpiece/typen/document/layout/domain/engine/LineBreaker.kt:LineBreaker` |
+| `Logger` (경고 채록 · 시각 라인 이웃 해상 진단 채록 — 생성자 기본값 없음, 렌더 스택 조립이 DI 의 구현을 넘긴다) | [Foundation Spec](../foundation/foundation-spec.md) §2.1 · §5.1 | `app/src/main/java/com/starpiece/typen/platform/logging/api/Logger.kt:Logger` |
 
-`ITextMeasurement`·`ILineBreaker`·`Logger` 는 생성자로 주입되는 추상이며, 모듈 지도([Overview](../../Overview.md) §4.1)가 DI·로깅 기반에 화살표를 표기하지 않는 면제는 본 절에는 적용되지 않는다.
+`TextMeasurement`·`ILineBreaker`·`Logger` 는 생성자로 주입되는 추상이며, 모듈 지도([Overview](../../Overview.md) §4.1)가 DI·로깅 기반에 화살표를 표기하지 않는 면제는 본 절에는 적용되지 않는다.
 
 LayoutEngine 이 제공하는 API (Inbound) 는 §13.5 입니다.
 
@@ -190,11 +187,11 @@ EphemeralPage `E` 의 contentArea 는 `E.pageSettings` 가 부모 PermanentPage 
 
 `P.flow.paragraphs` 의 각 paragraph 를 contentArea 안에 순차 배치합니다.
 
-코드 대응: `app/src/main/java/com/starpiece/typen/core/layout/ILineBreaker.kt:ILineBreaker` · `app/src/main/java/com/starpiece/typen/core/typography/AndroidLineBreaker.kt:AndroidLineBreaker`
+코드 대응: `app/src/main/java/com/starpiece/typen/document/ILineBreaker.kt:ILineBreaker` · `app/src/main/java/com/starpiece/typen/document/layout/domain/engine/LineBreaker.kt:LineBreaker`
 
 #### 3.2.1 Line break [계약]
 
-paragraph 의 `runs: List<Run>` 를 왼쪽 → 오른쪽으로 순회하며 contentArea.width 를 초과하지 않는 line 단위로 분할합니다. 산출 주체는 `ILineBreaker` 구현체이며, 아래 의사코드는 현행 구현 (`AndroidLineBreaker`) 의 동작입니다.
+paragraph 의 `runs: List<Run>` 를 왼쪽 → 오른쪽으로 순회하며 contentArea.width 를 초과하지 않는 line 단위로 분할합니다. 산출 주체는 `ILineBreaker` 구현체이며, 아래 의사코드는 현행 구현 (`LineBreaker`) 의 동작입니다.
 
 **의사코드**:
 
@@ -231,7 +228,7 @@ fun calculateLineLayout(paragraph: Paragraph, contentWidthEmu: Long): ParagraphL
                     continue             // 같은 offset 을 새 줄에서 재시도
 
             val segWidth = textMeasurement.measureTextWidth(run.format, run.text, offset, offset + charCount)
-            현재 line 에 LineSegment(run, offset, offset + charCount, segWidth) 추가
+            현재 line 에 LineSegment(run.id, run.format, run.text, offset, offset + charCount, segWidth) 추가
             currentLineWidth += segWidth
             offset += charCount
 
@@ -242,15 +239,15 @@ fun calculateLineLayout(paragraph: Paragraph, contentWidthEmu: Long): ParagraphL
     return ParagraphLineLayout(paragraph.id.raw, lines, lines.sumOf { it.lineHeight })
 ```
 
-**코드 대응**: `app/src/main/java/com/starpiece/typen/core/typography/AndroidLineBreaker.kt:calculateLineLayout`.
+**코드 대응**: `app/src/main/java/com/starpiece/typen/document/layout/domain/engine/LineBreaker.kt:calculateLineLayout`.
 
-**수식 Run** 은 위 루프의 `breakText` 대신 `measureFormula` 상자 하나로 1 문자 segment(`formula` = 그 상자, `widthEMU` = advance)를 놓는다 — 남은 폭에 들어가지 않으면 줄을 넘기되, 빈 줄이면 그 줄에 둔다(줄보다 넓은 수식도 한 줄을 차지한다). 수식이 든 줄의 높이 산식은 §22 `I-LE4` 다.
+**수식 Run** 은 위 루프의 `breakText` 대신 수식 상자 산식(§22.1)이 잰 상자 하나로 1 문자 segment(`formula` = 그 상자, `formulaPiece` = 그 Run 의 수식 조각, `widthEMU` = advance)를 놓는다 — 남은 폭에 들어가지 않으면 줄을 넘기되, 빈 줄이면 그 줄에 둔다(줄보다 넓은 수식도 한 줄을 차지한다). 수식이 든 줄의 높이 산식은 §22 `I-LE4` 다.
 
 **방어 3종은 알고리즘의 일부입니다** — contentWidth 하한 / lineSpacing 하한 / `remaining <= 0` 선제 flush 와 `charCount == 0` 분기가 없으면 폭이 0 이하이거나 첫 문자조차 들어가지 않는 경우 `while` 루프가 진행하지 않아 무한 루프가 됩니다. 반대로 "run 도중 강제 flush" 분기는 존재하지 않습니다 — `breakText` 가 남은 폭에 들어가는 만큼만 반환하므로, 줄 넘김은 다음 iteration 의 선제 flush 또는 `charCount == 0` 분기가 처리합니다.
 
-**강제 1문자 line 의 `width` 계약**: `charCount == 0` 분기가 강제로 놓은 1문자 line 의 `width` 는 그 글자의 실측 advance 그대로이며 **`contentWidthEmu` 를 넘을 수 있습니다** — `ILineBreaker` 구현체는 이 값을 `contentWidthEmu` 로 접어서는 안 됩니다. 적중 게이트의 텍스트 extent(§11.1 — 가시 줄 상자 `[startX, startX + visualWidth)` 의 합집합)가 이 값을 그대로 소비하므로, 폭을 조용히 접는 구현은 렌더가 페이지 경계까지 그리는 강제 1문자 위의 탭을 게이트 밖으로 밀어냅니다. 정상 구성(모든 line 이 `contentWidthEmu` 안에 fit)에서는 `width ≤ contentWidthEmu` 입니다 — 단, 세그먼트 경계의 커닝 항만큼은 초과할 수 있습니다(세그먼트마다 ≤ \|kern\|, `breakText` 의 run 잔여 컨텍스트와 `measureTextWidth` 의 세그먼트 컨텍스트 차 — 상한은 [ADR-0125](../../Decisions/ADR-0125-측정래스터드리프트의세그먼트drawText유지와상한봉인.md) 소유, §18). 코드 대응: `app/src/main/java/com/starpiece/typen/core/layout/ILineBreaker.kt:calculateLineLayout` · `app/src/main/java/com/starpiece/typen/core/layout/model/ParagraphLineLayout.kt:LineInfo`.
+**강제 1문자 line 의 `width` 계약**: `charCount == 0` 분기가 강제로 놓은 1문자 line 의 `width` 는 그 글자의 실측 advance 그대로이며 **`contentWidthEmu` 를 넘을 수 있습니다** — `ILineBreaker` 구현체는 이 값을 `contentWidthEmu` 로 접어서는 안 됩니다. 적중 게이트의 텍스트 extent(§11.1 — 가시 줄 상자 `[startX, startX + visualWidth)` 의 합집합)가 이 값을 그대로 소비하므로, 폭을 조용히 접는 구현은 렌더가 페이지 경계까지 그리는 강제 1문자 위의 탭을 게이트 밖으로 밀어냅니다. 정상 구성(모든 line 이 `contentWidthEmu` 안에 fit)에서는 `width ≤ contentWidthEmu` 입니다 — 단, 세그먼트 경계의 커닝 항만큼은 초과할 수 있습니다(세그먼트마다 ≤ \|kern\|, `breakText` 의 run 잔여 컨텍스트와 `measureTextWidth` 의 세그먼트 컨텍스트 차 — 상한은 [ADR-0125](../../Decisions/ADR-0125-측정래스터드리프트의세그먼트drawText유지와상한봉인.md) 소유, §18). 코드 대응: `app/src/main/java/com/starpiece/typen/document/ILineBreaker.kt:calculateLineLayout` · `app/src/main/java/com/starpiece/typen/document/ParagraphLineLayout.kt:LineInfo`.
 
-`finishLine` 은 line 을 확정합니다 (`app/src/main/java/com/starpiece/typen/core/typography/AndroidLineBreaker.kt:finishLine`).
+`finishLine` 은 line 을 확정합니다 (`app/src/main/java/com/starpiece/typen/document/layout/domain/engine/LineBreaker.kt:finishLine`).
 
 | 필드 | 산출 |
 |---|---|
@@ -279,17 +276,22 @@ data class LineInfo(
 }
 
 data class LineSegment(
-    val run: Run,
-    val startOffset: Int,        // Run.text 안 시작 offset (inclusive)
-    val endOffset: Int,          // Run.text 안 끝 offset (exclusive)
+    val runId: RunId,            // 조각이 속한 Run 의 ID
+    val format: TextFormat,      // 그 Run 의 문자 서식
+    val runText: String,         // 그 Run 의 텍스트 (참조 — 복사하지 않는다)
+    val startOffset: Int,        // runText 안 시작 offset (inclusive)
+    val endOffset: Int,          // runText 안 끝 offset (exclusive)
     val widthEMU: Long,
-    val formula: FormulaBox? = null  // 수식 segment 의 상자 — 줄바꿈 시점에 한 번 정해 hit · 렌더가 쓴다 (§22)
+    val formula: FormulaBox? = null,           // 수식 segment 의 상자 — 줄바꿈 시점에 한 번 정해 hit · 렌더가 쓴다 (§22)
+    val formulaPiece: FormulaPiece? = null     // 수식 segment 의 수식 조각 (Run.formula) — 렌더의 자리 표지 · 결과 그리기가 쓴다
 )
 ```
 
-**코드 대응**: `app/src/main/java/com/starpiece/typen/core/layout/model/ParagraphLineLayout.kt:LineInfo` / `:LineSegment`. `ParagraphLineLayout.paragraphId` 는 `ParagraphId` 가 아니라 그 raw 문자열입니다 (`app/src/main/java/com/starpiece/typen/core/layout/model/ParagraphLineLayout.kt:ParagraphLineLayout`).
+줄 조각은 `Run` 엔티티를 싣지 않는 값입니다 — 렌더러와 레이아웃 질의는 이 값만으로 그리고 잽니다([ADR-0328](../../Decisions/ADR-0328-줄바꿈은문서레이아웃에화면기하는viewport모듈에파일연산은files모듈에둔다.md)).
 
-빈 paragraph 는 첫 Run(carrier)의 서식으로 측정한 높이의 빈 line 1개로 표현되며, carrier 가 없으면 `TextFormat.DOCUMENT_DEFAULT`(12pt) 기준입니다. `width = 0` / `endCharOffset = 0` 입니다 (`app/src/main/java/com/starpiece/typen/core/typography/AndroidLineBreaker.kt:createEmptyParagraphLayout`). 이 측정 기준(빈 문단이 보유하는 문자 서식 carrier 와 그 승계·낙하 규칙)의 계약은 [editor Spec §20.6](../editor/editor-spec.md) 이 소유하며, 본 절은 그 서식으로 측정한다는 사실만 규정합니다.
+**코드 대응**: `app/src/main/java/com/starpiece/typen/document/ParagraphLineLayout.kt:LineInfo` / `:LineSegment`. `ParagraphLineLayout.paragraphId` 는 `ParagraphId` 가 아니라 그 raw 문자열입니다 (`app/src/main/java/com/starpiece/typen/document/ParagraphLineLayout.kt:ParagraphLineLayout`).
+
+빈 paragraph 는 첫 Run(carrier)의 서식으로 측정한 높이의 빈 line 1개로 표현되며, carrier 가 없으면 `TextFormat.DOCUMENT_DEFAULT`(12pt) 기준입니다. `width = 0` / `endCharOffset = 0` 입니다 (`app/src/main/java/com/starpiece/typen/document/layout/domain/engine/LineBreaker.kt:createEmptyParagraphLayout`). 이 측정 기준(빈 문단이 보유하는 문자 서식 carrier 와 그 승계·낙하 규칙)의 계약은 [editor Spec §20.6](../editor/editor-spec.md) 이 소유하며, 본 절은 그 서식으로 측정한다는 사실만 규정합니다.
 
 #### 3.2.2 Alignment / lineSpacing / indent 적용 [계약]
 
@@ -470,7 +472,7 @@ if (startLine == lines.size) {           // 말미 경계
 
 **규칙 4 — 관측.** 첫 자식 EphemeralPage 의 슬라이스를 산출할 때 부모의 boundary metric 이 자기 검증을 통과한 상태로 캐시에 있으면, 부모 end 와 자식 start 를 각각 line 경계로 스냅해 비교하고 불일치를 invariant ID `I-LE3` 과 함께 경고로 채록한다. 부모 metric 이 없거나 원본이 어긋나 있으면 재산출을 유발하지 않고 관측을 건너뛴다(§12.3 의 성능 계약). 채록은 같은 부모에 대해 불일치 튜플 조합이 바뀔 때만 발생한다. 기본 로거는 무동작이므로(§13.2) 관측은 로거를 주입한 조립에서만 남는다.
 
-**규칙 5 — 측정 격자 정준성.** `ITextMeasurement` 구현은 매체·기기 DPI 와 무관한 **정준 측정 격자** — 측정 정준 DPI(§17)의 Paint 와 선형 advance — 에서 폭·경계를 산출한다. 따라서 정준 앱(정준 측정 격자로 layout 을 산출하는 앱 — 이하 같다)이 산출한 하나의 문서에 대해 매체(화면 · PDF · 썸네일)와 기기 사이의 줄바꿈 · 쪽수는 같다. 규칙 2 는 매체 사이의 쪽수 동일을 주장하지 않으며, 그 주장은 본 규칙이 정준 앱 산출 문서에 한해 한다. 구 앱 산출 문서의 저장 chain(`flowRange`)은 [ADR-0038](../../Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅.md) 규정 1 의 진입점 재-layout 이 대체하고, 앱 내장 폰트 서브셋 밖 글리프(시스템 fallback)와 단어 분절축([ADR-0073](../../Decisions/ADR-0073-단어경계산식의플랫폼BreakIterator위임재등재.md))은 이 규칙의 밖이다. 픽셀 변환(매체 DPI 적용)은 §1.4 대로 Renderer 호출 측 책임이며 측정 격자에는 관여하지 않는다 — 정준값의 정의 정본은 [Overview](../../Overview.md) §5.2, 측정 Paint 의 플래그·풀 역할 계약은 [renderer Spec](../renderer/renderer-spec.md) §9.1 이 소유한다. 근거는 [ADR-0123](../../Decisions/ADR-0123-레이아웃측정정준DPI72f채택과측정래스터PaintPool역할분리.md) · [ADR-0124](../../Decisions/ADR-0124-텍스트측정래스터Paint의선형advance채택.md).
+**규칙 5 — 측정 격자 정준성.** `TextMeasurement` 구현은 매체·기기 DPI 와 무관한 **정준 측정 격자** — 측정 정준 DPI(§17)의 Paint 와 선형 advance — 에서 폭·경계를 산출한다. 따라서 정준 앱(정준 측정 격자로 layout 을 산출하는 앱 — 이하 같다)이 산출한 하나의 문서에 대해 매체(화면 · PDF · 썸네일)와 기기 사이의 줄바꿈 · 쪽수는 같다. 규칙 2 는 매체 사이의 쪽수 동일을 주장하지 않으며, 그 주장은 본 규칙이 정준 앱 산출 문서에 한해 한다. 구 앱 산출 문서의 저장 chain(`flowRange`)은 [ADR-0038](../../Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅.md) 규정 1 의 진입점 재-layout 이 대체하고, 앱 내장 폰트 서브셋 밖 글리프(시스템 fallback)와 단어 분절축([ADR-0073](../../Decisions/ADR-0073-단어경계산식의플랫폼BreakIterator위임재등재.md))은 이 규칙의 밖이다. 픽셀 변환(매체 DPI 적용)은 §1.4 대로 Renderer 호출 측 책임이며 측정 격자에는 관여하지 않는다 — 정준값의 정의 정본은 [Overview](../../Overview.md) §5.2, 측정 Paint 의 플래그·풀 역할 계약은 [renderer Spec](../renderer/renderer-spec.md) §9.1 이 소유한다. 근거는 [ADR-0123](../../Decisions/ADR-0123-레이아웃측정정준DPI72f채택과측정래스터PaintPool역할분리.md) · [ADR-0124](../../Decisions/ADR-0124-텍스트측정래스터Paint의선형advance채택.md).
 
 **소비자.** 렌더 · hit test · caret · selection 은 표시 슬라이스를 소비하며 본 절의 보존을 전제할 수 있다. EphemeralPage 를 대상으로 하는 페이지 삭제는 표시 슬라이스가 아니라 raw `flowRange` 를 삭제 범위로 소비한다 — 스냅이 적용되지 않으므로 둘의 일치는 정렬 입력에서만 성립하며, 말미 경계 자식은 문자 0 개와 문단 구분 1 개를 덮어 삭제 결과가 문단 병합이 된다.
 
@@ -1124,7 +1126,7 @@ fun hitTestOverlay(
     isCandidate: (PageElement) -> Boolean          // 기본값 없음
 ): PageElement?
     val page = document.getPage(pageId)
-    for (element in page.overlays.inCompositionOrder().asReversed())   // 합성 순서의 역순 — 위에서부터
+    for (element in PageElement.inCompositionOrder(page.overlays).asReversed())   // 합성 순서의 역순 — 위에서부터
         if !isCandidate(element)
             continue                                // 후보가 아니면 가리지 않고 건너뜀
         val testPoint = 변환을 가진 element(도형 · 이미지)면 pointPageLocal 을 그 변환의 역으로 되돌린 점,
@@ -1197,17 +1199,17 @@ fun hitTestLasso(
 | 수식의 소스 · 표시 형식 · 저장 결과 키 변경 (수식 자리는 모두 같은 대체 문자라 텍스트로는 가르지 못한다 — 키의 `contentHash` 입력, §22) | 해당 paragraphId 캐시 |
 | `paragraph.format` 변경 (alignment / lineSpacing / indent / fontSize 등) | 해당 paragraphId 캐시 |
 | `pageSettings` 변경 (margins / pageSize) → contentWidthEmu 변경 | 해당 PermanentPage 의 모든 paragraph 캐시 |
-| 측정 정준 DPI 상수 또는 폰트 자산 변경 = 전 문서 줄바꿈 변경 (`ITextMeasurement` 스택 재구성 사건) | 전체 캐시 |
+| 측정 정준 DPI 상수 또는 폰트 자산 변경 = 전 문서 줄바꿈 변경 (`TextMeasurement` 스택 재구성 사건) | 전체 캐시 |
 
 ### 12.2 Run baseline 캐시 [목표 설계]
 
-**책임 위임**: Run baseline / 텍스트 높이 캐시는 LayoutEngine 자체가 보유하지 않습니다. `ITextMeasurement` 구현체 (`core/typography` 의 `AndroidTextMeasurement`) 가 PaintPool / FontMetrics 단위로 자체 캐시를 관리하며, LayoutEngine 은 매 호출마다 `ITextMeasurement.getBaselineOffset(format)` / `getTextHeight(format)` 을 그대로 위임 호출합니다 (DIP — 측정 비용 최적화는 측정 abstraction 의 책임).
+**책임 위임**: Run baseline / 텍스트 높이 캐시는 LayoutEngine 자체가 보유하지 않습니다. `TextMeasurement` 구현체 (`core/typography` 의 `AndroidTextMeasurement`) 가 PaintPool / FontMetrics 단위로 자체 캐시를 관리하며, LayoutEngine 은 매 호출마다 `TextMeasurement.getBaselineOffset(format)` / `getTextHeight(format)` 을 그대로 위임 호출합니다 (DIP — 측정 비용 최적화는 측정 abstraction 의 책임).
 
-**키 (ITextMeasurement 측 권장)**: `TextFormat` hash.
+**키 (TextMeasurement 측 권장)**: `TextFormat` hash.
 
-**값 (ITextMeasurement 측 권장)**: `getBaselineOffset(format)` / `getTextHeight(format)` 결과 (Android Paint.getFontMetrics() 비용 회피).
+**값 (TextMeasurement 측 권장)**: `getBaselineOffset(format)` / `getTextHeight(format)` 결과 (Android Paint.getFontMetrics() 비용 회피).
 
-**무효화 트리거**: `ITextMeasurement` 구현체 자체의 정책 — 측정 정준 DPI 상수 또는 폰트 자산 변경은 전 문서 줄바꿈 변경이자 스택 재구성 사건이며, 측정 풀 캐시의 수명은 측정 스택의 수명과 같다. 측정 풀은 매체 DPI 를 받지 않으므로(§3.4.2 규칙 5) 매체 전환 · 기기 density 변경은 이 캐시의 무효화 사유가 아니다. LayoutEngine 측은 별도 무효화 액션 불필요.
+**무효화 트리거**: `TextMeasurement` 구현체 자체의 정책 — 측정 정준 DPI 상수 또는 폰트 자산 변경은 전 문서 줄바꿈 변경이자 스택 재구성 사건이며, 측정 풀 캐시의 수명은 측정 스택의 수명과 같다. 측정 풀은 매체 DPI 를 받지 않으므로(§3.4.2 규칙 5) 매체 전환 · 기기 density 변경은 이 캐시의 무효화 사유가 아니다. LayoutEngine 측은 별도 무효화 액션 불필요.
 
 ### 12.3 Page boundary metric 캐시 [목표 설계]
 
@@ -1229,9 +1231,9 @@ fun hitTestLasso(
 | pageSettings 변경 | O (해당 PermanentPage 의 모든 paragraph) | - | O (해당 PageId + 자식) |
 | flowRange 변경 (EphemeralPage) | - | - | - |
 | 격상 (Promotion) | O (이동된 paragraph 의 cache key 변경) | - | O (P + promoted + promoted 의 자식) |
-| 측정 정준 DPI 상수 또는 폰트 자산 변경 (ITextMeasurement 스택 재구성 사건) | O (전체) | O (전체) | O (전체) |
+| 측정 정준 DPI 상수 또는 폰트 자산 변경 (TextMeasurement 스택 재구성 사건) | O (전체) | O (전체) | O (전체) |
 
-**§12.2 열은 위임처의 캐시 거동입니다** — §12.2 대로 Run baseline 캐시는 LayoutEngine 이 보유하지 않고 `ITextMeasurement` 구현이 소유하므로, 이 열의 `O` 는 LayoutEngine 이 수행하는 무효화 액션이 아니라 위임처에서 무효화되어야 하는 범위를 뜻합니다.
+**§12.2 열은 위임처의 캐시 거동입니다** — §12.2 대로 Run baseline 캐시는 LayoutEngine 이 보유하지 않고 `TextMeasurement` 구현이 소유하므로, 이 열의 `O` 는 LayoutEngine 이 수행하는 무효화 액션이 아니라 위임처에서 무효화되어야 하는 범위를 뜻합니다.
 
 **§12.3 열의 `O (PermanentPage + 자식)` 은 조회 시 자기 검증(§3.4.2 규칙 3)이 대조하는 대상을 가리킵니다** — 이 열에 열거된 변경으로 entry 의 산출 원본 `flow` 가 새 인스턴스가 되면, 명시 무효화가 없어도 다음 조회의 자기 검증이 stale 을 판별해 재산출합니다.
 
@@ -1394,7 +1396,7 @@ interface TextGeometryQuery : PageTextLayout {
     ): TextHitResult?
 
     /**
-     * run 열의 advance 폭 합 (EMU). 측정 격자는 본 엔진의 ITextMeasurement 권위(측정 정준 DPI ·
+     * run 열의 advance 폭 합 (EMU). 측정 격자는 본 엔진의 TextMeasurement 권위(측정 정준 DPI ·
      * 선형 advance)이며, 줄바꿈·wrap 을 고려하지 않는 단순 합이다 — 여러 줄에 걸쳤을 텍스트의 실제
      * 표시 폭보다 클 수 있으므로 호출측이 본문 폭 상한으로 clamp 하는 것을 전제한다. 빈 list 는 0.
      */
@@ -1421,7 +1423,7 @@ interface LayoutEngine : TextGeometryQuery {
         invalidatedParagraphIds: Set<ParagraphId> = emptySet()
     ): Document
 
-    /** 캐시 전체 무효화. ITextMeasurement 구현 변경 / 폰트 변경 시 호출. */
+    /** 캐시 전체 무효화. TextMeasurement 구현 변경 / 폰트 변경 시 호출. */
     fun invalidateAllCaches()
 
     /**
@@ -1560,16 +1562,17 @@ data class ParagraphSliceEntry(
 )
 ```
 
-### 13.2 LayoutEngineImpl (`core/layout`) [계약]
+### 13.2 LayoutEngineImpl (`document/layout`) [계약]
 
-LayoutEngine 의 표준 구현체. Android 를 쓰지 않는 `core/layout` 에 위치하며, `android.graphics.*` 등 플랫폼 타입에 의존하지 않습니다. 상태를 갖지 않고 `core.layout.engine` 의 internal 협력 객체를 조립해 위임하는 파사드입니다.
+LayoutEngine 의 표준 구현체. Android 를 쓰지 않는 하위 모듈 layout 의 엔티티 층(`document/layout/domain`)에 위치하며, `android.graphics.*` 등 플랫폼 타입에 의존하지 않습니다. 상태를 갖지 않고 `document.layout.domain.engine` 의 internal 협력 객체를 조립해 위임하는 파사드입니다.
 
 ```kotlin
 class LayoutEngineImpl(
-    textMeasurement: ITextMeasurement,
+    textMeasurement: TextMeasurement,
     lineBreaker: ILineBreaker,
     cacheConfig: LayoutCacheConfig = LayoutCacheConfig.default(),
-    logger: Logger = NoOpLogger
+    logger: Logger,
+    formulaFonts: FormulaFontIdentity   // 수식 상자의 유효 판정에 쓰는 지금의 수식 폰트 정체 (§22.1)
 ) : LayoutEngine {
     // 협력 객체 — line layout · fit 경계 · 표시 슬라이스를 읽는 객체는 모두 같은 PageLayoutMetrics 한 인스턴스를 거친다(같은 엔진 인스턴스 = 같은 line 격자)
     //   PageLayoutMetrics   책임 A · K — contentArea · line layout · fit 경계 · 표시 슬라이스 + 캐시 3개의 유일한 소유자 · 무효화 진입점
@@ -1583,14 +1586,14 @@ class LayoutEngineImpl(
 /** LRU 캐시 크기 / 무효화 정책 설정. */
 data class LayoutCacheConfig(
     val maxLineLayoutEntries: Int,
-    /** 정보적 (informational) 필드. LayoutEngine 자체는 baseline 캐시를 보유하지 않음 (§12.2 — `ITextMeasurement` 구현체의 책임). 운영 모니터링 용도로만 노출. */
+    /** 정보적 (informational) 필드. LayoutEngine 자체는 baseline 캐시를 보유하지 않음 (§12.2 — `TextMeasurement` 구현체의 책임). 운영 모니터링 용도로만 노출. */
     val maxBaselineEntries: Int,
     val maxBoundaryMetricEntries: Int
 ) {
     companion object {
         fun default(): LayoutCacheConfig = LayoutCacheConfig(
             maxLineLayoutEntries     = 2_000,
-            maxBaselineEntries       = 200,   // 정보적 — 실 캐시는 ITextMeasurement 측 정책
+            maxBaselineEntries       = 200,   // 정보적 — 실 캐시는 TextMeasurement 측 정책
             maxBoundaryMetricEntries = 500)
     }
 }
@@ -1598,24 +1601,23 @@ data class LayoutCacheConfig(
 
 **코드 대응**: `app/src/main/java/com/starpiece/typen/core/layout/LayoutEngineImpl.kt:LayoutEngineImpl`, `app/src/main/java/com/starpiece/typen/core/layout/cache/LayoutCacheConfig.kt:LayoutCacheConfig`. 협력 객체는 `app/src/main/java/com/starpiece/typen/core/layout/engine/PageLayoutMetrics.kt:PageLayoutMetrics` · `app/src/main/java/com/starpiece/typen/core/layout/engine/FlowPagination.kt:FlowPagination` · `app/src/main/java/com/starpiece/typen/core/layout/engine/PagePromotion.kt:PagePromotion` · `app/src/main/java/com/starpiece/typen/core/layout/engine/ParagraphRangeSplitter.kt:ParagraphRangeSplitter` · `app/src/main/java/com/starpiece/typen/core/layout/engine/TextHitTester.kt:TextHitTester` · `app/src/main/java/com/starpiece/typen/core/layout/engine/OverlayHitTest.kt:OverlayHitTest` · `app/src/main/java/com/starpiece/typen/core/layout/engine/CaretQueries.kt:CaretQueries` · `app/src/main/java/com/starpiece/typen/core/layout/engine/SelectionGeometry.kt:SelectionGeometry` · `app/src/main/java/com/starpiece/typen/core/layout/engine/ParagraphLocator.kt:ParagraphLocator` · `app/src/main/java/com/starpiece/typen/core/layout/engine/LineXGeometry.kt:LineXGeometry`. Tier 1 / Tier 3 캐시 구현은 `app/src/main/java/com/starpiece/typen/core/layout/cache/LineLayoutCache.kt:LineLayoutCache` / `app/src/main/java/com/starpiece/typen/core/layout/cache/PageBoundaryCache.kt:PageBoundaryCache` 입니다.
 
-### 13.3 ITextMeasurement interface (Android 구현) [계약]
+### 13.3 TextMeasurement interface (Android 구현) [계약]
 
-§2.1 의 시그니처와 동일합니다. 인터페이스는 `core/layout` 에, 구현체는 `core/typography` 에 있습니다. 구현체 `AndroidTextMeasurement` 는 측정 전용 Paint 풀 하나와 수식 폰트 정체를 받으며(DPI 인자 없음 — DPI 는 그 풀이 보유한 측정 정준 DPI 를 읽는다), 풀의 역할이 측정용이 아니면 생성이 거부됩니다. 폭은 세그먼트 `[start, end)` 를 셰이핑 컨텍스트로 하는 선형 advance(정수 px 올림 없음)를 EMU 로 변환한 값이고, 매체 DPI(화면 density · PDF · 썸네일)는 구현체에 들어오지 않습니다(§3.4.2 규칙 5). 근거는 [ADR-0123](../../Decisions/ADR-0123-레이아웃측정정준DPI72f채택과측정래스터PaintPool역할분리.md) · [ADR-0124](../../Decisions/ADR-0124-텍스트측정래스터Paint의선형advance채택.md).
+§2.1 의 시그니처와 동일합니다. 인터페이스는 문서 모듈의 루트에, 구현체는 글자 측정 모듈(`typography`)에 있습니다. 구현체 `AndroidTextMeasurement` 는 측정 전용 Paint 풀 하나만 받으며(DPI 인자 없음 — DPI 는 그 풀이 보유한 측정 정준 DPI 를 읽는다), 풀의 역할이 측정용이 아니면 생성이 거부됩니다. 폭은 세그먼트 `[start, end)` 를 셰이핑 컨텍스트로 하는 선형 advance(정수 px 올림 없음)를 EMU 로 변환한 값이고, 매체 DPI(화면 density · PDF · 썸네일)는 구현체에 들어오지 않습니다(§3.4.2 규칙 5). 근거는 [ADR-0123](../../Decisions/ADR-0123-레이아웃측정정준DPI72f채택과측정래스터PaintPool역할분리.md) · [ADR-0124](../../Decisions/ADR-0124-텍스트측정래스터Paint의선형advance채택.md).
 
-**코드 대응**: `app/src/main/java/com/starpiece/typen/core/layout/ITextMeasurement.kt:ITextMeasurement`, `app/src/main/java/com/starpiece/typen/core/typography/AndroidTextMeasurement.kt:AndroidTextMeasurement`, `app/src/main/java/com/starpiece/typen/core/typography/CanonicalLayoutDpi.kt:CanonicalLayoutDpi`.
+**코드 대응**: `app/src/main/java/com/starpiece/typen/document/TextMeasurement.kt:TextMeasurement`, `app/src/main/java/com/starpiece/typen/typography/adapter/android/AndroidTextMeasurement.kt:AndroidTextMeasurement`, `app/src/main/java/com/starpiece/typen/typography/adapter/android/CanonicalLayoutDpi.kt:CanonicalLayoutDpi`.
 
 ```kotlin
-interface ITextMeasurement {
+interface TextMeasurement {
     fun measureTextWidth(format: TextFormat, text: String): Long
     fun measureTextWidth(format: TextFormat, text: String, start: Int, end: Int): Long
     fun getTextHeight(format: TextFormat): Long
     fun getBaselineOffset(format: TextFormat): Long
     fun breakText(format: TextFormat, text: String, start: Int, end: Int, maxWidthEmu: Long): Int
-    fun measureFormula(run: Run): FormulaBox
 }
 ```
 
-구현체는 수식 폰트 정체(`FormulaFontIdentity` — 유효 판정의 폰트 digest)를 둘째 생성자 인자로 받고, `measureFormula` 는 §22.1 산식에 위임한다.
+수식 Run 의 상자는 이 인터페이스에 없다 — 레이아웃의 수식 상자 산식(§22.1)이 이 인터페이스로 자리 표지만 잰다.
 
 ### 13.4 ILineBreaker interface [계약]
 
@@ -1634,13 +1636,13 @@ interface ILineBreaker {
 }
 ```
 
-인터페이스는 `core/layout` 에 있으나 **유일한 production 구현체는 `core/typography` 의 `AndroidLineBreaker`** 입니다 (알고리즘 §3.2.1). `core/layout` 안의 기본 구현체는 존재하지 않으며, 이 모듈의 단위 테스트는 mock 구현체를 주입합니다. hyphenation·word-wrap 정책의 다양화는 다른 `ILineBreaker` 구현체 주입으로 처리합니다.
+인터페이스는 문서 모듈의 루트에 있고 **유일한 production 구현체는 이 모듈의 `LineBreaker`** 입니다 (알고리즘 §3.2.1). `LineBreaker` 는 텍스트 측정(`TextMeasurement`)과 수식 폰트 정체를 생성자로 받고 Android 를 쓰지 않습니다 — 렌더 스택 조립이 Android 측정 구현과 함께 생성해 `LayoutEngineImpl` 에 주입합니다. `LayoutEngineImpl` 의 단위 테스트는 mock 구현체를 주입할 수 있습니다. hyphenation·word-wrap 정책의 다양화는 다른 `ILineBreaker` 구현체 주입으로 처리합니다.
 
-**코드 대응**: `app/src/main/java/com/starpiece/typen/core/layout/ILineBreaker.kt:ILineBreaker`, `app/src/main/java/com/starpiece/typen/core/typography/AndroidLineBreaker.kt:AndroidLineBreaker`.
+**코드 대응**: `app/src/main/java/com/starpiece/typen/document/ILineBreaker.kt:ILineBreaker`, `app/src/main/java/com/starpiece/typen/document/layout/domain/engine/LineBreaker.kt:LineBreaker`.
 
 ### 13.5 Inbound — 제공하는 API [계약]
 
-§13.1 의 public API 를 계약 요약으로 정리합니다. 역할 열은 그 메서드를 선언한 인터페이스이며, `LayoutEngine` 은 두 역할을 합성하므로 모든 행을 제공합니다. 표의 마지막 세 행(`ElementPagePlacement`, §19 · `RotationSnap`, §20 · `ConvexRegion`, §21)을 뺀 전 항목의 코드 대응은 `app/src/main/java/com/starpiece/typen/core/layout/LayoutEngine.kt` 안 심볼입니다.
+§13.1 의 public API 를 계약 요약으로 정리합니다. 역할 열은 그 메서드를 선언한 인터페이스이며, `LayoutEngine` 은 두 역할을 합성하므로 모든 행을 제공합니다. 표의 마지막 세 행(`ElementPagePlacement`, §19 · 회전 스냅, §20 · `ConvexRegion`, §21)을 뺀 전 항목의 코드 대응은 `app/src/main/java/com/starpiece/typen/core/layout/LayoutEngine.kt` 안 심볼입니다.
 
 | API | 역할 | 계약 요약 | 코드 대응 |
 |---|---|---|---|
@@ -1653,14 +1655,14 @@ interface ILineBreaker {
 | `computePageTextSlice(document, pageId)` | `PageTextLayout` | [PageId] 가 표시하는 문단별 `visibleLines`(line 범위)·`topYInContent`(배치 Y, `spaceBefore` 가산 후)·`partialHeight`(부분 높이)를 [PageTextSlice] 로 반환 — 렌더 / hit-test(§11.1) / caret·selection(§10.1) 이 공유하는 표시 슬라이스의 단일 생산자. `PermanentPage` 는 fit 경계(`lastFitParaIndex`/`lastFitCharInPara`)까지, `EphemeralPage` 는 자기 `flowRange` 가 가리키는 구간을 **소비 엔진의 line 격자로 스냅한** 구간까지 절단한다 — `flowRange` 는 표시 경계의 정본이 아니라 이 스냅의 입력일 뿐이다 ([ADR-0038](../../Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅.md)). 부모 fit 경계는 자기 검증된 metric(§3.4.2 규칙 3)이며, 부모↔첫 자식 이음매의 line 수준 보존은 I-LE3(§3.4.2 규칙 2)가 규정하고, 첫 자식 산출 시 불일치는 warning 으로 채록된다(§3.4.2 규칙 4). 스냅은 `ParagraphLineLayout.findLineBoundaryIndex`(§3.4.1 — "endCharOffset ≤ charOffset 인 line 수") 를 부모 end/자식 start 양쪽에 적용해 유도하며, 저장된 `flowRange` char 경계가 소비 격자 line 의 **내부**에 떨어지는 경우(교차 엔진 발산 또는 legacy 퇴화 경계) 그 line 은 자식 쪽에만 온전히 실리고 부모는 그 앞에서 절단된다 — 이중 렌더·결락 없이 서로소+합집합이 구성상 성립한다. `spaceBefore` 는 각 문단의 첫 표시 entry 진입 시 재소비한다(§3.4.1 재적용 규약). `lines.isEmpty()` 문단이거나 스냅 절단으로 이 격자에서 표시할 line 이 하나도 남지 않는 문단은 `visibleLines = IntRange.EMPTY` / `partialHeight = 0` 이며 `spaceBefore` · `spaceAfter` 를 소비하지 않는다 — `lines.isEmpty()` 원인에서는 fit 산식(§3.4)이 같은 문단의 `spaceBefore` · `spaceAfter` 를 모두 가산하므로 두 산출이 어긋나며(§3.4.1 의 의도된 비대칭), 스냅 절단이 말미 경계로 떨어지는 원인에서는 fit 도 어느 것도 소비하지 않아 대칭이다(§3.4.2 규칙 1). 이 spacing 축은 line 배정 보존(I-LE3 — §3.4.2 규칙 2)과 별개 축이다. 소비자는 `EMPTY` entry 를 정당 입력으로 처리해야 한다 — 렌더는 `renderParagraph` 진입 즉시 return([renderer Spec](../renderer/renderer-spec.md) §4.2.1·§5.1 — Renderer 층에 EMPTY 전용 분기는 없다), hit-test 는 그 entry 를 명시적으로 건너뛰고(§11.1), caret 질의는 도달 시 fail-loud, selection 은 그 displayPage 를 skip 한다. null 은 default body / Page 미발견 / EphemeralPage orphan (부모 lookup 실패). PermanentPage 의 fit 경계가 metric cache miss 상태면 `ensurePageBoundaryMetric` 경유 동기 재산출을 유발할 수 있다 (§12.3) | `app/src/main/java/com/starpiece/typen/core/layout/LayoutEngine.kt:computePageTextSlice` |
 | `hitTestOverlay(document, pageId, pointPageLocal, isCandidate)` | `LayoutEngine` | Page-local 좌표 → 합성 순서의 역순에서 후보 술어를 만족하는 최상위 overlay element — 후보가 아닌 element 는 건너뛰어 가림막이 되지 않으며, 술어 인자에는 기본값이 없다 (§11.2) | `app/src/main/java/com/starpiece/typen/core/layout/LayoutEngine.kt:hitTestOverlay` |
 | `hitTestLasso(document, pageId, lasso, isCandidate, strokePoints)` | `LayoutEngine` | 올가미 다각형에 보이는 잉크가 일부라도 걸친 element 를 합성 순서로 — 후보 술어에 기본값이 없고, 점 3개 미만 · EphemeralPage · 페이지 부재는 빈 목록 (§11.4) | `app/src/main/java/com/starpiece/typen/core/layout/LayoutEngine.kt:hitTestLasso` |
-| `measureRunsWidth(runs)` | `TextGeometryQuery` | run 열의 advance 폭 합(EMU) — 본 엔진의 측정 권위(`ITextMeasurement` — 측정 정준 DPI · 선형 advance)에 위임하며 신규 산식이 없다. 줄바꿈·wrap 을 고려하지 않는 단순 합이라 호출측이 본문 폭 상한으로 clamp 하는 것을 전제한다. 빈 list 는 `0` 이고 default body 도 `0` 이다(§13.1) | `app/src/main/java/com/starpiece/typen/core/layout/LayoutEngine.kt:measureRunsWidth` |
+| `measureRunsWidth(runs)` | `TextGeometryQuery` | run 열의 advance 폭 합(EMU) — 본 엔진의 측정 권위(`TextMeasurement` — 측정 정준 DPI · 선형 advance)에 위임하며 신규 산식이 없다. 줄바꿈·wrap 을 고려하지 않는 단순 합이라 호출측이 본문 폭 상한으로 clamp 하는 것을 전제한다. 빈 list 는 `0` 이고 default body 도 `0` 이다(§13.1) | `app/src/main/java/com/starpiece/typen/core/layout/LayoutEngine.kt:measureRunsWidth` |
 | `computeContentArea(pageSettings)` | `PageTextLayout` | margins 적용 후 텍스트 영역 산출 (§3.1) | `app/src/main/java/com/starpiece/typen/core/layout/LayoutEngine.kt:computeContentArea` |
 | `getLineLayout(document, paragraphId, contentWidthEmu)` | `PageTextLayout` | paragraph line layout 조회 (캐시 우선, §12.1) | `app/src/main/java/com/starpiece/typen/core/layout/LayoutEngine.kt:getLineLayout` |
 | `locateVisualLine(document, paragraphId, charOffset, affinity)` | `TextGeometryQuery` | (paragraphId, charOffset) 이 놓인 시각 라인의 시작/끝 caret offset(`lineEndAffinity` 동반)·contentArea-local caret X 사실. `affinity` 가 경계 offset 의 귀속을 정한다 — `Downstream` 이면 다음 라인, 유효한 `Upstream` 이면 그 앞 라인(기본값 없음 — 호출부의 명시 배선을 컴파일이 강제한다). 문단 미발견은 null — 라인 격자가 비어 산출 lineIndex 가 `lines` 밖으로 떨어지는 경우도 null 이다(방어 경로 — 현행 `ILineBreaker` 는 빈 문단에도 1 행을 내므로 production 경로에서는 도달하지 않는다). 표시 페이지 정체는 싣지 않는다 (§10.1 이 권위) | `app/src/main/java/com/starpiece/typen/core/layout/LayoutEngine.kt:locateVisualLine` |
 | `resolveVerticalNeighbor(document, paragraphId, charOffset, affinity, direction, goalXInContent)` | `TextGeometryQuery` | 시각 라인의 위/아래 인접 라인을 표시 슬라이스 순회로 찾아 goalXInContent 를 역매핑 — 부모↔자식 EphemeralPage 경계와 PermanentPage 흐름 경계를 모두 내부 횡단. `affinity` 는 기점 라인 해상에 쓰인다(기본값 없음 — 호출부의 명시 배선을 컴파일이 강제한다). 문서 끝만 null, 착지 offset 은 `[lineStartCharOffset, lineEndCaretOffset]` 로 clamp(wrap 경계 caret 상한 — 규칙 자체는 [Editor Spec](../editor/editor-spec.md) §23.4 `I-EE8` 이 소유하고, 본 모듈의 `ParagraphLineLayout.lineEndCaretOffset` 가 그 코드 정의처다). 착지 커서의 `affinity` 는 그 (line, offset) 쌍을 `ParagraphLineLayout.affinityForLine` 으로 재압축한 값이며, 보정이 일어나면 보정된 (line, offset) 쌍으로 다시 압축한다. 문단 미발견 / entry 부재 / EMPTY / 질의 안에서 얻은 표시 페이지 식별자가 `document.pages` 에서 사라진 내부 모순은 `resolveCaretPosition` 과 같은 불변식 위반이므로 fail-loud(`kotlin.IllegalStateException`) — 이 질의의 null 은 "문서 끝" 한 가지 뜻만 가진다. 산출 커서는 **같은 엔진 인스턴스**의 `resolveCaretPosition` 이 고르는 표시 페이지와 정합한다 — 후보 라인의 표시 페이지와 산출 offset 의 귀속(§10.1)이 어긋나면 같은 라인 안에서 그 표시 페이지의 귀속 구간과의 교집합 중 가장 가까운 offset 으로 보정한다(재확인은 귀속 불일치 전건에 발동한다 — 보장은 후보 라인의 char 구간과 귀속 구간이 겹치는 경계 스냅 EMPTY 축에서 성립하고, 격자 발산의 dup/loss 축은 역매핑값 그대로다. 다른 인스턴스가 같은 커서를 해상할 때 고르는 표시 페이지는 이 보장 밖이다). 착지 offset 의 상한 규칙(I-EE8)은 보정 뒤에도 유지된다 | `app/src/main/java/com/starpiece/typen/core/layout/LayoutEngine.kt:resolveVerticalNeighbor` |
 | `invalidateAllCaches()` | `LayoutEngine` | Tier 1 + Tier 3 캐시 전체 무효화 | `app/src/main/java/com/starpiece/typen/core/layout/LayoutEngine.kt:invalidateAllCaches` |
 | `ElementPagePlacement.translationInto(visible, page)` · `.overflowNotIncreased(candidate, reference, page)` · `.wallSlideDelta(dx, dy, reference, page, boundsAt, previous)` · `.solveAxisLine(target, hint, excessAt)` · `.limitMove(previous, rule, allowed)` · `.translationRegion(visible, page, xAxis, yAxis)` · `.bundleMoveDelta(grabVisible, page, intent, allowance)` · `.blockedSides(candidate, page)` · `.drawingEndpoint(pointer, page, outsetAt)` | — | 도형·이미지 배치 경계(잉크 경계)의 페이지 사각형 평행 이동 · 초과량 비악화 판정 · 리사이즈·crop 의 벽 따라 미끄러짐과 그 부품(선 탐색 · 이동 한도) · 올가미 묶음 이동의 변별 비악화 벽(결과 `BundleMove` · 허용 초과량 `Overflow`) · 조작이 막힌 변(§19.8) · 도형 그리기 끝점의 두 단계 clamp(결과 `DrawingEndpoint`, §19.9) (§19) — `LayoutEngine` 밖의 순수 object. 결과 값 타입 `WallSlide` · `WallSlideMode` · `WallSlideAxis` · 변 집합 `PageSides` · `PageSide` 는 같은 패키지다 | `app/src/main/java/com/starpiece/typen/core/layout/ElementPagePlacement.kt:ElementPagePlacement` |
-| `RotationSnap.snappedRotation(rotationDegrees, baseAxisDegrees)` · `.normalize(degrees)` · 상수 `STEP_DEGREES` · `TOLERANCE_DEGREES` | — | 도형·이미지 회전 스냅 — 화면상 각도(고유 축 + 저장 회전)를 목표(90° 배수)에 허용각 안에서 붙인 저장 회전과, 회전 결과의 [0, 360) 정규화 (§20) — `LayoutEngine` 밖의 순수 object | `app/src/main/java/com/starpiece/typen/core/layout/RotationSnap.kt:RotationSnap` |
+| `ElementTransform.snappedRotation(rotationDegrees, baseAxisDegrees)` · `.normalizeRotation(degrees)` · 상수 `SNAP_STEP_DEGREES` · `SNAP_TOLERANCE_DEGREES` | — | 도형·이미지 회전 스냅 — 화면상 각도(고유 축 + 저장 회전)를 목표(90° 배수)에 허용각 안에서 붙인 저장 회전과, 회전 결과의 [0, 360) 정규화 (§20) — `LayoutEngine` 밖, `ElementTransform` 의 companion | `app/src/main/java/com/starpiece/typen/document/ElementTransform.kt:snappedRotation` |
 | `ConvexRegion(halfPlanes)` · `.nearestPoint(p)` · `.contains(p)` · `.intersect(other)` · `HalfPlane` · `Vec2` | — | 반평면 교집합과 그 안의 가장 가까운 점(밖이면 경계 위, 비면 null) — crop 산식의 제약 투영 (§21) — `LayoutEngine` 밖의 순수 값 타입 | `app/src/main/java/com/starpiece/typen/core/layout/ConvexRegion.kt:ConvexRegion` |
 
 ---
@@ -1695,21 +1697,21 @@ interface ILineBreaker {
 | LayoutEngine 인터페이스 | `app/src/main/java/com/starpiece/typen/core/layout/LayoutEngine.kt` |
 | LayoutEngineImpl 구현체 (위임 파사드) | `app/src/main/java/com/starpiece/typen/core/layout/LayoutEngineImpl.kt` |
 | 구현 협력 객체 (internal — 캐시 소유 · 흐름 · 격상 · 문단 범위 추출 · 질의) | `app/src/main/java/com/starpiece/typen/core/layout/engine/` |
-| ITextMeasurement 인터페이스 | `app/src/main/java/com/starpiece/typen/core/layout/ITextMeasurement.kt` |
-| ILineBreaker 인터페이스 | `app/src/main/java/com/starpiece/typen/core/layout/ILineBreaker.kt` |
+| TextMeasurement 인터페이스 | `app/src/main/java/com/starpiece/typen/document/TextMeasurement.kt` |
+| ILineBreaker 인터페이스 | `app/src/main/java/com/starpiece/typen/document/ILineBreaker.kt` |
+| ILineBreaker 구현 (줄 분할 알고리즘) | `app/src/main/java/com/starpiece/typen/document/layout/domain/engine/LineBreaker.kt` |
 | 좌표 변환 SSoT | `app/src/main/java/com/starpiece/typen/core/document/geometry/CoordinateSystem.kt` |
-| ParagraphLineLayout / LineInfo / LineSegment | `app/src/main/java/com/starpiece/typen/core/layout/model/ParagraphLineLayout.kt` |
-| 수식 상자 · 산식 (§22) | `app/src/main/java/com/starpiece/typen/core/layout/model/FormulaBox.kt` · `app/src/main/java/com/starpiece/typen/core/layout/FormulaBoxes.kt` |
+| ParagraphLineLayout / LineInfo / LineSegment | `app/src/main/java/com/starpiece/typen/document/ParagraphLineLayout.kt` |
+| 수식 상자 · 산식 (§22) | `app/src/main/java/com/starpiece/typen/document/FormulaBox.kt` · `app/src/main/java/com/starpiece/typen/document/layout/domain/engine/FormulaBoxMeasurer.kt` |
 | PromotionResult (`promote` 반환 표면) | `app/src/main/java/com/starpiece/typen/core/layout/model/PromotionResult.kt` |
 | PageBoundaryMetric (Tier 3 캐시 값) | `app/src/main/java/com/starpiece/typen/core/layout/model/PageBoundaryMetric.kt` |
 | Tier 1 lineLayout 캐시 | `app/src/main/java/com/starpiece/typen/core/layout/cache/LineLayoutCache.kt` |
 | Tier 3 boundary metric 캐시 | `app/src/main/java/com/starpiece/typen/core/layout/cache/PageBoundaryCache.kt` |
 | 캐시 설정 | `app/src/main/java/com/starpiece/typen/core/layout/cache/LayoutCacheConfig.kt` |
 | 격상 실패 예외 | `app/src/main/java/com/starpiece/typen/core/layout/exception/LayoutEngineExceptions.kt` |
-| ITextMeasurement 구현 (Android) | `app/src/main/java/com/starpiece/typen/core/typography/AndroidTextMeasurement.kt` |
-| ILineBreaker 구현 (Android) | `app/src/main/java/com/starpiece/typen/core/typography/AndroidLineBreaker.kt` |
+| TextMeasurement 구현 (Android) | `app/src/main/java/com/starpiece/typen/typography/adapter/android/AndroidTextMeasurement.kt` |
 | staged Document 검증 위임 대상 | `app/src/main/java/com/starpiece/typen/core/document/validation/DocumentValidator.kt` |
-| 회전 스냅 산식 (§20) | `app/src/main/java/com/starpiece/typen/core/layout/RotationSnap.kt` |
+| 회전 스냅 산식 (§20) | `app/src/main/java/com/starpiece/typen/document/ElementTransform.kt` |
 
 ### 16.2 관련 명세 [위임]
 
@@ -1728,9 +1730,9 @@ interface ILineBreaker {
 | 격상 (Promotion) | EphemeralPage 가 PermanentPage 로 전환되는 것. PageId 는 승계된다 (§7) | `app/src/main/java/com/starpiece/typen/core/layout/engine/PagePromotion.kt:promote` |
 | staged Document | atomic 연산이 함수 local 에 빌드하는 후보 `Document`. 검증을 통과할 때만 반환되며, 실패 시 입력 Document 가 그대로 남는다 (§7.2) | `app/src/main/java/com/starpiece/typen/core/layout/engine/PagePromotion.kt:promote` |
 | lineLayout | 한 paragraph 의 줄 분할 결과 (`lines` + `totalHeight`) — 줄마다 높이 · `leading`(§3.2.1)과 가로 배치(`startX` · `justifyGap` · `justifyUnitStarts`, §3.2.2)를 싣는다. 강제 1문자 line 의 `width` 는 `contentWidthEmu` 를 넘을 수 있다 (§3.2.1) | `app/src/main/java/com/starpiece/typen/core/layout/model/ParagraphLineLayout.kt:ParagraphLineLayout` · `app/src/main/java/com/starpiece/typen/core/layout/model/ParagraphLineLayout.kt:LineInfo` |
-| segment | 한 줄 안의 Run 조각. Run 이 줄 경계에서 분할될 수 있으므로 `(run, startOffset, endOffset, widthEMU)` 로 표현한다 | `app/src/main/java/com/starpiece/typen/core/layout/model/ParagraphLineLayout.kt:LineSegment` |
+| segment | 한 줄 안의 Run 조각. Run 이 줄 경계에서 분할될 수 있으므로 그 Run 의 ID · 서식 · 텍스트 참조와 `(startOffset, endOffset, widthEMU)` 로 표현한다 — `Run` 엔티티를 싣지 않는 값이다 | `app/src/main/java/com/starpiece/typen/document/ParagraphLineLayout.kt:LineSegment` |
 | 수식 상자 | 수식 segment 의 폭(advance) · baseline 위(ascent) · 아래(descent) — 유효한 저장 결과면 그 크기, 아니면 자리 표지 크기(§22) | `app/src/main/java/com/starpiece/typen/core/layout/model/FormulaBox.kt:FormulaBox` |
-| 자리 표지 | 결과가 없거나 무효인 수식의 대체 표시 — `"$" + 공백을 접은 소스(32 코드 포인트까지, 넘으면 "…") + "$"` 를 그 수식 글자 크기의 기본 서식으로 잰 텍스트(§22) | `app/src/main/java/com/starpiece/typen/core/layout/FormulaBoxes.kt:placeholderText` |
+| 자리 표지 | 결과가 없거나 무효인 수식의 대체 표시 — `"$" + 공백을 접은 소스(32 코드 포인트까지, 넘으면 "…") + "$"` 를 그 수식 글자 크기의 기본 서식으로 잰 텍스트(§22) | `app/src/main/java/com/starpiece/typen/document/FormulaPiece.kt:placeholderText` |
 | boundary metric | PageId 별 캐시 값 — 산출 원본 flow 참조로 자기 검증 (§12.3) | `app/src/main/java/com/starpiece/typen/core/layout/model/PageBoundaryMetric.kt:PageBoundaryMetric` |
 | 페이지 표시 슬라이스 | 한 Page 가 표시하는 텍스트의 문단별 line 범위·배치 Y·부분 높이 — 렌더 / hit-test / caret·selection 이 공유하는 단일 생산자의 반환값 (§13.5) | `app/src/main/java/com/starpiece/typen/core/layout/model/PageTextSlice.kt:PageTextSlice` |
 | 경계 스냅 | fit 생산·슬라이스 소비 양측이 공유하는 char 경계 → line 경계 변환. 부모 end 는 그 경계 이전에 완결된 마지막 line, 자식 start 는 그 다음 line 으로 맞춰 서로소+합집합을 구성상 성립시킨다 (§3.4.1 · §3.4.2) | `app/src/main/java/com/starpiece/typen/core/layout/model/ParagraphLineLayout.kt:findLineBoundaryIndex` |
@@ -1745,9 +1747,9 @@ interface ILineBreaker {
 | 텍스트 extent (적중) | 한 Page 의 표시 슬라이스가 실제로 그리는 텍스트의 page-local bounding box — x 는 가시 줄 상자 `[contentArea.left + startX, + visualWidth)` 의 합집합 · `top = contentArea.top + min(topYInContent)` · `bottom = contentArea.top + max(topYInContent + partialHeight)`, 비-EMPTY entry 전수 기준(없으면 부재) (§11.1) | `app/src/main/java/com/starpiece/typen/core/layout/engine/TextHitTester.kt:computeTextExtentPageLocal` |
 | 줄 시작 X | 줄의 첫 글자가 시작하는 contentArea-local X — 첫 줄 들여쓰기와 정렬 오프셋(본문 폭 기준)의 합 (§3.2.2) | `app/src/main/java/com/starpiece/typen/core/layout/model/ParagraphLineLayout.kt:LineInfo` |
 | 분배 단위 · 양쪽 정렬 간격 | 양쪽 정렬이 남는 폭을 나눠 넣는 글자 단위(코드 포인트 + 뒤따르는 결합 코드 포인트)와 그 사이 간격(EMU) — 문단의 마지막 줄에는 두지 않는다 (§3.2.2) | `app/src/main/java/com/starpiece/typen/core/layout/JustifyUnits.kt:JustifyUnits` |
-| leading | 줄 간격 배수로 늘어난 공간 — 줄 박스 위쪽에 두어 글자가 줄 박스 아래쪽에 붙고 caret 은 그 아래 글자 높이만 쓴다 (§3.2.1 · §3.2.2) | `app/src/main/java/com/starpiece/typen/core/typography/AndroidLineBreaker.kt:finishLine` |
+| leading | 줄 간격 배수로 늘어난 공간 — 줄 박스 위쪽에 두어 글자가 줄 박스 아래쪽에 붙고 caret 은 그 아래 글자 높이만 쓴다 (§3.2.1 · §3.2.2) | `app/src/main/java/com/starpiece/typen/document/layout/domain/engine/LineBreaker.kt:finishLine` |
 | 적중 게이트 | `hitTestText` 가 텍스트 해상을 시도하는 정의역 — `contentArea ∪ (텍스트 extent ∩ page bounds)`. 게이트 밖(텍스트가 없는 여백 띠 · 페이지 밖)은 null 이고, 게이트 안은 entry 직접 hit 또는 라인 아래 clamp 로 non-null 이다. page bounds 는 렌더의 텍스트 clip 과 같은 산식 `PageSize.toRectEMU()` 다 (§11.1) | `app/src/main/java/com/starpiece/typen/core/layout/engine/TextHitTester.kt:hitTestText` |
-| 측정 정준 DPI | `ITextMeasurement` 구현이 폭·경계를 재는 Paint 격자의 DPI (72) — 기기 · 매체와 무관하게 고정된 값이며, 픽셀 변환에 쓰는 매체(래스터) DPI 와 역할이 다르다. 정의 정본은 [Overview](../../Overview.md) §5.6 (§3.4.2 규칙 5) | `app/src/main/java/com/starpiece/typen/core/typography/CanonicalLayoutDpi.kt:CanonicalLayoutDpi` |
+| 측정 정준 DPI | `TextMeasurement` 구현이 폭·경계를 재는 Paint 격자의 DPI (72) — 기기 · 매체와 무관하게 고정된 값이며, 픽셀 변환에 쓰는 매체(래스터) DPI 와 역할이 다르다. 정의 정본은 [Overview](../../Overview.md) §5.6 (§3.4.2 규칙 5) | `app/src/main/java/com/starpiece/typen/core/typography/CanonicalLayoutDpi.kt:CanonicalLayoutDpi` |
 | 주 제약 | 리사이즈·crop 의 벽 따라 미끄러짐에서 멈출 성분을 정하는 기준이 되는 페이지 변 — 벽에 처음 닿은 프레임에 넘친 페이지 변 가운데 초과량이 가장 큰 변으로 고르고, 접촉이 이어지는 동안 유지한다 (§19.3) | `app/src/main/java/com/starpiece/typen/core/layout/WallSlide.kt:WallSlide` |
 | 멈출 성분 · 따라가는 성분 | 벽 따라 미끄러짐에서 포인터 변위의 두 성분 가운데 줄이는 쪽(주 제약의 초과량에 더 민감한 성분, 1% 이내 동률이면 그 변의 축)과 포인터 값을 그대로 쓰는 쪽. 멈출 성분은 접촉이 이어지는 동안 바꾸지 않는다 (§19.3) | `app/src/main/java/com/starpiece/typen/core/layout/WallSlide.kt:WallSlideAxis` |
 | 이동 한도 | 벽 따라 미끄러짐의 한 프레임 결과 변위가 직전 결과에서 움직이는 거리의 상한 — 포인터 이동의 2배. 걸린 동안 표시 결과가 규칙 결과보다 뒤처진다 (§19.5) | `app/src/main/java/com/starpiece/typen/core/layout/ElementPagePlacement.kt:limitMove` |
@@ -1778,7 +1780,7 @@ interface ILineBreaker {
 | [ADR-0036](../../Decisions/ADR-0036-페이지표시슬라이스단일생산자계약.md) | 페이지 표시 슬라이스 단일 생산자 계약 | §13.5 의 `computePageTextSlice` 질의 신설과, §3.4 의 `computeFitRange` → `computeFitRangeForViewport` 위임(fit 산식 1벌화), §10.1·§11.1 이 각자의 Y·line 산식을 버리고 이 질의의 소비자로 전환한 근거 — 렌더 / hit-test / caret·selection 이 공유하던 네 벌의 산출을 도메인 단일 생산자로 접은 결정이다 |
 | [ADR-0037](../../Decisions/ADR-0037-커서페이지식별자소거와소비시점산출계약.md) | 커서에서 페이지 식별자 소거 — 2-tuple 커서와 소비 시점 산출 계약 | §7.1/§7.2 의 `promote` 반환 표면(`PromotionResult(document, splitMappings)`)과 호출자 재매핑 의무의 결정 근거 — 격상 시작 경계 분할로 소멸하는 원본 ParagraphId 를 엔진이 좌/우 사상으로 노출하고, 커서·selection 재매핑 책임은 호출자(Editor)가 진다 |
 | [ADR-0038](../../Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅.md) | 표시 경계의 자기정합 — 매체·로드 진입점의 재-layout 채택과 소비측 경계 스냅 | §3.4.1 의 경계 스냅 산식(`findLineBoundaryIndex`)·EMPTY entry 규약과, [Domain Model Spec](../domain-model/domain-model-spec.md) §3.6 이 규정하는 `flowRange` 지위(표시 경계의 정본 → cold·로드 경로에서 재-layout 으로 대체되는 파생 힌트)의 결정 근거 — ADR-0036 이 미기재 전제로 두었던 "부모 end 와 자식 start 가 같은 line 격자" 를 진입점 재-layout 채택(① — 본 명세 밖, 매체·DI 조립 소관)과 소비측 경계 스냅(② — 본 명세 §3.4.1·§13.5 소관)이 함께 성립시킨다 |
-| [ADR-0039](../../Decisions/ADR-0039-레이아웃측정정준DPI의별도이슈분리.md) | 레이아웃 측정 정준 DPI 의 별도 이슈 분리 (기기·매체 무관 줄바꿈 결정론의 이연) — Superseded by [ADR-0123](../../Decisions/ADR-0123-레이아웃측정정준DPI72f채택과측정래스터PaintPool역할분리.md) | §1.4 가 규정하는 "픽셀 변환(DPI 적용)은 Renderer 호출 측 책임" 과 §13.3 `ITextMeasurement` 구현체가 매체별 DPI 로 line 분할을 측정하던 형상 사이의 근본 불일치를 확인하되 착수를 별도 이슈로 이연한 결정 — 이연의 종료는 [ADR-0123](../../Decisions/ADR-0123-레이아웃측정정준DPI72f채택과측정래스터PaintPool역할분리.md) 이며, §3.4.2 규칙 5 · §13.3 의 정준 측정 격자가 그 종료 결정의 산출이다. ADR-0038 의 스냅(§3.4.1)은 그 불일치가 만드는 이중 렌더·결락 **증상**만 구조로 소거하는 상보재로 그대로 유효하고, 이연 중 격자 자체의 기기·매체 간 불일치라는 **원인**이 본 명세의 범위 밖에 남아 있었다는 사실은 0123 의 Context 가 보존한다 |
+| [ADR-0039](../../Decisions/ADR-0039-레이아웃측정정준DPI의별도이슈분리.md) | 레이아웃 측정 정준 DPI 의 별도 이슈 분리 (기기·매체 무관 줄바꿈 결정론의 이연) — Superseded by [ADR-0123](../../Decisions/ADR-0123-레이아웃측정정준DPI72f채택과측정래스터PaintPool역할분리.md) | §1.4 가 규정하는 "픽셀 변환(DPI 적용)은 Renderer 호출 측 책임" 과 §13.3 `TextMeasurement` 구현체가 매체별 DPI 로 line 분할을 측정하던 형상 사이의 근본 불일치를 확인하되 착수를 별도 이슈로 이연한 결정 — 이연의 종료는 [ADR-0123](../../Decisions/ADR-0123-레이아웃측정정준DPI72f채택과측정래스터PaintPool역할분리.md) 이며, §3.4.2 규칙 5 · §13.3 의 정준 측정 격자가 그 종료 결정의 산출이다. ADR-0038 의 스냅(§3.4.1)은 그 불일치가 만드는 이중 렌더·결락 **증상**만 구조로 소거하는 상보재로 그대로 유효하고, 이연 중 격자 자체의 기기·매체 간 불일치라는 **원인**이 본 명세의 범위 밖에 남아 있었다는 사실은 0123 의 Context 가 보존한다 |
 | [ADR-0041](../../Decisions/ADR-0041-빈문단문자서식carrier불변식.md) | 빈 문단 문자 서식 carrier Run 불변식 (엔진의 문단 생성·소거 경로 전량 승계) | §3.2.1 의 빈 paragraph 측정 기준이 고정 기본 서식이 아니라 그 문단이 보유한 carrier Run 의 서식이 되는 근거 — 승계 서식이 빈 줄의 표시 높이·baseline 에도 반영된다. carrier 자체의 시드·정리 계약은 editor Spec §20 이 소유하고 본 명세는 측정 소비측이다 |
 | [ADR-0058](../../Decisions/ADR-0058-표시경계보존불변식과boundarymetric자기검증.md) | 표시 경계 보존 불변식(I-LE3)과 boundary metric 의 산출 원본 자기 검증 (ADR-0038·0055 보완) | §3.4.2 의 규칙 1~4(생산측 시작 line 과 말미 경계 · I-LE3 표시 경계 보존 · boundary metric 산출 원본 자기 검증 · 이음매 불일치 관측)와 §2.3 의 `Logger` outbound 의존 신설의 결정 근거 — ADR-0038 규정 1(진입점 재-layout 이 담당하는 이음매)의 보장 범위를 진입 이후 같은 측정 밀도의 편집·렌더 엔진 세대가 갈리는 구간까지 보완하고(측정 밀도가 다른 격자 발산은 범위 밖), ADR-0055 가 열거한 잔여 재생성 경로 보장 목록에 신세대 렌더 엔진의 부모 boundary metric 정합을 편입한다 |
 | [ADR-0059](../../Decisions/ADR-0059-좌표공간체인TextBlocklocal편입과가산규칙소유.md) | 좌표 공간 체인의 TextBlock-local 편입과 가산 규칙 소유 (ADR-0036 보완) | §1.4 의 TextBlock-local ↔ Page-local 가산 규칙 행이 본 문서를 정본으로 확정하는 근거 — 생산자는 `LayoutEngine.computePageTextSlice`(배치 Y)·`computeContentArea`(원점), Renderer Spec §1.5·§8.5 체인 표는 이 권위를 지정만 한다 |
@@ -1800,7 +1802,7 @@ interface ILineBreaker {
 | [ADR-0124](../../Decisions/ADR-0124-텍스트측정래스터Paint의선형advance채택.md) | 텍스트 측정·래스터 Paint 의 선형 advance 채택 — 측정 풀 LINEAR · 래스터 풀 LINEAR+SUBPIXEL · getRunAdvance | §2.1 · §13.3 이 측정 Paint 의 폭 산출을 "선형 advance · 정수 px 올림 없음 · 세그먼트 셰이핑 컨텍스트" 로 규정하는 근거 — 정준 격자의 정의 자체가 "72dpi 의 hinted 정수 px" 가 아니라 "선형 advance × pt" 이므로, §3.2.1 line break 가 소비하는 `breakText` · `measureTextWidth` 산출은 FreeType 세대 · HWUI ppem 절사 · 힌팅에 무관하다. 플래그 조합의 SSoT(풀 역할)는 [renderer Spec](../renderer/renderer-spec.md) §9.1 이 소유하며, 본 명세는 그 산출을 EMU 로 받을 뿐이다 |
 | [ADR-0125](../../Decisions/ADR-0125-측정래스터드리프트의세그먼트drawText유지와상한봉인.md) | 측정↔래스터 드리프트의 세그먼트 drawText 유지와 상한 봉인 | 규칙 5 의 정준 측정 격자와 화면 래스터 격자의 차가 본 명세의 EMU 산출 밖(렌더 측 잔차)에 놓이는 근거 — 화면 매체에서 측정 Paint(정준 DPI)와 래스터 Paint(매체 DPI)의 advance 차는 렌더러가 세그먼트 단위 `drawText` 를 유지한 채 상한을 봉인하며, 본 명세의 line · segment · caret · hit-test EMU 는 그 잔차와 무관하게 측정 격자 하나에서 나온다(양쪽 정렬 줄의 단위별 그리기도 segment 시작은 측정 EMU, segment 안은 래스터 advance 라 같은 오차 구조다 — [ADR-0264](../../Decisions/ADR-0264-줄가로배치는도메인단일산식이정하고렌더와레이아웃질의가같은값을소비한다.md) 가 그 확장을 기록한다). §3.2.1 의사코드에서 `breakText` 는 run 잔여를, 세그먼트 폭 `measureTextWidth` 는 세그먼트만을 셰이핑 컨텍스트로 삼아 생기는 커닝 경계 항(`line.width` 가 세그먼트마다 ≤ \|kern\| 만큼 본문 폭을 넘을 수 있음)은 측정↔래스터 잔차가 아니라 fit 판정 폭과 세그먼트 폭 합의 차이며 정준화·플래그와 무관하게 현행 그대로 남는다 — 정상 구성의 `width ≤ contentWidthEmu`(§3.2.1)는 이 항만큼 느슨해질 수 있고 그 상한도 이 ADR 이 봉인한다 |
 | [ADR-0133](../../Decisions/ADR-0133-첫선택hit의합성역순과선택가능후보한정.md) | 첫 선택 hit 의 합성 역순과 선택 가능 후보 한정 — 손글씨는 가림막이 아니다 | §11.2 의 `hitTestOverlay` 가 렌더와 같은 합성 함수의 역순을 훑는 근거(같은 층 동률에서 시각상 위 element 를 먼저 잡는다)이자, §11.2 · §13.1 · §13.5 의 후보 술어 인자(후보가 아닌 element 는 가림막이 아님 · 기본값 없음)의 근거 — 어떤 element 가 후보인지는 LayoutEngine 이 아니라 호출자가 정하며, bounds 포함 · 역변환의 기하 판정은 이 결정의 영향을 받지 않는다 |
-| [ADR-0138](../../Decisions/ADR-0138-0자되돌림대상의측정폭caret줄밴드와미해상침묵.md) | 0 자 텍스트 되돌림 대상의 기하 해상 — 사라진 텍스트의 측정 폭 × 현재 caret 줄, 끝내 모르면 침묵과 채록 | §13.1 · §13.5 의 `measureRunsWidth` 질의와 §13.1 default body 정책의 Long 측정 query `0` 갈래의 근거 — 0 자로 붕괴한 텍스트 되돌림 대상의 밴드 폭을 사라진 텍스트의 측정 폭으로 매기면서, 측정을 해상부가 이미 의존하는 이 엔진의 공개 질의 하나로 두어 측정 격자([ADR-0123](../../Decisions/ADR-0123-레이아웃측정정준DPI72f채택과측정래스터PaintPool역할분리.md) · [ADR-0124](../../Decisions/ADR-0124-텍스트측정래스터Paint의선형advance채택.md))가 본 모듈 밖으로 새지 않게 한 결정이다. 구현은 엔진 자신의 `ITextMeasurement` 위임이라 신규 산식이 없고, default body 의 `0` 은 빈 텍스트의 측정값과 구별되지 않는다. 밴드의 폭 · 자리 산식과 미해상 처분은 [renderer Spec](../renderer/renderer-spec.md) §23.5 가 소유하며, 본 명세의 줄바꿈 · fit · 표시 슬라이스 산식은 이 결정의 영향을 받지 않는다 |
+| [ADR-0138](../../Decisions/ADR-0138-0자되돌림대상의측정폭caret줄밴드와미해상침묵.md) | 0 자 텍스트 되돌림 대상의 기하 해상 — 사라진 텍스트의 측정 폭 × 현재 caret 줄, 끝내 모르면 침묵과 채록 | §13.1 · §13.5 의 `measureRunsWidth` 질의와 §13.1 default body 정책의 Long 측정 query `0` 갈래의 근거 — 0 자로 붕괴한 텍스트 되돌림 대상의 밴드 폭을 사라진 텍스트의 측정 폭으로 매기면서, 측정을 해상부가 이미 의존하는 이 엔진의 공개 질의 하나로 두어 측정 격자([ADR-0123](../../Decisions/ADR-0123-레이아웃측정정준DPI72f채택과측정래스터PaintPool역할분리.md) · [ADR-0124](../../Decisions/ADR-0124-텍스트측정래스터Paint의선형advance채택.md))가 본 모듈 밖으로 새지 않게 한 결정이다. 구현은 엔진 자신의 `TextMeasurement` 위임이라 신규 산식이 없고, default body 의 `0` 은 빈 텍스트의 측정값과 구별되지 않는다. 밴드의 폭 · 자리 산식과 미해상 처분은 [renderer Spec](../renderer/renderer-spec.md) §23.5 가 소유하며, 본 명세의 줄바꿈 · fit · 표시 슬라이스 산식은 이 결정의 영향을 받지 않는다 |
 | [ADR-0157](../../Decisions/ADR-0157-PageElement종류분기의포괄갈래금지와종류집합트립와이어.md) | PageElement 종류 분기의 포괄 갈래 금지와 종류 집합 트립와이어 | §11.2 의 탭 점 역변환이 종류별 갈래(도형 · 이미지는 역변환, 손글씨는 그대로)로 쓰여, 새 종류가 변환 보유 여부를 정해야 컴파일되는 근거 |
 | [ADR-0162](../../Decisions/ADR-0162-도형이미지배치경계의owner페이지사각형한정과포인터기준페이지전환.md) | 도형·이미지 배치 경계의 owner 페이지 사각형 한정과 포인터 기준 페이지 전환 | §19 `ElementPagePlacement` 가 도형·이미지를 페이지에 놓는 경로(조작 · 용지 변경)가 공유하는 배치 경계 산식의 단일 소유처인 근거 — 축별 평행 이동, 페이지보다 큰 축의 "페이지를 덮는 범위", 리사이즈·crop 의 "초과량 비악화" 판정 |
 | [ADR-0169](../../Decisions/ADR-0169-리사이즈crop벽따라미끄러짐의축기준1D풀이와튐없음보장.md) | 리사이즈·crop 의 벽 따라 미끄러짐 — 벽 쪽으로 미는 성분만 멈추는 축 기준 1D 풀이와 튐 없음 보장 | §19.3 `wallSlideDelta` · §19.4 `solveAxisLine` · §19.5 `limitMove` 의 근거 — 허용 영역으로의 2D 투영([ADR-0167](../../Decisions/ADR-0167-리사이즈crop벽따라미끄러짐과허용영역2D투영.md), 대체됨)을 한 성분만 멈추는 축 선 위 1D 풀이로 바꾸고, 접촉 동안 멈출 성분 고정 · 모서리 정지 · 직전 결과에서 이어가기 · 이동 한도로 튐 없음을 보장한 결정. 대가로 결과가 드래그 경로에 의존한다 |
@@ -1819,7 +1821,8 @@ interface ILineBreaker {
 | [ADR-0300](../../Decisions/ADR-0300-묶음선택은한페이지소유이며이동은비악화벽과포인터기준페이지전환을따르고변경은다건원자명령하나다.md) | 묶음 선택은 한 페이지 소유이며 이동은 비악화 벽과 포인터 기준 페이지 전환을 따르고 변경은 다건 원자 명령 하나다 | §19.7 묶음 이동 산식(허용 초과량 · 페이지 전환 뒤 0) |
 | [ADR-0308](../../Decisions/ADR-0308-element조작이페이지벽에막히면막힌변의접촉구간을파랑네온으로잠깐밝힌다.md) | element 조작이 페이지 벽에 막히면 막힌 변의 접촉 구간을 파랑 네온으로 잠깐 밝힌다 | §19 머리의 막힌 변 판정 · §19.3 `WallSlide.blocked` · §19.7 `BundleMove.blocked` · §19.8 `blockedSides` · §19.9 막힌 변 |
 | [ADR-0309](../../Decisions/ADR-0309-도형그리기끝점clamp는배치산식한함수가하고사각형clamphelper는domain에둔다.md) | 도형 그리기 끝점 clamp 는 배치 산식 한 함수가 하고 사각형 clamp helper 는 domain 에 둔다 | §19.9 `drawingEndpoint` 와 `PointEMU.clampTo` 의 domain 거처 |
-| [ADR-0321](../../Decisions/ADR-0321-앱패키지아래의폴더를모듈로삼고모듈안에서층을나눈다.md) | 앱 패키지 아래의 폴더를 모듈로 삼고 모듈 안에서 층을 나눈다 | 레이아웃 계산(`core/layout`)과 그 Android 구현(`core/typography`)의 의존이 한 방향인 근거(§1.3 · §13.3 · §13.4) — 목표 구조에서 계산은 문서 모듈의 하위 모듈 `layout`, Android 구현은 `typography` 모듈이다 |
+| [ADR-0321](../../Decisions/ADR-0321-앱패키지아래의폴더를모듈로삼고모듈안에서층을나눈다.md) | 앱 패키지 아래의 폴더를 모듈로 삼고 모듈 안에서 층을 나눈다 | 레이아웃 계산(문서 모듈의 하위 모듈 `document/layout`)과 텍스트 측정의 Android 구현(`typography` 모듈)의 의존이 한 방향인 근거(§1.3 · §13.3 · §13.4) |
+| [ADR-0328](../../Decisions/ADR-0328-줄바꿈은문서레이아웃에화면기하는viewport모듈에파일연산은files모듈에둔다.md) | 줄바꿈은 문서 레이아웃에, 화면 기하는 viewport 모듈에, 파일 연산은 files 모듈에 둔다 | 줄바꿈 알고리즘 `LineBreaker` 와 수식 상자 산식이 이 모듈에 있고 텍스트 측정 인터페이스가 서식과 문자열만 받는 근거, 줄 조각 `LineSegment` 가 `Run` 엔티티 대신 값을 싣는 근거(§1.3 · §2.1 · §3.2.1 · §13.3 · §13.4 · §22.1) |
 
 ---
 
@@ -1915,23 +1918,23 @@ interface ILineBreaker {
 
 관련 ADR: [ADR-0308](../../Decisions/ADR-0308-element조작이페이지벽에막히면막힌변의접촉구간을파랑네온으로잠깐밝힌다.md)(막힌 변 판정 — §19 머리 · §19.3 `blocked` · §19.7 `blocked` · §19.8 · §19.9 3) · [ADR-0309](../../Decisions/ADR-0309-도형그리기끝점clamp는배치산식한함수가하고사각형clamphelper는domain에둔다.md)(§19.9)
 
-## 20. 회전 스냅 산식 (`RotationSnap`) [계약]
+## 20. 회전 스냅 산식 (`ElementTransform` 의 회전 스냅) [계약]
 
-도형·이미지 회전 조작의 스냅과 회전 결과 정규화는 `core/layout` 의 순수 object `RotationSnap` 하나가 소유한다 — 회전을 구동하는 쪽(element 조작 controller)은 각도를 합성하거나 접지 않고 이 두 함수만 부른다. 각도는 모두 도 단위 · 시계 방향 양수(`ElementTransform.rotation` 과 같은 규약)다. 회전을 언제 스냅하는지(설정 · Shift)와 조작 흐름은 [Editor Spec](../editor/editor-spec.md) §34 가 소유한다.
+도형·이미지 회전 조작의 스냅과 회전 결과 정규화는 변형 값 타입 `ElementTransform`(문서 모듈의 루트)의 companion 한 곳이 소유한다 — 회전을 구동하는 쪽(element 조작 controller)은 각도를 합성하거나 접지 않고 이 두 함수만 부른다. 각도는 모두 도 단위 · 시계 방향 양수(`ElementTransform.rotation` 과 같은 규약)다. 회전을 언제 스냅하는지(설정 · Shift)와 조작 흐름은 [Editor Spec](../editor/editor-spec.md) §34 가 소유한다.
 
 ### 20.1 `snappedRotation(rotationDegrees, baseAxisDegrees): Double` [계약]
 
-화면상 각도 `v = rotationDegrees + baseAxisDegrees` 를 가장 가까운 목표 `t = round(v / STEP_DEGREES) · STEP_DEGREES` 와 비교해, `|v − t| ≤ TOLERANCE_DEGREES`(경계 포함)면 화면상 각도가 `t` 가 되는 저장 회전 `t − baseAxisDegrees` 를, 아니면 `rotationDegrees` 를 그대로 돌려준다(자석형). 붙지 않은 경우 합성한 각도에서 고유 축을 다시 빼지 않아 입력이 비트 그대로 나온다. 결과를 접지 않는다 — 음수 · 360 이상 입력을 그대로 받고, 목표 0° 에 붙은 결과는 `−0.0` 일 수 있다(§20.2 가 흡수한다).
+화면상 각도 `v = rotationDegrees + baseAxisDegrees` 를 가장 가까운 목표 `t = round(v / SNAP_STEP_DEGREES) · SNAP_STEP_DEGREES` 와 비교해, `|v − t| ≤ SNAP_TOLERANCE_DEGREES`(경계 포함)면 화면상 각도가 `t` 가 되는 저장 회전 `t − baseAxisDegrees` 를, 아니면 `rotationDegrees` 를 그대로 돌려준다(자석형). 붙지 않은 경우 합성한 각도에서 고유 축을 다시 빼지 않아 입력이 비트 그대로 나온다. 결과를 접지 않는다 — 음수 · 360 이상 입력을 그대로 받고, 목표 0° 에 붙은 결과는 `−0.0` 일 수 있다(§20.2 가 흡수한다).
 
-- `STEP_DEGREES` — 목표 간격. 목표는 이 값의 배수(0 · 90 · 180 · 270)다.
-- `TOLERANCE_DEGREES` — 허용각. 값의 정본은 코드 상수다.
+- `SNAP_STEP_DEGREES` — 목표 간격. 목표는 이 값의 배수(0 · 90 · 180 · 270)다.
+- `SNAP_TOLERANCE_DEGREES` — 허용각. 값의 정본은 코드 상수다.
 - `baseAxisDegrees` — 회전을 얹기 전 element 고유 축의 화면상 각도. 선 · 화살표는 그린 방향이고 그 밖은 0 이다 — 값의 정의는 [Shape Spec](../shape/shape-spec.md) 의 `ShapeElement.baseAxisDegrees` 가 소유한다.
 
-### 20.2 `normalize(degrees): Float` [계약]
+### 20.2 `normalizeRotation(degrees): Float` [계약]
 
 `degrees` 를 [0, 360) 의 Float 로 접는다 — 회전 조작 결과의 저장 값이다. Float 로 내리며 360 에 닿는 반올림은 0 으로 접고, `−0` 은 `+0` 으로 바꾼다(같은 각도가 언제나 같은 Float — `ElementTransform` 의 data class 비교가 `−0f` 와 `0f` 를 가른다).
 
-**코드 대응**: `app/src/main/java/com/starpiece/typen/core/layout/RotationSnap.kt:snappedRotation` · `app/src/main/java/com/starpiece/typen/core/layout/RotationSnap.kt:normalize` · `app/src/main/java/com/starpiece/typen/core/layout/RotationSnap.kt:STEP_DEGREES` · `app/src/main/java/com/starpiece/typen/core/layout/RotationSnap.kt:TOLERANCE_DEGREES`
+**코드 대응**: `app/src/main/java/com/starpiece/typen/document/ElementTransform.kt:snappedRotation` · `app/src/main/java/com/starpiece/typen/document/ElementTransform.kt:normalizeRotation` · `app/src/main/java/com/starpiece/typen/document/ElementTransform.kt:SNAP_STEP_DEGREES` · `app/src/main/java/com/starpiece/typen/document/ElementTransform.kt:SNAP_TOLERANCE_DEGREES`
 
 관련 ADR: [ADR-0274](../../Decisions/ADR-0274-도형이미지회전은화면상각도를90도배수에자석형으로붙이고Shift와설정으로끈다.md)(§18).
 
@@ -1962,14 +1965,14 @@ interface ILineBreaker {
 
 ### 22.1 수식 상자 [계약]
 
-`ITextMeasurement.measureFormula(run)` 은 구현마다 산식 한 곳(`FormulaBoxes.measure`)에 위임한다 — 구현이 정하는 것은 유효 판정에 쓰는 지금의 수식 폰트 digest 뿐이다(`AndroidTextMeasurement` 는 생성자로 받은 수식 폰트 정체, 렌더 스택 조립기가 넘긴다).
+수식 Run 의 상자는 레이아웃의 산식 한 곳(`FormulaBoxMeasurer.measure`)이 잰다 — 줄바꿈(`LineBreaker`)과 줄 안 X 기하가 같은 산식을 쓴다. 산식이 밖에서 받는 것은 유효 판정에 쓰는 지금의 수식 폰트 정체와 자리 표지를 재는 텍스트 측정뿐이다(렌더 스택 조립기가 `LineBreaker` 와 `LayoutEngineImpl` 에 같은 수식 폰트 정체를 넘긴다).
 
 - **유효한 저장 결과**(무효 판정 키가 지금 수식 · 그 Run 의 글자 크기 · 폰트와 같다 — 폰트 digest 는 결과가 있을 때만 읽는다)면 그 advance · ascent · descent 를 그대로 쓴다(EMU 정수 — 다시 환산하지 않는다).
 - **아니면 자리 표지** — 서식 `f = TextFormat(fontSize = 수식 Run 글자 크기)`(나머지는 기본값 — 수식 Run 의 굵게 · 글꼴이 폭을 바꾸지 않는다)로, 폭 = 자리 표지 문자열의 폭, ascent = `getBaselineOffset(f)`, descent = `max(0, getTextHeight(f) − ascent)`. 자리 표지 문자열은 `"$" + 소스 + "$"` — 소스는 공백 문자 열(줄바꿈 포함)을 공백 하나로 접고 앞뒤 공백을 지운 뒤 32 코드 포인트를 넘으면 그만큼만 남기고 `"…"` 를 붙인다.
 
 두 갈래 모두 결정적이다 — 자리 표지도 정준 측정 격자(§3.4.2 규칙 5)의 텍스트 측정이라, 같은 문서는 매체 · 기기와 무관하게 같은 줄 격자 · 쪽수를 낸다(조판 완료 시점과도 무관). 편집 화면 밖 경로(썸네일 · PDF)도 같은 산식이다.
 
-코드 대응: `app/src/main/java/com/starpiece/typen/core/layout/FormulaBoxes.kt:measure` · `app/src/main/java/com/starpiece/typen/core/layout/FormulaBoxes.kt:placeholderText` · `app/src/main/java/com/starpiece/typen/core/layout/FormulaBoxes.kt:placeholderFormat` · `app/src/main/java/com/starpiece/typen/core/typography/AndroidTextMeasurement.kt:measureFormula`
+코드 대응: `app/src/main/java/com/starpiece/typen/document/layout/domain/engine/FormulaBoxMeasurer.kt:measure` · `app/src/main/java/com/starpiece/typen/document/FormulaPiece.kt:placeholderText` · `app/src/main/java/com/starpiece/typen/document/TextFormat.kt:placeholderFormat`
 
 ### 22.2 수식이 든 줄의 높이 (`I-LE4`) [계약]
 
@@ -1985,7 +1988,7 @@ baselineOffset = top + leading
 
 — 수식이 텍스트보다 높거나 깊으면 줄이 그만큼 커지고, 그렇지 않으면 수식 없는 줄과 같은 높이다.
 
-코드 대응: `app/src/main/java/com/starpiece/typen/core/typography/AndroidLineBreaker.kt:finishLine`
+코드 대응: `app/src/main/java/com/starpiece/typen/document/layout/domain/engine/LineBreaker.kt:finishLine`
 
 ### 22.3 수식 위 hit 와 X 사상 (`I-LE5`) [계약]
 
@@ -2007,4 +2010,4 @@ baselineOffset = top + leading
 - 가로 자리는 문단 정렬이다(§3.2.2 — 블록 수식 문단을 만들 때 가운데 정렬, [editor Spec](../editor/editor-spec.md) §36.2). 본문보다 넓은 블록 수식은 slack 이 0 으로 접혀 들여쓰기 위치에서 시작해 오른쪽으로 넘치고(줄이거나 자르지 않는다), 그림은 페이지 경계에서 잘린다(렌더 clip — [Renderer Spec](../renderer/renderer-spec.md)).
 - 페이지 fit 은 줄 단위라(§3.4) 남은 높이가 그 줄보다 작으면 블록 수식 문단이 통째로 다음 페이지로 간다. 본문 높이보다 높은 블록 수식은 놓이는 페이지(앞에 줄이 있으면 다음 페이지)의 첫 줄로 강제 배치되어(§3.4 퇴화 구성) contentArea 아래로 넘치고, 페이지 경계 밖만 잘린다.
 
-코드 대응: `app/src/main/java/com/starpiece/typen/core/typography/AndroidLineBreaker.kt:AndroidLineBreaker` · `app/src/main/java/com/starpiece/typen/core/layout/engine/LineHorizontalPlacement.kt:LineHorizontalPlacement`
+코드 대응: `app/src/main/java/com/starpiece/typen/document/layout/domain/engine/LineBreaker.kt:LineBreaker` · `app/src/main/java/com/starpiece/typen/core/layout/engine/LineHorizontalPlacement.kt:LineHorizontalPlacement`

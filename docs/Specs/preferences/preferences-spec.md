@@ -159,8 +159,8 @@ sequenceDiagram
 | 로깅 포트 `Logger.error` — 보유자가 흡수한 예외를 남긴다 | [Foundation Spec](../foundation/foundation-spec.md) §2.1 · §5.1 | `app/src/main/java/com/starpiece/typen/platform/logging/api/Logger.kt:Logger` · `:error` |
 | 앱 수명 스코프(한정자 `applicationScope`) — 보유자의 관찰 공유 · 기록과 DataStore 의 실행 스코프. DI 가 인자로 넘긴다 | [Foundation Spec](../foundation/foundation-spec.md) §2.3 · §3 FND-INV5 | `app/src/main/java/com/starpiece/typen/di/DataModule.kt:dataModule` · `app/src/main/java/com/starpiece/typen/di/ViewModelModule.kt:viewModelModule` |
 | 공유 Json(한정자 `saveFailureJson`) — 직렬화기가 재사용한다. DI 가 인자로 넘긴다 | [Foundation Spec](../foundation/foundation-spec.md) §2.3 | `app/src/main/java/com/starpiece/typen/di/DataModule.kt:dataModule` |
-| 페이지 배열 축 값 타입 `PageFlowAxis`(상하 · 좌우) — 기본 축 포트 · 포트 구현 · 보유자가 주고받는 값 | Layout(`core/layout`) — 의미는 [Renderer Spec](../renderer/renderer-spec.md) | `app/src/main/java/com/starpiece/typen/core/layout/PageFlowAxis.kt:PageFlowAxis` |
-| 축 저장 문자열 사상 `PageFlowAxisWire` — `encode` · `decode`(모르는 문자열은 값 없음). 앱 기본값과 문서별 사이드카([Library Spec](../library/library-spec.md) §16)가 함께 쓰는 단일 정의처다 | Layout(`core/layout`) — [Overview](../../Overview.md) §4.2 | `app/src/main/java/com/starpiece/typen/core/layout/PageFlowAxisWire.kt:PageFlowAxisWire` · `:encode` · `:decode` |
+| 페이지 배열 축 값 타입 `PageFlowAxis`(상하 · 좌우) — 기본 축 포트 · 포트 구현 · 보유자가 주고받는 값 | 화면 기하 모듈 `viewport` — 의미는 [Renderer Spec](../renderer/renderer-spec.md) | `app/src/main/java/com/starpiece/typen/core/layout/PageFlowAxis.kt:PageFlowAxis` |
+| 축 저장 문자열 사상 `PageFlowAxis.encode` · `PageFlowAxis.decode`(모르는 문자열은 값 없음). 앱 기본값과 문서별 사이드카([Library Spec](../library/library-spec.md) §16)가 함께 쓰는 단일 정의처다 | 화면 기하 모듈 `viewport` — [Overview](../../Overview.md) §4.2 | `app/src/main/java/com/starpiece/typen/core/layout/PageFlowAxisWire.kt:PageFlowAxisWire` · `:encode` · `:decode` |
 
 앱 코드 가운데 이 모듈이 모듈 밖에서 import 하는 것은 로깅 포트 · 페이지 배열 축 값 타입 · 축 저장 문자열 사상 셋이다. 외부 라이브러리로는 AndroidX DataStore 의 core 아티팩트(typed DataStore · 직렬화기 인터페이스 · 손상 교체 핸들러)와 kotlinx 직렬화 JSON 을 쓴다.
 

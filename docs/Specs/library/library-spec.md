@@ -38,8 +38,8 @@
 
 | 층 | 패키지 | 내용 |
 |---|---|---|
-| domain | `domain/library` | 저장소 포트 · 항목 모델 · 저장 결과 · 저장 실패 산출물 포트 2종과 no-op 구현 · 뷰포트 앵커 포트 · 페이지 배열 축 포트 · 썸네일 생성기 포트 · 기본 표시명 정책. Android 비의존 — 모듈 밖 import 는 문서 모델 · 뷰포트 앵커 값 타입과 페이지 배열 축 값 타입(`core/layout`) · 코루틴 흐름 · 직렬화 어노테이션 · 표준 입출력 스트림과 파일뿐이다 |
-| data | `data/library` | 저장소 구현 · 썸네일 수명 부품(저장소 구현이 만들어 쓰는 내부 부품, §6) · 인덱스 저장소 · 저장 실패 마커 저장소 · 복구 사이드카 저장소 · 뷰포트 앵커 사이드카 저장소 · 페이지 배열 축 사이드카 저장소 · 두 사이드카 저장소가 함께 쓰는 항목별 사이드카 파일 연산(§15.2 · §16.2) |
+| domain | `domain/library` | 저장소 포트 · 항목 모델 · 저장 결과 · 저장 실패 산출물 포트 2종과 no-op 구현 · 뷰포트 앵커 포트 · 페이지 배열 축 포트 · 썸네일 생성기 포트 · 기본 표시명 정책. Android 비의존 — 모듈 밖 import 는 문서 모델 · 뷰포트 앵커 값 타입과 페이지 배열 축 값 타입(`viewport`) · 코루틴 흐름 · 직렬화 어노테이션 · 표준 입출력 스트림과 파일뿐이다 |
+| data | `data/library` | 저장소 구현 · 썸네일 수명 부품(저장소 구현이 만들어 쓰는 내부 부품, §6) · 인덱스 저장소 · 저장 실패 마커 저장소 · 복구 사이드카 저장소 · 뷰포트 앵커 사이드카 저장소 · 페이지 배열 축 사이드카 저장소 · 두 사이드카 저장소가 함께 쓰는 항목별 사이드카 파일 연산(§15.2 · §16.2) · 라이브러리 디렉터리와 본문 파일 이름의 배치(`LibraryFiles`, §4) |
 | application | `application/library` | Library 화면 상태 보유자 · 목록 상태(§11.1) · 뷰포트 앵커의 앱 수명 보유자 · 문서별 페이지 배열 축의 앱 수명 보유자 · 두 보유자가 함께 쓰는 최신값 영속(영속 대기 맵 · 비동기 영속 · 예외 흡수, §15.3 · §16.3) |
 | presentation | `presentation/library` | 썸네일 생성기 구현(렌더 스택 격리 조립 호출 · 첫 페이지 렌더 · 부호화) |
 | 화면 | `presentation/compose/screens/library` | Library 화면 · 썸네일 메모리 캐시(§6.6) — 패키지는 UI 조립 모듈에 있고, 행동 계약은 본 문서 §11 이 소유한다 |
@@ -212,7 +212,8 @@ sequenceDiagram
 | 의존 API | 소유 모듈 (Spec) | 코드 대응 |
 |---|---|---|
 | 문서 저장소 포트 — 빈 문서 생성 · 단발 연산 열기 · 저장 · 삭제 | [Storage Spec](../storage/storage-spec.md) §2.1 · §4.2 | `app/src/main/java/com/starpiece/typen/core/document/repository/DocumentRepository.kt:DocumentRepository` |
-| 원자 쓰기 `writeAtomic` · 파일 읽기 `readFile` · 원자 교체 `moveReplacingAtomically` · 라이브러리 디렉터리 `getDefaultDirectory` · 본문 파일 이름 `generateLibraryFileName` · 절대 경로 `getAbsolutePath` | [Storage Spec](../storage/storage-spec.md) §2.1 · §6 | `app/src/main/java/com/starpiece/typen/core/storage/file/FileManager.kt:writeAtomic` · `app/src/main/java/com/starpiece/typen/core/storage/file/FileManager.kt:readFile` · `app/src/main/java/com/starpiece/typen/core/storage/file/AtomicFileMove.kt:moveReplacingAtomically` · `app/src/main/java/com/starpiece/typen/core/storage/file/LocalFileManager.kt:getDefaultDirectory` · `app/src/main/java/com/starpiece/typen/core/storage/file/LocalFileManager.kt:generateLibraryFileName` · `app/src/main/java/com/starpiece/typen/core/storage/file/LocalFileManager.kt:getAbsolutePath` |
+| 파일 연산 `FileManager` — 원자 쓰기 `writeAtomic` · 파일 읽기 `readFile` · 원자 교체 `moveReplacing`, 쓰기 실패 판별 `StorageFailureClassifier`(가져오기의 스테이징 복사 · 본문 실패 판정) | 파일 연산 모듈(`files`) — 계약은 [Storage Spec](../storage/storage-spec.md) §2.1 · §6 | `app/src/main/java/com/starpiece/typen/files/FileManager.kt:writeAtomic` · `app/src/main/java/com/starpiece/typen/files/FileManager.kt:readFile` · `app/src/main/java/com/starpiece/typen/files/FileManager.kt:moveReplacing` · `app/src/main/java/com/starpiece/typen/files/StorageFailureClassifier.kt:StorageFailureClassifier` |
+| 파일 연산 예외를 문서 예외로 바꾸는 규칙 `DocumentException.fromFileFailure` — 가져오기의 스테이징 복사가 쓴다 | Document Model — 규칙은 [Storage Spec](../storage/storage-spec.md) §4.2 | `app/src/main/java/com/starpiece/typen/document/DocumentException.kt:fromFileFailure` |
 | ZIP 검사 게이트 `TypenImportInspector.inspect` · 앞부분 판정 `FormatDetector.verifyHead` · 형식 상수 `TypenFormat`(확장자 · manifest 항목 이름 · vendor MIME — 확장자 · MIME 값은 `TypenFileType` 을 가리킨다) · manifest 모델 `TypenManifest` | wire — [.typen 형식 Spec](../file-format/file-format-spec.md) §2 · §5, 구현 — [Storage Spec](../storage/storage-spec.md) §9 | `app/src/main/java/com/starpiece/typen/core/storage/serializer/typen/TypenImportInspector.kt:inspect` · `app/src/main/java/com/starpiece/typen/core/storage/serializer/typen/FormatDetector.kt:verifyHead` · `app/src/main/java/com/starpiece/typen/core/storage/serializer/typen/TypenFormat.kt:TypenFormat` · `app/src/main/java/com/starpiece/typen/core/storage/serializer/typen/TypenManifest.kt:TypenManifest` |
 | 사이드카 payload 직렬화 `serialize` · 복구 전용 검증 생략 읽기 `openForRecovery` | [.typen 형식 Spec](../file-format/file-format-spec.md) §9.3, 구현 — [Storage Spec](../storage/storage-spec.md) §7.2 | `app/src/main/java/com/starpiece/typen/core/storage/serializer/typen/TypenDocumentSerializer.kt:serialize` · `app/src/main/java/com/starpiece/typen/core/storage/serializer/typen/TypenDocumentSerializer.kt:openForRecovery` |
 | 문서 모델 `Document` · 메타데이터 `DocumentMetadata` · 문서 예외 계층 | [Domain Model Spec](../domain-model/domain-model-spec.md) §3.1 · §3.11 | `app/src/main/java/com/starpiece/typen/core/document/model/Document.kt:Document` · `app/src/main/java/com/starpiece/typen/core/document/model/DocumentMetadata.kt:DocumentMetadata` · `app/src/main/java/com/starpiece/typen/core/document/exception/DocumentException.kt:DocumentException` |
@@ -225,11 +226,11 @@ sequenceDiagram
 | `.typen` 파일 식별 상수 `TypenFileType`(확장자 · MIME) — 가져오기 선택기 필터 · 내보내기 제안 파일명 | Domain — wire 의미는 [.typen 형식 Spec](../file-format/file-format-spec.md) §13.1 | `app/src/main/java/com/starpiece/typen/core/document/format/TypenFileType.kt:TypenFileType` |
 | 상태 기반 외곽선 텍스트 필드 `OutlinedStateTextField` — 이름 변경 대화상자 입력(§11.5) | [UI 조립 Spec](../ui-assembly/ui-assembly-spec.md) §2.1 | `app/src/main/java/com/starpiece/typen/core/ui/components/OutlinedStateTextField.kt:OutlinedStateTextField` |
 | 앱 수명 코루틴 스코프 · 캐시 디렉터리 · 배선 | [Foundation Spec](../foundation/foundation-spec.md) §2.3 · §3 | `app/src/main/java/com/starpiece/typen/di/DataModule.kt` · `app/src/main/java/com/starpiece/typen/di/ViewModelModule.kt` |
-| 뷰포트 앵커 값 타입 `ViewportAnchor` 와 그 구성 값 — 페이지 식별자 `PageId` · page-local 점 `PointEMU` | 값 타입의 의미는 [Renderer Spec](../renderer/renderer-spec.md) §24(코드는 Layout 의 `core/layout`), 구성 값은 [Domain Model Spec](../domain-model/domain-model-spec.md) §3.12 · §3.13 | `app/src/main/java/com/starpiece/typen/core/layout/ViewportAnchor.kt:ViewportAnchor` · `app/src/main/java/com/starpiece/typen/core/document/model/Identifiers.kt:PageId` · `app/src/main/java/com/starpiece/typen/core/document/geometry/PointEMU.kt:PointEMU` |
+| 뷰포트 앵커 값 타입 `ViewportAnchor` 와 그 구성 값 — 페이지 식별자 `PageId` · page-local 점 `PointEMU` | 값 타입의 의미는 [Renderer Spec](../renderer/renderer-spec.md) §24(코드는 `viewport` 모듈), 구성 값은 [Domain Model Spec](../domain-model/domain-model-spec.md) §3.12 · §3.13 | `app/src/main/java/com/starpiece/typen/core/layout/ViewportAnchor.kt:ViewportAnchor` · `app/src/main/java/com/starpiece/typen/core/document/model/Identifiers.kt:PageId` · `app/src/main/java/com/starpiece/typen/core/document/geometry/PointEMU.kt:PointEMU` |
 | 로깅 포트 `Logger` — 뷰포트 앵커 보유자 · 페이지 배열 축 보유자 · Library 화면 상태 보유자가 흡수한 예외를 남긴다. Library 저장소 · 인덱스 저장소 · 저장 실패 마커 저장소 · 복구 · 뷰포트 앵커 · 페이지 배열 축 사이드카 저장소도 생성자로 받는다(기본값 무동작 구현, DI 결선이 실 구현을 넘긴다). 썸네일 수명 · 사이드카 파일 구성요소는 소유 저장소에게서 기본값 없이 받는다 | [Foundation Spec](../foundation/foundation-spec.md) §2.1 · §5.1 · §5.3 | `app/src/main/java/com/starpiece/typen/platform/logging/api/Logger.kt:Logger` · `app/src/main/java/com/starpiece/typen/data/library/LocalLibraryRepository.kt:LocalLibraryRepository` |
 | 로그 출력 지점 — Android 구현 객체 `AndroidLogger`. 썸네일 생성기가 생성 완료 · 실패를 남긴다 | [Foundation Spec](../foundation/foundation-spec.md) §5.3 | `app/src/main/java/com/starpiece/typen/platform/logging/android/AndroidLogger.kt:AndroidLogger` |
-| 페이지 배열 축 값 타입 `PageFlowAxis`(상하 · 좌우) | Layout(`core/layout`) — 의미는 [Renderer Spec](../renderer/renderer-spec.md) | `app/src/main/java/com/starpiece/typen/core/layout/PageFlowAxis.kt:PageFlowAxis` |
-| 축 저장 문자열 사상 `PageFlowAxisWire` — `encode` · `decode`(모르는 문자열은 값 없음). 사용자 설정의 앱 기본값([사용자 설정 Spec](../preferences/preferences-spec.md) §5.1)과 같은 사상이다 | Layout(`core/layout`) — [Overview](../../Overview.md) §4.2 | `app/src/main/java/com/starpiece/typen/core/layout/PageFlowAxisWire.kt:PageFlowAxisWire` |
+| 페이지 배열 축 값 타입 `PageFlowAxis`(상하 · 좌우) | `viewport` 모듈 — 의미는 [Renderer Spec](../renderer/renderer-spec.md) | `app/src/main/java/com/starpiece/typen/viewport/PageFlowAxis.kt:PageFlowAxis` |
+| 축 저장 문자열 사상 `PageFlowAxis.encode` · `PageFlowAxis.decode`(모르는 문자열은 값 없음). 사용자 설정의 앱 기본값([사용자 설정 Spec](../preferences/preferences-spec.md) §5.1)과 같은 사상이다 | `viewport` 모듈 — [Overview](../../Overview.md) §4.2 | `app/src/main/java/com/starpiece/typen/viewport/PageFlowAxis.kt:encode` · `app/src/main/java/com/starpiece/typen/viewport/PageFlowAxis.kt:decode` |
 
 ### 2.3 연산별 실패 계약 [계약]
 
@@ -329,8 +330,8 @@ sequenceDiagram
 
 | 위치 | 내용 | 코드 대응 |
 |---|---|---|
-| `filesDir/library/` | 라이브러리 디렉터리 — 처음 접근할 때 만든다 | `app/src/main/java/com/starpiece/typen/core/storage/file/LocalFileManager.kt:getDefaultDirectory` |
-| `filesDir/library/{id}.typen` | 본문 파일 | `app/src/main/java/com/starpiece/typen/core/storage/file/LocalFileManager.kt:generateLibraryFileName` |
+| `filesDir/library/` | 라이브러리 디렉터리 — 처음 접근할 때 만든다. 배치의 정본은 `LibraryFiles` 이고 파일 연산은 이 배치를 모른다 | `app/src/main/java/com/starpiece/typen/data/library/LibraryFiles.kt:getDefaultDirectory` |
+| `filesDir/library/{id}.typen` | 본문 파일 | `app/src/main/java/com/starpiece/typen/data/library/LibraryFiles.kt:generateLibraryFileName` |
 | `filesDir/library/library_index.json` | 인덱스 파일(§5.1). 경로는 인덱스 저장소가 주입받은 라이브러리 디렉터리(본문 `.typen` 스캔과 같은 경로)에서 파생한다 | `app/src/main/java/com/starpiece/typen/data/library/index/LibraryIndexStore.kt:indexPath` |
 | `filesDir/library/library_index.json.corrupted-{epochMillis}` | 손상 인덱스 백업 — 최신 1개만 남긴다(§5.2) | `app/src/main/java/com/starpiece/typen/data/library/index/LibraryIndexStore.kt:backupCorruptedIndex` |
 | `filesDir/library/{id}.typen.savefail` | 저장 실패 마커(§9.1) | `app/src/main/java/com/starpiece/typen/data/library/MarkerFileSaveFailureStore.kt:MARKER_SUFFIX` |
@@ -549,7 +550,7 @@ Import 끼리는 Import 잠금 하나로 줄 선다(LIB-INV22). 저장소 잠금
 |---|---|---|
 | 2 스테이징 | 앞부분이 `.typen` 이 아님 · 4 바이트 미만 | `InvalidTypenFormatException` |
 | 2 스테이징 | 입력 읽기 실패 | 표준 입출력 예외 |
-| 2 스테이징 | 스테이징 쓰기 실패 | 공간 부족이면 `InsufficientStorageException`, 그 밖은 문서 `IOException` |
+| 2 스테이징 | 스테이징 쓰기 실패 | 공간 부족이면 `InsufficientStorageException`, 그 밖은 문서 `IOException` — 파일 연산의 쓰기 실패 분류를 문서 예외로 바꾼다(`DocumentException.fromFileFailure`, [Storage Spec](../storage/storage-spec.md) §4.2) |
 | 3 검사 게이트 | 첫 항목 · mimetype 내용 위반 | `InvalidTypenFormatException` |
 | 3 검사 게이트 | ZIP 손상 · 두 해석의 불일치 · 선언 크기 · CRC 불일치 · 같은 이름 · 판정이 갈리는 이름 | `CorruptedContainerException` |
 | 3 검사 게이트 | 기술 상한 초과 | `InputTooLargeException` |
@@ -796,7 +797,7 @@ Library destination 의 행동 계약이다. 화면이 라우트에 붙는 자�
 | 용어 | 정의 (이 컨텍스트에서의 의미) | 코드 대응 |
 |---|---|---|
 | 항목 | 라이브러리에 등재된 문서 하나 — 식별자 · 표시명 · 본문 파일 경로 · 시각 · 크기 · 썸네일 필드(§2.4) | `app/src/main/java/com/starpiece/typen/domain/library/model/LibraryItem.kt:LibraryItem` |
-| 라이브러리 디렉터리 | 본문 파일 · 인덱스 · 저장 실패 마커 · 뷰포트 앵커 사이드카 · 페이지 배열 축 사이드카 · 사이드카 디렉터리를 담는 `filesDir/library`(§4) | `app/src/main/java/com/starpiece/typen/core/storage/file/LocalFileManager.kt:getDefaultDirectory` |
+| 라이브러리 디렉터리 | 본문 파일 · 인덱스 · 저장 실패 마커 · 뷰포트 앵커 사이드카 · 페이지 배열 축 사이드카 · 사이드카 디렉터리를 담는 `filesDir/library`(§4) | `app/src/main/java/com/starpiece/typen/data/library/LibraryFiles.kt:getDefaultDirectory` |
 | 인덱스 | 항목 목록의 영속 파일 `library_index.json`(§5) | `app/src/main/java/com/starpiece/typen/data/library/index/LibraryIndexFile.kt:LibraryIndexFile` |
 | 자가 복구 | 인덱스가 없거나 손상되면 스캔으로 재구성하고, 로드마다 reconcile 로 파일시스템과 맞추는 것(§5) | `app/src/main/java/com/starpiece/typen/data/library/LocalLibraryRepository.kt:performLoadAndReconcile` |
 | Missing | 인덱스에는 있으나 본문 파일이 없는 항목 — 로드에서 제거된다(§5.4) | `app/src/main/java/com/starpiece/typen/data/library/LocalLibraryRepository.kt:reconcileWithFileSystem` |
@@ -815,7 +816,7 @@ Library destination 의 행동 계약이다. 화면이 라우트에 붙는 자�
 | 계보 이월 | 본 파일을 편집 내용과 무관하게 다시 쓸 때(이름 변경), 쓰기 직전 제시 가능했던 사이드카의 기준선을 쓰기 뒤 본 파일 수정 시각으로 옮겨 계보를 잇는 것(LIB-INV16 · §9.3) | `app/src/main/java/com/starpiece/typen/data/library/SidecarRecoverySnapshotStore.kt:rewriteMainPreservingLineage` |
 | 실패 산출물 | 한 항목의 저장 실패 마커와 복구 사이드카 — 삭제 · Missing 제거에서 뷰포트 앵커 사이드카 · 페이지 배열 축 사이드카와 함께 지운다(§9.4) | `app/src/main/java/com/starpiece/typen/data/library/LocalLibraryRepository.kt:clearItemSidecars` |
 | Import 스테이징 파일 | Import 입력을 게이트 판정 전에 복사해 두는 캐시 파일(§7.1) | `app/src/main/java/com/starpiece/typen/data/library/LocalLibraryRepository.kt:importTmpDir` |
-| 뷰포트 앵커 | 편집 화면 중앙이 가리키던 페이지 지점 — 페이지 id · 그 페이지의 평탄 순번 · page-local EMU 점, 배율 없음. 정의 정본은 [Renderer Spec](../renderer/renderer-spec.md) §24 이며, 본 모듈은 항목별로 영속하고 보유한다(§15) | `app/src/main/java/com/starpiece/typen/core/layout/ViewportAnchor.kt:ViewportAnchor` |
+| 뷰포트 앵커 | 편집 화면 중앙이 가리키던 페이지 지점 — 페이지 id · 그 페이지의 평탄 순번 · page-local EMU 점, 배율 없음. 정의 정본은 [Renderer Spec](../renderer/renderer-spec.md) §24 이며, 본 모듈은 항목별로 영속하고 보유한다(§15) | `app/src/main/java/com/starpiece/typen/viewport/ViewportAnchor.kt:ViewportAnchor` |
 | 뷰포트 앵커 사이드카 | 한 항목의 마지막 뷰포트 앵커를 담는 앱 로컬 파일 `{id}.typen.viewport` — 항목당 최대 1개, 문서 본문과 분리(§15.2) | `app/src/main/java/com/starpiece/typen/data/library/SidecarViewportAnchorStore.kt:SidecarViewportAnchorStore` |
 | 영속 대기 맵 | 뷰포트 앵커 보유자 · 페이지 배열 축 보유자가 각자 가진 최신값 영속 인스턴스 안에서, 영속 시도가 끝나지 않은 항목의 목표(앵커는 기록 또는 지움, 축은 기록)를 담는 메모리 맵 — 읽기가 저장소보다 먼저 본다(§15.3 · §16.3) | `app/src/main/java/com/starpiece/typen/application/library/LatestValuePersister.kt:pending` |
 | 문서별 페이지 배열 축 | 사용자가 그 문서에서 고른 페이지 배열 축(상하 또는 좌우 — 화면 문구 "페이지 넘김") — 이 문서만의 방향이다. 있으면 편집 진입이 그 축으로 열고, 없으면 앱 기본값([사용자 설정 Spec](../preferences/preferences-spec.md) §6.4)으로 연다. 축의 의미는 [Renderer Spec](../renderer/renderer-spec.md) 이 정의하며, 본 모듈은 항목별로 영속하고 보유한다(§16) | `app/src/main/java/com/starpiece/typen/domain/library/repository/PageFlowAxisStore.kt:PageFlowAxisStore` |
@@ -853,7 +854,7 @@ Library destination 의 행동 계약이다. 화면이 라우트에 붙는 자�
 | [ADR-0155](../../Decisions/ADR-0155-잔여재생성경로뷰포트위치의재열기영속경로복원.md) | 잔여 재생성 경로에서 뷰포트 위치를 재열기와 같은 영속 경로로 복원 | 구성 변경 재생성의 위치 복원도 같은 보유자 · 사이드카를 지난다 — 보유자의 영속 대기 맵이 쓰기 완료 전의 재생성 읽기에 최신값을 준다(§15.3) |
 | [ADR-0188](../../Decisions/ADR-0188-화면이탈동기flush유지와저장사슬잠금구간의Main비의존.md) | 화면 이탈 동기 flush 유지와 저장 사슬 잠금 구간의 Main 비의존 | 저장소 잠금의 획득 대기 · 보유 · 해제를 잠금 디스패처에서 실행한다(LIB-INV12 · §10.3) — 화면 이탈 flush 가 Main 을 막고 이 잠금을 기다리는 사슬에서 Main 에서 불린 Library 연산이 보유자일 때의 교착을 닫는다. 저장 사슬에 새로 놓인 복구 스냅샷 저장소 잠금도 같은 규칙을 따른다(LIB-INV18) |
 | [ADR-0189](../../Decisions/ADR-0189-저장로드실패문면의표면별진단수준과분류운반.md) | 저장 · 로드 실패 문면의 표면별 진단 수준과 분류 운반 | 실패 마커 · 복구 사이드카가 실패 원인(분류 · 진단 코드)을 영속하고 구 판독기 호환 키는 분류 이름만 쓴다(§9.1 · §9.2 · §12) |
-| [ADR-0190](../../Decisions/ADR-0190-원자쓰기의공간부족을실제쓰기실패로판별.md) | 원자 쓰기의 공간 부족을 실제 쓰기 실패로 판별 | Import 의 라이브러리 쓰기 실패가 원자 쓰기의 분류(문서 I/O · 저장 공간 부족)로 나간다(§7.3) |
+| [ADR-0190](../../Decisions/ADR-0190-원자쓰기의공간부족을실제쓰기실패로판별.md) | 원자 쓰기의 공간 부족을 실제 쓰기 실패로 판별 | Import 의 라이브러리 쓰기 실패가 원자 쓰기의 분류(문서 I/O · 저장 공간 부족)로 나간다(§7.3) — 원자 쓰기가 낳는 예외의 종류(2항)는 [ADR-0328](../../Decisions/ADR-0328-줄바꿈은문서레이아웃에화면기하는viewport모듈에파일연산은files모듈에둔다.md) 로 부분 대체 |
 | [ADR-0191](../../Decisions/ADR-0191-Library변경연산의영속구간취소면역.md) | Library 변경 연산의 영속 구간 취소 면역 | 생성 · 이름 변경 · 삭제 · Import 의 첫 영속 쓰기부터 인덱스 저장까지의 취소 면역과 쓰기 전 취소의 무기록(LIB-INV13 · §2.3 · §10.4) |
 | [ADR-0194](../../Decisions/ADR-0194-composition범위코루틴결과의메인스레드반영규약.md) | composition 범위 코루틴 결과의 메인 스레드 반영 규약 | Library 화면 · 카드의 composition 범위 코루틴(목록 상태 수집 · 생성 완료 사건 수집 · 썸네일 확보)이 기다린 결과를 메인 스레드에서 반영한다 — 규칙의 정본은 [UI 조립 Spec](../ui-assembly/ui-assembly-spec.md) UI-INV7 이고, 본 문서 §11.2 · §11.3 · §11.6 은 수집 방식과 IO 구간만 적는다. 생성 · 이름 변경 · 삭제 · Import · 내보내기는 화면 코루틴이 아니라 앱 수명 실행기에서 돈다(§11.6) |
 | [ADR-0197](../../Decisions/ADR-0197-레거시텍스트필드의상태기반예방전환과붙여넣기되울림종결.md) | 레거시 텍스트 필드의 상태 기반 예방 전환과 붙여넣기 되울림 종결 | 이름 변경 대화상자 입력의 붙여넣기 비되울림(§11.5) — 입력을 상태 기반 필드로 바꿔 붙여넣기와 IME 명령이 한 상태를 편집하게 한다 |
@@ -878,6 +879,7 @@ Library destination 의 행동 계약이다. 화면이 라우트에 붙는 자�
 | [ADR-0272](../../Decisions/ADR-0272-로그는로깅포트와Android구현객체하나로내고비디버그빌드는info이상을낸다.md) | 로그는 로깅 포트와 Android 구현 객체 하나로 내고 비디버그 빌드는 info 이상을 낸다 | Library 저장소와 그 저장소들이 로깅 포트를 받고 썸네일 생성기가 Android 구현 객체를 직접 부르는 근거(§2.2) |
 | [ADR-0321](../../Decisions/ADR-0321-앱패키지아래의폴더를모듈로삼고모듈안에서층을나눈다.md) | 앱 패키지 아래의 폴더를 모듈로 삼고 모듈 안에서 층을 나눈다 | 썸네일 생성기가 Android 구현 객체를 직접 부르는 것(§2.2)은 함수를 가진 `object` 를 직접 쓰지 않는 규칙을 어기는 지금의 상태이고 구조 검사의 예외 목록에 있다 |
 | [ADR-0314](../../Decisions/ADR-0314-렌더회귀의호스트화소비교와무허용오차.md) | 렌더 회귀는 호스트에서 기준 그림과 화소 단위로 비교하고 허용 오차를 두지 않는다 | 썸네일 생성기가 쓴 파일을 디코드한 화소로 이전 결과와 비교하는 근거(§6.3) |
+| [ADR-0328](../../Decisions/ADR-0328-줄바꿈은문서레이아웃에화면기하는viewport모듈에파일연산은files모듈에둔다.md) | 줄바꿈은 문서 레이아웃에, 화면 기하는 viewport 모듈에, 파일 연산은 files 모듈에 둔다 | 라이브러리 디렉터리와 본문 파일 이름의 배치가 이 모듈의 `LibraryFiles` 이고 파일 연산(`files`)은 그 배치를 모르는 근거, 가져오기의 쓰기 실패가 문서 예외로 바뀌는 규칙의 자리, 뷰포트 앵커 · 페이지 배열 축 값 타입이 `viewport` 모듈에 있는 근거(§2.2 · §4 · §7.3) |
 
 ---
 

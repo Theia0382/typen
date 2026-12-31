@@ -301,7 +301,7 @@ YELLOW / GREEN / PINK / ORANGE / BLUE / PURPLE - 모두 alpha 0x80 (128).
 | `RectEMU` | Domain Model (`core/document/geometry`) | `StrokeElement.bounds` 타입 — `EPSILON` padding 상수 소비 (§2.1) |
 | `CoordinateSystem.emuToPixel` / `pointToPixel` | Layout (`core/document/geometry`) | EMU → pixel / pt → pixel 변환 SSoT — `StrokePathGenerator`·`BrushPathBuilder` 가 소비 (§5.3·§5.4) |
 | `CoordinateSystem.pointToEMU` | Layout (`core/document/geometry`) | pt → EMU 변환 SSoT — `EraserSize`(지우개 반경)·`StrokeInkExtent`(잉크 반폭)가 소비 (§2.10·§4.5) |
-| 위치 합성 `pageLocalToContentPx` | Layout (`core/layout`) | ERASER 커서 중심을 owner 페이지 원점 위 content px 로 (§5.5) |
+| 위치 합성 `PointPx.fromPageLocal` | 화면 기하 모듈 `viewport` | ERASER 커서 중심을 owner 페이지 원점 위 content px 로 (§5.5) |
 | `InputCoordinateResolver.pageOriginContentPx` | Rendering (`core/rendering`) | owner page 의 페이지 원점(content px 2 차원 값 — 주축은 앞 page 주축 길이와 그 사이 페이지 간격의 누적, 교차축은 문서 최대 교차축 길이 중심축 정렬. 상하 배열이면 세로 누적 · 가로 최대 폭 중심축 정렬) 해석 — 계약 정본은 [Renderer Spec](../renderer/renderer-spec.md) §18.1 (§5.5) |
 | `EditorViewModel.dispatch` + `EditorCommand.AddOverlay` / `RemoveOverlay` | Editor (`application/viewmodel`, `domain/editor`) | live stroke commit / 지우개 삭제의 유일 dispatch 진입점 (§4.2·§4.3·§4.5) |
 | `EditorViewModel.beginEraseGroup` · `commitEraseGroup` | Editor (`application/viewmodel` — [Editor Spec](../editor/editor-spec.md) §10.7) | 지우개 문지르기 group 의 열기(첫 실제 지움 직전) · 확정(`endErasing`) (§4.5) |
@@ -710,7 +710,7 @@ fun InkPreviewLayer(
 2. 각 상태의 `ownerPageId` 를 `inputCoordinateResolver.pageOriginContentPx` 로 owner 페이지 원점(content px, 가로·세로 2 차원)에 해석해 미해결 시 그 프레임을 skip 한다 — 계약 정본은 [Renderer Spec](../renderer/renderer-spec.md) §18.1(본 레이어는 그 소비자다). 폭이 다른 page 는 Editor 화면에서 문서 최대 폭 중심축에 가로 중앙 정렬되므로 원점의 가로 성분이 0 이 아닐 수 있고, 아래 두 시각화는 원점의 두 성분을 함께 적용한다.
 3. PenType 분기 시각화:
    - **PEN / PRESSURE_PEN / HIGHLIGHTER**: `StrokePoints.ofAbsolute(liveStroke.points)` → `buildPath` → `configureLivePaint` → `drawIntoCanvas` → `save` → `translate(origin.x, origin.y)`(owner 페이지 원점 — `ownerPageOriginContentPx`) → `clipRect(owner page 사각형)` → `nativeCanvas.drawPath` → `restore`. clip rect 는 owner page 의 `PageSize.toRectEMU()` 를 `RectEMU.toMediaRectF(dpi)` 로 환산한 값이며 stroke 당 1회 산출한다 — owner page 를 문서에서 찾지 못하면 그 프레임을 skip 한다(기본 사각형 fallback 없음). `points` 가 페이지 사각형 밖으로 나가도(§4.3) 프리뷰는 committed stroke 와 같은 사각형으로 잘린다.
-   - **ERASER 커서**: 위치 합성 함수 `pageLocalToContentPx(center, ownerPageOriginContentPx, dpi)` 로 중심을, `CoordinateSystem.emuToPixel(radiusEmu, dpi)` 로 지우개 반경(지우기 호출이 받는 바로 그 값)을 그대로 환산해 `drawCircle` (EraserCursorDefaults SSoT — 시각 원과 지우기 호출의 반경이 동일 값 소비로 일치, 획마다의 잉크 반폭 여유는 §4.5 판정 안)
+   - **ERASER 커서**: 위치 합성 함수 `PointPx.fromPageLocal(center, ownerPageOriginContentPx, dpi)` 로 중심을, `CoordinateSystem.emuToPixel(radiusEmu, dpi)` 로 지우개 반경(지우기 호출이 받는 바로 그 값)을 그대로 환산해 `drawCircle` (EraserCursorDefaults SSoT — 시각 원과 지우기 호출의 반경이 동일 값 소비로 일치, 획마다의 잉크 반폭 여유는 §4.5 판정 안)
 
 **좌표 변환 경로**:
 
@@ -719,7 +719,7 @@ fun InkPreviewLayer(
 | Page-local EMU → Page-local pixel | StrokePathGenerator 안 `CoordinateSystem.emuToPixel` | CoordinateSystem |
 | Page-local pixel → Content space pixel | `nativeCanvas.translate(ownerPageOriginContentPx.x, ownerPageOriginContentPx.y)` | `InputCoordinateResolver.pageOriginContentPx` |
 | owner page 사각형 clip rect (page-local EMU → pixel) | `PageSize.toRectEMU()` → `RectEMU.toMediaRectF(dpi)` (translate 뒤 `clipRect`) | committed clip 과 공유 — `DefaultPageRenderer` 의 page bounds clip 과 같은 산출점·같은 `dpi` |
-| ERASER 커서 중심(EMU) → Content space pixel | `pageLocalToContentPx(center, ownerPageOriginContentPx, dpi)` — 원점 가산과 환산을 한 번에 | 위치 합성 함수 + `InputCoordinateResolver.pageOriginContentPx` |
+| ERASER 커서 중심(EMU) → Content space pixel | `PointPx.fromPageLocal(center, ownerPageOriginContentPx, dpi)` — 원점 가산과 환산을 한 번에 | 위치 합성 함수 + `InputCoordinateResolver.pageOriginContentPx` |
 | ERASER 커서 반경(EMU) → pixel | `CoordinateSystem.emuToPixel(radiusEmu, dpi)` | CoordinateSystem, 중심과 같은 레이어 `dpi` |
 
 **GC 최적화**:
@@ -807,7 +807,7 @@ emu = CoordinateSystem.pixelToEMU(pixel: Float, dpi: Float)
 |-----------|------|------|
 | 원본 · LOD 상대 EMU → page-local 절대 EMU | `StrokePoints`(점 열) | 원점 + 상대를 `Long` 한 번 더하기 (I-SP2) |
 | 점 열 절대 EMU → Path pixel (PEN/HIGHLIGHTER/PRESSURE_PEN) | StrokePathGenerator | CoordinateSystem.emuToPixel SSoT 활용 |
-| 커서 중심 EMU → Content pixel (ERASER cursor) | 위치 합성 함수 `pageLocalToContentPx` (owner 페이지 원점 `pageOriginContentPx` · 레이어 `dpi`) | 내부적으로 CoordinateSystem.emuToPixel 호출 |
+| 커서 중심 EMU → Content pixel (ERASER cursor) | 위치 합성 함수 `PointPx.fromPageLocal` (owner 페이지 원점 `pageOriginContentPx` · 레이어 `dpi`) | 내부적으로 CoordinateSystem.emuToPixel 호출 |
 | 커서 반경 EMU → pixel (ERASER cursor) | CoordinateSystem.emuToPixel with 레이어 `dpi` | 중심과 **같은 dpi** 를 소비해야 커서 원 = 실제 지워지는 범위가 성립 |
 | baseWidth Points → pixel (선 굵기) | BrushPathBuilder.configureLivePaint | CoordinateSystem.pointToPixel SSoT 활용 |
 | 사용자 입력 화면 px → Page-local EMU | 입력 어댑터 EditorInputLayer (호출자) — [Renderer Spec](../renderer/renderer-spec.md) §11.9.2 의 역변환에 위임: 첫 점과 지우개 점은 `screenPixelToPageLocalEMU`(그 점의 hit page 기준), 펜 스트로크의 이후 점은 `screenPixelToOwnerPageLocalEMU`(첫 점 page 기준, clamp 없음 — §4.3) | 역변환 안에서 `TransformState.screenToContent` 뒤 `CoordinateSystem.pixelToEMU` 를 합성한다 — 손글씨 · 지우개 경로에서 어댑터는 `pixelToEMU` 를 직접 부르지 않는다. 어댑터의 입력 판정은 [Gesture Spec](../gesture/gesture-spec.md) §11.1 · §9.1, 배치는 [UI 조립 Spec](../ui-assembly/ui-assembly-spec.md) §14 |
@@ -853,7 +853,7 @@ val pageRenderer = DefaultPageRenderer(
 
 편집 스코프의 공유 의존 묶음(`EditorDependencies`)은 손글씨 렌더러를 담지 않는다 — 손글씨는 파이프라인 안에서만 그려지고, 실시간 preview 는 같은 `BrushPathBuilder` 로 따로 그린다(§5.5).
 
-**DPI 정합**: 렌더 시점 매체 문맥의 `dpi` 하나 → HandwritingRenderer 가 그 dpi 의 StrokePathGenerator 로 경로를, BrushPathBuilder 가 같은 dpi 로 Paint 를 만든다. 화면 매체의 dpi 는 콘텐츠 캔버스가 `DpiConstants.densityToDpi` 로 산출한다.
+**DPI 정합**: 렌더 시점 매체 문맥의 `dpi` 하나 → HandwritingRenderer 가 그 dpi 의 StrokePathGenerator 로 경로를, BrushPathBuilder 가 같은 dpi 로 Paint 를 만든다. 화면 매체의 dpi 는 콘텐츠 캔버스가 `ScreenDensity.dpi` 로 산출한다.
 
 ### 7.3 의존성 그래프 요약 [목표 설계]
 

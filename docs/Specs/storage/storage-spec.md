@@ -6,7 +6,7 @@
 |---|---|
 | Date | 2026-09-27 |
 | Status | Draft |
-| Scope | 저장·직렬화 구현 — 문서 저장소(생성 · 로드 · 저장 · 삭제)와 그 검증 게이트, 경로 기반 파일 연산과 원자 쓰기 · 원자 교체, 문서 예외의 발생과 매핑, 스레딩과 호출자 직렬화, 원자 쓰기의 소비자 목록, 로드 파이프라인(2.x 전체 읽기 · 3.0 지연 읽기), 획 · 이미지 원본 결선, 입력 견고성, 열린 3.0 컨테이너의 세션과 세션 본문 저장소. `.typen` wire 형식 자체는 [.typen 형식 Spec](../file-format/file-format-spec.md) 이 소유한다 |
+| Scope | 저장·직렬화 구현 — 문서 저장소(생성 · 로드 · 저장 · 삭제)와 그 검증 게이트, 경로 기반 파일 연산(`files` 모듈)과 원자 쓰기 · 원자 교체, 문서 예외의 발생과 매핑, 스레딩과 호출자 직렬화, 원자 쓰기의 소비자 목록, 로드 파이프라인(2.x 전체 읽기 · 3.0 지연 읽기), 획 · 이미지 원본 결선, 입력 견고성, 열린 3.0 컨테이너의 세션과 세션 본문 저장소. `.typen` wire 형식 자체는 [.typen 형식 Spec](../file-format/file-format-spec.md) 이 소유한다 |
 | Bounded Context | 저장·직렬화 (`core/storage`) — 문서 저장소 포트(`core/document/repository`)의 연산 계약을 함께 규정한다 |
 | Related | [.typen 형식 Spec](../file-format/file-format-spec.md), [Domain Model Spec](../domain-model/domain-model-spec.md), [Library Spec](../library/library-spec.md), [Editor Spec](../editor/editor-spec.md), [Image Spec](../image/image-spec.md), [UI 조립 Spec](../ui-assembly/ui-assembly-spec.md), [Export Spec](../export/export-spec.md), [Foundation Spec](../foundation/foundation-spec.md), [사용자 설정 Spec](../preferences/preferences-spec.md) |
 
@@ -31,7 +31,7 @@
 
 ## 1. Purpose 와 경계 [계약]
 
-코드 대응(대표 앵커 — 문서 저장소 · 파일 포트 · 직렬화 포트): `app/src/main/java/com/starpiece/typen/core/storage/repository/LocalDocumentRepository.kt:LocalDocumentRepository` · `app/src/main/java/com/starpiece/typen/core/storage/file/FileManager.kt:FileManager` · `app/src/main/java/com/starpiece/typen/core/storage/serializer/DocumentSerializer.kt:DocumentSerializer`
+코드 대응(대표 앵커 — 문서 저장소 · 파일 포트 · 직렬화 포트): `app/src/main/java/com/starpiece/typen/core/storage/repository/LocalDocumentRepository.kt:LocalDocumentRepository` · `app/src/main/java/com/starpiece/typen/files/FileManager.kt:FileManager` · `app/src/main/java/com/starpiece/typen/core/storage/serializer/DocumentSerializer.kt:DocumentSerializer`
 
 ### 1.1 목적 [계약]
 
@@ -41,11 +41,15 @@
 |---|---|---|
 | domain | `core/document/repository` | 문서 저장소 포트 — Android 비의존. 포트는 문서 모듈(`core/document`)에 있고 구현은 이 모듈이며, 연산 계약은 본 문서가 규정한다 |
 | data | `core/storage/repository` | 문서 저장소 구현 — 검증 게이트와 예외 매핑 |
-| data | `core/storage/file` | 경로 기반 파일 포트와 구현, 원자 교체 |
+| (모듈 밖) | `files` | 경로 기반 파일 연산의 포트(`FileManager`)와 구현, 원자 교체, 쓰기 실패의 공간 부족 판별 — 문서 형식과 경로 배치를 모르는 최상위 모듈이다. 그 연산 계약은 본 문서가 규정한다(§2.1 · §3 · §6) |
 | data | `core/storage/serializer` | 직렬화 포트, `.typen` 직렬화기(판 분기 파사드 · 2.x reader · 3.0 reader · 3.0 writer · 레코드 부호) · 형식 식별 · 형식 상수 · manifest 모델 |
 | data | `core/storage/session` | 열린 3.0 컨테이너의 세션(핸들 · 항목 색인 · 검증 읽기)과 세션 본문 저장소(§13) |
 
-코드 대응: `app/src/main/java/com/starpiece/typen/core/document/repository/DocumentRepository.kt:DocumentRepository` · `app/src/main/java/com/starpiece/typen/core/storage/file/LocalFileManager.kt:LocalFileManager` · `app/src/main/java/com/starpiece/typen/core/storage/serializer/typen/TypenDocumentSerializer.kt:TypenDocumentSerializer`
+파일 연산은 자기 예외(`FileOperationException` — 파일 없음 · 공간 부족 · 그 밖의 입출력 실패)를 던지고, 문서 저장소가 그것을 문서 예외로 바꾼다(§4.2). 바꾸는 규칙은 문서 예외 쪽의 `DocumentException.fromFileFailure` 한 곳이며 Library 가져오기도 같은 규칙을 쓴다([ADR-0328](../../Decisions/ADR-0328-줄바꿈은문서레이아웃에화면기하는viewport모듈에파일연산은files모듈에둔다.md)).
+
+다른 모듈은 이 하위 모듈(`document/storage`)의 코드를 쓰지 않고 문서 루트의 포트(`DocumentRepository` 등)로만 쓴다 — 이 경계는 구조 검사가 지키고 지금의 위반은 예외 목록에 있다([ADR-0321](../../Decisions/ADR-0321-앱패키지아래의폴더를모듈로삼고모듈안에서층을나눈다.md) 4항 · [ADR-0322](../../Decisions/ADR-0322-구조규칙은컴파일된클래스와import로검사하고위반은예외목록으로줄여간다.md)).
+
+코드 대응: `app/src/main/java/com/starpiece/typen/core/document/repository/DocumentRepository.kt:DocumentRepository` · `app/src/main/java/com/starpiece/typen/files/adapter/local/LocalFileManager.kt:LocalFileManager` · `app/src/main/java/com/starpiece/typen/core/storage/serializer/typen/TypenDocumentSerializer.kt:TypenDocumentSerializer`
 
 ### 1.2 경계와 범위 밖 [계약]
 
@@ -63,9 +67,9 @@
 | 단일 인스턴스 배선 · 앱 수명 스코프 | [Foundation Spec](../foundation/foundation-spec.md) §4.1 · §3 |
 | 예외를 사용자 문면으로 분류하기 | 호출자 — Import 는 [UI 조립 Spec](../ui-assembly/ui-assembly-spec.md) §8, Editor 로드 실패는 [UI 조립 Spec](../ui-assembly/ui-assembly-spec.md) §9.2, 자동 저장 실패는 [Editor Spec](../editor/editor-spec.md) §12.3 |
 
-이 모듈의 파일 연산은 파일 경로만 받는다. 사용자가 문서 선택기로 고른 외부 위치(SAF 문서)의 스트림을 여는 것은 이 모듈이 아니다 — Import 와 `.typen` · PDF 내보내기는 호출자가 연 스트림을 Library 가 받아 처리한다([Library Spec](../library/library-spec.md) §7 · §8).
+파일 연산은 파일 경로만 받는다. 사용자가 문서 선택기로 고른 외부 위치(SAF 문서)의 스트림을 여는 것은 이 모듈이 아니다 — Import 와 `.typen` · PDF 내보내기는 호출자가 연 스트림을 Library 가 받아 처리한다([Library Spec](../library/library-spec.md) §7 · §8).
 
-코드 대응: `app/src/main/java/com/starpiece/typen/core/storage/file/FileManager.kt:writeAtomic` · `app/src/main/java/com/starpiece/typen/data/library/LocalLibraryRepository.kt:importFromStream` · `app/src/main/java/com/starpiece/typen/data/library/LocalLibraryRepository.kt:exportToStream`
+코드 대응: `app/src/main/java/com/starpiece/typen/files/FileManager.kt:writeAtomic` · `app/src/main/java/com/starpiece/typen/data/library/LocalLibraryRepository.kt:importFromStream` · `app/src/main/java/com/starpiece/typen/data/library/LocalLibraryRepository.kt:exportToStream`
 
 ### 1.3 종단 시나리오 [계약]
 
@@ -87,9 +91,9 @@ sequenceDiagram
     S->>S: mimetype → media → 이미지 LOD → 페이지마다 획 본문 · 획 LOD → document.json → manifest.json
     S->>S: 원본마다 originOf — 메모리 원본은 부호화, 메모리에 없는 컨테이너 원본은 옛 항목 바이트를 옮긴다 (§8.2)
     F->>F: flush · 파일 내용 fsync · 스트림 닫기 (쓰기 · 동기화 실패는 공간 부족 / 입출력 실패로 분류)
-    F->>F: moveReplacingAtomically(임시 파일, path, 로깅 포트) — 목적지 원자 교체
-    F-->>R: 정상 복귀 (실패면 임시 파일을 지우고 예외)
-    R-->>C: 정상 복귀 (예외는 §4.2 로 사상)
+    F->>F: 임시 파일을 path 로 원자 교체 (rename — writeAtomic 과 moveReplacing 이 함께 쓰는 절차)
+    F-->>R: 정상 복귀 (실패면 임시 파일을 지우고 파일 연산 예외)
+    R-->>C: 정상 복귀 (파일 연산 예외는 문서 예외로 — §4.2)
 ```
 
 **로드 한 번** — 호출자(Editor 진입 호스트 · Library 저장소)가 경로와 열기 방식(편집 세션 `openDocument` · 단발 연산 `openForOperation`)을 고르고, 문서와 그 본문 저장소의 한 쌍(`OpenedDocument`)을 받는다.
@@ -117,17 +121,17 @@ sequenceDiagram
     Note over C: 재-layout 은 호출하는 쪽의 진입점이 한다 (Overview §5.2)
 ```
 
-코드 대응: `app/src/main/java/com/starpiece/typen/core/storage/repository/LocalDocumentRepository.kt:saveDocument` · `app/src/main/java/com/starpiece/typen/core/storage/repository/LocalDocumentRepository.kt:openDocument` · `app/src/main/java/com/starpiece/typen/core/storage/repository/LocalDocumentRepository.kt:openForOperation` · `app/src/main/java/com/starpiece/typen/core/storage/file/LocalFileManager.kt:writeAtomic` · `app/src/main/java/com/starpiece/typen/core/storage/file/LocalFileManager.kt:readFile` · `app/src/main/java/com/starpiece/typen/core/storage/serializer/typen/TypenDocumentSerializer.kt:serialize` · `app/src/main/java/com/starpiece/typen/core/storage/serializer/typen/TypenDocumentSerializer.kt:open`
+코드 대응: `app/src/main/java/com/starpiece/typen/core/storage/repository/LocalDocumentRepository.kt:saveDocument` · `app/src/main/java/com/starpiece/typen/core/storage/repository/LocalDocumentRepository.kt:openDocument` · `app/src/main/java/com/starpiece/typen/core/storage/repository/LocalDocumentRepository.kt:openForOperation` · `app/src/main/java/com/starpiece/typen/files/adapter/local/LocalFileManager.kt:writeAtomic` · `app/src/main/java/com/starpiece/typen/files/adapter/local/LocalFileManager.kt:readFile` · `app/src/main/java/com/starpiece/typen/core/storage/serializer/typen/TypenDocumentSerializer.kt:serialize` · `app/src/main/java/com/starpiece/typen/core/storage/serializer/typen/TypenDocumentSerializer.kt:open`
 
 ---
 
 ## 2. 공개 인터페이스 [계약]
 
-코드 대응(대표 앵커 — 문서 저장소 포트 · 파일 포트): `app/src/main/java/com/starpiece/typen/core/document/repository/DocumentRepository.kt:DocumentRepository` · `app/src/main/java/com/starpiece/typen/core/storage/file/FileManager.kt:FileManager`
+코드 대응(대표 앵커 — 문서 저장소 포트 · 파일 포트): `app/src/main/java/com/starpiece/typen/core/document/repository/DocumentRepository.kt:DocumentRepository` · `app/src/main/java/com/starpiece/typen/files/FileManager.kt:FileManager`
 
 ### 2.1 Inbound — 제공하는 API [계약]
 
-문서 저장소의 소비자는 Library 저장소(생성 · 삭제 · 편집 저장 · Import 등재 쓰기, 단발 연산 열기 — 이름 변경 · Import 선검증 · 썸네일 확보 · PDF 내보내기)와 Editor 진입 호스트(편집 세션 열기)다. 파일 포트는 문서 저장소 · 인덱스 저장소 · 저장 실패 마커 저장소 · 복구 사이드카 저장소 · 뷰포트 앵커 사이드카 저장소가 받고, Library 저장소는 구현 타입을 직접 받는다(경로 조립). 모든 구현은 DI 가 앱 수명 단일 인스턴스로 결선한다.
+문서 저장소의 소비자는 Library 저장소(생성 · 삭제 · 편집 저장 · Import 등재 쓰기, 단발 연산 열기 — 이름 변경 · Import 선검증 · 썸네일 확보 · PDF 내보내기)와 Editor 진입 호스트(편집 세션 열기)다. 파일 포트는 문서 저장소 · Library 저장소 · 인덱스 저장소 · 저장 실패 마커 저장소 · 복구 사이드카 저장소 · 뷰포트 앵커 사이드카 저장소 · 페이지 배열 축 사이드카 저장소 · 썸네일 수명 부품이 받는다. 경로 배치는 Library 의 `LibraryFiles` 가 정한다(INV-ST6). 모든 구현은 DI 가 앱 수명 단일 인스턴스로 결선한다.
 
 | API | 계약 요약 | 코드 대응 |
 |---|---|---|
@@ -136,12 +140,14 @@ sequenceDiagram
 | `DocumentRepository.openForOperation(path)` (suspend) | `openDocument` 와 같되 **단발 연산** 저장소를 돌려준다 — 읽은 원본을 남기지 않고, 페이지 순서로 도는 연산을 위해 마지막으로 읽은 본문 항목 하나만 둔다(§13.2). Library 의 이름 변경 · Import 선검증 · 썸네일 확보 · PDF 내보내기가 쓴다 | `app/src/main/java/com/starpiece/typen/core/document/repository/DocumentRepository.kt:openForOperation` · `app/src/main/java/com/starpiece/typen/core/storage/repository/LocalDocumentRepository.kt:openForOperation` |
 | `DocumentRepository.saveDocument(document, origins, path)` (suspend) | 관계 불변식을 검증한 뒤 원자 쓰기로 경로에 `.typen` 4.1 을 쓴다(§6.1). 획 · 이미지 원본은 `origins`(그 문서의 원본 출처)에서 얻는다 — 메모리 원본은 부호화하고 메모리에 없는 컨테이너 원본은 옛 항목 바이트를 옮긴다(§8.2 · INV-ST15). 원본을 얻을 수 없으면 `BodyUnavailableException` 이 writer 예외로 나간다. 재결선은 하지 않는다(호출자 몫 — §13.3). 정상 복귀는 목적지가 새 내용으로 교체됐다는 뜻이다. 실패는 `InvalidDocumentException` · `SerializationException`(직렬화 실패 · 런타임 예외) · `InsufficientStorageException`(쓰기가 공간 부족으로 실패) · 도메인 `IOException`(그 밖의 쓰기 · 이동 실패) 으로만 나가며, 실패하면 목적지는 이전 상태 그대로다(§3 INV-ST3 · INV-ST10). 취소는 문서 예외로 바뀌지 않고 그대로 전파된다 — 쓰기 · 교체가 끝난 뒤 관측된 취소도 취소다(INV-ST11) | `app/src/main/java/com/starpiece/typen/core/document/repository/DocumentRepository.kt:saveDocument` · `app/src/main/java/com/starpiece/typen/core/storage/repository/LocalDocumentRepository.kt:saveDocument` |
 | `DocumentRepository.deleteDocument(path)` (suspend) | 경로의 파일을 지운다 — 없으면 `FileNotFoundException`, 그 밖의 실패는 도메인 `IOException`. 취소는 그대로 전파된다(INV-ST11) | `app/src/main/java/com/starpiece/typen/core/document/repository/DocumentRepository.kt:deleteDocument` · `app/src/main/java/com/starpiece/typen/core/storage/repository/LocalDocumentRepository.kt:deleteDocument` |
-| `FileManager.writeAtomic(path, writer)` (suspend) | writer 가 쓴 바이트로 목적지를 원자 교체한다(§6.1 · INV-ST1 ~ INV-ST3). writer 는 일반 함수이며, writer 에 넘긴 스트림은 콜백이 끝나면 이 연산이 닫는다. 쓰기 · 동기화 단계의 표준 입출력 실패는 공간 부족이면 `InsufficientStorageException`, 그 밖이면 도메인 `IOException` 으로 분류해 내보낸다(INV-ST10) | `app/src/main/java/com/starpiece/typen/core/storage/file/FileManager.kt:writeAtomic` · `app/src/main/java/com/starpiece/typen/core/storage/file/LocalFileManager.kt:writeAtomic` |
-| `FileManager.readFile(path, reader)` (suspend) | 경로가 존재하는 일반 파일인지 확인한 뒤 reader 에 그 파일을 넘기고 reader 의 반환값을 돌려준다 — 3.0 reader 는 파일을 ZipFile 로 열어 중앙 디렉터리로 항목을 찾는다. reader 가 연 자원은 reader 가 돌려준 값이 소유한다(열린 문서의 세션). 예외 사상은 §4.2 | `app/src/main/java/com/starpiece/typen/core/storage/file/FileManager.kt:readFile` · `app/src/main/java/com/starpiece/typen/core/storage/file/LocalFileManager.kt:readFile` |
-| `FileManager.deleteFile(path)` (suspend) | 일반 파일 하나를 지운다 — 디렉터리는 지우지 않는다 | `app/src/main/java/com/starpiece/typen/core/storage/file/FileManager.kt:deleteFile` · `app/src/main/java/com/starpiece/typen/core/storage/file/LocalFileManager.kt:deleteFile` |
-| `FileManager.fileExists(path)` (suspend) | 경로가 존재하는 일반 파일이면 `true`, 디렉터리 · 부재는 `false`. 취소 외에는 예외가 없다 | `app/src/main/java/com/starpiece/typen/core/storage/file/FileManager.kt:fileExists` · `app/src/main/java/com/starpiece/typen/core/storage/file/LocalFileManager.kt:fileExists` |
-| `LocalFileManager.getDefaultDirectory()` · `generateLibraryFileName(id)` · `getAbsolutePath(fileName)` | 라이브러리 디렉터리 · 본문 파일 이름 · 라이브러리 디렉터리 아래 절대 경로(§3 INV-ST6). 파일 포트에 없는 구현 전용 함수다 | `app/src/main/java/com/starpiece/typen/core/storage/file/LocalFileManager.kt:getDefaultDirectory` · `app/src/main/java/com/starpiece/typen/core/storage/file/LocalFileManager.kt:generateLibraryFileName` · `app/src/main/java/com/starpiece/typen/core/storage/file/LocalFileManager.kt:getAbsolutePath` |
-| `moveReplacingAtomically(src, dst, logger)` | 원자 교체의 단일 정의(§3 INV-ST1). 원자 이동 미지원으로 일반 이동에 폴백하면 받은 로깅 포트로 경고를 남긴다. 이동 실패는 표준 입출력 예외로 던지며 처분은 호출자 몫이다 — 원자 쓰기는 도메인 `IOException` 으로 감싸고, 썸네일 교체는 흡수한다(§6.3) | `app/src/main/java/com/starpiece/typen/core/storage/file/AtomicFileMove.kt:moveReplacingAtomically` |
+| `FileManager.writeAtomic(path, writer)` (suspend) | writer 가 쓴 바이트로 목적지를 원자 교체한다(§6.1 · INV-ST1 ~ INV-ST3). writer 는 일반 함수이며, writer 에 넘긴 스트림은 콜백이 끝나면 이 연산이 닫는다. 쓰기 · 동기화 단계의 표준 입출력 실패는 공간 부족이면 `FileOperationException.NoSpace`, 그 밖이면 `FileOperationException.Failed` 로 분류해 내보낸다(INV-ST10). 부모 디렉터리 생성 · 이동 실패는 `Failed` 다 | `app/src/main/java/com/starpiece/typen/files/FileManager.kt:writeAtomic` · `app/src/main/java/com/starpiece/typen/files/adapter/local/LocalFileManager.kt:writeAtomic` |
+| `FileManager.readFile(path, reader)` (suspend) | 경로가 존재하는 일반 파일인지 확인한 뒤 reader 에 그 파일을 넘기고 reader 의 반환값을 돌려준다 — 3.0 reader 는 파일을 ZipFile 로 열어 중앙 디렉터리로 항목을 찾는다. reader 가 연 자원은 reader 가 돌려준 값이 소유한다(열린 문서의 세션). 예외 사상은 §4.2 — reader 안의 표준 입출력 예외만 파일 연산 예외로 바꾸고 그 밖은 그대로 지나간다 | `app/src/main/java/com/starpiece/typen/files/FileManager.kt:readFile` · `app/src/main/java/com/starpiece/typen/files/adapter/local/LocalFileManager.kt:readFile` |
+| `FileManager.deleteFile(path)` (suspend) | 일반 파일 하나를 지운다 — 디렉터리는 지우지 않는다. 없으면 `FileOperationException.NotFound`, 그 밖의 실패는 `Failed` | `app/src/main/java/com/starpiece/typen/files/FileManager.kt:deleteFile` · `app/src/main/java/com/starpiece/typen/files/adapter/local/LocalFileManager.kt:deleteFile` |
+| `FileManager.fileExists(path)` (suspend) | 경로가 존재하는 일반 파일이면 `true`, 디렉터리 · 부재는 `false`. 취소 외에는 예외가 없다 | `app/src/main/java/com/starpiece/typen/files/FileManager.kt:fileExists` · `app/src/main/java/com/starpiece/typen/files/adapter/local/LocalFileManager.kt:fileExists` |
+| `FileManager.moveReplacing(src, dst)` (suspend) | 원자 교체(§3 INV-ST1) — 원자 쓰기의 마지막 단계와 같은 절차다. 원자 이동 미지원으로 일반 이동에 폴백하면 경고 로그를 남긴다. 이동 실패는 `FileOperationException.Failed`(원인 보존)이며 처분은 호출자 몫이다 — 썸네일 교체는 흡수한다(§6.3) | `app/src/main/java/com/starpiece/typen/files/FileManager.kt:moveReplacing` · `app/src/main/java/com/starpiece/typen/files/adapter/local/LocalFileManager.kt:moveReplacing` |
+| `StorageFailureClassifier.isNoSpaceLeft(failure)` · `causeChain(failure)` · `classifyWrite(path, failure)` | 쓰기 실패의 공간 부족 판별 · 원인 사슬 순회 · 원자 쓰기의 쓰기 실패 분류(INV-ST10). 원자 쓰기와 Library 가져오기(스테이징 복사 · 본문 실패 판정)가 같은 규칙을 쓴다 | `app/src/main/java/com/starpiece/typen/files/StorageFailureClassifier.kt:StorageFailureClassifier` · `app/src/main/java/com/starpiece/typen/files/adapter/local/AndroidStorageFailureClassifier.kt:AndroidStorageFailureClassifier` |
+| `LibraryFiles.getDefaultDirectory()` · `generateLibraryFileName(id)` · `getAbsolutePath(fileName)` | 라이브러리 디렉터리 · 본문 파일 이름 · 라이브러리 디렉터리 아래 절대 경로(§3 INV-ST6). Library 의 코드이며 파일 연산은 이것을 모른다 | `app/src/main/java/com/starpiece/typen/data/library/LibraryFiles.kt:getDefaultDirectory` · `app/src/main/java/com/starpiece/typen/data/library/LibraryFiles.kt:generateLibraryFileName` · `app/src/main/java/com/starpiece/typen/data/library/LibraryFiles.kt:getAbsolutePath` |
+| `DocumentException.fromFileFailure(failure)` | 파일 연산 예외를 문서 예외로 바꾸는 규칙의 한 곳(§4.2) — `NotFound` → 도메인 `FileNotFoundException`, `NoSpace` → `InsufficientStorageException`, `Failed` → 도메인 `IOException`. 메시지는 옮기고, 원인은 파일 연산 예외가 아닌 그 아래의 첫 원인이다(§4.3). Document Model 의 코드다 | `app/src/main/java/com/starpiece/typen/document/DocumentException.kt:fromFileFailure` |
 | `JsonFlowFragmentCodec.encode(fragment)` · `decode(encoded)` (포트 `FlowFragmentCodec` 구현) | 클립보드 앱 전용 표현 — 흐름 조각([Editor Spec](../editor/editor-spec.md) §37)을 wire `{"version":1,"fragment":…}` 문자열로. Json 설정은 `.typen` 정본 설정(모르는 키 무시 · `type` discriminator)을 재사용해 수식 조각이 `.typen` 수식 Run 과 같은 스키마다. 해독은 예외를 내지 않는다 — 잘못된 JSON · 다른 판 · 조각 불변식 위반 · 재귀 한계(깊은 중첩)는 `null`(평문 붙여넣기로 강등), 해독한 수식의 조판 결과가 형상 검사([Formula Spec](../formula/formula-spec.md) FML-INV18)에 어긋나면 그 결과만 버린다. 클립 표현 판은 `.typen` 형식 판과 독립이다([ADR-0293](../../Decisions/ADR-0293-수식이섞인선택의앱전용표현은클립설명의extras에싣는다.md) · [ADR-0296](../../Decisions/ADR-0296-붙여넣기표현의조판결과는해독때구조를검사하고어긋난결과만버려다시조판한다.md)) | `app/src/main/java/com/starpiece/typen/core/storage/serializer/clipboard/JsonFlowFragmentCodec.kt:JsonFlowFragmentCodec` |
 
 직렬화기(`DocumentSerializer` 와 그 `.typen` 구현 · 형식 식별 · 형식 상수)도 이 모듈의 코드이지만, 그 진입 표면과 wire 의미는 [.typen 형식 Spec](../file-format/file-format-spec.md) §13.1 이 규정하므로 위 표에 다시 적지 않는다. 본 문서는 그 표면의 스트림 소유권(§3 INV-ST5) · 예외(§4 · §7.1) · 스레딩(§5) · 원본 결선(§8) · 메모리 거동(§9) · 세션(§13)만 덧붙인다. 세션 본문 저장소는 Domain 포트(`BodyStore` — 조회 · 고정 · 적재 · 출처 · 보유 공유, [Domain Model Spec](../domain-model/domain-model-spec.md) §12)의 Data 구현이며, 소비자는 그 포트로만 쓴다(§13).
@@ -162,7 +168,7 @@ DI 결선: `app/src/main/java/com/starpiece/typen/di/DataModule.kt:dataModule`
 | wire 형식의 진입 표면 — `serialize` · `open` · `openForRecovery` · 형식 식별 · 형식 상수 · manifest 모델 | [.typen 형식 Spec](../file-format/file-format-spec.md) §13.1 (wire 의미 — 코드는 이 모듈) | `app/src/main/java/com/starpiece/typen/core/storage/serializer/typen/TypenDocumentSerializer.kt:TypenDocumentSerializer` · `app/src/main/java/com/starpiece/typen/core/storage/serializer/typen/FormatDetector.kt:FormatDetector` · `app/src/main/java/com/starpiece/typen/core/storage/serializer/typen/TypenFormat.kt:TypenFormat` · `app/src/main/java/com/starpiece/typen/core/storage/serializer/typen/TypenManifest.kt:TypenManifest` |
 | 단일 인스턴스 배선 | [Foundation Spec](../foundation/foundation-spec.md) §4.1 | `app/src/main/java/com/starpiece/typen/di/DataModule.kt:dataModule` |
 | 앱의 판 — 직렬화기가 manifest 의 `appVersion` 에 적는다. 생성자가 기본값 없이 받고 DI 가 앱의 판을 넘긴다. 이 모듈은 앱의 빌드 값을 읽지 않는다 | [.typen 형식 Spec](../file-format/file-format-spec.md) §5 (필드의 의미) | `app/src/main/java/com/starpiece/typen/core/storage/serializer/typen/TypenDocumentSerializer.kt:TypenDocumentSerializer` · `app/src/main/java/com/starpiece/typen/di/DataModule.kt:dataModule` |
-| 로깅 포트 `Logger` — 파일 연산(원자 이동 포함)과 문서 직렬화기(3.0 writer · 두 reader · 컨테이너 세션 · 세션 본문 저장소)가 받는다. DI 가 만드는 파일 연산 · 직렬화기는 생성자 기본값이 무동작 구현이고, 그 안의 구성요소는 소유자에게서 기본값 없이 받는다 | [Foundation Spec](../foundation/foundation-spec.md) §5.3 · §3 FND-INV7 | `app/src/main/java/com/starpiece/typen/platform/logging/api/Logger.kt:Logger` · `app/src/main/java/com/starpiece/typen/core/storage/file/LocalFileManager.kt:LocalFileManager` · `app/src/main/java/com/starpiece/typen/core/storage/serializer/typen/TypenDocumentSerializer.kt:TypenDocumentSerializer` · `app/src/main/java/com/starpiece/typen/core/storage/session/ContainerSession.kt:ContainerSession` |
+| 로깅 포트 `Logger` — 파일 연산(원자 이동 포함)과 문서 직렬화기(3.0 writer · 두 reader · 컨테이너 세션 · 세션 본문 저장소)가 받는다. 파일 연산과 직렬화기는 생성자 기본값 없이 받고 DI 결선이 실 구현을 넘기며, 그 안의 구성요소는 소유자에게서 기본값 없이 받는다 | [Foundation Spec](../foundation/foundation-spec.md) §5.3 · §3 FND-INV7 | `app/src/main/java/com/starpiece/typen/platform/logging/api/Logger.kt:Logger` · `app/src/main/java/com/starpiece/typen/files/adapter/local/LocalFileManager.kt:LocalFileManager` · `app/src/main/java/com/starpiece/typen/core/storage/serializer/typen/TypenDocumentSerializer.kt:TypenDocumentSerializer` · `app/src/main/java/com/starpiece/typen/core/storage/session/ContainerSession.kt:ContainerSession` |
 
 ---
 
@@ -170,16 +176,16 @@ DI 결선: `app/src/main/java/com/starpiece/typen/di/DataModule.kt:dataModule`
 
 | ID | 규칙 | 코드 대응 |
 |---|---|---|
-| INV-ST1 | **목적지는 rename 한 번으로 교체된다.** 원자 쓰기는 내용을 `cacheDir/typen-tmp/{UUID}.tmp` 에 모두 쓴 뒤 목적지로 옮기며, 이동은 원자 이동과 기존 파일 교체(`ATOMIC_MOVE` · `REPLACE_EXISTING`)를 먼저 시도한다. 이 정상 경로에서 목적지를 읽는 쪽은 어느 시점에도 빈 파일이나 일부만 쓰인 파일을 보지 않는다 — 이전 내용 전체 또는 새 내용 전체만 보인다. 파일시스템이 원자 이동을 지원하지 않으면 원자성이 없는 교체 이동으로 물러서며(경고 로그) 그 경로는 원자성을 보장하지 않는다. 원자 교체의 정의는 한 함수이며 원자 쓰기와 썸네일 교체가 공유한다(§6) | `app/src/main/java/com/starpiece/typen/core/storage/file/AtomicFileMove.kt:moveReplacingAtomically` · `app/src/main/java/com/starpiece/typen/core/storage/file/LocalFileManager.kt:newTmpFile` · `app/src/test/java/com/starpiece/typen/core/storage/file/LocalFileManagerTest.kt:writeAtomic_path_concurrentReads_neverObserveEmptyOrPartialContent` |
-| INV-ST2 | **내구성은 파일 내용 한 번의 fsync 로 한정된다.** writer 가 반환한 뒤, 임시 파일 스트림을 닫기 전에 flush 와 파일 서술자 동기화를 한 번 하고 그다음에 이동한다(플랫폼 AtomicFile 의 쓰기 마무리와 같은 순서). 이동 결과인 디렉터리 엔트리는 동기화하지 않는다 — 보장은 "이동이 성공했다면 그 내용은 이미 디스크에 있다" 까지다([ADR-0047](../../Decisions/ADR-0047-writeAtomic전역fsync내구성계약.md)). 동기화 실패는 쓰기 단계의 다른 표준 입출력 실패와 같은 분류를 탄다(INV-ST10). 이 보장은 원자 쓰기의 전 소비자(§6.2)에 같게 적용되고, 원자 교체만 쓰는 썸네일(§6.3)에는 적용되지 않는다 | `app/src/main/java/com/starpiece/typen/core/storage/file/LocalFileManager.kt:writeAtomic` · `app/src/test/java/com/starpiece/typen/core/storage/file/LocalFileManagerTest.kt:writeAtomic_fdSyncIsCalledAfterWriterInsideUseBlockBeforeMove` |
-| INV-ST3 | **실패하면 목적지는 바뀌지 않고 임시 파일은 최선 노력으로 지운다.** writer 예외 · 쓰기 · 동기화 실패 · 이동 실패 어느 경우든 목적지는 이전 상태 그대로다(없었다면 만들어지지 않는다). 이동이 성공하지 않은 모든 경로에서 임시 파일 삭제를 시도하며, 삭제가 실패해도 로그만 남기고 새 예외를 만들지 않는다 | `app/src/main/java/com/starpiece/typen/core/storage/file/LocalFileManager.kt:writeAtomic` · `app/src/test/java/com/starpiece/typen/core/storage/file/LocalFileManagerTest.kt:writeAtomic_path_writerThrows_deletesTmpAndDoesNotCreateTarget` |
+| INV-ST1 | **목적지는 rename 한 번으로 교체된다.** 원자 쓰기는 내용을 `cacheDir/typen-tmp/{UUID}.tmp` 에 모두 쓴 뒤 목적지로 옮기며, 이동은 원자 이동과 기존 파일 교체(`ATOMIC_MOVE` · `REPLACE_EXISTING`)를 먼저 시도한다. 이 정상 경로에서 목적지를 읽는 쪽은 어느 시점에도 빈 파일이나 일부만 쓰인 파일을 보지 않는다 — 이전 내용 전체 또는 새 내용 전체만 보인다. 파일시스템이 원자 이동을 지원하지 않으면 원자성이 없는 교체 이동으로 물러서며(경고 로그) 그 경로는 원자성을 보장하지 않는다. 원자 교체의 정의는 한 함수이며 원자 쓰기와 썸네일 교체가 공유한다(§6) | `app/src/main/java/com/starpiece/typen/core/storage/file/AtomicFileMove.kt:moveReplacingAtomically` · `app/src/main/java/com/starpiece/typen/files/adapter/local/LocalFileManager.kt:newTmpFile` · `app/src/test/java/com/starpiece/typen/core/storage/file/LocalFileManagerTest.kt:writeAtomic_path_concurrentReads_neverObserveEmptyOrPartialContent` |
+| INV-ST2 | **내구성은 파일 내용 한 번의 fsync 로 한정된다.** writer 가 반환한 뒤, 임시 파일 스트림을 닫기 전에 flush 와 파일 서술자 동기화를 한 번 하고 그다음에 이동한다(플랫폼 AtomicFile 의 쓰기 마무리와 같은 순서). 이동 결과인 디렉터리 엔트리는 동기화하지 않는다 — 보장은 "이동이 성공했다면 그 내용은 이미 디스크에 있다" 까지다([ADR-0047](../../Decisions/ADR-0047-writeAtomic전역fsync내구성계약.md)). 동기화 실패는 쓰기 단계의 다른 표준 입출력 실패와 같은 분류를 탄다(INV-ST10). 이 보장은 원자 쓰기의 전 소비자(§6.2)에 같게 적용되고, 원자 교체만 쓰는 썸네일(§6.3)에는 적용되지 않는다 | `app/src/main/java/com/starpiece/typen/files/adapter/local/LocalFileManager.kt:writeAtomic` · `app/src/test/java/com/starpiece/typen/core/storage/file/LocalFileManagerTest.kt:writeAtomic_fdSyncIsCalledAfterWriterInsideUseBlockBeforeMove` |
+| INV-ST3 | **실패하면 목적지는 바뀌지 않고 임시 파일은 최선 노력으로 지운다.** writer 예외 · 쓰기 · 동기화 실패 · 이동 실패 어느 경우든 목적지는 이전 상태 그대로다(없었다면 만들어지지 않는다). 이동이 성공하지 않은 모든 경로에서 임시 파일 삭제를 시도하며, 삭제가 실패해도 로그만 남기고 새 예외를 만들지 않는다 | `app/src/main/java/com/starpiece/typen/files/adapter/local/LocalFileManager.kt:writeAtomic` · `app/src/test/java/com/starpiece/typen/core/storage/file/LocalFileManagerTest.kt:writeAtomic_path_writerThrows_deletesTmpAndDoesNotCreateTarget` |
 | INV-ST4 | **검증 게이트.** 문서 저장소는 저장 전에 관계 불변식 검증을 통과한 문서만 직렬화한다 — 위반이면 파일을 건드리지 않고 `InvalidDocumentException` 을 던진다. 표준 읽기는 직렬화기 안에서 마지막 단계로 같은 검증을 하고, 문서 저장소가 반환 전에 한 번 더 검증한다 — 현행 직렬화기 조합에서는 뒤의 검증이 실패하는 경로가 없다. 검증 없이 쓰는 직렬화 호출과 검증을 생략하는 복구 읽기는 호출 지점이 고정돼 있다 — 직렬화는 문서 저장소(검증 뒤)와 복구 사이드카 저장소 두 곳, 복구 읽기는 복구 사이드카 저장소 한 곳이며, 구조 게이트 테스트가 생산 코드에서 그 밖의 실호출이 없음을 검사한다([ADR-0044](../../Decisions/ADR-0044-복구전용검증우회read표면격리.md)) | `app/src/main/java/com/starpiece/typen/core/storage/repository/LocalDocumentRepository.kt:saveDocument` · `app/src/main/java/com/starpiece/typen/core/storage/serializer/typen/TypenDocumentSerializer.kt:open` · `app/src/main/java/com/starpiece/typen/core/storage/serializer/typen/TypenDocumentSerializer.kt:openForRecovery` · `source-gate/src/test/kotlin/com/starpiece/typen/sourcegate/RecoverySnapshotCallSiteGateTest.kt` |
 | INV-ST5 | **스트림은 연 쪽이 닫는다.** 파일 연산은 자기가 연 스트림을 콜백이 끝나면 닫으며, 콜백은 받은 스트림을 닫지 않는다. 직렬화기와 형식 식별은 받은 스트림을 닫지 않는다 — 안에서 만든 ZIP 스트림은 하위 스트림을 닫지 않는 래퍼 위에 얹어 자기만 닫는다 | `app/src/main/java/com/starpiece/typen/core/storage/serializer/DocumentSerializer.kt:DocumentSerializer` · `app/src/main/java/com/starpiece/typen/core/storage/serializer/typen/io/NoCloseOutputStream.kt:NoCloseOutputStream` · `app/src/main/java/com/starpiece/typen/core/storage/serializer/typen/io/NoCloseInputStream.kt:NoCloseInputStream` · `app/src/test/java/com/starpiece/typen/core/storage/file/LocalFileManagerTest.kt:writeAtomic_path_outputStreamIsClosedAfterCallback` |
-| INV-ST6 | **경로와 이름.** 라이브러리 디렉터리는 `filesDir/library` 이며 구현이 그 값을 처음 쓸 때(디렉터리 조회 · 절대 경로 조립) 만든다. 본문 파일 이름은 `{id}.typen`, 절대 경로는 라이브러리 디렉터리 아래로 조립한다. 원자 쓰기의 임시 파일은 호출마다 새 UUID 이름을 받아 동시 쓰기끼리 겹치지 않는다. 세 보조 함수는 파일 포트에 없고 구현 클래스에만 있어 — Library 저장소는 구현 타입을 주입받고, 인덱스 · 마커 · 복구 사이드카 · 뷰포트 앵커 사이드카 · 페이지 배열 축 사이드카 저장소는 디렉터리 제공 함수(복구 사이드카는 본문 파일 이름 함수도)를 배선에서 구현 타입으로부터 받는다. 인덱스 파일 경로도 인덱스 저장소가 받은 디렉터리 제공 함수에서 파생한다([Library Spec](../library/library-spec.md) §4) | `app/src/main/java/com/starpiece/typen/core/storage/file/LocalFileManager.kt:getDefaultDirectory` · `app/src/main/java/com/starpiece/typen/core/storage/file/LocalFileManager.kt:generateLibraryFileName` · `app/src/main/java/com/starpiece/typen/core/storage/file/LocalFileManager.kt:getAbsolutePath` · `app/src/main/java/com/starpiece/typen/core/storage/file/LocalFileManager.kt:tmpDir` · `app/src/main/java/com/starpiece/typen/di/DataModule.kt:dataModule` |
-| INV-ST7 | **원자성은 경로 목적지에만 성립한다.** 파일 포트는 경로만 받는다. 사용자가 고른 외부 위치로 나가는 `.typen` 내보내기는 이 모듈의 원자 쓰기를 거치지 않는 바이트 복사이며 원자성이 없다([Library Spec](../library/library-spec.md) §8.1) | `app/src/main/java/com/starpiece/typen/core/storage/file/FileManager.kt:FileManager` · `app/src/main/java/com/starpiece/typen/data/library/LocalLibraryRepository.kt:exportToStream` |
+| INV-ST6 | **경로와 이름.** 라이브러리 디렉터리는 `filesDir/library` 이며 `LibraryFiles` 가 그 값을 처음 쓸 때(디렉터리 조회 · 절대 경로 조립) 만든다. 본문 파일 이름은 `{id}.typen`, 절대 경로는 라이브러리 디렉터리 아래로 조립한다. 이 배치는 Library 가 정한다 — 파일 연산은 경로 배치와 문서 형식을 모르고 받은 경로만 쓴다. 원자 쓰기의 임시 파일은 호출마다 새 UUID 이름을 받아 동시 쓰기끼리 겹치지 않는다. Library 저장소는 `LibraryFiles` 를 주입받고, 인덱스 · 마커 · 복구 사이드카 · 뷰포트 앵커 사이드카 · 페이지 배열 축 사이드카 저장소는 디렉터리 제공 함수(복구 사이드카는 본문 파일 이름 함수도)를 배선에서 `LibraryFiles` 로부터 받는다. 인덱스 파일 경로도 인덱스 저장소가 받은 디렉터리 제공 함수에서 파생한다([Library Spec](../library/library-spec.md) §4) | `app/src/main/java/com/starpiece/typen/data/library/LibraryFiles.kt:getDefaultDirectory` · `app/src/main/java/com/starpiece/typen/data/library/LibraryFiles.kt:generateLibraryFileName` · `app/src/main/java/com/starpiece/typen/data/library/LibraryFiles.kt:getAbsolutePath` · `app/src/main/java/com/starpiece/typen/files/adapter/local/LocalFileManager.kt:tmpDir` · `app/src/main/java/com/starpiece/typen/di/DataModule.kt:dataModule` |
+| INV-ST7 | **원자성은 경로 목적지에만 성립한다.** 파일 포트는 경로만 받는다. 사용자가 고른 외부 위치로 나가는 `.typen` 내보내기는 이 모듈의 원자 쓰기를 거치지 않는 바이트 복사이며 원자성이 없다([Library Spec](../library/library-spec.md) §8.1) | `app/src/main/java/com/starpiece/typen/files/FileManager.kt:FileManager` · `app/src/main/java/com/starpiece/typen/data/library/LocalLibraryRepository.kt:exportToStream` |
 | INV-ST8 | (폐기 — INV-ST10 이 대체, [ADR-0190](../../Decisions/ADR-0190-원자쓰기의공간부족을실제쓰기실패로판별.md)) | — |
 | INV-ST9 | (폐기 — 글꼴 직렬화기가 domain 으로 옮겨 계층 경계 예외가 사라졌다. 글꼴 이름 해석 규칙은 wire 의미라 [.typen 형식 Spec](../file-format/file-format-spec.md) §6.5 의 글꼴 필드 설명이 소유한다) | — |
-| INV-ST10 | **쓰기 · 동기화 실패는 실제 실패로 분류한다 — 여유 공간을 미리 조회하지 않는다.** 원자 쓰기는 임시 파일 열기 · writer · flush · 동기화에서 난 표준 입출력 예외를 도메인 예외로 바꿔 내보낸다 — 원인 사슬에 errno 가 `ENOSPC` · `EDQUOT` 인 원소가 있거나(errno 원소는 errno 로만 판정) 그 밖 원소의 메시지에 같은 토큰이 있으면 `InsufficientStorageException`, 아니면 도메인 `IOException` 이며 둘 다 원인을 보존한다. 판별이 안 되면 도메인 `IOException` 이다. 여유 공간을 따로 조회하지 않으므로 공간이 충분한 쓰기는 공간 부족으로 실패하지 않는다 — 문서 크기는 스트림 직렬화라 쓰기 전에 알 수 없고, 쓰기 뒤 조회는 임시 파일이 이미 차지한 공간을 뺀 여유와 비교하게 된다([ADR-0190](../../Decisions/ADR-0190-원자쓰기의공간부족을실제쓰기실패로판별.md)). writer 가 던진 문서 예외 · 런타임 예외는 분류하지 않고 그대로 나간다 | `app/src/main/java/com/starpiece/typen/core/storage/file/StorageFailures.kt:classifyWriteFailure` · `app/src/main/java/com/starpiece/typen/core/storage/file/StorageFailures.kt:isNoSpaceLeft` · `app/src/main/java/com/starpiece/typen/core/storage/file/LocalFileManager.kt:writeAtomic` · `app/src/test/java/com/starpiece/typen/core/storage/file/LocalFileManagerTest.kt:writeAtomic_writerThrowsErrnoNoSpace_classifiedAsInsufficientStorage` · `app/src/test/java/com/starpiece/typen/core/storage/file/StorageFailuresTest.kt` |
+| INV-ST10 | **쓰기 · 동기화 실패는 실제 실패로 분류한다 — 여유 공간을 미리 조회하지 않는다.** 원자 쓰기는 임시 파일 열기 · writer · flush · 동기화에서 난 표준 입출력 예외를 파일 연산 예외로 바꿔 내보낸다 — 원인 사슬에 errno 가 `ENOSPC` · `EDQUOT` 인 원소가 있거나(errno 원소는 errno 로만 판정) 그 밖 원소의 메시지에 같은 토큰이 있으면 `FileOperationException.NoSpace`, 아니면 `FileOperationException.Failed` 이며 둘 다 원인을 보존한다. 판별이 안 되면 `Failed` 다. 문서 저장소는 이것을 `InsufficientStorageException` · 도메인 `IOException` 으로 바꾸고 판별한 표준 입출력 예외를 원인으로 둔다(§4.2 · §4.3). 여유 공간을 따로 조회하지 않으므로 공간이 충분한 쓰기는 공간 부족으로 실패하지 않는다 — 문서 크기는 스트림 직렬화라 쓰기 전에 알 수 없고, 쓰기 뒤 조회는 임시 파일이 이미 차지한 공간을 뺀 여유와 비교하게 된다([ADR-0190](../../Decisions/ADR-0190-원자쓰기의공간부족을실제쓰기실패로판별.md)). writer 가 던진 문서 예외 · 런타임 예외는 분류하지 않고 그대로 나간다 | `app/src/main/java/com/starpiece/typen/files/StorageFailureClassifier.kt:classifyWrite` · `app/src/main/java/com/starpiece/typen/files/adapter/local/AndroidStorageFailureClassifier.kt:isNoSpaceLeft` · `app/src/main/java/com/starpiece/typen/files/adapter/local/LocalFileManager.kt:writeAtomic` · `app/src/main/java/com/starpiece/typen/document/DocumentException.kt:fromFileFailure` · `app/src/test/java/com/starpiece/typen/files/adapter/local/LocalFileManagerTest.kt:writeAtomic_writerThrowsErrnoNoSpace_classifiedAsNoSpace` · `app/src/test/java/com/starpiece/typen/files/adapter/local/AndroidStorageFailureClassifierTest.kt` · `app/src/test/java/com/starpiece/typen/document/model/domain/exception/DocumentExceptionFromFileFailureTest.kt` |
 | INV-ST11 | **문서 저장소는 연산 도중 관측한 취소를 문서 예외로 바꾸지 않는다.** 로드 · 저장 · 삭제의 광역 예외 처리는 취소를 먼저 그대로 다시 던진다 — 파일 연산의 디스패처 전환에서 관측된 취소도, 쓰기 · 교체가 끝난 뒤 복귀에서 관측된 취소도 호출자에게 취소로 도착한다(§4.3 · §4.4). 그래서 자동 저장 컨트롤러는 취소된 저장 시도를 실패로 기록하지 않는다([ADR-0052](../../Decisions/ADR-0052-저장경로의취소면역구간.md)) | `app/src/main/java/com/starpiece/typen/core/storage/repository/LocalDocumentRepository.kt:openDocument` · `app/src/main/java/com/starpiece/typen/core/storage/repository/LocalDocumentRepository.kt:saveDocument` · `app/src/main/java/com/starpiece/typen/core/storage/repository/LocalDocumentRepository.kt:deleteDocument` · `app/src/test/java/com/starpiece/typen/core/storage/repository/LocalDocumentRepositoryFailureClassificationTest.kt:saveDocument_cancelledDuringWrite_propagatesCancellationAfterReplacingTarget` · `app/src/test/java/com/starpiece/typen/application/autosave/AutoSaveRealRepositoryCancellationTest.kt:loopSaveCancelledDuringWrite_recordsNoFailure` |
 | INV-ST12 | **3.0 은 열 때 본문을 읽지 않고, 본문 항목은 읽을 때 검증한다.** 3.0 열기는 첫 항목 · 필수 part 존재 · manifest · 획 LOD 항목 · 이미지 LOD 항목(원본 키마다 한 번) · `document.json` 만 읽어 SHA-256 을 대조한다. 획 본문 항목 · media 항목은 원본을 처음 읽을 때 읽고 그때 SHA-256 을 대조한다 — 손상이면 그 원본의 읽기만 `BodyUnavailableException`(원인 `CorruptedContainerException`)으로 실패하고 다른 원본 · 문서 구조는 영향이 없다. 원본이 꼭 있어야 하는 소비자는 그 실패를 자기 실패로 처분한다(편집 화면 진입 · 복구 읽기 · Import 선검증은 전 원본을 읽어 검증하고(`verify`) 열기 실패로 — §7.2 · [Library Spec](../library/library-spec.md) §7.1 · [ADR-0226](../../Decisions/ADR-0226-편집화면진입은전본문항목을검증만하고손상이면열지않는다.md)) | `app/src/main/java/com/starpiece/typen/core/storage/serializer/typen/v3/TypenV3Reader.kt:read` · `app/src/main/java/com/starpiece/typen/core/storage/session/ContainerSession.kt:readVerified` · `app/src/test/java/com/starpiece/typen/core/storage/session/SessionBodyStoreTest.kt:corruptedPageEntry_failsOnlyThatPage` · `app/src/test/java/com/starpiece/typen/core/storage/serializer/typen/v3/TypenV3ContainerTest.kt:v3Container_hasPageEntries_andOpenReadsNoBodyEntry` |
 | INV-ST13 | **세션은 마지막 보유가 닫힐 때 컨테이너를 닫는다.** 세션 본문 저장소의 보유(handle)는 나눌 수 있고(`share`), 보유마다 닫기는 한 번만 센다. 모든 보유가 닫히면 열린 ZipFile 을 닫되, 진행 중인 항목 읽기가 있으면 그 읽기가 끝난 뒤 닫는다. 닫힌 보유는 컨테이너를 더 읽지 않는다 — 메모리 원본은 그대로 `peek` 되고, 컨테이너를 읽어야 하는 `require` · `load` · `verify` · `originOf` 는 `BodyUnavailableException`, `share` 는 IllegalStateException 이다(§13.2). 닫힘의 단위는 핸들 대여다 — 닫기 요청 뒤에도 진행 중인 읽기 · 대여가 남아 있으면 핸들은 열려 있고 새 읽기 · 대여를 받으며, 마지막 대여가 끝날 때 닫힌다(INV-ST17) | `app/src/main/java/com/starpiece/typen/core/storage/session/SessionBodyStore.kt:share` · `app/src/main/java/com/starpiece/typen/core/storage/session/SessionBodyStore.kt:close` · `app/src/main/java/com/starpiece/typen/core/storage/session/ContainerSession.kt:close` · `app/src/test/java/com/starpiece/typen/core/storage/session/SessionBodyStoreTest.kt:holders_closeTheContainerOnlyWhenTheLastOneCloses` |
@@ -201,9 +207,9 @@ DI 결선: `app/src/main/java/com/starpiece/typen/di/DataModule.kt:dataModule`
 
 | 예외 | 이 모듈에서의 뜻 | 원인 보존 |
 |---|---|---|
-| `FileNotFoundException` (도메인) | 로드 · 삭제 · 파일 읽기의 대상 파일이 없다 | 원인을 받지 않는다 |
-| `IOException` (도메인) | 파일 연산의 입출력 실패(부모 디렉터리 생성 · 쓰기 · 동기화 · 이동 · 읽기 · 삭제 — 쓰기 · 동기화는 공간 부족이 아닐 때, INV-ST10), 그리고 문서 저장소가 분류하지 못한 나머지 | 다른 예외를 감쌀 때 보존 |
-| `InsufficientStorageException` | 원자 쓰기의 쓰기 · 동기화가 공간 부족으로 실패했다고 판별됨(INV-ST10) | 보존 — 판별한 표준 입출력 예외 |
+| `FileNotFoundException` (도메인) | 로드 · 삭제의 대상 파일이 없다 — 존재 확인, 또는 파일 연산의 `NotFound` | 원인을 받지 않는다 |
+| `IOException` (도메인) | 파일 연산의 `Failed`(부모 디렉터리 생성 · 쓰기 · 동기화 · 이동 · 읽기 · 삭제 — 쓰기 · 동기화는 공간 부족이 아닐 때, INV-ST10), 그리고 문서 저장소가 분류하지 못한 나머지 | 다른 예외를 감쌀 때 보존 — 파일 연산 예외에서 바꿀 때는 그 아래의 원래 원인 |
+| `InsufficientStorageException` | 파일 연산의 `NoSpace` — 원자 쓰기의 쓰기 · 동기화가 공간 부족으로 실패했다고 판별됨(INV-ST10) | 보존 — 판별한 표준 입출력 예외 |
 | `InvalidDocumentException` | 저장 전 관계 불변식 위반, 또는 로드 반환 전 재검증 위반 | 보존 — `DomainInvariantViolation` |
 | `SerializationException` (도메인) | 직렬화 실패, 그리고 원자 쓰기 도중 writer 가 던진 런타임 예외(§4.2) — 입출력 실패는 포함하지 않는다 | 보존 |
 | `DeserializationException` | `document.json` 해석 실패, 그리고 읽기 단계에서 난 그 밖의 예외 전부(§4.2) | 보존 |
@@ -220,48 +226,51 @@ DI 결선: `app/src/main/java/com/starpiece/typen/di/DataModule.kt:dataModule`
 
 ### 4.2 단계별 매핑 [계약]
 
-**파일 연산**
+**파일 연산** — 파일 연산(`files` 모듈)은 문서 예외를 모르고 자기 예외만 낸다.
 
 | 연산 | 조건 | 나가는 예외 |
 |---|---|---|
-| 원자 쓰기 | 목적지 부모 디렉터리를 만들 수 없다 | 도메인 `IOException` |
-| | 임시 파일 열기 · writer · flush · 동기화에서 난 표준 입출력 예외 | 공간 부족으로 판별되면 `InsufficientStorageException`, 아니면 도메인 `IOException` (INV-ST10) |
+| 원자 쓰기 | 목적지 부모 디렉터리를 만들 수 없다 | `FileOperationException.Failed` |
+| | 임시 파일 열기 · writer · flush · 동기화에서 난 표준 입출력 예외 | 공간 부족으로 판별되면 `NoSpace`, 아니면 `Failed` (INV-ST10) |
 | | writer 가 던진 문서 예외 · 런타임 예외 | 그대로 |
-| | 이동 실패(표준 입출력 예외) | 도메인 `IOException` |
-| 파일 읽기 | 파일이 없다 | 도메인 `FileNotFoundException` |
-| | 일반 파일이 아니다 | 도메인 `IOException` |
-| | reader 가 던진 도메인 `FileNotFoundException` · `IOException` | 그대로 |
-| | 표준 `FileNotFoundException` | 도메인 `FileNotFoundException` |
-| | 그 밖의 표준 입출력 예외 | 도메인 `IOException` |
-| | 그 밖의 예외(reader 가 던진 다른 문서 예외 · 도메인 불변식 위반 · 런타임 예외) | 그대로 |
-| 삭제 | 파일이 없다 | 도메인 `FileNotFoundException` |
-| | 일반 파일이 아니다 · 삭제가 거부됐다 · 그 밖의 예외 | 도메인 `IOException` |
+| | 이동 실패(표준 입출력 예외) | `Failed` |
+| 파일 읽기 | 파일이 없다 | `NotFound` |
+| | 일반 파일이 아니다 | `Failed` |
+| | reader 안의 표준 `FileNotFoundException` | `NotFound` |
+| | reader 안의 그 밖의 표준 입출력 예외 | `Failed` |
+| | 그 밖의 예외(reader 가 던진 문서 예외 · 도메인 불변식 위반 · 런타임 예외) | 그대로 |
+| 삭제 | 파일이 없다 | `NotFound` |
+| | 일반 파일이 아니다 · 삭제가 거부됐다 · 그 밖의 예외 | `Failed` |
+
+**파일 연산 예외 → 문서 예외** — 규칙은 `DocumentException.fromFileFailure` 한 곳이다: `NotFound` → 도메인 `FileNotFoundException`, `NoSpace` → `InsufficientStorageException`, `Failed` → 도메인 `IOException`. 문서 저장소의 세 연산과 Library 가져오기(스테이징 복사)가 이 규칙을 쓴다.
 
 **문서 저장소**
 
 | 연산 | 받은 예외 · 조건 | 호출자가 받는 예외 |
 |---|---|---|
 | 로드 (편집 세션 · 단발 연산 공통) | 존재 확인에서 파일이 없다 | `FileNotFoundException` |
-| | 파일 읽기의 `DeserializationException` · 도메인 `FileNotFoundException` · 도메인 `IOException` | 그대로 |
+| | 파일 읽기의 파일 연산 예외 | 문서 예외로 바꾼다(위 규칙) |
+| | 파일 읽기의 `DeserializationException` · 도메인 `FileNotFoundException` · 도메인 `IOException` (reader 가 던진 것) | 그대로 |
 | | 파일 읽기의 그 밖의 예외 — `InvalidTypenFormatException` · `CorruptedContainerException` · `UnsupportedFormatVersionException` · 도메인 불변식 위반 | `DeserializationException` |
 | | 반환 전 재검증 위반 | 연 문서를 닫고 `InvalidDocumentException` — 현행 직렬화기에서는 도달하지 않는다(INV-ST16) |
 | | 그 밖 | 도메인 `IOException` |
 | 저장 | 저장 전 검증 위반 | `InvalidDocumentException` (파일 무접촉) |
-| | 원자 쓰기의 `SerializationException` · `InsufficientStorageException` · 도메인 `IOException` | 그대로 |
+| | 원자 쓰기의 파일 연산 예외 — `NoSpace` · `Failed` | 문서 예외로 바꾼다(위 규칙) — `InsufficientStorageException` · 도메인 `IOException` |
+| | 원자 쓰기의 `SerializationException` · `InsufficientStorageException` · 도메인 `IOException` (writer 가 던진 것) | 그대로 |
 | | 원자 쓰기의 표준 입출력 예외(파일 포트 계약 밖 구현에 대한 방어 — `LocalFileManager` 결선에서는 도달하지 않는다) | 도메인 `IOException` |
 | | 원자 쓰기의 그 밖의 예외 — writer 의 런타임 예외 | `SerializationException` |
 | | 그 밖 | 도메인 `IOException` |
 | 삭제 | 존재 확인에서 파일이 없다 | `FileNotFoundException` |
-| | 삭제의 도메인 `FileNotFoundException` · `IOException` | 그대로 |
+| | 삭제의 파일 연산 예외 — `NotFound` · `Failed` | 문서 예외로 바꾼다(위 규칙) — 도메인 `FileNotFoundException` · `IOException` |
 | | 그 밖 | 도메인 `IOException` |
 
-세 연산 모두 어느 단계에서 관측된 취소든 위 표의 문서 예외로 바꾸지 않고 취소 그대로 전파한다(INV-ST11 · §4.3). 저장 실패의 분류는 원인을 따른다 — 쓰기 · 동기화 단계의 입출력 실패는 공간 부족이면 `InsufficientStorageException`, 아니면 도메인 `IOException` 이고(INV-ST10), `SerializationException` 은 직렬화기 자신의 직렬화 실패와 writer 의 런타임 예외에만 쓰인다. 직렬화기 자신은 kotlinx 직렬화 실패만 도메인 `SerializationException` 으로 감싸고 스트림 쓰기 실패는 표준 입출력 예외로 그대로 둔다 — 원자 쓰기가 그것을 분류한다.
+세 연산 모두 어느 단계에서 관측된 취소든 위 표의 문서 예외로 바꾸지 않고 취소 그대로 전파한다(INV-ST11 · §4.3). 저장 실패의 분류는 원인을 따른다 — 쓰기 · 동기화 단계의 입출력 실패는 공간 부족이면 `InsufficientStorageException`, 아니면 도메인 `IOException` 이고(INV-ST10 — 원자 쓰기가 가른 `NoSpace` · `Failed` 를 문서 저장소가 바꾼다), `SerializationException` 은 직렬화기 자신의 직렬화 실패와 writer 의 런타임 예외에만 쓰인다. 직렬화기 자신은 kotlinx 직렬화 실패만 도메인 `SerializationException` 으로 감싸고 스트림 쓰기 실패는 표준 입출력 예외로 그대로 둔다 — 원자 쓰기가 그것을 분류한다.
 
-코드 대응: `app/src/main/java/com/starpiece/typen/core/storage/file/LocalFileManager.kt:writeAtomic` · `app/src/main/java/com/starpiece/typen/core/storage/file/StorageFailures.kt:classifyWriteFailure` · `app/src/main/java/com/starpiece/typen/core/storage/file/LocalFileManager.kt:readFile` · `app/src/main/java/com/starpiece/typen/core/storage/file/LocalFileManager.kt:deleteFile` · `app/src/main/java/com/starpiece/typen/core/storage/repository/LocalDocumentRepository.kt:openDocument` · `app/src/main/java/com/starpiece/typen/core/storage/repository/LocalDocumentRepository.kt:saveDocument` · `app/src/main/java/com/starpiece/typen/core/storage/repository/LocalDocumentRepository.kt:deleteDocument` · `app/src/main/java/com/starpiece/typen/core/storage/serializer/typen/TypenDocumentSerializer.kt:serialize`
+코드 대응: `app/src/main/java/com/starpiece/typen/files/adapter/local/LocalFileManager.kt:writeAtomic` · `app/src/main/java/com/starpiece/typen/files/StorageFailureClassifier.kt:classifyWrite` · `app/src/main/java/com/starpiece/typen/document/DocumentException.kt:fromFileFailure` · `app/src/main/java/com/starpiece/typen/files/adapter/local/LocalFileManager.kt:readFile` · `app/src/main/java/com/starpiece/typen/files/adapter/local/LocalFileManager.kt:deleteFile` · `app/src/main/java/com/starpiece/typen/core/storage/repository/LocalDocumentRepository.kt:openDocument` · `app/src/main/java/com/starpiece/typen/core/storage/repository/LocalDocumentRepository.kt:saveDocument` · `app/src/main/java/com/starpiece/typen/core/storage/repository/LocalDocumentRepository.kt:deleteDocument` · `app/src/main/java/com/starpiece/typen/core/storage/serializer/typen/TypenDocumentSerializer.kt:serialize`
 
 ### 4.3 원인 보존 · 메시지 · 취소 [계약]
 
-**원인 보존** — 감싸는 예외는 원래 예외를 원인 사슬에 담는다. 로드에서 난 도메인 불변식 위반은 `DeserializationException` 의 원인 사슬에 남고, Editor 진입 호스트가 그 사슬로 실패를 분류하고 진단 코드(불변식 ID 포함)를 만들어 표시한다([UI 조립 Spec](../ui-assembly/ui-assembly-spec.md) §9.2). 이 사슬이 끊기면 로드 실패 분류 · 진단이 조용히 사라진다.
+**원인 보존** — 감싸는 예외는 원래 예외를 원인 사슬에 담는다. 로드에서 난 도메인 불변식 위반은 `DeserializationException` 의 원인 사슬에 남고, Editor 진입 호스트가 그 사슬로 실패를 분류하고 진단 코드(불변식 ID 포함)를 만들어 표시한다([UI 조립 Spec](../ui-assembly/ui-assembly-spec.md) §9.2). 이 사슬이 끊기면 로드 실패 분류 · 진단이 조용히 사라진다. 파일 연산 예외를 문서 예외로 바꿀 때는 파일 연산 예외를 사슬에 넣지 않고 그 아래의 원래 원인(공간 부족을 판별한 표준 입출력 예외 등)을 원인으로 둔다 — 진단 코드가 파일 연산의 자리와 무관하게 같다([ADR-0328](../../Decisions/ADR-0328-줄바꿈은문서레이아웃에화면기하는viewport모듈에파일연산은files모듈에둔다.md)).
 
 **메시지** — 파일 연산과 문서 저장소가 만드는 메시지는 진단용 영문이며 절대 경로나 문서 식별자를 담는다. 컨테이너 해석 단계의 메시지는 한국어 진단 문장이다. 어느 쪽도 사용자 문면이 아니다 — 사용자 문면은 호출자가 예외 **타입**으로 고르고, 메시지는 로그에만 남는다(§1.2 · [ADR-0189](../../Decisions/ADR-0189-저장로드실패문면의표면별진단수준과분류운반.md)).
 
@@ -285,7 +294,7 @@ DI 결선: `app/src/main/java/com/starpiece/typen/di/DataModule.kt:dataModule`
 
 ## 5. 스레딩과 호출자 직렬화 [계약]
 
-코드 대응(대표 앵커 — 디스패처 전환 지점): `app/src/main/java/com/starpiece/typen/core/storage/repository/LocalDocumentRepository.kt:LocalDocumentRepository` · `app/src/main/java/com/starpiece/typen/core/storage/file/LocalFileManager.kt:LocalFileManager`
+코드 대응(대표 앵커 — 디스패처 전환 지점): `app/src/main/java/com/starpiece/typen/core/storage/repository/LocalDocumentRepository.kt:LocalDocumentRepository` · `app/src/main/java/com/starpiece/typen/files/adapter/local/LocalFileManager.kt:LocalFileManager`
 
 ### 5.1 디스패처 [계약]
 
@@ -295,44 +304,44 @@ DI 결선: `app/src/main/java/com/starpiece/typen/di/DataModule.kt:dataModule`
 |---|---|
 | 빈 문서 생성 | Default 로 전환 |
 | 문서 저장소의 로드 · 저장 · 삭제 | IO 로 전환 |
-| 파일 연산 4종 | 각자 IO 로 전환 — 문서 저장소 안에서 부르면 같은 디스패처로의 중첩 전환이다 |
+| 파일 연산 5종 (원자 교체 이동 포함) | 각자 IO 로 전환 — 문서 저장소 안에서 부르면 같은 디스패처로의 중첩 전환이다 |
 | 직렬화 · 열기 · 복구 읽기 · 형식 식별 · Import 검사 게이트 | 동기 — 부른 스레드에서 끝까지 돈다. 이 모듈 안에서는 원자 쓰기 · 파일 읽기의 IO 블록 안에서 돈다. Import 검사 게이트는 Library 저장소가 IO 로 전환해 부른다 |
 | 세션 본문 저장소의 컨테이너 읽기(`require` · `load` · `verify` · `pinRetainedOutside`) | IO 로 전환 — 메모리에 있으면 전환 없이 돌려준다. `originOf` · `rebindTo` 는 동기다(쓰기 · 저장소 잠금 안에서 부른다 — §13.3). `evictExcept` · `weightOf` · `pinnedBytes` · `residencyGeneration` 은 IO 없는 동기다(맵 조작 · 세션 색인에 읽어 둔 항목 크기 · 잠금 안 횟수 — INV-ST18 · §13.2) |
-| 원자 교체 | 동기 — 원자 쓰기 안에서는 IO, 썸네일 교체는 썸네일 작업의 디스패처([Library Spec](../library/library-spec.md) §10.3) |
+| 원자 쓰기 안의 원자 교체 | 동기 — 원자 쓰기의 IO 블록 안에서 돈다. 썸네일 교체는 파일 연산 `moveReplacing` 이 IO 로 전환한다([Library Spec](../library/library-spec.md) §10.3) |
 
 직렬화기는 상태를 갖지 않는다 — 보유하는 것은 JSON 설정 · 이미지 LOD 인코더(상태 없음)와 그것으로 만든 2.x reader · 3.0 reader · 3.0 writer 뿐이며, 앱 수명 단일 인스턴스를 동시 호출이 공유한다. 쓰기용 · 읽기용 JSON 은 원본 출처 · 읽기 지역 키 표 · 항목 접근을 쥐므로 호출마다 지역 값으로 만든다(§8.1). 세션 본문 저장소는 상태를 가지며(원본 맵 · 보유 계수 · 쥔 컨테이너) 자체 잠금으로 동시 호출을 직렬화한다(§13.2).
 
-코드 대응: `app/src/main/java/com/starpiece/typen/core/storage/repository/LocalDocumentRepository.kt:createDocument` · `app/src/main/java/com/starpiece/typen/core/storage/file/LocalFileManager.kt:writeAtomic` · `app/src/main/java/com/starpiece/typen/core/storage/serializer/typen/TypenDocumentSerializer.kt:createDefaultJson` · `app/src/main/java/com/starpiece/typen/di/DataModule.kt:dataModule`
+코드 대응: `app/src/main/java/com/starpiece/typen/core/storage/repository/LocalDocumentRepository.kt:createDocument` · `app/src/main/java/com/starpiece/typen/files/adapter/local/LocalFileManager.kt:writeAtomic` · `app/src/main/java/com/starpiece/typen/core/storage/serializer/typen/TypenDocumentSerializer.kt:createDefaultJson` · `app/src/main/java/com/starpiece/typen/di/DataModule.kt:dataModule`
 
 ### 5.2 정지점과 취소 관측 [계약]
 
 문서 저장소 연산의 정지점은 바깥 디스패처 전환과, 그 안에서 부르는 파일 연산의 디스패처 전환뿐이다. 원자 쓰기의 writer 와 파일 읽기의 reader 는 일반 함수라서, 한 번 시작한 직렬화 · 역직렬화 · 동기화 · 이동은 취소 요청과 무관하게 끝까지 돈다. 취소는 각 디스패처 전환의 진입과 복귀에서 관측된다 — 복귀 시점에는 블록이 정상 완주했어도 그 사이 취소 요청이 있었다면 전환은 취소 예외로 끝난다. 관측된 취소는 문서 예외로 바뀌지 않고 취소로 호출자에게 도착한다(§4.3 · INV-ST11).
 
-코드 대응: `app/src/main/java/com/starpiece/typen/core/storage/file/FileManager.kt:writeAtomic` · `app/src/main/java/com/starpiece/typen/core/storage/file/FileManager.kt:readFile` · `app/src/main/java/com/starpiece/typen/core/storage/repository/LocalDocumentRepository.kt:saveDocument`
+코드 대응: `app/src/main/java/com/starpiece/typen/files/FileManager.kt:writeAtomic` · `app/src/main/java/com/starpiece/typen/files/FileManager.kt:readFile` · `app/src/main/java/com/starpiece/typen/core/storage/repository/LocalDocumentRepository.kt:saveDocument`
 
 ### 5.3 호출자 직렬화 [계약]
 
 이 모듈에는 잠금이 없다. 같은 목적지로의 원자 쓰기가 겹치면 각자 다른 임시 파일에 쓰고 각자 목적지를 교체하므로 마지막 이동이 이긴다 — 읽는 쪽은 어느 쓰기의 온전한 내용만 본다(INV-ST1). 같은 문서의 저장끼리 순서를 맞추는 것과 저장 · 삭제 · 이름 변경이 겹치지 않게 하는 것은 호출자 몫이다 — 편집 저장끼리는 자동 저장 컨트롤러의 저장 잠금이([Editor Spec](../editor/editor-spec.md) §12.1), 편집 저장과 Library 연산은 Library 저장소의 잠금 하나가 직렬화한다(편집 저장의 본문 쓰기도 그 잠금 안 — [Library Spec](../library/library-spec.md) §10.1 · §10.2 · LIB-INV15).
 
-코드 대응: `app/src/main/java/com/starpiece/typen/core/storage/file/LocalFileManager.kt:newTmpFile` · `app/src/main/java/com/starpiece/typen/application/autosave/AutoSaveController.kt:saveOnce` · `app/src/main/java/com/starpiece/typen/data/library/LocalLibraryRepository.kt:mutex`
+코드 대응: `app/src/main/java/com/starpiece/typen/files/adapter/local/LocalFileManager.kt:newTmpFile` · `app/src/main/java/com/starpiece/typen/application/autosave/AutoSaveController.kt:saveOnce` · `app/src/main/java/com/starpiece/typen/data/library/LocalLibraryRepository.kt:mutex`
 
 ---
 
 ## 6. 원자적 쓰기 경로 목록 [계약]
 
-코드 대응(대표 앵커 — 원자 쓰기 · 원자 교체): `app/src/main/java/com/starpiece/typen/core/storage/file/LocalFileManager.kt:writeAtomic` · `app/src/main/java/com/starpiece/typen/core/storage/file/AtomicFileMove.kt:moveReplacingAtomically`
+코드 대응(대표 앵커 — 원자 쓰기 · 원자 교체): `app/src/main/java/com/starpiece/typen/files/adapter/local/LocalFileManager.kt:writeAtomic` · `app/src/main/java/com/starpiece/typen/files/adapter/local/LocalFileManager.kt:moveReplacing`
 
 ### 6.1 원자 쓰기의 절차 [계약]
 
 1. IO 로 전환한다.
-2. 목적지 부모 디렉터리가 없으면 만든다 — 만들지 못하면 도메인 `IOException`.
+2. 목적지 부모 디렉터리가 없으면 만든다 — 만들지 못하면 `FileOperationException.Failed`.
 3. 임시 파일 `cacheDir/typen-tmp/{UUID}.tmp` 를 발급한다(디렉터리가 없으면 만든다).
 4. 임시 파일에 출력 스트림을 열어 writer 를 부르고, writer 가 돌아오면 flush 와 파일 내용 동기화를 한 뒤 스트림을 닫는다(INV-ST2).
-5. 4 에서 난 표준 입출력 예외를 공간 부족 / 도메인 `IOException` 으로 분류해 던진다(INV-ST10). 여유 공간은 따로 조회하지 않는다.
-6. 임시 파일을 목적지로 원자 교체한다(INV-ST1). 이동 실패는 도메인 `IOException` 으로 감싼다.
+5. 4 에서 난 표준 입출력 예외를 `NoSpace` / `Failed` 로 분류해 던진다(INV-ST10). 여유 공간은 따로 조회하지 않는다.
+6. 임시 파일을 목적지로 원자 교체한다(INV-ST1). 이동 실패는 `Failed` 로 감싼다.
 7. 6 이 성공하지 않은 모든 경로에서 임시 파일 삭제를 시도한다(INV-ST3).
 
-코드 대응: `app/src/main/java/com/starpiece/typen/core/storage/file/LocalFileManager.kt:writeAtomic` · `app/src/main/java/com/starpiece/typen/core/storage/file/LocalFileManager.kt:newTmpFile` · `app/src/test/java/com/starpiece/typen/core/storage/file/LocalFileManagerTest.kt:writeAtomic_path_createsParentDirectoryAutomatically`
+코드 대응: `app/src/main/java/com/starpiece/typen/files/adapter/local/LocalFileManager.kt:writeAtomic` · `app/src/main/java/com/starpiece/typen/files/adapter/local/LocalFileManager.kt:newTmpFile` · `app/src/test/java/com/starpiece/typen/core/storage/file/LocalFileManagerTest.kt:writeAtomic_path_createsParentDirectoryAutomatically`
 
 ### 6.2 원자 쓰기의 소비자 [계약]
 
@@ -353,9 +362,9 @@ DI 결선: `app/src/main/java/com/starpiece/typen/di/DataModule.kt:dataModule`
 
 ### 6.3 원자 교체만 쓰는 경로 [계약]
 
-썸네일은 원자 쓰기를 거치지 않는다 — 썸네일 생성기가 `cacheDir/library/thumbnails/{id}.webp.tmp` 에 직접 부호화해 쓴 뒤, Library 저장소의 썸네일 수명 부품이 원자 교체로 `{id}.webp` 를 바꾼다. 동기화가 없어 내구성 보장(INV-ST2)은 없고, 교체 실패는 그 부품이 흡수한다. 썸네일은 사라지면 다시 만드는 파생 데이터다([Library Spec](../library/library-spec.md) §6.3 · §6.4).
+썸네일은 원자 쓰기를 거치지 않는다 — 썸네일 생성기가 `cacheDir/library/thumbnails/{id}.webp.tmp` 에 직접 부호화해 쓴 뒤, Library 저장소의 썸네일 수명 부품이 원자 교체(`FileManager.moveReplacing`)로 `{id}.webp` 를 바꾼다. 동기화가 없어 내구성 보장(INV-ST2)은 없고, 교체 실패는 그 부품이 흡수한다. 썸네일은 사라지면 다시 만드는 파생 데이터다([Library Spec](../library/library-spec.md) §6.3 · §6.4).
 
-코드 대응: `app/src/main/java/com/starpiece/typen/data/library/thumbnail/LibraryThumbnailLifecycle.kt:generate` · `app/src/main/java/com/starpiece/typen/core/storage/file/AtomicFileMove.kt:moveReplacingAtomically`
+코드 대응: `app/src/main/java/com/starpiece/typen/data/library/thumbnail/LibraryThumbnailLifecycle.kt:generate` · `app/src/main/java/com/starpiece/typen/files/FileManager.kt:moveReplacing`
 
 ### 6.4 원자 쓰기를 거치지 않는 파일 쓰기 [계약]
 
@@ -478,12 +487,13 @@ DI 결선: `app/src/main/java/com/starpiece/typen/di/DataModule.kt:dataModule`
 | 용어 | 정의 (이 컨텍스트에서의 의미) | 코드 대응 |
 |---|---|---|
 | 문서 저장소 | 문서 한 개를 경로에서 읽고 쓰는 포트와 구현 — 검증 게이트와 예외 매핑을 지닌다(§2.1 · §4.2) | `app/src/main/java/com/starpiece/typen/core/storage/repository/LocalDocumentRepository.kt:LocalDocumentRepository` |
-| 파일 포트 | 경로 기반 원자 쓰기 · 파일 읽기 · 삭제 · 존재 확인 4 연산(§2.1) | `app/src/main/java/com/starpiece/typen/core/storage/file/FileManager.kt:FileManager` |
-| 원자 쓰기 | 임시 파일에 모두 쓰고 파일 내용을 동기화한 뒤 목적지를 원자 교체하는 쓰기(§6.1) | `app/src/main/java/com/starpiece/typen/core/storage/file/LocalFileManager.kt:writeAtomic` |
-| 원자 교체 | 원본을 목적지로 rename 해 목적지를 한 번에 바꾸는 이동(INV-ST1) | `app/src/main/java/com/starpiece/typen/core/storage/file/AtomicFileMove.kt:moveReplacingAtomically` |
-| 임시 파일 | 원자 쓰기가 내용을 먼저 쓰는 `cacheDir/typen-tmp/{UUID}.tmp` — 성공하면 목적지가 되고 실패하면 지운다 | `app/src/main/java/com/starpiece/typen/core/storage/file/LocalFileManager.kt:newTmpFile` |
-| 내구성 확정 | 이동 전 임시 파일 내용의 fsync 한 번(INV-ST2) | `app/src/main/java/com/starpiece/typen/core/storage/file/LocalFileManager.kt:writeAtomic` |
-| 쓰기 실패 분류 | 원자 쓰기의 쓰기 · 동기화 단계 표준 입출력 실패를 공간 부족(`InsufficientStorageException`) / 도메인 `IOException` 으로 나누는 것 — 실제 실패만이 판별 근거다(INV-ST10) | `app/src/main/java/com/starpiece/typen/core/storage/file/StorageFailures.kt:classifyWriteFailure` |
+| 파일 포트 | 경로 기반 원자 쓰기 · 파일 읽기 · 삭제 · 존재 확인 · 원자 교체 이동 5 연산(§2.1) — 파일 연산 모듈(`files`)의 루트 인터페이스 | `app/src/main/java/com/starpiece/typen/files/FileManager.kt:FileManager` |
+| 원자 쓰기 | 임시 파일에 모두 쓰고 파일 내용을 동기화한 뒤 목적지를 원자 교체하는 쓰기(§6.1) | `app/src/main/java/com/starpiece/typen/files/adapter/local/LocalFileManager.kt:writeAtomic` |
+| 원자 교체 | 원본을 목적지로 rename 해 목적지를 한 번에 바꾸는 이동(INV-ST1) | `app/src/main/java/com/starpiece/typen/files/FileManager.kt:moveReplacing` |
+| 임시 파일 | 원자 쓰기가 내용을 먼저 쓰는 `cacheDir/typen-tmp/{UUID}.tmp` — 성공하면 목적지가 되고 실패하면 지운다 | `app/src/main/java/com/starpiece/typen/files/adapter/local/LocalFileManager.kt:newTmpFile` |
+| 내구성 확정 | 이동 전 임시 파일 내용의 fsync 한 번(INV-ST2) | `app/src/main/java/com/starpiece/typen/files/adapter/local/LocalFileManager.kt:writeAtomic` |
+| 쓰기 실패 분류 | 원자 쓰기의 쓰기 · 동기화 단계 표준 입출력 실패를 공간 부족(`FileOperationException.NoSpace`) / 그 밖(`Failed`)으로 나누는 것 — 실제 실패만이 판별 근거다(INV-ST10). 문서 예외로는 `InsufficientStorageException` / 도메인 `IOException` 이 된다 | `app/src/main/java/com/starpiece/typen/files/StorageFailureClassifier.kt:classifyWrite` |
+| 파일 연산 예외 | 파일 연산이 던지는 자기 예외 `FileOperationException` — 파일 없음(`NotFound`) · 공간 부족(`NoSpace`) · 그 밖의 입출력 실패(`Failed`). 문서 예외로 바꾸는 규칙은 `DocumentException.fromFileFailure` 한 곳이다(§4.2) | `app/src/main/java/com/starpiece/typen/files/FileOperationException.kt:FileOperationException` |
 | 진단 코드 | 원인 사슬의 클래스 이름 · 불변식 ID 로 만든 짧은 실패 단서 — 예외 메시지는 담지 않는다(§4.3) | `app/src/main/java/com/starpiece/typen/core/document/exception/FailureDiagnostics.kt:failureDiagnosticCode` |
 | 표준 읽기 · 복구 읽기 | 관계 불변식 검증까지 하는 열기 · 그 검증만 건너뛰는 열기(§7.2) | `app/src/main/java/com/starpiece/typen/core/storage/serializer/typen/TypenDocumentSerializer.kt:open` · `app/src/main/java/com/starpiece/typen/core/storage/serializer/typen/TypenDocumentSerializer.kt:openForRecovery` |
 | 항목 맵 | 2.x reader 가 해석 전에 모든 ZIP 항목을 이름 → 바이트로 메모리에 담은 것(§7.1 · §9) | `app/src/main/java/com/starpiece/typen/core/storage/serializer/typen/v2/TypenV2Reader.kt:readAllEntries` |
@@ -495,7 +505,7 @@ DI 결선: `app/src/main/java/com/starpiece/typen/di/DataModule.kt:dataModule`
 | 원본 출처 | 저장이 원본을 메모리에서 얻는가(`InMemory`) · 옛 컨테이너 항목에서 옮기는가(`Stored`)(§8.2 · INV-ST15) | `app/src/main/java/com/starpiece/typen/core/document/body/BodyOrigins.kt:BodyOrigins` |
 | 끌어올림 · 재결선 | 저장 전에 문서 밖에서 아직 쥐어진 컨테이너 원본을 메모리에 고정하는 것 · 저장 뒤 세션이 새 파일을 읽게 바꾸는 것(§13.3) | `app/src/main/java/com/starpiece/typen/core/storage/session/SessionBodyStore.kt:pinRetainedOutside` · `app/src/main/java/com/starpiece/typen/core/storage/session/SessionBodyStore.kt:rebindTo` |
 | 무검증 직렬화 | 관계 불변식 검증 없이 문서를 컨테이너로 쓰는 직렬화기 호출 — 호출 지점이 고정된다(INV-ST4) | `app/src/main/java/com/starpiece/typen/core/storage/serializer/typen/TypenDocumentSerializer.kt:serialize` |
-| 표준 입출력 예외 | JDK 의 `java.io.IOException` 과 그 하위 — 도메인 `IOException` 과 다른 타입(§0 · §4.2) | `app/src/main/java/com/starpiece/typen/core/storage/file/LocalFileManager.kt:readFile` |
+| 표준 입출력 예외 | JDK 의 `java.io.IOException` 과 그 하위 — 도메인 `IOException` 과 다른 타입(§0 · §4.2) | `app/src/main/java/com/starpiece/typen/files/adapter/local/LocalFileManager.kt:readFile` |
 | Import 검사 게이트 | 외부 `.typen` 을 열기 전에 두 ZIP 해석의 대조 · 선언 크기 정직성 · 이름 · 기술 상한을 보는 검사(§9) | `app/src/main/java/com/starpiece/typen/core/storage/serializer/typen/TypenImportInspector.kt:TypenImportInspector` |
 | 기술 상한 | 정상 문서가 닿지 않는, 앱이 메모리에 올릴 수 없는 크기의 상한 — 크기 정책이 아니다(§9) | `app/src/main/java/com/starpiece/typen/core/storage/serializer/typen/TypenImportInspector.kt:ImportLimits` |
 | 열기 즉시 적재분 | 3.0 을 열 때 한꺼번에 메모리에 오르는 항목 — manifest · `document.json` · 페이지 LOD · 이미지 LOD. 본문 항목은 들지 않는다(§9 기술 상한의 합계 대상) | `app/src/main/java/com/starpiece/typen/core/storage/serializer/typen/TypenImportInspector.kt:isEager` |
@@ -535,10 +545,11 @@ DI 결선: `app/src/main/java/com/starpiece/typen/di/DataModule.kt:dataModule`
 | [ADR-0231](../../Decisions/ADR-0231-상주재계획계기는원본구성변화와저장소의고정전환신호다.md) | 상주 재계획 계기는 원본 구성 변화와 저장소의 고정 전환 신호다 | 세션 본문 저장소의 끌어올림 · 재결선이 고정 전환 횟수를 올리는 규칙(§13.2 · §13.3) |
 | [ADR-0232](../../Decisions/ADR-0232-상주계획은지연계획과저장소세대로검증하는페이지기억을쓴다.md) | 상주 계획은 지연 계획과 저장소 세대로 검증하는 페이지 기억을 쓴다 | 세션 본문 저장소의 `residencyGeneration` 증가 규칙과 `evictExcept` 반환값(§13.2) |
 | [ADR-0189](../../Decisions/ADR-0189-저장로드실패문면의표면별진단수준과분류운반.md) | 저장 · 로드 실패 문면의 표면별 진단 수준과 분류 운반 | 사용자 문면은 예외 타입으로 고르고 메시지는 로그에만, 상세 표면의 진단 코드 정의(§4.3) |
-| [ADR-0190](../../Decisions/ADR-0190-원자쓰기의공간부족을실제쓰기실패로판별.md) | 원자 쓰기의 공간 부족을 실제 쓰기 실패로 판별 | 쓰기 · 동기화 실패의 분류와 여유 공간 사후 검사 폐지(INV-ST10 · §4.2 · §6.1) |
+| [ADR-0190](../../Decisions/ADR-0190-원자쓰기의공간부족을실제쓰기실패로판별.md) | 원자 쓰기의 공간 부족을 실제 쓰기 실패로 판별 | 쓰기 · 동기화 실패의 분류와 여유 공간 사후 검사 폐지(INV-ST10 · §4.2 · §6.1) — 원자 쓰기가 낳는 예외의 종류(2항)는 [ADR-0328](../../Decisions/ADR-0328-줄바꿈은문서레이아웃에화면기하는viewport모듈에파일연산은files모듈에둔다.md) 로 부분 대체 |
 | [ADR-0191](../../Decisions/ADR-0191-Library변경연산의영속구간취소면역.md) | Library 변경 연산의 영속 구간 취소 면역 | 문서 저장소는 취소를 그대로 넘기고, 다시 시도하는 주체가 없는 Library 변경 연산의 면역은 Library 저장소가 소유한다(§4.3) |
-| [ADR-0272](../../Decisions/ADR-0272-로그는로깅포트와Android구현객체하나로내고비디버그빌드는info이상을낸다.md) | 로그는 로깅 포트와 Android 구현 객체 하나로 내고 비디버그 빌드는 info 이상을 낸다 | 파일 연산(원자 이동 포함)과 문서 직렬화기가 로깅 포트를 받는 근거, 원자 교체의 로깅 포트 인자(§2.1 · §2.2) |
+| [ADR-0272](../../Decisions/ADR-0272-로그는로깅포트와Android구현객체하나로내고비디버그빌드는info이상을낸다.md) | 로그는 로깅 포트와 Android 구현 객체 하나로 내고 비디버그 빌드는 info 이상을 낸다 | 파일 연산(원자 이동 포함)과 문서 직렬화기가 로깅 포트를 받는 근거(§2.1 · §2.2) |
 | [ADR-0293](../../Decisions/ADR-0293-수식이섞인선택의앱전용표현은클립설명의extras에싣는다.md) | 수식이 섞인 선택의 앱 전용 표현은 클립 설명의 extras 에 싣는다 | §2.1 클립보드 앱 전용 표현 코덱 |
+| [ADR-0328](../../Decisions/ADR-0328-줄바꿈은문서레이아웃에화면기하는viewport모듈에파일연산은files모듈에둔다.md) | 줄바꿈은 문서 레이아웃에, 화면 기하는 viewport 모듈에, 파일 연산은 files 모듈에 둔다 | 파일 연산이 문서 형식과 무관한 모듈 `files` 의 코드이고 자기 예외를 던지며, 문서 예외로 바꾸는 규칙이 `DocumentException.fromFileFailure` 한 곳이고 원래 원인을 원인으로 두는 근거, Library 의 경로 배치가 `LibraryFiles` 인 근거(§1.1 · §2.1 · INV-ST6 · INV-ST10 · §4.2 · §4.3) |
 
 ---
 
@@ -547,19 +558,21 @@ DI 결선: `app/src/main/java/com/starpiece/typen/di/DataModule.kt:dataModule`
 | 목적 | 경로 |
 |---|---|
 | 문서 저장소 포트 · 구현 | `app/src/main/java/com/starpiece/typen/core/document/repository/DocumentRepository.kt` · `app/src/main/java/com/starpiece/typen/core/storage/repository/LocalDocumentRepository.kt` |
-| 파일 포트 · 구현 | `app/src/main/java/com/starpiece/typen/core/storage/file/FileManager.kt` · `app/src/main/java/com/starpiece/typen/core/storage/file/LocalFileManager.kt` |
-| 원자 교체 | `app/src/main/java/com/starpiece/typen/core/storage/file/AtomicFileMove.kt` |
+| 파일 포트 · 구현 | `app/src/main/java/com/starpiece/typen/files/FileManager.kt` · `app/src/main/java/com/starpiece/typen/files/adapter/local/LocalFileManager.kt` |
+| 파일 연산 예외 · 쓰기 실패 판별 | `app/src/main/java/com/starpiece/typen/files/FileOperationException.kt` · `app/src/main/java/com/starpiece/typen/files/StorageFailureClassifier.kt` · `app/src/main/java/com/starpiece/typen/files/adapter/local/AndroidStorageFailureClassifier.kt` |
+| 파일 연산 예외 → 문서 예외 | `app/src/main/java/com/starpiece/typen/document/DocumentException.kt` |
+| Library 의 경로 배치 | `app/src/main/java/com/starpiece/typen/data/library/LibraryFiles.kt` |
 | 컨테이너 세션 · 세션 본문 저장소 | `app/src/main/java/com/starpiece/typen/core/storage/session/ContainerSession.kt` · `app/src/main/java/com/starpiece/typen/core/storage/session/SessionBodyStore.kt` |
 | 판별 reader · writer · 레코드 부호 · 3.0 항목 이름 | `app/src/main/java/com/starpiece/typen/core/storage/serializer/typen/v2/` · `app/src/main/java/com/starpiece/typen/core/storage/serializer/typen/v3/` |
 | 직렬화 포트 · 글꼴 직렬화기(domain 소재) | `app/src/main/java/com/starpiece/typen/core/storage/serializer/DocumentSerializer.kt` · `app/src/main/java/com/starpiece/typen/core/document/model/FontFamilySerializer.kt` |
-| 쓰기 실패 분류 · 진단 코드 | `app/src/main/java/com/starpiece/typen/core/storage/file/StorageFailures.kt` · `app/src/main/java/com/starpiece/typen/core/document/exception/FailureDiagnostics.kt` |
+| 진단 코드 | `app/src/main/java/com/starpiece/typen/core/document/exception/FailureDiagnostics.kt` |
 | `.typen` 직렬화기 · 형식 상수 · manifest · part · 형식 식별 | `app/src/main/java/com/starpiece/typen/core/storage/serializer/typen/` |
 | 하위 스트림을 닫지 않는 래퍼 · 체크섬 표기 · overlay element 직렬 형상(2.x 읽기 · 갈래 이름) | `app/src/main/java/com/starpiece/typen/core/storage/serializer/typen/io/` · `app/src/main/java/com/starpiece/typen/core/storage/serializer/typen/TypenChecksum.kt` · `app/src/main/java/com/starpiece/typen/core/storage/serializer/typen/OverlayWireSerializer.kt` · `app/src/main/java/com/starpiece/typen/core/storage/serializer/typen/OverlayWireTypes.kt` |
 | 문서 예외 (Document Model 소유 — 이 모듈이 던지는 타입) | `app/src/main/java/com/starpiece/typen/core/document/exception/DocumentException.kt` · `app/src/main/java/com/starpiece/typen/core/document/exception/TypenException.kt` |
 | 클립보드 앱 전용 표현 코덱 | `app/src/main/java/com/starpiece/typen/core/storage/serializer/clipboard/JsonFlowFragmentCodec.kt` |
 | 배선 | `app/src/main/java/com/starpiece/typen/di/DataModule.kt` |
 | 테스트 — 세션 · Library 결선(열린 핸들 · 끌어올림 · 재결선 · 보유) | `app/src/test/java/com/starpiece/typen/core/storage/session/SessionBodyStoreTest.kt` · `app/src/test/java/com/starpiece/typen/data/library/LibrarySessionWiringTest.kt` · `app/src/androidTest/java/com/starpiece/typen/data/serializer/typen/ZipPlatformBehaviorTest.kt` |
-| 테스트 — 원자 쓰기 · 문서 저장소 · 직렬화기 · 복구 읽기 호출 지점 게이트 | `app/src/test/java/com/starpiece/typen/core/storage/file/LocalFileManagerTest.kt` · `app/src/test/java/com/starpiece/typen/core/storage/file/StorageFailuresTest.kt` · `app/src/test/java/com/starpiece/typen/core/storage/repository/LocalDocumentRepositoryTest.kt` · `app/src/test/java/com/starpiece/typen/core/storage/repository/LocalDocumentRepositoryFailureClassificationTest.kt` · `app/src/test/java/com/starpiece/typen/core/storage/serializer/typen/` · `source-gate/src/test/kotlin/com/starpiece/typen/sourcegate/RecoverySnapshotCallSiteGateTest.kt` |
+| 테스트 — 원자 쓰기 · 문서 저장소 · 직렬화기 · 복구 읽기 호출 지점 게이트 | `app/src/test/java/com/starpiece/typen/files/adapter/local/LocalFileManagerTest.kt` · `app/src/test/java/com/starpiece/typen/files/adapter/local/AndroidStorageFailureClassifierTest.kt` · `app/src/test/java/com/starpiece/typen/core/storage/repository/LocalDocumentRepositoryTest.kt` · `app/src/test/java/com/starpiece/typen/core/storage/repository/LocalDocumentRepositoryFailureClassificationTest.kt` · `app/src/test/java/com/starpiece/typen/core/storage/serializer/typen/` · `source-gate/src/test/kotlin/com/starpiece/typen/sourcegate/RecoverySnapshotCallSiteGateTest.kt` |
 
 ---
 
