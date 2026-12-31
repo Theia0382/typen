@@ -758,7 +758,7 @@ Spec 이 있는 모듈은 그 Spec 의 "관련 ADR" 절이 모듈별 결정 목�
 
 ### 테스트 체계
 
-23건 (주 16 · 보조 7)
+24건 (주 16 · 보조 8)
 
 | 번호 | 제목 | 상태 | 결정일 | 소속 |
 |---|---|---|---|---|
@@ -785,6 +785,7 @@ Spec 이 있는 모듈은 그 Spec 의 "관련 ADR" 절이 모듈별 결정 목�
 | [ADR-0257](Decisions/ADR-0257-편집화면뷰포트writer는중재기하나가코드에적힌순서로처리한다.md) | 편집 화면 뷰포트 writer 는 중재기 하나가 코드에 적힌 순서로 처리한다 | Accepted | 2026-10-15 | 보조 |
 | [ADR-0324](Decisions/ADR-0324-앱코드를합친뒤Android모듈은내장Kotlin으로컴파일하고테스트도구는앱의테스트소스에둔다.md) | 앱 코드를 합친 뒤 Android 모듈은 내장 Kotlin 으로 컴파일하고 테스트 도구는 앱의 테스트 소스에 둔다 | Accepted | 2026-12-28 | 보조 |
 | [ADR-0326](Decisions/ADR-0326-개발환경은저장소의이미지정의로정하고로컬검사와CI가매번빌드해쓴다.md) | 개발 환경은 저장소의 이미지 정의로 정하고 로컬 검사와 CI 가 매번 빌드해 쓴다 | Accepted | 2026-12-30 | 보조 |
+| [ADR-0327](Decisions/ADR-0327-Gradle의존성받기의재시도는Gradle자체재시도의횟수와대기를저장소의gradleproperties에서늘려정한다.md) | Gradle 의존성 받기의 재시도는 Gradle 자체 재시도의 횟수와 대기를 저장소의 gradle.properties 에서 늘려 정한다 | Accepted | 2026-12-31 | 보조 |
 
 ### 성능 측정
 
@@ -803,12 +804,13 @@ Spec 이 있는 모듈은 그 Spec 의 "관련 ADR" 절이 모듈별 결정 목�
 
 ### 저장소 구성
 
-4건 (주 2 · 보조 2)
+5건 (주 3 · 보조 2)
 
 | 번호 | 제목 | 상태 | 결정일 | 소속 |
 |---|---|---|---|---|
 | [ADR-0183](Decisions/ADR-0183-단일코드저장소통합과Wiki단방향미러.md) | 단일 코드 저장소 통합 | Accepted · 부분 대체 → [ADR-0198](Decisions/ADR-0198-Worklog비공개저장소이전과문서트리평탄화.md) · [ADR-0199](Decisions/ADR-0199-ADR원장의프로젝트결정한정과작업절차결정분리.md) | 2026-10-03 | 주 |
 | [ADR-0326](Decisions/ADR-0326-개발환경은저장소의이미지정의로정하고로컬검사와CI가매번빌드해쓴다.md) | 개발 환경은 저장소의 이미지 정의로 정하고 로컬 검사와 CI 가 매번 빌드해 쓴다 | Accepted | 2026-12-30 | 주 |
+| [ADR-0327](Decisions/ADR-0327-Gradle의존성받기의재시도는Gradle자체재시도의횟수와대기를저장소의gradleproperties에서늘려정한다.md) | Gradle 의존성 받기의 재시도는 Gradle 자체 재시도의 횟수와 대기를 저장소의 gradle.properties 에서 늘려 정한다 | Accepted | 2026-12-31 | 주 |
 | [ADR-0186](Decisions/ADR-0186-라인커버리지정기측정폐지와계측범위한정.md) | 라인 커버리지는 정기 측정하지 않는다 | Accepted · 부분 대체 → [ADR-0199](Decisions/ADR-0199-ADR원장의프로젝트결정한정과작업절차결정분리.md) | 2026-10-04 | 보조 |
 | [ADR-0198](Decisions/ADR-0198-Worklog비공개저장소이전과문서트리평탄화.md) | Worklog 의 비공개 설정 저장소 이전과 문서 트리 평탄화 | Accepted | 2026-10-06 | 보조 |
 <!-- ADR-LEDGER TOPICS END -->
@@ -1142,6 +1144,7 @@ Spec 이 있는 모듈은 그 Spec 의 "관련 ADR" 절이 모듈별 결정 목�
 | [ADR-0324](Decisions/ADR-0324-앱코드를합친뒤Android모듈은내장Kotlin으로컴파일하고테스트도구는앱의테스트소스에둔다.md) | 앱 코드를 합친 뒤 Android 모듈은 내장 Kotlin 으로 컴파일하고 테스트 도구는 앱의 테스트 소스에 둔다 | Accepted | 2026-12-28 | 아키텍처 · 기반 기술, 테스트 체계 | 실질 대안(Kotlin 컴파일 3 · 옮긴 테스트의 환경 3) + 사용자 확정(#65 게이트 ① D2 = B · D3 = A, 게이트 ② D4 = B) + 전 모듈 규약(빌드 방식 · 테스트 도구의 자리 · 컴파일러 보장의 대체) + ADR-0320 대체 · ADR-0317 · ADR-0319 부분 대체 |
 | [ADR-0325](Decisions/ADR-0325-Robolectric런타임은Gradle의존성으로받아테스트JVM이내려받지않게한다.md) | Robolectric 런타임은 Gradle 의존성으로 받아 테스트 JVM 이 내려받지 않게 한다 | Accepted | 2026-12-29 | 테스트 체계 | 실질 대안 3(Gradle 의존성 · CI 전용 받기 단계 · 캐시 키만 고침) + 사용자 확정(#56 Plan 게이트 D2 = A) + 모든 환경의 테스트 실행 방식 + "왜 판 문자열을 Robolectric 밖에 적었나" 6개월 뒤 질문 |
 | [ADR-0326](Decisions/ADR-0326-개발환경은저장소의이미지정의로정하고로컬검사와CI가매번빌드해쓴다.md) | 개발 환경은 저장소의 이미지 정의로 정하고 로컬 검사와 CI 가 매번 빌드해 쓴다 | Accepted | 2026-12-30 | 저장소 구성, 테스트 체계 | 실질 대안 일곱 축(판의 정본 3 · 이미지 보관 3 · 밖 결과의 인정 범위 3 · Apple Silicon 3 · 라이브러리 2 · CI 단위 테스트 이미지 2 · CI layer 캐시 2) + 사용자 확정(#58 Investigation 게이트 — 보관은 사용자 지정 B. 첫 PR CI 실측 뒤 다시 연 Investigation 게이트 — 보관 B 유지 · CI 단위 테스트 이미지 A, Planning 게이트 — CI layer 캐시 A) + 모든 개발자 · CI 의 빌드 · 테스트 실행 방식을 바꾸는 저장소 구성 + "왜 레지스트리가 없나 · 왜 Apple Silicon 에서 기준을 갱신하지 못하나" 6개월 뒤 질문 |
+| [ADR-0327](Decisions/ADR-0327-Gradle의존성받기의재시도는Gradle자체재시도의횟수와대기를저장소의gradleproperties에서늘려정한다.md) | Gradle 의존성 받기의 재시도는 Gradle 자체 재시도의 횟수와 대기를 저장소의 gradle.properties 에서 늘려 정한다 | Accepted | 2026-12-31 | 저장소 구성, 테스트 체계 | 실질 대안 두 축(재시도의 자리 3 — Gradle 자체 재시도 · CI 받기 단계 · 둘 다, 적용 범위 3 — 프로젝트 gradle.properties · CI 에만 · 표준 환경에만) + 사용자 확정(#74 Plan 게이트 D1 = A · D2 = A) + 모든 Gradle 실행의 받기 방식 + "왜 내부 속성을 쓰나 · 왜 이 값인가 · 왜 CI 에만 두지 않았나" 6개월 뒤 질문 |
 
 ## 결번
 
