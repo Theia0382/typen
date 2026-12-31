@@ -42,6 +42,7 @@ import org.junit.Test
 import com.starpiece.typen.core.document.testing.testImage
 import com.starpiece.typen.core.document.testing.testMedia
 import com.starpiece.typen.core.document.testing.testStroke
+import com.starpiece.typen.core.layout.testing.TestFormulaFonts
 
 /**
  * `ElementControllerSet.resolve` 를 실 [LayoutEngineImpl] 에 결합해, 손글씨(더 높은 겹침 층)가
@@ -99,7 +100,8 @@ class ElementControllerSetCandidateGuardTest : BaseTest() {
         val engine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
             lineBreaker = MockSingleLineBreaker(),
-            cacheConfig = LayoutCacheConfig.default()
+            cacheConfig = LayoutCacheConfig.default(),
+            formulaFonts = TestFormulaFonts
         )
         return ElementControllerSet(
             shapeController(scope),

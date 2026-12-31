@@ -14,6 +14,7 @@ import com.starpiece.typen.platform.logging.api.Logger
 import com.starpiece.typen.platform.logging.api.NoOpLogger
 import com.starpiece.typen.platform.logging.api.testing.RecordingLogger
 import org.junit.Test
+import com.starpiece.typen.core.layout.testing.TestFormulaFonts
 
 /**
  * I-LE3(layout-engine Spec §3.4.2 규칙 3) 이음매 불일치 감지 — `LayoutEngineImpl` 이 Ephemeral
@@ -41,7 +42,8 @@ class LayoutEngineImplSeamMismatchLoggingTest {
         textMeasurement = MockTextMeasurement(),
         lineBreaker = breaker,
         cacheConfig = LayoutCacheConfig.default(),
-        logger = logger
+        logger = logger,
+        formulaFonts = TestFormulaFonts
     )
 
     private class SeamFixture(

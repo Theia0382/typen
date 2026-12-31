@@ -35,6 +35,7 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.lang.ref.WeakReference
 import java.util.zip.ZipInputStream
+import com.starpiece.typen.core.layout.testing.TestFormulaFonts
 
 /**
  * 이미지 원본 바이트의 수명 가드 — 원본은 본문 저장소가 원본 키로 쥐고, 그 키를 쥔 값이 도달 가능한 동안만 산다.
@@ -177,7 +178,8 @@ class ImageMediaLifecycleGuardTest {
         val layoutEngine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
             lineBreaker = MockSingleLineBreaker(),
-            cacheConfig = LayoutCacheConfig.default()
+            cacheConfig = LayoutCacheConfig.default(),
+            formulaFonts = TestFormulaFonts
         )
         val engine = EditorEngineImpl(layoutEngine = layoutEngine, undoStack = DefaultUndoStack(bufferWindowMs = 0L))
         val document = layoutEngine.layoutDocument(Document.createEmpty())

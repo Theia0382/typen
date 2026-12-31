@@ -24,6 +24,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowTrace
+import com.starpiece.typen.core.layout.testing.TestFormulaFonts
 
 /**
  * 편집 명령 실행의 프레임 측정 구간 — [EditorViewModel.dispatch] 가 [EditorEngine.execute] 를 `Typen:dispatch` 구간
@@ -49,7 +50,8 @@ class EditorViewModelDispatchTraceSectionTest : BaseTest() {
         val layoutEngine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
             lineBreaker = MockSingleLineBreaker(),
-            cacheConfig = LayoutCacheConfig.default()
+            cacheConfig = LayoutCacheConfig.default(),
+            formulaFonts = TestFormulaFonts
         )
         engine = RecordingEngine(EditorEngineImpl(layoutEngine = layoutEngine, undoStack = DefaultUndoStack(bufferWindowMs = 0L)))
         editorViewModel = EditorViewModel(

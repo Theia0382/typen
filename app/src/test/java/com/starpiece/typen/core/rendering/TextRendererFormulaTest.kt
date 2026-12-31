@@ -31,6 +31,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.starpiece.typen.core.layout.testing.lineSegment
 
 /**
  * 텍스트 렌더러의 인라인 수식 segment — 결과는 수식 렌더러로, 결과가 없으면 자리 표지로, 대체 문자는 그리지 않는다.
@@ -97,9 +98,9 @@ class TextRendererFormulaTest : BaseTest() {
         val line = LineInfo(
             0,
             listOf(
-                LineSegment(ab, 0, 2, 25_400),
-                LineSegment(f, 0, 1, 76_200, FormulaBox(76_200, 50_800, 12_700, layout)),
-                LineSegment(c, 0, 1, 12_700),
+                lineSegment(ab, 0, 2, 25_400),
+                lineSegment(f, 0, 1, 76_200, FormulaBox(76_200, 50_800, 12_700, layout)),
+                lineSegment(c, 0, 1, 12_700),
             ),
             lineHeight = 254_000, baselineOffset = 127_000, width = 114_300, endCharOffset = 4
         )
@@ -116,7 +117,7 @@ class TextRendererFormulaTest : BaseTest() {
     fun `결과 없는 수식 segment 는 자리 표지를 글자 크기만 잇는 서식 · 오류 색 · 밑줄로 그린다`() {
         val f = formulaRun(FormulaPiece("x^2", FormulaDisplay.INLINE, null))
         val line = LineInfo(
-            0, listOf(LineSegment(f, 0, 1, 63_500, FormulaBox(63_500, 40_000, 10_000, null))),
+            0, listOf(lineSegment(f, 0, 1, 63_500, FormulaBox(63_500, 40_000, 10_000, null))),
             lineHeight = 254_000, baselineOffset = 127_000, width = 63_500, endCharOffset = 1
         )
 
@@ -136,9 +137,9 @@ class TextRendererFormulaTest : BaseTest() {
         val line = LineInfo(
             0,
             listOf(
-                LineSegment(a, 0, 1, 12_700),
-                LineSegment(f, 0, 1, 76_200, FormulaBox(76_200, 50_800, 12_700, layout)),
-                LineSegment(b, 0, 1, 12_700),
+                lineSegment(a, 0, 1, 12_700),
+                lineSegment(f, 0, 1, 76_200, FormulaBox(76_200, 50_800, 12_700, layout)),
+                lineSegment(b, 0, 1, 12_700),
             ),
             lineHeight = 254_000, baselineOffset = 127_000, width = 101_600, endCharOffset = 3,
             justifyGap = 12_700, justifyUnitStarts = listOf(1, 2)
@@ -157,7 +158,7 @@ class TextRendererFormulaTest : BaseTest() {
     fun `텍스트 Run 안의 U+FFFC 는 글자로 그리고 수식 렌더러를 부르지 않는다`() {
         val run = text("a" + Run.FORMULA_CHAR + "b")
         val line = LineInfo(
-            0, listOf(LineSegment(run, 0, 3, 38_100)),
+            0, listOf(lineSegment(run, 0, 3, 38_100)),
             lineHeight = 254_000, baselineOffset = 127_000, width = 38_100, endCharOffset = 3
         )
 

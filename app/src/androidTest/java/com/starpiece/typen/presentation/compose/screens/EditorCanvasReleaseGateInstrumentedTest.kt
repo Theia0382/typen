@@ -7,6 +7,7 @@ import com.starpiece.typen.application.viewmodel.HandwritingViewModel
 import com.starpiece.typen.application.viewmodel.element.ElementControllerSet
 import com.starpiece.typen.core.layout.LayoutEngine
 import com.starpiece.typen.core.layout.LayoutEngineImpl
+import com.starpiece.typen.core.layout.engine.LineBreaker
 import com.starpiece.typen.core.layout.PageFlowAxis
 import com.starpiece.typen.core.rendering.PageViewport
 import com.starpiece.typen.core.rendering.RenderMediaContext
@@ -20,7 +21,6 @@ import com.starpiece.typen.core.rendering.image.intake.BitmapImageIntake
 import com.starpiece.typen.core.rendering.image.lod.BitmapImageLodEncoder
 import com.starpiece.typen.core.rendering.image.rendering.ImageRendererImpl
 import com.starpiece.typen.core.rendering.shape.rendering.ShapeRendererImpl
-import com.starpiece.typen.core.typography.AndroidLineBreaker
 import com.starpiece.typen.core.typography.AndroidTextMeasurement
 import com.starpiece.typen.core.typography.FontResolver
 import com.starpiece.typen.core.typography.PaintPool
@@ -161,9 +161,10 @@ class EditorCanvasReleaseGateInstrumentedTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val fontResolver = FontResolver(context.assets)
         val paintPool = PaintPool.measurement(fontResolver)
-        val textMeasurement = AndroidTextMeasurement(paintPool, object : FormulaFontIdentity { override val fontDigest: String = "instrumented-formula-font" })
-        val lineBreaker = AndroidLineBreaker(textMeasurement)
-        layoutEngine = LayoutEngineImpl(textMeasurement, lineBreaker)
+        val formulaFonts = object : FormulaFontIdentity { override val fontDigest: String = "instrumented-formula-font" }
+        val textMeasurement = AndroidTextMeasurement(paintPool)
+        val lineBreaker = LineBreaker(textMeasurement, formulaFonts)
+        layoutEngine = LayoutEngineImpl(textMeasurement, lineBreaker, formulaFonts = formulaFonts)
         val document = layoutEngine.layoutDocument(Document.createEmpty())
 
         val editorEngine = EditorEngineImpl(

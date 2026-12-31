@@ -28,6 +28,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.starpiece.typen.core.layout.testing.lineSegment
 
 /**
  * [TextRendererImpl] 의 양쪽 정렬 줄 — 분배 단위별 그리기와 밑줄 · 취소선의 segment 구간 긋기.
@@ -94,7 +95,7 @@ class TextRendererImplJustifyTest : BaseTest() {
 
     /** 글자당 2,000 EMU segment 들로 된 양쪽 정렬 줄 하나. */
     private fun justifiedLayout(paragraph: Paragraph, justifyUnitStarts: List<Int>, gap: Long = 1_000L): ParagraphLineLayout {
-        val segments = paragraph.runs.map { LineSegment(it, 0, it.text.length, it.text.length * 2_000L) }
+        val segments = paragraph.runs.map { lineSegment(it, 0, it.text.length, it.text.length * 2_000L) }
         val chars = paragraph.runs.sumOf { it.text.length }
         val line = LineInfo(
             lineIndex = 0,
@@ -161,7 +162,7 @@ class TextRendererImplJustifyTest : BaseTest() {
         // 줄바꿈 뒤 줄 — run 의 offset 2 ~ 5("다라마")가 이 줄의 유일한 segment, 단위 시작은 줄 안 offset 1 · 2
         val line = LineInfo(
             lineIndex = 1,
-            segments = listOf(LineSegment(run, 2, 5, 6_000L)),
+            segments = listOf(lineSegment(run, 2, 5, 6_000L)),
             lineHeight = 100_000L,
             baselineOffset = 80_000L,
             width = 6_000L,
@@ -199,7 +200,7 @@ class TextRendererImplJustifyTest : BaseTest() {
         // 줄바꿈 뒤 줄 — run 의 offset 2 ~ 5("다라마")가 이 줄의 유일한 segment
         val line = LineInfo(
             lineIndex = 1,
-            segments = listOf(LineSegment(run, 2, 5, 6_000L)),
+            segments = listOf(lineSegment(run, 2, 5, 6_000L)),
             lineHeight = 100_000L,
             baselineOffset = 80_000L,
             width = 6_000L,

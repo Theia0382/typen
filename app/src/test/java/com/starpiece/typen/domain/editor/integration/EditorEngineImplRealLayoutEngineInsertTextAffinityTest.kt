@@ -23,6 +23,7 @@ import com.starpiece.typen.domain.editor.ExecutionOutcome
 import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.domain.editor.fixtures.caretOf
 import org.junit.Test
+import com.starpiece.typen.core.layout.testing.TestFormulaFonts
 
 /**
  * 텍스트 편집 협력 객체(`TextEditing.insertText`)의 입력 직후 축 조립(caret 은 무조건 upstream)을 실
@@ -38,7 +39,8 @@ class EditorEngineImplRealLayoutEngineInsertTextAffinityTest {
     private fun newLayoutEngine(breaker: ILineBreaker): LayoutEngineImpl = LayoutEngineImpl(
         textMeasurement = MockTextMeasurement(),
         lineBreaker = breaker,
-        cacheConfig = LayoutCacheConfig.default()
+        cacheConfig = LayoutCacheConfig.default(),
+        formulaFonts = TestFormulaFonts
     )
 
     private fun zeroMarginSettings(heightEmu: Long = 400_000L, widthEmu: Long = 400_000L): PageSettings = PageSettings(

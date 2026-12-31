@@ -48,6 +48,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.starpiece.typen.core.layout.testing.TestFormulaFonts
 
 /**
  * 실 production [EditorCanvas] 를 직접 호스팅하여, [restoreAnchor][EditorCanvas] 가 초기 배치의
@@ -552,7 +553,8 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
         val layoutEngine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
             lineBreaker = MockSingleLineBreaker(singleLineHeight = 50_000L),
-            cacheConfig = LayoutCacheConfig.default()
+            cacheConfig = LayoutCacheConfig.default(),
+            formulaFonts = TestFormulaFonts
         )
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val hostRootX = AtomicReference(0f)

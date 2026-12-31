@@ -55,6 +55,7 @@ import org.junit.Test
 import kotlin.math.abs
 import com.starpiece.typen.core.document.testing.testMedia
 import com.starpiece.typen.core.document.testing.testImage
+import com.starpiece.typen.core.layout.testing.TestFormulaFonts
 
 /**
  * 선택 element body self-hit 의 owner-local 재해석 가드 — `resolveHit`/`resolveSelfBody` 를 실
@@ -106,7 +107,8 @@ class ResolveHitSelfBodyOwnerLocalTest : BaseTest() {
         layoutEngine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
             lineBreaker = MockSingleLineBreaker(),
-            cacheConfig = LayoutCacheConfig.default()
+            cacheConfig = LayoutCacheConfig.default(),
+            formulaFonts = TestFormulaFonts
         )
     }
 

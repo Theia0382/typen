@@ -27,6 +27,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.starpiece.typen.core.layout.testing.lineSegment
 
 /**
  * [TextRendererImpl] 의 글자 크기가 매체 문맥의 dpi 를 따른다는 성질 — 한 프레임의 텍스트 위치와 글자 크기가
@@ -80,7 +81,7 @@ class TextRendererImplRasterPoolDpiTest : BaseTest() {
 
     private fun singleLine(paragraph: Paragraph): ParagraphLineLayout {
         val run = paragraph.runs.single()
-        val segment = LineSegment(run = run, startOffset = 0, endOffset = run.text.length, widthEMU = 152_400L)
+        val segment = lineSegment(run = run, startOffset = 0, endOffset = run.text.length, widthEMU = 152_400L)
         val line = LineInfo(
             lineIndex = 0,
             segments = listOf(segment),

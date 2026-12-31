@@ -29,6 +29,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import com.starpiece.typen.core.document.testing.TestBodies
+import com.starpiece.typen.core.layout.testing.lineSegment
 
 /**
  * [TextRendererImpl] 단위 테스트.
@@ -407,7 +408,7 @@ class TextRendererImplTest : BaseTest() {
         lineWidthEmu: Long,
         startXEmu: Long = 0L
     ): ParagraphLineLayout {
-        val segment = LineSegment(
+        val segment = lineSegment(
             run = run,
             startOffset = 0,
             endOffset = run.text.length,
@@ -445,7 +446,7 @@ class TextRendererImplTest : BaseTest() {
         startXsEmu: List<Long> = listOf(0L, 0L, 0L)
     ): ParagraphLineLayout {
         fun line(index: Int, widthEmu: Long, lineHeightEmu: Long, baselineOffsetEmu: Long): LineInfo {
-            val segment = LineSegment(
+            val segment = lineSegment(
                 run = run,
                 startOffset = 0,
                 endOffset = run.text.length,

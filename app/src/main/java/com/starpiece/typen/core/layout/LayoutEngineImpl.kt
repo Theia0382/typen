@@ -1,6 +1,7 @@
 package com.starpiece.typen.core.layout
 
 import com.starpiece.typen.core.document.body.StrokePointSource
+import com.starpiece.typen.core.document.formula.FormulaFontIdentity
 import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.core.document.geometry.RectEMU
 import com.starpiece.typen.core.document.model.Document
@@ -13,6 +14,7 @@ import com.starpiece.typen.core.document.model.StrokeElement
 import com.starpiece.typen.core.layout.cache.LayoutCacheConfig
 import com.starpiece.typen.core.layout.engine.CaretQueries
 import com.starpiece.typen.core.layout.engine.FlowPagination
+import com.starpiece.typen.core.layout.engine.FormulaBoxMeasurer
 import com.starpiece.typen.core.layout.engine.LassoHitTest
 import com.starpiece.typen.core.layout.engine.LineXGeometry
 import com.starpiece.typen.core.layout.engine.OverlayHitTest
@@ -58,7 +60,8 @@ import com.starpiece.typen.platform.logging.api.NoOpLogger
  * # Domain Layer 순수성
  *
  * `android.*` / `androidx.*` 의존 0. [ITextMeasurement] / [ILineBreaker] 는 Domain Layer interface
- * (구현체는 `core/typography` 에 있고 렌더 스택 조립이 주입한다).
+ * (측정 구현은 `core/typography`, 줄바꿈 구현은 [com.starpiece.typen.core.layout.engine.LineBreaker] 이고 렌더 스택 조립이
+ * 주입한다).
  *
  * @param textMeasurement 텍스트 폭/높이 측정 interface — [LineXGeometry] 가 쓴다
  * @param lineBreaker 줄 바꿈 계산 interface — [PageLayoutMetrics] 가 쓴다
@@ -67,6 +70,7 @@ import com.starpiece.typen.platform.logging.api.NoOpLogger
  * @param logger 이음매 불일치 · caret 격자 불일치 · 상하 이웃 해상 관측 채널. default [NoOpLogger] —
  *               앱의 렌더 스택 조립(편집 화면 · PDF · 썸네일)은 DI 의 실 [Logger] 를 넘겨 세 매체 모두 감지를
  *               남기고, 기본값은 관측이 필요 없는 테스트 조립이 쓴다.
+ * @param formulaFonts 수식 폰트의 정체 — [LineXGeometry] 가 수식 자리의 폭을 잴 때 저장 결과의 유효 판정에 쓴다
  *
  * @see LayoutEngine
  * @see <a href="docs/Specs/layout-engine/layout-engine-spec.md">LayoutEngine Spec</a>
@@ -75,7 +79,8 @@ class LayoutEngineImpl(
     textMeasurement: ITextMeasurement,
     lineBreaker: ILineBreaker,
     cacheConfig: LayoutCacheConfig = LayoutCacheConfig.default(),
-    logger: Logger = NoOpLogger
+    logger: Logger = NoOpLogger,
+    formulaFonts: FormulaFontIdentity
 ) : LayoutEngine {
 
     /** 캐시 3개의 유일한 소유자 — 계산 · 표시 슬라이스 · 무효화. line 격자를 읽는 협력 객체가 이 인스턴스를 공유한다. */
@@ -87,7 +92,7 @@ class LayoutEngineImpl(
     /** 격상 commit-or-throw. */
     internal val promotion = PagePromotion(pagination)
 
-    private val lineX = LineXGeometry(textMeasurement)
+    private val lineX = LineXGeometry(textMeasurement, FormulaBoxMeasurer(formulaFonts, textMeasurement))
     private val locator = ParagraphLocator(metrics)
     private val textHits = TextHitTester(metrics, lineX)
     private val caret = CaretQueries(metrics, locator, lineX, logger, logIdentity = this)

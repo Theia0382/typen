@@ -46,6 +46,7 @@ import com.starpiece.typen.core.document.testing.TestBodies
 import com.starpiece.typen.generate
 import com.starpiece.typen.core.document.body.BodyLookup
 import com.starpiece.typen.platform.logging.api.NoOpLogger
+import com.starpiece.typen.core.layout.testing.TestFormulaFonts
 
 /**
  * 격상(promote) 산출 문서 × 실 저장 경로 결합 가드 — I-PP3 검증기 정합화와 자동 저장 재설계가
@@ -165,7 +166,7 @@ class AutoSaveOverflowPersistenceIntegrationTest : BaseTest() {
     private fun promotedOverflowDocument(): Pair<Document, PageId> {
         val engine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
-            lineBreaker = MockSingleLineBreaker(singleLineHeight = 50_000L),
+            lineBreaker = MockSingleLineBreaker(singleLineHeight = 50_000L), formulaFonts = TestFormulaFonts
         )
         val (doc, parentPageId) = LayoutEngineV2Fixtures.overflowDocument()
         val laidOut = engine.layoutDocument(doc)

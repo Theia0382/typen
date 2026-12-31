@@ -31,6 +31,7 @@ import com.starpiece.typen.domain.editor.MoveGranularity
 import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.domain.editor.fixtures.caretOf
 import org.junit.Test
+import com.starpiece.typen.core.layout.testing.TestFormulaFonts
 
 /**
  * `EditorEngineImpl` 의 커서 상하 이동(Up/Down) + 시각 라인 의미의 `LineStart`/`LineEnd` +
@@ -61,14 +62,16 @@ class EditorEngineImplRealLayoutEngineVerticalMoveIntegrationTest {
         layoutEngine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
             lineBreaker = breaker,
-            cacheConfig = LayoutCacheConfig.default()
+            cacheConfig = LayoutCacheConfig.default(),
+            formulaFonts = TestFormulaFonts
         )
     )
 
     private fun rawEngine(breaker: ILineBreaker): LayoutEngineImpl = LayoutEngineImpl(
         textMeasurement = MockTextMeasurement(),
         lineBreaker = breaker,
-        cacheConfig = LayoutCacheConfig.default()
+        cacheConfig = LayoutCacheConfig.default(),
+        formulaFonts = TestFormulaFonts
     )
 
     /** margins = 0 — page-local = contentArea-local (손계산 리터럴 단순화). */

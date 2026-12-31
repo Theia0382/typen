@@ -76,6 +76,6 @@ internal object LineHorizontalPlacement {
     }
 
     private fun lineText(line: LineInfo): String = buildString {
-        for (segment in line.segments) append(segment.run.text, segment.startOffset, segment.endOffset)
+        for (segment in line.segments) append(segment.runText, segment.startOffset, segment.endOffset)
     }
 }

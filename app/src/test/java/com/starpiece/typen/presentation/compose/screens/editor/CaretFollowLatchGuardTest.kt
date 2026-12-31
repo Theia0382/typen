@@ -42,6 +42,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import com.starpiece.typen.core.document.testing.testCreateStroke
+import com.starpiece.typen.core.layout.testing.TestFormulaFonts
 
 /**
  * DOCUNOTE-252 커서 추종 스크롤 — [EditorCanvas] 직접 호스팅 guard-first 가드(D1~D6). 추종 결선이
@@ -95,7 +96,8 @@ class CaretFollowLatchGuardTest : BaseTest() {
     private fun newLayoutEngine(): LayoutEngineImpl = LayoutEngineImpl(
         textMeasurement = MockTextMeasurement(),
         lineBreaker = MockSingleLineBreaker(singleLineHeight = 50_000L),
-        cacheConfig = LayoutCacheConfig.default()
+        cacheConfig = LayoutCacheConfig.default(),
+        formulaFonts = TestFormulaFonts
     )
 
     private fun px(emu: Long): Float = emu / PageNavigationGuardHarness.EMU_PER_PX.toFloat()

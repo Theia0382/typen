@@ -2,11 +2,9 @@ core/document/body/BodyOrigins.kt -> core.document.body.BodyOrigins
 core/document/model/StackingTier.kt -> core.document.model.StackingTier
 core/document/repository/DocumentRepository.kt -> core.document.repository.DocumentRepository
 core/layout/ILineBreaker.kt -> core.layout.ILineBreaker
-core/layout/ITextMeasurement.kt -> core.layout.ITextMeasurement
 core/layout/LayoutEngine.kt -> core.layout.LayoutEngine
 core/layout/LayoutEngine.kt -> core.layout.PageTextLayout
 core/layout/LayoutEngine.kt -> core.layout.TextGeometryQuery
-core/layout/model/ParagraphLineLayout.kt -> core.layout.model.LineSegment
 core/rendering/ImageRenderer.kt -> core.rendering.ImageRenderer
 core/rendering/InputCoordinateResolver.kt -> core.rendering.InputCoordinateResolver
 core/rendering/PageViewport.kt -> core.rendering.PageViewport

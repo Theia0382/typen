@@ -35,6 +35,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import com.starpiece.typen.core.document.testing.TestBodies
+import com.starpiece.typen.core.layout.testing.lineSegment
 
 /**
  * [DefaultPageRenderer] 의 걸침 문단(페이지 경계에 걸친 paragraph) 이중 렌더 방지 가드.
@@ -377,7 +378,7 @@ class DefaultPageRendererStraddleClipGuardTest : BaseTest() {
         val line0 = LineInfo(
             lineIndex = 0,
             segments = listOf(
-                LineSegment(run = run, startOffset = 0, endOffset = half, widthEMU = half * 1_000L)
+                lineSegment(run = run, startOffset = 0, endOffset = half, widthEMU = half * 1_000L)
             ),
             lineHeight = lineHeight,
             baselineOffset = (lineHeight * 0.8).toLong(),
@@ -387,7 +388,7 @@ class DefaultPageRendererStraddleClipGuardTest : BaseTest() {
         val line1 = LineInfo(
             lineIndex = 1,
             segments = listOf(
-                LineSegment(
+                lineSegment(
                     run = run,
                     startOffset = half,
                     endOffset = text.length,

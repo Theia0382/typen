@@ -1,13 +1,9 @@
 package com.starpiece.typen.core.typography
 
 import android.graphics.Paint
-import com.starpiece.typen.core.document.model.Run
 import com.starpiece.typen.core.document.model.TextFormat
-import com.starpiece.typen.core.document.formula.FormulaFontIdentity
 import com.starpiece.typen.core.document.geometry.CoordinateSystem
-import com.starpiece.typen.core.layout.FormulaBoxes
 import com.starpiece.typen.core.layout.ITextMeasurement
-import com.starpiece.typen.core.layout.model.FormulaBox
 import kotlin.math.abs
 
 /**
@@ -15,13 +11,12 @@ import kotlin.math.abs
  *
  * 구조:
  * - ITextMeasurement 인터페이스 구현 (`core/layout` 에 정의)
- * - ILineBreaker / LayoutEngine 에 주입
+ * - 줄바꿈(`LineBreaker`) · LayoutEngine 에 주입 — 서식과 문자열만 받는다
  *
  * 책임:
  * - android.graphics.Paint를 사용한 실제 텍스트 측정
  * - [paintPool] 을 통한 Paint 재사용으로 성능 최적화
  * - 내부 Paint 측정 결과를 CoordinateSystem을 통해 EMU (Long) 로 변환하여 반환
- * - 수식 상자 — 산식은 [FormulaBoxes.measure], 이 클래스는 유효 판정의 폰트 digest([formulaFonts])만 준다
  *
  * # 정준 측정 DPI
  *
@@ -33,18 +28,16 @@ import kotlin.math.abs
  * 사용 예:
  * ```kotlin
  * val paintPool = PaintPool.measurement(fontResolver)
- * val textMeasurement: ITextMeasurement = AndroidTextMeasurement(paintPool, formulaFonts)
- * val lineBreaker: ILineBreaker = AndroidLineBreaker(textMeasurement)
+ * val textMeasurement: ITextMeasurement = AndroidTextMeasurement(paintPool)
+ * val lineBreaker: ILineBreaker = LineBreaker(textMeasurement, formulaFonts)
  * ```
  *
  * @property paintPool 측정 전용 Paint 객체 풀 ([PaintPoolRole.MEASUREMENT])
- * @property formulaFonts 수식 엔진에 등록하는 폰트의 정체 — 수식 저장 결과가 지금 폰트에 유효한지 가르는 digest
  * @see ITextMeasurement
  * @see PaintPool
  */
 class AndroidTextMeasurement(
-    private val paintPool: PaintPool,
-    private val formulaFonts: FormulaFontIdentity
+    private val paintPool: PaintPool
 ) : ITextMeasurement {
 
     init {
@@ -131,7 +124,4 @@ class AndroidTextMeasurement(
 
         return count
     }
-
-    /** 수식 상자 — 산식은 [FormulaBoxes.measure], 유효 판정의 폰트 digest 는 [formulaFonts](수식 엔진에 등록하는 폰트와 같은 값). */
-    override fun measureFormula(run: Run): FormulaBox = FormulaBoxes.measure(run, formulaFonts::fontDigest, this)
 }

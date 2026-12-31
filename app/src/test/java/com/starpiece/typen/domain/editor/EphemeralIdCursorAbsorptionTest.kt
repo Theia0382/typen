@@ -9,6 +9,7 @@ import com.starpiece.typen.core.layout.testing.LayoutEngineV2Fixtures
 import com.starpiece.typen.core.layout.testing.MockSingleLineBreaker
 import com.starpiece.typen.core.layout.testing.MockTextMeasurement
 import org.junit.Test
+import com.starpiece.typen.core.layout.testing.TestFormulaFonts
 
 /**
  * 오버플로 자식 [EphemeralPage] id 안정화가 커서 표시 페이지의 dangling 참조를 자동 해소하는지
@@ -31,7 +32,8 @@ class EphemeralIdCursorAbsorptionTest {
     private fun newEngine(): LayoutEngineImpl = LayoutEngineImpl(
         textMeasurement = MockTextMeasurement(),
         lineBreaker = MockSingleLineBreaker(singleLineHeight = 50_000L),
-        cacheConfig = LayoutCacheConfig.default()
+        cacheConfig = LayoutCacheConfig.default(),
+        formulaFonts = TestFormulaFonts
     )
 
     @Test

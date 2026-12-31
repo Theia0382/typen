@@ -30,6 +30,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import com.starpiece.typen.core.layout.engine.LineBreaker
 
 /**
  * [RenderStackAssembler.assembleIsolated] 가 laid-out [Document] 를 스택에 실어 반환함을 봉인하는
@@ -41,7 +42,7 @@ import org.robolectric.annotation.GraphicsMode
  *
  * # 왜 실 텍스트 측정(`@GraphicsMode(NATIVE)`)인가
  *
- * 오라클 ⑵⑶ 은 실 `AndroidTextMeasurement`/`AndroidLineBreaker` 의 Paint 측정 결과(문단이
+ * 오라클 ⑵⑶ 은 실 `AndroidTextMeasurement`/`LineBreaker` 의 Paint 측정 결과(문단이
  * 몇 line 으로 wrap 되는가)에 좌우된다 — 그래서 실 측정이 도는 그래픽 모드로 구동한다.
  *
  * # 쪽수 오라클의 성격

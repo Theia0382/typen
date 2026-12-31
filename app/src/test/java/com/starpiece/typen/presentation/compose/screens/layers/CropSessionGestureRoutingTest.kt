@@ -69,6 +69,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.starpiece.typen.core.layout.testing.TestFormulaFonts
 
 /**
  * 자르기 세션의 입력 라우팅 — 실 [EditorInputLayer] · 실 펌프 · 실 hit 엔진([LayoutEngineImpl])으로 잰다(손가락 펜 꺼짐).
@@ -243,7 +244,8 @@ class CropSessionGestureRoutingTest : BaseTest() {
         val engine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
             lineBreaker = MockSingleLineBreaker(),
-            cacheConfig = LayoutCacheConfig.default()
+            cacheConfig = LayoutCacheConfig.default(),
+            formulaFonts = TestFormulaFonts
         )
         val controllers = ElementControllerSet(shapeController, imageController, hitTestOverlay = { pid, point, isCandidate ->
             engine.hitTestOverlay(document, pid, point, isCandidate)

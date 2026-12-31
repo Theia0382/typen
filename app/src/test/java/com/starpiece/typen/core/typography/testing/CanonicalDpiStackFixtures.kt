@@ -18,10 +18,10 @@ import com.starpiece.typen.core.document.model.TextFormat
 import com.starpiece.typen.core.layout.LayoutEngine
 import com.starpiece.typen.core.layout.LayoutEngineImpl
 import com.starpiece.typen.core.layout.testing.TestFormulaFonts
-import com.starpiece.typen.core.typography.AndroidLineBreaker
 import com.starpiece.typen.core.typography.AndroidTextMeasurement
 import com.starpiece.typen.core.typography.FontResolver
 import com.starpiece.typen.core.typography.PaintPool
+import com.starpiece.typen.core.layout.engine.LineBreaker
 
 /**
  * 정준 DPI guard 3종(G1·G2·G3)이 공유하는 스택 조립 헬퍼 + 픽스처 문서.
@@ -55,11 +55,12 @@ object CanonicalDpiStackFixtures {
     fun screenLikeChain(document: Document): LayoutChainDigest {
         val fontResolver = FontResolver(ApplicationProvider.getApplicationContext<Context>().assets)
         val measurementPaintPool = PaintPool.measurement(fontResolver)
-        val textMeasurement = AndroidTextMeasurement(measurementPaintPool, TestFormulaFonts)
-        val lineBreaker = AndroidLineBreaker(textMeasurement)
+        val textMeasurement = AndroidTextMeasurement(measurementPaintPool)
+        val lineBreaker = LineBreaker(textMeasurement, TestFormulaFonts)
         val layoutEngine: LayoutEngine = LayoutEngineImpl(
             textMeasurement = textMeasurement,
-            lineBreaker = lineBreaker
+            lineBreaker = lineBreaker,
+            formulaFonts = TestFormulaFonts
         )
         val laidOutDocument = layoutEngine.layoutDocument(document)
         return LayoutChainDigest.of(layoutEngine, laidOutDocument)
@@ -74,9 +75,9 @@ object CanonicalDpiStackFixtures {
      */
     fun measurementStack(fontResolver: FontResolver): LayoutEngine {
         val measurementPaintPool = PaintPool.measurement(fontResolver)
-        val textMeasurement = AndroidTextMeasurement(measurementPaintPool, TestFormulaFonts)
-        val lineBreaker = AndroidLineBreaker(textMeasurement)
-        return LayoutEngineImpl(textMeasurement = textMeasurement, lineBreaker = lineBreaker)
+        val textMeasurement = AndroidTextMeasurement(measurementPaintPool)
+        val lineBreaker = LineBreaker(textMeasurement, TestFormulaFonts)
+        return LayoutEngineImpl(textMeasurement = textMeasurement, lineBreaker = lineBreaker, formulaFonts = TestFormulaFonts)
     }
 
     /**

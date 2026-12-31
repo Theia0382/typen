@@ -2,12 +2,11 @@ package com.starpiece.typen.core.layout.testing
 
 import com.starpiece.typen.core.document.formula.FormulaFontIdentity
 import com.starpiece.typen.core.document.geometry.CoordinateSystem
-import com.starpiece.typen.core.document.model.Run
 import com.starpiece.typen.core.document.model.TextFormat
-import com.starpiece.typen.core.layout.FormulaBoxes
 import com.starpiece.typen.core.layout.ITextMeasurement
 import io.mockk.every
 import io.mockk.mockk
+import com.starpiece.typen.core.layout.engine.LineBreaker
 
 /**
  * ITextMeasurement Mock 생성 (기본 동작 포함)
@@ -22,7 +21,7 @@ import io.mockk.mockk
  * 사용 예:
  * ```kotlin
  * val textMeasurement = createMockTextMeasurement()
- * val lineBreaker: ILineBreaker = AndroidLineBreaker(textMeasurement)
+ * val lineBreaker: ILineBreaker = LineBreaker(textMeasurement, TestFormulaFonts)
  * ```
  *
  * 커스터마이징:
@@ -68,18 +67,13 @@ fun createMockTextMeasurement(): ITextMeasurement {
             val availableChars = (maxWidthEmu / charWidthEmu).toInt()
             minOf(availableChars, end - start)
         }
-
-        // 수식 상자: 운영과 같은 산식(FormulaBoxes) — 폰트 digest 는 테스트 상수
-        every { measureFormula(any()) } answers {
-            FormulaBoxes.measure(it.invocation.args[0] as Run, { TEST_FORMULA_FONT_DIGEST }, it.invocation.self as ITextMeasurement)
-        }
     }
 }
 
 /** 테스트 측정 구현이 수식 결과의 유효 판정에 쓰는 폰트 digest — 테스트 결과 키의 `fontDigest` 를 이 값으로 두면 유효하다. */
 const val TEST_FORMULA_FONT_DIGEST = "test-formula-font"
 
-/** [TEST_FORMULA_FONT_DIGEST] 를 내는 수식 폰트 정체 — 렌더 스택 조립 · 실제 텍스트 측정을 만드는 테스트가 쓴다. */
+/** [TEST_FORMULA_FONT_DIGEST] 를 내는 수식 폰트 정체 — 줄바꿈기 · 레이아웃 엔진 · 렌더 스택 조립을 만드는 테스트가 쓴다. */
 object TestFormulaFonts : FormulaFontIdentity {
     override val fontDigest: String = TEST_FORMULA_FONT_DIGEST
 }
@@ -101,7 +95,7 @@ object TestFormulaFonts : FormulaFontIdentity {
  * 사용 예:
  * ```kotlin
  * val textMeasurement = createFormatSensitiveMockTextMeasurement()
- * val lineBreaker: ILineBreaker = AndroidLineBreaker(textMeasurement)
+ * val lineBreaker: ILineBreaker = LineBreaker(textMeasurement, TestFormulaFonts)
  * // 같은 문단이라도 fontSize 를 올리면 breakText 가 더 적은 문자만 반환한다.
  * ```
  */

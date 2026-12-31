@@ -16,6 +16,8 @@ import com.starpiece.typen.core.layout.testing.MockTextMeasurement
 import com.starpiece.typen.core.layout.testing.segmentedLineLayout
 import com.starpiece.typen.platform.logging.api.testing.RecordingLogger
 import org.junit.Test
+import com.starpiece.typen.core.layout.engine.LineBreaker
+import com.starpiece.typen.core.layout.testing.TestFormulaFonts
 
 /**
  * 격자 불일치 방어 arm — 정규화 격자(소유 PermanentPage)와 소비 시점 렌더 격자(표시 Page)가
@@ -28,7 +30,7 @@ import org.junit.Test
  * 이 arm 은 도달 불가다. 저장소의 기존 Mock breaker 는 전부 `contentWidthEmu` 를 무시하므로
  * 폭만 달리 준 문서로도 격자가 갈라지지 않는다 — 그래서 이 파일은 `contentWidthEmu` 에
  * 반응하는 [WidthDivergentLineBreaker] 를 두고 자식의 폭을 부모와 다르게 손조립해 I-EP2 가
- * 깨진 문서를 만든다(실 `AndroidLineBreaker` 는 폭에 반응하므로 이 반응 자체는 현실적이다).
+ * 깨진 문서를 만든다(실 `LineBreaker` 는 폭에 반응하므로 이 반응 자체는 현실적이다).
  *
  * # 픽스처 — "AAAABBBBCCCCDDDD" 16자
  *
@@ -113,7 +115,8 @@ class LayoutEngineImplGridDivergenceDefenseTest {
                 textMeasurement = MockTextMeasurement(),
                 lineBreaker = breaker,
                 cacheConfig = LayoutCacheConfig.default(),
-                logger = logger
+                logger = logger,
+                formulaFonts = TestFormulaFonts
             ),
             logger = logger,
             paragraph = paragraph,

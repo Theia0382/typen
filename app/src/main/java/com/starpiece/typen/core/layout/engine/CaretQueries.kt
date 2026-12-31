@@ -435,7 +435,7 @@ internal class CaretQueries(
      * ⑵ 아니면
      * `[lineStartCharOffset(lineIndex), lineEndCaretOffset(lineIndex)]
      * ∩ rawCharRangeOnDisplayPage` 로 clamp 한 값(교집합 안 최근접값)으로 재확인한다:
-     * 교집합이 비면(비말단 0자 줄 — [ILineBreaker] 계약이 금지하지 않으며 `AndroidLineBreaker`
+     * 교집합이 비면(비말단 0자 줄 — [ILineBreaker] 계약이 금지하지 않으며 `LineBreaker`
      * 는 firstLineIndent 가 contentWidth 이상일 때 실제로 산출한다, AC7d 가드) [resolvedCharOffset]
      * 그대로.
      * clamp 결과가 [resolvedCharOffset] 과 같으면(교집합 안에 있었으나 표시 페이지로 귀속되지

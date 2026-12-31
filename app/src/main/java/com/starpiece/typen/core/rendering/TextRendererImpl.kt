@@ -5,7 +5,6 @@ import android.graphics.Paint
 import com.starpiece.typen.core.document.geometry.CoordinateSystem
 import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.core.document.model.Paragraph
-import com.starpiece.typen.core.layout.FormulaBoxes
 import com.starpiece.typen.core.layout.model.LineInfo
 import com.starpiece.typen.core.layout.model.LineSegment
 import com.starpiece.typen.core.layout.model.ParagraphLineLayout
@@ -160,7 +159,7 @@ class TextRendererImpl(
 
                     // PaintPool 이 fake italic / underline / strikethrough / color / typeface
                     // 를 모두 단일 책임으로 처리 (SRP 정합).
-                    val paint = paintPool.acquirePaint(segment.run.format)
+                    val paint = paintPool.acquirePaint(segment.format)
                     canvas.drawText(text, currentX, baselineY, paint)
                     currentX += CoordinateSystem.emuToPixel(segment.widthEMU, dpi)
                 }
@@ -231,9 +230,9 @@ class TextRendererImpl(
                 // 수식은 그 자체로 한 분배 단위 — 단위 X 에 통째로 그리고 장식을 긋지 않는다
                 drawFormula(canvas, segment, segmentX, baselineY, mediaContext, paintPool)
             } else if (segmentLength > 0) {
-                val format = segment.run.format
+                val format = segment.format
                 val paint = paintPool.acquireGlyphPaint(format)
-                val text = segment.run.text
+                val text = segment.runText
                 val advances = segmentAdvances(paint, text, segment.startOffset, segment.startOffset + segmentLength)
                 // segment 안 단위를 차례로 — 단위 경계는 0 · segment 안쪽 단위 시작들 · segment 길이(segment-local)
                 var nextStartIndex = unitsBeforeSegment
@@ -290,8 +289,8 @@ class TextRendererImpl(
     /**
      * 수식 segment 하나를 [x] · [baselineY] 에 그린다 — 결과가 있으면 [formulaRenderer], 없으면 자리 표지.
      *
-     * 자리 표지는 레이아웃이 잰 것과 같은 문자열 · 서식([FormulaBoxes.placeholderText] · [FormulaBoxes.placeholderFormat])에
-     * 오류 색 · 밑줄만 얹어 그린다 — 밑줄은 폭을 바꾸지 않는다.
+     * 자리 표지는 레이아웃이 잰 것과 같은 문자열 · 서식(segment 가 실은 수식 원문의 `placeholderText()` · 서식의
+     * `placeholderFormat()`)에 오류 색 · 밑줄만 얹어 그린다 — 밑줄은 폭을 바꾸지 않는다.
      */
     private fun drawFormula(
         canvas: Canvas,
@@ -302,15 +301,14 @@ class TextRendererImpl(
         paintPool: PaintPool
     ) {
         val box = requireNotNull(segment.formula)
-        val run = segment.run
         val layout = box.layout
         if (layout != null) {
-            formulaRenderer.render(canvas, layout, x, baselineY, run.format.color, mediaContext)
+            formulaRenderer.render(canvas, layout, x, baselineY, segment.format.color, mediaContext)
             return
         }
-        val piece = requireNotNull(run.formula) { "formula segment without a formula piece (run=${run.id.raw})" }
-        val format = FormulaBoxes.placeholderFormat(run.format).copy(color = FORMULA_ERROR_COLOR, underline = true)
-        canvas.drawText(FormulaBoxes.placeholderText(piece), x, baselineY, paintPool.acquirePaint(format))
+        val piece = requireNotNull(segment.formulaPiece) { "formula segment without a formula piece (run=${segment.runId.raw})" }
+        val format = segment.format.placeholderFormat().copy(color = FORMULA_ERROR_COLOR, underline = true)
+        canvas.drawText(piece.placeholderText(), x, baselineY, paintPool.acquirePaint(format))
     }
 
     companion object {

@@ -14,6 +14,7 @@ import com.starpiece.typen.core.layout.testing.MockTextMeasurement
 import com.starpiece.typen.core.layout.testing.RegistryLineBreaker
 import com.starpiece.typen.core.layout.testing.segmentedLineLayout
 import org.junit.Test
+import com.starpiece.typen.core.layout.testing.TestFormulaFonts
 
 /**
  * [LayoutEngineImpl.computePageTextSlice] 신설 계약의 도메인 리터럴 오라클.
@@ -54,7 +55,8 @@ class LayoutEngineImplPageTextSliceTest {
     private fun newEngine(lineBreaker: ILineBreaker): LayoutEngineImpl = LayoutEngineImpl(
         textMeasurement = MockTextMeasurement(),
         lineBreaker = lineBreaker,
-        cacheConfig = LayoutCacheConfig.default()
+        cacheConfig = LayoutCacheConfig.default(),
+        formulaFonts = TestFormulaFonts
     )
 
     // ==================== D-S1 ====================

@@ -8,6 +8,7 @@ import com.starpiece.typen.core.layout.testing.MockSingleLineBreaker
 import com.starpiece.typen.core.layout.testing.MockTextMeasurement
 import com.starpiece.typen.core.layout.testing.PromotionFixtures
 import org.junit.Test
+import com.starpiece.typen.core.layout.testing.TestFormulaFonts
 
 /**
  * `PagePromotion.translateFollowingChildrenToPromoted` (promote Step 2, internal) 의 번역
@@ -31,7 +32,8 @@ class LayoutEngineImplPromotedChildTranslationTest {
     private fun newEngine(): LayoutEngineImpl = LayoutEngineImpl(
         textMeasurement = MockTextMeasurement(),
         lineBreaker = MockSingleLineBreaker(),
-        cacheConfig = com.starpiece.typen.core.layout.cache.LayoutCacheConfig.default()
+        cacheConfig = com.starpiece.typen.core.layout.cache.LayoutCacheConfig.default(),
+        formulaFonts = TestFormulaFonts
     )
 
     // =============================================================

@@ -1,6 +1,8 @@
 package com.starpiece.typen.core.layout.model
 
-import com.starpiece.typen.core.document.model.Run
+import com.starpiece.typen.core.document.model.FormulaPiece
+import com.starpiece.typen.core.document.model.RunId
+import com.starpiece.typen.core.document.model.TextFormat
 
 /**
  * 줄 바꿈 계산 결과
@@ -235,7 +237,7 @@ data class ParagraphLineLayout(
  * offset (exclusive). spec 의 의사코드가 `paragraphLineLayout.lines[lineIdx].endCharOffset`
  * 을 직접 인용하므로 LineInfo 필드 자체로 노출.
  *
- * 산출 정책 (AndroidLineBreaker / DefaultLineBreaker):
+ * 산출 정책 (LineBreaker):
  * - 첫 line: `lines[0].endCharOffset = lines[0].segments.sumOf { it.length }`
  * - 후속 line: `lines[i].endCharOffset = lines[i-1].endCharOffset + lines[i].segments.sumOf { it.length }`
  * - 빈 paragraph (segments 0 인 단일 빈 line): `endCharOffset = 0`
@@ -299,29 +301,33 @@ data class LineInfo(
  * Run이 줄 경계에서 분할될 수 있으므로, 원본 Run의 일부를 표현한다.
  * 예: "Hello World"가 "Hello " (줄 1) + "World" (줄 2)로 분할.
  *
- * startOffset/endOffset는 원본 Run.text 내의 인덱스이다.
+ * 문서 엔티티를 담지 않고 그 Run 의 값만 싣는다 — 렌더링이 이 결과를 받아 그린다. [runText] 는 Run 이 가진 문자열
+ * 참조를 그대로 넘긴 것이라 복사가 없다. startOffset/endOffset 는 [runText] 안의 인덱스이다.
  *
- * 설계 결정:
- * - run 필드는 원본 Run 참조: Run 복사 비용 절감, 서식 정보 직접 접근 가능
- *
- * @property run 원본 Run 참조
- * @property startOffset Run.text 내 시작 offset (inclusive)
- * @property endOffset Run.text 내 끝 offset (exclusive)
+ * @property runId 이 조각이 속한 Run
+ * @property format 그 Run 의 문자 서식
+ * @property runText 그 Run 의 텍스트 전체 — 이 조각의 글은 [text]
+ * @property startOffset [runText] 안 시작 offset (inclusive)
+ * @property endOffset [runText] 안 끝 offset (exclusive)
  * @property widthEMU 이 조각의 너비 (EMU)
  * @property formula 수식 자리의 상자 — 수식 Run 의 조각(길이 1)이면 그 상자, 텍스트 조각이면 null. 줄바꿈 시점에 한 번
  *   정해 hit · 렌더가 다시 판정하지 않는다. 수식 조각의 [widthEMU] 는 상자의 advance 와 같다
+ * @property formulaPiece 수식 Run 의 조각이면 그 수식 — 저장 결과가 없을 때 렌더가 자리 표지를 그리는 원문. 텍스트 조각이면 null
  *
  * @see LineInfo
  */
 data class LineSegment(
-    val run: Run,
+    val runId: RunId,
+    val format: TextFormat,
+    val runText: String,
     val startOffset: Int,
     val endOffset: Int,
     val widthEMU: Long,
-    val formula: FormulaBox? = null
+    val formula: FormulaBox? = null,
+    val formulaPiece: FormulaPiece? = null
 ) {
     /** 이 세그먼트의 텍스트 */
-    val text: String get() = run.text.substring(startOffset, endOffset)
+    val text: String get() = runText.substring(startOffset, endOffset)
 
     /** 이 세그먼트의 문자 수 */
     val length: Int get() = endOffset - startOffset

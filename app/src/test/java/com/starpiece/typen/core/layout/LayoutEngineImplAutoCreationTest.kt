@@ -9,6 +9,7 @@ import com.starpiece.typen.core.layout.testing.MockMultiLineBreaker
 import com.starpiece.typen.core.layout.testing.MockSingleLineBreaker
 import com.starpiece.typen.core.layout.testing.MockTextMeasurement
 import org.junit.Test
+import com.starpiece.typen.core.layout.testing.TestFormulaFonts
 
 /**
  * LayoutEngineImpl 책임 B (EphemeralPage 자동 생성 — spec §4) 단위 테스트.
@@ -42,7 +43,8 @@ class LayoutEngineImplAutoCreationTest {
     ): LayoutEngineImpl = LayoutEngineImpl(
         textMeasurement = MockTextMeasurement(),
         lineBreaker = lineBreaker,
-        cacheConfig = cacheConfig
+        cacheConfig = cacheConfig,
+        formulaFonts = TestFormulaFonts
     )
 
     // ============================================================

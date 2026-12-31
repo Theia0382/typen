@@ -11,6 +11,7 @@ import com.starpiece.typen.core.layout.testing.MockTextMeasurement
 import com.starpiece.typen.core.layout.testing.RegistryLineBreaker
 import com.starpiece.typen.core.layout.testing.segmentedLineLayout
 import org.junit.Test
+import com.starpiece.typen.core.layout.testing.TestFormulaFonts
 
 /**
  * `computeFitRangeForViewport` 의 viewport 시작 line lookup 이 표시 슬라이스 소비측
@@ -65,7 +66,8 @@ class LayoutEngineImplTailBoundaryFitGuardTest {
     private fun newEngine(breaker: RegistryLineBreaker): LayoutEngineImpl = LayoutEngineImpl(
         textMeasurement = MockTextMeasurement(),
         lineBreaker = breaker,
-        cacheConfig = LayoutCacheConfig.default()
+        cacheConfig = LayoutCacheConfig.default(),
+        formulaFonts = TestFormulaFonts
     )
 
     @Test

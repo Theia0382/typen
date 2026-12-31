@@ -51,6 +51,14 @@ data class TextFormat(
         return fontSize / 2.0f
     }
 
+    /**
+     * 수식 자리 표지([FormulaPiece.placeholderText])를 재고 그리는 서식 — 이 서식 중 글자 크기만 잇고 나머지는 기본값이다.
+     *
+     * 수식에 쓰는 문자 서식은 글자 크기 · 색뿐이라(ADR-0281) 수식 Run 의 굵게 · 글꼴 등이 자리 표지 폭을 바꾸지 않는다.
+     * 렌더는 이 서식에 오류 색 · 밑줄만 얹는다(밑줄은 폭에 영향이 없다).
+     */
+    fun placeholderFormat(): TextFormat = TextFormat(fontSize = fontSize)
+
     companion object {
         /**
          * 문서 기본 문자 서식 SSoT — 12pt (FontSizePresets.DEFAULT). bare TextFormat() 폴백 금지.

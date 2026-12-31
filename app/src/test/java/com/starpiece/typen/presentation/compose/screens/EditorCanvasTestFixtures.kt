@@ -60,6 +60,7 @@ import com.starpiece.typen.core.document.body.strokePointsOf
 import com.starpiece.typen.core.document.findPage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import com.starpiece.typen.core.layout.testing.TestFormulaFonts
 
 /**
  * 편집 캔버스([EditorCanvas]) 호스팅 테스트의 인자 생성기 — 프로덕션 시그니처는 묶음 인자 15개에 기본값이 `modifier` 하나뿐이라,
@@ -75,7 +76,8 @@ internal object EditorCanvasTestFixtures {
     fun layoutEngine(): LayoutEngine = LayoutEngineImpl(
         textMeasurement = MockTextMeasurement(),
         lineBreaker = MockSingleLineBreaker(),
-        cacheConfig = LayoutCacheConfig.default()
+        cacheConfig = LayoutCacheConfig.default(),
+        formulaFonts = TestFormulaFonts
     )
 
     /**

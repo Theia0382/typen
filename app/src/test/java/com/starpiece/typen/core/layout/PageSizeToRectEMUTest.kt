@@ -8,6 +8,7 @@ import com.starpiece.typen.core.document.model.PageSize
 import com.starpiece.typen.core.layout.testing.MockSingleLineBreaker
 import com.starpiece.typen.core.layout.testing.MockTextMeasurement
 import org.junit.Test
+import com.starpiece.typen.core.layout.testing.TestFormulaFonts
 
 /**
  * [PageSize.toRectEMU] 단위 테스트 — page-bounds clip extent 의 SSoT.
@@ -79,7 +80,8 @@ class PageSizeToRectEMUTest {
         val pageSettings = PageSettings(pageSize = pageSize, margins = PageMargins.DEFAULT_40MM)
         val layoutEngine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
-            lineBreaker = MockSingleLineBreaker()
+            lineBreaker = MockSingleLineBreaker(),
+            formulaFonts = TestFormulaFonts
         )
 
         val pageBounds = pageSize.toRectEMU()

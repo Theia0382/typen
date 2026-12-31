@@ -30,6 +30,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.lang.ref.WeakReference
+import com.starpiece.typen.core.layout.testing.TestFormulaFonts
 
 /**
  * 편집 화면 ViewModel 의 원본 결선 가드 — 원본 조회가 설치된 저장소를 따라가고, 확정한 획마다 원본 키가 따로 생기며,
@@ -59,7 +60,8 @@ class EditorViewModelBodyGuardTest : BaseTest() {
         val layoutEngine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
             lineBreaker = MockSingleLineBreaker(),
-            cacheConfig = LayoutCacheConfig.default()
+            cacheConfig = LayoutCacheConfig.default(),
+            formulaFonts = TestFormulaFonts
         )
         store = MemoryBodyStore()
         editorViewModel = EditorViewModel(

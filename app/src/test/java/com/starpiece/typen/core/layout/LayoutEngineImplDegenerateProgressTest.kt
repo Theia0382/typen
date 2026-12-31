@@ -13,6 +13,7 @@ import com.starpiece.typen.core.layout.testing.MockSingleLineBreaker
 import com.starpiece.typen.core.layout.testing.MockTextMeasurement
 import org.junit.Assert.assertThrows
 import org.junit.Test
+import com.starpiece.typen.core.layout.testing.TestFormulaFonts
 
 /**
  * LayoutEngineImpl — 퇴화 구성 강제 1줄 배치(layout-engine Spec §3.4 계약, D9=A)의 두 경계.
@@ -40,7 +41,8 @@ class LayoutEngineImplDegenerateProgressTest {
     private fun newEngine(lineBreaker: ILineBreaker): LayoutEngineImpl = LayoutEngineImpl(
         textMeasurement = MockTextMeasurement(),
         lineBreaker = lineBreaker,
-        cacheConfig = LayoutCacheConfig.default()
+        cacheConfig = LayoutCacheConfig.default(),
+        formulaFonts = TestFormulaFonts
     )
 
     // ============================================================

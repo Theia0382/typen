@@ -25,6 +25,7 @@ import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.domain.editor.fixtures.LargePageFixtures
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.typen.core.layout.testing.TestFormulaFonts
 
 /**
  * `EditorEngineImpl.execute(InsertNewPageAfter)` 를 실 [LayoutEngineImpl] 로 경유하는 실엔진
@@ -53,7 +54,8 @@ class EditorEngineImplRealLayoutEngineInsertNewPageAfterIntegrationTest {
         layoutEngine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
             lineBreaker = MockSingleLineBreaker(),
-            cacheConfig = LayoutCacheConfig.default()
+            cacheConfig = LayoutCacheConfig.default(),
+            formulaFonts = TestFormulaFonts
         )
         editorEngine = EditorEngineImpl(
             layoutEngine = layoutEngine,

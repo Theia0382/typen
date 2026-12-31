@@ -23,6 +23,8 @@ import com.starpiece.typen.core.layout.testing.MockTextMeasurement
 import com.starpiece.typen.core.layout.testing.cachedBoundaryMetric
 import com.starpiece.typen.core.layout.testing.createMockTextMeasurement
 import org.junit.Test
+import com.starpiece.typen.core.layout.engine.LineBreaker
+import com.starpiece.typen.core.layout.testing.TestFormulaFonts
 
 /**
  * LayoutEngineImpl — **퇴화 구성(degenerate configuration)** 의 강제 1줄 배치 계약 고정 가드.
@@ -31,7 +33,7 @@ import org.junit.Test
  *
  * `contentArea.height` 가 첫 paragraph 첫 line 의 `lineHeight` 보다 작은 구성(퇴화 구성)에서도
  * layout-engine Spec §3.4 "퇴화 구성 — 강제 1줄 배치" 는 첫 line 을 강제로 배치해 진행을
- * 보장한다 — 폭 축 `AndroidLineBreaker` 의 강제 1문자 배치와 대칭인 계약이다. 본 파일은 그
+ * 보장한다 — 폭 축 `LineBreaker` 의 강제 1문자 배치와 대칭인 계약이다. 본 파일은 그
  * 계약을 리터럴로 고정한다. 이 assertion 이 실패하면 거동이 (의도적으로든 회귀로든) 바뀐
  * 것이며, 그 경우 layout-engine Spec §3.4 개정과 함께 본 테스트도 의도적으로 갱신해야 한다.
  *
@@ -44,7 +46,7 @@ import org.junit.Test
  * `ensurePageBoundaryMetric` 산출을 공유하는 단일 관측이다.
  *
  * T68 은 대칭인 폭 축 계약(강제 1문자 배치의 line width 가 `contentWidthEmu` 를 넘는다)을
- * 실 `AndroidLineBreaker` 로 봉인한다 — 판별 근거는 layout-engine Spec §3.2.1.
+ * 실 `LineBreaker` 로 봉인한다 — 판별 근거는 layout-engine Spec §3.2.1.
  *
  * # 자동 생성 cascading 은 본 파일 영역 외
  *
@@ -71,7 +73,8 @@ class LayoutEngineImplDegenerateContentAreaTest {
     private fun newEngine(): LayoutEngineImpl = LayoutEngineImpl(
         textMeasurement = MockTextMeasurement(),
         lineBreaker = MockSingleLineBreaker(),
-        cacheConfig = LayoutCacheConfig.default()
+        cacheConfig = LayoutCacheConfig.default(),
+        formulaFonts = TestFormulaFonts
     )
 
     /**
@@ -120,22 +123,22 @@ class LayoutEngineImplDegenerateContentAreaTest {
     /**
      * T68 (R96) — 강제 1문자 배치는 폭 축의 퇴화 구성이며, 높이 축의 강제 1줄 배치(위 테스트)
      * 와 대칭이다. `contentWidthEmu` 를 1 글자 advance(100,000 EMU, [createMockTextMeasurement])
-     * 미만으로 주면 [AndroidLineBreaker] 가 그 1문자를 강제로 배치하고, 그 line 의 `width`
+     * 미만으로 주면 [LineBreaker] 가 그 1문자를 강제로 배치하고, 그 line 의 `width`
      * 는 `contentWidthEmu` 로 clamp 되지 않고 실측 advance 그대로 남는다 — 적중 게이트의
      * x 성분(가시 줄 상자 `[startX, startX + visualWidth)` 의 합집합)이 이 성질을 그대로 소비한다.
      *
      * `MockSingleLineBreaker`(폭 = 길이 × 1,000, `contentWidthEmu` 무관) 로는 "line 폭이
      * `contentWidthEmu` 를 넘는다" 는 성질 자체가 항상 참이라 이 계약을 반증하지 못한다 —
-     * 본 테스트가 실 [AndroidLineBreaker] 로 그 계약을 실행형으로 봉인한다(R96).
+     * 본 테스트가 실 [LineBreaker] 로 그 계약을 실행형으로 봉인한다(R96).
      *
      * # 봉인 GREEN
      *
-     * 현행 [AndroidLineBreaker] 구현("첫 문자도 안 들어감 → 강제로 1문자") 에서 이미 성립—
+     * 현행 [LineBreaker] 구현("첫 문자도 안 들어감 → 강제로 1문자") 에서 이미 성립—
      * 새 계약을 명문화하는 실행형이지 회귀 수정이 아니다.
      */
     @Test
-    fun `contentWidthEmu 가 1 글자 advance 미만이면 AndroidLineBreaker 는 강제 1문자를 배치하고 그 line width 는 contentWidthEmu 를 넘는다`() {
-        val lineBreaker = AndroidLineBreaker(createMockTextMeasurement())
+    fun `contentWidthEmu 가 1 글자 advance 미만이면 LineBreaker 는 강제 1문자를 배치하고 그 line width 는 contentWidthEmu 를 넘는다`() {
+        val lineBreaker = LineBreaker(createMockTextMeasurement(), TestFormulaFonts)
         val paragraph = Paragraph(
             id = ParagraphId.generate(),
             format = ParagraphFormat(),

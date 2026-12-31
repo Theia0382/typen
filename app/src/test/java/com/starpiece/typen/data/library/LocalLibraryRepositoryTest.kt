@@ -101,6 +101,7 @@ import com.starpiece.typen.saveDocument
 import com.starpiece.typen.core.document.body.BodyLookup
 import com.starpiece.typen.core.document.repository.OpenedDocument
 import com.starpiece.typen.core.document.body.MemoryBodyStore
+import com.starpiece.typen.core.layout.testing.TestFormulaFonts
 
 /**
  * [LocalLibraryRepository] 단위 테스트
@@ -1618,7 +1619,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val engine = LayoutEngineImpl(
  textMeasurement = MockTextMeasurement(),
  lineBreaker = MockSingleLineBreaker(singleLineHeight = 50_000L),
- cacheConfig = LayoutCacheConfig.default()
+ cacheConfig = LayoutCacheConfig.default(),
+ formulaFonts = TestFormulaFonts
  )
  val settings = LayoutEngineV2Fixtures.smallPageSettings(heightEmu = 200_000L)
  val paragraphs = (1..10).map { LayoutEngineV2Fixtures.paragraph(text = "오버플로문단$it") }

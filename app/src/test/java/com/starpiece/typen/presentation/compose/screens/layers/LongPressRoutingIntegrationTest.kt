@@ -63,6 +63,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.typen.core.layout.testing.TestFormulaFonts
 
 /**
  * `resolveHit`(D1·D2 라우팅) → [DefaultGestureEngine] long-press(Timeout) 모달리티 통합 회귀 테스트.
@@ -218,7 +219,8 @@ class LongPressRoutingIntegrationTest : BaseTest() {
         val engineForHit = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
             lineBreaker = MockSingleLineBreaker(),
-            cacheConfig = LayoutCacheConfig.default()
+            cacheConfig = LayoutCacheConfig.default(),
+            formulaFonts = TestFormulaFonts
         )
         // base bounds 중심 (200000,200000). offsetX +200000 → 가시 중심 (400000,200000).
         val baseBounds = RectEMU(100_000L, 100_000L, 300_000L, 300_000L)

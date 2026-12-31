@@ -55,6 +55,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.starpiece.typen.core.layout.testing.TestFormulaFonts
 
 /**
  * 래치 거짓 구간의 기준값 분기(페이지 점프 · 커서 추종 · 되돌림 노출 공통) 정밀화 —
@@ -95,7 +96,8 @@ class InitialPlacementBaseGuardTest : BaseTest() {
     private fun newLayoutEngine(): LayoutEngineImpl = LayoutEngineImpl(
         textMeasurement = MockTextMeasurement(),
         lineBreaker = MockSingleLineBreaker(singleLineHeight = 50_000L),
-        cacheConfig = LayoutCacheConfig.default()
+        cacheConfig = LayoutCacheConfig.default(),
+        formulaFonts = TestFormulaFonts
     )
 
     private fun buildF5Page(text: String): PermanentPage {

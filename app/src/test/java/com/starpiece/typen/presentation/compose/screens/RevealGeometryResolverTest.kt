@@ -45,6 +45,8 @@ import org.junit.Test
 import com.starpiece.typen.core.document.testing.testMedia
 import com.starpiece.typen.core.document.testing.testStroke
 import com.starpiece.typen.core.document.testing.testImage
+import com.starpiece.typen.core.layout.testing.TestFormulaFonts
+import com.starpiece.typen.core.layout.testing.lineSegment
 
 /**
  * 단위 테스트 — [resolveRevealGeometry].
@@ -63,13 +65,15 @@ class RevealGeometryResolverTest {
     private fun newEngine(lineHeight: Long = 50_000L) = LayoutEngineImpl(
         textMeasurement = MockTextMeasurement(),
         lineBreaker = MockSingleLineBreaker(singleLineHeight = lineHeight),
-        cacheConfig = LayoutCacheConfig.default()
+        cacheConfig = LayoutCacheConfig.default(),
+        formulaFonts = TestFormulaFonts
     )
 
     private fun newMultiLineEngine(linesPerParagraph: Int) = LayoutEngineImpl(
         textMeasurement = MockTextMeasurement(),
         lineBreaker = MockMultiLineBreaker(linesPerParagraph = linesPerParagraph),
-        cacheConfig = LayoutCacheConfig.default()
+        cacheConfig = LayoutCacheConfig.default(),
+        formulaFonts = TestFormulaFonts
     )
 
     private fun pageSettings(marginsZero: Boolean = true): PageSettings = PageSettings(
@@ -222,7 +226,8 @@ class RevealGeometryResolverTest {
         val engine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
             lineBreaker = MockSingleLineBreaker(),
-            cacheConfig = LayoutCacheConfig.default()
+            cacheConfig = LayoutCacheConfig.default(),
+            formulaFonts = TestFormulaFonts
         )
         val laid = engine.layoutDocument(original)
         val parent = laid.pages.first { it.id == parentId } as PermanentPage
@@ -254,7 +259,8 @@ class RevealGeometryResolverTest {
         val engine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
             lineBreaker = MockSingleLineBreaker(),
-            cacheConfig = LayoutCacheConfig.default()
+            cacheConfig = LayoutCacheConfig.default(),
+            formulaFonts = TestFormulaFonts
         )
         val laid = engine.layoutDocument(original)
         val parent = laid.pages.first { it.id == parentId } as PermanentPage
@@ -590,7 +596,7 @@ class RevealGeometryResolverTest {
                 val endChar = minOf(textLength, (i + 1) * charsPerLine)
                 val segments = if (endChar > cursor) {
                     listOf(
-                        LineSegment(
+                        lineSegment(
                             run = run, startOffset = cursor, endOffset = endChar,
                             widthEMU = (endChar - cursor) * 1_000L
                         )
@@ -611,7 +617,8 @@ class RevealGeometryResolverTest {
     private fun newSegmentedMultiLineEngine(linesPerParagraph: Int) = LayoutEngineImpl(
         textMeasurement = MockTextMeasurement(),
         lineBreaker = SegmentedMultiLineBreaker(linesPerParagraph = linesPerParagraph),
-        cacheConfig = LayoutCacheConfig.default()
+        cacheConfig = LayoutCacheConfig.default(),
+        formulaFonts = TestFormulaFonts
     )
 
     @Test

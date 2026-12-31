@@ -18,7 +18,6 @@ import com.starpiece.typen.core.document.model.Run
 import com.starpiece.typen.core.document.model.RunId
 import com.starpiece.typen.core.document.model.TextFlow
 import com.starpiece.typen.core.document.model.TextFormat
-import com.starpiece.typen.core.layout.FormulaBoxes
 import com.starpiece.typen.core.layout.ILineBreaker
 import com.starpiece.typen.core.layout.ITextMeasurement
 import com.starpiece.typen.core.layout.LayoutEngineImpl
@@ -27,6 +26,7 @@ import com.starpiece.typen.core.layout.model.FormulaBox
 import com.starpiece.typen.core.layout.model.LineInfo
 import com.starpiece.typen.core.layout.model.LineSegment
 import com.starpiece.typen.core.layout.model.ParagraphLineLayout
+import com.starpiece.typen.core.layout.engine.LineBreaker
 
 /**
  * LayoutEngine 단위 + 통합 테스트용 fixture .
@@ -401,7 +401,8 @@ object LayoutEngineV2Fixtures {
         val engineA = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
             lineBreaker = breakerA,
-            cacheConfig = LayoutCacheConfig.default()
+            cacheConfig = LayoutCacheConfig.default(),
+            formulaFonts = TestFormulaFonts
         )
         val laidOut = engineA.layoutDocument(document(pages = pages))
         val parent = laidOut.pages.first { it.id == page.id } as PermanentPage
@@ -415,7 +416,8 @@ object LayoutEngineV2Fixtures {
         val engineB = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
             lineBreaker = breakerBDecorator(breakerB),
-            cacheConfig = LayoutCacheConfig.default()
+            cacheConfig = LayoutCacheConfig.default(),
+            formulaFonts = TestFormulaFonts
         )
 
         return CrossGridEmptyEntryChain(
@@ -458,7 +460,8 @@ object LayoutEngineV2Fixtures {
         val engine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
             lineBreaker = breakerDecorator(delegate),
-            cacheConfig = LayoutCacheConfig.default()
+            cacheConfig = LayoutCacheConfig.default(),
+            formulaFonts = TestFormulaFonts
         )
         val laidOut = engine.layoutDocument(document(pages = listOf(page)))
         val parent = laidOut.pages.first { it.id == page.id } as PermanentPage
@@ -555,7 +558,7 @@ class MockSingleLineBreaker(
         val textLength = paragraph.runs.sumOf { it.text.length }
         val firstRun = paragraph.runs.firstOrNull()
         val segment = if (firstRun != null && textLength > 0) {
-            LineSegment(
+            lineSegment(
                 run = firstRun,
                 startOffset = 0,
                 endOffset = firstRun.text.length,
@@ -767,9 +770,6 @@ class MockTextMeasurement : ITextMeasurement {
         end: Int,
         maxWidthEmu: Long
     ): Int = minOf(end - start, (maxWidthEmu / 1_000L).toInt().coerceAtLeast(0))
-
-    override fun measureFormula(run: Run): FormulaBox =
-        FormulaBoxes.measure(run, { TEST_FORMULA_FONT_DIGEST }, this)
 }
 
 /**
@@ -868,7 +868,7 @@ fun segmentedLineLayout(
         LineInfo(
             lineIndex = idx,
             segments = if (end > start) {
-                listOf(LineSegment(run = run, startOffset = start, endOffset = end, widthEMU = (end - start) * 1_000L))
+                listOf(lineSegment(run = run, startOffset = start, endOffset = end, widthEMU = (end - start) * 1_000L))
             } else {
                 emptyList()
             },
@@ -892,8 +892,8 @@ fun segmentedLineLayout(
  * `endCharOffset == 이 함수의 반환값`(전제: [LineInfo.endCharOffset] 이 그 line 까지 segment
  * 문자수 누적과 같다)을 검증하는 오라클 helper — [segmentedLineLayout] 픽스처의 자기검증
  * (`ParagraphLineLayoutLineBoundsTest`)과 실
- * `AndroidLineBreaker` 산출에 대한 증명
- * (`AndroidLineBreakerEndCharOffsetPremiseTest`)
+ * `LineBreaker` 산출에 대한 증명
+ * (`LineBreakerEndCharOffsetPremiseTest`)
  * 양쪽이 공유한다 — Σ 정의가 두 곳에서 갈리면 같은 전제를 서로 다른 산식으로 재는 결과가 된다.
  *
  * @param uptoLineInclusive 누적 상한 line index (포함)

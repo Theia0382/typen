@@ -23,6 +23,7 @@ import com.starpiece.typen.domain.editor.MoveGranularity
 import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.domain.editor.fixtures.caretOf
 import org.junit.Test
+import com.starpiece.typen.core.layout.testing.TestFormulaFonts
 
 /**
  * 상하 이동의 세대 교차 가드(R2) + AC3(b) EMPTY entry 교차 격자 전진 종단 + 이음매 정합 종단
@@ -61,7 +62,8 @@ class LayoutEngineImplCrossEngineVerticalMoveGuardTest {
     private fun newLayoutEngine(breaker: ILineBreaker): LayoutEngineImpl = LayoutEngineImpl(
         textMeasurement = MockTextMeasurement(),
         lineBreaker = breaker,
-        cacheConfig = LayoutCacheConfig.default()
+        cacheConfig = LayoutCacheConfig.default(),
+        formulaFonts = TestFormulaFonts
     )
 
     private fun moveCursor(goalXInContent: Long? = null) = EditorCommand.MoveCursor(

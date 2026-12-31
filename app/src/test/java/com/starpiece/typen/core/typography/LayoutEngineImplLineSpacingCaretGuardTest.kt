@@ -12,18 +12,20 @@ import com.starpiece.typen.core.layout.model.CursorAffinity
 import com.starpiece.typen.core.layout.testing.LayoutEngineV2Fixtures
 import com.starpiece.typen.core.layout.testing.MockTextMeasurement
 import org.junit.Test
+import com.starpiece.typen.core.layout.engine.LineBreaker
+import com.starpiece.typen.core.layout.testing.TestFormulaFonts
 
 /**
  * 줄 간격이 1.0 보다 클 때 caret 은 글자 높이(줄 박스 아래쪽)에 서고 선택 하이라이트는 줄 박스 전체를
  * 덮는지 — 공개 질의만으로 단언하는 수정 가드.
  *
- * 조립: 실 [AndroidLineBreaker] + [MockTextMeasurement](글자 높이 50,000 · baseline 40,000 · 글자 폭
+ * 조립: 실 [LineBreaker] + [MockTextMeasurement](글자 높이 50,000 · baseline 40,000 · 글자 폭
  * 1,000). 페이지 12,000 × 800,000, 여백 왼쪽 1,000 · 오른쪽 1,000 · 위 2,000 → contentArea top 2,000 ·
  * 폭 10,000. 줄 간격 2.0 이면 줄 박스 100,000 중 위쪽 50,000 이 늘어난 공간이다.
  */
 class LayoutEngineImplLineSpacingCaretGuardTest {
 
-    private val engine = LayoutEngineImpl(MockTextMeasurement(), AndroidLineBreaker(MockTextMeasurement()))
+    private val engine = LayoutEngineImpl(MockTextMeasurement(), LineBreaker(MockTextMeasurement(), TestFormulaFonts), formulaFonts = TestFormulaFonts)
 
     private fun para(text: String, lineSpacing: Float): Paragraph =
         LayoutEngineV2Fixtures.paragraph(text = text, format = ParagraphFormat(lineSpacing = lineSpacing))

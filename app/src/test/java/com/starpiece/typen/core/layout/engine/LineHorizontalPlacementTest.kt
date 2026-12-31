@@ -10,6 +10,7 @@ import com.starpiece.typen.core.layout.model.LineInfo
 import com.starpiece.typen.core.layout.model.LineSegment
 import com.starpiece.typen.core.layout.model.ParagraphLineLayout
 import org.junit.Test
+import com.starpiece.typen.core.layout.testing.lineSegment
 
 /**
  * [LineHorizontalPlacement.place] — 줄 시작 X · 양쪽 정렬 간격의 산식.
@@ -24,7 +25,7 @@ class LineHorizontalPlacementTest {
     /** 글자당 1,000 EMU 인 segment 들로 된 줄. 배치는 endCharOffset 을 읽지 않으므로 그 줄 글자 수로 둔다. */
     private fun line(index: Int, vararg texts: String): LineInfo {
         val segments = texts.map { text ->
-            LineSegment(Run(id = RunId.generate(), text = text, format = TextFormat()), 0, text.length, text.length * 1_000L)
+            lineSegment(Run(id = RunId.generate(), text = text, format = TextFormat()), 0, text.length, text.length * 1_000L)
         }
         val chars = texts.sumOf { it.length }
         return LineInfo(

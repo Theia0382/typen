@@ -1,8 +1,6 @@
 package com.starpiece.typen.core.layout
 
-import com.starpiece.typen.core.document.model.Run
 import com.starpiece.typen.core.document.model.TextFormat
-import com.starpiece.typen.core.layout.model.FormulaBox
 
 /**
  * 텍스트 측정 인터페이스 (Platform-independent)
@@ -14,7 +12,7 @@ import com.starpiece.typen.core.layout.model.FormulaBox
  * 책임:
  * - 텍스트 크기 측정 (폭, 높이) — EMU (English Metric Unit) 반환
  * - 텍스트 baseline offset 산출 (line top 기준)
- * - 수식 자리의 상자 산출 ([measureFormula] — 산식은 [FormulaBoxes])
+ * - 서식과 문자열만 받는다 — 문서 엔티티를 모른다. 줄 배치 알고리즘과 수식 상자는 레이아웃이 갖는다
  * - Android 구현은 `core/typography` 가 제공
  *
  * 구현:
@@ -23,9 +21,9 @@ import com.starpiece.typen.core.layout.model.FormulaBox
  *
  * 사용 예:
  * ```kotlin
- * // 조립하는 쪽에서 주입 — 측정 전용 풀(정준 DPI)과 수식 폰트 정체를 받는다
- * val textMeasurement: ITextMeasurement = AndroidTextMeasurement(paintPool, formulaFonts)
- * val lineBreaker: ILineBreaker = AndroidLineBreaker(textMeasurement)
+ * // 조립하는 쪽에서 주입 — 측정 전용 풀(정준 DPI)을 받는다
+ * val textMeasurement: ITextMeasurement = AndroidTextMeasurement(paintPool)
+ * val lineBreaker: ILineBreaker = LineBreaker(textMeasurement, formulaFonts)
  *
  * // Domain Layer에서 사용
  * val width = textMeasurement.measureTextWidth(run.format, run.text)   // EMU
@@ -91,7 +89,7 @@ interface ITextMeasurement {
      * 주어진 최대 너비 내에 들어갈 수 있는 최대 문자 수를 반환한다.
      * Android Paint.breakText()의 Domain Layer 추상화.
      *
-     * ILineBreaker 구현체(AndroidLineBreaker)에서 줄 바꿈 계산 시 사용한다.
+     * ILineBreaker 구현체(LineBreaker)에서 줄 바꿈 계산 시 사용한다.
      *
      * @param format TextFormat (폰트, 크기, 스타일)
      * @param text 전체 텍스트
@@ -107,16 +105,4 @@ interface ITextMeasurement {
         end: Int,
         maxWidthEmu: Long
     ): Int
-
-    /**
-     * 수식 Run [run] 한 자리의 상자 (EMU)
-     *
-     * 유효한 저장 조판 결과면 그 크기와 결과, 결과가 없거나 무효면 자리 표지 크기(결과 null)다. 산식은 [FormulaBoxes.measure]
-     * 한 곳이고 구현은 그 함수에 위임한다 — 구현이 정하는 것은 유효 판정에 쓰는 지금의 폰트 digest 뿐이다. 조판 엔진을
-     * 부르지 않는다(ADR-0282).
-     *
-     * @param run 수식 Run (`run.isFormula`)
-     * @return 수식 상자
-     */
-    fun measureFormula(run: Run): FormulaBox
 }

@@ -9,6 +9,7 @@ import com.starpiece.typen.core.layout.testing.MockTextMeasurement
 import com.starpiece.typen.core.layout.testing.RegistryLineBreaker
 import com.starpiece.typen.core.layout.testing.segmentedLineLayout
 import org.junit.Test
+import com.starpiece.typen.core.layout.testing.TestFormulaFonts
 
 /**
  * [LayoutEngineImpl.locateVisualLine] 단위 가드 — (paragraphId, charOffset) 이 놓인 시각 라인의
@@ -23,7 +24,8 @@ class LayoutEngineImplVisualLineBoundsTest {
     private fun newEngine(breaker: RegistryLineBreaker): LayoutEngineImpl = LayoutEngineImpl(
         textMeasurement = MockTextMeasurement(),
         lineBreaker = breaker,
-        cacheConfig = LayoutCacheConfig.default()
+        cacheConfig = LayoutCacheConfig.default(),
+        formulaFonts = TestFormulaFonts
     )
 
     /** 11자 "ABCDEFGHIJK" 4/4/3 분할 단일 문단 문서 + 그 문단을 등록한 엔진. */

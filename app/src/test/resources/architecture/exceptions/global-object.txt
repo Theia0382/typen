@@ -53,6 +53,7 @@ core/layout/PageLocalContentConversions.kt -> core.document.geometry.CoordinateS
 core/layout/ScreenLengthConversions.kt -> core.document.geometry.CoordinateSystem
 core/layout/TransformState.kt -> core.layout.PageSurfaceGeometry
 core/layout/engine/LassoHitTest.kt -> core.document.stroke.StrokeInkExtent
+core/layout/engine/LineBreaker.kt -> core.document.geometry.CoordinateSystem
 core/layout/engine/LineHorizontalPlacement.kt -> core.layout.JustifyUnits
 core/layout/engine/PageLayoutMetrics.kt -> core.layout.engine.LineHorizontalPlacement
 core/layout/engine/PagePromotion.kt -> core.document.validation.DocumentValidator
@@ -64,7 +65,6 @@ core/rendering/PageGap.kt -> core.document.geometry.CoordinateSystem
 core/rendering/StrokePathGenerator.kt -> core.document.geometry.CoordinateSystem
 core/rendering/StrokePathGenerator.kt -> core.document.stroke.DeterministicBrush
 core/rendering/TextRendererImpl.kt -> core.document.geometry.CoordinateSystem
-core/rendering/TextRendererImpl.kt -> core.layout.FormulaBoxes
 core/rendering/ViewportManager.kt -> core.document.geometry.CoordinateSystem
 core/rendering/ViewportManager.kt -> core.rendering.PageGap
 core/rendering/ViewportManager.kt -> core.rendering.ViewportPivot
@@ -122,9 +122,7 @@ core/storage/session/ContainerSession.kt -> core.storage.serializer.typen.TypenC
 core/storage/session/ContainerSession.kt -> core.storage.serializer.typen.v3.TypenV3Entries
 core/storage/session/SessionBodyStore.kt -> core.storage.serializer.typen.v3.RecordEntryCodec
 core/storage/session/SessionBodyStore.kt -> core.storage.serializer.typen.v3.StrokeBodyCodec
-core/typography/AndroidLineBreaker.kt -> core.document.geometry.CoordinateSystem
 core/typography/AndroidTextMeasurement.kt -> core.document.geometry.CoordinateSystem
-core/typography/AndroidTextMeasurement.kt -> core.layout.FormulaBoxes
 core/ui/components/ModalCardWindow.kt -> platform.logging.android.AndroidLogger
 data/library/ImportStagingCopy.kt -> core.storage.serializer.typen.FormatDetector
 data/library/LocalLibraryRepository.kt -> core.storage.serializer.typen.TypenImportInspector

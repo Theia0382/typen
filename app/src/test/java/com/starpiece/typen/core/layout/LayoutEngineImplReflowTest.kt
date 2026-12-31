@@ -8,6 +8,7 @@ import com.starpiece.typen.core.layout.testing.LayoutEngineV2Fixtures
 import com.starpiece.typen.core.layout.testing.MockSingleLineBreaker
 import com.starpiece.typen.core.layout.testing.MockTextMeasurement
 import org.junit.Test
+import com.starpiece.typen.core.layout.testing.TestFormulaFonts
 
 /**
  * LayoutEngineImpl 책임 D (Reflow — spec §6) 단위 테스트.
@@ -41,7 +42,8 @@ class LayoutEngineImplReflowTest {
     ): LayoutEngineImpl = LayoutEngineImpl(
         textMeasurement = MockTextMeasurement(),
         lineBreaker = lineBreaker,
-        cacheConfig = cacheConfig
+        cacheConfig = cacheConfig,
+        formulaFonts = TestFormulaFonts
     )
 
     // ============================================================

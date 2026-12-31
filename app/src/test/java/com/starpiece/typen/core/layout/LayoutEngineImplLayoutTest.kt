@@ -11,6 +11,7 @@ import com.starpiece.typen.core.layout.testing.LayoutEngineV2Fixtures
 import com.starpiece.typen.core.layout.testing.MockSingleLineBreaker
 import com.starpiece.typen.core.layout.testing.MockTextMeasurement
 import org.junit.Test
+import com.starpiece.typen.core.layout.testing.TestFormulaFonts
 
 /**
  * LayoutEngineImpl 책임 A (Layout 계산 — spec §3) 단위 테스트.
@@ -48,7 +49,8 @@ class LayoutEngineImplLayoutTest {
     ): LayoutEngineImpl = LayoutEngineImpl(
         textMeasurement = MockTextMeasurement(),
         lineBreaker = lineBreaker,
-        cacheConfig = cacheConfig
+        cacheConfig = cacheConfig,
+        formulaFonts = TestFormulaFonts
     )
 
     // ============================================================

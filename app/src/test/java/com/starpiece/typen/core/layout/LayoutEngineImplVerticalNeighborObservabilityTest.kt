@@ -17,6 +17,7 @@ import com.starpiece.typen.platform.logging.api.Logger
 import com.starpiece.typen.platform.logging.api.identityHex
 import com.starpiece.typen.platform.logging.api.testing.RecordingLogger
 import org.junit.Test
+import com.starpiece.typen.core.layout.testing.TestFormulaFonts
 
 /**
  * `LayoutEngineImpl.resolveVerticalNeighbor` 의 관측 좌석(AC13 ⑶) — 후보 확정
@@ -37,7 +38,8 @@ class LayoutEngineImplVerticalNeighborObservabilityTest {
         textMeasurement = MockTextMeasurement(),
         lineBreaker = breaker,
         cacheConfig = LayoutCacheConfig.default(),
-        logger = logger
+        logger = logger,
+        formulaFonts = TestFormulaFonts
     )
 
     private fun zeroMarginSettings(heightEmu: Long = 400_000L, widthEmu: Long = 400_000L): PageSettings = PageSettings(

@@ -15,7 +15,6 @@ import com.starpiece.typen.core.layout.testing.assertDisplayConservation
 import com.starpiece.typen.core.layout.testing.cachedBoundaryMetric
 import com.starpiece.typen.core.layout.testing.createFormatSensitiveMockTextMeasurement
 import com.starpiece.typen.core.layout.testing.segmentedLineLayout
-import com.starpiece.typen.core.typography.AndroidLineBreaker
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.domain.editor.EditorEngineImpl
@@ -23,6 +22,8 @@ import com.starpiece.typen.domain.editor.ExecutionOutcome
 import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.domain.editor.TextFormatPatch
 import org.junit.Test
+import com.starpiece.typen.core.layout.engine.LineBreaker
+import com.starpiece.typen.core.layout.testing.TestFormulaFonts
 
 /**
  * 표시 경계 보존(I-LE3) — 부모↔첫 자식 이음매 연속성 가드. 회귀 가드(pre-fix 도 GREEN) —
@@ -31,7 +32,7 @@ import org.junit.Test
  *
  * - **T2** (시드 C) — `RegistryLineBreaker` 로 char-level 분할 경계를 직접 심어 실
  *   [LayoutEngineImpl.layoutDocument] 를 구동한 정적 chain 의 이음매를 검사한다.
- * - **T2b** — `AndroidLineBreaker` + [createFormatSensitiveMockTextMeasurement] 로 실
+ * - **T2b** — `LineBreaker` + [createFormatSensitiveMockTextMeasurement] 로 실
  *   [EditorEngineImpl.execute] 서식 변경 dispatch 가 이음매를 실제로 움직인 뒤에도 보존이
  *   유지됨을 검사한다. 비공허성 선행 단언(이음매가 실제로 이동했는가)이 성립하지 않으면 이
  *   축은 공허하게 GREEN 이 되므로, 먼저 그 이동 자체를 단정한다.
@@ -47,7 +48,8 @@ class LayoutEngineImplSeamConservationGuardTest {
     ): LayoutEngineImpl = LayoutEngineImpl(
         textMeasurement = textMeasurement,
         lineBreaker = breaker,
-        cacheConfig = LayoutCacheConfig.default()
+        cacheConfig = LayoutCacheConfig.default(),
+        formulaFonts = TestFormulaFonts
     )
 
     /**
@@ -135,7 +137,7 @@ class LayoutEngineImplSeamConservationGuardTest {
     @Test
     fun `T2b a format change dispatch shifts the seam and conservation still holds`() {
         val textMeasurement = createFormatSensitiveMockTextMeasurement()
-        val breaker = AndroidLineBreaker(textMeasurement)
+        val breaker = LineBreaker(textMeasurement, TestFormulaFonts)
         val engine = newEngine(breaker, textMeasurement)
         val editorEngine = EditorEngineImpl(engine)
 

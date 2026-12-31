@@ -8,6 +8,7 @@ import com.starpiece.typen.core.layout.testing.LayoutEngineV2Fixtures
 import com.starpiece.typen.core.layout.testing.MockSingleLineBreaker
 import com.starpiece.typen.core.layout.testing.MockTextMeasurement
 import org.junit.Test
+import com.starpiece.typen.core.layout.testing.TestFormulaFonts
 
 /**
  * LayoutEngine cache 통합 시나리오 #3.
@@ -45,7 +46,8 @@ class LayoutEngineCacheIntegrationTest {
         val engine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
             lineBreaker = counting,
-            cacheConfig = cacheConfig
+            cacheConfig = cacheConfig,
+            formulaFonts = TestFormulaFonts
         )
         return engine to counting
     }

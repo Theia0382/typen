@@ -21,6 +21,7 @@ import com.starpiece.typen.domain.editor.MoveGranularity
 import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.domain.editor.orderSelectionByDocumentPosition
 import org.junit.Test
+import com.starpiece.typen.core.layout.testing.TestFormulaFonts
 
 /**
  * 흐름 횡단 선택을 실 [LayoutEngineImpl] 위에서 관통 검증한다.
@@ -51,7 +52,8 @@ class EditorEngineImplRealLayoutEngineCrossFlowSelectionIntegrationTest {
         val layoutEngine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
             lineBreaker = breaker,
-            cacheConfig = LayoutCacheConfig.default()
+            cacheConfig = LayoutCacheConfig.default(),
+            formulaFonts = TestFormulaFonts
         )
         val engine = EditorEngineImpl(layoutEngine = layoutEngine)
         val cursor = Cursor(p1.id, 1)
@@ -101,7 +103,8 @@ class EditorEngineImplRealLayoutEngineCrossFlowSelectionIntegrationTest {
             layoutEngine = LayoutEngineImpl(
                 textMeasurement = MockTextMeasurement(),
                 lineBreaker = breaker,
-                cacheConfig = LayoutCacheConfig.default()
+                cacheConfig = LayoutCacheConfig.default(),
+                formulaFonts = TestFormulaFonts
             )
         )
         val selection = Selection(Cursor(p1.id, 1), Cursor(p2.id, 2))
@@ -125,7 +128,8 @@ class EditorEngineImplRealLayoutEngineCrossFlowSelectionIntegrationTest {
         val layoutEngine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
             lineBreaker = MockSingleLineBreaker(),
-            cacheConfig = LayoutCacheConfig.default()
+            cacheConfig = LayoutCacheConfig.default(),
+            formulaFonts = TestFormulaFonts
         )
         val settings = LayoutEngineV2Fixtures.smallPageSettings(heightEmu = 200_000L)
         val rawA = LayoutEngineV2Fixtures.permanentPage(

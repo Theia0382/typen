@@ -26,6 +26,7 @@ import com.starpiece.typen.core.layout.testing.MockTextMeasurement
 import com.starpiece.typen.core.layout.testing.RegistryLineBreaker
 import com.starpiece.typen.core.layout.testing.segmentedLineLayout
 import org.junit.Test
+import com.starpiece.typen.core.layout.testing.TestFormulaFonts
 
 /**
  *   — `LayoutEngineImpl.resolveCaretPosition` /
@@ -71,13 +72,15 @@ class LayoutEngineImplCursorQueryTest {
     private fun newEngine(): LayoutEngineImpl = LayoutEngineImpl(
         textMeasurement = MockTextMeasurement(),
         lineBreaker = MockSingleLineBreaker(),
-        cacheConfig = LayoutCacheConfig.default()
+        cacheConfig = LayoutCacheConfig.default(),
+        formulaFonts = TestFormulaFonts
     )
 
     private fun newEngineWithMultiLine(linesPerParagraph: Int): LayoutEngineImpl = LayoutEngineImpl(
         textMeasurement = MockTextMeasurement(),
         lineBreaker = MockMultiLineBreaker(linesPerParagraph = linesPerParagraph),
-        cacheConfig = LayoutCacheConfig.default()
+        cacheConfig = LayoutCacheConfig.default(),
+        formulaFonts = TestFormulaFonts
     )
 
     private fun runWith(text: String): Run = Run(
@@ -647,7 +650,8 @@ class LayoutEngineImplCursorQueryTest {
         val engine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
             lineBreaker = breaker,
-            cacheConfig = LayoutCacheConfig.default()
+            cacheConfig = LayoutCacheConfig.default(),
+            formulaFonts = TestFormulaFonts
         )
 
         val upstream = engine.resolveCaretPosition(document, paragraph.id, 4, CursorAffinity.Upstream)
@@ -693,7 +697,8 @@ class LayoutEngineImplCursorQueryTest {
         val engine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
             lineBreaker = breaker,
-            cacheConfig = LayoutCacheConfig.default()
+            cacheConfig = LayoutCacheConfig.default(),
+            formulaFonts = TestFormulaFonts
         )
 
         val upstream = engine.resolveCaretPosition(document, paragraph.id, 1, CursorAffinity.Upstream)

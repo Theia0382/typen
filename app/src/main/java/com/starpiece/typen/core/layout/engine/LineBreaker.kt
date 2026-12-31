@@ -1,5 +1,6 @@
-package com.starpiece.typen.core.typography
+package com.starpiece.typen.core.layout.engine
 
+import com.starpiece.typen.core.document.formula.FormulaFontIdentity
 import com.starpiece.typen.core.document.geometry.CoordinateSystem
 import com.starpiece.typen.core.document.model.LineSpacingPresets
 import com.starpiece.typen.core.document.model.Paragraph
@@ -13,14 +14,14 @@ import com.starpiece.typen.core.layout.model.ParagraphLineLayout
 import kotlin.math.max
 
 /**
- * ITextMeasurement 기반 줄 바꿈 구현체
+ * ITextMeasurement 기반 줄 바꿈 — 문단의 줄 배치 알고리즘
  *
  * Paragraph의 Run들을 순회하면서 주어진 contentWidth 내에서
  * 줄 바꿈 위치를 결정하고 ParagraphLineLayout을 생성한다.
  *
  * 구조:
- * - ILineBreaker 인터페이스 구현 (`core/layout` 에 정의)
- * - ITextMeasurement를 통해 측정 수행 (추상화 유지)
+ * - ILineBreaker 인터페이스 구현 — 레이아웃 엔진이 이 seam 으로 부른다
+ * - 글자 측정만 플랫폼에 맡긴다: ITextMeasurement 는 서식과 문자열만 받고, Android 구현은 typography 가 제공한다
  * - EMU 좌표계 내에서 완결적으로 동작 (DPI 파라미터 불필요)
  *
  * 알고리즘:
@@ -30,7 +31,7 @@ import kotlin.math.max
  * 4. 줄 높이는 해당 줄의 모든 세그먼트 중 최대 getTextHeight() 로 결정
  * 5. lineSpacing 배수를 줄 높이에 적용 — 늘어난 공간([LineInfo.leading])은 줄 박스 위쪽에 두고
  *    baseline 을 그만큼 내려 글자를 줄 박스 아래쪽에 붙인다
- * 6. 수식 Run 은 breakText 대신 [ITextMeasurement.measureFormula] 상자 하나의 segment 로 놓고, 수식이 든 줄만
+ * 6. 수식 Run 은 breakText 대신 [FormulaBoxMeasurer] 가 잰 상자 하나의 segment 로 놓고, 수식이 든 줄만
  *    baseline 위 · 아래 높이를 텍스트 값과 수식 상자 값의 최댓값으로 따로 모은다 — 수식이 없는 줄은 4 그대로다
  *
  * 엣지 케이스 처리:
@@ -46,15 +47,20 @@ import kotlin.math.max
  * - ITextMeasurement 구현체의 FontMetrics 캐싱 활용
  * - Run별 breakText() 호출 최소화
  *
- * @property textMeasurement 텍스트 측정 인터페이스 (breakText, measureTextWidth, getTextHeight, getBaselineOffset, measureFormula)
+ * @property textMeasurement 텍스트 측정 인터페이스 (breakText, measureTextWidth, getTextHeight, getBaselineOffset)
+ * @param formulaFonts 수식 상자의 유효 판정에 쓰는 지금의 수식 폰트 정체
  *
  * @see ILineBreaker
  * @see ITextMeasurement
  * @see ParagraphLineLayout
  */
-class AndroidLineBreaker(
-    private val textMeasurement: ITextMeasurement
+class LineBreaker(
+    private val textMeasurement: ITextMeasurement,
+    formulaFonts: FormulaFontIdentity
 ) : ILineBreaker {
+
+    /** 수식 Run 한 자리의 상자 — 산식은 [FormulaBoxMeasurer] 한 곳이다. */
+    private val formulaBoxes = FormulaBoxMeasurer(formulaFonts, textMeasurement)
 
     companion object {
         /**
@@ -137,7 +143,7 @@ class AndroidLineBreaker(
             // 넘쳐도 그 줄에 둔다(텍스트의 강제 1 자와 같은 처분). 수식 Run 서식의 텍스트 높이도 그 줄 텍스트 최댓값에 든다 —
             // 수식만 든 줄도 같은 크기 텍스트 줄 이상이다.
             if (run.isFormula) {
-                val box = textMeasurement.measureFormula(run)
+                val box = formulaBoxes.measure(run)
                 if (currentLineSegments.isNotEmpty() && box.advance > availableWidthEmu - currentLineWidthEmu) {
                     closeLine()
                 }
@@ -148,7 +154,16 @@ class AndroidLineBreaker(
                     descent = max(currentLineFormula?.descent ?: 0L, box.descent)
                 )
                 currentLineSegments.add(
-                    LineSegment(run = run, startOffset = 0, endOffset = run.text.length, widthEMU = box.advance, formula = box)
+                    LineSegment(
+                        runId = run.id,
+                        format = run.format,
+                        runText = run.text,
+                        startOffset = 0,
+                        endOffset = run.text.length,
+                        widthEMU = box.advance,
+                        formula = box,
+                        formulaPiece = run.formula
+                    )
                 )
                 currentLineWidthEmu += box.advance
                 continue
@@ -197,7 +212,9 @@ class AndroidLineBreaker(
                 currentLineMaxBaselineOffset = max(currentLineMaxBaselineOffset, textMeasurement.getBaselineOffset(run.format))
 
                 val segment = LineSegment(
-                    run = run,
+                    runId = run.id,
+                    format = run.format,
+                    runText = run.text,
                     startOffset = segmentStart,
                     endOffset = segmentEnd,
                     widthEMU = segmentWidthEmu

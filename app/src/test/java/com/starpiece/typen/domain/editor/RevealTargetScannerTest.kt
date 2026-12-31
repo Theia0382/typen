@@ -36,6 +36,7 @@ import com.starpiece.typen.core.layout.cache.LayoutCacheConfig
 import com.starpiece.typen.core.layout.testing.LayoutEngineV2Fixtures
 import com.starpiece.typen.core.layout.testing.MockSingleLineBreaker
 import com.starpiece.typen.core.layout.testing.MockTextMeasurement
+import com.starpiece.typen.core.layout.testing.TestFormulaFonts
 
 /**
  * 단위 테스트 — [computeRevealTarget].
@@ -1065,7 +1066,8 @@ class RevealTargetScannerTest {
         val layoutEngine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
             lineBreaker = MockSingleLineBreaker(),
-            cacheConfig = LayoutCacheConfig.default()
+            cacheConfig = LayoutCacheConfig.default(),
+            formulaFonts = TestFormulaFonts
         )
         val reconstructed = layoutEngine.layoutDocument(original)
 
@@ -1088,7 +1090,8 @@ class RevealTargetScannerTest {
         val layoutEngine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
             lineBreaker = MockSingleLineBreaker(),
-            cacheConfig = LayoutCacheConfig.default()
+            cacheConfig = LayoutCacheConfig.default(),
+            formulaFonts = TestFormulaFonts
         )
         val reconstructed = layoutEngine.layoutDocument(original)
 

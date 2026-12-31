@@ -8,6 +8,7 @@ import com.starpiece.typen.core.layout.testing.MockSingleLineBreaker
 import com.starpiece.typen.core.layout.testing.MockTextMeasurement
 import com.starpiece.typen.domain.editor.fixtures.EditorEngineFixtures
 import org.junit.Test
+import com.starpiece.typen.core.layout.testing.TestFormulaFonts
 
 /**
  * 통합 테스트 — [EditorEngineImpl] + real [LayoutEngineImpl] 의 Undo / Redo ↔ layout 배선.
@@ -73,7 +74,7 @@ class EditorEngineUndoLayoutCacheIntegrationTest {
     private fun newEngine(): Pair<EditorEngineImpl, LayoutEngineImpl> {
         val layoutEngine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
-            lineBreaker = MockSingleLineBreaker(),
+            lineBreaker = MockSingleLineBreaker(), formulaFonts = TestFormulaFonts
         )
         // debounce 비활성화 — 단일 mutation 이 별도 undo entry 로 push 되도록.
         val undoStack = DefaultUndoStack(bufferWindowMs = 0L)

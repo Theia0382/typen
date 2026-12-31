@@ -552,7 +552,7 @@ internal class PageLayoutMetrics(
             if (lastFitLineIdx < 0) {
                 if (paraIndex == startPara && charInParaCursor == startChar) {
                     // 퇴화 구성 — 페이지가 첫 line 조차 못 담아도 한 줄은 강제로 놓는다
-                    // (폭 축 AndroidLineBreaker 의 강제 1문자 배치와 대칭 — layout-engine
+                    // (폭 축 LineBreaker 의 강제 1문자 배치와 대칭 — layout-engine
                     // Spec §3.4 "퇴화 구성 — 강제 1줄 배치" 계약). 진행이 보장되므로 I-LE1 은
                     // breaker 가 진행 없는 line 을 낼 때만 남는 방어선이다.
                     lastFitLineIdx = startLineIdx

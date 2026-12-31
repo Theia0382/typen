@@ -1,4 +1,4 @@
-package com.starpiece.typen.core.typography
+package com.starpiece.typen.core.layout.engine
 
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.core.document.model.Paragraph
@@ -6,15 +6,16 @@ import com.starpiece.typen.core.document.model.ParagraphFormat
 import com.starpiece.typen.core.layout.testing.LayoutEngineV2Fixtures
 import com.starpiece.typen.core.layout.testing.MockTextMeasurement
 import org.junit.Test
+import com.starpiece.typen.core.layout.testing.TestFormulaFonts
 
 /**
  * 줄 간격 배수로 늘어난 공간(`leading`)이 줄 박스 위쪽에 놓이고 baseline 이 그만큼 내려가는지.
  *
  * [MockTextMeasurement] — 글자 높이 50,000 · baseline 40,000 EMU. 기대값은 손으로 계산한 리터럴.
  */
-class AndroidLineBreakerLeadingTest {
+class LineBreakerLeadingTest {
 
-    private val breaker = AndroidLineBreaker(MockTextMeasurement())
+    private val breaker = LineBreaker(MockTextMeasurement(), TestFormulaFonts)
 
     private fun para(text: String, lineSpacing: Float): Paragraph =
         LayoutEngineV2Fixtures.paragraph(text = text, format = ParagraphFormat(lineSpacing = lineSpacing))

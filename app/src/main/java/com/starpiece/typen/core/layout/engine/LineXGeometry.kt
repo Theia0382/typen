@@ -8,7 +8,7 @@ import com.starpiece.typen.core.layout.model.ParagraphLineLayout
 
 /**
  * 줄 안 X 기하 — 문단 안 offset ↔ contentArea-local X(EMU)와 run 열의 폭 합. 텍스트 측정
- * 포트([ITextMeasurement])를 쓰는 유일한 협력 객체다.
+ * 포트([ITextMeasurement])를 쓰는 유일한 협력 객체다. 수식 자리의 폭은 [FormulaBoxMeasurer] 가 잰다.
  *
  * X 원점은 본문(contentArea) 왼쪽 끝이다. 줄의 가로 배치([LineInfo.startX] — 정렬 오프셋과 첫 줄
  * 들여쓰기, [LineInfo.justifyGap] — 양쪽 정렬 간격)는
@@ -16,7 +16,10 @@ import com.starpiece.typen.core.layout.model.ParagraphLineLayout
  * 그 값을 반영한다 — 렌더러가 같은 배치로 글자를 그리므로 caret · 선택 · hit test 가 그려진 글자와
  * 같은 X 를 쓴다.
  */
-internal class LineXGeometry(private val textMeasurement: ITextMeasurement) {
+internal class LineXGeometry(
+    private val textMeasurement: ITextMeasurement,
+    private val formulaBoxes: FormulaBoxMeasurer
+) {
 
     /**
      * line 안 contentArea-local X 좌표 → (segment, paragraph-안 absolute char offset) 역매핑.
@@ -88,8 +91,8 @@ internal class LineXGeometry(private val textMeasurement: ITextMeasurement) {
                     // segment 안 char offset 산출 — textMeasurement.breakText 위임 (EMU 직접 전달).
                     // breakText 는 Run.text[start..end) 안에서 maxWidthEmu 안에 들어가는 char count 반환.
                     textMeasurement.breakText(
-                        format = lineSegment.run.format,
-                        text = lineSegment.run.text,
+                        format = lineSegment.format,
+                        text = lineSegment.runText,
                         start = lineSegment.startOffset,
                         end = lineSegment.endOffset,
                         maxWidthEmu = xInSegmentEmu
@@ -155,7 +158,7 @@ internal class LineXGeometry(private val textMeasurement: ITextMeasurement) {
      * 고려하지 않는다 (LayoutEngine KDoc "measureRunsWidth" 참조). 수식 Run 은 수식 상자의 advance 다.
      */
     fun measureRunsWidth(runs: List<Run>): Long =
-        runs.sumOf { if (it.isFormula) textMeasurement.measureFormula(it).advance else textMeasurement.measureTextWidth(it.format, it.text) }
+        runs.sumOf { if (it.isFormula) formulaBoxes.measure(it).advance else textMeasurement.measureTextWidth(it.format, it.text) }
 
     /** 줄 시작부터 줄 안 offset [charOffsetInLine] 까지 글자 advance 합 (EMU) — 배치(startX · 간격) 미포함. */
     private fun advanceTo(line: LineInfo, charOffsetInLine: Int): Long {
@@ -180,8 +183,8 @@ internal class LineXGeometry(private val textMeasurement: ITextMeasurement) {
                     else -> {
                         // segment 안 중간 — measureTextWidth 가 EMU Long 직접 반환
                         xOffsetEmu += textMeasurement.measureTextWidth(
-                            format = segment.run.format,
-                            text = segment.run.text,
+                            format = segment.format,
+                            text = segment.runText,
                             start = segment.startOffset,
                             end = segment.startOffset + charOffsetInSegment
                         )

@@ -1,14 +1,15 @@
-package com.starpiece.typen.core.typography
+package com.starpiece.typen.core.layout.engine
 
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.core.layout.LayoutConstants
 import com.starpiece.typen.core.testing.BaseTest
 import org.junit.Test
+import com.starpiece.typen.core.layout.testing.TestFormulaFonts
 
 /**
- * AndroidLineBreaker baseline ratio 정밀도 검증 단위 테스트
+ * LineBreaker baseline ratio 정밀도 검증 단위 테스트
  *
- * AndroidLineBreaker 의 두 baseline offset
+ * LineBreaker 의 두 baseline offset
  * 산술 (`finishLine` line 303, `createEmptyParagraphLayout` line 359) 이
  * [LayoutConstants.BASELINE_OFFSET_RATIO] (Double 0.8) SSoT 를 직접 참조하도록 변경된
  * 것에 대한 회귀 격리 검증.
@@ -17,7 +18,7 @@ import org.junit.Test
  *
  * 1. **D9 정밀도 회귀 차단** — Float `0.8f` 가 production 코드에 재도입되면 본 테스트가
  *    의도적으로 실패하도록 설계 (산술 등식 비교).
- * 2. **LayoutEngineImpl SSoT 동등성 강제** — AndroidLineBreaker 와 LayoutEngineImpl 양쪽이
+ * 2. **LayoutEngineImpl SSoT 동등성 강제** — LineBreaker 와 LayoutEngineImpl 양쪽이
  *    [LayoutConstants.BASELINE_OFFSET_RATIO] 단일 정책에 정확히 동기화됨을 보장.
  * 3. **Float vs Double 정밀도 정량 분석** — IEEE 754 정밀도 분석을 통해 실제 production
  *    EMU 범위 (≤ 6,350,000 EMU = 500pt) 에서 Float `0.8f` 과 Double `0.8` 이
@@ -41,9 +42,9 @@ import org.junit.Test
  * - LayoutConstantsTest (const 정책) 와 도메인 분리 — 본 클래스는 production 산술 검증
  *
  * @see com.starpiece.typen.core.layout.LayoutConstants.BASELINE_OFFSET_RATIO
- * @see com.starpiece.typen.core.typography.AndroidLineBreaker
+ * @see LineBreaker
  */
-class AndroidLineBreakerBaselineRatioTest : BaseTest() {
+class LineBreakerBaselineRatioTest : BaseTest() {
 
     // ========================================================================
     // ABR-1 ~ ABR-6: production EMU 범위에서 Float vs Double Int 결과 동등성
@@ -153,9 +154,9 @@ class AndroidLineBreakerBaselineRatioTest : BaseTest() {
     }
 
     // ========================================================================
-    // ABR-8: AndroidLineBreaker ↔ LayoutEngineImpl SSoT 동등성 강제
+    // ABR-8: LineBreaker ↔ LayoutEngineImpl SSoT 동등성 강제
     //
-    // AndroidLineBreaker 의 두 baseline 산술 (`finishLine`, `createEmptyParagraphLayout`)
+    // LineBreaker 의 두 baseline 산술 (`finishLine`, `createEmptyParagraphLayout`)
     // 이 LayoutEngineImpl#createSingleLineLayout 의 baseline 산술과 100% 동일한
     // [LayoutConstants.BASELINE_OFFSET_RATIO] SSoT 를 사용함을 검증.
     //
@@ -163,18 +164,18 @@ class AndroidLineBreakerBaselineRatioTest : BaseTest() {
     // ========================================================================
 
     @Test
-    fun `ABR-8 — AndroidLineBreaker 와 LayoutEngineImpl baseline ratio SSoT 동등성`() {
+    fun `ABR-8 — LineBreaker 와 LayoutEngineImpl baseline ratio SSoT 동등성`() {
         // Given: 공통 baseline 산술 입력 — 14pt EMU (DEFAULT_LINE_HEIGHT_PT)
         val height = (LayoutConstants.DEFAULT_LINE_HEIGHT_PT * 12_700).toInt()  // 177,800 EMU
 
         // When: 양쪽 모듈이 동일 SSoT 를 사용 (LayoutConstants.BASELINE_OFFSET_RATIO)
         // - LayoutEngineImpl#createSingleLineLayout 산술
         val expectedFromLayoutEngine = (height * LayoutConstants.BASELINE_OFFSET_RATIO).toInt()
-        // - AndroidLineBreaker#createEmptyParagraphLayout / finishLine else 분기 산술
-        val expectedFromAndroidLineBreaker = (height * LayoutConstants.BASELINE_OFFSET_RATIO).toInt()
+        // - LineBreaker#createEmptyParagraphLayout / finishLine else 분기 산술
+        val expectedFromLineBreaker = (height * LayoutConstants.BASELINE_OFFSET_RATIO).toInt()
 
         // Then: 100% 산술 동등성 — typography 일관성 회귀 차단
-        assertThat(expectedFromAndroidLineBreaker).isEqualTo(expectedFromLayoutEngine)
+        assertThat(expectedFromLineBreaker).isEqualTo(expectedFromLayoutEngine)
         // 추가 검증: BASELINE_OFFSET_RATIO 의 Double 정책 유지 강제
         assertThat(LayoutConstants.BASELINE_OFFSET_RATIO).isEqualTo(0.8)
     }

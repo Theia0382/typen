@@ -8,6 +8,7 @@ import com.starpiece.typen.core.layout.testing.LayoutEngineV2Fixtures
 import com.starpiece.typen.core.layout.testing.MockSingleLineBreaker
 import com.starpiece.typen.core.layout.testing.MockTextMeasurement
 import org.junit.Test
+import com.starpiece.typen.core.layout.testing.TestFormulaFonts
 
 /**
  * 줄 레이아웃 생성 지점이 줄바꿈 직후 가로 배치를 채워 캐시에 넣는지 —
@@ -23,7 +24,7 @@ class LayoutEngineImplLinePlacementCacheTest {
     @Test
     fun `getLineLayout returns the placed layout and caches it`() {
         val counting = CountingLineBreaker(MockSingleLineBreaker())
-        val engine = LayoutEngineImpl(MockTextMeasurement(), counting)
+        val engine = LayoutEngineImpl(MockTextMeasurement(), counting, formulaFonts = TestFormulaFonts)
         val para = LayoutEngineV2Fixtures.paragraph(text = "abcd", format = ParagraphFormat(alignment = TextAlignment.CENTER))
         val page = LayoutEngineV2Fixtures.permanentPage(
             pageSettings = LayoutEngineV2Fixtures.smallPageSettings(),
@@ -42,7 +43,7 @@ class LayoutEngineImplLinePlacementCacheTest {
     @Test
     fun `changing the alignment misses the cache and re-places`() {
         val counting = CountingLineBreaker(MockSingleLineBreaker())
-        val engine = LayoutEngineImpl(MockTextMeasurement(), counting)
+        val engine = LayoutEngineImpl(MockTextMeasurement(), counting, formulaFonts = TestFormulaFonts)
         val centered = LayoutEngineV2Fixtures.paragraph(text = "abcd", format = ParagraphFormat(alignment = TextAlignment.CENTER))
         val right = LayoutEngineV2Fixtures.paragraph(
             id = centered.id,

@@ -1,5 +1,7 @@
 package com.starpiece.typen.core.typography
 
+import com.starpiece.typen.core.layout.engine.FormulaBoxMeasurer
+import com.starpiece.typen.core.document.formula.FormulaFontIdentity
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.core.document.formula.FormulaDigests
 import com.starpiece.typen.core.document.formula.FormulaDisplay
@@ -21,12 +23,11 @@ import com.starpiece.typen.core.document.model.Run
 import com.starpiece.typen.core.document.model.RunId
 import com.starpiece.typen.core.document.model.TextFlow
 import com.starpiece.typen.core.document.model.TextFormat
-import com.starpiece.typen.core.layout.FormulaBoxes
 import com.starpiece.typen.core.layout.ITextMeasurement
 import com.starpiece.typen.core.layout.LayoutEngineImpl
-import com.starpiece.typen.core.layout.model.FormulaBox
 import com.starpiece.typen.core.layout.model.LineInfo
 import org.junit.Test
+import com.starpiece.typen.core.layout.engine.LineBreaker
 
 /**
  * 인라인 수식의 측정 · 줄바꿈 · 줄 높이 · 캐시 해시(ADR-0281 · ADR-0287).
@@ -40,7 +41,6 @@ class FormulaLayoutTest {
      * 22 → 높이 100 · baseline 90 (아래 10), 18 → 높이 95 · baseline 60 (아래 35). 그 밖 크기는 22 와 같다.
      */
     private class TableMeasurement : ITextMeasurement {
-        var formulaQueries = 0
         private fun charWidth(format: TextFormat) = if (format.bold) 1_100L else 1_000L
         override fun measureTextWidth(format: TextFormat, text: String): Long = text.length * charWidth(format)
         override fun measureTextWidth(format: TextFormat, text: String, start: Int, end: Int): Long = (end - start) * charWidth(format)
@@ -48,14 +48,16 @@ class FormulaLayoutTest {
         override fun getBaselineOffset(format: TextFormat): Long = if (format.fontSize == 18) 60L else 90L
         override fun breakText(format: TextFormat, text: String, start: Int, end: Int, maxWidthEmu: Long): Int =
             minOf(end - start, (maxWidthEmu / charWidth(format)).toInt().coerceAtLeast(0))
-        override fun measureFormula(run: Run): FormulaBox {
-            formulaQueries++
-            return FormulaBoxes.measure(run, { FONT }, this)
-        }
+    }
+
+    /** 수식 폰트 정체 — 테스트 결과 키의 digest [FONT] 를 낸다. */
+    private object Fonts : FormulaFontIdentity {
+        override val fontDigest: String = FONT
     }
 
     private val measurement = TableMeasurement()
-    private val breaker = AndroidLineBreaker(measurement)
+    private val fonts = Fonts
+    private val breaker = LineBreaker(measurement, fonts)
     private val f22 = TextFormat(fontSize = 22)
     private val f18 = TextFormat(fontSize = 18)
 
@@ -174,6 +176,21 @@ class FormulaLayoutTest {
     }
 
     @Test
+    fun `줄 조각은 Run 의 ID · 서식 · 텍스트를 싣고 수식 조각만 자리 표지를 그릴 수식 원문을 싣는다`() {
+        val ab = text("ab")
+        val missing = Run(RunId.generate(), Run.FORMULA_CHAR.toString(), f18, FormulaPiece("x^2", FormulaDisplay.INLINE, null))
+
+        val segments = breaker.calculateLineLayout(paragraph(ab, missing), 100_000).lines.single().segments
+
+        assertThat(segments.map { it.runId }).containsExactly(ab.id, missing.id).inOrder()
+        assertThat(segments.map { it.format }).containsExactly(TextFormat(fontSize = 22), TextFormat(fontSize = 18)).inOrder()
+        assertThat(segments.map { it.runText }).containsExactly("ab", "\uFFFC").inOrder()
+        assertThat(segments[0].formulaPiece).isNull()
+        assertThat(segments[1].formulaPiece).isEqualTo(FormulaPiece("x^2", FormulaDisplay.INLINE, null))
+        assertThat(segments[1].formula!!.layout).isNull()
+    }
+
+    @Test
     fun `자리 표지 폭은 수식 Run 의 굵게 · 글꼴과 무관하다`() {
         val plainRun = Run(RunId.generate(), Run.FORMULA_CHAR.toString(), f22, FormulaPiece("ab", FormulaDisplay.INLINE, null))
         val boldSerif = Run(
@@ -181,15 +198,16 @@ class FormulaLayoutTest {
             FormulaPiece("ab", FormulaDisplay.INLINE, null)
         )
 
-        assertThat(measurement.measureFormula(plainRun).advance).isEqualTo(4_000L)
-        assertThat(measurement.measureFormula(boldSerif).advance).isEqualTo(4_000L)
+        val boxes = FormulaBoxMeasurer(fonts, measurement)
+        assertThat(boxes.measure(plainRun).advance).isEqualTo(4_000L)
+        assertThat(boxes.measure(boldSerif).advance).isEqualTo(4_000L)
     }
 
     @Test
     fun `자리 표지 문자열은 공백을 접고 32 코드 포인트에서 자른다`() {
-        assertThat(FormulaBoxes.placeholderText(FormulaPiece("  a \n\t b  ", FormulaDisplay.INLINE, null))).isEqualTo("\$a b\$")
+        assertThat(FormulaPiece("  a \n\t b  ", FormulaDisplay.INLINE, null).placeholderText()).isEqualTo("\$a b\$")
         val long = "x".repeat(40)
-        assertThat(FormulaBoxes.placeholderText(FormulaPiece(long, FormulaDisplay.INLINE, null)))
+        assertThat(FormulaPiece(long, FormulaDisplay.INLINE, null).placeholderText())
             .isEqualTo("\$" + "x".repeat(32) + "…\$")
     }
 
@@ -197,9 +215,9 @@ class FormulaLayoutTest {
     fun `텍스트 Run 안의 U+FFFC 는 글자로 재고 수식 상자를 묻지 않는다`() {
         val line = breaker.calculateLineLayout(paragraph(text("a" + Run.FORMULA_CHAR + "b")), 100_000).lines.single()
 
+        // 수식 상자로 잘못 보내면 수식 조각이 없는 Run 이라 상자 측정이 IllegalArgumentException 을 던져 이 테스트가 실패한다
         assertThat(line.segments.single().widthEMU).isEqualTo(3_000L)
         assertThat(line.segments.single().formula).isNull()
-        assertThat(measurement.formulaQueries).isEqualTo(0)
     }
 
     // ── 줄 레이아웃 캐시 ──────────────────────────────────────────────────────────────────
@@ -217,7 +235,7 @@ class FormulaLayoutTest {
 
     @Test
     fun `수식 소스만 바뀐 문단(같은 텍스트)은 줄 레이아웃을 다시 계산한다`() {
-        val engine = LayoutEngineImpl(measurement, breaker)
+        val engine = LayoutEngineImpl(measurement, breaker, formulaFonts = fonts)
         val id = ParagraphId.generate()
         val before = documentOf(paragraph(text("ab"), formula(3_000, 50, 5, source = "x"), id = id))
         val after = documentOf(paragraph(text("ab"), formula(9_000, 50, 5, source = "y"), id = id))
@@ -231,7 +249,7 @@ class FormulaLayoutTest {
 
     @Test
     fun `대조 — 텍스트를 바꾼 문단은 줄 레이아웃을 다시 계산한다`() {
-        val engine = LayoutEngineImpl(measurement, breaker)
+        val engine = LayoutEngineImpl(measurement, breaker, formulaFonts = fonts)
         val id = ParagraphId.generate()
         val before = documentOf(paragraph(text("ab"), formula(3_000, 50, 5, source = "x"), id = id))
         val after = documentOf(paragraph(text("abc"), formula(3_000, 50, 5, source = "x"), id = id))

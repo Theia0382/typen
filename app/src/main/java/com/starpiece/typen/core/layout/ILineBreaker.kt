@@ -8,7 +8,7 @@ import com.starpiece.typen.core.layout.model.ParagraphLineLayout
  *
  * Paragraph를 줄 단위로 분할하는 인터페이스.
  * 인터페이스는 Android 를 쓰지 않는 레이아웃(이 패키지)에 두고,
- * Android 구현(AndroidLineBreaker)은 `core/typography` 에 둔다.
+ * 구현([com.starpiece.typen.core.layout.engine.LineBreaker])은 레이아웃 안에 있고 글자 측정만 [ITextMeasurement] 로 받는다.
  *
  * 설계 원칙:
  * - Domain Layer에 위치하므로 Android Framework 의존성 없음

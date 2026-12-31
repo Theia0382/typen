@@ -18,6 +18,8 @@ import com.starpiece.typen.core.layout.testing.RegistryLineBreaker
 import com.starpiece.typen.core.layout.testing.segmentedLineLayout
 import org.junit.Assert.assertThrows
 import org.junit.Test
+import com.starpiece.typen.core.layout.engine.LineBreaker
+import com.starpiece.typen.core.layout.testing.TestFormulaFonts
 
 /**
  * 교차 엔진(생산 격자 ≠ 소비 격자) 경계 불일치 — 도메인층 발산 격자 전역 분할 불변식 가드.
@@ -63,7 +65,8 @@ class LayoutEngineImplCrossEngineSliceGuardTest {
     private fun newEngine(breaker: ILineBreaker): LayoutEngineImpl = LayoutEngineImpl(
         textMeasurement = MockTextMeasurement(),
         lineBreaker = breaker,
-        cacheConfig = LayoutCacheConfig.default()
+        cacheConfig = LayoutCacheConfig.default(),
+        formulaFonts = TestFormulaFonts
     )
 
     private fun threeLineLayoutUniform(paragraph: Paragraph, lineHeight: Long = 50_000L): ParagraphLineLayout =
@@ -243,7 +246,7 @@ class LayoutEngineImplCrossEngineSliceGuardTest {
 
         // 빈 문단(p3) — 정정 오라클(fixture 를 손으로 정한 리터럴): visibleLines == 0..0 +
         // partialHeight == 그 line 의 lineHeight (lines.isEmpty() 분기가 아니라 segments 0 인
-        // 단일 line 분기 — production AndroidLineBreaker 와 동형). 이 축은 스냅과 무관 — GREEN.
+        // 단일 line 분기 — production LineBreaker 와 동형). 이 축은 스냅과 무관 — GREEN.
         val p3Entry = lastSlice.entries.first { it.paraIndex == 3 }
         assertThat(p3Entry.visibleLines).isEqualTo(0..0)
         assertThat(p3Entry.partialHeight).isEqualTo(30_000L)

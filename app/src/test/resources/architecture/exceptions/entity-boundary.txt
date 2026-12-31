@@ -79,7 +79,6 @@ core/rendering/ShapeRenderer.kt -> core.document.model.ShapeElement
 core/rendering/StrokeRenderer.kt -> core.document.model.StrokeElement
 core/rendering/TextRenderer.kt -> core.document.model.Paragraph
 core/rendering/TextRendererImpl.kt -> core.document.model.Paragraph
-core/rendering/TextRendererImpl.kt -> core.document.model.Run
 core/rendering/TextViewportAnchorResolution.kt -> core.document.model.Document
 core/rendering/TextViewportAnchorResolution.kt -> core.document.model.Page
 core/rendering/ViewportCalculator.kt -> core.document.model.Document
@@ -89,9 +88,6 @@ core/rendering/assembly/RenderStackAssembler.kt -> core.document.model.Document
 core/rendering/handwriting/rendering/HandwritingRenderer.kt -> core.document.model.StrokeElement
 core/rendering/image/rendering/ImageRendererImpl.kt -> core.document.model.ImageElement
 core/rendering/shape/rendering/ShapeRendererImpl.kt -> core.document.model.ShapeElement
-core/typography/AndroidLineBreaker.kt -> core.document.model.Paragraph
-core/typography/AndroidLineBreaker.kt -> core.document.model.Run
-core/typography/AndroidTextMeasurement.kt -> core.document.model.Run
 data/library/LocalLibraryRepository.kt -> core.document.model.Document
 data/library/SidecarRecoverySnapshotStore.kt -> core.document.model.Document
 data/library/thumbnail/LibraryThumbnailLifecycle.kt -> core.document.model.Document

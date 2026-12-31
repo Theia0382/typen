@@ -18,6 +18,7 @@ import com.starpiece.typen.core.layout.testing.segmentedLineLayout
 import com.starpiece.typen.platform.logging.api.identityHex
 import com.starpiece.typen.platform.logging.api.testing.RecordingLogger
 import org.junit.Test
+import com.starpiece.typen.core.layout.testing.TestFormulaFonts
 
 /**
  * 편집 엔진 커서 이동의 관측 로그 — 커서 이동 협력 객체(`CursorNavigation`)의 상하 이동
@@ -55,7 +56,8 @@ class EditorEngineImplKeyMoveObservabilityTest {
     private fun newLayoutEngine(breaker: ILineBreaker): LayoutEngineImpl = LayoutEngineImpl(
         textMeasurement = MockTextMeasurement(),
         lineBreaker = breaker,
-        cacheConfig = LayoutCacheConfig.default()
+        cacheConfig = LayoutCacheConfig.default(),
+        formulaFonts = TestFormulaFonts
     )
 
     private fun moveCursor(direction: MoveDirection, granularity: MoveGranularity = MoveGranularity.Line) =

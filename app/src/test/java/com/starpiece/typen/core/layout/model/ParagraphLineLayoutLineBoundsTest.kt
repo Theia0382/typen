@@ -5,6 +5,8 @@ import com.starpiece.typen.core.layout.testing.LayoutEngineV2Fixtures
 import com.starpiece.typen.core.layout.testing.cumulativeSegmentChars
 import com.starpiece.typen.core.layout.testing.segmentedLineLayout
 import org.junit.Test
+import com.starpiece.typen.core.layout.engine.LineBreaker
+import com.starpiece.typen.core.layout.testing.TestFormulaFonts
 
 /**
  * [ParagraphLineLayout.lineStartCharOffset] / [ParagraphLineLayout.lineEndCaretOffset] 단위
@@ -22,7 +24,7 @@ import org.junit.Test
  * 문자수 누적과 동치일 때만 참이다. [segmentedLineLayout] 은 요청받은 `end` 를
  * `endCharOffset` 에 그대로 세팅해 이 동치가 픽스처 구성상 항진이다 — 아래 두 전제 테스트는
  * 그 구성이 실제로 항진임을 스스로 확인하는 픽스처 자기검증이며, 실 줄바꿈 격자에서 이
- * 전제가 성립함의 증명은 `AndroidLineBreakerEndCharOffsetPremiseTest`
+ * 전제가 성립함의 증명은 `LineBreakerEndCharOffsetPremiseTest`
  * 가 담당한다.
  */
 class ParagraphLineLayoutLineBoundsTest {

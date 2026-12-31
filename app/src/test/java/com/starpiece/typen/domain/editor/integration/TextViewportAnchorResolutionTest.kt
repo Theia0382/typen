@@ -22,6 +22,7 @@ import com.starpiece.typen.domain.editor.EditorEngineImpl
 import com.starpiece.typen.domain.editor.ExecutionOutcome
 import com.starpiece.typen.domain.editor.Selection
 import org.junit.Test
+import com.starpiece.typen.core.layout.testing.TestFormulaFonts
 
 /**
  * [captureTextViewportAnchor] · [resolveTextViewportAnchor] — 페이지 명령 뒤 화면 유지의 내용 기준
@@ -43,7 +44,8 @@ class TextViewportAnchorResolutionTest {
     private val layoutEngine = LayoutEngineImpl(
         textMeasurement = MockTextMeasurement(),
         lineBreaker = MockSingleLineBreaker(singleLineHeight = 50_000L),
-        cacheConfig = LayoutCacheConfig.default()
+        cacheConfig = LayoutCacheConfig.default(),
+        formulaFonts = TestFormulaFonts
     )
     private val editorEngine = EditorEngineImpl(layoutEngine = layoutEngine)
 

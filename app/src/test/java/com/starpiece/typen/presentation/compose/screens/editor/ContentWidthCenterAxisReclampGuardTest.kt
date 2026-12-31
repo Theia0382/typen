@@ -49,6 +49,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import com.starpiece.typen.core.document.testing.TestBodies
+import com.starpiece.typen.core.layout.testing.TestFormulaFonts
 
 /**
  * 문서 최대 폭이 바뀐 확대 상태에서 가로 중심축을 고정하는 재-clamp 보정(편집 캔버스 뷰포트 중재기의 재-clamp
@@ -462,7 +463,8 @@ class ContentWidthCenterAxisReclampGuardTest : BaseTest() {
     private fun newRealLayoutEngine(): LayoutEngineImpl = LayoutEngineImpl(
         textMeasurement = MockTextMeasurement(),
         lineBreaker = MockSingleLineBreaker(singleLineHeight = 50_000L),
-        cacheConfig = LayoutCacheConfig.default()
+        cacheConfig = LayoutCacheConfig.default(),
+        formulaFonts = TestFormulaFonts
     )
 
     private fun newEditorViewModel(document: Document): EditorViewModel {

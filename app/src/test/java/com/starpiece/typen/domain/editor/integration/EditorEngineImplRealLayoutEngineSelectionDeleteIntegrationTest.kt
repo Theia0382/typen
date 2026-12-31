@@ -23,6 +23,7 @@ import com.starpiece.typen.domain.editor.MoveGranularity
 import com.starpiece.typen.domain.editor.Selection
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.typen.core.layout.testing.TestFormulaFonts
 
 /**
  * `EditorEngineImpl.execute` 의 `ExtendSelection` → `DeleteSelection` 사다리(다단락·페이지 경계 불변식)와
@@ -60,7 +61,8 @@ class EditorEngineImplRealLayoutEngineSelectionDeleteIntegrationTest {
         layoutEngine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
             lineBreaker = MockSingleLineBreaker(),
-            cacheConfig = LayoutCacheConfig.default()
+            cacheConfig = LayoutCacheConfig.default(),
+            formulaFonts = TestFormulaFonts
         )
         undoStack = DefaultUndoStack()
         editorEngine = EditorEngineImpl(layoutEngine = layoutEngine, undoStack = undoStack)
@@ -74,7 +76,8 @@ class EditorEngineImplRealLayoutEngineSelectionDeleteIntegrationTest {
     private fun newMultiLineEngine(): LayoutEngineImpl = LayoutEngineImpl(
         textMeasurement = MockTextMeasurement(),
         lineBreaker = MockMultiLineBreaker(linesPerParagraph = 5, lineHeight = 50_000L),
-        cacheConfig = LayoutCacheConfig.default()
+        cacheConfig = LayoutCacheConfig.default(),
+        formulaFonts = TestFormulaFonts
     )
 
     // =================================================================================
@@ -353,7 +356,8 @@ class EditorEngineImplRealLayoutEngineSelectionDeleteIntegrationTest {
         val newLayoutEngine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
             lineBreaker = MockSingleLineBreaker(singleLineHeight = 100_000L),
-            cacheConfig = LayoutCacheConfig.default()
+            cacheConfig = LayoutCacheConfig.default(),
+            formulaFonts = TestFormulaFonts
         )
         editorEngine.rebindLayoutEngine(newLayoutEngine)
         val newGenDocument = newLayoutEngine.layoutDocument(rawDocument)

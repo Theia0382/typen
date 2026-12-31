@@ -24,13 +24,14 @@ import com.starpiece.typen.core.layout.testing.CountingLineBreaker
 import com.starpiece.typen.core.layout.testing.assertDisplayConservation
 import com.starpiece.typen.core.layout.testing.cachedBoundaryMetric
 import com.starpiece.typen.core.layout.testing.createMockTextMeasurement
-import com.starpiece.typen.core.typography.AndroidLineBreaker
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.domain.editor.EditorEngineImpl
 import com.starpiece.typen.domain.editor.ExecutionOutcome
 import com.starpiece.typen.domain.editor.Selection
 import org.junit.Test
+import com.starpiece.typen.core.layout.engine.LineBreaker
+import com.starpiece.typen.core.layout.testing.TestFormulaFonts
 
 /**
  * H-R(재생성 뒤 엔진 세대 분리) 가드 — 순수 domain 2엔진(gen-1 편집 엔진 A · gen-2 렌더 엔진 B)이
@@ -64,8 +65,9 @@ class LayoutEngineImplCrossGenerationBoundaryMetricGuardTest {
         val textMeasurement = createMockTextMeasurement()
         return LayoutEngineImpl(
             textMeasurement = textMeasurement,
-            lineBreaker = lineBreaker ?: AndroidLineBreaker(textMeasurement),
-            cacheConfig = LayoutCacheConfig.default()
+            lineBreaker = lineBreaker ?: LineBreaker(textMeasurement, TestFormulaFonts),
+            cacheConfig = LayoutCacheConfig.default(),
+            formulaFonts = TestFormulaFonts
         )
     }
 
@@ -215,11 +217,12 @@ class LayoutEngineImplCrossGenerationBoundaryMetricGuardTest {
     fun `AC5a 부속 - gen-2 재산출은 편집 1회당 1회이고 이어지는 동일 질의는 재산출을 유발하지 않는다`() {
         val engineA = newEngine()
         val textMeasurementB = createMockTextMeasurement()
-        val counting = CountingLineBreaker(AndroidLineBreaker(textMeasurementB))
+        val counting = CountingLineBreaker(LineBreaker(textMeasurementB, TestFormulaFonts))
         val engineB = LayoutEngineImpl(
             textMeasurement = textMeasurementB,
             lineBreaker = counting,
-            cacheConfig = LayoutCacheConfig.default()
+            cacheConfig = LayoutCacheConfig.default(),
+            formulaFonts = TestFormulaFonts
         )
         val (doc0, parentId, p1Id) = buildDocument()
 

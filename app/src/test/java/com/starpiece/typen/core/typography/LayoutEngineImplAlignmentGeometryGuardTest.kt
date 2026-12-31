@@ -15,12 +15,14 @@ import com.starpiece.typen.core.layout.model.VerticalDirection
 import com.starpiece.typen.core.layout.testing.LayoutEngineV2Fixtures
 import com.starpiece.typen.core.layout.testing.MockTextMeasurement
 import org.junit.Test
+import com.starpiece.typen.core.layout.engine.LineBreaker
+import com.starpiece.typen.core.layout.testing.TestFormulaFonts
 
 /**
  * 레이아웃 질의(caret · hit test · 선택 · 시각 라인 · 상하 이웃)가 문단 정렬 · 첫 줄 들여쓰기 ·
  * 양쪽 정렬로 그려진 글자와 같은 X 를 쓰는지 — 공개 질의만으로 단언하는 수정 가드.
  *
- * 조립: 실 [AndroidLineBreaker] + [MockTextMeasurement](글자당 1,000 EMU, 줄 높이 50,000). 페이지
+ * 조립: 실 [LineBreaker] + [MockTextMeasurement](글자당 1,000 EMU, 줄 높이 50,000). 페이지
  * 12,000 × 400,000 EMU, 여백 왼쪽 1,000 · 오른쪽 1,000 · 위 2,000 → contentArea left 1,000 · top 2,000 ·
  * 폭 10,000 (양쪽 정렬 케이스만 폭 10,500). 첫 줄 탭 y = 2,000 + 25,000 = 27,000.
  *
@@ -29,7 +31,7 @@ import org.junit.Test
  */
 class LayoutEngineImplAlignmentGeometryGuardTest {
 
-    private val engine = LayoutEngineImpl(MockTextMeasurement(), AndroidLineBreaker(MockTextMeasurement()))
+    private val engine = LayoutEngineImpl(MockTextMeasurement(), LineBreaker(MockTextMeasurement(), TestFormulaFonts), formulaFonts = TestFormulaFonts)
     private val firstLineY = 27_000L
 
     private fun settings(pageWidth: Long = 12_000L) = PageSettings(

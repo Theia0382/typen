@@ -1,5 +1,6 @@
 package com.starpiece.typen.core.typography
 
+import com.starpiece.typen.core.document.formula.FormulaFontIdentity
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.core.document.formula.FormulaDigests
 import com.starpiece.typen.core.document.formula.FormulaDisplay
@@ -23,12 +24,11 @@ import com.starpiece.typen.core.document.model.RunId
 import com.starpiece.typen.core.document.model.TextAlignment
 import com.starpiece.typen.core.document.model.TextFlow
 import com.starpiece.typen.core.document.model.TextFormat
-import com.starpiece.typen.core.layout.FormulaBoxes
 import com.starpiece.typen.core.layout.ITextMeasurement
 import com.starpiece.typen.core.layout.LayoutEngineImpl
-import com.starpiece.typen.core.layout.model.FormulaBox
 import com.starpiece.typen.core.layout.model.LineInfo
 import org.junit.Test
+import com.starpiece.typen.core.layout.engine.LineBreaker
 
 /**
  * 블록 수식 문단의 줄바꿈 · 줄 높이 · 가로 배치 · 페이지 넘김 (봉인 — ADR-0281 · ADR-0288).
@@ -46,11 +46,15 @@ class BlockFormulaLayoutTest {
         override fun getBaselineOffset(format: TextFormat): Long = 90L
         override fun breakText(format: TextFormat, text: String, start: Int, end: Int, maxWidthEmu: Long): Int =
             minOf(end - start, (maxWidthEmu / 1_000L).toInt().coerceAtLeast(0))
-        override fun measureFormula(run: Run): FormulaBox = FormulaBoxes.measure(run, { FONT }, this)
+    }
+
+    /** 수식 폰트 정체 — 테스트 결과 키의 digest [FONT] 를 낸다. */
+    private object Fonts : FormulaFontIdentity {
+        override val fontDigest: String = FONT
     }
 
     private val measurement = TableMeasurement()
-    private val breaker = AndroidLineBreaker(measurement)
+    private val breaker = LineBreaker(measurement, Fonts)
     private val f22 = TextFormat(fontSize = 22)
 
     private fun formulaRun(display: FormulaDisplay, advance: Long, ascent: Long, descent: Long, source: String = "sum_(i=1)^n i") =
@@ -66,7 +70,7 @@ class BlockFormulaLayoutTest {
     )
 
     /** 본문 폭 3,000,000 의 페이지에 [paragraph] 하나만 놓고 엔진이 가로 배치까지 채운 줄 레이아웃. */
-    private fun placedLayoutOf(paragraph: Paragraph) = LayoutEngineImpl(measurement, breaker).run {
+    private fun placedLayoutOf(paragraph: Paragraph) = LayoutEngineImpl(measurement, breaker, formulaFonts = Fonts).run {
         getLineLayout(layoutDocument(documentOf(pageHeight = 1_100_000, paragraph)), paragraph.id, 3_000_000)!!
     }
 
@@ -139,7 +143,7 @@ class BlockFormulaLayoutTest {
 
     @Test
     fun `남은 높이가 블록 수식 줄보다 작으면 블록 수식 문단이 통째로 다음 페이지로 간다`() {
-        val laidOut = LayoutEngineImpl(measurement, breaker).layoutDocument(twoParagraphDocument(pageHeight = 1_000_000))
+        val laidOut = LayoutEngineImpl(measurement, breaker, formulaFonts = Fonts).layoutDocument(twoParagraphDocument(pageHeight = 1_000_000))
 
         assertThat(laidOut.pages).hasSize(2)
         val overflow = laidOut.pages[1] as EphemeralPage
@@ -148,7 +152,7 @@ class BlockFormulaLayoutTest {
 
     @Test
     fun `대조 — 남은 높이가 블록 수식 줄 이상이면 첫 페이지에 든다`() {
-        val laidOut = LayoutEngineImpl(measurement, breaker).layoutDocument(twoParagraphDocument(pageHeight = 1_100_000))
+        val laidOut = LayoutEngineImpl(measurement, breaker, formulaFonts = Fonts).layoutDocument(twoParagraphDocument(pageHeight = 1_100_000))
 
         assertThat(laidOut.pages).hasSize(1)
     }

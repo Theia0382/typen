@@ -27,6 +27,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.starpiece.typen.core.layout.testing.TestFormulaFonts
 
 /**
  * 지우개 한 번의 문지르기가 Undo/Redo 한 단위가 되는지 — 실 편집 엔진 · Undo 스택 위에서 손글씨 ViewModel 의 지우기와
@@ -60,7 +61,8 @@ class HandwritingViewModelEraseUndoGroupTest : BaseTest() {
         val layoutEngine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
             lineBreaker = MockSingleLineBreaker(),
-            cacheConfig = LayoutCacheConfig.default()
+            cacheConfig = LayoutCacheConfig.default(),
+            formulaFonts = TestFormulaFonts
         )
         engine = EditorEngineImpl(layoutEngine = layoutEngine, undoStack = undoStack)
         editorViewModel = EditorViewModel(

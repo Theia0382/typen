@@ -5,7 +5,6 @@ import com.starpiece.typen.core.layout.testing.LayoutEngineV2Fixtures
 import com.starpiece.typen.core.layout.testing.MockTextMeasurement
 import com.starpiece.typen.core.rendering.testing.RecordingFormulaRenderer
 import com.starpiece.typen.core.testing.BaseTest
-import com.starpiece.typen.core.typography.AndroidLineBreaker
 import com.starpiece.typen.core.typography.PaintPool
 import com.starpiece.typen.core.typography.PaintPoolRole
 import android.graphics.Canvas
@@ -26,12 +25,14 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.starpiece.typen.core.layout.engine.LineBreaker
+import com.starpiece.typen.core.layout.testing.TestFormulaFonts
 
 /**
  * 실 [LayoutEngineImpl] + 실 [TextRendererImpl] 을 [DefaultPageRenderer] 로 묶어 그렸을 때 문단 정렬 · 첫 줄
  * 들여쓰기 · 줄 간격이 글자 위치에 반영되는지 — 화면 · PDF · 썸네일이 공유하는 렌더 경로의 수정 가드.
  *
- * 조립: [MockTextMeasurement](글자 폭 1,000 · 높이 50,000 · baseline 40,000 EMU) + 실 [AndroidLineBreaker].
+ * 조립: [MockTextMeasurement](글자 폭 1,000 · 높이 50,000 · baseline 40,000 EMU) + 실 [LineBreaker].
  * 페이지 2,286,000 × 3,000,000 EMU, 여백 왼쪽 · 오른쪽 571,500 · 위 0 → contentArea left 571,500(200px@320dpi)
  * · 폭 1,143,000. "abcd" 폭 4,000 EMU. 기대 x(px) = (contentArea.left + 줄 시작 X) × 320 / 914,400 를 손으로
  * 계산한 리터럴:
@@ -86,7 +87,7 @@ class ParagraphAlignmentRenderGuardTest : BaseTest() {
 
     /** 문단을 그려 첫 drawText 의 (x, y) 를 돌려준다. */
     private fun drawFirstText(paragraph: Paragraph): Pair<Float, Float> {
-        val engine = LayoutEngineImpl(MockTextMeasurement(), AndroidLineBreaker(MockTextMeasurement()))
+        val engine = LayoutEngineImpl(MockTextMeasurement(), LineBreaker(MockTextMeasurement(), TestFormulaFonts), formulaFonts = TestFormulaFonts)
         val renderer = DefaultPageRenderer(
             layoutEngine = engine,
             textRenderer = TextRendererImpl(rasterPoolFor = { paintPool }, formulaRenderer = RecordingFormulaRenderer()),

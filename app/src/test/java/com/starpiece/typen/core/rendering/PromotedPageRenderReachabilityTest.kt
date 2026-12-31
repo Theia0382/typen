@@ -28,6 +28,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import com.starpiece.typen.core.document.testing.TestBodies
+import com.starpiece.typen.core.layout.testing.TestFormulaFonts
 
 /**
  * 격상(promote) 산출물이 [DefaultPageRenderer] 의 서브렌더러 렌더 사슬에 실제로 도달하는지
@@ -109,7 +110,8 @@ class PromotedPageRenderReachabilityTest : BaseTest() {
         val fixtureEngine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
             lineBreaker = MockSingleLineBreaker(singleLineHeight = 50_000L),
-            cacheConfig = LayoutCacheConfig.default()
+            cacheConfig = LayoutCacheConfig.default(),
+            formulaFonts = TestFormulaFonts
         )
         val (doc, pageId) = LayoutEngineV2Fixtures.overflowDocument()
         val overflowed = fixtureEngine.layoutDocument(doc)

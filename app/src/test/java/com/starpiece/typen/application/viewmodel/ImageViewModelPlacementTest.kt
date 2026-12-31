@@ -58,6 +58,7 @@ import com.starpiece.typen.core.document.body.ImageLodEncoder
 import com.starpiece.typen.core.document.body.MemoryBodyStore
 import com.starpiece.typen.core.document.body.MediaBodyKey
 import com.starpiece.typen.core.document.testing.mediaBytes
+import com.starpiece.typen.core.layout.testing.TestFormulaFonts
 
 /**
  * 이미지 배치 모드 — [ImageViewModel] 의 준비 · 고스트 · 확정 · 취소를 실 협력 객체로 결선해 잰다.
@@ -109,7 +110,8 @@ class ImageViewModelPlacementTest : BaseTest() {
         layoutEngine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
             lineBreaker = MockSingleLineBreaker(),
-            cacheConfig = LayoutCacheConfig.default()
+            cacheConfig = LayoutCacheConfig.default(),
+            formulaFonts = TestFormulaFonts
         )
         editorViewModel = EditorViewModel(
             editorEngine = EditorEngineImpl(

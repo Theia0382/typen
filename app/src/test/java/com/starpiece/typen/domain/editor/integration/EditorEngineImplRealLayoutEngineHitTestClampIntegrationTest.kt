@@ -28,6 +28,7 @@ import com.starpiece.typen.domain.editor.ExecutionOutcome
 import com.starpiece.typen.domain.editor.Selection
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.typen.core.layout.testing.TestFormulaFonts
 
 /**
  * DOCUNOTE-256 T26 — `hitTestText` 라인 아래 clamp(Stage 3 §2.3)의 AC3 입력 착지 end-to-end
@@ -64,7 +65,8 @@ class EditorEngineImplRealLayoutEngineHitTestClampIntegrationTest {
         layoutEngine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
             lineBreaker = MockSingleLineBreaker(),
-            cacheConfig = LayoutCacheConfig.default()
+            cacheConfig = LayoutCacheConfig.default(),
+            formulaFonts = TestFormulaFonts
         )
         editorEngine = EditorEngineImpl(layoutEngine = layoutEngine)
     }

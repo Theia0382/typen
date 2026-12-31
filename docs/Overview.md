@@ -303,12 +303,12 @@ editor              → document, export, library, logging, preferences, renderi
 | 규칙 | 지키는 것 | 예외 |
 |---|---|---:|
 | `module-dependency` | 모듈 사이의 의존이 의존 표와 같다 | 0 |
-| `module-root` | 다른 모듈은 루트만 쓰고, 하위 모듈은 형제와 부모의 루트만 쓴다 | 453 |
-| `root-content` | 루트에는 데이터와 인터페이스만 두고, 최상위 모듈의 루트는 문서 엔티티를 드러내지 않는다 | 24 |
-| `entity-boundary` | 문서 엔티티는 `document` 밖에서 쓰지 않는다 | 185 |
+| `module-root` | 다른 모듈은 루트만 쓰고, 하위 모듈은 형제와 부모의 루트만 쓴다 | 450 |
+| `root-content` | 루트에는 데이터와 인터페이스만 두고, 최상위 모듈의 루트는 문서 엔티티를 드러내지 않는다 | 22 |
+| `entity-boundary` | 문서 엔티티는 `document` 밖에서 쓰지 않는다 | 181 |
 | `layer-direction` | 층의 의존은 안쪽으로만 흐르고, 엔티티 · 유스케이스 층은 Android 를 모른다 | 3 |
 | `adapter-isolation` | 같은 모듈의 어댑터끼리 서로 부르지 않는다 | 3 |
-| `global-object` | 함수를 가진 `object` 를 직접 쓰지 않는다 | 231 |
+| `global-object` | 함수를 가진 `object` 를 직접 쓰지 않는다 | 229 |
 | `free-function` | 다른 파일의 최상위 함수 · 확장 함수 · Composable · 계산하는 속성을 쓰지 않고, 최상위 인라인 함수 · 속성은 `private` 으로만 둔다 | 499 |
 | `di-container` | 화면은 DI 컨테이너를 쓰지 않는다 | 5 |
 | `preview-placement` | 제품 소스에 미리보기를 두지 않는다 | 9 |

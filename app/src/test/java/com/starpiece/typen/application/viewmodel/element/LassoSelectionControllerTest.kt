@@ -51,6 +51,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.starpiece.typen.core.layout.testing.TestFormulaFonts
 
 /**
  * [LassoSelectionController] — 올가미 결과 규칙 · 묶음 이동(벽 · 페이지 전환) · 삭제 · 문서 관찰을 실 [EditorViewModel] 위에서 본다.
@@ -75,7 +76,8 @@ class LassoSelectionControllerTest : BaseTest() {
     private val lassoEngine = LayoutEngineImpl(
         textMeasurement = MockTextMeasurement(),
         lineBreaker = MockSingleLineBreaker(),
-        cacheConfig = LayoutCacheConfig.default()
+        cacheConfig = LayoutCacheConfig.default(),
+        formulaFonts = TestFormulaFonts
     )
 
     @OptIn(ExperimentalCoroutinesApi::class)

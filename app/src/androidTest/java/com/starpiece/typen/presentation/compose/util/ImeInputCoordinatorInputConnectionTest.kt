@@ -30,7 +30,7 @@ import com.starpiece.typen.application.viewmodel.EditorViewModel
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.core.layout.LayoutEngineImpl
-import com.starpiece.typen.core.typography.AndroidLineBreaker
+import com.starpiece.typen.core.layout.engine.LineBreaker
 import com.starpiece.typen.core.typography.AndroidTextMeasurement
 import com.starpiece.typen.core.typography.FontResolver
 import com.starpiece.typen.core.typography.PaintPool
@@ -136,7 +136,7 @@ class ImeInputCoordinatorInputConnectionTest {
 
     /**
      * 실 [EditorViewModel] + 실 [EditorEngineImpl] + 실 [LayoutEngineImpl](실 디바이스 Android
-     * Paint 기반 [AndroidTextMeasurement] / [AndroidLineBreaker])을 구동해 [coordinator] 를
+     * Paint 기반 측정 [AndroidTextMeasurement] 과 줄바꿈 [LineBreaker])을 구동해 [coordinator] 를
      * 만든다. Koin scope 를 거치지 않고 `di/ViewModelModule.kt` 의 `EditorDependencies` factory
      * 가 조립하는 것과 동일한 의존성 그래프를 직접 구성한다(production 조립 순서 재현).
      */
@@ -147,9 +147,10 @@ class ImeInputCoordinatorInputConnectionTest {
         // 측정 전용 풀 — 정준 DPI 고정. 이 하네스는 텍스트 측정/줄바꿈만 구동하므로 매체
         // (화면) DPI 는 필요 없다.
         val paintPool = PaintPool.measurement(fontResolver)
-        val textMeasurement = AndroidTextMeasurement(paintPool, object : FormulaFontIdentity { override val fontDigest: String = "instrumented-formula-font" })
-        val lineBreaker = AndroidLineBreaker(textMeasurement)
-        val layoutEngine = LayoutEngineImpl(textMeasurement, lineBreaker)
+        val formulaFonts = object : FormulaFontIdentity { override val fontDigest: String = "instrumented-formula-font" }
+        val textMeasurement = AndroidTextMeasurement(paintPool)
+        val lineBreaker = LineBreaker(textMeasurement, formulaFonts)
+        val layoutEngine = LayoutEngineImpl(textMeasurement, lineBreaker, formulaFonts = formulaFonts)
 
         val document = layoutEngine.layoutDocument(Document.createEmpty())
 

@@ -70,6 +70,7 @@ import org.junit.Before
 import org.junit.Test
 import com.starpiece.typen.core.document.testing.testMedia
 import com.starpiece.typen.core.document.testing.testImage
+import com.starpiece.typen.core.layout.testing.TestFormulaFonts
 
 /**
  * [InputHitResolver.resolveHit] 단위 테스트 — down 시점 [HitTarget] 산출 + select 부작용 0 검증.
@@ -864,7 +865,7 @@ class ResolveHitTest : BaseTest() {
         val result = resolve(set)
 
         // 회귀 가드: 실 page-keyed hitTestOverlay(P2, point) 는 owner≠band 라 miss(null).
-        val engine = LayoutEngineImpl(MockTextMeasurement(), MockSingleLineBreaker(), LayoutCacheConfig.default())
+        val engine = LayoutEngineImpl(MockTextMeasurement(), MockSingleLineBreaker(), LayoutCacheConfig.default(), formulaFonts = TestFormulaFonts)
         assertNull(engine.hitTestOverlay(document, bandPageId, bodyPoint) { true })
 
         assertTrue(result is HitTarget.Element)
@@ -898,7 +899,7 @@ class ResolveHitTest : BaseTest() {
         val result = resolve(set)
 
         // 회귀 가드: EphemeralPage 밴드 hitTestOverlay 는 항상 null(is EphemeralPage 분기).
-        val engine = LayoutEngineImpl(MockTextMeasurement(), MockSingleLineBreaker(), LayoutCacheConfig.default())
+        val engine = LayoutEngineImpl(MockTextMeasurement(), MockSingleLineBreaker(), LayoutCacheConfig.default(), formulaFonts = TestFormulaFonts)
         assertNull(engine.hitTestOverlay(document, ephemeralBandId, bodyPoint) { true })
 
         assertTrue(result is HitTarget.Element)
@@ -1186,7 +1187,8 @@ class ResolveHitTest : BaseTest() {
         val engine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
             lineBreaker = MockSingleLineBreaker(),
-            cacheConfig = LayoutCacheConfig.default()
+            cacheConfig = LayoutCacheConfig.default(),
+            formulaFonts = TestFormulaFonts
         )
         return { pid, point, isCandidate -> engine.hitTestOverlay(documentProvider(), pid, point, isCandidate) }
     }

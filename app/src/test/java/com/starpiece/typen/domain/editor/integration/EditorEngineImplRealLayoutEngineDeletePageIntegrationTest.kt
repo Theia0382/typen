@@ -28,6 +28,7 @@ import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.platform.logging.api.testing.RecordingLogger
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.typen.core.layout.testing.TestFormulaFonts
 
 /**
  * `EditorEngineImpl.execute(DeletePage)` 의 (b)/(c) 경로 (자식 승계 / 무자식 / EphemeralPage
@@ -73,7 +74,8 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
         layoutEngine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
             lineBreaker = MockSingleLineBreaker(),
-            cacheConfig = LayoutCacheConfig.default()
+            cacheConfig = LayoutCacheConfig.default(),
+            formulaFonts = TestFormulaFonts
         )
         undoStack = DefaultUndoStack()
         editorEngine = EditorEngineImpl(layoutEngine = layoutEngine, undoStack = undoStack)
@@ -588,7 +590,8 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
         val multiLineEngine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
             lineBreaker = MockMultiLineBreaker(linesPerParagraph = 5, lineHeight = 50_000L),
-            cacheConfig = LayoutCacheConfig.default()
+            cacheConfig = LayoutCacheConfig.default(),
+            formulaFonts = TestFormulaFonts
         )
         val multiLineEditorEngine = EditorEngineImpl(layoutEngine = multiLineEngine)
         val (rawDocument, paragraph) = LayoutEngineV2Fixtures.midParagraphBoundaryDocument()
@@ -643,7 +646,8 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
         val multiLineEngine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
             lineBreaker = MockMultiLineBreaker(linesPerParagraph = 5, lineHeight = 50_000L),
-            cacheConfig = LayoutCacheConfig.default()
+            cacheConfig = LayoutCacheConfig.default(),
+            formulaFonts = TestFormulaFonts
         )
         val multiLineEditorEngine = EditorEngineImpl(layoutEngine = multiLineEngine)
         val (rawDocument, paragraph) = LayoutEngineV2Fixtures.midParagraphBoundaryDocument()
@@ -713,7 +717,8 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
         val multiLineEngine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
             lineBreaker = MockMultiLineBreaker(linesPerParagraph = 5, lineHeight = 50_000L),
-            cacheConfig = LayoutCacheConfig.default()
+            cacheConfig = LayoutCacheConfig.default(),
+            formulaFonts = TestFormulaFonts
         )
         val multiLineEditorEngine = EditorEngineImpl(layoutEngine = multiLineEngine)
         // 블록별로 구분되는 50 자 — parent 자기 fit([0,20)="A"x10+"B"x10) / 자식1([20,40)=
@@ -783,7 +788,8 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
         val multiLineEngine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
             lineBreaker = MockMultiLineBreaker(linesPerParagraph = 5, lineHeight = 50_000L),
-            cacheConfig = LayoutCacheConfig.default()
+            cacheConfig = LayoutCacheConfig.default(),
+            formulaFonts = TestFormulaFonts
         )
         val multiLineEditorEngine = EditorEngineImpl(layoutEngine = multiLineEngine)
         // T-V 와 같은 블록 구분 50 자 fixture — 어느 조각이 소멸·생존했는지 텍스트로 판별.
@@ -872,7 +878,8 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
         val multiLineEngine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
             lineBreaker = MockMultiLineBreaker(linesPerParagraph = 5, lineHeight = 50_000L),
-            cacheConfig = LayoutCacheConfig.default()
+            cacheConfig = LayoutCacheConfig.default(),
+            formulaFonts = TestFormulaFonts
         )
         val multiLineEditorEngine = EditorEngineImpl(layoutEngine = multiLineEngine)
         val blockText = "A".repeat(10) + "B".repeat(10) + "C".repeat(10) + "D".repeat(10) + "E".repeat(10)
@@ -958,7 +965,8 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
         val multiLineEngine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
             lineBreaker = MockMultiLineBreaker(linesPerParagraph = 5, lineHeight = 50_000L),
-            cacheConfig = LayoutCacheConfig.default()
+            cacheConfig = LayoutCacheConfig.default(),
+            formulaFonts = TestFormulaFonts
         )
         val multiLineEditorEngine = EditorEngineImpl(layoutEngine = multiLineEngine, logger = recordingLogger)
         val blockText = "A".repeat(10) + "B".repeat(10) + "C".repeat(10) + "D".repeat(10) + "E".repeat(10)
@@ -1069,7 +1077,8 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
         val multiLineEngine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
             lineBreaker = MockMultiLineBreaker(linesPerParagraph = 5, lineHeight = 50_000L),
-            cacheConfig = LayoutCacheConfig.default()
+            cacheConfig = LayoutCacheConfig.default(),
+            formulaFonts = TestFormulaFonts
         )
         val multiLineEditorEngine = EditorEngineImpl(layoutEngine = multiLineEngine)
         val blockText = "A".repeat(10) + "B".repeat(10) + "C".repeat(10) + "D".repeat(10) + "E".repeat(10)
@@ -1102,7 +1111,8 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
         val multiLineEngine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
             lineBreaker = MockMultiLineBreaker(linesPerParagraph = 5, lineHeight = 50_000L),
-            cacheConfig = LayoutCacheConfig.default()
+            cacheConfig = LayoutCacheConfig.default(),
+            formulaFonts = TestFormulaFonts
         )
         val multiLineEditorEngine = EditorEngineImpl(layoutEngine = multiLineEngine)
         val blockText = "A".repeat(10) + "B".repeat(10) + "C".repeat(10) + "D".repeat(10) + "E".repeat(10)

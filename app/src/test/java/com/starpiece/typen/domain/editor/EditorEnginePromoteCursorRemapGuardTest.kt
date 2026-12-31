@@ -15,6 +15,7 @@ import com.starpiece.typen.core.layout.testing.MockMultiLineBreaker
 import com.starpiece.typen.core.layout.testing.MockTextMeasurement
 import com.starpiece.typen.domain.editor.fixtures.EditorEngineFixtures
 import org.junit.Test
+import com.starpiece.typen.core.layout.testing.TestFormulaFonts
 
 /**
  * `LayoutEngine.promote` 의 `splitMappings` 가 cursor / selection 의 `paragraphId` 를 실제로
@@ -42,7 +43,8 @@ class EditorEnginePromoteCursorRemapGuardTest {
     private fun newLayoutEngine(): LayoutEngineImpl = LayoutEngineImpl(
         textMeasurement = MockTextMeasurement(),
         lineBreaker = MockMultiLineBreaker(linesPerParagraph = 5, lineHeight = 50_000L),
-        cacheConfig = LayoutCacheConfig.default()
+        cacheConfig = LayoutCacheConfig.default(),
+        formulaFonts = TestFormulaFonts
     )
 
     private class Scenario(

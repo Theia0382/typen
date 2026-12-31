@@ -1,4 +1,4 @@
-package com.starpiece.typen.core.typography
+package com.starpiece.typen.core.layout.engine
 
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.core.document.model.Paragraph
@@ -11,28 +11,29 @@ import com.starpiece.typen.core.layout.testing.createMockTextMeasurement
 import com.starpiece.typen.core.layout.testing.cumulativeSegmentChars
 import com.starpiece.typen.core.testing.BaseTest
 import org.junit.Test
+import com.starpiece.typen.core.layout.testing.TestFormulaFonts
 
 /**
  * `ParagraphLineLayout.lineEndCaretOffset`/`lineStartCharOffset` 성립 전제
- * (`endCharOffset == Σ segment 문자수`) 가 실 [AndroidLineBreaker] 산출에서 성립함을 검증한다.
+ * (`endCharOffset == Σ segment 문자수`) 가 실 [LineBreaker] 산출에서 성립함을 검증한다.
  *
  * `ParagraphLineLayoutLineBoundsTest` 의 전제 동치 오라클은 `segmentedLineLayout`(테스트 픽스처, `endCharOffset` 을 요청값 그대로 세팅)을
  * 소비해 그 동치가 픽스처 구성상 항진이다 — 실 줄바꿈 구현이 같은 동치를 실제로 지키는지는
  * 별도로 증명해야 한다. 본 클래스가 그 증명을 `createMockTextMeasurement()`(글자당 100,000
- * EMU) 로 조립한 실 [AndroidLineBreaker] 로 담당한다.
+ * EMU) 로 조립한 실 [LineBreaker] 로 담당한다.
  *
  * 두 케이스 모두 `contentWidthEmu = 400,000` → 줄당 4자(400,000 / 100,000)로 11자 문단이
  * 4/4/3 으로 갈린다. 판별력은 손으로 유도한 독립 리터럴(`lines.size == 3` ·
  * `[4, 8, 11]`)에만 있다 — 동치 단언 축(`endCharOffset == Σ segment 문자수`) 자체는
- * [AndroidLineBreaker] 의 `finishLine` 누적 산식과 형태가 같아 그것만으로는 항진에 가깝다.
+ * [LineBreaker] 의 `finishLine` 누적 산식과 형태가 같아 그것만으로는 항진에 가깝다.
  *
- * 세 번째 케이스(`firstLineIndent >= contentWidth`)는 다른 축을 겨눈다 — [AndroidLineBreaker]
+ * 세 번째 케이스(`firstLineIndent >= contentWidth`)는 다른 축을 겨눈다 — [LineBreaker]
  * 는 `firstLineIndent` 를 clamp 하지 않아, indent 가 폭을 다 먹으면 line 0 이 `segments` 빈
  * 채로 완결되는 비말단 0자 줄이 실제로 산출됨을 봉인한다.
  *
  * @see com.starpiece.typen.core.layout.model.ParagraphLineLayout.lineEndCaretOffset
  */
-class AndroidLineBreakerEndCharOffsetPremiseTest : BaseTest() {
+class LineBreakerEndCharOffsetPremiseTest : BaseTest() {
 
     @Test
     fun `단일 run 11자 문단은 4-4-3 로 갈리고 line 마다 endCharOffset 이 segment 문자수 누적과 같다`() {
@@ -42,7 +43,7 @@ class AndroidLineBreakerEndCharOffsetPremiseTest : BaseTest() {
             format = ParagraphFormat(),
             runs = listOf(Run(id = RunId.generate(), text = "ABCDEFGHIJK", format = TextFormat()))
         )
-        val lineBreaker = AndroidLineBreaker(createMockTextMeasurement())
+        val lineBreaker = LineBreaker(createMockTextMeasurement(), TestFormulaFonts)
 
         // When
         val layout = lineBreaker.calculateLineLayout(paragraph, contentWidthEmu = 400_000L)
@@ -71,7 +72,7 @@ class AndroidLineBreakerEndCharOffsetPremiseTest : BaseTest() {
                 Run(id = RunId.generate(), text = "FGHIJK", format = TextFormat())
             )
         )
-        val lineBreaker = AndroidLineBreaker(createMockTextMeasurement())
+        val lineBreaker = LineBreaker(createMockTextMeasurement(), TestFormulaFonts)
 
         // When
         val layout = lineBreaker.calculateLineLayout(paragraph, contentWidthEmu = 400_000L)
@@ -92,7 +93,7 @@ class AndroidLineBreakerEndCharOffsetPremiseTest : BaseTest() {
 
     /**
      * `firstLineIndentEmu = 400,000` == `contentWidthEmu` 이면 첫 줄에 남는 폭이 0 이 되어,
-     * [AndroidLineBreaker.calculateLineLayout] 의 첫 while 진입이 즉시 `finishLine(segments =
+     * [LineBreaker.calculateLineLayout] 의 첫 while 진입이 즉시 `finishLine(segments =
      * emptyList())` 를 태운다 — line 0 이 `segments` 빈 채로 완결되는 비말단 0자 줄이다. 이후
      * 줄부터는 `firstLineIndent` 가 미적용(폭 400,000 그대로)이라 11자가 4/4/3 으로 갈려 총 4개
      * line 이 나온다.
@@ -109,7 +110,7 @@ class AndroidLineBreakerEndCharOffsetPremiseTest : BaseTest() {
             format = ParagraphFormat(firstLineIndent = 400_000L),
             runs = listOf(Run(id = RunId.generate(), text = "ABCDEFGHIJK", format = TextFormat()))
         )
-        val lineBreaker = AndroidLineBreaker(createMockTextMeasurement())
+        val lineBreaker = LineBreaker(createMockTextMeasurement(), TestFormulaFonts)
 
         // When
         val layout = lineBreaker.calculateLineLayout(paragraph, contentWidthEmu = 400_000L)

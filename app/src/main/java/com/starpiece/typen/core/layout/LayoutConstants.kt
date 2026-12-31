@@ -3,7 +3,7 @@ package com.starpiece.typen.core.layout
 /**
  * 레이아웃 모듈 공통 상수 SSoT
  *
- * 줄바꿈기(`AndroidLineBreaker`)가 쓰는 typography 상수의 단일 진실 공급원 (Single Source of Truth) 입니다.
+ * 줄바꿈기(`engine/LineBreaker`)가 쓰는 typography 상수의 단일 진실 공급원 (Single Source of Truth) 입니다.
  *
  * # 도입 배경
  *
@@ -34,7 +34,7 @@ object LayoutConstants {
      * 텍스트가 없는 빈 Paragraph의 높이를 계산할 때 사용합니다.
      * 기본 폰트 크기와 동일한 값으로 설정되어 자연스러운 줄 간격을 제공합니다.
      *
-     * **사용 위치**: `AndroidLineBreaker` 의 빈 Paragraph 줄 높이 · baseline 산출
+     * **사용 위치**: `LineBreaker` 의 빈 Paragraph 줄 높이 · baseline 산출
      *
      *
      * **하드코딩 금지**: `14f` / `14.0f` 직접 사용 금지. 본 const 를 통해서만 참조.
@@ -54,7 +54,7 @@ object LayoutConstants {
      * x-height / descender 비율을 단순화한 근사값으로, 대부분의 라틴/한글 글꼴에서 자연스러운
      * baseline 위치를 제공합니다.
      *
-     * **사용 위치**: `AndroidLineBreaker` 의 줄 baseline 산출(측정 높이 × 비율)
+     * **사용 위치**: `LineBreaker` 의 줄 baseline 산출(측정 높이 × 비율)
      *
      * **변경 시 영향**:
      * - 모든 텍스트 라인의 baseline Y 좌표 변동 → 글리프 vertical offset 시각 변화

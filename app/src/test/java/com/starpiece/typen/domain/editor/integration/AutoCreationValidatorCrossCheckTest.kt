@@ -18,6 +18,7 @@ import com.starpiece.typen.domain.editor.ExecutionOutcome
 import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.domain.editor.fixtures.EditorEngineFixtures
 import org.junit.Test
+import com.starpiece.typen.core.layout.testing.TestFormulaFonts
 
 /**
  * Auto-Creation (실 [LayoutEngineImpl] 구동) 산출물 × [DocumentValidator] 교차 검증.
@@ -57,7 +58,8 @@ class AutoCreationValidatorCrossCheckTest {
     ): LayoutEngineImpl = LayoutEngineImpl(
         textMeasurement = MockTextMeasurement(),
         lineBreaker = lineBreaker,
-        cacheConfig = cacheConfig
+        cacheConfig = cacheConfig,
+        formulaFonts = TestFormulaFonts
     )
 
     /** [LayoutEngineV2Fixtures.overflowDocument] 위임. */

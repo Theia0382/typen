@@ -24,13 +24,14 @@ import com.starpiece.typen.core.document.model.TextFormat
 import com.starpiece.typen.core.layout.LayoutEngineImpl
 import com.starpiece.typen.core.layout.testing.MockTextMeasurement
 import com.starpiece.typen.core.layout.testing.TEST_FORMULA_FONT_DIGEST
-import com.starpiece.typen.core.typography.AndroidLineBreaker
 import org.junit.Test
+import com.starpiece.typen.core.layout.engine.LineBreaker
+import com.starpiece.typen.core.layout.testing.TestFormulaFonts
 
 /** 수식 위를 눌러 단어 · 문장을 고르면 누른 쪽과 무관하게 그 수식을 기준으로 고른다(ADR-0281) — 실제 레이아웃 엔진과 줄바꿈 위에서 본다. */
 class FormulaUnitSelectionTest {
 
-    private fun layoutEngine() = MockTextMeasurement().let { LayoutEngineImpl(it, AndroidLineBreaker(it)) }
+    private fun layoutEngine() = MockTextMeasurement().let { LayoutEngineImpl(it, LineBreaker(it, TestFormulaFonts), formulaFonts = TestFormulaFonts) }
 
     private fun text(value: String) = Run(RunId.generate(), value, TextFormat(), null)
 

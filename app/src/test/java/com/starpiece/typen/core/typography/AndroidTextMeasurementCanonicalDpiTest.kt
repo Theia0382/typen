@@ -11,6 +11,7 @@ import io.mockk.mockk
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import com.starpiece.typen.core.layout.engine.LineBreaker
 
 /**
  * [AndroidTextMeasurement] 가 [PaintPoolRole.MEASUREMENT] 풀만 받고, 그 풀의 정준 DPI 로만
@@ -37,12 +38,12 @@ class AndroidTextMeasurementCanonicalDpiTest : BaseTest() {
      */
     @Test(expected = IllegalArgumentException::class)
     fun `AndroidTextMeasurement rejects a raster pool`() {
-        AndroidTextMeasurement(PaintPool.raster(160f, fontResolver()), TestFormulaFonts)
+        AndroidTextMeasurement(PaintPool.raster(160f, fontResolver()))
     }
 
     @Test
     fun `AndroidTextMeasurement measures at the canonical dpi regardless of media`() {
-        val measurement = AndroidTextMeasurement(PaintPool.measurement(fontResolver()), TestFormulaFonts)
+        val measurement = AndroidTextMeasurement(PaintPool.measurement(fontResolver()))
 
         val widthEmu = measurement.measureTextWidth(TextFormat(), "abcde")
 
@@ -53,12 +54,12 @@ class AndroidTextMeasurementCanonicalDpiTest : BaseTest() {
 
     /**
      * 같은 조립에서 `getTextHeight` 는 0 — LEGACY `fontMetrics` 가 0 을 반환하므로
-     * [AndroidLineBreaker] 의 fallback 경로가 이 변경으로 깨지지 않았음을 확인한다
+     * [LineBreaker] 의 fallback 경로가 이 변경으로 깨지지 않았음을 확인한다
      * (인접 안전 대조 leg).
      */
     @Test
-    fun `getTextHeight stays zero in LEGACY, AndroidLineBreaker fallback path unaffected`() {
-        val measurement = AndroidTextMeasurement(PaintPool.measurement(fontResolver()), TestFormulaFonts)
+    fun `getTextHeight stays zero in LEGACY, LineBreaker fallback path unaffected`() {
+        val measurement = AndroidTextMeasurement(PaintPool.measurement(fontResolver()))
 
         assertThat(measurement.getTextHeight(TextFormat())).isEqualTo(0L)
     }

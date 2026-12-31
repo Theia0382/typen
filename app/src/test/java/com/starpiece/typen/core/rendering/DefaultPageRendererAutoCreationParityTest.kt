@@ -37,6 +37,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import com.starpiece.typen.core.document.testing.TestBodies
+import com.starpiece.typen.core.layout.testing.TestFormulaFonts
 
 /**
  * Auto-Creation (실 [LayoutEngineImpl] 구동) 산출 [EphemeralPage] 를 [DefaultPageRenderer] 로
@@ -159,7 +160,8 @@ class DefaultPageRendererAutoCreationParityTest : BaseTest() {
         val engine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
             lineBreaker = MockSingleLineBreaker(singleLineHeight = 50_000L),
-            cacheConfig = LayoutCacheConfig.default()
+            cacheConfig = LayoutCacheConfig.default(),
+            formulaFonts = TestFormulaFonts
         )
         val (doc, pageId) = LayoutEngineV2Fixtures.overflowDocument()
 
@@ -310,7 +312,8 @@ class DefaultPageRendererAutoCreationParityTest : BaseTest() {
         val engine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
             lineBreaker = breaker,
-            cacheConfig = LayoutCacheConfig.default()
+            cacheConfig = LayoutCacheConfig.default(),
+            formulaFonts = TestFormulaFonts
         )
         val result = engine.layoutDocument(doc)
         val parent = result.pages.first { it.id == page.id } as PermanentPage
@@ -390,7 +393,8 @@ class DefaultPageRendererAutoCreationParityTest : BaseTest() {
         val engine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
             lineBreaker = breaker,
-            cacheConfig = LayoutCacheConfig.default()
+            cacheConfig = LayoutCacheConfig.default(),
+            formulaFonts = TestFormulaFonts
         )
         val result = engine.layoutDocument(doc)
         val parent = result.pages.first { it.id == page.id } as PermanentPage
@@ -441,7 +445,8 @@ class DefaultPageRendererAutoCreationParityTest : BaseTest() {
         val engine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
             lineBreaker = breaker,
-            cacheConfig = LayoutCacheConfig.default()
+            cacheConfig = LayoutCacheConfig.default(),
+            formulaFonts = TestFormulaFonts
         )
         val result = engine.layoutDocument(doc)
         val parent = result.pages.first { it.id == page.id } as PermanentPage
@@ -521,7 +526,8 @@ class DefaultPageRendererAutoCreationParityTest : BaseTest() {
         val coldEngine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
             lineBreaker = coldBreaker,
-            cacheConfig = LayoutCacheConfig.default()
+            cacheConfig = LayoutCacheConfig.default(),
+            formulaFonts = TestFormulaFonts
         )
         val tr = mockk<TextRenderer>(relaxed = true)
         val renderer = realPageRenderer(coldEngine, tr)

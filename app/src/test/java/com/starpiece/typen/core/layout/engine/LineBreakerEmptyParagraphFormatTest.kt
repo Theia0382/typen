@@ -1,4 +1,4 @@
-package com.starpiece.typen.core.typography
+package com.starpiece.typen.core.layout.engine
 
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.core.document.model.Paragraph
@@ -10,24 +10,25 @@ import com.starpiece.typen.core.document.model.TextFormat
 import com.starpiece.typen.core.layout.testing.createMockTextMeasurement
 import com.starpiece.typen.core.testing.BaseTest
 import org.junit.Test
+import com.starpiece.typen.core.layout.testing.TestFormulaFonts
 
 /**
- * `AndroidLineBreaker.createEmptyParagraphLayout` 의 carrier 서식 측정 가드 (guard-first).
+ * `LineBreaker.createEmptyParagraphLayout` 의 carrier 서식 측정 가드 (guard-first).
  *
  * # 검증 영역
  *
  * 빈 문단(runs 없음 또는 모든 Run 텍스트가 빈 문자열)의 줄 높이·baseline 측정이, 첫 Run(carrier)
  * 이 있으면 그 서식을 기준으로, 없으면 [TextFormat.DOCUMENT_DEFAULT] (12pt) 를 기준으로
- * 이뤄지는지를 실 [AndroidLineBreaker] + `createMockTextMeasurement()` (format 민감 측정) 로
+ * 이뤄지는지를 실 [LineBreaker] + `createMockTextMeasurement()` (format 민감 측정) 로
  * 검증한다.
  *
  * 오라클은 `createMockTextMeasurement()` 의 공표된 측정 법칙(`getTextHeight` =
  * `fontSize * 1.2f * EMU_PER_PT / 2`, `getBaselineOffset` = 그 값의 80%)으로 산출한 독립
- * 리터럴이다 — `AndroidLineBreaker` 자체의 산식을 재유도하지 않는다.
+ * 리터럴이다 — `LineBreaker` 자체의 산식을 재유도하지 않는다.
  *
  * @see com.starpiece.typen.core.layout.testing.createMockTextMeasurement
  */
-class AndroidLineBreakerEmptyParagraphFormatTest : BaseTest() {
+class LineBreakerEmptyParagraphFormatTest : BaseTest() {
 
     @Test
     fun `G18 - carrier 24pt 빈 문단의 calculateLineLayout 은 carrier 서식 기준 EMU 로 측정한다`() {
@@ -38,7 +39,7 @@ class AndroidLineBreakerEmptyParagraphFormatTest : BaseTest() {
             format = ParagraphFormat(),
             runs = listOf(Run(id = RunId.generate(), text = "", format = carrierFormat))
         )
-        val lineBreaker = AndroidLineBreaker(createMockTextMeasurement())
+        val lineBreaker = LineBreaker(createMockTextMeasurement(), TestFormulaFonts)
 
         // When
         val layout = lineBreaker.calculateLineLayout(paragraph, contentWidthEmu = 1_000_000L)
@@ -60,7 +61,7 @@ class AndroidLineBreakerEmptyParagraphFormatTest : BaseTest() {
             format = ParagraphFormat(),
             runs = emptyList()
         )
-        val lineBreaker = AndroidLineBreaker(createMockTextMeasurement())
+        val lineBreaker = LineBreaker(createMockTextMeasurement(), TestFormulaFonts)
 
         // When
         val layout = lineBreaker.calculateLineLayout(paragraph, contentWidthEmu = 1_000_000L)

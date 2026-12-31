@@ -47,4 +47,27 @@ data class FormulaPiece(
 
     /** 결과만 [layout] 으로 바꾼 조각. */
     fun withLayout(layout: FormulaLayout?): FormulaPiece = copy(layout = layout)
+
+    /**
+     * 자리 표지 문자열 — 결과가 없거나 무효인 수식 자리를 재고 그리는 글(ADR-0287). `"$" + 소스 + "$"` 이고, 소스는 공백 문자
+     * 열(줄바꿈 포함)을 공백 하나로 접고 앞뒤 공백을 지운 뒤 [PLACEHOLDER_MAX_CODE_POINTS] 코드 포인트를 넘으면 그만큼만 남기고
+     * `"…"` 를 붙인다. 재는 서식은 [TextFormat.placeholderFormat] 이다.
+     */
+    fun placeholderText(): String {
+        val collapsed = source.trim().replace(WHITESPACE_RUN, " ")
+        val codePoints = collapsed.codePointCount(0, collapsed.length)
+        val shown = if (codePoints > PLACEHOLDER_MAX_CODE_POINTS) {
+            collapsed.substring(0, collapsed.offsetByCodePoints(0, PLACEHOLDER_MAX_CODE_POINTS)) + "…"
+        } else {
+            collapsed
+        }
+        return "\$" + shown + "\$"
+    }
+
+    companion object {
+        /** 자리 표지 문자열([placeholderText])에 싣는 소스의 최대 코드 포인트 수. */
+        const val PLACEHOLDER_MAX_CODE_POINTS = 32
+
+        private val WHITESPACE_RUN = Regex("\\s+")
+    }
 }

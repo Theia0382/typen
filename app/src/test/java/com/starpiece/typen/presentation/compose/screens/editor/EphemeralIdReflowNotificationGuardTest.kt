@@ -32,6 +32,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.starpiece.typen.core.layout.engine.LineBreaker
+import com.starpiece.typen.core.layout.testing.TestFormulaFonts
 
 /**
  * DOCUNOTE-228 Iter02 축 2 — 오버플로 자식 [com.starpiece.typen.core.document.model.EphemeralPage]
@@ -49,7 +51,7 @@ import org.robolectric.annotation.Config
  * 뿐이며, 그 1홉은 기존 ViewModel 테스트 소관이다.
  *
  * 오버플로 자식은 Robolectric 호스팅 밖 순수 JVM 도메인 엔진이 만든다 — Koin / `edgeModule` /
- * `AndroidLineBreaker` 를 전혀 경유하지 않으므로 "측정 stub 아래 자식 미형성" 위험이 원천
+ * `LineBreaker` 를 전혀 경유하지 않으므로 "측정 stub 아래 자식 미형성" 위험이 원천
  * 소멸한다(Investigation §5.2(2)).
  *
  * # 통제 2단 (공허 GREEN 차단)
@@ -91,7 +93,8 @@ class EphemeralIdReflowNotificationGuardTest : BaseTest() {
     private fun newDomainEngine(): LayoutEngineImpl = LayoutEngineImpl(
         textMeasurement = MockTextMeasurement(),
         lineBreaker = MockSingleLineBreaker(singleLineHeight = singleLineHeightEmu),
-        cacheConfig = LayoutCacheConfig.default()
+        cacheConfig = LayoutCacheConfig.default(),
+        formulaFonts = TestFormulaFonts
     )
 
     /** 10 paragraphs / 4-line fit → 부모 + 자식 2개 오버플로 문서. */
