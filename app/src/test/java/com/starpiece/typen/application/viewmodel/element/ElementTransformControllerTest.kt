@@ -42,6 +42,8 @@ import org.junit.Before
 import org.junit.Test
 import com.starpiece.typen.core.document.testing.testMedia
 import com.starpiece.typen.core.document.testing.testImage
+import com.starpiece.typen.core.layout.DefaultElementPagePlacement
+import com.starpiece.typen.core.layout.crop.DefaultImageCropGeometry
 
 /**
  * [ElementTransformController] 라이프사이클 단위 테스트 (주로 Shape 인스턴스로 검증).
@@ -100,7 +102,9 @@ class ElementTransformControllerTest : BaseTest() {
             editorViewModel = editorViewModel,
             rebuilder = ShapeElementRebuilder(),
             elementType = ShapeElement::class,
-            scope = scope
+            scope = scope,
+            placement = DefaultElementPagePlacement(),
+            cropGeometry = DefaultImageCropGeometry()
         )
 
     // ========================================
@@ -1365,7 +1369,9 @@ class ElementTransformControllerTest : BaseTest() {
             editorViewModel = editorViewModel,
             rebuilder = ImageElementRebuilder(),
             elementType = ImageElement::class,
-            scope = scope
+            scope = scope,
+            placement = DefaultElementPagePlacement(),
+            cropGeometry = DefaultImageCropGeometry()
         )
 
     private fun imageElementAt(left: Int, top: Int, right: Int, bottom: Int): ImageElement {

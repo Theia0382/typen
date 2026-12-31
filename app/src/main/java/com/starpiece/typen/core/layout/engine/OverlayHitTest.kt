@@ -16,7 +16,7 @@ import com.starpiece.typen.core.document.model.StrokeElement
  * overlay hit test — 합성 순서의 역순으로 후보 술어를 만족하는 최상위 element 를 찾는다 (LayoutEngine
  * Spec §11.2 — 책임 H, ADR-0133). 레이아웃 상태를 쓰지 않는 순수 함수다.
  */
-internal object OverlayHitTest {
+internal class OverlayHitTest {
 
     /**
      * LayoutEngine Spec §11.2 — overlay (PageElement) hit test

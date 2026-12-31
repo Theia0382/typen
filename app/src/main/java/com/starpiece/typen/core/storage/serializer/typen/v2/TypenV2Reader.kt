@@ -10,7 +10,6 @@ import com.starpiece.typen.core.document.exception.DeserializationException
 import com.starpiece.typen.core.document.exception.InvalidTypenFormatException
 import com.starpiece.typen.core.document.exception.UnsupportedFormatVersionException
 import com.starpiece.typen.core.storage.serializer.typen.FormatDetector
-import com.starpiece.typen.core.storage.serializer.typen.TypenChecksum
 import com.starpiece.typen.core.storage.serializer.typen.TypenDocumentSerializer
 import com.starpiece.typen.core.storage.serializer.typen.TypenFormat
 import com.starpiece.typen.core.storage.serializer.typen.TypenManifest
@@ -30,6 +29,7 @@ import java.util.zip.ZipException
 import java.util.zip.ZipInputStream
 import com.starpiece.typen.core.document.body.BodyKeyInterner
 import com.starpiece.typen.core.document.body.StrokeLodFactory
+import com.starpiece.typen.core.storage.serializer.typen.ContainerCodecs
 
 /**
  * `.typen` wire 2.x reader — 전체 읽기 경로.
@@ -57,6 +57,8 @@ internal class TypenV2Reader(
     private val logger: Logger,
     private val strokeLods: StrokeLodFactory,
     private val validator: DocumentValidator,
+    private val codecs: ContainerCodecs,
+    private val formatDetector: FormatDetector,
 ) {
 
     /**
@@ -75,7 +77,7 @@ internal class TypenV2Reader(
         verifyChecksums(manifest, entries)
         val documentBytes = entries[TypenFormat.DOCUMENT_ENTRY_NAME]
             ?: throw CorruptedContainerException("document.json 항목이 누락되었습니다 (.typen 컨테이너 손상)")
-        val bodies = SessionBodyStore.inMemory(logger)
+        val bodies = SessionBodyStore.inMemory(codecs, logger)
         val document = try {
             parseDocument(documentBytes, entries, bodies).normalizedStacking()
         } catch (e: Throwable) {
@@ -139,7 +141,7 @@ internal class TypenV2Reader(
 
                 // 첫 entry 는 mimetype 이어야 하며, 내용도 정확히 일치해야 함 — 이름부터 보고 내용은 짧게만 읽는다
                 val bytes = try {
-                    if (firstEntry) FormatDetector.verifyFirstEntry(entry, zipIn) else zipIn.readBytes()
+                    if (firstEntry) formatDetector.verifyFirstEntry(entry, zipIn) else zipIn.readBytes()
                 } catch (e: ZipException) {
                     throw CorruptedContainerException(".typen 엔트리 데이터(${entry.name}) 를 읽지 못했습니다", e)
                 } catch (e: EOFException) {
@@ -175,7 +177,7 @@ internal class TypenV2Reader(
                 // 선택적 part 누락은 허용 (Loose). 이미지 참조의 media 항목 존재는 document.json 해석이 검사한다.
                 continue
             }
-            val actual = TypenChecksum.of(bytes)
+            val actual = codecs.checksum.of(bytes)
             if (actual != part.checksum) {
                 throw CorruptedContainerException("체크섬 불일치: ${part.name} (expected=${part.checksum}, actual=$actual)")
             }

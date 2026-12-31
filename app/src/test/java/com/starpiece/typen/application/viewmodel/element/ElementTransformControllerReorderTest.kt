@@ -45,6 +45,8 @@ import org.junit.Test
 import com.starpiece.typen.core.document.testing.testMedia
 import com.starpiece.typen.core.document.testing.testStroke
 import com.starpiece.typen.core.document.testing.testImage
+import com.starpiece.typen.core.layout.DefaultElementPagePlacement
+import com.starpiece.typen.core.layout.crop.DefaultImageCropGeometry
 
 /**
  * [ElementTransformController.enabledReorders] / [ElementTransformController.reorder] 단위 테스트.
@@ -87,7 +89,9 @@ class ElementTransformControllerReorderTest : BaseTest() {
             editorViewModel = editorViewModel,
             rebuilder = ShapeElementRebuilder(),
             elementType = ShapeElement::class,
-            scope = scope
+            scope = scope,
+            placement = DefaultElementPagePlacement(),
+            cropGeometry = DefaultImageCropGeometry()
         )
 
     private fun newImageController(scope: CoroutineScope) =
@@ -95,7 +99,9 @@ class ElementTransformControllerReorderTest : BaseTest() {
             editorViewModel = editorViewModel,
             rebuilder = ImageElementRebuilder(),
             elementType = ImageElement::class,
-            scope = scope
+            scope = scope,
+            placement = DefaultElementPagePlacement(),
+            cropGeometry = DefaultImageCropGeometry()
         )
 
     // ========================================

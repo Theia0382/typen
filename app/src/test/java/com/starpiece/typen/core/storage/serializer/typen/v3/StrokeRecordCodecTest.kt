@@ -46,10 +46,10 @@ class StrokeRecordCodecTest {
 
     @Test
     fun bodyPayload_matchesHandWrittenBytes_andDecodesBack() {
-        val encoded = StrokeBodyCodec.encodePayload(body)
+        val encoded = StrokeBodyCodec(VarInt()).encodePayload(body)
 
         assertThat(encoded).isEqualTo(bodyPayload)
-        val decoded = StrokeBodyCodec.decodePayload(encoded, 0, encoded.size, "test")
+        val decoded = StrokeBodyCodec(VarInt()).decodePayload(encoded, 0, encoded.size, "test")
         assertThat(decoded.points).containsExactlyElementsIn(body.points).inOrder()
     }
 
@@ -62,8 +62,8 @@ class StrokeRecordCodecTest {
             )
         )
 
-        val encoded = StrokeBodyCodec.encodePayload(odd)
-        val decoded = StrokeBodyCodec.decodePayload(encoded, 0, encoded.size, "test").points
+        val encoded = StrokeBodyCodec(VarInt()).encodePayload(odd)
+        val decoded = StrokeBodyCodec(VarInt()).decodePayload(encoded, 0, encoded.size, "test").points
 
         assertThat(decoded.map { it.x }).containsExactly(Long.MAX_VALUE / 2, -1L).inOrder()
         assertThat(decoded.map { it.y }).containsExactly(Long.MIN_VALUE / 2, 1L).inOrder()
@@ -73,19 +73,19 @@ class StrokeRecordCodecTest {
 
     @Test
     fun lodPayload_matchesHandWrittenBytes_andDecodesBack() {
-        val encoded = StrokeLodCodec.encodePayload(lod)
+        val encoded = StrokeLodCodec(VarInt()).encodePayload(lod)
 
         assertThat(encoded).isEqualTo(lodPayload)
-        val decoded = StrokeLodCodec.decodePayload(encoded, 0, encoded.size, "test", StrokeLodFactory.create())
+        val decoded = StrokeLodCodec(VarInt()).decodePayload(encoded, 0, encoded.size, "test", StrokeLodFactory.create())
         assertThat(decoded.contentEquals(lod)).isTrue()
     }
 
     @Test
     fun entry_matchesHandWrittenBytes_andLocatesThePayload() {
-        val encoded = RecordEntryCodec.encode(StrokeBodyCodec.MAGIC, listOf(RecordEntryCodec.Record("stroke-a", bodyPayload)))
+        val encoded = RecordEntryCodec(VarInt()).encode(StrokeBodyCodec.MAGIC, listOf(RecordEntryCodec.Record("stroke-a", bodyPayload)))
 
         assertThat(encoded).isEqualTo(bodyEntry)
-        val refs = RecordEntryCodec.decode(StrokeBodyCodec.MAGIC, encoded, "test")
+        val refs = RecordEntryCodec(VarInt()).decode(StrokeBodyCodec.MAGIC, encoded, "test")
         assertThat(refs.map { it.keyRaw }).containsExactly("stroke-a")
         assertThat(encoded.copyOfRange(refs[0].payloadOffset, refs[0].payloadOffset + refs[0].payloadLength))
             .isEqualTo(bodyPayload)
@@ -98,8 +98,8 @@ class StrokeRecordCodecTest {
             RecordEntryCodec.Record("stroke-a", bytes(0x03)),
         )
 
-        val encoded = RecordEntryCodec.encode(StrokeLodCodec.MAGIC, records)
-        val refs = RecordEntryCodec.decode(StrokeLodCodec.MAGIC, encoded, "test")
+        val encoded = RecordEntryCodec(VarInt()).encode(StrokeLodCodec.MAGIC, records)
+        val refs = RecordEntryCodec(VarInt()).decode(StrokeLodCodec.MAGIC, encoded, "test")
 
         assertThat(refs.map { it.keyRaw }).containsExactly("stroke-b", "stroke-a").inOrder()
         assertThat(refs.map { encoded.copyOfRange(it.payloadOffset, it.payloadOffset + it.payloadLength).toList() })
@@ -108,25 +108,25 @@ class StrokeRecordCodecTest {
 
     @Test
     fun entry_rejectsWrongMagic() {
-        assertCorrupted("레코드 항목의 머리가 맞지 않습니다") { RecordEntryCodec.decode(StrokeLodCodec.MAGIC, bodyEntry, "test") }
+        assertCorrupted("레코드 항목의 머리가 맞지 않습니다") { RecordEntryCodec(VarInt()).decode(StrokeLodCodec.MAGIC, bodyEntry, "test") }
     }
 
     @Test
     fun entry_rejectsUnknownVersion() {
         val versionTwo = bodyEntry.copyOf().also { it[4] = 0x02 }
-        assertCorrupted("알 수 없는 레코드 부호 판입니다") { RecordEntryCodec.decode(StrokeBodyCodec.MAGIC, versionTwo, "test") }
+        assertCorrupted("알 수 없는 레코드 부호 판입니다") { RecordEntryCodec(VarInt()).decode(StrokeBodyCodec.MAGIC, versionTwo, "test") }
     }
 
     @Test
     fun entry_rejectsLengthBeyondTheEntry() {
         val longKey = bodyEntry.copyOf().also { it[6] = 0x7F }
-        assertCorrupted("길이가 항목을 넘습니다 (length=127)") { RecordEntryCodec.decode(StrokeBodyCodec.MAGIC, longKey, "test") }
+        assertCorrupted("길이가 항목을 넘습니다 (length=127)") { RecordEntryCodec(VarInt()).decode(StrokeBodyCodec.MAGIC, longKey, "test") }
     }
 
     @Test
     fun entry_rejectsTrailingBytes() {
         assertCorrupted("레코드 항목 끝에 남는 바이트가 있습니다") {
-            RecordEntryCodec.decode(StrokeBodyCodec.MAGIC, bodyEntry + bytes(0x00), "test")
+            RecordEntryCodec(VarInt()).decode(StrokeBodyCodec.MAGIC, bodyEntry + bytes(0x00), "test")
         }
     }
 
@@ -135,25 +135,25 @@ class StrokeRecordCodecTest {
         // 레코드 수 127 — 머리 뒤 26 바이트에는 레코드(최소 2 바이트)가 13 개까지만 들어간다. 개수를 읽는 자리에서 거부해야
         // 그 수만큼 목록을 잡지 않는다(뒤 레코드를 읽다 잘림으로 끝나는 것과 구별한다).
         val manyRecords = bodyEntry.copyOf().also { it[5] = 0x7F }
-        assertCorrupted("개수가 항목을 넘습니다 (count=127)") { RecordEntryCodec.decode(StrokeBodyCodec.MAGIC, manyRecords, "test") }
+        assertCorrupted("개수가 항목을 넘습니다 (count=127)") { RecordEntryCodec(VarInt()).decode(StrokeBodyCodec.MAGIC, manyRecords, "test") }
     }
 
     @Test
     fun entry_rejectsTwoRecordsWithTheSameKey() {
-        val duplicate = RecordEntryCodec.encode(
+        val duplicate = RecordEntryCodec(VarInt()).encode(
             StrokeBodyCodec.MAGIC,
             listOf(RecordEntryCodec.Record("stroke-a", bytes(0x00)), RecordEntryCodec.Record("stroke-a", bytes(0x00))),
         )
-        assertCorrupted("같은 획 키의 레코드가 둘입니다") { RecordEntryCodec.decode(StrokeBodyCodec.MAGIC, duplicate, "test") }
+        assertCorrupted("같은 획 키의 레코드가 둘입니다") { RecordEntryCodec(VarInt()).decode(StrokeBodyCodec.MAGIC, duplicate, "test") }
     }
 
     @Test
     fun bodyPayload_rejectsTruncationAndTrailingBytes() {
         // 배열은 16 바이트 그대로 두고 구간만 15 바이트로 — 구간 끝을 넘어 읽지 않아야 잘림으로 거부된다.
-        assertCorrupted("항목이 잘려 있습니다") { StrokeBodyCodec.decodePayload(bodyPayload, 0, bodyPayload.size - 1, "test") }
+        assertCorrupted("항목이 잘려 있습니다") { StrokeBodyCodec(VarInt()).decodePayload(bodyPayload, 0, bodyPayload.size - 1, "test") }
         val trailing = bodyPayload + bytes(0x00)
         assertCorrupted("획 원본 레코드 끝에 남는 바이트가 있습니다") {
-            StrokeBodyCodec.decodePayload(trailing, 0, trailing.size, "test")
+            StrokeBodyCodec(VarInt()).decodePayload(trailing, 0, trailing.size, "test")
         }
     }
 
@@ -161,14 +161,14 @@ class StrokeRecordCodecTest {
     fun lodPayload_rejectsACoordinateBeyondInt() {
         // 점 1 개, Δx = 2^31 → zigzag 2^32 → varint 80 80 80 80 10, Δy 0, 필압 0.
         val beyond = bytes(0x01, 0x80, 0x80, 0x80, 0x80, 0x10, 0x00, 0x00)
-        assertCorrupted("획 LOD 좌표가 Int 범위를 넘습니다") { StrokeLodCodec.decodePayload(beyond, 0, beyond.size, "test", StrokeLodFactory.create()) }
+        assertCorrupted("획 LOD 좌표가 Int 범위를 넘습니다") { StrokeLodCodec(VarInt()).decodePayload(beyond, 0, beyond.size, "test", StrokeLodFactory.create()) }
     }
 
     @Test
     fun varint_keepsTheFull64Bits_andRejectsBitsBeyond() {
         // Long.MIN_VALUE → zigzag 2^64 − 1 → 7 bit 씩 9 바이트 FF 와 마지막 바이트 01(64 번째 비트 하나).
         val largest = bytes(0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x01)
-        val written = ByteArrayOutputStream().also { VarInt.writeSigned(it, Long.MIN_VALUE) }.toByteArray()
+        val written = ByteArrayOutputStream().also { VarInt().writeSigned(it, Long.MIN_VALUE) }.toByteArray()
         assertThat(written).isEqualTo(largest)
         assertThat(VarInt.Reader(largest, 0, largest.size, "test").readSigned()).isEqualTo(Long.MIN_VALUE)
 
@@ -183,11 +183,11 @@ class StrokeRecordCodecTest {
     fun entryNames_followTheFormat() {
         val pageId = PageId("p-1")
 
-        assertThat(TypenV3Entries.pageStrokes(pageId)).isEqualTo("pages/p-1/strokes")
-        assertThat(TypenV3Entries.pageLod(pageId)).isEqualTo("pages/p-1/lod")
-        assertThat(TypenV3Entries.imageLod("media/img-abc.jpg")).isEqualTo("lod/img-abc.jpg.webp")
-        assertThat(TypenV3Entries.imageLod("media/img-abc.png")).isNotEqualTo(TypenV3Entries.imageLod("media/img-abc.jpg"))
-        assertThrows(IllegalArgumentException::class.java) { TypenV3Entries.imageLod("img-abc.jpg") }
+        assertThat(TypenV3Entries().pageStrokes(pageId)).isEqualTo("pages/p-1/strokes")
+        assertThat(TypenV3Entries().pageLod(pageId)).isEqualTo("pages/p-1/lod")
+        assertThat(TypenV3Entries().imageLod("media/img-abc.jpg")).isEqualTo("lod/img-abc.jpg.webp")
+        assertThat(TypenV3Entries().imageLod("media/img-abc.png")).isNotEqualTo(TypenV3Entries().imageLod("media/img-abc.jpg"))
+        assertThrows(IllegalArgumentException::class.java) { TypenV3Entries().imageLod("img-abc.jpg") }
     }
 
     /** [block] 이 [reason] 갈래의 손상으로 거부되는가 — 문구로 갈래를 가려, 다른 갈래가 우연히 던져 통과하지 않게 한다. */

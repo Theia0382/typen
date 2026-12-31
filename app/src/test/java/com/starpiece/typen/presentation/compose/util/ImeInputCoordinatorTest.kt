@@ -27,6 +27,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import com.starpiece.typen.core.document.testing.TestBodies
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
 
 /**
  * [ImeInputCoordinator] 의 회귀 방지 하니스 — 실 [EditorViewModel] + 실 [EditorEngineImpl] +
@@ -85,7 +86,8 @@ class ImeInputCoordinatorTest {
         }
         val realEngine = EditorEngineImpl(
             layoutEngine = stubLayoutEngine,
-            undoStack = DefaultUndoStack(bufferWindowMs = 0L)
+            undoStack = DefaultUndoStack(bufferWindowMs = 0L),
+            pageTranslation = DefaultElementPageTranslation()
         )
         countingEngine = CountingUndoGroupEditorEngine(realEngine)
 

@@ -1,7 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens.editor
 
 import androidx.compose.runtime.CompositionLocalProvider
-import com.starpiece.typen.core.layout.DpiConstants
 import com.starpiece.typen.core.layout.LayoutEngineImpl
 import com.starpiece.typen.core.layout.PageFlowAxis
 import com.starpiece.typen.core.layout.ViewportAnchor
@@ -56,6 +55,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import com.starpiece.typen.core.layout.testing.TestFormulaFonts
+import com.starpiece.typen.core.layout.ScreenDensity
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  * 래치 거짓 구간의 기준값 분기(페이지 점프 · 커서 추종 · 되돌림 노출 공통) 정밀화 —
@@ -91,13 +92,14 @@ class InitialPlacementBaseGuardTest : BaseTest() {
     private val fullH = 1400
 
     /** 오라클 리터럴의 전제 dpi(160) — Robolectric mdpi 기본 density(1.0)의 실 변환. */
-    private val dpi = DpiConstants.densityToDpi(1f)
+    private val dpi = ScreenDensity(1f).dpi
 
     private fun newLayoutEngine(): LayoutEngineImpl = LayoutEngineImpl(
         textMeasurement = MockTextMeasurement(),
         lineBreaker = MockSingleLineBreaker(singleLineHeight = 50_000L),
         cacheConfig = LayoutCacheConfig.default(),
-        formulaFonts = TestFormulaFonts
+        formulaFonts = TestFormulaFonts,
+        logger = NoOpLogger
     )
 
     private fun buildF5Page(text: String): PermanentPage {

@@ -6,6 +6,7 @@ import com.starpiece.typen.core.document.geometry.RectEMU
 import com.starpiece.typen.core.testing.BaseTest
 import org.junit.Assert.assertThrows
 import org.junit.Test
+import com.starpiece.typen.core.layout.DefaultElementPagePlacement
 
 /**
  * [ImagePlacement] 단위 테스트 — 이미지 원본 크기 환산과 삽입 사각형 산식.
@@ -36,7 +37,7 @@ class ImagePlacementTest : BaseTest() {
     @Test
     fun `place - 폭이 제한 축이면 폭을 본문 폭에 맞추고 높이는 같은 비율로 줄인다`() {
         // 6,000,000×4,500,000 → 4,680,000×3,510,000, 중심 (3,780,000, 5,346,000)
-        val placed = ImagePlacement.place(origin(6_000_000L, 4_500_000L), a4Center, a4, a4Content)
+        val placed = ImagePlacement.place(origin(6_000_000L, 4_500_000L), a4Center, a4, a4Content, placement = DefaultElementPagePlacement())
 
         assertThat(placed).isEqualTo(RectEMU(1_440_000L, 3_591_000L, 6_120_000L, 7_101_000L))
     }
@@ -44,14 +45,14 @@ class ImagePlacementTest : BaseTest() {
     @Test
     fun `place - 높이가 제한 축이면 높이를 본문 높이에 맞추고 폭은 같은 비율로 줄인다`() {
         // 2,000,000×10,000,000 → 1,562,400×7,812,000
-        val placed = ImagePlacement.place(origin(2_000_000L, 10_000_000L), a4Center, a4, a4Content)
+        val placed = ImagePlacement.place(origin(2_000_000L, 10_000_000L), a4Center, a4, a4Content, placement = DefaultElementPagePlacement())
 
         assertThat(placed).isEqualTo(RectEMU(2_998_800L, 1_440_000L, 4_561_200L, 9_252_000L))
     }
 
     @Test
     fun `place - 본문과 같은 크기는 줄이지 않는다`() {
-        val placed = ImagePlacement.place(origin(4_680_000L, 7_812_000L), a4Center, a4, a4Content)
+        val placed = ImagePlacement.place(origin(4_680_000L, 7_812_000L), a4Center, a4, a4Content, placement = DefaultElementPagePlacement())
 
         assertThat(placed).isEqualTo(RectEMU(1_440_000L, 1_440_000L, 6_120_000L, 9_252_000L))
     }
@@ -59,7 +60,7 @@ class ImagePlacementTest : BaseTest() {
     @Test
     fun `place - 극단 비율도 최소 1 EMU 를 지키고 홀수 폭의 중심은 정수 나눗셈이다`() {
         // 3,000,001×1 은 본문보다 작다 — 무축소. left = 3,780,000 − 1,500,000, top = 5,346,000 − 0
-        val placed = ImagePlacement.place(origin(3_000_001L, 1L), a4Center, a4, a4Content)
+        val placed = ImagePlacement.place(origin(3_000_001L, 1L), a4Center, a4, a4Content, placement = DefaultElementPagePlacement())
 
         assertThat(placed).isEqualTo(RectEMU(2_280_000L, 5_346_000L, 5_280_001L, 5_346_001L))
     }
@@ -68,7 +69,7 @@ class ImagePlacementTest : BaseTest() {
     fun `place - 폭 제한 맞춤에서 버림으로 0 이 되는 높이는 1 EMU 로 올린다`() {
         // 100,000,000×1 → 폭 4,680,000, 높이 floor(1 × 4,680,000 / 100,000,000) = 0 → 1.
         // left = 3,780,000 − 2,340,000, top = 5,346,000 − 0
-        val placed = ImagePlacement.place(origin(100_000_000L, 1L), a4Center, a4, a4Content)
+        val placed = ImagePlacement.place(origin(100_000_000L, 1L), a4Center, a4, a4Content, placement = DefaultElementPagePlacement())
 
         assertThat(placed).isEqualTo(RectEMU(1_440_000L, 5_346_000L, 6_120_000L, 5_346_001L))
     }
@@ -77,7 +78,7 @@ class ImagePlacementTest : BaseTest() {
     fun `place - 높이 제한 맞춤에서 버림으로 0 이 되는 폭은 1 EMU 로 올린다`() {
         // 1×100,000,000 → 높이 7,812,000, 폭 floor(1 × 7,812,000 / 100,000,000) = 0 → 1.
         // left = 3,780,000 − 0, top = 5,346,000 − 3,906,000
-        val placed = ImagePlacement.place(origin(1L, 100_000_000L), a4Center, a4, a4Content)
+        val placed = ImagePlacement.place(origin(1L, 100_000_000L), a4Center, a4, a4Content, placement = DefaultElementPagePlacement())
 
         assertThat(placed).isEqualTo(RectEMU(3_780_000L, 1_440_000L, 3_780_001L, 9_252_000L))
     }
@@ -89,7 +90,7 @@ class ImagePlacementTest : BaseTest() {
     @Test
     fun `place - 작은 이미지는 확대하지 않고 좌상단 밖이면 페이지 모서리에 붙인다(여백 안 허용)`() {
         // 중심 (100,000, 100,000) → (−400,000, −300,000)-(600,000, 500,000) → 두 축 모두 페이지 변으로
-        val placed = ImagePlacement.place(origin(1_000_000L, 800_000L), PointEMU(100_000L, 100_000L), a4, a4Content)
+        val placed = ImagePlacement.place(origin(1_000_000L, 800_000L), PointEMU(100_000L, 100_000L), a4, a4Content, placement = DefaultElementPagePlacement())
 
         assertThat(placed).isEqualTo(RectEMU(0L, 0L, 1_000_000L, 800_000L))
     }
@@ -97,7 +98,7 @@ class ImagePlacementTest : BaseTest() {
     @Test
     fun `place - 우하단 밖이면 오른쪽 변과 아래쪽 변에 붙인다`() {
         // 중심 (7,500,000, 10,600,000) → (7,000,000, 10,200,000)-(8,000,000, 11,000,000)
-        val placed = ImagePlacement.place(origin(1_000_000L, 800_000L), PointEMU(7_500_000L, 10_600_000L), a4, a4Content)
+        val placed = ImagePlacement.place(origin(1_000_000L, 800_000L), PointEMU(7_500_000L, 10_600_000L), a4, a4Content, placement = DefaultElementPagePlacement())
 
         assertThat(placed).isEqualTo(RectEMU(6_560_000L, 9_892_000L, 7_560_000L, 10_692_000L))
     }
@@ -105,7 +106,7 @@ class ImagePlacementTest : BaseTest() {
     @Test
     fun `place - 중심이 페이지 위 밖이면 세로만 위쪽 변에 붙고 가로는 중심을 따른다`() {
         // 중심 (1,000,000, −635,000) → (500,000, −1,035,000)-(1,500,000, −235,000) → 세로만 +1,035,000
-        val placed = ImagePlacement.place(origin(1_000_000L, 800_000L), PointEMU(1_000_000L, -635_000L), a4, a4Content)
+        val placed = ImagePlacement.place(origin(1_000_000L, 800_000L), PointEMU(1_000_000L, -635_000L), a4, a4Content, placement = DefaultElementPagePlacement())
 
         assertThat(placed).isEqualTo(RectEMU(500_000L, 0L, 1_500_000L, 800_000L))
     }
@@ -113,7 +114,7 @@ class ImagePlacementTest : BaseTest() {
     @Test
     fun `place - 중심이 페이지 아래 밖이면 세로만 아래쪽 변에 붙고 가로는 중심을 따른다`() {
         // 중심 (1,000,000, 11,000,000) → (500,000, 10,600,000)-(1,500,000, 11,400,000) → 세로만 −708,000
-        val placed = ImagePlacement.place(origin(1_000_000L, 800_000L), PointEMU(1_000_000L, 11_000_000L), a4, a4Content)
+        val placed = ImagePlacement.place(origin(1_000_000L, 800_000L), PointEMU(1_000_000L, 11_000_000L), a4, a4Content, placement = DefaultElementPagePlacement())
 
         assertThat(placed).isEqualTo(RectEMU(500_000L, 9_892_000L, 1_500_000L, 10_692_000L))
     }
@@ -155,23 +156,23 @@ class ImagePlacementTest : BaseTest() {
     @Test
     fun `place - 폭이나 높이가 1 EMU 미만인 원본 크기와 본문 영역은 예외다`() {
         assertThrows(IllegalArgumentException::class.java) {
-            ImagePlacement.place(origin(0L, 800_000L), a4Center, a4, a4Content)
+            ImagePlacement.place(origin(0L, 800_000L), a4Center, a4, a4Content, placement = DefaultElementPagePlacement())
         }
         assertThrows(IllegalArgumentException::class.java) {
-            ImagePlacement.place(origin(1_000_000L, 0L), a4Center, a4, a4Content)
+            ImagePlacement.place(origin(1_000_000L, 0L), a4Center, a4, a4Content, placement = DefaultElementPagePlacement())
         }
         assertThrows(IllegalArgumentException::class.java) {
-            ImagePlacement.place(origin(1_000_000L, 800_000L), a4Center, a4, RectEMU(1_440_000L, 1_440_000L, 1_440_000L, 9_252_000L))
+            ImagePlacement.place(origin(1_000_000L, 800_000L), a4Center, a4, RectEMU(1_440_000L, 1_440_000L, 1_440_000L, 9_252_000L), placement = DefaultElementPagePlacement())
         }
         assertThrows(IllegalArgumentException::class.java) {
-            ImagePlacement.place(origin(1_000_000L, 800_000L), a4Center, a4, RectEMU(1_440_000L, 1_440_000L, 6_120_000L, 1_440_000L))
+            ImagePlacement.place(origin(1_000_000L, 800_000L), a4Center, a4, RectEMU(1_440_000L, 1_440_000L, 6_120_000L, 1_440_000L), placement = DefaultElementPagePlacement())
         }
     }
 
     @Test
     fun `place - 원점 사각형이 아닌 원본 크기는 예외다`() {
         assertThrows(IllegalArgumentException::class.java) {
-            ImagePlacement.place(RectEMU(10L, 0L, 1_000_010L, 800_000L), a4Center, a4, a4Content)
+            ImagePlacement.place(RectEMU(10L, 0L, 1_000_010L, 800_000L), a4Center, a4, a4Content, placement = DefaultElementPagePlacement())
         }
     }
 
@@ -182,7 +183,7 @@ class ImagePlacementTest : BaseTest() {
         // 6,120,000 × floor(1,000,000 × 6,120,000 / 7,000,000) = 874,285.
         // left = 3,780,000 − 3,060,000, top = 5,346,000 − 437,142
         val negativeLeftMargin = RectEMU(-1_000_000L, 1_440_000L, 6_120_000L, 9_252_000L)
-        val placed = ImagePlacement.place(origin(7_000_000L, 1_000_000L), a4Center, a4, negativeLeftMargin)
+        val placed = ImagePlacement.place(origin(7_000_000L, 1_000_000L), a4Center, a4, negativeLeftMargin, placement = DefaultElementPagePlacement())
 
         assertThat(placed).isEqualTo(RectEMU(720_000L, 4_908_858L, 6_840_000L, 5_783_143L))
     }
@@ -193,7 +194,7 @@ class ImagePlacementTest : BaseTest() {
         // 8,000,000×800,000 은 A4 폭 제한: 7,560,000 × floor(800,000 × 7,560,000 / 8,000,000) = 756,000.
         // left = 3,780,000 − 3,780,000, top = 5,346,000 − 378,000
         val outsideContent = RectEMU(-5_000_000L, 1_440_000L, -4_000_000L, 9_252_000L)
-        val placed = ImagePlacement.place(origin(8_000_000L, 800_000L), a4Center, a4, outsideContent)
+        val placed = ImagePlacement.place(origin(8_000_000L, 800_000L), a4Center, a4, outsideContent, placement = DefaultElementPagePlacement())
 
         assertThat(placed).isEqualTo(RectEMU(0L, 4_968_000L, 7_560_000L, 5_724_000L))
     }

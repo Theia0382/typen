@@ -45,6 +45,7 @@ import org.junit.Before
 import org.junit.Test
 import com.starpiece.typen.core.document.testing.TestBodies
 import com.starpiece.typen.platform.logging.api.testing.RecordingLogger
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
 
 /**
  * [EditorViewModel.currentPageSettings] / [EditorViewModel.applyPageSettingsToCurrentPage] /
@@ -82,7 +83,8 @@ class EditorViewModelCurrentPageSettingsTest {
     private fun newViewModel(initialDocument: Document): EditorViewModel {
         val engine = EditorEngineImpl(
             layoutEngine = layoutEngine,
-            undoStack = DefaultUndoStack(bufferWindowMs = 0L)
+            undoStack = DefaultUndoStack(bufferWindowMs = 0L),
+            pageTranslation = DefaultElementPageTranslation()
         )
         return EditorViewModel(
             editorEngine = engine,

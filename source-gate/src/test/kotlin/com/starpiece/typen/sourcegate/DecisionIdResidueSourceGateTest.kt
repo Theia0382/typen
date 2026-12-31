@@ -263,7 +263,6 @@ class DecisionIdResidueSourceGateTest {
             "app/src/main/java/com/starpiece/typen/application/preferences/DefaultPageFlowAxisController.kt",
             "app/src/main/java/com/starpiece/typen/data/library/SidecarPageFlowAxisStore.kt",
             "app/src/main/java/com/starpiece/typen/data/preferences/DataStoreDefaultPageFlowAxisRepository.kt",
-            "app/src/main/java/com/starpiece/typen/core/layout/PageFlowAxisWire.kt",
             "app/src/main/java/com/starpiece/typen/core/layout/PageFlowAxis.kt",
             "app/src/main/java/com/starpiece/typen/domain/library/repository/PageFlowAxisStore.kt",
             "app/src/main/java/com/starpiece/typen/domain/preferences/DefaultPageFlowAxisRepository.kt",

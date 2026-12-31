@@ -29,6 +29,8 @@ import com.starpiece.typen.domain.editor.fixtures.caretOf
 import org.junit.Test
 import com.starpiece.typen.core.layout.engine.LineBreaker
 import com.starpiece.typen.core.layout.testing.TestFormulaFonts
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  * R1 pagination/수렴 가드 (guard-first) — 실 [LineBreaker] + `createMockTextMeasurement()`
@@ -70,7 +72,8 @@ class CarrierHeightPaginationGuardTest {
             textMeasurement = textMeasurement,
             lineBreaker = LineBreaker(textMeasurement, TestFormulaFonts),
             cacheConfig = LayoutCacheConfig.default(),
-            formulaFonts = TestFormulaFonts
+            formulaFonts = TestFormulaFonts,
+            logger = NoOpLogger
         )
     }
 
@@ -131,7 +134,7 @@ class CarrierHeightPaginationGuardTest {
         // Given: G20 과 동일 오버플로 상태 (2 페이지, EphemeralPage 는 carrier 단독 보유).
         val (rawDocument, parentId) = documentWithTrailingCarrier(TextFormat(fontSize = 200))
         val layoutEngine = newLayoutEngine()
-        val editorEngine = EditorEngineImpl(layoutEngine = layoutEngine, undoStack = DefaultUndoStack())
+        val editorEngine = EditorEngineImpl(layoutEngine = layoutEngine, undoStack = DefaultUndoStack(), pageTranslation = DefaultElementPageTranslation())
         val materialized = layoutEngine.layoutDocument(rawDocument)
         val parent = materialized.pages.first { it.id == parentId } as PermanentPage
         // non-vacuity 선행 단언 — G20 이 실제로 봉인한 오버플로 상태에서 출발.
@@ -239,7 +242,7 @@ class CarrierHeightPaginationGuardTest {
         val (rawDocument, parentId) =
             threePageDocumentEndingWithCarrier(middleFormat, trailingCarrierFormat)
         val layoutEngine = newLayoutEngine()
-        val editorEngine = EditorEngineImpl(layoutEngine = layoutEngine, undoStack = DefaultUndoStack())
+        val editorEngine = EditorEngineImpl(layoutEngine = layoutEngine, undoStack = DefaultUndoStack(), pageTranslation = DefaultElementPageTranslation())
         val materialized = layoutEngine.layoutDocument(rawDocument)
 
         // non-vacuity 선행 단언 — 실 pagination 이 실제로 3 페이지 + 중간 자식 밴드 (1,0)-(2,0) 을

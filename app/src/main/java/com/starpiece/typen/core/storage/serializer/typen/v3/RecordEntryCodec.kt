@@ -14,10 +14,7 @@ import java.io.ByteArrayOutputStream
  * 레코드 하나가 획 하나이고, payload 는 항목 종류마다 다르다([StrokeBodyCodec] · [StrokeLodCodec]). 레코드는 앞뒤 레코드와
  * 무관하게 바이트를 그대로 옮길 수 있다 — 저장이 다른 페이지 항목의 레코드를 해석 없이 옮겨 쓴다.
  */
-internal object RecordEntryCodec {
-
-    /** 지금 쓰는 부호 판. reader 는 이 밖의 판을 손상으로 거부한다. */
-    const val VERSION: Int = 1
+internal class RecordEntryCodec(private val varInt: VarInt) {
 
     /** 레코드 하나 — 획 원본 키 이름과 payload. */
     class Record(val keyRaw: String, val payload: ByteArray)
@@ -30,12 +27,12 @@ internal object RecordEntryCodec {
         val out = ByteArrayOutputStream()
         out.write(magicBytes(magic))
         out.write(VERSION)
-        VarInt.writeUnsigned(out, records.size.toLong())
+        varInt.writeUnsigned(out, records.size.toLong())
         for (record in records) {
             val key = record.keyRaw.toByteArray(Charsets.UTF_8)
-            VarInt.writeUnsigned(out, key.size.toLong())
+            varInt.writeUnsigned(out, key.size.toLong())
             out.write(key)
-            VarInt.writeUnsigned(out, record.payload.size.toLong())
+            varInt.writeUnsigned(out, record.payload.size.toLong())
             out.write(record.payload)
         }
         return out.toByteArray()
@@ -84,8 +81,13 @@ internal object RecordEntryCodec {
         return bytes
     }
 
-    private const val MAGIC_LENGTH = 4
+    companion object {
+        /** 지금 쓰는 부호 판. reader 는 이 밖의 판을 손상으로 거부한다. */
+        const val VERSION: Int = 1
 
-    /** 레코드 하나의 최소 바이트 — keyLen 1 · payloadLen 1. */
-    private const val MIN_RECORD_BYTES = 2
+        private const val MAGIC_LENGTH = 4
+
+        /** 레코드 하나의 최소 바이트 — keyLen 1 · payloadLen 1. */
+        private const val MIN_RECORD_BYTES = 2
+    }
 }

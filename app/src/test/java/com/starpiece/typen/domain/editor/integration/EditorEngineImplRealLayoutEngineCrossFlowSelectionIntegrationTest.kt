@@ -22,6 +22,8 @@ import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.domain.editor.orderSelectionByDocumentPosition
 import org.junit.Test
 import com.starpiece.typen.core.layout.testing.TestFormulaFonts
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  * 흐름 횡단 선택을 실 [LayoutEngineImpl] 위에서 관통 검증한다.
@@ -53,9 +55,10 @@ class EditorEngineImplRealLayoutEngineCrossFlowSelectionIntegrationTest {
             textMeasurement = MockTextMeasurement(),
             lineBreaker = breaker,
             cacheConfig = LayoutCacheConfig.default(),
-            formulaFonts = TestFormulaFonts
+            formulaFonts = TestFormulaFonts,
+            logger = NoOpLogger
         )
-        val engine = EditorEngineImpl(layoutEngine = layoutEngine)
+        val engine = EditorEngineImpl(layoutEngine = layoutEngine, pageTranslation = DefaultElementPageTranslation())
         val cursor = Cursor(p1.id, 1)
 
         val result = engine.execute(
@@ -104,8 +107,10 @@ class EditorEngineImplRealLayoutEngineCrossFlowSelectionIntegrationTest {
                 textMeasurement = MockTextMeasurement(),
                 lineBreaker = breaker,
                 cacheConfig = LayoutCacheConfig.default(),
-                formulaFonts = TestFormulaFonts
-            )
+                formulaFonts = TestFormulaFonts,
+                logger = NoOpLogger
+            ),
+            pageTranslation = DefaultElementPageTranslation()
         )
         val selection = Selection(Cursor(p1.id, 1), Cursor(p2.id, 2))
         // 독립 리터럴 — 걸친 시각 페이지 pageA·pageB(둘뿐) 의 첫 시작(0) ~ 끝 끝(p2 길이 10).
@@ -129,7 +134,8 @@ class EditorEngineImplRealLayoutEngineCrossFlowSelectionIntegrationTest {
             textMeasurement = MockTextMeasurement(),
             lineBreaker = MockSingleLineBreaker(),
             cacheConfig = LayoutCacheConfig.default(),
-            formulaFonts = TestFormulaFonts
+            formulaFonts = TestFormulaFonts,
+            logger = NoOpLogger
         )
         val settings = LayoutEngineV2Fixtures.smallPageSettings(heightEmu = 200_000L)
         val rawA = LayoutEngineV2Fixtures.permanentPage(
@@ -161,7 +167,7 @@ class EditorEngineImplRealLayoutEngineCrossFlowSelectionIntegrationTest {
     fun `RL-5 SelectPageText on a single-flow selection across an auto-split boundary spans both visual pages`() {
         val (layoutEngine, document, pages) = overflowTwoFlowLayout()
         val paragraphs = pages.first.flow.paragraphs
-        val engine = EditorEngineImpl(layoutEngine = layoutEngine)
+        val engine = EditorEngineImpl(layoutEngine = layoutEngine, pageTranslation = DefaultElementPageTranslation())
         val selection = Selection(Cursor(paragraphs[1].id, 1), Cursor(paragraphs[5].id, 1)) // "P2"@1 → "P6"@1
         // 독립 리터럴 — PA 시작("P1"@0) ~ EA1 끝("P8"@2).
         val expected = Selection(Cursor(paragraphs[0].id, 0), Cursor(paragraphs[7].id, 2))
@@ -182,7 +188,7 @@ class EditorEngineImplRealLayoutEngineCrossFlowSelectionIntegrationTest {
         val (layoutEngine, document, pages) = overflowTwoFlowLayout()
         val paragraphsA = pages.first.flow.paragraphs
         val q1 = pages.second.flow.paragraphs.single()
-        val engine = EditorEngineImpl(layoutEngine = layoutEngine)
+        val engine = EditorEngineImpl(layoutEngine = layoutEngine, pageTranslation = DefaultElementPageTranslation())
         val selection = Selection(Cursor(paragraphsA[5].id, 1), Cursor(q1.id, 1)) // "P6"@1 → "Q1"@1
         // 독립 리터럴 — EA1 시작("P5"@0) ~ PB 끝("Q1"@2).
         val expected = Selection(Cursor(paragraphsA[4].id, 0), Cursor(q1.id, 2))

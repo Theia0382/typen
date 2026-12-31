@@ -14,6 +14,7 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
 
 /**
  * 단위 테스트 — [EditorEngineImpl] 의 Undo / Redo 본문.
@@ -45,7 +46,8 @@ class EditorEngineImplUndoRedoTest {
         undoStack = DefaultUndoStack(bufferWindowMs = 0L)
         engine = EditorEngineImpl(
             layoutEngine = stubLayoutEngine,
-            undoStack = undoStack
+            undoStack = undoStack,
+            pageTranslation = DefaultElementPageTranslation()
         )
     }
 

@@ -56,6 +56,9 @@ import kotlin.math.abs
 import com.starpiece.typen.core.document.testing.testMedia
 import com.starpiece.typen.core.document.testing.testImage
 import com.starpiece.typen.core.layout.testing.TestFormulaFonts
+import com.starpiece.typen.core.layout.DefaultElementPagePlacement
+import com.starpiece.typen.core.layout.crop.DefaultImageCropGeometry
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  * 선택 element body self-hit 의 owner-local 재해석 가드 — `resolveHit`/`resolveSelfBody` 를 실
@@ -108,7 +111,8 @@ class ResolveHitSelfBodyOwnerLocalTest : BaseTest() {
             textMeasurement = MockTextMeasurement(),
             lineBreaker = MockSingleLineBreaker(),
             cacheConfig = LayoutCacheConfig.default(),
-            formulaFonts = TestFormulaFonts
+            formulaFonts = TestFormulaFonts,
+            logger = NoOpLogger
         )
     }
 
@@ -364,8 +368,8 @@ class ResolveHitSelfBodyOwnerLocalTest : BaseTest() {
         scope: CoroutineScope,
         documentProvider: () -> Document
     ): Triple<ElementTransformController<ShapeElement>, ElementTransformController<ImageElement>, ElementControllerSet> {
-        val sc = ElementTransformController(editorViewModel, ShapeElementRebuilder(), ShapeElement::class, scope)
-        val ic = ElementTransformController(editorViewModel, ImageElementRebuilder(), ImageElement::class, scope)
+        val sc = ElementTransformController(editorViewModel, ShapeElementRebuilder(), ShapeElement::class, DefaultElementPagePlacement(), DefaultImageCropGeometry(), scope)
+        val ic = ElementTransformController(editorViewModel, ImageElementRebuilder(), ImageElement::class, DefaultElementPagePlacement(), DefaultImageCropGeometry(), scope)
         val set = ElementControllerSet(
             sc, ic,
             hitTestOverlay = { pid, point, isCandidate ->

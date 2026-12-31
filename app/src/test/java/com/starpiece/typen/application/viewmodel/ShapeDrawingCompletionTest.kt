@@ -31,6 +31,9 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.typen.core.layout.DefaultElementPagePlacement
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
+import com.starpiece.typen.core.layout.crop.DefaultImageCropGeometry
 
 /**
  * [ShapeViewModel.completedDrawings] — 도형 그리기 완결 횟수는 손을 떼어 마친 그리기(확정 · 너무 작음 폐기 · 확정 실패
@@ -60,7 +63,7 @@ class ShapeDrawingCompletionTest : BaseTest() {
         editorViewModel = mockk(relaxed = true)
         shapeEngine = mockk(relaxed = true)
         every { editorViewModel.document } returns MutableStateFlow(document()).asStateFlow()
-        shapeViewModel = ShapeViewModel(shapeEngine = shapeEngine, editorViewModel = editorViewModel)
+        shapeViewModel = ShapeViewModel(shapeEngine = shapeEngine, editorViewModel = editorViewModel, placement = DefaultElementPagePlacement(), cropGeometry = DefaultImageCropGeometry(), pageTranslation = DefaultElementPageTranslation())
     }
 
     @After

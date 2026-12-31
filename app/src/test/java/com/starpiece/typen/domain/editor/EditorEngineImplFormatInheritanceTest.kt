@@ -26,6 +26,7 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
 
 /**
  * 빈 문단 문자 서식 carrier 불변식 — 엔진 단위 가드 (guard-first).
@@ -53,7 +54,7 @@ class EditorEngineImplFormatInheritanceTest {
     @Before
     fun setUp() {
         stubLayoutEngine = StubLayoutEngine()
-        engine = EditorEngineImpl(layoutEngine = stubLayoutEngine)
+        engine = EditorEngineImpl(layoutEngine = stubLayoutEngine, pageTranslation = DefaultElementPageTranslation())
     }
 
     companion object {
@@ -651,7 +652,7 @@ class EditorEngineImplFormatInheritanceTest {
         val cursor = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 5)
         val selection = Selection.collapsed(cursor)
         val localUndoStack = DefaultUndoStack(bufferWindowMs = 0L)
-        val localEngine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), undoStack = localUndoStack)
+        val localEngine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), undoStack = localUndoStack, pageTranslation = DefaultElementPageTranslation())
 
         val afterEnter = localEngine.execute(
             document = originalDocument,

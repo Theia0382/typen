@@ -63,6 +63,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import com.starpiece.typen.core.layout.crop.DefaultImageCropGeometry
 
 /**
  * [CanvasThumbnailGenerator] 단위 테스트
@@ -153,7 +154,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
         // Robolectric 환경에서 실제 FontResolver 사용
         // (isIncludeAndroidResources = true 로 main assets 공유)
         val fontResolver = FontResolver(context.assets)
-        stackAssembler = RenderStackAssembler(fontResolver = fontResolver, logger = NoOpLogger, formulaFonts = TestFormulaFonts, formulaRenderer = RecordingFormulaRenderer())
+        stackAssembler = RenderStackAssembler(fontResolver = fontResolver, logger = NoOpLogger, formulaFonts = TestFormulaFonts, formulaRenderer = RecordingFormulaRenderer(), cropGeometry = DefaultImageCropGeometry())
         generator = CanvasThumbnailGenerator(
             renderStackAssembler = stackAssembler,
             width = 100,    // 테스트 속도 위해 작은 사이즈
@@ -1115,7 +1116,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
      * page 원점을 막 벗어난 page-local `x = -3f`(< 0, element 범위 안) 를 CTG-FIT-1 표면 리터럴(`scale = 0.665170f`, `translate = (2.0202f,
      * 0f)`)로 환산하면 표면 `x ≈ 0px` — 400px 폭 안에 남는 극히 좁은 contain-fit **좌측
      * 여백 밴드**(약 2.02px, [CanvasThumbnailGenerator.renderToCanvas] 의
-     * `computeContainPlacement` 산출) 안이다. `y = 550f` 는 element 세로 범위 안에서
+     * `ContainPlacement.of` 산출) 안이다. `y = 550f` 는 element 세로 범위 안에서
      * 임의로 고른 값이다.
      *
      * 표면은 투명으로 시작하고 페이지 영역만 흰 용지가 칠하므로, 잘린 초과분 자리의 여백 밴드 표본은 투명이다.

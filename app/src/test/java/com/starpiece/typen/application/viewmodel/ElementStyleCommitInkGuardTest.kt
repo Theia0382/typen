@@ -42,6 +42,9 @@ import com.starpiece.typen.core.document.testing.testMedia
 import com.starpiece.typen.core.document.testing.testImage
 import com.starpiece.typen.FakeImageIntake
 import com.starpiece.typen.core.document.testing.TestImageLodEncoder
+import com.starpiece.typen.core.layout.DefaultElementPagePlacement
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
+import com.starpiece.typen.core.layout.crop.DefaultImageCropGeometry
 
 /**
  * 스타일 변경 커밋도 잉크 경계를 페이지 안에 두는지 가드한다 — 두께 · 테두리 추가로 잉크가 벽 밖이 되면
@@ -144,7 +147,7 @@ class ElementStyleCommitInkGuardTest : BaseTest() {
 
     private fun commitShapeStyle(shape: ShapeElement, style: ShapeStyle): ShapeElement {
         documentFlow.value = documentWith(listOf(shape))
-        val viewModel = ShapeViewModel(shapeEngine = mockk<ShapeEngine>(relaxed = true), editorViewModel = editorViewModel)
+        val viewModel = ShapeViewModel(shapeEngine = mockk<ShapeEngine>(relaxed = true), editorViewModel = editorViewModel, placement = DefaultElementPagePlacement(), cropGeometry = DefaultImageCropGeometry(), pageTranslation = DefaultElementPageTranslation())
         val captured = slot<EditorCommand.ReplaceOverlay>()
         every { editorViewModel.dispatch(capture(captured)) } returns Unit
         viewModel.selectShape(shape.id)
@@ -162,7 +165,9 @@ class ElementStyleCommitInkGuardTest : BaseTest() {
             editorViewModel = editorViewModel,
             contentResolver = mockk<ContentResolver>(relaxed = true),
             imageIntake = FakeImageIntake(),
-            imageLodEncoder = TestImageLodEncoder
+            imageLodEncoder = TestImageLodEncoder,
+            placement = DefaultElementPagePlacement(),
+            cropGeometry = DefaultImageCropGeometry()
         )
         val captured = slot<EditorCommand.ReplaceOverlay>()
         every { editorViewModel.dispatch(capture(captured)) } returns Unit

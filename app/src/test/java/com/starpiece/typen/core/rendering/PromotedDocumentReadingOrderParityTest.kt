@@ -28,6 +28,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import com.starpiece.typen.core.document.testing.TestBodies
 import com.starpiece.typen.core.layout.testing.TestFormulaFonts
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  * 격상(promote) 산출 [Document] 를 `Document.pages` 시각 순서로 실제 [DefaultPageRenderer] 로
@@ -122,7 +123,8 @@ class PromotedDocumentReadingOrderParityTest : BaseTest() {
             textMeasurement = MockTextMeasurement(),
             lineBreaker = MockSingleLineBreaker(singleLineHeight = 50_000L),
             cacheConfig = LayoutCacheConfig.default(),
-            formulaFonts = TestFormulaFonts
+            formulaFonts = TestFormulaFonts,
+            logger = NoOpLogger
         )
         val (doc, pageId) = LayoutEngineV2Fixtures.overflowDocument()
         val overflowed = engine.layoutDocument(doc)

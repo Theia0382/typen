@@ -22,6 +22,7 @@ import com.starpiece.typen.core.typography.AndroidTextMeasurement
 import com.starpiece.typen.core.typography.FontResolver
 import com.starpiece.typen.core.typography.PaintPool
 import com.starpiece.typen.core.layout.engine.LineBreaker
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  * 정준 DPI guard 3종(G1·G2·G3)이 공유하는 스택 조립 헬퍼 + 픽스처 문서.
@@ -60,7 +61,8 @@ object CanonicalDpiStackFixtures {
         val layoutEngine: LayoutEngine = LayoutEngineImpl(
             textMeasurement = textMeasurement,
             lineBreaker = lineBreaker,
-            formulaFonts = TestFormulaFonts
+            formulaFonts = TestFormulaFonts,
+            logger = NoOpLogger
         )
         val laidOutDocument = layoutEngine.layoutDocument(document)
         return LayoutChainDigest.of(layoutEngine, laidOutDocument)
@@ -77,7 +79,7 @@ object CanonicalDpiStackFixtures {
         val measurementPaintPool = PaintPool.measurement(fontResolver)
         val textMeasurement = AndroidTextMeasurement(measurementPaintPool)
         val lineBreaker = LineBreaker(textMeasurement, TestFormulaFonts)
-        return LayoutEngineImpl(textMeasurement = textMeasurement, lineBreaker = lineBreaker, formulaFonts = TestFormulaFonts)
+        return LayoutEngineImpl(textMeasurement = textMeasurement, lineBreaker = lineBreaker, formulaFonts = TestFormulaFonts, logger = NoOpLogger)
     }
 
     /**

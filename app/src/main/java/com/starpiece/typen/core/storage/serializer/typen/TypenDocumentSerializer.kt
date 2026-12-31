@@ -18,7 +18,6 @@ import com.starpiece.typen.core.storage.serializer.typen.v2.TypenV2Reader
 import com.starpiece.typen.core.storage.serializer.typen.v3.TypenV3Reader
 import com.starpiece.typen.core.storage.serializer.typen.v3.TypenV3Writer
 import com.starpiece.typen.platform.logging.api.Logger
-import com.starpiece.typen.platform.logging.api.NoOpLogger
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.ClassDiscriminatorMode
@@ -66,14 +65,16 @@ class TypenDocumentSerializer(
  private val imageLodEncoder: ImageLodEncoder,
  appVersion: String,
  private val json: Json = createDefaultJson(),
- logger: Logger = NoOpLogger,
+ logger: Logger,
  strokeLods: StrokeLodFactory = StrokeLodFactory.create(),
  validator: DocumentValidator = DocumentValidator.create(),
 ) : DocumentSerializer {
 
- private val writer = TypenV3Writer(json, appVersion, logger)
- private val v2Reader = TypenV2Reader(json, imageLodEncoder, logger, strokeLods, validator)
- private val v3Reader = TypenV3Reader(json, logger, strokeLods, validator)
+ private val codecs = ContainerCodecs()
+ private val formatDetector: FormatDetector = DefaultFormatDetector()
+ private val writer = TypenV3Writer(json, appVersion, codecs, logger)
+ private val v2Reader = TypenV2Reader(json, imageLodEncoder, logger, strokeLods, validator, codecs, formatDetector)
+ private val v3Reader = TypenV3Reader(json, logger, strokeLods, validator, codecs, formatDetector)
 
  /**
  * [document] 를 `.typen` 현행 형식으로 [output] 에 쓴다.

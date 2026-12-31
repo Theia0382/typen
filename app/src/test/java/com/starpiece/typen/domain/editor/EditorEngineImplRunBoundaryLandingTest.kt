@@ -8,6 +8,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
 
 /**
  * 단위 테스트 — Run 경계 착지 SSoT 수렴(editor Spec §20.2 F · editor Spec §20.6) 이후의
@@ -33,7 +34,7 @@ class EditorEngineImplRunBoundaryLandingTest {
     @Before
     fun setUp() {
         stubLayoutEngine = StubLayoutEngine()
-        engine = EditorEngineImpl(layoutEngine = stubLayoutEngine)
+        engine = EditorEngineImpl(layoutEngine = stubLayoutEngine, pageTranslation = DefaultElementPageTranslation())
     }
 
     // =================================================================================
@@ -183,7 +184,7 @@ class EditorEngineImplRunBoundaryLandingTest {
     @Test
     fun `T62 - InsertText 는 착지 서식을 debug 로그 1행으로 계측하고 삽입 원문은 포함하지 않는다`() {
         val recordingLogger = RecordingLogger()
-        val loggedEngine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), logger = recordingLogger)
+        val loggedEngine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), logger = recordingLogger, pageTranslation = DefaultElementPageTranslation())
         val builder = EditorEngineFixtures.singleParagraphMultiRunDocument(listOf("ab" to TextFormat(bold = true)))
         val cursor = EditorEngineFixtures.cursorAt(builder, 0, 2)
 

@@ -30,6 +30,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import com.starpiece.typen.core.document.testing.TestBodies
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
 
 /**
  * [EditorViewModel] 의 [EditorViewModel.canUndo] / [EditorViewModel.canRedo] 진실한 boundary
@@ -70,7 +71,8 @@ class EditorViewModelUndoAvailabilityTest {
  // 각 편집을 독립 entry 로 만들어 천이를 결정적으로 검증한다 (프로덕션 무변경, 테스트 한정).
  val engine = EditorEngineImpl(
  layoutEngine = StubLayoutEngine(),
- undoStack = DefaultUndoStack(bufferWindowMs = 0L)
+ undoStack = DefaultUndoStack(bufferWindowMs = 0L),
+ pageTranslation = DefaultElementPageTranslation()
  )
  initialDocument = textDocument()
 

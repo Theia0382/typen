@@ -22,6 +22,7 @@ import com.starpiece.typen.core.typography.PaintPool
 import com.starpiece.typen.platform.logging.api.Logger
 import com.starpiece.typen.core.document.formula.FormulaFontIdentity
 import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.core.layout.crop.ImageCropGeometry
 
 /**
  * 렌더 스택 조립의 유일한 자리 — 측정 사슬 · 재-layout · sub-renderer 5종 · 페이지 렌더러 · 파이프라인을 한 구성으로 엮는다.
@@ -53,12 +54,14 @@ import com.starpiece.typen.core.document.model.Document
  *   유효한지 가를 때 쓴다(화면 · PDF · 썸네일 공통). 기본값이 없다
  * @property formulaRenderer 텍스트 렌더러가 수식 결과를 그리는 sub-renderer — 상태가 없어 호출 사이에 공유한다.
  *   기본값이 없다
+ * @property cropGeometry 이미지 렌더러가 자른 이미지의 source 배치를 구하는 산식 — 상태가 없어 호출 사이에 공유한다.
  */
 class RenderStackAssembler(
     private val fontResolver: FontResolver,
     private val logger: Logger,
     private val formulaFonts: FormulaFontIdentity,
     private val formulaRenderer: FormulaRenderer,
+    private val cropGeometry: ImageCropGeometry,
 ) {
 
     /**
@@ -85,7 +88,7 @@ class RenderStackAssembler(
         val textRenderer = TextRendererImpl(rasterPoolFor = { dpi -> PaintPool.raster(dpi, fontResolver) }, formulaRenderer = formulaRenderer)
         val handwritingRenderer = HandwritingRenderer()
         val shapeRenderer = ShapeRendererImpl()
-        val imageRenderer = ImageRendererImpl(imageBitmapCache)
+        val imageRenderer = ImageRendererImpl(imageBitmapCache, cropGeometry)
         val backgroundRenderer = BackgroundRendererImpl()
 
         val pageRenderer = DefaultPageRenderer(

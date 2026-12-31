@@ -29,7 +29,7 @@ data class HalfPlane(val a: Double, val b: Double, val c: Double) {
  *
  * @property halfPlanes 교집합을 이루는 반평면 목록(순서는 결과에 영향이 없다 — 동률 선택만 다각형 변 순서를 따른다).
  */
-class ConvexRegion(val halfPlanes: List<HalfPlane>) {
+data class ConvexRegion(val halfPlanes: List<HalfPlane>) {
 
     /** 법선을 단위 길이로 맞춘 반평면 — 넘친 양이 좌표 거리. 계수가 둘 다 0 이면 null(상수 판정). */
     private val normalized: List<HalfPlane?> = halfPlanes.map { plane ->

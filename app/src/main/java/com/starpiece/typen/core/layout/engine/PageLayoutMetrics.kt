@@ -64,7 +64,8 @@ import com.starpiece.typen.platform.logging.api.Logger
 internal class PageLayoutMetrics(
     private val lineBreaker: ILineBreaker,
     cacheConfig: LayoutCacheConfig,
-    private val logger: Logger
+    private val logger: Logger,
+    private val linePlacement: LineHorizontalPlacement
 ) {
 
     /**
@@ -329,7 +330,7 @@ internal class PageLayoutMetrics(
             contentHash = lineLayoutContentHash(paragraph)
         )
         lineLayoutCache.get(key)?.let { return it }
-        val computed = LineHorizontalPlacement.place(
+        val computed = linePlacement.place(
             layout = lineBreaker.calculateLineLayout(paragraph, contentWidthEmu),
             format = paragraph.format,
             contentWidthEmu = contentWidthEmu
@@ -986,18 +987,20 @@ internal class PageLayoutMetrics(
                     "(pageId=${page.id.raw}). Tier 3 cache store invariant violated."
             )
     }
-}
 
-/**
- * 사전적 (lexicographic) tuple 비교 — `(aPara, aChar)` vs `(bPara, bChar)`.
- *
- * - 음수: `(aPara, aChar) < (bPara, bChar)`
- * - 0: 동등
- * - 양수: `(aPara, aChar) > (bPara, bChar)`
- *
- *  Auto-Creation 의 cascading + I-LE1 검증 + viewport 상한 검사에서 사용.
- */
-internal fun compareTuple(aPara: Int, aChar: Int, bPara: Int, bChar: Int): Int {
-    if (aPara != bPara) return aPara.compareTo(bPara)
-    return aChar.compareTo(bChar)
+    companion object {
+        /**
+         * 사전적 (lexicographic) tuple 비교 — `(aPara, aChar)` vs `(bPara, bChar)`.
+         *
+         * - 음수: `(aPara, aChar) < (bPara, bChar)`
+         * - 0: 동등
+         * - 양수: `(aPara, aChar) > (bPara, bChar)`
+         *
+         *  Auto-Creation 의 cascading + I-LE1 검증 + viewport 상한 검사에서 사용.
+         */
+        fun compareTuple(aPara: Int, aChar: Int, bPara: Int, bChar: Int): Int {
+            if (aPara != bPara) return aPara.compareTo(bPara)
+            return aChar.compareTo(bChar)
+        }
+    }
 }

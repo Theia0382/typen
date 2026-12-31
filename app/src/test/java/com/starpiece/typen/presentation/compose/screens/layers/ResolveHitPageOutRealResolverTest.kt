@@ -60,6 +60,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import com.starpiece.typen.core.document.testing.testMedia
 import com.starpiece.typen.core.document.testing.testImage
+import com.starpiece.typen.core.layout.DefaultElementPagePlacement
+import com.starpiece.typen.core.layout.crop.DefaultImageCropGeometry
 
 /**
  * 버그 Y 재발방지 가드 — 실 [ViewportManagerImpl] resolver + 실
@@ -434,10 +436,10 @@ class ResolveHitPageOutRealResolverTest : BaseTest() {
     }
 
     private fun shapeController(scope: CoroutineScope) =
-        ElementTransformController(editorViewModel, ShapeElementRebuilder(), ShapeElement::class, scope)
+        ElementTransformController(editorViewModel, ShapeElementRebuilder(), ShapeElement::class, DefaultElementPagePlacement(), DefaultImageCropGeometry(), scope)
 
     private fun imageController(scope: CoroutineScope) =
-        ElementTransformController(editorViewModel, ImageElementRebuilder(), ImageElement::class, scope)
+        ElementTransformController(editorViewModel, ImageElementRebuilder(), ImageElement::class, DefaultElementPagePlacement(), DefaultImageCropGeometry(), scope)
 
     // 선택 상태 controller — selectImage / selectShape 가 backgroundScope 로 준비, 각 테스트가
     // 산출한 set 을 resolve 에 넘긴다. hitTestOverlay 는 항상 null(빈 영역) — 핸들 미명중이면

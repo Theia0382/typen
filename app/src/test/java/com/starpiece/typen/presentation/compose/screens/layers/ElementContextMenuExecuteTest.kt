@@ -46,6 +46,8 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.typen.core.layout.DefaultElementPagePlacement
+import com.starpiece.typen.core.layout.crop.DefaultImageCropGeometry
 
 /**
  * [ElementInputHandler.contextMenu] body 분기 동형 교정(R-INV) 단위 테스트.
@@ -88,10 +90,10 @@ class ElementContextMenuExecuteTest : BaseTest() {
     }
 
     private fun shapeController(scope: kotlinx.coroutines.CoroutineScope) =
-        ElementTransformController(editorViewModel, ShapeElementRebuilder(), ShapeElement::class, scope)
+        ElementTransformController(editorViewModel, ShapeElementRebuilder(), ShapeElement::class, DefaultElementPagePlacement(), DefaultImageCropGeometry(), scope)
 
     private fun imageController(scope: kotlinx.coroutines.CoroutineScope) =
-        ElementTransformController(editorViewModel, ImageElementRebuilder(), ImageElement::class, scope)
+        ElementTransformController(editorViewModel, ImageElementRebuilder(), ImageElement::class, DefaultElementPagePlacement(), DefaultImageCropGeometry(), scope)
 
     private fun bodyHit(elementId: ElementId, pageId: PageId = ownerPageId) =
         HitTarget.Element(elementId, null, GrabBase(pageId, PointEMU(500, 500)))

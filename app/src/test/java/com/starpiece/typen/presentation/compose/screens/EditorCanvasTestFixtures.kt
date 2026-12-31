@@ -59,6 +59,10 @@ import com.starpiece.typen.application.viewmodel.element.LassoKind
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import com.starpiece.typen.core.layout.testing.TestFormulaFonts
+import com.starpiece.typen.core.layout.DefaultElementPagePlacement
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
+import com.starpiece.typen.core.layout.crop.DefaultImageCropGeometry
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  * 편집 캔버스([EditorCanvas]) 호스팅 테스트의 인자 생성기 — 프로덕션 시그니처는 묶음 인자 15개에 기본값이 `modifier` 하나뿐이라,
@@ -75,7 +79,8 @@ internal object EditorCanvasTestFixtures {
         textMeasurement = MockTextMeasurement(),
         lineBreaker = MockSingleLineBreaker(),
         cacheConfig = LayoutCacheConfig.default(),
-        formulaFonts = TestFormulaFonts
+        formulaFonts = TestFormulaFonts,
+        logger = NoOpLogger
     )
 
     /**
@@ -100,17 +105,19 @@ internal object EditorCanvasTestFixtures {
     ): EditorCanvasSession {
         val engine = layoutEngine ?: layoutEngine()
         val editor = editorViewModel ?: EditorViewModel(
-            editorEngine = EditorEngineImpl(layoutEngine = engine),
+            editorEngine = EditorEngineImpl(layoutEngine = engine, pageTranslation = DefaultElementPageTranslation()),
             // 편집 ViewModel 의 첫 문서는 첫 페이지가 PermanentPage 여야 한다 — 페이지가 아직 없는 문서(비동기 로드 전)는 빈 문서로
             initialDocument = document.takeIf { firstParagraphCursor(it) != null } ?: Document.createEmpty()
         )
-        val shapes = shapeViewModel ?: ShapeViewModel(shapeEngine = ShapeEngineImpl(), editorViewModel = editor)
+        val shapes = shapeViewModel ?: ShapeViewModel(shapeEngine = ShapeEngineImpl(), editorViewModel = editor, placement = DefaultElementPagePlacement(), cropGeometry = DefaultImageCropGeometry(), pageTranslation = DefaultElementPageTranslation())
         val images = imageViewModel ?: ImageViewModel(
             imageEngine = ImageEngineImpl(),
             editorViewModel = editor,
             contentResolver = mockk<ContentResolver>(relaxed = true),
             imageIntake = FakeImageIntake(),
-            imageLodEncoder = TestImageLodEncoder
+            imageLodEncoder = TestImageLodEncoder,
+            placement = DefaultElementPagePlacement(),
+            cropGeometry = DefaultImageCropGeometry()
         )
         val controllers = elementControllers ?: ElementControllerSet(
             shapeController = shapes.transformController,
@@ -136,7 +143,8 @@ internal object EditorCanvasTestFixtures {
                     engine.hitTestLasso(editor.document.value, pageId, lasso, isCandidate, { stroke -> stroke.pointSource(editor.bodies) })
                 },
                 pageRect = { pageId -> editor.document.value.findPage(pageId)?.pageSettings?.pageSize?.toRectEMU() },
-                scope = CoroutineScope(Dispatchers.Unconfined)
+                scope = CoroutineScope(Dispatchers.Unconfined),
+                placement = DefaultElementPagePlacement()
             ),
             collaborators = EditorCanvasCollaborators(
                 renderingPipeline = renderingPipeline,

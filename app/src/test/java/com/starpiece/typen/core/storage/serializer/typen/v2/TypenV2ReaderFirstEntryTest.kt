@@ -13,6 +13,8 @@ import org.junit.Test
 import java.io.ByteArrayInputStream
 import com.starpiece.typen.core.document.body.StrokeLodFactory
 import com.starpiece.typen.core.document.validation.DocumentValidator
+import com.starpiece.typen.core.storage.serializer.typen.ContainerCodecs
+import com.starpiece.typen.core.storage.serializer.typen.DefaultFormatDetector
 
 /**
  * 2.x 순차 reader 의 첫 항목 처리 — 이름을 내용보다 먼저 보고, mimetype 내용은 판정에 필요한 만큼만 읽어 크거나 이름이 틀린
@@ -20,7 +22,7 @@ import com.starpiece.typen.core.document.validation.DocumentValidator
  */
 class TypenV2ReaderFirstEntryTest {
 
-    private val reader = TypenV2Reader(TypenDocumentSerializer.createDefaultJson(), TestImageLodEncoder, NoOpLogger, StrokeLodFactory.create(), DocumentValidator.create())
+    private val reader = TypenV2Reader(TypenDocumentSerializer.createDefaultJson(), TestImageLodEncoder, NoOpLogger, StrokeLodFactory.create(), DocumentValidator.create(), ContainerCodecs(), DefaultFormatDetector())
 
     @Test
     fun `첫 항목이 1 MiB 큰 항목이면 내용을 읽기 전에 MISSING_MIMETYPE_ENTRY`() {

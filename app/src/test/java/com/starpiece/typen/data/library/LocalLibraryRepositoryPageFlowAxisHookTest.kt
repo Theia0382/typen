@@ -43,6 +43,9 @@ import com.starpiece.typen.core.document.body.MemoryBodyStore
 import com.starpiece.typen.files.adapter.local.AndroidStorageFailureClassifier
 import com.starpiece.typen.testing.testFileManager
 import com.starpiece.typen.testing.testLibraryFiles
+import com.starpiece.typen.core.storage.serializer.typen.ContainerCodecs
+import com.starpiece.typen.core.storage.serializer.typen.DefaultFormatDetector
+import com.starpiece.typen.core.storage.serializer.typen.DefaultTypenImportInspector
 
 /**
  * [LocalLibraryRepository] 의 문서별 페이지 배열 축 사이드카 정리 훅 — 항목별 삭제 · Missing reconcile 소거, 로드
@@ -157,6 +160,8 @@ class LocalLibraryRepositoryPageFlowAxisHookTest : BaseTest() {
             recoverySnapshotStore = NoOpRecoverySnapshotStore,
             viewportAnchorStore = InMemoryViewportAnchorStore(),
             pageFlowAxisStore = pageFlowAxisStore,
+            formatDetector = DefaultFormatDetector(),
+            importInspector = DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs())
         )
     }
 
@@ -222,6 +227,8 @@ class LocalLibraryRepositoryPageFlowAxisHookTest : BaseTest() {
             recoverySnapshotStore = NoOpRecoverySnapshotStore,
             viewportAnchorStore = InMemoryViewportAnchorStore(),
             pageFlowAxisStore = pageFlowAxisStore,
+            formatDetector = DefaultFormatDetector(),
+            importInspector = DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs())
         )
         // get() 이 ensureLoaded 를 join 하므로 reconcile(Missing 제거 포함) 완료가 보장된다.
         assertThat(newRepo.get(item.id)).isNull()
@@ -257,6 +264,8 @@ class LocalLibraryRepositoryPageFlowAxisHookTest : BaseTest() {
             recoverySnapshotStore = NoOpRecoverySnapshotStore,
             viewportAnchorStore = InMemoryViewportAnchorStore(),
             pageFlowAxisStore = pageFlowAxisStore,
+            formatDetector = DefaultFormatDetector(),
+            importInspector = DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs())
         )
         newRepo.get(liveItem.id)
 
@@ -288,6 +297,8 @@ class LocalLibraryRepositoryPageFlowAxisHookTest : BaseTest() {
             recoverySnapshotStore = NoOpRecoverySnapshotStore,
             viewportAnchorStore = InMemoryViewportAnchorStore(),
             pageFlowAxisStore = pageFlowAxisStore,
+            formatDetector = DefaultFormatDetector(),
+            importInspector = DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs())
         )
         // 인덱스에 항목이 하나도 없는 라이브러리 — reconciled.items 가 구조적으로 0개다.
         newRepo.get("아무-id")
@@ -323,6 +334,8 @@ class LocalLibraryRepositoryPageFlowAxisHookTest : BaseTest() {
             recoverySnapshotStore = NoOpRecoverySnapshotStore,
             viewportAnchorStore = InMemoryViewportAnchorStore(),
             pageFlowAxisStore = pageFlowAxisStore,
+            formatDetector = DefaultFormatDetector(),
+            importInspector = DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs())
         )
 
         val restored = newRepo.get(item.id)

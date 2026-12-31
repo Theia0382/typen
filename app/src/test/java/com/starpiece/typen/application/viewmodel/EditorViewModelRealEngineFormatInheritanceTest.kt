@@ -22,6 +22,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import com.starpiece.typen.core.document.testing.TestBodies
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
 
 /**
  * [EditorViewModel] + 실 [EditorEngineImpl] 통합 — Bold 토글 → Enter → 입력의 종단 서식
@@ -81,7 +82,8 @@ class EditorViewModelRealEngineFormatInheritanceTest {
 
         val engine = EditorEngineImpl(
             layoutEngine = StubLayoutEngine(),
-            undoStack = DefaultUndoStack(bufferWindowMs = 0L)
+            undoStack = DefaultUndoStack(bufferWindowMs = 0L),
+            pageTranslation = DefaultElementPageTranslation()
         )
         val viewModel = EditorViewModel(
             editorEngine = engine,

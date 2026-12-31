@@ -32,6 +32,8 @@ import org.junit.Before
 import org.junit.Test
 import com.starpiece.typen.core.document.testing.testMedia
 import com.starpiece.typen.core.document.testing.testImage
+import com.starpiece.typen.core.layout.DefaultElementPagePlacement
+import com.starpiece.typen.core.layout.crop.DefaultImageCropGeometry
 
 /**
  * crop delta 역변환 재발방지 가드 (AC3 / AC4) — resize 후 crop(scale≠1) 및 rotate 후 crop(θ≠0)
@@ -241,7 +243,9 @@ class ImageCropInverseDeltaGuardTest : BaseTest() {
             editorViewModel = editorViewModel,
             rebuilder = ImageElementRebuilder(),
             elementType = ImageElement::class,
-            scope = scope
+            scope = scope,
+            placement = DefaultElementPagePlacement(),
+            cropGeometry = DefaultImageCropGeometry()
         )
 
     private fun documentWithOverlays(overlays: List<ImageElement>): Document {

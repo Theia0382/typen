@@ -32,6 +32,8 @@ import com.starpiece.typen.domain.editor.Selection
 import org.junit.Test
 import com.starpiece.typen.core.layout.engine.LineBreaker
 import com.starpiece.typen.core.layout.testing.TestFormulaFonts
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  * H-R(재생성 뒤 엔진 세대 분리) 가드 — 순수 domain 2엔진(gen-1 편집 엔진 A · gen-2 렌더 엔진 B)이
@@ -67,7 +69,8 @@ class LayoutEngineImplCrossGenerationBoundaryMetricGuardTest {
             textMeasurement = textMeasurement,
             lineBreaker = lineBreaker ?: LineBreaker(textMeasurement, TestFormulaFonts),
             cacheConfig = LayoutCacheConfig.default(),
-            formulaFonts = TestFormulaFonts
+            formulaFonts = TestFormulaFonts,
+            logger = NoOpLogger
         )
     }
 
@@ -113,7 +116,7 @@ class LayoutEngineImplCrossGenerationBoundaryMetricGuardTest {
             .isEqualTo(1 to 6)
 
         // gen-1 편집 — p1("ghijklmno") offset 3 에서 Enter: p1="ghi", pNew="jklmno".
-        val editResult = EditorEngineImpl(layoutEngine = engineA).execute(
+        val editResult = EditorEngineImpl(layoutEngine = engineA, pageTranslation = DefaultElementPageTranslation()).execute(
             document = v0,
             cursor = Cursor(p1Id, 3),
             selection = Selection.collapsed(Cursor(p1Id, 3)),
@@ -187,7 +190,7 @@ class LayoutEngineImplCrossGenerationBoundaryMetricGuardTest {
         val v0 = engineA.layoutDocument(doc0)
         engineB.layoutDocument(v0)
 
-        val editResult = EditorEngineImpl(layoutEngine = engineA).execute(
+        val editResult = EditorEngineImpl(layoutEngine = engineA, pageTranslation = DefaultElementPageTranslation()).execute(
             document = v0,
             cursor = Cursor(p1Id, 3),
             selection = Selection.collapsed(Cursor(p1Id, 3)),
@@ -222,7 +225,8 @@ class LayoutEngineImplCrossGenerationBoundaryMetricGuardTest {
             textMeasurement = textMeasurementB,
             lineBreaker = counting,
             cacheConfig = LayoutCacheConfig.default(),
-            formulaFonts = TestFormulaFonts
+            formulaFonts = TestFormulaFonts,
+            logger = NoOpLogger
         )
         val (doc0, parentId, p1Id) = buildDocument()
 
@@ -230,7 +234,7 @@ class LayoutEngineImplCrossGenerationBoundaryMetricGuardTest {
         engineB.layoutDocument(v0)
         val callCountAfterInitialLayout = counting.callCount
 
-        val editResult1 = EditorEngineImpl(layoutEngine = engineA).execute(
+        val editResult1 = EditorEngineImpl(layoutEngine = engineA, pageTranslation = DefaultElementPageTranslation()).execute(
             document = v0,
             cursor = Cursor(p1Id, 3),
             selection = Selection.collapsed(Cursor(p1Id, 3)),
@@ -252,7 +256,7 @@ class LayoutEngineImplCrossGenerationBoundaryMetricGuardTest {
 
         // 다시 편집 — 재증가.
         val p1IdAfterFirstEdit = parent1.flow.paragraphs[1].id
-        val editResult2 = EditorEngineImpl(layoutEngine = engineA).execute(
+        val editResult2 = EditorEngineImpl(layoutEngine = engineA, pageTranslation = DefaultElementPageTranslation()).execute(
             document = v1,
             cursor = Cursor(p1IdAfterFirstEdit, 1),
             selection = Selection.collapsed(Cursor(p1IdAfterFirstEdit, 1)),

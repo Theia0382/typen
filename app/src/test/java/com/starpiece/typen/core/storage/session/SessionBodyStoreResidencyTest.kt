@@ -17,6 +17,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.util.zip.ZipFile
 import com.starpiece.typen.core.document.body.BodyKey
+import com.starpiece.typen.core.storage.serializer.typen.ContainerCodecs
 
 /**
  * 세션 본문 저장소의 상주 포트 — 축출(고정은 그대로) · 무게(메모리 원본은 메모리 무게, 컨테이너 원본은 항목 크기 추정 —
@@ -60,7 +61,7 @@ class SessionBodyStoreResidencyTest {
     @Test
     fun weightOf_containerBodies_areEntrySizeEstimates() {
         val file = fixture.write(temp.newFile("a.typen"), mediaBytes)
-        val pageAEntry = TypenV3Entries.pageStrokes(fixture.pageA.id)
+        val pageAEntry = TypenV3Entries().pageStrokes(fixture.pageA.id)
         // 입력: 파일에 실제로 쓰인 페이지 A 획 항목 크기(중앙 디렉터리). 그 항목에 획이 둘이다.
         val pageASize = ZipFile(file).use { it.getEntry(pageAEntry).size }
         val store = fixture.open(file, retainLoaded = true)
@@ -122,7 +123,7 @@ class SessionBodyStoreResidencyTest {
     @Test
     fun pinnedBodiesOfA2xOpen_becomeEvictableAfterSavingAndRebinding() {
         // 2.x 로 연 저장소 — 전 원본이 고정이라 축출되지 않는다.
-        val store = SessionBodyStore.inMemory(NoOpLogger)
+        val store = SessionBodyStore.inMemory(ContainerCodecs(),NoOpLogger)
         store.pin(fixture.strokeA, fixture.bodyA)
         store.pin(fixture.strokeB, fixture.bodyB)
         store.evictExcept(emptySet())

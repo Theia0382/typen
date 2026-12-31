@@ -27,6 +27,7 @@ import java.io.OutputStream
 import java.util.WeakHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.zip.CRC32
+import com.starpiece.typen.core.storage.serializer.typen.ContainerCodecs
 
 /**
  * 편집 세션 또는 Library 단발 연산 하나의 본문 저장소 — 원본을 메모리(고정 · 상주)와 열린 컨테이너에서 찾는다.
@@ -138,6 +139,7 @@ internal class SessionBodyStore private constructor(private val core: Core) : Bo
     private class Core(
         private var container: ContainerSession?,
         val retainLoaded: Boolean,
+        private val codecs: ContainerCodecs,
         private val logger: Logger,
     ) {
 
@@ -345,7 +347,7 @@ internal class SessionBodyStore private constructor(private val core: Core) : Bo
         }
 
         fun rebindTo(file: File, saved: Document) {
-            val next = ContainerSession.openWritten(file, saved, logger)
+            val next = ContainerSession.openWritten(file, saved, codecs, logger)
             val previous = synchronized(lock) {
                 val old = container
                 container = next
@@ -424,13 +426,13 @@ internal class SessionBodyStore private constructor(private val core: Core) : Bo
     /** 검증된 페이지 본문 항목 하나와 그 레코드 위치. */
     private class ParsedStrokeEntry(val session: ContainerSession, val name: String, private val bytes: ByteArray) {
 
-        private val refs = RecordEntryCodec.decode(StrokeBodyCodec.MAGIC, bytes, name).associateBy { it.keyRaw }
+        private val refs = session.codecs.records.decode(StrokeBodyCodec.MAGIC, bytes, name).associateBy { it.keyRaw }
 
         fun payload(keyRaw: String): ByteArray? =
             refs[keyRaw]?.let { bytes.copyOfRange(it.payloadOffset, it.payloadOffset + it.payloadLength) }
 
         fun decode(keyRaw: String): StrokeBody? =
-            refs[keyRaw]?.let { StrokeBodyCodec.decodePayload(bytes, it.payloadOffset, it.payloadLength, name) }
+            refs[keyRaw]?.let { session.codecs.strokeBodies.decodePayload(bytes, it.payloadOffset, it.payloadLength, name) }
     }
 
     /** 메모리에 있는 부호화 바이트. */
@@ -462,7 +464,7 @@ internal class SessionBodyStore private constructor(private val core: Core) : Bo
             retainLoaded: Boolean,
             logger: Logger,
         ): SessionBodyStore {
-            val core = Core(container, retainLoaded, logger)
+            val core = Core(container, retainLoaded, container.codecs, logger)
             keys.forEach(core::registerContainerKey)
             return SessionBodyStore(core)
         }
@@ -470,9 +472,10 @@ internal class SessionBodyStore private constructor(private val core: Core) : Bo
         /**
          * 컨테이너 없는 저장소 — 2.x 로 연 문서처럼 모든 원본을 고정으로 받는다.
          *
+         * @param codecs 저장 뒤 처음 여는 컨테이너 세션([rebindTo])의 부호 부품
          * @param logger 저장 뒤 처음 여는 컨테이너 세션([rebindTo])에 넘기는 로깅 포트
          */
-        fun inMemory(logger: Logger): SessionBodyStore =
-            SessionBodyStore(Core(container = null, retainLoaded = true, logger = logger))
+        fun inMemory(codecs: ContainerCodecs, logger: Logger): SessionBodyStore =
+            SessionBodyStore(Core(container = null, retainLoaded = true, codecs = codecs, logger = logger))
     }
 }

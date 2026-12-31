@@ -39,6 +39,7 @@ import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
 
 /**
  * [EditorViewModel.pasteFragment] · [EditorViewModel.applyPreparedPaste] — 흐름 조각 붙여넣기의 준비(작업 디스패처) · 적용(메인)
@@ -70,7 +71,7 @@ class EditorViewModelPasteFragmentTest {
         store: ViewModelStore? = null,
     ): Pair<EditorViewModel, com.starpiece.typen.core.document.model.ParagraphId> {
         val built = EditorEngineFixtures.singleParagraphMultiRunDocument(listOf(text to plain))
-        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), undoStack = DefaultUndoStack(bufferWindowMs = 0L))
+        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), undoStack = DefaultUndoStack(bufferWindowMs = 0L), pageTranslation = DefaultElementPageTranslation())
         fun create() = EditorViewModel(
             editorEngine = engine,
             initialDocument = built.document,

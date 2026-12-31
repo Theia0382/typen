@@ -9,6 +9,7 @@ import com.starpiece.typen.core.layout.testing.MockSingleLineBreaker
 import com.starpiece.typen.core.layout.testing.MockTextMeasurement
 import org.junit.Test
 import com.starpiece.typen.core.layout.testing.TestFormulaFonts
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  * `resolveCaretPosition` 의 PermanentPage spaceBefore 정합 가드.
@@ -29,7 +30,8 @@ class LayoutEngineImplCaretSpacingGuardTest {
         textMeasurement = MockTextMeasurement(),
         lineBreaker = MockSingleLineBreaker(singleLineHeight = 50_000L),
         cacheConfig = LayoutCacheConfig.default(),
-        formulaFonts = TestFormulaFonts
+        formulaFonts = TestFormulaFonts,
+        logger = NoOpLogger
     )
 
     /**

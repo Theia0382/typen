@@ -139,18 +139,20 @@ internal fun rememberEditorSessionParts(
                 )
             },
             pageRect = pageRect,
+            placement = dependencies.elementPagePlacement,
             scope = sessionScope
         )
     }
     val elementClipboard: ElementClipboard = koinInject()
     val userNotifier: UserNotifier = koinInject()
-    val clipboardController = remember(editorViewModel, elementClipboard, elementClipMarker, userNotifier) {
+    val clipboardController = remember(editorViewModel, elementClipboard, elementClipMarker, userNotifier, dependencies.elementPagePlacement) {
         ElementClipboardController(
             editorViewModel = editorViewModel,
             clipboard = elementClipboard,
             marker = elementClipMarker,
             notifier = userNotifier,
             pageRect = pageRect,
+            placement = dependencies.elementPagePlacement,
             scope = sessionScope,
             workDispatcher = Dispatchers.IO
         )

@@ -36,6 +36,9 @@ import org.robolectric.annotation.Config
 import com.starpiece.typen.core.document.testing.TestBodies
 import com.starpiece.typen.FakeImageIntake
 import com.starpiece.typen.core.document.testing.TestImageLodEncoder
+import com.starpiece.typen.core.layout.DefaultElementPagePlacement
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
+import com.starpiece.typen.core.layout.crop.DefaultImageCropGeometry
 
 /**
  * element release 커밋이 호출자 반환 전에 이미 반영돼 있다는 전제를 실 main 루퍼에서 고정한다.
@@ -104,19 +107,25 @@ class ReleaseCommitSynchronyPremiseTest : BaseTest() {
     private fun buildPipeline(document: Document) {
         val engine = EditorEngineImpl(
             layoutEngine = StubLayoutEngine(),
-            undoStack = DefaultUndoStack(bufferWindowMs = 0L)
+            undoStack = DefaultUndoStack(bufferWindowMs = 0L),
+            pageTranslation = DefaultElementPageTranslation()
         )
         editorViewModel = EditorViewModel(editorEngine = engine, initialDocument = document, initialBodies = TestBodies.store)
         shapeViewModel = ShapeViewModel(
             shapeEngine = ShapeEngineImpl(),
-            editorViewModel = editorViewModel
+            editorViewModel = editorViewModel,
+            placement = DefaultElementPagePlacement(),
+            cropGeometry = DefaultImageCropGeometry(),
+            pageTranslation = DefaultElementPageTranslation()
         )
         imageViewModel = ImageViewModel(
             imageEngine = ImageEngineImpl(),
             editorViewModel = editorViewModel,
             contentResolver = mockk(relaxed = true),
             imageIntake = FakeImageIntake(),
-            imageLodEncoder = TestImageLodEncoder
+            imageLodEncoder = TestImageLodEncoder,
+            placement = DefaultElementPagePlacement(),
+            cropGeometry = DefaultImageCropGeometry()
         )
     }
 

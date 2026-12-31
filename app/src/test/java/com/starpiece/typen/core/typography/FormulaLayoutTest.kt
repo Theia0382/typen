@@ -27,6 +27,7 @@ import com.starpiece.typen.core.layout.LayoutEngineImpl
 import com.starpiece.typen.core.layout.model.LineInfo
 import org.junit.Test
 import com.starpiece.typen.core.layout.engine.LineBreaker
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  * 인라인 수식의 측정 · 줄바꿈 · 줄 높이 · 캐시 해시(ADR-0281 · ADR-0287).
@@ -234,7 +235,7 @@ class FormulaLayoutTest {
 
     @Test
     fun `수식 소스만 바뀐 문단(같은 텍스트)은 줄 레이아웃을 다시 계산한다`() {
-        val engine = LayoutEngineImpl(measurement, breaker, formulaFonts = fonts)
+        val engine = LayoutEngineImpl(measurement, breaker, formulaFonts = fonts, logger = NoOpLogger)
         val id = ParagraphId.generate()
         val before = documentOf(paragraph(text("ab"), formula(3_000, 50, 5, source = "x"), id = id))
         val after = documentOf(paragraph(text("ab"), formula(9_000, 50, 5, source = "y"), id = id))
@@ -248,7 +249,7 @@ class FormulaLayoutTest {
 
     @Test
     fun `대조 — 텍스트를 바꾼 문단은 줄 레이아웃을 다시 계산한다`() {
-        val engine = LayoutEngineImpl(measurement, breaker, formulaFonts = fonts)
+        val engine = LayoutEngineImpl(measurement, breaker, formulaFonts = fonts, logger = NoOpLogger)
         val id = ParagraphId.generate()
         val before = documentOf(paragraph(text("ab"), formula(3_000, 50, 5, source = "x"), id = id))
         val after = documentOf(paragraph(text("abc"), formula(3_000, 50, 5, source = "x"), id = id))

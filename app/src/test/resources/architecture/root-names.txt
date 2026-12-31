@@ -102,6 +102,7 @@ document: core.document.stroke.BrushProfile
 document: core.document.stroke.PenType
 document: core.document.stroke.StrokePoint
 document: core.layout.ContainPlacement
+document: core.layout.ElementPagePlacement
 document: core.layout.GraphicsLayerSpec
 document: core.layout.ILineBreaker
 document: core.layout.ITextMeasurement
@@ -110,6 +111,7 @@ document: core.layout.PageFlowAxis
 document: core.layout.PageSide
 document: core.layout.PageSides
 document: core.layout.PageTextLayout
+document: core.layout.ScreenDensity
 document: core.layout.TextGeometryQuery
 document: core.layout.TextViewportAnchor
 document: core.layout.TransformState
@@ -118,6 +120,7 @@ document: core.layout.ViewportHoldAnchor
 document: core.layout.WallSlide
 document: core.layout.cache.LayoutCacheConfig
 document: core.layout.crop.CropRotationDrag
+document: core.layout.crop.ImageCropGeometry
 document: core.layout.crop.SourcePlacement
 document: core.layout.exception.PromotionFailureException
 document: core.layout.model.CaretPosition
@@ -136,7 +139,9 @@ document: core.layout.model.RectPx
 document: core.layout.model.SelectionFragment
 document: core.layout.model.TextHitResult
 document: core.storage.serializer.OpenMode
+document: core.storage.serializer.typen.FormatDetector
 document: core.storage.serializer.typen.ImportLimits
+document: core.storage.serializer.typen.TypenImportInspector
 document: core.storage.serializer.typen.TypenManifest
 document: domain.editor.Cursor
 document: domain.editor.CursorTarget

@@ -17,7 +17,6 @@ import com.starpiece.typen.core.document.model.ShapeElement
 import com.starpiece.typen.core.document.shape.ShapeStyle
 import com.starpiece.typen.core.document.shape.ShapeType
 import com.starpiece.typen.core.layout.ElementPagePlacement
-import com.starpiece.typen.core.layout.translatedIntoPage
 import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.domain.shape.ShapeEngine
 import com.starpiece.typen.platform.logging.api.Logger
@@ -26,6 +25,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import com.starpiece.typen.core.layout.crop.ImageCropGeometry
+import com.starpiece.typen.core.layout.ElementPageTranslation
 
 /**
  * 도형 생성 상태 — 그리기(creation) 라이프사이클 전용.
@@ -105,6 +106,9 @@ data class LiveShapeState(
  *
  * @property shapeEngine 도형 빌더 엔진 (DIP — interface 의존, builder-only 책임).
  * @property editorViewModel [EditorCommand] dispatch + [Document] 상태 SSoT.
+ * @property placement 그리기 끝점을 페이지 안에 넣는 산식 — 요소 변형 제어에도 넘긴다.
+ * @param cropGeometry 이미지 자르기 산식 — 요소 변형 제어에 넘긴다(도형은 자르기가 없다).
+ * @property pageTranslation 그리기 확정이 도형을 페이지 안으로 들이는 연산.
  * @property logger 도형 그리기 · 선택 · 스타일 진행과 실패를 남기는 로깅 포트.
  *
  * @see ShapeElement
@@ -115,6 +119,9 @@ data class LiveShapeState(
 class ShapeViewModel(
     private val shapeEngine: ShapeEngine,
     private val editorViewModel: EditorViewModel,
+    private val placement: ElementPagePlacement,
+    cropGeometry: ImageCropGeometry,
+    private val pageTranslation: ElementPageTranslation,
     private val logger: Logger = NoOpLogger,
 ) : ViewModel() {
 
@@ -134,6 +141,8 @@ class ShapeViewModel(
         editorViewModel = editorViewModel,
         rebuilder = ShapeElementRebuilder(),
         elementType = ShapeElement::class,
+        placement = placement,
+        cropGeometry = cropGeometry,
         scope = viewModelScope
     )
 
@@ -276,7 +285,7 @@ class ShapeViewModel(
             _drawingBoundaryBlock.value = null
             return
         }
-        val endpoint = ElementPagePlacement.drawingEndpoint(currentEMU, page) { end ->
+        val endpoint = placement.drawingEndpoint(currentEMU, page) { end ->
             current.style.lineStyle.shapeOutsetEmu(
                 shapeType = current.shapeType,
                 vertices = current.shapeType.createGeometry(current.start, end).vertices,
@@ -308,7 +317,7 @@ class ShapeViewModel(
      * 타입 수준에서 성립하지 않는다.
      *
      * 확정한 도형의 잉크 경계가 owner 페이지 밖이면(시작점이 선 잉크 돌출량 안쪽에서 시작) 페이지 안으로
-     * 평행 이동해 커밋한다([translatedIntoPage]) — 이미 안이면 같은 인스턴스다. 페이지를 찾지 못하면 옮기지
+     * 평행 이동해 커밋한다([ElementPageTranslation.translatedIntoPage]) — 이미 안이면 같은 인스턴스다. 페이지를 찾지 못하면 옮기지
      * 않는다.
      */
     fun commitShape() {
@@ -334,7 +343,7 @@ class ShapeViewModel(
                     style = live.style
                 )
                 val element = ownerPageRect(live.ownerPageId)
-                    ?.let { page -> built.translatedIntoPage(page) as ShapeElement }
+                    ?.let { page -> pageTranslation.translatedIntoPage(built, page) as ShapeElement }
                     ?: built
 
                 // EditorCommand.AddOverlay dispatch — Page.overlays 추가 + 격상 atomic transaction.

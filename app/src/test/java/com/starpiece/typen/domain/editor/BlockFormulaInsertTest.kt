@@ -19,6 +19,7 @@ import com.starpiece.typen.core.document.model.TextFormat
 import com.starpiece.typen.core.layout.model.CursorAffinity
 import com.starpiece.typen.domain.editor.fixtures.StubLayoutEngine
 import org.junit.Test
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
 
 /**
  * 블록 수식 넣기와 수식 내용 교체의 표시 형식 규칙(editor Spec §36 · ADR-0288).
@@ -65,7 +66,7 @@ class BlockFormulaInsertTest {
     /** 문단의 Run 열 — (텍스트, 표시 형식). */
     private fun Paragraph.shape() = runs.map { it.text to it.formula?.display }
 
-    private fun engine() = EditorEngineImpl(layoutEngine = StubLayoutEngine(), undoStack = DefaultUndoStack())
+    private fun engine() = EditorEngineImpl(layoutEngine = StubLayoutEngine(), undoStack = DefaultUndoStack(), pageTranslation = DefaultElementPageTranslation())
 
     private fun insert(document: Document, cursor: Cursor, selection: Selection = Selection.collapsed(cursor)) =
         engine().execute(document, cursor, selection, EditorCommand.InsertFormula(blockPiece, plain))

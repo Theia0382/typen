@@ -43,6 +43,9 @@ import com.starpiece.typen.core.document.testing.testImage
 import com.starpiece.typen.core.document.testing.testMedia
 import com.starpiece.typen.core.document.testing.testStroke
 import com.starpiece.typen.core.layout.testing.TestFormulaFonts
+import com.starpiece.typen.core.layout.DefaultElementPagePlacement
+import com.starpiece.typen.core.layout.crop.DefaultImageCropGeometry
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  * `ElementControllerSet.resolve` 를 실 [LayoutEngineImpl] 에 결합해, 손글씨(더 높은 겹침 층)가
@@ -82,10 +85,10 @@ class ElementControllerSetCandidateGuardTest : BaseTest() {
     }
 
     private fun shapeController(scope: kotlinx.coroutines.CoroutineScope) =
-        ElementTransformController(editorViewModel, ShapeElementRebuilder(), ShapeElement::class, scope)
+        ElementTransformController(editorViewModel, ShapeElementRebuilder(), ShapeElement::class, DefaultElementPagePlacement(), DefaultImageCropGeometry(), scope)
 
     private fun imageController(scope: kotlinx.coroutines.CoroutineScope) =
-        ElementTransformController(editorViewModel, ImageElementRebuilder(), ImageElement::class, scope)
+        ElementTransformController(editorViewModel, ImageElementRebuilder(), ImageElement::class, DefaultElementPagePlacement(), DefaultImageCropGeometry(), scope)
 
     /**
      * 결선 헬퍼 — 단언 줄과 분리된 유일한 결선 지점. [ElementControllerSet] 의 3-인자
@@ -101,7 +104,8 @@ class ElementControllerSetCandidateGuardTest : BaseTest() {
             textMeasurement = MockTextMeasurement(),
             lineBreaker = MockSingleLineBreaker(),
             cacheConfig = LayoutCacheConfig.default(),
-            formulaFonts = TestFormulaFonts
+            formulaFonts = TestFormulaFonts,
+            logger = NoOpLogger
         )
         return ElementControllerSet(
             shapeController(scope),

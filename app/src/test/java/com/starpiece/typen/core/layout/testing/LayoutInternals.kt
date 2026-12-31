@@ -6,6 +6,7 @@ import com.starpiece.typen.core.layout.ElementPagePlacement
 import com.starpiece.typen.core.layout.LayoutEngineImpl
 import com.starpiece.typen.core.layout.WallSlide
 import com.starpiece.typen.core.layout.model.PageBoundaryMetric
+import com.starpiece.typen.core.layout.DefaultElementPagePlacement
 
 /*
  * 레이아웃 엔진의 `internal` 중간 결과를 테스트에 읽기 전용으로 내준다 — 편집 엔진 · 줄바꿈 구현을 함께 돌리는 가드가 관측할 때
@@ -23,4 +24,4 @@ fun wallSlideBeforeMoveLimit(
     page: RectEMU,
     boundsAt: (Long, Long) -> RectEMU,
     previous: WallSlide?
-): WallSlide = ElementPagePlacement.wallSlideRule(dx, dy, reference, page, boundsAt, previous)
+): WallSlide = DefaultElementPagePlacement().wallSlideRule(dx, dy, reference, page, boundsAt, previous)

@@ -3,7 +3,6 @@ package com.starpiece.typen.presentation.compose.screens.layers
 import com.starpiece.typen.core.document.geometry.RectEMU
 import com.starpiece.typen.core.document.model.PageId
 import com.starpiece.typen.core.layout.model.RectPx
-import com.starpiece.typen.core.layout.pageLocalRectToContentPx
 import com.starpiece.typen.core.rendering.PageViewport
 
 /**
@@ -14,7 +13,7 @@ import com.starpiece.typen.core.rendering.PageViewport
  *
  * [pageViewports] 안에서 [pageId] 와 일치하는 [PageViewport] 를 찾아, 없으면 결과를 빈 list 로
  * 반환한다(page culling — viewport 밖 page 는 표시하지 않는다). 찾으면 [rects] 각각을 위치 계산
- * 권위 [pageLocalRectToContentPx] 로 그 page 의 [PageViewport.pageOriginContentPx] 위에 놓는다 —
+ * 권위 [RectPx.fromPageLocal] 로 그 page 의 [PageViewport.pageOriginContentPx] 위에 놓는다 —
  * 원점은 주축 누적 · 교차축 중심축 정렬이고, 축 사상은 원점 산출점의 몫이다.
  *
  * 본 함수를 `SelectionLayer.kt` 안이 아니라 전용 파일에 두는 것은 draw 책임과 분리된 순수 좌표
@@ -30,7 +29,7 @@ import com.starpiece.typen.core.rendering.PageViewport
  *
  * @see SelectionLayer
  * @see CursorLayer
- * @see pageLocalRectToContentPx
+ * @see RectPx.Companion.fromPageLocal
  */
 internal fun computePageLocalContentRects(
     pageId: PageId,
@@ -41,5 +40,5 @@ internal fun computePageLocalContentRects(
     val pageViewport = pageViewports.firstOrNull { it.page.id == pageId } ?: return emptyList()
     val origin = pageViewport.pageOriginContentPx
 
-    return rects.map { rect -> pageLocalRectToContentPx(rect, origin, dpi) }
+    return rects.map { rect -> RectPx.fromPageLocal(rect, origin, dpi) }
 }

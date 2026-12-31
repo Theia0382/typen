@@ -7,6 +7,7 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
 
 /**
  * 단위 테스트 — [com.starpiece.typen.domain.editor.engine.UndoHistory.undo] / [com.starpiece.typen.domain.editor.engine.UndoHistory.redo] 가 복원하는 selection 이
@@ -38,7 +39,7 @@ class EditorEngineImplUndoSelectionCollapseTest {
         stubLayoutEngine = StubLayoutEngine()
         // debounce 비활성화 (bufferWindowMs = 0) — 매 mutation 마다 별도 UndoStack entry 를 push.
         undoStack = DefaultUndoStack(bufferWindowMs = 0L)
-        engine = EditorEngineImpl(layoutEngine = stubLayoutEngine, undoStack = undoStack)
+        engine = EditorEngineImpl(layoutEngine = stubLayoutEngine, undoStack = undoStack, pageTranslation = DefaultElementPageTranslation())
     }
 
     @Test

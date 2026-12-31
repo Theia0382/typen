@@ -63,6 +63,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import com.starpiece.typen.core.document.testing.TestBodies
+import com.starpiece.typen.core.layout.DefaultElementPagePlacement
+import com.starpiece.typen.core.layout.crop.DefaultImageCropGeometry
 
 /**
  * `TextLongPress` 어댑터 결선 — 실 [EditorInputLayer] pointerInput pump 를
@@ -307,10 +309,10 @@ class TextLongPressExecuteGuardTest : BaseTest() {
         var onTapDispatchedCalls = 0
 
         val sc = ElementTransformController(
-            editorViewModel, ShapeElementRebuilder(), ShapeElement::class, controllerScope
+            editorViewModel, ShapeElementRebuilder(), ShapeElement::class, DefaultElementPagePlacement(), DefaultImageCropGeometry(), controllerScope
         )
         val ic = ElementTransformController(
-            editorViewModel, ImageElementRebuilder(), ImageElement::class, controllerScope
+            editorViewModel, ImageElementRebuilder(), ImageElement::class, DefaultElementPagePlacement(), DefaultImageCropGeometry(), controllerScope
         )
         sc.select(shape.id)
         val elementControllers = ElementControllerSet(
@@ -361,10 +363,10 @@ class TextLongPressExecuteGuardTest : BaseTest() {
         every { editorViewModel.document } returns MutableStateFlow(document).asStateFlow()
 
         val sc = ElementTransformController(
-            editorViewModel, ShapeElementRebuilder(), ShapeElement::class, controllerScope
+            editorViewModel, ShapeElementRebuilder(), ShapeElement::class, DefaultElementPagePlacement(), DefaultImageCropGeometry(), controllerScope
         )
         val ic = ElementTransformController(
-            editorViewModel, ImageElementRebuilder(), ImageElement::class, controllerScope
+            editorViewModel, ImageElementRebuilder(), ImageElement::class, DefaultElementPagePlacement(), DefaultImageCropGeometry(), controllerScope
         )
         sc.select(shape.id)
         var deselectShapeCalls = 0

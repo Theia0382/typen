@@ -26,6 +26,7 @@ import com.starpiece.typen.platform.logging.api.Logger
 import com.starpiece.typen.platform.logging.api.NoOpLogger
 import com.starpiece.typen.platform.logging.api.identityHex
 import com.starpiece.typen.core.document.validation.DocumentValidator
+import com.starpiece.typen.core.layout.ElementPageTranslation
 
 /**
  * Editor Spec §4 ~ §10 알고리즘의 표준 구현체 — 명령 실행 진입([execute])과 Undo 기록을 맡고, 명령
@@ -91,6 +92,7 @@ class EditorEngineImpl(
     private val logger: Logger = NoOpLogger,
     private val formulaTypesetter: FormulaTypesetter = UnavailableFormulaTypesetter(),
     validator: DocumentValidator = DocumentValidator.create(),
+    pageTranslation: ElementPageTranslation,
 ) : EditorEngine {
 
     /**
@@ -103,7 +105,7 @@ class EditorEngineImpl(
     private val selectionEditing = SelectionEditing(currentLayoutEngine, logger)
     private val selectionReplacer = SelectionReplacer(selectionEditing, textEditing, logger)
     private val cursorNavigation = CursorNavigation(currentLayoutEngine, logger, selectionEditing)
-    private val formatting = Formatting(currentLayoutEngine, formulaTypesetter, logger)
+    private val formatting = Formatting(currentLayoutEngine, formulaTypesetter, logger, pageTranslation)
     private val overlayEditing = OverlayEditing(currentLayoutEngine, logger)
     private val pageStructure = PageStructureEditing(currentLayoutEngine, logger, validator)
     private val history = UndoHistory(undoStack, currentLayoutEngine)

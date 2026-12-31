@@ -8,7 +8,6 @@ import com.starpiece.typen.core.document.body.BodyLookup
 import com.starpiece.typen.core.document.geometry.CoordinateSystem
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.Page
-import com.starpiece.typen.core.layout.PageSurfaceGeometry
 import com.starpiece.typen.core.layout.model.PointPx
 import com.starpiece.typen.core.rendering.ColorSpaceHint
 import com.starpiece.typen.core.rendering.PageViewport
@@ -24,6 +23,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
+import com.starpiece.typen.core.layout.ContainPlacement
 
 /**
  * Android Canvas 기반 [ThumbnailGenerator] 구현
@@ -129,7 +129,7 @@ class CanvasThumbnailGenerator(
      *    실효 치수(EMU). 방향 개념이 없다 — 가로 문서는 이미 `widthEmu > heightEmu` 로
      *    저장돼 있다.
      * 2. [CoordinateSystem.emuToPixel] — 위 extent 를 [stack] 의 DPI 로 px 환산.
-     * 3. [PageSurfaceGeometry.computeContainPlacement] — `marginFactor = 1f`(edge-to-edge)
+     * 3. [ContainPlacement.of] — `marginFactor = 1f`(edge-to-edge)
      *    로 표면 전체에 페이지를 무-clamp contain 배치.
      * 4. `canvas.translate(offsetXpx, offsetYpx)` → `canvas.scale(scale, scale)` 순으로
      *    적용한 뒤 파이프라인을 호출 — 이 두 호출로 이후 모든 page-local draw 가 표면 좌표로
@@ -179,7 +179,7 @@ class CanvasThumbnailGenerator(
             val pageSize = firstPage.pageSettings.pageSize
             val pageWidthPx = CoordinateSystem.emuToPixel(pageSize.widthEmu, dpi)
             val pageHeightPx = CoordinateSystem.emuToPixel(pageSize.heightEmu, dpi)
-            val placement = PageSurfaceGeometry.computeContainPlacement(
+            val placement = ContainPlacement.of(
                 surfaceWidthPx = width.toFloat(),
                 surfaceHeightPx = height.toFloat(),
                 pageWidthPx = pageWidthPx,

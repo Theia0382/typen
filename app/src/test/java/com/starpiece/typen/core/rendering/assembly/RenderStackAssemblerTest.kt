@@ -36,6 +36,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import com.starpiece.typen.core.layout.crop.DefaultImageCropGeometry
 
 /**
  * [RenderStackAssembler] 단위 테스트 — 조립 산출의 격리 · 폰트 해석기 주입 · 측정 풀의 역할 · 넘긴 비트맵 캐시의 결선을 본다.
@@ -64,7 +65,7 @@ class RenderStackAssemblerTest : BaseTest() {
     fun setUp() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         fontResolver = spyk(FontResolver(context.assets))
-        assembler = RenderStackAssembler(fontResolver = fontResolver, logger = NoOpLogger, formulaFonts = TestFormulaFonts, formulaRenderer = RecordingFormulaRenderer())
+        assembler = RenderStackAssembler(fontResolver = fontResolver, logger = NoOpLogger, formulaFonts = TestFormulaFonts, formulaRenderer = RecordingFormulaRenderer(), cropGeometry = DefaultImageCropGeometry())
     }
 
     @Test

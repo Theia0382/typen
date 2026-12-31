@@ -24,6 +24,8 @@ import com.starpiece.typen.domain.editor.TextFormatPatch
 import org.junit.Test
 import com.starpiece.typen.core.layout.engine.LineBreaker
 import com.starpiece.typen.core.layout.testing.TestFormulaFonts
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  * 표시 경계 보존(I-LE3) — 부모↔첫 자식 이음매 연속성 가드. 회귀 가드(pre-fix 도 GREEN) —
@@ -49,7 +51,8 @@ class LayoutEngineImplSeamConservationGuardTest {
         textMeasurement = textMeasurement,
         lineBreaker = breaker,
         cacheConfig = LayoutCacheConfig.default(),
-        formulaFonts = TestFormulaFonts
+        formulaFonts = TestFormulaFonts,
+        logger = NoOpLogger
     )
 
     /**
@@ -139,7 +142,7 @@ class LayoutEngineImplSeamConservationGuardTest {
         val textMeasurement = createFormatSensitiveMockTextMeasurement()
         val breaker = LineBreaker(textMeasurement, TestFormulaFonts)
         val engine = newEngine(breaker, textMeasurement)
-        val editorEngine = EditorEngineImpl(engine)
+        val editorEngine = EditorEngineImpl(engine, pageTranslation = DefaultElementPageTranslation())
 
         val p0 = LayoutEngineV2Fixtures.paragraph(text = "AB")
         val p1 = LayoutEngineV2Fixtures.paragraph(text = "CDEFGHIJKLMN")

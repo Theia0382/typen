@@ -28,6 +28,7 @@ import org.robolectric.RobolectricTestRunner
 import com.starpiece.typen.core.document.testing.testMedia
 import com.starpiece.typen.core.document.testing.testImage
 import com.starpiece.typen.core.document.testing.TestBodies
+import com.starpiece.typen.core.layout.crop.DefaultImageCropGeometry
 
 /**
  * 버그 X(본체 정지) 재발방지 가드 (AC2 제약1) — crop 편집-중 프리뷰([ImageRendererImpl.renderCropPreview])
@@ -260,7 +261,7 @@ class ImageRendererImplCropEditBodyFixedTest : BaseTest() {
     fun `pre-condition — 세 crop-drag 프레임이 production sourcePlacement 로 동일 source rect F 를 낳는다`() {
         val expectedF = RectEMU(0L, 0L, 914_400L, 914_400L)
         for (el in listOf(frameA, frameB, frameC)) {
-            val s = ImageCropGeometry.sourcePlacement(el.bounds, el.style.crop)
+            val s = DefaultImageCropGeometry().sourcePlacement(el.bounds, el.style.crop)
             val f = RectEMU(
                 s.origin.x.toLong(), s.origin.y.toLong(),
                 (s.origin.x + s.xAxis.x).toLong(), (s.origin.y + s.yAxis.y).toLong()

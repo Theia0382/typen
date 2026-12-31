@@ -20,6 +20,7 @@ import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 import com.starpiece.typen.core.document.testing.TestBodies
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
 
 /**
  * [EditorViewModel] + 실 [EditorEngineImpl] 통합 — Pending Format 이 소비된 뒤 이어치는
@@ -61,7 +62,7 @@ class EditorViewModelPendingFormatContinuationTest {
         val paragraphId = built.paragraphIds.first()
         val cursorAtOffset2 = Cursor(paragraphId, 2)
 
-        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine())
+        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), pageTranslation = DefaultElementPageTranslation())
         val viewModel = EditorViewModel(editorEngine = engine, initialDocument = built.document, initialBodies = TestBodies.store)
         viewModel.setDocument(built.document, cursorAtOffset2, Selection.collapsed(cursorAtOffset2))
 

@@ -8,9 +8,7 @@ import java.security.MessageDigest
  *
  * 쓰기(체크섬 산출)와 읽기(대조)가 모두 이 표기를 쓴다.
  */
-internal object TypenChecksum {
-
-    private const val ALGORITHM = "SHA-256"
+internal class TypenChecksum {
 
     /** 체크섬을 누적할 새 다이제스트. */
     fun newDigest(): MessageDigest = MessageDigest.getInstance(ALGORITHM)
@@ -20,4 +18,8 @@ internal object TypenChecksum {
 
     /** [bytes] 의 체크섬 표기. */
     fun of(bytes: ByteArray): String = of(newDigest().apply { update(bytes) })
+
+    private companion object {
+        const val ALGORITHM = "SHA-256"
+    }
 }

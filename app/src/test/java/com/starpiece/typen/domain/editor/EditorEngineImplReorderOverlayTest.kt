@@ -26,6 +26,7 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
 
 /**
  * 단위 테스트 — EditorEngineImpl 의 [EditorCommand.ReorderOverlay] 본문.
@@ -54,7 +55,7 @@ class EditorEngineImplReorderOverlayTest {
     fun setUp() {
         stubLayoutEngine = StubLayoutEngine()
         undoStack = DefaultUndoStack(bufferWindowMs = 0L)
-        engine = EditorEngineImpl(layoutEngine = stubLayoutEngine, undoStack = undoStack)
+        engine = EditorEngineImpl(layoutEngine = stubLayoutEngine, undoStack = undoStack, pageTranslation = DefaultElementPageTranslation())
     }
 
     // =================================================================================
@@ -236,7 +237,8 @@ class EditorEngineImplReorderOverlayTest {
         var nowMs = 1_000L
         val bufferedEngine = EditorEngineImpl(
             layoutEngine = stubLayoutEngine,
-            undoStack = DefaultUndoStack(bufferWindowMs = 800L, timeProvider = { nowMs })
+            undoStack = DefaultUndoStack(bufferWindowMs = 800L, timeProvider = { nowMs }),
+            pageTranslation = DefaultElementPageTranslation()
         )
         val builder = EditorEngineFixtures.singleParagraphDocument("Hello")
         val cursor0 = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 5)
@@ -261,7 +263,8 @@ class EditorEngineImplReorderOverlayTest {
         var nowMs = 1_000L
         val engine = EditorEngineImpl(
             layoutEngine = stubLayoutEngine,
-            undoStack = DefaultUndoStack(bufferWindowMs = 800L, timeProvider = { nowMs })
+            undoStack = DefaultUndoStack(bufferWindowMs = 800L, timeProvider = { nowMs }),
+            pageTranslation = DefaultElementPageTranslation()
         )
         val s1Id = ElementId("S1")
         val i1Id = ElementId("I1")

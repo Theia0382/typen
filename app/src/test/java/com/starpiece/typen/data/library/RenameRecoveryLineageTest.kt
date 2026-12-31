@@ -53,6 +53,9 @@ import com.starpiece.typen.core.document.body.BodyLookup
 import com.starpiece.typen.files.adapter.local.AndroidStorageFailureClassifier
 import com.starpiece.typen.testing.testFileManager
 import com.starpiece.typen.testing.testLibraryFiles
+import com.starpiece.typen.core.storage.serializer.typen.ContainerCodecs
+import com.starpiece.typen.core.storage.serializer.typen.DefaultFormatDetector
+import com.starpiece.typen.core.storage.serializer.typen.DefaultTypenImportInspector
 
 /**
  * 이름 변경과 복구 사이드카 계보 — 실 [LocalLibraryRepository] · 실 [SidecarRecoverySnapshotStore] ·
@@ -131,6 +134,8 @@ class RenameRecoveryLineageTest : BaseTest() {
             recoverySnapshotStore = recoveryStore,
             viewportAnchorStore = InMemoryViewportAnchorStore(),
             pageFlowAxisStore = InMemoryPageFlowAxisStore(),
+            formatDetector = DefaultFormatDetector(),
+            importInspector = DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs())
         )
     }
 

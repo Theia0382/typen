@@ -34,6 +34,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import com.starpiece.typen.core.document.testing.TestBodies
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
 
 /**
  * 실 `InputConnection` 이 조합 갱신을 호출마다 [ImeInputCoordinator] 에 전달하는 구간의 봉인
@@ -117,7 +118,8 @@ class ImeInputCoordinatorRealInputConnectionComposingTest : BaseTest() {
         }
         val realEngine = EditorEngineImpl(
             layoutEngine = stubLayoutEngine,
-            undoStack = DefaultUndoStack(bufferWindowMs = 0L)
+            undoStack = DefaultUndoStack(bufferWindowMs = 0L),
+            pageTranslation = DefaultElementPageTranslation()
         )
         viewModel = EditorViewModel(editorEngine = realEngine, initialDocument = built.document, initialBodies = TestBodies.store)
         coordinator = ImeInputCoordinator(

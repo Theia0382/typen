@@ -31,6 +31,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import com.starpiece.typen.core.layout.engine.LineBreaker
+import com.starpiece.typen.core.layout.crop.DefaultImageCropGeometry
 
 /**
  * [RenderStackAssembler.assembleIsolated] 가 laid-out [Document] 를 스택에 실어 반환함을 봉인하는
@@ -72,6 +73,7 @@ class RenderStackAssemblerRelayoutGuardTest : BaseTest() {
             logger = NoOpLogger,
             formulaFonts = TestFormulaFonts,
             formulaRenderer = RecordingFormulaRenderer(),
+            cropGeometry = DefaultImageCropGeometry()
         )
     }
 

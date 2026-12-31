@@ -41,6 +41,8 @@ import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 import com.starpiece.typen.core.document.body.BodyKeyInterner
 import com.starpiece.typen.core.document.body.ArrayStrokeLod
+import com.starpiece.typen.core.storage.serializer.typen.ContainerCodecs
+import com.starpiece.typen.core.storage.serializer.typen.v3.VarInt
 
 /**
  * 세션 · 세션 본문 저장소 테스트의 최소 3.0 컨테이너 — 페이지 둘(각 획 하나 — [create] 의 `twoStrokesOnA` 면 페이지 A 에 획
@@ -66,16 +68,16 @@ internal class SessionFixture(
     /** [document] 의 컨테이너를 [file] 에 쓴다 — 이미지 바이트 [mediaBytes], 페이지 A 본문 항목은 [corruptPageA] 면 1 B 손상. */
     fun write(file: File, mediaBytes: ByteArray, corruptPageA: Boolean = false): File {
         val entries = LinkedHashMap<String, ByteArray>()
-        entries[TypenV3Entries.pageStrokes(pageA.id)] = strokeEntry(
+        entries[TypenV3Entries().pageStrokes(pageA.id)] = strokeEntry(
             listOfNotNull(strokeA.raw to bodyA, strokeA2?.let { it.raw to bodyA2!! })
         )
-        entries[TypenV3Entries.pageStrokes(pageB.id)] = strokeEntry(listOf(strokeB.raw to bodyB))
+        entries[TypenV3Entries().pageStrokes(pageB.id)] = strokeEntry(listOf(strokeB.raw to bodyB))
         entries[media.raw] = mediaBytes
         val parts = entries.map { (name, bytes) ->
-            TypenPartEntry(name = name, type = "application/octet-stream", required = false, checksum = TypenChecksum.of(bytes))
+            TypenPartEntry(name = name, type = "application/octet-stream", required = false, checksum = TypenChecksum().of(bytes))
         }
         if (corruptPageA) {
-            val bytes = entries.getValue(TypenV3Entries.pageStrokes(pageA.id))
+            val bytes = entries.getValue(TypenV3Entries().pageStrokes(pageA.id))
             bytes[bytes.size - 1] = (bytes[bytes.size - 1].toInt() xor 0x01).toByte()
         }
         ZipOutputStream(FileOutputStream(file)).use { zip ->
@@ -95,8 +97,8 @@ internal class SessionFixture(
             json.decodeFromString(TypenManifest.serializer(), it.readBytes().decodeToString())
         }
         manifest.parts.forEach { checksums[it.name] = it.checksum }
-        val index = ContainerIndex.of(document, checksums) { ContainerSession.entrySizeIn(zip, it) }
-        val session = ContainerSession(file, zip, index, NoOpLogger)
+        val index = ContainerIndex.of(document, checksums, entries = TypenV3Entries()) { ContainerSession.entrySizeIn(zip, it) }
+        val session = ContainerSession(file, zip, index, ContainerCodecs(), NoOpLogger)
         return SessionBodyStore.forContainer(session, document.bodyKeys(), retainLoaded, NoOpLogger)
     }
 
@@ -128,9 +130,9 @@ internal class SessionFixture(
 
         /** 획 레코드 여럿을 담은 페이지 획 본문 항목. */
         fun strokeEntry(records: List<Pair<String, StrokeBody>>): ByteArray =
-            RecordEntryCodec.encode(
+            RecordEntryCodec(VarInt()).encode(
                 StrokeBodyCodec.MAGIC,
-                records.map { (keyRaw, body) -> RecordEntryCodec.Record(keyRaw, StrokeBodyCodec.encodePayload(body)) },
+                records.map { (keyRaw, body) -> RecordEntryCodec.Record(keyRaw, StrokeBodyCodec(VarInt()).encodePayload(body)) },
             )
 
         private fun stroke(id: String, key: StrokeBodyKey, body: StrokeBody) = StrokeElement(

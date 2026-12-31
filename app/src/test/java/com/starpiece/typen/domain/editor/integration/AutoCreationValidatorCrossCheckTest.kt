@@ -19,6 +19,8 @@ import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.domain.editor.fixtures.EditorEngineFixtures
 import org.junit.Test
 import com.starpiece.typen.core.layout.testing.TestFormulaFonts
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  * Auto-Creation (실 [LayoutEngineImpl] 구동) 산출물 × [DocumentValidator] 교차 검증.
@@ -59,7 +61,8 @@ class AutoCreationValidatorCrossCheckTest {
         textMeasurement = MockTextMeasurement(),
         lineBreaker = lineBreaker,
         cacheConfig = cacheConfig,
-        formulaFonts = TestFormulaFonts
+        formulaFonts = TestFormulaFonts,
+        logger = NoOpLogger
     )
 
     /** [LayoutEngineV2Fixtures.overflowDocument] 위임. */
@@ -109,7 +112,7 @@ class AutoCreationValidatorCrossCheckTest {
         val engine = newEngine()
         val (doc, pageId) = overflowDocument()
         val overflowed = engine.layoutDocument(doc)
-        val editorEngine = EditorEngineImpl(layoutEngine = engine)
+        val editorEngine = EditorEngineImpl(layoutEngine = engine, pageTranslation = DefaultElementPageTranslation())
         val parent = overflowed.pages.first { it.id == pageId } as PermanentPage
         // 비공허 사전 단언 — 픽스처의 fit 산식이 바뀌어 자식 chain 이 형성되지 않으면 이 가드는
         // "자식 0개 문서에 overlay 추가"를 검증하는 공허 가드로 조용히 전락한다. 경로 (a)/(b) 와

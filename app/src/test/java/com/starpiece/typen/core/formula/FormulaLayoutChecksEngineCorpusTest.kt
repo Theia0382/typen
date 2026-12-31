@@ -12,6 +12,7 @@ import com.starpiece.typen.core.formula.testing.HostFormulaFonts
 import com.starpiece.typen.platform.logging.api.Logger
 import io.mockk.mockk
 import org.junit.Test
+import com.starpiece.typen.core.formula.engine.FormulaRecordDecoder
 
 /**
  * 조판 결과 형상 검사([FormulaLayout.isWellFormed])가 실제 엔진의 정상 결과를 거르지 않는지 — 실제 typst 엔진(호스트용 네이티브 라이브러리)으로
@@ -24,7 +25,7 @@ import org.junit.Test
  */
 class FormulaLayoutChecksEngineCorpusTest {
 
-    private val typesetter = TypstFormulaTypesetter(HostFormulaFonts, mockk<Logger>(relaxed = true), 10_000, TypstNativeBinding)
+    private val typesetter = TypstFormulaTypesetter(HostFormulaFonts, mockk<Logger>(relaxed = true), 10_000, TypstNativeBinding(), FormulaRecordDecoder())
 
     private fun layout(source: String, display: FormulaDisplay): FormulaLayout {
         val result = typesetter.typeset(FormulaRequest(source, display, 22))

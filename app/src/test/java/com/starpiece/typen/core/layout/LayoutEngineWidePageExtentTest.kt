@@ -12,6 +12,7 @@ import com.starpiece.typen.core.layout.testing.MockSingleLineBreaker
 import com.starpiece.typen.core.layout.testing.MockTextMeasurement
 import org.junit.Test
 import com.starpiece.typen.core.layout.testing.TestFormulaFonts
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  * T27·T28 — wide 페이지가 줄바꿈 폭(contentArea)과 페이지 분할 높이(EphemeralPage chain 길이)
@@ -121,6 +122,7 @@ class LayoutEngineWidePageExtentTest {
         textMeasurement = MockTextMeasurement(),
         lineBreaker = lineBreaker,
         cacheConfig = cacheConfig,
-        formulaFonts = TestFormulaFonts
+        formulaFonts = TestFormulaFonts,
+        logger = NoOpLogger
     )
 }

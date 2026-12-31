@@ -10,6 +10,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
 
 /**
  * 단위 테스트 — [EditorCommand.SelectTextUnitAt] 의 `EditorEngineImpl` 실행부.
@@ -37,7 +38,7 @@ class EditorEngineImplSelectTextUnitAtTest {
     fun setUp() {
         stubLayoutEngine = StubLayoutEngine()
         undoStack = DefaultUndoStack()
-        engine = EditorEngineImpl(layoutEngine = stubLayoutEngine, undoStack = undoStack)
+        engine = EditorEngineImpl(layoutEngine = stubLayoutEngine, undoStack = undoStack, pageTranslation = DefaultElementPageTranslation())
     }
 
     // =================================================================================

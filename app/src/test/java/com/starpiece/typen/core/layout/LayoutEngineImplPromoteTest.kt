@@ -31,6 +31,7 @@ import com.starpiece.typen.core.layout.exception.PromotionFailureException
 import com.starpiece.typen.core.layout.testing.MockSingleLineBreaker
 import com.starpiece.typen.core.layout.testing.MockTextMeasurement
 import com.starpiece.typen.core.layout.testing.TestFormulaFonts
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  *   — `LayoutEngineImpl.promote` 6-step atomic transaction 단위 테스트.
@@ -79,7 +80,8 @@ class LayoutEngineImplPromoteTest {
         textMeasurement = MockTextMeasurement(),
         lineBreaker = MockSingleLineBreaker(),
         cacheConfig = LayoutCacheConfig.default(),
-        formulaFonts = TestFormulaFonts
+        formulaFonts = TestFormulaFonts,
+        logger = NoOpLogger
     )
 
     private fun runWith(text: String): Run = Run(

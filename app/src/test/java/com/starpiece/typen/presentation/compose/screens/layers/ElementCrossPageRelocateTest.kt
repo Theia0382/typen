@@ -60,6 +60,9 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.typen.core.layout.DefaultElementPagePlacement
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
+import com.starpiece.typen.core.layout.crop.DefaultImageCropGeometry
 
 /**
  * cross-page element 이동 통합 정합 가드 (relocate commit · 포인터 기준 페이지 전환).
@@ -180,7 +183,7 @@ class ElementCrossPageRelocateTest : BaseTest() {
         val command = ctx.dispatched.single()
 
         // dispatch 를 실 engine 에 적용해 relocate 결과를 봉인한다.
-        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine())
+        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), pageTranslation = DefaultElementPageTranslation())
         val cursor = Cursor(page1.flow.paragraphs.first().id, 0)
         val result = engine.execute(document, cursor, Selection.collapsed(cursor), command)
 
@@ -244,7 +247,7 @@ class ElementCrossPageRelocateTest : BaseTest() {
         ctx.controller.finishTransform()
         val command = ctx.dispatched.single()
         assertThat(command).isInstanceOf(EditorCommand.RelocateOverlay::class.java)
-        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine())
+        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), pageTranslation = DefaultElementPageTranslation())
         val cursor = Cursor(page1.flow.paragraphs.first().id, 0)
         val result = engine.execute(document, cursor, Selection.collapsed(cursor), command)
         assertThat(result.document.findOwnerPageId(shape.id)).isEqualTo(page2.id)
@@ -379,7 +382,7 @@ class ElementCrossPageRelocateTest : BaseTest() {
         assertThat(ctx.dispatched).hasSize(1)
         val command = ctx.dispatched.single()
 
-        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine())
+        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), pageTranslation = DefaultElementPageTranslation())
         val cursor = Cursor(page1.flow.paragraphs.first().id, 0)
         val result = engine.execute(document, cursor, Selection.collapsed(cursor), command)
 
@@ -424,7 +427,7 @@ class ElementCrossPageRelocateTest : BaseTest() {
         val visibleCenter = ctx.controller.rotationCenter()!!
         assertThat(visibleCenter.x).isEqualTo(1_200_000L)   // bounds.center.x + offset(0).
         assertThat(visibleCenter.y).isEqualTo(10_200_000L)  // bounds.center.y + offset(0).
-        val source = ImageCropGeometry.sourcePlacement(image.bounds, image.style.crop)
+        val source = DefaultImageCropGeometry().sourcePlacement(image.bounds, image.style.crop)
         val sourceCenterY = (source.origin.y + source.yAxis.y / 2).toLong()
         // off-center crop 판별력 — source rect 중심이 가시 중심과 실제로 다름(가드 teeth 확보).
         assertThat(abs(sourceCenterY - visibleCenter.y)).isGreaterThan(geomTolEmu)
@@ -462,7 +465,7 @@ class ElementCrossPageRelocateTest : BaseTest() {
         assertThat(ctx.dispatched).hasSize(1)
         val command = ctx.dispatched.single()
 
-        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine())
+        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), pageTranslation = DefaultElementPageTranslation())
         val cursor = Cursor(page1.flow.paragraphs.first().id, 0)
         val result = engine.execute(document, cursor, Selection.collapsed(cursor), command)
 
@@ -520,10 +523,10 @@ class ElementCrossPageRelocateTest : BaseTest() {
         every { editorViewModel.dispatch(capture(dispatched)) } answers { }
 
         val shapeSpy = spyk(
-            ElementTransformController(editorViewModel, ShapeElementRebuilder(), ShapeElement::class, scope)
+            ElementTransformController(editorViewModel, ShapeElementRebuilder(), ShapeElement::class, DefaultElementPagePlacement(), DefaultImageCropGeometry(), scope)
         )
         val imageSpy = spyk(
-            ElementTransformController(editorViewModel, ImageElementRebuilder(), ImageElement::class, scope)
+            ElementTransformController(editorViewModel, ImageElementRebuilder(), ImageElement::class, DefaultElementPagePlacement(), DefaultImageCropGeometry(), scope)
         )
         val underTest: ElementTransformController<*> = if (useImage) imageSpy else shapeSpy
         val set = ElementControllerSet(shapeSpy, imageSpy)

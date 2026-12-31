@@ -45,10 +45,37 @@ import kotlin.math.sin
  * 교차 · 안팎 판정의 외적은 Long 정수 산술이다(페이지 좌표 범위에서 넘치지 않는다). 거리는 Double 이고 결과는 Boolean 이라
  * 같은 입력은 같은 결과를 낸다. 타원 분할점은 각도 `2πk/N` 의 고정 산식이다.
  */
-internal object LassoHitTest {
+internal class LassoHitTest {
 
-    /** 타원 근사 다각형의 분할 수 — 반지름 대비 최대 오차 `1 − cos(π/N)` ≈ 0.12 %. */
-    const val ELLIPSE_SEGMENTS: Int = 64
+    private companion object {
+        /** 타원 근사 다각형의 분할 수 — 반지름 대비 최대 오차 `1 − cos(π/N)` ≈ 0.12 %. */
+        const val ELLIPSE_SEGMENTS: Int = 64
+
+        private fun cross(o: PointEMU, a: PointEMU, b: PointEMU): Long =
+            (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x)
+
+        private fun onSegment(p: PointEMU, a: PointEMU, b: PointEMU): Boolean =
+            minOf(a.x, b.x) <= p.x && p.x <= maxOf(a.x, b.x) && minOf(a.y, b.y) <= p.y && p.y <= maxOf(a.y, b.y)
+
+        private fun segmentsIntersect(a: PointEMU, b: PointEMU, c: PointEMU, d: PointEMU): Boolean {
+            val d1 = cross(c, d, a)
+            val d2 = cross(c, d, b)
+            val d3 = cross(a, b, c)
+            val d4 = cross(a, b, d)
+            if (((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))) return true
+            return (d1 == 0L && onSegment(a, c, d)) || (d2 == 0L && onSegment(b, c, d)) ||
+                (d3 == 0L && onSegment(c, a, b)) || (d4 == 0L && onSegment(d, a, b))
+        }
+
+        private fun pointToSegment(p: PointEMU, a: PointEMU, b: PointEMU): Double {
+            val dx = (b.x - a.x).toDouble()
+            val dy = (b.y - a.y).toDouble()
+            val lengthSq = dx * dx + dy * dy
+            if (lengthSq == 0.0) return hypot((p.x - a.x).toDouble(), (p.y - a.y).toDouble())
+            val t = (((p.x - a.x) * dx + (p.y - a.y) * dy) / lengthSq).coerceIn(0.0, 1.0)
+            return hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy))
+        }
+    }
 
     /**
      * [pageId] 페이지에서 [lasso] 에 걸친 후보 element 를 합성 순서로 돌려준다. 페이지가 없거나 EphemeralPage 이거나 올가미
@@ -208,30 +235,5 @@ internal object LassoHitTest {
                 pointToSegment(d, a, b)
             )
         }
-    }
-
-    private fun cross(o: PointEMU, a: PointEMU, b: PointEMU): Long =
-        (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x)
-
-    private fun onSegment(p: PointEMU, a: PointEMU, b: PointEMU): Boolean =
-        minOf(a.x, b.x) <= p.x && p.x <= maxOf(a.x, b.x) && minOf(a.y, b.y) <= p.y && p.y <= maxOf(a.y, b.y)
-
-    private fun segmentsIntersect(a: PointEMU, b: PointEMU, c: PointEMU, d: PointEMU): Boolean {
-        val d1 = cross(c, d, a)
-        val d2 = cross(c, d, b)
-        val d3 = cross(a, b, c)
-        val d4 = cross(a, b, d)
-        if (((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))) return true
-        return (d1 == 0L && onSegment(a, c, d)) || (d2 == 0L && onSegment(b, c, d)) ||
-            (d3 == 0L && onSegment(c, a, b)) || (d4 == 0L && onSegment(d, a, b))
-    }
-
-    private fun pointToSegment(p: PointEMU, a: PointEMU, b: PointEMU): Double {
-        val dx = (b.x - a.x).toDouble()
-        val dy = (b.y - a.y).toDouble()
-        val lengthSq = dx * dx + dy * dy
-        if (lengthSq == 0.0) return hypot((p.x - a.x).toDouble(), (p.y - a.y).toDouble())
-        val t = (((p.x - a.x) * dx + (p.y - a.y) * dy) / lengthSq).coerceIn(0.0, 1.0)
-        return hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy))
     }
 }

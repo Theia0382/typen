@@ -55,6 +55,8 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.typen.core.layout.DefaultElementPagePlacement
+import com.starpiece.typen.core.layout.crop.DefaultImageCropGeometry
 
 /**
  * crop 편집 drag 라우팅 가드 ([ElementDrag.dragTo] seam) — 실 [ViewportManagerImpl] resolver 를
@@ -210,10 +212,10 @@ class CropGestureRoutingTest : BaseTest() {
 
     private fun grabContext(scope: CoroutineScope): GrabContext {
         val imageSpy = spyk(
-            ElementTransformController(editorViewModel, ImageElementRebuilder(), ImageElement::class, scope)
+            ElementTransformController(editorViewModel, ImageElementRebuilder(), ImageElement::class, DefaultElementPagePlacement(), DefaultImageCropGeometry(), scope)
         )
         val shapeController =
-            ElementTransformController(editorViewModel, ShapeElementRebuilder(), com.starpiece.typen.core.document.model.ShapeElement::class, scope)
+            ElementTransformController(editorViewModel, ShapeElementRebuilder(), com.starpiece.typen.core.document.model.ShapeElement::class, DefaultElementPagePlacement(), DefaultImageCropGeometry(), scope)
         val set = ElementControllerSet(shapeController, imageSpy)
         val ctx = GrabContext(imageSpy, ElementDragDriver(set, viewportManager, dpi))
         // crop grab·cur 두 hit 점 캡처 — 라우팅 인자만 관측하고 산식 실행은 격리(just Runs —

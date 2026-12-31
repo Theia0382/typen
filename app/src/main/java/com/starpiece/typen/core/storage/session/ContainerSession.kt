@@ -18,6 +18,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.zip.ZipException
 import java.util.zip.ZipFile
+import com.starpiece.typen.core.storage.serializer.typen.ContainerCodecs
 
 /**
  * 열린 `.typen` 3.x 판 컨테이너 파일 하나 — `ZipFile` 핸들과 항목 색인.
@@ -27,11 +28,14 @@ import java.util.zip.ZipFile
  *
  * `ZipFile` 은 STORED 항목을 읽을 때 CRC 를 검사하지 않으므로 [readEntryVerified] 가 manifest 의 SHA-256 으로 직접 검증한다
  * ([readVerified]).
+ *
+ * @property codecs 이 컨테이너를 읽는 부호 부품 — 세션 본문 저장소가 획 항목을 풀고 저장 뒤 다시 열 때 쓴다.
  */
 internal class ContainerSession(
     val file: File,
     private val zip: ZipFile,
     val index: ContainerIndex,
+    val codecs: ContainerCodecs,
     private val logger: Logger,
 ) {
 
@@ -49,7 +53,7 @@ internal class ContainerSession(
      * @throws IOException 읽기 실패 · 이미 닫힌 경우.
      */
     fun readEntryVerified(name: String): ByteArray = borrow {
-        readVerified(zip, index.checksums, name) { entryReads.incrementAndGet() }
+        readVerified(zip, index.checksums, name, codecs.checksum) { entryReads.incrementAndGet() }
     }
 
     /** 항목 [name] 의 크기 · CRC-32 — 중앙 디렉터리 값. */
@@ -138,12 +142,19 @@ internal class ContainerSession(
 
         /**
          * [zip] 의 항목 [name] 을 읽어 [checksums](manifest 의 항목 → 체크섬)와 대조한다 — 3.x 판 컨테이너 항목 검증 읽기의 지점
-         * 하나(열기의 구조 · LOD 항목, 세션의 본문 항목). [onRead] 는 항목 바이트를 읽기 직전에 불린다.
+         * 하나(열기의 구조 · LOD 항목, 세션의 본문 항목). [onRead] 는 항목 바이트를 읽기 직전에 불린다. 체크섬 표기는 [checksum] 이
+         * 낸다.
          *
          * @throws CorruptedContainerException 항목 · 체크섬이 없거나, 압축 해제가 실패하거나, 체크섬이 맞지 않는 경우.
          * @throws IOException 그 밖의 읽기 실패.
          */
-        fun readVerified(zip: ZipFile, checksums: Map<String, String>, name: String, onRead: () -> Unit = {}): ByteArray {
+        fun readVerified(
+            zip: ZipFile,
+            checksums: Map<String, String>,
+            name: String,
+            checksum: TypenChecksum,
+            onRead: () -> Unit = {},
+        ): ByteArray {
             val expected = checksums[name]
                 ?: throw CorruptedContainerException("manifest 에 체크섬이 없는 항목입니다 (entry=$name)")
             val entry = zip.getEntry(name)
@@ -154,7 +165,7 @@ internal class ContainerSession(
             } catch (e: ZipException) {
                 throw CorruptedContainerException("항목을 읽지 못했습니다 (entry=$name)", e)
             }
-            val actual = TypenChecksum.of(bytes)
+            val actual = checksum.of(bytes)
             if (actual != expected) {
                 throw CorruptedContainerException("체크섬 불일치: $name (expected=$expected, actual=$actual)")
             }
@@ -166,17 +177,18 @@ internal class ContainerSession(
          * 본문 항목은 읽지 않는다(중앙 디렉터리 · manifest 만).
          *
          * @throws CorruptedContainerException manifest 를 읽지 못한 경우.
+         * @param codecs 새 세션의 부호 부품 — 색인의 획 항목 이름도 이것으로 짓는다
          * @param logger 세션 닫힘을 남기는 로깅 포트
          * @throws IOException 파일을 열지 못한 경우.
          */
-        fun openWritten(file: File, saved: Document, logger: Logger): ContainerSession {
+        fun openWritten(file: File, saved: Document, codecs: ContainerCodecs, logger: Logger): ContainerSession {
             val zip = ZipFile(file)
             try {
                 val manifestEntry = zip.getEntry(TypenFormat.MANIFEST_ENTRY_NAME)
                     ?: throw CorruptedContainerException("manifest.json 항목이 누락되었습니다 (file=${file.name})")
                 val manifest = TypenManifest.parse(manifestJson, zip.getInputStream(manifestEntry).use { it.readBytes() })
                 val checksums = manifest.parts.associate { it.name to it.checksum }
-                return ContainerSession(file, zip, ContainerIndex.of(saved, checksums) { entrySizeIn(zip, it) }, logger)
+                return ContainerSession(file, zip, ContainerIndex.of(saved, checksums, codecs.entries) { entrySizeIn(zip, it) }, codecs, logger)
             } catch (e: Throwable) {
                 zip.close()
                 throw e
@@ -209,12 +221,18 @@ internal class ContainerIndex(
         /**
          * [document] 가 그 컨테이너에 쓰인 모양대로의 색인 — 획 본문은 그 획 element 가 있는 페이지의 항목이다(writer 가 저장마다
          * 지금 페이지 소속대로 쓴다). 원본 항목마다 [sizeOf] 를 한 번 불러 크기를 둔다(보통 [ContainerSession.entrySizeIn]).
+         * 페이지의 획 항목 이름은 [entries] 가 짓는다.
          */
-        fun of(document: Document, checksums: Map<String, String>, sizeOf: (String) -> Long): ContainerIndex {
+        fun of(
+            document: Document,
+            checksums: Map<String, String>,
+            entries: TypenV3Entries,
+            sizeOf: (String) -> Long,
+        ): ContainerIndex {
             val strokes = HashMap<String, String>()
             val media = HashSet<String>()
             for (page in document.pages) {
-                val entry = TypenV3Entries.pageStrokes(page.id)
+                val entry = entries.pageStrokes(page.id)
                 for (element in page.overlays) {
                     when (element) {
                         is StrokeElement -> strokes[element.body.raw] = entry

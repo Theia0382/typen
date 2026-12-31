@@ -65,6 +65,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.starpiece.typen.core.layout.DefaultElementPagePlacement
+import com.starpiece.typen.core.layout.crop.DefaultImageCropGeometry
 
 /**
  * 입력 코루틴 취소 정리 — 제스처 도중 `pointerInput` key(여기서는 펜 설정)가 바뀌어 입력 코루틴이 다시 시작되면, 진행 중이던
@@ -255,8 +257,8 @@ class GestureCoroutineCancelCleanupTest : BaseTest() {
             val command = firstArg<EditorCommand>()
             if (command is EditorCommand.ReplaceOverlay || command is EditorCommand.RelocateOverlay) commits += command
         }
-        val shapes = ElementTransformController(editorViewModel, ShapeElementRebuilder(), ShapeElement::class, controllerScope)
-        val images = ElementTransformController(editorViewModel, ImageElementRebuilder(), ImageElement::class, controllerScope)
+        val shapes = ElementTransformController(editorViewModel, ShapeElementRebuilder(), ShapeElement::class, DefaultElementPagePlacement(), DefaultImageCropGeometry(), controllerScope)
+        val images = ElementTransformController(editorViewModel, ImageElementRebuilder(), ImageElement::class, DefaultElementPagePlacement(), DefaultImageCropGeometry(), controllerScope)
         val controllers = ElementControllerSet(
             shapes,
             images,

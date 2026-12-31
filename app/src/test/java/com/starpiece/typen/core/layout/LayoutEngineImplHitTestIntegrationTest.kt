@@ -26,6 +26,7 @@ import com.starpiece.typen.core.layout.testing.MockSingleLineBreaker
 import com.starpiece.typen.core.layout.testing.MockTextMeasurement
 import org.junit.Test
 import com.starpiece.typen.core.layout.testing.TestFormulaFonts
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  *    — `LayoutEngine.hitTestText` 통합 검증 테스트.
@@ -82,7 +83,8 @@ class LayoutEngineImplHitTestIntegrationTest {
         textMeasurement = MockTextMeasurement(),
         lineBreaker = MockSingleLineBreaker(),
         cacheConfig = LayoutCacheConfig.default(),
-        formulaFonts = TestFormulaFonts
+        formulaFonts = TestFormulaFonts,
+        logger = NoOpLogger
     )
 
     private fun runWith(text: String): Run = Run(

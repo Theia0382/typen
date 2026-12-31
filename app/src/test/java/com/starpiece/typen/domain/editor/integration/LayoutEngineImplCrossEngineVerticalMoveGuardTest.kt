@@ -24,6 +24,8 @@ import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.domain.editor.fixtures.caretOf
 import org.junit.Test
 import com.starpiece.typen.core.layout.testing.TestFormulaFonts
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  * 상하 이동의 세대 교차 가드(R2) + AC3(b) EMPTY entry 교차 격자 전진 종단 + 이음매 정합 종단
@@ -63,7 +65,8 @@ class LayoutEngineImplCrossEngineVerticalMoveGuardTest {
         textMeasurement = MockTextMeasurement(),
         lineBreaker = breaker,
         cacheConfig = LayoutCacheConfig.default(),
-        formulaFonts = TestFormulaFonts
+        formulaFonts = TestFormulaFonts,
+        logger = NoOpLogger
     )
 
     private fun moveCursor(goalXInContent: Long? = null) = EditorCommand.MoveCursor(
@@ -89,7 +92,7 @@ class LayoutEngineImplCrossEngineVerticalMoveGuardTest {
         )
         val unlaidDocument = LayoutEngineV2Fixtures.document(pages = listOf(page))
         val engineA = newLayoutEngine(breakerA)
-        val editorA = EditorEngineImpl(layoutEngine = engineA)
+        val editorA = EditorEngineImpl(layoutEngine = engineA, pageTranslation = DefaultElementPageTranslation())
         val laidOut = engineA.layoutDocument(unlaidDocument)
         val parent = laidOut.pages.first { it.id == page.id } as PermanentPage
         require(parent.ephemeralPageIds.isEmpty()) {
@@ -250,7 +253,7 @@ class LayoutEngineImplCrossEngineVerticalMoveGuardTest {
 
         return EmptyEntryChainFixture(
             document = chain.document,
-            editorB = EditorEngineImpl(layoutEngine = chain.engineB),
+            editorB = EditorEngineImpl(layoutEngine = chain.engineB, pageTranslation = DefaultElementPageTranslation()),
             engineB = chain.engineB,
             middleChild = chain.middleChild,
             lastChild = chain.lastChild,

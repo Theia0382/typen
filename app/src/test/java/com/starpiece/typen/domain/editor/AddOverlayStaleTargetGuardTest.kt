@@ -14,6 +14,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
 
 /**
  * `AddOverlay` 의 `Target.Page`(공급형) dangling 폴백 사다리(D3=A) 가드 — 순수 JVM,
@@ -52,7 +53,7 @@ class AddOverlayStaleTargetGuardTest {
         val staleId = PageId.generate()
         val newOverlay = EditorEngineFixtures.newStrokeOverlay()
         val logger = RecordingLogger()
-        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), logger = logger)
+        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), logger = logger, pageTranslation = DefaultElementPageTranslation())
 
         val result = engine.execute(
             document = builder.document,
@@ -96,7 +97,7 @@ class AddOverlayStaleTargetGuardTest {
         val staleId = PageId.generate()
         val newOverlay = EditorEngineFixtures.newStrokeOverlay()
         val logger = RecordingLogger()
-        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), logger = logger)
+        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), logger = logger, pageTranslation = DefaultElementPageTranslation())
 
         val result = engine.execute(
             document = builder.document,
@@ -133,7 +134,7 @@ class AddOverlayStaleTargetGuardTest {
         val selection = Selection.collapsed(cursor)
         val newOverlay = EditorEngineFixtures.newStrokeOverlay()
         val logger = RecordingLogger()
-        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), logger = logger)
+        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), logger = logger, pageTranslation = DefaultElementPageTranslation())
 
         val result = engine.execute(
             document = scenario.document,
@@ -179,7 +180,7 @@ class AddOverlayStaleTargetGuardTest {
         val staleId = PageId.generate()
         val newOverlay = EditorEngineFixtures.newStrokeOverlay()
         val logger = RecordingLogger()
-        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), logger = logger)
+        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), logger = logger, pageTranslation = DefaultElementPageTranslation())
 
         val result = engine.execute(
             document = document,
@@ -209,7 +210,7 @@ class AddOverlayStaleTargetGuardTest {
         )
         val selection = Selection.collapsed(cursor)
         val logger = RecordingLogger()
-        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), logger = logger)
+        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), logger = logger, pageTranslation = DefaultElementPageTranslation())
 
         val result = engine.execute(
             document = document,
@@ -237,7 +238,7 @@ class AddOverlayStaleTargetGuardTest {
         val selection = Selection.collapsed(cursor)
         val newOverlay = EditorEngineFixtures.newImageOverlay()
         val logger = RecordingLogger()
-        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), logger = logger)
+        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), logger = logger, pageTranslation = DefaultElementPageTranslation())
 
         val result = engine.execute(
             document = builder.document,

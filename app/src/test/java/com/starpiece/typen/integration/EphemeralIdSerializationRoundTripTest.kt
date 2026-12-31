@@ -17,6 +17,7 @@ import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import com.starpiece.typen.core.layout.testing.TestFormulaFonts
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  * 오버플로 자식 [com.starpiece.typen.core.document.model.EphemeralPage] id 안정화가
@@ -39,7 +40,8 @@ class EphemeralIdSerializationRoundTripTest : BaseTest() {
         textMeasurement = MockTextMeasurement(),
         lineBreaker = MockSingleLineBreaker(singleLineHeight = 50_000L),
         cacheConfig = LayoutCacheConfig.default(),
-        formulaFonts = TestFormulaFonts
+        formulaFonts = TestFormulaFonts,
+        logger = NoOpLogger
     )
 
     /** [LayoutEngineV2Fixtures.overflowDocument] 위임. */

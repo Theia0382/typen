@@ -31,9 +31,6 @@ import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.core.document.model.ShapeElement
 import com.starpiece.typen.core.document.model.StrokeElement
 import com.starpiece.typen.core.layout.model.PointPx
-import com.starpiece.typen.core.layout.pageLocalRectToContentPx
-import com.starpiece.typen.core.layout.pageLocalToContentPx
-import com.starpiece.typen.core.layout.screenLengthToContentPx
 import com.starpiece.typen.core.rendering.ImageRenderer
 import com.starpiece.typen.core.rendering.InputCoordinateResolver
 import com.starpiece.typen.core.rendering.PageViewport
@@ -43,6 +40,8 @@ import com.starpiece.typen.core.rendering.StrokeRenderer
 import com.starpiece.typen.core.rendering.toMediaRectF
 import com.starpiece.typen.core.rendering.util.ElementChromeColors
 import com.starpiece.typen.presentation.compose.screens.model.ElementHandleMetrics
+import com.starpiece.typen.core.layout.TransformState
+import com.starpiece.typen.core.layout.model.RectPx
 
 /**
  * 올가미 선 · 묶음 경계 점선의 화면 dp 규격 — 화면 배율과 무관하게 같은 굵기 · 간격으로 보인다. 선 두께는 element 선택
@@ -71,9 +70,9 @@ internal data class LassoDashChrome(val strokeWidthPx: Float, val dashPx: Float,
 /** [LassoChromeMetrics] · 선택 테두리 두께를 이 [density] 로 px 화한 뒤 [scale] 로 역보정한다 — 화면에서 dp 크기로 고정된다. */
 internal fun lassoDashChrome(density: Density, scale: Float): LassoDashChrome = with(density) {
     LassoDashChrome(
-        strokeWidthPx = screenLengthToContentPx(ElementHandleMetrics.BOUNDS_BORDER_STROKE_WIDTH_DP.dp.toPx(), scale),
-        dashPx = screenLengthToContentPx(LassoChromeMetrics.DASH_DP.dp.toPx(), scale),
-        gapPx = screenLengthToContentPx(LassoChromeMetrics.GAP_DP.dp.toPx(), scale)
+        strokeWidthPx = TransformState.screenLengthToContentPx(ElementHandleMetrics.BOUNDS_BORDER_STROKE_WIDTH_DP.dp.toPx(), scale),
+        dashPx = TransformState.screenLengthToContentPx(LassoChromeMetrics.DASH_DP.dp.toPx(), scale),
+        gapPx = TransformState.screenLengthToContentPx(LassoChromeMetrics.GAP_DP.dp.toPx(), scale)
     )
 }
 
@@ -116,7 +115,7 @@ internal fun movingBundleIds(selection: BundleSelection?, movePreview: BundleMov
  * 전환이면 변위에 든 원점 차가 두 원점의 차와 상쇄된다.
  */
 internal fun bundleLayerTranslationPx(offsetEmu: PointEMU, ownerOrigin: PointPx, sourceOrigin: PointPx, dpi: Float): PointPx =
-    pageLocalToContentPx(offsetEmu, ownerOrigin, dpi) - sourceOrigin
+    PointPx.fromPageLocal(offsetEmu, ownerOrigin, dpi) - sourceOrigin
 
 /**
  * 올가미 묶음 선택 층 — 고른 element 마다 되돌림 강조와 같은 형상 · 색(피크 알파 고정 — 페이드 없음)과, 합집합 잉크 경계의
@@ -231,7 +230,7 @@ internal fun LassoSelectionLayer(
         }
         Canvas(Modifier.fillMaxSize().graphicsLayer(translation)) {
             val bounds = inkBounds ?: return@Canvas
-            val rect = pageLocalRectToContentPx(bounds, sourceOrigin, dpi)
+            val rect = RectPx.fromPageLocal(bounds, sourceOrigin, dpi)
             applyDash(borderPaint, lassoDashChrome(density, scaleProvider()))
             drawIntoCanvas { composeCanvas ->
                 composeCanvas.nativeCanvas.drawRect(rect.left, rect.top, rect.right, rect.bottom, borderPaint)

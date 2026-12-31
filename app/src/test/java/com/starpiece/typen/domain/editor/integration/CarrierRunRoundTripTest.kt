@@ -28,6 +28,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
 
 /**
  * 빈 문단 문자 서식 carrier(zero-length Run)의 `.typen` 직렬화 round-trip 가드 (guard-first).
@@ -56,7 +57,7 @@ class CarrierRunRoundTripTest : BaseTest() {
         val builder = EditorEngineFixtures.multiRunParagraphForSplit(listOf("Hello" to customFormat))
         val cursor = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 5)
         val selection = Selection.collapsed(cursor)
-        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine())
+        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), pageTranslation = DefaultElementPageTranslation())
 
         val result = engine.execute(
             document = builder.document,

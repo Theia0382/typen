@@ -26,7 +26,7 @@ class FormulaRecordDecoderTest {
 
     private val key = FormulaLayoutKey("s".repeat(64), FormulaDisplay.INLINE, 22, "f".repeat(64), "typst 0.15.1")
 
-    private fun failure(record: ByteArray) = FormulaRecordDecoder.decode(record, key) as FormulaTypesetResult.Failure
+    private fun failure(record: ByteArray) = FormulaRecordDecoder().decode(record, key) as FormulaTypesetResult.Failure
 
     @Test
     fun `glyph record becomes a layout in EMU`() {
@@ -37,7 +37,7 @@ class FormulaRecordDecoderTest {
             .u16(3570).f64(0.0).f64(0.0)
             .bytes()
 
-        assertThat(FormulaRecordDecoder.decode(record, key)).isEqualTo(
+        assertThat(FormulaRecordDecoder().decode(record, key)).isEqualTo(
             FormulaTypesetResult.Success(
                 FormulaLayout(
                     advance = 79_908, // 6.292 × 12,700 = 79,908.4
@@ -63,7 +63,7 @@ class FormulaRecordDecoderTest {
             .u32(2).f64(1.0).f64(0.5).f64(0.25) // dash 2 개 · phase
             .bytes()
 
-        val layout = (FormulaRecordDecoder.decode(record, key) as FormulaTypesetResult.Success).layout
+        val layout = (FormulaRecordDecoder().decode(record, key) as FormulaTypesetResult.Success).layout
         assertThat(layout.items).containsExactly(
             FormulaItem.Shape(
                 x = 13_970, y = -34_925,
@@ -98,7 +98,7 @@ class FormulaRecordDecoderTest {
             .u8(1).u8(1).f64(2.0).u8(1).u32(0xFF102030L).u32(1).u16(3).f64(0.0).f64(-1.0)
             .bytes()
 
-        val layout = (FormulaRecordDecoder.decode(record, key) as FormulaTypesetResult.Success).layout
+        val layout = (FormulaRecordDecoder().decode(record, key) as FormulaTypesetResult.Success).layout
         assertThat(layout.items).containsExactly(
             FormulaItem.Group(
                 transform = FormulaTransform(0.0, 1.0, -1.0, 0.0, 25_400, 38_100),
@@ -148,7 +148,7 @@ class FormulaRecordDecoderTest {
             *le(1.0), *le(0.5), *le(0.25),
             1, 0, 0, 0, 1, 1, *le(2.0), 1, 0x30, 0x20, 0x10, 0xFF.toByte(), 1, 0, 0, 0, 3, 0, *le(0.0), *le(-1.0),
         )
-        assertThat((FormulaRecordDecoder.decode(layoutBytes, key) as FormulaTypesetResult.Success).layout).isEqualTo(
+        assertThat((FormulaRecordDecoder().decode(layoutBytes, key) as FormulaTypesetResult.Success).layout).isEqualTo(
             FormulaLayout(
                 advance = 12_700, ascent = 6_350, descent = 3_175,
                 items = listOf(FormulaItem.Glyphs(FormulaFont.TEXT, 25_400, listOf(3), listOf(0L), listOf(-12_700L), FormulaPaint.Solid(0xFF102030.toInt()))),
@@ -182,7 +182,7 @@ class FormulaRecordDecoderTest {
             // 자식 도형: 원점 (0, 0) · 사각형 1 × 2 · 채움 단색 0xFF102030 · 채움 규칙 1 · 선 없음
             2, *le(0.0), *le(0.0), 2, *le(1.0), *le(2.0), 1, 1, 0x30, 0x20, 0x10, 0xFF.toByte(), 1, 0,
         )
-        assertThat((FormulaRecordDecoder.decode(bytes, key) as FormulaTypesetResult.Success).layout.items).containsExactly(
+        assertThat((FormulaRecordDecoder().decode(bytes, key) as FormulaTypesetResult.Success).layout.items).containsExactly(
             FormulaItem.Shape(
                 x = 12_700, y = -25_400,
                 geometry = FormulaGeometry.Line(dx = 38_100, dy = 0),

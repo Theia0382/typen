@@ -38,6 +38,7 @@ import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import com.starpiece.typen.core.layout.crop.DefaultImageCropGeometry
 
 /**
  * [PdfExporterImpl] 실 디바이스/에뮬레이터 검증.
@@ -99,6 +100,7 @@ class PdfExporterInstrumentedTest {
             logger = NoOpLogger,
             formulaFonts = object : FormulaFontIdentity { override val fontDigest: String = "instrumented-formula-font" },
             formulaRenderer = FormulaRendererImpl(FormulaGlyphFonts(context.assets)),
+            cropGeometry = DefaultImageCropGeometry()
         )
         // 내보내기마다 조립 함수가 격리 스택을 만든다
         exporter = PdfExporterImpl(

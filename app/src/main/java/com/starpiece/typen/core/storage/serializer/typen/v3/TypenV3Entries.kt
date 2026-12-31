@@ -14,13 +14,7 @@ import com.starpiece.typen.core.document.body.BodyKey
  * | 이미지 원본 | `media/img-{UUID}.{ext}` (2.x 와 같음 — 원본 키 이름. 규칙의 정의 · 발급은 domain 의 `BodyKey.newMedia`) |
  * | 이미지 LOD | `lod/img-{UUID}.{ext}.webp` — media 이름의 파일 부분에 `.webp` 를 붙인다(원래 확장자를 남겨 media 이름과 1:1) |
  */
-internal object TypenV3Entries {
-
-    private const val PAGES_PREFIX = "pages/"
-    private const val STROKES_SUFFIX = "/strokes"
-    private const val LOD_SUFFIX = "/lod"
-    private const val IMAGE_LOD_PREFIX = "lod/"
-    private const val IMAGE_LOD_SUFFIX = ".webp"
+internal class TypenV3Entries {
 
     /** 페이지 [pageId] 의 획 원본 항목 이름. */
     fun pageStrokes(pageId: PageId): String = "$PAGES_PREFIX${pageId.raw}$STROKES_SUFFIX"
@@ -44,5 +38,17 @@ internal object TypenV3Entries {
             "image reference key must start with ${TypenFormat.MEDIA_DIRECTORY_PREFIX}: $referenceKey"
         }
         return IMAGE_LOD_PREFIX + referenceKey.removePrefix(TypenFormat.MEDIA_DIRECTORY_PREFIX) + IMAGE_LOD_SUFFIX
+    }
+
+    private companion object {
+        const val PAGES_PREFIX = "pages/"
+
+        const val STROKES_SUFFIX = "/strokes"
+
+        const val LOD_SUFFIX = "/lod"
+
+        const val IMAGE_LOD_PREFIX = "lod/"
+
+        const val IMAGE_LOD_SUFFIX = ".webp"
     }
 }

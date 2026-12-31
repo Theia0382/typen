@@ -27,6 +27,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import com.starpiece.typen.core.layout.engine.LineBreaker
 import com.starpiece.typen.core.layout.testing.TestFormulaFonts
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  * 실 [LayoutEngineImpl] + 실 [TextRendererImpl] 을 [DefaultPageRenderer] 로 묶어 그렸을 때 문단 정렬 · 첫 줄
@@ -87,7 +88,7 @@ class ParagraphAlignmentRenderGuardTest : BaseTest() {
 
     /** 문단을 그려 첫 drawText 의 (x, y) 를 돌려준다. */
     private fun drawFirstText(paragraph: Paragraph): Pair<Float, Float> {
-        val engine = LayoutEngineImpl(MockTextMeasurement(), LineBreaker(MockTextMeasurement(), TestFormulaFonts), formulaFonts = TestFormulaFonts)
+        val engine = LayoutEngineImpl(MockTextMeasurement(), LineBreaker(MockTextMeasurement(), TestFormulaFonts), formulaFonts = TestFormulaFonts, logger = NoOpLogger)
         val renderer = DefaultPageRenderer(
             layoutEngine = engine,
             textRenderer = TextRendererImpl(rasterPoolFor = { paintPool }, formulaRenderer = RecordingFormulaRenderer()),

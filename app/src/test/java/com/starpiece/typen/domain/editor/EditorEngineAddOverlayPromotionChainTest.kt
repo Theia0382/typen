@@ -12,6 +12,8 @@ import com.starpiece.typen.core.layout.testing.MockTextMeasurement
 import com.starpiece.typen.domain.editor.fixtures.EditorEngineFixtures
 import org.junit.Test
 import com.starpiece.typen.core.layout.testing.TestFormulaFonts
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  * `EphemeralPage` 에 [EditorCommand.AddOverlay] 를 dispatch 했을 때 [EditorEngineImpl] 의
@@ -39,7 +41,8 @@ class EditorEngineAddOverlayPromotionChainTest {
         textMeasurement = MockTextMeasurement(),
         lineBreaker = MockSingleLineBreaker(singleLineHeight = 50_000L),
         cacheConfig = LayoutCacheConfig.default(),
-        formulaFonts = TestFormulaFonts
+        formulaFonts = TestFormulaFonts,
+        logger = NoOpLogger
     )
 
     @Test
@@ -47,7 +50,7 @@ class EditorEngineAddOverlayPromotionChainTest {
         val layoutEngine = newLayoutEngine()
         val (doc, pageId) = LayoutEngineV2Fixtures.overflowDocument()
         val overflowed = layoutEngine.layoutDocument(doc)
-        val editorEngine = EditorEngineImpl(layoutEngine = layoutEngine)
+        val editorEngine = EditorEngineImpl(layoutEngine = layoutEngine, pageTranslation = DefaultElementPageTranslation())
 
         val parentBefore = overflowed.pages.first { it.id == pageId } as PermanentPage
         // 단언 1 — 사전: 2 자식 chain 형성 (isNotEmpty() 약점 대체 — 기존 가드는 fixture

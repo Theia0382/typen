@@ -74,6 +74,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
 
 /**
  * 실 production [EditorCanvas] 를 호스팅해 스포이드 그림 provider 의 등록 결선
@@ -380,7 +381,7 @@ class EditorCanvasColorSnapshotProviderTest : BaseTest() {
         )
         val document = Document(id = base.id, pages = listOf(withOverlays), metadata = null)
         val viewModel = EditorViewModel(
-            editorEngine = EditorEngineImpl(layoutEngine = StubLayoutEngine()),
+            editorEngine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), pageTranslation = DefaultElementPageTranslation()),
             initialDocument = document,
             initialBodies = bodies,
         )
@@ -401,7 +402,7 @@ class EditorCanvasColorSnapshotProviderTest : BaseTest() {
         )
         val document = Document(id = base.id, pages = listOf(withStroke), metadata = null)
         val viewModel = EditorViewModel(
-            editorEngine = EditorEngineImpl(layoutEngine = StubLayoutEngine()),
+            editorEngine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), pageTranslation = DefaultElementPageTranslation()),
             initialDocument = document,
             initialBodies = bodies,
         )

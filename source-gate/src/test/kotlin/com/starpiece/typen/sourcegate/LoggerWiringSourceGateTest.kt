@@ -20,7 +20,7 @@ import java.io.File
  * 2. main 소스에서 그 클래스를 생성하는 호출(완전한 이름 접두 포함)은 모두 최상위 인자로 `logger =` 를 넘긴다
  * 3. 그 호출이 di 패키지 안에 있으면 넘기는 값이 `get()` 또는 `get<Logger>()` 다
  *
- * 포함 leg 는 data 저장소 · 직렬화기 · 파일 연산 8개와 손글씨 · 도형 · 이미지 ViewModel 3개를 수기 리터럴로 적어, 집합
+ * 포함 leg 는 data 저장소 6개와 손글씨 · 도형 · 이미지 ViewModel 3개를 수기 리터럴로 적어, 집합
  * 탐색이 그들을 실제로 잡는지 확인한다 — 탐색이 형태를 놓치면 본 단언이 빈 집합 위에서 공허하게 통과하기 때문이다.
  *
  * # 빌드 결선
@@ -52,11 +52,10 @@ class LoggerWiringSourceGateTest {
     }
 
     @Test
-    fun `포함 - data 저장소 · 직렬화기와 손글씨 · 도형 · 이미지 ViewModel 이 집합에 든다`() {
+    fun `포함 - data 저장소와 손글씨 · 도형 · 이미지 ViewModel 이 집합에 든다`() {
         assertWithMessage("생성자에 logger: Logger = NoOpLogger 를 가진 클래스 집합")
             .that(loggerDefaultClasses)
             .containsAtLeast(
-                "TypenDocumentSerializer",
                 "LibraryIndexStore",
                 "MarkerFileSaveFailureStore",
                 "SidecarRecoverySnapshotStore",

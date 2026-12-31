@@ -33,6 +33,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.starpiece.typen.core.layout.crop.DefaultImageCropGeometry
 
 /**
  * 원본 디코드가 메모리 부족일 때 [ImageRendererImpl] 의 매체별 처분.
@@ -167,7 +168,7 @@ class ImageRendererImplOutOfMemoryTest : BaseTest() {
     }
 
     private fun render(target: RenderTarget, canvas: Canvas) {
-        val renderer = ImageRendererImpl(imageBitmapCache = cache)
+        val renderer = ImageRendererImpl(imageBitmapCache = cache, cropGeometry = DefaultImageCropGeometry())
         renderer.render(canvas, imageElement, RenderMediaContext(target = target, dpi = dpi, bodies = TestBodies.store))
     }
 

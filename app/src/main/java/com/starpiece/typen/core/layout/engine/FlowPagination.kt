@@ -326,7 +326,7 @@ internal class FlowPagination(private val metrics: PageLayoutMetrics) {
         val reusePool: List<PageId> = page.ephemeralPageIds
         var reuseCursor = 0
 
-        while (compareTuple(remainingStartPara, remainingStartChar, flowEndPara, flowEndChar) < 0) {
+        while (PageLayoutMetrics.compareTuple(remainingStartPara, remainingStartChar, flowEndPara, flowEndChar) < 0) {
             // EphemeralPage 의 contentArea 는 부모 PermanentPage 의 pageSettings 사본 (I-EP2)
             // 으로부터 계산 — 본 단순 케이스에서는 동일 contentArea.
             val childContentArea = metrics.computeContentArea(page.pageSettings)
@@ -341,7 +341,7 @@ internal class FlowPagination(private val metrics: PageLayoutMetrics) {
 
             // I-LE1: 사전적 단조 증가 검증 — (childEnd) > (remainingStart). 동등 (childEnd ==
             // remainingStart) 이면 viewport 가 단 1 line / 1 paragraph 도 수용 못 함 → 무한 루프.
-            if (compareTuple(
+            if (PageLayoutMetrics.compareTuple(
                     childEndPara, childEndChar,
                     remainingStartPara, remainingStartChar
                 ) <= 0

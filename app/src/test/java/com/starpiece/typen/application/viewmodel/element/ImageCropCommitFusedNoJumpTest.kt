@@ -49,6 +49,8 @@ import org.robolectric.RobolectricTestRunner
 import com.starpiece.typen.core.document.testing.testMedia
 import com.starpiece.typen.core.document.testing.testImage
 import com.starpiece.typen.core.document.testing.TestBodies
+import com.starpiece.typen.core.layout.DefaultElementPagePlacement
+import com.starpiece.typen.core.layout.crop.DefaultImageCropGeometry
 
 /**
  * crop 커밋 관통 fused end-to-end 무점프 가드 (AC2 제약3, within-session) — `enterCropMode →
@@ -151,7 +153,9 @@ class ImageCropCommitFusedNoJumpTest : BaseTest() {
             editorViewModel = editorViewModel,
             rebuilder = ImageElementRebuilder(),
             elementType = ImageElement::class,
-            scope = scope
+            scope = scope,
+            placement = DefaultElementPagePlacement(),
+            cropGeometry = DefaultImageCropGeometry()
         )
 
     private fun baseElement(): ImageElement = testImage(
@@ -200,7 +204,7 @@ class ImageCropCommitFusedNoJumpTest : BaseTest() {
         val bitmap = Bitmap.createBitmap(100, 80, Bitmap.Config.ARGB_8888)
         every { cache.get(any(), any()) } returns bitmap
         every { cache.screenOriginal(any(), any(), any()) } returns ScreenOriginal.Ready(bitmap)
-        return ImageRendererImpl(imageBitmapCache = cache)
+        return ImageRendererImpl(imageBitmapCache = cache, cropGeometry = DefaultImageCropGeometry())
     }
 
     private fun mediaContext() = RenderMediaContext(

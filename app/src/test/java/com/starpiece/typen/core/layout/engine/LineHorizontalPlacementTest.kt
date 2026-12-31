@@ -11,6 +11,7 @@ import com.starpiece.typen.core.layout.model.LineSegment
 import com.starpiece.typen.core.layout.model.ParagraphLineLayout
 import org.junit.Test
 import com.starpiece.typen.core.layout.testing.lineSegment
+import com.starpiece.typen.core.layout.JustifyUnits
 
 /**
  * [LineHorizontalPlacement.place] — 줄 시작 X · 양쪽 정렬 간격의 산식.
@@ -42,7 +43,7 @@ class LineHorizontalPlacementTest {
         ParagraphLineLayout(paragraphId = "p", lines = lines.toList(), totalHeight = 50_000L * lines.size)
 
     private fun place(layout: ParagraphLineLayout, alignment: TextAlignment, firstLineIndent: Long = 0L) =
-        LineHorizontalPlacement.place(layout, ParagraphFormat(alignment = alignment, firstLineIndent = firstLineIndent), contentWidth)
+        LineHorizontalPlacement(JustifyUnits()).place(layout, ParagraphFormat(alignment = alignment, firstLineIndent = firstLineIndent), contentWidth)
 
     @Test
     fun `left starts at zero`() {
@@ -60,7 +61,7 @@ class LineHorizontalPlacementTest {
     @Test
     fun `center halves an odd slack by integer division`() {
         // 본문 10,001 · 5 글자(5,000): slack 5,001 / 2 = 2,500
-        val placed = LineHorizontalPlacement.place(
+        val placed = LineHorizontalPlacement(JustifyUnits()).place(
             layoutOf(line(0, "abcde")),
             ParagraphFormat(alignment = TextAlignment.CENTER),
             10_001L
@@ -117,7 +118,7 @@ class LineHorizontalPlacementTest {
     @Test
     fun `justify drops the integer division remainder`() {
         // 본문 9,000 · 첫 줄 4 글자: slack 5,000 / 3 = 1,666, visualWidth 4,000 + 4,998 = 8,998
-        val placed = LineHorizontalPlacement.place(
+        val placed = LineHorizontalPlacement(JustifyUnits()).place(
             layoutOf(line(0, "가나다라"), line(1, "마")),
             ParagraphFormat(alignment = TextAlignment.JUSTIFY),
             9_000L

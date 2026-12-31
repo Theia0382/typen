@@ -30,6 +30,7 @@ import org.junit.Before
 import org.junit.Test
 import com.starpiece.typen.core.document.testing.TestBodies
 import com.starpiece.typen.platform.logging.api.Logger
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
 
 /**
  * [EditorViewModel.applyResult] 의 IME 관련 dispatch outcome 관측성 채록(OL-1~3) 가드.
@@ -67,7 +68,8 @@ class EditorViewModelImeOutcomeLoggingTest {
  val layoutEngine = StubLayoutEngine()
  val engine = EditorEngineImpl(
  layoutEngine = layoutEngine,
- undoStack = DefaultUndoStack(bufferWindowMs = 0L)
+ undoStack = DefaultUndoStack(bufferWindowMs = 0L),
+ pageTranslation = DefaultElementPageTranslation()
  )
  val vm = EditorViewModel(
  editorEngine = engine,
@@ -106,7 +108,8 @@ class EditorViewModelImeOutcomeLoggingTest {
  val fixture = EditorEngineFixtures.singlePagePhraseDocument(listOf("가", "", "나"))
  val engine = EditorEngineImpl(
  layoutEngine = StubLayoutEngine(),
- undoStack = DefaultUndoStack(bufferWindowMs = 0L)
+ undoStack = DefaultUndoStack(bufferWindowMs = 0L),
+ pageTranslation = DefaultElementPageTranslation()
  )
  val vm = EditorViewModel(
  editorEngine = engine,
@@ -134,7 +137,8 @@ class EditorViewModelImeOutcomeLoggingTest {
  val fixture = EditorEngineFixtures.singlePagePhraseDocument(listOf("가", "", "나"))
  val engine = EditorEngineImpl(
  layoutEngine = StubLayoutEngine(),
- undoStack = DefaultUndoStack(bufferWindowMs = 0L)
+ undoStack = DefaultUndoStack(bufferWindowMs = 0L),
+ pageTranslation = DefaultElementPageTranslation()
  )
  val vm = EditorViewModel(
  editorEngine = engine,
@@ -164,7 +168,8 @@ class EditorViewModelImeOutcomeLoggingTest {
  val fixture = EditorEngineFixtures.singlePagePhraseDocument(listOf("가", "", "나"))
  val engine = EditorEngineImpl(
  layoutEngine = StubLayoutEngine(),
- undoStack = DefaultUndoStack(bufferWindowMs = 0L)
+ undoStack = DefaultUndoStack(bufferWindowMs = 0L),
+ pageTranslation = DefaultElementPageTranslation()
  )
  val vm = EditorViewModel(
  editorEngine = engine,
@@ -196,7 +201,8 @@ class EditorViewModelImeOutcomeLoggingTest {
  val fixture = EditorEngineFixtures.singlePagePhraseDocument(listOf("가나다라"))
  val engine = EditorEngineImpl(
  layoutEngine = StubLayoutEngine(),
- undoStack = DefaultUndoStack(bufferWindowMs = 0L)
+ undoStack = DefaultUndoStack(bufferWindowMs = 0L),
+ pageTranslation = DefaultElementPageTranslation()
  )
  val vm = EditorViewModel(
  editorEngine = engine,

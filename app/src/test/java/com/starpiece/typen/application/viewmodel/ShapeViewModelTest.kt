@@ -34,6 +34,9 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.typen.core.layout.DefaultElementPagePlacement
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
+import com.starpiece.typen.core.layout.crop.DefaultImageCropGeometry
 
 /**
  * [ShapeViewModel] dispatch 정합 단위 테스트 — delete + style path.
@@ -119,7 +122,10 @@ class ShapeViewModelTest : BaseTest() {
 
  shapeViewModel = ShapeViewModel(
  shapeEngine = shapeEngine,
- editorViewModel = editorViewModel
+ editorViewModel = editorViewModel,
+ placement = DefaultElementPagePlacement(),
+ cropGeometry = DefaultImageCropGeometry(),
+ pageTranslation = DefaultElementPageTranslation()
  )
  }
 

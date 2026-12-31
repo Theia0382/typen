@@ -42,6 +42,8 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.typen.core.layout.DefaultElementPagePlacement
+import com.starpiece.typen.core.layout.crop.DefaultImageCropGeometry
 
 /**
  * [ElementTransformController] 자르기 모드의 crop rect 회전 · crop rect 이동 단위 테스트.
@@ -98,7 +100,9 @@ class ElementTransformControllerCropRotationTest : BaseTest() {
             editorViewModel = editorViewModel,
             rebuilder = ImageElementRebuilder(),
             elementType = ImageElement::class,
-            scope = scope
+            scope = scope,
+            placement = DefaultElementPagePlacement(),
+            cropGeometry = DefaultImageCropGeometry()
         )
 
     private val quarterTurned = RectEMU(1_500_000L, 1_375_000L, 4_500_000L, 3_625_000L)
@@ -607,7 +611,7 @@ class ElementTransformControllerCropRotationTest : BaseTest() {
     private fun screenCorners(e: ImageElement): List<Vec2> {
         val center = Vec2((e.bounds.left + e.bounds.right) / 2.0, (e.bounds.top + e.bounds.bottom) / 2.0)
         val offset = Vec2(e.transform.offsetX.toDouble(), e.transform.offsetY.toDouble())
-        val source = ImageCropGeometry.sourcePlacement(e.bounds, e.style.crop)
+        val source = DefaultImageCropGeometry().sourcePlacement(e.bounds, e.style.crop)
         return listOf(source.map(0.0, 0.0), source.map(1.0, 0.0), source.map(1.0, 1.0), source.map(0.0, 1.0)).map { local ->
             center + offset + e.transform.linear(local - center)
         }

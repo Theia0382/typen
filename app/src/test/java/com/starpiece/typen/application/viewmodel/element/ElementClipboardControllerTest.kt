@@ -49,6 +49,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import com.starpiece.typen.core.document.body.BodyKey
+import com.starpiece.typen.core.layout.DefaultElementPagePlacement
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
 
 /**
  * [ElementClipboardController] — 복사(원본을 쥠 · 표지) · 붙여넣기(새 id · 원본 키 규칙 · 누른 점 · 페이지 안 최소 이동 · Undo 한
@@ -116,7 +118,7 @@ class ElementClipboardControllerTest : BaseTest() {
             ephemeralPageIds = emptyList()
         )
         val document = Document(id = documentId, pages = listOf<Page>(page), metadata = null)
-        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), undoStack = DefaultUndoStack(bufferWindowMs = 0L))
+        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), undoStack = DefaultUndoStack(bufferWindowMs = 0L), pageTranslation = DefaultElementPageTranslation())
         return EditorViewModel(editorEngine = engine, initialDocument = document, initialBodies = bodies)
     }
 
@@ -127,7 +129,8 @@ class ElementClipboardControllerTest : BaseTest() {
         notifier = { notices += it },
         pageRect = { pageRect },
         scope = CoroutineScope(Dispatchers.Unconfined),
-        workDispatcher = Dispatchers.Unconfined
+        workDispatcher = Dispatchers.Unconfined,
+        placement = DefaultElementPagePlacement()
     )
 
     private fun overlaysOf(editorViewModel: EditorViewModel): List<PageElement> =

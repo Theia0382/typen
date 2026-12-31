@@ -41,6 +41,8 @@ import com.starpiece.typen.FakeImageIntake
 import com.starpiece.typen.core.document.testing.TestImageLodEncoder
 import com.starpiece.typen.core.document.body.ImageLod
 import com.starpiece.typen.core.document.image.MediaBytes
+import com.starpiece.typen.core.layout.DefaultElementPagePlacement
+import com.starpiece.typen.core.layout.crop.DefaultImageCropGeometry
 
 /**
  * [ImageViewModel] dispatch 정합 단위 테스트 — delete + style path.
@@ -125,7 +127,9 @@ class ImageViewModelTest : BaseTest() {
  editorViewModel = editorViewModel,
  contentResolver = contentResolver,
  imageIntake = FakeImageIntake(),
- imageLodEncoder = TestImageLodEncoder
+ imageLodEncoder = TestImageLodEncoder,
+ placement = DefaultElementPagePlacement(),
+ cropGeometry = DefaultImageCropGeometry()
  )
  }
 

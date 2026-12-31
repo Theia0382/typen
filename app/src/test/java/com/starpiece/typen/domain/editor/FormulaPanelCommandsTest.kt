@@ -23,6 +23,7 @@ import com.starpiece.typen.core.layout.model.SelectionFragment
 import com.starpiece.typen.core.layout.model.TextHitResult
 import com.starpiece.typen.domain.editor.fixtures.StubLayoutEngine
 import org.junit.Test
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
 
 /**
  * 수식 편집 패널이 쓰는 편집 엔진 명령 · 질의 — `ReplaceFormula` 의 표시 형식 전환(ADR-0289 · editor Spec §35.1),
@@ -73,7 +74,7 @@ class FormulaPanelCommandsTest {
     private fun Paragraph.shape() = runs.map { it.text to it.formula?.display }
 
     private fun engine(layout: StubLayoutEngine = StubLayoutEngine()) =
-        EditorEngineImpl(layoutEngine = layout, undoStack = DefaultUndoStack())
+        EditorEngineImpl(layoutEngine = layout, undoStack = DefaultUndoStack(), pageTranslation = DefaultElementPageTranslation())
 
     private fun replace(document: Document, target: Paragraph, offset: Int, piece: FormulaPiece, engine: EditorEngine = engine()): EditorResult {
         val cursor = Cursor(target.id, 0)

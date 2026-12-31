@@ -29,6 +29,7 @@ import org.robolectric.RobolectricTestRunner
 import com.starpiece.typen.core.document.testing.testMedia
 import com.starpiece.typen.core.document.testing.testImage
 import com.starpiece.typen.core.document.testing.TestBodies
+import com.starpiece.typen.core.layout.crop.DefaultImageCropGeometry
 
 /**
  * crop 다중 세션 무드리프트 + within-session 무점프 실 경로 가드 (AC2 제약1·제약3 / R6 / R7) —
@@ -101,7 +102,7 @@ class ImageCropMultiSessionNoDriftTest : BaseTest() {
         val bitmap = bitmap()
         every { cache.get(any(), any()) } returns bitmap
         every { cache.screenOriginal(any(), any(), any()) } returns ScreenOriginal.Ready(bitmap)
-        return ImageRendererImpl(imageBitmapCache = cache)
+        return ImageRendererImpl(imageBitmapCache = cache, cropGeometry = DefaultImageCropGeometry())
     }
 
     private fun mediaContext() = RenderMediaContext(
@@ -187,7 +188,7 @@ class ImageCropMultiSessionNoDriftTest : BaseTest() {
         val expectedF = RectEMU(0L, 0L, 914_400L, 914_400L)
         val pairs = listOf(bounds0 to crop0, bounds1 to crop1, bounds2 to crop2)
         for ((b, cr) in pairs) {
-            val s = ImageCropGeometry.sourcePlacement(b, cr)
+            val s = DefaultImageCropGeometry().sourcePlacement(b, cr)
             val f = RectEMU(
                 s.origin.x.toLong(), s.origin.y.toLong(),
                 (s.origin.x + s.xAxis.x).toLong(), (s.origin.y + s.yAxis.y).toLong()

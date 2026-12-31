@@ -2,10 +2,9 @@ package com.starpiece.typen.presentation.compose.screens.model
 
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import com.starpiece.typen.core.layout.screenLengthToContentPx
-import com.starpiece.typen.core.layout.screenLengthToPageLocalEmu
 import com.starpiece.typen.core.rendering.ResolvedCropChrome
 import com.starpiece.typen.core.rendering.ResolvedHandleChrome
+import com.starpiece.typen.core.layout.TransformState
 
 /**
  * element(도형·이미지) 선택 핸들·테두리·crop 마크·context menu gap 의 화면 dp 규격 — 단일
@@ -113,15 +112,15 @@ internal object ElementHandleMetrics {
     const val MENU_BOTTOM_GAP_DP: Float = HANDLE_VISIBLE_OUTER_RADIUS_DP + MENU_GAP_MARGIN_DP
 }
 
-/** [dp] 값을 이 [Density] 로 px 화한 뒤 표시 시점 [scale] 로 역보정해([screenLengthToContentPx]), 화면에서 dp 크기로 고정되는 content px 를 낸다. */
-private fun Density.contentPx(dp: Float, scale: Float): Float = screenLengthToContentPx(dp.dp.toPx(), scale)
+/** [dp] 값을 이 [Density] 로 px 화한 뒤 표시 시점 [scale] 로 역보정해([TransformState.screenLengthToContentPx]), 화면에서 dp 크기로 고정되는 content px 를 낸다. */
+private fun Density.contentPx(dp: Float, scale: Float): Float = TransformState.screenLengthToContentPx(dp.dp.toPx(), scale)
 
 /**
  * element 선택 핸들·bounding box 테두리의 화면 dp 규격을 표시 시점 [scale] 로 역보정해
  * [ResolvedHandleChrome] 으로 해상한다.
  *
  * 반지름·테두리 두께는 `dp → content px`(÷ [scale])이고, 회전 핸들 오프셋은 좌표이므로
- * `dp → 화면 px → page-local EMU`([screenLengthToPageLocalEmu])로 해상해 px 가 아닌 EMU 를 낸다 —
+ * `dp → 화면 px → page-local EMU`([TransformState.screenLengthToPageLocalEmu])로 해상해 px 가 아닌 EMU 를 낸다 —
  * 렌더가 그리는 회전 핸들 위치와 hit 판정이 읽는 회전 핸들 위치가 같은 좌표 공간·같은 값을
  * 공유하게 하는 지점이다.
  *
@@ -135,7 +134,7 @@ internal fun elementHandleChrome(density: Density, scale: Float, dpi: Float): Re
         handleRadiusPx = density.contentPx(ElementHandleMetrics.HANDLE_RADIUS_DP, scale),
         handleStrokeWidthPx = density.contentPx(ElementHandleMetrics.HANDLE_STROKE_WIDTH_DP, scale),
         boundsBorderStrokeWidthPx = density.contentPx(ElementHandleMetrics.BOUNDS_BORDER_STROKE_WIDTH_DP, scale),
-        rotationHandleOffsetEmu = screenLengthToPageLocalEmu(
+        rotationHandleOffsetEmu = TransformState.screenLengthToPageLocalEmu(
             screenPx = with(density) { ElementHandleMetrics.ROTATION_HANDLE_OFFSET_DP.dp.toPx() },
             scale = scale,
             dpi = dpi

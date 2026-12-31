@@ -12,6 +12,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
 
 /**
  * 커서 앞 N자 명령 두 개 — [EditorCommand.ReplaceTextBeforeCursor] · [EditorCommand.ApplyTextFormatToPrecedingText]
@@ -27,7 +28,8 @@ class EditorEngineImplPrecedingTextCommandsTest {
 
     private fun engine(bufferWindowMs: Long = 0L) = EditorEngineImpl(
         layoutEngine = StubLayoutEngine(),
-        undoStack = DefaultUndoStack(bufferWindowMs = bufferWindowMs, timeProvider = { now })
+        undoStack = DefaultUndoStack(bufferWindowMs = bufferWindowMs, timeProvider = { now }),
+        pageTranslation = DefaultElementPageTranslation()
     )
 
     private fun runsOf(document: Document): List<Pair<String, TextFormat>> =

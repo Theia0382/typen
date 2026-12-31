@@ -17,6 +17,7 @@ import com.starpiece.typen.core.storage.testing.FormatDetectorTestFixtures
 import com.starpiece.typen.core.storage.testing.FormatDetectorTestFixtures.CountingInputStream
 import com.starpiece.typen.core.storage.testing.TypenFixtureFactory
 import com.starpiece.typen.files.adapter.local.AndroidStorageFailureClassifier
+import com.starpiece.typen.core.storage.serializer.typen.DefaultFormatDetector
 
 /**
  * [copyToStaging] — 앞부분 판정(`.typen` 이 아니면 나머지를 읽지 않음), 쓰기 쪽 실패 분류, 읽기 쪽 실패 보존, 정상 입력 전량 복사,
@@ -29,7 +30,7 @@ class ImportStagingCopyTest {
         val input = CountingInputStream(ByteArrayInputStream(ByteArray(10 * 1024 * 1024)))
         val output = ByteArrayOutputStream()
 
-        val thrown = runCatching { copyToStaging(input, output, "staging.typen", AndroidStorageFailureClassifier()) }.exceptionOrNull()
+        val thrown = runCatching { copyToStaging(input, output, "staging.typen", AndroidStorageFailureClassifier(), formatDetector = DefaultFormatDetector()) }.exceptionOrNull()
 
         assertThat(thrown).isInstanceOf(InvalidTypenFormatException::class.java)
         assertThat((thrown as InvalidTypenFormatException).reason).isEqualTo(InvalidTypenFormatException.Reason.NOT_A_ZIP)
@@ -40,7 +41,7 @@ class ImportStagingCopyTest {
     fun `첫 항목 이름이 mimetype 이 아니면 앞부분에서 MISSING_MIMETYPE_ENTRY`() = runBlocking {
         val input = CountingInputStream(ByteArrayInputStream(FormatDetectorTestFixtures.createLargeFirstEntryBytes(1_048_576)))
 
-        val thrown = runCatching { copyToStaging(input, ByteArrayOutputStream(), "staging.typen", AndroidStorageFailureClassifier()) }.exceptionOrNull()
+        val thrown = runCatching { copyToStaging(input, ByteArrayOutputStream(), "staging.typen", AndroidStorageFailureClassifier(), formatDetector = DefaultFormatDetector()) }.exceptionOrNull()
 
         assertThat((thrown as InvalidTypenFormatException).reason).isEqualTo(InvalidTypenFormatException.Reason.MISSING_MIMETYPE_ENTRY)
         assertThat(input.count).isAtMost(65_536L)
@@ -51,7 +52,7 @@ class ImportStagingCopyTest {
         val bytes = TypenFixtureFactory.createMinimalTypen("복사")
         val output = ByteArrayOutputStream()
 
-        copyToStaging(ByteArrayInputStream(bytes), output, "staging.typen", AndroidStorageFailureClassifier())
+        copyToStaging(ByteArrayInputStream(bytes), output, "staging.typen", AndroidStorageFailureClassifier(), formatDetector = DefaultFormatDetector())
 
         assertThat(output.toByteArray()).isEqualTo(bytes)
     }
@@ -59,7 +60,7 @@ class ImportStagingCopyTest {
     @Test
     fun `2 바이트로 끝나는 입력은 EMPTY_FILE`() = runBlocking {
         val thrown = runCatching {
-            copyToStaging(ByteArrayInputStream(byteArrayOf(0x50, 0x4B)), ByteArrayOutputStream(), "staging.typen", AndroidStorageFailureClassifier())
+            copyToStaging(ByteArrayInputStream(byteArrayOf(0x50, 0x4B)), ByteArrayOutputStream(), "staging.typen", AndroidStorageFailureClassifier(), formatDetector = DefaultFormatDetector())
         }.exceptionOrNull()
 
         assertThat((thrown as InvalidTypenFormatException).reason).isEqualTo(InvalidTypenFormatException.Reason.EMPTY_FILE)
@@ -70,7 +71,7 @@ class ImportStagingCopyTest {
         val output = FailingOutputStream("write failed: ENOSPC (No space left on device)")
 
         val thrown = runCatching {
-            copyToStaging(ByteArrayInputStream(TypenFixtureFactory.createMinimalTypen("공간")), output, "staging.typen", AndroidStorageFailureClassifier())
+            copyToStaging(ByteArrayInputStream(TypenFixtureFactory.createMinimalTypen("공간")), output, "staging.typen", AndroidStorageFailureClassifier(), formatDetector = DefaultFormatDetector())
         }.exceptionOrNull()
 
         assertThat(thrown).isInstanceOf(InsufficientStorageException::class.java)
@@ -81,7 +82,7 @@ class ImportStagingCopyTest {
         val output = FailingOutputStream("write failed: EIO (I/O error)")
 
         val thrown = runCatching {
-            copyToStaging(ByteArrayInputStream(TypenFixtureFactory.createMinimalTypen("입출력")), output, "staging.typen", AndroidStorageFailureClassifier())
+            copyToStaging(ByteArrayInputStream(TypenFixtureFactory.createMinimalTypen("입출력")), output, "staging.typen", AndroidStorageFailureClassifier(), formatDetector = DefaultFormatDetector())
         }.exceptionOrNull()
 
         assertThat(thrown).isInstanceOf(DomainIOException::class.java)
@@ -94,7 +95,7 @@ class ImportStagingCopyTest {
             override fun read(b: ByteArray, off: Int, len: Int): Int = throw java.io.IOException("provider closed")
         }
 
-        val thrown = runCatching { copyToStaging(input, ByteArrayOutputStream(), "staging.typen", AndroidStorageFailureClassifier()) }.exceptionOrNull()
+        val thrown = runCatching { copyToStaging(input, ByteArrayOutputStream(), "staging.typen", AndroidStorageFailureClassifier(), formatDetector = DefaultFormatDetector()) }.exceptionOrNull()
 
         assertThat(thrown!!::class).isEqualTo(java.io.IOException::class)
     }
@@ -109,7 +110,7 @@ class ImportStagingCopyTest {
 
         job = launch {
             try {
-                copyToStaging(input, output, "staging.typen", AndroidStorageFailureClassifier())
+                copyToStaging(input, output, "staging.typen", AndroidStorageFailureClassifier(), formatDetector = DefaultFormatDetector())
             } catch (e: Throwable) {
                 thrown = e
                 throw e
@@ -129,7 +130,7 @@ class ImportStagingCopyTest {
         val input = ChunkedInputStream(bytes) {}
         val output = ByteArrayOutputStream()
 
-        copyToStaging(input, output, "staging.typen", AndroidStorageFailureClassifier())
+        copyToStaging(input, output, "staging.typen", AndroidStorageFailureClassifier(), formatDetector = DefaultFormatDetector())
 
         assertThat(input.reads).isGreaterThan(1)
         assertThat(output.toByteArray()).isEqualTo(bytes)

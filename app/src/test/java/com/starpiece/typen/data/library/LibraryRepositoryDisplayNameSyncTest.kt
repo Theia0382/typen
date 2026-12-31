@@ -50,6 +50,9 @@ import com.starpiece.typen.core.document.body.MemoryBodyStore
 import com.starpiece.typen.files.adapter.local.AndroidStorageFailureClassifier
 import com.starpiece.typen.testing.testFileManager
 import com.starpiece.typen.testing.testLibraryFiles
+import com.starpiece.typen.core.storage.serializer.typen.ContainerCodecs
+import com.starpiece.typen.core.storage.serializer.typen.DefaultFormatDetector
+import com.starpiece.typen.core.storage.serializer.typen.DefaultTypenImportInspector
 
 /**
  * Library Repository 의 displayName SSoT 동기화 검증.
@@ -185,6 +188,8 @@ class LibraryRepositoryDisplayNameSyncTest : BaseTest() {
  recoverySnapshotStore = NoOpRecoverySnapshotStore,
  viewportAnchorStore = InMemoryViewportAnchorStore(),
  pageFlowAxisStore = InMemoryPageFlowAxisStore(),
+ formatDetector = DefaultFormatDetector(),
+ importInspector = DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs())
  )
  }
 
@@ -276,6 +281,8 @@ class LibraryRepositoryDisplayNameSyncTest : BaseTest() {
  recoverySnapshotStore = NoOpRecoverySnapshotStore,
  viewportAnchorStore = InMemoryViewportAnchorStore(),
  pageFlowAxisStore = InMemoryPageFlowAxisStore(),
+ formatDetector = DefaultFormatDetector(),
+ importInspector = DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs())
  )
  val restored = newRepo.get(item.id)
  assertThat(restored).isNotNull()
@@ -317,6 +324,8 @@ class LibraryRepositoryDisplayNameSyncTest : BaseTest() {
  recoverySnapshotStore = NoOpRecoverySnapshotStore,
  viewportAnchorStore = InMemoryViewportAnchorStore(),
  pageFlowAxisStore = InMemoryPageFlowAxisStore(),
+ formatDetector = DefaultFormatDetector(),
+ importInspector = DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs())
  )
  val restored = newRepo.get(item.id)
  assertThat(restored).isNotNull()
@@ -372,6 +381,8 @@ class LibraryRepositoryDisplayNameSyncTest : BaseTest() {
  recoverySnapshotStore = NoOpRecoverySnapshotStore,
  viewportAnchorStore = InMemoryViewportAnchorStore(),
  pageFlowAxisStore = InMemoryPageFlowAxisStore(),
+ formatDetector = DefaultFormatDetector(),
+ importInspector = DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs())
  )
  val restored = newRepo.get(item.id)
  assertThat(restored).isNotNull()

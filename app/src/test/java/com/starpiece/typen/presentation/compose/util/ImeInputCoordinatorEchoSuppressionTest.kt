@@ -28,6 +28,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import com.starpiece.typen.core.document.testing.TestBodies
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
 
 /**
  * 기대 에코 억제([ImeInputCoordinator.onImeValueChange] 의 [isExpectedEcho] 분기) 회귀 방지
@@ -64,7 +65,8 @@ class ImeInputCoordinatorEchoSuppressionTest {
         }
         val realEngine = EditorEngineImpl(
             layoutEngine = stubLayoutEngine,
-            undoStack = DefaultUndoStack(bufferWindowMs = 0L)
+            undoStack = DefaultUndoStack(bufferWindowMs = 0L),
+            pageTranslation = DefaultElementPageTranslation()
         )
         countingEngine = CountingUndoGroupEditorEngine(realEngine)
 

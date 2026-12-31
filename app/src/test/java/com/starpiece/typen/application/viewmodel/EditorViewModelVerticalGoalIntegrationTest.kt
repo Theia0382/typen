@@ -34,6 +34,8 @@ import org.junit.Before
 import org.junit.Test
 import com.starpiece.typen.core.document.testing.TestBodies
 import com.starpiece.typen.core.layout.testing.TestFormulaFonts
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  * [EditorViewModel] 이 실 [EditorEngineImpl] + 실 [LayoutEngineImpl] 을 관통해 수직 이동
@@ -124,8 +126,10 @@ class EditorViewModelVerticalGoalIntegrationTest {
                 textMeasurement = MockTextMeasurement(),
                 lineBreaker = breaker,
                 cacheConfig = LayoutCacheConfig.default(),
-                formulaFonts = TestFormulaFonts
-            )
+                formulaFonts = TestFormulaFonts,
+                logger = NoOpLogger
+            ),
+            pageTranslation = DefaultElementPageTranslation()
         )
         return EditorViewModel(editorEngine = engine, initialDocument = document, initialBodies = TestBodies.store)
     }

@@ -32,6 +32,8 @@ import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.domain.editor.fixtures.caretOf
 import org.junit.Test
 import com.starpiece.typen.core.layout.testing.TestFormulaFonts
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  * `EditorEngineImpl` 의 커서 상하 이동(Up/Down) + 시각 라인 의미의 `LineStart`/`LineEnd` +
@@ -63,15 +65,18 @@ class EditorEngineImplRealLayoutEngineVerticalMoveIntegrationTest {
             textMeasurement = MockTextMeasurement(),
             lineBreaker = breaker,
             cacheConfig = LayoutCacheConfig.default(),
-            formulaFonts = TestFormulaFonts
-        )
+            formulaFonts = TestFormulaFonts,
+            logger = NoOpLogger
+        ),
+        pageTranslation = DefaultElementPageTranslation()
     )
 
     private fun rawEngine(breaker: ILineBreaker): LayoutEngineImpl = LayoutEngineImpl(
         textMeasurement = MockTextMeasurement(),
         lineBreaker = breaker,
         cacheConfig = LayoutCacheConfig.default(),
-        formulaFonts = TestFormulaFonts
+        formulaFonts = TestFormulaFonts,
+        logger = NoOpLogger
     )
 
     /** margins = 0 — page-local = contentArea-local (손계산 리터럴 단순화). */
@@ -130,7 +135,7 @@ class EditorEngineImplRealLayoutEngineVerticalMoveIntegrationTest {
         val (document, para) = elevenCharThreeLineDocument(breaker, withTrailingPage = true)
         assertThat(document.pages.size).isEqualTo(2)
         val layoutEngine = rawEngine(breaker)
-        val engine = EditorEngineImpl(layoutEngine = layoutEngine)
+        val engine = EditorEngineImpl(layoutEngine = layoutEngine, pageTranslation = DefaultElementPageTranslation())
         val cursor = Cursor(para.id, 5)
 
         val result = engine.execute(document, cursor, Selection.collapsed(cursor), moveCursor(MoveDirection.Up))
@@ -148,7 +153,7 @@ class EditorEngineImplRealLayoutEngineVerticalMoveIntegrationTest {
         val (document, para) = elevenCharThreeLineDocument(breaker, withTrailingPage = true)
         assertThat(document.pages.size).isEqualTo(2)
         val layoutEngine = rawEngine(breaker)
-        val engine = EditorEngineImpl(layoutEngine = layoutEngine)
+        val engine = EditorEngineImpl(layoutEngine = layoutEngine, pageTranslation = DefaultElementPageTranslation())
         val cursor = Cursor(para.id, 5)
 
         val result = engine.execute(document, cursor, Selection.collapsed(cursor), moveCursor(MoveDirection.Down))
@@ -206,7 +211,7 @@ class EditorEngineImplRealLayoutEngineVerticalMoveIntegrationTest {
         val page = LayoutEngineV2Fixtures.permanentPage(pageSettings = zeroMarginSettings(), paragraphs = listOf(p1, p2))
         val document = LayoutEngineV2Fixtures.document(pages = listOf(page))
         val layoutEngine = rawEngine(breaker)
-        val engine = EditorEngineImpl(layoutEngine = layoutEngine)
+        val engine = EditorEngineImpl(layoutEngine = layoutEngine, pageTranslation = DefaultElementPageTranslation())
         val cursor = Cursor(p1.id, 2)
 
         val result = engine.execute(document, cursor, Selection.collapsed(cursor), moveCursor(MoveDirection.Down))
@@ -229,7 +234,7 @@ class EditorEngineImplRealLayoutEngineVerticalMoveIntegrationTest {
         val breaker = RegistryLineBreaker()
         val (unlaidDocument, para) = elevenCharThreeLineDocument(breaker, heightEmu = 120_000L)
         val layoutEngine = rawEngine(breaker)
-        val engine = EditorEngineImpl(layoutEngine = layoutEngine)
+        val engine = EditorEngineImpl(layoutEngine = layoutEngine, pageTranslation = DefaultElementPageTranslation())
         val rawLayoutEngine = rawEngine(breaker)
         val laidOut = rawLayoutEngine.layoutDocument(unlaidDocument)
         val parent = laidOut.pages.first { it.id == unlaidDocument.pages[0].id } as PermanentPage
@@ -456,7 +461,7 @@ class EditorEngineImplRealLayoutEngineVerticalMoveIntegrationTest {
         val breaker = RegistryLineBreaker()
         val (document, para) = elevenCharThreeLineDocument(breaker)
         val layoutEngine = rawEngine(breaker)
-        val engine = EditorEngineImpl(layoutEngine = layoutEngine)
+        val engine = EditorEngineImpl(layoutEngine = layoutEngine, pageTranslation = DefaultElementPageTranslation())
 
         val lineStart = engine.execute(
             document, Cursor(para.id, 5), Selection.collapsed(Cursor(para.id, 5)),

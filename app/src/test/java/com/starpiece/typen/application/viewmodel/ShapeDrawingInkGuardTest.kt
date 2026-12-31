@@ -32,6 +32,9 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.typen.core.layout.DefaultElementPagePlacement
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
+import com.starpiece.typen.core.layout.crop.DefaultImageCropGeometry
 
 /**
  * 도형 그리기가 선 폭을 반영하는지 가드한다 — 그리는 끝점은 잉크 돌출량만큼 안쪽에서 멈추고, 확정 시 시작점
@@ -54,7 +57,7 @@ class ShapeDrawingInkGuardTest : BaseTest() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         editorViewModel = mockk(relaxed = true)
         every { editorViewModel.document } returns MutableStateFlow(a4Document()).asStateFlow()
-        shapeViewModel = ShapeViewModel(shapeEngine = ShapeEngineImpl(), editorViewModel = editorViewModel)
+        shapeViewModel = ShapeViewModel(shapeEngine = ShapeEngineImpl(), editorViewModel = editorViewModel, placement = DefaultElementPagePlacement(), cropGeometry = DefaultImageCropGeometry(), pageTranslation = DefaultElementPageTranslation())
         shapeViewModel.setShapeType(ShapeType.RECTANGLE)
     }
 

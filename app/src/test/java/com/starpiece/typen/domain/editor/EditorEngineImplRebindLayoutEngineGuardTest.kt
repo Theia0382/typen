@@ -9,6 +9,7 @@ import com.starpiece.typen.core.layout.testing.LayoutEngineV2Fixtures
 import com.starpiece.typen.core.layout.testing.segmentedLineLayout
 import com.starpiece.typen.domain.editor.fixtures.caretOf
 import org.junit.Test
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
 
 /**
  * [EditorEngineImpl.rebindLayoutEngine] — 재-layout 채택 시 편집 엔진의 [com.starpiece.typen.core.layout.LayoutEngine]
@@ -61,7 +62,7 @@ class EditorEngineImplRebindLayoutEngineGuardTest {
             p2LayoutUnderB = { segmentedLineLayout(it, List(2) { 50_000L }, charSplits = listOf(5, 4)) }
         )
         val docB = chain.engineB.layoutDocument(chain.document)
-        val editor = EditorEngineImpl(layoutEngine = chain.engineA)
+        val editor = EditorEngineImpl(layoutEngine = chain.engineA, pageTranslation = DefaultElementPageTranslation())
         val cursor = Cursor(chain.p2.id, 5)
 
         val pre = editor.execute(docB, cursor, Selection.collapsed(cursor), moveDown(goalXInContent = 0L))
@@ -92,7 +93,7 @@ class EditorEngineImplRebindLayoutEngineGuardTest {
         val chain = LayoutEngineV2Fixtures.crossGridEmptyEntryChain(
             p2LayoutUnderB = { segmentedLineLayout(it, List(5) { 50_000L }, charSplits = listOf(4, 1, 1, 1, 2)) }
         )
-        val editor = EditorEngineImpl(layoutEngine = chain.engineA)
+        val editor = EditorEngineImpl(layoutEngine = chain.engineA, pageTranslation = DefaultElementPageTranslation())
         val cursor = Cursor(chain.p2.id, 4)
 
         val beforeRebind = editor.execute(chain.document, cursor, Selection.collapsed(cursor), moveDown(goalXInContent = 0L))
@@ -133,7 +134,7 @@ class EditorEngineImplRebindLayoutEngineGuardTest {
         val chain = LayoutEngineV2Fixtures.crossGridEmptyEntryChain(
             p2LayoutUnderB = { segmentedLineLayout(it, List(5) { 50_000L }, charSplits = listOf(4, 1, 1, 1, 2)) }
         )
-        val editor = EditorEngineImpl(layoutEngine = chain.engineA)
+        val editor = EditorEngineImpl(layoutEngine = chain.engineA, pageTranslation = DefaultElementPageTranslation())
         val cursor = Cursor(chain.p2.id, 4)
 
         val afterInsert = editor.execute(
@@ -174,7 +175,7 @@ class EditorEngineImplRebindLayoutEngineGuardTest {
         val chain = LayoutEngineV2Fixtures.crossGridEmptyEntryChain(
             p2LayoutUnderB = { segmentedLineLayout(it, List(2) { 50_000L }, charSplits = listOf(5, 4)) }
         )
-        val editor = EditorEngineImpl(layoutEngine = chain.engineA)
+        val editor = EditorEngineImpl(layoutEngine = chain.engineA, pageTranslation = DefaultElementPageTranslation())
         val cursor = Cursor(chain.p2.id, 5)
 
         val startA = editor.execute(chain.document, cursor, Selection.collapsed(cursor), moveLineStart())
@@ -215,7 +216,7 @@ class EditorEngineImplRebindLayoutEngineGuardTest {
         val chain = LayoutEngineV2Fixtures.crossGridEmptyEntryChain(
             p2LayoutUnderB = { segmentedLineLayout(it, List(5) { 50_000L }, charSplits = listOf(4, 1, 1, 1, 2)) }
         )
-        val editor = EditorEngineImpl(layoutEngine = chain.engineA)
+        val editor = EditorEngineImpl(layoutEngine = chain.engineA, pageTranslation = DefaultElementPageTranslation())
         val point = PointEMU(x = 2_000L, y = 150_000L)
 
         val start = Cursor(chain.p2.id, 0)

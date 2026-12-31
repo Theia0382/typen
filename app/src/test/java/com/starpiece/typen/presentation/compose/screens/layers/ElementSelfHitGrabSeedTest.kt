@@ -53,6 +53,8 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.typen.core.layout.DefaultElementPagePlacement
+import com.starpiece.typen.core.layout.crop.DefaultImageCropGeometry
 
 /**
  * owner≠band self-hit body grab seed 좌표계 정합 가드 (F2 / D3).
@@ -293,10 +295,10 @@ class ElementSelfHitGrabSeedTest : BaseTest() {
         val moveX = mutableListOf<Long>()
         val moveY = mutableListOf<Long>()
         val shapeSpy = spyk(
-            ElementTransformController(editorViewModel, ShapeElementRebuilder(), ShapeElement::class, scope)
+            ElementTransformController(editorViewModel, ShapeElementRebuilder(), ShapeElement::class, DefaultElementPagePlacement(), DefaultImageCropGeometry(), scope)
         )
         val imageSpy = spyk(
-            ElementTransformController(editorViewModel, ImageElementRebuilder(), ImageElement::class, scope)
+            ElementTransformController(editorViewModel, ImageElementRebuilder(), ImageElement::class, DefaultElementPagePlacement(), DefaultImageCropGeometry(), scope)
         )
         // 활성 controller 는 테스트당 하나뿐 — move Δ 는 그 controller 에서만 캡처된다.
         every { shapeSpy.move(capture(moveX), capture(moveY)) } answers { callOriginal() }

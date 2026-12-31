@@ -43,6 +43,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import com.starpiece.typen.core.document.body.MemoryBodyStore
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  * [ImeInputCoordinator] 의 실 `InputConnection` 종단 주입 instrumented 하니스.
@@ -150,14 +152,15 @@ class ImeInputCoordinatorInputConnectionTest {
         val formulaFonts = object : FormulaFontIdentity { override val fontDigest: String = "instrumented-formula-font" }
         val textMeasurement = AndroidTextMeasurement(paintPool)
         val lineBreaker = LineBreaker(textMeasurement, formulaFonts)
-        val layoutEngine = LayoutEngineImpl(textMeasurement, lineBreaker, formulaFonts = formulaFonts)
+        val layoutEngine = LayoutEngineImpl(textMeasurement, lineBreaker, formulaFonts = formulaFonts, logger = NoOpLogger)
 
         val document = layoutEngine.layoutDocument(Document.createEmpty())
 
         val policy = CursorPolicy.default()
         val editorEngine = EditorEngineImpl(
             layoutEngine = layoutEngine,
-            undoStack = DefaultUndoStack(bufferWindowMs = policy.insertBufferWindowMs)
+            undoStack = DefaultUndoStack(bufferWindowMs = policy.insertBufferWindowMs),
+            pageTranslation = DefaultElementPageTranslation()
         )
 
         viewModel = EditorViewModel(editorEngine = editorEngine, initialDocument = document, initialBodies = MemoryBodyStore())

@@ -56,6 +56,9 @@ import com.starpiece.typen.core.document.repository.OpenedDocument
 import com.starpiece.typen.files.adapter.local.AndroidStorageFailureClassifier
 import com.starpiece.typen.testing.testFileManager
 import com.starpiece.typen.testing.testLibraryFiles
+import com.starpiece.typen.core.storage.serializer.typen.ContainerCodecs
+import com.starpiece.typen.core.storage.serializer.typen.DefaultFormatDetector
+import com.starpiece.typen.core.storage.serializer.typen.DefaultTypenImportInspector
 
 /**
  * 실 저장 스택에서 자동 저장 루프의 취소가 "저장 실패" 로 기록되지 않는지 — AC1 의 Editor 축 가드.
@@ -157,6 +160,8 @@ class AutoSaveRealRepositoryCancellationTest : BaseTest() {
             recoverySnapshotStore = recoverySnapshotStore,
             viewportAnchorStore = InMemoryViewportAnchorStore(),
             pageFlowAxisStore = InMemoryPageFlowAxisStore(),
+            formatDetector = DefaultFormatDetector(),
+            importInspector = DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs())
         )
     }
 

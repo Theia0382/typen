@@ -46,6 +46,11 @@ import org.koin.dsl.module
 import java.io.File
 import com.starpiece.typen.core.document.body.StrokeLodFactory
 import com.starpiece.typen.core.document.validation.DocumentValidator
+import com.starpiece.typen.core.storage.serializer.typen.FormatDetector
+import com.starpiece.typen.core.storage.serializer.typen.DefaultFormatDetector
+import com.starpiece.typen.core.storage.serializer.typen.TypenImportInspector
+import com.starpiece.typen.core.storage.serializer.typen.DefaultTypenImportInspector
+import com.starpiece.typen.core.storage.serializer.typen.ContainerCodecs
 
 /**
  * Data Layer 의존성 모듈
@@ -166,6 +171,10 @@ val dataModule = module {
 
  /** 문서 관계 invariant 검사기 (Singleton, 상태 없음) — 문서 저장소 · `.typen` reader · 편집 엔진이 함께 쓴다. */
  single<DocumentValidator> { DocumentValidator.create() }
+
+ /** `.typen` 형식 식별 · 가져오기 ZIP 검사 (Singleton) — 상태가 없다. Library 의 가져오기가 받는다. */
+ single<FormatDetector> { DefaultFormatDetector() }
+ single<TypenImportInspector> { DefaultTypenImportInspector(formatDetector = get(), codecs = ContainerCodecs()) }
 
  /**
  * DocumentSerializer alias (동일 [TypenDocumentSerializer] 인스턴스).
@@ -425,6 +434,8 @@ val dataModule = module {
  recoverySnapshotStore = get(),
  viewportAnchorStore = get(),
  pageFlowAxisStore = get(),
+ formatDetector = get(),
+ importInspector = get(),
  logger = get(),
  )
  }

@@ -13,7 +13,6 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tracing.trace
 import com.starpiece.typen.core.layout.model.PointPx
-import com.starpiece.typen.core.layout.pageLocalToContentPx
 import com.starpiece.typen.core.rendering.InputCoordinateResolver
 import com.starpiece.typen.core.rendering.StrokePathGenerator
 import com.starpiece.typen.core.rendering.handwriting.rendering.BrushPathBuilder
@@ -68,7 +67,7 @@ import com.starpiece.typen.core.document.body.StrokePointSource
  *    - **PRESSURE_PEN** → [StrokePathGenerator.generateOutlinePath] (variable-width outline path —
  *      필압 반영) + [android.graphics.Paint.Style.FILL] (path 안 width 인코딩).
  * 5. **ERASER 커서 시각화** ([drawEraserCursorContent] 위임) — 중심은 위치 계산 권위
- *    [com.starpiece.typen.core.layout.pageLocalToContentPx] 로 owner 원점 위에, 반경은
+ *    [com.starpiece.typen.core.layout.model.PointPx.Companion.fromPageLocal] 로 owner 원점 위에, 반경은
  *    [com.starpiece.typen.core.document.geometry.CoordinateSystem.emuToPixel] 로
  *    [com.starpiece.typen.application.viewmodel.EraserCursorState.radiusEmu](실제 히트 반경)
  *    를 그대로 환산한다 — 시각 원과 실제 지워지는 범위가 동일 값 소비로 일치한다(SSoT).
@@ -109,7 +108,7 @@ import com.starpiece.typen.core.document.body.StrokePointSource
  * | page-local pixel ([android.graphics.Path] 안) | nativeCanvas.translate(ownerPageOriginContentPx.x, ownerPageOriginContentPx.y) | [InputCoordinateResolver.pageOriginContentPx] SSoT |
  * | content space pixel ([android.graphics.Canvas.drawPath] 적용) | 결과 좌표 = ownerPageOriginContentPx + page-local pixel | [InputCoordinateResolver.pageOriginContentPx] SSoT |
  * | owner page 사각형 clip(page-local EMU `[0,W]×[0,H]` → pixel) | [resolveOwnerPageClipPx] → [com.starpiece.typen.core.rendering.toMediaRectF], translate 뒤 [android.graphics.Canvas.clipRect] | committed clip([com.starpiece.typen.core.rendering.DefaultPageRenderer])과 같은 `toMediaRectF` 산출점·같은 dpi |
- * | ERASER 커서 중심(page-local EMU, [com.starpiece.typen.application.viewmodel.EraserCursorState.center]) | [com.starpiece.typen.core.layout.pageLocalToContentPx] (ownerPageOriginContentPx · 레이어 dpi) | 위치 계산 권위 |
+ * | ERASER 커서 중심(page-local EMU, [com.starpiece.typen.application.viewmodel.EraserCursorState.center]) | [com.starpiece.typen.core.layout.model.PointPx.Companion.fromPageLocal] (ownerPageOriginContentPx · 레이어 dpi) | 위치 계산 권위 |
  * | ERASER 커서 반경(EMU, [com.starpiece.typen.application.viewmodel.EraserCursorState.radiusEmu]) | [com.starpiece.typen.core.document.geometry.CoordinateSystem.emuToPixel] with 레이어 dpi | 길이 환산 — 중심 · 원점과 같은 dpi |
  *
  * # 진입 가드 (defensive — 타입 강제)
@@ -135,7 +134,7 @@ import com.starpiece.typen.core.document.body.StrokePointSource
  *   [com.starpiece.typen.presentation.compose.screens.EditorCanvas] 의 선택 도형/이미지 owner
  *   항과 동일 산출원.
  * @param dpi content space pixel ↔ EMU 변환의 dpi (Editor 매체 —
- *   `DpiConstants.densityToDpi(LocalDensity.current.density)`). [StrokePathGenerator] 의 dpi 인자
+ *   `ScreenDensity(LocalDensity.current.density).dpi`). [StrokePathGenerator] 의 dpi 인자
  *   SSoT 정합.
  * @param penConfig 현재 [PenConfig] — default 를 두지 않으며 caller 가 명시적으로 전달한다
  *   ([BrushPathBuilder.buildPath] / [BrushPathBuilder.configureLivePaint] 의 인자 SSoT).
@@ -333,7 +332,7 @@ internal fun drawInkPreviewContent(
  * # dpi 권위
  *
  * 중심 · owner 원점 · 반경이 모두 [dpi] 하나를 쓴다 — 중심은 위치 계산 권위
- * [com.starpiece.typen.core.layout.pageLocalToContentPx] 로 [ownerPageOriginContentPx] 위에
+ * [com.starpiece.typen.core.layout.model.PointPx.Companion.fromPageLocal] 로 [ownerPageOriginContentPx] 위에
  * 놓고, 반경은 길이라 [com.starpiece.typen.core.document.geometry.CoordinateSystem.emuToPixel] 로 환산한다.
  * 원점도 호출자([InkPreviewLayer] → [InputCoordinateResolver.pageOriginContentPx])가 같은 레이어 dpi 로
  * 산출하므로 한 원 안에서 dpi 출처가 섞이지 않는다 — "커서 원 = 실제 지워지는 범위" 가 한 dpi 위에서
@@ -354,7 +353,7 @@ internal fun drawEraserCursorContent(
     dpi: Float,
     reusablePaint: android.graphics.Paint
 ) {
-    val centerPx = pageLocalToContentPx(eraserCursor.center, ownerPageOriginContentPx, dpi)
+    val centerPx = PointPx.fromPageLocal(eraserCursor.center, ownerPageOriginContentPx, dpi)
     val radiusPx = CoordinateSystem.emuToPixel(eraserCursor.radiusEmu, dpi)
 
     reusablePaint.reset()

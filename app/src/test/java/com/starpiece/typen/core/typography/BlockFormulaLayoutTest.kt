@@ -28,6 +28,7 @@ import com.starpiece.typen.core.layout.LayoutEngineImpl
 import com.starpiece.typen.core.layout.model.LineInfo
 import org.junit.Test
 import com.starpiece.typen.core.layout.engine.LineBreaker
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  * 블록 수식 문단의 줄바꿈 · 줄 높이 · 가로 배치 · 페이지 넘김 (봉인 — ADR-0281 · ADR-0288).
@@ -69,7 +70,7 @@ class BlockFormulaLayoutTest {
     )
 
     /** 본문 폭 3,000,000 의 페이지에 [paragraph] 하나만 놓고 엔진이 가로 배치까지 채운 줄 레이아웃. */
-    private fun placedLayoutOf(paragraph: Paragraph) = LayoutEngineImpl(measurement, breaker, formulaFonts = Fonts).run {
+    private fun placedLayoutOf(paragraph: Paragraph) = LayoutEngineImpl(measurement, breaker, formulaFonts = Fonts, logger = NoOpLogger).run {
         getLineLayout(layoutDocument(documentOf(pageHeight = 1_100_000, paragraph)), paragraph.id, 3_000_000)!!
     }
 
@@ -142,7 +143,7 @@ class BlockFormulaLayoutTest {
 
     @Test
     fun `남은 높이가 블록 수식 줄보다 작으면 블록 수식 문단이 통째로 다음 페이지로 간다`() {
-        val laidOut = LayoutEngineImpl(measurement, breaker, formulaFonts = Fonts).layoutDocument(twoParagraphDocument(pageHeight = 1_000_000))
+        val laidOut = LayoutEngineImpl(measurement, breaker, formulaFonts = Fonts, logger = NoOpLogger).layoutDocument(twoParagraphDocument(pageHeight = 1_000_000))
 
         assertThat(laidOut.pages).hasSize(2)
         val overflow = laidOut.pages[1] as EphemeralPage
@@ -151,7 +152,7 @@ class BlockFormulaLayoutTest {
 
     @Test
     fun `대조 — 남은 높이가 블록 수식 줄 이상이면 첫 페이지에 든다`() {
-        val laidOut = LayoutEngineImpl(measurement, breaker, formulaFonts = Fonts).layoutDocument(twoParagraphDocument(pageHeight = 1_100_000))
+        val laidOut = LayoutEngineImpl(measurement, breaker, formulaFonts = Fonts, logger = NoOpLogger).layoutDocument(twoParagraphDocument(pageHeight = 1_100_000))
 
         assertThat(laidOut.pages).hasSize(1)
     }

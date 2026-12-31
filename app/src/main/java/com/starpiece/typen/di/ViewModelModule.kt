@@ -262,6 +262,7 @@ val viewModelModule = module {
  logger = get(),
  formulaTypesetter = get(),
  validator = get(),
+ pageTranslation = get(),
  )
  }
 
@@ -329,7 +330,8 @@ val viewModelModule = module {
  screenOriginalBitmaps = imageBitmapCache,
  renderingPipeline = stack.pipeline,
  viewportCalculators = viewportManagers,
- inputCoordinateResolvers = viewportManagers
+ inputCoordinateResolvers = viewportManagers,
+ elementPagePlacement = get()
  )
  }
 
@@ -415,11 +417,14 @@ val viewModelModule = module {
  }
 
  //
- // ShapeViewModel — (ShapeEngine, EditorViewModel, Logger) 의존.
+ // ShapeViewModel — (ShapeEngine, EditorViewModel, ElementPagePlacement, ImageCropGeometry, ElementPageTranslation, Logger) 의존.
  viewModel { (editorViewModel: EditorViewModel) ->
  com.starpiece.typen.application.viewmodel.ShapeViewModel(
  shapeEngine = get(),
  editorViewModel = editorViewModel,
+ placement = get(),
+ cropGeometry = get(),
+ pageTranslation = get(),
  logger = get(),
  )
  }
@@ -453,7 +458,7 @@ val viewModelModule = module {
  )
  }
 
- // ImageViewModel — (ImageEngine, EditorViewModel, ContentResolver, ImageIntake, ImageLodEncoder, Logger) 의존.
+ // ImageViewModel — (ImageEngine, EditorViewModel, ContentResolver, ImageIntake, ImageLodEncoder, ElementPagePlacement, ImageCropGeometry, Logger) 의존.
  // SAF Content URI 에서 읽은 원본 바이트는 현재 문서의 본문 저장소에 고정되고, 문서에는 원본 키와 LOD 가 실린다.
  viewModel { (editorViewModel: EditorViewModel) ->
  val context = androidContext()
@@ -463,6 +468,8 @@ val viewModelModule = module {
  contentResolver = context.contentResolver,
  imageIntake = get(),
  imageLodEncoder = get(),
+ placement = get(),
+ cropGeometry = get(),
  logger = get(),
  )
  }

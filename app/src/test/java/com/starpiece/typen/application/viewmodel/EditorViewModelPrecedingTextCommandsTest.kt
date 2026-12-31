@@ -21,6 +21,7 @@ import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 import com.starpiece.typen.core.document.testing.TestBodies
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
 
 /**
  * [EditorViewModel] 의 대기 서식(pendingFormat) 처리와 커서 앞 N자 명령 —
@@ -57,7 +58,8 @@ class EditorViewModelPrecedingTextCommandsTest {
         val viewModel = EditorViewModel(
             editorEngine = EditorEngineImpl(
                 layoutEngine = StubLayoutEngine(),
-                undoStack = DefaultUndoStack(bufferWindowMs = 0L)
+                undoStack = DefaultUndoStack(bufferWindowMs = 0L),
+                pageTranslation = DefaultElementPageTranslation()
             ),
             initialDocument = built.document,
             initialBodies = TestBodies.store

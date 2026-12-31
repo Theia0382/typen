@@ -44,9 +44,6 @@ class ArrayStrokeLod @StrokeLodConstructor constructor(
          */
         const val STROKE_TOLERANCE_EMU: Long = 1_440
 
-        /** 필압 양자화 단계 수 — 0 ~ 255 (8 bit). */
-        const val PRESSURE_STEPS: Int = 255
-
         /**
          * [body] 의 LOD — 같은 원본 → 같은 LOD 다(결정론). 입력은 점뿐이고 기기 · dpi · 배율 · 펜 속성을 쓰지 않는다. 산술은
          * 정수와 IEEE 754 기본 연산(+, −, ×) · 비교 · 반올림(`roundToInt`)뿐이다 — 나눗셈 · 제곱근 · 초월 함수를 쓰지 않는다.
@@ -140,7 +137,7 @@ class ArrayStrokeLod @StrokeLodConstructor constructor(
         private fun packRange(start: Int, end: Int): Long = (start.toLong() shl 32) or (end.toLong() and 0xFFFF_FFFFL)
 
         private fun quantizePressure(point: StrokePoint): Int =
-            (point.pressure.coerceIn(0f, 1f) * PRESSURE_STEPS).roundToInt()
+            (point.pressure.coerceIn(0f, 1f) * StrokeLod.PRESSURE_STEPS).roundToInt()
 
         private fun toIntExactOrThrow(value: Long, axis: String, index: Int): Int {
             require(value in Int.MIN_VALUE..Int.MAX_VALUE) {

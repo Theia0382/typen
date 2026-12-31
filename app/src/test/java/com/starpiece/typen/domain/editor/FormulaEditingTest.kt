@@ -30,6 +30,7 @@ import com.starpiece.typen.core.document.formula.FormulaTypesetter
 import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.core.document.geometry.RectEMU
 import org.junit.Test
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
 
 /**
  * 인라인 수식 Run 의 편집 원자성 · 수식 명령 · 글자 크기 재조판(ADR-0281 · ADR-0282).
@@ -225,7 +226,7 @@ class FormulaEditingTest {
     // ── 명령: 삽입 · 교체 · 삭제 · Undo ───────────────────────────────────────────────────────
 
     private fun engine(typesetter: FormulaTypesetter = FakeTypesetter()) =
-        EditorEngineImpl(layoutEngine = StubLayoutEngine(), undoStack = DefaultUndoStack(), formulaTypesetter = typesetter)
+        EditorEngineImpl(layoutEngine = StubLayoutEngine(), undoStack = DefaultUndoStack(), formulaTypesetter = typesetter, pageTranslation = DefaultElementPageTranslation())
 
     @Test
     fun `InsertFormula 는 커서 자리에 수식을 넣고 커서를 수식 뒤 Upstream 에 둔다`() {
@@ -372,7 +373,7 @@ class FormulaEditingTest {
             stubTextHitResult = TextHitResult(p.id, 0, 0, 1, 2)
             stubSelectionBounds = listOf(SelectionFragment(pageId, listOf(RectEMU(0, 0, 100, 100))))
         }
-        val engine = EditorEngineImpl(layoutEngine = stub)
+        val engine = EditorEngineImpl(layoutEngine = stub, pageTranslation = DefaultElementPageTranslation())
         val cursor = Cursor(p.id, 0)
 
         val result = engine.execute(document, cursor, Selection.collapsed(cursor), EditorCommand.SelectWordAt(pageId, PointEMU(50, 50)))
@@ -392,7 +393,7 @@ class FormulaEditingTest {
         }
         val cursor = Cursor(p.id, 0)
 
-        val result = EditorEngineImpl(layoutEngine = stub)
+        val result = EditorEngineImpl(layoutEngine = stub, pageTranslation = DefaultElementPageTranslation())
             .execute(document, cursor, Selection.collapsed(cursor), EditorCommand.SelectWordAt(pageId, PointEMU(50, 50)))
 
         assertThat(result.selection).isEqualTo(Selection(Cursor(p.id, 3), Cursor(p.id, 5)))

@@ -19,6 +19,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import com.starpiece.typen.core.document.exception.DomainInvariantViolation
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
 
 /**
  * 단위 테스트 — `EditorEngineImpl.execute(DeletePage)` 의 §8.7 본문 (StubLayoutEngine 경유).
@@ -53,7 +54,7 @@ class EditorEngineImplDeletePageTest {
     @Before
     fun setUp() {
         stubLayoutEngine = StubLayoutEngine()
-        engine = EditorEngineImpl(layoutEngine = stubLayoutEngine)
+        engine = EditorEngineImpl(layoutEngine = stubLayoutEngine, pageTranslation = DefaultElementPageTranslation())
     }
 
     // =================================================================================
@@ -261,7 +262,7 @@ class EditorEngineImplDeletePageTest {
         val selection = Selection.collapsed(cursor)
         stubLayoutEngine.shouldFailPromotion = true
         val undoStack = DefaultUndoStack()
-        val engineWithUndo = EditorEngineImpl(layoutEngine = stubLayoutEngine, undoStack = undoStack)
+        val engineWithUndo = EditorEngineImpl(layoutEngine = stubLayoutEngine, undoStack = undoStack, pageTranslation = DefaultElementPageTranslation())
 
         val result = engineWithUndo.execute(
             document = scenario.document,

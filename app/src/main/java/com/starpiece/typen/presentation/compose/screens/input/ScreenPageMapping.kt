@@ -6,7 +6,6 @@ import com.starpiece.typen.core.document.geometry.CoordinateSystem
 import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.core.layout.TransformState
 import com.starpiece.typen.core.layout.model.PointPx
-import com.starpiece.typen.core.layout.screenLengthToPageLocalEmu
 import com.starpiece.typen.core.rendering.InputCoordinateResolver
 import com.starpiece.typen.core.rendering.PageLocalHit
 
@@ -139,7 +138,7 @@ internal class ScreenPageMapping(
     }
 
     /** 화면에서 [screenPx] 길이로 보이는 page-local EMU 길이 — 지금 표시 배율로 환산한다. */
-    fun lengthToEmu(screenPx: Float): Long = screenLengthToPageLocalEmu(screenPx, transformStateProvider().scale, dpi)
+    fun lengthToEmu(screenPx: Float): Long = TransformState.screenLengthToPageLocalEmu(screenPx, transformStateProvider().scale, dpi)
 
     /**
      * 문서만 [basis] 로 고정한 변환 — 한 번의 텍스트 조작(tap · 해제 tap · long-press · 다중 tap)이 화면에 그려져 있던 문서로 누른

@@ -25,6 +25,7 @@ import com.starpiece.typen.core.layout.testing.segmentedLineLayout
 import org.junit.Assert.assertThrows
 import org.junit.Test
 import com.starpiece.typen.core.layout.testing.TestFormulaFonts
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  * [LayoutEngineImpl.resolveVerticalNeighbor] 단위 가드 — P8 순회 규칙(문단 안 다음 라인 → 같은
@@ -40,7 +41,8 @@ class LayoutEngineImplVerticalNeighborTest {
         textMeasurement = MockTextMeasurement(),
         lineBreaker = breaker,
         cacheConfig = LayoutCacheConfig.default(),
-        formulaFonts = TestFormulaFonts
+        formulaFonts = TestFormulaFonts,
+        logger = NoOpLogger
     )
 
     /** 길이 [length] 의 결정론적 텍스트 (A..Z 순환) — 실제 문자 값은 문제되지 않는다 (MockTextMeasurement 는 길이만 본다). */

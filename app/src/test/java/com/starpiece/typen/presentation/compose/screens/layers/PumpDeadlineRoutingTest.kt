@@ -63,6 +63,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.starpiece.typen.core.layout.DefaultElementPagePlacement
+import com.starpiece.typen.core.layout.crop.DefaultImageCropGeometry
 
 /**
  * 두 단계 펌프의 deadline 가드 — 의도 미확정 대기를 벗어난 조작은 long-press 시간을 넘겨 이어져도 long-press 를 내지 않는다.
@@ -217,9 +219,9 @@ class PumpDeadlineRoutingTest : BaseTest() {
         every { editorViewModel.document } returns MutableStateFlow(document).asStateFlow()
         every { editorViewModel.lastOutcome } returns MutableStateFlow<ExecutionOutcome>(ExecutionOutcome.Success).asStateFlow()
         val shapeController =
-            ElementTransformController(editorViewModel, ShapeElementRebuilder(), ShapeElement::class, scope)
+            ElementTransformController(editorViewModel, ShapeElementRebuilder(), ShapeElement::class, DefaultElementPagePlacement(), DefaultImageCropGeometry(), scope)
         val imageController =
-            ElementTransformController(editorViewModel, ImageElementRebuilder(), ImageElement::class, scope)
+            ElementTransformController(editorViewModel, ImageElementRebuilder(), ImageElement::class, DefaultElementPagePlacement(), DefaultImageCropGeometry(), scope)
         val controllers = ElementControllerSet(shapeController, imageController, hitTestOverlay = { _, point, _ ->
             shape.takeIf {
                 point.x in pxToEmu(200f)..pxToEmu(300f) && point.y in pxToEmu(250f)..pxToEmu(350f)

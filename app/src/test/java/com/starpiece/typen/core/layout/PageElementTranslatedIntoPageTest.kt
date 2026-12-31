@@ -20,7 +20,7 @@ import com.starpiece.typen.core.document.model.ShapeElement
 import com.starpiece.typen.core.document.model.StackingTier
 
 /**
- * [translatedIntoPage] 단위 테스트 — 용지 크기·방향 변경으로 새 페이지 사각형 밖에 놓이게 된 element 의
+ * [ElementPageTranslation.translatedIntoPage] 단위 테스트 — 용지 크기·방향 변경으로 새 페이지 사각형 밖에 놓이게 된 element 의
  * 종류별 처분.
  *
  * 페이지 사각형은 A4 세로 (0, 0)-(7,560,000, 10,692,000) (page-local EMU). 기대값은 모두 수기 리터럴이다.
@@ -50,7 +50,7 @@ class PageElementTranslatedIntoPageTest {
             geometry = geometry
         )
 
-        val placed = shape.translatedIntoPage(page) as ShapeElement
+        val placed = DefaultElementPageTranslation().translatedIntoPage(shape, page) as ShapeElement
 
         assertThat(placed.displayBoundsEmu()).isEqualTo(RectEMU(6_547_300L, 1_000_000L, 7_547_300L, 2_000_000L))
         assertThat(placed.transform).isEqualTo(ElementTransform(offsetX = -2_452_700L))
@@ -78,7 +78,7 @@ class PageElementTranslatedIntoPageTest {
             transform = ElementTransform(scaleX = 2f, scaleY = 2f)
         )
 
-        val placed = image.translatedIntoPage(page) as ImageElement
+        val placed = DefaultElementPageTranslation().translatedIntoPage(image, page) as ImageElement
 
         assertThat(placed.displayBoundsEmu()).isEqualTo(RectEMU(500_000L, 8_692_000L, 2_500_000L, 10_692_000L))
         assertThat(placed.transform).isEqualTo(ElementTransform(offsetY = -308_000L, scaleX = 2f, scaleY = 2f))
@@ -104,7 +104,7 @@ class PageElementTranslatedIntoPageTest {
             mimeType = "image/png"
         )
 
-        val placed = image.translatedIntoPage(page) as ImageElement
+        val placed = DefaultElementPageTranslation().translatedIntoPage(image, page) as ImageElement
 
         assertThat(placed.displayBoundsEmu()).isEqualTo(RectEMU(0L, 1_000_000L, 9_560_000L, 2_000_000L))
     }
@@ -127,8 +127,8 @@ class PageElementTranslatedIntoPageTest {
             mimeType = "image/png"
         )
 
-        assertThat(inside.translatedIntoPage(page)).isSameInstanceAs(inside)
-        assertThat(covering.translatedIntoPage(page)).isSameInstanceAs(covering)
+        assertThat(DefaultElementPageTranslation().translatedIntoPage(inside, page)).isSameInstanceAs(inside)
+        assertThat(DefaultElementPageTranslation().translatedIntoPage(covering, page)).isSameInstanceAs(covering)
     }
 
     /** 손글씨는 페이지 밖(x 10,000,000..10,500,000)이어도 옮기지 않는다. */
@@ -147,7 +147,7 @@ class PageElementTranslatedIntoPageTest {
             )
         )
 
-        assertThat(stroke.translatedIntoPage(page)).isSameInstanceAs(stroke)
+        assertThat(DefaultElementPageTranslation().translatedIntoPage(stroke, page)).isSameInstanceAs(stroke)
     }
 
     /**
@@ -165,7 +165,7 @@ class PageElementTranslatedIntoPageTest {
             style = ShapeStyle.DEFAULT.copy(lineStyle = LineStyle(width = 8f))
         )
 
-        val placed = shape.translatedIntoPage(page) as ShapeElement
+        val placed = DefaultElementPageTranslation().translatedIntoPage(shape, page) as ShapeElement
 
         assertThat(placed.displayBoundsEmu()).isEqualTo(RectEMU(6_509_200L, 1_000_000L, 7_509_200L, 2_000_000L))
         assertThat(placed.transform).isEqualTo(ElementTransform(offsetX = -2_490_800L))

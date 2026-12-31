@@ -31,7 +31,7 @@ class FormatDetectorTest {
         val input = ByteArrayInputStream(bytes)
 
         // When/Then: 예외 없이 끝난다
-        FormatDetector.verifyMagic(input)
+        DefaultFormatDetector().verifyMagic(input)
     }
 
     @Test
@@ -41,7 +41,7 @@ class FormatDetectorTest {
 
         // When/Then
         val exception = assertThrows(InvalidTypenFormatException::class.java) {
-            FormatDetector.verifyMagic(input)
+            DefaultFormatDetector().verifyMagic(input)
         }
         assertThat(exception.reason).isEqualTo(InvalidTypenFormatException.Reason.EMPTY_FILE)
     }
@@ -53,7 +53,7 @@ class FormatDetectorTest {
 
         // When/Then
         val exception = assertThrows(InvalidTypenFormatException::class.java) {
-            FormatDetector.verifyMagic(input)
+            DefaultFormatDetector().verifyMagic(input)
         }
         assertThat(exception.reason).isEqualTo(InvalidTypenFormatException.Reason.EMPTY_FILE)
     }
@@ -65,7 +65,7 @@ class FormatDetectorTest {
 
         // When/Then
         val exception = assertThrows(InvalidTypenFormatException::class.java) {
-            FormatDetector.verifyMagic(input)
+            DefaultFormatDetector().verifyMagic(input)
         }
         assertThat(exception.reason).isEqualTo(InvalidTypenFormatException.Reason.NOT_A_ZIP)
     }
@@ -78,7 +78,7 @@ class FormatDetectorTest {
 
         // When/Then
         val exception = assertThrows(InvalidTypenFormatException::class.java) {
-            FormatDetector.verifyMagic(input)
+            DefaultFormatDetector().verifyMagic(input)
         }
         assertThat(exception.reason)
             .isEqualTo(InvalidTypenFormatException.Reason.MISSING_MIMETYPE_ENTRY)
@@ -92,7 +92,7 @@ class FormatDetectorTest {
 
         // When/Then
         val exception = assertThrows(InvalidTypenFormatException::class.java) {
-            FormatDetector.verifyMagic(input)
+            DefaultFormatDetector().verifyMagic(input)
         }
         assertThat(exception.reason)
             .isEqualTo(InvalidTypenFormatException.Reason.MIMETYPE_CONTENT_MISMATCH)
@@ -105,7 +105,7 @@ class FormatDetectorTest {
         val input = ByteArrayInputStream(bytes)
 
         // When/Then: 예외 없이 끝난다
-        FormatDetector.verifyMagic(input)
+        DefaultFormatDetector().verifyMagic(input)
     }
 
     @Test
@@ -116,7 +116,7 @@ class FormatDetectorTest {
         assertThat(input.markSupported()).isTrue() // mark 지원 경로 검증
 
         // When/Then: 예외 없이 끝난다
-        FormatDetector.verifyMagic(input)
+        DefaultFormatDetector().verifyMagic(input)
     }
 
     @Test
@@ -127,7 +127,7 @@ class FormatDetectorTest {
         assertThat(noMarkInput.markSupported()).isFalse() // mark 미지원 경로 검증
 
         // When/Then: 예외 없이 끝난다
-        FormatDetector.verifyMagic(noMarkInput)
+        DefaultFormatDetector().verifyMagic(noMarkInput)
     }
 
     // ─────────── 첫 항목 짧은 읽기 (F1~F3) ───────────
@@ -137,7 +137,7 @@ class FormatDetectorTest {
         val input = FormatDetectorTestFixtures.CountingInputStream(ByteArrayInputStream(FormatDetectorTestFixtures.createLargeFirstEntryBytes(1_048_576)))
 
         val exception = assertThrows(InvalidTypenFormatException::class.java) {
-            FormatDetector.verifyMagic(input)
+            DefaultFormatDetector().verifyMagic(input)
         }
 
         assertThat(exception.reason).isEqualTo(InvalidTypenFormatException.Reason.MISSING_MIMETYPE_ENTRY)
@@ -149,7 +149,7 @@ class FormatDetectorTest {
         val input = FormatDetectorTestFixtures.CountingInputStream(ByteArrayInputStream(FormatDetectorTestFixtures.createOversizedMimetypeBytes(1_048_576)))
 
         val exception = assertThrows(InvalidTypenFormatException::class.java) {
-            FormatDetector.verifyMagic(input)
+            DefaultFormatDetector().verifyMagic(input)
         }
 
         assertThat(exception.reason).isEqualTo(InvalidTypenFormatException.Reason.MIMETYPE_CONTENT_MISMATCH)
@@ -159,7 +159,7 @@ class FormatDetectorTest {
     @Test
     fun `F3 - mimetype 내용을 읽는 상한은 vendor MIME 34 바이트 더하기 개행 2 바이트`() {
         // "application/vnd.typen.document+zip" = 34 바이트
-        assertThat(FormatDetector.MIMETYPE_READ_LIMIT).isEqualTo(36)
+        assertThat(DefaultFormatDetector.MIMETYPE_READ_LIMIT).isEqualTo(36)
     }
 
     // ─────────── verifyHead (H1~H7) ───────────
@@ -168,8 +168,8 @@ class FormatDetectorTest {
     fun `H1 - 정상 typen 앞 38 바이트는 통과`() {
         val bytes = FormatDetectorTestFixtures.createValidTypenBytes()
 
-        FormatDetector.verifyHead(bytes, 38, ended = false)
-        FormatDetector.verifyMagic(ByteArrayInputStream(bytes)) // 대조 — 같은 입력의 전체 판정도 통과
+        DefaultFormatDetector().verifyHead(bytes, 38, ended = false)
+        DefaultFormatDetector().verifyMagic(ByteArrayInputStream(bytes)) // 대조 — 같은 입력의 전체 판정도 통과
     }
 
     @Test
@@ -177,10 +177,10 @@ class FormatDetectorTest {
         val bytes = "Hello, world! this is not a zip file at all".toByteArray()
 
         val head = assertThrows(InvalidTypenFormatException::class.java) {
-            FormatDetector.verifyHead(bytes, bytes.size, ended = false)
+            DefaultFormatDetector().verifyHead(bytes, bytes.size, ended = false)
         }
         val full = assertThrows(InvalidTypenFormatException::class.java) {
-            FormatDetector.verifyMagic(ByteArrayInputStream(bytes))
+            DefaultFormatDetector().verifyMagic(ByteArrayInputStream(bytes))
         }
 
         assertThat(head.reason).isEqualTo(InvalidTypenFormatException.Reason.NOT_A_ZIP)
@@ -192,10 +192,10 @@ class FormatDetectorTest {
         val bytes = byteArrayOf(0x50, 0x4B)
 
         val head = assertThrows(InvalidTypenFormatException::class.java) {
-            FormatDetector.verifyHead(bytes, bytes.size, ended = true)
+            DefaultFormatDetector().verifyHead(bytes, bytes.size, ended = true)
         }
         val full = assertThrows(InvalidTypenFormatException::class.java) {
-            FormatDetector.verifyMagic(ByteArrayInputStream(bytes))
+            DefaultFormatDetector().verifyMagic(ByteArrayInputStream(bytes))
         }
 
         assertThat(head.reason).isEqualTo(InvalidTypenFormatException.Reason.EMPTY_FILE)
@@ -204,7 +204,7 @@ class FormatDetectorTest {
 
     @Test
     fun `H4 - 4 바이트 전이라도 입력이 이어지면 판정을 미룬다`() {
-        FormatDetector.verifyHead(byteArrayOf(0x50, 0x4B), 2, ended = false)
+        DefaultFormatDetector().verifyHead(byteArrayOf(0x50, 0x4B), 2, ended = false)
     }
 
     @Test
@@ -212,10 +212,10 @@ class FormatDetectorTest {
         val bytes = FormatDetectorTestFixtures.createMissingMimetypeBytes()
 
         val head = assertThrows(InvalidTypenFormatException::class.java) {
-            FormatDetector.verifyHead(bytes, minOf(bytes.size, FormatDetector.HEAD_PROBE_SIZE), ended = false)
+            DefaultFormatDetector().verifyHead(bytes, minOf(bytes.size, DefaultFormatDetector.HEAD_PROBE_SIZE), ended = false)
         }
         val full = assertThrows(InvalidTypenFormatException::class.java) {
-            FormatDetector.verifyMagic(ByteArrayInputStream(bytes))
+            DefaultFormatDetector().verifyMagic(ByteArrayInputStream(bytes))
         }
 
         assertThat(head.reason).isEqualTo(InvalidTypenFormatException.Reason.MISSING_MIMETYPE_ENTRY)
@@ -227,8 +227,8 @@ class FormatDetectorTest {
         // 서명은 맞고 이름 길이 필드 전(10 바이트)에서 끊긴 앞부분 — 이름이 틀린 입력이라도 아직 거부하지 않는다
         val bytes = FormatDetectorTestFixtures.createMissingMimetypeBytes()
 
-        FormatDetector.verifyHead(bytes, 10, ended = false)
-        assertThat(FormatDetector.HEAD_PROBE_SIZE).isEqualTo(38)
+        DefaultFormatDetector().verifyHead(bytes, 10, ended = false)
+        assertThat(DefaultFormatDetector.HEAD_PROBE_SIZE).isEqualTo(38)
     }
 
     @Test
@@ -237,10 +237,10 @@ class FormatDetectorTest {
         val bytes = FormatDetectorTestFixtures.createMisnamedFirstEntryBytes("MIMETYPE")
 
         val head = assertThrows(InvalidTypenFormatException::class.java) {
-            FormatDetector.verifyHead(bytes, FormatDetector.HEAD_PROBE_SIZE, ended = false)
+            DefaultFormatDetector().verifyHead(bytes, DefaultFormatDetector.HEAD_PROBE_SIZE, ended = false)
         }
         val full = assertThrows(InvalidTypenFormatException::class.java) {
-            FormatDetector.verifyMagic(ByteArrayInputStream(bytes))
+            DefaultFormatDetector().verifyMagic(ByteArrayInputStream(bytes))
         }
 
         assertThat(head.reason).isEqualTo(InvalidTypenFormatException.Reason.MISSING_MIMETYPE_ENTRY)

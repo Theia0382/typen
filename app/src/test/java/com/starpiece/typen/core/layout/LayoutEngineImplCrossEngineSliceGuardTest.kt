@@ -20,6 +20,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 import com.starpiece.typen.core.layout.engine.LineBreaker
 import com.starpiece.typen.core.layout.testing.TestFormulaFonts
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  * 교차 엔진(생산 격자 ≠ 소비 격자) 경계 불일치 — 도메인층 발산 격자 전역 분할 불변식 가드.
@@ -66,7 +67,8 @@ class LayoutEngineImplCrossEngineSliceGuardTest {
         textMeasurement = MockTextMeasurement(),
         lineBreaker = breaker,
         cacheConfig = LayoutCacheConfig.default(),
-        formulaFonts = TestFormulaFonts
+        formulaFonts = TestFormulaFonts,
+        logger = NoOpLogger
     )
 
     private fun threeLineLayoutUniform(paragraph: Paragraph, lineHeight: Long = 50_000L): ParagraphLineLayout =

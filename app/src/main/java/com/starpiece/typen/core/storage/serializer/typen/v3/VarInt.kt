@@ -8,7 +8,7 @@ import java.io.OutputStream
  *
  * zigzag 는 부호 있는 값을 부호 없는 값으로 접는다(0 → 0, −1 → 1, 1 → 2, −2 → 3 …) — 작은 차분이 짧은 varint 가 된다.
  */
-internal object VarInt {
+internal class VarInt {
 
     /** [value] 를 부호 없는 varint 로 쓴다. [value] 는 0 이상이어야 한다. */
     fun writeUnsigned(out: OutputStream, value: Long) {
@@ -110,6 +110,8 @@ internal object VarInt {
             throw CorruptedContainerException("$reason (entry=$entryName)")
     }
 
-    /** 열 번째(마지막) varint 바이트의 자리 — 7 bit × 9. */
-    private const val LAST_BYTE_SHIFT = 63
+    private companion object {
+        /** 열 번째(마지막) varint 바이트의 자리 — 7 bit × 9. */
+        const val LAST_BYTE_SHIFT = 63
+    }
 }

@@ -21,6 +21,7 @@ import com.starpiece.typen.domain.editor.fixtures.caretOf
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
 
 /**
  * `ParagraphRunEdits.mergeContent` 의 인접 동일 서식 Run 병합(editor Spec §20.4 문단 병합의 정규화) — 접합 코어
@@ -44,7 +45,7 @@ class EditorEngineImplParagraphMergeNormalizationTest {
     @Before
     fun setUp() {
         stubLayoutEngine = StubLayoutEngine()
-        engine = EditorEngineImpl(layoutEngine = stubLayoutEngine)
+        engine = EditorEngineImpl(layoutEngine = stubLayoutEngine, pageTranslation = DefaultElementPageTranslation())
     }
 
     companion object {

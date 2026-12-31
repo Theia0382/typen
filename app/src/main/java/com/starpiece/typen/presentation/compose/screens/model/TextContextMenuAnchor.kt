@@ -52,7 +52,7 @@ internal const val TEXT_CONTEXT_MENU_HANDLE_CLEARANCE_MARGIN_DP: Int = 4
  * 단위가 dp 인 이유: 핸들이 화면 dp 로 고정 크기라 여유도 화면 dp 로 고정이어야 어느 배율에서도
  * 겹치지 않는다. EMU 상수로 두면 배율에 비례해 줄어들거나 늘어나 축소 배율에서는 다시 겹치고
  * 확대 배율에서는 메뉴가 선택에서 멀어진다. page-local EMU 환산은
- * [com.starpiece.typen.core.layout.screenLengthToPageLocalEmu] 가 표시 시점 배율로
+ * [com.starpiece.typen.core.layout.TransformState.Companion.screenLengthToPageLocalEmu] 가 표시 시점 배율로
  * 수행한다.
  */
 internal const val TEXT_CONTEXT_MENU_HANDLE_CLEARANCE_DP: Int =
@@ -80,7 +80,7 @@ internal const val TEXT_CONTEXT_MENU_HANDLE_CLEARANCE_DP: Int =
  *   뜻이며 `null` 을 반환한다.
  * @param bottomClearanceEmu 하단 anchor 에 추가로 더하는 page-local EMU 길이(≥ 0). 비-collapsed
  *   selection 메뉴는 호출부가 [TEXT_CONTEXT_MENU_HANDLE_CLEARANCE_DP] 를
- *   [com.starpiece.typen.core.layout.screenLengthToPageLocalEmu] 로 환산해 넘기고,
+ *   [com.starpiece.typen.core.layout.TransformState.Companion.screenLengthToPageLocalEmu] 로 환산해 넘기고,
  *   caret 메뉴(핸들 없음)는 `0` 을 넘긴다.
  *   기본값을 두지 않는다 — 배선 누락이 컴파일을 통과해 핸들 겹침이 조용히 되살아나는 것을 막는다.
  * @return `(상단 anchor, 하단 anchor)` — 둘 다 page-local EMU. [rects] 가 비어 있으면 `null`.

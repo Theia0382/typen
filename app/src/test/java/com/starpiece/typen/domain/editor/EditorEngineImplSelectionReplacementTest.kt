@@ -17,6 +17,7 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
 
 /**
  * 단위 테스트 — [EditorEngineImpl] 의 선택 대체 프롤로그(editor Spec §4.1.4 — `execute` 의
@@ -47,7 +48,7 @@ class EditorEngineImplSelectionReplacementTest {
     @Before
     fun setUp() {
         stubLayoutEngine = StubLayoutEngine()
-        engine = EditorEngineImpl(layoutEngine = stubLayoutEngine)
+        engine = EditorEngineImpl(layoutEngine = stubLayoutEngine, pageTranslation = DefaultElementPageTranslation())
     }
 
     private fun paragraphText(document: com.starpiece.typen.core.document.model.Document, paragraphId: com.starpiece.typen.core.document.model.ParagraphId): String =
@@ -448,7 +449,7 @@ class EditorEngineImplSelectionReplacementTest {
     fun `typing right after an insert-like selection replacement should merge into that entry`() {
         var currentTimeMs = 0L
         val undoStack = DefaultUndoStack(bufferWindowMs = 800L, timeProvider = { currentTimeMs })
-        val timedEngine = EditorEngineImpl(layoutEngine = stubLayoutEngine, undoStack = undoStack)
+        val timedEngine = EditorEngineImpl(layoutEngine = stubLayoutEngine, undoStack = undoStack, pageTranslation = DefaultElementPageTranslation())
         val builder = EditorEngineFixtures.singleParagraphDocument("Hello World")
         val cursor0 = EditorEngineFixtures.cursorAt(builder, 0, 11)
 
@@ -487,7 +488,7 @@ class EditorEngineImplSelectionReplacementTest {
     fun `typing after an insert-like selection replacement beyond the buffer window should stay a separate entry`() {
         var currentTimeMs = 0L
         val undoStack = DefaultUndoStack(bufferWindowMs = 800L, timeProvider = { currentTimeMs })
-        val timedEngine = EditorEngineImpl(layoutEngine = stubLayoutEngine, undoStack = undoStack)
+        val timedEngine = EditorEngineImpl(layoutEngine = stubLayoutEngine, undoStack = undoStack, pageTranslation = DefaultElementPageTranslation())
         val builder = EditorEngineFixtures.singleParagraphDocument("Hello World")
         val replaceSelection = Selection(
             anchor = EditorEngineFixtures.cursorAt(builder, 0, 2),
@@ -519,7 +520,7 @@ class EditorEngineImplSelectionReplacementTest {
     fun `typing after a delete-like selection replacement should stay a separate entry`() {
         var currentTimeMs = 0L
         val undoStack = DefaultUndoStack(bufferWindowMs = 800L, timeProvider = { currentTimeMs })
-        val timedEngine = EditorEngineImpl(layoutEngine = stubLayoutEngine, undoStack = undoStack)
+        val timedEngine = EditorEngineImpl(layoutEngine = stubLayoutEngine, undoStack = undoStack, pageTranslation = DefaultElementPageTranslation())
         val builder = EditorEngineFixtures.singleParagraphDocument("Hello World")
         val replaceSelection = Selection(
             anchor = EditorEngineFixtures.cursorAt(builder, 0, 2),
@@ -553,7 +554,7 @@ class EditorEngineImplSelectionReplacementTest {
     fun `typing after an InsertParagraphBreak selection replacement should stay a separate entry`() {
         var currentTimeMs = 0L
         val undoStack = DefaultUndoStack(bufferWindowMs = 800L, timeProvider = { currentTimeMs })
-        val timedEngine = EditorEngineImpl(layoutEngine = stubLayoutEngine, undoStack = undoStack)
+        val timedEngine = EditorEngineImpl(layoutEngine = stubLayoutEngine, undoStack = undoStack, pageTranslation = DefaultElementPageTranslation())
         val builder = EditorEngineFixtures.singleParagraphDocument("Hello World")
         val replaceSelection = Selection(
             anchor = EditorEngineFixtures.cursorAt(builder, 0, 2),

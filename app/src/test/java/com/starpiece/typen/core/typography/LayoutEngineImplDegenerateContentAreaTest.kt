@@ -25,6 +25,7 @@ import com.starpiece.typen.core.layout.testing.createMockTextMeasurement
 import org.junit.Test
 import com.starpiece.typen.core.layout.engine.LineBreaker
 import com.starpiece.typen.core.layout.testing.TestFormulaFonts
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  * LayoutEngineImpl — **퇴화 구성(degenerate configuration)** 의 강제 1줄 배치 계약 고정 가드.
@@ -74,7 +75,8 @@ class LayoutEngineImplDegenerateContentAreaTest {
         textMeasurement = MockTextMeasurement(),
         lineBreaker = MockSingleLineBreaker(),
         cacheConfig = LayoutCacheConfig.default(),
-        formulaFonts = TestFormulaFonts
+        formulaFonts = TestFormulaFonts,
+        logger = NoOpLogger
     )
 
     /**

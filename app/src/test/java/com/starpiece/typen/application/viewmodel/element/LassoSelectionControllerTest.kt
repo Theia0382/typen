@@ -50,6 +50,10 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import com.starpiece.typen.core.layout.testing.TestFormulaFonts
+import com.starpiece.typen.core.layout.DefaultElementPagePlacement
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
+import com.starpiece.typen.core.layout.crop.DefaultImageCropGeometry
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  * [LassoSelectionController] — 올가미 결과 규칙 · 묶음 이동(벽 · 페이지 전환) · 삭제 · 문서 관찰을 실 [EditorViewModel] 위에서 본다.
@@ -75,7 +79,8 @@ class LassoSelectionControllerTest : BaseTest() {
         textMeasurement = MockTextMeasurement(),
         lineBreaker = MockSingleLineBreaker(),
         cacheConfig = LayoutCacheConfig.default(),
-        formulaFonts = TestFormulaFonts
+        formulaFonts = TestFormulaFonts,
+        logger = NoOpLogger
     )
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -111,15 +116,17 @@ class LassoSelectionControllerTest : BaseTest() {
             pages = listOf<Page>(page(pageA, overlaysA, "a"), page(pageB, overlaysB, "b")),
             metadata = null
         )
-        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), undoStack = DefaultUndoStack(bufferWindowMs = 0L))
+        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), undoStack = DefaultUndoStack(bufferWindowMs = 0L), pageTranslation = DefaultElementPageTranslation())
         editorViewModel = EditorViewModel(editorEngine = engine, initialDocument = document, initialBodies = TestBodies.store)
-        shapeViewModel = ShapeViewModel(shapeEngine = ShapeEngineImpl(), editorViewModel = editorViewModel)
+        shapeViewModel = ShapeViewModel(shapeEngine = ShapeEngineImpl(), editorViewModel = editorViewModel, placement = DefaultElementPagePlacement(), cropGeometry = DefaultImageCropGeometry(), pageTranslation = DefaultElementPageTranslation())
         val imageViewModel = ImageViewModel(
             imageEngine = ImageEngineImpl(),
             editorViewModel = editorViewModel,
             contentResolver = mockk(relaxed = true),
             imageIntake = FakeImageIntake(),
-            imageLodEncoder = TestImageLodEncoder
+            imageLodEncoder = TestImageLodEncoder,
+            placement = DefaultElementPagePlacement(),
+            cropGeometry = DefaultImageCropGeometry()
         )
         elementControllers = ElementControllerSet(
             shapeController = shapeViewModel.transformController,
@@ -136,7 +143,8 @@ class LassoSelectionControllerTest : BaseTest() {
                 lassoEngine.hitTestLasso(editorViewModel.document.value, pageId, points, isCandidate) { it.pointSource(editorViewModel.bodies) }
             },
             pageRect = { pageRect },
-            scope = CoroutineScope(Dispatchers.Unconfined)
+            scope = CoroutineScope(Dispatchers.Unconfined),
+            placement = DefaultElementPagePlacement()
         )
     }
 

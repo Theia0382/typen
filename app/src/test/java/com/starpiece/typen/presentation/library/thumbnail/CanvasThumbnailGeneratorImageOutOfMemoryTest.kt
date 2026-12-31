@@ -34,6 +34,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import com.starpiece.typen.core.layout.crop.DefaultImageCropGeometry
 
 /**
  * 썸네일 생성 중 이미지 원본 디코드가 메모리 부족이면 그 생성은 실패다 — [CanvasThumbnailGenerator.generate] 가 `false` 를
@@ -56,7 +57,7 @@ class CanvasThumbnailGeneratorImageOutOfMemoryTest : BaseTest() {
     fun setUp() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         generator = CanvasThumbnailGenerator(
-            renderStackAssembler = RenderStackAssembler(fontResolver = FontResolver(context.assets), logger = NoOpLogger, formulaFonts = TestFormulaFonts, formulaRenderer = RecordingFormulaRenderer()),
+            renderStackAssembler = RenderStackAssembler(fontResolver = FontResolver(context.assets), logger = NoOpLogger, formulaFonts = TestFormulaFonts, formulaRenderer = RecordingFormulaRenderer(), cropGeometry = DefaultImageCropGeometry()),
             width = 100,
             height = 140,
             dispatcher = Dispatchers.Unconfined,

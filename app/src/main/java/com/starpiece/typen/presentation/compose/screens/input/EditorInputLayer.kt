@@ -211,7 +211,7 @@ import com.starpiece.typen.application.viewmodel.element.LassoKind
  * @param transformOriginScreenYProvider 화면 변환 layer pivot Y in screen pixels
  *   (Py = viewportHeight / 2) 의 fresh read lambda — [TransformState.screenToContent] inverse 에
  *   직접 공급. default `{ 0f }` (pivot top-left). [pointerInput] key 미포함.
- * @param dpi content space pixel ↔ EMU 변환의 dpi (Editor 매체 — `DpiConstants.densityToDpi(LocalDensity.current.density)`).
+ * @param dpi content space pixel ↔ EMU 변환의 dpi (Editor 매체 — `ScreenDensity(LocalDensity.current.density).dpi`).
  * @param tickClock 가장자리 자동 스크롤 tick 프레임의 시각 소스 — 정지 손가락의 tick 은 새 포인터
  *   이벤트가 없으므로 이 시계를 읽어 `Δt` 를 적분한다(renderer Spec §22 "Δt 적분"). 반환값은
  *   [PointerInputChange.uptimeMillis] 와 **같은 시각축**이어야 한다(축 계약은 [LocalUptimeClock][com.starpiece.typen.presentation.compose.screens.layers.LocalUptimeClock]

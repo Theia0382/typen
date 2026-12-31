@@ -46,6 +46,9 @@ import com.starpiece.typen.export
 import com.starpiece.typen.files.adapter.local.AndroidStorageFailureClassifier
 import com.starpiece.typen.testing.testFileManager
 import com.starpiece.typen.testing.testLibraryFiles
+import com.starpiece.typen.core.storage.serializer.typen.ContainerCodecs
+import com.starpiece.typen.core.storage.serializer.typen.DefaultFormatDetector
+import com.starpiece.typen.core.storage.serializer.typen.DefaultTypenImportInspector
 
 /**
  * **LIB-INT-IMPORT-1 (Tier 1)** — Repository import 라운드트립 단위 테스트
@@ -185,6 +188,8 @@ class LibraryImportRoundTripTest : BaseTest() {
  recoverySnapshotStore = NoOpRecoverySnapshotStore,
  viewportAnchorStore = InMemoryViewportAnchorStore(),
  pageFlowAxisStore = InMemoryPageFlowAxisStore(),
+ formatDetector = DefaultFormatDetector(),
+ importInspector = DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs())
  )
  }
 
@@ -393,6 +398,8 @@ class LibraryImportRoundTripTest : BaseTest() {
  recoverySnapshotStore = NoOpRecoverySnapshotStore,
  viewportAnchorStore = InMemoryViewportAnchorStore(),
  pageFlowAxisStore = InMemoryPageFlowAxisStore(),
+ formatDetector = DefaultFormatDetector(),
+ importInspector = DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs())
  )
 
  // assert: 동일 id / displayName / sourceUri 복원

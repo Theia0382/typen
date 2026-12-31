@@ -1,5 +1,7 @@
 package com.starpiece.typen.core.formula.engine
 
+import com.starpiece.typen.core.document.formula.FormulaDisplay
+
 /**
  * 조판 어댑터가 엔진을 부르는 seam. 운영 구현은 [TypstNativeBinding] 하나이고, 테스트는 적재 실패 · 계산 지연 · 패닉
  * 레코드를 결정적으로 만드는 가짜를 넣는다.
@@ -12,22 +14,12 @@ internal interface FormulaEngineBinding {
     /** World 를 만든다. 실패하면 0. */
     fun create(mathFont: ByteArray, textFont: ByteArray): Long
 
-    /** 수식 하나를 조판해 레코드 v1 을 돌려준다. [display] 는 [TypstNative.displayCode] 값이다. */
-    fun typeset(handle: Long, source: String, display: Int, sizePt: Double): ByteArray
+    /** 수식 하나를 [display] 형식으로 조판해 레코드 v1 을 돌려준다. */
+    fun typeset(handle: Long, source: String, display: FormulaDisplay, sizePt: Double): ByteArray
 
     /** World 를 해제한다. */
     fun destroy(handle: Long)
 
     /** 엔진 판. */
     fun engineVersion(): String
-}
-
-/** [TypstNative] 위임 — 운영 엔진. */
-internal object TypstNativeBinding : FormulaEngineBinding {
-    override fun load(): Result<Unit> = TypstNative.load()
-    override fun create(mathFont: ByteArray, textFont: ByteArray): Long = TypstNative.nativeCreate(mathFont, textFont)
-    override fun typeset(handle: Long, source: String, display: Int, sizePt: Double): ByteArray =
-        TypstNative.nativeTypeset(handle, source, display, sizePt)
-    override fun destroy(handle: Long) = TypstNative.nativeDestroy(handle)
-    override fun engineVersion(): String = TypstNative.nativeEngineVersion()
 }

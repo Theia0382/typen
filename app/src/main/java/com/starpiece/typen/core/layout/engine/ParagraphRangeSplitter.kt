@@ -13,7 +13,7 @@ import com.starpiece.typen.core.layout.model.PromotionResult
  * run 분할은 공용 산식 [Paragraph.splitRunsAtCharOffset] 을 [RunSplitBoundary.SurrogatePairSafe] 로 부른다 — 가르는
  * 위치가 UTF-16 서로게이트 쌍 한가운데면 쌍 앞으로 당겨 깨진 문자를 만들지 않는다.
  */
-internal object ParagraphRangeSplitter {
+internal class ParagraphRangeSplitter {
 
     /**
      * LayoutEngine Spec §7.2 Step 1 — `flowRange` 가 가리키는 char range 를 `paragraphs` 에서

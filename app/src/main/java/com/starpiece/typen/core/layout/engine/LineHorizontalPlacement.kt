@@ -32,7 +32,7 @@ import com.starpiece.typen.core.layout.model.ParagraphLineLayout
  * - 양쪽 정렬의 마지막 줄 · 단위가 하나뿐인 줄 · 간격이 0 이 되는 줄은 왼쪽 정렬과 같다.
  * - 간격은 정수 나눗셈이며 나머지(간격 수 EMU 미만)는 버린다 — 결정론적 정수 산술.
  */
-internal object LineHorizontalPlacement {
+internal class LineHorizontalPlacement(private val justifyUnits: JustifyUnits) {
 
     /**
      * [layout] 의 줄마다 가로 배치를 채운 레이아웃을 돌려준다. 줄 분할 · 높이 · segment 는 바꾸지 않는다.
@@ -64,7 +64,7 @@ internal object LineHorizontalPlacement {
             TextAlignment.CENTER -> line.copy(startX = indent + slack / 2, justifyGap = 0L, justifyUnitStarts = emptyList())
             TextAlignment.RIGHT -> line.copy(startX = indent + slack, justifyGap = 0L, justifyUnitStarts = emptyList())
             TextAlignment.JUSTIFY -> {
-                val starts = if (isLast) emptyList() else JustifyUnits.unitStarts(lineText(line))
+                val starts = if (isLast) emptyList() else justifyUnits.unitStarts(lineText(line))
                 val gap = if (starts.isEmpty()) 0L else slack / starts.size
                 line.copy(
                     startX = indent,

@@ -11,7 +11,6 @@ import com.starpiece.typen.core.document.model.PageElement
 import com.starpiece.typen.core.document.model.PageId
 import com.starpiece.typen.core.layout.ElementPagePlacement
 import com.starpiece.typen.core.layout.PageSides
-import com.starpiece.typen.core.layout.RotationSnap
 import com.starpiece.typen.core.layout.WallSlide
 import com.starpiece.typen.core.layout.crop.CropRotationDrag
 import com.starpiece.typen.core.layout.crop.ImageCropGeometry
@@ -28,6 +27,7 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlin.reflect.KClass
 import com.starpiece.typen.core.document.image.ImageCrop
+import com.starpiece.typen.core.document.geometry.ElementTransform
 
 /**
  * element(Image/Shape) 공통 조작 SSoT — 선택 상태 + 조작 라이프사이클 + dispatch 환류.
@@ -78,12 +78,16 @@ import com.starpiece.typen.core.document.image.ImageCrop
  * @property rebuilder element-고유 변환 산술 전략 (Shape = geometry / Image = scale).
  * @property elementType [findElement] 조회 시 [Document] 의 element 를 자기 타입으로 narrowing
  *           하기 위한 [KClass].
+ * @property placement 도형 · 이미지의 페이지 안 배치 · 벽 규칙 산식.
+ * @property cropGeometry 이미지 자르기 산식.
  * @param scope StateFlow `stateIn` 용 [CoroutineScope] (ViewModel 의 `viewModelScope` 전달).
  */
 class ElementTransformController<E : PageElement>(
     private val editorViewModel: EditorViewModel,
     private val rebuilder: ElementRebuilder<E>,
     private val elementType: KClass<E>,
+    private val placement: ElementPagePlacement,
+    private val cropGeometry: ImageCropGeometry,
     scope: CoroutineScope
 ) {
 
@@ -469,8 +473,8 @@ class ElementTransformController<E : PageElement>(
      * 회전 — grab 시점 element 에서 결과 회전을 다시 계산해 ephemeral 을 갱신합니다 (dispatch 0).
      *
      * 결과 회전 = grab 시점 회전 + [pointerSweepDegrees]. [snap] 이면 화면상 각도(고유 축 + 회전)를 가까운 목표에
-     * 붙이고([RotationSnap.snappedRotation] — 고유 축은 [rebuilder.baseAxisDegrees]), 결과를 [0, 360) 으로 접습니다
-     * ([RotationSnap.normalize]). 매 프레임 grab 스냅샷([grabSnapshot])에서 다시 계산하므로 스냅 결과가 다음 프레임의
+     * 붙이고([ElementTransform.snappedRotation] — 고유 축은 [rebuilder.baseAxisDegrees]), 결과를 [0, 360) 으로 접습니다
+     * ([ElementTransform.normalizeRotation]). 매 프레임 grab 스냅샷([grabSnapshot])에서 다시 계산하므로 스냅 결과가 다음 프레임의
      * 입력이 되지 않습니다 — 직전 ephemeral 에 누적하면 한번 목표에 붙은 각도가 다음 프레임에도 허용각 안에 남아
      * 떨어지지 않습니다. grab 없이 불리면(스냅샷 없음) 현재 ephemeral 을 base 로 씁니다.
      *
@@ -499,19 +503,19 @@ class ElementTransformController<E : PageElement>(
         val baseRotation = rebuilder.rotationDegrees(base)
         val rotation = resultRotation(baseRotation, pointerSweepDegrees, if (snap) rebuilder.baseAxisDegrees(base) else null)
         _selectedElement.value =
-            if (rotation == RotationSnap.normalize(baseRotation.toDouble())) base else rebuilder.rebuildRotated(base, rotation)
+            if (rotation == ElementTransform.normalizeRotation(baseRotation.toDouble())) base else rebuilder.rebuildRotated(base, rotation)
         return rotation
     }
 
     /**
      * 결과 회전(저장 값) — grab 시점 회전 + sweep 을 스냅([snapBaseAxisDegrees] 가 null 이 아니면
-     * [RotationSnap.snappedRotation] — 붙는 목표는 `회전 + 기준 축` 의 90° 배수)하고 [0, 360) 으로 접는다. 일반 회전과
+     * [ElementTransform.snappedRotation] — 붙는 목표는 `회전 + 기준 축` 의 90° 배수)하고 [0, 360) 으로 접는다. 일반 회전과
      * 자르기 모드 회전이 함께 쓴다(산출 규칙 한 곳).
      */
     private fun resultRotation(baseRotation: Float, pointerSweepDegrees: Double, snapBaseAxisDegrees: Double?): Float {
         val raw = baseRotation + pointerSweepDegrees
-        val snapped = if (snapBaseAxisDegrees != null) RotationSnap.snappedRotation(raw, snapBaseAxisDegrees) else raw
-        return RotationSnap.normalize(snapped)
+        val snapped = if (snapBaseAxisDegrees != null) ElementTransform.snappedRotation(raw, snapBaseAxisDegrees) else raw
+        return ElementTransform.normalizeRotation(snapped)
     }
 
     /**
@@ -542,10 +546,10 @@ class ElementTransformController<E : PageElement>(
     private fun rotateCropRect(base: E, pointerSweepDegrees: Double, snap: Boolean): Float {
         dragIntent = null
         _boundaryBlock.value = null
-        val source = ImageCropGeometry.sourcePlacement(base.bounds, rebuilder.currentCrop(base))
+        val source = cropGeometry.sourcePlacement(base.bounds, rebuilder.currentCrop(base))
         val baseRotation = rebuilder.rotationDegrees(base)
         val baseTransform = rebuilder.transform(base)
-        val imageAxis = -ImageCropGeometry.sourceScreenAngleDegrees(source, baseTransform)
+        val imageAxis = -cropGeometry.sourceScreenAngleDegrees(source, baseTransform)
         val rotation = resultRotation(baseRotation, pointerSweepDegrees, if (snap) imageAxis else null)
         val applied = rotation.toDouble() - baseRotation.toDouble()
         val wrapped = applied - 360.0 * kotlin.math.round(applied / 360.0)
@@ -557,13 +561,13 @@ class ElementTransformController<E : PageElement>(
                 (base.bounds.left + base.bounds.right) / 2.0,
                 (base.bounds.top + base.bounds.bottom) / 2.0
             )
-            val fixedSource = ImageCropGeometry.sourceForCropRectRotation(source, center, baseTransform, applied)
-            val fitted = ImageCropGeometry.fitCropRect(base.bounds, fixedSource)
+            val fixedSource = cropGeometry.sourceForCropRectRotation(source, center, baseTransform, applied)
+            val fitted = cropGeometry.fitCropRect(base.bounds, fixedSource)
             // 스냅이 켜져 있으면 결과는 이미지 축에 붙었거나(잡음만큼 기움) 허용각 밖이다 — 접기는 앞의 경우만 건드린다.
             val crop = if (snap) {
-                ImageCropGeometry.cropForImageAxis(fitted, fixedSource)
+                cropGeometry.cropForImageAxis(fitted, fixedSource)
             } else {
-                ImageCropGeometry.cropFor(fitted, fixedSource)
+                cropGeometry.cropFor(fitted, fixedSource)
             }
             rebuilder.rebuildCropped(rebuilder.rebuildRotated(base, rotation), fitted, crop)
         }
@@ -647,9 +651,9 @@ class ElementTransformController<E : PageElement>(
         val totalDy = localCur.y - localGrab.y
         // source 를 element 로컬에 둔 채 crop rect 의 변 · 꼭짓점만 옮긴다 — 기운 source 면 움직이는 꼭짓점이 source 변에
         // 닿는 자리에서 멈춘다(source rect 끝 포화).
-        val source = ImageCropGeometry.sourcePlacement(base.bounds, rebuilder.currentCrop(base))
-        val newRect = ImageCropGeometry.adjustCropRect(base.bounds, handle, totalDx, totalDy, source)
-        return rebuilder.rebuildCropped(base, newRect, ImageCropGeometry.cropFor(newRect, source))
+        val source = cropGeometry.sourcePlacement(base.bounds, rebuilder.currentCrop(base))
+        val newRect = cropGeometry.adjustCropRect(base.bounds, handle, totalDx, totalDy, source)
+        return rebuilder.rebuildCropped(base, newRect, cropGeometry.cropFor(newRect, source))
     }
 
     /**
@@ -675,11 +679,11 @@ class ElementTransformController<E : PageElement>(
         dragIntent = null
         val localGrab = rebuilder.inverseTransformPoint(base, grab)
         val localCur = rebuilder.inverseTransformPoint(base, cur)
-        val source = ImageCropGeometry.sourcePlacement(base.bounds, rebuilder.currentCrop(base))
+        val source = cropGeometry.sourcePlacement(base.bounds, rebuilder.currentCrop(base))
         val transform = rebuilder.transform(base)
         val page = ownerPageRect()
         val pageRegion = page?.let {
-            ElementPagePlacement.translationRegion(
+            placement.translationRegion(
                 visible = base.inkBoundsEmu(),
                 page = it,
                 xAxis = transform.linear(Vec2(1.0, 0.0)),
@@ -688,22 +692,22 @@ class ElementTransformController<E : PageElement>(
         }
         val totalDx = localCur.x - localGrab.x
         val totalDy = localCur.y - localGrab.y
-        val newRect = ImageCropGeometry.translateCropRect(base.bounds, totalDx, totalDy, source, pageRegion)
+        val newRect = cropGeometry.translateCropRect(base.bounds, totalDx, totalDy, source, pageRegion)
         val result = if (newRect == base.bounds) {
             base
         } else {
-            rebuilder.rebuildCropped(base, newRect, ImageCropGeometry.cropFor(newRect, source))
+            rebuilder.rebuildCropped(base, newRect, cropGeometry.cropFor(newRect, source))
         }
         _selectedElement.value = result
         // 페이지 영역이 결과를 바꿨을 때만 페이지 벽에 막힌 것이다 — source 안만 지킨 자리와 같으면(source 끝에만 막힘 · 두
         // 영역의 교집합이 비어 source 만 쓴 경우 포함) 막힘이 아니다. 막혔으면 source 안만 지킨 자리가 벽 적용 전 후보다.
         _boundaryBlock.value = page?.let {
-            val sourceOnly = ImageCropGeometry.translateCropRect(base.bounds, totalDx, totalDy, source, null)
+            val sourceOnly = cropGeometry.translateCropRect(base.bounds, totalDx, totalDy, source, null)
             if (sourceOnly == newRect) {
                 null
             } else {
-                val candidate = rebuilder.rebuildCropped(base, sourceOnly, ImageCropGeometry.cropFor(sourceOnly, source))
-                ownerBlock(ElementPagePlacement.blockedSides(candidate.inkBoundsEmu(), it), result)
+                val candidate = rebuilder.rebuildCropped(base, sourceOnly, cropGeometry.cropFor(sourceOnly, source))
+                ownerBlock(placement.blockedSides(candidate.inkBoundsEmu(), it), result)
             }
         }
     }
@@ -1060,7 +1064,7 @@ class ElementTransformController<E : PageElement>(
 
     /** [element] 의 잉크 경계를 [page] 사각형 안으로 축별 평행 이동한 element — 이미 안이면 같은 인스턴스. */
     private fun placedIn(element: E, page: RectEMU): E {
-        val shift = ElementPagePlacement.translationInto(element.inkBoundsEmu(), page)
+        val shift = placement.translationInto(element.inkBoundsEmu(), page)
         if (shift.x == 0L && shift.y == 0L) return element
         return rebuilder.rebuildMoved(element, shift.x, shift.y)
     }
@@ -1089,7 +1093,7 @@ class ElementTransformController<E : PageElement>(
             _boundaryBlock.value = null
             return build(dx, dy)
         }
-        val slide = ElementPagePlacement.wallSlideDelta(
+        val slide = placement.wallSlideDelta(
             dx, dy, reference.inkBoundsEmu(), ownerRect, { x, y -> build(x, y).inkBoundsEmu() }, lastWallSlide
         )
         lastWallSlide = slide
@@ -1104,7 +1108,7 @@ class ElementTransformController<E : PageElement>(
      */
     private fun translationBlock(intent: E, placed: E): BoundaryBlock? {
         val ownerRect = ownerPageRect() ?: return null
-        return ownerBlock(ElementPagePlacement.blockedSides(intent.inkBoundsEmu(), ownerRect), placed)
+        return ownerBlock(placement.blockedSides(intent.inkBoundsEmu(), ownerRect), placed)
     }
 
     /** 막힌 변 [sides] 와 결과 [result] 로 만든 ephemeral owner 의 막힘 상태 — 막힌 변이 없거나 owner 가 없으면 null. */

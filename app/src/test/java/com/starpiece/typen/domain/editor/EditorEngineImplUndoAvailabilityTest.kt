@@ -22,6 +22,7 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
 
 /**
  * 단위 테스트 — EditorEngineImpl 의 [EditorEngine.canUndo] / [EditorEngine.canRedo] UI-가용
@@ -55,7 +56,8 @@ class EditorEngineImplUndoAvailabilityTest {
         // entry 로 만들어 LIFO 천이를 결정적으로 검증한다.
         engine = EditorEngineImpl(
             layoutEngine = stubLayoutEngine,
-            undoStack = DefaultUndoStack(bufferWindowMs = 0L)
+            undoStack = DefaultUndoStack(bufferWindowMs = 0L),
+            pageTranslation = DefaultElementPageTranslation()
         )
     }
 

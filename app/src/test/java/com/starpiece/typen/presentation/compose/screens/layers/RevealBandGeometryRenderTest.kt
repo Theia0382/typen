@@ -62,6 +62,7 @@ import com.starpiece.typen.core.document.testing.testStroke
 import com.starpiece.typen.core.document.testing.testImage
 import com.starpiece.typen.core.document.testing.TestBodies
 import com.starpiece.typen.core.layout.testing.TestFormulaFonts
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  * element 종류별 되돌림 강조 형상의 recording Canvas 가드.
@@ -294,7 +295,8 @@ class RevealBandGeometryRenderTest : BaseTest() {
             textMeasurement = MockTextMeasurement(),
             lineBreaker = MockSingleLineBreaker(singleLineHeight = 50_000L),
             cacheConfig = LayoutCacheConfig.default(),
-            formulaFonts = TestFormulaFonts
+            formulaFonts = TestFormulaFonts,
+            logger = NoOpLogger
         )
         val geometry = resolveRevealGeometry(target!!, after, engine)
         assertThat(geometry).isNotNull()

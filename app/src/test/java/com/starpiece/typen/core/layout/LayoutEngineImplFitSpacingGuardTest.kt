@@ -14,6 +14,7 @@ import com.starpiece.typen.core.layout.testing.MockTextMeasurement
 import com.starpiece.typen.core.layout.testing.RegistryLineBreaker
 import org.junit.Test
 import com.starpiece.typen.core.layout.testing.TestFormulaFonts
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  * `computeFitRange` 의 spacing regime 계약 가드.
@@ -39,7 +40,8 @@ class LayoutEngineImplFitSpacingGuardTest {
         textMeasurement = MockTextMeasurement(),
         lineBreaker = lineBreaker,
         cacheConfig = LayoutCacheConfig.default(),
-        formulaFonts = TestFormulaFonts
+        formulaFonts = TestFormulaFonts,
+        logger = NoOpLogger
     )
 
     /**

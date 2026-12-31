@@ -22,6 +22,7 @@ import com.starpiece.typen.core.layout.testing.MockSingleLineBreaker
 import com.starpiece.typen.core.layout.testing.MockTextMeasurement
 import org.junit.Test
 import com.starpiece.typen.core.layout.testing.TestFormulaFonts
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  * LayoutEngineImpl 책임 K (3-tier LRU 캐시 — spec §12 / §13.2) 단위 테스트.
@@ -381,7 +382,7 @@ class LayoutEngineImplCacheTest {
         val counting = CountingLineBreaker(MockSingleLineBreaker())
         val engine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
-            lineBreaker = counting, formulaFonts = TestFormulaFonts
+            lineBreaker = counting, formulaFonts = TestFormulaFonts, logger = NoOpLogger
         )
         val para = LayoutEngineV2Fixtures.paragraph(text = "X")
         val page = LayoutEngineV2Fixtures.permanentPage(paragraphs = listOf(para))
@@ -414,7 +415,7 @@ class LayoutEngineImplCacheTest {
         val counting = CountingLineBreaker(MockSingleLineBreaker())
         val engine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
-            lineBreaker = counting, formulaFonts = TestFormulaFonts
+            lineBreaker = counting, formulaFonts = TestFormulaFonts, logger = NoOpLogger
         )
         val paraA = LayoutEngineV2Fixtures.paragraph(text = "A")
         val paraB = LayoutEngineV2Fixtures.paragraph(text = "B")
@@ -450,7 +451,7 @@ class LayoutEngineImplCacheTest {
     fun `invalidatePageBoundaryFor evicts only matching PageIds`() {
         val engine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
-            lineBreaker = MockSingleLineBreaker(), formulaFonts = TestFormulaFonts
+            lineBreaker = MockSingleLineBreaker(), formulaFonts = TestFormulaFonts, logger = NoOpLogger
         )
         val page1 = LayoutEngineV2Fixtures.permanentPage(
             paragraphs = listOf(LayoutEngineV2Fixtures.paragraph(text = "A"))
@@ -493,7 +494,7 @@ class LayoutEngineImplCacheTest {
     fun `layoutDocument reflects fresh content after paragraph text change — undo stale-cache blocked`() {
         val engine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
-            lineBreaker = MockSingleLineBreaker(), formulaFonts = TestFormulaFonts
+            lineBreaker = MockSingleLineBreaker(), formulaFonts = TestFormulaFonts, logger = NoOpLogger
         )
         val paraId = ParagraphId.generate()
         // undo 모사 — 동일 ParagraphId 아래 다른 콘텐츠 (길이 3 → 4).
@@ -520,7 +521,7 @@ class LayoutEngineImplCacheTest {
     fun `layoutDocument reflects fresh content on reverse change — redo symmetric`() {
         val engine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
-            lineBreaker = MockSingleLineBreaker(), formulaFonts = TestFormulaFonts
+            lineBreaker = MockSingleLineBreaker(), formulaFonts = TestFormulaFonts, logger = NoOpLogger
         )
         val paraId = ParagraphId.generate()
         // redo 대칭 — 역방향 (길이 4 → 3).
@@ -546,7 +547,7 @@ class LayoutEngineImplCacheTest {
         val counting = CountingLineBreaker(MockSingleLineBreaker())
         val engine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
-            lineBreaker = counting, formulaFonts = TestFormulaFonts
+            lineBreaker = counting, formulaFonts = TestFormulaFonts, logger = NoOpLogger
         )
         val paraId = ParagraphId.generate()
         // 동일 길이 (3) · 상이 문자 — force-value (endCharOffset/width) 는 길이-only 라 blind.
@@ -572,7 +573,7 @@ class LayoutEngineImplCacheTest {
         val counting = CountingLineBreaker(MockSingleLineBreaker())
         val engine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
-            lineBreaker = counting, formulaFonts = TestFormulaFonts
+            lineBreaker = counting, formulaFonts = TestFormulaFonts, logger = NoOpLogger
         )
         val para = LayoutEngineV2Fixtures.paragraph(text = "abc")
         val page = LayoutEngineV2Fixtures.permanentPage(paragraphs = listOf(para))
@@ -594,7 +595,7 @@ class LayoutEngineImplCacheTest {
         val counting = CountingLineBreaker(MockSingleLineBreaker())
         val engine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
-            lineBreaker = counting, formulaFonts = TestFormulaFonts
+            lineBreaker = counting, formulaFonts = TestFormulaFonts, logger = NoOpLogger
         )
         val paraId = ParagraphId.generate()
         // 동일 텍스트 · 상이 lineSpacing — contentHash 가 format.hashCode 로 lineSpacing 을 subsume.
@@ -621,7 +622,7 @@ class LayoutEngineImplCacheTest {
         val counting = CountingLineBreaker(MockSingleLineBreaker())
         val engine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
-            lineBreaker = counting, formulaFonts = TestFormulaFonts
+            lineBreaker = counting, formulaFonts = TestFormulaFonts, logger = NoOpLogger
         )
         val paraId = ParagraphId.generate()
         val runId = RunId.generate()

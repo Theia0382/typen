@@ -5,7 +5,6 @@ import com.starpiece.typen.core.document.geometry.RectEMU
 import com.starpiece.typen.core.document.geometry.Vec2
 import com.starpiece.typen.core.document.image.ImageCrop
 import com.starpiece.typen.core.layout.ConvexRegion
-import com.starpiece.typen.core.layout.HalfPlane
 import com.starpiece.typen.core.layout.model.HandlePosition
 
 /**
@@ -16,41 +15,17 @@ import com.starpiece.typen.core.layout.model.HandlePosition
  * - ② element 로컬 page-local EMU — crop rect(`bounds`) · source rect 배치([SourcePlacement]) — [RectEMU] · [Vec2].
  * - ③ bitmap 소스 픽셀 — 렌더러 (본 클래스 미관여).
  *
- * 본 object 는 ①↔② 브릿지([sourcePlacement] · [cropFor])와 crop 모드 조작의 crop rect 산식(crop 마크
+ * 이 인터페이스 는 ①↔② 브릿지([sourcePlacement] · [cropFor])와 crop 모드 조작의 crop rect 산식(crop 마크
  * [adjustCropRect] · crop rect 이동 [translateCropRect] · crop rect 회전 [sourceForCropRectRotation] · 회전 뒤 맞춤
  * [fitCropRect])을 전담합니다 (③ 은 이미지
  * 렌더러 담당). 산식이 여기 한 곳에 모여 있어(SRP) EMU↔분율 이중 정의를 제거합니다(DRY/SSoT).
  *
- * **경계**: crop 판정은 제스처 엔진, crop **산식은 본 object**.
+ * **경계**: crop 판정은 제스처 엔진, crop **산식은 이 인터페이스**.
  *
  * **좌표 순수성**: crop 산식은 [com.starpiece.typen.core.document.geometry.CoordinateSystem](EMU↔pixel DPI
  * 변환)을 우회하는 순수 Float/Long 연산이므로 도메인 순수성을 보존합니다.
  */
-object ImageCropGeometry {
-
-    /**
-     * 최소 crop rect 크기 — crop rect 변 벡터의 source 분율 길이 하한, 단일 상수 SSoT.
-     *
-     * crop 마크 drag([adjustCropRect])와 crop rect 회전 뒤 맞춤([fitCropRect])의 최소 크기(EMU)가 모두 이 상수에서
-     * 유도됩니다 — source 가 축 정렬이면 `MIN_CROP_FRACTION × source 폭 · 높이`.
-     */
-    const val MIN_CROP_FRACTION: Float = 0.05f
-
-    /**
-     * '전체 crop' 판정 및 분율 경계 비교 허용 오차.
-     *
-     * crop rect 를 source 끝까지 넓히면 꼭짓점 분율이 정확히 0 · 1 이 되나, 부동소수 여유를 위해 ε 을 둡니다.
-     * [cropFor] 가 항등(세 꼭짓점이 (0,0) · (1,0) · (0,1) ± ε)을 무-crop(null)으로 접고, `[0, 1]` 밖 ε 이내 성분을 경계로
-     * 붙입니다.
-     */
-    const val FOLD_EPSILON: Float = 1e-4f
-
-    /**
-     * [cropForImageAxis] 가 변 벡터를 source 축에 나란하게 접는 비율 상한(작은 성분 / 큰 성분 — 각도로 약 0.0006°).
-     * 이미지 축 잡음(Float crop 분율의 ulp 가 crop 폭으로 증폭된 것 — 5% 폭에서 약 1e-6)보다 크고, 스냅 허용각 밖의 실제
-     * 회전(5° 초과)과는 겹치지 않는다.
-     */
-    private const val AXIS_ALIGN_FOLD: Double = 1e-5
+interface ImageCropGeometry {
 
     // ==================== source 배치 산식 (crop 평행사변형 — ImageCrop 의 4.0 표현) ====================
     //
@@ -73,31 +48,7 @@ object ImageCropGeometry {
      * @param crop crop 평행사변형(source 분율). null = crop 없음.
      * @return source rect 배치(element 로컬 EMU).
      */
-    fun sourcePlacement(bounds: RectEMU, crop: ImageCrop?): SourcePlacement {
-        val w = bounds.width.toDouble()
-        val h = bounds.height.toDouble()
-        val cropOrigin = Vec2(bounds.left.toDouble(), bounds.top.toDouble())
-        val identity = SourcePlacement(cropOrigin, Vec2(w, 0.0), Vec2(0.0, h))
-        if (crop == null) return identity
-        // crop rect 두 변의 source 분율 벡터 — es = TR − TL, fs = BL − TL.
-        val esX = (crop.right - crop.left).toDouble()
-        val esY = crop.topRightDy.toDouble()
-        val fsX = crop.bottomLeftDx.toDouble()
-        val fsY = (crop.bottom - crop.top).toDouble()
-        val det = esX * fsY - esY * fsX
-        if (det == 0.0 || !det.isFinite() || !crop.left.isFinite() || !crop.top.isFinite()) return identity
-        // 선형부 L: L·es = (w, 0), L·fs = (0, h) → L = diag(w, h) · [es fs]⁻¹.
-        val xAxis = Vec2(w * fsY / det, -h * esY / det)
-        val yAxis = Vec2(-w * fsX / det, h * esX / det)
-        // origin = P(0, 0) = crop rect TL − L · TL분율.
-        val tlS = crop.left.toDouble()
-        val tlT = crop.top.toDouble()
-        val origin = Vec2(
-            cropOrigin.x - (xAxis.x * tlS + yAxis.x * tlT),
-            cropOrigin.y - (xAxis.y * tlS + yAxis.y * tlT)
-        )
-        return SourcePlacement(origin, xAxis, yAxis)
-    }
+    fun sourcePlacement(bounds: RectEMU, crop: ImageCrop?): SourcePlacement
 
     /**
      * crop rect [cropRect] 를 [source] 위의 crop 평행사변형(source 분율)으로 바꾼다 — [sourcePlacement] 의 역.
@@ -114,12 +65,7 @@ object ImageCropGeometry {
      * @param source source rect 배치.
      * @return crop 평행사변형. 항등이면 null.
      */
-    fun cropFor(cropRect: RectEMU, source: SourcePlacement): ImageCrop? {
-        val tl = snapUnit(source.inverse(Vec2(cropRect.left.toDouble(), cropRect.top.toDouble())))
-        val tr = snapUnit(source.inverse(Vec2(cropRect.right.toDouble(), cropRect.top.toDouble())))
-        val bl = snapUnit(source.inverse(Vec2(cropRect.left.toDouble(), cropRect.bottom.toDouble())))
-        return cropOf(tl, tr, bl)
-    }
+    fun cropFor(cropRect: RectEMU, source: SourcePlacement): ImageCrop?
 
     /**
      * 이미지 축에 붙인 회전 뒤의 [cropFor] — crop rect 위 변 · 왼 변이 source 축에 나란해야 하는 자리에서 부동소수 잡음만큼
@@ -138,39 +84,7 @@ object ImageCropGeometry {
      * @param source crop rect 회전 뒤의 source rect 배치.
      * @return 접은 crop 평행사변형. 항등이면 null.
      */
-    fun cropForImageAxis(cropRect: RectEMU, source: SourcePlacement): ImageCrop? {
-        val tl = snapUnit(source.inverse(Vec2(cropRect.left.toDouble(), cropRect.top.toDouble())))
-        val tr = foldedOntoAxis(tl, snapUnit(source.inverse(Vec2(cropRect.right.toDouble(), cropRect.top.toDouble()))))
-        val bl = foldedOntoAxis(tl, snapUnit(source.inverse(Vec2(cropRect.left.toDouble(), cropRect.bottom.toDouble()))))
-        return cropOf(tl, tr, bl)
-    }
-
-    /** [from] → [to] 변 벡터의 작은 성분이 큰 성분의 [AXIS_ALIGN_FOLD] 배 이하이면 [to] 의 그 성분을 [from] 과 같게 둔다. */
-    private fun foldedOntoAxis(from: Vec2, to: Vec2): Vec2 {
-        val dx = kotlin.math.abs(to.x - from.x)
-        val dy = kotlin.math.abs(to.y - from.y)
-        return when {
-            dy <= AXIS_ALIGN_FOLD * dx -> Vec2(to.x, from.y)
-            dx <= AXIS_ALIGN_FOLD * dy -> Vec2(from.x, to.y)
-            else -> to
-        }
-    }
-
-    /** 분율 꼭짓점 셋을 crop 평행사변형으로 — 항등이면 null([cropFor] 의 fold). */
-    private fun cropOf(tl: Vec2, tr: Vec2, bl: Vec2): ImageCrop? {
-        val isIdentity = near(tl.x, 0.0) && near(tl.y, 0.0) &&
-            near(tr.x, 1.0) && near(tr.y, 0.0) &&
-            near(bl.x, 0.0) && near(bl.y, 1.0)
-        if (isIdentity) return null
-        return ImageCrop(
-            left = tl.x.toFloat(),
-            top = tl.y.toFloat(),
-            right = tr.x.toFloat(),
-            bottom = bl.y.toFloat(),
-            topRightDy = (tr.y - tl.y).toFloat(),
-            bottomLeftDx = (bl.x - tl.x).toFloat()
-        )
-    }
+    fun cropForImageAxis(cropRect: RectEMU, source: SourcePlacement): ImageCrop?
 
     /**
      * crop 마크 drag — grab 시점 crop rect [base] 에서 [handle] 쪽 꼭짓점 · 변을 grab-base total-delta 만큼 옮기되, 허용
@@ -198,40 +112,7 @@ object ImageCropGeometry {
         totalDx: Long,
         totalDy: Long,
         source: SourcePlacement
-    ): RectEMU {
-        val sx = handle.deltaXSign
-        val sy = handle.deltaYSign
-        val planes = mutableListOf<HalfPlane>()
-        for (corner in cropCorners(base)) {
-            val movesX = sx != 0 && corner.isRight == (sx > 0)
-            val movesY = sy != 0 && corner.isBottom == (sy > 0)
-            if (movesX || movesY) {
-                planes += insideSourcePlanes(source, corner.point, if (movesX) 1.0 else 0.0, if (movesY) 1.0 else 0.0)
-            }
-        }
-        val w = base.width.toDouble()
-        val h = base.height.toDouble()
-        when (sx) {
-            -1 -> planes += HalfPlane(1.0, 0.0, w - minWidth(source))
-            1 -> planes += HalfPlane(-1.0, 0.0, w - minWidth(source))
-            else -> planes += pinned(axisX = true)
-        }
-        when (sy) {
-            -1 -> planes += HalfPlane(0.0, 1.0, h - minHeight(source))
-            1 -> planes += HalfPlane(0.0, -1.0, h - minHeight(source))
-            else -> planes += pinned(axisX = false)
-        }
-        val target = Vec2(if (sx != 0) totalDx.toDouble() else 0.0, if (sy != 0) totalDy.toDouble() else 0.0)
-        val d = ConvexRegion(planes).nearestPoint(target) ?: return base
-        val dx = Math.round(d.x)
-        val dy = Math.round(d.y)
-        return RectEMU(
-            left = if (sx == -1) base.left + dx else base.left,
-            top = if (sy == -1) base.top + dy else base.top,
-            right = if (sx == 1) base.right + dx else base.right,
-            bottom = if (sy == 1) base.bottom + dy else base.bottom
-        )
-    }
+    ): RectEMU
 
     /**
      * crop rect 이동 — grab 시점 crop rect [base] 를 크기 그대로 grab-base total-delta 만큼 옮기되, 허용 영역의 가장
@@ -254,16 +135,7 @@ object ImageCropGeometry {
         totalDy: Long,
         source: SourcePlacement,
         extra: ConvexRegion?
-    ): RectEMU {
-        val insideSource = ConvexRegion(cropCorners(base).flatMap { insideSourcePlanes(source, it.point, 1.0, 1.0) })
-        val target = Vec2(totalDx.toDouble(), totalDy.toDouble())
-        val d = extra?.let { insideSource.intersect(it).nearestPoint(target) }
-            ?: insideSource.nearestPoint(target)
-            ?: Vec2.ZERO
-        val dx = Math.round(d.x)
-        val dy = Math.round(d.y)
-        return base.offset(dx, dy)
-    }
+    ): RectEMU
 
     /**
      * crop rect [cropRect] 를 중심 · 종횡비 그대로 배율 k 로 바꿀 때 네 꼭짓점이 [source] 안에 드는 최대 k.
@@ -278,32 +150,7 @@ object ImageCropGeometry {
      * @param source source rect 배치.
      * @return 최대 배율 k (0 이상).
      */
-    fun fitScale(cropRect: RectEMU, source: SourcePlacement): Double {
-        val det = source.determinant
-        if (det == 0.0 || !det.isFinite()) return 0.0
-        val sign = if (det > 0.0) 1.0 else -1.0
-        val scaledUnit = det * sign
-        val toCenter = Vec2(
-            (cropRect.left + cropRect.right) / 2.0,
-            (cropRect.top + cropRect.bottom) / 2.0
-        ) - source.origin
-        val a = cropRect.width / 2.0
-        val b = cropRect.height / 2.0
-        val centerS = sign * cross(toCenter, source.yAxis)
-        val centerT = sign * cross(source.xAxis, toCenter)
-        var k = Double.POSITIVE_INFINITY
-        for (signX in intArrayOf(-1, 1)) {
-            for (signY in intArrayOf(-1, 1)) {
-                val d = Vec2(signX * a, signY * b)
-                k = minOf(
-                    k,
-                    scaleBound(centerS, sign * cross(d, source.yAxis), scaledUnit),
-                    scaleBound(centerT, sign * cross(source.xAxis, d), scaledUnit)
-                )
-            }
-        }
-        return k.coerceAtLeast(0.0)
-    }
+    fun fitScale(cropRect: RectEMU, source: SourcePlacement): Double
 
     /**
      * source x축(이미지 원본 위 변 방향)의 화면 각도(도) — 화면 y 아래 좌표에서 시계 방향 양수.
@@ -316,10 +163,7 @@ object ImageCropGeometry {
      * @param source source 배치 (element 로컬 EMU).
      * @param transform 그 배치가 놓인 element 의 변환 — 선형부만 쓴다.
      */
-    fun sourceScreenAngleDegrees(source: SourcePlacement, transform: ElementTransform): Double {
-        val axis = transform.linear(source.xAxis)
-        return Math.toDegrees(kotlin.math.atan2(axis.y, axis.x))
-    }
+    fun sourceScreenAngleDegrees(source: SourcePlacement, transform: ElementTransform): Double
 
     /**
      * 자르기 모드에서 crop rect 를 [appliedDegrees] 만큼 돌릴 때 이미지 내용을 화면에 고정하는 element 로컬 source 배치.
@@ -342,29 +186,7 @@ object ImageCropGeometry {
         center: Vec2,
         transform: ElementTransform,
         appliedDegrees: Double
-    ): SourcePlacement {
-        val (c, s) = exactCosSin(-appliedDegrees)
-        val sx = transform.scaleX.toDouble()
-        val sy = transform.scaleY.toDouble()
-        // S⁻¹ · R(−δ) · S, R(α) = [c −s; s c] (화면 y 아래 — 양수 시계 방향)
-        return source.linearAbout(center, c, -s * sy / sx, s * sx / sy, c)
-    }
-
-    /** sin · cos — [degrees] 가 90° 의 정수배이면 정확값. */
-    private fun exactCosSin(degrees: Double): Pair<Double, Double> {
-        val quarterTurns = degrees / 90.0
-        val rounded = kotlin.math.round(quarterTurns)
-        if (quarterTurns == rounded) {
-            return when (Math.floorMod(rounded.toLong(), 4L)) {
-                0L -> 1.0 to 0.0
-                1L -> 0.0 to 1.0
-                2L -> -1.0 to 0.0
-                else -> 0.0 to -1.0
-            }
-        }
-        val radians = Math.toRadians(degrees)
-        return kotlin.math.cos(radians) to kotlin.math.sin(radians)
-    }
+    ): SourcePlacement
 
     /**
      * 자르기 모드 회전에서 crop rect 를 [source] 안에 맞춘 crop rect — 중심 · 종횡비 그대로, [cropRect] 크기를 넘지 않는다.
@@ -380,90 +202,24 @@ object ImageCropGeometry {
      * @param source crop rect 회전 뒤의 source rect 배치(element 로컬).
      * @return source 안에 맞춘 crop rect (element 로컬 EMU).
      */
-    fun fitCropRect(cropRect: RectEMU, source: SourcePlacement): RectEMU {
-        val k = fitScale(cropRect, source)
-        if (k >= 1.0) return cropRect
-        val w = cropRect.width.toDouble()
-        val h = cropRect.height.toDouble()
-        val minScale = maxOf(minWidth(source) / w, minHeight(source) / h)
-        val scale = maxOf(k, minScale).coerceAtMost(1.0)
-        val insetX = kotlin.math.ceil(w * (1.0 - scale) / 2.0).toLong()
-        val insetY = kotlin.math.ceil(h * (1.0 - scale) / 2.0).toLong()
-        val shrunk = RectEMU(cropRect.left + insetX, cropRect.top + insetY, cropRect.right - insetX, cropRect.bottom - insetY)
-        return if (scale > k) translateCropRect(shrunk, 0L, 0L, source, null) else shrunk
+    fun fitCropRect(cropRect: RectEMU, source: SourcePlacement): RectEMU
+
+    companion object {
+        /**
+         * 최소 crop rect 크기 — crop rect 변 벡터의 source 분율 길이 하한, 단일 상수 SSoT.
+         *
+         * crop 마크 drag([adjustCropRect])와 crop rect 회전 뒤 맞춤([fitCropRect])의 최소 크기(EMU)가 모두 이 상수에서
+         * 유도됩니다 — source 가 축 정렬이면 `MIN_CROP_FRACTION × source 폭 · 높이`.
+         */
+        const val MIN_CROP_FRACTION: Float = 0.05f
+
+        /**
+         * '전체 crop' 판정 및 분율 경계 비교 허용 오차.
+         *
+         * crop rect 를 source 끝까지 넓히면 꼭짓점 분율이 정확히 0 · 1 이 되나, 부동소수 여유를 위해 ε 을 둡니다.
+         * [cropFor] 가 항등(세 꼭짓점이 (0,0) · (1,0) · (0,1) ± ε)을 무-crop(null)으로 접고, `[0, 1]` 밖 ε 이내 성분을 경계로
+         * 붙입니다.
+         */
+        const val FOLD_EPSILON: Float = 1e-4f
     }
-
-    // ==================== source 배치 산식 private helpers ====================
-
-    private class CropCorner(val point: Vec2, val isRight: Boolean, val isBottom: Boolean)
-
-    private fun cropCorners(rect: RectEMU): List<CropCorner> = listOf(
-        CropCorner(Vec2(rect.left.toDouble(), rect.top.toDouble()), isRight = false, isBottom = false),
-        CropCorner(Vec2(rect.right.toDouble(), rect.top.toDouble()), isRight = true, isBottom = false),
-        CropCorner(Vec2(rect.left.toDouble(), rect.bottom.toDouble()), isRight = false, isBottom = true),
-        CropCorner(Vec2(rect.right.toDouble(), rect.bottom.toDouble()), isRight = true, isBottom = true)
-    )
-
-    /**
-     * [corner] 가 변위 (dx · [weightX], dy · [weightY]) 만큼 움직여도 [source] 안(분율 `[0, 1]²`)에 남는 변위 반평면들.
-     * 분율은 `u0 + weightX·dx·gx + weightY·dy·gy` (gx · gy = 선형부 역의 열) 로 변위에 선형이다.
-     *
-     * 변위와 무관한 성분(계수가 둘 다 0 — 축 정렬 source 에서 움직이지 않는 축)은 반평면 대신 지금 값으로 판정한다:
-     * `[0, 1]` 밖으로 [FOLD_EPSILON] 이내(부동소수 잡음 — source 끝에 붙은 crop rect)는 안으로 보고 빼고, 그보다 밖이면(계약
-     * 밖으로 저장된 crop) 영역 전체를 비우는 반평면 하나를 낸다 — 잡음 때문에 한 프레임만 영역이 비어 crop rect 가 멈추는 것을
-     * 막는다.
-     */
-    private fun insideSourcePlanes(source: SourcePlacement, corner: Vec2, weightX: Double, weightY: Double): List<HalfPlane> {
-        val u0 = source.inverse(corner)
-        val gx = source.inverseLinear(Vec2(1.0, 0.0))
-        val gy = source.inverseLinear(Vec2(0.0, 1.0))
-        val planes = mutableListOf<HalfPlane>()
-        fun bound(a: Double, b: Double, value: Double) {
-            if (a == 0.0 && b == 0.0) {
-                if (value < -FOLD_EPSILON || value > 1.0 + FOLD_EPSILON) planes += HalfPlane(0.0, 0.0, -1.0)
-            } else {
-                planes += HalfPlane(a, b, 1.0 - value)
-                planes += HalfPlane(-a, -b, value)
-            }
-        }
-        bound(weightX * gx.x, weightY * gy.x, u0.x)
-        bound(weightX * gx.y, weightY * gy.y, u0.y)
-        return planes
-    }
-
-    /** 고정한 축의 변위를 0 으로 묶는 반평면 둘. */
-    private fun pinned(axisX: Boolean): List<HalfPlane> =
-        if (axisX) listOf(HalfPlane(1.0, 0.0, 0.0), HalfPlane(-1.0, 0.0, 0.0))
-        else listOf(HalfPlane(0.0, 1.0, 0.0), HalfPlane(0.0, -1.0, 0.0))
-
-    /** crop rect 가로 변의 최소 길이(EMU) — 변 벡터의 분율 길이가 [MIN_CROP_FRACTION] 인 길이. 축 정렬이면 `0.05 × source 폭`. */
-    private fun minWidth(source: SourcePlacement): Double =
-        MIN_CROP_FRACTION / length(source.inverseLinear(Vec2(1.0, 0.0)))
-
-    /** crop rect 세로 변의 최소 길이(EMU) — [minWidth] 의 세로판. */
-    private fun minHeight(source: SourcePlacement): Double =
-        MIN_CROP_FRACTION / length(source.inverseLinear(Vec2(0.0, 1.0)))
-
-    private fun length(v: Vec2): Double = kotlin.math.hypot(v.x, v.y)
-
-    /** `0 ≤ u + k·v ≤ unit` 이 k 에 주는 상한(v = 0 이면 무제한). */
-    private fun scaleBound(u: Double, v: Double, unit: Double): Double = when {
-        v > 0.0 -> (unit - u) / v
-        v < 0.0 -> u / -v
-        else -> Double.POSITIVE_INFINITY
-    }
-
-    /** 2 차원 외적 `p.x · q.y − p.y · q.x`. */
-    private fun cross(p: Vec2, q: Vec2): Double = p.x * q.y - p.y * q.x
-
-    /** `[0, 1]` 밖으로 [FOLD_EPSILON] 이내만큼 나간 성분을 경계값으로 붙인다. */
-    private fun snapUnit(p: Vec2): Vec2 = Vec2(snapUnit(p.x), snapUnit(p.y))
-
-    private fun snapUnit(v: Double): Double = when {
-        v < 0.0 && v >= -FOLD_EPSILON -> 0.0
-        v > 1.0 && v <= 1.0 + FOLD_EPSILON -> 1.0
-        else -> v
-    }
-
-    private fun near(v: Double, target: Double): Boolean = kotlin.math.abs(v - target) <= FOLD_EPSILON
 }

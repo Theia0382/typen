@@ -14,6 +14,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
 
 /**
  * 단위 테스트 — [EditorCommand.SelectWordAt] / [EditorCommand.CollapseSelection] 의
@@ -42,7 +43,7 @@ class EditorEngineImplSelectWordAtTest {
     fun setUp() {
         stubLayoutEngine = StubLayoutEngine()
         undoStack = DefaultUndoStack()
-        engine = EditorEngineImpl(layoutEngine = stubLayoutEngine, undoStack = undoStack)
+        engine = EditorEngineImpl(layoutEngine = stubLayoutEngine, undoStack = undoStack, pageTranslation = DefaultElementPageTranslation())
     }
 
     // =================================================================================

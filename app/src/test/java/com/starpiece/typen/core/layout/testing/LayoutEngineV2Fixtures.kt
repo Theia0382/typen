@@ -27,6 +27,7 @@ import com.starpiece.typen.core.layout.model.LineInfo
 import com.starpiece.typen.core.layout.model.LineSegment
 import com.starpiece.typen.core.layout.model.ParagraphLineLayout
 import com.starpiece.typen.core.layout.engine.LineBreaker
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  * LayoutEngine 단위 + 통합 테스트용 fixture .
@@ -402,7 +403,8 @@ object LayoutEngineV2Fixtures {
             textMeasurement = MockTextMeasurement(),
             lineBreaker = breakerA,
             cacheConfig = LayoutCacheConfig.default(),
-            formulaFonts = TestFormulaFonts
+            formulaFonts = TestFormulaFonts,
+            logger = NoOpLogger
         )
         val laidOut = engineA.layoutDocument(document(pages = pages))
         val parent = laidOut.pages.first { it.id == page.id } as PermanentPage
@@ -417,7 +419,8 @@ object LayoutEngineV2Fixtures {
             textMeasurement = MockTextMeasurement(),
             lineBreaker = breakerBDecorator(breakerB),
             cacheConfig = LayoutCacheConfig.default(),
-            formulaFonts = TestFormulaFonts
+            formulaFonts = TestFormulaFonts,
+            logger = NoOpLogger
         )
 
         return CrossGridEmptyEntryChain(
@@ -461,7 +464,8 @@ object LayoutEngineV2Fixtures {
             textMeasurement = MockTextMeasurement(),
             lineBreaker = breakerDecorator(delegate),
             cacheConfig = LayoutCacheConfig.default(),
-            formulaFonts = TestFormulaFonts
+            formulaFonts = TestFormulaFonts,
+            logger = NoOpLogger
         )
         val laidOut = engine.layoutDocument(document(pages = listOf(page)))
         val parent = laidOut.pages.first { it.id == page.id } as PermanentPage
@@ -790,7 +794,7 @@ class MockTextMeasurement : ITextMeasurement {
  * ```kotlin
  * val breaker = RegistryLineBreaker()
  * breaker.register(para, segmentedLineLayout(para, listOf(50_000L, 50_000L)))
- * val engine = LayoutEngineImpl(MockTextMeasurement(), breaker, LayoutCacheConfig.default())
+ * val engine = LayoutEngineImpl(MockTextMeasurement(), breaker, LayoutCacheConfig.default(), logger = NoOpLogger)
  * ```
  */
 class RegistryLineBreaker : ILineBreaker {

@@ -22,8 +22,6 @@ import com.starpiece.typen.core.document.shape.ShapeStyle
 import com.starpiece.typen.core.layout.TransformState
 import com.starpiece.typen.core.layout.model.PointPx
 import com.starpiece.typen.core.layout.model.RectPx
-import com.starpiece.typen.core.layout.pageLocalRectToContentPx
-import com.starpiece.typen.core.layout.pageLocalToContentPx
 import com.starpiece.typen.core.rendering.PageViewport
 import com.starpiece.typen.core.rendering.RenderMediaContext
 import com.starpiece.typen.core.rendering.ShapeRenderer
@@ -268,13 +266,13 @@ internal sealed interface RevealDrawItem {
  * 채우기만 한다.
  *
  * 획 글로우는 획 원점 기준 좌표(점 열의 원점 0)로 펼치고, 그 원점의 위치는 위치 합성 함수
- * [pageLocalToContentPx] 로 내어 [RevealDrawItem.GlowItem] 이 운반한다. 펼친 경로는 [glowCache] 에서
+ * [PointPx.fromPageLocal] 로 내어 [RevealDrawItem.GlowItem] 이 운반한다. 펼친 경로는 [glowCache] 에서
  * 꺼내고 없을 때만 펼친다 — 직전 산출과 원본 · LOD 인스턴스 · 펜 종류 · 굵기 · dpi 가 같은 획(위치만 바뀐 획 포함)은
  * 다시 펼치지 않는다. 함수 끝에서 [glowCache] 의 이번 산출을 끝낸다([RevealGlowPathCache.commit]). 획마다 원본은
  * 한 번만 조회해 재사용 키와 점 열에 같은 결과를 쓴다.
  *
  * page-local EMU → content pixel 변환은 모두 [dpi] 하나를 쓴다 — rect 항(본문 영역 · 텍스트 줄 ·
- * 획 폴백 · 도형 폴백 사각형)은 위치 계산 권위 [pageLocalRectToContentPx] 로 band page 원점 위에 놓고,
+ * 획 폴백 · 도형 폴백 사각형)은 위치 계산 권위 [RectPx.fromPageLocal] 로 band page 원점 위에 놓고,
  * 이미지 quad 꼭짓점은 원점 없이 page-local px 로 path 를 만든 뒤 원점을 [RevealDrawItem.QuadItem] 이
  * 운반해 그릴 때 평행 이동하므로 [CoordinateSystem.emuToPixel] 로 직접 환산한다(캔버스 안 스칼라
  * 환산). 획 path · 글로우 폭도 같은 [dpi] 다([StrokePathGenerator] · [CoordinateSystem.pointToPixel]).
@@ -312,7 +310,7 @@ internal fun buildRevealDrawItems(
         band.shapes.forEach { shape ->
             when (shape) {
                 is RevealBandShape.Rect ->
-                    items += RevealDrawItem.RectItem(pageLocalRectToContentPx(shape.rect, origin, dpi))
+                    items += RevealDrawItem.RectItem(RectPx.fromPageLocal(shape.rect, origin, dpi))
 
                 is RevealBandShape.Stroke -> {
                     val element = shape.element
@@ -324,9 +322,9 @@ internal fun buildRevealDrawItems(
                     items += if (fillPath == null) {
                         // ERASER — outline/center path 어느 것도 없다(BrushPathBuilder.buildPath
                         // KDoc). 표시 rect 사각형으로 대체한다.
-                        RevealDrawItem.RectItem(pageLocalRectToContentPx(element.displayBoundsEmu(), origin, dpi))
+                        RevealDrawItem.RectItem(RectPx.fromPageLocal(element.displayBoundsEmu(), origin, dpi))
                     } else {
-                        RevealDrawItem.GlowItem(fillPath, pageLocalToContentPx(element.origin, origin, dpi))
+                        RevealDrawItem.GlowItem(fillPath, PointPx.fromPageLocal(element.origin, origin, dpi))
                     }
                 }
 

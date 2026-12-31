@@ -15,6 +15,7 @@ import com.starpiece.typen.domain.editor.fixtures.EphemeralPageScenario
 import com.starpiece.typen.domain.editor.fixtures.StubLayoutEngine
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
 
 /**
  * 단위 테스트 — `EditorEngineImpl.execute(DeletePage)` 의 (c) 경로 (StubLayoutEngine 경유).
@@ -51,7 +52,7 @@ class EditorEngineImplDeletePageEphemeralTest {
     @Before
     fun setUp() {
         stubLayoutEngine = StubLayoutEngine()
-        engine = EditorEngineImpl(layoutEngine = stubLayoutEngine)
+        engine = EditorEngineImpl(layoutEngine = stubLayoutEngine, pageTranslation = DefaultElementPageTranslation())
     }
 
     // =================================================================================

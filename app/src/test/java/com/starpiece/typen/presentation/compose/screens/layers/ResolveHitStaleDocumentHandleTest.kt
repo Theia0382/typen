@@ -65,6 +65,8 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import com.starpiece.typen.core.layout.DefaultElementPagePlacement
+import com.starpiece.typen.core.layout.crop.DefaultImageCropGeometry
 
 /**
  * in-page 핸들 grab 회귀(캡처-이후-삽입 element)의 재발방지 가드 — gesture 클로저에 캡처된
@@ -320,10 +322,10 @@ class ResolveHitStaleDocumentHandleTest : BaseTest() {
     }
 
     private fun shapeController(scope: CoroutineScope) =
-        ElementTransformController(editorViewModel, ShapeElementRebuilder(), ShapeElement::class, scope)
+        ElementTransformController(editorViewModel, ShapeElementRebuilder(), ShapeElement::class, DefaultElementPagePlacement(), DefaultImageCropGeometry(), scope)
 
     private fun imageController(scope: CoroutineScope) =
-        ElementTransformController(editorViewModel, ImageElementRebuilder(), ImageElement::class, scope)
+        ElementTransformController(editorViewModel, ImageElementRebuilder(), ImageElement::class, DefaultElementPagePlacement(), DefaultImageCropGeometry(), scope)
 
     /** live D1 을 flow 에 실은 뒤 controller 를 생성·선택 — ephemeralOwnerPageId = P2 seed. */
     private fun TestScope.selectImageLive(image: ImageElement) {

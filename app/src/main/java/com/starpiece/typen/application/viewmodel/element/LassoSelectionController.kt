@@ -99,6 +99,7 @@ data class LassoPathState(val ownerPageId: PageId, val points: List<PointEMU>)
  * @param elementControllers 단일 선택 진입(도형 · 이미지 하나일 때)과 선택 해제.
  * @param hitTestLasso 올가미 판정 — `(pageId, lasso, isCandidate) -> 걸친 element(합성 순서)`.
  * @param pageRect 페이지 사각형(page-local EMU) — 묶음 이동의 벽. 없으면 벽 없이 따른다.
+ * @param placement 묶음 이동의 벽 규칙 · 끌기 한도 산식.
  * @param scope 문서 관찰 수명 (편집 화면 수명).
  */
 class LassoSelectionController(
@@ -106,6 +107,7 @@ class LassoSelectionController(
     private val elementControllers: ElementControllerSet,
     private val hitTestLasso: (pageId: PageId, lasso: List<PointEMU>, isCandidate: (PageElement) -> Boolean) -> List<PageElement>,
     private val pageRect: (PageId) -> RectEMU?,
+    private val placement: ElementPagePlacement,
     scope: CoroutineScope
 ) {
 
@@ -337,7 +339,7 @@ class LassoSelectionController(
             session.deltaX = session.intentX
             session.deltaY = session.intentY
         } else {
-            val move = ElementPagePlacement.bundleMoveDelta(
+            val move = placement.bundleMoveDelta(
                 grabVisible,
                 page,
                 PointEMU(session.intentX, session.intentY),

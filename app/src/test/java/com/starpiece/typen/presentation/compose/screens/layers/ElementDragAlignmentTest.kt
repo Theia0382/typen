@@ -55,6 +55,8 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.typen.core.layout.DefaultElementPagePlacement
+import com.starpiece.typen.core.layout.crop.DefaultImageCropGeometry
 
 /**
  * owner≠band element 이동 정합 통합 가드 — 실 [ViewportManagerImpl] resolver 를
@@ -736,10 +738,10 @@ class ElementDragAlignmentTest : BaseTest() {
 
     private fun grabContext(document: Document, scope: CoroutineScope): GrabContext {
         val shapeSpy = spyk(
-            ElementTransformController(editorViewModel, ShapeElementRebuilder(), ShapeElement::class, scope)
+            ElementTransformController(editorViewModel, ShapeElementRebuilder(), ShapeElement::class, DefaultElementPagePlacement(), DefaultImageCropGeometry(), scope)
         )
         val imageController =
-            ElementTransformController(editorViewModel, ImageElementRebuilder(), ImageElement::class, scope)
+            ElementTransformController(editorViewModel, ImageElementRebuilder(), ImageElement::class, DefaultElementPagePlacement(), DefaultImageCropGeometry(), scope)
         val set = ElementControllerSet(shapeSpy, imageController)
         val ctx = GrabContext(shapeSpy, imageController, ElementDragDriver(set, viewportManager, dpi))
         // move / resize Δ 캡처 (real 산식 유지 — spyk default callOriginal).

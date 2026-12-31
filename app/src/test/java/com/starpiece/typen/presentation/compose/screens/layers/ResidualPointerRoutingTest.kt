@@ -72,6 +72,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.starpiece.typen.core.layout.DefaultElementPagePlacement
+import com.starpiece.typen.core.layout.crop.DefaultImageCropGeometry
 
 /**
  * 조기 종결 뒤 남은 손가락 — gesture 의 의도 조작이 끝났는데 손가락이 닿아 있으면 잔여 대기로 이어, 두 번째 손가락은
@@ -297,8 +299,8 @@ class ResidualPointerRoutingTest : BaseTest() {
     private fun hostWithShape(): ElementTransformController<ShapeElement> {
         val document = document(listOf(shape))
         val editorViewModel = editorViewModel(document, Selection.collapsed(Cursor(ParagraphId.generate(), 0)))
-        val shapes = ElementTransformController(editorViewModel, ShapeElementRebuilder(), ShapeElement::class, controllerScope)
-        val images = ElementTransformController(editorViewModel, ImageElementRebuilder(), ImageElement::class, controllerScope)
+        val shapes = ElementTransformController(editorViewModel, ShapeElementRebuilder(), ShapeElement::class, DefaultElementPagePlacement(), DefaultImageCropGeometry(), controllerScope)
+        val images = ElementTransformController(editorViewModel, ImageElementRebuilder(), ImageElement::class, DefaultElementPagePlacement(), DefaultImageCropGeometry(), controllerScope)
         val controllers = ElementControllerSet(
             shapes,
             images,

@@ -34,6 +34,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import com.starpiece.typen.core.layout.crop.DefaultImageCropGeometry
 
 /**
  * PDF 매체로 그린 페이지에는 페이지 테두리가 없고 페이지 밖에 아무것도 그려지지 않는다 — 렌더 파이프라인은 문서(흰 용지 ·
@@ -70,7 +71,7 @@ class PdfMediaPageEdgeTest : BaseTest() {
     @Before
     fun setup() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        assembler = RenderStackAssembler(fontResolver = FontResolver(context.assets), logger = NoOpLogger, formulaFonts = TestFormulaFonts, formulaRenderer = RecordingFormulaRenderer())
+        assembler = RenderStackAssembler(fontResolver = FontResolver(context.assets), logger = NoOpLogger, formulaFonts = TestFormulaFonts, formulaRenderer = RecordingFormulaRenderer(), cropGeometry = DefaultImageCropGeometry())
     }
 
     @Test

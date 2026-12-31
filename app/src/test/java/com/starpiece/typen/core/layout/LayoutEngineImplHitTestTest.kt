@@ -44,6 +44,7 @@ import com.starpiece.typen.core.layout.testing.MockVaryingLineWidthBreaker
 import com.starpiece.typen.core.layout.testing.RegistryLineBreaker
 import com.starpiece.typen.core.layout.testing.segmentedLineLayout
 import com.starpiece.typen.core.layout.testing.TestFormulaFonts
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  *   — `LayoutEngineImpl.hitTestText` + `hitTestOverlay` 단위 테스트.
@@ -100,14 +101,16 @@ class LayoutEngineImplHitTestTest {
         textMeasurement = MockTextMeasurement(),
         lineBreaker = MockSingleLineBreaker(),
         cacheConfig = LayoutCacheConfig.default(),
-        formulaFonts = TestFormulaFonts
+        formulaFonts = TestFormulaFonts,
+        logger = NoOpLogger
     )
 
     private fun newEngineWithMultiLine(linesPerParagraph: Int): LayoutEngineImpl = LayoutEngineImpl(
         textMeasurement = MockTextMeasurement(),
         lineBreaker = MockMultiLineBreaker(linesPerParagraph = linesPerParagraph),
         cacheConfig = LayoutCacheConfig.default(),
-        formulaFonts = TestFormulaFonts
+        formulaFonts = TestFormulaFonts,
+        logger = NoOpLogger
     )
 
     private fun runWith(text: String): Run = Run(
@@ -526,7 +529,8 @@ class LayoutEngineImplHitTestTest {
             textMeasurement = MockTextMeasurement(),
             lineBreaker = MockVaryingLineWidthBreaker(widths = listOf(2_000L, 8_000L)),
             cacheConfig = LayoutCacheConfig.default(),
-            formulaFonts = TestFormulaFonts
+            formulaFonts = TestFormulaFonts,
+            logger = NoOpLogger
         )
         val paragraph = paragraphWith("AB")
         val pageSettings = PageSettings(
@@ -1189,7 +1193,8 @@ class LayoutEngineImplHitTestTest {
             textMeasurement = MockTextMeasurement(),
             lineBreaker = breaker,
             cacheConfig = LayoutCacheConfig.default(),
-            formulaFonts = TestFormulaFonts
+            formulaFonts = TestFormulaFonts,
+            logger = NoOpLogger
         )
 
         // ⑴ 행동 — line 0(폭 4,000) 오른쪽 여백을 탭.
@@ -1237,7 +1242,8 @@ class LayoutEngineImplHitTestTest {
             textMeasurement = MockTextMeasurement(),
             lineBreaker = breaker,
             cacheConfig = LayoutCacheConfig.default(),
-            formulaFonts = TestFormulaFonts
+            formulaFonts = TestFormulaFonts,
+            logger = NoOpLogger
         )
 
         val exceedingLastFitLine = engine.hitTestText(document, page.id, PointEMU(x = 6_000L, y = 75_000L))
@@ -1296,7 +1302,8 @@ class LayoutEngineImplHitTestTest {
             textMeasurement = MockTextMeasurement(),
             lineBreaker = breaker,
             cacheConfig = LayoutCacheConfig.default(),
-            formulaFonts = TestFormulaFonts
+            formulaFonts = TestFormulaFonts,
+            logger = NoOpLogger
         )
 
         // ⑴ 행동 — 앞 자식의 마지막 가시 줄(line 3) 오른쪽 여백.

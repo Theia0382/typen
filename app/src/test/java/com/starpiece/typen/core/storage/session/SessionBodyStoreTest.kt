@@ -22,6 +22,8 @@ import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 import com.starpiece.typen.core.document.body.BodyKeyInterner
 import com.starpiece.typen.core.document.body.BodyKey
+import com.starpiece.typen.core.storage.serializer.typen.ContainerCodecs
+import com.starpiece.typen.core.storage.serializer.typen.v3.VarInt
 
 /**
  * 세션 본문 저장소 — 지연 읽기 · 항목 검증 · 상주 / 단발 모드 · 출처 · 보유 계수 · 재결선 · 끌어올림 · 경합.
@@ -128,7 +130,7 @@ class SessionBodyStoreTest {
 
         assertThat(storedStroke).isInstanceOf(BodyOrigin.Stored::class.java)
         val payload = ByteArrayOutputStream().also { (storedStroke as BodyOrigin.Stored).encoded.writeTo(it) }.toByteArray()
-        assertThat(payload).isEqualTo(StrokeBodyCodec.encodePayload(fixture.bodyA))
+        assertThat(payload).isEqualTo(StrokeBodyCodec(VarInt()).encodePayload(fixture.bodyA))
         val mediaOut = ByteArrayOutputStream().also { (storedMedia as BodyOrigin.Stored).encoded.writeTo(it) }.toByteArray()
         assertThat(mediaOut).isEqualTo(mediaV1)
         assertThat((storedMedia as BodyOrigin.Stored).encoded.byteLength).isEqualTo(4)
@@ -273,7 +275,7 @@ class SessionBodyStoreTest {
 
     @Test
     fun inMemoryStore_hasNoContainer_andKeepsPinnedBodies() {
-        val store = SessionBodyStore.inMemory(NoOpLogger)
+        val store = SessionBodyStore.inMemory(ContainerCodecs(),NoOpLogger)
         val key = BodyKey.newStroke()
         val body = StrokeBody(listOf(StrokePoint(0, 0, 0.5f, 0)))
         store.pin(key, body)

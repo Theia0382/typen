@@ -32,6 +32,9 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.typen.core.layout.DefaultElementPagePlacement
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
+import com.starpiece.typen.core.layout.crop.DefaultImageCropGeometry
 
 /**
  * [ShapeViewModel] 도형 생성(creation) owner SSoT 단위 가드 — 그리기 시작이 각인한 owner 가 확정 dispatch 의 대상이다.
@@ -70,7 +73,10 @@ class ShapeViewModelCommitOwnerTest : BaseTest() {
 
         shapeViewModel = ShapeViewModel(
             shapeEngine = shapeEngine,
-            editorViewModel = editorViewModel
+            editorViewModel = editorViewModel,
+            placement = DefaultElementPagePlacement(),
+            cropGeometry = DefaultImageCropGeometry(),
+            pageTranslation = DefaultElementPageTranslation()
         )
     }
 

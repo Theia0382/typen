@@ -17,6 +17,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
+import com.starpiece.typen.core.formula.engine.FormulaRecordDecoder
 
 /**
  * 작업자 수명 — 시간 초과 · 교체 · 막힘 · 인터럽트 · 패닉 뒤 World 교체 · 동시 계산 상한 · 적재 실패.
@@ -51,7 +52,7 @@ class TypstFormulaTypesetterTest {
         val creates = AtomicInteger()
         val typesets = AtomicInteger()
         val destroyed = CopyOnWriteArrayList<Long>()
-        val lastCall = AtomicReference<Triple<String, Int, Double>>()
+        val lastCall = AtomicReference<Triple<String, FormulaDisplay, Double>>()
         val handleOf = ConcurrentHashMap<String, Long>()
         val threadOf = ConcurrentHashMap<String, Thread>()
         val returned: MutableSet<String> = ConcurrentHashMap.newKeySet()
@@ -65,7 +66,7 @@ class TypstFormulaTypesetterTest {
             val n = creates.incrementAndGet()
             return if (failCreateOnce && n == 1) 0L else n.toLong()
         }
-        override fun typeset(handle: Long, source: String, display: Int, sizePt: Double): ByteArray {
+        override fun typeset(handle: Long, source: String, display: FormulaDisplay, sizePt: Double): ByteArray {
             maxRunning.accumulateAndGet(running.incrementAndGet(), ::maxOf)
             try {
                 typesets.incrementAndGet()
@@ -89,7 +90,7 @@ class TypstFormulaTypesetterTest {
     private fun gate(source: String) = CountDownLatch(1).also { gates[source] = it }
 
     private fun typesetter(engine: FakeEngine, timeoutMillis: Long = 5_000) =
-        TypstFormulaTypesetter(fonts, mockk<Logger>(relaxed = true), timeoutMillis, engine)
+        TypstFormulaTypesetter(fonts, mockk<Logger>(relaxed = true), timeoutMillis, engine, FormulaRecordDecoder())
 
     private fun request(source: String, display: FormulaDisplay = FormulaDisplay.INLINE) = FormulaRequest(source, display, 22)
 
@@ -379,7 +380,7 @@ class TypstFormulaTypesetterTest {
     }
 
     @Test
-    fun `success carries the request key and the engine gets display code and point size`() {
+    fun `success carries the request key and the engine gets the display and point size`() {
         val engine = FakeEngine()
         val t = typesetter(engine)
 
@@ -393,6 +394,6 @@ class TypstFormulaTypesetterTest {
         // 폰트 digest 정의 — 수식 · 본문 바이트를 등록 순서대로 이은 것(0x01 0x02)의 SHA-256
         assertThat(fonts.fontDigest).isEqualTo("a12871fee210fb8619291eaea194581cbd2531e4b23759d225f6806923f63222")
         assertThat(layout.key.engineVersion).isEqualTo("fake 1")
-        assertThat(engine.lastCall.get()).isEqualTo(Triple("x", 1, 11.5))
+        assertThat(engine.lastCall.get()).isEqualTo(Triple("x", FormulaDisplay.BLOCK, 11.5))
     }
 }

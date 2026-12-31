@@ -68,6 +68,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowWindowManagerImpl
+import com.starpiece.typen.core.layout.DefaultElementPagePlacement
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
+import com.starpiece.typen.core.layout.crop.DefaultImageCropGeometry
 
 /**
  * 선택 element context menu 가드의 **전제 봉인** — seam(어떤 구동 경로로 메뉴를 띄울 수 있는가) ·
@@ -147,7 +150,10 @@ class SelectedElementContextMenuSeamAndTransformProbeTest : BaseTest() {
         try {
             shapeViewModel = ShapeViewModel(
                 shapeEngine = shapeEngine,
-                editorViewModel = editorViewModel
+                editorViewModel = editorViewModel,
+                placement = DefaultElementPagePlacement(),
+                cropGeometry = DefaultImageCropGeometry(),
+                pageTranslation = DefaultElementPageTranslation()
             )
             shapeViewModel.selectShape(shape.id)
         } finally {

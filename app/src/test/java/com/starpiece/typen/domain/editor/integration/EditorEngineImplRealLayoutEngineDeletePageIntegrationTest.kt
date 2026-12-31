@@ -27,6 +27,8 @@ import com.starpiece.typen.platform.logging.api.testing.RecordingLogger
 import org.junit.Before
 import org.junit.Test
 import com.starpiece.typen.core.layout.testing.TestFormulaFonts
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  * `EditorEngineImpl.execute(DeletePage)` 의 (b)/(c) 경로 (자식 승계 / 무자식 / EphemeralPage
@@ -73,10 +75,11 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
             textMeasurement = MockTextMeasurement(),
             lineBreaker = MockSingleLineBreaker(),
             cacheConfig = LayoutCacheConfig.default(),
-            formulaFonts = TestFormulaFonts
+            formulaFonts = TestFormulaFonts,
+            logger = NoOpLogger
         )
         undoStack = DefaultUndoStack()
-        editorEngine = EditorEngineImpl(layoutEngine = layoutEngine, undoStack = undoStack)
+        editorEngine = EditorEngineImpl(layoutEngine = layoutEngine, undoStack = undoStack, pageTranslation = DefaultElementPageTranslation())
     }
 
     // =================================================================================
@@ -589,9 +592,10 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
             textMeasurement = MockTextMeasurement(),
             lineBreaker = MockMultiLineBreaker(linesPerParagraph = 5, lineHeight = 50_000L),
             cacheConfig = LayoutCacheConfig.default(),
-            formulaFonts = TestFormulaFonts
+            formulaFonts = TestFormulaFonts,
+            logger = NoOpLogger
         )
-        val multiLineEditorEngine = EditorEngineImpl(layoutEngine = multiLineEngine)
+        val multiLineEditorEngine = EditorEngineImpl(layoutEngine = multiLineEngine, pageTranslation = DefaultElementPageTranslation())
         val (rawDocument, paragraph) = LayoutEngineV2Fixtures.midParagraphBoundaryDocument()
         val page = rawDocument.pages.single()
         val originalText = paragraph.plainText()
@@ -645,9 +649,10 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
             textMeasurement = MockTextMeasurement(),
             lineBreaker = MockMultiLineBreaker(linesPerParagraph = 5, lineHeight = 50_000L),
             cacheConfig = LayoutCacheConfig.default(),
-            formulaFonts = TestFormulaFonts
+            formulaFonts = TestFormulaFonts,
+            logger = NoOpLogger
         )
-        val multiLineEditorEngine = EditorEngineImpl(layoutEngine = multiLineEngine)
+        val multiLineEditorEngine = EditorEngineImpl(layoutEngine = multiLineEngine, pageTranslation = DefaultElementPageTranslation())
         val (rawDocument, paragraph) = LayoutEngineV2Fixtures.midParagraphBoundaryDocument()
         val page = rawDocument.pages.single()
         val originalText = paragraph.plainText()
@@ -716,9 +721,10 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
             textMeasurement = MockTextMeasurement(),
             lineBreaker = MockMultiLineBreaker(linesPerParagraph = 5, lineHeight = 50_000L),
             cacheConfig = LayoutCacheConfig.default(),
-            formulaFonts = TestFormulaFonts
+            formulaFonts = TestFormulaFonts,
+            logger = NoOpLogger
         )
-        val multiLineEditorEngine = EditorEngineImpl(layoutEngine = multiLineEngine)
+        val multiLineEditorEngine = EditorEngineImpl(layoutEngine = multiLineEngine, pageTranslation = DefaultElementPageTranslation())
         // 블록별로 구분되는 50 자 — parent 자기 fit([0,20)="A"x10+"B"x10) / 자식1([20,40)=
         // "C"x10+"D"x10) / 자식2([40,50)="E"x10) 세 조각이 서로 다른 문자라 어느 조각이
         // 소멸·생존했는지 텍스트만으로 판별 가능하다.
@@ -787,9 +793,10 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
             textMeasurement = MockTextMeasurement(),
             lineBreaker = MockMultiLineBreaker(linesPerParagraph = 5, lineHeight = 50_000L),
             cacheConfig = LayoutCacheConfig.default(),
-            formulaFonts = TestFormulaFonts
+            formulaFonts = TestFormulaFonts,
+            logger = NoOpLogger
         )
-        val multiLineEditorEngine = EditorEngineImpl(layoutEngine = multiLineEngine)
+        val multiLineEditorEngine = EditorEngineImpl(layoutEngine = multiLineEngine, pageTranslation = DefaultElementPageTranslation())
         // T-V 와 같은 블록 구분 50 자 fixture — 어느 조각이 소멸·생존했는지 텍스트로 판별.
         val blockText = "A".repeat(10) + "B".repeat(10) + "C".repeat(10) + "D".repeat(10) + "E".repeat(10)
         val (rawDocument, paragraph) = LayoutEngineV2Fixtures.midParagraphBoundaryDocument(text = blockText)
@@ -877,9 +884,10 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
             textMeasurement = MockTextMeasurement(),
             lineBreaker = MockMultiLineBreaker(linesPerParagraph = 5, lineHeight = 50_000L),
             cacheConfig = LayoutCacheConfig.default(),
-            formulaFonts = TestFormulaFonts
+            formulaFonts = TestFormulaFonts,
+            logger = NoOpLogger
         )
-        val multiLineEditorEngine = EditorEngineImpl(layoutEngine = multiLineEngine)
+        val multiLineEditorEngine = EditorEngineImpl(layoutEngine = multiLineEngine, pageTranslation = DefaultElementPageTranslation())
         val blockText = "A".repeat(10) + "B".repeat(10) + "C".repeat(10) + "D".repeat(10) + "E".repeat(10)
         val (rawDocument, paragraph) = LayoutEngineV2Fixtures.midParagraphBoundaryDocument(text = blockText)
         val parentPageId = rawDocument.pages.single().id
@@ -964,9 +972,10 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
             textMeasurement = MockTextMeasurement(),
             lineBreaker = MockMultiLineBreaker(linesPerParagraph = 5, lineHeight = 50_000L),
             cacheConfig = LayoutCacheConfig.default(),
-            formulaFonts = TestFormulaFonts
+            formulaFonts = TestFormulaFonts,
+            logger = NoOpLogger
         )
-        val multiLineEditorEngine = EditorEngineImpl(layoutEngine = multiLineEngine, logger = recordingLogger)
+        val multiLineEditorEngine = EditorEngineImpl(layoutEngine = multiLineEngine, logger = recordingLogger, pageTranslation = DefaultElementPageTranslation())
         val blockText = "A".repeat(10) + "B".repeat(10) + "C".repeat(10) + "D".repeat(10) + "E".repeat(10)
         val (rawDocument, paragraph) = LayoutEngineV2Fixtures.midParagraphBoundaryDocument(text = blockText)
         val parentPageId = rawDocument.pages.single().id
@@ -1076,9 +1085,10 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
             textMeasurement = MockTextMeasurement(),
             lineBreaker = MockMultiLineBreaker(linesPerParagraph = 5, lineHeight = 50_000L),
             cacheConfig = LayoutCacheConfig.default(),
-            formulaFonts = TestFormulaFonts
+            formulaFonts = TestFormulaFonts,
+            logger = NoOpLogger
         )
-        val multiLineEditorEngine = EditorEngineImpl(layoutEngine = multiLineEngine)
+        val multiLineEditorEngine = EditorEngineImpl(layoutEngine = multiLineEngine, pageTranslation = DefaultElementPageTranslation())
         val blockText = "A".repeat(10) + "B".repeat(10) + "C".repeat(10) + "D".repeat(10) + "E".repeat(10)
         val (rawDocument, paragraph) = LayoutEngineV2Fixtures.midParagraphBoundaryDocument(text = blockText)
         val parentPageId = rawDocument.pages.single().id
@@ -1110,9 +1120,10 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
             textMeasurement = MockTextMeasurement(),
             lineBreaker = MockMultiLineBreaker(linesPerParagraph = 5, lineHeight = 50_000L),
             cacheConfig = LayoutCacheConfig.default(),
-            formulaFonts = TestFormulaFonts
+            formulaFonts = TestFormulaFonts,
+            logger = NoOpLogger
         )
-        val multiLineEditorEngine = EditorEngineImpl(layoutEngine = multiLineEngine)
+        val multiLineEditorEngine = EditorEngineImpl(layoutEngine = multiLineEngine, pageTranslation = DefaultElementPageTranslation())
         val blockText = "A".repeat(10) + "B".repeat(10) + "C".repeat(10) + "D".repeat(10) + "E".repeat(10)
         val (rawDocument, paragraph) = LayoutEngineV2Fixtures.midParagraphBoundaryDocument(text = blockText)
         val parentPageId = rawDocument.pages.single().id

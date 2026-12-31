@@ -18,6 +18,7 @@ import com.starpiece.typen.core.layout.testing.MockSingleLineBreaker
 import com.starpiece.typen.core.layout.testing.MockTextMeasurement
 import org.junit.Test
 import com.starpiece.typen.core.layout.testing.TestFormulaFonts
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  * Auto-Creation (실 [LayoutEngineImpl] 구동) 산출물에 promote 를 적용한 결과 × [DocumentValidator]
@@ -42,7 +43,8 @@ class PromoteValidatorCrossCheckTest {
         textMeasurement = MockTextMeasurement(),
         lineBreaker = lineBreaker,
         cacheConfig = LayoutCacheConfig.default(),
-        formulaFonts = TestFormulaFonts
+        formulaFonts = TestFormulaFonts,
+        logger = NoOpLogger
     )
 
     /** [LayoutEngineV2Fixtures.overflowDocument] 위임. */

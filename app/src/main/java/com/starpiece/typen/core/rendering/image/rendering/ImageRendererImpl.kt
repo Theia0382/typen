@@ -64,6 +64,7 @@ import com.starpiece.typen.core.document.image.ImageCrop
  * - 편집 핸들 렌더링 ([HandlePosition] 기반)
  *
  * @property imageBitmapCache Bitmap 캐시 (생성자 주입)
+ * @property cropGeometry 자른 이미지의 source 배치를 구하는 산식 (생성자 주입)
  *
  * DPI 는 생성 인자로 받지 않는다 — 진입점마다 매체 문맥([RenderMediaContext.dpi])에서 읽는다(화면 · PDF ·
  * 썸네일이 같은 클래스를 쓰고, 한 프레임의 dpi 출처가 매체 문맥 하나다).
@@ -74,7 +75,8 @@ import com.starpiece.typen.core.document.image.ImageCrop
  * @see com.starpiece.typen.core.rendering.shape.rendering.ShapeRendererImpl
  */
 class ImageRendererImpl(
-    private val imageBitmapCache: ImageBitmapCache
+    private val imageBitmapCache: ImageBitmapCache,
+    private val cropGeometry: ImageCropGeometry,
 ) : ImageRenderer {
 
     /**
@@ -420,7 +422,7 @@ class ImageRendererImpl(
                 if (crop == null) {
                     canvas.drawBitmap(bitmap, null, dstRect, bitmapPaint)
                 } else {
-                    drawCropped(canvas, bitmap, ImageCropGeometry.sourcePlacement(element.bounds, crop), element.bounds, dpi)
+                    drawCropped(canvas, bitmap, cropGeometry.sourcePlacement(element.bounds, crop), element.bounds, dpi)
                 }
                 // 사용자 테두리 — drawBitmap 직후 이미지 위에 그린다 (테두리 의미 정합).
                 // withElementTransform 블록 내부라 회전된 이미지의 테두리가 자동 회전 정합.
@@ -526,7 +528,7 @@ class ImageRendererImpl(
         // outline 두께는 화면 상수라 호출마다 주입값으로 재설정한다(색·style 은 필드 초기화 시점 고정).
         cropOutlinePaint.strokeWidth = cropChrome.outlineStrokeWidthPx
 
-        val source = ImageCropGeometry.sourcePlacement(element.bounds, element.style.crop)
+        val source = cropGeometry.sourcePlacement(element.bounds, element.style.crop)
         // Bitmap 캐시 조회 (committed 렌더와 동일 해석 지점 [resolveBitmap] 재사용 — 중복 디코딩 0).
         val bitmap = resolveBitmap(element, mediaContext)
 

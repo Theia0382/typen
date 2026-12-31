@@ -140,7 +140,7 @@ object BrushPathBuilder {
      * @param penType 펜 종류.
      * @param color 잉크 색 (ARGB — alpha 는 프로필 값으로 바뀐다).
      * @param baseWidth 기본 선 굵기 (pt).
-     * @param dpi 매체 dpi (Editor: `DpiConstants.densityToDpi(LocalDensity.current.density)`).
+     * @param dpi 매체 dpi (Editor: `ScreenDensity(LocalDensity.current.density).dpi`).
      * @return true (PEN / PRESSURE_PEN / HIGHLIGHTER — drawPath 호출 정합) /
      *   false (ERASER — caller 가 drawCircle cursor 처리 영역).
      */

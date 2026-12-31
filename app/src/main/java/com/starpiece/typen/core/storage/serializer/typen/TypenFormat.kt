@@ -82,7 +82,7 @@ object TypenFormat {
     /**
      * 현재 .typen 형식 버전.
      *
-     * [TypenFormatVersion.CURRENT] 를 참조 (DRY, SSoT는 TypenFormatVersion).
+     * [TypenFormatVersion.CURRENT] 를 담는다 (DRY, SSoT는 TypenFormatVersion).
      */
-    val CURRENT_FORMAT_VERSION: TypenFormatVersion get() = TypenFormatVersion.CURRENT
+    val CURRENT_FORMAT_VERSION: TypenFormatVersion = TypenFormatVersion.CURRENT
 }

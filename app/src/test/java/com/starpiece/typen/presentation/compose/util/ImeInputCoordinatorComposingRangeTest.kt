@@ -31,6 +31,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import com.starpiece.typen.core.document.testing.TestBodies
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
 
 /**
  * [ImeInputCoordinator.composingRange] 의 종단 가드 — 조합 중인 글자의 모델 범위.
@@ -79,7 +80,7 @@ class ImeInputCoordinatorComposingRangeTest {
             )
         }
         viewModel = EditorViewModel(
-            editorEngine = EditorEngineImpl(stubLayoutEngine, DefaultUndoStack(bufferWindowMs = 0L)),
+            editorEngine = EditorEngineImpl(stubLayoutEngine, DefaultUndoStack(bufferWindowMs = 0L), pageTranslation = DefaultElementPageTranslation()),
             initialDocument = built.document,
             initialBodies = TestBodies.store
         )

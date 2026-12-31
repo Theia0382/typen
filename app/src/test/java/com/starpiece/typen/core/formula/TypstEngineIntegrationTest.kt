@@ -17,6 +17,7 @@ import com.starpiece.typen.platform.logging.api.Logger
 import io.mockk.mockk
 import org.junit.Test
 import java.util.concurrent.atomic.AtomicInteger
+import com.starpiece.typen.core.formula.engine.FormulaRecordDecoder
 
 /**
  * 실제 typst 엔진(호스트용 네이티브 라이브러리 — 단위 테스트 태스크가 빌드해 `java.library.path` 에 둔다)으로 조판 포트를 검사한다.
@@ -29,14 +30,14 @@ import java.util.concurrent.atomic.AtomicInteger
 class TypstEngineIntegrationTest {
 
     /** 실제 엔진을 감싸 World 생성 횟수를 센다. */
-    private class CountingEngine : FormulaEngineBinding by TypstNativeBinding {
+    private class CountingEngine : FormulaEngineBinding by TypstNativeBinding() {
         val creates = AtomicInteger()
         override fun create(mathFont: ByteArray, textFont: ByteArray): Long =
-            TypstNativeBinding.create(mathFont, textFont).also { creates.incrementAndGet() }
+            TypstNativeBinding().create(mathFont, textFont).also { creates.incrementAndGet() }
     }
 
-    private fun typesetter(timeoutMillis: Long = 10_000, engine: FormulaEngineBinding = TypstNativeBinding) =
-        TypstFormulaTypesetter(HostFormulaFonts, mockk<Logger>(relaxed = true), timeoutMillis, engine)
+    private fun typesetter(timeoutMillis: Long = 10_000, engine: FormulaEngineBinding = TypstNativeBinding()) =
+        TypstFormulaTypesetter(HostFormulaFonts, mockk<Logger>(relaxed = true), timeoutMillis, engine, FormulaRecordDecoder())
 
     private val t = typesetter()
 

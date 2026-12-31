@@ -41,6 +41,8 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
+import com.starpiece.typen.core.layout.DefaultElementPagePlacement
+import com.starpiece.typen.core.layout.crop.DefaultImageCropGeometry
 
 /**
  * 리사이즈가 벽에 닿으면 **벽 쪽으로 미는 성분만 멈추고 다른 성분은 손가락을 그대로 따른다** — 도형이 납작해져
@@ -333,7 +335,7 @@ class ElementAxisWallSlideGuardTest : BaseTest() {
             var rule: com.starpiece.typen.core.layout.WallSlide? = null
             for (p in pts) {
                 rule = wallSlideBeforeMoveLimit(p.x, p.y, reference, A4, boundsAt, previous)
-                val shown = ElementPagePlacement.wallSlideDelta(p.x, p.y, reference, A4, boundsAt, previous)
+                val shown = DefaultElementPagePlacement().wallSlideDelta(p.x, p.y, reference, A4, boundsAt, previous)
                 if (shown.delta != rule.delta) stat.limited++
                 stat.frames++
                 previous = shown
@@ -387,7 +389,9 @@ class ElementAxisWallSlideGuardTest : BaseTest() {
             editorViewModel = editorViewModel,
             rebuilder = ShapeElementRebuilder(),
             elementType = ShapeElement::class,
-            scope = backgroundScope
+            scope = backgroundScope,
+            placement = DefaultElementPagePlacement(),
+            cropGeometry = DefaultImageCropGeometry()
         )
         controller.select(shape.id)
         controller.beginTransform()
@@ -451,7 +455,7 @@ class ElementAxisWallSlideGuardTest : BaseTest() {
         val reference = shape.inkBoundsEmu()
         for ((i, r) in results.withIndex()) {
             assertTrue("$label k=${i + 1} 엄격 허용이어야 한다: ${r.inkBoundsEmu()}",
-                ElementPagePlacement.overflowNotIncreased(r.inkBoundsEmu(), reference, A4))
+                DefaultElementPagePlacement().overflowNotIncreased(r.inkBoundsEmu(), reference, A4))
         }
     }
 

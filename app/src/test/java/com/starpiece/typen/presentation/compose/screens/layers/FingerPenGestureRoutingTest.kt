@@ -68,6 +68,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.starpiece.typen.core.layout.DefaultElementPagePlacement
+import com.starpiece.typen.core.layout.crop.DefaultImageCropGeometry
 
 /**
  * 손가락 펜 켬의 손가락 판정 — 실 [EditorInputLayer] 에서 잉크는 down 에서 바로 그리고, slop 이내 150 ms 이하 손 뗌은 tap,
@@ -515,9 +517,9 @@ class FingerPenGestureRoutingTest : BaseTest() {
 
     private fun controllers(editorViewModel: EditorViewModel, shape: ShapeElement): ElementControllerSet {
         val shapeController =
-            ElementTransformController(editorViewModel, ShapeElementRebuilder(), ShapeElement::class, scope)
+            ElementTransformController(editorViewModel, ShapeElementRebuilder(), ShapeElement::class, DefaultElementPagePlacement(), DefaultImageCropGeometry(), scope)
         val imageController =
-            ElementTransformController(editorViewModel, ImageElementRebuilder(), ImageElement::class, scope)
+            ElementTransformController(editorViewModel, ImageElementRebuilder(), ImageElement::class, DefaultElementPagePlacement(), DefaultImageCropGeometry(), scope)
         return ElementControllerSet(shapeController, imageController, hitTestOverlay = { _, point, _ ->
             shape.takeIf {
                 point.x in pxToEmu(200f)..pxToEmu(300f) && point.y in pxToEmu(250f)..pxToEmu(350f)

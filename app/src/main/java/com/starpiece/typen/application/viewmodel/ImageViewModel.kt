@@ -40,6 +40,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.starpiece.typen.core.document.body.BodyKey
+import com.starpiece.typen.core.layout.ElementPagePlacement
+import com.starpiece.typen.core.layout.crop.ImageCropGeometry
 
 /**
  * 이미지 생성 상태 — 삽입(insertion) 라이프사이클 전용.
@@ -160,6 +162,8 @@ data class PlacementGhost(
  * @property contentResolver Content URI 의 바이트를 읽는다 (SAF).
  * @property imageIntake 고른 바이트를 `.typen` 이 담는 원본으로 받아들이는 포트 (형식 판별 · 다시 부호화).
  * @property imageLodEncoder 고른 이미지의 LOD 를 만드는 인코더.
+ * @property placement 삽입 사각형을 페이지 안에 넣는 산식 — [ImagePlacement.place] 와 요소 변형 제어에 넘긴다.
+ * @param cropGeometry 이미지 자르기 산식 — 요소 변형 제어에 넘긴다.
  * @property logger 이미지 준비 · 배치 진행과 실패를 남기는 로깅 포트.
  *
  * @see ImageElement
@@ -173,6 +177,8 @@ class ImageViewModel(
     private val contentResolver: ContentResolver,
     private val imageIntake: ImageIntake,
     private val imageLodEncoder: ImageLodEncoder,
+    private val placement: ElementPagePlacement,
+    cropGeometry: ImageCropGeometry,
     private val logger: Logger = NoOpLogger,
 ) : ViewModel() {
 
@@ -186,6 +192,8 @@ class ImageViewModel(
         editorViewModel = editorViewModel,
         rebuilder = ImageElementRebuilder(),
         elementType = ImageElement::class,
+        placement = placement,
+        cropGeometry = cropGeometry,
         scope = viewModelScope
     )
 
@@ -471,7 +479,8 @@ class ImageViewModel(
             natural = pending.natural,
             center = center,
             page = page.pageSettings.pageSize.toRectEMU(),
-            contentArea = layoutEngine.computeContentArea(page.pageSettings)
+            contentArea = layoutEngine.computeContentArea(page.pageSettings),
+            placement = placement
         )
     }
 

@@ -27,7 +27,7 @@ import com.starpiece.typen.presentation.compose.theme.TextSelectionColors
  *
  * 1. **fragment → content rect 변환** ([computeSelectionContentRects]) — page-local EMU 좌표인
  *    [fragments] 를 [pageViewports] 의 `pageOriginContentPx` 위에 위치 계산 권위
- *    [com.starpiece.typen.core.layout.pageLocalRectToContentPx] 로 놓아 content space pixel
+ *    [com.starpiece.typen.core.layout.model.RectPx.Companion.fromPageLocal] 로 놓아 content space pixel
  *    rect list 로 바꾼다.
  *    선택 기하 질의([fragments] 산출) 자체는 호출자([EditorCanvas])가 화면
  *    [com.starpiece.typen.core.layout.LayoutEngine] 인스턴스로 hoist하며, 본 Composable

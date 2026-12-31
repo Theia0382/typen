@@ -37,6 +37,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.typen.core.layout.DefaultElementPagePlacement
+import com.starpiece.typen.core.layout.crop.DefaultImageCropGeometry
 
 /**
  * [ElementTransformController.boundaryBlock] — 조작이 owner 페이지 벽에 막힌 동안의 막힘 상태와 그 수명.
@@ -336,7 +338,9 @@ class ElementTransformControllerBoundaryBlockTest : BaseTest() {
         editorViewModel = editorViewModel,
         rebuilder = ImageElementRebuilder(),
         elementType = ImageElement::class,
-        scope = scope
+        scope = scope,
+        placement = DefaultElementPagePlacement(),
+        cropGeometry = DefaultImageCropGeometry()
     )
 
     private fun image(bounds: RectEMU, rotation: Float = 0f): ImageElement = testImage(

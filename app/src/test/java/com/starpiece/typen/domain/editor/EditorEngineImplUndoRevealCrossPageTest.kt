@@ -18,6 +18,8 @@ import org.junit.Before
 import org.junit.Test
 import com.starpiece.typen.core.document.testing.testStroke
 import com.starpiece.typen.core.layout.testing.TestFormulaFonts
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  * 단위 테스트 — [computeRevealTarget] 이 EphemeralPage 격상·강등을 가로지르는 [com.starpiece.typen.domain.editor.engine.UndoHistory.undo]
@@ -42,10 +44,11 @@ class EditorEngineImplUndoRevealCrossPageTest {
             textMeasurement = MockTextMeasurement(),
             lineBreaker = MockSingleLineBreaker(),
             cacheConfig = LayoutCacheConfig.default(),
-            formulaFonts = TestFormulaFonts
+            formulaFonts = TestFormulaFonts,
+            logger = NoOpLogger
         )
         undoStack = DefaultUndoStack(bufferWindowMs = 0L)
-        engine = EditorEngineImpl(layoutEngine = layoutEngine, undoStack = undoStack)
+        engine = EditorEngineImpl(layoutEngine = layoutEngine, undoStack = undoStack, pageTranslation = DefaultElementPageTranslation())
     }
 
     private fun newStrokeOverlay(): StrokeElement {

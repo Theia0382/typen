@@ -19,11 +19,11 @@ interface StrokeLod {
     /** [i] 번째 점의 상대 EMU Y. */
     fun y(i: Int): Int
 
-    /** [i] 번째 점의 양자화 필압 단계(0 ~ [ArrayStrokeLod.PRESSURE_STEPS]). */
+    /** [i] 번째 점의 양자화 필압 단계(0 ~ [PRESSURE_STEPS]). */
     fun pressureStep(i: Int): Int
 
-    /** [i] 번째 점의 필압 — 양자화 단계를 [ArrayStrokeLod.PRESSURE_STEPS] 로 나눈 값(0.0 ~ 1.0). */
-    fun pressure(i: Int): Float = pressureStep(i) / ArrayStrokeLod.PRESSURE_STEPS.toFloat()
+    /** [i] 번째 점의 필압 — 양자화 단계를 [PRESSURE_STEPS] 로 나눈 값(0.0 ~ 1.0). */
+    fun pressure(i: Int): Float = pressureStep(i) / PRESSURE_STEPS.toFloat()
 
     /** [other] 와 점 수 · 좌표 · 필압이 모두 같은가. */
     fun contentEquals(other: StrokeLod): Boolean =
@@ -31,6 +31,11 @@ interface StrokeLod {
 
     /** LOD 점 열 — [origin] 은 점에 더할 원점(보통 그 획 element 의 원점 = bounds 좌상단, 화면 강조 글로우는 0). */
     fun pointSource(origin: PointEMU): StrokePointSource = LodPointSource(this, origin)
+
+    companion object {
+        /** 필압 양자화 단계 수 — 0 ~ 255 (8 bit). */
+        const val PRESSURE_STEPS: Int = 255
+    }
 }
 
 private class LodPointSource(private val lod: StrokeLod, private val origin: PointEMU) : StrokePointSource {

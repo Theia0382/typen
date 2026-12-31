@@ -46,14 +46,14 @@ class TypenImportInspectorTest {
     fun `앱이 쓴 3_0 파일은 기본 상한으로 통과한다`() {
         val file = temp.newFile("v3.typen").apply { writeBytes(TypenFixtureFactory.createMinimalTypen("정상")) }
 
-        TypenImportInspector.inspect(file)
+        DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs()).inspect(file)
     }
 
     @Test
     fun `2_7 writer 가 쓴 파일은 기본 상한으로 통과한다`() {
         val file = temp.newFile("v27.typen").apply { writeBytes(Typen27TestWriter.write(Document.createEmpty(), TestBodies.store)) }
 
-        TypenImportInspector.inspect(file)
+        DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs()).inspect(file)
     }
 
     // ─────────── 항목 하나 ───────────
@@ -64,8 +64,8 @@ class TypenImportInspectorTest {
         val atLimit = typen("v3", "3.0", "media/img-a.png" to pattern(4_096))
         val over = typen("v3over", "3.0", "media/img-a.png" to pattern(4_097))
 
-        TypenImportInspector.inspect(atLimit, limits)
-        val thrown = assertThrows(InputTooLargeException::class.java) { TypenImportInspector.inspect(over, limits) }
+        DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs()).inspect(atLimit, limits)
+        val thrown = assertThrows(InputTooLargeException::class.java) { DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs()).inspect(over, limits) }
 
         assertThat(thrown.limit).isEqualTo(InputTooLargeException.Limit.ENTRY_SIZE)
     }
@@ -84,9 +84,9 @@ class TypenImportInspectorTest {
         val eager = 300L + 700L + 1_000L + manifestBytes("3.0").size
         val file = typen("eager", "3.0", *entries)
 
-        TypenImportInspector.inspect(file, roomy().copy(maxEagerUncompressedBytes = eager))
+        DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs()).inspect(file, roomy().copy(maxEagerUncompressedBytes = eager))
         val thrown = assertThrows(InputTooLargeException::class.java) {
-            TypenImportInspector.inspect(file, roomy().copy(maxEagerUncompressedBytes = eager - 1))
+            DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs()).inspect(file, roomy().copy(maxEagerUncompressedBytes = eager - 1))
         }
 
         assertThat(thrown.limit).isEqualTo(InputTooLargeException.Limit.EAGER_TOTAL)
@@ -99,9 +99,9 @@ class TypenImportInspectorTest {
         val file = typen("legacy", "2.7", "media/img-a.png" to pattern(5_000), "document.json" to pattern(2_000))
         val total = MIME_BYTES + 5_000L + 2_000L + manifestBytes("2.7").size
 
-        TypenImportInspector.inspect(file, roomy().copy(maxLegacyTotalUncompressedBytes = total))
+        DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs()).inspect(file, roomy().copy(maxLegacyTotalUncompressedBytes = total))
         val thrown = assertThrows(InputTooLargeException::class.java) {
-            TypenImportInspector.inspect(file, roomy().copy(maxLegacyTotalUncompressedBytes = total - 1))
+            DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs()).inspect(file, roomy().copy(maxLegacyTotalUncompressedBytes = total - 1))
         }
 
         assertThat(thrown.limit).isEqualTo(InputTooLargeException.Limit.LEGACY_TOTAL)
@@ -111,7 +111,7 @@ class TypenImportInspectorTest {
     fun `대조 - 3_0 파일에는 2_x 합계 상한을 걸지 않는다`() {
         val file = typen("v3total", "3.0", "media/img-a.png" to pattern(5_000), "document.json" to pattern(2_000))
 
-        TypenImportInspector.inspect(file, roomy().copy(maxLegacyTotalUncompressedBytes = 100))
+        DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs()).inspect(file, roomy().copy(maxLegacyTotalUncompressedBytes = 100))
     }
 
     @Test
@@ -120,12 +120,12 @@ class TypenImportInspectorTest {
         val file = typen("v4", "4.0", "media/img-a.png" to pattern(5_000), "document.json" to pattern(2_000))
         val eager = 2_000L + manifestBytes("4.0").size
 
-        TypenImportInspector.inspect(
+        DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs()).inspect(
             file,
             roomy().copy(maxLegacyTotalUncompressedBytes = 100, maxEagerUncompressedBytes = eager)
         )
         val thrown = assertThrows(InputTooLargeException::class.java) {
-            TypenImportInspector.inspect(file, roomy().copy(maxEagerUncompressedBytes = eager - 1))
+            DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs()).inspect(file, roomy().copy(maxEagerUncompressedBytes = eager - 1))
         }
 
         assertThat(thrown.limit).isEqualTo(InputTooLargeException.Limit.EAGER_TOTAL)
@@ -138,9 +138,9 @@ class TypenImportInspectorTest {
         // mimetype + 세 항목 + manifest = 5 개
         val file = typen("count", "3.0", "media/img-a.png" to pattern(10), "media/img-b.png" to pattern(10), "document.json" to pattern(10))
 
-        TypenImportInspector.inspect(file, roomy().copy(maxEntryCount = 5))
+        DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs()).inspect(file, roomy().copy(maxEntryCount = 5))
         val thrown = assertThrows(InputTooLargeException::class.java) {
-            TypenImportInspector.inspect(file, roomy().copy(maxEntryCount = 4))
+            DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs()).inspect(file, roomy().copy(maxEntryCount = 4))
         }
 
         assertThat(thrown.limit).isEqualTo(InputTooLargeException.Limit.ENTRY_COUNT)
@@ -151,9 +151,9 @@ class TypenImportInspectorTest {
         val name = "media/" + "a".repeat(30) + ".png" // 6 + 30 + 4 = 40 바이트
         val file = typen("name", "3.0", name to pattern(10))
 
-        TypenImportInspector.inspect(file, roomy().copy(maxEntryNameBytes = 40))
+        DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs()).inspect(file, roomy().copy(maxEntryNameBytes = 40))
         val thrown = assertThrows(InputTooLargeException::class.java) {
-            TypenImportInspector.inspect(file, roomy().copy(maxEntryNameBytes = 39))
+            DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs()).inspect(file, roomy().copy(maxEntryNameBytes = 39))
         }
 
         assertThat(thrown.limit).isEqualTo(InputTooLargeException.Limit.ENTRY_NAME_LENGTH)
@@ -165,104 +165,104 @@ class TypenImportInspectorTest {
     fun `이름 요소가 정확히 점 둘인 항목은 손상으로 거부한다`() {
         val file = typen("dotdot", "3.0", "media/../x.png" to pattern(10))
 
-        assertThrows(CorruptedContainerException::class.java) { TypenImportInspector.inspect(file) }
+        assertThrows(CorruptedContainerException::class.java) { DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs()).inspect(file) }
     }
 
     @Test
     fun `슬래시로 시작하는 이름의 항목은 손상으로 거부한다`() {
         val file = typen("abs", "3.0", "/media/x.png" to pattern(10))
 
-        assertThrows(CorruptedContainerException::class.java) { TypenImportInspector.inspect(file) }
+        assertThrows(CorruptedContainerException::class.java) { DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs()).inspect(file) }
     }
 
     @Test
     fun `NUL 이 든 이름의 항목은 손상으로 거부한다`() {
         val file = typen("nul", "3.0", "media/x\u0000y.png" to pattern(10))
 
-        assertThrows(CorruptedContainerException::class.java) { TypenImportInspector.inspect(file) }
+        assertThrows(CorruptedContainerException::class.java) { DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs()).inspect(file) }
     }
 
     @Test
     fun `대체 문자가 든 이름의 항목은 손상으로 거부한다 — 기기가 UTF-8 로 풀지 못한 이름을 대체 문자로 받아들이는 경우와 같은 판정`() {
         val file = typen("replacement", "3.0", "media/x\uFFFDy.png" to pattern(10))
 
-        assertThrows(CorruptedContainerException::class.java) { TypenImportInspector.inspect(file) }
+        assertThrows(CorruptedContainerException::class.java) { DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs()).inspect(file) }
     }
 
     @Test
     fun `대조 - 한글 이름 항목은 통과한다`() {
         val file = typen("hangul", "3.0", "media/사진.png" to pattern(10))
 
-        TypenImportInspector.inspect(file)
+        DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs()).inspect(file)
     }
 
     @Test
     fun `대조 - 점 둘이 이름 요소의 일부일 뿐이면 통과한다`() {
         val file = typen("dots", "3.0", "media/foo..bar.png" to pattern(10))
 
-        TypenImportInspector.inspect(file)
+        DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs()).inspect(file)
     }
 
     // ─────────── 원본에서 성질 하나만 바꾼 입력 ([ImportFixtureFiles]) ───────────
 
     @Test
     fun `대조 - 고친 입력들의 원본은 기본 상한으로 통과한다`() {
-        TypenImportInspector.inspect(fixture(ImportFixtureFiles.ORIGINAL))
+        DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs()).inspect(fixture(ImportFixtureFiles.ORIGINAL))
     }
 
     @Test
     fun `중앙 디렉터리의 풀린 크기 선언이 실제와 다르면 손상으로 거부한다`() {
         assertThrows(CorruptedContainerException::class.java) {
-            TypenImportInspector.inspect(fixture(ImportFixtureFiles.DECLARED_SIZE_MISMATCH))
+            DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs()).inspect(fixture(ImportFixtureFiles.DECLARED_SIZE_MISMATCH))
         }
     }
 
     @Test
     fun `중앙 디렉터리에만 있는 항목은 손상으로 거부한다`() {
         assertThrows(CorruptedContainerException::class.java) {
-            TypenImportInspector.inspect(fixture(ImportFixtureFiles.CENTRAL_ONLY_ENTRY))
+            DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs()).inspect(fixture(ImportFixtureFiles.CENTRAL_ONLY_ENTRY))
         }
     }
 
     @Test
     fun `중앙 디렉터리의 두 항목이 같은 로컬 데이터를 가리키면 손상으로 거부한다`() {
         assertThrows(CorruptedContainerException::class.java) {
-            TypenImportInspector.inspect(fixture(ImportFixtureFiles.OVERLAPPING_ENTRIES))
+            DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs()).inspect(fixture(ImportFixtureFiles.OVERLAPPING_ENTRIES))
         }
     }
 
     @Test
     fun `중앙 디렉터리 안에서는 선언과 실제가 맞아도 로컬 순차 해석과 다른 바이트를 보면 손상으로 거부한다`() {
         assertThrows(CorruptedContainerException::class.java) {
-            TypenImportInspector.inspect(fixture(ImportFixtureFiles.OVERLAPPING_ENTRIES_SELF_CONSISTENT))
+            DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs()).inspect(fixture(ImportFixtureFiles.OVERLAPPING_ENTRIES_SELF_CONSISTENT))
         }
     }
 
     @Test
     fun `로컬 헤더와 중앙 디렉터리의 CRC 가 다르면 손상으로 거부한다`() {
         assertThrows(CorruptedContainerException::class.java) {
-            TypenImportInspector.inspect(fixture(ImportFixtureFiles.CRC_MISMATCH))
+            DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs()).inspect(fixture(ImportFixtureFiles.CRC_MISMATCH))
         }
     }
 
     @Test
     fun `같은 이름의 항목이 둘이면 손상으로 거부한다`() {
         assertThrows(CorruptedContainerException::class.java) {
-            TypenImportInspector.inspect(fixture(ImportFixtureFiles.DUPLICATE_NAME))
+            DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs()).inspect(fixture(ImportFixtureFiles.DUPLICATE_NAME))
         }
     }
 
     @Test
     fun `UTF-8 로 풀리지 않는 이름의 항목은 손상으로 거부한다 — 호스트 JDK 는 로컬 헤더 읽기에서 거부한다`() {
         assertThrows(CorruptedContainerException::class.java) {
-            TypenImportInspector.inspect(fixture(ImportFixtureFiles.INVALID_UTF8_NAME))
+            DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs()).inspect(fixture(ImportFixtureFiles.INVALID_UTF8_NAME))
         }
     }
 
     @Test
     fun `풀면 256 MiB 를 1 바이트 넘는 항목은 선언이 정직해도 ENTRY_SIZE 로 거부한다`() {
         val thrown = assertThrows(InputTooLargeException::class.java) {
-            TypenImportInspector.inspect(fixture(ImportFixtureFiles.BOMB))
+            DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs()).inspect(fixture(ImportFixtureFiles.BOMB))
         }
 
         assertThat(thrown.limit).isEqualTo(InputTooLargeException.Limit.ENTRY_SIZE)

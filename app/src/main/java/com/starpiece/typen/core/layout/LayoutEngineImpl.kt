@@ -35,8 +35,9 @@ import com.starpiece.typen.core.layout.model.VerticalDirection
 import com.starpiece.typen.core.layout.model.VisualLineBounds
 import com.starpiece.typen.core.layout.model.VisualLineNeighbor
 import com.starpiece.typen.platform.logging.api.Logger
-import com.starpiece.typen.platform.logging.api.NoOpLogger
 import com.starpiece.typen.core.document.validation.DocumentValidator
+import com.starpiece.typen.core.layout.engine.LineHorizontalPlacement
+import com.starpiece.typen.core.layout.engine.ParagraphRangeSplitter
 
 /**
  * Page-First Domain Model 의 LayoutEngine 표준 구현 — 협력 객체를 조립해 위임하는 파사드.
@@ -68,9 +69,8 @@ import com.starpiece.typen.core.document.validation.DocumentValidator
  * @param lineBreaker 줄 바꿈 계산 interface — [PageLayoutMetrics] 가 쓴다
  * @param cacheConfig 캐시 entry 한도 설정 (default: LayoutEngine Spec §13.2 — Tier 1 2,000 /
  *                    Tier 2 200 (정보적 — 측정 구현체 위임) / Tier 3 500).
- * @param logger 이음매 불일치 · caret 격자 불일치 · 상하 이웃 해상 관측 채널. default [NoOpLogger] —
- *               앱의 렌더 스택 조립(편집 화면 · PDF · 썸네일)은 DI 의 실 [Logger] 를 넘겨 세 매체 모두 감지를
- *               남기고, 기본값은 관측이 필요 없는 테스트 조립이 쓴다.
+ * @param logger 이음매 불일치 · caret 격자 불일치 · 상하 이웃 해상 관측 채널 — 앱의 렌더 스택 조립(편집 화면 · PDF ·
+ *               썸네일)은 DI 의 실 [Logger] 를 넘겨 세 매체 모두 감지를 남긴다.
  * @param formulaFonts 수식 폰트의 정체 — [LineXGeometry] 가 수식 자리의 폭을 잴 때 저장 결과의 유효 판정에 쓴다
  *
  * @see LayoutEngine
@@ -80,18 +80,24 @@ class LayoutEngineImpl(
     textMeasurement: ITextMeasurement,
     lineBreaker: ILineBreaker,
     cacheConfig: LayoutCacheConfig = LayoutCacheConfig.default(),
-    logger: Logger = NoOpLogger,
+    logger: Logger,
     formulaFonts: FormulaFontIdentity
 ) : LayoutEngine {
 
     /** 캐시 3개의 유일한 소유자 — 계산 · 표시 슬라이스 · 무효화. line 격자를 읽는 협력 객체가 이 인스턴스를 공유한다. */
-    internal val metrics = PageLayoutMetrics(lineBreaker, cacheConfig, logger)
+    internal val metrics = PageLayoutMetrics(lineBreaker, cacheConfig, logger, LineHorizontalPlacement(JustifyUnits()))
 
     /** EphemeralPage 자동 생성 · 소멸과 문서 layout · reflow. */
     internal val pagination = FlowPagination(metrics)
 
     /** 격상 commit-or-throw. */
-    internal val promotion = PagePromotion(pagination, DocumentValidator.create())
+    internal val promotion = PagePromotion(pagination, DocumentValidator.create(), ParagraphRangeSplitter())
+
+    /** 올가미 선택 판정 — 이 엔진의 부품. */
+    private val lassoHits = LassoHitTest()
+
+    /** overlay hit test — 이 엔진의 부품. */
+    private val overlayHits = OverlayHitTest()
 
     private val lineX = LineXGeometry(textMeasurement, FormulaBoxMeasurer(formulaFonts, textMeasurement))
     private val locator = ParagraphLocator(metrics)
@@ -135,7 +141,7 @@ class LayoutEngineImpl(
         pageId: PageId,
         pointPageLocal: PointEMU,
         isCandidate: (PageElement) -> Boolean
-    ): PageElement? = OverlayHitTest.hitTestOverlay(document, pageId, pointPageLocal, isCandidate)
+    ): PageElement? = overlayHits.hitTestOverlay(document, pageId, pointPageLocal, isCandidate)
 
     override fun hitTestLasso(
         document: Document,
@@ -143,7 +149,7 @@ class LayoutEngineImpl(
         lasso: List<PointEMU>,
         isCandidate: (PageElement) -> Boolean,
         strokePoints: (StrokeElement) -> StrokePointSource
-    ): List<PageElement> = LassoHitTest.select(document, pageId, lasso, isCandidate, strokePoints)
+    ): List<PageElement> = lassoHits.select(document, pageId, lasso, isCandidate, strokePoints)
 
     override fun resolveCaretPosition(
         document: Document,

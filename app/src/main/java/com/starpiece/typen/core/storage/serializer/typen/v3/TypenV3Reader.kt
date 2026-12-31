@@ -24,6 +24,7 @@ import java.io.FileInputStream
 import java.util.zip.ZipFile
 import com.starpiece.typen.core.document.body.BodyKeyInterner
 import com.starpiece.typen.core.document.body.StrokeLodFactory
+import com.starpiece.typen.core.storage.serializer.typen.ContainerCodecs
 
 /**
  * `.typen` 3.x 판 reader(Major 3 · 4 — 컨테이너 구조가 같다, [MAJORS]) — 중앙 디렉터리 임의 접근으로 구조 · LOD 만 읽고, 원본은 세션 본문 저장소가 필요할 때 항목 단위로 읽는다.
@@ -46,6 +47,8 @@ internal class TypenV3Reader(
     private val logger: Logger,
     private val lodFactory: StrokeLodFactory,
     private val validator: DocumentValidator,
+    private val codecs: ContainerCodecs,
+    private val formatDetector: FormatDetector,
 ) {
 
     /**
@@ -54,21 +57,21 @@ internal class TypenV3Reader(
      */
     fun read(file: File, zip: ZipFile, manifest: TypenManifest, mode: OpenMode, validate: Boolean): OpenedDocument {
         try {
-            FileInputStream(file).use { FormatDetector.verifyMagic(it) }
+            FileInputStream(file).use { formatDetector.verifyMagic(it) }
             for (part in manifest.parts) {
                 if (part.required && zip.getEntry(part.name) == null) {
                     throw CorruptedContainerException("필수 항목이 누락되었습니다: ${part.name} (.typen 컨테이너 손상)")
                 }
             }
             val checksums = manifest.parts.associate { it.name to it.checksum }
-            val verified = { name: String -> ContainerSession.readVerified(zip, checksums, name) }
+            val verified = { name: String -> ContainerSession.readVerified(zip, checksums, name, codecs.checksum) }
 
             val strokeLods = HashMap<String, StrokeLod>()
             for (part in manifest.parts) {
-                if (!TypenV3Entries.isPageLod(part.name)) continue
+                if (!codecs.entries.isPageLod(part.name)) continue
                 val bytes = verified(part.name)
-                for (ref in RecordEntryCodec.decode(StrokeLodCodec.MAGIC, bytes, part.name)) {
-                    val lod = StrokeLodCodec.decodePayload(bytes, ref.payloadOffset, ref.payloadLength, part.name, lodFactory)
+                for (ref in codecs.records.decode(StrokeLodCodec.MAGIC, bytes, part.name)) {
+                    val lod = codecs.strokeLods.decodePayload(bytes, ref.payloadOffset, ref.payloadLength, part.name, lodFactory)
                     if (strokeLods.put(ref.keyRaw, lod) != null) {
                         throw CorruptedContainerException("같은 획 키의 LOD 레코드가 둘입니다 (key=${ref.keyRaw})")
                     }
@@ -79,13 +82,13 @@ internal class TypenV3Reader(
                 keys = BodyKeyInterner.create(),
                 strokeLods = strokeLods,
                 hasMedia = { zip.getEntry(it) != null },
-                readImageLod = { verified(TypenV3Entries.imageLod(it)) },
+                readImageLod = { verified(codecs.entries.imageLod(it)) },
             )
             val document = parseDocument(verified(TypenFormat.DOCUMENT_ENTRY_NAME), reader).normalizedStacking()
             if (validate) validator.validate(document)
 
-            val index = ContainerIndex.of(document, checksums) { ContainerSession.entrySizeIn(zip, it) }
-            val session = ContainerSession(file, zip, index, logger)
+            val index = ContainerIndex.of(document, checksums, codecs.entries) { ContainerSession.entrySizeIn(zip, it) }
+            val session = ContainerSession(file, zip, index, codecs, logger)
             val bodies = SessionBodyStore.forContainer(session, document.bodyKeys(), retainLoaded = mode == OpenMode.EDIT, logger)
             return OpenedDocument(document, bodies)
         } catch (e: Throwable) {

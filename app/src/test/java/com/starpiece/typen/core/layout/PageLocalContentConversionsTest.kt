@@ -8,7 +8,7 @@ import com.starpiece.typen.core.layout.model.RectPx
 import org.junit.Test
 
 /**
- * [pageLocalToContentPx] · [pageLocalRectToContentPx] 순수 단위 가드. 기대값은 사전 손계산으로 확정한
+ * [PointPx.fromPageLocal] · [RectPx.fromPageLocal] 순수 단위 가드. 기대값은 사전 손계산으로 확정한
  * 리터럴이다 — `emuToPixel` 산식을 다시 세워 기대값을 만드는 것을 금지한다(replica 차단).
  *
  * 손계산 근거: 1 inch = 914,400 EMU. dpi 160 에서 914,400 EMU = 160 px, 457,200 EMU = 80 px.
@@ -28,9 +28,9 @@ class PageLocalContentConversionsTest {
     fun `negative page-local point is placed on the page origin without clamping`() {
         val origin = PointPx(10f, 20f)
 
-        assertThat(pageLocalToContentPx(PointEMU(-914_400L, 457_200L), origin, dpi = 160f))
+        assertThat(PointPx.fromPageLocal(PointEMU(-914_400L, 457_200L), origin, dpi = 160f))
             .isEqualTo(PointPx(-150f, 100f))
-        assertThat(pageLocalToContentPx(PointEMU(914_400L, 457_200L), origin, dpi = 160f))
+        assertThat(PointPx.fromPageLocal(PointEMU(914_400L, 457_200L), origin, dpi = 160f))
             .isEqualTo(PointPx(170f, 100f))
     }
 
@@ -39,7 +39,7 @@ class PageLocalContentConversionsTest {
     fun `rect edges are each converted and offset by the page origin`() {
         val rect = RectEMU(left = 0L, top = 0L, right = 914_400L, bottom = 1_828_800L)
 
-        assertThat(pageLocalRectToContentPx(rect, PointPx(5f, -3f), dpi = 320f))
+        assertThat(RectPx.fromPageLocal(rect, PointPx(5f, -3f), dpi = 320f))
             .isEqualTo(RectPx(5f, -3f, 325f, 637f))
     }
 
@@ -48,7 +48,7 @@ class PageLocalContentConversionsTest {
     fun `rect protruding left and above the page keeps its negative extent`() {
         val rect = RectEMU(left = -457_200L, top = -914_400L, right = 0L, bottom = 0L)
 
-        assertThat(pageLocalRectToContentPx(rect, PointPx(100f, 200f), dpi = 160f))
+        assertThat(RectPx.fromPageLocal(rect, PointPx(100f, 200f), dpi = 160f))
             .isEqualTo(RectPx(20f, 40f, 100f, 200f))
     }
 
@@ -58,16 +58,16 @@ class PageLocalContentConversionsTest {
      */
     @Test
     fun `content rect is moved onto the page by subtracting the page origin`() {
-        assertThat(contentRectToPageLocalPx(RectPx(-20f, 7f, 325f, 637f), PointPx(5f, -3f)))
+        assertThat((RectPx(-20f, 7f, 325f, 637f)).toPageLocal(PointPx(5f, -3f)))
             .isEqualTo(RectPx(-25f, 10f, 320f, 640f))
     }
 
-    /** [pageLocalRectToContentPx] 의 위치 몫과 서로 되돌린다 — 같은 원점으로 놓았다 빼면 page-local px 가 돌아온다. */
+    /** [RectPx.fromPageLocal] 의 위치 몫과 서로 되돌린다 — 같은 원점으로 놓았다 빼면 page-local px 가 돌아온다. */
     @Test
     fun `content rect to page-local reverses the page origin offset`() {
         val origin = PointPx(100f, 200f)
-        val content = pageLocalRectToContentPx(RectEMU(-457_200L, -914_400L, 0L, 0L), origin, dpi = 160f)
+        val content = RectPx.fromPageLocal(RectEMU(-457_200L, -914_400L, 0L, 0L), origin, dpi = 160f)
 
-        assertThat(contentRectToPageLocalPx(content, origin)).isEqualTo(RectPx(-80f, -160f, 0f, 0f))
+        assertThat(content.toPageLocal(origin)).isEqualTo(RectPx(-80f, -160f, 0f, 0f))
     }
 }

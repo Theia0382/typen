@@ -57,6 +57,9 @@ import com.starpiece.typen.core.document.testing.TestBodies
 import com.starpiece.typen.files.adapter.local.AndroidStorageFailureClassifier
 import com.starpiece.typen.testing.testFileManager
 import com.starpiece.typen.testing.testLibraryFiles
+import com.starpiece.typen.core.storage.serializer.typen.ContainerCodecs
+import com.starpiece.typen.core.storage.serializer.typen.DefaultFormatDetector
+import com.starpiece.typen.core.storage.serializer.typen.DefaultTypenImportInspector
 
 /**
  * 편집 저장과 Library 변경 연산(삭제 · 이름 변경)이 같은 항목에서 겹치지 않는다 — 편집 저장의 조회 · 본문 쓰기 ·
@@ -131,6 +134,8 @@ class LocalLibraryRepositorySaveSerializationTest : BaseTest() {
             recoverySnapshotStore = NoOpRecoverySnapshotStore,
             viewportAnchorStore = InMemoryViewportAnchorStore(),
             pageFlowAxisStore = InMemoryPageFlowAxisStore(),
+            formatDetector = DefaultFormatDetector(),
+            importInspector = DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs())
         )
     }
 

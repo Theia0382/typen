@@ -14,6 +14,7 @@ import com.starpiece.typen.core.layout.testing.MockTextMeasurement
 import com.starpiece.typen.core.layout.testing.PromotionFixtures
 import org.junit.Test
 import com.starpiece.typen.core.layout.testing.TestFormulaFonts
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  * DOCUNOTE-228 Iter02 축 1 — 오버플로 자식 [EphemeralPage] id 의 reflow 간 안정성(D3=A) 원인 축 가드.
@@ -38,7 +39,8 @@ class LayoutEngineImplEphemeralIdStabilityTest {
         textMeasurement = MockTextMeasurement(),
         lineBreaker = MockSingleLineBreaker(singleLineHeight = 50_000L),
         cacheConfig = LayoutCacheConfig.default(),
-        formulaFonts = TestFormulaFonts
+        formulaFonts = TestFormulaFonts,
+        logger = NoOpLogger
     )
 
     private fun paragraphs(vararg texts: String): List<Paragraph> =

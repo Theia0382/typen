@@ -24,6 +24,7 @@ import com.starpiece.typen.core.layout.model.PromotionResult
 internal class PagePromotion(
     private val pagination: FlowPagination,
     private val validator: DocumentValidator,
+    private val rangeSplitter: ParagraphRangeSplitter,
 ) {
 
     /**
@@ -238,7 +239,7 @@ internal class PagePromotion(
             endCharInPara = 0
         )
         val (extractedParagraphs, paragraphsForUpdatedPermanent, splitInfo) =
-            ParagraphRangeSplitter.extractCharRangeWithParagraphSplit(parentPermanent.flow.paragraphs, widenedFlowRange)
+            rangeSplitter.extractCharRangeWithParagraphSplit(parentPermanent.flow.paragraphs, widenedFlowRange)
 
         // Step 2: 자식 EphemeralPage 식별 — 격상 대상 직후 형제(followingChildren) 전량이
         //   promoted 기준 flowRange 로 번역되어 promoted 로 동반 이관된다

@@ -40,6 +40,8 @@ import org.junit.Before
 import org.junit.Test
 import com.starpiece.typen.core.document.testing.testMedia
 import com.starpiece.typen.core.document.testing.testImage
+import com.starpiece.typen.core.layout.DefaultElementPagePlacement
+import com.starpiece.typen.core.layout.crop.DefaultImageCropGeometry
 
 /**
  * 배치 판정 입력이 **잉크 경계**(표시 rect + 선 잉크 돌출량)인지 가드한다 — 벽에 닿은 도형 외곽선 ·
@@ -256,14 +258,18 @@ class ElementInkPlacementGuardTest : BaseTest() {
         editorViewModel = editorViewModel,
         rebuilder = ShapeElementRebuilder(),
         elementType = ShapeElement::class,
-        scope = scope
+        scope = scope,
+        placement = DefaultElementPagePlacement(),
+        cropGeometry = DefaultImageCropGeometry()
     )
 
     private fun imageController(scope: CoroutineScope) = ElementTransformController(
         editorViewModel = editorViewModel,
         rebuilder = ImageElementRebuilder(),
         elementType = ImageElement::class,
-        scope = scope
+        scope = scope,
+        placement = DefaultElementPagePlacement(),
+        cropGeometry = DefaultImageCropGeometry()
     )
 
     private fun rectangle(left: Int, top: Int, right: Int, bottom: Int, line: LineStyle): ShapeElement =

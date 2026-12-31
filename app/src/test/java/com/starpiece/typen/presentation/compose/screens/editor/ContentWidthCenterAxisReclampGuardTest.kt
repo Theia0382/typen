@@ -50,6 +50,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import com.starpiece.typen.core.document.testing.TestBodies
 import com.starpiece.typen.core.layout.testing.TestFormulaFonts
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  * 문서 최대 폭이 바뀐 확대 상태에서 가로 중심축을 고정하는 재-clamp 보정(편집 캔버스 뷰포트 중재기의 재-clamp
@@ -464,11 +466,12 @@ class ContentWidthCenterAxisReclampGuardTest : BaseTest() {
         textMeasurement = MockTextMeasurement(),
         lineBreaker = MockSingleLineBreaker(singleLineHeight = 50_000L),
         cacheConfig = LayoutCacheConfig.default(),
-        formulaFonts = TestFormulaFonts
+        formulaFonts = TestFormulaFonts,
+        logger = NoOpLogger
     )
 
     private fun newEditorViewModel(document: Document): EditorViewModel {
-        val engine = EditorEngineImpl(layoutEngine = newRealLayoutEngine())
+        val engine = EditorEngineImpl(layoutEngine = newRealLayoutEngine(), pageTranslation = DefaultElementPageTranslation())
         return EditorViewModel(editorEngine = engine, initialDocument = document, initialBodies = TestBodies.store)
     }
 

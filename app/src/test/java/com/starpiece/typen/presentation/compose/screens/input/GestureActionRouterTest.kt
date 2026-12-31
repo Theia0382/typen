@@ -41,6 +41,8 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Test
+import com.starpiece.typen.core.layout.DefaultElementPagePlacement
+import com.starpiece.typen.core.layout.crop.DefaultImageCropGeometry
 
 /**
  * [GestureActionRouter] 의 소비 규칙(gesture Spec §7.1 의 소비 열)과 `Deselect` 의 순서 — 실 처리기를 붙이고, 액션마다 프레임의 추적
@@ -182,8 +184,8 @@ class GestureActionRouterTest : BaseTest() {
     )
 
     private fun controllers(): ElementControllerSet = ElementControllerSet(
-        shapeController = ElementTransformController(editor, ShapeElementRebuilder(), ShapeElement::class, scope),
-        imageController = ElementTransformController(editor, ImageElementRebuilder(), ImageElement::class, scope),
+        shapeController = ElementTransformController(editor, ShapeElementRebuilder(), ShapeElement::class, DefaultElementPagePlacement(), DefaultImageCropGeometry(), scope),
+        imageController = ElementTransformController(editor, ImageElementRebuilder(), ImageElement::class, DefaultElementPagePlacement(), DefaultImageCropGeometry(), scope),
         onDeselectShape = { events += "element 해제" },
         onDeselectImage = {}
     )

@@ -27,16 +27,7 @@ import java.nio.ByteOrder
  * 있음 · 없음은 u8). pt 는 [CoordinateSystem.pointToEMURounded] 로만 EMU 가 된다. 형식에 맞지 않는 레코드(마법 수 · 판 ·
  * 태그 · 길이 · 남는 바이트)는 엔진 결함으로 보고 [FormulaFailureKind.ENGINE_PANIC] 을 돌려준다.
  */
-internal object FormulaRecordDecoder {
-
-    private val MAGIC = byteArrayOf('D'.code.toByte(), 'N'.code.toByte(), 'F'.code.toByte(), 'R'.code.toByte())
-    private const val VERSION = 1
-    private const val STATUS_OK = 0
-    private const val STATUS_SOURCE_ERROR = 1
-    private const val STATUS_ENGINE_PANIC = 2
-
-    /** 진단 위치 없음 표지 — 시작 · 끝이 둘 다 이 값이면 소스 밖이다. */
-    private const val NO_POSITION = 0xFFFF_FFFFL
+internal class FormulaRecordDecoder {
 
     /** [record] 를 해독한다. 성공 결과에는 [key] 를 붙인다. */
     fun decode(record: ByteArray, key: FormulaLayoutKey): FormulaTypesetResult = try {
@@ -209,5 +200,20 @@ internal object FormulaRecordDecoder {
             1 -> true
             else -> error("bad flag $b")
         }
+    }
+
+    private companion object {
+        val MAGIC = byteArrayOf('D'.code.toByte(), 'N'.code.toByte(), 'F'.code.toByte(), 'R'.code.toByte())
+
+        const val VERSION = 1
+
+        const val STATUS_OK = 0
+
+        const val STATUS_SOURCE_ERROR = 1
+
+        const val STATUS_ENGINE_PANIC = 2
+
+        /** 진단 위치 없음 표지 — 시작 · 끝이 둘 다 이 값이면 소스 밖이다. */
+        const val NO_POSITION = 0xFFFF_FFFFL
     }
 }

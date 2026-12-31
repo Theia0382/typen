@@ -14,6 +14,7 @@ import com.starpiece.typen.core.layout.testing.MockTextMeasurement
 import org.junit.Test
 import com.starpiece.typen.core.layout.engine.LineBreaker
 import com.starpiece.typen.core.layout.testing.TestFormulaFonts
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  * 줄 간격이 1.0 보다 클 때 caret 은 글자 높이(줄 박스 아래쪽)에 서고 선택 하이라이트는 줄 박스 전체를
@@ -25,7 +26,7 @@ import com.starpiece.typen.core.layout.testing.TestFormulaFonts
  */
 class LayoutEngineImplLineSpacingCaretGuardTest {
 
-    private val engine = LayoutEngineImpl(MockTextMeasurement(), LineBreaker(MockTextMeasurement(), TestFormulaFonts), formulaFonts = TestFormulaFonts)
+    private val engine = LayoutEngineImpl(MockTextMeasurement(), LineBreaker(MockTextMeasurement(), TestFormulaFonts), formulaFonts = TestFormulaFonts, logger = NoOpLogger)
 
     private fun para(text: String, lineSpacing: Float): Paragraph =
         LayoutEngineV2Fixtures.paragraph(text = text, format = ParagraphFormat(lineSpacing = lineSpacing))

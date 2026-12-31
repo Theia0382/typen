@@ -17,6 +17,7 @@ import com.starpiece.typen.core.layout.testing.MockTextMeasurement
 import org.junit.Test
 import com.starpiece.typen.core.layout.engine.LineBreaker
 import com.starpiece.typen.core.layout.testing.TestFormulaFonts
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  * 레이아웃 질의(caret · hit test · 선택 · 시각 라인 · 상하 이웃)가 문단 정렬 · 첫 줄 들여쓰기 ·
@@ -31,7 +32,7 @@ import com.starpiece.typen.core.layout.testing.TestFormulaFonts
  */
 class LayoutEngineImplAlignmentGeometryGuardTest {
 
-    private val engine = LayoutEngineImpl(MockTextMeasurement(), LineBreaker(MockTextMeasurement(), TestFormulaFonts), formulaFonts = TestFormulaFonts)
+    private val engine = LayoutEngineImpl(MockTextMeasurement(), LineBreaker(MockTextMeasurement(), TestFormulaFonts), formulaFonts = TestFormulaFonts, logger = NoOpLogger)
     private val firstLineY = 27_000L
 
     private fun settings(pageWidth: Long = 12_000L) = PageSettings(

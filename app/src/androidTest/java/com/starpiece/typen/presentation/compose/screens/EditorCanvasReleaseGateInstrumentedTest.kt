@@ -74,6 +74,10 @@ import com.starpiece.typen.application.viewmodel.element.LassoKind
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import com.starpiece.typen.core.document.body.BodyKey
+import com.starpiece.typen.core.layout.DefaultElementPagePlacement
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
+import com.starpiece.typen.core.layout.crop.DefaultImageCropGeometry
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  * 놓은 뒤(release/crop 커밋)에도 조작 layer 게이트가 유지되지 않고 합성 순서(committed 문서) 로
@@ -164,22 +168,25 @@ class EditorCanvasReleaseGateInstrumentedTest {
         val formulaFonts = object : FormulaFontIdentity { override val fontDigest: String = "instrumented-formula-font" }
         val textMeasurement = AndroidTextMeasurement(paintPool)
         val lineBreaker = LineBreaker(textMeasurement, formulaFonts)
-        layoutEngine = LayoutEngineImpl(textMeasurement, lineBreaker, formulaFonts = formulaFonts)
+        layoutEngine = LayoutEngineImpl(textMeasurement, lineBreaker, formulaFonts = formulaFonts, logger = NoOpLogger)
         val document = layoutEngine.layoutDocument(Document.createEmpty())
 
         val editorEngine = EditorEngineImpl(
             layoutEngine = layoutEngine,
-            undoStack = DefaultUndoStack(bufferWindowMs = 0L)
+            undoStack = DefaultUndoStack(bufferWindowMs = 0L),
+            pageTranslation = DefaultElementPageTranslation()
         )
         val bodies = MemoryBodyStore()
         editorViewModel = EditorViewModel(editorEngine = editorEngine, initialDocument = document, initialBodies = bodies)
-        shapeViewModel = ShapeViewModel(shapeEngine = ShapeEngineImpl(), editorViewModel = editorViewModel)
+        shapeViewModel = ShapeViewModel(shapeEngine = ShapeEngineImpl(), editorViewModel = editorViewModel, placement = DefaultElementPagePlacement(), cropGeometry = DefaultImageCropGeometry(), pageTranslation = DefaultElementPageTranslation())
         imageViewModel = ImageViewModel(
             imageEngine = ImageEngineImpl(),
             editorViewModel = editorViewModel,
             contentResolver = context.contentResolver,
             imageIntake = BitmapImageIntake(),
-            imageLodEncoder = BitmapImageLodEncoder()
+            imageLodEncoder = BitmapImageLodEncoder(),
+            placement = DefaultElementPagePlacement(),
+            cropGeometry = DefaultImageCropGeometry()
         )
 
         val firstPageId: PageId = (editorViewModel.document.value.pages.first() as PermanentPage).id
@@ -250,14 +257,15 @@ class EditorCanvasReleaseGateInstrumentedTest {
                             elementControllers = controllers,
                             hitTestLasso = { _, _, _ -> emptyList() },
                             pageRect = { null },
-                            scope = CoroutineScope(Dispatchers.Main.immediate)
+                            scope = CoroutineScope(Dispatchers.Main.immediate),
+                            placement = DefaultElementPagePlacement()
                         ),
                         collaborators = EditorCanvasCollaborators(
                             renderingPipeline = recordingPipeline,
                             layoutEngine = layoutEngine,
                             strokeRenderer = HandwritingRenderer(),
                             shapeRenderer = recordingShapeRenderer,
-                            imageRenderer = ImageRendererImpl(bitmaps),
+                            imageRenderer = ImageRendererImpl(bitmaps, cropGeometry = DefaultImageCropGeometry()),
                             screenOriginalBitmaps = bitmaps,
                             viewportCalculatorFor = { viewportManager },
                             inputCoordinateResolverFor = { viewportManager },

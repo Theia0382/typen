@@ -78,6 +78,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.starpiece.typen.core.layout.DefaultElementPagePlacement
+import com.starpiece.typen.core.layout.crop.DefaultImageCropGeometry
 
 /**
  * 텍스트 선택 드래그 중 뷰포트 가장자리 자동 스크롤 — pumpLoop tick 래퍼·[TextInputHandler.dragTo]
@@ -798,10 +800,10 @@ class TextSelectionEdgeScrollGuardTest : BaseTest() {
             MutableStateFlow(Selection.collapsed(Cursor(ParagraphId.generate(), 0))).asStateFlow()
 
         val sc = ElementTransformController(
-            editorViewModel, ShapeElementRebuilder(), ShapeElement::class, controllerScope
+            editorViewModel, ShapeElementRebuilder(), ShapeElement::class, DefaultElementPagePlacement(), DefaultImageCropGeometry(), controllerScope
         )
         val ic = ElementTransformController(
-            editorViewModel, ImageElementRebuilder(), ImageElement::class, controllerScope
+            editorViewModel, ImageElementRebuilder(), ImageElement::class, DefaultElementPagePlacement(), DefaultImageCropGeometry(), controllerScope
         )
         sc.select(shape.id)
         val elementControllers = ElementControllerSet(sc, ic)

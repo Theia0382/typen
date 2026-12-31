@@ -118,10 +118,10 @@ class TypenV3ContainerTest {
         val pageB = v2Document.pages[1].id
         assertThat(names.map { it.first }).containsAtLeast(
             TypenFormat.MIMETYPE_ENTRY_NAME,
-            TypenV3Entries.pageStrokes(pageA),
-            TypenV3Entries.pageLod(pageA),
-            TypenV3Entries.pageStrokes(pageB),
-            TypenV3Entries.pageLod(pageB),
+            TypenV3Entries().pageStrokes(pageA),
+            TypenV3Entries().pageLod(pageA),
+            TypenV3Entries().pageStrokes(pageB),
+            TypenV3Entries().pageLod(pageB),
             TypenFormat.DOCUMENT_ENTRY_NAME,
             TypenFormat.MANIFEST_ENTRY_NAME,
         )
@@ -156,7 +156,7 @@ class TypenV3ContainerTest {
         val file = temp.newFile("lod.typen")
         FileOutputStream(file).use { serializer.serialize(document, store, it) }
 
-        ZipFile(file).use { zip -> assertThat(zip.getEntry(TypenV3Entries.imageLod(key.raw))).isNotNull() }
+        ZipFile(file).use { zip -> assertThat(zip.getEntry(TypenV3Entries().imageLod(key.raw))).isNotNull() }
         val reopened = serializer.open(file, OpenMode.SINGLE_OPERATION)
         val lod = reopened.document.pages[0].overlays.filterIsInstance<ImageElement>().single().lod as ImageLod.Encoded
         assertThat(lod.widthPx).isEqualTo(2)
@@ -215,7 +215,7 @@ class TypenV3ContainerTest {
         val after = temp.newFile("after.typen")
         FileOutputStream(after).use { serializer.serialize(moved, v2Bodies, it) }
 
-        val entry = TypenV3Entries.pageStrokes(pageA.id)
+        val entry = TypenV3Entries().pageStrokes(pageA.id)
         assertThat(entryBytes(after, entry).contentEquals(entryBytes(before, entry))).isTrue()
 
         val reopened = serializer.open(after, OpenMode.EDIT)
@@ -305,7 +305,7 @@ class TypenV3ContainerTest {
                         TypenFormat.MANIFEST_ENTRY_NAME -> {
                             val manifest = json.decodeFromString(TypenManifest.serializer(), zip.getInputStream(entry).use { it.readBytes() }.decodeToString())
                             val parts = manifest.parts.map {
-                                if (it.name == TypenFormat.DOCUMENT_ENTRY_NAME) it.copy(checksum = TypenChecksum.of(structure)) else it
+                                if (it.name == TypenFormat.DOCUMENT_ENTRY_NAME) it.copy(checksum = TypenChecksum().of(structure)) else it
                             }
                             json.encodeToString(TypenManifest.serializer(), manifest.copy(parts = parts)).toByteArray()
                         }

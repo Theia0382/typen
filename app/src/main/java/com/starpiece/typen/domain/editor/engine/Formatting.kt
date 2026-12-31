@@ -13,7 +13,6 @@ import com.starpiece.typen.core.document.model.ParagraphId
 import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.core.document.model.TextFlow
 import com.starpiece.typen.core.layout.LayoutEngine
-import com.starpiece.typen.core.layout.translatedIntoPage
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.domain.editor.EditorResult
@@ -26,6 +25,7 @@ import com.starpiece.typen.domain.editor.orderSelectionEndpoints
 import com.starpiece.typen.domain.editor.paragraphFormatTargets
 import com.starpiece.typen.domain.editor.precedingTextSelection
 import com.starpiece.typen.platform.logging.api.Logger
+import com.starpiece.typen.core.layout.ElementPageTranslation
 
 /**
  * 서식 실행부 — 선택 범위 문자 서식 · 커서 앞 N자 문자 서식 · 문단 서식 · 페이지 설정 (editor Spec
@@ -38,11 +38,13 @@ import com.starpiece.typen.platform.logging.api.Logger
  * @property layoutEngine 호출 시점의 엔진 공급자 — 편집 엔진의 재바인딩을 따르도록 필드에 담지 않는다.
  * @property formulaTypesetter 글자 크기 서식이 크기가 바뀐 수식을 명령 안에서 다시 조판하는 포트(ADR-0282).
  * @property logger 강등 관측 채널.
+ * @property pageTranslation 용지 변경이 페이지 밖에 놓이게 된 도형 · 이미지를 페이지 안으로 들이는 연산.
  */
 internal class Formatting(
     private val layoutEngine: () -> LayoutEngine,
     formulaTypesetter: FormulaTypesetter,
-    private val logger: Logger
+    private val logger: Logger,
+    private val pageTranslation: ElementPageTranslation,
 ) {
 
     /**
@@ -337,7 +339,7 @@ internal class Formatting(
      *    PermanentPage 만 허용).
      * 3. 대상 [PermanentPage] 의 pageSettings 를 [pageSettings] 로 교체 (immutable
      *    copy-on-write — flow / ephemeralPageIds 보존). overlays 는 새 페이지 사각형 기준으로
-     *    [translatedIntoPage] 를 적용한다 — 새 치수에서 페이지 밖에 놓이게 된 도형·이미지는 같은 명령
+     *    [ElementPageTranslation.translatedIntoPage] 를 적용한다 — 새 치수에서 페이지 밖에 놓이게 된 도형·이미지는 같은 명령
      *    안에서 페이지 안으로 평행 이동하고(되돌리면 용지와 위치가 함께 돌아온다), 손글씨와 이미 안에
      *    있는 element 는 같은 인스턴스로 남는다. 아무것도 옮기지 않으면 원래 목록 인스턴스를 그대로 쓴다.
      * 4. [LayoutEngine.applyTextFlowChange] 호출 — `changedPermanentPageIds = setOf(pageId)`
@@ -384,7 +386,7 @@ internal class Formatting(
         // 자기 pageSettings 교체 — immutable copy-on-write (flow / ephemeralPageIds 보존). 새 치수에서
         // 페이지 밖에 놓이게 된 도형·이미지는 페이지 안으로(손글씨 · 이미 안인 element 는 같은 인스턴스).
         val newPageRect = pageSettings.pageSize.toRectEMU()
-        val placedOverlays = targetPermanentPage.overlays.map { it.translatedIntoPage(newPageRect) }
+        val placedOverlays = targetPermanentPage.overlays.map { pageTranslation.translatedIntoPage(it, newPageRect) }
         val overlays = if (placedOverlays.indices.all { placedOverlays[it] === targetPermanentPage.overlays[it] }) {
             targetPermanentPage.overlays
         } else {

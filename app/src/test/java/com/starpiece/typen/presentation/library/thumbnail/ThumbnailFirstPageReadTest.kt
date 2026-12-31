@@ -39,6 +39,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import com.starpiece.typen.core.document.body.BodyKey
 import com.starpiece.typen.core.document.body.ArrayStrokeLod
+import com.starpiece.typen.core.layout.crop.DefaultImageCropGeometry
 
 /**
  * 썸네일은 첫 페이지 원본만 읽는다 — 단발 연산 세션으로 만들면 둘째 페이지의 본문 항목 · media 항목을 읽지 않는다(세션의 항목
@@ -75,7 +76,7 @@ class ThumbnailFirstPageReadTest : BaseTest() {
         val opened = serializer.open(file, OpenMode.SINGLE_OPERATION)
         val session = SessionProbe(opened.bodies)
         val generator = CanvasThumbnailGenerator(
-            renderStackAssembler = RenderStackAssembler(fontResolver = FontResolver(context.assets), logger = NoOpLogger, formulaFonts = TestFormulaFonts, formulaRenderer = RecordingFormulaRenderer()),
+            renderStackAssembler = RenderStackAssembler(fontResolver = FontResolver(context.assets), logger = NoOpLogger, formulaFonts = TestFormulaFonts, formulaRenderer = RecordingFormulaRenderer(), cropGeometry = DefaultImageCropGeometry()),
             width = 100,
             height = 140,
             dispatcher = Dispatchers.Unconfined,

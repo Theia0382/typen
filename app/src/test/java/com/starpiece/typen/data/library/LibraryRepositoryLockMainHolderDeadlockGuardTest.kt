@@ -57,6 +57,9 @@ import com.starpiece.typen.core.document.body.MemoryBodyStore
 import com.starpiece.typen.files.adapter.local.AndroidStorageFailureClassifier
 import com.starpiece.typen.testing.testFileManager
 import com.starpiece.typen.testing.testLibraryFiles
+import com.starpiece.typen.core.storage.serializer.typen.ContainerCodecs
+import com.starpiece.typen.core.storage.serializer.typen.DefaultFormatDetector
+import com.starpiece.typen.core.storage.serializer.typen.DefaultTypenImportInspector
 
 /**
  * 화면 이탈 flush 와 Library 저장소 잠금 보유자의 교착 가드 — 실제 Android Main looper 위에서 잰다.
@@ -180,6 +183,8 @@ class LibraryRepositoryLockMainHolderDeadlockGuardTest : BaseTest() {
             recoverySnapshotStore = NoOpRecoverySnapshotStore,
             viewportAnchorStore = InMemoryViewportAnchorStore(),
             pageFlowAxisStore = InMemoryPageFlowAxisStore(),
+            formatDetector = DefaultFormatDetector(),
+            importInspector = DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs())
         )
     }
 

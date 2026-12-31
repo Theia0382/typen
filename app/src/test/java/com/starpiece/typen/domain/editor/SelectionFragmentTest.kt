@@ -22,6 +22,7 @@ import com.starpiece.typen.core.document.model.TextFormat
 import com.starpiece.typen.domain.editor.fixtures.StubLayoutEngine
 import org.junit.Assert.assertThrows
 import org.junit.Test
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
 
 /**
  * 선택 조각 추출(editor Spec §24.2)과 흐름 조각의 평문 · 불변식.
@@ -59,7 +60,7 @@ class SelectionFragmentTest {
     )
 
     private fun extract(document: Document, anchor: Cursor, focus: Cursor): FlowFragment? =
-        EditorEngineImpl(layoutEngine = StubLayoutEngine()).extractSelectedFragment(document, Selection(anchor, focus))
+        EditorEngineImpl(layoutEngine = StubLayoutEngine(), pageTranslation = DefaultElementPageTranslation()).extractSelectedFragment(document, Selection(anchor, focus))
 
     // ── 추출 ────────────────────────────────────────────────────────────────────────────────────
 

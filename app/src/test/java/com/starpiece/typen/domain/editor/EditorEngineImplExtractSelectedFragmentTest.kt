@@ -7,6 +7,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
 
 /**
  * 단위 테스트 — [EditorEngine.extractSelectedFragment] (`EditorEngineImpl` → [SelectionFragment.extract]
@@ -19,7 +20,7 @@ class EditorEngineImplExtractSelectedFragmentTest {
 
     @Before
     fun setUp() {
-        engine = EditorEngineImpl(layoutEngine = StubLayoutEngine())
+        engine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), pageTranslation = DefaultElementPageTranslation())
     }
 
     @Test

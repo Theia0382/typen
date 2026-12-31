@@ -26,11 +26,13 @@ import com.starpiece.typen.core.layout.testing.TEST_FORMULA_FONT_DIGEST
 import org.junit.Test
 import com.starpiece.typen.core.layout.engine.LineBreaker
 import com.starpiece.typen.core.layout.testing.TestFormulaFonts
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /** 수식 위를 눌러 단어 · 문장을 고르면 누른 쪽과 무관하게 그 수식을 기준으로 고른다(ADR-0281) — 실제 레이아웃 엔진과 줄바꿈 위에서 본다. */
 class FormulaUnitSelectionTest {
 
-    private fun layoutEngine() = MockTextMeasurement().let { LayoutEngineImpl(it, LineBreaker(it, TestFormulaFonts), formulaFonts = TestFormulaFonts) }
+    private fun layoutEngine() = MockTextMeasurement().let { LayoutEngineImpl(it, LineBreaker(it, TestFormulaFonts), formulaFonts = TestFormulaFonts, logger = NoOpLogger) }
 
     private fun text(value: String) = Run(RunId.generate(), value, TextFormat(), null)
 
@@ -71,7 +73,7 @@ class FormulaUnitSelectionTest {
         val box = layoutEngine.resolveSelectionBounds(document, paragraph.id, 3, paragraph.id, 4)
             .single { it.pageId == pageId }.rects.single()
         val rightHalf = PointEMU(box.left + (box.right - box.left) * 3 / 4, (box.top + box.bottom) / 2)
-        val engine = EditorEngineImpl(layoutEngine = layoutEngine)
+        val engine = EditorEngineImpl(layoutEngine = layoutEngine, pageTranslation = DefaultElementPageTranslation())
         val cursor = Cursor(paragraph.id, 0)
 
         val word = engine.execute(document, cursor, Selection.collapsed(cursor), EditorCommand.SelectWordAt(pageId, rightHalf))
@@ -95,7 +97,7 @@ class FormulaUnitSelectionTest {
         val leftHalf = PointEMU(box.left + (box.right - box.left) / 4, (box.top + box.bottom) / 2)
         val cursor = Cursor(paragraph.id, 0)
 
-        val word = EditorEngineImpl(layoutEngine = layoutEngine)
+        val word = EditorEngineImpl(layoutEngine = layoutEngine, pageTranslation = DefaultElementPageTranslation())
             .execute(document, cursor, Selection.collapsed(cursor), EditorCommand.SelectWordAt(pageId, leftHalf))
 
         assertThat(word.selection).isEqualTo(Selection(Cursor(paragraph.id, 3), Cursor(paragraph.id, 4)))

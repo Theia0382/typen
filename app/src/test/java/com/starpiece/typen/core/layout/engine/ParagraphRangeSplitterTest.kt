@@ -70,7 +70,7 @@ class ParagraphRangeSplitterTest {
         )
 
         val (extractedParagraphs, paragraphsForUpdatedPermanent, splitInfo) =
-            ParagraphRangeSplitter.extractCharRangeWithParagraphSplit(paragraphs, flowRange)
+            ParagraphRangeSplitter().extractCharRangeWithParagraphSplit(paragraphs, flowRange)
 
         // extracted = paragraphs[1..3) — 인스턴스 그대로 (RunId / ParagraphId 보존)
         assertThat(extractedParagraphs).hasSize(2)
@@ -100,7 +100,7 @@ class ParagraphRangeSplitterTest {
         )
 
         val (extractedParagraphs, paragraphsForUpdatedPermanent, splitInfo) =
-            ParagraphRangeSplitter.extractCharRangeWithParagraphSplit(paragraphs, flowRange)
+            ParagraphRangeSplitter().extractCharRangeWithParagraphSplit(paragraphs, flowRange)
 
         assertThat(extractedParagraphs).hasSize(2)
         assertThat(extractedParagraphs[0]).isSameInstanceAs(paragraphs[0])
@@ -132,7 +132,7 @@ class ParagraphRangeSplitterTest {
         )
 
         val (extractedParagraphs, paragraphsForUpdatedPermanent, splitInfo) =
-            ParagraphRangeSplitter.extractCharRangeWithParagraphSplit(paragraphs, flowRange)
+            ParagraphRangeSplitter().extractCharRangeWithParagraphSplit(paragraphs, flowRange)
 
         // extracted: startSide right (chars 5..10 of original) + paragraphs[2]
         assertThat(extractedParagraphs).hasSize(2)
@@ -182,7 +182,7 @@ class ParagraphRangeSplitterTest {
         )
 
         val (extractedParagraphs, paragraphsForUpdatedPermanent, _) =
-            ParagraphRangeSplitter.extractCharRangeWithParagraphSplit(paragraphs, flowRange)
+            ParagraphRangeSplitter().extractCharRangeWithParagraphSplit(paragraphs, flowRange)
 
         assertThat(extractedParagraphs.map { p -> p.runs.joinToString("") { it.text } })
             .containsExactly("😀b", "c").inOrder()
@@ -194,7 +194,7 @@ class ParagraphRangeSplitterTest {
     fun `Case B single paragraph 3-way split keeps a surrogate pair whole at either cut`() {
         // 첫 분할(offset 2)이 쌍 한가운데 — 두 번째 분할(가운데 길이 2)은 당겨진 우측의 쌍 뒤 경계다.
         val firstCutInside = listOf(paragraphWith(listOf(runWith("a😀bc"))))
-        val (firstExtracted, firstRest, _) = ParagraphRangeSplitter.extractCharRangeWithParagraphSplit(
+        val (firstExtracted, firstRest, _) = ParagraphRangeSplitter().extractCharRangeWithParagraphSplit(
             firstCutInside,
             FlowRange(startParaIndex = 0, startCharInPara = 2, endParaIndex = 0, endCharInPara = 4)
         )
@@ -205,7 +205,7 @@ class ParagraphRangeSplitterTest {
 
         // 첫 분할(offset 1)은 쌍 밖 — 두 번째 분할(가운데 길이 2)이 쌍 한가운데다.
         val secondCutInside = listOf(paragraphWith(listOf(runWith("ab😀c"))))
-        val (secondExtracted, secondRest, _) = ParagraphRangeSplitter.extractCharRangeWithParagraphSplit(
+        val (secondExtracted, secondRest, _) = ParagraphRangeSplitter().extractCharRangeWithParagraphSplit(
             secondCutInside,
             FlowRange(startParaIndex = 0, startCharInPara = 1, endParaIndex = 0, endCharInPara = 3)
         )
@@ -234,7 +234,7 @@ class ParagraphRangeSplitterTest {
         )
 
         val (extractedParagraphs, paragraphsForUpdatedPermanent, splitInfo) =
-            ParagraphRangeSplitter.extractCharRangeWithParagraphSplit(paragraphs, flowRange)
+            ParagraphRangeSplitter().extractCharRangeWithParagraphSplit(paragraphs, flowRange)
 
         // extracted: paragraphs[1] (그대로) + endSide left (chars 0..8 of original)
         assertThat(extractedParagraphs).hasSize(2)
@@ -274,7 +274,7 @@ class ParagraphRangeSplitterTest {
         )
 
         val (extractedParagraphs, paragraphsForUpdatedPermanent, splitInfo) =
-            ParagraphRangeSplitter.extractCharRangeWithParagraphSplit(paragraphs, flowRange)
+            ParagraphRangeSplitter().extractCharRangeWithParagraphSplit(paragraphs, flowRange)
 
         // extracted = [startRight, mid, endLeft]
         assertThat(extractedParagraphs).hasSize(3)
@@ -315,7 +315,7 @@ class ParagraphRangeSplitterTest {
         )
 
         val (extractedParagraphs, paragraphsForUpdatedPermanent, splitInfo) =
-            ParagraphRangeSplitter.extractCharRangeWithParagraphSplit(paragraphs, flowRange)
+            ParagraphRangeSplitter().extractCharRangeWithParagraphSplit(paragraphs, flowRange)
 
         // extracted = [middle (Beta)]
         assertThat(extractedParagraphs).hasSize(1)

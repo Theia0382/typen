@@ -20,9 +20,11 @@ package com.starpiece.typen.core.layout
  * 서로게이트 쌍은 코드 포인트 단위로 순회하므로 자연히 한 단위다. 완성형 한글 음절 · 라틴 글자 ·
  * 숫자 · 공백은 각각 한 단위다.
  */
-internal object JustifyUnits {
+internal class JustifyUnits {
 
-    private const val ZERO_WIDTH_JOINER = 0x200D
+    private companion object {
+        const val ZERO_WIDTH_JOINER = 0x200D
+    }
 
     /**
      * [text] 안 분배 단위의 시작 offset 들 — 첫 단위의 시작(0)은 빼고 오름차순.

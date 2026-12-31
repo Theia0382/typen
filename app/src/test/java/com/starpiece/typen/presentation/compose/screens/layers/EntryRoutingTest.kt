@@ -66,6 +66,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.starpiece.typen.core.layout.DefaultElementPagePlacement
+import com.starpiece.typen.core.layout.crop.DefaultImageCropGeometry
 
 /**
  * 진입 라우팅 가드 — 입력 계층은 엔진 진입 전이(`Idle` + `PointerDown`)가 낸 상태로 down 의 경로를 고른다.
@@ -353,9 +355,9 @@ class EntryRoutingTest : BaseTest() {
         every { editorViewModel.lastOutcome } returns MutableStateFlow<ExecutionOutcome>(ExecutionOutcome.Success).asStateFlow()
         val hw: HandwritingViewModel = if (realHandwriting) HandwritingViewModel(editorViewModel) else mockk(relaxed = true)
         val shapeController =
-            ElementTransformController(editorViewModel, ShapeElementRebuilder(), ShapeElement::class, scope)
+            ElementTransformController(editorViewModel, ShapeElementRebuilder(), ShapeElement::class, DefaultElementPagePlacement(), DefaultImageCropGeometry(), scope)
         val imageController =
-            ElementTransformController(editorViewModel, ImageElementRebuilder(), ImageElement::class, scope)
+            ElementTransformController(editorViewModel, ImageElementRebuilder(), ImageElement::class, DefaultElementPagePlacement(), DefaultImageCropGeometry(), scope)
         val controllers = ElementControllerSet(shapeController, imageController, hitTestOverlay = { _, point, _ ->
             shape.takeIf {
                 point.x in pxToEmu(200f)..pxToEmu(300f) && point.y in pxToEmu(250f)..pxToEmu(350f)

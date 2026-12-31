@@ -64,6 +64,9 @@ import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import com.starpiece.typen.core.layout.testing.TestFormulaFonts
+import com.starpiece.typen.core.layout.DefaultElementPagePlacement
+import com.starpiece.typen.core.layout.crop.DefaultImageCropGeometry
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  * `resolveHit`(D1·D2 라우팅) → [DefaultGestureEngine] long-press(Timeout) 모달리티 통합 회귀 테스트.
@@ -117,10 +120,10 @@ class LongPressRoutingIntegrationTest : BaseTest() {
     }
 
     private fun shapeController(scope: CoroutineScope) =
-        ElementTransformController(editorViewModel, ShapeElementRebuilder(), ShapeElement::class, scope)
+        ElementTransformController(editorViewModel, ShapeElementRebuilder(), ShapeElement::class, DefaultElementPagePlacement(), DefaultImageCropGeometry(), scope)
 
     private fun imageController(scope: CoroutineScope) =
-        ElementTransformController(editorViewModel, ImageElementRebuilder(), ImageElement::class, scope)
+        ElementTransformController(editorViewModel, ImageElementRebuilder(), ImageElement::class, DefaultElementPagePlacement(), DefaultImageCropGeometry(), scope)
 
     private fun stubResolver(hit: PageLocalHit?) {
         every {
@@ -220,7 +223,8 @@ class LongPressRoutingIntegrationTest : BaseTest() {
             textMeasurement = MockTextMeasurement(),
             lineBreaker = MockSingleLineBreaker(),
             cacheConfig = LayoutCacheConfig.default(),
-            formulaFonts = TestFormulaFonts
+            formulaFonts = TestFormulaFonts,
+            logger = NoOpLogger
         )
         // base bounds 중심 (200000,200000). offsetX +200000 → 가시 중심 (400000,200000).
         val baseBounds = RectEMU(100_000L, 100_000L, 300_000L, 300_000L)

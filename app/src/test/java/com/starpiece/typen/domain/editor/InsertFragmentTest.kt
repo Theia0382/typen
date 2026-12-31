@@ -22,6 +22,7 @@ import com.starpiece.typen.core.document.model.TextFormat
 import com.starpiece.typen.core.layout.model.CursorAffinity
 import com.starpiece.typen.domain.editor.fixtures.StubLayoutEngine
 import org.junit.Test
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
 
 /**
  * 흐름 조각 넣기 [EditorCommand.InsertFragment] — 붙여넣기의 문단 배치 · 서식 · 되돌리기 단위(editor Spec §37).
@@ -67,7 +68,7 @@ class InsertFragmentTest {
     /** 문단의 Run 열 — (텍스트, 표시 형식). */
     private fun Paragraph.shape() = runs.map { it.text to it.formula?.display }
 
-    private fun engine() = EditorEngineImpl(layoutEngine = StubLayoutEngine(), undoStack = DefaultUndoStack())
+    private fun engine() = EditorEngineImpl(layoutEngine = StubLayoutEngine(), undoStack = DefaultUndoStack(), pageTranslation = DefaultElementPageTranslation())
 
     private fun paste(
         document: Document,

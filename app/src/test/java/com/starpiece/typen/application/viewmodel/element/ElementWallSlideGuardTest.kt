@@ -39,6 +39,8 @@ import org.junit.Test
 import kotlin.math.abs
 import com.starpiece.typen.core.document.testing.testMedia
 import com.starpiece.typen.core.document.testing.testImage
+import com.starpiece.typen.core.layout.DefaultElementPagePlacement
+import com.starpiece.typen.core.layout.crop.DefaultImageCropGeometry
 
 /**
  * 리사이즈·crop 이 페이지 벽을 따라 미끄러지는지 가드한다 — 벽 쪽으로 미는 성분만 멈추고 다른 성분은 포인터를
@@ -350,7 +352,7 @@ class ElementWallSlideGuardTest : BaseTest() {
     }
 
     private fun overflowNotIncreased(candidate: RectEMU, reference: RectEMU): Boolean =
-        com.starpiece.typen.core.layout.ElementPagePlacement.overflowNotIncreased(candidate, reference, A4)
+        com.starpiece.typen.core.layout.DefaultElementPagePlacement().overflowNotIncreased(candidate, reference, A4)
 
     private fun topRightOf(image: ImageElement): PointEMU = image.transform.transformedCorners(image.bounds)[1]
 
@@ -362,14 +364,18 @@ class ElementWallSlideGuardTest : BaseTest() {
         editorViewModel = editorViewModel,
         rebuilder = ShapeElementRebuilder(),
         elementType = ShapeElement::class,
-        scope = scope
+        scope = scope,
+        placement = DefaultElementPagePlacement(),
+        cropGeometry = DefaultImageCropGeometry()
     )
 
     private fun imageController(scope: CoroutineScope) = ElementTransformController(
         editorViewModel = editorViewModel,
         rebuilder = ImageElementRebuilder(),
         elementType = ImageElement::class,
-        scope = scope
+        scope = scope,
+        placement = DefaultElementPagePlacement(),
+        cropGeometry = DefaultImageCropGeometry()
     )
 
     private fun rectangle(

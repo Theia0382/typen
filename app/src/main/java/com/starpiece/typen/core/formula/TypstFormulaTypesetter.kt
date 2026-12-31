@@ -8,8 +8,6 @@ import com.starpiece.typen.core.document.formula.FormulaTypesetResult
 import com.starpiece.typen.core.document.formula.FormulaTypesetter
 import com.starpiece.typen.core.formula.engine.FormulaEngineBinding
 import com.starpiece.typen.core.formula.engine.FormulaRecordDecoder
-import com.starpiece.typen.core.formula.engine.TypstNative
-import com.starpiece.typen.core.formula.engine.TypstNativeBinding
 import com.starpiece.typen.platform.logging.api.Logger
 import java.util.concurrent.Callable
 import java.util.concurrent.ExecutionException
@@ -21,6 +19,7 @@ import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicInteger
 import com.starpiece.typen.core.document.model.TextFormat
 import com.starpiece.typen.core.document.model.FormulaPiece
+import com.starpiece.typen.core.formula.engine.TypstNativeBinding
 
 /**
  * typst 엔진(네이티브 라이브러리)으로 수식을 조판하는 [FormulaTypesetter] 구현.
@@ -53,16 +52,20 @@ import com.starpiece.typen.core.document.model.FormulaPiece
  * # 결과 키
  *
  * 성공 결과의 [FormulaLayoutKey] 는 이 어댑터가 채운다 — 소스 · 폰트 digest, 표시 형식, 글자 크기, 엔진 판.
+ *
+ * @param fonts 엔진에 등록하는 수식 · 본문 폰트.
+ * @param logger World 생성 · 패닉 · 작업자 교체를 남기는 로깅 포트.
+ * @param timeoutMillis 호출당 조판 시간 제한 — 앱 구성은 [DEFAULT_TIMEOUT_MILLIS].
+ * @param engine 엔진을 부르는 seam — 앱 구성은 [TypstNativeBinding].
+ * @param decoder 엔진 레코드 v1 을 조판 결과로 푸는 해독기.
  */
 class TypstFormulaTypesetter internal constructor(
     private val fonts: FormulaFontSource,
     private val logger: Logger,
     private val timeoutMillis: Long,
     private val engine: FormulaEngineBinding,
+    private val decoder: FormulaRecordDecoder,
 ) : FormulaTypesetter {
-
-    /** 앱 구성 — 운영 엔진 · 기본 시간 제한. */
-    constructor(fonts: FormulaFontSource, logger: Logger) : this(fonts, logger, DEFAULT_TIMEOUT_MILLIS, TypstNativeBinding)
 
     private val lock = Any()
     private val workerIds = AtomicInteger()
@@ -200,10 +203,10 @@ class TypstFormulaTypesetter internal constructor(
                 val record = engine.typeset(
                     handle,
                     request.source,
-                    TypstNative.displayCode(request.display),
+                    request.display,
                     TextFormat.fontSizeFromHalfPoints(request.fontSizeHalfPoints).toDouble(),
                 )
-                val result = FormulaRecordDecoder.decode(record, key)
+                val result = decoder.decode(record, key)
                 if (result is FormulaTypesetResult.Failure && result.kind == FormulaFailureKind.ENGINE_PANIC) {
                     logger.error(TAG, "formula engine panicked on $name: ${result.diagnostics.firstOrNull()?.message}")
                     discardWorld()

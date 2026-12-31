@@ -29,6 +29,7 @@ import org.robolectric.RobolectricTestRunner
 import com.starpiece.typen.core.document.testing.testMedia
 import com.starpiece.typen.core.document.testing.testImage
 import com.starpiece.typen.core.document.testing.TestBodies
+import com.starpiece.typen.core.layout.crop.DefaultImageCropGeometry
 
 /**
  * crop×rotate 세 제약 동시 실 CTM 가드 (AC2) — D3 재설계의 세 제약을 실 [Matrix] 로 각각 측정한다.
@@ -92,7 +93,7 @@ class ImageCropRotateThreeConstraintGuardTest : BaseTest() {
         val bitmap = bitmap()
         every { cache.get(any(), any()) } returns bitmap
         every { cache.screenOriginal(any(), any(), any()) } returns ScreenOriginal.Ready(bitmap)
-        return ImageRendererImpl(imageBitmapCache = cache)
+        return ImageRendererImpl(imageBitmapCache = cache, cropGeometry = DefaultImageCropGeometry())
     }
 
     private fun mediaContext() = RenderMediaContext(

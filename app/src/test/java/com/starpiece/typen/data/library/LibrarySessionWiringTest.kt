@@ -90,6 +90,9 @@ import com.starpiece.typen.files.FileOperationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import com.starpiece.typen.core.document.body.BodyKey
 import com.starpiece.typen.core.document.body.ArrayStrokeLod
+import com.starpiece.typen.core.storage.serializer.typen.ContainerCodecs
+import com.starpiece.typen.core.storage.serializer.typen.DefaultFormatDetector
+import com.starpiece.typen.core.storage.serializer.typen.DefaultTypenImportInspector
 
 /**
  * Library 저장소 · 복구 저장소가 편집 세션 저장소(3.x 판 지연 세션)를 다루는 방식 — 끌어올림, 재결선, 열린 핸들로 읽기,
@@ -577,7 +580,7 @@ class LibrarySessionWiringTest : BaseTest() {
         val external = externalCopyOf(item, "corrupt-body")
         val strokesEntry = ZipFile(external).use { zip -> zip.entries().toList().map { it.name }.first { it.endsWith("/strokes") } }
         corruptEntryInPlace(external, strokesEntry)
-        TypenImportInspector.inspect(external)
+        DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs()).inspect(external)
         val itemsBefore = repository.observeAll().first()
         val filesBefore = baseDir.listFiles { f -> f.name.endsWith(".typen") }!!.map { it.name }.toSet()
 
@@ -889,6 +892,8 @@ class LibrarySessionWiringTest : BaseTest() {
         recoverySnapshotStore = recoveryStore,
         viewportAnchorStore = InMemoryViewportAnchorStore(),
         pageFlowAxisStore = InMemoryPageFlowAxisStore(),
+        formatDetector = DefaultFormatDetector(),
+        importInspector = DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs())
     )
 
     /** 실 문서 저장소 — 연 문서를 기록한다. */

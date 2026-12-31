@@ -45,6 +45,7 @@ import java.io.ByteArrayOutputStream
 import java.lang.ref.WeakReference
 import com.starpiece.typen.core.document.body.BodyKey
 import com.starpiece.typen.core.document.body.ArrayStrokeLod
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
 
 /**
  * 편집 세션 해제 뒤 ViewModel 이 남아도(화면 쪽 내부 상태가 붙든 경우) 문서 원본에 닿는 길이 남지 않고, 늦게 도는 예약 없는
@@ -132,7 +133,7 @@ class EditorViewModelReleaseGuardTest {
         val factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T = EditorViewModel(
-                editorEngine = EditorEngineImpl(layoutEngine = StubLayoutEngine()),
+                editorEngine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), pageTranslation = DefaultElementPageTranslation()),
                 initialDocument = document,
                 initialBodies = bodies,
                 autoSaveDeps = AutoSaveDeps(

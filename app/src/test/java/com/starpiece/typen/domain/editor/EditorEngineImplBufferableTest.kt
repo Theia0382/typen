@@ -28,6 +28,7 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
 
 /**
  * 단위 테스트 — [EditorEngineImpl] 의 command 유형별 UndoStack bufferable 분기 검증.
@@ -67,7 +68,8 @@ class EditorEngineImplBufferableTest {
         )
         engine = EditorEngineImpl(
             layoutEngine = stubLayoutEngine,
-            undoStack = undoStack
+            undoStack = undoStack,
+            pageTranslation = DefaultElementPageTranslation()
         )
     }
 

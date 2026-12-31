@@ -1,7 +1,6 @@
 package com.starpiece.typen.data.library
 
 import com.starpiece.typen.core.layout.PageFlowAxis
-import com.starpiece.typen.core.layout.PageFlowAxisWire
 import com.starpiece.typen.files.FileManager
 import com.starpiece.typen.domain.library.repository.PageFlowAxisStore
 import com.starpiece.typen.platform.logging.api.Logger
@@ -18,7 +17,7 @@ import java.io.File
  * 고아 회수 — 스캔 비오염 · 원자성 포함)은 [ItemSidecarFiles] 에 위임하고, 이 클래스는 축 payload 의 해독 ·
  * 부호화만 갖는다.
  *
- * 축은 [PageFlowAxisWire] 문자열로 적는다 — 모르는 값은 [read] 가 null(기록 없음)로 읽는다.
+ * 축은 [PageFlowAxis] 문자열로 적는다 — 모르는 값은 [read] 가 null(기록 없음)로 읽는다.
  *
  * @param fileManager atomic write 위임 대상([FileManager.writeAtomic])
  * @property json payload 직렬화용 Json
@@ -51,7 +50,7 @@ class SidecarPageFlowAxisStore(
     /** 손상 payload · 모르는 축 값 · 읽기 실패는 모두 `null` 로 축약한다([PageFlowAxisStore.read] 계약). */
     override suspend fun read(itemId: String): PageFlowAxis? = files.read(itemId) { text ->
         val wire = json.decodeFromString(PageFlowAxisWirePayload.serializer(), text)
-        PageFlowAxisWire.decode(wire.axis).also {
+        PageFlowAxis.decode(wire.axis).also {
             if (it == null) {
                 logger.warning(TAG, "Unknown page flow axis '${wire.axis}', treating as absent: ${files.file(itemId).absolutePath}")
             }
@@ -61,7 +60,7 @@ class SidecarPageFlowAxisStore(
     override suspend fun write(itemId: String, axis: PageFlowAxis) {
         val payload = json.encodeToString(
             PageFlowAxisWirePayload.serializer(),
-            PageFlowAxisWirePayload(axis = PageFlowAxisWire.encode(axis)),
+            PageFlowAxisWirePayload(axis = PageFlowAxis.encode(axis)),
         )
         files.write(itemId, payload)
     }
@@ -71,7 +70,7 @@ class SidecarPageFlowAxisStore(
     override suspend fun purgeOrphans(liveItemIds: Set<String>) = files.purgeOrphans(liveItemIds)
 }
 
-/** [SidecarPageFlowAxisStore] 사이드카 파일의 wire 페이로드 — 축은 [PageFlowAxisWire] 문자열. */
+/** [SidecarPageFlowAxisStore] 사이드카 파일의 wire 페이로드 — 축은 [PageFlowAxis] 문자열. */
 @Serializable
 private data class PageFlowAxisWirePayload(
     val axis: String,

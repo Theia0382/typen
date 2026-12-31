@@ -5,7 +5,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 
 /**
- * [PageSurfaceGeometry] 단위 테스트 (PSG-3~6).
+ * [ContainPlacement] 단위 테스트 (PSG-3~6).
  *
  * 독립 리터럴 기대값(production 산식 재유도 금지) — 값의 출처는 Planning Worklog 부록 A
  * (변환식 `px = EMU * 72 / 914,400`, A4/A5/wide A4 fit 재계산).
@@ -18,13 +18,13 @@ class PageSurfaceGeometryTest {
     private val scaleTolerance = 1e-5f
 
     // ========================================================================
-    // PSG-3~5 — computeContainPlacement (A4 / A5 / wide A4, marginFactor=1f)
+    // PSG-3~5 — ContainPlacement.of (A4 / A5 / wide A4, marginFactor=1f)
     // ========================================================================
 
     @Test
-    fun `PSG-3 computeContainPlacement A4 portrait 400x560 surface is height-binding`() {
+    fun `PSG-3 ContainPlacement of A4 portrait 400x560 surface is height-binding`() {
         // A4 세로 595.2756 x 841.8898 px @ 72dpi, 표면 400x560, marginFactor=1f.
-        val placement = PageSurfaceGeometry.computeContainPlacement(
+        val placement = ContainPlacement.of(
             surfaceWidthPx = 400f,
             surfaceHeightPx = 560f,
             pageWidthPx = 595.2756f,
@@ -38,9 +38,9 @@ class PageSurfaceGeometryTest {
     }
 
     @Test
-    fun `PSG-4 computeContainPlacement A5 400x560 surface stays below 1_0 upper bound`() {
+    fun `PSG-4 ContainPlacement of A5 400x560 surface stays below 1_0 upper bound`() {
         // A5 419.5276 x 595.2756 px @ 72dpi, 표면 400x560. 무-clamp — 상한 미적용 확인.
-        val placement = PageSurfaceGeometry.computeContainPlacement(
+        val placement = ContainPlacement.of(
             surfaceWidthPx = 400f,
             surfaceHeightPx = 560f,
             pageWidthPx = 419.5276f,
@@ -54,9 +54,9 @@ class PageSurfaceGeometryTest {
     }
 
     @Test
-    fun `PSG-5 computeContainPlacement wide A4 400x560 surface is width-binding`() {
+    fun `PSG-5 ContainPlacement of wide A4 400x560 surface is width-binding`() {
         // wide A4(실효 치수) 841.8898 x 595.2756 px @ 72dpi, 표면 400x560.
-        val placement = PageSurfaceGeometry.computeContainPlacement(
+        val placement = ContainPlacement.of(
             surfaceWidthPx = 400f,
             surfaceHeightPx = 560f,
             pageWidthPx = 841.8898f,
@@ -74,10 +74,10 @@ class PageSurfaceGeometryTest {
     // ========================================================================
 
     @Test
-    fun `PSG-6a computeContainPlacement applies non-default marginFactor`() {
+    fun `PSG-6a ContainPlacement applies non-default marginFactor`() {
         // marginFactor=0.92 는 (surface * 0.92 / page) 로 각 항에 곱해져 scale 이 비례 축소된다.
         // widthFit=(400*0.92)/595.2756=0.618203..., heightFit=(560*0.92)/841.8898=0.611957...
-        val placement = PageSurfaceGeometry.computeContainPlacement(
+        val placement = ContainPlacement.of(
             surfaceWidthPx = 400f,
             surfaceHeightPx = 560f,
             pageWidthPx = 595.2756f,
@@ -89,9 +89,9 @@ class PageSurfaceGeometryTest {
     }
 
     @Test
-    fun `PSG-6b computeContainPlacement rejects non-positive surfaceWidthPx`() {
+    fun `PSG-6b ContainPlacement rejects non-positive surfaceWidthPx`() {
         assertThrows(IllegalArgumentException::class.java) {
-            PageSurfaceGeometry.computeContainPlacement(
+            ContainPlacement.of(
                 surfaceWidthPx = 0f,
                 surfaceHeightPx = 560f,
                 pageWidthPx = 595.2756f,
@@ -101,9 +101,9 @@ class PageSurfaceGeometryTest {
     }
 
     @Test
-    fun `PSG-6c computeContainPlacement rejects non-positive pageHeightPx`() {
+    fun `PSG-6c ContainPlacement rejects non-positive pageHeightPx`() {
         assertThrows(IllegalArgumentException::class.java) {
-            PageSurfaceGeometry.computeContainPlacement(
+            ContainPlacement.of(
                 surfaceWidthPx = 400f,
                 surfaceHeightPx = 560f,
                 pageWidthPx = 595.2756f,

@@ -53,6 +53,7 @@ import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
 
 /**
  * 수식 편집 패널 상태 보유자 — 조판 스케줄(인터럽트 없는 최신 1 건) · 성공만 반영 · 세션 Undo 1 단위 · 닫힘 처분(ADR-0289 ·
@@ -136,6 +137,7 @@ class FormulaPanelViewModelTest {
             layoutEngine = StubLayoutEngine(),
             undoStack = DefaultUndoStack(bufferWindowMs = 0L),
             formulaTypesetter = engineTypesetter,
+            pageTranslation = DefaultElementPageTranslation()
         )
         return EditorViewModel(editorEngine = engine, initialDocument = document, initialBodies = TestBodies.store).also {
             it.setDocument(document, cursor, Selection.collapsed(cursor))

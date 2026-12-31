@@ -2,7 +2,6 @@ package com.starpiece.typen.presentation.compose.screens.editor
 
 import com.starpiece.typen.core.document.formula.FormulaTypesetter
 import com.starpiece.typen.core.document.formula.UnavailableFormulaTypesetter
-import com.starpiece.typen.core.layout.DpiConstants
 import com.starpiece.typen.core.layout.TransformState
 import com.starpiece.typen.files.FileManager
 import com.starpiece.typen.core.storage.serializer.DocumentSerializer
@@ -97,6 +96,7 @@ import com.starpiece.typen.core.document.testing.testImage
 import com.starpiece.typen.saveDocument
 import com.starpiece.typen.core.document.repository.OpenedDocument
 import com.starpiece.typen.core.document.testing.TestBodies
+import com.starpiece.typen.core.layout.ScreenDensity
 
 /**
  * 페이지 네비게이션 가드 공용 하네스 — 실 [EditorScreenHost] 조립 + N-페이지 fixture +
@@ -135,7 +135,7 @@ internal object PageNavigationGuardHarness {
 
     const val ITEM_ID: String = "00000000-0000-4000-8000-000000000228"
 
-    /** mdpi(density=1.0) 기준 dpi — [com.starpiece.typen.core.layout.DpiConstants.densityToDpi]. */
+    /** mdpi(density=1.0) 기준 dpi — [com.starpiece.typen.core.layout.ScreenDensity.dpi]. */
     const val DPI: Float = 160f
 
     /**
@@ -724,7 +724,7 @@ internal object PageNavigationGuardHarness {
      * density=1.0 전제를 봉인한다 — 이 하네스의 모든 손계산 리터럴은 페이지 기하를 px 로 고정한
      * [pageSettings]([EMU_PER_PX] = 914_400/[DPI]) 위에 서 있고, 그 EMU→px 환산이 성립하려면
      * 실행 density 가 [DPI] 에 대응하는 1.0 이어야 한다(프로덕션 dpi 는 `ViewModelModule` 이
-     * [com.starpiece.typen.core.layout.DpiConstants.densityToDpi] 로 density 에서 산출한다).
+     * [com.starpiece.typen.core.layout.ScreenDensity.dpi] 로 density 에서 산출한다).
      *
      * [assertFitScaleIsOne] 은 fit >= 1.0 만 보므로 density 가 바뀌어도 통과할 수 있어 이 전제를
      * 대체하지 못한다 — `@Config` qualifiers 의 `mdpi` 가 바뀌기만 해도 이 하네스를 소비하는 각
@@ -734,13 +734,13 @@ internal object PageNavigationGuardHarness {
         val density = composeTestRule.density.density
         assertWithMessage(
             "전제 — 실행 density 가 1.0 이 아니다(density=$density, 그에 대응하는 dpi=" +
-                "${DpiConstants.densityToDpi(density)}, 하네스 리터럴이 전제하는 dpi=$DPI) — " +
+                "${ScreenDensity(density).dpi}, 하네스 리터럴이 전제하는 dpi=$DPI) — " +
                 "@Config qualifiers 의 mdpi 가 바뀌면 이 하네스의 모든 손계산 리터럴이 무근거가 된다"
-        ).that(DpiConstants.densityToDpi(density)).isEqualTo(DPI)
+        ).that(ScreenDensity(density).dpi).isEqualTo(DPI)
     }
 
     /**
-     * fitScale=1.0 전제를 실측 [viewportRect] 로 자급 검증한다 — `PageSurfaceGeometry.computeContainPlacement`
+     * fitScale=1.0 전제를 실측 [viewportRect] 로 자급 검증한다 — `ContainPlacement.of`
      * 산식(`widthFit = surfaceW*MARGIN_FACTOR/pageW`, `heightFit = surfaceH*MARGIN_FACTOR/pageH`)을
      * 그대로 재현해 두 축 모두 >= 1.0 인지 확인한다(클래스 KDoc "페이지 기하" 참조). 위반 시 이후
      * 모든 손계산 리터럴이 조용히 어긋나므로, 그 전에 크게 실패시킨다.

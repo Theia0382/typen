@@ -30,6 +30,7 @@ import org.junit.Test
 import com.starpiece.typen.core.document.testing.testMedia
 import com.starpiece.typen.core.document.testing.testStroke
 import com.starpiece.typen.core.document.testing.testImage
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
 
 /**
  * 단위 테스트 — EditorEngineImpl 의 Editor spec §11.1
@@ -60,7 +61,7 @@ class EditorEngineImplApplyPageSettingsTest {
     @Before
     fun setUp() {
         stubLayoutEngine = StubLayoutEngine()
-        engine = EditorEngineImpl(layoutEngine = stubLayoutEngine)
+        engine = EditorEngineImpl(layoutEngine = stubLayoutEngine, pageTranslation = DefaultElementPageTranslation())
     }
 
     // =================================================================================
@@ -450,7 +451,7 @@ class EditorEngineImplApplyPageSettingsTest {
     /** Undo 1회 — 용지와 도형 위치가 함께 적용 전으로 돌아온다. */
     @Test
     fun `undo of applyPageSettings restores page size and pushed shape together`() {
-        val undoEngine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), undoStack = DefaultUndoStack(bufferWindowMs = 0L))
+        val undoEngine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), undoStack = DefaultUndoStack(bufferWindowMs = 0L), pageTranslation = DefaultElementPageTranslation())
         val shape = shapeAt(9_000_000L, 1_000_000L, 10_000_000L, 2_000_000L)
         val (document, cursor, pageId) = documentWith(PageSize.A4.transposed(), listOf(shape))
 

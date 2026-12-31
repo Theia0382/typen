@@ -50,6 +50,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import com.starpiece.typen.core.document.testing.TestBodies
 import com.starpiece.typen.core.layout.testing.TestFormulaFonts
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  * DOCUNOTE-264 P5 재-clamp compose 가드 — 문서·viewport 기하 변화가 편집 캔버스 뷰포트 중재기의 재-clamp
@@ -496,11 +498,12 @@ class DocumentShrinkReclampGuardTest : BaseTest() {
         textMeasurement = MockTextMeasurement(),
         lineBreaker = MockSingleLineBreaker(singleLineHeight = 50_000L),
         cacheConfig = LayoutCacheConfig.default(),
-        formulaFonts = TestFormulaFonts
+        formulaFonts = TestFormulaFonts,
+        logger = NoOpLogger
     )
 
     private fun newEditorViewModel(document: Document): EditorViewModel {
-        val engine = EditorEngineImpl(layoutEngine = newRealLayoutEngine())
+        val engine = EditorEngineImpl(layoutEngine = newRealLayoutEngine(), pageTranslation = DefaultElementPageTranslation())
         return EditorViewModel(editorEngine = engine, initialDocument = document, initialBodies = TestBodies.store)
     }
 

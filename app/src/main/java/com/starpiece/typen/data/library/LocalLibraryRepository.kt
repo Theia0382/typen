@@ -10,6 +10,7 @@ import com.starpiece.typen.core.document.model.DocumentMetadata
 import com.starpiece.typen.core.document.repository.DocumentRepository
 import com.starpiece.typen.core.document.repository.OpenedDocument
 import com.starpiece.typen.core.storage.serializer.typen.TypenFormat
+import com.starpiece.typen.core.storage.serializer.typen.FormatDetector
 import com.starpiece.typen.core.storage.serializer.typen.TypenImportInspector
 import com.starpiece.typen.data.library.index.LibraryIndexFile
 import com.starpiece.typen.files.FileManager
@@ -186,6 +187,8 @@ import java.util.UUID
  * 두 훅([clearItemSidecars] 의 [PageFlowAxisStore.clear] · [performLoadAndReconcile] 의
  * [PageFlowAxisStore.purgeOrphans])을 따른다. 기본값이 없다 — 기록/조회의 주 경로는 편집 진입 host 와 앱 수명
  * 보유자다.
+ * @property formatDetector 가져오기 스테이징 복사의 앞부분 판정.
+ * @property importInspector 가져오기의 ZIP 검사 게이트.
  * @property thumbnailDispatcher 썸네일 생성 코루틴([LibraryThumbnailLifecycle.launch]) 및
  * [ensureThumbnail] 의 썸네일 파일 존재 확인 I/O 디스패처 — 썸네일 수명 부품에 그대로 넘긴다.
  * 기본값 [Dispatchers.Default] — 생성기 ctor 기본값 주입 선례와 동형이며, Koin 결선은 이
@@ -212,6 +215,8 @@ class LocalLibraryRepository(
  private val recoverySnapshotStore: RecoverySnapshotStore,
  private val viewportAnchorStore: ViewportAnchorStore,
  private val pageFlowAxisStore: PageFlowAxisStore,
+ private val formatDetector: FormatDetector,
+ private val importInspector: TypenImportInspector,
  private val thumbnailDispatcher: CoroutineDispatcher = Dispatchers.Default,
  private val lockDispatcher: CoroutineDispatcher = Dispatchers.IO,
  private val logger: Logger = NoOpLogger,
@@ -1014,10 +1019,10 @@ class LocalLibraryRepository(
 
  try {
  // 2. 스테이징 복사 — 호출자가 연 InputStream 을 받는다(본 Repository 는 ContentResolver 를 쓰지 않는다)
- FileOutputStream(tmpFile).use { out -> copyToStaging(input, out, tmpFile.path, failureClassifier) }
+ FileOutputStream(tmpFile).use { out -> copyToStaging(input, out, tmpFile.path, failureClassifier, formatDetector) }
 
  // 3. ZIP 검사 게이트
- withContext(Dispatchers.IO) { TypenImportInspector.inspect(tmpFile) }
+ withContext(Dispatchers.IO) { importInspector.inspect(tmpFile) }
 
  // 4. 열기 — 단발 연산. 연 쪽의 보유는 9 까지 끝나거나 그 사이 실패하면 닫는다 — 썸네일 생성이 쥔 보유가 세션을
  // 연 채 두고, 스테이징 파일을 지운 뒤에도 열린 핸들로 읽는다.

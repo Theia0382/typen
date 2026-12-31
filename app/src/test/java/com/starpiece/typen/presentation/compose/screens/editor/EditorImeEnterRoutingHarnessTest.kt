@@ -24,6 +24,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import com.starpiece.typen.core.document.testing.TestBodies
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
 
 /**
  * 조상 Box.onPreviewKeyEvent 결선 본문 [handleEditorPreviewKey] 를 통한 Enter 라우팅이 실
@@ -57,7 +58,8 @@ class EditorImeEnterRoutingHarnessTest : BaseTest() {
         }
         val realEngine = EditorEngineImpl(
             layoutEngine = stubLayoutEngine,
-            undoStack = DefaultUndoStack(bufferWindowMs = 0L)
+            undoStack = DefaultUndoStack(bufferWindowMs = 0L),
+            pageTranslation = DefaultElementPageTranslation()
         )
         viewModel = EditorViewModel(editorEngine = realEngine, initialDocument = built.document, initialBodies = TestBodies.store)
         coordinator = ImeInputCoordinator(

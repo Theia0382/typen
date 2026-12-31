@@ -58,6 +58,7 @@ data class PastedElements(val pageId: PageId, val elementIds: List<ElementId>)
  * @param marker 시스템 클립보드 표지.
  * @param notifier 복사 실패 알림.
  * @param pageRect 페이지 사각형 (page-local EMU).
+ * @param placement 붙인 묶음을 페이지 안에 넣는 이동량 산식.
  * @param scope 복사 실행 수명.
  * @param workDispatcher 원본을 꺼내는 작업 디스패처.
  */
@@ -67,6 +68,7 @@ class ElementClipboardController(
     private val marker: ElementClipMarker,
     private val notifier: UserNotifier,
     private val pageRect: (PageId) -> RectEMU?,
+    private val placement: ElementPagePlacement,
     private val scope: CoroutineScope,
     private val workDispatcher: CoroutineDispatcher
 ) {
@@ -144,7 +146,7 @@ class ElementClipboardController(
         val toPointY = anchor.y - display.centerY
         val ink = PageElement.unionInkBoundsEmu(clones) ?: return null
         val intoPage = page?.let {
-            ElementPagePlacement.translationInto(ink.offset(toPointX, toPointY), it)
+            placement.translationInto(ink.offset(toPointX, toPointY), it)
         } ?: PointEMU(0L, 0L)
         val placed = clones.map { it.translatedBy(toPointX + intoPage.x, toPointY + intoPage.y) }
 

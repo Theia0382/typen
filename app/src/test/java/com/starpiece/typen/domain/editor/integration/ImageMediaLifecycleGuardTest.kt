@@ -37,6 +37,8 @@ import java.util.zip.ZipInputStream
 import com.starpiece.typen.core.layout.testing.TestFormulaFonts
 import com.starpiece.typen.core.document.body.BodyKeyInterner
 import com.starpiece.typen.core.document.body.BodyKey
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  * 이미지 원본 바이트의 수명 가드 — 원본은 본문 저장소가 원본 키로 쥐고, 그 키를 쥔 값이 도달 가능한 동안만 산다.
@@ -180,9 +182,10 @@ class ImageMediaLifecycleGuardTest {
             textMeasurement = MockTextMeasurement(),
             lineBreaker = MockSingleLineBreaker(),
             cacheConfig = LayoutCacheConfig.default(),
-            formulaFonts = TestFormulaFonts
+            formulaFonts = TestFormulaFonts,
+            logger = NoOpLogger
         )
-        val engine = EditorEngineImpl(layoutEngine = layoutEngine, undoStack = DefaultUndoStack(bufferWindowMs = 0L))
+        val engine = EditorEngineImpl(layoutEngine = layoutEngine, undoStack = DefaultUndoStack(bufferWindowMs = 0L), pageTranslation = DefaultElementPageTranslation())
         val document = layoutEngine.layoutDocument(Document.createEmpty())
         val page = document.pages.first() as PermanentPage
         val cursor = Cursor(paragraphId = page.flow.paragraphs.first().id, charOffset = 0)

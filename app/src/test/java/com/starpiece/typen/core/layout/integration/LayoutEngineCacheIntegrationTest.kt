@@ -9,6 +9,7 @@ import com.starpiece.typen.core.layout.testing.MockSingleLineBreaker
 import com.starpiece.typen.core.layout.testing.MockTextMeasurement
 import org.junit.Test
 import com.starpiece.typen.core.layout.testing.TestFormulaFonts
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  * LayoutEngine cache 통합 시나리오 #3.
@@ -47,7 +48,8 @@ class LayoutEngineCacheIntegrationTest {
             textMeasurement = MockTextMeasurement(),
             lineBreaker = counting,
             cacheConfig = cacheConfig,
-            formulaFonts = TestFormulaFonts
+            formulaFonts = TestFormulaFonts,
+            logger = NoOpLogger
         )
         return engine to counting
     }

@@ -24,6 +24,8 @@ import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.domain.editor.fixtures.caretOf
 import org.junit.Test
 import com.starpiece.typen.core.layout.testing.TestFormulaFonts
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  * 텍스트 편집 협력 객체(`TextEditing.insertText`)의 입력 직후 축 조립(caret 은 무조건 upstream)을 실
@@ -40,7 +42,8 @@ class EditorEngineImplRealLayoutEngineInsertTextAffinityTest {
         textMeasurement = MockTextMeasurement(),
         lineBreaker = breaker,
         cacheConfig = LayoutCacheConfig.default(),
-        formulaFonts = TestFormulaFonts
+        formulaFonts = TestFormulaFonts,
+        logger = NoOpLogger
     )
 
     private fun zeroMarginSettings(heightEmu: Long = 400_000L, widthEmu: Long = 400_000L): PageSettings = PageSettings(
@@ -68,7 +71,7 @@ class EditorEngineImplRealLayoutEngineInsertTextAffinityTest {
         val breaker = RegistryLineBreaker()
         val (document, para) = elevenCharThreeLineDocument(breaker)
         val layoutEngine = newLayoutEngine(breaker)
-        val engine = EditorEngineImpl(layoutEngine = layoutEngine)
+        val engine = EditorEngineImpl(layoutEngine = layoutEngine, pageTranslation = DefaultElementPageTranslation())
         val cursor = Cursor(para.id, 3)
 
         val result = engine.execute(document, cursor, Selection.collapsed(cursor), EditorCommand.InsertText("X"))
@@ -111,7 +114,7 @@ class EditorEngineImplRealLayoutEngineInsertTextAffinityTest {
         )
         val document = LayoutEngineV2Fixtures.document(pages = listOf(parentPermanent, ephemeralPage))
         val layoutEngine = newLayoutEngine(breaker)
-        val engine = EditorEngineImpl(layoutEngine = layoutEngine)
+        val engine = EditorEngineImpl(layoutEngine = layoutEngine, pageTranslation = DefaultElementPageTranslation())
         val cursor = Cursor(paragraph.id, 3)
 
         val result = engine.execute(document, cursor, Selection.collapsed(cursor), EditorCommand.InsertText("X"))
@@ -133,7 +136,7 @@ class EditorEngineImplRealLayoutEngineInsertTextAffinityTest {
         val breaker = RegistryLineBreaker()
         val (document, para) = elevenCharThreeLineDocument(breaker)
         val layoutEngine = newLayoutEngine(breaker)
-        val engine = EditorEngineImpl(layoutEngine = layoutEngine)
+        val engine = EditorEngineImpl(layoutEngine = layoutEngine, pageTranslation = DefaultElementPageTranslation())
         val cursor = Cursor(para.id, 2)
 
         val result = engine.execute(document, cursor, Selection.collapsed(cursor), EditorCommand.InsertText("XY"))

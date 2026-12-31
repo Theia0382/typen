@@ -48,6 +48,7 @@ import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 import com.starpiece.typen.core.document.body.BodyKey
 import com.starpiece.typen.core.document.body.ArrayStrokeLod
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
 
 /**
  * 페이지 단위 원본 조회 — 원본으로 그리는 매체의 페이지 루프는 페이지마다 그 페이지의 원본만 쥔 조회를 넘긴다. 단발 연산
@@ -127,7 +128,7 @@ class PageScopedBodiesTest {
         val opened = serializer.open(writeThreePageDocument(), OpenMode.EDIT)
         opened.bodies.load(strokesOf(opened.document).map { it.body } + imageOf(opened.document).body)
         val viewModel = EditorViewModel(
-            editorEngine = EditorEngineImpl(layoutEngine = StubLayoutEngine()),
+            editorEngine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), pageTranslation = DefaultElementPageTranslation()),
             initialDocument = opened.document,
             initialBodies = opened.bodies,
         )

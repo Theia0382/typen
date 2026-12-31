@@ -11,6 +11,7 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
 
 /**
  * 단위 테스트 — EditorEngineImpl 의 §4.1 InsertText 안 `'\n'`
@@ -49,7 +50,7 @@ class EditorEngineImplInsertTextLineBreakTest {
     @Before
     fun setUp() {
         stubLayoutEngine = StubLayoutEngine()
-        engine = EditorEngineImpl(layoutEngine = stubLayoutEngine)
+        engine = EditorEngineImpl(layoutEngine = stubLayoutEngine, pageTranslation = DefaultElementPageTranslation())
         // 다른 명령 경로가 참조할 수 있는 stub 의 단순 echo 응답 기본값.
         stubLayoutEngine.stubCaretPosition = CaretPosition(
             pageId = com.starpiece.typen.core.document.model.PageId.generate(),

@@ -104,7 +104,7 @@ class LassoHitTestTest {
             ephemeralPageIds = emptyList()
         )
         val document = Document(id = DocumentId.generate(), pages = listOf<Page>(page), metadata = null)
-        return LassoHitTest.select(document, pageId, points, isCandidate) { s ->
+        return LassoHitTest().select(document, pageId, points, isCandidate) { s ->
             TestBodies.store.peek(s.body)!!.pointSource(s.origin)
         }.map { it.id.raw }
     }
@@ -208,6 +208,6 @@ class LassoHitTestTest {
             flowRange = FlowRange(startParaIndex = 0, startCharInPara = 0, endParaIndex = 0, endCharInPara = 0)
         )
         val document = Document(id = DocumentId.generate(), pages = listOf<Page>(ephemeral), metadata = null)
-        assertThat(LassoHitTest.select(document, pageId, lasso, { true }) { error("no strokes") }).isEmpty()
+        assertThat(LassoHitTest().select(document, pageId, lasso, { true }) { error("no strokes") }).isEmpty()
     }
 }

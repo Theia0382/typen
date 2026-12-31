@@ -467,7 +467,7 @@ class TransformStateTest {
 
     @Test
     fun `computeFitScale rejects non-positive arguments`() {
-        // TS-EQ — PageSurfaceGeometry 위임으로 전파된 강화된 전제조건을 computeFitScale
+        // TS-EQ — ContainPlacement.of 위임으로 전파된 강화된 전제조건을 computeFitScale
         // 표면에서 직접 관측한다. 위임을 되돌리거나 require 를 걷어내면 이 가드가 RED 가 된다.
         assertThrows(IllegalArgumentException::class.java) {
             TransformState.computeFitScale(

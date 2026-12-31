@@ -32,6 +32,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
 import kotlin.math.abs
+import com.starpiece.typen.core.layout.crop.DefaultImageCropGeometry
 
 /**
  * [ImageRendererImpl] crop 그리기의 화소 결과 — committed 렌더(crop rect 가 source 에 대해 돈 crop · crop rect clip)와 crop 미리보기(두 단계 dim ·
@@ -84,7 +85,7 @@ class ImageRendererImplCropPixelTest : BaseTest() {
         val cache = mockk<ImageBitmapCache>()
         every { cache.get(any(), any()) } returns bitmap
         every { cache.screenOriginal(any(), any(), any()) } returns ScreenOriginal.Ready(bitmap)
-        return ImageRendererImpl(imageBitmapCache = cache)
+        return ImageRendererImpl(imageBitmapCache = cache, cropGeometry = DefaultImageCropGeometry())
     }
 
     private fun mediaContext() = RenderMediaContext(
@@ -112,9 +113,9 @@ class ImageRendererImplCropPixelTest : BaseTest() {
     private fun rotatedSourceElement(degrees: Double): ImageElement {
         val c = Math.cos(Math.toRadians(degrees))
         val s = Math.sin(Math.toRadians(degrees))
-        val source = ImageCropGeometry.sourcePlacement(cropRect, null).linearAbout(Vec2(457_200.0, 457_200.0), c, -s, s, c)
-        val fitted = ImageCropGeometry.fitCropRect(cropRect, source)
-        return element(fitted, ImageCropGeometry.cropFor(fitted, source))
+        val source = DefaultImageCropGeometry().sourcePlacement(cropRect, null).linearAbout(Vec2(457_200.0, 457_200.0), c, -s, s, c)
+        val fitted = DefaultImageCropGeometry().fitCropRect(cropRect, source)
+        return element(fitted, DefaultImageCropGeometry().cropFor(fitted, source))
     }
 
     private fun draw(block: (Canvas) -> Unit): Bitmap {

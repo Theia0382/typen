@@ -40,6 +40,7 @@ import org.junit.Before
 import org.junit.Test
 import com.starpiece.typen.core.document.testing.TestBodies
 import com.starpiece.typen.application.viewmodel.element.LassoKind
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
 
 /**
  * 한글 IME 조합 입력과 커서 서식(대기 서식 · 조합 중 서식 변경)의 종단 가드.
@@ -88,7 +89,7 @@ class ImeComposingFormatEndToEndTest {
             )
         }
         viewModel = EditorViewModel(
-            editorEngine = EditorEngineImpl(stubLayoutEngine, DefaultUndoStack(bufferWindowMs = 0L)),
+            editorEngine = EditorEngineImpl(stubLayoutEngine, DefaultUndoStack(bufferWindowMs = 0L), pageTranslation = DefaultElementPageTranslation()),
             initialDocument = built.document,
             initialBodies = TestBodies.store
         )

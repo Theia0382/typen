@@ -15,6 +15,8 @@ import com.starpiece.typen.core.layout.testing.MockTextMeasurement
 import com.starpiece.typen.domain.editor.fixtures.EditorEngineFixtures
 import org.junit.Test
 import com.starpiece.typen.core.layout.testing.TestFormulaFonts
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  * `LayoutEngine.promote` 의 `splitMappings` 가 cursor / selection 의 `paragraphId` 를 실제로
@@ -43,7 +45,8 @@ class EditorEnginePromoteCursorRemapGuardTest {
         textMeasurement = MockTextMeasurement(),
         lineBreaker = MockMultiLineBreaker(linesPerParagraph = 5, lineHeight = 50_000L),
         cacheConfig = LayoutCacheConfig.default(),
-        formulaFonts = TestFormulaFonts
+        formulaFonts = TestFormulaFonts,
+        logger = NoOpLogger
     )
 
     private class Scenario(
@@ -109,7 +112,7 @@ class EditorEnginePromoteCursorRemapGuardTest {
     }
 
     private fun executeAddOverlay(scenario: Scenario, cursor: Cursor, selection: Selection): EditorResult =
-        EditorEngineImpl(layoutEngine = newLayoutEngine()).execute(
+        EditorEngineImpl(layoutEngine = newLayoutEngine(), pageTranslation = DefaultElementPageTranslation()).execute(
             document = scenario.document,
             cursor = cursor,
             selection = selection,
@@ -131,7 +134,7 @@ class EditorEnginePromoteCursorRemapGuardTest {
     @Test
     fun `promote across a paragraph start-side split keeps the cursor paragraphId resolvable`() {
         val scenario = caseBScenario()
-        val editorEngine = EditorEngineImpl(layoutEngine = newLayoutEngine())
+        val editorEngine = EditorEngineImpl(layoutEngine = newLayoutEngine(), pageTranslation = DefaultElementPageTranslation())
         val cursor = Cursor(
             paragraphId = scenario.originalParagraphId,
             charOffset = 10

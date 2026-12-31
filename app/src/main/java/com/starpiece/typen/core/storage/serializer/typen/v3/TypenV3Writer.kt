@@ -9,7 +9,6 @@ import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.ImageElement
 import com.starpiece.typen.core.document.model.ShapeElement
 import com.starpiece.typen.core.document.model.StrokeElement
-import com.starpiece.typen.core.storage.serializer.typen.TypenChecksum
 import com.starpiece.typen.core.storage.serializer.typen.TypenDocumentSerializer
 import com.starpiece.typen.core.storage.serializer.typen.TypenFormat
 import com.starpiece.typen.core.storage.serializer.typen.TypenManifest
@@ -28,6 +27,7 @@ import java.util.zip.CRC32
 import java.util.zip.CheckedInputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import com.starpiece.typen.core.storage.serializer.typen.ContainerCodecs
 
 /**
  * `.typen` 3.x 판 writer — manifest 형식 버전은 현행 형식([TypenFormat.CURRENT_FORMAT_VERSION])이다.
@@ -53,6 +53,7 @@ import java.util.zip.ZipOutputStream
 internal class TypenV3Writer(
     private val json: Json,
     private val appVersion: String,
+    private val codecs: ContainerCodecs,
     private val logger: Logger,
 ) {
 
@@ -73,7 +74,7 @@ internal class TypenV3Writer(
             for (image in images.values) parts += writeMedia(zip, image, origins, tally)
             for (image in images.values) {
                 val lod = image.lod as? ImageLod.Encoded ?: continue
-                parts += writeStoredPart(zip, TypenV3Entries.imageLod(image.body.raw), IMAGE_LOD_TYPE, lod.bytes, required = true)
+                parts += writeStoredPart(zip, codecs.entries.imageLod(image.body.raw), IMAGE_LOD_TYPE, lod.bytes, required = true)
             }
 
             val seenStrokes = HashSet<String>()
@@ -91,16 +92,16 @@ internal class TypenV3Writer(
                         throw SerializationException("두 획 element 가 같은 원본 키를 가집니다 (key=${stroke.body.raw})")
                     }
                 }
-                val bodies = RecordEntryCodec.encode(
+                val bodies = codecs.records.encode(
                     StrokeBodyCodec.MAGIC,
                     strokes.map { RecordEntryCodec.Record(it.body.raw, strokePayload(it, origins, tally)) },
                 )
-                parts += writeStoredPart(zip, TypenV3Entries.pageStrokes(page.id), STROKES_TYPE, MediaBytes(bodies), required = true)
-                val lods = RecordEntryCodec.encode(
+                parts += writeStoredPart(zip, codecs.entries.pageStrokes(page.id), STROKES_TYPE, MediaBytes(bodies), required = true)
+                val lods = codecs.records.encode(
                     StrokeLodCodec.MAGIC,
-                    strokes.map { RecordEntryCodec.Record(it.body.raw, StrokeLodCodec.encodePayload(it.lod)) },
+                    strokes.map { RecordEntryCodec.Record(it.body.raw, codecs.strokeLods.encodePayload(it.lod)) },
                 )
-                parts += writeStoredPart(zip, TypenV3Entries.pageLod(page.id), STROKE_LOD_TYPE, MediaBytes(lods), required = true)
+                parts += writeStoredPart(zip, codecs.entries.pageLod(page.id), STROKE_LOD_TYPE, MediaBytes(lods), required = true)
             }
 
             parts += writeDocumentEntry(zip, document)
@@ -166,7 +167,7 @@ internal class TypenV3Writer(
 
     private fun strokePayload(stroke: StrokeElement, origins: BodyOrigins, tally: OriginTally): ByteArray =
         when (val origin = origins.originOf(stroke.body)) {
-            is BodyOrigin.InMemory -> StrokeBodyCodec.encodePayload(origin.body).also { tally.strokesInMemory++ }
+            is BodyOrigin.InMemory -> codecs.strokeBodies.encodePayload(origin.body).also { tally.strokesInMemory++ }
             is BodyOrigin.Stored -> {
                 tally.strokesStored++
                 if (origin.encoded.codecVersion != RecordEntryCodec.VERSION) {
@@ -189,10 +190,10 @@ internal class TypenV3Writer(
                 tally.mediaStored++
                 val encoded = origin.encoded
                 zip.putNextEntry(storedEntry(image.body.raw, encoded.byteLength, encoded.crc32))
-                val digest = TypenChecksum.newDigest()
+                val digest = codecs.checksum.newDigest()
                 DigestOutputStream(NoCloseOutputStream(zip), digest).use { encoded.writeTo(it) }
                 zip.closeEntry()
-                TypenPartEntry(image.body.raw, image.mimeType, required = false, checksum = TypenChecksum.of(digest))
+                TypenPartEntry(image.body.raw, image.mimeType, required = false, checksum = codecs.checksum.of(digest))
             }
         }
 
@@ -205,7 +206,7 @@ internal class TypenV3Writer(
         required: Boolean,
     ): TypenPartEntry {
         val crc = CRC32()
-        val digest = TypenChecksum.newDigest()
+        val digest = codecs.checksum.newDigest()
         DigestInputStream(CheckedInputStream(bytes.openStream(), crc), digest).use { input ->
             val buffer = ByteArray(DIGEST_BUFFER_SIZE)
             while (input.read(buffer) != -1) {
@@ -215,7 +216,7 @@ internal class TypenV3Writer(
         zip.putNextEntry(storedEntry(name, bytes.size.toLong(), crc.value))
         bytes.writeTo(zip)
         zip.closeEntry()
-        return TypenPartEntry(name = name, type = type, required = required, checksum = TypenChecksum.of(digest))
+        return TypenPartEntry(name = name, type = type, required = required, checksum = codecs.checksum.of(digest))
     }
 
     private fun writeStored(zip: ZipOutputStream, name: String, bytes: ByteArray) {
@@ -234,12 +235,12 @@ internal class TypenV3Writer(
     @OptIn(ExperimentalSerializationApi::class)
     private fun writeDocumentEntry(zip: ZipOutputStream, document: Document): TypenPartEntry {
         zip.putNextEntry(ZipEntry(TypenFormat.DOCUMENT_ENTRY_NAME).apply { method = ZipEntry.DEFLATED })
-        val digest = TypenChecksum.newDigest()
+        val digest = codecs.checksum.newDigest()
         val tee = DigestOutputStream(NoCloseOutputStream(zip), digest)
         TypenDocumentSerializer.composeDocumentJson(json, OverlayWireV3Serializer.forWrite()).encodeToStream(document, tee)
         tee.flush()
         zip.closeEntry()
-        return TypenPartEntry(TypenFormat.DOCUMENT_ENTRY_NAME, "application/json", required = true, checksum = TypenChecksum.of(digest))
+        return TypenPartEntry(TypenFormat.DOCUMENT_ENTRY_NAME, "application/json", required = true, checksum = codecs.checksum.of(digest))
     }
 
     /** manifest — 마지막 항목. 표시명은 [Document.metadata] 의 직렬화 사본이다(SSoT — 형식 Spec §5.6). */

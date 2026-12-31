@@ -34,6 +34,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import com.starpiece.typen.core.layout.engine.LineBreaker
 import com.starpiece.typen.core.layout.testing.TestFormulaFonts
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  * DOCUNOTE-228 Iter02 축 2 — 오버플로 자식 [com.starpiece.typen.core.document.model.EphemeralPage]
@@ -94,7 +96,8 @@ class EphemeralIdReflowNotificationGuardTest : BaseTest() {
         textMeasurement = MockTextMeasurement(),
         lineBreaker = MockSingleLineBreaker(singleLineHeight = singleLineHeightEmu),
         cacheConfig = LayoutCacheConfig.default(),
-        formulaFonts = TestFormulaFonts
+        formulaFonts = TestFormulaFonts,
+        logger = NoOpLogger
     )
 
     /** 10 paragraphs / 4-line fit → 부모 + 자식 2개 오버플로 문서. */
@@ -159,7 +162,7 @@ class EphemeralIdReflowNotificationGuardTest : BaseTest() {
      */
     private fun setUpCenteredOnChild(): Scenario {
         val domainEngine = newDomainEngine()
-        val editorEngine = EditorEngineImpl(layoutEngine = domainEngine)
+        val editorEngine = EditorEngineImpl(layoutEngine = domainEngine, pageTranslation = DefaultElementPageTranslation())
 
         val initialDocument = buildOverflowDocument(domainEngine)
         val parentId = initialDocument.pages.filterIsInstance<PermanentPage>().first().id
@@ -298,7 +301,7 @@ class EphemeralIdReflowNotificationGuardTest : BaseTest() {
     @Test
     fun `T-P1 - 점프 요청 소비 전 페이지 불변 reflow 가 끼어들어도 점프가 성립해야 한다`() {
         val domainEngine = newDomainEngine()
-        val editorEngine = EditorEngineImpl(layoutEngine = domainEngine)
+        val editorEngine = EditorEngineImpl(layoutEngine = domainEngine, pageTranslation = DefaultElementPageTranslation())
 
         val initialDocument = buildOverflowDocument(domainEngine)
         val parent = initialDocument.pages.filterIsInstance<PermanentPage>().first()

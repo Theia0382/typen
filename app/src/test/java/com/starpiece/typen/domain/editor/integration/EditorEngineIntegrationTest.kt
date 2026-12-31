@@ -22,6 +22,7 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
 
 /**
  * EditorEngine + UndoStack 통합 시나리오 검증.
@@ -72,7 +73,8 @@ class EditorEngineIntegrationTest {
         undoStack = DefaultUndoStack(bufferWindowMs = 0L)
         editorEngine = EditorEngineImpl(
             layoutEngine = stubLayoutEngine,
-            undoStack = undoStack
+            undoStack = undoStack,
+            pageTranslation = DefaultElementPageTranslation()
         )
     }
 

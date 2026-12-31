@@ -1,5 +1,8 @@
 package com.starpiece.typen.core.layout.model
 
+import com.starpiece.typen.core.document.geometry.CoordinateSystem
+import com.starpiece.typen.core.document.geometry.PointEMU
+
 /**
  * 2D 좌표 (Platform-independent)
  *
@@ -12,7 +15,7 @@ package com.starpiece.typen.core.layout.model
  *
  * 용도:
  * - 화면 픽셀 좌표 표현
- * - page-local → content px 위치 계산(`PageLocalContentConversions.kt`)의 반환 타입
+ * - page-local → content px 위치 계산([fromPageLocal])의 반환 타입
  *
  * 변환 (`core/rendering` 책임):
  * - `PointPx.toAndroidPointF()` (extension): `AndroidGeometryConversions.kt`
@@ -39,6 +42,36 @@ data class PointPx(
          * 원점 (0, 0)
          */
         val ORIGIN = PointPx(0f, 0f)
+
+        /**
+         * page-local EMU 점을 그 page 의 content px 원점 위의 점으로 놓는다 — page-local → content px
+         * **위치 계산**의 단일 권위다.
+         *
+         * 축마다 [CoordinateSystem.emuToPixel] 로 page-local px 를 낸 뒤 [pageOrigin] 의 같은 축 성분을
+         * Float 덧셈 한 번으로 더한다. 연산 순서가 고정이라 같은 입력은 언제나 같은 비트를 낸다.
+         *
+         * **정의역**: page-local EMU 는 음수일 수 있고 page 크기를 넘을 수 있다 — element 는 owner page
+         * 왼쪽·위로 돌출하고 손글씨 획은 page 밖으로 이어 그려진다. 이 함수는 그런 값을 자르거나 거부하지
+         * 않고 그대로 환산한다.
+         *
+         * **이 함수가 맡지 않는 것**: 원점 자체의 산출(가시 page 는
+         * `PageViewport.pageOriginContentPx`, 비가시 page 포함은
+         * `InputCoordinateResolver.pageOriginContentPx`),
+         * page 원점으로 이미 평행 이동한 캔버스 안의 page-local 스칼라 환산과 길이 환산(둘 다
+         * [CoordinateSystem.emuToPixel] 직접 호출), content px ↔ screen px 의 뷰포트 변환
+         * ([com.starpiece.typen.core.layout.TransformState]).
+         *
+         * @param point page-local EMU 점(음수 · page 밖 허용).
+         * @param pageOrigin 그 page 의 content px 원점.
+         * @param dpi 매체 래스터 DPI([CoordinateSystem.emuToPixel] 가 유효 범위를 검증한다).
+         * @return content px 점.
+         */
+        fun fromPageLocal(point: PointEMU, pageOrigin: PointPx, dpi: Float): PointPx =
+            PointPx(
+                CoordinateSystem.emuToPixel(point.x, dpi) + pageOrigin.x,
+                CoordinateSystem.emuToPixel(point.y, dpi) + pageOrigin.y
+            )
+
     }
 
     /**

@@ -20,6 +20,7 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
 
 /**
  * Collapsed-selection 서식 토글의 end-to-end 통합 테스트.
@@ -58,7 +59,8 @@ class CollapsedFormatPendingIntegrationTest {
         undoStack = DefaultUndoStack()
         editorEngine = EditorEngineImpl(
             layoutEngine = stubLayoutEngine,
-            undoStack = undoStack
+            undoStack = undoStack,
+            pageTranslation = DefaultElementPageTranslation()
         )
     }
 

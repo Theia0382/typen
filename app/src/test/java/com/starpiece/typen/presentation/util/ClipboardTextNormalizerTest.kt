@@ -8,6 +8,7 @@ import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.typen.domain.editor.fixtures.StubLayoutEngine
 import org.junit.Test
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
 
 /**
  * [normalizeClipboardLineBreaks] 단위 테스트(T13) + 잘라내기 → 붙여넣기 왕복의 원문 복원(T13b).
@@ -71,7 +72,7 @@ class ClipboardTextNormalizerTest {
 
     @Test
     fun `T13b cut then paste round trip restores the original multi-paragraph text`() {
-        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine())
+        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), pageTranslation = DefaultElementPageTranslation())
         val builder = EditorEngineFixtures.singlePagePhraseDocument(listOf("Hello", "World", "Foo"))
         val selection = Selection(
             anchor = EditorEngineFixtures.cursorAt(builder, 0, 0),

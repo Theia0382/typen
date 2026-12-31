@@ -27,7 +27,7 @@ class ParagraphRangeSplitterBlockFormulaTest {
         val blockParagraph = paragraph(block())
 
         val (extracted, remaining, _) =
-            ParagraphRangeSplitter.extractCharRangeWithParagraphSplit(listOf(blockParagraph), FlowRange(0, 0, 0, 1))
+            ParagraphRangeSplitter().extractCharRangeWithParagraphSplit(listOf(blockParagraph), FlowRange(0, 0, 0, 1))
 
         assertThat(extracted.map { it.runs.size }).containsExactly(1)
         assertThat(extracted.single().isBlockFormula()).isTrue()
@@ -39,7 +39,7 @@ class ParagraphRangeSplitterBlockFormulaTest {
         val first = paragraph(block())
         val last = paragraph(block())
 
-        val (extracted, remaining, _) = ParagraphRangeSplitter.extractCharRangeWithParagraphSplit(
+        val (extracted, remaining, _) = ParagraphRangeSplitter().extractCharRangeWithParagraphSplit(
             listOf(first, paragraph(text("ab")), last),
             FlowRange(0, 1, 2, 1)
         )

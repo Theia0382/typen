@@ -11,8 +11,8 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalDensity
 import com.starpiece.typen.application.viewmodel.element.LassoPathState
 import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.layout.pageLocalToContentPx
 import com.starpiece.typen.core.rendering.InputCoordinateResolver
+import com.starpiece.typen.core.layout.model.PointPx
 
 /**
  * 진행 중 올가미 경로 — 소유 페이지 원점 위에 page-local 점을 잇는 점선(손 떼기 전이라 닫지 않는다).
@@ -47,7 +47,7 @@ internal fun LassoPreviewLayer(
             path.rewind()
             state.points.forEachIndexed { index, point ->
                 // page-local 점 → content px 는 위치 합성 함수 하나로(원점 가산을 여기서 조립하지 않는다).
-                val p = pageLocalToContentPx(point, origin, dpi)
+                val p = PointPx.fromPageLocal(point, origin, dpi)
                 if (index == 0) path.moveTo(p.x, p.y) else path.lineTo(p.x, p.y)
             }
             applyDash(paint, chrome)

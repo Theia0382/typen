@@ -26,6 +26,8 @@ import org.junit.After
 import org.junit.Assume.assumeTrue
 import org.junit.BeforeClass
 import org.junit.Test
+import com.starpiece.typen.core.formula.engine.FormulaRecordDecoder
+import com.starpiece.typen.core.formula.engine.TypstNativeBinding
 
 /**
  * 렌더 기준 문서가 비교할 거리를 다 담고 있는지 — 그리는 종류가 하나라도 빠지면 그 종류의 렌더가 바뀌어도 [RenderBaselineTest] 가
@@ -99,7 +101,7 @@ class RenderBaselineDocumentTest {
         fun rewriteDocument() {
             if (RenderBaselineFiles.update != RenderBaselineUpdate.DOCUMENT) return
             writeRenderBaselineDocument(
-                RenderBaselineFiles.document, TypstFormulaTypesetter(HostFormulaFonts, NoOpLogger), HostFormulaFonts,
+                RenderBaselineFiles.document, TypstFormulaTypesetter(HostFormulaFonts, NoOpLogger, timeoutMillis = TypstFormulaTypesetter.DEFAULT_TIMEOUT_MILLIS, engine = TypstNativeBinding(), decoder = FormulaRecordDecoder()), HostFormulaFonts,
             )
         }
     }

@@ -105,6 +105,10 @@ import com.starpiece.typen.core.layout.testing.TestFormulaFonts
 import com.starpiece.typen.files.adapter.local.AndroidStorageFailureClassifier
 import com.starpiece.typen.testing.testFileManager
 import com.starpiece.typen.testing.testLibraryFiles
+import com.starpiece.typen.core.storage.serializer.typen.ContainerCodecs
+import com.starpiece.typen.core.storage.serializer.typen.DefaultFormatDetector
+import com.starpiece.typen.core.storage.serializer.typen.DefaultTypenImportInspector
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  * [LocalLibraryRepository] 단위 테스트
@@ -324,6 +328,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  pageFlowAxisStore = InMemoryPageFlowAxisStore(),
  thumbnailDispatcher = testDispatcher,
  lockDispatcher = testDispatcher,
+ formatDetector = DefaultFormatDetector(),
+ importInspector = DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs())
  )
  }
 
@@ -564,6 +570,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  pageFlowAxisStore = InMemoryPageFlowAxisStore(),
  thumbnailDispatcher = testDispatcher,
  lockDispatcher = testDispatcher,
+ formatDetector = DefaultFormatDetector(),
+ importInspector = DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs())
  )
 
  val item = repoWithStore.createDocument()
@@ -622,6 +630,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  recoverySnapshotStore = mockRecoverySnapshotStore,
  viewportAnchorStore = viewportAnchorStore,
  pageFlowAxisStore = InMemoryPageFlowAxisStore(),
+ formatDetector = DefaultFormatDetector(),
+ importInspector = DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs())
  )
 
  // get() 이 ensureLoaded 를 join 하므로 reconcile(Missing 제거 포함) 완료가 보장된다.
@@ -678,6 +688,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  pageFlowAxisStore = InMemoryPageFlowAxisStore(),
  thumbnailDispatcher = testDispatcher,
  lockDispatcher = testDispatcher,
+ formatDetector = DefaultFormatDetector(),
+ importInspector = DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs())
  )
  val item = repoWithStore.createDocument()
  repoWithStore.awaitThumbnailIdle() // 생성 직후 백그라운드 썸네일 job 을 실완료 join 으로 정착 — delete 의 mutex 획득이 그 잔여와 경합하지 않게 한다.
@@ -751,6 +763,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  recoverySnapshotStore = recoverySnapshotStore,
  viewportAnchorStore = viewportAnchorStore,
  pageFlowAxisStore = InMemoryPageFlowAxisStore(),
+ formatDetector = DefaultFormatDetector(),
+ importInspector = DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs())
  )
  // get() 이 ensureLoaded 를 join 하므로 sweep 완료가 보장된다.
  newRepo.get(liveItem.id)
@@ -798,6 +812,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  pageFlowAxisStore = InMemoryPageFlowAxisStore(),
  thumbnailDispatcher = testDispatcher,
  lockDispatcher = testDispatcher,
+ formatDetector = DefaultFormatDetector(),
+ importInspector = DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs())
  )
 
  // get() 이 ensureLoaded 를 join 하므로 performLoadAndReconcile 완료가 보장된다.
@@ -841,6 +857,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  cacheDir = ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir,
  defaultFileNameGenerator = defaultFileNameGenerator,
  pdfExporter = pdfExporter,
+ formatDetector = DefaultFormatDetector(),
+ importInspector = DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs())
  )
 
  // get() 이 ensureLoaded 를 join 하므로 로드(=reconcile) 완료가 보장된다.
@@ -895,6 +913,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  cacheDir = ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir,
  defaultFileNameGenerator = defaultFileNameGenerator,
  pdfExporter = pdfExporter,
+ formatDetector = DefaultFormatDetector(),
+ importInspector = DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs())
  )
 
  // get() 이 ensureLoaded 를 join 하므로 로드(=reconcile + purgeOrphans sweep) 완료가 보장된다.
@@ -1035,6 +1055,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  cacheDir = ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir,
  defaultFileNameGenerator = defaultFileNameGenerator,
  pdfExporter = pdfExporter,
+ formatDetector = DefaultFormatDetector(),
+ importInspector = DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs())
  )
 
  // ensureLoaded 가 join 으로 init 완료 보장
@@ -1082,6 +1104,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  cacheDir = ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir,
  defaultFileNameGenerator = defaultFileNameGenerator,
  pdfExporter = pdfExporter,
+ formatDetector = DefaultFormatDetector(),
+ importInspector = DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs())
  )
 
  // Then: 자가 복구로 .typen manifest 에서 displayName 복원
@@ -1110,6 +1134,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  cacheDir = ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir,
  defaultFileNameGenerator = defaultFileNameGenerator,
  pdfExporter = pdfExporter,
+ formatDetector = DefaultFormatDetector(),
+ importInspector = DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs())
  )
  newRepo.get("restart-load-barrier") // 첫 로드 완료 대기
  return newRepo to newScope
@@ -1201,6 +1227,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  cacheDir = ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir,
  defaultFileNameGenerator = defaultFileNameGenerator,
  pdfExporter = pdfExporter,
+ formatDetector = DefaultFormatDetector(),
+ importInspector = DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs())
  )
 
  // Then: missing 항목이 자동 제거됨
@@ -1243,6 +1271,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  cacheDir = ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir,
  defaultFileNameGenerator = defaultFileNameGenerator,
  pdfExporter = pdfExporter,
+ formatDetector = DefaultFormatDetector(),
+ importInspector = DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs())
  )
 
  // Then: orphan 이 인덱스에 흡수됨 + displayName 복원
@@ -1281,6 +1311,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  cacheDir = ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir,
  defaultFileNameGenerator = defaultFileNameGenerator,
  pdfExporter = pdfExporter,
+ formatDetector = DefaultFormatDetector(),
+ importInspector = DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs())
  )
 
  // Then: get() 으로 init 완료 보장 후 검증
@@ -1329,6 +1361,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  cacheDir = ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir,
  defaultFileNameGenerator = defaultFileNameGenerator,
  pdfExporter = pdfExporter,
+ formatDetector = DefaultFormatDetector(),
+ importInspector = DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs())
  )
  val restored = newRepo.get(item.id)
  assertThat(restored).isNotNull()
@@ -1449,6 +1483,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  cacheDir = context.cacheDir,
  defaultFileNameGenerator = defaultFileNameGenerator,
  pdfExporter = pdfExporter,
+ formatDetector = DefaultFormatDetector(),
+ importInspector = DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs())
  )
 
  val item = raceRepo.createDocument(displayName = "T25 race")
@@ -1569,6 +1605,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  pdfExporter = pdfExporter,
  thumbnailDispatcher = testDispatcher,
  lockDispatcher = testDispatcher,
+ formatDetector = DefaultFormatDetector(),
+ importInspector = DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs())
  )
 
  val item = orderingRepo.createDocument(displayName = "S5-2 순서")
@@ -1657,7 +1695,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  textMeasurement = MockTextMeasurement(),
  lineBreaker = MockSingleLineBreaker(singleLineHeight = 50_000L),
  cacheConfig = LayoutCacheConfig.default(),
- formulaFonts = TestFormulaFonts
+ formulaFonts = TestFormulaFonts,
+ logger = NoOpLogger
  )
  val settings = LayoutEngineV2Fixtures.smallPageSettings(heightEmu = 200_000L)
  val paragraphs = (1..10).map { LayoutEngineV2Fixtures.paragraph(text = "오버플로문단$it") }
@@ -1840,6 +1879,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  cacheDir = ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir,
  defaultFileNameGenerator = defaultFileNameGenerator,
  pdfExporter = pdfExporter,
+ formatDetector = DefaultFormatDetector(),
+ importInspector = DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs())
  )
  assertThat(newRepo.get(item.id)!!.createdAt).isEqualTo(futureCreatedAt)
 
@@ -2038,6 +2079,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  cacheDir = context.cacheDir,
  defaultFileNameGenerator = defaultFileNameGenerator,
  pdfExporter = pdfExporter,
+ formatDetector = DefaultFormatDetector(),
+ importInspector = DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs())
  )
 
  val item = serializingRepo.createDocument(displayName = "LLR-S3-1a 연타")
@@ -2093,6 +2136,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  cacheDir = context.cacheDir,
  defaultFileNameGenerator = defaultFileNameGenerator,
  pdfExporter = pdfExporter,
+ formatDetector = DefaultFormatDetector(),
+ importInspector = DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs())
  )
 
  val item = cancelledRepo.createDocument(displayName = "LLR-S3-1b 취소 scope")
@@ -2145,6 +2190,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  cacheDir = context.cacheDir,
  defaultFileNameGenerator = defaultFileNameGenerator,
  pdfExporter = pdfExporter,
+ formatDetector = DefaultFormatDetector(),
+ importInspector = DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs())
  )
 
  val restored = newRepo.get(item.id)
@@ -2253,6 +2300,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  cacheDir = context.cacheDir,
  defaultFileNameGenerator = defaultFileNameGenerator,
  pdfExporter = pdfExporter,
+ formatDetector = DefaultFormatDetector(),
+ importInspector = DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs())
  )
 
  // createDocument 는 썸네일 생성을 fire-and-forget 으로 launch 만 하고
@@ -2338,6 +2387,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  cacheDir = context.cacheDir,
  defaultFileNameGenerator = defaultFileNameGenerator,
  pdfExporter = pdfExporter,
+ formatDetector = DefaultFormatDetector(),
+ importInspector = DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs())
  )
 
  val item = burstRepo.createDocument(displayName = "LLR-ET-6 동시 진입")
@@ -2514,6 +2565,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  pdfExporter = pdfExporter,
  thumbnailDispatcher = testDispatcher,
  lockDispatcher = testDispatcher,
+ formatDetector = DefaultFormatDetector(),
+ importInspector = DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs())
  )
 
  // get() 은 initJob 완료(= performLoadAndReconcile 완료, 곧 purge 완료)를 join 으로 보장한다.
@@ -2558,6 +2611,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  pdfExporter = pdfExporter,
  thumbnailDispatcher = testDispatcher,
  lockDispatcher = testDispatcher,
+ formatDetector = DefaultFormatDetector(),
+ importInspector = DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs())
  )
 
  newRepo.get("무관한-id")
@@ -2599,6 +2654,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  pdfExporter = pdfExporter,
  thumbnailDispatcher = testDispatcher,
  lockDispatcher = testDispatcher,
+ formatDetector = DefaultFormatDetector(),
+ importInspector = DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs())
  )
 
  newRepo.get("무관한-id")
@@ -2656,6 +2713,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  cacheDir = isolatedCacheDir,
  defaultFileNameGenerator = defaultFileNameGenerator,
  pdfExporter = pdfExporter,
+ formatDetector = DefaultFormatDetector(),
+ importInspector = DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs())
  )
 
  // _items 의 첫 non-empty emit 순간에 마커가 이미 있었는지를 그 자리에서 포착한다.
@@ -2722,6 +2781,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  pdfExporter = pdfExporter,
  thumbnailDispatcher = testDispatcher,
  lockDispatcher = testDispatcher,
+ formatDetector = DefaultFormatDetector(),
+ importInspector = DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs())
  )
 
  newRepo.get("무관한-id")
@@ -3365,6 +3426,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  cacheDir = ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir,
  defaultFileNameGenerator = defaultFileNameGenerator,
  pdfExporter = pdfExporter,
+ formatDetector = DefaultFormatDetector(),
+ importInspector = DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs())
  )
 
  // Then: fileSize 자가 복구
@@ -3433,6 +3496,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  cacheDir = ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir,
  defaultFileNameGenerator = defaultFileNameGenerator,
  pdfExporter = pdfExporter,
+ formatDetector = DefaultFormatDetector(),
+ importInspector = DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs())
  )
 
  // Then: forward-compat — fileSize == null 로 로드됨

@@ -24,6 +24,8 @@ import com.starpiece.typen.domain.editor.Selection
 import org.junit.Before
 import org.junit.Test
 import com.starpiece.typen.core.layout.testing.TestFormulaFonts
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  * `EditorEngineImpl.execute` 의 `ExtendSelection` → `DeleteSelection` 사다리(다단락·페이지 경계 불변식)와
@@ -62,10 +64,11 @@ class EditorEngineImplRealLayoutEngineSelectionDeleteIntegrationTest {
             textMeasurement = MockTextMeasurement(),
             lineBreaker = MockSingleLineBreaker(),
             cacheConfig = LayoutCacheConfig.default(),
-            formulaFonts = TestFormulaFonts
+            formulaFonts = TestFormulaFonts,
+            logger = NoOpLogger
         )
         undoStack = DefaultUndoStack()
-        editorEngine = EditorEngineImpl(layoutEngine = layoutEngine, undoStack = undoStack)
+        editorEngine = EditorEngineImpl(layoutEngine = layoutEngine, undoStack = undoStack, pageTranslation = DefaultElementPageTranslation())
     }
 
     private fun extendSelection(
@@ -77,7 +80,8 @@ class EditorEngineImplRealLayoutEngineSelectionDeleteIntegrationTest {
         textMeasurement = MockTextMeasurement(),
         lineBreaker = MockMultiLineBreaker(linesPerParagraph = 5, lineHeight = 50_000L),
         cacheConfig = LayoutCacheConfig.default(),
-        formulaFonts = TestFormulaFonts
+        formulaFonts = TestFormulaFonts,
+        logger = NoOpLogger
     )
 
     // =================================================================================
@@ -262,7 +266,7 @@ class EditorEngineImplRealLayoutEngineSelectionDeleteIntegrationTest {
     @Test
     fun `T36c - 문단 중간 fit 경계에서 parent SelectPageText 의 focus 는 e_k 이고 canSelectPageText 는 false 다`() {
         val multiLineEngine = newMultiLineEngine()
-        val multiLineEditorEngine = EditorEngineImpl(layoutEngine = multiLineEngine)
+        val multiLineEditorEngine = EditorEngineImpl(layoutEngine = multiLineEngine, pageTranslation = DefaultElementPageTranslation())
         val (rawDocument, paragraph) = LayoutEngineV2Fixtures.midParagraphBoundaryDocument()
         val materializedDocument = multiLineEngine.layoutDocument(rawDocument)
         val parent = materializedDocument.pages.first { it.id == rawDocument.pages[0].id } as PermanentPage
@@ -303,7 +307,7 @@ class EditorEngineImplRealLayoutEngineSelectionDeleteIntegrationTest {
     @Test
     fun `T36e - parent 전체 선택 후 ExtendSelection Right 1회는 e_k+1 로 이어 늘린다`() {
         val multiLineEngine = newMultiLineEngine()
-        val multiLineEditorEngine = EditorEngineImpl(layoutEngine = multiLineEngine)
+        val multiLineEditorEngine = EditorEngineImpl(layoutEngine = multiLineEngine, pageTranslation = DefaultElementPageTranslation())
         val (rawDocument, paragraph) = LayoutEngineV2Fixtures.midParagraphBoundaryDocument()
         val materializedDocument = multiLineEngine.layoutDocument(rawDocument)
         val cursor = Cursor(paragraph.id, 5)
@@ -357,7 +361,8 @@ class EditorEngineImplRealLayoutEngineSelectionDeleteIntegrationTest {
             textMeasurement = MockTextMeasurement(),
             lineBreaker = MockSingleLineBreaker(singleLineHeight = 100_000L),
             cacheConfig = LayoutCacheConfig.default(),
-            formulaFonts = TestFormulaFonts
+            formulaFonts = TestFormulaFonts,
+            logger = NoOpLogger
         )
         editorEngine.rebindLayoutEngine(newLayoutEngine)
         val newGenDocument = newLayoutEngine.layoutDocument(rawDocument)

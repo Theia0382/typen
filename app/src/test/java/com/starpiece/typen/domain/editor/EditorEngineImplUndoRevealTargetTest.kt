@@ -27,6 +27,7 @@ import com.starpiece.typen.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.typen.domain.editor.fixtures.StubLayoutEngine
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
 
 /**
  * 단위 테스트 — [com.starpiece.typen.domain.editor.engine.UndoHistory.undo] / [com.starpiece.typen.domain.editor.engine.UndoHistory.redo] 가 [EditorResult.revealTarget]
@@ -49,7 +50,8 @@ class EditorEngineImplUndoRevealTargetTest {
         undoStack = DefaultUndoStack(bufferWindowMs = 0L)
         engine = EditorEngineImpl(
             layoutEngine = stubLayoutEngine,
-            undoStack = undoStack
+            undoStack = undoStack,
+            pageTranslation = DefaultElementPageTranslation()
         )
     }
 

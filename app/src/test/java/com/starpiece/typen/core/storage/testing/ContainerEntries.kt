@@ -9,7 +9,7 @@ import com.starpiece.typen.core.storage.serializer.typen.v3.TypenV3Entries
  */
 
 /** 페이지 [pageId] 의 획 원본 항목 이름. */
-fun strokesEntryName(pageId: PageId): String = TypenV3Entries.pageStrokes(pageId)
+fun strokesEntryName(pageId: PageId): String = TypenV3Entries().pageStrokes(pageId)
 
 /** manifest 에 적는 [bytes] 의 체크섬. */
-fun entryChecksum(bytes: ByteArray): String = TypenChecksum.of(bytes)
+fun entryChecksum(bytes: ByteArray): String = TypenChecksum().of(bytes)

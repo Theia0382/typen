@@ -120,7 +120,7 @@ import org.robolectric.annotation.Config
  * 프로덕션 분기 앵커(설계 근거 — 테스트 코드는 호출하지 않는다): `ViewportManager.kt` 의
  * `constrainTransform`(교차축 X 수렴 / pan 분기 · 주축 Y clamp)·`computeInitialTransform`·
  * `computeCumulativeContentHeightPx`(전 페이지 합), `TransformState.kt` 의 `computeFitScale`·
- * `centered`, `PageSurfaceGeometry.kt` 의 widthFit/heightFit min.
+ * `centered`, `ContainPlacement.kt` 의 widthFit/heightFit min.
  *
  * # 전제/오라클 비대칭
  *

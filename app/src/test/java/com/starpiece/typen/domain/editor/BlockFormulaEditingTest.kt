@@ -27,6 +27,7 @@ import com.starpiece.typen.domain.editor.engine.deleteFlowCharRange
 import com.starpiece.typen.domain.editor.engine.remapCursorAfterFlowRangeDeletion
 import com.starpiece.typen.domain.editor.fixtures.StubLayoutEngine
 import org.junit.Test
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
 
 /**
  * 블록 수식 문단 위의 편집 규칙 — 안의 입력 보내기 · 문단 나누기 · 한 글자 삭제 · 경계 병합 · 범위 접합(editor Spec §36 ·
@@ -81,7 +82,7 @@ class BlockFormulaEditingTest {
 
     private fun Document.shapes() = paragraphs().map { it.shape() }
 
-    private fun engine() = EditorEngineImpl(layoutEngine = StubLayoutEngine(), undoStack = DefaultUndoStack())
+    private fun engine() = EditorEngineImpl(layoutEngine = StubLayoutEngine(), undoStack = DefaultUndoStack(), pageTranslation = DefaultElementPageTranslation())
 
     private fun run(document: Document, cursor: Cursor, command: EditorCommand) =
         engine().execute(document, cursor, Selection.collapsed(cursor), command)
@@ -528,7 +529,7 @@ class BlockFormulaEditingTest {
         val b = block("frac(a, b)")
         val selection = Selection(Cursor(b.id, 0), Cursor(b.id, 1))
 
-        val result = EditorEngineImpl(layoutEngine = StubLayoutEngine(), undoStack = DefaultUndoStack(), formulaTypesetter = typesetter)
+        val result = EditorEngineImpl(layoutEngine = StubLayoutEngine(), undoStack = DefaultUndoStack(), formulaTypesetter = typesetter, pageTranslation = DefaultElementPageTranslation())
             .execute(documentOf(paragraph("앞"), b), selection.focus, selection, EditorCommand.ApplyTextFormat(TextFormatPatch(fontSize = 30)))
 
         assertThat(requests).containsExactly(FormulaRequest("frac(a, b)", FormulaDisplay.BLOCK, 30))

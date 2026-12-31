@@ -35,7 +35,7 @@ class FormulaFixtureReadTest {
     @Test
     fun `생성기의 수식 문서는 Import 검사를 통과하고 표준 읽기로 수식 run 을 그대로 연다`() {
         val file = fixtureFile()
-        TypenImportInspector.inspect(file)
+        DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs()).inspect(file)
 
         testTypenSerializer().open(file, OpenMode.EDIT).use { opened ->
             val paragraphs = (opened.document.pages.single() as PermanentPage).flow.paragraphs
@@ -59,7 +59,7 @@ class FormulaFixtureReadTest {
     @Test
     fun `생성기의 블록 수식 문서는 Import 검사를 통과하고 블록 수식 문단을 그대로 연다`() {
         val file = fixtureFile("formula-block.typen")
-        TypenImportInspector.inspect(file)
+        DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs()).inspect(file)
 
         testTypenSerializer().open(file, OpenMode.EDIT).use { opened ->
             val paragraphs = (opened.document.pages.single() as PermanentPage).flow.paragraphs

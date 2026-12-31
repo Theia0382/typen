@@ -13,10 +13,9 @@ import com.starpiece.typen.core.layout.PageFlowAxis
 import com.starpiece.typen.core.layout.TransformState
 import com.starpiece.typen.core.layout.ViewportAnchor
 import com.starpiece.typen.core.layout.model.PointPx
-import com.starpiece.typen.core.layout.pageLocalRectToContentPx
-import com.starpiece.typen.core.layout.pageLocalToContentPx
 import kotlin.math.max
 import kotlin.math.min
+import com.starpiece.typen.core.layout.model.RectPx
 
 /**
  * Viewport Manager
@@ -570,7 +569,7 @@ class ViewportManagerImpl(
      * 해상된 페이지 위에서 [anchor].[ViewportAnchor.point] 를 그 페이지 사각형으로
      * [PointEMU.clampTo] 한 뒤(페이지 밖 저장값 방어), **주축 성분만** 그 page 주축 길이에서 content 1 px
      * ([ANCHOR_MAIN_AXIS_END_INSET_PX] 의 EMU 환산) 안쪽까지로 다시 자른다. 그 다음
-     * [pageLocalToContentPx] 로 content pixel 화한다 — [pageLocalEmuToScreenPx] 의 page-local →
+     * [PointPx.fromPageLocal] 로 content pixel 화한다 — [pageLocalEmuToScreenPx] 의 page-local →
      * content 원점 가산 산식을 그대로 공유한다(DRY).
      *
      * 주축 끝 1 px 안쪽인 이유: 주축 끝 변의 점은 그 page 소속 띠의 반열린 끝(마지막 page 면 문서 주축 끝,
@@ -586,7 +585,7 @@ class ViewportManagerImpl(
      * @param dpi 매체 dpi.
      * @return 해상된 content pixel [PointPx], 또는 null(빈 [Document.pages]).
      *
-     * @see pageLocalToContentPx
+     * @see PointPx.Companion.fromPageLocal
      * @see PointEMU.clampTo
      */
     private fun anchorContentPointPx(document: Document, anchor: ViewportAnchor, dpi: Float): PointPx? {
@@ -605,7 +604,7 @@ class ViewportManagerImpl(
 
     /**
      * page-local EMU 좌표를 [pageId] 의 원점 위 content pixel 로 놓는다 — 원점을 [pageOriginContentPx]
-     * 로 찾고, 합성은 위치 계산 권위 [com.starpiece.typen.core.layout.pageLocalToContentPx] 에
+     * 로 찾고, 합성은 위치 계산 권위 [com.starpiece.typen.core.layout.model.PointPx.Companion.fromPageLocal] 에
      * 맡긴다. [pageLocalEmuToScreenPx] (pageId 키 overload) 의 1~2 단계이며, [anchorContentPointPx] 와
      * [pageLocalEmuToScreenPx] 가 이 산출점을 공유한다.
      *
@@ -619,7 +618,7 @@ class ViewportManagerImpl(
      */
     private fun pageLocalToContentPxOn(document: Document, pageId: PageId, point: PointEMU, dpi: Float): PointPx? {
         val origin = pageOriginContentPx(document, pageId, dpi) ?: return null
-        return pageLocalToContentPx(point, origin, dpi)
+        return PointPx.fromPageLocal(point, origin, dpi)
     }
 
     /**
@@ -732,7 +731,7 @@ class ViewportManagerImpl(
      * page-local EMU 사각형을 여백 밴드([TransformState.FOLLOW_EDGE_INSET_FACTOR] 만큼 각 축 양 끝을
      * 들여놓은 가시 영역) 안으로 축별 최소 이동으로 들여오는 [TransformState] 산출 (얇은 위임).
      *
-     * 사각형 px = 위치 계산 권위 [pageLocalRectToContentPx] 로 rectPageLocal 을 page 원점([pageOriginContentPx]
+     * 사각형 px = 위치 계산 권위 [RectPx.fromPageLocal] 로 rectPageLocal 을 page 원점([pageOriginContentPx]
      * 의 2D 값 — [forEachPageOrigin] SSoT 재사용) 위에 놓은 content px(page 치수 환산과 같은 dpi). 이를
      * [TransformState.bringRectIntoViewOffset] 에 viewport 크기 + [ViewportPivot.center] pivot 과 함께
      * 넘겨 축별 정렬 offset 을 얻는다. 두 축 모두 이미 여백 밴드 안이면 [currentTransform] 그대로,
@@ -753,7 +752,7 @@ class ViewportManagerImpl(
         if (viewportSize.width <= 0 || viewportSize.height <= 0) return currentTransform
         val origin = pageOriginContentPx(document, pageId, dpi) ?: return currentTransform
         val pivot = ViewportPivot.center(viewportSize)
-        val rectContentPx = pageLocalRectToContentPx(rectPageLocal, origin, dpi)
+        val rectContentPx = RectPx.fromPageLocal(rectPageLocal, origin, dpi)
         val (targetOffsetX, targetOffsetY) = currentTransform.bringRectIntoViewOffset(
             rectLeftPx = rectContentPx.left,
             rectTopPx = rectContentPx.top,

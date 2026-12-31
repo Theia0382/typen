@@ -50,6 +50,9 @@ import com.starpiece.typen.core.layout.testing.TestFormulaFonts
 import com.starpiece.typen.files.adapter.local.AndroidStorageFailureClassifier
 import com.starpiece.typen.testing.testFileManager
 import com.starpiece.typen.testing.testLibraryFiles
+import com.starpiece.typen.core.storage.serializer.typen.ContainerCodecs
+import com.starpiece.typen.core.storage.serializer.typen.DefaultFormatDetector
+import com.starpiece.typen.core.storage.serializer.typen.DefaultTypenImportInspector
 
 /**
  * 격상(promote) 산출 문서 × 실 저장 경로 결합 가드 — I-PP3 검증기 정합화와 자동 저장 재설계가
@@ -147,6 +150,8 @@ class AutoSaveOverflowPersistenceIntegrationTest : BaseTest() {
             recoverySnapshotStore = NoOpRecoverySnapshotStore,
             viewportAnchorStore = InMemoryViewportAnchorStore(),
             pageFlowAxisStore = InMemoryPageFlowAxisStore(),
+            formatDetector = DefaultFormatDetector(),
+            importInspector = DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs())
         )
     }
 
@@ -171,7 +176,7 @@ class AutoSaveOverflowPersistenceIntegrationTest : BaseTest() {
     private fun promotedOverflowDocument(): Pair<Document, PageId> {
         val engine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
-            lineBreaker = MockSingleLineBreaker(singleLineHeight = 50_000L), formulaFonts = TestFormulaFonts
+            lineBreaker = MockSingleLineBreaker(singleLineHeight = 50_000L), formulaFonts = TestFormulaFonts, logger = NoOpLogger
         )
         val (doc, parentPageId) = LayoutEngineV2Fixtures.overflowDocument()
         val laidOut = engine.layoutDocument(doc)

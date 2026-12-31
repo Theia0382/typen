@@ -22,6 +22,8 @@ import com.starpiece.typen.domain.editor.ExecutionOutcome
 import com.starpiece.typen.domain.editor.Selection
 import org.junit.Test
 import com.starpiece.typen.core.layout.testing.TestFormulaFonts
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  * [captureTextViewportAnchor] · [resolveTextViewportAnchor] — 페이지 명령 뒤 화면 유지의 내용 기준
@@ -44,9 +46,10 @@ class TextViewportAnchorResolutionTest {
         textMeasurement = MockTextMeasurement(),
         lineBreaker = MockSingleLineBreaker(singleLineHeight = 50_000L),
         cacheConfig = LayoutCacheConfig.default(),
-        formulaFonts = TestFormulaFonts
+        formulaFonts = TestFormulaFonts,
+        logger = NoOpLogger
     )
-    private val editorEngine = EditorEngineImpl(layoutEngine = layoutEngine)
+    private val editorEngine = EditorEngineImpl(layoutEngine = layoutEngine, pageTranslation = DefaultElementPageTranslation())
 
     /** owner(P1~P15 — 4 줄/장) 흐름 + 뒤에 다른 흐름 Q. 배치 완료 문서와 owner · Q 반환. */
     private fun laidOutDocument(): Triple<Document, PermanentPage, PermanentPage> {

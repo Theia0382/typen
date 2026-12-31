@@ -13,25 +13,19 @@ import java.io.ByteArrayOutputStream
  *
  * x · y 는 [StrokeLod] 의 원점 상대 EMU(`Int`), 차분의 기준은 직전 점(첫 점은 0). 되살린 좌표가 `Int` 범위를 넘으면 손상이다.
  */
-internal object StrokeLodCodec {
-
-    /** 항목 머리의 매직. */
-    const val MAGIC: String = "DNSL"
-
-    /** 점 하나의 최소 바이트 — Δx 1 · Δy 1 · 필압 1. */
-    private const val MIN_POINT_BYTES = 3
+internal class StrokeLodCodec(private val varInt: VarInt) {
 
     /** [lod] 의 payload. */
     fun encodePayload(lod: StrokeLod): ByteArray {
         val out = ByteArrayOutputStream()
-        VarInt.writeUnsigned(out, lod.size.toLong())
+        varInt.writeUnsigned(out, lod.size.toLong())
         var previousX = 0L
         var previousY = 0L
         for (i in 0 until lod.size) {
             val x = lod.x(i).toLong()
             val y = lod.y(i).toLong()
-            VarInt.writeSigned(out, x - previousX)
-            VarInt.writeSigned(out, y - previousY)
+            varInt.writeSigned(out, x - previousX)
+            varInt.writeSigned(out, y - previousY)
             out.write(lod.pressureStep(i))
             previousX = x
             previousY = y
@@ -66,5 +60,13 @@ internal object StrokeLodCodec {
         }
         if (!reader.atEnd) reader.corrupted("획 LOD 레코드 끝에 남는 바이트가 있습니다")
         return lods.restore(xs, ys, pressures)
+    }
+
+    companion object {
+        /** 항목 머리의 매직. */
+        const val MAGIC: String = "DNSL"
+
+        /** 점 하나의 최소 바이트 — Δx 1 · Δy 1 · 필압 1. */
+        private const val MIN_POINT_BYTES = 3
     }
 }

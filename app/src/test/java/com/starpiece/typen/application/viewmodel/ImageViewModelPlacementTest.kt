@@ -59,6 +59,10 @@ import com.starpiece.typen.core.document.body.MediaBodyKey
 import com.starpiece.typen.core.document.testing.mediaBytes
 import com.starpiece.typen.core.layout.testing.TestFormulaFonts
 import com.starpiece.typen.core.document.body.BodyKey
+import com.starpiece.typen.core.layout.DefaultElementPagePlacement
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
+import com.starpiece.typen.core.layout.crop.DefaultImageCropGeometry
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  * 이미지 배치 모드 — [ImageViewModel] 의 준비 · 고스트 · 확정 · 취소를 실 협력 객체로 결선해 잰다.
@@ -111,12 +115,14 @@ class ImageViewModelPlacementTest : BaseTest() {
             textMeasurement = MockTextMeasurement(),
             lineBreaker = MockSingleLineBreaker(),
             cacheConfig = LayoutCacheConfig.default(),
-            formulaFonts = TestFormulaFonts
+            formulaFonts = TestFormulaFonts,
+            logger = NoOpLogger
         )
         editorViewModel = EditorViewModel(
             editorEngine = EditorEngineImpl(
                 layoutEngine = layoutEngine,
-                undoStack = DefaultUndoStack(bufferWindowMs = 0L)
+                undoStack = DefaultUndoStack(bufferWindowMs = 0L),
+                pageTranslation = DefaultElementPageTranslation()
             ),
             initialDocument = a4AndA5Document(),
             initialBodies = TestBodies.store
@@ -127,7 +133,9 @@ class ImageViewModelPlacementTest : BaseTest() {
             editorViewModel = editorViewModel,
             contentResolver = contentResolver,
             imageIntake = intake,
-            imageLodEncoder = ImageLodEncoder { lodEncoder.encode(it) }
+            imageLodEncoder = ImageLodEncoder { lodEncoder.encode(it) },
+            placement = DefaultElementPagePlacement(),
+            cropGeometry = DefaultImageCropGeometry()
         )
     }
 
@@ -523,13 +531,15 @@ class ImageViewModelPlacementTest : BaseTest() {
     private fun imageViewModelOver(store: MemoryBodyStore): ImageViewModel = ImageViewModel(
         imageEngine = ImageEngineImpl(),
         editorViewModel = EditorViewModel(
-            editorEngine = EditorEngineImpl(layoutEngine = layoutEngine, undoStack = DefaultUndoStack(bufferWindowMs = 0L)),
+            editorEngine = EditorEngineImpl(layoutEngine = layoutEngine, undoStack = DefaultUndoStack(bufferWindowMs = 0L), pageTranslation = DefaultElementPageTranslation()),
             initialDocument = a4AndA5Document(),
             initialBodies = store
         ),
         contentResolver = contentResolver,
         imageIntake = intake,
-        imageLodEncoder = ImageLodEncoder { lodEncoder.encode(it) }
+        imageLodEncoder = ImageLodEncoder { lodEncoder.encode(it) },
+        placement = DefaultElementPagePlacement(),
+        cropGeometry = DefaultImageCropGeometry()
     )
 
     /** 이 ViewModel 로 준비를 시작하고 IO 홉 뒤 main 작업까지 끝날 때까지 main 루퍼를 돌린다. 완료 콜백 값을 돌려준다. */

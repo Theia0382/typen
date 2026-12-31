@@ -10,6 +10,8 @@ import com.starpiece.typen.core.layout.testing.MockSingleLineBreaker
 import com.starpiece.typen.core.layout.testing.MockTextMeasurement
 import org.junit.Test
 import com.starpiece.typen.core.layout.testing.TestFormulaFonts
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  * 오버플로 자식 [EphemeralPage] id 안정화가 커서 표시 페이지의 dangling 참조를 자동 해소하는지
@@ -33,13 +35,14 @@ class EphemeralIdCursorAbsorptionTest {
         textMeasurement = MockTextMeasurement(),
         lineBreaker = MockSingleLineBreaker(singleLineHeight = 50_000L),
         cacheConfig = LayoutCacheConfig.default(),
-        formulaFonts = TestFormulaFonts
+        formulaFonts = TestFormulaFonts,
+        logger = NoOpLogger
     )
 
     @Test
     fun `T-P2 - chain 길이 불변 InsertText 후 자식을 가리키던 커서 표시 페이지는 문서에 존속한다`() {
         val engine = newEngine()
-        val editorEngine = EditorEngineImpl(layoutEngine = engine)
+        val editorEngine = EditorEngineImpl(layoutEngine = engine, pageTranslation = DefaultElementPageTranslation())
 
         val (doc, pageId) = LayoutEngineV2Fixtures.overflowDocument()
 

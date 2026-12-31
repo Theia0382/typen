@@ -12,6 +12,7 @@ import com.starpiece.typen.core.layout.model.TextHitResult
 import com.starpiece.typen.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.typen.domain.editor.fixtures.StubLayoutEngine
 import org.junit.Test
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
 
 /**
  * 좌표 명령이 실은 해석 기준 문서([LayoutBasis])가 편집 엔진의 실행부까지 가는지 — 커서 이동([CursorTarget.Coordinate]),
@@ -52,7 +53,7 @@ class EditorEngineImplLayoutBasisTest {
             if (document === basisDocument) listOf(SelectionFragment(pageId, listOf(RectEMU(0, 0, 100, 100)))) else emptyList()
     }
 
-    private val engine = EditorEngineImpl(layoutEngine = layoutEngine, undoStack = DefaultUndoStack())
+    private val engine = EditorEngineImpl(layoutEngine = layoutEngine, undoStack = DefaultUndoStack(), pageTranslation = DefaultElementPageTranslation())
 
     private fun execute(command: EditorCommand): EditorResult =
         engine.execute(currentDocument, start, Selection.collapsed(start), command)

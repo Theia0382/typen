@@ -35,6 +35,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import com.starpiece.typen.core.layout.crop.DefaultImageCropGeometry
 
 /**
  * 2.7 컨테이너를 열 때 이미지 원본 키 · LOD 가 서는 방식 — 같은 항목 이름의 이미지들은 원본 키 하나를 공유하고, 디코드할 수
@@ -155,7 +156,7 @@ class ImageBodyOpenGuardTest : BaseTest() {
     private fun renderWithoutOriginal(element: ImageElement, target: RenderTarget): Bitmap {
         val bitmap = Bitmap.createBitmap(160, 160, Bitmap.Config.ARGB_8888)
         bitmap.eraseColor(Color.WHITE)
-        ImageRendererImpl(ImageBitmapCache())
+        ImageRendererImpl(ImageBitmapCache(), cropGeometry = DefaultImageCropGeometry())
             .render(Canvas(bitmap), element, RenderMediaContext(target = target, dpi = 160f, bodies = MemoryBodyStore()))
         return bitmap
     }

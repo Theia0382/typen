@@ -14,6 +14,7 @@ import com.starpiece.typen.core.layout.testing.MockTextMeasurement
 import org.junit.Assert.assertThrows
 import org.junit.Test
 import com.starpiece.typen.core.layout.testing.TestFormulaFonts
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  * LayoutEngineImpl — 퇴화 구성 강제 1줄 배치(layout-engine Spec §3.4 계약, D9=A)의 두 경계.
@@ -42,7 +43,8 @@ class LayoutEngineImplDegenerateProgressTest {
         textMeasurement = MockTextMeasurement(),
         lineBreaker = lineBreaker,
         cacheConfig = LayoutCacheConfig.default(),
-        formulaFonts = TestFormulaFonts
+        formulaFonts = TestFormulaFonts,
+        logger = NoOpLogger
     )
 
     // ============================================================

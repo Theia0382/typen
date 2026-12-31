@@ -10,8 +10,9 @@ import org.junit.Test
  *
  * # 왜 소스 텍스트 게이트인가
  *
- * `LayoutEngineImpl` 생성자의 `logger` 파라미터는 기본값 `NoOpLogger` 를 가지므로, 결선에서 `logger` 인자를 빠뜨려도
- * 컴파일 · 기동 모두 성공한다 — "함수는 옳은데 배선을 빠뜨린" 결함이 다른 모든 스위트를 통과한다. 레이아웃 엔진 안의
+ * `LayoutEngineImpl` 생성자의 `logger` 파라미터는 기본값이 없어 빠뜨리면 컴파일되지 않지만, 결선이 DI 의 `Logger` 대신
+ * `NoOpLogger` 같은 다른 값을 넘겨도 컴파일 · 기동 모두 성공한다 — "함수는 옳은데 배선을 잘못 이은" 결함이 다른 모든 스위트를
+ * 통과한다. 레이아웃 엔진 안의
  * 이음매 불일치 감지(`I-LE3`) 자체는 단위 오라클(`LayoutEngineImplSeamMismatchLoggingTest`)이 `logger` 를 직접 주입해
  * 봉인하지만, 앱 조립이 그 `logger` 를 넘기는지는 어느 값 오라클도 덮지 않는다. 그 공백을 세 결선 지점의 구조적 정규식으로
  * 메운다:
@@ -43,8 +44,8 @@ class LayoutEngineLoggerWiringSourceGateTest {
         ).that(block).isNotNull()
 
         assertWithMessage(
-            "LayoutEngineImpl 호출의 logger 인자가 조립 함수의 logger 에 결선돼 있지 않다 — 인자가 생략되면 기본값" +
-                " NoOpLogger 로 조용히 퇴화해도 컴파일 · 기동 모두 성공한다 — 실제 블록=$block"
+            "LayoutEngineImpl 호출의 logger 인자가 조립 함수의 logger 에 결선돼 있지 않다 — 다른 값(NoOpLogger 등)을" +
+                " 넘겨 로그가 조용히 사라져도 컴파일 · 기동 모두 성공한다 — 실제 블록=$block"
         ).that(block).containsMatch(LOGGER_FORWARD.pattern)
     }
 

@@ -27,6 +27,7 @@ import com.starpiece.typen.core.layout.testing.RegistryLineBreaker
 import com.starpiece.typen.core.layout.testing.segmentedLineLayout
 import org.junit.Test
 import com.starpiece.typen.core.layout.testing.TestFormulaFonts
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  *   — `LayoutEngineImpl.resolveCaretPosition` /
@@ -73,14 +74,16 @@ class LayoutEngineImplCursorQueryTest {
         textMeasurement = MockTextMeasurement(),
         lineBreaker = MockSingleLineBreaker(),
         cacheConfig = LayoutCacheConfig.default(),
-        formulaFonts = TestFormulaFonts
+        formulaFonts = TestFormulaFonts,
+        logger = NoOpLogger
     )
 
     private fun newEngineWithMultiLine(linesPerParagraph: Int): LayoutEngineImpl = LayoutEngineImpl(
         textMeasurement = MockTextMeasurement(),
         lineBreaker = MockMultiLineBreaker(linesPerParagraph = linesPerParagraph),
         cacheConfig = LayoutCacheConfig.default(),
-        formulaFonts = TestFormulaFonts
+        formulaFonts = TestFormulaFonts,
+        logger = NoOpLogger
     )
 
     private fun runWith(text: String): Run = Run(
@@ -651,7 +654,8 @@ class LayoutEngineImplCursorQueryTest {
             textMeasurement = MockTextMeasurement(),
             lineBreaker = breaker,
             cacheConfig = LayoutCacheConfig.default(),
-            formulaFonts = TestFormulaFonts
+            formulaFonts = TestFormulaFonts,
+            logger = NoOpLogger
         )
 
         val upstream = engine.resolveCaretPosition(document, paragraph.id, 4, CursorAffinity.Upstream)
@@ -698,7 +702,8 @@ class LayoutEngineImplCursorQueryTest {
             textMeasurement = MockTextMeasurement(),
             lineBreaker = breaker,
             cacheConfig = LayoutCacheConfig.default(),
-            formulaFonts = TestFormulaFonts
+            formulaFonts = TestFormulaFonts,
+            logger = NoOpLogger
         )
 
         val upstream = engine.resolveCaretPosition(document, paragraph.id, 1, CursorAffinity.Upstream)

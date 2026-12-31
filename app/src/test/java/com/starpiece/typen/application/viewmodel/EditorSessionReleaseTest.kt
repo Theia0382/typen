@@ -47,6 +47,7 @@ import java.io.ByteArrayOutputStream
 import java.io.FileOutputStream
 import com.starpiece.typen.core.document.body.BodyKey
 import com.starpiece.typen.core.document.body.ArrayStrokeLod
+import com.starpiece.typen.core.layout.DefaultElementPageTranslation
 
 /**
  * 편집 세션의 수명 — ViewModel 정리는 설치된 저장소의 보유를 닫고, 화면 이탈 때 예약한 flush 는 그 뒤에 시작해도 예약 보유로
@@ -179,7 +180,7 @@ class EditorSessionReleaseTest {
         val factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T = EditorViewModel(
-                editorEngine = EditorEngineImpl(layoutEngine = StubLayoutEngine()),
+                editorEngine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), pageTranslation = DefaultElementPageTranslation()),
                 initialDocument = session.document,
                 initialBodies = session.bodies,
                 autoSaveDeps = AutoSaveDeps(

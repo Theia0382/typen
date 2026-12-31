@@ -31,6 +31,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.ByteArrayOutputStream
 import com.starpiece.typen.core.document.body.BodyKeyInterner
+import com.starpiece.typen.core.layout.crop.DefaultImageCropGeometry
 
 /**
  * 화면 매체의 원본 이미지는 그리기 자리에서 디코드하지 않는다 — [ImageRendererImpl] 은 원본 비트맵이 준비되기 전이면 LOD 를
@@ -48,7 +49,7 @@ class ImageRendererImplScreenOriginalTest : BaseTest() {
     private val dpi = 160f
     private val dispatcher = StandardTestDispatcher()
     private val cache = ImageBitmapCache(dispatcher)
-    private val renderer = ImageRendererImpl(imageBitmapCache = cache)
+    private val renderer = ImageRendererImpl(imageBitmapCache = cache, cropGeometry = DefaultImageCropGeometry())
 
     /**
      * 앞 세션 해제 테스트의 다음 세션 표지 — 캐시는 지금 세션 표지를 약한 참조로 쥐어 수거된 표지를 "지금 세션 없음"(해제가

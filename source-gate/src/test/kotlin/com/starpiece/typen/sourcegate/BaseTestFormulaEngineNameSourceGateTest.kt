@@ -24,7 +24,7 @@ class BaseTestFormulaEngineNameSourceGateTest {
         val simpleName = engineClass.substringAfterLast('.')
         val declaring = sources.mainKotlin().map { stripKotlinComments(it.readText()) }.filter { code ->
             Regex("""(?m)^package ${Regex.escape(packageName)}\s*$""").containsMatchIn(code) &&
-                Regex("""(?m)^(?:internal )?object $simpleName\b""").containsMatchIn(code)
+                Regex("""(?m)^(?:internal )?(?:object|class) $simpleName\b""").containsMatchIn(code)
         }
 
         assertWithMessage("$engineClass 를 선언한 main 파일").that(declaring).hasSize(1)
