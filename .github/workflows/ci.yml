@@ -48,15 +48,19 @@ concurrency:
 #   — build 는 cargoBuildAndroidDebug 의 출력, unit-test 는 단위 테스트 작업의 결과 XML(그 작업은 cargoBuildHost · cargoTestHost
 #   에 의존한다 — app/build.gradle.kts · build-logic 의 useFormulaEngine)
 #
-# 시간 제한 — Gradle 캐시가 하나도 없는 실행도 끝나야 한다(그 실행이 끝나야 캐시가 저장된다). 그 실행의 runner 실측(이미지를
-# 처음부터 빌드 · Rust 의존 크레이트까지 처음부터): unit-test 단계 12분 56초(이미지 약 1분 + Gradle 11분 46초), build 단계 7분 46초
-# (이미지 약 1분 30초 + Gradle 6분 14초). 단계 제한은 그 실측의 1.5 ~ 3배 안에 둔다 — 벗어나면 고친다. 테스트가 멈춰 단계가 끊겨도
-# 결과 · 저장 단계가 돌도록 job 제한을 단계 제한보다 길게 둔다.
+# 시간 제한 — 단계 제한은 캐시가 하나도 없는 실행과 캐시가 있는 실행 둘 다의 실측의 1.5 ~ 3배 안에 둔다 — 벗어나면 고친다. 둘을
+# 함께 만족할 수 없으면(캐시 있는 실행이 캐시 없는 실행의 절반보다 짧으면) 캐시 없는 실행의 1.5배 이상으로 둔다 — 그 실행이 끝나야
+# 캐시가 저장된다. runner 실측(이미지는 실행마다 처음부터 빌드):
+# - 캐시 없음(Gradle · Rust 캐시 모두 없음 · Rust 의존 크레이트까지 처음부터): unit-test 단계 12분 56초(이미지 약 1분 + Gradle
+#   11분 46초), build 단계 7분 46초(이미지 약 1분 30초 + Gradle 6분 14초) · 8분 2초
+# - 캐시 있음(Gradle · Rust 캐시 모두 되살림): unit-test 단계 8분 45초, build 단계 3분 45초
+# → unit-test 25분(캐시 없음의 1.9배 · 있음의 2.9배), build 13분(캐시 없음의 1.6 ~ 1.7배 — 캐시 있음의 3배는 그보다 짧다).
+# 테스트가 멈춰 단계가 끊겨도 결과 · 저장 단계가 돌도록 job 제한을 단계 제한보다 길게 둔다.
 
 jobs:
   build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 18
     steps:
       - &checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -109,7 +113,7 @@ jobs:
 
       - name: 빌드 · 계측 테스트 컴파일
         id: gradle
-        timeout-minutes: 20
+        timeout-minutes: 13
         run: TYPEN_DEV_ENV_CACHE="$HOME/.cache/typen-dev-env" tools/dev-env/run.sh ./gradlew assembleDebug compileDebugAndroidTestKotlin
 
       - name: Gradle 캐시 저장
@@ -129,7 +133,7 @@ jobs:
 
   unit-test:
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 30
     steps:
       - *checkout
       - *cache-keys
@@ -155,7 +159,7 @@ jobs:
 
       - name: 단위 테스트
         id: gradle
-        timeout-minutes: 30
+        timeout-minutes: 25
         # 한 모듈의 테스트가 실패해도 나머지 모듈까지 돌려 실패를 한 번에 본다
         run: TYPEN_DEV_ENV_TARGET=test TYPEN_DEV_ENV_CACHE="$HOME/.cache/typen-dev-env" tools/dev-env/run.sh ./gradlew --continue test
 
