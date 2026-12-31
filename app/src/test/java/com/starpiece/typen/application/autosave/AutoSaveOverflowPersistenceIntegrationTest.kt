@@ -8,7 +8,7 @@ import com.starpiece.typen.core.layout.testing.LayoutEngineV2Fixtures
 import com.starpiece.typen.core.layout.testing.MockSingleLineBreaker
 import com.starpiece.typen.core.layout.testing.MockTextMeasurement
 import com.starpiece.typen.core.layout.testing.PromotionFixtures
-import com.starpiece.typen.core.storage.file.LocalFileManager
+import com.starpiece.typen.files.adapter.local.LocalFileManager
 import com.starpiece.typen.core.storage.repository.LocalDocumentRepository
 import com.starpiece.typen.core.storage.testing.testTypenSerializer
 import com.starpiece.typen.core.testing.BaseTest
@@ -47,6 +47,9 @@ import com.starpiece.typen.generate
 import com.starpiece.typen.core.document.body.BodyLookup
 import com.starpiece.typen.platform.logging.api.NoOpLogger
 import com.starpiece.typen.core.layout.testing.TestFormulaFonts
+import com.starpiece.typen.files.adapter.local.AndroidStorageFailureClassifier
+import com.starpiece.typen.testing.testFileManager
+import com.starpiece.typen.testing.testLibraryFiles
 
 /**
  * 격상(promote) 산출 문서 × 실 저장 경로 결합 가드 — I-PP3 검증기 정합화와 자동 저장 재설계가
@@ -97,7 +100,7 @@ class AutoSaveOverflowPersistenceIntegrationTest : BaseTest() {
         }
 
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        fileManager = LocalFileManager(context)
+        fileManager = testFileManager(context)
         val typenSerializer = testTypenSerializer()
         documentRepository = LocalDocumentRepository(fileManager, typenSerializer)
 
@@ -106,7 +109,7 @@ class AutoSaveOverflowPersistenceIntegrationTest : BaseTest() {
             ignoreUnknownKeys = true
             encodeDefaults = true
         }
-        val baseDir = File(fileManager.getDefaultDirectory()).apply { mkdirs() }
+        val baseDir = File(testLibraryFiles().getDefaultDirectory()).apply { mkdirs() }
         val indexStore = LibraryIndexStore(
             fileManager = fileManager,
             json = json,
@@ -122,6 +125,8 @@ class AutoSaveOverflowPersistenceIntegrationTest : BaseTest() {
 
         libraryRepository = LocalLibraryRepository(
             fileManager = fileManager,
+            libraryFiles = testLibraryFiles(),
+            failureClassifier = AndroidStorageFailureClassifier(),
             documentRepository = documentRepository,
             indexStore = indexStore,
             applicationScope = applicationScope,

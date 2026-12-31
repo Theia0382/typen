@@ -7,14 +7,16 @@ import com.starpiece.typen.core.document.repository.DocumentRepository
 import com.starpiece.typen.core.document.repository.OpenedDocument
 import com.starpiece.typen.core.document.validation.DocumentValidator
 import com.starpiece.typen.core.document.exception.DeserializationException
+import com.starpiece.typen.core.document.exception.DocumentException
 import com.starpiece.typen.core.document.exception.FileNotFoundException
 import com.starpiece.typen.core.document.exception.InsufficientStorageException
 import com.starpiece.typen.core.document.exception.InvalidDocumentException
 import com.starpiece.typen.core.document.exception.IOException
 import com.starpiece.typen.core.document.exception.SerializationException
-import com.starpiece.typen.core.storage.file.FileManager
 import com.starpiece.typen.core.storage.serializer.DocumentSerializer
 import com.starpiece.typen.core.storage.serializer.OpenMode
+import com.starpiece.typen.files.FileManager
+import com.starpiece.typen.files.FileOperationException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -24,6 +26,8 @@ import kotlinx.coroutines.withContext
  *
  * Android 로컬 파일 시스템을 사용한 문서 저장소 구현입니다.
  * 쓰기는 FileManager 의 원자 쓰기 스트림에 직렬화하고, 읽기는 파일을 직렬화기에 넘겨 임의 접근으로 연다.
+ * 파일 연산의 실패([FileOperationException])는 [DocumentException.fromFileFailure] 로 문서 예외로 바꿔 내보낸다 — writer ·
+ * reader 콜백이 던진 문서 예외는 파일 연산을 그대로 지나와 그대로 나간다.
  *
  * # 책임
  * - `.typen` 컨테이너(ZIP) 대상 CRUD 연산 (createDocument / openDocument / openForOperation / saveDocument /
@@ -131,6 +135,8 @@ class LocalDocumentRepository(
  fileManager.readFile(path) { file ->
  serializer.open(file, mode).also { opened = it }
  }
+ } catch (e: FileOperationException) {
+ throw DocumentException.fromFileFailure(e)
  } catch (e: DeserializationException) {
  throw e
  } catch (e: FileNotFoundException) {
@@ -226,6 +232,9 @@ class LocalDocumentRepository(
  fileManager.writeAtomic(path) { output ->
  serializer.serialize(document, origins, output)
  }
+ } catch (e: FileOperationException) {
+ // 원자 쓰기 포트는 쓰기 · 동기화 실패를 공간 부족 · 입출력 실패로 분류해 내보낸다(ADR-0190) — 문서 예외로 바꾼다
+ throw DocumentException.fromFileFailure(e)
  } catch (e: SerializationException) {
  throw e
  } catch (e: InsufficientStorageException) {
@@ -233,8 +242,7 @@ class LocalDocumentRepository(
  } catch (e: IOException) {
  throw e
  } catch (e: java.io.IOException) {
- // 원자 쓰기 포트는 쓰기 · 동기화 실패를 도메인 예외로 분류해 내보낸다(ADR-0190) —
- // 이 갈래는 그 계약 밖의 포트 구현에 대한 방어다. 입출력 실패는 직렬화 오류가 아니다.
+ // 이 갈래는 원자 쓰기 포트의 계약 밖 구현에 대한 방어다. 입출력 실패는 직렬화 오류가 아니다.
  throw IOException("Failed to write document: $path", e)
  } catch (e: CancellationException) {
  throw e
@@ -278,7 +286,11 @@ class LocalDocumentRepository(
  }
 
  // 파일 삭제
+ try {
  fileManager.deleteFile(path)
+ } catch (e: FileOperationException) {
+ throw DocumentException.fromFileFailure(e)
+ }
 
  } catch (e: CancellationException) {
  throw e

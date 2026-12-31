@@ -1,4 +1,4 @@
-package com.starpiece.typen.core.storage.file
+package com.starpiece.typen.files.adapter.local
 
 import android.content.Context
 import android.system.ErrnoException
@@ -6,9 +6,7 @@ import android.system.OsConstants
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.core.document.exception.FileNotFoundException as DomainFileNotFoundException
-import com.starpiece.typen.core.document.exception.IOException as DomainIOException
-import com.starpiece.typen.core.document.exception.InsufficientStorageException
+import com.starpiece.typen.files.FileOperationException
 import com.starpiece.typen.core.testing.BaseTest
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -24,6 +22,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import com.starpiece.typen.testing.testFileManager
 
 /**
  * LocalFileManager 단위 테스트
@@ -33,10 +32,10 @@ import java.util.concurrent.atomic.AtomicBoolean
  * 2. readFile(path) — 정상 + 예외 흐름 (4)
  * 3. 회귀 — cacheDir 디렉토리 자동 생성 (1)
  * 4. LFM-AT-7 — 원자 쓰기 중 동시 읽기는 구값 전체 또는 신값 전체만 본다 (1)
- * 5. baseDir 정책 — 앱 전용 내부 저장소 `filesDir/library` (1)
  * 6. T-D7-1 — fsync 내구성 소스 게이트 (1 — fsync 의 실제 효과는 JVM 에서 관측할 수 없어
  *    실기기가 1차 근거, 내구성 계약은 ADR-0047)
  * 7. 쓰기 · 동기화 단계 실패의 분류 — errno 상수 전제 + 공간 부족 · 그 밖 입출력 실패 · 이동 실패 (6)
+ * 8. moveReplacing — 목적지 원자 교체 · 이동 실패 분류 (2)
  *
  * # Mock 전략
  * - Robolectric: 실제 cacheDir / external dir 가 임시 디렉토리에 매핑됨
@@ -45,7 +44,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * - writeAtomic 의 OutputStream 은 콜백 종료 후 close되어야 함 → use 블록 자동 close 의존 (readFile 은 스트림을 열지 않고 파일을 넘긴다)
  *
  * @see LocalFileManager
- * @see FileManager
+ * @see com.starpiece.typen.files.FileManager
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE)
@@ -71,7 +70,7 @@ class LocalFileManagerTest : BaseTest() {
  }
 
  realContext = ApplicationProvider.getApplicationContext()
- realFileManager = LocalFileManager(realContext)
+ realFileManager = testFileManager(realContext)
 
  // 매 테스트마다 격리된 작업 디렉토리
  workDir = File(realContext.cacheDir, "test-work-${System.nanoTime()}").apply {
@@ -220,9 +219,9 @@ class LocalFileManagerTest : BaseTest() {
  assertThat(result).isEqualTo(payload)
  }
 
- /** T10: 파일 없음 — DomainFileNotFoundException */
+ /** T10: 파일 없음 — FileOperationException.NotFound */
  @Test
- fun readFile_path_fileNotExists_throwsFileNotFoundException() = runTest {
+ fun readFile_path_fileNotExists_throwsNotFound() = runTest {
  val missing = File(workDir, "missing.bin").absolutePath
 
  var thrown: Throwable? = null
@@ -232,7 +231,7 @@ class LocalFileManagerTest : BaseTest() {
  thrown = e
  }
 
- assertThat(thrown).isInstanceOf(DomainFileNotFoundException::class.java)
+ assertThat(thrown).isInstanceOf(FileOperationException.NotFound::class.java)
  }
 
  /** T11: reader 콜백 예외 — 그대로 전파 */
@@ -400,41 +399,12 @@ class LocalFileManagerTest : BaseTest() {
  }
 
  // -----------------------------------------------------------------
- // LFM-1: baseDir 정책 검증 — 앱 전용 내부 저장소
- // -----------------------------------------------------------------
-
- /**
- * LFM-1: getDefaultDirectory 가 앱 전용 내부 저장소 경로(`filesDir/library`)를 반환한다.
- *
- * 외부 저장소 경로(`getExternalFilesDir(DOCUMENTS)/Typen` · `Android/data`)는 쓰지 않는다.
- */
- @Test
- fun getDefaultDirectory_returnsInternalLibraryPath_D4() {
- val baseDirPath = realFileManager.getDefaultDirectory()
- val expectedRoot = realContext.filesDir.absolutePath
-
- // baseDir 가 filesDir 하위에 위치 (외부 저장소 미사용)
- assertThat(baseDirPath).startsWith(expectedRoot)
-
- // baseDir 의 마지막 segment 가 "library"
- assertThat(File(baseDirPath).name).isEqualTo("library")
-
- // 외부 저장소 경로 패턴 ("Documents/Typen") 미포함
- assertThat(baseDirPath).doesNotContain("Documents/Typen")
- assertThat(baseDirPath).doesNotContain("Android/data")
-
- // 디렉토리 자동 생성됨 (lazy by 호출 시 mkdirs)
- assertThat(File(baseDirPath).exists()).isTrue()
- assertThat(File(baseDirPath).isDirectory).isTrue()
- }
-
- // -----------------------------------------------------------------
  // T-D7-1: fsync 내구성 소스 게이트 (내구성 계약 ADR-0047)
  // -----------------------------------------------------------------
 
  /**
  * T-D7-1: `writeAtomic` 의 tmp write `use` 블록 안에서 `os.fd.sync()` 가
- * `writer(os)` 뒤·move(`moveAtomically`) 앞에 존재하는지를 소스 텍스트로 검사한다.
+ * `writer(os)` 뒤·move(`replaceAtomically`) 앞에 존재하는지를 소스 텍스트로 검사한다.
  *
  * # 왜 소스 텍스트 게이트인가 (JVM 자동 검증 불가)
  *
@@ -499,10 +469,10 @@ class LocalFileManagerTest : BaseTest() {
  assertWithMessage("use 블록의 닫는 중괄호를 찾지 못했다(중괄호 불균형)")
  .that(useBlockEnd).isGreaterThan(-1)
 
- val moveMatch = Regex("(?m)^[ \\t]*moveAtomically\\(tmp, targetFile\\)")
+ val moveMatch = Regex("(?m)^[ \\t]*replaceAtomically\\(tmp, targetFile\\)")
  .find(source, useBlockEnd)
  assertWithMessage(
- "moveAtomically(tmp, targetFile) 의 실제 호출(라인 선두, 주석·인용문 제외)을" +
+ "replaceAtomically(tmp, targetFile) 의 실제 호출(라인 선두, 주석·인용문 제외)을" +
  " 찾지 못했다"
  ).that(moveMatch).isNotNull()
  val moveCall = moveMatch!!.range.first
@@ -513,14 +483,14 @@ class LocalFileManagerTest : BaseTest() {
  .that(fdSync).isGreaterThan(writerCall)
  assertWithMessage("os.fd.sync() 가 use 블록이 닫히기 전(자동 close 전)에 없다 — 블록 밖 sync 는 이미 close 된 FD 에 대한 호출이라 무의미하다")
  .that(fdSync).isLessThan(useBlockEnd)
- assertWithMessage("os.fd.sync() 가 moveAtomically 호출보다 뒤에 있다 — rename 전 내용 내구성 확정이라는 순서 계약(ADR-0047) 위반")
+ assertWithMessage("os.fd.sync() 가 replaceAtomically 호출보다 뒤에 있다 — rename 전 내용 내구성 확정이라는 순서 계약(ADR-0047) 위반")
  .that(moveCall).isGreaterThan(fdSync)
  }
 
  // -----------------------------------------------------------------
  // 쓰기 · 동기화 단계 실패의 분류 (ADR-0190)
  //   writer 가 던진 표준 입출력 예외는 원형으로 새지 않고, 공간 부족이면
- //   InsufficientStorageException, 그 밖이면 도메인 IOException 으로 분류된다.
+ //   FileOperationException.NoSpace, 그 밖이면 FileOperationException.Failed 으로 분류된다.
  // -----------------------------------------------------------------
 
  /**
@@ -537,69 +507,104 @@ class LocalFileManagerTest : BaseTest() {
  assertThat(setOf(OsConstants.ENOSPC, OsConstants.EDQUOT, OsConstants.EIO)).hasSize(3)
  }
 
- /** G-W1: errno 가 ENOSPC 인 쓰기 실패 → InsufficientStorageException, 목적지 미생성 · tmp 정리 */
+ /** G-W1: errno 가 ENOSPC 인 쓰기 실패 → FileOperationException.NoSpace, 목적지 미생성 · tmp 정리 */
  @Test
- fun writeAtomic_writerThrowsErrnoNoSpace_classifiedAsInsufficientStorage() = runTest {
+ fun writeAtomic_writerThrowsErrnoNoSpace_classifiedAsNoSpace() = runTest {
  val target = File(filesWorkDir, "nospace.typen")
  val original = java.io.IOException("write failed", ErrnoException("write", OsConstants.ENOSPC))
 
  val thrown = captureWriteFailure(target) { throw original }
 
- assertThat(thrown).isInstanceOf(InsufficientStorageException::class.java)
+ assertThat(thrown).isInstanceOf(FileOperationException.NoSpace::class.java)
  assertThat(causeChain(thrown).map { it.message }).contains("write failed")
  assertThat(target.exists()).isFalse()
  assertThat(remainingTmpFiles()).isEmpty()
  }
 
- /** G-W1 대조 leg: errno 가 EIO 인 쓰기 실패 → 도메인 IOException (errno 갈래의 판별력) */
+ /** G-W1 대조 leg: errno 가 EIO 인 쓰기 실패 → FileOperationException.Failed (errno 갈래의 판별력) */
  @Test
- fun writeAtomic_writerThrowsErrnoIo_classifiedAsDomainIoException() = runTest {
+ fun writeAtomic_writerThrowsErrnoIo_classifiedAsFailed() = runTest {
  val target = File(filesWorkDir, "eio.typen")
 
  val thrown = captureWriteFailure(target) {
  throw java.io.IOException("write failed", ErrnoException("write", OsConstants.EIO))
  }
 
- assertThat(thrown).isInstanceOf(DomainIOException::class.java)
+ assertThat(thrown).isInstanceOf(FileOperationException.Failed::class.java)
  assertThat(target.exists()).isFalse()
  }
 
- /** G-W2: errno 원인 없이 메시지 토큰만 있는 공간 부족 → InsufficientStorageException */
+ /** G-W2: errno 원인 없이 메시지 토큰만 있는 공간 부족 → FileOperationException.NoSpace */
  @Test
- fun writeAtomic_writerThrowsNoSpaceMessageToken_classifiedAsInsufficientStorage() = runTest {
+ fun writeAtomic_writerThrowsNoSpaceMessageToken_classifiedAsNoSpace() = runTest {
  val target = File(filesWorkDir, "token.typen")
 
  val thrown = captureWriteFailure(target) {
  throw java.io.IOException("write failed: ENOSPC (No space left on device)")
  }
 
- assertThat(thrown).isInstanceOf(InsufficientStorageException::class.java)
+ assertThat(thrown).isInstanceOf(FileOperationException.NoSpace::class.java)
  assertThat(target.exists()).isFalse()
  }
 
- /** G-W3: 공간 부족이 아닌 쓰기 실패 → 도메인 IOException, 원인 보존 */
+ /** G-W3: 공간 부족이 아닌 쓰기 실패 → FileOperationException.Failed, 원인 보존 */
  @Test
- fun writeAtomic_writerThrowsPlainIoException_classifiedAsDomainIoExceptionPreservingCause() = runTest {
+ fun writeAtomic_writerThrowsPlainIoException_classifiedAsFailedPreservingCause() = runTest {
  val target = File(filesWorkDir, "plain.typen")
 
  val thrown = captureWriteFailure(target) { throw java.io.IOException("disk error") }
 
- assertThat(thrown).isInstanceOf(DomainIOException::class.java)
+ assertThat(thrown).isInstanceOf(FileOperationException.Failed::class.java)
  assertThat(causeChain(thrown).map { it.message }).contains("disk error")
  assertThat(target.exists()).isFalse()
  assertThat(remainingTmpFiles()).isEmpty()
  }
 
- /** G-W3 대조 leg: 이동 단계 실패(목적지가 비어 있지 않은 디렉터리) → 도메인 IOException */
+ /** G-W3 대조 leg: 이동 단계 실패(목적지가 비어 있지 않은 디렉터리) → FileOperationException.Failed */
  @Test
- fun writeAtomic_moveFails_classifiedAsDomainIoException() = runTest {
+ fun writeAtomic_moveFails_classifiedAsFailed() = runTest {
  val target = File(filesWorkDir, "occupied").apply { mkdirs() }
  File(target, "child").writeText("x")
 
  val thrown = captureWriteFailure(target) { os -> os.write("content".toByteArray(Charsets.UTF_8)) }
 
- assertThat(thrown).isInstanceOf(DomainIOException::class.java)
+ assertThat(thrown).isInstanceOf(FileOperationException.Failed::class.java)
  assertThat(remainingTmpFiles()).isEmpty()
+ }
+
+ // -----------------------------------------------------------------
+ // M1 · M2: moveReplacing — 목적지 원자 교체
+ // -----------------------------------------------------------------
+
+ /** M1: 기존 목적지를 원본 내용으로 교체하고 원본 자리는 비운다 */
+ @Test
+ fun moveReplacing_replacesExistingTargetAndConsumesSource() = runTest {
+ val src = File(workDir, "thumb.tmp").apply { writeText("new") }
+ val dst = File(workDir, "thumb.webp").apply { writeText("old") }
+
+ realFileManager.moveReplacing(src, dst)
+
+ assertThat(dst.readText()).isEqualTo("new")
+ assertThat(src.exists()).isFalse()
+ }
+
+ /** M2 (M1 의 대조): 목적지가 비어 있지 않은 디렉터리면 이동 실패 → FileOperationException.Failed, 원인 보존 · 원본 유지 */
+ @Test
+ fun moveReplacing_targetIsNonEmptyDirectory_failedPreservingCause() = runTest {
+ val src = File(workDir, "thumb.tmp").apply { writeText("new") }
+ val dst = File(workDir, "occupied").apply { mkdirs() }
+ File(dst, "child").writeText("x")
+
+ var thrown: Throwable? = null
+ try {
+ realFileManager.moveReplacing(src, dst)
+ } catch (e: Throwable) {
+ thrown = e
+ }
+
+ assertThat(thrown).isInstanceOf(FileOperationException.Failed::class.java)
+ assertThat(causeChain(thrown!!).drop(1).any { it is java.io.IOException }).isTrue()
+ assertThat(src.readText()).isEqualTo("new")
  }
 
  private suspend fun captureWriteFailure(target: File, writer: (OutputStream) -> Unit): Throwable {
@@ -648,6 +653,6 @@ class LocalFileManagerTest : BaseTest() {
  private const val OBSERVE_AWAIT_MS = 5_000L
 
  private const val LOCAL_FILE_MANAGER_SOURCE_PATH =
- "src/main/java/com/starpiece/typen/core/storage/file/LocalFileManager.kt"
+ "src/main/java/com/starpiece/typen/files/adapter/local/LocalFileManager.kt"
  }
 }

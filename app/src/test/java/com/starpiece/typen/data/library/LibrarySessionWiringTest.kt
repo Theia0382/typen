@@ -2,8 +2,8 @@ package com.starpiece.typen.data.library
 
 import com.starpiece.typen.core.document.format.MediaFormat
 import com.starpiece.typen.core.document.testing.createPermanentPage
-import com.starpiece.typen.core.storage.file.FileManager
-import com.starpiece.typen.core.storage.file.LocalFileManager
+import com.starpiece.typen.files.FileManager
+import com.starpiece.typen.files.adapter.local.LocalFileManager
 import com.starpiece.typen.core.storage.repository.LocalDocumentRepository
 import com.starpiece.typen.core.storage.serializer.typen.TypenDocumentSerializer
 import com.starpiece.typen.core.storage.serializer.typen.TypenFormat
@@ -86,6 +86,11 @@ import java.io.OutputStream
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicReference
 import java.util.zip.ZipFile
+import com.starpiece.typen.files.adapter.local.AndroidStorageFailureClassifier
+import com.starpiece.typen.testing.testFileManager
+import com.starpiece.typen.testing.testLibraryFiles
+import com.starpiece.typen.files.FileOperationException
+import kotlinx.coroutines.CoroutineExceptionHandler
 
 /**
  * Library 저장소 · 복구 저장소가 편집 세션 저장소(3.x 판 지연 세션)를 다루는 방식 — 끌어올림, 재결선, 열린 핸들로 읽기,
@@ -127,7 +132,7 @@ class LibrarySessionWiringTest : BaseTest() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         File(context.filesDir, "library").deleteRecursively()
         File(context.cacheDir, "library").deleteRecursively()
-        fileManager = LocalFileManager(context)
+        fileManager = testFileManager(context)
         serializer = testTypenSerializer()
         documentRepository = CapturingDocumentRepository(LocalDocumentRepository(fileManager, serializer))
         val json = Json {
@@ -136,7 +141,7 @@ class LibrarySessionWiringTest : BaseTest() {
             encodeDefaults = true
         }
         recoveryJson = json
-        baseDir = File(fileManager.getDefaultDirectory()).apply { mkdirs() }
+        baseDir = File(testLibraryFiles().getDefaultDirectory()).apply { mkdirs() }
         recoveryStore = recoveryStoreOn(fileManager)
         thumbnailGenerator = RecordingThumbnailGenerator()
         pdfExporter = GatedPdfExporter()
@@ -479,6 +484,7 @@ class LibrarySessionWiringTest : BaseTest() {
             cacheDir = ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir,
             dispatcher = Dispatchers.IO,
             documentRepository = documentRepository,
+            fileManager = testFileManager(ApplicationProvider.getApplicationContext()),
             sourcePathOf = { item.sourceUri },
             commitGenerated = { true },
             logger = NoOpLogger,
@@ -491,6 +497,47 @@ class LibrarySessionWiringTest : BaseTest() {
 
         assertThat(thumbnailGenerator.firstStrokePoints.size).isEqualTo(generated)
         assertThat(SessionProbe(session.bodies).isOpen).isFalse()
+    }
+
+    /**
+     * 썸네일 파일의 원자 교체가 실패하면 수명 부품이 그 실패를 흡수한다 — 생성 작업은 앱 수명 범위에서 돌고 그 범위에는 예외
+     * 처리기가 없어, 새는 예외는 앱을 끝낸다. 파일 연산은 교체 실패를 [FileOperationException] 으로 알린다.
+     *
+     * 대조: 같은 조립에서 교체가 성공하면 항목 반영(`commitGenerated`)이 한 번 불린다 — 실패 갈래에서는 불리지 않는다.
+     */
+    @Test
+    fun thumbnailReplaceFailure_isAbsorbedAndNotCommitted() = runBlocking<Unit> {
+        val item = seed()
+        val uncaught = CopyOnWriteArrayList<Throwable>()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, e -> uncaught += e })
+        val realFiles = testFileManager(ApplicationProvider.getApplicationContext())
+        fun lifecycleWith(failMove: Boolean, commits: CopyOnWriteArrayList<String>) = LibraryThumbnailLifecycle(
+            applicationScope = scope,
+            generator = thumbnailGenerator,
+            cacheDir = ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir,
+            dispatcher = Dispatchers.IO,
+            documentRepository = documentRepository,
+            fileManager = object : FileManager by realFiles {
+                override suspend fun moveReplacing(src: File, dst: File) {
+                    if (failMove) throw FileOperationException.Failed("move refused") else realFiles.moveReplacing(src, dst)
+                }
+            },
+            sourcePathOf = { item.sourceUri },
+            commitGenerated = { id -> commits += id; true },
+            logger = NoOpLogger,
+        )
+
+        val failedCommits = CopyOnWriteArrayList<String>()
+        val session = documentRepository.openDocument(item.sourceUri)
+        lifecycleWith(failMove = true, commits = failedCommits).launch(item.id, session.document, session.bodies.share()).join()
+        val okCommits = CopyOnWriteArrayList<String>()
+        lifecycleWith(failMove = false, commits = okCommits).launch(item.id, session.document, session.bodies.share()).join()
+        session.close()
+        scope.cancel()
+
+        assertThat(uncaught).isEmpty()
+        assertThat(failedCommits).isEmpty()
+        assertThat(okCommits).containsExactly(item.id)
     }
 
     /** Import 는 스테이징을 연 세션의 보유를 썸네일에 넘기고(스테이징 파일을 지운 뒤에도 생성이 원본을 읽는다), 생성이 끝나면 닫힌다. */
@@ -712,7 +759,7 @@ class LibrarySessionWiringTest : BaseTest() {
     private fun containerFile(opened: OpenedDocument): File? = SessionProbe(opened.bodies).file
 
     private fun payloadFile(itemId: String) =
-        File(File(fileManager.getDefaultDirectory(), "recovery"), "$itemId.typen.recovery")
+        File(File(testLibraryFiles().getDefaultDirectory(), "recovery"), "$itemId.typen.recovery")
 
     private fun mediaEntryNames(item: LibraryItem): List<String> =
         ZipFile(File(item.sourceUri)).use { zip -> zip.entries().toList().map { it.name }.filter { it.startsWith("media/") } }
@@ -825,11 +872,13 @@ class LibrarySessionWiringTest : BaseTest() {
         serializer = serializer,
         json = recoveryJson,
         baseDirProvider = { baseDir },
-        mainFileNameProvider = fileManager::generateLibraryFileName,
+        mainFileNameProvider = testLibraryFiles()::generateLibraryFileName,
     )
 
     private fun repositoryOn(scope: CoroutineScope, json: Json, baseDir: File) = LocalLibraryRepository(
         fileManager = fileManager,
+        libraryFiles = testLibraryFiles(),
+        failureClassifier = AndroidStorageFailureClassifier(),
         documentRepository = documentRepository,
         indexStore = LibraryIndexStore(fileManager = fileManager, json = json, manifestJson = json, baseDirProvider = { baseDir }),
         applicationScope = scope,

@@ -2,7 +2,7 @@ package com.starpiece.typen.data.library
 
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.storage.file.LocalFileManager
+import com.starpiece.typen.files.adapter.local.LocalFileManager
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.platform.logging.api.NoOpLogger
 import kotlinx.coroutines.test.runTest
@@ -14,6 +14,8 @@ import org.koin.core.context.stopKoin
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import com.starpiece.typen.testing.testFileManager
+import com.starpiece.typen.testing.testLibraryFiles
 
 /**
  * [ItemSidecarFiles] — 경로 · 읽기 골격(부재 · 해독 예외 · 경로 실패 · 해독 null) · 쓰기 왕복 · 지움 멱등 · 고아 회수.
@@ -36,8 +38,8 @@ class ItemSidecarFilesTest : BaseTest() {
             // Koin 미시작 시 무시
         }
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        val fileManager = LocalFileManager(context)
-        baseDir = File(fileManager.getDefaultDirectory()).apply { mkdirs() }
+        val fileManager = testFileManager(context)
+        baseDir = File(testLibraryFiles().getDefaultDirectory()).apply { mkdirs() }
         files = ItemSidecarFiles(
             fileManager = fileManager,
             baseDirProvider = { baseDir },
@@ -98,7 +100,7 @@ class ItemSidecarFilesTest : BaseTest() {
     @Test
     fun read_unresolvablePathIsAbsorbedAsNull() = runTest {
         val unresolvable = ItemSidecarFiles(
-            fileManager = LocalFileManager(ApplicationProvider.getApplicationContext()),
+            fileManager = testFileManager(ApplicationProvider.getApplicationContext()),
             baseDirProvider = { throw IllegalStateException("라이브러리 디렉터리를 얻지 못함") },
             suffix = ".typen.sample",
             logTag = "ItemSidecarFilesTest",
@@ -146,7 +148,7 @@ class ItemSidecarFilesTest : BaseTest() {
     fun purgeOrphans_missingBaseDirIsNoOp() = runTest {
         val absentDir = File(baseDir, "absent-dir")
         val detached = ItemSidecarFiles(
-            fileManager = LocalFileManager(ApplicationProvider.getApplicationContext()),
+            fileManager = testFileManager(ApplicationProvider.getApplicationContext()),
             baseDirProvider = { absentDir },
             suffix = ".typen.sample",
             logTag = "ItemSidecarFilesTest",

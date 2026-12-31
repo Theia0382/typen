@@ -7,8 +7,9 @@ import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.typen.core.document.testing.createPermanentPage
 import com.starpiece.typen.core.document.testing.openDocumentForTest
 import com.starpiece.typen.core.document.testing.saveDocument
-import com.starpiece.typen.core.storage.file.FileManager
-import com.starpiece.typen.core.storage.file.LocalFileManager
+import com.starpiece.typen.files.FileManager
+import com.starpiece.typen.files.FileOperationException
+import com.starpiece.typen.files.adapter.local.LocalFileManager
 import com.starpiece.typen.core.storage.serializer.DocumentSerializer
 import com.starpiece.typen.core.storage.serializer.OpenMode
 import com.starpiece.typen.core.storage.testing.serialize
@@ -17,7 +18,9 @@ import com.starpiece.typen.core.document.body.BodyOrigins
 import com.starpiece.typen.core.document.body.BodyStore
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.DocumentId
+import com.starpiece.typen.core.document.exception.DeserializationException
 import com.starpiece.typen.core.document.exception.InvalidDocumentException
+import com.starpiece.typen.core.document.exception.FileNotFoundException as DomainFileNotFoundException
 import com.starpiece.typen.core.document.exception.IOException as DomainIOException
 import com.starpiece.typen.core.document.exception.InsufficientStorageException
 import com.starpiece.typen.core.document.exception.SerializationException as DomainSerializationException
@@ -38,6 +41,7 @@ import java.io.File
 import java.io.OutputStream
 import com.starpiece.typen.core.document.repository.OpenedDocument
 import com.starpiece.typen.core.document.body.MemoryBodyStore
+import com.starpiece.typen.testing.testFileManager
 
 /**
  * [LocalDocumentRepository] 의 실패 분류 가드 — 실 [LocalFileManager] 결선.
@@ -67,7 +71,7 @@ class LocalDocumentRepositoryFailureClassificationTest : BaseTest() {
             // Koin 이 시작되지 않은 경우 무시
         }
         val context: Context = ApplicationProvider.getApplicationContext()
-        fileManager = LocalFileManager(context)
+        fileManager = testFileManager(context)
         workDir = File(context.filesDir, "classification-${System.nanoTime()}").apply { mkdirs() }
     }
 
@@ -279,6 +283,89 @@ class LocalDocumentRepositoryFailureClassificationTest : BaseTest() {
 
         assertThat(thrown).isInstanceOf(InvalidDocumentException::class.java)
         assertThat(bodies.closes).isEqualTo(1)
+    }
+
+    /**
+     * G-F1: 읽기 콜백 안의 표준 입출력 실패 — 파일 연산이 [FileOperationException.Failed] 로 바꾸고, 저장소는 그것을 도메인
+     * IOException 으로 내보낸다. 역직렬화 오류로 감싸지 않는다(입출력 실패는 파일 형식 문제가 아니다).
+     */
+    @Test
+    fun openDocument_readerIoFailure_classifiedAsDomainIoExceptionNotDeserialization() = runTest {
+        val source = File(workDir, "read-io-failure.typen").apply { writeText("bytes") }
+        val readFailure = java.io.IOException("read failed: EIO (I/O error)")
+        val repository = LocalDocumentRepository(
+            fileManager,
+            object : DocumentSerializer {
+                override fun serialize(document: Document, origins: BodyOrigins, output: OutputStream) = Unit
+                override fun open(file: File, mode: OpenMode): OpenedDocument = throw readFailure
+            },
+        )
+
+        val thrown = runCatching { repository.openDocumentForTest(source.absolutePath) }.exceptionOrNull()
+
+        assertThat(thrown).isInstanceOf(DomainIOException::class.java)
+        // 코루틴이 디스패처를 넘으며 예외 사본을 만들 수 있어(스택 복원) 원인은 사슬에서 찾는다
+        assertThat(causeChainOf(thrown!!)).contains(readFailure)
+        assertThat(causeChainOf(thrown).filterIsInstance<FileOperationException>()).isEmpty()
+    }
+
+    /**
+     * G-F1 대조 leg: 읽기 콜백이 던진 역직렬화 오류는 파일 연산을 그대로 지나와 그대로 나간다 — 파일 연산이 표준 입출력 예외만
+     * 바꾸는지 본다(저장소는 역직렬화 오류를 그대로 내보내는 종류로 다룬다).
+     */
+    @Test
+    fun openDocument_readerThrowsDeserializationException_propagatesUnchanged() = runTest {
+        val source = File(workDir, "read-document-exception.typen").apply { writeText("bytes") }
+        val invalid = DeserializationException("not a document")
+        val repository = LocalDocumentRepository(
+            fileManager,
+            object : DocumentSerializer {
+                override fun serialize(document: Document, origins: BodyOrigins, output: OutputStream) = Unit
+                override fun open(file: File, mode: OpenMode): OpenedDocument = throw invalid
+            },
+        )
+
+        val thrown = runCatching { repository.openDocumentForTest(source.absolutePath) }.exceptionOrNull()
+
+        assertThat(causeChainOf(thrown!!)).contains(invalid)
+        assertThat(causeChainOf(thrown).filterIsInstance<FileOperationException>()).isEmpty()
+    }
+
+    /** G-F2: 삭제 중 파일이 사라짐 — 파일 연산의 [FileOperationException.NotFound] 는 문서 FileNotFoundException 이 된다. */
+    @Test
+    fun deleteDocument_fileVanishes_classifiedAsDocumentFileNotFound() = runTest {
+        val port = mockk<FileManager>()
+        coEvery { port.fileExists(any()) } returns true
+        coEvery { port.deleteFile(any()) } throws FileOperationException.NotFound("gone")
+        val repository = LocalDocumentRepository(port, unusedSerializer())
+
+        val thrown = runCatching { repository.deleteDocument("/library/doc.typen") }.exceptionOrNull()
+
+        assertThat(thrown).isInstanceOf(DomainFileNotFoundException::class.java)
+    }
+
+    /** G-F2 대조 leg: 그 밖의 삭제 실패는 도메인 IOException 이고 메시지를 옮긴다 — 파일 연산 예외는 원인 사슬에 끼지 않는다. */
+    @Test
+    fun deleteDocument_deleteFails_classifiedAsDomainIoExceptionWithTheMessage() = runTest {
+        val failure = FileOperationException.Failed("permission denied")
+        val port = mockk<FileManager>()
+        coEvery { port.fileExists(any()) } returns true
+        coEvery { port.deleteFile(any()) } throws failure
+        val repository = LocalDocumentRepository(port, unusedSerializer())
+
+        val thrown = runCatching { repository.deleteDocument("/library/doc.typen") }.exceptionOrNull()
+
+        assertThat(thrown).isInstanceOf(DomainIOException::class.java)
+        assertThat(thrown!!.message).isEqualTo("permission denied")
+        assertThat(causeChainOf(thrown).filterIsInstance<FileOperationException>()).isEmpty()
+    }
+
+    /** 원인 사슬 — 코루틴의 스택 복원이 만든 사본을 건너 원래 예외까지 본다. */
+    private fun causeChainOf(failure: Throwable): List<Throwable> = generateSequence(failure) { it.cause }.take(8).toList()
+
+    private fun unusedSerializer(): DocumentSerializer = object : DocumentSerializer {
+        override fun serialize(document: Document, origins: BodyOrigins, output: OutputStream) = error("이 가드에서 쓰지 않는다")
+        override fun open(file: File, mode: OpenMode): OpenedDocument = error("이 가드에서 쓰지 않는다")
     }
 
     private fun repositoryThrowingOnSerialize(failure: () -> Throwable): LocalDocumentRepository =

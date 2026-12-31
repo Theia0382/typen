@@ -2,8 +2,8 @@ package com.starpiece.typen.data.library
 
 import com.starpiece.typen.core.document.testing.openDocumentForTest
 import com.starpiece.typen.core.document.testing.saveDocument
-import com.starpiece.typen.core.storage.file.FileManager
-import com.starpiece.typen.core.storage.file.LocalFileManager
+import com.starpiece.typen.files.FileManager
+import com.starpiece.typen.files.adapter.local.LocalFileManager
 import com.starpiece.typen.core.storage.repository.LocalDocumentRepository
 import com.starpiece.typen.core.storage.serializer.DocumentSerializer
 import com.starpiece.typen.core.storage.serializer.OpenMode
@@ -56,6 +56,9 @@ import java.util.concurrent.atomic.AtomicReference
 import com.starpiece.typen.generate
 import com.starpiece.typen.core.document.body.BodyLookup
 import com.starpiece.typen.core.document.repository.OpenedDocument
+import com.starpiece.typen.files.adapter.local.AndroidStorageFailureClassifier
+import com.starpiece.typen.testing.testFileManager
+import com.starpiece.typen.testing.testLibraryFiles
 
 /**
  * [LocalLibraryRepository] 의 취소 처분 가드 — 실 [LocalDocumentRepository] · 실 [LocalFileManager] 결선.
@@ -105,8 +108,8 @@ class LocalLibraryRepositoryCancellationTest : BaseTest() {
             // Koin 이 시작되지 않은 경우 무시
         }
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        fileManager = LocalFileManager(context)
-        baseDir = File(fileManager.getDefaultDirectory()).apply { mkdirs() }
+        fileManager = testFileManager(context)
+        baseDir = File(testLibraryFiles().getDefaultDirectory()).apply { mkdirs() }
         val json = Json {
             prettyPrint = false
             ignoreUnknownKeys = true
@@ -131,6 +134,8 @@ class LocalLibraryRepositoryCancellationTest : BaseTest() {
         callerScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         repository = LocalLibraryRepository(
             fileManager = fileManager,
+            libraryFiles = testLibraryFiles(),
+            failureClassifier = AndroidStorageFailureClassifier(),
             documentRepository = hookedDocumentRepository,
             indexStore = indexStore,
             applicationScope = applicationScope,

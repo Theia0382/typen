@@ -43,6 +43,7 @@ document: core.document.exception.InvalidTypenFormatException
 document: core.document.exception.SerializationException
 document: core.document.exception.UnsupportedFormatVersionException
 document: core.document.format.MediaFormat
+document: core.document.format.TypenFileType
 document: core.document.formula.FormulaCurveCommand
 document: core.document.formula.FormulaDiagnostic
 document: core.document.formula.FormulaDisplay
@@ -130,7 +131,6 @@ document: core.layout.model.PointPx
 document: core.layout.model.RectPx
 document: core.layout.model.SelectionFragment
 document: core.layout.model.TextHitResult
-document: core.storage.file.FileManager
 document: core.storage.serializer.OpenMode
 document: core.storage.serializer.typen.ImportLimits
 document: core.storage.serializer.typen.TypenManifest

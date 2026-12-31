@@ -4,13 +4,12 @@ import androidx.datastore.core.DataStore
 import com.starpiece.typen.BuildConfig
 import com.starpiece.typen.core.document.fragment.FlowFragmentCodec
 import com.starpiece.typen.core.document.repository.DocumentRepository
-import com.starpiece.typen.core.storage.file.FileManager
-import com.starpiece.typen.core.storage.file.LocalFileManager
 import com.starpiece.typen.core.storage.repository.LocalDocumentRepository
 import com.starpiece.typen.core.storage.serializer.DocumentSerializer
 import com.starpiece.typen.core.storage.serializer.clipboard.JsonFlowFragmentCodec
 import com.starpiece.typen.core.storage.serializer.typen.TypenDocumentSerializer
 import com.starpiece.typen.data.library.LocalLibraryRepository
+import com.starpiece.typen.data.library.LibraryFiles
 import com.starpiece.typen.data.library.MarkerFileSaveFailureStore
 import com.starpiece.typen.data.library.SidecarPageFlowAxisStore
 import com.starpiece.typen.data.library.SidecarRecoverySnapshotStore
@@ -32,6 +31,10 @@ import com.starpiece.typen.domain.library.repository.ViewportAnchorStore
 import com.starpiece.typen.domain.preferences.DefaultPageFlowAxisRepository
 import com.starpiece.typen.domain.preferences.RecentColorRepository
 import com.starpiece.typen.domain.preferences.RotationSnapRepository
+import com.starpiece.typen.files.FileManager
+import com.starpiece.typen.files.StorageFailureClassifier
+import com.starpiece.typen.files.adapter.local.AndroidStorageFailureClassifier
+import com.starpiece.typen.files.adapter.local.LocalFileManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -63,13 +66,15 @@ import java.io.File
  * DocumentRepository (Domain Interface)
  * ↑ 구현
  * LocalDocumentRepository
- * ├── FileManager (Interface) ← LocalFileManager
+ * ├── FileManager (Interface) ← LocalFileManager (files 모듈)
  * └── DocumentSerializer (Interface) ← TypenDocumentSerializer
  *
  * LibraryRepository (Domain Interface)
  * ↑ 구현
  * LocalLibraryRepository
- * ├── LocalFileManager (구체)
+ * ├── FileManager (썸네일 원자 교체)
+ * ├── LibraryFiles (`.typen` 디렉터리 · 항목 파일 이름)
+ * ├── StorageFailureClassifier (Import 실패 판별)
  * ├── DocumentRepository
  * ├── LibraryIndexStore
  * │ ├── FileManager
@@ -113,23 +118,24 @@ import java.io.File
 val dataModule = module {
 
  /**
- * LocalFileManager (Singleton, 구체 타입).
+ * StorageFailureClassifier (Singleton) — 저장 실패의 공간 부족 판별(Android errno).
+ *
+ * 원자 쓰기([FileManager])와 Library 의 Import 실패 판정이 같은 인스턴스를 쓴다.
+ */
+ single<StorageFailureClassifier> { AndroidStorageFailureClassifier() }
+
+ /**
+ * FileManager (Singleton) — Path-only Stream API, [LocalFileManager] 구현.
  *
  * Android Context 를 사용하여 로컬 파일 시스템에 접근합니다.
  * Application Context 를 주입받아 메모리 누수를 방지합니다.
- *
- * 구체 타입을 별도 등록하여 [FileManager] alias 와 동일 인스턴스를 공유하면서,
- * `getDefaultDirectory` · `generateLibraryFileName` 등 [FileManager] 표면 밖 보조
- * 메서드에 접근하는 소비자(storage Spec §3 INV-ST6)도 같은 인스턴스를 얻습니다.
  */
- single<LocalFileManager> { LocalFileManager(androidContext(), logger = get()) }
+ single<FileManager> { LocalFileManager(androidContext(), logger = get(), classifier = get()) }
 
  /**
- * FileManager alias (동일 [LocalFileManager] 인스턴스).
- *
- * Path-only Stream API
+ * LibraryFiles (Singleton) — Library 의 `.typen` 디렉터리(`filesDir/library`)와 항목 파일 이름의 정본.
  */
- single<FileManager> { get<LocalFileManager>() }
+ single<LibraryFiles> { LibraryFiles(androidContext().filesDir) }
 
  /**
  * TypenDocumentSerializer 구체 타입 (Singleton).
@@ -267,7 +273,7 @@ val dataModule = module {
  * LibraryIndexStore (Singleton).
  *
  * `library_index.json` 영속화 + .typen 스캔 자가 복구 책임.
- * baseDirProvider 는 [LocalFileManager.getDefaultDirectory] 를 lazy 호출 (테스트 주입성) — `.typen` 스캔과
+ * baseDirProvider 는 [LibraryFiles.getDefaultDirectory] 를 lazy 호출 (테스트 주입성) — `.typen` 스캔과
  * 인덱스 파일 위치가 이 경로 하나를 쓴다.
  */
  single<LibraryIndexStore> {
@@ -323,9 +329,7 @@ val dataModule = module {
  *
  * `filesDir/library/recovery/{itemId}.typen.recovery`(+`-meta`) — [SidecarRecoverySnapshotStore]
  * 참조. `mainFileNameProvider` 는 본 `.typen` 명명 규약의 소유자
- * ([LocalFileManager.generateLibraryFileName]) 를 함수 참조로 주입한다 —
- * [FileManager] 인터페이스 자체에는 이 파생 메서드가 없어 구체 타입을 통해서만 얻을 수
- * 있다. [com.starpiece.typen.application.autosave.AutoSaveController.noOp] 구성은 이
+ * ([LibraryFiles.generateLibraryFileName]) 를 함수 참조로 주입한다. [com.starpiece.typen.application.autosave.AutoSaveController.noOp] 구성은 이
  * singleton 을 거치지 않고 [com.starpiece.typen.domain.library.repository.NoOpRecoverySnapshotStore]
  * 를 직접 사용한다.
  */
@@ -335,7 +339,7 @@ val dataModule = module {
  serializer = get<TypenDocumentSerializer>(),
  json = get(named("saveFailureJson")),
  baseDirProvider = libraryBaseDirProvider(),
- mainFileNameProvider = get<LocalFileManager>()::generateLibraryFileName,
+ mainFileNameProvider = get<LibraryFiles>()::generateLibraryFileName,
  logger = get(),
  )
  }
@@ -389,7 +393,9 @@ val dataModule = module {
  */
  single<LibraryRepository> {
  LocalLibraryRepository(
- fileManager = get<LocalFileManager>(),
+ fileManager = get(),
+ libraryFiles = get(),
+ failureClassifier = get(),
  documentRepository = get(),
  indexStore = get(),
  applicationScope = get(named("applicationScope")),
@@ -461,12 +467,12 @@ val dataModule = module {
 
 /**
  * 라이브러리 `.typen` 디렉터리 제공자 — 그 디렉터리에 파일을 두는 저장소(인덱스 · 저장 실패 기록 · 복구 스냅샷 · 뷰포트 앵커 ·
- * 페이지 넘김 방향)가 함께 쓴다. 경로의 정본은 [LocalFileManager.getDefaultDirectory] 다.
+ * 페이지 넘김 방향)가 함께 쓴다. 경로의 정본은 [LibraryFiles.getDefaultDirectory] 다.
  *
- * 정의할 때 [LocalFileManager] 를 한 번 얻고, 제공자는 그 인스턴스에만 묻는다 — 부를 때마다 Koin 을 조회하지 않으므로
+ * 정의할 때 [LibraryFiles] 를 한 번 얻고, 제공자는 그 인스턴스에만 묻는다 — 부를 때마다 Koin 을 조회하지 않으므로
  * 저장소가 Koin 컨테이너를 붙잡지 않는다.
  */
 private fun Scope.libraryBaseDirProvider(): () -> File {
-    val fileManager = get<LocalFileManager>()
-    return { File(fileManager.getDefaultDirectory()) }
+    val libraryFiles = get<LibraryFiles>()
+    return { File(libraryFiles.getDefaultDirectory()) }
 }

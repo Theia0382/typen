@@ -132,7 +132,6 @@ core/rendering/util/CanvasTransformHelper.kt -> core.document.geometry.Coordinat
 core/rendering/util/HandleRenderer.kt -> core.document.geometry.CoordinateSystem
 core/rendering/util/LinePaintConfigurator.kt -> core.document.geometry.CoordinateSystem
 core/rendering/util/LinePaintConfigurator.kt -> core.document.shape.LineInkExtent
-core/storage/file/LocalFileManager.kt -> platform.logging.api.NoOpLogger
 core/storage/repository/LocalDocumentRepository.kt -> core.document.repository.OpenedDocument
 core/storage/repository/LocalDocumentRepository.kt -> core.document.validation.DocumentValidator
 core/storage/serializer/DocumentSerializer.kt -> core.document.repository.OpenedDocument
@@ -144,7 +143,6 @@ core/storage/serializer/typen/OverlayWireSerializer.kt -> core.document.body.Str
 core/storage/serializer/typen/TypenDocumentSerializer.kt -> core.document.body.BodyKeyInterner
 core/storage/serializer/typen/TypenDocumentSerializer.kt -> core.document.repository.OpenedDocument
 core/storage/serializer/typen/TypenDocumentSerializer.kt -> platform.logging.api.NoOpLogger
-core/storage/serializer/typen/TypenFormat.kt -> core.document.format.TypenFileType
 core/storage/serializer/typen/TypenFormat.kt -> core.document.format.TypenMedia
 core/storage/serializer/typen/TypenManifest.kt -> core.document.version.TypenFormatVersionSerializer
 core/storage/serializer/typen/v2/TypenV2Reader.kt -> core.document.body.BodyKeyInterner
@@ -170,14 +168,10 @@ core/typography/AndroidTextMeasurement.kt -> core.document.geometry.CoordinateSy
 core/typography/PaintPool.kt -> core.document.geometry.CoordinateSystem
 core/ui/components/ModalCardWindow.kt -> platform.logging.android.AndroidLogger
 core/ui/theme/TypenFontFamily.kt -> core.typography.FontResolver
-data/library/ImportBodyFailure.kt -> core.storage.file.causeChain
-data/library/ImportBodyFailure.kt -> core.storage.file.isNoSpaceLeft
-data/library/ImportStagingCopy.kt -> core.storage.file.classifyWriteFailure
 data/library/ImportStagingCopy.kt -> core.storage.serializer.typen.FormatDetector
 data/library/LocalLibraryRepository.kt -> core.document.body.MemoryBodyStore
 data/library/LocalLibraryRepository.kt -> core.document.body.bodyKeys
 data/library/LocalLibraryRepository.kt -> core.document.repository.OpenedDocument
-data/library/LocalLibraryRepository.kt -> core.storage.file.LocalFileManager
 data/library/LocalLibraryRepository.kt -> core.storage.serializer.typen.TypenFormat
 data/library/LocalLibraryRepository.kt -> core.storage.serializer.typen.TypenImportInspector
 data/library/LocalLibraryRepository.kt -> platform.logging.api.NoOpLogger
@@ -192,7 +186,6 @@ data/library/SidecarViewportAnchorStore.kt -> platform.logging.api.NoOpLogger
 data/library/index/LibraryIndexStore.kt -> core.storage.serializer.typen.TypenFormat
 data/library/index/LibraryIndexStore.kt -> platform.logging.api.NoOpLogger
 data/library/thumbnail/LibraryThumbnailLifecycle.kt -> core.document.repository.OpenedDocument
-data/library/thumbnail/LibraryThumbnailLifecycle.kt -> core.storage.file.moveReplacingAtomically
 data/preferences/DataStoreDefaultPageFlowAxisRepository.kt -> core.layout.PageFlowAxisWire
 data/preferences/UserPreferencesRecord.kt -> core.layout.PageFlowAxisWire
 domain/editor/CursorPrecedingText.kt -> core.document.findOwningPermanentPage
@@ -382,11 +375,9 @@ presentation/compose/screens/layers/SelectionHandleLayer.kt -> core.layout.pageL
 presentation/compose/screens/layers/SelectionHandleLayer.kt -> core.layout.screenLengthToContentPx
 presentation/compose/screens/layers/VisiblePageRects.kt -> core.layout.pageLocalRectToContentPx
 presentation/compose/screens/library/LibraryItemCard.kt -> core.ui.util.withMainResume
-presentation/compose/screens/library/LibraryScreen.kt -> core.document.format.TypenFileType
 presentation/compose/screens/library/LibraryScreen.kt -> core.ui.util.rememberResumedOnly
 presentation/compose/screens/library/LibraryScreen.kt -> core.ui.util.sanitizeForFileName
 presentation/compose/screens/library/LibraryScreen.kt -> presentation.export.PdfFormat
-presentation/compose/screens/library/TypenImportMimeTypes.kt -> core.document.format.TypenFileType
 presentation/compose/screens/library/dialogs/RenameDialog.kt -> core.ui.components.OutlinedStateTextField
 presentation/compose/screens/licenses/OpenSourceLicensesScreen.kt -> core.ui.util.withMainResume
 presentation/compose/screens/model/ElementHandleMetrics.kt -> core.layout.screenLengthToContentPx
@@ -445,6 +436,5 @@ presentation/library/thumbnail/CanvasThumbnailGenerator.kt -> core.rendering.pag
 presentation/library/thumbnail/CanvasThumbnailGenerator.kt -> platform.logging.android.AndroidLogger
 presentation/saf/SafDocumentResolver.kt -> platform.logging.android.AndroidLogger
 presentation/saf/SafDocumentTransfers.kt -> platform.logging.android.AndroidLogger
-presentation/saf/TypenImportDisplayName.kt -> core.document.format.TypenFileType
 presentation/util/DocumentFailureMessages.kt -> core.document.exception.invariantIdOrNull
 presentation/util/SafDocuments.kt -> platform.logging.android.AndroidLogger

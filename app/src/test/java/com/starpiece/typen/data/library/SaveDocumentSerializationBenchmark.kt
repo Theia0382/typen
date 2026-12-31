@@ -2,7 +2,7 @@ package com.starpiece.typen.data.library
 
 import androidx.test.core.app.ApplicationProvider
 import com.starpiece.typen.core.document.testing.saveDocument
-import com.starpiece.typen.core.storage.file.LocalFileManager
+import com.starpiece.typen.files.adapter.local.LocalFileManager
 import com.starpiece.typen.core.storage.repository.LocalDocumentRepository
 import com.starpiece.typen.core.storage.serializer.typen.TypenDocumentSerializer
 import com.starpiece.typen.core.storage.testing.testTypenSerializer
@@ -47,6 +47,9 @@ import java.io.File
 import com.starpiece.typen.generate
 import com.starpiece.typen.core.document.body.BodyLookup
 import com.starpiece.typen.saveDocument
+import com.starpiece.typen.files.adapter.local.AndroidStorageFailureClassifier
+import com.starpiece.typen.testing.testFileManager
+import com.starpiece.typen.testing.testLibraryFiles
 
 /**
  * 자동 저장 본문 영속화 경로의 직렬화/flush 시간 측정 벤치.
@@ -128,7 +131,7 @@ class SaveDocumentSerializationBenchmark : BaseTest() {
 
     private fun newDocumentRepository(): Pair<LocalDocumentRepository, File> {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        val fileManager = LocalFileManager(context)
+        val fileManager = testFileManager(context)
         val repo = LocalDocumentRepository(fileManager, testTypenSerializer())
         val target = File(context.filesDir, "library/bench-${System.nanoTime()}.typen")
         target.parentFile?.mkdirs()
@@ -143,17 +146,17 @@ class SaveDocumentSerializationBenchmark : BaseTest() {
      */
     private fun newLibraryRepository(): Triple<LocalLibraryRepository, String, CoroutineScope> {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        val fileManager = LocalFileManager(context)
+        val fileManager = testFileManager(context)
         val documentRepository = LocalDocumentRepository(fileManager, testTypenSerializer())
 
         val itemId = java.util.UUID.randomUUID().toString()
-        val fileName = fileManager.generateLibraryFileName(itemId)
-        val sourceUri = fileManager.getAbsolutePath(fileName)
+        val fileName = testLibraryFiles().generateLibraryFileName(itemId)
+        val sourceUri = testLibraryFiles().getAbsolutePath(fileName)
 
         // 본문 write 가 도달할 .typen 을 사전 작성(빈 문서) + 인덱스 항목 사전 등록.
         runBlocking { documentRepository.saveDocument(Document.createEmpty(), sourceUri) }
 
-        val baseDir = File(fileManager.getDefaultDirectory()).also { it.mkdirs() }
+        val baseDir = File(testLibraryFiles().getDefaultDirectory()).also { it.mkdirs() }
         val json = Json { prettyPrint = true; ignoreUnknownKeys = true; encodeDefaults = true }
         val indexStore = LibraryIndexStore(
             fileManager = fileManager,
@@ -187,6 +190,8 @@ class SaveDocumentSerializationBenchmark : BaseTest() {
         }
         val repo = LocalLibraryRepository(
             fileManager = fileManager,
+            libraryFiles = testLibraryFiles(),
+            failureClassifier = AndroidStorageFailureClassifier(),
             documentRepository = documentRepository,
             indexStore = indexStore,
             applicationScope = scope,

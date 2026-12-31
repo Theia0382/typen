@@ -2,7 +2,7 @@ package com.starpiece.typen.application.autosave
 
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.storage.file.LocalFileManager
+import com.starpiece.typen.files.adapter.local.LocalFileManager
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.data.library.MarkerFileSaveFailureStore
 import com.starpiece.typen.core.document.model.Document
@@ -34,6 +34,8 @@ import java.io.File
 import com.starpiece.typen.core.document.testing.TestBodies
 import com.starpiece.typen.platform.logging.api.NoOpLogger
 import com.starpiece.typen.saveDocument
+import com.starpiece.typen.testing.testFileManager
+import com.starpiece.typen.testing.testLibraryFiles
 
 /**
  * [AutoSaveController] × 실 [MarkerFileSaveFailureStore] 통합 가드.
@@ -89,7 +91,7 @@ class AutoSaveControllerMarkerFileFailureStoreTest : BaseTest() {
         }
 
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        fileManager = spyk(LocalFileManager(context))
+        fileManager = spyk(testFileManager(context))
         val json = Json {
             prettyPrint = false
             ignoreUnknownKeys = true
@@ -98,7 +100,7 @@ class AutoSaveControllerMarkerFileFailureStoreTest : BaseTest() {
         saveFailureStore = MarkerFileSaveFailureStore(
             fileManager = fileManager,
             json = json,
-            baseDirProvider = { File(fileManager.getDefaultDirectory()) },
+            baseDirProvider = { File(testLibraryFiles().getDefaultDirectory()) },
         )
         libraryRepository = mockk(relaxed = true)
         documentVersion = MutableStateFlow(0L)

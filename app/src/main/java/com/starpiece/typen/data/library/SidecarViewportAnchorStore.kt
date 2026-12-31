@@ -3,7 +3,7 @@ package com.starpiece.typen.data.library
 import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.core.document.model.PageId
 import com.starpiece.typen.core.layout.ViewportAnchor
-import com.starpiece.typen.core.storage.file.FileManager
+import com.starpiece.typen.files.FileManager
 import com.starpiece.typen.domain.library.repository.ViewportAnchorStore
 import com.starpiece.typen.platform.logging.api.Logger
 import com.starpiece.typen.platform.logging.api.NoOpLogger
@@ -25,7 +25,7 @@ import java.io.File
  * @param fileManager atomic write 위임 대상([FileManager.writeAtomic])
  * @property json 앵커 payload 직렬화용 Json
  * @param baseDirProvider 라이브러리 .typen 디렉토리 제공자 — 경로 SSoT
- *   ([com.starpiece.typen.core.storage.file.LocalFileManager.getDefaultDirectory])를 상수 복제
+ *   ([com.starpiece.typen.data.library.LibraryFiles.getDefaultDirectory])를 상수 복제
  *   대신 주입으로 공유한다
  * @param logger 사이드카 파일 연산 실패를 남기는 로깅 포트(사이드카 파일 구성요소에 넘긴다)
  */

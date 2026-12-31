@@ -90,7 +90,6 @@ core/rendering/util/CanvasTransformHelper.kt -> core.document.geometry.Coordinat
 core/rendering/util/HandleRenderer.kt -> core.document.geometry.CoordinateSystem
 core/rendering/util/HandleRenderer.kt -> core.rendering.util.CanvasTransformHelper
 core/rendering/util/LinePaintConfigurator.kt -> core.document.geometry.CoordinateSystem
-core/storage/file/LocalFileManager.kt -> platform.logging.api.NoOpLogger
 core/storage/repository/LocalDocumentRepository.kt -> core.document.validation.DocumentValidator
 core/storage/serializer/typen/OverlayWireSerializer.kt -> core.document.body.BodyKeys
 core/storage/serializer/typen/OverlayWireSerializer.kt -> core.document.body.LodFactory

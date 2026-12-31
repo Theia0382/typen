@@ -1,8 +1,8 @@
 package com.starpiece.typen.data.library
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.storage.file.FileManager
-import com.starpiece.typen.core.storage.file.LocalFileManager
+import com.starpiece.typen.files.FileManager
+import com.starpiece.typen.files.adapter.local.LocalFileManager
 import com.starpiece.typen.core.storage.serializer.typen.TypenDocumentSerializer
 import com.starpiece.typen.core.storage.testing.deserializeDocument
 import com.starpiece.typen.core.testing.BaseTest
@@ -50,6 +50,7 @@ import com.starpiece.typen.core.document.testing.testImage
 import com.starpiece.typen.readDocumentForTest
 import com.starpiece.typen.record
 import com.starpiece.typen.core.document.testing.mediaBytes
+import com.starpiece.typen.testing.testLibraryFiles
 
 /**
  * [SidecarRecoverySnapshotStore] 단위 테스트 — 기록 실측 / 세대 대조 / 읽기 처분 / 세대 교체.
@@ -403,8 +404,8 @@ class SidecarRecoverySnapshotStoreTest : BaseTest() {
             fileManager = failingFileManager,
             serializer = serializer,
             json = json,
-            baseDirProvider = { File(fileManager.getDefaultDirectory()) },
-            mainFileNameProvider = fileManager::generateLibraryFileName,
+            baseDirProvider = { File(testLibraryFiles().getDefaultDirectory()) },
+            mainFileNameProvider = testLibraryFiles()::generateLibraryFileName,
         )
 
         val thrown = runCatching {
@@ -436,6 +437,8 @@ class SidecarRecoverySnapshotStoreTest : BaseTest() {
         override suspend fun deleteFile(path: String) = delegate.deleteFile(path)
 
         override suspend fun fileExists(path: String): Boolean = delegate.fileExists(path)
+
+        override suspend fun moveReplacing(src: File, dst: File) = delegate.moveReplacing(src, dst)
     }
 
     // ========================================
@@ -615,6 +618,6 @@ class SidecarRecoverySnapshotStoreTest : BaseTest() {
         serializer = serializer,
         json = json,
         baseDirProvider = { throw IllegalStateException("라이브러리 디렉터리를 얻지 못함") },
-        mainFileNameProvider = fileManager::generateLibraryFileName,
+        mainFileNameProvider = testLibraryFiles()::generateLibraryFileName,
     )
 }

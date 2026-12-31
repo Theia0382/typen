@@ -1,18 +1,17 @@
-package com.starpiece.typen.core.storage.file
+package com.starpiece.typen.files.adapter.local
 
 import android.system.ErrnoException
 import android.system.OsConstants
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.exception.IOException as DomainIOException
-import com.starpiece.typen.core.document.exception.InsufficientStorageException
 import com.starpiece.typen.core.testing.BaseTest
+import com.starpiece.typen.files.FileOperationException
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * 원자 쓰기 실패 분류 함수([isNoSpaceLeft] · [classifyWriteFailure])의 단위 계약.
+ * 저장 실패 판별([AndroidStorageFailureClassifier.isNoSpaceLeft] · [AndroidStorageFailureClassifier.classifyWrite])의 단위 계약.
  *
  * 공간 부족 판별은 원인 사슬을 최대 8원소까지 따라가며, errno 예외 원소는 errno 가 `ENOSPC` ·
  * `EDQUOT` 인지로, 그 밖의 원소는 메시지의 같은 토큰으로 판정한다. 어느 원소도 해당하지
@@ -23,32 +22,34 @@ import org.robolectric.annotation.Config
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE)
-class StorageFailuresTest : BaseTest() {
+class AndroidStorageFailureClassifierTest : BaseTest() {
+
+    private val classifier = AndroidStorageFailureClassifier()
 
     @Test
     fun isNoSpaceLeft_errnoEdquotUnderIoException_true() {
         val failure = java.io.IOException("write failed", ErrnoException("write", OsConstants.EDQUOT))
 
-        assertThat(failure.isNoSpaceLeft()).isTrue()
+        assertThat(classifier.isNoSpaceLeft(failure)).isTrue()
     }
 
     @Test
     fun isNoSpaceLeft_errnoEnospcAtTop_true() {
-        assertThat(ErrnoException("fsync", OsConstants.ENOSPC).isNoSpaceLeft()).isTrue()
+        assertThat(classifier.isNoSpaceLeft(ErrnoException("fsync", OsConstants.ENOSPC))).isTrue()
     }
 
     @Test
     fun isNoSpaceLeft_otherErrnoWithoutToken_false() {
         val failure = java.io.IOException("write failed", ErrnoException("write", OsConstants.EIO))
 
-        assertThat(failure.isNoSpaceLeft()).isFalse()
+        assertThat(classifier.isNoSpaceLeft(failure)).isFalse()
     }
 
     @Test
     fun isNoSpaceLeft_edquotMessageToken_true() {
         val failure = java.io.IOException("write failed: EDQUOT (Disk quota exceeded)")
 
-        assertThat(failure.isNoSpaceLeft()).isTrue()
+        assertThat(classifier.isNoSpaceLeft(failure)).isTrue()
     }
 
     @Test
@@ -58,24 +59,24 @@ class StorageFailuresTest : BaseTest() {
             java.io.SyncFailedException("sync failed: ENOSPC (No space left on device)"),
         )
 
-        assertThat(failure.isNoSpaceLeft()).isTrue()
+        assertThat(classifier.isNoSpaceLeft(failure)).isTrue()
     }
 
     @Test
     fun isNoSpaceLeft_nullMessageWithoutCause_false() {
-        assertThat(java.io.IOException().isNoSpaceLeft()).isFalse()
+        assertThat(classifier.isNoSpaceLeft(java.io.IOException())).isFalse()
     }
 
     /** 사슬의 여덟째 원소(첨자 7)까지는 판별 대상이다. */
     @Test
     fun isNoSpaceLeft_tokenAtEighthElement_true() {
-        assertThat(chainWithNoSpaceTokenAt(index = 7).isNoSpaceLeft()).isTrue()
+        assertThat(classifier.isNoSpaceLeft(chainWithNoSpaceTokenAt(index = 7))).isTrue()
     }
 
     /** 아홉째 원소(첨자 8)부터는 보지 않는다 — 깊이 상한. */
     @Test
     fun isNoSpaceLeft_tokenAtNinthElement_false() {
-        assertThat(chainWithNoSpaceTokenAt(index = 8).isNoSpaceLeft()).isFalse()
+        assertThat(classifier.isNoSpaceLeft(chainWithNoSpaceTokenAt(index = 8))).isFalse()
     }
 
     /** 원인이 서로를 가리키는 순환 사슬에서도 끝나고, 토큰이 없으면 공간 부족이 아니다. */
@@ -86,26 +87,26 @@ class StorageFailuresTest : BaseTest() {
         first.initCause(second)
         second.initCause(first)
 
-        assertThat(first.isNoSpaceLeft()).isFalse()
+        assertThat(classifier.isNoSpaceLeft(first)).isFalse()
     }
 
     @Test
-    fun classifyWriteFailure_noSpace_insufficientStoragePreservingCause() {
+    fun classifyWrite_noSpace_noSpacePreservingCause() {
         val failure = java.io.IOException("write failed", ErrnoException("write", OsConstants.ENOSPC))
 
-        val classified = classifyWriteFailure("/target/doc.typen", failure)
+        val classified = classifier.classifyWrite("/target/doc.typen", failure)
 
-        assertThat(classified).isInstanceOf(InsufficientStorageException::class.java)
+        assertThat(classified).isInstanceOf(FileOperationException.NoSpace::class.java)
         assertThat(classified.cause).isSameInstanceAs(failure)
     }
 
     @Test
-    fun classifyWriteFailure_otherFailure_domainIoExceptionPreservingCause() {
+    fun classifyWrite_otherFailure_failedPreservingCause() {
         val failure = java.io.IOException("disk error")
 
-        val classified = classifyWriteFailure("/target/doc.typen", failure)
+        val classified = classifier.classifyWrite("/target/doc.typen", failure)
 
-        assertThat(classified).isInstanceOf(DomainIOException::class.java)
+        assertThat(classified).isInstanceOf(FileOperationException.Failed::class.java)
         assertThat(classified.cause).isSameInstanceAs(failure)
     }
 

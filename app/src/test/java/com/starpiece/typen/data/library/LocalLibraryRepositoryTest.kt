@@ -10,7 +10,7 @@ import com.starpiece.typen.core.layout.cache.LayoutCacheConfig
 import com.starpiece.typen.core.layout.testing.LayoutEngineV2Fixtures
 import com.starpiece.typen.core.layout.testing.MockSingleLineBreaker
 import com.starpiece.typen.core.layout.testing.MockTextMeasurement
-import com.starpiece.typen.core.storage.file.LocalFileManager
+import com.starpiece.typen.files.adapter.local.LocalFileManager
 import com.starpiece.typen.core.storage.repository.LocalDocumentRepository
 import com.starpiece.typen.core.storage.serializer.OpenMode
 import com.starpiece.typen.core.storage.serializer.typen.TypenDocumentSerializer
@@ -102,6 +102,9 @@ import com.starpiece.typen.core.document.body.BodyLookup
 import com.starpiece.typen.core.document.repository.OpenedDocument
 import com.starpiece.typen.core.document.body.MemoryBodyStore
 import com.starpiece.typen.core.layout.testing.TestFormulaFonts
+import com.starpiece.typen.files.adapter.local.AndroidStorageFailureClassifier
+import com.starpiece.typen.testing.testFileManager
+import com.starpiece.typen.testing.testLibraryFiles
 
 /**
  * [LocalLibraryRepository] 단위 테스트
@@ -205,7 +208,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  }
 
  val context = ApplicationProvider.getApplicationContext<android.content.Context>()
- fileManager = LocalFileManager(context)
+ fileManager = testFileManager(context)
  typenSerializer = testTypenSerializer()
  realDocumentRepository = LocalDocumentRepository(fileManager, typenSerializer)
  documentRepository = mockk(relaxed = true)
@@ -257,7 +260,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  }
 
  // 라이브러리 baseDir 미리 생성 (테스트 baseDirProvider 와 일치)
- val baseDir = File(fileManager.getDefaultDirectory())
+ val baseDir = File(testLibraryFiles().getDefaultDirectory())
  baseDir.mkdirs()
 
  indexStore = LibraryIndexStore(
@@ -275,7 +278,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  serializer = typenSerializer,
  json = recoverySnapshotJson,
  baseDirProvider = { baseDir },
- mainFileNameProvider = fileManager::generateLibraryFileName,
+ mainFileNameProvider = testLibraryFiles()::generateLibraryFileName,
  )
  viewportAnchorStore = InMemoryViewportAnchorStore()
 
@@ -306,6 +309,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
  repository = LocalLibraryRepository(
  fileManager = fileManager,
+ libraryFiles = testLibraryFiles(),
+ failureClassifier = AndroidStorageFailureClassifier(),
  documentRepository = documentRepository,
  indexStore = indexStore,
  applicationScope = applicationScope,
@@ -544,6 +549,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val context = ApplicationProvider.getApplicationContext<android.content.Context>()
  val repoWithStore = LocalLibraryRepository(
  fileManager = fileManager,
+ libraryFiles = testLibraryFiles(),
+ failureClassifier = AndroidStorageFailureClassifier(),
  documentRepository = documentRepository,
  indexStore = indexStore,
  applicationScope = applicationScope,
@@ -602,6 +609,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
  val newRepo = LocalLibraryRepository(
  fileManager = fileManager,
+ libraryFiles = testLibraryFiles(),
+ failureClassifier = AndroidStorageFailureClassifier(),
  documentRepository = documentRepository,
  indexStore = indexStore,
  applicationScope = newScope,
@@ -654,6 +663,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val context = ApplicationProvider.getApplicationContext<android.content.Context>()
  val repoWithStore = LocalLibraryRepository(
  fileManager = fileManager,
+ libraryFiles = testLibraryFiles(),
+ failureClassifier = AndroidStorageFailureClassifier(),
  documentRepository = documentRepository,
  indexStore = indexStore,
  applicationScope = applicationScope,
@@ -712,7 +723,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  reason = SaveFailureReason(SaveFailureKind.INTERNAL, null),
  )
 
- val baseDir = File(fileManager.getDefaultDirectory())
+ val baseDir = File(testLibraryFiles().getDefaultDirectory())
  val recoveryDir = File(baseDir, "recovery")
  val livePayload = File(recoveryDir, "${liveItem.id}.typen.recovery")
  val liveMeta = File(recoveryDir, "${liveItem.id}.typen.recovery-meta")
@@ -727,6 +738,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
  val newRepo = LocalLibraryRepository(
  fileManager = fileManager,
+ libraryFiles = testLibraryFiles(),
+ failureClassifier = AndroidStorageFailureClassifier(),
  documentRepository = documentRepository,
  indexStore = indexStore,
  applicationScope = newScope,
@@ -770,6 +783,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  // 문서를 하나도 만들지 않은 빈 라이브러리 — reconciled.items 가 구조적으로 0개다.
  val repoWithEmptyIndex = LocalLibraryRepository(
  fileManager = fileManager,
+ libraryFiles = testLibraryFiles(),
+ failureClassifier = AndroidStorageFailureClassifier(),
  documentRepository = documentRepository,
  indexStore = indexStore,
  applicationScope = applicationScope,
@@ -805,7 +820,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  // 배경 썸네일 Job 의 indexStore.save 를 소진시킨 뒤 마커를 놓는다 (T15 선례와 동일).
  repository.awaitThumbnailIdle()
 
- val baseDir = File(fileManager.getDefaultDirectory())
+ val baseDir = File(testLibraryFiles().getDefaultDirectory())
  val markerFile = File(baseDir, "${seeded.id}.typen.savefail")
  markerFile.writeText("""{"failedAt":1,"reason":"disk full"}""", Charsets.UTF_8)
 
@@ -813,6 +828,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
  val reloaded = LocalLibraryRepository(
  fileManager = fileManager,
+ libraryFiles = testLibraryFiles(),
+ failureClassifier = AndroidStorageFailureClassifier(),
  documentRepository = documentRepository,
  saveFailureStore = saveFailureStore,
  recoverySnapshotStore = recoverySnapshotStore,
@@ -854,7 +871,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  failedAt = 1L,
  reason = SaveFailureReason(SaveFailureKind.INTERNAL, null),
  )
- val baseDir = File(fileManager.getDefaultDirectory())
+ val baseDir = File(testLibraryFiles().getDefaultDirectory())
  val recoveryDir = File(baseDir, "recovery")
  val payload = File(recoveryDir, "${seeded.id}.typen.recovery")
  val meta = File(recoveryDir, "${seeded.id}.typen.recovery-meta")
@@ -865,6 +882,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
  val reloaded = LocalLibraryRepository(
  fileManager = fileManager,
+ libraryFiles = testLibraryFiles(),
+ failureClassifier = AndroidStorageFailureClassifier(),
  documentRepository = documentRepository,
  saveFailureStore = saveFailureStore,
  recoverySnapshotStore = recoverySnapshotStore,
@@ -1003,6 +1022,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
  val newRepo = LocalLibraryRepository(
  fileManager = fileManager,
+ libraryFiles = testLibraryFiles(),
+ failureClassifier = AndroidStorageFailureClassifier(),
  documentRepository = documentRepository,
  saveFailureStore = saveFailureStore,
  recoverySnapshotStore = recoverySnapshotStore,
@@ -1048,6 +1069,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
  val newRepo = LocalLibraryRepository(
  fileManager = fileManager,
+ libraryFiles = testLibraryFiles(),
+ failureClassifier = AndroidStorageFailureClassifier(),
  documentRepository = documentRepository,
  saveFailureStore = saveFailureStore,
  recoverySnapshotStore = recoverySnapshotStore,
@@ -1074,6 +1097,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
  val newRepo = LocalLibraryRepository(
  fileManager = fileManager,
+ libraryFiles = testLibraryFiles(),
+ failureClassifier = AndroidStorageFailureClassifier(),
  documentRepository = documentRepository,
  saveFailureStore = saveFailureStore,
  recoverySnapshotStore = recoverySnapshotStore,
@@ -1107,7 +1132,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  try {
  val restored = newRepo.get(item.id)
  assertThat(restored).isNotNull()
- assertThat(restored!!.sourceUri).isEqualTo(File(fileManager.getDefaultDirectory(), "${item.id}.typen").absolutePath)
+ assertThat(restored!!.sourceUri).isEqualTo(File(testLibraryFiles().getDefaultDirectory(), "${item.id}.typen").absolutePath)
  File(restored.sourceUri).inputStream().use { input -> typenSerializer.deserializeDocument(input) }
  assertThat(indexFilePath().readText(Charsets.UTF_8)).doesNotContain(stalePath)
  } finally {
@@ -1163,6 +1188,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
  val newRepo = LocalLibraryRepository(
  fileManager = fileManager,
+ libraryFiles = testLibraryFiles(),
+ failureClassifier = AndroidStorageFailureClassifier(),
  documentRepository = documentRepository,
  saveFailureStore = saveFailureStore,
  recoverySnapshotStore = recoverySnapshotStore,
@@ -1190,8 +1217,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  fun T17_orphanFile_absorbedIntoIndex() = runTest(testDispatcher) {
  // Given: 인덱스 외부에서 .typen 파일을 직접 작성 (orphan)
  val orphanId = "550e8400-e29b-41d4-a716-446655440777"
- val orphanFileName = fileManager.generateLibraryFileName(orphanId)
- val orphanFile = File(fileManager.getDefaultDirectory(), orphanFileName)
+ val orphanFileName = testLibraryFiles().generateLibraryFileName(orphanId)
+ val orphanFile = File(testLibraryFiles().getDefaultDirectory(), orphanFileName)
 
  withContext(Dispatchers.IO) {
  // — 표시명 인자 없음 + metadata SSoT
@@ -1203,6 +1230,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
  val newRepo = LocalLibraryRepository(
  fileManager = fileManager,
+ libraryFiles = testLibraryFiles(),
+ failureClassifier = AndroidStorageFailureClassifier(),
  documentRepository = documentRepository,
  saveFailureStore = saveFailureStore,
  recoverySnapshotStore = recoverySnapshotStore,
@@ -1239,6 +1268,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
  val newRepo = LocalLibraryRepository(
  fileManager = fileManager,
+ libraryFiles = testLibraryFiles(),
+ failureClassifier = AndroidStorageFailureClassifier(),
  documentRepository = documentRepository,
  saveFailureStore = saveFailureStore,
  recoverySnapshotStore = recoverySnapshotStore,
@@ -1285,6 +1316,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
  val newRepo = LocalLibraryRepository(
  fileManager = fileManager,
+ libraryFiles = testLibraryFiles(),
+ failureClassifier = AndroidStorageFailureClassifier(),
  documentRepository = documentRepository,
  saveFailureStore = saveFailureStore,
  recoverySnapshotStore = recoverySnapshotStore,
@@ -1403,6 +1436,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  }
  val raceRepo = LocalLibraryRepository(
  fileManager = fileManager,
+ libraryFiles = testLibraryFiles(),
+ failureClassifier = AndroidStorageFailureClassifier(),
  documentRepository = documentRepository,
  saveFailureStore = saveFailureStore,
  recoverySnapshotStore = recoverySnapshotStore,
@@ -1519,6 +1554,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  }
  val orderingRepo = LocalLibraryRepository(
  fileManager = fileManager,
+ libraryFiles = testLibraryFiles(),
+ failureClassifier = AndroidStorageFailureClassifier(),
  documentRepository = documentRepository,
  saveFailureStore = saveFailureStore,
  recoverySnapshotStore = recoverySnapshotStore,
@@ -1790,6 +1827,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
  val newRepo = LocalLibraryRepository(
  fileManager = fileManager,
+ libraryFiles = testLibraryFiles(),
+ failureClassifier = AndroidStorageFailureClassifier(),
  documentRepository = documentRepository,
  saveFailureStore = saveFailureStore,
  recoverySnapshotStore = recoverySnapshotStore,
@@ -1986,6 +2025,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  }
  val serializingRepo = LocalLibraryRepository(
  fileManager = fileManager,
+ libraryFiles = testLibraryFiles(),
+ failureClassifier = AndroidStorageFailureClassifier(),
  documentRepository = documentRepository,
  saveFailureStore = saveFailureStore,
  recoverySnapshotStore = recoverySnapshotStore,
@@ -2039,6 +2080,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val context = ApplicationProvider.getApplicationContext<android.content.Context>()
  val cancelledRepo = LocalLibraryRepository(
  fileManager = fileManager,
+ libraryFiles = testLibraryFiles(),
+ failureClassifier = AndroidStorageFailureClassifier(),
  documentRepository = documentRepository,
  saveFailureStore = saveFailureStore,
  recoverySnapshotStore = recoverySnapshotStore,
@@ -2089,6 +2132,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val context = ApplicationProvider.getApplicationContext<android.content.Context>()
  val newRepo = LocalLibraryRepository(
  fileManager = fileManager,
+ libraryFiles = testLibraryFiles(),
+ failureClassifier = AndroidStorageFailureClassifier(),
  documentRepository = documentRepository,
  saveFailureStore = saveFailureStore,
  recoverySnapshotStore = recoverySnapshotStore,
@@ -2195,6 +2240,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  }
  val delayedRepo = LocalLibraryRepository(
  fileManager = fileManager,
+ libraryFiles = testLibraryFiles(),
+ failureClassifier = AndroidStorageFailureClassifier(),
  documentRepository = documentRepository,
  saveFailureStore = saveFailureStore,
  recoverySnapshotStore = recoverySnapshotStore,
@@ -2278,6 +2325,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  }
  val burstRepo = LocalLibraryRepository(
  fileManager = fileManager,
+ libraryFiles = testLibraryFiles(),
+ failureClassifier = AndroidStorageFailureClassifier(),
  documentRepository = documentRepository,
  saveFailureStore = saveFailureStore,
  recoverySnapshotStore = recoverySnapshotStore,
@@ -2450,6 +2499,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
  val newRepo = LocalLibraryRepository(
  fileManager = fileManager,
+ libraryFiles = testLibraryFiles(),
+ failureClassifier = AndroidStorageFailureClassifier(),
  documentRepository = documentRepository,
  saveFailureStore = saveFailureStore,
  recoverySnapshotStore = recoverySnapshotStore,
@@ -2492,6 +2543,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
  val newRepo = LocalLibraryRepository(
  fileManager = fileManager,
+ libraryFiles = testLibraryFiles(),
+ failureClassifier = AndroidStorageFailureClassifier(),
  documentRepository = documentRepository,
  saveFailureStore = saveFailureStore,
  recoverySnapshotStore = recoverySnapshotStore,
@@ -2531,6 +2584,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
  val newRepo = LocalLibraryRepository(
  fileManager = fileManager,
+ libraryFiles = testLibraryFiles(),
+ failureClassifier = AndroidStorageFailureClassifier(),
  documentRepository = documentRepository,
  saveFailureStore = saveFailureStore,
  recoverySnapshotStore = recoverySnapshotStore,
@@ -2588,6 +2643,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val newScope = CoroutineScope(SupervisorJob() + idleDispatcher)
  val newRepo = LocalLibraryRepository(
  fileManager = fileManager,
+ libraryFiles = testLibraryFiles(),
+ failureClassifier = AndroidStorageFailureClassifier(),
  documentRepository = documentRepository,
  saveFailureStore = saveFailureStore,
  recoverySnapshotStore = recoverySnapshotStore,
@@ -2650,6 +2707,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
  val newRepo = LocalLibraryRepository(
  fileManager = fileManager,
+ libraryFiles = testLibraryFiles(),
+ failureClassifier = AndroidStorageFailureClassifier(),
  documentRepository = documentRepository,
  saveFailureStore = saveFailureStore,
  recoverySnapshotStore = recoverySnapshotStore,
@@ -2744,7 +2803,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
  // 내부 baseDir 에 다시 써서 등재됨 — 외부 파일과 내용은 같고 바이트는 다를 수 있다
  assertThat(item.sourceUri).isNotEqualTo(externalFile.absolutePath)
- assertThat(item.sourceUri).startsWith(fileManager.getDefaultDirectory())
+ assertThat(item.sourceUri).startsWith(testLibraryFiles().getDefaultDirectory())
  assertThat(File(item.sourceUri).exists()).isTrue()
 
  // fileSize 측정됨
@@ -2833,7 +2892,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
  // 첫 로드를 끝낸 뒤 기준을 잰다 — 인덱스 파일이 없으면 첫 로드가 재구성한 인덱스를 저장한다.
  repository.get("load-barrier")
- val baseDirCountBefore = File(fileManager.getDefaultDirectory()).listFiles()?.size ?: 0
+ val baseDirCountBefore = File(testLibraryFiles().getDefaultDirectory()).listFiles()?.size ?: 0
 
  var thrown: Throwable? = null
  try {
@@ -2850,7 +2909,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  // 핵심: 인덱스에 추가되지 않음
  assertThat(repository.observeAll().first()).isEmpty()
  // 핵심: library 디렉토리에 파일이 생성되지 않음 (C16 배치 차단)
- assertThat(File(fileManager.getDefaultDirectory()).listFiles()?.size ?: 0)
+ assertThat(File(testLibraryFiles().getDefaultDirectory()).listFiles()?.size ?: 0)
  .isEqualTo(baseDirCountBefore)
  }
 
@@ -2866,7 +2925,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val bytes = FormatDetectorTestFixtures.createMissingMimetypeBytes()
  // 첫 로드를 끝낸 뒤 기준을 잰다 — 인덱스 파일이 없으면 첫 로드가 재구성한 인덱스를 저장한다.
  repository.get("load-barrier")
- val baseDirCountBefore = File(fileManager.getDefaultDirectory()).listFiles()?.size ?: 0
+ val baseDirCountBefore = File(testLibraryFiles().getDefaultDirectory()).listFiles()?.size ?: 0
 
  var thrown: Throwable? = null
  try {
@@ -2881,7 +2940,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  assertThat((thrown as InvalidTypenFormatException).reason)
  .isEqualTo(InvalidTypenFormatException.Reason.MISSING_MIMETYPE_ENTRY)
  assertThat(repository.observeAll().first()).isEmpty()
- assertThat(File(fileManager.getDefaultDirectory()).listFiles()?.size ?: 0)
+ assertThat(File(testLibraryFiles().getDefaultDirectory()).listFiles()?.size ?: 0)
  .isEqualTo(baseDirCountBefore)
  }
 
@@ -2896,7 +2955,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val bytes = createMismatchedMimetypeWithManifestBytes("application/epub+zip")
  // 첫 로드를 끝낸 뒤 기준을 잰다 — 인덱스 파일이 없으면 첫 로드가 재구성한 인덱스를 저장한다.
  repository.get("load-barrier")
- val baseDirCountBefore = File(fileManager.getDefaultDirectory()).listFiles()?.size ?: 0
+ val baseDirCountBefore = File(testLibraryFiles().getDefaultDirectory()).listFiles()?.size ?: 0
 
  var thrown: Throwable? = null
  try {
@@ -2911,7 +2970,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  assertThat((thrown as InvalidTypenFormatException).reason)
  .isEqualTo(InvalidTypenFormatException.Reason.MIMETYPE_CONTENT_MISMATCH)
  assertThat(repository.observeAll().first()).isEmpty()
- assertThat(File(fileManager.getDefaultDirectory()).listFiles()?.size ?: 0)
+ assertThat(File(testLibraryFiles().getDefaultDirectory()).listFiles()?.size ?: 0)
  .isEqualTo(baseDirCountBefore)
  }
 
@@ -2925,7 +2984,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val bytes = FormatDetectorTestFixtures.createValidTypenBytes()
  // 첫 로드를 끝낸 뒤 기준을 잰다 — 인덱스 파일이 없으면 첫 로드가 재구성한 인덱스를 저장한다.
  repository.get("load-barrier")
- val baseDirCountBefore = File(fileManager.getDefaultDirectory()).listFiles()?.size ?: 0
+ val baseDirCountBefore = File(testLibraryFiles().getDefaultDirectory()).listFiles()?.size ?: 0
 
  var thrown: Throwable? = null
  try {
@@ -2939,7 +2998,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  assertThat(thrown).isInstanceOf(DeserializationException::class.java)
  assertThat(generateSequence(thrown) { it.cause }.any { it is CorruptedContainerException }).isTrue()
  assertThat(repository.observeAll().first()).isEmpty()
- assertThat(File(fileManager.getDefaultDirectory()).listFiles()?.size ?: 0)
+ assertThat(File(testLibraryFiles().getDefaultDirectory()).listFiles()?.size ?: 0)
  .isEqualTo(baseDirCountBefore)
  }
 
@@ -2962,7 +3021,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val bytes = createTypenBytesWithDocumentJson("not valid json {")
  // 첫 로드를 끝낸 뒤 기준을 잰다 — 인덱스 파일이 없으면 첫 로드가 재구성한 인덱스를 저장한다.
  repository.get("load-barrier")
- val baseDirCountBefore = File(fileManager.getDefaultDirectory()).listFiles()?.size ?: 0
+ val baseDirCountBefore = File(testLibraryFiles().getDefaultDirectory()).listFiles()?.size ?: 0
  val context = ApplicationProvider.getApplicationContext<android.content.Context>()
  val tmpDir = File(context.cacheDir, "typen-import")
 
@@ -2977,7 +3036,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
  assertThat(thrown).isInstanceOf(DeserializationException::class.java)
  assertThat(repository.observeAll().first()).isEmpty()
- assertThat(File(fileManager.getDefaultDirectory()).listFiles()?.size ?: 0)
+ assertThat(File(testLibraryFiles().getDefaultDirectory()).listFiles()?.size ?: 0)
  .isEqualTo(baseDirCountBefore)
  // tmp 파일 무잔존 (finally 정리 — 거부 경로 포함)
  assertThat(tmpDir.listFiles()?.toList().orEmpty()).isEmpty()
@@ -3123,7 +3182,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  private suspend fun importRejected(name: String): Throwable {
  // 첫 로드를 끝낸 뒤 기준을 잰다 — 인덱스 파일이 없으면 첫 로드가 재구성한 인덱스를 저장한다.
  repository.get("load-barrier")
- val baseDirCountBefore = File(fileManager.getDefaultDirectory()).listFiles()?.size ?: 0
+ val baseDirCountBefore = File(testLibraryFiles().getDefaultDirectory()).listFiles()?.size ?: 0
  val stagingDir = File(ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir, "typen-import")
 
  val thrown = runCatching {
@@ -3132,7 +3191,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
  assertThat(thrown).isNotNull()
  assertThat(repository.observeAll().first()).isEmpty()
- assertThat(File(fileManager.getDefaultDirectory()).listFiles()?.size ?: 0).isEqualTo(baseDirCountBefore)
+ assertThat(File(testLibraryFiles().getDefaultDirectory()).listFiles()?.size ?: 0).isEqualTo(baseDirCountBefore)
  assertThat(stagingDir.listFiles()?.toList().orEmpty()).isEmpty()
  coVerify(exactly = 0) { documentRepository.openForOperation(any()) }
  return thrown!!
@@ -3280,8 +3339,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  fun T34_orphan_absorbsFileSize() = runTest(testDispatcher) {
  // Given: 인덱스 외부에서 .typen 파일을 직접 작성 (orphan)
  val orphanId = "550e8400-e29b-41d4-a716-446655440334"
- val orphanFileName = fileManager.generateLibraryFileName(orphanId)
- val orphanFile = File(fileManager.getDefaultDirectory(), orphanFileName)
+ val orphanFileName = testLibraryFiles().generateLibraryFileName(orphanId)
+ val orphanFile = File(testLibraryFiles().getDefaultDirectory(), orphanFileName)
  withContext(Dispatchers.IO) {
  // — 표시명 인자 없음 + metadata SSoT
  writeTypenWithDisplayName(orphanFile, "T34 Orphan")
@@ -3293,6 +3352,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
  val newRepo = LocalLibraryRepository(
  fileManager = fileManager,
+ libraryFiles = testLibraryFiles(),
+ failureClassifier = AndroidStorageFailureClassifier(),
  documentRepository = documentRepository,
  saveFailureStore = saveFailureStore,
  recoverySnapshotStore = recoverySnapshotStore,
@@ -3359,6 +3420,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
  val newRepo = LocalLibraryRepository(
  fileManager = fileManager,
+ libraryFiles = testLibraryFiles(),
+ failureClassifier = AndroidStorageFailureClassifier(),
  documentRepository = documentRepository,
  saveFailureStore = saveFailureStore,
  recoverySnapshotStore = recoverySnapshotStore,

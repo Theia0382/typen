@@ -3,7 +3,7 @@ package com.starpiece.typen.data.library
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.core.document.testing.openDocumentForTest
-import com.starpiece.typen.core.storage.file.LocalFileManager
+import com.starpiece.typen.files.adapter.local.LocalFileManager
 import com.starpiece.typen.core.storage.repository.LocalDocumentRepository
 import com.starpiece.typen.core.storage.testing.testTypenSerializer
 import com.starpiece.typen.core.testing.BaseTest
@@ -50,6 +50,9 @@ import com.starpiece.typen.generate
 import com.starpiece.typen.record
 import com.starpiece.typen.saveDocument
 import com.starpiece.typen.core.document.body.BodyLookup
+import com.starpiece.typen.files.adapter.local.AndroidStorageFailureClassifier
+import com.starpiece.typen.testing.testFileManager
+import com.starpiece.typen.testing.testLibraryFiles
 
 /**
  * 이름 변경과 복구 사이드카 계보 — 실 [LocalLibraryRepository] · 실 [SidecarRecoverySnapshotStore] ·
@@ -89,8 +92,8 @@ class RenameRecoveryLineageTest : BaseTest() {
             // Koin 이 시작되지 않은 경우 무시
         }
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        val fileManager = LocalFileManager(context)
-        baseDir = File(fileManager.getDefaultDirectory()).apply { mkdirs() }
+        val fileManager = testFileManager(context)
+        baseDir = File(testLibraryFiles().getDefaultDirectory()).apply { mkdirs() }
         val serializer = testTypenSerializer()
         val json = Json {
             prettyPrint = false
@@ -103,11 +106,13 @@ class RenameRecoveryLineageTest : BaseTest() {
             serializer = serializer,
             json = json,
             baseDirProvider = { baseDir },
-            mainFileNameProvider = fileManager::generateLibraryFileName,
+            mainFileNameProvider = testLibraryFiles()::generateLibraryFileName,
         )
         applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         repository = LocalLibraryRepository(
             fileManager = fileManager,
+            libraryFiles = testLibraryFiles(),
+            failureClassifier = AndroidStorageFailureClassifier(),
             documentRepository = documents,
             indexStore = LibraryIndexStore(
                 fileManager = fileManager,

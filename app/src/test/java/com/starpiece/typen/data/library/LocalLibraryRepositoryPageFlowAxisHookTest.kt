@@ -3,7 +3,7 @@ package com.starpiece.typen.data.library
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.core.document.testing.openDocumentForTest
-import com.starpiece.typen.core.storage.file.LocalFileManager
+import com.starpiece.typen.files.adapter.local.LocalFileManager
 import com.starpiece.typen.core.storage.serializer.typen.TypenDocumentSerializer
 import com.starpiece.typen.core.storage.testing.serialize
 import com.starpiece.typen.core.storage.testing.testTypenSerializer
@@ -40,6 +40,9 @@ import com.starpiece.typen.saveDocument
 import com.starpiece.typen.core.document.body.BodyLookup
 import com.starpiece.typen.core.document.repository.OpenedDocument
 import com.starpiece.typen.core.document.body.MemoryBodyStore
+import com.starpiece.typen.files.adapter.local.AndroidStorageFailureClassifier
+import com.starpiece.typen.testing.testFileManager
+import com.starpiece.typen.testing.testLibraryFiles
 
 /**
  * [LocalLibraryRepository] 의 문서별 페이지 배열 축 사이드카 정리 훅 — 항목별 삭제 · Missing reconcile 소거, 로드
@@ -80,7 +83,7 @@ class LocalLibraryRepositoryPageFlowAxisHookTest : BaseTest() {
         }
 
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        fileManager = LocalFileManager(context)
+        fileManager = testFileManager(context)
         typenSerializer = testTypenSerializer()
         documentRepository = mockk(relaxed = true)
 
@@ -113,7 +116,7 @@ class LocalLibraryRepositoryPageFlowAxisHookTest : BaseTest() {
             encodeDefaults = true
         }
 
-        baseDir = File(fileManager.getDefaultDirectory())
+        baseDir = File(testLibraryFiles().getDefaultDirectory())
         baseDir.mkdirs()
 
         indexStore = LibraryIndexStore(
@@ -141,6 +144,8 @@ class LocalLibraryRepositoryPageFlowAxisHookTest : BaseTest() {
 
         repository = LocalLibraryRepository(
             fileManager = fileManager,
+            libraryFiles = testLibraryFiles(),
+            failureClassifier = AndroidStorageFailureClassifier(),
             documentRepository = documentRepository,
             indexStore = indexStore,
             applicationScope = applicationScope,
@@ -204,6 +209,8 @@ class LocalLibraryRepositoryPageFlowAxisHookTest : BaseTest() {
         val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val newRepo = LocalLibraryRepository(
             fileManager = fileManager,
+            libraryFiles = testLibraryFiles(),
+            failureClassifier = AndroidStorageFailureClassifier(),
             documentRepository = documentRepository,
             indexStore = indexStore,
             applicationScope = newScope,
@@ -237,6 +244,8 @@ class LocalLibraryRepositoryPageFlowAxisHookTest : BaseTest() {
         val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val newRepo = LocalLibraryRepository(
             fileManager = fileManager,
+            libraryFiles = testLibraryFiles(),
+            failureClassifier = AndroidStorageFailureClassifier(),
             documentRepository = documentRepository,
             indexStore = indexStore,
             applicationScope = newScope,
@@ -266,6 +275,8 @@ class LocalLibraryRepositoryPageFlowAxisHookTest : BaseTest() {
         val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val newRepo = LocalLibraryRepository(
             fileManager = fileManager,
+            libraryFiles = testLibraryFiles(),
+            failureClassifier = AndroidStorageFailureClassifier(),
             documentRepository = documentRepository,
             indexStore = indexStore,
             applicationScope = newScope,
@@ -299,6 +310,8 @@ class LocalLibraryRepositoryPageFlowAxisHookTest : BaseTest() {
         val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val newRepo = LocalLibraryRepository(
             fileManager = fileManager,
+            libraryFiles = testLibraryFiles(),
+            failureClassifier = AndroidStorageFailureClassifier(),
             documentRepository = documentRepository,
             indexStore = indexStore,
             applicationScope = newScope,

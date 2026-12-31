@@ -34,7 +34,6 @@ internal class TypenModuleLayout(rootNames: Set<RootName>) {
             // document — 하위 모듈 model · layout · storage · editing · residency
             Placement("core/document/", Place("document", "model", Layer.DOMAIN)),
             Placement("core/layout/", Place("document", "layout", Layer.DOMAIN)),
-            Placement("core/storage/file/", Place("document", "storage", Layer.ADAPTER, "file")),
             Placement("core/storage/", Place("document", "storage", Layer.ADAPTER, "typen")),
             Placement("domain/editor/", Place("document", "editing", Layer.APPLICATION)),
             Placement("application/residency/", Place("document", "residency", Layer.APPLICATION)),
@@ -85,7 +84,8 @@ internal class TypenModuleLayout(rootNames: Set<RootName>) {
         /** 모듈 → 쓸 수 있는 모듈. */
         val DEPENDENCIES: Map<String, Set<String>> = mapOf(
             "logging" to emptySet(),
-            "document" to setOf("logging"),
+            "files" to setOf("logging"),
+            "document" to setOf("files", "logging"),
             "document/model" to emptySet(),
             "document/layout" to setOf("document/model"),
             "document/storage" to setOf("document/model"),
@@ -98,7 +98,7 @@ internal class TypenModuleLayout(rootNames: Set<RootName>) {
             "export" to setOf("document", "logging", "rendering"),
             "preferences" to setOf("document", "logging"),
             "licenses" to setOf("ui"),
-            "library" to setOf("document", "export", "logging", "rendering", "ui"),
+            "library" to setOf("document", "export", "files", "logging", "rendering", "ui"),
             "editor" to setOf("document", "export", "library", "logging", "preferences", "rendering", "ui"),
         )
 

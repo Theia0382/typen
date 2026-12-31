@@ -1,7 +1,8 @@
 package com.starpiece.typen.data.library
 
-import com.starpiece.typen.core.storage.file.classifyWriteFailure
+import com.starpiece.typen.core.document.exception.DocumentException
 import com.starpiece.typen.core.storage.serializer.typen.FormatDetector
+import com.starpiece.typen.files.StorageFailureClassifier
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -19,18 +20,20 @@ private const val STAGING_COPY_BUFFER_SIZE = 64 * 1024
  *   [FormatDetector.verifyHead] 로 서명 · 첫 이름을 본다 — `.typen` 이 아닌 입력은 그 자리에서 거부하고 나머지를 읽지 않는다
  *   (ZIP 이 아닌 거대 파일을 끝까지 복사하지 않는다). 첫 항목 내용 판정은 복사 뒤 Import 게이트가 한다
  * - **도중 취소**: 버퍼마다 취소를 관측한다
- * - **쓰기 실패 분류**: [output] 쪽 입출력 실패는 [classifyWriteFailure] 로 공간 부족 · 도메인 입출력 예외로 바꾼다. [input] 쪽
+ * - **쓰기 실패 분류**: [output] 쪽 입출력 실패는 [failures] 로 공간 부족 · 입출력 실패로 가르고 문서 예외로 바꾼다
+ *   ([DocumentException.fromFileFailure]). [input] 쪽
  *   입출력 실패는 그대로 둔다(문서 제공자 스트림 실패 — 파일 형식과 무관)
  *
  * 스트림을 닫지 않는다 — 여닫는 것은 호출자다.
  *
  * @param targetPath [output] 이 쓰는 파일 경로 — 쓰기 실패 분류 메시지용.
+ * @param failures 쓰기 실패를 공간 부족과 입출력 실패로 가른다
  * @throws com.starpiece.typen.core.document.exception.InvalidTypenFormatException 앞부분이 `.typen` 이 아님
  * @throws com.starpiece.typen.core.document.exception.InsufficientStorageException 쓰기가 공간 부족으로 실패
  * @throws com.starpiece.typen.core.document.exception.IOException 그 밖의 쓰기 실패
  * @throws java.io.IOException 읽기 실패
  */
-internal suspend fun copyToStaging(input: InputStream, output: OutputStream, targetPath: String) =
+internal suspend fun copyToStaging(input: InputStream, output: OutputStream, targetPath: String, failures: StorageFailureClassifier) =
     withContext(Dispatchers.IO) {
         val buffer = ByteArray(STAGING_COPY_BUFFER_SIZE)
         val head = ByteArray(FormatDetector.HEAD_PROBE_SIZE)
@@ -53,12 +56,12 @@ internal suspend fun copyToStaging(input: InputStream, output: OutputStream, tar
             try {
                 output.write(buffer, 0, read)
             } catch (e: java.io.IOException) {
-                throw classifyWriteFailure(targetPath, e)
+                throw DocumentException.fromFileFailure(failures.classifyWrite(targetPath, e))
             }
         }
         try {
             output.flush()
         } catch (e: java.io.IOException) {
-            throw classifyWriteFailure(targetPath, e)
+            throw DocumentException.fromFileFailure(failures.classifyWrite(targetPath, e))
         }
     }

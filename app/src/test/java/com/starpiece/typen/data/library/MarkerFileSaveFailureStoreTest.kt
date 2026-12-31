@@ -2,7 +2,7 @@ package com.starpiece.typen.data.library
 
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.storage.file.LocalFileManager
+import com.starpiece.typen.files.adapter.local.LocalFileManager
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.library.model.SaveFailureKind
 import com.starpiece.typen.domain.library.model.SaveFailureReason
@@ -20,6 +20,8 @@ import org.koin.core.context.stopKoin
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import com.starpiece.typen.testing.testFileManager
+import com.starpiece.typen.testing.testLibraryFiles
 
 /**
  * [MarkerFileSaveFailureStore] 단위 테스트 — 마커 파일 왕복 + 페이로드 경계(문서 본문 0 바이트).
@@ -55,7 +57,7 @@ class MarkerFileSaveFailureStoreTest : BaseTest() {
         }
 
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        fileManager = LocalFileManager(context)
+        fileManager = testFileManager(context)
         json = Json {
             prettyPrint = false
             ignoreUnknownKeys = true
@@ -64,7 +66,7 @@ class MarkerFileSaveFailureStoreTest : BaseTest() {
         store = MarkerFileSaveFailureStore(
             fileManager = fileManager,
             json = json,
-            baseDirProvider = { File(fileManager.getDefaultDirectory()) },
+            baseDirProvider = { File(testLibraryFiles().getDefaultDirectory()) },
         )
     }
 

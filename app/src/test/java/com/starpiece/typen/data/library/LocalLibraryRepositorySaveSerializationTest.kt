@@ -3,7 +3,7 @@ package com.starpiece.typen.data.library
 import com.starpiece.typen.core.document.body.BodyOrigins
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.storage.file.LocalFileManager
+import com.starpiece.typen.files.adapter.local.LocalFileManager
 import com.starpiece.typen.core.storage.serializer.typen.TypenDocumentSerializer
 import com.starpiece.typen.core.storage.testing.deserializeDocument
 import com.starpiece.typen.core.storage.testing.serialize
@@ -54,6 +54,9 @@ import com.starpiece.typen.saveDocument
 import com.starpiece.typen.core.document.body.BodyLookup
 import com.starpiece.typen.core.document.repository.OpenedDocument
 import com.starpiece.typen.core.document.testing.TestBodies
+import com.starpiece.typen.files.adapter.local.AndroidStorageFailureClassifier
+import com.starpiece.typen.testing.testFileManager
+import com.starpiece.typen.testing.testLibraryFiles
 
 /**
  * 편집 저장과 Library 변경 연산(삭제 · 이름 변경)이 같은 항목에서 겹치지 않는다 — 편집 저장의 조회 · 본문 쓰기 ·
@@ -96,8 +99,8 @@ class LocalLibraryRepositorySaveSerializationTest : BaseTest() {
             // Koin 이 시작되지 않은 경우 무시
         }
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        fileManager = LocalFileManager(context)
-        baseDir = File(fileManager.getDefaultDirectory()).apply { mkdirs() }
+        fileManager = testFileManager(context)
+        baseDir = File(testLibraryFiles().getDefaultDirectory()).apply { mkdirs() }
         val json = Json {
             prettyPrint = false
             ignoreUnknownKeys = true
@@ -113,6 +116,8 @@ class LocalLibraryRepositorySaveSerializationTest : BaseTest() {
         applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         repository = LocalLibraryRepository(
             fileManager = fileManager,
+            libraryFiles = testLibraryFiles(),
+            failureClassifier = AndroidStorageFailureClassifier(),
             documentRepository = documents,
             indexStore = indexStore,
             applicationScope = applicationScope,

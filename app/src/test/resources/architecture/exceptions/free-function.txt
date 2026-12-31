@@ -70,8 +70,6 @@ core/rendering/image/rendering/ImageRendererImpl.kt -> core.document.image.isAli
 core/rendering/image/rendering/ImageRendererImpl.kt -> core.rendering.allowsLod
 core/rendering/image/rendering/ImageRendererImpl.kt -> core.rendering.decodesOriginalOffDraw
 core/rendering/image/rendering/ImageRendererImpl.kt -> core.rendering.drawsPlaceholderOnOutOfMemory
-core/storage/file/LocalFileManager.kt -> core.storage.file.classifyWriteFailure
-core/storage/file/LocalFileManager.kt -> core.storage.file.moveReplacingAtomically
 core/storage/serializer/clipboard/JsonFlowFragmentCodec.kt -> core.document.formula.isWellFormed
 core/storage/serializer/typen/v2/TypenV2Reader.kt -> core.document.normalizedStacking
 core/storage/serializer/typen/v3/TypenV3Reader.kt -> core.document.body.bodyKeys
@@ -85,14 +83,10 @@ core/ui/notice/ToastUserNotifier.kt -> core.ui.notice.exportResultNotice
 core/ui/notice/ToastUserNotifier.kt -> core.ui.util.importFailureMessage
 core/ui/theme/Theme.kt -> core.ui.theme.buildTypenSansFontFamily
 core/ui/theme/Theme.kt -> core.ui.theme.buildTypenTypography
-data/library/ImportBodyFailure.kt -> core.storage.file.causeChain
-data/library/ImportBodyFailure.kt -> core.storage.file.isNoSpaceLeft
-data/library/ImportStagingCopy.kt -> core.storage.file.classifyWriteFailure
 data/library/LocalLibraryRepository.kt -> core.document.body.bodyKeys
 data/library/LocalLibraryRepository.kt -> data.library.copyToStaging
 data/library/LocalLibraryRepository.kt -> data.library.importBodyFailure
 data/library/SidecarRecoverySnapshotStore.kt -> core.document.body.bodyKeys
-data/library/thumbnail/LibraryThumbnailLifecycle.kt -> core.storage.file.moveReplacingAtomically
 domain/editor/CursorPrecedingText.kt -> core.document.findOwningPermanentPage
 domain/editor/CursorPrecedingText.kt -> core.document.model.textLength
 domain/editor/EditorEngineImpl.kt -> domain.editor.engine.mutatesForUndo

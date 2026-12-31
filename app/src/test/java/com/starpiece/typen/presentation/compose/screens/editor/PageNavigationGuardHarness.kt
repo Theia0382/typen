@@ -4,7 +4,7 @@ import com.starpiece.typen.core.document.formula.FormulaTypesetter
 import com.starpiece.typen.core.document.formula.UnavailableFormulaTypesetter
 import com.starpiece.typen.core.layout.DpiConstants
 import com.starpiece.typen.core.layout.TransformState
-import com.starpiece.typen.core.storage.file.FileManager
+import com.starpiece.typen.files.FileManager
 import com.starpiece.typen.core.storage.serializer.DocumentSerializer
 import com.starpiece.typen.core.storage.serializer.OpenMode
 import com.starpiece.typen.core.storage.testing.serialize
@@ -455,6 +455,8 @@ internal object PageNavigationGuardHarness {
         override suspend fun <T> readFile(path: String, reader: (File) -> T): T = reader(File(path))
         override suspend fun deleteFile(path: String) = Unit
         override suspend fun fileExists(path: String): Boolean = true
+
+        override suspend fun moveReplacing(src: File, dst: File) = Unit
     }
 
     /** JSON decode 0회 — 항상 [document] 를 그대로 반환한다([EditorInsetSingleCountGuardTest] 동형 사유). */

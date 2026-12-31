@@ -10,10 +10,11 @@ import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.DocumentMetadata
 import com.starpiece.typen.core.document.repository.DocumentRepository
 import com.starpiece.typen.core.document.repository.OpenedDocument
-import com.starpiece.typen.core.storage.file.LocalFileManager
 import com.starpiece.typen.core.storage.serializer.typen.TypenFormat
 import com.starpiece.typen.core.storage.serializer.typen.TypenImportInspector
 import com.starpiece.typen.data.library.index.LibraryIndexFile
+import com.starpiece.typen.files.FileManager
+import com.starpiece.typen.files.StorageFailureClassifier
 import com.starpiece.typen.data.library.index.LibraryIndexStore
 import com.starpiece.typen.data.library.thumbnail.LibraryThumbnailLifecycle
 import com.starpiece.typen.domain.export.PdfExporter
@@ -145,7 +146,9 @@ import java.util.UUID
  * - 생성 완료 시 [LibraryItem.thumbnailUpdatedAt] 을 갱신하고 [LibraryItem.modifiedAt] 은
  * 갱신하지 않는다 — 썸네일 재생성은 문서 편집이 아니다
  *
- * @property fileManager [LocalFileManager] (`getAbsolutePath` / `generateLibraryFileName` / `getDefaultDirectory` 보조 메서드 사용)
+ * @property fileManager 파일 연산 — 썸네일 파일의 원자 교체에 쓴다
+ * @property libraryFiles `.typen` 디렉터리와 항목 파일 이름(`getAbsolutePath` / `generateLibraryFileName` / `getDefaultDirectory`)
+ * @property failureClassifier Import 의 쓰기 · 본문 실패를 공간 부족과 입출력 실패로 가른다
  * @property documentRepository 단일 문서 I/O 위임 (createDocument / openForOperation / saveDocument / deleteDocument)
  * @property indexStore `library_index.json` 영속화 + 자가 복구 스토어
  * @property applicationScope init 비동기 로드 + 썸네일 백그라운드 생성용 scope (Koin SupervisorJob+Dispatchers.IO)
@@ -196,7 +199,9 @@ import java.util.UUID
  * @property logger 저장소 연산 · 인덱스 조정 · 썸네일 수명 로그를 남기는 로깅 포트
  */
 class LocalLibraryRepository(
- private val fileManager: LocalFileManager,
+ private val fileManager: FileManager,
+ private val libraryFiles: LibraryFiles,
+ private val failureClassifier: StorageFailureClassifier,
  private val documentRepository: DocumentRepository,
  private val indexStore: LibraryIndexStore,
  private val applicationScope: CoroutineScope,
@@ -260,6 +265,7 @@ class LocalLibraryRepository(
  cacheDir = cacheDir,
  dispatcher = thumbnailDispatcher,
  documentRepository = documentRepository,
+ fileManager = fileManager,
  sourcePathOf = { itemId -> _items.value.firstOrNull { it.id == itemId }?.sourceUri },
  commitGenerated = ::commitThumbnail,
  logger = logger,
@@ -304,8 +310,8 @@ class LocalLibraryRepository(
  ensureLoadedInternal()
 
  val id = UUID.randomUUID().toString()
- val fileName = fileManager.generateLibraryFileName(id) // "{uuid}.typen"
- val sourceUri = fileManager.getAbsolutePath(fileName)
+ val fileName = libraryFiles.generateLibraryFileName(id) // "{uuid}.typen"
+ val sourceUri = libraryFiles.getAbsolutePath(fileName)
  val now = System.currentTimeMillis()
  // 기본 표시명은 DefaultFileNameGenerator 에 위임
  val name = displayName
@@ -814,7 +820,7 @@ class LocalLibraryRepository(
  * - **Orphan**: 디스크에 .typen 이 있으나 인덱스에 없으면 manifest 부분 파싱으로 흡수
  */
  private suspend fun reconcileWithFileSystem(loaded: LibraryIndexFile): LibraryIndexFile {
- val baseDir = File(fileManager.getDefaultDirectory())
+ val baseDir = File(libraryFiles.getDefaultDirectory())
  val diskFiles: List<File> = baseDir.takeIf { it.exists() && it.isDirectory }
  ?.listFiles()
  ?.filter { it.isFile && it.name.endsWith(TypenFormat.EXTENSION_WITH_DOT) }
@@ -823,7 +829,7 @@ class LocalLibraryRepository(
 
  // (1) Missing 제거 — 파일 이름은 항목 id 에서 파생한다.
  val survivedAsStored: List<LibraryItem> = loaded.items.filter { item ->
- val exists = fileManager.generateLibraryFileName(item.id) in diskFileNames
+ val exists = libraryFiles.generateLibraryFileName(item.id) in diskFileNames
  if (!exists) {
  logger.warning(TAG, "Missing file removed from index: ${item.sourceUri}")
  }
@@ -831,7 +837,7 @@ class LocalLibraryRepository(
  }
  // 생존 항목의 경로를 파생 경로로 맞춘다 — 같으면 원 항목 그대로(변경 판정에 걸리지 않게).
  val survived: List<LibraryItem> = survivedAsStored.map { item ->
- val derived = fileManager.getAbsolutePath(fileManager.generateLibraryFileName(item.id))
+ val derived = libraryFiles.getAbsolutePath(libraryFiles.generateLibraryFileName(item.id))
  if (item.sourceUri == derived) {
  item
  } else {
@@ -846,7 +852,7 @@ class LocalLibraryRepository(
  .forEach { clearItemSidecars(it) }
 
  // (2) Orphan 흡수
- val indexedFileNames: Set<String> = survived.map { fileManager.generateLibraryFileName(it.id) }.toSet()
+ val indexedFileNames: Set<String> = survived.map { libraryFiles.generateLibraryFileName(it.id) }.toSet()
  val orphans: List<LibraryItem> = diskFiles
  .filter { it.name !in indexedFileNames }
  .mapNotNull { file ->
@@ -1009,7 +1015,7 @@ class LocalLibraryRepository(
 
  try {
  // 2. 스테이징 복사 — 호출자가 연 InputStream 을 받는다(본 Repository 는 ContentResolver 를 쓰지 않는다)
- FileOutputStream(tmpFile).use { out -> copyToStaging(input, out, tmpFile.path) }
+ FileOutputStream(tmpFile).use { out -> copyToStaging(input, out, tmpFile.path, failureClassifier) }
 
  // 3. ZIP 검사 게이트
  withContext(Dispatchers.IO) { TypenImportInspector.inspect(tmpFile) }
@@ -1034,7 +1040,7 @@ class LocalLibraryRepository(
  ?: opened.document.metadata?.displayName?.takeIf { it.isNotBlank() }
  ?: nextDefaultDisplayName()
  val newId = UUID.randomUUID().toString()
- val sourceUri = fileManager.getAbsolutePath(fileManager.generateLibraryFileName(newId))
+ val sourceUri = libraryFiles.getAbsolutePath(libraryFiles.generateLibraryFileName(newId))
  // 판과 무관하게 열린 문서를 현행 형식으로 다시 써서 등재한다 — manifest 표시명 = 항목 표시명
  documentRepository.saveDocument(opened.document.withDisplayName(name), opened.bodies, sourceUri)
 
@@ -1074,7 +1080,7 @@ class LocalLibraryRepository(
  try {
  opened.bodies.verify(opened.document.bodyKeys())
  } catch (e: BodyUnavailableException) {
- throw importBodyFailure(e)
+ throw importBodyFailure(e, failureClassifier)
  }
  }
 
@@ -1158,7 +1164,7 @@ class LocalLibraryRepository(
  /**
  * Import tmp 파일 디렉토리. `cacheDir/typen-import/`.
  *
- * typen-tmp ([LocalFileManager.writeAtomic] 의 atomic write tmp) 와 분리하여 디버깅 명확성 확보.
+ * typen-tmp ([com.starpiece.typen.files.FileManager.writeAtomic] 의 atomic write tmp) 와 분리하여 디버깅 명확성 확보.
  */
  private fun importTmpDir(): File {
  val dir = File(cacheDir, "typen-import")

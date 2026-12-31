@@ -4,7 +4,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.typen.core.document.testing.openDocumentForTest
-import com.starpiece.typen.core.storage.file.LocalFileManager
+import com.starpiece.typen.files.adapter.local.LocalFileManager
 import com.starpiece.typen.core.storage.serializer.typen.TypenDocumentSerializer
 import com.starpiece.typen.core.storage.testing.serialize
 import com.starpiece.typen.core.storage.testing.testTypenSerializer
@@ -47,6 +47,9 @@ import com.starpiece.typen.saveDocument
 import com.starpiece.typen.core.document.body.BodyLookup
 import com.starpiece.typen.core.document.repository.OpenedDocument
 import com.starpiece.typen.core.document.body.MemoryBodyStore
+import com.starpiece.typen.files.adapter.local.AndroidStorageFailureClassifier
+import com.starpiece.typen.testing.testFileManager
+import com.starpiece.typen.testing.testLibraryFiles
 
 /**
  * Library Repository 의 displayName SSoT 동기화 검증.
@@ -108,7 +111,7 @@ class LibraryRepositoryDisplayNameSyncTest : BaseTest() {
  File(context.filesDir, "library").deleteRecursively()
  File(context.cacheDir, "library").deleteRecursively()
 
- fileManager = LocalFileManager(context)
+ fileManager = testFileManager(context)
  typenSerializer = testTypenSerializer()
  documentRepository = mockk(relaxed = true)
 
@@ -141,7 +144,7 @@ class LibraryRepositoryDisplayNameSyncTest : BaseTest() {
  encodeDefaults = true
  }
 
- val baseDir = File(fileManager.getDefaultDirectory())
+ val baseDir = File(testLibraryFiles().getDefaultDirectory())
  baseDir.mkdirs()
 
  indexStore = LibraryIndexStore(
@@ -169,6 +172,8 @@ class LibraryRepositoryDisplayNameSyncTest : BaseTest() {
 
  repository = LocalLibraryRepository(
  fileManager = fileManager,
+ libraryFiles = testLibraryFiles(),
+ failureClassifier = AndroidStorageFailureClassifier(),
  documentRepository = documentRepository,
  indexStore = indexStore,
  applicationScope = applicationScope,
@@ -258,6 +263,8 @@ class LibraryRepositoryDisplayNameSyncTest : BaseTest() {
  val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
  val newRepo = LocalLibraryRepository(
  fileManager = fileManager,
+ libraryFiles = testLibraryFiles(),
+ failureClassifier = AndroidStorageFailureClassifier(),
  documentRepository = documentRepository,
  indexStore = indexStore,
  applicationScope = newScope,
@@ -297,6 +304,8 @@ class LibraryRepositoryDisplayNameSyncTest : BaseTest() {
  val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
  val newRepo = LocalLibraryRepository(
  fileManager = fileManager,
+ libraryFiles = testLibraryFiles(),
+ failureClassifier = AndroidStorageFailureClassifier(),
  documentRepository = documentRepository,
  indexStore = indexStore,
  applicationScope = newScope,
@@ -350,6 +359,8 @@ class LibraryRepositoryDisplayNameSyncTest : BaseTest() {
  val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
  val newRepo = LocalLibraryRepository(
  fileManager = fileManager,
+ libraryFiles = testLibraryFiles(),
+ failureClassifier = AndroidStorageFailureClassifier(),
  documentRepository = documentRepository,
  indexStore = indexStore,
  applicationScope = newScope,

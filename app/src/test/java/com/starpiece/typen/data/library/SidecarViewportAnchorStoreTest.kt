@@ -5,7 +5,7 @@ import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.core.document.model.PageId
 import com.starpiece.typen.core.layout.ViewportAnchor
-import com.starpiece.typen.core.storage.file.LocalFileManager
+import com.starpiece.typen.files.adapter.local.LocalFileManager
 import com.starpiece.typen.core.testing.BaseTest
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -17,6 +17,8 @@ import org.koin.core.context.stopKoin
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import com.starpiece.typen.testing.testFileManager
+import com.starpiece.typen.testing.testLibraryFiles
 
 /**
  * [SidecarViewportAnchorStore] 단위 테스트 — 사이드카 왕복 + 손상 폴백 + orphan sweep 경계.
@@ -49,7 +51,7 @@ class SidecarViewportAnchorStoreTest : BaseTest() {
         }
 
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        fileManager = LocalFileManager(context)
+        fileManager = testFileManager(context)
         json = Json {
             prettyPrint = false
             ignoreUnknownKeys = true
@@ -58,7 +60,7 @@ class SidecarViewportAnchorStoreTest : BaseTest() {
         store = SidecarViewportAnchorStore(
             fileManager = fileManager,
             json = json,
-            baseDirProvider = { File(fileManager.getDefaultDirectory()) },
+            baseDirProvider = { File(testLibraryFiles().getDefaultDirectory()) },
         )
     }
 
@@ -143,7 +145,7 @@ class SidecarViewportAnchorStoreTest : BaseTest() {
         val orphanId = "item-orphan"
         store.write(orphanId, ViewportAnchor(PageId("page-0"), 0, PointEMU(0L, 0L)))
 
-        val baseDir = File(fileManager.getDefaultDirectory())
+        val baseDir = File(testLibraryFiles().getDefaultDirectory())
         val mainFile = File(baseDir, "$orphanId.typen").apply {
             parentFile?.mkdirs()
             writeText("not a real container", Charsets.UTF_8)

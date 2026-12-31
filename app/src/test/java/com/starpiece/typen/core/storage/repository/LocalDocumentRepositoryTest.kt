@@ -10,7 +10,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import com.starpiece.typen.core.document.repository.OpenedDocument
 import com.starpiece.typen.core.document.body.MemoryBodyStore
-import com.starpiece.typen.core.storage.file.FileManager
+import com.starpiece.typen.files.FileManager
 import com.starpiece.typen.core.storage.serializer.DocumentSerializer
 
 /**

@@ -2,7 +2,7 @@ package com.starpiece.typen.data.library.recovery
 
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.core.document.testing.saveDocument
-import com.starpiece.typen.core.storage.file.LocalFileManager
+import com.starpiece.typen.files.adapter.local.LocalFileManager
 import com.starpiece.typen.core.storage.repository.LocalDocumentRepository
 import com.starpiece.typen.core.storage.serializer.typen.TypenDocumentSerializer
 import com.starpiece.typen.core.testing.BaseTest

@@ -1,5 +1,7 @@
 package com.starpiece.typen.core.document.exception
 
+import com.starpiece.typen.files.FileOperationException
+
 /**
  * 문서 관리 모듈 예외 기본 클래스
  *
@@ -26,7 +28,34 @@ package com.starpiece.typen.core.document.exception
 sealed class DocumentException(
     message: String,
     cause: Throwable? = null
-) : Exception(message, cause)
+) : Exception(message, cause) {
+
+    companion object {
+        /**
+         * 파일 연산의 실패를 문서 예외로 바꾼다 — 이 사상의 한 곳(문서 저장소 · Library 가져오기가 함께 쓴다).
+         *
+         * 파일 없음 → [FileNotFoundException], 공간 부족 → [InsufficientStorageException], 그 밖 → [IOException]. 메시지는
+         * 그대로 옮기고, 원인은 파일 연산 예외가 아니라 그 아래의 원래 원인(공간 부족을 판별한 표준 입출력 예외 등)을 둔다 —
+         * 문서 예외의 원인 사슬과 그 사슬로 만드는 진단 코드([failureDiagnosticCode], ADR-0189)가 파일 연산을 어느 모듈이 하든
+         * 같다. 원인 사슬에 파일 연산 예외가 겹쳐 있으면(코루틴의 스택 복원이 디스패처를 넘으며 만드는 사본 등) 모두 건너뛴다.
+         */
+        fun fromFileFailure(failure: FileOperationException): DocumentException {
+            val original = originalCause(failure)
+            return when (failure) {
+                is FileOperationException.NotFound -> FileNotFoundException(failure.message ?: "File not found")
+                is FileOperationException.NoSpace -> InsufficientStorageException(failure.message ?: "Not enough storage space", original)
+                is FileOperationException.Failed -> IOException(failure.message ?: "File operation failed", original)
+            }
+        }
+
+        /** [failure] 아래에서 파일 연산 예외가 아닌 첫 원인 — 없으면 `null`. */
+        private fun originalCause(failure: FileOperationException): Throwable? {
+            var cause = failure.cause
+            while (cause is FileOperationException) cause = cause.cause
+            return cause
+        }
+    }
+}
 
 /**
  * 파일을 찾을 수 없음

@@ -1,7 +1,7 @@
 package com.starpiece.typen.presentation.compose.screens.editor
 
 import com.starpiece.typen.core.document.formula.UnavailableFormulaTypesetter
-import com.starpiece.typen.core.storage.file.FileManager
+import com.starpiece.typen.files.FileManager
 import com.starpiece.typen.core.storage.serializer.DocumentSerializer
 import com.starpiece.typen.core.storage.serializer.OpenMode
 import com.starpiece.typen.core.storage.testing.serialize
@@ -170,6 +170,8 @@ class EditorInsetSingleCountGuardTest : BaseTest() {
         override suspend fun <T> readFile(path: String, reader: (File) -> T): T = reader(File(path))
         override suspend fun deleteFile(path: String) = Unit
         override suspend fun fileExists(path: String): Boolean = true
+
+        override suspend fun moveReplacing(src: File, dst: File) = Unit
     }
 
     /** JSON decode 0회 — 클래스 KDoc "조립 경계" 참조. 최소 유효 Document 를 도메인 팩토리로 공급한다. */

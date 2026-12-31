@@ -3,7 +3,7 @@ package com.starpiece.typen.data.library
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.core.document.testing.openDocumentForTest
-import com.starpiece.typen.core.storage.file.LocalFileManager
+import com.starpiece.typen.files.adapter.local.LocalFileManager
 import com.starpiece.typen.core.storage.repository.LocalDocumentRepository
 import com.starpiece.typen.core.storage.serializer.typen.TypenDocumentSerializer
 import com.starpiece.typen.core.storage.testing.TypenFixtureFactory
@@ -43,6 +43,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
 import com.starpiece.typen.export
+import com.starpiece.typen.files.adapter.local.AndroidStorageFailureClassifier
+import com.starpiece.typen.testing.testFileManager
+import com.starpiece.typen.testing.testLibraryFiles
 
 /**
  * **LIB-INT-IMPORT-1 (Tier 1)** — Repository import 라운드트립 단위 테스트
@@ -131,7 +134,7 @@ class LibraryImportRoundTripTest : BaseTest() {
  // Koin 미시작 시 무시
  }
 
- fileManager = LocalFileManager(context)
+ fileManager = testFileManager(context)
  typenSerializer = testTypenSerializer()
  // 실 문서 저장소 — Import 의 열기 · 본문 선검증 · 다시 쓰기(등재)가 실제 파일을 지난다.
  documentRepository = LocalDocumentRepository(fileManager, typenSerializer)
@@ -148,7 +151,7 @@ class LibraryImportRoundTripTest : BaseTest() {
  }
 
  // baseDir = filesDir/library (LocalLibraryRepositoryTest 패턴 인용 Lines 138~141)
- val baseDir = File(fileManager.getDefaultDirectory())
+ val baseDir = File(testLibraryFiles().getDefaultDirectory())
  baseDir.mkdirs()
 
  indexStore = LibraryIndexStore(
@@ -169,6 +172,8 @@ class LibraryImportRoundTripTest : BaseTest() {
 
  repository = LocalLibraryRepository(
  fileManager = fileManager,
+ libraryFiles = testLibraryFiles(),
+ failureClassifier = AndroidStorageFailureClassifier(),
  documentRepository = documentRepository,
  indexStore = indexStore,
  applicationScope = applicationScope,
@@ -250,7 +255,7 @@ class LibraryImportRoundTripTest : BaseTest() {
 
  // assert: 내부 baseDir 에 다시 써서 등재됨 (외부 경로와 다른 sourceUri)
  assertThat(item.sourceUri).isNotEqualTo(externalFile.absolutePath)
- assertThat(item.sourceUri).startsWith(fileManager.getDefaultDirectory())
+ assertThat(item.sourceUri).startsWith(testLibraryFiles().getDefaultDirectory())
  assertThat(File(item.sourceUri).exists()).isTrue()
 
  // assert: fileSize 측정 — 다시 쓴 라이브러리 파일의 실제 길이
@@ -375,6 +380,8 @@ class LibraryImportRoundTripTest : BaseTest() {
  val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
  val newRepository = LocalLibraryRepository(
  fileManager = fileManager,
+ libraryFiles = testLibraryFiles(),
+ failureClassifier = AndroidStorageFailureClassifier(),
  documentRepository = documentRepository,
  indexStore = indexStore,
  applicationScope = newScope,

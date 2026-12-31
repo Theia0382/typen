@@ -1,6 +1,6 @@
 package com.starpiece.typen.data.library.index
 
-import com.starpiece.typen.core.storage.file.FileManager
+import com.starpiece.typen.files.FileManager
 import com.starpiece.typen.core.storage.serializer.typen.TypenFormat
 import com.starpiece.typen.core.storage.serializer.typen.TypenManifest
 import com.starpiece.typen.domain.library.model.LibraryItem
@@ -26,7 +26,7 @@ import java.util.zip.ZipInputStream
  * # 위치
  *
  * - 인덱스 파일: 라이브러리 디렉토리(`baseDirProvider()` — 운영 결선은 `filesDir/library`)의 `library_index.json`
- * - 라이브러리 .typen: 앱 전용 내부 baseDir (LocalFileManager 의 `getDefaultDirectory()`)
+ * - 라이브러리 .typen: 앱 전용 내부 baseDir ([com.starpiece.typen.data.library.LibraryFiles.getDefaultDirectory])
  *
  * # Atomic Write
  *
