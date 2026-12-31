@@ -6,8 +6,8 @@
 |------|------|
 | Date | 2026-09-02 |
 | Status | Draft |
-| Scope | 손글씨 입력 처리 / 결정론적 Brush 렌더링 (Domain Model · DeterministicBrush 알고리즘 · HandwritingViewModel · Rendering) |
-| Bounded Context | 손글씨 스트로크 입력과 결정론적 렌더링을 담당하는 경계 (`core/document/stroke` · `domain/handwriting` · `core/rendering/handwriting`) |
+| Scope | 손글씨 입력 처리 / 결정론적 Brush 렌더링 (Domain Model · 결정론적 굵기 알고리즘 · HandwritingViewModel · Rendering) |
+| Bounded Context | 손글씨 스트로크 입력과 결정론적 렌더링을 담당하는 경계 (`document`(획 값 · 브러시 프로필) · `domain/handwriting` · `core/rendering/handwriting`) |
 | Related | [Domain Model Spec](../domain-model/domain-model-spec.md) |
 
 ---
@@ -39,7 +39,7 @@ Handwriting Module은 손글씨 입력 처리, 벡터 기반 결정론적 Brush 
 - 결정론적 Brush 알고리즘으로 동일 입력에 대해 항상 동일한 시각 결과 보장
 - 실시간 live preview와 영구 stroke 렌더링의 시각 동등성 보장
 - 지우개 (ERASER) 기능: 지우개 원이 획의 보이는 잉크(중심선 ± 잉크 반폭)에 닿으면 그 StrokeElement 삭제 — 크기는 사용자가 조절하고, 필압 반영은 선택
-- 획 잉크 반폭 산식(`StrokeInkExtent`)을 지우개 · 올가미 판정과 획 잉크 경계에 공급한다. 획의 선택 · 이동 · 복사는 탭이 아니라 올가미로만 한다 — 그 계약은 [Editor Spec](../editor/editor-spec.md) §38 이 소유한다
+- 획 잉크 반폭 산식(`BrushProfile.halfWidthEmu` · `maxHalfWidthEmu`)을 지우개 · 올가미 판정과 획 잉크 경계에 공급한다. 획의 선택 · 이동 · 복사는 탭이 아니라 올가미로만 한다 — 그 계약은 [Editor Spec](../editor/editor-spec.md) §38 이 소유한다
 
 다른 모듈이 담당하는 영역과 본 모듈이 소비하는 그 API 는 §2.9 Outbound 참고.
 
@@ -48,14 +48,12 @@ Handwriting Module은 손글씨 입력 처리, 벡터 기반 결정론적 Brush 
 ```mermaid
 graph TB
     subgraph Domain["Domain Layer"]
-        DeterministicBrush["brush/DeterministicBrush.kt<br/>결정론적 굵기 산출"]
-        StrokeInkExtent["brush/StrokeInkExtent.kt<br/>획 잉크 반폭"]
-        BrushProfile["model/BrushProfile.kt"]
-        PenType["model/PenType.kt"]
+        BrushProfile["document/BrushProfile.kt<br/>결정론적 굵기 · 획 잉크 반폭"]
+        PenType["document/PenType.kt"]
         PenConfig["model/PenConfig.kt"]
         PenColors["model/PenColors.kt"]
         EraserSize["model/EraserSize.kt<br/>지우개 크기 산식"]
-        StrokePoint["model/StrokePoint.kt"]
+        StrokePoint["document/StrokePoint.kt"]
         StrokeElement["document/model/StrokeElement.kt<br/>PageElement 자식"]
         PageElement["document/model/PageElement.kt<br/>sealed super type"]
     end
@@ -106,7 +104,7 @@ flowchart TD
 
 `StrokeElement`는 `PageElement` sealed interface의 자식으로, 손글씨 스트로크를 나타냅니다.
 
-**패키지**: `app/src/main/java/com/starpiece/typen/core/document/model/`
+**패키지**: `app/src/main/java/com/starpiece/typen/document/model/`
 
 ```kotlin
 class StrokeElement(
@@ -145,7 +143,7 @@ StrokeElement.create(
 - `ElementId.generate()`로 신규 ID 발급
 - `zOrder` = 손글씨 겹침 층 값(`StackingTier.HANDWRITING`, 1) — 호출자가 지정하는 인자는 없다. 손글씨는 항상 도형·이미지(겹침 층 0) 위에 그려진다 ([Domain Model Spec](../domain-model/domain-model-spec.md) §3.9)
 - bounds 산출: 포인트의 min/max + 단일 점/정지 stroke 시 `RectEMU.EPSILON` padding 적용
-- 원본 = 점 − bounds 좌상단(`StrokeBody.fromAbsolute`), 원본 키 = `BodyKeys.newStroke()`, LOD = `LodFactory.strokeLod(원본)` — 원본이 생기는 순간 LOD 를 만든다([ADR-0220](../../Decisions/ADR-0220-LOD는원본이생기는순간만든다.md))
+- 원본 = 점 − bounds 좌상단(`StrokeBody.fromAbsolute`), 원본 키 = `BodyKey.newStroke()`, LOD = `ArrayStrokeLod.of(원본)` — 원본이 생기는 순간 LOD 를 만든다([ADR-0220](../../Decisions/ADR-0220-LOD는원본이생기는순간만든다.md))
 
 **withZOrder(zOrder: Int)**: 겹침 층 값만 바꾼 인스턴스 반환 — 값이 현재와 같으면 같은 인스턴스, 다르면 원본 키 · LOD 참조를 그대로 옮긴 새 인스턴스. `.typen` reader 의 겹침 층 로드 정규화 전용이다 (Domain Model Spec §3.9).
 
@@ -153,7 +151,7 @@ StrokeElement.create(
 
 터치/스타일러스 이벤트에서 하나의 포인트를 나타냅니다.
 
-**패키지**: `app/src/main/java/com/starpiece/typen/core/document/stroke/`
+**패키지**: `app/src/main/java/com/starpiece/typen/document/`
 
 ```kotlin
 @Serializable
@@ -242,7 +240,7 @@ data class BrushProfile(
 | HIGHLIGHTER | 1.0 | 1.0 | 3.0 | 128 | false |
 | ERASER | 1.0 | 1.0 | 1.0 | 255 | false |
 
-코드 대응: `app/src/main/java/com/starpiece/typen/core/document/stroke/BrushProfile.kt:BrushProfile` · `app/src/main/java/com/starpiece/typen/core/document/stroke/DeterministicBrush.kt:DeterministicBrush`
+코드 대응: `app/src/main/java/com/starpiece/typen/document/BrushProfile.kt:BrushProfile` · `app/src/main/java/com/starpiece/typen/document/BrushProfile.kt:calculateWidth`
 
 ### 2.6 PenColors / HighlighterColors [목표 설계]
 
@@ -281,13 +279,13 @@ YELLOW / GREEN / PINK / ORANGE / BLUE / PURPLE - 모두 alpha 0x80 (128).
 | `PenConfig.eraserPressureEnabled` | `val eraserPressureEnabled: Boolean`(기본 `false`) | 지우개 반경에 필압을 반영하는지 — 입력 어댑터가 읽어 `EraserSize.radiusEmu` 에 필압을 넘길지 정하고, DRAW 탭 스위치가 바꾼다. `withPenType` · `withColor` · `withWidth` 가 `copy` 라 도구를 바꿔도 유지된다 (§2.4 · §2.10) |
 | `BrushProfile` | `data class BrushProfile(minWidthFactor, maxWidthFactor, widthMultiplier, alpha, usePressure)` | PenType별 결정론적 렌더링 파라미터 값 타입 (§2.5) |
 | `EraserSize` (object) | `radiusPt(size)` / `diameterPt(size)` / `radiusEmu(size, pressure?)` | 지우개 크기 값 → 반경 · 지름 · 필압 반경 산식 SSoT — 입력 어댑터(지우기 히트 · 시각 커서에 같은 값)와 DRAW 탭 크기 라벨이 소비 (§2.10) |
-| `StrokeInkExtent` (object) | `halfWidthEmu(penType, baseWidth, pressure)` / `maxHalfWidthEmu(penType, baseWidth)` | 획 잉크 반폭(EMU) — `DeterministicBrush` 굵기 산식 위임, 지우개 · 올가미 히트 판정과 획 잉크 경계(`PageElement.inkBoundsEmu` — 상한)가 소비 (§4.5) |
+| `BrushProfile` 잉크 반폭 | `halfWidthEmu(baseWidth, pressure)` / `maxHalfWidthEmu(baseWidth)` | 획 잉크 반폭(EMU) — 같은 프로필의 `calculateWidth` 굵기 산식의 절반, 지우개 · 올가미 히트 판정과 획 잉크 경계(`PageElement.inkBoundsEmu` — 상한)가 소비 (§4.5) |
 | `StrokeCurveGeometry` (object) | `TENSION` / `CAP_CONTROL_RATIO` / `MIN_SEGMENT_DISTANCE_PX` / `HALF_WIDTH_DISTANCE_RATIO` | 획 렌더 곡선 매개변수(Catmull-Rom 장력 · 필압 펜 끝 캡 비율 · 점 걸러내기 거리) SSoT — 렌더(`StrokePathGenerator`)와 획 잉크 경계(`PageElement.inkBoundsEmu`)가 소비 (§5.3) |
 | `HandwritingViewModel.strokeReleases` · `eraserReleases` | `StateFlow<Long>` | 획 놓음 · 지우개 커서 소멸 횟수 — Editor 화면이 증가를 관찰해 IME 세션을 끈다([Editor Spec](../editor/editor-spec.md) §18.8). 거둠은 세지 않는다 (§4.3) |
 | `HandwritingViewModel.withdrawLiveStroke` · `withdrawEraserCursor` | `fun withdrawLiveStroke()` / `fun withdrawEraserCursor()` | 판정이 그리기가 아니라고 정한 진행 획 · 지우개 커서를 문서에 남기지 않고 비운다 — 놓음 · 소멸 횟수를 늘리지 않는다. 입력 어댑터의 손가락 펜 판정(tap · long-press)만 부른다 ([Gesture Spec](../gesture/gesture-spec.md) §17, §4.3) |
 | `HandwritingViewModel.eraseStrokeElementsAt` · `endErasing` | `fun eraseStrokeElementsAt(pageId, eraserCenterX, eraserCenterY, eraserRadius)` / `fun endErasing()` | 지우기 한 프레임 · 지우개 문지르기 끝. 지우기는 호출 스레드에서 바로 실행되어 돌아오기 전에 끝나고, 닿은 획이 있을 때만 첫 dispatch 직전 지우개 group 을 연다(이미 열려 있으면 그대로). 끝은 입력 어댑터가 지우개 경로의 모든 끝에서 한 번 부르며, 이 문지르기에서 지운 획 전체를 되돌리기 1 단위로 확정한다(지운 획이 없으면 무동작 — [Editor Spec](../editor/editor-spec.md) §10.7, §4.5) |
 
-코드 대응: `app/src/main/java/com/starpiece/typen/application/viewmodel/HandwritingViewModel.kt:strokeReleases` · `app/src/main/java/com/starpiece/typen/application/viewmodel/HandwritingViewModel.kt:eraserReleases` · `app/src/main/java/com/starpiece/typen/application/viewmodel/HandwritingViewModel.kt:withdrawLiveStroke` · `app/src/main/java/com/starpiece/typen/application/viewmodel/HandwritingViewModel.kt:withdrawEraserCursor` · `app/src/main/java/com/starpiece/typen/application/viewmodel/HandwritingViewModel.kt:eraseStrokeElementsAt` · `app/src/main/java/com/starpiece/typen/application/viewmodel/HandwritingViewModel.kt:endErasing` · `app/src/main/java/com/starpiece/typen/core/document/model/StrokeElement.kt:StrokeElement` · `app/src/main/java/com/starpiece/typen/core/document/stroke/PenType.kt:PenType` · `app/src/main/java/com/starpiece/typen/domain/handwriting/model/PenConfig.kt:PenConfig` · `app/src/main/java/com/starpiece/typen/core/document/stroke/BrushProfile.kt:BrushProfile` · `app/src/main/java/com/starpiece/typen/domain/handwriting/model/EraserSize.kt:EraserSize` · `app/src/main/java/com/starpiece/typen/core/document/stroke/StrokeInkExtent.kt:StrokeInkExtent`
+코드 대응: `app/src/main/java/com/starpiece/typen/application/viewmodel/HandwritingViewModel.kt:strokeReleases` · `app/src/main/java/com/starpiece/typen/application/viewmodel/HandwritingViewModel.kt:eraserReleases` · `app/src/main/java/com/starpiece/typen/application/viewmodel/HandwritingViewModel.kt:withdrawLiveStroke` · `app/src/main/java/com/starpiece/typen/application/viewmodel/HandwritingViewModel.kt:withdrawEraserCursor` · `app/src/main/java/com/starpiece/typen/application/viewmodel/HandwritingViewModel.kt:eraseStrokeElementsAt` · `app/src/main/java/com/starpiece/typen/application/viewmodel/HandwritingViewModel.kt:endErasing` · `app/src/main/java/com/starpiece/typen/document/model/StrokeElement.kt:StrokeElement` · `app/src/main/java/com/starpiece/typen/document/PenType.kt:PenType` · `app/src/main/java/com/starpiece/typen/domain/handwriting/model/PenConfig.kt:PenConfig` · `app/src/main/java/com/starpiece/typen/document/BrushProfile.kt:BrushProfile` · `app/src/main/java/com/starpiece/typen/domain/handwriting/model/EraserSize.kt:EraserSize` · `app/src/main/java/com/starpiece/typen/document/BrushProfile.kt:halfWidthEmu`
 
 ### 2.9 Outbound — 의존하는 타 모듈 API [계약]
 
@@ -295,19 +293,19 @@ YELLOW / GREEN / PINK / ORANGE / BLUE / PURPLE - 모두 alpha 0x80 (128).
 
 | 의존 대상 | 소유 모듈 | 관계 |
 |---|---|---|
-| `PageElement`(sealed interface) / `ElementId` | Domain Model (`core/document/model`) | `StrokeElement` 가 구현하는 sealed 부모 계약 + 식별자 타입 (§2.1) |
-| `StackingTier` | Domain Model (`core/document/model`) | `StrokeElement.create` 가 배정하는 손글씨 겹침 층 값의 단일 권위 (§2.1) |
-| `StrokeBodyKey` · `BodyKeys.newStroke` · `StrokeBody` · `StrokeLod` · `LodFactory` · `StrokePoints` / `StrokePointSource` · `BodyLookup` / `BodyPinning` | Domain Model (`core/document/body` — [Domain Model Spec](../domain-model/domain-model-spec.md) §12) | 획 원본 키 · 원본 · LOD · 그릴 점 열 · 원본 조회 / 고정 — 획 확정(고정) · 렌더 · 지우개(조회)가 소비 (§2.1 · §4.3 · §4.5 · §5) |
-| `RectEMU` | Domain Model (`core/document/geometry`) | `StrokeElement.bounds` 타입 — `EPSILON` padding 상수 소비 (§2.1) |
-| `CoordinateSystem.emuToPixel` / `pointToPixel` | Layout (`core/document/geometry`) | EMU → pixel / pt → pixel 변환 SSoT — `StrokePathGenerator`·`BrushPathBuilder` 가 소비 (§5.3·§5.4) |
-| `CoordinateSystem.pointToEMU` | Layout (`core/document/geometry`) | pt → EMU 변환 SSoT — `EraserSize`(지우개 반경)·`StrokeInkExtent`(잉크 반폭)가 소비 (§2.10·§4.5) |
+| `PageElement`(sealed interface) / `ElementId` | Domain Model (`document/model` · `document`) | `StrokeElement` 가 구현하는 sealed 부모 계약 + 식별자 타입 (§2.1) |
+| `StackingTier` | Domain Model (`document`) | `StrokeElement.create` 가 배정하는 손글씨 겹침 층 값의 단일 권위 (§2.1) |
+| `StrokeBodyKey` · `BodyKey.newStroke` · `StrokeBody` · `StrokeLod` · `StrokeLodFactory` · `StrokePointSource` · `BodyLookup` / `BodyPinning` | Domain Model (`document` 루트 — [Domain Model Spec](../domain-model/domain-model-spec.md) §12) | 획 원본 키 · 원본 · LOD · 그릴 점 열 · 원본 조회 / 고정 — 획 확정(고정) · 렌더 · 지우개(조회)가 소비 (§2.1 · §4.3 · §4.5 · §5) |
+| `RectEMU` | Domain Model (`document`) | `StrokeElement.bounds` 타입 — `EPSILON` padding 상수 소비 (§2.1) |
+| `CoordinateSystem.emuToPixel` / `pointToPixel` | Layout (`document/model/domain/geometry`) | EMU → pixel / pt → pixel 변환 SSoT — `StrokePathGenerator`·`BrushPathBuilder` 가 소비 (§5.3·§5.4) |
+| `CoordinateSystem.pointToEMU` | Layout (`document/model/domain/geometry`) | pt → EMU 변환 SSoT — `EraserSize`(지우개 반경)·`BrushProfile.halfWidthEmu`(잉크 반폭)가 소비 (§2.10·§4.5) |
 | 위치 합성 `PointPx.fromPageLocal` | 화면 기하 모듈 `viewport` | ERASER 커서 중심을 owner 페이지 원점 위 content px 로 (§5.5) |
 | `InputCoordinateResolver.pageOriginContentPx` | Rendering (`core/rendering`) | owner page 의 페이지 원점(content px 2 차원 값 — 주축은 앞 page 주축 길이와 그 사이 페이지 간격의 누적, 교차축은 문서 최대 교차축 길이 중심축 정렬. 상하 배열이면 세로 누적 · 가로 최대 폭 중심축 정렬) 해석 — 계약 정본은 [Renderer Spec](../renderer/renderer-spec.md) §18.1 (§5.5) |
 | `EditorViewModel.dispatch` + `EditorCommand.AddOverlay` / `RemoveOverlay` | Editor (`application/viewmodel`, `domain/editor`) | live stroke commit / 지우개 삭제의 유일 dispatch 진입점 (§4.2·§4.3·§4.5) |
 | `EditorViewModel.beginEraseGroup` · `commitEraseGroup` | Editor (`application/viewmodel` — [Editor Spec](../editor/editor-spec.md) §10.7) | 지우개 문지르기 group 의 열기(첫 실제 지움 직전) · 확정(`endErasing`) (§4.5) |
 | 로깅 포트 `Logger` — 손글씨 ViewModel 이 생성자로 받는다(기본값 무동작 구현, DI 결선이 실 구현을 넘긴다) | [Foundation Spec](../foundation/foundation-spec.md) §5.3 · §3 FND-INV7 | `app/src/main/java/com/starpiece/typen/platform/logging/api/Logger.kt:Logger` · `app/src/main/java/com/starpiece/typen/application/viewmodel/HandwritingViewModel.kt:HandwritingViewModel` |
 
-코드 대응: `app/src/main/java/com/starpiece/typen/core/document/model/PageElement.kt:PageElement` · `app/src/main/java/com/starpiece/typen/core/document/model/Identifiers.kt:ElementId` · `app/src/main/java/com/starpiece/typen/core/document/model/StackingTier.kt:StackingTier` · `app/src/main/java/com/starpiece/typen/core/document/geometry/RectEMU.kt:RectEMU` · `app/src/main/java/com/starpiece/typen/core/document/geometry/CoordinateSystem.kt:CoordinateSystem` · `app/src/main/java/com/starpiece/typen/core/layout/PageLocalContentConversions.kt:pageLocalToContentPx` · `app/src/main/java/com/starpiece/typen/core/rendering/InputCoordinateResolver.kt:pageOriginContentPx` · `app/src/main/java/com/starpiece/typen/application/viewmodel/HandwritingViewModel.kt:HandwritingViewModel`
+코드 대응: `app/src/main/java/com/starpiece/typen/document/model/PageElement.kt:PageElement` · `app/src/main/java/com/starpiece/typen/document/Identifiers.kt:ElementId` · `app/src/main/java/com/starpiece/typen/document/StackingTier.kt:StackingTier` · `app/src/main/java/com/starpiece/typen/document/RectEMU.kt:RectEMU` · `app/src/main/java/com/starpiece/typen/document/model/domain/geometry/CoordinateSystem.kt:CoordinateSystem` · `app/src/main/java/com/starpiece/typen/viewport/PointPx.kt:fromPageLocal` · `app/src/main/java/com/starpiece/typen/core/rendering/InputCoordinateResolver.kt:pageOriginContentPx` · `app/src/main/java/com/starpiece/typen/application/viewmodel/HandwritingViewModel.kt:HandwritingViewModel`
 
 ### 2.10 EraserSize — 지우개 크기 산식 [계약]
 
@@ -326,7 +324,7 @@ YELLOW / GREEN / PINK / ORANGE / BLUE / PURPLE - 모두 alpha 0x80 (128).
 
 ---
 
-## 3. DeterministicBrush Algorithm [목표 설계]
+## 3. 결정론적 굵기 알고리즘 [목표 설계]
 
 ### 3.1 설계 목표 [목표 설계]
 
@@ -334,13 +332,13 @@ YELLOW / GREEN / PINK / ORANGE / BLUE / PURPLE - 모두 alpha 0x80 (128).
 - IEEE 754 기본 산술 (+, -, \*) 만 사용하여 크로스 플랫폼 결정론성 보장
 - Float 정밀도로 충분 (Double 불필요)
 
-### 3.2 DeterministicBrush object [계약]
+### 3.2 BrushProfile 굵기 산식 [계약]
 
-**패키지**: `app/src/main/java/com/starpiece/typen/core/document/stroke/`
+**패키지**: `app/src/main/java/com/starpiece/typen/document/`
 
-`DeterministicBrush`는 Kotlin `object` (싱글톤)로, PenType별 BrushProfile 캐시를 유지하고 결정론적 선 굵기를 계산합니다.
+`BrushProfile` 이 결정론적 선 굵기를 계산합니다. PenType 별 프로필은 `PenType.profile` 이 정합니다.
 
-코드 대응: `app/src/main/java/com/starpiece/typen/core/document/stroke/DeterministicBrush.kt:DeterministicBrush`
+코드 대응: `app/src/main/java/com/starpiece/typen/document/BrushProfile.kt:calculateWidth`
 
 ### 3.3 핵심 수식 [목표 설계]
 
@@ -359,10 +357,10 @@ widthFactor(pressure, profile) =
 
 | 메서드 | 설명 | 입력 | 출력 |
 |--------|------|------|------|
-| `getProfile(penType)` | PenType에 대응하는 BrushProfile 조회 (캐시) | PenType | BrushProfile |
-| `calculateWidth(profile, baseWidth, pressure)` | 결정론적 선 굵기 계산 | BrushProfile, Float, Float | Float (pt) |
-| `calculateStrokeWidth(profile, baseWidth, averagePressure)` | 스트로크 대표 선 굵기 (균일 굵기 렌더링용) | BrushProfile, Float, Float | Float (pt) |
-| `calculateMaxWidth(profile, baseWidth)` | 바운딩 박스용 최대 선 굵기 (pressure=1.0) | BrushProfile, Float | Float (pt) |
+| `PenType.profile` | PenType에 대응하는 BrushProfile | PenType | BrushProfile |
+| `calculateWidth(baseWidth, pressure)` | 결정론적 선 굵기 계산 | Float, Float | Float (pt) |
+| `calculateStrokeWidth(baseWidth, averagePressure)` | 스트로크 대표 선 굵기 (균일 굵기 렌더링용) | Float, Float | Float (pt) |
+| `calculateMaxWidth(baseWidth)` | 바운딩 박스용 최대 선 굵기 (pressure=1.0) | Float | Float (pt) |
 
 **입력 검증**:
 - `baseWidth >= 0f` (IllegalArgumentException)
@@ -492,11 +490,11 @@ withdrawEraserCursor()                             → _eraserCursor = null (era
 
 **`eraseStrokeElementsAt(pageId, eraserCenterX, eraserCenterY, eraserRadius)`**
 
-지우개 원이 획의 **보이는 잉크**에 닿으면 그 획을 지운다 — 기준은 중심선이 아니라 잉크 가장자리다. `eraserRadius` 는 지우개 원 자체의 반경(§4.3 `EraserCursorState.radiusEmu` 와 같은 값)이고, 잉크 반폭 여유는 이 함수가 획마다 더한다. 잉크 반폭은 렌더와 같은 굵기 산식에서 온다(`StrokeInkExtent` — `DeterministicBrush.calculateWidth(profile, baseWidth, pressure) / 2`, 필압은 0..1 로 잘라 쓴다).
+지우개 원이 획의 **보이는 잉크**에 닿으면 그 획을 지운다 — 기준은 중심선이 아니라 잉크 가장자리다. `eraserRadius` 는 지우개 원 자체의 반경(§4.3 `EraserCursorState.radiusEmu` 와 같은 값)이고, 잉크 반폭 여유는 이 함수가 획마다 더한다. 잉크 반폭은 렌더와 같은 굵기 산식에서 온다(`BrushProfile.halfWidthEmu` — `calculateWidth(baseWidth, pressure) / 2`, 필압은 0..1 로 잘라 쓴다).
 
 2-단계 교차 감지:
 
-1. **Bounding Box 빠른 필터링**: StrokeElement 의 `bounds` 는 점 좌표 범위라 잉크 두께가 없으므로, 지우개 영역(정사각형 AABB)을 `eraserRadius + 그 획의 잉크 반폭 상한`(`StrokeInkExtent.maxHalfWidthEmu` — 필압 1.0 기준)만큼 잡아 bounds 와 교차하는지 확인
+1. **Bounding Box 빠른 필터링**: StrokeElement 의 `bounds` 는 점 좌표 범위라 잉크 두께가 없으므로, 지우개 영역(정사각형 AABB)을 `eraserRadius + 그 획의 잉크 반폭 상한`(`BrushProfile.maxHalfWidthEmu` — 필압 1.0 기준)만큼 잡아 bounds 와 교차하는지 확인
 2. **선분-원 정밀 검사**: 각 stroke 의 점 열(원본이 편집 화면 본문 저장소에 있으면 원본, 없으면 그 획의 LOD — [ADR-0216](../../Decisions/ADR-0216-획LOD의element별벡터형태.md) · [Domain Model Spec](../domain-model/domain-model-spec.md) §12.3 — 점 열은 page-local 절대 EMU) 의 연속 점 쌍을 선분으로 간주하고, 판정 반경 = `eraserRadius + 그 선분 양끝 점의 잉크 반폭 중 큰 값` 인 원과의 교차를 이차방정식으로 판별 — 굵기가 점마다 다른 압력 펜 획에서 선분 안쪽 반폭은 양끝 사이 값이므로 큰 쪽을 쓰면 잉크보다 넓게 잡는 쪽이다
 
 선분은 점 사이 직선이고 렌더는 Catmull-Rom 곡선이며, 획 끝 캡은 반폭보다 조금 더 나간다 — 판정은 이 근사 안에서 보이는 잉크를 따른다.
@@ -592,7 +590,7 @@ PRESSURE_PEN용 가변 굵기 외곽선 Path. `Paint.Style.FILL`로 렌더링.
 
 1. **전처리**: EMU → Pixel 변환 + 포인트별 halfWidth 계산
    - 위치: `CoordinateSystem.emuToPixel(Long, dpi)` (SSoT)
-   - 굵기: `DeterministicBrush.calculateWidth(profile, baseWidth, pressure)` → `CoordinateSystem.pointToPixel(widthPt, dpi)` → `/2`
+   - 굵기: `BrushProfile.calculateWidth(baseWidth, pressure)` → `CoordinateSystem.pointToPixel(widthPt, dpi)` → `/2`
 
 2. **중복 필터링**: 연속 근접 포인트 제거
    - 기준: 유클리드 거리 < 동적 최소 거리
@@ -658,7 +656,7 @@ internal object BrushPathBuilder
 
 #### 5.4.1 buildLiveStrokeElement (폐지) [위임]
 
-진행 중 획을 임시 `StrokeElement` 로 만드는 함수는 폐지됐다 — 진행 중 획은 element · 원본 키 · LOD 를 만들지 않고 절대 점 그대로의 점 열(`StrokePoints.ofAbsolute`)로 `buildPath` 에 넘긴다(§5.5).
+진행 중 획을 임시 `StrokeElement` 로 만드는 함수는 폐지됐다 — 진행 중 획은 element · 원본 키 · LOD 를 만들지 않고 절대 점 그대로의 점 열(`StrokePointSource.ofAbsolute`)로 `buildPath` 에 넘긴다(§5.5).
 
 #### 5.4.2 buildPath [목표 설계]
 
@@ -709,7 +707,7 @@ fun InkPreviewLayer(
 1. `liveStroke` / `eraserCursor` StateFlow 독립 구독 (`collectAsStateWithLifecycle`) — 두 상태는 수명이 독립이다(ERASER 는 `liveStroke` 를 갱신하지 않는다).
 2. 각 상태의 `ownerPageId` 를 `inputCoordinateResolver.pageOriginContentPx` 로 owner 페이지 원점(content px, 가로·세로 2 차원)에 해석해 미해결 시 그 프레임을 skip 한다 — 계약 정본은 [Renderer Spec](../renderer/renderer-spec.md) §18.1(본 레이어는 그 소비자다). 폭이 다른 page 는 Editor 화면에서 문서 최대 폭 중심축에 가로 중앙 정렬되므로 원점의 가로 성분이 0 이 아닐 수 있고, 아래 두 시각화는 원점의 두 성분을 함께 적용한다.
 3. PenType 분기 시각화:
-   - **PEN / PRESSURE_PEN / HIGHLIGHTER**: `StrokePoints.ofAbsolute(liveStroke.points)` → `buildPath` → `configureLivePaint` → `drawIntoCanvas` → `save` → `translate(origin.x, origin.y)`(owner 페이지 원점 — `ownerPageOriginContentPx`) → `clipRect(owner page 사각형)` → `nativeCanvas.drawPath` → `restore`. clip rect 는 owner page 의 `PageSize.toRectEMU()` 를 `RectEMU.toMediaRectF(dpi)` 로 환산한 값이며 stroke 당 1회 산출한다 — owner page 를 문서에서 찾지 못하면 그 프레임을 skip 한다(기본 사각형 fallback 없음). `points` 가 페이지 사각형 밖으로 나가도(§4.3) 프리뷰는 committed stroke 와 같은 사각형으로 잘린다.
+   - **PEN / PRESSURE_PEN / HIGHLIGHTER**: `StrokePointSource.ofAbsolute(liveStroke.points)` → `buildPath` → `configureLivePaint` → `drawIntoCanvas` → `save` → `translate(origin.x, origin.y)`(owner 페이지 원점 — `ownerPageOriginContentPx`) → `clipRect(owner page 사각형)` → `nativeCanvas.drawPath` → `restore`. clip rect 는 owner page 의 `PageSize.toRectEMU()` 를 `RectEMU.toMediaRectF(dpi)` 로 환산한 값이며 stroke 당 1회 산출한다 — owner page 를 문서에서 찾지 못하면 그 프레임을 skip 한다(기본 사각형 fallback 없음). `points` 가 페이지 사각형 밖으로 나가도(§4.3) 프리뷰는 committed stroke 와 같은 사각형으로 잘린다.
    - **ERASER 커서**: 위치 합성 함수 `PointPx.fromPageLocal(center, ownerPageOriginContentPx, dpi)` 로 중심을, `CoordinateSystem.emuToPixel(radiusEmu, dpi)` 로 지우개 반경(지우기 호출이 받는 바로 그 값)을 그대로 환산해 `drawCircle` (EraserCursorDefaults SSoT — 시각 원과 지우기 호출의 반경이 동일 값 소비로 일치, 획마다의 잉크 반폭 여유는 §4.5 판정 안)
 
 **좌표 변환 경로**:
@@ -769,7 +767,7 @@ ERASER cursor **스타일** 정책 SSoT.
 |------|------|------|
 | Page-local EMU (Long) | 진행 중 획 / 직렬화(wire) / 그릴 점 열 | `LiveStrokeState.points` 의 StrokePoint, wire 의 점, `StrokePointSource.xEmu` · `yEmu` |
 | element-local 상대 EMU (Long) | 획 원본 · LOD 저장 — 원점(`bounds` 좌상단) 기준 | `StrokeBody.points` 의 StrokePoint, `StrokeLod` 좌표(`Int`) |
-| Points (Float) | 펜 굵기 | PenConfig.baseWidth, DeterministicBrush 출력 |
+| Points (Float) | 펜 굵기 | PenConfig.baseWidth, BrushProfile.calculateWidth 출력 |
 | Pixel (Float) | 화면 렌더링 | StrokePathGenerator 내부 |
 
 ### 6.2 변환 경로 [목표 설계]
@@ -805,7 +803,7 @@ emu = CoordinateSystem.pixelToEMU(pixel: Float, dpi: Float)
 
 | 변환 path | 주체 | 비고 |
 |-----------|------|------|
-| 원본 · LOD 상대 EMU → page-local 절대 EMU | `StrokePoints`(점 열) | 원점 + 상대를 `Long` 한 번 더하기 (I-SP2) |
+| 원본 · LOD 상대 EMU → page-local 절대 EMU | `StrokePointSource`(점 열) | 원점 + 상대를 `Long` 한 번 더하기 (I-SP2) |
 | 점 열 절대 EMU → Path pixel (PEN/HIGHLIGHTER/PRESSURE_PEN) | StrokePathGenerator | CoordinateSystem.emuToPixel SSoT 활용 |
 | 커서 중심 EMU → Content pixel (ERASER cursor) | 위치 합성 함수 `PointPx.fromPageLocal` (owner 페이지 원점 `pageOriginContentPx` · 레이어 `dpi`) | 내부적으로 CoordinateSystem.emuToPixel 호출 |
 | 커서 반경 EMU → pixel (ERASER cursor) | CoordinateSystem.emuToPixel with 레이어 `dpi` | 중심과 **같은 dpi** 를 소비해야 커서 원 = 실제 지워지는 범위가 성립 |
@@ -890,16 +888,16 @@ graph TD
 | 용어 | 정의 |
 |---|---|
 | live stroke | 진행 중(커밋 전) 손글씨 스트로크 — `HandwritingViewModel.liveStroke`(`StateFlow<LiveStrokeState?>`)가 보유하며, `endLiveStroke` 로 `StrokeElement` 로 확정되기 전까지 실시간 preview 전용이다 (§4.3) |
-| `BrushProfile` | PenType 별 결정론적 렌더링 파라미터 값 타입(`minWidthFactor`/`maxWidthFactor`/`widthMultiplier`/`alpha`/`usePressure`) — `DeterministicBrush` 가 캐시하는 SSoT (§2.5·§3) |
+| `BrushProfile` | PenType 별 결정론적 렌더링 파라미터 값 타입(`minWidthFactor`/`maxWidthFactor`/`widthMultiplier`/`alpha`/`usePressure`) — `PenType.profile` 이 정하고 굵기 산식을 함께 가진다 (§2.5·§3) |
 | tangent-continuous cap | 외곽선 끝에서 접선 방향을 따라가는 `cubicTo` 캡(`k = distance * 0.75`) — variable-width outline path 양 끝의 G1 연속(접선 연속)을 보장한다 (§5.3.4) |
 | 지우개 크기 | 지우개를 고른 동안의 `PenConfig.baseWidth` 값(pt). 반경 = 크기 값 × 2, 지름 = 반경 × 2 — 기본 15 → 반경 30pt · 지름 60pt. DRAW 탭 라벨은 지름을 보인다 (§2.3·§2.10) |
 | 획 원본 · 획 LOD | 획의 점 목록(`StrokeBody` — 원점 기준 상대 EMU, 본문 저장소가 원본 키로 쥔다)과 그로부터 만든 솎은 정수 점 열(`StrokeLod` — element 가 가진다). 정본은 [Domain Model Spec](../domain-model/domain-model-spec.md) §12 (§2.1) |
-| 잉크 반폭 | 획 중심선에서 보이는 잉크 가장자리까지의 거리 — 렌더 굵기 산식(`DeterministicBrush.calculateWidth`)의 절반, 점마다 필압으로 다르다(압력 펜) (§4.5). 지우개 · 올가미 판정이 같은 값을 쓴다 |
+| 잉크 반폭 | 획 중심선에서 보이는 잉크 가장자리까지의 거리 — 렌더 굵기 산식(`BrushProfile.calculateWidth`)의 절반, 점마다 필압으로 다르다(압력 펜) (§4.5). 지우개 · 올가미 판정이 같은 값을 쓴다 |
 | 지우개 문지르기 | 지우개를 댄 때부터 지우개 경로가 끝날 때까지(손 뗌 · 시스템 터치 취소 · 두 번째 손가락 양보 · 손가락 펜 tap · long-press · 입력 코루틴 취소) 한 번. 그동안 지운 획 전체가 되돌리기 1 단위다 — 지운 획이 없으면 이력에 남지 않는다 ([Editor Spec](../editor/editor-spec.md) §10.7, §4.5) |
 
 컨텍스트 횡단 용어(결정론적 브러시 등)의 정의는 [Overview](../../Overview.md) §5.6 이 소유하며 여기서 중복 정의하지 않는다 — 본 표는 모듈 고유 용어만 싣는다.
 
-코드 대응: `app/src/main/java/com/starpiece/typen/application/viewmodel/HandwritingViewModel.kt:LiveStrokeState` · `app/src/main/java/com/starpiece/typen/core/document/stroke/BrushProfile.kt:BrushProfile` · `app/src/main/java/com/starpiece/typen/core/rendering/StrokePathGenerator.kt:StrokePathGenerator` · `app/src/main/java/com/starpiece/typen/core/document/stroke/DeterministicBrush.kt:DeterministicBrush` · `app/src/main/java/com/starpiece/typen/domain/handwriting/model/EraserSize.kt:EraserSize` · `app/src/main/java/com/starpiece/typen/core/document/stroke/StrokeInkExtent.kt:StrokeInkExtent`
+코드 대응: `app/src/main/java/com/starpiece/typen/application/viewmodel/HandwritingViewModel.kt:LiveStrokeState` · `app/src/main/java/com/starpiece/typen/document/BrushProfile.kt:BrushProfile` · `app/src/main/java/com/starpiece/typen/core/rendering/StrokePathGenerator.kt:StrokePathGenerator` · `app/src/main/java/com/starpiece/typen/document/BrushProfile.kt:calculateWidth` · `app/src/main/java/com/starpiece/typen/domain/handwriting/model/EraserSize.kt:EraserSize` · `app/src/main/java/com/starpiece/typen/document/BrushProfile.kt:halfWidthEmu`
 
 ---
 
@@ -907,7 +905,7 @@ graph TD
 
 | ADR | 제목 | 본 문서와의 관계 |
 |---|---|---|
-| [ADR-0005](../../Decisions/ADR-0005-자체벡터브러시엔진채택.md) | 자체 벡터 브러시 엔진 채택 (Android Ink API 폐기) | §3 이 규정하는 `DeterministicBrush` 결정론적 알고리즘과 §5.3 Catmull-Rom outline path 채택의 결정 근거 |
+| [ADR-0005](../../Decisions/ADR-0005-자체벡터브러시엔진채택.md) | 자체 벡터 브러시 엔진 채택 (Android Ink API 폐기) | §3 이 규정하는 `BrushProfile` 결정론적 굵기 알고리즘과 §5.3 Catmull-Rom outline path 채택의 결정 근거 |
 | [ADR-0010](../../Decisions/ADR-0010-element좌표owner페이지로컬EMU.md) | element geometry = owner page-local 절대 EMU | §2.1·§2.2 가 규정하는 `StrokeElement.bounds` / `StrokePoint.x,y` 의 owner page-local 절대 EMU 좌표계 채택 근거 |
 | [ADR-0121](../../Decisions/ADR-0121-그리기지우기drag경로의ownerband구속과이탈프레임skip.md) | 그리기·지우기 drag 경로의 owner band 구속 — 첫 hit band 를 벗어난 프레임은 좌표 소비·지우기·커서 갱신을 모두 건너뛴다 | 지우개 항만 유효 — §4.3 의 `EraserCursorState` 이탈 프레임 처분(지우기·커서 갱신 skip + 숨김, 지우기 대상 page 의 첫 hit band 고정)의 결정 근거. 그리기(`LiveStrokeState.points`) 항은 ADR-0127 이 대체한다 — 처분은 입력 어댑터가 지고 `continueLiveStroke` · `eraseStrokeElementsAt` 시그니처는 band 를 모른다 |
 | [ADR-0127](../../Decisions/ADR-0127-그리기drag의owner기준연속사상과페이지사각형시작게이트.md) | 그리기 drag 의 owner 기준 연속 사상 — 손글씨는 page 밖으로 연장하고 표시만 자르며, 도형은 owner 사각형으로 축별 clamp 하고, 시작은 페이지 사각형 안에서만 | §4.3 의 `LiveStrokeState.points` 가 `ownerPageId` 기준 연속 사상이며 페이지 사각형 밖 좌표를 허용한다는 전제, 시작 정의역(페이지 사각형 안 down 만 — 여백 tap ① 처분), §5.5 프리뷰 clip 의 rect 산출점을 committed clip 과 공유한다는 규칙(`toMediaRectF`)의 결정 근거 |
@@ -916,7 +914,7 @@ graph TD
 | [ADR-0145](../../Decisions/ADR-0145-폭이다른페이지의가로중심축정렬과페이지원점2D단일권위.md) | 폭이 다른 페이지의 가로 중심축 정렬과 페이지 원점 2D 단일 권위 | §5.5 의 진행 중 stroke 프리뷰와 ERASER 커서가 owner 페이지 원점을 가로·세로 2 차원 값 하나(`InputCoordinateResolver.pageOriginContentPx`)로 받아 두 성분을 함께 적용하는 근거 — 폭이 다른 page 는 Editor 화면에서 문서 최대 폭 중심축에 가로 중앙 정렬되므로 원점의 가로 성분이 0 이 아닐 수 있고, 세로 성분만 더하면 좁은 page 위의 프리뷰와 커서가 실제 입력 위치에서 옆으로 어긋난다. 이 결정은 상하 배열에 그대로 유효하고 좌우 배열은 그 거울(최대 높이 중심축 세로 정렬 — [ADR-0200](../../Decisions/ADR-0200-페이지배열축의선택과영속과전환.md))이라, 두 성분을 함께 적용하는 이 규칙이 배열과 무관하게 성립한다. 같은 결정 6항의 커서 추종 · 되돌림 노출 가로 위치 보존 부분은 [ADR-0202](../../Decisions/ADR-0202-커서추종과되돌림노출의양축최소이동.md) 가 대체했으며 본 문서와 무관하다. 원점의 산출 규약과 배치 기하의 정본은 [Renderer Spec](../renderer/renderer-spec.md) §18.1 · §21 이다. `StrokeElement` 의 owner page-local 절대 EMU 좌표계 · 브러시 알고리즘 · owner page 사각형 clip 산출 · wire 형상은 이 결정으로 바뀌지 않는다 |
 | [ADR-0172](../../Decisions/ADR-0172-문서위아래밖포인터의연속좌표와선택핸들도달성.md) | 문서 위·아래 밖 포인터의 연속 좌표와 선택 핸들 도달성 | §4.3 LiveStrokeState 의 문서 밖 프레임 누적 — [ADR-0127](../../Decisions/ADR-0127-그리기drag의owner기준연속사상과페이지사각형시작게이트.md) 1항 부분 대체 |
 | [ADR-0200](../../Decisions/ADR-0200-페이지배열축의선택과영속과전환.md) | 페이지 배열 축(상하 · 좌우)의 선택 · 영속 · 전환 | §4.3 의 문서 밖이 문서 주축 범위 밖이고, §5.5 의 owner 페이지 원점이 배열마다 주축 누적 · 교차축 중심축 정렬로 산출되는 근거 — 좌우 배열은 상하 배열의 거울이다. 브러시 · `StrokeElement` · 시작 게이트 · band 구속은 축과 무관하다 |
-| [ADR-0177](../../Decisions/ADR-0177-지우개크기조절의지름라벨필압스위치와잉크가장자리히트.md) | 지우개 크기 조절 — 펜 두께와 같은 눈금 · 원 지름 라벨 · 필압 반영 스위치(기본 끔) · 잉크 가장자리 히트 | §2.3 · §2.4 의 지우개 크기 값 · `eraserPressureEnabled`, §2.10 `EraserSize` 산식, §4.3 커서 반경 산출원, §4.5 잉크 가장자리 판정(`StrokeInkExtent`)의 결정 근거 |
+| [ADR-0177](../../Decisions/ADR-0177-지우개크기조절의지름라벨필압스위치와잉크가장자리히트.md) | 지우개 크기 조절 — 펜 두께와 같은 눈금 · 원 지름 라벨 · 필압 반영 스위치(기본 끔) · 잉크 가장자리 히트 | §2.3 · §2.4 의 지우개 크기 값 · `eraserPressureEnabled`, §2.10 `EraserSize` 산식, §4.3 커서 반경 산출원, §4.5 잉크 가장자리 판정(`BrushProfile.halfWidthEmu`)의 결정 근거 |
 | [ADR-0208](../../Decisions/ADR-0208-그리기경로와조기종결뒤남은포인터의엔진승격양보.md) | 그리기 경로와 조기 종결 뒤 남은 포인터의 엔진 승격 양보 | §4.3 의 두 번째 손가락 처분 — 진행 획 · 지우개 커서는 제스처 엔진이 낸 취소로 버리고 같은 gesture 가 viewport 조작으로 이어진다 — 두 번째 손가락은 손가락으로 그리는 중 시작 창 안에서만 획을 취소하고, 창이 닫힌 뒤에는 무시된다 — 손가락 지우개는 지우기를 미뤄 창 안 두 번째 손가락이면 아무것도 지우지 않는다(미룬 지우기의 재생 시점 — 창 닫힘이 아니라 손가락 펜 판정 — 은 [ADR-0214](../../Decisions/ADR-0214-손가락펜손가락의시간거리의도판정.md) 로 부분 대체) |
 | [ADR-0209](../../Decisions/ADR-0209-스타일러스지우개끝의입력모드우선과지우개도구설정.md) | 스타일러스 지우개 끝의 입력 모드 우선과 지우개 도구 설정 | §4.3 지우개 진입 — 지우개 끝은 펜 설정 · 입력 모드와 무관하게 지우개 끝 설정(§2.4 `eraserPressureEnabled` · 지우개 크기 기억)으로 지운다 — 접촉 시작에 측면 버튼을 누른 스타일러스도 지우개 입력이다 |
 | [ADR-0214](../../Decisions/ADR-0214-손가락펜손가락의시간거리의도판정.md) | 손가락 펜 손가락의 시간 · 거리 의도 판정 | §4.3 의 거둠 정의역 · 놓음과 거둠(놓음 횟수 · 소멸 횟수와 거둠 API) · 손가락 지우개 지우기 지연의 끝(판정) · 점 확정의 손 뗌 점 추가, §2.8 Inbound — 판정 규칙 정본 [Gesture Spec](../gesture/gesture-spec.md) §17 |
@@ -929,7 +927,7 @@ graph TD
 | [ADR-0255](../../Decisions/ADR-0255-렌더경로의dpi는매체문맥하나에서읽고렌더러는dpi를생성인자로받지않는다.md) | 렌더 경로의 dpi 는 매체 문맥 하나에서 읽고 렌더러는 dpi 를 생성 인자로 받지 않는다 | §5.2 `HandwritingRenderer` 가 생성 인자 없이 매체 문맥 dpi 로 경로를 만들고 생성기를 dpi 가 바뀔 때만 교체하는 근거, §7 DI 등록 |
 | [ADR-0272](../../Decisions/ADR-0272-로그는로깅포트와Android구현객체하나로내고비디버그빌드는info이상을낸다.md) | 로그는 로깅 포트와 Android 구현 객체 하나로 내고 비디버그 빌드는 info 이상을 낸다 | 손글씨 ViewModel 이 로깅 포트를 생성자로 받는 근거(§2.9 · §7.1) |
 | [ADR-0297](../../Decisions/ADR-0297-지우개한번의문지르기를되돌리기한단위로묶는다.md) | 지우개 한 번의 문지르기를 되돌리기 한 단위로 묶는다 | §4.5 지우기의 되돌리기 단위(첫 지움 직전 group 열기 · 동기 실행) · §4.3 끝 경로의 끝 확정 · §2.8 `endErasing` |
-| [ADR-0299](../../Decisions/ADR-0299-올가미는보이는잉크에일부라도걸친element를고르고종류필터는후보술어로만작동한다.md) | 올가미는 보이는 잉크에 일부라도 걸친 element 를 고르고 종류 필터는 후보 술어로만 작동한다 | 올가미의 획 판정이 지우개와 같은 잉크 반폭(`StrokeInkExtent`) · 판정 점(원본 상주면 원본, 아니면 LOD)을 쓰는 근거 |
+| [ADR-0299](../../Decisions/ADR-0299-올가미는보이는잉크에일부라도걸친element를고르고종류필터는후보술어로만작동한다.md) | 올가미는 보이는 잉크에 일부라도 걸친 element 를 고르고 종류 필터는 후보 술어로만 작동한다 | 올가미의 획 판정이 지우개와 같은 잉크 반폭(`BrushProfile.halfWidthEmu`) · 판정 점(원본 상주면 원본, 아니면 LOD)을 쓰는 근거 |
 | [ADR-0300](../../Decisions/ADR-0300-묶음선택은한페이지소유이며이동은비악화벽과포인터기준페이지전환을따르고변경은다건원자명령하나다.md) | 묶음 선택은 한 페이지 소유이며 이동은 비악화 벽과 포인터 기준 페이지 전환을 따르고 변경은 다건 원자 명령 하나다 | 획이 올가미로 선택 · 이동되고(원본 키 · LOD 그대로 옮긴다) 획 잉크 경계가 묶음 이동 · 붙여넣기 배치 판정의 입력이 되는 근거(경계 산식은 ADR-0306) |
 | [ADR-0303](../../Decisions/ADR-0303-획강조글로우는기하산출때최대화면배율정밀도의면경로로펼쳐두고그리기는채우기만한다.md) | 획 강조 글로우는 기하 산출 때 최대 화면 배율 정밀도의 면 경로로 펼쳐 두고 그리기는 채우기만 한다 | §5.4 강조 글로우가 `buildPath` 경로를 면으로 펼쳐 쓰는 자리 |
 | [ADR-0304](../../Decisions/ADR-0304-획강조글로우면경로는획원점기준좌표로펼쳐같은모양이면재사용하고위치는그릴때옮긴다.md) | 획 강조 글로우 면 경로는 획 원점 기준 좌표로 펼쳐 같은 모양이면 재사용하고 위치는 그릴 때 옮긴다 | §5.3 · §5.4 · §6.4 화면 강조 글로우만 원점 0 의 점 열을 받는 예외 |
@@ -943,18 +941,18 @@ graph TD
 
 | 코드 위치 | 역할 |
 |---|---|
-| `app/src/main/java/com/starpiece/typen/core/document/model/StrokeElement.kt` | `PageElement` sealed 자식 — 손글씨 스트로크 element (§2.1) |
-| `app/src/main/java/com/starpiece/typen/core/document/stroke/StrokePoint.kt` | 필압 포함 스트로크 점 (§2.2) |
-| `app/src/main/java/com/starpiece/typen/core/document/body/` | 획 원본 키 · 원본 · LOD · 그릴 점 열 · 원본 조회 / 고정 포트 (정본 [Domain Model Spec](../domain-model/domain-model-spec.md) §12) |
+| `app/src/main/java/com/starpiece/typen/document/model/StrokeElement.kt` | `PageElement` sealed 자식 — 손글씨 스트로크 element (§2.1) |
+| `app/src/main/java/com/starpiece/typen/document/StrokePoint.kt` | 필압 포함 스트로크 점 (§2.2) |
+| `app/src/main/java/com/starpiece/typen/document/BodyKey.kt` · `app/src/main/java/com/starpiece/typen/document/Body.kt` · `app/src/main/java/com/starpiece/typen/document/StrokeLod.kt` · `app/src/main/java/com/starpiece/typen/document/StrokePointSource.kt` · `app/src/main/java/com/starpiece/typen/document/BodyLookup.kt` | 획 원본 키 · 원본 · LOD · 그릴 점 열 · 원본 조회 / 고정 포트 (정본 [Domain Model Spec](../domain-model/domain-model-spec.md) §12) |
 | `app/src/main/java/com/starpiece/typen/core/rendering/BodyResolution.kt` | 그릴 점 열 해석(원본 → LOD) — 렌더러 · 되돌림 강조 공유 (§5.2) |
-| `app/src/main/java/com/starpiece/typen/core/document/stroke/PenType.kt` | 펜 타입 enum + 기본값 SSoT 메서드 (§2.3) |
+| `app/src/main/java/com/starpiece/typen/document/PenType.kt` | 펜 타입 enum + 기본값 SSoT 메서드 (§2.3) |
 | `app/src/main/java/com/starpiece/typen/domain/handwriting/model/PenConfig.kt` | 사용자 펜 설정 (§2.4) |
-| `app/src/main/java/com/starpiece/typen/core/document/stroke/BrushProfile.kt` | PenType별 결정론적 렌더링 파라미터 (§2.5) |
+| `app/src/main/java/com/starpiece/typen/document/BrushProfile.kt` | PenType별 결정론적 렌더링 파라미터 (§2.5) |
 | `app/src/main/java/com/starpiece/typen/domain/handwriting/model/PenColors.kt` | 펜 / 형광펜 색상 팔레트 (§2.6) |
-| `app/src/main/java/com/starpiece/typen/core/document/stroke/DeterministicBrush.kt` | 결정론적 선 굵기 산출 알고리즘 (§3) |
+| `app/src/main/java/com/starpiece/typen/document/BrushProfile.kt` | 결정론적 선 굵기 산출 알고리즘 (§3) |
 | `app/src/main/java/com/starpiece/typen/domain/handwriting/model/EraserSize.kt` | 지우개 크기 값 → 반경 · 지름 · 필압 반경 산식 (§2.10) |
-| `app/src/main/java/com/starpiece/typen/core/document/stroke/StrokeInkExtent.kt` | 획 잉크 반폭(EMU) — 지우개 · 올가미 잉크 가장자리 판정과 획 잉크 경계의 입력 (§4.5) |
-| `app/src/main/java/com/starpiece/typen/core/document/stroke/StrokeCurveGeometry.kt` | 획 렌더 곡선 매개변수 — 렌더와 획 잉크 경계 산출의 공통 상수 (§5.3) |
+| `app/src/main/java/com/starpiece/typen/document/BrushProfile.kt` | 획 잉크 반폭(EMU) — 지우개 · 올가미 잉크 가장자리 판정과 획 잉크 경계의 입력 (§4.5) |
+| `app/src/main/java/com/starpiece/typen/document/model/domain/stroke/StrokeCurveGeometry.kt` | 획 렌더 곡선 매개변수 — 렌더와 획 잉크 경계 산출의 공통 상수 (§5.3) |
 | `app/src/main/java/com/starpiece/typen/application/viewmodel/HandwritingViewModel.kt` | 실시간 stroke 수집 + 지우개 처리 (§4) |
 | `app/src/main/java/com/starpiece/typen/application/viewmodel/LiveStrokePoints.kt` | 진행 중 획의 덧붙이기 전용 점 목록 (§4.3) |
 | `app/src/main/java/com/starpiece/typen/core/rendering/StrokeRenderer.kt` | 손글씨 sub-renderer interface (§5.1) |

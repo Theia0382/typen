@@ -7,7 +7,7 @@
 | Date | 2026-09-02 |
 | Status | Draft |
 | Scope | 도형(Shape) 모듈 — 6종 도형 생성 · 선택/이동/크기조절/회전 · 스타일(선/채우기) · 렌더링(완성 도형 · 실시간 프리뷰 · 편집 핸들) |
-| Bounded Context | 도형의 생성 · 변형 · 렌더 담당 (`core/document/shape`, `domain/shape`, `core/rendering/shape`) |
+| Bounded Context | 도형의 생성 · 변형 · 렌더 담당 (`document`(도형 값 · 스타일), `domain/shape`, `core/rendering/shape`) |
 | Related | [Domain Model Spec](../domain-model/domain-model-spec.md) |
 
 ---
@@ -154,7 +154,7 @@ sequenceDiagram
 
 ### 2.1 ShapeElement [목표 설계]
 
-**파일**: `app/src/main/java/com/starpiece/typen/core/document/model/ShapeElement.kt`
+**파일**: `app/src/main/java/com/starpiece/typen/document/model/ShapeElement.kt`
 
 `ShapeElement`는 `PageElement` sealed interface의 자식 (3종 중 2번째: StrokeElement / **ShapeElement** / ImageElement)이며, `Page.overlays` 리스트에 보관됩니다.
 
@@ -213,13 +213,13 @@ init {
 
 **translated(deltaX: Long, deltaY: Long)**: 이동량을 `transform` 의 offset 에 더한 새 인스턴스를 반환합니다 — `bounds` · `geometry` 는 그대로이고(이동은 변환에 누적된다) 나머지 필드도 보존합니다. 기하 자체가 아니라 이동의 표현이며, 조작 중 이동(`ShapeElementRebuilder.rebuildMoved` 가 위임)과 페이지 안 평행 이동(`translatedIntoPage` — 용지 변경 · 도형 그리기 확정, Domain Model Spec §5.2 I-P6)이 함께 쓰는 단일 산출점입니다.
 
-**inkOutsetEmu()**: 외곽선 잉크가 표시 rect 밖으로 나가는 축 방향 최대 돌출량(EMU)을 반환합니다 — 잉크 경계(`inkBoundsEmu`, Domain Model Spec §3.9)의 확장 폭입니다. 산식은 `LineInkExtent.shapeOutsetEmu`(§2.8)에 위임하며, 종류 · base 정점(`geometry.vertices`) · `style.lineStyle` · 레거시 배율(`max(|scaleX|, |scaleY|)`)을 넘깁니다.
+**inkOutsetEmu()**: 외곽선 잉크가 표시 rect 밖으로 나가는 축 방향 최대 돌출량(EMU)을 반환합니다 — 잉크 경계(`inkBoundsEmu`, Domain Model Spec §3.9)의 확장 폭입니다. 산식은 `style.lineStyle.shapeOutsetEmu`(§2.8)에 위임하며, 종류 · base 정점(`geometry.vertices`) · 레거시 배율(`max(|scaleX|, |scaleY|)`)을 넘깁니다.
 
 **baseAxisDegrees()**: 회전을 얹기 전 도형 고유 축의 화면상 각도(도, 시계 방향)를 반환합니다 — 화면상 기울기 = 이 값 + `transform.rotation`. 선(LINE) · 화살표(ARROW)는 base 정점 0 → 1 방향이며(그린 방향 그대로 정점에 담기므로 `rotation` 이 0 이어도 기울어 있다) `transform` 의 scale 을 반영합니다(Scale 뒤 Rotate — 비균일 scale 이 남은 선은 정점 방향과 화면 방향이 다르다). 길이 0 선과 정점이 둘 미만인 선, 그 밖의 종류(사각형 · 타원 · 텍스트 상자는 `rotation` 이 곧 화면상 기울기, 다각형은 고유 축이 없음)는 0 입니다. 범위는 [−180, 180] 입니다(`atan2` — 음수 scaleY 의 수평선은 −180 이 나올 수 있다). 회전 스냅이 선 · 화살표를 화면상 방향으로 붙이는 데 씁니다([Editor Spec](../editor/editor-spec.md) §34).
 
 ### 2.2 ShapeGeometry [목표 설계]
 
-**파일**: `app/src/main/java/com/starpiece/typen/core/document/shape/ShapeGeometry.kt`
+**파일**: `app/src/main/java/com/starpiece/typen/document/ShapeGeometry.kt`
 
 ```kotlin
 @Serializable
@@ -252,7 +252,7 @@ data class ShapeGeometry(
 
 ### 2.3 ShapeStyle / LineStyle / FillStyle [목표 설계]
 
-**파일**: `app/src/main/java/com/starpiece/typen/core/document/shape/ShapeStyle.kt`
+**파일**: `app/src/main/java/com/starpiece/typen/document/ShapeStyle.kt`
 
 ```kotlin
 @Serializable
@@ -306,7 +306,7 @@ data class FillStyle(
 
 ### 2.5 ShapeType [목표 설계]
 
-**파일**: `app/src/main/java/com/starpiece/typen/core/document/shape/ShapeType.kt`
+**파일**: `app/src/main/java/com/starpiece/typen/document/ShapeType.kt`
 
 ```kotlin
 @Serializable
@@ -332,7 +332,7 @@ enum class ShapeType(
 
 ### 2.6 ElementTransform [목표 설계]
 
-**파일**: `app/src/main/java/com/starpiece/typen/core/document/geometry/ElementTransform.kt`
+**파일**: `app/src/main/java/com/starpiece/typen/document/ElementTransform.kt`
 
 Shape / Image 등 다양한 요소 타입에서 공통으로 사용하는 아핀 변환 데이터 클래스입니다. Shape Module 전용이 아닌 **Layout Module 공유 인프라**입니다.
 
@@ -367,7 +367,7 @@ data class ElementTransform(
 
 ### 2.7 RectEMU.ensurePositive() [목표 설계]
 
-**파일**: `app/src/main/java/com/starpiece/typen/core/document/geometry/RectEMU.kt`
+**파일**: `app/src/main/java/com/starpiece/typen/document/RectEMU.kt`
 
 단일 점 도형이나 동일 좌표 시작점/끝점의 경우 `calculateBounds()`가 `width = 0` 또는 `height = 0`인 `RectEMU`를 산출할 수 있습니다. `ensurePositive()`는 I-PE1 invariant (`bounds.width > 0 && bounds.height > 0`)를 보장하기 위해 `RectEMU.EPSILON` (1 EMU = 1/914400 inch, 시각적 영향 0) padding을 적용합니다.
 
@@ -386,9 +386,9 @@ fun ensurePositive(): RectEMU {
 
 `ensurePositive()`는 `RectEMU`의 public 메서드로 추출되어 `ShapeEngineImpl`, `ShapeElementRebuilder`, `StrokeElement`, `ImageElement` 등에서 DRY 재사용됩니다.
 
-### 2.8 선 잉크 돌출량 — LineInkExtent [계약]
+### 2.8 선 잉크 돌출량 — LineStyle [계약]
 
-선(도형 외곽선 · 이미지 테두리)은 기하(선 중심)에 걸쳐 그려지므로 잉크가 표시 rect 밖으로 나갑니다. `LineInkExtent`(`core/document/shape`, 순수 object)가 그 **축 방향 최대 돌출량**의 산식을 단일 소유합니다 — 도형·이미지를 페이지 안에 두는 배치 판정의 입력(잉크 경계 — Domain Model Spec §3.9 `inkBoundsEmu`, §5.2 I-P6)과 도형 그리기의 끝점 clamp(§4.4)가 이 산식 하나를 씁니다.
+선(도형 외곽선 · 이미지 테두리)은 기하(선 중심)에 걸쳐 그려지므로 잉크가 표시 rect 밖으로 나갑니다. `LineStyle`(`document` 루트, 순수 값 타입)의 멤버가 그 **축 방향 최대 돌출량**의 산식을 단일 소유합니다 — 도형·이미지를 페이지 안에 두는 배치 판정의 입력(잉크 경계 — Domain Model Spec §3.9 `inkBoundsEmu`, §5.2 I-P6)과 도형 그리기의 끝점 clamp(§4.4)가 이 산식 하나를 씁니다.
 
 돌출량은 실제 렌더 잉크가 넘지 않는 **보수적 상한**입니다 — `ceil(선 폭 pt × 12,700 / 2 × max(cap 배수, join 배수) × 레거시 배율)`.
 
@@ -402,7 +402,7 @@ fun ensurePositive(): RectEMU {
 
 **miter 한도 SSoT**: `MITER_LIMIT` 은 이 object 가 정의하고, 렌더러의 선 Paint 구성(`LinePaintConfigurator`, [Renderer Spec](../renderer/renderer-spec.md) §5.6)이 같은 상수를 `Paint.strokeMiter` 에 명시 설정합니다(값은 Android 기본과 같은 4 라 렌더 결과는 바뀌지 않습니다).
 
-**코드 대응**: `app/src/main/java/com/starpiece/typen/core/document/shape/LineInkExtent.kt:LineInkExtent` · `:outsetEmu` · `:shapeOutsetEmu` · `:polygonMiterRatio` · `:MITER_LIMIT` · `app/src/main/java/com/starpiece/typen/core/document/model/ShapeElement.kt:inkOutsetEmu`
+**코드 대응**: `app/src/main/java/com/starpiece/typen/document/ShapeStyle.kt:LineStyle` · `:outsetEmu` · `:shapeOutsetEmu` · `:polygonMiterRatio` · `:MITER_LIMIT` · `app/src/main/java/com/starpiece/typen/document/model/ShapeElement.kt:inkOutsetEmu`
 
 ---
 
@@ -477,8 +477,8 @@ Shape Module 이 제공하는 공개 API는 builder 메서드(§3.1)와 선 잉�
 
 | API | 계약 요약 | 코드 대응 |
 |---|---|---|
-| `LineInkExtent.outsetEmu(line, cornerMiterRatio, open, scale)` · `.shapeOutsetEmu(shapeType, vertices, line, scale)` · `.polygonMiterRatio(vertices)` · `MITER_LIMIT` | 선 잉크의 축 방향 최대 돌출량(보수적 상한, §2.8). 소비자: `ShapeElement` · `ImageElement` 의 `inkOutsetEmu`(잉크 경계), `ShapeViewModel.updateDrawing`(그리기 끝점 clamp), `LinePaintConfigurator`(miter 한도) | `app/src/main/java/com/starpiece/typen/core/document/shape/LineInkExtent.kt:LineInkExtent` |
-| `ShapeElement.baseAxisDegrees()` | 회전을 얹기 전 도형 고유 축의 화면상 각도(도) — 선 · 화살표는 그린 방향(scale 반영), 그 밖과 길이 0 선은 0 (§2.1). 소비자: `ShapeElementRebuilder.baseAxisDegrees`(회전 스냅의 화면상 각도) | `app/src/main/java/com/starpiece/typen/core/document/model/ShapeElement.kt:baseAxisDegrees` |
+| `LineStyle.outsetEmu(cornerMiterRatio, open, scale)` · `.shapeOutsetEmu(shapeType, vertices, scale)` · `LineStyle.polygonMiterRatio(vertices)` · `LineStyle.MITER_LIMIT` | 선 잉크의 축 방향 최대 돌출량(보수적 상한, §2.8). 소비자: `ShapeElement` · `ImageElement` 의 `inkOutsetEmu`(잉크 경계), `ShapeViewModel.updateDrawing`(그리기 끝점 clamp), `LinePaintConfigurator`(miter 한도) | `app/src/main/java/com/starpiece/typen/document/ShapeStyle.kt:LineStyle` |
+| `ShapeElement.baseAxisDegrees()` | 회전을 얹기 전 도형 고유 축의 화면상 각도(도) — 선 · 화살표는 그린 방향(scale 반영), 그 밖과 길이 0 선은 0 (§2.1). 소비자: `ShapeElementRebuilder.baseAxisDegrees`(회전 스냅의 화면상 각도) | `app/src/main/java/com/starpiece/typen/document/model/ShapeElement.kt:baseAxisDegrees` |
 | `buildShape(type, startEMU, endEMU, style)` | 시작점 · 끝점 · 도형 타입 · 스타일로부터 immutable `ShapeElement` 산출. geometry → bounds 파생 후 `ensurePositive()` 로 I-PE1 보장, 새 `ElementId` 발급, `zOrder` 는 도형·이미지 겹침 층 값(0) 고정 — 호출자 지정 인자 없음(§3.1). Document mutation(Page.overlays 추가)은 호출자(`ShapeViewModel.commitShape`, §4.4)가 `EditorCommand.AddOverlay` 로 dispatch 한다 | `app/src/main/java/com/starpiece/typen/domain/shape/ShapeEngine.kt:buildShape` |
 
 ### 3.4 Outbound — 의존하는 타 모듈 API [계약]
@@ -487,15 +487,15 @@ Shape Module 이 의존하는 타 모듈 API입니다. §1.1 이 열거하던 "�
 
 | 의존 API | 소유 | 코드 대응 |
 |---|---|---|
-| `CoordinateSystem.emuToPixel` / `pointToPixel` (EMU ↔ pixel 변환) | [Layout Engine Spec](../layout-engine/layout-engine-spec.md) | `app/src/main/java/com/starpiece/typen/core/document/geometry/CoordinateSystem.kt:CoordinateSystem` |
-| `TypenDocumentSerializer` (.typen 직렬화 / 영속화) | [.typen 형식 Spec](../file-format/file-format-spec.md) | `app/src/main/java/com/starpiece/typen/core/storage/serializer/typen/TypenDocumentSerializer.kt:TypenDocumentSerializer` |
+| `CoordinateSystem.emuToPixel` / `pointToPixel` (EMU ↔ pixel 변환) | [Layout Engine Spec](../layout-engine/layout-engine-spec.md) | `app/src/main/java/com/starpiece/typen/document/model/domain/geometry/CoordinateSystem.kt:CoordinateSystem` |
+| `TypenDocumentSerializer` (.typen 직렬화 / 영속화) | [.typen 형식 Spec](../file-format/file-format-spec.md) | `app/src/main/java/com/starpiece/typen/document/storage/adapter/typen/serializer/typen/TypenDocumentSerializer.kt:TypenDocumentSerializer` |
 | `DefaultPageRenderer` (텍스트 / 손글씨 / 이미지 sub-renderer 합성) | [Renderer Spec](../renderer/renderer-spec.md) | `app/src/main/java/com/starpiece/typen/core/rendering/DefaultPageRenderer.kt:DefaultPageRenderer` |
 | `EditorInputLayer` (포인터 입력 어댑터 — 도형 그리기 입력을 `ShapeViewModel.startDrawing` / `updateDrawing` / `commitShape` / `cancelDrawing` 으로 넘긴다. 호출 방향은 어댑터 → 도형이며 도형 모듈 코드는 어댑터에 의존하지 않는다) | 판정 — [Gesture Spec](../gesture/gesture-spec.md) §11.1 (진입 라우팅의 도형 그리기 경로) · §9.2 (그리기 경로의 두 번째 손가락 핸드오프), 배치 — [UI 조립 Spec](../ui-assembly/ui-assembly-spec.md) §14 | `app/src/main/java/com/starpiece/typen/presentation/compose/screens/input/EditorInputLayer.kt:EditorInputLayer` · `app/src/main/java/com/starpiece/typen/presentation/compose/screens/input/ShapeInputHandler.kt:ShapeInputHandler` |
 | `EditorEngine` / `EditorCommand` (Document mutation — Page.overlays 추가 / 교체 / 제거 / 순서 조정) | [Editor Spec](../editor/editor-spec.md) | `app/src/main/java/com/starpiece/typen/domain/editor/EditorEngine.kt:EditorEngine` |
-| `LayoutEngine.hitTestOverlay(document, pageId, pointPageLocal, isCandidate)` (첫 선택 hit — 합성 순서의 역순에서 후보 술어를 만족하는 첫 element. 후보 술어는 기본값 없는 필수 인자, §4.6) | [Layout Engine Spec](../layout-engine/layout-engine-spec.md) §11.2 | `app/src/main/java/com/starpiece/typen/core/layout/LayoutEngine.kt:hitTestOverlay` |
-| `StackingTier` (도형이 배정받는 겹침 층 값의 단일 권위) · `OverlayReorder` (순서 연산 종류) | [Domain Model Spec](../domain-model/domain-model-spec.md) §3.9 | `app/src/main/java/com/starpiece/typen/core/document/model/StackingTier.kt:StackingTier` · `app/src/main/java/com/starpiece/typen/core/document/OverlayReorder.kt:OverlayReorder` |
-| `ElementPagePlacement.drawingEndpoint(pointer, page, outsetAt)` (그리기 끝점의 owner 사각형 · 돌출량 안쪽 두 단계 clamp 와 막힌 변 — §4.4) | [Layout Engine Spec](../layout-engine/layout-engine-spec.md) §19.9 | `app/src/main/java/com/starpiece/typen/core/layout/ElementPagePlacement.kt:drawingEndpoint` |
-| `ElementPageTranslation.translatedIntoPage(element, page)` (그리기 확정이 잉크 경계가 owner 페이지 밖인 도형을 페이지 안으로 평행 이동 — §4.4) | [LayoutEngine Spec](../layout-engine/layout-engine-spec.md) §19 (규칙은 [Domain Model Spec](../domain-model/domain-model-spec.md) §5.2 I-P6) | `app/src/main/java/com/starpiece/typen/core/layout/ElementPageTranslation.kt:translatedIntoPage` |
+| `LayoutEngine.hitTestOverlay(document, pageId, pointPageLocal, isCandidate)` (첫 선택 hit — 합성 순서의 역순에서 후보 술어를 만족하는 첫 element. 후보 술어는 기본값 없는 필수 인자, §4.6) | [Layout Engine Spec](../layout-engine/layout-engine-spec.md) §11.2 | `app/src/main/java/com/starpiece/typen/document/LayoutEngine.kt:hitTestOverlay` |
+| `StackingTier` (도형이 배정받는 겹침 층 값의 단일 권위) · `OverlayReorder` (순서 연산 종류) | [Domain Model Spec](../domain-model/domain-model-spec.md) §3.9 | `app/src/main/java/com/starpiece/typen/document/StackingTier.kt:StackingTier` · `app/src/main/java/com/starpiece/typen/document/OverlayReorder.kt:OverlayReorder` |
+| `ElementPagePlacement.drawingEndpoint(pointer, page, outsetAt)` (그리기 끝점의 owner 사각형 · 돌출량 안쪽 두 단계 clamp 와 막힌 변 — §4.4) | [Layout Engine Spec](../layout-engine/layout-engine-spec.md) §19.9 | `app/src/main/java/com/starpiece/typen/document/ElementPagePlacement.kt:drawingEndpoint` |
+| `ElementPageTranslation.translatedIntoPage(element, page)` (그리기 확정이 잉크 경계가 owner 페이지 밖인 도형을 페이지 안으로 평행 이동 — §4.4) | [LayoutEngine Spec](../layout-engine/layout-engine-spec.md) §19 (규칙은 [Domain Model Spec](../domain-model/domain-model-spec.md) §5.2 I-P6) | `app/src/main/java/com/starpiece/typen/document/layout/ElementPageTranslation.kt:translatedIntoPage` |
 | 로깅 포트 `Logger` — 도형 ViewModel 이 생성자로 받는다(기본값 무동작 구현, DI 결선이 실 구현을 넘긴다) | [Foundation Spec](../foundation/foundation-spec.md) §5.3 · §3 FND-INV7 | `app/src/main/java/com/starpiece/typen/platform/logging/api/Logger.kt:Logger` · `app/src/main/java/com/starpiece/typen/application/viewmodel/ShapeViewModel.kt:ShapeViewModel` |
 
 Shape Module 이 제공하는 API(Inbound)는 §3.3 입니다.
@@ -598,7 +598,7 @@ data class LiveShapeState(
 **흐름**:
 
 1. **`startDrawing(ownerPageId, startEMU)`**: mode = DRAWING, `LiveShapeState` 생성 (start == end == startEMU, `ownerPageId` 1회 각인). 시작은 페이지 사각형 안 down 만 — 밖 down(문서 주축 범위 밖 · 교차축 회색 · 이웃 페이지 사이 간격)은 [Editor Spec](../editor/editor-spec.md) §24.5 여백 tap ① 처분이며 `startDrawing` 이 호출되지 않는다
-2. **`updateDrawing(currentEMU)`**: `liveShapeState.end` 갱신 (도형 레이어가 그리기 단계에서 읽어 다시 그린다 — 편집 화면은 이 값으로 다시 구성되지 않는다, [UI 조립 Spec](../ui-assembly/ui-assembly-spec.md) UI-INV9. `ownerPageId` 는 보존). `end` 는 `ownerPageId` 기준 page-local 이며 owner 페이지 사각형에서 **선 잉크 돌출량만큼 안쪽** 사각형으로 축별 clamp 된다(이탈 축만 경계 고정, 다른 축은 포인터 추종 — 안쪽 사각형 안은 항등) — 그리는 도형의 선이 페이지 변에서 잘리지 않는다. 호출자(입력 어댑터)는 owner 기준으로 무clamp 사상한 점을 그대로 넘기고, `updateDrawing` 이 배치 산식 `ElementPagePlacement.drawingEndpoint`([LayoutEngine Spec](../layout-engine/layout-engine-spec.md) §19.9)로 두 단계 clamp 를 한다 — owner 사각형으로 축별 clamp 한 뒤, 그 점으로 잰 live 도형의 돌출량(`LineInkExtent.shapeOutsetEmu` — 종류 · 그리는 기하 · 스타일, §2.8)만큼 안쪽으로 한 번 더 clamp 한다(owner 페이지를 찾지 못하면 받은 값 그대로). 다각형의 모서리 각은 page clamp 뒤 · 돌출 clamp 전 끝점의 기하로 재므로 clamp 로 각이 바뀌어 남는 몇 EMU 초과는 확정의 평행 이동이 들인다. 문서 밖(문서 주축 범위 밖 — 상하 배열은 문서 위 · 아래, 좌우 배열은 문서 왼쪽 · 오른쪽) 프레임도 같은 owner 사상 · 축별 clamp 를 거친다 — 벗어난 축만 경계에 머물고 다른 축은 포인터를 따른다. clamp 전 끝점이 돌출량 안쪽 사각형 밖이면 그 변에 막힌 것이고, `drawingBoundaryBlock`(§4.3)이 막힌 변과 접촉 경계(확정과 같은 element 의 잉크 경계 — 막힌 프레임에서만 만든다)를 낸다([Editor Spec](../editor/editor-spec.md) §39). 시작 · 확정 · 폐기 · 취소에서 null 이다. 건너뛰는 프레임은 owner page 가 문서에서 조회되지 않는 방어 경로뿐이다(그 동안 `end` 는 마지막 점에 머물고 같은 live 상태에 이어진다)
+2. **`updateDrawing(currentEMU)`**: `liveShapeState.end` 갱신 (도형 레이어가 그리기 단계에서 읽어 다시 그린다 — 편집 화면은 이 값으로 다시 구성되지 않는다, [UI 조립 Spec](../ui-assembly/ui-assembly-spec.md) UI-INV9. `ownerPageId` 는 보존). `end` 는 `ownerPageId` 기준 page-local 이며 owner 페이지 사각형에서 **선 잉크 돌출량만큼 안쪽** 사각형으로 축별 clamp 된다(이탈 축만 경계 고정, 다른 축은 포인터 추종 — 안쪽 사각형 안은 항등) — 그리는 도형의 선이 페이지 변에서 잘리지 않는다. 호출자(입력 어댑터)는 owner 기준으로 무clamp 사상한 점을 그대로 넘기고, `updateDrawing` 이 배치 산식 `ElementPagePlacement.drawingEndpoint`([LayoutEngine Spec](../layout-engine/layout-engine-spec.md) §19.9)로 두 단계 clamp 를 한다 — owner 사각형으로 축별 clamp 한 뒤, 그 점으로 잰 live 도형의 돌출량(`LineStyle.shapeOutsetEmu` — 종류 · 그리는 기하 · 스타일, §2.8)만큼 안쪽으로 한 번 더 clamp 한다(owner 페이지를 찾지 못하면 받은 값 그대로). 다각형의 모서리 각은 page clamp 뒤 · 돌출 clamp 전 끝점의 기하로 재므로 clamp 로 각이 바뀌어 남는 몇 EMU 초과는 확정의 평행 이동이 들인다. 문서 밖(문서 주축 범위 밖 — 상하 배열은 문서 위 · 아래, 좌우 배열은 문서 왼쪽 · 오른쪽) 프레임도 같은 owner 사상 · 축별 clamp 를 거친다 — 벗어난 축만 경계에 머물고 다른 축은 포인터를 따른다. clamp 전 끝점이 돌출량 안쪽 사각형 밖이면 그 변에 막힌 것이고, `drawingBoundaryBlock`(§4.3)이 막힌 변과 접촉 경계(확정과 같은 element 의 잉크 경계 — 막힌 프레임에서만 만든다)를 낸다([Editor Spec](../editor/editor-spec.md) §39). 시작 · 확정 · 폐기 · 취소에서 null 이다. 건너뛰는 프레임은 owner page 가 문서에서 조회되지 않는 방어 경로뿐이다(그 동안 `end` 는 마지막 점에 머물고 같은 live 상태에 이어진다)
 3. **`commitShape()`**:
    - 최소 크기 검증 (`start.distanceTo(end) < MIN_SHAPE_SIZE_EMU` → 91440 EMU, 약 1mm)
    - `shapeEngine.buildShape()` 호출 — 만든 도형의 잉크 경계가 owner 페이지 밖이면(시작점이 벽에서 돌출량 거리 안에서 시작) 페이지 안으로 평행 이동한다(`translatedIntoPage`, 이미 안이면 같은 인스턴스). 페이지 폭 전체에 걸친 두꺼운 도형은 잉크가 페이지보다 커 덮기 규칙이 적용되어 한쪽 선 바깥이 잘릴 수 있다
@@ -634,7 +634,7 @@ data class LiveShapeState(
 2. `ElementControllerSet.resolve(pageId, point)` 가 이 콜백을 **단 1회** 호출하며, 후보 술어로 "조작 controller 를 가진 종류(도형 · 이미지)이면서 그 controller 가 지금 선택 중이 아닌 element" 를 넘긴다 — 선택 중인 element 의 hit 는 입력 레이어의 라이브 기하(핸들 · 본체) 판정이 먼저 정하므로 결과는 같다. 손글씨는 후보가 아니므로 위 층에 있어도 그 아래 도형 · 이미지의 첫 선택을 가리지 않는다. 반환된 element 의 타입(`ShapeElement` / `ImageElement`)으로 담당 controller 를 선택한다 — controller 별 narrowing hit test 를 두면 합성 순서 정합이 깨지므로(예: Image 가 Shape 위에 겹친 지점에서 ShapeController 가 hit 을 가로챔), 판정은 이 set 1곳에 캡슐화된다. 후보 술어에는 기본값이 없어 누락은 컴파일 오류다.
 3. 선택된 controller 의 선택 콜백(Shape 는 `ShapeViewModel.selectShape` wrap, §4.1)이 호출된다.
 
-**코드 대응**: `app/src/main/java/com/starpiece/typen/core/layout/LayoutEngine.kt:hitTestOverlay`, `app/src/main/java/com/starpiece/typen/application/viewmodel/element/ElementControllerSet.kt:resolve`.
+**코드 대응**: `app/src/main/java/com/starpiece/typen/document/LayoutEngine.kt:hitTestOverlay`, `app/src/main/java/com/starpiece/typen/application/viewmodel/element/ElementControllerSet.kt:resolve`.
 
 ---
 
@@ -903,12 +903,12 @@ class EditorDependencies(
 
 | 용어 | 정의 (이 컨텍스트에서의 의미) | 코드 대응 |
 |------|------|------|
-| `ShapeGeometry` | 도형의 SSoT — 꼭짓점(`vertices`)과 제어점(`controlPoints`)을 보유하며 `ShapeElement.bounds` 는 이로부터 파생되는 캐시 값이다 (§2.2, I-SE1) | `app/src/main/java/com/starpiece/typen/core/document/shape/ShapeGeometry.kt:ShapeGeometry` |
+| `ShapeGeometry` | 도형의 SSoT — 꼭짓점(`vertices`)과 제어점(`controlPoints`)을 보유하며 `ShapeElement.bounds` 는 이로부터 파생되는 캐시 값이다 (§2.2, I-SE1) | `app/src/main/java/com/starpiece/typen/document/ShapeGeometry.kt:ShapeGeometry` |
 | builder-only | `ShapeEngine` 이 element 산출만 담당하고 Document mutation(overlay 추가/교체/제거)은 하지 않는다는 책임 경계 — mutation 은 호출자가 `EditorCommand` 로 dispatch 한다 (§3.1) | `app/src/main/java/com/starpiece/typen/domain/shape/ShapeEngine.kt:ShapeEngine` |
-| 고유 축 (base axis) | 회전을 얹기 전 도형 자체의 화면상 방향 — 선 · 화살표는 그린 방향, 그 밖은 0. 화면상 기울기 = 고유 축 + 저장 회전이며 회전 스냅이 이 화면상 각도를 목표에 붙인다 (§2.1) | `app/src/main/java/com/starpiece/typen/core/document/model/ShapeElement.kt:baseAxisDegrees` |
-| 잉크 돌출량 (ink outset) | 선이 기하(선 중심)에 걸쳐 그려져 표시 rect 밖으로 나가는 잉크의 축 방향 최대 폭 — 선 폭 절반에 cap · join 배수와 레거시 배율을 곱한 보수적 상한(§2.8). 표시 rect 를 이만큼 넓힌 것이 잉크 경계다 | `app/src/main/java/com/starpiece/typen/core/document/shape/LineInkExtent.kt:LineInkExtent` |
+| 고유 축 (base axis) | 회전을 얹기 전 도형 자체의 화면상 방향 — 선 · 화살표는 그린 방향, 그 밖은 0. 화면상 기울기 = 고유 축 + 저장 회전이며 회전 스냅이 이 화면상 각도를 목표에 붙인다 (§2.1) | `app/src/main/java/com/starpiece/typen/document/model/ShapeElement.kt:baseAxisDegrees` |
+| 잉크 돌출량 (ink outset) | 선이 기하(선 중심)에 걸쳐 그려져 표시 rect 밖으로 나가는 잉크의 축 방향 최대 폭 — 선 폭 절반에 cap · join 배수와 레거시 배율을 곱한 보수적 상한(§2.8). 표시 rect 를 이만큼 넓힌 것이 잉크 경계다 | `app/src/main/java/com/starpiece/typen/document/ShapeStyle.kt:LineStyle` |
 | liveShape | 그리기(draw-drag) 진행 중 상태 전체를 원자 결합한 프리뷰 payload — `LiveShapeState`. 시작 owner page(`ownerPageId`)를 1회 각인해 진행 중 프리뷰 owner 해석과 커밋 dispatch target 이 같은 값을 소비하게 한다 (§4.4) | `app/src/main/java/com/starpiece/typen/application/viewmodel/ShapeViewModel.kt:LiveShapeState` |
-| `ensurePositive()` | 단일 점/정지 도형처럼 폭 또는 높이가 0인 `RectEMU` 에 `EPSILON`(1 EMU) padding 을 적용해 I-PE1(`width > 0 && height > 0`) 을 보장하는 `RectEMU` public 메서드 — `ShapeEngineImpl`·`ShapeElementRebuilder`·`StrokeElement`·`ImageElement` 가 공유(DRY) (§2.7) | `app/src/main/java/com/starpiece/typen/core/document/geometry/RectEMU.kt:ensurePositive` |
+| `ensurePositive()` | 단일 점/정지 도형처럼 폭 또는 높이가 0인 `RectEMU` 에 `EPSILON`(1 EMU) padding 을 적용해 I-PE1(`width > 0 && height > 0`) 을 보장하는 `RectEMU` public 메서드 — `ShapeEngineImpl`·`ShapeElementRebuilder`·`StrokeElement`·`ImageElement` 가 공유(DRY) (§2.7) | `app/src/main/java/com/starpiece/typen/document/RectEMU.kt:ensurePositive` |
 
 ---
 
@@ -933,7 +933,7 @@ class EditorDependencies(
 | [ADR-0169](../../Decisions/ADR-0169-리사이즈crop벽따라미끄러짐의축기준1D풀이와튐없음보장.md) | 리사이즈·crop 의 벽 따라 미끄러짐 — 벽 쪽으로 미는 성분만 멈추는 축 기준 1D 풀이와 튐 없음 보장 | §4.5 "페이지 경계" 항의 리사이즈 핸들 규칙(벽 쪽으로 미는 성분만 멈춤 · 뒤집힘 통과 · 모서리 정지)의 근거 — 규칙의 정본은 [Editor Spec](../editor/editor-spec.md) §30.3 ([ADR-0167](../../Decisions/ADR-0167-리사이즈crop벽따라미끄러짐과허용영역2D투영.md) 을 대체) |
 | [ADR-0170](../../Decisions/ADR-0170-다각형리사이즈의거울상뒤집힘.md) | 다각형 리사이즈의 거울상 뒤집힘 | §4.5 "이동 / 크기 조절 / 회전" 항의 POLYGON 비례 리사이즈가 맞은편 변을 넘으면 거울상으로 뒤집히는 근거 — 원래 모양으로 되돌아가는 방어 동작을 걷었다 |
 | [ADR-0172](../../Decisions/ADR-0172-문서위아래밖포인터의연속좌표와선택핸들도달성.md) | 문서 위·아래 밖 포인터의 연속 좌표와 선택 핸들 도달성 | §4.4 `updateDrawing` 항의 문서 밖 프레임(축별 clamp 로 벗어나지 않은 축 추종) — [ADR-0127](../../Decisions/ADR-0127-그리기drag의owner기준연속사상과페이지사각형시작게이트.md) 1항 부분 대체 |
-| [ADR-0168](../../Decisions/ADR-0168-배치판정입력의잉크경계와선폭반영.md) | 배치 판정 입력의 잉크 경계와 선 폭 반영 | §2.8 `LineInkExtent`(돌출량 보수적 상한 · miter 한도 SSoT · 화살표 머리 제외), §4.4 그리기의 잉크 안쪽 clamp · 확정 평행 이동, §4.5 스타일 변경 커밋의 근거 — ADR-0127 3항(끝점 page clamp)을 부분 대체한다 |
+| [ADR-0168](../../Decisions/ADR-0168-배치판정입력의잉크경계와선폭반영.md) | 배치 판정 입력의 잉크 경계와 선 폭 반영 | §2.8 `LineStyle`(돌출량 보수적 상한 · miter 한도 SSoT · 화살표 머리 제외), §4.4 그리기의 잉크 안쪽 clamp · 확정 평행 이동, §4.5 스타일 변경 커밋의 근거 — ADR-0127 3항(끝점 page clamp)을 부분 대체한다 |
 | [ADR-0200](../../Decisions/ADR-0200-페이지배열축의선택과영속과전환.md) | 페이지 배열 축(상하 · 좌우)의 선택 · 영속 · 전환 | §4.3 `shapeEphemeralOwnerPageId` 의 포인터 band 가 주축 기준이고 §4.4 `updateDrawing` 의 문서 밖이 문서 주축 범위 밖인 근거 — 좌우 배열은 상하 배열의 거울이다. 도형 모델 · 렌더 · 축별 clamp 산식은 축과 무관하다 |
 | [ADR-0208](../../Decisions/ADR-0208-그리기경로와조기종결뒤남은포인터의엔진승격양보.md) | 그리기 경로와 조기 종결 뒤 남은 포인터의 엔진 승격 양보 | §4.4 `cancelDrawing` 의 두 번째 손가락 계기 — 손가락으로 그리는 중이면 시작 창 안의 두 번째 손가락에서 제스처 엔진이 낸 도형 취소, 같은 gesture 가 viewport 조작으로 이어진다(창이 닫힌 뒤 손가락은 무시) |
 | [ADR-0210](../../Decisions/ADR-0210-도형도구1회성무장의그리기완결소비와취소유지.md) | 도형 도구 1회성 무장의 그리기 완결 소비와 취소 유지 | §4.2 완결 횟수 `completedDrawings` · §4.3 StateFlow · §4.4 완결 / 취소의 구별 |
@@ -954,13 +954,13 @@ class EditorDependencies(
 |------|------|
 | ShapeEngine 인터페이스 | `app/src/main/java/com/starpiece/typen/domain/shape/ShapeEngine.kt` |
 | ShapeEngineImpl 구현체 | `app/src/main/java/com/starpiece/typen/domain/shape/ShapeEngineImpl.kt` |
-| ShapeType / ShapeGeometry / ShapeStyle 모델 | `app/src/main/java/com/starpiece/typen/core/document/shape/` |
-| ShapeElement (PageElement 자식) | `app/src/main/java/com/starpiece/typen/core/document/model/ShapeElement.kt` |
+| ShapeType / ShapeGeometry / ShapeStyle 모델 | `app/src/main/java/com/starpiece/typen/document/ShapeType.kt` · `app/src/main/java/com/starpiece/typen/document/ShapeGeometry.kt` · `app/src/main/java/com/starpiece/typen/document/ShapeStyle.kt` |
+| ShapeElement (PageElement 자식) | `app/src/main/java/com/starpiece/typen/document/model/ShapeElement.kt` |
 | ShapeViewModel | `app/src/main/java/com/starpiece/typen/application/viewmodel/ShapeViewModel.kt` |
 | ElementTransformController / ElementTransformMode / ElementControllerSet (공통 조작 controller) | `app/src/main/java/com/starpiece/typen/application/viewmodel/element/` |
 | ShapeElementRebuilder (변형 산술) | `app/src/main/java/com/starpiece/typen/application/viewmodel/element/ShapeElementRebuilder.kt` |
 | ShapeRenderer 인터페이스 | `app/src/main/java/com/starpiece/typen/core/rendering/ShapeRenderer.kt` |
 | ShapeRendererImpl 구현체 | `app/src/main/java/com/starpiece/typen/core/rendering/shape/rendering/ShapeRendererImpl.kt` |
 | LinePaintConfigurator (LineStyle → Paint 변환 SSoT) | `app/src/main/java/com/starpiece/typen/core/rendering/util/LinePaintConfigurator.kt` |
-| LineInkExtent (선 잉크 돌출량 산식 · miter 한도 SSoT) | `app/src/main/java/com/starpiece/typen/core/document/shape/LineInkExtent.kt` |
+| LineStyle (선 잉크 돌출량 산식 · miter 한도 SSoT) | `app/src/main/java/com/starpiece/typen/document/ShapeStyle.kt` |
 | ShapeLayer Composable | `app/src/main/java/com/starpiece/typen/presentation/compose/screens/layers/ShapeLayer.kt` |
