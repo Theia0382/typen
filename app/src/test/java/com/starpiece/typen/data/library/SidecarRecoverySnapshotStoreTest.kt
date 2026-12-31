@@ -65,6 +65,8 @@ import com.starpiece.typen.core.document.testing.mediaBytes
  * - **4 단 커밋 프로토콜**: 2 세대째 기록이 payload write 단계에서 실패하면 2 단(구
  *   meta 선삭제)이 이미 반영돼 meta 가 부재로 남는다 (선삭제 순서 자체의 실측)
  * - **clear 멱등성**: 연속 2 회 호출해도 예외 없이 부재 상태가 유지된다
+ * - **경로 실패 흡수**: 라이브러리 디렉터리를 얻지 못해도 `findProposable` · `readDocument` 는 던지지 않고 `null`,
+ *   `rewriteMainPreservingLineage` 는 호출자의 쓰기를 돌리고 그 결과를 돌려준다
  *
  * mtime 비교는 실 write 타이밍에 의존하지 않도록 `File.setLastModified` 로 명시 제어한다
  * (ms 해상도 flaky 차단). 조립·경로 헬퍼는 [RecoverySidecarTestFixture] 를 공유한다.
@@ -586,4 +588,33 @@ class SidecarRecoverySnapshotStoreTest : BaseTest() {
         assertThat(store.findProposable(itemId)?.failedAt).isEqualTo(2_000L)
     }
 
+    /** 경로 실패 흡수: 라이브러리 디렉터리 제공자가 던져도 `findProposable` 은 `null`(협조적 취소 말고는 던지지 않는다). */
+    @Test
+    fun `findProposable - 경로를 얻지 못하면 던지지 않고 null`() = runTest {
+        assertThat(unresolvableStore().findProposable("item-unresolvable")).isNull()
+    }
+
+    /** 경로 실패 흡수: `readDocument` 도 `null` — 실패 갈래의 로그 · 소거가 경로를 다시 얻다 던지지 않는다. */
+    @Test
+    fun `readDocument - 경로를 얻지 못하면 던지지 않고 null`() = runTest {
+        assertThat(unresolvableStore().readDocument("item-unresolvable")).isNull()
+    }
+
+    /** 경로 실패 흡수: 계보 이월이 경로를 얻지 못해도 호출자의 쓰기는 돌고 그 결과가 돌아온다(계보 실패는 재기록을 막지 않는다). */
+    @Test
+    fun `rewriteMainPreservingLineage - 경로를 얻지 못해도 쓰기는 돌고 결과를 돌려준다`() = runTest {
+        var writes = 0
+        val result = unresolvableStore().rewriteMainPreservingLineage("item-unresolvable") { writes++; "written" }
+
+        assertThat(writes).isEqualTo(1)
+        assertThat(result).isEqualTo("written")
+    }
+
+    private fun unresolvableStore() = SidecarRecoverySnapshotStore(
+        fileManager = fileManager,
+        serializer = serializer,
+        json = json,
+        baseDirProvider = { throw IllegalStateException("라이브러리 디렉터리를 얻지 못함") },
+        mainFileNameProvider = fileManager::generateLibraryFileName,
+    )
 }

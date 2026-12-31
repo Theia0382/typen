@@ -44,20 +44,20 @@ internal class ItemSidecarFiles(
     /**
      * [itemId] 의 사이드카를 읽어 [decode] 로 해독한다 — 협조적 취소를 제외하면 던지지 않는다.
      *
-     * 파일이 없으면 `null`. [decode] 가 던진 예외(비 JSON · 스키마 불일치 · 도메인 불변식 위반)와 읽기 실패는 경고
-     * 로그를 남기고 `null`(값 없음)로 축약한다. [decode] 가 `null` 을 돌려주면(해독은 됐으나 값으로 쓸 수 없음) 그대로
+     * 파일이 없으면 `null`. [decode] 가 던진 예외(비 JSON · 스키마 불일치 · 도메인 불변식 위반)와 경로를 얻지 못한 실패 ·
+     * 읽기 실패는 경고 로그를 남기고 `null`(값 없음)로 축약한다. [decode] 가 `null` 을 돌려주면(해독은 됐으나 값으로 쓸 수 없음) 그대로
      * `null` 이다.
      */
     suspend fun <T : Any> read(itemId: String, decode: (String) -> T?): T? = withContext(Dispatchers.IO) {
-        val file = file(itemId)
-        if (!file.exists()) return@withContext null
-
+        var file: File? = null
         try {
+            file = file(itemId)
+            if (!file.exists()) return@withContext null
             decode(file.readText(Charsets.UTF_8))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
-            logger.warning(logTag, "Unreadable $label sidecar, treating as absent: ${file.absolutePath}", e)
+            logger.warning(logTag, "Unreadable $label sidecar, treating as absent: ${file?.absolutePath ?: itemId}", e)
             null
         }
     }

@@ -36,6 +36,7 @@ import java.io.File
  *   읽고 그 메시지는 버린다
  * - **T-F2a~c**: 손상·불가독 마커는 예외가 아니라 `null` 로 축약
  *   ([com.starpiece.typen.domain.library.repository.SaveFailureStore.get] 예외 계약)
+ * - **T-F2d**: 마커 경로를 얻지 못해도(디렉터리 제공자가 던짐) 예외가 아니라 `null` 로 축약 — 같은 계약
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE)
@@ -209,5 +210,17 @@ class MarkerFileSaveFailureStoreTest : BaseTest() {
         markerFile(itemId).mkdirs() // 파일이 아니라 디렉토리 — exists() 는 true
 
         assertThat(store.get(itemId)).isNull()
+    }
+
+    /** T-F2d: 라이브러리 디렉터리 제공자가 던져 마커 경로를 얻지 못해도 → `null` (경로 실패 축약). */
+    @Test
+    fun `T-F2d - failure to resolve the marker path is treated as absent`() = runTest {
+        val unresolvable = MarkerFileSaveFailureStore(
+            fileManager = fileManager,
+            json = json,
+            baseDirProvider = { throw IllegalStateException("라이브러리 디렉터리를 얻지 못함") },
+        )
+
+        assertThat(unresolvable.get("item-f2d")).isNull()
     }
 }
