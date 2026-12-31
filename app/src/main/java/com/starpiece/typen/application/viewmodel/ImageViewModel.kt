@@ -11,12 +11,10 @@ import com.starpiece.typen.application.viewmodel.element.ElementTransformControl
 import com.starpiece.typen.application.viewmodel.element.ElementTransformMode
 import com.starpiece.typen.application.viewmodel.element.ImageElementRebuilder
 import com.starpiece.typen.core.document.OverlayReorder
-import com.starpiece.typen.core.document.body.BodyKeys
 import com.starpiece.typen.core.document.body.ImageLod
 import com.starpiece.typen.core.document.body.ImageLodEncoder
 import com.starpiece.typen.core.document.body.MediaBody
 import com.starpiece.typen.core.document.body.MediaBodyKey
-import com.starpiece.typen.core.document.findPage
 import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.core.document.geometry.RectEMU
 import com.starpiece.typen.core.document.image.ImageStyle
@@ -41,6 +39,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.starpiece.typen.core.document.body.BodyKey
 
 /**
  * 이미지 생성 상태 — 삽입(insertion) 라이프사이클 전용.
@@ -153,7 +152,7 @@ data class PlacementGhost(
  *
  * 고른 바이트는 [imageIntake] 가 받아들인다 — 형식을 바이트로 판별해 [com.starpiece.typen.core.document.format.MediaFormat]
  * 셋 중 하나면 그대로, 그 밖은 셋 중 하나로 다시 부호화한다(문서 선택기가 알려 준 MIME 은 쓰지 않는다). 받아들인 형식으로
- * 원본 키([BodyKeys.newMedia] — `media/img-{uuid}.{ext}` 명명 규칙)를 발급하고, 원본을 현재 문서의 본문 저장소에
+ * 원본 키([BodyKey.newMedia] — `media/img-{uuid}.{ext}` 명명 규칙)를 발급하고, 원본을 현재 문서의 본문 저장소에
  * 고정하며([EditorViewModel.bodyPinning]), 그 자리에서 LOD 를 만든다.
  *
  * @property imageEngine 이미지 빌더 엔진 (DIP — interface 의존, builder-only 책임).
@@ -293,7 +292,7 @@ class ImageViewModel(
      * 1. insertMode = INSERTING (고스트 해제).
      * 2. Content URI → 바이트 → [ImageIntake.accept](형식 판별 · 필요하면 다시 부호화) (IO thread).
      * 3. 원본 크기 [ImagePlacement.naturalSize](긴 변 상한 [ImageDownscale.targetSize] 적용 픽셀) · LOD 생성
-     *    ([imageLodEncoder] — IO thread, 디코드 불가면 여기서 끝) · 원본 키 발급([BodyKeys.newMedia] — 받아들인 형식) ·
+     *    ([imageLodEncoder] — IO thread, 디코드 불가면 여기서 끝) · 원본 키 발급([BodyKey.newMedia] — 받아들인 형식) ·
      *    원본 고정.
      * 4. [pendingPlacement] 교체.
      * 5. insertMode = PLACING (대기 이미지가 없으면 IDLE).
@@ -332,7 +331,7 @@ class ImageViewModel(
                         logger.error(TAG, "Picked image is undecodable (LOD): $contentUri")
                         return@launch
                     }
-                    val key = BodyKeys.newMedia(accepted.format)
+                    val key = BodyKey.newMedia(accepted.format)
                     editorViewModel.bodyPinning.pin(key, body)
 
                     val previous = _pendingPlacement.value

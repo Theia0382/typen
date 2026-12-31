@@ -22,12 +22,11 @@ import com.starpiece.typen.domain.common.tracing.TraceSectionNames
 import com.starpiece.typen.application.viewmodel.EraserCursorState
 import com.starpiece.typen.application.viewmodel.HandwritingViewModel
 import com.starpiece.typen.application.viewmodel.LiveStrokeState
-import com.starpiece.typen.core.document.body.StrokePoints
-import com.starpiece.typen.core.document.findPage
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.PageId
 import com.starpiece.typen.domain.handwriting.model.PenConfig
 import com.starpiece.typen.core.document.geometry.CoordinateSystem
+import com.starpiece.typen.core.document.body.StrokePointSource
 
 /**
  * 손글씨 live preview + ERASER 시각 커서 시각화 Layer Composable.
@@ -290,7 +289,7 @@ internal fun drawInkPreviewContent(
     dpi: Float
 ) {
     // Step 1 — 진행 중 점 목록(page-local 절대 EMU)을 그대로 점 열로 — element · 원본 키 · LOD 를 만들지 않는다.
-    val livePoints = StrokePoints.ofAbsolute(liveStroke.points)
+    val livePoints = StrokePointSource.ofAbsolute(liveStroke.points)
 
     // Step 2 — Path 산출 (helper 활용 — 영구 획과 같은 경로 생성기).
     //   - PEN / HIGHLIGHTER → generateCenterPath (Catmull-Rom)

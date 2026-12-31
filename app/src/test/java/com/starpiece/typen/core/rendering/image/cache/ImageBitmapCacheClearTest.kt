@@ -3,7 +3,6 @@ package com.starpiece.typen.core.rendering.image.cache
 import android.graphics.Bitmap
 import android.graphics.Color
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.body.BodyKeys
 import com.starpiece.typen.core.document.body.MediaBody
 import com.starpiece.typen.core.document.body.MemoryBodyStore
 import com.starpiece.typen.core.document.image.MediaBytes
@@ -14,6 +13,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.ByteArrayOutputStream
+import com.starpiece.typen.core.document.body.BodyKeyInterner
 
 /** 지금 편집 세션의 해제([ImageBitmapCache.release])는 캐시한 비트맵을 모두 놓는다 — 같은 원본 키의 다음 조회는 다시 디코딩한다. */
 @RunWith(RobolectricTestRunner::class)
@@ -35,7 +35,7 @@ class ImageBitmapCacheClearTest : BaseTest() {
         val cache = ImageBitmapCache()
         val session = MemoryBodyStore()
         cache.begin(session)
-        val key = BodyKeys.interner().media("media/img-clear.png")
+        val key = BodyKeyInterner.create().media("media/img-clear.png")
         val body = MediaBody(MediaBytes(solidPng(Color.RED)))
         val first = cache.get(key, body)!!
 
@@ -50,7 +50,7 @@ class ImageBitmapCacheClearTest : BaseTest() {
     @Test
     fun `대조 - 해제가 없으면 같은 원본 키의 재조회는 hit 한다`() {
         val cache = ImageBitmapCache()
-        val key = BodyKeys.interner().media("media/img-clear.png")
+        val key = BodyKeyInterner.create().media("media/img-clear.png")
         val body = MediaBody(MediaBytes(solidPng(Color.RED)))
         val first = cache.get(key, body)!!
 

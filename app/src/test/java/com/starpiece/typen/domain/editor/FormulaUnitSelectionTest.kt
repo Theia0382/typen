@@ -1,7 +1,6 @@
 package com.starpiece.typen.domain.editor
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.formula.FormulaDigests
 import com.starpiece.typen.core.document.formula.FormulaDisplay
 import com.starpiece.typen.core.document.formula.FormulaLayout
 import com.starpiece.typen.core.document.formula.FormulaLayoutKey
@@ -43,7 +42,7 @@ class FormulaUnitSelectionTest {
             descent = 5,
             items = emptyList(),
             key = FormulaLayoutKey(
-                FormulaDigests.sourceDigest("x"), FormulaDisplay.INLINE, TextFormat().fontSize, TEST_FORMULA_FONT_DIGEST, "typst 0.15.1"
+                FormulaPiece.sourceDigest("x"), FormulaDisplay.INLINE, TextFormat().fontSize, TEST_FORMULA_FONT_DIGEST, "typst 0.15.1"
             ),
         ))
     )

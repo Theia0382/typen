@@ -12,8 +12,8 @@ import org.junit.Test
 class MemoryBodyStoreResidencyTest {
 
     private val store = MemoryBodyStore()
-    private val stroke = BodyKeys.newStroke()
-    private val media = BodyKeys.newMedia(MediaFormat.PNG)
+    private val stroke = BodyKey.newStroke()
+    private val media = BodyKey.newMedia(MediaFormat.PNG)
 
     init {
         store.pin(stroke, StrokeBody(listOf(StrokePoint(0, 0, 0.5f, 0), StrokePoint(1, 1, 0.5f, 1), StrokePoint(2, 2, 0.5f, 2))))
@@ -25,7 +25,7 @@ class MemoryBodyStoreResidencyTest {
         // 점 3 개 × 40 B = 120, 이미지 7 B.
         assertThat(store.weightOf(stroke)).isEqualTo(BodyWeight(120, pinned = true))
         assertThat(store.weightOf(media)).isEqualTo(BodyWeight(7, pinned = true))
-        assertThat(store.weightOf(BodyKeys.newStroke())).isEqualTo(BodyWeight.NONE)
+        assertThat(store.weightOf(BodyKey.newStroke())).isEqualTo(BodyWeight.NONE)
         assertThat(store.pinnedBytes()).isEqualTo(127)
     }
 
@@ -42,7 +42,7 @@ class MemoryBodyStoreResidencyTest {
         runBlocking { store.verify(listOf(stroke, media)) }
 
         assertThrows(BodyUnavailableException::class.java) {
-            runBlocking { store.verify(listOf(BodyKeys.newStroke())) }
+            runBlocking { store.verify(listOf(BodyKey.newStroke())) }
         }
     }
 
@@ -54,7 +54,7 @@ class MemoryBodyStoreResidencyTest {
         runBlocking { store.load(listOf(stroke)) }
         assertThat(store.residencyGeneration()).isEqualTo(3)
         assertThrows(BodyUnavailableException::class.java) {
-            runBlocking { store.load(listOf(BodyKeys.newStroke())) }
+            runBlocking { store.load(listOf(BodyKey.newStroke())) }
         }
         assertThat(store.residencyGeneration()).isEqualTo(4)
         runBlocking { store.verify(listOf(stroke)) }

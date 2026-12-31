@@ -39,8 +39,6 @@ import com.starpiece.typen.core.document.model.Run
 import com.starpiece.typen.core.document.model.RunId
 import com.starpiece.typen.core.document.model.ShapeElement
 import com.starpiece.typen.core.document.model.TextFlow
-import com.starpiece.typen.core.document.model.textLength
-import com.starpiece.typen.core.document.plainText
 import com.starpiece.typen.core.document.shape.ShapeGeometry
 import com.starpiece.typen.core.document.shape.ShapeType
 import com.starpiece.typen.core.layout.LayoutEngine

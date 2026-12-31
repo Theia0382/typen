@@ -1,7 +1,6 @@
 package com.starpiece.typen.domain.editor
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.findParagraph
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.EphemeralPage
 import com.starpiece.typen.core.document.model.PageId

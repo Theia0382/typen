@@ -63,7 +63,6 @@ import com.starpiece.typen.core.document.model.Run
 import com.starpiece.typen.core.document.model.RunId
 import com.starpiece.typen.core.document.model.ShapeElement
 import com.starpiece.typen.core.document.model.TextFlow
-import com.starpiece.typen.core.document.model.textLength
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.library.model.LibraryItem
 import com.starpiece.typen.core.document.geometry.PointEMU
@@ -510,7 +509,7 @@ internal object PageNavigationGuardHarness {
         )
         val edgeModule = module {
             single<LibraryRepository> { FakeLibraryRepository(item) }
-            single<FormulaTypesetter> { UnavailableFormulaTypesetter }
+            single<FormulaTypesetter> { UnavailableFormulaTypesetter() }
             single<FileManager> { FakeFileManager() }
             single<DocumentSerializer> { FakeDocumentSerializer(document) }
             single<SaveFailureStore> { NoOpSaveFailureStore }

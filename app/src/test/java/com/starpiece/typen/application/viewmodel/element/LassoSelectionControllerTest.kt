@@ -5,8 +5,6 @@ import com.starpiece.typen.FakeImageIntake
 import com.starpiece.typen.application.viewmodel.EditorViewModel
 import com.starpiece.typen.application.viewmodel.ImageViewModel
 import com.starpiece.typen.application.viewmodel.ShapeViewModel
-import com.starpiece.typen.core.document.body.strokePointsOf
-import com.starpiece.typen.core.document.findPage
 import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.core.document.geometry.RectEMU
 import com.starpiece.typen.core.document.model.Document
@@ -135,7 +133,7 @@ class LassoSelectionControllerTest : BaseTest() {
             editorViewModel = editorViewModel,
             elementControllers = elementControllers,
             hitTestLasso = { pageId, points, isCandidate ->
-                lassoEngine.hitTestLasso(editorViewModel.document.value, pageId, points, isCandidate) { editorViewModel.bodies.strokePointsOf(it) }
+                lassoEngine.hitTestLasso(editorViewModel.document.value, pageId, points, isCandidate) { it.pointSource(editorViewModel.bodies) }
             },
             pageRect = { pageRect },
             scope = CoroutineScope(Dispatchers.Unconfined)

@@ -8,7 +8,6 @@ import android.graphics.Rect
 import android.graphics.RectF
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.core.document.body.BodyKeys
 import com.starpiece.typen.core.document.body.ImageLod
 import com.starpiece.typen.core.document.body.MediaBody
 import com.starpiece.typen.core.document.body.MemoryBodyStore
@@ -31,6 +30,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.ByteArrayOutputStream
+import com.starpiece.typen.core.document.body.BodyKeyInterner
 
 /**
  * 화면 매체의 원본 이미지는 그리기 자리에서 디코드하지 않는다 — [ImageRendererImpl] 은 원본 비트맵이 준비되기 전이면 LOD 를
@@ -88,7 +88,7 @@ class ImageRendererImplScreenOriginalTest : BaseTest() {
 
     @Test
     fun `대조 - 원본이 메모리에 없으면 화면은 LOD 를 그리고 디코드를 요청하지 않는다`() {
-        val media = TestMedia(BodyKeys.interner().media("media/img-absent.png"), ORIGINAL)
+        val media = TestMedia(BodyKeyInterner.create().media("media/img-absent.png"), ORIGINAL)
         val element = image(media)
 
         val widths = drawnWidths(RenderTarget.Screen, element, MemoryBodyStore())
@@ -155,7 +155,7 @@ class ImageRendererImplScreenOriginalTest : BaseTest() {
     }
 
     private fun imageWithOriginal(name: String, original: MediaBody): Pair<ImageElement, MemoryBodyStore> {
-        val media = TestMedia(BodyKeys.interner().media("media/img-screen-$name.png"), original)
+        val media = TestMedia(BodyKeyInterner.create().media("media/img-screen-$name.png"), original)
         val bodies = MemoryBodyStore().apply { pin(media.key, media.body) }
         return image(media) to bodies
     }

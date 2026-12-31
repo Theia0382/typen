@@ -25,7 +25,7 @@ import com.starpiece.typen.core.rendering.strokePointsToDraw
  * # 도메인 모델
  *
  * 본 renderer 는 [StrokeElement] 만 입력으로 받습니다 (PageElement 종류 분기는 페이지 렌더러가 한다).
- * DeterministicBrush 알고리즘 (Catmull-Rom + variable-width + tangent-continuous caps k=0.75
+ * 결정론적 브러시 알고리즘 (Catmull-Rom + variable-width + tangent-continuous caps k=0.75
  * + 4 brush 종류) 을 사용하며, 각 손글씨 stroke 는 독립된 [StrokeElement] 로서
  * [Page.overlays] 안에 직접 보유됩니다 (Page-First 정합). 호출자 (DefaultPageRenderer) 는
  * [Page.overlays] 의 각 [StrokeElement] 마다 [render] 를 호출합니다.
@@ -35,7 +35,7 @@ import com.starpiece.typen.core.rendering.strokePointsToDraw
  * 1. [BrushPathBuilder.buildPath] — PenType 분기 Path 산출:
  *    - PEN / HIGHLIGHTER → [StrokePathGenerator.generateCenterPath] (Catmull-Rom 보간)
  *    - PRESSURE_PEN → [StrokePathGenerator.generateOutlinePath] (variable-width outline,
- *      DeterministicBrush variable-width outline)
+ *      결정론적 브러시 variable-width outline)
  *    - ERASER → null (영구 stroke 안 ERASER 자체 없음)
  * 2. [BrushPathBuilder.configureLivePaint] — Paint 풀 활용 + HIGHLIGHTER cap/join ROUND/ROUND.
  *

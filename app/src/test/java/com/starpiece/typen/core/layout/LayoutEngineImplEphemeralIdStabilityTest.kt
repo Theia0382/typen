@@ -113,7 +113,7 @@ class LayoutEngineImplEphemeralIdStabilityTest {
         assertWithMessage("chain 증가분(3번째)은 기존 id 와 겹치지 않는 신규 발급이어야 한다")
             .that(ids0).doesNotContain(ids1[2])
 
-        DocumentValidator.validate(grownResult)
+        DocumentValidator.create().validate(grownResult)
     }
 
     // ============================================================

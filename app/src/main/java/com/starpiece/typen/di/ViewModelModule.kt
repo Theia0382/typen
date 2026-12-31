@@ -42,6 +42,7 @@ import org.koin.androidx.viewmodel.dsl.viewModel
 import org.koin.core.parameter.parametersOf
 import org.koin.core.qualifier.named
 import org.koin.dsl.module
+import com.starpiece.typen.core.document.FormulaLayoutFill
 
 /**
  * ViewModel Layer 의존성 모듈
@@ -259,7 +260,8 @@ val viewModelModule = module {
  layoutEngine = layoutEngine,
  undoStack = DefaultUndoStack(bufferWindowMs = policy.insertBufferWindowMs),
  logger = get(),
- formulaTypesetter = get()
+ formulaTypesetter = get(),
+ validator = get(),
  )
  }
 
@@ -386,9 +388,9 @@ val viewModelModule = module {
  logger = get<Logger>(),
  residencyBudgetBytes = ResidencyBudget.bytesFor(Runtime.getRuntime().maxMemory()),
  fragmentLayoutFill = run {
- val typesetter = get<FormulaTypesetter>()
+ val fragmentFill = FlowFragmentLayoutFill(FormulaLayoutFill.create(get<FormulaTypesetter>()))
  val fonts = get<FormulaFontIdentity>()
- val fill: (FlowFragment) -> FlowFragment = { fragment -> FlowFragmentLayoutFill.fillInvalid(fragment, typesetter, fonts) }
+ val fill: (FlowFragment) -> FlowFragment = { fragment -> fragmentFill.fillInvalid(fragment, fonts) }
  fill
  },
  ).also { editorViewModel ->

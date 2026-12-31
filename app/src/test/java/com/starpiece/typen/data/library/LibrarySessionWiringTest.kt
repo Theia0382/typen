@@ -27,17 +27,14 @@ import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.data.library.index.LibraryIndexStore
 import com.starpiece.typen.data.library.thumbnail.LibraryThumbnailLifecycle
-import com.starpiece.typen.core.document.body.BodyKeys
 import com.starpiece.typen.core.document.body.BodyLookup
 import com.starpiece.typen.core.document.body.BodyOrigins
 import com.starpiece.typen.core.document.body.BodyStore
 import com.starpiece.typen.core.document.body.BodyUnavailableException
 import com.starpiece.typen.core.document.body.ImageLod
-import com.starpiece.typen.core.document.body.LodFactory
 import com.starpiece.typen.core.document.body.MediaBody
 import com.starpiece.typen.core.document.body.MemoryBodyStore
 import com.starpiece.typen.core.document.body.StrokeBody
-import com.starpiece.typen.core.document.body.StrokePoints
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.DocumentId
 import com.starpiece.typen.core.document.model.ElementId
@@ -91,6 +88,8 @@ import com.starpiece.typen.testing.testFileManager
 import com.starpiece.typen.testing.testLibraryFiles
 import com.starpiece.typen.files.FileOperationException
 import kotlinx.coroutines.CoroutineExceptionHandler
+import com.starpiece.typen.core.document.body.BodyKey
+import com.starpiece.typen.core.document.body.ArrayStrokeLod
 
 /**
  * Library 저장소 · 복구 저장소가 편집 세션 저장소(3.x 판 지연 세션)를 다루는 방식 — 끌어올림, 재결선, 열린 핸들로 읽기,
@@ -677,7 +676,7 @@ class LibrarySessionWiringTest : BaseTest() {
     private suspend fun seed(): LibraryItem {
         val item = repository.createDocument("시드")
         val bodies = MemoryBodyStore()
-        val photo = BodyKeys.newMedia(MediaFormat.JPEG).also { bodies.pin(it, MediaBody(MediaBytes(photoBytes))) }
+        val photo = BodyKey.newMedia(MediaFormat.JPEG).also { bodies.pin(it, MediaBody(MediaBytes(photoBytes))) }
         val pageA = page(
             createPermanentPage("page a"),
             listOf(
@@ -696,9 +695,9 @@ class LibrarySessionWiringTest : BaseTest() {
     private fun strokeOf(bodies: BodyStore, id: String, points: List<StrokePoint>): StrokeElement {
         val bounds = RectEMU(points.minOf { it.x }, points.minOf { it.y }, points.maxOf { it.x } + 1, points.maxOf { it.y } + 1)
         val body = StrokeBody.fromAbsolute(points, StrokeElement.originOf(bounds))
-        val key = BodyKeys.newStroke()
+        val key = BodyKey.newStroke()
         bodies.pin(key, body)
-        return StrokeElement(ElementId(id), bounds, 2, PenType.PEN, 0xFF000000.toInt(), 3f, key, LodFactory.strokeLod(body))
+        return StrokeElement(ElementId(id), bounds, 2, PenType.PEN, 0xFF000000.toInt(), 3f, key, ArrayStrokeLod.of(body))
     }
 
     private fun newStroke(bodies: BodyStore, id: String, points: List<StrokePoint>) = strokeOf(bodies, id, points)
@@ -723,7 +722,7 @@ class LibrarySessionWiringTest : BaseTest() {
     private fun strokesOf(document: Document) = document.pages.flatMap { it.overlays }.filterIsInstance<StrokeElement>()
 
     private fun absolute(body: StrokeBody, stroke: StrokeElement): List<StrokePoint> {
-        val source = StrokePoints.of(body, stroke.origin)
+        val source = body.pointSource(stroke.origin)
         return body.points.mapIndexed { i, p -> p.copy(x = source.xEmu(i), y = source.yEmu(i)) }
     }
 

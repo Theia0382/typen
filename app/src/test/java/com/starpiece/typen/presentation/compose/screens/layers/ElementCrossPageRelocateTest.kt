@@ -6,8 +6,6 @@ import com.starpiece.typen.application.viewmodel.element.ElementControllerSet
 import com.starpiece.typen.application.viewmodel.element.ElementTransformController
 import com.starpiece.typen.application.viewmodel.element.ImageElementRebuilder
 import com.starpiece.typen.application.viewmodel.element.ShapeElementRebuilder
-import com.starpiece.typen.core.document.findOwnerPageId
-import com.starpiece.typen.core.document.findPage
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.DocumentId
 import com.starpiece.typen.core.document.model.ElementId
@@ -18,7 +16,6 @@ import com.starpiece.typen.core.document.model.PageSettings
 import com.starpiece.typen.core.document.model.PageSize
 import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.core.document.model.ShapeElement
-import com.starpiece.typen.core.document.model.displayBoundsEmu
 import com.starpiece.typen.core.layout.PageFlowAxis
 import com.starpiece.typen.core.layout.crop.ImageCropGeometry
 import com.starpiece.typen.core.layout.model.PointPx

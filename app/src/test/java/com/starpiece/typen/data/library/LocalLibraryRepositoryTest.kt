@@ -1682,7 +1682,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  .isEqualTo(originalChildren.map { it.id to it.flowRange })
 
  // 왕복 결과가 여전히 합집합 모델 검증 (I-PP3 등) 을 통과.
- DocumentValidator.validate(restored)
+ DocumentValidator.create().validate(restored)
  }
 
  /**

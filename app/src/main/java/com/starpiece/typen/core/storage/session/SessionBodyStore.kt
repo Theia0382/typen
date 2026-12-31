@@ -11,8 +11,6 @@ import com.starpiece.typen.core.document.body.MediaBody
 import com.starpiece.typen.core.document.body.MediaBodyKey
 import com.starpiece.typen.core.document.body.StrokeBody
 import com.starpiece.typen.core.document.body.StrokeBodyKey
-import com.starpiece.typen.core.document.body.bodyKeys
-import com.starpiece.typen.core.document.body.memoryWeight
 import com.starpiece.typen.core.document.image.MediaBytes
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.storage.serializer.typen.v3.RecordEntryCodec

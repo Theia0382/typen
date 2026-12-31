@@ -5,7 +5,6 @@ import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.inCompositionOrder
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.DocumentId
 import com.starpiece.typen.core.document.model.ElementId
@@ -1342,7 +1341,7 @@ class DefaultPageRendererTest : BaseTest() {
     }
 
     /**
-     * DPR-13: `renderOverlays` 가 [inCompositionOrder] 를 소비해 겹침 층 교차(도형·이미지 층
+     * DPR-13: `renderOverlays` 가 [PageElement.inCompositionOrder] 를 소비해 겹침 층 교차(도형·이미지 층
      * zOrder=0 < 손글씨 층 zOrder=1) 순으로 sub-renderer 를 호출한다. 입력 list [S, K, I, K2]
      * (같은 층 안 순서는 list 순서 보존) → 합성 순서 [S, I, K, K2].
      */

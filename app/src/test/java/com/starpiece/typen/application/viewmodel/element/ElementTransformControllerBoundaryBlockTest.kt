@@ -14,7 +14,6 @@ import com.starpiece.typen.core.document.model.PageElement
 import com.starpiece.typen.core.document.model.PageId
 import com.starpiece.typen.core.document.model.PageSettings
 import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.model.inkBoundsEmu
 import com.starpiece.typen.core.document.testing.testImage
 import com.starpiece.typen.core.document.testing.testMedia
 import com.starpiece.typen.core.layout.PageSides

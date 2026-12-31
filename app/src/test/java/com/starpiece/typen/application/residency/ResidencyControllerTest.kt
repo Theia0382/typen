@@ -2,12 +2,10 @@ package com.starpiece.typen.application.residency
 
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.core.document.body.BodyKey
-import com.starpiece.typen.core.document.body.BodyKeys
 import com.starpiece.typen.core.document.body.BodyResidency
 import com.starpiece.typen.core.document.body.BodyStore
 import com.starpiece.typen.core.document.body.BodyUnavailableException
 import com.starpiece.typen.core.document.body.BodyWeight
-import com.starpiece.typen.core.document.body.LodFactory
 import com.starpiece.typen.core.document.body.MediaBody
 import com.starpiece.typen.core.document.body.MediaBodyKey
 import com.starpiece.typen.core.document.body.StrokeBody
@@ -40,6 +38,8 @@ import org.junit.After
 import org.junit.Assert.assertThrows
 import org.junit.Test
 import java.util.concurrent.CopyOnWriteArrayList
+import com.starpiece.typen.core.document.body.BodyKeyInterner
+import com.starpiece.typen.core.document.body.ArrayStrokeLod
 
 /**
  * 원본 상주 관리자 — 보이는 페이지 · 문서의 원본 구성 · 묶인 저장소 · 저장소의 고정 전환이 바뀔 때마다 내리기를 먼저,
@@ -52,7 +52,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 @OptIn(ExperimentalCoroutinesApi::class)
 class ResidencyControllerTest {
 
-    private val keys = BodyKeys.interner()
+    private val keys = BodyKeyInterner.create()
     private val k0 = keys.stroke("k0")
     private val k1 = keys.stroke("k1")
     private val k2 = keys.stroke("k2")
@@ -340,7 +340,7 @@ class ResidencyControllerTest {
         color = 0,
         baseWidth = 2f,
         body = key,
-        lod = LodFactory.strokeLod(BODY),
+        lod = ArrayStrokeLod.of(BODY),
     )
 
     /** 디버그 로그 문면만 모으는 로거 — 계획 로그(실기기 판정 앵커)의 값을 본다. */

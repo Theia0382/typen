@@ -5,7 +5,6 @@ import android.graphics.Paint
 import com.starpiece.typen.core.document.geometry.CoordinateSystem
 import com.starpiece.typen.core.document.shape.LineCap
 import com.starpiece.typen.core.document.shape.LineDash
-import com.starpiece.typen.core.document.shape.LineInkExtent
 import com.starpiece.typen.core.document.shape.LineJoin
 import com.starpiece.typen.core.document.shape.LineStyle
 
@@ -30,7 +29,7 @@ object LinePaintConfigurator {
      * - strokeWidth: Points -> Pixel 변환 ([CoordinateSystem.pointToPixel] — 매체 DPI 동등성.
      *   px 리터럴 진입 지점이 없는 단일 변환 지점)
      * - strokeCap / strokeJoin: [LineCap] / [LineJoin] enum 매핑
-     * - strokeMiter: [LineInkExtent.MITER_LIMIT] — 배치 판정의 잉크 돌출 산식과 같은 miter 한도
+     * - strokeMiter: [LineStyle.MITER_LIMIT] — 배치 판정의 잉크 돌출 산식과 같은 miter 한도
      * - pathEffect: [DashPathEffect] (strokeWidth 배수 간격 — [dashIntervals] 산식,
      *   [LineDash.SOLID] 이면 null 로 해제)
      *
@@ -52,7 +51,7 @@ object LinePaintConfigurator {
         paint.strokeCap = paintCap(lineStyle.capStyle)
         paint.strokeJoin = paintJoin(lineStyle.joinStyle)
         // 배치 판정의 잉크 돌출 산식과 같은 miter 한도(domain SSoT)를 쓴다.
-        paint.strokeMiter = LineInkExtent.MITER_LIMIT
+        paint.strokeMiter = LineStyle.MITER_LIMIT
 
         paint.pathEffect = dashIntervals(lineStyle.dashPattern, paint.strokeWidth)
             ?.let { DashPathEffect(it, 0f) }

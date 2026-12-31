@@ -30,7 +30,7 @@ interface BodyOrigins {
      * [kept] 에 없는데 아직 도달 가능한 컨테이너 출처 키의 원본을 메모리에 고정한다 — 저장이 컨테이너를 교체하면 그
      * 원본을 다시 읽을 곳이 사라지기 때문이다(Undo 이력만 쥔 옛 원본). 교체 전, 저장소 잠금 밖에서 부른다.
      *
-     * @param kept 이번 저장이 새 컨테이너에 쓰는 문서의 키([bodyKeys]).
+     * @param kept 이번 저장이 새 컨테이너에 쓰는 문서의 키([Document.bodyKeys]).
      * @throws BodyUnavailableException 올려야 할 원본을 읽을 수 없는 경우.
      */
     suspend fun pinRetainedOutside(kept: Set<BodyKey>)

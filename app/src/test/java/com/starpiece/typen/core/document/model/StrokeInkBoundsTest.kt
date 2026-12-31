@@ -8,7 +8,7 @@ import com.starpiece.typen.core.document.testing.testStroke
 import org.junit.Test
 
 /**
- * 획 잉크 경계([inkBoundsEmu] 의 획 갈래) — 렌더 곡선 · 끝 캡 · 반폭이 넘지 않는 상한.
+ * 획 잉크 경계([PageElement.inkBoundsEmu] 의 획 갈래) — 렌더 곡선 · 끝 캡 · 반폭이 넘지 않는 상한.
  *
  * 기대값은 손으로 계산한 리터럴이다(프로덕션 상수 · 산식을 재사용하지 않는다). 2 pt 획의 반폭 상한 `h` = 1 pt = 12,700 EMU,
  * 걸러내기 거리 상한 `δ` = ⌈1.01 × max(0.5 px @ 72 dpi = 6,350, 0.5 × h = 6,350)⌉ = 6,414, LOD 허용 오차 `T` = 1,440.

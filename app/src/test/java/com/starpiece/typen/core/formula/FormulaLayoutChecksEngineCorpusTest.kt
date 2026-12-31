@@ -6,8 +6,6 @@ import com.starpiece.typen.core.document.formula.FormulaDisplay
 import com.starpiece.typen.core.document.formula.FormulaLayout
 import com.starpiece.typen.core.document.formula.FormulaRequest
 import com.starpiece.typen.core.document.formula.FormulaTypesetResult
-import com.starpiece.typen.core.document.formula.MAX_GROUP_DEPTH
-import com.starpiece.typen.core.document.formula.isWellFormed
 import com.starpiece.typen.core.document.testing.groupDepth
 import com.starpiece.typen.core.formula.engine.TypstNativeBinding
 import com.starpiece.typen.core.formula.testing.HostFormulaFonts
@@ -16,12 +14,12 @@ import io.mockk.mockk
 import org.junit.Test
 
 /**
- * 조판 결과 형상 검사([isWellFormed])가 실제 엔진의 정상 결과를 거르지 않는지 — 실제 typst 엔진(호스트용 네이티브 라이브러리)으로
+ * 조판 결과 형상 검사([FormulaLayout.isWellFormed])가 실제 엔진의 정상 결과를 거르지 않는지 — 실제 typst 엔진(호스트용 네이티브 라이브러리)으로
  * 코퍼스를 조판해 본다(ADR-0296).
  *
  * 엔진은 항등 변환 · clip 없는 그룹을 펼치고 항등이 아닌 변환(회전 · 크기)이나 clip 이 있는 그룹만 남긴다 — 겹친 분수 · 근호 ·
  * 행렬 · 첨자 사슬은 그룹을 남기지 않는다. 그래서 코퍼스는 보통 수식과 함께 그룹을 남기는 수식(회전 · 크기 · clip 상자와 그 중첩)과,
- * 잉크가 baseline 한쪽에만 있어 descent · ascent 가 음수일 수 있는 수식(빼기 기호 · 프라임 · 첨자)을 담는다. 코퍼스의 최대 그룹 깊이는 [MAX_GROUP_DEPTH] 산정의 근거다 — 상한이 그 값의 넉넉한
+ * 잉크가 baseline 한쪽에만 있어 descent · ascent 가 음수일 수 있는 수식(빼기 기호 · 프라임 · 첨자)을 담는다. 코퍼스의 최대 그룹 깊이는 [FormulaLayout.MAX_GROUP_DEPTH] 산정의 근거다 — 상한이 그 값의 넉넉한
  * 배수(4 배 이상)인지 함께 본다.
  */
 class FormulaLayoutChecksEngineCorpusTest {
@@ -44,8 +42,8 @@ class FormulaLayoutChecksEngineCorpusTest {
             }
         }
         val deepest = depths.maxBy { it.third }
-        println("FormulaLayoutChecks corpus: formulas=${depths.size} maxGroupDepth=${deepest.third} at ${deepest.first} (${deepest.second})")
-        assertThat(deepest.third * 4).isAtMost(MAX_GROUP_DEPTH)
+        println("FormulaLayout.isWellFormed corpus: formulas=${depths.size} maxGroupDepth=${deepest.third} at ${deepest.first} (${deepest.second})")
+        assertThat(deepest.third * 4).isAtMost(FormulaLayout.MAX_GROUP_DEPTH)
     }
 
     @Test

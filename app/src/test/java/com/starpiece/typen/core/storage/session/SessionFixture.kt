@@ -1,12 +1,9 @@
 package com.starpiece.typen.core.storage.session
 
-import com.starpiece.typen.core.document.body.BodyKeys
 import com.starpiece.typen.core.document.body.ImageLod
-import com.starpiece.typen.core.document.body.LodFactory
 import com.starpiece.typen.core.document.body.MediaBodyKey
 import com.starpiece.typen.core.document.body.StrokeBody
 import com.starpiece.typen.core.document.body.StrokeBodyKey
-import com.starpiece.typen.core.document.body.bodyKeys
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.DocumentId
 import com.starpiece.typen.core.document.model.ElementId
@@ -42,6 +39,8 @@ import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
+import com.starpiece.typen.core.document.body.BodyKeyInterner
+import com.starpiece.typen.core.document.body.ArrayStrokeLod
 
 /**
  * 세션 · 세션 본문 저장소 테스트의 최소 3.0 컨테이너 — 페이지 둘(각 획 하나 — [create] 의 `twoStrokesOnA` 면 페이지 A 에 획
@@ -106,7 +105,7 @@ internal class SessionFixture(
         private val json = TypenDocumentSerializer.createDefaultJson()
 
         fun create(twoStrokesOnA: Boolean = false): SessionFixture {
-            val keys = BodyKeys.interner()
+            val keys = BodyKeyInterner.create()
             val strokeA = keys.stroke("stroke-a")
             val strokeB = keys.stroke("stroke-b")
             val media = keys.media("media/img-one.png")
@@ -142,7 +141,7 @@ internal class SessionFixture(
             color = 0,
             baseWidth = 2f,
             body = key,
-            lod = LodFactory.strokeLod(body),
+            lod = ArrayStrokeLod.of(body),
         )
 
         private fun image(id: String, key: MediaBodyKey) = ImageElement(

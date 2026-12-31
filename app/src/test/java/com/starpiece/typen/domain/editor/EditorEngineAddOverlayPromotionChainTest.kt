@@ -106,6 +106,6 @@ class EditorEngineAddOverlayPromotionChainTest {
             .isEqualTo(overflowed.pages.indexOfFirst { it.id == firstChildId })
 
         // 단언 5 — 결과 Document 는 DocumentValidator 를 통과한다.
-        DocumentValidator.validate(result.document)
+        DocumentValidator.create().validate(result.document)
     }
 }

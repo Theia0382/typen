@@ -9,6 +9,8 @@ import com.starpiece.typen.core.document.stroke.StrokePoint
 import org.junit.Assert.assertThrows
 import org.junit.Test
 import java.io.ByteArrayOutputStream
+import com.starpiece.typen.core.document.body.ArrayStrokeLod
+import com.starpiece.typen.core.document.body.StrokeLodFactory
 
 /**
  * `.typen` 3.x 판 획 레코드 부호 — 손으로 쓴 바이트 리터럴과 비교하고(산식 재유도 없음), 손상 입력을 갈래마다 거부한다.
@@ -34,7 +36,7 @@ class StrokeRecordCodecTest {
     )
 
     /** LOD — 같은 좌표, 필압 단계 128 · 255. */
-    private val lod = StrokeLod(intArrayOf(0, 3), intArrayOf(0, -2), byteArrayOf(128.toByte(), 255.toByte()))
+    private val lod = ArrayStrokeLod(intArrayOf(0, 3), intArrayOf(0, -2), byteArrayOf(128.toByte(), 255.toByte()))
 
     private val lodPayload = bytes(0x02, 0x00, 0x00, 0x80, 0x06, 0x03, 0xFF)
 
@@ -74,7 +76,7 @@ class StrokeRecordCodecTest {
         val encoded = StrokeLodCodec.encodePayload(lod)
 
         assertThat(encoded).isEqualTo(lodPayload)
-        val decoded = StrokeLodCodec.decodePayload(encoded, 0, encoded.size, "test")
+        val decoded = StrokeLodCodec.decodePayload(encoded, 0, encoded.size, "test", StrokeLodFactory.create())
         assertThat(decoded.contentEquals(lod)).isTrue()
     }
 
@@ -159,7 +161,7 @@ class StrokeRecordCodecTest {
     fun lodPayload_rejectsACoordinateBeyondInt() {
         // 점 1 개, Δx = 2^31 → zigzag 2^32 → varint 80 80 80 80 10, Δy 0, 필압 0.
         val beyond = bytes(0x01, 0x80, 0x80, 0x80, 0x80, 0x10, 0x00, 0x00)
-        assertCorrupted("획 LOD 좌표가 Int 범위를 넘습니다") { StrokeLodCodec.decodePayload(beyond, 0, beyond.size, "test") }
+        assertCorrupted("획 LOD 좌표가 Int 범위를 넘습니다") { StrokeLodCodec.decodePayload(beyond, 0, beyond.size, "test", StrokeLodFactory.create()) }
     }
 
     @Test

@@ -1,6 +1,5 @@
 package com.starpiece.typen.presentation.util
 
-import com.starpiece.typen.core.document.exception.invariantIdOrNull
 import com.starpiece.typen.core.document.exception.CorruptedContainerException
 import com.starpiece.typen.core.document.exception.DeserializationException
 import com.starpiece.typen.core.document.exception.FileNotFoundException as DomainFileNotFoundException
@@ -9,6 +8,7 @@ import com.starpiece.typen.core.document.exception.InvalidTypenFormatException
 import com.starpiece.typen.core.document.exception.InvalidDocumentException
 import com.starpiece.typen.core.document.exception.UnsupportedFormatVersionException
 import com.starpiece.typen.domain.library.model.SaveFailureKind
+import com.starpiece.typen.core.document.exception.DomainInvariantViolation
 
 /**
  * 저장 실패 분류를 사용자 문면의 사유 문구로 바꾼다 — 저장 실패 사유 문면의 SSoT (ADR-0189).
@@ -35,7 +35,7 @@ internal fun saveFailureReasonText(kind: SaveFailureKind): String = when (kind) 
 internal fun loadFailureReasonText(cause: Throwable): String {
     val chain = generateSequence(cause) { it.cause?.takeIf { next -> next !== it } }.take(MAX_CAUSE_DEPTH).toList()
     return when {
-        cause.invariantIdOrNull != null || chain.any { it is InvalidDocumentException } ->
+        DomainInvariantViolation.invariantIdOrNull(cause) != null || chain.any { it is InvalidDocumentException } ->
             "문서 구조 검증에 실패했습니다"
         chain.any { it is UnsupportedFormatVersionException } -> "더 새로운 버전의 앱에서 만든 문서입니다"
         chain.any {

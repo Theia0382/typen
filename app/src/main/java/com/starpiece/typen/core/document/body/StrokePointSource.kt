@@ -1,7 +1,5 @@
 package com.starpiece.typen.core.document.body
 
-import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.document.model.StrokeElement
 import com.starpiece.typen.core.document.stroke.StrokePoint
 
 /**
@@ -27,48 +25,16 @@ interface StrokePointSource {
 
     /** [i] 번째 점의 필압(0.0 ~ 1.0). */
     fun pressure(i: Int): Float
-}
 
-/** [StrokePointSource] 를 만드는 자리. */
-object StrokePoints {
-
-    /** 원본 점 열 — [origin] 은 점에 더할 원점(보통 그 획 element 의 원점 = bounds 좌상단, 화면 강조 글로우는 0). */
-    fun of(body: StrokeBody, origin: PointEMU): StrokePointSource = BodySource(body.points, origin)
-
-    /** LOD 점 열 — [origin] 은 점에 더할 원점(보통 그 획 element 의 원점 = bounds 좌상단, 화면 강조 글로우는 0). */
-    fun of(lod: StrokeLod, origin: PointEMU): StrokePointSource = LodSource(lod, origin)
-
-    /** 절대 EMU 점 목록 그대로 — 진행 중 획. */
-    fun ofAbsolute(points: List<StrokePoint>): StrokePointSource = AbsoluteSource(points)
-
-    private class BodySource(private val points: List<StrokePoint>, private val origin: PointEMU) : StrokePointSource {
-        override val size: Int get() = points.size
-        override fun xEmu(i: Int): Long = origin.x + points[i].x
-        override fun yEmu(i: Int): Long = origin.y + points[i].y
-        override fun pressure(i: Int): Float = points[i].pressure
-    }
-
-    private class LodSource(private val lod: StrokeLod, private val origin: PointEMU) : StrokePointSource {
-        override val size: Int get() = lod.size
-        override fun xEmu(i: Int): Long = origin.x + lod.x(i)
-        override fun yEmu(i: Int): Long = origin.y + lod.y(i)
-        override fun pressure(i: Int): Float = lod.pressure(i)
-    }
-
-    private class AbsoluteSource(private val points: List<StrokePoint>) : StrokePointSource {
-        override val size: Int get() = points.size
-        override fun xEmu(i: Int): Long = points[i].x
-        override fun yEmu(i: Int): Long = points[i].y
-        override fun pressure(i: Int): Float = points[i].pressure
+    companion object {
+        /** 절대 EMU 점 목록 그대로 — 진행 중 획. */
+        fun ofAbsolute(points: List<StrokePoint>): StrokePointSource = AbsolutePointSource(points)
     }
 }
 
-/**
- * [element] 의 점 열(page-local 절대 EMU) — 원본이 이 저장소에 상주하면 원본, 아니면 LOD. 지우개 · 올가미 판정이 함께 쓰는
- * 단일 규칙이다(원본을 읽어 오지 않는다 — 판정은 상주 여부에 따라 원본 또는 저용량 상세판으로 한다).
- *
- * @param element 판정할 획.
- * @return 점 공급.
- */
-fun BodyLookup.strokePointsOf(element: StrokeElement): StrokePointSource =
-    peek(element.body)?.let { StrokePoints.of(it, element.origin) } ?: StrokePoints.of(element.lod, element.origin)
+private class AbsolutePointSource(private val points: List<StrokePoint>) : StrokePointSource {
+    override val size: Int get() = points.size
+    override fun xEmu(i: Int): Long = points[i].x
+    override fun yEmu(i: Int): Long = points[i].y
+    override fun pressure(i: Int): Float = points[i].pressure
+}

@@ -1,7 +1,7 @@
 package com.starpiece.typen.core.storage.serializer.typen.v3
 
 import com.starpiece.typen.core.document.body.StrokeLod
-import com.starpiece.typen.core.document.body.StrokeLodConstructor
+import com.starpiece.typen.core.document.body.StrokeLodFactory
 import java.io.ByteArrayOutputStream
 
 /**
@@ -44,9 +44,9 @@ internal object StrokeLodCodec {
      *
      * @throws com.starpiece.typen.core.document.exception.CorruptedContainerException 잘렸거나 남는 바이트가 있거나 좌표가 `Int`
      *   범위를 넘는 경우.
+     * @param lods 되살린 좌표 · 필압 단계로 LOD 를 만드는 자리.
      */
-    @OptIn(StrokeLodConstructor::class)
-    fun decodePayload(bytes: ByteArray, offset: Int, length: Int, entryName: String): StrokeLod {
+    fun decodePayload(bytes: ByteArray, offset: Int, length: Int, entryName: String, lods: StrokeLodFactory): StrokeLod {
         val reader = VarInt.Reader(bytes, offset, offset + length, entryName)
         val count = reader.readCount(MIN_POINT_BYTES)
         val xs = IntArray(count)
@@ -65,6 +65,6 @@ internal object StrokeLodCodec {
             pressures[i] = reader.readByte().toByte()
         }
         if (!reader.atEnd) reader.corrupted("획 LOD 레코드 끝에 남는 바이트가 있습니다")
-        return StrokeLod(xs, ys, pressures)
+        return lods.restore(xs, ys, pressures)
     }
 }

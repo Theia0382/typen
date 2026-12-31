@@ -8,7 +8,6 @@ import com.starpiece.typen.core.document.model.DocumentId
 import com.starpiece.typen.core.document.model.EphemeralPage
 import com.starpiece.typen.core.document.model.FlowRange
 import com.starpiece.typen.core.document.model.FormulaPiece
-import com.starpiece.typen.core.document.exception.invariantIdOrNull
 import com.starpiece.typen.core.document.formula.FormulaDisplay
 import com.starpiece.typen.core.storage.testing.deserializeDocument
 import com.starpiece.typen.core.storage.testing.deserializeForRecoveryDocument
@@ -47,6 +46,7 @@ import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
+import com.starpiece.typen.core.document.exception.DomainInvariantViolation
 
 /**
  * [TypenDocumentSerializer] forward compatibility 테스트
@@ -447,7 +447,7 @@ class ForwardCompatTest : BaseTest() {
  }.exceptionOrNull()
 
  assertThat(ex).isNotNull()
- assertThat(ex!!.invariantIdOrNull).isEqualTo("I-R3")
+ assertThat(DomainInvariantViolation.invariantIdOrNull(ex!!)).isEqualTo("I-R3")
  }
 
  // ============================================================
@@ -617,7 +617,7 @@ class ForwardCompatTest : BaseTest() {
  assertThat(firstPerm.pageSettings.pageSize).isEqualTo(wideA4)
  assertThat(firstEph.pageSettings.pageSize).isEqualTo(wideA4)
  assertThat(firstPerm.pageSettings.margins).isEqualTo(PageMargins.DEFAULT_40MM)
- DocumentValidator.validate(firstLoad) // 값 자체는 관계 invariant 를 만족함을 확인 (예외 없음)
+ DocumentValidator.create().validate(firstLoad) // 값 자체는 관계 invariant 를 만족함을 확인 (예외 없음)
 
  // ⑶ 재직렬화 → 재역직렬화(같은 경로) — orientation 키 소멸 + 값 동일
  val resavedZip = ByteArrayOutputStream().also { serializer.serialize(firstLoad, it) }.toByteArray()

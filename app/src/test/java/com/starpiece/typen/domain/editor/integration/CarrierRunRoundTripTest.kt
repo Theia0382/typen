@@ -1,6 +1,5 @@
 package com.starpiece.typen.domain.editor.integration
 
-import com.starpiece.typen.core.document.findOwningPermanentPage
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.DocumentId
 import com.starpiece.typen.core.document.model.FontFamily

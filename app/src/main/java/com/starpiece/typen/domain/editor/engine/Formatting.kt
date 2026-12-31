@@ -1,9 +1,6 @@
 package com.starpiece.typen.domain.editor.engine
 
 import com.starpiece.typen.core.document.FormulaLayoutFill
-import com.starpiece.typen.core.document.findOwningPermanentPage
-import com.starpiece.typen.core.document.findPage
-import com.starpiece.typen.core.document.flowSegmentsBetween
 import com.starpiece.typen.core.document.formula.FormulaTypesetter
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.EphemeralPage
@@ -44,7 +41,7 @@ import com.starpiece.typen.platform.logging.api.Logger
  */
 internal class Formatting(
     private val layoutEngine: () -> LayoutEngine,
-    private val formulaTypesetter: FormulaTypesetter,
+    formulaTypesetter: FormulaTypesetter,
     private val logger: Logger
 ) {
 
@@ -161,10 +158,10 @@ internal class Formatting(
         if (after === before) return after
         val sizesBefore = before.runs.filter { it.isFormula }.associate { it.id to it.format.fontSize }
         if (sizesBefore.isEmpty()) return after
-        return FormulaLayoutFill.fillParagraph(after) { run ->
+        return after.mapRuns { run ->
             val sizeBefore = sizesBefore[run.id]
             if (run.isFormula && sizeBefore != null && sizeBefore != run.format.fontSize) {
-                FormulaLayoutFill.retypeset(run, formulaTypesetter)
+                formulaFill.retypeset(run)
             } else {
                 run
             }
@@ -413,4 +410,7 @@ internal class Formatting(
             outcome = ExecutionOutcome.Success
         )
     }
+
+    /** 크기가 바뀐 수식을 다시 조판하는 채움 — [formulaTypesetter] 로 조판한다. */
+    private val formulaFill = FormulaLayoutFill.create(formulaTypesetter)
 }

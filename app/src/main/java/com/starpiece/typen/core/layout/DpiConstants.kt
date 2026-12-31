@@ -48,8 +48,8 @@ import com.starpiece.typen.core.document.geometry.CoordinateSystem
  * - `dpi`: dots per inch (dpi)
  *
  * @see CoordinateSystem.DEFAULT_DPI
- * @see CoordinateValidator.MIN_DPI
- * @see CoordinateValidator.MAX_DPI
+ * @see CoordinateSystem.MIN_DPI
+ * @see CoordinateSystem.MAX_DPI
  */
 object DpiConstants {
 

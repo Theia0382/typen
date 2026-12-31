@@ -236,7 +236,7 @@ class DocumentValidatorAutoInvocationTest : BaseTest() {
 
  @Test
  fun `validate 는 deserialize 흐름 안에서 정확히 단 1회만 호출됨 (R-NEW1 single entry 약속)`() {
- // 본 테스트는 behavioral sanity check — DocumentValidator object 의 invariant
+ // 본 테스트는 behavioral sanity check — DocumentValidator 의 invariant
  // 위반 message 가 호출 횟수만큼 누적되지 않는지 (즉 다중 호출이 없는지) 가
  // 묵시적으로 검증됩니다. invariant 위반 케이스에서 first-fail 정책 위에
  // 정확히 1 회만 throw 됨을 확인.

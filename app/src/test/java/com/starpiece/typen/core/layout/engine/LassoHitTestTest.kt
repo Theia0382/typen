@@ -1,7 +1,6 @@
 package com.starpiece.typen.core.layout.engine
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.body.StrokePoints
 import com.starpiece.typen.core.document.geometry.ElementTransform
 import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.core.document.geometry.RectEMU
@@ -106,7 +105,7 @@ class LassoHitTestTest {
         )
         val document = Document(id = DocumentId.generate(), pages = listOf<Page>(page), metadata = null)
         return LassoHitTest.select(document, pageId, points, isCandidate) { s ->
-            StrokePoints.of(TestBodies.store.peek(s.body)!!, s.origin)
+            TestBodies.store.peek(s.body)!!.pointSource(s.origin)
         }.map { it.id.raw }
     }
 

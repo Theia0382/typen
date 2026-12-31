@@ -2,7 +2,6 @@ package com.starpiece.typen.domain.editor
 
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.core.document.OverlayReorder
-import com.starpiece.typen.core.document.findPage
 import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.core.document.geometry.RectEMU
 import com.starpiece.typen.core.document.model.Document

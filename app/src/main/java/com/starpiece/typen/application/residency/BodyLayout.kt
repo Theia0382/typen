@@ -1,7 +1,6 @@
 package com.starpiece.typen.application.residency
 
 import com.starpiece.typen.core.document.body.BodyKey
-import com.starpiece.typen.core.document.body.bodyKeys
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.PageElement
 import com.starpiece.typen.core.document.model.PageId
@@ -21,7 +20,7 @@ internal class BodyLayout private constructor(val pages: List<PageBodies>) {
     /**
      * 페이지 하나 몫.
      *
-     * @property keys 그 페이지 overlay 의 원본 키 집합(페이지의 [bodyKeys]).
+     * @property keys 그 페이지 overlay 의 원본 키 집합(페이지의 [Page.bodyKeys]).
      * @property overlays 다음 구성을 만들 때 같은 목록 인스턴스면 [keys] 를 재사용하기 위한 것 — 같음 비교에 쓰지 않는다.
      */
     class PageBodies(val id: PageId, val keys: Set<BodyKey>, internal val overlays: List<PageElement>) {

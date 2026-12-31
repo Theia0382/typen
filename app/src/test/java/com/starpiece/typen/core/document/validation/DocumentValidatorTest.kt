@@ -146,7 +146,7 @@ class DocumentValidatorTest {
     fun `createEmpty document passes validation`() {
         val document = Document.createEmpty()
         // 위반 없음 — 정상 반환 (Unit)
-        DocumentValidator.validate(document)
+        DocumentValidator.create().validate(document)
     }
 
     @Test
@@ -181,7 +181,7 @@ class DocumentValidatorTest {
             pages = listOf(parent, childA, childB)
         )
 
-        DocumentValidator.validate(document)
+        DocumentValidator.create().validate(document)
     }
 
     @Test
@@ -191,7 +191,7 @@ class DocumentValidatorTest {
             pages = emptyList()
         )
         // I-D1: pages 비어있을 수 있음 — validate 통과
-        DocumentValidator.validate(document)
+        DocumentValidator.create().validate(document)
     }
 
     // ============================================================
@@ -206,7 +206,7 @@ class DocumentValidatorTest {
             pages = listOf(ephemeral)
         )
         val ex = assertThrows(DomainInvariantViolation::class.java) {
-            DocumentValidator.validate(document)
+            DocumentValidator.create().validate(document)
         }
         assertThat(ex.invariantId).isEqualTo("I-D2")
     }
@@ -225,7 +225,7 @@ class DocumentValidatorTest {
             pages = listOf(pageA, pageB)
         )
         val ex = assertThrows(DomainInvariantViolation::class.java) {
-            DocumentValidator.validate(document)
+            DocumentValidator.create().validate(document)
         }
         assertThat(ex.invariantId).isEqualTo("I-D6")
     }
@@ -246,7 +246,7 @@ class DocumentValidatorTest {
             pages = listOf(parent)
         )
         val ex = assertThrows(DomainInvariantViolation::class.java) {
-            DocumentValidator.validate(document)
+            DocumentValidator.create().validate(document)
         }
         assertThat(ex.invariantId).isEqualTo("I-PP2")
     }
@@ -264,7 +264,7 @@ class DocumentValidatorTest {
             pages = listOf(parent, orphan)  // orphan 이 어느 PermanentPage 에도 등록 안 됨
         )
         val ex = assertThrows(DomainInvariantViolation::class.java) {
-            DocumentValidator.validate(document)
+            DocumentValidator.create().validate(document)
         }
         assertThat(ex.invariantId).isEqualTo("I-D3")
     }
@@ -295,7 +295,7 @@ class DocumentValidatorTest {
             pages = listOf(parentA, sharedChild, parentB)
         )
         val ex = assertThrows(DomainInvariantViolation::class.java) {
-            DocumentValidator.validate(document)
+            DocumentValidator.create().validate(document)
         }
         // I-D3 는 PermanentPage 관계 검증 (validatePermanentPageRelations) 후 실행되므로,
         // 부모 A 의 sharedChild reference 가 valid 하고 (I-PP2 통과), 부모 B 도 valid 한 상황.
@@ -338,7 +338,7 @@ class DocumentValidatorTest {
             pages = listOf(parent, childB, childA)
         )
         val ex = assertThrows(DomainInvariantViolation::class.java) {
-            DocumentValidator.validate(document)
+            DocumentValidator.create().validate(document)
         }
         // I-PP4 가 먼저 발견될 가능성도 있음 (childB.flowRange = [3, 5), childA = [0, 3) → gap)
         // 검증 순서: validatePermanentPageRelations (I-PP4) → validateD3 → validateD4
@@ -401,7 +401,7 @@ class DocumentValidatorTest {
             pages = listOf(parent, childA, childB)
         )
         val ex = assertThrows(DomainInvariantViolation::class.java) {
-            DocumentValidator.validate(document)
+            DocumentValidator.create().validate(document)
         }
         assertThat(ex.invariantId).isEqualTo("I-PP4")
     }
@@ -437,7 +437,7 @@ class DocumentValidatorTest {
             pages = listOf(parent, childA, childB)
         )
         val ex = assertThrows(DomainInvariantViolation::class.java) {
-            DocumentValidator.validate(document)
+            DocumentValidator.create().validate(document)
         }
         assertThat(ex.invariantId).isEqualTo("I-PP4")
     }
@@ -474,7 +474,7 @@ class DocumentValidatorTest {
             id = DocumentId.generate(),
             pages = listOf(parent, child)
         )
-        DocumentValidator.validate(document)
+        DocumentValidator.create().validate(document)
     }
 
     @Test
@@ -505,7 +505,7 @@ class DocumentValidatorTest {
             pages = listOf(parent, child)
         )
         val ex = assertThrows(DomainInvariantViolation::class.java) {
-            DocumentValidator.validate(document)
+            DocumentValidator.create().validate(document)
         }
         assertThat(ex.invariantId).isEqualTo("I-EP4")
     }
@@ -534,7 +534,7 @@ class DocumentValidatorTest {
             pages = listOf(parent, child)
         )
         val ex = assertThrows(DomainInvariantViolation::class.java) {
-            DocumentValidator.validate(document)
+            DocumentValidator.create().validate(document)
         }
         assertThat(ex.invariantId).isEqualTo("I-PP3")
     }
@@ -571,7 +571,7 @@ class DocumentValidatorTest {
             pages = listOf(parent, child)
         )
         val ex = assertThrows(DomainInvariantViolation::class.java) {
-            DocumentValidator.validate(document)
+            DocumentValidator.create().validate(document)
         }
         assertThat(ex.invariantId).isEqualTo("I-EP2")
     }
@@ -603,7 +603,7 @@ class DocumentValidatorTest {
             pages = listOf(parent, child)
         )
         val ex = assertThrows(DomainInvariantViolation::class.java) {
-            DocumentValidator.validate(document)
+            DocumentValidator.create().validate(document)
         }
         assertThat(ex.invariantId).isEqualTo("I-EP4")
     }
@@ -637,7 +637,7 @@ class DocumentValidatorTest {
             pages = listOf(pageA, pageB)
         )
         val ex = assertThrows(DomainInvariantViolation::class.java) {
-            DocumentValidator.validate(document)
+            DocumentValidator.create().validate(document)
         }
         assertThat(ex.invariantId).isEqualTo("I-TF1")
     }
@@ -657,7 +657,7 @@ class DocumentValidatorTest {
             pages = listOf(ephemeral, parent)
         )
         val ex = assertThrows(DomainInvariantViolation::class.java) {
-            DocumentValidator.validate(document)
+            DocumentValidator.create().validate(document)
         }
         // 검증 순서: I-D2 (validateD2FirstPagePermanent) 가 가장 먼저 실행
         assertThat(ex.invariantId).isEqualTo("I-D2")
@@ -682,7 +682,7 @@ class DocumentValidatorTest {
             pages = listOf(pageA, pageB)
         )
         val ex = assertThrows(DomainInvariantViolation::class.java) {
-            DocumentValidator.validate(document)
+            DocumentValidator.create().validate(document)
         }
         assertThat(ex.invariantId).isEqualTo("I-D7")
     }
@@ -703,7 +703,7 @@ class DocumentValidatorTest {
             pages = listOf(pageA, pageB)
         )
         // 위반 없음 — 통과
-        DocumentValidator.validate(document)
+        DocumentValidator.create().validate(document)
     }
 
     // ============================================================
@@ -732,7 +732,7 @@ class DocumentValidatorTest {
             pages = listOf(page)
         )
         val ex = assertThrows(DomainInvariantViolation::class.java) {
-            DocumentValidator.validate(document)
+            DocumentValidator.create().validate(document)
         }
         assertThat(ex.invariantId).isEqualTo("I-D8")
     }
@@ -763,7 +763,7 @@ class DocumentValidatorTest {
             pages = listOf(pageA, pageB)
         )
         val ex = assertThrows(DomainInvariantViolation::class.java) {
-            DocumentValidator.validate(document)
+            DocumentValidator.create().validate(document)
         }
         assertThat(ex.invariantId).isEqualTo("I-D8")
     }
@@ -781,7 +781,7 @@ class DocumentValidatorTest {
             pages = listOf(page)
         )
         // 위반 없음 — 통과
-        DocumentValidator.validate(document)
+        DocumentValidator.create().validate(document)
     }
 
     // ============================================================
@@ -814,7 +814,7 @@ class DocumentValidatorTest {
             pages = listOf(pageA, pageB)
         )
         val ex = assertThrows(DomainInvariantViolation::class.java) {
-            DocumentValidator.validate(document)
+            DocumentValidator.create().validate(document)
         }
         // I-D7 가 먼저 catch — 동일 인스턴스 share 의 자연 첫-detect
         assertThat(ex.invariantId).isEqualTo("I-D7")
@@ -839,12 +839,13 @@ class DocumentValidatorTest {
         )
 
         // Reflection: private fun validateTF4ParagraphSingleOwner(document: Document)
-        val method = DocumentValidator::class.java
+        val validator = DocumentValidator.create()
+        val method = validator.javaClass
             .getDeclaredMethod("validateTF4ParagraphSingleOwner", Document::class.java)
         method.isAccessible = true
 
         val cause = assertThrows(java.lang.reflect.InvocationTargetException::class.java) {
-            method.invoke(DocumentValidator, document)
+            method.invoke(validator, document)
         }.targetException as DomainInvariantViolation
         assertThat(cause.invariantId).isEqualTo("I-TF4")
     }
@@ -879,7 +880,7 @@ class DocumentValidatorTest {
             pages = listOf(pageA, pageB)
         )
         // 위반 없음 — 통과
-        DocumentValidator.validate(document)
+        DocumentValidator.create().validate(document)
     }
 
     // ============================================================
@@ -912,7 +913,7 @@ class DocumentValidatorTest {
             pages = listOf(parent, child)
         )
         val ex = assertThrows(DomainInvariantViolation::class.java) {
-            DocumentValidator.validate(document)
+            DocumentValidator.create().validate(document)
         }
         assertThat(ex.invariantId).isEqualTo("I-EP4")
     }
@@ -953,7 +954,7 @@ class DocumentValidatorTest {
             pages = listOf(parent, childA, childB)
         )
         // 위반 없음 — 통과 (I-EP4 / I-PP4 / I-PP3 모두 valid)
-        DocumentValidator.validate(document)
+        DocumentValidator.create().validate(document)
     }
 
     @Test
@@ -981,7 +982,7 @@ class DocumentValidatorTest {
             pages = listOf(parent, child)
         )
         // 위반 없음 — 통과
-        DocumentValidator.validate(document)
+        DocumentValidator.create().validate(document)
     }
 
     @Test
@@ -1009,7 +1010,7 @@ class DocumentValidatorTest {
             pages = listOf(parent, child)
         )
         val ex = assertThrows(DomainInvariantViolation::class.java) {
-            DocumentValidator.validate(document)
+            DocumentValidator.create().validate(document)
         }
         assertThat(ex.invariantId).isEqualTo("I-EP4")
     }
@@ -1051,7 +1052,7 @@ class DocumentValidatorTest {
             pages = listOf(parent, childA, childB)
         )
         // 위반 없음 — 통과
-        DocumentValidator.validate(document)
+        DocumentValidator.create().validate(document)
     }
 
     @Test
@@ -1085,7 +1086,7 @@ class DocumentValidatorTest {
             pages = listOf(parent, childA, childB)
         )
         val ex = assertThrows(DomainInvariantViolation::class.java) {
-            DocumentValidator.validate(document)
+            DocumentValidator.create().validate(document)
         }
         assertThat(ex.invariantId).isEqualTo("I-PP4")
     }
@@ -1121,7 +1122,7 @@ class DocumentValidatorTest {
             pages = listOf(parent, childA, childB)
         )
         val ex = assertThrows(DomainInvariantViolation::class.java) {
-            DocumentValidator.validate(document)
+            DocumentValidator.create().validate(document)
         }
         assertThat(ex.invariantId).isEqualTo("I-PP4")
     }
@@ -1159,7 +1160,7 @@ class DocumentValidatorTest {
     fun `adviseImageCrop returns empty for no crop`() {
         val document = documentWithImageCrop(crop = null)
 
-        assertThat(DocumentValidator.adviseImageCrop(document)).isEmpty()
+        assertThat(DocumentValidator.create().adviseImageCrop(document)).isEmpty()
     }
 
     @Test
@@ -1168,7 +1169,7 @@ class DocumentValidatorTest {
             crop = ImageCrop(left = 0.1f, top = 0.2f, right = 0.9f, bottom = 0.8f)
         )
 
-        assertThat(DocumentValidator.adviseImageCrop(document)).isEmpty()
+        assertThat(DocumentValidator.create().adviseImageCrop(document)).isEmpty()
     }
 
     @Test
@@ -1178,7 +1179,7 @@ class DocumentValidatorTest {
         val elementId = ElementId.generate()
         val document = documentWithImageCrop(crop = malformed, elementId = elementId)
 
-        val advisories = DocumentValidator.adviseImageCrop(document)
+        val advisories = DocumentValidator.create().adviseImageCrop(document)
 
         assertThat(advisories).hasSize(1)
         assertThat(advisories.first().elementId).isEqualTo(elementId)
@@ -1194,7 +1195,7 @@ class DocumentValidatorTest {
             crop = ImageCrop(left = 0f, top = 0f, right = 1f, bottom = 1f)
         )
 
-        assertThat(DocumentValidator.adviseImageCrop(document)).isEmpty()
+        assertThat(DocumentValidator.create().adviseImageCrop(document)).isEmpty()
     }
 
     @Test
@@ -1205,7 +1206,7 @@ class DocumentValidatorTest {
             crop = ImageCrop(left = 1f, top = 1f, right = 0f, bottom = 0f)
         )
 
-        assertThat(DocumentValidator.adviseImageCrop(document)).isEmpty()
+        assertThat(DocumentValidator.create().adviseImageCrop(document)).isEmpty()
     }
 
     @Test
@@ -1218,7 +1219,7 @@ class DocumentValidatorTest {
             )
         )
 
-        assertThat(DocumentValidator.adviseImageCrop(document)).isEmpty()
+        assertThat(DocumentValidator.create().adviseImageCrop(document)).isEmpty()
     }
 
     @Test
@@ -1232,7 +1233,7 @@ class DocumentValidatorTest {
             )
         )
 
-        assertThat(DocumentValidator.adviseImageCrop(document)).isEmpty()
+        assertThat(DocumentValidator.create().adviseImageCrop(document)).isEmpty()
     }
 
     @Test
@@ -1245,7 +1246,7 @@ class DocumentValidatorTest {
             )
         )
 
-        val advisories = DocumentValidator.adviseImageCrop(document)
+        val advisories = DocumentValidator.create().adviseImageCrop(document)
 
         assertThat(advisories).hasSize(1)
         assertThat(advisories.first().message).contains("TR corner outside source")
@@ -1261,7 +1262,7 @@ class DocumentValidatorTest {
             crop = ImageCrop(left = 0.5f, top = 0.2f, right = 0.5f, bottom = 0.8f)
         )
 
-        val advisories = DocumentValidator.adviseImageCrop(document)
+        val advisories = DocumentValidator.create().adviseImageCrop(document)
 
         assertThat(advisories).hasSize(1)
         assertThat(advisories.first().message).contains("degenerate edge")
@@ -1277,7 +1278,7 @@ class DocumentValidatorTest {
             )
         )
 
-        val advisories = DocumentValidator.adviseImageCrop(document)
+        val advisories = DocumentValidator.create().adviseImageCrop(document)
 
         assertThat(advisories).hasSize(1)
         assertThat(advisories.first().message).contains("degenerate area")
@@ -1294,8 +1295,8 @@ class DocumentValidatorTest {
             crop = ImageCrop(left = 0f, top = 0f, right = 1f, bottom = 1f, topRightDy = 2e-5f)
         )
 
-        assertThat(DocumentValidator.adviseImageCrop(noise)).isEmpty()
-        val advisories = DocumentValidator.adviseImageCrop(overflow)
+        assertThat(DocumentValidator.create().adviseImageCrop(noise)).isEmpty()
+        val advisories = DocumentValidator.create().adviseImageCrop(overflow)
         assertThat(advisories).hasSize(1)
         assertThat(advisories.first().message).contains("BR corner outside source")
         assertThat(advisories.first().message).doesNotContain("TR corner")
@@ -1318,9 +1319,9 @@ class DocumentValidatorTest {
             crop = ImageCrop(left = 0f, top = 0f, right = 1f, bottom = 1f, topRightDy = 8.4e-5f)
         )
 
-        assertThat(DocumentValidator.adviseImageCrop(noiseOnSmall)).isEmpty()
-        assertThat(DocumentValidator.adviseImageCrop(overflowOnSmall)).hasSize(1)
-        assertThat(DocumentValidator.adviseImageCrop(noiseOnInch)).hasSize(1)
+        assertThat(DocumentValidator.create().adviseImageCrop(noiseOnSmall)).isEmpty()
+        assertThat(DocumentValidator.create().adviseImageCrop(overflowOnSmall)).hasSize(1)
+        assertThat(DocumentValidator.create().adviseImageCrop(noiseOnInch)).hasSize(1)
     }
 
     @Test
@@ -1329,7 +1330,7 @@ class DocumentValidatorTest {
             crop = ImageCrop(left = 0.1f, top = 0.1f, right = 0.9f, bottom = 0.9f, topRightDy = Float.NaN)
         )
 
-        val advisories = DocumentValidator.adviseImageCrop(document)
+        val advisories = DocumentValidator.create().adviseImageCrop(document)
 
         assertThat(advisories).hasSize(1)
         assertThat(advisories.first().message).contains("non-finite")
@@ -1343,6 +1344,6 @@ class DocumentValidatorTest {
         )
 
         // throw 없이 정상 반환 (Loose 호환 보존 — crop 은 validate 경로 밖).
-        DocumentValidator.validate(document)
+        DocumentValidator.create().validate(document)
     }
 }

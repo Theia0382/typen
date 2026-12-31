@@ -12,7 +12,7 @@ import java.io.File
  * 고정이 풀린다). 이 성질은 실행 테스트로는 위반을 찾아내기 어려워 소스 텍스트로 잠근다.
  *
  * - `BodyKey` 와 하위 클래스는 `equals` · `hashCode` 를 재정의하지 않고, 그것을 생성하는 `data` · `value` 클래스도 아니다.
- * - 키 생성자(`StrokeBodyKey(` · `MediaBodyKey(`)와 `BodyKey` 상속은 `BodyKey.kt` 밖에 없다 — 발급은 `BodyKeys` 하나.
+ * - 키 생성자(`StrokeBodyKey(` · `MediaBodyKey(`)와 `BodyKey` 상속은 `BodyKey.kt` 밖에 없다 — 발급은 그 파일의 `BodyKey` companion · `BodyKeyInterner` 구현뿐.
  *   생성자가 `internal` 이어도 같은 Gradle 모듈 안에서는 막히지 않으므로 앱에 들어가는 모든 모듈의 main 소스를 본다.
  *   판정은 줄 원문이다 — 주석 속 생성 호출도 잡는다.
  */
@@ -47,7 +47,7 @@ class BodyKeySourceGateTest {
                 }
             }
 
-        assertWithMessage("본문 키를 BodyKey.kt 밖에서 만들거나 상속한다 — 발급은 BodyKeys 로만 한다")
+        assertWithMessage("본문 키를 BodyKey.kt 밖에서 만들거나 상속한다 — 발급은 BodyKey.kt 안에서만 한다")
             .that(offenders).isEmpty()
     }
 

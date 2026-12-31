@@ -18,7 +18,7 @@ import com.starpiece.typen.core.document.testing.testStroke
 import com.starpiece.typen.core.document.testing.testImage
 
 /**
- * [inkBoundsEmu] 단위 테스트 — 표시 rect 를 선 잉크 돌출량만큼 넓힌 배치 판정 경계.
+ * [PageElement.inkBoundsEmu] 단위 테스트 — 표시 rect 를 선 잉크 돌출량만큼 넓힌 배치 판정 경계.
  *
  * 기대값은 모두 수기 리터럴이다. 표시 rect 는 (1,000,000, 1,000,000)-(2,000,000, 2,000,000) 이고,
  * 돌출량은 2pt = 12,700 · 8pt = 50,800 · 4pt 테두리 = 25,400 · 2pt MITER 사각형 = 17,961 이다.
@@ -53,9 +53,9 @@ class PageElementInkBoundsTest {
         // 1 000 000)-(4 000 000, 2 000 000).
         val bundle = listOf(rectangle(), image().translatedBy(2_000_000L, 0L))
 
-        assertThat(bundle.unionInkBoundsEmu()).isEqualTo(RectEMU(987_300L, 987_300L, 4_000_000L, 2_012_700L))
-        assertThat(bundle.unionDisplayBoundsEmu()).isEqualTo(RectEMU(1_000_000L, 1_000_000L, 4_000_000L, 2_000_000L))
-        assertThat(emptyList<PageElement>().unionInkBoundsEmu()).isNull()
+        assertThat(PageElement.unionInkBoundsEmu(bundle)).isEqualTo(RectEMU(987_300L, 987_300L, 4_000_000L, 2_012_700L))
+        assertThat(PageElement.unionDisplayBoundsEmu(bundle)).isEqualTo(RectEMU(1_000_000L, 1_000_000L, 4_000_000L, 2_000_000L))
+        assertThat(PageElement.unionInkBoundsEmu(emptyList<PageElement>())).isNull()
     }
 
     @Test

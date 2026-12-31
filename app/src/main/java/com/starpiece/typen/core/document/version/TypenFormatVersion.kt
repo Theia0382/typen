@@ -1,6 +1,12 @@
 package com.starpiece.typen.core.document.version
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.descriptors.PrimitiveKind
+import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
 
 /**
  * .typen 형식 버전 (Semver Major.Minor).
@@ -23,13 +29,13 @@ import kotlinx.serialization.Serializable
  * 비즈니스 규칙 (호환성 정책 / 순서 비교 / 파싱) 을 표현하는 도메인 모델이며,
  * Android Framework / Data Layer 의존이 없습니다 (`kotlinx.serialization` 만 의존).
  *
- * 직렬화는 [TypenFormatVersionSerializer] 가 String "Major.Minor" 형식으로 처리합니다.
+ * 직렬화는 [Serializer] 가 String "Major.Minor" 형식으로 처리합니다.
  *
  * @property major Major 버전 (>= 0)
  * @property minor Minor 버전 (>= 0)
  * @throws IllegalArgumentException major 또는 minor가 음수일 때
  */
-@Serializable(with = TypenFormatVersionSerializer::class)
+@Serializable(with = TypenFormatVersion.Serializer::class)
 data class TypenFormatVersion(
     val major: Int,
     val minor: Int
@@ -174,6 +180,55 @@ data class TypenFormatVersion(
             parse(version)
         } catch (e: IllegalArgumentException) {
             null
+        }
+    }
+
+    /**
+     * [TypenFormatVersion] Custom Serializer.
+     *
+     * JSON 내에서 String "Major.Minor" 형식으로 표현됩니다.
+     *
+     * 직렬화:
+     * - TypenFormatVersion(1, 0) → "1.0"
+     * - TypenFormatVersion(2, 5) → "2.5"
+     *
+     * 역직렬화:
+     * - "1.0" → TypenFormatVersion(1, 0)
+     * - 잘못된 형식("1.0.0", "v1.0", "" 등) → IllegalArgumentException
+     *   (kotlinx.serialization이 SerializationException으로 wrap)
+     *
+     * 패턴: [com.starpiece.typen.core.document.model.FontFamily.Serializer] 와 동일.
+     */
+    object Serializer : KSerializer<TypenFormatVersion> {
+
+        override val descriptor: SerialDescriptor =
+            PrimitiveSerialDescriptor(
+                "com.starpiece.typen.TypenFormatVersion",
+                PrimitiveKind.STRING
+            )
+
+        /**
+         * [TypenFormatVersion]을 String "Major.Minor" 형식으로 직렬화.
+         *
+         * @param encoder 인코더
+         * @param value 직렬화할 [TypenFormatVersion]
+         */
+        override fun serialize(encoder: Encoder, value: TypenFormatVersion) {
+            encoder.encodeString(value.toString())
+        }
+
+        /**
+         * String "Major.Minor"를 [TypenFormatVersion]으로 역직렬화.
+         *
+         * 형식 오류 시 [TypenFormatVersion.parse]가 [IllegalArgumentException]을 throw하며,
+         * kotlinx.serialization 내부에서 [kotlinx.serialization.SerializationException]으로 wrap됩니다.
+         *
+         * @param decoder 디코더
+         * @return 역직렬화된 [TypenFormatVersion]
+         */
+        override fun deserialize(decoder: Decoder): TypenFormatVersion {
+            val raw = decoder.decodeString()
+            return TypenFormatVersion.parse(raw)
         }
     }
 }

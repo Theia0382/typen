@@ -80,7 +80,7 @@ class AutoCreationValidatorCrossCheckTest {
         val parent = result.pages.first { it.id == pageId } as PermanentPage
         assertThat(parent.ephemeralPageIds).isNotEmpty()
 
-        DocumentValidator.validate(result)
+        DocumentValidator.create().validate(result)
     }
 
     // ============================================================
@@ -97,7 +97,7 @@ class AutoCreationValidatorCrossCheckTest {
         val parent = result.pages.first { it.id == pageId } as PermanentPage
         assertThat(parent.ephemeralPageIds).isNotEmpty()
 
-        DocumentValidator.validate(result)
+        DocumentValidator.create().validate(result)
     }
 
     // ============================================================
@@ -134,7 +134,7 @@ class AutoCreationValidatorCrossCheckTest {
         )
         assertThat(strokeResult.outcome).isInstanceOf(ExecutionOutcome.OverlayAdded::class.java)
         current = strokeResult.document
-        DocumentValidator.validate(current)
+        DocumentValidator.create().validate(current)
 
         val shapeResult = editorEngine.execute(
             document = current,
@@ -147,7 +147,7 @@ class AutoCreationValidatorCrossCheckTest {
         )
         assertThat(shapeResult.outcome).isInstanceOf(ExecutionOutcome.OverlayAdded::class.java)
         current = shapeResult.document
-        DocumentValidator.validate(current)
+        DocumentValidator.create().validate(current)
 
         val imageResult = editorEngine.execute(
             document = current,
@@ -160,6 +160,6 @@ class AutoCreationValidatorCrossCheckTest {
         )
         assertThat(imageResult.outcome).isInstanceOf(ExecutionOutcome.OverlayAdded::class.java)
         current = imageResult.document
-        DocumentValidator.validate(current)
+        DocumentValidator.create().validate(current)
     }
 }

@@ -5,7 +5,6 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.core.document.body.MemoryBodyStore
-import com.starpiece.typen.core.document.findParagraph
 import com.starpiece.typen.core.document.formula.FormulaDisplay
 import com.starpiece.typen.core.document.fragment.FlowFragment
 import com.starpiece.typen.core.document.fragment.FragmentParagraph
@@ -13,7 +12,6 @@ import com.starpiece.typen.core.document.fragment.FragmentPiece
 import com.starpiece.typen.core.document.model.FormulaPiece
 import com.starpiece.typen.core.document.model.Run
 import com.starpiece.typen.core.document.model.TextFormat
-import com.starpiece.typen.core.document.plainText
 import com.starpiece.typen.core.document.testing.TestBodies
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.DefaultUndoStack

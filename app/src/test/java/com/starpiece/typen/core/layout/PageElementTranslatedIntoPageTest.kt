@@ -18,7 +18,6 @@ import com.starpiece.typen.core.document.model.ElementId
 import com.starpiece.typen.core.document.model.ImageElement
 import com.starpiece.typen.core.document.model.ShapeElement
 import com.starpiece.typen.core.document.model.StackingTier
-import com.starpiece.typen.core.document.model.displayBoundsEmu
 
 /**
  * [translatedIntoPage] 단위 테스트 — 용지 크기·방향 변경으로 새 페이지 사각형 밖에 놓이게 된 element 의

@@ -1,6 +1,5 @@
 package com.starpiece.typen.domain.editor
 
-import com.starpiece.typen.core.document.inCompositionOrder
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.ElementId
 import com.starpiece.typen.core.document.model.EphemeralPage
@@ -323,7 +322,7 @@ private fun overlayChangesForPermanentPage(
  * [before]/[after] 가 같은 리스트 인스턴스면(`===`) 정렬 비용 없이 즉시 빈 목록을 낸다 — 이
  * 조기 종료가 없으면 overlay 는 그대로인 페이지(텍스트만 바뀐 되돌림)에서도 매번 정렬이 두 번
  * 돈다. 그 밖에는 양쪽에 모두 있는 id 로만 좁혀(한쪽에만 있는 id 는 이 페이지의 변경이 아니다
- * — 다른 페이지로 옮겨 갔거나 온 것은 그 페이지의 몫) [inCompositionOrder] 로 정렬한 뒤
+ * — 다른 페이지로 옮겨 갔거나 온 것은 그 페이지의 몫) [PageElement.inCompositionOrder] 로 정렬한 뒤
  * ([before] 를 `b`, [after] 를 `a`) 처음·마지막 불일치 인덱스 `i..j` 를 찾는다. 불일치가 없으면
  * 빈 목록이다.
  *
@@ -346,8 +345,8 @@ internal fun movedByCompositionOrder(before: List<PageElement>, after: List<Page
 
     val afterIds = after.mapTo(HashSet()) { it.id }
     val commonIds = before.mapNotNullTo(HashSet()) { element -> element.id.takeIf { it in afterIds } }
-    val b = before.filter { it.id in commonIds }.inCompositionOrder()
-    val a = after.filter { it.id in commonIds }.inCompositionOrder()
+    val b = PageElement.inCompositionOrder(before.filter { it.id in commonIds })
+    val a = PageElement.inCompositionOrder(after.filter { it.id in commonIds })
     if (b.isEmpty()) return emptyList()
 
     var i = 0

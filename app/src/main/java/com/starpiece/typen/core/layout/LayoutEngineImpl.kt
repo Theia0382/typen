@@ -36,6 +36,7 @@ import com.starpiece.typen.core.layout.model.VisualLineBounds
 import com.starpiece.typen.core.layout.model.VisualLineNeighbor
 import com.starpiece.typen.platform.logging.api.Logger
 import com.starpiece.typen.platform.logging.api.NoOpLogger
+import com.starpiece.typen.core.document.validation.DocumentValidator
 
 /**
  * Page-First Domain Model 의 LayoutEngine 표준 구현 — 협력 객체를 조립해 위임하는 파사드.
@@ -90,7 +91,7 @@ class LayoutEngineImpl(
     internal val pagination = FlowPagination(metrics)
 
     /** 격상 commit-or-throw. */
-    internal val promotion = PagePromotion(pagination)
+    internal val promotion = PagePromotion(pagination, DocumentValidator.create())
 
     private val lineX = LineXGeometry(textMeasurement, FormulaBoxMeasurer(formulaFonts, textMeasurement))
     private val locator = ParagraphLocator(metrics)

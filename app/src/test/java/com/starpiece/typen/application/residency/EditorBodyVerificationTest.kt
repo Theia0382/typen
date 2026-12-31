@@ -3,14 +3,11 @@ package com.starpiece.typen.application.residency
 import com.starpiece.typen.core.document.format.MediaFormat
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.core.document.testing.createPermanentPage
-import com.starpiece.typen.core.document.body.BodyKeys
 import com.starpiece.typen.core.document.body.BodyUnavailableException
 import com.starpiece.typen.core.document.body.ImageLod
-import com.starpiece.typen.core.document.body.LodFactory
 import com.starpiece.typen.core.document.body.MediaBody
 import com.starpiece.typen.core.document.body.MemoryBodyStore
 import com.starpiece.typen.core.document.body.StrokeBody
-import com.starpiece.typen.core.document.body.StrokePoints
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.DocumentId
 import com.starpiece.typen.core.document.model.ElementId
@@ -37,6 +34,8 @@ import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
+import com.starpiece.typen.core.document.body.BodyKey
+import com.starpiece.typen.core.document.body.ArrayStrokeLod
 
 /**
  * 편집 화면 진입의 원본 검증: 3.x 판 문서를 열면 설치 전에 모든 원본 항목을 읽어 검증하되 메모리에 남기지 않고, 본문 항목
@@ -93,13 +92,13 @@ class EditorBodyVerificationTest {
 
     private fun writeFixture(): Pair<Document, File> {
         val bodies = MemoryBodyStore()
-        val photo = BodyKeys.newMedia(MediaFormat.JPEG).also { bodies.pin(it, MediaBody(MediaBytes(photoBytes))) }
+        val photo = BodyKey.newMedia(MediaFormat.JPEG).also { bodies.pin(it, MediaBody(MediaBytes(photoBytes))) }
         fun strokeOf(id: String, points: List<StrokePoint>): StrokeElement {
             val bounds = RectEMU(points.minOf { it.x }, points.minOf { it.y }, points.maxOf { it.x } + 1, points.maxOf { it.y } + 1)
             val body = StrokeBody.fromAbsolute(points, StrokeElement.originOf(bounds))
-            val key = BodyKeys.newStroke()
+            val key = BodyKey.newStroke()
             bodies.pin(key, body)
-            return StrokeElement(ElementId(id), bounds, 2, PenType.PEN, 0, 3f, key, LodFactory.strokeLod(body))
+            return StrokeElement(ElementId(id), bounds, 2, PenType.PEN, 0, 3f, key, ArrayStrokeLod.of(body))
         }
         val pageA = page(
             createPermanentPage("a"),
@@ -143,7 +142,7 @@ class EditorBodyVerificationTest {
     private fun strokesOf(document: Document) = document.pages.flatMap { it.overlays }.filterIsInstance<StrokeElement>()
 
     private fun absolute(body: StrokeBody, stroke: StrokeElement): List<StrokePoint> {
-        val source = StrokePoints.of(body, stroke.origin)
+        val source = body.pointSource(stroke.origin)
         return body.points.mapIndexed { i, p -> p.copy(x = source.xEmu(i), y = source.yEmu(i)) }
     }
 }

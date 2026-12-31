@@ -1,10 +1,8 @@
 package com.starpiece.typen.core.storage.serializer.typen.v2
 
-import com.starpiece.typen.core.document.body.BodyKeys
 import com.starpiece.typen.core.document.body.BodyPinning
 import com.starpiece.typen.core.document.body.ImageLodEncoder
 import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.normalizedStacking
 import com.starpiece.typen.core.document.repository.OpenedDocument
 import com.starpiece.typen.core.document.validation.DocumentValidator
 import com.starpiece.typen.core.document.exception.CorruptedContainerException
@@ -30,6 +28,8 @@ import java.io.InputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipException
 import java.util.zip.ZipInputStream
+import com.starpiece.typen.core.document.body.BodyKeyInterner
+import com.starpiece.typen.core.document.body.StrokeLodFactory
 
 /**
  * `.typen` wire 2.x reader — 전체 읽기 경로.
@@ -46,8 +46,8 @@ import java.util.zip.ZipInputStream
  * 4. manifest.parts 체크섬 검증(필수 part 존재 + SHA-256 일치)
  * 5. document.json 역직렬화 — overlay 는 2.x 직렬화기([TypenDocumentSerializer.documentReadJson])가 획 · 이미지 원본을 저장소에
  *    고정하고 LOD 를 만든다(이미지 참조 키의 media 항목이 없으면 [CorruptedContainerException])
- * 5′. 겹침 층 관용 정규화([normalizedStacking])
- * 6. [validate] 면 도메인 관계 불변식 검증([DocumentValidator.validate]) — 복구 읽기는 생략한다
+ * 5′. 겹침 층 관용 정규화([Document.normalizedStacking])
+ * 6. [validate] 면 도메인 관계 불변식 검증([validator]) — 복구 읽기는 생략한다
  *
  * 자원 관리: [input] 스트림은 close 하지 않는다.
  */
@@ -55,6 +55,8 @@ internal class TypenV2Reader(
     private val json: Json,
     private val imageLodEncoder: ImageLodEncoder,
     private val logger: Logger,
+    private val strokeLods: StrokeLodFactory,
+    private val validator: DocumentValidator,
 ) {
 
     /**
@@ -82,7 +84,7 @@ internal class TypenV2Reader(
         }
         if (validate) {
             try {
-                DocumentValidator.validate(document)
+                validator.validate(document)
             } catch (e: Throwable) {
                 bodies.close()
                 throw e
@@ -183,7 +185,7 @@ internal class TypenV2Reader(
     @OptIn(ExperimentalSerializationApi::class)
     private fun parseDocument(bytes: ByteArray, entries: Map<String, ByteArray>, pinning: BodyPinning): Document {
         // 읽기 Json 은 이 컨테이너의 항목 맵을 쥐므로 호출의 지역 값으로만 둔다.
-        val readJson = TypenDocumentSerializer.documentReadJson(json, entries, BodyKeys.interner(), pinning, imageLodEncoder)
+        val readJson = TypenDocumentSerializer.documentReadJson(json, entries, BodyKeyInterner.create(), pinning, imageLodEncoder, strokeLods)
         return try {
             readJson.decodeFromStream<Document>(ByteArrayInputStream(bytes))
         } catch (e: kotlinx.serialization.SerializationException) {

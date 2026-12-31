@@ -14,8 +14,6 @@ import com.starpiece.typen.application.viewmodel.element.ElementClipboard
 import com.starpiece.typen.application.viewmodel.element.ElementClipboardController
 import com.starpiece.typen.application.viewmodel.element.ElementControllerSet
 import com.starpiece.typen.application.viewmodel.element.LassoSelectionController
-import com.starpiece.typen.core.document.body.strokePointsOf
-import com.starpiece.typen.core.document.findPage
 import com.starpiece.typen.core.document.model.PageId
 import com.starpiece.typen.core.document.geometry.RectEMU
 import com.starpiece.typen.core.ui.notice.UserNotifier
@@ -137,7 +135,7 @@ internal fun rememberEditorSessionParts(
                     pageId,
                     lasso,
                     isCandidate,
-                    editorViewModel.bodies::strokePointsOf
+                    { stroke -> stroke.pointSource(editorViewModel.bodies) }
                 )
             },
             pageRect = pageRect,

@@ -75,6 +75,6 @@ class PromoteValidatorCrossCheckTest {
         // 격상 산출물이 I-FP3 (PageId 승계) 을 만족하는 새 PermanentPage 를 포함함을 사전 확인.
         assertThat(result.pages.any { it.id == firstChildId && it is PermanentPage }).isTrue()
 
-        DocumentValidator.validate(result)
+        DocumentValidator.create().validate(result)
     }
 }

@@ -1,7 +1,5 @@
 package com.starpiece.typen.domain.editor
 
-import com.starpiece.typen.core.document.findOwnerPageId
-import com.starpiece.typen.core.document.findPage
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.DocumentId
 import com.starpiece.typen.core.document.model.ElementId

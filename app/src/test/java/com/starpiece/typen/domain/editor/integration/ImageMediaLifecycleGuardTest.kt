@@ -7,7 +7,6 @@ import com.starpiece.typen.core.layout.testing.MockSingleLineBreaker
 import com.starpiece.typen.core.layout.testing.MockTextMeasurement
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.core.document.body.BodyKeys
 import com.starpiece.typen.core.document.body.BodyStore
 import com.starpiece.typen.core.document.body.ImageLod
 import com.starpiece.typen.core.document.body.MediaBody
@@ -36,6 +35,8 @@ import java.io.ByteArrayOutputStream
 import java.lang.ref.WeakReference
 import java.util.zip.ZipInputStream
 import com.starpiece.typen.core.layout.testing.TestFormulaFonts
+import com.starpiece.typen.core.document.body.BodyKeyInterner
+import com.starpiece.typen.core.document.body.BodyKey
 
 /**
  * 이미지 원본 바이트의 수명 가드 — 원본은 본문 저장소가 원본 키로 쥐고, 그 키를 쥔 값이 도달 가능한 동안만 산다.
@@ -68,7 +69,7 @@ class ImageMediaLifecycleGuardTest {
 
     /** [store] 에 [bytes] 원본을 새 키로 고정하고 그 키를 돌려준다(항목 이름 [raw]). */
     private fun pinnedMedia(store: BodyStore, raw: String, bytes: ByteArray): MediaBodyKey {
-        val key = BodyKeys.interner().media(raw)
+        val key = BodyKeyInterner.create().media(raw)
         store.pin(key, MediaBody(MediaBytes(bytes)))
         return key
     }
@@ -227,7 +228,7 @@ class ImageMediaLifecycleGuardTest {
 
         assertWithMessage("Undo 이력이 쥔 원본 키가 해제됐다 — Undo 로 되살릴 수 없다")
             .that(ReachabilityProbe.awaitCollected(key)).isFalse()
-        store.peek(BodyKeys.newStroke())
+        store.peek(BodyKey.newStroke())
         assertWithMessage("Undo 이력이 쥔 이미지 바이트가 해제됐다 — Undo 로 되살릴 수 없다")
             .that(ReachabilityProbe.awaitCollected(bytes)).isFalse()
 
@@ -235,7 +236,7 @@ class ImageMediaLifecycleGuardTest {
         assertWithMessage("세션을 놓았는데 원본 키가 해제되지 않았다")
             .that(ReachabilityProbe.awaitCollected(key)).isTrue()
         assertWithMessage("세션을 놓고 저장소를 읽었는데 이미지 바이트가 해제되지 않았다")
-            .that(ReachabilityProbe.awaitCollected(bytes) { store.peek(BodyKeys.newStroke()) }).isTrue()
+            .that(ReachabilityProbe.awaitCollected(bytes) { store.peek(BodyKey.newStroke()) }).isTrue()
     }
 
     @Test

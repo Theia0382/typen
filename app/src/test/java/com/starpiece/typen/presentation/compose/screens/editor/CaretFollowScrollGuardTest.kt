@@ -14,12 +14,10 @@ import androidx.compose.ui.test.swipe
 import androidx.core.view.ViewCompat
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.typen.application.viewmodel.EditorViewModel
-import com.starpiece.typen.core.document.findOwningPermanentPage
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.EphemeralPage
 import com.starpiece.typen.core.document.model.ParagraphId
 import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.model.textLength
 import com.starpiece.typen.core.layout.LayoutEngine
 import com.starpiece.typen.core.layout.TransformState
 import com.starpiece.typen.core.layout.model.CaretPosition

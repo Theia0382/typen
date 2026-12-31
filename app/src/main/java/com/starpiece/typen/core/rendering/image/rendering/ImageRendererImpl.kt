@@ -9,7 +9,6 @@ import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
 import com.starpiece.typen.core.document.model.ImageElement
-import com.starpiece.typen.core.document.image.isAlignedToImageAxes
 import com.starpiece.typen.core.document.geometry.CoordinateSystem
 import com.starpiece.typen.core.document.geometry.Vec2
 import com.starpiece.typen.core.document.geometry.PointEMU
@@ -40,6 +39,7 @@ import com.starpiece.typen.core.rendering.ImageRenderer
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToLong
+import com.starpiece.typen.core.document.image.ImageCrop
 
 /**
  * Canvas 기반 이미지 렌더러
@@ -456,7 +456,7 @@ class ImageRendererImpl(
      *
      * # 기운 crop
      *
-     * crop rect 가 이미지 축에 나란하지 않으면(`ImageCrop?.isAlignedToImageAxes` 거짓) 변 중점 4 핸들을 그리지 않는다 —
+     * crop rect 가 이미지 축에 나란하지 않으면(`ImageCrop.isAlignedToImageAxes` 거짓) 변 중점 4 핸들을 그리지 않는다 —
      * 꼭짓점 4 + 회전만. 한 축 리사이즈가 이미지를 전단하기 때문이며, 판정(`ElementTransformController.findHandleAt`)이 같은
      * 술어로 같은 집합을 고른다.
      *
@@ -488,7 +488,7 @@ class ImageRendererImpl(
             transform = element.transform,
             dpi = mediaContext.dpi,
             chrome = chrome,
-            includeEdgeMidpoints = element.style.crop.isAlignedToImageAxes()
+            includeEdgeMidpoints = ImageCrop.isAlignedToImageAxes(element.style.crop)
         )
     }
 

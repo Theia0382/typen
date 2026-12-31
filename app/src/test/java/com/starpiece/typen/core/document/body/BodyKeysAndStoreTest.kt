@@ -21,8 +21,8 @@ class BodyKeysAndStoreTest {
 
     @Test
     fun newStroke_issuesADistinctInstanceEachTime() {
-        val first = BodyKeys.newStroke()
-        val second = BodyKeys.newStroke()
+        val first = BodyKey.newStroke()
+        val second = BodyKey.newStroke()
 
         assertThat(first).isNotSameInstanceAs(second)
         assertThat(first.raw).isNotEqualTo(second.raw)
@@ -32,8 +32,8 @@ class BodyKeysAndStoreTest {
     @Test
     fun pinnedKeys_returnTheirOwnBody_evenForEqualContent() {
         val store = MemoryBodyStore()
-        val keyA = BodyKeys.newStroke()
-        val keyB = BodyKeys.newStroke()
+        val keyA = BodyKey.newStroke()
+        val keyB = BodyKey.newStroke()
         val bodyA = strokeBody()
         val bodyB = strokeBody()
 
@@ -47,7 +47,7 @@ class BodyKeysAndStoreTest {
     @Test
     fun pin_rejectsADifferentBodyForAnAlreadyPinnedKey() {
         val store = MemoryBodyStore()
-        val key = BodyKeys.newStroke()
+        val key = BodyKey.newStroke()
         val body = strokeBody()
         store.pin(key, body)
 
@@ -58,7 +58,7 @@ class BodyKeysAndStoreTest {
     @Test
     fun pin_acceptsTheSameBodyAgain() {
         val store = MemoryBodyStore()
-        val key = BodyKeys.newStroke()
+        val key = BodyKey.newStroke()
         val body = strokeBody()
         store.pin(key, body)
 
@@ -70,8 +70,8 @@ class BodyKeysAndStoreTest {
     @Test
     fun unknownKey_peeksNullAndRequireThrows() {
         val store = MemoryBodyStore()
-        val strokeKey = BodyKeys.newStroke()
-        val mediaKey = BodyKeys.newMedia(MediaFormat.PNG)
+        val strokeKey = BodyKey.newStroke()
+        val mediaKey = BodyKey.newMedia(MediaFormat.PNG)
 
         assertThat(store.peek(strokeKey)).isNull()
         assertThat(store.peek(mediaKey)).isNull()
@@ -82,7 +82,7 @@ class BodyKeysAndStoreTest {
     @Test
     fun require_returnsThePinnedBody() {
         val store = MemoryBodyStore()
-        val key = BodyKeys.newMedia(MediaFormat.JPEG)
+        val key = BodyKey.newMedia(MediaFormat.JPEG)
         val body = MediaBody(MediaBytes(byteArrayOf(1, 2, 3)))
         store.pin(key, body)
 
@@ -91,9 +91,9 @@ class BodyKeysAndStoreTest {
 
     @Test
     fun newMedia_namesTheEntryByFormatExtension() {
-        assertThat(BodyKeys.newMedia(MediaFormat.JPEG).raw).matches("""media/img-[0-9a-f-]{36}\.jpg""")
-        assertThat(BodyKeys.newMedia(MediaFormat.PNG).raw).matches("""media/img-[0-9a-f-]{36}\.png""")
-        assertThat(BodyKeys.newMedia(MediaFormat.WEBP).raw).matches("""media/img-[0-9a-f-]{36}\.webp""")
+        assertThat(BodyKey.newMedia(MediaFormat.JPEG).raw).matches("""media/img-[0-9a-f-]{36}\.jpg""")
+        assertThat(BodyKey.newMedia(MediaFormat.PNG).raw).matches("""media/img-[0-9a-f-]{36}\.png""")
+        assertThat(BodyKey.newMedia(MediaFormat.WEBP).raw).matches("""media/img-[0-9a-f-]{36}\.webp""")
     }
 
     @Test
@@ -110,8 +110,8 @@ class BodyKeysAndStoreTest {
 
     @Test
     fun interner_sharesOneKeyPerRaw_withinOneTableOnly() {
-        val first = BodyKeys.interner()
-        val second = BodyKeys.interner()
+        val first = BodyKeyInterner.create()
+        val second = BodyKeyInterner.create()
 
         val a = first.media("media/img-a.png")
         val again = first.media("media/img-a.png")
@@ -128,8 +128,8 @@ class BodyKeysAndStoreTest {
 
     @Test
     fun interner_sharesOneStrokeKeyPerRaw_withinOneTableOnly() {
-        val first = BodyKeys.interner()
-        val second = BodyKeys.interner()
+        val first = BodyKeyInterner.create()
+        val second = BodyKeyInterner.create()
 
         val a = first.stroke("stroke-a")
         val again = first.stroke("stroke-a")

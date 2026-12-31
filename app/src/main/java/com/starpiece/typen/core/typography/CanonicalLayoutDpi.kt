@@ -7,7 +7,7 @@ package com.starpiece.typen.core.typography
  * PDF · 썸네일)와 무관하게, 매체 DPI 가 바뀌어도 같은 줄 경계가 나온다.
  *
  * `PdfFormat.RASTER_DPI` / `CanvasThumbnailGenerator.THUMBNAIL_DPI` /
- * [com.starpiece.typen.core.document.geometry.CoordinateValidator.MIN_DPI] 와 값(72f)이 같지만
+ * [com.starpiece.typen.core.document.geometry.CoordinateSystem.MIN_DPI] 와 값(72f)이 같지만
  * 서로 다른 SSoT 다 — 어느 쪽도 이 상수를 import 하지 않으며, 이 상수도 그쪽을 import 하지
  * 않는다.
  */

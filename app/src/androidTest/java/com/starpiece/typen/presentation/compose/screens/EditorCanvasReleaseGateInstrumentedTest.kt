@@ -65,7 +65,6 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import com.starpiece.typen.core.document.body.BodyKeys
 import com.starpiece.typen.core.document.body.ImageLod
 import com.starpiece.typen.core.document.body.MediaBody
 import com.starpiece.typen.core.document.body.MemoryBodyStore
@@ -74,6 +73,7 @@ import com.starpiece.typen.application.viewmodel.element.LassoSelectionControlle
 import com.starpiece.typen.application.viewmodel.element.LassoKind
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import com.starpiece.typen.core.document.body.BodyKey
 
 /**
  * 놓은 뒤(release/crop 커밋)에도 조작 layer 게이트가 유지되지 않고 합성 순서(committed 문서) 로
@@ -193,7 +193,7 @@ class EditorCanvasReleaseGateInstrumentedTest {
             vertices = listOf(PointEMU(400_000L, 400_000L), PointEMU(600_000L, 600_000L)),
             style = ShapeStyle.DEFAULT
         )
-        val imageKey = BodyKeys.newMedia(MediaFormat.PNG)
+        val imageKey = BodyKey.newMedia(MediaFormat.PNG)
         bodies.pin(imageKey, MediaBody(MediaBytes(byteArrayOf(1, 2, 3, 4))))
         image = ImageElement(
             id = ElementId.generate(),

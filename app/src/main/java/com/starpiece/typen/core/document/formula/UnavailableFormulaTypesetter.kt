@@ -6,7 +6,7 @@ package com.starpiece.typen.core.document.formula
  *
  * 편집 엔진의 기본 조판기다(테스트가 엔진 없이 엔진 객체를 만들 수 있게). 운영 편집 엔진은 DI 가 실제 조판기를 넘긴다.
  */
-object UnavailableFormulaTypesetter : FormulaTypesetter {
+class UnavailableFormulaTypesetter : FormulaTypesetter {
     override fun typeset(request: FormulaRequest): FormulaTypesetResult = FormulaTypesetResult.Failure(
         FormulaFailureKind.ENGINE_UNAVAILABLE,
         listOf(FormulaDiagnostic("no formula engine is wired", null)),

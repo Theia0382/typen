@@ -1,7 +1,6 @@
 package com.starpiece.typen.core.layout.engine
 
 import com.starpiece.typen.core.document.exception.DomainInvariantViolation
-import com.starpiece.typen.core.document.findParentPermanentPage
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.EphemeralPage
 import com.starpiece.typen.core.document.model.FlowRange
@@ -11,7 +10,6 @@ import com.starpiece.typen.core.document.model.PageId
 import com.starpiece.typen.core.document.model.Paragraph
 import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.core.document.model.TextFlow
-import com.starpiece.typen.core.document.model.textLength
 import com.starpiece.typen.core.document.validation.DocumentValidator
 import com.starpiece.typen.core.layout.exception.PromotionFailureException
 import com.starpiece.typen.core.layout.model.PromotionResult
@@ -23,7 +21,10 @@ import com.starpiece.typen.core.layout.model.PromotionResult
  * 입력 문서는 바뀌지 않는다 — staged 문서를 만들어 검증을 통과할 때만 그 뒤 reflow 결과를 돌려주고,
  * 실패는 모두 [PromotionFailureException] 으로 던진다. reflow 는 [FlowPagination] 에 위임한다.
  */
-internal class PagePromotion(private val pagination: FlowPagination) {
+internal class PagePromotion(
+    private val pagination: FlowPagination,
+    private val validator: DocumentValidator,
+) {
 
     /**
      * LayoutEngine Spec §7.2 — EphemeralPage 를 PermanentPage 로 격상하는
@@ -92,7 +93,7 @@ internal class PagePromotion(private val pagination: FlowPagination) {
      * # 구성 단계 함수
      *
      * - [resolvePromotionTarget] — Pre-condition ([com.starpiece.typen.core.document.findParentPermanentPage]
-     *   top-level extension SSoT 로 부모 검색)
+     *   멤버 SSoT 로 부모 검색)
      * - [buildStagedPromotion] — Step 1 ~ 5 와 그 예외 매핑 ([stagePromotion] · [translateFollowingChildren] ·
      *   [recalibratePrecedingChildren] · [assembleStagedPages])
      * - [validateStagedPromotion] — Step 6 ([validatePromotionInvariants])
@@ -637,7 +638,7 @@ internal class PagePromotion(private val pagination: FlowPagination) {
         parentPageId: PageId
     ) {
         // 1. DocumentValidator 통합 검증 (atomic transaction commit 시점 정합 OK)
-        DocumentValidator.validate(stagedDocument)
+        validator.validate(stagedDocument)
 
         // 2. I-FP3 (PageId 승계) — staged Document 의 promotedPageId 위치에 PermanentPage 존재 검증
         val promotedPage = stagedDocument.pages.firstOrNull { it.id == promotedPageId }

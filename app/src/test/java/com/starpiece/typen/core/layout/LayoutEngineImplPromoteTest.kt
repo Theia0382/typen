@@ -516,7 +516,7 @@ class LayoutEngineImplPromoteTest {
         assertThat(updatedParent.ephemeralPageIds).containsExactly(precedingChildId)
         assertThat(updatedParent.flow.paragraphs.map { it.runs.first().text }).containsExactly("P0")
 
-        com.starpiece.typen.core.document.validation.DocumentValidator.validate(resultDocument)
+        com.starpiece.typen.core.document.validation.DocumentValidator.create().validate(resultDocument)
     }
 
     // =============================================================
@@ -750,12 +750,12 @@ class LayoutEngineImplPromoteTest {
         val originalDocument = fixtureCaseABoundaryAligned()
         val ephemeralId = (originalDocument.pages.filterIsInstance<EphemeralPage>().last()).id
 
-        // promote 가 내부에서 DocumentValidator.validate(staged) 호출 — 위반이 있으면 throw 됨.
+        // promote 가 내부에서 DocumentValidator.create().validate(staged) 호출 — 위반이 있으면 throw 됨.
         // 본 테스트는 정상 시나리오에서 DocumentValidator 가 통과함을 간접 검증.
         val resultDocument = engine.promote(originalDocument, ephemeralId, newStrokeOverlay()).document
 
         // 추가로 외부에서 한 번 더 호출하여 검증 통과 확인
-        com.starpiece.typen.core.document.validation.DocumentValidator.validate(resultDocument)
+        com.starpiece.typen.core.document.validation.DocumentValidator.create().validate(resultDocument)
         // throw 없이 통과하면 성공
         assertThat(resultDocument.pages.size).isAtLeast(1)
     }

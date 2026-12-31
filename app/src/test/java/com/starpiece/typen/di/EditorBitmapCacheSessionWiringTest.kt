@@ -9,7 +9,6 @@ import androidx.lifecycle.ViewModelStore
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.typen.application.viewmodel.EditorViewModel
-import com.starpiece.typen.core.document.body.BodyKeys
 import com.starpiece.typen.core.document.body.BodyStore
 import com.starpiece.typen.core.document.body.MediaBody
 import com.starpiece.typen.core.document.body.MemoryBodyStore
@@ -59,6 +58,7 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.io.OutputStream
+import com.starpiece.typen.core.document.body.BodyKeyInterner
 
 /**
  * 편집 ViewModel 정의(DI)가 편집 비트맵 캐시에 세션을 결선한다 — ViewModel 을 만들 때 그 ViewModel 의 원본 조회로 세션을
@@ -110,7 +110,7 @@ class EditorBitmapCacheSessionWiringTest : BaseTest() {
         }
         val edgeModule = module {
             single<LibraryRepository> { FakeLibraryRepository(fakeItem) }
-            single<FormulaTypesetter> { UnavailableFormulaTypesetter }
+            single<FormulaTypesetter> { UnavailableFormulaTypesetter() }
         }
         startKoin {
             androidContext(ApplicationProvider.getApplicationContext<Context>())
@@ -128,7 +128,7 @@ class EditorBitmapCacheSessionWiringTest : BaseTest() {
     fun `편집 ViewModel 정의는 생성 때 그 원본 조회로 세션을 시작하고 해제 때 같은 원본 조회로 끝낸다`() {
         val koin = GlobalContext.get()
         val cache: ImageBitmapCache = koin.get()
-        val shown = BodyKeys.interner().media("media/img-session-wiring.png")
+        val shown = BodyKeyInterner.create().media("media/img-session-wiring.png")
         cache.retain(setOf(shown))
         cache.get(shown, MediaBody(MediaBytes(png(4000, 3000))))
         assertWithMessage("전제 - 보존 항목").that(cache.getCacheStatistics()["retainedSize"]).isEqualTo(12_582_912)

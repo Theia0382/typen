@@ -19,7 +19,7 @@ import com.starpiece.typen.core.document.testing.testStroke
 import com.starpiece.typen.core.document.testing.testImage
 
 /**
- * [List.inCompositionOrder] 단위 테스트 — [PageElement.zOrder] 오름차순, 같은 값은
+ * [PageElement.inCompositionOrder] 단위 테스트 — [PageElement.zOrder] 오름차순, 같은 값은
  * 리스트 순서 보존(stable sort)임을 독립 리터럴로 검증한다.
  *
  * Domain Layer 순수성: `android.*` / `androidx.*` 의존 0.
@@ -70,7 +70,7 @@ class OverlayCompositionTest {
         val i = image(0)
         val k2 = stroke(2)
 
-        val result = listOf<PageElement>(s, k1, i, k2).inCompositionOrder()
+        val result = PageElement.inCompositionOrder(listOf<PageElement>(s, k1, i, k2))
 
         assertThat(result).containsExactly(s, i, k1, k2).inOrder()
     }
@@ -80,14 +80,14 @@ class OverlayCompositionTest {
         val a = shape(0)
         val b = image(0)
 
-        val result = listOf<PageElement>(a, b).inCompositionOrder()
+        val result = PageElement.inCompositionOrder(listOf<PageElement>(a, b))
 
         assertThat(result).containsExactly(a, b).inOrder()
     }
 
     @Test
     fun `inCompositionOrder of empty list is empty`() {
-        val result = emptyList<PageElement>().inCompositionOrder()
+        val result = PageElement.inCompositionOrder(emptyList<PageElement>())
 
         assertThat(result).isEmpty()
     }

@@ -85,7 +85,7 @@ class LayoutEngineImplPromoteSlotPreservationTest {
         val translatedSecondChild = result.pages.first { it.id == secondChildId } as EphemeralPage
         assertThat(translatedSecondChild.flowRange).isEqualTo(FlowRange(4, 0, 6, 0))
 
-        DocumentValidator.validate(result)
+        DocumentValidator.create().validate(result)
     }
 
     // ============================================================
@@ -116,7 +116,7 @@ class LayoutEngineImplPromoteSlotPreservationTest {
         val promoted = result.pages.first { it.id == secondChildId } as PermanentPage
         assertThat(promoted.ephemeralPageIds).isEmpty()
 
-        DocumentValidator.validate(result)
+        DocumentValidator.create().validate(result)
     }
 
     // ============================================================
@@ -146,7 +146,7 @@ class LayoutEngineImplPromoteSlotPreservationTest {
         val promoted = result.pages.first { it.id == onlyChildId } as PermanentPage
         assertThat(promoted.ephemeralPageIds).isEmpty()
 
-        DocumentValidator.validate(result)
+        DocumentValidator.create().validate(result)
     }
 
     // ============================================================
@@ -221,7 +221,7 @@ class LayoutEngineImplPromoteSlotPreservationTest {
             pages = listOf(parentPermanent, precedingChild, target, followingChild),
             metadata = null
         )
-        DocumentValidator.validate(document)
+        DocumentValidator.create().validate(document)
         return CaseBWithFollowingChildScenario(
             document = document,
             parentId = parentPermanent.id,
@@ -255,6 +255,6 @@ class LayoutEngineImplPromoteSlotPreservationTest {
             .containsExactly("llo", "Para2", "Para3", "Para4")
             .inOrder()
 
-        DocumentValidator.validate(result)
+        DocumentValidator.create().validate(result)
     }
 }

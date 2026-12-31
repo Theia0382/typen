@@ -140,7 +140,7 @@ import com.starpiece.typen.presentation.input.InputMode
  *   가 false 면 버튼이 비활성화되어 클릭이 발화하지 않는다. 파괴될 콘텐츠 유무에 따른 확인
  *   다이얼로그 게이팅은 호출자(EditorScreen) 책임이다 — 본 콜백은 항상 삭제 트리거 자체다
  * @param canDeleteCurrentPage 페이지 삭제 버튼 활성 여부 — 문서에 2개 이상의 page 가 남아있는지
- *   (VM 파생 상태, `DocumentLookups.canDeletePage()` 위임)
+ *   (VM 파생 상태, `Document.canDeletePage()` 위임)
  * @param enabledReorders 선택 도형/이미지가 겹침 층 안에서 지금 받을 수 있는 [OverlayReorder]
  *   집합 — `null` 이면 "순서" 섹션 자체가 노출되지 않는다(선택 인지 섹션의 선례, 이미지 테두리
  *   섹션과 같은 형태). non-null 이면 각 방향 버튼의 `enabled` 는 그 [OverlayReorder] 의

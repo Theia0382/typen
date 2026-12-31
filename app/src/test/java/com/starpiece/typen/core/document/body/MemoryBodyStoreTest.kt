@@ -18,7 +18,7 @@ class MemoryBodyStoreTest {
 
     @Test
     fun pinIfAbsent_leavesAnExistingBodyAsIs() {
-        val key = BodyKeys.newMedia(MediaFormat.PNG)
+        val key = BodyKey.newMedia(MediaFormat.PNG)
         store.pin(key, first)
         val generation = store.residencyGeneration()
 
@@ -32,7 +32,7 @@ class MemoryBodyStoreTest {
 
     @Test
     fun pinIfAbsent_pinsAMissingKey() {
-        val key = BodyKeys.newMedia(MediaFormat.PNG)
+        val key = BodyKey.newMedia(MediaFormat.PNG)
 
         store.pinIfAbsent(key, second)
 

@@ -74,9 +74,9 @@ fun SelectedElementMenuAction.toOverlayReorder(): OverlayReorder? = when (this) 
 
 /**
  * 이 액션이 지금 실행 가능한지 판정한다 — [Cut]/[Copy]/[Crop]/[Delete] 는 항상 활성이고, 순서 항목은
- * [enabledReorders] 소속 여부로 결정된다.
+ * [Document.enabledReorders] 소속 여부로 결정된다.
  *
- * 순서 항목의 활성 판정과 명령의 NoOp 조건이 서로 다른 판정을 갖지 않도록, [enabledReorders] 는
+ * 순서 항목의 활성 판정과 명령의 NoOp 조건이 서로 다른 판정을 갖지 않도록, [Document.enabledReorders] 는
  * 호출부(`ElementTransformController.enabledReorders` → VM 전달)가 [OverlayReorder] 관련
  * 도메인 질의를 그대로 넘긴 값이다. 선택이 없으면 `null`, 조작 중(자르기 세션 포함)이면 빈
  * 집합이라 두 경우 모두 순서 항목은 전부 비활성이다.

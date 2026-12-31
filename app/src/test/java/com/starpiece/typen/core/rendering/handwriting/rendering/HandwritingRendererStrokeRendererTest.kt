@@ -37,7 +37,7 @@ import com.starpiece.typen.core.document.testing.TestBodies
  *
  * 본 테스트는 신규 interface method ([StrokeRenderer.render]) 의 시그니처 정합 + 빈 points
  * defensive return + non-empty points 의 정상 path drawPath 호출을 검증한다. module-internal
- * 알고리즘 (DeterministicBrush / variable-width outline path) 의 결정론은 본 테스트 영역
+ * 알고리즘 (BrushProfile / variable-width outline path) 의 결정론은 본 테스트 영역
  * 외 — 별도 module-internal 테스트 영역.
  *
  * @see HandwritingRenderer

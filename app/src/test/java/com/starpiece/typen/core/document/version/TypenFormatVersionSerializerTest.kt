@@ -6,7 +6,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 
 /**
- * [TypenFormatVersionSerializer] 단위 테스트.
+ * [TypenFormatVersion.Serializer] 단위 테스트.
  *
  * Custom Serializer가 Primitive STRING 형식("Major.Minor")으로 정확히
  * 직렬화/역직렬화하는지 검증합니다.
@@ -17,7 +17,7 @@ import org.junit.Test
  * - roundtrip: encode → decode 항등성
  * - 잘못된 입력 → 예외 발생 (kotlinx.serialization wrap)
  *
- * @see TypenFormatVersionSerializer
+ * @see TypenFormatVersion.Serializer
  */
 class TypenFormatVersionSerializerTest {
 
@@ -29,7 +29,7 @@ class TypenFormatVersionSerializerTest {
         val version = TypenFormatVersion(1, 0)
 
         // When
-        val encoded = json.encodeToString(TypenFormatVersionSerializer, version)
+        val encoded = json.encodeToString(TypenFormatVersion.Serializer, version)
 
         // Then
         assertThat(encoded).isEqualTo("\"1.0\"")
@@ -41,7 +41,7 @@ class TypenFormatVersionSerializerTest {
         val raw = "\"2.5\""
 
         // When
-        val decoded = json.decodeFromString(TypenFormatVersionSerializer, raw)
+        val decoded = json.decodeFromString(TypenFormatVersion.Serializer, raw)
 
         // Then
         assertThat(decoded).isEqualTo(TypenFormatVersion(2, 5))
@@ -53,8 +53,8 @@ class TypenFormatVersionSerializerTest {
         val original = TypenFormatVersion(10, 42)
 
         // When
-        val encoded = json.encodeToString(TypenFormatVersionSerializer, original)
-        val decoded = json.decodeFromString(TypenFormatVersionSerializer, encoded)
+        val encoded = json.encodeToString(TypenFormatVersion.Serializer, original)
+        val decoded = json.decodeFromString(TypenFormatVersion.Serializer, encoded)
 
         // Then
         assertThat(decoded).isEqualTo(original)
@@ -69,7 +69,7 @@ class TypenFormatVersionSerializerTest {
         // kotlinx.serialization은 IllegalArgumentException을 SerializationException으로 wrap할 수 있음.
         // 두 케이스 모두 Exception 상속이므로 Exception으로 검증.
         assertThrows(Exception::class.java) {
-            json.decodeFromString(TypenFormatVersionSerializer, raw)
+            json.decodeFromString(TypenFormatVersion.Serializer, raw)
         }
     }
 }

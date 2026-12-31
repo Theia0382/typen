@@ -1,6 +1,5 @@
 package com.starpiece.typen.domain.editor
 
-import com.starpiece.typen.core.document.findPage
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.ElementId
 import com.starpiece.typen.core.document.model.ImageElement
@@ -10,7 +9,6 @@ import com.starpiece.typen.core.document.model.ShapeElement
 import com.starpiece.typen.core.document.model.StackingTier
 import com.starpiece.typen.core.document.model.StrokeElement
 import com.starpiece.typen.core.document.stroke.StrokePoint
-import com.starpiece.typen.core.document.model.displayBoundsEmu
 import com.starpiece.typen.core.document.model.PageId
 import com.starpiece.typen.core.document.model.PageMargins
 import com.starpiece.typen.core.document.model.PageSettings

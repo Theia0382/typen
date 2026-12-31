@@ -1,6 +1,5 @@
 package com.starpiece.typen.domain.editor.integration
 
-import com.starpiece.typen.core.document.findParagraph
 import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.core.document.model.TextFormat
 import com.starpiece.typen.core.layout.exception.PromotionFailureException

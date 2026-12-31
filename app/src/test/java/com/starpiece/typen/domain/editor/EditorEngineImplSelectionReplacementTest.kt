@@ -1,7 +1,5 @@
 package com.starpiece.typen.domain.editor
 
-import com.starpiece.typen.core.document.findOwningPermanentPage
-import com.starpiece.typen.core.document.findRunAtOffset
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.Paragraph
 import com.starpiece.typen.core.document.model.PermanentPage
@@ -9,7 +7,6 @@ import com.starpiece.typen.core.document.model.Run
 import com.starpiece.typen.core.document.model.RunId
 import com.starpiece.typen.core.document.model.TextFlow
 import com.starpiece.typen.core.document.model.TextFormat
-import com.starpiece.typen.core.document.plainText
 import com.starpiece.typen.core.layout.model.CursorAffinity
 import com.starpiece.typen.domain.editor.fixtures.DocumentBuilderResult
 import com.starpiece.typen.domain.editor.fixtures.EditorEngineFixtures

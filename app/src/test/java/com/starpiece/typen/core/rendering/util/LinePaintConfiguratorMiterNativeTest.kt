@@ -2,7 +2,6 @@ package com.starpiece.typen.core.rendering.util
 
 import android.graphics.Paint
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.core.document.shape.LineInkExtent
 import com.starpiece.typen.core.document.shape.LineJoin
 import com.starpiece.typen.core.document.shape.LineStyle
 import com.starpiece.typen.core.testing.BaseTest
@@ -13,7 +12,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * [LinePaintConfigurator] 가 Paint 의 miter 한도를 domain 상수 [LineInkExtent.MITER_LIMIT] 로 설정하는지
+ * [LinePaintConfigurator] 가 Paint 의 miter 한도를 domain 상수 [LineStyle.MITER_LIMIT] 로 설정하는지
  * 봉인하는 가드 — 배치 판정의 잉크 돌출 산식과 렌더가 같은 한도를 쓰게 하는 결선.
  *
  * # 왜 `@GraphicsMode(NATIVE)` 인가
@@ -40,6 +39,6 @@ class LinePaintConfiguratorMiterNativeTest : BaseTest() {
 
         LinePaintConfigurator.configure(paint, LineStyle(joinStyle = LineJoin.MITER), dpi = 160f)
 
-        assertWithMessage("strokeMiter == LineInkExtent.MITER_LIMIT(4)").that(paint.strokeMiter).isEqualTo(4f)
+        assertWithMessage("strokeMiter == LineStyle.MITER_LIMIT(4)").that(paint.strokeMiter).isEqualTo(4f)
     }
 }

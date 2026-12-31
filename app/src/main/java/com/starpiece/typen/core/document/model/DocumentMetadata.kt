@@ -62,53 +62,54 @@ import java.time.format.DateTimeParseException
 @Serializable
 data class DocumentMetadata(
     val displayName: String? = null,
-    @Serializable(with = InstantIso8601Serializer::class)
+    @Serializable(with = DocumentMetadata.InstantIso8601Serializer::class)
     val createdAt: Instant? = null,
-    @Serializable(with = InstantIso8601Serializer::class)
+    @Serializable(with = DocumentMetadata.InstantIso8601Serializer::class)
     val modifiedAt: Instant? = null
-)
+) {
+    /**
+     * [java.time.Instant] ↔ ISO-8601 UTC String custom KSerializer.
+     *
+     * kotlinx.serialization 은 `java.time.Instant` 에 built-in serializer 를 제공하지 않으므로,
+     * [DocumentMetadata.createdAt] / [DocumentMetadata.modifiedAt] 의 ISO-8601 UTC String
+     * round-trip 을 위해 본 object 를 정의합니다. [java.time.Instant.toString] 은 ISO-8601
+     * UTC 형식 (`"2026-05-02T23:05:59Z"`) 을 자연 출력하며, [java.time.Instant.parse] 가 역변환을
+     * 담당합니다.
+     *
+     * # 형식 호환성
+     *
+     * - 기존 .typen manifest (`TypenManifest`) 가 사용하는 ISO-8601
+     *   UTC String 형식과 동일 — 향후 [DocumentMetadata] 와 manifest 를 직접 교차 참조하는
+     *   영역에서 변환 비용 0.
+     * - parse 실패 시 [DateTimeParseException] 을 wrap 한 [kotlinx.serialization.SerializationException]
+     *   throw — 기본 kotlinx.serialization 정책과 일관.
+     *
+     * # 사용 위치
+     *
+     * 본 serializer 는 [DocumentMetadata] 전용으로 정의됩니다.
+     * 향후 다른 위치에서 [java.time.Instant] 직렬화가 필요할 경우 저장 모듈(`core/storage`)로
+     * 이전 / 일반화 검토 가능.
+     */
+    internal object InstantIso8601Serializer : KSerializer<Instant> {
+        override val descriptor: SerialDescriptor =
+            PrimitiveSerialDescriptor("InstantIso8601", PrimitiveKind.STRING)
 
-/**
- * [java.time.Instant] ↔ ISO-8601 UTC String custom KSerializer.
- *
- * kotlinx.serialization 은 `java.time.Instant` 에 built-in serializer 를 제공하지 않으므로,
- * [DocumentMetadata.createdAt] / [DocumentMetadata.modifiedAt] 의 ISO-8601 UTC String
- * round-trip 을 위해 본 object 를 정의합니다. [java.time.Instant.toString] 은 ISO-8601
- * UTC 형식 (`"2026-05-02T23:05:59Z"`) 을 자연 출력하며, [java.time.Instant.parse] 가 역변환을
- * 담당합니다.
- *
- * # 형식 호환성
- *
- * - 기존 .typen manifest (`TypenManifest`) 가 사용하는 ISO-8601
- *   UTC String 형식과 동일 — 향후 [DocumentMetadata] 와 manifest 를 직접 교차 참조하는
- *   영역에서 변환 비용 0.
- * - parse 실패 시 [DateTimeParseException] 을 wrap 한 [kotlinx.serialization.SerializationException]
- *   throw — 기본 kotlinx.serialization 정책과 일관.
- *
- * # 사용 위치
- *
- * 본 serializer 는 [DocumentMetadata] 전용으로 정의됩니다.
- * 향후 다른 위치에서 [java.time.Instant] 직렬화가 필요할 경우 저장 모듈(`core/storage`)로
- * 이전 / 일반화 검토 가능.
- */
-internal object InstantIso8601Serializer : KSerializer<Instant> {
-    override val descriptor: SerialDescriptor =
-        PrimitiveSerialDescriptor("InstantIso8601", PrimitiveKind.STRING)
+        override fun serialize(encoder: Encoder, value: Instant) {
+            // Instant.toString() 은 ISO-8601 UTC String 출력 — 별도 포매터 불필요.
+            encoder.encodeString(value.toString())
+        }
 
-    override fun serialize(encoder: Encoder, value: Instant) {
-        // Instant.toString() 은 ISO-8601 UTC String 출력 — 별도 포매터 불필요.
-        encoder.encodeString(value.toString())
-    }
-
-    override fun deserialize(decoder: Decoder): Instant {
-        val raw = decoder.decodeString()
-        return try {
-            Instant.parse(raw)
-        } catch (cause: DateTimeParseException) {
-            throw kotlinx.serialization.SerializationException(
-                "Invalid ISO-8601 instant: \"$raw\"",
-                cause
-            )
+        override fun deserialize(decoder: Decoder): Instant {
+            val raw = decoder.decodeString()
+            return try {
+                Instant.parse(raw)
+            } catch (cause: DateTimeParseException) {
+                throw kotlinx.serialization.SerializationException(
+                    "Invalid ISO-8601 instant: \"$raw\"",
+                    cause
+                )
+            }
         }
     }
 }
+

@@ -17,7 +17,7 @@ import java.io.File
  *   거친 파생값만 받는다.
  * - **F2** — 제거된 `EditorInputLayer` 크기 modifier `layerWidthHeightModifier` 가 `main`·`test`
  *   어디에도 남지 않아야 한다(입력 레이어는 viewport 전체를 hit-test 한다).
- * - **F3** — 제거된 `CoordinateValidator.MAX_SCREEN_DIMENSION` DEBUG 상한 방어와 제거된
+ * - **F3** — 제거된 DEBUG 화면 크기 상한 방어 `MAX_SCREEN_DIMENSION` 과 제거된
  *   `requireValidPixelCoordinate` 선언이 `main` 에 남지 않아야 한다(px 좌표 값 검증은
  *   `pixelToEMU` 의 인라인 NaN/Infinite 검사가 맡는다).
  * - **F4** — 자식 시각 Layer 전부 + 콘텐츠 레이어(`EditorContentLayers.kt`)의 CONTENT_CANVAS 본문이 자기 노드의 DrawScope

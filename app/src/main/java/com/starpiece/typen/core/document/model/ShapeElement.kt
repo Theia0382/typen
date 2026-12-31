@@ -3,7 +3,6 @@ package com.starpiece.typen.core.document.model
 import com.starpiece.typen.core.document.exception.DomainInvariantViolation
 import com.starpiece.typen.core.document.geometry.ElementTransform
 import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.core.document.shape.LineInkExtent
 import com.starpiece.typen.core.document.shape.ShapeGeometry
 import com.starpiece.typen.core.document.shape.ShapeStyle
 import com.starpiece.typen.core.document.shape.ShapeType
@@ -164,13 +163,12 @@ class ShapeElement(
      * 외곽선 잉크가 표시 rect([displayBoundsEmu]) 밖으로 나가는 축 방향 최대 돌출량 (EMU) — 잉크 경계
      * ([inkBoundsEmu])의 확장 폭.
      *
-     * 산식은 [LineInkExtent.shapeOutsetEmu] 가 소유한다 — 종류([shapeType])·base 정점([geometry])·선 스타일
+     * 산식은 [com.starpiece.typen.core.document.shape.LineStyle.shapeOutsetEmu] 가 소유한다 — 종류([shapeType])·base 정점([geometry])·선 스타일
      * 과 레거시 배율(`max(|scaleX|, |scaleY|)`)을 넘긴다.
      */
-    fun inkOutsetEmu(): Long = LineInkExtent.shapeOutsetEmu(
+    fun inkOutsetEmu(): Long = style.lineStyle.shapeOutsetEmu(
         shapeType = shapeType,
         vertices = geometry.vertices,
-        line = style.lineStyle,
         scale = maxOf(abs(transform.scaleX), abs(transform.scaleY))
     )
 

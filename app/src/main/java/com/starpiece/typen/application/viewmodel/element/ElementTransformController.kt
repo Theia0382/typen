@@ -2,18 +2,13 @@ package com.starpiece.typen.application.viewmodel.element
 
 import com.starpiece.typen.application.viewmodel.EditorViewModel
 import com.starpiece.typen.core.document.OverlayReorder
-import com.starpiece.typen.core.document.enabledReorders
-import com.starpiece.typen.core.document.findOwnerPageId
-import com.starpiece.typen.core.document.findPage
 import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.core.document.geometry.RectEMU
 import com.starpiece.typen.core.document.geometry.Vec2
-import com.starpiece.typen.core.document.image.isAlignedToImageAxes
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.ElementId
 import com.starpiece.typen.core.document.model.PageElement
 import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.model.inkBoundsEmu
 import com.starpiece.typen.core.layout.ElementPagePlacement
 import com.starpiece.typen.core.layout.PageSides
 import com.starpiece.typen.core.layout.RotationSnap
@@ -32,6 +27,7 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlin.reflect.KClass
+import com.starpiece.typen.core.document.image.ImageCrop
 
 /**
  * element(Image/Shape) 공통 조작 SSoT — 선택 상태 + 조작 라이프사이클 + dispatch 환류.
@@ -304,7 +300,7 @@ class ElementTransformController<E : PageElement>(
      * **mode 분기 (crop 핸들 hit 분리)**: [ElementTransformMode.CROPPING] 중에는 crop rect 8방향 crop 핸들 + 회전
      * 핸들([HandlePosition.cropModeHandlePositions])을, 그 외 mode 에서는 bounds 8방향 + 회전
      * [HandlePosition.boundsHandlePositions] (resize 핸들) 을 판정합니다 — 이미지의 crop rect 가 이미지 축에 나란하지 않으면
-     * (`ImageCrop?.isAlignedToImageAxes` 거짓) 변 중점 4개를 뺀 꼭짓점 4 + 회전이다(그림과 같은 술어 · 같은 집합). crop mode 에선 resize 핸들이 미노출되어 hit
+     * (`ImageCrop.isAlignedToImageAxes` 거짓) 변 중점 4개를 뺀 꼭짓점 4 + 회전이다(그림과 같은 술어 · 같은 집합). crop mode 에선 resize 핸들이 미노출되어 hit
      * 반경 중첩 충돌이 원천 차단됩니다. 두 집합의 회전 핸들은 같은 자리([HandlePosition.rotationHandlePosition] — 상단
      * 중앙 위)이고, crop mode 에서 잡은 회전 핸들은 [rotate] 가 crop rect 를 돌리는(이미지는 화면에 고정) 쪽으로 가른다.
      *
@@ -341,7 +337,7 @@ class ElementTransformController<E : PageElement>(
             HandlePosition.boundsHandlePositions(
                 element.bounds,
                 rotationHandleOffsetEmu,
-                includeEdgeMidpoints = rebuilder.currentCrop(element).isAlignedToImageAxes()
+                includeEdgeMidpoints = ImageCrop.isAlignedToImageAxes(rebuilder.currentCrop(element))
             )
         }
         return HandlePosition.findHandleAt(localPoint.x, localPoint.y, handles, hitRadiusEmu)
@@ -398,7 +394,7 @@ class ElementTransformController<E : PageElement>(
      * 이동 — [rebuilder.rebuildMoved] 위임, ephemeral 갱신 (dispatch 0).
      *
      * frame-증분 [deltaX] / [deltaY] 를 clamp 전 위치([dragIntent])에 누적하고(additive = total
-     * 동치), 그 위치의 잉크 경계([inkBoundsEmu] — 표시 rect 를 선 잉크 돌출만큼 넓힌 경계)를 owner 페이지 사각형 안으로 축별 평행 이동한 결과를 ephemeral 로
+     * 동치), 그 위치의 잉크 경계([PageElement.inkBoundsEmu] — 표시 rect 를 선 잉크 돌출만큼 넓힌 경계)를 owner 페이지 사각형 안으로 축별 평행 이동한 결과를 ephemeral 로
      * 냅니다 — 페이지 변에 닿은 축만 멈추고 다른 축은 포인터를 따릅니다. 페이지보다 큰 축은 페이지를
      * 덮는 범위에서만 움직입니다([ElementPagePlacement.translationInto]).
      */
@@ -1052,7 +1048,7 @@ class ElementTransformController<E : PageElement>(
     }
 
     /**
-     * [element] 의 잉크 경계([inkBoundsEmu])를 ephemeral owner 페이지 사각형 안으로 축별 평행 이동한 element.
+     * [element] 의 잉크 경계([PageElement.inkBoundsEmu])를 ephemeral owner 페이지 사각형 안으로 축별 평행 이동한 element.
      *
      * 이미 들어 있으면 같은 인스턴스를 돌려줍니다. owner 페이지를 문서에서 찾지 못하면 옮기지
      * 않습니다(owner 미식별 — [finishTransform] 이 dispatch 0 으로 처리하는 경로).

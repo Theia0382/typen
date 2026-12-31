@@ -6,8 +6,8 @@ import com.starpiece.typen.core.document.body.MediaBodyKey
 import com.starpiece.typen.core.document.image.ImageStyle
 import com.starpiece.typen.core.document.geometry.ElementTransform
 import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.core.document.shape.LineInkExtent
 import kotlin.math.abs
+import com.starpiece.typen.core.document.shape.LineStyle
 
 /**
  * 이미지 element ([PageElement] 의 sealed 자식 3/3).
@@ -132,13 +132,12 @@ class ImageElement(
      * 테두리 잉크가 표시 rect([displayBoundsEmu]) 밖으로 나가는 축 방향 최대 돌출량 (EMU) — 잉크 경계
      * ([inkBoundsEmu])의 확장 폭. 테두리가 없으면 0 이다.
      *
-     * 테두리는 창 사각형에 그려지므로 직각 모서리([LineInkExtent.RIGHT_ANGLE_MITER_RATIO])의 닫힌 경로로
-     * [LineInkExtent.outsetEmu] 에 넘긴다(레거시 배율 `max(|scaleX|, |scaleY|)` 포함).
+     * 테두리는 창 사각형에 그려지므로 직각 모서리([LineStyle.RIGHT_ANGLE_MITER_RATIO])의 닫힌 경로로
+     * [LineStyle.outsetEmu] 에 넘긴다(레거시 배율 `max(|scaleX|, |scaleY|)` 포함).
      */
     fun inkOutsetEmu(): Long = style.border?.let { border ->
-        LineInkExtent.outsetEmu(
-            line = border,
-            cornerMiterRatio = LineInkExtent.RIGHT_ANGLE_MITER_RATIO,
+        border.outsetEmu(
+            cornerMiterRatio = LineStyle.RIGHT_ANGLE_MITER_RATIO,
             open = false,
             scale = maxOf(abs(transform.scaleX), abs(transform.scaleY))
         )

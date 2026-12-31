@@ -2,12 +2,10 @@ package com.starpiece.typen.core.storage.session
 
 import com.starpiece.typen.core.document.format.MediaFormat
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.body.BodyKeys
 import com.starpiece.typen.core.document.body.BodyUnavailableException
 import com.starpiece.typen.core.document.body.BodyWeight
 import com.starpiece.typen.core.document.body.MediaBody
 import com.starpiece.typen.core.document.body.StrokeBody
-import com.starpiece.typen.core.document.body.bodyKeys
 import com.starpiece.typen.core.document.stroke.StrokePoint
 import com.starpiece.typen.core.document.image.MediaBytes
 import com.starpiece.typen.core.storage.serializer.typen.v3.TypenV3Entries
@@ -18,6 +16,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.util.zip.ZipFile
+import com.starpiece.typen.core.document.body.BodyKey
 
 /**
  * 세션 본문 저장소의 상주 포트 — 축출(고정은 그대로) · 무게(메모리 원본은 메모리 무게, 컨테이너 원본은 항목 크기 추정 —
@@ -35,7 +34,7 @@ class SessionBodyStoreResidencyTest {
     @Test
     fun evictExcept_dropsResidentOutsideKeep_leavesPinnedAlone() {
         val store = fixture.open(fixture.write(temp.newFile("a.typen"), mediaBytes), retainLoaded = true)
-        val pinnedKey = BodyKeys.newStroke()
+        val pinnedKey = BodyKey.newStroke()
         store.pin(pinnedKey, StrokeBody(listOf(StrokePoint(0, 0, 0.5f, 0))))
         runBlocking { store.load(listOf(fixture.strokeA, fixture.strokeB, fixture.media)) }
 
@@ -70,14 +69,14 @@ class SessionBodyStoreResidencyTest {
         assertThat(store.weightOf(fixture.strokeA)).isEqualTo(BodyWeight(pageASize * 4 / 2, pinned = false))
         assertThat(store.weightOf(fixture.strokeA2!!)).isEqualTo(BodyWeight(pageASize * 4 / 2, pinned = false))
         assertThat(store.weightOf(fixture.media)).isEqualTo(BodyWeight(6, pinned = false))
-        assertThat(store.weightOf(BodyKeys.newStroke())).isEqualTo(BodyWeight.NONE)
+        assertThat(store.weightOf(BodyKey.newStroke())).isEqualTo(BodyWeight.NONE)
     }
 
     @Test
     fun weightOf_memoryBodies_areMemoryWeights_andPinnedBytesSumsPinnedOnly() {
         val store = fixture.open(fixture.write(temp.newFile("a.typen"), mediaBytes), retainLoaded = true)
-        val pinnedStroke = BodyKeys.newStroke()
-        val pinnedMedia = BodyKeys.newMedia(MediaFormat.PNG)
+        val pinnedStroke = BodyKey.newStroke()
+        val pinnedMedia = BodyKey.newMedia(MediaFormat.PNG)
         store.pin(pinnedStroke, StrokeBody(List(3) { StrokePoint(it.toLong(), 0, 0.5f, it.toLong()) }))
         store.pin(pinnedMedia, MediaBody(MediaBytes(ByteArray(9))))
         runBlocking { store.load(listOf(fixture.strokeB)) }
@@ -196,7 +195,7 @@ class SessionBodyStoreResidencyTest {
         assertThat(store.evictExcept(emptySet())).isEqualTo(0)
         assertThat(gen()).isEqualTo(3)
         // 고정은 호출마다 1.
-        store.pin(BodyKeys.newStroke(), StrokeBody(listOf(StrokePoint(0, 0, 0.5f, 0))))
+        store.pin(BodyKey.newStroke(), StrokeBody(listOf(StrokePoint(0, 0, 0.5f, 0))))
         assertThat(gen()).isEqualTo(4)
         // 같은 저장소의 다른 보유도 같은 세대를 본다.
         assertThat(shared.residencyGeneration()).isEqualTo(4)

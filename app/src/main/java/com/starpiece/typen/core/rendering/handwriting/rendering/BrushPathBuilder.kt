@@ -4,7 +4,6 @@ import android.graphics.Paint
 import android.graphics.Path
 import com.starpiece.typen.core.document.body.StrokePointSource
 import com.starpiece.typen.core.document.geometry.CoordinateSystem
-import com.starpiece.typen.core.document.stroke.DeterministicBrush
 import com.starpiece.typen.core.document.stroke.PenType
 import com.starpiece.typen.core.rendering.StrokePathGenerator
 
@@ -25,11 +24,11 @@ import com.starpiece.typen.core.rendering.StrokePathGenerator
  *    - ERASER → null (`InkPreviewLayer` 의 ERASER 분기 = drawCircle cursor 영역 — Path 산출 0)
  * 2. **configureLivePaint** — [Paint] 설정 (in-place — caller 의 reusablePaint 활용 정합).
  *    PenType 별 Paint 설정:
- *    - PEN / HIGHLIGHTER → STROKE + ROUND cap + ROUND join + [DeterministicBrush.calculateWidth]
+ *    - PEN / HIGHLIGHTER → STROKE + ROUND cap + ROUND join + [com.starpiece.typen.core.document.stroke.BrushProfile.calculateWidth]
  *      (uniform width — pressure=0f) → [CoordinateSystem.pointToPixel]
  *    - PRESSURE_PEN → FILL (variable-width outline path 안 self-contained width — Stroke.strokeWidth 활용 0)
  *    - ERASER → false return (caller 의 ERASER 분기 = drawCircle cursor 영역 — Paint 설정 0)
- *    - alpha = profile.alpha (DeterministicBrush SSoT)
+ *    - alpha = profile.alpha (BrushProfile SSoT)
  *
  * # 매 frame 신규 산출
  *
@@ -59,7 +58,7 @@ import com.starpiece.typen.core.rendering.StrokePathGenerator
  *
  * @see HandwritingRenderer
  * @see StrokePathGenerator
- * @see DeterministicBrush
+ * @see com.starpiece.typen.core.document.stroke.BrushProfile
  */
 object BrushPathBuilder {
 
@@ -129,7 +128,7 @@ object BrushPathBuilder {
      *
      * # alpha SSoT
      *
-     * 잉크 alpha 의 SSoT 는 `DeterministicBrush.getProfile(penType).alpha` (handwriting Spec §5.4).
+     * 잉크 alpha 의 SSoT 는 `penType.profile.alpha` (handwriting Spec §5.4).
      * 색 인자의 alpha 는 쓰지 않는다.
      *
      * # in-place reset
@@ -157,7 +156,7 @@ object BrushPathBuilder {
             return false
         }
 
-        val profile = DeterministicBrush.getProfile(penType)
+        val profile = penType.profile
         paint.reset()
         paint.isAntiAlias = true
         paint.color = color
@@ -170,8 +169,7 @@ object BrushPathBuilder {
         } else {
             // PEN / HIGHLIGHTER — Catmull-Rom center path → Style.STROKE + ROUND cap.
             paint.style = Paint.Style.STROKE
-            val effectiveWidth = DeterministicBrush.calculateWidth(
-                profile = profile,
+            val effectiveWidth = profile.calculateWidth(
                 baseWidth = baseWidth,
                 pressure = 0f
             )

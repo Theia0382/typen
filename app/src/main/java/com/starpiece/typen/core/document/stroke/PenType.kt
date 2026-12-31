@@ -157,24 +157,44 @@ enum class PenType {
     fun isEraser(): Boolean {
         return this == ERASER
     }
-}
-
-/**
- * 형광펜 색상 프리셋
- *
- * 형광펜 렌더링 시 사용하는 색상 팔레트입니다.
- * 각 색상은 반투명 (alpha: 128)으로 설정되어 있습니다.
- */
-object HighlighterColors {
-    val YELLOW = 0x80FFFF00.toInt()   // 반투명 노랑
-    val GREEN = 0x8000FF00.toInt()    // 반투명 초록
-    val PINK = 0x80FF00FF.toInt()     // 반투명 분홍
-    val ORANGE = 0x80FF8000.toInt()   // 반투명 주황
-    val BLUE = 0x800080FF.toInt()     // 반투명 파랑
-    val PURPLE = 0x808000FF.toInt()   // 반투명 보라
 
     /**
-     * 모든 형광펜 색상 리스트
+     * 이 펜 종류의 굵기 · 투명도 프로필 — 결정론적 굵기 산식([BrushProfile.calculateWidth])의 입력.
      */
-    val ALL = listOf(YELLOW, GREEN, PINK, ORANGE, BLUE, PURPLE)
+    val profile: BrushProfile
+        get() = PROFILES.getValue(this)
+
+    companion object {
+        /** 펜 종류별 프로필 — 한 번 만들어 둔 인스턴스를 돌려준다. */
+        private val PROFILES: Map<PenType, BrushProfile> = mapOf(
+            PenType.PEN to BrushProfile(
+                minWidthFactor = 1.0f,
+                maxWidthFactor = 1.0f,
+                widthMultiplier = 1.0f,
+                alpha = 255,
+                usePressure = false
+            ),
+            PenType.PRESSURE_PEN to BrushProfile(
+                minWidthFactor = 0.2f,
+                maxWidthFactor = 1.0f,
+                widthMultiplier = 1.0f,
+                alpha = 255,
+                usePressure = true
+            ),
+            PenType.HIGHLIGHTER to BrushProfile(
+                minWidthFactor = 1.0f,
+                maxWidthFactor = 1.0f,
+                widthMultiplier = 3.0f,
+                alpha = 128,
+                usePressure = false
+            ),
+            PenType.ERASER to BrushProfile(
+                minWidthFactor = 1.0f,
+                maxWidthFactor = 1.0f,
+                widthMultiplier = 1.0f,
+                alpha = 255,
+                usePressure = false
+            )
+        )
+    }
 }

@@ -54,7 +54,7 @@ import kotlinx.serialization.encoding.Encoder
  * # Domain Layer 순수성
  *
  * `android.*` / `androidx.*` 의존 0. 직렬화는 [kotlinx.serialization] 으로 수행됩니다.
- * wire 형상은 [PageSettingsSerializer] 가 소유하며, 구세대(wire 2.6 이하) `orientation` 키를
+ * wire 형상은 [Serializer] 가 소유하며, 구세대(wire 2.6 이하) `orientation` 키를
  * 만나면 값이 `"Landscape"` 이고 아직 `pageSize` 가 wide 가 아닐 때만 전치 + margins clamp 로
  * 정규화한다(§[fromWire]).
  *
@@ -66,7 +66,7 @@ import kotlinx.serialization.encoding.Encoder
  * @see withPageSize
  * @see <a href="docs/Specs/domain-model/domain-model-spec.md">Domain Model spec §3.10</a>
  */
-@Serializable(with = PageSettingsSerializer::class)
+@Serializable(with = PageSettings.Serializer::class)
 data class PageSettings(
     val pageSize: PageSize = PageSize.A4,
     val margins: PageMargins = PageMargins.DEFAULT_40MM
@@ -113,7 +113,7 @@ data class PageSettings(
 
         /**
          * 구세대(wire 2.6 이하) `pageSize`/`margins`/`orientation` 3필드를 실효 치수 모델로
-         * 정규화한다 — [PageSettingsSerializer.deserialize] 의 유일 호출부.
+         * 정규화한다 — [Serializer.deserialize] 의 유일 호출부.
          *
          * [legacyOrientation] 이 `"Landscape"` 이고 [pageSize] 가 아직 wide 가 아닐 때만
          * [PageSize.transposed] 로 얻은 목표 치수와 [PageMargins.clampedTo] 로 그 치수에
@@ -137,6 +137,38 @@ data class PageSettings(
             } else {
                 PageSettings(pageSize = target, margins = margins.clampedTo(target))
             }
+        }
+    }
+
+    /**
+     * [PageSettings] 의 커스텀 [KSerializer] — 구세대 wire 의 `orientation` 키를 흡수해 실효
+     * 치수 모델로 정규화하는 유일 지점이다.
+     *
+     * `ignoreUnknownKeys = true` 는 decode 시점에 미지 키를 버리므로, decode 후 traversal 로는
+     * 구세대 `orientation` 값을 읽을 수 없다 — 타입 단위 serializer 만이 그 값을 볼 수 있다.
+     * [Page.pageSettings] 를 갖는 모든 컨테이너(PermanentPage / EphemeralPage)가 같은
+     * decoder 경로를 지나므로, 페이지 단위가 아니라 타입 단위로 마이그레이션이 적용된다
+     * (I-EP2 자동 보존).
+     *
+     * @see PageSettings.fromWire
+     */
+    internal object Serializer : KSerializer<PageSettings> {
+        override val descriptor: SerialDescriptor = PageSettingsWire.serializer().descriptor
+
+        override fun serialize(encoder: Encoder, value: PageSettings) {
+            encoder.encodeSerializableValue(
+                PageSettingsWire.serializer(),
+                PageSettingsWire(pageSize = value.pageSize, margins = value.margins)
+            )
+        }
+
+        override fun deserialize(decoder: Decoder): PageSettings {
+            val wire = decoder.decodeSerializableValue(PageSettingsWire.serializer())
+            return PageSettings.fromWire(
+                pageSize = wire.pageSize,
+                margins = wire.margins,
+                legacyOrientation = wire.orientation
+            )
         }
     }
 }
@@ -318,34 +350,3 @@ private class PageSettingsWire(
     val orientation: String? = null
 )
 
-/**
- * [PageSettings] 의 커스텀 [KSerializer] — 구세대 wire 의 `orientation` 키를 흡수해 실효
- * 치수 모델로 정규화하는 유일 지점이다.
- *
- * `ignoreUnknownKeys = true` 는 decode 시점에 미지 키를 버리므로, decode 후 traversal 로는
- * 구세대 `orientation` 값을 읽을 수 없다 — 타입 단위 serializer 만이 그 값을 볼 수 있다.
- * [Page.pageSettings] 를 갖는 모든 컨테이너(PermanentPage / EphemeralPage)가 같은
- * decoder 경로를 지나므로, 페이지 단위가 아니라 타입 단위로 마이그레이션이 적용된다
- * (I-EP2 자동 보존).
- *
- * @see PageSettings.fromWire
- */
-internal object PageSettingsSerializer : KSerializer<PageSettings> {
-    override val descriptor: SerialDescriptor = PageSettingsWire.serializer().descriptor
-
-    override fun serialize(encoder: Encoder, value: PageSettings) {
-        encoder.encodeSerializableValue(
-            PageSettingsWire.serializer(),
-            PageSettingsWire(pageSize = value.pageSize, margins = value.margins)
-        )
-    }
-
-    override fun deserialize(decoder: Decoder): PageSettings {
-        val wire = decoder.decodeSerializableValue(PageSettingsWire.serializer())
-        return PageSettings.fromWire(
-            pageSize = wire.pageSize,
-            margins = wire.margins,
-            legacyOrientation = wire.orientation
-        )
-    }
-}

@@ -1,15 +1,12 @@
 package com.starpiece.typen.domain.editor.engine
 
 import com.starpiece.typen.core.document.RunSplitBoundary
-import com.starpiece.typen.core.document.findRunIndexAtOffset
 import com.starpiece.typen.core.document.model.FormulaPiece
 import com.starpiece.typen.core.document.model.Paragraph
 import com.starpiece.typen.core.document.model.ParagraphId
 import com.starpiece.typen.core.document.model.Run
 import com.starpiece.typen.core.document.model.RunId
 import com.starpiece.typen.core.document.model.TextFormat
-import com.starpiece.typen.core.document.model.textLength
-import com.starpiece.typen.core.document.splitRunsAtCharOffset
 import com.starpiece.typen.domain.editor.TextFormatPatch
 
 /**
@@ -28,7 +25,7 @@ internal object ParagraphRunEdits {
      *    legacy 문단에서만 이 경로에 도달한다).
      * 2. charOffset 이 속한 Run 검색 — Run 의 누적 char offset 으로 식별.
      * 3. 식별된 Run 안 local offset 위치에 [text] 삽입 — Run.format 보존.
-     * 4. 착지 Run 은 [findRunIndexAtOffset] (editor Spec §20.2 F · editor Spec §20.6 착지) 로 정한다 —
+     * 4. 착지 Run 은 [Paragraph.findRunIndexAtOffset] (editor Spec §20.2 F · editor Spec §20.6 착지) 로 정한다 —
      *    경계에서는 직전 Run, 선두 carrier 는 offset 0 에서 자연 착지한다. carrier 예외
      *    분기는 두지 않는다 — 경계 정책이 이미 그 형상을 포섭한다.
      * 5. 삽입 결과에서 text 가 빈 Run(carrier) 을 전량 제거한다.
@@ -443,7 +440,7 @@ internal object ParagraphRunEdits {
      *
      * # Run 분할 정책
      *
-     * Run 분할은 레이아웃 엔진의 문단 범위 추출과 같은 공용 산식 [splitRunsAtCharOffset] 이 맡는다
+     * Run 분할은 레이아웃 엔진의 문단 범위 추출과 같은 공용 산식 [Paragraph.splitRunsAtCharOffset] 이 맡는다
      * — Run 경계와 정확히 일치하면 그 Run 은 한 쪽에 통째로(RunId 보존), Run 중간이면 두 Run 으로
      * 나누고 새 RunId 2 개를 발급한다(Paragraph.init 의 I-PA2 유일성).
      *
@@ -479,7 +476,7 @@ internal object ParagraphRunEdits {
                 "(paragraph=${paragraph.id.raw})"
         }
 
-        val (leftRuns, rightRuns) = splitRunsAtCharOffset(paragraph.runs, charOffset, RunSplitBoundary.CodeUnit)
+        val (leftRuns, rightRuns) = Paragraph.splitRunsAtCharOffset(paragraph.runs, charOffset, RunSplitBoundary.CodeUnit)
 
         val leftPart = Paragraph(
             id = paragraph.id,

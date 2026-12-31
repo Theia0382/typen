@@ -20,10 +20,8 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.starpiece.typen.application.viewmodel.element.BundleMovePreview
 import com.starpiece.typen.application.viewmodel.element.BundleSelection
-import com.starpiece.typen.core.document.findPage
 import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.core.document.inCompositionOrder
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.ElementId
 import com.starpiece.typen.core.document.model.ImageElement
@@ -32,8 +30,6 @@ import com.starpiece.typen.core.document.model.PageId
 import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.core.document.model.ShapeElement
 import com.starpiece.typen.core.document.model.StrokeElement
-import com.starpiece.typen.core.document.model.inkBoundsEmu
-import com.starpiece.typen.core.document.model.unionInkBoundsEmu
 import com.starpiece.typen.core.layout.model.PointPx
 import com.starpiece.typen.core.layout.pageLocalRectToContentPx
 import com.starpiece.typen.core.layout.pageLocalToContentPx
@@ -101,7 +97,7 @@ internal fun bundleDisplay(document: Document, selection: BundleSelection?, move
     selection ?: return null
     val wanted = selection.elementIds.toSet()
     val elements = (document.findPage(selection.ownerPageId) as? PermanentPage)?.overlays
-        ?.inCompositionOrder()
+        ?.let { PageElement.inCompositionOrder(it) }
         ?.filter { it.id in wanted }
         .orEmpty()
     if (elements.isEmpty()) return null
@@ -190,7 +186,7 @@ internal fun LassoSelectionLayer(
         val d = display ?: return@Box
         val glowCache = remember { RevealGlowPathCache() }
         val sourceOrigin = inputCoordinateResolver.pageOriginContentPx(document, d.pageId, dpi) ?: return@Box
-        val inkBounds = remember(d) { d.elements.unionInkBoundsEmu() }
+        val inkBounds = remember(d) { PageElement.unionInkBoundsEmu(d.elements) }
         val translation: GraphicsLayerScope.() -> Unit = {
             val preview = movePreview()
             val owner = ownerOrigin
@@ -277,7 +273,7 @@ internal fun drawBundleBodies(
 /**
  * 멈춘 묶음 선택에서 고른 획의 소유 페이지 밖 몫만 그린다 — 페이지 안 몫은 문서 렌더가 이미 그리므로 [pageRectEmu] 를 [dpi] 로
  * 바꾼 page-local 사각형(문서 커밋 렌더와 같은 산출점 [toMediaRectF])의 밖으로만 clip 한다(두 번 그리면 형광펜 같은 반투명 잉크가
- * 진해진다). 잉크 경계([inkBoundsEmu])가 페이지 사각형 안인 획은 그리지 않는다. 도형 · 이미지는 페이지 밖에 걸칠 수 없어 그리지
+ * 진해진다). 잉크 경계([PageElement.inkBoundsEmu])가 페이지 사각형 안인 획은 그리지 않는다. 도형 · 이미지는 페이지 밖에 걸칠 수 없어 그리지
  * 않는다. 페이지 밖에 걸친 획이 없으면 canvas 를 건드리지 않는다. 포괄 갈래가 없어 새 [PageElement] 종류는 이 분기에서 처분을
  * 정해야 컴파일된다.
  *

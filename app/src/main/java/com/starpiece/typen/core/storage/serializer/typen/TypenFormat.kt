@@ -1,15 +1,15 @@
 package com.starpiece.typen.core.storage.serializer.typen
 
 import com.starpiece.typen.core.document.format.TypenFileType
-import com.starpiece.typen.core.document.format.TypenMedia
 import com.starpiece.typen.core.document.version.TypenFormatVersion
+import com.starpiece.typen.core.document.body.BodyKey
 
 /**
  * .typen 파일 형식 상수 정의 (SSoT).
  *
  * Typen 독자 파일 형식(.typen)의 식별자, MIME 타입, ZIP entry 명명 규칙,
  * 체크섬 알고리즘 등을 정의합니다. 확장자 · MIME 타입 · media 항목 접두는 domain 의 형식 정의
- * ([TypenFileType] · [TypenMedia])를 가리킵니다(값의 정의는 그곳).
+ * ([TypenFileType] · [BodyKey.MEDIA_DIRECTORY_PREFIX])를 가리킵니다(값의 정의는 그곳).
  *
  * .typen은 ZIP 컨테이너 기반의 파일 형식으로, EPUB과 유사하게 첫 항목 `mimetype`(STORED)과 마지막 항목 `manifest.json` 사이에
  * 구조 `document.json` 과 원본 · LOD 항목을 둔다. 현행 형식(3.x 판 컨테이너)의 항목 구성 · 순서 · 압축은
@@ -52,8 +52,8 @@ object TypenFormat {
     /** document.json entry 이름 (도메인 직렬화 결과) */
     const val DOCUMENT_ENTRY_NAME: String = "document.json"
 
-    /** 미디어 디렉토리 prefix (반드시 trailing slash 포함) — 값의 정의는 [TypenMedia.DIRECTORY_PREFIX]. */
-    const val MEDIA_DIRECTORY_PREFIX: String = TypenMedia.DIRECTORY_PREFIX
+    /** 미디어 디렉토리 prefix (반드시 trailing slash 포함) — 값의 정의는 [BodyKey.MEDIA_DIRECTORY_PREFIX]. */
+    const val MEDIA_DIRECTORY_PREFIX: String = BodyKey.MEDIA_DIRECTORY_PREFIX
 
     // ─────────── manifest.json 식별자 ───────────
 

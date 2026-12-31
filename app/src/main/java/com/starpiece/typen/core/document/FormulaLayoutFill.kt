@@ -6,7 +6,6 @@ import com.starpiece.typen.core.document.formula.FormulaTypesetResult
 import com.starpiece.typen.core.document.formula.FormulaTypesetter
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.FormulaPiece
-import com.starpiece.typen.core.document.model.Paragraph
 import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.core.document.model.Run
 import com.starpiece.typen.core.document.model.TextFlow
@@ -24,7 +23,7 @@ import com.starpiece.typen.core.document.model.TextFlow
  * 바뀐 수식이 없는 문단 · 페이지 · 문서는 같은 인스턴스를 그대로 돌려준다. overlay element 는 언제나 같은 인스턴스로 옮긴다 —
  * 획 · 이미지 element 의 원본 키가 인스턴스 정체성이라 새로 만들면 열린 문서의 본문 저장소에서 찾지 못한다.
  */
-object FormulaLayoutFill {
+interface FormulaLayoutFill {
 
     /**
      * 결과가 없거나 무효인 수식을 조판해 채운 문서 — 수식이 없거나 모두 유효하면 [document] 그대로.
@@ -35,19 +34,52 @@ object FormulaLayoutFill {
      * @param beforeEach 수식 하나를 조판하기 전마다 부른다 — 호출자의 취소 확인 자리(던지면 그대로 전파)
      * @throws InterruptedException 조판을 기다리는 중 호출 스레드가 인터럽트된 경우(포트 계약)
      */
-    fun fillInvalid(
-        document: Document,
-        typesetter: FormulaTypesetter,
+    fun fillInvalid(document: Document, fonts: FormulaFontIdentity, beforeEach: () -> Unit = {}): Document
+
+    /**
+     * 수식 Run [run] 을 그 Run 의 글자 크기로 다시 조판한 Run — 성공이면 결과 교체, 실패면 결과 없음. 텍스트 Run 은 그대로.
+     *
+     * 결과 없는 수식이 다시 실패하면(결과 없음 → 결과 없음) [run] 을 그대로 돌려준다 — 바뀐 것이 없는 Run 을 새로 만들어
+     * 문단 · 페이지 · 문서 인스턴스를 바꾸지 않는다.
+     *
+     * @throws InterruptedException 조판을 기다리는 중 호출 스레드가 인터럽트된 경우(포트 계약)
+     */
+    fun retypeset(run: Run): Run
+
+    /**
+     * 글자 크기 [fontSizeHalfPoints] 에서 결과가 유효한 [piece] — 유효하면 [piece] 그대로, 결과가 없거나 무효면 그 크기로 조판한
+     * 조각(실패면 결과 없음). 결과 없는 조각이 다시 실패하면 [piece] 그대로다.
+     *
+     * 유효 판정은 [com.starpiece.typen.core.document.model.FormulaPiece.validLayout] 이고 [fonts] 의 폰트 digest 는 결과가 있을
+     * 때만 읽는다. 문서 채움([fillInvalid])과 붙여넣기 준비의 조각 채움이 이 판정 · 조판을 함께 쓴다. 레이아웃 · 편집 명령 안에서
+     * 부르지 않는다(작업 스레드).
+     *
+     * @param beforeTypeset 조판하기 직전에 부른다 — 호출자의 취소 확인 자리(던지면 그대로 전파)
+     * @throws InterruptedException 조판을 기다리는 중 호출 스레드가 인터럽트된 경우(포트 계약)
+     */
+    fun filledPiece(
+        piece: FormulaPiece,
+        fontSizeHalfPoints: Int,
         fonts: FormulaFontIdentity,
-        beforeEach: () -> Unit = {},
-    ): Document {
+        beforeTypeset: () -> Unit = {},
+    ): FormulaPiece
+
+    companion object {
+        /** [typesetter] 로 조판하는 채움. */
+        fun create(typesetter: FormulaTypesetter): FormulaLayoutFill = TypesettingFormulaLayoutFill(typesetter)
+    }
+}
+
+private class TypesettingFormulaLayoutFill(private val typesetter: FormulaTypesetter) : FormulaLayoutFill {
+
+    override fun fillInvalid(document: Document, fonts: FormulaFontIdentity, beforeEach: () -> Unit): Document {
         var changed = false
         val pages = document.pages.map { page ->
             if (page !is PermanentPage) return@map page
             val paragraphs = page.flow.paragraphs.map { paragraph ->
-                fillParagraph(paragraph) { run ->
-                    val piece = run.formula ?: return@fillParagraph run
-                    val filled = filledPiece(piece, run.format.fontSize, typesetter, fonts, beforeEach)
+                paragraph.mapRuns { run ->
+                    val piece = run.formula ?: return@mapRuns run
+                    val filled = filledPiece(piece, run.format.fontSize, fonts, beforeEach)
                     if (filled === piece) run else run.withFormula(filled)
                 }
             }
@@ -64,60 +96,28 @@ object FormulaLayoutFill {
         return if (changed) Document(id = document.id, pages = pages, metadata = document.metadata) else document
     }
 
-    /**
-     * 수식 Run [run] 을 그 Run 의 글자 크기로 다시 조판한 Run — 성공이면 결과 교체, 실패면 결과 없음. 텍스트 Run 은 그대로.
-     *
-     * 결과 없는 수식이 다시 실패하면(결과 없음 → 결과 없음) [run] 을 그대로 돌려준다 — 바뀐 것이 없는 Run 을 새로 만들어
-     * 문단 · 페이지 · 문서 인스턴스를 바꾸지 않는다.
-     *
-     * @throws InterruptedException 조판을 기다리는 중 호출 스레드가 인터럽트된 경우(포트 계약)
-     */
-    fun retypeset(run: Run, typesetter: FormulaTypesetter): Run {
+    override fun retypeset(run: Run): Run {
         val piece = run.formula ?: return run
-        val typeset = typesetPiece(piece, run.format.fontSize, typesetter)
+        val typeset = typesetPiece(piece, run.format.fontSize)
         return if (typeset === piece) run else run.withFormula(typeset)
     }
 
-    /**
-     * 글자 크기 [fontSizeHalfPoints] 에서 결과가 유효한 [piece] — 유효하면 [piece] 그대로, 결과가 없거나 무효면 그 크기로 조판한
-     * 조각(실패면 결과 없음). 결과 없는 조각이 다시 실패하면 [piece] 그대로다.
-     *
-     * 유효 판정은 [com.starpiece.typen.core.document.model.FormulaPiece.validLayout] 이고 [fonts] 의 폰트 digest 는 결과가 있을
-     * 때만 읽는다. 문서 채움([fillInvalid])과 붙여넣기 준비의 조각 채움이 이 판정 · 조판을 함께 쓴다. 레이아웃 · 편집 명령 안에서
-     * 부르지 않는다(작업 스레드).
-     *
-     * @param beforeTypeset 조판하기 직전에 부른다 — 호출자의 취소 확인 자리(던지면 그대로 전파)
-     * @throws InterruptedException 조판을 기다리는 중 호출 스레드가 인터럽트된 경우(포트 계약)
-     */
-    fun filledPiece(
+    override fun filledPiece(
         piece: FormulaPiece,
         fontSizeHalfPoints: Int,
-        typesetter: FormulaTypesetter,
         fonts: FormulaFontIdentity,
-        beforeTypeset: () -> Unit = {},
+        beforeTypeset: () -> Unit,
     ): FormulaPiece {
         if (piece.validLayout(fontSizeHalfPoints) { fonts.fontDigest } != null) return piece
         beforeTypeset()
-        return typesetPiece(piece, fontSizeHalfPoints, typesetter)
+        return typesetPiece(piece, fontSizeHalfPoints)
     }
 
     /** [piece] 를 [fontSizeHalfPoints] 로 조판한 조각 — 성공이면 결과 교체, 실패면 결과 없음. 결과 없는 조각이 다시 실패하면 [piece] 그대로. */
-    private fun typesetPiece(piece: FormulaPiece, fontSizeHalfPoints: Int, typesetter: FormulaTypesetter): FormulaPiece {
+    private fun typesetPiece(piece: FormulaPiece, fontSizeHalfPoints: Int): FormulaPiece {
         val result = typesetter.typeset(FormulaRequest(piece.source, piece.display, fontSizeHalfPoints))
         val layout = (result as? FormulaTypesetResult.Success)?.layout
         if (layout == null && piece.layout == null) return piece
         return piece.withLayout(layout)
-    }
-
-    /** 문서 안에 수식 Run 이 하나라도 있는가. */
-    fun containsFormula(document: Document): Boolean = document.pages.any { page ->
-        page is PermanentPage && page.flow.paragraphs.any { paragraph -> paragraph.runs.any { it.isFormula } }
-    }
-
-    /** [paragraph] 의 Run 마다 [transform] 을 적용한 문단 — 바뀐 Run 이 없으면 [paragraph] 그대로. */
-    inline fun fillParagraph(paragraph: Paragraph, transform: (Run) -> Run): Paragraph {
-        var changed = false
-        val runs = paragraph.runs.map { run -> transform(run).also { if (it !== run) changed = true } }
-        return if (changed) Paragraph(id = paragraph.id, format = paragraph.format, runs = runs) else paragraph
     }
 }

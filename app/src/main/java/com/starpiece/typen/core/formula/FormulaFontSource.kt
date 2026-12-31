@@ -1,7 +1,6 @@
 package com.starpiece.typen.core.formula
 
 import android.content.res.AssetManager
-import com.starpiece.typen.core.document.formula.FormulaDigests
 import com.starpiece.typen.core.document.formula.FormulaFontIdentity
 import com.starpiece.typen.core.typography.FontResolver
 
@@ -18,7 +17,7 @@ interface FormulaFontSource : FormulaFontIdentity {
     companion object {
         /** [FormulaFontSource.fontDigest] 의 정의 — 구현은 이 함수로 계산한다. */
         fun digestOf(mathFontBytes: ByteArray, textFontBytes: ByteArray): String =
-            FormulaDigests.sha256Hex(mathFontBytes, textFontBytes)
+            FormulaFontIdentity.sha256Hex(mathFontBytes, textFontBytes)
     }
 }
 

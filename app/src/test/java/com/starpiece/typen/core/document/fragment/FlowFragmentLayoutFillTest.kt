@@ -2,7 +2,6 @@ package com.starpiece.typen.core.document.fragment
 
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.core.document.formula.FormulaDiagnostic
-import com.starpiece.typen.core.document.formula.FormulaDigests
 import com.starpiece.typen.core.document.formula.FormulaDisplay
 import com.starpiece.typen.core.document.formula.FormulaFailureKind
 import com.starpiece.typen.core.document.formula.FormulaFontIdentity
@@ -14,6 +13,7 @@ import com.starpiece.typen.core.document.formula.FormulaTypesetter
 import com.starpiece.typen.core.document.model.FormulaPiece
 import com.starpiece.typen.core.document.model.TextFormat
 import org.junit.Test
+import com.starpiece.typen.core.document.FormulaLayoutFill
 
 /**
  * [FlowFragmentLayoutFill] — 붙여넣기 준비의 조각 결과 채움.
@@ -60,7 +60,7 @@ class FlowFragmentLayoutFillTest {
             )
         )
 
-        val filled = FlowFragmentLayoutFill.fillInvalid(fragment, typesetter, Fonts("font-now"))
+        val filled = FlowFragmentLayoutFill(FormulaLayoutFill.create(typesetter)).fillInvalid(fragment, Fonts("font-now"))
 
         assertThat(filled).isSameInstanceAs(fragment)
         assertThat(typesetter.requests).isEmpty()
@@ -80,7 +80,7 @@ class FlowFragmentLayoutFillTest {
             )
         )
 
-        val filled = FlowFragmentLayoutFill.fillInvalid(fragment, typesetter, Fonts("font-now"))
+        val filled = FlowFragmentLayoutFill(FormulaLayoutFill.create(typesetter)).fillInvalid(fragment, Fonts("font-now"))
 
         assertThat(typesetter.requests).containsExactly(
             FormulaRequest("x", FormulaDisplay.INLINE, 40),
@@ -98,7 +98,7 @@ class FlowFragmentLayoutFillTest {
         val typesetter = RecordingTypesetter(fail = true)
         val fragment = FlowFragment(listOf(FragmentParagraph.Inline(listOf(FragmentPiece.Formula(inlinePiece("x", null), small)))))
 
-        val filled = FlowFragmentLayoutFill.fillInvalid(fragment, typesetter, Fonts("font-now"))
+        val filled = FlowFragmentLayoutFill(FormulaLayoutFill.create(typesetter)).fillInvalid(fragment, Fonts("font-now"))
 
         assertThat(typesetter.requests).hasSize(1)
         assertThat(filled).isSameInstanceAs(fragment)
@@ -110,7 +110,7 @@ class FlowFragmentLayoutFillTest {
             ascent = 500,
             descent = 100,
             items = emptyList(),
-            key = FormulaLayoutKey(FormulaDigests.sourceDigest(source), display, size, fontDigest, "typst 0.15.1"),
+            key = FormulaLayoutKey(FormulaPiece.sourceDigest(source), display, size, fontDigest, "typst 0.15.1"),
         )
     }
 }

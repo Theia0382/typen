@@ -3,7 +3,6 @@ package com.starpiece.typen.core.rendering
 import android.graphics.Path
 import android.graphics.RectF
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.body.StrokePoints
 import com.starpiece.typen.core.document.stroke.PenType
 import com.starpiece.typen.core.document.stroke.StrokePoint
 import com.starpiece.typen.core.testing.BaseTest
@@ -11,6 +10,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
+import com.starpiece.typen.core.document.body.StrokePointSource
 
 /**
  * 수정 가드 — 작은 필압 펜 획의 "점으로 그릴 만큼 작은가" 판정이 획의 위치에 의존하지 않는다.
@@ -37,7 +37,7 @@ class StrokePathGeneratorPositionInvarianceTest : BaseTest() {
         val points = xPx.mapIndexed { i, x ->
             StrokePoint(x = x * EMU_PER_PX, y = yPx * EMU_PER_PX, pressure = 1f, timestamp = i.toLong())
         }
-        val path = generator.generateOutlinePath(StrokePoints.ofAbsolute(points), PenType.PRESSURE_PEN, 20f, Path())
+        val path = generator.generateOutlinePath(StrokePointSource.ofAbsolute(points), PenType.PRESSURE_PEN, 20f, Path())
         return RectF().also { path.computeBounds(it, true) }
     }
 

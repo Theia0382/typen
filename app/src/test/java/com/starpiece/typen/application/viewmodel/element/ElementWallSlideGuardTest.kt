@@ -10,8 +10,6 @@ import com.starpiece.typen.core.document.model.PageId
 import com.starpiece.typen.core.document.model.PageSettings
 import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.core.document.model.ShapeElement
-import com.starpiece.typen.core.document.model.displayBoundsEmu
-import com.starpiece.typen.core.document.model.inkBoundsEmu
 import com.starpiece.typen.core.document.image.ImageCrop
 import com.starpiece.typen.core.document.image.ImageStyle
 import com.starpiece.typen.core.document.geometry.ElementTransform

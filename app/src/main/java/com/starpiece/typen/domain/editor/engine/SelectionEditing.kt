@@ -1,17 +1,11 @@
 package com.starpiece.typen.domain.editor.engine
 
-import com.starpiece.typen.core.document.findOwningPermanentPage
-import com.starpiece.typen.core.document.findParagraph
-import com.starpiece.typen.core.document.flowSegmentsBetween
 import com.starpiece.typen.core.document.fragment.FlowFragment
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.PageId
 import com.starpiece.typen.core.document.model.Paragraph
 import com.starpiece.typen.core.document.model.ParagraphId
 import com.starpiece.typen.core.document.model.TextFlow
-import com.starpiece.typen.core.document.model.textLength
-import com.starpiece.typen.core.document.isFormulaCharAt
-import com.starpiece.typen.core.document.plainText
 import com.starpiece.typen.core.layout.LayoutEngine
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.EditorCommand
@@ -303,7 +297,7 @@ internal class SelectionEditing(
      * 시작 흐름의 구간이 비어 버려지면(시작점이 그 흐름 끝) 정렬된 시작점이다.
      *
      * 끝점 해상은 [orderSelectionEndpoints] 의 non-null 반환에 기대지 않고 본 함수가 각각
-     * [findOwningPermanentPage] 로 명시 검사한다 — 정렬 helper 의 동일 문단 단축 갈래는 owner
+     * [Document.findOwningPermanentPage] 로 명시 검사한다 — 정렬 helper 의 동일 문단 단축 갈래는 owner
      * 해상을 하지 않고도 non-null 을 돌리므로, 그 값을 그대로 `!!` 하면 파괴 연산이 dispatch
      * 코루틴으로 NPE 를 새게 한다.
      */

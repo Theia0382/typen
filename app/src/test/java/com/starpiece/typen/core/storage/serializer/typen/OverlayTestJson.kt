@@ -1,6 +1,5 @@
 package com.starpiece.typen.core.storage.serializer.typen
 
-import com.starpiece.typen.core.document.body.BodyKeys
 import com.starpiece.typen.core.document.body.BodyLookup
 import com.starpiece.typen.core.document.model.PageElement
 import com.starpiece.typen.core.document.testing.TestBodies
@@ -9,6 +8,8 @@ import com.starpiece.typen.core.storage.testing.Typen27TestWriter
 import kotlinx.serialization.ContextualSerializer
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.Json
+import com.starpiece.typen.core.document.body.BodyKeyInterner
+import com.starpiece.typen.core.document.body.StrokeLodFactory
 
 /*
  * overlay element 하나의 `document.json` 형상을 테스트에서 쓰고 읽는 도우미 — 생산 `document.json` 쓰기 · 읽기 Json
@@ -28,7 +29,8 @@ internal fun testOverlayReadJson(entries: Map<String, ByteArray> = emptyMap()): 
     TypenDocumentSerializer.documentReadJson(
         TypenDocumentSerializer.createDefaultJson(),
         entries,
-        BodyKeys.interner(),
+        BodyKeyInterner.create(),
         TestBodies.store,
         TestImageLodEncoder,
+        StrokeLodFactory.create(),
     )

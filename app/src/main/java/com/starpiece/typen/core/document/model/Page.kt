@@ -1,6 +1,7 @@
 package com.starpiece.typen.core.document.model
 
 import kotlinx.serialization.Serializable
+import com.starpiece.typen.core.document.body.BodyKey
 
 /**
  * 페이지 (Page) — Page-First Domain Model 의 최상위 분류.
@@ -53,4 +54,30 @@ sealed class Page {
     abstract val id: PageId
     abstract val pageSettings: PageSettings
     abstract val overlays: List<PageElement>
+
+    companion object {
+        /**
+         * [pageId] 의 1-based 평탄 페이지 번호 사상 산식 — 이 계산의 유일한 소유자다. `EphemeralPage` 포함 [pages] 순서상
+         * 위치 + 1이며, 없으면 `null`(엄격 — clamp·직전값 대체 없음).
+         *
+         * 페이지 목록만 가진 쪽(현재 쪽 번호를 표시하는 화면)이 부른다. 문서를 가진 쪽은 [Document.pageNumberOf] 를 쓴다.
+         * 산식을 다른 곳에서 다시 만들지 않는다.
+         */
+        fun pageNumberOf(pages: List<Page>, pageId: PageId): Int? =
+            pages.indexOfFirst { it.id == pageId }.takeIf { it >= 0 }?.plus(1)
+    }
+
+    /** 이 페이지 overlay 의 획 · 이미지 원본 키 — [Document.bodyKeys] 와 같은 규칙의 페이지 하나 몫. */
+    fun bodyKeys(): Set<BodyKey> {
+        val keys = HashSet<BodyKey>()
+        for (element in overlays) {
+            when (element) {
+                is StrokeElement -> keys += element.body
+                is ImageElement -> keys += element.body
+                // 원본을 문서 값 밖에 두지 않는 종류.
+                is ShapeElement -> Unit
+            }
+        }
+        return keys
+    }
 }

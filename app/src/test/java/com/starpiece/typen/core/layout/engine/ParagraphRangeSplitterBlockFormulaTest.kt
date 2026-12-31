@@ -10,7 +10,6 @@ import com.starpiece.typen.core.document.model.ParagraphId
 import com.starpiece.typen.core.document.model.Run
 import com.starpiece.typen.core.document.model.RunId
 import com.starpiece.typen.core.document.model.TextFormat
-import com.starpiece.typen.core.document.model.isBlockFormula
 import org.junit.Test
 
 /** 레이아웃 조각이 블록 수식 문단을 잘라도 문단 불변식 I-PA4(블록 수식 Run 은 문단에 혼자 있다)를 깨지 않는다(ADR-0288). */

@@ -11,7 +11,6 @@ import com.starpiece.typen.core.document.formula.FormulaLayoutKey
 import com.starpiece.typen.core.document.formula.FormulaPaint
 import com.starpiece.typen.core.document.formula.FormulaStroke
 import com.starpiece.typen.core.document.formula.FormulaTransform
-import com.starpiece.typen.core.document.formula.MAX_GROUP_DEPTH
 import com.starpiece.typen.core.document.fragment.FlowFragment
 import com.starpiece.typen.core.document.fragment.FragmentParagraph
 import com.starpiece.typen.core.document.fragment.FragmentPiece
@@ -102,8 +101,8 @@ class JsonFlowFragmentCodecTest {
 
     @Test
     fun `형상 검사에 어긋난 결과만 버리고 수식은 남긴다`() {
-        val tooDeep = codec.decode(codec.encode(inlineFormula(layoutOf(nested(MAX_GROUP_DEPTH + 1)))))!!.singleFormula()
-        val atLimit = codec.decode(codec.encode(inlineFormula(layoutOf(nested(MAX_GROUP_DEPTH)))))!!.singleFormula()
+        val tooDeep = codec.decode(codec.encode(inlineFormula(layoutOf(nested(FormulaLayout.MAX_GROUP_DEPTH + 1)))))!!.singleFormula()
+        val atLimit = codec.decode(codec.encode(inlineFormula(layoutOf(nested(FormulaLayout.MAX_GROUP_DEPTH)))))!!.singleFormula()
         val negativeStroke = codec.decode(codec.encode(inlineFormula(layoutOf(strokedLine(thickness = -1)))))!!.singleFormula()
 
         assertThat(tooDeep.formula.source).isEqualTo("x")

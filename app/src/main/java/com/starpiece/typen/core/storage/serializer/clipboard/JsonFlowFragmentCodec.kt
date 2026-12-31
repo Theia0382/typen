@@ -1,6 +1,5 @@
 package com.starpiece.typen.core.storage.serializer.clipboard
 
-import com.starpiece.typen.core.document.formula.isWellFormed
 import com.starpiece.typen.core.document.fragment.FlowFragment
 import com.starpiece.typen.core.document.fragment.FlowFragmentCodec
 import com.starpiece.typen.core.storage.serializer.typen.TypenDocumentSerializer

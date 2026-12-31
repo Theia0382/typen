@@ -1,6 +1,5 @@
 package com.starpiece.typen.data.library
 
-import com.starpiece.typen.core.document.body.bodyKeys
 import com.starpiece.typen.core.document.body.BodyOrigins
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.repository.OpenedDocument

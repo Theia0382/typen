@@ -9,14 +9,11 @@ import com.starpiece.typen.application.viewmodel.element.ElementTransformControl
 import com.starpiece.typen.application.viewmodel.element.ElementTransformMode
 import com.starpiece.typen.application.viewmodel.element.ShapeElementRebuilder
 import com.starpiece.typen.core.document.OverlayReorder
-import com.starpiece.typen.core.document.findPage
 import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.core.document.geometry.RectEMU
 import com.starpiece.typen.core.document.model.ElementId
 import com.starpiece.typen.core.document.model.PageId
 import com.starpiece.typen.core.document.model.ShapeElement
-import com.starpiece.typen.core.document.model.inkBoundsEmu
-import com.starpiece.typen.core.document.shape.LineInkExtent
 import com.starpiece.typen.core.document.shape.ShapeStyle
 import com.starpiece.typen.core.document.shape.ShapeType
 import com.starpiece.typen.core.layout.ElementPagePlacement
@@ -266,7 +263,7 @@ class ShapeViewModel(
      *
      * [currentEMU] 는 owner page-local 로 무clamp 사상한 포인터다(문서 밖 포인터도 연속 좌표). 끝점은
      * [ElementPagePlacement.drawingEndpoint] 가 정한다 — owner 페이지 사각형에 축별로 넣고, 그 점으로 잰 선 잉크
-     * 돌출량([LineInkExtent.shapeOutsetEmu] — 그리는 도형의 종류 · 스타일 · 기하)만큼 안쪽 사각형으로 한 번 더 축별로
+     * 돌출량([com.starpiece.typen.core.document.shape.LineStyle.shapeOutsetEmu] — 그리는 도형의 종류 · 스타일 · 기하)만큼 안쪽 사각형으로 한 번 더 축별로
      * 넣는다 — 그리는 도형의 선이 페이지 변에서 잘리지 않는다. 다각형의 모서리 각은 page clamp 뒤 · 돌출 clamp 전
      * 끝점의 기하로 재므로, clamp 로 각이 바뀌어 남는 몇 EMU 초과는 확정([commitShape])의 평행 이동이 들인다.
      * 끝점이 벽에 막히면 [drawingBoundaryBlock] 을 낸다. 페이지를 찾지 못하면 받은 값 그대로이고 막힘은 없다.
@@ -280,10 +277,9 @@ class ShapeViewModel(
             return
         }
         val endpoint = ElementPagePlacement.drawingEndpoint(currentEMU, page) { end ->
-            LineInkExtent.shapeOutsetEmu(
+            current.style.lineStyle.shapeOutsetEmu(
                 shapeType = current.shapeType,
                 vertices = current.shapeType.createGeometry(current.start, end).vertices,
-                line = current.style.lineStyle,
                 scale = 1f
             )
         }

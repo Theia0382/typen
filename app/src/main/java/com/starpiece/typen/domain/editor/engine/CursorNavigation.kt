@@ -1,8 +1,5 @@
 package com.starpiece.typen.domain.editor.engine
 
-import com.starpiece.typen.core.document.findNextNonEmptyFlowPermanentPage
-import com.starpiece.typen.core.document.findOwningPermanentPage
-import com.starpiece.typen.core.document.findPreviousNonEmptyFlowPermanentPage
 import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.PageId

@@ -194,7 +194,7 @@ class EditorInsetSingleCountGuardTest : BaseTest() {
         }
         val edgeModule = module {
             single<LibraryRepository> { FakeLibraryRepository(fakeItem) }
-            single<FormulaTypesetter> { UnavailableFormulaTypesetter }
+            single<FormulaTypesetter> { UnavailableFormulaTypesetter() }
             single<FileManager> { FakeFileManager() }
             single<DocumentSerializer> { FakeDocumentSerializer() }
             single<CoroutineScope>(named("applicationScope")) {

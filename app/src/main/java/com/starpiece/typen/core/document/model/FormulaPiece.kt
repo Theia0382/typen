@@ -1,9 +1,10 @@
 package com.starpiece.typen.core.document.model
 
-import com.starpiece.typen.core.document.formula.FormulaDigests
 import com.starpiece.typen.core.document.formula.FormulaDisplay
 import com.starpiece.typen.core.document.formula.FormulaLayout
 import kotlinx.serialization.Serializable
+import com.starpiece.typen.core.document.formula.FormulaFontIdentity
+import com.starpiece.typen.core.document.formula.FormulaLayoutKey
 
 /**
  * 수식 한 자리의 내용 — 수식 [Run] 이 담는다(ADR-0281).
@@ -25,8 +26,8 @@ data class FormulaPiece(
     val layout: FormulaLayout?,
 ) {
 
-    /** [source] 의 digest([FormulaDigests.sourceDigest]) — 인스턴스마다 처음 쓸 때 한 번 계산하고 저장하지 않는다. */
-    val sourceDigest: String by lazy { FormulaDigests.sourceDigest(source) }
+    /** [source] 의 digest([Companion.sourceDigest]) — 인스턴스마다 처음 쓸 때 한 번 계산하고 저장하지 않는다. */
+    val sourceDigest: String by lazy { Companion.sourceDigest(source) }
 
     /**
      * 글자 크기 [fontSizeHalfPoints] · 지금의 폰트 digest 에서 유효한 저장 결과 — 없거나 무효면 null.
@@ -69,5 +70,8 @@ data class FormulaPiece(
         const val PLACEHOLDER_MAX_CODE_POINTS = 32
 
         private val WHITESPACE_RUN = Regex("\\s+")
+
+        /** 수식 소스의 digest — UTF-8 바이트의 SHA-256([FormulaFontIdentity.sha256Hex], [FormulaLayoutKey.sourceDigest]). */
+        fun sourceDigest(source: String): String = FormulaFontIdentity.sha256Hex(source.toByteArray(Charsets.UTF_8))
     }
 }

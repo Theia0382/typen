@@ -1,13 +1,11 @@
 package com.starpiece.typen.core.formula
 
 import com.starpiece.typen.core.document.formula.FormulaDiagnostic
-import com.starpiece.typen.core.document.formula.FormulaDigests
 import com.starpiece.typen.core.document.formula.FormulaFailureKind
 import com.starpiece.typen.core.document.formula.FormulaLayoutKey
 import com.starpiece.typen.core.document.formula.FormulaRequest
 import com.starpiece.typen.core.document.formula.FormulaTypesetResult
 import com.starpiece.typen.core.document.formula.FormulaTypesetter
-import com.starpiece.typen.core.document.model.FontSizePresets
 import com.starpiece.typen.core.formula.engine.FormulaEngineBinding
 import com.starpiece.typen.core.formula.engine.FormulaRecordDecoder
 import com.starpiece.typen.core.formula.engine.TypstNative
@@ -21,6 +19,8 @@ import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicInteger
+import com.starpiece.typen.core.document.model.TextFormat
+import com.starpiece.typen.core.document.model.FormulaPiece
 
 /**
  * typst 엔진(네이티브 라이브러리)으로 수식을 조판하는 [FormulaTypesetter] 구현.
@@ -78,7 +78,7 @@ class TypstFormulaTypesetter internal constructor(
     private var blockedOn: Future<FormulaTypesetResult>? = null
 
     override fun typeset(request: FormulaRequest): FormulaTypesetResult {
-        val sourceDigest = FormulaDigests.sourceDigest(request.source)
+        val sourceDigest = FormulaPiece.sourceDigest(request.source)
         val worker: Worker
         val pending: Future<FormulaTypesetResult>
         synchronized(lock) {
@@ -201,7 +201,7 @@ class TypstFormulaTypesetter internal constructor(
                     handle,
                     request.source,
                     TypstNative.displayCode(request.display),
-                    FontSizePresets.fromHalfPoints(request.fontSizeHalfPoints).toDouble(),
+                    TextFormat.fontSizeFromHalfPoints(request.fontSizeHalfPoints).toDouble(),
                 )
                 val result = FormulaRecordDecoder.decode(record, key)
                 if (result is FormulaTypesetResult.Failure && result.kind == FormulaFailureKind.ENGINE_PANIC) {

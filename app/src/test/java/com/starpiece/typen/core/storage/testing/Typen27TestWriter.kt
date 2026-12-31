@@ -2,7 +2,6 @@ package com.starpiece.typen.core.storage.testing
 
 import com.starpiece.typen.core.document.body.BodyLookup
 import com.starpiece.typen.core.document.body.BodyUnavailableException
-import com.starpiece.typen.core.document.body.StrokePoints
 import com.starpiece.typen.core.document.exception.SerializationException
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.ImageElement
@@ -179,7 +178,7 @@ object Typen27TestWriter {
 
         private fun strokeWire(element: StrokeElement): StrokeWire {
             val body = bodies.peek(element.body) ?: throw BodyUnavailableException(element.body.raw)
-            val absolute = StrokePoints.of(body, element.origin)
+            val absolute = body.pointSource(element.origin)
             return StrokeWire(
                 id = element.id,
                 bounds = element.bounds,

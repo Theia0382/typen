@@ -5,22 +5,23 @@ import com.starpiece.typen.core.document.model.Run
 import com.starpiece.typen.core.document.model.RunId
 import com.starpiece.typen.core.document.model.TextFormat
 import org.junit.Test
+import com.starpiece.typen.core.document.model.Paragraph
 
 /**
- * [splitRunsAtCharOffset] · [adjustForSurrogatePair] — 편집 엔진의 문단 분할과 격상의 문단 범위 추출이
+ * [Paragraph.splitRunsAtCharOffset] · [Paragraph.adjustForSurrogatePair] — 편집 엔진의 문단 분할과 격상의 문단 범위 추출이
  * 함께 쓰는 Run 분할 산식의 단위 테스트.
  *
  * # 검증 매트릭스
  *
  * | 항목 | 대상 |
  * |------|------|
- * | Run 가로지름 시 새 RunId 발급 | [splitRunsAtCharOffset] |
- * | Run 경계 정렬 시 RunId 보존 | [splitRunsAtCharOffset] |
- * | charOffset == 0 (좌측 빈 list — 길이 > 0 인 Run 한정) | [splitRunsAtCharOffset] |
- * | charOffset == totalTextLength (우측 빈 list — zero-length Run 포함 항상 성립) | [splitRunsAtCharOffset] |
- * | 선두 · 말미 zero-length Run 의 좌측 귀속 | [splitRunsAtCharOffset] |
- * | 서로게이트 쌍 한가운데 분할 — 두 경계 정책의 차이 | [splitRunsAtCharOffset] + [RunSplitBoundary] |
- * | 서로게이트 쌍 보정 산식 | [adjustForSurrogatePair] |
+ * | Run 가로지름 시 새 RunId 발급 | [Paragraph.splitRunsAtCharOffset] |
+ * | Run 경계 정렬 시 RunId 보존 | [Paragraph.splitRunsAtCharOffset] |
+ * | charOffset == 0 (좌측 빈 list — 길이 > 0 인 Run 한정) | [Paragraph.splitRunsAtCharOffset] |
+ * | charOffset == totalTextLength (우측 빈 list — zero-length Run 포함 항상 성립) | [Paragraph.splitRunsAtCharOffset] |
+ * | 선두 · 말미 zero-length Run 의 좌측 귀속 | [Paragraph.splitRunsAtCharOffset] |
+ * | 서로게이트 쌍 한가운데 분할 — 두 경계 정책의 차이 | [Paragraph.splitRunsAtCharOffset] + [RunSplitBoundary] |
+ * | 서로게이트 쌍 보정 산식 | [Paragraph.adjustForSurrogatePair] |
  */
 class RunSplitTest {
 
@@ -39,7 +40,7 @@ class RunSplitTest {
         val secondRun = runWith("World")       // length 5
         val runs = listOf(firstRun, secondRun)
         // charOffset = 7 → Hello + Wo / rld
-        val (leftRuns, rightRuns) = splitRunsAtCharOffset(runs, 7, RunSplitBoundary.SurrogatePairSafe)
+        val (leftRuns, rightRuns) = Paragraph.splitRunsAtCharOffset(runs, 7, RunSplitBoundary.SurrogatePairSafe)
 
         assertThat(leftRuns).hasSize(2)
         // 첫 Run 은 완전히 좌측 — RunId 보존
@@ -67,7 +68,7 @@ class RunSplitTest {
         val secondRun = runWith("World")       // length 5
         val runs = listOf(firstRun, secondRun)
         // charOffset = 5 → 첫 Run 끝 + 두 번째 Run 시작 (정확히 boundary)
-        val (leftRuns, rightRuns) = splitRunsAtCharOffset(runs, 5, RunSplitBoundary.SurrogatePairSafe)
+        val (leftRuns, rightRuns) = Paragraph.splitRunsAtCharOffset(runs, 5, RunSplitBoundary.SurrogatePairSafe)
 
         assertThat(leftRuns).hasSize(1)
         assertThat(leftRuns[0]).isSameInstanceAs(firstRun)         // RunId 보존
@@ -81,7 +82,7 @@ class RunSplitTest {
         val firstRun = runWith("Hello")
         val secondRun = runWith("World")
         val runs = listOf(firstRun, secondRun)
-        val (leftRuns, rightRuns) = splitRunsAtCharOffset(runs, 0, RunSplitBoundary.SurrogatePairSafe)
+        val (leftRuns, rightRuns) = Paragraph.splitRunsAtCharOffset(runs, 0, RunSplitBoundary.SurrogatePairSafe)
 
         assertThat(leftRuns).isEmpty()
         assertThat(rightRuns).hasSize(2)
@@ -94,7 +95,7 @@ class RunSplitTest {
         val firstRun = runWith("Hello")
         val secondRun = runWith("World")
         val runs = listOf(firstRun, secondRun)
-        val (leftRuns, rightRuns) = splitRunsAtCharOffset(runs, 10, RunSplitBoundary.SurrogatePairSafe)   // totalLength
+        val (leftRuns, rightRuns) = Paragraph.splitRunsAtCharOffset(runs, 10, RunSplitBoundary.SurrogatePairSafe)   // totalLength
 
         assertThat(leftRuns).hasSize(2)
         assertThat(leftRuns[0]).isSameInstanceAs(firstRun)
@@ -115,7 +116,7 @@ class RunSplitTest {
         val emptyRun = runWith("")
         val helloRun = runWith("Hello")
         val runs = listOf(emptyRun, helloRun)
-        val (leftRuns, rightRuns) = splitRunsAtCharOffset(runs, 0, RunSplitBoundary.SurrogatePairSafe)
+        val (leftRuns, rightRuns) = Paragraph.splitRunsAtCharOffset(runs, 0, RunSplitBoundary.SurrogatePairSafe)
 
         assertThat(leftRuns).hasSize(1)
         assertThat(leftRuns[0]).isSameInstanceAs(emptyRun)
@@ -128,7 +129,7 @@ class RunSplitTest {
         val helloRun = runWith("Hello")
         val emptyRun = runWith("")
         val runs = listOf(helloRun, emptyRun)
-        val (leftRuns, rightRuns) = splitRunsAtCharOffset(runs, 5, RunSplitBoundary.SurrogatePairSafe)
+        val (leftRuns, rightRuns) = Paragraph.splitRunsAtCharOffset(runs, 5, RunSplitBoundary.SurrogatePairSafe)
 
         assertThat(leftRuns).hasSize(2)
         assertThat(leftRuns[0]).isSameInstanceAs(helloRun)
@@ -140,7 +141,7 @@ class RunSplitTest {
     fun `splitRunsAtCharOffset preserves Run format on split`() {
         val customFormat = TextFormat(bold = true)
         val originalRun = Run(id = RunId.generate(), text = "Hello", format = customFormat)
-        val (leftRuns, rightRuns) = splitRunsAtCharOffset(listOf(originalRun), 3, RunSplitBoundary.SurrogatePairSafe)
+        val (leftRuns, rightRuns) = Paragraph.splitRunsAtCharOffset(listOf(originalRun), 3, RunSplitBoundary.SurrogatePairSafe)
 
         assertThat(leftRuns).hasSize(1)
         assertThat(rightRuns).hasSize(1)
@@ -160,23 +161,23 @@ class RunSplitTest {
         // splitChar = 2 → 사이가 surrogate pair 한 가운데 → splitChar - 1 = 1 후퇴
         val text = "A😀B"
         assertThat(text.length).isEqualTo(4)        // A + high + low + B
-        val adjusted = adjustForSurrogatePair(text, 2)
+        val adjusted = Paragraph.adjustForSurrogatePair(text, 2)
         assertThat(adjusted).isEqualTo(1)
     }
 
     @Test
     fun `adjustForSurrogatePair returns splitChar unchanged for non-surrogate boundary`() {
         val text = "Hello"
-        assertThat(adjustForSurrogatePair(text, 3)).isEqualTo(3)
+        assertThat(Paragraph.adjustForSurrogatePair(text, 3)).isEqualTo(3)
     }
 
     @Test
     fun `adjustForSurrogatePair returns splitChar unchanged at boundaries`() {
         val text = "A😀B"
         // splitChar = 0 → boundary, 그대로
-        assertThat(adjustForSurrogatePair(text, 0)).isEqualTo(0)
+        assertThat(Paragraph.adjustForSurrogatePair(text, 0)).isEqualTo(0)
         // splitChar = text.length (4) → boundary, 그대로
-        assertThat(adjustForSurrogatePair(text, 4)).isEqualTo(4)
+        assertThat(Paragraph.adjustForSurrogatePair(text, 4)).isEqualTo(4)
     }
 
     @Test
@@ -186,7 +187,7 @@ class RunSplitTest {
         // 둘 다 만족해야 후퇴 — 하나만 만족하면 그대로.
         // 실제로 valid String 에서는 발생 안 함. 단, helper 동작 사양 자체를 검증.
         val text = "A\uD83DB"        // high surrogate + 일반 char
-        assertThat(adjustForSurrogatePair(text, 2)).isEqualTo(2)
+        assertThat(Paragraph.adjustForSurrogatePair(text, 2)).isEqualTo(2)
     }
 
     // ============================================================
@@ -200,7 +201,7 @@ class RunSplitTest {
     @Test
     fun `SurrogatePairSafe keeps a surrogate pair whole when the offset lands inside it`() {
         val run = runWith("a\uD83D\uDE00b")
-        val (leftRuns, rightRuns) = splitRunsAtCharOffset(listOf(run), 2, RunSplitBoundary.SurrogatePairSafe)
+        val (leftRuns, rightRuns) = Paragraph.splitRunsAtCharOffset(listOf(run), 2, RunSplitBoundary.SurrogatePairSafe)
 
         assertThat(leftRuns.map { it.text }).containsExactly("a")
         assertThat(rightRuns.map { it.text }).containsExactly("\uD83D\uDE00b")
@@ -209,7 +210,7 @@ class RunSplitTest {
     @Test
     fun `CodeUnit splits at the exact offset even inside a surrogate pair`() {
         val run = runWith("a\uD83D\uDE00b")
-        val (leftRuns, rightRuns) = splitRunsAtCharOffset(listOf(run), 2, RunSplitBoundary.CodeUnit)
+        val (leftRuns, rightRuns) = Paragraph.splitRunsAtCharOffset(listOf(run), 2, RunSplitBoundary.CodeUnit)
 
         assertThat(leftRuns.map { it.text }).containsExactly("a\uD83D")
         assertThat(rightRuns.map { it.text }).containsExactly("\uDE00b")
@@ -219,16 +220,16 @@ class RunSplitTest {
     fun `both boundaries agree when the offset does not land inside a surrogate pair`() {
         val text = "a\uD83D\uDE00b"
         for (offset in listOf(1, 3)) {
-            val safe = splitRunsAtCharOffset(listOf(runWith(text)), offset, RunSplitBoundary.SurrogatePairSafe)
-            val codeUnit = splitRunsAtCharOffset(listOf(runWith(text)), offset, RunSplitBoundary.CodeUnit)
+            val safe = Paragraph.splitRunsAtCharOffset(listOf(runWith(text)), offset, RunSplitBoundary.SurrogatePairSafe)
+            val codeUnit = Paragraph.splitRunsAtCharOffset(listOf(runWith(text)), offset, RunSplitBoundary.CodeUnit)
 
             assertThat(safe.first.map { it.text }).isEqualTo(codeUnit.first.map { it.text })
             assertThat(safe.second.map { it.text }).isEqualTo(codeUnit.second.map { it.text })
         }
-        val (left1, right1) = splitRunsAtCharOffset(listOf(runWith(text)), 1, RunSplitBoundary.CodeUnit)
+        val (left1, right1) = Paragraph.splitRunsAtCharOffset(listOf(runWith(text)), 1, RunSplitBoundary.CodeUnit)
         assertThat(left1.map { it.text }).containsExactly("a")
         assertThat(right1.map { it.text }).containsExactly("\uD83D\uDE00b")
-        val (left3, right3) = splitRunsAtCharOffset(listOf(runWith(text)), 3, RunSplitBoundary.CodeUnit)
+        val (left3, right3) = Paragraph.splitRunsAtCharOffset(listOf(runWith(text)), 3, RunSplitBoundary.CodeUnit)
         assertThat(left3.map { it.text }).containsExactly("a\uD83D\uDE00")
         assertThat(right3.map { it.text }).containsExactly("b")
     }

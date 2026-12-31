@@ -1,6 +1,5 @@
 package com.starpiece.typen.application.viewmodel
 
-import com.starpiece.typen.core.document.findParagraph
 import com.starpiece.typen.core.document.model.FontFamily
 import com.starpiece.typen.core.document.model.TextFormat
 import com.starpiece.typen.domain.editor.Cursor

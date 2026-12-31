@@ -1,12 +1,10 @@
 package com.starpiece.typen.domain.editor.integration
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.canDeletePage
 import com.starpiece.typen.core.document.model.EphemeralPage
 import com.starpiece.typen.core.document.model.PageId
 import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.core.document.model.TextFlow
-import com.starpiece.typen.core.document.plainText
 import com.starpiece.typen.core.layout.LayoutEngineImpl
 import com.starpiece.typen.core.layout.cache.LayoutCacheConfig
 import com.starpiece.typen.core.layout.model.CursorAffinity

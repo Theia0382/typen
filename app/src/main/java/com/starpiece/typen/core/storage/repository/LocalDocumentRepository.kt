@@ -45,7 +45,8 @@ import kotlinx.coroutines.withContext
  */
 class LocalDocumentRepository(
  private val fileManager: FileManager,
- private val serializer: DocumentSerializer
+ private val serializer: DocumentSerializer,
+ private val validator: DocumentValidator = DocumentValidator.create(),
 ) : DocumentRepository {
 
  /**
@@ -151,7 +152,7 @@ class LocalDocumentRepository(
 
  // 3. 검증 — 실패하면 연 문서(세션 핸들)를 닫고 던진다
  try {
- DocumentValidator.validate(read.document)
+ validator.validate(read.document)
  } catch (e: Throwable) {
  opened = null
  read.close()
@@ -217,7 +218,7 @@ class LocalDocumentRepository(
  try {
  // 1. 문서 검증
  try {
- DocumentValidator.validate(document)
+ validator.validate(document)
  } catch (e: DomainInvariantViolation) {
  throw InvalidDocumentException(
  "Cannot save invalid document. " +

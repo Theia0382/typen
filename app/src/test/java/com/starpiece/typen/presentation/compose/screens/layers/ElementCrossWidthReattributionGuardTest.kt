@@ -17,7 +17,6 @@ import com.starpiece.typen.core.document.model.PageSettings
 import com.starpiece.typen.core.document.model.PageSize
 import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.core.document.model.ShapeElement
-import com.starpiece.typen.core.document.model.displayBoundsEmu
 import com.starpiece.typen.core.document.geometry.CoordinateSystem
 import com.starpiece.typen.core.layout.PageFlowAxis
 import com.starpiece.typen.core.layout.model.PointPx

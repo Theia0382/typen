@@ -14,7 +14,7 @@ import com.starpiece.typen.core.document.testing.testStroke
 import org.junit.Test
 
 /**
- * [StrokeElement.translated] · [translatedBy] — 올가미 묶음 이동 · 붙여넣기의 평행 이동 단일 산출점.
+ * [StrokeElement.translated] · [PageElement.translatedBy] — 올가미 묶음 이동 · 붙여넣기의 평행 이동 단일 산출점.
  *
  * 획은 bounds 만 옮기고 원본 키 · LOD 인스턴스를 그대로 둔다(원점 상대 좌표라 모양 불변 — 절대 점이 정확히 이동량만큼 옮겨진다).
  * 도형 · 이미지는 기존 `translated`(변형 오프셋 가산)로 위임해 표시 rect 가 이동량만큼 옮겨진다. 기대값은 손으로 더한 리터럴이다.

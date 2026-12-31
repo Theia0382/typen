@@ -191,7 +191,7 @@ class EditorScopeRelayoutAdoptionGuardTest : BaseTest() {
         }
         val edgeModule = module {
             single<LibraryRepository> { FakeLibraryRepository(fakeItem) }
-            single<FormulaTypesetter> { UnavailableFormulaTypesetter }
+            single<FormulaTypesetter> { UnavailableFormulaTypesetter() }
         }
         startKoin {
             androidContext(ApplicationProvider.getApplicationContext<Context>())

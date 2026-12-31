@@ -2,7 +2,6 @@ package com.starpiece.typen.core.document.testing
 
 import com.starpiece.typen.core.document.body.Body
 import com.starpiece.typen.core.document.body.BodyKey
-import com.starpiece.typen.core.document.body.BodyKeys
 import com.starpiece.typen.core.document.body.BodyLookup
 import com.starpiece.typen.core.document.body.BodyOrigin
 import com.starpiece.typen.core.document.body.BodyResidency
@@ -10,14 +9,11 @@ import com.starpiece.typen.core.document.body.BodyStore
 import com.starpiece.typen.core.document.body.BodyUnavailableException
 import com.starpiece.typen.core.document.body.BodyWeight
 import com.starpiece.typen.core.document.body.ImageLod
-import com.starpiece.typen.core.document.body.LodFactory
 import com.starpiece.typen.core.document.body.MediaBody
 import com.starpiece.typen.core.document.body.MediaBodyKey
 import com.starpiece.typen.core.document.body.MemoryBodyStore
 import com.starpiece.typen.core.document.body.StrokeBody
 import com.starpiece.typen.core.document.body.StrokeBodyKey
-import com.starpiece.typen.core.document.body.StrokePoints
-import com.starpiece.typen.core.document.body.memoryWeight
 import com.starpiece.typen.core.document.geometry.ElementTransform
 import com.starpiece.typen.core.document.geometry.RectEMU
 import com.starpiece.typen.core.document.image.ImageStyle
@@ -30,6 +26,8 @@ import com.starpiece.typen.core.document.stroke.PenType
 import com.starpiece.typen.core.document.stroke.StrokePoint
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicLong
+import com.starpiece.typen.core.document.body.BodyKeyInterner
+import com.starpiece.typen.core.document.body.ArrayStrokeLod
 
 /**
  * 테스트 공용 본문 저장소 — 테스트 생성 도우미([testStroke] · [testImage] · [testMedia])가 원본을 여기에 고정하고, 원본이
@@ -124,7 +122,7 @@ class TestMedia(val key: MediaBodyKey, val body: MediaBody) {
  * @param bytes 원본 바이트 (호출마다 새 배열 — 소유권이 [MediaBytes] 로 넘어간다).
  */
 fun testMedia(referenceKey: String, bytes: ByteArray = byteArrayOf(1, 2, 3, 4)): TestMedia {
-    val key = BodyKeys.interner().media(referenceKey)
+    val key = BodyKeyInterner.create().media(referenceKey)
     val body = MediaBody(MediaBytes(bytes))
     TestBodies.store.pin(key, body)
     return TestMedia(key, body)
@@ -132,7 +130,7 @@ fun testMedia(referenceKey: String, bytes: ByteArray = byteArrayOf(1, 2, 3, 4)):
 
 /**
  * 테스트용 획 element — 절대 EMU 점으로 만들고 원본을 [TestBodies.store] 에 고정한다. 원본은 생산
- * [StrokeBody.fromAbsolute](원점 = bounds 좌상단), LOD 는 생산 [LodFactory] 로 만든다. 매개변수는 element 의 머리와 절대 점이다.
+ * [StrokeBody.fromAbsolute](원점 = bounds 좌상단), LOD 는 생산 [ArrayStrokeLod.of] 로 만든다. 매개변수는 element 의 머리와 절대 점이다.
  */
 fun testStroke(
     id: ElementId,
@@ -144,7 +142,7 @@ fun testStroke(
     points: List<StrokePoint>,
 ): StrokeElement {
     val body = StrokeBody.fromAbsolute(points, StrokeElement.originOf(bounds))
-    val key = BodyKeys.newStroke()
+    val key = BodyKey.newStroke()
     TestBodies.store.pin(key, body)
     return StrokeElement(
         id = id,
@@ -154,7 +152,7 @@ fun testStroke(
         color = color,
         baseWidth = baseWidth,
         body = key,
-        lod = LodFactory.strokeLod(body),
+        lod = ArrayStrokeLod.of(body),
     )
 }
 
@@ -193,7 +191,7 @@ fun testCreateStroke(points: List<StrokePoint>, penType: PenType, color: Int, ba
 val StrokeElement.absolutePoints: List<StrokePoint>
     get() {
         val body = TestBodies.store.peek(this.body) ?: throw BodyUnavailableException(this.body.raw)
-        val source = StrokePoints.of(body, origin)
+        val source = body.pointSource(origin)
         return body.points.mapIndexed { i, p -> p.copy(x = source.xEmu(i), y = source.yEmu(i)) }
     }
 

@@ -3,7 +3,6 @@ package com.starpiece.typen.core.layout.engine
 import com.starpiece.typen.core.document.body.StrokePointSource
 import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.core.document.inCompositionOrder
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.EphemeralPage
 import com.starpiece.typen.core.document.model.ImageElement
@@ -12,10 +11,8 @@ import com.starpiece.typen.core.document.model.PageId
 import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.core.document.model.ShapeElement
 import com.starpiece.typen.core.document.model.StrokeElement
-import com.starpiece.typen.core.document.model.inkBoundsEmu
 import com.starpiece.typen.core.document.shape.FillType
 import com.starpiece.typen.core.document.shape.ShapeType
-import com.starpiece.typen.core.document.stroke.StrokeInkExtent
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -31,7 +28,7 @@ import kotlin.math.sin
  * 잉크 반폭 이내에 있으면 걸침이다.
  *
  * - **획**: 중심선의 인접 두 점 선분마다 — 선분이 올가미 안 점을 가지거나, 올가미 변과 교차하거나, 변까지의 거리가 그 선분의
- *   잉크 반폭(두 끝점 필압의 [StrokeInkExtent.halfWidthEmu] 중 큰 값 — 지우개와 같은 산식) 이내. 점 하나짜리 획은 그 점.
+ *   잉크 반폭(두 끝점 필압의 [com.starpiece.typen.core.document.stroke.BrushProfile.halfWidthEmu] 중 큰 값 — 지우개와 같은 산식) 이내. 점 하나짜리 획은 그 점.
  * - **도형**: 렌더와 같은 꼭짓점 출처를 element 변환(pivot = bounds 중심)으로 page 좌표에 옮긴 형상 — 직선 · 화살표는 선분
  *   (화살표 머리 제외), 사각형 · 텍스트 상자는 정규화 꼭짓점 사각형의 네 변, 타원은 같은 사각형에 내접한 타원의
  *   [ELLIPSE_SEGMENTS] 분할 다각형, 다각형은 꼭짓점 닫힌 열. 판정 반폭은 [ShapeElement.inkOutsetEmu](선 잉크 돌출 SSoT).
@@ -40,8 +37,8 @@ import kotlin.math.sin
  *
  * # 순서 · 후보
  *
- * 결과는 페이지 overlays 의 합성 순서([inCompositionOrder])다. [isCandidate] 가 거짓인 element(종류 필터에서 끈 종류)는
- * 보지 않는다. 잉크 경계([inkBoundsEmu])가 올가미 bbox 와 겹치지 않는 element 는 정밀 판정 전에 건너뛴다.
+ * 결과는 페이지 overlays 의 합성 순서([PageElement.inCompositionOrder])다. [isCandidate] 가 거짓인 element(종류 필터에서 끈 종류)는
+ * 보지 않는다. 잉크 경계([PageElement.inkBoundsEmu])가 올가미 bbox 와 겹치지 않는 element 는 정밀 판정 전에 건너뛴다.
  *
  * # 결정론 · 수치
  *
@@ -75,7 +72,7 @@ internal object LassoHitTest {
             is EphemeralPage -> return emptyList()
         }
         val polygon = Polygon(lasso)
-        return overlays.inCompositionOrder().filter { element ->
+        return PageElement.inCompositionOrder(overlays).filter { element ->
             isCandidate(element) &&
                 element.inkBoundsEmu().intersects(polygon.bounds) &&
                 touches(element, polygon, strokePoints)
@@ -104,7 +101,7 @@ internal object LassoHitTest {
 
     private fun strokeTouches(stroke: StrokeElement, points: StrokePointSource, lasso: Polygon): Boolean {
         if (points.size == 0) return false
-        fun half(i: Int): Long = StrokeInkExtent.halfWidthEmu(stroke.penType, stroke.baseWidth, points.pressure(i))
+        fun half(i: Int): Long = stroke.penType.profile.halfWidthEmu(stroke.baseWidth, points.pressure(i))
         if (points.size == 1) {
             val p = PointEMU(points.xEmu(0), points.yEmu(0))
             return lasso.contains(p) || lasso.distanceToBoundary(p, p) <= half(0)

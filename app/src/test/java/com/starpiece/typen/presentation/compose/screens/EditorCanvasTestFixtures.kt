@@ -56,8 +56,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import com.starpiece.typen.application.viewmodel.element.LassoSelectionController
 import com.starpiece.typen.application.viewmodel.element.LassoKind
-import com.starpiece.typen.core.document.body.strokePointsOf
-import com.starpiece.typen.core.document.findPage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import com.starpiece.typen.core.layout.testing.TestFormulaFonts
@@ -135,7 +133,7 @@ internal object EditorCanvasTestFixtures {
                 editorViewModel = editor,
                 elementControllers = controllers,
                 hitTestLasso = { pageId, lasso, isCandidate ->
-                    engine.hitTestLasso(editor.document.value, pageId, lasso, isCandidate, editor.bodies::strokePointsOf)
+                    engine.hitTestLasso(editor.document.value, pageId, lasso, isCandidate, { stroke -> stroke.pointSource(editor.bodies) })
                 },
                 pageRect = { pageId -> editor.document.value.findPage(pageId)?.pageSettings?.pageSize?.toRectEMU() },
                 scope = CoroutineScope(Dispatchers.Unconfined)

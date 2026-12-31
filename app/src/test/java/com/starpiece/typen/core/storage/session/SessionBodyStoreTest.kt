@@ -1,7 +1,6 @@
 package com.starpiece.typen.core.storage.session
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.body.BodyKeys
 import com.starpiece.typen.core.document.body.BodyOrigin
 import com.starpiece.typen.core.document.body.BodyUnavailableException
 import com.starpiece.typen.core.document.body.MediaBody
@@ -21,6 +20,8 @@ import java.io.OutputStream
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
+import com.starpiece.typen.core.document.body.BodyKeyInterner
+import com.starpiece.typen.core.document.body.BodyKey
 
 /**
  * 세션 본문 저장소 — 지연 읽기 · 항목 검증 · 상주 / 단발 모드 · 출처 · 보유 계수 · 재결선 · 끌어올림 · 경합.
@@ -113,7 +114,7 @@ class SessionBodyStoreTest {
     @Test
     fun foreignKeyWithTheSameName_isNotFound() {
         val store = fixture.open(fixture.write(temp.newFile("a.typen"), mediaV1), retainLoaded = true)
-        val foreign = BodyKeys.interner().stroke(fixture.strokeA.raw)
+        val foreign = BodyKeyInterner.create().stroke(fixture.strokeA.raw)
 
         assertThrows(BodyUnavailableException::class.java) { runBlocking { store.require(foreign) } }
     }
@@ -134,7 +135,7 @@ class SessionBodyStoreTest {
 
         // 메모리로 올리는 것은 load 다(require 는 남기지 않는다).
         runBlocking { store.load(listOf(fixture.strokeA)) }
-        val fresh = BodyKeys.newStroke()
+        val fresh = BodyKey.newStroke()
         val freshBody = StrokeBody(listOf(StrokePoint(1, 1, 0.5f, 0)))
         store.pin(fresh, freshBody)
 
@@ -191,7 +192,7 @@ class SessionBodyStoreTest {
         assertThat(store.residencyGeneration()).isEqualTo(generation)
 
         // 없는 키 — 고정한다(세대 1 증가)
-        val fresh = BodyKeys.newMedia(MediaFormat.PNG)
+        val fresh = BodyKey.newMedia(MediaFormat.PNG)
         store.pinIfAbsent(fresh, other)
         assertThat(store.peek(fresh)).isSameInstanceAs(other)
         assertThat(store.weightOf(fresh).pinned).isTrue()
@@ -273,12 +274,12 @@ class SessionBodyStoreTest {
     @Test
     fun inMemoryStore_hasNoContainer_andKeepsPinnedBodies() {
         val store = SessionBodyStore.inMemory(NoOpLogger)
-        val key = BodyKeys.newStroke()
+        val key = BodyKey.newStroke()
         val body = StrokeBody(listOf(StrokePoint(0, 0, 0.5f, 0)))
         store.pin(key, body)
 
         assertThat((store.originOf(key) as BodyOrigin.InMemory).body).isSameInstanceAs(body)
-        assertThrows(BodyUnavailableException::class.java) { store.originOf(BodyKeys.newStroke()) }
+        assertThrows(BodyUnavailableException::class.java) { store.originOf(BodyKey.newStroke()) }
         val shared = store.share()
         store.close()
         assertThat(runBlocking { shared.require(key) }).isSameInstanceAs(body)

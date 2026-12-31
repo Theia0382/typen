@@ -3,13 +3,10 @@ package com.starpiece.typen.core.storage.serializer.typen.v3
 import com.starpiece.typen.core.document.format.MediaFormat
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.core.document.testing.createPermanentPage
-import com.starpiece.typen.core.document.body.BodyKeys
 import com.starpiece.typen.core.document.body.ImageLod
-import com.starpiece.typen.core.document.body.LodFactory
 import com.starpiece.typen.core.document.body.MediaBody
 import com.starpiece.typen.core.document.body.MemoryBodyStore
 import com.starpiece.typen.core.document.body.StrokeBody
-import com.starpiece.typen.core.document.body.StrokePoints
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.DocumentId
 import com.starpiece.typen.core.document.model.ElementId
@@ -45,6 +42,8 @@ import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
+import com.starpiece.typen.core.document.body.BodyKey
+import com.starpiece.typen.core.document.body.ArrayStrokeLod
 
 /**
  * `.typen` 3.x 판 컨테이너 — 2.x → 현행 형식(4.1) 전환, 지연 읽기, 페이지를 옮긴 획의 본문 항목, writer 거부 규칙.
@@ -142,7 +141,7 @@ class TypenV3ContainerTest {
 
     @Test
     fun imageLod_encoded_roundTripsThroughItsEntry() {
-        val key = BodyKeys.newMedia(MediaFormat.PNG)
+        val key = BodyKey.newMedia(MediaFormat.PNG)
         val store = MemoryBodyStore().apply { pin(key, MediaBody(MediaBytes(photoBytes))) }
         val lodBytes = byteArrayOf(0x52, 0x49, 0x46, 0x46)
         val image = ImageElement(
@@ -229,7 +228,7 @@ class TypenV3ContainerTest {
 
     @Test
     fun writer_rejectsTwoStrokesWithTheSameBodyKey() {
-        val key = BodyKeys.newStroke()
+        val key = BodyKey.newStroke()
         val body = StrokeBody(listOf(StrokePoint(0, 0, 0.5f, 0), StrokePoint(1, 1, 0.5f, 8)))
         val store = MemoryBodyStore().apply { pin(key, body) }
         val one = stroke("s1", key, body, PenType.PEN)
@@ -355,12 +354,12 @@ class TypenV3ContainerTest {
         fun strokeOf(id: String, points: List<StrokePoint>, pen: PenType): StrokeElement {
             val bounds = boundsOf(points)
             val body = StrokeBody.fromAbsolute(points, StrokeElement.originOf(bounds))
-            val key = BodyKeys.newStroke()
+            val key = BodyKey.newStroke()
             store.pin(key, body)
-            return StrokeElement(ElementId(id), bounds, 2, pen, 0xFF000000.toInt(), 3f, key, LodFactory.strokeLod(body))
+            return StrokeElement(ElementId(id), bounds, 2, pen, 0xFF000000.toInt(), 3f, key, ArrayStrokeLod.of(body))
         }
-        val photo = BodyKeys.newMedia(MediaFormat.JPEG).also { store.pin(it, MediaBody(MediaBytes(photoBytes))) }
-        val icon = BodyKeys.newMedia(MediaFormat.PNG).also { store.pin(it, MediaBody(MediaBytes(iconBytes))) }
+        val photo = BodyKey.newMedia(MediaFormat.JPEG).also { store.pin(it, MediaBody(MediaBytes(photoBytes))) }
+        val icon = BodyKey.newMedia(MediaFormat.PNG).also { store.pin(it, MediaBody(MediaBytes(iconBytes))) }
         val line = ShapeType.LINE.createGeometry(PointEMU(0, 0), PointEMU(10_000, 10_000))
         val shape = ShapeElement(ElementId.generate(), line.calculateBounds(), zOrder = 1, shapeType = ShapeType.LINE, geometry = line)
         val pageA = page(
@@ -378,7 +377,7 @@ class TypenV3ContainerTest {
         ImageElement(ElementId(id), RectEMU(0, 0, 1_000, 1_000), 1, key, mime, ImageLod.Undecodable)
 
     private fun stroke(id: String, key: com.starpiece.typen.core.document.body.StrokeBodyKey, body: StrokeBody, pen: PenType) =
-        StrokeElement(ElementId(id), RectEMU(0, 0, 2, 2), 2, pen, 0, 2f, key, LodFactory.strokeLod(body))
+        StrokeElement(ElementId(id), RectEMU(0, 0, 2, 2), 2, pen, 0, 2f, key, ArrayStrokeLod.of(body))
 
     private fun boundsOf(points: List<StrokePoint>) =
         RectEMU(points.minOf { it.x }, points.minOf { it.y }, points.maxOf { it.x } + 1, points.maxOf { it.y } + 1)
@@ -390,7 +389,7 @@ class TypenV3ContainerTest {
         PermanentPage(id = base.id, pageSettings = base.pageSettings, overlays = overlays, flow = base.flow)
 
     private fun absolute(body: StrokeBody, stroke: StrokeElement): List<StrokePoint> {
-        val source = StrokePoints.of(body, stroke.origin)
+        val source = body.pointSource(stroke.origin)
         return body.points.mapIndexed { i, p -> p.copy(x = source.xEmu(i), y = source.yEmu(i)) }
     }
 

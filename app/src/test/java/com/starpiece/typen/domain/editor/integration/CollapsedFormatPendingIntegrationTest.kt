@@ -1,6 +1,5 @@
 package com.starpiece.typen.domain.editor.integration
 
-import com.starpiece.typen.core.document.findOwningPermanentPage
 import com.starpiece.typen.core.document.geometry.RectEMU
 import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.core.document.model.TextFormat

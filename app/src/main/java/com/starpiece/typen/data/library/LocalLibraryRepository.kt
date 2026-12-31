@@ -3,7 +3,6 @@ package com.starpiece.typen.data.library
 import com.starpiece.typen.core.document.body.BodyStore
 import com.starpiece.typen.core.document.body.BodyUnavailableException
 import com.starpiece.typen.core.document.body.MemoryBodyStore
-import com.starpiece.typen.core.document.body.bodyKeys
 import com.starpiece.typen.core.document.exception.CorruptedContainerException
 import com.starpiece.typen.core.document.exception.FileNotFoundException
 import com.starpiece.typen.core.document.model.Document

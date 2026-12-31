@@ -2,8 +2,6 @@ package com.starpiece.typen.presentation.compose.screens.model
 
 import androidx.compose.ui.geometry.Offset
 import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.document.geometry.bottomLeft
-import com.starpiece.typen.core.document.geometry.bottomRight
 import com.starpiece.typen.domain.editor.SelectionEdge
 
 /**

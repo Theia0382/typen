@@ -13,7 +13,7 @@ import com.starpiece.typen.core.document.model.Document
  * @property document 문서 값.
  * @property bodies [document] 의 원본 본문 저장소.
  */
-class OpenedDocument(val document: Document, val bodies: BodyStore) : AutoCloseable {
+data class OpenedDocument(val document: Document, val bodies: BodyStore) : AutoCloseable {
 
     /** 본문 저장소를 닫는다. */
     override fun close() = bodies.close()

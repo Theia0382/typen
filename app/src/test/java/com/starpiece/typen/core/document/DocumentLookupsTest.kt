@@ -24,17 +24,18 @@ import com.starpiece.typen.core.document.shape.ShapeGeometry
 import com.starpiece.typen.core.document.shape.ShapeStyle
 import com.starpiece.typen.core.document.shape.ShapeType
 import org.junit.Test
+import com.starpiece.typen.core.document.model.Page
 
 /**
- * [DocumentLookups] 단위 테스트.
+ * 문서 조회 멤버([com.starpiece.typen.core.document.model.Document] 의 findPage · pageNumberOf 등) 단위 테스트.
  *
  * 검증 항목 ( Acceptance):
- * - [findPage] : happy / not-found
- * - [findParentPermanentPage] : PermanentPage 자기 자신 / EphemeralPage 부모 / orphan / 없음
- * - [findParagraph] : happy / not-found
- * - [findOwningPermanentPage] : happy (index 정확성) / not-found
- * - [findOwnerPageId] : overlay 소유 page / 다중 page 중 정확한 owner / not-found / EphemeralPage 무매칭
- * - [findNextNonEmptyFlowPermanentPage] / [findPreviousNonEmptyFlowPermanentPage] : 연속된 빈 flow
+ * - [Document.findPage] : happy / not-found
+ * - [Document.findParentPermanentPage] : PermanentPage 자기 자신 / EphemeralPage 부모 / orphan / 없음
+ * - [Document.findParagraph] : happy / not-found
+ * - [Document.findOwningPermanentPage] : happy (index 정확성) / not-found
+ * - [Document.findOwnerPageId] : overlay 소유 page / 다중 page 중 정확한 owner / not-found / EphemeralPage 무매칭
+ * - [Document.findNextNonEmptyFlowPermanentPage] / [Document.findPreviousNonEmptyFlowPermanentPage] : 연속된 빈 flow
  *   PermanentPage 2 장 건너뛰기 (양방향)
  *
  * 픽스처 전략: 도메인 인스턴스 직접 생성 (별도 fixture 빌더 도입 없음 — lookup extension
@@ -146,8 +147,8 @@ class DocumentLookupsTest {
 
     @Test
     fun `pageNumberOf - 페이지 목록 수신자와 문서 수신자가 같은 값을 산출`() {
-        // 산식이 실제로 한 곳(List<Page>.pageNumberOf)에 있음을 등가로 확인(replica 아님).
-        assertThat(document.pages.pageNumberOf(ephemeralPageId))
+        // 산식이 실제로 한 곳(Page.pageNumberOf)에 있음을 등가로 확인(replica 아님).
+        assertThat(Page.pageNumberOf(document.pages, ephemeralPageId))
             .isEqualTo(document.pageNumberOf(ephemeralPageId))
     }
 

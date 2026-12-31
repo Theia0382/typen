@@ -8,10 +8,6 @@ import com.starpiece.typen.core.document.formula.FormulaTypesetter
 import com.starpiece.typen.core.document.geometry.ElementTransform
 import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.core.document.geometry.bottomLeft
-import com.starpiece.typen.core.document.geometry.bottomRight
-import com.starpiece.typen.core.document.geometry.topLeft
-import com.starpiece.typen.core.document.geometry.topRight
 import com.starpiece.typen.core.document.image.ImageCrop
 import com.starpiece.typen.core.document.image.ImageStyle
 import com.starpiece.typen.core.document.image.MediaBytes
@@ -80,7 +76,7 @@ internal fun writeRenderBaselineDocument(target: File, typesetter: FormulaTypese
         pages = listOf(textPage(photo, photoLod), shapePage(), imageAndStrokePage(photo, photoLod)),
         metadata = null,
     )
-    val filled = FormulaLayoutFill.fillInvalid(document, typesetter, fonts)
+    val filled = FormulaLayoutFill.create(typesetter).fillInvalid(document, fonts)
     target.outputStream().use { testTypenSerializer().serialize(filled, TestBodies.store, it) }
 }
 

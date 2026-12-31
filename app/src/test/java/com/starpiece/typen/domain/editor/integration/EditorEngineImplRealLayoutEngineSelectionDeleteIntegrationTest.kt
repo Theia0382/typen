@@ -157,7 +157,7 @@ class EditorEngineImplRealLayoutEngineSelectionDeleteIntegrationTest {
         // 페이지 수 감소 — 3(parent+자식2) → 2(parent+자식1).
         assertThat(result.document.pages).hasSize(2)
         // 구조 invariant(id 유일성 포함) — 위반 시 즉시 throw.
-        DocumentValidator.validate(result.document)
+        DocumentValidator.create().validate(result.document)
     }
 
     // =================================================================================
@@ -245,7 +245,7 @@ class EditorEngineImplRealLayoutEngineSelectionDeleteIntegrationTest {
             .inOrder()
         assertThat(result.cursor).isEqualTo(Cursor(paragraphs[4].id, 0))
         assertThat(result.selection.isCollapsed).isTrue()
-        DocumentValidator.validate(result.document)
+        DocumentValidator.create().validate(result.document)
     }
 
     // =================================================================================
@@ -581,6 +581,6 @@ class EditorEngineImplRealLayoutEngineSelectionDeleteIntegrationTest {
 
         assertThat(result.cursor).isEqualTo(Cursor(paragraphsA[4].id, 1))
         assertThat(result.selection.isCollapsed).isTrue()
-        DocumentValidator.validate(result.document)
+        DocumentValidator.create().validate(result.document)
     }
 }

@@ -4,7 +4,6 @@ import com.starpiece.typen.core.document.model.ElementId
 import com.starpiece.typen.core.document.model.ImageElement
 import com.starpiece.typen.core.document.model.ShapeElement
 import com.starpiece.typen.core.document.model.StrokeElement
-import com.starpiece.typen.core.document.model.displayBoundsEmu
 import com.starpiece.typen.core.document.stroke.PenType
 import com.starpiece.typen.core.document.shape.ShapeGeometry
 import com.starpiece.typen.core.document.shape.ShapeStyle

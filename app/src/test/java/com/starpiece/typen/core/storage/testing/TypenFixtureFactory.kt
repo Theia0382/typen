@@ -1,6 +1,5 @@
 package com.starpiece.typen.core.storage.testing
 
-import com.starpiece.typen.core.document.model.FontSizePresets
 import com.starpiece.typen.core.document.model.TextFormat
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.DocumentId
@@ -49,7 +48,7 @@ import java.io.File
 object TypenFixtureFactory {
 
     /** 시험 문서의 글자 서식. */
-    private val DEFAULT_FORMAT = TextFormat(fontSize = FontSizePresets.toHalfPoints(FontSizePresets.DEFAULT))
+    private val DEFAULT_FORMAT = TextFormat(fontSize = TextFormat.fontSizeToHalfPoints(TextFormat.DEFAULT_FONT_SIZE))
 
     private val serializer: TypenDocumentSerializer by lazy { testTypenSerializer() }
 

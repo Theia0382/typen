@@ -130,7 +130,7 @@ class FormulaPanelViewModelTest {
     private fun editorFor(
         document: Document,
         cursor: Cursor,
-        engineTypesetter: FormulaTypesetter = UnavailableFormulaTypesetter,
+        engineTypesetter: FormulaTypesetter = UnavailableFormulaTypesetter(),
     ): EditorViewModel {
         val engine = EditorEngineImpl(
             layoutEngine = StubLayoutEngine(),

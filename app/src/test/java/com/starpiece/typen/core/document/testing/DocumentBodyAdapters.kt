@@ -1,8 +1,6 @@
 package com.starpiece.typen.core.document.testing
 
 import com.starpiece.typen.core.document.body.ImageLod
-import com.starpiece.typen.core.document.body.StrokePoints
-import com.starpiece.typen.core.document.body.bodyKeys
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.StrokeElement
 import com.starpiece.typen.core.document.repository.DocumentRepository
@@ -53,4 +51,4 @@ val ImageLodForTest = ImageLod.Undecodable
 
 /** 획 element 의 원본 점 열(절대 EMU) — [TestBodies.store] 에서. */
 fun StrokeElement.pointSourceForTest() =
-    StrokePoints.of(TestBodies.store.peek(body) ?: throw IllegalStateException("원본 없음: ${body.raw}"), origin)
+    (TestBodies.store.peek(body) ?: throw IllegalStateException("원본 없음: ${body.raw}")).pointSource(origin)

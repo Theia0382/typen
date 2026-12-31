@@ -3,7 +3,6 @@ package com.starpiece.typen.core.typography
 import com.starpiece.typen.core.layout.engine.FormulaBoxMeasurer
 import com.starpiece.typen.core.document.formula.FormulaFontIdentity
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.formula.FormulaDigests
 import com.starpiece.typen.core.document.formula.FormulaDisplay
 import com.starpiece.typen.core.document.formula.FormulaLayout
 import com.starpiece.typen.core.document.formula.FormulaLayoutKey
@@ -269,7 +268,7 @@ class FormulaLayoutTest {
             ascent = ascent,
             descent = descent,
             items = emptyList(),
-            key = FormulaLayoutKey(FormulaDigests.sourceDigest(source), FormulaDisplay.INLINE, size, fontDigest, "typst 0.15.1"),
+            key = FormulaLayoutKey(FormulaPiece.sourceDigest(source), FormulaDisplay.INLINE, size, fontDigest, "typst 0.15.1"),
         )
     }
 }

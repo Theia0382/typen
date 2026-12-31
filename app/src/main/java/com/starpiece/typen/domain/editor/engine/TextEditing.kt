@@ -1,9 +1,6 @@
 package com.starpiece.typen.domain.editor.engine
 
-import com.starpiece.typen.core.document.findOwningPermanentPage
-import com.starpiece.typen.core.document.findRunAtOffset
 import com.starpiece.typen.core.document.formula.FormulaDisplay
-import com.starpiece.typen.core.document.formulaRunAt
 import com.starpiece.typen.core.document.fragment.FlowFragment
 import com.starpiece.typen.core.document.fragment.FragmentParagraph
 import com.starpiece.typen.core.document.fragment.FragmentPiece
@@ -15,8 +12,6 @@ import com.starpiece.typen.core.document.model.Run
 import com.starpiece.typen.core.document.model.RunId
 import com.starpiece.typen.core.document.model.TextFlow
 import com.starpiece.typen.core.document.model.TextFormat
-import com.starpiece.typen.core.document.model.isBlockFormula
-import com.starpiece.typen.core.document.model.textLength
 import com.starpiece.typen.core.layout.LayoutEngine
 import com.starpiece.typen.core.layout.model.CursorAffinity
 import com.starpiece.typen.domain.editor.BLOCK_FORMULA_BOUNDARY_REASON

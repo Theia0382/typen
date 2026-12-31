@@ -13,7 +13,7 @@ import org.junit.Assert.assertSame
 import org.junit.Test
 
 /**
- * [Paragraph.findRunAtOffset] 확장 함수 단위 테스트.
+ * [Paragraph.findRunAtOffset] 멤버 함수 단위 테스트.
  *
  * # 검증 매트릭스
  *
@@ -31,7 +31,7 @@ import org.junit.Test
  * | 단독 zero-length Run, offset=0 | 0 | carrier |
  * | 선두 zero-length Run, offset=0 | 0 | carrier |
  *
- * @see ParagraphLookups.kt
+ * @see com.starpiece.typen.core.document.model.Paragraph
  */
 class ParagraphLookupsTest {
 

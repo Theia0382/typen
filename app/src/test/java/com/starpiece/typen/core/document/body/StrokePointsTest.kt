@@ -12,7 +12,7 @@ class StrokePointsTest {
 
     @Test
     fun bodySource_addsTheOriginInLong() {
-        val source = StrokePoints.of(StrokeBody(listOf(StrokePoint(5L, 11L, 0.3f, 0L), StrokePoint(-2L, 0L, 0.9f, 8L))), origin)
+        val source = (StrokeBody(listOf(StrokePoint(5L, 11L, 0.3f, 0L), StrokePoint(-2L, 0L, 0.9f, 8L)))).pointSource(origin)
 
         assertThat(source.size).isEqualTo(2)
         assertThat(source.xEmu(0)).isEqualTo(3_000_000_005L)
@@ -23,8 +23,8 @@ class StrokePointsTest {
 
     @Test
     fun lodSource_addsTheOriginAndDequantizesPressure() {
-        val lod = LodFactory.strokeLod(StrokeBody(listOf(StrokePoint(0L, 0L, 1f, 0L), StrokePoint(20L, 30L, 0f, 8L))))
-        val source = StrokePoints.of(lod, origin)
+        val lod = ArrayStrokeLod.of(StrokeBody(listOf(StrokePoint(0L, 0L, 1f, 0L), StrokePoint(20L, 30L, 0f, 8L))))
+        val source = lod.pointSource(origin)
 
         assertThat(source.size).isEqualTo(2)
         assertThat(source.xEmu(1)).isEqualTo(3_000_000_020L)
@@ -35,7 +35,7 @@ class StrokePointsTest {
 
     @Test
     fun absoluteSource_returnsPointsAsIs() {
-        val source = StrokePoints.ofAbsolute(listOf(StrokePoint(42L, 43L, 0.25f, 0L)))
+        val source = StrokePointSource.ofAbsolute(listOf(StrokePoint(42L, 43L, 0.25f, 0L)))
 
         assertThat(source.size).isEqualTo(1)
         assertThat(source.xEmu(0)).isEqualTo(42L)

@@ -44,6 +44,8 @@ import org.koin.core.qualifier.named
 import org.koin.core.scope.Scope
 import org.koin.dsl.module
 import java.io.File
+import com.starpiece.typen.core.document.body.StrokeLodFactory
+import com.starpiece.typen.core.document.validation.DocumentValidator
 
 /**
  * Data Layer 의존성 모듈
@@ -149,7 +151,21 @@ val dataModule = module {
  * 저장소를 돌려준다. 2.x 이미지 LOD 는 플랫폼 코덱이 필요해 Presentation 의
  * [com.starpiece.typen.core.document.body.ImageLodEncoder] 구현을 주입받는다.
  */
- single { TypenDocumentSerializer(imageLodEncoder = get(), appVersion = BuildConfig.VERSION_NAME, logger = get()) }
+ single {
+ TypenDocumentSerializer(
+ imageLodEncoder = get(),
+ appVersion = BuildConfig.VERSION_NAME,
+ logger = get(),
+ strokeLods = get(),
+ validator = get(),
+ )
+ }
+
+ /** 획 LOD 를 만들고 되살리는 자리 (Singleton, 상태 없음) — `.typen` reader 가 쓴다. */
+ single<StrokeLodFactory> { StrokeLodFactory.create() }
+
+ /** 문서 관계 invariant 검사기 (Singleton, 상태 없음) — 문서 저장소 · `.typen` reader · 편집 엔진이 함께 쓴다. */
+ single<DocumentValidator> { DocumentValidator.create() }
 
  /**
  * DocumentSerializer alias (동일 [TypenDocumentSerializer] 인스턴스).
@@ -174,7 +190,8 @@ val dataModule = module {
  single<DocumentRepository> {
  LocalDocumentRepository(
  fileManager = get(),
- serializer = get()
+ serializer = get(),
+ validator = get(),
  )
  }
 

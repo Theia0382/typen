@@ -630,7 +630,7 @@ sealed interface EditorCommand {
      *
      * [pageId] 의 PermanentPage 의 `overlays` 에서 [elementId] 를 [reorder]
      * ([com.starpiece.typen.core.document.OverlayReorder]) 로 옮긴 결과를
-     * `overlays.reordered(elementId, reorder)`(`core/document/OverlayReorder.kt`)로 구한다.
+     * `PageElement.reordered(overlays, elementId, reorder)`(`core/document/model/PageElement.kt`)로 구한다.
      * 대상의 겹침 층([com.starpiece.typen.core.document.model.StackingTier])은 바뀌지
      * 않는다 — 이동은 같은 겹침 층을 공유하는 이웃 범위로 한정된다.
      *
@@ -641,7 +641,7 @@ sealed interface EditorCommand {
      * - [ExecutionOutcome.Success] — 정상 이동 path (mutation 발생). `flow` / `pageSettings`
      *   는 인스턴스 보존, cursor / selection 은 전달값 그대로 보존.
      * - [ExecutionOutcome.NoOp] — Page not found / EphemeralPage 입력 (I-EP1 자명 만족) /
-     *   `overlays.reordered(...)` 가 `null`(대상 부재 또는 이웃 부분열의 끝에 있어 그
+     *   `PageElement.reordered(...)` 가 `null`(대상 부재 또는 이웃 부분열의 끝에 있어 그
      *   방향으로 더 옮길 곳이 없음) 인 경우. [ReplaceOverlay] 와 동형으로 신규 sealed
      *   wrapper 신설 0 (YAGNI).
      *

@@ -1,9 +1,6 @@
 package com.starpiece.typen.domain.editor.engine
 
 import com.starpiece.typen.core.document.OverlayReorder
-import com.starpiece.typen.core.document.findOwnerPageId
-import com.starpiece.typen.core.document.findOwningPermanentPage
-import com.starpiece.typen.core.document.findPage
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.ElementId
 import com.starpiece.typen.core.document.model.EphemeralPage
@@ -12,7 +9,6 @@ import com.starpiece.typen.core.document.model.PageElement
 import com.starpiece.typen.core.document.model.PageId
 import com.starpiece.typen.core.document.model.ParagraphId
 import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.reordered
 import com.starpiece.typen.core.layout.LayoutEngine
 import com.starpiece.typen.core.layout.exception.PromotionFailureException
 import com.starpiece.typen.core.layout.model.PromotionResult
@@ -134,7 +130,7 @@ internal class OverlayEditing(
      *
      * # 사다리 (이 순서 자체가 재해석 정책)
      *
-     * 1. [cursor] 의 [Cursor.paragraphId] 소유 [PermanentPage] — [findOwningPermanentPage].
+     * 1. [cursor] 의 [Cursor.paragraphId] 소유 [PermanentPage] — [Document.findOwningPermanentPage].
      * 2. 위가 없으면 Document 의 첫 [PermanentPage].
      * 3. 둘 다 없으면(Document 에 [PermanentPage] 가 전무) `null` — 호출부가 [ExecutionOutcome.NoOp]
      *    으로 강등한다.
@@ -382,7 +378,7 @@ internal class OverlayEditing(
     /**
      * [PermanentPage] 의 `overlays` 에서 [targetElementId] 를 [reorder] 만큼 옮긴다.
      *
-     * `overlays.reordered(targetElementId, reorder)`(`core/document/OverlayReorder.kt`)가
+     * `PageElement.reordered(overlays, targetElementId, reorder)`(`core/document/model/PageElement.kt`)가
      * `null` 이면(대상 부재, 또는 같은 겹침 층 이웃 부분열의 끝에 있어 그 방향으로 더 옮길
      * 곳이 없음) NoOp — Document 는 입력 인스턴스 그대로 반환합니다(mutation 0). 아니면 그
      * 결과로 `overlays` 만 교체한 새 [PermanentPage] 로 immutable copy-on-write 하고, [PermanentPage.id] /
@@ -401,7 +397,7 @@ internal class OverlayEditing(
         targetElementId: ElementId,
         reorder: OverlayReorder
     ): EditorResult {
-        val reorderedOverlays = targetPermanentPage.overlays.reordered(targetElementId, reorder)
+        val reorderedOverlays = PageElement.reordered(targetPermanentPage.overlays, targetElementId, reorder)
         if (reorderedOverlays == null) {
             return noOpResult(
                 document = document,

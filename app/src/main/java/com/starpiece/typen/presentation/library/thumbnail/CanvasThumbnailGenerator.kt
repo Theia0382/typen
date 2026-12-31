@@ -224,7 +224,7 @@ class CanvasThumbnailGenerator(
          * 썸네일 래스터 DPI = 72f — 첫 페이지의 EMU 를 page-local px 로 환산하는 스칼라. 표면(400 × 560)에 맞추는 fit 은
          * 이 값과 별개로 [renderToCanvas] 의 contain-fit 배율이 맡는다.
          *
-         * [com.starpiece.typen.core.document.geometry.CoordinateValidator.MIN_DPI] 경계값에서 독립 도출된 썸네일 매체 고유 상수다 —
+         * [com.starpiece.typen.core.document.geometry.CoordinateSystem.MIN_DPI] 경계값에서 독립 도출된 썸네일 매체 고유 상수다 —
          * PDF 래스터 DPI([com.starpiece.typen.presentation.export.PdfFormat.RASTER_DPI])와 값은 같지만 서로 다른 SSoT 이며,
          * 썸네일은 그 상수를 import 하지 않는다(Library → Export 횡단 의존 금지).
          */

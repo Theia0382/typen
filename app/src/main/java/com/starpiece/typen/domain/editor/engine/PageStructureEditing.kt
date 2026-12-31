@@ -1,12 +1,6 @@
 package com.starpiece.typen.domain.editor.engine
 
-import com.starpiece.typen.core.document.canDeletePage
 import com.starpiece.typen.core.document.exception.DomainInvariantViolation
-import com.starpiece.typen.core.document.findOwningPermanentPage
-import com.starpiece.typen.core.document.findPage
-import com.starpiece.typen.core.document.findParagraph
-import com.starpiece.typen.core.document.findParentPermanentPage
-import com.starpiece.typen.core.document.findRunAtOffset
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.EphemeralPage
 import com.starpiece.typen.core.document.model.PageId
@@ -40,7 +34,8 @@ import com.starpiece.typen.platform.logging.api.Logger
  */
 internal class PageStructureEditing(
     private val layoutEngine: () -> LayoutEngine,
-    private val logger: Logger
+    private val logger: Logger,
+    private val validator: DocumentValidator,
 ) {
 
     /**
@@ -58,7 +53,7 @@ internal class PageStructureEditing(
      *    가져와 새 [PermanentPage] 의 PageSettings 로 사용 (spec §8.1.1).
      * 3. 새 [PermanentPage] 생성 — 빈 [TextFlow] (단일 빈 [Paragraph] 1 개, [selection] 이
      *    collapsed 면 [cursor] 문단의 실효 서식(zero-length carrier Run 1 개,
-     *    [Cursor.paragraphId] 문단의 [findRunAtOffset] 결과), 비-collapsed 면
+     *    [Cursor.paragraphId] 문단의 [Paragraph.findRunAtOffset] 결과), 비-collapsed 면
      *    [SelectionFormat.insertionBase] 를 문자 서식 운반체로 시드 — 승계 원천을 찾지 못하면
      *    [TextFormat.DOCUMENT_DEFAULT] 로 낙하한다).
      * 4. anchor owner 의 자식 [EphemeralPage] chain 직후 위치 ([computeInsertIndexAfter]) 에
@@ -185,7 +180,7 @@ internal class PageStructureEditing(
      * # 대상 해상 (owner 폴백 없음)
      *
      * 대상은 명령이 실은 [targetPageId] 그대로다 — [cursor] · [selection] 은 대상 해상에 쓰지 않는다
-     * (편집 화면은 사이드바 하이라이트 페이지를 싣는다, editor Spec §8.7.1). [findOwningPermanentPage]
+     * (편집 화면은 사이드바 하이라이트 페이지를 싣는다, editor Spec §8.7.1). [Document.findOwningPermanentPage]
      * 로의 owner 정규화 폴백은 없다 — 대상이 EphemeralPage 면 그 밴드 자체가 대상이며 owner
      * PermanentPage 로 대체되지 않는다 (owner 로 대체하면 파괴 범위가 무음으로 확대된다).
      * [targetPageId] 가 문서에 없으면 (명령을 싣고 dispatch 하는 사이 페이지가 사라진 경우 등)
@@ -227,7 +222,7 @@ internal class PageStructureEditing(
      * 그대로 보존한다. 파괴 명령의 내부 불변식 파손(방어적 `error(...)` / `check(...)`)이
      * catch 를 벗어나면 `dispatch` 코루틴에서 크래시로 착지해 실패 표면화(Snackbar)·관측성
      * 채록이 함께 우회되므로, 세 갈래를 모두 outcome 으로 착지시킨다. 원인 예외는 cause 사슬에
-     * 보존되어 `Throwable.invariantIdOrNull`
+     * 보존되어 `DomainInvariantViolation.invariantIdOrNull(Throwable)`
      * ([com.starpiece.typen.core.document.exception]) 이 근본 invariant ID 를 추출한다.
      */
     fun deletePage(
@@ -361,7 +356,7 @@ internal class PageStructureEditing(
             metadata = documentAfterPromotion.metadata
         )
 
-        DocumentValidator.validate(prunedDocument)
+        validator.validate(prunedDocument)
 
         val carriedCursor = promotion?.let {
             remapCursorAfterPromotion(cursor, it.splitMappings, documentAfterPromotion)
@@ -479,7 +474,7 @@ internal class PageStructureEditing(
             invalidatedParagraphIds = deletion.invalidatedParagraphIds
         )
 
-        DocumentValidator.validate(reflowedDocument)
+        validator.validate(reflowedDocument)
 
         // Cursor 는 페이지 정체를 보유하지 않으므로 owner flow 의 문단 좌표로 직접 재사상한다 —
         // 표시 페이지 재해석(및 그 실패 시 fail-loud)이 필요 없다.

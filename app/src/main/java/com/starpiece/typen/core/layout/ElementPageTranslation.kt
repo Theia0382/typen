@@ -5,10 +5,9 @@ import com.starpiece.typen.core.document.model.ImageElement
 import com.starpiece.typen.core.document.model.PageElement
 import com.starpiece.typen.core.document.model.ShapeElement
 import com.starpiece.typen.core.document.model.StrokeElement
-import com.starpiece.typen.core.document.model.inkBoundsEmu
 
 /**
- * 잉크 경계([inkBoundsEmu])를 [page] 사각형 안으로 축별 평행 이동한 element — 용지 크기·방향
+ * 잉크 경계([PageElement.inkBoundsEmu])를 [page] 사각형 안으로 축별 평행 이동한 element — 용지 크기·방향
  * 변경이 페이지 밖에 놓이게 된 도형·이미지를 같은 명령 안에서 페이지 안으로 들일 때, 그리고 도형 그리기
  * 확정이 시작점 쪽 잉크가 페이지 밖인 도형을 페이지 안으로 들여 추가할 때 쓴다.
  *

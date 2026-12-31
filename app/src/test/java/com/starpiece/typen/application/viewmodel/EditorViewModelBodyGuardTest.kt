@@ -2,7 +2,6 @@ package com.starpiece.typen.application.viewmodel
 
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.core.document.body.BodyKeys
 import com.starpiece.typen.core.document.body.MemoryBodyStore
 import com.starpiece.typen.core.document.body.StrokeBody
 import com.starpiece.typen.core.document.body.StrokeBodyKey
@@ -31,6 +30,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.lang.ref.WeakReference
 import com.starpiece.typen.core.layout.testing.TestFormulaFonts
+import com.starpiece.typen.core.document.body.BodyKey
 
 /**
  * 편집 화면 ViewModel 의 원본 결선 가드 — 원본 조회가 설치된 저장소를 따라가고, 확정한 획마다 원본 키가 따로 생기며,
@@ -90,7 +90,7 @@ class EditorViewModelBodyGuardTest : BaseTest() {
 
     /** 저장소가 풀린 키의 항목을 정리하도록 한 번 읽는다. */
     private fun touchStore() {
-        editorViewModel.bodies.peek(BodyKeys.newStroke())
+        editorViewModel.bodies.peek(BodyKey.newStroke())
     }
 
     // ============================================================
@@ -103,7 +103,7 @@ class EditorViewModelBodyGuardTest : BaseTest() {
     @Test
     fun `원본 조회는 같은 인스턴스로 지금 설치된 저장소를 따라간다`() {
         val bodies = editorViewModel.bodies
-        val keyA = BodyKeys.newStroke()
+        val keyA = BodyKey.newStroke()
         val bodyA = StrokeBody(points())
         val storeA = MemoryBodyStore().apply { pin(keyA, bodyA) }
         val documentA = Document.createEmpty()
@@ -112,7 +112,7 @@ class EditorViewModelBodyGuardTest : BaseTest() {
         assertThat(editorViewModel.bodies).isSameInstanceAs(bodies)
         assertThat(bodies.peek(keyA)).isSameInstanceAs(bodyA)
 
-        val keyB = BodyKeys.newStroke()
+        val keyB = BodyKey.newStroke()
         val bodyB = StrokeBody(points())
         val storeB = MemoryBodyStore().apply { pin(keyB, bodyB) }
         val documentB = Document.createEmpty()
@@ -125,7 +125,7 @@ class EditorViewModelBodyGuardTest : BaseTest() {
 
     @Test
     fun `대조 - 같은 출처의 설치는 무변화라 앞 저장소를 그대로 본다`() {
-        val keyA = BodyKeys.newStroke()
+        val keyA = BodyKey.newStroke()
         val bodyA = StrokeBody(points())
         val storeA = MemoryBodyStore().apply { pin(keyA, bodyA) }
         val documentA = Document.createEmpty()

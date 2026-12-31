@@ -90,8 +90,6 @@ import com.starpiece.typen.presentation.compose.screens.model.resolveShapeStyleT
 import com.starpiece.typen.presentation.compose.screens.model.selectedElementMenuActionsFor
 import com.starpiece.typen.domain.common.tracing.TraceSectionNames
 import com.starpiece.typen.core.document.OverlayReorder
-import com.starpiece.typen.core.document.findParagraph
-import com.starpiece.typen.core.document.findRunAtOffset
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.ImageElement
 import com.starpiece.typen.core.document.model.PageId
@@ -107,8 +105,6 @@ import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.domain.editor.SelectionFormat
 import com.starpiece.typen.domain.editor.TextFormatPatch
 import com.starpiece.typen.domain.handwriting.model.PenConfig
-import com.starpiece.typen.core.document.model.FontSizePresets
-import com.starpiece.typen.core.document.model.LineSpacingPresets
 import com.starpiece.typen.presentation.compose.screens.CurrentPageIndexCache
 import com.starpiece.typen.presentation.compose.screens.EditorCanvas
 import com.starpiece.typen.presentation.compose.screens.PageThumbnailPanel
@@ -129,6 +125,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import com.starpiece.typen.presentation.compose.screens.LassoMenuBinding
+import com.starpiece.typen.core.document.model.ParagraphFormat
 
 /**
  * 편집 화면 조립 단위(화면 · IME 세션 · 선택 수명 · 명령 허브)의 DEBUG 로그 태그 — 실기기 검증의 로그 앵커가 이 태그로
@@ -1996,7 +1993,7 @@ internal fun deriveFormattingViewState(
     val lineSpacing = if (paragraphSummary != null) {
         paragraphSummary.lineSpacing
     } else {
-        paragraph?.format?.lineSpacing ?: LineSpacingPresets.DEFAULT
+        paragraph?.format?.lineSpacing ?: ParagraphFormat.DEFAULT_LINE_SPACING
     }
 
     SelectionFormat.summarize(document, selection)?.let { summary ->
@@ -2005,7 +2002,7 @@ internal fun deriveFormattingViewState(
             isItalic = summary.italic == true,
             isUnderline = summary.underline == true,
             isStrikethrough = summary.strikethrough == true,
-            fontSize = summary.fontSize?.let(FontSizePresets::fromHalfPoints),
+            fontSize = summary.fontSize?.let(TextFormat::fontSizeFromHalfPoints),
             color = summary.color,
             customStartColor = summary.color ?: summary.leading.color,
             currentAlignment = alignment,
@@ -2020,7 +2017,7 @@ internal fun deriveFormattingViewState(
         isItalic = format.italic,
         isUnderline = format.underline,
         isStrikethrough = format.strikethrough,
-        fontSize = FontSizePresets.fromHalfPoints(format.fontSize),
+        fontSize = TextFormat.fontSizeFromHalfPoints(format.fontSize),
         color = format.color,
         customStartColor = format.color,
         currentAlignment = alignment,

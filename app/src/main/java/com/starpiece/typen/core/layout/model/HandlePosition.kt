@@ -172,7 +172,7 @@ enum class HandlePosition(
          *   통과하면 "보이는 자리 ≠ 잡히는 자리" 회귀가 조용히 되살아난다. 호출자가 화면
          *   상수(dp)를 표시 시점 배율로 보정한 EMU 값을 주입한다.
          * @param includeEdgeMidpoints 변 중점 4 핸들을 넣는가 — 도형과 이미지 축에 나란한 crop 의 이미지는 참, 기운 crop 의
-         *   이미지는 거짓(한 축 리사이즈가 이미지를 전단하므로 — 판정 술어 `ImageCrop?.isAlignedToImageAxes`). 기본값을 두지
+         *   이미지는 거짓(한 축 리사이즈가 이미지를 전단하므로 — 판정 술어 `ImageCrop.isAlignedToImageAxes`). 기본값을 두지
          *   않는다 — 판정과 그림 중 한쪽이 배선을 잊어도 컴파일이 통과하면 보이는 핸들과 잡히는 핸들이 갈라진다.
          * @return HandlePosition -> PointEMU 매핑 (참이면 9개: 8방향 + ROTATION, 거짓이면 5개: 꼭짓점 4 + ROTATION)
          */

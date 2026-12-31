@@ -2,7 +2,6 @@ package com.starpiece.typen.core.typography
 
 import com.starpiece.typen.core.document.formula.FormulaFontIdentity
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.formula.FormulaDigests
 import com.starpiece.typen.core.document.formula.FormulaDisplay
 import com.starpiece.typen.core.document.formula.FormulaLayout
 import com.starpiece.typen.core.document.formula.FormulaLayoutKey
@@ -165,7 +164,7 @@ class BlockFormulaLayoutTest {
             ascent = ascent,
             descent = descent,
             items = emptyList(),
-            key = FormulaLayoutKey(FormulaDigests.sourceDigest(source), display, 22, FONT, "typst 0.15.1"),
+            key = FormulaLayoutKey(FormulaPiece.sourceDigest(source), display, 22, FONT, "typst 0.15.1"),
         )
     }
 }

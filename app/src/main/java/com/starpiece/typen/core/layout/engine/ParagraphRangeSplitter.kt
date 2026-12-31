@@ -1,7 +1,6 @@
 package com.starpiece.typen.core.layout.engine
 
 import com.starpiece.typen.core.document.RunSplitBoundary
-import com.starpiece.typen.core.document.splitRunsAtCharOffset
 import com.starpiece.typen.core.document.model.FlowRange
 import com.starpiece.typen.core.document.model.Paragraph
 import com.starpiece.typen.core.document.model.ParagraphId
@@ -11,7 +10,7 @@ import com.starpiece.typen.core.layout.model.PromotionResult
  * 문단 범위 추출 — `FlowRange` 가 가리키는 char 구간을 문단 열에서 떼어 내며, 경계가 문단 중간이면
  * 그 문단을 쪼갠다(LayoutEngine Spec §7.2 Step 1 — 격상의 입력 산출). 상태가 없는 순수 함수 묶음이다.
  *
- * run 분할은 공용 산식 [splitRunsAtCharOffset] 을 [RunSplitBoundary.SurrogatePairSafe] 로 부른다 — 가르는
+ * run 분할은 공용 산식 [Paragraph.splitRunsAtCharOffset] 을 [RunSplitBoundary.SurrogatePairSafe] 로 부른다 — 가르는
  * 위치가 UTF-16 서로게이트 쌍 한가운데면 쌍 앞으로 당겨 깨진 문자를 만들지 않는다.
  */
 internal object ParagraphRangeSplitter {
@@ -38,7 +37,7 @@ internal object ParagraphRangeSplitter {
      * **Case B — paragraph split** (`startCharInPara > 0 || endCharInPara > 0`):
      *   paragraph 한 페이지 초과 케이스. start side / end side 의 paragraph 를 두 개로
      *   split 하여 char range 가 paragraph 경계로 재정렬. split 시 새 [ParagraphId.generate]
-     *   를 발급한다. [splitRunsAtCharOffset] 가 Run 들의 split 을 처리한다 (Run 가로지름 시 새
+     *   를 발급한다. [Paragraph.splitRunsAtCharOffset] 가 Run 들의 split 을 처리한다 (Run 가로지름 시 새
      *   RunId 발급, 경계 정렬 시 RunId 보존, 서로게이트 쌍 보존 — [RunSplitBoundary.SurrogatePairSafe]).
      *
      * # `startParaIndex == endParaIndex` 단일 paragraph 케이스
@@ -105,7 +104,7 @@ internal object ParagraphRangeSplitter {
 
             // 1차 split: charOffset = startCharInPara → 좌 (0..startCharInPara) + 우 (startCharInPara..)
             val (firstSplitLeftRuns, firstSplitRightRuns) =
-                splitRunsAtCharOffset(
+                Paragraph.splitRunsAtCharOffset(
                     originalParagraph.runs, startCharInPara, RunSplitBoundary.SurrogatePairSafe
                 )
 
@@ -113,7 +112,7 @@ internal object ParagraphRangeSplitter {
             // → 가운데 (startCharInPara..endCharInPara) + 우 (endCharInPara..)
             val midSplitOffset = endCharInPara - startCharInPara
             val (middleRuns, rightRuns) =
-                splitRunsAtCharOffset(
+                Paragraph.splitRunsAtCharOffset(
                     firstSplitRightRuns, midSplitOffset, RunSplitBoundary.SurrogatePairSafe
                 )
 
@@ -166,7 +165,7 @@ internal object ParagraphRangeSplitter {
             val originalStartParagraph = paragraphs[startParaIndex]
             originalParagraphIds.add(originalStartParagraph.id)
             val (leftRuns, rightRuns) =
-                splitRunsAtCharOffset(
+                Paragraph.splitRunsAtCharOffset(
                     originalStartParagraph.runs, startCharInPara, RunSplitBoundary.SurrogatePairSafe
                 )
             startSideLeftSplit = Paragraph(
@@ -202,7 +201,7 @@ internal object ParagraphRangeSplitter {
             val originalEndParagraph = paragraphs[endParaIndex]
             originalParagraphIds.add(originalEndParagraph.id)
             val (leftRuns, rightRuns) =
-                splitRunsAtCharOffset(
+                Paragraph.splitRunsAtCharOffset(
                     originalEndParagraph.runs, endCharInPara, RunSplitBoundary.SurrogatePairSafe
                 )
             val endSideLeftSplit = Paragraph(

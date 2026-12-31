@@ -5,7 +5,7 @@ import com.starpiece.typen.core.document.geometry.PointEMU
 import org.junit.Test
 
 /**
- * [LineInkExtent] 단위 테스트 — 선 잉크의 축 방향 최대 돌출량(보수적 상한) 산식.
+ * 선 잉크 돌출([LineStyle.outsetEmu] · [LineStyle.shapeOutsetEmu]) 단위 테스트 — 선 잉크의 축 방향 최대 돌출량(보수적 상한) 산식.
  *
  * 기대값은 모두 수기 리터럴이다(1pt = 12,700 EMU, 올림).
  * - 2pt ROUND/ROUND: 12,700 × 1 = 12,700
@@ -18,7 +18,7 @@ class LineInkExtentTest {
     private val rectangle = listOf(PointEMU(1_000_000L, 1_000_000L), PointEMU(2_000_000L, 2_000_000L))
 
     private fun shapeOutset(type: ShapeType, line: LineStyle, vertices: List<PointEMU> = rectangle, scale: Float = 1f) =
-        LineInkExtent.shapeOutsetEmu(type, vertices, line, scale)
+        line.shapeOutsetEmu(type, vertices, scale)
 
     @Test
     fun `default 2pt round line sticks out by half its width`() {
@@ -106,7 +106,7 @@ class LineInkExtentTest {
     @Test
     fun `degenerate polygon vertices fall back to no miter`() {
         val collapsed = listOf(PointEMU(0L, 0L), PointEMU(0L, 0L), PointEMU(1_000_000L, 0L))
-        assertThat(LineInkExtent.polygonMiterRatio(collapsed)).isEqualTo(1.0)
+        assertThat(LineStyle.polygonMiterRatio(collapsed)).isEqualTo(1.0)
     }
 
     /**
@@ -135,6 +135,6 @@ class LineInkExtentTest {
 
     @Test
     fun `miter limit matches the android paint default`() {
-        assertThat(LineInkExtent.MITER_LIMIT).isEqualTo(4f)
+        assertThat(LineStyle.MITER_LIMIT).isEqualTo(4f)
     }
 }

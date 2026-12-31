@@ -1,6 +1,5 @@
 package com.starpiece.typen.presentation.compose.screens.input
 
-import com.starpiece.typen.core.document.findPage
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.PageId
 import com.starpiece.typen.core.document.geometry.CoordinateSystem

@@ -7,7 +7,7 @@ import com.starpiece.typen.core.document.testing.groupDepth
 import org.junit.Test
 
 /**
- * [isWellFormed] — 렌더러로 바로 가는 값의 형상 검사(ADR-0296). 상한 · 값마다 걸리는 형태와 바로 그 앞의 정상 형태를 짝으로 둔다.
+ * [FormulaLayout.isWellFormed] — 렌더러로 바로 가는 값의 형상 검사(ADR-0296). 상한 · 값마다 걸리는 형태와 바로 그 앞의 정상 형태를 짝으로 둔다.
  */
 class FormulaLayoutChecksTest {
 
@@ -29,8 +29,8 @@ class FormulaLayoutChecksTest {
 
     @Test
     fun `그룹 중첩이 상한을 넘으면 어긋나고 상한까지는 맞다`() {
-        assertThat(layoutOf(nested(MAX_GROUP_DEPTH + 1)).isWellFormed()).isFalse()
-        assertThat(layoutOf(nested(MAX_GROUP_DEPTH)).isWellFormed()).isTrue()
+        assertThat(layoutOf(nested(FormulaLayout.MAX_GROUP_DEPTH + 1)).isWellFormed()).isFalse()
+        assertThat(layoutOf(nested(FormulaLayout.MAX_GROUP_DEPTH)).isWellFormed()).isTrue()
     }
 
     @Test

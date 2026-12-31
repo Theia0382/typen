@@ -32,7 +32,7 @@ import kotlinx.serialization.encoding.Encoder
  *   immutable copy 패턴으로 처리합니다 — 기존 Run 을 다시 만드는 자리는 [slice] · [withFormat] 으로 수식 조각을 잇는다.
  * - [formula] 는 기본값 없는 필수 인자다 — Run 을 새로 만드는 자리가 수식 조각을 빠뜨리면 컴파일 오류가 난다. 세 인자
  *   생성자는 테스트 전용([TextRunConstructor]).
- * - wire 는 [RunSerializer] 가 정한다 — 텍스트 Run 은 `formula` 키를 쓰지 않고(형식 4.0 까지와 같은 바이트), 키가 없는
+ * - wire 는 [Serializer] 가 정한다 — 텍스트 Run 은 `formula` 키를 쓰지 않고(형식 4.0 까지와 같은 바이트), 키가 없는
  *   구 문서는 텍스트 Run 으로 읽는다(ADR-0286).
  *
  * # invariant
@@ -65,7 +65,7 @@ import kotlinx.serialization.encoding.Encoder
  * @see FormulaPiece
  * @see <a href="docs/Specs/domain-model/domain-model-spec.md">Domain Model Spec §3.8 / §5.7</a>
  */
-@Serializable(with = RunSerializer::class)
+@Serializable(with = Run.Serializer::class)
 class Run(
     val id: RunId,
     val text: String,
@@ -116,6 +116,27 @@ class Run(
         /** 수식 자리의 대체 문자 U+FFFC OBJECT REPLACEMENT CHARACTER. */
         const val FORMULA_CHAR: Char = '\uFFFC'
     }
+
+    /**
+     * [Run] 의 커스텀 [KSerializer] — 생성자의 필수 넷째 인자와 wire 의 선택 키를 잇는 유일 지점이다.
+     *
+     * 두 판의 reader(2.x · 3.0 컨테이너)가 같은 [Run] 직렬화기를 거치므로 구 문서 수용은 이 한 곳에서 끝난다.
+     */
+    internal object Serializer : KSerializer<Run> {
+        override val descriptor: SerialDescriptor = RunWire.serializer().descriptor
+
+        override fun serialize(encoder: Encoder, value: Run) {
+            encoder.encodeSerializableValue(
+                RunWire.serializer(),
+                RunWire(id = value.id, text = value.text, format = value.format, formula = value.formula)
+            )
+        }
+
+        override fun deserialize(decoder: Decoder): Run {
+            val wire = decoder.decodeSerializableValue(RunWire.serializer())
+            return Run(id = wire.id, text = wire.text, format = wire.format, formula = wire.formula)
+        }
+    }
 }
 
 /**
@@ -133,23 +154,3 @@ private class RunWire(
     val formula: FormulaPiece? = null
 )
 
-/**
- * [Run] 의 커스텀 [KSerializer] — 생성자의 필수 넷째 인자와 wire 의 선택 키를 잇는 유일 지점이다.
- *
- * 두 판의 reader(2.x · 3.0 컨테이너)가 같은 [Run] 직렬화기를 거치므로 구 문서 수용은 이 한 곳에서 끝난다.
- */
-internal object RunSerializer : KSerializer<Run> {
-    override val descriptor: SerialDescriptor = RunWire.serializer().descriptor
-
-    override fun serialize(encoder: Encoder, value: Run) {
-        encoder.encodeSerializableValue(
-            RunWire.serializer(),
-            RunWire(id = value.id, text = value.text, format = value.format, formula = value.formula)
-        )
-    }
-
-    override fun deserialize(decoder: Decoder): Run {
-        val wire = decoder.decodeSerializableValue(RunWire.serializer())
-        return Run(id = wire.id, text = wire.text, format = wire.format, formula = wire.formula)
-    }
-}

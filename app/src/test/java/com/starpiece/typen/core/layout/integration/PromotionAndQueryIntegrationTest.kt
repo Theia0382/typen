@@ -285,7 +285,7 @@ class PromotionAndQueryIntegrationTest {
         assertThat(updatedParent.flow.paragraphs.map { it.runs.first().text })
             .containsExactly("P0")
 
-        DocumentValidator.validate(promotedDocument)
+        DocumentValidator.create().validate(promotedDocument)
     }
 
     @Test

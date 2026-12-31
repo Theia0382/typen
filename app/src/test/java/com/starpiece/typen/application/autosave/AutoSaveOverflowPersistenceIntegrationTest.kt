@@ -213,7 +213,7 @@ class AutoSaveOverflowPersistenceIntegrationTest : BaseTest() {
 
         // (i) 디스크 왕복 — 저장된 .typen 을 실 로드 경로로 되읽는다.
         val reloaded = documentRepository.openDocumentForTest(item.sourceUri)
-        DocumentValidator.validate(reloaded)
+        DocumentValidator.create().validate(reloaded)
 
         // (ii) 격상 산출 페이지 순서 보존 — 저장 전 id 리스트와 재로드 후 id 리스트가 리터럴로
         // 동등해야 한다(격상으로 재배치된 순서가 저장·재로드 경로에서 흐트러지지 않음).

@@ -2,7 +2,6 @@ package com.starpiece.typen.core.layout.engine
 
 import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.core.document.inCompositionOrder
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.EphemeralPage
 import com.starpiece.typen.core.document.model.ImageElement
@@ -26,7 +25,7 @@ internal object OverlayHitTest {
      * # 책임 (합성 역순 + 후보 한정 + 첫 hit)
      *
      * 사용자 좌표 [pointPageLocal] 이 자유 배치 element ([PageElement]) 에 hit 했는지 검사.
-     * [inCompositionOrder] 결과를 뒤집어(합성 순서 최상위부터) [isCandidate] 를 만족하는
+     * [PageElement.inCompositionOrder] 결과를 뒤집어(합성 순서 최상위부터) [isCandidate] 를 만족하는
      * element 중 첫 hit element 를 반환한다 — 후보가 아닌 element 는 그 자체가 위에 있어도
      * 그 아래 후보의 hit 를 막지 않는다.
      *
@@ -61,8 +60,7 @@ internal object OverlayHitTest {
 
         // 3. PermanentPage 분기 — overlays 의 합성 순서 역순에서 후보 중 첫 hit 반환
         val permanentPage = page as? PermanentPage ?: return null
-        return permanentPage.overlays
-            .inCompositionOrder()
+        return PageElement.inCompositionOrder(permanentPage.overlays)
             .asReversed()
             .firstOrNull { element ->
                 if (!isCandidate(element)) return@firstOrNull false

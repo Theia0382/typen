@@ -53,12 +53,12 @@ import com.starpiece.typen.core.document.testing.TestBodies
 import com.starpiece.typen.FakeImageIntake
 import com.starpiece.typen.core.document.testing.TestEncodedImageLodEncoder
 import com.starpiece.typen.core.document.testing.TestImageLodEncoder
-import com.starpiece.typen.core.document.body.BodyKeys
 import com.starpiece.typen.core.document.body.ImageLodEncoder
 import com.starpiece.typen.core.document.body.MemoryBodyStore
 import com.starpiece.typen.core.document.body.MediaBodyKey
 import com.starpiece.typen.core.document.testing.mediaBytes
 import com.starpiece.typen.core.layout.testing.TestFormulaFonts
+import com.starpiece.typen.core.document.body.BodyKey
 
 /**
  * 이미지 배치 모드 — [ImageViewModel] 의 준비 · 고스트 · 확정 · 취소를 실 협력 객체로 결선해 잰다.
@@ -430,7 +430,7 @@ class ImageViewModelPlacementTest : BaseTest() {
             .that(ReachabilityProbe.awaitCollected(key)).isTrue()
         // 본문 저장소는 풀린 키의 항목을 다음 접근에서 정리한다 — 기다리는 동안 저장소를 읽어 정리를 일으킨다.
         assertWithMessage("원본 키가 풀린 뒤 저장소를 읽었는데 고른 이미지의 바이트가 해제되지 않았다")
-            .that(ReachabilityProbe.awaitCollected(bytes) { editorViewModel.bodies.peek(BodyKeys.newStroke()) }).isTrue()
+            .that(ReachabilityProbe.awaitCollected(bytes) { editorViewModel.bodies.peek(BodyKey.newStroke()) }).isTrue()
     }
 
     @Test
@@ -438,7 +438,7 @@ class ImageViewModelPlacementTest : BaseTest() {
         val (key, bytes) = prepareWithGhostAndReferences()
 
         assertThat(ReachabilityProbe.awaitCollected(key)).isFalse()
-        editorViewModel.bodies.peek(BodyKeys.newStroke())
+        editorViewModel.bodies.peek(BodyKey.newStroke())
         assertThat(ReachabilityProbe.awaitCollected(bytes)).isFalse()
     }
 

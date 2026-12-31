@@ -10,7 +10,6 @@ import com.starpiece.typen.core.document.model.ParagraphId
 import com.starpiece.typen.core.document.model.Run
 import com.starpiece.typen.core.document.model.RunId
 import com.starpiece.typen.core.document.model.TextFormat
-import com.starpiece.typen.core.document.model.isBlockFormula
 import com.starpiece.typen.core.storage.serializer.typen.TypenDocumentSerializer
 import org.junit.Assert.assertThrows
 import org.junit.Test

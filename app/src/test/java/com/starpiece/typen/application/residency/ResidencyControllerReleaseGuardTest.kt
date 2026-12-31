@@ -1,8 +1,6 @@
 package com.starpiece.typen.application.residency
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.body.BodyKeys
-import com.starpiece.typen.core.document.body.LodFactory
 import com.starpiece.typen.core.document.body.MemoryBodyStore
 import com.starpiece.typen.core.document.body.StrokeBody
 import com.starpiece.typen.core.document.geometry.RectEMU
@@ -28,6 +26,8 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import java.lang.ref.WeakReference
+import com.starpiece.typen.core.document.body.BodyKey
+import com.starpiece.typen.core.document.body.ArrayStrokeLod
 
 /**
  * 편집 세션 해제 뒤 상주 관리자가 남아도(해제된 편집 ViewModel 을 화면 쪽 내부 상태가 붙든 경우) 놓은 저장소 · 그 원본을
@@ -42,7 +42,7 @@ import java.lang.ref.WeakReference
 @OptIn(ExperimentalCoroutinesApi::class)
 class ResidencyControllerReleaseGuardTest {
 
-    private val key = BodyKeys.newStroke()
+    private val key = BodyKey.newStroke()
     private val page = page("p0")
     private val document = MutableStateFlow(Document(id = DocumentId.generate(), pages = listOf(page)))
 
@@ -97,7 +97,7 @@ class ResidencyControllerReleaseGuardTest {
             color = 0,
             baseWidth = 2f,
             body = key,
-            lod = LodFactory.strokeLod(StrokeBody.fromAbsolute(POINTS, StrokeElement.originOf(BOUNDS))),
+            lod = ArrayStrokeLod.of(StrokeBody.fromAbsolute(POINTS, StrokeElement.originOf(BOUNDS))),
         )
         return PermanentPage(id = base.id, pageSettings = base.pageSettings, overlays = listOf(stroke), flow = base.flow)
     }

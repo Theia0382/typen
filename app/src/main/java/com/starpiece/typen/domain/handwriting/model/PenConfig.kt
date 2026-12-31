@@ -18,7 +18,7 @@ import com.starpiece.typen.core.document.stroke.PenType
  * - 필압 곡선 커스터마이징
  * - 펜 프리셋 저장/불러오기
  *
- * 잉크 alpha(투명도)의 SSoT 는 [com.starpiece.typen.core.document.stroke.DeterministicBrush]
+ * 잉크 alpha(투명도)의 SSoT 는 [com.starpiece.typen.core.document.stroke.PenType.profile]
  * 의 penType 별 프로필이다 — 렌더 시점에만 존재하며 이 도메인 모델은 alpha 를 갖지 않는다.
  *
  * @property penType 펜 타입

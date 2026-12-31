@@ -134,7 +134,7 @@ class HandleRenderer {
      * @param transform 요소 transform — element 의 `transform` 필드 직접 전달
      * @param dpi 화면 DPI (EMU → Pixel 변환용)
      * @param chrome 호출부가 화면 dp 규격을 표시 시점 배율로 역보정해 넘기는 시각 규격.
-     * @param includeEdgeMidpoints 변 중점 4 핸들을 그리는가 — 도형은 참, 이미지는 `ImageCrop?.isAlignedToImageAxes`
+     * @param includeEdgeMidpoints 변 중점 4 핸들을 그리는가 — 도형은 참, 이미지는 `ImageCrop.isAlignedToImageAxes`
      *   (판정 쪽 `ElementTransformController.findHandleAt` 과 같은 술어). 기본값을 두지 않는다 — 판정과 그림의 집합이 갈라지지
      *   않게 호출자가 정한다.
      *

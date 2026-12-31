@@ -4,7 +4,6 @@ import com.starpiece.typen.application.viewmodel.EditorViewModel
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.ElementId
 import com.starpiece.typen.core.document.model.ImageElement
-import com.starpiece.typen.core.document.model.inkBoundsEmu
 import com.starpiece.typen.core.document.model.Page
 import com.starpiece.typen.core.document.model.PageId
 import com.starpiece.typen.core.document.model.PageSettings
@@ -16,7 +15,6 @@ import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.core.document.image.ImageCrop
 import com.starpiece.typen.core.document.image.ImageStyle
-import com.starpiece.typen.core.document.image.isAlignedToImageAxes
 import com.starpiece.typen.core.document.geometry.Vec2
 import com.starpiece.typen.core.document.geometry.ElementTransform
 import com.starpiece.typen.core.document.geometry.PointEMU
@@ -336,7 +334,7 @@ class ElementTransformControllerCropRotationTest : BaseTest() {
         controller.beginTransform()
         assertEquals(90f, controller.rotate(88.0, snap = true))
         controller.finishTransform()
-        assertTrue("전제 — 90° 에 붙은 crop 은 나란함", controller.selectedElement.value!!.style.crop.isAlignedToImageAxes())
+        assertTrue("전제 — 90° 에 붙은 crop 은 나란함", ImageCrop.isAlignedToImageAxes(controller.selectedElement.value!!.style.crop))
 
         controller.beginTransform()
         controller.crop(HandlePosition.CROP_TOP_LEFT, PointEMU(1_500_000L, 1_375_000L), PointEMU(1_700_000L, 1_500_000L))
@@ -347,7 +345,7 @@ class ElementTransformControllerCropRotationTest : BaseTest() {
 
         val crop = controller.selectedElement.value!!.style.crop
         assertNotEquals("전제 — crop 이 실제로 바뀌었다", quarterTurnedCrop, crop)
-        assertTrue("crop 마크 · 이동 뒤에도 나란함 — $crop", crop.isAlignedToImageAxes())
+        assertTrue("crop 마크 · 이동 뒤에도 나란함 — $crop", ImageCrop.isAlignedToImageAxes(crop))
     }
 
     // ========================================

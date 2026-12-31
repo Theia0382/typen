@@ -1,6 +1,5 @@
 package com.starpiece.typen.presentation.compose.screens
 
-import com.starpiece.typen.core.document.pageNumberOf
 import com.starpiece.typen.core.document.model.Page
 import com.starpiece.typen.core.document.model.PageId
 
@@ -22,7 +21,7 @@ internal fun computeCurrentPageIndex(
     lastValidIndex: Int
 ): Int {
     if (currentPageId == null) return 1
-    pages.pageNumberOf(currentPageId)?.let { return it }
+    Page.pageNumberOf(pages, currentPageId)?.let { return it }
     if (lastValidIndex < 1 || pages.isEmpty()) return 1
     return lastValidIndex.coerceAtMost(pages.size)
 }

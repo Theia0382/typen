@@ -2,7 +2,6 @@ package com.starpiece.typen.core.layout.engine
 
 import com.starpiece.typen.core.document.formula.FormulaFontIdentity
 import com.starpiece.typen.core.document.geometry.CoordinateSystem
-import com.starpiece.typen.core.document.model.LineSpacingPresets
 import com.starpiece.typen.core.document.model.Paragraph
 import com.starpiece.typen.core.document.model.TextFormat
 import com.starpiece.typen.core.layout.ILineBreaker
@@ -12,6 +11,7 @@ import com.starpiece.typen.core.layout.model.LineInfo
 import com.starpiece.typen.core.layout.model.LineSegment
 import com.starpiece.typen.core.layout.model.ParagraphLineLayout
 import kotlin.math.max
+import com.starpiece.typen.core.document.model.ParagraphFormat
 
 /**
  * ITextMeasurement 기반 줄 바꿈 — 문단의 줄 배치 알고리즘
@@ -39,7 +39,7 @@ import kotlin.math.max
  *   [TextFormat.DOCUMENT_DEFAULT] (12pt) 기준
  * - 단일 문자 > contentWidth: 강제 1문자 배치 (무한루프 방지)
  * - 줄보다 넓은 수식: 빈 줄이면 넘쳐도 그 줄에 혼자 둔다
- * - lineSpacing 하한: [LineSpacingPresets.MIN] 미만은 하한으로 보정
+ * - lineSpacing 하한: [ParagraphFormat.MIN_LINE_SPACING] 미만은 하한으로 보정
  * - contentWidthEmu 0 이하: 최소 1 EMU로 방어
  *
  * 성능 고려:
@@ -89,8 +89,8 @@ class LineBreaker(
         // 방어적 처리: contentWidthEmu 최소값 보장
         val safeContentWidthEmu = max(contentWidthEmu, MIN_CONTENT_WIDTH_EMU)
 
-        // lineSpacing 보정: 하한(LineSpacingPresets.MIN) 미만이면 하한
-        val lineSpacing = max(paragraph.format.lineSpacing, LineSpacingPresets.MIN)
+        // lineSpacing 보정: 하한(ParagraphFormat.MIN_LINE_SPACING) 미만이면 하한
+        val lineSpacing = max(paragraph.format.lineSpacing, ParagraphFormat.MIN_LINE_SPACING)
 
         // firstLineIndent (이미 EMU Long)
         val firstLineIndentEmu = paragraph.format.firstLineIndent

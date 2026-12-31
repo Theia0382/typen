@@ -57,7 +57,6 @@ import com.starpiece.typen.application.viewmodel.element.ElementTransformMode
 import com.starpiece.typen.application.viewmodel.text.TextContextMenuRequest
 import com.starpiece.typen.core.document.OverlayReorder
 import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.findOwnerPageId
 import com.starpiece.typen.core.document.model.ElementId
 import com.starpiece.typen.core.document.model.ImageElement
 import com.starpiece.typen.core.document.model.PageId

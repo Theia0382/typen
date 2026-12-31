@@ -3,7 +3,7 @@ package com.starpiece.typen.core.document.exception
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 
-/** [failureDiagnosticCode] 의 단위 계약 — 클래스 이름 · 불변식 ID 만, 예외 메시지는 싣지 않는다 (ADR-0189). */
+/** [DocumentException.failureDiagnosticCode] 의 단위 계약 — 클래스 이름 · 불변식 ID 만, 예외 메시지는 싣지 않는다 (ADR-0189). */
 class FailureDiagnosticsTest {
 
     @Test
@@ -13,7 +13,7 @@ class FailureDiagnosticsTest {
             java.io.IOException("rename failed: DocumentId(raw=abc)"),
         )
 
-        assertThat(failureDiagnosticCode(cause)).isEqualTo("IOException ← IOException")
+        assertThat(DocumentException.failureDiagnosticCode(cause)).isEqualTo("IOException ← IOException")
     }
 
     @Test
@@ -23,14 +23,14 @@ class FailureDiagnosticsTest {
             DomainInvariantViolation(message = "I-PP3 violated at /path", invariantId = "I-PP3"),
         )
 
-        assertThat(failureDiagnosticCode(cause)).isEqualTo("DeserializationException ← I-PP3")
+        assertThat(DocumentException.failureDiagnosticCode(cause)).isEqualTo("DeserializationException ← I-PP3")
     }
 
     @Test
     fun chainLongerThanFourElements_isCutAtFour() {
         val cause = IOException("a", IOException("b", IOException("c", IOException("d", IllegalStateException("e")))))
 
-        assertThat(failureDiagnosticCode(cause)).isEqualTo("IOException ← IOException ← IOException ← IOException")
+        assertThat(DocumentException.failureDiagnosticCode(cause)).isEqualTo("IOException ← IOException ← IOException ← IOException")
     }
 
     @Test
@@ -39,15 +39,15 @@ class FailureDiagnosticsTest {
         val second = IllegalStateException("second", first)
         first.initCause(second)
 
-        assertThat(failureDiagnosticCode(first)).isEqualTo("RuntimeException ← IllegalStateException")
+        assertThat(DocumentException.failureDiagnosticCode(first)).isEqualTo("RuntimeException ← IllegalStateException")
     }
 
     @Test
     fun anonymousClassesAreSkipped_allAnonymousYieldsNull() {
         val anonymous = object : RuntimeException("x") {}
 
-        assertThat(failureDiagnosticCode(anonymous)).isNull()
-        assertThat(failureDiagnosticCode(IOException("wrap", anonymous))).isEqualTo("IOException")
+        assertThat(DocumentException.failureDiagnosticCode(anonymous)).isNull()
+        assertThat(DocumentException.failureDiagnosticCode(IOException("wrap", anonymous))).isEqualTo("IOException")
     }
 
     @Test
@@ -55,7 +55,7 @@ class FailureDiagnosticsTest {
         val longId = "I-" + "X".repeat(200)
         val cause = DomainInvariantViolation(message = "m", invariantId = longId)
 
-        val code = failureDiagnosticCode(cause)
+        val code = DocumentException.failureDiagnosticCode(cause)
 
         assertThat(code).hasLength(120)
         assertThat(code).isEqualTo(longId.take(120))

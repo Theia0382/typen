@@ -210,4 +210,58 @@ data class RectEMU(
          */
         fun empty(): RectEMU = RectEMU(0L, 0L, 0L, 0L)
     }
+
+    /**
+     * RectEMU의 중심점 반환
+     */
+    val center: PointEMU
+        get() = PointEMU(centerX, centerY)
+
+    /**
+     * RectEMU의 좌상단 점 반환
+     */
+    val topLeft: PointEMU
+        get() = PointEMU(left, top)
+
+    /**
+     * RectEMU의 우상단 점 반환
+     */
+    val topRight: PointEMU
+        get() = PointEMU(right, top)
+
+    /**
+     * RectEMU의 좌하단 점 반환
+     */
+    val bottomLeft: PointEMU
+        get() = PointEMU(left, bottom)
+
+    /**
+     * RectEMU의 우하단 점 반환
+     */
+    val bottomRight: PointEMU
+        get() = PointEMU(right, bottom)
+
+    /**
+     * RectEMU의 상단 중간점 반환
+     */
+    val topCenter: PointEMU
+        get() = PointEMU(centerX, top)
+
+    /**
+     * RectEMU의 하단 중간점 반환
+     */
+    val bottomCenter: PointEMU
+        get() = PointEMU(centerX, bottom)
+
+    /**
+     * RectEMU의 좌측 중간점 반환
+     */
+    val middleLeft: PointEMU
+        get() = PointEMU(left, centerY)
+
+    /**
+     * RectEMU의 우측 중간점 반환
+     */
+    val middleRight: PointEMU
+        get() = PointEMU(right, centerY)
 }

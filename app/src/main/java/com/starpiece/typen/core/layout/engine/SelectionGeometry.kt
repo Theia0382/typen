@@ -1,6 +1,5 @@
 package com.starpiece.typen.core.layout.engine
 
-import com.starpiece.typen.core.document.flowSegmentsBetween
 import com.starpiece.typen.core.document.geometry.RectEMU
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.EphemeralPage

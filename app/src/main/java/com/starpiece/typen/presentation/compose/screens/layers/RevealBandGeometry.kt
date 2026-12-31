@@ -11,8 +11,6 @@ import com.starpiece.typen.core.document.body.BodyLookup
 import com.starpiece.typen.core.document.body.StrokeBody
 import com.starpiece.typen.core.document.body.StrokeLod
 import com.starpiece.typen.core.document.model.StrokeElement
-import com.starpiece.typen.core.document.model.displayBoundsEmu
-import com.starpiece.typen.core.document.stroke.DeterministicBrush
 import com.starpiece.typen.core.document.stroke.PenType
 import com.starpiece.typen.core.document.geometry.CoordinateSystem
 import com.starpiece.typen.core.document.geometry.PointEMU
@@ -37,7 +35,7 @@ import com.starpiece.typen.core.rendering.strokePointsToDraw
  * 되돌림(Undo/Redo) 강조가 element 종류별로 그리는 **표시 기하** — page-local EMU 좌표 전용
  * (Android 타입 의존 0).
  *
- * [PageElement] 의 표시 rect([displayBoundsEmu])는 뷰포트 착지에는 항상 충분하지만("전체가
+ * [PageElement] 의 표시 rect([PageElement.displayBoundsEmu])는 뷰포트 착지에는 항상 충분하지만("전체가
  * 화면에 들어왔는가"), 강조가 "무엇이 바뀌었는지" 를 보여주려면 종류별 실제 윤곽이 필요하다 —
  * 획은 잉크 경로, 도형은 자기 윤곽, 이미지는 회전 사각형. 이 sealed type 이 그 형상 종류를
  * 표현하고, [revealBandShapes] 가 [PageElement] 로부터 이를 분류한다.
@@ -286,7 +284,7 @@ internal sealed interface RevealDrawItem {
  * 회전 꼭짓점 · 폴백 사각형이 음수 page-local EMU). 위 두 환산은 음수를 자르거나 거부하지 않는다.
  *
  * [RevealBandShape.Stroke] 가 [BrushPathBuilder.buildPath] 로 path 산출에 실패하면(ERASER —
- * outline/center path 어느 것도 정의되지 않는다) 그 항은 [element] 의 [displayBoundsEmu] 사각형
+ * outline/center path 어느 것도 정의되지 않는다) 그 항은 [element] 의 [PageElement.displayBoundsEmu] 사각형
  * 폴백([RevealDrawItem.RectItem])으로 대체된다. 대상 [PageId][com.starpiece.typen.core.document.model.PageId]
  * 가 [pageViewports] 에 없으면(뷰포트 밖 page — culling) 그 band 는 빈 항 목록을 낸다.
  *
@@ -374,8 +372,8 @@ private fun spreadStrokeGlow(
     return if (element.penType == PenType.PRESSURE_PEN) {
         revealGlowFillPath(path, Paint.Style.FILL_AND_STROKE, CoordinateSystem.pointToPixel(REVEAL_GLOW_MARGIN_PT, dpi))
     } else {
-        val profile = DeterministicBrush.getProfile(element.penType)
-        val inkWidth = DeterministicBrush.calculateWidth(profile, element.baseWidth, 0f)
+        val profile = element.penType.profile
+        val inkWidth = profile.calculateWidth(element.baseWidth, 0f)
         revealGlowFillPath(path, Paint.Style.STROKE, CoordinateSystem.pointToPixel(inkWidth + REVEAL_GLOW_MARGIN_PT, dpi))
     }
 }

@@ -1,11 +1,9 @@
 package com.starpiece.typen.core.storage.serializer.typen
 
 import com.starpiece.typen.core.document.body.BodyKeyInterner
-import com.starpiece.typen.core.document.body.BodyKeys
 import com.starpiece.typen.core.document.body.BodyPinning
 import com.starpiece.typen.core.document.body.ImageLod
 import com.starpiece.typen.core.document.body.ImageLodEncoder
-import com.starpiece.typen.core.document.body.LodFactory
 import com.starpiece.typen.core.document.body.MediaBody
 import com.starpiece.typen.core.document.body.MediaBodyKey
 import com.starpiece.typen.core.document.body.StrokeBody
@@ -33,6 +31,8 @@ import kotlinx.serialization.json.JsonDecoder
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import com.starpiece.typen.core.document.body.BodyKey
+import com.starpiece.typen.core.document.body.StrokeLodFactory
 
 /**
  * Page overlay element 의 `.typen` wire 2.x `document.json` 형상 — 2.x 읽기 전용.
@@ -82,6 +82,7 @@ internal class OverlayWireSerializer private constructor(private val reader: Rea
         private val keys: BodyKeyInterner,
         private val pinning: BodyPinning,
         private val imageLodEncoder: ImageLodEncoder,
+        private val strokeLods: StrokeLodFactory,
     ) {
         private val lods = HashMap<MediaBodyKey, ImageLod>()
 
@@ -92,11 +93,11 @@ internal class OverlayWireSerializer private constructor(private val reader: Rea
                 throw DeserializationException("획 점의 원점 기준 좌표가 Long 범위를 넘습니다 (id=${wire.id.raw})", e)
             }
             val lod = try {
-                LodFactory.strokeLod(body)
+                strokeLods.of(body)
             } catch (e: IllegalArgumentException) {
                 throw DeserializationException("획 점의 원점 기준 좌표가 너무 큽니다 (id=${wire.id.raw})", e)
             }
-            val key = BodyKeys.newStroke()
+            val key = BodyKey.newStroke()
             pinning.pin(key, body)
             return StrokeElement(
                 id = wire.id,
@@ -144,13 +145,15 @@ internal class OverlayWireSerializer private constructor(private val reader: Rea
          * @param keys 이 읽기의 키 표 — 같은 참조 키를 한 원본 키로 모은다.
          * @param pinning 읽은 원본을 고정할 저장소.
          * @param imageLodEncoder 이미지 원본의 LOD 를 만드는 인코더 — 참조 키마다 한 번 부른다.
+         * @param strokeLods 획 원본의 LOD 를 만드는 자리 — 획마다 한 번 부른다.
          */
         fun forRead(
             entries: Map<String, ByteArray>,
             keys: BodyKeyInterner,
             pinning: BodyPinning,
             imageLodEncoder: ImageLodEncoder,
-        ): OverlayWireSerializer = OverlayWireSerializer(Reader(entries, keys, pinning, imageLodEncoder))
+            strokeLods: StrokeLodFactory,
+        ): OverlayWireSerializer = OverlayWireSerializer(Reader(entries, keys, pinning, imageLodEncoder, strokeLods))
     }
 }
 

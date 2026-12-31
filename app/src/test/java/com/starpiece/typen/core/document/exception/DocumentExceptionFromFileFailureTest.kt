@@ -70,6 +70,6 @@ class DocumentExceptionFromFileFailureTest {
         val io = java.io.IOException("write failed", java.io.SyncFailedException("sync failed: ENOSPC"))
         val mapped = DocumentException.fromFileFailure(FileOperationException.NoSpace("Not enough storage space while writing: /a", io))
 
-        assertThat(failureDiagnosticCode(mapped)).isEqualTo("InsufficientStorageException ← IOException ← SyncFailedException")
+        assertThat(DocumentException.failureDiagnosticCode(mapped)).isEqualTo("InsufficientStorageException ← IOException ← SyncFailedException")
     }
 }

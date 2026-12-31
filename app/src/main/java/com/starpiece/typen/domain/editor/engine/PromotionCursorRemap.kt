@@ -1,9 +1,7 @@
 package com.starpiece.typen.domain.editor.engine
 
-import com.starpiece.typen.core.document.findParagraph
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.ParagraphId
-import com.starpiece.typen.core.document.model.textLength
 import com.starpiece.typen.core.layout.LayoutEngine
 import com.starpiece.typen.core.layout.model.CursorAffinity
 import com.starpiece.typen.core.layout.model.PromotionResult

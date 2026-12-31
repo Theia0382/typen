@@ -1,9 +1,6 @@
 package com.starpiece.typen.application.viewmodel.element
 
 import com.starpiece.typen.application.viewmodel.EditorViewModel
-import com.starpiece.typen.core.document.findOwnerPageId
-import com.starpiece.typen.core.document.findPage
-import com.starpiece.typen.core.document.inCompositionOrder
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.ElementId
 import com.starpiece.typen.core.document.model.ImageElement
@@ -12,8 +9,6 @@ import com.starpiece.typen.core.document.model.PageId
 import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.core.document.model.ShapeElement
 import com.starpiece.typen.core.document.model.StrokeElement
-import com.starpiece.typen.core.document.model.unionInkBoundsEmu
-import com.starpiece.typen.core.document.model.translatedBy
 import com.starpiece.typen.core.layout.ElementPagePlacement
 import com.starpiece.typen.core.layout.PageSides
 import com.starpiece.typen.domain.editor.EditorCommand
@@ -186,7 +181,7 @@ class LassoSelectionController(
     fun select(ownerPageId: PageId, elementIds: List<ElementId>): LassoOutcome {
         val wanted = elementIds.toSet()
         val elements = overlaysOf(editorViewModel.document.value, ownerPageId)
-            ?.inCompositionOrder()
+            ?.let { PageElement.inCompositionOrder(it) }
             ?.filter { it.id in wanted }
             .orEmpty()
         return applyOutcome(ownerPageId, elements)
@@ -222,7 +217,7 @@ class LassoSelectionController(
     fun beginMove() {
         val selected = _selection.value ?: return
         val elements = elementsOf(editorViewModel.document.value, selected) ?: return
-        val grabVisible = elements.unionInkBoundsEmu() ?: return
+        val grabVisible = PageElement.unionInkBoundsEmu(elements) ?: return
         val page = pageRect(selected.ownerPageId)
         moveSession = MoveSession(
             sourcePageId = selected.ownerPageId,
@@ -328,7 +323,7 @@ class LassoSelectionController(
         elementControllers.deselectAll()
         val selection = BundleSelection(ownerPageId, hits.map { it.id })
         _selection.value = selection
-        _boundsEmu.value = hits.unionInkBoundsEmu()
+        _boundsEmu.value = PageElement.unionInkBoundsEmu(hits)
         _menuRequest.value = true
         return LassoOutcome.Bundle(selection)
     }
@@ -367,7 +362,7 @@ class LassoSelectionController(
         if (elements == null) {
             clear()
         } else {
-            _boundsEmu.value = elements.unionInkBoundsEmu()
+            _boundsEmu.value = PageElement.unionInkBoundsEmu(elements)
         }
     }
 

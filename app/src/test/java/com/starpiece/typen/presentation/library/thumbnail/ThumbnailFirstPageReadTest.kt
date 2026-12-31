@@ -13,9 +13,7 @@ import com.starpiece.typen.platform.logging.api.NoOpLogger
 import com.starpiece.typen.core.document.format.MediaFormat
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.body.BodyKeys
 import com.starpiece.typen.core.document.body.ImageLod
-import com.starpiece.typen.core.document.body.LodFactory
 import com.starpiece.typen.core.document.body.MediaBody
 import com.starpiece.typen.core.document.body.MemoryBodyStore
 import com.starpiece.typen.core.document.body.StrokeBody
@@ -39,6 +37,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import com.starpiece.typen.core.document.body.BodyKey
+import com.starpiece.typen.core.document.body.ArrayStrokeLod
 
 /**
  * 썸네일은 첫 페이지 원본만 읽는다 — 단발 연산 세션으로 만들면 둘째 페이지의 본문 항목 · media 항목을 읽지 않는다(세션의 항목
@@ -57,11 +57,11 @@ class ThumbnailFirstPageReadTest : BaseTest() {
         fun strokeOf(id: String, points: List<StrokePoint>): StrokeElement {
             val bounds = RectEMU(points.minOf { it.x }, points.minOf { it.y }, points.maxOf { it.x } + 1, points.maxOf { it.y } + 1)
             val body = StrokeBody.fromAbsolute(points, StrokeElement.originOf(bounds))
-            val key = BodyKeys.newStroke()
+            val key = BodyKey.newStroke()
             bodies.pin(key, body)
-            return StrokeElement(ElementId(id), bounds, 2, PenType.PEN, 0xFF000000.toInt(), 3f, key, LodFactory.strokeLod(body))
+            return StrokeElement(ElementId(id), bounds, 2, PenType.PEN, 0xFF000000.toInt(), 3f, key, ArrayStrokeLod.of(body))
         }
-        val photo = BodyKeys.newMedia(MediaFormat.JPEG).also { bodies.pin(it, MediaBody(MediaBytes(byteArrayOf(1, 2, 3, 4)))) }
+        val photo = BodyKey.newMedia(MediaFormat.JPEG).also { bodies.pin(it, MediaBody(MediaBytes(byteArrayOf(1, 2, 3, 4)))) }
         val pageA = page(createPermanentPage("a"), listOf(strokeOf("a", listOf(StrokePoint(1_000, 2_000, 0.5f, 0), StrokePoint(90_000, 80_000, 0.5f, 8)))))
         val pageB = page(
             createPermanentPage("b"),

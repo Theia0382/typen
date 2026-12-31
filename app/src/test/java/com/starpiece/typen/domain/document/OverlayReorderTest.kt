@@ -31,17 +31,13 @@ import com.starpiece.typen.core.document.testing.testMedia
 import com.starpiece.typen.core.document.testing.testStroke
 import com.starpiece.typen.core.document.testing.testImage
 import com.starpiece.typen.core.document.OverlayReorder
-import com.starpiece.typen.core.document.canReorder
-import com.starpiece.typen.core.document.enabledReorders
-import com.starpiece.typen.core.document.inCompositionOrder
-import com.starpiece.typen.core.document.reordered
 
 /**
- * [List.canReorder] / [List.reordered] / [Document.enabledReorders] 단위 테스트.
+ * [PageElement.canReorder] / [PageElement.reordered] / [Document.enabledReorders] 단위 테스트.
  *
  * 리터럴 오라클: 도형 S1·S2(zOrder 0), 이미지 I1(zOrder 0), 손글씨 K1·K2(zOrder 1) 를 리스트
  * `[S1, K1, I1, S2, K2]`(합성 순서 `[S1, I1, S2, K1, K2]`)에 배치하고, 각 연산의 결과 리스트를
- * 독립적으로 산출한 기대값과 `containsExactly(...).inOrder()` 로 대조한다 — [reordered] 의
+ * 독립적으로 산출한 기대값과 `containsExactly(...).inOrder()` 로 대조한다 — [PageElement.reordered] 의
  * 구현이 재사용되지 않는다.
  */
 class OverlayReorderTest {
@@ -98,42 +94,42 @@ class OverlayReorderTest {
 
     @Test
     fun `FORWARD S1 moves S1 past its next same-tier neighbor I1`() {
-        val result = list.reordered(s1.id, OverlayReorder.FORWARD)
+        val result = PageElement.reordered(list, s1.id, OverlayReorder.FORWARD)
 
         assertThat(result).containsExactly(k1, i1, s1, s2, k2).inOrder()
-        assertThat(result!!.inCompositionOrder()).containsExactly(i1, s1, s2, k1, k2).inOrder()
+        assertThat(PageElement.inCompositionOrder(result!!)).containsExactly(i1, s1, s2, k1, k2).inOrder()
     }
 
     @Test
     fun `TO_FRONT S1 moves S1 past every same-tier neighbor`() {
-        val result = list.reordered(s1.id, OverlayReorder.TO_FRONT)
+        val result = PageElement.reordered(list, s1.id, OverlayReorder.TO_FRONT)
 
         assertThat(result).containsExactly(k1, i1, s2, s1, k2).inOrder()
-        assertThat(result!!.inCompositionOrder()).containsExactly(i1, s2, s1, k1, k2).inOrder()
+        assertThat(PageElement.inCompositionOrder(result!!)).containsExactly(i1, s2, s1, k1, k2).inOrder()
     }
 
     @Test
     fun `BACKWARD S2 moves S2 before its previous same-tier neighbor I1`() {
-        val result = list.reordered(s2.id, OverlayReorder.BACKWARD)
+        val result = PageElement.reordered(list, s2.id, OverlayReorder.BACKWARD)
 
         assertThat(result).containsExactly(s1, k1, s2, i1, k2).inOrder()
-        assertThat(result!!.inCompositionOrder()).containsExactly(s1, s2, i1, k1, k2).inOrder()
+        assertThat(PageElement.inCompositionOrder(result!!)).containsExactly(s1, s2, i1, k1, k2).inOrder()
     }
 
     @Test
     fun `TO_BACK S2 moves S2 before every same-tier neighbor`() {
-        val result = list.reordered(s2.id, OverlayReorder.TO_BACK)
+        val result = PageElement.reordered(list, s2.id, OverlayReorder.TO_BACK)
 
         assertThat(result).containsExactly(s2, s1, k1, i1, k2).inOrder()
-        assertThat(result!!.inCompositionOrder()).containsExactly(s2, s1, i1, k1, k2).inOrder()
+        assertThat(PageElement.inCompositionOrder(result!!)).containsExactly(s2, s1, i1, k1, k2).inOrder()
     }
 
     @Test
     fun `FORWARD I1 moves I1 past S2, BACKWARD I1 moves I1 before S1`() {
-        val forward = list.reordered(i1.id, OverlayReorder.FORWARD)
+        val forward = PageElement.reordered(list, i1.id, OverlayReorder.FORWARD)
         assertThat(forward).containsExactly(s1, k1, s2, i1, k2).inOrder()
 
-        val backward = list.reordered(i1.id, OverlayReorder.BACKWARD)
+        val backward = PageElement.reordered(list, i1.id, OverlayReorder.BACKWARD)
         assertThat(backward).containsExactly(i1, s1, k1, s2, k2).inOrder()
     }
 
@@ -144,16 +140,16 @@ class OverlayReorderTest {
     @Test
     fun `boundary reorders at the end of a tier subsequence are NoOp`() {
         // S2 는 GRAPHICS 부분열 [S1, I1, S2] 의 마지막 — 더 앞으로 갈 곳이 없다.
-        assertThat(list.canReorder(s2.id, OverlayReorder.TO_FRONT)).isFalse()
-        assertThat(list.canReorder(s2.id, OverlayReorder.FORWARD)).isFalse()
-        assertThat(list.reordered(s2.id, OverlayReorder.TO_FRONT)).isNull()
-        assertThat(list.reordered(s2.id, OverlayReorder.FORWARD)).isNull()
+        assertThat(PageElement.canReorder(list, s2.id, OverlayReorder.TO_FRONT)).isFalse()
+        assertThat(PageElement.canReorder(list, s2.id, OverlayReorder.FORWARD)).isFalse()
+        assertThat(PageElement.reordered(list, s2.id, OverlayReorder.TO_FRONT)).isNull()
+        assertThat(PageElement.reordered(list, s2.id, OverlayReorder.FORWARD)).isNull()
 
         // S1 은 부분열의 처음 — 더 뒤로 갈 곳이 없다.
-        assertThat(list.canReorder(s1.id, OverlayReorder.TO_BACK)).isFalse()
-        assertThat(list.canReorder(s1.id, OverlayReorder.BACKWARD)).isFalse()
-        assertThat(list.reordered(s1.id, OverlayReorder.TO_BACK)).isNull()
-        assertThat(list.reordered(s1.id, OverlayReorder.BACKWARD)).isNull()
+        assertThat(PageElement.canReorder(list, s1.id, OverlayReorder.TO_BACK)).isFalse()
+        assertThat(PageElement.canReorder(list, s1.id, OverlayReorder.BACKWARD)).isFalse()
+        assertThat(PageElement.reordered(list, s1.id, OverlayReorder.TO_BACK)).isNull()
+        assertThat(PageElement.reordered(list, s1.id, OverlayReorder.BACKWARD)).isNull()
     }
 
     @Test
@@ -161,8 +157,8 @@ class OverlayReorderTest {
         val absentId = ElementId("absent")
 
         OverlayReorder.entries.forEach { op ->
-            assertThat(list.canReorder(absentId, op)).isFalse()
-            assertThat(list.reordered(absentId, op)).isNull()
+            assertThat(PageElement.canReorder(list, absentId, op)).isFalse()
+            assertThat(PageElement.reordered(list, absentId, op)).isNull()
         }
     }
 
@@ -171,8 +167,8 @@ class OverlayReorderTest {
         val solo = listOf<PageElement>(shape("SOLO"))
 
         OverlayReorder.entries.forEach { op ->
-            assertThat(solo.canReorder(ElementId("SOLO"), op)).isFalse()
-            assertThat(solo.reordered(ElementId("SOLO"), op)).isNull()
+            assertThat(PageElement.canReorder(solo, ElementId("SOLO"), op)).isFalse()
+            assertThat(PageElement.reordered(solo, ElementId("SOLO"), op)).isNull()
         }
     }
 
@@ -183,8 +179,8 @@ class OverlayReorderTest {
         val mixed = listOf<PageElement>(k1, solo, k2)
 
         OverlayReorder.entries.forEach { op ->
-            assertThat(mixed.canReorder(solo.id, op)).isFalse()
-            assertThat(mixed.reordered(solo.id, op)).isNull()
+            assertThat(PageElement.canReorder(mixed, solo.id, op)).isFalse()
+            assertThat(PageElement.reordered(mixed, solo.id, op)).isNull()
         }
         assertThat(documentWith(mixed).enabledReorders(solo.id)).isEmpty()
     }

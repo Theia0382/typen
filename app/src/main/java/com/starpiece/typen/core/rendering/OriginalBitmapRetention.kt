@@ -4,7 +4,6 @@ import com.starpiece.typen.core.document.body.MediaBodyKey
 import com.starpiece.typen.core.document.model.ImageElement
 import com.starpiece.typen.core.document.model.ShapeElement
 import com.starpiece.typen.core.document.model.StrokeElement
-import com.starpiece.typen.core.document.model.displayBoundsEmu
 import com.starpiece.typen.core.layout.PageFlowAxis
 import com.starpiece.typen.core.layout.pageLocalRectToContentPx
 
@@ -27,7 +26,7 @@ fun retentionBand(visible: ClosedFloatingPointRange<Float>): ClosedFloatingPoint
  *
  * - [visiblePages] (콘텐츠 Canvas 가 그리는 가시 페이지)의 이미지 전부 — 가시 페이지는 통째로 그리므로 화면 밖 가장자리의
  *   이미지도 그린다.
- * - [bandPages] 가운데 가시 페이지가 아닌 페이지의 이미지 중, 표시 범위([displayBoundsEmu] — 회전 반영 축 정렬 상자)의
+ * - [bandPages] 가운데 가시 페이지가 아닌 페이지의 이미지 중, 표시 범위([PageElement.displayBoundsEmu] — 회전 반영 축 정렬 상자)의
  *   주축 구간이 [band] 와 겹치는(교차 길이 > 0) 것.
  *
  * 주축만 본다 — 가시 페이지 culling 도 주축 구간 교차만 보고, 페이지는 통째로 그려져 교차축 위치는 그리기 여부와 무관하다.

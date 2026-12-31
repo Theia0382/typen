@@ -2,6 +2,8 @@ package com.starpiece.typen.core.document.model
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
  * 텍스트 서식
@@ -31,7 +33,7 @@ import kotlinx.serialization.Serializable
  */
 @Serializable
 data class TextFormat(
-    @Serializable(with = FontFamilySerializer::class)
+    @Serializable(with = FontFamily.Serializer::class)
     val fontFamily: FontFamily = FontFamily.SANS_SERIF,
     val fontSize: Int = 22, // Half-points: 22 = 11pt
     val bold: Boolean = false,
@@ -61,9 +63,9 @@ data class TextFormat(
 
     companion object {
         /**
-         * 문서 기본 문자 서식 SSoT — 12pt (FontSizePresets.DEFAULT). bare TextFormat() 폴백 금지.
+         * 문서 기본 문자 서식 SSoT — 12pt (TextFormat.DEFAULT_FONT_SIZE). bare TextFormat() 폴백 금지.
          */
-        val DOCUMENT_DEFAULT: TextFormat = TextFormat(fontSize = FontSizePresets.toHalfPoints(FontSizePresets.DEFAULT))
+        val DOCUMENT_DEFAULT: TextFormat = TextFormat(fontSize = TextFormat.fontSizeToHalfPoints(TextFormat.DEFAULT_FONT_SIZE))
 
         /**
          * 포인트 단위 폰트 크기로 TextFormat 생성
@@ -74,6 +76,95 @@ data class TextFormat(
         fun withFontSizeInPoints(points: Float): TextFormat {
             return TextFormat(fontSize = (points * 2).toInt())
         }
+
+        // 글자 크기 프리셋 · 범위 · 변환 — MS Word 스타일 프리셋(8pt ~ 72pt), 포인트 ↔ half-points(ISO/IEC 29500 .docx)
+
+        /**
+         * 표준 폰트 크기 프리셋 (MS Word 스타일)
+         *
+         * 15개 표준 크기를 포인트 단위로 제공합니다.
+         * UI의 폰트 크기 선택 드롭다운에 표시됩니다.
+         */
+        val fontSizePresets: List<Float> = listOf(
+            8f, 9f, 10f, 11f, 12f,   // 작은 크기
+            14f, 16f, 18f, 20f,      // 중간 크기
+            24f, 28f, 32f, 36f,      // 큰 크기
+            48f, 72f                 // 제목/헤드라인
+        )
+
+        /**
+         * 기본 폰트 크기 (12pt)
+         *
+         * 새 문서 또는 기본 서식의 폰트 크기입니다.
+         */
+        const val DEFAULT_FONT_SIZE: Float = 12f
+
+        /**
+         * 최소 허용 폰트 크기 (1pt)
+         *
+         * 이 값 미만의 폰트 크기는 유효하지 않습니다.
+         */
+        const val MIN_FONT_SIZE: Float = 1f
+
+        /**
+         * 최대 허용 폰트 크기 (96pt)
+         *
+         * 이 값 초과의 폰트 크기는 유효하지 않습니다.
+         * MS Word의 일반적인 최대값과 동일합니다.
+         */
+        const val MAX_FONT_SIZE: Float = 96f
+
+        /**
+         * 포인트를 half-points로 변환
+         *
+         * .docx 표준 (ISO/IEC 29500)에서 fontSize는 half-points 단위입니다.
+         * 저장 시 호출됩니다.
+         *
+         * @param pt 포인트 값 (예: 12f)
+         * @return half-points 값 (예: 24)
+         */
+        fun fontSizeToHalfPoints(pt: Float): Int = (pt * 2).toInt()
+
+        /**
+         * half-points를 포인트로 변환
+         *
+         * .docx 파일 로딩 시 호출됩니다.
+         *
+         * @param halfPoints half-points 값 (예: 24)
+         * @return 포인트 값 (예: 12f)
+         */
+        fun fontSizeFromHalfPoints(halfPoints: Int): Float = halfPoints / 2f
+
+        /**
+         * 가장 가까운 프리셋 찾기
+         *
+         * 입력값에 가장 가까운 표준 프리셋을 반환합니다.
+         * UI에서 사용자 지정 크기를 프리셋으로 반올림할 때 사용합니다.
+         *
+         * @param pt 포인트 값
+         * @return 가장 가까운 프리셋 값
+         */
+        fun findNearestFontSize(pt: Float): Float = fontSizePresets.minByOrNull { abs(it - pt) } ?: DEFAULT_FONT_SIZE
+
+        /**
+         * 폰트 크기 유효성 검증
+         *
+         * 폰트 크기가 허용 범위 (MIN_FONT_SIZE ~ MAX_FONT_SIZE) 내에 있는지 확인합니다.
+         *
+         * @param pt 포인트 값
+         * @return 유효하면 true
+         */
+        fun isValidFontSize(pt: Float): Boolean = pt in MIN_FONT_SIZE..MAX_FONT_SIZE
+
+        /**
+         * 폰트 크기 값 클램핑
+         *
+         * 폰트 크기를 허용 범위 내로 제한합니다.
+         *
+         * @param pt 포인트 값
+         * @return MIN과 MAX_FONT_SIZE 사이로 제한된 값
+         */
+        fun clampFontSize(pt: Float): Float = pt.coerceIn(MIN_FONT_SIZE, MAX_FONT_SIZE)
     }
 }
 
@@ -109,10 +200,36 @@ data class ParagraphFormat(
     val leftIndent: Long = 0L, // EMU 단위
     val rightIndent: Long = 0L, // EMU 단위
     val firstLineIndent: Long = 0L, // EMU 단위 (음수 가능: 내어쓰기)
-    val lineSpacing: Float = LineSpacingPresets.DEFAULT, // 배수 (1.0 = 단일 간격)
+    val lineSpacing: Float = ParagraphFormat.DEFAULT_LINE_SPACING, // 배수 (1.0 = 단일 간격)
     val spaceBefore: Long = 0L, // EMU 단위
     val spaceAfter: Long = 0L // EMU 단위
-)
+) {
+
+    companion object {
+        // 문단 줄 간격 배수의 프리셋 · 범위 — 줄 간격 값의 단일 정의. 1.0 = 글자 높이 그대로. 툴바의 줄 간격 콤보가
+        // [lineSpacingPresets] 를 메뉴로 보이고, 직접 입력값은 [normalizeLineSpacing] 으로 접는다. 줄바꿈기도 [MIN_LINE_SPACING] 을 배수 하한으로 쓴다.
+
+        /** 줄 간격 콤보 메뉴의 프리셋 (배수, 오름차순). */
+        val lineSpacingPresets: List<Float> = listOf(1.0f, 1.15f, 1.5f, 2.0f, 2.5f, 3.0f)
+
+        /** 기본 줄 간격 (배수) — [com.starpiece.typen.core.document.model.ParagraphFormat.lineSpacing] 의 기본값. */
+        const val DEFAULT_LINE_SPACING: Float = 1.0f
+
+        /** 줄 간격 배수 하한 — 이보다 작은 값은 줄바꿈기가 이 값으로 계산하고, 직접 입력은 이 값으로 접는다. */
+        const val MIN_LINE_SPACING: Float = 0.5f
+
+        /** 직접 입력 줄 간격 배수 상한. */
+        const val MAX_LINE_SPACING: Float = 5.0f
+
+        /**
+         * 직접 입력 배수를 [MIN_LINE_SPACING] ~ [MAX_LINE_SPACING] 로 접고 0.01 단위로 반올림한다.
+         *
+         * @param value 입력 배수
+         * @return 범위 안 · 소수 둘째 자리까지의 배수
+         */
+        fun normalizeLineSpacing(value: Float): Float = (value.coerceIn(MIN_LINE_SPACING, MAX_LINE_SPACING) * 100f).roundToInt() / 100f
+    }
+}
 
 /**
  * 텍스트 정렬 방식

@@ -2,12 +2,10 @@ package com.starpiece.typen.application.viewmodel.element
 
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.application.viewmodel.EditorViewModel
-import com.starpiece.typen.core.document.body.BodyKeys
 import com.starpiece.typen.core.document.body.BodyStore
 import com.starpiece.typen.core.document.body.MediaBody
 import com.starpiece.typen.core.document.body.MediaBodyKey
 import com.starpiece.typen.core.document.body.MemoryBodyStore
-import com.starpiece.typen.core.document.findPage
 import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.core.document.geometry.RectEMU
 import com.starpiece.typen.core.document.image.MediaBytes
@@ -50,6 +48,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.starpiece.typen.core.document.body.BodyKey
 
 /**
  * [ElementClipboardController] — 복사(원본을 쥠 · 표지) · 붙여넣기(새 id · 원본 키 규칙 · 누른 점 · 페이지 안 최소 이동 · Undo 한
@@ -297,7 +296,7 @@ class ElementClipboardControllerTest : BaseTest() {
             penType = PenType.PEN,
             color = 0xFF000000.toInt(),
             baseWidth = 2f,
-            body = BodyKeys.newStroke(), // 저장소에 없는 원본
+            body = BodyKey.newStroke(), // 저장소에 없는 원본
             lod = stroke("lod-source", 10_000L to 10_000L, 20_000L to 20_000L).lod
         )
         val s1 = stroke("s1", 40_000L to 40_000L, 50_000L to 50_000L)

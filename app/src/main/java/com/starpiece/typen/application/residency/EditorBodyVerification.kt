@@ -1,6 +1,5 @@
 package com.starpiece.typen.application.residency
 
-import com.starpiece.typen.core.document.body.bodyKeys
 import com.starpiece.typen.core.document.repository.OpenedDocument
 
 /**

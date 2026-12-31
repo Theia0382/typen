@@ -28,13 +28,15 @@ class FormulaOpenFill(
     private val fonts: FormulaFontIdentity,
 ) {
 
+    private val layoutFill = FormulaLayoutFill.create(typesetter)
+
     /**
      * 결과가 없거나 무효인 수식을 채운 문서 — 수식이 없거나 모두 유효하면 [document] 그대로(수식이 없으면 폰트 digest 도
      * 읽지 않는다). 수식을 조판하기 전마다 호출 코루틴의 취소를 확인한다 — 진행 중인 조판 하나는 시간 제한까지 기다린다.
      */
     suspend fun fill(document: Document): Document {
         val job = currentCoroutineContext()[Job]
-        return FormulaLayoutFill.fillInvalid(document, typesetter, fonts) { job?.ensureActive() }
+        return layoutFill.fillInvalid(document, fonts) { job?.ensureActive() }
     }
 
     /**
@@ -45,7 +47,7 @@ class FormulaOpenFill(
      * 적재 비용을 떠안지 않게 열기 뒤 작업 스레드에서 부른다. 열기를 기다리게 하지 않는다.
      */
     fun warmUp(document: Document) {
-        if (!FormulaLayoutFill.containsFormula(document)) return
+        if (!document.containsFormula()) return
         warmUpEngine()
     }
 

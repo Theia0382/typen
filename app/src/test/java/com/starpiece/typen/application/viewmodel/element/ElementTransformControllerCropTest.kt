@@ -8,7 +8,6 @@ import com.starpiece.typen.core.document.model.Page
 import com.starpiece.typen.core.document.model.PageId
 import com.starpiece.typen.core.document.model.PageSettings
 import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.model.displayBoundsEmu
 import com.starpiece.typen.core.layout.model.HandlePosition
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.editor.EditorCommand

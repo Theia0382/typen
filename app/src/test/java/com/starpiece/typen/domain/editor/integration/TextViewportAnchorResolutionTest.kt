@@ -6,7 +6,6 @@ import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.core.document.model.Document
 import com.starpiece.typen.core.document.model.PageSettings
 import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.plainText
 import com.starpiece.typen.core.layout.LayoutEngineImpl
 import com.starpiece.typen.core.layout.ViewportAnchor
 import com.starpiece.typen.core.layout.cache.LayoutCacheConfig

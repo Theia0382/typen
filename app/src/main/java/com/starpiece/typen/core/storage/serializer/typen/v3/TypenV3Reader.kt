@@ -1,10 +1,7 @@
 package com.starpiece.typen.core.storage.serializer.typen.v3
 
-import com.starpiece.typen.core.document.body.BodyKeys
 import com.starpiece.typen.core.document.body.StrokeLod
-import com.starpiece.typen.core.document.body.bodyKeys
 import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.normalizedStacking
 import com.starpiece.typen.core.document.repository.OpenedDocument
 import com.starpiece.typen.core.document.validation.DocumentValidator
 import com.starpiece.typen.core.document.exception.CorruptedContainerException
@@ -25,6 +22,8 @@ import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.FileInputStream
 import java.util.zip.ZipFile
+import com.starpiece.typen.core.document.body.BodyKeyInterner
+import com.starpiece.typen.core.document.body.StrokeLodFactory
 
 /**
  * `.typen` 3.x 판 reader(Major 3 · 4 — 컨테이너 구조가 같다, [MAJORS]) — 중앙 디렉터리 임의 접근으로 구조 · LOD 만 읽고, 원본은 세션 본문 저장소가 필요할 때 항목 단위로 읽는다.
@@ -42,7 +41,12 @@ import java.util.zip.ZipFile
  *
  * 실패하면 연 `ZipFile` 을 닫고 던진다.
  */
-internal class TypenV3Reader(private val json: Json, private val logger: Logger) {
+internal class TypenV3Reader(
+    private val json: Json,
+    private val logger: Logger,
+    private val lodFactory: StrokeLodFactory,
+    private val validator: DocumentValidator,
+) {
 
     /**
      * @param zip [file] 을 연 핸들 — 성공하면 돌려준 저장소의 세션이 소유하고, 실패하면 이 함수가 닫는다.
@@ -64,7 +68,7 @@ internal class TypenV3Reader(private val json: Json, private val logger: Logger)
                 if (!TypenV3Entries.isPageLod(part.name)) continue
                 val bytes = verified(part.name)
                 for (ref in RecordEntryCodec.decode(StrokeLodCodec.MAGIC, bytes, part.name)) {
-                    val lod = StrokeLodCodec.decodePayload(bytes, ref.payloadOffset, ref.payloadLength, part.name)
+                    val lod = StrokeLodCodec.decodePayload(bytes, ref.payloadOffset, ref.payloadLength, part.name, lodFactory)
                     if (strokeLods.put(ref.keyRaw, lod) != null) {
                         throw CorruptedContainerException("같은 획 키의 LOD 레코드가 둘입니다 (key=${ref.keyRaw})")
                     }
@@ -72,13 +76,13 @@ internal class TypenV3Reader(private val json: Json, private val logger: Logger)
             }
 
             val reader = OverlayWireV3Serializer.Reader(
-                keys = BodyKeys.interner(),
+                keys = BodyKeyInterner.create(),
                 strokeLods = strokeLods,
                 hasMedia = { zip.getEntry(it) != null },
                 readImageLod = { verified(TypenV3Entries.imageLod(it)) },
             )
             val document = parseDocument(verified(TypenFormat.DOCUMENT_ENTRY_NAME), reader).normalizedStacking()
-            if (validate) DocumentValidator.validate(document)
+            if (validate) validator.validate(document)
 
             val index = ContainerIndex.of(document, checksums) { ContainerSession.entrySizeIn(zip, it) }
             val session = ContainerSession(file, zip, index, logger)

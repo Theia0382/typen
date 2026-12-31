@@ -1,5 +1,7 @@
 package com.starpiece.typen.domain.editor
 
+import com.starpiece.typen.core.document.exception.DomainInvariantViolation
+
 /**
  * 페이지 삭제 (`EditorCommand.DeletePage`) 실패 예외 — editor Spec §8.7 의 atomic
  * transaction 위반 시 throw.
@@ -16,7 +18,7 @@ package com.starpiece.typen.domain.editor
  * - 삭제 후 Document 가 관계 invariant 를 위반
  *   ([com.starpiece.typen.core.document.exception.DomainInvariantViolation] 을 cause 로 보존).
  *
- * cause 는 항상 non-null 로 보존한다 — `Throwable.invariantIdOrNull`
+ * cause 는 항상 non-null 로 보존한다 — `DomainInvariantViolation.invariantIdOrNull(Throwable)`
  * ([com.starpiece.typen.core.document.exception]) 이 cause 사슬을 따라 근본
  * invariant ID 를 추출할 수 있어야 하기 때문이다.
  *

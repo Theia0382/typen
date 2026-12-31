@@ -6,9 +6,7 @@ import androidx.lifecycle.ViewModelStore
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.application.autosave.AutoSaveDeps
 import com.starpiece.typen.application.autosave.SavingState
-import com.starpiece.typen.core.document.body.BodyKeys
 import com.starpiece.typen.core.document.body.BodyStore
-import com.starpiece.typen.core.document.body.LodFactory
 import com.starpiece.typen.core.document.body.MemoryBodyStore
 import com.starpiece.typen.core.document.body.StrokeBody
 import com.starpiece.typen.core.document.geometry.RectEMU
@@ -47,6 +45,8 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.ByteArrayOutputStream
 import java.io.FileOutputStream
+import com.starpiece.typen.core.document.body.BodyKey
+import com.starpiece.typen.core.document.body.ArrayStrokeLod
 
 /**
  * 편집 세션의 수명 — ViewModel 정리는 설치된 저장소의 보유를 닫고, 화면 이탈 때 예약한 flush 는 그 뒤에 시작해도 예약 보유로
@@ -152,8 +152,8 @@ class EditorSessionReleaseTest {
         val points = listOf(StrokePoint(1_000, 2_000, 0.5f, 100), StrokePoint(1_300, 2_600, 0.625f, 108))
         val bounds = RectEMU(1_000, 2_000, 1_301, 2_601)
         val body = StrokeBody.fromAbsolute(points, StrokeElement.originOf(bounds))
-        val key = BodyKeys.newStroke().also { bodies.pin(it, body) }
-        val stroke = StrokeElement(ElementId("s"), bounds, 2, PenType.PEN, 0, 3f, key, LodFactory.strokeLod(body))
+        val key = BodyKey.newStroke().also { bodies.pin(it, body) }
+        val stroke = StrokeElement(ElementId("s"), bounds, 2, PenType.PEN, 0, 3f, key, ArrayStrokeLod.of(body))
         val base = createPermanentPage("a")
         val page = PermanentPage(id = base.id, pageSettings = base.pageSettings, overlays = listOf(stroke), flow = base.flow)
         val file = temp.newFile("doc.typen")

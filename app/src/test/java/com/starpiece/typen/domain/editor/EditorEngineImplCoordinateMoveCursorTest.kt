@@ -1,6 +1,5 @@
 package com.starpiece.typen.domain.editor
 
-import com.starpiece.typen.core.document.findOwningPermanentPage
 import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.core.layout.model.CursorAffinity
 import com.starpiece.typen.core.layout.model.TextHitResult

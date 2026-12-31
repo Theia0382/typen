@@ -3,7 +3,6 @@ package com.starpiece.typen.domain.document
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.core.document.FormulaLayoutFill
 import com.starpiece.typen.core.document.formula.FormulaDiagnostic
-import com.starpiece.typen.core.document.formula.FormulaDigests
 import com.starpiece.typen.core.document.formula.FormulaDisplay
 import com.starpiece.typen.core.document.formula.FormulaFailureKind
 import com.starpiece.typen.core.document.formula.FormulaFontIdentity
@@ -80,11 +79,11 @@ class FormulaLayoutFillTest {
         val fonts = CountingFonts("font-now")
         val document = documentOf(Run(RunId.generate(), "abc", format, null))
 
-        val filled = FormulaLayoutFill.fillInvalid(document, RecordingTypesetter(), fonts)
+        val filled = FormulaLayoutFill.create(RecordingTypesetter()).fillInvalid(document, fonts)
 
         assertThat(filled).isSameInstanceAs(document)
         assertThat(fonts.reads).isEqualTo(0)
-        assertThat(FormulaLayoutFill.containsFormula(document)).isFalse()
+        assertThat(document.containsFormula()).isFalse()
     }
 
     @Test
@@ -92,7 +91,7 @@ class FormulaLayoutFillTest {
         val typesetter = RecordingTypesetter()
         val document = documentOf(formulaRun("x", layout("x", 22, "font-now")))
 
-        val filled = FormulaLayoutFill.fillInvalid(document, typesetter, CountingFonts("font-now"))
+        val filled = FormulaLayoutFill.create(typesetter).fillInvalid(document, CountingFonts("font-now"))
 
         assertThat(filled).isSameInstanceAs(document)
         assertThat(typesetter.requests).isEmpty()
@@ -105,7 +104,7 @@ class FormulaLayoutFillTest {
         val valid = formulaRun("a", layout("a", 22, "font-now"))
         val document = documentOf(valid, formulaRun("b", null), formulaRun("c", layout("c", 22, "font-old")))
 
-        val filled = FormulaLayoutFill.fillInvalid(document, typesetter, CountingFonts("font-now")) { beforeEachCalls++ }
+        val filled = FormulaLayoutFill.create(typesetter).fillInvalid(document, CountingFonts("font-now")) { beforeEachCalls++ }
 
         assertThat(typesetter.requests.map { it.source }).containsExactly("b", "c").inOrder()
         assertThat(beforeEachCalls).isEqualTo(2)
@@ -119,7 +118,7 @@ class FormulaLayoutFillTest {
     fun `다시 조판에 실패한 수식은 결과 없음이 된다`() {
         val document = documentOf(formulaRun("c", layout("c", 22, "font-old")))
 
-        val filled = FormulaLayoutFill.fillInvalid(document, RecordingTypesetter(fail = true), CountingFonts("font-now"))
+        val filled = FormulaLayoutFill.create(RecordingTypesetter(fail = true)).fillInvalid(document, CountingFonts("font-now"))
 
         assertThat(filled.runs().single().formula!!.layout).isNull()
     }
@@ -130,7 +129,7 @@ class FormulaLayoutFillTest {
             ascent = 500,
             descent = 100,
             items = emptyList(),
-            key = FormulaLayoutKey(FormulaDigests.sourceDigest(source), FormulaDisplay.INLINE, size, fontDigest, "typst 0.15.1"),
+            key = FormulaLayoutKey(FormulaPiece.sourceDigest(source), FormulaDisplay.INLINE, size, fontDigest, "typst 0.15.1"),
         )
     }
 }

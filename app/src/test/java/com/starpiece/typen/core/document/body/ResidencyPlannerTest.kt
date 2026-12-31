@@ -32,7 +32,7 @@ class ResidencyPlannerTest {
         pinnedTotal: Long = weights.sumOf { it.pinnedBytes },
     ): Set<PageId> {
         val byId = weights.associateBy { it.pageId }
-        return ResidencyPlanner.plan(weights.map { it.pageId }, visible, budgetBytes, pinnedTotal) { id ->
+        return ResidencyPlan.plan(weights.map { it.pageId }, visible, budgetBytes, pinnedTotal) { id ->
             asked += id
             byId.getValue(id)
         }.keep
@@ -133,7 +133,7 @@ class ResidencyPlannerTest {
     @Test
     fun pinnedElsewhere_isTheHiddenPinnedBytes() {
         // 보이지 않는 p4 고정 7 + 어느 페이지에도 없는 고정 5 = 저장소 합 12 → 보이지 않는 곳 12. 보이는 p2 고정 3 은 빼지 않는다.
-        val result = ResidencyPlanner.plan(ids, setOf(ids[2]), budgetBytes = 100, pinnedTotal = 15) { id ->
+        val result = ResidencyPlan.plan(ids, setOf(ids[2]), budgetBytes = 100, pinnedTotal = 15) { id ->
             PageWeight(id, 10, if (id == ids[4]) 7 else if (id == ids[2]) 3 else 0)
         }
 

@@ -12,13 +12,6 @@ import com.starpiece.typen.application.autosave.AutoSaveDeps
 import com.starpiece.typen.application.residency.ReleasedBodyStore
 import com.starpiece.typen.application.residency.ResidencyController
 import com.starpiece.typen.application.viewmodel.text.TextContextMenuController
-import com.starpiece.typen.core.document.canDeletePage
-import com.starpiece.typen.core.document.exception.invariantIdOrNull
-import com.starpiece.typen.core.document.findParagraph
-import com.starpiece.typen.core.document.findParentPermanentPage
-import com.starpiece.typen.core.document.formulaRunAt
-import com.starpiece.typen.core.document.isPageContentEmpty
-import com.starpiece.typen.core.document.pageNumberOf
 import com.starpiece.typen.core.document.body.BodyLookup
 import com.starpiece.typen.core.document.body.BodyPinning
 import com.starpiece.typen.core.document.body.BodyStore
@@ -71,6 +64,7 @@ import kotlinx.coroutines.withContext
 import com.starpiece.typen.application.viewmodel.text.CaretPress
 import com.starpiece.typen.platform.logging.api.Logger
 import com.starpiece.typen.platform.logging.api.NoOpLogger
+import com.starpiece.typen.core.document.exception.DomainInvariantViolation
 
 /**
  * LAYOUT 탭 표시·재-seed 판정용 파생값 — 사이드바 하이라이트 페이지의 소유 PermanentPage 의
@@ -1721,7 +1715,7 @@ class EditorViewModel(
  as? OverlayAddResult.PromotionFailed ?: return
  logger.error(
  TAG,
- "AddOverlay promotion failed: invariantId=${failed.cause.invariantIdOrNull ?: "non-invariant"}, " +
+ "AddOverlay promotion failed: invariantId=${DomainInvariantViolation.invariantIdOrNull(failed.cause) ?: "non-invariant"}, " +
  "message=${failed.cause.message}",
  failed.cause
  )
@@ -1769,7 +1763,7 @@ class EditorViewModel(
  }
  logger.error(
  TAG,
- "$label failed: invariantId=${cause.invariantIdOrNull ?: "non-invariant"}, " +
+ "$label failed: invariantId=${DomainInvariantViolation.invariantIdOrNull(cause) ?: "non-invariant"}, " +
  "message=${cause.message}",
  cause
  )

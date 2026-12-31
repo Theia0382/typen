@@ -32,7 +32,7 @@ import org.junit.Test
  *
  * # 검증 영역
  *
- * - Success — `overlays.reordered(...)` 결과 리스트 리터럴 + `flow` / `pageSettings` /
+ * - Success — `PageElement.reordered(...)` 결과 리스트 리터럴 + `flow` / `pageSettings` /
  *   cursor / selection 인스턴스 보존.
  * - NoOp 3종 — Page not found / EphemeralPage 입력 / 이웃 부분열 끝 원소(더 옮길 곳 없음).
  *   NoOp 은 `result.document` 가 입력과 같은 인스턴스이고 `canUndo` 가 바뀌지 않는다.

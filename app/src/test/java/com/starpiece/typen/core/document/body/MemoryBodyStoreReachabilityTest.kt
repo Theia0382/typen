@@ -16,7 +16,7 @@ class MemoryBodyStoreReachabilityTest {
     private class Pinned(val key: WeakReference<StrokeBodyKey>, val body: WeakReference<StrokeBody>)
 
     private fun pinTransient(store: MemoryBodyStore): Pinned {
-        val key = BodyKeys.newStroke()
+        val key = BodyKey.newStroke()
         val body = StrokeBody(listOf(StrokePoint(0, 0, 0.5f, 0), StrokePoint(100, 100, 0.5f, 8)))
         store.pin(key, body)
         return Pinned(WeakReference(key), WeakReference(body))
@@ -31,7 +31,7 @@ class MemoryBodyStoreReachabilityTest {
             .that(ReachabilityProbe.awaitCollected(pinned.key)).isTrue()
         // 약한 맵은 풀린 키의 항목을 다음 접근에서 정리한다 — 기다리는 동안 저장소를 읽어 정리를 일으킨다.
         assertWithMessage("키가 풀린 뒤 저장소를 다시 읽으면 원본도 놓는다")
-            .that(ReachabilityProbe.awaitCollected(pinned.body) { store.peek(BodyKeys.newStroke()) }).isTrue()
+            .that(ReachabilityProbe.awaitCollected(pinned.body) { store.peek(BodyKey.newStroke()) }).isTrue()
     }
 
     @Test

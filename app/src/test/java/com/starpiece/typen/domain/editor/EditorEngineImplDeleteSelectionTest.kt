@@ -1,10 +1,8 @@
 package com.starpiece.typen.domain.editor
 
-import com.starpiece.typen.core.document.findOwningPermanentPage
 import com.starpiece.typen.core.document.model.PageSize
 import com.starpiece.typen.core.document.model.ParagraphId
 import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.plainText
 import com.starpiece.typen.core.document.validation.DocumentValidator
 import com.starpiece.typen.domain.editor.fixtures.DocumentBuilderResult
 import com.starpiece.typen.domain.editor.fixtures.EditorEngineFixtures
@@ -115,7 +113,7 @@ class EditorEngineImplDeleteSelectionTest {
         assertEquals("Held", paragraphs.single().plainText())
         assertEquals(builder.paragraphIds[0], paragraphs.single().id)
         assertEquals(Cursor(builder.paragraphIds[0], 2), result.cursor)
-        DocumentValidator.validate(result.document)
+        DocumentValidator.create().validate(result.document)
     }
 
     @Test
@@ -133,7 +131,7 @@ class EditorEngineImplDeleteSelectionTest {
         assertEquals(1, paragraphs.size)
         assertEquals("Heoo", paragraphs.single().plainText())
         assertEquals(Cursor(builder.paragraphIds[0], 2), result.cursor)
-        DocumentValidator.validate(result.document)
+        DocumentValidator.create().validate(result.document)
     }
 
     @Test

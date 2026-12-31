@@ -4,7 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 
 /**
- * [StrokeInkExtent] — 손글씨 획의 잉크 반폭(EMU).
+ * 손글씨 획의 잉크 반폭(EMU) — [com.starpiece.typen.core.document.stroke.BrushProfile.halfWidthEmu] · [com.starpiece.typen.core.document.stroke.BrushProfile.maxHalfWidthEmu].
  *
  * 기대값은 손으로 계산한 리터럴이다(1pt = 12,700 EMU). 굵기 = 기본 굵기 × 필압 계수 × 배율 — 형광펜 배율 3,
  * 압력 펜 필압 계수 0.2 + 0.8 × 필압.
@@ -21,28 +21,28 @@ class StrokeInkExtentTest {
 
     @Test
     fun `G1-2a highlighter half width includes its width multiplier`() {
-        assertThat(StrokeInkExtent.halfWidthEmu(PenType.HIGHLIGHTER, 10f, 0.5f)).isEqualTo(190_500L)
+        assertThat(PenType.HIGHLIGHTER.profile.halfWidthEmu(10f, 0.5f)).isEqualTo(190_500L)
     }
 
     @Test
     fun `G1-2b pen half width is half the base width`() {
-        assertThat(StrokeInkExtent.halfWidthEmu(PenType.PEN, 2f, 0.5f)).isEqualTo(12_700L)
+        assertThat(PenType.PEN.profile.halfWidthEmu(2f, 0.5f)).isEqualTo(12_700L)
     }
 
     @Test
     fun `G1-2c pressure pen half width follows the point pressure`() {
-        assertThat(StrokeInkExtent.halfWidthEmu(PenType.PRESSURE_PEN, 10f, 0.5f)).isEqualTo(38_100L)
+        assertThat(PenType.PRESSURE_PEN.profile.halfWidthEmu(10f, 0.5f)).isEqualTo(38_100L)
     }
 
     @Test
     fun `G1-2d max half width is the full pressure width`() {
-        assertThat(StrokeInkExtent.maxHalfWidthEmu(PenType.PRESSURE_PEN, 10f)).isEqualTo(63_500L)
-        assertThat(StrokeInkExtent.maxHalfWidthEmu(PenType.HIGHLIGHTER, 10f)).isEqualTo(190_500L)
+        assertThat(PenType.PRESSURE_PEN.profile.maxHalfWidthEmu(10f)).isEqualTo(63_500L)
+        assertThat(PenType.HIGHLIGHTER.profile.maxHalfWidthEmu(10f)).isEqualTo(190_500L)
     }
 
     @Test
     fun `G1-2e out of range stored pressure is clamped instead of throwing`() {
-        assertThat(StrokeInkExtent.halfWidthEmu(PenType.PRESSURE_PEN, 10f, 1.5f)).isEqualTo(63_500L)
-        assertThat(StrokeInkExtent.halfWidthEmu(PenType.PRESSURE_PEN, 10f, -0.2f)).isEqualTo(12_700L)
+        assertThat(PenType.PRESSURE_PEN.profile.halfWidthEmu(10f, 1.5f)).isEqualTo(63_500L)
+        assertThat(PenType.PRESSURE_PEN.profile.halfWidthEmu(10f, -0.2f)).isEqualTo(12_700L)
     }
 }

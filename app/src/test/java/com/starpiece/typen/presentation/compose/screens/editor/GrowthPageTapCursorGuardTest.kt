@@ -7,7 +7,6 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.core.document.findOwningPermanentPage
 import com.starpiece.typen.core.document.model.PermanentPage
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.editor.EditorCommand
@@ -53,7 +52,7 @@ import org.robolectric.annotation.Config
  * 범위로 슬라이드한다. 초기 fit 배치(첫 page 세로 중앙)만으로 그 범위의 위쪽 일부가 이미 화면
  * 안에 들어오므로 pan 없이 그 범위를 탭한다. 탭이 `TextInputHandler.tap` 을
  * 거쳐 `EditorCommand.MoveCursor` 를 dispatch 하므로, `editorViewModel.cursor` 의
- * `paragraphId` 로 판정한다(소유 페이지는 [findOwningPermanentPage] 소비 시점 산출 — ADR-0031,
+ * `paragraphId` 로 판정한다(소유 페이지는 [Document.findOwningPermanentPage] 소비 시점 산출 — ADR-0031,
  * ADR-0037).
  *
  * pre-fix 에서는 탭이 STALE 3페이지 `document`(`victim` 이 아직 존재하는 축소 전 버전)로

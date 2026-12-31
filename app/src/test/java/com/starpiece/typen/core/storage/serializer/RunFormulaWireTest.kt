@@ -3,7 +3,6 @@ package com.starpiece.typen.core.storage.serializer
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.core.document.exception.DomainInvariantViolation
 import com.starpiece.typen.core.document.formula.FormulaCurveCommand
-import com.starpiece.typen.core.document.formula.FormulaDigests
 import com.starpiece.typen.core.document.formula.FormulaDisplay
 import com.starpiece.typen.core.document.formula.FormulaFillRule
 import com.starpiece.typen.core.document.formula.FormulaFont
@@ -174,7 +173,7 @@ class RunFormulaWireTest {
 
     @Test
     fun `소스 digest 는 UTF-8 SHA-256 소문자 16 진이다`() {
-        assertThat(FormulaDigests.sourceDigest("x^2")).isEqualTo(sourceDigestOfXSquared)
+        assertThat(FormulaPiece.sourceDigest("x^2")).isEqualTo(sourceDigestOfXSquared)
     }
 
     @Test

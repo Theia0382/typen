@@ -29,7 +29,7 @@ import java.time.Instant
  * # 산출물 — DocumentMetadata Instant 자동 흡수 봉인
  *
  * 본 테스트는 산출물 ([DocumentMetadata] 의
- * `@Serializable(with = InstantIso8601Serializer::class)` 필드 매핑) 이 본 issue
+ * `@Serializable(with = DocumentMetadata.InstantIso8601Serializer::class)` 필드 매핑) 이 본 issue
  * 의 직렬화 흐름에 *자연 흡수* 됨을 단위 수준에서 봉인합니다 —
  * Acceptance Criteria #1 직접 검증 + 추가 wire format / null 처리 매트릭스.
  *

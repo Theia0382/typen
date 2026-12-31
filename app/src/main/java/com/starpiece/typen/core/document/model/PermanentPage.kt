@@ -42,7 +42,7 @@ import kotlinx.serialization.Serializable
  *   [DomainInvariantViolation] (`invariantId = "I-P3"`) throw.
  * - **I-PP1** (`flow` 항상 존재): nullable 아닌 [TextFlow] 타입으로 컴파일 시점 보장
  *   (별도 init 검증 0).
- * - **I-P6** (도형·이미지의 잉크 경계([inkBoundsEmu] — 표시 rect 를 선 잉크 돌출만큼 넓힌 경계)는
+ * - **I-P6** (도형·이미지의 잉크 경계([PageElement.inkBoundsEmu] — 표시 rect 를 선 잉크 돌출만큼 넓힌 경계)는
  *   페이지 사각형 안 — 페이지보다 큰 축은 페이지를 덮음):
  *   모델 검증이 아니라 UI 발행 경계에서 집행한다 — 조작 커밋과 스타일 변경 커밋
  *   (`ElementTransformController`), 도형 그리기 확정(`ShapeViewModel`), 용지 변경 명령(`translatedIntoPage`),
@@ -109,5 +109,30 @@ class PermanentPage(
                 invariantId = "I-P3"
             )
         }
+    }
+
+    /**
+     * 이 [PermanentPage] 의 `overlays` 를 정규화한 새 [PermanentPage] 를 반환한다.
+     *
+     * 모든 원소의 `zOrder` 가 이미 [StackingTier.of] 값과 같으면 [this] 를 그대로 반환한다.
+     * 아니면 `overlays` 를 [PageElement.inCompositionOrder] (구 실효 순서, 옛 `zOrder` 오름차순 stable)로
+     * 정렬한 뒤, 각 원소를 [com.starpiece.typen.core.document.model.PageElement.withZOrder]
+     * 로 자기 겹침 층 값으로 재배정한다 — `zOrder` 가 이미 목표 값인 원소는 `withZOrder` 가
+     * 그 인스턴스를 그대로 돌려준다.
+     */
+    fun normalizedStacking(): PermanentPage {
+        val alreadyNormalized = overlays.all { it.zOrder == StackingTier.of(it).zOrder }
+        if (alreadyNormalized) return this
+
+        val normalizedOverlays = PageElement.inCompositionOrder(overlays)
+            .map { it.withZOrder(StackingTier.of(it).zOrder) }
+
+        return PermanentPage(
+            id = id,
+            pageSettings = pageSettings,
+            overlays = normalizedOverlays,
+            flow = flow,
+            ephemeralPageIds = ephemeralPageIds
+        )
     }
 }

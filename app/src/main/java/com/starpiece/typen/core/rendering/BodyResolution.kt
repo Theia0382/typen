@@ -9,7 +9,6 @@ import com.starpiece.typen.core.document.body.MediaBodyKey
 import com.starpiece.typen.core.document.body.StrokeBody
 import com.starpiece.typen.core.document.body.StrokeBodyKey
 import com.starpiece.typen.core.document.body.StrokePointSource
-import com.starpiece.typen.core.document.body.StrokePoints
 import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.core.document.model.ImageElement
 import com.starpiece.typen.core.document.model.Page
@@ -63,8 +62,8 @@ fun strokePointsToDraw(
     lodAllowed: Boolean,
     origin: PointEMU = element.origin
 ): StrokePointSource = when {
-    body != null -> StrokePoints.of(body, origin)
-    lodAllowed -> StrokePoints.of(element.lod, origin)
+    body != null -> body.pointSource(origin)
+    lodAllowed -> element.lod.pointSource(origin)
     else -> throw BodyUnavailableException(element.body.raw)
 }
 

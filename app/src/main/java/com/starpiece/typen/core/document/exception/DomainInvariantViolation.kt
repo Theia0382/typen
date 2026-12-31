@@ -28,25 +28,27 @@ package com.starpiece.typen.core.document.exception
 class DomainInvariantViolation(
     message: String,
     val invariantId: String
-) : RuntimeException(message)
+) : RuntimeException(message) {
 
-/**
- * 이 [Throwable] 자신 또는 cause 사슬 안의 [DomainInvariantViolation] 의 invariant ID.
- *
- * atomic transaction 실패 예외 (레이아웃 · 편집 엔진의 `PromotionFailureException` / `DeletePageFailureException` 등)
- * 는 근본 원인이 [DomainInvariantViolation] 인 경우와 아닌 경우(staged build 등 비-invariant
- * 원인) 를 모두 cause 로 보존한다. 본 확장은 그 cause 사슬을 self 부터 순회하며 첫
- * [DomainInvariantViolation] 을 찾아 그 [DomainInvariantViolation.invariantId] 를 반환한다 —
- * 예외가 한 단계만 감싸는 경우(예: `PromotionFailureException(cause = DomainInvariantViolation)`)
- * 뿐 아니라, 다른 atomic transaction 예외를 다시 감싸는 경우(예:
- * `DeletePageFailureException(cause = PromotionFailureException(cause = DomainInvariantViolation))`)
- * 도 동일하게 지원한다.
- *
- * cause 사슬 어디에도 [DomainInvariantViolation] 이 없으면 (예: staged build 중 발생한
- * [IllegalStateException] 등 비-invariant 원인) `null` — 소비자가 fallback 문면을 붙인다.
- */
-val Throwable.invariantIdOrNull: String?
-    get() = generateSequence(this) { it.cause }
-        .filterIsInstance<DomainInvariantViolation>()
-        .firstOrNull()
-        ?.invariantId
+    companion object {
+        /**
+         * [failure] 자신 또는 cause 사슬 안의 [DomainInvariantViolation] 의 invariant ID.
+         *
+         * atomic transaction 실패 예외 (레이아웃 · 편집 엔진의 `PromotionFailureException` / `DeletePageFailureException` 등)
+         * 는 근본 원인이 [DomainInvariantViolation] 인 경우와 아닌 경우(staged build 등 비-invariant
+         * 원인) 를 모두 cause 로 보존한다. 본 확장은 그 cause 사슬을 self 부터 순회하며 첫
+         * [DomainInvariantViolation] 을 찾아 그 [DomainInvariantViolation.invariantId] 를 반환한다 —
+         * 예외가 한 단계만 감싸는 경우(예: `PromotionFailureException(cause = DomainInvariantViolation)`)
+         * 뿐 아니라, 다른 atomic transaction 예외를 다시 감싸는 경우(예:
+         * `DeletePageFailureException(cause = PromotionFailureException(cause = DomainInvariantViolation))`)
+         * 도 동일하게 지원한다.
+         *
+         * cause 사슬 어디에도 [DomainInvariantViolation] 이 없으면 (예: staged build 중 발생한
+         * [IllegalStateException] 등 비-invariant 원인) `null` — 소비자가 fallback 문면을 붙인다.
+         */
+        fun invariantIdOrNull(failure: Throwable): String? = generateSequence(failure) { it.cause }
+                .filterIsInstance<DomainInvariantViolation>()
+                .firstOrNull()
+                ?.invariantId
+    }
+}

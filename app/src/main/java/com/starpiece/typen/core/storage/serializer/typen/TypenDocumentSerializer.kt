@@ -31,6 +31,8 @@ import java.io.FileInputStream
 import java.io.IOException
 import java.io.OutputStream
 import java.util.zip.ZipFile
+import com.starpiece.typen.core.document.body.StrokeLodFactory
+import com.starpiece.typen.core.document.validation.DocumentValidator
 
 /**
  * `.typen` 직렬화기 — 쓰기는 현행 형식([TypenFormat.CURRENT_FORMAT_VERSION]), 읽기는 manifest 의 Major 로 2.x · 3.x 판 reader 를 고르는 파사드.
@@ -54,6 +56,8 @@ import java.util.zip.ZipFile
  *
  * @param appVersion manifest 에 적는, 이 파일을 쓴 앱의 판. 기본값을 두지 않는다 — 넘기는 것을 잊으면 컴파일되지 않는다
  * @param logger 원본 출처 집계 · 컨테이너 세션 닫힘 로그를 남기는 로깅 포트 — writer · reader 와 그들이 여는 세션에 넘긴다
+ * @param strokeLods 획 LOD 를 만들고(2.x 읽기) 되살리는(3.x 읽기) 자리 — reader 에 넘긴다
+ * @param validator 표준 읽기의 마지막 단계에서 관계 불변식을 검사하는 검사기 — reader 에 넘긴다
  * @see DocumentSerializer
  * @see TypenFormat
  * @see TypenManifest
@@ -63,11 +67,13 @@ class TypenDocumentSerializer(
  appVersion: String,
  private val json: Json = createDefaultJson(),
  logger: Logger = NoOpLogger,
+ strokeLods: StrokeLodFactory = StrokeLodFactory.create(),
+ validator: DocumentValidator = DocumentValidator.create(),
 ) : DocumentSerializer {
 
  private val writer = TypenV3Writer(json, appVersion, logger)
- private val v2Reader = TypenV2Reader(json, imageLodEncoder, logger)
- private val v3Reader = TypenV3Reader(json, logger)
+ private val v2Reader = TypenV2Reader(json, imageLodEncoder, logger, strokeLods, validator)
+ private val v3Reader = TypenV3Reader(json, logger, strokeLods, validator)
 
  /**
  * [document] 를 `.typen` 현행 형식으로 [output] 에 쓴다.
@@ -197,6 +203,7 @@ class TypenDocumentSerializer(
  * @param keys 이 읽기의 키 표.
  * @param pinning 읽은 원본을 고정할 저장소.
  * @param imageLodEncoder 이미지 LOD 인코더.
+ * @param strokeLods 획 원본의 LOD 를 만드는 자리.
  */
  internal fun documentReadJson(
  base: Json,
@@ -204,7 +211,8 @@ class TypenDocumentSerializer(
  keys: BodyKeyInterner,
  pinning: BodyPinning,
  imageLodEncoder: ImageLodEncoder,
- ): Json = composeDocumentJson(base, OverlayWireSerializer.forRead(entries, keys, pinning, imageLodEncoder))
+ strokeLods: StrokeLodFactory,
+ ): Json = composeDocumentJson(base, OverlayWireSerializer.forRead(entries, keys, pinning, imageLodEncoder, strokeLods))
 
  /** ByteArray → 소문자 hex 문자열 (체크섬 표현용). */
  internal fun ByteArray.toLowerHex(): String =
