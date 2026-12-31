@@ -20,8 +20,8 @@ concurrency:
 
 # 표준 개발 환경 — build · unit-test 는 로컬과 같은 스크립트(tools/dev-env/run.sh)로 Gradle 을 돌린다. 스크립트가 실행마다
 # tools/dev-env/Dockerfile 로 이미지를 빌드하고 그 컨테이너에서 명령을 돌린다. JDK · Android SDK · NDK · Rust 는 이미지의 것이다.
-# - unit-test 는 이미지의 test 단계(NDK 없음)로 돈다(TYPEN_DEV_ENV_TARGET). 단위 테스트는 NDK 를 쓰지 않고, 그만큼 job 마다
-#   빌드 · 적재하는 이미지가 작다. build 는 run.sh 의 기본 단계(full)다
+# - unit-test 는 이미지의 test 단계(NDK · cargo-ndk 없음)로 돈다(TYPEN_DEV_ENV_TARGET). 단위 테스트는 둘 다 쓰지 않고, 그만큼
+#   job 마다 빌드 · 적재하는 이미지가 작다. build 는 run.sh 의 기본 단계(full)다
 # - 이미지의 layer 캐시는 두지 않는다 — 실행마다 runner 의 기본 빌더로 이미지를 처음부터 빌드한다. 저장소의 Actions 캐시는 한도가
 #   있고, 이미지 layer 가 그것을 나눠 쓰면 아래 Gradle · Rust 캐시가 밀려나 Gradle 이 캐시 없이 돌게 된다
 # - 컨테이너의 쓰기 캐시(Gradle 사용자 폴더 · crate registry)는 호스트 폴더 ~/.cache/typen-dev-env 다(TYPEN_DEV_ENV_CACHE). 아래

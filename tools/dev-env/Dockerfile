@@ -4,7 +4,7 @@
 #
 # 단계 — run.sh 가 TYPEN_DEV_ENV_TARGET 으로 고른다
 # - test: OS · JDK · Rust · Android SDK(platform · build-tools · platform-tools). 단위 테스트에 필요한 전부다
-# - full: test 위에 NDK — 앱 빌드(수식 엔진의 Android 대상 Rust 빌드)에 든다. test 의 층은 full 의 아래층과 같다
+# - full: test 위에 NDK · cargo-ndk — 앱 빌드(수식 엔진의 Android 대상 Rust 빌드)에 든다. test 의 층은 full 의 아래층과 같다
 #
 # 도구 판의 정본
 # - compileSdk · NDK · build-tools · cargo-ndk: gradle/libs.versions.toml — run.sh 가 build arg 로 넘긴다
@@ -66,12 +66,8 @@ RUN curl -fsSL -o /tmp/rustup-init https://static.rust-lang.org/rustup/archive/1
  && /tmp/rustup-init -y --no-modify-path --profile minimal --default-toolchain none \
  && rm /tmp/rustup-init
 COPY app/src/main/rust/typen-formula/rust-toolchain.toml /opt/rust-toolchain/
-ARG CARGO_NDK_VERSION
-RUN test -n "$CARGO_NDK_VERSION" \
- && cd /opt/rust-toolchain \
- && /opt/cargo/bin/rustup toolchain install \
- && /opt/cargo/bin/cargo install cargo-ndk --version "${CARGO_NDK_VERSION}" --locked \
- && rm -rf /opt/cargo/registry /opt/cargo/git
+RUN cd /opt/rust-toolchain \
+ && /opt/cargo/bin/rustup toolchain install
 
 # Android SDK — 단위 테스트에 드는 것까지. NDK 는 full 단계
 ARG COMPILE_SDK
@@ -81,7 +77,7 @@ RUN --mount=type=bind,from=sdkmanager,source=/opt/cmdline,target=/opt/cmdline \
  && /opt/cmdline/install-sdk.sh /opt/android-sdk "platforms;android-${COMPILE_SDK}" "build-tools;${BUILD_TOOLS}" platform-tools
 
 # 실행 환경 — 쓰기는 run.sh 가 마운트하는 /cache(호스트 폴더)에만 한다
-# - CARGO_HOME: crate registry 를 캐시에. rustup proxy 와 cargo-ndk 는 /opt/cargo/bin 에 있다
+# - CARGO_HOME: crate registry 를 캐시에. rustup proxy 는 /opt/cargo/bin 에 있다(full 단계는 cargo-ndk 도 그 자리에 둔다)
 # - ANDROID_USER_HOME: debug 서명 키를 캐시에 둔다. 없으면 JVM 의 user.home 을 쓰는데 rootless 엔진에서는 /root(컨테이너 층)라
 #   실행마다 새 키가 생기고 APK 서명이 바뀐다
 # - GRADLE_OPTS: 컨테이너는 명령 하나가 끝나면 사라져 daemon 을 다시 쓸 수 없고, 켜 두면 컨테이너와 함께 신호 없이 죽어 캐시를
@@ -99,7 +95,7 @@ ENV ANDROID_HOME=/opt/android-sdk \
 # 출력을 파이프로 줄이지 않는다 — sh 에는 pipefail 이 없어 파이프 앞 명령의 실패가 가려진다
 RUN cd /opt/rust-toolchain \
  && setpriv --reuid=65534 --regid=65534 --clear-groups env HOME=/tmp CARGO_HOME=/tmp/cargo sh -ec \
-    'java -version; cargo --version; rustc --version; cargo ndk --version; git --version; python3 --version; \
+    'java -version; cargo --version; rustc --version; git --version; python3 --version; \
      /opt/android-sdk/build-tools/*/aapt2 version; /opt/android-sdk/platform-tools/adb version'
 
 FROM test AS full
@@ -108,5 +104,15 @@ ARG NDK_VERSION
 RUN --mount=type=bind,from=sdkmanager,source=/opt/cmdline,target=/opt/cmdline \
     test -n "$NDK_VERSION" \
  && /opt/cmdline/install-sdk.sh /opt/android-sdk/ndk "ndk;${NDK_VERSION}"
-RUN setpriv --reuid=65534 --regid=65534 --clear-groups env HOME=/tmp sh -ec \
-    '/opt/android-sdk/ndk/*/toolchains/llvm/prebuilt/linux-x86_64/bin/clang --version'
+
+# cargo-ndk — Android 대상 Rust 빌드에만 든다(단위 테스트의 호스트 빌드는 쓰지 않는다). 위 실행 환경의 CARGO_HOME 은 실행 때
+# 가려지는 /cache 라, 설치는 rustup 과 같은 /opt/cargo 에 한다. 기본 툴체인이 없어 rust-toolchain.toml 이 있는 폴더에서 부른다
+ARG CARGO_NDK_VERSION
+RUN test -n "$CARGO_NDK_VERSION" \
+ && cd /opt/rust-toolchain \
+ && CARGO_HOME=/opt/cargo cargo install cargo-ndk --version "${CARGO_NDK_VERSION}" --locked \
+ && rm -rf /opt/cargo/registry /opt/cargo/git
+
+RUN cd /opt/rust-toolchain \
+ && setpriv --reuid=65534 --regid=65534 --clear-groups env HOME=/tmp CARGO_HOME=/tmp/cargo sh -ec \
+    '/opt/android-sdk/ndk/*/toolchains/llvm/prebuilt/linux-x86_64/bin/clang --version; cargo ndk --version'
