@@ -16,7 +16,7 @@ import org.robolectric.annotation.Config
 import java.io.File
 
 /**
- * [ItemSidecarFiles] — 경로 · 읽기 골격(부재 · 해독 예외 · 해독 null) · 쓰기 왕복 · 지움 멱등 · 고아 회수.
+ * [ItemSidecarFiles] — 경로 · 읽기 골격(부재 · 해독 예외 · 경로 실패 · 해독 null) · 쓰기 왕복 · 지움 멱등 · 고아 회수.
  *
  * 사이드카 경로는 `{itemId}.typen.sample` 리터럴, payload 는 테스트가 고른 문자열 리터럴이다(구성요소의 접미사
  * 인자를 다시 읽지 않는 독립 오라클).
@@ -92,6 +92,23 @@ class ItemSidecarFilesTest : BaseTest() {
 
         // 대조 — 같은 파일을 던지지 않는 해독으로 읽으면 내용이 나온다.
         assertThat(files.read("corrupt") { it }).isEqualTo("손상")
+    }
+
+    /** 라이브러리 디렉터리 제공자가 던져 경로를 얻지 못해도 → `null`, 해독은 부르지 않는다(협조적 취소 말고는 던지지 않는다). */
+    @Test
+    fun read_unresolvablePathIsAbsorbedAsNull() = runTest {
+        val unresolvable = ItemSidecarFiles(
+            fileManager = LocalFileManager(ApplicationProvider.getApplicationContext()),
+            baseDirProvider = { throw IllegalStateException("라이브러리 디렉터리를 얻지 못함") },
+            suffix = ".typen.sample",
+            logTag = "ItemSidecarFilesTest",
+            label = "sample",
+            logger = NoOpLogger,
+        )
+        var decodeCalls = 0
+        val value: String? = unresolvable.read("item") { decodeCalls++; it }
+        assertThat(value).isNull()
+        assertThat(decodeCalls).isEqualTo(0)
     }
 
     @Test

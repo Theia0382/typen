@@ -170,12 +170,25 @@ class SidecarRecoverySnapshotStore(
         } }
 
     override suspend fun findProposable(itemId: String): RecoverySnapshotMeta? = withContext(Dispatchers.IO) { lock.withLock {
+        // 경로를 얻는 일까지 감싼다 — 포트 계약은 "협조적 취소를 제외하면 던지지 않는다"
+        try {
+            proposableOrCull(itemId)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            logger.warning(TAG, "Recovery snapshot lookup failed, treating as not proposable: itemId=$itemId", e)
+            null
+        }
+    } }
+
+    /** [findProposable] 의 판정 — 잠금 안에서 부른다. 제시할 수 없는 사이드카는 소거하고 `null`. */
+    private fun proposableOrCull(itemId: String): RecoverySnapshotMeta? {
         val main = mainFile(itemId)
         if (!main.exists()) {
             // 본 파일 부재 — orphan. mtime 비교보다 먼저 판정해야 "기록 시점에도 부재"
             // (기준선 0L) 와 우연히 동률이 되는 오판정을 막는다.
             deletePayloadAndMeta(itemId)
-            return@withContext null
+            return null
         }
 
         val meta = metaFile(itemId)
@@ -184,7 +197,7 @@ class SidecarRecoverySnapshotStore(
             // 소거로 짝이 깨졌다(payload 부재, 예: deleteQuietly 의 payload 삭제 성공 +
             // meta 삭제 실패 조합). 어느 쪽이든 제시 불가이므로 소거한다.
             deletePayloadAndMeta(itemId)
-            return@withContext null
+            return null
         }
 
         val wire = try {
@@ -194,11 +207,11 @@ class SidecarRecoverySnapshotStore(
         } catch (e: Throwable) {
             logger.warning(TAG, "Unreadable recovery meta, culling: ${meta.absolutePath}", e)
             deletePayloadAndMeta(itemId)
-            return@withContext null
+            return null
         }
 
         val currentMainMtime = main.lastModified()
-        if (currentMainMtime == wire.baselineMainMtime) {
+        return if (currentMainMtime == wire.baselineMainMtime) {
             RecoverySnapshotMeta(
                 failedAt = wire.failedAt,
                 reason = SaveFailureReason(SaveFailureKind.fromName(wire.kind), wire.diagnostic),
@@ -211,13 +224,14 @@ class SidecarRecoverySnapshotStore(
             deletePayloadAndMeta(itemId)
             null
         }
-    } }
+    }
 
     override suspend fun <T> rewriteMainPreservingLineage(itemId: String, write: suspend () -> T): T =
         withContext(Dispatchers.IO) { lock.withLock {
-            val main = mainFile(itemId)
             // 1. 쓰기 직전 — 제시 가능한 계보(본 파일 · 완전한 쌍 · 해석 가능한 meta · 기준선 = 현재 mtime)면 이월 대상.
+            //    경로를 얻지 못한 실패도 계보 기록의 실패라 흡수한다 — 호출자의 쓰기를 막지 않는다.
             val carry: RecoverySnapshotWirePayload? = try {
+                val main = mainFile(itemId)
                 val meta = metaFile(itemId)
                 if (main.exists() && meta.exists() && payloadFile(itemId).exists()) {
                     readMeta(meta).takeIf { it.baselineMainMtime == main.lastModified() }
@@ -227,7 +241,7 @@ class SidecarRecoverySnapshotStore(
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                // 해석할 수 없는 meta — 옮기지 않는다(다음 판정이 손상으로 소거한다).
+                // 해석할 수 없는 meta · 얻지 못한 경로 — 옮기지 않는다(다음 판정이 손상으로 소거한다).
                 logger.warning(TAG, "Unreadable recovery meta before main rewrite, not carrying: itemId=$itemId", e)
                 null
             }
@@ -238,7 +252,7 @@ class SidecarRecoverySnapshotStore(
             // 3. 쓰기 뒤 mtime 으로 기준선을 옮긴다 — 나머지 필드는 그대로. 실패는 흡수한다.
             if (carry != null) {
                 try {
-                    writeMeta(itemId, carry.copy(baselineMainMtime = main.lastModified()))
+                    writeMeta(itemId, carry.copy(baselineMainMtime = mainFile(itemId).lastModified()))
                     logger.debug(TAG, "lineage carried: itemId=$itemId")
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
@@ -269,12 +283,13 @@ class SidecarRecoverySnapshotStore(
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (e: Throwable) {
-                    logger.warning(
-                        TAG,
-                        "Unreadable recovery snapshot payload, culling: ${payloadFile(itemId).absolutePath}",
-                        e,
-                    )
-                    deletePayloadAndMeta(itemId)
+                    // 경로를 얻지 못한 실패도 이 갈래로 온다 — 로그와 소거가 경로를 다시 얻다 던지지 않게 한다.
+                    logger.warning(TAG, "Unreadable recovery snapshot payload, culling: itemId=$itemId", e)
+                    try {
+                        deletePayloadAndMeta(itemId)
+                    } catch (cullFailure: Throwable) {
+                        logger.warning(TAG, "Failed to cull recovery snapshot: itemId=$itemId", cullFailure)
+                    }
                     null
                 }
             } }

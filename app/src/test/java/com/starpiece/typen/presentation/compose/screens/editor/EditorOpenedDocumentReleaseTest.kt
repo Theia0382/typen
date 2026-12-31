@@ -25,8 +25,6 @@ import com.starpiece.typen.domain.library.model.SaveFailureKind
 import com.starpiece.typen.domain.library.model.SaveFailureReason
 import com.starpiece.typen.domain.library.repository.RecoverySnapshotMeta
 import com.starpiece.typen.domain.library.repository.RecoverySnapshotStore
-import com.starpiece.typen.domain.library.repository.SaveFailureRecord
-import com.starpiece.typen.domain.library.repository.SaveFailureStore
 import com.starpiece.typen.presentation.compose.screens.PageThumbnailPanelTestTags
 import com.starpiece.typen.presentation.compose.screens.layers.LocalUptimeClock
 import org.junit.Rule
@@ -200,7 +198,6 @@ class EditorOpenedDocumentReleaseTest : BaseTest() {
         loadKoinModules(
             module {
                 single<DocumentSerializer> { serializer }
-                single<SaveFailureStore> { NoRecordSaveFailureStore }
                 if (recovery != null) single<RecoverySnapshotStore> { recovery }
             },
         )
@@ -324,12 +321,6 @@ class EditorOpenedDocumentReleaseTest : BaseTest() {
         override suspend fun clear(itemId: String) = Unit
         override suspend fun <T> rewriteMainPreservingLineage(itemId: String, write: suspend () -> T): T = write()
         override suspend fun purgeOrphans(liveItemIds: Set<String>) = Unit
-    }
-
-    private object NoRecordSaveFailureStore : SaveFailureStore {
-        override suspend fun record(itemId: String, record: SaveFailureRecord) = Unit
-        override suspend fun clear(itemId: String) = Unit
-        override suspend fun get(itemId: String): SaveFailureRecord? = null
     }
 
     private companion object {

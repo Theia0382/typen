@@ -97,3 +97,4 @@ arm64 이미지는 Robolectric 에 linux aarch64 그래픽 라이브러리가 �
 ## 근거 기록
 
 - 이슈: [#58](https://github.com/Theia0382/typen/issues/58) / commit: 28d36bc71 (빌드 설정의 OS 전제 제거) · e7670c468 (표준 환경 정의와 실행 스크립트) · 54898a09e (표준 환경 밖의 렌더 기준 갱신 차단) · 584de81db (CI 전환) · 11f84c70b (apt 없는 이미지 · 단계 나누기 · SDK 권한 · 자기 검사) · 24ab27bfd (CI 의 단위 테스트 단계 · layer 캐시 없음)
+- 후속 기록 (2026-12-31): cargo-ndk 의 설치가 `test` 단계에서 `full` 단계(NDK 층 뒤)로 옮겨졌다 — 단위 테스트의 호스트용 Rust 빌드는 cargo-ndk 를 쓰지 않는다. 그래서 `full` 은 `test` 위에 NDK · cargo-ndk 다. 두 단계 구성과 CI 의 단위 테스트 job 이 `test` 로 도는 결정은 그대로다([#74](https://github.com/Theia0382/typen/issues/74) / commit: cbdba48b4)

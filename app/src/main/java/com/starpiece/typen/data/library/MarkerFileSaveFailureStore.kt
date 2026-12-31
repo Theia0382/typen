@@ -90,10 +90,10 @@ class MarkerFileSaveFailureStore(
      * 열거하지 않고 [Throwable] 전량을 흡수하는 이유다 — 열거는 곧 누락 목록이 된다.
      */
     override suspend fun get(itemId: String): SaveFailureRecord? = withContext(Dispatchers.IO) {
-        val file = markerFile(itemId)
-        if (!file.exists()) return@withContext null
-
+        var file: File? = null
         try {
+            file = markerFile(itemId)
+            if (!file.exists()) return@withContext null
             val text = file.readText(Charsets.UTF_8)
             val payload = json.decodeFromString(SaveFailureMarkerPayload.serializer(), text)
             SaveFailureRecord(
@@ -103,7 +103,7 @@ class MarkerFileSaveFailureStore(
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Throwable) {
-            logger.warning(TAG, "Unreadable save-failure marker, treating as absent: ${file.absolutePath}", e)
+            logger.warning(TAG, "Unreadable save-failure marker, treating as absent: ${file?.absolutePath ?: itemId}", e)
             null
         }
     }

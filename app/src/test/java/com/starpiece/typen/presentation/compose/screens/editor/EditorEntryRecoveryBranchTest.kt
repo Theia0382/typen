@@ -21,8 +21,6 @@ import com.starpiece.typen.domain.library.model.SaveFailureReason
 import com.starpiece.typen.domain.library.repository.LibraryRepository
 import com.starpiece.typen.domain.library.repository.RecoverySnapshotMeta
 import com.starpiece.typen.domain.library.repository.RecoverySnapshotStore
-import com.starpiece.typen.domain.library.repository.SaveFailureRecord
-import com.starpiece.typen.domain.library.repository.SaveFailureStore
 import com.starpiece.typen.presentation.compose.screens.PageThumbnailPanelTestTags
 import com.starpiece.typen.presentation.compose.screens.layers.LocalUptimeClock
 import io.mockk.coEvery
@@ -138,7 +136,6 @@ class EditorEntryRecoveryBranchTest : BaseTest() {
     private fun overrideStores(recovery: RecoverySnapshotStore) {
         loadKoinModules(
             module {
-                single<SaveFailureStore> { NoRecordSaveFailureStore }
                 single<RecoverySnapshotStore> { recovery }
             },
         )
@@ -200,12 +197,6 @@ class EditorEntryRecoveryBranchTest : BaseTest() {
     private object FailingSerializer : DocumentSerializer {
         override fun serialize(document: Document, origins: BodyOrigins, output: OutputStream) = Unit
         override fun open(file: File, mode: OpenMode): OpenedDocument = throw IOException("디스크 본을 열지 못함")
-    }
-
-    private object NoRecordSaveFailureStore : SaveFailureStore {
-        override suspend fun record(itemId: String, record: SaveFailureRecord) = Unit
-        override suspend fun clear(itemId: String) = Unit
-        override suspend fun get(itemId: String): SaveFailureRecord? = null
     }
 
     private companion object {

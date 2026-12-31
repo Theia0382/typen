@@ -24,8 +24,8 @@ Typen 의 개발 규약이다. 아래 규약의 정본은 이 문서다.
 tools/dev-env/run.sh ./gradlew test
 ```
 
-- 스크립트는 실행마다 정의에서 이미지를 빌드하고(정의가 그대로면 docker 의 layer 캐시로 곧 끝난다) 그 컨테이너에서 명령을 돌린다. 첫 실행은 이미지를 처음부터 빌드한다 — base 이미지를 받은 뒤 개발 기기에서 `test` 단계 57초 · `full` 단계 125초 걸렸다. SDK · 툴체인을 받는 시간이 들어 있어 네트워크에 따라 달라지고, 처음이면 base 이미지를 받는 시간이 더해진다. 이미지 크기(층 합계)는 `test` 약 2.2 GB · `full` 약 4.6 GB 다
-- 이미지는 두 단계다 — `full`(기본, 앱 빌드에 드는 NDK 까지) · `test`(NDK 없음 — 단위 테스트에 필요한 전부). 환경 변수 `TYPEN_DEV_ENV_TARGET=test` 로 고른다. CI 의 단위 테스트 job 이 `test` 로 돈다 — 단위 테스트가 쓰는 층은 두 단계가 같다
+- 스크립트는 실행마다 정의에서 이미지를 빌드하고(정의가 그대로면 docker 의 layer 캐시로 곧 끝난다) 그 컨테이너에서 명령을 돌린다. 첫 실행은 이미지를 처음부터 빌드한다 — base 이미지를 받은 뒤 개발 기기에서 `test` 단계 56초 · `full` 단계 130초 걸렸다. SDK · 툴체인을 받는 시간이 들어 있어 네트워크에 따라 달라지고, 처음이면 base 이미지를 받는 시간이 더해진다. 이미지 크기(층 합계)는 `test` 약 2.2 GB · `full` 약 4.6 GB 다
+- 이미지는 두 단계다 — `full`(기본, 앱 빌드에 드는 NDK · cargo-ndk 까지) · `test`(NDK · cargo-ndk 없음 — 단위 테스트에 필요한 전부). 환경 변수 `TYPEN_DEV_ENV_TARGET=test` 로 고른다. CI 의 단위 테스트 job 이 `test` 로 돈다 — 단위 테스트가 쓰는 층은 두 단계가 같다
 - 저장소는 호스트와 같은 경로로 마운트되어, 빌드 산출물이 작업 트리의 `build/` 에 남는다. Gradle 사용자 폴더와 crate registry 는 호스트의 `~/.cache/typen-dev-env` 에 둔다(환경 변수 `TYPEN_DEV_ENV_CACHE` 로 바꾼다) — 빈 폴더에서 전체 검사를 한 번 돌리면 약 2.8 GB 가 된다
 - 명령마다 컨테이너와 Gradle 이 새로 뜬다(Gradle daemon 을 다시 쓰지 않는다)
 
@@ -137,7 +137,7 @@ Issue: #12
 - **대상**은 `main`. 하나의 이슈에 PR 하나
 - **제목**은 커밋 메시지 제목과 같은 형식: `{유형}({영역}): {요지}`
 - **본문**은 [PR 템플릿](.github/pull_request_template.md)을 따른다 — 변경 요약, `Closes #{이슈 번호}`, 확인 사항. PR 에 남는 변경 기록이므로 저장소의 변경을 간추려 쓴다
-- **CI**: 체크 세 개가 모두 통과해야 merge 한다. `build` · `unit-test` 는 [§1](#1-개발-환경)의 표준 개발 환경 스크립트로 돈다 — 이미지는 layer 캐시 없이 실행마다 처음부터 빌드한다(저장소의 Actions 캐시를 Gradle · Rust 캐시에 남긴다). `unit-test` 는 NDK 없는 `test` 단계를 쓴다
+- **CI**: 체크 세 개가 모두 통과해야 merge 한다. `build` · `unit-test` 는 [§1](#1-개발-환경)의 표준 개발 환경 스크립트로 돈다 — 이미지는 layer 캐시 없이 실행마다 처음부터 빌드한다(저장소의 Actions 캐시를 Gradle · Rust 캐시에 남긴다). `unit-test` 는 NDK · cargo-ndk 없는 `test` 단계를 쓴다
   - `build` — 앱 빌드 · 계측 테스트 컴파일
   - `unit-test` — 모든 모듈의 단위 테스트. 집계는 실행 화면의 요약에, 결과 XML 과 HTML 보고서, 렌더 기준과 달라진 그림은 산출물 `unit-test-results` 에 남는다
   - `docs` — 문서 게이트 · ADR 원장

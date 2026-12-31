@@ -38,6 +38,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.serialization.json.Json
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.qualifier.named
+import org.koin.core.scope.Scope
 import org.koin.dsl.module
 import java.io.File
 
@@ -274,7 +275,7 @@ val dataModule = module {
  fileManager = get(),
  json = get(named("libraryIndexJson")),
  manifestJson = get(named("typenManifestJson")),
- baseDirProvider = { File(get<LocalFileManager>().getDefaultDirectory()) },
+ baseDirProvider = libraryBaseDirProvider(),
  logger = get(),
  )
  }
@@ -312,7 +313,7 @@ val dataModule = module {
  MarkerFileSaveFailureStore(
  fileManager = get(),
  json = get(named("saveFailureJson")),
- baseDirProvider = { File(get<LocalFileManager>().getDefaultDirectory()) },
+ baseDirProvider = libraryBaseDirProvider(),
  logger = get(),
  )
  }
@@ -333,7 +334,7 @@ val dataModule = module {
  fileManager = get(),
  serializer = get<TypenDocumentSerializer>(),
  json = get(named("saveFailureJson")),
- baseDirProvider = { File(get<LocalFileManager>().getDefaultDirectory()) },
+ baseDirProvider = libraryBaseDirProvider(),
  mainFileNameProvider = get<LocalFileManager>()::generateLibraryFileName,
  logger = get(),
  )
@@ -349,7 +350,7 @@ val dataModule = module {
  SidecarViewportAnchorStore(
  fileManager = get(),
  json = get(named("saveFailureJson")),
- baseDirProvider = { File(get<LocalFileManager>().getDefaultDirectory()) },
+ baseDirProvider = libraryBaseDirProvider(),
  logger = get(),
  )
  }
@@ -364,7 +365,7 @@ val dataModule = module {
  SidecarPageFlowAxisStore(
  fileManager = get(),
  json = get(named("saveFailureJson")),
- baseDirProvider = { File(get<LocalFileManager>().getDefaultDirectory()) },
+ baseDirProvider = libraryBaseDirProvider(),
  logger = get(),
  )
  }
@@ -456,4 +457,16 @@ val dataModule = module {
  single<RotationSnapRepository> {
  DataStoreRotationSnapRepository(get())
  }
+}
+
+/**
+ * 라이브러리 `.typen` 디렉터리 제공자 — 그 디렉터리에 파일을 두는 저장소(인덱스 · 저장 실패 기록 · 복구 스냅샷 · 뷰포트 앵커 ·
+ * 페이지 넘김 방향)가 함께 쓴다. 경로의 정본은 [LocalFileManager.getDefaultDirectory] 다.
+ *
+ * 정의할 때 [LocalFileManager] 를 한 번 얻고, 제공자는 그 인스턴스에만 묻는다 — 부를 때마다 Koin 을 조회하지 않으므로
+ * 저장소가 Koin 컨테이너를 붙잡지 않는다.
+ */
+private fun Scope.libraryBaseDirProvider(): () -> File {
+    val fileManager = get<LocalFileManager>()
+    return { File(fileManager.getDefaultDirectory()) }
 }

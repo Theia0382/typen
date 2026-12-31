@@ -69,7 +69,9 @@ import com.starpiece.typen.domain.library.model.LibraryItem
 import com.starpiece.typen.core.document.geometry.PointEMU
 import com.starpiece.typen.core.document.geometry.RectEMU
 import com.starpiece.typen.domain.library.repository.LibraryRepository
+import com.starpiece.typen.domain.library.repository.NoOpSaveFailureStore
 import com.starpiece.typen.domain.library.repository.SaveDocumentOutcome
+import com.starpiece.typen.domain.library.repository.SaveFailureStore
 import com.starpiece.typen.core.document.shape.ShapeGeometry
 import com.starpiece.typen.core.document.shape.ShapeStyle
 import com.starpiece.typen.core.document.shape.ShapeType
@@ -478,6 +480,17 @@ internal object PageNavigationGuardHarness {
      * 에서 호스트 테스트를 잇달아 실행할 때의 `org.koin.core.error.ClosedScopeException` 은 이
      * 취소와 별개다 — `koin-compose` 기본값 캐시가 닫힌 Koin 의 root scope 를 건네는 탓이고,
      * [hostEditor] 가 [KoinContext] 로 감싸 막는다([hostEditor] KDoc 참조).
+     *
+     * # 저장 실패 기록은 IO 없이 답한다
+     *
+     * 편집 화면은 진입하자마자 저장 실패 기록을 읽고, 기록이 있으면 snackbar 를 띄운다. 실 저장소
+     * (`MarkerFileSaveFailureStore`)는 그 읽기를 `Dispatchers.IO` 에서 하는데, [hostEditor] 의 기다림
+     * (`waitUntil` · `waitForIdle`)은 Compose 가 아는 일만 기다려 그 읽기가 끝나기 전에 돌아올 수 있다.
+     * 그러면 읽기가 테스트 뒤(`BaseTest` 의 `stopKoin` 뒤)에 돌아 닫힌 Koin 을 만나거나, teardown 뒤에
+     * Compose 상태를 쓴다 — "Compose 상태를 쓰는 백그라운드 작업은 테스트가 끝까지 기다린다" 규칙
+     * (테스트 실행 정책) 위반이다. 그래서 기록 없음을 스레드를 바꾸지 않고 바로 돌려주는
+     * [NoOpSaveFailureStore] 를 둔다 — 읽기가 Compose 테스트 디스패처 안에서 끝나 [hostEditor] 가 기다린다.
+     * 기록이 필요한 테스트는 이 호출 뒤 `loadKoinModules` 로 덮는다.
      */
     fun startTestKoin(document: Document) {
         previousApplicationScope?.cancel()
@@ -498,6 +511,7 @@ internal object PageNavigationGuardHarness {
             single<FormulaTypesetter> { UnavailableFormulaTypesetter }
             single<FileManager> { FakeFileManager() }
             single<DocumentSerializer> { FakeDocumentSerializer(document) }
+            single<SaveFailureStore> { NoOpSaveFailureStore }
             single<CoroutineScope>(named("applicationScope")) {
                 CoroutineScope(SupervisorJob() + Dispatchers.Unconfined).also { previousApplicationScope = it }
             }
