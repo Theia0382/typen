@@ -1,5 +1,6 @@
 package com.starpiece.typen.document.storage.adapter.typen.serializer.typen
 
+import com.starpiece.typen.document.Emu
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.DocumentId
@@ -44,8 +45,8 @@ class ParagraphFormatRoundTripTest : BaseTest() {
         val formats = listOf(
             ParagraphFormat(alignment = TextAlignment.LEFT, lineSpacing = 1.15f),
             ParagraphFormat(alignment = TextAlignment.CENTER, lineSpacing = 1.5f),
-            ParagraphFormat(alignment = TextAlignment.RIGHT, lineSpacing = 2.0f, firstLineIndent = 285_750L),
-            ParagraphFormat(alignment = TextAlignment.JUSTIFY, lineSpacing = 3.0f, firstLineIndent = -114_300L)
+            ParagraphFormat(alignment = TextAlignment.RIGHT, lineSpacing = 2.0f, firstLineIndent = Emu(285_750L)),
+            ParagraphFormat(alignment = TextAlignment.JUSTIFY, lineSpacing = 3.0f, firstLineIndent = Emu(-114_300L))
         )
         val paragraphs = formats.mapIndexed { index, format ->
             Paragraph(ParagraphId.generate(), format, listOf(Run(RunId.generate(), "문단 $index", TextFormat())))

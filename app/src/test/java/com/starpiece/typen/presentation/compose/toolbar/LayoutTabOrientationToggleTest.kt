@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.toolbar
 
+import com.starpiece.typen.document.Emu
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -84,7 +85,7 @@ class LayoutTabOrientationToggleTest : BaseTest() {
         clickOrientationSegment(LayoutTabTestTags.ORIENTATION_WIDE)
 
         assertThat(emitted.last().pageSize)
-            .isEqualTo(PageSize(widthEmu = 10_692_000L, heightEmu = 7_560_000L))
+            .isEqualTo(PageSize(widthEmu = Emu(10_692_000L), heightEmu = Emu(7_560_000L)))
         assertThat(emitted.last().margins).isEqualTo(PageMargins.DEFAULT_40MM)
 
         composeRule.onNodeWithTag(LayoutTabTestTags.ORIENTATION_WIDE).assertIsSelected()
@@ -119,7 +120,7 @@ class LayoutTabOrientationToggleTest : BaseTest() {
         // top=bottom=100mm(3,600,000) — I-P2 는 만족(top+bottom=7,200,000 < heightEmu=7,560,000).
         val seed = PageSettings(
             pageSize = PageSize.A5,
-            margins = PageMargins(left = 1_440_000L, top = 3_600_000L, right = 1_440_000L, bottom = 3_600_000L)
+            margins = PageMargins(left = Emu(1_440_000L), top = Emu(3_600_000L), right = Emu(1_440_000L), bottom = Emu(3_600_000L))
         )
         val emitted = mutableListOf<PageSettings>()
         hostLayoutTab(seed) { emitted += it }
@@ -132,9 +133,9 @@ class LayoutTabOrientationToggleTest : BaseTest() {
         // - 세로축: top+bottom=7,200,000 >= heightEmu=5,328,000 → 위반, cap=(5,328,000-720,000)/2
         //   = 4,608,000 / 2 = 2,304,000
         assertThat(emitted.last().pageSize)
-            .isEqualTo(PageSize(widthEmu = 7_560_000L, heightEmu = 5_328_000L))
+            .isEqualTo(PageSize(widthEmu = Emu(7_560_000L), heightEmu = Emu(5_328_000L)))
         assertThat(emitted.last().margins)
-            .isEqualTo(PageMargins(left = 1_440_000L, top = 2_304_000L, right = 1_440_000L, bottom = 2_304_000L))
+            .isEqualTo(PageMargins(left = Emu(1_440_000L), top = Emu(2_304_000L), right = Emu(1_440_000L), bottom = Emu(2_304_000L)))
     }
 
     // ===== T18 — 앵커 라벨 (봉인) =====
@@ -143,7 +144,7 @@ class LayoutTabOrientationToggleTest : BaseTest() {
     fun `T18 wide A4 host shows catalog preset label and keeps orientation segments`() {
         // wide A4 는 카탈로그 프리셋(전치 매칭)이므로 앵커는 "A4" 이고 방향
         // 세그먼트가 존재한다 — 정사각(T45)과 달리 여기서는 게이트가 열린다.
-        hostLayoutTab(PageSettings(pageSize = PageSize(widthEmu = 10_692_000L, heightEmu = 7_560_000L)))
+        hostLayoutTab(PageSettings(pageSize = PageSize(widthEmu = Emu(10_692_000L), heightEmu = Emu(7_560_000L))))
 
         assertThat(anchorText(LayoutTabTestTags.PAGE_SIZE_ANCHOR)).isEqualTo("A4")
         composeRule.onNodeWithTag(LayoutTabTestTags.ORIENTATION_WIDE).assertExists()
@@ -151,7 +152,7 @@ class LayoutTabOrientationToggleTest : BaseTest() {
 
     @Test
     fun `T18 square host anchor shows custom label`() {
-        hostLayoutTab(PageSettings(pageSize = PageSize(widthEmu = 7_200_000L, heightEmu = 7_200_000L)))
+        hostLayoutTab(PageSettings(pageSize = PageSize(widthEmu = Emu(7_200_000L), heightEmu = Emu(7_200_000L))))
 
         assertThat(anchorText(LayoutTabTestTags.PAGE_SIZE_ANCHOR)).isEqualTo("사용자 정의")
     }
@@ -160,7 +161,7 @@ class LayoutTabOrientationToggleTest : BaseTest() {
 
     @Test
     fun `T45 square host hides orientation segments while A4 host shows them`() {
-        hostLayoutTab(PageSettings(pageSize = PageSize(widthEmu = 7_200_000L, heightEmu = 7_200_000L)))
+        hostLayoutTab(PageSettings(pageSize = PageSize(widthEmu = Emu(7_200_000L), heightEmu = Emu(7_200_000L))))
 
         composeRule.onNodeWithTag(LayoutTabTestTags.ORIENTATION_TALL).assertDoesNotExist()
         composeRule.onNodeWithTag(LayoutTabTestTags.ORIENTATION_WIDE).assertDoesNotExist()

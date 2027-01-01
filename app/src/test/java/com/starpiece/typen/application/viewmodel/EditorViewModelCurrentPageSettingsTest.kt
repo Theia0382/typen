@@ -1,6 +1,7 @@
 package com.starpiece.typen.application.viewmodel
 
 import app.cash.turbine.test
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.DocumentId
 import com.starpiece.typen.document.model.EphemeralPage
@@ -356,7 +357,7 @@ class EditorViewModelCurrentPageSettingsTest {
             )
             vm.dispatch(
                 EditorCommand.MoveCursor(
-                    CursorTarget.Coordinate(pageId = page2.id, pointPageLocal = PointEMU(0L, 0L))
+                    CursorTarget.Coordinate(pageId = page2.id, pointPageLocal = PointEMU(Emu(0L), Emu(0L)))
                 )
             )
             // non-vacuity — 커서가 실제로 2페이지로 옮겨갔다.
@@ -388,7 +389,7 @@ class EditorViewModelCurrentPageSettingsTest {
         )
         vm.dispatch(
             EditorCommand.ExtendSelection(
-                target = CursorTarget.Coordinate(pageId = pageB.id, pointPageLocal = PointEMU(0L, 0L))
+                target = CursorTarget.Coordinate(pageId = pageB.id, pointPageLocal = PointEMU(Emu(0L), Emu(0L)))
             )
         )
         // non-vacuity — 선택이 실제로 흐름을 넘었다(anchor 는 PA, focus 는 PB 문단).
@@ -417,7 +418,7 @@ class EditorViewModelCurrentPageSettingsTest {
     }
 
     private fun holdAnchor(pageId: PageId): ViewportHoldAnchor =
-        ViewportHoldAnchor(page = ViewportAnchor(pageId, 0, PointEMU(3_000L, 4_000L)), text = null)
+        ViewportHoldAnchor(page = ViewportAnchor(pageId, 0, PointEMU(Emu(3_000L), Emu(4_000L))), text = null)
 
     /** 적용이 성공하면 받은 앵커로 화면 유지 요청을 낸다. */
     @Test

@@ -27,12 +27,13 @@ import androidx.compose.ui.unit.Constraints
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.model.domain.body.MemoryBodyStore
 import com.starpiece.typen.document.FormulaDisplay
 import com.starpiece.typen.document.FormulaLayout
 import com.starpiece.typen.document.FormulaRequest
 import com.starpiece.typen.document.FormulaTypesetResult
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.formula.adapter.typst.FormulaFontAssets
 import com.starpiece.typen.formula.adapter.typst.TypstFormulaTypesetter
 import com.starpiece.typen.formula.adapter.canvas.FormulaGlyphFonts
@@ -97,8 +98,8 @@ class FormulaDeviceHarnessTest {
     private val runColor = Color.BLACK
 
     /** 왼쪽 여백 · 수식 사이 간격(EMU) — 매체와 무관한 배치. */
-    private val marginEmu = CoordinateSystem.EMU_PER_INCH.toLong() / 4
-    private val gapEmu = CoordinateSystem.EMU_PER_INCH.toLong() / 8
+    private val marginEmu = Emu.PER_INCH.toLong() / 4
+    private val gapEmu = Emu.PER_INCH.toLong() / 8
 
     private fun typesetter() = TypstFormulaTypesetter(FormulaFontAssets(context.assets), AndroidLogger, timeoutMillis = TypstFormulaTypesetter.DEFAULT_TIMEOUT_MILLIS, engine = TypstNativeBinding(), decoder = FormulaRecordDecoder())
 
@@ -115,8 +116,8 @@ class FormulaDeviceHarnessTest {
     private fun placements(layouts: List<FormulaLayout>): List<Pair<Long, Long>> {
         var top = marginEmu
         return layouts.map { l ->
-            val baseline = top + l.ascent
-            top = baseline + l.descent + gapEmu
+            val baseline = top + l.ascent.value
+            top = baseline + l.descent.value + gapEmu
             marginEmu to baseline
         }
     }
@@ -168,7 +169,7 @@ class FormulaDeviceHarnessTest {
                         val placeable = measurable.measure(Constraints.fixed(boxPx, boxPx))
                         layout(placeable.width, placeable.height) {
                             layer.applyContentTransform(
-                                GraphicsLayerSpec(scale, 0f, 0f, boxPx.toFloat(), boxPx.toFloat(), 0f, 0f, 0f, 0f)
+                                GraphicsLayerSpec(scale, Px(0f), Px(0f), Px(boxPx.toFloat()), Px(boxPx.toFloat()), Px(0f), Px(0f), Px(0f), Px(0f))
                             )
                             placeable.placeWithLayer(0, 0, layer)
                         }
@@ -178,12 +179,12 @@ class FormulaDeviceHarnessTest {
                         drawIntoCanvas { canvas ->
                             layouts.forEachIndexed { i, l ->
                                 val (x, baseline) = places[i]
-                                val bottomPx = CoordinateSystem.emuToPixel(baseline + l.descent, dpi) * scale
-                                val rightPx = CoordinateSystem.emuToPixel(x + l.advance, dpi) * scale
+                                val bottomPx = Emu(baseline + l.descent.value).toPx(dpi).value * scale
+                                val rightPx = Emu(x + l.advance.value).toPx(dpi).value * scale
                                 if (bottomPx <= boxPx && rightPx <= boxPx) {
                                     renderer.render(
                                         canvas.nativeCanvas, l,
-                                        CoordinateSystem.emuToPixel(x, dpi), CoordinateSystem.emuToPixel(baseline, dpi),
+                                        Px(Emu(x).toPx(dpi).value), Px(Emu(baseline).toPx(dpi).value),
                                         runColor, media,
                                     )
                                 }
@@ -217,7 +218,7 @@ class FormulaDeviceHarnessTest {
         layouts.forEachIndexed { i, l ->
             val (x, baseline) = places[i]
             renderer.render(
-                page.canvas, l, CoordinateSystem.emuToPixel(x, dpi), CoordinateSystem.emuToPixel(baseline, dpi), runColor, media,
+                page.canvas, l, Px(Emu(x).toPx(dpi).value), Px(Emu(baseline).toPx(dpi).value), runColor, media,
             )
         }
         document.finishPage(page)

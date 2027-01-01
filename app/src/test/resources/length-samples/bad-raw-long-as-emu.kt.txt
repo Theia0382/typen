@@ -1,0 +1,3 @@
+import com.starpiece.typen.document.Emu
+
+val length: Emu = 5L // EXPECT-ERROR: mismatch

@@ -1,5 +1,6 @@
 package com.starpiece.typen.application.viewmodel.element
 
+import com.starpiece.typen.document.Emu
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Matrix
@@ -30,6 +31,7 @@ import com.starpiece.typen.document.model.domain.testing.testMedia
 import com.starpiece.typen.document.model.domain.testing.testImage
 import com.starpiece.typen.document.model.domain.testing.TestBodies
 import com.starpiece.typen.document.layout.domain.crop.DefaultImageCropGeometry
+import com.starpiece.typen.document.Px
 
 /**
  * crop 다중 세션 무드리프트 + within-session 무점프 실 경로 가드 (AC2 제약1·제약3 / R6 / R7) —
@@ -66,7 +68,7 @@ class ImageCropMultiSessionNoDriftTest : BaseTest() {
     private val dpi = 160f
 
     /** 본 파일의 오라클(다중 세션 무드리프트)과 무관한 임의 crop chrome 리터럴 — 신설 필수 인자 배선만 확인. */
-    private val cropChrome = ResolvedCropChrome(outlineStrokeWidthPx = 1.5f, markLengthPx = 16f, edgeMarkLengthPx = 28f, markThicknessPx = 3f, markBackdropRadiusPx = 14f)
+    private val cropChrome = ResolvedCropChrome(outlineStrokeWidthPx = Px(1.5f), markLengthPx = Px(16f), edgeMarkLengthPx = Px(28f), markThicknessPx = Px(3f), markBackdropRadiusPx = Px(14f))
 
     /** 비-항등 선형부 — legacy scale≠1 × θ≠0 (삼중결합 R7). */
     private val transform0 = ElementTransform(rotation = 30f, scaleX = 1.3f, scaleY = 0.7f)
@@ -75,15 +77,15 @@ class ImageCropMultiSessionNoDriftTest : BaseTest() {
 
     /** 세션 base(committed) — off-center crop. bounds px (16,16,96,96), 중심 (56,56), offset 0. */
     private val crop0 = ImageCrop(0.1f, 0.1f, 0.6f, 0.6f)
-    private val bounds0 = RectEMU(91_440L, 91_440L, 548_640L, 548_640L)
+    private val bounds0 = RectEMU(Emu(91_440L), Emu(91_440L), Emu(548_640L), Emu(548_640L))
 
     /** 세션 1 crop drag 종착 — bounds px (16,16,64,64), 중심 (40,40). source rect → F. */
     private val crop1 = ImageCrop(0.1f, 0.1f, 0.4f, 0.4f)
-    private val bounds1 = RectEMU(91_440L, 91_440L, 365_760L, 365_760L)
+    private val bounds1 = RectEMU(Emu(91_440L), Emu(91_440L), Emu(365_760L), Emu(365_760L))
 
     /** 세션 2 crop drag 종착 — bounds px (48,48,80,80), 중심 (64,64). source rect → F. */
     private val crop2 = ImageCrop(0.3f, 0.3f, 0.5f, 0.5f)
-    private val bounds2 = RectEMU(274_320L, 274_320L, 457_200L, 457_200L)
+    private val bounds2 = RectEMU(Emu(274_320L), Emu(274_320L), Emu(457_200L), Emu(457_200L))
 
     /** 독립 손계산 리터럴 — 본체(source rect F) pixel 4 코너 (0,0,160,160). */
     private val fCornersPixel = floatArrayOf(0f, 0f, 160f, 0f, 160f, 160f, 0f, 160f)
@@ -185,18 +187,18 @@ class ImageCropMultiSessionNoDriftTest : BaseTest() {
 
     @Test
     fun `pre-condition — base + 두 세션 crop rect 가 동일 source rect F 를 낳는다`() {
-        val expectedF = RectEMU(0L, 0L, 914_400L, 914_400L)
+        val expectedF = RectEMU(Emu(0L), Emu(0L), Emu(914_400L), Emu(914_400L))
         val pairs = listOf(bounds0 to crop0, bounds1 to crop1, bounds2 to crop2)
         for ((b, cr) in pairs) {
             val s = DefaultImageCropGeometry().sourcePlacement(b, cr)
             val f = RectEMU(
-                s.origin.x.toLong(), s.origin.y.toLong(),
-                (s.origin.x + s.xAxis.x).toLong(), (s.origin.y + s.yAxis.y).toLong()
+                Emu(s.origin.x.toLong()), Emu(s.origin.y.toLong()),
+                Emu((s.origin.x + s.xAxis.x).toLong()), Emu((s.origin.y + s.yAxis.y).toLong())
             )
-            assertTrue("F.left≈0 actual=${f.left}", kotlin.math.abs(f.left - expectedF.left) <= 4L)
-            assertTrue("F.top≈0 actual=${f.top}", kotlin.math.abs(f.top - expectedF.top) <= 4L)
-            assertTrue("F.right≈914400 actual=${f.right}", kotlin.math.abs(f.right - expectedF.right) <= 4L)
-            assertTrue("F.bottom≈914400 actual=${f.bottom}", kotlin.math.abs(f.bottom - expectedF.bottom) <= 4L)
+            assertTrue("F.left≈0 actual=${f.left}", kotlin.math.abs((f.left - expectedF.left).value) <= 4L)
+            assertTrue("F.top≈0 actual=${f.top}", kotlin.math.abs((f.top - expectedF.top).value) <= 4L)
+            assertTrue("F.right≈914400 actual=${f.right}", kotlin.math.abs((f.right - expectedF.right).value) <= 4L)
+            assertTrue("F.bottom≈914400 actual=${f.bottom}", kotlin.math.abs((f.bottom - expectedF.bottom).value) <= 4L)
         }
     }
 
@@ -215,11 +217,11 @@ class ImageCropMultiSessionNoDriftTest : BaseTest() {
         // baked offset≠0 — 세션 1 이 실제로 δ 를 offset 에 baking 했다(무의미 픽스처 방지).
         assertTrue(
             "E1 baked offset≠0 (δ baking 미발생). offset=(${e1.transform.offsetX},${e1.transform.offsetY})",
-            e1.transform.offsetX != 0L || e1.transform.offsetY != 0L
+            e1.transform.offsetX.value != 0L || e1.transform.offsetY.value != 0L
         )
         assertTrue(
             "E2 baked offset≠0. offset=(${e2.transform.offsetX},${e2.transform.offsetY})",
-            e2.transform.offsetX != 0L || e2.transform.offsetY != 0L
+            e2.transform.offsetX.value != 0L || e2.transform.offsetY.value != 0L
         )
 
         val bodyE0 = committedBody(e0)
@@ -262,7 +264,7 @@ class ImageCropMultiSessionNoDriftTest : BaseTest() {
             body = e1.body,
             mimeType = e1.mimeType,
             lod = e1.lod,
-            transform = e1.transform.copy(offsetX = 0L, offsetY = 0L),
+            transform = e1.transform.copy(offsetX = Emu(0L), offsetY = Emu(0L)),
             style = e1.style
         )
 

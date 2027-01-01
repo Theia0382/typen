@@ -1,9 +1,11 @@
 package com.starpiece.typen.presentation.gesture
 
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.ElementId
 import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.viewport.PointPx
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.common.input.PointerKind
@@ -18,18 +20,18 @@ class LassoGestureTest : BaseTest() {
 
     private val engine = DefaultGestureEngine()
 
-    private val p0 = PointPx(0f, 0f)
-    private val bundle = HitTarget.Bundle(GrabBase(PageId("p-1"), PointEMU(1_000L, 2_000L)))
+    private val p0 = PointPx(Px(0f), Px(0f))
+    private val bundle = HitTarget.Bundle(GrabBase(PageId("p-1"), PointEMU(Emu(1_000L), Emu(2_000L))))
     private val selectedElement = HitTarget.Element(
         elementId = ElementId("el-1"),
         grabbedHandle = null,
-        grabBase = GrabBase(PageId("p-1"), PointEMU(1_000L, 2_000L)),
+        grabBase = GrabBase(PageId("p-1"), PointEMU(Emu(1_000L), Emu(2_000L))),
         selected = true
     )
     private val unselectedElement = HitTarget.Element(
         elementId = ElementId("el-2"),
         grabbedHandle = null,
-        grabBase = GrabBase(PageId("p-1"), PointEMU(3_000L, 4_000L)),
+        grabBase = GrabBase(PageId("p-1"), PointEMU(Emu(3_000L), Emu(4_000L))),
         selected = false
     )
 
@@ -38,7 +40,7 @@ class LassoGestureTest : BaseTest() {
         fingerAsPenEnabled = false,
         shapeAvailable = false,
         hitTarget = hitTarget,
-        touchSlop = 8f
+        touchSlop = Px(8f)
     )
 
     private fun down(kind: PointerKind, hit: HitTarget): GestureTransition =
@@ -84,7 +86,7 @@ class LassoGestureTest : BaseTest() {
 
     @Test
     fun `dragging the bundle beyond slop grabs the bundle and drags`() {
-        val pos = PointPx(20f, 0f)
+        val pos = PointPx(Px(20f), Px(0f))
         val t = engine.process(GestureState.SingleTouch(p0), GestureEvent.PointerMove(pos), ctx(bundle))
         assertThat(t.newState).isEqualTo(GestureState.ElementManipulating)
         assertThat(t.actions).containsExactly(GestureAction.BundleGrab(bundle), GestureAction.ElementDragTo(pos)).inOrder()
@@ -92,7 +94,7 @@ class LassoGestureTest : BaseTest() {
 
     @Test
     fun `moving within slop on the bundle keeps waiting`() {
-        val t = engine.process(GestureState.SingleTouch(p0), GestureEvent.PointerMove(PointPx(3f, 0f)), ctx(bundle))
+        val t = engine.process(GestureState.SingleTouch(p0), GestureEvent.PointerMove(PointPx(Px(3f), Px(0f))), ctx(bundle))
         assertThat(t.newState).isEqualTo(GestureState.SingleTouch(p0))
         assertThat(t.actions).containsExactly(GestureAction.None)
     }
@@ -125,7 +127,7 @@ class LassoGestureTest : BaseTest() {
 
     @Test
     fun `Lassoing absorbs single-pointer events and cancels on two fingers or system cancel`() {
-        for (event in listOf(GestureEvent.PointerMove(PointPx(30f, 30f)), GestureEvent.PointerUp(p0), GestureEvent.Timeout)) {
+        for (event in listOf(GestureEvent.PointerMove(PointPx(Px(30f), Px(30f))), GestureEvent.PointerUp(p0), GestureEvent.Timeout)) {
             val t = engine.process(GestureState.Lassoing, event, ctx())
             assertThat(t.newState).isEqualTo(GestureState.Lassoing)
             assertThat(t.actions).containsExactly(GestureAction.None)
@@ -133,7 +135,7 @@ class LassoGestureTest : BaseTest() {
 
         val multi = engine.process(
             GestureState.Lassoing,
-            GestureEvent.MultiFingerMove(PointPx(5f, 5f), 1f, PointPx(1f, 0f)),
+            GestureEvent.MultiFingerMove(PointPx(Px(5f), Px(5f)), 1f, PointPx(Px(1f), Px(0f))),
             ctx()
         )
         assertThat(multi.newState).isEqualTo(GestureState.ZoomPan)

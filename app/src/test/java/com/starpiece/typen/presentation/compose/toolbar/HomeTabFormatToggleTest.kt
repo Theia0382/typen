@@ -20,6 +20,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.starpiece.typen.document.Pt
 
 /**
  * HOME 탭 서식 토글 · 글자 크기 칸의 표시와 방출 (ADR-0187).
@@ -36,7 +37,7 @@ class HomeTabFormatToggleTest : BaseTest() {
 
     private val emitted = mutableListOf<Pair<TextFormatToggle, Boolean>>()
 
-    private fun setHomeTab(isBold: Boolean = false, isItalic: Boolean = false, fontSize: Float? = 12f) {
+    private fun setHomeTab(isBold: Boolean = false, isItalic: Boolean = false, fontSize: Pt? = Pt(12f)) {
         composeRule.setContent {
             TypenTheme {
                 HomeTab(
@@ -95,7 +96,7 @@ class HomeTabFormatToggleTest : BaseTest() {
 
     @Test
     fun `font size field shows the size`() {
-        setHomeTab(fontSize = 20f)
+        setHomeTab(fontSize = Pt(20f))
 
         assertWithMessage("크기 칸 20 pt").that(composeRule.onAllNodes(hasText("20 pt")).fetchSemanticsNodes()).hasSize(1)
         // 빈 칸 다리의 부정 단언과 같은 조회가 값이 있을 때 노드를 찾는다 — 그 단언의 판별력 대조.

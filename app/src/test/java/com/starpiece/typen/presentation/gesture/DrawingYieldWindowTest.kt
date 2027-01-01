@@ -1,6 +1,7 @@
 package com.starpiece.typen.presentation.gesture
 
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.viewport.PointPx
 import com.starpiece.typen.core.testing.BaseTest
 import org.junit.Test
@@ -23,36 +24,36 @@ import org.junit.Test
 class DrawingYieldWindowTest : BaseTest() {
 
     private val slop = 8f
-    private val origin = PointPx(0f, 0f)
+    private val origin = PointPx(Px(0f), Px(0f))
 
     @Test
     fun `같은 프레임 제자리는 열려 있다`() {
-        assertThat(DrawingYieldWindow.isOpen(0L, origin, PointPx(0f, 0f), slop)).isTrue()
+        assertThat(DrawingYieldWindow.isOpen(0L, origin, PointPx(Px(0f), Px(0f)), Px(slop))).isTrue()
     }
 
     @Test
     fun `경과 100 ms 와 거리 slop 은 경계에 포함되어 열려 있다`() {
-        assertThat(DrawingYieldWindow.isOpen(100L, origin, PointPx(8f, 0f), slop)).isTrue()
+        assertThat(DrawingYieldWindow.isOpen(100L, origin, PointPx(Px(8f), Px(0f)), Px(slop))).isTrue()
     }
 
     @Test
     fun `경과 101 ms 면 닫힌다`() {
-        assertThat(DrawingYieldWindow.isOpen(101L, origin, PointPx(0f, 0f), slop)).isFalse()
+        assertThat(DrawingYieldWindow.isOpen(101L, origin, PointPx(Px(0f), Px(0f)), Px(slop))).isFalse()
     }
 
     @Test
     fun `slop 을 조금이라도 넘으면 닫힌다`() {
-        assertThat(DrawingYieldWindow.isOpen(0L, origin, PointPx(8.01f, 0f), slop)).isFalse()
+        assertThat(DrawingYieldWindow.isOpen(0L, origin, PointPx(Px(8.01f), Px(0f)), Px(slop))).isFalse()
     }
 
     @Test
     fun `대각 이동은 유클리드 거리로 잰다`() {
-        assertThat(DrawingYieldWindow.isOpen(0L, origin, PointPx(6f, 7f), slop)).isFalse()
+        assertThat(DrawingYieldWindow.isOpen(0L, origin, PointPx(Px(6f), Px(7f)), Px(slop))).isFalse()
     }
 
     @Test
     fun `올가미 창은 slop 을 넘어도 시간 안이면 열려 있다`() {
-        assertThat(DrawingYieldWindow.isOpen(50L, origin, PointPx(9f, 0f), slop)).isFalse()
+        assertThat(DrawingYieldWindow.isOpen(50L, origin, PointPx(Px(9f), Px(0f)), Px(slop))).isFalse()
         assertThat(DrawingYieldWindow.isOpenForLasso(50L)).isTrue()
         assertThat(DrawingYieldWindow.isOpenForLasso(100L)).isTrue()
     }

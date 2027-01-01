@@ -1,5 +1,6 @@
 package com.starpiece.typen.di
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.BodyStore
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider

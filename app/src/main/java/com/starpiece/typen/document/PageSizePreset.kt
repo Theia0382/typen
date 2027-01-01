@@ -8,10 +8,10 @@ package com.starpiece.typen.document
  *
  * # EMU 변환 공식
  *
- * EMU 변환의 단일 진실 공급원 (SSoT) 은 [com.starpiece.typen.document.model.domain.geometry.CoordinateSystem]:
- * - `1 inch = CoordinateSystem.EMU_PER_INCH = 914,400 EMU`
- * - `1 cm   = CoordinateSystem.EMU_PER_CM   = 360,000 EMU`
- * - `1 mm   = CoordinateSystem.EMU_PER_CM / 10 = 36,000 EMU`
+ * EMU 변환의 단일 진실 공급원 (SSoT) 은 [Emu] 의 상수다:
+ * - `1 inch = Emu.PER_INCH = 914,400 EMU`
+ * - `1 cm   = Emu.PER_CM   = 360,000 EMU`
+ * - `1 mm   = Emu.PER_CM / 10 = 36,000 EMU`
  *
  * 본 enum 의 EMU 값은 위 SSoT 로부터 수동 산출된 정확값입니다 (compile-time const 제약상 직접 참조 불가).
  *
@@ -32,7 +32,7 @@ package com.starpiece.typen.document
  *
  * `.typen` 직렬화 형식(v2)은 **페이지 크기에 관해서는**
  * [com.starpiece.typen.document.PageSettings] 의 `pageSize.widthEmu` /
- * `pageSize.heightEmu` (Long EMU) 만 저장하며, 본 enum 을 가리키는 `preset` 필드는
+ * `pageSize.heightEmu` (정수 EMU) 만 저장하며, 본 enum 을 가리키는 `preset` 필드는
  * `PageSettings` 시그니처에 존재하지 않습니다 (`margins` 는 별개 필드로 정상 영속됩니다 —
  * 이 절의 비영속 주장은 preset 한정입니다). preset 선택은 문서에 영속되지 않고,
  * Presentation 이 로드 시점마다 [fromDimensions] 로 현재 크기와 일치하는 라벨을
@@ -61,12 +61,12 @@ package com.starpiece.typen.document
  * @property heightMM 높이 (mm, UI 표시용)
  *
  * @see com.starpiece.typen.document.PageSettings
- * @see com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+ * @see Emu
  */
 enum class PageSizePreset(
     val displayName: String,
-    val widthEMU: Int,
-    val heightEMU: Int,
+    val widthEMU: Emu,
+    val heightEMU: Emu,
     val widthMM: Float,
     val heightMM: Float
 ) {
@@ -75,14 +75,14 @@ enum class PageSizePreset(
      *
      * - 산출: 210 mm × 36,000 EMU/mm = 7,560,000 EMU / 297 mm × 36,000 EMU/mm = 10,692,000 EMU
      */
-    A4("A4", 7_560_000, 10_692_000, 210f, 297f),
+    A4("A4", Emu(7_560_000), Emu(10_692_000), 210f, 297f),
 
     /**
      * A5 (148 × 210 mm) — ISO 216, A4 의 절반 (halving rule: A5.heightEMU == A4.widthEMU)
      *
      * - 산출: 148 mm × 36,000 EMU/mm = 5,328,000 EMU / 210 mm × 36,000 EMU/mm = 7,560,000 EMU
      */
-    A5("A5", 5_328_000, 7_560_000, 148f, 210f),
+    A5("A5", Emu(5_328_000), Emu(7_560_000), 148f, 210f),
 
     /**
      * B5 (176 × 250 mm) — ISO 216 B 시리즈
@@ -90,7 +90,7 @@ enum class PageSizePreset(
      * - 산출: 176 mm × 36,000 EMU/mm = 6,336,000 EMU / 250 mm × 36,000 EMU/mm = 9,000,000 EMU
      * - 호환성: 이 EMU 와 다른 값을 가진 .typen 은 [fromDimensions] 호출 시 [CUSTOM] 으로 fallback
      */
-    B5("B5", 6_336_000, 9_000_000, 176f, 250f),
+    B5("B5", Emu(6_336_000), Emu(9_000_000), 176f, 250f),
 
     /**
      * US Letter (8.5 × 11 inch = 215.9 × 279.4 mm) — ANSI A 북미 표준
@@ -98,7 +98,7 @@ enum class PageSizePreset(
      * - 산출: 8.5 inch × 914,400 EMU/inch = 7,772,400 EMU / 11 inch × 914,400 EMU/inch = 10,058,400 EMU
      * - 호환성: 이 EMU 와 다른 값을 가진 .typen 은 [fromDimensions] 호출 시 [CUSTOM] 으로 fallback
      */
-    LETTER("Letter", 7_772_400, 10_058_400, 215.9f, 279.4f),
+    LETTER("Letter", Emu(7_772_400), Emu(10_058_400), 215.9f, 279.4f),
 
     /**
      * US Legal (8.5 × 14 inch = 215.9 × 355.6 mm) — 북미 법률 문서 표준
@@ -106,10 +106,10 @@ enum class PageSizePreset(
      * - 산출: 8.5 inch × 914,400 EMU/inch = 7,772,400 EMU / 14 inch × 914,400 EMU/inch = 12,801,600 EMU
      * - 호환성: 이 EMU 와 다른 값을 가진 .typen 은 [fromDimensions] 호출 시 [CUSTOM] 으로 fallback
      */
-    LEGAL("Legal", 7_772_400, 12_801_600, 215.9f, 355.6f),
+    LEGAL("Legal", Emu(7_772_400), Emu(12_801_600), 215.9f, 355.6f),
 
     /** 사용자 정의 - widthEMU/heightEMU는 사용하지 않음 (0으로 설정) */
-    CUSTOM("사용자 정의", 0, 0, 0f, 0f);
+    CUSTOM("사용자 정의", Emu(0), Emu(0), 0f, 0f);
 
     companion object {
         /**
@@ -125,29 +125,18 @@ enum class PageSizePreset(
          * 시각 결과 동일성: 저장된 페이지 크기 값 자체는 그대로 복원되므로 페이지 크기는
          * 동일하고, 본 함수가 [CUSTOM] 을 반환하면 표시 라벨만 "사용자 정의" 가 됩니다.
          *
-         * @param width 페이지 너비 (EMU)
-         * @param height 페이지 높이 (EMU)
-         * @return 매칭된 PageSizePreset, 없으면 [CUSTOM]
-         */
-        fun fromDimensions(width: Int, height: Int): PageSizePreset =
-            fromDimensions(width.toLong(), height.toLong())
-
-        /**
-         * [fromDimensions] 의 `Long` 오버로드 — `Int` 로 좁히지 않고 EMU 를 직접 비교한다.
-         *
-         * [Int.MAX_VALUE] 를 넘는 손편집 치수를 `Int` 로 좁히면 하위 32비트가 카탈로그
-         * EMU 와 우연히 일치해 [CUSTOM] 이 아닌 다른 프리셋으로 오라벨될 수 있다 — 호출부가
-         * `Long` 치수를 그대로 넘길 수 있도록 별도 오버로드로 그 좁힘 자체를 없앤다.
+         * 치수는 `Int` 로 좁히지 않고 정수 EMU 그대로 비교한다 — [Int.MAX_VALUE] 를 넘는 손편집 치수를 좁히면 하위
+         * 32비트가 카탈로그 EMU 와 우연히 일치해 [CUSTOM] 이 아닌 다른 프리셋으로 오라벨될 수 있다.
          *
          * @param width 페이지 너비 (EMU)
          * @param height 페이지 높이 (EMU)
          * @return 매칭된 PageSizePreset, 없으면 [CUSTOM]
          */
-        fun fromDimensions(width: Long, height: Long): PageSizePreset {
+        fun fromDimensions(width: Emu, height: Emu): PageSizePreset {
             return entries.firstOrNull { preset ->
                 preset != CUSTOM && (
-                    (preset.widthEMU.toLong() == width && preset.heightEMU.toLong() == height) ||
-                    (preset.heightEMU.toLong() == width && preset.widthEMU.toLong() == height)
+                    (preset.widthEMU.value == width.value && preset.heightEMU.value == height.value) ||
+                    (preset.heightEMU.value == width.value && preset.widthEMU.value == height.value)
                 )
             } ?: CUSTOM
         }

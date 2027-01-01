@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens.layers
 
+import com.starpiece.typen.document.Emu
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
@@ -129,7 +130,7 @@ class TextLongPressExecuteGuardTest : BaseTest() {
             id = PageId.generate(),
             pageSettings = PageSettings(
                 pageSize = PageSize.A5,
-                margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+                margins = PageMargins(top = Emu(0L), right = Emu(0L), bottom = Emu(0L), left = Emu(0L))
             ),
             overlays = overlays,
             flow = base.flow,
@@ -146,11 +147,11 @@ class TextLongPressExecuteGuardTest : BaseTest() {
     private fun shapeAt(left: Long, top: Long, right: Long, bottom: Long): ShapeElement =
         ShapeElement(
             id = ElementId.generate(),
-            bounds = RectEMU(left, top, right, bottom),
+            bounds = RectEMU(Emu(left), Emu(top), Emu(right), Emu(bottom)),
             zOrder = 0,
             shapeType = ShapeType.RECTANGLE,
             geometry = ShapeGeometry(
-                vertices = listOf(PointEMU(left, top), PointEMU(right, bottom))
+                vertices = listOf(PointEMU(Emu(left), Emu(top)), PointEMU(Emu(right), Emu(bottom)))
             ),
             style = ShapeStyle.DEFAULT,
             transform = ElementTransform.IDENTITY
@@ -186,9 +187,9 @@ class TextLongPressExecuteGuardTest : BaseTest() {
         )
 
         // IDENTITY transform · dpi 72 · margin 0 · page top 0 이므로 (300px, 300px) 의 기대
-        // page-local EMU 는 CoordinateSystem 산식 재유도 없이 독립 리터럴로 고정한다
+        // page-local EMU 는 환산 멤버 산식 재유도 없이 독립 리터럴로 고정한다
         // (300 / 72 * 914400 = 3_810_000).
-        val expectedPoint = PointEMU(3_810_000L, 3_810_000L)
+        val expectedPoint = PointEMU(Emu(3_810_000L), Emu(3_810_000L))
         verify(exactly = 1) {
             editorViewModel.dispatch(
                 match {
@@ -228,7 +229,7 @@ class TextLongPressExecuteGuardTest : BaseTest() {
         // endFocusRef 를 화면 px (200, 300) 에 두는 page-local EMU(dpi 72 · IDENTITY ·
         // margins 0 · page top 0 → EMU = px * 12700). grabOffset = down(300,300) −
         // focusRef(200,300) = (100, 0).
-        val endFocusRefEmu = PointEMU(200L * 12_700L, 300L * 12_700L)
+        val endFocusRefEmu = PointEMU(Emu(200L * 12_700L), Emu(300L * 12_700L))
         val anchors = SelectionHandleAnchors(
             start = PageAnchoredPoint(expectedPageId, endFocusRefEmu),
             end = PageAnchoredPoint(expectedPageId, endFocusRefEmu),
@@ -253,7 +254,7 @@ class TextLongPressExecuteGuardTest : BaseTest() {
         )
 
         // target = move(310,300) − grabOffset(100,0) = (210,300) → EMU (210*12700, 300*12700).
-        val expectedTarget = PointEMU(210L * 12_700L, 300L * 12_700L)
+        val expectedTarget = PointEMU(Emu(210L * 12_700L), Emu(300L * 12_700L))
         verify(exactly = 1) {
             editorViewModel.dispatch(
                 EditorCommand.ExtendSelection(
@@ -336,7 +337,7 @@ class TextLongPressExecuteGuardTest : BaseTest() {
             elementControllers = elementControllers
         )
 
-        val expectedPoint = PointEMU(3_810_000L, 3_810_000L)
+        val expectedPoint = PointEMU(Emu(3_810_000L), Emu(3_810_000L))
         verify(exactly = 1) {
             editorViewModel.dispatch(
                 match {

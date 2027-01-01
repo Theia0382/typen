@@ -1,5 +1,6 @@
 package com.starpiece.typen.domain.editor
 
+import com.starpiece.typen.document.Emu
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.FormulaDisplay
 import com.starpiece.typen.document.FormulaLayout
@@ -39,9 +40,9 @@ class FormulaUnitSelectionTest {
     private fun formula(advance: Long) = Run(
         RunId.generate(), Run.FORMULA_CHAR.toString(), TextFormat(),
         FormulaPiece("x", FormulaDisplay.INLINE, FormulaLayout(
-            advance = advance,
-            ascent = 50,
-            descent = 5,
+            advance = Emu(advance),
+            ascent = Emu(50),
+            descent = Emu(5),
             items = emptyList(),
             key = FormulaLayoutKey(
                 FormulaPiece.sourceDigest("x"), FormulaDisplay.INLINE, TextFormat().fontSize, TEST_FORMULA_FONT_DIGEST, "typst 0.15.1"
@@ -57,7 +58,7 @@ class FormulaUnitSelectionTest {
         listOf(
             PermanentPage(
                 PageId.generate(),
-                PageSettings(PageSize(widthEmu = 10_000_000, heightEmu = 10_000_000), PageMargins(left = 0, top = 0, right = 0, bottom = 0)),
+                PageSettings(PageSize(widthEmu = Emu(10_000_000), heightEmu = Emu(10_000_000)), PageMargins(left = Emu(0), top = Emu(0), right = Emu(0), bottom = Emu(0))),
                 emptyList(), TextFlow(listOf(paragraph)), emptyList()
             )
         ),

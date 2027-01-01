@@ -112,17 +112,17 @@ interface ElementPagePlacement {
     /**
      * 페이지 사각형 네 변 밖으로 넘어간 양(넘지 않았으면 0, EMU) — [bundleMoveDelta] 의 허용 초과량.
      */
-    data class Overflow(val left: Long, val top: Long, val right: Long, val bottom: Long) {
+    data class Overflow(val left: Emu, val top: Emu, val right: Emu, val bottom: Emu) {
         companion object {
             /** 넘침 없음 — 페이지 전환 직후 묶음은 새 페이지 안으로 들어온다. */
-            val NONE = Overflow(0L, 0L, 0L, 0L)
+            val NONE = Overflow(Emu.ZERO, Emu.ZERO, Emu.ZERO, Emu.ZERO)
 
             /** [rect] 가 [page] 네 변 밖으로 넘어간 양. */
             fun of(rect: RectEMU, page: RectEMU): Overflow = Overflow(
-                left = maxOf(0L, page.left - rect.left),
-                top = maxOf(0L, page.top - rect.top),
-                right = maxOf(0L, rect.right - page.right),
-                bottom = maxOf(0L, rect.bottom - page.bottom)
+                left = Emu.max(Emu.ZERO, page.left - rect.left),
+                top = Emu.max(Emu.ZERO, page.top - rect.top),
+                right = Emu.max(Emu.ZERO, rect.right - page.right),
+                bottom = Emu.max(Emu.ZERO, rect.bottom - page.bottom)
             )
         }
     }
@@ -159,7 +159,7 @@ interface ElementPagePlacement {
      * @param outsetAt 끝점 → 그 끝점으로 그린 도형의 선 잉크 돌출량 (EMU, 0 이상). page clamp 뒤 · 안쪽 clamp 전 끝점을 받는다.
      * @return 쓸 끝점과 막힌 변.
      */
-    fun drawingEndpoint(pointer: PointEMU, page: RectEMU, outsetAt: (PointEMU) -> Long): DrawingEndpoint
+    fun drawingEndpoint(pointer: PointEMU, page: RectEMU, outsetAt: EndpointOutset): DrawingEndpoint
 
     /**
      * [candidate] 의 페이지 초과량이 [reference] 보다 어느 변에서도 늘지 않았는지 판정한다.
@@ -219,11 +219,11 @@ interface ElementPagePlacement {
      * @return 이 프레임의 결과 — 다음 프레임에 [previous] 로 넘긴다.
      */
     fun wallSlideDelta(
-        dx: Long,
-        dy: Long,
+        dx: Emu,
+        dy: Emu,
         reference: RectEMU,
         page: RectEMU,
-        boundsAt: (Long, Long) -> RectEMU,
+        boundsAt: DisplacementBounds,
         previous: WallSlide? = null
     ): WallSlide
 
@@ -235,11 +235,11 @@ interface ElementPagePlacement {
      * 그 점에서 [target] 쪽으로 1 까지 이분 탐색해 가장 먼 허용 값을 낸다. [target] 이 허용이면 그대로다.
      *
      * @param target 목표 매개변수(포인터 성분).
-     * @param hint 먼저 시험할 매개변수(직전 결과) — 없으면 null.
+     * @param hint 먼저 시험할 매개변수(직전 결과) — 없으면 [OptionalEmu.None].
      * @param excessAt 매개변수 → 초과량 (EMU).
-     * @return 가장 가까운 허용 매개변수. 허용점을 찾지 못하면 null.
+     * @return 가장 가까운 허용 매개변수. 허용점을 찾지 못하면 [OptionalEmu.None].
      */
-    fun solveAxisLine(target: Long, hint: Long?, excessAt: (Long) -> Long): Long?
+    fun solveAxisLine(target: Emu, hint: OptionalEmu, excessAt: AxisExcess): OptionalEmu
 
     /**
      * 이동 한도 — [rule] 의 변위가 [previous] 변위에서 포인터 이동(두 결과의 `pointer` 사이 거리)의
@@ -253,5 +253,34 @@ interface ElementPagePlacement {
      * @param allowed 변위의 허용 판정.
      * @return 이동 한도를 건 결과.
      */
-    fun limitMove(previous: WallSlide?, rule: WallSlide, allowed: (Long, Long) -> Boolean): WallSlide
+    fun limitMove(previous: WallSlide?, rule: WallSlide, allowed: DisplacementAllowed): WallSlide
+
+    /*
+     * 아래 함수형 인터페이스는 함수 타입 `(Emu) -> Emu` 등을 대신한다 — 함수 타입은 값 타입 인자 · 반환을 객체로 감싸지만,
+     * 이 인터페이스의 메서드는 원시 `long` 을 주고받는다. 람다를 그대로 넘길 수 있다.
+     */
+
+    /** 도형 끝점 → 그 끝점으로 그린 도형의 선 잉크 돌출량 (EMU, 0 이상) — [drawingEndpoint] 의 돌출량 함수. */
+    fun interface EndpointOutset {
+        /** [endpoint](owner page-local EMU)로 그린 도형의 선 잉크 돌출량 (EMU). */
+        fun outsetAt(endpoint: PointEMU): Emu
+    }
+
+    /** 변위 → 후보의 판정 경계(잉크 경계, page-local EMU) — [wallSlideDelta] 의 경계 함수. 원점은 grab 시점 기하다. */
+    fun interface DisplacementBounds {
+        /** 변위 ([dx], [dy]) (EMU) 의 후보 판정 경계. */
+        fun boundsAt(dx: Emu, dy: Emu): RectEMU
+    }
+
+    /** 변위의 허용 판정 — [limitMove] 의 허용 함수. */
+    fun interface DisplacementAllowed {
+        /** 변위 ([dx], [dy]) (EMU) 가 허용인가. */
+        fun allowed(dx: Emu, dy: Emu): Boolean
+    }
+
+    /** 축 위 매개변수 → 초과량 (EMU, 0 이하면 허용) — [solveAxisLine] 의 초과량 함수. */
+    fun interface AxisExcess {
+        /** 매개변수 [u] (EMU) 의 초과량. */
+        fun excessAt(u: Emu): Emu
+    }
 }

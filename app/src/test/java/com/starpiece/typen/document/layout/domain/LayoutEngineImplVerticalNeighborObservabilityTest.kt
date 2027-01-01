@@ -1,5 +1,6 @@
 package com.starpiece.typen.document.layout.domain
 
+import com.starpiece.typen.document.Emu
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.PageMargins
@@ -44,8 +45,8 @@ class LayoutEngineImplVerticalNeighborObservabilityTest {
     )
 
     private fun zeroMarginSettings(heightEmu: Long = 400_000L, widthEmu: Long = 400_000L): PageSettings = PageSettings(
-        pageSize = PageSize(widthEmu = widthEmu, heightEmu = heightEmu),
-        margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+        pageSize = PageSize(widthEmu = Emu(widthEmu), heightEmu = Emu(heightEmu)),
+        margins = PageMargins(top = Emu(0L), right = Emu(0L), bottom = Emu(0L), left = Emu(0L))
     )
 
     /** "ABCDEFGHIJK"(11자) 를 4/4/3 3-line 으로 나눈 단일 문단 단일 페이지 문서. */
@@ -65,7 +66,7 @@ class LayoutEngineImplVerticalNeighborObservabilityTest {
         val engine = newEngine(breaker, logger)
 
         val neighbor = engine.resolveVerticalNeighbor(
-            document, para.id, 5, CursorAffinity.Downstream, VerticalDirection.Down, 1_000L
+            document, para.id, 5, CursorAffinity.Downstream, VerticalDirection.Down, Emu(1_000L)
         )
 
         assertThat(neighbor).isNotNull()
@@ -90,7 +91,7 @@ class LayoutEngineImplVerticalNeighborObservabilityTest {
         val engine = newEngine(breaker, logger)
 
         val neighbor = engine.resolveVerticalNeighbor(
-            document, para.id, 10, CursorAffinity.Downstream, VerticalDirection.Down, 0L
+            document, para.id, 10, CursorAffinity.Downstream, VerticalDirection.Down, Emu(0L)
         )
 
         assertThat(neighbor).isNull()
@@ -116,7 +117,7 @@ class LayoutEngineImplVerticalNeighborObservabilityTest {
         val engine = newEngine(capturedBreakerB!!, logger)
 
         val neighbor = engine.resolveVerticalNeighbor(
-            chain.document, chain.p2.id, 0, CursorAffinity.Downstream, VerticalDirection.Down, 0L
+            chain.document, chain.p2.id, 0, CursorAffinity.Downstream, VerticalDirection.Down, Emu(0L)
         )
 
         assertThat(neighbor).isNotNull()

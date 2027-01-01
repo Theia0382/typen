@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Matrix
 import com.starpiece.typen.application.viewmodel.EditorViewModel
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.ElementId
 import com.starpiece.typen.document.model.ImageElement
@@ -51,6 +52,7 @@ import com.starpiece.typen.document.model.domain.testing.testImage
 import com.starpiece.typen.document.model.domain.testing.TestBodies
 import com.starpiece.typen.document.layout.domain.DefaultElementPagePlacement
 import com.starpiece.typen.document.layout.domain.crop.DefaultImageCropGeometry
+import com.starpiece.typen.document.Px
 
 /**
  * crop 커밋 관통 fused end-to-end 무점프 가드 (AC2 제약3, within-session) — `enterCropMode →
@@ -107,13 +109,13 @@ class ImageCropCommitFusedNoJumpTest : BaseTest() {
     private val dpi = 160f
 
     /** 본 파일의 오라클(커밋 융합 무점프)과 무관한 임의 crop chrome 리터럴 — 신설 필수 인자 배선만 확인. */
-    private val cropChrome = ResolvedCropChrome(outlineStrokeWidthPx = 1.5f, markLengthPx = 16f, edgeMarkLengthPx = 28f, markThicknessPx = 3f, markBackdropRadiusPx = 14f)
+    private val cropChrome = ResolvedCropChrome(outlineStrokeWidthPx = Px(1.5f), markLengthPx = Px(16f), edgeMarkLengthPx = Px(28f), markThicknessPx = Px(3f), markBackdropRadiusPx = Px(14f))
 
     /** off-center crop — F.center ≠ bounds.center. */
     private val baseCrop = ImageCrop(0.1f, 0.1f, 0.6f, 0.6f)
 
     /** base bounds (= crop rect) px (16,16,96,96), 중심 (56,56). */
-    private val baseBounds = RectEMU(91_440L, 91_440L, 548_640L, 548_640L)
+    private val baseBounds = RectEMU(Emu(91_440L), Emu(91_440L), Emu(548_640L), Emu(548_640L))
 
     /** 비-항등 transform (scale≠1 + rot≠0), offset 0. */
     private val baseTransform = ElementTransform(rotation = 30f, scaleX = 1.3f, scaleY = 0.7f)
@@ -282,8 +284,8 @@ class ImageCropCommitFusedNoJumpTest : BaseTest() {
             // 두 점 inverse 로 crop rect 를 안쪽으로 이동 — crop rect 중심 이동 → δ≠0.
             controller.crop(
                 HandlePosition.CROP_BOTTOM_RIGHT,
-                PointEMU(0L, 0L),
-                PointEMU(-200_000L, -200_000L)
+                PointEMU(Emu(0L), Emu(0L)),
+                PointEMU(Emu(-200_000L), Emu(-200_000L))
             )
 
             // 편집 마지막 프리뷰 element(= 커밋 직전 ephemeral).
@@ -335,7 +337,7 @@ class ImageCropCommitFusedNoJumpTest : BaseTest() {
             // 헤드라인 teeth 가 미착지하므로(evidence 갭), 반드시 teeth 뒤에 corroborate 한다.
             assertTrue(
                 "δ baking 미발생(offset=0) — 픽스처가 δ≠0 을 유도하지 못함. offset=(${lastPreview.transform.offsetX},${lastPreview.transform.offsetY})",
-                lastPreview.transform.offsetX != 0L || lastPreview.transform.offsetY != 0L
+                lastPreview.transform.offsetX.value != 0L || lastPreview.transform.offsetY.value != 0L
             )
         }
 

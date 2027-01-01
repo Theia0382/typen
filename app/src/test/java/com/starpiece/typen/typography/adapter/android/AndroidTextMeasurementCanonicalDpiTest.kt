@@ -49,7 +49,7 @@ class AndroidTextMeasurementCanonicalDpiTest : BaseTest() {
 
         assertWithMessage(
             "정준 DPI(72f) 측정 — LEGACY 5글자 × 12,700 EMU/글자(=914,400/72) 여야 한다"
-        ).that(widthEmu).isEqualTo(63_500L)
+        ).that(widthEmu.value).isEqualTo(63_500L)
     }
 
     /**
@@ -61,6 +61,6 @@ class AndroidTextMeasurementCanonicalDpiTest : BaseTest() {
     fun `getTextHeight stays zero in LEGACY, LineBreaker fallback path unaffected`() {
         val measurement = AndroidTextMeasurement(PaintPool.measurement(fontResolver()))
 
-        assertThat(measurement.getTextHeight(TextFormat())).isEqualTo(0L)
+        assertThat(measurement.getTextHeight(TextFormat()).value).isEqualTo(0L)
     }
 }

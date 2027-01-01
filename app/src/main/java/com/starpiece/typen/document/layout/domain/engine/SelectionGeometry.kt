@@ -1,5 +1,6 @@
 package com.starpiece.typen.document.layout.domain.engine
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.model.EphemeralPage
@@ -150,8 +151,8 @@ internal class SelectionGeometry(
 
             for (displayPage in displayPagesForParagraph) {
                 val contentArea = metrics.computeContentArea(displayPage.pageSettings)
-                // getOrComputeLineLayout / LineLayoutCache.Key.contentWidthEmu 는 Long 폭을 받으므로
-                // contentArea.width(Long) 를 narrow 없이 넘긴다.
+                // getOrComputeLineLayout / LineLayoutCache.Key.contentWidthEmu 는 EMU 폭을 받으므로
+                // contentArea.width 를 narrow 없이 넘긴다.
                 val lineLayout = metrics.getOrComputeLineLayout(paragraph, contentArea.width)
 
                 // displayPage 의 viewport 안 line index 범위 + paragraph 시작 Y — computePageTextSlice
@@ -288,7 +289,7 @@ internal class SelectionGeometry(
         viewportStartLine: Int,
         viewportEndLine: Int,
         contentArea: RectEMU,
-        paragraphTopInDisplay: Long
+        paragraphTopInDisplay: Emu
     ): List<RectEMU> {
         if (charStart >= charEnd) return emptyList()
         if (viewportStartLine > viewportEndLine) return emptyList()
@@ -301,7 +302,7 @@ internal class SelectionGeometry(
         // viewport 시작 line 의 paragraph-안 char start offset 산출
         var lineStartCharOffset = lineLayout.lineStartCharOffset(safeStart)
         // viewport-local Y 누적 (viewport 첫 line 의 Y = 0 기준)
-        var accumulatedYInViewport = 0L
+        var accumulatedYInViewport = Emu.ZERO
 
         for (lineIdx in safeStart..safeEnd) {
             val line = lineLayout.lines[lineIdx]
@@ -316,7 +317,7 @@ internal class SelectionGeometry(
                 val xEndInContent = lineX.xInContentAt(line, intersectEnd - lineStartCharOffset)
                 val rectLeft = contentArea.left + xStartInContent
                 val rectRight = contentArea.left + xEndInContent
-                val rectTop = contentArea.top + paragraphTopInDisplay + accumulatedYInViewport
+                val rectTop = contentArea.top + (paragraphTopInDisplay + accumulatedYInViewport)
                 val rectBottom = rectTop + line.lineHeight
                 result.add(
                     RectEMU(

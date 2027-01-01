@@ -1,5 +1,6 @@
 package com.starpiece.typen.document.storage.adapter.typen.session
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.MediaFormat
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.BodyUnavailableException
@@ -36,7 +37,7 @@ class SessionBodyStoreResidencyTest {
     fun evictExcept_dropsResidentOutsideKeep_leavesPinnedAlone() {
         val store = fixture.open(fixture.write(temp.newFile("a.typen"), mediaBytes), retainLoaded = true)
         val pinnedKey = BodyKey.newStroke()
-        store.pin(pinnedKey, StrokeBody(listOf(StrokePoint(0, 0, 0.5f, 0))))
+        store.pin(pinnedKey, StrokeBody(listOf(StrokePoint(Emu(0), Emu(0), 0.5f, 0))))
         runBlocking { store.load(listOf(fixture.strokeA, fixture.strokeB, fixture.media)) }
 
         store.evictExcept(setOf(fixture.strokeA))
@@ -78,7 +79,7 @@ class SessionBodyStoreResidencyTest {
         val store = fixture.open(fixture.write(temp.newFile("a.typen"), mediaBytes), retainLoaded = true)
         val pinnedStroke = BodyKey.newStroke()
         val pinnedMedia = BodyKey.newMedia(MediaFormat.PNG)
-        store.pin(pinnedStroke, StrokeBody(List(3) { StrokePoint(it.toLong(), 0, 0.5f, it.toLong()) }))
+        store.pin(pinnedStroke, StrokeBody(List(3) { StrokePoint(Emu(it.toLong()), Emu(0), 0.5f, it.toLong()) }))
         store.pin(pinnedMedia, MediaBody(MediaBytes(ByteArray(9))))
         runBlocking { store.load(listOf(fixture.strokeB)) }
 
@@ -196,7 +197,7 @@ class SessionBodyStoreResidencyTest {
         assertThat(store.evictExcept(emptySet())).isEqualTo(0)
         assertThat(gen()).isEqualTo(3)
         // 고정은 호출마다 1.
-        store.pin(BodyKey.newStroke(), StrokeBody(listOf(StrokePoint(0, 0, 0.5f, 0))))
+        store.pin(BodyKey.newStroke(), StrokeBody(listOf(StrokePoint(Emu(0), Emu(0), 0.5f, 0))))
         assertThat(gen()).isEqualTo(4)
         // 같은 저장소의 다른 보유도 같은 세대를 본다.
         assertThat(shared.residencyGeneration()).isEqualTo(4)

@@ -1,5 +1,7 @@
 package com.starpiece.typen.document.model
 
+import com.starpiece.typen.document.Emu
+import com.starpiece.typen.document.Pt
 import com.starpiece.typen.document.StrokeBody
 import com.starpiece.typen.document.StrokeBodyKey
 import com.starpiece.typen.document.StrokeLod
@@ -8,7 +10,7 @@ import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.document.PenType
 import com.starpiece.typen.document.StrokePoint
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.model.domain.stroke.StrokeCurveGeometry
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -57,14 +59,14 @@ class StrokeElement(
     override val zOrder: Int,
     val penType: PenType,
     val color: Int,
-    val baseWidth: Float,
+    val baseWidth: Pt,
     val body: StrokeBodyKey,
     val lod: StrokeLod
 ) : PageElement {
 
     init {
         // I-PE1: bounds.width > 0 && bounds.height > 0
-        if (bounds.width <= 0 || bounds.height <= 0) {
+        if (bounds.width <= Emu.ZERO || bounds.height <= Emu.ZERO) {
             throw DomainInvariantViolation(
                 message = "StrokeElement.bounds must have positive width and height " +
                         "(got width=${bounds.width}, height=${bounds.height})",
@@ -110,8 +112,8 @@ class StrokeElement(
      * @param deltaY bounds 에 더할 이동량 (EMU).
      * @return bounds 만 옮긴 [StrokeElement] (이동량 0 이면 this).
      */
-    fun translated(deltaX: Long, deltaY: Long): StrokeElement {
-        if (deltaX == 0L && deltaY == 0L) return this
+    fun translated(deltaX: Emu, deltaY: Emu): StrokeElement {
+        if (deltaX.value == 0L && deltaY.value == 0L) return this
         return StrokeElement(
             id = id,
             bounds = bounds.offset(deltaX, deltaY),
@@ -158,16 +160,16 @@ class StrokeElement(
             points: List<StrokePoint>,
             penType: PenType,
             color: Int,
-            baseWidth: Float
+            baseWidth: Pt
         ): NewStroke {
             require(points.isNotEmpty()) {
                 "StrokeElement.create: points must not be empty"
             }
 
-            var minX = Long.MAX_VALUE
-            var maxX = Long.MIN_VALUE
-            var minY = Long.MAX_VALUE
-            var maxY = Long.MIN_VALUE
+            var minX = Emu(Long.MAX_VALUE)
+            var maxX = Emu(Long.MIN_VALUE)
+            var minY = Emu(Long.MAX_VALUE)
+            var maxY = Emu(Long.MIN_VALUE)
             for (point in points) {
                 if (point.x < minX) minX = point.x
                 if (point.x > maxX) maxX = point.x
@@ -212,7 +214,7 @@ class StrokeElement(
      * - 반폭 상한 `h`([com.starpiece.typen.document.BrushProfile.maxHalfWidthEmu]), 장력 계수 `c = TENSION / 3`
      * - 펜 종류 배수 `W` — 펜 · 형광펜 1(중심선 둥근 끝 · 최대 굵기), 필압 펜 `max(1 + 2c, 1 + 2 × CAP_CONTROL_RATIO)`(외곽선 · 끝 캡).
      *   지우개는 그리지 않으므로 점 범위 + `h` 그대로
-     * - 걸러내기 거리 상한 `δ` — 렌더 dpi 가 [CoordinateSystem.MIN_DPI] 이상일 때 px 최소 거리의 EMU 와 반폭 비례분 중 큰 값(1 %
+     * - 걸러내기 거리 상한 `δ` — 렌더 dpi 가 [Px.MIN_DPI] 이상일 때 px 최소 거리의 EMU 와 반폭 비례분 중 큰 값(1 %
      *   여유 — 렌더의 `Float` px 거리 반올림)
      * - 점 `i` 의 앞 이웃 집합 `F(i)` = `i` 다음 점부터 `i` 에서 `δ` 이상 떨어진 첫 점까지, 뒤 이웃 집합 `B(i)` = `i ∈ F(p)` 인 `p` —
      *   렌더가 점을 걸러내도 남은 점의 앞 · 뒤 이웃은 이 집합 안이다
@@ -233,17 +235,17 @@ class StrokeElement(
             PenType.PRESSURE_PEN -> max(1.0 + 2.0 * c, 1.0 + 2.0 * StrokeCurveGeometry.CAP_CONTROL_RATIO)
             PenType.ERASER -> return bounds.expand(h)
         }
-        val inkMargin = ceil(widthFactor * h).toLong()
+        val inkMargin = Emu(ceil(widthFactor * h.value).toLong())
         val pointBounds = bounds.expand(inkMargin)
         val n = lod.size
         if (n == 0) return pointBounds
 
-        val xs = LongArray(n) { origin.x + lod.x(it) }
-        val ys = LongArray(n) { origin.y + lod.y(it) }
+        val xs = LongArray(n) { (origin.x + lod.x(it)).value }
+        val ys = LongArray(n) { (origin.y + lod.y(it)).value }
         val delta = ceil(
             1.01 * max(
-                CoordinateSystem.pixelToEMU(StrokeCurveGeometry.MIN_SEGMENT_DISTANCE_PX, CoordinateSystem.MIN_DPI).toDouble(),
-                StrokeCurveGeometry.HALF_WIDTH_DISTANCE_RATIO.toDouble() * h
+                StrokeCurveGeometry.MIN_SEGMENT_DISTANCE_PX.toEmu(Px.MIN_DPI).value.toDouble(),
+                StrokeCurveGeometry.HALF_WIDTH_DISTANCE_RATIO.toDouble() * h.value
             )
         )
         val deltaSquared = delta * delta
@@ -295,7 +297,7 @@ class StrokeElement(
             top = minOf(top, floor(ys[i] - c * spreadY).toLong())
             bottom = maxOf(bottom, ceil(ys[i] + c * spreadY).toLong())
         }
-        val curveBox = RectEMU(left, top, right, bottom)
+        val curveBox = RectEMU(Emu(left), Emu(top), Emu(right), Emu(bottom))
         return pointBounds.union(curveBox.expand(inkMargin + ArrayStrokeLod.STROKE_TOLERANCE_EMU))
     }
 

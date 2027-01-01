@@ -1,5 +1,6 @@
 package com.starpiece.typen.document.layout.domain.testing
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.model.Run
 import com.starpiece.typen.document.FormulaBox
 import com.starpiece.typen.document.LineSegment
@@ -22,7 +23,7 @@ fun lineSegment(
     runText = run.text,
     startOffset = startOffset,
     endOffset = endOffset,
-    widthEMU = widthEMU,
+    widthEMU = Emu(widthEMU),
     formula = formula,
     formulaPiece = run.formula
 )

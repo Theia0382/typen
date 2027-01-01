@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.toolbar
 
+import com.starpiece.typen.document.Emu
 import android.view.KeyEvent as NativeKeyEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
@@ -227,7 +228,7 @@ class MarginFocusClaimIntegrationTest : BaseTest() {
             "commit 된 좌측 여백이 입력값 55mm(1,980,000 EMU)와 다르다 — 입력이 필드에 반영되지" +
                 " 않았거나 다른 면의 commit 만 관측됐다 — 실제=${emitted.last().margins}"
         )
-            .that(emitted.last().margins.left)
+            .that(emitted.last().margins.left.value)
             .isEqualTo(1_980_000L)
     }
 
@@ -248,7 +249,7 @@ class MarginFocusClaimIntegrationTest : BaseTest() {
             "commit 된 상단 여백이 입력값 33mm(1,188,000 EMU)와 다르다 — 상단 면이 focus 를" +
                 " 유지하지 못했거나 자기 면을 commit 하지 않았다 — 실제=${emitted.last().margins}"
         )
-            .that(emitted.last().margins.top)
+            .that(emitted.last().margins.top.value)
             .isEqualTo(1_188_000L)
     }
 
@@ -261,7 +262,7 @@ class MarginFocusClaimIntegrationTest : BaseTest() {
             "commit 된 하단 여백이 입력값 44mm(1,584,000 EMU)와 다르다 — 하단 면이 focus 를" +
                 " 유지하지 못했거나 자기 면을 commit 하지 않았다 — 실제=${emitted.last().margins}"
         )
-            .that(emitted.last().margins.bottom)
+            .that(emitted.last().margins.bottom.value)
             .isEqualTo(1_584_000L)
     }
 
@@ -274,7 +275,7 @@ class MarginFocusClaimIntegrationTest : BaseTest() {
             "commit 된 우측 여백이 입력값 66mm(2,376,000 EMU)와 다르다 — 우측 면이 focus 를" +
                 " 유지하지 못했거나 자기 면을 commit 하지 않았다 — 실제=${emitted.last().margins}"
         )
-            .that(emitted.last().margins.right)
+            .that(emitted.last().margins.right.value)
             .isEqualTo(2_376_000L)
     }
 
@@ -333,7 +334,7 @@ class MarginFocusClaimIntegrationTest : BaseTest() {
             "HW Enter 로 commit 된 좌측 여백이 입력값 55mm(1,980,000 EMU)와 다르다 — 실제=" +
                 "${emitted.lastOrNull()?.margins}"
         )
-            .that(emitted.lastOrNull()?.margins?.left)
+            .that(emitted.lastOrNull()?.margins?.left?.value)
             .isEqualTo(1_980_000L)
     }
 
@@ -381,7 +382,7 @@ class MarginFocusClaimIntegrationTest : BaseTest() {
      * 비프리셋 seed(파생 CUSTOM) — 용지 폭·높이 2필드가 드롭다운 조작 없이 곧장 열린다.
      */
     private val nonPresetPageSettings =
-        PageSettings(pageSize = PageSize(widthEmu = 6_000_000L, heightEmu = 8_000_000L))
+        PageSettings(pageSize = PageSize(widthEmu = Emu(6_000_000L), heightEmu = Emu(8_000_000L)))
 
     /**
      * T47 — 용지 **폭** 필드의 4홉 claim 배관 가드. 이 파일 KDoc 이 스스로 적은 실패 모드
@@ -404,7 +405,7 @@ class MarginFocusClaimIntegrationTest : BaseTest() {
                 " 유지하지 못했거나 claim 배선이 침묵 단선됐을 수 있다 — 실제=" +
                 "${emitted.lastOrNull()?.pageSize}"
         )
-            .that(emitted.last().pageSize.widthEmu)
+            .that(emitted.last().pageSize.widthEmu.value)
             .isEqualTo(7_200_000L)
     }
 
@@ -423,7 +424,7 @@ class MarginFocusClaimIntegrationTest : BaseTest() {
                 " 유지하지 못했거나 claim 배선이 침묵 단선됐을 수 있다 — 실제=" +
                 "${emitted.lastOrNull()?.pageSize}"
         )
-            .that(emitted.last().pageSize.heightEmu)
+            .that(emitted.last().pageSize.heightEmu.value)
             .isEqualTo(7_200_000L)
     }
 
@@ -558,7 +559,7 @@ class MarginFocusClaimIntegrationTest : BaseTest() {
             "commit 된 좌측 여백이 입력값 55mm(1,980,000 EMU)와 다르다 — 실제=" +
                 "${emitted.lastOrNull()?.margins}"
         )
-            .that(emitted.lastOrNull()?.margins?.left)
+            .that(emitted.lastOrNull()?.margins?.left?.value)
             .isEqualTo(1_980_000L)
         composeRule.onNodeWithTag(imeTag).assertIsFocused()
     }
@@ -651,7 +652,7 @@ class MarginFocusClaimIntegrationTest : BaseTest() {
             "여백 앵커 — commit 된 좌측 여백이 입력값 55mm(1,980,000 EMU)와 다르다 — 실제=" +
                 "${emitted.lastOrNull()?.margins}"
         )
-            .that(emitted.lastOrNull()?.margins?.left)
+            .that(emitted.lastOrNull()?.margins?.left?.value)
             .isEqualTo(1_980_000L)
         composeRule.onNodeWithTag(imeTag).assertIsFocused()
     }

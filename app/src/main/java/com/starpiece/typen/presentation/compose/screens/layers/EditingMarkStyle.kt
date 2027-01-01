@@ -1,6 +1,7 @@
 package com.starpiece.typen.presentation.compose.screens.layers
 
 import androidx.compose.ui.graphics.Color
+import com.starpiece.typen.document.Px
 
 /**
  * 편집 표지 — caret([CursorLayer])과 조합 구간 밑줄([ComposingUnderlineLayer]) — 의 공유 색 · 두께.
@@ -17,5 +18,5 @@ internal object EditingMarkStyle {
     val COLOR: Color = Color.Black
 
     /** 편집 표지의 선 두께(content px). */
-    const val STROKE_WIDTH_PX: Float = 2f
+    val STROKE_WIDTH_PX: Px = Px(2f)
 }

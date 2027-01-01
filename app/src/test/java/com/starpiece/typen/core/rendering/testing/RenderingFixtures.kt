@@ -1,5 +1,6 @@
 package com.starpiece.typen.core.rendering.testing
 
+import com.starpiece.typen.document.Emu
 import android.graphics.Canvas
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.DocumentId
@@ -51,6 +52,7 @@ import com.starpiece.typen.core.rendering.ResolvedHandleChrome
 import com.starpiece.typen.core.rendering.ShapeRenderer
 import com.starpiece.typen.core.rendering.StrokeRenderer
 import com.starpiece.typen.core.rendering.TextRenderer
+import com.starpiece.typen.document.Pt
 
 /**
  * RenderingFixtures.
@@ -111,10 +113,10 @@ object RenderingFixtures {
      * - contentArea = (1_440_000, 1_440_000, 6_120_000, 9_252_000) EMU
      */
     val A4_CONTENT_AREA: RectEMU = RectEMU(
-        left = 1_440_000,
-        top = 1_440_000,
-        right = 7_560_000 - 1_440_000,
-        bottom = 10_692_000 - 1_440_000
+        left = Emu(1_440_000),
+        top = Emu(1_440_000),
+        right = Emu((7_560_000 - 1_440_000).toLong()),
+        bottom = Emu((10_692_000 - 1_440_000).toLong())
     )
 
     // ============================================================
@@ -265,7 +267,7 @@ object RenderingFixtures {
      */
     fun buildStrokeOverlay(
         zOrder: Int = 0,
-        bounds: RectEMU = RectEMU(left = 0, top = 0, right = 1000, bottom = 1000)
+        bounds: RectEMU = RectEMU(left = Emu(0), top = Emu(0), right = Emu(1000), bottom = Emu(1000))
     ): StrokeElement = testStroke(
         id = ElementId.generate(),
         bounds = bounds,
@@ -287,7 +289,7 @@ object RenderingFixtures {
      */
     fun buildShapeOverlay(
         zOrder: Int = 0,
-        bounds: RectEMU = RectEMU(left = 0, top = 0, right = 1000, bottom = 1000)
+        bounds: RectEMU = RectEMU(left = Emu(0), top = Emu(0), right = Emu(1000), bottom = Emu(1000))
     ): ShapeElement = ShapeElement(
         id = ElementId.generate(),
         bounds = bounds,
@@ -310,7 +312,7 @@ object RenderingFixtures {
      */
     fun buildImageOverlay(
         zOrder: Int = 0,
-        bounds: RectEMU = RectEMU(left = 0, top = 0, right = 1000, bottom = 1000)
+        bounds: RectEMU = RectEMU(left = Emu(0), top = Emu(0), right = Emu(1000), bottom = Emu(1000))
     ): ImageElement = testImage(
         id = ElementId.generate(),
         bounds = bounds,
@@ -399,7 +401,7 @@ object RenderingFixtures {
             canvas: Canvas,
             element: ShapeElement,
             mediaContext: RenderMediaContext,
-            strokeWidthMarginPt: Float
+            strokeWidthMarginPt: Pt
         ) {
             callCount++
             callHistory.add(element)
@@ -675,10 +677,10 @@ object RenderingFixtures {
                 paraIndex = baseIndex + index,
                 paragraphId = paragraph.id,
                 visibleLines = 0..lineLayout.lines.lastIndex,
-                topYInContent = y,
+                topYInContent = Emu(y),
                 partialHeight = lineLayout.totalHeight
             )
-            y += lineLayout.totalHeight
+            y += lineLayout.totalHeight.value
             entry
         }
         return PageTextSlice(pageId = pageId, ownerPermanentPageId = ownerId, entries = entries)
@@ -699,12 +701,12 @@ object RenderingFixtures {
             LineInfo(
                 lineIndex = 0,
                 segments = emptyList(),
-                lineHeight = lineHeight,
-                baselineOffset = baselineOffset,
-                width = width,
+                lineHeight = Emu(lineHeight),
+                baselineOffset = Emu(baselineOffset),
+                width = Emu(width),
                 endCharOffset = endCharOffset
             )
         ),
-        totalHeight = lineHeight
+        totalHeight = Emu(lineHeight)
     )
 }

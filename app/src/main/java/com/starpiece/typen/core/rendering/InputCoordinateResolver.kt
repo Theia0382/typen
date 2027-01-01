@@ -2,7 +2,6 @@ package com.starpiece.typen.core.rendering
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.IntSize
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.ElementId
@@ -11,6 +10,8 @@ import com.starpiece.typen.viewport.PageFlowAxis
 import com.starpiece.typen.viewport.TransformState
 import com.starpiece.typen.viewport.ViewportAnchor
 import com.starpiece.typen.viewport.PointPx
+import com.starpiece.typen.document.Px
+import com.starpiece.typen.viewport.ScreenPxProvider
 
 /**
  * Screen-pixel -> page-local / content-global EMU 변환 interface.
@@ -95,12 +96,12 @@ interface InputCoordinateResolver {
      */
     fun screenPixelToPageLocalEMU(
         document: Document,
-        screenX: Float,
-        screenY: Float,
+        screenX: Px,
+        screenY: Px,
         dpi: Float,
         transformStateProvider: () -> TransformState = { TransformState.IDENTITY },
-        transformOriginScreenXProvider: () -> Float = { 0f },
-        transformOriginScreenYProvider: () -> Float = { 0f }
+        transformOriginScreenXProvider: ScreenPxProvider = ScreenPxProvider { Px(0f) },
+        transformOriginScreenYProvider: ScreenPxProvider = ScreenPxProvider { Px(0f) }
     ): PageLocalHit?
 
     /**
@@ -122,12 +123,12 @@ interface InputCoordinateResolver {
      */
     fun screenPixelToNearestPageLocalEMU(
         document: Document,
-        screenX: Float,
-        screenY: Float,
+        screenX: Px,
+        screenY: Px,
         dpi: Float,
         transformStateProvider: () -> TransformState = { TransformState.IDENTITY },
-        transformOriginScreenXProvider: () -> Float = { 0f },
-        transformOriginScreenYProvider: () -> Float = { 0f }
+        transformOriginScreenXProvider: ScreenPxProvider = ScreenPxProvider { Px(0f) },
+        transformOriginScreenYProvider: ScreenPxProvider = ScreenPxProvider { Px(0f) }
     ): PageLocalHit?
 
     /**
@@ -193,7 +194,7 @@ interface InputCoordinateResolver {
      *
      * [screenPixelToPageLocalEMU] 와 동일한 [TransformState.screenToContent] pivot 흡수를
      * 공유하되, **per-page banding (페이지 원점 감산) 이전 · per-page clamp 이전** 의 단일
-     * 연속 content 좌표를 [CoordinateSystem.pixelToEMU] 로 EMU 화한다. 반환 [PointEMU] 에는
+     * 연속 content 좌표를 [com.starpiece.typen.document.Px.toEmu] 로 EMU 화한다. 반환 [PointEMU] 에는
      * [PageId] 가 없다 — pointer 가 어느 page band 에 있든 좌표공간이 전환되지 않는 연속
      * 좌표이므로 element 이동의 frame-delta / total-delta 를 원점·clamp 왜곡 없이 산출한다.
      *
@@ -221,16 +222,16 @@ interface InputCoordinateResolver {
      *
      * @see screenPixelToPageLocalEMU
      * @see pageLocalToContentGlobalEMU
-     * @see CoordinateSystem.pixelToEMU
+     * @see com.starpiece.typen.document.Px.toEmu
      */
     fun screenPixelToContentGlobalEMU(
         document: Document,
-        screenX: Float,
-        screenY: Float,
+        screenX: Px,
+        screenY: Px,
         dpi: Float,
         transformStateProvider: () -> TransformState = { TransformState.IDENTITY },
-        transformOriginScreenXProvider: () -> Float = { 0f },
-        transformOriginScreenYProvider: () -> Float = { 0f }
+        transformOriginScreenXProvider: ScreenPxProvider = ScreenPxProvider { Px(0f) },
+        transformOriginScreenYProvider: ScreenPxProvider = ScreenPxProvider { Px(0f) }
     ): PointEMU?
 
     /**
@@ -248,8 +249,8 @@ interface InputCoordinateResolver {
      * ([pageOriginContentPx]) 을 EMU 로 감산한다 (두 축 모두 convert-then-subtract):
      *
      * ```
-     * ownerLocal.x = global.x - pixelToEMU(pageOriginContentPx(ownerPageId).x)
-     * ownerLocal.y = global.y - pixelToEMU(pageOriginContentPx(ownerPageId).y)
+     * ownerLocal.x = global.x - toEmu(pageOriginContentPx(ownerPageId).x)
+     * ownerLocal.y = global.y - toEmu(pageOriginContentPx(ownerPageId).y)
      * ```
      *
      * [pageLocalToContentGlobalEMU]([ownerPageId], ownerLocal) 의 역이다 — 그 forward 의 교차축
@@ -260,10 +261,10 @@ interface InputCoordinateResolver {
      *
      * pointer 가 [ownerPageId] band 안이면 그쪽 clamp 가 no-op 이라 산출값이
      * [screenPixelToPageLocalEMU] 의 `point` 와 in-page 동치하다. 교차축은 두 변환이 같은
-     * convert-then-subtract 순서(`pixelToEMU(unzoomed) − pixelToEMU(origin)`) 를 공유하므로
-     * **정확 등호**다. 주축은 본 합성이 convert-then-subtract (`pixelToEMU(global) −
-     * pixelToEMU(pageStartPx)`) 인 반면 page-local 은 subtract-then-convert
-     * (`pixelToEMU(unzoomed − cumulativeStart)`) 이고, [CoordinateSystem.pixelToEMU] 가
+     * convert-then-subtract 순서(`toEmu(unzoomed) − toEmu(origin)`) 를 공유하므로
+     * **정확 등호**다. 주축은 본 합성이 convert-then-subtract (`toEmu(global) −
+     * toEmu(pageStartPx)`) 인 반면 page-local 은 subtract-then-convert
+     * (`toEmu(unzoomed − cumulativeStart)`) 이고, [com.starpiece.typen.document.Px.toEmu] 가
      * `.toLong()` 절삭이라 두 순서가 절삭 차(float32 정밀도상 page 주축 시작이 클수록 커지는 수 EMU
      * 규모, 정확 등호 아님)를 낸다. handle radius ≫ 그 차 라 hit 판정에는 무해하다.
      *
@@ -293,13 +294,13 @@ interface InputCoordinateResolver {
      */
     fun screenPixelToOwnerPageLocalEMU(
         document: Document,
-        screenX: Float,
-        screenY: Float,
+        screenX: Px,
+        screenY: Px,
         ownerPageId: PageId,
         dpi: Float,
         transformStateProvider: () -> TransformState = { TransformState.IDENTITY },
-        transformOriginScreenXProvider: () -> Float = { 0f },
-        transformOriginScreenYProvider: () -> Float = { 0f }
+        transformOriginScreenXProvider: ScreenPxProvider = ScreenPxProvider { Px(0f) },
+        transformOriginScreenYProvider: ScreenPxProvider = ScreenPxProvider { Px(0f) }
     ): PointEMU?
 
     /**
@@ -307,11 +308,11 @@ interface InputCoordinateResolver {
      *
      * [screenPixelToContentGlobalEMU] 의 좌표공간과 동일한 content-global 목적지로, grab 시점의
      * anchor (grab point / rotation center) 를 content-global 로 seed 하는 1회성 변환이다. 축 역할은
-     * [axis] 다(상하 모드는 주축 Y · 교차축 X). 주축은 page 원점 주축 성분([CoordinateSystem.emuToPixel]
-     * 로 환산한 선행 page 주축 길이와 그 사이 간격의 누적) 을 pixel 로 가산한 뒤 [CoordinateSystem.pixelToEMU] 로 되돌린다 —
+     * [axis] 다(상하 모드는 주축 Y · 교차축 X). 주축은 page 원점 주축 성분([com.starpiece.typen.document.Emu.toPx]
+     * 로 환산한 선행 page 주축 길이와 그 사이 간격의 누적) 을 pixel 로 가산한 뒤 [com.starpiece.typen.document.Px.toEmu] 로 되돌린다 —
      * [screenPixelToContentGlobalEMU] inverse 의 누적 감산과 동일 누적 순서라 round-trip 정합한다.
      * 교차축은 page 원점 교차축 성분을 EMU 로 환산한 값을 [localPoint] 에 그대로 가산한다 — 주축과 같은
-     * px 왕복 형태를 쓰면 교차축 길이가 같은 문서에서도 `pixelToEMU(emuToPixel(v))` 절삭 왕복이 끼어
+     * px 왕복 형태를 쓰면 교차축 길이가 같은 문서에서도 `toEmu(toPx(v))` 절삭 왕복이 끼어
      * 비트 동일 보존이 깨지므로, 교차축은 EMU 가산 한 단계로 절삭 왕복을 피한다.
      *
      * # [pageId] 인자 계약
@@ -327,7 +328,7 @@ interface InputCoordinateResolver {
      * @return content-global unzoomed [PointEMU].
      *
      * @see screenPixelToContentGlobalEMU
-     * @see CoordinateSystem.emuToPixel
+     * @see com.starpiece.typen.document.Emu.toPx
      */
     fun pageLocalToContentGlobalEMU(
         document: Document,
@@ -388,7 +389,7 @@ interface InputCoordinateResolver {
      *
      * 1. `pageId = document.findOwnerPageId(elementId)` — anchor 가 속한 page 식별
      *    (신호에 pageId 가 없으므로 owner lookup 으로 보완).
-     * 2. `localPixel = CoordinateSystem.emuToPixel(anchor, dpi)` — page-local EMU -> page-local pixel.
+     * 2. `localPixel = Emu(anchor).toPx(dpi)` — page-local EMU -> page-local pixel.
      * 3. `origin = pageOriginContentPx(pageId)` — owner page 원점 가산
      *    (`contentX = localPixelX + origin.x`, `contentY = localPixelY + origin.y`).
      * 4. `transformState.contentToScreen(contentX, contentY, Px, Py)` — pivot-aware forward.
@@ -427,8 +428,8 @@ interface InputCoordinateResolver {
         anchor: PointEMU,
         dpi: Float,
         transformStateProvider: () -> TransformState = { TransformState.IDENTITY },
-        transformOriginScreenXProvider: () -> Float = { 0f },
-        transformOriginScreenYProvider: () -> Float = { 0f }
+        transformOriginScreenXProvider: ScreenPxProvider = ScreenPxProvider { Px(0f) },
+        transformOriginScreenYProvider: ScreenPxProvider = ScreenPxProvider { Px(0f) }
     ): Offset?
 
     /**
@@ -461,8 +462,8 @@ interface InputCoordinateResolver {
         anchor: PointEMU,
         dpi: Float,
         transformStateProvider: () -> TransformState = { TransformState.IDENTITY },
-        transformOriginScreenXProvider: () -> Float = { 0f },
-        transformOriginScreenYProvider: () -> Float = { 0f }
+        transformOriginScreenXProvider: ScreenPxProvider = ScreenPxProvider { Px(0f) },
+        transformOriginScreenYProvider: ScreenPxProvider = ScreenPxProvider { Px(0f) }
     ): Offset?
 }
 

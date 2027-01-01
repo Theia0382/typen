@@ -4,6 +4,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.snapshots.SnapshotStateObserver
 import com.google.common.truth.Truth.assertWithMessage
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.viewport.TransformState
 import com.starpiece.typen.core.testing.BaseTest
 import org.junit.After
@@ -24,7 +25,7 @@ import org.junit.Test
 class PageChromeScaleStateTest : BaseTest() {
 
     private val observer = SnapshotStateObserver { it() }
-    private val transform = mutableStateOf(TransformState(scale = 0.5f, offsetX = 0f, offsetY = 0f))
+    private val transform = mutableStateOf(TransformState(scale = 0.5f, offsetX = Px(0f), offsetY = Px(0f)))
     private var invalidations = 0
 
     @Before
@@ -55,8 +56,8 @@ class PageChromeScaleStateTest : BaseTest() {
         val scale = pageChromeScaleState { transform.value }
         observe { scale.value }
 
-        apply { it.copy(offsetX = 120f, offsetY = 40f) }
-        apply { it.copy(offsetY = 900f) }
+        apply { it.copy(offsetX = Px(120f), offsetY = Px(40f)) }
+        apply { it.copy(offsetY = Px(900f)) }
 
         assertWithMessage("pan(offset 만 변경) 의 무효화 수").that(invalidations).isEqualTo(0)
     }
@@ -76,7 +77,7 @@ class PageChromeScaleStateTest : BaseTest() {
     fun `대조 — 변환을 직접 읽는 쪽은 offset 만 바뀌어도 무효화된다`() {
         observe { transform.value.scale }
 
-        apply { it.copy(offsetX = 120f) }
+        apply { it.copy(offsetX = Px(120f)) }
 
         assertWithMessage("변환 직접 읽기의 pan 무효화 수").that(invalidations).isEqualTo(1)
     }

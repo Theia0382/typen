@@ -1,5 +1,6 @@
 package com.starpiece.typen.application.viewmodel.element
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.application.viewmodel.EditorViewModel
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.ElementId
@@ -148,13 +149,13 @@ class LassoSelectionController(
         val elements: List<PageElement>,
         val grabVisible: RectEMU,
         var ownerPageId: PageId,
-        var rebaseX: Long = 0L,
-        var rebaseY: Long = 0L,
+        var rebaseX: Emu = Emu.ZERO,
+        var rebaseY: Emu = Emu.ZERO,
         var allowance: ElementPagePlacement.Overflow,
-        var intentX: Long = 0L,
-        var intentY: Long = 0L,
-        var deltaX: Long = 0L,
-        var deltaY: Long = 0L
+        var intentX: Emu = Emu.ZERO,
+        var intentY: Emu = Emu.ZERO,
+        var deltaX: Emu = Emu.ZERO,
+        var deltaY: Emu = Emu.ZERO
     )
 
     private var moveSession: MoveSession? = null
@@ -209,10 +210,11 @@ class LassoSelectionController(
     /**
      * owner page-local 점 [point] 가 묶음 경계([boundsEmu])를 [marginEmu] 만큼 넓힌 사각형 안인가 — 손가락 재-grab 판정.
      */
-    fun contains(point: PointEMU, marginEmu: Long): Boolean {
+    fun contains(point: PointEMU, marginEmu: Emu): Boolean {
         val bounds = _boundsEmu.value ?: return false
-        return point.x >= bounds.left - marginEmu && point.x <= bounds.right + marginEmu &&
-            point.y >= bounds.top - marginEmu && point.y <= bounds.bottom + marginEmu
+        val margin = marginEmu
+        return point.x >= bounds.left - margin && point.x <= bounds.right + margin &&
+            point.y >= bounds.top - margin && point.y <= bounds.bottom + margin
     }
 
     /** 이동을 시작한다 — grab 시점 element · 합집합 잉크 경계 · 허용 초과량을 잡는다. 묶음 선택이 없으면 아무것도 하지 않는다. */
@@ -235,7 +237,7 @@ class LassoSelectionController(
     /**
      * grab 기준 손가락 누적 변위([totalDeltaX], [totalDeltaY] — EMU)로 미리보기를 옮긴다. 변위는 페이지 벽 산식이 자른다.
      */
-    fun moveBy(totalDeltaX: Long, totalDeltaY: Long) {
+    fun moveBy(totalDeltaX: Emu, totalDeltaY: Emu) {
         val session = moveSession ?: return
         session.intentX = totalDeltaX
         session.intentY = totalDeltaY
@@ -246,7 +248,7 @@ class LassoSelectionController(
      * 포인터가 다른 페이지 band 로 넘어갔다 — 묶음을 [newOwner] 소유로 옮긴다. [deltaXEmu] · [deltaYEmu] 는 직전 소유 페이지
      * 기준 좌표를 새 페이지 기준으로 바꾸는 원점 차(직전 원점 − 새 원점)다. 허용 초과량은 0 — 묶음은 새 페이지 안으로 들어온다.
      */
-    fun rebaseOwner(newOwner: PageId, deltaXEmu: Long, deltaYEmu: Long) {
+    fun rebaseOwner(newOwner: PageId, deltaXEmu: Emu, deltaYEmu: Emu) {
         val session = moveSession ?: return
         if (newOwner == session.ownerPageId) return
         session.ownerPageId = newOwner
@@ -266,7 +268,7 @@ class LassoSelectionController(
         _movePreview.value = null
         _boundaryBlock.value = null
         if (session.ownerPageId == session.sourcePageId) {
-            if (totalX != 0L || totalY != 0L) {
+            if (totalX != Emu.ZERO || totalY != Emu.ZERO) {
                 editorViewModel.dispatch(EditorCommand.ReplaceOverlays(session.sourcePageId, moved))
             }
         } else {

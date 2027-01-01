@@ -3,6 +3,7 @@ package com.starpiece.typen.presentation.compose.toolbar
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
 import com.starpiece.typen.document.PenType
+import com.starpiece.typen.document.Pt
 import com.starpiece.typen.domain.handwriting.model.PenConfig
 
 /**
@@ -22,10 +23,10 @@ internal data class PenToolMemory(
     val penColor: Int,
     val pressurePenColor: Int,
     val highlighterColor: Int,
-    val penWidth: Float,
-    val pressurePenWidth: Float,
-    val highlighterWidth: Float,
-    val eraserWidth: Float,
+    val penWidth: Pt,
+    val pressurePenWidth: Pt,
+    val highlighterWidth: Pt,
+    val eraserWidth: Pt,
 ) {
     /** [type] 이 기억하는 마지막 색. ERASER 는 색을 갖지 않으므로 `null`. */
     fun colorFor(type: PenType): Int? = when (type) {
@@ -36,7 +37,7 @@ internal data class PenToolMemory(
     }
 
     /** [type] 이 기억하는 마지막 두께(pt). ERASER 는 지우개 크기 값이다. */
-    fun widthFor(type: PenType): Float = when (type) {
+    fun widthFor(type: PenType): Pt = when (type) {
         PenType.PEN -> penWidth
         PenType.PRESSURE_PEN -> pressurePenWidth
         PenType.HIGHLIGHTER -> highlighterWidth
@@ -79,7 +80,7 @@ internal data class PenToolMemory(
             save = {
                 listOf(
                     it.penColor, it.pressurePenColor, it.highlighterColor,
-                    it.penWidth, it.pressurePenWidth, it.highlighterWidth, it.eraserWidth,
+                    it.penWidth.value, it.pressurePenWidth.value, it.highlighterWidth.value, it.eraserWidth.value,
                 )
             },
             restore = { saved ->
@@ -88,13 +89,16 @@ internal data class PenToolMemory(
                     penColor = saved.getOrNull(0) as? Int ?: fallback.penColor,
                     pressurePenColor = saved.getOrNull(1) as? Int ?: fallback.pressurePenColor,
                     highlighterColor = saved.getOrNull(2) as? Int ?: fallback.highlighterColor,
-                    penWidth = saved.getOrNull(3) as? Float ?: fallback.penWidth,
-                    pressurePenWidth = saved.getOrNull(4) as? Float ?: fallback.pressurePenWidth,
-                    highlighterWidth = saved.getOrNull(5) as? Float ?: fallback.highlighterWidth,
-                    eraserWidth = saved.getOrNull(6) as? Float ?: fallback.eraserWidth,
+                    penWidth = savedWidth(saved, 3) ?: fallback.penWidth,
+                    pressurePenWidth = savedWidth(saved, 4) ?: fallback.pressurePenWidth,
+                    highlighterWidth = savedWidth(saved, 5) ?: fallback.highlighterWidth,
+                    eraserWidth = savedWidth(saved, 6) ?: fallback.eraserWidth,
                 )
             }
         )
+
+        /** 저장 목록 [index] 자리의 굵기 — 저장은 `Float` 포인트 수로 한다(값 타입은 `Bundle` 에 넣을 수 없다). 없거나 종류가 다르면 null. */
+        private fun savedWidth(saved: List<Any>, index: Int): Pt? = (saved.getOrNull(index) as? Float)?.let { Pt(it) }
     }
 }
 

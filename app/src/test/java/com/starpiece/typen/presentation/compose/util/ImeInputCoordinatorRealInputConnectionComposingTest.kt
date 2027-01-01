@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.util
 
+import com.starpiece.typen.document.Emu
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import androidx.compose.foundation.layout.size
@@ -112,8 +113,8 @@ class ImeInputCoordinatorRealInputConnectionComposingTest : BaseTest() {
         val stubLayoutEngine = StubLayoutEngine().apply {
             stubCaretPosition = CaretPosition(
                 pageId = built.permanentPageIds.first(),
-                rect = RectEMU(left = 0L, top = 0L, right = 0L, bottom = 0L),
-                baselineOffsetEmu = 0L
+                rect = RectEMU(left = Emu(0L), top = Emu(0L), right = Emu(0L), bottom = Emu(0L)),
+                baselineOffsetEmu = Emu(0L)
             )
         }
         val realEngine = EditorEngineImpl(

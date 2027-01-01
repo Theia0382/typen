@@ -11,7 +11,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.IntSize
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.DocumentId
 import com.starpiece.typen.document.PageId
@@ -112,7 +112,7 @@ class EditorCanvasFirstPageAnchorEntryZoomMatrixTest : BaseTest() {
 
     private val viewportWidth = 2000
     private val viewportHeight = 1400
-    private val dpi = CoordinateSystem.DEFAULT_DPI
+    private val dpi = Px.DEFAULT_DPI
     private val epsilon = 1.0f
 
     // ======================================================================================
@@ -237,7 +237,7 @@ class EditorCanvasFirstPageAnchorEntryZoomMatrixTest : BaseTest() {
         )
         val pivot = ViewportPivot.center(IntSize(viewportWidth, viewportHeight))
         val zoomFactor = if (targetMin) 0.0001f else 100000f
-        val zoomed = entry.zoom(factor = zoomFactor, pivotX = pivot.x, pivotY = pivot.y)
+        val zoomed = entry.zoom(factor = zoomFactor, pivotX = Px(pivot.x), pivotY = Px(pivot.y))
         val target = viewportManager.constrainTransform(
             document = document,
             transformState = zoomed,
@@ -302,8 +302,8 @@ class EditorCanvasFirstPageAnchorEntryZoomMatrixTest : BaseTest() {
         contentY: Float,
         pivot: Offset
     ): Pair<Float, Float> {
-        val screenX = (contentX - t.offsetX) * t.scale + pivot.x * (1f - t.scale)
-        val screenY = (contentY - t.offsetY) * t.scale + pivot.y * (1f - t.scale)
+        val screenX = (contentX - t.offsetX.value) * t.scale + pivot.x * (1f - t.scale)
+        val screenY = (contentY - t.offsetY.value) * t.scale + pivot.y * (1f - t.scale)
         return screenX to screenY
     }
 

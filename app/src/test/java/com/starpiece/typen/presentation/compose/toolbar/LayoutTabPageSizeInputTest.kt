@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.toolbar
 
+import com.starpiece.typen.document.Emu
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -149,7 +150,7 @@ class LayoutTabPageSizeInputTest : BaseTest() {
     /** ⓑ 정사각 host(7,200,000²) + seed `null` → 같은 표출("200"/"200") — 파생 CUSTOM. */
     @Test
     fun `T29b square host with null seed shows width 200 and height 200 via derived CUSTOM`() {
-        val squarePageSize = PageSize(widthEmu = 7_200_000L, heightEmu = 7_200_000L)
+        val squarePageSize = PageSize(widthEmu = Emu(7_200_000L), heightEmu = Emu(7_200_000L))
         hostLayoutTab(PageSettings(pageSize = squarePageSize)) {}
 
         assertWithMessage(
@@ -192,7 +193,7 @@ class LayoutTabPageSizeInputTest : BaseTest() {
                 "실제=${dispatched.lastOrNull()?.pageSize}"
         )
             .that(dispatched.last().pageSize)
-            .isEqualTo(PageSize(widthEmu = 7_200_000L, heightEmu = 10_692_000L))
+            .isEqualTo(PageSize(widthEmu = Emu(7_200_000L), heightEmu = Emu(10_692_000L)))
         assertWithMessage(
             "폭 commit 이 여백(40mm 4면) 을 건드렸다 — 실제=${dispatched.last().margins}"
         )
@@ -209,7 +210,7 @@ class LayoutTabPageSizeInputTest : BaseTest() {
                 "실제=${dispatched.lastOrNull()?.pageSize}"
         )
             .that(dispatched.last().pageSize)
-            .isEqualTo(PageSize(widthEmu = 7_200_000L, heightEmu = 7_200_000L))
+            .isEqualTo(PageSize(widthEmu = Emu(7_200_000L), heightEmu = Emu(7_200_000L)))
     }
 
     /**
@@ -239,7 +240,7 @@ class LayoutTabPageSizeInputTest : BaseTest() {
                 "${emitted.lastOrNull()?.pageSize}"
         )
             .that(emitted.last().pageSize)
-            .isEqualTo(PageSize(widthEmu = 7_200_000L, heightEmu = 7_200_000L))
+            .isEqualTo(PageSize(widthEmu = Emu(7_200_000L), heightEmu = Emu(7_200_000L)))
     }
 
     // ===== T32 — 여백 clamp 연동 =====
@@ -257,7 +258,7 @@ class LayoutTabPageSizeInputTest : BaseTest() {
         hostLayoutTab(
             PageSettings(
                 pageSize = PageSize.A4,
-                margins = PageMargins(left = 3_600_000L, top = 1_440_000L, right = 0L, bottom = 1_440_000L)
+                margins = PageMargins(left = Emu(3_600_000L), top = Emu(1_440_000L), right = Emu(0L), bottom = Emu(1_440_000L))
             ),
             seedPreset = PageSizePreset.CUSTOM,
             onRawInvoked = { raw += it },
@@ -269,9 +270,9 @@ class LayoutTabPageSizeInputTest : BaseTest() {
         composeRule.onNodeWithText("높이").performScrollTo().performClick()
         composeRule.waitForIdle()
 
-        val expectedPageSize = PageSize(widthEmu = 3_600_000L, heightEmu = 10_692_000L)
+        val expectedPageSize = PageSize(widthEmu = Emu(3_600_000L), heightEmu = Emu(10_692_000L))
         val expectedMargins = PageMargins(
-            left = 1_440_000L, top = 1_440_000L, right = 1_440_000L, bottom = 1_440_000L
+            left = Emu(1_440_000L), top = Emu(1_440_000L), right = Emu(1_440_000L), bottom = Emu(1_440_000L)
         )
 
         assertWithMessage(
@@ -320,7 +321,7 @@ class LayoutTabPageSizeInputTest : BaseTest() {
                 "실제=${dispatched.lastOrNull()?.pageSize}"
         )
             .that(dispatched.last().pageSize)
-            .isEqualTo(PageSize(widthEmu = 3_600_000L, heightEmu = 10_692_000L))
+            .isEqualTo(PageSize(widthEmu = Emu(3_600_000L), heightEmu = Emu(10_692_000L)))
         assertWithMessage(
             "폭 \"0\" commit 후 dispatched margins 가 기본 40mm(1,440,000) 에서 절사됐다 — " +
                 "새 하한(3,600,000) − 본문 하한(720,000) = NORMAL 여백 폭 합(2,880,000) 으로 " +
@@ -328,7 +329,7 @@ class LayoutTabPageSizeInputTest : BaseTest() {
         )
             .that(dispatched.last().margins)
             .isEqualTo(
-                PageMargins(left = 1_440_000L, top = 1_440_000L, right = 1_440_000L, bottom = 1_440_000L)
+                PageMargins(left = Emu(1_440_000L), top = Emu(1_440_000L), right = Emu(1_440_000L), bottom = Emu(1_440_000L))
             )
         assertWithMessage(
             "폭 \"0\" commit 후 필드 표시가 \"100\" 으로 재표시되지 않았다 — 실제=" +
@@ -352,7 +353,7 @@ class LayoutTabPageSizeInputTest : BaseTest() {
             "폭 \"3000\" commit 후 dispatched pageSize.widthEmu 가 54,000,000 이 아니다 — 실제=" +
                 "${dispatched.lastOrNull()?.pageSize?.widthEmu}"
         )
-            .that(dispatched.last().pageSize.widthEmu)
+            .that(dispatched.last().pageSize.widthEmu.value)
             .isEqualTo(54_000_000L)
         assertWithMessage(
             "폭 \"3000\" commit 후 필드 표시가 \"1500\" 으로 재표시되지 않았다 — 실제=" +
@@ -382,7 +383,7 @@ class LayoutTabPageSizeInputTest : BaseTest() {
                 "${dispatched.lastOrNull()?.pageSize}"
         )
             .that(dispatched.last().pageSize)
-            .isEqualTo(PageSize(widthEmu = 10_800_000L, heightEmu = 10_800_000L))
+            .isEqualTo(PageSize(widthEmu = Emu(10_800_000L), heightEmu = Emu(10_800_000L)))
     }
 
     /** 범위 양끝의 극단 종횡비(폭 100mm x 높이 1,500mm)도 범위 안이면 그대로 수용된다. */
@@ -405,7 +406,7 @@ class LayoutTabPageSizeInputTest : BaseTest() {
                 "${dispatched.lastOrNull()?.pageSize}"
         )
             .that(dispatched.last().pageSize)
-            .isEqualTo(PageSize(widthEmu = 3_600_000L, heightEmu = 54_000_000L))
+            .isEqualTo(PageSize(widthEmu = Emu(3_600_000L), heightEmu = Emu(54_000_000L)))
     }
 
     /**
@@ -461,7 +462,7 @@ class LayoutTabPageSizeInputTest : BaseTest() {
             "폭 \"99\"(3,564,000) commit 후 dispatched widthEmu 가 하한(3,600,000) 으로 " +
                 "clamp 되지 않았다 — 실제=${dispatched.lastOrNull()?.pageSize?.widthEmu}"
         )
-            .that(dispatched.last().pageSize.widthEmu)
+            .that(dispatched.last().pageSize.widthEmu.value)
             .isEqualTo(3_600_000L)
         assertWithMessage(
             "폭 \"99\" commit 후 필드 표시가 \"100\" 으로 재표시되지 않았다 — 실제=" +
@@ -486,7 +487,7 @@ class LayoutTabPageSizeInputTest : BaseTest() {
             "폭 \"1501\"(54,036,000) commit 후 dispatched widthEmu 가 상한(54,000,000) 으로 " +
                 "clamp 되지 않았다 — 실제=${dispatched.lastOrNull()?.pageSize?.widthEmu}"
         )
-            .that(dispatched.last().pageSize.widthEmu)
+            .that(dispatched.last().pageSize.widthEmu.value)
             .isEqualTo(54_000_000L)
         assertWithMessage(
             "폭 \"1501\" commit 후 필드 표시가 \"1500\" 으로 재표시되지 않았다 — 실제=" +
@@ -507,7 +508,7 @@ class LayoutTabPageSizeInputTest : BaseTest() {
         val overflowWidth = 7_560_000L + 4_294_967_296L // toInt() 좁힘 시 A4 폭과 wrap-일치
         val overflowHeight = 10_692_000L + 4_294_967_296L // toInt() 좁힘 시 A4 높이와 wrap-일치
         hostLayoutTab(
-            PageSettings(pageSize = PageSize(widthEmu = overflowWidth, heightEmu = overflowHeight))
+            PageSettings(pageSize = PageSize(widthEmu = Emu(overflowWidth), heightEmu = Emu(overflowHeight)))
         ) {}
 
         assertWithMessage(
@@ -612,7 +613,7 @@ class LayoutTabPageSizeInputTest : BaseTest() {
     @Test
     fun `T33 unedited focus-then-blur on a non-preset width field dispatches nothing`() {
         var rawInvocations = 0
-        val nonPresetPageSize = PageSize(widthEmu = 6_000_000L, heightEmu = 8_000_000L)
+        val nonPresetPageSize = PageSize(widthEmu = Emu(6_000_000L), heightEmu = Emu(8_000_000L))
         hostLayoutTab(
             PageSettings(pageSize = nonPresetPageSize),
             onRawInvoked = { rawInvocations++ }
@@ -640,7 +641,7 @@ class LayoutTabPageSizeInputTest : BaseTest() {
     fun `T33 a loaded out-of-range width displays its fractional real value and unedited focus-then-blur keeps it`() {
         var rawInvocations = 0
         hostLayoutTab(
-            PageSettings(pageSize = PageSize(widthEmu = 150_000_000L, heightEmu = 150_000_000L)),
+            PageSettings(pageSize = PageSize(widthEmu = Emu(150_000_000L), heightEmu = Emu(150_000_000L))),
             onRawInvoked = { rawInvocations++ }
         )
 
@@ -674,7 +675,7 @@ class LayoutTabPageSizeInputTest : BaseTest() {
     fun `T33 editing a loaded fractional width drops the fraction and the integer is clamped on commit`() {
         val dispatched = mutableListOf<PageSettings>()
         hostLayoutTab(
-            PageSettings(pageSize = PageSize(widthEmu = 150_000_000L, heightEmu = 150_000_000L))
+            PageSettings(pageSize = PageSize(widthEmu = Emu(150_000_000L), heightEmu = Emu(150_000_000L)))
         ) { dispatched += it }
 
         composeRule.onNodeWithText("폭").performScrollTo().performTextReplacement("4166.75")
@@ -693,7 +694,7 @@ class LayoutTabPageSizeInputTest : BaseTest() {
             "편집된 정수 4166mm 가 상한 1,500mm(54,000,000) 로 clamp 돼 dispatch 되지 않았다 — " +
                 "실제=${dispatched.lastOrNull()?.pageSize?.widthEmu}"
         )
-            .that(dispatched.last().pageSize.widthEmu)
+            .that(dispatched.last().pageSize.widthEmu.value)
             .isEqualTo(54_000_000L)
         assertWithMessage("commit 후 필드가 clamp 확정값 \"1500\" 을 표시하지 않는다 — 실제=\"${fieldValueText("폭")}\"")
             .that(fieldValueText("폭"))
@@ -757,7 +758,7 @@ class LayoutTabPageSizeInputTest : BaseTest() {
             "소프트 완료로 commit 된 폭이 입력값 200mm(7,200,000 EMU)와 다르다 — 실제=" +
                 "${afterDone.single().pageSize}"
         )
-            .that(afterDone.single().pageSize.widthEmu)
+            .that(afterDone.single().pageSize.widthEmu.value)
             .isEqualTo(7_200_000L)
     }
 
@@ -779,7 +780,7 @@ class LayoutTabPageSizeInputTest : BaseTest() {
     fun `T46 preset host with custom margins still shows no width height fields`() {
         val marginedA4 = PageSettings(
             margins = PageMargins(
-                left = 720_000L, top = 720_000L, right = 720_000L, bottom = 720_000L
+                left = Emu(720_000L), top = Emu(720_000L), right = Emu(720_000L), bottom = Emu(720_000L)
             )
         )
         hostLayoutTab(marginedA4) {}

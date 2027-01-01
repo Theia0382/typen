@@ -2,6 +2,7 @@ package com.starpiece.typen.domain.editor
 
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.PromotionFailureException
+import com.starpiece.typen.document.Emu
 
 /**
  * `EditorEngine.execute(command)` 의 결과 — 새 [Document] / [Cursor] / [Selection] + outcome.
@@ -42,7 +43,7 @@ data class EditorResult(
     val cursor: Cursor,
     val selection: Selection,
     val outcome: ExecutionOutcome,
-    val goalXInContent: Long? = null,
+    val goalXInContent: Emu? = null,
     val revealTarget: RevealTarget? = null
 )
 

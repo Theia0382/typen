@@ -8,6 +8,7 @@ import com.starpiece.typen.domain.handwriting.model.PenConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import com.starpiece.typen.document.Pt
 
 /**
  * [PenToolMemory] + [resolvePenConfigChange] 단위 테스트 — 도구별 마지막 색 · 두께 기억.
@@ -127,10 +128,10 @@ class PenToolMemoryTest : BaseTest() {
             penColor = 0xFF111111.toInt(),
             pressurePenColor = 0xFF222222.toInt(),
             highlighterColor = 0xFF333333.toInt(),
-            penWidth = 3f,
-            pressurePenWidth = 4f,
-            highlighterWidth = 5f,
-            eraserWidth = 6f
+            penWidth = Pt(3f),
+            pressurePenWidth = Pt(4f),
+            highlighterWidth = Pt(5f),
+            eraserWidth = Pt(6f)
         )
 
         val scope = SaverScope { true }
@@ -254,17 +255,17 @@ class PenToolMemoryTest : BaseTest() {
             memory = updated
         }
 
-        apply(config.withWidth(8f))
+        apply(config.withWidth(Pt(8f)))
         apply(config.withPenType(PenType.HIGHLIGHTER))
         apply(config.withPenType(PenType.PEN))
-        assertEquals("형광펜에 다녀와도 펜은 마지막 두께 8pt", 8f, config.baseWidth)
+        assertEquals("형광펜에 다녀와도 펜은 마지막 두께 8pt", Pt(8f), config.baseWidth)
 
         apply(config.withPenType(PenType.ERASER))
-        apply(config.withWidth(5f))
+        apply(config.withWidth(Pt(5f)))
         apply(config.withPenType(PenType.PEN))
-        assertEquals("지우개에 다녀와도 펜은 8pt", 8f, config.baseWidth)
+        assertEquals("지우개에 다녀와도 펜은 8pt", Pt(8f), config.baseWidth)
         apply(config.withPenType(PenType.ERASER))
-        assertEquals("지우개는 마지막 크기 5", 5f, config.baseWidth)
+        assertEquals("지우개는 마지막 크기 5", Pt(5f), config.baseWidth)
     }
 
     /**
@@ -292,10 +293,10 @@ class PenToolMemoryTest : BaseTest() {
     fun `G4-3a default memory widths are the tool default widths`() {
         val memory = PenToolMemory.default()
 
-        assertEquals(2f, memory.widthFor(PenType.PEN))
-        assertEquals(2f, memory.widthFor(PenType.PRESSURE_PEN))
-        assertEquals(10f, memory.widthFor(PenType.HIGHLIGHTER))
-        assertEquals(15f, memory.widthFor(PenType.ERASER))
+        assertEquals(Pt(2f), memory.widthFor(PenType.PEN))
+        assertEquals(Pt(2f), memory.widthFor(PenType.PRESSURE_PEN))
+        assertEquals(Pt(10f), memory.widthFor(PenType.HIGHLIGHTER))
+        assertEquals(Pt(15f), memory.widthFor(PenType.ERASER))
     }
 
     /**
@@ -310,38 +311,38 @@ class PenToolMemoryTest : BaseTest() {
         assertEquals(0xFF111111.toInt(), restored?.penColor)
         assertEquals(0xFF222222.toInt(), restored?.pressurePenColor)
         assertEquals(0xFF333333.toInt(), restored?.highlighterColor)
-        assertEquals(2f, restored?.penWidth)
-        assertEquals(2f, restored?.pressurePenWidth)
-        assertEquals(10f, restored?.highlighterWidth)
-        assertEquals(15f, restored?.eraserWidth)
+        assertEquals(Pt(2f), restored?.penWidth)
+        assertEquals(Pt(2f), restored?.pressurePenWidth)
+        assertEquals(Pt(10f), restored?.highlighterWidth)
+        assertEquals(Pt(15f), restored?.eraserWidth)
     }
 
     // ── 지우개 끝 설정 ───────────────────────────────────────────────────────────
 
     @Test
     fun `지우개 끝 설정 - 지금 도구가 지우개면 그 설정 그대로`() {
-        val current = PenConfig(penType = PenType.ERASER, baseWidth = 12f, eraserPressureEnabled = true)
+        val current = PenConfig(penType = PenType.ERASER, baseWidth = Pt(12f), eraserPressureEnabled = true)
 
-        assertEquals(current, eraserTipConfig(current, PenToolMemory.default().copy(eraserWidth = 30f)))
+        assertEquals(current, eraserTipConfig(current, PenToolMemory.default().copy(eraserWidth = Pt(30f))))
     }
 
     @Test
     fun `지우개 끝 설정 - 펜을 고른 동안은 기억한 지우개 크기와 필압 반영 스위치를 쓴다`() {
-        val current = PenConfig(penType = PenType.PEN, baseWidth = 2f, eraserPressureEnabled = true)
+        val current = PenConfig(penType = PenType.PEN, baseWidth = Pt(2f), eraserPressureEnabled = true)
 
-        val tip = eraserTipConfig(current, PenToolMemory.default().copy(eraserWidth = 10f))
+        val tip = eraserTipConfig(current, PenToolMemory.default().copy(eraserWidth = Pt(10f)))
 
         assertEquals(PenType.ERASER, tip.penType)
-        assertEquals(10f, tip.baseWidth)
+        assertEquals(Pt(10f), tip.baseWidth)
         assertEquals(true, tip.eraserPressureEnabled)
     }
 
     @Test
     fun `지우개 끝 설정 - 지우개를 한 번도 조절하지 않았으면 지우개 기본 크기 15`() {
-        val tip = eraserTipConfig(PenConfig(penType = PenType.HIGHLIGHTER, baseWidth = 10f), PenToolMemory.default())
+        val tip = eraserTipConfig(PenConfig(penType = PenType.HIGHLIGHTER, baseWidth = Pt(10f)), PenToolMemory.default())
 
         assertEquals(PenType.ERASER, tip.penType)
-        assertEquals(15f, tip.baseWidth)
+        assertEquals(Pt(15f), tip.baseWidth)
         assertEquals(false, tip.eraserPressureEnabled)
     }
 }

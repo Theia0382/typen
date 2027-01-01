@@ -1,7 +1,8 @@
 package com.starpiece.typen.core.rendering
 
+import com.starpiece.typen.document.Emu
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.DocumentId
@@ -24,6 +25,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import com.starpiece.typen.viewport.ScreenPxProvider
 
 /**
  * T21 — 이종 폭·wide 페이지가 섞인 문서에서 [ViewportManagerImpl] 의 max 폭 정책·누적·hit-test
@@ -44,7 +46,7 @@ class ViewportManagerPageExtentTest : BaseTest() {
 
     private lateinit var viewportManager: ViewportManagerImpl
 
-    private val dpi = CoordinateSystem.DEFAULT_DPI // 160f
+    private val dpi = Px.DEFAULT_DPI // 160f
 
     @Before
     fun setup() {
@@ -62,12 +64,12 @@ class ViewportManagerPageExtentTest : BaseTest() {
     @Test
     fun computeCumulativeContentWidthPx_pickMaxAcrossDissimilarWidths_notFirstPage() {
         val document = buildDocument(
-            PageSize(widthEmu = 5_328_000L, heightEmu = 7_560_000L), // A5 세로
-            PageSize(widthEmu = 7_772_400L, heightEmu = 10_058_400L) // LETTER 세로
+            PageSize(widthEmu = Emu(5_328_000L), heightEmu = Emu(7_560_000L)), // A5 세로
+            PageSize(widthEmu = Emu(7_772_400L), heightEmu = Emu(10_058_400L)) // LETTER 세로
         )
 
-        val widthPx = viewportManager.computeCumulativeContentWidthPx(document, dpi)
-        val firstPageHeightPx = viewportManager.computeFitBoxPx(document, dpi).second
+        val widthPx = viewportManager.computeCumulativeContentWidthPx(document, dpi).value
+        val firstPageHeightPx = viewportManager.computeFitBoxPx(document, dpi).height.value
 
         assertThat(widthPx).isWithin(0.01f).of(1360.0f)
         assertThat(firstPageHeightPx).isWithin(0.01f).of(1322.8346f)
@@ -84,18 +86,18 @@ class ViewportManagerPageExtentTest : BaseTest() {
     @Test
     fun cumulativeWidthAndHeight_andPageOriginContentPx_matchEffectiveDimensions() {
         val document = buildDocument(
-            PageSize(widthEmu = 7_560_000L, heightEmu = 10_692_000L), // A4 세로
-            PageSize(widthEmu = 10_692_000L, heightEmu = 7_560_000L) // A4 wide
+            PageSize(widthEmu = Emu(7_560_000L), heightEmu = Emu(10_692_000L)), // A4 세로
+            PageSize(widthEmu = Emu(10_692_000L), heightEmu = Emu(7_560_000L)) // A4 wide
         )
 
-        val widthPx = viewportManager.computeCumulativeContentWidthPx(document, dpi)
-        val heightPx = viewportManager.computeCumulativeContentHeightPx(document, dpi)
+        val widthPx = viewportManager.computeCumulativeContentWidthPx(document, dpi).value
+        val heightPx = viewportManager.computeCumulativeContentHeightPx(document, dpi).value
         val page2TopPx = viewportManager.pageOriginContentPx(document, document.pages[1].id, dpi)?.y
 
         assertThat(widthPx).isWithin(0.01f).of(1870.8661f)
         assertThat(heightPx).isWithin(0.01f).of(3193.7008f + 9.448819f)
         assertThat(page2TopPx).isNotNull()
-        assertThat(page2TopPx!!).isWithin(0.01f).of(1870.8661f + 9.448819f)
+        assertThat(page2TopPx!!.value).isWithin(0.01f).of(1870.8661f + 9.448819f)
     }
 
     /**
@@ -106,7 +108,7 @@ class ViewportManagerPageExtentTest : BaseTest() {
      * inverse 가 같은 실효 치수 기준 위에 있음을 봉인한다.
      *
      * 손 산출: page2 band 진입 시 localPixelY = 2500 − (1870.8661 + 페이지 사이 간격 9.448819) = 619.6850,
-     * rawEmuY = 619.6850 × 5,715 = 3,541,500(= 3,595,500 − 간격 54,000) → 버림 3,541,500 (CoordinateSystem.pixelToEMU
+     * rawEmuY = 619.6850 × 5,715 = 3,541,500(= 3,595,500 − 간격 54,000) → 버림 3,541,500 (Px.toEmu
      * 는 toLong 버림). page2 는 문서 최대 폭 page 라 원점 X 가 0 이므로
      * rawEmuX = 1800 × 5,715 = 10,287,000(정확) — page2 폭(10,692,000) 안이라 미clamp.
      * 같은 X 를 page1 대역(폭 7,560,000)에 넣으면 page1 원점 X((1870.8661 − 1322.8346) / 2 =
@@ -116,18 +118,18 @@ class ViewportManagerPageExtentTest : BaseTest() {
     @Test
     fun screenPixelToPageLocalEMU_clampsOnlyOnNarrowerPageBand_andRoundTrips() {
         val document = buildDocument(
-            PageSize(widthEmu = 7_560_000L, heightEmu = 10_692_000L), // A4 세로 (page1)
-            PageSize(widthEmu = 10_692_000L, heightEmu = 7_560_000L) // A4 wide (page2)
+            PageSize(widthEmu = Emu(7_560_000L), heightEmu = Emu(10_692_000L)), // A4 세로 (page1)
+            PageSize(widthEmu = Emu(10_692_000L), heightEmu = Emu(7_560_000L)) // A4 wide (page2)
         )
         val page1Id = document.pages[0].id
         val page2Id = document.pages[1].id
         val identityState = { TransformState.IDENTITY }
-        val zeroPivot = { 0f }
+        val zeroPivot = ScreenPxProvider { Px(0f) }
 
         val hitOnWidePage = viewportManager.screenPixelToPageLocalEMU(
             document = document,
-            screenX = 1800f,
-            screenY = 2500f,
+            screenX = Px(1800f),
+            screenY = Px(2500f),
             dpi = dpi,
             transformStateProvider = identityState,
             transformOriginScreenXProvider = zeroPivot,
@@ -135,13 +137,13 @@ class ViewportManagerPageExtentTest : BaseTest() {
         )
         assertThat(hitOnWidePage).isNotNull()
         assertThat(hitOnWidePage!!.pageId).isEqualTo(page2Id)
-        assertThat(hitOnWidePage.point.x).isEqualTo(10_287_000L)
-        assertThat(hitOnWidePage.point.y).isEqualTo(3_541_500L)
+        assertThat(hitOnWidePage.point.x).isEqualTo(Emu(10_287_000L))
+        assertThat(hitOnWidePage.point.y).isEqualTo(Emu(3_541_500L))
 
         val hitOnPortraitPage = viewportManager.screenPixelToPageLocalEMU(
             document = document,
-            screenX = 1800f,
-            screenY = 500f,
+            screenX = Px(1800f),
+            screenY = Px(500f),
             dpi = dpi,
             transformStateProvider = identityState,
             transformOriginScreenXProvider = zeroPivot,
@@ -149,7 +151,7 @@ class ViewportManagerPageExtentTest : BaseTest() {
         )
         assertThat(hitOnPortraitPage).isNotNull()
         assertThat(hitOnPortraitPage!!.pageId).isEqualTo(page1Id)
-        assertThat(hitOnPortraitPage.point.x).isEqualTo(7_560_000L) // clamp — X 는 page1 폭까지만.
+        assertThat(hitOnPortraitPage.point.x).isEqualTo(Emu(7_560_000L)) // clamp — X 는 page1 폭까지만.
 
         // ⓔ page1(좁은 page) band 의 in-page(cx 500·1500)·좌측 clamp(cx 100) 판별 leg — 문서
         //   최대 폭(A4 가로 1870.8661px) 중심축 정렬의 page1 원점 X(274.01575px = 1,566,000 EMU,
@@ -160,8 +162,8 @@ class ViewportManagerPageExtentTest : BaseTest() {
         //   없다 — 이 leg 들이 그 판별력을 복원한다.
         val hitNearLeftOfPortraitPage = viewportManager.screenPixelToPageLocalEMU(
             document = document,
-            screenX = 500f,
-            screenY = 500f,
+            screenX = Px(500f),
+            screenY = Px(500f),
             dpi = dpi,
             transformStateProvider = identityState,
             transformOriginScreenXProvider = zeroPivot,
@@ -169,12 +171,12 @@ class ViewportManagerPageExtentTest : BaseTest() {
         )
         assertThat(hitNearLeftOfPortraitPage).isNotNull()
         assertThat(hitNearLeftOfPortraitPage!!.pageId).isEqualTo(page1Id)
-        assertThat(hitNearLeftOfPortraitPage.point.x).isEqualTo(1_291_500L)
+        assertThat(hitNearLeftOfPortraitPage.point.x).isEqualTo(Emu(1_291_500L))
 
         val hitMidOfPortraitPage = viewportManager.screenPixelToPageLocalEMU(
             document = document,
-            screenX = 1500f,
-            screenY = 500f,
+            screenX = Px(1500f),
+            screenY = Px(500f),
             dpi = dpi,
             transformStateProvider = identityState,
             transformOriginScreenXProvider = zeroPivot,
@@ -182,12 +184,12 @@ class ViewportManagerPageExtentTest : BaseTest() {
         )
         assertThat(hitMidOfPortraitPage).isNotNull()
         assertThat(hitMidOfPortraitPage!!.pageId).isEqualTo(page1Id)
-        assertThat(hitMidOfPortraitPage.point.x).isEqualTo(7_006_500L)
+        assertThat(hitMidOfPortraitPage.point.x).isEqualTo(Emu(7_006_500L))
 
         val hitLeftGrayOfPortraitPage = viewportManager.screenPixelToPageLocalEMU(
             document = document,
-            screenX = 100f,
-            screenY = 500f,
+            screenX = Px(100f),
+            screenY = Px(500f),
             dpi = dpi,
             transformStateProvider = identityState,
             transformOriginScreenXProvider = zeroPivot,
@@ -195,7 +197,7 @@ class ViewportManagerPageExtentTest : BaseTest() {
         )
         assertThat(hitLeftGrayOfPortraitPage).isNotNull()
         assertThat(hitLeftGrayOfPortraitPage!!.pageId).isEqualTo(page1Id)
-        assertThat(hitLeftGrayOfPortraitPage.point.x).isEqualTo(0L) // 좌측 clamp.
+        assertThat(hitLeftGrayOfPortraitPage.point.x).isEqualTo(Emu(0L)) // 좌측 clamp.
 
         // ⓓ round-trip — ⓒ page2 결과를 forward 로 되돌려 원 content px 복원.
         val screen = viewportManager.pageLocalEmuToScreenPx(

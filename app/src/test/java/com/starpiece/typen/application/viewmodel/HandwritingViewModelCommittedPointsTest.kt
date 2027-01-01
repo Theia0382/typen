@@ -1,5 +1,6 @@
 package com.starpiece.typen.application.viewmodel
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.PageId
 import com.starpiece.typen.document.PenType
 import com.starpiece.typen.document.StrokePoint
@@ -19,6 +20,7 @@ import com.starpiece.typen.document.model.domain.testing.absolutePoints
 import io.mockk.every
 import com.starpiece.typen.document.model.domain.testing.TestBodies
 import com.starpiece.typen.core.testing.BaseTest
+import com.starpiece.typen.document.Pt
 
 /**
  * 단위 테스트 — [HandwritingViewModel.endLiveStroke] 가 본문 저장소에 고정하는 획 원본의 점 목록은 진행 중
@@ -46,11 +48,11 @@ class HandwritingViewModelCommittedPointsTest : BaseTest() {
 
     @Test
     fun `확정한 획의 점 목록은 진행 중 목록이 아니고 원소가 같다`() {
-        val points = (0L until 5L).map { StrokePoint(x = it * 10, y = it * 20, pressure = 0.5f, timestamp = it) }
+        val points = (0L until 5L).map { StrokePoint(x = Emu(it * 10), y = Emu(it * 20), pressure = 0.5f, timestamp = it) }
         handwritingViewModel.startLiveStroke(PageId.generate(), points[0])
         points.drop(1).forEach { handwritingViewModel.continueLiveStroke(it) }
 
-        val element = handwritingViewModel.endLiveStroke(PenType.PEN, 0xFF000000.toInt(), 2.0f)
+        val element = handwritingViewModel.endLiveStroke(PenType.PEN, 0xFF000000.toInt(), Pt(2.0f))
 
         assertNotNull(element)
         val committed = TestBodies.store.peek(element!!.body)!!.points

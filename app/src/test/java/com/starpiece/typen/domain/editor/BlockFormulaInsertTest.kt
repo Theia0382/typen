@@ -1,5 +1,6 @@
 package com.starpiece.typen.domain.editor
 
+import com.starpiece.typen.document.Emu
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.FormulaDisplay
 import com.starpiece.typen.document.model.Document
@@ -32,10 +33,10 @@ class BlockFormulaInsertTest {
     private val plain = TextFormat(fontSize = 22)
 
     /** 넣는 자리 문단 서식 — 왼쪽 정렬 · 줄 간격 1.5 · 첫 줄 들여쓰기 0.25 inch. */
-    private val host = ParagraphFormat(alignment = TextAlignment.LEFT, firstLineIndent = 228_600L, lineSpacing = 1.5f)
+    private val host = ParagraphFormat(alignment = TextAlignment.LEFT, firstLineIndent = Emu(228_600L), lineSpacing = 1.5f)
 
     /** 블록 수식 문단의 기대 서식 — 넣는 자리 서식에서 정렬 가운데 · 첫 줄 들여쓰기 0. */
-    private val expectedBlock = ParagraphFormat(alignment = TextAlignment.CENTER, firstLineIndent = 0L, lineSpacing = 1.5f)
+    private val expectedBlock = ParagraphFormat(alignment = TextAlignment.CENTER, firstLineIndent = Emu(0L), lineSpacing = 1.5f)
 
     private val blockPiece = FormulaPiece("sum_(i=1)^n i", FormulaDisplay.BLOCK, null)
 

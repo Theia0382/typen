@@ -1,5 +1,6 @@
 package com.starpiece.typen.domain.editor
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.DocumentId
@@ -75,7 +76,7 @@ class EditorEngineImplReplaceOverlayTest {
         // 동일 id 의 새 element 인스턴스 (속성만 변경된 완성 element 시뮬레이션).
         val updatedTarget = EditorEngineFixtures.newStrokeOverlay(
             elementId = targetElementId,
-            bounds = RectEMU(left = 500, top = 500, right = 700, bottom = 700)
+            bounds = RectEMU(left = Emu(500), top = Emu(500), right = Emu(700), bottom = Emu(700))
         )
 
         val result = engine.execute(
@@ -360,7 +361,7 @@ class EditorEngineImplReplaceOverlayTest {
         val scenario = overlayScenario(overlays = listOf(originalTarget))
         val updatedTarget = EditorEngineFixtures.newStrokeOverlay(
             elementId = targetElementId,
-            bounds = RectEMU(left = 500, top = 500, right = 700, bottom = 700)
+            bounds = RectEMU(left = Emu(500), top = Emu(500), right = Emu(700), bottom = Emu(700))
         )
 
         val afterReplace = engine.execute(

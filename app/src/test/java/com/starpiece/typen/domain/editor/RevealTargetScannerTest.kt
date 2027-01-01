@@ -1,5 +1,6 @@
 package com.starpiece.typen.domain.editor
 
+import com.starpiece.typen.document.Emu
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.DocumentId
@@ -613,7 +614,7 @@ class RevealTargetScannerTest {
         )
         val afterX = Paragraph(
             id = xId,
-            format = ParagraphFormat(firstLineIndent = 100_000L),
+            format = ParagraphFormat(firstLineIndent = Emu(100_000L)),
             runs = listOf(Run(id = RunId.generate(), text = "abc", format = TextFormat()))
         )
         val beforeDoc = document(listOf(permanentPage(id = pageId, paragraphs = listOf(beforeX))))
@@ -671,7 +672,7 @@ class RevealTargetScannerTest {
             runs = listOf(Run(id = RunId.generate(), text = "abc", format = TextFormat()))
         )
         val afterX = Paragraph(
-            id = xId, format = ParagraphFormat(firstLineIndent = 100_000L),
+            id = xId, format = ParagraphFormat(firstLineIndent = Emu(100_000L)),
             runs = listOf(Run(id = RunId.generate(), text = "abc", format = TextFormat()))
         )
         val beforeY = Paragraph(
@@ -716,9 +717,9 @@ class RevealTargetScannerTest {
         val deletedId = ElementId.generate()
         val addedId = ElementId.generate()
 
-        val movedBounds = RectEMU(0L, 0L, 100L, 100L)
+        val movedBounds = RectEMU(Emu(0L), Emu(0L), Emu(100L), Emu(100L))
         val movedBefore = shapeAt(movedId, movedBounds) // transform 항등(무변화 상태).
-        val deletedBefore = stroke(deletedId, RectEMU(200L, 200L, 300L, 300L))
+        val deletedBefore = stroke(deletedId, RectEMU(Emu(200L), Emu(200L), Emu(300L), Emu(300L)))
         val beforePage = permanentPage(
             id = pageId,
             overlays = listOf(movedBefore, deletedBefore),
@@ -727,8 +728,8 @@ class RevealTargetScannerTest {
         val beforeDoc = document(listOf(beforePage))
 
         // 같은 id · 같은 bounds, transform 만 다르다 — 실제 이동 경로(ShapeElementRebuilder)와 동형.
-        val movedAfter = shapeAt(movedId, movedBounds, transform = ElementTransform(offsetY = 50L))
-        val addedAfter = stroke(addedId, RectEMU(400L, 0L, 500L, 100L)) // 신설.
+        val movedAfter = shapeAt(movedId, movedBounds, transform = ElementTransform(offsetY = Emu(50L)))
+        val addedAfter = stroke(addedId, RectEMU(Emu(400L), Emu(0L), Emu(500L), Emu(100L))) // 신설.
         val afterPage = permanentPage(
             id = pageId,
             overlays = listOf(movedAfter, addedAfter), // deletedBefore 삭제됨.
@@ -766,8 +767,8 @@ class RevealTargetScannerTest {
         val page1Paragraphs = listOf(paragraph("One"))
         val page2Paragraphs = listOf(paragraph("Two"))
         val elementId = ElementId.generate()
-        val bounds = RectEMU(0L, 0L, 100L, 100L)
-        val s1 = shapeAt(elementId, bounds, transform = ElementTransform(offsetY = 50L))
+        val bounds = RectEMU(Emu(0L), Emu(0L), Emu(100L), Emu(100L))
+        val s1 = shapeAt(elementId, bounds, transform = ElementTransform(offsetY = Emu(50L)))
         val s0 = shapeAt(elementId, bounds)
 
         val beforePage1 = permanentPage(id = page1Id, overlays = listOf(s1), paragraphs = page1Paragraphs)
@@ -797,9 +798,9 @@ class RevealTargetScannerTest {
         val page1Paragraphs = listOf(paragraph("One"))
         val page2Paragraphs = listOf(paragraph("Two"))
         val elementId = ElementId.generate()
-        val bounds = RectEMU(0L, 0L, 100L, 100L)
+        val bounds = RectEMU(Emu(0L), Emu(0L), Emu(100L), Emu(100L))
         val s0 = shapeAt(elementId, bounds)
-        val s1 = shapeAt(elementId, bounds, transform = ElementTransform(offsetY = 50L))
+        val s1 = shapeAt(elementId, bounds, transform = ElementTransform(offsetY = Emu(50L)))
 
         val beforePage1 = permanentPage(id = page1Id, overlays = emptyList(), paragraphs = page1Paragraphs)
         val beforePage2 = permanentPage(id = page2Id, overlays = listOf(s0), paragraphs = page2Paragraphs)
@@ -832,12 +833,12 @@ class RevealTargetScannerTest {
         val page2Paragraphs = listOf(paragraph("Two"))
         val movedId = ElementId.generate()
         val tId = ElementId.generate()
-        val movedBounds = RectEMU(0L, 0L, 100L, 100L)
-        val tBounds = RectEMU(200L, 200L, 300L, 300L)
+        val movedBounds = RectEMU(Emu(0L), Emu(0L), Emu(100L), Emu(100L))
+        val tBounds = RectEMU(Emu(200L), Emu(200L), Emu(300L), Emu(300L))
         val s1Moved = shapeAt(movedId, movedBounds)
         val tBefore = shapeAt(tId, tBounds)
         val s0Moved = shapeAt(movedId, movedBounds)
-        val tAfter = shapeAt(tId, tBounds, transform = ElementTransform(offsetY = 10L))
+        val tAfter = shapeAt(tId, tBounds, transform = ElementTransform(offsetY = Emu(10L)))
 
         val beforePage1 = permanentPage(id = page1Id, overlays = listOf(s1Moved, tBefore), paragraphs = page1Paragraphs)
         val beforePage2 = permanentPage(id = page2Id, overlays = emptyList(), paragraphs = page2Paragraphs)
@@ -867,8 +868,8 @@ class RevealTargetScannerTest {
         val pageBId = PageId.generate()
         val pageAParagraphs = listOf(paragraph("A"))
         val pageBParagraphs = listOf(paragraph("B"))
-        val a1 = stroke(ElementId.generate(), RectEMU(0L, 0L, 10L, 10L))
-        val b1 = stroke(ElementId.generate(), RectEMU(20L, 20L, 30L, 30L))
+        val a1 = stroke(ElementId.generate(), RectEMU(Emu(0L), Emu(0L), Emu(10L), Emu(10L)))
+        val b1 = stroke(ElementId.generate(), RectEMU(Emu(20L), Emu(20L), Emu(30L), Emu(30L)))
 
         val beforePageA = permanentPage(id = pageAId, overlays = listOf(a1, b1), paragraphs = pageAParagraphs)
         val beforeDoc = document(listOf(beforePageA))
@@ -894,7 +895,7 @@ class RevealTargetScannerTest {
         val page1Id = PageId.generate()
         val page2Id = PageId.generate()
         val p2Id = ParagraphId.generate()
-        val untouchedStroke = stroke(ElementId.generate(), RectEMU(0L, 0L, 10L, 10L))
+        val untouchedStroke = stroke(ElementId.generate(), RectEMU(Emu(0L), Emu(0L), Emu(10L), Emu(10L)))
         val page1 = permanentPage(id = page1Id, overlays = listOf(untouchedStroke), paragraphs = listOf(paragraph("One")))
 
         val beforePage2 = permanentPage(id = page2Id, paragraphs = listOf(paragraph("Hello", id = p2Id)))
@@ -926,10 +927,10 @@ class RevealTargetScannerTest {
     fun `L-X11 an untouched earlier page carrying overlays is not reported when a later page gains an overlay`() {
         val page1Id = PageId.generate()
         val page2Id = PageId.generate()
-        val untouchedStroke = stroke(ElementId.generate(), RectEMU(0L, 0L, 10L, 10L))
+        val untouchedStroke = stroke(ElementId.generate(), RectEMU(Emu(0L), Emu(0L), Emu(10L), Emu(10L)))
         val page1 = permanentPage(id = page1Id, overlays = listOf(untouchedStroke), paragraphs = listOf(paragraph("One")))
         val page2Paragraphs = listOf(paragraph("Two"))
-        val added = shapeAt(ElementId.generate(), RectEMU(100L, 100L, 200L, 200L))
+        val added = shapeAt(ElementId.generate(), RectEMU(Emu(100L), Emu(100L), Emu(200L), Emu(200L)))
 
         val beforePage2 = permanentPage(id = page2Id, overlays = emptyList(), paragraphs = page2Paragraphs)
         val afterPage2 = permanentPage(id = page2Id, overlays = listOf(added), paragraphs = page2Paragraphs)
@@ -954,7 +955,7 @@ class RevealTargetScannerTest {
         val pageId = PageId.generate()
         val paragraphs = listOf(paragraph("Body"))
         val beforeSettings = PageSettings.DEFAULT
-        val afterSettings = beforeSettings.copy(margins = beforeSettings.margins.copy(top = 2_000_000L))
+        val afterSettings = beforeSettings.copy(margins = beforeSettings.margins.copy(top = Emu(2_000_000L)))
         // sanity: 실질적으로 다른 값 (data class 값 동치가 diff 조건이므로).
         assertThat(afterSettings).isNotEqualTo(beforeSettings)
 
@@ -978,7 +979,7 @@ class RevealTargetScannerTest {
         val pageId = PageId.generate()
         val paragraphs = listOf(paragraph("Body"))
         val shapeId = ElementId.generate()
-        val bounds = RectEMU(9_000_000L, 1_000_000L, 10_000_000L, 2_000_000L)
+        val bounds = RectEMU(Emu(9_000_000L), Emu(1_000_000L), Emu(10_000_000L), Emu(2_000_000L))
         val landscape = PageSettings(PageSize.A4.transposed(), PageSettings.DEFAULT.margins)
         val portrait = PageSettings(PageSize.A4, PageSettings.DEFAULT.margins)
         val beforePage = permanentPage(
@@ -987,7 +988,7 @@ class RevealTargetScannerTest {
         val afterPage = permanentPage(
             id = pageId,
             pageSettings = portrait,
-            overlays = listOf(shapeAt(shapeId, bounds, ElementTransform(offsetX = -2_440_000L))),
+            overlays = listOf(shapeAt(shapeId, bounds, ElementTransform(offsetX = Emu(-2_440_000L)))),
             paragraphs = paragraphs
         )
 
@@ -1129,7 +1130,7 @@ class RevealTargetScannerTest {
     fun `g - no PermanentPage differs (only ephemeral-only detail varies) yields null`() {
         val pageId = PageId.generate()
         val paragraphs = listOf(paragraph("Same"))
-        val overlays = listOf(stroke(ElementId.generate(), RectEMU(0L, 0L, 10L, 10L)))
+        val overlays = listOf(stroke(ElementId.generate(), RectEMU(Emu(0L), Emu(0L), Emu(10L), Emu(10L))))
         val settings = PageSettings.DEFAULT
         // 두 PermanentPage 인스턴스는 다르지만 overlays/flow/pageSettings 모두 값·인스턴스가
         // 동일하게 재구성된 경우 — 어떤 우선순위도 걸리지 않아야 한다.
@@ -1173,7 +1174,7 @@ class RevealTargetScannerTest {
         val newStrokeId = ElementId.generate()
         val afterParent = permanentPage(
             id = parentId,
-            overlays = listOf(stroke(newStrokeId, RectEMU(0L, 0L, 10L, 10L))),
+            overlays = listOf(stroke(newStrokeId, RectEMU(Emu(0L), Emu(0L), Emu(10L), Emu(10L)))),
             paragraphs = paragraphs,
             ephemeralPageIds = listOf(childId)
         )
@@ -1196,10 +1197,10 @@ class RevealTargetScannerTest {
     fun `i - composition order change only yields the moved element (rotation raising one element to the top)`() {
         val pageId = PageId.generate()
         val paragraphs = listOf(paragraph("Body"))
-        val a = shapeAt(ElementId.generate(), RectEMU(0L, 0L, 100L, 100L))
-        val b = shapeAt(ElementId.generate(), RectEMU(200L, 0L, 300L, 100L))
-        val c = shapeAt(ElementId.generate(), RectEMU(400L, 0L, 500L, 100L))
-        val d = shapeAt(ElementId.generate(), RectEMU(600L, 0L, 700L, 100L))
+        val a = shapeAt(ElementId.generate(), RectEMU(Emu(0L), Emu(0L), Emu(100L), Emu(100L)))
+        val b = shapeAt(ElementId.generate(), RectEMU(Emu(200L), Emu(0L), Emu(300L), Emu(100L)))
+        val c = shapeAt(ElementId.generate(), RectEMU(Emu(400L), Emu(0L), Emu(500L), Emu(100L)))
+        val d = shapeAt(ElementId.generate(), RectEMU(Emu(600L), Emu(0L), Emu(700L), Emu(100L)))
         val beforePage = permanentPage(id = pageId, overlays = listOf(a, b, c, d), paragraphs = paragraphs)
         val afterPage = permanentPage(id = pageId, overlays = listOf(b, c, d, a), paragraphs = paragraphs)
 
@@ -1217,10 +1218,10 @@ class RevealTargetScannerTest {
     fun `i - composition order change only yields the moved element (rotation lowering one element to the bottom)`() {
         val pageId = PageId.generate()
         val paragraphs = listOf(paragraph("Body"))
-        val a = shapeAt(ElementId.generate(), RectEMU(0L, 0L, 100L, 100L))
-        val b = shapeAt(ElementId.generate(), RectEMU(200L, 0L, 300L, 100L))
-        val c = shapeAt(ElementId.generate(), RectEMU(400L, 0L, 500L, 100L))
-        val d = shapeAt(ElementId.generate(), RectEMU(600L, 0L, 700L, 100L))
+        val a = shapeAt(ElementId.generate(), RectEMU(Emu(0L), Emu(0L), Emu(100L), Emu(100L)))
+        val b = shapeAt(ElementId.generate(), RectEMU(Emu(200L), Emu(0L), Emu(300L), Emu(100L)))
+        val c = shapeAt(ElementId.generate(), RectEMU(Emu(400L), Emu(0L), Emu(500L), Emu(100L)))
+        val d = shapeAt(ElementId.generate(), RectEMU(Emu(600L), Emu(0L), Emu(700L), Emu(100L)))
         val beforePage = permanentPage(id = pageId, overlays = listOf(b, c, d, a), paragraphs = paragraphs)
         val afterPage = permanentPage(id = pageId, overlays = listOf(a, b, c, d), paragraphs = paragraphs)
 
@@ -1238,8 +1239,8 @@ class RevealTargetScannerTest {
     fun `i - composition order change of an adjacent pair yields both elements in the restored order`() {
         val pageId = PageId.generate()
         val paragraphs = listOf(paragraph("Body"))
-        val a = shapeAt(ElementId.generate(), RectEMU(0L, 0L, 100L, 100L))
-        val b = shapeAt(ElementId.generate(), RectEMU(200L, 0L, 300L, 100L))
+        val a = shapeAt(ElementId.generate(), RectEMU(Emu(0L), Emu(0L), Emu(100L), Emu(100L)))
+        val b = shapeAt(ElementId.generate(), RectEMU(Emu(200L), Emu(0L), Emu(300L), Emu(100L)))
         val beforePage = permanentPage(id = pageId, overlays = listOf(a, b), paragraphs = paragraphs)
         val afterPage = permanentPage(id = pageId, overlays = listOf(b, a), paragraphs = paragraphs)
 
@@ -1258,8 +1259,8 @@ class RevealTargetScannerTest {
     fun `L-S7-1 different-tier list position change (composition order unchanged) yields null`() {
         val pageId = PageId.generate()
         val paragraphs = listOf(paragraph("Body"))
-        val s = shapeAt(ElementId.generate(), RectEMU(0L, 0L, 100L, 100L)) // GRAPHICS(0)
-        val k = stroke(ElementId.generate(), RectEMU(200L, 0L, 300L, 100L), zOrder = 1) // HANDWRITING(1)
+        val s = shapeAt(ElementId.generate(), RectEMU(Emu(0L), Emu(0L), Emu(100L), Emu(100L))) // GRAPHICS(0)
+        val k = stroke(ElementId.generate(), RectEMU(Emu(200L), Emu(0L), Emu(300L), Emu(100L)), zOrder = 1) // HANDWRITING(1)
         val beforePage = permanentPage(id = pageId, overlays = listOf(s, k), paragraphs = paragraphs)
         // 배열 순서만 뒤집혔을 뿐, 합성 순서(zOrder 오름차순)는 두 경우 모두 [s, k] — 화면·순서
         // 조정 모두 무변화.
@@ -1283,8 +1284,8 @@ class RevealTargetScannerTest {
         val page2Id = PageId.generate()
         val page1Paragraphs = listOf(paragraph("One"))
         val page2Paragraphs = listOf(paragraph("Two"))
-        val x = shapeAt(ElementId.generate(), RectEMU(0L, 0L, 100L, 100L))
-        val y = shapeAt(ElementId.generate(), RectEMU(200L, 0L, 300L, 100L))
+        val x = shapeAt(ElementId.generate(), RectEMU(Emu(0L), Emu(0L), Emu(100L), Emu(100L)))
+        val y = shapeAt(ElementId.generate(), RectEMU(Emu(200L), Emu(0L), Emu(300L), Emu(100L)))
 
         val beforePage1 = permanentPage(id = page1Id, overlays = listOf(x, y), paragraphs = page1Paragraphs)
         val beforePage2 = permanentPage(id = page2Id, overlays = emptyList(), paragraphs = page2Paragraphs)
@@ -1313,11 +1314,11 @@ class RevealTargetScannerTest {
     fun `L-S7-5 an interior rotation beneath a handwriting element yields only the moved element`() {
         val pageId = PageId.generate()
         val paragraphs = listOf(paragraph("Body"))
-        val a = shapeAt(ElementId.generate(), RectEMU(0L, 0L, 100L, 100L))
-        val b = shapeAt(ElementId.generate(), RectEMU(200L, 0L, 300L, 100L))
-        val c = shapeAt(ElementId.generate(), RectEMU(400L, 0L, 500L, 100L))
-        val d = shapeAt(ElementId.generate(), RectEMU(600L, 0L, 700L, 100L))
-        val k = stroke(ElementId.generate(), RectEMU(0L, 200L, 100L, 300L), zOrder = 1)
+        val a = shapeAt(ElementId.generate(), RectEMU(Emu(0L), Emu(0L), Emu(100L), Emu(100L)))
+        val b = shapeAt(ElementId.generate(), RectEMU(Emu(200L), Emu(0L), Emu(300L), Emu(100L)))
+        val c = shapeAt(ElementId.generate(), RectEMU(Emu(400L), Emu(0L), Emu(500L), Emu(100L)))
+        val d = shapeAt(ElementId.generate(), RectEMU(Emu(600L), Emu(0L), Emu(700L), Emu(100L)))
+        val k = stroke(ElementId.generate(), RectEMU(Emu(0L), Emu(200L), Emu(100L), Emu(300L)), zOrder = 1)
         val beforePage = permanentPage(id = pageId, overlays = listOf(k, a, b, c, d), paragraphs = paragraphs)
         val afterPage = permanentPage(id = pageId, overlays = listOf(k, a, c, d, b), paragraphs = paragraphs)
 
@@ -1339,11 +1340,11 @@ class RevealTargetScannerTest {
     fun `L-S7-6 a reorder that is not a single rotation yields the whole mismatch window in restored order`() {
         val pageId = PageId.generate()
         val paragraphs = listOf(paragraph("Body"))
-        val a = shapeAt(ElementId.generate(), RectEMU(0L, 0L, 100L, 100L))
-        val b = shapeAt(ElementId.generate(), RectEMU(200L, 0L, 300L, 100L))
-        val c = shapeAt(ElementId.generate(), RectEMU(400L, 0L, 500L, 100L))
-        val d = shapeAt(ElementId.generate(), RectEMU(600L, 0L, 700L, 100L))
-        val e = shapeAt(ElementId.generate(), RectEMU(800L, 0L, 900L, 100L))
+        val a = shapeAt(ElementId.generate(), RectEMU(Emu(0L), Emu(0L), Emu(100L), Emu(100L)))
+        val b = shapeAt(ElementId.generate(), RectEMU(Emu(200L), Emu(0L), Emu(300L), Emu(100L)))
+        val c = shapeAt(ElementId.generate(), RectEMU(Emu(400L), Emu(0L), Emu(500L), Emu(100L)))
+        val d = shapeAt(ElementId.generate(), RectEMU(Emu(600L), Emu(0L), Emu(700L), Emu(100L)))
+        val e = shapeAt(ElementId.generate(), RectEMU(Emu(800L), Emu(0L), Emu(900L), Emu(100L)))
         val beforePage = permanentPage(id = pageId, overlays = listOf(a, b, c, d, e), paragraphs = paragraphs)
         val afterPage = permanentPage(id = pageId, overlays = listOf(a, d, c, b, e), paragraphs = paragraphs)
 

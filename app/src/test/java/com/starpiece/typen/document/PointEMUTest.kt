@@ -23,22 +23,22 @@ class PointEMUTest {
 
     @Test
     fun `PointEMU creation preserves x and y`() {
-        val point = PointEMU(100000, 200000)
+        val point = PointEMU(Emu(100000), Emu(200000))
 
-        assertThat(point.x).isEqualTo(100000)
-        assertThat(point.y).isEqualTo(200000)
+        assertThat(point.x).isEqualTo(Emu(100000))
+        assertThat(point.y).isEqualTo(Emu(200000))
     }
 
     @Test
     fun `PointEMU ZERO has coordinates 0 and 0`() {
-        assertThat(PointEMU.ZERO.x).isEqualTo(0)
-        assertThat(PointEMU.ZERO.y).isEqualTo(0)
+        assertThat(PointEMU.ZERO.x).isEqualTo(Emu(0))
+        assertThat(PointEMU.ZERO.y).isEqualTo(Emu(0))
     }
 
     @Test
     fun `PointEMU data class equality`() {
-        val p1 = PointEMU(500, 600)
-        val p2 = PointEMU(500, 600)
+        val p1 = PointEMU(Emu(500), Emu(600))
+        val p2 = PointEMU(Emu(500), Emu(600))
 
         assertThat(p1).isEqualTo(p2)
         assertThat(p1.hashCode()).isEqualTo(p2.hashCode())
@@ -46,18 +46,18 @@ class PointEMUTest {
 
     @Test
     fun `PointEMU data class inequality`() {
-        val p1 = PointEMU(500, 600)
-        val p2 = PointEMU(500, 601)
+        val p1 = PointEMU(Emu(500), Emu(600))
+        val p2 = PointEMU(Emu(500), Emu(601))
 
         assertThat(p1).isNotEqualTo(p2)
     }
 
     @Test
     fun `PointEMU supports negative coordinates`() {
-        val point = PointEMU(-100, -200)
+        val point = PointEMU(Emu(-100), Emu(-200))
 
-        assertThat(point.x).isEqualTo(-100)
-        assertThat(point.y).isEqualTo(-200)
+        assertThat(point.x).isEqualTo(Emu(-100))
+        assertThat(point.y).isEqualTo(Emu(-200))
     }
 
     // ========================================================================
@@ -66,7 +66,7 @@ class PointEMUTest {
 
     @Test
     fun `distanceTo same point returns 0`() {
-        val point = PointEMU(100, 200)
+        val point = PointEMU(Emu(100), Emu(200))
 
         assertThat(point.distanceTo(point)).isWithin(0.001).of(0.0)
     }
@@ -78,24 +78,24 @@ class PointEMUTest {
 
     @Test
     fun `distanceTo horizontal points`() {
-        val p1 = PointEMU(0, 0)
-        val p2 = PointEMU(300000, 0)
+        val p1 = PointEMU(Emu(0), Emu(0))
+        val p2 = PointEMU(Emu(300000), Emu(0))
 
         assertThat(p1.distanceTo(p2)).isWithin(0.001).of(300000.0)
     }
 
     @Test
     fun `distanceTo vertical points`() {
-        val p1 = PointEMU(0, 0)
-        val p2 = PointEMU(0, 400000)
+        val p1 = PointEMU(Emu(0), Emu(0))
+        val p2 = PointEMU(Emu(0), Emu(400000))
 
         assertThat(p1.distanceTo(p2)).isWithin(0.001).of(400000.0)
     }
 
     @Test
     fun `distanceTo diagonal points - 3-4-5 triangle`() {
-        val p1 = PointEMU(0, 0)
-        val p2 = PointEMU(300000, 400000)
+        val p1 = PointEMU(Emu(0), Emu(0))
+        val p2 = PointEMU(Emu(300000), Emu(400000))
 
         // sqrt(300000^2 + 400000^2) = sqrt(90000000000 + 160000000000) = 500000
         assertThat(p1.distanceTo(p2)).isWithin(0.001).of(500000.0)
@@ -103,8 +103,8 @@ class PointEMUTest {
 
     @Test
     fun `distanceTo is symmetric`() {
-        val p1 = PointEMU(100, 200)
-        val p2 = PointEMU(400, 600)
+        val p1 = PointEMU(Emu(100), Emu(200))
+        val p2 = PointEMU(Emu(400), Emu(600))
 
         assertThat(p1.distanceTo(p2)).isWithin(0.001).of(p2.distanceTo(p1))
     }
@@ -112,8 +112,8 @@ class PointEMUTest {
     @Test
     fun `distanceTo with large EMU values`() {
         // A4 용지 크기 정도 (297mm x 210mm)
-        val p1 = PointEMU(0, 0)
-        val p2 = PointEMU(10692000, 7560000) // ~297mm x ~210mm in EMU
+        val p1 = PointEMU(Emu(0), Emu(0))
+        val p2 = PointEMU(Emu(10692000), Emu(7560000)) // ~297mm x ~210mm in EMU
 
         val expected = sqrt(10692000.0 * 10692000.0 + 7560000.0 * 7560000.0)
         assertThat(p1.distanceTo(p2)).isWithin(1.0).of(expected)
@@ -125,46 +125,46 @@ class PointEMUTest {
 
     @Test
     fun `offset with zero returns same coordinates`() {
-        val point = PointEMU(100, 200)
-        val result = point.offset(0, 0)
+        val point = PointEMU(Emu(100), Emu(200))
+        val result = point.offset(Emu(0), Emu(0))
 
         assertThat(result).isEqualTo(point)
     }
 
     @Test
     fun `offset with positive values`() {
-        val point = PointEMU(100, 200)
-        val result = point.offset(50, 75)
+        val point = PointEMU(Emu(100), Emu(200))
+        val result = point.offset(Emu(50), Emu(75))
 
-        assertThat(result.x).isEqualTo(150)
-        assertThat(result.y).isEqualTo(275)
+        assertThat(result.x).isEqualTo(Emu(150))
+        assertThat(result.y).isEqualTo(Emu(275))
     }
 
     @Test
     fun `offset with negative values`() {
-        val point = PointEMU(100, 200)
-        val result = point.offset(-30, -50)
+        val point = PointEMU(Emu(100), Emu(200))
+        val result = point.offset(Emu(-30), Emu(-50))
 
-        assertThat(result.x).isEqualTo(70)
-        assertThat(result.y).isEqualTo(150)
+        assertThat(result.x).isEqualTo(Emu(70))
+        assertThat(result.y).isEqualTo(Emu(150))
     }
 
     @Test
     fun `offset does not mutate original point`() {
-        val original = PointEMU(100, 200)
-        val result = original.offset(50, 75)
+        val original = PointEMU(Emu(100), Emu(200))
+        val result = original.offset(Emu(50), Emu(75))
 
-        assertThat(original.x).isEqualTo(100)
-        assertThat(original.y).isEqualTo(200)
+        assertThat(original.x).isEqualTo(Emu(100))
+        assertThat(original.y).isEqualTo(Emu(200))
         assertThat(result).isNotEqualTo(original)
     }
 
     @Test
     fun `offset from ZERO`() {
-        val result = PointEMU.ZERO.offset(914400, 914400)
+        val result = PointEMU.ZERO.offset(Emu(914400), Emu(914400))
 
-        assertThat(result.x).isEqualTo(914400)
-        assertThat(result.y).isEqualTo(914400)
+        assertThat(result.x).isEqualTo(Emu(914400))
+        assertThat(result.y).isEqualTo(Emu(914400))
     }
 
     // ========================================================================
@@ -173,7 +173,7 @@ class PointEMUTest {
 
     @Test
     fun `midpoint of same point returns same point`() {
-        val point = PointEMU(100, 200)
+        val point = PointEMU(Emu(100), Emu(200))
         val mid = point.midpoint(point)
 
         assertThat(mid).isEqualTo(point)
@@ -181,40 +181,40 @@ class PointEMUTest {
 
     @Test
     fun `midpoint calculation`() {
-        val p1 = PointEMU(100, 200)
-        val p2 = PointEMU(300, 400)
+        val p1 = PointEMU(Emu(100), Emu(200))
+        val p2 = PointEMU(Emu(300), Emu(400))
         val mid = p1.midpoint(p2)
 
-        assertThat(mid.x).isEqualTo(200)
-        assertThat(mid.y).isEqualTo(300)
+        assertThat(mid.x).isEqualTo(Emu(200))
+        assertThat(mid.y).isEqualTo(Emu(300))
     }
 
     @Test
     fun `midpoint is symmetric`() {
-        val p1 = PointEMU(100, 200)
-        val p2 = PointEMU(300, 400)
+        val p1 = PointEMU(Emu(100), Emu(200))
+        val p2 = PointEMU(Emu(300), Emu(400))
 
         assertThat(p1.midpoint(p2)).isEqualTo(p2.midpoint(p1))
     }
 
     @Test
     fun `midpoint with ZERO`() {
-        val point = PointEMU(200, 400)
+        val point = PointEMU(Emu(200), Emu(400))
         val mid = PointEMU.ZERO.midpoint(point)
 
-        assertThat(mid.x).isEqualTo(100)
-        assertThat(mid.y).isEqualTo(200)
+        assertThat(mid.x).isEqualTo(Emu(100))
+        assertThat(mid.y).isEqualTo(Emu(200))
     }
 
     @Test
     fun `midpoint integer division truncates`() {
         // (1 + 2) / 2 = 1 (integer division)
-        val p1 = PointEMU(1, 1)
-        val p2 = PointEMU(2, 2)
+        val p1 = PointEMU(Emu(1), Emu(1))
+        val p2 = PointEMU(Emu(2), Emu(2))
         val mid = p1.midpoint(p2)
 
-        assertThat(mid.x).isEqualTo(1) // (1+2)/2 = 1
-        assertThat(mid.y).isEqualTo(1)
+        assertThat(mid.x).isEqualTo(Emu(1)) // (1+2)/2 = 1
+        assertThat(mid.y).isEqualTo(Emu(1))
     }
 
     // ========================================================================
@@ -223,65 +223,65 @@ class PointEMUTest {
 
     @Test
     fun `RectEMU center returns correct PointEMU`() {
-        val rect = RectEMU(100, 200, 500, 600)
+        val rect = RectEMU(Emu(100), Emu(200), Emu(500), Emu(600))
 
-        assertThat(rect.center).isEqualTo(PointEMU(300, 400))
+        assertThat(rect.center).isEqualTo(PointEMU(Emu(300), Emu(400)))
     }
 
     @Test
     fun `RectEMU topLeft returns correct PointEMU`() {
-        val rect = RectEMU(100, 200, 500, 600)
+        val rect = RectEMU(Emu(100), Emu(200), Emu(500), Emu(600))
 
-        assertThat(rect.topLeft).isEqualTo(PointEMU(100, 200))
+        assertThat(rect.topLeft).isEqualTo(PointEMU(Emu(100), Emu(200)))
     }
 
     @Test
     fun `RectEMU topRight returns correct PointEMU`() {
-        val rect = RectEMU(100, 200, 500, 600)
+        val rect = RectEMU(Emu(100), Emu(200), Emu(500), Emu(600))
 
-        assertThat(rect.topRight).isEqualTo(PointEMU(500, 200))
+        assertThat(rect.topRight).isEqualTo(PointEMU(Emu(500), Emu(200)))
     }
 
     @Test
     fun `RectEMU bottomLeft returns correct PointEMU`() {
-        val rect = RectEMU(100, 200, 500, 600)
+        val rect = RectEMU(Emu(100), Emu(200), Emu(500), Emu(600))
 
-        assertThat(rect.bottomLeft).isEqualTo(PointEMU(100, 600))
+        assertThat(rect.bottomLeft).isEqualTo(PointEMU(Emu(100), Emu(600)))
     }
 
     @Test
     fun `RectEMU bottomRight returns correct PointEMU`() {
-        val rect = RectEMU(100, 200, 500, 600)
+        val rect = RectEMU(Emu(100), Emu(200), Emu(500), Emu(600))
 
-        assertThat(rect.bottomRight).isEqualTo(PointEMU(500, 600))
+        assertThat(rect.bottomRight).isEqualTo(PointEMU(Emu(500), Emu(600)))
     }
 
     @Test
     fun `RectEMU topCenter returns correct PointEMU`() {
-        val rect = RectEMU(100, 200, 500, 600)
+        val rect = RectEMU(Emu(100), Emu(200), Emu(500), Emu(600))
 
-        assertThat(rect.topCenter).isEqualTo(PointEMU(300, 200))
+        assertThat(rect.topCenter).isEqualTo(PointEMU(Emu(300), Emu(200)))
     }
 
     @Test
     fun `RectEMU bottomCenter returns correct PointEMU`() {
-        val rect = RectEMU(100, 200, 500, 600)
+        val rect = RectEMU(Emu(100), Emu(200), Emu(500), Emu(600))
 
-        assertThat(rect.bottomCenter).isEqualTo(PointEMU(300, 600))
+        assertThat(rect.bottomCenter).isEqualTo(PointEMU(Emu(300), Emu(600)))
     }
 
     @Test
     fun `RectEMU middleLeft returns correct PointEMU`() {
-        val rect = RectEMU(100, 200, 500, 600)
+        val rect = RectEMU(Emu(100), Emu(200), Emu(500), Emu(600))
 
-        assertThat(rect.middleLeft).isEqualTo(PointEMU(100, 400))
+        assertThat(rect.middleLeft).isEqualTo(PointEMU(Emu(100), Emu(400)))
     }
 
     @Test
     fun `RectEMU middleRight returns correct PointEMU`() {
-        val rect = RectEMU(100, 200, 500, 600)
+        val rect = RectEMU(Emu(100), Emu(200), Emu(500), Emu(600))
 
-        assertThat(rect.middleRight).isEqualTo(PointEMU(500, 400))
+        assertThat(rect.middleRight).isEqualTo(PointEMU(Emu(500), Emu(400)))
     }
 
     @Test

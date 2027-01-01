@@ -1,5 +1,6 @@
 package com.starpiece.typen.document.layout
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.ParagraphId
 import com.starpiece.typen.document.CursorAffinity
 
@@ -47,6 +48,6 @@ data class VisualLineBounds(
     val lineIndex: Int,
     val lineStartCharOffset: Int,
     val lineEndCaretOffset: Int,
-    val xInContent: Long,
+    val xInContent: Emu,
     val lineEndAffinity: CursorAffinity
 )

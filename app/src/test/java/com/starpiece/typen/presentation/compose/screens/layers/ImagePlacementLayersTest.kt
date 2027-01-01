@@ -1,7 +1,9 @@
 package com.starpiece.typen.presentation.compose.screens.layers
 
+import com.starpiece.typen.document.Emu
 import androidx.compose.ui.unit.IntSize
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.DocumentId
 import com.starpiece.typen.document.ElementId
@@ -72,8 +74,8 @@ class ImagePlacementLayersTest : BaseTest() {
         )
 
         assertThat(visiblePageRectsContentPx(viewportPages, dpi)).containsExactly(
-            RectPx(0f, 0f, 720f, 720f),
-            RectPx(180f, 720f + 4.251969f, 540f, 1_440f + 4.251969f)
+            RectPx(Px(0f), Px(0f), Px(720f), Px(720f)),
+            RectPx(Px(180f), Px(720f + 4.251969f), Px(540f), Px(1_440f + 4.251969f))
         ).inOrder()
     }
 
@@ -88,9 +90,9 @@ class ImagePlacementLayersTest : BaseTest() {
         val renderer = mockk<ImageRenderer>(relaxed = true)
         val mediaContext = RenderMediaContext(target = RenderTarget.Screen, dpi = dpi, bodies = TestBodies.store)
         // page-local (1,270,000, 2,540,000)-(2,540,000, 3,810,000) EMU = (100, 200)-(200, 300) px
-        val ghost = image(RectEMU(1_270_000L, 2_540_000L, 2_540_000L, 3_810_000L))
+        val ghost = image(RectEMU(Emu(1_270_000L), Emu(2_540_000L), Emu(2_540_000L), Emu(3_810_000L)))
 
-        drawPlacementGhost(canvas, ghost, PointPx(180f, 720f), mediaContext, renderer)
+        drawPlacementGhost(canvas, ghost, PointPx(Px(180f), Px(720f)), mediaContext, renderer)
 
         verifyOrder {
             canvas.save()
@@ -106,9 +108,9 @@ class ImagePlacementLayersTest : BaseTest() {
         val canvas = mockk<android.graphics.Canvas>(relaxed = true)
         val renderer = mockk<ImageRenderer>(relaxed = true)
         val mediaContext = RenderMediaContext(target = RenderTarget.Screen, dpi = dpi, bodies = TestBodies.store)
-        val ghost = image(RectEMU(0L, 0L, 12_700L, 12_700L))
+        val ghost = image(RectEMU(Emu(0L), Emu(0L), Emu(12_700L), Emu(12_700L)))
 
-        drawPlacementGhost(canvas, null, PointPx(0f, 0f), mediaContext, renderer)
+        drawPlacementGhost(canvas, null, PointPx(Px(0f), Px(0f)), mediaContext, renderer)
         drawPlacementGhost(canvas, ghost, null, mediaContext, renderer)
 
         verify(exactly = 0) { canvas.save() }
@@ -124,8 +126,8 @@ class ImagePlacementLayersTest : BaseTest() {
         return PermanentPage(
             id = PageId.generate(),
             pageSettings = PageSettings(
-                pageSize = PageSize(widthEmu = widthEmu, heightEmu = 9_144_000L),
-                margins = PageMargins(top = 914_400L, right = 914_400L, bottom = 914_400L, left = 914_400L)
+                pageSize = PageSize(widthEmu = Emu(widthEmu), heightEmu = Emu(9_144_000L)),
+                margins = PageMargins(top = Emu(914_400L), right = Emu(914_400L), bottom = Emu(914_400L), left = Emu(914_400L))
             ),
             overlays = emptyList(),
             flow = base.flow,

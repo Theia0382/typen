@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens.layers
 
+import com.starpiece.typen.document.Emu
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
@@ -70,6 +71,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import com.starpiece.typen.document.layout.domain.DefaultElementPagePlacement
 import com.starpiece.typen.document.layout.domain.crop.DefaultImageCropGeometry
+import com.starpiece.typen.document.Pt
 
 /**
  * 손가락 펜 켬의 손가락 판정 — 실 [EditorInputLayer] 에서 잉크는 down 에서 바로 그리고, slop 이내 150 ms 이하 손 뗌은 tap,
@@ -187,7 +189,7 @@ class FingerPenGestureRoutingTest : BaseTest() {
         every { editorViewModel.lastOutcome } returns
             MutableStateFlow<ExecutionOutcome>(ExecutionOutcome.WordSelected).asStateFlow()
         // 끝 focusRef 를 (200,300) px 에 둔다 — 핸들 원은 down 지점(300,300)에서 100 px 떨어져 hit 는 텍스트다.
-        val focusRef = PageAnchoredPoint(pageId, PointEMU(2_540_000L, 3_810_000L))
+        val focusRef = PageAnchoredPoint(pageId, PointEMU(Emu(2_540_000L), Emu(3_810_000L)))
         val fixture = host(
             fingerAsPen = true,
             document = document,
@@ -207,7 +209,7 @@ class FingerPenGestureRoutingTest : BaseTest() {
         verify(exactly = 1) { editorViewModel.dispatch(match { it is EditorCommand.SelectWordAt }) }
         verify(exactly = 1) {
             editorViewModel.dispatch(
-                EditorCommand.ExtendSelection(CursorTarget.Coordinate(pageId, PointEMU(2_667_000L, 3_810_000L)))
+                EditorCommand.ExtendSelection(CursorTarget.Coordinate(pageId, PointEMU(Emu(2_667_000L), Emu(3_810_000L))))
             )
         }
         verify(exactly = 1) { fixture.hw.withdrawLiveStroke() }
@@ -415,13 +417,13 @@ class FingerPenGestureRoutingTest : BaseTest() {
         }
         composeTestRule.waitForIdle()
 
-        verify(exactly = 1) { fixture.hw.eraseStrokeElementsAt(any(), 3_175_000L, 3_810_000L, any()) }
+        verify(exactly = 1) { fixture.hw.eraseStrokeElementsAt(any(), Emu(3_175_000L), Emu(3_810_000L), any()) }
         verify(exactly = 1) { fixture.hw.eraseStrokeElementsAt(any(), any(), any(), any()) }
         verify(exactly = 0) { fixture.editorViewModel.dispatch(match { it is EditorCommand.MoveCursor }) }
         // 손 뗌에서 재생한 지움 뒤에 문지르기 끝을 한 번 알린다 — 재생한 지움도 같은 한 단위다.
         verify(exactly = 1) { fixture.hw.endErasing() }
         verifyOrder {
-            fixture.hw.eraseStrokeElementsAt(any(), 3_175_000L, 3_810_000L, any())
+            fixture.hw.eraseStrokeElementsAt(any(), Emu(3_175_000L), Emu(3_810_000L), any())
             fixture.hw.endErasing()
         }
     }
@@ -475,7 +477,7 @@ class FingerPenGestureRoutingTest : BaseTest() {
         composeTestRule.waitForIdle()
     }
 
-    private fun eraser() = PenConfig(penType = PenType.ERASER, baseWidth = 10f)
+    private fun eraser() = PenConfig(penType = PenType.ERASER, baseWidth = Pt(10f))
 
     private fun pxToEmu(px: Float): Long = Math.round(px * 12_700.0)
 
@@ -485,7 +487,7 @@ class FingerPenGestureRoutingTest : BaseTest() {
             id = PageId.generate(),
             pageSettings = PageSettings(
                 pageSize = PageSize.A5,
-                margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+                margins = PageMargins(top = Emu(0L), right = Emu(0L), bottom = Emu(0L), left = Emu(0L))
             ),
             overlays = overlays,
             flow = base.flow,
@@ -507,10 +509,10 @@ class FingerPenGestureRoutingTest : BaseTest() {
 
     private fun shapeAt(left: Long, top: Long, right: Long, bottom: Long): ShapeElement = ShapeElement(
         id = ElementId.generate(),
-        bounds = RectEMU(left, top, right, bottom),
+        bounds = RectEMU(Emu(left), Emu(top), Emu(right), Emu(bottom)),
         zOrder = 0,
         shapeType = ShapeType.RECTANGLE,
-        geometry = ShapeGeometry(vertices = listOf(PointEMU(left, top), PointEMU(right, bottom))),
+        geometry = ShapeGeometry(vertices = listOf(PointEMU(Emu(left), Emu(top)), PointEMU(Emu(right), Emu(bottom)))),
         style = ShapeStyle.DEFAULT,
         transform = ElementTransform.IDENTITY
     )
@@ -522,17 +524,17 @@ class FingerPenGestureRoutingTest : BaseTest() {
             ElementTransformController(editorViewModel, ImageElementRebuilder(), ImageElement::class, DefaultElementPagePlacement(), DefaultImageCropGeometry(), scope)
         return ElementControllerSet(shapeController, imageController, hitTestOverlay = { _, point, _ ->
             shape.takeIf {
-                point.x in pxToEmu(200f)..pxToEmu(300f) && point.y in pxToEmu(250f)..pxToEmu(350f)
+                point.x.value in pxToEmu(200f)..pxToEmu(300f) && point.y.value in pxToEmu(250f)..pxToEmu(350f)
             }
         })
     }
 
     // 끝 핸들 원 중심 (300,300) — 시각 anchor (287.5, 287.5), focusRef (280, 290). start 는 멀리.
     private fun endHandleAnchors(pageId: PageId): SelectionHandleAnchors = SelectionHandleAnchors(
-        start = PageAnchoredPoint(pageId, PointEMU(0L, 0L)),
-        end = PageAnchoredPoint(pageId, PointEMU(pxToEmu(287.5f), pxToEmu(287.5f))),
-        startFocusRef = PageAnchoredPoint(pageId, PointEMU(0L, 0L)),
-        endFocusRef = PageAnchoredPoint(pageId, PointEMU(pxToEmu(280f), pxToEmu(290f)))
+        start = PageAnchoredPoint(pageId, PointEMU(Emu(0L), Emu(0L))),
+        end = PageAnchoredPoint(pageId, PointEMU(Emu(pxToEmu(287.5f)), Emu(pxToEmu(287.5f)))),
+        startFocusRef = PageAnchoredPoint(pageId, PointEMU(Emu(0L), Emu(0L))),
+        endFocusRef = PageAnchoredPoint(pageId, PointEMU(Emu(pxToEmu(280f)), Emu(pxToEmu(290f))))
     )
 
     private fun host(

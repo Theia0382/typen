@@ -1,5 +1,7 @@
 package com.starpiece.typen.presentation.library.thumbnail
 
+import com.starpiece.typen.document.Emu
+import com.starpiece.typen.document.Pt
 import com.starpiece.typen.document.model.domain.testing.createPermanentPage
 import com.starpiece.typen.document.layout.domain.testing.TestFormulaFonts
 import com.starpiece.typen.core.rendering.assembly.RenderStackAssembler
@@ -56,19 +58,19 @@ class ThumbnailFirstPageReadTest : BaseTest() {
         val serializer = testTypenSerializer()
         val bodies = MemoryBodyStore()
         fun strokeOf(id: String, points: List<StrokePoint>): StrokeElement {
-            val bounds = RectEMU(points.minOf { it.x }, points.minOf { it.y }, points.maxOf { it.x } + 1, points.maxOf { it.y } + 1)
+            val bounds = RectEMU(Emu(points.minOf { it.x.value }), Emu(points.minOf { it.y.value }), Emu(points.maxOf { it.x.value } + 1), Emu(points.maxOf { it.y.value } + 1))
             val body = StrokeBody.fromAbsolute(points, StrokeElement.originOf(bounds))
             val key = BodyKey.newStroke()
             bodies.pin(key, body)
-            return StrokeElement(ElementId(id), bounds, 2, PenType.PEN, 0xFF000000.toInt(), 3f, key, ArrayStrokeLod.of(body))
+            return StrokeElement(ElementId(id), bounds, 2, PenType.PEN, 0xFF000000.toInt(), Pt(3f), key, ArrayStrokeLod.of(body))
         }
         val photo = BodyKey.newMedia(MediaFormat.JPEG).also { bodies.pin(it, MediaBody(MediaBytes(byteArrayOf(1, 2, 3, 4)))) }
-        val pageA = page(createPermanentPage("a"), listOf(strokeOf("a", listOf(StrokePoint(1_000, 2_000, 0.5f, 0), StrokePoint(90_000, 80_000, 0.5f, 8)))))
+        val pageA = page(createPermanentPage("a"), listOf(strokeOf("a", listOf(StrokePoint(Emu(1_000), Emu(2_000), 0.5f, 0), StrokePoint(Emu(90_000), Emu(80_000), 0.5f, 8)))))
         val pageB = page(
             createPermanentPage("b"),
             listOf(
-                strokeOf("b", listOf(StrokePoint(5_000, 5_000, 0.5f, 0), StrokePoint(6_000, 7_000, 0.5f, 8))),
-                ImageElement(ElementId("photo"), RectEMU(0, 0, 1_000, 1_000), 1, photo, "image/jpeg", ImageLod.Undecodable),
+                strokeOf("b", listOf(StrokePoint(Emu(5_000), Emu(5_000), 0.5f, 0), StrokePoint(Emu(6_000), Emu(7_000), 0.5f, 8))),
+                ImageElement(ElementId("photo"), RectEMU(Emu(0), Emu(0), Emu(1_000), Emu(1_000)), 1, photo, "image/jpeg", ImageLod.Undecodable),
             ),
         )
         val file = File(context.cacheDir, "thumbnail-first-page.typen")

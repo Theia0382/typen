@@ -1,5 +1,6 @@
 package com.starpiece.typen.core.rendering.image.rendering
 
+import com.starpiece.typen.document.Emu
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -33,6 +34,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
 import kotlin.math.abs
 import com.starpiece.typen.document.layout.domain.crop.DefaultImageCropGeometry
+import com.starpiece.typen.document.Px
 
 /**
  * [ImageRendererImpl] crop 그리기의 화소 결과 — committed 렌더(crop rect 가 source 에 대해 돈 crop · crop rect clip)와 crop 미리보기(두 단계 dim ·
@@ -63,14 +65,14 @@ class ImageRendererImplCropPixelTest : BaseTest() {
     private val dpi = 160f
     private val shift = 50
 
-    private val cropRect = RectEMU(228_600L, 228_600L, 685_800L, 685_800L)
+    private val cropRect = RectEMU(Emu(228_600L), Emu(228_600L), Emu(685_800L), Emu(685_800L))
 
     private val chrome = ResolvedCropChrome(
-        outlineStrokeWidthPx = 1.5f,
-        markLengthPx = 16f,
-        edgeMarkLengthPx = 28f,
-        markThicknessPx = 3f,
-        markBackdropRadiusPx = 14f
+        outlineStrokeWidthPx = Px(1.5f),
+        markLengthPx = Px(16f),
+        edgeMarkLengthPx = Px(28f),
+        markThicknessPx = Px(3f),
+        markBackdropRadiusPx = Px(14f)
     )
 
     private fun solidBitmap(color: Int, width: Int = 100, height: Int = 100): Bitmap =
@@ -224,7 +226,7 @@ class ImageRendererImplCropPixelTest : BaseTest() {
     fun `미리보기 — 끄는 동안 회전 핸들은 grab 반지름 자리이고 element 회전을 따라 돈다`() {
         // crop rect 를 90° 돌린 element(회전 90) — grab 반높이 40 px + 오프셋 40 px = 반지름 80 의 로컬 자리 (80, 0) 이 element
         // 변환으로 시계 방향 90° → 중심 (80, 80) 의 오른쪽 (160, 80).
-        val drag = CropRotationDrag(grabHalfHeightEmu = 228_600L)
+        val drag = CropRotationDrag(grabHalfHeightEmu = Emu(228_600L))
         val bitmap = preview(element(cropRect, ImageCrop(0.25f, 0.25f, 0.75f, 0.75f), rotation = 90f), solidBitmap(Color.RED), drag)
 
         assertRgb("돈 자리", bitmap, 160, 80, 255, 255, 255)

@@ -2,7 +2,7 @@ package com.starpiece.typen.core.rendering.util
 
 import android.graphics.Canvas
 import android.graphics.Matrix
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.ElementTransform
 import com.starpiece.typen.document.RectEMU
 
@@ -60,12 +60,10 @@ object CanvasTransformHelper {
         val hasTransform = !transform.isIdentity()
         if (hasTransform) {
             canvas.save()
-            // emuToPixel(Long) 시그니처와 RectEMU.centerX/Y(Long) 동형 호출.
-            val pivotX = CoordinateSystem.emuToPixel(boundsEMU.centerX, dpi)
-            val pivotY = CoordinateSystem.emuToPixel(boundsEMU.centerY, dpi)
-            // ElementTransform.offsetX/Y(Long) 동형 호출.
-            val offsetX = CoordinateSystem.emuToPixel(transform.offsetX, dpi)
-            val offsetY = CoordinateSystem.emuToPixel(transform.offsetY, dpi)
+            val pivotX = boundsEMU.centerX.toPx(dpi).value
+            val pivotY = boundsEMU.centerY.toPx(dpi).value
+            val offsetX = transform.offsetX.toPx(dpi).value
+            val offsetY = transform.offsetY.toPx(dpi).value
             canvas.translate(offsetX, offsetY)
             if (transform.rotation != 0f) {
                 canvas.rotate(transform.rotation, pivotX, pivotY)
@@ -96,11 +94,11 @@ object CanvasTransformHelper {
     fun elementMatrix(transform: ElementTransform, boundsEMU: RectEMU, dpi: Float, out: Matrix): Matrix {
         out.reset()
         if (transform.isIdentity()) return out
-        val pivotX = CoordinateSystem.emuToPixel(boundsEMU.centerX, dpi)
-        val pivotY = CoordinateSystem.emuToPixel(boundsEMU.centerY, dpi)
+        val pivotX = boundsEMU.centerX.toPx(dpi).value
+        val pivotY = boundsEMU.centerY.toPx(dpi).value
         out.setTranslate(
-            CoordinateSystem.emuToPixel(transform.offsetX, dpi),
-            CoordinateSystem.emuToPixel(transform.offsetY, dpi)
+            transform.offsetX.toPx(dpi).value,
+            transform.offsetY.toPx(dpi).value
         )
         if (transform.rotation != 0f) out.preRotate(transform.rotation, pivotX, pivotY)
         if (transform.scaleX != 1f || transform.scaleY != 1f) {

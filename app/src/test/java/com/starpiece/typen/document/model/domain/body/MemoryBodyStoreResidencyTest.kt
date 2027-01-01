@@ -1,5 +1,6 @@
 package com.starpiece.typen.document.model.domain.body
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.MediaFormat
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.StrokePoint
@@ -21,7 +22,7 @@ class MemoryBodyStoreResidencyTest {
     private val media = BodyKey.newMedia(MediaFormat.PNG)
 
     init {
-        store.pin(stroke, StrokeBody(listOf(StrokePoint(0, 0, 0.5f, 0), StrokePoint(1, 1, 0.5f, 1), StrokePoint(2, 2, 0.5f, 2))))
+        store.pin(stroke, StrokeBody(listOf(StrokePoint(Emu(0), Emu(0), 0.5f, 0), StrokePoint(Emu(1), Emu(1), 0.5f, 1), StrokePoint(Emu(2), Emu(2), 0.5f, 2))))
         store.pin(media, MediaBody(MediaBytes(byteArrayOf(1, 2, 3, 4, 5, 6, 7))))
     }
 

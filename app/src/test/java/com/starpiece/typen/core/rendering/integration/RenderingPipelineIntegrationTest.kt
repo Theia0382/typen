@@ -2,6 +2,7 @@ package com.starpiece.typen.core.rendering.integration
 
 import android.graphics.Canvas
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.model.FlowRange
 import com.starpiece.typen.document.model.Page
 import com.starpiece.typen.document.model.PermanentPage
@@ -287,7 +288,7 @@ class RenderingPipelineIntegrationTest : BaseTest() {
     fun rpiIntg5_dirtyRectCulling_paragraphAndOverlay_skipped() {
         val stroke = RenderingFixtures.buildStrokeOverlay(
             zOrder = 0,
-            bounds = RectEMU(left = 0, top = 0, right = 100_000, bottom = 100_000)
+            bounds = RectEMU(left = Emu(0), top = Emu(0), right = Emu(100_000), bottom = Emu(100_000))
         )
         val document = RenderingFixtures.buildSinglePagePermanentDocument(
             paragraphTexts = listOf("para"),
@@ -309,10 +310,10 @@ class RenderingPipelineIntegrationTest : BaseTest() {
 
         // dirtyRect 가 멀리 떨어진 영역 — paragraph / overlay 모두 미교차.
         val farDirtyRect = RectEMU(
-            left = 100_000_000,
-            top = 100_000_000,
-            right = 200_000_000,
-            bottom = 200_000_000
+            left = Emu(100_000_000),
+            top = Emu(100_000_000),
+            right = Emu(200_000_000),
+            bottom = Emu(200_000_000)
         )
         pageRenderer.render(canvas, document, document.pages.first(),
             RenderingFixtures.makeMediaContext(dirtyRect = farDirtyRect))

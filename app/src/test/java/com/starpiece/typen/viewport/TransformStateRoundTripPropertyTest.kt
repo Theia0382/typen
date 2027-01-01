@@ -2,6 +2,7 @@ package com.starpiece.typen.viewport
 
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
+import com.starpiece.typen.document.Px
 import org.junit.Test
 
 /**
@@ -55,7 +56,7 @@ class TransformStateRoundTripPropertyTest {
     @Test
     fun `round-trips screen with zoom (4-arg direct)`() {
         assertScreenRoundTrip(
-            state = TransformState(scale = 2.0f, offsetX = 0f, offsetY = 0f),
+            state = TransformState(scale = 2.0f, offsetX = Px(0f), offsetY = Px(0f)),
             screenX = 500f, screenY = 300f,
             pivotX = 0f, pivotY = 0f
         )
@@ -64,7 +65,7 @@ class TransformStateRoundTripPropertyTest {
     @Test
     fun `round-trips screen with pan (4-arg direct)`() {
         assertScreenRoundTrip(
-            state = TransformState(scale = 1.0f, offsetX = 100f, offsetY = 200f),
+            state = TransformState(scale = 1.0f, offsetX = Px(100f), offsetY = Px(200f)),
             screenX = 500f, screenY = 300f,
             pivotX = 0f, pivotY = 0f
         )
@@ -73,7 +74,7 @@ class TransformStateRoundTripPropertyTest {
     @Test
     fun `round-trips screen with zoom and pan (4-arg direct)`() {
         assertScreenRoundTrip(
-            state = TransformState(scale = 2.0f, offsetX = 100f, offsetY = 50f),
+            state = TransformState(scale = 2.0f, offsetX = Px(100f), offsetY = Px(50f)),
             screenX = 500f, screenY = 300f,
             pivotX = 0f, pivotY = 0f
         )
@@ -113,7 +114,7 @@ class TransformStateRoundTripPropertyTest {
             val py = viewportH / 2f
             for (scale in scales) {
                 for (off in offsets) {
-                    val state = TransformState(scale = scale, offsetX = off[0], offsetY = off[1])
+                    val state = TransformState(scale = scale, offsetX = Px(off[0]), offsetY = Px(off[1]))
                     // strict-interior content anchor — viewport 가시 영역 내부 (0 < c < content).
                     // content anchor 를 offset + 가시 영역 분수 위치로 잡아 항상 화면 안에 든다.
                     val visibleW = viewportW / scale
@@ -126,16 +127,16 @@ class TransformStateRoundTripPropertyTest {
 
                             // content → screen → content == content (production 직접 호출).
                             val (screenX, screenY) =
-                                state.contentToScreen(contentX, contentY, px, py)
+                                state.contentToScreen(Px(contentX), Px(contentY), Px(px), Px(py))
                             val (recoveredX, recoveredY) =
-                                state.screenToContent(screenX, screenY, px, py)
+                                state.screenToContent(screenX, screenY, Px(px), Px(py))
 
                             val tol = baseTolerance / scale
                             val ctx = "(vp=${viewportW}x$viewportH scale=$scale off=${off[0]},${off[1]} fx=$fx fy=$fy)"
                             assertWithMessage("content→screen→content X identity $ctx")
-                                .that(recoveredX).isWithin(tol).of(contentX)
+                                .that(recoveredX.value).isWithin(tol).of(contentX)
                             assertWithMessage("content→screen→content Y identity $ctx")
-                                .that(recoveredY).isWithin(tol).of(contentY)
+                                .that(recoveredY.value).isWithin(tol).of(contentY)
                         }
                     }
                 }
@@ -167,7 +168,7 @@ class TransformStateRoundTripPropertyTest {
             val py = viewportH / 2f
             for (scale in scales) {
                 for (off in offsets) {
-                    val state = TransformState(scale = scale, offsetX = off[0], offsetY = off[1])
+                    val state = TransformState(scale = scale, offsetX = Px(off[0]), offsetY = Px(off[1]))
                     val screenFractions = floatArrayOf(0.13f, 0.5f, 0.87f)
                     for (fx in screenFractions) {
                         for (fy in screenFractions) {
@@ -177,17 +178,17 @@ class TransformStateRoundTripPropertyTest {
 
                             // screen → content → screen == screen (production 직접 호출).
                             val (contentX, contentY) =
-                                state.screenToContent(screenX, screenY, px, py)
+                                state.screenToContent(Px(screenX), Px(screenY), Px(px), Px(py))
                             val (recoveredX, recoveredY) =
-                                state.contentToScreen(contentX, contentY, px, py)
+                                state.contentToScreen(contentX, contentY, Px(px), Px(py))
 
                             // 역방향 forward 누적 오차 — content px 가 *scale 로 합성되므로
                             // tolerance 는 scale 무관 base 로 충분(content 측 /scale 확대 없음).
                             val ctx = "(vp=${viewportW}x$viewportH scale=$scale off=${off[0]},${off[1]} fx=$fx fy=$fy)"
                             assertWithMessage("screen→content→screen X identity $ctx")
-                                .that(recoveredX).isWithin(baseTolerance).of(screenX)
+                                .that(recoveredX.value).isWithin(baseTolerance).of(screenX)
                             assertWithMessage("screen→content→screen Y identity $ctx")
-                                .that(recoveredY).isWithin(baseTolerance).of(screenY)
+                                .that(recoveredY.value).isWithin(baseTolerance).of(screenY)
                         }
                     }
                 }
@@ -209,10 +210,10 @@ class TransformStateRoundTripPropertyTest {
         pivotX: Float,
         pivotY: Float
     ) {
-        val (contentX, contentY) = state.screenToContent(screenX, screenY, pivotX, pivotY)
-        val (recoveredX, recoveredY) = state.contentToScreen(contentX, contentY, pivotX, pivotY)
-        assertThat(recoveredX).isWithin(baseTolerance).of(screenX)
-        assertThat(recoveredY).isWithin(baseTolerance).of(screenY)
+        val (contentX, contentY) = state.screenToContent(Px(screenX), Px(screenY), Px(pivotX), Px(pivotY))
+        val (recoveredX, recoveredY) = state.contentToScreen(contentX, contentY, Px(pivotX), Px(pivotY))
+        assertThat(recoveredX.value).isWithin(baseTolerance).of(screenX)
+        assertThat(recoveredY.value).isWithin(baseTolerance).of(screenY)
     }
 
     companion object {

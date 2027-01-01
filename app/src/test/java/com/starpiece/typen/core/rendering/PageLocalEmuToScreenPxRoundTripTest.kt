@@ -2,6 +2,7 @@ package com.starpiece.typen.core.rendering
 
 import androidx.compose.ui.unit.IntSize
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.DocumentId
 import com.starpiece.typen.document.ElementId
@@ -22,7 +23,7 @@ import com.starpiece.typen.document.TextFormat
 import com.starpiece.typen.viewport.PageFlowAxis
 import com.starpiece.typen.viewport.TransformState
 import com.starpiece.typen.core.testing.BaseTest
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.ElementTransform
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.RectEMU
@@ -51,7 +52,7 @@ class PageLocalEmuToScreenPxRoundTripTest : BaseTest() {
 
     private lateinit var viewportManager: ViewportManagerImpl
 
-    private val dpi = CoordinateSystem.DEFAULT_DPI
+    private val dpi = Px.DEFAULT_DPI
 
     @Before
     fun setup() {
@@ -68,7 +69,7 @@ class PageLocalEmuToScreenPxRoundTripTest : BaseTest() {
      */
     @Test
     fun `pageLocalEmuToScreenPx round-trips strict-interior anchor at scale 1`() {
-        assertRoundTrip(scale = 1.0f, anchor = PointEMU(2_000_000L, 4_000_000L))
+        assertRoundTrip(scale = 1.0f, anchor = PointEMU(Emu(2_000_000L), Emu(4_000_000L)))
     }
 
     /**
@@ -77,12 +78,12 @@ class PageLocalEmuToScreenPxRoundTripTest : BaseTest() {
      */
     @Test
     fun `pageLocalEmuToScreenPx round-trips strict-interior anchor at scale below 1 with active pivot`() {
-        assertRoundTrip(scale = 0.42f, anchor = PointEMU(2_000_000L, 4_000_000L))
+        assertRoundTrip(scale = 0.42f, anchor = PointEMU(Emu(2_000_000L), Emu(4_000_000L)))
     }
 
     @Test
     fun `pageLocalEmuToScreenPx round-trips strict-interior anchor at scale above 1 with active pivot`() {
-        assertRoundTrip(scale = 2.0f, anchor = PointEMU(3_000_000L, 6_000_000L))
+        assertRoundTrip(scale = 2.0f, anchor = PointEMU(Emu(3_000_000L), Emu(6_000_000L)))
     }
 
     /**
@@ -97,8 +98,8 @@ class PageLocalEmuToScreenPxRoundTripTest : BaseTest() {
 
         val viewportSize = IntSize(width = 2330, height = 1494)
         val pivot = ViewportPivot.center(viewportSize)
-        val state = TransformState(scale = 0.5f, offsetX = -7.52f, offsetY = 890.01f)
-        val anchor = PointEMU(2_000_000L, 4_000_000L)
+        val state = TransformState(scale = 0.5f, offsetX = Px(-7.52f), offsetY = Px(890.01f))
+        val anchor = PointEMU(Emu(2_000_000L), Emu(4_000_000L))
 
         val screen = viewportManager.pageLocalEmuToScreenPx(
             document = document,
@@ -106,25 +107,25 @@ class PageLocalEmuToScreenPxRoundTripTest : BaseTest() {
             anchor = anchor,
             dpi = dpi,
             transformStateProvider = { state },
-            transformOriginScreenXProvider = { pivot.x },
-            transformOriginScreenYProvider = { pivot.y }
+            transformOriginScreenXProvider = { Px(pivot.x) },
+            transformOriginScreenYProvider = { Px(pivot.y) }
         )
         assertThat(screen).isNotNull()
 
         val recovered = viewportManager.screenPixelToPageLocalEMU(
             document = document,
-            screenX = screen!!.x,
-            screenY = screen.y,
+            screenX = Px(screen!!.x),
+            screenY = Px(screen.y),
             dpi = dpi,
             transformStateProvider = { state },
-            transformOriginScreenXProvider = { pivot.x },
-            transformOriginScreenYProvider = { pivot.y }
+            transformOriginScreenXProvider = { Px(pivot.x) },
+            transformOriginScreenYProvider = { Px(pivot.y) }
         )
         assertThat(recovered).isNotNull()
         assertThat(recovered!!.pageId).isEqualTo(document.pages[1].id)
         val tol = (6000f / state.scale).toLong()
-        assertThat(kotlin.math.abs(recovered.point.x - anchor.x)).isAtMost(tol)
-        assertThat(kotlin.math.abs(recovered.point.y - anchor.y)).isAtMost(tol)
+        assertThat(kotlin.math.abs((recovered.point.x - anchor.x).value)).isAtMost(tol)
+        assertThat(kotlin.math.abs((recovered.point.y - anchor.y).value)).isAtMost(tol)
     }
 
     /**
@@ -140,11 +141,11 @@ class PageLocalEmuToScreenPxRoundTripTest : BaseTest() {
         val result = viewportManager.pageLocalEmuToScreenPx(
             document = document,
             elementId = ElementId.generate(), // 미존재 id
-            anchor = PointEMU(1_000_000L, 1_000_000L),
+            anchor = PointEMU(Emu(1_000_000L), Emu(1_000_000L)),
             dpi = dpi,
             transformStateProvider = { TransformState.IDENTITY },
-            transformOriginScreenXProvider = { pivot.x },
-            transformOriginScreenYProvider = { pivot.y }
+            transformOriginScreenXProvider = { Px(pivot.x) },
+            transformOriginScreenYProvider = { Px(pivot.y) }
         )
 
         assertThat(result).isNull()
@@ -164,7 +165,7 @@ class PageLocalEmuToScreenPxRoundTripTest : BaseTest() {
         val result = viewportManager.pageLocalEmuToScreenPx(
             document = emptyDocument,
             elementId = ElementId.generate(),
-            anchor = PointEMU(1_000_000L, 1_000_000L),
+            anchor = PointEMU(Emu(1_000_000L), Emu(1_000_000L)),
             dpi = dpi
         )
 
@@ -190,8 +191,8 @@ class PageLocalEmuToScreenPxRoundTripTest : BaseTest() {
 
         val document = twoPagePlainDocument()
         val secondPageId = document.pages[1].id
-        val state = TransformState(scale = 1.0f, offsetX = 0f, offsetY = 0f)
-        val anchor = PointEMU(2_000_000L, 4_000_000L)
+        val state = TransformState(scale = 1.0f, offsetX = Px(0f), offsetY = Px(0f))
+        val anchor = PointEMU(Emu(2_000_000L), Emu(4_000_000L))
 
         val screen = viewportManager.pageLocalEmuToScreenPx(
             document = document,
@@ -199,14 +200,14 @@ class PageLocalEmuToScreenPxRoundTripTest : BaseTest() {
             anchor = anchor,
             dpi = dpi,
             transformStateProvider = { state },
-            transformOriginScreenXProvider = { 1165f },
-            transformOriginScreenYProvider = { 747f }
+            transformOriginScreenXProvider = { Px(1165f) },
+            transformOriginScreenYProvider = { Px(747f) }
         )
 
         assertThat(screen).isNotNull()
-        // 리터럴 산출: cumulativeTop = emuToPixel(A4 heightEmu 10_692_000, 160) ≈ 1870.86609px
-        // (page1 높이) + 페이지 사이 간격 54,000 / 5,715 = 9.448819px = 1880.31491px, localPixelX = emuToPixel(2_000_000, 160) ≈ 349.95624px,
-        // localPixelY = emuToPixel(4_000_000, 160) ≈ 699.91248px. scale=1·offset=0 이라
+        // 리터럴 산출: cumulativeTop = toPx(A4 heightEmu 10_692_000, 160) ≈ 1870.86609px
+        // (page1 높이) + 페이지 사이 간격 54,000 / 5,715 = 9.448819px = 1880.31491px, localPixelX = toPx(2_000_000, 160) ≈ 349.95624px,
+        // localPixelY = toPx(4_000_000, 160) ≈ 699.91248px. scale=1·offset=0 이라
         // screenX = localPixelX, screenY = localPixelY + cumulativeTop.
         assertThat(screen!!.x).isWithin(0.01f).of(349.95624f)
         assertThat(screen.y).isWithin(0.01f).of(2570.77856f + 9.448819f)
@@ -218,8 +219,8 @@ class PageLocalEmuToScreenPxRoundTripTest : BaseTest() {
             anchor = anchor,
             dpi = dpi,
             transformStateProvider = { state },
-            transformOriginScreenXProvider = { 0f },
-            transformOriginScreenYProvider = { 0f }
+            transformOriginScreenXProvider = { Px(0f) },
+            transformOriginScreenYProvider = { Px(0f) }
         )
         assertThat(screenWithZeroPivot).isNotNull()
         assertThat(screenWithZeroPivot!!.x).isEqualTo(screen.x)
@@ -236,8 +237,8 @@ class PageLocalEmuToScreenPxRoundTripTest : BaseTest() {
         val secondPageId = document.pages[1].id
         val viewportSize = IntSize(width = 2330, height = 1494)
         val pivot = ViewportPivot.center(viewportSize)
-        val state = TransformState(scale = 0.5f, offsetX = -7.52f, offsetY = 890.01f)
-        val anchor = PointEMU(2_000_000L, 4_000_000L)
+        val state = TransformState(scale = 0.5f, offsetX = Px(-7.52f), offsetY = Px(890.01f))
+        val anchor = PointEMU(Emu(2_000_000L), Emu(4_000_000L))
 
         val screen = viewportManager.pageLocalEmuToScreenPx(
             document = document,
@@ -245,25 +246,25 @@ class PageLocalEmuToScreenPxRoundTripTest : BaseTest() {
             anchor = anchor,
             dpi = dpi,
             transformStateProvider = { state },
-            transformOriginScreenXProvider = { pivot.x },
-            transformOriginScreenYProvider = { pivot.y }
+            transformOriginScreenXProvider = { Px(pivot.x) },
+            transformOriginScreenYProvider = { Px(pivot.y) }
         )
         assertThat(screen).isNotNull()
 
         val recovered = viewportManager.screenPixelToPageLocalEMU(
             document = document,
-            screenX = screen!!.x,
-            screenY = screen.y,
+            screenX = Px(screen!!.x),
+            screenY = Px(screen.y),
             dpi = dpi,
             transformStateProvider = { state },
-            transformOriginScreenXProvider = { pivot.x },
-            transformOriginScreenYProvider = { pivot.y }
+            transformOriginScreenXProvider = { Px(pivot.x) },
+            transformOriginScreenYProvider = { Px(pivot.y) }
         )
         assertThat(recovered).isNotNull()
         assertThat(recovered!!.pageId).isEqualTo(secondPageId)
         val tol = (6000f / state.scale).toLong()
-        assertThat(kotlin.math.abs(recovered.point.x - anchor.x)).isAtMost(tol)
-        assertThat(kotlin.math.abs(recovered.point.y - anchor.y)).isAtMost(tol)
+        assertThat(kotlin.math.abs((recovered.point.x - anchor.x).value)).isAtMost(tol)
+        assertThat(kotlin.math.abs((recovered.point.y - anchor.y).value)).isAtMost(tol)
     }
 
     /**
@@ -279,8 +280,8 @@ class PageLocalEmuToScreenPxRoundTripTest : BaseTest() {
         val secondPageId = document.pages[1].id
         val viewportSize = IntSize(width = 2330, height = 1494)
         val pivot = ViewportPivot.center(viewportSize)
-        val state = TransformState(scale = 0.5f, offsetX = -7.52f, offsetY = 890.01f)
-        val anchor = PointEMU(2_000_000L, 4_000_000L)
+        val state = TransformState(scale = 0.5f, offsetX = Px(-7.52f), offsetY = Px(890.01f))
+        val anchor = PointEMU(Emu(2_000_000L), Emu(4_000_000L))
 
         val viaElementId = viewportManager.pageLocalEmuToScreenPx(
             document = document,
@@ -288,8 +289,8 @@ class PageLocalEmuToScreenPxRoundTripTest : BaseTest() {
             anchor = anchor,
             dpi = dpi,
             transformStateProvider = { state },
-            transformOriginScreenXProvider = { pivot.x },
-            transformOriginScreenYProvider = { pivot.y }
+            transformOriginScreenXProvider = { Px(pivot.x) },
+            transformOriginScreenYProvider = { Px(pivot.y) }
         )
         val viaPageId = viewportManager.pageLocalEmuToScreenPx(
             document = document,
@@ -297,8 +298,8 @@ class PageLocalEmuToScreenPxRoundTripTest : BaseTest() {
             anchor = anchor,
             dpi = dpi,
             transformStateProvider = { state },
-            transformOriginScreenXProvider = { pivot.x },
-            transformOriginScreenYProvider = { pivot.y }
+            transformOriginScreenXProvider = { Px(pivot.x) },
+            transformOriginScreenYProvider = { Px(pivot.y) }
         )
 
         assertThat(viaElementId).isNotNull()
@@ -318,7 +319,7 @@ class PageLocalEmuToScreenPxRoundTripTest : BaseTest() {
         val result = viewportManager.pageLocalEmuToScreenPx(
             document = document,
             pageId = PageId.generate(),
-            anchor = PointEMU(1_000_000L, 1_000_000L),
+            anchor = PointEMU(Emu(1_000_000L), Emu(1_000_000L)),
             dpi = dpi
         )
 
@@ -338,14 +339,14 @@ class PageLocalEmuToScreenPxRoundTripTest : BaseTest() {
 
         // page 내부 strict-interior 전제 봉인 (inverse clamp 정의역 외 배제).
         val pageSize = document.pages.first().pageSettings.pageSize
-        assertThat(anchor.x).isGreaterThan(0L)
-        assertThat(anchor.x).isLessThan(pageSize.widthEmu)
-        assertThat(anchor.y).isGreaterThan(0L)
-        assertThat(anchor.y).isLessThan(pageSize.heightEmu)
+        assertThat(anchor.x.value).isGreaterThan(0L)
+        assertThat(anchor.x.value).isLessThan(pageSize.widthEmu.value)
+        assertThat(anchor.y.value).isGreaterThan(0L)
+        assertThat(anchor.y.value).isLessThan(pageSize.heightEmu.value)
 
         val viewportSize = IntSize(width = 2330, height = 1494)
         val pivot = ViewportPivot.center(viewportSize)
-        val state = TransformState(scale = scale, offsetX = -7.52f, offsetY = 890.01f)
+        val state = TransformState(scale = scale, offsetX = Px(-7.52f), offsetY = Px(890.01f))
 
         val screen = viewportManager.pageLocalEmuToScreenPx(
             document = document,
@@ -353,33 +354,33 @@ class PageLocalEmuToScreenPxRoundTripTest : BaseTest() {
             anchor = anchor,
             dpi = dpi,
             transformStateProvider = { state },
-            transformOriginScreenXProvider = { pivot.x },
-            transformOriginScreenYProvider = { pivot.y }
+            transformOriginScreenXProvider = { Px(pivot.x) },
+            transformOriginScreenYProvider = { Px(pivot.y) }
         )
         assertThat(screen).isNotNull()
 
         val recovered = viewportManager.screenPixelToPageLocalEMU(
             document = document,
-            screenX = screen!!.x,
-            screenY = screen.y,
+            screenX = Px(screen!!.x),
+            screenY = Px(screen.y),
             dpi = dpi,
             transformStateProvider = { state },
-            transformOriginScreenXProvider = { pivot.x },
-            transformOriginScreenYProvider = { pivot.y }
+            transformOriginScreenXProvider = { Px(pivot.x) },
+            transformOriginScreenYProvider = { Px(pivot.y) }
         )
         assertThat(recovered).isNotNull()
         assertThat(recovered!!.pageId).isEqualTo(document.pages.first().id)
 
-        // pixelToEMU 버림 + Float round-trip 허용 오차 (저배율일수록 확대 — scale 의존 tolerance).
+        // Px.toEmu 버림 + Float round-trip 허용 오차 (저배율일수록 확대 — scale 의존 tolerance).
         val tol = (6000f / scale).toLong()
-        assertThat(kotlin.math.abs(recovered.point.x - anchor.x)).isAtMost(tol)
-        assertThat(kotlin.math.abs(recovered.point.y - anchor.y)).isAtMost(tol)
+        assertThat(kotlin.math.abs((recovered.point.x - anchor.x).value)).isAtMost(tol)
+        assertThat(kotlin.math.abs((recovered.point.y - anchor.y).value)).isAtMost(tol)
     }
 
     private fun imageOverlay(id: ElementId): ImageElement =
         testImage(
             id = id,
-            bounds = RectEMU(0L, 0L, 1_000_000L, 1_000_000L),
+            bounds = RectEMU(Emu(0L), Emu(0L), Emu(1_000_000L), Emu(1_000_000L)),
             zOrder = 0,
             media = testMedia("media/img-test.png"),
             mimeType = "image/png",

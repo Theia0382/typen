@@ -1,6 +1,7 @@
 package com.starpiece.typen.application.viewmodel
 
 import com.starpiece.typen.document.ElementTransform
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.document.model.Document
@@ -97,8 +98,8 @@ class ShapeViewModelCommitOwnerTest : BaseTest() {
             shapeEngine.buildShape(any(), any(), any(), any())
         } returns builtElement
 
-        shapeViewModel.startDrawing(ownerPageId, PointEMU(0L, 0L))
-        shapeViewModel.updateDrawing(PointEMU(200_000L, 200_000L))
+        shapeViewModel.startDrawing(ownerPageId, PointEMU(Emu(0L), Emu(0L)))
+        shapeViewModel.updateDrawing(PointEMU(Emu(200_000L), Emu(200_000L)))
 
         val captured = slot<EditorCommand.AddOverlay>()
         every { editorViewModel.dispatch(capture(captured)) } returns Unit
@@ -127,12 +128,12 @@ class ShapeViewModelCommitOwnerTest : BaseTest() {
             captured.add(firstArg<EditorCommand.AddOverlay>())
         }
 
-        shapeViewModel.startDrawing(firstOwner, PointEMU(0L, 0L))
-        shapeViewModel.updateDrawing(PointEMU(200_000L, 200_000L))
+        shapeViewModel.startDrawing(firstOwner, PointEMU(Emu(0L), Emu(0L)))
+        shapeViewModel.updateDrawing(PointEMU(Emu(200_000L), Emu(200_000L)))
         shapeViewModel.commitShape()
 
-        shapeViewModel.startDrawing(secondOwner, PointEMU(0L, 0L))
-        shapeViewModel.updateDrawing(PointEMU(200_000L, 200_000L))
+        shapeViewModel.startDrawing(secondOwner, PointEMU(Emu(0L), Emu(0L)))
+        shapeViewModel.updateDrawing(PointEMU(Emu(200_000L), Emu(200_000L)))
         shapeViewModel.commitShape()
 
         assertEquals(2, captured.size)
@@ -157,11 +158,11 @@ class ShapeViewModelCommitOwnerTest : BaseTest() {
     private fun shapeElementFixture(): ShapeElement =
         ShapeElement(
             id = ElementId.generate(),
-            bounds = RectEMU(left = 0L, top = 0L, right = 200_000L, bottom = 200_000L),
+            bounds = RectEMU(left = Emu(0L), top = Emu(0L), right = Emu(200_000L), bottom = Emu(200_000L)),
             zOrder = 0,
             shapeType = ShapeType.RECTANGLE,
             geometry = ShapeGeometry(
-                vertices = listOf(PointEMU(0L, 0L), PointEMU(200_000L, 200_000L))
+                vertices = listOf(PointEMU(Emu(0L), Emu(0L)), PointEMU(Emu(200_000L), Emu(200_000L)))
             ),
             style = ShapeStyle.DEFAULT,
             transform = ElementTransform.IDENTITY

@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.model.domain.testing.TestBodies
 import com.starpiece.typen.application.viewmodel.EditorViewModel
 import com.starpiece.typen.document.BodyKey
@@ -339,8 +340,8 @@ class EditorCanvasColorSnapshotProviderTest : BaseTest() {
         val (document, viewModel) = documentWithOverlays(
             TestBodies.store,
             listOf(
-                testImage(ElementId("i1"), RectEMU(100_000, 100_000, 400_000, 400_000), 1, first, "image/png"),
-                testImage(ElementId("i2"), RectEMU(500_000, 100_000, 800_000, 400_000), 2, second, "image/png"),
+                testImage(ElementId("i1"), RectEMU(Emu(100_000), Emu(100_000), Emu(400_000), Emu(400_000)), 1, first, "image/png"),
+                testImage(ElementId("i2"), RectEMU(Emu(500_000), Emu(100_000), Emu(800_000), Emu(400_000)), 2, second, "image/png"),
             ),
         )
         host(document = document, editorViewModel = viewModel, screenOriginalBitmaps = bitmaps)
@@ -393,8 +394,8 @@ class EditorCanvasColorSnapshotProviderTest : BaseTest() {
         val base = singleA4Document()
         val page = base.pages.single() as PermanentPage
         val stroke = testStroke(
-            ElementId("s"), RectEMU(100_000, 100_000, 200_001, 200_001), 2, PenType.PEN, 0, 3f,
-            listOf(StrokePoint(100_000, 100_000, 0.5f, 0), StrokePoint(200_000, 200_000, 0.5f, 8)),
+            ElementId("s"), RectEMU(Emu(100_000), Emu(100_000), Emu(200_001), Emu(200_001)), 2, PenType.PEN, 0, 3f,
+            listOf(StrokePoint(Emu(100_000), Emu(100_000), 0.5f, 0), StrokePoint(Emu(200_000), Emu(200_000), 0.5f, 8)),
         )
         val withStroke = PermanentPage(
             id = page.id, pageSettings = page.pageSettings, overlays = listOf(stroke), flow = page.flow,

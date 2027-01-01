@@ -1,6 +1,7 @@
 package com.starpiece.typen.document.model.domain.body
 
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.MediaFormat
 import com.starpiece.typen.document.MediaBytes
 import com.starpiece.typen.document.StrokePoint
@@ -22,7 +23,7 @@ import com.starpiece.typen.document.StrokeBody
  */
 class BodyKeysAndStoreTest {
 
-    private fun strokeBody(): StrokeBody = StrokeBody(listOf(StrokePoint(0, 0, 0.5f, 0), StrokePoint(10, 10, 0.5f, 8)))
+    private fun strokeBody(): StrokeBody = StrokeBody(listOf(StrokePoint(Emu(0), Emu(0), 0.5f, 0), StrokePoint(Emu(10), Emu(10), 0.5f, 8)))
 
     @Test
     fun newStroke_issuesADistinctInstanceEachTime() {

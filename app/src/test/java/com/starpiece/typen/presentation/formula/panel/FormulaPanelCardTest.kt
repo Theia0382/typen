@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.formula.panel
 
+import com.starpiece.typen.document.Emu
 import android.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
@@ -27,6 +28,7 @@ import com.starpiece.typen.document.FormulaFailureKind
 import com.starpiece.typen.document.FormulaLayout
 import com.starpiece.typen.document.FormulaLayoutKey
 import com.starpiece.typen.document.ParagraphId
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.model.domain.testing.TestBodies
 import com.starpiece.typen.core.rendering.FormulaRenderer
 import com.starpiece.typen.core.rendering.RenderMediaContext
@@ -59,15 +61,15 @@ class FormulaPanelCardTest : BaseTest() {
         data class Call(val layout: FormulaLayout, val originX: Float, val baselineY: Float, val runColor: Int, val context: RenderMediaContext)
 
         val calls = mutableListOf<Call>()
-        override fun render(canvas: Canvas, layout: FormulaLayout, originX: Float, baselineY: Float, runColor: Int, mediaContext: RenderMediaContext) {
-            calls += Call(layout, originX, baselineY, runColor, mediaContext)
+        override fun render(canvas: Canvas, layout: FormulaLayout, originX: Px, baselineY: Px, runColor: Int, mediaContext: RenderMediaContext) {
+            calls += Call(layout, originX.value, baselineY.value, runColor, mediaContext)
         }
     }
 
     private val layout = FormulaLayout(
-        advance = 457_200, // 0.5 inch
-        ascent = 182_880,
-        descent = 45_720,
+        advance = Emu(457_200), // 0.5 inch
+        ascent = Emu(182_880),
+        descent = Emu(45_720),
         items = emptyList(),
         key = FormulaLayoutKey("d", FormulaDisplay.INLINE, 22, "f", "typst 0.15.1"),
     )
@@ -120,7 +122,7 @@ class FormulaPanelCardTest : BaseTest() {
         val renderer = RecordingRenderer()
         val canvas = Canvas(android.graphics.Bitmap.createBitmap(200, 100, android.graphics.Bitmap.Config.ARGB_8888))
 
-        drawFormulaPreview(canvas, layout, 0xFF112233.toInt(), previewDpi(1f), 12f, renderer, TestBodies.store)
+        drawFormulaPreview(canvas, layout, 0xFF112233.toInt(), previewDpi(1f), Px(12f), renderer, TestBodies.store)
 
         val call = renderer.calls.single()
         assertThat(call.layout).isSameInstanceAs(layout)

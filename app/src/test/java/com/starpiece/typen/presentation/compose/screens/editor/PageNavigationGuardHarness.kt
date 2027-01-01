@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens.editor
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.FormulaTypesetter
 import com.starpiece.typen.document.model.domain.formula.UnavailableFormulaTypesetter
 import com.starpiece.typen.viewport.TransformState
@@ -139,7 +140,7 @@ internal object PageNavigationGuardHarness {
     const val DPI: Float = 160f
 
     /**
-     * 1 px = 914_400/160 EMU (dpi=160) — [com.starpiece.typen.document.model.domain.geometry.CoordinateSystem]
+     * 1 px = 914_400/160 EMU (dpi=160) — [com.starpiece.typen.document.Emu.toPx]
      * 환산과 동형. `internal` 로 노출해 [CaretFollowScrollGuardTest]/[CaretFollowLatchGuardTest]
      * 의 px 변환 헬퍼가 값을 복제하지 않고 이 상수를 직접 참조하게 한다(단일 권위).
      *
@@ -162,10 +163,10 @@ internal object PageNavigationGuardHarness {
 
     private val pageSettings = PageSettings(
         pageSize = PageSize(
-            widthEmu = PAGE_WIDTH_PX.toLong() * EMU_PER_PX,
-            heightEmu = PAGE_HEIGHT_PX.toLong() * EMU_PER_PX
+            widthEmu = Emu(PAGE_WIDTH_PX.toLong() * EMU_PER_PX),
+            heightEmu = Emu(PAGE_HEIGHT_PX.toLong() * EMU_PER_PX)
         ),
-        margins = PageMargins(left = 0L, top = 0L, right = 0L, bottom = 0L)
+        margins = PageMargins(left = Emu(0L), top = Emu(0L), right = Emu(0L), bottom = Emu(0L))
     )
 
     private val emptyDocPage = Document.createEmpty().pages.first() as PermanentPage
@@ -207,10 +208,10 @@ internal object PageNavigationGuardHarness {
         val rightPx = 250L
         val bottomPx = 350L
         val bounds = RectEMU(
-            left = leftPx * EMU_PER_PX,
-            top = topPx * EMU_PER_PX,
-            right = rightPx * EMU_PER_PX,
-            bottom = bottomPx * EMU_PER_PX
+            left = Emu(leftPx * EMU_PER_PX),
+            top = Emu(topPx * EMU_PER_PX),
+            right = Emu(rightPx * EMU_PER_PX),
+            bottom = Emu(bottomPx * EMU_PER_PX)
         )
         val shape = ShapeElement(
             id = shapeId,
@@ -255,10 +256,10 @@ internal object PageNavigationGuardHarness {
         val image = testImage(
             id = imageId,
             bounds = RectEMU(
-                left = leftPx * EMU_PER_PX,
-                top = topPx * EMU_PER_PX,
-                right = rightPx * EMU_PER_PX,
-                bottom = bottomPx * EMU_PER_PX
+                left = Emu(leftPx * EMU_PER_PX),
+                top = Emu(topPx * EMU_PER_PX),
+                right = Emu(rightPx * EMU_PER_PX),
+                bottom = Emu(bottomPx * EMU_PER_PX)
             ),
             zOrder = 0,
             media = testMedia("media/ime-session-trigger-guard.png"),
@@ -287,7 +288,7 @@ internal object PageNavigationGuardHarness {
      * fixture 전용. 균일 높이 페이지는 [pageSettings] 를 그대로 쓴다(무수정).
      */
     private fun pageSettingsWithHeight(heightPx: Float): PageSettings = pageSettings.copy(
-        pageSize = pageSettings.pageSize.copy(heightEmu = heightPx.toLong() * EMU_PER_PX)
+        pageSize = pageSettings.pageSize.copy(heightEmu = Emu(heightPx.toLong() * EMU_PER_PX))
     )
 
     private fun pageWithHeight(heightPx: Float, vararg paragraphs: Paragraph): PermanentPage = PermanentPage(
@@ -316,7 +317,7 @@ internal object PageNavigationGuardHarness {
      * 균일 여백(0) 페이지는 [pageSettings] 를 그대로 쓴다(무수정).
      */
     private fun pageSettingsWithBottomMargin(bottomMarginPx: Float): PageSettings = pageSettings.copy(
-        margins = pageSettings.margins.copy(bottom = bottomMarginPx.toLong() * EMU_PER_PX)
+        margins = pageSettings.margins.copy(bottom = Emu(bottomMarginPx.toLong() * EMU_PER_PX))
     )
 
     private fun pageWithBottomMargin(bottomMarginPx: Float, vararg paragraphs: Paragraph): PermanentPage = PermanentPage(

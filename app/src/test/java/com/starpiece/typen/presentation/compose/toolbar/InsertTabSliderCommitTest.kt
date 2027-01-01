@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.toolbar
 
+import com.starpiece.typen.document.Pt
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -76,13 +77,13 @@ class InsertTabSliderCommitTest : BaseTest() {
 
     /** 선택 element 모사 base — 빨강 실선 3pt (다음-그리기 기본값 검정 2pt 와 내용 상이) */
     private val elementBase = ShapeStyle(
-        lineStyle = LineStyle(color = 0xFFD32F2F.toInt(), width = 3f),
+        lineStyle = LineStyle(color = 0xFFD32F2F.toInt(), width = Pt(3f)),
         fillStyle = FillStyle()
     )
 
     /** 외부 교체용 base — 파랑 실선 5pt (elementBase 와 내용 상이) */
     private val switchedBase = ShapeStyle(
-        lineStyle = LineStyle(color = 0xFF1976D2.toInt(), width = 5f),
+        lineStyle = LineStyle(color = 0xFF1976D2.toInt(), width = Pt(5f)),
         fillStyle = FillStyle()
     )
 
@@ -225,7 +226,7 @@ class InsertTabSliderCommitTest : BaseTest() {
 
         // 독립 리터럴 기대값: switchedBase(파랑 실선 5pt) 의 두께만 10pt 로 교체된 전체 생성자
         val expected = ShapeStyle(
-            lineStyle = LineStyle(color = 0xFF1976D2.toInt(), width = 10f),
+            lineStyle = LineStyle(color = 0xFF1976D2.toInt(), width = Pt(10f)),
             fillStyle = FillStyle()
         )
         assertThat(emitted).containsExactly(expected)
@@ -245,7 +246,7 @@ class InsertTabSliderCommitTest : BaseTest() {
 
         // 독립 리터럴 기대값: 빨강 실선 3pt base 에서 선 색만 파랑 — width 3f 보존
         val expected = ShapeStyle(
-            lineStyle = LineStyle(color = 0xFF1976D2.toInt(), width = 3f),
+            lineStyle = LineStyle(color = 0xFF1976D2.toInt(), width = Pt(3f)),
             fillStyle = FillStyle()
         )
         assertThat(emitted).containsExactly(expected)
@@ -322,7 +323,7 @@ class InsertTabSliderCommitTest : BaseTest() {
     @Test
     fun `line width label rounds a near-integer stored width`() {
         val nearEight = ShapeStyle(
-            lineStyle = LineStyle(color = 0xFFD32F2F.toInt(), width = 7.9999995f),
+            lineStyle = LineStyle(color = 0xFFD32F2F.toInt(), width = Pt(7.9999995f)),
             fillStyle = FillStyle()
         )
         setInsertTab(styleProvider = { nearEight }) {}
@@ -344,7 +345,7 @@ class InsertTabSliderCommitTest : BaseTest() {
                     onShapeTypeChanged = {},
                     onShapeStyleChanged = {},
                     selectedImageStyle = ImageStyle(
-                        border = LineStyle(color = 0xFFD32F2F.toInt(), width = 7.9999995f)
+                        border = LineStyle(color = 0xFFD32F2F.toInt(), width = Pt(7.9999995f))
                     ),
                     onFocusClaimChanged = {},
                     modifier = Modifier.width(240.dp)
@@ -367,7 +368,7 @@ class InsertTabSliderCommitTest : BaseTest() {
         composeRule.waitForIdle()
 
         val expected = ShapeStyle(
-            lineStyle = LineStyle(color = 0xFFD32F2F.toInt(), width = 7f),
+            lineStyle = LineStyle(color = 0xFFD32F2F.toInt(), width = Pt(7f)),
             fillStyle = FillStyle()
         )
         assertThat(emitted).containsExactly(expected)
@@ -388,7 +389,7 @@ class InsertTabSliderCommitTest : BaseTest() {
                     currentShapeStyle = ShapeStyle.DEFAULT,
                     onShapeTypeChanged = {},
                     onShapeStyleChanged = {},
-                    selectedImageStyle = ImageStyle(border = LineStyle(color = 0xFFD32F2F.toInt(), width = 3f)),
+                    selectedImageStyle = ImageStyle(border = LineStyle(color = 0xFFD32F2F.toInt(), width = Pt(3f))),
                     onImageStyleChanged = { emitted += it },
                     onFocusClaimChanged = {},
                     modifier = Modifier.width(240.dp)
@@ -399,6 +400,6 @@ class InsertTabSliderCommitTest : BaseTest() {
         sliderNode().performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { it(7f) }
         composeRule.waitForIdle()
 
-        assertThat(emitted).containsExactly(ImageStyle(border = LineStyle(color = 0xFFD32F2F.toInt(), width = 7f)))
+        assertThat(emitted).containsExactly(ImageStyle(border = LineStyle(color = 0xFFD32F2F.toInt(), width = Pt(7f))))
     }
 }

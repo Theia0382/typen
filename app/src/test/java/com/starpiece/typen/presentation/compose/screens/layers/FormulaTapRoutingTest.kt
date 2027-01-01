@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens.layers
 
+import com.starpiece.typen.document.Emu
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
@@ -49,6 +50,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.starpiece.typen.document.Pt
 
 /**
  * 수식 tap 재편집의 입력 계층 분기(ADR-0290) — 손가락 tap 의 지점 아래 글자가 수식이면 커서를 놓지 않고 그 수식 자리로
@@ -75,7 +77,7 @@ class FormulaTapRoutingTest : BaseTest() {
         val base = Document.createEmpty().pages.first() as PermanentPage
         val page = PermanentPage(
             id = PageId.generate(),
-            pageSettings = PageSettings(pageSize = PageSize.A5, margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)),
+            pageSettings = PageSettings(pageSize = PageSize.A5, margins = PageMargins(top = Emu(0L), right = Emu(0L), bottom = Emu(0L), left = Emu(0L))),
             overlays = emptyList(),
             flow = base.flow,
             ephemeralPageIds = emptyList()
@@ -95,7 +97,7 @@ class FormulaTapRoutingTest : BaseTest() {
                     inputMode = InputMode.TextInput,
                     fingerAsPenEnabled = false,
                     penConfig = PenConfig(penType = PenType.PEN),
-                    eraserTipConfig = PenConfig(penType = PenType.ERASER, baseWidth = 10f),
+                    eraserTipConfig = PenConfig(penType = PenType.ERASER, baseWidth = Pt(10f)),
                     rotationSnapEnabled = true,
                     handwritingViewModel = mockk<HandwritingViewModel>(relaxed = true),
                     editorViewModel = editorViewModel,

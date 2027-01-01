@@ -2,6 +2,7 @@ package com.starpiece.typen.core.rendering
 
 import android.graphics.Canvas
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.model.EphemeralPage
 import com.starpiece.typen.document.model.FlowRange
@@ -228,6 +229,6 @@ class DefaultPageRendererCrossEngineGuardTest : BaseTest() {
         }
         val p1Index = childParagraphs.indexOfFirst { it.id == fixture.p1.id }
         assertThat(p1Index).isAtLeast(0)
-        assertThat(childY[p1Index].y).isEqualTo(0L)
+        assertThat(childY[p1Index].y).isEqualTo(Emu(0L))
     }
 }

@@ -1,5 +1,6 @@
 package com.starpiece.typen.application.viewmodel.element
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.application.viewmodel.EditorViewModel
 import com.starpiece.typen.document.BodyUnavailableException
 import com.starpiece.typen.document.MediaBody
@@ -147,7 +148,7 @@ class ElementClipboardController(
         val ink = PageElement.unionInkBoundsEmu(clones) ?: return null
         val intoPage = page?.let {
             placement.translationInto(ink.offset(toPointX, toPointY), it)
-        } ?: PointEMU(0L, 0L)
+        } ?: PointEMU.ZERO
         val placed = clones.map { it.translatedBy(toPointX + intoPage.x, toPointY + intoPage.y) }
 
         editorViewModel.dispatch(EditorCommand.AddOverlays(EditorCommand.AddOverlay.Target.Page(pageId), placed))

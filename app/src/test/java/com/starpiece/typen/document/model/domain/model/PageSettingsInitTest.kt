@@ -1,5 +1,6 @@
 package com.starpiece.typen.document.model.domain.model
 
+import com.starpiece.typen.document.Emu
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.DomainInvariantViolation
 import com.starpiece.typen.document.PageMargins
@@ -31,8 +32,8 @@ class PageSettingsInitTest {
     @Test
     fun `PageSettings with margins fitting strictly inside pageSize passes`() {
         PageSettings(
-            pageSize = PageSize(widthEmu = 1_000_000L, heightEmu = 2_000_000L),
-            margins = PageMargins(top = 100_000L, right = 100_000L, bottom = 100_000L, left = 100_000L)
+            pageSize = PageSize(widthEmu = Emu(1_000_000L), heightEmu = Emu(2_000_000L)),
+            margins = PageMargins(top = Emu(100_000L), right = Emu(100_000L), bottom = Emu(100_000L), left = Emu(100_000L))
         )
     }
 
@@ -41,12 +42,12 @@ class PageSettingsInitTest {
         // top + bottom == height → strict less 위반
         val ex = assertThrows(DomainInvariantViolation::class.java) {
             PageSettings(
-                pageSize = PageSize(widthEmu = 2_000_000L, heightEmu = 1_000_000L),
+                pageSize = PageSize(widthEmu = Emu(2_000_000L), heightEmu = Emu(1_000_000L)),
                 margins = PageMargins(
-                    top = 500_000L,
-                    right = 100_000L,
-                    bottom = 500_000L,    // top + bottom = 1_000_000L = height
-                    left = 100_000L
+                    top = Emu(500_000L),
+                    right = Emu(100_000L),
+                    bottom = Emu(500_000L),    // top + bottom = 1_000_000L = height
+                    left = Emu(100_000L)
                 )
             )
         }
@@ -57,12 +58,12 @@ class PageSettingsInitTest {
     fun `I-P2 init violation when horizontal margins sum exceeds pageSize width`() {
         val ex = assertThrows(DomainInvariantViolation::class.java) {
             PageSettings(
-                pageSize = PageSize(widthEmu = 1_000_000L, heightEmu = 2_000_000L),
+                pageSize = PageSize(widthEmu = Emu(1_000_000L), heightEmu = Emu(2_000_000L)),
                 margins = PageMargins(
-                    top = 100_000L,
-                    right = 600_000L,     // left + right = 1_200_000L > width
-                    bottom = 100_000L,
-                    left = 600_000L
+                    top = Emu(100_000L),
+                    right = Emu(600_000L),     // left + right = 1_200_000L > width
+                    bottom = Emu(100_000L),
+                    left = Emu(600_000L)
                 )
             )
         }
@@ -73,12 +74,12 @@ class PageSettingsInitTest {
     fun `I-P2 init violation when vertical margins sum exceeds pageSize height`() {
         val ex = assertThrows(DomainInvariantViolation::class.java) {
             PageSettings(
-                pageSize = PageSize(widthEmu = 2_000_000L, heightEmu = 1_000_000L),
+                pageSize = PageSize(widthEmu = Emu(2_000_000L), heightEmu = Emu(1_000_000L)),
                 margins = PageMargins(
-                    top = 600_000L,       // top + bottom = 1_200_000L > height
-                    right = 100_000L,
-                    bottom = 600_000L,
-                    left = 100_000L
+                    top = Emu(600_000L),       // top + bottom = 1_200_000L > height
+                    right = Emu(100_000L),
+                    bottom = Emu(600_000L),
+                    left = Emu(100_000L)
                 )
             )
         }

@@ -1,5 +1,7 @@
 package com.starpiece.typen.application.residency
 
+import com.starpiece.typen.document.Emu
+import com.starpiece.typen.document.Pt
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.StrokeBody
 import com.starpiece.typen.document.StrokeBodyKey
@@ -85,16 +87,16 @@ class BodyLayoutTest {
 
     private fun stroke(id: String, key: StrokeBodyKey) = StrokeElement(
         id = ElementId(id),
-        bounds = RectEMU(0, 0, 10, 10),
+        bounds = RectEMU(Emu(0), Emu(0), Emu(10), Emu(10)),
         zOrder = 0,
         penType = PenType.PEN,
         color = 0,
-        baseWidth = 2f,
+        baseWidth = Pt(2f),
         body = key,
         lod = ArrayStrokeLod.of(BODY),
     )
 
     private companion object {
-        val BODY = StrokeBody(listOf(StrokePoint(0, 0, 0.5f, 0), StrokePoint(5, 5, 0.5f, 8)))
+        val BODY = StrokeBody(listOf(StrokePoint(Emu(0), Emu(0), 0.5f, 0), StrokePoint(Emu(5), Emu(5), 0.5f, 8)))
     }
 }

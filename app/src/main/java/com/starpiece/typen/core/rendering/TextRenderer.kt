@@ -21,7 +21,7 @@ import com.starpiece.typen.document.ParagraphLineLayout
  *
  * 본 interface 는 다음을 명시적으로 책임지지 않는다 (책임 분리):
  *
- * - 좌표 변환 (EMU ↔ pixel) — `CoordinateSystem` 책임
+ * - 좌표 변환 (EMU ↔ pixel) — 길이 값 타입(`Emu` · `Px` · `Pt`)의 환산 멤버 책임
  * - Paint 생성 — `PaintPool` 책임
  * - 줄 바꿈 계산 — `ILineBreaker` / `LayoutEngine` 책임
  * - Page 배경 (용지) — [BackgroundRenderer] 책임

@@ -2,12 +2,14 @@ package com.starpiece.typen.presentation.compose.screens.input
 
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.PageId
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.viewport.TransformState
 import com.starpiece.typen.viewport.PointPx
 import com.starpiece.typen.core.rendering.InputCoordinateResolver
 import com.starpiece.typen.core.rendering.PageLocalHit
+import com.starpiece.typen.document.Px
+import com.starpiece.typen.viewport.ScreenPxProvider
 
 /**
  * 화면 px 와 페이지 좌표 사이의 변환 — 편집 화면 입력 코드가 함께 쓰는 한 묶음.
@@ -30,8 +32,8 @@ internal class ScreenPageMapping(
     val documentProvider: () -> Document,
     private val resolver: InputCoordinateResolver,
     private val transformStateProvider: () -> TransformState,
-    private val originXProvider: () -> Float,
-    private val originYProvider: () -> Float,
+    private val originXProvider: ScreenPxProvider,
+    private val originYProvider: ScreenPxProvider,
     val dpi: Float
 ) {
     /**
@@ -103,12 +105,12 @@ internal class ScreenPageMapping(
      */
     fun pageBandOf(global: PointEMU): PageId? = resolver.screenPixelToNearestPageLocalEMU(
         document = documentProvider(),
-        screenX = CoordinateSystem.emuToPixel(global.x, dpi),
-        screenY = CoordinateSystem.emuToPixel(global.y, dpi),
+        screenX = global.x.toPx(dpi),
+        screenY = global.y.toPx(dpi),
         dpi = dpi,
         transformStateProvider = { TransformState.IDENTITY },
-        transformOriginScreenXProvider = { 0f },
-        transformOriginScreenYProvider = { 0f }
+        transformOriginScreenXProvider = { Px(0f) },
+        transformOriginScreenYProvider = { Px(0f) }
     )?.pageId
 
     /**
@@ -130,15 +132,18 @@ internal class ScreenPageMapping(
         if (hit.inPageGap) return true
         val local = ownerLocalAt(px, hit.pageId) ?: return false
         val axis = resolver.axis
+        // nullable 갈래는 원시 EMU 수로 지난다 — `Emu?` 는 입력 경로에서 객체로 감싸진다.
         return isPageLocalOutsideSpan(
             localEmu = axis.cross(local.x, local.y),
-            spanEmu = documentProvider().findPage(hit.pageId)?.pageSettings?.pageSize
-                ?.let { axis.cross(it.widthEmu, it.heightEmu) } ?: return false
+            spanEmu = Emu(
+                documentProvider().findPage(hit.pageId)?.pageSettings?.pageSize
+                    ?.let { axis.cross(it.widthEmu, it.heightEmu).value } ?: return false
+            )
         )
     }
 
     /** 화면에서 [screenPx] 길이로 보이는 page-local EMU 길이 — 지금 표시 배율로 환산한다. */
-    fun lengthToEmu(screenPx: Float): Long = TransformState.screenLengthToPageLocalEmu(screenPx, transformStateProvider().scale, dpi)
+    fun lengthToEmu(screenPx: Px): Emu = TransformState.screenLengthToPageLocalEmu(screenPx, transformStateProvider().scale, dpi)
 
     /**
      * 문서만 [basis] 로 고정한 변환 — 한 번의 텍스트 조작(tap · 해제 tap · long-press · 다중 tap)이 화면에 그려져 있던 문서로 누른
@@ -153,5 +158,5 @@ internal class ScreenPageMapping(
  * 경계값(`0`·`spanEmu` 자신)은 안. 페이지 원점 차감은 [ScreenPageMapping.ownerLocalAt] 이 끝낸 뒤다 — 이 술어는 그 결과를
  * 길이와 비교만 한다.
  */
-internal fun isPageLocalOutsideSpan(localEmu: Long, spanEmu: Long): Boolean =
-    localEmu < 0L || localEmu > spanEmu
+internal fun isPageLocalOutsideSpan(localEmu: Emu, spanEmu: Emu): Boolean =
+    localEmu < Emu.ZERO || localEmu > spanEmu

@@ -3,8 +3,9 @@ package com.starpiece.typen.core.rendering.util
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.ElementTransform
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.document.HandlePosition
 import com.starpiece.typen.core.rendering.ResolvedHandleChrome
@@ -151,8 +152,8 @@ class HandleRenderer {
         includeEdgeMidpoints: Boolean
     ) {
         // 두께는 화면 상수라 호출마다 주입값으로 재설정한다(색·style 은 필드 초기화 시점 고정).
-        handlePaint.strokeWidth = chrome.handleStrokeWidthPx
-        boundsBorderPaint.strokeWidth = chrome.boundsBorderStrokeWidthPx
+        handlePaint.strokeWidth = chrome.handleStrokeWidthPx.value
+        boundsBorderPaint.strokeWidth = chrome.boundsBorderStrokeWidthPx.value
 
         CanvasTransformHelper.withElementTransform(
             canvas = canvas,
@@ -162,20 +163,19 @@ class HandleRenderer {
         ) {
             // 선택 영역 테두리 (bounds 4변 파란색 실선) — 핸들보다 먼저 그려 핸들이 위에 오도록.
             // transform 이 이미 블록에 적용되어 회전 element 의 테두리도 자동 회전 정합.
-            val borderLeft = CoordinateSystem.emuToPixel(bounds.left, dpi)
-            val borderTop = CoordinateSystem.emuToPixel(bounds.top, dpi)
-            val borderRight = CoordinateSystem.emuToPixel(bounds.right, dpi)
-            val borderBottom = CoordinateSystem.emuToPixel(bounds.bottom, dpi)
+            val borderLeft = bounds.left.toPx(dpi).value
+            val borderTop = bounds.top.toPx(dpi).value
+            val borderRight = bounds.right.toPx(dpi).value
+            val borderBottom = bounds.bottom.toPx(dpi).value
             canvas.drawRect(borderLeft, borderTop, borderRight, borderBottom, boundsBorderPaint)
 
             // 꼭짓점 · 변 중점(includeEdgeMidpoints) · 회전 핸들 — 회전 오프셋도 화면 상수(chrome) 를 그대로 쓴다.
             val handles = HandlePosition.boundsHandlePositions(bounds, chrome.rotationHandleOffsetEmu, includeEdgeMidpoints)
             for ((_, point) in handles) {
-                // emuToPixel(Long) 시그니처와 PointEMU(Long) 동형 호출.
                 renderHandleCircle(
                     canvas,
-                    CoordinateSystem.emuToPixel(point.x, dpi),
-                    CoordinateSystem.emuToPixel(point.y, dpi),
+                    point.x.toPx(dpi),
+                    point.y.toPx(dpi),
                     chrome
                 )
             }
@@ -192,12 +192,12 @@ class HandleRenderer {
      * @param centerY 원 중심 y(px).
      * @param chrome 표시 시점 배율로 역보정된 반지름 · 테두리 두께.
      */
-    fun renderHandleCircle(canvas: Canvas, centerX: Float, centerY: Float, chrome: ResolvedHandleChrome) {
-        handlePaint.strokeWidth = chrome.handleStrokeWidthPx
+    fun renderHandleCircle(canvas: Canvas, centerX: Px, centerY: Px, chrome: ResolvedHandleChrome) {
+        handlePaint.strokeWidth = chrome.handleStrokeWidthPx.value
         // 흰색 채우기 원 (배경)
-        canvas.drawCircle(centerX, centerY, chrome.handleRadiusPx, handleFillPaint)
+        canvas.drawCircle(centerX.value, centerY.value, chrome.handleRadiusPx.value, handleFillPaint)
         // 파란색 테두리 원 (전경)
-        canvas.drawCircle(centerX, centerY, chrome.handleRadiusPx, handlePaint)
+        canvas.drawCircle(centerX.value, centerY.value, chrome.handleRadiusPx.value, handlePaint)
     }
 
     /**

@@ -1,5 +1,6 @@
 package com.starpiece.typen.document.layout.domain
 
+import com.starpiece.typen.document.Emu
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.model.EphemeralPage
 import com.starpiece.typen.document.model.FlowRange
@@ -109,7 +110,7 @@ class LayoutEngineImplTailBoundaryFitGuardTest {
         val breaker = RegistryLineBreaker()
         val p0 = LayoutEngineV2Fixtures.paragraph(
             text = "ABCD",
-            format = ParagraphFormat(spaceBefore = 60_000L, spaceAfter = 60_000L)
+            format = ParagraphFormat(spaceBefore = Emu(60_000L), spaceAfter = Emu(60_000L))
         )
         val p1 = LayoutEngineV2Fixtures.paragraph(text = "E")
         breaker.register(p0, segmentedLineLayout(p0, listOf(100_000L, 100_000L), charSplits = listOf(4, 0)))

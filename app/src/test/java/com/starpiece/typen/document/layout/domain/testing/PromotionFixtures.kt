@@ -1,5 +1,6 @@
 package com.starpiece.typen.document.layout.domain.testing
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.DocumentId
@@ -68,8 +69,8 @@ object PromotionFixtures {
      * 100,000,000 EMU 로 모든 paragraph 가 단일 PermanentPage fit 영역 안.
      */
     fun largePageSettings(): PageSettings = PageSettings(
-        pageSize = PageSize(widthEmu = 10_000_000L, heightEmu = 100_000_000L),
-        margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+        pageSize = PageSize(widthEmu = Emu(10_000_000L), heightEmu = Emu(100_000_000L)),
+        margins = PageMargins(top = Emu(0L), right = Emu(0L), bottom = Emu(0L), left = Emu(0L))
     )
 
     /**
@@ -77,8 +78,8 @@ object PromotionFixtures {
      * 자동 생성 검증용). height = 100,000 EMU → 2 line / page (lineHeight = 50,000 EMU).
      */
     fun smallPageSettings(): PageSettings = PageSettings(
-        pageSize = PageSize(widthEmu = 10_000_000L, heightEmu = 100_000L),
-        margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+        pageSize = PageSize(widthEmu = Emu(10_000_000L), heightEmu = Emu(100_000L)),
+        margins = PageMargins(top = Emu(0L), right = Emu(0L), bottom = Emu(0L), left = Emu(0L))
     )
 
     // =============================================================
@@ -118,7 +119,7 @@ object PromotionFixtures {
      */
     fun newStrokeOverlay(
         id: ElementId = ElementId.generate(),
-        bounds: RectEMU = RectEMU(left = 100, top = 100, right = 200, bottom = 200),
+        bounds: RectEMU = RectEMU(left = Emu(100), top = Emu(100), right = Emu(200), bottom = Emu(200)),
         zOrder: Int = 0
     ): PageElement = testStroke(
         id = id,

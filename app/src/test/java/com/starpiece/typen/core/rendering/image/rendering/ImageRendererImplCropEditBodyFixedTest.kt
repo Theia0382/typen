@@ -7,7 +7,7 @@ import com.starpiece.typen.document.ElementId
 import com.starpiece.typen.document.model.ImageElement
 import com.starpiece.typen.document.ImageCrop
 import com.starpiece.typen.document.ImageStyle
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.ElementTransform
 import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.document.ImageCropGeometry
@@ -29,6 +29,7 @@ import com.starpiece.typen.document.model.domain.testing.testMedia
 import com.starpiece.typen.document.model.domain.testing.testImage
 import com.starpiece.typen.document.model.domain.testing.TestBodies
 import com.starpiece.typen.document.layout.domain.crop.DefaultImageCropGeometry
+import com.starpiece.typen.document.Px
 
 /**
  * 버그 X(본체 정지) 재발방지 가드 (AC2 제약1) — crop 편집-중 프리뷰([ImageRendererImpl.renderCropPreview])
@@ -99,7 +100,7 @@ class ImageRendererImplCropEditBodyFixedTest : BaseTest() {
     private val dpi = 160f
 
     /** 본 파일의 오라클(본체 정지)과 무관한 임의 crop chrome 리터럴 — 신설 필수 인자 배선만 확인. */
-    private val cropChrome = ResolvedCropChrome(outlineStrokeWidthPx = 1.5f, markLengthPx = 16f, edgeMarkLengthPx = 28f, markThicknessPx = 3f, markBackdropRadiusPx = 14f)
+    private val cropChrome = ResolvedCropChrome(outlineStrokeWidthPx = Px(1.5f), markLengthPx = Px(16f), edgeMarkLengthPx = Px(28f), markThicknessPx = Px(3f), markBackdropRadiusPx = Px(14f))
 
     /** 비-항등 선형부 (scale≠1 + rot≠0) — 버그 X 재현 전제. offset 은 프레임별 baked δ 로 주입. */
     private val rotationDeg = 30f
@@ -132,8 +133,8 @@ class ImageRendererImplCropEditBodyFixedTest : BaseTest() {
         val dx = (m11 - 1.0) * dcxEmu + m12 * dcyEmu
         val dy = m21 * dcxEmu + (m22 - 1.0) * dcyEmu
         return ElementTransform(
-            offsetX = Math.round(dx),
-            offsetY = Math.round(dy),
+            offsetX = Emu(Math.round(dx)),
+            offsetY = Emu(Math.round(dy)),
             rotation = rotationDeg,
             scaleX = scaleXf,
             scaleY = scaleYf
@@ -177,17 +178,17 @@ class ImageRendererImplCropEditBodyFixedTest : BaseTest() {
 
     private val frameA = element(
         crop = ImageCrop(0.1f, 0.1f, 0.6f, 0.6f),
-        bounds = RectEMU(91_440L, 91_440L, 548_640L, 548_640L),  // pixel (16,16,96,96), 중심 (56,56)
+        bounds = RectEMU(Emu(91_440L), Emu(91_440L), Emu(548_640L), Emu(548_640L)),  // pixel (16,16,96,96), 중심 (56,56)
         transform = transformA                                    // offset 0 (base)
     )
     private val frameB = element(
         crop = ImageCrop(0.1f, 0.1f, 0.4f, 0.4f),
-        bounds = RectEMU(91_440L, 91_440L, 365_760L, 365_760L),  // pixel (16,16,64,64), 중심 (40,40)
+        bounds = RectEMU(Emu(91_440L), Emu(91_440L), Emu(365_760L), Emu(365_760L)),  // pixel (16,16,64,64), 중심 (40,40)
         transform = transformB                                    // offset = δ_B (baked)
     )
     private val frameC = element(
         crop = ImageCrop(0.3f, 0.3f, 0.6f, 0.6f),
-        bounds = RectEMU(274_320L, 274_320L, 548_640L, 548_640L), // pixel (48,48,96,96), 중심 (72,72)
+        bounds = RectEMU(Emu(274_320L), Emu(274_320L), Emu(548_640L), Emu(548_640L)), // pixel (48,48,96,96), 중심 (72,72)
         transform = transformC                                    // offset = δ_C (baked)
     )
 
@@ -234,10 +235,10 @@ class ImageRendererImplCropEditBodyFixedTest : BaseTest() {
 
     /** crop rect(bounds) pixel 4 코너. */
     private fun boundsCornersPixel(el: ImageElement): FloatArray {
-        val l = CoordinateSystem.emuToPixel(el.bounds.left, dpi)
-        val t = CoordinateSystem.emuToPixel(el.bounds.top, dpi)
-        val r = CoordinateSystem.emuToPixel(el.bounds.right, dpi)
-        val b = CoordinateSystem.emuToPixel(el.bounds.bottom, dpi)
+        val l = el.bounds.left.toPx(dpi).value
+        val t = el.bounds.top.toPx(dpi).value
+        val r = el.bounds.right.toPx(dpi).value
+        val b = el.bounds.bottom.toPx(dpi).value
         return floatArrayOf(l, t, r, t, r, b, l, b)
     }
 
@@ -259,18 +260,18 @@ class ImageRendererImplCropEditBodyFixedTest : BaseTest() {
 
     @Test
     fun `pre-condition — 세 crop-drag 프레임이 production sourcePlacement 로 동일 source rect F 를 낳는다`() {
-        val expectedF = RectEMU(0L, 0L, 914_400L, 914_400L)
+        val expectedF = RectEMU(Emu(0L), Emu(0L), Emu(914_400L), Emu(914_400L))
         for (el in listOf(frameA, frameB, frameC)) {
             val s = DefaultImageCropGeometry().sourcePlacement(el.bounds, el.style.crop)
             val f = RectEMU(
-                s.origin.x.toLong(), s.origin.y.toLong(),
-                (s.origin.x + s.xAxis.x).toLong(), (s.origin.y + s.yAxis.y).toLong()
+                Emu(s.origin.x.toLong()), Emu(s.origin.y.toLong()),
+                Emu((s.origin.x + s.xAxis.x).toLong()), Emu((s.origin.y + s.yAxis.y).toLong())
             )
             // EMU round 오차 ≤ 몇 EMU(dpi=160 에서 1 EMU ≈ 0.000175 px) → pixel tol 무해.
-            assertNear("F.left", expectedF.left, f.left, 4L)
-            assertNear("F.top", expectedF.top, f.top, 4L)
-            assertNear("F.right", expectedF.right, f.right, 4L)
-            assertNear("F.bottom", expectedF.bottom, f.bottom, 4L)
+            assertNear("F.left", expectedF.left.value, f.left.value, 4L)
+            assertNear("F.top", expectedF.top.value, f.top.value, 4L)
+            assertNear("F.right", expectedF.right.value, f.right.value, 4L)
+            assertNear("F.bottom", expectedF.bottom.value, f.bottom.value, 4L)
         }
     }
 

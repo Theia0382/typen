@@ -4,6 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.document.PageId
 import org.junit.Test
+import com.starpiece.typen.document.Emu
 
 /**
  * [textContextMenuAnchors] 순수 단위 가드. 기대값은 사전 손계산으로 확정한 리터럴이다 —
@@ -35,18 +36,18 @@ class TextContextMenuAnchorTest {
     @Test
     fun `single rect yields topCenter minus gap and bottomCenter plus gap on same page`() {
         val pageId = PageId("page-1")
-        val rect = RectEMU(left = 100_000L, top = 200_000L, right = 300_000L, bottom = 250_000L)
+        val rect = RectEMU(left = Emu(100_000L), top = Emu(200_000L), right = Emu(300_000L), bottom = Emu(250_000L))
 
-        val result = textContextMenuAnchors(listOf(PageAnchoredRect(pageId, rect)), bottomClearanceEmu = 0L)
+        val result = textContextMenuAnchors(listOf(PageAnchoredRect(pageId, rect)), bottomClearanceEmu = Emu(0L))
 
         assertThat(result).isNotNull()
         val (top, bottom) = requireNotNull(result)
         assertThat(top.pageId).isEqualTo(pageId)
-        assertThat(top.point.x).isEqualTo(200_000L)
-        assertThat(top.point.y).isEqualTo(128_000L)
+        assertThat(top.point.x).isEqualTo(Emu(200_000L))
+        assertThat(top.point.y).isEqualTo(Emu(128_000L))
         assertThat(bottom.pageId).isEqualTo(pageId)
-        assertThat(bottom.point.x).isEqualTo(200_000L)
-        assertThat(bottom.point.y).isEqualTo(322_000L)
+        assertThat(bottom.point.x).isEqualTo(Emu(200_000L))
+        assertThat(bottom.point.y).isEqualTo(Emu(322_000L))
     }
 
     /**
@@ -57,25 +58,25 @@ class TextContextMenuAnchorTest {
     @Test
     fun `bottom clearance lowers only the bottom anchor`() {
         val pageId = PageId("page-1")
-        val rect = RectEMU(left = 100_000L, top = 200_000L, right = 300_000L, bottom = 250_000L)
+        val rect = RectEMU(left = Emu(100_000L), top = Emu(200_000L), right = Emu(300_000L), bottom = Emu(250_000L))
 
-        val result = textContextMenuAnchors(listOf(PageAnchoredRect(pageId, rect)), bottomClearanceEmu = 165_735L)
+        val result = textContextMenuAnchors(listOf(PageAnchoredRect(pageId, rect)), bottomClearanceEmu = Emu(165_735L))
 
         assertThat(result).isNotNull()
         val (top, bottom) = requireNotNull(result)
-        assertThat(top.point.x).isEqualTo(200_000L)
-        assertThat(top.point.y).isEqualTo(128_000L)
-        assertThat(bottom.point.x).isEqualTo(200_000L)
-        assertThat(bottom.point.y).isEqualTo(487_735L)
+        assertThat(top.point.x).isEqualTo(Emu(200_000L))
+        assertThat(top.point.y).isEqualTo(Emu(128_000L))
+        assertThat(bottom.point.x).isEqualTo(Emu(200_000L))
+        assertThat(bottom.point.y).isEqualTo(Emu(487_735L))
     }
 
     /** 음수 여유는 인자 계약 위반 — 상단 anchor 쪽으로 메뉴를 끌어올리는 오용을 막는다. */
     @Test(expected = IllegalArgumentException::class)
     fun `negative bottom clearance is rejected`() {
         val pageId = PageId("page-1")
-        val rect = RectEMU(left = 100_000L, top = 200_000L, right = 300_000L, bottom = 250_000L)
+        val rect = RectEMU(left = Emu(100_000L), top = Emu(200_000L), right = Emu(300_000L), bottom = Emu(250_000L))
 
-        textContextMenuAnchors(listOf(PageAnchoredRect(pageId, rect)), bottomClearanceEmu = -1L)
+        textContextMenuAnchors(listOf(PageAnchoredRect(pageId, rect)), bottomClearanceEmu = Emu(-1L))
     }
 
     /**
@@ -88,22 +89,22 @@ class TextContextMenuAnchorTest {
     fun `two rects on different pages carry first page for top anchor and last page for bottom anchor`() {
         val firstPage = PageId("page-1")
         val lastPage = PageId("page-2")
-        val firstRect = RectEMU(left = 100_000L, top = 200_000L, right = 300_000L, bottom = 250_000L)
-        val lastRect = RectEMU(left = 50_000L, top = 900_000L, right = 650_000L, bottom = 950_000L)
+        val firstRect = RectEMU(left = Emu(100_000L), top = Emu(200_000L), right = Emu(300_000L), bottom = Emu(250_000L))
+        val lastRect = RectEMU(left = Emu(50_000L), top = Emu(900_000L), right = Emu(650_000L), bottom = Emu(950_000L))
 
         val result = textContextMenuAnchors(
             listOf(PageAnchoredRect(firstPage, firstRect), PageAnchoredRect(lastPage, lastRect)),
-            bottomClearanceEmu = 0L
+            bottomClearanceEmu = Emu(0L)
         )
 
         assertThat(result).isNotNull()
         val (top, bottom) = requireNotNull(result)
         assertThat(top.pageId).isEqualTo(firstPage)
-        assertThat(top.point.x).isEqualTo(200_000L)
-        assertThat(top.point.y).isEqualTo(128_000L)
+        assertThat(top.point.x).isEqualTo(Emu(200_000L))
+        assertThat(top.point.y).isEqualTo(Emu(128_000L))
         assertThat(bottom.pageId).isEqualTo(lastPage)
-        assertThat(bottom.point.x).isEqualTo(350_000L)
-        assertThat(bottom.point.y).isEqualTo(1_022_000L)
+        assertThat(bottom.point.x).isEqualTo(Emu(350_000L))
+        assertThat(bottom.point.y).isEqualTo(Emu(1_022_000L))
     }
 
     /**
@@ -111,7 +112,7 @@ class TextContextMenuAnchorTest {
      */
     @Test
     fun `empty list yields null`() {
-        val result = textContextMenuAnchors(emptyList(), bottomClearanceEmu = 0L)
+        val result = textContextMenuAnchors(emptyList(), bottomClearanceEmu = Emu(0L))
 
         assertThat(result).isNull()
     }

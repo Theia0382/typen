@@ -254,7 +254,7 @@ data class ImageStyle(
 ) {
     fun withBorder(border: LineStyle?): ImageStyle
     fun withBorderColor(color: Int): ImageStyle
-    fun withBorderWidth(width: Float): ImageStyle
+    fun withBorderWidth(width: Pt): ImageStyle
     fun withBorderDash(pattern: LineDash): ImageStyle
     fun withCrop(crop: ImageCrop?): ImageStyle
 
@@ -275,7 +275,7 @@ data class ImageCrop(
     companion object {
         const val CONTRACT_TOLERANCE: Float = 1e-5f
         const val CONTRACT_TOLERANCE_EMU: Double = 2.0
-        fun contractTolerance(cropRectWidthEmu: Long, cropRectHeightEmu: Long): Float
+        fun contractTolerance(cropRectWidthEmu: Emu, cropRectHeightEmu: Emu): Float
     }
 }
 ```
@@ -326,7 +326,7 @@ data class ImageCrop(
 | API | 계약 요약 | 코드 대응 |
 |---|---|---|
 | `ImageEngine.buildImage` | 원본 키 · LOD/MIME/삽입 사각형 → immutable `ImageElement` builder, `zOrder` 는 도형·이미지 겹침 층 값(0) 고정 — 호출자 지정 인자 없음 (§2.1) | `app/src/main/java/com/starpiece/typen/domain/image/ImageEngine.kt:buildImage` |
-| `ImagePlacement.naturalSize` · `NATURAL_SIZE_DPI` | 픽셀 크기 → 원본 크기 원점 사각형 — 기기와 무관한 고정 96 dpi(`NATURAL_SIZE_DPI`)로 `CoordinateSystem.pixelToEMU`(Float 곱 뒤 버림) 환산, 픽셀 1 이상이면 축마다 9,525 EMU 이상 (§12.2, [ADR-0269](../../Decisions/ADR-0269-이미지삽입원본크기는기기와무관한고정96dpi로환산한다.md)) | `app/src/main/java/com/starpiece/typen/domain/image/ImagePlacement.kt:naturalSize` · `app/src/main/java/com/starpiece/typen/domain/image/ImagePlacement.kt:NATURAL_SIZE_DPI` |
+| `ImagePlacement.naturalSize` · `NATURAL_SIZE_DPI` | 픽셀 크기 → 원본 크기 원점 사각형 — 기기와 무관한 고정 96 dpi(`NATURAL_SIZE_DPI`)로 `Px.toEmu`(Float 곱 뒤 버림) 환산, 픽셀 1 이상이면 축마다 9,525 EMU 이상 (§12.2, [ADR-0269](../../Decisions/ADR-0269-이미지삽입원본크기는기기와무관한고정96dpi로환산한다.md)) | `app/src/main/java/com/starpiece/typen/domain/image/ImagePlacement.kt:naturalSize` · `app/src/main/java/com/starpiece/typen/domain/image/ImagePlacement.kt:NATURAL_SIZE_DPI` |
 | `ImageIntake.accept` → `AcceptedImage`(원본 바이트 · `MediaFormat` · 픽셀 크기) | 고른 이미지 바이트를 `.typen` 이 담는 원본으로 받아들이는 포트 — 형식은 바이트로 판별(문서 선택기 MIME 미사용), `MediaFormat` 셋이면 그대로 · 그 밖에 디코드되는 형식은 다시 부호화, 받아들일 수 없으면 null. 예외를 던지지 않는다. IO 에서 부른다 (§3.2, [ADR-0270](../../Decisions/ADR-0270-삽입이미지의원본형식은PNGJPEGWebP로닫고바이트로판별하며그밖형식은다시부호화한다.md)) | `app/src/main/java/com/starpiece/typen/core/rendering/image/ImageIntake.kt:ImageIntake` · `app/src/main/java/com/starpiece/typen/core/rendering/image/ImageIntake.kt:AcceptedImage` |
 | `ImageDownscale.targetSize` | 원본 픽셀 크기 → 긴 변 상한(기본 `MAX_DIMENSION`) 안의 목표 픽셀 크기. 상한 이하면 원본 그대로, 넘으면 비율을 지킨 축척(Float 곱 뒤 버림, 최소 1) — 긴 변은 상한 이하이고 단정도 곱 때문에 상한보다 1 작을 수 있다. 삽입 배치 크기 · 비트맵 디코드의 단일 권위 (§6.2) | `app/src/main/java/com/starpiece/typen/core/rendering/image/ImageDownscale.kt:targetSize` |
 | `ImageDownscale.sampleSize` | 원본 · 목표 픽셀 크기 → 디코드 표본 배율(두 변이 목표 이상으로 남는 가장 큰 2 의 거듭제곱) (§6.2) | `app/src/main/java/com/starpiece/typen/core/rendering/image/ImageDownscale.kt:sampleSize` |
@@ -350,7 +350,7 @@ data class ImageCrop(
 
 | 의존 API | 소유 | 코드 대응 |
 |---|---|---|
-| `CoordinateSystem.pixelToEMU` / `.emuToPixel` / `.pointToPixel` | [LayoutEngine Spec](../layout-engine/layout-engine-spec.md) | `app/src/main/java/com/starpiece/typen/document/model/domain/geometry/CoordinateSystem.kt:CoordinateSystem` |
+| 길이 값 타입 `Emu` · `Px` · `Pt` 와 환산 멤버 `Px.toEmu` / `Emu.toPx` / `Pt.toPx` | [Domain Model Spec](../domain-model/domain-model-spec.md) §3.13.6 | `app/src/main/java/com/starpiece/typen/document/Length.kt:Emu` · `app/src/main/java/com/starpiece/typen/document/Length.kt:Px` · `app/src/main/java/com/starpiece/typen/document/Length.kt:Pt` |
 | `RectEMU` / `ElementTransform` / `HandlePosition` | [LayoutEngine Spec](../layout-engine/layout-engine-spec.md) · 핸들 hit 반경 · 회전 오프셋 · 겹침 판정 계약은 [Editor Spec](../editor/editor-spec.md) §27 | `app/src/main/java/com/starpiece/typen/document/RectEMU.kt:RectEMU` · `app/src/main/java/com/starpiece/typen/document/HandlePosition.kt:HandlePosition` |
 | `PageElement` / `ImageElement` / `ElementId` / `DomainInvariantViolation` | [Domain Model Spec](../domain-model/domain-model-spec.md) | `app/src/main/java/com/starpiece/typen/document/model/PageElement.kt:PageElement` |
 | `MediaBodyKey` · `BodyKey.newMedia` · `MediaBody` · `ImageLod` · `ImageLodEncoder` · `BodyLookup` / `BodyPinning` (원본 키 · 원본 · LOD · 조회 / 고정 포트) | [Domain Model Spec](../domain-model/domain-model-spec.md) §12 | `app/src/main/java/com/starpiece/typen/document/BodyKey.kt:newMedia` · `app/src/main/java/com/starpiece/typen/document/ImageLod.kt:ImageLod` · `app/src/main/java/com/starpiece/typen/document/ImageLodEncoder.kt:ImageLodEncoder` · `app/src/main/java/com/starpiece/typen/document/BodyLookup.kt:BodyLookup` |
@@ -750,14 +750,14 @@ dpi 는 생성 인자가 아니라 세 진입점(`render` · `renderHandles` · 
 
 #### 5.2.1 렌더링 알고리즘 (render / renderImageElement) [목표 설계]
 
-1. **좌표 변환**: `CoordinateSystem.emuToPixel`로 `ImageElement.bounds` (RectEMU, Long) -> pixel (Float) 변환
+1. **좌표 변환**: `Emu.toPx`로 `ImageElement.bounds`(`RectEMU` — 성분 `Emu`) -> pixel(`Px`) 변환
 2. **Bitmap 해석**: 원본을 렌더 문맥의 원본 조회에서 `peek(element.body)` 로 찾는다 — 있고 화면이면(`RenderTarget.decodesOriginalOffDraw`) `imageBitmapCache.screenOriginal(element.body, 원본, 문맥의 원본 조회)` 로 기다리지 않고 조회한다(문맥의 원본 조회 = 요청의 세션 표지) — `Ready` 면 원본 비트맵, `Pending` 이면 LOD(`Encoded` → `getLod`, `Undecodable` → 비트맵 없음 → placeholder — 원본 비트맵이 준비되면 준비 신호로 다시 그린다), `Undecodable`(손상 확정)이면 비트맵 없음 → placeholder. 있고 PDF · 썸네일이면 `imageBitmapCache.get(element.body, 원본)` 으로 그 자리에서 디코드한다. 없고 화면이면 LOD, 없고 PDF · 썸네일이면 `BodyUnavailableException`(그 매체는 페이지를 그리기 전에 그 페이지 원본을 확보한다 — [Renderer Spec](../renderer/renderer-spec.md) §26 · [ADR-0247](../../Decisions/ADR-0247-편집화면원본이미지비트맵은그리기밖에서디코드하고준비전에는LOD를그린다.md)). cache miss 시에만 디코딩한다(§5.3). 그 자리에서 한 디코드 · 축소가 메모리 부족이면(`ImageDecodeOutOfMemoryException`) 매체에 따라 처분한다 — 화면(LOD 디코드)은 비트맵 없음 → placeholder(다음 그리기에서 다시 디코딩), PDF · 썸네일은 예외를 그대로 던져 그 출력을 실패로 돌린다(`RenderTarget.drawsPlaceholderOnOutOfMemory` — [ADR-0239](../../Decisions/ADR-0239-원본으로만그리는매체의이미지디코드메모리부족은출력실패다.md)). 화면 원본 디코드의 메모리 부족은 작업자가 받으므로 화면은 LOD 를 계속 그린다(§5.3). committed 렌더와 crop 미리보기가 같은 해석 함수를 쓴다
 3. **Transform 적용**: `CanvasTransformHelper.withElementTransform`으로 `element.transform` Canvas 적용 (pivot = `element.bounds` 중심 — crop 적용 시에도 crop rect 중심이 pivot이라 crop 미리보기·핸들·hit 판정과 정합)
-4. **crop** ([ADR-0277](../../Decisions/ADR-0277-이미지crop은source분율공간의평행사변형으로표현하고형식을40으로올리며committed렌더를한경로로둔다.md) 5항): `element.style.crop` 이 null 이면 `drawBitmap(bitmap, null, dstRect)`(전체 소스). non-null 이면 축 정렬이든 crop rect 가 source 에 대해 돌았든 한 경로다 — ① `clipRect(dstRect)`(crop rect) ② source 배치 행렬(비트맵 픽셀 `(u, v)` → source 분율 `(u / 폭, v / 높이)` → `ImageCropGeometry.sourcePlacement` 의 element 로컬 위치 → px, 환산은 `CoordinateSystem.emuToPixel`)을 `concat` ③ crop rect 네 꼭짓점의 source 분율 × 비트맵 크기를 **바깥으로 반올림**(floor · ceil)한 축 정렬 범위만 `drawBitmap(bitmap, src, RectF(src))` — 넘기는 부분 비트맵이 crop 범위 근처로 묶여 PDF 에 실리는 이미지 데이터가 원본 전체가 아니다. 범위는 `[0, 폭] × [0, 높이]` 로 clamp 하고 최소 1px 을 남긴다(계약 밖 값의 최후 방어). 넓이 0 · 비유한 crop 은 `sourcePlacement` 가 crop 없는 배치(crop rect = source rect)로 흡수해 원본 전체를 그린다
+4. **crop** ([ADR-0277](../../Decisions/ADR-0277-이미지crop은source분율공간의평행사변형으로표현하고형식을40으로올리며committed렌더를한경로로둔다.md) 5항): `element.style.crop` 이 null 이면 `drawBitmap(bitmap, null, dstRect)`(전체 소스). non-null 이면 축 정렬이든 crop rect 가 source 에 대해 돌았든 한 경로다 — ① `clipRect(dstRect)`(crop rect) ② source 배치 행렬(비트맵 픽셀 `(u, v)` → source 분율 `(u / 폭, v / 높이)` → `ImageCropGeometry.sourcePlacement` 의 element 로컬 위치 → px, 환산은 `Emu.toPx`)을 `concat` ③ crop rect 네 꼭짓점의 source 분율 × 비트맵 크기를 **바깥으로 반올림**(floor · ceil)한 축 정렬 범위만 `drawBitmap(bitmap, src, RectF(src))` — 넘기는 부분 비트맵이 crop 범위 근처로 묶여 PDF 에 실리는 이미지 데이터가 원본 전체가 아니다. 범위는 `[0, 폭] × [0, 높이]` 로 clamp 하고 최소 1px 을 남긴다(계약 밖 값의 최후 방어). 넓이 0 · 비유한 crop 은 `sourcePlacement` 가 crop 없는 배치(crop rect = source rect)로 흡수해 원본 전체를 그린다
 5. **렌더링**: Bitmap 존재 시 4 의 경로, null 시 placeholder 렌더링
 6. **테두리** (`style.border` non-null 시, bitmap non-null 분기 한정): `drawBitmap` 직후 `LinePaintConfigurator.configure(borderPaint, border, dpi)` -> `Canvas.drawRect(dstRect, borderPaint)`
    - `withElementTransform` 블록 내부 — 회전된 이미지의 테두리가 자동 회전 정합
-   - 두께는 Points -> `CoordinateSystem.pointToPixel` (매체 문맥의 `dpi`) 변환 — `LinePaintConfigurator` 가 단일 변환 지점 (§5.5). Editor / PDF / Thumbnail / ephemeral 매체가 동일 본문을 공유 (DPI 만 매체 문맥마다 다름)
+   - 두께는 Points(`Pt`) -> `Pt.toPx` (매체 문맥의 `dpi`) 변환 — `LinePaintConfigurator` 가 단일 변환 지점 (§5.5). Editor / PDF / Thumbnail / ephemeral 매체가 동일 본문을 공유 (DPI 만 매체 문맥마다 다름)
    - `STROKE` `drawRect` 는 stroke 중심 정렬 — Shape 외곽선 / HandleRenderer 와 동일 거동
 
 #### 5.2.2 Placeholder 렌더링 [목표 설계]
@@ -955,7 +955,7 @@ class HandleRenderer {
         chrome: ResolvedHandleChrome,
         includeEdgeMidpoints: Boolean
     )
-    fun renderHandleCircle(canvas: Canvas, centerX: Float, centerY: Float, chrome: ResolvedHandleChrome)
+    fun renderHandleCircle(canvas: Canvas, centerX: Px, centerY: Px, chrome: ResolvedHandleChrome)
     fun cleanup()
 }
 ```
@@ -984,7 +984,7 @@ dp 규격의 단일 원천과 배율 역보정 산식은 [Editor Spec](../editor
 ```kotlin
 object LinePaintConfigurator {
     fun configure(paint: Paint, lineStyle: LineStyle, dpi: Float)
-    fun dashIntervals(dashPattern: LineDash, strokeWidthPx: Float): FloatArray?
+    fun dashIntervals(dashPattern: LineDash, strokeWidthPx: Px): FloatArray?
 }
 ```
 
@@ -1000,10 +1000,10 @@ object LinePaintConfigurator {
 
 모든 `ImageElement.bounds`는 owner page 의 Page-local EMU 좌표계로 표현된다 ([ADR-0010](../../Decisions/ADR-0010-element좌표owner페이지로컬EMU.md)). Page 좌상단이 `(0, 0)`. crop 적용 시 `bounds` 는 잘린 부분영역(crop rect)을 표현한다 (§2.4).
 
-- `RectEMU` 의 좌표 타입: `Long` (A0 페이지 + multi-page 누적 안전)
-- EMU 변환 SSoT: `CoordinateSystem.EMU_PER_INCH = 914,400` (ISO/IEC 29500)
-- pixel -> EMU: `CoordinateSystem.pixelToEMU(pixel: Float, dpi: Float): Long`
-- EMU -> pixel: `CoordinateSystem.emuToPixel(emu: Long, dpi: Float): Float`
+- `RectEMU` 의 좌표 타입: `Emu` — `Long` 을 감싼 정수 EMU (A0 페이지 + multi-page 누적 안전)
+- EMU 변환 SSoT: `Emu.PER_INCH = 914,400` (ISO/IEC 29500)
+- pixel -> EMU: `Px.toEmu(dpi: Float): Emu`
+- EMU -> pixel: `Emu.toPx(dpi: Float): Px`
 
 ### 6.2 Bitmap 스케일링 [목표 설계]
 
@@ -1172,6 +1172,7 @@ graph LR
 | [ADR-0277](../../Decisions/ADR-0277-이미지crop은source분율공간의평행사변형으로표현하고형식을40으로올리며committed렌더를한경로로둔다.md) | 직접 — §2.4 `ImageCrop` 평행사변형 표현 · 덮임 계약 · 접기, §5.2.1 committed 렌더 한 경로(clip · 행렬 · 바깥 반올림 부분 비트맵), §4.4 크기 조절 핸들 집합(기운 crop 은 꼭짓점만), §9 crop rect · source rect · crop 평행사변형 용어의 근거. 형식 4.0 은 [.typen 형식 Spec](../file-format/file-format-spec.md) 소관 |
 | [ADR-0278](../../Decisions/ADR-0278-화면dim은테마scrim에두단계농도를씌운정의하나와구멍뚫기그리기하나로둔다.md) | 직접 — §5.1 · §5.4 crop 미리보기 두 단계 dim, §12.4 배치 dim 이 화면 dim 정의 하나(단계 · 구멍 뚫기 그리기)를 쓰는 근거. 정의의 정본은 [UI 조립 Spec](../ui-assembly/ui-assembly-spec.md) §7.4 |
 | [ADR-0310](../../Decisions/ADR-0310-편집화면의이웃페이지사이에간격을두고간격안포인터는가까운페이지의사각형밖으로처분한다.md) | 직접 — §12.1 배치 누르기의 페이지 간격(페이지 밖 누르기) · 고스트 끌기 band 의 간격 중간점, §12.4 배치 dim 이 간격을 덮음, §4.3 `imageEphemeralOwnerPageId` 의 band, §5.4 owner 페이지 원점의 간격 누적의 근거 |
+| [ADR-0329](../../Decisions/ADR-0329-길이는단위마다값타입으로나타내고환산은그타입의멤버가맡는다.md) | 직접 — §2.4 · §5 · §6.1 · §12 의 길이 타입(좌표 `Emu` · 테두리 두께 `Pt` · 그리기 길이 `Px`)과 환산 권위(`Emu.toPx` · `Pt.toPx` · 원본 크기의 `Px.toEmu`), §2.8 Outbound 의 환산 행 |
 
 ## 11. 관련 코드 위치 [계약]
 
@@ -1231,7 +1232,7 @@ graph LR
 
 삽입 사각형은 `ImagePlacement.place` 하나로 만든다 — 고스트와 확정이 같은 함수 · 같은 입력을 쓰므로 미리보기와 삽입 결과가 어긋나지 않는다.
 
-1. **원본 크기** — `naturalSize`: 이미지 픽셀 크기를 기기와 무관한 고정 96 dpi(`NATURAL_SIZE_DPI`)로 `CoordinateSystem.pixelToEMU`(Float 곱 뒤 버림) 환산한 원점 사각형 — 픽셀 1 이상이면 축마다 9,525 EMU 이상. 같은 이미지는 어느 기기 · 표시 크기 설정에서 넣어도 같은 크기다([ADR-0269](../../Decisions/ADR-0269-이미지삽입원본크기는기기와무관한고정96dpi로환산한다.md)). 이미지를 고른 시점에 한 번 구해 대기 이미지에 보관한다.
+1. **원본 크기** — `naturalSize`: 이미지 픽셀 크기를 기기와 무관한 고정 96 dpi(`NATURAL_SIZE_DPI`)로 `Px.toEmu`(Float 곱 뒤 버림) 환산한 원점 사각형 — 픽셀 1 이상이면 축마다 9,525 EMU 이상. 같은 이미지는 어느 기기 · 표시 크기 설정에서 넣어도 같은 크기다([ADR-0269](../../Decisions/ADR-0269-이미지삽입원본크기는기기와무관한고정96dpi로환산한다.md)). 이미지를 고른 시점에 한 번 구해 대기 이미지에 보관한다.
 2. **본문 맞춤** — 원본 크기가 맞춤 기준보다 크면 비율을 유지해 줄이고(교차곱으로 제한 축을 골라 그 축을 경계에 정확히 맞추고, 다른 축은 같은 비율로 버림 · 최소 1), 작으면 그대로 둔다(확대하지 않는다 — [ADR-0166](../../Decisions/ADR-0166-이미지기본크기의본문영역맞춤축소.md)). 맞춤 기준은 **대상 페이지 본문 영역 중 페이지 안 부분**이다 — 여백은 합만 페이지보다 작으면 되고 한 변이 음수일 수 있어(그런 여백을 담은 파일) 본문 영역이 페이지 밖으로 나갈 수 있다. 본문 영역이 페이지와 겹치지 않으면 페이지 전체를 기준으로 삼는다.
 3. **중심 배치** — 사각형의 중심을 누른(끈) 점에 둔다(정수 나눗셈). 중심점은 페이지 밖(음수 포함)이어도 받는다.
 4. **페이지 안으로** — 사각형이 페이지를 벗어나면 `ElementPagePlacement.translationInto`([LayoutEngine Spec](../layout-engine/layout-engine-spec.md) §19.1)만큼 평행 이동한다. 벗어난 축만 움직이고 다른 축은 중심점을 따른다. 맞춤 뒤 사각형은 맞춤 기준(페이지 안)보다 크지 않으므로 **삽입 사각형은 항상 페이지 안에 온전히 들어간다**(여백 위도 허용 — 경계는 페이지 사각형이다). 새 이미지는 테두리 · 회전 · crop 이 없어 사각형이 곧 잉크 경계다. 이 규칙은 도형·이미지의 잉크 경계가 페이지 안이라는 불변식([Domain Model Spec](../domain-model/domain-model-spec.md) §5.2 `I-P6`)의 집행 경로 하나다.

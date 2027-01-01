@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.google.common.truth.Truth.assertWithMessage
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.viewport.GraphicsLayerSpec
 import com.starpiece.typen.core.testing.BaseTest
 import java.io.File
@@ -67,14 +68,14 @@ class ContentTransformLayerSealTest : BaseTest() {
             layer.applyContentTransform(
                 GraphicsLayerSpec(
                     scale = 0.5f,
-                    translationX = -1_234.5f,
-                    translationY = 678.25f,
-                    paddedWidth = 9_000f,
-                    paddedHeight = 7_000f,
-                    contentOriginX = 3_680f,
-                    contentOriginY = 2_400f,
-                    originScreenX = 460f,
-                    originScreenY = 300f
+                    translationX = Px(-1_234.5f),
+                    translationY = Px(678.25f),
+                    paddedWidth = Px(9_000f),
+                    paddedHeight = Px(7_000f),
+                    contentOriginX = Px(3_680f),
+                    contentOriginY = Px(2_400f),
+                    originScreenX = Px(460f),
+                    originScreenY = Px(300f)
                 )
             )
             assertWithMessage("scaleX").that(layer.scaleX).isEqualTo(0.5f)

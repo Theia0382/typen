@@ -1,6 +1,7 @@
 package com.starpiece.typen.core.rendering.shape.rendering
 
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.ElementId
 import com.starpiece.typen.document.model.ShapeElement
@@ -56,10 +57,10 @@ class ShapeRendererImplGeometrySignatureBoundaryTest : BaseTest() {
         ShapeRendererImplTestSupport.geometrySignature(renderer, element)
 
     // 연속 좌표 시퀀스 [P1, P2, P3, P4]. 모든 사용 분할에서 vertices 앞부분이 2D 로 벌어져 I-PE1 만족.
-    private val p1 = PointEMU(0, 0)
-    private val p2 = PointEMU(1000, 1000)
-    private val p3 = PointEMU(2000, 500)
-    private val p4 = PointEMU(3000, 2000)
+    private val p1 = PointEMU(Emu(0), Emu(0))
+    private val p2 = PointEMU(Emu(1000), Emu(1000))
+    private val p3 = PointEMU(Emu(2000), Emu(500))
+    private val p4 = PointEMU(Emu(3000), Emu(2000))
 
     @Test
     fun `좌표 시퀀스가 같고 vertices controlPoints 분할만 다르면 서명이 다르다`() {

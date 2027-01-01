@@ -17,7 +17,8 @@ import com.starpiece.typen.document.PageSettings
 import com.starpiece.typen.document.PageSize
 import com.starpiece.typen.document.model.PermanentPage
 import com.starpiece.typen.document.model.ShapeElement
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Emu
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.viewport.PageFlowAxis
 import com.starpiece.typen.viewport.PointPx
 import com.starpiece.typen.core.rendering.ViewportManagerImpl
@@ -94,7 +95,7 @@ class ElementCrossWidthReattributionGuardTest : BaseTest() {
     private lateinit var documentFlow: MutableStateFlow<Document>
     private lateinit var viewportManager: ViewportManagerImpl
 
-    private val dpi = CoordinateSystem.DEFAULT_DPI // 160f
+    private val dpi = Px.DEFAULT_DPI // 160f
 
     @Before
     fun setUp() {
@@ -123,19 +124,19 @@ class ElementCrossWidthReattributionGuardTest : BaseTest() {
         val shapeController = grabAndDragVertically(
             document = document,
             shape = shape,
-            downX = CoordinateSystem.emuToPixel(5_000_000L, dpi),
-            downY = CoordinateSystem.emuToPixel(7_000_000L, dpi),
+            downX = Emu(5_000_000L).toPx(dpi).value,
+            downY = Emu(7_000_000L).toPx(dpi).value,
             scope = backgroundScope
         )
 
         assertThat(shapeController.ephemeralOwnerPageId.value).isEqualTo(page1.id)
 
         val ownerLocalCenter = shapeController.rotationCenter()!!
-        assertThat(abs(ownerLocalCenter.x - 3_434_000L)).isAtMost(2L)
+        assertThat(abs((ownerLocalCenter.x - Emu(3_434_000L)).value)).isAtMost(2L)
 
         val globalCenter =
             viewportManager.pageLocalToContentGlobalEMU(document, page1.id, ownerLocalCenter, dpi)
-        assertThat(abs(globalCenter.x - 5_000_000L)).isAtMost(2L)
+        assertThat(abs((globalCenter.x - Emu(5_000_000L)).value)).isAtMost(2L)
     }
 
     @Test
@@ -153,19 +154,19 @@ class ElementCrossWidthReattributionGuardTest : BaseTest() {
         val shapeController = grabAndDragVertically(
             document = document,
             shape = shape,
-            downX = CoordinateSystem.emuToPixel(5_000_000L, dpi),
-            downY = CoordinateSystem.emuToPixel(10_400_000L, dpi),
+            downX = Emu(5_000_000L).toPx(dpi).value,
+            downY = Emu(10_400_000L).toPx(dpi).value,
             scope = backgroundScope
         )
 
         assertThat(shapeController.ephemeralOwnerPageId.value).isEqualTo(page1.id)
 
         val ownerLocalCenter = shapeController.rotationCenter()!!
-        assertThat(abs(ownerLocalCenter.x - 5_000_000L)).isAtMost(2L)
+        assertThat(abs((ownerLocalCenter.x - Emu(5_000_000L)).value)).isAtMost(2L)
 
         val globalCenter =
             viewportManager.pageLocalToContentGlobalEMU(document, page1.id, ownerLocalCenter, dpi)
-        assertThat(abs(globalCenter.x - 5_000_000L)).isAtMost(2L)
+        assertThat(abs((globalCenter.x - Emu(5_000_000L)).value)).isAtMost(2L)
     }
 
     /**
@@ -186,14 +187,14 @@ class ElementCrossWidthReattributionGuardTest : BaseTest() {
         val shapeController = grabAndDragVertically(
             document = document,
             shape = shape,
-            downX = CoordinateSystem.emuToPixel(9_200_000L, dpi),
-            downY = CoordinateSystem.emuToPixel(7_000_000L, dpi),
+            downX = Emu(9_200_000L).toPx(dpi).value,
+            downY = Emu(7_000_000L).toPx(dpi).value,
             scope = backgroundScope
         )
 
         assertThat(shapeController.ephemeralOwnerPageId.value).isEqualTo(page1.id)
         // 잉크(기본 2pt 돌출 12,700)가 좁은 page 오른쪽 변 7,560,000 에 닿는다 → 가시 right 7,547,300.
-        assertThat(shapeController.selectedElement.value!!.displayBoundsEmu().right).isEqualTo(7_547_300L)
+        assertThat(shapeController.selectedElement.value!!.displayBoundsEmu().right).isEqualTo(Emu(7_547_300L))
     }
 
     /**
@@ -219,7 +220,7 @@ class ElementCrossWidthReattributionGuardTest : BaseTest() {
         // hitTestOverlay 배선은 본 가드의 관심사가 아니다.
         shapeController.select(shape.id)
 
-        val down = PointPx(downX, downY)
+        val down = PointPx(Px(downX), Px(downY))
 
         val hit = InputHitResolver(
             mapping = testMapping({ document }, viewportManager, dpi),
@@ -239,7 +240,7 @@ class ElementCrossWidthReattributionGuardTest : BaseTest() {
         driver.grab(element, document)
 
         // 수직으로만 200px 끌어(가로 이동 0) page1 로 횡단.
-        val frames = listOf(down, PointPx(downX, downY + 100f), PointPx(downX, downY + 200f))
+        val frames = listOf(down, PointPx(Px(downX), Px(downY + 100f)), PointPx(Px(downX), Px(downY + 200f)))
         frames.forEach { pos ->
             driver.dragTo(pos, document)
         }
@@ -249,11 +250,11 @@ class ElementCrossWidthReattributionGuardTest : BaseTest() {
     private fun shapeAt(left: Long, top: Long, right: Long, bottom: Long): ShapeElement =
         ShapeElement(
             id = ElementId.generate(),
-            bounds = RectEMU(left, top, right, bottom),
+            bounds = RectEMU(Emu(left), Emu(top), Emu(right), Emu(bottom)),
             zOrder = 0,
             shapeType = ShapeType.RECTANGLE,
             geometry = ShapeGeometry(
-                vertices = listOf(PointEMU(left, top), PointEMU(right, bottom))
+                vertices = listOf(PointEMU(Emu(left), Emu(top)), PointEMU(Emu(right), Emu(bottom)))
             ),
             style = ShapeStyle.DEFAULT,
             transform = ElementTransform.IDENTITY
@@ -265,7 +266,7 @@ class ElementCrossWidthReattributionGuardTest : BaseTest() {
             id = pageId,
             pageSettings = PageSettings(
                 pageSize = pageSize,
-                margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+                margins = PageMargins(top = Emu(0L), right = Emu(0L), bottom = Emu(0L), left = Emu(0L))
             ),
             overlays = overlays,
             flow = base.flow,

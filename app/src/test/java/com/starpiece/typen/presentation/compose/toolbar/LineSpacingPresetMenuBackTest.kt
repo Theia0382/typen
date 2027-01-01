@@ -20,6 +20,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.starpiece.typen.document.Pt
 
 /**
  * 줄 간격 프리셋 메뉴가 열린 동안의 뒤로 가기 — 메뉴만 닫고 화면의 뒤로 가기(편집 화면 이탈)로 새지 않는다.
@@ -56,7 +57,7 @@ class LineSpacingPresetMenuBackTest : BaseTest() {
                     isItalic = false,
                     isUnderline = false,
                     isStrikethrough = false,
-                    currentFontSize = 12f,
+                    currentFontSize = Pt(12f),
                     currentColor = 0xFF000000.toInt(),
                     customStartColor = 0xFF000000.toInt(),
                     onFormatToggled = { _, _ -> },

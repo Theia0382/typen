@@ -1,5 +1,6 @@
 package com.starpiece.typen.document.layout.domain.engine
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.FormulaFontIdentity
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.FormulaDisplay
@@ -40,12 +41,12 @@ class FormulaLayoutTest {
      */
     private class TableMeasurement : TextMeasurement {
         private fun charWidth(format: TextFormat) = if (format.bold) 1_100L else 1_000L
-        override fun measureTextWidth(format: TextFormat, text: String): Long = text.length * charWidth(format)
-        override fun measureTextWidth(format: TextFormat, text: String, start: Int, end: Int): Long = (end - start) * charWidth(format)
-        override fun getTextHeight(format: TextFormat): Long = if (format.fontSize == 18) 95L else 100L
-        override fun getBaselineOffset(format: TextFormat): Long = if (format.fontSize == 18) 60L else 90L
-        override fun breakText(format: TextFormat, text: String, start: Int, end: Int, maxWidthEmu: Long): Int =
-            minOf(end - start, (maxWidthEmu / charWidth(format)).toInt().coerceAtLeast(0))
+        override fun measureTextWidth(format: TextFormat, text: String): Emu = Emu(text.length * charWidth(format))
+        override fun measureTextWidth(format: TextFormat, text: String, start: Int, end: Int): Emu = Emu((end - start) * charWidth(format))
+        override fun getTextHeight(format: TextFormat): Emu = Emu(if (format.fontSize == 18) 95L else 100L)
+        override fun getBaselineOffset(format: TextFormat): Emu = Emu(if (format.fontSize == 18) 60L else 90L)
+        override fun breakText(format: TextFormat, text: String, start: Int, end: Int, maxWidth: Emu): Int =
+            minOf(end - start, (maxWidth.value / charWidth(format)).toInt().coerceAtLeast(0))
     }
 
     /** 수식 폰트 정체 — 테스트 결과 키의 digest [FONT] 를 낸다. */
@@ -69,13 +70,13 @@ class FormulaLayoutTest {
     private fun paragraph(vararg runs: Run, lineSpacing: Float = 1.0f, id: ParagraphId = ParagraphId.generate()) =
         Paragraph(id, ParagraphFormat(lineSpacing = lineSpacing), runs.toList())
 
-    private fun LineInfo.metrics() = Triple(lineHeight, baselineOffset, leading)
+    private fun LineInfo.metrics() = Triple(lineHeight.value, baselineOffset.value, leading.value)
 
     // ── 줄 높이 (텍스트 줄은 지금 산식 그대로) ───────────────────────────────────────────────
 
     @Test
     fun `텍스트만 든 줄은 높이 최댓값 · baseline 최댓값을 따로 쓴다 (봉인)`() {
-        val line = breaker.calculateLineLayout(paragraph(text("ab", f22), text("cd", f18)), 100_000).lines.single()
+        val line = breaker.calculateLineLayout(paragraph(text("ab", f22), text("cd", f18)), Emu(100_000)).lines.single()
 
         // 22: (100, 90), 18: (95, 60) → raw = max 높이 100, baseline = max baseline 90
         assertThat(line.metrics()).isEqualTo(Triple(100L, 90L, 0L))
@@ -83,14 +84,14 @@ class FormulaLayoutTest {
 
     @Test
     fun `텍스트 박스 안에 드는 수식이 든 줄은 텍스트 줄과 높이가 같다`() {
-        val line = breaker.calculateLineLayout(paragraph(text("ab"), formula(5_000, ascent = 50, descent = 5)), 100_000).lines.single()
+        val line = breaker.calculateLineLayout(paragraph(text("ab"), formula(5_000, ascent = 50, descent = 5)), Emu(100_000)).lines.single()
 
         assertThat(line.metrics()).isEqualTo(Triple(100L, 90L, 0L))
     }
 
     @Test
     fun `아래로 깊은 수식은 줄 아래를 늘린다`() {
-        val line = breaker.calculateLineLayout(paragraph(text("ab"), formula(5_000, ascent = 50, descent = 40)), 100_000).lines.single()
+        val line = breaker.calculateLineLayout(paragraph(text("ab"), formula(5_000, ascent = 50, descent = 40)), Emu(100_000)).lines.single()
 
         // top = max(90, 50) = 90, bottom = max(100 − 90, 40) = 40 → 130
         assertThat(line.metrics()).isEqualTo(Triple(130L, 90L, 0L))
@@ -98,7 +99,7 @@ class FormulaLayoutTest {
 
     @Test
     fun `위로 높은 수식은 줄 위를 늘리고 baseline 을 내린다`() {
-        val line = breaker.calculateLineLayout(paragraph(text("ab"), formula(5_000, ascent = 120, descent = 5)), 100_000).lines.single()
+        val line = breaker.calculateLineLayout(paragraph(text("ab"), formula(5_000, ascent = 120, descent = 5)), Emu(100_000)).lines.single()
 
         // top = 120, bottom = max(10, 5) = 10 → 130
         assertThat(line.metrics()).isEqualTo(Triple(130L, 120L, 0L))
@@ -106,14 +107,14 @@ class FormulaLayoutTest {
 
     @Test
     fun `위 · 아래로 모두 큰 수식`() {
-        val line = breaker.calculateLineLayout(paragraph(text("ab"), formula(5_000, ascent = 120, descent = 40)), 100_000).lines.single()
+        val line = breaker.calculateLineLayout(paragraph(text("ab"), formula(5_000, ascent = 120, descent = 40)), Emu(100_000)).lines.single()
 
         assertThat(line.metrics()).isEqualTo(Triple(160L, 120L, 0L))
     }
 
     @Test
     fun `수식만 든 줄도 그 글자 크기 텍스트 줄 이상이다`() {
-        val line = breaker.calculateLineLayout(paragraph(formula(5_000, ascent = 30, descent = 5)), 100_000).lines.single()
+        val line = breaker.calculateLineLayout(paragraph(formula(5_000, ascent = 30, descent = 5)), Emu(100_000)).lines.single()
 
         assertThat(line.metrics()).isEqualTo(Triple(100L, 90L, 0L))
     }
@@ -121,7 +122,7 @@ class FormulaLayoutTest {
     @Test
     fun `줄 간격 배수는 수식 줄의 raw 높이에 곱한다`() {
         val line = breaker.calculateLineLayout(
-            paragraph(text("ab"), formula(5_000, ascent = 50, descent = 40), lineSpacing = 1.5f), 100_000
+            paragraph(text("ab"), formula(5_000, ascent = 50, descent = 40), lineSpacing = 1.5f), Emu(100_000)
         ).lines.single()
 
         // raw 130 → 줄 195, leading 65, baseline 65 + 90 = 155
@@ -131,7 +132,7 @@ class FormulaLayoutTest {
     @Test
     fun `수식이 든 문단의 텍스트 전용 줄은 텍스트 문단과 같은 값이다`() {
         // 폭 4,000: "abcd" 가 첫 줄을 채우고 수식(깊음)은 둘째 줄
-        val lines = breaker.calculateLineLayout(paragraph(text("abcd"), formula(3_000, ascent = 50, descent = 40)), 4_000).lines
+        val lines = breaker.calculateLineLayout(paragraph(text("abcd"), formula(3_000, ascent = 50, descent = 40)), Emu(4_000)).lines
 
         assertThat(lines.map { it.metrics() }).containsExactly(Triple(100L, 90L, 0L), Triple(130L, 90L, 0L)).inOrder()
     }
@@ -140,10 +141,10 @@ class FormulaLayoutTest {
 
     @Test
     fun `수식 segment 의 폭은 저장 결과의 advance 이고 상자를 싣는다`() {
-        val line = breaker.calculateLineLayout(paragraph(text("ab"), formula(7_000, 50, 5), text("c")), 100_000).lines.single()
+        val line = breaker.calculateLineLayout(paragraph(text("ab"), formula(7_000, 50, 5), text("c")), Emu(100_000)).lines.single()
 
-        assertThat(line.segments.map { it.widthEMU }).containsExactly(2_000L, 7_000L, 1_000L).inOrder()
-        assertThat(line.segments[1].formula!!.advance).isEqualTo(7_000L)
+        assertThat(line.segments.map { it.widthEMU.value }).containsExactly(2_000L, 7_000L, 1_000L).inOrder()
+        assertThat(line.segments[1].formula!!.advance.value).isEqualTo(7_000L)
         assertThat(line.segments[1].formula!!.layout).isNotNull()
         assertThat(line.segments.map { it.formula == null }).containsExactly(true, false, true).inOrder()
     }
@@ -151,10 +152,10 @@ class FormulaLayoutTest {
     @Test
     fun `들어가지 않는 수식은 다음 줄로 가고 줄보다 넓은 수식은 혼자 한 줄이다`() {
         val lines = breaker.calculateLineLayout(
-            paragraph(text("aaaa"), formula(7_000, 50, 5), formula(20_000, 50, 5)), 10_000
+            paragraph(text("aaaa"), formula(7_000, 50, 5), formula(20_000, 50, 5)), Emu(10_000)
         ).lines
 
-        assertThat(lines.map { line -> line.segments.map { it.widthEMU } })
+        assertThat(lines.map { line -> line.segments.map { it.widthEMU.value } })
             .containsExactly(listOf(4_000L), listOf(7_000L), listOf(20_000L)).inOrder()
         assertThat(lines.map { it.endCharOffset }).containsExactly(4, 5, 6).inOrder()
     }
@@ -167,10 +168,10 @@ class FormulaLayoutTest {
             FormulaPiece("x^2", FormulaDisplay.INLINE, layoutOf("x^2", 7_000, 50, 5, 22, fontDigest = "old-font"))
         )
 
-        val widths = breaker.calculateLineLayout(paragraph(missing, staleFont), 100_000).lines.single().segments.map { it.widthEMU }
+        val widths = breaker.calculateLineLayout(paragraph(missing, staleFont), Emu(100_000)).lines.single().segments.map { it.widthEMU }
 
         // "$x^2$" 5 자 × 1,000
-        assertThat(widths).containsExactly(5_000L, 5_000L).inOrder()
+        assertThat(widths.map { it.value }).containsExactly(5_000L, 5_000L).inOrder()
     }
 
     @Test
@@ -178,7 +179,7 @@ class FormulaLayoutTest {
         val ab = text("ab")
         val missing = Run(RunId.generate(), Run.FORMULA_CHAR.toString(), f18, FormulaPiece("x^2", FormulaDisplay.INLINE, null))
 
-        val segments = breaker.calculateLineLayout(paragraph(ab, missing), 100_000).lines.single().segments
+        val segments = breaker.calculateLineLayout(paragraph(ab, missing), Emu(100_000)).lines.single().segments
 
         assertThat(segments.map { it.runId }).containsExactly(ab.id, missing.id).inOrder()
         assertThat(segments.map { it.format }).containsExactly(TextFormat(fontSize = 22), TextFormat(fontSize = 18)).inOrder()
@@ -197,8 +198,8 @@ class FormulaLayoutTest {
         )
 
         val boxes = FormulaBoxMeasurer(fonts, measurement)
-        assertThat(boxes.measure(plainRun).advance).isEqualTo(4_000L)
-        assertThat(boxes.measure(boldSerif).advance).isEqualTo(4_000L)
+        assertThat(boxes.measure(plainRun).advance.value).isEqualTo(4_000L)
+        assertThat(boxes.measure(boldSerif).advance.value).isEqualTo(4_000L)
     }
 
     @Test
@@ -211,18 +212,18 @@ class FormulaLayoutTest {
 
     @Test
     fun `텍스트 Run 안의 U+FFFC 는 글자로 재고 수식 상자를 묻지 않는다`() {
-        val line = breaker.calculateLineLayout(paragraph(text("a" + Run.FORMULA_CHAR + "b")), 100_000).lines.single()
+        val line = breaker.calculateLineLayout(paragraph(text("a" + Run.FORMULA_CHAR + "b")), Emu(100_000)).lines.single()
 
         // 수식 상자로 잘못 보내면 수식 조각이 없는 Run 이라 상자 측정이 IllegalArgumentException 을 던져 이 테스트가 실패한다
-        assertThat(line.segments.single().widthEMU).isEqualTo(3_000L)
+        assertThat(line.segments.single().widthEMU.value).isEqualTo(3_000L)
         assertThat(line.segments.single().formula).isNull()
     }
 
     // ── 줄 레이아웃 캐시 ──────────────────────────────────────────────────────────────────
 
     private val settings = PageSettings(
-        pageSize = PageSize(widthEmu = 200_000, heightEmu = 400_000),
-        margins = PageMargins(left = 0, top = 0, right = 0, bottom = 0)
+        pageSize = PageSize(widthEmu = Emu(200_000), heightEmu = Emu(400_000)),
+        margins = PageMargins(left = Emu(0), top = Emu(0), right = Emu(0), bottom = Emu(0))
     )
 
     private fun documentOf(paragraph: Paragraph) = Document(
@@ -238,11 +239,11 @@ class FormulaLayoutTest {
         val before = documentOf(paragraph(text("ab"), formula(3_000, 50, 5, source = "x"), id = id))
         val after = documentOf(paragraph(text("ab"), formula(9_000, 50, 5, source = "y"), id = id))
 
-        val widthBefore = engine.getLineLayout(engine.layoutDocument(before), id, 200_000)!!.lines.single().width
-        val widthAfter = engine.getLineLayout(engine.layoutDocument(after), id, 200_000)!!.lines.single().width
+        val widthBefore = engine.getLineLayout(engine.layoutDocument(before), id, Emu(200_000))!!.lines.single().width
+        val widthAfter = engine.getLineLayout(engine.layoutDocument(after), id, Emu(200_000))!!.lines.single().width
 
-        assertThat(widthBefore).isEqualTo(5_000L)
-        assertThat(widthAfter).isEqualTo(11_000L)
+        assertThat(widthBefore.value).isEqualTo(5_000L)
+        assertThat(widthAfter.value).isEqualTo(11_000L)
     }
 
     @Test
@@ -252,20 +253,20 @@ class FormulaLayoutTest {
         val before = documentOf(paragraph(text("ab"), formula(3_000, 50, 5, source = "x"), id = id))
         val after = documentOf(paragraph(text("abc"), formula(3_000, 50, 5, source = "x"), id = id))
 
-        val widthBefore = engine.getLineLayout(engine.layoutDocument(before), id, 200_000)!!.lines.single().width
-        val widthAfter = engine.getLineLayout(engine.layoutDocument(after), id, 200_000)!!.lines.single().width
+        val widthBefore = engine.getLineLayout(engine.layoutDocument(before), id, Emu(200_000))!!.lines.single().width
+        val widthAfter = engine.getLineLayout(engine.layoutDocument(after), id, Emu(200_000))!!.lines.single().width
 
-        assertThat(widthBefore).isEqualTo(5_000L)
-        assertThat(widthAfter).isEqualTo(6_000L)
+        assertThat(widthBefore.value).isEqualTo(5_000L)
+        assertThat(widthAfter.value).isEqualTo(6_000L)
     }
 
     private companion object {
         const val FONT = "layout-test-font"
 
         fun layoutOf(source: String, advance: Long, ascent: Long, descent: Long, size: Int, fontDigest: String = FONT) = FormulaLayout(
-            advance = advance,
-            ascent = ascent,
-            descent = descent,
+            advance = Emu(advance),
+            ascent = Emu(ascent),
+            descent = Emu(descent),
             items = emptyList(),
             key = FormulaLayoutKey(FormulaPiece.sourceDigest(source), FormulaDisplay.INLINE, size, fontDigest, "typst 0.15.1"),
         )

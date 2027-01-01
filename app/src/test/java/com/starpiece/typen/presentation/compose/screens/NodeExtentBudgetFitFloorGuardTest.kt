@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens
 
+import com.starpiece.typen.document.Emu
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
@@ -13,7 +14,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.IntSize
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.DocumentId
 import com.starpiece.typen.document.PageId
@@ -196,12 +197,12 @@ class NodeExtentBudgetFitFloorGuardTest : BaseTest() {
         val transformN1 = probeViewportManager.computeInitialTransform(
             documentN1,
             probeViewportSize,
-            CoordinateSystem.DEFAULT_DPI
+            Px.DEFAULT_DPI
         )
         val transformN10 = probeViewportManager.computeInitialTransform(
             documentN10,
             probeViewportSize,
-            CoordinateSystem.DEFAULT_DPI
+            Px.DEFAULT_DPI
         )
         assertWithMessage(
             "전제 — N=1 과 N=10 의 초기 (scale, offsetY) 가 다르다(scale=${transformN1.scale}/" +
@@ -342,10 +343,10 @@ class NodeExtentBudgetFitFloorGuardTest : BaseTest() {
                 id = PageId.generate(),
                 pageSettings = PageSettings(
                     pageSize = PageSize(
-                        widthEmu = PAGE_WIDTH_PX.toLong() * PageNavigationGuardHarness.EMU_PER_PX,
-                        heightEmu = pageHeightPx.toLong() * PageNavigationGuardHarness.EMU_PER_PX
+                        widthEmu = Emu(PAGE_WIDTH_PX.toLong() * PageNavigationGuardHarness.EMU_PER_PX),
+                        heightEmu = Emu(pageHeightPx.toLong() * PageNavigationGuardHarness.EMU_PER_PX)
                     ),
-                    margins = PageMargins(left = 0L, top = 0L, right = 0L, bottom = 0L)
+                    margins = PageMargins(left = Emu(0L), top = Emu(0L), right = Emu(0L), bottom = Emu(0L))
                 ),
                 overlays = emptyList(),
                 flow = TextFlow(listOf(paragraph)),

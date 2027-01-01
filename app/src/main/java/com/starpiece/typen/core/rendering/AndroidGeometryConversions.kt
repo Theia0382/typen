@@ -3,7 +3,8 @@ package com.starpiece.typen.core.rendering
 import android.graphics.PointF
 import android.graphics.Rect
 import android.graphics.RectF
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Emu
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.viewport.PointPx
 import com.starpiece.typen.viewport.RectPx
@@ -33,22 +34,22 @@ import com.starpiece.typen.viewport.RectPx
 /**
  * android.graphics.RectF → Domain RectPx 변환
  *
- * @return RectPx (left/top/right/bottom Float 동등)
+ * @return RectPx (left/top/right/bottom 의 Float 를 [Px] 로 감싼 같은 수)
  */
 fun RectF.toRectPx(): RectPx =
-    RectPx(left, top, right, bottom)
+    RectPx(Px(left), Px(top), Px(right), Px(bottom))
 
 /**
  * android.graphics.Rect → Domain RectPx 변환 (Int → Float)
  *
- * @return RectPx (Int 좌표를 Float 으로 승격)
+ * @return RectPx (Int 좌표를 Float 으로 승격해 [Px] 로 감싼 수)
  */
 fun Rect.toRectPx(): RectPx =
     RectPx(
-        left = left.toFloat(),
-        top = top.toFloat(),
-        right = right.toFloat(),
-        bottom = bottom.toFloat()
+        left = Px(left.toFloat()),
+        top = Px(top.toFloat()),
+        right = Px(right.toFloat()),
+        bottom = Px(bottom.toFloat())
     )
 
 /**
@@ -56,10 +57,10 @@ fun Rect.toRectPx(): RectPx =
  *
  * Canvas API (drawRect 등) 호출 직전 사용
  *
- * @return android.graphics.RectF (left/top/right/bottom Float 동등)
+ * @return android.graphics.RectF (left/top/right/bottom 의 [Px] 가 담은 같은 Float)
  */
 fun RectPx.toAndroidRectF(): RectF =
-    RectF(left, top, right, bottom)
+    RectF(left.value, top.value, right.value, bottom.value)
 
 // ============================================================================
 // PointPx ↔ android.graphics.PointF
@@ -68,18 +69,18 @@ fun RectPx.toAndroidRectF(): RectF =
 /**
  * android.graphics.PointF → Domain PointPx 변환
  *
- * @return PointPx (x/y Float 동등)
+ * @return PointPx (x/y 의 Float 를 [Px] 로 감싼 같은 수)
  */
 fun PointF.toPointPx(): PointPx =
-    PointPx(x, y)
+    PointPx(Px(x), Px(y))
 
 /**
  * Domain PointPx → android.graphics.PointF 변환
  *
- * @return android.graphics.PointF (x/y Float 동등)
+ * @return android.graphics.PointF (x/y 의 [Px] 가 담은 같은 Float)
  */
 fun PointPx.toAndroidPointF(): PointF =
-    PointF(x, y)
+    PointF(x.value, y.value)
 
 // ============================================================================
 // RectEMU → android.graphics.RectF (매체 DPI 스칼라 변환)
@@ -88,7 +89,7 @@ fun PointPx.toAndroidPointF(): PointF =
 /**
  * Domain [RectEMU] → 매체 DPI 기반 android.graphics.RectF(pixel) 변환.
  *
- * 스칼라 변환 패턴([CoordinateSystem.emuToPixel], EMU × dpi / EMU_PER_INCH) 을 4 개 경계에
+ * 스칼라 변환 패턴([Emu.toPx], EMU × dpi / Emu.PER_INCH) 을 4 개 경계에
  * 각각 적용해 조립한다 — 자기 산식은 없고 개별 스칼라 변환 위임뿐이다. `canvas.scale` 로 EMU
  * 좌표계를 그대로 쓰지 않는 이유는 Android [android.graphics.Paint] API 의 `textSize` /
  * `strokeWidth` 가 pixel 단위만 지원하기 때문이다(Renderer spec §3.3 / §8.3 정합).
@@ -103,8 +104,8 @@ fun PointPx.toAndroidPointF(): PointF =
  */
 fun RectEMU.toMediaRectF(dpi: Float): RectF =
     RectF(
-        CoordinateSystem.emuToPixel(left, dpi),
-        CoordinateSystem.emuToPixel(top, dpi),
-        CoordinateSystem.emuToPixel(right, dpi),
-        CoordinateSystem.emuToPixel(bottom, dpi)
+        left.toPx(dpi).value,
+        top.toPx(dpi).value,
+        right.toPx(dpi).value,
+        bottom.toPx(dpi).value
     )

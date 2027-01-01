@@ -10,4 +10,4 @@ package com.starpiece.typen.document
  *
  * @property grabHalfHeightEmu grab 시점 crop rect 높이의 절반 (EMU).
  */
-data class CropRotationDrag(val grabHalfHeightEmu: Long)
+data class CropRotationDrag(val grabHalfHeightEmu: Emu)

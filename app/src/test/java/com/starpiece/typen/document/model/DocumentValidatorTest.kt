@@ -4,6 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.DomainInvariantViolation
 import com.starpiece.typen.document.DocumentId
 import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.PageId
 import com.starpiece.typen.document.PageSettings
 import com.starpiece.typen.document.ParagraphFormat
@@ -1128,7 +1129,7 @@ class DocumentValidatorTest {
     private fun documentWithImageCrop(
         crop: ImageCrop?,
         elementId: ElementId = ElementId.generate(),
-        bounds: RectEMU = RectEMU(left = 0, top = 0, right = 914_400, bottom = 914_400)
+        bounds: RectEMU = RectEMU(left = Emu(0), top = Emu(0), right = Emu(914_400), bottom = Emu(914_400))
     ): Document {
         val image = testImage(
             id = elementId,
@@ -1298,7 +1299,7 @@ class DocumentValidatorTest {
     fun `adviseImageCrop tolerance grows for a small crop rect so EMU rounding noise is not reported`() {
         // crop rect 10,000 EMU 정사각 — 허용 오차 1e-5 + 2 / 10,000 = 2.1e-4. 정수 EMU 반올림 잡음(이 크기에서 실측 최대
         // 8.4e-5)은 덮고, 1e-3 넘침은 보고한다. 같은 8.4e-5 잡음이 1 인치 crop rect(허용 오차 ≈ 1.22e-5)에서는 보고된다.
-        val small = RectEMU(left = 0, top = 0, right = 10_000, bottom = 10_000)
+        val small = RectEMU(left = Emu(0), top = Emu(0), right = Emu(10_000), bottom = Emu(10_000))
         val noiseOnSmall = documentWithImageCrop(
             crop = ImageCrop(left = 0f, top = 0f, right = 1f, bottom = 1f, topRightDy = 8.4e-5f),
             bounds = small

@@ -14,7 +14,7 @@ import com.starpiece.typen.document.PageSettings
  *
  * 본 interface 는 다음을 명시적으로 책임지지 않는다 (책임 분리):
  *
- * - 좌표 변환 (EMU ↔ pixel) — `CoordinateSystem` 책임
+ * - 좌표 변환 (EMU ↔ pixel) — 길이 값 타입(`Emu` · `Px` · `Pt`)의 환산 멤버 책임
  * - Multi-page 격자 / 페이지 간 vertical advance — `LayoutEngine` / `RenderingPipeline` 책임
  * - 페이지 콘텐츠 (텍스트 / 손글씨 / 도형 / 이미지) — 별도 sub-renderer 책임
  * - 페이지 번호 표시 — 별도 책임 영역으로 분리될 수 있다.

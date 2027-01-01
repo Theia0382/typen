@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens.layers
 
+import com.starpiece.typen.document.Emu
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
@@ -45,6 +46,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.starpiece.typen.document.Pt
 
 /**
  * 손가락 그리기(손가락-펜 손글씨 · 지우개 · 도형 도구)의 두 번째 손가락 — 시작 창(첫 down 뒤
@@ -136,7 +138,7 @@ class DrawPathTwoFingerYieldTest : BaseTest() {
     @Test
     fun `손가락-펜 지우개에서 두 번째 손가락은 지우개 커서를 거두고 pinch 로 잇는다`() {
         val hw = mockk<HandwritingViewModel>(relaxed = true)
-        host(InputMode.TextInput, fingerAsPen = true, hw = hw, penConfig = PenConfig(penType = PenType.ERASER, baseWidth = 10f))
+        host(InputMode.TextInput, fingerAsPen = true, hw = hw, penConfig = PenConfig(penType = PenType.ERASER, baseWidth = Pt(10f)))
 
         pinch()
 
@@ -155,7 +157,7 @@ class DrawPathTwoFingerYieldTest : BaseTest() {
     fun `손가락-펜 지우개로 시작 창 안에서 톡 치면 지우지 않고 커서를 거둔다`() {
         val hw = mockk<HandwritingViewModel>(relaxed = true)
         val events = recordEraser(hw)
-        host(InputMode.TextInput, fingerAsPen = true, hw = hw, penConfig = PenConfig(penType = PenType.ERASER, baseWidth = 10f))
+        host(InputMode.TextInput, fingerAsPen = true, hw = hw, penConfig = PenConfig(penType = PenType.ERASER, baseWidth = Pt(10f)))
 
         composeTestRule.onNodeWithTag(tag).performTouchInput {
             down(0, Offset(250f, 300f))
@@ -172,7 +174,7 @@ class DrawPathTwoFingerYieldTest : BaseTest() {
     fun `손가락-펜 지우개는 slop 을 넘는 첫 프레임에 미룬 지우기를 입력 순서대로 재생한다`() {
         val hw = mockk<HandwritingViewModel>(relaxed = true)
         val events = recordEraser(hw)
-        host(InputMode.TextInput, fingerAsPen = true, hw = hw, penConfig = PenConfig(penType = PenType.ERASER, baseWidth = 10f))
+        host(InputMode.TextInput, fingerAsPen = true, hw = hw, penConfig = PenConfig(penType = PenType.ERASER, baseWidth = Pt(10f)))
         assertWithMessage("전제 — 2 px 이동은 slop 안 · 100 px 이동은 slop 밖이어야 한다").that(touchSlop).isGreaterThan(2f)
         assertThat(touchSlop).isLessThan(100f)
 
@@ -251,7 +253,7 @@ class DrawPathTwoFingerYieldTest : BaseTest() {
         verify(exactly = 0) { hw.cancelLiveStroke() }
         verify(exactly = 1) { hw.endLiveStroke(any(), any(), any()) }
         assertWithMessage("창이 닫힌 뒤 두 번째 손가락이 viewport 를 움직였다").that(transforms).isEmpty()
-        assertThat(points.map { it.x to it.y }).contains(3_175_000L to 6_350_000L)
+        assertThat(points.map { it.x.value to it.y.value }).contains(3_175_000L to 6_350_000L)
     }
 
     @Test
@@ -310,11 +312,11 @@ class DrawPathTwoFingerYieldTest : BaseTest() {
     @Test
     fun `손가락-펜 지우개에서 문지른 뒤 닿은 두 번째 손가락은 무시하고 지우기가 이어진다`() {
         val hw = mockk<HandwritingViewModel>(relaxed = true)
-        host(InputMode.TextInput, fingerAsPen = true, hw = hw, penConfig = PenConfig(penType = PenType.ERASER, baseWidth = 10f))
+        host(InputMode.TextInput, fingerAsPen = true, hw = hw, penConfig = PenConfig(penType = PenType.ERASER, baseWidth = Pt(10f)))
 
         afterWindowByMove()
 
-        verify(atLeast = 1) { hw.eraseStrokeElementsAt(any(), 3_175_000L, 6_350_000L, any()) }
+        verify(atLeast = 1) { hw.eraseStrokeElementsAt(any(), Emu(3_175_000L), Emu(6_350_000L), any()) }
         assertWithMessage("창이 닫힌 뒤 두 번째 손가락이 viewport 를 움직였다").that(transforms).isEmpty()
     }
 
@@ -377,7 +379,7 @@ class DrawPathTwoFingerYieldTest : BaseTest() {
             id = PageId.generate(),
             pageSettings = PageSettings(
                 pageSize = PageSize.A5,
-                margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+                margins = PageMargins(top = Emu(0L), right = Emu(0L), bottom = Emu(0L), left = Emu(0L))
             ),
             overlays = emptyList(),
             flow = base.flow,

@@ -1,9 +1,11 @@
 package com.starpiece.typen.presentation.gesture
 
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.ElementId
 import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.viewport.PointPx
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.common.input.PointerKind
@@ -36,8 +38,8 @@ class RouteTransitionTest : BaseTest() {
 
     private val engine = DefaultGestureEngine()
 
-    private val p0 = PointPx(0f, 0f)
-    private val centroid = PointPx(10f, 10f)
+    private val p0 = PointPx(Px(0f), Px(0f))
+    private val centroid = PointPx(Px(10f), Px(10f))
 
     private fun ctx(
         inputMode: InputMode = InputMode.TextInput,
@@ -50,7 +52,7 @@ class RouteTransitionTest : BaseTest() {
         fingerAsPenEnabled = fingerAsPenEnabled,
         shapeAvailable = shapeAvailable,
         hitTarget = hitTarget,
-        touchSlop = 8f,
+        touchSlop = Px(8f),
         placementActive = placementActive
     )
 
@@ -72,7 +74,7 @@ class RouteTransitionTest : BaseTest() {
     private val multi = GestureEvent.MultiFingerMove(
         centroid = centroid,
         zoomChange = 1.2f,
-        panChange = PointPx(2f, 0f)
+        panChange = PointPx(Px(2f), Px(0f))
     )
 
     // ── 불변식 1: 2-finger 승격 최우선 (모든 상태) ──────────────────────────────────
@@ -94,7 +96,7 @@ class RouteTransitionTest : BaseTest() {
                 .last() as GestureAction.ViewportTransform
             assertThat(vt.centroid).isEqualTo(centroid)
             assertThat(vt.factor).isEqualTo(1.2f)
-            assertThat(vt.panDelta).isEqualTo(PointPx(2f, 0f))
+            assertThat(vt.panDelta).isEqualTo(PointPx(Px(2f), Px(0f)))
         }
     }
 
@@ -270,7 +272,7 @@ class RouteTransitionTest : BaseTest() {
             grabbedHandle = null,
             grabBase = GrabBase(
                 PageId("p-1"),
-                PointEMU(1_000L, 2_000L)
+                PointEMU(Emu(1_000L), Emu(2_000L))
             ),
             selected = true
         )

@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens.layers
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.application.viewmodel.EditorViewModel
 import com.starpiece.typen.application.viewmodel.element.ElementControllerSet
 import com.starpiece.typen.application.viewmodel.element.ElementTransformController
@@ -96,10 +97,10 @@ class ElementContextMenuExecuteTest : BaseTest() {
         ElementTransformController(editorViewModel, ImageElementRebuilder(), ImageElement::class, DefaultElementPagePlacement(), DefaultImageCropGeometry(), scope)
 
     private fun bodyHit(elementId: ElementId, pageId: PageId = ownerPageId) =
-        HitTarget.Element(elementId, null, GrabBase(pageId, PointEMU(500, 500)))
+        HitTarget.Element(elementId, null, GrabBase(pageId, PointEMU(Emu(500), Emu(500))))
 
     private fun handleHit(elementId: ElementId, pageId: PageId = ownerPageId) =
-        HitTarget.Element(elementId, HandlePosition.BOTTOM_RIGHT, GrabBase(pageId, PointEMU(500, 500)))
+        HitTarget.Element(elementId, HandlePosition.BOTTOM_RIGHT, GrabBase(pageId, PointEMU(Emu(500), Emu(500))))
 
     // ---------- (i) 미선택 body 첫 long-press → select 1회 + 발화 ----------
 
@@ -192,13 +193,13 @@ class ElementContextMenuExecuteTest : BaseTest() {
     private fun shapeAt(left: Int, top: Int, right: Int, bottom: Int, zOrder: Int): ShapeElement =
         ShapeElement(
             id = ElementId.generate(),
-            bounds = RectEMU(left.toLong(), top.toLong(), right.toLong(), bottom.toLong()),
+            bounds = RectEMU(Emu(left.toLong()), Emu(top.toLong()), Emu(right.toLong()), Emu(bottom.toLong())),
             zOrder = zOrder,
             shapeType = ShapeType.RECTANGLE,
             geometry = ShapeGeometry(
                 vertices = listOf(
-                    PointEMU(left.toLong(), top.toLong()),
-                    PointEMU(right.toLong(), bottom.toLong())
+                    PointEMU(Emu(left.toLong()), Emu(top.toLong())),
+                    PointEMU(Emu(right.toLong()), Emu(bottom.toLong()))
                 )
             ),
             style = ShapeStyle.DEFAULT,
@@ -208,7 +209,7 @@ class ElementContextMenuExecuteTest : BaseTest() {
     private fun imageAt(left: Int, top: Int, right: Int, bottom: Int, zOrder: Int): ImageElement =
         testImage(
             id = ElementId.generate(),
-            bounds = RectEMU(left.toLong(), top.toLong(), right.toLong(), bottom.toLong()),
+            bounds = RectEMU(Emu(left.toLong()), Emu(top.toLong()), Emu(right.toLong()), Emu(bottom.toLong())),
             zOrder = zOrder,
             media = testMedia("media/img-${ElementId.generate().raw}.png"),
             mimeType = "image/png",
@@ -221,8 +222,8 @@ class ElementContextMenuExecuteTest : BaseTest() {
         val customPage = PermanentPage(
             id = ownerPageId,
             pageSettings = PageSettings(
-                pageSize = PageSize(widthEmu = 10_000_000L, heightEmu = 10_000_000L),
-                margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+                pageSize = PageSize(widthEmu = Emu(10_000_000L), heightEmu = Emu(10_000_000L)),
+                margins = PageMargins(top = Emu(0L), right = Emu(0L), bottom = Emu(0L), left = Emu(0L))
             ),
             overlays = overlays,
             flow = basePage.flow,

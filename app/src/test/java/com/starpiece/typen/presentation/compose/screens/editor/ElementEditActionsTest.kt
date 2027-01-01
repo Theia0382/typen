@@ -12,6 +12,7 @@ import com.starpiece.typen.application.viewmodel.element.LassoSelectionControlle
 import com.starpiece.typen.application.viewmodel.element.PastedElements
 import com.starpiece.typen.application.viewmodel.text.CaretPress
 import com.starpiece.typen.application.viewmodel.text.TextContextMenuController
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.ElementId
@@ -151,7 +152,7 @@ class ElementEditActionsTest : BaseTest() {
 
     @Test
     fun `caret paste uses the long-press point of the caret request`() {
-        val point = PointEMU(3_000L, 4_000L)
+        val point = PointEMU(Emu(3_000L), Emu(4_000L))
         textMenu.applyOutcome(
             ExecutionOutcome.WordAbsentCaretPlaced,
             Selection.collapsed(Cursor(document.firstParagraphId(), 0)),
@@ -174,7 +175,7 @@ class ElementEditActionsTest : BaseTest() {
 
     @Test
     fun `lasso long-press opens the paste menu only for the latest element clip and pastes at the point`() {
-        val point = PointEMU(5_000L, 6_000L)
+        val point = PointEMU(Emu(5_000L), Emu(6_000L))
         latestClip = false
         actions.onLassoLongPress(pageId, point)
         assertThat(actions.pasteMenuAt).isNull()

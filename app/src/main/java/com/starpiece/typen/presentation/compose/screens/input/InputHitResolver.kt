@@ -11,9 +11,11 @@ import com.starpiece.typen.presentation.compose.screens.model.SelectionHandleAnc
 import com.starpiece.typen.presentation.compose.screens.model.selectionHandleCircleCenter
 import com.starpiece.typen.presentation.gesture.GrabBase
 import com.starpiece.typen.presentation.gesture.HitTarget
+import com.starpiece.typen.document.Emu
+import com.starpiece.typen.document.Px
 
 /**
- * hit 판정에 쓰는 화면 px 크기 — 입력 레이어가 dp 규격을 한 번 환산해 넘긴다. 같은 `Float` 넷이라 맞바꿔도 컴파일되므로 이름으로
+ * hit 판정에 쓰는 화면 px 크기 — 입력 레이어가 dp 규격을 한 번 환산해 넘긴다. 같은 [Px] 넷이라 맞바꿔도 컴파일되므로 이름으로
  * 넘긴다. 기본값을 두지 않는다 — 배선을 잊어 반경이 조용히 사라지는 것을 컴파일로 막는다.
  *
  * @property elementHandleHitRadiusPx element(도형 · 이미지) 핸들의 hit 반경 (24 dp 상당).
@@ -22,11 +24,17 @@ import com.starpiece.typen.presentation.gesture.HitTarget
  * @property selectionHandleHitRadiusPx 텍스트 선택 핸들의 hit 반경.
  */
 internal class HitMetricsPx(
-    val elementHandleHitRadiusPx: Float,
-    val elementRotationHandleOffsetPx: Float,
-    val selectionHandleSizePx: Float,
-    val selectionHandleHitRadiusPx: Float
-)
+    elementHandleHitRadiusPx: Float,
+    elementRotationHandleOffsetPx: Float,
+    selectionHandleSizePx: Float,
+    selectionHandleHitRadiusPx: Float
+) {
+    // 입력 레이어가 Compose `Density` 로 환산한 원시 px 수를 받아 여기서 [Px] 로 담는다.
+    val elementHandleHitRadiusPx: Px = Px(elementHandleHitRadiusPx)
+    val elementRotationHandleOffsetPx: Px = Px(elementRotationHandleOffsetPx)
+    val selectionHandleSizePx: Px = Px(selectionHandleSizePx)
+    val selectionHandleHitRadiusPx: Px = Px(selectionHandleHitRadiusPx)
+}
 
 /**
  * 첫 down 이 무엇을 눌렀는지 — element · 텍스트 선택 핸들 · 올가미 묶음을 정해진 우선순위로 가른다. 부작용이 없다.
@@ -66,7 +74,7 @@ internal class InputHitResolver(
         if (elementControllers != null) {
             // 화면에서 늘 같은 크기로 잡히도록 화면 px 규격을 지금 배율로 EMU 화한다 — 저배율에서 커지고 고배율에서 작아진다.
             //   고배율 하한은 두지 않는다(화면 크기를 지키려면 EMU 반경이 작아지는 것이 옳다).
-            val handleRadiusEmu = mapping.lengthToEmu(metrics.elementHandleHitRadiusPx).toInt()
+            val handleRadiusEmu = mapping.lengthToEmu(metrics.elementHandleHitRadiusPx)
             val rotationHandleOffsetEmu = mapping.lengthToEmu(metrics.elementRotationHandleOffsetPx)
             resolveSelfHandle(elementControllers.shapeController, pos, handleRadiusEmu, rotationHandleOffsetEmu)?.let { return it }
             resolveSelfHandle(elementControllers.imageController, pos, handleRadiusEmu, rotationHandleOffsetEmu)?.let { return it }
@@ -124,16 +132,16 @@ internal class InputHitResolver(
      */
     private fun resolveSelectionHandle(pos: PointPx): HitTarget.SelectionHandle? {
         val anchors = anchorsProvider() ?: return null
-        val downScreenPx = Offset(pos.x, pos.y)
+        val downScreenPx = Offset(pos.x.value, pos.y.value)
 
         var bestEdge: SelectionEdge? = null
         var bestDistance = Float.MAX_VALUE
         for (edge in listOf(SelectionEdge.End, SelectionEdge.Start)) {
             val anchor = if (edge == SelectionEdge.Start) anchors.start else anchors.end
             val anchorPx = mapping.screenPxOf(anchor.pageId, anchor.point) ?: continue
-            val center = selectionHandleCircleCenter(Offset(anchorPx.x, anchorPx.y), edge, metrics.selectionHandleSizePx)
+            val center = selectionHandleCircleCenter(Offset(anchorPx.x.value, anchorPx.y.value), edge, metrics.selectionHandleSizePx)
             val distance = (downScreenPx - center).getDistance()
-            if (distance <= metrics.selectionHandleHitRadiusPx && distance < bestDistance) {
+            if (distance <= metrics.selectionHandleHitRadiusPx.value && distance < bestDistance) {
                 bestDistance = distance
                 bestEdge = edge
             }
@@ -166,8 +174,8 @@ internal class InputHitResolver(
     private fun resolveSelfHandle(
         controller: ElementTransformController<*>,
         pos: PointPx,
-        handleRadiusEmu: Int,
-        rotationHandleOffsetEmu: Long
+        handleRadiusEmu: Emu,
+        rotationHandleOffsetEmu: Emu
     ): HitTarget.Element? {
         val selectedId = controller.selectedId.value ?: return null
         val base = resolveSelfOwnerLocal(controller, pos) ?: return null

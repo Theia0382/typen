@@ -1,5 +1,6 @@
 package com.starpiece.typen.document.layout.domain.testing
 
+import com.starpiece.typen.document.Emu
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.typen.document.model.Document

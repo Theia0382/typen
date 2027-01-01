@@ -43,7 +43,7 @@ interface TextMeasurement {
      * @param text 측정할 텍스트
      * @return 텍스트 너비 (EMU)
      */
-    fun measureTextWidth(format: TextFormat, text: String): Long
+    fun measureTextWidth(format: TextFormat, text: String): Emu
 
     /**
      * 텍스트 높이 측정 (EMU)
@@ -54,7 +54,7 @@ interface TextMeasurement {
      * @param format TextFormat
      * @return 텍스트 높이 (EMU)
      */
-    fun getTextHeight(format: TextFormat): Long
+    fun getTextHeight(format: TextFormat): Emu
 
     /**
      * 문자 단위 너비 측정 (EMU)
@@ -68,7 +68,7 @@ interface TextMeasurement {
      * @param end 종료 인덱스 (exclusive)
      * @return 텍스트 너비 (EMU)
      */
-    fun measureTextWidth(format: TextFormat, text: String, start: Int, end: Int): Long
+    fun measureTextWidth(format: TextFormat, text: String, start: Int, end: Int): Emu
 
     /**
      * Baseline 오프셋 측정 (EMU)
@@ -79,7 +79,7 @@ interface TextMeasurement {
      * @param format TextFormat (폰트, 크기, 스타일)
      * @return baseline 오프셋 (EMU, 양수)
      */
-    fun getBaselineOffset(format: TextFormat): Long
+    fun getBaselineOffset(format: TextFormat): Emu
 
     /**
      * 텍스트 줄 바꿈 위치 계산
@@ -93,14 +93,14 @@ interface TextMeasurement {
      * @param text 전체 텍스트
      * @param start 시작 인덱스 (inclusive)
      * @param end 종료 인덱스 (exclusive)
-     * @param maxWidthEmu 최대 너비 (EMU)
-     * @return maxWidthEmu 내에 들어가는 문자 수
+     * @param maxWidth 최대 너비 (EMU)
+     * @return maxWidth 내에 들어가는 문자 수
      */
     fun breakText(
         format: TextFormat,
         text: String,
         start: Int,
         end: Int,
-        maxWidthEmu: Long
+        maxWidth: Emu
     ): Int
 }

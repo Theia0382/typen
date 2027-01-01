@@ -25,8 +25,8 @@ class ElementTransformTest {
     fun `IDENTITY has default values`() {
         val identity = ElementTransform.IDENTITY
 
-        assertThat(identity.offsetX).isEqualTo(0)
-        assertThat(identity.offsetY).isEqualTo(0)
+        assertThat(identity.offsetX.value).isEqualTo(0)
+        assertThat(identity.offsetY.value).isEqualTo(0)
         assertThat(identity.rotation).isEqualTo(0f)
         assertThat(identity.scaleX).isEqualTo(1f)
         assertThat(identity.scaleY).isEqualTo(1f)
@@ -47,14 +47,14 @@ class ElementTransformTest {
 
     @Test
     fun `isIdentity returns false for non-zero offsetX`() {
-        val transform = ElementTransform(offsetX = 100L)
+        val transform = ElementTransform(offsetX = Emu(100L))
 
         assertThat(transform.isIdentity()).isFalse()
     }
 
     @Test
     fun `isIdentity returns false for non-zero offsetY`() {
-        val transform = ElementTransform(offsetY = 100L)
+        val transform = ElementTransform(offsetY = Emu(100L))
 
         assertThat(transform.isIdentity()).isFalse()
     }
@@ -86,32 +86,32 @@ class ElementTransformTest {
 
     @Test
     fun `apply IDENTITY returns same point`() {
-        val point = PointEMU(100000, 200000)
-        val result = ElementTransform.IDENTITY.apply(point, pivotX = 0L, pivotY = 0L)
+        val point = PointEMU(Emu(100000), Emu(200000))
+        val result = ElementTransform.IDENTITY.apply(point, pivotX = Emu(0L), pivotY = Emu(0L))
 
         assertThat(result).isEqualTo(point)
     }
 
     @Test
     fun `apply translate only moves point`() {
-        val transform = ElementTransform(offsetX = 50000L, offsetY = 30000L)
-        val point = PointEMU(100000, 200000)
+        val transform = ElementTransform(offsetX = Emu(50000L), offsetY = Emu(30000L))
+        val point = PointEMU(Emu(100000), Emu(200000))
 
-        val result = transform.apply(point, pivotX = 0L, pivotY = 0L)
+        val result = transform.apply(point, pivotX = Emu(0L), pivotY = Emu(0L))
 
-        assertThat(result.x).isEqualTo(150000)
-        assertThat(result.y).isEqualTo(230000)
+        assertThat(result.x).isEqualTo(Emu(150000))
+        assertThat(result.y).isEqualTo(Emu(230000))
     }
 
     @Test
     fun `apply negative translate`() {
-        val transform = ElementTransform(offsetX = -50000L, offsetY = -30000L)
-        val point = PointEMU(100000, 200000)
+        val transform = ElementTransform(offsetX = Emu(-50000L), offsetY = Emu(-30000L))
+        val point = PointEMU(Emu(100000), Emu(200000))
 
-        val result = transform.apply(point, pivotX = 0L, pivotY = 0L)
+        val result = transform.apply(point, pivotX = Emu(0L), pivotY = Emu(0L))
 
-        assertThat(result.x).isEqualTo(50000)
-        assertThat(result.y).isEqualTo(170000)
+        assertThat(result.x).isEqualTo(Emu(50000))
+        assertThat(result.y).isEqualTo(Emu(170000))
     }
 
     // ========================================================================
@@ -121,47 +121,47 @@ class ElementTransformTest {
     @Test
     fun `apply scale 2x from origin`() {
         val transform = ElementTransform(scaleX = 2f, scaleY = 2f)
-        val point = PointEMU(100000, 200000)
+        val point = PointEMU(Emu(100000), Emu(200000))
 
-        val result = transform.apply(point, pivotX = 0L, pivotY = 0L)
+        val result = transform.apply(point, pivotX = Emu(0L), pivotY = Emu(0L))
 
-        assertThat(result.x).isEqualTo(200000)
-        assertThat(result.y).isEqualTo(400000)
+        assertThat(result.x).isEqualTo(Emu(200000))
+        assertThat(result.y).isEqualTo(Emu(400000))
     }
 
     @Test
     fun `apply scale 0_5x from origin`() {
         val transform = ElementTransform(scaleX = 0.5f, scaleY = 0.5f)
-        val point = PointEMU(100000, 200000)
+        val point = PointEMU(Emu(100000), Emu(200000))
 
-        val result = transform.apply(point, pivotX = 0L, pivotY = 0L)
+        val result = transform.apply(point, pivotX = Emu(0L), pivotY = Emu(0L))
 
-        assertThat(result.x).isEqualTo(50000)
-        assertThat(result.y).isEqualTo(100000)
+        assertThat(result.x).isEqualTo(Emu(50000))
+        assertThat(result.y).isEqualTo(Emu(100000))
     }
 
     @Test
     fun `apply scale with pivot center`() {
         // 사각형 중심 (300000, 300000) 기준으로 2배 확대
         val transform = ElementTransform(scaleX = 2f, scaleY = 2f)
-        val point = PointEMU(200000, 200000)  // 중심에서 (-100000, -100000)
+        val point = PointEMU(Emu(200000), Emu(200000))  // 중심에서 (-100000, -100000)
 
-        val result = transform.apply(point, pivotX = 300000L, pivotY = 300000L)
+        val result = transform.apply(point, pivotX = Emu(300000L), pivotY = Emu(300000L))
 
         // Scale: (200000 - 300000) * 2 + 300000 = 100000
-        assertThat(result.x).isEqualTo(100000)
-        assertThat(result.y).isEqualTo(100000)
+        assertThat(result.x).isEqualTo(Emu(100000))
+        assertThat(result.y).isEqualTo(Emu(100000))
     }
 
     @Test
     fun `apply asymmetric scale`() {
         val transform = ElementTransform(scaleX = 2f, scaleY = 3f)
-        val point = PointEMU(100000, 100000)
+        val point = PointEMU(Emu(100000), Emu(100000))
 
-        val result = transform.apply(point, pivotX = 0L, pivotY = 0L)
+        val result = transform.apply(point, pivotX = Emu(0L), pivotY = Emu(0L))
 
-        assertThat(result.x).isEqualTo(200000)
-        assertThat(result.y).isEqualTo(300000)
+        assertThat(result.x).isEqualTo(Emu(200000))
+        assertThat(result.y).isEqualTo(Emu(300000))
     }
 
     // ========================================================================
@@ -171,24 +171,24 @@ class ElementTransformTest {
     @Test
     fun `apply 90 degree rotation from origin`() {
         val transform = ElementTransform(rotation = 90f)
-        val point = PointEMU(100000, 0)
+        val point = PointEMU(Emu(100000), Emu(0))
 
-        val result = transform.apply(point, pivotX = 0L, pivotY = 0L)
+        val result = transform.apply(point, pivotX = Emu(0L), pivotY = Emu(0L))
 
         // 90도 시계 방향 회전: (100000, 0) -> (0, 100000)
         // cos(90) ~ 0, sin(90) ~ 1
         // x = 100000 * cos(90) - 0 * sin(90) = 0
         // y = 100000 * sin(90) + 0 * cos(90) = 100000
-        assertThat(result.x).isAtMost(1) // Int truncation 허용
-        assertThat(result.y).isEqualTo(100000)
+        assertThat(result.x.value).isAtMost(1) // Int truncation 허용
+        assertThat(result.y).isEqualTo(Emu(100000))
     }
 
     @Test
     fun `apply 0 degree rotation returns same point`() {
         val transform = ElementTransform(rotation = 0f)
-        val point = PointEMU(100000, 200000)
+        val point = PointEMU(Emu(100000), Emu(200000))
 
-        val result = transform.apply(point, pivotX = 0L, pivotY = 0L)
+        val result = transform.apply(point, pivotX = Emu(0L), pivotY = Emu(0L))
 
         assertThat(result).isEqualTo(point)
     }
@@ -196,26 +196,26 @@ class ElementTransformTest {
     @Test
     fun `apply 360 degree rotation returns approximately same point`() {
         val transform = ElementTransform(rotation = 360f)
-        val point = PointEMU(100000, 200000)
+        val point = PointEMU(Emu(100000), Emu(200000))
 
-        val result = transform.apply(point, pivotX = 0L, pivotY = 0L)
+        val result = transform.apply(point, pivotX = Emu(0L), pivotY = Emu(0L))
 
         // 360도 회전은 원래 위치로 복귀 (Int 변환 시 부동소수점 오차 허용)
-        assertThat(result.x).isIn(point.x - 1..point.x + 1)
-        assertThat(result.y).isIn(point.y - 1..point.y + 1)
+        assertThat(result.x.value).isIn(point.x.value - 1..point.x.value + 1)
+        assertThat(result.y.value).isIn(point.y.value - 1..point.y.value + 1)
     }
 
     @Test
     fun `apply rotation with pivot`() {
         // (100000, 0)을 (0, 0) 기준으로 180도 회전
         val transform = ElementTransform(rotation = 180f)
-        val point = PointEMU(100000, 0)
+        val point = PointEMU(Emu(100000), Emu(0))
 
-        val result = transform.apply(point, pivotX = 0L, pivotY = 0L)
+        val result = transform.apply(point, pivotX = Emu(0L), pivotY = Emu(0L))
 
         // 180도 회전: (100000, 0) -> (-100000, 0) (Int 변환 시 부동소수점 오차 허용)
-        assertThat(result.x).isIn(-100001..-99999)
-        assertThat(result.y).isIn(-1..1)
+        assertThat(result.x.value).isIn(-100001..-99999)
+        assertThat(result.y.value).isIn(-1..1)
     }
 
     // ========================================================================
@@ -225,19 +225,19 @@ class ElementTransformTest {
     @Test
     fun `apply combined scale and translate`() {
         val transform = ElementTransform(
-            offsetX = 50000L,
-            offsetY = 50000L,
+            offsetX = Emu(50000L),
+            offsetY = Emu(50000L),
             scaleX = 2f,
             scaleY = 2f
         )
-        val point = PointEMU(100000, 100000)
+        val point = PointEMU(Emu(100000), Emu(100000))
 
-        val result = transform.apply(point, pivotX = 0L, pivotY = 0L)
+        val result = transform.apply(point, pivotX = Emu(0L), pivotY = Emu(0L))
 
         // Scale: 100000 * 2 = 200000
         // Translate: 200000 + 50000 = 250000
-        assertThat(result.x).isEqualTo(250000)
-        assertThat(result.y).isEqualTo(250000)
+        assertThat(result.x).isEqualTo(Emu(250000))
+        assertThat(result.y).isEqualTo(Emu(250000))
     }
 
     // ========================================================================
@@ -246,21 +246,21 @@ class ElementTransformTest {
 
     @Test
     fun `inverseApply IDENTITY returns same point`() {
-        val point = PointEMU(100000, 200000)
-        val result = ElementTransform.IDENTITY.inverseApply(point, pivotX = 0L, pivotY = 0L)
+        val point = PointEMU(Emu(100000), Emu(200000))
+        val result = ElementTransform.IDENTITY.inverseApply(point, pivotX = Emu(0L), pivotY = Emu(0L))
 
         assertThat(result).isEqualTo(point)
     }
 
     @Test
     fun `inverseApply undoes translate`() {
-        val transform = ElementTransform(offsetX = 50000L, offsetY = 30000L)
-        val point = PointEMU(150000, 230000)
+        val transform = ElementTransform(offsetX = Emu(50000L), offsetY = Emu(30000L))
+        val point = PointEMU(Emu(150000), Emu(230000))
 
-        val result = transform.inverseApply(point, pivotX = 0L, pivotY = 0L)
+        val result = transform.inverseApply(point, pivotX = Emu(0L), pivotY = Emu(0L))
 
-        assertThat(result.x).isEqualTo(100000)
-        assertThat(result.y).isEqualTo(200000)
+        assertThat(result.x).isEqualTo(Emu(100000))
+        assertThat(result.y).isEqualTo(Emu(200000))
     }
 
     @Test
@@ -271,14 +271,14 @@ class ElementTransformTest {
         val pivotY = 300000L
 
         // apply: (200000 - 300000) * 2 + 300000 = 100000
-        val original = PointEMU(200000, 200000)
-        val applied = transform.apply(original, pivotX, pivotY)
-        assertThat(applied.x).isEqualTo(100000)
+        val original = PointEMU(Emu(200000), Emu(200000))
+        val applied = transform.apply(original, Emu(pivotX), Emu(pivotY))
+        assertThat(applied.x).isEqualTo(Emu(100000))
 
         // inverseApply should recover original
-        val recovered = transform.inverseApply(applied, pivotX, pivotY)
-        assertThat(recovered.x).isIn(original.x - 1..original.x + 1)
-        assertThat(recovered.y).isIn(original.y - 1..original.y + 1)
+        val recovered = transform.inverseApply(applied, Emu(pivotX), Emu(pivotY))
+        assertThat(recovered.x.value).isIn(original.x.value - 1..original.x.value + 1)
+        assertThat(recovered.y.value).isIn(original.y.value - 1..original.y.value + 1)
     }
 
     @Test
@@ -287,32 +287,32 @@ class ElementTransformTest {
         val pivotX = 0L
         val pivotY = 0L
 
-        val original = PointEMU(100000, 0)
-        val applied = transform.apply(original, pivotX, pivotY)
+        val original = PointEMU(Emu(100000), Emu(0))
+        val applied = transform.apply(original, Emu(pivotX), Emu(pivotY))
         // 90도 회전: (100000, 0) -> (~0, 100000)
 
-        val recovered = transform.inverseApply(applied, pivotX, pivotY)
-        assertThat(recovered.x).isIn(original.x - 1..original.x + 1)
-        assertThat(recovered.y).isIn(original.y - 1..original.y + 1)
+        val recovered = transform.inverseApply(applied, Emu(pivotX), Emu(pivotY))
+        assertThat(recovered.x.value).isIn(original.x.value - 1..original.x.value + 1)
+        assertThat(recovered.y.value).isIn(original.y.value - 1..original.y.value + 1)
     }
 
     @Test
     fun `inverseApply undoes combined transform`() {
         val transform = ElementTransform(
-            offsetX = 50000L, offsetY = 30000L,
+            offsetX = Emu(50000L), offsetY = Emu(30000L),
             rotation = 45f,
             scaleX = 2f, scaleY = 1.5f
         )
         val pivotX = 250000L
         val pivotY = 250000L
-        val original = PointEMU(200000, 300000)
+        val original = PointEMU(Emu(200000), Emu(300000))
 
-        val applied = transform.apply(original, pivotX, pivotY)
-        val recovered = transform.inverseApply(applied, pivotX, pivotY)
+        val applied = transform.apply(original, Emu(pivotX), Emu(pivotY))
+        val recovered = transform.inverseApply(applied, Emu(pivotX), Emu(pivotY))
 
         // Long 산술 + 부동소수점 오차 허용 (최대 2 EMU)
-        assertThat(recovered.x).isIn(original.x - 2..original.x + 2)
-        assertThat(recovered.y).isIn(original.y - 2..original.y + 2)
+        assertThat(recovered.x.value).isIn(original.x.value - 2..original.x.value + 2)
+        assertThat(recovered.y.value).isIn(original.y.value - 2..original.y.value + 2)
     }
 
     // ========================================================================
@@ -322,7 +322,7 @@ class ElementTransformTest {
     @Test
     fun `combine with IDENTITY returns same transform`() {
         val transform = ElementTransform(
-            offsetX = 100L, offsetY = 200L,
+            offsetX = Emu(100L), offsetY = Emu(200L),
             rotation = 45f,
             scaleX = 2f, scaleY = 3f
         )
@@ -335,7 +335,7 @@ class ElementTransformTest {
     @Test
     fun `IDENTITY combine with any returns that transform`() {
         val transform = ElementTransform(
-            offsetX = 100L, offsetY = 200L,
+            offsetX = Emu(100L), offsetY = Emu(200L),
             rotation = 45f,
             scaleX = 2f, scaleY = 3f
         )
@@ -347,13 +347,13 @@ class ElementTransformTest {
 
     @Test
     fun `combine offsets are additive`() {
-        val t1 = ElementTransform(offsetX = 100L, offsetY = 200L)
-        val t2 = ElementTransform(offsetX = 300L, offsetY = 400L)
+        val t1 = ElementTransform(offsetX = Emu(100L), offsetY = Emu(200L))
+        val t2 = ElementTransform(offsetX = Emu(300L), offsetY = Emu(400L))
 
         val combined = t1.combine(t2)
 
-        assertThat(combined.offsetX).isEqualTo(400L)
-        assertThat(combined.offsetY).isEqualTo(600L)
+        assertThat(combined.offsetX.value).isEqualTo(400L)
+        assertThat(combined.offsetY.value).isEqualTo(600L)
     }
 
     @Test
@@ -380,20 +380,20 @@ class ElementTransformTest {
     @Test
     fun `combine two full transforms`() {
         val t1 = ElementTransform(
-            offsetX = 100L, offsetY = 200L,
+            offsetX = Emu(100L), offsetY = Emu(200L),
             rotation = 30f,
             scaleX = 2f, scaleY = 1.5f
         )
         val t2 = ElementTransform(
-            offsetX = 50L, offsetY = 75L,
+            offsetX = Emu(50L), offsetY = Emu(75L),
             rotation = 15f,
             scaleX = 0.5f, scaleY = 2f
         )
 
         val combined = t1.combine(t2)
 
-        assertThat(combined.offsetX).isEqualTo(150L)
-        assertThat(combined.offsetY).isEqualTo(275L)
+        assertThat(combined.offsetX.value).isEqualTo(150L)
+        assertThat(combined.offsetY.value).isEqualTo(275L)
         assertThat(combined.rotation).isEqualTo(45f)
         assertThat(combined.scaleX).isEqualTo(1f)
         assertThat(combined.scaleY).isEqualTo(3f)
@@ -401,13 +401,13 @@ class ElementTransformTest {
 
     @Test
     fun `combine with negative offset`() {
-        val t1 = ElementTransform(offsetX = 500L, offsetY = 300L)
-        val t2 = ElementTransform(offsetX = -200L, offsetY = -100L)
+        val t1 = ElementTransform(offsetX = Emu(500L), offsetY = Emu(300L))
+        val t2 = ElementTransform(offsetX = Emu(-200L), offsetY = Emu(-100L))
 
         val combined = t1.combine(t2)
 
-        assertThat(combined.offsetX).isEqualTo(300L)
-        assertThat(combined.offsetY).isEqualTo(200L)
+        assertThat(combined.offsetX.value).isEqualTo(300L)
+        assertThat(combined.offsetY.value).isEqualTo(200L)
     }
 
     // ========================================================================
@@ -416,8 +416,8 @@ class ElementTransformTest {
 
     @Test
     fun `data class equality`() {
-        val t1 = ElementTransform(offsetX = 100L, rotation = 45f, scaleX = 2f)
-        val t2 = ElementTransform(offsetX = 100L, rotation = 45f, scaleX = 2f)
+        val t1 = ElementTransform(offsetX = Emu(100L), rotation = 45f, scaleX = 2f)
+        val t2 = ElementTransform(offsetX = Emu(100L), rotation = 45f, scaleX = 2f)
 
         assertThat(t1).isEqualTo(t2)
     }
@@ -425,14 +425,14 @@ class ElementTransformTest {
     @Test
     fun `data class copy modifies specified fields only`() {
         val original = ElementTransform(
-            offsetX = 100L, offsetY = 200L,
+            offsetX = Emu(100L), offsetY = Emu(200L),
             rotation = 45f,
             scaleX = 2f, scaleY = 3f
         )
         val copied = original.copy(rotation = 90f)
 
-        assertThat(copied.offsetX).isEqualTo(100L)
-        assertThat(copied.offsetY).isEqualTo(200L)
+        assertThat(copied.offsetX.value).isEqualTo(100L)
+        assertThat(copied.offsetY.value).isEqualTo(200L)
         assertThat(copied.rotation).isEqualTo(90f)
         assertThat(copied.scaleX).isEqualTo(2f)
         assertThat(copied.scaleY).isEqualTo(3f)
@@ -448,12 +448,12 @@ class ElementTransformTest {
 
     /** bounds = (100000, 100000) ~ (300000, 300000) → 중심 (200000, 200000) */
     private fun centeredBounds(): RectEMU =
-        RectEMU(left = 100000L, top = 100000L, right = 300000L, bottom = 300000L)
+        RectEMU(left = Emu(100000L), top = Emu(100000L), right = Emu(300000L), bottom = Emu(300000L))
 
     @Test
     fun `inverseApplyWithBounds identity returns same point (raw contains 동치)`() {
         val bounds = centeredBounds()
-        val point = PointEMU(150000, 250000)
+        val point = PointEMU(Emu(150000), Emu(250000))
 
         val result = ElementTransform.IDENTITY.inverseApplyWithBounds(point, bounds)
 
@@ -464,44 +464,44 @@ class ElementTransformTest {
     @Test
     fun `inverseApplyWithBounds move axis undoes translate`() {
         val bounds = centeredBounds()
-        val transform = ElementTransform(offsetX = 40000L, offsetY = 25000L)
+        val transform = ElementTransform(offsetX = Emu(40000L), offsetY = Emu(25000L))
         // 가시 위치 = bounds 안 점에 translate 적용된 좌표
-        val original = PointEMU(150000, 250000)
+        val original = PointEMU(Emu(150000), Emu(250000))
         val applied = transform.apply(original, bounds.centerX, bounds.centerY)
 
         val recovered = transform.inverseApplyWithBounds(applied, bounds)
 
         // move 축 단독 — translate 역으로 원본 환원
-        assertThat(recovered.x).isIn(original.x - 1..original.x + 1)
-        assertThat(recovered.y).isIn(original.y - 1..original.y + 1)
+        assertThat(recovered.x.value).isIn(original.x.value - 1..original.x.value + 1)
+        assertThat(recovered.y.value).isIn(original.y.value - 1..original.y.value + 1)
     }
 
     @Test
     fun `inverseApplyWithBounds rotate axis undoes rotation about bounds center`() {
         val bounds = centeredBounds()
         val transform = ElementTransform(rotation = 90f)
-        val original = PointEMU(150000, 250000)
+        val original = PointEMU(Emu(150000), Emu(250000))
         val applied = transform.apply(original, bounds.centerX, bounds.centerY)
 
         val recovered = transform.inverseApplyWithBounds(applied, bounds)
 
         // rotate 축 단독 — bounds 중심 기준 역회전으로 원본 환원
-        assertThat(recovered.x).isIn(original.x - 1..original.x + 1)
-        assertThat(recovered.y).isIn(original.y - 1..original.y + 1)
+        assertThat(recovered.x.value).isIn(original.x.value - 1..original.x.value + 1)
+        assertThat(recovered.y.value).isIn(original.y.value - 1..original.y.value + 1)
     }
 
     @Test
     fun `inverseApplyWithBounds scale axis undoes scale about bounds center`() {
         val bounds = centeredBounds()
         val transform = ElementTransform(scaleX = 2f, scaleY = 0.5f)
-        val original = PointEMU(150000, 280000)
+        val original = PointEMU(Emu(150000), Emu(280000))
         val applied = transform.apply(original, bounds.centerX, bounds.centerY)
 
         val recovered = transform.inverseApplyWithBounds(applied, bounds)
 
         // scale 축 단독 (비대칭) — bounds 중심 기준 역수 스케일로 원본 환원
-        assertThat(recovered.x).isIn(original.x - 1..original.x + 1)
-        assertThat(recovered.y).isIn(original.y - 1..original.y + 1)
+        assertThat(recovered.x.value).isIn(original.x.value - 1..original.x.value + 1)
+        assertThat(recovered.y.value).isIn(original.y.value - 1..original.y.value + 1)
     }
 
     // ========================================================================
@@ -514,40 +514,40 @@ class ElementTransformTest {
     @Test
     fun `inverseRotateDelta rotation 0 returns delta unchanged`() {
         // rotation 0 → 원본 delta 그대로.
-        val result = ElementTransform.IDENTITY.inverseRotateDelta(100000, 200000)
+        val result = ElementTransform.IDENTITY.inverseRotateDelta(Emu(100000), Emu(200000))
 
-        assertThat(result.x).isEqualTo(100000L)
-        assertThat(result.y).isEqualTo(200000L)
+        assertThat(result.x).isEqualTo(Emu(100000L))
+        assertThat(result.y).isEqualTo(Emu(200000L))
     }
 
     @Test
     fun `inverseRotateDelta rotation 90deg maps dx dy to dy minus-dx`() {
         // 각도 −90°: (dx,dy) ↦ (dy, −dx). (100000,0) → (0,−100000).
         val transform = ElementTransform(rotation = 90f)
-        val result = transform.inverseRotateDelta(100000, 0)
+        val result = transform.inverseRotateDelta(Emu(100000), Emu(0))
 
-        assertThat(result.x).isIn(-1L..1L)
-        assertThat(result.y).isIn(-100001L..-99999L)
+        assertThat(result.x.value).isIn(-1L..1L)
+        assertThat(result.y.value).isIn(-100001L..-99999L)
     }
 
     @Test
     fun `inverseRotateDelta rotation 90deg second axis`() {
         // (0,100000) → (100000, 0).
         val transform = ElementTransform(rotation = 90f)
-        val result = transform.inverseRotateDelta(0, 100000)
+        val result = transform.inverseRotateDelta(Emu(0), Emu(100000))
 
-        assertThat(result.x).isIn(99999L..100001L)
-        assertThat(result.y).isIn(-1L..1L)
+        assertThat(result.x.value).isIn(99999L..100001L)
+        assertThat(result.y.value).isIn(-1L..1L)
     }
 
     @Test
     fun `inverseRotateDelta ignores scale (rotation-only)`() {
         // scale 2 를 포함해도 회전만 역적용 — rotation 90 결과가 scale 무관 동일((0,−100000)).
         val transform = ElementTransform(rotation = 90f, scaleX = 2f, scaleY = 2f)
-        val result = transform.inverseRotateDelta(100000, 0)
+        val result = transform.inverseRotateDelta(Emu(100000), Emu(0))
 
-        assertThat(result.x).isIn(-1L..1L)
-        assertThat(result.y).isIn(-100001L..-99999L)
+        assertThat(result.x.value).isIn(-1L..1L)
+        assertThat(result.y.value).isIn(-100001L..-99999L)
     }
 
     // ========================================================================
@@ -560,50 +560,50 @@ class ElementTransformTest {
     @Test
     fun `linearDelta identity transform returns zero`() {
         // M = I → (I − I)·v = 0.
-        val result = ElementTransform.IDENTITY.linearDelta(PointEMU(100000, 200000))
+        val result = ElementTransform.IDENTITY.linearDelta(PointEMU(Emu(100000), Emu(200000)))
 
-        assertThat(result.x).isEqualTo(0L)
-        assertThat(result.y).isEqualTo(0L)
+        assertThat(result.x).isEqualTo(Emu(0L))
+        assertThat(result.y).isEqualTo(Emu(0L))
     }
 
     @Test
     fun `linearDelta zero vector returns zero`() {
         // v = 0 → (M − I)·0 = 0 (임의 변환).
         val transform = ElementTransform(rotation = 45f, scaleX = 2f, scaleY = 3f)
-        val result = transform.linearDelta(PointEMU(0, 0))
+        val result = transform.linearDelta(PointEMU(Emu(0), Emu(0)))
 
-        assertThat(result.x).isEqualTo(0L)
-        assertThat(result.y).isEqualTo(0L)
+        assertThat(result.x).isEqualTo(Emu(0L))
+        assertThat(result.y).isEqualTo(Emu(0L))
     }
 
     @Test
     fun `linearDelta scale only asymmetric equals (s-1) v`() {
         // M = S(2,3), rot 0 → (M − I)·v = ((2−1)vx, (3−1)vy) = (vx, 2vy).
         val transform = ElementTransform(scaleX = 2f, scaleY = 3f)
-        val result = transform.linearDelta(PointEMU(100000, 100000))
+        val result = transform.linearDelta(PointEMU(Emu(100000), Emu(100000)))
 
-        assertThat(result.x).isIn(99999L..100001L)   // (2−1)·100000 = 100000
-        assertThat(result.y).isIn(199999L..200001L)   // (3−1)·100000 = 200000
+        assertThat(result.x.value).isIn(99999L..100001L)   // (2−1)·100000 = 100000
+        assertThat(result.y.value).isIn(199999L..200001L)   // (3−1)·100000 = 200000
     }
 
     @Test
     fun `linearDelta rotation only 90deg`() {
         // M = R(90), scale 1. v=(100000,0) → M·v=(0,100000) → (M−I)·v=(−100000,100000).
         val transform = ElementTransform(rotation = 90f)
-        val result = transform.linearDelta(PointEMU(100000, 0))
+        val result = transform.linearDelta(PointEMU(Emu(100000), Emu(0)))
 
-        assertThat(result.x).isIn(-100001L..-99999L)
-        assertThat(result.y).isIn(99999L..100001L)
+        assertThat(result.x.value).isIn(-100001L..-99999L)
+        assertThat(result.y.value).isIn(99999L..100001L)
     }
 
     @Test
     fun `linearDelta combined scale and rotation (R7)`() {
         // M = R(90)·S(2,2). v=(100000,0): S→(200000,0), R(90)→(0,200000) → (M−I)·v=(−100000,200000).
         val transform = ElementTransform(rotation = 90f, scaleX = 2f, scaleY = 2f)
-        val result = transform.linearDelta(PointEMU(100000, 0))
+        val result = transform.linearDelta(PointEMU(Emu(100000), Emu(0)))
 
-        assertThat(result.x).isIn(-100001L..-99999L)
-        assertThat(result.y).isIn(199999L..200001L)
+        assertThat(result.x.value).isIn(-100001L..-99999L)
+        assertThat(result.y.value).isIn(199999L..200001L)
     }
 
     @Test
@@ -611,25 +611,25 @@ class ElementTransformTest {
         // (M − I)·v = M·v − v — 반환이 선형 이미지 M·v 가 아니라 보상량임을 명시 봉인.
         // scale 2, rot 0: M·v = (200000, 200000), (M−I)·v = (100000, 100000).
         val transform = ElementTransform(scaleX = 2f, scaleY = 2f)
-        val v = PointEMU(100000, 100000)
+        val v = PointEMU(Emu(100000), Emu(100000))
         val delta = transform.linearDelta(v)
 
         // 보상량 = (M−I)·v (M·v 인 (200000,200000) 이 아님).
-        assertThat(delta.x).isIn(99999L..100001L)
-        assertThat(delta.y).isIn(99999L..100001L)
+        assertThat(delta.x.value).isIn(99999L..100001L)
+        assertThat(delta.y.value).isIn(99999L..100001L)
         // (M−I)·v + v == M·v.
-        assertThat(delta.x + v.x).isIn(199999L..200001L)
-        assertThat(delta.y + v.y).isIn(199999L..200001L)
+        assertThat((delta.x + v.x).value).isIn(199999L..200001L)
+        assertThat((delta.y + v.y).value).isIn(199999L..200001L)
     }
 
     @Test
     fun `linearDelta negative vector`() {
         // M = R(90). v=(−100000,0): R(90)→(0,−100000) → (M−I)·v=(100000,−100000).
         val transform = ElementTransform(rotation = 90f)
-        val result = transform.linearDelta(PointEMU(-100000, 0))
+        val result = transform.linearDelta(PointEMU(Emu(-100000), Emu(0)))
 
-        assertThat(result.x).isIn(99999L..100001L)
-        assertThat(result.y).isIn(-100001L..-99999L)
+        assertThat(result.x.value).isIn(99999L..100001L)
+        assertThat(result.y.value).isIn(-100001L..-99999L)
     }
 
     // ========================================================================
@@ -642,8 +642,8 @@ class ElementTransformTest {
     @Test
     fun `compensatedForCenterShift identity transform returns this (no offset change)`() {
         // M = I → 보상 0 → offset 무변.
-        val transform = ElementTransform(offsetX = 500L, offsetY = 300L)
-        val result = transform.compensatedForCenterShift(PointEMU(0, 0), PointEMU(1000, 1000))
+        val transform = ElementTransform(offsetX = Emu(500L), offsetY = Emu(300L))
+        val result = transform.compensatedForCenterShift(PointEMU(Emu(0), Emu(0)), PointEMU(Emu(1000), Emu(1000)))
 
         assertThat(result).isEqualTo(transform)
     }
@@ -651,8 +651,8 @@ class ElementTransformTest {
     @Test
     fun `compensatedForCenterShift no center shift returns this`() {
         // oldCenter == newCenter → 중심차 0 → 보상 0 → offset 무변.
-        val transform = ElementTransform(offsetX = 500L, scaleX = 2f, scaleY = 2f, rotation = 30f)
-        val result = transform.compensatedForCenterShift(PointEMU(700, 700), PointEMU(700, 700))
+        val transform = ElementTransform(offsetX = Emu(500L), scaleX = 2f, scaleY = 2f, rotation = 30f)
+        val result = transform.compensatedForCenterShift(PointEMU(Emu(700), Emu(700)), PointEMU(Emu(700), Emu(700)))
 
         assertThat(result).isEqualTo(transform)
     }
@@ -660,11 +660,11 @@ class ElementTransformTest {
     @Test
     fun `compensatedForCenterShift scale bakes (s-1) shift into offset preserving other fields`() {
         // scale 2, 중심차 (1000,0) → 보상 ((2−1)·1000, 0) = (1000,0) → offset += (1000,0).
-        val transform = ElementTransform(offsetX = 500L, offsetY = 0L, scaleX = 2f, scaleY = 2f)
-        val result = transform.compensatedForCenterShift(PointEMU(0, 0), PointEMU(1000, 0))
+        val transform = ElementTransform(offsetX = Emu(500L), offsetY = Emu(0L), scaleX = 2f, scaleY = 2f)
+        val result = transform.compensatedForCenterShift(PointEMU(Emu(0), Emu(0)), PointEMU(Emu(1000), Emu(0)))
 
-        assertThat(result.offsetX).isIn(1499L..1501L)   // 500 + 1000
-        assertThat(result.offsetY).isIn(-1L..1L)
+        assertThat(result.offsetX.value).isIn(1499L..1501L)   // 500 + 1000
+        assertThat(result.offsetY.value).isIn(-1L..1L)
         // 선형부·회전은 보존 (offset 만 baking).
         assertThat(result.scaleX).isEqualTo(2f)
         assertThat(result.scaleY).isEqualTo(2f)
@@ -674,17 +674,17 @@ class ElementTransformTest {
     @Test
     fun `compensatedForCenterShift rotation bakes (M-I) shift into offset preserving rotation`() {
         // rot 90, 중심차 (0,1000): (M−I)·v = (−1000,−1000) → offset += (−1000,−1000). 회전 보존.
-        val transform = ElementTransform(offsetX = 0L, offsetY = 0L, rotation = 90f)
-        val result = transform.compensatedForCenterShift(PointEMU(0, 0), PointEMU(0, 1000))
+        val transform = ElementTransform(offsetX = Emu(0L), offsetY = Emu(0L), rotation = 90f)
+        val result = transform.compensatedForCenterShift(PointEMU(Emu(0), Emu(0)), PointEMU(Emu(0), Emu(1000)))
 
-        assertThat(result.offsetX).isIn(-1001L..-999L)
-        assertThat(result.offsetY).isIn(-1001L..-999L)
+        assertThat(result.offsetX.value).isIn(-1001L..-999L)
+        assertThat(result.offsetY.value).isIn(-1001L..-999L)
         assertThat(result.rotation).isEqualTo(90f)
     }
 
     @Test
     fun `linear — 선형부만 적용 (scale 뒤 회전, offset 무관)`() {
-        val transform = ElementTransform(offsetX = 999, offsetY = -999, rotation = 90f, scaleX = 2f, scaleY = 3f)
+        val transform = ElementTransform(offsetX = Emu(999), offsetY = Emu(-999), rotation = 90f, scaleX = 2f, scaleY = 3f)
 
         val v = transform.linear(com.starpiece.typen.document.Vec2(10.0, 0.0))
 

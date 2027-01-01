@@ -1,5 +1,6 @@
 package com.starpiece.typen.application.viewmodel.element
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.application.viewmodel.EditorViewModel
 import com.starpiece.typen.document.ElementTransform
 import com.starpiece.typen.document.PointEMU
@@ -96,11 +97,11 @@ class ElementAxisWallSlideGuardTest : BaseTest() {
         for ((i, r) in frames.withIndex()) {
             val k = i + 1
             val tr = corners(r)[1]
-            assertNear("k=$k TR y", 3_500_000L + STEP * k, tr.y)
-            if (k >= 15) assertWall("k=$k ink right", 7_560_000L, r.inkBoundsEmu().right)
+            assertNear("k=$k TR y", 3_500_000L + STEP * k, tr.y.value)
+            if (k >= 15) assertWall("k=$k ink right", 7_560_000L, r.inkBoundsEmu().right.value)
             if (k >= 40) {
                 assertTrue("k=$k 높이가 음수(뒤집힘)여야 한다: ${height(r)}", height(r) < 0L)
-                assertNear("k=$k TR x 이동", 3_094_600L - STEP * k, tr.x - 6_707_107L)
+                assertNear("k=$k TR x 이동", 3_094_600L - STEP * k, tr.x.value - Emu(6_707_107L).value)
             }
         }
         assertContinuous(listOf(corners(shape)) + frames.map(::corners), straight(1.0, 1.0, 60), 2.0)
@@ -115,13 +116,13 @@ class ElementAxisWallSlideGuardTest : BaseTest() {
     fun `G14-2 shape touching the wall at grab keeps following through the flip`() = runTest {
         val base = rectangle(5_678_977, 2_240_818, 9_216_925, 3_934_786, 45.170948f, -1_926_960, -378_083)
         val start = base.displayBoundsEmu()
-        val shape = base.translated(7_547_300L - start.right, 3_000_000L - start.top)
+        val shape = base.translated(Emu(7_547_300L - start.right.value), Emu(3_000_000L - start.top.value))
         val grabTr = corners(shape)[1]
         val frames = drag(shape, HandlePosition.TOP_RIGHT, straight(1.0, 2.0, 45))
         for ((i, r) in frames.withIndex()) {
             val k = i + 1
-            assertNear("k=$k TR y 이동", 2 * STEP * k, corners(r)[1].y - grabTr.y)
-            assertTrue("k=$k 잉크 right ${r.inkBoundsEmu().right} ≤ 7,560,000", r.inkBoundsEmu().right <= 7_560_000L)
+            assertNear("k=$k TR y 이동", 2 * STEP * k, corners(r)[1].y.value - grabTr.y.value)
+            assertTrue("k=$k 잉크 right ${r.inkBoundsEmu().right} ≤ 7,560,000", r.inkBoundsEmu().right <= Emu(7_560_000L))
         }
     }
 
@@ -140,10 +141,10 @@ class ElementAxisWallSlideGuardTest : BaseTest() {
         for ((i, r) in frames.withIndex()) {
             val k = i + 1
             val br = corners(r)[2]
-            assertNear("k=$k BR y", 4_207_107L + STEP * k, br.y)
+            assertNear("k=$k BR y", 4_207_107L + STEP * k, br.y.value)
             if (k >= 15) {
-                assertNear("k=$k BR x", 6_000_000L + 1_680_386L - STEP * k, br.x)
-                assertWall("k=$k ink right", 7_560_000L, r.inkBoundsEmu().right)
+                assertNear("k=$k BR x", 6_000_000L + 1_680_386L - STEP * k, br.x.value)
+                assertWall("k=$k ink right", 7_560_000L, r.inkBoundsEmu().right.value)
             }
         }
     }
@@ -155,10 +156,10 @@ class ElementAxisWallSlideGuardTest : BaseTest() {
     @Test
     fun `G14-4 corner of two walls stops the shape`() = runTest {
         val nearCorner = rectangle(0, 0, 2_000_000, 1_400_000, 30f).let { r ->
-            val ink = r.inkBoundsEmu(); r.translated(7_300_000L - ink.right, 10_600_000L - ink.bottom)
+            val ink = r.inkBoundsEmu(); r.translated(Emu(7_300_000L - ink.right.value), Emu(10_600_000L - ink.bottom.value))
         }
         val nearTop = rectangle(0, 0, 2_000_000, 1_400_000, 30f).let { r ->
-            val ink = r.inkBoundsEmu(); r.translated(7_000_000L - ink.right, 2_000_000L - ink.top)
+            val ink = r.inkBoundsEmu(); r.translated(Emu(7_000_000L - ink.right.value), Emu(2_000_000L - ink.top.value))
         }
         assertCornerStop("30° BR (+s,+s)", nearCorner, HandlePosition.BOTTOM_RIGHT, straight(1.0, 1.0, 40))
         assertCornerStop("30° BR (+s,-s)", nearTop, HandlePosition.BOTTOM_RIGHT, straight(1.0, -1.0, 75))
@@ -169,8 +170,8 @@ class ElementAxisWallSlideGuardTest : BaseTest() {
         // 꼭짓점(TR · BR)이 닿은 모양.
         val trPts = straight(1.0, 1.0, 40)
         val trFrames = drag(nearCorner, HandlePosition.TOP_RIGHT, trPts)
-        assertFollowsUntilCornerAtWall("30° TR (+s,+s) TR y", trFrames, 0, corners(nearCorner)[1].y, 10_692_000L - 12_700L) {
-            corners(it)[1].y
+        assertFollowsUntilCornerAtWall("30° TR (+s,+s) TR y", trFrames, 0, corners(nearCorner)[1].y.value, 10_692_000L - 12_700L) {
+            corners(it)[1].y.value
         }
         assertContinuous(listOf(corners(nearCorner)) + trFrames.map(::corners), trPts, 2.5)
     }
@@ -185,12 +186,12 @@ class ElementAxisWallSlideGuardTest : BaseTest() {
         for (rot in listOf(-5f, -2f, -10f)) {
             val shape = tilted(rot)
             val frames = drag(shape, HandlePosition.BOTTOM_RIGHT, straight(1.0, 0.0, 30))
-            val touch = frames.indexOfFirst { it.inkBoundsEmu().top <= 2L }
+            val touch = frames.indexOfFirst { it.inkBoundsEmu().top <= Emu(2L) }
             assertTrue("rot=$rot 윗벽에 닿아야 한다", touch >= 0)
             val held = corners(frames[touch])[2]
             for (r in frames.drop(touch)) {
-                assertNear("rot=$rot BR x 정지", held.x, corners(r)[2].x)
-                assertNear("rot=$rot BR y 정지", held.y, corners(r)[2].y)
+                assertNear("rot=$rot BR x 정지", held.x.value, corners(r)[2].x.value)
+                assertNear("rot=$rot BR y 정지", held.y.value, corners(r)[2].y.value)
             }
             assertContinuous(listOf(corners(shape)) + frames.map(::corners), straight(1.0, 0.0, 30), 2.5)
         }
@@ -201,10 +202,10 @@ class ElementAxisWallSlideGuardTest : BaseTest() {
     fun `G14-5 near vertical shape stops the horizontal component`() = runTest {
         val shape = tilted(85f)
         val frames = drag(shape, HandlePosition.TOP_RIGHT, straight(1.0, 0.0, 30))
-        val touch = frames.indexOfFirst { it.inkBoundsEmu().top <= 2L }
+        val touch = frames.indexOfFirst { it.inkBoundsEmu().top <= Emu(2L) }
         assertTrue("윗벽에 닿아야 한다", touch >= 0)
         val held = corners(frames[touch])[1]
-        for (r in frames.drop(touch)) assertNear("TR x 정지", held.x, corners(r)[1].x)
+        for (r in frames.drop(touch)) assertNear("TR x 정지", held.x.value, corners(r)[1].x.value)
         assertContinuous(listOf(corners(shape)) + frames.map(::corners), straight(1.0, 0.0, 30), 2.5)
     }
 
@@ -218,9 +219,9 @@ class ElementAxisWallSlideGuardTest : BaseTest() {
         val shape = rectangle(5_500_000, 3_000_000, 6_500_000, 4_000_000, 50f)
         val grabBr = corners(shape)[2]
         val frames = drag(shape, HandlePosition.BOTTOM_RIGHT, straight(1.0, 1.0, 40))
-        val touch = frames.indexOfFirst { 7_560_000L - it.inkBoundsEmu().right <= SLACK }
+        val touch = frames.indexOfFirst { 7_560_000L - it.inkBoundsEmu().right.value <= SLACK }
         assertTrue("오른쪽 벽에 닿아야 한다", touch >= 0)
-        assertFollowsUntilCornerAtWall("50° BR x", frames, touch, grabBr.x, 7_560_000L - 12_700L) { corners(it)[2].x }
+        assertFollowsUntilCornerAtWall("50° BR x", frames, touch, grabBr.x.value, 7_560_000L - 12_700L) { corners(it)[2].x.value }
         assertContinuous(listOf(corners(shape)) + frames.map(::corners), straight(1.0, 1.0, 40), 2.5)
     }
 
@@ -239,20 +240,20 @@ class ElementAxisWallSlideGuardTest : BaseTest() {
     fun `G14-7 polygon flips through as a mirror image`() = runTest {
         val base = ShapeElement(
             id = ElementId.generate(),
-            bounds = RectEMU(5_500_000L, 3_000_000L, 6_500_000L, 4_000_000L),
+            bounds = RectEMU(Emu(5_500_000L), Emu(3_000_000L), Emu(6_500_000L), Emu(4_000_000L)),
             zOrder = 0,
             shapeType = ShapeType.POLYGON,
             geometry = ShapeGeometry(
                 vertices = listOf(
-                    PointEMU(5_500_000L, 3_000_000L),
-                    PointEMU(6_500_000L, 4_000_000L),
-                    PointEMU(5_500_000L, 4_000_000L)
+                    PointEMU(Emu(5_500_000L), Emu(3_000_000L)),
+                    PointEMU(Emu(6_500_000L), Emu(4_000_000L)),
+                    PointEMU(Emu(5_500_000L), Emu(4_000_000L))
                 )
             ),
             style = ShapeStyle.DEFAULT,
             transform = ElementTransform(rotation = 30f)
         )
-        for ((label, polygon) in listOf("벽에서 먼 곳" to base.translated(-5_000_000L, 2_000_000L), "벽 따라" to base)) {
+        for ((label, polygon) in listOf("벽에서 먼 곳" to base.translated(Emu(-5_000_000L), Emu(2_000_000L)), "벽 따라" to base)) {
             val pts = straight(1.0, 1.0, 55)
             val frames = drag(polygon, HandlePosition.TOP_RIGHT, pts)
             val grab = vertices(polygon)
@@ -260,7 +261,7 @@ class ElementAxisWallSlideGuardTest : BaseTest() {
             for ((i, r) in frames.withIndex().drop(48)) {
                 val v = vertices(r)
                 assertTrue("$label k=${i + 1} 뒤집힌 뒤 정점이 grab 기하와 달라야 한다: $v",
-                    v.zip(grab).any { (a, b) -> abs(a.x - b.x) > SLACK || abs(a.y - b.y) > SLACK })
+                    v.zip(grab).any { (a, b) -> abs((a.x - b.x).value) > SLACK || abs((a.y - b.y).value) > SLACK })
                 assertEquals("$label k=${i + 1} 뒤집힌 뒤 세 정점의 회전 방향이 grab 과 반대(거울상)여야 한다: $v",
                     -turn(grab), turn(v))
             }
@@ -312,7 +313,7 @@ class ElementAxisWallSlideGuardTest : BaseTest() {
             val ratio = maxRatio(listOf(corners(shape)) + results.map(::corners), pts)
             if (ratio > 2.5) { over++; worst.append(" pz$t=${"%.2f".format(ratio)}") }
             val expected = ShapeElementRebuilder().rebuildResized(shape, handle, pts.last().x, pts.last().y)
-            if (corners(results.last()).zip(corners(expected)).any { (a, b) -> abs(a.x - b.x) > 2 || abs(a.y - b.y) > 2 }) notBack++
+            if (corners(results.last()).zip(corners(expected)).any { (a, b) -> abs((a.x - b.x).value) > 2 || abs((a.y - b.y).value) > 2 }) notBack++
         }
         assertEquals("2.5배 넘게 튄 조작 수 —$worst", 0, over)
         // 경로 끝에서 출발점 모양으로 돌아오지 못하는 조작은 이동 한도가 만든 뒤처짐뿐이다 — 1% 이하.
@@ -330,12 +331,12 @@ class ElementAxisWallSlideGuardTest : BaseTest() {
         fun run(stat: Stat, shape: ShapeElement, handle: HandlePosition, pts: List<PointEMU>) {
             val rebuilder = ShapeElementRebuilder()
             val reference = shape.inkBoundsEmu()
-            val boundsAt = { x: Long, y: Long -> rebuilder.rebuildResized(shape, handle, x, y).inkBoundsEmu() }
+            val boundsAt = { x: Long, y: Long -> rebuilder.rebuildResized(shape, handle, Emu(x), Emu(y)).inkBoundsEmu() }
             var previous: com.starpiece.typen.document.WallSlide? = null
             var rule: com.starpiece.typen.document.WallSlide? = null
             for (p in pts) {
-                rule = wallSlideBeforeMoveLimit(p.x, p.y, reference, A4, boundsAt, previous)
-                val shown = DefaultElementPagePlacement().wallSlideDelta(p.x, p.y, reference, A4, boundsAt, previous)
+                rule = wallSlideBeforeMoveLimit(p.x.value, p.y.value, reference, A4, boundsAt, previous)
+                val shown = DefaultElementPagePlacement().wallSlideDelta(p.x, p.y, reference, A4, { dx, dy -> boundsAt(dx.value, dy.value) }, previous)
                 if (shown.delta != rule.delta) stat.limited++
                 stat.frames++
                 previous = shown
@@ -343,11 +344,11 @@ class ElementAxisWallSlideGuardTest : BaseTest() {
             stat.runs++
             val shown = rebuilder.rebuildResized(shape, handle, previous!!.delta.x, previous.delta.y)
             val ruled = rebuilder.rebuildResized(shape, handle, rule!!.delta.x, rule.delta.y)
-            val lag = corners(shown).zip(corners(ruled)).maxOf { (a, b) -> hypot((a.x - b.x).toDouble(), (a.y - b.y).toDouble()) }
+            val lag = corners(shown).zip(corners(ruled)).maxOf { (a, b) -> hypot((a.x - b.x).value.toDouble(), (a.y - b.y).value.toDouble()) }
             if (lag > 512.0) {
                 stat.lagging++
                 val ink = shown.inkBoundsEmu()
-                val touching = ink.left <= SLACK || ink.top <= SLACK || 7_560_000L - ink.right <= SLACK || 10_692_000L - ink.bottom <= SLACK
+                val touching = ink.left.value <= SLACK || ink.top.value <= SLACK || 7_560_000L - ink.right.value <= SLACK || 10_692_000L - ink.bottom.value <= SLACK
                 if (!touching) stat.offWall++
             }
         }
@@ -406,7 +407,7 @@ class ElementAxisWallSlideGuardTest : BaseTest() {
         val frames = drag(shape, handle, pts)
         fun walls(r: ShapeElement): Int {
             val ink = r.inkBoundsEmu()
-            return listOf(ink.left <= SLACK, ink.top <= SLACK, 7_560_000L - ink.right <= SLACK, 10_692_000L - ink.bottom <= SLACK).count { it }
+            return listOf(ink.left <= Emu(SLACK), ink.top <= Emu(SLACK), 7_560_000L - ink.right.value <= SLACK, 10_692_000L - ink.bottom.value <= SLACK).count { it }
         }
         val both = frames.indexOfFirst { walls(it) >= 2 }
         assertTrue("$label 두 벽에 닿아야 한다", both >= 0)
@@ -448,8 +449,8 @@ class ElementAxisWallSlideGuardTest : BaseTest() {
     }
 
     private fun sameInk(a: RectEMU, b: RectEMU): Boolean =
-        abs(a.left - b.left) <= CORNER_TOLERANCE && abs(a.top - b.top) <= CORNER_TOLERANCE &&
-            abs(a.right - b.right) <= CORNER_TOLERANCE && abs(a.bottom - b.bottom) <= CORNER_TOLERANCE
+        abs((a.left - b.left).value) <= CORNER_TOLERANCE && abs((a.top - b.top).value) <= CORNER_TOLERANCE &&
+            abs((a.right - b.right).value) <= CORNER_TOLERANCE && abs((a.bottom - b.bottom).value) <= CORNER_TOLERANCE
 
     private fun assertAllowed(label: String, shape: ShapeElement, results: List<ShapeElement>) {
         val reference = shape.inkBoundsEmu()
@@ -466,7 +467,7 @@ class ElementAxisWallSlideGuardTest : BaseTest() {
 
     /** 세 정점 v0 → v1 → v2 의 회전 방향 — 외적 부호(+1 · −1, 한 직선이면 0). 거울상이면 부호가 바뀐다. */
     private fun turn(v: List<PointEMU>): Int {
-        val cross = (v[1].x - v[0].x).toDouble() * (v[2].y - v[0].y) - (v[1].y - v[0].y).toDouble() * (v[2].x - v[0].x)
+        val cross = (v[1].x - v[0].x).value.toDouble() * (v[2].y - v[0].y).value - (v[1].y - v[0].y).value.toDouble() * (v[2].x - v[0].x).value
         return cross.compareTo(0.0).coerceIn(-1, 1)
     }
 
@@ -484,13 +485,13 @@ class ElementAxisWallSlideGuardTest : BaseTest() {
     /** [geometry] 는 grab 모양 + 프레임별 모양, [pointer] 는 프레임별 포인터 변위. */
     private fun maxRatio(geometry: List<List<PointEMU>>, pointer: List<PointEMU>): Double {
         var max = 0.0
-        var prev = PointEMU(0L, 0L)
+        var prev = PointEMU(Emu(0L), Emu(0L))
         for (i in pointer.indices) {
-            val step = hypot((pointer[i].x - prev.x).toDouble(), (pointer[i].y - prev.y).toDouble())
+            val step = hypot((pointer[i].x - prev.x).value.toDouble(), (pointer[i].y - prev.y).value.toDouble())
             prev = pointer[i]
             if (step <= 0.0) continue
             val move = geometry[i + 1].indices.maxOf { k ->
-                hypot((geometry[i + 1][k].x - geometry[i][k].x).toDouble(), (geometry[i + 1][k].y - geometry[i][k].y).toDouble())
+                hypot((geometry[i + 1][k].x - geometry[i][k].x).value.toDouble(), (geometry[i + 1][k].y - geometry[i][k].y).value.toDouble())
             }
             max = maxOf(max, move / step)
         }
@@ -505,16 +506,16 @@ class ElementAxisWallSlideGuardTest : BaseTest() {
             .map { shape.transform.apply(it, pivot.centerX, pivot.centerY) }
     }
 
-    private fun height(shape: ShapeElement): Long = shape.geometry.vertices[1].y - shape.geometry.vertices[0].y
+    private fun height(shape: ShapeElement): Long = shape.geometry.vertices[1].y.value - shape.geometry.vertices[0].y.value
 
     private fun straight(xs: Double, ys: Double, n: Int): List<PointEMU> =
-        (1..n).map { k -> PointEMU((xs * STEP * k).toLong(), (ys * STEP * k).toLong()) }
+        (1..n).map { k -> PointEMU(Emu((xs * STEP * k).toLong()), Emu((ys * STEP * k).toLong())) }
 
     private fun path(segments: List<Pair<Double, Double>>, per: Int): List<PointEMU> {
         val out = ArrayList<PointEMU>()
         var x = 0.0
         var y = 0.0
-        for ((ax, ay) in segments) repeat(per) { x += ax * STEP; y += ay * STEP; out += PointEMU(x.toLong(), y.toLong()) }
+        for ((ax, ay) in segments) repeat(per) { x += ax * STEP; y += ay * STEP; out += PointEMU(Emu(x.toLong()), Emu(y.toLong())) }
         return out
     }
 
@@ -529,8 +530,8 @@ class ElementAxisWallSlideGuardTest : BaseTest() {
         val gx = (rnd.nextDouble() * 600_000).toLong()
         val gy = (rnd.nextDouble() * 600_000).toLong()
         shape = shape.translated(
-            if (cx == 0) gx - ink.left else (A4.right - gx) - ink.right,
-            if (cy == 0) gy - ink.top else (A4.bottom - gy) - ink.bottom
+            if (cx == 0) Emu(gx) - ink.left else (A4.right - Emu(gx)) - ink.right,
+            if (cy == 0) Emu(gy) - ink.top else (A4.bottom - Emu(gy)) - ink.bottom
         )
         return shape to HANDLES[rnd.nextInt(HANDLES.size)]
     }
@@ -539,7 +540,7 @@ class ElementAxisWallSlideGuardTest : BaseTest() {
 
     /** 2,000,000 × 1,000,000 사각형을 [rotation] 으로 돌려 잉크 right 5,000,000 · top 50,000 에 둔다. */
     private fun tilted(rotation: Float) = rectangle(0, 0, 2_000_000, 1_000_000, rotation).let { r ->
-        val ink = r.inkBoundsEmu(); r.translated(5_000_000L - ink.right, 50_000L - ink.top)
+        val ink = r.inkBoundsEmu(); r.translated(Emu(5_000_000L - ink.right.value), Emu(50_000L - ink.top.value))
     }
 
     private fun rectangle(
@@ -552,12 +553,12 @@ class ElementAxisWallSlideGuardTest : BaseTest() {
         offsetY: Long = 0L
     ): ShapeElement = ShapeElement(
         id = ElementId.generate(),
-        bounds = RectEMU(left, top, right, bottom),
+        bounds = RectEMU(Emu(left), Emu(top), Emu(right), Emu(bottom)),
         zOrder = 0,
         shapeType = ShapeType.RECTANGLE,
-        geometry = ShapeGeometry(vertices = listOf(PointEMU(left, top), PointEMU(right, bottom))),
+        geometry = ShapeGeometry(vertices = listOf(PointEMU(Emu(left), Emu(top)), PointEMU(Emu(right), Emu(bottom)))),
         style = ShapeStyle.DEFAULT,
-        transform = ElementTransform(offsetX = offsetX, offsetY = offsetY, rotation = rotation)
+        transform = ElementTransform(offsetX = Emu(offsetX), offsetY = Emu(offsetY), rotation = rotation)
     )
 
     private fun documentWith(overlays: List<PageElement>): Document {
@@ -586,7 +587,7 @@ class ElementAxisWallSlideGuardTest : BaseTest() {
         const val STEP = 57_150L
 
         /** A4 세로 페이지 사각형. */
-        val A4 = RectEMU(0L, 0L, 7_560_000L, 10_692_000L)
+        val A4 = RectEMU(Emu(0L), Emu(0L), Emu(7_560_000L), Emu(10_692_000L))
 
         /** 벽 접촉 · 리터럴 대조 허용 오차 — 기존 벽 가드와 같은 512 EMU. */
         const val SLACK = 512L

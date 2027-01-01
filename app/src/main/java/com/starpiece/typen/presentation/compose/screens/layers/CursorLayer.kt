@@ -156,9 +156,9 @@ fun CursorLayer(
         if (!caretVisible) return@Canvas
         drawLine(
             color = EditingMarkStyle.COLOR,
-            start = Offset(caretLeftPx, caretTopPx),
-            end = Offset(caretLeftPx, caretBottomPx),
-            strokeWidth = EditingMarkStyle.STROKE_WIDTH_PX
+            start = Offset(caretLeftPx.value, caretTopPx.value),
+            end = Offset(caretLeftPx.value, caretBottomPx.value),
+            strokeWidth = EditingMarkStyle.STROKE_WIDTH_PX.value
         )
     }
 }

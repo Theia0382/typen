@@ -3,6 +3,7 @@ package com.starpiece.typen.presentation.compose.screens.layers
 import androidx.compose.ui.input.pointer.PointerType
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.application.viewmodel.EditorViewModel
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.viewport.PageFlowAxis
 import com.starpiece.typen.viewport.TransformState
@@ -29,6 +30,7 @@ import com.starpiece.typen.presentation.compose.screens.input.touchUpAt
 import io.mockk.mockk
 import io.mockk.verify
 import org.junit.Test
+import com.starpiece.typen.document.Emu
 
 /**
  * [TextInputHandler.tap] · [TextInputHandler.longPress] · [PlacementInputHandler.startPoint] 의 페이지
@@ -61,7 +63,7 @@ class TapOutsidePageRectRealResolverTest : BaseTest() {
                 onTapDispatched = { onTapDispatchedCalls++ },
                 onTapOutsidePage = { onTapOutsidePageCalls++ }
             )
-        ).tap(PointPx(screenX, screenY), touchUpAt(PointPx(screenX, screenY)), TapSession())
+        ).tap(PointPx(Px(screenX), Px(screenY)), touchUpAt(PointPx(Px(screenX), Px(screenY))), TapSession())
         return TapResult(editorViewModel, onTapDispatchedCalls, onTapOutsidePageCalls)
     }
 
@@ -101,11 +103,11 @@ class TapOutsidePageRectRealResolverTest : BaseTest() {
     @Test
     fun `tap inside page rect dispatches MoveCursor and does not notify onTapOutsidePage`() {
         // 수기 독립 리터럴(1px = 5,715 EMU = 914,400 / 160, margins 0, page 1 top = 0).
-        assertInsideTap(0f, 100f, PointEMU(0, 571_500))
-        assertInsideTap(399f, 100f, PointEMU(2_280_285, 571_500))
-        assertInsideTap(400f, 100f, PointEMU(2_286_000, 571_500))
+        assertInsideTap(0f, 100f, PointEMU(Emu(0), Emu(571_500)))
+        assertInsideTap(399f, 100f, PointEMU(Emu(2_280_285), Emu(571_500)))
+        assertInsideTap(400f, 100f, PointEMU(Emu(2_286_000), Emu(571_500)))
         // 세로 하단 경계 직전 — 899 * 5,715 = 5,137,785 (page height 5,143,500 미만, clamp 비적용).
-        assertInsideTap(200f, 899f, PointEMU(1_143_000, 5_137_785))
+        assertInsideTap(200f, 899f, PointEMU(Emu(1_143_000), Emu(5_137_785)))
     }
 
     @Test
@@ -117,10 +119,10 @@ class TapOutsidePageRectRealResolverTest : BaseTest() {
                 mapping = testMapping({ document }, resolver, dpi),
                 editing = editorViewModel,
                 callbacks = testTextInputCallbacks(onTextSelectionDispatched = { onDispatchedCalls++ }),
-                anchors = { handleAnchorsAt(document.pages.first().id, PointEMU(0L, 0L)) }
+                anchors = { handleAnchorsAt(document.pages.first().id, PointEMU(Emu(0L), Emu(0L))) }
             )
-            val drag = text.newDrag(downPx = PointPx(x, y))
-            text.longPress(PointPx(x, y), PointerType.Touch, tapCount = 1, TapSession(), drag)
+            val drag = text.newDrag(downPx = PointPx(Px(x), Px(y)))
+            text.longPress(PointPx(Px(x), Px(y)), PointerType.Touch, tapCount = 1, TapSession(), drag)
             verify(exactly = 0) { editorViewModel.dispatch(any()) }
             assertThat(onDispatchedCalls).isEqualTo(0)
             assertThat(drag.dragActive).isFalse()
@@ -135,14 +137,14 @@ class TapOutsidePageRectRealResolverTest : BaseTest() {
             mapping = testMapping({ document }, resolver, dpi),
             editing = editorViewModel,
             callbacks = testTextInputCallbacks(onTextSelectionDispatched = { onDispatchedCalls++ }),
-            anchors = { handleAnchorsAt(document.pages.first().id, PointEMU(0L, 0L)) }
+            anchors = { handleAnchorsAt(document.pages.first().id, PointEMU(Emu(0L), Emu(0L))) }
         )
-        val drag = text.newDrag(downPx = PointPx(200f, 100f))
-        text.longPress(PointPx(200f, 100f), PointerType.Touch, tapCount = 1, TapSession(), drag)
+        val drag = text.newDrag(downPx = PointPx(Px(200f), Px(100f)))
+        text.longPress(PointPx(Px(200f), Px(100f)), PointerType.Touch, tapCount = 1, TapSession(), drag)
         // 수기 독립 리터럴 — (200px, 100px) × 5,715 EMU/px = (1,143,000, 571,500), page 1(margins 0).
         verify(exactly = 1) {
             editorViewModel.dispatch(
-                EditorCommand.SelectWordAt(document.pages.first().id, PointEMU(1_143_000, 571_500), LayoutBasis(document))
+                EditorCommand.SelectWordAt(document.pages.first().id, PointEMU(Emu(1_143_000), Emu(571_500)), LayoutBasis(document))
             )
         }
         assertThat(onDispatchedCalls).isEqualTo(1)
@@ -154,10 +156,10 @@ class TapOutsidePageRectRealResolverTest : BaseTest() {
         val text = testTextInputHandler(
             mapping = testMapping({ document }, resolver, dpi),
             editing = recordingEditor(ExecutionOutcome.WordAbsentCaretPlaced),
-            anchors = { handleAnchorsAt(document.pages.first().id, PointEMU(0L, 0L)) }
+            anchors = { handleAnchorsAt(document.pages.first().id, PointEMU(Emu(0L), Emu(0L))) }
         )
-        val drag = text.newDrag(downPx = PointPx(200f, 100f))
-        text.longPress(PointPx(200f, 100f), PointerType.Touch, tapCount = 1, TapSession(), drag)
+        val drag = text.newDrag(downPx = PointPx(Px(200f), Px(100f)))
+        text.longPress(PointPx(Px(200f), Px(100f)), PointerType.Touch, tapCount = 1, TapSession(), drag)
         assertThat(drag.dragActive).isFalse()
     }
 
@@ -182,7 +184,7 @@ class TapOutsidePageRectRealResolverTest : BaseTest() {
                 onTapDispatched = { onTapDispatchedCalls++ },
                 onTapOutsidePage = { onTapOutsidePageCalls++ }
             )
-        ).tap(PointPx(screenX, screenY), touchUpAt(PointPx(screenX, screenY)), TapSession())
+        ).tap(PointPx(Px(screenX), Px(screenY)), touchUpAt(PointPx(Px(screenX), Px(screenY))), TapSession())
         return TapResult(editorViewModel, onTapDispatchedCalls, onTapOutsidePageCalls)
     }
 
@@ -206,8 +208,8 @@ class TapOutsidePageRectRealResolverTest : BaseTest() {
             result.editorViewModel.dispatch(match { command ->
                 command is EditorCommand.MoveCursor &&
                     (command.target as CursorTarget.Coordinate).pageId == twoPageDocument.pages[1].id &&
-                    (command.target as CursorTarget.Coordinate).pointPageLocal.x == 1_143_000L &&
-                    (command.target as CursorTarget.Coordinate).pointPageLocal.y in 60_290L..60_310L
+                    (command.target as CursorTarget.Coordinate).pointPageLocal.x.value == 1_143_000L &&
+                    (command.target as CursorTarget.Coordinate).pointPageLocal.y.value in 60_290L..60_310L
             })
         }
         assertThat(result.onTapOutsidePageCalls).isEqualTo(0)
@@ -222,10 +224,10 @@ class TapOutsidePageRectRealResolverTest : BaseTest() {
                 mapping = testMapping({ twoPageDocument }, resolver, dpi),
                 editing = editorViewModel,
                 callbacks = testTextInputCallbacks(onTextSelectionDispatched = { onDispatchedCalls++ }),
-                anchors = { handleAnchorsAt(twoPageDocument.pages.first().id, PointEMU(0L, 0L)) }
+                anchors = { handleAnchorsAt(twoPageDocument.pages.first().id, PointEMU(Emu(0L), Emu(0L))) }
             )
-            val drag = text.newDrag(downPx = PointPx(200f, y))
-            text.longPress(PointPx(200f, y), PointerType.Touch, tapCount = 1, TapSession(), drag)
+            val drag = text.newDrag(downPx = PointPx(Px(200f), Px(y)))
+            text.longPress(PointPx(Px(200f), Px(y)), PointerType.Touch, tapCount = 1, TapSession(), drag)
             verify(exactly = 0) { editorViewModel.dispatch(any()) }
             assertThat(onDispatchedCalls).isEqualTo(0)
             assertThat(drag.dragActive).isFalse()
@@ -234,7 +236,7 @@ class TapOutsidePageRectRealResolverTest : BaseTest() {
 
     @Test
     fun `G6 image placement does not start in the gap but starts inside the second page`() {
-        fun start(y: Float) = testPlacementHandler(testMapping({ twoPageDocument }, resolver, dpi)).startPoint(PointPx(200f, y))
+        fun start(y: Float) = testPlacementHandler(testMapping({ twoPageDocument }, resolver, dpi)).startPoint(PointPx(Px(200f), Px(y)))
         assertThat(start(902f)).isNull()
         assertThat(start(907f)).isNull()
         assertThat(start(920f)?.pageId).isEqualTo(twoPageDocument.pages[1].id)
@@ -243,9 +245,9 @@ class TapOutsidePageRectRealResolverTest : BaseTest() {
     @Test
     fun `isPageLocalOutsideSpan boundary unit cases`() {
         val w = 2_286_000L
-        assertThat(isPageLocalOutsideSpan(-1L, w)).isTrue()
-        assertThat(isPageLocalOutsideSpan(0L, w)).isFalse()
-        assertThat(isPageLocalOutsideSpan(w, w)).isFalse()
-        assertThat(isPageLocalOutsideSpan(w + 1L, w)).isTrue()
+        assertThat(isPageLocalOutsideSpan(Emu(-1L), Emu(w))).isTrue()
+        assertThat(isPageLocalOutsideSpan(Emu(0L), Emu(w))).isFalse()
+        assertThat(isPageLocalOutsideSpan(Emu(w), Emu(w))).isFalse()
+        assertThat(isPageLocalOutsideSpan(Emu(w + 1L), Emu(w))).isTrue()
     }
 }

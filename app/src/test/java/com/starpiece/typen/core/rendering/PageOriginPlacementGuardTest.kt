@@ -1,5 +1,6 @@
 package com.starpiece.typen.core.rendering
 
+import com.starpiece.typen.document.Emu
 import android.graphics.Canvas
 import androidx.compose.ui.unit.IntSize
 import com.google.common.truth.Truth.assertThat
@@ -21,7 +22,7 @@ import com.starpiece.typen.document.TextFormat
 import com.starpiece.typen.viewport.PageFlowAxis
 import com.starpiece.typen.viewport.TransformState
 import com.starpiece.typen.core.testing.BaseTest
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.PointEMU
 import io.mockk.every
 import io.mockk.mockk
@@ -32,11 +33,12 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import kotlin.math.abs
 import com.starpiece.typen.document.model.domain.testing.TestBodies
+import com.starpiece.typen.viewport.ScreenPxProvider
 
 /**
  * 폭이 다른 페이지가 문서 최대 폭 중심축에 가로 정렬됨을 실측하는 오라클.
  *
- * 리터럴은 전부 160dpi([CoordinateSystem.DEFAULT_DPI]) 수기 산출 독립값이며, 프로덕션 원점
+ * 리터럴은 전부 160dpi([Px.DEFAULT_DPI]) 수기 산출 독립값이며, 프로덕션 원점
  * 산식을 재유도하지 않는다.
  *
  * # 실 production 사슬 구동(변하지 않는 시그니처만)
@@ -55,11 +57,11 @@ import com.starpiece.typen.document.model.domain.testing.TestBodies
 @Config(manifest = Config.NONE)
 class PageOriginPlacementGuardTest : BaseTest() {
 
-    private val dpi = CoordinateSystem.DEFAULT_DPI // 160f
+    private val dpi = Px.DEFAULT_DPI // 160f
     private lateinit var viewportManager: ViewportManagerImpl
 
     private val identityState = { TransformState.IDENTITY }
-    private val zeroPivot = { 0f }
+    private val zeroPivot = ScreenPxProvider { Px(0f) }
 
     @Before
     fun setup() {
@@ -80,8 +82,8 @@ class PageOriginPlacementGuardTest : BaseTest() {
     fun heterogeneousWidthDocument_pipelineTranslatesEachPageByOriginXAndY() {
         val document = buildDocument(
             PageSize.A4, // A4 세로 (page0)
-            PageSize(widthEmu = 10_692_000L, heightEmu = 7_560_000L), // A4 가로 (page1)
-            PageSize(widthEmu = 5_328_000L, heightEmu = 7_560_000L) // A5 세로 (page2)
+            PageSize(widthEmu = Emu(10_692_000L), heightEmu = Emu(7_560_000L)), // A4 가로 (page1)
+            PageSize(widthEmu = Emu(5_328_000L), heightEmu = Emu(7_560_000L)) // A5 세로 (page2)
         )
 
         val translateCalls = recordPipelineTranslateCalls(document)
@@ -97,7 +99,7 @@ class PageOriginPlacementGuardTest : BaseTest() {
 
     /**
      * [A4 세로 ×3](폭 동일) 에서 translate X 가 **정확히** `0f` 다(비트 동치 봉인). 두 폭이 같은
-     * [CoordinateSystem.emuToPixel] 호출 결과의 차를 먼저 구하는 산식
+     * [com.starpiece.typen.document.Emu.toPx] 호출 결과의 차를 먼저 구하는 산식
      * ([ViewportManagerImpl.halfDifferencePx]) 이라 `+0f` 가 근사가 아닌 정확값이다. translate Y 는
      * page 높이 1870.8661 과 페이지 사이 간격 9.448819 의 누적(0 · 1870.8661 + 9.448819 · 2 × 1870.8661 + 2 × 9.448819).
      */
@@ -145,13 +147,13 @@ class PageOriginPlacementGuardTest : BaseTest() {
      */
     @Test
     fun pageLocalEmuToScreenPx_addsPageOriginXInPixelDomain() {
-        val document = buildDocument(PageSize.A4, PageSize(widthEmu = 10_692_000L, heightEmu = 7_560_000L))
+        val document = buildDocument(PageSize.A4, PageSize(widthEmu = Emu(10_692_000L), heightEmu = Emu(7_560_000L)))
         val page0Id = document.pages[0].id
 
         val screenAtZero = viewportManager.pageLocalEmuToScreenPx(
             document = document,
             pageId = page0Id,
-            anchor = PointEMU(0L, 0L),
+            anchor = PointEMU(Emu(0L), Emu(0L)),
             dpi = dpi,
             transformStateProvider = identityState,
             transformOriginScreenXProvider = zeroPivot,
@@ -160,7 +162,7 @@ class PageOriginPlacementGuardTest : BaseTest() {
         val screenAt1M = viewportManager.pageLocalEmuToScreenPx(
             document = document,
             pageId = page0Id,
-            anchor = PointEMU(1_000_000L, 0L),
+            anchor = PointEMU(Emu(1_000_000L), Emu(0L)),
             dpi = dpi,
             transformStateProvider = identityState,
             transformOriginScreenXProvider = zeroPivot,
@@ -185,14 +187,14 @@ class PageOriginPlacementGuardTest : BaseTest() {
      */
     @Test
     fun screenPixelToOwnerPageLocalEMU_subtractsPageOriginXInEmuDomain() {
-        val document = buildDocument(PageSize.A4, PageSize(widthEmu = 10_692_000L, heightEmu = 7_560_000L))
+        val document = buildDocument(PageSize.A4, PageSize(widthEmu = Emu(10_692_000L), heightEmu = Emu(7_560_000L)))
         val page0Id = document.pages[0].id
-        val page0WidthEmu = PageSize.A4.widthEmu
+        val page0WidthEmu = PageSize.A4.widthEmu.value
 
         val hitAtLeft = viewportManager.screenPixelToOwnerPageLocalEMU(
             document = document,
-            screenX = 0f,
-            screenY = 500f,
+            screenX = Px(0f),
+            screenY = Px(500f),
             ownerPageId = page0Id,
             dpi = dpi,
             transformStateProvider = identityState,
@@ -200,12 +202,12 @@ class PageOriginPlacementGuardTest : BaseTest() {
             transformOriginScreenYProvider = zeroPivot
         )
         assertThat(hitAtLeft).isNotNull()
-        assertWithinEmu(hitAtLeft!!.x, -1_566_000L)
+        assertWithinEmu(hitAtLeft!!.x.value, -1_566_000L)
 
         val hitAtRight = viewportManager.screenPixelToOwnerPageLocalEMU(
             document = document,
-            screenX = 1800f,
-            screenY = 500f,
+            screenX = Px(1800f),
+            screenY = Px(500f),
             ownerPageId = page0Id,
             dpi = dpi,
             transformStateProvider = identityState,
@@ -213,13 +215,13 @@ class PageOriginPlacementGuardTest : BaseTest() {
             transformOriginScreenYProvider = zeroPivot
         )
         assertThat(hitAtRight).isNotNull()
-        assertWithinEmu(hitAtRight!!.x, 8_721_000L)
-        assertThat(hitAtRight.x).isGreaterThan(page0WidthEmu) // 페이지 오른쪽 밖
+        assertWithinEmu(hitAtRight!!.x.value, 8_721_000L)
+        assertThat(hitAtRight.x.value).isGreaterThan(page0WidthEmu) // 페이지 오른쪽 밖
 
         val hitNearLeft = viewportManager.screenPixelToOwnerPageLocalEMU(
             document = document,
-            screenX = 100f,
-            screenY = 500f,
+            screenX = Px(100f),
+            screenY = Px(500f),
             ownerPageId = page0Id,
             dpi = dpi,
             transformStateProvider = identityState,
@@ -227,10 +229,10 @@ class PageOriginPlacementGuardTest : BaseTest() {
             transformOriginScreenYProvider = zeroPivot
         )
         assertThat(hitNearLeft).isNotNull()
-        assertWithinEmu(hitNearLeft!!.x, -994_500L)
+        assertWithinEmu(hitNearLeft!!.x.value, -994_500L)
         // 좌측 회색(page0 좌단 274.01575px 보다 왼쪽) — 우측 회색(cx 1800)과 대칭으로 페이지 밖 처분.
         //   원점 무지 구현은 571,500(page 안)이라 이 술어가 false 가 된다.
-        assertThat(hitNearLeft.x).isLessThan(0L) // 페이지 왼쪽 밖
+        assertThat(hitNearLeft.x.value).isLessThan(0L) // 페이지 왼쪽 밖
     }
 
     // ==============================
@@ -239,18 +241,18 @@ class PageOriginPlacementGuardTest : BaseTest() {
 
     /**
      * [A4 세로(첫 page), A4 가로] page0 local (0, 0)·(1,000,000, 0) — content-global X 가
-     * 원점 X(1,566,000 EMU, `pixelToEMU(origin.x)` 한 단계 가산)만큼 이동한다.
+     * 원점 X(1,566,000 EMU, `toEmu(origin.x)` 한 단계 가산)만큼 이동한다.
      */
     @Test
     fun pageLocalToContentGlobalEMU_addsPageOriginXInEmuDomain() {
-        val document = buildDocument(PageSize.A4, PageSize(widthEmu = 10_692_000L, heightEmu = 7_560_000L))
+        val document = buildDocument(PageSize.A4, PageSize(widthEmu = Emu(10_692_000L), heightEmu = Emu(7_560_000L)))
         val page0Id = document.pages[0].id
 
-        val globalAtZero = viewportManager.pageLocalToContentGlobalEMU(document, page0Id, PointEMU(0L, 0L), dpi)
-        val globalAt1M = viewportManager.pageLocalToContentGlobalEMU(document, page0Id, PointEMU(1_000_000L, 0L), dpi)
+        val globalAtZero = viewportManager.pageLocalToContentGlobalEMU(document, page0Id, PointEMU(Emu(0L), Emu(0L)), dpi)
+        val globalAt1M = viewportManager.pageLocalToContentGlobalEMU(document, page0Id, PointEMU(Emu(1_000_000L), Emu(0L)), dpi)
 
-        assertWithinEmu(globalAtZero.x, 1_566_000L)
-        assertWithinEmu(globalAt1M.x, 2_566_000L)
+        assertWithinEmu(globalAtZero.x.value, 1_566_000L)
+        assertWithinEmu(globalAt1M.x.value, 2_566_000L)
     }
 
     // ==============================
@@ -261,7 +263,7 @@ class PageOriginPlacementGuardTest : BaseTest() {
      * [A4 세로 ×2](폭 동일) — hit-test(inverse) · forward(screen) · owner-local(inverse) ·
      * page-local→content-global(forward) 네 경로 모두 원점 X 가 정확히 `0f`(EMU 로는 `0`)라
      * 현행(pre-fix)과 **비트 동일**하다. EMU(Long)·px(Float) 모두 `isEqualTo` 정확 비교다 — px 값
-     * 174.97812f 는 `emuToPixel(1,000,000)` 의 float32 표현 그 자체라 원점 `+0f` 가산 뒤에도 같은
+     * 174.97812f 는 `toPx(1,000,000)` 의 float32 표현 그 자체라 원점 `+0f` 가산 뒤에도 같은
      * 비트여야 한다.
      */
     @Test
@@ -271,8 +273,8 @@ class PageOriginPlacementGuardTest : BaseTest() {
 
         val hitTest = viewportManager.screenPixelToPageLocalEMU(
             document = document,
-            screenX = 500f,
-            screenY = 500f,
+            screenX = Px(500f),
+            screenY = Px(500f),
             dpi = dpi,
             transformStateProvider = identityState,
             transformOriginScreenXProvider = zeroPivot,
@@ -280,12 +282,12 @@ class PageOriginPlacementGuardTest : BaseTest() {
         )
         assertThat(hitTest).isNotNull()
         assertThat(hitTest!!.pageId).isEqualTo(page0Id)
-        assertThat(hitTest.point.x).isEqualTo(2_857_500L)
+        assertThat(hitTest.point.x).isEqualTo(Emu(2_857_500L))
 
         val forwardScreen = viewportManager.pageLocalEmuToScreenPx(
             document = document,
             pageId = page0Id,
-            anchor = PointEMU(1_000_000L, 0L),
+            anchor = PointEMU(Emu(1_000_000L), Emu(0L)),
             dpi = dpi,
             transformStateProvider = identityState,
             transformOriginScreenXProvider = zeroPivot,
@@ -296,8 +298,8 @@ class PageOriginPlacementGuardTest : BaseTest() {
 
         val ownerLocal = viewportManager.screenPixelToOwnerPageLocalEMU(
             document = document,
-            screenX = 500f,
-            screenY = 500f,
+            screenX = Px(500f),
+            screenY = Px(500f),
             ownerPageId = page0Id,
             dpi = dpi,
             transformStateProvider = identityState,
@@ -305,10 +307,10 @@ class PageOriginPlacementGuardTest : BaseTest() {
             transformOriginScreenYProvider = zeroPivot
         )
         assertThat(ownerLocal).isNotNull()
-        assertThat(ownerLocal!!.x).isEqualTo(2_857_500L)
+        assertThat(ownerLocal!!.x).isEqualTo(Emu(2_857_500L))
 
-        val contentGlobal = viewportManager.pageLocalToContentGlobalEMU(document, page0Id, PointEMU(1_000_000L, 0L), dpi)
-        assertThat(contentGlobal.x).isEqualTo(1_000_000L)
+        val contentGlobal = viewportManager.pageLocalToContentGlobalEMU(document, page0Id, PointEMU(Emu(1_000_000L), Emu(0L)), dpi)
+        assertThat(contentGlobal.x).isEqualTo(Emu(1_000_000L))
     }
 
     // ==============================

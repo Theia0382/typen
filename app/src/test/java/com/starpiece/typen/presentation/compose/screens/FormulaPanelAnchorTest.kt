@@ -3,6 +3,7 @@ package com.starpiece.typen.presentation.compose.screens
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.IntRect
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.document.PageId
 import com.starpiece.typen.presentation.compose.screens.model.PageAnchoredPoint
@@ -22,7 +23,7 @@ class FormulaPanelAnchorTest {
     private val page = PageId("p")
 
     private val toPx: (PageAnchoredPoint) -> Offset? =
-        { Offset(it.point.x / 1000f, it.point.y / 1000f) }
+        { Offset(it.point.x.value / 1000f, it.point.y.value / 1000f) }
 
     /**
      * 사각형 (100,000 · 200,000)-(300,000 · 260,000) — 위 앵커 = 가운데 x 200,000 · y 200,000 − 72,000 = 128,000, 아래 앵커 =
@@ -30,7 +31,7 @@ class FormulaPanelAnchorTest {
      */
     @Test
     fun `위 앵커 점 x 가 왼쪽 변이고 위아래 앵커 점 y 가 위아랫변이다`() {
-        val rect = formulaPanelAnchorRect(listOf(PageAnchoredRect(page, RectEMU(100_000, 200_000, 300_000, 260_000))), toPx)
+        val rect = formulaPanelAnchorRect(listOf(PageAnchoredRect(page, RectEMU(Emu(100_000), Emu(200_000), Emu(300_000), Emu(260_000)))), toPx)
 
         assertThat(rect).isEqualTo(IntRect(200, 128, 201, 332))
     }
@@ -39,8 +40,8 @@ class FormulaPanelAnchorTest {
     @Test
     fun `여러 사각형이면 첫 사각형 위와 마지막 사각형 아래를 쓴다`() {
         val rects = listOf(
-            PageAnchoredRect(page, RectEMU(100_000, 200_000, 300_000, 260_000)),
-            PageAnchoredRect(page, RectEMU(0, 300_000, 400_000, 360_000)),
+            PageAnchoredRect(page, RectEMU(Emu(100_000), Emu(200_000), Emu(300_000), Emu(260_000))),
+            PageAnchoredRect(page, RectEMU(Emu(0), Emu(300_000), Emu(400_000), Emu(360_000))),
         )
 
         val rect = formulaPanelAnchorRect(rects, toPx)
@@ -51,6 +52,6 @@ class FormulaPanelAnchorTest {
     @Test
     fun `사각형이 없거나 변환하지 못하면 null 이다`() {
         assertThat(formulaPanelAnchorRect(emptyList(), toPx)).isNull()
-        assertThat(formulaPanelAnchorRect(listOf(PageAnchoredRect(page, RectEMU(0, 0, 10, 10))), { null })).isNull()
+        assertThat(formulaPanelAnchorRect(listOf(PageAnchoredRect(page, RectEMU(Emu(0), Emu(0), Emu(10), Emu(10)))), { null })).isNull()
     }
 }

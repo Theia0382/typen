@@ -1,5 +1,6 @@
 package com.starpiece.typen.application.viewmodel.element
 
+import com.starpiece.typen.document.Pt
 import com.starpiece.typen.application.viewmodel.EditorViewModel
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.ElementId
@@ -42,6 +43,7 @@ import com.starpiece.typen.document.model.domain.testing.testMedia
 import com.starpiece.typen.document.model.domain.testing.testImage
 import com.starpiece.typen.document.layout.domain.DefaultElementPagePlacement
 import com.starpiece.typen.document.layout.domain.crop.DefaultImageCropGeometry
+import com.starpiece.typen.document.Emu
 
 /**
  * 배치 판정 입력이 **잉크 경계**(표시 rect + 선 잉크 돌출량)인지 가드한다 — 벽에 닿은 도형 외곽선 ·
@@ -80,31 +82,31 @@ class ElementInkPlacementGuardTest : BaseTest() {
 
     @Test
     fun `G10-1 move stops the thick outline at the wall, not the geometry`() = runTest {
-        val shape = rectangle(6_000_000, 1_000_000, 7_000_000, 2_000_000, LineStyle(width = 8f))
+        val shape = rectangle(6_000_000, 1_000_000, 7_000_000, 2_000_000, LineStyle(width = Pt(8f)))
         documentFlow.value = documentWith(listOf(shape))
         val controller = shapeController(backgroundScope)
         controller.select(shape.id)
         controller.beginTransform()
 
-        controller.move(2_000_000, 500_000)
+        controller.move(Emu(2_000_000L), Emu(500_000L))
 
         assertEquals(
-            RectEMU(6_509_200, 1_500_000, 7_509_200, 2_500_000),
+            RectEMU(Emu(6_509_200), Emu(1_500_000), Emu(7_509_200), Emu(2_500_000)),
             controller.selectedElement.value!!.displayBoundsEmu()
         )
     }
 
     @Test
     fun `G10-1 control — zero width outline still reaches the page edge`() = runTest {
-        val shape = rectangle(6_000_000, 1_000_000, 7_000_000, 2_000_000, LineStyle(width = 0f))
+        val shape = rectangle(6_000_000, 1_000_000, 7_000_000, 2_000_000, LineStyle(width = Pt(0f)))
         documentFlow.value = documentWith(listOf(shape))
         val controller = shapeController(backgroundScope)
         controller.select(shape.id)
         controller.beginTransform()
 
-        controller.move(2_000_000, 500_000)
+        controller.move(Emu(2_000_000L), Emu(500_000L))
 
-        assertEquals(7_560_000L, controller.selectedElement.value!!.displayBoundsEmu().right)
+        assertEquals(Emu(7_560_000L), controller.selectedElement.value!!.displayBoundsEmu().right)
     }
 
     // ========================================
@@ -113,31 +115,31 @@ class ElementInkPlacementGuardTest : BaseTest() {
 
     @Test
     fun `G10-2 resize handle stops the thick outline at the wall`() = runTest {
-        val shape = rectangle(6_000_000, 1_000_000, 7_000_000, 2_000_000, LineStyle(width = 8f))
+        val shape = rectangle(6_000_000, 1_000_000, 7_000_000, 2_000_000, LineStyle(width = Pt(8f)))
         documentFlow.value = documentWith(listOf(shape))
         val controller = shapeController(backgroundScope)
         controller.select(shape.id)
         controller.beginTransform()
 
-        controller.resize(HandlePosition.BOTTOM_RIGHT, 2_000_000, 500_000)
+        controller.resize(HandlePosition.BOTTOM_RIGHT, Emu(2_000_000L), Emu(500_000L))
 
         assertEquals(
-            RectEMU(6_000_000, 1_000_000, 7_509_200, 2_500_000),
+            RectEMU(Emu(6_000_000), Emu(1_000_000), Emu(7_509_200), Emu(2_500_000)),
             controller.selectedElement.value!!.displayBoundsEmu()
         )
     }
 
     @Test
     fun `G10-2 control — zero width outline resize reaches the page edge`() = runTest {
-        val shape = rectangle(6_000_000, 1_000_000, 7_000_000, 2_000_000, LineStyle(width = 0f))
+        val shape = rectangle(6_000_000, 1_000_000, 7_000_000, 2_000_000, LineStyle(width = Pt(0f)))
         documentFlow.value = documentWith(listOf(shape))
         val controller = shapeController(backgroundScope)
         controller.select(shape.id)
         controller.beginTransform()
 
-        controller.resize(HandlePosition.BOTTOM_RIGHT, 2_000_000, 500_000)
+        controller.resize(HandlePosition.BOTTOM_RIGHT, Emu(2_000_000L), Emu(500_000L))
 
-        assertEquals(7_560_000L, controller.selectedElement.value!!.displayBoundsEmu().right)
+        assertEquals(Emu(7_560_000L), controller.selectedElement.value!!.displayBoundsEmu().right)
     }
 
     // ========================================
@@ -146,15 +148,15 @@ class ElementInkPlacementGuardTest : BaseTest() {
 
     @Test
     fun `G10-3 bordered image move stops the border at the wall`() = runTest {
-        val image = image(5_560_000, 1_000_000, 6_560_000, 2_000_000, ImageStyle(border = LineStyle(width = 4f)))
+        val image = image(5_560_000, 1_000_000, 6_560_000, 2_000_000, ImageStyle(border = LineStyle(width = Pt(4f))))
         documentFlow.value = documentWith(listOf(image))
         val controller = imageController(backgroundScope)
         controller.select(image.id)
         controller.beginTransform()
 
-        controller.move(2_000_000, 0)
+        controller.move(Emu(2_000_000L), Emu(0L))
 
-        assertEquals(7_534_600L, controller.selectedElement.value!!.displayBoundsEmu().right)
+        assertEquals(Emu(7_534_600L), controller.selectedElement.value!!.displayBoundsEmu().right)
     }
 
     /**
@@ -164,16 +166,16 @@ class ElementInkPlacementGuardTest : BaseTest() {
      */
     @Test
     fun `G10-3 bordered image corner resize stops the border at the wall`() = runTest {
-        val image = image(5_060_000, 1_000_000, 7_060_000, 2_000_000, ImageStyle(border = LineStyle(width = 4f)))
+        val image = image(5_060_000, 1_000_000, 7_060_000, 2_000_000, ImageStyle(border = LineStyle(width = Pt(4f))))
         documentFlow.value = documentWith(listOf(image))
         val controller = imageController(backgroundScope)
         controller.select(image.id)
         controller.beginTransform()
 
-        controller.resize(HandlePosition.BOTTOM_RIGHT, 2_000_000, 0)
+        controller.resize(HandlePosition.BOTTOM_RIGHT, Emu(2_000_000L), Emu(0L))
 
         assertEquals(
-            RectEMU(5_060_000, 1_000_000, 7_534_600, 2_237_300),
+            RectEMU(Emu(5_060_000), Emu(1_000_000), Emu(7_534_600), Emu(2_237_300)),
             controller.selectedElement.value!!.displayBoundsEmu()
         )
     }
@@ -186,9 +188,9 @@ class ElementInkPlacementGuardTest : BaseTest() {
         controller.select(image.id)
         controller.beginTransform()
 
-        controller.move(2_000_000, 0)
+        controller.move(Emu(2_000_000L), Emu(0L))
 
-        assertEquals(7_560_000L, controller.selectedElement.value!!.displayBoundsEmu().right)
+        assertEquals(Emu(7_560_000L), controller.selectedElement.value!!.displayBoundsEmu().right)
     }
 
     // ========================================
@@ -201,7 +203,7 @@ class ElementInkPlacementGuardTest : BaseTest() {
      */
     @Test
     fun `G10-4 rotation commit brings the thick outline inside the wall`() = runTest {
-        val shape = rectangle(6_509_200, 1_000_000, 7_509_200, 2_000_000, LineStyle(width = 8f))
+        val shape = rectangle(6_509_200, 1_000_000, 7_509_200, 2_000_000, LineStyle(width = Pt(8f)))
         documentFlow.value = documentWith(listOf(shape))
         val controller = shapeController(backgroundScope)
         controller.select(shape.id)
@@ -212,7 +214,7 @@ class ElementInkPlacementGuardTest : BaseTest() {
 
         controller.finishTransform()
 
-        assertEquals(7_509_200L, captured.captured.element.displayBoundsEmu().right)
+        assertEquals(Emu(7_509_200L), captured.captured.element.displayBoundsEmu().right)
     }
 
     // ========================================
@@ -228,12 +230,12 @@ class ElementInkPlacementGuardTest : BaseTest() {
     fun `G10-6 widening a bordered crop rect stops the border at the wall`() = runTest {
         val image = testImage(
             id = ElementId.generate(),
-            bounds = RectEMU(6_000_000L, 1_000_000L, 7_000_000L, 2_000_000L),
+            bounds = RectEMU(Emu(6_000_000L), Emu(1_000_000L), Emu(7_000_000L), Emu(2_000_000L)),
             zOrder = 0,
             media = testMedia("media/img-crop-border.png"),
             mimeType = "image/png",
             transform = ElementTransform.IDENTITY,
-            style = ImageStyle(border = LineStyle(width = 3.5f), crop = ImageCrop(0f, 0f, 0.5f, 1f))
+            style = ImageStyle(border = LineStyle(width = Pt(3.5f)), crop = ImageCrop(0f, 0f, 0.5f, 1f))
         )
         documentFlow.value = documentWith(listOf(image))
         val controller = imageController(backgroundScope)
@@ -243,11 +245,11 @@ class ElementInkPlacementGuardTest : BaseTest() {
 
         controller.crop(
             HandlePosition.CROP_MIDDLE_RIGHT,
-            PointEMU(7_000_000L, 1_500_000L),
-            PointEMU(8_000_000L, 1_500_000L)
+            PointEMU(Emu(7_000_000L), Emu(1_500_000L)),
+            PointEMU(Emu(8_000_000L), Emu(1_500_000L))
         )
 
-        assertEquals(7_537_775L, controller.selectedElement.value!!.bounds.right)
+        assertEquals(Emu(7_537_775L), controller.selectedElement.value!!.bounds.right)
     }
 
     // ========================================
@@ -275,11 +277,11 @@ class ElementInkPlacementGuardTest : BaseTest() {
     private fun rectangle(left: Int, top: Int, right: Int, bottom: Int, line: LineStyle): ShapeElement =
         ShapeElement(
             id = ElementId.generate(),
-            bounds = RectEMU(left.toLong(), top.toLong(), right.toLong(), bottom.toLong()),
+            bounds = RectEMU(Emu(left.toLong()), Emu(top.toLong()), Emu(right.toLong()), Emu(bottom.toLong())),
             zOrder = 0,
             shapeType = ShapeType.RECTANGLE,
             geometry = ShapeGeometry(
-                vertices = listOf(PointEMU(left.toLong(), top.toLong()), PointEMU(right.toLong(), bottom.toLong()))
+                vertices = listOf(PointEMU(Emu(left.toLong()), Emu(top.toLong())), PointEMU(Emu(right.toLong()), Emu(bottom.toLong())))
             ),
             style = ShapeStyle.DEFAULT.copy(lineStyle = line),
             transform = ElementTransform.IDENTITY
@@ -288,7 +290,7 @@ class ElementInkPlacementGuardTest : BaseTest() {
     private fun image(left: Int, top: Int, right: Int, bottom: Int, style: ImageStyle): ImageElement =
         testImage(
             id = ElementId.generate(),
-            bounds = RectEMU(left.toLong(), top.toLong(), right.toLong(), bottom.toLong()),
+            bounds = RectEMU(Emu(left.toLong()), Emu(top.toLong()), Emu(right.toLong()), Emu(bottom.toLong())),
             zOrder = 0,
             media = testMedia("media/img-fixture.png"),
             mimeType = "image/png",

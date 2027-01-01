@@ -3,6 +3,7 @@ package com.starpiece.typen.presentation.compose.screens.layers
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.viewport.PointPx
 import com.starpiece.typen.document.SelectionFragment
 import com.starpiece.typen.core.rendering.PageViewport
@@ -15,6 +16,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import com.starpiece.typen.document.Px
 
 /**
  * [computeSelectionHandleCenters] 좌표 산식(리터럴 오라클) + [SelectionHandleLayer] 단독
@@ -35,7 +37,7 @@ class SelectionHandleLayerTest : BaseTest() {
 
     /** page-local px 숫자를 dpi 72 의 EMU 사각형으로 — `(l, t, r, b)` px 가 그대로 환산 결과가 된다. */
     private fun pxRect(left: Long, top: Long, right: Long, bottom: Long): RectEMU =
-        RectEMU(left * EMU_PER_PX, top * EMU_PER_PX, right * EMU_PER_PX, bottom * EMU_PER_PX)
+        RectEMU(Emu(left * EMU_PER_PX), Emu(top * EMU_PER_PX), Emu(right * EMU_PER_PX), Emu(bottom * EMU_PER_PX))
 
     /**
      * 단일 page, rect `(10,20,50,30)` px([pxRect]) · pageTop=100 · sizePx=12.5(반지름
@@ -47,13 +49,13 @@ class SelectionHandleLayerTest : BaseTest() {
         val document = RenderingFixtures.buildMultiPermanentPageDocument(pageCount = 1)
         val pageId = document.pages[0].id
         val fragment = SelectionFragment(pageId = pageId, rects = listOf(pxRect(10L, 20L, 50L, 30L)))
-        val pageViewport = PageViewport(page = document.pages[0], pageOriginContentPx = PointPx(0f, 100f))
+        val pageViewport = PageViewport(page = document.pages[0], pageOriginContentPx = PointPx(Px(0f), Px(100f)))
 
         val centers = computeSelectionHandleCenters(
             fragments = listOf(fragment),
             pageViewports = listOf(pageViewport),
             dpi = dpi,
-            sizePx = 12.5f
+            sizePx = Px(12.5f)
         )
 
         assertThat(centers).isNotNull()
@@ -64,7 +66,7 @@ class SelectionHandleLayerTest : BaseTest() {
         assertThat(end.x).isWithin(0.001f).of(56.25f)
         assertThat(end.y).isWithin(0.001f).of(136.25f)
 
-        val startRadius = selectionHandleDrawSpec(start, SelectionEdge.Start, 12.5f).radiusPx
+        val startRadius = selectionHandleDrawSpec(start, SelectionEdge.Start, Px(12.5f)).radiusPx.value
         assertThat(startRadius).isWithin(0.001f).of(6.25f)
     }
 
@@ -79,13 +81,13 @@ class SelectionHandleLayerTest : BaseTest() {
         val document = RenderingFixtures.buildMultiPermanentPageDocument(pageCount = 1)
         val pageId = document.pages[0].id
         val fragment = SelectionFragment(pageId = pageId, rects = listOf(pxRect(10L, 20L, 50L, 30L)))
-        val pageViewport = PageViewport(page = document.pages[0], pageOriginContentPx = PointPx(37f, 100f))
+        val pageViewport = PageViewport(page = document.pages[0], pageOriginContentPx = PointPx(Px(37f), Px(100f)))
 
         val centers = computeSelectionHandleCenters(
             fragments = listOf(fragment),
             pageViewports = listOf(pageViewport),
             dpi = dpi,
-            sizePx = 12.5f
+            sizePx = Px(12.5f)
         )
 
         assertThat(centers).isNotNull()
@@ -109,21 +111,21 @@ class SelectionHandleLayerTest : BaseTest() {
         val document = RenderingFixtures.buildMultiPermanentPageDocument(pageCount = 1)
         val pageId = document.pages[0].id
         val fragment = SelectionFragment(pageId = pageId, rects = listOf(pxRect(10L, 20L, 50L, 30L)))
-        val pageViewport = PageViewport(page = document.pages[0], pageOriginContentPx = PointPx(0f, 100f))
+        val pageViewport = PageViewport(page = document.pages[0], pageOriginContentPx = PointPx(Px(0f), Px(100f)))
 
         val scaled = selectionHandleDrawSpecs(
             fragments = listOf(fragment),
             pageViewports = listOf(pageViewport),
             dpi = dpi,
-            handleSizePx = 25f,
+            handleSizePx = Px(25f),
             scale = 2f
         )
         val scaledStart = requireNotNull(scaled.start)
         val scaledEnd = requireNotNull(scaled.end)
-        assertThat(scaledStart.radiusPx).isWithin(0.001f).of(6.25f)
+        assertThat(scaledStart.radiusPx.value).isWithin(0.001f).of(6.25f)
         assertThat(scaledStart.circleCenter.x).isWithin(0.001f).of(3.75f)
         assertThat(scaledStart.circleCenter.y).isWithin(0.001f).of(136.25f)
-        assertThat(scaledEnd.radiusPx).isWithin(0.001f).of(6.25f)
+        assertThat(scaledEnd.radiusPx.value).isWithin(0.001f).of(6.25f)
         assertThat(scaledEnd.circleCenter.x).isWithin(0.001f).of(56.25f)
         assertThat(scaledEnd.circleCenter.y).isWithin(0.001f).of(136.25f)
 
@@ -132,15 +134,15 @@ class SelectionHandleLayerTest : BaseTest() {
             fragments = listOf(fragment),
             pageViewports = listOf(pageViewport),
             dpi = dpi,
-            handleSizePx = 25f,
+            handleSizePx = Px(25f),
             scale = 1f
         )
         val unscaledStart = requireNotNull(unscaled.start)
         val unscaledEnd = requireNotNull(unscaled.end)
-        assertThat(unscaledStart.radiusPx).isWithin(0.001f).of(12.5f)
+        assertThat(unscaledStart.radiusPx.value).isWithin(0.001f).of(12.5f)
         assertThat(unscaledStart.circleCenter.x).isWithin(0.001f).of(-2.5f)
         assertThat(unscaledStart.circleCenter.y).isWithin(0.001f).of(142.5f)
-        assertThat(unscaledEnd.radiusPx).isWithin(0.001f).of(12.5f)
+        assertThat(unscaledEnd.radiusPx.value).isWithin(0.001f).of(12.5f)
         assertThat(unscaledEnd.circleCenter.x).isWithin(0.001f).of(62.5f)
         assertThat(unscaledEnd.circleCenter.y).isWithin(0.001f).of(142.5f)
     }
@@ -165,7 +167,7 @@ class SelectionHandleLayerTest : BaseTest() {
             fragments = fragments,
             pageViewports = pageViewports,
             dpi = dpi,
-            sizePx = 12.5f
+            sizePx = Px(12.5f)
         )
 
         assertThat(centers).isNotNull()

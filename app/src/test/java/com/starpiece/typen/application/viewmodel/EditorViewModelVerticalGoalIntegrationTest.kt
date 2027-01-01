@@ -1,5 +1,6 @@
 package com.starpiece.typen.application.viewmodel
 
+import com.starpiece.typen.document.Emu
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.PageMargins
 import com.starpiece.typen.document.PageSettings
@@ -63,8 +64,8 @@ class EditorViewModelVerticalGoalIntegrationTest {
         heightEmu: Long = 400_000L,
         widthEmu: Long = 400_000L
     ): PageSettings = PageSettings(
-        pageSize = PageSize(widthEmu = widthEmu, heightEmu = heightEmu),
-        margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+        pageSize = PageSize(widthEmu = Emu(widthEmu), heightEmu = Emu(heightEmu)),
+        margins = PageMargins(top = Emu(0L), right = Emu(0L), bottom = Emu(0L), left = Emu(0L))
     )
 
     private fun charText(length: Int): String =
@@ -109,8 +110,8 @@ class EditorViewModelVerticalGoalIntegrationTest {
         breaker.register(p2, segmentedLineLayout(p2, listOf(50_000L), charSplits = listOf(0)))
         val page1 = LayoutEngineV2Fixtures.permanentPage(pageSettings = zeroMarginSettings(), paragraphs = listOf(p1))
         val page2Settings = PageSettings(
-            pageSize = PageSize(widthEmu = 1_000_000L, heightEmu = 400_000L),
-            margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 500_000L)
+            pageSize = PageSize(widthEmu = Emu(1_000_000L), heightEmu = Emu(400_000L)),
+            margins = PageMargins(top = Emu(0L), right = Emu(0L), bottom = Emu(0L), left = Emu(500_000L))
         )
         val page2 = LayoutEngineV2Fixtures.permanentPage(pageSettings = page2Settings, paragraphs = listOf(p2))
         val document = LayoutEngineV2Fixtures.document(pages = listOf(page1, page2))
@@ -462,14 +463,14 @@ class EditorViewModelVerticalGoalIntegrationTest {
         // non-vacuity — 커서가 실제로 P2 로 넘어갔다.
         assertThat(viewModel.cursor.value.paragraphId).isEqualTo(p2.id)
         assertThat(viewModel.currentPageSettings.value.ownerPageId).isEqualTo(document.pages[0].id)
-        assertThat(viewModel.currentPageSettings.value.pageSettings.margins.left).isEqualTo(0L)
+        assertThat(viewModel.currentPageSettings.value.pageSettings.margins.left.value).isEqualTo(0L)
         assertThat(viewModel.deletePageTarget.value?.pageId).isEqualTo(document.pages[0].id)
         assertThat(viewModel.deletePageTarget.value?.contentEmpty).isFalse()
 
         viewModel.onHighlightedPageChanged(document.pages[1].id)
 
         assertThat(viewModel.currentPageSettings.value.ownerPageId).isEqualTo(document.pages[1].id)
-        assertThat(viewModel.currentPageSettings.value.pageSettings.margins.left).isEqualTo(500_000L)
+        assertThat(viewModel.currentPageSettings.value.pageSettings.margins.left.value).isEqualTo(500_000L)
         assertThat(viewModel.deletePageTarget.value?.contentEmpty).isTrue()
     }
 }

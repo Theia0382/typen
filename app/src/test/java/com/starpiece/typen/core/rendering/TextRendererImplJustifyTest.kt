@@ -1,5 +1,7 @@
 package com.starpiece.typen.core.rendering
 
+import com.starpiece.typen.document.Emu
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.LineInfo
 import com.starpiece.typen.document.LineSegment
 import com.starpiece.typen.document.ParagraphLineLayout
@@ -47,7 +49,7 @@ class TextRendererImplJustifyTest : BaseTest() {
     private lateinit var glyphPaint: Paint
     private lateinit var plainPaint: Paint
     private lateinit var renderer: TextRendererImpl
-    private val underline = TextDecorationLine(offsetFromBaselinePx = 3f, thicknessPx = 1f, color = 0xFF112233.toInt())
+    private val underline = TextDecorationLine(offsetFromBaselinePx = Px(3f), thicknessPx = Px(1f), color = 0xFF112233.toInt())
 
     @Before
     fun setUp() {
@@ -100,19 +102,19 @@ class TextRendererImplJustifyTest : BaseTest() {
         val line = LineInfo(
             lineIndex = 0,
             segments = segments,
-            lineHeight = 100_000L,
-            baselineOffset = 80_000L,
-            width = chars * 2_000L,
+            lineHeight = Emu(100_000L),
+            baselineOffset = Emu(80_000L),
+            width = Emu(chars * 2_000L),
             endCharOffset = chars,
-            startX = 2_000L,
-            justifyGap = gap,
+            startX = Emu(2_000L),
+            justifyGap = Emu(gap),
             justifyUnitStarts = justifyUnitStarts
         )
-        return ParagraphLineLayout(paragraph.id.raw, listOf(line), 100_000L)
+        return ParagraphLineLayout(paragraph.id.raw, listOf(line), Emu(100_000L))
     }
 
     private fun render(canvas: Canvas, paragraph: Paragraph, layout: ParagraphLineLayout) =
-        renderer.renderParagraph(canvas, paragraph, layout, 0..0, PointEMU(0L, 0L), mediaContext())
+        renderer.renderParagraph(canvas, paragraph, layout, 0..0, PointEMU(Emu(0L), Emu(0L)), mediaContext())
 
     @Test
     fun `units of one segment are drawn one by one with the gap before each later unit`() {
@@ -163,16 +165,16 @@ class TextRendererImplJustifyTest : BaseTest() {
         val line = LineInfo(
             lineIndex = 1,
             segments = listOf(lineSegment(run, 2, 5, 6_000L)),
-            lineHeight = 100_000L,
-            baselineOffset = 80_000L,
-            width = 6_000L,
+            lineHeight = Emu(100_000L),
+            baselineOffset = Emu(80_000L),
+            width = Emu(6_000L),
             endCharOffset = 5,
-            startX = 2_000L,
-            justifyGap = 1_000L,
+            startX = Emu(2_000L),
+            justifyGap = Emu(1_000L),
             justifyUnitStarts = listOf(1, 2)
         )
 
-        render(canvas, paragraph, ParagraphLineLayout(paragraph.id.raw, listOf(line), 100_000L))
+        render(canvas, paragraph, ParagraphLineLayout(paragraph.id.raw, listOf(line), Emu(100_000L)))
 
         // 그리는 범위는 run offset(2..3 · 3..4 · 4..5), 위치는 줄 안 단위 순번으로 1 · 2.5 · 4.0
         verify(exactly = 1) { canvas.drawText("가나다라마", 2, 3, 1.0f, 40f, glyphPaint) }
@@ -201,16 +203,16 @@ class TextRendererImplJustifyTest : BaseTest() {
         val line = LineInfo(
             lineIndex = 1,
             segments = listOf(lineSegment(run, 2, 5, 6_000L)),
-            lineHeight = 100_000L,
-            baselineOffset = 80_000L,
-            width = 6_000L,
+            lineHeight = Emu(100_000L),
+            baselineOffset = Emu(80_000L),
+            width = Emu(6_000L),
             endCharOffset = 5,
-            startX = 2_000L,
-            justifyGap = 1_000L,
+            startX = Emu(2_000L),
+            justifyGap = Emu(1_000L),
             justifyUnitStarts = listOf(1, 2)
         )
 
-        render(mockk<Canvas>(relaxed = true), paragraph, ParagraphLineLayout(paragraph.id.raw, listOf(line), 100_000L))
+        render(mockk<Canvas>(relaxed = true), paragraph, ParagraphLineLayout(paragraph.id.raw, listOf(line), Emu(100_000L)))
 
         assertThat(shaped).containsExactly("다라마")
     }

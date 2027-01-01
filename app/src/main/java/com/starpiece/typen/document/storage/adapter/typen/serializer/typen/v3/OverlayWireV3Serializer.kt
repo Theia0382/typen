@@ -1,5 +1,6 @@
 package com.starpiece.typen.document.storage.adapter.typen.serializer.typen.v3
 
+import com.starpiece.typen.document.Pt
 import com.starpiece.typen.document.BodyKeyInterner
 import com.starpiece.typen.document.ImageLod
 import com.starpiece.typen.document.MediaBodyKey
@@ -186,7 +187,7 @@ internal class StrokeWire3(
     val zOrder: Int,
     val penType: PenType,
     val color: Int,
-    val baseWidth: Float,
+    val baseWidth: Pt,
     val body: String,
 )
 

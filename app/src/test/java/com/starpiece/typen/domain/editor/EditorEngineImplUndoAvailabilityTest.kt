@@ -1,5 +1,6 @@
 package com.starpiece.typen.domain.editor
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.DocumentId
@@ -216,7 +217,7 @@ class EditorEngineImplUndoAvailabilityTest {
                 pageId = pageId,
                 element = EditorEngineFixtures.newStrokeOverlay(
                     elementId = existingStrokeId,
-                    bounds = RectEMU(left = 500, top = 500, right = 700, bottom = 700)
+                    bounds = RectEMU(left = Emu(500), top = Emu(500), right = Emu(700), bottom = Emu(700))
                 )
             )
         )
@@ -229,7 +230,7 @@ class EditorEngineImplUndoAvailabilityTest {
         // content 정합 — doc3 는 2 overlay (기존 swap + added) + 교체된 bounds 반영.
         assertEquals(2, overlaysOf(doc3, pageId).size)
         assertEquals(
-            RectEMU(left = 500, top = 500, right = 700, bottom = 700),
+            RectEMU(left = Emu(500), top = Emu(500), right = Emu(700), bottom = Emu(700)),
             overlaysOf(doc3, pageId).first { it.id == existingStrokeId }.bounds
         )
 

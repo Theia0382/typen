@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.toolbar
 
+import com.starpiece.typen.document.Emu
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -91,17 +92,17 @@ class LayoutTabContentFloorTest : BaseTest() {
 
     /** 총괄 명제 — `dim - sum >= min(720_000, dim)` 을 두 축 모두에서 검사한다. */
     private fun assertContentFloorHolds(settings: PageSettings) {
-        val widthContent = settings.pageSize.widthEmu - (settings.margins.left + settings.margins.right)
-        val heightContent = settings.pageSize.heightEmu - (settings.margins.top + settings.margins.bottom)
+        val widthContent = (settings.pageSize.widthEmu - (settings.margins.left + settings.margins.right)).value
+        val heightContent = (settings.pageSize.heightEmu - (settings.margins.top + settings.margins.bottom)).value
 
         assertWithMessage(
             "폭 축 본문($widthContent)이 min(720000, ${settings.pageSize.widthEmu}) 미만이다 " +
                 "— 실제=$settings"
-        ).that(widthContent).isAtLeast(minOf(720_000L, settings.pageSize.widthEmu))
+        ).that(widthContent).isAtLeast(minOf(720_000L, settings.pageSize.widthEmu.value))
         assertWithMessage(
             "높이 축 본문($heightContent)이 min(720000, ${settings.pageSize.heightEmu}) " +
                 "미만이다 — 실제=$settings"
-        ).that(heightContent).isAtLeast(minOf(720_000L, settings.pageSize.heightEmu))
+        ).that(heightContent).isAtLeast(minOf(720_000L, settings.pageSize.heightEmu.value))
     }
 
     // ===== T15 (Stage 23 동반) — withContentFloor() 직접 호출 =====
@@ -113,30 +114,30 @@ class LayoutTabContentFloorTest : BaseTest() {
         // 생성할 수 없다. 좌우 합(1,600,000)이 I-P2(<1,800,000)는 만족하되 본문 하한
         // 임계값(dim-C=1,080,000)은 넘는 값을 쓴다.
         val settings = PageSettings(
-            pageSize = PageSize(widthEmu = 1_800_000L, heightEmu = 10_692_000L),
-            margins = PageMargins(left = 800_000L, top = 1_440_000L, right = 800_000L, bottom = 1_440_000L)
+            pageSize = PageSize(widthEmu = Emu(1_800_000L), heightEmu = Emu(10_692_000L)),
+            margins = PageMargins(left = Emu(800_000L), top = Emu(1_440_000L), right = Emu(800_000L), bottom = Emu(1_440_000L))
         )
 
         val result = settings.withContentFloor()
 
         assertWithMessage("폭 50mm 좌우가 본문 20mm 보장 상한 540,000 으로 cap 되지 않았다 — 실제=$result")
-            .that(result.margins.left to result.margins.right)
+            .that(result.margins.left.value to result.margins.right.value)
             .isEqualTo(540_000L to 540_000L)
         assertWithMessage("상하는 A4 높이 대비 이미 비위반이라 항등이어야 한다 — 실제=$result")
-            .that(result.margins.top to result.margins.bottom)
+            .that(result.margins.top.value to result.margins.bottom.value)
             .isEqualTo(1_440_000L to 1_440_000L)
     }
 
     @Test
     fun `withContentFloor caps a 76mm wide page left right to 1008000`() {
         val settings = PageSettings(
-            pageSize = PageSize(widthEmu = 2_736_000L, heightEmu = 10_692_000L),
-            margins = PageMargins(left = 1_200_000L, top = 1_440_000L, right = 1_200_000L, bottom = 1_440_000L)
+            pageSize = PageSize(widthEmu = Emu(2_736_000L), heightEmu = Emu(10_692_000L)),
+            margins = PageMargins(left = Emu(1_200_000L), top = Emu(1_440_000L), right = Emu(1_200_000L), bottom = Emu(1_440_000L))
         )
 
         val result = settings.withContentFloor()
 
-        assertThat(result.margins.left to result.margins.right).isEqualTo(1_008_000L to 1_008_000L)
+        assertThat(result.margins.left.value to result.margins.right.value).isEqualTo(1_008_000L to 1_008_000L)
     }
 
     @Test
@@ -145,16 +146,16 @@ class LayoutTabContentFloorTest : BaseTest() {
         // (dim-C=4,608,000)은 넘는다.
         val settings = PageSettings(
             pageSize = PageSize.A5,
-            margins = PageMargins(left = 2_663_999L, top = 2_000_000L, right = 2_663_999L, bottom = 2_000_000L)
+            margins = PageMargins(left = Emu(2_663_999L), top = Emu(2_000_000L), right = Emu(2_663_999L), bottom = Emu(2_000_000L))
         )
 
         val result = settings.withContentFloor()
 
         assertWithMessage("A5 폭 축이 본문 20mm 보장 상한 2,304,000 으로 cap 되지 않았다 — 실제=$result")
-            .that(result.margins.left to result.margins.right)
+            .that(result.margins.left.value to result.margins.right.value)
             .isEqualTo(2_304_000L to 2_304_000L)
         assertWithMessage("A5 높이 축은 비위반이라 항등이어야 한다 — 실제=$result")
-            .that(result.margins.top to result.margins.bottom)
+            .that(result.margins.top.value to result.margins.bottom.value)
             .isEqualTo(2_000_000L to 2_000_000L)
     }
 
@@ -166,14 +167,14 @@ class LayoutTabContentFloorTest : BaseTest() {
     @Test
     fun `withContentFloor converges a 10mm wide page margins to zero`() {
         val settings = PageSettings(
-            pageSize = PageSize(widthEmu = 360_000L, heightEmu = 10_692_000L),
-            margins = PageMargins(left = 100_000L, top = 1_440_000L, right = 100_000L, bottom = 1_440_000L)
+            pageSize = PageSize(widthEmu = Emu(360_000L), heightEmu = Emu(10_692_000L)),
+            margins = PageMargins(left = Emu(100_000L), top = Emu(1_440_000L), right = Emu(100_000L), bottom = Emu(1_440_000L))
         )
 
         val result = settings.withContentFloor()
 
         assertWithMessage("치수(360,000)가 본문 하한 미만이면 좌우가 0 으로 수렴해야 한다 — 실제=$result")
-            .that(result.margins.left to result.margins.right)
+            .that(result.margins.left.value to result.margins.right.value)
             .isEqualTo(0L to 0L)
     }
 
@@ -184,7 +185,7 @@ class LayoutTabContentFloorTest : BaseTest() {
         val emitted = mutableListOf<PageSettings>()
         val seed = PageSettings(
             pageSize = PageSize.A4,
-            margins = PageMargins(left = 2_700_000L, top = 2_700_000L, right = 2_700_000L, bottom = 2_700_000L)
+            margins = PageMargins(left = Emu(2_700_000L), top = Emu(2_700_000L), right = Emu(2_700_000L), bottom = Emu(2_700_000L))
         )
         hostLayoutTab(seed) { emitted += it }
 
@@ -197,7 +198,7 @@ class LayoutTabContentFloorTest : BaseTest() {
         emitted.forEach { assertContentFloorHolds(it) }
         assertWithMessage("A5 전환 후 최종 margins 가 2,304,000/2,700,000 리터럴과 다르다 — 실제=${emitted.last()}")
             .that(emitted.last().margins)
-            .isEqualTo(PageMargins(left = 2_304_000L, top = 2_700_000L, right = 2_304_000L, bottom = 2_700_000L))
+            .isEqualTo(PageMargins(left = Emu(2_304_000L), top = Emu(2_700_000L), right = Emu(2_304_000L), bottom = Emu(2_700_000L)))
     }
 
     @Test
@@ -220,9 +221,9 @@ class LayoutTabContentFloorTest : BaseTest() {
                 "실제=${emitted.last().pageSize}"
         )
             .that(emitted.last().pageSize)
-            .isEqualTo(PageSize(widthEmu = 3_600_000L, heightEmu = 10_692_000L))
+            .isEqualTo(PageSize(widthEmu = Emu(3_600_000L), heightEmu = Emu(10_692_000L)))
         assertThat(emitted.last().margins)
-            .isEqualTo(PageMargins(left = 1_440_000L, top = 1_440_000L, right = 1_440_000L, bottom = 1_440_000L))
+            .isEqualTo(PageMargins(left = Emu(1_440_000L), top = Emu(1_440_000L), right = Emu(1_440_000L), bottom = Emu(1_440_000L)))
     }
 
     @Test
@@ -230,7 +231,7 @@ class LayoutTabContentFloorTest : BaseTest() {
         val emitted = mutableListOf<PageSettings>()
         val seed = PageSettings(
             pageSize = PageSize.A5,
-            margins = PageMargins(left = 1_440_000L, top = 3_240_000L, right = 1_440_000L, bottom = 3_240_000L)
+            margins = PageMargins(left = Emu(1_440_000L), top = Emu(3_240_000L), right = Emu(1_440_000L), bottom = Emu(3_240_000L))
         )
         hostLayoutTab(seed) { emitted += it }
 
@@ -245,8 +246,8 @@ class LayoutTabContentFloorTest : BaseTest() {
             .that(emitted.last())
             .isEqualTo(
                 PageSettings(
-                    pageSize = PageSize(widthEmu = 7_560_000L, heightEmu = 5_328_000L),
-                    margins = PageMargins(left = 1_440_000L, top = 2_304_000L, right = 1_440_000L, bottom = 2_304_000L)
+                    pageSize = PageSize(widthEmu = Emu(7_560_000L), heightEmu = Emu(5_328_000L)),
+                    margins = PageMargins(left = Emu(1_440_000L), top = Emu(2_304_000L), right = Emu(1_440_000L), bottom = Emu(2_304_000L))
                 )
             )
     }
@@ -255,8 +256,8 @@ class LayoutTabContentFloorTest : BaseTest() {
     fun `T19 margin preset NORMAL on a 50mm wide load-only page publishes within the content floor`() {
         val emitted = mutableListOf<PageSettings>()
         val seed = PageSettings(
-            pageSize = PageSize(widthEmu = 1_800_000L, heightEmu = 10_692_000L),
-            margins = PageMargins(left = 0L, top = 0L, right = 0L, bottom = 0L)
+            pageSize = PageSize(widthEmu = Emu(1_800_000L), heightEmu = Emu(10_692_000L)),
+            margins = PageMargins(left = Emu(0L), top = Emu(0L), right = Emu(0L), bottom = Emu(0L))
         )
         hostLayoutTab(seed) { emitted += it }
 
@@ -268,15 +269,15 @@ class LayoutTabContentFloorTest : BaseTest() {
         assertThat(emitted).isNotEmpty()
         emitted.forEach { assertContentFloorHolds(it) }
         assertThat(emitted.last().margins)
-            .isEqualTo(PageMargins(left = 540_000L, top = 1_440_000L, right = 540_000L, bottom = 1_440_000L))
+            .isEqualTo(PageMargins(left = Emu(540_000L), top = Emu(1_440_000L), right = Emu(540_000L), bottom = Emu(1_440_000L)))
     }
 
     @Test
     fun `T19 single field edit on a legacy out-of-range document publishes within the content floor`() {
         val emitted = mutableListOf<PageSettings>()
         val x6legacy = PageSettings(
-            pageSize = PageSize(widthEmu = 7_560_000L, heightEmu = 5_328_000L),
-            margins = PageMargins(left = 1_440_000L, top = 2_663_999L, right = 1_440_000L, bottom = 2_663_999L)
+            pageSize = PageSize(widthEmu = Emu(7_560_000L), heightEmu = Emu(5_328_000L)),
+            margins = PageMargins(left = Emu(1_440_000L), top = Emu(2_663_999L), right = Emu(1_440_000L), bottom = Emu(2_663_999L))
         )
         hostLayoutTab(x6legacy, seedMarginPreset = MarginPreset.CUSTOM) { emitted += it }
 
@@ -291,15 +292,15 @@ class LayoutTabContentFloorTest : BaseTest() {
             "x6legacy 좌측 50mm 편집 후 최종 margins 가 R48 관측 리터럴과 다르다 — 실제=${emitted.last().margins}"
         )
             .that(emitted.last().margins)
-            .isEqualTo(PageMargins(left = 1_800_000L, top = 2_304_000L, right = 1_440_000L, bottom = 2_304_000L))
+            .isEqualTo(PageMargins(left = Emu(1_800_000L), top = Emu(2_304_000L), right = Emu(1_440_000L), bottom = Emu(2_304_000L)))
     }
 
     @Test
     fun `T19 reclicking the already-selected wide segment on a legacy document still folds margins`() {
         val emitted = mutableListOf<PageSettings>()
         val x6legacy = PageSettings(
-            pageSize = PageSize(widthEmu = 7_560_000L, heightEmu = 5_328_000L),
-            margins = PageMargins(left = 1_440_000L, top = 2_663_999L, right = 1_440_000L, bottom = 2_663_999L)
+            pageSize = PageSize(widthEmu = Emu(7_560_000L), heightEmu = Emu(5_328_000L)),
+            margins = PageMargins(left = Emu(1_440_000L), top = Emu(2_663_999L), right = Emu(1_440_000L), bottom = Emu(2_663_999L))
         )
         hostLayoutTab(x6legacy) { emitted += it }
 
@@ -317,15 +318,15 @@ class LayoutTabContentFloorTest : BaseTest() {
             "재클릭도 발행 정규화를 지나 상하가 2,304,000 으로 접혀야 한다(§2.2 ④ 처분) — 실제=" +
                 "${emitted.single().margins}"
         ).that(emitted.single().margins)
-            .isEqualTo(PageMargins(left = 1_440_000L, top = 2_304_000L, right = 1_440_000L, bottom = 2_304_000L))
+            .isEqualTo(PageMargins(left = Emu(1_440_000L), top = Emu(2_304_000L), right = Emu(1_440_000L), bottom = Emu(2_304_000L)))
     }
 
     @Test
     fun `T19 dim below content floor edit converges margin to zero and leaves the dimension unchanged`() {
         val emitted = mutableListOf<PageSettings>()
         val seed = PageSettings(
-            pageSize = PageSize(widthEmu = 360_000L, heightEmu = 10_692_000L),
-            margins = PageMargins(left = 0L, top = 1_440_000L, right = 0L, bottom = 1_440_000L)
+            pageSize = PageSize(widthEmu = Emu(360_000L), heightEmu = Emu(10_692_000L)),
+            margins = PageMargins(left = Emu(0L), top = Emu(1_440_000L), right = Emu(0L), bottom = Emu(1_440_000L))
         )
         hostLayoutTab(seed, seedMarginPreset = MarginPreset.CUSTOM) { emitted += it }
 
@@ -338,8 +339,8 @@ class LayoutTabContentFloorTest : BaseTest() {
         emitted.forEach { assertContentFloorHolds(it) }
         val last = emitted.last()
         assertWithMessage("dim<C 축 편집 후 치수가 바뀌면 안 된다 — 실제=${last.pageSize}")
-            .that(last.pageSize.widthEmu).isEqualTo(360_000L)
+            .that(last.pageSize.widthEmu.value).isEqualTo(360_000L)
         assertWithMessage("dim<C 축 편집 후 좌측이 0 으로 수렴해야 한다 — 실제=${last.margins.left}")
-            .that(last.margins.left).isEqualTo(0L)
+            .that(last.margins.left.value).isEqualTo(0L)
     }
 }

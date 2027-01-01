@@ -1,6 +1,7 @@
 package com.starpiece.typen.application.viewmodel.element
 
 import com.starpiece.typen.document.ElementTransform
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.document.ImageCrop
@@ -36,7 +37,7 @@ interface ElementRebuilder<E : PageElement> {
      * @param deltaY Y 방향 frame-증분 이동량 (EMU).
      * @return offset 이 결합된 새 element (자식 필드 보존).
      */
-    fun rebuildMoved(element: E, deltaX: Long, deltaY: Long): E
+    fun rebuildMoved(element: E, deltaX: Emu, deltaY: Emu): E
 
     /**
      * 크기 조절(resize) — grab 시점 [grabSnapshot] + grab 이후 누적 total-delta 로 새 element
@@ -54,7 +55,7 @@ interface ElementRebuilder<E : PageElement> {
      * @param totalDeltaY grab 이후 누적 Y 변위 (EMU).
      * @return 크기 조절된 새 element (자식 필드 보존).
      */
-    fun rebuildResized(grabSnapshot: E, handle: HandlePosition, totalDeltaX: Long, totalDeltaY: Long): E
+    fun rebuildResized(grabSnapshot: E, handle: HandlePosition, totalDeltaX: Emu, totalDeltaY: Emu): E
 
     /**
      * 회전(rotate) — [element] 의 회전을 [rotationDegrees] **로 둔** 새 element 를 산출합니다(결합이 아니라 값

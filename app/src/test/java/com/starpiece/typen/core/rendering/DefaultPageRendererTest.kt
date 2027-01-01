@@ -1,5 +1,6 @@
 package com.starpiece.typen.core.rendering
 
+import com.starpiece.typen.document.Emu
 import android.graphics.Canvas
 import android.graphics.Path
 import android.graphics.Rect
@@ -129,10 +130,10 @@ class DefaultPageRendererTest : BaseTest() {
 
     /** A4 PageSettings 기본 contentArea (margins 적용 후). */
     private val contentArea = RectEMU(
-        left = 1_440_000,
-        top = 1_440_000,
-        right = 7_560_000 - 1_440_000,
-        bottom = 10_692_000 - 1_440_000
+        left = Emu(1_440_000),
+        top = Emu(1_440_000),
+        right = Emu((7_560_000 - 1_440_000).toLong()),
+        bottom = Emu((10_692_000 - 1_440_000).toLong())
     )
 
     @Before
@@ -196,8 +197,8 @@ class DefaultPageRendererTest : BaseTest() {
         paraIndex = paraIndex,
         paragraphId = paragraphId,
         visibleLines = visibleLines,
-        topYInContent = topYInContent,
-        partialHeight = partialHeight
+        topYInContent = Emu(topYInContent),
+        partialHeight = Emu(partialHeight)
     )
 
     /**
@@ -320,7 +321,7 @@ class DefaultPageRendererTest : BaseTest() {
             PointEMU(contentArea.left, contentArea.top)
         )
         assertThat(pointSlots[1]).isEqualTo(
-            PointEMU(contentArea.left, contentArea.top + arbitraryTopY)
+            PointEMU(contentArea.left, contentArea.top + Emu(arbitraryTopY))
         )
     }
 
@@ -674,8 +675,8 @@ class DefaultPageRendererTest : BaseTest() {
         val canvas = mockk<Canvas>(relaxed = true)
         val paragraphId = ParagraphId.generate()
         val strokeElement = makeStrokeElement(id = "stroke-clip-wide", zOrder = 0)
-        val widePageSettings = PageSettings(pageSize = PageSize(widthEmu = 10_692_000L, heightEmu = 7_560_000L))
-        val wideContentArea = RectEMU(left = 1_440_000L, top = 1_440_000L, right = 9_252_000L, bottom = 6_120_000L)
+        val widePageSettings = PageSettings(pageSize = PageSize(widthEmu = Emu(10_692_000L), heightEmu = Emu(7_560_000L)))
+        val wideContentArea = RectEMU(left = Emu(1_440_000L), top = Emu(1_440_000L), right = Emu(9_252_000L), bottom = Emu(6_120_000L))
         every { layoutEngine.computeContentArea(widePageSettings) } returns wideContentArea
         val page = PermanentPage(
             id = PageId.generate(),
@@ -722,8 +723,8 @@ class DefaultPageRendererTest : BaseTest() {
         val canvas = mockk<Canvas>(relaxed = true)
         val paragraphId = ParagraphId.generate()
         val strokeElement = makeStrokeElement(id = "stroke-clip-square", zOrder = 0)
-        val squarePageSettings = PageSettings(pageSize = PageSize(widthEmu = 7_200_000L, heightEmu = 7_200_000L))
-        val squareContentArea = RectEMU(left = 1_440_000L, top = 1_440_000L, right = 5_760_000L, bottom = 5_760_000L)
+        val squarePageSettings = PageSettings(pageSize = PageSize(widthEmu = Emu(7_200_000L), heightEmu = Emu(7_200_000L)))
+        val squareContentArea = RectEMU(left = Emu(1_440_000L), top = Emu(1_440_000L), right = Emu(5_760_000L), bottom = Emu(5_760_000L))
         every { layoutEngine.computeContentArea(squarePageSettings) } returns squareContentArea
         val page = PermanentPage(
             id = PageId.generate(),
@@ -893,12 +894,12 @@ class DefaultPageRendererTest : BaseTest() {
         val canvas = mockk<Canvas>(relaxed = true)
         val paragraphId = ParagraphId.generate()
         val pageSettings = PageSettings(
-            pageSize = PageSize(widthEmu = 7_560_000L, heightEmu = 5_328_000L),
-            margins = PageMargins(left = 1_440_000L, top = 3_168_000L, right = 1_440_000L, bottom = 1_440_000L)
+            pageSize = PageSize(widthEmu = Emu(7_560_000L), heightEmu = Emu(5_328_000L)),
+            margins = PageMargins(left = Emu(1_440_000L), top = Emu(3_168_000L), right = Emu(1_440_000L), bottom = Emu(1_440_000L))
         )
         // setUp() 의 기본 stub 은 pageSettings 무관 A4 contentArea 를 반환한다 — 이 페이지
         // 전용 contentArea 로 override 한다(선례: dprClip1_wideA4/square 테스트).
-        val contentArea = RectEMU(left = 1_440_000L, top = 3_168_000L, right = 6_120_000L, bottom = 3_888_000L)
+        val contentArea = RectEMU(left = Emu(1_440_000L), top = Emu(3_168_000L), right = Emu(6_120_000L), bottom = Emu(3_888_000L))
         every { layoutEngine.computeContentArea(pageSettings) } returns contentArea
         val page = PermanentPage(
             id = PageId.generate(),
@@ -932,8 +933,8 @@ class DefaultPageRendererTest : BaseTest() {
             )
         }
         assertThat(topSlots).hasSize(1)
-        assertThat(topSlots[0].y).isEqualTo(3_168_000L)
-        val forcedLineBottomPx = (topSlots[0].y + 1_324_051L) / 12_700f
+        assertThat(topSlots[0].y).isEqualTo(Emu(3_168_000L))
+        val forcedLineBottomPx = (topSlots[0].y + Emu(1_324_051L)).value / 12_700f
         assertThat(forcedLineBottomPx).isAtMost(textClip.bottom)
 
         // (a 계속) clip 리터럴.
@@ -964,12 +965,12 @@ class DefaultPageRendererTest : BaseTest() {
         val canvas = mockk<Canvas>(relaxed = true)
         val paragraphId = ParagraphId.generate()
         val pageSettings = PageSettings(
-            pageSize = PageSize(widthEmu = 3_600_000L, heightEmu = 3_600_000L),
-            margins = PageMargins(left = 2_000_000L, top = 1_440_000L, right = 880_000L, bottom = 1_440_000L)
+            pageSize = PageSize(widthEmu = Emu(3_600_000L), heightEmu = Emu(3_600_000L)),
+            margins = PageMargins(left = Emu(2_000_000L), top = Emu(1_440_000L), right = Emu(880_000L), bottom = Emu(1_440_000L))
         )
         // setUp() 의 기본 stub 은 pageSettings 무관 A4 contentArea 를 반환한다 — 이 페이지
         // 전용 contentArea 로 override 한다(선례: dprClip1_wideA4/square 테스트).
-        val contentArea = RectEMU(left = 2_000_000L, top = 1_440_000L, right = 2_720_000L, bottom = 2_160_000L)
+        val contentArea = RectEMU(left = Emu(2_000_000L), top = Emu(1_440_000L), right = Emu(2_720_000L), bottom = Emu(2_160_000L))
         every { layoutEngine.computeContentArea(pageSettings) } returns contentArea
         val page = PermanentPage(
             id = PageId.generate(),
@@ -1003,8 +1004,8 @@ class DefaultPageRendererTest : BaseTest() {
             )
         }
         assertThat(topSlots).hasSize(1)
-        assertThat(topSlots[0].x).isEqualTo(2_000_000L)
-        val forcedLineRightPx = (topSlots[0].x + 841_248L) / 12_700f
+        assertThat(topSlots[0].x).isEqualTo(Emu(2_000_000L))
+        val forcedLineRightPx = (topSlots[0].x + Emu(841_248L)).value / 12_700f
         assertThat(forcedLineRightPx).isAtMost(textClip.right)
 
         // (a 계속) clip 리터럴.
@@ -1136,7 +1137,7 @@ class DefaultPageRendererTest : BaseTest() {
             left = contentArea.left,
             top = contentArea.top,
             right = contentArea.right,
-            bottom = contentArea.top + paraHeight - 10
+            bottom = contentArea.top + Emu(paraHeight - 10)
         )
         val mediaContext = makeMediaContext(dirtyRect = dirtyRect)
 
@@ -1158,13 +1159,13 @@ class DefaultPageRendererTest : BaseTest() {
         val overlayA = makeStrokeElement(
             id = "a",
             zOrder = 0,
-            bounds = RectEMU(0, 0, 100_000, 100_000)
+            bounds = RectEMU(Emu(0), Emu(0), Emu(100_000), Emu(100_000))
         )
         // Overlay B: 우하단 영역 (dirtyRect 와 미교차)
         val overlayB = makeStrokeElement(
             id = "b",
             zOrder = 1,
-            bounds = RectEMU(5_000_000, 5_000_000, 5_100_000, 5_100_000)
+            bounds = RectEMU(Emu(5_000_000), Emu(5_000_000), Emu(5_100_000), Emu(5_100_000))
         )
         val page = PermanentPage(
             id = PageId.generate(),
@@ -1176,7 +1177,7 @@ class DefaultPageRendererTest : BaseTest() {
         stubSlice(page, page, emptyList())
 
         // dirtyRect = 좌상단 (0..200_000, 0..200_000) — overlayA 포함, overlayB 미교차
-        val dirtyRect = RectEMU(0, 0, 200_000, 200_000)
+        val dirtyRect = RectEMU(Emu(0), Emu(0), Emu(200_000), Emu(200_000))
         val mediaContext = makeMediaContext(dirtyRect = dirtyRect)
 
         pageRenderer.render(canvas, document, page, mediaContext)
@@ -1439,15 +1440,15 @@ class DefaultPageRendererTest : BaseTest() {
         val singleLine = LineInfo(
             lineIndex = 0,
             segments = emptyList(),
-            lineHeight = totalHeight,
-            baselineOffset = (totalHeight * 0.8).toLong(),
-            width = 0L,
+            lineHeight = Emu(totalHeight),
+            baselineOffset = Emu((totalHeight * 0.8).toLong()),
+            width = Emu(0L),
             endCharOffset = 0
         )
         val lineLayout = ParagraphLineLayout(
             paragraphId = paragraphId.raw,
             lines = listOf(singleLine),
-            totalHeight = totalHeight
+            totalHeight = Emu(totalHeight)
         )
         // registry 등록 (stub 은 [setUp] 의 단일 stub).
         // MockK + inline value class 호환성 우회 (위 [lineLayoutRegistry] docstring 참조).
@@ -1463,15 +1464,15 @@ class DefaultPageRendererTest : BaseTest() {
         val singleLine = LineInfo(
             lineIndex = 0,
             segments = emptyList(),
-            lineHeight = totalHeight,
-            baselineOffset = (totalHeight * 0.8).toLong(),
-            width = width,
+            lineHeight = Emu(totalHeight),
+            baselineOffset = Emu((totalHeight * 0.8).toLong()),
+            width = Emu(width),
             endCharOffset = 0
         )
         val lineLayout = ParagraphLineLayout(
             paragraphId = paragraphId.raw,
             lines = listOf(singleLine),
-            totalHeight = totalHeight
+            totalHeight = Emu(totalHeight)
         )
         lineLayoutRegistry[paragraphId.raw] = lineLayout
     }
@@ -1479,7 +1480,7 @@ class DefaultPageRendererTest : BaseTest() {
     private fun makeStrokeElement(
         id: String,
         zOrder: Int,
-        bounds: RectEMU = RectEMU(0, 0, 100_000, 100_000)
+        bounds: RectEMU = RectEMU(Emu(0), Emu(0), Emu(100_000), Emu(100_000))
     ): StrokeElement = testStroke(
         id = ElementId(id),
         bounds = bounds,
@@ -1496,7 +1497,7 @@ class DefaultPageRendererTest : BaseTest() {
     private fun makeShapeElement(
         id: String,
         zOrder: Int,
-        bounds: RectEMU = RectEMU(0, 0, 100_000, 100_000)
+        bounds: RectEMU = RectEMU(Emu(0), Emu(0), Emu(100_000), Emu(100_000))
     ): ShapeElement = ShapeElement(
         id = ElementId(id),
         bounds = bounds,
@@ -1514,7 +1515,7 @@ class DefaultPageRendererTest : BaseTest() {
     private fun makeImageElement(
         id: String,
         zOrder: Int,
-        bounds: RectEMU = RectEMU(0, 0, 100_000, 100_000)
+        bounds: RectEMU = RectEMU(Emu(0), Emu(0), Emu(100_000), Emu(100_000))
     ): ImageElement = testImage(
         id = ElementId(id),
         bounds = bounds,

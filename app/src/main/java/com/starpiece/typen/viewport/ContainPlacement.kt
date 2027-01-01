@@ -1,5 +1,7 @@
 package com.starpiece.typen.viewport
 
+import com.starpiece.typen.document.Px
+
 /**
  * 페이지 표면 contain 배치 — 표면 좌표계 px 의 배율과 위치, 그리고 그 산식([of])의 정본.
  *
@@ -28,7 +30,7 @@ package com.starpiece.typen.viewport
  *
  * # Domain Layer 순수성
  *
- * `android.*` / `androidx.*` 의존 0. Float 스칼라만 다룬다.
+ * `android.*` / `androidx.*` 의존 0. 배율(`Float`)과 [Px] 스칼라만 다룬다.
  *
  * @see TransformState.computeFitScale
  *
@@ -38,8 +40,8 @@ package com.starpiece.typen.viewport
  */
 data class ContainPlacement(
     val scale: Float,
-    val offsetXpx: Float,
-    val offsetYpx: Float
+    val offsetXpx: Px,
+    val offsetYpx: Px
 ) {
     companion object {
         /**
@@ -67,23 +69,27 @@ data class ContainPlacement(
          *   pageHeightPx) 중 하나라도 0 이하면.
          */
         fun of(
-            surfaceWidthPx: Float,
-            surfaceHeightPx: Float,
-            pageWidthPx: Float,
-            pageHeightPx: Float,
+            surfaceWidthPx: Px,
+            surfaceHeightPx: Px,
+            pageWidthPx: Px,
+            pageHeightPx: Px,
             marginFactor: Float = 1f
         ): ContainPlacement {
-            require(surfaceWidthPx > 0f) { "surfaceWidthPx must be > 0, but was: $surfaceWidthPx" }
-            require(surfaceHeightPx > 0f) { "surfaceHeightPx must be > 0, but was: $surfaceHeightPx" }
-            require(pageWidthPx > 0f) { "pageWidthPx must be > 0, but was: $pageWidthPx" }
-            require(pageHeightPx > 0f) { "pageHeightPx must be > 0, but was: $pageHeightPx" }
+            val surfaceWidth = surfaceWidthPx.value
+            val surfaceHeight = surfaceHeightPx.value
+            val pageWidth = pageWidthPx.value
+            val pageHeight = pageHeightPx.value
+            require(surfaceWidth > 0f) { "surfaceWidthPx must be > 0, but was: $surfaceWidth" }
+            require(surfaceHeight > 0f) { "surfaceHeightPx must be > 0, but was: $surfaceHeight" }
+            require(pageWidth > 0f) { "pageWidthPx must be > 0, but was: $pageWidth" }
+            require(pageHeight > 0f) { "pageHeightPx must be > 0, but was: $pageHeight" }
 
-            val widthFit = (surfaceWidthPx * marginFactor) / pageWidthPx
-            val heightFit = (surfaceHeightPx * marginFactor) / pageHeightPx
+            val widthFit = (surfaceWidth * marginFactor) / pageWidth
+            val heightFit = (surfaceHeight * marginFactor) / pageHeight
             val scale = minOf(widthFit, heightFit)
 
-            val offsetXpx = (surfaceWidthPx - pageWidthPx * scale) / 2f
-            val offsetYpx = (surfaceHeightPx - pageHeightPx * scale) / 2f
+            val offsetXpx = Px((surfaceWidth - pageWidth * scale) / 2f)
+            val offsetYpx = Px((surfaceHeight - pageHeight * scale) / 2f)
 
             return ContainPlacement(scale = scale, offsetXpx = offsetXpx, offsetYpx = offsetYpx)
         }

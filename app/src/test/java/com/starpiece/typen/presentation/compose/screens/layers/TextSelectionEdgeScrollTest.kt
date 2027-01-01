@@ -3,6 +3,8 @@ package com.starpiece.typen.presentation.compose.screens.layers
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.IntSize
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.document.Px
+import com.starpiece.typen.viewport.PointPx
 import org.junit.Test
 import com.starpiece.typen.presentation.compose.screens.input.edgePanDelta
 import com.starpiece.typen.presentation.compose.screens.input.edgeStepPx
@@ -25,7 +27,7 @@ class TextSelectionEdgeScrollTest {
      */
     @Test
     fun `pointer near left edge yields ex -1 with penetration from distance`() {
-        val vector = edgeVector(Offset(20f, 400f), viewport, band)
+        val vector = edgeVector(PointPx(Px(20f), Px(400f)), viewport, Px(band))
 
         assertThat(vector).isNotNull()
         val v = requireNotNull(vector)
@@ -40,7 +42,7 @@ class TextSelectionEdgeScrollTest {
      */
     @Test
     fun `pointer near bottom-right corner yields both axes with penetration max of the two`() {
-        val vector = edgeVector(Offset(990f, 790f), viewport, band)
+        val vector = edgeVector(PointPx(Px(990f), Px(790f)), viewport, Px(band))
 
         assertThat(vector).isNotNull()
         val v = requireNotNull(vector)
@@ -54,7 +56,7 @@ class TextSelectionEdgeScrollTest {
      */
     @Test
     fun `pointer at viewport center yields null`() {
-        assertThat(edgeVector(Offset(500f, 400f), viewport, band)).isNull()
+        assertThat(edgeVector(PointPx(Px(500f), Px(400f)), viewport, Px(band))).isNull()
     }
 
     /**
@@ -63,7 +65,7 @@ class TextSelectionEdgeScrollTest {
      */
     @Test
     fun `pointer past viewport edge clamps penetration to 1`() {
-        val vector = edgeVector(Offset(-5f, 400f), viewport, band)
+        val vector = edgeVector(PointPx(Px(-5f), Px(400f)), viewport, Px(band))
 
         assertThat(vector).isNotNull()
         val v = requireNotNull(vector)
@@ -76,7 +78,7 @@ class TextSelectionEdgeScrollTest {
      */
     @Test
     fun `zero viewport size yields null`() {
-        assertThat(edgeVector(Offset(0f, 0f), IntSize.Zero, band)).isNull()
+        assertThat(edgeVector(PointPx(Px(0f), Px(0f)), IntSize.Zero, Px(band))).isNull()
     }
 
     /** `speedPxPerSec(0.5, 300, 1500)` == 900 — 중간 침투는 최소·최대의 중간 속도. */
@@ -88,13 +90,13 @@ class TextSelectionEdgeScrollTest {
     /** `edgeStepPx(900, 8)` == 7.2 — tick 명목 간격(8ms)의 스텝. */
     @Test
     fun `edgeStepPx integrates speed over 8ms tick`() {
-        assertThat(edgeStepPx(900f, 8L)).isWithin(0.001f).of(7.2f)
+        assertThat(edgeStepPx(900f, 8L).value).isWithin(0.001f).of(7.2f)
     }
 
     /** `edgeStepPx(1250, 32)` == 40 — 상한 Δt(32ms)의 스텝. */
     @Test
     fun `edgeStepPx integrates speed over 32ms clamp upper bound`() {
-        assertThat(edgeStepPx(1250f, 32L)).isWithin(0.001f).of(40f)
+        assertThat(edgeStepPx(1250f, 32L).value).isWithin(0.001f).of(40f)
     }
 
     /**
@@ -103,9 +105,9 @@ class TextSelectionEdgeScrollTest {
      */
     @Test
     fun `edgePanDelta negates vector direction`() {
-        val delta = edgePanDelta(0 to 1, 7.5f)
+        val delta = edgePanDelta(0 to 1, Px(7.5f))
 
-        assertThat(delta.x).isWithin(0.001f).of(0f)
-        assertThat(delta.y).isWithin(0.001f).of(-7.5f)
+        assertThat(delta.x.value).isWithin(0.001f).of(0f)
+        assertThat(delta.y.value).isWithin(0.001f).of(-7.5f)
     }
 }

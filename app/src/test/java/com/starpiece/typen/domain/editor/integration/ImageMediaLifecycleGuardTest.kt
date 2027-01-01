@@ -1,5 +1,6 @@
 package com.starpiece.typen.domain.editor.integration
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.model.domain.testing.ReachabilityProbe
 import com.starpiece.typen.document.layout.domain.LayoutEngineImpl
 import com.starpiece.typen.document.LayoutCacheConfig
@@ -78,7 +79,7 @@ class ImageMediaLifecycleGuardTest {
 
     private fun image(id: String, key: MediaBodyKey): ImageElement = ImageElement(
         id = ElementId(id),
-        bounds = RectEMU(left = 0, top = 0, right = 5000, bottom = 4000),
+        bounds = RectEMU(left = Emu(0), top = Emu(0), right = Emu(5000), bottom = Emu(4000)),
         zOrder = 0,
         body = key,
         mimeType = "image/png",

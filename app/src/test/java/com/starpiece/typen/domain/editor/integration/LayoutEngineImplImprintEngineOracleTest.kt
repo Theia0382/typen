@@ -15,6 +15,7 @@ import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.domain.editor.fixtures.caretOf
 import org.junit.Test
 import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
+import com.starpiece.typen.document.Emu
 
 /**
  * 편집 엔진이 발산 격자([LayoutEngineV2Fixtures.crossGridEmptyEntryChain] 의 `engineB`)로 상하
@@ -28,7 +29,7 @@ import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
  */
 class LayoutEngineImplImprintEngineOracleTest {
 
-    private fun moveDown(goalXInContent: Long?) = EditorCommand.MoveCursor(
+    private fun moveDown(goalXInContent: Emu?) = EditorCommand.MoveCursor(
         CursorTarget.Direction(
             direction = MoveDirection.Down,
             granularity = MoveGranularity.Line,
@@ -36,7 +37,7 @@ class LayoutEngineImplImprintEngineOracleTest {
         )
     )
 
-    private fun moveUp(goalXInContent: Long?) = EditorCommand.MoveCursor(
+    private fun moveUp(goalXInContent: Emu?) = EditorCommand.MoveCursor(
         CursorTarget.Direction(
             direction = MoveDirection.Up,
             granularity = MoveGranularity.Line,
@@ -61,7 +62,7 @@ class LayoutEngineImplImprintEngineOracleTest {
         )!!.lineIndex
         assertThat(lineIndexAt5).isEqualTo(1)
 
-        val down1 = editorB.execute(chain.document, cursor, Selection.collapsed(cursor), moveDown(goalXInContent = 0L))
+        val down1 = editorB.execute(chain.document, cursor, Selection.collapsed(cursor), moveDown(goalXInContent = Emu(0L)))
         assertThat(down1.outcome).isEqualTo(ExecutionOutcome.Success)
         assertThat(down1.cursor.paragraphId).isEqualTo(chain.p2.id)
         assertThat(down1.cursor.charOffset).isEqualTo(7)
@@ -74,7 +75,7 @@ class LayoutEngineImplImprintEngineOracleTest {
             down1.document,
             down1.cursor,
             Selection.collapsed(down1.cursor),
-            moveDown(goalXInContent = 0L)
+            moveDown(goalXInContent = Emu(0L))
         )
         assertThat(down2.outcome).isEqualTo(ExecutionOutcome.Success)
         assertThat(down2.cursor.paragraphId).isEqualTo(chain.p2.id)
@@ -97,7 +98,7 @@ class LayoutEngineImplImprintEngineOracleTest {
             chain.document,
             Cursor(chain.p2.id, 4),
             Selection.collapsed(Cursor(chain.p2.id, 4)),
-            moveDown(goalXInContent = 0L)
+            moveDown(goalXInContent = Emu(0L))
         )
         assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
         assertThat(result.cursor.charOffset).isEqualTo(5)
@@ -107,7 +108,7 @@ class LayoutEngineImplImprintEngineOracleTest {
         assertThat(lineIndexAfter1stDown).isEqualTo(1)
 
         result = editorB.execute(
-            result.document, result.cursor, Selection.collapsed(result.cursor), moveDown(goalXInContent = 0L)
+            result.document, result.cursor, Selection.collapsed(result.cursor), moveDown(goalXInContent = Emu(0L))
         )
         assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
         assertThat(result.cursor.charOffset).isEqualTo(6)
@@ -117,7 +118,7 @@ class LayoutEngineImplImprintEngineOracleTest {
         assertThat(lineIndexAfter2ndDown).isEqualTo(1)
 
         result = editorB.execute(
-            result.document, result.cursor, Selection.collapsed(result.cursor), moveDown(goalXInContent = 0L)
+            result.document, result.cursor, Selection.collapsed(result.cursor), moveDown(goalXInContent = Emu(0L))
         )
         assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
         assertThat(result.cursor.charOffset).isEqualTo(7)
@@ -144,7 +145,7 @@ class LayoutEngineImplImprintEngineOracleTest {
         )!!.lineIndex
         assertThat(lineIndexAt7Up).isEqualTo(2)
         val upCursor = Cursor(chain.p2.id, 7)
-        val up = editorB.execute(chain.document, upCursor, Selection.collapsed(upCursor), moveUp(goalXInContent = 0L))
+        val up = editorB.execute(chain.document, upCursor, Selection.collapsed(upCursor), moveUp(goalXInContent = Emu(0L)))
         assertThat(up.outcome).isEqualTo(ExecutionOutcome.Success)
         assertThat(up.cursor.paragraphId).isEqualTo(chain.p2.id)
         assertThat(up.cursor.charOffset).isEqualTo(6)
@@ -156,7 +157,7 @@ class LayoutEngineImplImprintEngineOracleTest {
 
         val downCursor = Cursor(chain.p1.id, 0)
         val down = editorB.execute(
-            chain.document, downCursor, Selection.collapsed(downCursor), moveDown(goalXInContent = 0L)
+            chain.document, downCursor, Selection.collapsed(downCursor), moveDown(goalXInContent = Emu(0L))
         )
         assertThat(down.outcome).isEqualTo(ExecutionOutcome.Success)
         assertThat(down.cursor.paragraphId).isEqualTo(chain.p1.id)

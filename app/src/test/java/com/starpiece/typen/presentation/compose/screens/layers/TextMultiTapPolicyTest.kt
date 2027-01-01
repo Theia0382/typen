@@ -1,6 +1,7 @@
 package com.starpiece.typen.presentation.compose.screens.layers
 
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.viewport.PointPx
 import com.starpiece.typen.domain.editor.TextSelectionUnit
 import com.starpiece.typen.presentation.compose.screens.input.TapChain
@@ -19,7 +20,7 @@ class TextMultiTapPolicyTest {
     private val slop = 100f
 
     private fun chain(count: Int, upUptimeMillis: Long, upX: Float, upY: Float) =
-        TapChain(count, upUptimeMillis, PointPx(upX, upY))
+        TapChain(count, upUptimeMillis, PointPx(Px(upX), Px(upY)))
 
     /** 창 안(dt=200 ∈ [40,300]) ∧ 거리 이내(√200 ≈ 14.14 ≤ 100) → 사슬을 이어 2. */
     @Test
@@ -27,10 +28,10 @@ class TextMultiTapPolicyTest {
         val result = nextTapCount(
             chain = chain(1, 1000L, 0f, 0f),
             downUptimeMillis = 1200L,
-            downPos = PointPx(10f, 10f),
+            downPos = PointPx(Px(10f), Px(10f)),
             minIntervalMillis = minMs,
             maxIntervalMillis = maxMs,
-            slopPx = slop
+            slopPx = Px(slop)
         )
         assertThat(result).isEqualTo(2)
     }
@@ -41,10 +42,10 @@ class TextMultiTapPolicyTest {
         val result = nextTapCount(
             chain = chain(1, 1000L, 0f, 0f),
             downUptimeMillis = 1301L,
-            downPos = PointPx(10f, 10f),
+            downPos = PointPx(Px(10f), Px(10f)),
             minIntervalMillis = minMs,
             maxIntervalMillis = maxMs,
-            slopPx = slop
+            slopPx = Px(slop)
         )
         assertThat(result).isEqualTo(1)
     }
@@ -55,10 +56,10 @@ class TextMultiTapPolicyTest {
         val result = nextTapCount(
             chain = chain(1, 1000L, 0f, 0f),
             downUptimeMillis = 1020L,
-            downPos = PointPx(10f, 10f),
+            downPos = PointPx(Px(10f), Px(10f)),
             minIntervalMillis = minMs,
             maxIntervalMillis = maxMs,
-            slopPx = slop
+            slopPx = Px(slop)
         )
         assertThat(result).isEqualTo(1)
     }
@@ -69,10 +70,10 @@ class TextMultiTapPolicyTest {
         val result = nextTapCount(
             chain = chain(1, 1000L, 0f, 0f),
             downUptimeMillis = 1200L,
-            downPos = PointPx(150f, 0f),
+            downPos = PointPx(Px(150f), Px(0f)),
             minIntervalMillis = minMs,
             maxIntervalMillis = maxMs,
-            slopPx = slop
+            slopPx = Px(slop)
         )
         assertThat(result).isEqualTo(1)
     }
@@ -83,10 +84,10 @@ class TextMultiTapPolicyTest {
         val result = nextTapCount(
             chain = chain(3, 1000L, 0f, 0f),
             downUptimeMillis = 1200L,
-            downPos = PointPx(0f, 0f),
+            downPos = PointPx(Px(0f), Px(0f)),
             minIntervalMillis = minMs,
             maxIntervalMillis = maxMs,
-            slopPx = slop
+            slopPx = Px(slop)
         )
         assertThat(result).isEqualTo(3)
     }
@@ -97,10 +98,10 @@ class TextMultiTapPolicyTest {
         val result = nextTapCount(
             chain = null,
             downUptimeMillis = 1200L,
-            downPos = PointPx(0f, 0f),
+            downPos = PointPx(Px(0f), Px(0f)),
             minIntervalMillis = minMs,
             maxIntervalMillis = maxMs,
-            slopPx = slop
+            slopPx = Px(slop)
         )
         assertThat(result).isEqualTo(1)
     }

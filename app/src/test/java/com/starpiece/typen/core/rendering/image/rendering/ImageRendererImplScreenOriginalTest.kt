@@ -8,6 +8,7 @@ import android.graphics.Rect
 import android.graphics.RectF
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.ImageLod
 import com.starpiece.typen.document.MediaBody
 import com.starpiece.typen.document.model.domain.body.MemoryBodyStore
@@ -163,7 +164,7 @@ class ImageRendererImplScreenOriginalTest : BaseTest() {
 
     private fun image(media: TestMedia): ImageElement = testImage(
         id = ElementId("image-${media.key.raw}"),
-        bounds = RectEMU(left = 0L, top = 0L, right = 914_400L, bottom = 685_800L),
+        bounds = RectEMU(left = Emu(0L), top = Emu(0L), right = Emu(914_400L), bottom = Emu(685_800L)),
         zOrder = 0,
         media = media,
         mimeType = "image/png",

@@ -204,7 +204,7 @@ class TypstFormulaTypesetter internal constructor(
                     handle,
                     request.source,
                     request.display,
-                    TextFormat.fontSizeFromHalfPoints(request.fontSizeHalfPoints).toDouble(),
+                    TextFormat.fontSizeFromHalfPoints(request.fontSizeHalfPoints).value.toDouble(),
                 )
                 val result = decoder.decode(record, key)
                 if (result is FormulaTypesetResult.Failure && result.kind == FormulaFailureKind.ENGINE_PANIC) {

@@ -1,6 +1,7 @@
 package com.starpiece.typen.document.layout.domain.cache
 
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.document.PageId
 import com.starpiece.typen.document.model.Paragraph
@@ -43,7 +44,7 @@ class PageBoundaryCacheFreshnessTest {
         )
     )
 
-    private fun area(right: Long = 1_000_000L): RectEMU = RectEMU(0L, 0L, right, 1_000_000L)
+    private fun area(right: Long = 1_000_000L): RectEMU = RectEMU(Emu(0L), Emu(0L), Emu(right), Emu(1_000_000L))
 
     private fun metric(pageId: PageId, contentArea: RectEMU): PageBoundaryMetric = PageBoundaryMetric(
         pageId = pageId,

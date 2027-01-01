@@ -1,5 +1,6 @@
 package com.starpiece.typen.domain.editor.engine
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.model.Paragraph
 import com.starpiece.typen.document.ParagraphFormat
 import com.starpiece.typen.document.TextAlignment
@@ -39,7 +40,7 @@ internal object BlockFormulaParagraphs {
      * 밀어 수식이 가운데에서 벗어나므로 0 이다.
      */
     fun blockFormat(host: ParagraphFormat): ParagraphFormat =
-        host.copy(alignment = TextAlignment.CENTER, firstLineIndent = 0L)
+        host.copy(alignment = TextAlignment.CENTER, firstLineIndent = Emu.ZERO)
 
     /**
      * 블록 수식 문단에서 갈라져 나왔거나 수식을 잃어 블록이 아니게 된 문단의 서식.

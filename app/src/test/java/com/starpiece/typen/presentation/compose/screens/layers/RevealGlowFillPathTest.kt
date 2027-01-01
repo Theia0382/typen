@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens.layers
 
+import com.starpiece.typen.document.Emu
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -48,6 +49,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import kotlin.math.abs
+import com.starpiece.typen.document.Px
+import com.starpiece.typen.document.Pt
 
 /**
  * 획 강조 글로우의 면 경로 미리 펼침([revealGlowFillPath])과 그 결선([buildRevealDrawItems] 의 획 갈래 — 획 원점 기준 경로 ·
@@ -96,7 +99,7 @@ class RevealGlowFillPathTest : BaseTest() {
     fun `a stroke style line is spread into a fill path with round ends of half the width`() {
         val input = line()
 
-        val fill = revealGlowFillPath(input, Paint.Style.STROKE, strokeWidthPx = 10f)
+        val fill = revealGlowFillPath(input, Paint.Style.STROKE, strokeWidthPx = Px(10f))
 
         assertThat(fill.isEmpty).isFalse()
         assertBounds(bounds(fill), -5f, -5f, 105f, 5f)
@@ -106,15 +109,15 @@ class RevealGlowFillPathTest : BaseTest() {
 
     @Test
     fun `fill and stroke spreads a closed outline outward by half the width`() {
-        val fill = revealGlowFillPath(square(0f, 0f, 10f, 10f), Paint.Style.FILL_AND_STROKE, strokeWidthPx = 4f)
+        val fill = revealGlowFillPath(square(0f, 0f, 10f, 10f), Paint.Style.FILL_AND_STROKE, strokeWidthPx = Px(4f))
 
         assertBounds(bounds(fill), -2f, -2f, 12f, 12f)
     }
 
     @Test
     fun `the precision scale does not change the spread geometry`() {
-        val atOne = bounds(revealGlowFillPath(line(), Paint.Style.STROKE, 10f, precisionScale = 1f))
-        val atFour = bounds(revealGlowFillPath(line(), Paint.Style.STROKE, 10f, precisionScale = 4f))
+        val atOne = bounds(revealGlowFillPath(line(), Paint.Style.STROKE, Px(10f), precisionScale = 1f))
+        val atFour = bounds(revealGlowFillPath(line(), Paint.Style.STROKE, Px(10f), precisionScale = 4f))
 
         assertBounds(atFour, atOne.left, atOne.top, atOne.right, atOne.bottom)
     }
@@ -125,14 +128,14 @@ class RevealGlowFillPathTest : BaseTest() {
     fun `a self crossing center path is painted once where it crosses`() {
         // X 자 — (0, 0) → (40, 40) → (40, 0) → (0, 40). 두 대각선이 (20, 20) 에서 겹친다.
         val x = Path().apply { moveTo(0f, 0f); lineTo(40f, 40f); lineTo(40f, 0f); lineTo(0f, 40f) }
-        val bitmap = render(revealGlowFillPath(x, Paint.Style.STROKE, 6f), 60, 60, dx = 10f, dy = 10f)
+        val bitmap = render(revealGlowFillPath(x, Paint.Style.STROKE, Px(6f)), 60, 60, dx = 10f, dy = 10f)
 
         val band = alphaAt(bitmap, 20, 20) // 첫 대각선 띠 안 (10, 10)
         val crossing = alphaAt(bitmap, 30, 30) // 교차점 (20, 20)
         assertThat(band).isGreaterThan(100)
         assertThat(abs(crossing - band)).isAtMost(1)
         // 대조 — 단순 직선의 띠 안도 같은 알파다.
-        val straight = render(revealGlowFillPath(line(), Paint.Style.STROKE, 6f), 120, 20, dx = 10f, dy = 10f)
+        val straight = render(revealGlowFillPath(line(), Paint.Style.STROKE, Px(6f)), 120, 20, dx = 10f, dy = 10f)
         assertThat(abs(alphaAt(straight, 60, 10) - band)).isAtMost(1)
     }
 
@@ -144,7 +147,7 @@ class RevealGlowFillPathTest : BaseTest() {
         val outline = Path().apply {
             moveTo(10f, 10f); lineTo(50f, 10f); lineTo(50f, 20f); lineTo(20f, 20f); lineTo(20f, 50f); lineTo(10f, 50f); close()
         }
-        val bitmap = render(revealGlowFillPath(outline, Paint.Style.FILL_AND_STROKE, 4f), 60, 60)
+        val bitmap = render(revealGlowFillPath(outline, Paint.Style.FILL_AND_STROKE, Px(4f)), 60, 60)
 
         val inside = alphaAt(bitmap, 15, 35)
         val border = alphaAt(bitmap, 10, 35)
@@ -158,8 +161,8 @@ class RevealGlowFillPathTest : BaseTest() {
     private val page = PermanentPage(
         id = pageId,
         pageSettings = PageSettings(
-            pageSize = PageSize(widthEmu = 10_000_000L, heightEmu = 100_000_000L),
-            margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+            pageSize = PageSize(widthEmu = Emu(10_000_000L), heightEmu = Emu(100_000_000L)),
+            margins = PageMargins(top = Emu(0L), right = Emu(0L), bottom = Emu(0L), left = Emu(0L))
         ),
         overlays = emptyList(),
         flow = TextFlow(
@@ -167,17 +170,17 @@ class RevealGlowFillPathTest : BaseTest() {
         ),
         ephemeralPageIds = emptyList()
     )
-    private val viewports = listOf(PageViewport(page, PointPx(0f, 0f)))
+    private val viewports = listOf(PageViewport(page, PointPx(Px(0f), Px(0f))))
 
     /** 수평 획 (0, 0) → (1,270,000, 0) EMU — dpi 72 에서 (0, 0) → (100, 0) px. */
     private fun horizontalStroke(penType: PenType, baseWidth: Float): StrokeElement = testStroke(
         id = ElementId.generate(),
-        bounds = RectEMU(0L, 0L, 1_270_000L, 1L),
+        bounds = RectEMU(Emu(0L), Emu(0L), Emu(1_270_000L), Emu(1L)),
         zOrder = 0,
         penType = penType,
         color = 0xFF000000.toInt(),
         baseWidth = baseWidth,
-        points = listOf(StrokePoint(x = 0L, y = 0L, pressure = 0.5f), StrokePoint(x = 1_270_000L, y = 0L, pressure = 0.5f))
+        points = listOf(StrokePoint(x = Emu(0L), y = Emu(0L), pressure = 0.5f), StrokePoint(x = Emu(1_270_000L), y = Emu(0L), pressure = 0.5f))
     )
 
     private fun glowOf(stroke: StrokeElement): RevealDrawItem.GlowItem {
@@ -201,7 +204,7 @@ class RevealGlowFillPathTest : BaseTest() {
     fun `pressure pen glow fills the outline and spreads half the margin outside it`() {
         val stroke = horizontalStroke(PenType.PRESSURE_PEN, 20f)
         val outline = BrushPathBuilder.buildPath(
-            strokePointsToDraw(stroke, TestBodies.store, lodAllowed = true), PenType.PRESSURE_PEN, 20f, StrokePathGenerator(dpi), Path()
+            strokePointsToDraw(stroke, TestBodies.store, lodAllowed = true), PenType.PRESSURE_PEN, Pt(20f), StrokePathGenerator(dpi), Path()
         )!!
         val outlineTop = bounds(outline).top
         val bitmap = render(glowOf(stroke).fillPath, 140, 80, dx = 20f, dy = 40f)
@@ -226,12 +229,12 @@ class RevealGlowFillPathTest : BaseTest() {
     /** PEN 수평 획 — bounds 좌상단 (127,000, 0) EMU = (10, 0) px, 점은 상대 (0, 0) → (1,270,000, 0) = 100 px. */
     private fun penStrokeAtTen(): StrokeElement = testStroke(
         id = ElementId.generate(),
-        bounds = RectEMU(127_000L, 0L, 1_397_000L, 1L),
+        bounds = RectEMU(Emu(127_000L), Emu(0L), Emu(1_397_000L), Emu(1L)),
         zOrder = 0,
         penType = PenType.PEN,
         color = 0xFF000000.toInt(),
         baseWidth = 2f,
-        points = listOf(StrokePoint(x = 127_000L, y = 0L, pressure = 0.5f), StrokePoint(x = 1_397_000L, y = 0L, pressure = 0.5f))
+        points = listOf(StrokePoint(x = Emu(127_000L), y = Emu(0L), pressure = 0.5f), StrokePoint(x = Emu(1_397_000L), y = Emu(0L), pressure = 0.5f))
     )
 
     private fun glowWith(stroke: StrokeElement, cache: RevealGlowPathCache, bodies: BodyLookup = TestBodies.store): RevealDrawItem.GlowItem {
@@ -245,7 +248,7 @@ class RevealGlowFillPathTest : BaseTest() {
 
         // 형상은 원점 0 획의 펜 글로우(위 펜 leg)와 같다 — 위치는 항이 운반한다.
         assertBounds(bounds(glow.fillPath), -4f, -4f, 104f, 4f)
-        assertThat(glow.strokeOriginContentPx).isEqualTo(PointPx(10f, 0f))
+        assertThat(glow.strokeOriginContentPx).isEqualTo(PointPx(Px(10f), Px(0f)))
     }
 
     @Test
@@ -255,10 +258,10 @@ class RevealGlowFillPathTest : BaseTest() {
         val before = glowWith(stroke, cache)
 
         // (254,000, 127,000) EMU = (20, 10) px 옮김 — bounds 만 옮기고 원본 키 · LOD 는 그대로다.
-        val after = glowWith(stroke.translated(254_000L, 127_000L), cache)
+        val after = glowWith(stroke.translated(Emu(254_000L), Emu(127_000L)), cache)
 
         assertThat(after.fillPath).isSameInstanceAs(before.fillPath)
-        assertThat(after.strokeOriginContentPx).isEqualTo(PointPx(30f, 10f))
+        assertThat(after.strokeOriginContentPx).isEqualTo(PointPx(Px(30f), Px(10f)))
     }
 
     @Test
@@ -277,7 +280,7 @@ class RevealGlowFillPathTest : BaseTest() {
         val cache = RevealGlowPathCache()
         val stroke = penStrokeAtTen()
         glowWith(stroke, cache)
-        val band = RevealHighlightBand(pageId, revealBandShapes(listOf(stroke.translated(254_000L, 127_000L))))
+        val band = RevealHighlightBand(pageId, revealBandShapes(listOf(stroke.translated(Emu(254_000L), Emu(127_000L)))))
         val items = buildRevealDrawItems(listOf(band), viewports, dpi, TestBodies.store, cache)
 
         val bitmap = Bitmap.createBitmap(160, 40, Bitmap.Config.ARGB_8888)

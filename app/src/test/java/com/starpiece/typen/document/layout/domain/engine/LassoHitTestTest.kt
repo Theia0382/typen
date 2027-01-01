@@ -2,6 +2,7 @@ package com.starpiece.typen.document.layout.domain.engine
 
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.ElementTransform
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.document.model.Document
@@ -43,11 +44,11 @@ import org.junit.Test
 class LassoHitTestTest {
 
     private val pageId = PageId("lasso-page")
-    private val lasso = listOf(PointEMU(0L, 0L), PointEMU(10_000L, 0L), PointEMU(10_000L, 10_000L), PointEMU(0L, 10_000L))
+    private val lasso = listOf(PointEMU(Emu(0L), Emu(0L)), PointEMU(Emu(10_000L), Emu(0L)), PointEMU(Emu(10_000L), Emu(10_000L)), PointEMU(Emu(0L), Emu(10_000L)))
 
     private fun stroke(id: String, vararg points: Pair<Long, Long>): StrokeElement {
         val created = testCreateStroke(
-            points = points.mapIndexed { i, (x, y) -> StrokePoint(x = x, y = y, pressure = 0.5f, timestamp = i.toLong()) },
+            points = points.mapIndexed { i, (x, y) -> StrokePoint(x = Emu(x), y = Emu(y), pressure = 0.5f, timestamp = i.toLong()) },
             penType = PenType.PEN,
             color = 0xFF000000.toInt(),
             baseWidth = 1f
@@ -71,7 +72,7 @@ class LassoHitTestTest {
         filled: Boolean = false,
         rotation: Float = 0f
     ): ShapeElement {
-        val geometry = ShapeGeometry(vertices = vertices.map { (x, y) -> PointEMU(x, y) })
+        val geometry = ShapeGeometry(vertices = vertices.map { (x, y) -> PointEMU(Emu(x), Emu(y)) })
         return ShapeElement(
             id = ElementId(id),
             bounds = geometry.calculateBounds(),
@@ -180,8 +181,8 @@ class LassoHitTestTest {
 
     @Test
     fun `image is an area so a lasso inside it selects it and a far image is not`() {
-        val under = image("under", RectEMU(-20_000L, -20_000L, 30_000L, 30_000L))
-        val far = image("far", RectEMU(40_000L, 40_000L, 50_000L, 50_000L))
+        val under = image("under", RectEMU(Emu(-20_000L), Emu(-20_000L), Emu(30_000L), Emu(30_000L)))
+        val far = image("far", RectEMU(Emu(40_000L), Emu(40_000L), Emu(50_000L), Emu(50_000L)))
 
         assertThat(select(listOf(under, far))).containsExactly("under")
     }

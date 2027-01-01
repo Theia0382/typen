@@ -1,5 +1,6 @@
 package com.starpiece.typen.document.layout.domain
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.ElementPagePlacement
 import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.document.layout.ElementPageTranslation
@@ -24,11 +25,11 @@ class DefaultElementPageTranslation : ElementPageTranslation {
         is StrokeElement -> element
         is ShapeElement -> {
             val shift = placement.translationInto(element.inkBoundsEmu(), page)
-            if (shift.x == 0L && shift.y == 0L) element else element.translated(shift.x, shift.y)
+            if (shift.x == Emu.ZERO && shift.y == Emu.ZERO) element else element.translated(shift.x, shift.y)
         }
         is ImageElement -> {
             val shift = placement.translationInto(element.inkBoundsEmu(), page)
-            if (shift.x == 0L && shift.y == 0L) element else element.translated(shift.x, shift.y)
+            if (shift.x == Emu.ZERO && shift.y == Emu.ZERO) element else element.translated(shift.x, shift.y)
         }
     }
 }

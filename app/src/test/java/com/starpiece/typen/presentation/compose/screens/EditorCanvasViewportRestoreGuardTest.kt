@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens
 
+import com.starpiece.typen.document.Emu
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
@@ -89,7 +90,7 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
     private fun buildF5AnchorForPageTwo(document: Document): ViewportAnchor = ViewportAnchor(
         pageId = document.pages[2].id,
         pageIndex = 2,
-        point = PointEMU(3_780_000L, 2_000_000L)
+        point = PointEMU(Emu(3_780_000L), Emu(2_000_000L))
     )
 
     /**
@@ -223,12 +224,12 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
         restorePlacements.forEach { (wrote, detail) ->
             val anchor = detail.restoreAnchor!!
             assertWithMessage("기록에 적용 축이 실려야 한다: $detail").that(detail.axis).isEqualTo(PageFlowAxis.VERTICAL)
-            assertWithMessage("기록에 앵커 X 가 실려야 한다: $detail").that(anchor.point.x).isEqualTo(3_780_000L)
-            assertWithMessage("기록에 앵커 Y 가 실려야 한다: $detail").that(anchor.point.y).isEqualTo(2_000_000L)
+            assertWithMessage("기록에 앵커 X 가 실려야 한다: $detail").that(anchor.point.x).isEqualTo(Emu(3_780_000L))
+            assertWithMessage("기록에 앵커 Y 가 실려야 한다: $detail").that(anchor.point.y).isEqualTo(Emu(2_000_000L))
             assertWithMessage("기록의 offsetX 가 교차축 산출값이어야 한다: $wrote")
-                .that(wrote.after.offsetX.toDouble()).isWithin(1.0).of(-338.582677)
+                .that(wrote.after.offsetX.value.toDouble()).isWithin(1.0).of(-338.582677)
             assertWithMessage("기록의 offsetY 가 주축 산출값이어야 한다: $wrote")
-                .that(wrote.after.offsetY.toDouble()).isWithin(1.0).of(3410.586177)
+                .that(wrote.after.offsetY.value.toDouble()).isWithin(1.0).of(3410.586177)
         }
     }
 
@@ -247,9 +248,9 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
         restorePlacements.forEach { (wrote, detail) ->
             val anchor = detail.restoreAnchor!!
             assertWithMessage("기록에 적용 축이 실려야 한다: $detail").that(detail.axis).isEqualTo(PageFlowAxis.HORIZONTAL)
-            assertWithMessage("기록에 앵커 X 가 실려야 한다: $detail").that(anchor.point.x).isEqualTo(3_780_000L)
+            assertWithMessage("기록에 앵커 X 가 실려야 한다: $detail").that(anchor.point.x).isEqualTo(Emu(3_780_000L))
             assertWithMessage("기록의 offsetX 가 주축 산출값이어야 한다: $wrote")
-                .that(wrote.after.offsetX.toDouble()).isWithin(1.0).of(2325.984252)
+                .that(wrote.after.offsetX.value.toDouble()).isWithin(1.0).of(2325.984252)
             assertWithMessage("기록이 저장된 순번(page#=3)을 담아야 한다: $detail").that(anchor.pageIndex + 1).isEqualTo(3)
         }
     }
@@ -340,7 +341,7 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
         val anchor = ViewportAnchor(
             pageId = document.pages[0].id,
             pageIndex = 0,
-            point = PointEMU(25_717_500L, 5_346_000L)
+            point = PointEMU(Emu(25_717_500L), Emu(5_346_000L))
         )
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val hostRootX = AtomicReference(0f)
@@ -613,13 +614,13 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
     /** F5 — A4 세로 5장, 사방 914,400 EMU(1인치) 여백. */
     private fun buildF5Document(): Document = buildDocumentOfSizes(
         List(5) { PageSize.A4 },
-        margins = PageMargins(left = 914_400L, top = 914_400L, right = 914_400L, bottom = 914_400L)
+        margins = PageMargins(left = Emu(914_400L), top = Emu(914_400L), right = Emu(914_400L), bottom = Emu(914_400L))
     )
 
     /** F-wide — [CUSTOM 1500×297mm, A4 세로]. 문서 최대 폭이 viewport 대비 매우 넓다. */
     private fun buildFWideDocument(): Document = buildDocumentOfSizes(
         listOf(
-            PageSize(widthEmu = 54_000_000L, heightEmu = 10_692_000L),
+            PageSize(widthEmu = Emu(54_000_000L), heightEmu = Emu(10_692_000L)),
             PageSize.A4
         )
     )

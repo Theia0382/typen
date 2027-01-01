@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens.layers
 
+import com.starpiece.typen.document.Emu
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.mutableStateOf
@@ -97,7 +98,7 @@ class SelectionHandleDragAdapterTest : BaseTest() {
             id = PageId.generate(),
             pageSettings = PageSettings(
                 pageSize = PageSize.A5,
-                margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+                margins = PageMargins(top = Emu(0L), right = Emu(0L), bottom = Emu(0L), left = Emu(0L))
             ),
             overlays = emptyList(),
             flow = TextFlow(
@@ -117,10 +118,10 @@ class SelectionHandleDragAdapterTest : BaseTest() {
     // 화면 px → EMU(dpi 72, IDENTITY, margins 0, page top 0): EMU = px * 12_700.
     private fun endHandleAnchors(pageId: PageId): SelectionHandleAnchors = SelectionHandleAnchors(
         // start 는 이 테스트에서 hit 되지 않도록 멀리 둔다(간섭 방지).
-        start = PageAnchoredPoint(pageId, PointEMU(0L, 0L)),
-        end = PageAnchoredPoint(pageId, PointEMU(pxToEmu(287.5f), pxToEmu(287.5f))),
-        startFocusRef = PageAnchoredPoint(pageId, PointEMU(0L, 0L)),
-        endFocusRef = PageAnchoredPoint(pageId, PointEMU(pxToEmu(280f), pxToEmu(290f)))
+        start = PageAnchoredPoint(pageId, PointEMU(Emu(0L), Emu(0L))),
+        end = PageAnchoredPoint(pageId, PointEMU(Emu(pxToEmu(287.5f)), Emu(pxToEmu(287.5f)))),
+        startFocusRef = PageAnchoredPoint(pageId, PointEMU(Emu(0L), Emu(0L))),
+        endFocusRef = PageAnchoredPoint(pageId, PointEMU(Emu(pxToEmu(280f)), Emu(pxToEmu(290f))))
     )
 
     private fun pxToEmu(px: Float): Long = Math.round(px * 12_700.0)
@@ -192,17 +193,17 @@ class SelectionHandleDragAdapterTest : BaseTest() {
         // grab 프레임의 SelectionDragTo(330,300) → target = (330,300)−(20,10) = (310,290) —
         //   down→slop 이동 벡터(30px)가 소실되지 않고 그대로 반영된다(무점프 보증은 down 자체가
         //   기준이라는 뜻이지, grab 프레임이 focusRef 로 스냅한다는 뜻이 아니다).
-        val grabFrameTarget = PointEMU(pxToEmu(310f), pxToEmu(290f))
+        val grabFrameTarget = PointEMU(Emu(pxToEmu(310f)), Emu(pxToEmu(290f)))
         assertThat(dispatched).contains(
             EditorCommand.ExtendSelection(CursorTarget.Coordinate(pageId, grabFrameTarget))
         )
         // focusRef 그대로(280,290)로 스냅하는 구현이 아님을 명시로 배제한다.
-        val focusRefSnapTarget = PointEMU(pxToEmu(280f), pxToEmu(290f))
+        val focusRefSnapTarget = PointEMU(Emu(pxToEmu(280f)), Emu(pxToEmu(290f)))
         assertThat(dispatched).doesNotContain(
             EditorCommand.ExtendSelection(CursorTarget.Coordinate(pageId, focusRefSnapTarget))
         )
         // 2차 이동(340,300) → target = (340,300)−(20,10) = (320,290).
-        val expectedTarget = PointEMU(pxToEmu(320f), pxToEmu(290f))
+        val expectedTarget = PointEMU(Emu(pxToEmu(320f)), Emu(pxToEmu(290f)))
         assertThat(dispatched).contains(
             EditorCommand.ExtendSelection(CursorTarget.Coordinate(pageId, expectedTarget))
         )

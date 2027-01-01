@@ -1,5 +1,6 @@
 package com.starpiece.typen.document.model.domain.body
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.StrokeBody
 import com.starpiece.typen.document.StrokeLod
 import com.starpiece.typen.document.StrokePoint
@@ -23,9 +24,9 @@ class ArrayStrokeLod @StrokeLodConstructor constructor(
 
     override val size: Int get() = xs.size
 
-    override fun x(i: Int): Int = xs[i]
+    override fun x(i: Int): Emu = Emu(xs[i].toLong())
 
-    override fun y(i: Int): Int = ys[i]
+    override fun y(i: Int): Emu = Emu(ys[i].toLong())
 
     override fun pressureStep(i: Int): Int = pressures[i].toInt() and 0xFF
 
@@ -41,10 +42,10 @@ class ArrayStrokeLod @StrokeLodConstructor constructor(
          * 점 솎기 허용 오차 (EMU) — LOD 의 선이 원본 점에서 벗어나는 최대 거리. 0.04 mm.
          *
          * 기준: 편집 화면 기준 배율 1 에서 이탈이 0.5 px 이하가 되는 값을 0.01 mm(360 EMU) 단위로 내린 값이다. 기준 dpi 는
-         * 실측 기기 화면 280 dpi — 0.5 px = [com.starpiece.typen.document.model.domain.geometry.CoordinateSystem.EMU_PER_INCH] / 280 / 2
+         * 실측 기기 화면 280 dpi — 0.5 px = [com.starpiece.typen.document.Emu.PER_INCH] / 280 / 2
          * ≈ 1,633 EMU → 360 단위로 내림 = 1,440. 값은 고정 상수다 — 실행 중 기기 dpi 를 읽지 않는다.
          */
-        const val STROKE_TOLERANCE_EMU: Long = 1_440
+        val STROKE_TOLERANCE_EMU: Emu = Emu(1_440)
 
         /**
          * [body] 의 LOD — 같은 원본 → 같은 LOD 다(결정론). 입력은 점뿐이고 기기 · dpi · 배율 · 펜 속성을 쓰지 않는다. 산술은
@@ -67,8 +68,8 @@ class ArrayStrokeLod @StrokeLodConstructor constructor(
             val xs = IntArray(n)
             val ys = IntArray(n)
             for (i in 0 until n) {
-                xs[i] = toIntExactOrThrow(points[i].x, "x", i)
-                ys[i] = toIntExactOrThrow(points[i].y, "y", i)
+                xs[i] = toIntExactOrThrow(points[i].x.value, "x", i)
+                ys[i] = toIntExactOrThrow(points[i].y.value, "y", i)
             }
 
             val keep = BooleanArray(n)
@@ -95,7 +96,7 @@ class ArrayStrokeLod @StrokeLodConstructor constructor(
 
         /** 구간 스택으로 RDP 를 돌려 남길 점을 [keep] 에 표시한다. */
         private fun markKept(xs: IntArray, ys: IntArray, keep: BooleanArray) {
-            val tolerance = STROKE_TOLERANCE_EMU.toDouble()
+            val tolerance = STROKE_TOLERANCE_EMU.value.toDouble()
             val toleranceSquared = tolerance * tolerance
             val stack = ArrayDeque<Long>()
             stack.addLast(packRange(0, xs.size - 1))

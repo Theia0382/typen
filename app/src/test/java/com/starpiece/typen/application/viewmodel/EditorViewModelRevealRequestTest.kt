@@ -1,6 +1,7 @@
 package com.starpiece.typen.application.viewmodel
 
 import app.cash.turbine.test
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.ElementId
 import com.starpiece.typen.document.PageId
@@ -58,7 +59,7 @@ class EditorViewModelRevealRequestTest {
  listOf(
  testStroke(
  id = ElementId.generate(),
- bounds = RectEMU(0L, 0L, 100L, 100L),
+ bounds = RectEMU(Emu(0L), Emu(0L), Emu(100L), Emu(100L)),
  zOrder = 0,
  penType = PenType.PEN,
  color = 0xFF000000.toInt(),

@@ -1,5 +1,7 @@
 package com.starpiece.typen.application.viewmodel.element
 
+import com.starpiece.typen.document.Emu
+import com.starpiece.typen.document.Pt
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.application.viewmodel.EditorViewModel
 import com.starpiece.typen.document.BodyStore
@@ -73,7 +75,7 @@ class ElementClipboardControllerTest : BaseTest() {
     }
 
     private val pageA = PageId("page-a")
-    private val pageRect = RectEMU(0L, 0L, 100_000L, 100_000L)
+    private val pageRect = RectEMU(Emu(0L), Emu(0L), Emu(100_000L), Emu(100_000L))
     private val clipboard = ElementClipboard()
     private val marker = FakeMarker()
     private val notices = mutableListOf<UserNotice>()
@@ -87,8 +89,8 @@ class ElementClipboardControllerTest : BaseTest() {
     private fun stroke(id: String, from: Pair<Long, Long>, to: Pair<Long, Long>): StrokeElement {
         val created = testCreateStroke(
             points = listOf(
-                StrokePoint(x = from.first, y = from.second, pressure = 0.5f, timestamp = 0L),
-                StrokePoint(x = to.first, y = to.second, pressure = 0.5f, timestamp = 1L)
+                StrokePoint(x = Emu(from.first), y = Emu(from.second), pressure = 0.5f, timestamp = 0L),
+                StrokePoint(x = Emu(to.first), y = Emu(to.second), pressure = 0.5f, timestamp = 1L)
             ),
             penType = PenType.PEN,
             color = 0xFF000000.toInt(),
@@ -160,7 +162,7 @@ class ElementClipboardControllerTest : BaseTest() {
         clip.copy(pageA, listOf(ElementId("s1")))
         val before = vm.document.value
 
-        val pasted = clip.paste(pageA, PointEMU(50_000L, 50_000L))
+        val pasted = clip.paste(pageA, PointEMU(Emu(50_000L), Emu(50_000L)))
 
         val added = overlaysOf(vm).last() as StrokeElement
         assertThat(pasted).isEqualTo(PastedElements(pageA, listOf(added.id)))
@@ -168,7 +170,7 @@ class ElementClipboardControllerTest : BaseTest() {
         assertThat(added.body).isNotSameInstanceAs(s1.body)
         assertThat(TestBodies.store.peek(added.body)).isSameInstanceAs(TestBodies.store.peek(s1.body))
         // 중심 (15 000, 15 000) → (50 000, 50 000).
-        assertThat(added.bounds).isEqualTo(RectEMU(45_000L, 45_000L, 55_000L, 55_000L))
+        assertThat(added.bounds).isEqualTo(RectEMU(Emu(45_000L), Emu(45_000L), Emu(55_000L), Emu(55_000L)))
 
         vm.dispatch(EditorCommand.Undo)
         assertThat(vm.document.value.pages).isEqualTo(before.pages)
@@ -184,7 +186,7 @@ class ElementClipboardControllerTest : BaseTest() {
         clip.paste(pageA, null)
 
         // 페이지 (0, 0)-(100 000, 100 000) 의 가운데 (50 000, 50 000).
-        assertThat(overlaysOf(vm).last().bounds).isEqualTo(RectEMU(45_000L, 45_000L, 55_000L, 55_000L))
+        assertThat(overlaysOf(vm).last().bounds).isEqualTo(RectEMU(Emu(45_000L), Emu(45_000L), Emu(55_000L), Emu(55_000L)))
     }
 
     @Test
@@ -194,11 +196,11 @@ class ElementClipboardControllerTest : BaseTest() {
         val clip = controller(vm)
         clip.copy(pageA, listOf(ElementId("s1")))
 
-        clip.paste(pageA, PointEMU(99_000L, 50_000L))
+        clip.paste(pageA, PointEMU(Emu(99_000L), Emu(50_000L)))
 
         // 중심 99 000 → 점 범위 (94 000, 104 000), 잉크 경계는 점 범위를 반폭 12 700 + LOD 허용 오차 1 440 = 14 140 만큼 넓힌 것 —
         // 오른쪽 118 140 이 100 000 을 18 140 넘어 그만큼 들인다.
-        assertThat(overlaysOf(vm).last().bounds).isEqualTo(RectEMU(75_860L, 45_000L, 85_860L, 55_000L))
+        assertThat(overlaysOf(vm).last().bounds).isEqualTo(RectEMU(Emu(75_860L), Emu(45_000L), Emu(85_860L), Emu(55_000L)))
     }
 
     @Test
@@ -209,11 +211,11 @@ class ElementClipboardControllerTest : BaseTest() {
         val clip = controller(vm)
         clip.copy(pageA, listOf(ElementId("s1"), ElementId("s2")))
 
-        clip.paste(pageA, PointEMU(50_000L, 50_000L))
+        clip.paste(pageA, PointEMU(Emu(50_000L), Emu(50_000L)))
 
         // 합집합 (10 000, 10 000)-(40 000, 30 000) 의 중심 (25 000, 20 000) → (50 000, 50 000): (+25 000, +30 000).
         assertThat(overlaysOf(vm).takeLast(2).map { it.bounds })
-            .containsExactly(RectEMU(35_000L, 40_000L, 45_000L, 50_000L), RectEMU(55_000L, 50_000L, 65_000L, 60_000L)).inOrder()
+            .containsExactly(RectEMU(Emu(35_000L), Emu(40_000L), Emu(45_000L), Emu(50_000L)), RectEMU(Emu(55_000L), Emu(50_000L), Emu(65_000L), Emu(60_000L))).inOrder()
     }
 
     @Test
@@ -225,23 +227,23 @@ class ElementClipboardControllerTest : BaseTest() {
         marker.latest = null // 다른 앱 · 텍스트 복사가 최신
 
         val before = vm.document.value
-        assertThat(clip.paste(pageA, PointEMU(50_000L, 50_000L))).isNull()
+        assertThat(clip.paste(pageA, PointEMU(Emu(50_000L), Emu(50_000L)))).isNull()
         assertThat(vm.document.value).isSameInstanceAs(before)
     }
 
     @Test
     fun `image keeps its body key in the same document and gets a new one in another document`() {
-        val img = image("img", RectEMU(10_000L, 10_000L, 30_000L, 30_000L))
+        val img = image("img", RectEMU(Emu(10_000L), Emu(10_000L), Emu(30_000L), Emu(30_000L)))
         val source = editor(listOf(img))
         controller(source).copy(pageA, listOf(ElementId("img")))
 
         val sameDoc = controller(source)
-        sameDoc.paste(pageA, PointEMU(60_000L, 60_000L))
+        sameDoc.paste(pageA, PointEMU(Emu(60_000L), Emu(60_000L)))
         val inSame = overlaysOf(source).last() as ImageElement
         assertThat(inSame.body).isSameInstanceAs(img.body)
 
         val other = editor(emptyList())
-        controller(other).paste(pageA, PointEMU(60_000L, 60_000L))
+        controller(other).paste(pageA, PointEMU(Emu(60_000L), Emu(60_000L)))
         val inOther = overlaysOf(other).single() as ImageElement
         assertThat(inOther.body).isNotSameInstanceAs(img.body)
         assertThat(TestBodies.store.peek(inOther.body)).isSameInstanceAs(TestBodies.store.peek(img.body))
@@ -249,7 +251,7 @@ class ElementClipboardControllerTest : BaseTest() {
 
     @Test
     fun `same document image whose body is not resident is pinned under its own key from the clip`() {
-        val img = image("img", RectEMU(10_000L, 10_000L, 30_000L, 30_000L))
+        val img = image("img", RectEMU(Emu(10_000L), Emu(10_000L), Emu(30_000L), Emu(30_000L)))
         val documentId = DocumentId.generate()
         controller(editor(listOf(img), documentId)).copy(pageA, listOf(ElementId("img")))
 
@@ -257,7 +259,7 @@ class ElementClipboardControllerTest : BaseTest() {
         val reopenedBodies = MemoryBodyStore()
         val reopened = editor(emptyList(), documentId, reopenedBodies)
         assertThat(reopenedBodies.peek(img.body)).isNull()
-        controller(reopened).paste(pageA, PointEMU(60_000L, 60_000L))
+        controller(reopened).paste(pageA, PointEMU(Emu(60_000L), Emu(60_000L)))
 
         val pasted = overlaysOf(reopened).single() as ImageElement
         assertThat(pasted.body).isSameInstanceAs(img.body)
@@ -266,7 +268,7 @@ class ElementClipboardControllerTest : BaseTest() {
 
     @Test
     fun `same document image paste keeps a body that became resident between the check and the pin`() {
-        val img = image("img", RectEMU(10_000L, 10_000L, 30_000L, 30_000L))
+        val img = image("img", RectEMU(Emu(10_000L), Emu(10_000L), Emu(30_000L), Emu(30_000L)))
         val documentId = DocumentId.generate()
         controller(editor(listOf(img), documentId)).copy(pageA, listOf(ElementId("img")))
         val clipped = TestBodies.store.peek(img.body)
@@ -281,7 +283,7 @@ class ElementClipboardControllerTest : BaseTest() {
         }
         val reopened = editor(emptyList(), documentId, racy)
 
-        controller(reopened).paste(pageA, PointEMU(60_000L, 60_000L))
+        controller(reopened).paste(pageA, PointEMU(Emu(60_000L), Emu(60_000L)))
 
         val pasted = overlaysOf(reopened).single() as ImageElement
         assertThat(pasted.body).isSameInstanceAs(img.body)
@@ -294,11 +296,11 @@ class ElementClipboardControllerTest : BaseTest() {
     fun `copy failure keeps the clipboard, writes no marker, notifies and skips the cut deletion`() {
         val orphan = StrokeElement(
             id = ElementId("orphan"),
-            bounds = RectEMU(10_000L, 10_000L, 20_000L, 20_000L),
+            bounds = RectEMU(Emu(10_000L), Emu(10_000L), Emu(20_000L), Emu(20_000L)),
             zOrder = StackingTier.HANDWRITING.zOrder,
             penType = PenType.PEN,
             color = 0xFF000000.toInt(),
-            baseWidth = 2f,
+            baseWidth = Pt(2f),
             body = BodyKey.newStroke(), // 저장소에 없는 원본
             lod = stroke("lod-source", 10_000L to 10_000L, 20_000L to 20_000L).lod
         )

@@ -1,5 +1,6 @@
 package com.starpiece.typen.domain.editor.engine
 
+import com.starpiece.typen.document.Emu
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.FormulaDisplay
 import com.starpiece.typen.document.FormulaPiece
@@ -41,23 +42,23 @@ class BlockFormulaParagraphsTest {
     fun `블록 문단 서식은 넣은 자리 서식에서 정렬만 가운데 · 첫 줄 들여쓰기만 0 이다`() {
         val host = ParagraphFormat(
             alignment = TextAlignment.JUSTIFY,
-            leftIndent = 100L,
-            rightIndent = 200L,
-            firstLineIndent = 228_600L,
+            leftIndent = Emu(100L),
+            rightIndent = Emu(200L),
+            firstLineIndent = Emu(228_600L),
             lineSpacing = 1.5f,
-            spaceBefore = 300L,
-            spaceAfter = 400L,
+            spaceBefore = Emu(300L),
+            spaceAfter = Emu(400L),
         )
 
         assertThat(BlockFormulaParagraphs.blockFormat(host)).isEqualTo(
             ParagraphFormat(
                 alignment = TextAlignment.CENTER,
-                leftIndent = 100L,
-                rightIndent = 200L,
-                firstLineIndent = 0L,
+                leftIndent = Emu(100L),
+                rightIndent = Emu(200L),
+                firstLineIndent = Emu(0L),
                 lineSpacing = 1.5f,
-                spaceBefore = 300L,
-                spaceAfter = 400L,
+                spaceBefore = Emu(300L),
+                spaceAfter = Emu(400L),
             )
         )
     }

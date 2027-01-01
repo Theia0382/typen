@@ -1,6 +1,7 @@
 package com.starpiece.typen.document.model.domain.body
 
 import com.google.common.truth.Truth.assertWithMessage
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.StrokePoint
 import com.starpiece.typen.document.model.domain.testing.ReachabilityProbe
 import org.junit.Test
@@ -20,7 +21,7 @@ class MemoryBodyStoreReachabilityTest {
 
     private fun pinTransient(store: MemoryBodyStore): Pinned {
         val key = BodyKey.newStroke()
-        val body = StrokeBody(listOf(StrokePoint(0, 0, 0.5f, 0), StrokePoint(100, 100, 0.5f, 8)))
+        val body = StrokeBody(listOf(StrokePoint(Emu(0), Emu(0), 0.5f, 0), StrokePoint(Emu(100), Emu(100), 0.5f, 8)))
         store.pin(key, body)
         return Pinned(WeakReference(key), WeakReference(body))
     }

@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens.layers
 
+import com.starpiece.typen.document.Emu
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
@@ -97,7 +98,7 @@ class TextMultiTapRoutingTest : BaseTest() {
             id = PageId.generate(),
             pageSettings = PageSettings(
                 pageSize = PageSize.A5,
-                margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+                margins = PageMargins(top = Emu(0L), right = Emu(0L), bottom = Emu(0L), left = Emu(0L))
             ),
             overlays = emptyList(),
             flow = Document.createEmpty().pages.first().let { (it as PermanentPage).flow },
@@ -112,11 +113,11 @@ class TextMultiTapRoutingTest : BaseTest() {
     private fun endHandleAnchorsAt(pageId: PageId, screenX: Float, screenY: Float): SelectionHandleAnchors {
         val anchorX = screenX - 12.5f
         val anchorY = screenY - 12.5f
-        val anchorPoint = PointEMU(pxToEmu(anchorX), pxToEmu(anchorY))
+        val anchorPoint = PointEMU(Emu(pxToEmu(anchorX)), Emu(pxToEmu(anchorY)))
         return SelectionHandleAnchors(
-            start = PageAnchoredPoint(pageId, PointEMU(0L, 0L)),
+            start = PageAnchoredPoint(pageId, PointEMU(Emu(0L), Emu(0L))),
             end = PageAnchoredPoint(pageId, anchorPoint),
-            startFocusRef = PageAnchoredPoint(pageId, PointEMU(0L, 0L)),
+            startFocusRef = PageAnchoredPoint(pageId, PointEMU(Emu(0L), Emu(0L))),
             endFocusRef = PageAnchoredPoint(pageId, anchorPoint)
         )
     }
@@ -197,7 +198,7 @@ class TextMultiTapRoutingTest : BaseTest() {
         composeTestRule.mainClock.advanceTimeBy(withinChainWindowMillis)
         tapAt(insideX, insideY)
 
-        val expectedPoint = PointEMU(3_810_000L, 3_810_000L)
+        val expectedPoint = PointEMU(Emu(3_810_000L), Emu(3_810_000L))
         verify(exactly = 1) {
             harness.editorViewModel.dispatch(
                 match {
@@ -221,7 +222,7 @@ class TextMultiTapRoutingTest : BaseTest() {
         composeTestRule.mainClock.advanceTimeBy(withinChainWindowMillis)
         tapAt(insideX, insideY)
 
-        val expectedPoint = PointEMU(3_810_000L, 3_810_000L)
+        val expectedPoint = PointEMU(Emu(3_810_000L), Emu(3_810_000L))
         verify(exactly = 1) {
             harness.editorViewModel.dispatch(
                 match {
@@ -267,7 +268,7 @@ class TextMultiTapRoutingTest : BaseTest() {
         composeTestRule.mainClock.advanceTimeBy(withinChainWindowMillis)
         tapAt(insideX, insideY)
 
-        val expectedPoint = PointEMU(3_810_000L, 3_810_000L)
+        val expectedPoint = PointEMU(Emu(3_810_000L), Emu(3_810_000L))
         verify(exactly = 1) {
             harness.editorViewModel.dispatch(
                 match {

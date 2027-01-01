@@ -1,6 +1,7 @@
 package com.starpiece.typen.document.model.domain.model
 
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.PenType
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.RectEMU
@@ -28,7 +29,7 @@ import com.starpiece.typen.document.model.StrokeElement
  */
 class PageElementSealedTest {
 
-    private val nonEmptyBounds = RectEMU(0, 0, 100_000, 100_000)
+    private val nonEmptyBounds = RectEMU(Emu(0), Emu(0), Emu(100_000), Emu(100_000))
 
     @Test
     fun `StrokeElement matches stroke branch`() {
@@ -58,8 +59,8 @@ class PageElementSealedTest {
             shapeType = ShapeType.LINE,
             geometry = ShapeGeometry(
                 vertices = listOf(
-                    PointEMU(x = 0, y = 0),
-                    PointEMU(x = 100_000, y = 100_000)
+                    PointEMU(x = Emu(0), y = Emu(0)),
+                    PointEMU(x = Emu(100_000), y = Emu(100_000))
                 )
             ),
             style = ShapeStyle.DEFAULT

@@ -1,6 +1,7 @@
 package com.starpiece.typen.viewport
 
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.document.Px
 import org.junit.Test
 
 /**
@@ -16,9 +17,9 @@ class TransformStateAxisClampTest {
      */
     @Test
     fun mainAxis_keepsScreenCenterInsideDocument() {
-        assertThat(TransformState.clampMainAxisOffset(offsetPx = -900f, contentLengthPx = 1000f, pivotPx = 750f)).isEqualTo(-750f)
-        assertThat(TransformState.clampMainAxisOffset(offsetPx = 5000f, contentLengthPx = 1000f, pivotPx = 750f)).isEqualTo(250f)
-        assertThat(TransformState.clampMainAxisOffset(offsetPx = 123.456f, contentLengthPx = 1000f, pivotPx = 750f)).isEqualTo(123.456f)
+        assertThat(TransformState.clampMainAxisOffset(offsetPx = Px(-900f), contentLengthPx = Px(1000f), pivotPx = Px(750f))).isEqualTo(Px(-750f))
+        assertThat(TransformState.clampMainAxisOffset(offsetPx = Px(5000f), contentLengthPx = Px(1000f), pivotPx = Px(750f))).isEqualTo(Px(250f))
+        assertThat(TransformState.clampMainAxisOffset(offsetPx = Px(123.456f), contentLengthPx = Px(1000f), pivotPx = Px(750f))).isEqualTo(Px(123.456f))
     }
 
     /**
@@ -28,8 +29,8 @@ class TransformStateAxisClampTest {
     @Test
     fun crossAxis_convergesWhenDocumentFitsWithMargin() {
         for (request in listOf(-9999f, 0f, 9999f)) {
-            val r = TransformState.clampCrossAxisOffset(request, contentLengthPx = 1000f, viewportLengthPx = 2000f, pivotPx = 1000f, scale = 0.5f, marginPx = 40f)
-            assertThat(r).isEqualTo(-500f)
+            val r = TransformState.clampCrossAxisOffset(Px(request), contentLengthPx = Px(1000f), viewportLengthPx = Px(2000f), pivotPx = Px(1000f), scale = 0.5f, marginPx = Px(40f))
+            assertThat(r).isEqualTo(Px(-500f))
         }
     }
 
@@ -38,9 +39,9 @@ class TransformStateAxisClampTest {
      */
     @Test
     fun crossAxis_pansWithMarginWhenDocumentExceedsViewport() {
-        assertThat(TransformState.clampCrossAxisOffset(-5000f, 3000f, 2000f, 1000f, 1f, 80f)).isWithin(TOL).of(-80f)
-        assertThat(TransformState.clampCrossAxisOffset(5000f, 3000f, 2000f, 1000f, 1f, 80f)).isWithin(TOL).of(1080f)
-        assertThat(TransformState.clampCrossAxisOffset(500f, 3000f, 2000f, 1000f, 1f, 80f)).isWithin(TOL).of(500f)
+        assertThat(TransformState.clampCrossAxisOffset(Px(-5000f), Px(3000f), Px(2000f), Px(1000f), 1f, Px(80f)).value).isWithin(TOL).of(-80f)
+        assertThat(TransformState.clampCrossAxisOffset(Px(5000f), Px(3000f), Px(2000f), Px(1000f), 1f, Px(80f)).value).isWithin(TOL).of(1080f)
+        assertThat(TransformState.clampCrossAxisOffset(Px(500f), Px(3000f), Px(2000f), Px(1000f), 1f, Px(80f)).value).isWithin(TOL).of(500f)
     }
 
     /**
@@ -52,17 +53,17 @@ class TransformStateAxisClampTest {
      */
     @Test
     fun crossAxis_continuousAcrossConvergenceBoundary() {
-        val atBoundary = TransformState.clampCrossAxisOffset(9999f, 1840f, 2000f, 1000f, 1f, 80f)
-        assertThat(atBoundary).isWithin(TOL).of(-80f)
+        val atBoundary = TransformState.clampCrossAxisOffset(Px(9999f), Px(1840f), Px(2000f), Px(1000f), 1f, Px(80f))
+        assertThat(atBoundary.value).isWithin(TOL).of(-80f)
 
-        val justAbove = TransformState.clampCrossAxisOffset(9999f, 1840f, 2000f, 1000f, 1.01f, 80f)
-        assertThat(justAbove).isWithin(TOL).of(-80f + 9.109f)
-        val justAboveLow = TransformState.clampCrossAxisOffset(-9999f, 1840f, 2000f, 1000f, 1.01f, 80f)
-        assertThat(justAboveLow).isWithin(TOL).of(-80f - 9.109f)
+        val justAbove = TransformState.clampCrossAxisOffset(Px(9999f), Px(1840f), Px(2000f), Px(1000f), 1.01f, Px(80f))
+        assertThat(justAbove.value).isWithin(TOL).of(-80f + 9.109f)
+        val justAboveLow = TransformState.clampCrossAxisOffset(Px(-9999f), Px(1840f), Px(2000f), Px(1000f), 1.01f, Px(80f))
+        assertThat(justAboveLow.value).isWithin(TOL).of(-80f - 9.109f)
 
-        assertThat(TransformState.clampCrossAxisOffset(9999f, 1840f, 2000f, 1000f, 0.999f, 80f)).isWithin(TOL).of(-80f)
-        assertThat(TransformState.clampCrossAxisOffset(9999f, 1840f, 2000f, 1000f, 1.001f, 80f)).isWithin(TOL).of(-80f + 0.919f)
-        assertThat(TransformState.clampCrossAxisOffset(-9999f, 1840f, 2000f, 1000f, 1.001f, 80f)).isWithin(TOL).of(-80f - 0.919f)
+        assertThat(TransformState.clampCrossAxisOffset(Px(9999f), Px(1840f), Px(2000f), Px(1000f), 0.999f, Px(80f)).value).isWithin(TOL).of(-80f)
+        assertThat(TransformState.clampCrossAxisOffset(Px(9999f), Px(1840f), Px(2000f), Px(1000f), 1.001f, Px(80f)).value).isWithin(TOL).of(-80f + 0.919f)
+        assertThat(TransformState.clampCrossAxisOffset(Px(-9999f), Px(1840f), Px(2000f), Px(1000f), 1.001f, Px(80f)).value).isWithin(TOL).of(-80f - 0.919f)
     }
 
     /**

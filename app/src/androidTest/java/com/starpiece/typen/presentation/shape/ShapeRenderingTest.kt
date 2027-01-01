@@ -1,12 +1,13 @@
 package com.starpiece.typen.presentation.shape
 
+import com.starpiece.typen.document.Pt
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.model.ShapeElement
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.FillType
 import com.starpiece.typen.document.LineDash
@@ -23,6 +24,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import com.starpiece.typen.document.model.domain.body.MemoryBodyStore
+import com.starpiece.typen.document.Px
 
 /**
  * ShapeRendererImpl 렌더링 통합 테스트
@@ -37,7 +39,7 @@ import com.starpiece.typen.document.model.domain.body.MemoryBodyStore
  *
  * DPI 설정:
  * - 테스트 DPI: 160.0f (mdpi, 1dp = 1px)
- * - EMU -> Pixel 변환: CoordinateSystem.emuToPixel() 사용
+ * - EMU -> Pixel 변환: Emu.toPx() 사용
  *
  * 제약 사항:
  * - 안티앨리어싱으로 인한 경계 픽셀 불확정성 → 도형 중심부 검사
@@ -61,9 +63,9 @@ class ShapeRenderingTest {
          * EMU -> Pixel 변환 유틸리티
          *
          * EMU 좌표를 테스트 DPI 기준 pixel로 변환합니다.
-         * CoordinateSystem.emuToPixel()과 동일한 결과를 반환합니다.
+         * Emu.toPx()과 동일한 결과를 반환합니다.
          */
-        private fun emuToPx(emu: Long): Float = CoordinateSystem.emuToPixel(emu, TEST_DPI)
+        private fun emuToPx(emu: Long): Float = Emu(emu).toPx(TEST_DPI).value
     }
 
     private lateinit var bitmap: Bitmap
@@ -113,7 +115,7 @@ class ShapeRenderingTest {
             .withLineColor(Color.BLACK)
         val shapeElement = makeShapeElement(
             type = ShapeType.RECTANGLE,
-            vertices = listOf(PointEMU(100000, 100000), PointEMU(500000, 500000)),
+            vertices = listOf(PointEMU(Emu(100000), Emu(100000)), PointEMU(Emu(500000), Emu(500000))),
             style = style
         )
 
@@ -146,10 +148,10 @@ class ShapeRenderingTest {
     @Test
     fun renderShapeElement_rectangle_noFill_drawsStrokeOnly() {
         // Given: RECTANGLE without fill (default: FillType.NONE)
-        val style = ShapeStyle.DEFAULT.withLineColor(Color.BLACK).withLineWidth(4.0f)
+        val style = ShapeStyle.DEFAULT.withLineColor(Color.BLACK).withLineWidth(Pt(4.0f))
         val shapeElement = makeShapeElement(
             type = ShapeType.RECTANGLE,
-            vertices = listOf(PointEMU(100000, 100000), PointEMU(500000, 500000)),
+            vertices = listOf(PointEMU(Emu(100000), Emu(100000)), PointEMU(Emu(500000), Emu(500000))),
             style = style
         )
 
@@ -186,10 +188,10 @@ class ShapeRenderingTest {
     @Test
     fun renderShapeElement_line_drawsStroke() {
         // Given: Horizontal LINE
-        val style = ShapeStyle.DEFAULT.withLineColor(Color.BLACK).withLineWidth(4.0f)
+        val style = ShapeStyle.DEFAULT.withLineColor(Color.BLACK).withLineWidth(Pt(4.0f))
         val shapeElement = makeShapeElement(
             type = ShapeType.LINE,
-            vertices = listOf(PointEMU(100000, 300000), PointEMU(500000, 300000)),
+            vertices = listOf(PointEMU(Emu(100000), Emu(300000)), PointEMU(Emu(500000), Emu(300000))),
             style = style
         )
 
@@ -229,7 +231,7 @@ class ShapeRenderingTest {
             .withLineColor(Color.BLACK)
         val shapeElement = makeShapeElement(
             type = ShapeType.ELLIPSE,
-            vertices = listOf(PointEMU(100000, 100000), PointEMU(500000, 500000)),
+            vertices = listOf(PointEMU(Emu(100000), Emu(100000)), PointEMU(Emu(500000), Emu(500000))),
             style = style
         )
 
@@ -267,10 +269,10 @@ class ShapeRenderingTest {
     @Test
     fun renderShapeElement_arrow_drawsLineAndHead() {
         // Given: Horizontal ARROW
-        val style = ShapeStyle.DEFAULT.withLineColor(Color.BLACK).withLineWidth(3.0f)
+        val style = ShapeStyle.DEFAULT.withLineColor(Color.BLACK).withLineWidth(Pt(3.0f))
         val shapeElement = makeShapeElement(
             type = ShapeType.ARROW,
-            vertices = listOf(PointEMU(100000, 300000), PointEMU(500000, 300000)),
+            vertices = listOf(PointEMU(Emu(100000), Emu(300000)), PointEMU(Emu(500000), Emu(300000))),
             style = style
         )
 
@@ -312,9 +314,9 @@ class ShapeRenderingTest {
         val shapeElement = makeShapeElement(
             type = ShapeType.POLYGON,
             vertices = listOf(
-                PointEMU(100000, 100000),
-                PointEMU(500000, 100000),
-                PointEMU(300000, 500000)
+                PointEMU(Emu(100000), Emu(100000)),
+                PointEMU(Emu(500000), Emu(100000)),
+                PointEMU(Emu(300000), Emu(500000))
             ),
             style = style
         )
@@ -345,13 +347,13 @@ class ShapeRenderingTest {
         // Given: Two shapes with different fills
         val rect = makeShapeElement(
             type = ShapeType.RECTANGLE,
-            vertices = listOf(PointEMU(50000, 50000), PointEMU(200000, 200000)),
+            vertices = listOf(PointEMU(Emu(50000), Emu(50000)), PointEMU(Emu(200000), Emu(200000))),
             style = ShapeStyle.DEFAULT.withFillColor(Color.RED).withLineColor(Color.BLACK)
         )
 
         val ellipse = makeShapeElement(
             type = ShapeType.ELLIPSE,
-            vertices = listOf(PointEMU(300000, 300000), PointEMU(600000, 600000)),
+            vertices = listOf(PointEMU(Emu(300000), Emu(300000)), PointEMU(Emu(600000), Emu(600000))),
             style = ShapeStyle.DEFAULT.withFillColor(Color.BLUE).withLineColor(Color.BLACK)
         )
 
@@ -390,9 +392,9 @@ class ShapeRenderingTest {
         val style = ShapeStyle.DEFAULT
             .withFillColor(Color.RED)
             .withLineColor(Color.BLACK)
-            .withLineWidth(3.0f)
-        val start = PointEMU(100000, 100000)
-        val end = PointEMU(400000, 400000)
+            .withLineWidth(Pt(3.0f))
+        val start = PointEMU(Emu(100000), Emu(100000))
+        val end = PointEMU(Emu(400000), Emu(400000))
 
         // When
         renderer.renderLiveShape(canvas, ShapeType.RECTANGLE, start, end, style, screenMediaContext)
@@ -432,7 +434,7 @@ class ShapeRenderingTest {
         // 부족 (LINE은 2개 필요) 자체를 validation 실패로 안전 처리.
         val shapeElement = makeShapeElement(
             type = ShapeType.LINE,
-            vertices = listOf(PointEMU(100000, 100000)), // 부족한 꼭짓점
+            vertices = listOf(PointEMU(Emu(100000), Emu(100000))), // 부족한 꼭짓점
             style = ShapeStyle.DEFAULT.withLineColor(Color.BLACK)
         )
 
@@ -461,7 +463,7 @@ class ShapeRenderingTest {
         // Given: RECTANGLE with known bounds
         val shapeElement = makeShapeElement(
             type = ShapeType.RECTANGLE,
-            vertices = listOf(PointEMU(200000, 200000), PointEMU(600000, 600000)),
+            vertices = listOf(PointEMU(Emu(200000), Emu(200000)), PointEMU(Emu(600000), Emu(600000))),
             style = ShapeStyle.DEFAULT.withLineColor(Color.BLACK)
         )
 
@@ -472,10 +474,10 @@ class ShapeRenderingTest {
             canvas,
             shapeElement,
             ResolvedHandleChrome(
-                handleRadiusPx = 8f,
-                handleStrokeWidthPx = 2f,
-                boundsBorderStrokeWidthPx = 1.5f,
-                rotationHandleOffsetEmu = 228_600L
+                handleRadiusPx = Px(8f),
+                handleStrokeWidthPx = Px(2f),
+                boundsBorderStrokeWidthPx = Px(1.5f),
+                rotationHandleOffsetEmu = Emu(228_600L)
             ),
             screenMediaContext
         )
@@ -548,7 +550,7 @@ class ShapeRenderingTest {
             .withLineColor(Color.BLACK)
         val shapeElement = makeShapeElement(
             type = ShapeType.TEXT_BOX,
-            vertices = listOf(PointEMU(100000, 100000), PointEMU(400000, 400000)),
+            vertices = listOf(PointEMU(Emu(100000), Emu(100000)), PointEMU(Emu(400000), Emu(400000))),
             style = style
         )
 

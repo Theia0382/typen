@@ -69,7 +69,7 @@ class LineBreakerBaselineRatioTest : BaseTest() {
     @Test
     fun `ABR-2 — 14pt EMU baseline ratio (DEFAULT_LINE_HEIGHT_PT)`() {
         // Given: DEFAULT_LINE_HEIGHT_PT (14pt) — Typen 기본 라인 높이
-        val emu = (LayoutConstants.DEFAULT_LINE_HEIGHT_PT * 12_700).toInt()  // 177,800 EMU
+        val emu = (LayoutConstants.DEFAULT_LINE_HEIGHT_PT.value * 12_700).toInt()  // 177,800 EMU
         // When
         val floatResult = (emu * 0.8f).toInt()
         val doubleResult = (emu * LayoutConstants.BASELINE_OFFSET_RATIO).toInt()
@@ -166,7 +166,7 @@ class LineBreakerBaselineRatioTest : BaseTest() {
     @Test
     fun `ABR-8 — LineBreaker 와 LayoutEngineImpl baseline ratio SSoT 동등성`() {
         // Given: 공통 baseline 산술 입력 — 14pt EMU (DEFAULT_LINE_HEIGHT_PT)
-        val height = (LayoutConstants.DEFAULT_LINE_HEIGHT_PT * 12_700).toInt()  // 177,800 EMU
+        val height = (LayoutConstants.DEFAULT_LINE_HEIGHT_PT.value * 12_700).toInt()  // 177,800 EMU
 
         // When: 양쪽 모듈이 동일 SSoT 를 사용 (LayoutConstants.BASELINE_OFFSET_RATIO)
         // - LayoutEngineImpl#createSingleLineLayout 산술

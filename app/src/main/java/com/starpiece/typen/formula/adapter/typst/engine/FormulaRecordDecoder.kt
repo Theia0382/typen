@@ -13,7 +13,7 @@ import com.starpiece.typen.document.FormulaPaint
 import com.starpiece.typen.document.FormulaStroke
 import com.starpiece.typen.document.FormulaTransform
 import com.starpiece.typen.document.FormulaTypesetResult
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.LineCap
 import com.starpiece.typen.document.LineJoin
 import java.nio.BufferUnderflowException
@@ -24,7 +24,7 @@ import java.nio.ByteOrder
  * 엔진 레코드 v1 → 조판 결과.
  *
  * 레코드 형식의 정본은 Rust `src/record.rs` 머리 주석이다(little-endian, 길이 · 위치는 pt, 문자열은 u32 바이트 수 + UTF-8,
- * 있음 · 없음은 u8). pt 는 [CoordinateSystem.pointToEMURounded] 로만 EMU 가 된다. 형식에 맞지 않는 레코드(마법 수 · 판 ·
+ * 있음 · 없음은 u8). pt 는 [Emu.fromRoundedPoints] 로만 EMU 가 된다. 형식에 맞지 않는 레코드(마법 수 · 판 ·
  * 태그 · 길이 · 남는 바이트)는 엔진 결함으로 보고 [FormulaFailureKind.ENGINE_PANIC] 을 돌려준다.
  */
 internal class FormulaRecordDecoder {
@@ -72,7 +72,7 @@ internal class FormulaRecordDecoder {
         fun u16(): Int = buffer.short.toInt() and 0xFFFF
         fun u32(): Long = buffer.int.toLong() and 0xFFFF_FFFFL
         fun f64(): Double = buffer.double
-        fun emu(): Long = CoordinateSystem.pointToEMURounded(f64())
+        fun emu(): Emu = Emu.fromRoundedPoints(f64())
 
         /** 개수 u32 — 남은 바이트보다 많으면 잘린 레코드다(거대한 목록 할당을 막는다). */
         fun u32Count(): Int {
@@ -109,7 +109,9 @@ internal class FormulaRecordDecoder {
                 when (val op = u8()) {
                     1 -> FormulaCurveCommand.MoveTo(emu(), emu())
                     2 -> FormulaCurveCommand.LineTo(emu(), emu())
-                    3 -> FormulaCurveCommand.CubicTo(emu(), emu(), emu(), emu(), emu(), emu())
+                    3 -> FormulaCurveCommand.CubicTo(
+                        emu(), emu(), emu(), emu(), emu(), emu()
+                    )
                     4 -> FormulaCurveCommand.Close
                     else -> error("unknown curve op $op")
                 }
@@ -135,8 +137,8 @@ internal class FormulaRecordDecoder {
             val paint = paint()
             val count = u32Count()
             val ids = ArrayList<Int>(count)
-            val xs = ArrayList<Long>(count)
-            val ys = ArrayList<Long>(count)
+            val xs = ArrayList<Emu>(count)
+            val ys = ArrayList<Emu>(count)
             repeat(count) {
                 ids += u16()
                 xs += emu()

@@ -1,5 +1,6 @@
 package com.starpiece.typen.document.layout.domain
 
+import com.starpiece.typen.document.Emu
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.DocumentId
@@ -62,7 +63,7 @@ import com.starpiece.typen.platform.logging.api.NoOpLogger
  * `MockSingleLineBreaker` 가 paragraph 의 첫 Run 만 단일 segment 로 표현 (start=0,
  * end=text.length, widthEMU = textLength * 1_000). 본 테스트는 line 시작 / 끝 위치 (charOffsetInLine
  * == 0 또는 == segment.length) 에서 caret 검증 — 부분 폭 산출 (`textMeasurement.measureTextWidth →
- * pixelToEMU` 변환) 의 Mock 비일관성 회피. 실제 글자 폭의 측정은 `typography` 의 테스트가 본다.
+ * Px.toEmu` 변환) 의 Mock 비일관성 회피. 실제 글자 폭의 측정은 `typography` 의 테스트가 본다.
  */
 class LayoutEngineImplCursorQueryTest {
 
@@ -101,8 +102,8 @@ class LayoutEngineImplCursorQueryTest {
 
     /** 매우 큰 PageSettings — 모든 paragraph 가 fit. margins = 0 으로 contentArea = pageSize 전체. */
     private fun largePageSettings(): PageSettings = PageSettings(
-        pageSize = PageSize(widthEmu = 10_000_000L, heightEmu = 100_000_000L),
-        margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+        pageSize = PageSize(widthEmu = Emu(10_000_000L), heightEmu = Emu(100_000_000L)),
+        margins = PageMargins(top = Emu(0L), right = Emu(0L), bottom = Emu(0L), left = Emu(0L))
     )
 
     /**
@@ -110,8 +111,8 @@ class LayoutEngineImplCursorQueryTest {
      * MockMultiLineBreaker(4 lines, 50_000 EMU 각) 의 paragraph 를 분할.
      */
     private fun smallPageSettings(): PageSettings = PageSettings(
-        pageSize = PageSize(widthEmu = 10_000_000L, heightEmu = 100_000L),
-        margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+        pageSize = PageSize(widthEmu = Emu(10_000_000L), heightEmu = Emu(100_000L)),
+        margins = PageMargins(top = Emu(0L), right = Emu(0L), bottom = Emu(0L), left = Emu(0L))
     )
 
     // =============================================================
@@ -147,13 +148,13 @@ class LayoutEngineImplCursorQueryTest {
         assertThat(caretPosition).isNotNull()
         assertThat(caretPosition!!.pageId).isEqualTo(page.id)
         // paragraph 1 의 contentArea-local Y = paragraph 0 height (50,000 EMU)
-        assertThat(caretPosition.rect.top).isEqualTo(50_000)
+        assertThat(caretPosition.rect.top).isEqualTo(Emu(50_000))
         // contentArea.left = 0 (margins 0) + xOffset 0 (charOffset = 0) = 0
-        assertThat(caretPosition.rect.left).isEqualTo(0)
+        assertThat(caretPosition.rect.left).isEqualTo(Emu(0))
         // CARET_WIDTH_EMU = 1 — caret rect width 검증
-        assertThat(caretPosition.rect.right - caretPosition.rect.left).isEqualTo(1)
+        assertThat(caretPosition.rect.right - caretPosition.rect.left).isEqualTo(Emu(1))
         // line height = 50,000 EMU
-        assertThat(caretPosition.rect.bottom - caretPosition.rect.top).isEqualTo(50_000)
+        assertThat(caretPosition.rect.bottom - caretPosition.rect.top).isEqualTo(Emu(50_000))
     }
 
     @Test
@@ -183,7 +184,7 @@ class LayoutEngineImplCursorQueryTest {
         assertThat(caretPosition!!.pageId).isEqualTo(page.id)
         // segment.widthEMU 누적 + 부분 폭 0 (charOffsetInSegment == segmentLength)
         // → xOffset = segment.widthEMU = 5,000 EMU
-        assertThat(caretPosition.rect.left).isEqualTo(5_000)
+        assertThat(caretPosition.rect.left).isEqualTo(Emu(5_000))
     }
 
     // =============================================================
@@ -238,7 +239,7 @@ class LayoutEngineImplCursorQueryTest {
         // paragraph 2 가 PermanentPage fit 영역 안 (largePageSettings) → P 우선
         assertThat(caretPosition!!.pageId).isEqualTo(parentPermanent.id)
         // paragraph 2 의 contentArea-local Y = paragraph 0 + 1 height = 100,000 EMU
-        assertThat(caretPosition.rect.top).isEqualTo(100_000)
+        assertThat(caretPosition.rect.top).isEqualTo(Emu(100_000))
     }
 
     @Test
@@ -285,7 +286,7 @@ class LayoutEngineImplCursorQueryTest {
         assertThat(caretPosition).isNotNull()
         assertThat(caretPosition!!.pageId).isEqualTo(ephemeralId)
         // EphemeralPage 안 paragraph 2 의 contentArea-local Y = 0 (viewport 첫 paragraph)
-        assertThat(caretPosition.rect.top).isEqualTo(0)
+        assertThat(caretPosition.rect.top).isEqualTo(Emu(0))
     }
 
     // =============================================================
@@ -324,10 +325,10 @@ class LayoutEngineImplCursorQueryTest {
         // rect.right = contentArea.left + xEnd (segment.widthEMU = 5,000) = 5,000
         // rect.top = contentArea.top + paragraphTop (0) + lineTop (0) = 0
         // rect.bottom = rect.top + lineHeight (50,000) = 50,000
-        assertThat(fragments[0].rects[0].left).isEqualTo(0)
-        assertThat(fragments[0].rects[0].right).isEqualTo(5_000)
-        assertThat(fragments[0].rects[0].top).isEqualTo(0)
-        assertThat(fragments[0].rects[0].bottom).isEqualTo(50_000)
+        assertThat(fragments[0].rects[0].left).isEqualTo(Emu(0))
+        assertThat(fragments[0].rects[0].right).isEqualTo(Emu(5_000))
+        assertThat(fragments[0].rects[0].top).isEqualTo(Emu(0))
+        assertThat(fragments[0].rects[0].bottom).isEqualTo(Emu(50_000))
     }
 
     // =============================================================
@@ -593,10 +594,10 @@ class LayoutEngineImplCursorQueryTest {
         assertThat(caretPosition).isNotNull()
         assertThat(caretPosition!!.pageId).isEqualTo(page.id)
         // 빈 paragraph 의 caret = paragraph 시작 (xOffset = 0, yOffset = 0)
-        assertThat(caretPosition.rect.left).isEqualTo(0)
-        assertThat(caretPosition.rect.top).isEqualTo(0)
+        assertThat(caretPosition.rect.left).isEqualTo(Emu(0))
+        assertThat(caretPosition.rect.top).isEqualTo(Emu(0))
         // line height = 50,000 EMU (MockSingleLineBreaker default)
-        assertThat(caretPosition.rect.bottom - caretPosition.rect.top).isEqualTo(50_000)
+        assertThat(caretPosition.rect.bottom - caretPosition.rect.top).isEqualTo(Emu(50_000))
     }
 
     // =============================================================
@@ -660,19 +661,19 @@ class LayoutEngineImplCursorQueryTest {
 
         val upstream = engine.resolveCaretPosition(document, paragraph.id, 4, CursorAffinity.Upstream)
         assertThat(upstream).isNotNull()
-        assertThat(upstream!!.rect.left).isEqualTo(4_000L)
-        assertThat(upstream.rect.top).isEqualTo(0L)
+        assertThat(upstream!!.rect.left).isEqualTo(Emu(4_000L))
+        assertThat(upstream.rect.top).isEqualTo(Emu(0L))
 
         // 안전 대조 ⑴ — 같은 offset 을 Downstream 으로 물으면 line 1 시작(x = 0).
         val downstream = engine.resolveCaretPosition(document, paragraph.id, 4, CursorAffinity.Downstream)
         assertThat(downstream).isNotNull()
-        assertThat(downstream!!.rect.left).isEqualTo(0L)
+        assertThat(downstream!!.rect.left).isEqualTo(Emu(0L))
 
         // 안전 대조 ⑵ — 말단 offset(11, 문단 끝)은 Upstream 요청도 정규화가 기각해
         // Downstream 과 같은 값(line 2 내부, x = 3,000)이 된다.
         val terminalUpstream = engine.resolveCaretPosition(document, paragraph.id, 11, CursorAffinity.Upstream)
         assertThat(terminalUpstream).isNotNull()
-        assertThat(terminalUpstream!!.rect.left).isEqualTo(3_000L)
+        assertThat(terminalUpstream!!.rect.left).isEqualTo(Emu(3_000L))
     }
 
     // =============================================================
@@ -692,8 +693,8 @@ class LayoutEngineImplCursorQueryTest {
         breaker.register(paragraph, segmentedLineLayout(paragraph, List(2) { 50_000L }, charSplits = listOf(1, 4)))
         val page = LayoutEngineV2Fixtures.permanentPage(
             pageSettings = PageSettings(
-                pageSize = PageSize(widthEmu = 500L, heightEmu = 400_000L),
-                margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+                pageSize = PageSize(widthEmu = Emu(500L), heightEmu = Emu(400_000L)),
+                margins = PageMargins(top = Emu(0L), right = Emu(0L), bottom = Emu(0L), left = Emu(0L))
             ),
             paragraphs = listOf(paragraph)
         )
@@ -708,15 +709,15 @@ class LayoutEngineImplCursorQueryTest {
 
         val upstream = engine.resolveCaretPosition(document, paragraph.id, 1, CursorAffinity.Upstream)
         assertThat(upstream).isNotNull()
-        assertThat(upstream!!.rect.left).isEqualTo(1_000L)
-        assertThat(upstream.rect.top).isEqualTo(0L)
+        assertThat(upstream!!.rect.left).isEqualTo(Emu(1_000L))
+        assertThat(upstream.rect.top).isEqualTo(Emu(0L))
 
         // 안전 대조 — 같은 offset 을 Downstream 으로 물으면 line 1 시작(top 이 line 0 높이만큼
         // 내려가고 left 는 그 line 의 시작인 0).
         val downstream = engine.resolveCaretPosition(document, paragraph.id, 1, CursorAffinity.Downstream)
         assertThat(downstream).isNotNull()
-        assertThat(downstream!!.rect.top).isEqualTo(50_000L)
-        assertThat(downstream.rect.left).isEqualTo(0L)
+        assertThat(downstream!!.rect.top).isEqualTo(Emu(50_000L))
+        assertThat(downstream.rect.left).isEqualTo(Emu(0L))
     }
 
     // =============================================================
@@ -730,7 +731,7 @@ class LayoutEngineImplCursorQueryTest {
         val width = engine.measureRunsWidth(listOf(runWith("Hello"), runWith("!!")))
 
         // MockTextMeasurement — 1 char = 1,000 EMU → "Hello"(5) + "!!"(2) = 7,000.
-        assertThat(width).isEqualTo(7_000L)
+        assertThat(width.value).isEqualTo(7_000L)
     }
 
     @Test
@@ -739,6 +740,6 @@ class LayoutEngineImplCursorQueryTest {
 
         val width = engine.measureRunsWidth(emptyList())
 
-        assertThat(width).isEqualTo(0L)
+        assertThat(width.value).isEqualTo(0L)
     }
 }

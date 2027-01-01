@@ -12,7 +12,9 @@ import com.starpiece.typen.document.StrokeBody
 import com.starpiece.typen.document.StrokeLod
 import com.starpiece.typen.document.model.StrokeElement
 import com.starpiece.typen.document.PenType
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Emu
+import com.starpiece.typen.document.Pt
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.document.FillStyle
@@ -68,7 +70,7 @@ internal sealed interface RevealBandShape {
  * 렌더러로 그린 도형 두께 `8.0`, 상수 단언 — `RevealBandGeometryRenderTest`)과 renderer Spec §23.4 의
  * 현행 값 문면을 함께 고친다.
  */
-internal const val REVEAL_GLOW_MARGIN_PT: Float = 6f
+internal val REVEAL_GLOW_MARGIN_PT: Pt = Pt(6f)
 
 /**
  * 획 글로우 면 경로의 근사 해상도 배율 — 화면 최대 배율([TransformState.MAX_SCALE])과 같다. 펼친 경로는
@@ -92,14 +94,14 @@ internal const val REVEAL_GLOW_FILL_PRECISION: Float = TransformState.MAX_SCALE
 internal fun revealGlowFillPath(
     path: Path,
     style: Paint.Style,
-    strokeWidthPx: Float,
+    strokeWidthPx: Px,
     precisionScale: Float = REVEAL_GLOW_FILL_PRECISION
 ): Path {
     val scaled = Path(path).apply { transform(Matrix().apply { setScale(precisionScale, precisionScale) }) }
     val paint = Paint().apply {
         isAntiAlias = true
         this.style = style
-        strokeWidth = strokeWidthPx * precisionScale
+        strokeWidth = (strokeWidthPx * precisionScale).value
         // 잉크(BrushPathBuilder.configureLivePaint — PEN · HIGHLIGHTER ROUND/ROUND)와 같은 끝단 · 꺾임 — BUTT 이면
         //   글로우가 중심 경로 끝점에서 잘려 잉크의 둥근 끝이 밖으로 튀어나오고, MITER 이면 필압 펜 outline 모서리에 가시가 돋는다.
         strokeCap = Paint.Cap.ROUND
@@ -126,7 +128,7 @@ internal data class RevealGlowKey(
     val body: StrokeBody?,
     val lod: StrokeLod,
     val penType: PenType,
-    val baseWidth: Float,
+    val baseWidth: Pt,
     val dpi: Float
 )
 
@@ -274,8 +276,8 @@ internal sealed interface RevealDrawItem {
  * page-local EMU → content pixel 변환은 모두 [dpi] 하나를 쓴다 — rect 항(본문 영역 · 텍스트 줄 ·
  * 획 폴백 · 도형 폴백 사각형)은 위치 계산 권위 [RectPx.fromPageLocal] 로 band page 원점 위에 놓고,
  * 이미지 quad 꼭짓점은 원점 없이 page-local px 로 path 를 만든 뒤 원점을 [RevealDrawItem.QuadItem] 이
- * 운반해 그릴 때 평행 이동하므로 [CoordinateSystem.emuToPixel] 로 직접 환산한다(캔버스 안 스칼라
- * 환산). 획 path · 글로우 폭도 같은 [dpi] 다([StrokePathGenerator] · [CoordinateSystem.pointToPixel]).
+ * 운반해 그릴 때 평행 이동하므로 [Emu.toPx] 로 직접 환산한다(캔버스 안 스칼라
+ * 환산). 획 path · 글로우 폭도 같은 [dpi] 다([StrokePathGenerator] · [Pt.toPx]).
  * 도형 항은 [ShapeRenderer] 가 그릴 때 매체 문맥의 dpi 로 환산하므로 여기서 변환하지 않는다.
  *
  * 강조 대상 element 는 이동 · 회전에 clamp 가 없어 owner page 왼쪽 · 위로 돌출할 수 있다(표시 rect ·
@@ -337,8 +339,8 @@ internal fun buildRevealDrawItems(
                 is RevealBandShape.Quad -> {
                     val path = Path()
                     shape.corners.forEachIndexed { index, corner ->
-                        val x = CoordinateSystem.emuToPixel(corner.x, dpi)
-                        val y = CoordinateSystem.emuToPixel(corner.y, dpi)
+                        val x = corner.x.toPx(dpi).value
+                        val y = corner.y.toPx(dpi).value
                         if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
                     }
                     path.close()
@@ -368,16 +370,16 @@ private fun spreadStrokeGlow(
     val path = BrushPathBuilder.buildPath(points, element.penType, element.baseWidth, strokePathGenerator, Path())
         ?: return null
     return if (element.penType == PenType.PRESSURE_PEN) {
-        revealGlowFillPath(path, Paint.Style.FILL_AND_STROKE, CoordinateSystem.pointToPixel(REVEAL_GLOW_MARGIN_PT, dpi))
+        revealGlowFillPath(path, Paint.Style.FILL_AND_STROKE, REVEAL_GLOW_MARGIN_PT.toPx(dpi))
     } else {
         val profile = element.penType.profile
         val inkWidth = profile.calculateWidth(element.baseWidth, 0f)
-        revealGlowFillPath(path, Paint.Style.STROKE, CoordinateSystem.pointToPixel(inkWidth + REVEAL_GLOW_MARGIN_PT, dpi))
+        revealGlowFillPath(path, Paint.Style.STROKE, (inkWidth + REVEAL_GLOW_MARGIN_PT).toPx(dpi))
     }
 }
 
 /** 획 원점 기준 점 열의 원점 — 글로우 면 경로를 위치와 무관하게 펼친다. */
-private val STROKE_LOCAL_ORIGIN = PointEMU(0L, 0L)
+private val STROKE_LOCAL_ORIGIN = PointEMU.ZERO
 
 /**
  * [items] 를 native [canvas] 에 실제로 그리는 draw 본체 — [RevealHighlightLayer] 의 draw 람다가
@@ -423,13 +425,13 @@ internal fun drawRevealHighlightContent(
                 paint.style = Paint.Style.FILL
                 paint.color = scaledArgb
                 paint.alpha = scaledAlpha
-                canvas.drawRect(item.rect.left, item.rect.top, item.rect.right, item.rect.bottom, paint)
+                canvas.drawRect(item.rect.left.value, item.rect.top.value, item.rect.right.value, item.rect.bottom.value, paint)
             }
 
             is RevealDrawItem.GlowItem -> {
                 // 산출 때 면으로 펼쳐 둔 글로우 — 채우기만 한다(선 폭 · 끝단 · 꺾임은 펼칠 때 반영됐다).
                 canvas.save()
-                canvas.translate(item.strokeOriginContentPx.x, item.strokeOriginContentPx.y)
+                canvas.translate(item.strokeOriginContentPx.x.value, item.strokeOriginContentPx.y.value)
                 paint.reset()
                 paint.isAntiAlias = true
                 paint.style = Paint.Style.FILL
@@ -441,7 +443,7 @@ internal fun drawRevealHighlightContent(
 
             is RevealDrawItem.QuadItem -> {
                 canvas.save()
-                canvas.translate(item.ownerPageOriginContentPx.x, item.ownerPageOriginContentPx.y)
+                canvas.translate(item.ownerPageOriginContentPx.x.value, item.ownerPageOriginContentPx.y.value)
                 paint.reset()
                 paint.isAntiAlias = true
                 paint.style = Paint.Style.FILL
@@ -453,7 +455,7 @@ internal fun drawRevealHighlightContent(
 
             is RevealDrawItem.ShapeItem -> {
                 canvas.save()
-                canvas.translate(item.ownerPageOriginContentPx.x, item.ownerPageOriginContentPx.y)
+                canvas.translate(item.ownerPageOriginContentPx.x.value, item.ownerPageOriginContentPx.y.value)
                 val original = item.element
                 val highlighted = ShapeElement(
                     id = original.id,

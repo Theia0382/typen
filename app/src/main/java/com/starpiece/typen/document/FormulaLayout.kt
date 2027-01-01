@@ -16,9 +16,9 @@ import kotlinx.serialization.Serializable
  */
 @Serializable
 data class FormulaLayout(
-    val advance: Long,
-    val ascent: Long,
-    val descent: Long,
+    val advance: Emu,
+    val ascent: Emu,
+    val descent: Emu,
     val items: List<FormulaItem>,
     val key: FormulaLayoutKey,
 ) {
@@ -43,7 +43,7 @@ data class FormulaLayout(
      */
     private fun itemsWellFormed(items: List<FormulaItem>, depth: Int): Boolean = items.all { item ->
         when (item) {
-            is FormulaItem.Glyphs -> item.size > 0
+            is FormulaItem.Glyphs -> item.size.value > 0
             is FormulaItem.Shape -> item.stroke?.let(::strokeWellFormed) ?: true
             is FormulaItem.Group ->
                 depth + 1 <= MAX_GROUP_DEPTH && transformWellFormed(item.transform) && itemsWellFormed(item.items, depth + 1)
@@ -51,7 +51,7 @@ data class FormulaLayout(
     }
 
     private fun strokeWellFormed(stroke: FormulaStroke): Boolean =
-        stroke.thickness >= 0 && stroke.miterLimit.isFinite() && stroke.dash.all { it >= 0 }
+        stroke.thickness.value >= 0 && stroke.miterLimit.isFinite() && stroke.dash.all { it.value >= 0 }
 
     private fun transformWellFormed(transform: FormulaTransform): Boolean =
         transform.sx.isFinite() && transform.ky.isFinite() && transform.kx.isFinite() && transform.sy.isFinite()
@@ -81,10 +81,10 @@ sealed interface FormulaItem {
     @SerialName("glyphs")
     data class Glyphs(
         val font: FormulaFont,
-        val size: Long,
+        val size: Emu,
         val glyphIds: List<Int>,
-        val xs: List<Long>,
-        val ys: List<Long>,
+        val xs: List<Emu>,
+        val ys: List<Emu>,
         val paint: FormulaPaint,
     ) : FormulaItem {
         init {
@@ -103,8 +103,8 @@ sealed interface FormulaItem {
     @Serializable
     @SerialName("shape")
     data class Shape(
-        val x: Long,
-        val y: Long,
+        val x: Emu,
+        val y: Emu,
         val geometry: FormulaGeometry,
         val fill: FormulaPaint?,
         val fillRule: FormulaFillRule,
@@ -157,12 +157,12 @@ sealed interface FormulaGeometry {
     /** 원점에서 ([dx], [dy]) 까지의 선분. */
     @Serializable
     @SerialName("line")
-    data class Line(val dx: Long, val dy: Long) : FormulaGeometry
+    data class Line(val dx: Emu, val dy: Emu) : FormulaGeometry
 
     /** 원점이 왼쪽 위인 사각형. */
     @Serializable
     @SerialName("rect")
-    data class Rect(val width: Long, val height: Long) : FormulaGeometry
+    data class Rect(val width: Emu, val height: Emu) : FormulaGeometry
 
     /** 경로. */
     @Serializable
@@ -175,18 +175,18 @@ sealed interface FormulaGeometry {
 sealed interface FormulaCurveCommand {
     @Serializable
     @SerialName("moveTo")
-    data class MoveTo(val x: Long, val y: Long) : FormulaCurveCommand
+    data class MoveTo(val x: Emu, val y: Emu) : FormulaCurveCommand
 
     @Serializable
     @SerialName("lineTo")
-    data class LineTo(val x: Long, val y: Long) : FormulaCurveCommand
+    data class LineTo(val x: Emu, val y: Emu) : FormulaCurveCommand
 
     @Serializable
     @SerialName("cubicTo")
     data class CubicTo(
-        val x1: Long, val y1: Long,
-        val x2: Long, val y2: Long,
-        val x3: Long, val y3: Long,
+        val x1: Emu, val y1: Emu,
+        val x2: Emu, val y2: Emu,
+        val x3: Emu, val y3: Emu,
     ) : FormulaCurveCommand
 
     @Serializable
@@ -206,12 +206,12 @@ enum class FormulaFillRule { NON_ZERO, EVEN_ODD }
 @Serializable
 data class FormulaStroke(
     val paint: FormulaPaint,
-    val thickness: Long,
+    val thickness: Emu,
     val cap: LineCap,
     val join: LineJoin,
     val miterLimit: Double,
-    val dash: List<Long>,
-    val dashPhase: Long,
+    val dash: List<Emu>,
+    val dashPhase: Emu,
 )
 
 /**
@@ -223,8 +223,8 @@ data class FormulaTransform(
     val ky: Double,
     val kx: Double,
     val sy: Double,
-    val tx: Long,
-    val ty: Long,
+    val tx: Emu,
+    val ty: Emu,
 )
 
 /**

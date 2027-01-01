@@ -20,7 +20,7 @@ import kotlinx.serialization.encoding.Encoder
  * # 구조
  *
  * - 필드: `pageSize / margins` (2 종 sub-data class).
- * - EMU 타입: `Long` (spec §3.10) — 매우 큰 페이지 (Custom A0+ 포함) 표현 여유.
+ * - EMU 타입: [Emu] (정수 `Long` EMU, spec §3.10) — 매우 큰 페이지 (Custom A0+ 포함) 표현 여유.
  * - preset 필드: 본 모델 시그니처에 없음. UI label 용
  *   `PageSizePreset` /
  *   `MarginPreset` 는 별도 위치에 존재한다.
@@ -77,8 +77,8 @@ data class PageSettings(
         if (verticalSum >= pageSize.heightEmu || horizontalSum >= pageSize.widthEmu) {
             throw DomainInvariantViolation(
                 message = "PageSettings margins must fit within pageSize " +
-                        "(pageSize=${pageSize.widthEmu}x${pageSize.heightEmu}, " +
-                        "margins.top+bottom=$verticalSum, margins.left+right=$horizontalSum)",
+                        "(pageSize=${pageSize.widthEmu.value}x${pageSize.heightEmu.value}, " +
+                        "margins.top+bottom=${verticalSum.value}, margins.left+right=${horizontalSum.value})",
                 invariantId = "I-P2"
             )
         }
@@ -175,7 +175,7 @@ data class PageSettings(
  * 페이지 크기 (EMU 단위) — 실효 치수.
  *
  * Domain Model spec §3.10 의 sub-data class. EMU 는 ISO/IEC 29500 표준
- * (1 inch = 914,400 EMU, 1 mm = 36,000 EMU) 이며, 본 클래스는 [Long] 으로 표현하여
+ * (1 inch = 914,400 EMU, 1 mm = 36,000 EMU) 이며, 본 클래스는 [Emu] (정수 `Long`) 로 표현하여
  * 매우 큰 페이지 (Custom A0+ 등) 표현 여유를 확보합니다.
  *
  * [widthEmu]/[heightEmu] 는 방향이 반영된 실효 치수다 — 별도 방향 필드가 없으며, 가로
@@ -193,8 +193,8 @@ data class PageSettings(
  */
 @Serializable
 data class PageSize(
-    val widthEmu: Long,
-    val heightEmu: Long
+    val widthEmu: Emu,
+    val heightEmu: Emu
 ) {
     /**
      * 실효 방향의 유일 파생 술어 — `widthEmu > heightEmu` 면 가로(wide).
@@ -212,7 +212,7 @@ data class PageSize(
      * 실효 치수 그대로다 — 별도 방향 개념이 없다. 배경 · element clip · PDF 페이지 박스가
      * 같은 extent 를 소비한다.
      */
-    fun toRectEMU(): RectEMU = RectEMU(left = 0L, top = 0L, right = widthEmu, bottom = heightEmu)
+    fun toRectEMU(): RectEMU = RectEMU(left = Emu.ZERO, top = Emu.ZERO, right = widthEmu, bottom = heightEmu)
 
     companion object {
         /**
@@ -220,10 +220,9 @@ data class PageSize(
          *
          * - 산출: 210 mm × 36,000 EMU/mm = 7,560,000 EMU /
          *         297 mm × 36,000 EMU/mm = 10,692,000 EMU
-         * - SSoT 미러: `PageSizePreset.A4`
-         *   (Int → Long widening, 동일 수치)
+         * - SSoT 미러: `PageSizePreset.A4` (동일 수치)
          */
-        val A4: PageSize = PageSize(widthEmu = 7_560_000L, heightEmu = 10_692_000L)
+        val A4: PageSize = PageSize(widthEmu = Emu(7_560_000L), heightEmu = Emu(10_692_000L))
 
         /**
          * A5 (148 × 210 mm) — ISO 216, A4 의 절반.
@@ -232,14 +231,14 @@ data class PageSize(
          *         210 mm × 36,000 EMU/mm = 7,560,000 EMU
          * - SSoT 미러: `PageSizePreset.A5`
          */
-        val A5: PageSize = PageSize(widthEmu = 5_328_000L, heightEmu = 7_560_000L)
+        val A5: PageSize = PageSize(widthEmu = Emu(5_328_000L), heightEmu = Emu(7_560_000L))
     }
 }
 
 /**
  * 페이지 여백 (EMU 단위).
  *
- * Domain Model spec §3.10 의 sub-data class. 4 면 여백을 EMU [Long] 으로 표현합니다.
+ * Domain Model spec §3.10 의 sub-data class. 4 면 여백을 [Emu] 로 표현합니다.
  *
  * `MarginPreset` enum 은 보존되며,
  * UI label / preset 자동 감지 (`fromMargins`) 에서 사용됩니다. 본 클래스
@@ -260,10 +259,10 @@ data class PageSize(
  */
 @Serializable
 data class PageMargins(
-    val left: Long,
-    val top: Long,
-    val right: Long,
-    val bottom: Long
+    val left: Emu,
+    val top: Emu,
+    val right: Emu,
+    val bottom: Emu
 ) {
 
     /**
@@ -289,21 +288,30 @@ data class PageMargins(
      * @param minContentEmu 본문 하한(EMU). [I_P2_MIN_CONTENT_EMU] 미만이면
      *   [IllegalArgumentException] — I-P2 자체가 깨지는 값은 받지 않는다.
      */
-    fun clampedTo(pageSize: PageSize, minContentEmu: Long = I_P2_MIN_CONTENT_EMU): PageMargins {
+    fun clampedTo(pageSize: PageSize, minContentEmu: Emu = I_P2_MIN_CONTENT_EMU): PageMargins {
         require(minContentEmu >= I_P2_MIN_CONTENT_EMU) {
-            "minContentEmu must be at least $I_P2_MIN_CONTENT_EMU (I-P2 strict less)"
+            "minContentEmu must be at least ${I_P2_MIN_CONTENT_EMU.value} (I-P2 strict less)"
         }
-        val (clampedLeft, clampedRight) = if (left + right > pageSize.widthEmu - minContentEmu) {
-            val cap = ((pageSize.widthEmu - minContentEmu) / 2).coerceAtLeast(0L)
-            cap to cap
+        // 축마다 두 칸을 따로 정한다 — 쌍(`Pair`)으로 묶으면 값 타입이 감싸진다
+        val clampedLeft: Emu
+        val clampedRight: Emu
+        if (left + right > pageSize.widthEmu - minContentEmu) {
+            val cap = ((pageSize.widthEmu - minContentEmu) / 2).coerceAtLeast(Emu.ZERO)
+            clampedLeft = cap
+            clampedRight = cap
         } else {
-            left to right
+            clampedLeft = left
+            clampedRight = right
         }
-        val (clampedTop, clampedBottom) = if (top + bottom > pageSize.heightEmu - minContentEmu) {
-            val cap = ((pageSize.heightEmu - minContentEmu) / 2).coerceAtLeast(0L)
-            cap to cap
+        val clampedTop: Emu
+        val clampedBottom: Emu
+        if (top + bottom > pageSize.heightEmu - minContentEmu) {
+            val cap = ((pageSize.heightEmu - minContentEmu) / 2).coerceAtLeast(Emu.ZERO)
+            clampedTop = cap
+            clampedBottom = cap
         } else {
-            top to bottom
+            clampedTop = top
+            clampedBottom = bottom
         }
         return PageMargins(left = clampedLeft, top = clampedTop, right = clampedRight, bottom = clampedBottom)
     }
@@ -315,19 +323,18 @@ data class PageMargins(
          * 기본값만 쓴다 — 제품 정책값(본문 20mm 보장 등)은 Presentation UI 발행 경계가 이
          * 파라미터로 주입한다.
          */
-        const val I_P2_MIN_CONTENT_EMU: Long = 1L
+        val I_P2_MIN_CONTENT_EMU: Emu = Emu(1L)
 
         /**
          * 기본 여백 — 40mm 사방 (1,440,000 EMU).
          *
-         * - SSoT 미러: `MarginPreset.NORMAL`
-         *   (Int → Long widening, 동일 수치)
+         * - SSoT 미러: `MarginPreset.NORMAL` (동일 수치)
          */
         val DEFAULT_40MM: PageMargins = PageMargins(
-            left = 1_440_000L,
-            top = 1_440_000L,
-            right = 1_440_000L,
-            bottom = 1_440_000L
+            left = Emu(1_440_000L),
+            top = Emu(1_440_000L),
+            right = Emu(1_440_000L),
+            bottom = Emu(1_440_000L)
         )
     }
 }

@@ -1,8 +1,10 @@
 package com.starpiece.typen.core.rendering
 
+import com.starpiece.typen.document.Emu
 import androidx.compose.ui.unit.IntSize
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.DocumentId
@@ -47,7 +49,7 @@ class ViewportWriterAxisGuardTest : BaseTest() {
     private val vertical = ViewportManagerImpl(PageFlowAxis.VERTICAL)
     private val horizontal = ViewportManagerImpl(PageFlowAxis.HORIZONTAL)
 
-    private val a4Portrait = PageSize(widthEmu = 7_560_000L, heightEmu = 10_692_000L) // 2100×2970 px
+    private val a4Portrait = PageSize(widthEmu = Emu(7_560_000L), heightEmu = Emu(10_692_000L)) // 2100×2970 px
 
     /**
      * 이탈 캡처의 문서 끝 — 상하 A4 세로 2장(높이 합 + 간격 = 2970 + 15 + 2970 = 5955), scale 1, offsetY =
@@ -63,14 +65,14 @@ class ViewportWriterAxisGuardTest : BaseTest() {
     fun capture_atDocumentEnd_belongsToLastPage() {
         val doc = buildDocument(a4Portrait, a4Portrait)
 
-        val inside = vertical.captureViewportAnchor(doc, TransformState(scale = 1f, offsetX = 50f, offsetY = 5000f), viewportSize, dpi)
+        val inside = vertical.captureViewportAnchor(doc, TransformState(scale = 1f, offsetX = Px(50f), offsetY = Px(5000f)), viewportSize, dpi)
         assertThat(inside!!.pageIndex).isEqualTo(1)
-        assertThat(inside.point.y).isEqualTo(9_954_000L)
+        assertThat(inside.point.y).isEqualTo(Emu(9_954_000L))
 
-        val end = vertical.captureViewportAnchor(doc, TransformState(scale = 1f, offsetX = 50f, offsetY = 5205f), viewportSize, dpi)
+        val end = vertical.captureViewportAnchor(doc, TransformState(scale = 1f, offsetX = Px(50f), offsetY = Px(5205f)), viewportSize, dpi)
         assertThat(end).isNotNull()
         assertThat(end!!.pageIndex).isEqualTo(1)
-        assertThat(end.point).isEqualTo(PointEMU(3_780_000L, 10_692_000L))
+        assertThat(end.point).isEqualTo(PointEMU(Emu(3_780_000L), Emu(10_692_000L)))
     }
 
     /**
@@ -85,18 +87,18 @@ class ViewportWriterAxisGuardTest : BaseTest() {
     @Test
     fun bringIntoView_movesHorizontallyInVerticalModeWhenZoomed() {
         val doc = buildDocument(a4Portrait)
-        val base = TransformState(scale = 2f, offsetX = 0f, offsetY = -325f)
+        val base = TransformState(scale = 2f, offsetX = Px(0f), offsetY = Px(-325f))
 
         val still = vertical.computeBringIntoViewTransform(
-            doc, doc.pages[0].id, RectEMU(left = 3_600_000L, top = 360_000L, right = 3_607_200L, bottom = 504_000L), base, viewportSize, dpi
+            doc, doc.pages[0].id, RectEMU(left = Emu(3_600_000L), top = Emu(360_000L), right = Emu(3_607_200L), bottom = Emu(504_000L)), base, viewportSize, dpi
         )
         assertThat(still).isSameInstanceAs(base)
 
         val moved = vertical.computeBringIntoViewTransform(
-            doc, doc.pages[0].id, RectEMU(left = 6_840_000L, top = 360_000L, right = 6_847_200L, bottom = 504_000L), base, viewportSize, dpi
+            doc, doc.pages[0].id, RectEMU(left = Emu(6_840_000L), top = Emu(360_000L), right = Emu(6_847_200L), bottom = Emu(504_000L)), base, viewportSize, dpi
         )
-        assertThat(moved.offsetX).isWithin(TOL).of(442f)
-        assertThat(moved.offsetY).isWithin(TOL).of(-325f)
+        assertThat(moved.offsetX.value).isWithin(TOL).of(442f)
+        assertThat(moved.offsetY.value).isWithin(TOL).of(-325f)
     }
 
     /**
@@ -108,13 +110,13 @@ class ViewportWriterAxisGuardTest : BaseTest() {
     @Test
     fun bringIntoView_horizontal_followsAlongMainAxis() {
         val doc = buildDocument(a4Portrait, a4Portrait, a4Portrait)
-        val base = TransformState(scale = 1f, offsetX = 0f, offsetY = 0f)
+        val base = TransformState(scale = 1f, offsetX = Px(0f), offsetY = Px(0f))
 
         val moved = horizontal.computeBringIntoViewTransform(
-            doc, doc.pages[1].id, RectEMU(left = 360_000L, top = 360_000L, right = 367_200L, bottom = 504_000L), base, viewportSize, dpi
+            doc, doc.pages[1].id, RectEMU(left = Emu(360_000L), top = Emu(360_000L), right = Emu(367_200L), bottom = Emu(504_000L)), base, viewportSize, dpi
         )
-        assertThat(moved.offsetX).isWithin(TOL).of(297f)
-        assertThat(moved.offsetY).isWithin(TOL).of(0f)
+        assertThat(moved.offsetX.value).isWithin(TOL).of(297f)
+        assertThat(moved.offsetY.value).isWithin(TOL).of(0f)
     }
 
     /**
@@ -125,12 +127,12 @@ class ViewportWriterAxisGuardTest : BaseTest() {
     @Test
     fun pageJump_horizontal_centersTargetOnMainAxis() {
         val doc = buildDocument(a4Portrait, a4Portrait, a4Portrait, a4Portrait, a4Portrait)
-        val current = TransformState(scale = 0.25f, offsetX = 0f, offsetY = 735f)
+        val current = TransformState(scale = 0.25f, offsetX = Px(0f), offsetY = Px(735f))
 
         val jumped = horizontal.computePageJumpTransform(doc, doc.pages[2].id, current, viewportSize, dpi)
 
-        assertThat(jumped.offsetX).isWithin(TOL).of(4280f)
-        assertThat(jumped.offsetY).isWithin(TOL).of(735f)
+        assertThat(jumped.offsetX.value).isWithin(TOL).of(4280f)
+        assertThat(jumped.offsetY.value).isWithin(TOL).of(735f)
         assertThat(horizontal.captureViewportAnchor(doc, jumped, viewportSize, dpi)!!.pageIndex).isEqualTo(2)
     }
 
@@ -141,14 +143,14 @@ class ViewportWriterAxisGuardTest : BaseTest() {
     @Test
     fun pageJump_vertical_centersTargetIncludingFirstPage() {
         val doc = buildDocument(a4Portrait, a4Portrait, a4Portrait, a4Portrait, a4Portrait)
-        val current = TransformState(scale = 0.25f, offsetX = 50f, offsetY = 0f)
+        val current = TransformState(scale = 0.25f, offsetX = Px(50f), offsetY = Px(0f))
 
         val third = vertical.computePageJumpTransform(doc, doc.pages[2].id, current, viewportSize, dpi)
-        assertThat(third.offsetY).isWithin(TOL).of(6705f)
+        assertThat(third.offsetY.value).isWithin(TOL).of(6705f)
         assertThat(vertical.captureViewportAnchor(doc, third, viewportSize, dpi)!!.pageIndex).isEqualTo(2)
 
         val first = vertical.computePageJumpTransform(doc, doc.pages[0].id, current, viewportSize, dpi)
-        assertThat(first.offsetY).isWithin(TOL).of(735f)
+        assertThat(first.offsetY.value).isWithin(TOL).of(735f)
     }
 
     /**
@@ -160,16 +162,16 @@ class ViewportWriterAxisGuardTest : BaseTest() {
     @Test
     fun axisSwitch_keepsCenterPointAndScale() {
         val doc = buildDocument(a4Portrait, a4Portrait, a4Portrait)
-        val before = TransformState(scale = 0.5f, offsetX = 50f, offsetY = 3720f)
+        val before = TransformState(scale = 0.5f, offsetX = Px(50f), offsetY = Px(3720f))
 
         val anchor = vertical.captureViewportAnchor(doc, before, viewportSize, dpi)!!
         assertThat(anchor.pageIndex).isEqualTo(1)
-        assertThat(anchor.point).isEqualTo(PointEMU(3_780_000L, 5_346_000L))
+        assertThat(anchor.point).isEqualTo(PointEMU(Emu(3_780_000L), Emu(5_346_000L)))
 
         val after = horizontal.computeAnchorCenteredTransform(doc, anchor, before.scale, viewportSize, dpi)
         assertThat(after.scale).isEqualTo(0.5f)
-        assertThat(after.offsetX).isWithin(TOL).of(2165f)
-        assertThat(after.offsetY).isWithin(TOL).of(735f)
+        assertThat(after.offsetX.value).isWithin(TOL).of(2165f)
+        assertThat(after.offsetY.value).isWithin(TOL).of(735f)
         assertThat(horizontal.captureViewportAnchor(doc, after, viewportSize, dpi)!!.pageIndex).isEqualTo(1)
     }
 
@@ -186,14 +188,14 @@ class ViewportWriterAxisGuardTest : BaseTest() {
     fun anchor_onMainAxisEndEdge_staysOnItsPage() {
         val doc = buildDocument(a4Portrait, a4Portrait, a4Portrait, a4Portrait, a4Portrait)
 
-        val middle = ViewportAnchor(pageId = doc.pages[2].id, pageIndex = 2, point = PointEMU(3_600_000L, 5_346_000L))
+        val middle = ViewportAnchor(pageId = doc.pages[2].id, pageIndex = 2, point = PointEMU(Emu(3_600_000L), Emu(5_346_000L)))
         val placedMiddle = horizontal.computeInitialTransform(doc, viewportSize, dpi, middle)
-        assertThat(placedMiddle.offsetX).isWithin(TOL).of(4230f)
+        assertThat(placedMiddle.offsetX.value).isWithin(TOL).of(4230f)
         assertThat(horizontal.captureViewportAnchor(doc, placedMiddle, viewportSize, dpi)!!.pageIndex).isEqualTo(2)
 
-        val edge = ViewportAnchor(pageId = doc.pages[2].id, pageIndex = 2, point = PointEMU(7_560_000L, 5_346_000L))
+        val edge = ViewportAnchor(pageId = doc.pages[2].id, pageIndex = 2, point = PointEMU(Emu(7_560_000L), Emu(5_346_000L)))
         val placed = horizontal.computeInitialTransform(doc, viewportSize, dpi, edge)
-        assertThat(placed.offsetX).isWithin(TOL).of(5329f)
+        assertThat(placed.offsetX.value).isWithin(TOL).of(5329f)
         assertThat(horizontal.captureViewportAnchor(doc, placed, viewportSize, dpi)!!.pageIndex).isEqualTo(2)
     }
 

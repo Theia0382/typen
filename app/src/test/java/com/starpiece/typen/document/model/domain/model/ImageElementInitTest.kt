@@ -2,6 +2,7 @@ package com.starpiece.typen.document.model.domain.model
 
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.DomainInvariantViolation
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.RectEMU
 import org.junit.Assert.assertThrows
 import org.junit.Test
@@ -30,13 +31,13 @@ class ImageElementInitTest {
 
     @Test
     fun `ImageElement with positive bounds passes init`() {
-        newImage(RectEMU(0, 0, 100_000, 100_000))
+        newImage(RectEMU(Emu(0), Emu(0), Emu(100_000), Emu(100_000)))
     }
 
     @Test
     fun `I-PE1 init violation when bounds is zero-area`() {
         val ex = assertThrows(DomainInvariantViolation::class.java) {
-            newImage(RectEMU(0, 0, 0, 0))
+            newImage(RectEMU(Emu(0), Emu(0), Emu(0), Emu(0)))
         }
         assertThat(ex.invariantId).isEqualTo("I-PE1")
     }
@@ -44,7 +45,7 @@ class ImageElementInitTest {
     @Test
     fun `I-PE1 init violation when bounds has zero width`() {
         val ex = assertThrows(DomainInvariantViolation::class.java) {
-            newImage(RectEMU(left = 100, top = 0, right = 100, bottom = 100_000))
+            newImage(RectEMU(left = Emu(100), top = Emu(0), right = Emu(100), bottom = Emu(100_000)))
         }
         assertThat(ex.invariantId).isEqualTo("I-PE1")
     }
@@ -52,7 +53,7 @@ class ImageElementInitTest {
     @Test
     fun `I-PE1 init violation when bounds has zero height`() {
         val ex = assertThrows(DomainInvariantViolation::class.java) {
-            newImage(RectEMU(left = 0, top = 100, right = 100_000, bottom = 100))
+            newImage(RectEMU(left = Emu(0), top = Emu(100), right = Emu(100_000), bottom = Emu(100)))
         }
         assertThat(ex.invariantId).isEqualTo("I-PE1")
     }

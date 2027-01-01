@@ -1,5 +1,6 @@
 package com.starpiece.typen.domain.editor.integration
 
+import com.starpiece.typen.document.Emu
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.DocumentId
@@ -59,8 +60,8 @@ import com.starpiece.typen.platform.logging.api.NoOpLogger
 class LayoutEngineImplCrossGenerationBoundaryMetricGuardTest {
 
     private fun smallPageSettings(): PageSettings = PageSettings(
-        pageSize = PageSize(widthEmu = 300_000L, heightEmu = 700_000L),
-        margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+        pageSize = PageSize(widthEmu = Emu(300_000L), heightEmu = Emu(700_000L)),
+        margins = PageMargins(top = Emu(0L), right = Emu(0L), bottom = Emu(0L), left = Emu(0L))
     )
 
     private fun newEngine(lineBreaker: ILineBreaker? = null): LayoutEngineImpl {

@@ -55,7 +55,7 @@ class LayoutEngineImplVisualLineBoundsTest {
         assertThat(location.lineStartCharOffset).isEqualTo(4)
         // I-EE8 — clamp 없이 line 1 의 endCharOffset(8) 그대로(구 7).
         assertThat(location.lineEndCaretOffset).isEqualTo(8)
-        assertThat(location.xInContent).isEqualTo(1_000L)
+        assertThat(location.xInContent.value).isEqualTo(1_000L)
         // line 1 은 비말단이라 그 끝은 upstream 으로도 그려질 수 있는 경계다.
         assertThat(location.lineEndAffinity).isEqualTo(CursorAffinity.Upstream)
     }
@@ -69,7 +69,7 @@ class LayoutEngineImplVisualLineBoundsTest {
         val location = engine.locateVisualLine(document, paragraphId, 4, CursorAffinity.Downstream)!!
 
         assertThat(location.lineIndex).isEqualTo(1)
-        assertThat(location.xInContent).isEqualTo(0L)
+        assertThat(location.xInContent.value).isEqualTo(0L)
     }
 
     /**
@@ -87,7 +87,7 @@ class LayoutEngineImplVisualLineBoundsTest {
         val location = engine.locateVisualLine(document, paragraphId, 4, CursorAffinity.Upstream)!!
 
         assertThat(location.lineIndex).isEqualTo(0)
-        assertThat(location.xInContent).isEqualTo(4_000L)
+        assertThat(location.xInContent.value).isEqualTo(4_000L)
         assertThat(location.lineEndCaretOffset).isEqualTo(4)
         assertThat(location.lineEndAffinity).isEqualTo(CursorAffinity.Upstream)
     }
@@ -103,12 +103,12 @@ class LayoutEngineImplVisualLineBoundsTest {
         assertThat(location.lineIndex).isEqualTo(2)
         assertThat(location.lineStartCharOffset).isEqualTo(8)
         assertThat(location.lineEndCaretOffset).isEqualTo(11)
-        assertThat(location.xInContent).isEqualTo(3_000L)
+        assertThat(location.xInContent.value).isEqualTo(3_000L)
         // 말단 line 이라 정규화가 항상 기각된다 — Upstream 질의도 Downstream 과 같다.
         assertThat(location.lineEndAffinity).isEqualTo(CursorAffinity.Downstream)
         val upstreamQuery = engine.locateVisualLine(document, paragraphId, 11, CursorAffinity.Upstream)!!
         assertThat(upstreamQuery.lineIndex).isEqualTo(2)
-        assertThat(upstreamQuery.xInContent).isEqualTo(3_000L)
+        assertThat(upstreamQuery.xInContent.value).isEqualTo(3_000L)
     }
 
     @Test

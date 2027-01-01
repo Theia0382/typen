@@ -8,6 +8,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
+import com.starpiece.typen.document.Pt
 
 /**
  * [BrushPathBuilder.configureLivePaint] 가 펜 종류 · 색 · 굵기를 Paint 에 옮기는가.
@@ -22,7 +23,7 @@ class BrushPathBuilderPaintTest : BaseTest() {
     private val paint = Paint()
 
     private fun configure(penType: PenType): Boolean =
-        BrushPathBuilder.configureLivePaint(paint, penType, color = 0x40336699, baseWidth = 3f, dpi = 144f)
+        BrushPathBuilder.configureLivePaint(paint, penType, color = 0x40336699, baseWidth = Pt(3f), dpi = 144f)
 
     @Test
     fun `펜은 넘긴 색과 굵기의 둥근 선이다`() {

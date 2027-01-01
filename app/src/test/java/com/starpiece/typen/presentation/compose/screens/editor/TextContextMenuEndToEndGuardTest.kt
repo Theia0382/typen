@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens.editor
 
+import com.starpiece.typen.document.Emu
 import android.view.KeyEvent as NativeKeyEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.geometry.Offset
@@ -168,16 +169,16 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
         )
         val shape = ShapeElement(
             id = shapeId,
-            bounds = RectEMU(left = 0L, top = 0L, right = 100_000L, bottom = 100_000L),
+            bounds = RectEMU(left = Emu(0L), top = Emu(0L), right = Emu(100_000L), bottom = Emu(100_000L)),
             zOrder = 0,
             shapeType = ShapeType.LINE,
-            geometry = ShapeGeometry(vertices = listOf(PointEMU(0L, 0L), PointEMU(100_000L, 100_000L)))
+            geometry = ShapeGeometry(vertices = listOf(PointEMU(Emu(0L), Emu(0L)), PointEMU(Emu(100_000L), Emu(100_000L))))
         )
         val page = PermanentPage(
             id = PageId.generate(),
             pageSettings = PageSettings(
-                pageSize = PageSize(widthEmu = 2_286_000L, heightEmu = 5_143_500L),
-                margins = PageMargins(left = 0L, top = 0L, right = 0L, bottom = 0L)
+                pageSize = PageSize(widthEmu = Emu(2_286_000L), heightEmu = Emu(5_143_500L)),
+                margins = PageMargins(left = Emu(0L), top = Emu(0L), right = Emu(0L), bottom = Emu(0L))
             ),
             overlays = listOf(shape),
             flow = TextFlow(listOf(paragraph)),
@@ -205,8 +206,8 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
         val page = PermanentPage(
             id = PageId.generate(),
             pageSettings = PageSettings(
-                pageSize = PageSize(widthEmu = 2_286_000L, heightEmu = 5_143_500L),
-                margins = PageMargins(left = 0L, top = 0L, right = 0L, bottom = 0L)
+                pageSize = PageSize(widthEmu = Emu(2_286_000L), heightEmu = Emu(5_143_500L)),
+                margins = PageMargins(left = Emu(0L), top = Emu(0L), right = Emu(0L), bottom = Emu(0L))
             ),
             overlays = emptyList(),
             flow = TextFlow(listOf(paragraph("page1"), paragraph("second"))),
@@ -1473,8 +1474,8 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
         val lastRect = fragments.single().rects.last()
         val pageLeftX = PageNavigationGuardHarness.contentAnchorRootX(composeTestRule)
         val endHandleCenter = Offset(
-            x = pageLeftX + emuToPx(lastRect.right) + HANDLE_RADIUS_PX,
-            y = rootYEntry + emuToPx(lastRect.bottom) + HANDLE_RADIUS_PX
+            x = pageLeftX + emuToPx(lastRect.right.value) + HANDLE_RADIUS_PX,
+            y = rootYEntry + emuToPx(lastRect.bottom.value) + HANDLE_RADIUS_PX
         )
         assertWithMessage("전제 — 핸들 원 중심이 상단 밴드 밖이어야 grab 프레임에서 armed 된다(center.y=${endHandleCenter.y})")
             .that(endHandleCenter.y - viewportRect.top).isGreaterThan(EDGE_BAND_PX)

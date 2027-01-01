@@ -4,7 +4,7 @@ package com.starpiece.typen.document
  * 획 LOD — 획 원본([StrokeBody])에서 결정론적으로 만든 저용량 상세판. 원본이 메모리에 없을 때 화면이 원본 대신 같은
  * 브러시 엔진으로 그린다. 만드는 자리는 [StrokeLodFactory] 다.
  *
- * 좌표는 원본과 같은 element-local 상대 EMU(`Int`), 필압은 8 bit 양자화 값이다.
+ * 좌표는 원본과 같은 element-local 상대 EMU(`Int` 범위), 필압은 8 bit 양자화 값이다.
  */
 interface StrokeLod {
 
@@ -12,10 +12,10 @@ interface StrokeLod {
     val size: Int
 
     /** [i] 번째 점의 상대 EMU X. */
-    fun x(i: Int): Int
+    fun x(i: Int): Emu
 
     /** [i] 번째 점의 상대 EMU Y. */
-    fun y(i: Int): Int
+    fun y(i: Int): Emu
 
     /** [i] 번째 점의 양자화 필압 단계(0 ~ [PRESSURE_STEPS]). */
     fun pressureStep(i: Int): Int
@@ -38,7 +38,7 @@ interface StrokeLod {
 
 private class LodPointSource(private val lod: StrokeLod, private val origin: PointEMU) : StrokePointSource {
     override val size: Int get() = lod.size
-    override fun xEmu(i: Int): Long = origin.x + lod.x(i)
-    override fun yEmu(i: Int): Long = origin.y + lod.y(i)
+    override fun xEmu(i: Int): Emu = origin.x + lod.x(i)
+    override fun yEmu(i: Int): Emu = origin.y + lod.y(i)
     override fun pressure(i: Int): Float = lod.pressure(i)
 }

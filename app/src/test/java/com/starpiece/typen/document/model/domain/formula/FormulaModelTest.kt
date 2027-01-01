@@ -1,5 +1,6 @@
 package com.starpiece.typen.document.model.domain.formula
 
+import com.starpiece.typen.document.Emu
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.FormulaCurveCommand
 import com.starpiece.typen.document.FormulaDisplay
@@ -31,21 +32,21 @@ class FormulaModelTest {
     )
 
     private fun layout(): FormulaLayout = FormulaLayout(
-        advance = 79_908,
-        ascent = 61_747,
-        descent = 1_537,
+        advance = Emu(79_908),
+        ascent = Emu(61_747),
+        descent = Emu(1_537),
         items = listOf(
-            FormulaItem.Glyphs(FormulaFont.MATH, 139_700, listOf(3570), listOf(0L), listOf(0L), FormulaPaint.RunColor),
+            FormulaItem.Glyphs(FormulaFont.MATH, Emu(139_700), listOf(3570), listOf(Emu(0L)), listOf(Emu(0L)), FormulaPaint.RunColor),
             FormulaItem.Shape(
-                x = 13_970, y = -34_925,
-                geometry = FormulaGeometry.Line(dx = 60_630, dy = 0),
+                x = Emu(13_970), y = Emu(-34_925),
+                geometry = FormulaGeometry.Line(dx = Emu(60_630), dy = Emu(0)),
                 fill = null,
                 fillRule = FormulaFillRule.NON_ZERO,
-                stroke = FormulaStroke(FormulaPaint.Solid(0xFF000000.toInt()), 6_706, LineCap.BUTT, LineJoin.MITER, 4.0, emptyList(), 0),
+                stroke = FormulaStroke(FormulaPaint.Solid(0xFF000000.toInt()), Emu(6_706), LineCap.BUTT, LineJoin.MITER, 4.0, emptyList(), Emu(0)),
             ),
             FormulaItem.Group(
-                transform = FormulaTransform(0.0, 1.0, -1.0, 0.0, 100, 200),
-                clip = FormulaGeometry.Curve(listOf(FormulaCurveCommand.MoveTo(0, 0), FormulaCurveCommand.LineTo(10, 0), FormulaCurveCommand.Close)),
+                transform = FormulaTransform(0.0, 1.0, -1.0, 0.0, Emu(100), Emu(200)),
+                clip = FormulaGeometry.Curve(listOf(FormulaCurveCommand.MoveTo(Emu(0), Emu(0)), FormulaCurveCommand.LineTo(Emu(10), Emu(0)), FormulaCurveCommand.Close)),
                 items = emptyList(),
             ),
         ),
@@ -67,10 +68,10 @@ class FormulaModelTest {
     @Test
     fun `glyph lists must have the same length`() {
         assertThrows(IllegalArgumentException::class.java) {
-            FormulaItem.Glyphs(FormulaFont.TEXT, 1, listOf(1, 2), listOf(0L), listOf(0L, 0L), FormulaPaint.RunColor)
+            FormulaItem.Glyphs(FormulaFont.TEXT, Emu(1), listOf(1, 2), listOf(Emu(0L)), listOf(Emu(0L), Emu(0L)), FormulaPaint.RunColor)
         }
         assertThrows(IllegalArgumentException::class.java) {
-            FormulaItem.Glyphs(FormulaFont.TEXT, 1, listOf(1), listOf(0L), listOf(0L, 0L), FormulaPaint.RunColor)
+            FormulaItem.Glyphs(FormulaFont.TEXT, Emu(1), listOf(1), listOf(Emu(0L)), listOf(Emu(0L), Emu(0L)), FormulaPaint.RunColor)
         }
     }
 

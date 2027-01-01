@@ -7,6 +7,7 @@ import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.changedToUp
 import com.starpiece.typen.BuildConfig
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.viewport.PointPx
 import com.starpiece.typen.core.rendering.PageLocalHit
 import com.starpiece.typen.core.ui.util.isSystemPointerCancel
@@ -93,7 +94,7 @@ internal enum class LongPressEnd {
  * @property elapsedMillis 첫 down 뒤 경과. 로그에만 쓴다.
  * @property movedPx 첫 down 에서의 거리. 로그에만 쓴다.
  */
-internal class DrawingSample(val pos: PointPx, val pressure: Float, val elapsedMillis: Long, val movedPx: Float)
+internal class DrawingSample(val pos: PointPx, val pressure: Float, val elapsedMillis: Long, val movedPx: Px)
 
 /**
  * 경로마다 다른 로그 낱말.
@@ -130,7 +131,7 @@ internal suspend fun AwaitPointerEventScope.runDrawing(
     firstDown: PointerInputChange,
     handler: DrawingHandler,
     mapping: ScreenPageMapping,
-    touchSlop: Float,
+    touchSlop: Px,
     judge: FingerPenJudge?,
     onTapOutsidePage: () -> Unit
 ): DrawPathEnd {
@@ -281,7 +282,7 @@ private fun interruptionOf(
 private suspend fun AwaitPointerEventScope.awaitOutsideStartOrSettle(
     firstDown: PointerInputChange,
     handler: DrawingHandler,
-    touchSlop: Float,
+    touchSlop: Px,
     settle: () -> Unit
 ): DrawPathEnd {
     val path = handler.log.path
@@ -409,7 +410,7 @@ internal sealed interface DrawPathEnd {
  */
 private class DrawingStartWindow(
     private val firstDown: PointerInputChange,
-    private val touchSlop: Float,
+    private val touchSlop: Px,
     private val slopCloses: Boolean
 ) {
     /** 창을 적용하는지 — 추적 포인터(첫 down)가 손가락(Touch)일 때. 창 적용 판정은 이 술어 하나다. */
@@ -419,7 +420,7 @@ private class DrawingStartWindow(
     private var open = true
     private var ignoredLogged = false
     private var elapsedMillis = 0L
-    private var movedPx = 0f
+    private var movedPx = Px(0f)
 
     /** [tracked](추적 포인터의 이 프레임 change)로 창을 갱신하고 열려 있는지 돌려준다. 두 손가락 판정보다 먼저 부른다. */
     fun observe(tracked: PointerInputChange): Boolean {
@@ -467,7 +468,7 @@ private class DrawingStartWindow(
  */
 internal class FingerPenJudge(
     private val firstDown: PointerInputChange,
-    private val touchSlop: Float,
+    private val touchSlop: Px,
     private val longPressMillis: Long
 ) {
     private val downPos = firstDown.position.toPointPx()

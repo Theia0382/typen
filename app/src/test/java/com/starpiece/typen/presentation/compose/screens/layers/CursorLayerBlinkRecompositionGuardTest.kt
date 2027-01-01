@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens.layers
 
+import com.starpiece.typen.document.Emu
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -126,8 +127,8 @@ class CursorLayerBlinkRecompositionGuardTest : BaseTest() {
 
         val caretPosition = CaretPosition(
             pageId = page.id,
-            rect = RectEMU(left = 0L, top = 0L, right = 100_000L, bottom = 200_000L),
-            baselineOffsetEmu = 160_000L
+            rect = RectEMU(left = Emu(0L), top = Emu(0L), right = Emu(100_000L), bottom = Emu(200_000L)),
+            baselineOffsetEmu = Emu(160_000L)
         )
 
         val pageViewports = listOf(PageViewport(page = page, pageOriginContentPx = PointPx.ORIGIN))

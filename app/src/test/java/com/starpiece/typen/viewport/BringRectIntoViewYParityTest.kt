@@ -2,6 +2,7 @@ package com.starpiece.typen.viewport
 
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
+import com.starpiece.typen.document.Px
 import org.junit.Test
 
 /**
@@ -31,24 +32,25 @@ class BringRectIntoViewYParityTest {
             val scale = f(0)
             val vw = f(1)
             val vh = f(2)
-            val state = TransformState(scale = scale, offsetX = f(3), offsetY = f(4))
-            val (_, y) = state.bringRectIntoViewOffset(
+            val state = TransformState(scale = scale, offsetX = Px(f(3)), offsetY = Px(f(4)))
+            val follow = state.bringRectIntoViewOffset(
                 rectLeftPx = state.offsetX,
-                rectTopPx = f(5),
+                rectTopPx = Px(f(5)),
                 rectRightPx = state.offsetX,
-                rectBottomPx = f(6),
-                viewportWidthPx = vw,
-                viewportHeightPx = vh,
-                transformOriginX = vw / 2f,
-                transformOriginY = vh / 2f
+                rectBottomPx = Px(f(6)),
+                viewportWidthPx = Px(vw),
+                viewportHeightPx = Px(vh),
+                transformOriginX = Px(vw / 2f),
+                transformOriginY = Px(vh / 2f)
             )
+            val y = if (follow.movesY) follow.offsetY else null
             val expected = cols[7]
             if (expected == "-1") {
                 nullCount++
                 assertWithMessage("row $index").that(y).isNull()
             } else {
                 assertWithMessage("row $index").that(y).isNotNull()
-                assertWithMessage("row $index bits").that(Integer.toHexString(java.lang.Float.floatToRawIntBits(y!!))).isEqualTo(expected)
+                assertWithMessage("row $index bits").that(Integer.toHexString(java.lang.Float.floatToRawIntBits(y!!.value))).isEqualTo(expected)
             }
         }
         // 표가 두 갈래(이동 · 무이동)를 모두 담는지 — 한쪽만 있으면 판별력이 반쪽이다.

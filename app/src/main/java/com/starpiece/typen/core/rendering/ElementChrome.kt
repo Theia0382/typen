@@ -1,5 +1,8 @@
 package com.starpiece.typen.core.rendering
 
+import com.starpiece.typen.document.Emu
+import com.starpiece.typen.document.Px
+
 /**
  * element(도형·이미지) 선택 핸들·bounding box 테두리의, 표시 시점 배율 역보정이 끝난 규격.
  *
@@ -15,10 +18,10 @@ package com.starpiece.typen.core.rendering
  * @property rotationHandleOffsetEmu 회전 핸들이 bounding box 상단 중앙에서 떨어지는 거리(page-local EMU).
  */
 data class ResolvedHandleChrome(
-    val handleRadiusPx: Float,
-    val handleStrokeWidthPx: Float,
-    val boundsBorderStrokeWidthPx: Float,
-    val rotationHandleOffsetEmu: Long
+    val handleRadiusPx: Px,
+    val handleStrokeWidthPx: Px,
+    val boundsBorderStrokeWidthPx: Px,
+    val rotationHandleOffsetEmu: Emu
 )
 
 /**
@@ -31,9 +34,9 @@ data class ResolvedHandleChrome(
  * @property markBackdropRadiusPx crop 마크 뒤에 까는 흰 반투명 원의 반지름 — 어두운 이미지 · dim 위에서도 마크가 보이게.
  */
 data class ResolvedCropChrome(
-    val outlineStrokeWidthPx: Float,
-    val markLengthPx: Float,
-    val edgeMarkLengthPx: Float,
-    val markThicknessPx: Float,
-    val markBackdropRadiusPx: Float
+    val outlineStrokeWidthPx: Px,
+    val markLengthPx: Px,
+    val edgeMarkLengthPx: Px,
+    val markThicknessPx: Px,
+    val markBackdropRadiusPx: Px
 )

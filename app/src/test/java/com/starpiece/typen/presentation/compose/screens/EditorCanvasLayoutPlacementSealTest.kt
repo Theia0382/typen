@@ -10,7 +10,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.DocumentId
 import com.starpiece.typen.document.PageId
@@ -118,10 +118,10 @@ class EditorCanvasLayoutPlacementSealTest : BaseTest() {
 
         // 교차 로그 source — 페이지(=cumulative content) 치수. padded cover 는 이 위에 양쪽 여백
         //   (viewport ÷ 최소 배율) underdraw 밴드를 더하므로 측정 size 는 반드시 page·viewport 를 모두 초과해야 한다.
-        val dpi = CoordinateSystem.DEFAULT_DPI
-        val cumulativeContentWidthPx = viewportManager.computeCumulativeContentWidthPx(document, dpi)
+        val dpi = Px.DEFAULT_DPI
+        val cumulativeContentWidthPx = viewportManager.computeCumulativeContentWidthPx(document, dpi).value
         val cumulativeContentHeightPx =
-            viewportManager.computeCumulativeContentHeightPx(document, dpi)
+            viewportManager.computeCumulativeContentHeightPx(document, dpi).value
 
         println("=== 분리 측정 봉인 — GRAPHICS_LAYER_BOX layout-placement 항 ===")
         println("viewport = ${viewportWidth}x$viewportHeight (landscape)")

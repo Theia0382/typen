@@ -1,5 +1,6 @@
 package com.starpiece.typen.typography.adapter.android
 
+import com.starpiece.typen.document.Emu
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.model.Document
@@ -84,8 +85,8 @@ class LayoutEngineImplDegenerateContentAreaTest {
      * margins 0 이므로 contentArea = pageSize 전체.
      */
     private fun degeneratePageSettings(): PageSettings = PageSettings(
-        pageSize = PageSize(widthEmu = 1_000_000L, heightEmu = 30_000L),
-        margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+        pageSize = PageSize(widthEmu = Emu(1_000_000L), heightEmu = Emu(30_000L)),
+        margins = PageMargins(top = Emu(0L), right = Emu(0L), bottom = Emu(0L), left = Emu(0L))
     )
 
     private fun nonEmptyParagraph(): Paragraph = Paragraph(
@@ -107,7 +108,7 @@ class LayoutEngineImplDegenerateContentAreaTest {
         val document = Document(id = DocumentId.generate(), pages = listOf(page), metadata = null)
 
         // contentArea = (0,0)-(1,000,000, 30,000) — 명백히 margin 밖이 아닌 contentArea 안 탭.
-        val hitPointInContentArea = PointEMU(x = 0, y = 15_000)
+        val hitPointInContentArea = PointEMU(x = Emu(0), y = Emu(15_000))
         val result = engine.hitTestText(document, page.id, hitPointInContentArea)
 
         // 강제 배치된 "Hello" line 으로 클램프되어 non-null.
@@ -148,10 +149,10 @@ class LayoutEngineImplDegenerateContentAreaTest {
         )
         val contentWidthEmu = 50_000L // 1 글자(100,000 EMU) 의 절반 — 첫 문자도 못 들어가는 폭.
 
-        val layout = lineBreaker.calculateLineLayout(paragraph, contentWidthEmu)
+        val layout = lineBreaker.calculateLineLayout(paragraph, Emu(contentWidthEmu))
 
         assertThat(layout.lines).isNotEmpty()
-        assertThat(layout.lines[0].width).isGreaterThan(contentWidthEmu)
+        assertThat(layout.lines[0].width.value).isGreaterThan(contentWidthEmu)
         assertThat(layout.lines[0].endCharOffset).isEqualTo(1)
     }
 }

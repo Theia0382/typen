@@ -1,5 +1,6 @@
 package com.starpiece.typen.document.model
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.document.OverlayReorder
 import com.starpiece.typen.document.ElementId
@@ -138,7 +139,7 @@ sealed interface PageElement {
      * @return 평행 이동한 element.
      * @see <a href="/Guidelines/element종류추가가이드">element 종류 추가 가이드</a>
      */
-    fun translatedBy(deltaX: Long, deltaY: Long): PageElement = when (this) {
+    fun translatedBy(deltaX: Emu, deltaY: Emu): PageElement = when (this) {
         is StrokeElement -> translated(deltaX, deltaY)
         is ShapeElement -> translated(deltaX, deltaY)
         is ImageElement -> translated(deltaX, deltaY)

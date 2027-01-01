@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens
 
+import com.starpiece.typen.document.Emu
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.ui.Modifier
@@ -7,6 +8,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertWithMessage
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.DocumentId
 import com.starpiece.typen.document.PageId
@@ -83,7 +85,7 @@ class CurrentPageGapBandGuardTest : BaseTest() {
                 viewportSize: IntSize,
                 dpi: Float,
                 anchor: ViewportAnchor?
-            ): TransformState = TransformState(scale = 1f, offsetX = 0f, offsetY = centerContentY - 125f)
+            ): TransformState = TransformState(scale = 1f, offsetX = Px(0f), offsetY = Px(centerContentY - 125f))
         }
         val recorded = mutableListOf<PageId>()
 
@@ -110,7 +112,7 @@ class CurrentPageGapBandGuardTest : BaseTest() {
             PermanentPage(
                 id = PageId.generate(),
                 pageSettings = PageSettings(
-                    pageSize = PageSize(widthEmu = 7_560_000L, heightEmu = 10_692_000L),
+                    pageSize = PageSize(widthEmu = Emu(7_560_000L), heightEmu = Emu(10_692_000L)),
                     margins = PageMargins.DEFAULT_40MM
                 ),
                 overlays = emptyList(),

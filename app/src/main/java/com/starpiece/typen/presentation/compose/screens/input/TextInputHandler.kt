@@ -1,9 +1,9 @@
 package com.starpiece.typen.presentation.compose.screens.input
 
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerType
 import com.starpiece.typen.BuildConfig
 import com.starpiece.typen.application.viewmodel.TextInteractionSession
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.PageId
 import com.starpiece.typen.viewport.PointPx
@@ -71,7 +71,7 @@ internal class TextInputHandler(
     private val callbacks: TextInputCallbacks,
     private val anchorsProvider: () -> SelectionHandleAnchors?,
     private val viewport: InputViewportWriter,
-    private val edgeBandPx: Float,
+    private val edgeBandPx: Px,
     private val density: Float
 ) {
     /** 이 gesture 의 선택 드래그 상태. [downPx] 는 첫 down 의 화면 px 위치. */
@@ -348,7 +348,7 @@ internal class TextInputHandler(
         val viewportSize = viewport.viewportSize
         if (viewportSize.width <= 0 || viewportSize.height <= 0) return
 
-        val vector = edgeVector(pointerPx = Offset(pos.x, pos.y), viewportSize = viewportSize, bandPx = edgeBandPx)
+        val vector = edgeVector(pointerPx = pos, viewportSize = viewportSize, bandPx = edgeBandPx)
         if (vector == null) {
             drag.edgeArmed = true
             drag.lastEdgeStepUptimeMs = null
@@ -368,7 +368,7 @@ internal class TextInputHandler(
             maxSpeed = TextSelectionEdgeScroll.MAX_SPEED_DP_PER_SEC * density
         )
         val stepPx = edgeStepPx(speed, dtMillis)
-        if (stepPx <= 0f) return
+        if (stepPx.value <= 0f) return
 
         val panDelta = edgePanDelta(vector.ex to vector.ey, stepPx)
         val written = viewport.apply(

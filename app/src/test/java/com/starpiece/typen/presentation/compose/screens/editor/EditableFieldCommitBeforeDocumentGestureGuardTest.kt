@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens.editor
 
+import com.starpiece.typen.document.Emu
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assert
@@ -98,7 +99,7 @@ class EditableFieldCommitBeforeDocumentGestureGuardTest : BaseTest() {
         )
         val emuPerPx = PageNavigationGuardHarness.EMU_PER_PX
         val overlays = if (withShape) {
-            val bounds = RectEMU(left = 100L * emuPerPx, top = 200L * emuPerPx, right = 250L * emuPerPx, bottom = 350L * emuPerPx)
+            val bounds = RectEMU(left = Emu(100L * emuPerPx), top = Emu(200L * emuPerPx), right = Emu(250L * emuPerPx), bottom = Emu(350L * emuPerPx))
             listOf(
                 ShapeElement(
                     id = shapeId,
@@ -116,10 +117,10 @@ class EditableFieldCommitBeforeDocumentGestureGuardTest : BaseTest() {
             id = PageId.generate(),
             pageSettings = PageSettings(
                 pageSize = PageSize(
-                    widthEmu = PageNavigationGuardHarness.PAGE_WIDTH_PX.toLong() * emuPerPx,
-                    heightEmu = PageNavigationGuardHarness.PAGE_HEIGHT_PX.toLong() * emuPerPx
+                    widthEmu = Emu(PageNavigationGuardHarness.PAGE_WIDTH_PX.toLong() * emuPerPx),
+                    heightEmu = Emu(PageNavigationGuardHarness.PAGE_HEIGHT_PX.toLong() * emuPerPx)
                 ),
-                margins = PageMargins(left = 0L, top = 0L, right = 0L, bottom = 0L)
+                margins = PageMargins(left = Emu(0L), top = Emu(0L), right = Emu(0L), bottom = Emu(0L))
             ),
             overlays = overlays,
             flow = TextFlow(paragraphs = listOf(paragraph("가나", 1.0f), paragraph("다라", 1.0f), paragraph("마바", thirdLineSpacing))),
@@ -372,7 +373,7 @@ class EditableFieldCommitBeforeDocumentGestureGuardTest : BaseTest() {
         tapPageLocal(THIRD_LINE_X, THIRD_LINE_Y)
 
         val page = vm.document.value.pages.first() as PermanentPage
-        assertWithMessage("여백 칸의 60 mm 가 확정된다").that(page.pageSettings.margins.top).isEqualTo(TOP_MARGIN_60_MM_EMU)
+        assertWithMessage("여백 칸의 60 mm 가 확정된다").that(page.pageSettings.margins.top.value).isEqualTo(TOP_MARGIN_60_MM_EMU)
         assertWithMessage("확정으로 본문이 밀려도 tap 은 확정 전 화면에서 누른 글자에 선다")
             .that(vm.cursor.value.paragraphId to vm.cursor.value.charOffset)
             .isEqualTo(expected.paragraphId to expected.charOffset)

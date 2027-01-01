@@ -12,8 +12,8 @@ package com.starpiece.typen.document
  * @property layout 그릴 조판 결과. 자리 표지면 null
  */
 data class FormulaBox(
-    val advance: Long,
-    val ascent: Long,
-    val descent: Long,
+    val advance: Emu,
+    val ascent: Emu,
+    val descent: Emu,
     val layout: FormulaLayout?,
 )

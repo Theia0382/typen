@@ -1,5 +1,6 @@
 package com.starpiece.typen.domain.editor
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.document.model.Document
@@ -210,7 +211,7 @@ class EditorEngineImplBufferableTest {
         val pageId = PageId.generate()
         val paragraphId = ParagraphId.generate()
         val elementId = ElementId.generate()
-        val bounds = RectEMU(left = 100, top = 100, right = 300, bottom = 300)
+        val bounds = RectEMU(left = Emu(100), top = Emu(100), right = Emu(300), bottom = Emu(300))
         val geometry = ShapeGeometry(
             vertices = listOf(
                 PointEMU(x = bounds.left, y = bounds.top),
@@ -481,7 +482,7 @@ class EditorEngineImplBufferableTest {
 
     @Test
     fun `traits bufferable is false for SelectWordAt`() {
-        val command = EditorCommand.SelectWordAt(PageId.generate(), PointEMU(0, 0))
+        val command = EditorCommand.SelectWordAt(PageId.generate(), PointEMU(Emu(0), Emu(0)))
 
         val result = command.traits().bufferable
 
@@ -528,7 +529,7 @@ class EditorEngineImplBufferableTest {
 
     @Test
     fun `traits bufferable is false for SelectTextUnitAt`() {
-        val command = EditorCommand.SelectTextUnitAt(PageId.generate(), PointEMU(0, 0), TextSelectionUnit.Sentence)
+        val command = EditorCommand.SelectTextUnitAt(PageId.generate(), PointEMU(Emu(0), Emu(0)), TextSelectionUnit.Sentence)
 
         val result = command.traits().bufferable
 

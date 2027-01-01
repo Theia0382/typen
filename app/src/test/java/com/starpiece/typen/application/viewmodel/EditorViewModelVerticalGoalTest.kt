@@ -26,6 +26,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
 import com.starpiece.typen.document.model.domain.testing.TestBodies
+import com.starpiece.typen.document.Emu
 
 /**
  * [EditorViewModel] 의 `verticalGoal` 슬롯 — `dispatch` Phase 2 주입 / Phase 5 갱신 계약을
@@ -92,14 +93,14 @@ class EditorViewModelVerticalGoalTest {
         EditorCommand.ExtendSelection(CursorTarget.Direction(direction = direction, granularity = granularity))
 
     /** 전달된 [EditorCommand] 가 `goalXInContent` 값 [expected] 를 실은 `MoveCursor(Direction)` 인지 판별. */
-    private fun carriesGoalX(expected: Long?): (EditorCommand) -> Boolean = { command ->
+    private fun carriesGoalX(expected: Emu?): (EditorCommand) -> Boolean = { command ->
         command is EditorCommand.MoveCursor &&
             command.target is CursorTarget.Direction &&
             (command.target as CursorTarget.Direction).goalXInContent == expected
     }
 
     /** 전달된 [EditorCommand] 가 `goalXInContent` 값 [expected] 를 실은 `ExtendSelection(Direction)` 인지 판별. */
-    private fun carriesGoalXExtend(expected: Long?): (EditorCommand) -> Boolean = { command ->
+    private fun carriesGoalXExtend(expected: Emu?): (EditorCommand) -> Boolean = { command ->
         command is EditorCommand.ExtendSelection &&
             command.target is CursorTarget.Direction &&
             (command.target as CursorTarget.Direction).goalXInContent == expected
@@ -119,7 +120,7 @@ class EditorViewModelVerticalGoalTest {
             cursor = afterFirstDown,
             selection = Selection.collapsed(afterFirstDown),
             outcome = ExecutionOutcome.Success,
-            goalXInContent = 10_000L
+            goalXInContent = Emu(10_000L)
         )
 
         viewModel.dispatch(moveCursor(MoveDirection.Down))
@@ -135,14 +136,14 @@ class EditorViewModelVerticalGoalTest {
                 initialDocument,
                 afterFirstDown,
                 Selection.collapsed(afterFirstDown),
-                match(carriesGoalX(10_000L))
+                match(carriesGoalX(Emu(10_000L)))
             )
         } returns EditorResult(
             document = initialDocument,
             cursor = afterSecondDown,
             selection = Selection.collapsed(afterSecondDown),
             outcome = ExecutionOutcome.Success,
-            goalXInContent = 10_000L
+            goalXInContent = Emu(10_000L)
         )
 
         viewModel.dispatch(moveCursor(MoveDirection.Down))
@@ -152,7 +153,7 @@ class EditorViewModelVerticalGoalTest {
                 initialDocument,
                 afterFirstDown,
                 Selection.collapsed(afterFirstDown),
-                match(carriesGoalX(10_000L))
+                match(carriesGoalX(Emu(10_000L)))
             )
         }
         assertEquals(afterSecondDown, viewModel.cursor.value)
@@ -172,7 +173,7 @@ class EditorViewModelVerticalGoalTest {
             cursor = afterFirstDown,
             selection = Selection.collapsed(afterFirstDown),
             outcome = ExecutionOutcome.Success,
-            goalXInContent = 10_000L
+            goalXInContent = Emu(10_000L)
         )
         viewModel.dispatch(moveCursor(MoveDirection.Down))
 
@@ -191,7 +192,7 @@ class EditorViewModelVerticalGoalTest {
             cursor = newCursor.copy(charOffset = 3),
             selection = Selection.collapsed(newCursor.copy(charOffset = 3)),
             outcome = ExecutionOutcome.Success,
-            goalXInContent = 4_000L
+            goalXInContent = Emu(4_000L)
         )
 
         viewModel.dispatch(moveCursor(MoveDirection.Down))
@@ -215,7 +216,7 @@ class EditorViewModelVerticalGoalTest {
             cursor = afterDown,
             selection = Selection.collapsed(afterDown),
             outcome = ExecutionOutcome.Success,
-            goalXInContent = 10_000L
+            goalXInContent = Emu(10_000L)
         )
         viewModel.dispatch(moveCursor(MoveDirection.Down))
 
@@ -242,7 +243,7 @@ class EditorViewModelVerticalGoalTest {
             cursor = afterLeft.copy(charOffset = 0),
             selection = Selection.collapsed(afterLeft.copy(charOffset = 0)),
             outcome = ExecutionOutcome.Success,
-            goalXInContent = 4_000L
+            goalXInContent = Emu(4_000L)
         )
 
         viewModel.dispatch(moveCursor(MoveDirection.Up))
@@ -266,14 +267,14 @@ class EditorViewModelVerticalGoalTest {
             cursor = afterDown,
             selection = Selection.collapsed(afterDown),
             outcome = ExecutionOutcome.Success,
-            goalXInContent = 10_000L
+            goalXInContent = Emu(10_000L)
         )
         viewModel.dispatch(moveCursor(MoveDirection.Down))
 
         // 슬롯이 유효하므로 이 NoOp 호출도 goalXInContent == 10_000L 을 실어 전달된다 — 문서 /
         // cursor 는 결과에서 변화 없음(NoOp), goalXInContent 도 null 로 되돌아온다.
         every {
-            editorEngine.execute(initialDocument, afterDown, Selection.collapsed(afterDown), match(carriesGoalX(10_000L)))
+            editorEngine.execute(initialDocument, afterDown, Selection.collapsed(afterDown), match(carriesGoalX(Emu(10_000L))))
         } returns EditorResult(
             document = initialDocument,
             cursor = afterDown,
@@ -287,19 +288,19 @@ class EditorViewModelVerticalGoalTest {
         // 슬롯이 여전히 (initialDocument, afterDown, 10_000L) 이므로 다음 Down 은 그대로 주입된다.
         val afterSecondDown = afterDown.copy(charOffset = 9)
         every {
-            editorEngine.execute(initialDocument, afterDown, Selection.collapsed(afterDown), match(carriesGoalX(10_000L)))
+            editorEngine.execute(initialDocument, afterDown, Selection.collapsed(afterDown), match(carriesGoalX(Emu(10_000L))))
         } returns EditorResult(
             document = initialDocument,
             cursor = afterSecondDown,
             selection = Selection.collapsed(afterSecondDown),
             outcome = ExecutionOutcome.Success,
-            goalXInContent = 10_000L
+            goalXInContent = Emu(10_000L)
         )
 
         viewModel.dispatch(moveCursor(MoveDirection.Down))
 
         verify(exactly = 2) {
-            editorEngine.execute(initialDocument, afterDown, Selection.collapsed(afterDown), match(carriesGoalX(10_000L)))
+            editorEngine.execute(initialDocument, afterDown, Selection.collapsed(afterDown), match(carriesGoalX(Emu(10_000L))))
         }
         assertEquals(afterSecondDown, viewModel.cursor.value)
     }
@@ -320,7 +321,7 @@ class EditorViewModelVerticalGoalTest {
             cursor = afterFirstDown,
             selection = selectionAfterFirstDown,
             outcome = ExecutionOutcome.Success,
-            goalXInContent = 10_000L
+            goalXInContent = Emu(10_000L)
         )
 
         viewModel.dispatch(extendSelection(MoveDirection.Down))
@@ -338,14 +339,14 @@ class EditorViewModelVerticalGoalTest {
                 initialDocument,
                 afterFirstDown,
                 selectionAfterFirstDown,
-                match(carriesGoalXExtend(10_000L))
+                match(carriesGoalXExtend(Emu(10_000L)))
             )
         } returns EditorResult(
             document = initialDocument,
             cursor = afterSecondDown,
             selection = selectionAfterSecondDown,
             outcome = ExecutionOutcome.Success,
-            goalXInContent = 10_000L
+            goalXInContent = Emu(10_000L)
         )
 
         viewModel.dispatch(extendSelection(MoveDirection.Down))
@@ -355,7 +356,7 @@ class EditorViewModelVerticalGoalTest {
                 initialDocument,
                 afterFirstDown,
                 selectionAfterFirstDown,
-                match(carriesGoalXExtend(10_000L))
+                match(carriesGoalXExtend(Emu(10_000L)))
             )
         }
         assertEquals(afterSecondDown, viewModel.cursor.value)
@@ -378,7 +379,7 @@ class EditorViewModelVerticalGoalTest {
             cursor = afterFirstDown,
             selection = selectionAfterFirstDown,
             outcome = ExecutionOutcome.Success,
-            goalXInContent = 10_000L
+            goalXInContent = Emu(10_000L)
         )
         viewModel.dispatch(extendSelection(MoveDirection.Down))
 
@@ -397,7 +398,7 @@ class EditorViewModelVerticalGoalTest {
             cursor = newCursor.copy(charOffset = 3),
             selection = Selection(anchor = newCursor, focus = newCursor.copy(charOffset = 3)),
             outcome = ExecutionOutcome.Success,
-            goalXInContent = 4_000L
+            goalXInContent = Emu(4_000L)
         )
 
         viewModel.dispatch(extendSelection(MoveDirection.Down))
@@ -424,7 +425,7 @@ class EditorViewModelVerticalGoalTest {
             cursor = afterFirstDown,
             selection = selectionAfterFirstDown,
             outcome = ExecutionOutcome.Success,
-            goalXInContent = 10_000L
+            goalXInContent = Emu(10_000L)
         )
         viewModel.dispatch(extendSelection(MoveDirection.Down))
 
@@ -452,7 +453,7 @@ class EditorViewModelVerticalGoalTest {
             cursor = afterLeft.copy(charOffset = 0),
             selection = Selection(anchor = anchor, focus = afterLeft.copy(charOffset = 0)),
             outcome = ExecutionOutcome.Success,
-            goalXInContent = 4_000L
+            goalXInContent = Emu(4_000L)
         )
 
         viewModel.dispatch(extendSelection(MoveDirection.Up))
@@ -478,7 +479,7 @@ class EditorViewModelVerticalGoalTest {
             cursor = afterFirstDown,
             selection = selectionAfterFirstDown,
             outcome = ExecutionOutcome.Success,
-            goalXInContent = 10_000L
+            goalXInContent = Emu(10_000L)
         )
         viewModel.dispatch(extendSelection(MoveDirection.Down))
 
@@ -489,7 +490,7 @@ class EditorViewModelVerticalGoalTest {
                 initialDocument,
                 afterFirstDown,
                 selectionAfterFirstDown,
-                match(carriesGoalXExtend(10_000L))
+                match(carriesGoalXExtend(Emu(10_000L)))
             )
         } returns EditorResult(
             document = initialDocument,
@@ -510,14 +511,14 @@ class EditorViewModelVerticalGoalTest {
                 initialDocument,
                 afterFirstDown,
                 selectionAfterFirstDown,
-                match(carriesGoalXExtend(10_000L))
+                match(carriesGoalXExtend(Emu(10_000L)))
             )
         } returns EditorResult(
             document = initialDocument,
             cursor = afterSecondDown,
             selection = selectionAfterSecondDown,
             outcome = ExecutionOutcome.Success,
-            goalXInContent = 10_000L
+            goalXInContent = Emu(10_000L)
         )
 
         viewModel.dispatch(extendSelection(MoveDirection.Down))
@@ -527,7 +528,7 @@ class EditorViewModelVerticalGoalTest {
                 initialDocument,
                 afterFirstDown,
                 selectionAfterFirstDown,
-                match(carriesGoalXExtend(10_000L))
+                match(carriesGoalXExtend(Emu(10_000L)))
             )
         }
         assertEquals(afterSecondDown, viewModel.cursor.value)
@@ -547,7 +548,7 @@ class EditorViewModelVerticalGoalTest {
             cursor = afterDown,
             selection = Selection.collapsed(afterDown),
             outcome = ExecutionOutcome.Success,
-            goalXInContent = 10_000L
+            goalXInContent = Emu(10_000L)
         )
         viewModel.dispatch(moveCursor(MoveDirection.Down))
 
@@ -589,7 +590,7 @@ class EditorViewModelVerticalGoalTest {
             cursor = afterDown,
             selection = Selection.collapsed(afterDown),
             outcome = ExecutionOutcome.Success,
-            goalXInContent = 10_000L
+            goalXInContent = Emu(10_000L)
         )
         viewModel.dispatch(moveCursor(MoveDirection.Down))
 

@@ -1,0 +1,7 @@
+import com.starpiece.typen.document.TextFormat
+import com.starpiece.typen.document.TextMeasurement
+
+fun widthOf(measurement: TextMeasurement, format: TextFormat): Long {
+    val width: Long = measurement.measureTextWidth(format, "a") // EXPECT-ERROR: mismatch
+    return width
+}

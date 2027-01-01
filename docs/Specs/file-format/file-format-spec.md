@@ -680,12 +680,12 @@ JSON:
 @Serializable
 data class ParagraphFormat(
     val alignment: TextAlignment = TextAlignment.LEFT,
-    val leftIndent: Long = 0L,        // EMU
-    val rightIndent: Long = 0L,       // EMU
-    val firstLineIndent: Long = 0L,   // EMU (음수 가능: 내어쓰기)
+    val leftIndent: Emu = Emu.ZERO,       // EMU
+    val rightIndent: Emu = Emu.ZERO,      // EMU
+    val firstLineIndent: Emu = Emu.ZERO,  // EMU (음수 가능: 내어쓰기)
     val lineSpacing: Float = 1.0f,    // 배수 (1.0 = 100%)
-    val spaceBefore: Long = 0L,       // EMU (0 이상)
-    val spaceAfter: Long = 0L         // EMU (0 이상)
+    val spaceBefore: Emu = Emu.ZERO,      // EMU (0 이상)
+    val spaceAfter: Emu = Emu.ZERO        // EMU (0 이상)
 )
 
 @Serializable
@@ -819,14 +819,14 @@ class StrokeWire(
     val zOrder: Int,
     val penType: PenType,
     val color: Int,             // ARGB
-    val baseWidth: Float,       // points
+    val baseWidth: Pt,          // points
     val points: List<StrokePoint>   // page-local 절대 EMU
 )
 
 @Serializable
 data class StrokePoint(
-    val x: Long,                             // EMU (Page-local)
-    val y: Long,                             // EMU
+    val x: Emu,                              // EMU (Page-local)
+    val y: Emu,                              // EMU
     val pressure: Float,                     // 0.0 ~ 1.0
     val timestamp: Long = System.currentTimeMillis()
 )
@@ -940,7 +940,7 @@ enum class FillType {
 @Serializable
 data class LineStyle(
     val color: Int = 0xFF000000.toInt(),
-    val width: Float = 2.0f,
+    val width: Pt = Pt(2.0f),
     val dashPattern: LineDash = LineDash.SOLID,
     val capStyle: LineCap = LineCap.ROUND,
     val joinStyle: LineJoin = LineJoin.ROUND
@@ -955,8 +955,8 @@ data class FillStyle(
 
 @Serializable
 data class ElementTransform(
-    val offsetX: Long = 0L,
-    val offsetY: Long = 0L,
+    val offsetX: Emu = Emu.ZERO,
+    val offsetY: Emu = Emu.ZERO,
     val rotation: Float = 0f,
     val scaleX: Float = 1f,
     val scaleY: Float = 1f
@@ -1100,8 +1100,8 @@ data class PageSettings(
 
 @Serializable
 data class PageSize(
-    val widthEmu: Long,
-    val heightEmu: Long
+    val widthEmu: Emu,
+    val heightEmu: Emu
 ) {
     /** 실효 방향의 유일 파생 술어 — 정사각(`widthEmu == heightEmu`)은 wide 가 아니다. */
     val isWide: Boolean
@@ -1111,19 +1111,19 @@ data class PageSize(
 
 @Serializable
 data class PageMargins(
-    val left: Long,
-    val top: Long,
-    val right: Long,
-    val bottom: Long
+    val left: Emu,
+    val top: Emu,
+    val right: Emu,
+    val bottom: Emu
 ) {
     /**
      * 4면 일괄 clamp — 축별 합이 `치수 − minContentEmu` 를 넘을 때만 그 축 양면을
      * `max(0, (치수 − minContentEmu) / 2)` 로 cap 한다. 로드·전치는 기본값을 쓴다.
      */
-    fun clampedTo(pageSize: PageSize, minContentEmu: Long = I_P2_MIN_CONTENT_EMU): PageMargins
+    fun clampedTo(pageSize: PageSize, minContentEmu: Emu = I_P2_MIN_CONTENT_EMU): PageMargins
 
     companion object {
-        const val I_P2_MIN_CONTENT_EMU: Long = 1L
+        val I_P2_MIN_CONTENT_EMU: Emu = Emu(1L)
     }
 }
 ```
@@ -1216,21 +1216,21 @@ JSON 표현은 단순 string (객체 wrapping 없음):
 
 ### 6.10 좌표 / 기하 타입 (RectEMU / PointEMU) [계약]
 
-Domain Layer 의 `RectEMU` / `PointEMU` 는 `@Serializable data class` 로 정의되며, 직렬화 / 역직렬화는 다음 wire format 으로 수행됩니다.
+Domain Layer 의 `RectEMU` / `PointEMU` 는 `@Serializable data class` 로 정의되며, 직렬화 / 역직렬화는 다음 wire format 으로 수행됩니다. 성분은 길이 값 타입 `Emu`(`@Serializable @JvmInline value class`)이고 JSON 에는 감싼 정수를 그대로 쓴다 — 이 문서의 다른 길이 칸(`Emu` · `Pt`)도 같다([Domain Model Spec](../domain-model/domain-model-spec.md) §3.13.6).
 
 ```kotlin
 @Serializable
 data class RectEMU(
-    val left: Long,
-    val top: Long,
-    val right: Long,
-    val bottom: Long
+    val left: Emu,
+    val top: Emu,
+    val right: Emu,
+    val bottom: Emu
 )
 
 @Serializable
 data class PointEMU(
-    val x: Long,
-    val y: Long
+    val x: Emu,
+    val y: Emu
 )
 ```
 
@@ -1464,6 +1464,7 @@ writer 는 직렬화 전 Domain Model invariant (§9.1 의 Domain 항목들) 을
 | [ADR-0224](../../Decisions/ADR-0224-저장은메모리에있는원본을새로부호화하고메모리에없는원본만옮겨쓴다.md) | 저장은 메모리에 있는 원본을 새로 부호화하고 메모리에 없는 원본만 옮겨 쓴다 | 옮겨 쓴 레코드 · 항목도 §17 의 같은 부호 판이어야 한다(writer 가 판을 확인 — §16.4) |
 | [ADR-0270](../../Decisions/ADR-0270-삽입이미지의원본형식은PNGJPEGWebP로닫고바이트로판별하며그밖형식은다시부호화한다.md) | 삽입 이미지의 원본 형식은 PNG · JPEG · WebP 로 닫고 바이트로 판별하며 그 밖 형식은 다시 부호화한다 | §7.2 의 새 이미지 형식 · 이름 · type 규칙(첫 문단의 writer · reader 무검사는 유지) · §7.1 이름 규칙의 정의 위치 |
 | [ADR-0229](../../Decisions/ADR-0229-외부dnote검사는Import게이트한곳에서두ZIP해석의대조로한다.md) | 외부 .typen 검사는 Import 게이트 한 곳에서 두 ZIP 해석의 대조로 한다 | §2.3 · §2.4 의 첫 entry 판정 지점(이름 먼저 · 짧은 내용 읽기)과 magic 단일 식별 — reader 가 입력 크기 검사를 하지 않는 경계 |
+| [ADR-0329](../../Decisions/ADR-0329-길이는단위마다값타입으로나타내고환산은그타입의멤버가맡는다.md) | 길이는 단위마다 값 타입으로 나타내고 환산은 그 타입의 멤버가 맡는다 | §6 의 길이 칸(문단 서식 · 획 · 선 스타일 · 변형 · 용지 · 여백 · 좌표)이 `Emu` · `Pt` 값 타입이고 JSON 에는 감싼 수를 그대로 써서 wire 가 원시 필드일 때와 같다는 근거(§6.10) — 형식 판을 올리지 않는다 |
 
 ---
 | [ADR-0312](../../Decisions/ADR-0312-제품이름Typen과패키지파일형식식별자변경.md) | 제품 이름 Typen 과 패키지 · 파일 형식 식별자 변경 | §1 형식 식별 — 확장자 `.typen` · 형식 식별자 `"typen"` · vendor MIME `application/vnd.typen.*` 의 근거. 형식 판 번호와 판별 읽기 호환은 바뀌지 않는다 |

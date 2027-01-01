@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens.layers
 
+import com.starpiece.typen.document.Emu
 import android.graphics.Canvas
 import android.graphics.RectF
 import androidx.compose.ui.unit.Density
@@ -31,6 +32,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.starpiece.typen.document.Px
+import com.starpiece.typen.document.Pt
 
 /**
  * 올가미 표시 층의 순수 부분 — 표시 대상 선택([bundleDisplay] — 이동 중에는 변위와 무관한 값), 이동 중 문서 합성 제외 집합
@@ -55,7 +58,7 @@ class LassoSelectionLayerTest : BaseTest() {
         val base = Document.createEmpty().pages.first() as PermanentPage
         val page = PermanentPage(
             id = pageId,
-            pageSettings = PageSettings(PageSize.A5, PageMargins(0L, 0L, 0L, 0L)),
+            pageSettings = PageSettings(PageSize.A5, PageMargins(Emu(0L), Emu(0L), Emu(0L), Emu(0L))),
             overlays = overlays,
             flow = base.flow,
             ephemeralPageIds = emptyList()
@@ -78,8 +81,8 @@ class LassoSelectionLayerTest : BaseTest() {
         val grabbed = listOf(stroke)
         val selection = BundleSelection(pageId, listOf(stroke.id))
 
-        val early = bundleDisplay(doc, selection, BundleMovePreview(pageId, pageId, grabbed, PointEMU(1_000L, 0L)))
-        val switched = bundleDisplay(doc, selection, BundleMovePreview(pageId, PageId("q"), grabbed, PointEMU(5_000L, -90_000L)))
+        val early = bundleDisplay(doc, selection, BundleMovePreview(pageId, pageId, grabbed, PointEMU(Emu(1_000L), Emu(0L))))
+        val switched = bundleDisplay(doc, selection, BundleMovePreview(pageId, PageId("q"), grabbed, PointEMU(Emu(5_000L), Emu(-90_000L))))
 
         // 변위 · 소유 페이지가 달라도 같은 값 — 끄는 프레임마다 층을 다시 구성하지 않는다(변위는 레이어 이동 값이 맡는다).
         assertThat(early).isEqualTo(BundleDisplay(pageId, grabbed, moving = true))
@@ -99,9 +102,9 @@ class LassoSelectionLayerTest : BaseTest() {
         val selection = BundleSelection(pageId, listOf(stroke.id, shape.id))
 
         assertThat(movingBundleIds(selection, movePreview = null)).isEmpty()
-        assertThat(movingBundleIds(selection, BundleMovePreview(pageId, pageId, listOf(stroke, shape), PointEMU(0L, 0L))))
+        assertThat(movingBundleIds(selection, BundleMovePreview(pageId, pageId, listOf(stroke, shape), PointEMU(Emu(0L), Emu(0L)))))
             .containsExactly(stroke.id, shape.id)
-        assertThat(movingBundleIds(null, BundleMovePreview(pageId, pageId, listOf(stroke), PointEMU(0L, 0L)))).isEmpty()
+        assertThat(movingBundleIds(null, BundleMovePreview(pageId, pageId, listOf(stroke), PointEMU(Emu(0L), Emu(0L))))).isEmpty()
     }
 
     @Test
@@ -113,11 +116,11 @@ class LassoSelectionLayerTest : BaseTest() {
         val media = mockk<RenderMediaContext>(relaxed = true)
         val elements = listOf(shape, stroke, image)
 
-        drawBundleBodies(canvas, elements, PointPx(30f, 40f), strokeRenderer, shapeRenderer, imageRenderer, media)
+        drawBundleBodies(canvas, elements, PointPx(Px(30f), Px(40f)), strokeRenderer, shapeRenderer, imageRenderer, media)
 
         verifyOrder {
             canvas.translate(30f, 40f)
-            shapeRenderer.render(canvas, shape, media, 0f)
+            shapeRenderer.render(canvas, shape, media, Pt(0f))
             strokeRenderer.render(canvas, stroke, media)
             imageRenderer.render(canvas, image, media)
             canvas.restoreToCount(any())
@@ -131,11 +134,11 @@ class LassoSelectionLayerTest : BaseTest() {
         val strokeRenderer = mockk<StrokeRenderer>(relaxed = true)
         val media = mockk<RenderMediaContext>(relaxed = true)
         // 오른쪽 변 1,270,000 을 넘는 획 · 페이지 안 획 · 도형 · 이미지(둘 다 (0, 0)-(1,000, 1,000)).
-        val offStroke = RenderingFixtures.buildStrokeOverlay(zOrder = 4, bounds = RectEMU(1_200_000L, 100_000L, 1_400_000L, 200_000L))
-        val inStroke = RenderingFixtures.buildStrokeOverlay(zOrder = 5, bounds = RectEMU(100_000L, 100_000L, 200_000L, 200_000L))
+        val offStroke = RenderingFixtures.buildStrokeOverlay(zOrder = 4, bounds = RectEMU(Emu(1_200_000L), Emu(100_000L), Emu(1_400_000L), Emu(200_000L)))
+        val inStroke = RenderingFixtures.buildStrokeOverlay(zOrder = 5, bounds = RectEMU(Emu(100_000L), Emu(100_000L), Emu(200_000L), Emu(200_000L)))
 
         drawOffPageStrokeBodies(
-            canvas, listOf(shape, inStroke, offStroke, image), PointPx(30f, 40f), RectEMU(0L, 0L, 1_270_000L, 2_540_000L), 72f,
+            canvas, listOf(shape, inStroke, offStroke, image), PointPx(Px(30f), Px(40f)), RectEMU(Emu(0L), Emu(0L), Emu(1_270_000L), Emu(2_540_000L)), 72f,
             strokeRenderer, media
         )
 
@@ -158,14 +161,14 @@ class LassoSelectionLayerTest : BaseTest() {
         // 페이지 (0, 0)-(1,270,000, 2,540,000). 점 범위가 왼쪽 · 위 · 아래 변을 넘는 획과, 점 범위는 안이나 잉크(1 pt 펜 — 반폭만
         // 0.5 pt = 6,350)가 오른쪽 변 1,270,000 을 넘는 획(점 범위 오른쪽 1,265,000).
         val crossings = listOf(
-            RenderingFixtures.buildStrokeOverlay(zOrder = 1, bounds = RectEMU(-100_000L, 100_000L, 100_000L, 200_000L)),
-            RenderingFixtures.buildStrokeOverlay(zOrder = 2, bounds = RectEMU(100_000L, -100_000L, 200_000L, 100_000L)),
-            RenderingFixtures.buildStrokeOverlay(zOrder = 3, bounds = RectEMU(100_000L, 2_500_000L, 200_000L, 2_600_000L)),
-            RenderingFixtures.buildStrokeOverlay(zOrder = 4, bounds = RectEMU(1_000_000L, 100_000L, 1_265_000L, 200_000L))
+            RenderingFixtures.buildStrokeOverlay(zOrder = 1, bounds = RectEMU(Emu(-100_000L), Emu(100_000L), Emu(100_000L), Emu(200_000L))),
+            RenderingFixtures.buildStrokeOverlay(zOrder = 2, bounds = RectEMU(Emu(100_000L), Emu(-100_000L), Emu(200_000L), Emu(100_000L))),
+            RenderingFixtures.buildStrokeOverlay(zOrder = 3, bounds = RectEMU(Emu(100_000L), Emu(2_500_000L), Emu(200_000L), Emu(2_600_000L))),
+            RenderingFixtures.buildStrokeOverlay(zOrder = 4, bounds = RectEMU(Emu(1_000_000L), Emu(100_000L), Emu(1_265_000L), Emu(200_000L)))
         )
 
         drawOffPageStrokeBodies(
-            canvas, crossings, PointPx(0f, 0f), RectEMU(0L, 0L, 1_270_000L, 2_540_000L), 72f, strokeRenderer, media
+            canvas, crossings, PointPx(Px(0f), Px(0f)), RectEMU(Emu(0L), Emu(0L), Emu(1_270_000L), Emu(2_540_000L)), 72f, strokeRenderer, media
         )
 
         crossings.forEach { stroke -> verify(exactly = 1) { strokeRenderer.render(canvas, stroke, media) } }
@@ -175,10 +178,10 @@ class LassoSelectionLayerTest : BaseTest() {
     fun `resting bundle with every stroke inside the page leaves the canvas untouched`() {
         val canvas = mockk<Canvas>(relaxed = true)
         val strokeRenderer = mockk<StrokeRenderer>(relaxed = true)
-        val inStroke = RenderingFixtures.buildStrokeOverlay(zOrder = 5, bounds = RectEMU(100_000L, 100_000L, 200_000L, 200_000L))
+        val inStroke = RenderingFixtures.buildStrokeOverlay(zOrder = 5, bounds = RectEMU(Emu(100_000L), Emu(100_000L), Emu(200_000L), Emu(200_000L)))
 
         drawOffPageStrokeBodies(
-            canvas, listOf(shape, inStroke, image), PointPx(30f, 40f), RectEMU(0L, 0L, 1_270_000L, 2_540_000L), 72f,
+            canvas, listOf(shape, inStroke, image), PointPx(Px(30f), Px(40f)), RectEMU(Emu(0L), Emu(0L), Emu(1_270_000L), Emu(2_540_000L)), 72f,
             strokeRenderer, mockk(relaxed = true)
         )
 
@@ -189,15 +192,15 @@ class LassoSelectionLayerTest : BaseTest() {
     @Test
     fun `layer translation on the same page is the offset in content px`() {
         // 914 400 EMU = 1 inch = 160 px @ 160 dpi.
-        val origin = PointPx(37.5f, 100f)
+        val origin = PointPx(Px(37.5f), Px(100f))
 
-        val t = bundleLayerTranslationPx(PointEMU(914_400L, 0L), ownerOrigin = origin, sourceOrigin = origin, dpi = 160f)
+        val t = bundleLayerTranslationPx(PointEMU(Emu(914_400L), Emu(0L)), ownerOrigin = origin, sourceOrigin = origin, dpi = 160f)
 
-        assertThat(t.x).isWithin(0.01f).of(160f)
-        assertThat(t.y).isWithin(0.01f).of(0f)
-        val zero = bundleLayerTranslationPx(PointEMU(0L, 0L), origin, origin, 160f)
-        assertThat(zero.x).isWithin(0.01f).of(0f)
-        assertThat(zero.y).isWithin(0.01f).of(0f)
+        assertThat(t.x.value).isWithin(0.01f).of(160f)
+        assertThat(t.y.value).isWithin(0.01f).of(0f)
+        val zero = bundleLayerTranslationPx(PointEMU(Emu(0L), Emu(0L)), origin, origin, 160f)
+        assertThat(zero.x.value).isWithin(0.01f).of(0f)
+        assertThat(zero.y.value).isWithin(0.01f).of(0f)
     }
 
     @Test
@@ -205,18 +208,18 @@ class LassoSelectionLayerTest : BaseTest() {
         // 원천 1 쪽 원점 (20, 0) · 소유 2 쪽 원점 (20, 1 600) — 1 쪽 높이 1 600 px = 9 144 000 EMU @ 160 dpi. 변위는 원점 차
         // −9 144 000 에 0.5 inch(457 200) 아래를 더한 −8 686 800 → 2 쪽 원점 + (−1 520 px) = y 80 → 레이어 이동 (0, 80).
         val t = bundleLayerTranslationPx(
-            PointEMU(0L, -8_686_800L), ownerOrigin = PointPx(20f, 1_600f), sourceOrigin = PointPx(20f, 0f), dpi = 160f
+            PointEMU(Emu(0L), Emu(-8_686_800L)), ownerOrigin = PointPx(Px(20f), Px(1_600f)), sourceOrigin = PointPx(Px(20f), Px(0f)), dpi = 160f
         )
 
-        assertThat(t.x).isWithin(0.01f).of(0f)
-        assertThat(t.y).isWithin(0.01f).of(80f)
+        assertThat(t.x.value).isWithin(0.01f).of(0f)
+        assertThat(t.y.value).isWithin(0.01f).of(80f)
     }
 
     @Test
     fun `dash chrome stays fixed in screen dp across zoom`() {
         // density 2 → 1.5 dp = 3 px, 6 dp = 12 px, 4 dp = 8 px; 배율 2 로 역보정 → 1.5 · 6 · 4 content px.
-        assertThat(lassoDashChrome(Density(2f), scale = 2f)).isEqualTo(LassoDashChrome(1.5f, 6f, 4f))
+        assertThat(lassoDashChrome(Density(2f), scale = 2f)).isEqualTo(LassoDashChrome(Px(1.5f), Px(6f), Px(4f)))
         // 배율 1 → 3 · 12 · 8.
-        assertThat(lassoDashChrome(Density(2f), scale = 1f)).isEqualTo(LassoDashChrome(3f, 12f, 8f))
+        assertThat(lassoDashChrome(Density(2f), scale = 1f)).isEqualTo(LassoDashChrome(Px(3f), Px(12f), Px(8f)))
     }
 }

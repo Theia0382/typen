@@ -8,7 +8,8 @@ import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.FontFamily
 import com.starpiece.typen.document.TextFormat
 import android.graphics.Typeface
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Pt
+import com.starpiece.typen.document.Px
 import io.mockk.every
 import io.mockk.mockk
 import org.junit.Assert.assertTrue
@@ -51,7 +52,7 @@ class PaintPoolPerformanceTest : BaseTest() {
             every { resolve(any(), bold = true) } returns Typeface.DEFAULT_BOLD
         }
         val screenDensity = 1.0f
-        val dpi = CoordinateSystem.DEFAULT_DPI * screenDensity
+        val dpi = Px.DEFAULT_DPI * screenDensity
         paintPool = PaintPool(PaintPoolRole.RASTER, dpi, fontResolver)
     }
 
@@ -341,8 +342,8 @@ class PaintPoolPerformanceTest : BaseTest() {
 
         // 폰트 크기
         val fontSizeInPoints = format.fontSize / 2.0f
-        val dpi = CoordinateSystem.DEFAULT_DPI
-        paint.textSize = fontSizeInPoints * (dpi / CoordinateSystem.POINTS_PER_INCH)
+        val dpi = Px.DEFAULT_DPI
+        paint.textSize = fontSizeInPoints * (dpi / Pt.PER_INCH)
 
         // 색상
         paint.color = format.color

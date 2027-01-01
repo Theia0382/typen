@@ -1,9 +1,7 @@
-package com.starpiece.typen.document.model.domain.geometry
+package com.starpiece.typen.document.model
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.ElementId
-import com.starpiece.typen.document.model.ImageElement
-import com.starpiece.typen.document.model.ShapeElement
-import com.starpiece.typen.document.model.StrokeElement
 import com.starpiece.typen.document.PenType
 import com.starpiece.typen.document.ShapeGeometry
 import com.starpiece.typen.document.ShapeStyle
@@ -38,7 +36,7 @@ import com.starpiece.typen.document.RectEMU
  */
 class ElementDisplayBoundsTest {
 
-    private val bounds = RectEMU(left = 1_000_000, top = 2_000_000, right = 3_000_000, bottom = 5_000_000)
+    private val bounds = RectEMU(left = Emu(1_000_000), top = Emu(2_000_000), right = Emu(3_000_000), bottom = Emu(5_000_000))
 
     // ========================================================================
     // transformedAabb — 4 leg
@@ -53,11 +51,11 @@ class ElementDisplayBoundsTest {
 
     @Test
     fun `transformedAabb 이동 — bounds 가 이동량만큼 평행이동`() {
-        val transform = ElementTransform(offsetX = 700_000, offsetY = -300_000)
+        val transform = ElementTransform(offsetX = Emu(700_000), offsetY = Emu(-300_000))
 
         val aabb = transform.transformedAabb(bounds)
 
-        assertEquals(RectEMU(left = 1_700_000, top = 1_700_000, right = 3_700_000, bottom = 4_700_000), aabb)
+        assertEquals(RectEMU(left = Emu(1_700_000), top = Emu(1_700_000), right = Emu(3_700_000), bottom = Emu(4_700_000)), aabb)
     }
 
     @Test
@@ -78,7 +76,7 @@ class ElementDisplayBoundsTest {
         // 이상값: centerX=2_000_000 / centerY=3_500_000 를 중심으로 반너비 <-> 반높이가 교환된다
         // (반너비 1_000_000 -> 반높이가 되고, 반높이 1_500_000 -> 반너비가 된다).
         assertRectEmuWithinTolerance(
-            RectEMU(left = 500_000, top = 2_500_000, right = 3_500_000, bottom = 4_500_000),
+            RectEMU(left = Emu(500_000), top = Emu(2_500_000), right = Emu(3_500_000), bottom = Emu(4_500_000)),
             aabb
         )
     }
@@ -93,10 +91,10 @@ class ElementDisplayBoundsTest {
 
         assertEquals(
             listOf(
-                PointEMU(1_000_000, 2_000_000), // topLeft
-                PointEMU(3_000_000, 2_000_000), // topRight
-                PointEMU(3_000_000, 5_000_000), // bottomRight
-                PointEMU(1_000_000, 5_000_000)  // bottomLeft
+                PointEMU(Emu(1_000_000), Emu(2_000_000)), // topLeft
+                PointEMU(Emu(3_000_000), Emu(2_000_000)), // topRight
+                PointEMU(Emu(3_000_000), Emu(5_000_000)), // bottomRight
+                PointEMU(Emu(1_000_000), Emu(5_000_000))  // bottomLeft
             ),
             corners
         )
@@ -109,10 +107,10 @@ class ElementDisplayBoundsTest {
         val corners = transform.transformedCorners(bounds)
 
         val expected = listOf(
-            PointEMU(3_500_000, 2_500_000), // topLeft 회전 결과
-            PointEMU(3_500_000, 4_500_000), // topRight 회전 결과
-            PointEMU(500_000, 4_500_000),   // bottomRight 회전 결과
-            PointEMU(500_000, 2_500_000)    // bottomLeft 회전 결과
+            PointEMU(Emu(3_500_000), Emu(2_500_000)), // topLeft 회전 결과
+            PointEMU(Emu(3_500_000), Emu(4_500_000)), // topRight 회전 결과
+            PointEMU(Emu(500_000), Emu(4_500_000)),   // bottomRight 회전 결과
+            PointEMU(Emu(500_000), Emu(2_500_000))    // bottomLeft 회전 결과
         )
         assertEquals(expected.size, corners.size)
         expected.zip(corners).forEach { (e, a) -> assertPointEmuWithinTolerance(e, a) }
@@ -139,7 +137,7 @@ class ElementDisplayBoundsTest {
 
     @Test
     fun `displayBoundsEmu ShapeElement — transform 이동이 표시 rect 에 반영`() {
-        val transform = ElementTransform(offsetX = 500_000, offsetY = -200_000)
+        val transform = ElementTransform(offsetX = Emu(500_000), offsetY = Emu(-200_000))
         val shape = ShapeElement(
             id = ElementId.generate(),
             bounds = bounds,
@@ -157,7 +155,7 @@ class ElementDisplayBoundsTest {
 
         val display = shape.displayBoundsEmu()
 
-        assertEquals(RectEMU(left = 1_500_000, top = 1_800_000, right = 3_500_000, bottom = 4_800_000), display)
+        assertEquals(RectEMU(left = Emu(1_500_000), top = Emu(1_800_000), right = Emu(3_500_000), bottom = Emu(4_800_000)), display)
     }
 
     @Test
@@ -175,15 +173,15 @@ class ElementDisplayBoundsTest {
         val display = image.displayBoundsEmu()
 
         assertRectEmuWithinTolerance(
-            RectEMU(left = 500_000, top = 2_500_000, right = 3_500_000, bottom = 4_500_000),
+            RectEMU(left = Emu(500_000), top = Emu(2_500_000), right = Emu(3_500_000), bottom = Emu(4_500_000)),
             display
         )
     }
 
     /** [ElementTransform.apply] 의 Double 경유 회전 절단(±1 EMU, 사전 규정)을 흡수하는 근접 비교. */
     private fun assertPointEmuWithinTolerance(expected: PointEMU, actual: PointEMU, toleranceEmu: Long = 1L) {
-        val dx = abs(expected.x - actual.x)
-        val dy = abs(expected.y - actual.y)
+        val dx = abs((expected.x - actual.x).value)
+        val dy = abs((expected.y - actual.y).value)
         assertTrue(
             "expected=$expected actual=$actual (허용 오차 ${toleranceEmu}EMU 초과)",
             dx <= toleranceEmu && dy <= toleranceEmu
@@ -194,10 +192,10 @@ class ElementDisplayBoundsTest {
     private fun assertRectEmuWithinTolerance(expected: RectEMU, actual: RectEMU, toleranceEmu: Long = 1L) {
         assertTrue(
             "expected=$expected actual=$actual (허용 오차 ${toleranceEmu}EMU 초과)",
-            abs(expected.left - actual.left) <= toleranceEmu &&
-                abs(expected.top - actual.top) <= toleranceEmu &&
-                abs(expected.right - actual.right) <= toleranceEmu &&
-                abs(expected.bottom - actual.bottom) <= toleranceEmu
+            abs((expected.left - actual.left).value) <= toleranceEmu &&
+                abs((expected.top - actual.top).value) <= toleranceEmu &&
+                abs((expected.right - actual.right).value) <= toleranceEmu &&
+                abs((expected.bottom - actual.bottom).value) <= toleranceEmu
         )
     }
 }

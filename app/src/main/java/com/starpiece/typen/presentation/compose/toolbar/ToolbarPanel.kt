@@ -38,6 +38,7 @@ import com.starpiece.typen.platform.logging.android.AndroidLogger
 import com.starpiece.typen.presentation.input.InputMode
 import com.starpiece.typen.application.viewstate.FormattingViewState
 import com.starpiece.typen.application.viewmodel.element.LassoKind
+import com.starpiece.typen.document.Pt
 
 private const val TAG = "ToolbarPanel"
 
@@ -148,7 +149,7 @@ fun ToolbarPanel(
     currentInputMode: InputMode,
     currentPenConfig: PenConfig,
     onFormatToggled: (TextFormatToggle, Boolean) -> Unit,
-    onFontSizeChanged: (Float) -> Unit,
+    onFontSizeChanged: (Pt) -> Unit,
     onAlignmentChanged: (TextAlignment) -> Unit,
     onLineSpacingChanged: (Float) -> Unit,
     onColorSelected: (Int) -> Unit,

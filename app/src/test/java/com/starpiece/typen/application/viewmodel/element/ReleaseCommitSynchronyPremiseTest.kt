@@ -39,6 +39,7 @@ import com.starpiece.typen.document.model.domain.testing.TestImageLodEncoder
 import com.starpiece.typen.document.layout.domain.DefaultElementPagePlacement
 import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
 import com.starpiece.typen.document.layout.domain.crop.DefaultImageCropGeometry
+import com.starpiece.typen.document.Emu
 
 /**
  * element release 커밋이 호출자 반환 전에 이미 반영돼 있다는 전제를 실 main 루퍼에서 고정한다.
@@ -140,20 +141,20 @@ class ReleaseCommitSynchronyPremiseTest : BaseTest() {
         val built = EditorEngineFixtures.singleParagraphDocument("")
         // 벽과 무관한 동기성 검증 — 기본 fixture (300, 100) 은 잉크(기본 2pt 돌출 12,700)가 위쪽 벽 밖이라
         // 놓는 순간 평행 이동이 끼어든다. 잉크가 페이지 안에 들도록 모서리에서 띄운다.
-        val shape = EditorEngineFixtures.newShapeOverlay(bounds = RectEMU(left = 1_000_000, top = 1_000_000, right = 1_000_200, bottom = 1_000_200))
+        val shape = EditorEngineFixtures.newShapeOverlay(bounds = RectEMU(left = Emu(1_000_000), top = Emu(1_000_000), right = Emu(1_000_200), bottom = Emu(1_000_200)))
         buildPipeline(documentWithOverlayOnFirstPage(built, shape))
 
         shapeViewModel.transformController.select(shape.id)
         shapeViewModel.transformController.beginTransform()
-        shapeViewModel.transformController.move(457_200L, 0L)
+        shapeViewModel.transformController.move(Emu(457_200L), Emu(0L))
         assertThat(editorViewModel.documentVersion.value).isEqualTo(0L)
         shapeViewModel.transformController.finishTransform()
 
         assertThat(editorViewModel.documentVersion.value).isEqualTo(1L)
         val committedPage = editorViewModel.document.value.pages.first() as PermanentPage
         val committedShape = committedPage.overlays.single() as ShapeElement
-        assertThat(committedShape.transform.offsetX).isEqualTo(457_200L)
-        assertThat(committedShape.transform.offsetY).isEqualTo(0L)
+        assertThat(committedShape.transform.offsetX.value).isEqualTo(457_200L)
+        assertThat(committedShape.transform.offsetY.value).isEqualTo(0L)
         assertThat(committedShape).isSameInstanceAs(shapeViewModel.selectedShapeElement.value)
         assertThat(shapeViewModel.shapeMode.value).isEqualTo(ElementTransformMode.SELECTED)
     }
@@ -175,8 +176,8 @@ class ReleaseCommitSynchronyPremiseTest : BaseTest() {
 
         shapeViewModel.transformController.select(shape.id)
         shapeViewModel.transformController.beginTransform()
-        shapeViewModel.transformController.move(0L, 500_000L)
-        shapeViewModel.transformController.rebaseOwner(pageBId, 0L, 500_000L)
+        shapeViewModel.transformController.move(Emu(0L), Emu(500_000L))
+        shapeViewModel.transformController.rebaseOwner(pageBId, Emu(0L), Emu(500_000L))
         assertThat(editorViewModel.documentVersion.value).isEqualTo(0L)
         shapeViewModel.transformController.finishTransform()
 
@@ -208,7 +209,7 @@ class ReleaseCommitSynchronyPremiseTest : BaseTest() {
         imageViewModel.transformController.crop(
             HandlePosition.CROP_MIDDLE_RIGHT,
             grab = PointEMU(x = image.bounds.right, y = midY),
-            cur = PointEMU(x = image.bounds.right - 50L, y = midY)
+            cur = PointEMU(x = image.bounds.right - Emu(50L), y = midY)
         )
         assertThat(editorViewModel.documentVersion.value).isEqualTo(0L)
         imageViewModel.commitImageCrop()
@@ -236,7 +237,7 @@ class ReleaseCommitSynchronyPremiseTest : BaseTest() {
         shapeViewModel.transformController.select(shape.id)
         val grabTimeInstance = shapeViewModel.selectedShapeElement.value
         shapeViewModel.transformController.beginTransform()
-        shapeViewModel.transformController.move(457_200L, 0L)
+        shapeViewModel.transformController.move(Emu(457_200L), Emu(0L))
         shapeViewModel.transformController.cancelTransform()
 
         assertThat(editorViewModel.documentVersion.value).isEqualTo(0L)
@@ -268,7 +269,7 @@ class ReleaseCommitSynchronyPremiseTest : BaseTest() {
 
             shapeViewModel.transformController.select(shape.id)
             shapeViewModel.transformController.beginTransform()
-            shapeViewModel.transformController.move(457_200L, 0L)
+            shapeViewModel.transformController.move(Emu(457_200L), Emu(0L))
             shapeViewModel.transformController.finishTransform()
 
             assertThat(editorViewModel.documentVersion.value).isEqualTo(0L)

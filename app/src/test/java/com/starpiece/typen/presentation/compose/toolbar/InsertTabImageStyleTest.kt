@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.toolbar
 
+import com.starpiece.typen.document.Pt
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -85,7 +86,7 @@ class InsertTabImageStyleTest : BaseTest() {
     private val borderedBase = ImageStyle(
         border = LineStyle(
             color = 0xFFD32F2F.toInt(),
-            width = 3f,
+            width = Pt(3f),
             dashPattern = LineDash.DASH,
             capStyle = LineCap.ROUND,
             joinStyle = LineJoin.ROUND
@@ -97,7 +98,7 @@ class InsertTabImageStyleTest : BaseTest() {
     private val switchedBase = ImageStyle(
         border = LineStyle(
             color = 0xFF1976D2.toInt(),
-            width = 5f,
+            width = Pt(5f),
             dashPattern = LineDash.SOLID,
             capStyle = LineCap.ROUND,
             joinStyle = LineJoin.ROUND
@@ -224,7 +225,7 @@ class InsertTabImageStyleTest : BaseTest() {
         val expected = ImageStyle(
             border = LineStyle(
                 color = 0xFF000000.toInt(),
-                width = 2f,
+                width = Pt(2f),
                 dashPattern = LineDash.SOLID,
                 capStyle = LineCap.ROUND,
                 joinStyle = LineJoin.ROUND
@@ -271,7 +272,7 @@ class InsertTabImageStyleTest : BaseTest() {
         val expected = ImageStyle(
             border = LineStyle(
                 color = 0xFFD32F2F.toInt(),
-                width = 3f,
+                width = Pt(3f),
                 dashPattern = LineDash.DASH,
                 capStyle = LineCap.ROUND,
                 joinStyle = LineJoin.ROUND
@@ -312,7 +313,7 @@ class InsertTabImageStyleTest : BaseTest() {
         val expected = ImageStyle(
             border = LineStyle(
                 color = 0xFFD32F2F.toInt(),
-                width = 10f,
+                width = Pt(10f),
                 dashPattern = LineDash.DASH,
                 capStyle = LineCap.ROUND,
                 joinStyle = LineJoin.ROUND
@@ -443,7 +444,7 @@ class InsertTabImageStyleTest : BaseTest() {
         val expected = ImageStyle(
             border = LineStyle(
                 color = 0xFF1976D2.toInt(),
-                width = 3f,
+                width = Pt(3f),
                 dashPattern = LineDash.DASH,
                 capStyle = LineCap.ROUND,
                 joinStyle = LineJoin.ROUND
@@ -469,7 +470,7 @@ class InsertTabImageStyleTest : BaseTest() {
         val expected = ImageStyle(
             border = LineStyle(
                 color = 0xFFD32F2F.toInt(),
-                width = 3f,
+                width = Pt(3f),
                 dashPattern = LineDash.DOT,
                 capStyle = LineCap.ROUND,
                 joinStyle = LineJoin.ROUND

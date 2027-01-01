@@ -326,6 +326,9 @@ dependencies {
     testImplementation(libs.asm)
     testImplementation(libs.kotlin.metadata.jvm)
 
+    // 길이 단위를 섞은 견본이 컴파일되지 않는지 — 견본을 실제로 컴파일해 본다
+    testImplementation(libs.kotlin.compiler.embeddable)
+
     // Assertion Libraries
     testImplementation(libs.truth)
     testImplementation(testFixtures(project(":source-gate"))) // stripKotlinComments · kotlinCodeOnly

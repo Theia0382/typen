@@ -1,5 +1,7 @@
 package com.starpiece.typen.document.storage.adapter.typen.session
 
+import com.starpiece.typen.document.Emu
+import com.starpiece.typen.document.Pt
 import com.starpiece.typen.document.ImageLod
 import com.starpiece.typen.document.MediaBodyKey
 import com.starpiece.typen.document.StrokeBody
@@ -111,10 +113,10 @@ internal class SessionFixture(
             val strokeA = keys.stroke("stroke-a")
             val strokeB = keys.stroke("stroke-b")
             val media = keys.media("media/img-one.png")
-            val bodyA = StrokeBody(listOf(StrokePoint(0, 0, 0.5f, 10), StrokePoint(30, 40, 0.75f, 18)))
-            val bodyB = StrokeBody(listOf(StrokePoint(5, 5, 0.25f, 20), StrokePoint(-7, 9, 1.0f, 28)))
+            val bodyA = StrokeBody(listOf(StrokePoint(Emu(0), Emu(0), 0.5f, 10), StrokePoint(Emu(30), Emu(40), 0.75f, 18)))
+            val bodyB = StrokeBody(listOf(StrokePoint(Emu(5), Emu(5), 0.25f, 20), StrokePoint(Emu(-7), Emu(9), 1.0f, 28)))
             val strokeA2 = if (twoStrokesOnA) keys.stroke("stroke-a2") else null
-            val bodyA2 = if (twoStrokesOnA) StrokeBody(listOf(StrokePoint(3, 1, 0.5f, 30), StrokePoint(8, 2, 0.5f, 38))) else null
+            val bodyA2 = if (twoStrokesOnA) StrokeBody(listOf(StrokePoint(Emu(3), Emu(1), 0.5f, 30), StrokePoint(Emu(8), Emu(2), 0.5f, 38))) else null
             val overlaysA = listOfNotNull(
                 stroke("sa", strokeA, bodyA),
                 strokeA2?.let { stroke("sa2", it, bodyA2!!) },
@@ -137,18 +139,18 @@ internal class SessionFixture(
 
         private fun stroke(id: String, key: StrokeBodyKey, body: StrokeBody) = StrokeElement(
             id = ElementId(id),
-            bounds = RectEMU(0, 0, 100, 100),
+            bounds = RectEMU(Emu(0), Emu(0), Emu(100), Emu(100)),
             zOrder = 0,
             penType = PenType.PEN,
             color = 0,
-            baseWidth = 2f,
+            baseWidth = Pt(2f),
             body = key,
             lod = ArrayStrokeLod.of(body),
         )
 
         private fun image(id: String, key: MediaBodyKey) = ImageElement(
             id = ElementId(id),
-            bounds = RectEMU(0, 0, 100, 100),
+            bounds = RectEMU(Emu(0), Emu(0), Emu(100), Emu(100)),
             zOrder = 1,
             body = key,
             mimeType = "image/png",

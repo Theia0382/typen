@@ -1,5 +1,6 @@
 package com.starpiece.typen.document.model.domain.fragment
 
+import com.starpiece.typen.document.Emu
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.FormulaDiagnostic
 import com.starpiece.typen.document.FormulaDisplay
@@ -109,9 +110,9 @@ class FlowFragmentLayoutFillTest {
 
     private companion object {
         fun layout(source: String, display: FormulaDisplay, size: Int, fontDigest: String) = FormulaLayout(
-            advance = 1_000,
-            ascent = 500,
-            descent = 100,
+            advance = Emu(1_000),
+            ascent = Emu(500),
+            descent = Emu(100),
             items = emptyList(),
             key = FormulaLayoutKey(FormulaPiece.sourceDigest(source), display, size, fontDigest, "typst 0.15.1"),
         )

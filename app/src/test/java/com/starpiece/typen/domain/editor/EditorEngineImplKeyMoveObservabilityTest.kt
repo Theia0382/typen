@@ -1,5 +1,6 @@
 package com.starpiece.typen.domain.editor
 
+import com.starpiece.typen.document.Emu
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.model.Document
@@ -42,8 +43,8 @@ import com.starpiece.typen.platform.logging.api.NoOpLogger
 class EditorEngineImplKeyMoveObservabilityTest {
 
     private fun zeroMarginSettings(heightEmu: Long = 400_000L, widthEmu: Long = 400_000L): PageSettings = PageSettings(
-        pageSize = PageSize(widthEmu = widthEmu, heightEmu = heightEmu),
-        margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+        pageSize = PageSize(widthEmu = Emu(widthEmu), heightEmu = Emu(heightEmu)),
+        margins = PageMargins(top = Emu(0L), right = Emu(0L), bottom = Emu(0L), left = Emu(0L))
     )
 
     /** "ABCDEFGHIJK"(11자) 를 4/4/3 3-line 으로 나눈 단일 문단 단일 페이지 문서. */
@@ -217,7 +218,7 @@ class EditorEngineImplKeyMoveObservabilityTest {
 
         val hitLogger = RecordingLogger()
         val hitEngine = EditorEngineImpl(layoutEngine = layoutEngine, logger = hitLogger, pageTranslation = DefaultElementPageTranslation())
-        val hitPoint = PointEMU(x = 1_000L, y = 10_000L)
+        val hitPoint = PointEMU(x = Emu(1_000L), y = Emu(10_000L))
         val startCursor = Cursor(para.id, 0)
         val hitCursor = hitEngine.execute(
             document,
@@ -234,7 +235,7 @@ class EditorEngineImplKeyMoveObservabilityTest {
 
         val missLogger = RecordingLogger()
         val missEngine = EditorEngineImpl(layoutEngine = layoutEngine, logger = missLogger, pageTranslation = DefaultElementPageTranslation())
-        val missPoint = PointEMU(x = 500_000L, y = 10_000L)
+        val missPoint = PointEMU(x = Emu(500_000L), y = Emu(10_000L))
         val miss = missEngine.execute(
             document,
             startCursor,

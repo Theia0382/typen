@@ -2,6 +2,7 @@ package com.starpiece.typen.domain.editor.engine
 
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.OverlayReorder
 import com.starpiece.typen.document.FormulaDisplay
 import com.starpiece.typen.document.FlowFragment
@@ -47,7 +48,7 @@ class CommandTraitsTest {
     private data class Row(val command: EditorCommand, val plan: Plan, val recordsUndo: Boolean, val bufferable: Boolean)
 
     private val pageId = PageId.generate()
-    private val point = PointEMU(0, 0)
+    private val point = PointEMU(Emu(0), Emu(0))
     private val element = EditorEngineFixtures.newShapeOverlay()
     private val snapshotBuilder = EditorEngineFixtures.singleParagraphDocument("A")
     private val snapshotCursor = EditorEngineFixtures.cursorAt(snapshotBuilder, 0, 0)

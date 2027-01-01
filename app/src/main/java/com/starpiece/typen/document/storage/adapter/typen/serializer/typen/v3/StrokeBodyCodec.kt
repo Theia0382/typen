@@ -1,5 +1,6 @@
 package com.starpiece.typen.document.storage.adapter.typen.serializer.typen.v3
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.StrokeBody
 import com.starpiece.typen.document.StrokePoint
 import java.io.ByteArrayOutputStream
@@ -25,16 +26,16 @@ internal class StrokeBodyCodec(private val varInt: VarInt) {
         var previousY = 0L
         var previousT = 0L
         for (point in points) {
-            varInt.writeSigned(out, point.x - previousX)
-            varInt.writeSigned(out, point.y - previousY)
+            varInt.writeSigned(out, point.x.value - previousX)
+            varInt.writeSigned(out, point.y.value - previousY)
             val bits = point.pressure.toRawBits()
             out.write(bits ushr 24)
             out.write(bits ushr 16)
             out.write(bits ushr 8)
             out.write(bits)
             varInt.writeSigned(out, point.timestamp - previousT)
-            previousX = point.x
-            previousY = point.y
+            previousX = point.x.value
+            previousY = point.y.value
             previousT = point.timestamp
         }
         return out.toByteArray()
@@ -57,7 +58,7 @@ internal class StrokeBodyCodec(private val varInt: VarInt) {
             y += reader.readSigned()
             val pressure = Float.fromBits(reader.readInt32())
             t += reader.readSigned()
-            points += StrokePoint(x = x, y = y, pressure = pressure, timestamp = t)
+            points += StrokePoint(x = Emu(x), y = Emu(y), pressure = pressure, timestamp = t)
         }
         if (!reader.atEnd) reader.corrupted("획 원본 레코드 끝에 남는 바이트가 있습니다")
         return StrokeBody(points)

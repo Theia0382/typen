@@ -15,6 +15,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import kotlin.math.abs
+import com.starpiece.typen.document.Emu
+import com.starpiece.typen.document.Px
 
 /**
  * [HandleRenderer] 단위 테스트.
@@ -40,17 +42,17 @@ import kotlin.math.abs
 @Config(manifest = Config.NONE)
 class HandleRendererTest : BaseTest() {
 
-    private val bounds = RectEMU(0L, 0L, 1_000_000L, 800_000L)
+    private val bounds = RectEMU(Emu(0L), Emu(0L), Emu(1_000_000L), Emu(800_000L))
     private val dpi = 160f
 
     /** 구 하드코딩 상수(HANDLE_RADIUS_PX=8 / HANDLE_STROKE_WIDTH_PX=2 / BOUNDS_BORDER_STROKE_WIDTH_PX=1.5)
      * 와 동값인 chrome — 이 값 자체가 검증 대상이 아닌 leg([renderHandles_drawsBoundsBorder_once] 등)
      * 는 회전 오프셋도 구 상수(180,000 EMU)와 동값으로 둔다. */
     private val legacyChrome = ResolvedHandleChrome(
-        handleRadiusPx = 8f,
-        handleStrokeWidthPx = 2f,
-        boundsBorderStrokeWidthPx = 1.5f,
-        rotationHandleOffsetEmu = 180_000L
+        handleRadiusPx = Px(8f),
+        handleStrokeWidthPx = Px(2f),
+        boundsBorderStrokeWidthPx = Px(1.5f),
+        rotationHandleOffsetEmu = Emu(180_000L)
     )
 
     /**
@@ -129,17 +131,17 @@ class HandleRendererTest : BaseTest() {
      *
      * 리터럴은 production 어느 상수와도 다른 값(반지름 3.5 / 오프셋 268,605 EMU)이라, 본문이 주입을
      * 무시하고 구 하드코딩 상수를 계속 쓰면 실패한다. `268,605 = 5,715 × 47` 이라 dpi 160 에서
-     * 회전 핸들 중심 y 가 정확히 `-47.0f` 로 변환된다(`emuToPixel = emu × dpi / 914,400`).
+     * 회전 핸들 중심 y 가 정확히 `-47.0f` 로 변환된다(`Emu.toPx` = emu × dpi / 914,400).
      */
     @Test
     fun renderHandles_injectedChrome_appliesRadiusAndRotationOffset() {
         val canvas = mockk<Canvas>(relaxed = true)
         val renderer = HandleRenderer()
         val chrome = ResolvedHandleChrome(
-            handleRadiusPx = 3.5f,
-            handleStrokeWidthPx = 0.5f,
-            boundsBorderStrokeWidthPx = 0.25f,
-            rotationHandleOffsetEmu = 268_605L
+            handleRadiusPx = Px(3.5f),
+            handleStrokeWidthPx = Px(0.5f),
+            boundsBorderStrokeWidthPx = Px(0.25f),
+            rotationHandleOffsetEmu = Emu(268_605L)
         )
 
         renderer.renderHandles(canvas, bounds, ElementTransform.IDENTITY, dpi, chrome, includeEdgeMidpoints = true)
@@ -172,10 +174,10 @@ class HandleRendererTest : BaseTest() {
         val canvas = mockk<Canvas>(relaxed = true)
         val renderer = HandleRenderer()
         val chrome = ResolvedHandleChrome(
-            handleRadiusPx = 3.5f,
-            handleStrokeWidthPx = 0.5f,
-            boundsBorderStrokeWidthPx = 0.25f,
-            rotationHandleOffsetEmu = 268_605L
+            handleRadiusPx = Px(3.5f),
+            handleStrokeWidthPx = Px(0.5f),
+            boundsBorderStrokeWidthPx = Px(0.25f),
+            rotationHandleOffsetEmu = Emu(268_605L)
         )
 
         renderer.renderHandles(canvas, bounds, ElementTransform.IDENTITY, dpi, chrome, includeEdgeMidpoints = true)

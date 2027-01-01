@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens.input
 
+import com.starpiece.typen.document.Emu
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.DocumentId
@@ -16,6 +17,7 @@ import com.starpiece.typen.core.rendering.ViewportManagerImpl
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.document.PointEMU
 import org.junit.Test
+import com.starpiece.typen.document.Px
 
 /**
  * [ScreenPageMapping] 이 문서 · 배율 · pivot 을 변환마다 제자리에 넘기는지 잰다. pivot X 와 Y 는 같은 `() -> Float` 라 맞바꿔도
@@ -31,7 +33,7 @@ class ScreenPageMappingTest : BaseTest() {
     private val first = PageId.generate()
     private val second = PageId.generate()
     private val document = documentOf(listOf(first, second))
-    private val screen = PointPx(100f, 50f)
+    private val screen = PointPx(Px(100f), Px(50f))
 
     private var current = document
     private var transform = TransformState(scale = 2f)
@@ -39,8 +41,8 @@ class ScreenPageMappingTest : BaseTest() {
         documentProvider = { current },
         resolver = ViewportManagerImpl(PageFlowAxis.VERTICAL),
         transformStateProvider = { transform },
-        originXProvider = { 300f },
-        originYProvider = { 100f },
+        originXProvider = { Px(300f) },
+        originYProvider = { Px(100f) },
         dpi = 72f
     )
 
@@ -56,26 +58,26 @@ class ScreenPageMappingTest : BaseTest() {
 
     @Test
     fun `페이지 점을 화면과 문서 전체 좌표로 옮긴다`() {
-        val px = mapping.screenPxOf(first, PointEMU(2_540_000L, 952_500L))!!
-        assertThat(px.x).isWithin(0.01f).of(100f)
-        assertThat(px.y).isWithin(0.01f).of(50f)
-        assertNear(mapping.contentGlobalOf(second, PointEMU(10L, 20L)), 10L, 7_614_020L)
+        val px = mapping.screenPxOf(first, PointEMU(Emu(2_540_000L), Emu(952_500L)))!!
+        assertThat(px.x.value).isWithin(0.01f).of(100f)
+        assertThat(px.y.value).isWithin(0.01f).of(50f)
+        assertNear(mapping.contentGlobalOf(second, PointEMU(Emu(10L), Emu(20L))), 10L, 7_614_020L)
         assertNear(mapping.originDelta(first, second)!!, 0L, -7_614_000L)
         assertNear(mapping.originDelta(second, first)!!, 0L, 7_614_000L)
     }
 
     @Test
     fun `문서 전체 좌표의 점이 놓인 페이지는 확대 · 이동과 무관하다`() {
-        assertThat(mapping.pageBandOf(PointEMU(2_540_000L, 952_500L))).isEqualTo(first)
-        assertThat(mapping.pageBandOf(PointEMU(2_540_000L, 8_000_000L))).isEqualTo(second)
+        assertThat(mapping.pageBandOf(PointEMU(Emu(2_540_000L), Emu(952_500L)))).isEqualTo(first)
+        assertThat(mapping.pageBandOf(PointEMU(Emu(2_540_000L), Emu(8_000_000L)))).isEqualTo(second)
         // 문서 끝 아래 — 가까운 끝 페이지.
-        assertThat(mapping.pageBandOf(PointEMU(2_540_000L, 90_000_000L))).isEqualTo(second)
+        assertThat(mapping.pageBandOf(PointEMU(Emu(2_540_000L), Emu(90_000_000L)))).isEqualTo(second)
     }
 
     @Test
     fun `페이지 옆 회색은 밖이고 페이지 안은 밖이 아니다`() {
         // 화면 x 560 → content (560 + 300) ÷ 2 = 430 px. 페이지 폭 419.53 px 밖이다.
-        val gray = PointPx(560f, 50f)
+        val gray = PointPx(Px(560f), Px(50f))
         assertThat(mapping.isOutsidePageRect(gray, mapping.pageLocalAt(gray)!!)).isTrue()
         assertThat(mapping.isOutsidePageRect(screen, mapping.pageLocalAt(screen)!!)).isFalse()
     }
@@ -83,9 +85,9 @@ class ScreenPageMappingTest : BaseTest() {
     @Test
     fun `화면 길이는 부를 때의 배율로 환산한다`() {
         // 24 px ÷ 2 = 12 px = 152,400 EMU, 배율 1 이면 304,800 EMU.
-        assertThat(mapping.lengthToEmu(24f)).isEqualTo(152_400L)
+        assertThat(mapping.lengthToEmu(Px(24f))).isEqualTo(Emu(152_400L))
         transform = TransformState(scale = 1f)
-        assertThat(mapping.lengthToEmu(24f)).isEqualTo(304_800L)
+        assertThat(mapping.lengthToEmu(Px(24f))).isEqualTo(Emu(304_800L))
     }
 
     @Test
@@ -105,8 +107,8 @@ class ScreenPageMappingTest : BaseTest() {
     }
 
     private fun assertNear(actual: PointEMU, x: Long, y: Long) {
-        assertThat(actual.x).isIn(x - 1..x + 1)
-        assertThat(actual.y).isIn(y - 1..y + 1)
+        assertThat(actual.x.value).isIn(x - 1..x + 1)
+        assertThat(actual.y.value).isIn(y - 1..y + 1)
     }
 
     private fun documentOf(ids: List<PageId>): Document {
@@ -114,7 +116,7 @@ class ScreenPageMappingTest : BaseTest() {
         val pages = ids.map<PageId, Page> { id ->
             PermanentPage(
                 id = id,
-                pageSettings = PageSettings(pageSize = PageSize.A5, margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)),
+                pageSettings = PageSettings(pageSize = PageSize.A5, margins = PageMargins(top = Emu(0L), right = Emu(0L), bottom = Emu(0L), left = Emu(0L))),
                 overlays = emptyList(),
                 flow = flow,
                 ephemeralPageIds = emptyList()

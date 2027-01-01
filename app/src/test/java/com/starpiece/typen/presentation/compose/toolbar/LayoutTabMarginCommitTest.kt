@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.toolbar
 
+import com.starpiece.typen.document.Emu
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -135,7 +136,7 @@ class LayoutTabMarginCommitTest : BaseTest() {
     fun `W6 second field commit must include the first field change across a stale-upstream window`() {
         val recorded = mutableListOf<PageMargins>()
         val seed = PageSettings(
-            margins = PageMargins(left = 1_440_000L, top = 1_440_000L, right = 1_440_000L, bottom = 1_440_000L)
+            margins = PageMargins(left = Emu(1_440_000L), top = Emu(1_440_000L), right = Emu(1_440_000L), bottom = Emu(1_440_000L))
         )
         hostWithoutFeedback(seed) { recorded += it }
 
@@ -160,7 +161,7 @@ class LayoutTabMarginCommitTest : BaseTest() {
         )
             .that(recorded.last())
             .isEqualTo(
-                PageMargins(left = 1_980_000L, top = 1_440_000L, right = 2_376_000L, bottom = 1_440_000L)
+                PageMargins(left = Emu(1_980_000L), top = Emu(1_440_000L), right = Emu(2_376_000L), bottom = Emu(1_440_000L))
             )
     }
 
@@ -193,7 +194,7 @@ class LayoutTabMarginCommitTest : BaseTest() {
 
         // 외부 유입 — host 가 방금 commit 한 값과 다른 margins 를 명시적으로 되먹인다
         // (상류 clamp 보정 등을 흉내).
-        val injected = PageMargins(left = 2_000_000L, top = 1_440_000L, right = 1_440_000L, bottom = 1_440_000L)
+        val injected = PageMargins(left = Emu(2_000_000L), top = Emu(1_440_000L), right = Emu(1_440_000L), bottom = Emu(1_440_000L))
         injectSettings(PageSettings(margins = injected))
         composeRule.waitForIdle()
 
@@ -209,7 +210,7 @@ class LayoutTabMarginCommitTest : BaseTest() {
                 "— 상류 변화 keying 이 다음 commit 을 옛 로컬 스냅샷에 가뒀다 — " +
                 "실제=${recorded.last()}"
         )
-            .that(recorded.last().left)
+            .that(recorded.last().left.value)
             .isEqualTo(2_000_000L)
     }
 
@@ -228,7 +229,7 @@ class LayoutTabMarginCommitTest : BaseTest() {
         val recorded = mutableListOf<PageMargins>()
         val seed = PageSettings(
             pageSize = PageSize.A4,
-            margins = PageMargins(left = 600_000L, top = 1_440_000L, right = 1_440_000L, bottom = 1_440_000L)
+            margins = PageMargins(left = Emu(600_000L), top = Emu(1_440_000L), right = Emu(1_440_000L), bottom = Emu(1_440_000L))
         )
         hostWithoutFeedback(seed) { recorded += it }
 
@@ -253,8 +254,8 @@ class LayoutTabMarginCommitTest : BaseTest() {
     fun `T18 mounting a legacy out-of-range document alone dispatches nothing`() {
         val recorded = mutableListOf<PageMargins>()
         val seed = PageSettings(
-            pageSize = PageSize(widthEmu = 7_560_000L, heightEmu = 5_328_000L), // x6legacy — A5 전치
-            margins = PageMargins(left = 1_440_000L, top = 2_663_999L, right = 1_440_000L, bottom = 2_663_999L)
+            pageSize = PageSize(widthEmu = Emu(7_560_000L), heightEmu = Emu(5_328_000L)), // x6legacy — A5 전치
+            margins = PageMargins(left = Emu(1_440_000L), top = Emu(2_663_999L), right = Emu(1_440_000L), bottom = Emu(2_663_999L))
         )
         hostWithoutFeedback(seed) { recorded += it }
 
@@ -302,8 +303,8 @@ class LayoutTabMarginCommitTest : BaseTest() {
     fun `W1 prime typing an equal-value string into a cap-value margin field commits exactly once unchanged`() {
         val recorded = mutableListOf<PageMargins>()
         val seed = PageSettings(
-            pageSize = PageSize(widthEmu = 5_328_000L, heightEmu = 7_560_000L), // A5
-            margins = PageMargins(left = 2_663_999L, top = 1_440_000L, right = 0L, bottom = 1_440_000L)
+            pageSize = PageSize(widthEmu = Emu(5_328_000L), heightEmu = Emu(7_560_000L)), // A5
+            margins = PageMargins(left = Emu(2_663_999L), top = Emu(1_440_000L), right = Emu(0L), bottom = Emu(1_440_000L))
         )
         hostWithoutFeedback(seed) { recorded += it }
 
@@ -338,7 +339,7 @@ class LayoutTabMarginCommitTest : BaseTest() {
     fun `locale fixed formatMm renders a fractional mm margin with a dot decimal separator under GERMANY default locale`() {
         Locale.setDefault(Locale.GERMANY)
         val seed = PageSettings(
-            margins = PageMargins(left = 457_200L, top = 1_440_000L, right = 1_440_000L, bottom = 1_440_000L)
+            margins = PageMargins(left = Emu(457_200L), top = Emu(1_440_000L), right = Emu(1_440_000L), bottom = Emu(1_440_000L))
         )
         hostWithoutFeedback(seed) {}
 
@@ -365,7 +366,7 @@ class LayoutTabMarginCommitTest : BaseTest() {
     fun `field redisplays the committed value after blur when cleared to empty`() {
         val recorded = mutableListOf<PageMargins>()
         val seed = PageSettings(
-            margins = PageMargins(left = 1_440_000L, top = 1_440_000L, right = 1_440_000L, bottom = 1_440_000L)
+            margins = PageMargins(left = Emu(1_440_000L), top = Emu(1_440_000L), right = Emu(1_440_000L), bottom = Emu(1_440_000L))
         )
         hostWithoutFeedback(seed) { recorded += it }
         val mountBaseline = recorded.size
@@ -422,7 +423,7 @@ class LayoutTabMarginCommitTest : BaseTest() {
         // 좌측을 상한(100mm)으로 seed — commit emit 이 상류와 동일해져 실 결선에서 dispatch 가
         //   생략되는(=재키잉 부재) 조건을 모사한다. A4 폭 7,560,000 EMU 기준 100+40mm 는 I-P2 충족.
         val seed = PageSettings(
-            margins = PageMargins(left = 3_600_000L, top = 1_440_000L, right = 1_440_000L, bottom = 1_440_000L)
+            margins = PageMargins(left = Emu(3_600_000L), top = Emu(1_440_000L), right = Emu(1_440_000L), bottom = Emu(1_440_000L))
         )
         hostWithoutFeedback(seed) { recorded += it }
         val mountBaseline = recorded.size
@@ -454,7 +455,7 @@ class LayoutTabMarginCommitTest : BaseTest() {
         assertWithMessage(
             "초과값 commit 이 100mm 상한(3,600,000 EMU)에 포화하지 않았다 — 실제=${afterBlur.last().left}"
         )
-            .that(afterBlur.last().left)
+            .that(afterBlur.last().left.value)
             .isEqualTo(3_600_000L)
         assertWithMessage(
             "emit 이 상류 seed 와 달라졌다 — 실 결선의 값 무변동 guard 가 dispatch 를 생략하는 " +
@@ -482,7 +483,7 @@ class LayoutTabMarginCommitTest : BaseTest() {
     fun `editing a fractional margin display by deleting its last digit drops the fraction to the integer part`() {
         val recorded = mutableListOf<PageMargins>()
         val seed = PageSettings(
-            margins = PageMargins(left = 457_200L, top = 1_440_000L, right = 1_440_000L, bottom = 1_440_000L)
+            margins = PageMargins(left = Emu(457_200L), top = Emu(1_440_000L), right = Emu(1_440_000L), bottom = Emu(1_440_000L))
         )
         hostWithoutFeedback(seed) { recorded += it }
         val mountBaseline = recorded.size
@@ -504,7 +505,7 @@ class LayoutTabMarginCommitTest : BaseTest() {
             .that(afterBlur)
             .hasSize(1)
         assertWithMessage("commit 값이 12mm(432,000 EMU)가 아니다 — 실제=${afterBlur.single().left}")
-            .that(afterBlur.single().left)
+            .that(afterBlur.single().left.value)
             .isEqualTo(432_000L)
         assertWithMessage("commit 후 필드가 확정값 \"12\" 를 표시하지 않는다 — 실제=\"${fieldValueText("좌측")}\"")
             .that(fieldValueText("좌측"))
@@ -520,7 +521,7 @@ class LayoutTabMarginCommitTest : BaseTest() {
     fun `editing a fractional margin display by appending a digit drops the fraction and the appended digit`() {
         val recorded = mutableListOf<PageMargins>()
         val seed = PageSettings(
-            margins = PageMargins(left = 457_200L, top = 1_440_000L, right = 1_440_000L, bottom = 1_440_000L)
+            margins = PageMargins(left = Emu(457_200L), top = Emu(1_440_000L), right = Emu(1_440_000L), bottom = Emu(1_440_000L))
         )
         hostWithoutFeedback(seed) { recorded += it }
         val mountBaseline = recorded.size
@@ -544,7 +545,7 @@ class LayoutTabMarginCommitTest : BaseTest() {
         assertWithMessage(
             "commit 값이 12mm(432,000 EMU)가 아니다 — 소수 입력이 commit 까지 도달했다 — 실제=${afterBlur.single().left}"
         )
-            .that(afterBlur.single().left)
+            .that(afterBlur.single().left.value)
             .isEqualTo(432_000L)
     }
 
@@ -588,7 +589,7 @@ class LayoutTabMarginCommitTest : BaseTest() {
     fun `unedited focus then blur on a fractional margin display dispatches nothing and keeps the fraction`() {
         val recorded = mutableListOf<PageMargins>()
         val seed = PageSettings(
-            margins = PageMargins(left = 457_200L, top = 1_440_000L, right = 1_440_000L, bottom = 1_440_000L)
+            margins = PageMargins(left = Emu(457_200L), top = Emu(1_440_000L), right = Emu(1_440_000L), bottom = Emu(1_440_000L))
         )
         hostWithoutFeedback(seed) { recorded += it }
 

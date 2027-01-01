@@ -2,7 +2,9 @@ package com.starpiece.typen.presentation.compose.screens
 
 import androidx.compose.ui.unit.IntSize
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.document.PageId
 import com.starpiece.typen.viewport.PageFlowAxis
@@ -20,10 +22,10 @@ import org.junit.Test
 class DebugLogViewportWriteObserverTest {
 
     private val pageId = PageId("abcdefghij")
-    private val before = TransformState(scale = 1f, offsetX = 0f, offsetY = 10f)
-    private val after = TransformState(scale = 2f, offsetX = 3f, offsetY = 40f)
-    private val anchor = ViewportAnchor(pageId = pageId, pageIndex = 2, point = PointEMU(3_780_000L, 2_000_000L))
-    private val rect = RectEMU(left = 1L, top = 2L, right = 3L, bottom = 4L)
+    private val before = TransformState(scale = 1f, offsetX = Px(0f), offsetY = Px(10f))
+    private val after = TransformState(scale = 2f, offsetX = Px(3f), offsetY = Px(40f))
+    private val anchor = ViewportAnchor(pageId = pageId, pageIndex = 2, point = PointEMU(Emu(3_780_000L), Emu(2_000_000L)))
+    private val rect = RectEMU(left = Emu(1L), top = Emu(2L), right = Emu(3L), bottom = Emu(4L))
 
     private fun wrote(writer: ViewportWriter, detail: ViewportWriteDetail?) =
         ViewportWriteRecord(writer, ViewportWriteOutcome.Wrote(before, after, detail))
@@ -62,13 +64,13 @@ class DebugLogViewportWriteObserverTest {
                 "offset (0.0,10.0)→(3.0,40.0)"
         )
         assertThat(
-            debugLogLines(wrote(ViewportWriter.RECLAMP, ViewportWriteDetail.ReclampKeepAxis(PageFlowAxis.VERTICAL, 400f, 500f)))
+            debugLogLines(wrote(ViewportWriter.RECLAMP, ViewportWriteDetail.ReclampKeepAxis(PageFlowAxis.VERTICAL, Px(400f), Px(500f))))
         ).containsExactly("reclamp keep-axis VERTICAL cross 400.0→500.0 offset (0.0,10.0)→(3.0,40.0)")
         assertThat(
             debugLogLines(
                 wrote(
                     ViewportWriter.CARET_FOLLOW,
-                    ViewportWriteDetail.CaretFollow(CaretFollowKey(pageId, rect, 7f), TransformState(1f, 5f, 6f), 600)
+                    ViewportWriteDetail.CaretFollow(CaretFollowKey(pageId, rect, Px(7f)), TransformState(1f, Px(5f), Px(6f)), 600)
                 )
             )
         ).containsExactly(

@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens.editor
 
+import com.starpiece.typen.document.Emu
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.ui.Modifier
@@ -230,7 +231,7 @@ class EditorElementRecompositionScopeGuardTest : BaseTest() {
                     body = testMedia("media/ghost-guard.png").key,
                     lod = ImageLodForTest,
                     mimeType = "image/png",
-                    natural = RectEMU(0L, 0L, 914_400L, 914_400L)
+                    natural = RectEMU(Emu(0L), Emu(0L), Emu(914_400L), Emu(914_400L))
                 )
             )
             every { placementGhost } returns ghost
@@ -242,7 +243,7 @@ class EditorElementRecompositionScopeGuardTest : BaseTest() {
             pageId = pageId,
             element = testImage(
                 id = ElementId.generate(),
-                bounds = RectEMU(100_000L * step, 100_000L, 100_000L * step + 914_400L, 1_014_400L),
+                bounds = RectEMU(Emu(100_000L * step), Emu(100_000L), Emu(100_000L * step + 914_400L), Emu(1_014_400L)),
                 zOrder = StackingTier.GRAPHICS.zOrder,
                 media = testMedia("media/ghost-guard.png"),
                 mimeType = "image/png"
@@ -285,7 +286,7 @@ class EditorElementRecompositionScopeGuardTest : BaseTest() {
         val pageId = document.pages.first().id
         val image = testImage(
             id = ElementId.generate(),
-            bounds = RectEMU(100_000L, 100_000L, 1_014_400L, 1_014_400L),
+            bounds = RectEMU(Emu(100_000L), Emu(100_000L), Emu(1_014_400L), Emu(1_014_400L)),
             zOrder = StackingTier.GRAPHICS.zOrder,
             media = testMedia("media/crop-rotate-guard.png"),
             mimeType = "image/png"
@@ -307,7 +308,7 @@ class EditorElementRecompositionScopeGuardTest : BaseTest() {
         val layersWindowStart = contentLayersCount()
         val emitted = mutableListOf<CropRotationDrag>()
         for (step in 1..K) {
-            val next = CropRotationDrag(grabHalfHeightEmu = 457_200L + step * 1_000L)
+            val next = CropRotationDrag(grabHalfHeightEmu = Emu(457_200L + step * 1_000L))
             drag.value = next
             emitted += next
             composeTestRule.waitForIdle()

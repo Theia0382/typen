@@ -1,11 +1,13 @@
 package com.starpiece.typen.presentation.compose.screens.layers
 
+import com.starpiece.typen.document.Emu
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.application.viewmodel.EditorViewModel
 import com.starpiece.typen.application.viewmodel.element.ElementControllerSet
 import com.starpiece.typen.application.viewmodel.element.ElementTransformController
 import com.starpiece.typen.application.viewmodel.element.ImageElementRebuilder
 import com.starpiece.typen.application.viewmodel.element.ShapeElementRebuilder
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.DocumentId
 import com.starpiece.typen.document.ElementId
@@ -148,7 +150,7 @@ class LongPressRoutingIntegrationTest : BaseTest() {
             elementHandleHitRadiusPx = 24f,
             elementRotationHandleOffsetPx = 40f
         )
-    ).resolveHit(PointPx(100f, 100f))
+    ).resolveHit(PointPx(Px(100f), Px(100f)))
 
     /** down 시점 baking 된 [GestureContext](Touch, long-press 직전 SingleTouch 진입 전제). */
     private fun ctx(hit: HitTarget): GestureContext = GestureContext(
@@ -156,12 +158,12 @@ class LongPressRoutingIntegrationTest : BaseTest() {
         fingerAsPenEnabled = false,
         shapeAvailable = false,
         hitTarget = hit,
-        touchSlop = 8f
+        touchSlop = Px(8f)
     )
 
     /** SingleTouch(대기) 상태에서 long-press Timeout 을 흘려 산출 액션 1개를 반환. */
     private fun longPressActions(hit: HitTarget): List<GestureAction> {
-        val singleTouch = GestureState.SingleTouch(PointPx(0f, 0f))
+        val singleTouch = GestureState.SingleTouch(PointPx(Px(0f), Px(0f)))
         return engine.process(singleTouch, GestureEvent.Timeout, ctx(hit)).actions
     }
 
@@ -178,7 +180,7 @@ class LongPressRoutingIntegrationTest : BaseTest() {
         val shape = shapeAt(0, 0, 1_000_000, 1_000_000)
         documentFlow.value = documentWith(listOf(shape))
         // bounds(0,0~1000000,1000000) 밖 점 — containsBody false + 모든 handle 반경 밖 + body miss.
-        stubResolver(PageLocalHit(pageId, PointEMU(1_500_000, 1_500_000)))
+        stubResolver(PageLocalHit(pageId, PointEMU(Emu(1_500_000), Emu(1_500_000))))
         val sc = shapeController(backgroundScope)
         val ic = imageController(backgroundScope)
         sc.select(shape.id)
@@ -189,7 +191,7 @@ class LongPressRoutingIntegrationTest : BaseTest() {
 
         val actions = longPressActions(hit)
         assertThat(actions)
-            .containsExactly(GestureAction.ElementDeselect, GestureAction.TextLongPress(PointPx(0f, 0f)))
+            .containsExactly(GestureAction.ElementDeselect, GestureAction.TextLongPress(PointPx(Px(0f), Px(0f))))
             .inOrder()
     }
 
@@ -197,7 +199,7 @@ class LongPressRoutingIntegrationTest : BaseTest() {
     fun `TC-F2c 회귀 — 미선택 빈 영역 long-press → resolveHit Text → TextLongPress 정상 유지`() = runTest {
         // 선택이 전혀 없으면 빈 영역 long-press 는 텍스트 영역 의도 → Text → TextLongPress(회귀 0).
         // 미선택 갈래는 D18 후에도 Text → TextLongPress 로 보존된다(대조군).
-        stubResolver(PageLocalHit(pageId, PointEMU(500, 500)))
+        stubResolver(PageLocalHit(pageId, PointEMU(Emu(500), Emu(500))))
         val sc = shapeController(backgroundScope)
         val ic = imageController(backgroundScope)
         val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _, _ -> null })
@@ -206,7 +208,7 @@ class LongPressRoutingIntegrationTest : BaseTest() {
         assertThat(hit).isEqualTo(HitTarget.Text)
 
         val actions = longPressActions(hit)
-        assertThat(actions).containsExactly(GestureAction.TextLongPress(PointPx(0f, 0f)))
+        assertThat(actions).containsExactly(GestureAction.TextLongPress(PointPx(Px(0f), Px(0f))))
     }
 
     // =============================================================
@@ -227,13 +229,13 @@ class LongPressRoutingIntegrationTest : BaseTest() {
             logger = NoOpLogger
         )
         // base bounds 중심 (200000,200000). offsetX +200000 → 가시 중심 (400000,200000).
-        val baseBounds = RectEMU(100_000L, 100_000L, 300_000L, 300_000L)
-        val shape = shapeOverlay(baseBounds, ElementTransform(offsetX = 200_000L))
+        val baseBounds = RectEMU(Emu(100_000L), Emu(100_000L), Emu(300_000L), Emu(300_000L))
+        val shape = shapeOverlay(baseBounds, ElementTransform(offsetX = Emu(200_000L)))
         val (document, hitPageId) = documentWithOverlay(shape)
         documentFlow.value = document
 
         // 가시 body 위 점 (400000,200000) — raw bounds(X 100000~300000) 밖.
-        val visiblePoint = PointEMU(400_000L, 200_000L)
+        val visiblePoint = PointEMU(Emu(400_000L), Emu(200_000L))
         stubResolver(PageLocalHit(hitPageId, visiblePoint))
         val sc = shapeController(backgroundScope)
         val ic = imageController(backgroundScope)
@@ -254,7 +256,7 @@ class LongPressRoutingIntegrationTest : BaseTest() {
 
         val actions = longPressActions(hit)
         assertThat(actions).containsExactly(GestureAction.ElementContextMenu(hit))
-        assertThat(actions).doesNotContain(GestureAction.TextLongPress(PointPx(0f, 0f)))
+        assertThat(actions).doesNotContain(GestureAction.TextLongPress(PointPx(Px(0f), Px(0f))))
     }
 
     // =============================================================
@@ -263,7 +265,7 @@ class LongPressRoutingIntegrationTest : BaseTest() {
 
     private fun shapeAt(left: Int, top: Int, right: Int, bottom: Int): ShapeElement =
         shapeOverlay(
-            RectEMU(left.toLong(), top.toLong(), right.toLong(), bottom.toLong()),
+            RectEMU(Emu(left.toLong()), Emu(top.toLong()), Emu(right.toLong()), Emu(bottom.toLong())),
             ElementTransform.IDENTITY
         )
 
@@ -302,8 +304,8 @@ class LongPressRoutingIntegrationTest : BaseTest() {
         val page = PermanentPage(
             id = PageId.generate(),
             pageSettings = PageSettings(
-                pageSize = PageSize(widthEmu = 10_000_000L, heightEmu = 100_000_000L),
-                margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+                pageSize = PageSize(widthEmu = Emu(10_000_000L), heightEmu = Emu(100_000_000L)),
+                margins = PageMargins(top = Emu(0L), right = Emu(0L), bottom = Emu(0L), left = Emu(0L))
             ),
             overlays = listOf(overlay),
             flow = TextFlow(listOf(paragraphWith(""))),

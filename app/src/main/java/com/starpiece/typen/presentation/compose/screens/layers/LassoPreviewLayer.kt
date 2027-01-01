@@ -48,7 +48,7 @@ internal fun LassoPreviewLayer(
             state.points.forEachIndexed { index, point ->
                 // page-local 점 → content px 는 위치 합성 함수 하나로(원점 가산을 여기서 조립하지 않는다).
                 val p = PointPx.fromPageLocal(point, origin, dpi)
-                if (index == 0) path.moveTo(p.x, p.y) else path.lineTo(p.x, p.y)
+                if (index == 0) path.moveTo(p.x.value, p.y.value) else path.lineTo(p.x.value, p.y.value)
             }
             applyDash(paint, chrome)
             canvas.nativeCanvas.drawPath(path, paint)

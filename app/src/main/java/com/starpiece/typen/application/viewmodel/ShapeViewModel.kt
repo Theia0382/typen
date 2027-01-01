@@ -8,6 +8,7 @@ import com.starpiece.typen.application.viewmodel.element.ContextMenuRequest
 import com.starpiece.typen.application.viewmodel.element.ElementTransformController
 import com.starpiece.typen.application.viewmodel.element.ElementTransformMode
 import com.starpiece.typen.application.viewmodel.element.ShapeElementRebuilder
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.OverlayReorder
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.RectEMU
@@ -132,7 +133,7 @@ class ShapeViewModel(
          * 최소 도형 크기 (EMU). 이 크기 미만의 도형은 의도하지 않은 탭으로 간주하고 무시
          * 합니다. 91,440 EMU = 0.1 inch = 약 2.54mm (914,400 EMU = 1 inch).
          */
-        private const val MIN_SHAPE_SIZE_EMU = 91440.0
+        private val MIN_SHAPE_SIZE_EMU: Emu = Emu(91_440L)
     }
 
     // ==================== 공통 조작 controller (VM-local 생성, Koin 무변경) ====================
@@ -326,7 +327,7 @@ class ShapeViewModel(
                 val live = _liveShapeState.value ?: return@launch
 
                 // 최소 크기 검증: 너무 작은 도형은 의도하지 않은 탭으로 간주.
-                if (live.start.distanceTo(live.end) < MIN_SHAPE_SIZE_EMU) {
+                if (live.start.distanceTo(live.end) < MIN_SHAPE_SIZE_EMU.value.toDouble()) {
                     if (BuildConfig.DEBUG) {
                         logger.debug(TAG, "commitShape: shape too small, discarding")
                     }

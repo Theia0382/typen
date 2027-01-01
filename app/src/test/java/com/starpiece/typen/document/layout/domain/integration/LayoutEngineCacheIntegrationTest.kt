@@ -1,5 +1,6 @@
 package com.starpiece.typen.document.layout.domain.integration
 
+import com.starpiece.typen.document.Emu
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.layout.domain.LayoutEngineImpl
 import com.starpiece.typen.document.LayoutCacheConfig
@@ -57,7 +58,7 @@ class LayoutEngineCacheIntegrationTest {
     private fun contentWidthOf(page: com.starpiece.typen.document.model.PermanentPage): Long {
         // contentArea.width = pageSize.width - margins.left - margins.right
         //    정합 — LayoutEngine.getLineLayout(contentWidthEmu: Long) 격상으로 반환 Long.
-        return page.pageSettings.pageSize.widthEmu - page.pageSettings.margins.left - page.pageSettings.margins.right
+        return (page.pageSettings.pageSize.widthEmu - page.pageSettings.margins.left - page.pageSettings.margins.right).value
     }
 
     @Test
@@ -67,9 +68,9 @@ class LayoutEngineCacheIntegrationTest {
         val page = LayoutEngineV2Fixtures.permanentPage(paragraphs = listOf(para))
         val doc = LayoutEngineV2Fixtures.document(pages = listOf(page))
 
-        engine.getLineLayout(doc, para.id, contentWidthOf(page))
+        engine.getLineLayout(doc, para.id, Emu(contentWidthOf(page)))
         val callsAfterFirst = counting.callCount
-        engine.getLineLayout(doc, para.id, contentWidthOf(page))
+        engine.getLineLayout(doc, para.id, Emu(contentWidthOf(page)))
         val callsAfterSecond = counting.callCount
 
         assertThat(callsAfterSecond).isEqualTo(callsAfterFirst)
@@ -82,11 +83,11 @@ class LayoutEngineCacheIntegrationTest {
         val page = LayoutEngineV2Fixtures.permanentPage(paragraphs = listOf(para))
         val doc = LayoutEngineV2Fixtures.document(pages = listOf(page))
 
-        engine.getLineLayout(doc, para.id, contentWidthOf(page))
+        engine.getLineLayout(doc, para.id, Emu(contentWidthOf(page)))
         val callsBefore = counting.callCount
 
         engine.metrics.invalidateLineLayoutForParagraphs(setOf(para.id))
-        engine.getLineLayout(doc, para.id, contentWidthOf(page))
+        engine.getLineLayout(doc, para.id, Emu(contentWidthOf(page)))
 
         // invalidate 후 재호출 시 lineBreaker 호출 횟수 증가
         assertThat(counting.callCount).isGreaterThan(callsBefore)
@@ -141,7 +142,7 @@ class LayoutEngineCacheIntegrationTest {
         // Tier 3 evict
         assertThat(engine.metrics.getBoundaryMetric(page.id)).isNull()
         // Tier 1 evict — 재호출 시 lineBreaker 추가 호출
-        engine.getLineLayout(doc, para.id, contentWidthOf(page))
+        engine.getLineLayout(doc, para.id, Emu(contentWidthOf(page)))
         assertThat(counting.callCount).isGreaterThan(callsBefore)
     }
 
@@ -187,7 +188,7 @@ class LayoutEngineCacheIntegrationTest {
         val callsAfterFirst = counting.callCount
 
         // 첫 번째 paragraph 재조회 — 이미 LRU evict 됐으면 cache miss → callCount 증가
-        engine.getLineLayout(doc, paragraphs[0].id, contentWidthOf(page))
+        engine.getLineLayout(doc, paragraphs[0].id, Emu(contentWidthOf(page)))
 
         // capacity 2 < 5 paragraph → 첫 paragraph 는 evict 되어 재호출 발생
         assertThat(counting.callCount).isGreaterThan(callsAfterFirst)

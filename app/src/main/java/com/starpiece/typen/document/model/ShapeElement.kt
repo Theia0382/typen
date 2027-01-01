@@ -1,5 +1,6 @@
 package com.starpiece.typen.document.model
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.DomainInvariantViolation
 import com.starpiece.typen.document.ElementTransform
 import com.starpiece.typen.document.RectEMU
@@ -76,7 +77,7 @@ class ShapeElement(
 
     init {
         // I-PE1: bounds.width > 0 && bounds.height > 0
-        if (bounds.width <= 0 || bounds.height <= 0) {
+        if (bounds.width <= Emu.ZERO || bounds.height <= Emu.ZERO) {
             throw DomainInvariantViolation(
                 message = "ShapeElement.bounds must have positive width and height " +
                         "(got width=${bounds.width}, height=${bounds.height})",
@@ -112,8 +113,8 @@ class ShapeElement(
          * @param epsilon 허용 오차 (EMU)
          * @return 오차 범위 내이면 true
          */
-        private fun withinEpsilon(actual: Long, expected: Long, epsilon: Long): Boolean =
-            kotlin.math.abs(actual - expected) <= epsilon
+        private fun withinEpsilon(actual: Emu, expected: Emu, epsilon: Emu): Boolean =
+            (actual - expected).abs() <= epsilon
     }
 
     /**
@@ -150,7 +151,7 @@ class ShapeElement(
      * @param deltaY offset Y 에 더할 이동량 (EMU).
      * @return offset 이 이동된 새 [ShapeElement].
      */
-    fun translated(deltaX: Long, deltaY: Long): ShapeElement = ShapeElement(
+    fun translated(deltaX: Emu, deltaY: Emu): ShapeElement = ShapeElement(
         id = id,
         bounds = bounds,
         zOrder = zOrder,
@@ -167,7 +168,7 @@ class ShapeElement(
      * 산식은 [com.starpiece.typen.document.LineStyle.shapeOutsetEmu] 가 소유한다 — 종류([shapeType])·base 정점([geometry])·선 스타일
      * 과 레거시 배율(`max(|scaleX|, |scaleY|)`)을 넘긴다.
      */
-    fun inkOutsetEmu(): Long = style.lineStyle.shapeOutsetEmu(
+    fun inkOutsetEmu(): Emu = style.lineStyle.shapeOutsetEmu(
         shapeType = shapeType,
         vertices = geometry.vertices,
         scale = maxOf(abs(transform.scaleX), abs(transform.scaleY))
@@ -194,8 +195,8 @@ class ShapeElement(
             if (start == null || end == null) {
                 0.0
             } else {
-                val dx = (end.x - start.x) * transform.scaleX.toDouble()
-                val dy = (end.y - start.y) * transform.scaleY.toDouble()
+                val dx = (end.x - start.x).value * transform.scaleX.toDouble()
+                val dy = (end.y - start.y).value * transform.scaleY.toDouble()
                 if (dx == 0.0 && dy == 0.0) 0.0 else Math.toDegrees(atan2(dy, dx))
             }
         }

@@ -49,6 +49,6 @@ data class ParagraphSliceEntry(
     val paraIndex: Int,
     val paragraphId: ParagraphId,
     val visibleLines: IntRange,
-    val topYInContent: Long,
-    val partialHeight: Long
+    val topYInContent: Emu,
+    val partialHeight: Emu
 )

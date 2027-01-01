@@ -28,6 +28,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.starpiece.typen.document.Pt
 
 /**
  * HOME 탭의 문단 서식 컨트롤 — 정렬 버튼 4종과 줄 간격 칸(직접 입력 + 프리셋 메뉴).
@@ -56,7 +57,7 @@ class HomeTabParagraphFormatTest : BaseTest() {
                     isItalic = false,
                     isUnderline = false,
                     isStrikethrough = false,
-                    currentFontSize = 12f,
+                    currentFontSize = Pt(12f),
                     currentColor = 0xFF000000.toInt(),
                     customStartColor = 0xFF000000.toInt(),
                     onFormatToggled = { _, _ -> },
@@ -87,7 +88,7 @@ class HomeTabParagraphFormatTest : BaseTest() {
                     isItalic = false,
                     isUnderline = false,
                     isStrikethrough = false,
-                    currentFontSize = 12f,
+                    currentFontSize = Pt(12f),
                     currentColor = 0xFF000000.toInt(),
                     customStartColor = 0xFF000000.toInt(),
                     onFormatToggled = { _, _ -> },

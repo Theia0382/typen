@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens.layers
 
+import com.starpiece.typen.document.Emu
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
@@ -109,7 +110,7 @@ class ElementCreationAttributionTest : BaseTest() {
             id = pageId,
             pageSettings = PageSettings(
                 pageSize = PageSize.A5,
-                margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+                margins = PageMargins(top = Emu(0L), right = Emu(0L), bottom = Emu(0L), left = Emu(0L))
             ),
             overlays = emptyList(),
             flow = base.flow,
@@ -217,13 +218,13 @@ class ElementCreationAttributionTest : BaseTest() {
         val eraseY = mutableListOf<Long>()
         val eraseR = mutableListOf<Long>()
         every {
-            hwVm.eraseStrokeElementsAt(any(), capture(eraseX), capture(eraseY), capture(eraseR))
+            hwVm.eraseStrokeElementsAt(any(), Emu(capture(eraseX)), Emu(capture(eraseY)), Emu(capture(eraseR)))
         } returns Unit
 
         val cursorCenters = mutableListOf<PointEMU>()
         val cursorRadii = mutableListOf<Long>()
         every {
-            hwVm.updateEraserCursor(any(), capture(cursorCenters), capture(cursorRadii))
+            hwVm.updateEraserCursor(any(), capture(cursorCenters), Emu(capture(cursorRadii)))
         } returns Unit
 
         hostAndDrag(
@@ -247,8 +248,8 @@ class ElementCreationAttributionTest : BaseTest() {
         //   판정이 잉크로 날 때까지 지우기를 미뤄 재생하지만 재생 순서가 입력 순서라 i 번째 짝이 그대로 맞는다).
         //   본 하네스의 주입(down→move→up)은 밴드를 이탈하지 않으므로 1:1 이다.
         cursorCenters.indices.forEach { i ->
-            assertThat(cursorCenters[i].x).isEqualTo(eraseX[i])
-            assertThat(cursorCenters[i].y).isEqualTo(eraseY[i])
+            assertThat(cursorCenters[i].x.value).isEqualTo(eraseX[i])
+            assertThat(cursorCenters[i].y.value).isEqualTo(eraseY[i])
             assertThat(cursorRadii[i]).isEqualTo(eraseR[i])
         }
         // up 프레임에서 커서가 내려간다(잔상 차단).

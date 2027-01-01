@@ -15,7 +15,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.DocumentId
 import com.starpiece.typen.document.PageId
@@ -90,7 +90,7 @@ class PageJumpEffectGateGuardTest : BaseTest() {
         val targetPageId = document.pages[1].id
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val pipeline = NoOpRenderingPipeline()
-        val dpi = CoordinateSystem.DEFAULT_DPI
+        val dpi = Px.DEFAULT_DPI
 
         val editorCanvasRootX = AtomicReference<Float>(Float.NaN)
         var handledCount = 0
@@ -152,11 +152,11 @@ class PageJumpEffectGateGuardTest : BaseTest() {
             viewportSize = IntSize(fullW, fullH),
             dpi = dpi
         )
-        val contentWidthPx = viewportManager.computeCumulativeContentWidthPx(document, dpi)
+        val contentWidthPx = viewportManager.computeCumulativeContentWidthPx(document, dpi).value
         val px = fullW.toFloat() / 2f
-        val expectedLeft = (0f - initialEntry.offsetX) * initialEntry.scale +
+        val expectedLeft = (0f - initialEntry.offsetX.value) * initialEntry.scale +
             px * (1f - initialEntry.scale)
-        val expectedRight = (contentWidthPx - initialEntry.offsetX) * initialEntry.scale +
+        val expectedRight = (contentWidthPx - initialEntry.offsetX.value) * initialEntry.scale +
             px * (1f - initialEntry.scale)
 
         val (realLeft, realRight) = measureContentAnchorXEdges(editorCanvasRootX.get())

@@ -1,5 +1,6 @@
 package com.starpiece.typen.core.rendering
 
+import com.starpiece.typen.document.Emu
 import android.graphics.Canvas
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.ElementId
@@ -73,10 +74,10 @@ class PromotedPageRenderReachabilityTest : BaseTest() {
     private val lineLayoutRegistry = mutableMapOf<String, ParagraphLineLayout>()
 
     private val contentArea = RectEMU(
-        left = 1_440_000,
-        top = 1_440_000,
-        right = 7_560_000 - 1_440_000,
-        bottom = 10_692_000 - 1_440_000
+        left = Emu(1_440_000),
+        top = Emu(1_440_000),
+        right = Emu((7_560_000 - 1_440_000).toLong()),
+        bottom = Emu((10_692_000 - 1_440_000).toLong())
     )
 
     @Before
@@ -122,9 +123,9 @@ class PromotedPageRenderReachabilityTest : BaseTest() {
         val firstChildId = parent.ephemeralPageIds[0]
 
         val overlay = testStroke(
-            id = ElementId.generate(), bounds = RectEMU(100, 100, 200, 200), zOrder = 0,
+            id = ElementId.generate(), bounds = RectEMU(Emu(100), Emu(100), Emu(200), Emu(200)), zOrder = 0,
             penType = PenType.PEN, color = 0xFF000000.toInt(), baseWidth = 2.0f,
-            points = listOf(StrokePoint(100, 100, 0.5f, 0L), StrokePoint(200, 200, 0.5f, 1L))
+            points = listOf(StrokePoint(Emu(100), Emu(100), 0.5f, 0L), StrokePoint(Emu(200), Emu(200), 0.5f, 1L))
         )
         val promotedDoc = fixtureEngine.promote(
             document = overflowed,
@@ -168,15 +169,15 @@ class PromotedPageRenderReachabilityTest : BaseTest() {
         val singleLine = LineInfo(
             lineIndex = 0,
             segments = emptyList(),
-            lineHeight = totalHeight,
-            baselineOffset = (totalHeight * 0.8).toLong(),
-            width = 0L,
+            lineHeight = Emu(totalHeight),
+            baselineOffset = Emu((totalHeight * 0.8).toLong()),
+            width = Emu(0L),
             endCharOffset = 0
         )
         lineLayoutRegistry[paragraphIdRaw] = ParagraphLineLayout(
             paragraphId = paragraphIdRaw,
             lines = listOf(singleLine),
-            totalHeight = totalHeight
+            totalHeight = Emu(totalHeight)
         )
     }
 }

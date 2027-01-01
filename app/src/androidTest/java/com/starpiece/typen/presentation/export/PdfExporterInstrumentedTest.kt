@@ -29,7 +29,7 @@ import com.starpiece.typen.document.RunId
 import com.starpiece.typen.document.model.TextFlow
 import com.starpiece.typen.document.TextFormat
 import com.starpiece.typen.domain.editor.model.SimpleTextFormat
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Emu
 import java.io.File
 import java.io.FileOutputStream
 import kotlin.system.measureTimeMillis
@@ -664,8 +664,8 @@ class PdfExporterInstrumentedTest {
         val stack = assembler.assembleIsolated(document)
         val pageSettings = stack.document.pages.first().pageSettings
         val contentArea = stack.layoutEngine.computeContentArea(pageSettings)
-        val contentAreaTopPt = emuToPdfPoint(contentArea.top)
-        val contentAreaBottomPt = emuToPdfPoint(contentArea.bottom)
+        val contentAreaTopPt = emuToPdfPoint(contentArea.top.value)
+        val contentAreaBottomPt = emuToPdfPoint(contentArea.bottom.value)
 
         // sanity — 걸침 유도가 실제로 문단 중간에서 페이지를 끊었는지. 어떤 EphemeralPage 도
         // 문단 중간(visibleLines.first > 0)에서 시작하지 않으면 이하 ①③ 단언은 걸침 유무와
@@ -907,16 +907,16 @@ class PdfExporterInstrumentedTest {
     private fun contentAreaTopPt(document: Document): Float {
         val stack = assembler.assembleIsolated(document)
         val contentArea = stack.layoutEngine.computeContentArea(stack.document.pages.first().pageSettings)
-        return emuToPdfPoint(contentArea.top)
+        return emuToPdfPoint(contentArea.top.value)
     }
 
     /**
-     * EMU 를 소수점을 보존한 PDF point 로 환산한다 — `emu / EMU_PER_PT` 의 Float 나눗셈.
+     * EMU 를 소수점을 보존한 PDF point 로 환산한다 — `emu / Emu.PER_PT` 의 Float 나눗셈.
      *
-     * 정수 point 만 내는 [CoordinateSystem.emuToPointRounded] 로는 contentArea 경계(≈728.504pt)의
+     * 정수 point 만 내는 [Emu.toWholePoints] 로는 contentArea 경계(≈728.504pt)의
      * 소수점이 사라져 경계 근방 ink 판정이 오탐한다.
      */
-    private fun emuToPdfPoint(emu: Long): Float = emu.toFloat() / CoordinateSystem.EMU_PER_PT.toFloat()
+    private fun emuToPdfPoint(emu: Long): Float = emu.toFloat() / Emu.PER_PT.toFloat()
 
     companion object {
         /**

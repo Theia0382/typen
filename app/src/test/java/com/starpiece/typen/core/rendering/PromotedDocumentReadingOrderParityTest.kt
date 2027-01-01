@@ -1,5 +1,6 @@
 package com.starpiece.typen.core.rendering
 
+import com.starpiece.typen.document.Emu
 import android.graphics.Canvas
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.model.Document
@@ -62,7 +63,7 @@ class PromotedDocumentReadingOrderParityTest : BaseTest() {
     /** paragraphId.raw -> ParagraphLineLayout 매핑 registry (MockK inline value class 우회). */
     private val lineLayoutRegistry = mutableMapOf<String, ParagraphLineLayout>()
 
-    private val contentArea = RectEMU(left = 0L, top = 0L, right = 100_000L, bottom = 200_000L)
+    private val contentArea = RectEMU(left = Emu(0L), top = Emu(0L), right = Emu(100_000L), bottom = Emu(200_000L))
 
     @Before
     fun setUp() {
@@ -93,15 +94,15 @@ class PromotedDocumentReadingOrderParityTest : BaseTest() {
         val singleLine = LineInfo(
             lineIndex = 0,
             segments = emptyList(),
-            lineHeight = totalHeight,
-            baselineOffset = (totalHeight * 0.8).toLong(),
-            width = 0L,
+            lineHeight = Emu(totalHeight),
+            baselineOffset = Emu((totalHeight * 0.8).toLong()),
+            width = Emu(0L),
             endCharOffset = 0
         )
         lineLayoutRegistry[paragraph.id.raw] = ParagraphLineLayout(
             paragraphId = paragraph.id.raw,
             lines = listOf(singleLine),
-            totalHeight = totalHeight
+            totalHeight = Emu(totalHeight)
         )
     }
 

@@ -204,7 +204,7 @@ internal fun drawImageLayerContent(
         // owner 원점 주입 — page-local geometry 를 owner page 의 content 원점으로
         // 올린다. translate 누출을 막기 위해 save/restore 로 격리한다.
         canvas.save()
-        canvas.translate(ownerPageOriginContentPx.x, ownerPageOriginContentPx.y)
+        canvas.translate(ownerPageOriginContentPx.x.value, ownerPageOriginContentPx.y.value)
         if (cropPreviewActive) {
             // crop 모드 — committed·resize-핸들 경로 대신 편집 전용 미리보기를 그린다
             // (두 단계 dim + 이미지 원본 전체 + crop rect outline + crop 마크 + 회전 핸들). 핸들은

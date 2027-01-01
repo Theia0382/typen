@@ -22,20 +22,20 @@ import org.junit.Test
 class FormulaLayoutWellFormedTest {
 
     private val key = FormulaLayoutKey("digest", FormulaDisplay.INLINE, 22, "font", "typst 0.15.1")
-    private val identity = FormulaTransform(sx = 1.0, ky = 0.0, kx = 0.0, sy = 1.0, tx = 0, ty = 0)
-    private val glyphs = FormulaItem.Glyphs(FormulaFont.MATH, 139_700, listOf(1), listOf(0L), listOf(0L), FormulaPaint.RunColor)
+    private val identity = FormulaTransform(sx = 1.0, ky = 0.0, kx = 0.0, sy = 1.0, tx = Emu(0), ty = Emu(0))
+    private val glyphs = FormulaItem.Glyphs(FormulaFont.MATH, Emu(139_700), listOf(1), listOf(Emu(0L)), listOf(Emu(0L)), FormulaPaint.RunColor)
 
     private fun layoutOf(vararg items: FormulaItem, descent: Long = 100) =
-        FormulaLayout(advance = 1_000, ascent = 500, descent = descent, items = items.toList(), key = key)
+        FormulaLayout(advance = Emu(1_000), ascent = Emu(500), descent = Emu(descent), items = items.toList(), key = key)
 
     private fun nested(depth: Int, transform: FormulaTransform = identity): FormulaItem =
         (1..depth).fold(glyphs as FormulaItem) { inner, _ -> FormulaItem.Group(transform, null, listOf(inner)) }
 
     private fun stroke(thickness: Long = 12_700, miterLimit: Double = 4.0, dash: List<Long> = emptyList()) =
-        FormulaStroke(FormulaPaint.RunColor, thickness, LineCap.BUTT, LineJoin.MITER, miterLimit, dash, 0)
+        FormulaStroke(FormulaPaint.RunColor, Emu(thickness), LineCap.BUTT, LineJoin.MITER, miterLimit, dash.map(::Emu), Emu(0))
 
     private fun line(stroke: FormulaStroke) =
-        FormulaItem.Shape(0, 0, FormulaGeometry.Line(1_000, 0), null, FormulaFillRule.NON_ZERO, stroke)
+        FormulaItem.Shape(Emu(0), Emu(0), FormulaGeometry.Line(Emu(1_000), Emu(0)), null, FormulaFillRule.NON_ZERO, stroke)
 
     @Test
     fun `그룹 중첩이 상한을 넘으면 어긋나고 상한까지는 맞다`() {
@@ -60,8 +60,8 @@ class FormulaLayoutWellFormedTest {
 
     @Test
     fun `글자 크기가 0 이면 어긋난다`() {
-        assertThat(layoutOf(glyphs.copy(size = 0)).isWellFormed()).isFalse()
-        assertThat(layoutOf(glyphs.copy(size = 1)).isWellFormed()).isTrue()
+        assertThat(layoutOf(glyphs.copy(size = Emu(0))).isWellFormed()).isFalse()
+        assertThat(layoutOf(glyphs.copy(size = Emu(1))).isWellFormed()).isTrue()
     }
 
     @Test

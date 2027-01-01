@@ -1,5 +1,6 @@
 package com.starpiece.typen.document.layout.domain.engine
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.model.EphemeralPage
@@ -126,8 +127,8 @@ internal class CaretQueries(
         val safeCharOffset = charOffset.coerceAtLeast(0)
 
         // Step 2 — contentArea + line layout 조회 (Tier 1 cache hit / miss)
-        //    getOrComputeLineLayout / LineLayoutCache.Key.contentWidthEmu 는 Long 폭을 받으므로
-        // contentArea.width(Long) 를 narrow 없이 넘긴다.
+        //    getOrComputeLineLayout / LineLayoutCache.Key.contentWidthEmu 는 EMU 폭을 받으므로
+        // contentArea.width 를 narrow 없이 넘긴다.
         var displayPage = location.displayPage
         var contentArea = metrics.computeContentArea(displayPage.pageSettings)
         var lineLayout = metrics.getOrComputeLineLayout(paragraph, contentArea.width)
@@ -220,7 +221,7 @@ internal class CaretQueries(
         // Step 8 — caret RectEMU 빌드 (Page-local EMU). caret 은 글자 높이 — 줄 간격으로 늘어난
         // 공간(leading, 줄 박스 위쪽)을 건너뛴 자리에서 줄 박스 아래 끝까지.
         val caretLeft = contentArea.left + xOffsetEmu
-        val lineTop = contentArea.top + paragraphTopInDisplay + lineTopOffsetInViewport
+        val lineTop = contentArea.top + (paragraphTopInDisplay + lineTopOffsetInViewport)
         val caretTop = lineTop + targetLine.leading
         val caretRect = RectEMU(
             left = caretLeft,
@@ -318,7 +319,7 @@ internal class CaretQueries(
         charOffset: Int,
         affinity: CursorAffinity,
         direction: VerticalDirection,
-        goalXInContent: Long
+        goalXInContent: Emu
     ): VisualLineNeighbor? {
         val location = locator.findParagraphLocation(document, paragraphId, charOffset, affinity)
             ?: error(
@@ -585,11 +586,11 @@ internal class CaretQueries(
         lineLayout: ParagraphLineLayout,
         viewportLineStart: Int,
         targetLineIndex: Int
-    ): Long {
-        if (lineLayout.lines.isEmpty()) return 0L
+    ): Emu {
+        if (lineLayout.lines.isEmpty()) return Emu.ZERO
         val safeStart = viewportLineStart.coerceIn(0, lineLayout.lines.lastIndex)
         val safeTarget = targetLineIndex.coerceIn(safeStart, lineLayout.lines.lastIndex)
-        var accumulatedY = 0L
+        var accumulatedY = Emu.ZERO
         for (idx in safeStart until safeTarget) {
             accumulatedY += lineLayout.lines[idx].lineHeight
         }
@@ -623,4 +624,4 @@ private data class VerticalLineCandidate(
 /**
  * caret rectangle 폭 — 1 EMU. 화면에 보이지 않는 위치 marker 이며 caret 그리기는 Renderer 의 몫이다.
  */
-private const val CARET_WIDTH_EMU: Int = 1
+private val CARET_WIDTH_EMU: Emu = Emu(1L)

@@ -1,5 +1,6 @@
 package com.starpiece.typen.document.layout.domain
 
+import com.starpiece.typen.document.Emu
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.DocumentId
@@ -67,8 +68,8 @@ class LayoutEngineImplCursorSliceConsumptionTest {
 
     /** margin 0 — contentArea = pageSize 전체. */
     private fun pageSettings(heightEmu: Long): PageSettings = PageSettings(
-        pageSize = PageSize(widthEmu = 1_000_000L, heightEmu = heightEmu),
-        margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+        pageSize = PageSize(widthEmu = Emu(1_000_000L), heightEmu = Emu(heightEmu)),
+        margins = PageMargins(top = Emu(0L), right = Emu(0L), bottom = Emu(0L), left = Emu(0L))
     )
 
     // =============================================================
@@ -87,7 +88,7 @@ class LayoutEngineImplCursorSliceConsumptionTest {
     fun `resolveSelectionBounds within a PermanentPage-displayed paragraph includes the paragraph's own spaceBefore`() {
         val engine = newEngine()
         val p0 = paragraphWith("P0")
-        val p1 = paragraphWith("P1", format = ParagraphFormat(spaceBefore = 25_000L))
+        val p1 = paragraphWith("P1", format = ParagraphFormat(spaceBefore = Emu(25_000L)))
         val page = PermanentPage(
             id = PageId.generate(),
             pageSettings = pageSettings(heightEmu = 1_000_000L),
@@ -108,8 +109,8 @@ class LayoutEngineImplCursorSliceConsumptionTest {
         assertThat(fragments).hasSize(1)
         assertThat(fragments[0].pageId).isEqualTo(page.id)
         assertThat(fragments[0].rects).hasSize(1)
-        assertThat(fragments[0].rects[0].top).isEqualTo(75_000L)
-        assertThat(fragments[0].rects[0].bottom).isEqualTo(125_000L)
+        assertThat(fragments[0].rects[0].top).isEqualTo(Emu(75_000L))
+        assertThat(fragments[0].rects[0].bottom).isEqualTo(Emu(125_000L))
     }
 
     // =============================================================
@@ -168,12 +169,12 @@ class LayoutEngineImplCursorSliceConsumptionTest {
         assertThat(justBeforeBoundary!!.pageId).isEqualTo(parentPermanent.id)
         // charOffset 3 은 line1([2,4)) 안 — 부모 slice 는 paragraph 0 을 topYInContent=0 로 표시하므로
         // line1 의 top 은 line0 의 높이(50,000) 그대로.
-        assertThat(justBeforeBoundary.rect.top).isEqualTo(50_000L)
+        assertThat(justBeforeBoundary.rect.top).isEqualTo(Emu(50_000L))
         assertThat(atBoundary).isNotNull()
         assertThat(atBoundary!!.pageId).isEqualTo(ephemeralId)
         // 자식의 flowRange 시작 line(line2, [4,6))이 곧 자식 slice 의 첫 가시 line — contentArea.top
         // 정렬 계약(AC2) 의 정직한 리터럴.
-        assertThat(atBoundary.rect.top).isEqualTo(0L)
+        assertThat(atBoundary.rect.top).isEqualTo(Emu(0L))
 
         // G5(ADR-0107) 확장 — 같은 경계 offset 4 를 Upstream 으로 물으면 정규화가 부모 자신의
         // line 격자에서 upstreamLineIndexOrNull(4) == line1(비말단, endCharOffset 4) 을 찾아
@@ -185,8 +186,8 @@ class LayoutEngineImplCursorSliceConsumptionTest {
         assertThat(atBoundaryUpstream).isNotNull()
         assertThat(atBoundaryUpstream!!.pageId).isEqualTo(parentPermanent.id)
         // line1(offset [2,4))의 caret X — 2 chars * 1,000 EMU/char.
-        assertThat(atBoundaryUpstream.rect.left).isEqualTo(2_000L)
-        assertThat(atBoundaryUpstream.rect.top).isEqualTo(50_000L)
+        assertThat(atBoundaryUpstream.rect.left).isEqualTo(Emu(2_000L))
+        assertThat(atBoundaryUpstream.rect.top).isEqualTo(Emu(50_000L))
     }
 
     // =============================================================
@@ -242,7 +243,7 @@ class LayoutEngineImplCursorSliceConsumptionTest {
         assertThat(seamDownstream).isNotNull()
         assertThat(seamDownstream!!.pageId).isEqualTo(lastChildId)
         // 현행(자식₂ 첫머리) — line3 의 top 은 lastChild 자신의 viewport 시작이라 0.
-        assertThat(seamDownstream.rect.top).isEqualTo(0L)
+        assertThat(seamDownstream.rect.top).isEqualTo(Emu(0L))
 
         val seamUpstream = engine.resolveCaretPosition(
             document, paragraph.id, charOffset = 12, affinity = CursorAffinity.Upstream
@@ -250,8 +251,8 @@ class LayoutEngineImplCursorSliceConsumptionTest {
         assertThat(seamUpstream).isNotNull()
         assertThat(seamUpstream!!.pageId).isEqualTo(middleChildId)
         // middleChild 안 line2(자신의 viewport 두 번째 줄)의 top — line1 높이(50,000) 그대로.
-        assertThat(seamUpstream.rect.top).isEqualTo(50_000L)
-        assertThat(seamUpstream.rect.left).isEqualTo(4_000L)
+        assertThat(seamUpstream.rect.top).isEqualTo(Emu(50_000L))
+        assertThat(seamUpstream.rect.left).isEqualTo(Emu(4_000L))
     }
 
     // =============================================================

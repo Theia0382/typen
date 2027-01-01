@@ -1,0 +1,4 @@
+import com.starpiece.typen.document.Emu
+import com.starpiece.typen.document.Px
+
+val length: Emu = Px(1f) // EXPECT-ERROR: mismatch

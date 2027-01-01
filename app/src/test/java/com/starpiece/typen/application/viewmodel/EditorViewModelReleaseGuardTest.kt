@@ -1,5 +1,7 @@
 package com.starpiece.typen.application.viewmodel
 
+import com.starpiece.typen.document.Emu
+import com.starpiece.typen.document.Pt
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
@@ -121,11 +123,11 @@ class EditorViewModelReleaseGuardTest {
      */
     private fun viewModelWithOneStroke(repository: LibraryRepository): Triple<ViewModelStore, EditorViewModel, HeldBody> {
         val bodies = MemoryBodyStore()
-        val points = listOf(StrokePoint(1_000, 2_000, 0.5f, 100), StrokePoint(1_300, 2_600, 0.625f, 108))
-        val bounds = RectEMU(1_000, 2_000, 1_301, 2_601)
+        val points = listOf(StrokePoint(Emu(1_000), Emu(2_000), 0.5f, 100), StrokePoint(Emu(1_300), Emu(2_600), 0.625f, 108))
+        val bounds = RectEMU(Emu(1_000), Emu(2_000), Emu(1_301), Emu(2_601))
         val body = StrokeBody.fromAbsolute(points, StrokeElement.originOf(bounds))
         val key = BodyKey.newStroke().also { bodies.pin(it, body) }
-        val stroke = StrokeElement(ElementId("s"), bounds, 2, PenType.PEN, 0, 3f, key, ArrayStrokeLod.of(body))
+        val stroke = StrokeElement(ElementId("s"), bounds, 2, PenType.PEN, 0, Pt(3f), key, ArrayStrokeLod.of(body))
         val base = createPermanentPage("a")
         val page = PermanentPage(id = base.id, pageSettings = base.pageSettings, overlays = listOf(stroke), flow = base.flow)
         val document = Document(id = DocumentId.generate(), pages = listOf(page))

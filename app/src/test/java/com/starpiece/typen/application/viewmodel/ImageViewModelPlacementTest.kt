@@ -6,6 +6,7 @@ import android.os.Looper
 import androidx.lifecycle.ViewModelStore
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.MediaFormat
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.DocumentId
@@ -104,8 +105,8 @@ class ImageViewModelPlacementTest : BaseTest() {
     /** 준비가 쓰는 LOD 인코더 — 기본은 성공(Encoded), 디코드 불가 갈래를 재는 테스트만 [TestImageLodEncoder] 로 바꾼다. */
     private var lodEncoder: ImageLodEncoder = TestEncodedImageLodEncoder
 
-    private val a4Center = PointEMU(3_780_000L, 5_346_000L)
-    private val a5Center = PointEMU(2_664_000L, 3_780_000L)
+    private val a4Center = PointEMU(Emu(3_780_000L), Emu(5_346_000L))
+    private val a5Center = PointEMU(Emu(2_664_000L), Emu(3_780_000L))
 
     @Before
     fun setUp() {
@@ -149,7 +150,7 @@ class ImageViewModelPlacementTest : BaseTest() {
 
         assertThat(prepared).isEqualTo(PlacementPrepareResult.PREPARED)
         val pending = imageViewModel.pendingPlacement.value!!
-        assertThat(pending.natural).isEqualTo(RectEMU(0L, 0L, 19_507_200L, 14_630_400L))
+        assertThat(pending.natural).isEqualTo(RectEMU(Emu(0L), Emu(0L), Emu(19_507_200L), Emu(14_630_400L)))
         assertThat(pending.mimeType).isEqualTo("image/png")
         assertThat(editorViewModel.bodies.peek(pending.body)!!.bytes.contentEquals(MediaBytes(byteArrayOf(1, 2, 3)))).isTrue()
         assertThat(imageViewModel.insertMode.value).isEqualTo(ImageInsertMode.PLACING)
@@ -166,7 +167,7 @@ class ImageViewModelPlacementTest : BaseTest() {
 
         prepare(readableUri(byteArrayOf(1, 2, 3)))
 
-        assertThat(imageViewModel.pendingPlacement.value!!.natural).isEqualTo(RectEMU(0L, 0L, 19_507_200L, 14_268_450L))
+        assertThat(imageViewModel.pendingPlacement.value!!.natural).isEqualTo(RectEMU(Emu(0L), Emu(0L), Emu(19_507_200L), Emu(14_268_450L)))
     }
 
     /**
@@ -180,12 +181,12 @@ class ImageViewModelPlacementTest : BaseTest() {
         intake.pixelSize = PixelSize(300, 200)
 
         prepare(readableUri(byteArrayOf(1, 2, 3)))
-        assertThat(imageViewModel.pendingPlacement.value!!.natural).isEqualTo(RectEMU(0L, 0L, 2_857_500L, 1_905_000L))
+        assertThat(imageViewModel.pendingPlacement.value!!.natural).isEqualTo(RectEMU(Emu(0L), Emu(0L), Emu(2_857_500L), Emu(1_905_000L)))
 
         imageViewModel.commitPlacement(a4PageId, a4Center, layoutEngine)
 
         val inserted = overlaysOf(a4PageId).single() as ImageElement
-        assertThat(inserted.bounds).isEqualTo(RectEMU(2_351_250L, 4_393_500L, 5_208_750L, 6_298_500L))
+        assertThat(inserted.bounds).isEqualTo(RectEMU(Emu(2_351_250L), Emu(4_393_500L), Emu(5_208_750L), Emu(6_298_500L)))
     }
 
     /** 대조 — 본문보다 큰 이미지(2048 × 1536 px)는 환산 dpi 와 무관하게 본문 폭 4,680,000 EMU 에 맞춰 들어간다. */
@@ -196,7 +197,7 @@ class ImageViewModelPlacementTest : BaseTest() {
         imageViewModel.commitPlacement(a4PageId, a4Center, layoutEngine)
 
         val inserted = overlaysOf(a4PageId).single() as ImageElement
-        assertThat(inserted.bounds.width).isEqualTo(4_680_000L)
+        assertThat(inserted.bounds.width).isEqualTo(Emu(4_680_000L))
     }
 
     /**
@@ -324,7 +325,7 @@ class ImageViewModelPlacementTest : BaseTest() {
 
         val ghost = imageViewModel.placementGhost.value!!
         assertThat(ghost.pageId).isEqualTo(a4PageId)
-        assertThat(ghost.element.bounds).isEqualTo(RectEMU(1_440_000L, 3_591_000L, 6_120_000L, 7_101_000L))
+        assertThat(ghost.element.bounds).isEqualTo(RectEMU(Emu(1_440_000L), Emu(3_591_000L), Emu(6_120_000L), Emu(7_101_000L)))
         assertThat(editorViewModel.documentVersion.value).isEqualTo(0L)
     }
 
@@ -336,7 +337,7 @@ class ImageViewModelPlacementTest : BaseTest() {
 
         val ghost = imageViewModel.placementGhost.value!!
         assertThat(ghost.pageId).isEqualTo(a5PageId)
-        assertThat(ghost.element.bounds).isEqualTo(RectEMU(1_440_000L, 2_862_000L, 3_888_000L, 4_698_000L))
+        assertThat(ghost.element.bounds).isEqualTo(RectEMU(Emu(1_440_000L), Emu(2_862_000L), Emu(3_888_000L), Emu(4_698_000L)))
     }
 
     @Test
@@ -349,7 +350,7 @@ class ImageViewModelPlacementTest : BaseTest() {
         imageViewModel.commitPlacement(a4PageId, a4Center, layoutEngine)
 
         val inserted = overlaysOf(a4PageId).single() as ImageElement
-        assertThat(inserted.bounds).isEqualTo(RectEMU(1_440_000L, 3_591_000L, 6_120_000L, 7_101_000L))
+        assertThat(inserted.bounds).isEqualTo(RectEMU(Emu(1_440_000L), Emu(3_591_000L), Emu(6_120_000L), Emu(7_101_000L)))
         assertThat(inserted.body.raw).isEqualTo(referenceKey)
         // 대기 이미지의 원본 키가 그대로 문서 element 에 실리고, 그 원본은 고른 바이트다.
         assertThat(inserted.body).isSameInstanceAs(pendingMedia)
@@ -373,7 +374,7 @@ class ImageViewModelPlacementTest : BaseTest() {
         imageViewModel.commitPlacement(a5PageId, a5Center, layoutEngine)
 
         val inserted = overlaysOf(a5PageId).single() as ImageElement
-        assertThat(inserted.bounds).isEqualTo(RectEMU(1_440_000L, 2_862_000L, 3_888_000L, 4_698_000L))
+        assertThat(inserted.bounds).isEqualTo(RectEMU(Emu(1_440_000L), Emu(2_862_000L), Emu(3_888_000L), Emu(4_698_000L)))
         assertThat(overlaysOf(a4PageId)).isEmpty()
         assertThat(imageViewModel.selectedImageId.value).isEqualTo(inserted.id)
     }

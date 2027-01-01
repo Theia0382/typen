@@ -174,7 +174,7 @@ internal fun drawShapeLayerContent(
         // owner 원점 주입 — page-local geometry 를 owner page 의 content 원점으로
         // 올린다. translate 누출을 막기 위해 save/restore 로 격리한다(선택 블록과 동형).
         canvas.save()
-        canvas.translate(liveShapeOwnerPageOriginContentPx.x, liveShapeOwnerPageOriginContentPx.y)
+        canvas.translate(liveShapeOwnerPageOriginContentPx.x.value, liveShapeOwnerPageOriginContentPx.y.value)
         shapeRenderer.renderLiveShape(
             canvas = canvas,
             type = liveShapeState.shapeType,
@@ -197,7 +197,7 @@ internal fun drawShapeLayerContent(
         // owner 원점 주입 — page-local geometry 를 owner page 의 content 원점으로
         // 올린다. translate 누출을 막기 위해 save/restore 로 격리한다.
         canvas.save()
-        canvas.translate(ownerPageOriginContentPx.x, ownerPageOriginContentPx.y)
+        canvas.translate(ownerPageOriginContentPx.x.value, ownerPageOriginContentPx.y.value)
         // ephemeral-body — ephemeral-active(조작 mode) 동안에만 본체를 ephemeral 소스로
         // 그린다. 게이팅 술어(shapeEphemeralActive) 는 committed renderViewport 의 skip 과
         // 동일 술어 단일 참조다. 놓는 재구성에서 게이트가 꺼지면 이미 커밋된 문서의 본체를

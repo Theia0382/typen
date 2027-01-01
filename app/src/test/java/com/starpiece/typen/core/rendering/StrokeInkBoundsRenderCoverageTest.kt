@@ -5,7 +5,7 @@ import android.graphics.Path
 import android.graphics.RectF
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.typen.document.StrokeLod
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.document.ElementId
 import com.starpiece.typen.document.StackingTier
@@ -24,6 +24,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.random.Random
 import com.starpiece.typen.document.model.domain.body.ArrayStrokeLod
+import com.starpiece.typen.document.Pt
 
 /**
  * 획 잉크 경계가 LOD 로 그린 렌더 곡선을 덮는다 — 렌더(점 걸러내기 · Catmull-Rom · 필압 펜 외곽선 · 끝 캡)가 만든 경로의
@@ -49,7 +50,7 @@ class StrokeInkBoundsRenderCoverageTest : BaseTest() {
 
     private fun stroke(penType: PenType, baseWidth: Float, points: List<StrokePoint>): StrokeElement = testStroke(
         id = ElementId.generate(),
-        bounds = RectEMU(points.minOf { it.x }, points.minOf { it.y }, points.maxOf { it.x }, points.maxOf { it.y }),
+        bounds = RectEMU(Emu(points.minOf { it.x.value }), Emu(points.minOf { it.y.value }), Emu(points.maxOf { it.x.value }), Emu(points.maxOf { it.y.value })),
         zOrder = StackingTier.HANDWRITING.zOrder,
         penType = penType,
         color = 0xFF000000.toInt(),
@@ -61,8 +62,8 @@ class StrokeInkBoundsRenderCoverageTest : BaseTest() {
     private fun withUnthinnedLod(element: StrokeElement, points: List<StrokePoint>): StrokeElement {
         val origin = element.origin
         val lod = ArrayStrokeLod(
-            IntArray(points.size) { (points[it].x - origin.x).toInt() },
-            IntArray(points.size) { (points[it].y - origin.y).toInt() },
+            IntArray(points.size) { (points[it].x - origin.x).value.toInt() },
+            IntArray(points.size) { (points[it].y - origin.y).value.toInt() },
             ByteArray(points.size) { 128.toByte() }
         )
         return StrokeElement(
@@ -71,25 +72,25 @@ class StrokeInkBoundsRenderCoverageTest : BaseTest() {
         )
     }
 
-    private fun point(x: Long, y: Long, pressure: Float = 0.5f, t: Long = 0L) = StrokePoint(x = x, y = y, pressure = pressure, timestamp = t)
+    private fun point(x: Long, y: Long, pressure: Float = 0.5f, t: Long = 0L) = StrokePoint(x = Emu(x), y = Emu(y), pressure = pressure, timestamp = t)
 
     /** [element] 를 LOD 로 [dpi] 에서 그린 경로의 제어점 상자(펜 · 형광펜은 선 반폭만큼 넓힘)가 잉크 경계 안인지. */
     private fun assertCovered(label: String, element: StrokeElement, dpi: Float) {
         val path = BrushPathBuilder.buildPath(
             strokePointsToDraw(element, body = null, lodAllowed = true),
-            element.penType, element.baseWidth, StrokePathGenerator(dpi), Path()
+            element.penType, Pt(element.baseWidth.value), StrokePathGenerator(dpi), Path()
         ) ?: return
         val drawn = RectF().also { path.computeBounds(it, true) }
         val paint = Paint()
-        BrushPathBuilder.configureLivePaint(paint, element.penType, element.color, element.baseWidth, dpi)
+        BrushPathBuilder.configureLivePaint(paint, element.penType, element.color, Pt(element.baseWidth.value), dpi)
         if (paint.style == Paint.Style.STROKE) drawn.inset(-paint.strokeWidth / 2f, -paint.strokeWidth / 2f)
         val ink = element.inkBoundsEmu()
         val tolerance = 0.01f
         val message = "$label dpi=$dpi drawn=$drawn ink=$ink"
-        assertWithMessage(message).that(drawn.left).isAtLeast(CoordinateSystem.emuToPixel(ink.left, dpi) - tolerance)
-        assertWithMessage(message).that(drawn.top).isAtLeast(CoordinateSystem.emuToPixel(ink.top, dpi) - tolerance)
-        assertWithMessage(message).that(drawn.right).isAtMost(CoordinateSystem.emuToPixel(ink.right, dpi) + tolerance)
-        assertWithMessage(message).that(drawn.bottom).isAtMost(CoordinateSystem.emuToPixel(ink.bottom, dpi) + tolerance)
+        assertWithMessage(message).that(drawn.left).isAtLeast(ink.left.toPx(dpi).value - tolerance)
+        assertWithMessage(message).that(drawn.top).isAtLeast(ink.top.toPx(dpi).value - tolerance)
+        assertWithMessage(message).that(drawn.right).isAtMost(ink.right.toPx(dpi).value + tolerance)
+        assertWithMessage(message).that(drawn.bottom).isAtMost(ink.bottom.toPx(dpi).value + tolerance)
     }
 
     @Test

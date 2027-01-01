@@ -44,3 +44,4 @@ element · 텍스트 기하는 owner page 의 page-local EMU 로 저장되고, �
 ## 근거 기록
 
 - 이슈: [DOCUNOTE-311](https://starpiecenet.atlassian.net/browse/DOCUNOTE-311) / commit: 등재 시점 topic 기점 `5d9d6d709`
+- 후속 기록 (2027-01-01): 채택 문단과 Consequences 의 스칼라 환산 권위 `CoordinateSystem.emuToPixel` 은 `document` 루트의 길이 값 타입 멤버 `Emu.toPx` 로 옮겨졌다. 위치 합성 함수(지금 `PointPx.fromPageLocal` · `RectPx.fromPageLocal`)가 축마다 스칼라 환산 한 번 뒤 원점 덧셈 한 번을 하는 것, 원점이 필요 없는 환산은 환산을 직접 부르는 것이 정규 경로라는 경계는 그대로다 — [ADR-0329](ADR-0329-길이는단위마다값타입으로나타내고환산은그타입의멤버가맡는다.md) ([#68](https://github.com/Theia0382/typen/issues/68), commit: 445745204)

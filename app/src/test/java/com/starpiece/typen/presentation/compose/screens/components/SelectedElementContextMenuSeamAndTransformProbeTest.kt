@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens.components
 
+import com.starpiece.typen.document.Emu
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
@@ -383,10 +384,10 @@ class SelectedElementContextMenuSeamAndTransformProbeTest : BaseTest() {
         val margins = PageMargins.DEFAULT_40MM
         val pageSize = PageSize.A4
         val bounds = RectEMU(
-            left = margins.left + 10_000L,
-            top = margins.top + 10_000L,
-            right = pageSize.widthEmu - margins.right - 10_000L,
-            bottom = pageSize.heightEmu - margins.bottom - 10_000L
+            left = (margins.left + Emu(10_000L)),
+            top = (margins.top + Emu(10_000L)),
+            right = (pageSize.widthEmu - margins.right - Emu(10_000L)),
+            bottom = (pageSize.heightEmu - margins.bottom - Emu(10_000L))
         )
         return ShapeElement(
             id = ElementId.generate(),

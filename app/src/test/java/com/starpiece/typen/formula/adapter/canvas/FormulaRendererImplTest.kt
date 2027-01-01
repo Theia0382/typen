@@ -1,10 +1,12 @@
 package com.starpiece.typen.formula.adapter.canvas
 
+import com.starpiece.typen.document.Emu
 import android.graphics.Canvas
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.fonts.Font
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.model.domain.body.MemoryBodyStore
 import com.starpiece.typen.document.FormulaCurveCommand
 import com.starpiece.typen.document.FormulaDisplay
@@ -90,15 +92,15 @@ class FormulaRendererImplTest : BaseTest() {
 
     private fun render(vararg items: FormulaItem): List<Call> {
         val calls = mutableListOf<Call>()
-        val layout = FormulaLayout(advance = 0, ascent = 0, descent = 0, items = items.toList(), key = key)
-        renderer.render(recordingCanvas(calls), layout, originX = 10f, baselineY = 20f, runColor = runColor, mediaContext = media)
+        val layout = FormulaLayout(advance = Emu(0), ascent = Emu(0), descent = Emu(0), items = items.toList(), key = key)
+        renderer.render(recordingCanvas(calls), layout, originX = Px(10f), baselineY = Px(20f), runColor = runColor, mediaContext = media)
         return calls
     }
 
     @Test
     fun `glyph runs are drawn once at the formula origin with run color`() {
         val calls = render(
-            FormulaItem.Glyphs(FormulaFont.MATH, 139_700, listOf(3570, 12), listOf(0L, 79_908L), listOf(0L, -50_711L), FormulaPaint.RunColor)
+            FormulaItem.Glyphs(FormulaFont.MATH, Emu(139_700), listOf(3570, 12), listOf(Emu(0L), Emu(79_908L)), listOf(Emu(0L), Emu(-50_711L)), FormulaPaint.RunColor)
         )
 
         assertThat(calls.map { it.name }).containsExactly("save", "translate", "drawGlyphs", "restore").inOrder()
@@ -121,7 +123,7 @@ class FormulaRendererImplTest : BaseTest() {
 
     @Test
     fun `solid paint from the source overrides the run color and text font is used for text glyphs`() {
-        val calls = render(FormulaItem.Glyphs(FormulaFont.TEXT, 139_700, listOf(20904), listOf(0L), listOf(0L), FormulaPaint.Solid(0xFFFF4136.toInt())))
+        val calls = render(FormulaItem.Glyphs(FormulaFont.TEXT, Emu(139_700), listOf(20904), listOf(Emu(0L)), listOf(Emu(0L)), FormulaPaint.Solid(0xFFFF4136.toInt())))
         val glyphs = calls.single { it.name == "drawGlyphs" }
         assertThat(glyphs.args[3]).isSameInstanceAs(textFont)
         assertThat((glyphs.args[4] as PaintAt).color).isEqualTo(0xFFFF4136.toInt())
@@ -131,11 +133,11 @@ class FormulaRendererImplTest : BaseTest() {
     fun `a stroked line is a path drawn at the shape origin with cap, join, dash and thickness`() {
         val calls = render(
             FormulaItem.Shape(
-                x = 13_970, y = -34_925,
-                geometry = FormulaGeometry.Line(dx = 60_630, dy = 0),
+                x = Emu(13_970), y = Emu(-34_925),
+                geometry = FormulaGeometry.Line(dx = Emu(60_630), dy = Emu(0)),
                 fill = null,
                 fillRule = FormulaFillRule.NON_ZERO,
-                stroke = FormulaStroke(FormulaPaint.RunColor, 6_706, LineCap.ROUND, LineJoin.BEVEL, 4.0, listOf(12_700L, 6_350L), 0),
+                stroke = FormulaStroke(FormulaPaint.RunColor, Emu(6_706), LineCap.ROUND, LineJoin.BEVEL, 4.0, listOf(Emu(12_700L), Emu(6_350L)), Emu(0)),
             )
         )
 
@@ -157,11 +159,11 @@ class FormulaRendererImplTest : BaseTest() {
         for (dash in listOf(listOf(12_700L), listOf(12_700L, 25_400L, 38_100L))) {
             val calls = render(
                 FormulaItem.Shape(
-                    x = 0, y = 0,
-                    geometry = FormulaGeometry.Line(dx = 914_400, dy = 0),
+                    x = Emu(0), y = Emu(0),
+                    geometry = FormulaGeometry.Line(dx = Emu(914_400), dy = Emu(0)),
                     fill = null,
                     fillRule = FormulaFillRule.NON_ZERO,
-                    stroke = FormulaStroke(FormulaPaint.RunColor, 6_706, LineCap.BUTT, LineJoin.MITER, 4.0, dash, 0),
+                    stroke = FormulaStroke(FormulaPaint.RunColor, Emu(6_706), LineCap.BUTT, LineJoin.MITER, 4.0, dash.map(::Emu), Emu(0)),
                 )
             )
             assertThat((calls.single { it.name == "drawPath" }.args[0] as PaintAt).dashed).isTrue()
@@ -172,18 +174,18 @@ class FormulaRendererImplTest : BaseTest() {
     fun `dash intervals are pixels and an odd list is repeated once like SVG and PDF`() {
         // dpi 72 — 12,700 EMU = 1pt = 1px
         assertThat(FormulaRendererImpl.dashIntervals(emptyList(), 72f)).isNull()
-        assertThat(FormulaRendererImpl.dashIntervals(listOf(12_700L, 6_350L), 72f)!!.toList()).containsExactly(1f, 0.5f).inOrder()
-        assertThat(FormulaRendererImpl.dashIntervals(listOf(12_700L, 6_350L, 25_400L), 72f)!!.toList())
+        assertThat(FormulaRendererImpl.dashIntervals(listOf(Emu(12_700L), Emu(6_350L)), 72f)!!.toList()).containsExactly(1f, 0.5f).inOrder()
+        assertThat(FormulaRendererImpl.dashIntervals(listOf(Emu(12_700L), Emu(6_350L), Emu(25_400L)), 72f)!!.toList())
             .containsExactly(1f, 0.5f, 2f, 1f, 0.5f, 2f).inOrder()
-        assertThat(FormulaRendererImpl.dashIntervals(listOf(0L), 72f)!!.toList()).containsExactly(0f, 0f).inOrder()
+        assertThat(FormulaRendererImpl.dashIntervals(listOf(Emu(0L)), 72f)!!.toList()).containsExactly(0f, 0f).inOrder()
     }
 
     @Test
     fun `a filled rectangle is drawn with drawRect`() {
         val calls = render(
             FormulaItem.Shape(
-                x = 0, y = 0,
-                geometry = FormulaGeometry.Rect(width = 914_400, height = 457_200),
+                x = Emu(0), y = Emu(0),
+                geometry = FormulaGeometry.Rect(width = Emu(914_400), height = Emu(457_200)),
                 fill = FormulaPaint.Solid(0xFF000000.toInt()),
                 fillRule = FormulaFillRule.NON_ZERO,
                 stroke = null,
@@ -199,9 +201,9 @@ class FormulaRendererImplTest : BaseTest() {
     fun `a group concatenates its transform with translation in pixels and clips before its children`() {
         val calls = render(
             FormulaItem.Group(
-                transform = FormulaTransform(0.0, 1.0, -1.0, 0.0, 914_400, 457_200),
-                clip = FormulaGeometry.Curve(listOf(FormulaCurveCommand.MoveTo(0, 0), FormulaCurveCommand.LineTo(12_700, 0), FormulaCurveCommand.Close)),
-                items = listOf(FormulaItem.Glyphs(FormulaFont.MATH, 139_700, listOf(1), listOf(0L), listOf(0L), FormulaPaint.RunColor)),
+                transform = FormulaTransform(0.0, 1.0, -1.0, 0.0, Emu(914_400), Emu(457_200)),
+                clip = FormulaGeometry.Curve(listOf(FormulaCurveCommand.MoveTo(Emu(0), Emu(0)), FormulaCurveCommand.LineTo(Emu(12_700), Emu(0)), FormulaCurveCommand.Close)),
+                items = listOf(FormulaItem.Glyphs(FormulaFont.MATH, Emu(139_700), listOf(1), listOf(Emu(0L)), listOf(Emu(0L)), FormulaPaint.RunColor)),
             )
         )
 

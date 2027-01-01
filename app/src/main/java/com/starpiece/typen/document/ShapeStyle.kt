@@ -2,7 +2,6 @@ package com.starpiece.typen.document
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.hypot
@@ -85,7 +84,7 @@ enum class FillType {
  * 선 스타일
  *
  * 불변 패턴 (Immutable)으로 설계하여 스레드 안전성을 보장합니다.
- * 렌더링 시 CoordinateSystem.pointToPixel()로 width를 픽셀 단위로 변환합니다.
+ * 렌더링 시 Pt.toPx()로 width를 픽셀 단위로 변환합니다.
  *
  * @property color 선 색상 (ARGB Int). 기본값: 검정(0xFF000000)
  * @property width 선 두께 (Points 단위). 기본값: 2.0pt
@@ -98,7 +97,7 @@ enum class FillType {
 @Serializable
 data class LineStyle(
     val color: Int = DEFAULT_BLACK,
-    val width: Float = 2.0f,
+    val width: Pt = Pt(2.0f),
     val dashPattern: LineDash = LineDash.SOLID,
     val capStyle: LineCap = LineCap.ROUND,
     val joinStyle: LineJoin = LineJoin.ROUND
@@ -142,10 +141,10 @@ data class LineStyle(
                 val corner = distinct[index]
                 val prev = distinct[(index - 1 + distinct.size) % distinct.size]
                 val next = distinct[(index + 1) % distinct.size]
-                val ax = (prev.x - corner.x).toDouble()
-                val ay = (prev.y - corner.y).toDouble()
-                val bx = (next.x - corner.x).toDouble()
-                val by = (next.y - corner.y).toDouble()
+                val ax = (prev.x - corner.x).value.toDouble()
+                val ay = (prev.y - corner.y).value.toDouble()
+                val bx = (next.x - corner.x).value.toDouble()
+                val by = (next.y - corner.y).value.toDouble()
                 val cos = ((ax * bx + ay * by) / (hypot(ax, ay) * hypot(bx, by))).coerceIn(-1.0, 1.0)
                 // sin(θ/2) = √((1 − cos θ) / 2). θ → 0 이면 비율이 무한대로 한도를 넘는다(BEVEL).
                 val sinHalf = sqrt((1.0 - cos) / 2.0)
@@ -197,9 +196,9 @@ data class LineStyle(
      * @param scale 선 폭에 곱해지는 레거시 배율 (`max(|scaleX|, |scaleY|)`).
      * @return 돌출량 (EMU). 두께가 0 이하·NaN 이면 0.
      */
-    fun outsetEmu(cornerMiterRatio: Double, open: Boolean, scale: Float): Long {
-        if (!(width > 0f)) return 0L
-        val half = width.toDouble() * CoordinateSystem.EMU_PER_PT / 2.0
+    fun outsetEmu(cornerMiterRatio: Double, open: Boolean, scale: Float): Emu {
+        if (!(width.value > 0f)) return Emu.ZERO
+        val half = width.toEmuExact() / 2.0
         val capRatio =
             if (capStyle == LineCap.SQUARE && (open || dashPattern != LineDash.SOLID)) {
                 SQUARE_CAP_RATIO
@@ -208,7 +207,7 @@ data class LineStyle(
             }
         val joinRatio =
             if (joinStyle == LineJoin.MITER && cornerMiterRatio <= MITER_LIMIT) cornerMiterRatio else 1.0
-        return ceil(half * max(capRatio, joinRatio) * abs(scale).toDouble()).toLong()
+        return Emu(ceil(half * max(capRatio, joinRatio) * abs(scale).toDouble()).toLong())
     }
 
     /**
@@ -227,7 +226,7 @@ data class LineStyle(
      * @param scale 레거시 배율 (`max(|scaleX|, |scaleY|)`).
      * @return 돌출량 (EMU).
      */
-    fun shapeOutsetEmu(shapeType: ShapeType, vertices: List<PointEMU>, scale: Float): Long {
+    fun shapeOutsetEmu(shapeType: ShapeType, vertices: List<PointEMU>, scale: Float): Emu {
         val cornerRatio = when (shapeType) {
             ShapeType.RECTANGLE, ShapeType.TEXT_BOX -> RIGHT_ANGLE_MITER_RATIO
             ShapeType.ELLIPSE, ShapeType.LINE, ShapeType.ARROW -> 1.0
@@ -291,7 +290,7 @@ data class ShapeStyle(
      * @param width 새 선 두께 (Points)
      * @return 선 두께가 변경된 새 ShapeStyle
      */
-    fun withLineWidth(width: Float): ShapeStyle =
+    fun withLineWidth(width: Pt): ShapeStyle =
         copy(lineStyle = lineStyle.copy(width = width))
 
     /**

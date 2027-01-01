@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.tracing.trace
 import com.starpiece.typen.viewport.GraphicsLayerSpec
+import com.starpiece.typen.viewport.SizePx
 import com.starpiece.typen.viewport.PageFlowAxis
 import com.starpiece.typen.document.TextGeometryQuery
 import com.starpiece.typen.viewport.TransformState
@@ -103,6 +104,8 @@ import com.starpiece.typen.presentation.compose.screens.model.BundleMenuAction
 import com.starpiece.typen.presentation.compose.screens.model.PageAnchoredPoint
 import com.starpiece.typen.application.viewmodel.element.LassoSelectionController
 import com.starpiece.typen.viewport.ScreenDensity
+import com.starpiece.typen.document.Px
+import com.starpiece.typen.document.Emu
 
 /**
  * 편집 캔버스 · 뷰포트 중재기의 DEBUG 로그 태그 — 실기기 검증의 로그 앵커(caret 해상 · 뷰포트 writer 기록 · 이탈 캡처)가 이 태그로
@@ -456,7 +459,7 @@ internal fun EditorCanvas(
                 AndroidLogger.debug(
                     EDITOR_CANVAS_LOG_TAG,
                     "caret cursor=(p=${cursor.paragraphId.raw.take(8)},off=${cursor.charOffset}," +
-                        "aff=${cursor.affinity}) page=${it?.pageId?.raw?.take(8)} top=${it?.rect?.top} " +
+                        "aff=${cursor.affinity}) page=${it?.pageId?.raw?.take(8)} top=${it?.let { caret -> caret.rect.top.value }} " +
                         "engine=${identityHex(layoutEngine)}"
                 )
             }
@@ -741,18 +744,19 @@ internal fun EditorCanvas(
     //   helper SSoT 위임). 본 산출은 padded inner Box size + content origin 배치(안 Canvas ·
     //   content-anchored sub-Box) size 의 인자 source (원값 — 좌표·pan·컬링이 그대로 소비).
     //   [ViewportCalculator.getPageViewports] 본문 안 동일 누적과 SSoT 정합 (DRY).
-    val cumulativeContentHeightPx = remember(document, dpi, appliedAxis) {
-        viewportCalculator.computeCumulativeContentHeightPx(document, dpi)
-    }
-    val cumulativeContentWidthPx = remember(document, dpi, appliedAxis) {
-        viewportCalculator.computeCumulativeContentWidthPx(document, dpi)
-    }
+    //   remember 는 제네릭이라 값 타입을 감싼다 — 원시 px 수로 담고 읽은 자리에서 [Px] 로 감싼다.
+    val cumulativeContentHeightPx = Px(remember(document, dpi, appliedAxis) {
+        viewportCalculator.computeCumulativeContentHeightPx(document, dpi).value
+    })
+    val cumulativeContentWidthPx = Px(remember(document, dpi, appliedAxis) {
+        viewportCalculator.computeCumulativeContentWidthPx(document, dpi).value
+    })
 
     // fit 상자 (상하 = 문서 최대 폭 × 첫 page 높이, 좌우 = 첫 page 폭 × 문서 최대 높이) —
     //   [FIRST_PAGE_ANCHOR] 의 크기 source. [ViewportCalculator.computeFitBoxPx] 위임 —
     //   [TransformState.centered] 의 fitWidthPx · fitHeightPx(= 동일 helper)와 동일 source 이므로 진입
     //   정중앙 cross-check 가 성립한다. cumulative remember 패턴과 동형.
-    val fitBoxPx: Pair<Float, Float> = remember(document, dpi, appliedAxis) {
+    val fitBoxPx: SizePx = remember(document, dpi, appliedAxis) {
         viewportCalculator.computeFitBoxPx(document, dpi)
     }
     // 문서 교차축 최대 길이(상하 = 최대 폭, 좌우 = 최대 높이) — 초기 배치 트리거 · 재-clamp 중심축
@@ -764,8 +768,8 @@ internal fun EditorCanvas(
     //   산식에도 들어가지 않는다 ([ContentCanvasNodeExtentBudget] 단일 helper).
     val nodeContentWidthPx = ContentCanvasNodeExtentBudget.clampNodeExtentPx(cumulativeContentWidthPx)
     val nodeContentHeightPx = ContentCanvasNodeExtentBudget.clampNodeExtentPx(cumulativeContentHeightPx)
-    val nodeFitBoxWidthPx = ContentCanvasNodeExtentBudget.clampNodeExtentPx(fitBoxPx.first)
-    val nodeFitBoxHeightPx = ContentCanvasNodeExtentBudget.clampNodeExtentPx(fitBoxPx.second)
+    val nodeFitBoxWidthPx = ContentCanvasNodeExtentBudget.clampNodeExtentPx(fitBoxPx.width)
+    val nodeFitBoxHeightPx = ContentCanvasNodeExtentBudget.clampNodeExtentPx(fitBoxPx.height)
 
     // 초기 배치 트리거의 최신값 capture — 초기 배치 수집(`LaunchedEffect(Unit)`)은 첫 컴포지션의 트리거 람다를 영속 보유하므로,
     //   재컴포지션마다 바뀌는 비-State 입력(document / 교차축 크기 / 적용 축)을 그대로 capture 하면 stale 값에 고착된다(Compose 표준
@@ -773,7 +777,8 @@ internal fun EditorCanvas(
     //   stale 첫 컴포지션 값으로 읽어 swap 재center 가 깨진다. rememberUpdatedState 홀더로 읽는다(canonical 패턴 — 산출점 등 writer
     //   입력은 아래 writer 처리 시점 입력). 초기 배치 기준 크기 · 사용자 변형 래치는 State 라 그대로 읽는다. (`currentDocument` ·
     //   `currentAppliedAxis` 홀더는 위에서 선언 — 핸들 anchor provider 도 공유)
-    val currentCrossExtentPx by rememberUpdatedState(crossExtentPx)
+    //   `State` 는 제네릭이라 교차축 크기는 원시 px 수로 담는다.
+    val currentCrossExtentPx by rememberUpdatedState(crossExtentPx.value)
 
     // writer 의 처리 시점 입력 — composition 값. 처리 효과와 초기 배치 수집이 진입 시점에 한 번 읽는다(writer 효과 단위의 홀더). viewport 크기 ·
     //   초기 배치 기준 크기는 측정 단계에서 바뀌는 State 라 읽는 순간의 값을 람다로 넘긴다.
@@ -834,7 +839,7 @@ internal fun EditorCanvas(
             CenterTrigger(
                 viewportWidth = centerBasisSize.width,
                 viewportHeight = centerBasisSize.height,
-                crossExtentPx = currentCrossExtentPx,
+                crossExtentPx = Px(currentCrossExtentPx),
                 axis = currentAppliedAxis,
                 userHasTransformed = userHasTransformed,
                 documentId = currentDocument.id
@@ -900,13 +905,13 @@ internal fun EditorCanvas(
             else {
                 val pivot = ViewportPivot.center(viewportSize)
                 val (centerContentX, centerContentY) = transformState.screenToContent(
-                    screenX = pivot.x,
-                    screenY = pivot.y,
-                    transformOriginX = pivot.x,
-                    transformOriginY = pivot.y
+                    screenX = Px(pivot.x),
+                    screenY = Px(pivot.y),
+                    transformOriginX = Px(pivot.x),
+                    transformOriginY = Px(pivot.y)
                 )
                 val centerMain = appliedAxis.main(centerContentX, centerContentY)
-                (pages.lastOrNull { PageGap.bandStartMainPx(appliedAxis.main(it.pageOriginContentPx.x, it.pageOriginContentPx.y), dpi) <= centerMain }
+                (pages.lastOrNull { PageGap.bandStartMainPx(appliedAxis.main(it.pageOriginContentPx.x, it.pageOriginContentPx.y), dpi).value <= centerMain.value }
                     ?: pages.first()).page.id
             }
         }
@@ -1065,8 +1070,8 @@ internal fun EditorCanvas(
             //   pivot (layer-local px = viewport 중앙) 과 동일 화면점을 screenToContent inverse 에서
             //   재사용한다 (forward/inverse 동일 SSoT, round-trip 정합. closure stale capture
             //   차단을 위해 lambda fresh read).
-            transformOriginScreenXProvider = { ViewportPivot.center(viewportSize).x },
-            transformOriginScreenYProvider = { ViewportPivot.center(viewportSize).y },
+            transformOriginScreenXProvider = { Px(ViewportPivot.center(viewportSize).x) },
+            transformOriginScreenYProvider = { Px(ViewportPivot.center(viewportSize).y) },
             dpi = dpi,
             // 가장자리 자동 스크롤 tick 의 Δt 시각 소스 — 포인터 이벤트 시각축의 시계
             //   (프로덕션 SystemClock.uptimeMillis, 테스트 하네스는 mainClock 을 provide).
@@ -1336,12 +1341,12 @@ private fun SelectedElementContextMenuHost(
         //   화한다(텍스트 메뉴 여유 산출과 동형 3단 — dp → 화면 px(Density) → page-local
         //   EMU(screenLengthToPageLocalEmu)). 두 값의 산식은 ElementHandleMetrics 가 소유한다.
         val menuTopGapEmu = TransformState.screenLengthToPageLocalEmu(
-            screenPx = with(density) { ElementHandleMetrics.MENU_TOP_GAP_DP.dp.toPx() },
+            screenPx = Px(with(density) { ElementHandleMetrics.MENU_TOP_GAP_DP.dp.toPx() }),
             scale = transformState().scale,
             dpi = dpi
         )
         val menuBottomGapEmu = TransformState.screenLengthToPageLocalEmu(
-            screenPx = with(density) { ElementHandleMetrics.MENU_BOTTOM_GAP_DP.dp.toPx() },
+            screenPx = Px(with(density) { ElementHandleMetrics.MENU_BOTTOM_GAP_DP.dp.toPx() }),
             scale = transformState().scale,
             dpi = dpi
         )
@@ -1357,8 +1362,8 @@ private fun SelectedElementContextMenuHost(
             anchor = anchorEmu,
             dpi = dpi,
             transformStateProvider = transformState,
-            transformOriginScreenXProvider = { ViewportPivot.center(viewportSize()).x },
-            transformOriginScreenYProvider = { ViewportPivot.center(viewportSize()).y }
+            transformOriginScreenXProvider = { Px(ViewportPivot.center(viewportSize()).x) },
+            transformOriginScreenYProvider = { Px(ViewportPivot.center(viewportSize()).y) }
         )
         val anchorBottomScreenPx = inputCoordinateResolver.pageLocalEmuToScreenPx(
             document = document,
@@ -1366,8 +1371,8 @@ private fun SelectedElementContextMenuHost(
             anchor = anchorBottomEmu,
             dpi = dpi,
             transformStateProvider = transformState,
-            transformOriginScreenXProvider = { ViewportPivot.center(viewportSize()).x },
-            transformOriginScreenYProvider = { ViewportPivot.center(viewportSize()).y }
+            transformOriginScreenXProvider = { Px(ViewportPivot.center(viewportSize()).x) },
+            transformOriginScreenYProvider = { Px(ViewportPivot.center(viewportSize()).y) }
         )
         if (anchorScreenPx != null && anchorBottomScreenPx != null) {
             SelectedElementContextMenu(
@@ -1423,7 +1428,7 @@ internal fun BundleContextMenuHost(
     val rect = boundsState.value ?: return
     val density = LocalDensity.current
     val gapEmu = TransformState.screenLengthToPageLocalEmu(
-        screenPx = with(density) { ElementHandleMetrics.MENU_GAP_MARGIN_DP.dp.toPx() },
+        screenPx = Px(with(density) { ElementHandleMetrics.MENU_GAP_MARGIN_DP.dp.toPx() }),
         scale = transformState().scale,
         dpi = dpi
     )
@@ -1433,8 +1438,8 @@ internal fun BundleContextMenuHost(
         anchor = PointEMU(rect.centerX, rect.top - gapEmu),
         dpi = dpi,
         transformStateProvider = transformState,
-        transformOriginScreenXProvider = { ViewportPivot.center(viewportSize()).x },
-        transformOriginScreenYProvider = { ViewportPivot.center(viewportSize()).y }
+        transformOriginScreenXProvider = { Px(ViewportPivot.center(viewportSize()).x) },
+        transformOriginScreenYProvider = { Px(ViewportPivot.center(viewportSize()).y) }
     ) ?: return
     val bottom = inputCoordinateResolver.pageLocalEmuToScreenPx(
         document = document,
@@ -1442,8 +1447,8 @@ internal fun BundleContextMenuHost(
         anchor = PointEMU(rect.centerX, rect.bottom + gapEmu),
         dpi = dpi,
         transformStateProvider = transformState,
-        transformOriginScreenXProvider = { ViewportPivot.center(viewportSize()).x },
-        transformOriginScreenYProvider = { ViewportPivot.center(viewportSize()).y }
+        transformOriginScreenXProvider = { Px(ViewportPivot.center(viewportSize()).x) },
+        transformOriginScreenYProvider = { Px(ViewportPivot.center(viewportSize()).y) }
     )
     BundleContextMenu(anchorScreenPx = top, anchorBottomScreenPx = bottom, onAction = onAction, onDismiss = onDismiss)
 }
@@ -1466,8 +1471,8 @@ private fun LassoPasteMenuHost(
         anchor = at.point,
         dpi = dpi,
         transformStateProvider = transformState,
-        transformOriginScreenXProvider = { ViewportPivot.center(viewportSize()).x },
-        transformOriginScreenYProvider = { ViewportPivot.center(viewportSize()).y }
+        transformOriginScreenXProvider = { Px(ViewportPivot.center(viewportSize()).x) },
+        transformOriginScreenYProvider = { Px(ViewportPivot.center(viewportSize()).y) }
     ) ?: return
     LassoPasteMenu(anchorScreenPx = anchor, onPaste = onPaste, onDismiss = onDismiss)
 }
@@ -1521,11 +1526,11 @@ private fun TextContextMenuHost(
     //   핸들이 없어 0. 상단 anchor 는 이 값과 무관하다(위쪽 배치 불변).
     val textMenuBottomClearanceEmu = when (request) {
         TextContextMenuRequest.Selection -> TransformState.screenLengthToPageLocalEmu(
-            screenPx = with(density) { TEXT_CONTEXT_MENU_HANDLE_CLEARANCE_DP.dp.toPx() },
+            screenPx = Px(with(density) { TEXT_CONTEXT_MENU_HANDLE_CLEARANCE_DP.dp.toPx() }),
             scale = transformState().scale,
             dpi = dpi
         )
-        TextContextMenuRequest.Caret -> 0L
+        TextContextMenuRequest.Caret -> Emu.ZERO
     }
     val textMenuAnchors = textContextMenuAnchors(textMenuRects, textMenuBottomClearanceEmu)
     if (textMenuAnchors != null &&
@@ -1536,8 +1541,8 @@ private fun TextContextMenuHost(
                 anchor = point,
                 dpi = dpi,
                 transformStateProvider = transformState,
-                transformOriginScreenXProvider = { ViewportPivot.center(viewportSize()).x },
-                transformOriginScreenYProvider = { ViewportPivot.center(viewportSize()).y }
+                transformOriginScreenXProvider = { Px(ViewportPivot.center(viewportSize()).x) },
+                transformOriginScreenYProvider = { Px(ViewportPivot.center(viewportSize()).y) }
             )
         }
     ) {
@@ -1548,8 +1553,8 @@ private fun TextContextMenuHost(
             anchor = topAnchor.point,
             dpi = dpi,
             transformStateProvider = transformState,
-            transformOriginScreenXProvider = { ViewportPivot.center(viewportSize()).x },
-            transformOriginScreenYProvider = { ViewportPivot.center(viewportSize()).y }
+            transformOriginScreenXProvider = { Px(ViewportPivot.center(viewportSize()).x) },
+            transformOriginScreenYProvider = { Px(ViewportPivot.center(viewportSize()).y) }
         )
         val textMenuAnchorBottomScreenPx = inputCoordinateResolver.pageLocalEmuToScreenPx(
             document = document,
@@ -1557,8 +1562,8 @@ private fun TextContextMenuHost(
             anchor = bottomAnchor.point,
             dpi = dpi,
             transformStateProvider = transformState,
-            transformOriginScreenXProvider = { ViewportPivot.center(viewportSize()).x },
-            transformOriginScreenYProvider = { ViewportPivot.center(viewportSize()).y }
+            transformOriginScreenXProvider = { Px(ViewportPivot.center(viewportSize()).x) },
+            transformOriginScreenYProvider = { Px(ViewportPivot.center(viewportSize()).y) }
         )
         if (textMenuAnchorScreenPx != null && textMenuAnchorBottomScreenPx != null) {
             TextContextMenu(
@@ -1629,9 +1634,9 @@ private fun anyTextMenuRectIntersectsViewport(
 internal fun GraphicsLayer.applyContentTransform(spec: GraphicsLayerSpec) {
     scaleX = spec.scale
     scaleY = spec.scale
-    translationX = spec.translationX
-    translationY = spec.translationY
-    pivotOffset = Offset(spec.originScreenX, spec.originScreenY)
+    translationX = spec.translationX.value
+    translationY = spec.translationY.value
+    pivotOffset = Offset(spec.originScreenX.value, spec.originScreenY.value)
 }
 
 /**

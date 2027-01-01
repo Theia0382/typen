@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.export
 
+import com.starpiece.typen.document.Emu
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.model.EphemeralPage
 import com.starpiece.typen.document.model.FlowRange
@@ -21,7 +22,7 @@ import org.junit.Test
  * 정확히 .5 는 올림)한 값이다.
  *
  * 기대값은 [PageSizePreset][com.starpiece.typen.document.PageSizePreset] 의 실측 EMU 와 가로 · 정사각
- * 표본을 12,700(`EMU_PER_PT`)으로 **손으로 나눠 반올림한 독립 리터럴**이다 — 구현의 환산 함수를 다시 불러 기대값을
+ * 표본을 12,700(`Emu.PER_PT`)으로 **손으로 나눠 반올림한 독립 리터럴**이다 — 구현의 환산 함수를 다시 불러 기대값을
  * 유도하지 않는다(재유도는 구현이 잘못돼도 항상 통과하는 복제 오라클이다).
  *
  * | 표본 | EMU (폭 × 높이) | 실효 치수 (pt) | 박스 |
@@ -130,7 +131,7 @@ class PdfExporterPageSizeTest {
     @Test
     fun ephemeralPageWithA5ParentPageSettingsYields420By595Points() {
         val a5Settings = PageSettings(
-            pageSize = PageSize(widthEmu = 5_328_000L, heightEmu = 7_560_000L)
+            pageSize = PageSize(widthEmu = Emu(5_328_000L), heightEmu = Emu(7_560_000L))
         )
         val page = EphemeralPage(
             id = PageId.generate(),
@@ -156,7 +157,7 @@ class PdfExporterPageSizeTest {
      */
     @Test
     fun pageBoxPointKeepsTheLastIntPoint() {
-        assertThat(PdfFormat.pageBoxPoint(27_273_042_316_900L)).isEqualTo(2_147_483_647)
+        assertThat(PdfFormat.pageBoxPoint(Emu(27_273_042_316_900L))).isEqualTo(2_147_483_647)
     }
 
     /**
@@ -164,7 +165,7 @@ class PdfExporterPageSizeTest {
      */
     @Test(expected = ArithmeticException::class)
     fun pageBoxPointFailsInsteadOfTruncatingBeyondIntRange() {
-        PdfFormat.pageBoxPoint(27_273_042_329_600L)
+        PdfFormat.pageBoxPoint(Emu(27_273_042_329_600L))
     }
 
     private fun permanentPageWithSize(widthEmu: Long, heightEmu: Long): PermanentPage {
@@ -177,7 +178,7 @@ class PdfExporterPageSizeTest {
         val flow = TextFlow(paragraphs = listOf(paragraph))
         return PermanentPage(
             id = PageId.generate(),
-            pageSettings = PageSettings(pageSize = PageSize(widthEmu = widthEmu, heightEmu = heightEmu)),
+            pageSettings = PageSettings(pageSize = PageSize(widthEmu = Emu(widthEmu), heightEmu = Emu(heightEmu))),
             overlays = emptyList(),
             flow = flow,
             ephemeralPageIds = emptyList()

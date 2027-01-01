@@ -22,8 +22,8 @@ internal class StrokeLodCodec(private val varInt: VarInt) {
         var previousX = 0L
         var previousY = 0L
         for (i in 0 until lod.size) {
-            val x = lod.x(i).toLong()
-            val y = lod.y(i).toLong()
+            val x = lod.x(i).value
+            val y = lod.y(i).value
             varInt.writeSigned(out, x - previousX)
             varInt.writeSigned(out, y - previousY)
             out.write(lod.pressureStep(i))

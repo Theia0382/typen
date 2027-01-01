@@ -1,5 +1,6 @@
 package com.starpiece.typen.domain.editor.integration
 
+import com.starpiece.typen.document.Emu
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.model.EphemeralPage
 import com.starpiece.typen.document.PageMargins
@@ -84,8 +85,8 @@ class EditorEngineImplRealLayoutEngineVerticalMoveIntegrationTest {
         heightEmu: Long = 400_000L,
         widthEmu: Long = 400_000L
     ): PageSettings = PageSettings(
-        pageSize = PageSize(widthEmu = widthEmu, heightEmu = heightEmu),
-        margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+        pageSize = PageSize(widthEmu = Emu(widthEmu), heightEmu = Emu(heightEmu)),
+        margins = PageMargins(top = Emu(0L), right = Emu(0L), bottom = Emu(0L), left = Emu(0L))
     )
 
     /** 길이 [length] 의 결정론적 텍스트 (A..Z 순환). */
@@ -143,7 +144,7 @@ class EditorEngineImplRealLayoutEngineVerticalMoveIntegrationTest {
         assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
         assertThat(result.cursor.charOffset).isEqualTo(1)
         val caret = layoutEngine.caretOf(result.document, result.cursor)!!
-        assertThat(caret.rect.top).isEqualTo(0L)
+        assertThat(caret.rect.top).isEqualTo(Emu(0L))
         assertThat(caret.pageId).isEqualTo(document.pages[0].id)
     }
 
@@ -161,7 +162,7 @@ class EditorEngineImplRealLayoutEngineVerticalMoveIntegrationTest {
         assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
         assertThat(result.cursor.charOffset).isEqualTo(9)
         val caret = layoutEngine.caretOf(result.document, result.cursor)!!
-        assertThat(caret.rect.top).isEqualTo(100_000L)
+        assertThat(caret.rect.top).isEqualTo(Emu(100_000L))
         assertThat(caret.pageId).isEqualTo(document.pages[0].id)
     }
 
@@ -205,7 +206,7 @@ class EditorEngineImplRealLayoutEngineVerticalMoveIntegrationTest {
     fun `T-V3 a - Down across a paragraph boundary with spacing lands at the same column`() {
         val breaker = RegistryLineBreaker()
         val p1 = LayoutEngineV2Fixtures.paragraph(text = charText(4))
-        val p2 = paragraph(charText(5), format = ParagraphFormat(spaceBefore = 20_000L))
+        val p2 = paragraph(charText(5), format = ParagraphFormat(spaceBefore = Emu(20_000L)))
         breaker.register(p1, segmentedLineLayout(p1, listOf(50_000L)))
         breaker.register(p2, segmentedLineLayout(p2, listOf(50_000L)))
         val page = LayoutEngineV2Fixtures.permanentPage(pageSettings = zeroMarginSettings(), paragraphs = listOf(p1, p2))
@@ -222,7 +223,7 @@ class EditorEngineImplRealLayoutEngineVerticalMoveIntegrationTest {
         // p1 1 line(50,000) + p2.spaceBefore(20,000) = 70,000 — spaceBefore 가 실제로 레이아웃에
         // 반영되지 않으면(누락) 50,000 이 되어 이 단언이 RED 가 된다.
         val caret = layoutEngine.caretOf(result.document, result.cursor)!!
-        assertThat(caret.rect.top).isEqualTo(70_000L)
+        assertThat(caret.rect.top).isEqualTo(Emu(70_000L))
     }
 
     // =================================================================================
@@ -351,7 +352,7 @@ class EditorEngineImplRealLayoutEngineVerticalMoveIntegrationTest {
 
         assertThat(up.outcome).isEqualTo(ExecutionOutcome.Success)
         assertThat(up.cursor.charOffset).isEqualTo(0)
-        assertThat(up.goalXInContent).isEqualTo(2_000L)
+        assertThat(up.goalXInContent).isEqualTo(Emu(2_000L))
 
         // goal X 보존 레그 — clamp 로 얻은 goal X 를 다음 Down 에 그대로 넘기면 원래 열(2)로 복귀한다.
         val down = engine.execute(
@@ -373,7 +374,7 @@ class EditorEngineImplRealLayoutEngineVerticalMoveIntegrationTest {
 
         assertThat(down.outcome).isEqualTo(ExecutionOutcome.Success)
         assertThat(down.cursor.charOffset).isEqualTo(11)
-        assertThat(down.goalXInContent).isEqualTo(1_000L)
+        assertThat(down.goalXInContent).isEqualTo(Emu(1_000L))
 
         // goal X 보존 레그 — clamp 로 얻은 goal X 를 다음 Up 에 그대로 넘기면 원래 열(1)로 복귀한다.
         val up = engine.execute(
@@ -397,7 +398,7 @@ class EditorEngineImplRealLayoutEngineVerticalMoveIntegrationTest {
         // 유지한다 — clamp 성공을 커서 불변과 혼동해 NoOp 으로 강등하면 이 단언이 잡는다.
         assertThat(up.outcome).isEqualTo(ExecutionOutcome.Success)
         assertThat(up.cursor.charOffset).isEqualTo(0)
-        assertThat(up.goalXInContent).isEqualTo(0L)
+        assertThat(up.goalXInContent).isEqualTo(Emu(0L))
     }
 
     @Test
@@ -413,7 +414,7 @@ class EditorEngineImplRealLayoutEngineVerticalMoveIntegrationTest {
         // 유지한다.
         assertThat(down.outcome).isEqualTo(ExecutionOutcome.Success)
         assertThat(down.cursor.charOffset).isEqualTo(11)
-        assertThat(down.goalXInContent).isEqualTo(3_000L)
+        assertThat(down.goalXInContent).isEqualTo(Emu(3_000L))
     }
 
     // =================================================================================
@@ -439,7 +440,7 @@ class EditorEngineImplRealLayoutEngineVerticalMoveIntegrationTest {
         assertThat(down.outcome).isEqualTo(ExecutionOutcome.Success)
         assertThat(down.cursor.paragraphId).isEqualTo(empty.id)
         assertThat(down.cursor.charOffset).isEqualTo(0)
-        assertThat(down.goalXInContent).isEqualTo(1_000L)
+        assertThat(down.goalXInContent).isEqualTo(Emu(1_000L))
 
         // 원래 열 복귀 — 빈 문단에서 보존된 goal X(1,000, 원 col 1)를 다음 Down 에 넘기면
         // 다음 non-empty 문단에서 같은 열로 복귀한다.
@@ -482,14 +483,14 @@ class EditorEngineImplRealLayoutEngineVerticalMoveIntegrationTest {
         assertThat(lineEnd.cursor.affinity).isEqualTo(CursorAffinity.Upstream)
         val lineEndCaret = layoutEngine.caretOf(lineEnd.document, lineEnd.cursor)
         assertThat(lineEndCaret).isNotNull()
-        assertThat(lineEndCaret!!.rect.top).isEqualTo(50_000L)
-        assertThat(lineEndCaret.rect.left).isEqualTo(4_000L)
+        assertThat(lineEndCaret!!.rect.top).isEqualTo(Emu(50_000L))
+        assertThat(lineEndCaret.rect.left).isEqualTo(Emu(4_000L))
         // 대조 — 같은 offset 을 Downstream 으로 들고 있으면 다음 줄 첫머리에 그려진다.
         val downstreamAtSameOffset = Cursor(para.id, 8, CursorAffinity.Downstream)
         val downstreamCaret = layoutEngine.caretOf(lineEnd.document, downstreamAtSameOffset)
         assertThat(downstreamCaret).isNotNull()
-        assertThat(downstreamCaret!!.rect.top).isEqualTo(100_000L)
-        assertThat(downstreamCaret.rect.left).isEqualTo(0L)
+        assertThat(downstreamCaret!!.rect.top).isEqualTo(Emu(100_000L))
+        assertThat(downstreamCaret.rect.left).isEqualTo(Emu(0L))
 
         val lineEndTerminal = engine.execute(
             document, Cursor(para.id, 9), Selection.collapsed(Cursor(para.id, 9)),
@@ -551,6 +552,6 @@ class EditorEngineImplRealLayoutEngineVerticalMoveIntegrationTest {
         assertThat(result.selection.anchor).isEqualTo(cursor)
         assertThat(result.selection.focus.paragraphId).isEqualTo(p2.id)
         assertThat(result.selection.focus.charOffset).isEqualTo(2)
-        assertThat(result.goalXInContent).isEqualTo(2_000L)
+        assertThat(result.goalXInContent).isEqualTo(Emu(2_000L))
     }
 }

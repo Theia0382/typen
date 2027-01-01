@@ -1,5 +1,6 @@
 package com.starpiece.typen.document.model.domain.validation
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.DomainInvariantViolation
 import com.starpiece.typen.document.ImageCrop
 import com.starpiece.typen.document.model.Document

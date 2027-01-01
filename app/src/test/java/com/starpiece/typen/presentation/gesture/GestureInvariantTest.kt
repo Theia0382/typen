@@ -1,9 +1,11 @@
 package com.starpiece.typen.presentation.gesture
 
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.ElementId
 import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.viewport.PointPx
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.common.input.PointerKind
@@ -42,9 +44,9 @@ class GestureInvariantTest : BaseTest() {
 
     private val engine = DefaultGestureEngine()
 
-    private val p0 = PointPx(0f, 0f)
-    private val pFar = PointPx(1_000f, 1_000f)
-    private val centroid = PointPx(10f, 10f)
+    private val p0 = PointPx(Px(0f), Px(0f))
+    private val pFar = PointPx(Px(1_000f), Px(1_000f))
+    private val centroid = PointPx(Px(10f), Px(10f))
 
     /** down 시점 baking 컨텍스트 — hit 별 분기를 covers 하도록 hitTarget 파라미터화. */
     private fun ctx(hitTarget: HitTarget = HitTarget.Empty) = GestureContext(
@@ -52,7 +54,7 @@ class GestureInvariantTest : BaseTest() {
         fingerAsPenEnabled = false,
         shapeAvailable = false,
         hitTarget = hitTarget,
-        touchSlop = 8f
+        touchSlop = Px(8f)
     )
 
     // ── 11 arm 전수 (대표 인스턴스) ────────────────────────────────────────────────
@@ -84,7 +86,7 @@ class GestureInvariantTest : BaseTest() {
     private val multiFinger = GestureEvent.MultiFingerMove(
         centroid = centroid,
         zoomChange = 1.2f,
-        panChange = PointPx(2f, 0f)
+        panChange = PointPx(Px(2f), Px(0f))
     )
     private val cancel = GestureEvent.Cancel
 
@@ -188,9 +190,9 @@ class GestureInvariantTest : BaseTest() {
         val hits = listOf(HitTarget.Element(
             elementId = ElementId("el-1"),
             grabbedHandle = null,
-            grabBase = GrabBase(PageId("p-1"), PointEMU(1_000L, 2_000L))
+            grabBase = GrabBase(PageId("p-1"), PointEMU(Emu(1_000L), Emu(2_000L)))
         ), HitTarget.Text, HitTarget.TextWithElementSelected, HitTarget.Empty,
-            HitTarget.SelectionHandle(SelectionEdge.Start), HitTarget.Bundle(GrabBase(PageId("p-1"), PointEMU(1_000L, 2_000L))))
+            HitTarget.SelectionHandle(SelectionEdge.Start), HitTarget.Bundle(GrabBase(PageId("p-1"), PointEMU(Emu(1_000L), Emu(2_000L)))))
         // MultiFingerMove 는 진행 제스처 종료 액션(StrokeCancel/ShapeDrawCancel/ElementCancel 등)을
         // ViewportTransform 앞에 prepend 하면서 ZoomPan 으로 승격한다 — 이 종료 액션 prepend 는 I6
         // 소관이며 I5 의 terminal⟹Idle 단방향 범위가 아니다(셀 미침범, 재단언 금지 경계). 따라서
@@ -240,9 +242,9 @@ class GestureInvariantTest : BaseTest() {
         val hits = listOf(HitTarget.Element(
             elementId = ElementId("el-1"),
             grabbedHandle = null,
-            grabBase = GrabBase(PageId("p-1"), PointEMU(1_000L, 2_000L))
+            grabBase = GrabBase(PageId("p-1"), PointEMU(Emu(1_000L), Emu(2_000L)))
         ), HitTarget.Text, HitTarget.TextWithElementSelected, HitTarget.Empty,
-            HitTarget.SelectionHandle(SelectionEdge.Start), HitTarget.Bundle(GrabBase(PageId("p-1"), PointEMU(1_000L, 2_000L))))
+            HitTarget.SelectionHandle(SelectionEdge.Start), HitTarget.Bundle(GrabBase(PageId("p-1"), PointEMU(Emu(1_000L), Emu(2_000L)))))
         for (state in allStates) {
             for (event in allEvents) {
                 for (hit in hits) {
@@ -266,17 +268,17 @@ class GestureInvariantTest : BaseTest() {
             HitTarget.Element(
                 elementId = ElementId("el-1"),
                 grabbedHandle = null,
-                grabBase = GrabBase(PageId("p-1"), PointEMU(1_000L, 2_000L)),
+                grabBase = GrabBase(PageId("p-1"), PointEMU(Emu(1_000L), Emu(2_000L))),
                 selected = false
             ),
             HitTarget.Element(
                 elementId = ElementId("el-1"),
                 grabbedHandle = null,
-                grabBase = GrabBase(PageId("p-1"), PointEMU(1_000L, 2_000L)),
+                grabBase = GrabBase(PageId("p-1"), PointEMU(Emu(1_000L), Emu(2_000L))),
                 selected = true
             ),
             HitTarget.SelectionHandle(SelectionEdge.End),
-            HitTarget.Bundle(GrabBase(PageId("p-1"), PointEMU(1_000L, 2_000L)))
+            HitTarget.Bundle(GrabBase(PageId("p-1"), PointEMU(Emu(1_000L), Emu(2_000L))))
         )
         val modes = listOf(InputMode.TextInput, InputMode.ShapeDrawing, InputMode.Lasso)
         val flags = listOf(false, true)
@@ -292,7 +294,7 @@ class GestureInvariantTest : BaseTest() {
                                     fingerAsPenEnabled = fingerAsPen,
                                     shapeAvailable = shapeAvailable,
                                     hitTarget = hit,
-                                    touchSlop = 8f,
+                                    touchSlop = Px(8f),
                                     placementActive = placement
                                 )
                                 val t = engine.process(GestureState.Idle, GestureEvent.PointerDown(p0, kind), context)

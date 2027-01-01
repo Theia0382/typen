@@ -1,5 +1,6 @@
 package com.starpiece.typen.application.viewmodel.element
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.ElementTransform
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.RectEMU
@@ -23,14 +24,14 @@ import com.starpiece.typen.document.HandlePosition
  */
 class ShapeElementRebuilder : ElementRebuilder<ShapeElement> {
 
-    override fun rebuildMoved(element: ShapeElement, deltaX: Long, deltaY: Long): ShapeElement =
+    override fun rebuildMoved(element: ShapeElement, deltaX: Emu, deltaY: Emu): ShapeElement =
         element.translated(deltaX, deltaY)
 
     override fun rebuildResized(
         grabSnapshot: ShapeElement,
         handle: HandlePosition,
-        totalDeltaX: Long,
-        totalDeltaY: Long
+        totalDeltaX: Emu,
+        totalDeltaY: Emu
     ): ShapeElement {
         val oldBounds = grabSnapshot.geometry.calculateBounds()
         val newGeometry = calculateResizedGeometry(grabSnapshot, handle, totalDeltaX, totalDeltaY)
@@ -117,8 +118,8 @@ class ShapeElementRebuilder : ElementRebuilder<ShapeElement> {
     private fun calculateResizedGeometry(
         shape: ShapeElement,
         handle: HandlePosition,
-        deltaX: Long,
-        deltaY: Long
+        deltaX: Emu,
+        deltaY: Emu
     ): ShapeGeometry {
         // 회전 도형은 화면 delta 를 로컬 geometry 공간으로 역회전(회전-역변환 delta 의 SSoT
         // primitive [ElementTransform.inverseRotateDelta] 에 위임 — image/shape 공유).
@@ -213,12 +214,12 @@ class ShapeElementRebuilder : ElementRebuilder<ShapeElement> {
     private fun resizePolygonGeometry(
         shape: ShapeElement,
         handle: HandlePosition,
-        deltaX: Long,
-        deltaY: Long
+        deltaX: Emu,
+        deltaY: Emu
     ): ShapeGeometry {
         val oldBounds = shape.geometry.calculateBounds()
-        val oldW = oldBounds.width.toDouble()
-        val oldH = oldBounds.height.toDouble()
+        val oldW = oldBounds.width.value.toDouble()
+        val oldH = oldBounds.height.value.toDouble()
         if (oldW == 0.0 || oldH == 0.0) return shape.geometry
 
         var newLeft = oldBounds.left
@@ -240,15 +241,15 @@ class ShapeElementRebuilder : ElementRebuilder<ShapeElement> {
 
         // 끄는 변이 맞은편 변을 넘으면 폭·높이가 음수가 되어 비율 사상이 정점을 거울상으로 뒤집는다 — 사각형·타원과 같이
         // 뒤집힌 모양으로 이어 간다(0 을 지나는 프레임은 한 줄로 납작해진 모양).
-        val newW = (newRight - newLeft).toDouble()
-        val newH = (newBottom - newTop).toDouble()
+        val newW = (newRight - newLeft).value.toDouble()
+        val newH = (newBottom - newTop).value.toDouble()
 
         val newVertices = shape.geometry.vertices.map { v ->
-            val ratioX = (v.x - oldBounds.left).toDouble() / oldW
-            val ratioY = (v.y - oldBounds.top).toDouble() / oldH
+            val ratioX = (v.x - oldBounds.left).value.toDouble() / oldW
+            val ratioY = (v.y - oldBounds.top).value.toDouble() / oldH
             PointEMU(
-                (newLeft + ratioX * newW).toLong(),
-                (newTop + ratioY * newH).toLong()
+                Emu((newLeft.value + ratioX * newW).toLong()),
+                Emu((newTop.value + ratioY * newH).toLong())
             )
         }
 

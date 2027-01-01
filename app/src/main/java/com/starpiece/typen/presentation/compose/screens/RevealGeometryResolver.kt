@@ -12,6 +12,7 @@ import com.starpiece.typen.domain.editor.RevealTarget
 import com.starpiece.typen.presentation.compose.screens.layers.RevealBandShape
 import com.starpiece.typen.presentation.compose.screens.layers.RevealHighlightBand
 import com.starpiece.typen.presentation.compose.screens.layers.revealBandShapes
+import com.starpiece.typen.document.Emu
 
 /**
  * [RevealGeometry.resolution] — [resolveRevealGeometry] 가 어느 [RevealArea] 갈래·경로로
@@ -182,15 +183,14 @@ private fun resolveCollapsedParagraphSpanFallback(
     val contentArea = layoutEngine.computeContentArea(page.pageSettings)
 
     val measured = layoutEngine.measureRunsWidth(area.removedRuns)
-    val width = if (measured <= 0L) contentArea.width else minOf(measured, contentArea.width)
+    val width = if (measured <= Emu.ZERO) contentArea.width else Emu.min(measured, contentArea.width)
 
     val rawLeft = caret.rect.left
     val rawRight = (rawLeft + width).coerceAtMost(contentArea.right)
-    val (left, right) = if (rawRight <= rawLeft) {
-        contentArea.left to contentArea.right
-    } else {
-        rawLeft to rawRight
-    }
+    // 쌍(`Pair`)에 담으면 값 타입을 감싸므로 변마다 고른다.
+    val collapsed = rawRight <= rawLeft
+    val left = if (collapsed) contentArea.left else rawLeft
+    val right = if (collapsed) contentArea.right else rawRight
     val band = RectEMU(left = left, top = caret.rect.top, right = right, bottom = caret.rect.bottom)
     return RevealGeometry(
         bandPageId = caret.pageId,

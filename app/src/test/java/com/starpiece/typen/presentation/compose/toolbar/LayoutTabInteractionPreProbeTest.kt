@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.toolbar
 
+import com.starpiece.typen.document.Emu
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -98,10 +99,10 @@ class LayoutTabInteractionPreProbeTest : BaseTest() {
 
     /** 어느 [MarginPreset] 에도 매칭되지 않는 4면 서로 다른 값 — 진입 즉시 CUSTOM 파생. */
     private val nonPresetMargins = PageMargins(
-        left = 792_000L, // 22mm
-        top = 720_000L, // 20mm
-        right = 828_000L, // 23mm
-        bottom = 756_000L // 21mm
+        left = Emu(792_000L), // 22mm
+        top = Emu(720_000L), // 20mm
+        right = Emu(828_000L), // 23mm
+        bottom = Emu(756_000L) // 21mm
     )
 
     private fun hostLayoutTab(
@@ -184,7 +185,7 @@ class LayoutTabInteractionPreProbeTest : BaseTest() {
             .hasSize(1)
         assertWithMessage("\"좁게\" 선택 결과 margins 가 NARROW 리터럴(사방 457,200 EMU)과 다르다")
             .that(emitted.single().margins)
-            .isEqualTo(PageMargins(left = 457_200L, top = 457_200L, right = 457_200L, bottom = 457_200L))
+            .isEqualTo(PageMargins(left = Emu(457_200L), top = Emu(457_200L), right = Emu(457_200L), bottom = Emu(457_200L)))
     }
 
     /**
@@ -224,7 +225,7 @@ class LayoutTabInteractionPreProbeTest : BaseTest() {
         assertWithMessage("커밋 결과 margins 가 상단만 교체된 독립 리터럴과 다르다")
             .that(emitted.last().margins)
             .isEqualTo(
-                PageMargins(left = 792_000L, top = 3_564_000L, right = 828_000L, bottom = 756_000L)
+                PageMargins(left = Emu(792_000L), top = Emu(3_564_000L), right = Emu(828_000L), bottom = Emu(756_000L))
             )
     }
 
@@ -249,7 +250,7 @@ class LayoutTabInteractionPreProbeTest : BaseTest() {
         assertWithMessage("커밋 결과 margins 가 좌측만 55mm(1,980,000 EMU)로 교체된 값과 다르다")
             .that(emitted.last().margins)
             .isEqualTo(
-                PageMargins(left = 1_980_000L, top = 720_000L, right = 828_000L, bottom = 756_000L)
+                PageMargins(left = Emu(1_980_000L), top = Emu(720_000L), right = Emu(828_000L), bottom = Emu(756_000L))
             )
     }
 }

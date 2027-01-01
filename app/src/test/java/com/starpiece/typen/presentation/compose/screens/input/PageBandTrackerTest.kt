@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens.input
 
+import com.starpiece.typen.document.Emu
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.DocumentId
@@ -30,7 +31,7 @@ class PageBandTrackerTest : BaseTest() {
         pages = listOf(first, second).map<PageId, Page> { id ->
             PermanentPage(
                 id = id,
-                pageSettings = PageSettings(pageSize = PageSize.A5, margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)),
+                pageSettings = PageSettings(pageSize = PageSize.A5, margins = PageMargins(top = Emu(0L), right = Emu(0L), bottom = Emu(0L), left = Emu(0L))),
                 overlays = emptyList(),
                 flow = (Document.createEmpty().pages.first() as PermanentPage).flow,
                 ephemeralPageIds = emptyList()
@@ -39,15 +40,15 @@ class PageBandTrackerTest : BaseTest() {
         metadata = null
     )
     private val mapping = testMapping({ document }, ViewportManagerImpl(PageFlowAxis.VERTICAL), dpi = 72f)
-    private val onFirst = PointEMU(1_000_000L, 1_000_000L)
-    private val onSecond = PointEMU(1_000_000L, 9_000_000L)
+    private val onFirst = PointEMU(Emu(1_000_000L), Emu(1_000_000L))
+    private val onSecond = PointEMU(Emu(1_000_000L), Emu(9_000_000L))
 
     @Test
     fun `잡은 뒤 첫 프레임에 다른 페이지로 넘어가도 옮긴다`() {
         val (owner, delta) = PageBandTracker(mapping, start = first).switchedTo(onSecond, currentOwner = first)!!
         assertThat(owner).isEqualTo(second)
-        assertThat(delta.x).isEqualTo(0L)
-        assertThat(delta.y).isIn(-7_614_001L..-7_613_999L)
+        assertThat(delta.x).isEqualTo(Emu(0L))
+        assertThat(delta.y.value).isIn(-7_614_001L..-7_613_999L)
     }
 
     @Test

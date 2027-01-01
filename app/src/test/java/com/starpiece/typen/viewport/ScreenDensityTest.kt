@@ -1,7 +1,7 @@
 package com.starpiece.typen.viewport
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.viewport.ScreenDensity
 import org.junit.Test
 
@@ -13,7 +13,7 @@ import org.junit.Test
  * 검증 항목:
  * 1. [com.starpiece.typen.viewport.ScreenDensity.dpi] 변환 정확성 (mdpi / xhdpi / xxhdpi)
  * 3. [ScreenDensity.DEFAULT_DENSITY_DPI] 값 정확성
- * 4. [ScreenDensity.DEFAULT_DENSITY_DPI] == [CoordinateSystem.DEFAULT_DPI] 위임
+ * 4. [ScreenDensity.DEFAULT_DENSITY_DPI] == [Px.DEFAULT_DPI] 위임
  *
  * 허용 오차: 0f (정수 등식 변환이므로 정확값 비교)
  */
@@ -70,14 +70,14 @@ class ScreenDensityTest {
     }
 
     // ========================================================================
-    // Test 8: 위임 검증 — DEFAULT_DENSITY_DPI 가 CoordinateSystem.DEFAULT_DPI 를 재export
+    // Test 8: 위임 검증 — DEFAULT_DENSITY_DPI 가 Px.DEFAULT_DPI 를 재export
     // ========================================================================
 
     @Test
-    fun `DEFAULT_DENSITY_DPI should delegate to CoordinateSystem_DEFAULT_DPI`() {
-        // Given: ScreenDensity 는 CoordinateSystem 에 위임한다
+    fun `DEFAULT_DENSITY_DPI should delegate to Px_DEFAULT_DPI`() {
+        // Given: ScreenDensity 는 Px.DEFAULT_DPI 에 위임한다
         // When & Then: 두 SSoT 가 동일 값을 공유 (한쪽 변경 시 자동 동기화)
         assertThat(ScreenDensity.DEFAULT_DENSITY_DPI)
-            .isEqualTo(CoordinateSystem.DEFAULT_DPI)
+            .isEqualTo(Px.DEFAULT_DPI)
     }
 }

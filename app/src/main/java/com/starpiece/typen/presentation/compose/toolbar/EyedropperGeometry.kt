@@ -4,6 +4,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
+import com.starpiece.typen.document.Px
 import kotlin.math.floor
 
 /**
@@ -63,11 +64,14 @@ internal fun pickRgbAt(snapshot: DocumentColorSnapshot, point: IntOffset): Int? 
  * @param container 창 콘텐츠 크기 (px)
  * @return 돋보기 좌상단 (창 콘텐츠 좌표)
  */
-internal fun placeLoupe(pointer: Offset, loupeSizePx: Float, gapPx: Float, container: Size): Offset {
-    val maxX = (container.width - loupeSizePx).coerceAtLeast(0f)
-    val maxY = (container.height - loupeSizePx).coerceAtLeast(0f)
-    val x = (pointer.x - loupeSizePx / 2f).coerceIn(0f, maxX)
-    val above = pointer.y - gapPx - loupeSizePx
-    val y = if (above >= 0f) above else (pointer.y + gapPx).coerceIn(0f, maxY)
+internal fun placeLoupe(pointer: Offset, loupeSizePx: Px, gapPx: Px, container: Size): Offset {
+    // 창 콘텐츠 좌표(Compose Offset · Size)와 같은 원시 px 수로 산식을 잇는다.
+    val loupeSize = loupeSizePx.value
+    val gap = gapPx.value
+    val maxX = (container.width - loupeSize).coerceAtLeast(0f)
+    val maxY = (container.height - loupeSize).coerceAtLeast(0f)
+    val x = (pointer.x - loupeSize / 2f).coerceIn(0f, maxX)
+    val above = pointer.y - gap - loupeSize
+    val y = if (above >= 0f) above else (pointer.y + gap).coerceIn(0f, maxY)
     return Offset(x, y)
 }

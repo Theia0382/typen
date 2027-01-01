@@ -2,8 +2,9 @@ package com.starpiece.typen.core.rendering
 
 import android.graphics.Canvas
 import android.graphics.Paint
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.model.Paragraph
 import com.starpiece.typen.document.LineInfo
 import com.starpiece.typen.document.LineSegment
@@ -30,7 +31,7 @@ import com.starpiece.typen.typography.PaintPoolRole
  *    후)만 순회.
  * 3. **baseline 산출** — 각 line 의 `currentTopY + line.baselineOffset (EMU → pixel)` — baselineOffset 은
  *    줄 간격으로 늘어난 공간([LineInfo.leading], 줄 박스 위쪽)을 포함하므로 글자가 줄 박스 아래쪽에 놓인다.
- * 4. **줄 시작 X** — `paragraphLeftX + emuToPixel(line.startX)`. 정렬 · 첫 줄 들여쓰기는 도메인의
+ * 4. **줄 시작 X** — `paragraphLeftX + toPx(line.startX)`. 정렬 · 첫 줄 들여쓰기는 도메인의
  *    줄 가로 배치([com.starpiece.typen.document.layout.domain.engine.LineHorizontalPlacement])가 [LineInfo.startX]
  *    에 이미 실어 두었다 — 렌더러는 정렬 산식을 갖지 않으며, caret · 선택 · hit test 가 같은 값을 쓴다.
  * 5. **segment 단위 렌더링** — 양쪽 정렬 간격이 없는 줄은 각
@@ -58,7 +59,7 @@ import com.starpiece.typen.typography.PaintPoolRole
  *
  * Editor / Thumbnail / PDF 매체 모두 동일 [Paragraph] / [ParagraphLineLayout] / `visibleLines` /
  * [paragraphTopPageLocal] 입력에 대해 시각 동등 결과를 보장한다.
- * [RenderMediaContext.dpi] 차이는 [CoordinateSystem.emuToPixel] 의 두 번째 인자로 전달
+ * [RenderMediaContext.dpi] 차이는 [Emu.toPx] 의 두 번째 인자로 전달
  * 되어 좌표 변환에 흡수된다.
  *
  * # dirtyRect culling 정책 (책임 분리)
@@ -125,9 +126,8 @@ class TextRendererImpl(
         val paintPool = rasterPoolOf(dpi)
 
         // paragraph-local origin 산출 (page-local EMU → pixel).
-        //   emuToPixel(Long) 시그니처와 PointEMU(Long) 동형 호출.
-        val paragraphLeftPixel = CoordinateSystem.emuToPixel(paragraphTopPageLocal.x, dpi)
-        val paragraphTopPixel = CoordinateSystem.emuToPixel(paragraphTopPageLocal.y, dpi)
+        val paragraphLeftPixel = paragraphTopPageLocal.x.toPx(dpi).value
+        val paragraphTopPixel = paragraphTopPageLocal.y.toPx(dpi).value
 
         // line-by-line 순회 — visibleLines 구간만, currentTopY 는 paragraphTopPageLocal
         // (visibleLines.first line 좌상단) 에서 시작해 누적 (paragraph-local pixel).
@@ -135,25 +135,25 @@ class TextRendererImpl(
 
         for (lineIndex in startIndex..endIndex) {
             val line = lineLayout.lines[lineIndex]
-            val baselineY = currentTopY + CoordinateSystem.emuToPixel(line.baselineOffset, dpi)
+            val baselineY = currentTopY + line.baselineOffset.toPx(dpi).value
 
             // 줄 시작 X — 도메인 줄 가로 배치(정렬 · 첫 줄 들여쓰기)가 LineInfo.startX 에 실어 둔 값.
-            val lineStartX = paragraphLeftPixel + CoordinateSystem.emuToPixel(line.startX, dpi)
+            val lineStartX = paragraphLeftPixel + line.startX.toPx(dpi).value
 
-            if (line.justifyGap > 0L) {
-                drawJustifiedLine(canvas, line, lineStartX, baselineY, mediaContext, paintPool)
+            if (line.justifyGap > Emu.ZERO) {
+                drawJustifiedLine(canvas, line, Px(lineStartX), Px(baselineY), mediaContext, paintPool)
             } else {
                 // segment 단위 렌더링 — Run.format → PaintPool.acquirePaint() → Canvas.drawText.
                 var currentX = lineStartX
                 for (segment in line.segments) {
                     if (segment.formula != null) {
-                        drawFormula(canvas, segment, currentX, baselineY, mediaContext, paintPool)
-                        currentX += CoordinateSystem.emuToPixel(segment.widthEMU, dpi)
+                        drawFormula(canvas, segment, Px(currentX), Px(baselineY), mediaContext, paintPool)
+                        currentX += segment.widthEMU.toPx(dpi).value
                         continue
                     }
                     val text = segment.text
                     if (text.isEmpty()) {
-                        currentX += CoordinateSystem.emuToPixel(segment.widthEMU, dpi)
+                        currentX += segment.widthEMU.toPx(dpi).value
                         continue
                     }
 
@@ -161,12 +161,12 @@ class TextRendererImpl(
                     // 를 모두 단일 책임으로 처리 (SRP 정합).
                     val paint = paintPool.acquirePaint(segment.format)
                     canvas.drawText(text, currentX, baselineY, paint)
-                    currentX += CoordinateSystem.emuToPixel(segment.widthEMU, dpi)
+                    currentX += segment.widthEMU.toPx(dpi).value
                 }
             }
 
             // 다음 line advance.
-            currentTopY += CoordinateSystem.emuToPixel(line.lineHeight, dpi)
+            currentTopY += line.lineHeight.toPx(dpi).value
         }
     }
 
@@ -210,25 +210,28 @@ class TextRendererImpl(
     private fun drawJustifiedLine(
         canvas: Canvas,
         line: LineInfo,
-        lineStartX: Float,
-        baselineY: Float,
+        lineStartXPx: Px,
+        baselineYPx: Px,
         mediaContext: RenderMediaContext,
         paintPool: PaintPool
     ) {
+        // Canvas 그리기 좌표(px) 산식은 원시 수로 잇는다.
+        val lineStartX = lineStartXPx.value
+        val baselineY = baselineYPx.value
         val dpi = mediaContext.dpi
-        val gapPx = CoordinateSystem.emuToPixel(line.justifyGap, dpi)
+        val gapPx = line.justifyGap.toPx(dpi).value
         val starts = line.justifyUnitStarts
-        val lineVisualEndX = lineStartX + CoordinateSystem.emuToPixel(line.visualWidth, dpi)
-        var segmentStartEmu = 0L
+        val lineVisualEndX = lineStartX + line.visualWidth.toPx(dpi).value
+        var segmentStartEmu = Emu.ZERO
         var segmentStartChar = 0
         for ((segmentIndex, segment) in line.segments.withIndex()) {
             val segmentLength = segment.length
             // segment 시작 이하에서 시작하는 단위 수 — starts 가 오름차순이라 segment 안쪽 첫 단위 시작의 인덱스이기도 하다
             val unitsBeforeSegment = starts.count { it <= segmentStartChar }
-            val segmentX = lineStartX + CoordinateSystem.emuToPixel(segmentStartEmu, dpi) + gapPx * unitsBeforeSegment
+            val segmentX = lineStartX + segmentStartEmu.toPx(dpi).value + gapPx * unitsBeforeSegment
             if (segment.formula != null) {
                 // 수식은 그 자체로 한 분배 단위 — 단위 X 에 통째로 그리고 장식을 긋지 않는다
-                drawFormula(canvas, segment, segmentX, baselineY, mediaContext, paintPool)
+                drawFormula(canvas, segment, Px(segmentX), baselineYPx, mediaContext, paintPool)
             } else if (segmentLength > 0) {
                 val format = segment.format
                 val paint = paintPool.acquireGlyphPaint(format)
@@ -271,13 +274,13 @@ class TextRendererImpl(
                     val segmentEndX = if (segmentIndex == line.segments.lastIndex) {
                         lineVisualEndX
                     } else {
-                        lineStartX + CoordinateSystem.emuToPixel(segmentStartEmu + segment.widthEMU, dpi) +
+                        lineStartX + (segmentStartEmu + segment.widthEMU).toPx(dpi).value +
                             gapPx * starts.count { it <= segmentStartChar + segmentLength }
                     }
                     for (decoration in decorations) {
-                        val top = baselineY + decoration.offsetFromBaselinePx
+                        val top = baselineY + decoration.offsetFromBaselinePx.value
                         decorationPaint.color = decoration.color
-                        canvas.drawRect(segmentX, top, segmentEndX, top + decoration.thicknessPx, decorationPaint)
+                        canvas.drawRect(segmentX, top, segmentEndX, top + decoration.thicknessPx.value, decorationPaint)
                     }
                 }
             }
@@ -295,8 +298,8 @@ class TextRendererImpl(
     private fun drawFormula(
         canvas: Canvas,
         segment: LineSegment,
-        x: Float,
-        baselineY: Float,
+        x: Px,
+        baselineY: Px,
         mediaContext: RenderMediaContext,
         paintPool: PaintPool
     ) {
@@ -308,7 +311,7 @@ class TextRendererImpl(
         }
         val piece = requireNotNull(segment.formulaPiece) { "formula segment without a formula piece (run=${segment.runId.raw})" }
         val format = segment.format.placeholderFormat().copy(color = FORMULA_ERROR_COLOR, underline = true)
-        canvas.drawText(piece.placeholderText(), x, baselineY, paintPool.acquirePaint(format))
+        canvas.drawText(piece.placeholderText(), x.value, baselineY.value, paintPool.acquirePaint(format))
     }
 
     companion object {

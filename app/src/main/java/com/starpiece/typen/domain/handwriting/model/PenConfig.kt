@@ -2,6 +2,7 @@ package com.starpiece.typen.domain.handwriting.model
 
 import com.starpiece.typen.document.model.domain.stroke.HighlighterColors
 import com.starpiece.typen.document.PenType
+import com.starpiece.typen.document.Pt
 
 /**
  * 펜 설정
@@ -34,9 +35,9 @@ import com.starpiece.typen.document.PenType
 data class PenConfig(
     val penType: PenType = PenType.PEN,
     val color: Int = 0xFF000000.toInt(),  // ARGB, 기본값: 검정
-    val baseWidth: Float = 2.0f,          // Points 단위
-    val minWidth: Float = 1.0f,           // PRESSURE_PEN 최소 굵기
-    val maxWidth: Float = 4.0f,           // PRESSURE_PEN 최대 굵기
+    val baseWidth: Pt = Pt(2.0f),
+    val minWidth: Pt = Pt(1.0f),          // PRESSURE_PEN 최소 굵기
+    val maxWidth: Pt = Pt(4.0f),          // PRESSURE_PEN 최대 굵기
     val eraserPressureEnabled: Boolean = false
 ) {
     /**
@@ -47,9 +48,9 @@ data class PenConfig(
      * @return 모든 설정이 유효하면 true
      */
     fun validate(): Boolean {
-        return baseWidth > 0 &&
-                minWidth > 0 &&
-                maxWidth >= minWidth  // >= 허용 (highlighter처럼 고정 굵기 지원)
+        return baseWidth.value > 0 &&
+                minWidth.value > 0 &&
+                maxWidth.value >= minWidth.value  // >= 허용 (highlighter처럼 고정 굵기 지원)
     }
 
     /**
@@ -89,7 +90,7 @@ data class PenConfig(
      * @param newWidth 새 굵기 (Points 단위)
      * @return 새 PenConfig 인스턴스
      */
-    fun withWidth(newWidth: Float): PenConfig {
+    fun withWidth(newWidth: Pt): PenConfig {
         return copy(baseWidth = newWidth)
     }
 

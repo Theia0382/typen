@@ -1,5 +1,6 @@
 package com.starpiece.typen.domain.editor.fixtures
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.DocumentId
 import com.starpiece.typen.document.ElementId
@@ -464,7 +465,7 @@ internal object EditorEngineFixtures {
      */
     fun newStrokeOverlay(
         elementId: ElementId = ElementId.generate(),
-        bounds: RectEMU = RectEMU(left = 100, top = 100, right = 200, bottom = 200)
+        bounds: RectEMU = RectEMU(left = Emu(100), top = Emu(100), right = Emu(200), bottom = Emu(200))
     ): StrokeElement = testStroke(
         id = elementId,
         bounds = bounds,
@@ -486,7 +487,7 @@ internal object EditorEngineFixtures {
      */
     fun newShapeOverlay(
         elementId: ElementId = ElementId.generate(),
-        bounds: RectEMU = RectEMU(left = 300, top = 100, right = 500, bottom = 300)
+        bounds: RectEMU = RectEMU(left = Emu(300), top = Emu(100), right = Emu(500), bottom = Emu(300))
     ): ShapeElement = ShapeElement(
         id = elementId,
         bounds = bounds,
@@ -509,7 +510,7 @@ internal object EditorEngineFixtures {
      */
     fun newImageOverlay(
         elementId: ElementId = ElementId.generate(),
-        bounds: RectEMU = RectEMU(left = 600, top = 100, right = 800, bottom = 400),
+        bounds: RectEMU = RectEMU(left = Emu(600), top = Emu(100), right = Emu(800), bottom = Emu(400)),
         referenceKey: String = "media/test-image.png"
     ): ImageElement = testImage(
         id = elementId,
@@ -956,7 +957,7 @@ internal class StubLayoutEngine : LayoutEngine {
     override fun getLineLayout(
         document: Document,
         paragraphId: ParagraphIdAlias,
-        contentWidthEmu: Long
+        contentWidthEmu: Emu
     ): ParagraphLineLayout? {
         // 정합 — contentWidthEmu: Int → Long 격상.
         error("StubLayoutEngine.getLineLayout must not be called from EditorEngineImpl tests")
@@ -1158,14 +1159,14 @@ internal class StubLayoutEngine : LayoutEngine {
         charOffset: Int,
         affinity: CursorAffinity,
         direction: VerticalDirection,
-        goalXInContent: Long
+        goalXInContent: Emu
     ): VisualLineNeighbor? {
         resolveVerticalNeighborCalls.add(
             ResolveVerticalNeighborCall(
                 paragraphId = paragraphId,
                 charOffset = charOffset,
                 direction = direction,
-                goalXInContent = goalXInContent,
+                goalXInContent = goalXInContent.value,
                 affinity = affinity
             )
         )

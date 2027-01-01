@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens.editor
 
+import com.starpiece.typen.document.Emu
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
@@ -19,6 +20,7 @@ import com.starpiece.typen.application.viewmodel.element.ElementTransformControl
 import com.starpiece.typen.application.viewmodel.element.ElementTransformMode
 import com.starpiece.typen.application.viewmodel.element.ImageElementRebuilder
 import com.starpiece.typen.application.viewmodel.element.ShapeElementRebuilder
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.DocumentId
 import com.starpiece.typen.document.ElementId
@@ -145,8 +147,8 @@ class TextSelectionEdgeScrollGuardTest : BaseTest() {
         val page = PermanentPage(
             id = PageId.generate(),
             pageSettings = PageSettings(
-                pageSize = PageSize(widthEmu = pxToEmu(400f), heightEmu = pxToEmu(heightPx)),
-                margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+                pageSize = PageSize(widthEmu = Emu(pxToEmu(400f)), heightEmu = Emu(pxToEmu(heightPx))),
+                margins = PageMargins(top = Emu(0L), right = Emu(0L), bottom = Emu(0L), left = Emu(0L))
             ),
             overlays = overlays,
             flow = TextFlow(
@@ -173,10 +175,10 @@ class TextSelectionEdgeScrollGuardTest : BaseTest() {
     private fun fixedEndHandleAnchors(pageId: PageId, circleCenterPx: Offset): SelectionHandleAnchors {
         val anchorPx = Offset(circleCenterPx.x - 12.5f, circleCenterPx.y - 12.5f)
         return SelectionHandleAnchors(
-            start = PageAnchoredPoint(pageId, PointEMU(0L, 0L)),
-            end = PageAnchoredPoint(pageId, PointEMU(pxToEmu(anchorPx.x), pxToEmu(anchorPx.y))),
-            startFocusRef = PageAnchoredPoint(pageId, PointEMU(0L, 0L)),
-            endFocusRef = PageAnchoredPoint(pageId, PointEMU(pxToEmu(circleCenterPx.x), pxToEmu(circleCenterPx.y)))
+            start = PageAnchoredPoint(pageId, PointEMU(Emu(0L), Emu(0L))),
+            end = PageAnchoredPoint(pageId, PointEMU(Emu(pxToEmu(anchorPx.x)), Emu(pxToEmu(anchorPx.y)))),
+            startFocusRef = PageAnchoredPoint(pageId, PointEMU(Emu(0L), Emu(0L))),
+            endFocusRef = PageAnchoredPoint(pageId, PointEMU(Emu(pxToEmu(circleCenterPx.x)), Emu(pxToEmu(circleCenterPx.y))))
         )
     }
 
@@ -199,11 +201,11 @@ class TextSelectionEdgeScrollGuardTest : BaseTest() {
     private fun shapeAt(left: Float, top: Float, right: Float, bottom: Float): ShapeElement =
         ShapeElement(
             id = ElementId.generate(),
-            bounds = RectEMU(pxToEmu(left), pxToEmu(top), pxToEmu(right), pxToEmu(bottom)),
+            bounds = RectEMU(Emu(pxToEmu(left)), Emu(pxToEmu(top)), Emu(pxToEmu(right)), Emu(pxToEmu(bottom))),
             zOrder = 0,
             shapeType = ShapeType.RECTANGLE,
             geometry = ShapeGeometry(
-                vertices = listOf(PointEMU(pxToEmu(left), pxToEmu(top)), PointEMU(pxToEmu(right), pxToEmu(bottom)))
+                vertices = listOf(PointEMU(Emu(pxToEmu(left)), Emu(pxToEmu(top))), PointEMU(Emu(pxToEmu(right)), Emu(pxToEmu(bottom))))
             ),
             style = ShapeStyle.DEFAULT,
             transform = ElementTransform.IDENTITY
@@ -323,14 +325,14 @@ class TextSelectionEdgeScrollGuardTest : BaseTest() {
         }
         composeTestRule.waitForIdle()
         assertWithMessage("밴드 진입 프레임 자체가 스텝을 냈다(스텝은 0 이어야 한다)")
-            .that(probe.state.offsetY).isEqualTo(0f)
+            .that(probe.state.offsetY).isEqualTo(Px(0f))
 
         composeTestRule.mainClock.autoAdvance = false
         composeTestRule.mainClock.advanceTimeBy(80L) // tick 10 회(8ms × 10).
         composeTestRule.waitForIdle()
 
         assertWithMessage("10 회 tick 뒤 offsetY 가 100px(±0.5) 이어야 한다 — 실측=${probe.state.offsetY}")
-            .that(probe.state.offsetY.toDouble()).isWithin(0.5).of(100.0)
+            .that(probe.state.offsetY.value.toDouble()).isWithin(0.5).of(100.0)
 
         composeTestRule.onNodeWithTag(tag).performTouchInput { up() }
         composeTestRule.waitForIdle()
@@ -374,7 +376,7 @@ class TextSelectionEdgeScrollGuardTest : BaseTest() {
             moveBy(Offset(0f, 590f)) // 밴드 진입(330,1190) — 타이머 기동(스텝 0), 시각 T.
         }
         composeTestRule.waitForIdle()
-        assertThat(probe.state.offsetY).isEqualTo(0f)
+        assertThat(probe.state.offsetY).isEqualTo(Px(0f))
         // 진입 이벤트 시각 T — compose-ui-test 는 flush 시 mainClock 을 이벤트 시각까지 전진시킨다.
         val entryTimeMs = composeTestRule.mainClock.currentTime
 
@@ -386,7 +388,7 @@ class TextSelectionEdgeScrollGuardTest : BaseTest() {
         assertWithMessage("전제 — 8ms 전진으로 tick 이 정확히 1 회(write 1 회) 돌아야 한다(callCount=${probe.callCount})")
             .that(probe.callCount).isEqualTo(1)
         assertWithMessage("tick 의 Δt 는 주입 시계의 실 경과(24ms → 30px) 여야 한다 — 실측=${probe.state.offsetY}")
-            .that(probe.state.offsetY.toDouble()).isWithin(0.5).of(30.0)
+            .that(probe.state.offsetY.value.toDouble()).isWithin(0.5).of(30.0)
 
         // 두 번째 tick — 타이머 기준은 직전 tick 의 주입 시각(T+24). 시계 T+32 → dt=8 → +10px.
         clockOverride = entryTimeMs + 32L
@@ -395,7 +397,7 @@ class TextSelectionEdgeScrollGuardTest : BaseTest() {
         assertWithMessage("전제 — 두 번째 8ms 전진으로 write 가 1 회 더(총 2 회) 있어야 한다(callCount=${probe.callCount})")
             .that(probe.callCount).isEqualTo(2)
         assertWithMessage("두 번째 tick 은 직전 tick 시각을 기준으로 dt=8 → 누적 40px 여야 한다 — 실측=${probe.state.offsetY}")
-            .that(probe.state.offsetY.toDouble()).isWithin(0.5).of(40.0)
+            .that(probe.state.offsetY.value.toDouble()).isWithin(0.5).of(40.0)
 
         composeTestRule.mainClock.autoAdvance = true
         composeTestRule.onNodeWithTag(tag).performTouchInput { up() }
@@ -437,7 +439,7 @@ class TextSelectionEdgeScrollGuardTest : BaseTest() {
         assertWithMessage("전제 — tick 이 정확히 1 회 돌아야 한다(callCount=${probe.callCount})")
             .that(probe.callCount).isEqualTo(1)
         assertWithMessage("200ms 경과는 상한 32ms 로 잘려 40px 여야 한다(무제한이면 250px, 명목이면 10px) — 실측=${probe.state.offsetY}")
-            .that(probe.state.offsetY.toDouble()).isWithin(0.5).of(40.0)
+            .that(probe.state.offsetY.value.toDouble()).isWithin(0.5).of(40.0)
 
         composeTestRule.mainClock.autoAdvance = true
         composeTestRule.onNodeWithTag(tag).performTouchInput { up() }
@@ -484,7 +486,7 @@ class TextSelectionEdgeScrollGuardTest : BaseTest() {
             .that(targetYs.size).isAtLeast(5)
         for (i in 1 until targetYs.size) {
             assertWithMessage("targetYs[$i]=${targetYs[i]} 가 이전(${targetYs[i - 1]}) 보다 커야 한다 — 전체=$targetYs")
-                .that(targetYs[i]).isGreaterThan(targetYs[i - 1])
+                .that(targetYs[i].value).isGreaterThan(targetYs[i - 1].value)
         }
     }
 
@@ -517,7 +519,7 @@ class TextSelectionEdgeScrollGuardTest : BaseTest() {
 
         val maxOffsetY = 3000f - 1200f / 2f
         assertWithMessage("clamp 도달 뒤 offsetY 가 maxOffsetY(${maxOffsetY}) 여야 한다 — 실측=${probe.state.offsetY}")
-            .that(probe.state.offsetY.toDouble()).isWithin(0.01).of(maxOffsetY.toDouble())
+            .that(probe.state.offsetY.value.toDouble()).isWithin(0.01).of(maxOffsetY.toDouble())
         val callsAtClamp = probe.callCount
 
         // 추가 10 회 tick — 이미 clamp 된 뒤라 write 가 하나도 없어야 한다(`skipIfUnchanged`).
@@ -527,7 +529,7 @@ class TextSelectionEdgeScrollGuardTest : BaseTest() {
         assertWithMessage("clamp 뒤 추가 tick 이 onViewportTransform 을 또 불렀다(전=$callsAtClamp, 후=${probe.callCount})")
             .that(probe.callCount).isEqualTo(callsAtClamp)
         assertWithMessage("clamp 뒤 offsetY 가 변해서는 안 된다 — 실측=${probe.state.offsetY}")
-            .that(probe.state.offsetY.toDouble()).isWithin(0.01).of(maxOffsetY.toDouble())
+            .that(probe.state.offsetY.value.toDouble()).isWithin(0.01).of(maxOffsetY.toDouble())
 
         composeTestRule.onNodeWithTag(tag).performTouchInput { up() }
         composeTestRule.waitForIdle()
@@ -559,25 +561,25 @@ class TextSelectionEdgeScrollGuardTest : BaseTest() {
         composeTestRule.mainClock.advanceTimeBy(80L) // armed=false 라 tick 자체가 무장되지 않는다.
         composeTestRule.waitForIdle()
         assertWithMessage("armed 전인데도 offsetY 가 움직였다(callCount=${probe.callCount})")
-            .that(probe.state.offsetY).isEqualTo(0f)
+            .that(probe.state.offsetY).isEqualTo(Px(0f))
 
         composeTestRule.mainClock.autoAdvance = true
         // 밴드 밖으로 한 번 나간다(330,600) — armed=true 전이, 아직 밴드 밖이라 스텝 없음.
         composeTestRule.onNodeWithTag(tag).performTouchInput { moveBy(Offset(0f, -590f)) }
         composeTestRule.waitForIdle()
-        assertThat(probe.state.offsetY).isEqualTo(0f)
+        assertThat(probe.state.offsetY).isEqualTo(Px(0f))
 
         // 다시 밴드 안으로(330,1190) — 이 프레임은 밴드 진입(스텝 0).
         composeTestRule.onNodeWithTag(tag).performTouchInput { moveBy(Offset(0f, 590f)) }
         composeTestRule.waitForIdle()
-        assertThat(probe.state.offsetY).isEqualTo(0f)
+        assertThat(probe.state.offsetY).isEqualTo(Px(0f))
 
         composeTestRule.mainClock.autoAdvance = false
         composeTestRule.mainClock.advanceTimeBy(80L) // 재진입 이후 tick 10 회.
         composeTestRule.waitForIdle()
 
         assertWithMessage("재진입 뒤 10 회 tick 이 100px(±0.5) 를 pan 해야 한다 — 실측=${probe.state.offsetY}")
-            .that(probe.state.offsetY.toDouble()).isWithin(0.5).of(100.0)
+            .that(probe.state.offsetY.value.toDouble()).isWithin(0.5).of(100.0)
 
         composeTestRule.onNodeWithTag(tag).performTouchInput { up() }
         composeTestRule.waitForIdle()
@@ -622,10 +624,10 @@ class TextSelectionEdgeScrollGuardTest : BaseTest() {
         val downPx = Offset(300f, 1190f)
         // 시각 anchor 는 down 에서 멀리(원 중심 (62.5, 112.5)), focusRef 는 down 지점 그대로.
         val anchors = SelectionHandleAnchors(
-            start = PageAnchoredPoint(pageId, PointEMU(0L, 0L)),
-            end = PageAnchoredPoint(pageId, PointEMU(pxToEmu(50f), pxToEmu(100f))),
-            startFocusRef = PageAnchoredPoint(pageId, PointEMU(0L, 0L)),
-            endFocusRef = PageAnchoredPoint(pageId, PointEMU(pxToEmu(downPx.x), pxToEmu(downPx.y)))
+            start = PageAnchoredPoint(pageId, PointEMU(Emu(0L), Emu(0L))),
+            end = PageAnchoredPoint(pageId, PointEMU(Emu(pxToEmu(50f)), Emu(pxToEmu(100f)))),
+            startFocusRef = PageAnchoredPoint(pageId, PointEMU(Emu(0L), Emu(0L))),
+            endFocusRef = PageAnchoredPoint(pageId, PointEMU(Emu(pxToEmu(downPx.x)), Emu(pxToEmu(downPx.y))))
         )
 
         composeTestRule.setContent {
@@ -695,13 +697,13 @@ class TextSelectionEdgeScrollGuardTest : BaseTest() {
             moveTo(Offset(310f, 1190f))
         }
         composeTestRule.waitForIdle()
-        assertWithMessage("재진입 프레임 자체는 스텝을 내지 않는다").that(probe.state.offsetY).isEqualTo(0f)
+        assertWithMessage("재진입 프레임 자체는 스텝을 내지 않는다").that(probe.state.offsetY).isEqualTo(Px(0f))
 
         composeTestRule.mainClock.autoAdvance = false
         composeTestRule.mainClock.advanceTimeBy(80L)
         composeTestRule.waitForIdle()
         assertWithMessage("밴드 밖 경유 뒤 재진입 tick 10 회가 100px(±0.5) 을 pan 해야 한다 — 실측=${probe.state.offsetY}")
-            .that(probe.state.offsetY.toDouble()).isWithin(0.5).of(100.0)
+            .that(probe.state.offsetY.value.toDouble()).isWithin(0.5).of(100.0)
 
         composeTestRule.mainClock.autoAdvance = true
         composeTestRule.onNodeWithTag(tag).performTouchInput { up() }
@@ -738,7 +740,7 @@ class TextSelectionEdgeScrollGuardTest : BaseTest() {
         composeTestRule.waitForIdle()
 
         assertWithMessage("밴드 안에만 머물렀는데 offsetY 가 움직였다(callCount=${probe.callCount})")
-            .that(probe.state.offsetY).isEqualTo(0f)
+            .that(probe.state.offsetY).isEqualTo(Px(0f))
         assertWithMessage("밴드 안에만 머물렀는데 onViewportTransform 이 호출됐다")
             .that(probe.callCount).isEqualTo(0)
 
@@ -747,7 +749,7 @@ class TextSelectionEdgeScrollGuardTest : BaseTest() {
         composeTestRule.waitForIdle()
 
         assertWithMessage("release 뒤에도 offsetY 가 0 이어야 한다 — 실측=${probe.state.offsetY}")
-            .that(probe.state.offsetY).isEqualTo(0f)
+            .that(probe.state.offsetY).isEqualTo(Px(0f))
     }
 
     /**
@@ -759,22 +761,22 @@ class TextSelectionEdgeScrollGuardTest : BaseTest() {
     @Test
     fun `가장자리 tick 은 SelectionDragging 상태에서만 성립한다`() {
         val drag = SelectionDragSession(
-            downPx = PointPx(300f, 600f),
+            downPx = PointPx(Px(300f), Px(600f)),
             viewportSizeProvider = { IntSize(600, 1200) },
-            edgeBandPx = 48f
+            edgeBandPx = Px(48f)
         )
         drag.edgeArmed = true
-        drag.lastPointerPx = PointPx(300f, 1190f)
+        drag.lastPointerPx = PointPx(Px(300f), Px(1190f))
 
         assertWithMessage("대조 — armed+밴드 안+SelectionDragging 은 성립해야 한다")
             .that(edgeTickPointer(GestureState.SelectionDragging, drag))
-            .isEqualTo(PointPx(300f, 1190f))
+            .isEqualTo(PointPx(Px(300f), Px(1190f)))
 
         assertWithMessage("Idle 상태는 armed·밴드 조건이 같아도 성립하면 안 된다")
             .that(edgeTickPointer(GestureState.Idle, drag))
             .isNull()
         assertWithMessage("Panning(1-finger pan) 상태는 armed·밴드 조건이 같아도 성립하면 안 된다")
-            .that(edgeTickPointer(GestureState.Panning(PointPx(300f, 1190f)), drag))
+            .that(edgeTickPointer(GestureState.Panning(PointPx(Px(300f), Px(1190f))), drag))
             .isNull()
     }
 

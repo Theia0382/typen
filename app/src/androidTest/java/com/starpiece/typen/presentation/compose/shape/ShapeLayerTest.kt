@@ -23,6 +23,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.application.viewmodel.LiveShapeState
 import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.PageId
 import com.starpiece.typen.document.model.ShapeElement
 import com.starpiece.typen.document.ElementTransform
@@ -128,8 +129,8 @@ class ShapeLayerTest {
         val renderer = createTestRenderer()
         val liveState = LiveShapeState(
             shapeType = ShapeType.RECTANGLE,
-            start = PointEMU(100000, 100000),
-            end = PointEMU(400000, 400000),
+            start = PointEMU(Emu(100000), Emu(100000)),
+            end = PointEMU(Emu(400000), Emu(400000)),
             style = ShapeStyle.DEFAULT,
             ownerPageId = PageId.generate()
         )
@@ -169,7 +170,7 @@ class ShapeLayerTest {
         val renderer = createTestRenderer()
         val selectedShape = makeShapeElement(
             type = ShapeType.RECTANGLE,
-            vertices = listOf(PointEMU(200000, 200000), PointEMU(600000, 600000)),
+            vertices = listOf(PointEMU(Emu(200000), Emu(200000)), PointEMU(Emu(600000), Emu(600000))),
             style = ShapeStyle.DEFAULT
         )
 
@@ -209,15 +210,15 @@ class ShapeLayerTest {
 
         val liveState = LiveShapeState(
             shapeType = ShapeType.ELLIPSE,
-            start = PointEMU(100000, 100000),
-            end = PointEMU(300000, 300000),
+            start = PointEMU(Emu(100000), Emu(100000)),
+            end = PointEMU(Emu(300000), Emu(300000)),
             style = ShapeStyle.DEFAULT,
             ownerPageId = PageId.generate()
         )
 
         val selectedShape = makeShapeElement(
             type = ShapeType.RECTANGLE,
-            vertices = listOf(PointEMU(400000, 400000), PointEMU(700000, 700000)),
+            vertices = listOf(PointEMU(Emu(400000), Emu(400000)), PointEMU(Emu(700000), Emu(700000))),
             style = ShapeStyle.DEFAULT
         )
 
@@ -267,8 +268,8 @@ class ShapeLayerTest {
                     liveShapeState = {
                         LiveShapeState(
                             shapeType = type,
-                            start = PointEMU(100000, 100000),
-                            end = PointEMU(400000, 400000),
+                            start = PointEMU(Emu(100000), Emu(100000)),
+                            end = PointEMU(Emu(400000), Emu(400000)),
                             style = ShapeStyle.DEFAULT,
                             ownerPageId = PageId.generate()
                         )
@@ -309,7 +310,7 @@ class ShapeLayerTest {
         val renderer = createTestRenderer()
         val lineShape = makeShapeElement(
             type = ShapeType.LINE,
-            vertices = listOf(PointEMU(100000, 300000), PointEMU(500000, 300000)),
+            vertices = listOf(PointEMU(Emu(100000), Emu(300000)), PointEMU(Emu(500000), Emu(300000))),
             style = ShapeStyle.DEFAULT
         )
 
@@ -370,11 +371,11 @@ class ShapeLayerTest {
      */
     private fun squareAt(id: ElementId, sizeEmu: Long): ShapeElement {
         val geometry = ShapeGeometry(
-            vertices = listOf(PointEMU(0, 0), PointEMU(sizeEmu, sizeEmu))
+            vertices = listOf(PointEMU(Emu(0), Emu(0)), PointEMU(Emu(sizeEmu), Emu(sizeEmu)))
         )
         return ShapeElement(
             id = id,
-            bounds = RectEMU(left = 0, top = 0, right = sizeEmu, bottom = sizeEmu),
+            bounds = RectEMU(left = Emu(0), top = Emu(0), right = Emu(sizeEmu), bottom = Emu(sizeEmu)),
             zOrder = 0,
             shapeType = ShapeType.RECTANGLE,
             geometry = geometry,
@@ -383,7 +384,7 @@ class ShapeLayerTest {
         )
     }
 
-    /** EMU 길이 → 픽셀 독립 기대값. 1 inch = 914_400 EMU, pixel = EMU / EMU_PER_INCH * dpi. */
+    /** EMU 길이 → 픽셀 독립 기대값. 1 inch = 914_400 EMU, pixel = EMU / Emu.PER_INCH * dpi. */
     private fun emuToPixelExpected(emu: Long): Float = emu.toFloat() / 914_400f * fixedDpi
 
     /**

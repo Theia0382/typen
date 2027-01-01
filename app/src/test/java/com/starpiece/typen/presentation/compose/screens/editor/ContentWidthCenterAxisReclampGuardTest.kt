@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens.editor
 
+import com.starpiece.typen.document.Emu
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.runtime.collectAsState
@@ -172,8 +173,8 @@ class ContentWidthCenterAxisReclampGuardTest : BaseTest() {
                 pageId = page0.id,
                 pageSettings = page0.pageSettings.copy(
                     pageSize = PageSize(
-                        widthEmu = expandedWidthPx.toLong() * emuPerPx,
-                        heightEmu = pageHeightPx.toLong() * emuPerPx
+                        widthEmu = Emu(expandedWidthPx.toLong() * emuPerPx),
+                        heightEmu = Emu(pageHeightPx.toLong() * emuPerPx)
                     )
                 )
             )
@@ -233,8 +234,8 @@ class ContentWidthCenterAxisReclampGuardTest : BaseTest() {
                 pageId = page0.id,
                 pageSettings = page0.pageSettings.copy(
                     pageSize = PageSize(
-                        widthEmu = expandedWidthPx.toLong() * emuPerPx,
-                        heightEmu = pageHeightPx.toLong() * emuPerPx
+                        widthEmu = Emu(expandedWidthPx.toLong() * emuPerPx),
+                        heightEmu = Emu(pageHeightPx.toLong() * emuPerPx)
                     )
                 )
             )
@@ -295,8 +296,8 @@ class ContentWidthCenterAxisReclampGuardTest : BaseTest() {
                 pageId = page1.id,
                 pageSettings = page1.pageSettings.copy(
                     pageSize = PageSize(
-                        widthEmu = narrowWidthPx.toLong() * emuPerPx,
-                        heightEmu = (pageHeightPx + 300).toLong() * emuPerPx
+                        widthEmu = Emu(narrowWidthPx.toLong() * emuPerPx),
+                        heightEmu = Emu((pageHeightPx + 300).toLong() * emuPerPx)
                     )
                 )
             )
@@ -351,8 +352,8 @@ class ContentWidthCenterAxisReclampGuardTest : BaseTest() {
                 pageId = page0.id,
                 pageSettings = page0.pageSettings.copy(
                     pageSize = PageSize(
-                        widthEmu = expandedWidthPx.toLong() * emuPerPx,
-                        heightEmu = pageHeightPx.toLong() * emuPerPx
+                        widthEmu = Emu(expandedWidthPx.toLong() * emuPerPx),
+                        heightEmu = Emu(pageHeightPx.toLong() * emuPerPx)
                     )
                 )
             )
@@ -438,8 +439,8 @@ class ContentWidthCenterAxisReclampGuardTest : BaseTest() {
                 pageId = pageB0.id,
                 pageSettings = pageB0.pageSettings.copy(
                     pageSize = PageSize(
-                        widthEmu = expandedWidthPx.toLong() * emuPerPx,
-                        heightEmu = pageHeightPx.toLong() * emuPerPx
+                        widthEmu = Emu(expandedWidthPx.toLong() * emuPerPx),
+                        heightEmu = Emu(pageHeightPx.toLong() * emuPerPx)
                     )
                 )
             )
@@ -482,10 +483,10 @@ class ContentWidthCenterAxisReclampGuardTest : BaseTest() {
             id = PageId.generate(),
             pageSettings = PageSettings(
                 pageSize = PageSize(
-                    widthEmu = widthPx.toLong() * emuPerPx,
-                    heightEmu = heightPx.toLong() * emuPerPx
+                    widthEmu = Emu(widthPx.toLong() * emuPerPx),
+                    heightEmu = Emu(heightPx.toLong() * emuPerPx)
                 ),
-                margins = PageMargins(left = 0L, top = 0L, right = 0L, bottom = 0L)
+                margins = PageMargins(left = Emu(0L), top = Emu(0L), right = Emu(0L), bottom = Emu(0L))
             ),
             overlays = emptyList(),
             flow = TextFlow(paragraphs = listOf(paragraph)),

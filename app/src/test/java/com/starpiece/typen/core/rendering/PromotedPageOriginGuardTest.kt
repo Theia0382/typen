@@ -1,7 +1,7 @@
 package com.starpiece.typen.core.rendering
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.model.PermanentPage
 import com.starpiece.typen.document.layout.domain.LayoutEngineImpl
 import com.starpiece.typen.viewport.PageFlowAxis
@@ -34,12 +34,12 @@ import com.starpiece.typen.platform.logging.api.NoOpLogger
  * (200,000 EMU ÷ 914,400 × 160 dpi = 34.995625 px + 이웃한 page 사이 간격 54,000 EMU ÷ 914,400 × 160 = 9.448819 px
  * = 44.444444 px)이다. 원점 X 는 균일 폭 fixture 라 문서 최대
  * 폭과 promoted page 폭이 같아 정확히 `0f` 다. 프로덕션이 쓰는 변환 primitive
- * ([CoordinateSystem.emuToPixel])도, [ViewportManagerImpl.pageOriginContentPx] 가 내부에서
+ * ([com.starpiece.typen.document.Emu.toPx])도, [ViewportManagerImpl.pageOriginContentPx] 가 내부에서
  * 위임하는 private 누적 순회(`forEachPageOrigin`)도 테스트 안에서 재구현·재호출하지 않는다.
  */
 class PromotedPageOriginGuardTest {
 
-    private val dpi = CoordinateSystem.DEFAULT_DPI
+    private val dpi = Px.DEFAULT_DPI
 
     @Test
     fun `promoted page origin reflects its preserved visual slot — one page height and gap before it`() {
@@ -70,7 +70,7 @@ class PromotedPageOriginGuardTest {
         // 기대값은 프로덕션이 쓰는 변환 primitive 를 재호출하지 않고 리터럴로 고정한다 —
         // Y = 200,000 EMU ÷ 914,400 EMU/inch × 160 dpi = 34.995625 px (EMU↔px 변환 축까지 독립) + 페이지
         // 사이 간격 54,000 EMU ÷ 914,400 × 160 = 9.448819 px. X 는 균일 폭 fixture 라 정확히 0f.
-        val expected = PointPx(0f, 34.995625f + 9.448819f)
+        val expected = PointPx(Px(0f), Px(34.995625f + 9.448819f))
         assertThat(actual).isNotNull()
         assertThat(actual!!).isEqualTo(expected)
     }

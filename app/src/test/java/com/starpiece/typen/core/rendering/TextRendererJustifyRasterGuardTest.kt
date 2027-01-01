@@ -24,7 +24,7 @@ import com.starpiece.typen.document.RunId
 import com.starpiece.typen.document.TextAlignment
 import com.starpiece.typen.document.model.TextFlow
 import com.starpiece.typen.document.TextFormat
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.PointEMU
 import io.mockk.every
 import io.mockk.mockk
@@ -102,7 +102,7 @@ class TextRendererJustifyRasterGuardTest : BaseTest() {
             paragraph,
             layout,
             layout.lines.indices,
-            PointEMU(0L, 0L),
+            PointEMU(Emu(0L), Emu(0L)),
             RenderMediaContext(
                 target = RenderTarget.Screen,
                 dpi = dpi,
@@ -113,7 +113,7 @@ class TextRendererJustifyRasterGuardTest : BaseTest() {
         )
 
         val measurePaint = PaintPool.raster(dpi, fontResolver).acquirePaint(TextFormat())
-        val bodyRightPx = CoordinateSystem.emuToPixel(contentWidthEmu, dpi)
+        val bodyRightPx = contentWidthEmu.toPx(dpi).value
         val byLine = calls.groupBy { it.baselineY }.toSortedMap().values.toList()
         assertWithMessage("그린 줄 수가 레이아웃 줄 수와 다르다").that(byLine.size).isEqualTo(layout.lines.size)
         return byLine.dropLast(1).mapIndexed { index, lineCalls ->

@@ -1,5 +1,6 @@
 package com.starpiece.typen.application.viewmodel.element
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.application.viewmodel.EditorViewModel
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.ElementId
@@ -93,7 +94,7 @@ class ElementAxisCropWallSlideGuardTest : BaseTest() {
     @Test
     fun `G14-8 rotated crop follows along the wall until the frame edge then stops`() = runTest {
         val image = image(0, 0, 2_000_000, 1_400_000, 45f, ImageCrop(0.2f, 0.2f, 0.8f, 0.8f)).let { im ->
-            val ink = im.inkBoundsEmu(); ImageElementRebuilder().rebuildMoved(im, 7_560_000L - ink.right, 2_000_000L - ink.top)
+            val ink = im.inkBoundsEmu(); ImageElementRebuilder().rebuildMoved(im, Emu(7_560_000L - ink.right.value), Emu(2_000_000L - ink.top.value))
         }
         val grab = image.transform.transformedCorners(image.bounds)[1]
         val pts = straight(1.0, 1.0, 50)
@@ -103,14 +104,14 @@ class ElementAxisCropWallSlideGuardTest : BaseTest() {
         var top = image.inkBoundsEmu().top
         for (i in 0 until reach) {
             val t = frames[i].inkBoundsEmu().top
-            assertTrue("k=${i + 1} 잉크 top 이 28,575 씩 내려가야 한다: ${t - top}", abs(t - top - 28_575L) <= SLACK)
+            assertTrue("k=${i + 1} 잉크 top 이 28,575 씩 내려가야 한다: ${t - top}", abs((t - top - Emu(28_575L)).value) <= SLACK)
             top = t
         }
         val held = frames[reach].inkBoundsEmu()
         for ((i, e) in frames.withIndex().drop(reach)) {
             assertTrue("k=${i + 1} 원본 끝 도달 뒤 그대로여야 한다: ${e.inkBoundsEmu()} vs $held", same(e.inkBoundsEmu(), held, SLACK))
         }
-        for (e in frames) assertTrue("잉크 right ${e.inkBoundsEmu().right} ≤ 7,560,000", e.inkBoundsEmu().right <= 7_560_000L)
+        for (e in frames) assertTrue("잉크 right ${e.inkBoundsEmu().right} ≤ 7,560,000", e.inkBoundsEmu().right <= Emu(7_560_000L))
         assertContinuous(image, frames, pts, 2.0)
     }
 
@@ -124,7 +125,7 @@ class ElementAxisCropWallSlideGuardTest : BaseTest() {
         val image = image(5_900_000, 3_000_000, 6_900_000, 4_000_000, 30f, ImageCrop(0.25f, 0.25f, 0.75f, 0.75f))
         val grab = image.transform.transformedCorners(image.bounds)[1]
         val frames = crop(image, HandlePosition.CROP_TOP_RIGHT, grab, straight(1.0, -1.0, 40))
-        val wall = frames.indexOfFirst { 7_560_000L - it.inkBoundsEmu().right <= SLACK }
+        val wall = frames.indexOfFirst { 7_560_000L - it.inkBoundsEmu().right.value <= SLACK }
         assertTrue("벽에 닿아야 한다", wall >= 0)
         val held = frames[wall].inkBoundsEmu()
         for ((i, e) in frames.withIndex().drop(wall)) {
@@ -157,14 +158,14 @@ class ElementAxisCropWallSlideGuardTest : BaseTest() {
     @Test
     fun `G14-8 edge handle at the wall does not move the window`() = runTest {
         val image = image(0, 0, 2_000_000, 1_400_000, 45f, ImageCrop(0.2f, 0.2f, 0.8f, 0.8f)).let { im ->
-            val ink = im.inkBoundsEmu(); ImageElementRebuilder().rebuildMoved(im, 7_560_000L - ink.right, 2_000_000L - ink.top)
+            val ink = im.inkBoundsEmu(); ImageElementRebuilder().rebuildMoved(im, Emu(7_560_000L - ink.right.value), Emu(2_000_000L - ink.top.value))
         }
         val cs = image.transform.transformedCorners(image.bounds)
         val grab = PointEMU((cs[1].x + cs[2].x) / 2, (cs[1].y + cs[2].y) / 2)
         val frames = crop(image, HandlePosition.CROP_MIDDLE_RIGHT, grab, straight(1.0, 1.0, 30))
         val all = listOf(image) + frames
         for (i in 1 until all.size) {
-            val move = window(all[i]).zip(window(all[i - 1])).maxOf { (a, b) -> hypot((a.x - b.x).toDouble(), (a.y - b.y).toDouble()) }
+            val move = window(all[i]).zip(window(all[i - 1])).maxOf { (a, b) -> hypot((a.x - b.x).value.toDouble(), (a.y - b.y).value.toDouble()) }
             assertTrue("k=$i 창이 움직이지 않아야 한다: $move", move <= SLACK)
         }
     }
@@ -244,23 +245,23 @@ class ElementAxisCropWallSlideGuardTest : BaseTest() {
             var previous: WallSlide? = null
             var rule: WallSlide? = null
             for (p in pts) {
-                rule = wallSlideBeforeMoveLimit(p.x, p.y, reference, A4, boundsAt, previous)
-                val shown = DefaultElementPagePlacement().wallSlideDelta(p.x, p.y, reference, A4, boundsAt, previous)
+                rule = wallSlideBeforeMoveLimit(p.x.value, p.y.value, reference, A4, boundsAt, previous)
+                val shown = DefaultElementPagePlacement().wallSlideDelta(p.x, p.y, reference, A4, { dx, dy -> boundsAt(dx.value, dy.value) }, previous)
                 if (shown.delta != rule.delta) stat.limited++
                 stat.frames++
                 previous = shown
             }
-            val shown = candidate(image, handle, grab, previous!!.delta.x, previous.delta.y)
+            val shown = candidate(image, handle, grab, previous!!.delta.x.value, previous.delta.y.value)
             if (stat.runs % 25 == 0) {
                 assertEquals("$label 직접 경로가 controller 결과와 같아야 한다", crop(image, handle, grab, pts).last().bounds, shown.bounds)
             }
             stat.runs++
-            val ruled = candidate(image, handle, grab, rule!!.delta.x, rule.delta.y)
-            val lag = window(shown).zip(window(ruled)).maxOf { (a, b) -> hypot((a.x - b.x).toDouble(), (a.y - b.y).toDouble()) }
+            val ruled = candidate(image, handle, grab, rule!!.delta.x.value, rule.delta.y.value)
+            val lag = window(shown).zip(window(ruled)).maxOf { (a, b) -> hypot((a.x - b.x).value.toDouble(), (a.y - b.y).value.toDouble()) }
             if (lag > 512.0) {
                 stat.lagging++
                 val ink = shown.inkBoundsEmu()
-                val touching = ink.left <= SLACK || ink.top <= SLACK || A4.right - ink.right <= SLACK || A4.bottom - ink.bottom <= SLACK
+                val touching = ink.left.value <= SLACK || ink.top.value <= SLACK || (A4.right - ink.right).value <= SLACK || (A4.bottom - ink.bottom).value <= SLACK
                 if (!touching) stat.offWall++
             }
         }
@@ -332,7 +333,7 @@ class ElementAxisCropWallSlideGuardTest : BaseTest() {
     private fun candidate(image: ImageElement, handle: HandlePosition, grab: PointEMU, dx: Long, dy: Long): ImageElement {
         val rebuilder = ImageElementRebuilder()
         val lg = rebuilder.inverseTransformPoint(image, grab)
-        val lc = rebuilder.inverseTransformPoint(image, PointEMU(grab.x + dx, grab.y + dy))
+        val lc = rebuilder.inverseTransformPoint(image, PointEMU(grab.x + Emu(dx), grab.y + Emu(dy)))
         val source = DefaultImageCropGeometry().sourcePlacement(image.bounds, image.style.crop)
         val rect = DefaultImageCropGeometry().adjustCropRect(image.bounds, handle, lc.x - lg.x, lc.y - lg.y, source)
         return rebuilder.rebuildCropped(image, rect, DefaultImageCropGeometry().cropFor(rect, source))
@@ -341,7 +342,7 @@ class ElementAxisCropWallSlideGuardTest : BaseTest() {
     /** crop rect 오른변이 source rect 오른변에서 [SLACK] 안인가 (이 가드의 crop 은 source 축 정렬 — 오프셋 0). */
     private fun atFrameRight(e: ImageElement): Boolean {
         val source = DefaultImageCropGeometry().sourcePlacement(e.bounds, e.style.crop)
-        return source.origin.x + source.xAxis.x - e.bounds.right <= SLACK
+        return source.origin.x + source.xAxis.x - e.bounds.right.value <= SLACK
     }
 
     private fun window(e: ImageElement): List<PointEMU> = e.transform.transformedCorners(e.bounds)
@@ -349,12 +350,12 @@ class ElementAxisCropWallSlideGuardTest : BaseTest() {
     private fun maxRatio(image: ImageElement, results: List<ImageElement>, pointer: List<PointEMU>): Double {
         val all = listOf(image) + results
         var max = 0.0
-        var prev = PointEMU(0L, 0L)
+        var prev = PointEMU(Emu(0L), Emu(0L))
         for (i in pointer.indices) {
-            val step = hypot((pointer[i].x - prev.x).toDouble(), (pointer[i].y - prev.y).toDouble())
+            val step = hypot((pointer[i].x - prev.x).value.toDouble(), (pointer[i].y - prev.y).value.toDouble())
             prev = pointer[i]
             if (step <= 0.0) continue
-            val move = window(all[i + 1]).zip(window(all[i])).maxOf { (a, b) -> hypot((a.x - b.x).toDouble(), (a.y - b.y).toDouble()) }
+            val move = window(all[i + 1]).zip(window(all[i])).maxOf { (a, b) -> hypot((a.x - b.x).value.toDouble(), (a.y - b.y).value.toDouble()) }
             max = maxOf(max, move / step)
         }
         return max
@@ -374,17 +375,17 @@ class ElementAxisCropWallSlideGuardTest : BaseTest() {
     }
 
     private fun same(a: RectEMU, b: RectEMU, tolerance: Long): Boolean =
-        abs(a.left - b.left) <= tolerance && abs(a.top - b.top) <= tolerance &&
-            abs(a.right - b.right) <= tolerance && abs(a.bottom - b.bottom) <= tolerance
+        abs((a.left - b.left).value) <= tolerance && abs((a.top - b.top).value) <= tolerance &&
+            abs((a.right - b.right).value) <= tolerance && abs((a.bottom - b.bottom).value) <= tolerance
 
     private fun straight(xs: Double, ys: Double, n: Int): List<PointEMU> =
-        (1..n).map { k -> PointEMU((xs * STEP * k).toLong(), (ys * STEP * k).toLong()) }
+        (1..n).map { k -> PointEMU(Emu((xs * STEP * k).toLong()), Emu((ys * STEP * k).toLong())) }
 
     private fun path(segments: List<Pair<Double, Double>>, per: Int): List<PointEMU> {
         val out = ArrayList<PointEMU>()
         var x = 0.0
         var y = 0.0
-        for ((ax, ay) in segments) repeat(per) { x += ax * STEP; y += ay * STEP; out += PointEMU(x.toLong(), y.toLong()) }
+        for ((ax, ay) in segments) repeat(per) { x += ax * STEP; y += ay * STEP; out += PointEMU(Emu(x.toLong()), Emu(y.toLong())) }
         return out
     }
 
@@ -407,8 +408,8 @@ class ElementAxisCropWallSlideGuardTest : BaseTest() {
         val gy = (rnd.nextDouble() * 600_000).toLong()
         image = ImageElementRebuilder().rebuildMoved(
             image,
-            if (cx == 0) gx - ink.left else (A4.right - gx) - ink.right,
-            if (cy == 0) gy - ink.top else (A4.bottom - gy) - ink.bottom
+            if (cx == 0) Emu(gx) - ink.left else (A4.right - Emu(gx)) - ink.right,
+            if (cy == 0) Emu(gy) - ink.top else (A4.bottom - Emu(gy)) - ink.bottom
         )
         val handle = CROP_HANDLES[rnd.nextInt(CROP_HANDLES.size)]
         val cs = image.transform.transformedCorners(image.bounds)
@@ -428,7 +429,7 @@ class ElementAxisCropWallSlideGuardTest : BaseTest() {
 
     private fun image(left: Long, top: Long, right: Long, bottom: Long, rotation: Float, crop: ImageCrop) = testImage(
         id = ElementId.generate(),
-        bounds = RectEMU(left, top, right, bottom),
+        bounds = RectEMU(Emu(left), Emu(top), Emu(right), Emu(bottom)),
         zOrder = 0,
         media = testMedia("media/img-crop-wall.png"),
         mimeType = "image/png",
@@ -454,7 +455,7 @@ class ElementAxisCropWallSlideGuardTest : BaseTest() {
         const val STEP = 57_150L
 
         /** A4 세로 페이지 사각형. */
-        val A4 = RectEMU(0L, 0L, 7_560_000L, 10_692_000L)
+        val A4 = RectEMU(Emu(0L), Emu(0L), Emu(7_560_000L), Emu(10_692_000L))
 
         /** 벽 접촉 · 리터럴 대조 허용 오차 — 기존 벽 가드와 같은 512 EMU. */
         const val SLACK = 512L

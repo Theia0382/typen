@@ -1,5 +1,7 @@
 package com.starpiece.typen.core.rendering.shape.rendering
 
+import com.starpiece.typen.document.Emu
+import com.starpiece.typen.document.Pt
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
@@ -60,28 +62,28 @@ class ShapeRendererImplStrokeWidthMarginTest : BaseTest() {
 
     private fun arrowElement(width: Float): ShapeElement = ShapeElement(
         id = ElementId.generate(),
-        bounds = RectEMU(left = 0L, top = 0L, right = 1_270_000L, bottom = 1L),
+        bounds = RectEMU(left = Emu(0L), top = Emu(0L), right = Emu(1_270_000L), bottom = Emu(1L)),
         zOrder = 0,
         shapeType = ShapeType.ARROW,
         geometry = ShapeGeometry(
-            vertices = listOf(PointEMU(x = 0L, y = 0L), PointEMU(x = 1_270_000L, y = 0L))
+            vertices = listOf(PointEMU(x = Emu(0L), y = Emu(0L)), PointEMU(x = Emu(1_270_000L), y = Emu(0L)))
         ),
         style = ShapeStyle(
-            lineStyle = LineStyle(width = width),
+            lineStyle = LineStyle(width = Pt(width)),
             fillStyle = FillStyle(type = FillType.NONE)
         )
     )
 
     private fun rectangleElement(width: Float, dashPattern: LineDash): ShapeElement = ShapeElement(
         id = ElementId.generate(),
-        bounds = RectEMU(left = 0L, top = 0L, right = 914_400L, bottom = 914_400L),
+        bounds = RectEMU(left = Emu(0L), top = Emu(0L), right = Emu(914_400L), bottom = Emu(914_400L)),
         zOrder = 0,
         shapeType = ShapeType.RECTANGLE,
         geometry = ShapeGeometry(
-            vertices = listOf(PointEMU(x = 0L, y = 0L), PointEMU(x = 914_400L, y = 914_400L))
+            vertices = listOf(PointEMU(x = Emu(0L), y = Emu(0L)), PointEMU(x = Emu(914_400L), y = Emu(914_400L)))
         ),
         style = ShapeStyle(
-            lineStyle = LineStyle(width = width, dashPattern = dashPattern),
+            lineStyle = LineStyle(width = Pt(width), dashPattern = dashPattern),
             fillStyle = FillStyle(type = FillType.NONE)
         )
     )
@@ -113,14 +115,14 @@ class ShapeRendererImplStrokeWidthMarginTest : BaseTest() {
         val snapshots = mutableListOf<DrawSnapshot>()
         val canvas = capturingCanvas(snapshots)
 
-        renderer.render(canvas, arrowElement(width = 2f), mediaContext(dpi = 72f), strokeWidthMarginPt = 6f)
+        renderer.render(canvas, arrowElement(width = 2f), mediaContext(dpi = 72f), strokeWidthMarginPt = Pt(6f))
 
         // 선(line) + 화살촉(head) — ARROW 는 열린 도형이라 채움 없음.
         assertThat(snapshots).hasSize(2)
         val line = snapshots[0]
         val head = snapshots[1]
 
-        // 독립 리터럴: 원본 2pt + 여유 6pt = 8pt, dpi 72 에서 pointToPixel 항등이라 8.0px.
+        // 독립 리터럴: 원본 2pt + 여유 6pt = 8pt, dpi 72 에서 Pt.toPx 항등이라 8.0px.
         assertThat(line.strokeWidth).isWithin(1e-3f).of(8.0f)
         assertThat(head.strokeWidth).isWithin(1e-3f).of(8.0f)
 
@@ -167,7 +169,7 @@ class ShapeRendererImplStrokeWidthMarginTest : BaseTest() {
             canvas,
             rectangleElement(width = 2f, dashPattern = LineDash.DASH),
             mediaContext(dpi = 72f),
-            strokeWidthMarginPt = 6f
+            strokeWidthMarginPt = Pt(6f)
         )
 
         // FillType.NONE — 선 drawPath 1 회만 발생.
@@ -198,10 +200,10 @@ class ShapeRendererImplStrokeWidthMarginTest : BaseTest() {
                 capturingCanvas(snapshots),
                 rectangleElement(width = 2f, dashPattern = LineDash.DASH),
                 mediaContext(dpi = 72f),
-                strokeWidthMarginPt = 6f
+                strokeWidthMarginPt = Pt(6f)
             )
 
-            // 독립 리터럴: 원본 2pt, dpi 72 에서 pointToPixel 항등이라 기준 폭 2.0px(여유 6pt 무관).
+            // 독립 리터럴: 원본 2pt, dpi 72 에서 Pt.toPx 항등이라 기준 폭 2.0px(여유 6pt 무관).
             // 같은 호출의 두께는 2 + 6 = 8.0px 로 합성된다.
             assertThat(baseWidths).containsExactly(2.0f)
             assertThat(snapshots.single().strokeWidth).isWithin(1e-3f).of(8.0f)
@@ -221,7 +223,7 @@ class ShapeRendererImplStrokeWidthMarginTest : BaseTest() {
             canvas,
             rectangleElement(width = 2f, dashPattern = LineDash.SOLID),
             mediaContext(dpi = 160f),
-            strokeWidthMarginPt = 6f
+            strokeWidthMarginPt = Pt(6f)
         )
 
         assertThat(snapshots).hasSize(1)
@@ -238,7 +240,7 @@ class ShapeRendererImplStrokeWidthMarginTest : BaseTest() {
             canvas,
             rectangleElement(width = 2f, dashPattern = LineDash.SOLID),
             mediaContext(dpi = 72f),
-            strokeWidthMarginPt = -1f
+            strokeWidthMarginPt = Pt(-1f)
         )
     }
 }

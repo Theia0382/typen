@@ -1,5 +1,6 @@
 package com.starpiece.typen.domain.editor
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.document.SelectionFragment
@@ -59,12 +60,12 @@ class EditorEngineImplSelectTextUnitAtTest {
             segmentIndex = 0,
             charOffset = 3
         )
-        val glyphRect = RectEMU(left = 0, top = 0, right = 100, bottom = 100)
+        val glyphRect = RectEMU(left = Emu(0), top = Emu(0), right = Emu(100), bottom = Emu(100))
         stubLayoutEngine.stubSelectionBounds = listOf(SelectionFragment(pageId, listOf(glyphRect)))
 
         val result = engine.execute(
             builder.document, cursor, selection,
-            EditorCommand.SelectTextUnitAt(pageId, PointEMU(50, 50), TextSelectionUnit.Paragraph)
+            EditorCommand.SelectTextUnitAt(pageId, PointEMU(Emu(50), Emu(50)), TextSelectionUnit.Paragraph)
         )
 
         assertEquals(ExecutionOutcome.TextUnitSelected(TextSelectionUnit.Paragraph), result.outcome)
@@ -91,12 +92,12 @@ class EditorEngineImplSelectTextUnitAtTest {
             segmentIndex = 0,
             charOffset = 0
         )
-        val glyphRect = RectEMU(left = 0, top = 0, right = 100, bottom = 100)
+        val glyphRect = RectEMU(left = Emu(0), top = Emu(0), right = Emu(100), bottom = Emu(100))
         stubLayoutEngine.stubSelectionBounds = listOf(SelectionFragment(pageId, listOf(glyphRect)))
 
         val result = engine.execute(
             builder.document, cursor, selection,
-            EditorCommand.SelectTextUnitAt(pageId, PointEMU(50, 50), TextSelectionUnit.Paragraph)
+            EditorCommand.SelectTextUnitAt(pageId, PointEMU(Emu(50), Emu(50)), TextSelectionUnit.Paragraph)
         )
 
         assertEquals(ExecutionOutcome.TextUnitAbsentCaretPlaced(TextSelectionUnit.Paragraph), result.outcome)
@@ -123,12 +124,12 @@ class EditorEngineImplSelectTextUnitAtTest {
             segmentIndex = 0,
             charOffset = 8
         )
-        val glyphRect = RectEMU(left = 0, top = 0, right = 100, bottom = 100)
+        val glyphRect = RectEMU(left = Emu(0), top = Emu(0), right = Emu(100), bottom = Emu(100))
         stubLayoutEngine.stubSelectionBounds = listOf(SelectionFragment(pageId, listOf(glyphRect)))
 
         val result = engine.execute(
             builder.document, cursor, selection,
-            EditorCommand.SelectTextUnitAt(pageId, PointEMU(50, 50), TextSelectionUnit.Sentence)
+            EditorCommand.SelectTextUnitAt(pageId, PointEMU(Emu(50), Emu(50)), TextSelectionUnit.Sentence)
         )
 
         assertEquals(ExecutionOutcome.TextUnitSelected(TextSelectionUnit.Sentence), result.outcome)
@@ -151,7 +152,7 @@ class EditorEngineImplSelectTextUnitAtTest {
 
         val result = engine.execute(
             builder.document, cursor, selection,
-            EditorCommand.SelectTextUnitAt(pageId, PointEMU(0, 0), TextSelectionUnit.Sentence)
+            EditorCommand.SelectTextUnitAt(pageId, PointEMU(Emu(0), Emu(0)), TextSelectionUnit.Sentence)
         )
 
         assertEquals(ExecutionOutcome.NoOp(SELECT_WORD_AT_UNRESOLVABLE_REASON), result.outcome)
@@ -169,7 +170,7 @@ class EditorEngineImplSelectTextUnitAtTest {
 
         val result = engine.execute(
             builder.document, cursor, selection,
-            EditorCommand.SelectTextUnitAt(pageId, PointEMU(0, 0), TextSelectionUnit.Paragraph)
+            EditorCommand.SelectTextUnitAt(pageId, PointEMU(Emu(0), Emu(0)), TextSelectionUnit.Paragraph)
         )
 
         assertEquals(ExecutionOutcome.NoOp(SELECT_WORD_AT_UNRESOLVABLE_REASON), result.outcome)
@@ -197,12 +198,12 @@ class EditorEngineImplSelectTextUnitAtTest {
             charOffset = 8
         )
         // glyph rect 를 히트 지점과 겹치지 않게 배치 — "글자 box 밖"(마지막 줄 아래) 재현.
-        val glyphRect = RectEMU(left = 0, top = 0, right = 100, bottom = 100)
+        val glyphRect = RectEMU(left = Emu(0), top = Emu(0), right = Emu(100), bottom = Emu(100))
         stubLayoutEngine.stubSelectionBounds = listOf(SelectionFragment(pageId, listOf(glyphRect)))
 
         val result = engine.execute(
             builder.document, cursor, selection,
-            EditorCommand.SelectTextUnitAt(pageId, PointEMU(9999, 9999), TextSelectionUnit.Sentence)
+            EditorCommand.SelectTextUnitAt(pageId, PointEMU(Emu(9999), Emu(9999)), TextSelectionUnit.Sentence)
         )
 
         assertEquals(ExecutionOutcome.TextUnitAbsentCaretPlaced(TextSelectionUnit.Sentence), result.outcome)
@@ -223,12 +224,12 @@ class EditorEngineImplSelectTextUnitAtTest {
             segmentIndex = 0,
             charOffset = 3
         )
-        val glyphRect = RectEMU(left = 0, top = 0, right = 100, bottom = 100)
+        val glyphRect = RectEMU(left = Emu(0), top = Emu(0), right = Emu(100), bottom = Emu(100))
         stubLayoutEngine.stubSelectionBounds = listOf(SelectionFragment(pageId, listOf(glyphRect)))
 
         val result = engine.execute(
             builder.document, cursor, selection,
-            EditorCommand.SelectTextUnitAt(pageId, PointEMU(9999, 9999), TextSelectionUnit.Paragraph)
+            EditorCommand.SelectTextUnitAt(pageId, PointEMU(Emu(9999), Emu(9999)), TextSelectionUnit.Paragraph)
         )
 
         assertEquals(ExecutionOutcome.TextUnitAbsentCaretPlaced(TextSelectionUnit.Paragraph), result.outcome)
@@ -253,16 +254,16 @@ class EditorEngineImplSelectTextUnitAtTest {
             segmentIndex = 0,
             charOffset = 0
         )
-        val glyphRect = RectEMU(left = 0, top = 0, right = 100, bottom = 100)
+        val glyphRect = RectEMU(left = Emu(0), top = Emu(0), right = Emu(100), bottom = Emu(100))
         stubLayoutEngine.stubSelectionBounds = listOf(SelectionFragment(pageId, listOf(glyphRect)))
 
         val viaWord = engine.execute(
             builder.document, cursor, selection,
-            EditorCommand.SelectWordAt(pageId, PointEMU(50, 50))
+            EditorCommand.SelectWordAt(pageId, PointEMU(Emu(50), Emu(50)))
         )
         val viaTextUnit = engine.execute(
             builder.document, cursor, selection,
-            EditorCommand.SelectTextUnitAt(pageId, PointEMU(50, 50), TextSelectionUnit.Word)
+            EditorCommand.SelectTextUnitAt(pageId, PointEMU(Emu(50), Emu(50)), TextSelectionUnit.Word)
         )
 
         assertEquals(viaWord.outcome, viaTextUnit.outcome)

@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.toolbar
 
+import com.starpiece.typen.document.Emu
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
@@ -271,7 +272,7 @@ class LayoutTabPresetDropdownTest : BaseTest() {
     fun `G2 committing 4 fields to NORMAL-equivalent value keeps CUSTOM state, exits only on explicit NORMAL select`() {
         val emitted = mutableListOf<PageSettings>()
         val seed = PageSettings(
-            margins = PageMargins(left = 720_000L, top = 720_000L, right = 720_000L, bottom = 720_000L)
+            margins = PageMargins(left = Emu(720_000L), top = Emu(720_000L), right = Emu(720_000L), bottom = Emu(720_000L))
         )
         // 실 seed 산식과 동형 — 명시 상태를 파생 판정(720,000 EMU 사방 → CUSTOM) 결과로 seed.
         val seedPreset = detectMarginPreset(seed.margins)
@@ -310,7 +311,7 @@ class LayoutTabPresetDropdownTest : BaseTest() {
                 "— commit 자체가 발생하지 않았을 수 있다"
         )
             .that(emitted.last().margins)
-            .isEqualTo(PageMargins(left = 1_440_000L, top = 1_440_000L, right = 1_440_000L, bottom = 1_440_000L))
+            .isEqualTo(PageMargins(left = Emu(1_440_000L), top = Emu(1_440_000L), right = Emu(1_440_000L), bottom = Emu(1_440_000L)))
 
         // ② mm 라벨 4종 유지 — 명시 CUSTOM 이 파생 반전(NORMAL)을 이기는 sticky 계약을
         // 고정한다. sticky 가 깨지면 편집 중이던 필드가 컴포지션을 이탈한다(AC1 괄호).
@@ -399,7 +400,7 @@ class LayoutTabPresetDropdownTest : BaseTest() {
      */
     @Test
     fun `G3 assertion 3 non-preset page size shows CUSTOM anchor, CUSTOM item, and width height fields`() {
-        val nonPresetPageSize = PageSize(widthEmu = 6_000_000L, heightEmu = 8_000_000L)
+        val nonPresetPageSize = PageSize(widthEmu = Emu(6_000_000L), heightEmu = Emu(8_000_000L))
         hostLayoutTab(PageSettings(pageSize = nonPresetPageSize)) {}
 
         assertWithMessage(
@@ -455,7 +456,7 @@ class LayoutTabPresetDropdownTest : BaseTest() {
         val emitted = mutableListOf<PageSettings>()
         val raw = mutableListOf<PageSettings>()
         val seed = PageSettings(
-            pageSize = PageSize(widthEmu = 5_328_000L, heightEmu = 7_560_000L) // A5, 148 x 210mm
+            pageSize = PageSize(widthEmu = Emu(5_328_000L), heightEmu = Emu(7_560_000L)) // A5, 148 x 210mm
         )
         hostLayoutTab(seed, seedPreset = MarginPreset.CUSTOM, onRawInvoked = { raw += it }) {
             emitted += it
@@ -475,7 +476,7 @@ class LayoutTabPresetDropdownTest : BaseTest() {
             "좌 100mm commit 후 margins.left 가 본문 20mm 보장 상한 3,168,000 과 일치하지 " +
                 "않는다 — 실제 margins=${emitted.lastOrNull()?.margins}"
         )
-            .that(emitted.last().margins.left)
+            .that(emitted.last().margins.left.value)
             .isEqualTo(3_168_000L)
 
         // 우 100mm commit — 좌 3,168,000 과 합쳐 편집 면(우측)이
@@ -496,7 +497,7 @@ class LayoutTabPresetDropdownTest : BaseTest() {
             "우 100mm commit 후 최종 emit margins.right 가 clamp 리터럴 1,440,000 과 " +
                 "일치해야 한다(예외 없이, D3-(i)) — 실제 margins=${emitted.last().margins}"
         )
-            .that(emitted.last().margins.right)
+            .that(emitted.last().margins.right.value)
             .isEqualTo(1_440_000L)
     }
 
@@ -516,9 +517,9 @@ class LayoutTabPresetDropdownTest : BaseTest() {
     fun `G5a selecting A5 page size clamps overflowing margins through the wired call site`() {
         val emitted = mutableListOf<PageSettings>()
         val seed = PageSettings(
-            pageSize = PageSize(widthEmu = 7_560_000L, heightEmu = 10_692_000L), // A4
+            pageSize = PageSize(widthEmu = Emu(7_560_000L), heightEmu = Emu(10_692_000L)), // A4
             margins = PageMargins(
-                left = 2_700_000L, top = 2_700_000L, right = 2_700_000L, bottom = 2_700_000L
+                left = Emu(2_700_000L), top = Emu(2_700_000L), right = Emu(2_700_000L), bottom = Emu(2_700_000L)
             ) // 사방 75mm
         )
         hostLayoutTab(seed) { emitted += it }
@@ -535,7 +536,7 @@ class LayoutTabPresetDropdownTest : BaseTest() {
                 "실제=${emitted.lastOrNull()?.pageSize}"
         )
             .that(emitted.last().pageSize)
-            .isEqualTo(PageSize(widthEmu = 5_328_000L, heightEmu = 7_560_000L))
+            .isEqualTo(PageSize(widthEmu = Emu(5_328_000L), heightEmu = Emu(7_560_000L)))
 
         assertWithMessage(
             "A5 로 좁아지면서 폭 축만 위반한 여백이 본문 20mm 보장 상한 " +
@@ -545,7 +546,7 @@ class LayoutTabPresetDropdownTest : BaseTest() {
             .that(emitted.last().margins)
             .isEqualTo(
                 PageMargins(
-                    left = 2_304_000L, top = 2_700_000L, right = 2_304_000L, bottom = 2_700_000L
+                    left = Emu(2_304_000L), top = Emu(2_700_000L), right = Emu(2_304_000L), bottom = Emu(2_700_000L)
                 )
             )
     }
@@ -564,8 +565,8 @@ class LayoutTabPresetDropdownTest : BaseTest() {
     fun `G5b selecting NORMAL margin preset clamps against a narrow page through the wired call site`() {
         val emitted = mutableListOf<PageSettings>()
         val seed = PageSettings(
-            pageSize = PageSize(widthEmu = 2_736_000L, heightEmu = 7_200_000L), // 76 x 200mm
-            margins = PageMargins(left = 0L, top = 0L, right = 0L, bottom = 0L)
+            pageSize = PageSize(widthEmu = Emu(2_736_000L), heightEmu = Emu(7_200_000L)), // 76 x 200mm
+            margins = PageMargins(left = Emu(0L), top = Emu(0L), right = Emu(0L), bottom = Emu(0L))
         )
         hostLayoutTab(seed) { emitted += it }
 
@@ -584,7 +585,7 @@ class LayoutTabPresetDropdownTest : BaseTest() {
             .that(emitted.last().margins)
             .isEqualTo(
                 PageMargins(
-                    left = 1_008_000L, top = 1_440_000L, right = 1_008_000L, bottom = 1_440_000L
+                    left = Emu(1_008_000L), top = Emu(1_440_000L), right = Emu(1_008_000L), bottom = Emu(1_440_000L)
                 )
             )
     }
@@ -599,7 +600,7 @@ class LayoutTabPresetDropdownTest : BaseTest() {
     fun `G5c selecting A5 page size on a wide A4 host preserves wide orientation through the wired call site`() {
         val emitted = mutableListOf<PageSettings>()
         val seed = PageSettings(
-            pageSize = PageSize(widthEmu = 10_692_000L, heightEmu = 7_560_000L), // wide A4
+            pageSize = PageSize(widthEmu = Emu(10_692_000L), heightEmu = Emu(7_560_000L)), // wide A4
             margins = PageMargins.DEFAULT_40MM
         )
         hostLayoutTab(seed) { emitted += it }
@@ -617,7 +618,7 @@ class LayoutTabPresetDropdownTest : BaseTest() {
                 "${emitted.lastOrNull()?.pageSize}"
         )
             .that(emitted.last().pageSize)
-            .isEqualTo(PageSize(widthEmu = 7_560_000L, heightEmu = 5_328_000L))
+            .isEqualTo(PageSize(widthEmu = Emu(7_560_000L), heightEmu = Emu(5_328_000L)))
     }
 
     // ===== T4 — 탭 전환 상태 생존 =====
@@ -825,7 +826,7 @@ class LayoutTabPresetDropdownTest : BaseTest() {
      */
     @Test
     fun `t34Probe non-preset host exposes the width field`() {
-        val nonPresetPageSize = PageSize(widthEmu = 6_000_000L, heightEmu = 8_000_000L)
+        val nonPresetPageSize = PageSize(widthEmu = Emu(6_000_000L), heightEmu = Emu(8_000_000L))
         hostLayoutTab(PageSettings(pageSize = nonPresetPageSize)) {}
 
         composeRule.onNodeWithText("폭").assertExists(

@@ -4,6 +4,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerButtons
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.isPrimaryPressed
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.viewport.PointPx
 import com.starpiece.typen.core.rendering.PageLocalHit
 import com.starpiece.typen.domain.common.input.PointerKind
@@ -21,7 +22,7 @@ import com.starpiece.typen.presentation.gesture.GrabBase
 /**
  * Compose [Offset](화면 px) → 도메인 [PointPx](화면 px). 좌표값을 그대로 보존한다.
  */
-fun Offset.toPointPx(): PointPx = PointPx(x, y)
+fun Offset.toPointPx(): PointPx = PointPx(Px(x), Px(y))
 
 /**
  * Compose [PointerType] → 도메인 [PointerKind] 1:1 변환.

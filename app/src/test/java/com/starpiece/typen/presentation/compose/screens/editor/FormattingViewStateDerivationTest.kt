@@ -19,6 +19,7 @@ import com.starpiece.typen.domain.editor.TextFormatPatch
 import com.starpiece.typen.domain.editor.fixtures.EditorEngineFixtures
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import com.starpiece.typen.document.Pt
 
 /**
  * 단위 테스트 — [deriveFormattingViewState] (editor Spec §11.4, ADR-0187).
@@ -80,7 +81,7 @@ class FormattingViewStateDerivationTest {
 
         assertEquals(
             FormattingViewState(
-                isBold = true, fontSize = 20f, color = red, customStartColor = red
+                isBold = true, fontSize = Pt(20f), color = red, customStartColor = red
             ),
             derive(doc, Selection(Cursor(p.id, 1), Cursor(p.id, 3)))
         )
@@ -120,7 +121,7 @@ class FormattingViewStateDerivationTest {
 
         val backward = derive(doc, Selection(Cursor(p.id, 8), Cursor(p.id, 5)))
 
-        assertEquals("the range holds only 'Big' (20pt), not the preceding 'Plain'", 20f, backward.fontSize)
+        assertEquals("the range holds only 'Big' (20pt), not the preceding 'Plain'", Pt(20f), backward.fontSize)
         assertEquals(derive(doc, Selection(Cursor(p.id, 5), Cursor(p.id, 8))), backward)
     }
 
@@ -132,7 +133,7 @@ class FormattingViewStateDerivationTest {
 
         val state = derive(doc, Selection(Cursor(first.id, 0), Cursor(second.id, 0)))
 
-        assertEquals(12f, state.fontSize)
+        assertEquals(Pt(12f), state.fontSize)
         assertEquals(false, state.isBold)
     }
 
@@ -153,7 +154,7 @@ class FormattingViewStateDerivationTest {
 
         assertEquals(
             FormattingViewState(
-                isItalic = true, fontSize = 12f, color = red, customStartColor = red
+                isItalic = true, fontSize = Pt(12f), color = red, customStartColor = red
             ),
             derive(doc, Selection.collapsed(Cursor(p.id, 2)))
         )
@@ -166,7 +167,7 @@ class FormattingViewStateDerivationTest {
 
         assertEquals(
             FormattingViewState(
-                isBold = true, fontSize = 12f, color = red, customStartColor = red
+                isBold = true, fontSize = Pt(12f), color = red, customStartColor = red
             ),
             derive(doc, Selection.collapsed(Cursor(p.id, 1)), pending = TextFormatPatch(bold = true))
         )
@@ -178,7 +179,7 @@ class FormattingViewStateDerivationTest {
         val doc = document(p)
         val selection = Selection(anchor = Cursor(ParagraphId.generate(), 0), focus = Cursor(p.id, 1))
 
-        assertEquals(20f, derive(doc, selection).fontSize)
+        assertEquals(Pt(20f), derive(doc, selection).fontSize)
     }
 
     @Test
@@ -263,7 +264,7 @@ class FormattingViewStateDerivationTest {
         val doc = document(paragraph(run("AB", TextFormat(fontSize = 40))))
 
         assertEquals(
-            FormattingViewState(fontSize = 12f, color = black, customStartColor = black),
+            FormattingViewState(fontSize = Pt(12f), color = black, customStartColor = black),
             derive(doc, Selection.collapsed(Cursor(ParagraphId.generate(), 0)))
         )
     }

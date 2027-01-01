@@ -1,6 +1,7 @@
 package com.starpiece.typen.core.rendering
 
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.RectEMU
 import org.junit.Test
 import com.starpiece.typen.document.model.domain.testing.TestBodies
@@ -38,7 +39,7 @@ class RenderMediaContextTest {
      */
     @Test
     fun `data class equality - identical fields produce equal instances`() {
-        val rect = RectEMU(0, 0, 914_400, 914_400)
+        val rect = RectEMU(Emu(0), Emu(0), Emu(914_400), Emu(914_400))
         val a = RenderMediaContext(
             target = RenderTarget.Pdf,
             dpi = 72f,

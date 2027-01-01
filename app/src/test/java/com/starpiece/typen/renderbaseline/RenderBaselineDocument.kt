@@ -1,5 +1,7 @@
 package com.starpiece.typen.renderbaseline
 
+import com.starpiece.typen.document.Emu
+import com.starpiece.typen.document.Pt
 import com.starpiece.typen.document.model.FormulaLayoutFill
 import com.starpiece.typen.document.ImageLod
 import com.starpiece.typen.document.FormulaDisplay
@@ -110,15 +112,15 @@ private fun textPage(photo: TestMedia, photoLod: ImageLod): PermanentPage {
         }
         add(paragraph(text("작은 글자 8 pt ", body.copy(fontSize = 16)), text("큰 글자 28 pt", body.copy(fontSize = 56))))
         for (alignment in TextAlignment.entries) {
-            add(paragraph(text("$alignment — $LONG_TEXT", body), format = ParagraphFormat(alignment = alignment, spaceAfter = 2 * MM)))
+            add(paragraph(text("$alignment — $LONG_TEXT", body), format = ParagraphFormat(alignment = alignment, spaceAfter = Emu(2 * MM))))
         }
         add(
             paragraph(
                 text(LONG_TEXT, body),
-                format = ParagraphFormat(firstLineIndent = 8 * MM, lineSpacing = 1.5f, spaceBefore = 3 * MM),
+                format = ParagraphFormat(firstLineIndent = Emu(8 * MM), lineSpacing = 1.5f, spaceBefore = Emu(3 * MM)),
             )
         )
-        add(paragraph(text(LONG_TEXT, body), format = ParagraphFormat(firstLineIndent = -8 * MM, lineSpacing = 2f)))
+        add(paragraph(text(LONG_TEXT, body), format = ParagraphFormat(firstLineIndent = Emu(-8 * MM), lineSpacing = 2f)))
         add(
             paragraph(
                 text("원의 넓이는 ", body), formula("pi r^2", FormulaDisplay.INLINE, body),
@@ -140,13 +142,13 @@ private fun textPage(photo: TestMedia, photoLod: ImageLod): PermanentPage {
                 format = ParagraphFormat(alignment = TextAlignment.CENTER),
             )
         )
-        repeat(10) { add(paragraph(text("${it + 1}. $LONG_TEXT", body), format = ParagraphFormat(spaceAfter = 2 * MM))) }
+        repeat(10) { add(paragraph(text("${it + 1}. $LONG_TEXT", body), format = ParagraphFormat(spaceAfter = Emu(2 * MM)))) }
     }
     return PermanentPage(
         id = PageId.generate(),
-        pageSettings = PageSettings(PageSize.A4, PageMargins(20 * MM, 20 * MM, 20 * MM, 20 * MM)),
+        pageSettings = PageSettings(PageSize.A4, PageMargins(Emu(20 * MM), Emu(20 * MM), Emu(20 * MM), Emu(20 * MM))),
         overlays = listOf(
-            shape(ShapeType.ELLIPSE, box(120, 55, 60, 30), LineStyle(color = RED, width = 3f), FillStyle(FillType.SOLID, ORANGE, 90)),
+            shape(ShapeType.ELLIPSE, box(120, 55, 60, 30), LineStyle(color = RED, width = Pt(3f)), FillStyle(FillType.SOLID, ORANGE, 90)),
             image(photo, photoLod, box(150, 235, 40, 30), rotation = 8f),
             wave(PenType.PRESSURE_PEN, BLUE, width = 3f, left = 30, top = 250, length = 90, amplitude = 6),
         ),
@@ -164,18 +166,18 @@ private fun shapePage(): PermanentPage {
     val none = FillStyle(FillType.NONE)
     return PermanentPage(
         id = PageId.generate(),
-        pageSettings = PageSettings(PageSize.A5.transposed(), PageMargins(15 * MM, 15 * MM, 15 * MM, 15 * MM)),
+        pageSettings = PageSettings(PageSize.A5.transposed(), PageMargins(Emu(15 * MM), Emu(15 * MM), Emu(15 * MM), Emu(15 * MM))),
         overlays = listOf(
-            shape(ShapeType.RECTANGLE, box(15, 26, 45, 28), LineStyle(BLACK, 4f, LineDash.SOLID, LineCap.BUTT, LineJoin.MITER), solid(ORANGE, 255)),
-            shape(ShapeType.RECTANGLE, box(45, 38, 45, 28), LineStyle(BLUE, 5f, LineDash.DASH, LineCap.SQUARE, LineJoin.BEVEL), solid(GREEN, 110), 17.3f),
-            shape(ShapeType.ELLIPSE, box(105, 20, 50, 32), LineStyle(RED, 3f, LineDash.DOT), none),
-            shape(ShapeType.ELLIPSE, box(140, 33, 55, 28), LineStyle(BLACK, 2f, LineDash.DASH_DOT), solid(BLUE, 80), -32f),
-            shape(ShapeType.LINE, box(15, 80, 60, 18), LineStyle(GREEN, 6f, LineDash.DASH, LineCap.BUTT), none),
-            shape(ShapeType.LINE, box(82, 76, 38, 22), LineStyle(RED, 6f, LineDash.DOT, LineCap.ROUND), none, 25f),
-            shape(ShapeType.ARROW, box(135, 78, 55, 18), LineStyle(BLACK, 4f), none),
-            shape(ShapeType.ARROW, box(15, 110, 45, 22), LineStyle(BLUE, 3f, LineDash.DASH), none, 40f),
-            shape(ShapeType.POLYGON, box(75, 110, 45, 28), LineStyle(BLACK, 5f, LineDash.SOLID, LineCap.ROUND, LineJoin.MITER), solid(ORANGE, 160)),
-            shape(ShapeType.TEXT_BOX, box(135, 110, 55, 26), LineStyle(RED, 1f), none),
+            shape(ShapeType.RECTANGLE, box(15, 26, 45, 28), LineStyle(BLACK, Pt(4f), LineDash.SOLID, LineCap.BUTT, LineJoin.MITER), solid(ORANGE, 255)),
+            shape(ShapeType.RECTANGLE, box(45, 38, 45, 28), LineStyle(BLUE, Pt(5f), LineDash.DASH, LineCap.SQUARE, LineJoin.BEVEL), solid(GREEN, 110), 17.3f),
+            shape(ShapeType.ELLIPSE, box(105, 20, 50, 32), LineStyle(RED, Pt(3f), LineDash.DOT), none),
+            shape(ShapeType.ELLIPSE, box(140, 33, 55, 28), LineStyle(BLACK, Pt(2f), LineDash.DASH_DOT), solid(BLUE, 80), -32f),
+            shape(ShapeType.LINE, box(15, 80, 60, 18), LineStyle(GREEN, Pt(6f), LineDash.DASH, LineCap.BUTT), none),
+            shape(ShapeType.LINE, box(82, 76, 38, 22), LineStyle(RED, Pt(6f), LineDash.DOT, LineCap.ROUND), none, 25f),
+            shape(ShapeType.ARROW, box(135, 78, 55, 18), LineStyle(BLACK, Pt(4f)), none),
+            shape(ShapeType.ARROW, box(15, 110, 45, 22), LineStyle(BLUE, Pt(3f), LineDash.DASH), none, 40f),
+            shape(ShapeType.POLYGON, box(75, 110, 45, 28), LineStyle(BLACK, Pt(5f), LineDash.SOLID, LineCap.ROUND, LineJoin.MITER), solid(ORANGE, 160)),
+            shape(ShapeType.TEXT_BOX, box(135, 110, 55, 26), LineStyle(RED, Pt(1f)), none),
         ),
         flow = TextFlow(listOf(paragraph(text("도형 Shapes", TextFormat(fontSize = 24))))),
     )
@@ -185,17 +187,17 @@ private fun shapePage(): PermanentPage {
 
 private fun imageAndStrokePage(photo: TestMedia, photoLod: ImageLod): PermanentPage = PermanentPage(
     id = PageId.generate(),
-    pageSettings = PageSettings(PageSize(160 * MM, 160 * MM), PageMargins(12 * MM, 12 * MM, 12 * MM, 12 * MM)),
+    pageSettings = PageSettings(PageSize(Emu(160 * MM), Emu(160 * MM)), PageMargins(Emu(12 * MM), Emu(12 * MM), Emu(12 * MM), Emu(12 * MM))),
     overlays = listOf(
         image(photo, photoLod, box(12, 26, 48, 36)),
-        image(photo, photoLod, box(72, 28, 48, 36), rotation = 23.7f, style = ImageStyle(border = LineStyle(RED, 3f, LineDash.DASH))),
+        image(photo, photoLod, box(72, 28, 48, 36), rotation = 23.7f, style = ImageStyle(border = LineStyle(RED, Pt(3f), LineDash.DASH))),
         // 기운 crop — 네 꼭짓점 (0.2, 0.15) · (0.8, 0.25) · (0.1, 0.75) · (0.7, 0.85)가 모두 원본 안
         image(
             photo, photoLod, box(20, 88, 60, 40),
             style = ImageStyle(crop = ImageCrop(left = 0.2f, top = 0.15f, right = 0.8f, bottom = 0.75f, topRightDy = 0.1f, bottomLeftDx = -0.1f)),
         ),
-        shape(ShapeType.RECTANGLE, box(60, 95, 50, 40), LineStyle(BLUE, 3f), FillStyle(FillType.SOLID, ORANGE, 130)),
-        image(photo, photoLod, box(95, 110, 50, 30), style = ImageStyle(border = LineStyle(BLACK, 2f), crop = ImageCrop(0.25f, 0.25f, 0.75f, 0.75f))),
+        shape(ShapeType.RECTANGLE, box(60, 95, 50, 40), LineStyle(BLUE, Pt(3f)), FillStyle(FillType.SOLID, ORANGE, 130)),
+        image(photo, photoLod, box(95, 110, 50, 30), style = ImageStyle(border = LineStyle(BLACK, Pt(2f)), crop = ImageCrop(0.25f, 0.25f, 0.75f, 0.75f))),
         wave(PenType.PRESSURE_PEN, BLACK, width = 4f, left = 15, top = 44, length = 125, amplitude = 9),
         wave(PenType.PEN, RED, width = 3f, left = 15, top = 76, length = 125, amplitude = 7),
         wave(PenType.HIGHLIGHTER, HIGHLIGHT, width = 14f, left = 15, top = 105, length = 125, amplitude = 5),
@@ -216,7 +218,7 @@ private fun formula(source: String, display: FormulaDisplay, format: TextFormat)
 
 /** 왼쪽 위와 크기를 mm 로 준 사각형. */
 private fun box(left: Long, top: Long, width: Long, height: Long) =
-    RectEMU(left * MM, top * MM, (left + width) * MM, (top + height) * MM)
+    RectEMU(Emu(left * MM), Emu(top * MM), Emu((left + width) * MM), Emu((top + height) * MM))
 
 private fun shape(type: ShapeType, bounds: RectEMU, line: LineStyle, fill: FillStyle, rotation: Float = 0f): PageElement = ShapeElement(
     id = ElementId.generate(),
@@ -260,8 +262,8 @@ private fun wave(pen: PenType, color: Int, width: Float, left: Long, top: Long, 
     val points = (0..steps).map { step ->
         val t = step.toDouble() / steps
         StrokePoint(
-            x = left * MM + (length * MM * t).toLong(),
-            y = top * MM + (amplitude * MM * sin(t * 6 * PI)).toLong(),
+            x = Emu(left * MM + (length * MM * t).toLong()),
+            y = Emu(top * MM + (amplitude * MM * sin(t * 6 * PI)).toLong()),
             pressure = (0.6 + 0.4 * sin(t * 4 * PI)).toFloat(),
             timestamp = step * 8L,
         )

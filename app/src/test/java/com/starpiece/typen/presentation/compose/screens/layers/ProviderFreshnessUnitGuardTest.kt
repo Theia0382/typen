@@ -1,6 +1,8 @@
 package com.starpiece.typen.presentation.compose.screens.layers
 
 import com.google.common.truth.Truth.assertWithMessage
+import com.starpiece.typen.document.Emu
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.model.Page
 import com.starpiece.typen.document.PageId
@@ -84,7 +86,7 @@ class ProviderFreshnessUnitGuardTest : BaseTest() {
         } answers {
             val handed = firstArg<Document>()
             handedToLeaf += handed.pages.first().id
-            PageLocalHit(handed.pages.first().id, PointEMU(0, 0))
+            PageLocalHit(handed.pages.first().id, PointEMU(Emu(0), Emu(0)))
         }
 
         val firstHit = resolveHitAt(documentProvider, resolver)
@@ -250,7 +252,7 @@ class ProviderFreshnessUnitGuardTest : BaseTest() {
             elementHandleHitRadiusPx = 24f,
             elementRotationHandleOffsetPx = 40f
         )
-    ).resolveHit(PointPx(100f, 100f))
+    ).resolveHit(PointPx(Px(100f), Px(100f)))
 
     /** page id 가 매번 새로운 1-페이지 문서 — 두 fixture 의 신원 차이가 leg A 의 판별축이다. */
     private fun singlePageDocument(): Document {

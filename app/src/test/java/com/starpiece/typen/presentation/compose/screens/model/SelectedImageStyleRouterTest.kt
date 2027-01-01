@@ -1,5 +1,7 @@
 package com.starpiece.typen.presentation.compose.screens.model
 
+import com.starpiece.typen.document.Emu
+import com.starpiece.typen.document.Pt
 import com.starpiece.typen.application.viewmodel.ImageViewModel
 import com.starpiece.typen.document.ElementId
 import com.starpiece.typen.document.model.ImageElement
@@ -37,13 +39,13 @@ class SelectedImageStyleRouterTest : BaseTest() {
 
     /** element 고유 style — 기본값(DEFAULT = border null)과 상이한 값 (빨강 8pt 테두리). */
     private val elementStyle = ImageStyle(
-        border = LineStyle(color = 0xFFFF0000.toInt(), width = 8.0f)
+        border = LineStyle(color = 0xFFFF0000.toInt(), width = Pt(8.0f))
     )
 
     /** 비기본 style 의 ImageElement fixture. */
     private fun selectedElement(): ImageElement = testImage(
         id = ElementId.generate(),
-        bounds = RectEMU(left = 0L, top = 0L, right = 1000L, bottom = 1000L),
+        bounds = RectEMU(left = Emu(0L), top = Emu(0L), right = Emu(1000L), bottom = Emu(1000L)),
         zOrder = 0,
         media = testMedia("img-fixture"),
         mimeType = "image/png",
@@ -101,7 +103,7 @@ class SelectedImageStyleRouterTest : BaseTest() {
     @Test
     fun `이미지 선택 중 emit 은 updateSelectedImageStyle 로 위임`() {
         val imageVm = mockk<ImageViewModel>(relaxed = true)
-        val emitted = elementStyle.withBorderWidth(5.0f)
+        val emitted = elementStyle.withBorderWidth(Pt(5.0f))
 
         dispatchStyle(imageVm, selectedImageElement = selectedElement(), imageStyle = emitted)
 
@@ -111,7 +113,7 @@ class SelectedImageStyleRouterTest : BaseTest() {
     @Test
     fun `이미지 비선택 emit 은 drop - updateSelectedImageStyle 0회`() {
         val imageVm = mockk<ImageViewModel>(relaxed = true)
-        val emitted = elementStyle.withBorderWidth(5.0f)
+        val emitted = elementStyle.withBorderWidth(Pt(5.0f))
 
         dispatchStyle(imageVm, selectedImageElement = null, imageStyle = emitted)
 

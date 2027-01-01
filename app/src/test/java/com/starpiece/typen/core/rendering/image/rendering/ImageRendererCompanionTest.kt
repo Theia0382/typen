@@ -2,6 +2,7 @@ package com.starpiece.typen.core.rendering.image.rendering
 
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.core.testing.BaseTest
+import com.starpiece.typen.document.Px
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -40,7 +41,7 @@ class ImageRendererCompanionTest : BaseTest() {
 
     @Test
     fun `IRC-3 — PLACEHOLDER_STROKE_WIDTH_PX 값 검증`() {
-        assertThat(ImageRendererImpl.PLACEHOLDER_STROKE_WIDTH_PX).isEqualTo(2f)
+        assertThat(ImageRendererImpl.PLACEHOLDER_STROKE_WIDTH_PX).isEqualTo(Px(2f))
     }
 
     // ─────────────────────────────────────────────────────────────────────────

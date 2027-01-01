@@ -17,7 +17,8 @@ import com.starpiece.typen.document.PageSettings
 import com.starpiece.typen.document.PageSize
 import com.starpiece.typen.document.model.PermanentPage
 import com.starpiece.typen.document.model.ShapeElement
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Emu
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.viewport.PageFlowAxis
 import com.starpiece.typen.viewport.PointPx
 import com.starpiece.typen.core.rendering.ViewportManagerImpl
@@ -73,7 +74,7 @@ import com.starpiece.typen.document.layout.domain.crop.DefaultImageCropGeometry
  * 실 [ViewportManagerImpl] resolver 를 [InputHitResolver.resolveHit] → [ElementInputHandler.grab] → [ElementDrag.dragTo]
  * seam 에 결합해 self-hit body grab 을 실제로 구동한다([ElementDragAlignmentTest] 선례 하네스).
  * 오라클은 grab seed 가 만든 첫 프레임 점프를 **독립 리터럴**로 겨냥한다 — 첫 drag 프레임(=down 위치
- * 재입력)의 move Δ 가 0(점프 부재)이고, net move Δ 가 순수 pixel 변위의 [CoordinateSystem.pixelToEMU]
+ * 재입력)의 move Δ 가 0(점프 부재)이고, net move Δ 가 순수 pixel 변위의 [Px.toEmu]
  * (좌표 변환 SSoT)와 정합함을 봉인한다. 점프 크기(band offset)는 오라클에 인코딩하지 않는다 —
  * "0 + pixel 변위" 만으로 판별하므로 forward 산식 재유도(replica)가 아니다.
  *
@@ -91,15 +92,15 @@ class ElementSelfHitGrabSeedTest : BaseTest() {
     private lateinit var documentFlow: MutableStateFlow<Document>
     private lateinit var viewportManager: ViewportManagerImpl
 
-    private val dpi = CoordinateSystem.DEFAULT_DPI
+    private val dpi = Px.DEFAULT_DPI
 
     /** 첫 page(A4) 세로 band 높이(px) — owner=page0 기준 band-crossing 경계. */
-    private val page0HeightPx = CoordinateSystem.emuToPixel(PageSize.A4.heightEmu, dpi)
+    private val page0HeightPx = Emu(PageSize.A4.heightEmu.value).toPx(dpi).value
 
     /** 둘째 page 원점 Y(px) — A4 높이 + page 사이 간격 1.5 mm(54,000 EMU). */
-    private val page1TopPx = CoordinateSystem.emuToPixel(PageSize.A4.heightEmu + 54_000L, dpi)
+    private val page1TopPx = Emu((PageSize.A4.heightEmu + Emu(54_000L)).value).toPx(dpi).value
 
-    /** grab seed 점프 tolerance(EMU) — 프레임별 [CoordinateSystem.pixelToEMU] 버림 + 왕복 오차 상당. */
+    /** grab seed 점프 tolerance(EMU) — 프레임별 [Px.toEmu] 버림 + 왕복 오차 상당. */
     private val tol = 24_000L
 
     @Before
@@ -170,11 +171,11 @@ class ElementSelfHitGrabSeedTest : BaseTest() {
         // band(page1=A5) 우측 경계를 넘는 x_content=1200px — owner-local 6,858,000 EMU(shape 본체
         // 안), band-local 은 원점 X 감산 뒤 6,858,000 − 1,115,999 = 5,742,001 > A5 폭이라
         // 5,328,000 으로 절단되지만 owner-local 은 절단되지 않는다.
-        val down = PointPx(1200f, page0HeightPx + 300f)
+        val down = PointPx(Px(1200f), Px(page0HeightPx + 300f))
         val frames = listOf(
             down,
-            PointPx(1300f, page0HeightPx + 450f),
-            PointPx(1400f, page0HeightPx + 600f)
+            PointPx(Px(1300f), Px(page0HeightPx + 450f)),
+            PointPx(Px(1400f), Px(page0HeightPx + 600f))
         )
 
         // 전제 — down 은 band=page1 대역에서 band 폭으로 X 가 절단되는 위치다(이 절단이 없으면 band
@@ -182,7 +183,7 @@ class ElementSelfHitGrabSeedTest : BaseTest() {
         val bandHit = viewportManager.screenPixelToPageLocalEMU(document, down.x, down.y, dpi)
         assertThat(bandHit).isNotNull()
         assertThat(bandHit!!.pageId).isEqualTo(document.pages[1].id)
-        assertThat(bandHit.point.x).isEqualTo(5_328_000L)
+        assertThat(bandHit.point.x).isEqualTo(Emu(5_328_000L))
 
         val hit = ctx.resolveDown(document, down)
         assertThat(hit).isInstanceOf(HitTarget.Element::class.java)
@@ -196,8 +197,8 @@ class ElementSelfHitGrabSeedTest : BaseTest() {
         assertThat(abs(ctx.moveDeltaX.first())).isAtMost(tol)
         assertThat(abs(ctx.moveDeltaY.first())).isAtMost(tol)
 
-        val expectedNetDx = CoordinateSystem.pixelToEMU(200f, dpi)
-        val expectedNetDy = CoordinateSystem.pixelToEMU(300f, dpi)
+        val expectedNetDx = Px(200f).toEmu(dpi).value
+        val expectedNetDy = Px(300f).toEmu(dpi).value
         assertThat(abs(ctx.moveDeltaX.sum() - expectedNetDx)).isAtMost(tol)
         assertThat(abs(ctx.moveDeltaY.sum() - expectedNetDy)).isAtMost(tol)
     }
@@ -217,20 +218,20 @@ class ElementSelfHitGrabSeedTest : BaseTest() {
         //   bounds(300k..3,000,000 × 300k..11,992,000) 내부라 owner-local 재해석에서 self-hit 가 발화한다.
         val bandLocalEmu = 600_000L
         val downX = 300.26245f
-        val downY = page1TopPx + CoordinateSystem.emuToPixel(bandLocalEmu, dpi)
-        val down = PointPx(downX, downY)
+        val downY = page1TopPx + Emu(bandLocalEmu).toPx(dpi).value
+        val down = PointPx(Px(downX), Px(downY))
 
         // 전제 — down 은 page1 좌우 회색이 아닌 page1 사각형 안이다(band-local X ≈ 600,000).
         val bandHit = viewportManager.screenPixelToPageLocalEMU(document, down.x, down.y, dpi)
         assertThat(bandHit).isNotNull()
         assertThat(bandHit!!.pageId).isEqualTo(document.pages[1].id)
-        assertThat(abs(bandHit.point.x - bandLocalEmu)).isAtMost(2L)
+        assertThat(abs((bandHit.point.x - Emu(bandLocalEmu)).value)).isAtMost(2L)
 
         // 순 pixel 변위 +200 / +300 (첫 프레임은 down 재입력 = 점프 probe).
         val frames = listOf(
             down,
-            PointPx(downX + 100f, downY + 150f),
-            PointPx(downX + 200f, downY + 300f)
+            PointPx(Px(downX + 100f), Px(downY + 150f)),
+            PointPx(Px(downX + 200f), Px(downY + 300f))
         )
 
         val hit = ctx.resolveDown(document, down)
@@ -249,8 +250,8 @@ class ElementSelfHitGrabSeedTest : BaseTest() {
         assertThat(abs(ctx.moveDeltaY.first())).isAtMost(tol)
 
         // ③ net Δ = 순 pixel 변위 (종착 리터럴, SSoT 변환). pre-fix 는 첫 프레임 점프가 net 에 누적 → RED.
-        val expectedNetDx = CoordinateSystem.pixelToEMU(200f, dpi)
-        val expectedNetDy = CoordinateSystem.pixelToEMU(300f, dpi)
+        val expectedNetDx = Px(200f).toEmu(dpi).value
+        val expectedNetDy = Px(300f).toEmu(dpi).value
         assertThat(abs(ctx.moveDeltaX.sum() - expectedNetDx)).isAtMost(tol)
         assertThat(abs(ctx.moveDeltaY.sum() - expectedNetDy)).isAtMost(tol)
     }
@@ -301,8 +302,8 @@ class ElementSelfHitGrabSeedTest : BaseTest() {
             ElementTransformController(editorViewModel, ImageElementRebuilder(), ImageElement::class, DefaultElementPagePlacement(), DefaultImageCropGeometry(), scope)
         )
         // 활성 controller 는 테스트당 하나뿐 — move Δ 는 그 controller 에서만 캡처된다.
-        every { shapeSpy.move(capture(moveX), capture(moveY)) } answers { callOriginal() }
-        every { imageSpy.move(capture(moveX), capture(moveY)) } answers { callOriginal() }
+        every { shapeSpy.move(Emu(capture(moveX)), Emu(capture(moveY))) } answers { callOriginal() }
+        every { imageSpy.move(Emu(capture(moveX)), Emu(capture(moveY))) } answers { callOriginal() }
         val set = ElementControllerSet(shapeSpy, imageSpy)
         return SelfHitContext(shapeSpy, imageSpy, set, ElementDragDriver(set, viewportManager, dpi), moveX, moveY)
     }
@@ -314,13 +315,13 @@ class ElementSelfHitGrabSeedTest : BaseTest() {
     private fun shapeAt(left: Int, top: Int, right: Int, bottom: Int): ShapeElement =
         ShapeElement(
             id = ElementId.generate(),
-            bounds = RectEMU(left.toLong(), top.toLong(), right.toLong(), bottom.toLong()),
+            bounds = RectEMU(Emu(left.toLong()), Emu(top.toLong()), Emu(right.toLong()), Emu(bottom.toLong())),
             zOrder = 0,
             shapeType = ShapeType.RECTANGLE,
             geometry = ShapeGeometry(
                 vertices = listOf(
-                    PointEMU(left.toLong(), top.toLong()),
-                    PointEMU(right.toLong(), bottom.toLong())
+                    PointEMU(Emu(left.toLong()), Emu(top.toLong())),
+                    PointEMU(Emu(right.toLong()), Emu(bottom.toLong()))
                 )
             ),
             style = ShapeStyle.DEFAULT,
@@ -330,7 +331,7 @@ class ElementSelfHitGrabSeedTest : BaseTest() {
     private fun imageAt(left: Int, top: Int, right: Int, bottom: Int): ImageElement =
         testImage(
             id = ElementId.generate(),
-            bounds = RectEMU(left.toLong(), top.toLong(), right.toLong(), bottom.toLong()),
+            bounds = RectEMU(Emu(left.toLong()), Emu(top.toLong()), Emu(right.toLong()), Emu(bottom.toLong())),
             zOrder = 0,
             media = testMedia("media/img-selfhit-test.png"),
             mimeType = "image/png"
@@ -349,7 +350,7 @@ class ElementSelfHitGrabSeedTest : BaseTest() {
             id = pageId,
             pageSettings = PageSettings(
                 pageSize = size,
-                margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+                margins = PageMargins(top = Emu(0L), right = Emu(0L), bottom = Emu(0L), left = Emu(0L))
             ),
             overlays = overlays,
             flow = base.flow,

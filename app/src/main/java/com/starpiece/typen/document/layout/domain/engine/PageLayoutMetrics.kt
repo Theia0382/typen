@@ -1,5 +1,6 @@
 package com.starpiece.typen.document.layout.domain.engine
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.model.EphemeralPage
@@ -141,14 +142,14 @@ internal class PageLayoutMetrics(
      * `pageSettings.pageSize - margins` 의 직사각형을 Page-local EMU 좌표 [RectEMU] 로 반환한다.
      *
      * [com.starpiece.typen.document.PageSize] / [com.starpiece.typen.document.PageMargins]
-     * 의 EMU 값과 [RectEMU] 의 네 좌표는 모두 [Long] — Custom 페이지를 포함한 임의 치수를
+     * 의 EMU 값과 [RectEMU] 의 네 좌표는 모두 [com.starpiece.typen.document.Emu](정수 EMU) — Custom 페이지를 포함한 임의 치수를
      * narrowing 손실 없이 그대로 전달한다.
      *
      * @param pageSettings Page 의 설정 (pageSize + margins)
      * @return contentArea (Page-local EMU)
      */
     fun computeContentArea(pageSettings: PageSettings): RectEMU {
-        // RectEMU(Long) cascade — PageMargins/PageSize는 이미 Long, .toInt() narrow 제거
+        // PageMargins / PageSize 의 정수 EMU 를 narrow 없이 RectEMU 좌표로 옮긴다
         val left = pageSettings.margins.left
         val top = pageSettings.margins.top
         val right = pageSettings.pageSize.widthEmu - pageSettings.margins.right
@@ -173,16 +174,16 @@ internal class PageLayoutMetrics(
      *
      * @param document 입력 문서 (paragraphId 검색용)
      * @param paragraphId 조회 대상 paragraph 식별자
-     * @param contentWidthEmu 줄 바꿈 기준 너비 ([Long] EMU, 일반적으로 [computeContentArea]
+     * @param contentWidthEmu 줄 바꿈 기준 너비 (EMU, 일반적으로 [computeContentArea]
      *                        결과의 width). interface + 내부 [getOrComputeLineLayout] /
      *                        [com.starpiece.typen.document.ILineBreaker] /
-     *                        [LineLayoutCache.Key.contentWidthEmu] 모두 Long 으로 처리.
+     *                        [LineLayoutCache.Key.contentWidthEmu] 모두 같은 EMU 폭으로 처리.
      * @return 캐시 또는 신규 산출된 [ParagraphLineLayout], paragraph 가 Document 안에 없으면 null
      */
     fun getLineLayout(
         document: Document,
         paragraphId: ParagraphId,
-        contentWidthEmu: Long
+        contentWidthEmu: Emu
     ): ParagraphLineLayout? {
         val paragraph = findParagraph(document, paragraphId) ?: return null
         return getOrComputeLineLayout(paragraph, contentWidthEmu)
@@ -227,7 +228,7 @@ internal class PageLayoutMetrics(
     fun computeAndCachePermanentPageLayout(page: PermanentPage) {
         val contentArea = computeContentArea(page.pageSettings)
         // getOrComputeLineLayout / LineLayoutCache.Key.contentWidthEmu /
-        // ILineBreaker.calculateLineLayout 은 모두 Long 폭을 받으므로 contentArea.width(Long) 를
+        // ILineBreaker.calculateLineLayout 은 모두 EMU 폭을 받으므로 contentArea.width 를
         // narrow 없이 넘긴다.
         val contentWidthEmu = contentArea.width
         val paragraphs = page.flow.paragraphs
@@ -322,7 +323,7 @@ internal class PageLayoutMetrics(
      */
     fun getOrComputeLineLayout(
         paragraph: Paragraph,
-        contentWidthEmu: Long
+        contentWidthEmu: Emu
     ): ParagraphLineLayout {
         val key = LineLayoutCache.Key(
             paragraphId = paragraph.id,
@@ -488,11 +489,11 @@ internal class PageLayoutMetrics(
         contentArea: RectEMU
     ): Pair<Int, Int> {
         // getOrComputeLineLayout / LineLayoutCache.Key.contentWidthEmu /
-        // ILineBreaker.calculateLineLayout 은 모두 Long 폭을 받으므로 contentArea.width(Long) 를
+        // ILineBreaker.calculateLineLayout 은 모두 EMU 폭을 받으므로 contentArea.width 를
         // narrow 없이 넘긴다.
         val contentWidthEmu = contentArea.width
         val contentHeight = contentArea.height
-        var accumulatedHeight = 0L
+        var accumulatedHeight = Emu.ZERO
 
         var paraIndex = startPara
         var charInParaCursor = startChar
@@ -805,7 +806,7 @@ internal class PageLayoutMetrics(
         paragraphs: List<Paragraph>,
         paraIndex: Int,
         charInPara: Int,
-        contentWidthEmu: Long
+        contentWidthEmu: Emu
     ): Pair<Int, Int> {
         if (paraIndex >= paragraphs.size || charInPara == 0) return paraIndex to 0
         val layout = getOrComputeLineLayout(paragraphs[paraIndex], contentWidthEmu)
@@ -865,12 +866,12 @@ internal class PageLayoutMetrics(
         startCharInPara: Int,
         endParaIndex: Int,
         endCharInPara: Int,
-        contentWidthEmu: Long
+        contentWidthEmu: Emu
     ): List<ParagraphSliceEntry> {
         val lastPara = (if (endCharInPara > 0) endParaIndex else endParaIndex - 1)
             .coerceAtMost(paragraphs.lastIndex)
         val entries = mutableListOf<ParagraphSliceEntry>()
-        var acc = 0L
+        var acc = Emu.ZERO
         for (i in startParaIndex..lastPara) {
             val paragraph = paragraphs[i]
             val lineLayout = getOrComputeLineLayout(paragraph, contentWidthEmu)
@@ -890,7 +891,7 @@ internal class PageLayoutMetrics(
                     paragraphId = paragraph.id,
                     visibleLines = IntRange.EMPTY,
                     topYInContent = acc,
-                    partialHeight = 0L
+                    partialHeight = Emu.ZERO
                 )
                 continue
             }
@@ -944,9 +945,9 @@ internal class PageLayoutMetrics(
         lineLayout: ParagraphLineLayout,
         lineRangeStart: Int,
         lineRangeEnd: Int
-    ): Long {
-        if (lineLayout.lines.isEmpty()) return 0L
-        var partialHeight = 0L
+    ): Emu {
+        if (lineLayout.lines.isEmpty()) return Emu.ZERO
+        var partialHeight = Emu.ZERO
         for (lineIdx in lineRangeStart..lineRangeEnd) {
             partialHeight += lineLayout.lines[lineIdx].lineHeight
         }

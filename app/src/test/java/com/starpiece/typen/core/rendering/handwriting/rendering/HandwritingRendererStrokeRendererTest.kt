@@ -3,6 +3,7 @@ package com.starpiece.typen.core.rendering.handwriting.rendering
 import android.graphics.Canvas
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.model.StrokeElement
 import com.starpiece.typen.document.PenType
 import com.starpiece.typen.document.StrokePoint
@@ -71,7 +72,7 @@ class HandwritingRendererStrokeRendererTest : BaseTest() {
         val renderer: StrokeRenderer = HandwritingRenderer()
         val element = testStroke(
             id = ElementId("stroke-empty"),
-            bounds = RectEMU(0, 0, 100_000, 100_000),
+            bounds = RectEMU(Emu(0), Emu(0), Emu(100_000), Emu(100_000)),
             zOrder = 0,
             penType = PenType.PEN,
             color = 0xFF000000.toInt(),
@@ -96,14 +97,14 @@ class HandwritingRendererStrokeRendererTest : BaseTest() {
         val renderer: StrokeRenderer = HandwritingRenderer()
         val element = testStroke(
             id = ElementId("stroke-pen"),
-            bounds = RectEMU(0, 0, 100_000, 100_000),
+            bounds = RectEMU(Emu(0), Emu(0), Emu(100_000), Emu(100_000)),
             zOrder = 0,
             penType = PenType.PEN,
             color = 0xFF000000.toInt(),
             baseWidth = 1f,
             points = listOf(
-                StrokePoint(x = 0L, y = 0L, pressure = 1.0f, timestamp = 0L),
-                StrokePoint(x = 100_000L, y = 100_000L, pressure = 1.0f, timestamp = 1L)
+                StrokePoint(x = Emu(0L), y = Emu(0L), pressure = 1.0f, timestamp = 0L),
+                StrokePoint(x = Emu(100_000L), y = Emu(100_000L), pressure = 1.0f, timestamp = 1L)
             )
         )
 

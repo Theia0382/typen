@@ -1,5 +1,6 @@
 package com.starpiece.typen.document.layout.domain.engine
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.FormulaFontIdentity
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.FormulaDisplay
@@ -39,12 +40,12 @@ class BlockFormulaLayoutTest {
 
     /** 수기 측정 — 글자당 폭 1,000 EMU, 글자 크기와 무관하게 높이 100 · baseline 90 (아래 10). */
     private class TableMeasurement : TextMeasurement {
-        override fun measureTextWidth(format: TextFormat, text: String): Long = text.length * 1_000L
-        override fun measureTextWidth(format: TextFormat, text: String, start: Int, end: Int): Long = (end - start) * 1_000L
-        override fun getTextHeight(format: TextFormat): Long = 100L
-        override fun getBaselineOffset(format: TextFormat): Long = 90L
-        override fun breakText(format: TextFormat, text: String, start: Int, end: Int, maxWidthEmu: Long): Int =
-            minOf(end - start, (maxWidthEmu / 1_000L).toInt().coerceAtLeast(0))
+        override fun measureTextWidth(format: TextFormat, text: String): Emu = Emu(text.length * 1_000L)
+        override fun measureTextWidth(format: TextFormat, text: String, start: Int, end: Int): Emu = Emu((end - start) * 1_000L)
+        override fun getTextHeight(format: TextFormat): Emu = Emu(100L)
+        override fun getBaselineOffset(format: TextFormat): Emu = Emu(90L)
+        override fun breakText(format: TextFormat, text: String, start: Int, end: Int, maxWidth: Emu): Int =
+            minOf(end - start, (maxWidth.value / 1_000L).toInt().coerceAtLeast(0))
     }
 
     /** 수식 폰트 정체 — 테스트 결과 키의 digest [FONT] 를 낸다. */
@@ -70,10 +71,10 @@ class BlockFormulaLayoutTest {
 
     /** 본문 폭 3,000,000 의 페이지에 [paragraph] 하나만 놓고 엔진이 가로 배치까지 채운 줄 레이아웃. */
     private fun placedLayoutOf(paragraph: Paragraph) = LayoutEngineImpl(measurement, breaker, formulaFonts = Fonts, logger = NoOpLogger).run {
-        getLineLayout(layoutDocument(documentOf(pageHeight = 1_100_000, paragraph)), paragraph.id, 3_000_000)!!
+        getLineLayout(layoutDocument(documentOf(pageHeight = 1_100_000, paragraph)), paragraph.id, Emu(3_000_000))!!
     }
 
-    private fun LineInfo.metrics() = Triple(lineHeight, baselineOffset, leading)
+    private fun LineInfo.metrics() = Triple(lineHeight.value, baselineOffset.value, leading.value)
 
     // ── 줄 · 가로 배치 ─────────────────────────────────────────────────────────────────────────
 
@@ -81,11 +82,11 @@ class BlockFormulaLayoutTest {
     fun `블록 수식 문단은 수식 상자 하나의 줄이고 줄 높이는 수식으로 정해진다`() {
         val paragraph = blockParagraph(advance = 1_000_000, ascent = 400_000, descent = 200_000)
 
-        val layout = breaker.calculateLineLayout(paragraph, 3_000_000)
+        val layout = breaker.calculateLineLayout(paragraph, Emu(3_000_000))
 
         val line = layout.lines.single()
         assertThat(line.segments.single().formula).isNotNull()
-        assertThat(line.segments.single().widthEMU).isEqualTo(1_000_000L)
+        assertThat(line.segments.single().widthEMU.value).isEqualTo(1_000_000L)
         // top = max(90, 400,000) = 400,000 · bottom = max(10, 200,000) = 200,000 → raw 600,000, × 1.5 = 900,000,
         // leading 300,000, baseline 300,000 + 400,000 = 700,000
         assertThat(line.metrics()).isEqualTo(Triple(900_000L, 700_000L, 300_000L))
@@ -98,7 +99,7 @@ class BlockFormulaLayoutTest {
         val placed = placedLayoutOf(paragraph)
 
         // slack = 3,000,000 − 1,000,000 = 2,000,000 → startX = 1,000,000
-        assertThat(placed.lines.single().startX).isEqualTo(1_000_000L)
+        assertThat(placed.lines.single().startX.value).isEqualTo(1_000_000L)
     }
 
     @Test
@@ -107,8 +108,8 @@ class BlockFormulaLayoutTest {
 
         val placed = placedLayoutOf(paragraph)
 
-        assertThat(placed.lines.single().segments.single().widthEMU).isEqualTo(4_000_000L)
-        assertThat(placed.lines.single().startX).isEqualTo(0L)
+        assertThat(placed.lines.single().segments.single().widthEMU.value).isEqualTo(4_000_000L)
+        assertThat(placed.lines.single().startX.value).isEqualTo(0L)
     }
 
     // ── 페이지 넘김 ────────────────────────────────────────────────────────────────────────────
@@ -130,8 +131,8 @@ class BlockFormulaLayoutTest {
 
     private fun documentOf(pageHeight: Long, vararg paragraphs: Paragraph): Document {
         val settings = PageSettings(
-            pageSize = PageSize(widthEmu = 3_000_000, heightEmu = pageHeight),
-            margins = PageMargins(left = 0, top = 0, right = 0, bottom = 0)
+            pageSize = PageSize(widthEmu = Emu(3_000_000), heightEmu = Emu(pageHeight)),
+            margins = PageMargins(left = Emu(0), top = Emu(0), right = Emu(0), bottom = Emu(0))
         )
         return Document(
             DocumentId.generate(),
@@ -160,9 +161,9 @@ class BlockFormulaLayoutTest {
         const val FONT = "block-layout-test-font"
 
         fun layoutOf(source: String, display: FormulaDisplay, advance: Long, ascent: Long, descent: Long) = FormulaLayout(
-            advance = advance,
-            ascent = ascent,
-            descent = descent,
+            advance = Emu(advance),
+            ascent = Emu(ascent),
+            descent = Emu(descent),
             items = emptyList(),
             key = FormulaLayoutKey(FormulaPiece.sourceDigest(source), display, 22, FONT, "typst 0.15.1"),
         )

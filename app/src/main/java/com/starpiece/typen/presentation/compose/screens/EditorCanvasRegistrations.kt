@@ -21,6 +21,8 @@ import com.starpiece.typen.document.MediaBodyKey
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.PageId
 import com.starpiece.typen.viewport.PageFlowAxis
+import com.starpiece.typen.viewport.RangePx
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.TextGeometryQuery
 import com.starpiece.typen.viewport.TransformState
 import com.starpiece.typen.viewport.ViewportAnchor
@@ -247,6 +249,6 @@ private fun visibleImageOriginals(
     mediaContext: RenderMediaContext,
     axis: PageFlowAxis,
 ): Map<MediaBodyKey, MediaBody> =
-    originalBitmapRetentionKeys(viewportPages, emptyList(), 0f..0f, axis, mediaContext.dpi)
+    originalBitmapRetentionKeys(viewportPages, emptyList(), RangePx(Px(0f), Px(0f)), axis, mediaContext.dpi)
         .mapNotNull { key -> mediaContext.bodies.peek(key)?.let { key to it } }
         .toMap()

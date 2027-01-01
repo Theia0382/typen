@@ -1,6 +1,7 @@
 package com.starpiece.typen.core.rendering
 
 import android.graphics.Canvas
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.DocumentId
 import com.starpiece.typen.document.model.FlowRange
@@ -97,7 +98,7 @@ class RenderingPipelineImplTest : BaseTest() {
         val mediaContext = makeMediaContext()
         val canvas = mockk<Canvas>(relaxed = true)
         val viewportPages = listOf(
-            PageViewport(page = document.pages[1], pageOriginContentPx = PointPx(0f, 0f))
+            PageViewport(page = document.pages[1], pageOriginContentPx = PointPx(Px(0f), Px(0f)))
         )
 
         pipeline.renderViewport(canvas, document, viewportPages, mediaContext)
@@ -124,8 +125,8 @@ class RenderingPipelineImplTest : BaseTest() {
         val mediaContext = makeMediaContext()
         val canvas = mockk<Canvas>(relaxed = true)
         val viewportPages = listOf(
-            PageViewport(page = document.pages[1], pageOriginContentPx = PointPx(0f, 0f)),
-            PageViewport(page = document.pages[0], pageOriginContentPx = PointPx(0f, 1872f))
+            PageViewport(page = document.pages[1], pageOriginContentPx = PointPx(Px(0f), Px(0f))),
+            PageViewport(page = document.pages[0], pageOriginContentPx = PointPx(Px(0f), Px(1872f)))
         )  // 역순 가시
 
         pipeline.renderViewport(canvas, document, viewportPages, mediaContext)
@@ -171,11 +172,11 @@ class RenderingPipelineImplTest : BaseTest() {
         val viewportPages = listOf(
             PageViewport(
                 page = document.pages[0],
-                pageOriginContentPx = PointPx(0f, 0f)
+                pageOriginContentPx = PointPx(Px(0f), Px(0f))
             ),
             PageViewport(
                 page = document.pages[1],
-                pageOriginContentPx = PointPx(0f, 1872f)
+                pageOriginContentPx = PointPx(Px(0f), Px(1872f))
             )
         )
 
@@ -209,7 +210,7 @@ class RenderingPipelineImplTest : BaseTest() {
         val mediaContext = makeMediaContext()
         val canvas = mockk<Canvas>(relaxed = true)
         val viewportPages = listOf(
-            PageViewport(page = document.pages[0], pageOriginContentPx = PointPx(37f, 500f))
+            PageViewport(page = document.pages[0], pageOriginContentPx = PointPx(Px(37f), Px(500f)))
         )
 
         pipeline.renderViewport(canvas, document, viewportPages, mediaContext)
@@ -230,7 +231,7 @@ class RenderingPipelineImplTest : BaseTest() {
             com.starpiece.typen.document.ElementId("ephemeral-1")
         )
         val viewportPages = listOf(
-            PageViewport(page = document.pages[0], pageOriginContentPx = PointPx(0f, 0f))
+            PageViewport(page = document.pages[0], pageOriginContentPx = PointPx(Px(0f), Px(0f)))
         )
 
         pipeline.renderViewport(canvas, document, viewportPages, mediaContext, skipIds)
@@ -281,7 +282,7 @@ class RenderingPipelineImplTest : BaseTest() {
         pipeline.renderViewport(
             canvas,
             document,
-            listOf(PageViewport(page = document.pages[0], pageOriginContentPx = PointPx(0f, 0f))),
+            listOf(PageViewport(page = document.pages[0], pageOriginContentPx = PointPx(Px(0f), Px(0f)))),
             mediaContext
         )
         pipeline.renderPage(canvas, document, document.pages[1], mediaContext)

@@ -5,6 +5,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import androidx.compose.ui.unit.IntSize
 import com.google.common.truth.Truth.assertWithMessage
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.model.ImageElement
 import com.starpiece.typen.document.model.StrokeElement
 import com.starpiece.typen.document.model.OpenedDocument
@@ -115,7 +116,7 @@ class RenderBaselineTest : BaseTest() {
             fun residentCount() = strokes.count { opened.bodies.peek(it) != null } + images.count { opened.bodies.peek(it) != null }
 
             // 3 · 4 쪽의 경계(y 7,053.5)와 쪽의 가로 중심(x 992)이 화면 가운데
-            val pageBoundary = TransformState(scale = 0.6f, offsetX = 192f, offsetY = 6_353f)
+            val pageBoundary = TransformState(scale = 0.6f, offsetX = Px(192f), offsetY = Px(6_353f))
 
             assertWithMessage("LOD 로 그릴 때 메모리에 있는 원본").that(residentCount()).isEqualTo(0)
             val lod = drawScreen(editor, PageFlowAxis.VERTICAL, pageBoundary)
@@ -130,7 +131,7 @@ class RenderBaselineTest : BaseTest() {
             val original = drawScreen(editor, PageFlowAxis.VERTICAL, pageBoundary)
 
             // 화면 가운데가 (5,000, 1,403) — 1,403 은 가장 높은 쪽(A4)의 세로 중심
-            val horizontal = drawScreen(editor, PageFlowAxis.HORIZONTAL, TransformState(scale = 0.25f, offsetX = 4_200f, offsetY = 703f))
+            val horizontal = drawScreen(editor, PageFlowAxis.HORIZONTAL, TransformState(scale = 0.25f, offsetX = Px(4_200f), offsetY = Px(703f)))
 
             RenderBaselineImages("screen").check(
                 mapOf("screen-lod" to lod, "screen-original" to original, "screen-horizontal" to horizontal)
@@ -143,8 +144,8 @@ class RenderBaselineTest : BaseTest() {
     private fun drawScreen(editor: EditorDependencies, axis: PageFlowAxis, transform: TransformState): Bitmap {
         val bitmap = Bitmap.createBitmap(SCREEN.width, SCREEN.height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
-        val (originX, originY) = transform.contentToScreen(0f, 0f, SCREEN.width / 2f, SCREEN.height / 2f)
-        canvas.translate(originX, originY)
+        val (originX, originY) = transform.contentToScreen(Px(0f), Px(0f), Px(SCREEN.width / 2f), Px(SCREEN.height / 2f))
+        canvas.translate(originX.value, originY.value)
         canvas.scale(transform.scale, transform.scale)
         editor.renderingPipeline.renderViewport(
             canvas = canvas,

@@ -27,6 +27,7 @@ import com.starpiece.typen.presentation.gesture.HitTarget
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.flow.MutableStateFlow
+import com.starpiece.typen.document.Px
 
 /** 화면 변환 layer 의 pivot 이 (0, 0) 인 좌표 변환. [transformState] 를 주지 않으면 확대 · 이동이 없다. */
 internal fun testMapping(
@@ -38,8 +39,8 @@ internal fun testMapping(
     documentProvider = documentProvider,
     resolver = resolver,
     transformStateProvider = transformState,
-    originXProvider = { 0f },
-    originYProvider = { 0f },
+    originXProvider = { Px(0f) },
+    originYProvider = { Px(0f) },
     dpi = dpi
 )
 
@@ -97,7 +98,7 @@ internal fun testTextInputHandler(
         viewportSizeProvider = { IntSize.Zero },
         onViewportTransform = {}
     ),
-    edgeBandPx = 0f,
+    edgeBandPx = Px(0f),
     density = 1f
 )
 
@@ -165,11 +166,11 @@ internal fun testLassoHandler(
     mapping = mapping,
     lasso = lasso,
     kinds = { LassoKind.entries.toSet() },
-    touchSlop = touchSlop,
+    touchSlop = Px(touchSlop),
     onLongPress = onLongPress,
     onSelectionChanging = {}
 )
 
 /** 첫 down 에서 [elapsedMillis] 지난 프레임. */
 internal fun drawingSample(x: Float, y: Float, pressure: Float = 1f, elapsedMillis: Long = 0L): DrawingSample =
-    DrawingSample(PointPx(x, y), pressure, elapsedMillis, movedPx = 0f)
+    DrawingSample(PointPx(Px(x), Px(y)), pressure, elapsedMillis, movedPx = Px(0f))

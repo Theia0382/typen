@@ -3,6 +3,7 @@ package com.starpiece.typen.presentation.compose.screens.model
 import androidx.compose.ui.unit.Density
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
+import com.starpiece.typen.document.Px
 
 /**
  * [ElementHandleMetrics] dp 규격의 관계 불변식과 [elementHandleChrome] 배율 역보정 항등식을
@@ -79,8 +80,8 @@ class ElementHandleMetricsTest {
 
         val chrome = elementCropChrome(density = Density(1f), scale = 2f)
 
-        assertThat(chrome.edgeMarkLengthPx).isEqualTo(14f)
-        assertThat(chrome.markLengthPx).isEqualTo(8f)
+        assertThat(chrome.edgeMarkLengthPx).isEqualTo(Px(14f))
+        assertThat(chrome.markLengthPx).isEqualTo(Px(8f))
     }
 
     /**
@@ -93,8 +94,8 @@ class ElementHandleMetricsTest {
         val zoomedOut = elementHandleChrome(density = Density(1f), scale = 0.25f, dpi = 160f)
         val zoomedIn = elementHandleChrome(density = Density(1f), scale = 4f, dpi = 160f)
 
-        assertThat(zoomedOut.handleRadiusPx * 0.25f).isEqualTo(8f)
-        assertThat(zoomedIn.handleRadiusPx * 4f).isEqualTo(8f)
+        assertThat(zoomedOut.handleRadiusPx * 0.25f).isEqualTo(Px(8f))
+        assertThat(zoomedIn.handleRadiusPx * 4f).isEqualTo(Px(8f))
     }
 
     /**
@@ -107,10 +108,10 @@ class ElementHandleMetricsTest {
         val zoomedOut = elementHandleChrome(density = Density(1f), scale = 0.25f, dpi = 160f)
         val zoomedIn = elementHandleChrome(density = Density(1f), scale = 4f, dpi = 160f)
 
-        assertThat(zoomedOut.rotationHandleOffsetEmu).isEqualTo(914_400L)
-        assertThat((zoomedOut.rotationHandleOffsetEmu * 0.25).toLong()).isEqualTo(228_600L)
+        assertThat(zoomedOut.rotationHandleOffsetEmu.value).isEqualTo(914_400L)
+        assertThat((zoomedOut.rotationHandleOffsetEmu.value * 0.25).toLong()).isEqualTo(228_600L)
 
-        assertThat(zoomedIn.rotationHandleOffsetEmu).isEqualTo(57_150L)
-        assertThat((zoomedIn.rotationHandleOffsetEmu * 4.0).toLong()).isEqualTo(228_600L)
+        assertThat(zoomedIn.rotationHandleOffsetEmu.value).isEqualTo(57_150L)
+        assertThat((zoomedIn.rotationHandleOffsetEmu.value * 4.0).toLong()).isEqualTo(228_600L)
     }
 }

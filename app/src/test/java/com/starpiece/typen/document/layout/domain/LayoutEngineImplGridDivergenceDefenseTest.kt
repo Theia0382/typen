@@ -1,5 +1,6 @@
 package com.starpiece.typen.document.layout.domain
 
+import com.starpiece.typen.document.Emu
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.model.EphemeralPage
@@ -68,9 +69,9 @@ class LayoutEngineImplGridDivergenceDefenseTest {
     ) : ILineBreaker {
         override fun calculateLineLayout(
             paragraph: Paragraph,
-            contentWidthEmu: Long
+            contentWidthEmu: Emu
         ): ParagraphLineLayout {
-            val splits = if (contentWidthEmu == ownerWidthEmu) ownerCharSplits else divergentCharSplits
+            val splits = if (contentWidthEmu.value == ownerWidthEmu) ownerCharSplits else divergentCharSplits
             return segmentedLineLayout(paragraph, List(splits.size) { LINE_HEIGHT_EMU }, charSplits = splits)
         }
     }
@@ -148,8 +149,8 @@ class LayoutEngineImplGridDivergenceDefenseTest {
         assertThat(f.logger.divergenceWarningCount()).isEqualTo(1)
         assertThat(upstream).isNotNull()
         assertThat(upstream!!.pageId).isEqualTo(f.child.id)
-        assertThat(upstream.rect.top).isEqualTo(50_000L)
-        assertThat(upstream.rect.left).isEqualTo(2_000L)
+        assertThat(upstream.rect.top).isEqualTo(Emu(50_000L))
+        assertThat(upstream.rect.left).isEqualTo(Emu(2_000L))
 
         // 같은 질의를 Downstream 으로 물으면 방어 arm 이 발동하지 않고(warning 증가 0) 결과가 동일.
         val downstream = f.engine.resolveCaretPosition(
@@ -178,7 +179,7 @@ class LayoutEngineImplGridDivergenceDefenseTest {
         assertThat(upstream!!.lineIndex).isEqualTo(1)
         assertThat(upstream.lineStartCharOffset).isEqualTo(6)
         assertThat(upstream.lineEndCaretOffset).isEqualTo(11)
-        assertThat(upstream.xInContent).isEqualTo(2_000L)
+        assertThat(upstream.xInContent.value).isEqualTo(2_000L)
 
         val downstream = f.engine.locateVisualLine(
             f.document, f.paragraph.id, charOffset = 8, affinity = CursorAffinity.Downstream
@@ -210,11 +211,11 @@ class LayoutEngineImplGridDivergenceDefenseTest {
         assertThat(f.logger.divergenceWarningCount()).isEqualTo(0)
         assertThat(upstream).isNotNull()
         assertThat(upstream!!.pageId).isEqualTo(f.child.id)
-        assertThat(upstream.rect.left).isEqualTo(4_000L)
-        assertThat(upstream.rect.top).isEqualTo(0L)
+        assertThat(upstream.rect.left).isEqualTo(Emu(4_000L))
+        assertThat(upstream.rect.top).isEqualTo(Emu(0L))
         assertThat(downstream).isNotNull()
         assertThat(downstream!!.pageId).isEqualTo(f.child.id)
-        assertThat(downstream.rect.left).isEqualTo(0L)
-        assertThat(downstream.rect.top).isEqualTo(50_000L)
+        assertThat(downstream.rect.left).isEqualTo(Emu(0L))
+        assertThat(downstream.rect.top).isEqualTo(Emu(50_000L))
     }
 }

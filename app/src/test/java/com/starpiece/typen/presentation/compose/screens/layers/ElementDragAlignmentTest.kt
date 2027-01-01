@@ -20,7 +20,8 @@ import com.starpiece.typen.document.model.PermanentPage
 import com.starpiece.typen.document.model.ShapeElement
 import com.starpiece.typen.document.ImageCrop
 import com.starpiece.typen.document.ImageStyle
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Emu
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.viewport.PageFlowAxis
 import com.starpiece.typen.document.HandlePosition
 import com.starpiece.typen.viewport.PointPx
@@ -70,12 +71,12 @@ import com.starpiece.typen.document.layout.domain.crop.DefaultImageCropGeometry
  *   지속됨(R8)을 봉인한다.
  * - **AC2 — 다중 page 정밀 정합**: 이종 크기(A4·A5) fixture 에서 두 modality (down-time owner≠band /
  *   mid-drag crossing) 각각의 이동·resize·rotate 가 활성됨을 봉인한다. 활성(호출 카운트) 위에 값-oracle 을
- *   얹는다 — resize 는 band-index≥1 fixture 에서 total-delta 가 pixel 변위 [CoordinateSystem.pixelToEMU]
+ *   얹는다 — resize 는 band-index≥1 fixture 에서 total-delta 가 pixel 변위 [Px.toEmu]
  *   와 정합함을(grabHit content-global 좌표공간), rotate 는 `rotationCenter.y` 가 owner pageId 기준
  *   content-global 임을(owner cumulativeTop 누락 회귀 RED) 값으로 판별한다. 호출 카운트만으로는 rotate seed 의
  *   non-null(경로 존재)만 구분되고 owner-vs-band offset 은 구분되지 않으므로 값-oracle 이 필수다.
  * - **AC4 — owner=band 비회귀**: 단일 page 와 다중 page(page-index≥1, cumulativeTop>0) owner=band
- *   이동의 net Δ 가 동일 pixel 변위의 [CoordinateSystem.pixelToEMU] 와 정합함을 봉인한다 — cumulativeTop
+ *   이동의 net Δ 가 동일 pixel 변위의 [Px.toEmu] 와 정합함을 봉인한다 — cumulativeTop
  *   원점이 frame-delta 에서 상쇄됨(§2.3 동치, R12)을 page-index 불변성으로 인코딩한다.
  * - **문서 위 · 아래 밖 (G16)**: 포인터가 첫 page 위 · 마지막 page 아래로 나가도 이동 · 리사이즈 ·
  *   회전 · crop 이 매 프레임 산식에 넘어가, 닿은 축만 페이지 변(잉크 경계)에서 멈추고 다른 축은 포인터를
@@ -83,7 +84,7 @@ import com.starpiece.typen.document.layout.domain.crop.DefaultImageCropGeometry
  *
  * # oracle 원칙
  *
- * net Δ 기대값은 [CoordinateSystem.pixelToEMU] (좌표 변환 SSoT) 재사용으로만 유도하며 cumulativeTop
+ * net Δ 기대값은 [Px.toEmu] (좌표 변환 SSoT) 재사용으로만 유도하며 cumulativeTop
  * 합성 산식을 재유도(replica)하지 않는다. 이동 활성 여부는 controller spy 호출 카운트로 관측한다
  * (freeze 이면 0회). G16 leg 의 잉크 경계 · 회전 각 기대값은 수기 리터럴이다.
  */
@@ -94,10 +95,10 @@ class ElementDragAlignmentTest : BaseTest() {
     private lateinit var documentFlow: MutableStateFlow<Document>
     private lateinit var viewportManager: ViewportManagerImpl
 
-    private val dpi = CoordinateSystem.DEFAULT_DPI
+    private val dpi = Px.DEFAULT_DPI
 
     /** 첫 page(A4) 세로 band 높이(px) — mid-drag band-crossing 경계. */
-    private val page0HeightPx = CoordinateSystem.emuToPixel(PageSize.A4.heightEmu, dpi)
+    private val page0HeightPx = Emu(PageSize.A4.heightEmu.value).toPx(dpi).value
 
     @Before
     fun setUp() {
@@ -131,10 +132,10 @@ class ElementDragAlignmentTest : BaseTest() {
 
         // grab screen pixel (page0 band 내부).
         val frames = listOf(
-            PointPx(300f, 1600f),
-            PointPx(300f, page0HeightPx - 40f),
-            PointPx(300f, page0HeightPx + 40f),   // 경계 crossing 프레임 (page1 band 진입).
-            PointPx(300f, page0HeightPx + 300f)
+            PointPx(Px(300f), Px(1600f)),
+            PointPx(Px(300f), Px(page0HeightPx - 40f)),
+            PointPx(Px(300f), Px(page0HeightPx + 40f)),   // 경계 crossing 프레임 (page1 band 진입).
+            PointPx(Px(300f), Px(page0HeightPx + 300f))
         )
         ctx.grab(document, shape.id, pageId = document.pages[0].id, downPx = frames.first())
         frames.forEach { ctx.drag(document, it) }
@@ -156,17 +157,17 @@ class ElementDragAlignmentTest : BaseTest() {
         ctx.selectShape(shape.id)
 
         val step = 120f
-        val down = PointPx(300f, page0HeightPx - 2 * step)
+        val down = PointPx(Px(300f), Px(page0HeightPx - 2 * step))
         val frames = listOf(
             down,
-            PointPx(300f, page0HeightPx - step),
-            PointPx(300f, page0HeightPx + step),   // 경계 crossing.
-            PointPx(300f, page0HeightPx + 2 * step)
+            PointPx(Px(300f), Px(page0HeightPx - step)),
+            PointPx(Px(300f), Px(page0HeightPx + step)),   // 경계 crossing.
+            PointPx(Px(300f), Px(page0HeightPx + 2 * step))
         )
         ctx.grab(document, shape.id, pageId = document.pages[0].id, downPx = down)
         frames.forEach { ctx.drag(document, it) }
 
-        val onePageEmu = CoordinateSystem.pixelToEMU(page0HeightPx, dpi)
+        val onePageEmu = Px(page0HeightPx).toEmu(dpi).value
         // 첫 프레임(=grab 지점) Δ≈0 을 제외한 이후 프레임은 연속 양의 전진 + full-page jump 부재.
         ctx.moveDeltaY.drop(1).forEach { dy ->
             assertThat(dy).isGreaterThan(0L)
@@ -192,13 +193,13 @@ class ElementDragAlignmentTest : BaseTest() {
         val ctx = grabContext(document, backgroundScope)
         ctx.selectShape(shape.id)
 
-        val pageWidthPx = CoordinateSystem.emuToPixel(PageSize.A4.widthEmu, dpi)
-        val down = PointPx(pageWidthPx - 200f, 400f)
+        val pageWidthPx = Emu(PageSize.A4.widthEmu.value).toPx(dpi).value
+        val down = PointPx(Px(pageWidthPx - 200f), Px(400f))
         val frames = listOf(
             down,
-            PointPx(pageWidthPx - 100f, 400f),
-            PointPx(pageWidthPx + 100f, 400f),   // page 폭 초과.
-            PointPx(pageWidthPx + 400f, 400f)    // page 폭 초과 지속.
+            PointPx(Px(pageWidthPx - 100f), Px(400f)),
+            PointPx(Px(pageWidthPx + 100f), Px(400f)),   // page 폭 초과.
+            PointPx(Px(pageWidthPx + 400f), Px(400f))    // page 폭 초과 지속.
         )
         ctx.grab(document, shape.id, pageId = document.pages[0].id, downPx = down)
         frames.forEach { ctx.drag(document, it) }
@@ -224,8 +225,8 @@ class ElementDragAlignmentTest : BaseTest() {
         ctx.selectShape(shape.id)
 
         // grab band = page1 (owner≠band), page1 band screen pixel 로 drag.
-        val down = PointPx(300f, page0HeightPx + 200f)
-        val frames = listOf(down, PointPx(360f, page0HeightPx + 320f), PointPx(420f, page0HeightPx + 460f))
+        val down = PointPx(Px(300f), Px(page0HeightPx + 200f))
+        val frames = listOf(down, PointPx(Px(360f), Px(page0HeightPx + 320f)), PointPx(Px(420f), Px(page0HeightPx + 460f)))
         ctx.grab(document, shape.id, pageId = document.pages[1].id, downPx = down)
         frames.forEach { ctx.drag(document, it) }
 
@@ -246,13 +247,13 @@ class ElementDragAlignmentTest : BaseTest() {
      * grabBase 를 주입한다 — body/first-select grab([grab], band grabBase)과 대비되는 handle-grab 불변식.
      *
      * 활성(호출 카운트) 위에 **값 oracle** 을 얹는다: 마지막 프레임 total-delta 가 grab 대비 pixel 변위의
-     * [CoordinateSystem.pixelToEMU] 와 정합함을 봉인한다. owner 를 page-index≥1 에 둔 이유는 grab seed 를
+     * [Px.toEmu] 와 정합함을 봉인한다. owner 를 page-index≥1 에 둔 이유는 grab seed 를
      * content-global 대신 owner page-local(owner cumulativeTop 누락)로 seed 하는 회귀가 이 fixture 에서만
      * total-delta 를 owner cumulativeTop 만큼 오염시켜 RED 이기 때문이다 (page0 은 cumulativeTop=0 이라 마스킹).
      * content-global total-delta 는 원점 상쇄로 band-index 불변이므로 기대값은 순수 pixel 변위다.
      */
     @Test
-    fun `resize handle grab on owner page-index 1 total delta matches pixelToEMU`() = runTest {
+    fun `resize handle grab on owner page-index 1 total delta matches Px toEmu`() = runTest {
         val shape = shapeAt(200_000, 200_000, 1_200_000, 1_200_000)
         val document = twoPageDoc(shape, ownerIndex = 1)   // owner = page1 (cumulativeTop>0).
         documentFlow.value = document
@@ -261,8 +262,8 @@ class ElementDragAlignmentTest : BaseTest() {
 
         // owner=page1 band screen pixel (owner cumulativeTop>0 이라 seed cumulativeTop 누락 회귀 RED).
         val baseY = page0HeightPx + 300f
-        val down = PointPx(500f, baseY)
-        val frames = listOf(down, PointPx(560f, baseY + 60f), PointPx(640f, baseY + 140f))
+        val down = PointPx(Px(500f), Px(baseY))
+        val frames = listOf(down, PointPx(Px(560f), Px(baseY + 60f)), PointPx(Px(640f), Px(baseY + 140f)))
         ctx.grabHandleOwner(
             document, shape.id, ownerPageId = document.pages[1].id, downPx = down,
             handle = HandlePosition.BOTTOM_RIGHT
@@ -270,9 +271,9 @@ class ElementDragAlignmentTest : BaseTest() {
         frames.forEach { ctx.drag(document, it) }
 
         verify(exactly = frames.size) { ctx.shapeSpy.resize(HandlePosition.BOTTOM_RIGHT, any(), any()) }
-        // 마지막 프레임 total-delta = grab 대비 pixel 변위의 pixelToEMU (cumulativeTop 상쇄, band-index 불변).
-        val expectedDx = CoordinateSystem.pixelToEMU(640f - 500f, dpi)
-        val expectedDy = CoordinateSystem.pixelToEMU((baseY + 140f) - baseY, dpi)
+        // 마지막 프레임 total-delta = grab 대비 pixel 변위의 Px.toEmu (cumulativeTop 상쇄, band-index 불변).
+        val expectedDx = Px(640f - 500f).toEmu(dpi).value
+        val expectedDy = Px((baseY + 140f) - baseY).toEmu(dpi).value
         val tol = 24_000L
         assertThat(kotlin.math.abs(ctx.resizeDeltaX.last() - expectedDx)).isAtMost(tol)
         assertThat(kotlin.math.abs(ctx.resizeDeltaY.last() - expectedDy)).isAtMost(tol)
@@ -307,14 +308,14 @@ class ElementDragAlignmentTest : BaseTest() {
         // down screen-pixel 은 page0 band 에 놓이나(owner=page1 위쪽 돌출 = page-out 핸들), 핸들 grab 은
         // resolveSelfHandle 과 동형으로 grabBase.pageId = owner(page1) 를 seed 한다. rotation center 주위를
         // 도는 궤적 — 각도 frame-delta 비영.
-        val down = PointPx(700f, 200f)
+        val down = PointPx(Px(700f), Px(200f))
         // page-out 전제 봉인: down 은 물리적으로 owner(page1) 밖 band(page0)에 놓인다(owner≠band). 좌표/page
         // 높이 변경으로 down 이 owner band 안으로 들어와 owner=band 로 붕괴하면 값-oracle(Y>page0 높이)이 조용히
         // GREEN 이 되므로, 실 band pageId 가 owner 와 다름을 여기서 못박는다.
         val downBand = viewportManager.screenPixelToPageLocalEMU(document, down.x, down.y, dpi)
         assertThat(downBand).isNotNull()
         assertThat(downBand!!.pageId).isNotEqualTo(document.pages[1].id)
-        val frames = listOf(down, PointPx(760f, 300f), PointPx(700f, 400f))
+        val frames = listOf(down, PointPx(Px(760f), Px(300f)), PointPx(Px(700f), Px(400f)))
         ctx.grabHandleOwner(
             document, shape.id, ownerPageId = document.pages[1].id, downPx = down,
             handle = HandlePosition.ROTATION
@@ -325,9 +326,9 @@ class ElementDragAlignmentTest : BaseTest() {
         verify(exactly = frames.size) { ctx.shapeSpy.rotate(any(), any()) }
         // 값 판별: rotationCenter 가 owner(page1) cumulativeTop 기준 → content-global Y 가 page0 높이(A4)만큼
         //   앞섬. owner cumulativeTop 누락 승격(drop 또는 first-page 승격) 회귀면 Y < page0 높이 → RED.
-        val page0HeightGlobalEmu = CoordinateSystem.pixelToEMU(page0HeightPx, dpi)
+        val page0HeightGlobalEmu = Px(page0HeightPx).toEmu(dpi).value
         assertThat(ctx.rotationCenter).isNotNull()
-        assertThat(ctx.rotationCenter!!.y).isGreaterThan(page0HeightGlobalEmu)
+        assertThat(ctx.rotationCenter!!.y.value).isGreaterThan(page0HeightGlobalEmu)
     }
 
     // ==============================
@@ -335,30 +336,30 @@ class ElementDragAlignmentTest : BaseTest() {
     // ==============================
 
     /**
-     * 단일 page(page0) owner=band 이동: net Δ 가 pixel 변위의 [CoordinateSystem.pixelToEMU] 와 정합.
+     * 단일 page(page0) owner=band 이동: net Δ 가 pixel 변위의 [Px.toEmu] 와 정합.
      */
     @Test
-    fun `single page owner=band move net delta matches pixelToEMU`() = runTest {
+    fun `single page owner=band move net delta matches Px toEmu`() = runTest {
         val shape = shapeAt(300_000, 300_000, 1_300_000, 1_300_000)
         val document = singlePageDoc(shape)
         documentFlow.value = document
         val ctx = grabContext(document, backgroundScope)
         ctx.selectShape(shape.id)
 
-        val down = PointPx(300f, 900f)
+        val down = PointPx(Px(300f), Px(900f))
         ctx.grab(document, shape.id, pageId = document.pages[0].id, downPx = down)
-        listOf(down, PointPx(450f, 1100f), PointPx(600f, 1300f)).forEach { ctx.drag(document, it) }
+        listOf(down, PointPx(Px(450f), Px(1100f)), PointPx(Px(600f), Px(1300f))).forEach { ctx.drag(document, it) }
 
         assertNetDelta(ctx, expectedPxDx = 300f, expectedPxDy = 400f)
     }
 
     /**
      * 다중 page(A4·A5) 에서 owner=band=page1(page-index≥1, cumulativeTop>0) 이동: net Δ 가 단일 page 와
-     * **동일한** pixel 변위 [CoordinateSystem.pixelToEMU] 와 정합 — cumulativeTop 원점이 frame-delta 에서
+     * **동일한** pixel 변위 [Px.toEmu] 와 정합 — cumulativeTop 원점이 frame-delta 에서
      * 상쇄됨(§2.3, R12)을 page-index 불변성으로 봉인.
      */
     @Test
-    fun `multi page owner=band on page-index 1 move net delta matches pixelToEMU`() = runTest {
+    fun `multi page owner=band on page-index 1 move net delta matches Px toEmu`() = runTest {
         val shape = shapeAt(300_000, 300_000, 1_300_000, 1_300_000)
         val document = twoPageDoc(shape, ownerIndex = 1)
         documentFlow.value = document
@@ -366,9 +367,9 @@ class ElementDragAlignmentTest : BaseTest() {
         ctx.selectShape(shape.id)
 
         val baseY = page0HeightPx + 400f
-        val down = PointPx(300f, baseY)
+        val down = PointPx(Px(300f), Px(baseY))
         ctx.grab(document, shape.id, pageId = document.pages[1].id, downPx = down)
-        listOf(down, PointPx(450f, baseY + 200f), PointPx(600f, baseY + 400f)).forEach { ctx.drag(document, it) }
+        listOf(down, PointPx(Px(450f), Px(baseY + 200f)), PointPx(Px(600f), Px(baseY + 400f))).forEach { ctx.drag(document, it) }
 
         // page-index≥1 이어도 단일 page 와 동일한 net Δ (원점 상쇄).
         assertNetDelta(ctx, expectedPxDx = 300f, expectedPxDy = 400f)
@@ -394,15 +395,15 @@ class ElementDragAlignmentTest : BaseTest() {
         val ctx = grabContext(document, backgroundScope)
         ctx.selectShape(shape.id)
 
-        val down = PointPx(262f, 100f)
-        val frames = listOf(down, PointPx(312f, 40f), PointPx(362f, -60f), PointPx(412f, -160f))
+        val down = PointPx(Px(262f), Px(100f))
+        val frames = listOf(down, PointPx(Px(312f), Px(40f)), PointPx(Px(362f), Px(-60f)), PointPx(Px(412f), Px(-160f)))
         ctx.grab(document, shape.id, pageId = document.pages[0].id, downPx = down)
         frames.forEach { ctx.drag(document, it) }
 
         verify(exactly = frames.size) { ctx.shapeSpy.move(any(), any()) }
         val ink = ctx.shapeSpy.selectedElement.value!!.inkBoundsEmu()
-        assertThat(ink.left).isEqualTo(1_844_550L)
-        assertThat(ink.top).isEqualTo(0L)
+        assertThat(ink.left).isEqualTo(Emu(1_844_550L))
+        assertThat(ink.top).isEqualTo(Emu(0L))
     }
 
     /**
@@ -418,20 +419,20 @@ class ElementDragAlignmentTest : BaseTest() {
         ctx.selectShape(shape.id)
 
         // 문서 높이 = A4 10,692,000 + 간격 54,000 + A5 7,560,000 = 18,306,000 EMU ≈ 3,203.1 px.
-        val down = PointPx(262f, page0HeightPx + 1225f)
+        val down = PointPx(Px(262f), Px(page0HeightPx + 1225f))
         val frames = listOf(
             down,
-            PointPx(312f, page0HeightPx + 1285f),
-            PointPx(362f, page0HeightPx + 1385f), // 문서 아래.
-            PointPx(412f, page0HeightPx + 1485f)  // 문서 아래 지속.
+            PointPx(Px(312f), Px(page0HeightPx + 1285f)),
+            PointPx(Px(362f), Px(page0HeightPx + 1385f)), // 문서 아래.
+            PointPx(Px(412f), Px(page0HeightPx + 1485f))  // 문서 아래 지속.
         )
         ctx.grab(document, shape.id, pageId = document.pages[1].id, downPx = down)
         frames.forEach { ctx.drag(document, it) }
 
         verify(exactly = frames.size) { ctx.shapeSpy.move(any(), any()) }
         val ink = ctx.shapeSpy.selectedElement.value!!.inkBoundsEmu()
-        assertThat(ink.left).isEqualTo(1_844_550L)
-        assertThat(ink.bottom).isEqualTo(7_560_000L)
+        assertThat(ink.left).isEqualTo(Emu(1_844_550L))
+        assertThat(ink.bottom).isEqualTo(Emu(7_560_000L))
     }
 
     /**
@@ -447,8 +448,8 @@ class ElementDragAlignmentTest : BaseTest() {
         val ctx = grabContext(document, backgroundScope)
         ctx.selectShape(shape.id)
 
-        val down = PointPx(350f, 17.5f)
-        val frames = listOf(down, PointPx(400f, -32.5f), PointPx(450f, -82.5f))
+        val down = PointPx(Px(350f), Px(17.5f))
+        val frames = listOf(down, PointPx(Px(400f), Px(-32.5f)), PointPx(Px(450f), Px(-82.5f)))
         ctx.grabHandleOwner(
             document, shape.id, ownerPageId = document.pages[0].id, downPx = down,
             handle = HandlePosition.TOP_RIGHT
@@ -457,8 +458,8 @@ class ElementDragAlignmentTest : BaseTest() {
 
         verify(exactly = frames.size) { ctx.shapeSpy.resize(HandlePosition.TOP_RIGHT, any(), any()) }
         val ink = ctx.shapeSpy.selectedElement.value!!.inkBoundsEmu()
-        assertThat(ink.top).isEqualTo(0L)
-        assertThat(ink.right).isEqualTo(2_584_200L)
+        assertThat(ink.top).isEqualTo(Emu(0L))
+        assertThat(ink.right).isEqualTo(Emu(2_584_200L))
     }
 
     /**
@@ -475,8 +476,8 @@ class ElementDragAlignmentTest : BaseTest() {
 
         // BR = (2,000,000, 7,400,000) page1-local → content y = page0 높이 + 간격 9.45 + 1,294.84 px
         //   = page0 높이 + 1,304.29 px. 문서 끝 = page0 높이 + 간격 9.45 + A5 높이 1,322.83 = page0 높이 + 1,332.28 px.
-        val down = PointPx(350f, page0HeightPx + 1304.3f)
-        val frames = listOf(down, PointPx(400f, page0HeightPx + 1354.3f), PointPx(450f, page0HeightPx + 1404.3f))
+        val down = PointPx(Px(350f), Px(page0HeightPx + 1304.3f))
+        val frames = listOf(down, PointPx(Px(400f), Px(page0HeightPx + 1354.3f)), PointPx(Px(450f), Px(page0HeightPx + 1404.3f)))
         ctx.grabHandleOwner(
             document, shape.id, ownerPageId = document.pages[1].id, downPx = down,
             handle = HandlePosition.BOTTOM_RIGHT
@@ -485,8 +486,8 @@ class ElementDragAlignmentTest : BaseTest() {
 
         verify(exactly = frames.size) { ctx.shapeSpy.resize(HandlePosition.BOTTOM_RIGHT, any(), any()) }
         val ink = ctx.shapeSpy.selectedElement.value!!.inkBoundsEmu()
-        assertThat(ink.bottom).isEqualTo(7_560_000L)
-        assertThat(ink.right).isEqualTo(2_584_200L)
+        assertThat(ink.bottom).isEqualTo(Emu(7_560_000L))
+        assertThat(ink.right).isEqualTo(Emu(2_584_200L))
     }
 
     /**
@@ -503,8 +504,8 @@ class ElementDragAlignmentTest : BaseTest() {
         ctx.selectShape(shape.id)
 
         // TR = (7,400,000, 1,000,000) → (1,294.84, 174.98) px.
-        val down = PointPx(1295f, 175f)
-        val frames = listOf(down, PointPx(1345f, 125f), PointPx(1395f, 75f))
+        val down = PointPx(Px(1295f), Px(175f))
+        val frames = listOf(down, PointPx(Px(1345f), Px(125f)), PointPx(Px(1395f), Px(75f)))
         ctx.grabHandleOwner(
             document, shape.id, ownerPageId = document.pages[0].id, downPx = down,
             handle = HandlePosition.TOP_RIGHT
@@ -512,8 +513,8 @@ class ElementDragAlignmentTest : BaseTest() {
         frames.forEach { ctx.drag(document, it) }
 
         val ink = ctx.shapeSpy.selectedElement.value!!.inkBoundsEmu()
-        assertThat(ink.right).isEqualTo(7_560_000L)
-        assertThat(ink.top).isEqualTo(415_800L)
+        assertThat(ink.right).isEqualTo(Emu(7_560_000L))
+        assertThat(ink.top).isEqualTo(Emu(415_800L))
     }
 
     /**
@@ -530,8 +531,8 @@ class ElementDragAlignmentTest : BaseTest() {
         val ctx = grabContext(document, backgroundScope)
         ctx.selectShape(shape.id)
 
-        val down = PointPx(262.5f, 20f)
-        val frames = listOf(down, PointPx(320f, -40f), PointPx(380f, -60f))
+        val down = PointPx(Px(262.5f), Px(20f))
+        val frames = listOf(down, PointPx(Px(320f), Px(-40f)), PointPx(Px(380f), Px(-60f)))
         ctx.grabHandleOwner(
             document, shape.id, ownerPageId = document.pages[0].id, downPx = down,
             handle = HandlePosition.ROTATION
@@ -552,14 +553,14 @@ class ElementDragAlignmentTest : BaseTest() {
         val ctx = grabContext(document, backgroundScope)
         ctx.selectShape(shape.id)
 
-        val down = PointPx(262.5f, 20f)
+        val down = PointPx(Px(262.5f), Px(20f))
         ctx.grabHandleOwner(
             document, shape.id, ownerPageId = document.pages[0].id, downPx = down,
             handle = HandlePosition.ROTATION
         )
         ctx.drag(document, down, rotationSnap = false)
-        ctx.drag(document, PointPx(320f, -40f), rotationSnap = false)
-        ctx.drag(document, PointPx(380f, -60f), rotationSnap = true)
+        ctx.drag(document, PointPx(Px(320f), Px(-40f)), rotationSnap = false)
+        ctx.drag(document, PointPx(Px(380f), Px(-60f)), rotationSnap = true)
 
         assertThat(ctx.rotateSnaps).containsExactly(false, false, true).inOrder()
     }
@@ -576,14 +577,14 @@ class ElementDragAlignmentTest : BaseTest() {
         val ctx = grabContext(document, backgroundScope)
         ctx.selectShape(shape.id)
 
-        val down = PointPx(262f, 100f)
+        val down = PointPx(Px(262f), Px(100f))
         ctx.grab(document, shape.id, pageId = document.pages[0].id, downPx = down)
         ctx.drag(document, down)
-        ctx.drag(document, PointPx(262f, -200f))
-        ctx.drag(document, PointPx(262f, -50f)) // 절반 되돌림 — 아직 잡은 지점 위.
-        assertThat(ctx.shapeSpy.selectedElement.value!!.inkBoundsEmu().top).isEqualTo(0L)
+        ctx.drag(document, PointPx(Px(262f), Px(-200f)))
+        ctx.drag(document, PointPx(Px(262f), Px(-50f))) // 절반 되돌림 — 아직 잡은 지점 위.
+        assertThat(ctx.shapeSpy.selectedElement.value!!.inkBoundsEmu().top).isEqualTo(Emu(0L))
         ctx.drag(document, down) // 전부 되돌림.
-        assertThat(ctx.shapeSpy.selectedElement.value!!.bounds.top).isEqualTo(100_000L)
+        assertThat(ctx.shapeSpy.selectedElement.value!!.bounds.top).isEqualTo(Emu(100_000L))
     }
 
     /**
@@ -595,7 +596,7 @@ class ElementDragAlignmentTest : BaseTest() {
     fun `G16-11 crop handle dragged above the first page follows to the frame edge`() = runTest {
         val image = testImage(
             id = ElementId.generate(),
-            bounds = RectEMU(1_000_000L, 600_000L, 3_000_000L, 1_100_000L),
+            bounds = RectEMU(Emu(1_000_000L), Emu(600_000L), Emu(3_000_000L), Emu(1_100_000L)),
             zOrder = 0,
             media = testMedia("media/img.png"),
             mimeType = "image/png",
@@ -607,16 +608,16 @@ class ElementDragAlignmentTest : BaseTest() {
         ctx.imageController.select(image.id)
         ctx.imageController.enterCropMode()
 
-        val down = PointPx(350f, 105f)
+        val down = PointPx(Px(350f), Px(105f))
         ctx.grabImageHandleOwner(
             document, image.id, ownerPageId = document.pages[0].id, downPx = down,
             handle = HandlePosition.CROP_TOP_CENTER
         )
-        listOf(down, PointPx(350f, 40f), PointPx(350f, -40f), PointPx(350f, -100f))
+        listOf(down, PointPx(Px(350f), Px(40f)), PointPx(Px(350f), Px(-40f)), PointPx(Px(350f), Px(-100f)))
             .forEach { ctx.drag(document, it) }
 
         val cropped = ctx.imageController.selectedElement.value!!
-        assertThat(cropped.bounds.top).isEqualTo(100_000L)
+        assertThat(cropped.bounds.top).isEqualTo(Emu(100_000L))
         // 창이 원본 전체가 되면 crop (0, 0, 1, 1) 은 "crop 없음"(null)으로 접힌다.
         assertThat(cropped.style.crop).isNull()
     }
@@ -625,13 +626,13 @@ class ElementDragAlignmentTest : BaseTest() {
     // Helpers
     // ==============================
 
-    /** net move Δ (프레임 합 = telescoping) 가 pixel 변위의 pixelToEMU 와 tolerance 안에서 정합. */
+    /** net move Δ (프레임 합 = telescoping) 가 pixel 변위의 Px.toEmu 와 tolerance 안에서 정합. */
     private fun assertNetDelta(ctx: GrabContext, expectedPxDx: Float, expectedPxDy: Float) {
         val netDx = ctx.moveDeltaX.sum()
         val netDy = ctx.moveDeltaY.sum()
-        val expectedDx = CoordinateSystem.pixelToEMU(expectedPxDx, dpi)
-        val expectedDy = CoordinateSystem.pixelToEMU(expectedPxDy, dpi)
-        // pixelToEMU 프레임별 버림 + EMU↔pixel 왕복 오차 허용 (수 px 상당).
+        val expectedDx = Px(expectedPxDx).toEmu(dpi).value
+        val expectedDy = Px(expectedPxDy).toEmu(dpi).value
+        // Px.toEmu 프레임별 버림 + EMU↔pixel 왕복 오차 허용 (수 px 상당).
         val tol = 24_000L
         assertThat(kotlin.math.abs(netDx - expectedDx)).isAtMost(tol)
         assertThat(kotlin.math.abs(netDy - expectedDy)).isAtMost(tol)
@@ -745,9 +746,9 @@ class ElementDragAlignmentTest : BaseTest() {
         val set = ElementControllerSet(shapeSpy, imageController)
         val ctx = GrabContext(shapeSpy, imageController, ElementDragDriver(set, viewportManager, dpi))
         // move / resize Δ 캡처 (real 산식 유지 — spyk default callOriginal).
-        every { shapeSpy.move(capture(ctx.moveDeltaX), capture(ctx.moveDeltaY)) } answers { callOriginal() }
+        every { shapeSpy.move(Emu(capture(ctx.moveDeltaX)), Emu(capture(ctx.moveDeltaY))) } answers { callOriginal() }
         every {
-            shapeSpy.resize(any(), capture(ctx.resizeDeltaX), capture(ctx.resizeDeltaY))
+            shapeSpy.resize(any(), Emu(capture(ctx.resizeDeltaX)), Emu(capture(ctx.resizeDeltaY)))
         } answers { callOriginal() }
         every { shapeSpy.rotate(capture(ctx.rotateSweeps), capture(ctx.rotateSnaps)) } answers { callOriginal() }
         return ctx
@@ -756,13 +757,13 @@ class ElementDragAlignmentTest : BaseTest() {
     private fun shapeAt(left: Int, top: Int, right: Int, bottom: Int): ShapeElement =
         ShapeElement(
             id = ElementId.generate(),
-            bounds = RectEMU(left.toLong(), top.toLong(), right.toLong(), bottom.toLong()),
+            bounds = RectEMU(Emu(left.toLong()), Emu(top.toLong()), Emu(right.toLong()), Emu(bottom.toLong())),
             zOrder = 0,
             shapeType = ShapeType.RECTANGLE,
             geometry = ShapeGeometry(
                 vertices = listOf(
-                    PointEMU(left.toLong(), top.toLong()),
-                    PointEMU(right.toLong(), bottom.toLong())
+                    PointEMU(Emu(left.toLong()), Emu(top.toLong())),
+                    PointEMU(Emu(right.toLong()), Emu(bottom.toLong()))
                 )
             ),
             style = ShapeStyle.DEFAULT,
@@ -801,7 +802,7 @@ class ElementDragAlignmentTest : BaseTest() {
             id = pageId,
             pageSettings = PageSettings(
                 pageSize = size,
-                margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+                margins = PageMargins(top = Emu(0L), right = Emu(0L), bottom = Emu(0L), left = Emu(0L))
             ),
             overlays = overlays,
             flow = base.flow,

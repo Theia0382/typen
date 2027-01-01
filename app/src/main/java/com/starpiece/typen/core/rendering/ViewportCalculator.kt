@@ -5,8 +5,11 @@ import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.PageId
 import com.starpiece.typen.viewport.PageFlowAxis
+import com.starpiece.typen.viewport.RangePx
+import com.starpiece.typen.viewport.SizePx
 import com.starpiece.typen.viewport.TransformState
 import com.starpiece.typen.viewport.ViewportAnchor
+import com.starpiece.typen.document.Px
 
 /**
  * Viewport 산출 + transform clamp + cumulative content size 산출 interface.
@@ -102,7 +105,7 @@ interface ViewportCalculator {
     fun visibleMainRangeContentPx(
         transformState: TransformState,
         viewportSize: IntSize
-    ): ClosedFloatingPointRange<Float>?
+    ): RangePx?
 
     /**
      * 주축 구간 [range] 와 겹치는(교차 길이 > 0) page 들을 각 page 의 content space 원점과 함께 산출한다 — 원점 규칙은
@@ -115,7 +118,7 @@ interface ViewportCalculator {
      */
     fun getPageViewportsInMainRange(
         document: Document,
-        range: ClosedFloatingPointRange<Float>,
+        range: RangePx,
         dpi: Float
     ): List<PageViewport>
 
@@ -146,7 +149,7 @@ interface ViewportCalculator {
      * @param dpi 매체 dpi.
      * @return content 공간 세로 크기 (px). 빈 pages 케이스는 0f.
      */
-    fun computeCumulativeContentHeightPx(document: Document, dpi: Float): Float
+    fun computeCumulativeContentHeightPx(document: Document, dpi: Float): Px
 
     /**
      * content 공간의 가로 크기 (px) — 상하는 전 page width 의 최대(교차축), 좌우는 전 page width 와 이웃한
@@ -159,7 +162,7 @@ interface ViewportCalculator {
      * @param dpi 매체 dpi.
      * @return content 공간 가로 크기 (px). 빈 pages 케이스는 0f.
      */
-    fun computeCumulativeContentWidthPx(document: Document, dpi: Float): Float
+    fun computeCumulativeContentWidthPx(document: Document, dpi: Float): Px
 
     /**
      * 초기 fit 의 대상 상자 `(폭, 높이)` (px) — 주축은 **첫 page** 의 주축 길이, 교차축은 **문서
@@ -168,16 +171,16 @@ interface ViewportCalculator {
      * fit-whole 초기 scale + 첫 페이지 anchor 치수의 대상이다. 누적 크기
      * ([computeCumulativeContentHeightPx] · [computeCumulativeContentWidthPx]) 와 의미적으로 구분되는
      * 1급 개념으로 — pan/padding/culling 은 물론 clamp 의 주축 경계도 누적을 사용한다 (긴 문서
-     * 과축소 차단). 빈 pages 케이스는 `(0f, 0f)`.
+     * 과축소 차단). 빈 pages 케이스는 `(0, 0)`.
      *
      * 반환값은 **원값**이다. 노드 치수 예산 절사는 소비측(EditorCanvas) 의 파생이며 이 값 자체는
      * 절사되지 않는다. (renderer Spec §21 ⑧)
      *
      * @param document 산출 대상 [Document].
      * @param dpi 매체 dpi.
-     * @return fit 상자 `(폭 px, 높이 px)`. 빈 pages 케이스는 `(0f, 0f)`.
+     * @return fit 상자 (폭 px, 높이 px). 빈 pages 케이스는 `(0, 0)`.
      */
-    fun computeFitBoxPx(document: Document, dpi: Float): Pair<Float, Float>
+    fun computeFitBoxPx(document: Document, dpi: Float): SizePx
 
     /**
      * fit-whole 배율 초기 배치 [TransformState] 산출 — 목표점은 뷰포트 앵커 지점, 앵커가
@@ -390,7 +393,7 @@ interface ViewportCalculator {
     fun constrainTransformKeepingCenterAxis(
         document: Document,
         transformState: TransformState,
-        previousCrossExtentPx: Float,
+        previousCrossExtentPx: Px,
         viewportSize: IntSize,
         dpi: Float
     ): TransformState

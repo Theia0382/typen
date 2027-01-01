@@ -1,5 +1,7 @@
 package com.starpiece.typen.presentation.compose.screens.model
 
+import com.starpiece.typen.document.Emu
+import com.starpiece.typen.document.Pt
 import com.starpiece.typen.application.viewmodel.ShapeViewModel
 import com.starpiece.typen.document.ElementTransform
 import com.starpiece.typen.document.PointEMU
@@ -40,7 +42,7 @@ class SelectedShapeStyleRouterTest : BaseTest() {
 
     /** element 고유 style — 다음-그리기 기본값과 상이한 값 (빨강 8pt). */
     private val elementStyle = ShapeStyle(
-        lineStyle = LineStyle(color = 0xFFFF0000.toInt(), width = 8.0f)
+        lineStyle = LineStyle(color = 0xFFFF0000.toInt(), width = Pt(8.0f))
     )
 
     /** 다음-그리기 스타일 — element style 과 상이. */
@@ -49,11 +51,11 @@ class SelectedShapeStyleRouterTest : BaseTest() {
     /** ELLIPSE element fixture — 다음-그리기 도구 타입(RECTANGLE)과 상이한 타입. */
     private fun selectedElement(): ShapeElement = ShapeElement(
         id = ElementId.generate(),
-        bounds = RectEMU(left = 0L, top = 0L, right = 1000L, bottom = 1000L),
+        bounds = RectEMU(left = Emu(0L), top = Emu(0L), right = Emu(1000L), bottom = Emu(1000L)),
         zOrder = 0,
         shapeType = ShapeType.ELLIPSE,
         geometry = ShapeGeometry(
-            vertices = listOf(PointEMU(0L, 0L), PointEMU(1000L, 1000L))
+            vertices = listOf(PointEMU(Emu(0L), Emu(0L)), PointEMU(Emu(1000L), Emu(1000L)))
         ),
         style = elementStyle,
         transform = ElementTransform.IDENTITY
@@ -113,7 +115,7 @@ class SelectedShapeStyleRouterTest : BaseTest() {
         // DEFAULT 와 상이한 독립 리터럴 — 구현이 파라미터를 무시하고 DEFAULT 를
         //   하드코딩 fallback 하는 회귀를 판별하는 passthrough oracle (초록 5pt).
         val nonDefaultNextDraw = ShapeStyle(
-            lineStyle = LineStyle(color = 0xFF00FF00.toInt(), width = 5.0f)
+            lineStyle = LineStyle(color = 0xFF00FF00.toInt(), width = Pt(5.0f))
         )
         val style = resolvePanelShapeStyle(
             selectedShapeElement = null,
@@ -153,7 +155,7 @@ class SelectedShapeStyleRouterTest : BaseTest() {
     @Test
     fun `도형 선택 중 emit 은 updateSelectedStyle 로만 위임 - setStyle 0회`() {
         val shapeVm = mockk<ShapeViewModel>(relaxed = true)
-        val emitted = elementStyle.withLineWidth(5.0f)
+        val emitted = elementStyle.withLineWidth(Pt(5.0f))
 
         dispatchStyle(shapeVm, selectedShapeElement = selectedElement(), shapeStyle = emitted)
 
@@ -164,7 +166,7 @@ class SelectedShapeStyleRouterTest : BaseTest() {
     @Test
     fun `도형 비선택 emit 은 setStyle 로만 위임 - updateSelectedStyle 0회`() {
         val shapeVm = mockk<ShapeViewModel>(relaxed = true)
-        val emitted = nextDrawStyle.withLineWidth(5.0f)
+        val emitted = nextDrawStyle.withLineWidth(Pt(5.0f))
 
         dispatchStyle(shapeVm, selectedShapeElement = null, shapeStyle = emitted)
 

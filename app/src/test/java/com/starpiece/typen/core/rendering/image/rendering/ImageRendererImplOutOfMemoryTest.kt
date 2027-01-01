@@ -8,6 +8,7 @@ import android.graphics.Rect
 import android.graphics.RectF
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.ImageLod
 import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.document.MediaBytes
@@ -187,7 +188,7 @@ class ImageRendererImplOutOfMemoryTest : BaseTest() {
 
     private val imageElement: ImageElement = testImage(
         id = ElementId("image-oom"),
-        bounds = RectEMU(left = 0L, top = 0L, right = 914_400L, bottom = 914_400L),
+        bounds = RectEMU(left = Emu(0L), top = Emu(0L), right = Emu(914_400L), bottom = Emu(914_400L)),
         zOrder = 0,
         media = testMedia("media/img-render-oom.png"),
         mimeType = "image/png",

@@ -1,5 +1,7 @@
 package com.starpiece.typen.presentation.compose.screens
 
+import com.starpiece.typen.document.Px
+
 /**
  * 콘텐츠 캔버스 노드(치수 modifier 로 바인딩되는 노드)의 한 축 px 상한 — Compose `Constraints`
  * 축쌍 무관 균일 예산.
@@ -29,7 +31,12 @@ package com.starpiece.typen.presentation.compose.screens
  * `ContentCanvasNodeExtentBudgetFrameworkOracleTest` 의 RED 를 방아쇠로 전량 재확인**한다.
  */
 object ContentCanvasNodeExtentBudget {
-    /** 콘텐츠 캔버스 노드 한 축의 px 상한 (클래스 KDoc "유도" 참고). */
+    /**
+     * 콘텐츠 캔버스 노드 한 축의 px 상한 (클래스 KDoc "유도" 참고).
+     *
+     * 컴파일 시간 상수(`const`)라 쓰는 자리에 수로 박혀 이 object 를 참조하지 않는다 — 값 타입([com.starpiece.typen.document.Px])
+     * 속성으로 두면 읽는 자리마다 object 참조가 생긴다. 쓰는 자리에서 [com.starpiece.typen.document.Px] 로 감싼다.
+     */
     const val MAX_NODE_EXTENT_PX: Float = 32_766f
 
     /**
@@ -43,5 +50,5 @@ object ContentCanvasNodeExtentBudget {
      * @param rawPx 절사 전 원값 (content pixel).
      * @return `min(rawPx, `[MAX_NODE_EXTENT_PX]`)`.
      */
-    fun clampNodeExtentPx(rawPx: Float): Float = rawPx.coerceAtMost(MAX_NODE_EXTENT_PX)
+    fun clampNodeExtentPx(rawPx: Px): Px = Px(rawPx.value.coerceAtMost(MAX_NODE_EXTENT_PX))
 }

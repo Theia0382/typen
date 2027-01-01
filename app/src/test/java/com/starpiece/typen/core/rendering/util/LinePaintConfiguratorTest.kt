@@ -1,5 +1,6 @@
 package com.starpiece.typen.core.rendering.util
 
+import com.starpiece.typen.document.Pt
 import android.graphics.DashPathEffect
 import android.graphics.Paint
 import com.google.common.truth.Truth.assertThat
@@ -11,6 +12,7 @@ import com.starpiece.typen.core.testing.BaseTest
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import com.starpiece.typen.document.Px
 
 /**
  * [LinePaintConfigurator] 단위 테스트 — LineStyle -> Paint 변환 SSoT 검증.
@@ -45,7 +47,7 @@ class LinePaintConfiguratorTest : BaseTest() {
     fun `LPC-1 — 2pt @ 160dpi 는 4_444444px 로 변환된다`() {
         val paint = newStrokePaint()
 
-        LinePaintConfigurator.configure(paint, LineStyle(width = 2f), dpi = 160f)
+        LinePaintConfigurator.configure(paint, LineStyle(width = Pt(2f)), dpi = 160f)
 
         // 독립 리터럴: 2pt = 2/72 inch, 160dpi => 4.444444…px (산식 재유도 금지).
         assertThat(paint.strokeWidth).isWithin(tolerance).of(4.444444f)
@@ -56,7 +58,7 @@ class LinePaintConfiguratorTest : BaseTest() {
         val paint = newStrokePaint()
 
         LinePaintConfigurator.configure(
-            paint, LineStyle(width = 2f), dpi = 72f
+            paint, LineStyle(width = Pt(2f)), dpi = 72f
         )
 
         assertThat(paint.strokeWidth).isEqualTo(2.0f)
@@ -110,7 +112,7 @@ class LinePaintConfiguratorTest : BaseTest() {
     @Test
     fun `LPC-6 — dashIntervals DASH 는 sw x4, sw x2 간격이다`() {
         // 독립 리터럴: sw=2 기준 DASH => [8, 4].
-        assertThat(LinePaintConfigurator.dashIntervals(LineDash.DASH, strokeWidthPx = 2f))
+        assertThat(LinePaintConfigurator.dashIntervals(LineDash.DASH, strokeWidthPx = Px(2f)))
             .usingExactEquality()
             .containsExactly(8f, 4f)
             .inOrder()
@@ -119,7 +121,7 @@ class LinePaintConfiguratorTest : BaseTest() {
     @Test
     fun `LPC-7 — dashIntervals DOT 는 sw, sw x2 간격이다`() {
         // 독립 리터럴: sw=2 기준 DOT => [2, 4].
-        assertThat(LinePaintConfigurator.dashIntervals(LineDash.DOT, strokeWidthPx = 2f))
+        assertThat(LinePaintConfigurator.dashIntervals(LineDash.DOT, strokeWidthPx = Px(2f)))
             .usingExactEquality()
             .containsExactly(2f, 4f)
             .inOrder()
@@ -128,7 +130,7 @@ class LinePaintConfiguratorTest : BaseTest() {
     @Test
     fun `LPC-8 — dashIntervals DASH_DOT 는 sw x4, sw x2, sw, sw x2 간격이다`() {
         // 독립 리터럴: sw=2 기준 DASH_DOT => [8, 4, 2, 4].
-        assertThat(LinePaintConfigurator.dashIntervals(LineDash.DASH_DOT, strokeWidthPx = 2f))
+        assertThat(LinePaintConfigurator.dashIntervals(LineDash.DASH_DOT, strokeWidthPx = Px(2f)))
             .usingExactEquality()
             .containsExactly(8f, 4f, 2f, 4f)
             .inOrder()
@@ -136,7 +138,7 @@ class LinePaintConfiguratorTest : BaseTest() {
 
     @Test
     fun `LPC-9 — dashIntervals SOLID 는 null 이다`() {
-        assertThat(LinePaintConfigurator.dashIntervals(LineDash.SOLID, strokeWidthPx = 2f))
+        assertThat(LinePaintConfigurator.dashIntervals(LineDash.SOLID, strokeWidthPx = Px(2f)))
             .isNull()
     }
 
@@ -168,7 +170,7 @@ class LinePaintConfiguratorTest : BaseTest() {
             paint,
             LineStyle(
                 color = 0xFFFF0000.toInt(),
-                width = 2f,
+                width = Pt(2f),
                 dashPattern = LineDash.DASH,
                 capStyle = LineCap.SQUARE,
                 joinStyle = LineJoin.BEVEL
@@ -180,7 +182,7 @@ class LinePaintConfiguratorTest : BaseTest() {
             paint,
             LineStyle(
                 color = 0xFF0000FF.toInt(),
-                width = 1f,
+                width = Pt(1f),
                 dashPattern = LineDash.SOLID,
                 capStyle = LineCap.ROUND,
                 joinStyle = LineJoin.ROUND

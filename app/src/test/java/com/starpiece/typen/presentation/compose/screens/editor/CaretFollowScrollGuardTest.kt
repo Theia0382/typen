@@ -14,6 +14,7 @@ import androidx.compose.ui.test.swipe
 import androidx.core.view.ViewCompat
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.typen.application.viewmodel.EditorViewModel
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.model.EphemeralPage
 import com.starpiece.typen.document.ParagraphId
@@ -140,12 +141,12 @@ class CaretFollowScrollGuardTest : BaseTest() {
         // expectFirstLine 값과 무관하게 항상 성립해야 하는 전제(followup ③′) — false 경로에서도
         //   이 KDoc 의 (b) 주장("lineHeight 는 항상 실패 메시지에 남긴다")이 검사 없이 참으로
         //   방치되지 않도록, rect 자체가 퇴화(top==bottom)된 경우를 여기서 크게 실패시킨다.
-        assertWithMessage("전제 — lineHeight ≤ 0 (rect=${caret.rect})").that(lineHeightEmu).isGreaterThan(0L)
+        assertWithMessage("전제 — lineHeight ≤ 0 (rect=${caret.rect})").that(lineHeightEmu.value).isGreaterThan(0L)
         if (expectFirstLine) {
             assertWithMessage(
                 "전제(R11 공유 질의 봉인 a) — caret rect.top 이 0(첫 문단 첫 줄) 이 아니다(실측 top=" +
-                    "${caret.rect.top}, lineHeight=$lineHeightEmu EMU = ${px(lineHeightEmu)}px)"
-            ).that(caret.rect.top).isEqualTo(0L)
+                    "${caret.rect.top}, lineHeight=$lineHeightEmu EMU = ${px(lineHeightEmu.value)}px)"
+            ).that(caret.rect.top).isEqualTo(Emu(0L))
         }
         return caret
     }
@@ -227,12 +228,12 @@ class CaretFollowScrollGuardTest : BaseTest() {
         composeTestRule.waitForIdle()
 
         val caret = resolveCaretPosition(editorViewModel)
-        val lineHeightPx = px(caret.rect.bottom - caret.rect.top)
+        val lineHeightPx = px(caret.rect.bottom.value - caret.rect.top.value)
 
         // 손계산 — top 정렬 offsetY = bandTop − p + Py(1−s)/s, s=1 이라 pivot 항 0. bandTop =
         //   pageTop(1)=900 + 간격 9.448819 + px(rect.top)=0. p = f×viewportH(여백 밴드, f=0.04 손계산 리터럴).
         val pR = 0.04f * viewportRect.height
-        val expectedOffsetY = pageTopOfIndexPx(1) + px(caret.rect.top) - pR
+        val expectedOffsetY = pageTopOfIndexPx(1) + px(caret.rect.top.value) - pR
         val expectedRootY = viewportRect.top - expectedOffsetY
 
         // 대조(전부 절대 rootY) — ① 페이지 세로 중앙(JUMP-Y 재사용) ② caret 세로 중앙(기각된
@@ -240,7 +241,7 @@ class CaretFollowScrollGuardTest : BaseTest() {
         val altPageCenterOffsetY = pageTopOfIndexPx(1) +
             (PageNavigationGuardHarness.PAGE_HEIGHT_PX - viewportRect.height) / 2f
         val altPageCenterRootY = viewportRect.top - altPageCenterOffsetY
-        val altCaretCenterOffsetY = pageTopOfIndexPx(1) + px(caret.rect.top) +
+        val altCaretCenterOffsetY = pageTopOfIndexPx(1) + px(caret.rect.top.value) +
             lineHeightPx / 2f - viewportRect.height / 2f
         val altCaretCenterRootY = viewportRect.top - altCaretCenterOffsetY
         val altNoFollowRootY = rootYAtBottom
@@ -286,7 +287,7 @@ class CaretFollowScrollGuardTest : BaseTest() {
         // 손계산 — bottom 정렬 offsetY = bandBottom + p − viewportH/s + Py(1−s)/s, s=1 이라
         //   pivot 항 0. p = f×viewportH(여백 밴드, f=0.04 손계산 리터럴).
         val pR = 0.04f * viewportRect.height
-        val expectedOffsetY = pageTopOfIndexPx(2) + px(caret.rect.bottom) - viewportRect.height + pR
+        val expectedOffsetY = pageTopOfIndexPx(2) + px(caret.rect.bottom.value) - viewportRect.height + pR
         assertWithMessage(
             "전제(CLAMP-FREE) — 기대 offsetY($expectedOffsetY) 가 [$minOffsetY,$maxOffsetY] 밖이다"
         ).that(expectedOffsetY in minOffsetY..maxOffsetY).isTrue()
@@ -326,7 +327,7 @@ class CaretFollowScrollGuardTest : BaseTest() {
         assertWithMessage("전제 — 밴드 top(page[1]=${pageTopOfIndexPx(1)}) 이 여백 밴드 top($insetTop) 이상이어야 한다")
             .that(pageTopOfIndexPx(1)).isAtLeast(insetTop)
         assertWithMessage("전제 — 밴드가 여백 밴드 안(page[1])에 있어야 한다(여백 밴드 bottom=$insetBottom)")
-            .that(pageTopOfIndexPx(1) + px(caret.rect.bottom)).isAtMost(insetBottom)
+            .that(pageTopOfIndexPx(1) + px(caret.rect.bottom.value)).isAtMost(insetBottom)
 
         val rootYAfter = contentAnchorRootY()
         assertWithMessage(
@@ -411,7 +412,7 @@ class CaretFollowScrollGuardTest : BaseTest() {
         //   훨씬 낮아 여백 p_R 이 문서 위 끝 위에 그대로 남는다(경계 흡수 없음).
         val pR = 0.04f * viewportRect.height
         assertWithMessage("전제 — p_R($pR) 가 0 초과여야 한다(여백이 남는 정렬)").that(pR).isGreaterThan(0f)
-        val expectedOffsetY = px(caret.rect.top) - pR
+        val expectedOffsetY = px(caret.rect.top.value) - pR
         val expectedRootY = viewportRect.top - expectedOffsetY
         val actualRootY = contentAnchorRootY()
         assertWithMessage(
@@ -452,12 +453,12 @@ class CaretFollowScrollGuardTest : BaseTest() {
         val caret = resolveCaretPosition(editorViewModel, expectFirstLine = false)
         val pageTop = pageTopPx(grownDocument, caret.pageId)
         val pR = 0.04f * viewportRect.height
-        val expectedOffsetY = pageTop + px(caret.rect.bottom) - viewportRect.height + pR
+        val expectedOffsetY = pageTop + px(caret.rect.bottom.value) - viewportRect.height + pR
         val lineHeightEmu = caret.rect.bottom - caret.rect.top
         assertWithMessage(
             "전제(판별력) — 기대 offsetY($expectedOffsetY) 가 진입 offsetY(${entryOffsetY(viewportRect)}) 이하다" +
                 "(밴드가 가시 하단 밖에 있어야 L6 이 미추종과 갈린다. rect.top=${caret.rect.top}, rect.bottom=" +
-                "${caret.rect.bottom}, lineHeight=$lineHeightEmu EMU = ${px(lineHeightEmu)}px)"
+                "${caret.rect.bottom}, lineHeight=$lineHeightEmu EMU = ${px(lineHeightEmu.value)}px)"
         ).that(expectedOffsetY).isGreaterThan(entryOffsetY(viewportRect) + 1f)
         val expectedRootY = viewportRect.top - expectedOffsetY
 
@@ -509,7 +510,7 @@ class CaretFollowScrollGuardTest : BaseTest() {
         //   훨씬 낮아 여백 p_R 이 문서 위 끝 위에 그대로 남는다(경계 흡수 없음).
         val pR = 0.04f * viewportRect.height
         assertWithMessage("전제 — p_R($pR) 가 0 초과여야 한다(여백이 남는 정렬)").that(pR).isGreaterThan(0f)
-        val expectedOffsetY = px(caret.rect.top) - pR
+        val expectedOffsetY = px(caret.rect.top.value) - pR
         val expectedRootY = viewportRect.top - expectedOffsetY
 
         val actualRootY = contentAnchorRootY()
@@ -541,7 +542,7 @@ class CaretFollowScrollGuardTest : BaseTest() {
         val caret = resolveCaretPosition(editorViewModel)
         val pageTop = pageTopPx(grownDocument, caret.pageId)
         val pR = 0.04f * viewportRect.height
-        val expectedOffsetY = pageTop + px(caret.rect.bottom) - viewportRect.height + pR
+        val expectedOffsetY = pageTop + px(caret.rect.bottom.value) - viewportRect.height + pR
         val minOffsetY = minOffsetYOf(viewportRect)
         val maxOffsetY = maxOffsetYOf(viewportRect, cumulativeHeightOfPx(4))
         assertWithMessage(
@@ -602,7 +603,7 @@ class CaretFollowScrollGuardTest : BaseTest() {
         val pageTop = pageTopPx(shrunkDocument, caret.pageId)
         val pR = 0.04f * viewportRect.height
         assertWithMessage("전제 — p_R($pR) 가 0 초과여야 한다(여백이 남는 정렬)").that(pR).isGreaterThan(0f)
-        val expectedOffsetY = pageTop + px(caret.rect.top) - pR
+        val expectedOffsetY = pageTop + px(caret.rect.top.value) - pR
         val expectedRootY = viewportRect.top - expectedOffsetY
 
         val maxOffsetYAfter = maxOffsetYOf(viewportRect, cumulativeHeightOfPx(3))
@@ -685,12 +686,12 @@ class CaretFollowScrollGuardTest : BaseTest() {
         val caret = resolveCaretPosition(editorViewModel, expectFirstLine = false)
         val pageTop = pageTopPx(editorViewModel.document.value, caret.pageId)
         val pR = 0.04f * viewportRect.height
-        val expectedOffsetY = pageTop + px(caret.rect.bottom) - viewportRect.height + pR
+        val expectedOffsetY = pageTop + px(caret.rect.bottom.value) - viewportRect.height + pR
         val lineHeightEmu = caret.rect.bottom - caret.rect.top
         assertWithMessage(
             "전제(판별력) — 기대 offsetY($expectedOffsetY) 가 pan 하한(${minOffsetYOf(viewportRect)}) 이하다" +
                 "(밴드가 실제로 가시 하단 밖에 있어야 L9 대조 반이 미추종과 갈린다. rect.top=${caret.rect.top}, " +
-                "rect.bottom=${caret.rect.bottom}, lineHeight=$lineHeightEmu EMU = ${px(lineHeightEmu)}px)"
+                "rect.bottom=${caret.rect.bottom}, lineHeight=$lineHeightEmu EMU = ${px(lineHeightEmu.value)}px)"
         ).that(expectedOffsetY).isGreaterThan(minOffsetYOf(viewportRect) + 1f)
         val expectedRootY = viewportRect.top - expectedOffsetY
         val actualRootY = contentAnchorRootY()
@@ -736,7 +737,7 @@ class CaretFollowScrollGuardTest : BaseTest() {
 
         val caret = resolveCaretPosition(editorViewModel)
         val pR = 0.04f * viewportRect.height
-        val expectedOffsetY = pageTopOfIndexPx(2) + px(caret.rect.bottom) - viewportRect.height + pR
+        val expectedOffsetY = pageTopOfIndexPx(2) + px(caret.rect.bottom.value) - viewportRect.height + pR
         assertWithMessage(
             "전제(CLAMP-FREE) — 기대 offsetY($expectedOffsetY) 가 [$minOffsetY,$maxOffsetY] 밖이다"
         ).that(expectedOffsetY in minOffsetY..maxOffsetY).isTrue()
@@ -792,7 +793,7 @@ class CaretFollowScrollGuardTest : BaseTest() {
 
         val caret = resolveCaretPosition(editorViewModel)
         val pR = 0.04f * viewportRect.height
-        val expectedOffsetY = pageTopOfIndexPx(2) + px(caret.rect.bottom) - viewportRect.height + pR
+        val expectedOffsetY = pageTopOfIndexPx(2) + px(caret.rect.bottom.value) - viewportRect.height + pR
         val expectedRootY = viewportRect.top - expectedOffsetY
         val actualRootY = contentAnchorRootY()
         assertWithMessage(
@@ -888,7 +889,7 @@ class CaretFollowScrollGuardTest : BaseTest() {
         val caret = resolveCaretPosition(editorViewModel)
         val viewportHeightPrime = viewportRectAfter.height
         val pRPrime = 0.04f * viewportHeightPrime
-        val expectedOffsetY = pageTopOfIndexPx(2) + px(caret.rect.bottom) -
+        val expectedOffsetY = pageTopOfIndexPx(2) + px(caret.rect.bottom.value) -
             viewportHeightPrime + pRPrime
         val expectedRootY = viewportRectAfter.top - expectedOffsetY
         val actualRootY = contentAnchorRootY()
@@ -1040,7 +1041,7 @@ class CaretFollowScrollGuardTest : BaseTest() {
         val caret = resolveCaretPosition(editorViewModel, expectFirstLine = false)
         val pageTop = pageTopPx(editorViewModel.document.value, caret.pageId)
         val pR = 0.04f * viewportRect.height
-        val wouldFollowOffsetY = pageTop + px(caret.rect.bottom) - viewportRect.height + pR
+        val wouldFollowOffsetY = pageTop + px(caret.rect.bottom.value) - viewportRect.height + pR
         assertWithMessage(
             "전제(판별력) — long-press 가 놓은 caret 의 추종 목표 offsetY($wouldFollowOffsetY) 가 진입" +
                 " offsetY(${entryOffsetY(viewportRect)}) 를 넘지 않는다. 밴드가 여백 밴드 안이면 '움직이지" +
@@ -1133,7 +1134,7 @@ class CaretFollowScrollGuardTest : BaseTest() {
         val caret = resolveCaretPosition(editorViewModel, expectFirstLine = false)
         val pageTop = pageTopPx(editorViewModel.document.value, caret.pageId)
         val pR = 0.04f * viewportRect.height
-        val expectedOffsetY = pageTop + px(caret.rect.bottom) - viewportRect.height + pR
+        val expectedOffsetY = pageTop + px(caret.rect.bottom.value) - viewportRect.height + pR
         assertWithMessage(
             "전제(판별력) — 기대 offsetY($expectedOffsetY) 가 진입 offsetY(${entryOffsetY(viewportRect)}) 를" +
                 " 넘지 않는다. 밴드가 여백 밴드 안이면 억제 반이 자명하게 참이 된다(rect.top=${caret.rect.top}," +
@@ -1338,7 +1339,7 @@ class CaretFollowScrollGuardTest : BaseTest() {
         val caret = resolveCaretPosition(editorViewModel, expectFirstLine = false)
         val pageTop = pageTopPx(editorViewModel.document.value, caret.pageId)
         val pR = 0.04f * viewportRect.height
-        val wouldFollowOffsetY = pageTop + px(caret.rect.bottom) - viewportRect.height + pR
+        val wouldFollowOffsetY = pageTop + px(caret.rect.bottom.value) - viewportRect.height + pR
         assertWithMessage(
             "전제(판별력) — 더블탭이 놓은 caret 의 추종 목표 offsetY($wouldFollowOffsetY) 가 진입" +
                 " offsetY(${entryOffsetY(viewportRect)}) 를 넘지 않는다(rect.top=${caret.rect.top}, " +
@@ -1470,7 +1471,7 @@ class CaretFollowScrollGuardTest : BaseTest() {
             val end = Cursor(paragraph.id, paragraph.textLength())
             val caret = layoutEngine.resolveCaretPosition(loaded, end.paragraphId, end.charOffset, end.affinity)
                 ?: return@mapIndexedNotNull null
-            Candidate(index, caret, pageTopPx(loaded, caret.pageId) + px(caret.rect.bottom) - entryOffset)
+            Candidate(index, caret, pageTopPx(loaded, caret.pageId) + px(caret.rect.bottom.value) - entryOffset)
         }
         val chosen = candidates.lastOrNull {
             it.bottomViewportPx >= vh - pR && it.bottomViewportPx + HANDLE_RADIUS_PX < vh - 1f
@@ -1503,8 +1504,8 @@ class CaretFollowScrollGuardTest : BaseTest() {
         val lastRect = fragments.single().rects.last()
         val pageLeftX = contentAnchorRootX()
         val endHandleCenter = Offset(
-            x = pageLeftX + px(lastRect.right) + HANDLE_RADIUS_PX,
-            y = rootYEntry + pageTopPx(loaded, fragments.single().pageId) + px(lastRect.bottom) + HANDLE_RADIUS_PX
+            x = pageLeftX + px(lastRect.right.value) + HANDLE_RADIUS_PX,
+            y = rootYEntry + pageTopPx(loaded, fragments.single().pageId) + px(lastRect.bottom.value) + HANDLE_RADIUS_PX
         )
         assertWithMessage(
             "전제(edge 미작동) — 핸들 원 중심이 하단 ${EDGE_BAND_PX}px 밴드 안이어야 armed-by-exit 이 무장을 막는다" +
@@ -1513,7 +1514,7 @@ class CaretFollowScrollGuardTest : BaseTest() {
         assertWithMessage("전제 — 핸들 원 중심이 뷰포트 안이어야 down 이 입력 레이어에 닿는다")
             .that(endHandleCenter.y).isLessThan(viewportRect.bottom)
 
-        val expectedOffsetYIfFollowed = pageTopPx(loaded, chosen.caret.pageId) + px(chosen.caret.rect.bottom) - vh + pR
+        val expectedOffsetYIfFollowed = pageTopPx(loaded, chosen.caret.pageId) + px(chosen.caret.rect.bottom.value) - vh + pR
         assertWithMessage(
             "전제(판별력) — 규칙 8 부재 시 추종 offsetY($expectedOffsetYIfFollowed) 가 진입 offsetY($entryOffset) 보다" +
                 " 1 넘게 크지 않으면 rootY 불변이 자명해진다"

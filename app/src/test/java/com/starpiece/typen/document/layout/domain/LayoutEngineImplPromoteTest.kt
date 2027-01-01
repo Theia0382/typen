@@ -1,5 +1,6 @@
 package com.starpiece.typen.document.layout.domain
 
+import com.starpiece.typen.document.Emu
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.DocumentId
@@ -103,8 +104,8 @@ class LayoutEngineImplPromoteTest {
      * MockSingleLineBreaker 의 height = 50,000 EMU. 모든 paragraph 가 single line → 충분히 큰 height.
      */
     private fun largePageSettings(): PageSettings = PageSettings(
-        pageSize = PageSize(widthEmu = 10_000_000L, heightEmu = 100_000_000L),
-        margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+        pageSize = PageSize(widthEmu = Emu(10_000_000L), heightEmu = Emu(100_000_000L)),
+        margins = PageMargins(top = Emu(0L), right = Emu(0L), bottom = Emu(0L), left = Emu(0L))
     )
 
     /**
@@ -112,14 +113,14 @@ class LayoutEngineImplPromoteTest {
      */
     private fun newStrokeOverlay(id: ElementId = ElementId.generate()): PageElement = testStroke(
         id = id,
-        bounds = RectEMU(left = 100, top = 100, right = 200, bottom = 200),
+        bounds = RectEMU(left = Emu(100), top = Emu(100), right = Emu(200), bottom = Emu(200)),
         zOrder = 0,
         penType = PenType.PEN,
         color = 0xFF000000.toInt(),
         baseWidth = 2.0f,
         points = listOf(
-            StrokePoint(x = 100L, y = 100L, pressure = 0.5f, timestamp = 0L),
-            StrokePoint(x = 200L, y = 200L, pressure = 0.5f, timestamp = 1L)
+            StrokePoint(x = Emu(100L), y = Emu(100L), pressure = 0.5f, timestamp = 0L),
+            StrokePoint(x = Emu(200L), y = Emu(200L), pressure = 0.5f, timestamp = 1L)
         )
     )
 

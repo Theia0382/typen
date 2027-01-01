@@ -4,6 +4,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.starpiece.typen.core.rendering.ResolvedCropChrome
 import com.starpiece.typen.core.rendering.ResolvedHandleChrome
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.viewport.TransformState
 
 /**
@@ -113,7 +114,7 @@ internal object ElementHandleMetrics {
 }
 
 /** [dp] 값을 이 [Density] 로 px 화한 뒤 표시 시점 [scale] 로 역보정해([TransformState.screenLengthToContentPx]), 화면에서 dp 크기로 고정되는 content px 를 낸다. */
-private fun Density.contentPx(dp: Float, scale: Float): Float = TransformState.screenLengthToContentPx(dp.dp.toPx(), scale)
+private fun Density.contentPx(dp: Float, scale: Float): Px = TransformState.screenLengthToContentPx(Px(dp.dp.toPx()), scale)
 
 /**
  * element 선택 핸들·bounding box 테두리의 화면 dp 규격을 표시 시점 [scale] 로 역보정해
@@ -135,7 +136,7 @@ internal fun elementHandleChrome(density: Density, scale: Float, dpi: Float): Re
         handleStrokeWidthPx = density.contentPx(ElementHandleMetrics.HANDLE_STROKE_WIDTH_DP, scale),
         boundsBorderStrokeWidthPx = density.contentPx(ElementHandleMetrics.BOUNDS_BORDER_STROKE_WIDTH_DP, scale),
         rotationHandleOffsetEmu = TransformState.screenLengthToPageLocalEmu(
-            screenPx = with(density) { ElementHandleMetrics.ROTATION_HANDLE_OFFSET_DP.dp.toPx() },
+            screenPx = Px(with(density) { ElementHandleMetrics.ROTATION_HANDLE_OFFSET_DP.dp.toPx() }),
             scale = scale,
             dpi = dpi
         )

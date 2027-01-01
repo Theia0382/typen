@@ -13,6 +13,8 @@ import com.starpiece.typen.application.viewmodel.element.ElementControllerSet
 import com.starpiece.typen.application.viewmodel.element.ElementTransformController
 import com.starpiece.typen.application.viewmodel.element.ImageElementRebuilder
 import com.starpiece.typen.application.viewmodel.element.ShapeElementRebuilder
+import com.starpiece.typen.document.Emu
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.ElementId
 import com.starpiece.typen.document.model.ImageElement
@@ -58,8 +60,8 @@ class GestureActionRouterTest : BaseTest() {
     private val resolver = ViewportManagerImpl(PageFlowAxis.VERTICAL)
     private val handwriting = mockk<HandwritingViewModel>(relaxed = true)
     private val mapping = testMapping({ document }, resolver, dpi = 72f)
-    private val pos = PointPx(200f, 200f)
-    private val base = GrabBase(pageId, PointEMU(2_540_000L, 2_540_000L))
+    private val pos = PointPx(Px(200f), Px(200f))
+    private val base = GrabBase(pageId, PointEMU(Emu(2_540_000L), Emu(2_540_000L)))
     private val elementHit = HitTarget.Element(ElementId.generate(), null, base)
     private val events = mutableListOf<String>()
 
@@ -116,7 +118,7 @@ class GestureActionRouterTest : BaseTest() {
 
     @Test
     fun `화면 이동은 적용했을 때만 소비하고 두 손가락 프레임이면 모든 포인터를 소비한다`() {
-        val pan = GestureAction.ViewportTransform(centroid = pos, factor = 1f, panDelta = PointPx(0f, -10f))
+        val pan = GestureAction.ViewportTransform(centroid = pos, factor = 1f, panDelta = PointPx(Px(0f), Px(-10f)))
         assertWithMessage("viewport 미측정").that(consumedBy(pan, router(viewportSize = IntSize.Zero))).isFalse()
         assertWithMessage("한 손가락").that(consumedBy(pan)).isTrue()
 
@@ -142,7 +144,7 @@ class GestureActionRouterTest : BaseTest() {
     private fun execute(action: GestureAction, router: GestureActionRouter, frame: ActionFrame) {
         val session = GestureSession(
             tap = TapSession(),
-            selectionDrag = SelectionDragSession(pos, viewportSizeProvider = { IntSize.Zero }, edgeBandPx = 0f),
+            selectionDrag = SelectionDragSession(pos, viewportSizeProvider = { IntSize.Zero }, edgeBandPx = Px(0f)),
             placement = PlacementGestureSession()
         )
         val ctx = GestureContext(
@@ -150,7 +152,7 @@ class GestureActionRouterTest : BaseTest() {
             fingerAsPenEnabled = false,
             shapeAvailable = false,
             hitTarget = HitTarget.Empty,
-            touchSlop = 18f
+            touchSlop = Px(18f)
         )
         router.execute(listOf(action), frame, ctx, session)
     }
@@ -194,10 +196,10 @@ class GestureActionRouterTest : BaseTest() {
     private fun finger(id: Long) = PointerInputChange(
         id = PointerId(id),
         uptimeMillis = 16L,
-        position = Offset(pos.x, pos.y),
+        position = Offset(pos.x.value, pos.y.value),
         pressed = true,
         previousUptimeMillis = 0L,
-        previousPosition = Offset(pos.x, pos.y + 10f),
+        previousPosition = Offset(pos.x.value, pos.y.value + 10f),
         previousPressed = true,
         isInitiallyConsumed = false,
         type = PointerType.Touch

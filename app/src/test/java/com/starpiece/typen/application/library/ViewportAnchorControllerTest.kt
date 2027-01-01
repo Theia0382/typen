@@ -1,6 +1,7 @@
 package com.starpiece.typen.application.library
 
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.PageId
 import com.starpiece.typen.viewport.ViewportAnchor
@@ -15,9 +16,9 @@ import org.junit.Test
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 
-private val ANCHOR_A = ViewportAnchor(PageId("page-a"), 0, PointEMU(100L, 200L))
-private val ANCHOR_B = ViewportAnchor(PageId("page-b"), 1, PointEMU(300L, 400L))
-private val ANCHOR_C = ViewportAnchor(PageId("page-c"), 2, PointEMU(500L, 600L))
+private val ANCHOR_A = ViewportAnchor(PageId("page-a"), 0, PointEMU(Emu(100L), Emu(200L)))
+private val ANCHOR_B = ViewportAnchor(PageId("page-b"), 1, PointEMU(Emu(300L), Emu(400L)))
+private val ANCHOR_C = ViewportAnchor(PageId("page-c"), 2, PointEMU(Emu(500L), Emu(600L)))
 private const val ITEM_ID = "item-1"
 
 /**

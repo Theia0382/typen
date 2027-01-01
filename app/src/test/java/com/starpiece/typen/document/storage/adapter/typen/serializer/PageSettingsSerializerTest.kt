@@ -1,5 +1,6 @@
 package com.starpiece.typen.document.storage.adapter.typen.serializer
 
+import com.starpiece.typen.document.Emu
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.typen.document.model.Page
@@ -79,7 +80,7 @@ class PageSettingsSerializerTest {
                 "실제=${decoded.pageSettings.pageSize}"
         )
             .that(decoded.pageSettings.pageSize)
-            .isEqualTo(PageSize(widthEmu = 10_692_000L, heightEmu = 7_560_000L))
+            .isEqualTo(PageSize(widthEmu = Emu(10_692_000L), heightEmu = Emu(7_560_000L)))
         assertWithMessage("40mm 사방 margins 는 위반이 없어 항등이어야 한다 — 실제=${decoded.pageSettings.margins}")
             .that(decoded.pageSettings.margins)
             .isEqualTo(PageMargins.DEFAULT_40MM)
@@ -99,7 +100,7 @@ class PageSettingsSerializerTest {
 
         assertWithMessage("A5 는 전치되어 (7,560,000, 5,328,000) 이어야 한다 — 실제=${decoded.pageSettings.pageSize}")
             .that(decoded.pageSettings.pageSize)
-            .isEqualTo(PageSize(widthEmu = 7_560_000L, heightEmu = 5_328_000L))
+            .isEqualTo(PageSize(widthEmu = Emu(7_560_000L), heightEmu = Emu(5_328_000L)))
         assertWithMessage(
             "전치 후 높이(5,328,000)에서 상하 100mm(3,600,000×2) 는 위반해 " +
                 "(5,328,000-1)/2=2,663,999 로 cap 되어야 하고 예외가 없어야 한다 — " +
@@ -107,7 +108,7 @@ class PageSettingsSerializerTest {
         )
             .that(decoded.pageSettings.margins)
             .isEqualTo(
-                PageMargins(left = 1_440_000L, top = 2_663_999L, right = 1_440_000L, bottom = 2_663_999L)
+                PageMargins(left = Emu(1_440_000L), top = Emu(2_663_999L), right = Emu(1_440_000L), bottom = Emu(2_663_999L))
             )
     }
 
@@ -141,7 +142,7 @@ class PageSettingsSerializerTest {
             "A5 는 전치되어 (7,560,000, 5,328,000) 이어야 한다 — 실제=${decoded.pageSettings.pageSize}"
         )
             .that(decoded.pageSettings.pageSize)
-            .isEqualTo(PageSize(widthEmu = 7_560_000L, heightEmu = 5_328_000L))
+            .isEqualTo(PageSize(widthEmu = Emu(7_560_000L), heightEmu = Emu(5_328_000L)))
         assertWithMessage(
             "전치 후 높이(5,328,000)에서 상하 8,000,000(4,000,000×2) 는 위반해 " +
                 "(5,328,000-1)/2=2,663,999 로 cap 되어야 하고 예외가 없어야 한다 — " +
@@ -149,7 +150,7 @@ class PageSettingsSerializerTest {
         )
             .that(decoded.pageSettings.margins)
             .isEqualTo(
-                PageMargins(left = 1_440_000L, top = 2_663_999L, right = 1_440_000L, bottom = 2_663_999L)
+                PageMargins(left = Emu(1_440_000L), top = Emu(2_663_999L), right = Emu(1_440_000L), bottom = Emu(2_663_999L))
             )
 
         val margins = decoded.pageSettings.margins
@@ -179,7 +180,7 @@ class PageSettingsSerializerTest {
         val decoded = decodePermanentPage(pageJson)
 
         assertThat(decoded.pageSettings.pageSize)
-            .isEqualTo(PageSize(widthEmu = 10_692_000L, heightEmu = 7_560_000L))
+            .isEqualTo(PageSize(widthEmu = Emu(10_692_000L), heightEmu = Emu(7_560_000L)))
         assertThat(decoded.pageSettings.margins).isEqualTo(PageMargins.DEFAULT_40MM)
     }
 

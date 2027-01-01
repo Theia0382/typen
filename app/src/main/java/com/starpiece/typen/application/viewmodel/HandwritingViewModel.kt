@@ -1,5 +1,7 @@
 package com.starpiece.typen.application.viewmodel
 
+import com.starpiece.typen.document.Pt
+import com.starpiece.typen.document.Emu
 import androidx.lifecycle.ViewModel
 import com.starpiece.typen.BuildConfig
 import com.starpiece.typen.document.StrokePointSource
@@ -58,7 +60,7 @@ data class LiveStrokeState(
 data class EraserCursorState(
     val ownerPageId: PageId,
     val center: PointEMU,
-    val radiusEmu: Long
+    val radiusEmu: Emu
 )
 
 /**
@@ -215,7 +217,7 @@ class HandwritingViewModel(
     fun endLiveStroke(
         penType: PenType,
         color: Int,
-        baseWidth: Float
+        baseWidth: Pt
     ): StrokeElement? {
         val state = _liveStroke.value ?: return null
         val points = state.points
@@ -292,7 +294,7 @@ class HandwritingViewModel(
      * @param center 지우개 중심(owner page-local EMU).
      * @param radiusEmu 실제 히트 반경(EMU) — [eraseStrokeElementsAt] 에 전달되는 바로 그 값.
      */
-    fun updateEraserCursor(ownerPageId: PageId, center: PointEMU, radiusEmu: Long) {
+    fun updateEraserCursor(ownerPageId: PageId, center: PointEMU, radiusEmu: Emu) {
         _eraserCursor.value = EraserCursorState(ownerPageId = ownerPageId, center = center, radiusEmu = radiusEmu)
     }
 
@@ -363,11 +365,11 @@ class HandwritingViewModel(
      */
     fun eraseStrokeElementsAt(
         pageId: PageId,
-        eraserCenterX: Long,
-        eraserCenterY: Long,
-        eraserRadius: Long
+        eraserCenterX: Emu,
+        eraserCenterY: Emu,
+        eraserRadius: Emu
     ) {
-        require(eraserRadius >= 0) { "Eraser radius must be non-negative: $eraserRadius" }
+        require(eraserRadius >= Emu.ZERO) { "Eraser radius must be non-negative: ${eraserRadius.value}" }
 
         try {
             val document = editorViewModel.document.value
@@ -403,7 +405,7 @@ class HandwritingViewModel(
                     TAG,
                     "  - Eraser center: ($eraserCenterX, $eraserCenterY) EMU"
                 )
-                logger.debug(TAG, "  - Eraser radius: $eraserRadius EMU")
+                logger.debug(TAG, "  - Eraser radius: ${eraserRadius.value} EMU")
             }
         } catch (e: Exception) {
             logger.error(TAG, "Failed to erase stroke elements", e)
@@ -432,7 +434,7 @@ class HandwritingViewModel(
         points: List<StrokePoint>,
         penType: PenType,
         color: Int,
-        baseWidth: Float
+        baseWidth: Pt
     ): NewStroke = StrokeElement.create(points, penType, color, baseWidth)
 
     /**
@@ -442,9 +444,9 @@ class HandwritingViewModel(
      */
     private fun intersectsWithEraser(
         element: StrokeElement,
-        centerX: Long,
-        centerY: Long,
-        radius: Long
+        centerX: Emu,
+        centerY: Emu,
+        radius: Emu
     ): Boolean {
         // 1. Bounding Box 빠른 필터링 — 지우개 반경 + 잉크 반폭 상한.
         val bounds = element.bounds
@@ -474,15 +476,15 @@ class HandwritingViewModel(
      */
     private fun strokeIntersectsCircle(
         element: StrokeElement,
-        centerX: Long,
-        centerY: Long,
-        radius: Long
+        centerX: Emu,
+        centerY: Emu,
+        radius: Emu
     ): Boolean {
         val points = strokePointsOf(element)
         if (points.size < 2) return false
 
         for (i in 0 until points.size - 1) {
-            val inkHalfWidth = maxOf(
+            val inkHalfWidth = Emu.max(
                 element.penType.profile.halfWidthEmu(element.baseWidth, points.pressure(i)),
                 element.penType.profile.halfWidthEmu(element.baseWidth, points.pressure(i + 1))
             )
@@ -523,16 +525,16 @@ class HandwritingViewModel(
      * 수학적 동치 보존 — discriminant / sqrt / t1 / t2 / range 비교 path 동일.
      */
     private fun segmentIntersectsCircle(
-        x1: Long, y1: Long,
-        x2: Long, y2: Long,
-        cx: Long, cy: Long,
-        radius: Long
+        x1: Emu, y1: Emu,
+        x2: Emu, y2: Emu,
+        cx: Emu, cy: Emu,
+        radius: Emu
     ): Boolean {
-        val dx = (x2 - x1).toDouble()
-        val dy = (y2 - y1).toDouble()
-        val fx = (x1 - cx).toDouble()
-        val fy = (y1 - cy).toDouble()
-        val r = radius.toDouble()
+        val dx = (x2 - x1).value.toDouble()
+        val dy = (y2 - y1).value.toDouble()
+        val fx = (x1 - cx).value.toDouble()
+        val fy = (y1 - cy).value.toDouble()
+        val r = radius.value.toDouble()
 
         val a = dx * dx + dy * dy
         val b = 2.0 * (dx * fx + dy * fy)

@@ -1,5 +1,6 @@
 package com.starpiece.typen.application.viewmodel.element
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.ElementTransform
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.RectEMU
@@ -32,14 +33,14 @@ import com.starpiece.typen.document.HandlePosition
  */
 class ImageElementRebuilder : ElementRebuilder<ImageElement> {
 
-    override fun rebuildMoved(element: ImageElement, deltaX: Long, deltaY: Long): ImageElement =
+    override fun rebuildMoved(element: ImageElement, deltaX: Emu, deltaY: Emu): ImageElement =
         element.translated(deltaX, deltaY)
 
     override fun rebuildResized(
         grabSnapshot: ImageElement,
         handle: HandlePosition,
-        totalDeltaX: Long,
-        totalDeltaY: Long
+        totalDeltaX: Emu,
+        totalDeltaY: Emu
     ): ImageElement {
         val oldBounds = grabSnapshot.bounds
         val rotation = grabSnapshot.transform.rotation
@@ -166,8 +167,8 @@ class ImageElementRebuilder : ElementRebuilder<ImageElement> {
         oldBounds: RectEMU,
         transform: ElementTransform,
         handle: HandlePosition,
-        deltaX: Long,
-        deltaY: Long
+        deltaX: Emu,
+        deltaY: Emu
     ): RectEMU {
         // 회전 이미지는 화면 delta 를 로컬 geometry 공간으로 역회전(회전-역변환 delta 의 SSoT
         // primitive [ElementTransform.inverseRotateDelta] 에 위임 — image/shape 공유).
@@ -187,11 +188,11 @@ class ImageElementRebuilder : ElementRebuilder<ImageElement> {
         // 편집 corner 종횡비 lock). 새 폭/높이 = W·s / H·s 이므로 종횡비가 정확히 보존된다. denom==0
         // (퇴화 bounds)이면 스케일 무변(1.0)로 둔다. 회전 이미지는 이미 로컬 역회전된 delta 를 쓰므로
         // 종횡비 유지는 이미지 로컬(비회전) 좌표계에서 성립한다.
-        val w = oldBounds.width.toDouble()
-        val h = oldBounds.height.toDouble()
-        fun aspectScale(growthW: Long, growthH: Long): Double {
+        val w = oldBounds.width.value.toDouble()
+        val h = oldBounds.height.value.toDouble()
+        fun aspectScale(growthW: Emu, growthH: Emu): Double {
             val denom = w * w + h * h
-            return if (denom == 0.0) 1.0 else 1.0 + (growthW * w + growthH * h) / denom
+            return if (denom == 0.0) 1.0 else 1.0 + (growthW.value * w + growthH.value * h) / denom
         }
 
         when (handle) {
@@ -205,23 +206,23 @@ class ImageElementRebuilder : ElementRebuilder<ImageElement> {
             // 어느 방향으로 커지는지에 따른다(예: TOP_LEFT 은 Δ 가 음수일 때 폭이 커지므로 −Δ).
             HandlePosition.BOTTOM_RIGHT -> {
                 val s = aspectScale(localDeltaX, localDeltaY) // 고정 = topLeft.
-                newRight = oldBounds.left + (w * s).toLong()
-                newBottom = oldBounds.top + (h * s).toLong()
+                newRight = oldBounds.left + Emu((w * s).toLong())
+                newBottom = oldBounds.top + Emu((h * s).toLong())
             }
             HandlePosition.TOP_LEFT -> {
                 val s = aspectScale(-localDeltaX, -localDeltaY) // 고정 = bottomRight.
-                newLeft = oldBounds.right - (w * s).toLong()
-                newTop = oldBounds.bottom - (h * s).toLong()
+                newLeft = oldBounds.right - Emu((w * s).toLong())
+                newTop = oldBounds.bottom - Emu((h * s).toLong())
             }
             HandlePosition.TOP_RIGHT -> {
                 val s = aspectScale(localDeltaX, -localDeltaY) // 고정 = bottomLeft.
-                newRight = oldBounds.left + (w * s).toLong()
-                newTop = oldBounds.bottom - (h * s).toLong()
+                newRight = oldBounds.left + Emu((w * s).toLong())
+                newTop = oldBounds.bottom - Emu((h * s).toLong())
             }
             HandlePosition.BOTTOM_LEFT -> {
                 val s = aspectScale(-localDeltaX, localDeltaY) // 고정 = topRight.
-                newLeft = oldBounds.right - (w * s).toLong()
-                newBottom = oldBounds.top + (h * s).toLong()
+                newLeft = oldBounds.right - Emu((w * s).toLong())
+                newBottom = oldBounds.top + Emu((h * s).toLong())
             }
             HandlePosition.LINE_START,
             HandlePosition.LINE_END,

@@ -1,7 +1,8 @@
 package com.starpiece.typen.core.rendering
 
+import com.starpiece.typen.document.Emu
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.document.model.Document
@@ -24,6 +25,7 @@ import com.starpiece.typen.core.testing.BaseTest
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import com.starpiece.typen.viewport.ScreenPxProvider
 
 /**
  * [PointEMU.clampTo] 산출점(domain `PointEMU` 멤버 — 화면 역변환의 page-local 사상 5단계와 도형 그리기 끝점이
@@ -37,32 +39,32 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class PageRectClampTest : BaseTest() {
 
-    private val pageRect = RectEMU(left = 0L, top = 0L, right = 5_328_000L, bottom = 7_560_000L)
+    private val pageRect = RectEMU(left = Emu(0L), top = Emu(0L), right = Emu(5_328_000L), bottom = Emu(7_560_000L))
 
     @Test
     fun clampTo_clampsRightOnly_whenXExceedsRightAndYInBound() {
-        val result = PointEMU(6_350_000L, 5_080_000L).clampTo(pageRect)
+        val result = PointEMU(Emu(6_350_000L), Emu(5_080_000L)).clampTo(pageRect)
 
-        assertThat(result).isEqualTo(PointEMU(5_328_000L, 5_080_000L))
+        assertThat(result).isEqualTo(PointEMU(Emu(5_328_000L), Emu(5_080_000L)))
     }
 
     @Test
     fun clampTo_clampsBottomOnly_whenYExceedsBottomAndXInBound() {
-        val result = PointEMU(3_810_000L, 10_160_000L).clampTo(pageRect)
+        val result = PointEMU(Emu(3_810_000L), Emu(10_160_000L)).clampTo(pageRect)
 
-        assertThat(result).isEqualTo(PointEMU(3_810_000L, 7_560_000L))
+        assertThat(result).isEqualTo(PointEMU(Emu(3_810_000L), Emu(7_560_000L)))
     }
 
     @Test
     fun clampTo_clampsBothToOrigin_whenBothBelowLeftAndTop() {
-        val result = PointEMU(-100L, -2_480_000L).clampTo(pageRect)
+        val result = PointEMU(Emu(-100L), Emu(-2_480_000L)).clampTo(pageRect)
 
-        assertThat(result).isEqualTo(PointEMU(0L, 0L))
+        assertThat(result).isEqualTo(PointEMU(Emu(0L), Emu(0L)))
     }
 
     @Test
     fun clampTo_isIdentity_atBottomRightBoundary() {
-        val boundary = PointEMU(5_328_000L, 7_560_000L)
+        val boundary = PointEMU(Emu(5_328_000L), Emu(7_560_000L))
 
         val result = boundary.clampTo(pageRect)
 
@@ -79,20 +81,20 @@ class PageRectClampTest : BaseTest() {
         val document = buildSinglePageA5Document()
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val identityState = { TransformState.IDENTITY }
-        val zeroPivot = { 0f }
+        val zeroPivot = ScreenPxProvider { Px(0f) }
 
         val hit = viewportManager.screenPixelToPageLocalEMU(
             document = document,
-            screenX = -50f,
-            screenY = 500f,
-            dpi = CoordinateSystem.DEFAULT_DPI,
+            screenX = Px(-50f),
+            screenY = Px(500f),
+            dpi = Px.DEFAULT_DPI,
             transformStateProvider = identityState,
             transformOriginScreenXProvider = zeroPivot,
             transformOriginScreenYProvider = zeroPivot
         )
 
         assertThat(hit).isNotNull()
-        assertThat(hit!!.point.x).isEqualTo(0L)
+        assertThat(hit!!.point.x).isEqualTo(Emu(0L))
     }
 
     private fun buildSinglePageA5Document(): Document {
@@ -102,7 +104,7 @@ class PageRectClampTest : BaseTest() {
         val page = PermanentPage(
             id = PageId.generate(),
             pageSettings = PageSettings(
-                pageSize = PageSize(widthEmu = 5_328_000L, heightEmu = 7_560_000L),
+                pageSize = PageSize(widthEmu = Emu(5_328_000L), heightEmu = Emu(7_560_000L)),
                 margins = PageMargins.DEFAULT_40MM
             ),
             overlays = emptyList(),

@@ -1,5 +1,6 @@
 package com.starpiece.typen.document.layout.domain
 
+import com.starpiece.typen.document.Emu
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.document.PageMargins
@@ -48,11 +49,11 @@ class LayoutEngineWidePageExtentTest {
     fun computeContentArea_wideA4_yieldsTransposedRectRelativeToPortrait() {
         val engine = newEngine()
         val widePageSettings = PageSettings(
-            pageSize = PageSize(widthEmu = 10_692_000L, heightEmu = 7_560_000L),
+            pageSize = PageSize(widthEmu = Emu(10_692_000L), heightEmu = Emu(7_560_000L)),
             margins = PageMargins.DEFAULT_40MM
         )
         val portraitPageSettings = PageSettings(
-            pageSize = PageSize(widthEmu = 7_560_000L, heightEmu = 10_692_000L),
+            pageSize = PageSize(widthEmu = Emu(7_560_000L), heightEmu = Emu(10_692_000L)),
             margins = PageMargins.DEFAULT_40MM
         )
 
@@ -60,10 +61,10 @@ class LayoutEngineWidePageExtentTest {
         val portraitContentArea = engine.computeContentArea(portraitPageSettings)
 
         assertThat(wideContentArea).isEqualTo(
-            RectEMU(left = 1_440_000L, top = 1_440_000L, right = 9_252_000L, bottom = 6_120_000L)
+            RectEMU(left = Emu(1_440_000L), top = Emu(1_440_000L), right = Emu(9_252_000L), bottom = Emu(6_120_000L))
         )
         assertThat(portraitContentArea).isEqualTo(
-            RectEMU(left = 1_440_000L, top = 1_440_000L, right = 6_120_000L, bottom = 9_252_000L)
+            RectEMU(left = Emu(1_440_000L), top = Emu(1_440_000L), right = Emu(6_120_000L), bottom = Emu(9_252_000L))
         )
         // 교차 단언 — 두 contentArea 는 폭·높이가 서로 전치된 값이다.
         assertThat(wideContentArea.width).isEqualTo(portraitContentArea.height)
@@ -94,11 +95,11 @@ class LayoutEngineWidePageExtentTest {
         val paragraphs = (1..7).map { LayoutEngineV2Fixtures.paragraph(text = "P$it") }
 
         val portraitSettings = PageSettings(
-            pageSize = PageSize(widthEmu = 7_560_000L, heightEmu = 10_692_000L),
+            pageSize = PageSize(widthEmu = Emu(7_560_000L), heightEmu = Emu(10_692_000L)),
             margins = PageMargins.DEFAULT_40MM
         )
         val wideSettings = PageSettings(
-            pageSize = PageSize(widthEmu = 10_692_000L, heightEmu = 7_560_000L),
+            pageSize = PageSize(widthEmu = Emu(10_692_000L), heightEmu = Emu(7_560_000L)),
             margins = PageMargins.DEFAULT_40MM
         )
         val portraitPage = LayoutEngineV2Fixtures.permanentPage(pageSettings = portraitSettings, paragraphs = paragraphs)

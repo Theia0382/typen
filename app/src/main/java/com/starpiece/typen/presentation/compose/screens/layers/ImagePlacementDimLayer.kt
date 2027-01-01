@@ -36,8 +36,8 @@ internal fun ImagePlacementDimLayer(
         val outer = outer()
         dimOverlay.draw(
             drawContext.canvas.nativeCanvas,
-            DimOverlay.rectPath(outer.left, outer.top, outer.right, outer.bottom),
-            holes.map { DimOverlay.rectPath(it.left, it.top, it.right, it.bottom) },
+            DimOverlay.rectPath(outer.left.value, outer.top.value, outer.right.value, outer.bottom.value),
+            holes.map { DimOverlay.rectPath(it.left.value, it.top.value, it.right.value, it.bottom.value) },
             color.toArgb()
         )
     }

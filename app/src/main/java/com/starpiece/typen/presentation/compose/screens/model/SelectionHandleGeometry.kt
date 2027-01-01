@@ -3,6 +3,7 @@ package com.starpiece.typen.presentation.compose.screens.model
 import androidx.compose.ui.geometry.Offset
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.domain.editor.SelectionEdge
+import com.starpiece.typen.document.Px
 
 /**
  * 텍스트 선택 핸들 두 끝의 page 귀속 시각 anchor 와 grab 오프셋 기준점.
@@ -61,8 +62,8 @@ internal fun selectionHandleAnchors(rects: List<PageAnchoredRect>): SelectionHan
  * @param sizePx 핸들 원의 지름(pixel).
  * @return 핸들 원의 중심 pixel 좌표.
  */
-internal fun selectionHandleCircleCenter(anchorPx: Offset, edge: SelectionEdge, sizePx: Float): Offset {
-    val half = sizePx / 2f
+internal fun selectionHandleCircleCenter(anchorPx: Offset, edge: SelectionEdge, sizePx: Px): Offset {
+    val half = (sizePx / 2f).value
     val dx = if (edge == SelectionEdge.Start) -half else half
     return Offset(anchorPx.x + dx, anchorPx.y + half)
 }
@@ -73,9 +74,9 @@ internal fun selectionHandleCircleCenter(anchorPx: Offset, edge: SelectionEdge, 
  */
 internal data class HandleDrawSpec(
     val circleCenter: Offset,
-    val radiusPx: Float,
+    val radiusPx: Px,
     val cornerSquareTopLeft: Offset,
-    val cornerSquareSize: Float
+    val cornerSquareSize: Px
 )
 
 /**
@@ -92,10 +93,10 @@ internal data class HandleDrawSpec(
  * @param sizePx 핸들 원의 지름(pixel).
  * @return 원 + 모서리 사각형의 draw 사양.
  */
-internal fun selectionHandleDrawSpec(centerPx: Offset, edge: SelectionEdge, sizePx: Float): HandleDrawSpec {
+internal fun selectionHandleDrawSpec(centerPx: Offset, edge: SelectionEdge, sizePx: Px): HandleDrawSpec {
     val radius = sizePx / 2f
-    val cornerLeft = if (edge == SelectionEdge.Start) centerPx.x else centerPx.x - radius
-    val cornerTop = centerPx.y - radius
+    val cornerLeft = if (edge == SelectionEdge.Start) centerPx.x else centerPx.x - radius.value
+    val cornerTop = centerPx.y - radius.value
     return HandleDrawSpec(
         circleCenter = centerPx,
         radiusPx = radius,

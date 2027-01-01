@@ -67,3 +67,4 @@ B 를 택하지 않은 이유: 회전 핸들 오판정 하나만 사라지고 "�
 - Worklog: [Investigation](https://starpiecenet.atlassian.net/browse/DOCUNOTE-259) · [Planning](https://starpiecenet.atlassian.net/browse/DOCUNOTE-259)
 - 사용자 확정: 2026-09-22 (D1 = A · D2 = A · D3 = A · 시각 규격 dp 동값 승계 · 고배율 hit 하한 폐기)
 - 선행 결정: [ADR-0114](ADR-0114-텍스트선택핸들드래그확장모델과드래그중메뉴프레임게이트.md) (텍스트 선택 핸들 dp 규약 — 본 결정이 부분 확장), [ADR-0010](ADR-0010-element좌표owner페이지로컬EMU.md) (element 좌표 = owner page-local 절대 EMU), [ADR-0122](ADR-0122-선택element의pageagnostic조작도달성과첫선택의페이지사각형한정.md) (선택 element 핸들 판정의 owner-local unclamped 좌표계)
+- 후속 기록 (2027-01-01): Decision Outcome 6항의 `pixelToEMU` 는 `document` 루트의 길이 값 타입 멤버 `Px.toEmu` 로 옮겨졌다 — `screenLengthToPageLocalEmu` 가 같은 산식(`(screenPx / scale).toEmu(dpi)`)의 한 곳이고, 인자 · 반환은 `Px` · `Emu` 다. 환산이 한 곳으로 수렴한다는 결정은 그대로다 — [ADR-0329](ADR-0329-길이는단위마다값타입으로나타내고환산은그타입의멤버가맡는다.md) ([#68](https://github.com/Theia0382/typen/issues/68), commit: 445745204)

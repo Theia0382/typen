@@ -2,7 +2,8 @@ package com.starpiece.typen.core.rendering
 
 import androidx.compose.ui.unit.IntSize
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Emu
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.DocumentId
@@ -60,8 +61,8 @@ class ViewportManagerTest : BaseTest() {
         val identity = TransformState.IDENTITY
 
         assertThat(identity.scale).isEqualTo(1.0f)
-        assertThat(identity.offsetX).isEqualTo(0f)
-        assertThat(identity.offsetY).isEqualTo(0f)
+        assertThat(identity.offsetX).isEqualTo(Px(0f))
+        assertThat(identity.offsetY).isEqualTo(Px(0f))
     }
 
     /**
@@ -93,14 +94,14 @@ class ViewportManagerTest : BaseTest() {
 
         val viewportPages = viewportManager.getPageViewports(
             document = document,
-            transformState = TransformState.IDENTITY.copy(offsetY = scrollOffsetY),
+            transformState = TransformState.IDENTITY.copy(offsetY = Px(scrollOffsetY)),
             viewportSize = viewportSize,
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
 
         assertThat(viewportPages).hasSize(1)
         assertThat(viewportPages[0].page.id).isEqualTo(document.pages[0].id)
-        assertThat(viewportPages[0].pageOriginContentPx.y).isEqualTo(0f)
+        assertThat(viewportPages[0].pageOriginContentPx.y).isEqualTo(Px(0f))
     }
 
     /**
@@ -112,22 +113,22 @@ class ViewportManagerTest : BaseTest() {
     @Test
     fun `getPageViewports returns multiple pages when viewport spans pages`() {
         val document = buildTwoPagePortraitA4Document()
-        val firstPageHeightPx = CoordinateSystem.emuToPixel(10_692_000, CoordinateSystem.DEFAULT_DPI)
+        val firstPageHeightPx = Emu(10_692_000).toPx(Px.DEFAULT_DPI).value
         val scrollOffsetY = firstPageHeightPx - 100f
         val viewportSize = IntSize(width = 1000, height = 800)
 
         val viewportPages = viewportManager.getPageViewports(
             document = document,
-            transformState = TransformState.IDENTITY.copy(offsetY = scrollOffsetY),
+            transformState = TransformState.IDENTITY.copy(offsetY = Px(scrollOffsetY)),
             viewportSize = viewportSize,
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
 
         assertThat(viewportPages).hasSize(2)
         assertThat(viewportPages[0].page.id).isEqualTo(document.pages[0].id)
         assertThat(viewportPages[1].page.id).isEqualTo(document.pages[1].id)
-        assertThat(viewportPages[0].pageOriginContentPx.y).isEqualTo(0f)
-        assertThat(viewportPages[1].pageOriginContentPx.y).isEqualTo(firstPageHeightPx + 9.448819f)
+        assertThat(viewportPages[0].pageOriginContentPx.y).isEqualTo(Px(0f))
+        assertThat(viewportPages[1].pageOriginContentPx.y).isEqualTo(Px(firstPageHeightPx + 9.448819f))
     }
 
     /**
@@ -141,9 +142,9 @@ class ViewportManagerTest : BaseTest() {
 
         val viewportPages = viewportManager.getPageViewports(
             document = document,
-            transformState = TransformState.IDENTITY.copy(offsetY = scrollOffsetY),
+            transformState = TransformState.IDENTITY.copy(offsetY = Px(scrollOffsetY)),
             viewportSize = viewportSize,
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
 
         assertThat(viewportPages).hasSize(1)
@@ -161,17 +162,17 @@ class ViewportManagerTest : BaseTest() {
     fun `pageOriginContentPx returns max width centered origin and cumulative top per page`() {
         val document = buildDocumentOfSizes(
             PageSize.A4, // A4 세로(문서 최대 폭)
-            PageSize(widthEmu = 5_328_000L, heightEmu = 7_560_000L) // A5 세로
+            PageSize(widthEmu = Emu(5_328_000L), heightEmu = Emu(7_560_000L)) // A5 세로
         )
-        val dpi = CoordinateSystem.DEFAULT_DPI
+        val dpi = Px.DEFAULT_DPI
 
         assertThat(viewportManager.pageOriginContentPx(document, document.pages[0].id, dpi))
-            .isEqualTo(PointPx(0f, 0f))
+            .isEqualTo(PointPx(Px(0f), Px(0f)))
 
         val second = viewportManager.pageOriginContentPx(document, document.pages[1].id, dpi)
         assertThat(second).isNotNull()
-        assertThat(second!!.x).isWithin(1e-3f).of(195.27557f)
-        assertThat(second.y).isWithin(1e-3f).of(1870.8661f + 9.448819f)
+        assertThat(second!!.x.value).isWithin(1e-3f).of(195.27557f)
+        assertThat(second.y.value).isWithin(1e-3f).of(1870.8661f + 9.448819f)
     }
 
     /**
@@ -181,7 +182,7 @@ class ViewportManagerTest : BaseTest() {
     @Test
     fun `pageOriginContentPx returns null for pageId absent from document`() {
         val document = buildTwoPagePortraitA4Document()
-        assertThat(viewportManager.pageOriginContentPx(document, PageId.generate(), CoordinateSystem.DEFAULT_DPI))
+        assertThat(viewportManager.pageOriginContentPx(document, PageId.generate(), Px.DEFAULT_DPI))
             .isNull()
     }
 
@@ -197,13 +198,13 @@ class ViewportManagerTest : BaseTest() {
     fun `getPageViewports zoomedIn includes pages partially visible`() {
         val document = buildTwoPagePortraitA4Document()
         val viewportSize = IntSize(width = 1000, height = 800)
-        val zoomedTransform = TransformState(scale = 2.0f, offsetX = 0f, offsetY = 0f)
+        val zoomedTransform = TransformState(scale = 2.0f, offsetX = Px(0f), offsetY = Px(0f))
 
         val viewportPages = viewportManager.getPageViewports(
             document = document,
             transformState = zoomedTransform,
             viewportSize = viewportSize,
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
 
         assertThat(viewportPages).hasSize(1)
@@ -218,13 +219,13 @@ class ViewportManagerTest : BaseTest() {
     fun `getPageViewports zoomedOut includes all pages in range`() {
         val document = buildTwoPagePortraitA4Document()
         val viewportSize = IntSize(width = 1000, height = 800)
-        val zoomedOutTransform = TransformState(scale = TransformState.MIN_SCALE, offsetX = 0f, offsetY = 0f)
+        val zoomedOutTransform = TransformState(scale = TransformState.MIN_SCALE, offsetX = Px(0f), offsetY = Px(0f))
 
         val viewportPages = viewportManager.getPageViewports(
             document = document,
             transformState = zoomedOutTransform,
             viewportSize = viewportSize,
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
 
         assertThat(viewportPages).hasSize(2)
@@ -239,14 +240,14 @@ class ViewportManagerTest : BaseTest() {
     fun `getPageViewports oneFingerPaddingArea includesFirstPage`() {
         val document = buildSinglePagePortraitA4Document()
         val viewportSize = IntSize(width = 1000, height = 800)
-        val firstPageHeightPx = CoordinateSystem.emuToPixel(10_692_000, CoordinateSystem.DEFAULT_DPI)
+        val firstPageHeightPx = Emu(10_692_000).toPx(Px.DEFAULT_DPI).value
         val scrollOffsetY = -firstPageHeightPx + 200f
 
         val viewportPages = viewportManager.getPageViewports(
             document = document,
-            transformState = TransformState.IDENTITY.copy(offsetY = scrollOffsetY),
+            transformState = TransformState.IDENTITY.copy(offsetY = Px(scrollOffsetY)),
             viewportSize = viewportSize,
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
 
         assertThat(viewportPages).isEmpty()
@@ -274,7 +275,7 @@ class ViewportManagerTest : BaseTest() {
     fun `getPageViewports centerPivotFitEntry includes page above scroll origin`() {
         val document = buildTwoPagePortraitA4Document()
         val viewportSize = IntSize(width = 1000, height = 800)          // Py = 400
-        val firstPageHeightPx = CoordinateSystem.emuToPixel(10_692_000, CoordinateSystem.DEFAULT_DPI)
+        val firstPageHeightPx = Emu(10_692_000).toPx(Px.DEFAULT_DPI).value
         val scale = 0.5f                                                 // pivotShift = 400·(1−0.5)/0.5 = 400px
         val scrollOffsetY = firstPageHeightPx + 300f                     // OLD top = H+300 > H → page 1 배제 조건
 
@@ -285,17 +286,17 @@ class ViewportManagerTest : BaseTest() {
 
         val viewportPages = viewportManager.getPageViewports(
             document = document,
-            transformState = TransformState(scale = scale, offsetX = 0f, offsetY = scrollOffsetY),
+            transformState = TransformState(scale = scale, offsetX = Px(0f), offsetY = Px(scrollOffsetY)),
             viewportSize = viewportSize,
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
 
         // FIX 관측 (production 실측): 멤버십 2건 + 순서 + pageOriginContentPx (page 2 top = H + 간격 9.448819).
         assertThat(viewportPages).hasSize(2)
         assertThat(viewportPages[0].page.id).isEqualTo(document.pages[0].id)
         assertThat(viewportPages[1].page.id).isEqualTo(document.pages[1].id)
-        assertThat(viewportPages[0].pageOriginContentPx.y).isEqualTo(0f)
-        assertThat(viewportPages[1].pageOriginContentPx.y).isEqualTo(firstPageHeightPx + 9.448819f)
+        assertThat(viewportPages[0].pageOriginContentPx.y).isEqualTo(Px(0f))
+        assertThat(viewportPages[1].pageOriginContentPx.y).isEqualTo(Px(firstPageHeightPx + 9.448819f))
     }
 
     // ==============================
@@ -309,13 +310,13 @@ class ViewportManagerTest : BaseTest() {
     fun `constrainTransform overload preserves valid scale (idempotent)`() {
         val document = buildSinglePagePortraitA4Document()
         val viewportSize = IntSize(width = 1000, height = 800)
-        val validTransform = TransformState(scale = 1.5f, offsetX = 0f, offsetY = 0f)
+        val validTransform = TransformState(scale = 1.5f, offsetX = Px(0f), offsetY = Px(0f))
 
         val constrained = viewportManager.constrainTransform(
             document = document,
             transformState = validTransform,
             viewportSize = viewportSize,
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
 
         assertThat(constrained.scale).isEqualTo(1.5f)
@@ -330,19 +331,19 @@ class ViewportManagerTest : BaseTest() {
         val viewportSize = IntSize(width = 1000, height = 800)
         val excessiveTransform = TransformState(
             scale = 1.0f,
-            offsetX = 999_999f,
-            offsetY = 999_999f
+            offsetX = Px(999_999f),
+            offsetY = Px(999_999f)
         )
 
         val constrained = viewportManager.constrainTransform(
             document = document,
             transformState = excessiveTransform,
             viewportSize = viewportSize,
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
 
-        assertThat(constrained.offsetY).isLessThan(2000f)
-        assertThat(constrained.offsetX).isLessThan(2000f)
+        assertThat(constrained.offsetY.value).isLessThan(2000f)
+        assertThat(constrained.offsetX.value).isLessThan(2000f)
     }
 
     // ==============================
@@ -373,21 +374,21 @@ class ViewportManagerTest : BaseTest() {
         val viewportSize = IntSize(width = 1000, height = 800)
         val excessiveNegative = TransformState(
             scale = 1.0f,
-            offsetX = -999_999f,
-            offsetY = -999_999f
+            offsetX = Px(-999_999f),
+            offsetY = Px(-999_999f)
         )
 
         val constrained = viewportManager.constrainTransform(
             document = document,
             transformState = excessiveNegative,
             viewportSize = viewportSize,
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
 
         // X: min = P(1−s)/s − m/s = 0 − 120 = −120 (page 왼쪽 변 밖으로 화면 120 px 회색).
-        assertThat(kotlin.math.abs(constrained.offsetX - (-120f))).isLessThan(0.01f)
+        assertThat(kotlin.math.abs((constrained.offsetX - (Px(-120f))).value)).isLessThan(0.01f)
         // Y: min = −Py = −400 (문서 위 끝이 화면 세로 중앙).
-        assertThat(constrained.offsetY).isEqualTo(-400f)
+        assertThat(constrained.offsetY).isEqualTo(Px(-400f))
     }
 
     /**
@@ -403,21 +404,21 @@ class ViewportManagerTest : BaseTest() {
         val viewportSize = IntSize(width = 1000, height = 800)
         val zoomedOut = TransformState(
             scale = 0.5f,
-            offsetX = -999_999f,
-            offsetY = -999_999f
+            offsetX = Px(-999_999f),
+            offsetY = Px(-999_999f)
         )
 
         val constrained = viewportManager.constrainTransform(
             document = document,
             transformState = zoomedOut,
             viewportSize = viewportSize,
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
 
         // X: s·W+2m ≤ V → 중앙 수렴 (contentW − viewportW)/2.
-        assertThat(kotlin.math.abs(constrained.offsetX - 161.41733f)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs((constrained.offsetX - Px(161.41733f)).value)).isLessThan(0.01f)
         // Y: min = −Py = −400 (배율 0.5 와 무관).
-        assertThat(constrained.offsetY).isEqualTo(-400f)
+        assertThat(constrained.offsetY).isEqualTo(Px(-400f))
     }
 
     /**
@@ -433,19 +434,19 @@ class ViewportManagerTest : BaseTest() {
         val viewportSize = IntSize(width = 1000, height = 800)
         val zoomedIn = TransformState(
             scale = 2.0f,
-            offsetX = -999_999f,
-            offsetY = -999_999f
+            offsetX = Px(-999_999f),
+            offsetY = Px(-999_999f)
         )
 
         val constrained = viewportManager.constrainTransform(
             document = document,
             transformState = zoomedIn,
             viewportSize = viewportSize,
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
 
-        assertThat(kotlin.math.abs(constrained.offsetX - (-310f))).isLessThan(0.01f)
-        assertThat(constrained.offsetY).isEqualTo(-400f)
+        assertThat(kotlin.math.abs((constrained.offsetX - (Px(-310f))).value)).isLessThan(0.01f)
+        assertThat(constrained.offsetY).isEqualTo(Px(-400f))
     }
 
     /**
@@ -460,21 +461,21 @@ class ViewportManagerTest : BaseTest() {
         val viewportSize = IntSize(width = 1000, height = 800)
         val excessivePositive = TransformState(
             scale = 1.0f,
-            offsetX = 999_999f,
-            offsetY = 999_999f
+            offsetX = Px(999_999f),
+            offsetY = Px(999_999f)
         )
 
         val constrained = viewportManager.constrainTransform(
             document = document,
             transformState = excessivePositive,
             viewportSize = viewportSize,
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
 
         // X: max = W − (V − P·0)/1 + m/1 = 1322.8346 − 1000 + 120 = 442.8346.
-        assertThat(kotlin.math.abs(constrained.offsetX - 442.8346f)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs((constrained.offsetX - Px(442.8346f)).value)).isLessThan(0.01f)
         // Y: max = C − Py = 1870.8661 − 400 = 1470.8661.
-        assertThat(kotlin.math.abs(constrained.offsetY - 1470.8661f)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs((constrained.offsetY - Px(1470.8661f)).value)).isLessThan(0.01f)
     }
 
     /**
@@ -490,19 +491,19 @@ class ViewportManagerTest : BaseTest() {
         val viewportSize = IntSize(width = 2000, height = 1000)
         val offCenter = TransformState(
             scale = 0.5f,
-            offsetX = -999_999f,
-            offsetY = 999_999f
+            offsetX = Px(-999_999f),
+            offsetY = Px(999_999f)
         )
 
         val constrained = viewportManager.constrainTransform(
             document = document,
             transformState = offCenter,
             viewportSize = viewportSize,
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
 
-        assertThat(kotlin.math.abs(constrained.offsetX - (-338.58267f))).isLessThan(0.01f)
-        assertThat(kotlin.math.abs(constrained.offsetY - 1370.8661f)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs((constrained.offsetX - (Px(-338.58267f))).value)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs((constrained.offsetY - Px(1370.8661f)).value)).isLessThan(0.01f)
     }
 
     /**
@@ -519,19 +520,19 @@ class ViewportManagerTest : BaseTest() {
 
         val constrainedFromEntry = viewportManager.constrainTransform(
             document = document,
-            transformState = TransformState(scale = 0.5f, offsetX = -338.58267f, offsetY = 435.43307f),
+            transformState = TransformState(scale = 0.5f, offsetX = Px(-338.58267f), offsetY = Px(435.43307f)),
             viewportSize = viewportSize,
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
         val constrainedFromArbitrary = viewportManager.constrainTransform(
             document = document,
-            transformState = TransformState(scale = 0.5f, offsetX = -338.58267f, offsetY = 0f),
+            transformState = TransformState(scale = 0.5f, offsetX = Px(-338.58267f), offsetY = Px(0f)),
             viewportSize = viewportSize,
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
 
-        assertThat(kotlin.math.abs(constrainedFromEntry.offsetY - 435.43307f)).isLessThan(0.01f)
-        assertThat(constrainedFromArbitrary.offsetY).isEqualTo(0f)
+        assertThat(kotlin.math.abs((constrainedFromEntry.offsetY - Px(435.43307f)).value)).isLessThan(0.01f)
+        assertThat(constrainedFromArbitrary.offsetY).isEqualTo(Px(0f))
     }
 
     /**
@@ -549,15 +550,15 @@ class ViewportManagerTest : BaseTest() {
 
         val pannedDown = viewportManager.constrainTransform(
             document = document,
-            transformState = TransformState(scale = 0.5f, offsetX = -338.58267f, offsetY = 999_999f),
+            transformState = TransformState(scale = 0.5f, offsetX = Px(-338.58267f), offsetY = Px(999_999f)),
             viewportSize = viewportSize,
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
 
         // max = C − Py = 3751.1811 − 500 = 3251.1811.
-        assertThat(kotlin.math.abs(pannedDown.offsetY - 3251.1811f)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs((pannedDown.offsetY - Px(3251.1811f)).value)).isLessThan(0.01f)
         // 문서 전체 중앙 (1375.59) 으로 PIN 되지 않고 하위 페이지로 전진 (offsetY 훨씬 큼).
-        assertThat(pannedDown.offsetY).isGreaterThan(documentCenterY)
+        assertThat(pannedDown.offsetY.value).isGreaterThan(documentCenterY)
     }
 
     /**
@@ -577,14 +578,14 @@ class ViewportManagerTest : BaseTest() {
             document = document,
             transformState = TransformState(
                 scale = TransformState.MIN_SCALE,
-                offsetX = -338.58267f,
-                offsetY = 999_999f
+                offsetX = Px(-338.58267f),
+                offsetY = Px(999_999f)
             ),
             viewportSize = viewportSize,
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
 
-        assertThat(kotlin.math.abs(constrained.offsetY - 3251.1811f)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs((constrained.offsetY - Px(3251.1811f)).value)).isLessThan(0.01f)
     }
 
     // ==============================
@@ -604,19 +605,19 @@ class ViewportManagerTest : BaseTest() {
         val viewportSize = IntSize(width = 2000, height = 1000)
         val cumulativeHeightPx = viewportManager.computeCumulativeContentHeightPx(
             document,
-            CoordinateSystem.DEFAULT_DPI
-        )
+            Px.DEFAULT_DPI
+        ).value
         val expectedMaxOffsetY = 5131.4961f
 
         val constrained = viewportManager.constrainTransform(
             document = document,
-            transformState = TransformState(scale = 0.5f, offsetX = -338.58267f, offsetY = 999_999f),
+            transformState = TransformState(scale = 0.5f, offsetX = Px(-338.58267f), offsetY = Px(999_999f)),
             viewportSize = viewportSize,
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
 
         assertThat(kotlin.math.abs(cumulativeHeightPx - 5631.4961f)).isLessThan(0.01f)
-        assertThat(kotlin.math.abs(constrained.offsetY - expectedMaxOffsetY)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs((constrained.offsetY - Px(expectedMaxOffsetY)).value)).isLessThan(0.01f)
     }
 
     /**
@@ -632,12 +633,12 @@ class ViewportManagerTest : BaseTest() {
 
         val constrained = viewportManager.constrainTransform(
             document = document,
-            transformState = TransformState(scale = 1.0f, offsetX = 0f, offsetY = 999_999f),
+            transformState = TransformState(scale = 1.0f, offsetX = Px(0f), offsetY = Px(999_999f)),
             viewportSize = viewportSize,
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
 
-        assertThat(kotlin.math.abs(constrained.offsetY - expectedMaxOffsetY)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs((constrained.offsetY - Px(expectedMaxOffsetY)).value)).isLessThan(0.01f)
     }
 
     /**
@@ -653,12 +654,12 @@ class ViewportManagerTest : BaseTest() {
 
         val constrained = viewportManager.constrainTransform(
             document = document,
-            transformState = TransformState(scale = 2.0f, offsetX = 0f, offsetY = 999_999f),
+            transformState = TransformState(scale = 2.0f, offsetX = Px(0f), offsetY = Px(999_999f)),
             viewportSize = viewportSize,
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
 
-        assertThat(kotlin.math.abs(constrained.offsetY - expectedMaxOffsetY)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs((constrained.offsetY - Px(expectedMaxOffsetY)).value)).isLessThan(0.01f)
     }
 
     /**
@@ -675,12 +676,12 @@ class ViewportManagerTest : BaseTest() {
 
         val constrained = viewportManager.constrainTransform(
             document = document,
-            transformState = TransformState(scale = 0.25f, offsetX = 0f, offsetY = 999_999f),
+            transformState = TransformState(scale = 0.25f, offsetX = Px(0f), offsetY = Px(999_999f)),
             viewportSize = viewportSize,
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
 
-        assertThat(kotlin.math.abs(constrained.offsetY - expectedMaxOffsetY)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs((constrained.offsetY - Px(expectedMaxOffsetY)).value)).isLessThan(0.01f)
     }
 
     // ==============================
@@ -702,25 +703,25 @@ class ViewportManagerTest : BaseTest() {
         val viewportSize = IntSize(width = 2000, height = 1000)
         val cumulativeHeightPx = viewportManager.computeCumulativeContentHeightPx(
             document,
-            CoordinateSystem.DEFAULT_DPI
-        )
+            Px.DEFAULT_DPI
+        ).value
 
         val constrained = viewportManager.constrainTransform(
             document = document,
-            transformState = TransformState(scale = 0.25f, offsetX = 0f, offsetY = 999_999f),
+            transformState = TransformState(scale = 0.25f, offsetX = Px(0f), offsetY = Px(999_999f)),
             viewportSize = viewportSize,
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
 
-        assertThat(kotlin.math.abs(constrained.offsetY - 3251.1811f)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs((constrained.offsetY - Px(3251.1811f)).value)).isLessThan(0.01f)
 
         val pivotX = viewportSize.width.toFloat() / 2f
         val pivotY = viewportSize.height.toFloat() / 2f
-        val (_, screenTop) = constrained.contentToScreen(0f, 0f, pivotX, pivotY)
-        val (_, screenBottom) = constrained.contentToScreen(0f, cumulativeHeightPx, pivotX, pivotY)
+        val (_, screenTop) = constrained.contentToScreen(Px(0f), Px(0f), Px(pivotX), Px(pivotY))
+        val (_, screenBottom) = constrained.contentToScreen(Px(0f), Px(cumulativeHeightPx), Px(pivotX), Px(pivotY))
 
-        assertThat(kotlin.math.abs(screenTop - (-437.7953f))).isLessThan(0.01f)
-        assertThat(kotlin.math.abs(screenBottom - 500f)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs((screenTop - (Px(-437.7953f))).value)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs((screenBottom - Px(500f)).value)).isLessThan(0.01f)
     }
 
     /**
@@ -739,20 +740,20 @@ class ViewportManagerTest : BaseTest() {
 
         val shorterViewport = viewportManager.constrainTransform(
             document = document,
-            transformState = TransformState(scale = 0.25f, offsetX = 0f, offsetY = 999_999f),
+            transformState = TransformState(scale = 0.25f, offsetX = Px(0f), offsetY = Px(999_999f)),
             viewportSize = IntSize(width = 2000, height = 937),
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
         val tallerViewport = viewportManager.constrainTransform(
             document = document,
-            transformState = TransformState(scale = 0.25f, offsetX = 0f, offsetY = 999_999f),
+            transformState = TransformState(scale = 0.25f, offsetX = Px(0f), offsetY = Px(999_999f)),
             viewportSize = IntSize(width = 2000, height = 938),
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
 
-        assertThat(kotlin.math.abs(shorterViewport.offsetY - 3282.6811f)).isLessThan(0.01f)
-        assertThat(kotlin.math.abs(tallerViewport.offsetY - 3282.1811f)).isLessThan(0.01f)
-        assertThat(kotlin.math.abs(shorterViewport.offsetY - tallerViewport.offsetY)).isLessThan(1.0f)
+        assertThat(kotlin.math.abs((shorterViewport.offsetY - Px(3282.6811f)).value)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs((tallerViewport.offsetY - Px(3282.1811f)).value)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs((shorterViewport.offsetY - tallerViewport.offsetY).value)).isLessThan(1.0f)
     }
 
     /**
@@ -768,18 +769,18 @@ class ViewportManagerTest : BaseTest() {
         val viewportSize = IntSize(width = 2000, height = 4000)
         val cumulativeHeightPx = viewportManager.computeCumulativeContentHeightPx(
             document,
-            CoordinateSystem.DEFAULT_DPI
-        )
+            Px.DEFAULT_DPI
+        ).value
 
         val constrained = viewportManager.constrainTransform(
             document = document,
-            transformState = TransformState(scale = 1f, offsetX = 0f, offsetY = 999_999f),
+            transformState = TransformState(scale = 1f, offsetX = Px(0f), offsetY = Px(999_999f)),
             viewportSize = viewportSize,
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
 
-        assertThat(kotlin.math.abs(constrained.offsetY - 1751.1811f)).isLessThan(0.01f)
-        assertThat(kotlin.math.abs((cumulativeHeightPx - constrained.offsetY) - 2000f)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs((constrained.offsetY - Px(1751.1811f)).value)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs((cumulativeHeightPx - constrained.offsetY.value) - 2000f)).isLessThan(0.01f)
     }
 
     /**
@@ -797,23 +798,23 @@ class ViewportManagerTest : BaseTest() {
         val viewportSize = IntSize(width = 2000, height = 1000)
         val crossExtentPx = viewportManager.computeCumulativeContentWidthPx(
             document,
-            CoordinateSystem.DEFAULT_DPI
-        )
+            Px.DEFAULT_DPI
+        ).value
 
         val constrained = viewportManager.constrainTransform(
             document = document,
-            transformState = TransformState(scale = 0.25f, offsetX = 999_999f, offsetY = 0f),
+            transformState = TransformState(scale = 0.25f, offsetX = Px(999_999f), offsetY = Px(0f)),
             viewportSize = viewportSize,
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
         val delegated = TransformState.segmentCenterOffset(
-            segmentStartPx = 0f,
-            segmentLengthPx = crossExtentPx,
-            viewportLengthPx = viewportSize.width.toFloat()
+            segmentStartPx = Px(0f),
+            segmentLengthPx = Px(crossExtentPx),
+            viewportLengthPx = Px(viewportSize.width.toFloat())
         )
 
-        assertThat(kotlin.math.abs(constrained.offsetX - delegated)).isLessThan(0.001f)
-        assertThat(kotlin.math.abs(constrained.offsetX - (-338.58267f))).isLessThan(0.01f)
+        assertThat(kotlin.math.abs((constrained.offsetX - delegated).value)).isLessThan(0.001f)
+        assertThat(kotlin.math.abs((constrained.offsetX - (Px(-338.58267f))).value)).isLessThan(0.01f)
     }
 
     // ==============================
@@ -826,12 +827,12 @@ class ViewportManagerTest : BaseTest() {
     @Test
     fun `computeCumulativeContentHeightPx returns A4 page height in pixels`() {
         val document = buildSinglePagePortraitA4Document()
-        val expectedHeightPx = CoordinateSystem.emuToPixel(10_692_000, CoordinateSystem.DEFAULT_DPI)
+        val expectedHeightPx = Emu(10_692_000).toPx(Px.DEFAULT_DPI).value
 
         val result = viewportManager.computeCumulativeContentHeightPx(
             document = document,
-            dpi = CoordinateSystem.DEFAULT_DPI
-        )
+            dpi = Px.DEFAULT_DPI
+        ).value
 
         val diff = kotlin.math.abs(result - expectedHeightPx)
         assertThat(diff).isLessThan(1f)
@@ -843,12 +844,12 @@ class ViewportManagerTest : BaseTest() {
     @Test
     fun `computeCumulativeContentHeightPx accumulates over multiple pages`() {
         val document = buildTwoPagePortraitA4Document()
-        val singlePageHeightPx = CoordinateSystem.emuToPixel(10_692_000, CoordinateSystem.DEFAULT_DPI)
+        val singlePageHeightPx = Emu(10_692_000).toPx(Px.DEFAULT_DPI).value
 
         val result = viewportManager.computeCumulativeContentHeightPx(
             document = document,
-            dpi = CoordinateSystem.DEFAULT_DPI
-        )
+            dpi = Px.DEFAULT_DPI
+        ).value
 
         val diff = kotlin.math.abs(result - (singlePageHeightPx * 2f + 9.448819f))
         assertThat(diff).isLessThan(1f)
@@ -867,8 +868,8 @@ class ViewportManagerTest : BaseTest() {
 
         val result = viewportManager.computeCumulativeContentHeightPx(
             document = emptyDocument,
-            dpi = CoordinateSystem.DEFAULT_DPI
-        )
+            dpi = Px.DEFAULT_DPI
+        ).value
 
         assertThat(result).isEqualTo(0f)
     }
@@ -884,12 +885,12 @@ class ViewportManagerTest : BaseTest() {
     @Test
     fun `computeFitBoxPx height returns first A4 page height in pixels`() {
         val document = buildSinglePagePortraitA4Document()
-        val expectedHeightPx = CoordinateSystem.emuToPixel(10_692_000, CoordinateSystem.DEFAULT_DPI)
+        val expectedHeightPx = Emu(10_692_000).toPx(Px.DEFAULT_DPI).value
 
         val result = viewportManager.computeFitBoxPx(
             document = document,
-            dpi = CoordinateSystem.DEFAULT_DPI
-        ).second
+            dpi = Px.DEFAULT_DPI
+        ).height.value
 
         assertThat(kotlin.math.abs(result - expectedHeightPx)).isLessThan(1f)
     }
@@ -901,16 +902,16 @@ class ViewportManagerTest : BaseTest() {
     @Test
     fun `computeFitBoxPx height is single page height not cumulative for multipage`() {
         val document = buildTwoPagePortraitA4Document()
-        val singlePageHeightPx = CoordinateSystem.emuToPixel(10_692_000, CoordinateSystem.DEFAULT_DPI)
+        val singlePageHeightPx = Emu(10_692_000).toPx(Px.DEFAULT_DPI).value
 
         val firstPage = viewportManager.computeFitBoxPx(
             document = document,
-            dpi = CoordinateSystem.DEFAULT_DPI
-        ).second
+            dpi = Px.DEFAULT_DPI
+        ).height.value
         val cumulative = viewportManager.computeCumulativeContentHeightPx(
             document = document,
-            dpi = CoordinateSystem.DEFAULT_DPI
-        )
+            dpi = Px.DEFAULT_DPI
+        ).value
 
         assertThat(kotlin.math.abs(firstPage - singlePageHeightPx)).isLessThan(1f)
         // 단일 첫 페이지 ≠ cumulative (멀티페이지에서 명시적 분리) — cumulative = 2 × 첫 페이지 + 간격 9.448819.
@@ -930,8 +931,8 @@ class ViewportManagerTest : BaseTest() {
 
         val result = viewportManager.computeFitBoxPx(
             document = emptyDocument,
-            dpi = CoordinateSystem.DEFAULT_DPI
-        ).second
+            dpi = Px.DEFAULT_DPI
+        ).height.value
 
         assertThat(result).isEqualTo(0f)
     }
@@ -957,17 +958,17 @@ class ViewportManagerTest : BaseTest() {
         val viewportSize = IntSize(width = 2000, height = 1200)
         val contentWidthPx = viewportManager.computeCumulativeContentWidthPx(
             document = document,
-            dpi = CoordinateSystem.DEFAULT_DPI
-        )
+            dpi = Px.DEFAULT_DPI
+        ).value
         val firstPageHeightPx = viewportManager.computeFitBoxPx(
             document = document,
-            dpi = CoordinateSystem.DEFAULT_DPI
-        ).second
+            dpi = Px.DEFAULT_DPI
+        ).height.value
 
         val initial = viewportManager.computeInitialTransform(
             document = document,
             viewportSize = viewportSize,
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
 
         // 가로 중앙 산식: offsetX = (contentW − viewportW)/2 (X 중앙 수렴 갈래).
@@ -976,17 +977,17 @@ class ViewportManagerTest : BaseTest() {
         val expectedOffsetY = (firstPageHeightPx - viewportSize.height.toFloat()) / 2f
         // fit-whole scale: 가로·세로 fit 중 binding axis. landscape A4 에서 세로 지배 < 1.0.
         val expectedScale = TransformState.computeFitScale(
-            viewportWidthPx = viewportSize.width.toFloat(),
-            viewportHeightPx = viewportSize.height.toFloat(),
-            fitWidthPx = contentWidthPx,
-            fitHeightPx = firstPageHeightPx
+            viewportWidthPx = Px(viewportSize.width.toFloat()),
+            viewportHeightPx = Px(viewportSize.height.toFloat()),
+            fitWidthPx = Px(contentWidthPx),
+            fitHeightPx = Px(firstPageHeightPx)
         )
         // landscape viewport 가 A4 portrait 폭보다 넓으므로 offsetX < 0.
-        assertThat(initial.offsetX).isLessThan(0f)
-        assertThat(kotlin.math.abs(initial.offsetX - expectedOffsetX)).isLessThan(0.01f)
+        assertThat(initial.offsetX.value).isLessThan(0f)
+        assertThat(kotlin.math.abs((initial.offsetX - Px(expectedOffsetX)).value)).isLessThan(0.01f)
         // 세로 중앙 → offsetY 양수.
-        assertThat(initial.offsetY).isGreaterThan(0f)
-        assertThat(kotlin.math.abs(initial.offsetY - expectedOffsetY)).isLessThan(0.01f)
+        assertThat(initial.offsetY.value).isGreaterThan(0f)
+        assertThat(kotlin.math.abs((initial.offsetY - Px(expectedOffsetY)).value)).isLessThan(0.01f)
         // fit-whole → scale < 1.0.
         assertThat(initial.scale).isLessThan(1.0f)
         assertThat(kotlin.math.abs(initial.scale - expectedScale)).isLessThan(0.0001f)
@@ -1003,7 +1004,7 @@ class ViewportManagerTest : BaseTest() {
         val initial = viewportManager.computeInitialTransform(
             document = document,
             viewportSize = viewportSize,
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
 
         assertThat(initial).isEqualTo(TransformState.IDENTITY)
@@ -1024,7 +1025,7 @@ class ViewportManagerTest : BaseTest() {
         val initial = viewportManager.computeInitialTransform(
             document = emptyDocument,
             viewportSize = viewportSize,
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
 
         assertThat(initial).isEqualTo(TransformState.IDENTITY)
@@ -1044,11 +1045,11 @@ class ViewportManagerTest : BaseTest() {
             val contentWidthPx = viewportManager.computeCumulativeContentWidthPx(
                 document = document,
                 dpi = dpi
-            )
+            ).value
             val firstPageHeightPx = viewportManager.computeFitBoxPx(
                 document = document,
                 dpi = dpi
-            ).second
+            ).height.value
             val initial = viewportManager.computeInitialTransform(
                 document = document,
                 viewportSize = viewportSize,
@@ -1059,13 +1060,13 @@ class ViewportManagerTest : BaseTest() {
             val expectedOffsetX = (contentWidthPx - viewportSize.width.toFloat()) / 2f
             val expectedOffsetY = (firstPageHeightPx - viewportSize.height.toFloat()) / 2f
             val expectedScale = TransformState.computeFitScale(
-                viewportWidthPx = viewportSize.width.toFloat(),
-                viewportHeightPx = viewportSize.height.toFloat(),
-                fitWidthPx = contentWidthPx,
-                fitHeightPx = firstPageHeightPx
+                viewportWidthPx = Px(viewportSize.width.toFloat()),
+                viewportHeightPx = Px(viewportSize.height.toFloat()),
+                fitWidthPx = Px(contentWidthPx),
+                fitHeightPx = Px(firstPageHeightPx)
             )
-            assertThat(kotlin.math.abs(initial.offsetX - expectedOffsetX)).isLessThan(0.01f)
-            assertThat(kotlin.math.abs(initial.offsetY - expectedOffsetY)).isLessThan(0.01f)
+            assertThat(kotlin.math.abs((initial.offsetX - Px(expectedOffsetX)).value)).isLessThan(0.01f)
+            assertThat(kotlin.math.abs((initial.offsetY - Px(expectedOffsetY)).value)).isLessThan(0.01f)
             assertThat(kotlin.math.abs(initial.scale - expectedScale)).isLessThan(0.0001f)
         }
     }
@@ -1088,35 +1089,35 @@ class ViewportManagerTest : BaseTest() {
         val viewportSize = IntSize(width = 800, height = 1200)
         val contentWidthPx = viewportManager.computeCumulativeContentWidthPx(
             document = document,
-            dpi = CoordinateSystem.DEFAULT_DPI
-        )
+            dpi = Px.DEFAULT_DPI
+        ).value
         val firstPageHeightPx = viewportManager.computeFitBoxPx(
             document = document,
-            dpi = CoordinateSystem.DEFAULT_DPI
-        ).second
+            dpi = Px.DEFAULT_DPI
+        ).height.value
 
         val initial = viewportManager.computeInitialTransform(
             document = document,
             viewportSize = viewportSize,
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
 
         // contentW > viewportW 전제 봉인.
         assertThat(contentWidthPx).isGreaterThan(viewportSize.width.toFloat())
         // 가로 중앙 산식: offsetX = (contentW − viewportW)/2 > 0 (X pan 밴드의 중점 — clamp 항등).
         val expectedOffsetX = (contentWidthPx - viewportSize.width.toFloat()) / 2f
-        assertThat(initial.offsetX).isGreaterThan(0f)
-        assertThat(kotlin.math.abs(initial.offsetX - expectedOffsetX)).isLessThan(0.01f)
+        assertThat(initial.offsetX.value).isGreaterThan(0f)
+        assertThat(kotlin.math.abs((initial.offsetX - Px(expectedOffsetX)).value)).isLessThan(0.01f)
         // 세로 중앙 산식: offsetY = (firstPageHeightPx − viewportH)/2 > 0.
         val expectedOffsetY = (firstPageHeightPx - viewportSize.height.toFloat()) / 2f
-        assertThat(initial.offsetY).isGreaterThan(0f)
-        assertThat(kotlin.math.abs(initial.offsetY - expectedOffsetY)).isLessThan(0.01f)
+        assertThat(initial.offsetY.value).isGreaterThan(0f)
+        assertThat(kotlin.math.abs((initial.offsetY - Px(expectedOffsetY)).value)).isLessThan(0.01f)
         // fit-whole scale < 1.0 (binding axis = 가로: narrow viewport 라 widthFit < heightFit).
         val expectedScale = TransformState.computeFitScale(
-            viewportWidthPx = viewportSize.width.toFloat(),
-            viewportHeightPx = viewportSize.height.toFloat(),
-            fitWidthPx = contentWidthPx,
-            fitHeightPx = firstPageHeightPx
+            viewportWidthPx = Px(viewportSize.width.toFloat()),
+            viewportHeightPx = Px(viewportSize.height.toFloat()),
+            fitWidthPx = Px(contentWidthPx),
+            fitHeightPx = Px(firstPageHeightPx)
         )
         assertThat(initial.scale).isLessThan(1.0f)
         assertThat(kotlin.math.abs(initial.scale - expectedScale)).isLessThan(0.0001f)
@@ -1138,13 +1139,13 @@ class ViewportManagerTest : BaseTest() {
         val document = buildSinglePagePortraitA4Document()
         val viewportSize = IntSize(width = 2000, height = 1200)
         // 사용자 zoom 제스처 후 상태 (scale 2.0 + 사용자 pan offset).
-        val userZoomedTransform = TransformState(scale = 2.0f, offsetX = 137f, offsetY = 251f)
+        val userZoomedTransform = TransformState(scale = 2.0f, offsetX = Px(137f), offsetY = Px(251f))
 
         // (a) 가드가 없으면: computeInitialTransform 이 fit-whole center 로 사용자 zoom 을 덮음.
         val recentered = viewportManager.computeInitialTransform(
             document = document,
             viewportSize = viewportSize,
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
         // fit-whole retarget → 사용자 zoom (2.0) 이 덮인다 (가드 필수성 봉인). landscape A4 에서
         // fit-whole 은 세로 지배라 < 1.0 이며 사용자 scale 2.0 과도 다르다.
@@ -1157,8 +1158,8 @@ class ViewportManagerTest : BaseTest() {
         val effectiveTransform = if (!userHasTransformed) recentered else userZoomedTransform
         assertThat(effectiveTransform).isEqualTo(userZoomedTransform)
         assertThat(effectiveTransform.scale).isEqualTo(2.0f)
-        assertThat(effectiveTransform.offsetX).isEqualTo(137f)
-        assertThat(effectiveTransform.offsetY).isEqualTo(251f)
+        assertThat(effectiveTransform.offsetX).isEqualTo(Px(137f))
+        assertThat(effectiveTransform.offsetY).isEqualTo(Px(251f))
     }
 
     /**
@@ -1186,8 +1187,8 @@ class ViewportManagerTest : BaseTest() {
         val userHasTransformed = false // 문서 전환 reset 직후 상태.
         val contentWidthPx = viewportManager.computeCumulativeContentWidthPx(
             switchedDocument,
-            CoordinateSystem.DEFAULT_DPI
-        )
+            Px.DEFAULT_DPI
+        ).value
         val centeredOnSwitch = if (
             viewportSize.width > 0 &&
             contentWidthPx > 0f &&
@@ -1196,7 +1197,7 @@ class ViewportManagerTest : BaseTest() {
             viewportManager.computeInitialTransform(
                 document = switchedDocument,
                 viewportSize = viewportSize,
-                dpi = CoordinateSystem.DEFAULT_DPI
+                dpi = Px.DEFAULT_DPI
             )
         } else {
             TransformState.IDENTITY
@@ -1206,7 +1207,7 @@ class ViewportManagerTest : BaseTest() {
         val centeredAgain = viewportManager.computeInitialTransform(
             document = switchedDocument,
             viewportSize = viewportSize,
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
         assertThat(centeredOnSwitch).isEqualTo(centeredAgain)
 
@@ -1214,14 +1215,14 @@ class ViewportManagerTest : BaseTest() {
         val centeredPrevious = viewportManager.computeInitialTransform(
             document = previousDocument,
             viewportSize = viewportSize,
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
         assertThat(centeredOnSwitch).isEqualTo(centeredPrevious)
         // center 1회 적용 결과는 IDENTITY 가 아님 (실제 fit-whole center 적용 봉인).
         assertThat(centeredOnSwitch).isNotEqualTo(TransformState.IDENTITY)
         // fit-whole retarget → scale < 1.0, 세로 중앙 → offsetY > 0 (양축 중앙 진입).
         assertThat(centeredOnSwitch.scale).isLessThan(1.0f)
-        assertThat(centeredOnSwitch.offsetY).isGreaterThan(0f)
+        assertThat(centeredOnSwitch.offsetY.value).isGreaterThan(0f)
     }
 
     // ==============================
@@ -1251,20 +1252,20 @@ class ViewportManagerTest : BaseTest() {
         val resultHalfScale = viewportManager.computePageJumpTransform(
             document = document,
             targetPageId = targetPageId,
-            currentTransform = TransformState(scale = 0.5f, offsetX = 0f, offsetY = 0f),
+            currentTransform = TransformState(scale = 0.5f, offsetX = Px(0f), offsetY = Px(0f)),
             viewportSize = viewportSize,
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
         val resultDoubleScale = viewportManager.computePageJumpTransform(
             document = document,
             targetPageId = targetPageId,
-            currentTransform = TransformState(scale = 2.0f, offsetX = 0f, offsetY = 0f),
+            currentTransform = TransformState(scale = 2.0f, offsetX = Px(0f), offsetY = Px(0f)),
             viewportSize = viewportSize,
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
 
-        assertThat(kotlin.math.abs(resultHalfScale.offsetY - expectedOffsetY)).isLessThan(0.01f)
-        assertThat(kotlin.math.abs(resultDoubleScale.offsetY - expectedOffsetY)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs((resultHalfScale.offsetY - Px(expectedOffsetY)).value)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs((resultDoubleScale.offsetY - Px(expectedOffsetY)).value)).isLessThan(0.01f)
         assertThat(resultHalfScale.scale).isEqualTo(0.5f)
         assertThat(resultDoubleScale.scale).isEqualTo(2.0f)
     }
@@ -1287,21 +1288,21 @@ class ViewportManagerTest : BaseTest() {
         val initial = viewportManager.computeInitialTransform(
             document = document,
             viewportSize = viewportSize,
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
         // 결과와 명백히 다른 출발점 — no-op 구현 차단(위 KDoc "판별력 확보").
-        val displacedStart = initial.copy(offsetY = initial.offsetY + 3000f)
+        val displacedStart = initial.copy(offsetY = initial.offsetY + Px(3000f))
         val jumped = viewportManager.computePageJumpTransform(
             document = document,
             targetPageId = firstPageId,
             currentTransform = displacedStart,
             viewportSize = viewportSize,
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
 
-        assertThat(kotlin.math.abs(jumped.offsetY - initial.offsetY)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs((jumped.offsetY - initial.offsetY).value)).isLessThan(0.01f)
         // 출발점과 실제로 달라졌는지 — 위 단언이 우연히 성립하는 경우를 배제한다.
-        assertThat(kotlin.math.abs(jumped.offsetY - displacedStart.offsetY)).isGreaterThan(1f)
+        assertThat(kotlin.math.abs((jumped.offsetY - displacedStart.offsetY).value)).isGreaterThan(1f)
     }
 
     /**
@@ -1324,16 +1325,16 @@ class ViewportManagerTest : BaseTest() {
         val jumped = viewportManager.computePageJumpTransform(
             document = document,
             targetPageId = targetPageId,
-            currentTransform = TransformState(scale = 2.0f, offsetX = startOffsetX, offsetY = 0f),
+            currentTransform = TransformState(scale = 2.0f, offsetX = Px(startOffsetX), offsetY = Px(0f)),
             viewportSize = viewportSize,
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
 
-        assertThat(kotlin.math.abs(jumped.offsetX - startOffsetX)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs((jumped.offsetX - Px(startOffsetX)).value)).isLessThan(0.01f)
         assertThat(jumped.scale).isEqualTo(2.0f)
         // 전제 — 이 fixture 가 실제로 세로 점프를 수행했다(offsetX 보존만 재는 vacuous 케이스 차단).
         //   1870.866 + 9.448819 + (1870.866 − 1000)/2 = 2315.748.
-        assertThat(kotlin.math.abs(jumped.offsetY - 2315.748f)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs((jumped.offsetY - Px(2315.748f)).value)).isLessThan(0.01f)
     }
 
     /**
@@ -1359,21 +1360,21 @@ class ViewportManagerTest : BaseTest() {
         val jumped = viewportManager.computePageJumpTransform(
             document = document,
             targetPageId = document.pages[2].id, // A5 세로(가장 좁은 page)
-            currentTransform = TransformState(scale = 2f, offsetX = startOffsetX, offsetY = 0f),
+            currentTransform = TransformState(scale = 2f, offsetX = Px(startOffsetX), offsetY = Px(0f)),
             viewportSize = viewportSize,
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
-        assertThat(kotlin.math.abs(jumped.offsetX - startOffsetX)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs((jumped.offsetX - Px(startOffsetX)).value)).isLessThan(0.01f)
 
         val broughtIntoView = viewportManager.computeBringIntoViewTransform(
             document = document,
             pageId = document.pages[0].id, // A4 세로(page1 과 원점 X 가 다른 page)
             rectPageLocal = bandPx(0f, 20f),
-            currentTransform = TransformState(scale = 2f, offsetX = startOffsetX, offsetY = 0f),
+            currentTransform = TransformState(scale = 2f, offsetX = Px(startOffsetX), offsetY = Px(0f)),
             viewportSize = viewportSize,
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
-        assertThat(kotlin.math.abs(broughtIntoView.offsetX - (-265.98425f))).isLessThan(0.01f)
+        assertThat(kotlin.math.abs((broughtIntoView.offsetX - (Px(-265.98425f))).value)).isLessThan(0.01f)
     }
 
     /**
@@ -1393,12 +1394,12 @@ class ViewportManagerTest : BaseTest() {
         val jumped = viewportManager.computePageJumpTransform(
             document = document,
             targetPageId = lastPageId,
-            currentTransform = TransformState(scale = 1.0f, offsetX = 0f, offsetY = 0f),
+            currentTransform = TransformState(scale = 1.0f, offsetX = Px(0f), offsetY = Px(0f)),
             viewportSize = viewportSize,
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
 
-        assertThat(kotlin.math.abs(jumped.offsetY - expectedOffsetY)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs((jumped.offsetY - Px(expectedOffsetY)).value)).isLessThan(0.01f)
         assertThat(jumped.scale).isEqualTo(1.0f)
     }
 
@@ -1417,12 +1418,12 @@ class ViewportManagerTest : BaseTest() {
         val jumped = viewportManager.computePageJumpTransform(
             document = document,
             targetPageId = middlePageId,
-            currentTransform = TransformState(scale = 0.25f, offsetX = 0f, offsetY = 0f),
+            currentTransform = TransformState(scale = 0.25f, offsetX = Px(0f), offsetY = Px(0f)),
             viewportSize = viewportSize,
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
 
-        assertThat(kotlin.math.abs(jumped.offsetY - expectedOffsetY)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs((jumped.offsetY - Px(expectedOffsetY)).value)).isLessThan(0.01f)
     }
 
     /**
@@ -1432,14 +1433,14 @@ class ViewportManagerTest : BaseTest() {
     fun `computePageJumpTransform returns currentTransform unchanged for unknown pageId`() {
         val document = buildThreePagePortraitA4Document()
         val unknownPageId = PageId.generate()
-        val currentTransform = TransformState(scale = 1.5f, offsetX = 20f, offsetY = 30f)
+        val currentTransform = TransformState(scale = 1.5f, offsetX = Px(20f), offsetY = Px(30f))
 
         val result = viewportManager.computePageJumpTransform(
             document = document,
             targetPageId = unknownPageId,
             currentTransform = currentTransform,
             viewportSize = IntSize(width = 2000, height = 1200),
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
 
         assertThat(result).isEqualTo(currentTransform)
@@ -1453,21 +1454,21 @@ class ViewportManagerTest : BaseTest() {
     fun `computePageJumpTransform returns currentTransform unchanged for degenerate viewport size`() {
         val document = buildThreePagePortraitA4Document()
         val targetPageId = document.pages[0].id
-        val currentTransform = TransformState(scale = 1.2f, offsetX = 5f, offsetY = 6f)
+        val currentTransform = TransformState(scale = 1.2f, offsetX = Px(5f), offsetY = Px(6f))
 
         val resultZeroWidth = viewportManager.computePageJumpTransform(
             document = document,
             targetPageId = targetPageId,
             currentTransform = currentTransform,
             viewportSize = IntSize(width = 0, height = 1200),
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
         val resultZeroHeight = viewportManager.computePageJumpTransform(
             document = document,
             targetPageId = targetPageId,
             currentTransform = currentTransform,
             viewportSize = IntSize(width = 2000, height = 0),
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
 
         assertThat(resultZeroWidth).isEqualTo(currentTransform)
@@ -1489,12 +1490,12 @@ class ViewportManagerTest : BaseTest() {
         val jumped = viewportManager.computePageJumpTransform(
             document = document,
             targetPageId = targetPageId,
-            currentTransform = TransformState(scale = 1.0f, offsetX = 0f, offsetY = 0f),
+            currentTransform = TransformState(scale = 1.0f, offsetX = Px(0f), offsetY = Px(0f)),
             viewportSize = viewportSize,
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
 
-        assertThat(kotlin.math.abs(jumped.offsetY - expectedOffsetY)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs((jumped.offsetY - Px(expectedOffsetY)).value)).isLessThan(0.01f)
     }
 
     /**
@@ -1510,25 +1511,25 @@ class ViewportManagerTest : BaseTest() {
         val viewportSize = IntSize(width = 2000, height = 2500)
         val crossExtentPx = viewportManager.computeCumulativeContentWidthPx(
             document = document,
-            dpi = CoordinateSystem.DEFAULT_DPI
-        )
+            dpi = Px.DEFAULT_DPI
+        ).value
         val expected = TransformState.segmentCenterOffset(
-            segmentStartPx = 0f,
-            segmentLengthPx = crossExtentPx,
-            viewportLengthPx = viewportSize.width.toFloat()
+            segmentStartPx = Px(0f),
+            segmentLengthPx = Px(crossExtentPx),
+            viewportLengthPx = Px(viewportSize.width.toFloat())
         )
 
         val constrained = viewportManager.constrainTransform(
             document = document,
-            transformState = TransformState(scale = 1.0f, offsetX = 999_999f, offsetY = 0f),
+            transformState = TransformState(scale = 1.0f, offsetX = Px(999_999f), offsetY = Px(0f)),
             viewportSize = viewportSize,
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
 
-        assertThat(kotlin.math.abs(constrained.offsetX - expected)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs((constrained.offsetX - expected).value)).isLessThan(0.01f)
         // 독립 손계산 리터럴 — expected 가 segmentCenterOffset 오구현과 함께 이동해도
         // 이 단언은 계속 실측한다.
-        assertThat(kotlin.math.abs(constrained.offsetX - (-338.58267f))).isLessThan(0.01f)
+        assertThat(kotlin.math.abs((constrained.offsetX - (Px(-338.58267f))).value)).isLessThan(0.01f)
     }
 
     // ==============================
@@ -1537,7 +1538,7 @@ class ViewportManagerTest : BaseTest() {
     //
     // 3페이지 fixture(page 1870.866px @dpi160, 페이지 사이 간격 54,000 / 5,715 = 9.448819px, page top 0 / 1880.315 /
     // 3760.630, cumulative 3 × 1870.866 + 2 × 9.448819 = 5631.496px)를 재사용하고, `RectEMU`
-    // 밴드는 page-local pixel 정수 입력을 `CoordinateSystem.pixelToEMU` 로 환산해 구성한다(dpi160
+    // 밴드는 page-local pixel 정수 입력을 `Px.toEmu` 로 환산해 구성한다(dpi160
     // exact — 정수 px 입력은 truncation 없이 EMU 로 왕복). 세로 기대값은 전부 정렬 산식
     // (`bandTop − p + Py·(1−s)/s` / `bandBottom + p − Py·(1+s)/s`)을 손으로 유도한 리터럴이며,
     // 검증 대상 함수를 재호출해 기대값을 만들지 않는다. 주축 clamp 밴드는 [−Py, C − Py]
@@ -1550,25 +1551,25 @@ class ViewportManagerTest : BaseTest() {
      * 성분을 단언하지 않는 leg 는 세로 결과만 본다.
      */
     private fun bandPx(topPx: Float, bottomPx: Float): RectEMU {
-        val dpi = CoordinateSystem.DEFAULT_DPI
+        val dpi = Px.DEFAULT_DPI
         return RectEMU(
-            left = 0L,
-            top = CoordinateSystem.pixelToEMU(topPx, dpi),
-            right = 0L,
-            bottom = CoordinateSystem.pixelToEMU(bottomPx, dpi)
+            left = Emu(0L),
+            top = Px(topPx).toEmu(dpi),
+            right = Emu(0L),
+            bottom = Px(bottomPx).toEmu(dpi)
         )
     }
 
     /**
-     * [bandPx] 는 [CoordinateSystem.pixelToEMU] 로 밴드를 만들고 [computeBringIntoViewTransform]
-     * 내부는 [CoordinateSystem.emuToPixel] 로 되돌리므로, 두 변환의 EMU↔px 계수가 서로 어긋나도
+     * [bandPx] 는 [Px.toEmu] 로 밴드를 만들고 [computeBringIntoViewTransform]
+     * 내부는 [Emu.toPx] 로 되돌리므로, 두 변환의 EMU↔px 계수가 서로 어긋나도
      * 밴드 성분에서 상쇄돼 아래 추종 리터럴만으로는 드러나지 않는다. 이 단언이 그 상쇄 경로와
      * 독립적으로 계수를 봉인한다 — 손으로 유도한 EMU 리터럴(20px × 914400/160 = 114300)을
-     * [CoordinateSystem.emuToPixel] 에 직접 넣어 20f 로 돌아옴을 확인한다.
+     * [Emu.toPx] 에 직접 넣어 20f 로 돌아옴을 확인한다.
      */
     @Test
     fun `EMU-px round-trip coefficient used by bandPx is pinned to a hand-derived literal`() {
-        val roundTripped = CoordinateSystem.emuToPixel(114300L, CoordinateSystem.DEFAULT_DPI)
+        val roundTripped = Emu(114300L).toPx(Px.DEFAULT_DPI).value
 
         assertThat(kotlin.math.abs(roundTripped - 20f)).isLessThan(0.01f)
     }
@@ -1587,12 +1588,12 @@ class ViewportManagerTest : BaseTest() {
             document = document,
             pageId = document.pages[1].id,
             rectPageLocal = band,
-            currentTransform = TransformState(scale = 1f, offsetX = 0f, offsetY = 0f),
+            currentTransform = TransformState(scale = 1f, offsetX = Px(0f), offsetY = Px(0f)),
             viewportSize = viewportSize,
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
 
-        assertThat(kotlin.math.abs(result.offsetY - 940.315f)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs((result.offsetY - Px(940.315f)).value)).isLessThan(0.01f)
         assertThat(result.scale).isEqualTo(1f)
     }
 
@@ -1609,12 +1610,12 @@ class ViewportManagerTest : BaseTest() {
             document = document,
             pageId = document.pages[1].id,
             rectPageLocal = band,
-            currentTransform = TransformState(scale = 2f, offsetX = 0f, offsetY = 0f),
+            currentTransform = TransformState(scale = 2f, offsetX = Px(0f), offsetY = Px(0f)),
             viewportSize = viewportSize,
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
 
-        assertThat(kotlin.math.abs(result.offsetY - 1170.315f)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs((result.offsetY - Px(1170.315f)).value)).isLessThan(0.01f)
         assertThat(result.scale).isEqualTo(2f)
     }
 
@@ -1632,12 +1633,12 @@ class ViewportManagerTest : BaseTest() {
             document = document,
             pageId = document.pages[2].id,
             rectPageLocal = band,
-            currentTransform = TransformState(scale = 0.5f, offsetX = 0f, offsetY = 0f),
+            currentTransform = TransformState(scale = 0.5f, offsetX = Px(0f), offsetY = Px(0f)),
             viewportSize = viewportSize,
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
 
-        assertThat(kotlin.math.abs(result.offsetY - 2360.630f)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs((result.offsetY - Px(2360.630f)).value)).isLessThan(0.01f)
     }
 
     /**
@@ -1662,7 +1663,7 @@ class ViewportManagerTest : BaseTest() {
         val document = buildThreePagePortraitA4Document()
         val viewportSize = IntSize(width = 2000, height = 1000)
         val band = bandPx(0f, 20f)
-        val currentTransform = TransformState(scale = 0.5f, offsetX = 0f, offsetY = 500f)
+        val currentTransform = TransformState(scale = 0.5f, offsetX = Px(0f), offsetY = Px(500f))
 
         val result = viewportManager.computeBringIntoViewTransform(
             document = document,
@@ -1670,13 +1671,13 @@ class ViewportManagerTest : BaseTest() {
             rectPageLocal = band,
             currentTransform = currentTransform,
             viewportSize = viewportSize,
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
 
         // (α) clamp 경유 값 — 교차축 중앙 수렴. clamp 미경유 오구현은 raw 0 을 그대로 반환해 RED.
-        assertThat(kotlin.math.abs(result.offsetX - (-338.58267f))).isLessThan(0.01f)
+        assertThat(kotlin.math.abs((result.offsetX - (Px(-338.58267f))).value)).isLessThan(0.01f)
         // 세로는 여백 반영 정렬값이 주축 밴드 안이라 그대로 남는다.
-        assertThat(kotlin.math.abs(result.offsetY - 420f)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs((result.offsetY - Px(420f)).value)).isLessThan(0.01f)
         // (β) 여백 경유 — 대조군(무여백)에서는 currentTransform 이 그대로 반환돼 이 단언이 RED.
         assertThat(result).isNotSameInstanceAs(currentTransform)
     }
@@ -1691,14 +1692,14 @@ class ViewportManagerTest : BaseTest() {
     fun `computeBringIntoViewTransform returns same instance when rect is inside padded band on both axes`() {
         val document = buildThreePagePortraitA4Document()
         val viewportSize = IntSize(width = 2000, height = 1000)
-        val dpi = CoordinateSystem.DEFAULT_DPI
+        val dpi = Px.DEFAULT_DPI
         val rect = RectEMU(
-            left = CoordinateSystem.pixelToEMU(100f, dpi),
-            top = CoordinateSystem.pixelToEMU(300f, dpi),
-            right = CoordinateSystem.pixelToEMU(120f, dpi),
-            bottom = CoordinateSystem.pixelToEMU(320f, dpi)
+            left = Px(100f).toEmu(dpi),
+            top = Px(300f).toEmu(dpi),
+            right = Px(120f).toEmu(dpi),
+            bottom = Px(320f).toEmu(dpi)
         )
-        val currentTransform = TransformState(scale = 1f, offsetX = 0f, offsetY = 0f)
+        val currentTransform = TransformState(scale = 1f, offsetX = Px(0f), offsetY = Px(0f))
 
         val result = viewportManager.computeBringIntoViewTransform(
             document = document,
@@ -1725,12 +1726,12 @@ class ViewportManagerTest : BaseTest() {
             document = document,
             pageId = document.pages[1].id,
             rectPageLocal = band,
-            currentTransform = TransformState(scale = 1f, offsetX = 0f, offsetY = 3000f),
+            currentTransform = TransformState(scale = 1f, offsetX = Px(0f), offsetY = Px(3000f)),
             viewportSize = viewportSize,
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
 
-        assertThat(kotlin.math.abs(result.offsetY - 1840.315f)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs((result.offsetY - Px(1840.315f)).value)).isLessThan(0.01f)
     }
 
     /**
@@ -1747,23 +1748,23 @@ class ViewportManagerTest : BaseTest() {
             document = document,
             pageId = document.pages[1].id,
             rectPageLocal = band,
-            currentTransform = TransformState(scale = 1f, offsetX = 0f, offsetY = 3000f),
+            currentTransform = TransformState(scale = 1f, offsetX = Px(0f), offsetY = Px(3000f)),
             viewportSize = viewportSize,
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
         val fromStart5000 = viewportManager.computeBringIntoViewTransform(
             document = document,
             pageId = document.pages[1].id,
             rectPageLocal = band,
-            currentTransform = TransformState(scale = 1f, offsetX = 0f, offsetY = 5000f),
+            currentTransform = TransformState(scale = 1f, offsetX = Px(0f), offsetY = Px(5000f)),
             viewportSize = viewportSize,
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
 
-        assertThat(kotlin.math.abs(fromStart3000.offsetY - 1840.315f)).isLessThan(0.01f)
-        assertThat(kotlin.math.abs(fromStart5000.offsetY - 1840.315f)).isLessThan(0.01f)
-        assertThat(kotlin.math.abs(fromStart3000.offsetY - 3000f)).isGreaterThan(1f)
-        assertThat(kotlin.math.abs(fromStart5000.offsetY - 5000f)).isGreaterThan(1f)
+        assertThat(kotlin.math.abs((fromStart3000.offsetY - Px(1840.315f)).value)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs((fromStart5000.offsetY - Px(1840.315f)).value)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs((fromStart3000.offsetY - Px(3000f)).value)).isGreaterThan(1f)
+        assertThat(kotlin.math.abs((fromStart5000.offsetY - Px(5000f)).value)).isGreaterThan(1f)
     }
 
     /**
@@ -1783,12 +1784,12 @@ class ViewportManagerTest : BaseTest() {
             document = document,
             pageId = document.pages[1].id,
             rectPageLocal = band,
-            currentTransform = TransformState(scale = 4f, offsetX = 0f, offsetY = 1520f),
+            currentTransform = TransformState(scale = 4f, offsetX = Px(0f), offsetY = Px(1520f)),
             viewportSize = viewportSize,
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
 
-        assertThat(kotlin.math.abs(result.offsetY - 1495.315f)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs((result.offsetY - Px(1495.315f)).value)).isLessThan(0.01f)
     }
 
     /**
@@ -1798,7 +1799,7 @@ class ViewportManagerTest : BaseTest() {
     fun `computeBringIntoViewTransform returns same instance for unknown pageId`() {
         val document = buildThreePagePortraitA4Document()
         val unknownPageId = PageId.generate()
-        val currentTransform = TransformState(scale = 1.5f, offsetX = 20f, offsetY = 30f)
+        val currentTransform = TransformState(scale = 1.5f, offsetX = Px(20f), offsetY = Px(30f))
 
         val result = viewportManager.computeBringIntoViewTransform(
             document = document,
@@ -1806,7 +1807,7 @@ class ViewportManagerTest : BaseTest() {
             rectPageLocal = bandPx(0f, 20f),
             currentTransform = currentTransform,
             viewportSize = IntSize(width = 2000, height = 1000),
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
 
         assertThat(result).isSameInstanceAs(currentTransform)
@@ -1820,7 +1821,7 @@ class ViewportManagerTest : BaseTest() {
     fun `computeBringIntoViewTransform returns same instance for degenerate viewport size`() {
         val document = buildThreePagePortraitA4Document()
         val targetPageId = document.pages[0].id
-        val currentTransform = TransformState(scale = 1.2f, offsetX = 5f, offsetY = 6f)
+        val currentTransform = TransformState(scale = 1.2f, offsetX = Px(5f), offsetY = Px(6f))
         val band = bandPx(0f, 20f)
 
         val resultZeroWidth = viewportManager.computeBringIntoViewTransform(
@@ -1829,7 +1830,7 @@ class ViewportManagerTest : BaseTest() {
             rectPageLocal = band,
             currentTransform = currentTransform,
             viewportSize = IntSize(width = 0, height = 1000),
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
         val resultZeroHeight = viewportManager.computeBringIntoViewTransform(
             document = document,
@@ -1837,7 +1838,7 @@ class ViewportManagerTest : BaseTest() {
             rectPageLocal = band,
             currentTransform = currentTransform,
             viewportSize = IntSize(width = 2000, height = 0),
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
 
         assertThat(resultZeroWidth).isSameInstanceAs(currentTransform)
@@ -1866,14 +1867,14 @@ class ViewportManagerTest : BaseTest() {
             document = document,
             pageId = document.pages[1].id,
             rectPageLocal = band,
-            currentTransform = TransformState(scale = 2f, offsetX = startOffsetX, offsetY = 0f),
+            currentTransform = TransformState(scale = 2f, offsetX = Px(startOffsetX), offsetY = Px(0f)),
             viewportSize = viewportSize,
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
 
-        assertThat(kotlin.math.abs(result.offsetX - (-540f))).isLessThan(0.01f)
+        assertThat(kotlin.math.abs((result.offsetX - (Px(-540f))).value)).isLessThan(0.01f)
         assertThat(result.scale).isEqualTo(2f)
-        assertThat(kotlin.math.abs(result.offsetY - 1170.315f)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs((result.offsetY - Px(1170.315f)).value)).isLessThan(0.01f)
     }
 
     /**
@@ -1888,51 +1889,51 @@ class ViewportManagerTest : BaseTest() {
     fun `computeBringIntoViewTransform stays clamp free across legal starts and eviction directions`() {
         val document = buildThreePagePortraitA4Document()
         val viewportSize = IntSize(width = 2000, height = 1000)
-        val scale1 = TransformState(scale = 1f, offsetX = 0f, offsetY = 0f)
+        val scale1 = TransformState(scale = 1f, offsetX = Px(0f), offsetY = Px(0f))
 
         // (a) start=200(near-min), 위 이탈 — page0 [150,170] → inset [240,1160] → raw 110.
         val resultA = viewportManager.computeBringIntoViewTransform(
             document, document.pages[0].id, bandPx(150f, 170f),
-            scale1.copy(offsetY = 200f), viewportSize, CoordinateSystem.DEFAULT_DPI
+            scale1.copy(offsetY = Px(200f)), viewportSize, Px.DEFAULT_DPI
         )
-        assertThat(kotlin.math.abs(resultA.offsetY - 110f)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs((resultA.offsetY - Px(110f)).value)).isLessThan(0.01f)
 
         // (b) start=200(near-min), 아래 이탈 — page0 [1400,1420] → raw 460.
         val resultB = viewportManager.computeBringIntoViewTransform(
             document, document.pages[0].id, bandPx(1400f, 1420f),
-            scale1.copy(offsetY = 200f), viewportSize, CoordinateSystem.DEFAULT_DPI
+            scale1.copy(offsetY = Px(200f)), viewportSize, Px.DEFAULT_DPI
         )
-        assertThat(kotlin.math.abs(resultB.offsetY - 460f)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs((resultB.offsetY - Px(460f)).value)).isLessThan(0.01f)
 
         // (c) start=2315.748(중간 — 가운데 page 점프값, 페이지 사이 간격 반영), 위 이탈 — page1 [0,20]
         //     (content top 1880.315) → raw 1880.315 − 40 = 1840.315.
         val resultC = viewportManager.computeBringIntoViewTransform(
             document, document.pages[1].id, bandPx(0f, 20f),
-            scale1.copy(offsetY = 2315.748f), viewportSize, CoordinateSystem.DEFAULT_DPI
+            scale1.copy(offsetY = Px(2315.748f)), viewportSize, Px.DEFAULT_DPI
         )
-        assertThat(kotlin.math.abs(resultC.offsetY - 1840.315f)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs((resultC.offsetY - Px(1840.315f)).value)).isLessThan(0.01f)
 
         // (d) start=2315.748(중간), 아래 이탈 — page2 [0,20](content top 3760.630) → raw 3780.630 + 40 − 1000 = 2820.630.
         val resultD = viewportManager.computeBringIntoViewTransform(
             document, document.pages[2].id, bandPx(0f, 20f),
-            scale1.copy(offsetY = 2315.748f), viewportSize, CoordinateSystem.DEFAULT_DPI
+            scale1.copy(offsetY = Px(2315.748f)), viewportSize, Px.DEFAULT_DPI
         )
-        assertThat(kotlin.math.abs(resultD.offsetY - 2820.630f)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs((resultD.offsetY - Px(2820.630f)).value)).isLessThan(0.01f)
 
         // (e) start=4400(near-max), 위 이탈 — page2 [0,20] → raw 3760.630 − 40 = 3720.630.
         val resultE = viewportManager.computeBringIntoViewTransform(
             document, document.pages[2].id, bandPx(0f, 20f),
-            scale1.copy(offsetY = 4400f), viewportSize, CoordinateSystem.DEFAULT_DPI
+            scale1.copy(offsetY = Px(4400f)), viewportSize, Px.DEFAULT_DPI
         )
-        assertThat(kotlin.math.abs(resultE.offsetY - 3720.630f)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs((resultE.offsetY - Px(3720.630f)).value)).isLessThan(0.01f)
 
         // (f) start=4400(near-max), 아래 이탈 — page2 [1700,1718] → raw 3760.630 + 1718 + 40 − 1000 = 4518.630
         //     (주축 상한 5131.496 아래 — clamp 미개입).
         val resultF = viewportManager.computeBringIntoViewTransform(
             document, document.pages[2].id, bandPx(1700f, 1718f),
-            scale1.copy(offsetY = 4400f), viewportSize, CoordinateSystem.DEFAULT_DPI
+            scale1.copy(offsetY = Px(4400f)), viewportSize, Px.DEFAULT_DPI
         )
-        assertThat(kotlin.math.abs(resultF.offsetY - 4518.630f)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs((resultF.offsetY - Px(4518.630f)).value)).isLessThan(0.01f)
     }
 
     /**
@@ -1947,21 +1948,21 @@ class ViewportManagerTest : BaseTest() {
     fun `computeBringIntoViewTransform keeps padding at document edges because main axis band contains the alignment`() {
         val document = buildThreePagePortraitA4Document()
         val viewportSize = IntSize(width = 2000, height = 1000)
-        val scale1 = TransformState(scale = 1f, offsetX = 0f, offsetY = 0f)
+        val scale1 = TransformState(scale = 1f, offsetX = Px(0f), offsetY = Px(0f))
 
         // (a) start=200, 위 이탈, page0 [0,20] — 정렬 −40 (주축 밴드 안).
         val resultA = viewportManager.computeBringIntoViewTransform(
             document, document.pages[0].id, bandPx(0f, 20f),
-            scale1.copy(offsetY = 200f), viewportSize, CoordinateSystem.DEFAULT_DPI
+            scale1.copy(offsetY = Px(200f)), viewportSize, Px.DEFAULT_DPI
         )
-        assertThat(kotlin.math.abs(resultA.offsetY - (-40f))).isLessThan(0.01f)
+        assertThat(kotlin.math.abs((resultA.offsetY - (Px(-40f))).value)).isLessThan(0.01f)
 
         // (b) start=4400, 아래 이탈, page2 [1850,1868] — 정렬 4668.630 (주축 밴드 안).
         val resultB = viewportManager.computeBringIntoViewTransform(
             document, document.pages[2].id, bandPx(1850f, 1868f),
-            scale1.copy(offsetY = 4400f), viewportSize, CoordinateSystem.DEFAULT_DPI
+            scale1.copy(offsetY = Px(4400f)), viewportSize, Px.DEFAULT_DPI
         )
-        assertThat(kotlin.math.abs(resultB.offsetY - 4668.630f)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs((resultB.offsetY - Px(4668.630f)).value)).isLessThan(0.01f)
     }
 
     /**
@@ -1977,9 +1978,9 @@ class ViewportManagerTest : BaseTest() {
         val lastPage = document.pages[2]
         val pageHeightEmu = lastPage.pageSettings.pageSize.heightEmu
         val band = RectEMU(
-            left = 0L,
-            top = CoordinateSystem.pixelToEMU(1850f, CoordinateSystem.DEFAULT_DPI),
-            right = 0L,
+            left = Emu(0L),
+            top = Px(1850f).toEmu(Px.DEFAULT_DPI),
+            right = Emu(0L),
             bottom = pageHeightEmu
         )
 
@@ -1987,12 +1988,12 @@ class ViewportManagerTest : BaseTest() {
             document = document,
             pageId = lastPage.id,
             rectPageLocal = band,
-            currentTransform = TransformState(scale = 1f, offsetX = 0f, offsetY = 0f),
+            currentTransform = TransformState(scale = 1f, offsetX = Px(0f), offsetY = Px(0f)),
             viewportSize = viewportSize,
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
 
-        assertThat(kotlin.math.abs(result.offsetY - 4671.496f)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs((result.offsetY - Px(4671.496f)).value)).isLessThan(0.01f)
     }
 
     /**
@@ -2014,12 +2015,12 @@ class ViewportManagerTest : BaseTest() {
 
         val base = viewportManager.constrainTransform(
             document = document,
-            transformState = TransformState(scale = 0.25f, offsetX = 0f, offsetY = 0f),
+            transformState = TransformState(scale = 0.25f, offsetX = Px(0f), offsetY = Px(0f)),
             viewportSize = viewportSize,
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
-        assertThat(base.offsetY).isEqualTo(0f)
-        assertThat(kotlin.math.abs(base.offsetX - (-338.58267f))).isLessThan(0.01f)
+        assertThat(base.offsetY).isEqualTo(Px(0f))
+        assertThat(kotlin.math.abs((base.offsetX - (Px(-338.58267f))).value)).isLessThan(0.01f)
 
         val result = viewportManager.computeBringIntoViewTransform(
             document = document,
@@ -2027,23 +2028,23 @@ class ViewportManagerTest : BaseTest() {
             rectPageLocal = bandPx(0f, 20f),
             currentTransform = base,
             viewportSize = viewportSize,
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
         assertThat(result).isSameInstanceAs(base)
 
         // 술어가 두 축 모두 "안" 임을 직접 확인 — 무동작의 근거가 가시성임을 봉인.
-        val (alignX, alignY) = base.bringRectIntoViewOffset(
-            rectLeftPx = 0f,
-            rectTopPx = 0f,
-            rectRightPx = 0f,
-            rectBottomPx = 20f,
-            viewportWidthPx = 2000f,
-            viewportHeightPx = 1000f,
-            transformOriginX = 1000f,
-            transformOriginY = 500f
+        val follow = base.bringRectIntoViewOffset(
+            rectLeftPx = Px(0f),
+            rectTopPx = Px(0f),
+            rectRightPx = Px(0f),
+            rectBottomPx = Px(20f),
+            viewportWidthPx = Px(2000f),
+            viewportHeightPx = Px(1000f),
+            transformOriginX = Px(1000f),
+            transformOriginY = Px(500f)
         )
-        assertThat(alignX).isNull()
-        assertThat(alignY).isNull()
+        assertThat(follow.movesX).isFalse()
+        assertThat(follow.movesY).isFalse()
     }
 
     /**
@@ -2064,13 +2065,13 @@ class ViewportManagerTest : BaseTest() {
             document = document,
             pageId = document.pages[0].id,
             rectPageLocal = bandPx(0f, 20f),
-            currentTransform = TransformState(scale = 1f, offsetX = 0f, offsetY = 500f),
+            currentTransform = TransformState(scale = 1f, offsetX = Px(0f), offsetY = Px(500f)),
             viewportSize = viewportSize,
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
 
-        assertThat(kotlin.math.abs(result.offsetY - (-120f))).isLessThan(0.01f)
-        assertThat(kotlin.math.abs(result.offsetX - (-338.58267f))).isLessThan(0.01f)
+        assertThat(kotlin.math.abs((result.offsetY - (Px(-120f))).value)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs((result.offsetX - (Px(-338.58267f))).value)).isLessThan(0.01f)
     }
 
     /**
@@ -2090,12 +2091,12 @@ class ViewportManagerTest : BaseTest() {
             document = document,
             pageId = document.pages[1].id,
             rectPageLocal = bandPx(0f, 20f),
-            currentTransform = TransformState(scale = 0.5f, offsetX = 0f, offsetY = 10000f),
+            currentTransform = TransformState(scale = 0.5f, offsetX = Px(0f), offsetY = Px(10000f)),
             viewportSize = viewportSize,
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
 
-        assertThat(kotlin.math.abs(result.offsetY - expectedOffsetY)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs((result.offsetY - Px(expectedOffsetY)).value)).isLessThan(0.01f)
     }
 
     /**
@@ -2110,7 +2111,7 @@ class ViewportManagerTest : BaseTest() {
     @Test
     fun `getPageViewports pageOriginContentPx matches pageOriginContentPx SSoT when all pages fully visible`() {
         val document = buildThreePagePortraitA4Document()
-        val dpi = CoordinateSystem.DEFAULT_DPI
+        val dpi = Px.DEFAULT_DPI
         val viewportSize = IntSize(width = 2000, height = 6000)
 
         val viewportPages = viewportManager.getPageViewports(
@@ -2135,7 +2136,7 @@ class ViewportManagerTest : BaseTest() {
     @Test
     fun `getPageViewports pageOriginContentPx matches pageOriginContentPx SSoT under partial visibility`() {
         val document = buildThreePagePortraitA4Document()
-        val dpi = CoordinateSystem.DEFAULT_DPI
+        val dpi = Px.DEFAULT_DPI
         val viewportSize = IntSize(width = 2000, height = 1000)
 
         val viewportPages = viewportManager.getPageViewports(
@@ -2162,7 +2163,7 @@ class ViewportManagerTest : BaseTest() {
     @Test
     fun `getPageViewports pageOriginContentPx matches pageOriginContentPx SSoT for heterogeneous widths`() {
         val document = buildHeterogeneousWidthThreePageDocument()
-        val dpi = CoordinateSystem.DEFAULT_DPI
+        val dpi = Px.DEFAULT_DPI
         val viewportSize = IntSize(width = 4000, height = 8000)
 
         val viewportPages = viewportManager.getPageViewports(
@@ -2173,9 +2174,9 @@ class ViewportManagerTest : BaseTest() {
         )
 
         assertThat(viewportPages).hasSize(3)
-        assertThat(viewportPages[0].pageOriginContentPx.x).isWithin(1e-3f).of(274.01575f)
-        assertThat(viewportPages[1].pageOriginContentPx.x).isWithin(1e-3f).of(0f)
-        assertThat(viewportPages[2].pageOriginContentPx.x).isWithin(1e-3f).of(469.29132f)
+        assertThat(viewportPages[0].pageOriginContentPx.x.value).isWithin(1e-3f).of(274.01575f)
+        assertThat(viewportPages[1].pageOriginContentPx.x.value).isWithin(1e-3f).of(0f)
+        assertThat(viewportPages[2].pageOriginContentPx.x.value).isWithin(1e-3f).of(469.29132f)
         viewportPages.forEach { viewportPage ->
             val expected = viewportManager.pageOriginContentPx(document, viewportPage.page.id, dpi)
             assertThat(expected).isNotNull()
@@ -2205,7 +2206,7 @@ class ViewportManagerTest : BaseTest() {
         pivot: Float,
         scale: Float
     ): Float {
-        val contentPixel = CoordinateSystem.emuToPixel(emu, dpi)
+        val contentPixel = Emu(emu).toPx(dpi).value
         return (contentPixel - offset) * scale + pivot * (1f - scale)
     }
 
@@ -2213,7 +2214,7 @@ class ViewportManagerTest : BaseTest() {
     fun `screenPixelToPageLocalEMU recovers page-local EMU across scale with center pivot supply`() {
         // T10 — Px/Py 공급 하에 hit-test inverse 가 scale 전반 정확한 page-local EMU 산출 (R1).
         val document = buildSinglePagePortraitA4Document()
-        val dpi = CoordinateSystem.DEFAULT_DPI // 160f
+        val dpi = Px.DEFAULT_DPI // 160f
         val firstPageId = document.pages.first().id
 
         // viewport 2330x1494 → Px=1165, Py=747. fit-whole 진입 offset (실기기 근사).
@@ -2229,27 +2230,27 @@ class ViewportManagerTest : BaseTest() {
         val targetEmuY = 4_000_000L
 
         for (scale in floatArrayOf(0.25f, 0.42f, 0.5f, 1.0f, 2.0f)) {
-            val state = TransformState(scale = scale, offsetX = offsetX, offsetY = offsetY)
+            val state = TransformState(scale = scale, offsetX = Px(offsetX), offsetY = Px(offsetY))
             val screenX = forwardScreen(targetEmuX, dpi, offsetX, px, scale)
             val screenY = forwardScreen(targetEmuY, dpi, offsetY, py, scale)
 
             val hit = viewportManager.screenPixelToPageLocalEMU(
                 document = document,
-                screenX = screenX,
-                screenY = screenY,
+                screenX = Px(screenX),
+                screenY = Px(screenY),
                 dpi = dpi,
                 transformStateProvider = { state },
-                transformOriginScreenXProvider = { px },
-                transformOriginScreenYProvider = { py }
+                transformOriginScreenXProvider = { Px(px) },
+                transformOriginScreenYProvider = { Px(py) }
             )
 
             assertThat(hit).isNotNull()
             assertThat(hit!!.pageId).isEqualTo(firstPageId)
-            // pixelToEMU 버림 + Float round-trip 허용 오차. 저배율 (1/scale 확대) 에서 오차가
+            // Px.toEmu 버림 + Float round-trip 허용 오차. 저배율 (1/scale 확대) 에서 오차가
             // 가장 커지므로 scale 의존 tolerance 로 가드 (1px ≈ 5715 EMU @160dpi).
             val tolEmu = (6000f / scale).toLong()
-            assertThat(kotlin.math.abs(hit.point.x - targetEmuX)).isAtMost(tolEmu)
-            assertThat(kotlin.math.abs(hit.point.y - targetEmuY)).isAtMost(tolEmu)
+            assertThat(kotlin.math.abs((hit.point.x - Emu(targetEmuX)).value)).isAtMost(tolEmu)
+            assertThat(kotlin.math.abs((hit.point.y - Emu(targetEmuY)).value)).isAtMost(tolEmu)
         }
     }
 
@@ -2258,13 +2259,13 @@ class ViewportManagerTest : BaseTest() {
         // T10 negative oracle — pivot (Px/Py) 을 공급하지 않으면 (0 공급) 동일 화면 입력이
         // scale ≠ 1.0 에서 다른 page-local EMU 를 산출함을 단정 (pivot 항이 inverse 에 실재).
         val document = buildSinglePagePortraitA4Document()
-        val dpi = CoordinateSystem.DEFAULT_DPI
+        val dpi = Px.DEFAULT_DPI
         val px = 1165f
         val py = 747f
         val offsetX = -7.52f
         val offsetY = 890.01f
         val scale = 0.42f
-        val state = TransformState(scale = scale, offsetX = offsetX, offsetY = offsetY)
+        val state = TransformState(scale = scale, offsetX = Px(offsetX), offsetY = Px(offsetY))
 
         val targetEmuX = 2_000_000L
         val targetEmuY = 4_000_000L
@@ -2274,31 +2275,31 @@ class ViewportManagerTest : BaseTest() {
         // 올바른 pivot 공급: 타겟 복원.
         val correct = viewportManager.screenPixelToPageLocalEMU(
             document = document,
-            screenX = screenX,
-            screenY = screenY,
+            screenX = Px(screenX),
+            screenY = Px(screenY),
             dpi = dpi,
             transformStateProvider = { state },
-            transformOriginScreenXProvider = { px },
-            transformOriginScreenYProvider = { py }
+            transformOriginScreenXProvider = { Px(px) },
+            transformOriginScreenYProvider = { Px(py) }
         )
         // 잘못된 0 pivot 공급: 타겟에서 벗어남.
         val wrong = viewportManager.screenPixelToPageLocalEMU(
             document = document,
-            screenX = screenX,
-            screenY = screenY,
+            screenX = Px(screenX),
+            screenY = Px(screenY),
             dpi = dpi,
             transformStateProvider = { state },
-            transformOriginScreenXProvider = { 0f },
-            transformOriginScreenYProvider = { 0f }
+            transformOriginScreenXProvider = { Px(0f) },
+            transformOriginScreenYProvider = { Px(0f) }
         )
 
         assertThat(correct).isNotNull()
         assertThat(wrong).isNotNull()
-        assertThat(kotlin.math.abs(correct!!.point.x - targetEmuX)).isAtMost(6000L)
-        assertThat(kotlin.math.abs(correct.point.y - targetEmuY)).isAtMost(6000L)
+        assertThat(kotlin.math.abs((correct!!.point.x - Emu(targetEmuX)).value)).isAtMost(6000L)
+        assertThat(kotlin.math.abs((correct.point.y - Emu(targetEmuY)).value)).isAtMost(6000L)
         // 0-pivot 은 같은 화면점을 다른 content 로 역사상 → page-local EMU 가 타겟에서 이탈.
-        assertThat(kotlin.math.abs(wrong!!.point.x - targetEmuX)).isGreaterThan(6000L)
-        assertThat(kotlin.math.abs(wrong.point.y - targetEmuY)).isGreaterThan(6000L)
+        assertThat(kotlin.math.abs((wrong!!.point.x - Emu(targetEmuX)).value)).isGreaterThan(6000L)
+        assertThat(kotlin.math.abs((wrong.point.y - Emu(targetEmuY)).value)).isGreaterThan(6000L)
     }
 
     // ==============================
@@ -2320,25 +2321,25 @@ class ViewportManagerTest : BaseTest() {
     fun `constrainTransformKeepingCenterAxis moves old center to new center when max width grows while zoomed`() {
         val document = buildDocumentOfSizes(pxPageSize(8_000, 900), pxPageSize(2_000, 900))
         val viewportSize = IntSize(width = 1000, height = 1200)
-        val input = TransformState(scale = 0.25f, offsetX = 2_500f, offsetY = 0f)
+        val input = TransformState(scale = 0.25f, offsetX = Px(2_500f), offsetY = Px(0f))
 
         val kept = viewportManager.constrainTransformKeepingCenterAxis(
             document = document,
             transformState = input,
-            previousCrossExtentPx = 6_000f,
+            previousCrossExtentPx = Px(6_000f),
             viewportSize = viewportSize,
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
         val clampOnly = viewportManager.constrainTransform(
             document = document,
             transformState = input,
             viewportSize = viewportSize,
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
 
-        assertThat(kept.offsetX).isWithin(0.01f).of(3_500f)
+        assertThat(kept.offsetX.value).isWithin(0.01f).of(3_500f)
         assertThat(kept.scale).isEqualTo(0.25f)
-        assertThat(clampOnly.offsetX).isWithin(0.01f).of(2_500f)
+        assertThat(clampOnly.offsetX.value).isWithin(0.01f).of(2_500f)
     }
 
     /**
@@ -2350,25 +2351,25 @@ class ViewportManagerTest : BaseTest() {
     fun `constrainTransformKeepingCenterAxis carries center across regime transition when max width grows`() {
         val document = buildDocumentOfSizes(pxPageSize(1_400, 900))
         val viewportSize = IntSize(width = 1000, height = 1200)
-        val input = TransformState(scale = 1f, offsetX = -150f, offsetY = 0f)
+        val input = TransformState(scale = 1f, offsetX = Px(-150f), offsetY = Px(0f))
 
         val kept = viewportManager.constrainTransformKeepingCenterAxis(
             document = document,
             transformState = input,
-            previousCrossExtentPx = 700f,
+            previousCrossExtentPx = Px(700f),
             viewportSize = viewportSize,
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
         val clampOnly = viewportManager.constrainTransform(
             document = document,
             transformState = input,
             viewportSize = viewportSize,
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
 
-        assertThat(kept.offsetX).isWithin(0.01f).of(200f)
+        assertThat(kept.offsetX.value).isWithin(0.01f).of(200f)
         // 하한 = 500·0/1 − 120/1 = −120.
-        assertThat(clampOnly.offsetX).isWithin(0.01f).of(-120f)
+        assertThat(clampOnly.offsetX.value).isWithin(0.01f).of(-120f)
     }
 
     /**
@@ -2380,25 +2381,25 @@ class ViewportManagerTest : BaseTest() {
     fun `constrainTransformKeepingCenterAxis lands on the same bound as clamp-only when max width shrinks`() {
         val document = buildDocumentOfSizes(pxPageSize(4_400, 900), pxPageSize(2_000, 900))
         val viewportSize = IntSize(width = 1000, height = 1200)
-        val input = TransformState(scale = 0.25f, offsetX = 3_500f, offsetY = 0f)
+        val input = TransformState(scale = 0.25f, offsetX = Px(3_500f), offsetY = Px(0f))
 
         val kept = viewportManager.constrainTransformKeepingCenterAxis(
             document = document,
             transformState = input,
-            previousCrossExtentPx = 6_000f,
+            previousCrossExtentPx = Px(6_000f),
             viewportSize = viewportSize,
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
         val clampOnly = viewportManager.constrainTransform(
             document = document,
             transformState = input,
             viewportSize = viewportSize,
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
 
         // 상한 = 4400 − (1000 − 500·0.75)/0.25 + 120/0.25 = 4400 − 2500 + 480 = 2380.
-        assertThat(kept.offsetX).isWithin(0.01f).of(2_380f)
-        assertThat(clampOnly.offsetX).isWithin(0.01f).of(2_380f)
+        assertThat(kept.offsetX.value).isWithin(0.01f).of(2_380f)
+        assertThat(clampOnly.offsetX.value).isWithin(0.01f).of(2_380f)
     }
 
     /**
@@ -2409,22 +2410,22 @@ class ViewportManagerTest : BaseTest() {
     fun `constrainTransformKeepingCenterAxis equals constrainTransform when max width is unchanged`() {
         val document = buildDocumentOfSizes(pxPageSize(6_000, 900), pxPageSize(2_000, 900))
         val viewportSize = IntSize(width = 1000, height = 1200)
-        val input = TransformState(scale = 0.25f, offsetX = 2_500f, offsetY = 0f)
+        val input = TransformState(scale = 0.25f, offsetX = Px(2_500f), offsetY = Px(0f))
         val unchangedWidthPx =
-            viewportManager.computeCumulativeContentWidthPx(document, CoordinateSystem.DEFAULT_DPI)
+            viewportManager.computeCumulativeContentWidthPx(document, Px.DEFAULT_DPI).value
 
         val kept = viewportManager.constrainTransformKeepingCenterAxis(
             document = document,
             transformState = input,
-            previousCrossExtentPx = unchangedWidthPx,
+            previousCrossExtentPx = Px(unchangedWidthPx),
             viewportSize = viewportSize,
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
         val clampOnly = viewportManager.constrainTransform(
             document = document,
             transformState = input,
             viewportSize = viewportSize,
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
 
         assertThat(kept).isEqualTo(clampOnly)
@@ -2434,14 +2435,14 @@ class ViewportManagerTest : BaseTest() {
     @Test
     fun `constrainTransformKeepingCenterAxis returns input unchanged for unmeasured viewport`() {
         val document = buildDocumentOfSizes(pxPageSize(8_000, 900), pxPageSize(2_000, 900))
-        val input = TransformState(scale = 0.25f, offsetX = 2_500f, offsetY = 0f)
+        val input = TransformState(scale = 0.25f, offsetX = Px(2_500f), offsetY = Px(0f))
 
         val kept = viewportManager.constrainTransformKeepingCenterAxis(
             document = document,
             transformState = input,
-            previousCrossExtentPx = 6_000f,
+            previousCrossExtentPx = Px(6_000f),
             viewportSize = IntSize(width = 0, height = 1200),
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
 
         assertThat(kept).isSameInstanceAs(input)
@@ -2453,7 +2454,7 @@ class ViewportManagerTest : BaseTest() {
 
     /** 160 dpi 정수 px 치수의 [PageSize] — 1 px = 5,715 EMU. */
     private fun pxPageSize(widthPx: Int, heightPx: Int): PageSize =
-        PageSize(widthEmu = widthPx * 5_715L, heightEmu = heightPx * 5_715L)
+        PageSize(widthEmu = Emu(widthPx * 5_715L), heightEmu = Emu(heightPx * 5_715L))
 
     /**
      * A4 portrait 단일 PermanentPage Document 빌드 helper.
@@ -2559,8 +2560,8 @@ class ViewportManagerTest : BaseTest() {
     /** [A4 세로, A4 가로, A5 세로] 이종 폭 3페이지 fixture — 원점 X 등가 leg 전용. */
     private fun buildHeterogeneousWidthThreePageDocument(): Document = buildDocumentOfSizes(
         PageSize.A4, // A4 세로
-        PageSize(widthEmu = 10_692_000L, heightEmu = 7_560_000L), // A4 가로
-        PageSize(widthEmu = 5_328_000L, heightEmu = 7_560_000L) // A5 세로
+        PageSize(widthEmu = Emu(10_692_000L), heightEmu = Emu(7_560_000L)), // A4 가로
+        PageSize(widthEmu = Emu(5_328_000L), heightEmu = Emu(7_560_000L)) // A5 세로
     )
 
     /** [sizes] 순서대로 40mm 여백 PermanentPage 를 갖는 문서 — 이종 폭 원점 leg 공용 fixture. */

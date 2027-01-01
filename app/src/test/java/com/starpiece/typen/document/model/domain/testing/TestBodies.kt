@@ -1,5 +1,6 @@
 package com.starpiece.typen.document.model.domain.testing
 
+import com.starpiece.typen.document.Pt
 import com.starpiece.typen.document.Body
 import com.starpiece.typen.document.BodyKey
 import com.starpiece.typen.document.BodyLookup
@@ -150,7 +151,7 @@ fun testStroke(
         zOrder = zOrder,
         penType = penType,
         color = color,
-        baseWidth = baseWidth,
+        baseWidth = Pt(baseWidth),
         body = key,
         lod = ArrayStrokeLod.of(body),
     )
@@ -182,7 +183,7 @@ fun testImage(
 
 /** [StrokeElement.create] 로 새 획을 만들고 원본을 [TestBodies.store] 에 고정한 element. */
 fun testCreateStroke(points: List<StrokePoint>, penType: PenType, color: Int, baseWidth: Float): StrokeElement {
-    val created = StrokeElement.create(points, penType, color, baseWidth)
+    val created = StrokeElement.create(points, penType, color, Pt(baseWidth))
     TestBodies.store.pin(created.element.body, created.body)
     return created.element
 }

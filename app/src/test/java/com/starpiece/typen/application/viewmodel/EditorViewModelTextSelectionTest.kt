@@ -1,5 +1,6 @@
 package com.starpiece.typen.application.viewmodel
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.FlowFragment
 import com.starpiece.typen.document.FragmentParagraph
 import com.starpiece.typen.document.FragmentPiece
@@ -103,7 +104,7 @@ class EditorViewModelTextSelectionTest {
  fun `SelectWordAt dispatch with WordSelected outcome surfaces Selection request`() {
  stubExecute(ExecutionOutcome.WordSelected, resultSelection = nonCollapsedSelection)
 
- viewModel.dispatch(EditorCommand.SelectWordAt(pageId = firstPageId, pointPageLocal = PointEMU(0L, 0L)))
+ viewModel.dispatch(EditorCommand.SelectWordAt(pageId = firstPageId, pointPageLocal = PointEMU(Emu(0L), Emu(0L))))
 
  assertEquals(TextContextMenuRequest.Selection, viewModel.textContextMenu.request.value)
  }
@@ -111,7 +112,7 @@ class EditorViewModelTextSelectionTest {
  @Test
  fun `next dispatch clears the text context menu request`() {
  stubExecute(ExecutionOutcome.WordSelected, resultSelection = nonCollapsedSelection)
- viewModel.dispatch(EditorCommand.SelectWordAt(pageId = firstPageId, pointPageLocal = PointEMU(0L, 0L)))
+ viewModel.dispatch(EditorCommand.SelectWordAt(pageId = firstPageId, pointPageLocal = PointEMU(Emu(0L), Emu(0L))))
  assertEquals(TextContextMenuRequest.Selection, viewModel.textContextMenu.request.value)
 
  stubExecute(ExecutionOutcome.Success, resultSelection = initialSelection)
@@ -138,7 +139,7 @@ class EditorViewModelTextSelectionTest {
  val focus = Cursor(paragraphId = initialCursor.paragraphId, charOffset = 3)
  val nonCollapsed = Selection(anchor = anchor, focus = focus)
  stubExecute(ExecutionOutcome.WordSelected, resultSelection = nonCollapsed)
- viewModel.dispatch(EditorCommand.SelectWordAt(pageId = firstPageId, pointPageLocal = PointEMU(0L, 0L)))
+ viewModel.dispatch(EditorCommand.SelectWordAt(pageId = firstPageId, pointPageLocal = PointEMU(Emu(0L), Emu(0L))))
  assertEquals(nonCollapsed, viewModel.selection.value)
 
  stubExecute(ExecutionOutcome.Success, resultSelection = Selection.collapsed(anchor))
@@ -160,7 +161,7 @@ class EditorViewModelTextSelectionTest {
  // WordAbsentCaretPlaced 는 collapsed selection 을 반환한다(D2=C) — 이 축은 dismissCaret() 만으로
  // 소거되어야 하며 CollapseSelection dispatch 는 발생하면 안 된다.
  stubExecute(ExecutionOutcome.WordAbsentCaretPlaced, resultSelection = Selection.collapsed(initialCursor))
- viewModel.dispatch(EditorCommand.SelectWordAt(pageId = firstPageId, pointPageLocal = PointEMU(0L, 0L)))
+ viewModel.dispatch(EditorCommand.SelectWordAt(pageId = firstPageId, pointPageLocal = PointEMU(Emu(0L), Emu(0L))))
  assertEquals(TextContextMenuRequest.Caret, viewModel.textContextMenu.request.value)
 
  viewModel.collapseSelectionIfActive()
@@ -172,7 +173,7 @@ class EditorViewModelTextSelectionTest {
  @Test
  fun `G4-b(VM) Selection request survives a subsequent format dispatch that keeps selection`() {
  stubExecute(ExecutionOutcome.WordSelected, resultSelection = nonCollapsedSelection)
- viewModel.dispatch(EditorCommand.SelectWordAt(pageId = firstPageId, pointPageLocal = PointEMU(0L, 0L)))
+ viewModel.dispatch(EditorCommand.SelectWordAt(pageId = firstPageId, pointPageLocal = PointEMU(Emu(0L), Emu(0L))))
  assertEquals(TextContextMenuRequest.Selection, viewModel.textContextMenu.request.value)
 
  // 서식 적용은 selection 을 collapse 하지 않는다 — stub 이 같은 non-collapsed selection 을
@@ -212,7 +213,7 @@ class EditorViewModelTextSelectionTest {
  @Test
  fun `G4-f setDocument re-derives request from injected selection`() {
  stubExecute(ExecutionOutcome.WordSelected, resultSelection = nonCollapsedSelection)
- viewModel.dispatch(EditorCommand.SelectWordAt(pageId = firstPageId, pointPageLocal = PointEMU(0L, 0L)))
+ viewModel.dispatch(EditorCommand.SelectWordAt(pageId = firstPageId, pointPageLocal = PointEMU(Emu(0L), Emu(0L))))
  assertEquals(TextContextMenuRequest.Selection, viewModel.textContextMenu.request.value)
 
  viewModel.setDocument(initialDocument, initialCursor, initialSelection)

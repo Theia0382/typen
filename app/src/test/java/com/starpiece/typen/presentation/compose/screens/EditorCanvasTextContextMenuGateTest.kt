@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens
 
+import com.starpiece.typen.document.Emu
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.ui.Modifier
@@ -74,7 +75,7 @@ class EditorCanvasTextContextMenuGateTest : BaseTest() {
         layoutEngine.stubSelectionBounds = listOf(
             SelectionFragment(
                 pageId = page.id,
-                rects = listOf(RectEMU(left = 100_000L, top = 200_000L, right = 300_000L, bottom = 400_000L))
+                rects = listOf(RectEMU(left = Emu(100_000L), top = Emu(200_000L), right = Emu(300_000L), bottom = Emu(400_000L)))
             )
         )
 
@@ -109,7 +110,7 @@ class EditorCanvasTextContextMenuGateTest : BaseTest() {
         layoutEngine.stubSelectionBounds = listOf(
             SelectionFragment(
                 pageId = page.id,
-                rects = listOf(RectEMU(left = 100_000L, top = 200_000L, right = 300_000L, bottom = 400_000L))
+                rects = listOf(RectEMU(left = Emu(100_000L), top = Emu(200_000L), right = Emu(300_000L), bottom = Emu(400_000L)))
             )
         )
 
@@ -151,7 +152,7 @@ class EditorCanvasTextContextMenuGateTest : BaseTest() {
         layoutEngine.stubSelectionBounds = listOf(
             SelectionFragment(
                 pageId = page.id,
-                rects = listOf(RectEMU(left = 100_000L, top = 50_000_000L, right = 300_000L, bottom = 50_200_000L))
+                rects = listOf(RectEMU(left = Emu(100_000L), top = Emu(50_000_000L), right = Emu(300_000L), bottom = Emu(50_200_000L)))
             )
         )
 
@@ -179,8 +180,8 @@ class EditorCanvasTextContextMenuGateTest : BaseTest() {
         val layoutEngine = StubLayoutEngine()
         layoutEngine.stubCaretPosition = CaretPosition(
             pageId = page.id,
-            rect = RectEMU(left = 0L, top = 0L, right = 10_000L, bottom = 100_000L),
-            baselineOffsetEmu = 0L
+            rect = RectEMU(left = Emu(0L), top = Emu(0L), right = Emu(10_000L), bottom = Emu(100_000L)),
+            baselineOffsetEmu = Emu(0L)
         )
 
         host(
@@ -211,7 +212,7 @@ class EditorCanvasTextContextMenuGateTest : BaseTest() {
         layoutEngine.stubSelectionBounds = listOf(
             SelectionFragment(
                 pageId = page.id,
-                rects = listOf(RectEMU(left = 0L, top = 0L, right = 100_000L, bottom = 100_000L))
+                rects = listOf(RectEMU(left = Emu(0L), top = Emu(0L), right = Emu(100_000L), bottom = Emu(100_000L)))
             )
         )
 
@@ -239,8 +240,8 @@ class EditorCanvasTextContextMenuGateTest : BaseTest() {
         val layoutEngine = StubLayoutEngine()
         layoutEngine.stubCaretPosition = CaretPosition(
             pageId = page.id,
-            rect = RectEMU(left = 0L, top = 0L, right = 10_000L, bottom = 100_000L),
-            baselineOffsetEmu = 0L
+            rect = RectEMU(left = Emu(0L), top = Emu(0L), right = Emu(10_000L), bottom = Emu(100_000L)),
+            baselineOffsetEmu = Emu(0L)
         )
 
         host(
@@ -270,7 +271,7 @@ class EditorCanvasTextContextMenuGateTest : BaseTest() {
         layoutEngine.stubSelectionBounds = listOf(
             SelectionFragment(
                 pageId = page.id,
-                rects = listOf(RectEMU(left = 0L, top = 0L, right = 100_000L, bottom = 100_000L))
+                rects = listOf(RectEMU(left = Emu(0L), top = Emu(0L), right = Emu(100_000L), bottom = Emu(100_000L)))
             )
         )
 

@@ -1,5 +1,6 @@
 package com.starpiece.typen.domain.editor
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.TextHitResult
 import com.starpiece.typen.domain.editor.fixtures.EditorEngineFixtures
@@ -85,7 +86,7 @@ class EditorEngineImplCrossFlowExtendSelectionTest {
             command = EditorCommand.ExtendSelection(
                 target = CursorTarget.Coordinate(
                     pageId = builder.permanentPageIds[3], // B
-                    pointPageLocal = PointEMU(x = 100, y = 100)
+                    pointPageLocal = PointEMU(x = Emu(100), y = Emu(100))
                 )
             )
         )
@@ -117,7 +118,7 @@ class EditorEngineImplCrossFlowExtendSelectionTest {
             command = EditorCommand.ExtendSelection(
                 target = CursorTarget.Coordinate(
                     pageId = builder.permanentPageIds[0], // A
-                    pointPageLocal = PointEMU(x = 100, y = 100)
+                    pointPageLocal = PointEMU(x = Emu(100), y = Emu(100))
                 )
             )
         )
@@ -206,7 +207,7 @@ class EditorEngineImplCrossFlowExtendSelectionTest {
             command = EditorCommand.ExtendSelection(
                 target = CursorTarget.Coordinate(
                     pageId = builder.permanentPageIds[0], // A
-                    pointPageLocal = PointEMU(x = 100, y = 100)
+                    pointPageLocal = PointEMU(x = Emu(100), y = Emu(100))
                 )
             )
         )

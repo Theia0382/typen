@@ -5,6 +5,7 @@ import android.graphics.Path
 import android.util.LruCache
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.model.ShapeElement
 import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.core.rendering.ColorSpaceHint
@@ -43,9 +44,9 @@ class ShapeRendererImplInvalidatePathTest : BaseTest() {
 
     private fun shape(
         id: ElementId,
-        bounds: RectEMU = RectEMU(left = 0, top = 0, right = 1000, bottom = 1000)
+        bounds: RectEMU = RectEMU(left = Emu(0), top = Emu(0), right = Emu(1000), bottom = Emu(1000))
     ): ShapeElement = ShapeRendererImplTestSupport.rectShape(
-        id, bounds.left, bounds.top, bounds.right, bounds.bottom
+        id, bounds.left.value, bounds.top.value, bounds.right.value, bounds.bottom.value
     )
 
     private fun pathCache(): LruCache<String, WeakReference<Path>> =
@@ -124,7 +125,7 @@ class ShapeRendererImplInvalidatePathTest : BaseTest() {
         val canvas = Canvas()
 
         renderer.render(canvas, shape(keep), mediaContext)
-        renderer.render(canvas, shape(evict, RectEMU(left = 0, top = 0, right = 2000, bottom = 2000)), mediaContext)
+        renderer.render(canvas, shape(evict, RectEMU(left = Emu(0), top = Emu(0), right = Emu(2000), bottom = Emu(2000))), mediaContext)
 
         renderer.invalidatePath(evict)
 

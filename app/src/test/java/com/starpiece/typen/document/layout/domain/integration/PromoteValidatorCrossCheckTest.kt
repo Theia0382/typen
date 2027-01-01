@@ -1,6 +1,7 @@
 package com.starpiece.typen.document.layout.domain.integration
 
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.ElementId
@@ -68,9 +69,9 @@ class PromoteValidatorCrossCheckTest {
             document = overflowed,
             ephemeralPageId = firstChildId,
             newOverlay = testStroke(
-                id = ElementId.generate(), bounds = RectEMU(100, 100, 200, 200), zOrder = 0,
+                id = ElementId.generate(), bounds = RectEMU(Emu(100), Emu(100), Emu(200), Emu(200)), zOrder = 0,
                 penType = PenType.PEN, color = 0xFF000000.toInt(), baseWidth = 2.0f,
-                points = listOf(StrokePoint(100, 100, 0.5f, 0L), StrokePoint(200, 200, 0.5f, 1L))
+                points = listOf(StrokePoint(Emu(100), Emu(100), 0.5f, 0L), StrokePoint(Emu(200), Emu(200), 0.5f, 1L))
             )
         ).document
 

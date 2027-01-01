@@ -1,5 +1,6 @@
 package com.starpiece.typen.domain.editor
 
+import com.starpiece.typen.document.Emu
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.FormulaDisplay
 import com.starpiece.typen.document.FlowFragment
@@ -35,7 +36,7 @@ class SelectionFragmentTest {
     private val plain = TextFormat(fontSize = 22)
     private val bold = TextFormat(fontSize = 22, bold = true)
     private val big = TextFormat(fontSize = 40)
-    private val blockFormat = ParagraphFormat(alignment = TextAlignment.CENTER, firstLineIndent = 0L)
+    private val blockFormat = ParagraphFormat(alignment = TextAlignment.CENTER, firstLineIndent = Emu(0L))
 
     private val inlinePiece = FormulaPiece("x^2", FormulaDisplay.INLINE, null)
     private val blockPiece = FormulaPiece("sum_(i=1)^n i", FormulaDisplay.BLOCK, null)

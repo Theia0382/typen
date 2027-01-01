@@ -1,5 +1,7 @@
 package com.starpiece.typen.application.viewmodel
 
+import com.starpiece.typen.document.Emu
+import com.starpiece.typen.document.Pt
 import android.content.ContentResolver
 import com.starpiece.typen.document.OverlayReorder
 import com.starpiece.typen.document.model.Document
@@ -289,7 +291,7 @@ class ImageViewModelTest : BaseTest() {
  every { editorViewModel.dispatch(capture(captured)) } returns Unit
 
  // Act — 빨강 8pt border 의 distinct style 적용.
- val newStyle = ImageStyle(border = LineStyle(color = 0xFFFF0000.toInt(), width = 8.0f))
+ val newStyle = ImageStyle(border = LineStyle(color = 0xFFFF0000.toInt(), width = Pt(8.0f)))
  imageViewModel.updateSelectedImageStyle(newStyle)
 
  // Assert — 단일 ReplaceOverlay dispatch + style 교체 element 필드 검증.
@@ -343,7 +345,7 @@ class ImageViewModelTest : BaseTest() {
 
  // Act 2 — 내용 상이 style.
  imageViewModel.updateSelectedImageStyle(
- ImageStyle(border = LineStyle(color = 0xFFFF0000.toInt(), width = 8.0f))
+ ImageStyle(border = LineStyle(color = 0xFFFF0000.toInt(), width = Pt(8.0f)))
  )
 
  // Assert 2 — 가드 통과 → 단일 dispatch.
@@ -355,7 +357,7 @@ class ImageViewModelTest : BaseTest() {
  //   replace 가 핸들 캐시(selectedImageElement)를 동기 갱신했으므로 가드가 신값 기준으로
  //   재차 차단해야 한다 — 캐시 동기 갱신 회귀 시 이 단언이 RED.
  imageViewModel.updateSelectedImageStyle(
- ImageStyle(border = LineStyle(color = 0xFFFF0000.toInt(), width = 8.0f))
+ ImageStyle(border = LineStyle(color = 0xFFFF0000.toInt(), width = Pt(8.0f)))
  )
 
  // Assert 3 — dispatch 1 유지 (추가 dispatch 0).
@@ -380,7 +382,7 @@ class ImageViewModelTest : BaseTest() {
 
  // Act — 예외 없이 조용히 무시되어야 함.
  imageViewModel.updateSelectedImageStyle(
- ImageStyle(border = LineStyle(color = 0xFFFF0000.toInt(), width = 8.0f))
+ ImageStyle(border = LineStyle(color = 0xFFFF0000.toInt(), width = Pt(8.0f)))
  )
 
  // Assert — dispatch 0.
@@ -406,7 +408,7 @@ class ImageViewModelTest : BaseTest() {
  imageViewModel.beginImageCrop()
  val ctrl = imageViewModel.transformController
  ctrl.beginTransform()
- ctrl.crop(HandlePosition.CROP_TOP_LEFT, PointEMU(0L, 0L), PointEMU(100L, 100L))
+ ctrl.crop(HandlePosition.CROP_TOP_LEFT, PointEMU(Emu(0L), Emu(0L)), PointEMU(Emu(100L), Emu(100L)))
 
  // Act — deselect 가 commitCrop 을 선행.
  imageViewModel.deselectImage()
@@ -452,7 +454,7 @@ class ImageViewModelTest : BaseTest() {
  imageViewModel.beginImageCrop()
  val ctrl = imageViewModel.transformController
  ctrl.beginTransform()
- ctrl.crop(HandlePosition.CROP_TOP_LEFT, PointEMU(0L, 0L), PointEMU(100L, 100L))
+ ctrl.crop(HandlePosition.CROP_TOP_LEFT, PointEMU(Emu(0L), Emu(0L)), PointEMU(Emu(100L), Emu(100L)))
 
  // Act — image B 로 전환 (crop A 종료 트리거).
  imageViewModel.selectImage(imageB.id)
@@ -565,7 +567,7 @@ class ImageViewModelTest : BaseTest() {
  // NOTE: left/top/right/bottom(Int) → RectEMU(Long) cascade로 .toLong() 변환.
  return testImage(
  id = ElementId.generate(),
- bounds = RectEMU(left = left.toLong(), top = top.toLong(), right = right.toLong(), bottom = bottom.toLong()),
+ bounds = RectEMU(left = Emu(left.toLong()), top = Emu(top.toLong()), right = Emu(right.toLong()), bottom = Emu(bottom.toLong())),
  zOrder = 0,
  media = testMedia("media/img-test.png"),
  mimeType = "image/png",

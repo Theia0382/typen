@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens.layers
 
+import com.starpiece.typen.document.Emu
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.MutableState
@@ -67,6 +68,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import com.starpiece.typen.document.layout.domain.DefaultElementPagePlacement
 import com.starpiece.typen.document.layout.domain.crop.DefaultImageCropGeometry
+import com.starpiece.typen.document.Pt
 
 /**
  * 입력 코루틴 취소 정리 — 제스처 도중 `pointerInput` key(여기서는 펜 설정)가 바뀌어 입력 코루틴이 다시 시작되면, 진행 중이던
@@ -106,15 +108,15 @@ class GestureCoroutineCancelCleanupTest : BaseTest() {
     private val nodeWidthPx = 600f
     private val nodeHeightPx = 1200f
     private val pageId = PageId.generate()
-    private val penA = PenConfig(penType = PenType.PEN, baseWidth = 2f)
-    private val penB = PenConfig(penType = PenType.PEN, baseWidth = 3f)
+    private val penA = PenConfig(penType = PenType.PEN, baseWidth = Pt(2f))
+    private val penB = PenConfig(penType = PenType.PEN, baseWidth = Pt(3f))
 
     private val shape = ShapeElement(
         id = ElementId.generate(),
-        bounds = RectEMU(1_270_000L, 1_270_000L, 2_540_000L, 2_540_000L),
+        bounds = RectEMU(Emu(1_270_000L), Emu(1_270_000L), Emu(2_540_000L), Emu(2_540_000L)),
         zOrder = 0,
         shapeType = ShapeType.RECTANGLE,
-        geometry = ShapeGeometry(vertices = listOf(PointEMU(1_270_000L, 1_270_000L), PointEMU(2_540_000L, 2_540_000L))),
+        geometry = ShapeGeometry(vertices = listOf(PointEMU(Emu(1_270_000L), Emu(1_270_000L)), PointEMU(Emu(2_540_000L), Emu(2_540_000L)))),
         style = ShapeStyle.DEFAULT,
         transform = ElementTransform.IDENTITY
     )
@@ -138,14 +140,14 @@ class GestureCoroutineCancelCleanupTest : BaseTest() {
     @Test
     fun `손가락-펜 지우개 끌기 도중 입력 코루틴이 다시 시작되면 지우개 커서를 내린다`() {
         val hw = mockk<HandwritingViewModel>(relaxed = true)
-        val pen = mutableStateOf(PenConfig(penType = PenType.ERASER, baseWidth = 10f))
+        val pen = mutableStateOf(PenConfig(penType = PenType.ERASER, baseWidth = Pt(10f)))
         compose(document(), pen, fingerAsPen = true, hw = hw)
 
         touch { down(Offset(200f, 200f)); moveTo(Offset(200f, 260f)) }
         // 끌기 중(페이지 안 · 손 뗌 전)에는 커서를 올리기만 하고 내리지 않는다.
         verify(atLeast = 1) { hw.updateEraserCursor(any(), any(), any()) }
         verify(exactly = 0) { hw.clearEraserCursor() }
-        pen.value = PenConfig(penType = PenType.ERASER, baseWidth = 20f)
+        pen.value = PenConfig(penType = PenType.ERASER, baseWidth = Pt(20f))
         composeTestRule.waitForIdle()
 
         // 손을 떼기 전 — 내림은 입력 코루틴 취소에서만 올 수 있다.
@@ -160,14 +162,14 @@ class GestureCoroutineCancelCleanupTest : BaseTest() {
     @Test
     fun `손가락-펜 지우개로 시작 창 안에서 입력 코루틴이 다시 시작되면 미룬 지우기를 버린다`() {
         val hw = mockk<HandwritingViewModel>(relaxed = true)
-        val pen = mutableStateOf(PenConfig(penType = PenType.ERASER, baseWidth = 10f))
+        val pen = mutableStateOf(PenConfig(penType = PenType.ERASER, baseWidth = Pt(10f)))
         compose(document(), pen, fingerAsPen = true, hw = hw)
 
         touch { down(Offset(200f, 200f)); moveTo(Offset(200f, 202f)) }
         // 지우개 경로에 닿았고(커서), 시작 창 안이라 아직 지우지 않았다.
         verify(atLeast = 1) { hw.updateEraserCursor(any(), any(), any()) }
         verify(exactly = 0) { hw.eraseStrokeElementsAt(any(), any(), any(), any()) }
-        pen.value = PenConfig(penType = PenType.ERASER, baseWidth = 20f)
+        pen.value = PenConfig(penType = PenType.ERASER, baseWidth = Pt(20f))
         composeTestRule.waitForIdle()
 
         // 코루틴 취소 정리 — 커서를 내리고, 미룬 지우기는 재생하지 않는다.
@@ -200,7 +202,7 @@ class GestureCoroutineCancelCleanupTest : BaseTest() {
 
         touch { down(Offset(150f, 150f)); moveTo(Offset(190f, 150f)); moveTo(Offset(230f, 150f)) }
         assertThat(h.shapes.mode.value).isEqualTo(ElementTransformMode.MOVING)
-        assertThat(h.shapes.selectedElement.value?.transform).isEqualTo(ElementTransform(offsetX = 1_016_000L))
+        assertThat(h.shapes.selectedElement.value?.transform).isEqualTo(ElementTransform(offsetX = Emu(1_016_000L)))
         pen.value = penB
         composeTestRule.waitForIdle()
         touch { up() }
@@ -217,7 +219,7 @@ class GestureCoroutineCancelCleanupTest : BaseTest() {
         touch { down(Offset(150f, 150f)); moveTo(Offset(190f, 150f)); moveTo(Offset(230f, 150f)); up() }
 
         assertThat(h.overlayCommits).hasSize(1)
-        assertThat(h.shapes.selectedElement.value?.transform).isEqualTo(ElementTransform(offsetX = 1_016_000L))
+        assertThat(h.shapes.selectedElement.value?.transform).isEqualTo(ElementTransform(offsetX = Emu(1_016_000L)))
     }
 
     // ========================================================================
@@ -240,7 +242,7 @@ class GestureCoroutineCancelCleanupTest : BaseTest() {
             id = pageId,
             pageSettings = PageSettings(
                 pageSize = PageSize.A5,
-                margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+                margins = PageMargins(top = Emu(0L), right = Emu(0L), bottom = Emu(0L), left = Emu(0L))
             ),
             overlays = overlays,
             flow = base.flow,
@@ -265,8 +267,8 @@ class GestureCoroutineCancelCleanupTest : BaseTest() {
             hitTestOverlay = { _, point, isCandidate ->
                 listOf<PageElement>(shape).lastOrNull { element ->
                     isCandidate(element) &&
-                        point.x in element.bounds.left..element.bounds.right &&
-                        point.y in element.bounds.top..element.bounds.bottom
+                        point.x.value in element.bounds.left.value..element.bounds.right.value &&
+                        point.y.value in element.bounds.top.value..element.bounds.bottom.value
                 }
             }
         )

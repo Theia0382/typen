@@ -2,7 +2,7 @@ package com.starpiece.typen.presentation.compose.toolbar
 
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.PageMargins
 import com.starpiece.typen.document.PageSettings
 import com.starpiece.typen.document.PageSize
@@ -30,44 +30,44 @@ class LayoutTabMarginClampTest {
     @Test
     fun `clampSingleMarginEmu boundary literal A5 width 100mm opposite clamps to 1008000`() {
         val result = clampSingleMarginEmu(
-            valueEmu = 3_600_000L,
-            oppositeEmu = 3_600_000L,
-            pageDimensionEmu = 5_328_000L
+            valueEmu = Emu(3_600_000L),
+            oppositeEmu = Emu(3_600_000L),
+            pageDimensionEmu = Emu(5_328_000L)
         )
 
         assertWithMessage(
             "A5 폭(5,328,000)에서 반대면 100mm(3,600,000)일 때 상한은 " +
-                "5,328,000-3,600,000-720,000=1,008,000 이어야 한다 — 실제=$result"
+                "5,328,000-3,600,000-720,000=1,008,000 이어야 한다 — 실제=${result.value}"
         )
-            .that(result)
+            .that(result.value)
             .isEqualTo(1_008_000L)
     }
 
     @Test
     fun `clampSingleMarginEmu value just below boundary is identity`() {
         val result = clampSingleMarginEmu(
-            valueEmu = 1_007_999L,
-            oppositeEmu = 3_600_000L,
-            pageDimensionEmu = 5_328_000L
+            valueEmu = Emu(1_007_999L),
+            oppositeEmu = Emu(3_600_000L),
+            pageDimensionEmu = Emu(5_328_000L)
         )
 
         assertWithMessage(
-            "상한(1,008,000) 바로 아래 값은 clamp 되지 않고 항등이어야 한다 — 실제=$result"
+            "상한(1,008,000) 바로 아래 값은 clamp 되지 않고 항등이어야 한다 — 실제=${result.value}"
         )
-            .that(result)
+            .that(result.value)
             .isEqualTo(1_007_999L)
     }
 
     @Test
     fun `clampSingleMarginEmu zero lower boundary is identity`() {
         val result = clampSingleMarginEmu(
-            valueEmu = 0L,
-            oppositeEmu = 0L,
-            pageDimensionEmu = 20_000_000L
+            valueEmu = Emu(0L),
+            oppositeEmu = Emu(0L),
+            pageDimensionEmu = Emu(20_000_000L)
         )
 
-        assertWithMessage("0 입력은 하한 경계에서 항등이어야 한다 — 실제=$result")
-            .that(result)
+        assertWithMessage("0 입력은 하한 경계에서 항등이어야 한다 — 실제=${result.value}")
+            .that(result.value)
             .isEqualTo(0L)
     }
 
@@ -76,48 +76,48 @@ class LayoutTabMarginClampTest {
         // pageDimensionEmu 가 충분히 커서 상한이 min(MAX_MARGIN_EMU, dimension-opposite-720,000) 중
         // MAX_MARGIN_EMU(=100mm=3,600,000 EMU) 쪽에서 결정되는 경우 — A4 폭(7,560,000).
         val result = clampSingleMarginEmu(
-            valueEmu = 5_000_000L,
-            oppositeEmu = 0L,
-            pageDimensionEmu = 7_560_000L
+            valueEmu = Emu(5_000_000L),
+            oppositeEmu = Emu(0L),
+            pageDimensionEmu = Emu(7_560_000L)
         )
 
         assertWithMessage(
             "A4 폭에서 반대면 0 이면 상한은 mm 입력 상한(100mm=3,600,000 EMU) 이어야 한다 " +
-                "— 실제=$result"
+                "— 실제=${result.value}"
         )
-            .that(result)
+            .that(result.value)
             .isEqualTo(3_600_000L)
     }
 
     @Test
     fun `clampSingleMarginEmu A5 width opposite 40mm caps to content floor bound 3168000`() {
         val result = clampSingleMarginEmu(
-            valueEmu = 3_600_000L,
-            oppositeEmu = 1_440_000L,
-            pageDimensionEmu = 5_328_000L
+            valueEmu = Emu(3_600_000L),
+            oppositeEmu = Emu(1_440_000L),
+            pageDimensionEmu = Emu(5_328_000L)
         )
 
         assertWithMessage(
             "A5 폭(5,328,000)에서 반대면 40mm(1,440,000)일 때 상한은 " +
-                "5,328,000-1,440,000-720,000=3,168,000 이어야 한다 — 실제=$result"
+                "5,328,000-1,440,000-720,000=3,168,000 이어야 한다 — 실제=${result.value}"
         )
-            .that(result)
+            .that(result.value)
             .isEqualTo(3_168_000L)
     }
 
     @Test
     fun `clampSingleMarginEmu 100mm width opposite 40mm caps to content floor bound 1440000`() {
         val result = clampSingleMarginEmu(
-            valueEmu = 3_600_000L,
-            oppositeEmu = 1_440_000L,
-            pageDimensionEmu = 3_600_000L
+            valueEmu = Emu(3_600_000L),
+            oppositeEmu = Emu(1_440_000L),
+            pageDimensionEmu = Emu(3_600_000L)
         )
 
         assertWithMessage(
             "폭 100mm(3,600,000)에서 반대면 40mm(1,440,000)일 때 상한은 " +
-                "3,600,000-1,440,000-720,000=1,440,000 이어야 한다 — 실제=$result"
+                "3,600,000-1,440,000-720,000=1,440,000 이어야 한다 — 실제=${result.value}"
         )
-            .that(result)
+            .that(result.value)
             .isEqualTo(1_440_000L)
     }
 
@@ -126,16 +126,16 @@ class LayoutTabMarginClampTest {
         // 이미 상한(2,160,000)에 포화한 면에 다른 초과 입력을 다시 넣어도 같은 상한으로
         // 수렴한다(입력값 자체가 아니라 상한이 결과를 결정한다) — 폭 100mm 에서 반대면 20mm.
         val result = clampSingleMarginEmu(
-            valueEmu = 5_000_000L,
-            oppositeEmu = 720_000L,
-            pageDimensionEmu = 3_600_000L
+            valueEmu = Emu(5_000_000L),
+            oppositeEmu = Emu(720_000L),
+            pageDimensionEmu = Emu(3_600_000L)
         )
 
         assertWithMessage(
             "초과 입력값(5,000,000)은 폭 100mm·반대면 20mm 상한 " +
-                "3,600,000-720,000-720,000=2,160,000 으로 수렴해야 한다 — 실제=$result"
+                "3,600,000-720,000-720,000=2,160,000 으로 수렴해야 한다 — 실제=${result.value}"
         )
-            .that(result)
+            .that(result.value)
             .isEqualTo(2_160_000L)
     }
 
@@ -145,15 +145,15 @@ class LayoutTabMarginClampTest {
         // 음수가 된다. 방어층이 coerceIn(empty range) 로 스스로 크래시하지 않고
         // 하한 0 으로 수렴해야 한다 — 이 축은 로드 문서에서만 도달 가능하다.
         val result = clampSingleMarginEmu(
-            valueEmu = 1_000L,
-            oppositeEmu = 0L,
-            pageDimensionEmu = 360_000L
+            valueEmu = Emu(1_000L),
+            oppositeEmu = Emu(0L),
+            pageDimensionEmu = Emu(360_000L)
         )
 
         assertWithMessage(
-            "치수가 본문 하한보다 작으면 예외 없이 0 으로 수렴해야 한다 — 실제=$result"
+            "치수가 본문 하한보다 작으면 예외 없이 0 으로 수렴해야 한다 — 실제=${result.value}"
         )
-            .that(result)
+            .that(result.value)
             .isEqualTo(0L)
     }
 
@@ -164,13 +164,13 @@ class LayoutTabMarginClampTest {
         // (PageMargins/PageSize 는 init 검증이 없고 본 함수는 internal 이라 계약 밖 호출이
         // 컴파일 수준에서 막히지 않는다).
         val result = clampSingleMarginEmu(
-            valueEmu = 1_000_000L,
-            oppositeEmu = 6_000_000L,
-            pageDimensionEmu = 5_328_000L
+            valueEmu = Emu(1_000_000L),
+            oppositeEmu = Emu(6_000_000L),
+            pageDimensionEmu = Emu(5_328_000L)
         )
 
-        assertWithMessage("계약 밖 입력에서 예외 없이 0 으로 수렴해야 한다 — 실제=$result")
-            .that(result)
+        assertWithMessage("계약 밖 입력에서 예외 없이 0 으로 수렴해야 한다 — 실제=${result.value}")
+            .that(result.value)
             .isEqualTo(0L)
     }
 
@@ -179,8 +179,8 @@ class LayoutTabMarginClampTest {
     @Test
     fun `applyPagePreset clamps margins that would violate the new A5 page size without throwing`() {
         val original = PageSettings(
-            pageSize = PageSize(widthEmu = 7_560_000L, heightEmu = 10_692_000L),
-            margins = PageMargins(left = 2_700_000L, top = 2_700_000L, right = 2_700_000L, bottom = 2_700_000L)
+            pageSize = PageSize(widthEmu = Emu(7_560_000L), heightEmu = Emu(10_692_000L)),
+            margins = PageMargins(left = Emu(2_700_000L), top = Emu(2_700_000L), right = Emu(2_700_000L), bottom = Emu(2_700_000L))
         )
 
         val result = original.applyPagePreset(PageSizePreset.A5)
@@ -191,9 +191,9 @@ class LayoutTabMarginClampTest {
         )
             .that(result.margins)
             .isEqualTo(
-                PageMargins(left = 2_663_999L, top = 2_700_000L, right = 2_663_999L, bottom = 2_700_000L)
+                PageMargins(left = Emu(2_663_999L), top = Emu(2_700_000L), right = Emu(2_663_999L), bottom = Emu(2_700_000L))
             )
-        assertThat(result.pageSize).isEqualTo(PageSize(widthEmu = 5_328_000L, heightEmu = 7_560_000L))
+        assertThat(result.pageSize).isEqualTo(PageSize(widthEmu = Emu(5_328_000L), heightEmu = Emu(7_560_000L)))
     }
 
     /**
@@ -206,7 +206,7 @@ class LayoutTabMarginClampTest {
     @Test
     fun `applyPagePreset preserves wide orientation when applying A5 to a wide A4 host`() {
         val wideA4 = PageSettings(
-            pageSize = PageSize(widthEmu = 10_692_000L, heightEmu = 7_560_000L),
+            pageSize = PageSize(widthEmu = Emu(10_692_000L), heightEmu = Emu(7_560_000L)),
             margins = PageMargins.DEFAULT_40MM
         )
 
@@ -218,7 +218,7 @@ class LayoutTabMarginClampTest {
                 "— 실제=${result.pageSize}"
         )
             .that(result.pageSize)
-            .isEqualTo(PageSize(widthEmu = 7_560_000L, heightEmu = 5_328_000L))
+            .isEqualTo(PageSize(widthEmu = Emu(7_560_000L), heightEmu = Emu(5_328_000L)))
     }
 
     /**
@@ -228,7 +228,7 @@ class LayoutTabMarginClampTest {
     @Test
     fun `applyPagePreset keeps tall orientation when applying A5 to a tall A4 host`() {
         val tallA4 = PageSettings(
-            pageSize = PageSize(widthEmu = 7_560_000L, heightEmu = 10_692_000L),
+            pageSize = PageSize(widthEmu = Emu(7_560_000L), heightEmu = Emu(10_692_000L)),
             margins = PageMargins.DEFAULT_40MM
         )
 
@@ -239,15 +239,15 @@ class LayoutTabMarginClampTest {
                 "한다 — 실제=${result.pageSize}"
         )
             .that(result.pageSize)
-            .isEqualTo(PageSize(widthEmu = 5_328_000L, heightEmu = 7_560_000L))
+            .isEqualTo(PageSize(widthEmu = Emu(5_328_000L), heightEmu = Emu(7_560_000L)))
     }
 
     @Test
     fun `applyMarginPreset caps NORMAL preset margins against a narrow 76mm non-preset page size without throwing`() {
-        val narrowPageSize = PageSize(widthEmu = 2_736_000L, heightEmu = 7_200_000L) // 76mm x 200mm
+        val narrowPageSize = PageSize(widthEmu = Emu(2_736_000L), heightEmu = Emu(7_200_000L)) // 76mm x 200mm
         val original = PageSettings(
             pageSize = narrowPageSize,
-            margins = PageMargins(left = 0L, top = 0L, right = 0L, bottom = 0L)
+            margins = PageMargins(left = Emu(0L), top = Emu(0L), right = Emu(0L), bottom = Emu(0L))
         )
 
         val result = original.applyMarginPreset(MarginPreset.NORMAL)
@@ -259,7 +259,7 @@ class LayoutTabMarginClampTest {
         )
             .that(result.margins)
             .isEqualTo(
-                PageMargins(left = 1_367_999L, top = 1_440_000L, right = 1_367_999L, bottom = 1_440_000L)
+                PageMargins(left = Emu(1_367_999L), top = Emu(1_440_000L), right = Emu(1_367_999L), bottom = Emu(1_440_000L))
             )
     }
 
@@ -267,29 +267,29 @@ class LayoutTabMarginClampTest {
 
     @Test
     fun `clampPageDimensionEmu just below new lower bound clamps up to MIN_PAGE_DIMENSION_EMU literal 3600000`() {
-        val result = clampPageDimensionEmu(3_599_999L)
+        val result = clampPageDimensionEmu(Emu(3_599_999L))
 
-        assertWithMessage("새 하한(3,600,000) 바로 아래 값은 하한으로 clamp 되어야 한다 — 실제=$result")
-            .that(result)
+        assertWithMessage("새 하한(3,600,000) 바로 아래 값은 하한으로 clamp 되어야 한다 — 실제=${result.value}")
+            .that(result.value)
             .isEqualTo(3_600_000L)
     }
 
     @Test
     fun `clampPageDimensionEmu new lower bound literal is identity`() {
-        assertThat(clampPageDimensionEmu(3_600_000L)).isEqualTo(3_600_000L)
+        assertThat(clampPageDimensionEmu(Emu(3_600_000L))).isEqualTo(Emu(3_600_000L))
     }
 
     @Test
     fun `clampPageDimensionEmu new upper bound literal is identity`() {
-        assertThat(clampPageDimensionEmu(54_000_000L)).isEqualTo(54_000_000L)
+        assertThat(clampPageDimensionEmu(Emu(54_000_000L))).isEqualTo(Emu(54_000_000L))
     }
 
     @Test
     fun `clampPageDimensionEmu just above new upper bound clamps down to MAX_PAGE_DIMENSION_EMU literal 54000000`() {
-        val result = clampPageDimensionEmu(54_000_001L)
+        val result = clampPageDimensionEmu(Emu(54_000_001L))
 
-        assertWithMessage("새 상한(54,000,000) 바로 위 값은 상한으로 clamp 되어야 한다 — 실제=$result")
-            .that(result)
+        assertWithMessage("새 상한(54,000,000) 바로 위 값은 상한으로 clamp 되어야 한다 — 실제=${result.value}")
+            .that(result.value)
             .isEqualTo(54_000_000L)
     }
 
@@ -301,36 +301,36 @@ class LayoutTabMarginClampTest {
      */
     @Test
     fun `parseMmToEmu applies no range clamp - 150mm parses past the old 100mm margin ceiling`() {
-        val result = parseMmToEmu("150", 0L)
+        val result = parseMmToEmu("150", Emu(0L))
 
         assertWithMessage(
             "parseMmToEmu(\"150\", 0) 가 범위 clamp 없이 5,400,000 EMU 를 반환해야 한다 " +
-                "(150 x 36,000) — 실제=$result"
+                "(150 x 36,000) — 실제=${result.value}"
         )
-            .that(result)
+            .that(result.value)
             .isEqualTo(5_400_000L)
     }
 
     /**
-     * 용지 치수 하한 상수는 제품 실용 범위(100mm) 값이지만, PDF 1pt([CoordinateSystem.EMU_PER_PT]) 이상이어야
+     * 용지 치수 하한 상수는 제품 실용 범위(100mm) 값이지만, PDF 1pt([Emu.PER_PT]) 이상이어야
      * 한다는 기술 하한은 여전히 봉인 대상이다. 상한(1,500mm)은 UI 입력 범위일 뿐 좌표계 상한이 없다.
      */
     @Test
     fun `MIN_PAGE_DIMENSION_EMU stays at or above the PDF 1pt floor`() {
         assertWithMessage(
-            "MIN_PAGE_DIMENSION_EMU(${MIN_PAGE_DIMENSION_EMU})가 EMU_PER_PT" +
-                "(${CoordinateSystem.EMU_PER_PT}) 이상이어야 한다(PDF 1pt 하한 이상)"
+            "MIN_PAGE_DIMENSION_EMU(${MIN_PAGE_DIMENSION_EMU.value})가 Emu.PER_PT" +
+                "(${Emu.PER_PT}) 이상이어야 한다(PDF 1pt 하한 이상)"
         )
-            .that(MIN_PAGE_DIMENSION_EMU)
-            .isAtLeast(CoordinateSystem.EMU_PER_PT.toLong())
+            .that(MIN_PAGE_DIMENSION_EMU.value)
+            .isAtLeast(Emu.PER_PT.toLong())
     }
 
     // ===== T13 (Stage 23 동반) — MIN_CONTENT_EXTENT_EMU 정합 =====
 
     @Test
     fun `MIN_CONTENT_EXTENT_EMU is the literal 720000`() {
-        assertWithMessage("본문 하한(20mm)은 720,000 EMU 여야 한다 — 실제=$MIN_CONTENT_EXTENT_EMU")
-            .that(MIN_CONTENT_EXTENT_EMU)
+        assertWithMessage("본문 하한(20mm)은 720,000 EMU 여야 한다 — 실제=${MIN_CONTENT_EXTENT_EMU.value}")
+            .that(MIN_CONTENT_EXTENT_EMU.value)
             .isEqualTo(720_000L)
     }
 
@@ -343,17 +343,17 @@ class LayoutTabMarginClampTest {
     @Test
     fun `MIN_CONTENT_EXTENT_EMU plus the widest margin preset axis sum stays within MIN_PAGE_DIMENSION_EMU`() {
         val widestAxisSum = MarginPreset.entries.maxOf {
-            maxOf(it.leftEMU + it.rightEMU, it.topEMU + it.bottomEMU)
-        }.toLong()
-        val bound = MIN_CONTENT_EXTENT_EMU + widestAxisSum
+            maxOf((it.leftEMU + it.rightEMU).value, (it.topEMU + it.bottomEMU).value)
+        }
+        val bound = MIN_CONTENT_EXTENT_EMU + Emu(widestAxisSum)
 
         assertWithMessage(
             "본문 하한(720,000) + 여백 프리셋 카탈로그 전수 중 가장 넓은 축별 합" +
-                "($widestAxisSum) 의 합이 용지 하한(${MIN_PAGE_DIMENSION_EMU}) 을 넘어선다 — " +
-                "실제=$bound"
+                "($widestAxisSum) 의 합이 용지 하한(${MIN_PAGE_DIMENSION_EMU.value}) 을 넘어선다 — " +
+                "실제=${bound.value}"
         )
-            .that(bound)
-            .isAtMost(MIN_PAGE_DIMENSION_EMU)
+            .that(bound.value)
+            .isAtMost(MIN_PAGE_DIMENSION_EMU.value)
     }
 
     // ===== 요구 ② (용지 치수 범위 100mm ~ 1,500mm) — 프리셋 전수 항등 · 새 하한 무접힘 (T61) =====
@@ -369,13 +369,13 @@ class LayoutTabMarginClampTest {
             assertWithMessage(
                 "${preset.name} widthEMU(${preset.widthEMU}) 이 새 범위 clamp 로 왜곡됐다"
             )
-                .that(clampPageDimensionEmu(preset.widthEMU.toLong()))
-                .isEqualTo(preset.widthEMU.toLong())
+                .that(clampPageDimensionEmu(preset.widthEMU))
+                .isEqualTo(preset.widthEMU)
             assertWithMessage(
                 "${preset.name} heightEMU(${preset.heightEMU}) 이 새 범위 clamp 로 왜곡됐다"
             )
-                .that(clampPageDimensionEmu(preset.heightEMU.toLong()))
-                .isEqualTo(preset.heightEMU.toLong())
+                .that(clampPageDimensionEmu(preset.heightEMU))
+                .isEqualTo(preset.heightEMU)
         }
     }
 
@@ -388,14 +388,14 @@ class LayoutTabMarginClampTest {
      */
     @Test
     fun `NORMAL NARROW WIDE margin presets fit uncapped on a new-lower-bound square page`() {
-        val pageSize = PageSize(widthEmu = 3_600_000L, heightEmu = 3_600_000L)
+        val pageSize = PageSize(widthEmu = Emu(3_600_000L), heightEmu = Emu(3_600_000L))
 
         listOf(MarginPreset.NORMAL, MarginPreset.NARROW, MarginPreset.WIDE).forEach { preset ->
             val margins = PageMargins(
-                left = preset.leftEMU.toLong(),
-                top = preset.topEMU.toLong(),
-                right = preset.rightEMU.toLong(),
-                bottom = preset.bottomEMU.toLong()
+                left = preset.leftEMU,
+                top = preset.topEMU,
+                right = preset.rightEMU,
+                bottom = preset.bottomEMU
             )
             val settings = PageSettings(pageSize = pageSize, margins = margins)
 

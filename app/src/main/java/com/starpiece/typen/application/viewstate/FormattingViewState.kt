@@ -2,6 +2,7 @@ package com.starpiece.typen.application.viewstate
 
 import com.starpiece.typen.document.TextAlignment
 import com.starpiece.typen.document.TextFormat
+import com.starpiece.typen.document.Pt
 import com.starpiece.typen.document.ParagraphFormat
 
 /**
@@ -35,9 +36,17 @@ data class FormattingViewState(
     val isItalic: Boolean = false,
     val isUnderline: Boolean = false,
     val isStrikethrough: Boolean = false,
-    val fontSize: Float? = TextFormat.DEFAULT_FONT_SIZE,
+    val fontSize: Pt? = TextFormat.DEFAULT_FONT_SIZE,
     val color: Int? = TextFormat.DOCUMENT_DEFAULT.color,
     val customStartColor: Int = TextFormat.DOCUMENT_DEFAULT.color,
     val currentAlignment: TextAlignment? = TextAlignment.LEFT,
     val currentLineSpacing: Float? = ParagraphFormat.DEFAULT_LINE_SPACING
-)
+) {
+    companion object {
+        /**
+         * 저장 필드의 반 포인트 글자 크기 → [fontSize] 칸의 값(혼합이면 `null` 그대로). nullable 칸에 넣는 감싸기가 이 타입 안에서
+         * 일어나 부르는 쪽(편집 화면)에 감싸는 호출이 남지 않는다.
+         */
+        fun fontSizeOf(halfPoints: Int?): Pt? = if (halfPoints == null) null else TextFormat.fontSizeFromHalfPoints(halfPoints)
+    }
+}

@@ -1,5 +1,6 @@
 package com.starpiece.typen.domain.editor
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.CursorAffinity
 import com.starpiece.typen.document.TextHitResult
@@ -84,7 +85,7 @@ class EditorEngineImplCoordinateMoveCursorTest {
         )
         val originalSelection = Selection.collapsed(originalCursor)
         val targetPageId = builder.permanentPageIds.first()
-        val targetPoint = PointEMU(x = 1_500, y = 200)
+        val targetPoint = PointEMU(x = Emu(1_500), y = Emu(200))
 
         // hitTestText 의 시뮬레이션 응답 — paragraph 0 의 charOffset 7 위치.
         stubLayoutEngine.stubTextHitResult = TextHitResult(
@@ -153,7 +154,7 @@ class EditorEngineImplCoordinateMoveCursorTest {
             cursor = originalCursor,
             selection = originalSelection,
             command = EditorCommand.MoveCursor(
-                target = CursorTarget.Coordinate(pageId = targetPageId, pointPageLocal = PointEMU(x = 100, y = 100))
+                target = CursorTarget.Coordinate(pageId = targetPageId, pointPageLocal = PointEMU(x = Emu(100), y = Emu(100)))
             )
         )
 
@@ -174,7 +175,7 @@ class EditorEngineImplCoordinateMoveCursorTest {
         )
         val originalSelection = Selection.collapsed(originalCursor)
         val targetPageId = builder.permanentPageIds.first()
-        val targetPoint = PointEMU(x = 999_999, y = 999_999)  // 빈 영역 시뮬레이션.
+        val targetPoint = PointEMU(x = Emu(999_999), y = Emu(999_999))  // 빈 영역 시뮬레이션.
 
         // hitTestText 의 시뮬레이션 응답 — null (정합 — 빈 영역 hit = null).
         stubLayoutEngine.stubTextHitResult = null
@@ -230,7 +231,7 @@ class EditorEngineImplCoordinateMoveCursorTest {
         )
         val originalSelection = Selection.collapsed(originalCursor)
         val targetPageId = builder.permanentPageIds.first()
-        val targetPoint = PointEMU(x = 12345, y = 67890)
+        val targetPoint = PointEMU(x = Emu(12345), y = Emu(67890))
 
         // hitTestText 의 시뮬레이션 응답 — paragraph 0 의 charOffset 2 위치.
         stubLayoutEngine.stubTextHitResult = TextHitResult(
@@ -292,7 +293,7 @@ class EditorEngineImplCoordinateMoveCursorTest {
             command = EditorCommand.MoveCursor(
                 target = CursorTarget.Coordinate(
                     pageId = targetPageId,
-                    pointPageLocal = PointEMU(x = 100, y = 100)
+                    pointPageLocal = PointEMU(x = Emu(100), y = Emu(100))
                 )
             )
         )
@@ -307,7 +308,7 @@ class EditorEngineImplCoordinateMoveCursorTest {
             command = EditorCommand.MoveCursor(
                 target = CursorTarget.Coordinate(
                     pageId = targetPageId,
-                    pointPageLocal = PointEMU(x = 999_999, y = 999_999)
+                    pointPageLocal = PointEMU(x = Emu(999_999), y = Emu(999_999))
                 )
             )
         )
@@ -344,7 +345,7 @@ class EditorEngineImplCoordinateMoveCursorTest {
             command = EditorCommand.MoveCursor(
                 target = CursorTarget.Coordinate(
                     pageId = builder.permanentPageIds.first(),
-                    pointPageLocal = PointEMU(x = 100, y = 100)
+                    pointPageLocal = PointEMU(x = Emu(100), y = Emu(100))
                 )
             )
         )
@@ -406,7 +407,7 @@ class EditorEngineImplCoordinateMoveCursorTest {
                 command = EditorCommand.MoveCursor(
                     target = CursorTarget.Coordinate(
                         pageId = targetPageId,
-                        pointPageLocal = PointEMU(x = 100, y = 100)
+                        pointPageLocal = PointEMU(x = Emu(100), y = Emu(100))
                     )
                 )
             )
@@ -452,7 +453,7 @@ class EditorEngineImplCoordinateMoveCursorTest {
             command = EditorCommand.MoveCursor(
                 target = CursorTarget.Coordinate(
                     pageId = targetPageId,
-                    pointPageLocal = PointEMU(x = 500, y = 100)
+                    pointPageLocal = PointEMU(x = Emu(500), y = Emu(100))
                 )
             )
         )
@@ -489,7 +490,7 @@ class EditorEngineImplCoordinateMoveCursorTest {
         val originalSelection = Selection.collapsed(originalCursor)
         // target : page1 의 paragraph (cross-PermanentPage 이동).
         val targetPageId = builder.permanentPageIds[1]
-        val targetPoint = PointEMU(x = 100, y = 100)
+        val targetPoint = PointEMU(x = Emu(100), y = Emu(100))
 
         stubLayoutEngine.stubTextHitResult = TextHitResult(
             paragraphId = builder.paragraphIds[1],  // page1 의 paragraph
@@ -546,7 +547,7 @@ class EditorEngineImplCoordinateMoveCursorTest {
             command = EditorCommand.MoveCursor(
                 target = CursorTarget.Coordinate(
                     pageId = builder.permanentPageIds.first(),
-                    pointPageLocal = PointEMU(x = 999_999, y = 999_999)
+                    pointPageLocal = PointEMU(x = Emu(999_999), y = Emu(999_999))
                 )
             )
         )
@@ -589,7 +590,7 @@ class EditorEngineImplCoordinateMoveCursorTest {
             command = EditorCommand.MoveCursor(
                 target = CursorTarget.Coordinate(
                     pageId = builder.permanentPageIds.first(),
-                    pointPageLocal = PointEMU(x = 999_999, y = 999_999)
+                    pointPageLocal = PointEMU(x = Emu(999_999), y = Emu(999_999))
                 )
             )
         )
@@ -630,7 +631,7 @@ class EditorEngineImplCoordinateMoveCursorTest {
             command = EditorCommand.MoveCursor(
                 target = CursorTarget.Coordinate(
                     pageId = builder.permanentPageIds.first(),
-                    pointPageLocal = PointEMU(x = 999_999, y = 999_999)
+                    pointPageLocal = PointEMU(x = Emu(999_999), y = Emu(999_999))
                 )
             )
         )
@@ -666,7 +667,7 @@ class EditorEngineImplCoordinateMoveCursorTest {
             command = EditorCommand.MoveCursor(
                 target = CursorTarget.Coordinate(
                     pageId = builder.permanentPageIds.first(),
-                    pointPageLocal = PointEMU(x = 999_999, y = 999_999)
+                    pointPageLocal = PointEMU(x = Emu(999_999), y = Emu(999_999))
                 )
             )
         )

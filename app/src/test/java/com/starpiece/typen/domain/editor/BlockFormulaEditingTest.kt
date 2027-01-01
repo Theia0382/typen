@@ -1,5 +1,6 @@
 package com.starpiece.typen.domain.editor
 
+import com.starpiece.typen.document.Emu
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.FormulaDisplay
 import com.starpiece.typen.document.FormulaLayout
@@ -517,9 +518,9 @@ class BlockFormulaEditingTest {
                 requests += request
                 return FormulaTypesetResult.Success(
                     FormulaLayout(
-                        advance = 30_000L,
-                        ascent = 500L,
-                        descent = 100L,
+                        advance = Emu(30_000L),
+                        ascent = Emu(500L),
+                        descent = Emu(100L),
                         items = emptyList(),
                         key = FormulaLayoutKey("d", request.display, request.fontSizeHalfPoints, "f", "typst 0.15.1")
                     )

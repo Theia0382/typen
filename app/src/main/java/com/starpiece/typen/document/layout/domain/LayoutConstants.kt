@@ -1,4 +1,6 @@
 package com.starpiece.typen.document.layout.domain
+
+import com.starpiece.typen.document.Pt
 /**
 
  * 레이아웃 모듈 공통 상수 SSoT
@@ -45,7 +47,7 @@ object LayoutConstants {
      *
      * **단위**: Points (pt)
      */
-    const val DEFAULT_LINE_HEIGHT_PT = 14.0f
+    val DEFAULT_LINE_HEIGHT_PT: Pt = Pt(14.0f)
 
     /**
      * 텍스트 라인 baseline 위치 비율 (라인 높이 대비)

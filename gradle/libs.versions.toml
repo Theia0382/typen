@@ -98,6 +98,7 @@ robolectric-runtime-sdk34 = { group = "org.robolectric", name = "android-all-ins
 robolectric-runtime-sdk32 = { group = "org.robolectric", name = "android-all-instrumented", version.ref = "robolectricRuntimeSdk32" }
 asm = { group = "org.ow2.asm", name = "asm", version.ref = "asm" }
 kotlin-metadata-jvm = { group = "org.jetbrains.kotlin", name = "kotlin-metadata-jvm", version.ref = "kotlin" }
+kotlin-compiler-embeddable = { group = "org.jetbrains.kotlin", name = "kotlin-compiler-embeddable", version.ref = "kotlin" }
 
 # 계측 테스트
 androidx-espresso-contrib = { group = "androidx.test.espresso", name = "espresso-contrib", version.ref = "espressoExtras" }

@@ -1,6 +1,7 @@
 package com.starpiece.typen.domain.editor
 
 import com.starpiece.typen.document.CursorAffinity
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.SelectionFragment
 import com.starpiece.typen.document.TextHitResult
 import com.starpiece.typen.domain.editor.fixtures.EditorEngineFixtures
@@ -60,7 +61,7 @@ class EditorEngineImplSelectWordAtTest {
 
         val result = engine.execute(
             builder.document, cursor, selection,
-            EditorCommand.SelectWordAt(pageId, PointEMU(0, 0))
+            EditorCommand.SelectWordAt(pageId, PointEMU(Emu(0), Emu(0)))
         )
 
         assertEquals(ExecutionOutcome.NoOp(SELECT_WORD_AT_UNRESOLVABLE_REASON), result.outcome)
@@ -86,7 +87,7 @@ class EditorEngineImplSelectWordAtTest {
 
         val result = engine.execute(
             builder.document, cursor, selection,
-            EditorCommand.SelectWordAt(pageId, PointEMU(0, 0))
+            EditorCommand.SelectWordAt(pageId, PointEMU(Emu(0), Emu(0)))
         )
 
         assertEquals(ExecutionOutcome.NoOp(SELECT_WORD_AT_UNRESOLVABLE_REASON), result.outcome)
@@ -113,12 +114,12 @@ class EditorEngineImplSelectWordAtTest {
             segmentIndex = 0,
             charOffset = 0
         )
-        val glyphRect = RectEMU(left = 0, top = 0, right = 100, bottom = 100)
+        val glyphRect = RectEMU(left = Emu(0), top = Emu(0), right = Emu(100), bottom = Emu(100))
         stubLayoutEngine.stubSelectionBounds = listOf(SelectionFragment(pageId, listOf(glyphRect)))
 
         val result = engine.execute(
             builder.document, cursor, selection,
-            EditorCommand.SelectWordAt(pageId, PointEMU(50, 50))
+            EditorCommand.SelectWordAt(pageId, PointEMU(Emu(50), Emu(50)))
         )
 
         assertEquals(ExecutionOutcome.WordSelected, result.outcome)
@@ -147,12 +148,12 @@ class EditorEngineImplSelectWordAtTest {
             segmentIndex = 0,
             charOffset = 2
         )
-        val glyphRect = RectEMU(left = 0, top = 0, right = 100, bottom = 100)
+        val glyphRect = RectEMU(left = Emu(0), top = Emu(0), right = Emu(100), bottom = Emu(100))
         stubLayoutEngine.stubSelectionBounds = listOf(SelectionFragment(pageId, listOf(glyphRect)))
 
         val result = engine.execute(
             builder.document, cursor, selection,
-            EditorCommand.SelectWordAt(pageId, PointEMU(50, 50))
+            EditorCommand.SelectWordAt(pageId, PointEMU(Emu(50), Emu(50)))
         )
 
         assertEquals(ExecutionOutcome.WordAbsentCaretPlaced, result.outcome)
@@ -179,7 +180,7 @@ class EditorEngineImplSelectWordAtTest {
 
         val result = engine.execute(
             builder.document, cursor, selection,
-            EditorCommand.SelectWordAt(pageId, PointEMU(500, 50))
+            EditorCommand.SelectWordAt(pageId, PointEMU(Emu(500), Emu(50)))
         )
 
         assertEquals(ExecutionOutcome.WordAbsentCaretPlaced, result.outcome)
@@ -197,13 +198,13 @@ class EditorEngineImplSelectWordAtTest {
         stubLayoutEngine.stubTextHitResult = TextHitResult(
             paragraphId = paragraphId, paragraphIndex = 0, lineIndex = 0, segmentIndex = 0, charOffset = 0
         )
-        val glyphRect = RectEMU(left = 0, top = 0, right = 100, bottom = 100)
+        val glyphRect = RectEMU(left = Emu(0), top = Emu(0), right = Emu(100), bottom = Emu(100))
         stubLayoutEngine.stubSelectionBounds = listOf(SelectionFragment(pageId, listOf(glyphRect)))
 
         // press.y(150) >= rect.bottom(100) — Y 밖.
         val result = engine.execute(
             builder.document, cursor, selection,
-            EditorCommand.SelectWordAt(pageId, PointEMU(50, 150))
+            EditorCommand.SelectWordAt(pageId, PointEMU(Emu(50), Emu(150)))
         )
 
         assertEquals(ExecutionOutcome.WordAbsentCaretPlaced, result.outcome)
@@ -221,13 +222,13 @@ class EditorEngineImplSelectWordAtTest {
         stubLayoutEngine.stubTextHitResult = TextHitResult(
             paragraphId = paragraphId, paragraphIndex = 0, lineIndex = 0, segmentIndex = 0, charOffset = 0
         )
-        val glyphRect = RectEMU(left = 0, top = 0, right = 100, bottom = 100)
+        val glyphRect = RectEMU(left = Emu(0), top = Emu(0), right = Emu(100), bottom = Emu(100))
         stubLayoutEngine.stubSelectionBounds = listOf(SelectionFragment(pageId, listOf(glyphRect)))
 
         // press.x(100) == rect.right(100) — RectEMU.contains 는 반개구간(x < right)이라 밖.
         val result = engine.execute(
             builder.document, cursor, selection,
-            EditorCommand.SelectWordAt(pageId, PointEMU(100, 50))
+            EditorCommand.SelectWordAt(pageId, PointEMU(Emu(100), Emu(50)))
         )
 
         assertEquals(ExecutionOutcome.WordAbsentCaretPlaced, result.outcome)
@@ -247,7 +248,7 @@ class EditorEngineImplSelectWordAtTest {
 
         val result = engine.execute(
             builder.document, cursor, selection,
-            EditorCommand.SelectWordAt(pageId, PointEMU(500, 50))
+            EditorCommand.SelectWordAt(pageId, PointEMU(Emu(500), Emu(50)))
         )
 
         assertEquals(ExecutionOutcome.WordAbsentCaretPlaced, result.outcome)
@@ -265,13 +266,13 @@ class EditorEngineImplSelectWordAtTest {
         stubLayoutEngine.stubTextHitResult = TextHitResult(
             paragraphId = paragraphId, paragraphIndex = 0, lineIndex = 0, segmentIndex = 0, charOffset = 0
         )
-        val glyphRect = RectEMU(left = 0, top = 0, right = 100, bottom = 100)
+        val glyphRect = RectEMU(left = Emu(0), top = Emu(0), right = Emu(100), bottom = Emu(100))
         // fragment 의 pageId 가 입력 pageId 와 다름 — 필터링되어 rects 는 비게 된다.
         stubLayoutEngine.stubSelectionBounds = listOf(SelectionFragment(otherPageId, listOf(glyphRect)))
 
         val result = engine.execute(
             builder.document, cursor, selection,
-            EditorCommand.SelectWordAt(pageId, PointEMU(50, 50))
+            EditorCommand.SelectWordAt(pageId, PointEMU(Emu(50), Emu(50)))
         )
 
         assertEquals(ExecutionOutcome.WordAbsentCaretPlaced, result.outcome)
@@ -291,7 +292,7 @@ class EditorEngineImplSelectWordAtTest {
 
         val result = engine.execute(
             builder.document, cursor, selection,
-            EditorCommand.SelectWordAt(pageId, PointEMU(0, 0))
+            EditorCommand.SelectWordAt(pageId, PointEMU(Emu(0), Emu(0)))
         )
 
         assertEquals(ExecutionOutcome.WordAbsentCaretPlaced, result.outcome)
@@ -474,12 +475,12 @@ class EditorEngineImplSelectWordAtTest {
         stubLayoutEngine.stubTextHitResult = TextHitResult(
             paragraphId = paragraphId, paragraphIndex = 0, lineIndex = 0, segmentIndex = 0, charOffset = 0
         )
-        val glyphRect = RectEMU(left = 0, top = 0, right = 100, bottom = 100)
+        val glyphRect = RectEMU(left = Emu(0), top = Emu(0), right = Emu(100), bottom = Emu(100))
         stubLayoutEngine.stubSelectionBounds = listOf(SelectionFragment(pageId, listOf(glyphRect)))
 
         val result = engine.execute(
             builder.document, cursor, selection,
-            EditorCommand.SelectWordAt(pageId, PointEMU(50, 50))
+            EditorCommand.SelectWordAt(pageId, PointEMU(Emu(50), Emu(50)))
         )
 
         assertEquals(ExecutionOutcome.WordSelected, result.outcome)

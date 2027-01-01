@@ -14,6 +14,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.starpiece.typen.document.Pt
 
 /**
  * [DrawTab] 펜 두께 라벨 — 저장값이 정수에 아주 가까운 float 이어도 반올림 정수로 보인다.
@@ -35,7 +36,7 @@ class DrawTabWidthLabelTest : BaseTest() {
             TypenTheme {
                 DrawTab(
                     currentInputMode = InputMode.TextInput,
-                    currentPenConfig = PenConfig.default().copy(baseWidth = 7.9999995f),
+                    currentPenConfig = PenConfig.default().copy(baseWidth = Pt(7.9999995f)),
                     fingerAsPenEnabled = true,
                     onPenConfigChanged = {},
                     onFingerAsPenEnabledChanged = {},

@@ -1,9 +1,11 @@
 package com.starpiece.typen.formula.adapter.canvas
 
+import com.starpiece.typen.document.Emu
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.fonts.Font
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.model.domain.body.MemoryBodyStore
 import com.starpiece.typen.document.FormulaDisplay
 import com.starpiece.typen.document.FormulaFont
@@ -44,13 +46,13 @@ class FormulaRendererGlyphFlagsTest : BaseTest() {
             }
         }
         val layout = FormulaLayout(
-            advance = 0, ascent = 0, descent = 0,
-            items = listOf(FormulaItem.Glyphs(FormulaFont.MATH, 139_700, listOf(3570), listOf(0L), listOf(0L), FormulaPaint.RunColor)),
+            advance = Emu(0), ascent = Emu(0), descent = Emu(0),
+            items = listOf(FormulaItem.Glyphs(FormulaFont.MATH, Emu(139_700), listOf(3570), listOf(Emu(0L)), listOf(Emu(0L)), FormulaPaint.RunColor)),
             key = FormulaLayoutKey("s".repeat(64), FormulaDisplay.INLINE, 22, "f".repeat(64), "typst 0.15.1"),
         )
 
         FormulaRendererImpl(fonts).render(
-            canvas, layout, 0f, 0f, 0xFF000000.toInt(), RenderMediaContext(RenderTarget.Screen, 160f, MemoryBodyStore()),
+            canvas, layout, Px(0f), Px(0f), 0xFF000000.toInt(), RenderMediaContext(RenderTarget.Screen, 160f, MemoryBodyStore()),
         )
 
         assertThat(flags).isEqualTo(true to true)

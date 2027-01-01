@@ -1,5 +1,6 @@
 package com.starpiece.typen.document.layout.domain
 
+import com.starpiece.typen.document.Emu
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.PageMargins
 import com.starpiece.typen.document.PageSettings
@@ -64,17 +65,17 @@ class LayoutEngineImplLayoutTest {
     fun `computeContentArea returns pageSize - margins`() {
         val engine = newEngine()
         val settings = PageSettings(
-            pageSize = PageSize(widthEmu = 1_000_000L, heightEmu = 2_000_000L),
-            margins = PageMargins(top = 100_000L, right = 50_000L, bottom = 100_000L, left = 50_000L)
+            pageSize = PageSize(widthEmu = Emu(1_000_000L), heightEmu = Emu(2_000_000L)),
+            margins = PageMargins(top = Emu(100_000L), right = Emu(50_000L), bottom = Emu(100_000L), left = Emu(50_000L))
         )
         val area = engine.computeContentArea(settings)
 
-        assertThat(area.left).isEqualTo(50_000)
-        assertThat(area.top).isEqualTo(100_000)
-        assertThat(area.right).isEqualTo(950_000)
-        assertThat(area.bottom).isEqualTo(1_900_000)
-        assertThat(area.width).isEqualTo(900_000)
-        assertThat(area.height).isEqualTo(1_800_000)
+        assertThat(area.left).isEqualTo(Emu(50_000))
+        assertThat(area.top).isEqualTo(Emu(100_000))
+        assertThat(area.right).isEqualTo(Emu(950_000))
+        assertThat(area.bottom).isEqualTo(Emu(1_900_000))
+        assertThat(area.width).isEqualTo(Emu(900_000))
+        assertThat(area.height).isEqualTo(Emu(1_800_000))
     }
 
     @Test
@@ -83,10 +84,10 @@ class LayoutEngineImplLayoutTest {
         val settings = LayoutEngineV2Fixtures.pageSettingsZeroMargin()
         val area = engine.computeContentArea(settings)
 
-        assertThat(area.left).isEqualTo(0)
-        assertThat(area.top).isEqualTo(0)
-        assertThat(area.right).isEqualTo(PageSize.A4.widthEmu.toInt())
-        assertThat(area.bottom).isEqualTo(PageSize.A4.heightEmu.toInt())
+        assertThat(area.left).isEqualTo(Emu(0))
+        assertThat(area.top).isEqualTo(Emu(0))
+        assertThat(area.right).isEqualTo(PageSize.A4.widthEmu)
+        assertThat(area.bottom).isEqualTo(PageSize.A4.heightEmu)
     }
 
     @Test
@@ -95,10 +96,10 @@ class LayoutEngineImplLayoutTest {
         val area = engine.computeContentArea(PageSettings.DEFAULT)
 
         // A4 = 7,560,000 × 10,692,000 EMU, margin 40mm = 1,440,000 EMU
-        assertThat(area.left).isEqualTo(1_440_000)
-        assertThat(area.top).isEqualTo(1_440_000)
-        assertThat(area.right).isEqualTo(7_560_000 - 1_440_000)
-        assertThat(area.bottom).isEqualTo(10_692_000 - 1_440_000)
+        assertThat(area.left).isEqualTo(Emu(1_440_000))
+        assertThat(area.top).isEqualTo(Emu(1_440_000))
+        assertThat(area.right).isEqualTo(Emu((7_560_000 - 1_440_000).toLong()))
+        assertThat(area.bottom).isEqualTo(Emu((10_692_000 - 1_440_000).toLong()))
     }
 
     @Test
@@ -106,12 +107,12 @@ class LayoutEngineImplLayoutTest {
         val engine = newEngine()
         val settings = PageSettings(
             pageSize = PageSize.A5,
-            margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+            margins = PageMargins(top = Emu(0L), right = Emu(0L), bottom = Emu(0L), left = Emu(0L))
         )
         val area = engine.computeContentArea(settings)
         // A5 = 5,328,000 × 7,560,000 EMU
-        assertThat(area.width).isEqualTo(5_328_000)
-        assertThat(area.height).isEqualTo(7_560_000)
+        assertThat(area.width).isEqualTo(Emu(5_328_000))
+        assertThat(area.height).isEqualTo(Emu(7_560_000))
     }
 
     // ============================================================
@@ -197,9 +198,9 @@ class LayoutEngineImplLayoutTest {
         val doc = LayoutEngineV2Fixtures.document(pages = listOf(page))
 
         // 첫 호출 — miss
-        val first = engine.getLineLayout(doc, para.id, contentWidthEmu = 1_000_000L)
+        val first = engine.getLineLayout(doc, para.id, contentWidthEmu = Emu(1_000_000L))
         // 두 번째 호출 — hit (callCount 그대로)
-        val second = engine.getLineLayout(doc, para.id, contentWidthEmu = 1_000_000L)
+        val second = engine.getLineLayout(doc, para.id, contentWidthEmu = Emu(1_000_000L))
 
         assertThat(first).isNotNull()
         assertThat(second).isNotNull()
@@ -213,7 +214,7 @@ class LayoutEngineImplLayoutTest {
         val doc = LayoutEngineV2Fixtures.document(pages = listOf(LayoutEngineV2Fixtures.permanentPage()))
         val unknownId = ParagraphId.generate()
 
-        val result = engine.getLineLayout(doc, unknownId, contentWidthEmu = 1_000_000L)
+        val result = engine.getLineLayout(doc, unknownId, contentWidthEmu = Emu(1_000_000L))
 
         assertThat(result).isNull()
     }
@@ -226,8 +227,8 @@ class LayoutEngineImplLayoutTest {
         val page = LayoutEngineV2Fixtures.permanentPage(paragraphs = listOf(para))
         val doc = LayoutEngineV2Fixtures.document(pages = listOf(page))
 
-        engine.getLineLayout(doc, para.id, contentWidthEmu = 1_000_000L)
-        engine.getLineLayout(doc, para.id, contentWidthEmu = 2_000_000L)  // 다른 contentWidth
+        engine.getLineLayout(doc, para.id, contentWidthEmu = Emu(1_000_000L))
+        engine.getLineLayout(doc, para.id, contentWidthEmu = Emu(2_000_000L))  // 다른 contentWidth
 
         assertThat(counting.callCount).isEqualTo(2)
     }

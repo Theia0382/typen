@@ -23,6 +23,8 @@ import com.starpiece.typen.presentation.compose.screens.model.PageAnchoredRect
 import com.starpiece.typen.presentation.compose.screens.model.textContextMenuAnchors
 import com.starpiece.typen.presentation.formula.panel.FormulaPanelCard
 import kotlin.math.roundToInt
+import com.starpiece.typen.document.Px
+import com.starpiece.typen.document.Emu
 
 /**
  * 수식 편집 패널의 창 — 편집 위치에 붙은 카드 하나를 모달 창([ModalCardWindow])으로 띄운다(ADR-0289).
@@ -58,8 +60,8 @@ internal fun FormulaPanelHost(
                     anchor = rect.point,
                     dpi = dpi,
                     transformStateProvider = transformState,
-                    transformOriginScreenXProvider = { ViewportPivot.center(viewportSize()).x },
-                    transformOriginScreenYProvider = { ViewportPivot.center(viewportSize()).y },
+                    transformOriginScreenXProvider = { Px(ViewportPivot.center(viewportSize()).x) },
+                    transformOriginScreenYProvider = { Px(ViewportPivot.center(viewportSize()).y) },
                 )
             },
         )
@@ -112,7 +114,7 @@ internal fun formulaPanelAnchorRect(
     rects: List<PageAnchoredRect>,
     toViewportPx: (PageAnchoredPoint) -> Offset?,
 ): IntRect? {
-    val (top, bottom) = textContextMenuAnchors(rects, 0L) ?: return null
+    val (top, bottom) = textContextMenuAnchors(rects, Emu.ZERO) ?: return null
     val topPx = toViewportPx(top) ?: return null
     val bottomPx = toViewportPx(bottom) ?: return null
     val left = topPx.x.roundToInt()

@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens.input
 
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.viewport.PointPx
 import com.starpiece.typen.domain.editor.TextSelectionUnit
@@ -63,12 +64,12 @@ internal fun nextTapCount(
     downPos: PointPx,
     minIntervalMillis: Long,
     maxIntervalMillis: Long,
-    slopPx: Float
+    slopPx: Px
 ): Int {
     if (chain == null) return 1
     val elapsed = downUptimeMillis - chain.upUptimeMillis
     if (elapsed < minIntervalMillis || elapsed > maxIntervalMillis) return 1
-    if (downPos.distanceTo(chain.upPos) > slopPx) return 1
+    if (downPos.distanceTo(chain.upPos).value > slopPx.value) return 1
     return minOf(chain.count + 1, MAX_TAP_COUNT)
 }
 

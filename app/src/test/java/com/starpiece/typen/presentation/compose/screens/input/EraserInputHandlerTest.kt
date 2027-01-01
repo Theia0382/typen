@@ -2,6 +2,7 @@ package com.starpiece.typen.presentation.compose.screens.input
 
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.application.viewmodel.HandwritingViewModel
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.viewport.PageFlowAxis
 import com.starpiece.typen.core.rendering.PageLocalHit
@@ -15,6 +16,7 @@ import com.starpiece.typen.presentation.gesture.FingerPenTouch
 import io.mockk.every
 import io.mockk.mockk
 import org.junit.Test
+import com.starpiece.typen.document.Pt
 
 /**
  * 지우개 그리기의 상태 — 처리기만 부른다. 미루기 · 재생 · 버림의 기본 동작은 실 입력 레이어 테스트
@@ -32,7 +34,7 @@ class EraserInputHandlerTest : BaseTest() {
         every { eraseStrokeElementsAt(any(), any(), any(), any()) } answers { erasedY += thirdArg<Long>() }
     }
     private val eraser = EraserInputHandler(mapping, handwriting)
-        .configured(PenConfig(penType = PenType.ERASER, baseWidth = 10f))
+        .configured(PenConfig(penType = PenType.ERASER, baseWidth = Pt(10f)))
 
     @Test
     fun `앞 그리기가 끝나지 않은 채 다시 시작해도 미룬 지우기가 넘어오지 않는다`() {
@@ -57,7 +59,7 @@ class EraserInputHandlerTest : BaseTest() {
     }
 
     private fun start(y: Float, undecided: Boolean) {
-        val hit = PageLocalHit(pageId, PointEMU(1_143_000L, (y * 5_715f).toLong()))
+        val hit = PageLocalHit(pageId, PointEMU(Emu(1_143_000L), Emu((y * 5_715f).toLong())))
         eraser.start(hit, drawingSample(200f, y), undecided)
     }
 }

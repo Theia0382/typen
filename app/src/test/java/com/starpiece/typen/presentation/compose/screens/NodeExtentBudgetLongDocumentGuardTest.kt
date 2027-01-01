@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens
 
+import com.starpiece.typen.document.Emu
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.ui.Modifier
@@ -12,7 +13,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.IntSize
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.DocumentId
 import com.starpiece.typen.document.PageId
@@ -133,11 +134,11 @@ class NodeExtentBudgetLongDocumentGuardTest : BaseTest() {
         //   이 셋은 EditorCanvas 호스팅과 독립인 순수 ViewportManager 호출이라 절사 도입 여부와
         //   무관하게 지금도 성립한다(prod 값 재계산 아님 — 프로덕션 API 반환값 자체를 리터럴과
         //   비교).
-        val dpi = CoordinateSystem.DEFAULT_DPI
+        val dpi = Px.DEFAULT_DPI
         val viewportIntSize = IntSize(VIEWPORT_PX.toInt(), VIEWPORT_PX.toInt())
         val constrained = viewportManager.constrainTransform(
             document = document,
-            transformState = TransformState(scale = 1f, offsetY = 1.0e7f),
+            transformState = TransformState(scale = 1f, offsetY = Px(1.0e7f)),
             viewportSize = viewportIntSize,
             dpi = dpi
         )
@@ -145,7 +146,7 @@ class NodeExtentBudgetLongDocumentGuardTest : BaseTest() {
             "원값 소비 — constrainTransform 의 pan 밴드 상한(offsetY)이 예산(${MAX_NODE_EXTENT_PX_LITERAL}px) " +
                 "이내로 눌렸다. 원값 cumulativeContentHeightPx 가 절사되면 pan 이 문서 끝까지 도달하지" +
                 " 못한다(좌표 keystone 회귀)."
-        ).that(constrained.offsetY.toDouble()).isGreaterThan(MAX_NODE_EXTENT_PX_LITERAL.toDouble())
+        ).that(constrained.offsetY.value.toDouble()).isGreaterThan(MAX_NODE_EXTENT_PX_LITERAL.toDouble())
 
         // offsetY 를 예산 너머(문서 중반부)로 깊이 스크롤한 상태에서 재는다 — 문서 최상단
         //   (offsetY=0)에서는 20px 짜리 viewport 가 첫 페이지만 보여줘 pageOriginContentPx.y 가
@@ -155,7 +156,7 @@ class NodeExtentBudgetLongDocumentGuardTest : BaseTest() {
         val deepScrollOffsetY = MAX_NODE_EXTENT_PX_LITERAL + 2_000f
         val pageViewports = viewportManager.getPageViewports(
             document = document,
-            transformState = TransformState(scale = 1f, offsetY = deepScrollOffsetY),
+            transformState = TransformState(scale = 1f, offsetY = Px(deepScrollOffsetY)),
             viewportSize = viewportIntSize,
             dpi = dpi
         )
@@ -163,14 +164,14 @@ class NodeExtentBudgetLongDocumentGuardTest : BaseTest() {
         assertWithMessage(
             "원값 소비 — getPageViewports 의 마지막 가시 페이지 pageOriginContentPx.y 가 예산 이내로 절사됐다" +
                 "(컬링 입력이 원값이어야 한다)."
-        ).that(pageViewports.last().pageOriginContentPx.y.toDouble()).isGreaterThan(MAX_NODE_EXTENT_PX_LITERAL.toDouble())
+        ).that(pageViewports.last().pageOriginContentPx.y.value.toDouble()).isGreaterThan(MAX_NODE_EXTENT_PX_LITERAL.toDouble())
 
         val hit = viewportManager.screenPixelToPageLocalEMU(
             document = document,
-            screenX = 10f,
-            screenY = MAX_NODE_EXTENT_PX_LITERAL + 1000f,
+            screenX = Px(10f),
+            screenY = Px(MAX_NODE_EXTENT_PX_LITERAL + 1000f),
             dpi = dpi,
-            transformStateProvider = { TransformState(scale = 1f, offsetY = MAX_NODE_EXTENT_PX_LITERAL + 1000f) }
+            transformStateProvider = { TransformState(scale = 1f, offsetY = Px(MAX_NODE_EXTENT_PX_LITERAL + 1000f)) }
         )
         assertWithMessage(
             "원값 소비 — 예산 초과 구간(예산+1000px)의 pointer 좌표가 PageLocalHit 을 산출하지 못했다" +
@@ -425,7 +426,7 @@ class NodeExtentBudgetLongDocumentGuardTest : BaseTest() {
             id = PageId.generate(),
             pageSettings = PageSettings(
                 pageSize = pageSize,
-                margins = PageMargins(left = 0L, top = 0L, right = 0L, bottom = 0L)
+                margins = PageMargins(left = Emu(0L), top = Emu(0L), right = Emu(0L), bottom = Emu(0L))
             ),
             overlays = emptyList(),
             flow = TextFlow(listOf(paragraph)),

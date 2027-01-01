@@ -1,5 +1,6 @@
 package com.starpiece.typen.core.rendering
 
+import com.starpiece.typen.document.Emu
 import android.graphics.Canvas
 import android.graphics.RectF
 import com.starpiece.typen.document.PointEMU
@@ -78,7 +79,7 @@ import com.starpiece.typen.document.ParagraphSliceEntry
  * try/finally 로 예외 경로에서도 restore 를 보장한다.
  *
  * EMU → pixel 변환에는 [com.starpiece.typen.core.rendering.toMediaRectF] 를 사용한다.
- * 스칼라 변환 패턴 (EMU × dpi / EMU_PER_INCH) 을 채택한 이유: Android
+ * 스칼라 변환 패턴 (EMU × dpi / Emu.PER_INCH) 을 채택한 이유: Android
  * [android.graphics.Paint] API 의 `textSize` / `strokeWidth` 는 pixel 단위만 지원하므로,
  * `canvas.scale` 로 EMU 좌표계를 그대로 사용하는 buildMediaMatrix 접근은 Paint 속성과
  * 충돌한다. 이 rect 산출점은 `InkPreviewLayer`
@@ -254,7 +255,7 @@ class DefaultPageRenderer(
         for (entry in slice.entries) {
             val paragraph = ownerParagraphs[entry.paraIndex]
 
-            // PageTextLayout.getLineLayout(contentWidthEmu: Long) 시그니처 정합.
+            // PageTextLayout.getLineLayout(contentWidthEmu: Emu) 시그니처 정합.
             val lineLayout = layoutEngine.getLineLayout(
                 document = document,
                 paragraphId = paragraph.id,

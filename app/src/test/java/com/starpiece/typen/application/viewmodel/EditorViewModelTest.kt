@@ -87,6 +87,7 @@ import com.starpiece.typen.installRecoveredDocument
 import com.starpiece.typen.platform.logging.api.Logger
 import com.starpiece.typen.platform.logging.api.NoOpLogger
 import com.starpiece.typen.saveDocument
+import com.starpiece.typen.document.Emu
 
 /**
  * [EditorViewModel] 단위 테스트
@@ -1466,12 +1467,12 @@ class EditorViewModelTest {
  resumesEditing = true
  )
 
- val result = injectGoalX(command, 42L)
+ val result = injectGoalX(command, Emu(42L))
 
  assertTrue("Expected MoveCursor, got $result", result is EditorCommand.MoveCursor)
  val moveResult = result as EditorCommand.MoveCursor
  assertEquals(true, moveResult.resumesEditing)
- assertEquals(42L, (moveResult.target as CursorTarget.Direction).goalXInContent)
+ assertEquals(Emu(42L), (moveResult.target as CursorTarget.Direction).goalXInContent)
  }
 
  /** T47(c) — [EditorCommand.ExtendSelection] 동형. */
@@ -1481,11 +1482,11 @@ class EditorViewModelTest {
  CursorTarget.Direction(MoveDirection.Up, MoveGranularity.Line)
  )
 
- val result = injectGoalX(command, 42L)
+ val result = injectGoalX(command, Emu(42L))
 
  assertTrue("Expected ExtendSelection, got $result", result is EditorCommand.ExtendSelection)
  val extendResult = result as EditorCommand.ExtendSelection
- assertEquals(42L, (extendResult.target as CursorTarget.Direction).goalXInContent)
+ assertEquals(Emu(42L), (extendResult.target as CursorTarget.Direction).goalXInContent)
  }
 
  // ========================================
@@ -2316,7 +2317,7 @@ class EditorViewModelTest {
  initialBodies = TestBodies.store
  )
  val command = EditorCommand.MoveCursor(
- target = CursorTarget.Coordinate(pageId = PageId.generate(), pointPageLocal = PointEMU(0L, 0L))
+ target = CursorTarget.Coordinate(pageId = PageId.generate(), pointPageLocal = PointEMU(Emu(0L), Emu(0L)))
  )
  every {
  editorEngine.execute(any(), any(), any(), command)
@@ -2487,7 +2488,7 @@ class EditorViewModelTest {
  }
 
  private fun holdAnchor(pageId: PageId, index: Int): ViewportHoldAnchor =
- ViewportHoldAnchor(page = ViewportAnchor(pageId, index, PointEMU(1_000L, 2_000L)), text = null)
+ ViewportHoldAnchor(page = ViewportAnchor(pageId, index, PointEMU(Emu(1_000L), Emu(2_000L))), text = null)
 
  private fun stubDeleteOutcome(pageId: PageId, outcome: ExecutionOutcome) {
  every {
@@ -2589,7 +2590,7 @@ class EditorViewModelTest {
  @Test
  fun `verticalGoal 슬롯 — affinity 만 다른 cursor 는 값 불일치로 무효화되고 완전 동일 cursor 는 생존한다`() =
  runTest {
- fun carriesGoalX(expected: Long?): (EditorCommand) -> Boolean = { command ->
+ fun carriesGoalX(expected: Emu?): (EditorCommand) -> Boolean = { command ->
  command is EditorCommand.MoveCursor &&
  command.target is CursorTarget.Direction &&
  (command.target as CursorTarget.Direction).goalXInContent == expected
@@ -2603,7 +2604,7 @@ class EditorViewModelTest {
  cursor = afterFirstDown,
  selection = Selection.collapsed(afterFirstDown),
  outcome = ExecutionOutcome.Success,
- goalXInContent = 10_000L
+ goalXInContent = Emu(10_000L)
  )
  viewModel.dispatch(
  EditorCommand.MoveCursor(CursorTarget.Direction(MoveDirection.Down, MoveGranularity.Line))
@@ -2618,14 +2619,14 @@ class EditorViewModelTest {
  initialDocument,
  afterFirstDown,
  Selection.collapsed(afterFirstDown),
- match(carriesGoalX(10_000L))
+ match(carriesGoalX(Emu(10_000L)))
  )
  } returns EditorResult(
  document = initialDocument,
  cursor = afterSecondDown,
  selection = Selection.collapsed(afterSecondDown),
  outcome = ExecutionOutcome.Success,
- goalXInContent = 20_000L
+ goalXInContent = Emu(20_000L)
  )
  viewModel.dispatch(
  EditorCommand.MoveCursor(CursorTarget.Direction(MoveDirection.Down, MoveGranularity.Line))
@@ -2635,7 +2636,7 @@ class EditorViewModelTest {
  initialDocument,
  afterFirstDown,
  Selection.collapsed(afterFirstDown),
- match(carriesGoalX(10_000L))
+ match(carriesGoalX(Emu(10_000L)))
  )
  }
  assertEquals(afterSecondDown, viewModel.cursor.value)
@@ -2675,7 +2676,7 @@ class EditorViewModelTest {
  cursor = afterThirdDown,
  selection = Selection.collapsed(afterThirdDown),
  outcome = ExecutionOutcome.Success,
- goalXInContent = 30_000L
+ goalXInContent = Emu(30_000L)
  )
  viewModel.dispatch(
  EditorCommand.MoveCursor(CursorTarget.Direction(MoveDirection.Down, MoveGranularity.Line))
@@ -2726,11 +2727,11 @@ class EditorViewModelTest {
  */
  private fun overlayShape(): ShapeElement = ShapeElement(
  id = ElementId.generate(),
- bounds = RectEMU(0L, 0L, 1000L, 1000L),
+ bounds = RectEMU(Emu(0L), Emu(0L), Emu(1000L), Emu(1000L)),
  zOrder = 0,
  shapeType = ShapeType.RECTANGLE,
  geometry = ShapeGeometry(
- vertices = listOf(PointEMU(0L, 0L), PointEMU(1000L, 1000L))
+ vertices = listOf(PointEMU(Emu(0L), Emu(0L)), PointEMU(Emu(1000L), Emu(1000L)))
  ),
  style = ShapeStyle.DEFAULT,
  transform = ElementTransform.IDENTITY

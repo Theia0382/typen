@@ -1,6 +1,6 @@
 package com.starpiece.typen.viewport
 
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Px
 
 /**
  * 화면 밀도 — Android `DisplayMetrics` 의 density factor 와 그 화면 래스터 DPI(`density × 160 = densityDpi`).
@@ -8,12 +8,12 @@ import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
  * `density × 160` 등식을 [dpi] 한 곳에 둔다 — 등식이 바뀌면 이곳만 고치고, density 와 dpi 를 섞어 쓰는 실수를 타입이
  * 막는다.
  *
- * # CoordinateSystem.DEFAULT_DPI 와의 관계
+ * # Px.DEFAULT_DPI 와의 관계
  *
- * - [CoordinateSystem.DEFAULT_DPI] (160f) — Android mdpi 기준 DPI 값의 정의
+ * - [Px.DEFAULT_DPI] (160f) — Android mdpi 기준 DPI 값의 정의
  * - [DEFAULT_DENSITY_DPI] (160f) — density 변환 등식의 분모
  *
- * 두 값은 같지만 뜻이 다르다. [DEFAULT_DENSITY_DPI] 는 [CoordinateSystem.DEFAULT_DPI] 를 그대로 다시 부른다(한쪽을 바꾸면
+ * 두 값은 같지만 뜻이 다르다. [DEFAULT_DENSITY_DPI] 는 [Px.DEFAULT_DPI] 를 그대로 다시 부른다(한쪽을 바꾸면
  * 함께 바뀐다).
  *
  * # 쓰는 곳
@@ -27,7 +27,7 @@ import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
  * PDF 내보내기의 시각 결과가 모두 바뀐다.
  *
  * @property density Android density factor (dimensionless, 1.0 = mdpi)
- * @see CoordinateSystem.DEFAULT_DPI
+ * @see Px.DEFAULT_DPI
  */
 @JvmInline
 value class ScreenDensity(val density: Float) {
@@ -39,8 +39,8 @@ value class ScreenDensity(val density: Float) {
         /**
          * Android default density bucket (mdpi) DPI 값 — density 등식의 분모.
          *
-         * [CoordinateSystem.DEFAULT_DPI] 를 그대로 다시 부른다(같은 값, mdpi 기준 DPI 정의).
+         * [Px.DEFAULT_DPI] 를 그대로 다시 부른다(같은 값, mdpi 기준 DPI 정의).
          */
-        const val DEFAULT_DENSITY_DPI: Float = CoordinateSystem.DEFAULT_DPI
+        const val DEFAULT_DENSITY_DPI: Float = Px.DEFAULT_DPI
     }
 }

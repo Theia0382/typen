@@ -2,6 +2,7 @@ package com.starpiece.typen.presentation.compose.screens.input
 
 import com.starpiece.typen.BuildConfig
 import com.starpiece.typen.application.viewmodel.HandwritingViewModel
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.PageId
 import com.starpiece.typen.core.rendering.PageLocalHit
 import com.starpiece.typen.domain.handwriting.model.EraserSize
@@ -55,7 +56,10 @@ private class EraserDrawing(
      *
      * @property deferred 미룬 지우기(중심 · 반경 EMU). 미루지 않으면 null.
      */
-    private class Rub(val target: PageId, var deferred: MutableList<Pair<PointEMU, Long>>?)
+    private class Rub(val target: PageId, var deferred: MutableList<DeferredErase>?)
+
+    /** 미룬 지우기 하나 — 중심(owner page-local EMU)과 반경. 쌍(`Pair`)으로 담으면 [Emu] 가 객체로 감싸진다. */
+    private class DeferredErase(val center: PointEMU, val radiusEmu: Emu)
 
     private lateinit var rub: Rub
 
@@ -68,7 +72,7 @@ private class EraserDrawing(
                 INPUT_LOG_TAG,
                 "runEraserPath first frame: targetPageId=${hit.pageId.raw}, " +
                     "pageLocalEMU=(${hit.point.x}, ${hit.point.y}), " +
-                    "radiusEmu=$radiusEmu, pressure=${sample.pressure}, " +
+                    "radiusEmu=${radiusEmu.value}, pressure=${sample.pressure}, " +
                     "pressureEnabled=${config.eraserPressureEnabled}, deferred=$undecided"
             )
         }
@@ -117,17 +121,17 @@ private class EraserDrawing(
         handwriting.endErasing()
     }
 
-    private fun radiusFor(pressure: Float): Long =
+    private fun radiusFor(pressure: Float): Emu =
         EraserSize.radiusEmu(config.baseWidth, pressure.takeIf { config.eraserPressureEnabled })
 
     /** 지우거나 미루고, 같은 중심 · 반경으로 커서를 옮긴다. */
-    private fun eraseOrDefer(center: PointEMU, radiusEmu: Long) {
+    private fun eraseOrDefer(center: PointEMU, radiusEmu: Emu) {
         val deferred = rub.deferred
-        if (deferred != null) deferred += center to radiusEmu else erase(center, radiusEmu)
+        if (deferred != null) deferred += DeferredErase(center, radiusEmu) else erase(center, radiusEmu)
         handwriting.updateEraserCursor(ownerPageId = rub.target, center = center, radiusEmu = radiusEmu)
     }
 
-    private fun erase(center: PointEMU, radiusEmu: Long) = handwriting.eraseStrokeElementsAt(
+    private fun erase(center: PointEMU, radiusEmu: Emu) = handwriting.eraseStrokeElementsAt(
         pageId = rub.target,
         eraserCenterX = center.x,
         eraserCenterY = center.y,
@@ -144,7 +148,7 @@ private class EraserDrawing(
             )
         }
         rub.deferred = null
-        deferred.forEach { (center, radiusEmu) -> erase(center, radiusEmu) }
+        deferred.forEach { erase(it.center, it.radiusEmu) }
     }
 
     private fun discardDeferred(reason: String) {

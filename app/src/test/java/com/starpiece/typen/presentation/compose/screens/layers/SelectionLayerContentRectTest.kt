@@ -1,6 +1,8 @@
 package com.starpiece.typen.presentation.compose.screens.layers
 
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.document.Emu
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.document.PageId
 import com.starpiece.typen.viewport.PointPx
@@ -17,7 +19,7 @@ import org.robolectric.RobolectricTestRunner
  *
  * 위치 계산은 실 프로덕션 함수를 그대로 쓰되(변환 산식 재유도 금지 대상은
  * `ViewportManager` 의 cumulativeTop 산출부다), 기대 픽셀 값은 dpi 160 전제 하에서 미리 계산한
- * 상수로 고정한다 — `160 / 914_400`(EMU_PER_INCH) = pixelPerEMU, `emu * pixelPerEMU` = px.
+ * 상수로 고정한다 — `160 / 914_400`(Emu.PER_INCH) = pixelPerEMU, `emu * pixelPerEMU` = px.
  */
 @RunWith(RobolectricTestRunner::class)
 class SelectionLayerContentRectTest : BaseTest() {
@@ -34,7 +36,7 @@ class SelectionLayerContentRectTest : BaseTest() {
         val page1Viewport = PageViewport(page = document.pages[0], pageOriginContentPx = PointPx.ORIGIN)
         val fragment = SelectionFragment(
             pageId = document.pages[0].id,
-            rects = listOf(RectEMU(left = 0L, top = 0L, right = 1_000_000L, bottom = 500_000L))
+            rects = listOf(RectEMU(left = Emu(0L), top = Emu(0L), right = Emu(1_000_000L), bottom = Emu(500_000L)))
         )
 
         val result = computeSelectionContentRects(
@@ -45,10 +47,10 @@ class SelectionLayerContentRectTest : BaseTest() {
 
         assertThat(result).hasSize(1)
         val rect = result.single()
-        assertThat(rect.left).isWithin(0.01f).of(0f)
-        assertThat(rect.top).isWithin(0.01f).of(0f)
-        assertThat(rect.right).isWithin(0.01f).of(rightPx)
-        assertThat(rect.bottom).isWithin(0.01f).of(bottomPx)
+        assertThat(rect.left.value).isWithin(0.01f).of(0f)
+        assertThat(rect.top.value).isWithin(0.01f).of(0f)
+        assertThat(rect.right.value).isWithin(0.01f).of(rightPx)
+        assertThat(rect.bottom.value).isWithin(0.01f).of(bottomPx)
     }
 
     /**
@@ -61,9 +63,9 @@ class SelectionLayerContentRectTest : BaseTest() {
         val pageTop = 1000f
         val pageViewports = listOf(
             PageViewport(page = document.pages[0], pageOriginContentPx = PointPx.ORIGIN),
-            PageViewport(page = document.pages[1], pageOriginContentPx = PointPx(0f, pageTop))
+            PageViewport(page = document.pages[1], pageOriginContentPx = PointPx(Px(0f), Px(pageTop)))
         )
-        val sameRect = RectEMU(left = 0L, top = 0L, right = 1_000_000L, bottom = 500_000L)
+        val sameRect = RectEMU(left = Emu(0L), top = Emu(0L), right = Emu(1_000_000L), bottom = Emu(500_000L))
         val fragmentOnPage1 = SelectionFragment(pageId = document.pages[0].id, rects = listOf(sameRect))
         val fragmentOnPage2 = SelectionFragment(pageId = document.pages[1].id, rects = listOf(sameRect))
 
@@ -77,20 +79,20 @@ class SelectionLayerContentRectTest : BaseTest() {
         val (rect1, rect2) = result
 
         // 리터럴: page1 은 pageTop=0 이므로 그대로, page2 는 top/bottom 에 pageTop 가산.
-        assertThat(rect1.top).isWithin(0.01f).of(0f)
-        assertThat(rect1.bottom).isWithin(0.01f).of(bottomPx)
-        assertThat(rect2.top).isWithin(0.01f).of(pageTop)
-        assertThat(rect2.bottom).isWithin(0.01f).of(bottomPx + pageTop)
+        assertThat(rect1.top.value).isWithin(0.01f).of(0f)
+        assertThat(rect1.bottom.value).isWithin(0.01f).of(bottomPx)
+        assertThat(rect2.top.value).isWithin(0.01f).of(pageTop)
+        assertThat(rect2.bottom.value).isWithin(0.01f).of(bottomPx + pageTop)
 
         // pageTop 가산 관측 — 두 결과의 y 차이가 pageTop 과 일치.
-        assertThat(rect2.top - rect1.top).isWithin(0.01f).of(pageTop)
-        assertThat(rect2.bottom - rect1.bottom).isWithin(0.01f).of(pageTop)
+        assertThat((rect2.top - rect1.top).value).isWithin(0.01f).of(pageTop)
+        assertThat((rect2.bottom - rect1.bottom).value).isWithin(0.01f).of(pageTop)
 
         // left/right 는 page-local 좌표라 pageTop 가산 대상이 아님 — 두 결과가 동일
         // (원점 x 가 0 인 fixture 라 이 leg 는 y 전용 가산만 관측한다 — x 가산은 아래
         // `computeSelectionContentRects adds pageOriginContentPx xy on all four edges` 가 별도로 봉인).
-        assertThat(rect2.left).isWithin(0.01f).of(rect1.left)
-        assertThat(rect2.right).isWithin(0.01f).of(rect1.right)
+        assertThat(rect2.left.value).isWithin(0.01f).of(rect1.left.value)
+        assertThat(rect2.right.value).isWithin(0.01f).of(rect1.right.value)
     }
 
     /**
@@ -100,11 +102,11 @@ class SelectionLayerContentRectTest : BaseTest() {
     @Test
     fun `computeSelectionContentRects adds pageOriginContentPx xy on all four edges`() {
         val document = RenderingFixtures.buildMultiPermanentPageDocument(pageCount = 1)
-        val origin = PointPx(37f, 500f)
+        val origin = PointPx(Px(37f), Px(500f))
         val pageViewport = PageViewport(page = document.pages[0], pageOriginContentPx = origin)
         val fragment = SelectionFragment(
             pageId = document.pages[0].id,
-            rects = listOf(RectEMU(left = 0L, top = 0L, right = 1_000_000L, bottom = 500_000L))
+            rects = listOf(RectEMU(left = Emu(0L), top = Emu(0L), right = Emu(1_000_000L), bottom = Emu(500_000L)))
         )
 
         val result = computeSelectionContentRects(
@@ -115,10 +117,10 @@ class SelectionLayerContentRectTest : BaseTest() {
 
         assertThat(result).hasSize(1)
         val rect = result.single()
-        assertThat(rect.left).isWithin(0.01f).of(37f)
-        assertThat(rect.top).isWithin(0.01f).of(500f)
-        assertThat(rect.right).isWithin(0.01f).of(rightPx + 37f)
-        assertThat(rect.bottom).isWithin(0.01f).of(bottomPx + 500f)
+        assertThat(rect.left.value).isWithin(0.01f).of(37f)
+        assertThat(rect.top.value).isWithin(0.01f).of(500f)
+        assertThat(rect.right.value).isWithin(0.01f).of(rightPx + 37f)
+        assertThat(rect.bottom.value).isWithin(0.01f).of(bottomPx + 500f)
     }
 
     @Test
@@ -127,7 +129,7 @@ class SelectionLayerContentRectTest : BaseTest() {
         val page1Viewport = PageViewport(page = document.pages[0], pageOriginContentPx = PointPx.ORIGIN)
         val fragmentOffViewport = SelectionFragment(
             pageId = PageId.generate(), // pageViewports 에 없는 pageId
-            rects = listOf(RectEMU(left = 0L, top = 0L, right = 1_000_000L, bottom = 500_000L))
+            rects = listOf(RectEMU(left = Emu(0L), top = Emu(0L), right = Emu(1_000_000L), bottom = Emu(500_000L)))
         )
 
         val result = computeSelectionContentRects(

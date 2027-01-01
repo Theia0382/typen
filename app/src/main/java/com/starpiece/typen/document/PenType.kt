@@ -97,12 +97,12 @@ enum class PenType {
      *
      * @return 펜 타입별 기본 굵기 (pt)
      */
-    fun getDefaultWidth(): Float {
+    fun getDefaultWidth(): Pt {
         return when (this) {
-            PEN -> 2.0f
-            PRESSURE_PEN -> 2.0f
-            HIGHLIGHTER -> 10.0f
-            ERASER -> 15.0f
+            PEN -> Pt(2.0f)
+            PRESSURE_PEN -> Pt(2.0f)
+            HIGHLIGHTER -> Pt(10.0f)
+            ERASER -> Pt(15.0f)
         }
     }
 
@@ -114,12 +114,12 @@ enum class PenType {
      *
      * @return 펜 타입별 기본 최소 굵기 (pt)
      */
-    fun getDefaultMinWidth(): Float {
+    fun getDefaultMinWidth(): Pt {
         return when (this) {
-            PEN -> 1.0f
-            PRESSURE_PEN -> 1.0f
-            HIGHLIGHTER -> 10.0f
-            ERASER -> 15.0f
+            PEN -> Pt(1.0f)
+            PRESSURE_PEN -> Pt(1.0f)
+            HIGHLIGHTER -> Pt(10.0f)
+            ERASER -> Pt(15.0f)
         }
     }
 
@@ -131,12 +131,12 @@ enum class PenType {
      *
      * @return 펜 타입별 기본 최대 굵기 (pt)
      */
-    fun getDefaultMaxWidth(): Float {
+    fun getDefaultMaxWidth(): Pt {
         return when (this) {
-            PEN -> 4.0f
-            PRESSURE_PEN -> 4.0f
-            HIGHLIGHTER -> 10.0f
-            ERASER -> 15.0f
+            PEN -> Pt(4.0f)
+            PRESSURE_PEN -> Pt(4.0f)
+            HIGHLIGHTER -> Pt(10.0f)
+            ERASER -> Pt(15.0f)
         }
     }
 

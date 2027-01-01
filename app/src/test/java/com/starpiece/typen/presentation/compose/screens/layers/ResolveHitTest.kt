@@ -1,10 +1,12 @@
 package com.starpiece.typen.presentation.compose.screens.layers
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.application.viewmodel.EditorViewModel
 import com.starpiece.typen.application.viewmodel.element.ElementControllerSet
 import com.starpiece.typen.application.viewmodel.element.ElementTransformController
 import com.starpiece.typen.application.viewmodel.element.ImageElementRebuilder
 import com.starpiece.typen.application.viewmodel.element.ShapeElementRebuilder
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.ElementId
 import com.starpiece.typen.document.model.EphemeralPage
@@ -74,6 +76,7 @@ import com.starpiece.typen.document.layout.domain.testing.TestFormulaFonts
 import com.starpiece.typen.document.layout.domain.DefaultElementPagePlacement
 import com.starpiece.typen.document.layout.domain.crop.DefaultImageCropGeometry
 import com.starpiece.typen.platform.logging.api.NoOpLogger
+import com.starpiece.typen.viewport.ScreenPxProvider
 
 /**
  * [InputHitResolver.resolveHit] 단위 테스트 — down 시점 [HitTarget] 산출 + select 부작용 0 검증.
@@ -143,14 +146,14 @@ class ResolveHitTest : BaseTest() {
             elementHandleHitRadiusPx = hitRadiusPx,
             elementRotationHandleOffsetPx = rotationOffsetPx
         )
-    ).resolveHit(PointPx(100f, 100f))
+    ).resolveHit(PointPx(Px(100f), Px(100f)))
 
     // ========================================
     // G19 — step1.5 텍스트 선택 핸들 판정
     // ========================================
 
-    private val startAnchorEmu = PointEMU(1_000L, 2_000L)
-    private val endAnchorEmu = PointEMU(3_000L, 4_000L)
+    private val startAnchorEmu = PointEMU(Emu(1_000L), Emu(2_000L))
+    private val endAnchorEmu = PointEMU(Emu(3_000L), Emu(4_000L))
 
     private fun handleAnchors(
         start: PointEMU = startAnchorEmu,
@@ -182,8 +185,8 @@ class ResolveHitTest : BaseTest() {
             anchor: PointEMU,
             dpi: Float,
             transformStateProvider: () -> TransformState,
-            transformOriginScreenXProvider: () -> Float,
-            transformOriginScreenYProvider: () -> Float
+            transformOriginScreenXProvider: ScreenPxProvider,
+            transformOriginScreenYProvider: ScreenPxProvider
         ): Offset? = screenPxByAnchor[anchor]
     }
 
@@ -212,7 +215,7 @@ class ResolveHitTest : BaseTest() {
         stubResolver(null)
         // End anchor 화면 px (100,100), size 25 → 원 중심 (112.5,112.5)(half=12.5, End=+half,+half).
         val result = resolveWithHandle(
-            downPosition = PointPx(112f, 112f),
+            downPosition = PointPx(Px(112f), Px(112f)),
             anchorsProvider = { handleAnchors() },
             screenPxByAnchor = mapOf(endAnchorEmu to Offset(100f, 100f), startAnchorEmu to null)
         )
@@ -222,11 +225,11 @@ class ResolveHitTest : BaseTest() {
 
     @Test
     fun `resolveHit — 텍스트 핸들 반경 밖 down 시 Text 로 fall-through (G19)`() = runTest {
-        stubResolver(PageLocalHit(pageId, PointEMU(500, 500)))
+        stubResolver(PageLocalHit(pageId, PointEMU(Emu(500), Emu(500))))
 
         // 원 중심(112.5,112.5) 로부터 거리 = sqrt(27.5^2+12.5^2) ≈ 30.2 > 24(hitRadius) → miss.
         val result = resolveWithHandle(
-            downPosition = PointPx(140f, 100f),
+            downPosition = PointPx(Px(140f), Px(100f)),
             anchorsProvider = { handleAnchors() },
             screenPxByAnchor = mapOf(endAnchorEmu to Offset(100f, 100f), startAnchorEmu to null)
         )
@@ -240,7 +243,7 @@ class ResolveHitTest : BaseTest() {
         // 두 anchor 를 같은 화면 px 로 스텁 — Start 중심 (87.5,112.5), End 중심 (112.5,112.5).
         // down (100,112.5) 은 두 중심으로부터 정확히 12.5 로 동률.
         val result = resolveWithHandle(
-            downPosition = PointPx(100f, 112.5f),
+            downPosition = PointPx(Px(100f), Px(112.5f)),
             anchorsProvider = { handleAnchors() },
             screenPxByAnchor = mapOf(startAnchorEmu to Offset(100f, 100f), endAnchorEmu to Offset(100f, 100f))
         )
@@ -250,10 +253,10 @@ class ResolveHitTest : BaseTest() {
 
     @Test
     fun `resolveHit — anchorsProvider null 이면 핸들 판정을 건너뛰고 기존 경로로 진행 (G19)`() = runTest {
-        stubResolver(PageLocalHit(pageId, PointEMU(500, 500)))
+        stubResolver(PageLocalHit(pageId, PointEMU(Emu(500), Emu(500))))
 
         val result = resolveWithHandle(
-            downPosition = PointPx(112f, 112f),
+            downPosition = PointPx(Px(112f), Px(112f)),
             anchorsProvider = { null }
         )
 
@@ -266,7 +269,7 @@ class ResolveHitTest : BaseTest() {
         // 를 non-null 로 추가해도 step1(element 핸들)이 앞서 결과가 Element 로 유지됨을 봉인한다.
         val shape = shapeAt(0, 0, 1_000_000, 1_000_000, zOrder = 0)
         documentFlow.value = documentWith(listOf(shape))
-        val handlePoint = PointEMU(1_000_000, 1_000_000) // BOTTOM_RIGHT
+        val handlePoint = PointEMU(Emu(1_000_000), Emu(1_000_000)) // BOTTOM_RIGHT
         stubResolver(PageLocalHit(pageId, handlePoint))
         val sc = shapeController(backgroundScope)
         val ic = imageController(backgroundScope)
@@ -274,7 +277,7 @@ class ResolveHitTest : BaseTest() {
         val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _, _ -> shape })
 
         val result = resolveWithHandle(
-            downPosition = PointPx(100f, 100f),
+            downPosition = PointPx(Px(100f), Px(100f)),
             anchorsProvider = { handleAnchors() },
             screenPxByAnchor = mapOf(endAnchorEmu to Offset(0f, 0f), startAnchorEmu to Offset(0f, 0f)),
             controllers = set
@@ -300,7 +303,7 @@ class ResolveHitTest : BaseTest() {
     fun `resolveHit — body hit 시 Element(grabbedHandle null) + select 부작용 0`() = runTest {
         val shape = shapeAt(0, 0, 1000, 1000, zOrder = 0)
         documentFlow.value = documentWith(listOf(shape))
-        stubResolver(PageLocalHit(pageId, PointEMU(500, 500)))
+        stubResolver(PageLocalHit(pageId, PointEMU(Emu(500), Emu(500))))
         val sc = shapeController(backgroundScope)
         val ic = imageController(backgroundScope)
         val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _, _ -> shape })
@@ -312,7 +315,7 @@ class ResolveHitTest : BaseTest() {
         assertEquals(shape.id, element.elementId)
         assertNull(element.grabbedHandle)
         assertEquals(pageId, element.grabBase.pageId)
-        assertEquals(PointEMU(500, 500), element.grabBase.point)
+        assertEquals(PointEMU(Emu(500), Emu(500)), element.grabBase.point)
         // select 부작용 0 — resolveHit 은 resolve 의 hit 만 사용하고 select 람다를 실행하지 않는다.
         assertNull(sc.selectedId.value)
         assertNull(ic.selectedId.value)
@@ -320,7 +323,7 @@ class ResolveHitTest : BaseTest() {
 
     @Test
     fun `resolveHit — element miss (page hit) 시 Text`() = runTest {
-        stubResolver(PageLocalHit(pageId, PointEMU(500, 500)))
+        stubResolver(PageLocalHit(pageId, PointEMU(Emu(500), Emu(500))))
         val set = ElementControllerSet(
             shapeController(backgroundScope),
             imageController(backgroundScope),
@@ -332,7 +335,7 @@ class ResolveHitTest : BaseTest() {
 
     @Test
     fun `resolveHit — elementControllers null + page hit 시 Text`() = runTest {
-        stubResolver(PageLocalHit(pageId, PointEMU(500, 500)))
+        stubResolver(PageLocalHit(pageId, PointEMU(Emu(500), Emu(500))))
 
         assertEquals(HitTarget.Text, resolve(null))
     }
@@ -355,7 +358,7 @@ class ResolveHitTest : BaseTest() {
         //   두 zoom 모두 hit — 화면 상수 계약(AC2)상 반경이 배율에 반비례해 화면에서는 항상 24dp.
         val shape = shapeAt(0, 0, 1_000_000, 1_000_000, zOrder = 0)
         documentFlow.value = documentWith(listOf(shape))
-        val handlePoint = PointEMU(1_000_000 - 120_000, 1_000_000)
+        val handlePoint = PointEMU(Emu((1_000_000 - 120_000).toLong()), Emu(1_000_000))
         stubResolver(PageLocalHit(pageId, handlePoint))
         val sc = shapeController(backgroundScope)
         val ic = imageController(backgroundScope)
@@ -382,7 +385,7 @@ class ResolveHitTest : BaseTest() {
         //   작아지는 것이 옳다 — 하한(coerceAtLeast)을 두지 않는다(C-2).
         val shape = shapeAt(0, 0, 1_000_000, 1_000_000, zOrder = 0)
         documentFlow.value = documentWith(listOf(shape))
-        val handlePoint = PointEMU(1_000_000 - 70_000, 1_000_000)
+        val handlePoint = PointEMU(Emu((1_000_000 - 70_000).toLong()), Emu(1_000_000))
         stubResolver(PageLocalHit(pageId, handlePoint))
         val sc = shapeController(backgroundScope)
         val ic = imageController(backgroundScope)
@@ -402,7 +405,7 @@ class ResolveHitTest : BaseTest() {
         // shape 대조 leg 와 동일 거리/배율 구성 — image element 만 교체.
         val image = imageAt(0, 0, 1_000_000, 1_000_000, zOrder = 0)
         documentFlow.value = documentWith(listOf(image))
-        val handlePoint = PointEMU(1_000_000 - 120_000, 1_000_000)
+        val handlePoint = PointEMU(Emu((1_000_000 - 120_000).toLong()), Emu(1_000_000))
         stubResolver(PageLocalHit(pageId, handlePoint))
         val sc = shapeController(backgroundScope)
         val ic = imageController(backgroundScope)
@@ -464,7 +467,7 @@ class ResolveHitTest : BaseTest() {
 
     /** BOTTOM_RIGHT 핸들(1,000,000, 1,000,000)에서 X 축으로 [distanceEmu] 만큼 떨어진 질의점을 주입한다. */
     private fun stubDistanceFromBottomRight(distanceEmu: Long) {
-        stubResolver(PageLocalHit(pageId, PointEMU(1_000_000 - distanceEmu, 1_000_000)))
+        stubResolver(PageLocalHit(pageId, PointEMU(Emu(1_000_000 - distanceEmu), Emu(1_000_000))))
     }
 
     // G5 — 회전 핸들 정중앙 tap 은 전 zoom 에서 ROTATION (AC3 불변식의 영구 오라클).
@@ -476,7 +479,7 @@ class ResolveHitTest : BaseTest() {
     fun `resolveHit — 회전 핸들 정중앙 tap 은 scale 0_25 에서 ROTATION (G5-1, AC3)`() = runTest {
         // 오프셋 914,400 EMU(40dp/0.25) · 반경 548,640 EMU(24dp/0.25).
         val set = rotationCenterFixture(backgroundScope)
-        stubOwnerLocal(PointEMU(500_000, -914_400))
+        stubOwnerLocal(PointEMU(Emu(500_000), Emu(-914_400)))
 
         val hit = resolve(set, scale = 0.25f) as HitTarget.Element
 
@@ -487,7 +490,7 @@ class ResolveHitTest : BaseTest() {
     fun `resolveHit — 회전 핸들 정중앙 tap 은 scale 1 에서 ROTATION (G5-2, AC3)`() = runTest {
         // 오프셋 228,600 EMU(40dp) · 반경 137,160 EMU(24dp).
         val set = rotationCenterFixture(backgroundScope)
-        stubOwnerLocal(PointEMU(500_000, -228_600))
+        stubOwnerLocal(PointEMU(Emu(500_000), Emu(-228_600)))
 
         val hit = resolve(set, scale = 1f) as HitTarget.Element
 
@@ -498,7 +501,7 @@ class ResolveHitTest : BaseTest() {
     fun `resolveHit — 회전 핸들 정중앙 tap 은 scale 4 에서 ROTATION (G5-3, AC3)`() = runTest {
         // 오프셋 57,150 EMU(40dp/4) · 반경 34,290 EMU(24dp/4).
         val set = rotationCenterFixture(backgroundScope)
-        stubOwnerLocal(PointEMU(500_000, -57_150))
+        stubOwnerLocal(PointEMU(Emu(500_000), Emu(-57_150)))
 
         val hit = resolve(set, scale = 4f) as HitTarget.Element
 
@@ -589,7 +592,7 @@ class ResolveHitTest : BaseTest() {
         documentFlow.value = documentWith(listOf(shape))
         // 탭점(1500000,1500000) — bounds(0,0~1000000,1000000) 밖 → containsBody false,
         //   모든 handle 반경 밖, hitTestOverlay null → step5 TextWithElementSelected.
-        stubResolver(PageLocalHit(pageId, PointEMU(1_500_000, 1_500_000)))
+        stubResolver(PageLocalHit(pageId, PointEMU(Emu(1_500_000), Emu(1_500_000))))
         val sc = shapeController(backgroundScope)
         val ic = imageController(backgroundScope)
         sc.select(shape.id)
@@ -602,7 +605,7 @@ class ResolveHitTest : BaseTest() {
     @Test
     fun `resolveHit — 이미지 선택 존재 + element 밖 빈 영역 tap 시 TextWithElementSelected (TC-F2a, image 동형, D18)`() = runTest {
         // image 만 선택돼도 OR 판정으로 element 밖 빈 영역 탭은 TextWithElementSelected(shape 와 동형).
-        stubResolver(PageLocalHit(pageId, PointEMU(1_500_000, 1_500_000)))
+        stubResolver(PageLocalHit(pageId, PointEMU(Emu(1_500_000), Emu(1_500_000))))
         val sc = shapeController(backgroundScope)
         val ic = imageController(backgroundScope)
         val image = imageAt(0, 0, 1_000_000, 1_000_000, zOrder = 0)
@@ -616,7 +619,7 @@ class ResolveHitTest : BaseTest() {
     @Test
     fun `resolveHit — 선택 없음 + element miss 시 Text(기존 cursor 경로) (TC-F2c R6)`() = runTest {
         // 선택이 전혀 없으면(둘 다 null) 빈 영역 탭은 텍스트 커서 배치 영역 → Text(회귀 0).
-        stubResolver(PageLocalHit(pageId, PointEMU(500, 500)))
+        stubResolver(PageLocalHit(pageId, PointEMU(Emu(500), Emu(500))))
         val sc = shapeController(backgroundScope)
         val ic = imageController(backgroundScope)
         val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _, _ -> null })
@@ -635,7 +638,7 @@ class ResolveHitTest : BaseTest() {
         val shape = shapeAt(0, 0, 1_000_000, 1_000_000, zOrder = 0)
         documentFlow.value = documentWith(listOf(shape))
         // 중심점(500000,500000) — bounds 내부 + 모든 handle 반경 밖.
-        stubResolver(PageLocalHit(pageId, PointEMU(500_000, 500_000)))
+        stubResolver(PageLocalHit(pageId, PointEMU(Emu(500_000), Emu(500_000))))
         val sc = shapeController(backgroundScope)
         val ic = imageController(backgroundScope)
         sc.select(shape.id)
@@ -650,7 +653,7 @@ class ResolveHitTest : BaseTest() {
         assertNull(element.grabbedHandle)
         // grabBase.pageId = owner page(findOwnerPageId) — owner=band 최빈 케이스라 pageId 와 동일.
         assertEquals(pageId, element.grabBase.pageId)
-        assertEquals(PointEMU(500_000, 500_000), element.grabBase.point)
+        assertEquals(PointEMU(Emu(500_000), Emu(500_000)), element.grabBase.point)
     }
 
     @Test
@@ -658,7 +661,7 @@ class ResolveHitTest : BaseTest() {
         // image 동형(type-무관 단일 지점) — 선택 image 본체 self-hit → body grab.
         val image = imageAt(0, 0, 1_000_000, 1_000_000, zOrder = 0)
         documentFlow.value = documentWith(listOf(image))
-        stubResolver(PageLocalHit(pageId, PointEMU(500_000, 500_000)))
+        stubResolver(PageLocalHit(pageId, PointEMU(Emu(500_000), Emu(500_000))))
         val sc = shapeController(backgroundScope)
         val ic = imageController(backgroundScope)
         ic.select(image.id)
@@ -671,7 +674,7 @@ class ResolveHitTest : BaseTest() {
         assertEquals(image.id, element.elementId)
         assertNull(element.grabbedHandle)
         assertEquals(pageId, element.grabBase.pageId)
-        assertEquals(PointEMU(500_000, 500_000), element.grabBase.point)
+        assertEquals(PointEMU(Emu(500_000), Emu(500_000)), element.grabBase.point)
     }
 
     @Test
@@ -680,7 +683,7 @@ class ResolveHitTest : BaseTest() {
         //   (cross-type deselect + VM hook 보존). hitTestOverlay 가 shape 를 반환하면 그 element-hit.
         val shape = shapeAt(0, 0, 1_000_000, 1_000_000, zOrder = 0)
         documentFlow.value = documentWith(listOf(shape))
-        stubResolver(PageLocalHit(pageId, PointEMU(500_000, 500_000)))
+        stubResolver(PageLocalHit(pageId, PointEMU(Emu(500_000), Emu(500_000))))
         val sc = shapeController(backgroundScope)
         val ic = imageController(backgroundScope)
         // 선택 없음 — self-hit 미진입.
@@ -705,7 +708,7 @@ class ResolveHitTest : BaseTest() {
         val shape = shapeAt(0, 0, 1_000_000, 1_000_000, zOrder = 0)
         documentFlow.value = documentWith(listOf(shape))
         // BOTTOM_RIGHT handle(1000000,1000000) 위 점 → handle hit.
-        stubResolver(PageLocalHit(pageId, PointEMU(1_000_000, 1_000_000)))
+        stubResolver(PageLocalHit(pageId, PointEMU(Emu(1_000_000), Emu(1_000_000))))
         val sc = shapeController(backgroundScope)
         val ic = imageController(backgroundScope)
         sc.select(shape.id)
@@ -727,7 +730,7 @@ class ResolveHitTest : BaseTest() {
         val shape = shapeAt(0, 0, 1_000_000, 1_000_000, zOrder = 0)
         documentFlow.value = documentWith(listOf(shape))
         // bounds 밖 점.
-        stubResolver(PageLocalHit(pageId, PointEMU(2_000_000, 2_000_000)))
+        stubResolver(PageLocalHit(pageId, PointEMU(Emu(2_000_000), Emu(2_000_000))))
         val sc = shapeController(backgroundScope)
         val ic = imageController(backgroundScope)
         sc.select(shape.id)
@@ -761,17 +764,17 @@ class ResolveHitTest : BaseTest() {
         ic.select(image.id)
         ic.enterCropMode()
         ic.beginTransform()
-        ic.crop(HandlePosition.CROP_BOTTOM_RIGHT, PointEMU(4_000_000, 3_000_000), PointEMU(2_000_000, 2_000_000))
+        ic.crop(HandlePosition.CROP_BOTTOM_RIGHT, PointEMU(Emu(4_000_000), Emu(3_000_000)), PointEMU(Emu(2_000_000), Emu(2_000_000)))
         ic.finishTransform()
         // 전제 — 라이브 crop rect 는 줄었고 문서는 진입 시점 그대로다.
-        assertEquals(RectEMU(0, 0, 2_000_000, 2_000_000), ic.selectedElement.value!!.bounds)
+        assertEquals(RectEMU(Emu(0), Emu(0), Emu(2_000_000), Emu(2_000_000)), ic.selectedElement.value!!.bounds)
         return ElementControllerSet(sc, ic, hitTestOverlay = realHitTestOverlay { documentFlow.value })
     }
 
     @Test
     fun `resolveHit — 자르기 세션의 crop rect 밖 · 진입 bounds 안 down 은 선택 밖`() = runTest {
         val set = croppingImageSet(backgroundScope)
-        stubResolver(PageLocalHit(documentFlow.value.pages.first().id, PointEMU(3_500_000, 2_500_000)))
+        stubResolver(PageLocalHit(documentFlow.value.pages.first().id, PointEMU(Emu(3_500_000), Emu(2_500_000))))
 
         assertEquals(HitTarget.TextWithElementSelected, resolve(set))
     }
@@ -780,7 +783,7 @@ class ResolveHitTest : BaseTest() {
     @Test
     fun `resolveHit — 자르기 세션의 crop rect 안 down 은 선택 이미지 본체`() = runTest {
         val set = croppingImageSet(backgroundScope)
-        stubResolver(PageLocalHit(documentFlow.value.pages.first().id, PointEMU(1_000_000, 1_000_000)))
+        stubResolver(PageLocalHit(documentFlow.value.pages.first().id, PointEMU(Emu(1_000_000), Emu(1_000_000))))
 
         val result = resolve(set)
 
@@ -823,7 +826,7 @@ class ResolveHitTest : BaseTest() {
         val shape = shapeAt(0, 0, 1_000_000, 1_000_000, zOrder = 0)
         val (document, ownerPageId) = singlePageDocument(listOf(shape))
         documentFlow.value = document
-        val bodyPoint = PointEMU(500_000, 500_000)
+        val bodyPoint = PointEMU(Emu(500_000), Emu(500_000))
         stubResolver(PageLocalHit(ownerPageId, bodyPoint))
         val sc = shapeController(backgroundScope)
         val ic = imageController(backgroundScope)
@@ -854,11 +857,11 @@ class ResolveHitTest : BaseTest() {
         val shape = shapeAt(0, 0, 1_000_000, 101_000_000, zOrder = 0)
         val (document, ownerPageId, bandPageId) = ownerNotBandDocument(listOf(shape))
         documentFlow.value = document
-        val bodyPoint = PointEMU(500_000, 500_000)
+        val bodyPoint = PointEMU(Emu(500_000), Emu(500_000))
         // firstHit.pageId = P2(band) — owner(P1)≠band(P2) 강제.
         stubResolver(PageLocalHit(bandPageId, bodyPoint))
         // owner-local 참값 override — band-local(500k,500k) + Δ(owner P1 앞 누적 100,000,000).
-        val ownerLocalPoint = PointEMU(500_000, 100_500_000)
+        val ownerLocalPoint = PointEMU(Emu(500_000), Emu(100_500_000))
         stubOwnerLocal(ownerLocalPoint)
         val sc = shapeController(backgroundScope)
         val ic = imageController(backgroundScope)
@@ -890,9 +893,9 @@ class ResolveHitTest : BaseTest() {
         val image = imageAt(0, 0, 1_000_000, 101_000_000, zOrder = 0)
         val (document, ownerPageId, ephemeralBandId) = ownerNotEphemeralBandDocument(listOf(image))
         documentFlow.value = document
-        val bodyPoint = PointEMU(500_000, 500_000)
+        val bodyPoint = PointEMU(Emu(500_000), Emu(500_000))
         stubResolver(PageLocalHit(ephemeralBandId, bodyPoint))
-        val ownerLocalPoint = PointEMU(500_000, 100_500_000)
+        val ownerLocalPoint = PointEMU(Emu(500_000), Emu(100_500_000))
         stubOwnerLocal(ownerLocalPoint)
         val sc = shapeController(backgroundScope)
         val ic = imageController(backgroundScope)
@@ -921,7 +924,7 @@ class ResolveHitTest : BaseTest() {
         val shape = shapeAt(0, 0, 1_000_000, 1_000_000, zOrder = 0)
         val (document, ownerPageId) = singlePageDocument(listOf(shape))
         documentFlow.value = document
-        stubResolver(PageLocalHit(ownerPageId, PointEMU(500_000, 500_000)))
+        stubResolver(PageLocalHit(ownerPageId, PointEMU(Emu(500_000), Emu(500_000))))
         val sc = shapeController(backgroundScope)
         val ic = imageController(backgroundScope)
         // 선택 없음 — self-hit 미진입, page-keyed resolve 만.
@@ -958,8 +961,8 @@ class ResolveHitTest : BaseTest() {
     private fun assertPointWithin(expected: PointEMU, actual: PointEMU, tolerance: Long) {
         assertTrue(
             "expected $expected within ±$tolerance of $actual",
-            kotlin.math.abs(expected.x - actual.x) <= tolerance &&
-                kotlin.math.abs(expected.y - actual.y) <= tolerance
+            kotlin.math.abs((expected.x - actual.x).value) <= tolerance &&
+                kotlin.math.abs((expected.y - actual.y).value) <= tolerance
         )
     }
 
@@ -969,7 +972,7 @@ class ResolveHitTest : BaseTest() {
         //   (좌표 허용오차 내) 동일한 Element 를 산출한다.
         val image = imageAt(0, 0, 1_000_000, 1_000_000, zOrder = 0)
         documentFlow.value = documentWith(listOf(image))
-        val handlePoint = PointEMU(1_000_000, 1_000_000) // BOTTOM_RIGHT
+        val handlePoint = PointEMU(Emu(1_000_000), Emu(1_000_000)) // BOTTOM_RIGHT
         stubResolver(PageLocalHit(pageId, handlePoint))
         val sc = shapeController(backgroundScope)
         val ic = imageController(backgroundScope)
@@ -992,7 +995,7 @@ class ResolveHitTest : BaseTest() {
         // AC5 image+shape 대칭 — shape 선택 핸들도 동일 page-agnostic 경로로 산출.
         val shape = shapeAt(0, 0, 1_000_000, 1_000_000, zOrder = 0)
         documentFlow.value = documentWith(listOf(shape))
-        val handlePoint = PointEMU(1_000_000, 1_000_000) // BOTTOM_RIGHT
+        val handlePoint = PointEMU(Emu(1_000_000), Emu(1_000_000)) // BOTTOM_RIGHT
         stubResolver(PageLocalHit(pageId, handlePoint))
         val sc = shapeController(backgroundScope)
         val ic = imageController(backgroundScope)
@@ -1016,7 +1019,7 @@ class ResolveHitTest : BaseTest() {
         val image = imageAt(0, 0, 1_000_000, 1_000_000, zOrder = 0)
         documentFlow.value = documentWith(listOf(image))
         stubResolver(null)                       // page-local miss (page-out clamp/band-null)
-        stubOwnerLocal(PointEMU(1_000_000, 1_000_000)) // owner-local 은 BOTTOM_RIGHT 위 좌표
+        stubOwnerLocal(PointEMU(Emu(1_000_000), Emu(1_000_000))) // owner-local 은 BOTTOM_RIGHT 위 좌표
         val sc = shapeController(backgroundScope)
         val ic = imageController(backgroundScope)
         ic.select(image.id)
@@ -1029,7 +1032,7 @@ class ResolveHitTest : BaseTest() {
         assertEquals(image.id, element.elementId)
         assertEquals(HandlePosition.BOTTOM_RIGHT, element.grabbedHandle)
         assertEquals(pageId, element.grabBase.pageId)
-        assertPointWithin(PointEMU(1_000_000, 1_000_000), element.grabBase.point, tolerance = 2)
+        assertPointWithin(PointEMU(Emu(1_000_000), Emu(1_000_000)), element.grabBase.point, tolerance = 2)
     }
 
     @Test
@@ -1044,7 +1047,7 @@ class ResolveHitTest : BaseTest() {
         val image = imageAt(0, 0, 1_000_000, 1_000_000, zOrder = 0)
         documentFlow.value = documentWith(listOf(image))
         stubResolver(null)
-        stubOwnerLocal(PointEMU(500_000, -228_600)) // ROTATION handle
+        stubOwnerLocal(PointEMU(Emu(500_000), Emu(-228_600))) // ROTATION handle
         val sc = shapeController(backgroundScope)
         val ic = imageController(backgroundScope)
         ic.select(image.id)                          // SELECTED → boundsHandlePositions(ROTATION 포함)
@@ -1067,7 +1070,7 @@ class ResolveHitTest : BaseTest() {
         //   불변식과 같은 계약을 단일 leg 로 재확인).
         val image = imageAt(0, 0, 1_000_000, 1_000_000, zOrder = 0)
         documentFlow.value = documentWith(listOf(image))
-        stubOwnerLocal(PointEMU(500_000, -571_500))
+        stubOwnerLocal(PointEMU(Emu(500_000), Emu(-571_500)))
         val sc = shapeController(backgroundScope)
         val ic = imageController(backgroundScope)
         ic.select(image.id)
@@ -1088,7 +1091,7 @@ class ResolveHitTest : BaseTest() {
         val image = imageAt(0, 0, 1_000_000, 1_000_000, zOrder = 0)
         documentFlow.value = documentWith(listOf(image))
         stubResolver(null)
-        stubOwnerLocal(PointEMU(1_000_000, 1_000_000)) // CROP_BOTTOM_RIGHT
+        stubOwnerLocal(PointEMU(Emu(1_000_000), Emu(1_000_000))) // CROP_BOTTOM_RIGHT
         val sc = shapeController(backgroundScope)
         val ic = imageController(backgroundScope)
         ic.select(image.id)
@@ -1109,7 +1112,7 @@ class ResolveHitTest : BaseTest() {
         val shape = shapeAt(0, 0, 1_000_000, 1_000_000, zOrder = 0)
         documentFlow.value = documentWith(listOf(shape))
         stubResolver(null)
-        stubOwnerLocal(PointEMU(1_000_000, 1_000_000)) // BOTTOM_RIGHT
+        stubOwnerLocal(PointEMU(Emu(1_000_000), Emu(1_000_000))) // BOTTOM_RIGHT
         val sc = shapeController(backgroundScope)
         val ic = imageController(backgroundScope)
         sc.select(shape.id)
@@ -1132,7 +1135,7 @@ class ResolveHitTest : BaseTest() {
         //   step4 의 페이지 사각형 게이트(ScreenPageMapping.isOutsidePageRect — 같은 owner-local 사상 소비)는 resolve
         //   가 element 를 찾았을 때만 평가되므로, hitTestOverlay null 인 본 케이스에서는 호출 0 이
         //   유지된다 — 아래 verify(exactly = 0) 가 "게이트는 resolve hit 뒤에만" 순서를 봉인한다.
-        stubResolver(PageLocalHit(pageId, PointEMU(500_000, 500_000)))
+        stubResolver(PageLocalHit(pageId, PointEMU(Emu(500_000), Emu(500_000))))
         val sc = shapeController(backgroundScope)
         val ic = imageController(backgroundScope)
         val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _, _ -> null })
@@ -1158,7 +1161,7 @@ class ResolveHitTest : BaseTest() {
         sc.select(shape.id)
 
         // (a) body 안 down(핸들 미명중, owner-local=center) → self-body body grab(grabbedHandle null).
-        stubResolver(PageLocalHit(pageId, PointEMU(500_000, 500_000)))
+        stubResolver(PageLocalHit(pageId, PointEMU(Emu(500_000), Emu(500_000))))
         val bodySet = ElementControllerSet(sc, ic, hitTestOverlay = { _, _, _ -> null })
         val bodyResult = resolve(bodySet)
         assertTrue(bodyResult is HitTarget.Element)
@@ -1168,7 +1171,7 @@ class ResolveHitTest : BaseTest() {
 
         // (b) body 밖 빈 영역 down(핸들·body 미명중) → TextWithElementSelected(element 해제 +
         //     텍스트 처분 라우팅 불변, D18).
-        stubResolver(PageLocalHit(pageId, PointEMU(1_500_000, 1_500_000)))
+        stubResolver(PageLocalHit(pageId, PointEMU(Emu(1_500_000), Emu(1_500_000))))
         val emptySet = ElementControllerSet(sc, ic, hitTestOverlay = { _, _, _ -> null })
         assertEquals(HitTarget.TextWithElementSelected, resolve(emptySet))
     }
@@ -1258,20 +1261,20 @@ class ResolveHitTest : BaseTest() {
     )
 
     private fun bigPageSettings(): PageSettings = PageSettings(
-        pageSize = PageSize(widthEmu = 10_000_000L, heightEmu = 100_000_000L),
-        margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+        pageSize = PageSize(widthEmu = Emu(10_000_000L), heightEmu = Emu(100_000_000L)),
+        margins = PageMargins(top = Emu(0L), right = Emu(0L), bottom = Emu(0L), left = Emu(0L))
     )
 
     private fun shapeAt(left: Int, top: Int, right: Int, bottom: Int, zOrder: Int): ShapeElement =
         ShapeElement(
             id = ElementId.generate(),
-            bounds = RectEMU(left.toLong(), top.toLong(), right.toLong(), bottom.toLong()),
+            bounds = RectEMU(Emu(left.toLong()), Emu(top.toLong()), Emu(right.toLong()), Emu(bottom.toLong())),
             zOrder = zOrder,
             shapeType = ShapeType.RECTANGLE,
             geometry = ShapeGeometry(
                 vertices = listOf(
-                    PointEMU(left.toLong(), top.toLong()),
-                    PointEMU(right.toLong(), bottom.toLong())
+                    PointEMU(Emu(left.toLong()), Emu(top.toLong())),
+                    PointEMU(Emu(right.toLong()), Emu(bottom.toLong()))
                 )
             ),
             style = ShapeStyle.DEFAULT,
@@ -1281,7 +1284,7 @@ class ResolveHitTest : BaseTest() {
     private fun imageAt(left: Int, top: Int, right: Int, bottom: Int, zOrder: Int): ImageElement =
         testImage(
             id = ElementId.generate(),
-            bounds = RectEMU(left.toLong(), top.toLong(), right.toLong(), bottom.toLong()),
+            bounds = RectEMU(Emu(left.toLong()), Emu(top.toLong()), Emu(right.toLong()), Emu(bottom.toLong())),
             zOrder = zOrder,
             media = testMedia("media/img-${ElementId.generate().raw}.png"),
             mimeType = "image/png",

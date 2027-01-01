@@ -15,8 +15,8 @@ package com.starpiece.typen.document
  *
  * **경계**: crop 판정은 제스처 엔진, crop **산식은 이 인터페이스**.
  *
- * **좌표 순수성**: crop 산식은 [com.starpiece.typen.document.model.domain.geometry.CoordinateSystem](EMU↔pixel DPI
- * 변환)을 우회하는 순수 Float/Long 연산이므로 도메인 순수성을 보존합니다.
+ * **좌표 순수성**: crop 산식은 길이 값 타입의 DPI 환산([Px.toEmu] · [Emu.toPx])을
+ * 거치지 않는 순수 Float/Long 연산이므로 도메인 순수성을 보존합니다.
  */
 interface ImageCropGeometry {
 
@@ -102,8 +102,8 @@ interface ImageCropGeometry {
     fun adjustCropRect(
         base: RectEMU,
         handle: HandlePosition,
-        totalDx: Long,
-        totalDy: Long,
+        totalDx: Emu,
+        totalDy: Emu,
         source: SourcePlacement
     ): RectEMU
 
@@ -124,8 +124,8 @@ interface ImageCropGeometry {
      */
     fun translateCropRect(
         base: RectEMU,
-        totalDx: Long,
-        totalDy: Long,
+        totalDx: Emu,
+        totalDy: Emu,
         source: SourcePlacement,
         extra: ConvexRegion?
     ): RectEMU

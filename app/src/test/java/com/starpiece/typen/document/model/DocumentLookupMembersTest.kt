@@ -2,6 +2,7 @@ package com.starpiece.typen.document.model
 
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.ElementTransform
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.document.model.Document
@@ -545,13 +546,13 @@ class DocumentLookupMembersTest {
         bottom: Int
     ): ShapeElement = ShapeElement(
         id = id,
-        bounds = RectEMU(left.toLong(), top.toLong(), right.toLong(), bottom.toLong()),
+        bounds = RectEMU(Emu(left.toLong()), Emu(top.toLong()), Emu(right.toLong()), Emu(bottom.toLong())),
         zOrder = 0,
         shapeType = ShapeType.RECTANGLE,
         geometry = ShapeGeometry(
             vertices = listOf(
-                PointEMU(left.toLong(), top.toLong()),
-                PointEMU(right.toLong(), bottom.toLong())
+                PointEMU(Emu(left.toLong()), Emu(top.toLong())),
+                PointEMU(Emu(right.toLong()), Emu(bottom.toLong()))
             )
         ),
         style = ShapeStyle.DEFAULT,

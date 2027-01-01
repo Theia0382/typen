@@ -1,6 +1,7 @@
 package com.starpiece.typen.document.layout.domain.integration
 
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.model.PermanentPage
 import com.starpiece.typen.document.model.DocumentValidator
@@ -100,9 +101,9 @@ class PromotionAndQueryIntegrationTest {
         // I-FP3: caret 의 pageId 가 promotedPermanent 의 PageId (== 원래 ephemeralPage.id) 와 일치
         assertThat(caretPosition!!.pageId).isEqualTo(originalEphemeralPageId)
         // promotedPermanent 안 paragraph 0 → contentArea-local Y = 0
-        assertThat(caretPosition.rect.top).isEqualTo(0)
+        assertThat(caretPosition.rect.top).isEqualTo(Emu(0))
         // contentArea.left = 0 (margins 0) + xOffset 0 (charOffset = 0) = 0
-        assertThat(caretPosition.rect.left).isEqualTo(0)
+        assertThat(caretPosition.rect.left).isEqualTo(Emu(0))
     }
 
     // =============================================================
@@ -124,7 +125,7 @@ class PromotionAndQueryIntegrationTest {
 
         // hit position : promotedPermanent 안 paragraph 0 ("Para2") 의 line 0 가운데.
         // line height = 50,000 EMU → line 0 가운데 = Y 25,000 EMU.
-        val hitPoint = PointEMU(x = 1_000, y = 25_000)
+        val hitPoint = PointEMU(x = Emu(1_000), y = Emu(25_000))
         val hitResult = engine.hitTestText(
             document = promotedDocument,
             pageId = originalEphemeralPageId,
@@ -210,9 +211,9 @@ class PromotionAndQueryIntegrationTest {
         // I-FP3: caret pageId == promotedPermanent.id (== 원래 ephemeralPage.id)
         assertThat(caretPosition!!.pageId).isEqualTo(originalEphemeralPageId)
         // promotedPermanent 안 paragraph index 1 → Y = 첫 paragraph height 50,000 EMU
-        assertThat(caretPosition.rect.top).isEqualTo(50_000)
+        assertThat(caretPosition.rect.top).isEqualTo(Emu(50_000))
         // line 시작 (charOffset = 0) → x = 0
-        assertThat(caretPosition.rect.left).isEqualTo(0)
+        assertThat(caretPosition.rect.left).isEqualTo(Emu(0))
 
         // 추가 검증: split 으로 새 ParagraphId 가 발급된 start side paragraph (격상 결과 promotedPermanent
         // 의 paragraph 0 — 새 "llo") 도 LayoutEngine 측에서 정상 처리됨.
@@ -228,7 +229,7 @@ class PromotionAndQueryIntegrationTest {
         assertThat(newStartSideCaret).isNotNull()
         assertThat(newStartSideCaret!!.pageId).isEqualTo(originalEphemeralPageId)
         // 새 paragraph 가 promotedPermanent 안 paragraph index 0 → Y = 0
-        assertThat(newStartSideCaret.rect.top).isEqualTo(0)
+        assertThat(newStartSideCaret.rect.top).isEqualTo(Emu(0))
     }
 
     // =============================================================
@@ -307,7 +308,7 @@ class PromotionAndQueryIntegrationTest {
         val newPromotedParagraphId = promotedPermanent.flow.paragraphs[0].id
 
         // hit position : line 0 가운데 (Y = 25,000 EMU)
-        val hitPoint = PointEMU(x = 500, y = 25_000)
+        val hitPoint = PointEMU(x = Emu(500), y = Emu(25_000))
         val hitResult = engine.hitTestText(
             document = promotedDocument,
             pageId = originalEphemeralPageId,

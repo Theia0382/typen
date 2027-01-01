@@ -1,5 +1,6 @@
 package com.starpiece.typen.application.viewmodel.element
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.application.viewmodel.EditorViewModel
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.ElementId
@@ -105,7 +106,7 @@ class ElementTransformControllerCropRotationTest : BaseTest() {
             cropGeometry = DefaultImageCropGeometry()
         )
 
-    private val quarterTurned = RectEMU(1_500_000L, 1_375_000L, 4_500_000L, 3_625_000L)
+    private val quarterTurned = RectEMU(Emu(1_500_000L), Emu(1_375_000L), Emu(4_500_000L), Emu(3_625_000L))
     private val quarterTurnedCrop = ImageCrop(0.78125f, 0f, 0.78125f, 0f, topRightDy = 1f, bottomLeftDx = -0.5625f)
 
     // ========================================
@@ -148,8 +149,8 @@ class ElementTransformControllerCropRotationTest : BaseTest() {
 
         val e = controller.selectedElement.value!!
         assertEquals(70f, e.transform.rotation)
-        assertEquals(3_000_000L, (e.bounds.left + e.bounds.right) / 2)
-        assertEquals(2_500_000L, (e.bounds.top + e.bounds.bottom) / 2)
+        assertEquals(Emu(3_000_000L), (e.bounds.left + e.bounds.right) / 2)
+        assertEquals(Emu(2_500_000L), (e.bounds.top + e.bounds.bottom) / 2)
         assertEquals(image.transform.offsetX, e.transform.offsetX)
         assertEquals(image.transform.offsetY, e.transform.offsetY)
         assertSourceFixedOnScreen(image, e)
@@ -172,7 +173,7 @@ class ElementTransformControllerCropRotationTest : BaseTest() {
         // source 안 가장 가까운 자리로 옮겨진다(중심이 움직인다).
         val image = testImage(
             id = ElementId.generate(),
-            bounds = RectEMU(1_000_000L, 1_000_000L, 1_200_000L, 4_000_000L),
+            bounds = RectEMU(Emu(1_000_000L), Emu(1_000_000L), Emu(1_200_000L), Emu(4_000_000L)),
             zOrder = 0,
             media = testMedia("media/img-strip.png"),
             mimeType = "image/png",
@@ -341,10 +342,10 @@ class ElementTransformControllerCropRotationTest : BaseTest() {
         assertTrue("전제 — 90° 에 붙은 crop 은 나란함", ImageCrop.isAlignedToImageAxes(controller.selectedElement.value!!.style.crop))
 
         controller.beginTransform()
-        controller.crop(HandlePosition.CROP_TOP_LEFT, PointEMU(1_500_000L, 1_375_000L), PointEMU(1_700_000L, 1_500_000L))
+        controller.crop(HandlePosition.CROP_TOP_LEFT, PointEMU(Emu(1_500_000L), Emu(1_375_000L)), PointEMU(Emu(1_700_000L), Emu(1_500_000L)))
         controller.finishTransform()
         controller.beginTransform()
-        controller.translateCrop(PointEMU(3_000_000L, 2_500_000L), PointEMU(3_100_000L, 2_450_000L))
+        controller.translateCrop(PointEMU(Emu(3_000_000L), Emu(2_500_000L)), PointEMU(Emu(3_100_000L), Emu(2_450_000L)))
         controller.finishTransform()
 
         val crop = controller.selectedElement.value!!.style.crop
@@ -360,17 +361,17 @@ class ElementTransformControllerCropRotationTest : BaseTest() {
     fun `회전 핸들을 놓으면 돌린 crop rect 가 페이지 밖이면 element 전체를 페이지 안으로 옮긴다 — dispatch 없음`() = runTest {
         // 페이지 오른 변(7_560_000)에 붙은 1_000_000 정사각 crop rect(source 2_000_000 정사각 안 — 45° 에도 줄지 않는다)를
         // 45° 돌리면 잉크 경계 반폭이 707_107 이 되어 오른 변을 약 207_107 넘는다.
-        val image = croppedImage(RectEMU(6_560_000L, 1_000_000L, 7_560_000L, 2_000_000L))
+        val image = croppedImage(RectEMU(Emu(6_560_000L), Emu(1_000_000L), Emu(7_560_000L), Emu(2_000_000L)))
         val controller = croppingController(image)
         controller.beginTransform()
         controller.rotate(45.0, snap = false)
-        assertTrue("전제 — 놓기 전 잉크 경계가 페이지 밖", controller.selectedElement.value!!.inkBoundsEmu().right > 7_560_000L)
+        assertTrue("전제 — 놓기 전 잉크 경계가 페이지 밖", controller.selectedElement.value!!.inkBoundsEmu().right > Emu(7_560_000L))
 
         controller.finishTransform()
 
         val e = controller.selectedElement.value!!
-        assertTrue("놓은 뒤 잉크 경계가 페이지 안 — right=${e.inkBoundsEmu().right}", e.inkBoundsEmu().right <= 7_560_000L)
-        assertTrue("element 전체가 왼쪽으로 옮겨졌다 — offsetX=${e.transform.offsetX}", e.transform.offsetX < 0L)
+        assertTrue("놓은 뒤 잉크 경계가 페이지 안 — right=${e.inkBoundsEmu().right}", e.inkBoundsEmu().right <= Emu(7_560_000L))
+        assertTrue("element 전체가 왼쪽으로 옮겨졌다 — offsetX=${e.transform.offsetX}", e.transform.offsetX < Emu(0L))
         assertEquals(45f, e.transform.rotation)
         assertEquals(ElementTransformMode.CROPPING, controller.mode.value)
         verify(exactly = 0) { editorViewModel.dispatch(any()) }
@@ -379,14 +380,14 @@ class ElementTransformControllerCropRotationTest : BaseTest() {
     @Test
     fun `crop 마크 release 는 페이지 밖이어도 옮기지 않는다`() = runTest {
         // grab 시점에 이미 페이지 오른 변 밖(7_060_000 ~ 8_060_000)인 crop 이미지 — crop 마크를 놓아도 평행 이동은 세션 커밋 몫.
-        val image = croppedImage(RectEMU(7_060_000L, 1_000_000L, 8_060_000L, 2_000_000L))
+        val image = croppedImage(RectEMU(Emu(7_060_000L), Emu(1_000_000L), Emu(8_060_000L), Emu(2_000_000L)))
         val controller = croppingController(image)
         controller.beginTransform()
-        controller.crop(HandlePosition.CROP_TOP_LEFT, PointEMU(7_060_000L, 1_000_000L), PointEMU(7_160_000L, 1_100_000L))
+        controller.crop(HandlePosition.CROP_TOP_LEFT, PointEMU(Emu(7_060_000L), Emu(1_000_000L)), PointEMU(Emu(7_160_000L), Emu(1_100_000L)))
 
         controller.finishTransform()
 
-        assertEquals(0L, controller.selectedElement.value!!.transform.offsetX)
+        assertEquals(0L, controller.selectedElement.value!!.transform.offsetX.value)
     }
 
     @Test
@@ -397,7 +398,7 @@ class ElementTransformControllerCropRotationTest : BaseTest() {
         // −90° 로 되돌리면 90° 배수라 sin · cos 가 정확값이어서 bounds · crop · 회전이 진입 값과 정확히 같고 offset 만 다르다 —
         // 변경 판정에서 transform 비교를 빼면 dispatch 0 이 되는 자리다.
         val image = croppedImage(
-            RectEMU(6_560_000L, 1_000_000L, 7_560_000L, 3_000_000L),
+            RectEMU(Emu(6_560_000L), Emu(1_000_000L), Emu(7_560_000L), Emu(3_000_000L)),
             ImageCrop(0.375f, 0.25f, 0.625f, 0.75f)
         )
         val controller = croppingController(image)
@@ -412,8 +413,8 @@ class ElementTransformControllerCropRotationTest : BaseTest() {
         assertEquals(0f, e.transform.rotation)
         assertEquals(image.bounds, e.bounds)
         assertEquals(image.style.crop, e.style.crop)
-        assertEquals(-500_000L, e.transform.offsetX)
-        assertEquals(0L, e.transform.offsetY)
+        assertEquals(-500_000L, e.transform.offsetX.value)
+        assertEquals(0L, e.transform.offsetY.value)
 
         controller.commitCrop()
 
@@ -475,7 +476,7 @@ class ElementTransformControllerCropRotationTest : BaseTest() {
 
     @Test
     fun `세션 취소는 회전과 놓는 순간 평행 이동까지 진입 시점으로 원복한다`() = runTest {
-        val image = croppedImage(RectEMU(6_560_000L, 1_000_000L, 7_560_000L, 2_000_000L))
+        val image = croppedImage(RectEMU(Emu(6_560_000L), Emu(1_000_000L), Emu(7_560_000L), Emu(2_000_000L)))
         val controller = croppingController(image)
         controller.beginTransform()
         controller.rotate(45.0, snap = false)
@@ -495,7 +496,7 @@ class ElementTransformControllerCropRotationTest : BaseTest() {
 
         controller.rotate(90.0, snap = false)
 
-        assertEquals(CropRotationDrag(grabHalfHeightEmu = 1_500_000L), controller.cropRotationDrag.value)
+        assertEquals(CropRotationDrag(grabHalfHeightEmu = Emu(1_500_000L)), controller.cropRotationDrag.value)
     }
 
     // ========================================
@@ -506,13 +507,13 @@ class ElementTransformControllerCropRotationTest : BaseTest() {
     fun `crop rect 이동은 source 끝에서 x 만 멈추고 y 는 따라간다`() = runTest {
         // bounds (1_000_000, 1_000_000)-(3_000_000, 2_000_000), crop (0.25, 0.25, 0.75, 0.75) → source (0, 500_000)-(4_000_000,
         // 2_500_000). 목표 (+5_000_000, +200_000) → 오른 끝 4_000_000 까지 +1_000_000, y +200_000.
-        val controller = croppingController(croppedImage(RectEMU(1_000_000L, 1_000_000L, 3_000_000L, 2_000_000L)))
+        val controller = croppingController(croppedImage(RectEMU(Emu(1_000_000L), Emu(1_000_000L), Emu(3_000_000L), Emu(2_000_000L))))
         controller.beginTransform()
 
-        controller.translateCrop(PointEMU(2_000_000L, 1_500_000L), PointEMU(7_000_000L, 1_700_000L))
+        controller.translateCrop(PointEMU(Emu(2_000_000L), Emu(1_500_000L)), PointEMU(Emu(7_000_000L), Emu(1_700_000L)))
 
         val e = controller.selectedElement.value!!
-        assertEquals(RectEMU(2_000_000L, 1_200_000L, 4_000_000L, 2_200_000L), e.bounds)
+        assertEquals(RectEMU(Emu(2_000_000L), Emu(1_200_000L), Emu(4_000_000L), Emu(2_200_000L)), e.bounds)
         assertEquals(ElementTransformMode.CROPPING, controller.mode.value)
         // source 는 화면에 고정 — crop rect 가 옮긴 만큼 분율이 옮겨진다: TL ((2_000_000 − 0) / 4_000_000, (1_200_000 − 500_000) / 2_000_000).
         assertEquals(ImageCrop(0.5f, 0.35f, 1f, 0.85f, 0f, 0f), e.style.crop)
@@ -523,12 +524,12 @@ class ElementTransformControllerCropRotationTest : BaseTest() {
         // bounds (6_560_000, 1_000_000)-(7_560_000, 2_000_000) — 오른 변이 페이지(7_560_000)에 붙음. crop (0.25, 0.25, 0.75, 0.75)
         // → source x 6_060_000 ~ 8_060_000(페이지 밖까지). 목표 (+500_000, +300_000) → source 는 x 를 +500_000 까지 허용하지만
         // 페이지가 0 으로 막는다 → (0, +300_000).
-        val controller = croppingController(croppedImage(RectEMU(6_560_000L, 1_000_000L, 7_560_000L, 2_000_000L)))
+        val controller = croppingController(croppedImage(RectEMU(Emu(6_560_000L), Emu(1_000_000L), Emu(7_560_000L), Emu(2_000_000L))))
         controller.beginTransform()
 
-        controller.translateCrop(PointEMU(7_000_000L, 1_500_000L), PointEMU(7_500_000L, 1_800_000L))
+        controller.translateCrop(PointEMU(Emu(7_000_000L), Emu(1_500_000L)), PointEMU(Emu(7_500_000L), Emu(1_800_000L)))
 
-        assertEquals(RectEMU(6_560_000L, 1_300_000L, 7_560_000L, 2_300_000L), controller.selectedElement.value!!.bounds)
+        assertEquals(RectEMU(Emu(6_560_000L), Emu(1_300_000L), Emu(7_560_000L), Emu(2_300_000L)), controller.selectedElement.value!!.bounds)
     }
 
     @Test
@@ -538,7 +539,7 @@ class ElementTransformControllerCropRotationTest : BaseTest() {
         controller.rotate(90.0, snap = false)
         controller.finishTransform()
         controller.beginTransform()
-        controller.translateCrop(PointEMU(3_000_000L, 2_500_000L), PointEMU(3_000_000L, 2_600_000L))
+        controller.translateCrop(PointEMU(Emu(3_000_000L), Emu(2_500_000L)), PointEMU(Emu(3_000_000L), Emu(2_600_000L)))
         controller.finishTransform()
 
         controller.commitCrop()
@@ -548,13 +549,13 @@ class ElementTransformControllerCropRotationTest : BaseTest() {
 
     @Test
     fun `자르기 모드가 아니면 translateCrop 은 아무것도 하지 않는다`() = runTest {
-        val image = croppedImage(RectEMU(1_000_000L, 1_000_000L, 3_000_000L, 2_000_000L))
+        val image = croppedImage(RectEMU(Emu(1_000_000L), Emu(1_000_000L), Emu(3_000_000L), Emu(2_000_000L)))
         documentFlow.value = documentWith(listOf(image))
         val controller = newController(backgroundScope)
         controller.select(image.id)
         controller.beginTransform()
 
-        controller.translateCrop(PointEMU(2_000_000L, 1_500_000L), PointEMU(2_500_000L, 1_500_000L))
+        controller.translateCrop(PointEMU(Emu(2_000_000L), Emu(1_500_000L)), PointEMU(Emu(2_500_000L), Emu(1_500_000L)))
 
         assertSame(image, controller.selectedElement.value)
         assertEquals(ElementTransformMode.SELECTED, controller.mode.value)
@@ -575,7 +576,7 @@ class ElementTransformControllerCropRotationTest : BaseTest() {
     private fun fourByThree(rotation: Float = 0f, scaleX: Float = 1f, scaleY: Float = 1f): ImageElement =
         testImage(
             id = ElementId.generate(),
-            bounds = RectEMU(1_000_000L, 1_000_000L, 5_000_000L, 4_000_000L),
+            bounds = RectEMU(Emu(1_000_000L), Emu(1_000_000L), Emu(5_000_000L), Emu(4_000_000L)),
             zOrder = 0,
             media = testMedia("media/img-four-by-three.png"),
             mimeType = "image/png",
@@ -609,8 +610,8 @@ class ElementTransformControllerCropRotationTest : BaseTest() {
     }
 
     private fun screenCorners(e: ImageElement): List<Vec2> {
-        val center = Vec2((e.bounds.left + e.bounds.right) / 2.0, (e.bounds.top + e.bounds.bottom) / 2.0)
-        val offset = Vec2(e.transform.offsetX.toDouble(), e.transform.offsetY.toDouble())
+        val center = Vec2((e.bounds.left + e.bounds.right).value / 2.0, (e.bounds.top + e.bounds.bottom).value / 2.0)
+        val offset = Vec2(e.transform.offsetX.value.toDouble(), e.transform.offsetY.value.toDouble())
         val source = DefaultImageCropGeometry().sourcePlacement(e.bounds, e.style.crop)
         return listOf(source.map(0.0, 0.0), source.map(1.0, 0.0), source.map(1.0, 1.0), source.map(0.0, 1.0)).map { local ->
             center + offset + e.transform.linear(local - center)

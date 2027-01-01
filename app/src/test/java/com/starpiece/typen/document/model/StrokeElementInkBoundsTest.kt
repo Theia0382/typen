@@ -1,6 +1,7 @@
 package com.starpiece.typen.document.model
 
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.document.PenType
 import com.starpiece.typen.document.StrokePoint
@@ -28,40 +29,40 @@ class StrokeElementInkBoundsTest {
     private fun stroke(penType: PenType, vararg points: Pair<Long, Long>): StrokeElement = testStroke(
         id = ElementId.generate(),
         bounds = RectEMU(
-            points.minOf { it.first }, points.minOf { it.second }, points.maxOf { it.first }, maxOf(points.maxOf { it.second }, 1L)
+            Emu(points.minOf { it.first }), Emu(points.minOf { it.second }), Emu(points.maxOf { it.first }), Emu(maxOf(points.maxOf { it.second }, 1L))
         ),
         zOrder = StackingTier.HANDWRITING.zOrder,
         penType = penType,
         color = 0xFF000000.toInt(),
         baseWidth = 2f,
-        points = points.mapIndexed { i, (x, y) -> StrokePoint(x = x, y = y, pressure = 0.5f, timestamp = i.toLong()) }
+        points = points.mapIndexed { i, (x, y) -> StrokePoint(x = Emu(x), y = Emu(y), pressure = 0.5f, timestamp = i.toLong()) }
     )
 
     @Test
     fun `a straight pen stroke adds only the half width and the lod tolerance`() {
         val ink = stroke(PenType.PEN, 0L to 0L, 127_000L to 0L, 254_000L to 0L).inkBoundsEmu()
 
-        assertThat(ink).isEqualTo(RectEMU(-14_140L, -14_140L, 268_140L, 14_140L))
+        assertThat(ink).isEqualTo(RectEMU(Emu(-14_140L), Emu(-14_140L), Emu(268_140L), Emu(14_140L)))
     }
 
     @Test
     fun `a bent pen stroke includes the curve overshoot beyond its points`() {
         val ink = stroke(PenType.PEN, 0L to 0L, 254_000L to 0L, 0L to 25_400L).inkBoundsEmu()
 
-        assertThat(ink).isEqualTo(RectEMU(-14_140L, -18_374L, 268_140L, 39_540L))
+        assertThat(ink).isEqualTo(RectEMU(Emu(-14_140L), Emu(-18_374L), Emu(268_140L), Emu(39_540L)))
     }
 
     @Test
     fun `a pressure pen stroke widens by five halves of the half width for its outline and caps`() {
         val ink = stroke(PenType.PRESSURE_PEN, 0L to 0L, 127_000L to 0L, 254_000L to 0L).inkBoundsEmu()
 
-        assertThat(ink).isEqualTo(RectEMU(-33_190L, -33_190L, 287_190L, 33_190L))
+        assertThat(ink).isEqualTo(RectEMU(Emu(-33_190L), Emu(-33_190L), Emu(287_190L), Emu(33_190L)))
     }
 
     @Test
     fun `an eraser stroke keeps its point bounds widened by the half width`() {
         val ink = stroke(PenType.ERASER, 0L to 0L, 254_000L to 0L, 0L to 25_400L).inkBoundsEmu()
 
-        assertThat(ink).isEqualTo(RectEMU(-12_700L, -12_700L, 266_700L, 38_100L))
+        assertThat(ink).isEqualTo(RectEMU(Emu(-12_700L), Emu(-12_700L), Emu(266_700L), Emu(38_100L)))
     }
 }

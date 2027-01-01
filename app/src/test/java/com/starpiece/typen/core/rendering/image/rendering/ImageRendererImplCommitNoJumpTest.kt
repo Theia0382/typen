@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.Matrix
 import android.graphics.RectF
 import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.model.ImageElement
 import com.starpiece.typen.document.ImageCrop
 import com.starpiece.typen.document.ImageStyle
@@ -27,6 +28,7 @@ import org.robolectric.RobolectricTestRunner
 import com.starpiece.typen.document.model.domain.testing.testMedia
 import com.starpiece.typen.document.model.domain.testing.testImage
 import com.starpiece.typen.document.model.domain.testing.TestBodies
+import com.starpiece.typen.document.Px
 
 /**
  * 커밋 pivot 규약 실측 (AC2 제약3) — crop 편집 프리뷰([ImageRendererImpl.renderCropPreview])와
@@ -86,13 +88,13 @@ class ImageRendererImplCommitNoJumpTest : BaseTest() {
     private val dpi = 160f
 
     /** 본 파일의 오라클(pivot 정합)과 무관한 임의 crop chrome 리터럴 — 신설 필수 인자 배선만 확인. */
-    private val cropChrome = ResolvedCropChrome(outlineStrokeWidthPx = 1.5f, markLengthPx = 16f, edgeMarkLengthPx = 28f, markThicknessPx = 3f, markBackdropRadiusPx = 14f)
+    private val cropChrome = ResolvedCropChrome(outlineStrokeWidthPx = Px(1.5f), markLengthPx = Px(16f), edgeMarkLengthPx = Px(28f), markThicknessPx = Px(3f), markBackdropRadiusPx = Px(14f))
 
     /** off-center crop (cw = ch = 0.4, 정중앙 아님). */
     private val crop = ImageCrop(left = 0.1f, top = 0.2f, right = 0.5f, bottom = 0.6f)
 
     /** committed bounds (= crop rect) — pixel (16, 32, 80, 96). */
-    private val bounds = RectEMU(left = 91_440L, top = 182_880L, right = 457_200L, bottom = 548_640L)
+    private val bounds = RectEMU(left = Emu(91_440L), top = Emu(182_880L), right = Emu(457_200L), bottom = Emu(548_640L))
 
     /** 비-항등 transform (scale≠1 + rot≠0). */
     private val transform = ElementTransform(rotation = 30f, scaleX = 1.3f, scaleY = 0.7f)
@@ -273,7 +275,7 @@ class ImageRendererImplCommitNoJumpTest : BaseTest() {
     fun `CNJ-3 — crop null 이면 F==bounds 라 pivot 은 bounds 중심이고 프리뷰와 committed 가 동일`() {
         val renderer = rendererWithBitmap(bitmap())
         // crop=null, bounds=1 inch square → F==bounds, 중심 pixel (80,80).
-        val fullBounds = RectEMU(left = 0L, top = 0L, right = 914_400L, bottom = 914_400L)
+        val fullBounds = RectEMU(left = Emu(0L), top = Emu(0L), right = Emu(914_400L), bottom = Emu(914_400L))
         val el = element(crop = null, bounds = fullBounds)
 
         val previewCtm = captureCtm { c -> renderer.renderCropPreview(c, el, mediaContext(), cropChrome, CropPreviewInputs.handleChrome(), CropPreviewInputs.dim(), null) }

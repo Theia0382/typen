@@ -1,5 +1,7 @@
 package com.starpiece.typen.viewport
 
+import com.starpiece.typen.document.Px
+
 /**
  * 편집 화면 변환 layer 인자 묶음 — content px → screen px 정변환의 layer 표현.
  *
@@ -18,7 +20,7 @@ package com.starpiece.typen.viewport
  * 노드 치수와 content origin 배치는 viewport 크기 · 문서 치수가 바뀔 때만 바뀌고, pan · pinch 는
  * 배율 · 이동만 바꾼다.
  *
- * Domain Layer pure — Compose `Offset` 등을 반환하지 않고 Float 스칼라만 보유한다.
+ * Domain Layer pure — Compose `Offset` 등을 반환하지 않고 배율(`Float`)과 [Px] 스칼라만 보유한다.
  * Compose 타입 wrapping 은 presentation 호출부 (EditorCanvas) 에 잔류한다 (DIP).
  *
  * @property scale 변환 layer scaleX / scaleY (= [TransformState.scale]).
@@ -36,12 +38,12 @@ package com.starpiece.typen.viewport
  */
 data class GraphicsLayerSpec(
     val scale: Float,
-    val translationX: Float,
-    val translationY: Float,
-    val paddedWidth: Float,
-    val paddedHeight: Float,
-    val contentOriginX: Float,
-    val contentOriginY: Float,
-    val originScreenX: Float,
-    val originScreenY: Float
+    val translationX: Px,
+    val translationY: Px,
+    val paddedWidth: Px,
+    val paddedHeight: Px,
+    val contentOriginX: Px,
+    val contentOriginY: Px,
+    val originScreenX: Px,
+    val originScreenY: Px
 )

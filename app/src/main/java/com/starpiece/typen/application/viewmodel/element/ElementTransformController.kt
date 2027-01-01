@@ -1,5 +1,6 @@
 package com.starpiece.typen.application.viewmodel.element
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.application.viewmodel.EditorViewModel
 import com.starpiece.typen.document.OverlayReorder
 import com.starpiece.typen.document.PointEMU
@@ -325,8 +326,8 @@ class ElementTransformController<E : PageElement>(
      */
     fun findHandleAt(
         point: PointEMU,
-        hitRadiusEmu: Int,
-        rotationHandleOffsetEmu: Long
+        hitRadiusEmu: Emu,
+        rotationHandleOffsetEmu: Emu
     ): HandlePosition? {
         val element = _selectedElement.value ?: return null
         val cropping = _mode.value == ElementTransformMode.CROPPING
@@ -402,7 +403,7 @@ class ElementTransformController<E : PageElement>(
      * 냅니다 — 페이지 변에 닿은 축만 멈추고 다른 축은 포인터를 따릅니다. 페이지보다 큰 축은 페이지를
      * 덮는 범위에서만 움직입니다([ElementPagePlacement.translationInto]).
      */
-    fun move(deltaX: Long, deltaY: Long) {
+    fun move(deltaX: Emu, deltaY: Emu) {
         val current = _selectedElement.value ?: return
         _mode.value = ElementTransformMode.MOVING
         val intent = rebuilder.rebuildMoved(dragIntent ?: current, deltaX, deltaY)
@@ -418,8 +419,8 @@ class ElementTransformController<E : PageElement>(
      * page-local 로 정합시킨다 (base geometry/vertices 불변, dispatch 0).
      *
      * 이동 drag 중 포인터가 다른 band 로 넘어갈 때 입력 레이어가 호출한다
-     * ([deltaXEmu] = `pixelToEMU(origin(oldOwner).x) - pixelToEMU(origin(newOwner).x)`, [deltaYEmu] =
-     * `pixelToEMU(origin(oldOwner).y - origin(newOwner).y)`). transform.offset 에 두 delta 를 더하는
+     * ([deltaXEmu] = `toEmu(origin(oldOwner).x) - toEmu(origin(newOwner).x)`, [deltaYEmu] =
+     * `toEmu(origin(oldOwner).y - origin(newOwner).y)`). transform.offset 에 두 delta 를 더하는
      * 것은 절대 content 위치를 바꾸지 않는 순수 좌표계 이동이다(page 간 상수 원점 차분과 상쇄) —
      * anchor(content-global) 재-seed 가 불필요하다. 그 뒤의 새 페이지 안 clamp 만이 element 를 실제로
      * 움직인다.
@@ -433,7 +434,7 @@ class ElementTransformController<E : PageElement>(
      * @param deltaXEmu transform.offset 에 누적해 effective 위치를 새 owner page-local 로 옮길 X 변위 (EMU).
      * @param deltaYEmu transform.offset 에 누적해 effective 위치를 새 owner page-local 로 옮길 Y 변위 (EMU).
      */
-    fun rebaseOwner(newOwner: PageId, deltaXEmu: Long, deltaYEmu: Long) {
+    fun rebaseOwner(newOwner: PageId, deltaXEmu: Emu, deltaYEmu: Emu) {
         val current = _selectedElement.value ?: return
         val intent = rebuilder.rebuildMoved(dragIntent ?: current, deltaXEmu, deltaYEmu)
         dragIntent = intent
@@ -460,7 +461,7 @@ class ElementTransformController<E : PageElement>(
      * @param totalDeltaX grab 이후 누적 X 변위 (EMU).
      * @param totalDeltaY grab 이후 누적 Y 변위 (EMU).
      */
-    fun resize(handle: HandlePosition, totalDeltaX: Long, totalDeltaY: Long) {
+    fun resize(handle: HandlePosition, totalDeltaX: Emu, totalDeltaY: Emu) {
         val snapshot = grabSnapshot ?: _selectedElement.value ?: return
         _mode.value = ElementTransformMode.RESIZING
         dragIntent = null
@@ -558,8 +559,8 @@ class ElementTransformController<E : PageElement>(
             base
         } else {
             val center = Vec2(
-                (base.bounds.left + base.bounds.right) / 2.0,
-                (base.bounds.top + base.bounds.bottom) / 2.0
+                (base.bounds.left + base.bounds.right).value / 2.0,
+                (base.bounds.top + base.bounds.bottom).value / 2.0
             )
             val fixedSource = cropGeometry.sourceForCropRectRotation(source, center, baseTransform, applied)
             val fitted = cropGeometry.fitCropRect(base.bounds, fixedSource)
@@ -1065,7 +1066,7 @@ class ElementTransformController<E : PageElement>(
     /** [element] 의 잉크 경계를 [page] 사각형 안으로 축별 평행 이동한 element — 이미 안이면 같은 인스턴스. */
     private fun placedIn(element: E, page: RectEMU): E {
         val shift = placement.translationInto(element.inkBoundsEmu(), page)
-        if (shift.x == 0L && shift.y == 0L) return element
+        if (shift.x == Emu.ZERO && shift.y == Emu.ZERO) return element
         return rebuilder.rebuildMoved(element, shift.x, shift.y)
     }
 
@@ -1081,25 +1082,33 @@ class ElementTransformController<E : PageElement>(
      * 뒤집히는 구간도 그대로 통과하며, 두 벽에 모두 막히면 그 모서리에서 멈춘다.
      *
      * 허용 판정은 [ElementPagePlacement.overflowNotIncreased] — grab 시점에 이미 page 밖이던 element 도
-     * 넘친 양을 줄이는 조작은 막지 않는다. `build(0, 0)` 은 grab 시점과 같은 기하라 허용된다 — 예외는
+     * 넘친 양을 줄이는 조작은 막지 않는다. `build.at(0, 0)` 은 grab 시점과 같은 기하라 허용된다 — 예외는
      * scale≠1 로 저장된 이미지의 리사이즈다. 리사이즈가 scale 을 identity 로 되돌리므로
-     * ([ImageElementRebuilder.rebuildResized]) `build(0, 0)` 부터 grab 시점과 기하가 다르고, 그 결과가
+     * ([ImageElementRebuilder.rebuildResized]) `build.at(0, 0)` 부터 grab 시점과 기하가 다르고, 그 결과가
      * 더 넘치면 solver 가 허용되는 변위를 찾지 못할 수 있다 — 그때는 원점 변위(넘친 채)를 돌려주고, 놓는
      * 순간의 평행 이동([finishTransform])이 page 안으로 들인다. owner 페이지를 찾지 못하면 줄이지 않는다.
      */
-    private fun fitTotalDelta(dx: Long, dy: Long, reference: E, build: (Long, Long) -> E): E {
+    private fun fitTotalDelta(dx: Emu, dy: Emu, reference: E, build: CandidateAt<E>): E {
         val ownerRect = ownerPageRect()
         if (ownerRect == null) {
             _boundaryBlock.value = null
-            return build(dx, dy)
+            return build.at(dx, dy)
         }
         val slide = placement.wallSlideDelta(
-            dx, dy, reference.inkBoundsEmu(), ownerRect, { x, y -> build(x, y).inkBoundsEmu() }, lastWallSlide
+            dx, dy, reference.inkBoundsEmu(), ownerRect, { x, y -> build.at(x, y).inkBoundsEmu() }, lastWallSlide
         )
         lastWallSlide = slide
-        val result = build(slide.delta.x, slide.delta.y)
+        val result = build.at(slide.delta.x, slide.delta.y)
         _boundaryBlock.value = ownerBlock(slide.blocked, result)
         return result
+    }
+
+    /**
+     * 변위 → 후보 element — [fitTotalDelta] 의 후보 함수. 함수 타입 대신 함수형 인터페이스라 [Emu] 인자가 감싸지지 않는다.
+     */
+    private fun interface CandidateAt<E> {
+        /** 변위 ([dx], [dy]) (EMU) 를 grab 시점 element 에 적용한 후보. */
+        fun at(dx: Emu, dy: Emu): E
     }
 
     /**

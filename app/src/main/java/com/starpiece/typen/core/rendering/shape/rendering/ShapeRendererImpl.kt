@@ -6,7 +6,8 @@ import android.graphics.Path
 import android.util.LruCache
 import com.starpiece.typen.document.ElementId
 import com.starpiece.typen.document.model.ShapeElement
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Emu
+import com.starpiece.typen.document.Pt
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.FillStyle
 import com.starpiece.typen.document.FillType
@@ -45,8 +46,8 @@ import com.starpiece.typen.core.rendering.ShapeRenderer
  * - [ShapeType.TEXT_BOX]: 텍스트 박스 (사각형 + 텍스트)
  *
  * EMU -> Pixel 변환:
- * - 모든 좌표 변환은 [CoordinateSystem.emuToPixel] 사용 (DRY 원칙)
- * - 선 두께 변환은 [CoordinateSystem.pointToPixel] 사용 (Points -> Pixel)
+ * - 모든 좌표 변환은 [Emu.toPx] 사용 (DRY 원칙)
+ * - 선 두께 변환은 [Pt.toPx] 사용 (Points -> Pixel)
  *
  * 성능 최적화:
  * - id + geometry 서명 + dpi 합성 key LRU 캐시로 동일 geometry 재생성 방지 (geometry · dpi 변경 시 key 불일치로 구조적 auto-miss)
@@ -59,7 +60,7 @@ import com.starpiece.typen.core.rendering.ShapeRenderer
  * @see com.starpiece.typen.core.rendering.handwriting.rendering.HandwritingRenderer
  * @see com.starpiece.typen.core.rendering.RenderingPipeline
  * @see ShapeElement
- * @see CoordinateSystem
+ * @see Emu.toPx
  */
 class ShapeRendererImpl : ShapeRenderer {
 
@@ -91,7 +92,7 @@ class ShapeRendererImpl : ShapeRenderer {
         canvas: Canvas,
         element: ShapeElement,
         mediaContext: RenderMediaContext,
-        strokeWidthMarginPt: Float
+        strokeWidthMarginPt: Pt
     ) {
         // Path 캐싱 + ShapeStyle + arrow head 알고리즘에 위임한다 — 픽셀 환산은 매체 문맥의 dpi 하나.
         renderShapeElement(canvas, element, mediaContext.dpi, strokeWidthMarginPt)
@@ -272,9 +273,9 @@ class ShapeRendererImpl : ShapeRenderer {
      *   받지 않는다 — `configureLinePaint` 가 원본 폭으로 Paint 를 구성한 **뒤** `strokeWidth` 에만
      *   가산한다. 음수는 거부한다.
      */
-    fun renderShapeElement(canvas: Canvas, element: ShapeElement, dpi: Float, strokeWidthMarginPt: Float = 0f) {
-        require(strokeWidthMarginPt >= 0f) {
-            "strokeWidthMarginPt must be non-negative, was $strokeWidthMarginPt"
+    fun renderShapeElement(canvas: Canvas, element: ShapeElement, dpi: Float, strokeWidthMarginPt: Pt = Pt(0f)) {
+        require(strokeWidthMarginPt.value >= 0f) {
+            "strokeWidthMarginPt must be non-negative, was ${strokeWidthMarginPt.value}"
         }
         if (!element.geometry.validate(element.shapeType)) {
             return
@@ -493,14 +494,14 @@ class ShapeRendererImpl : ShapeRenderer {
         val g = element.geometry
         var h = 1L
         for (p in g.vertices) {
-            h = 31L * h + p.x
-            h = 31L * h + p.y
+            h = 31L * h + p.x.value
+            h = 31L * h + p.y.value
         }
         // vertices↔controlPoints 경계 각인: 좌표 시퀀스 동일·리스트 분할만 다른 geometry 의 aliasing 제거
         h = 31L * h + GEOMETRY_BOUNDARY_SENTINEL
         for (p in g.controlPoints) {
-            h = 31L * h + p.x
-            h = 31L * h + p.y
+            h = 31L * h + p.x.value
+            h = 31L * h + p.y.value
         }
         return h.toString()
     }
@@ -535,7 +536,7 @@ class ShapeRendererImpl : ShapeRenderer {
      * 도형 타입별 Path 생성 (2-vertex 도형용)
      *
      * EMU 좌표를 Pixel로 변환하여 Path를 구성합니다.
-     * 좌표 변환: [CoordinateSystem.emuToPixel] 사용 (DRY 원칙)
+     * 좌표 변환: [Emu.toPx] 사용 (DRY 원칙)
      *
      * POLYGON은 이 메서드 대신 [createPolygonPath]를 사용합니다.
      *
@@ -545,11 +546,10 @@ class ShapeRendererImpl : ShapeRenderer {
      * @return 생성된 Path
      */
     private fun createPathForType(type: ShapeType, start: PointEMU, end: PointEMU, dpi: Float): Path {
-        //   emuToPixel(Long) 시그니처와 PointEMU(Long) 동형 호출.
-        val sx = CoordinateSystem.emuToPixel(start.x, dpi)
-        val sy = CoordinateSystem.emuToPixel(start.y, dpi)
-        val ex = CoordinateSystem.emuToPixel(end.x, dpi)
-        val ey = CoordinateSystem.emuToPixel(end.y, dpi)
+        val sx = start.x.toPx(dpi).value
+        val sy = start.y.toPx(dpi).value
+        val ex = end.x.toPx(dpi).value
+        val ey = end.y.toPx(dpi).value
 
         // 닫힌 도형의 경우 좌상단/우하단으로 정규화
         val left = minOf(sx, ex)
@@ -575,7 +575,7 @@ class ShapeRendererImpl : ShapeRenderer {
                     moveTo(sx, sy)
                     lineTo(ex, ey)
                     lineTo(
-                        CoordinateSystem.emuToPixel(start.x, dpi),
+                        start.x.toPx(dpi).value,
                         ey
                     )
                     close()
@@ -599,14 +599,13 @@ class ShapeRendererImpl : ShapeRenderer {
         }
 
         return Path().apply {
-            //   emuToPixel(Long) 시그니처와 PointEMU(Long) 동형 호출.
-            val firstX = CoordinateSystem.emuToPixel(vertices[0].x, dpi)
-            val firstY = CoordinateSystem.emuToPixel(vertices[0].y, dpi)
+            val firstX = vertices[0].x.toPx(dpi).value
+            val firstY = vertices[0].y.toPx(dpi).value
             moveTo(firstX, firstY)
 
             for (i in 1 until vertices.size) {
-                val px = CoordinateSystem.emuToPixel(vertices[i].x, dpi)
-                val py = CoordinateSystem.emuToPixel(vertices[i].y, dpi)
+                val px = vertices[i].x.toPx(dpi).value
+                val py = vertices[i].y.toPx(dpi).value
                 lineTo(px, py)
             }
 
@@ -635,10 +634,10 @@ class ShapeRendererImpl : ShapeRenderer {
      * @param lineStyle 적용할 선 스타일
      * @param strokeWidthMarginPt 두께에만 더하는 여유(pt, 0 이상 — 음수 거부는 [renderShapeElement]).
      */
-    private fun configureLinePaint(lineStyle: LineStyle, dpi: Float, strokeWidthMarginPt: Float = 0f) {
+    private fun configureLinePaint(lineStyle: LineStyle, dpi: Float, strokeWidthMarginPt: Pt = Pt(0f)) {
         LinePaintConfigurator.configure(linePaint, lineStyle, dpi)
-        if (strokeWidthMarginPt > 0f) {
-            linePaint.strokeWidth += CoordinateSystem.pointToPixel(strokeWidthMarginPt, dpi)
+        if (strokeWidthMarginPt.value > 0f) {
+            linePaint.strokeWidth += strokeWidthMarginPt.toPx(dpi).value
         }
     }
 
@@ -666,7 +665,7 @@ class ShapeRendererImpl : ShapeRenderer {
      * @param element ARROW 타입 ShapeElement
      * @param strokeWidthMarginPt 머리 두께에만 더하는 여유(pt). 길이 산식은 원본 폭 기준 무영향.
      */
-    private fun renderArrowHead(canvas: Canvas, element: ShapeElement, dpi: Float, strokeWidthMarginPt: Float) {
+    private fun renderArrowHead(canvas: Canvas, element: ShapeElement, dpi: Float, strokeWidthMarginPt: Pt) {
         val vertices = element.geometry.vertices
         if (vertices.size < 2) return
         renderArrowHeadFromPoints(
@@ -697,13 +696,12 @@ class ShapeRendererImpl : ShapeRenderer {
         end: PointEMU,
         lineStyle: LineStyle,
         dpi: Float,
-        strokeWidthMarginPt: Float = 0f
+        strokeWidthMarginPt: Pt = Pt(0f)
     ) {
-        //   emuToPixel(Long) 시그니처와 PointEMU(Long) 동형 호출.
-        val ex = CoordinateSystem.emuToPixel(end.x, dpi)
-        val ey = CoordinateSystem.emuToPixel(end.y, dpi)
-        val sx = CoordinateSystem.emuToPixel(start.x, dpi)
-        val sy = CoordinateSystem.emuToPixel(start.y, dpi)
+        val ex = end.x.toPx(dpi).value
+        val ey = end.y.toPx(dpi).value
+        val sx = start.x.toPx(dpi).value
+        val sy = start.y.toPx(dpi).value
 
         // 시작점->끝점 방향의 각도 (라디안)
         val angle = kotlin.math.atan2(
@@ -712,10 +710,7 @@ class ShapeRendererImpl : ShapeRenderer {
         )
 
         // 화살표 머리 길이 (Points -> Pixel)
-        val arrowLength = CoordinateSystem.pointToPixel(
-            lineStyle.width * ARROW_HEAD_LENGTH_MULTIPLIER,
-            dpi
-        )
+        val arrowLength = (lineStyle.width * ARROW_HEAD_LENGTH_MULTIPLIER).toPx(dpi).value
 
         // 화살표 머리 Path (V자 모양)
         val arrowPath = Path().apply {

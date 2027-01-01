@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens.editor
 
+import com.starpiece.typen.document.Pt
 import com.starpiece.typen.BuildConfig
 import com.starpiece.typen.application.viewmodel.DeletePageTarget
 import com.starpiece.typen.application.viewmodel.EditorViewModel
@@ -89,7 +90,7 @@ internal class EditorCommandHub(
     }
 
     /** 글자 크기(pt). */
-    fun onFontSizeChanged(fontSizePt: Float) {
+    fun onFontSizeChanged(fontSizePt: Pt) {
         applyToolbarTextFormat(
             TextFormatPatch(fontSize = TextFormat.fontSizeToHalfPoints(fontSizePt)),
             imeCoordinator,

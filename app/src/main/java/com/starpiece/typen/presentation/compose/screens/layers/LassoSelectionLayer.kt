@@ -42,6 +42,7 @@ import com.starpiece.typen.core.rendering.util.ElementChromeColors
 import com.starpiece.typen.presentation.compose.screens.model.ElementHandleMetrics
 import com.starpiece.typen.viewport.TransformState
 import com.starpiece.typen.viewport.RectPx
+import com.starpiece.typen.document.Px
 
 /**
  * 올가미 선 · 묶음 경계 점선의 화면 dp 규격 — 화면 배율과 무관하게 같은 굵기 · 간격으로 보인다. 선 두께는 element 선택
@@ -65,14 +66,14 @@ internal const val LASSO_CHROME_ARGB: Int = ElementChromeColors.CHROME_ARGB
  * @property dashPx 칠한 구간 길이.
  * @property gapPx 빈 구간 길이.
  */
-internal data class LassoDashChrome(val strokeWidthPx: Float, val dashPx: Float, val gapPx: Float)
+internal data class LassoDashChrome(val strokeWidthPx: Px, val dashPx: Px, val gapPx: Px)
 
 /** [LassoChromeMetrics] · 선택 테두리 두께를 이 [density] 로 px 화한 뒤 [scale] 로 역보정한다 — 화면에서 dp 크기로 고정된다. */
 internal fun lassoDashChrome(density: Density, scale: Float): LassoDashChrome = with(density) {
     LassoDashChrome(
-        strokeWidthPx = TransformState.screenLengthToContentPx(ElementHandleMetrics.BOUNDS_BORDER_STROKE_WIDTH_DP.dp.toPx(), scale),
-        dashPx = TransformState.screenLengthToContentPx(LassoChromeMetrics.DASH_DP.dp.toPx(), scale),
-        gapPx = TransformState.screenLengthToContentPx(LassoChromeMetrics.GAP_DP.dp.toPx(), scale)
+        strokeWidthPx = TransformState.screenLengthToContentPx(Px(ElementHandleMetrics.BOUNDS_BORDER_STROKE_WIDTH_DP.dp.toPx()), scale),
+        dashPx = TransformState.screenLengthToContentPx(Px(LassoChromeMetrics.DASH_DP.dp.toPx()), scale),
+        gapPx = TransformState.screenLengthToContentPx(Px(LassoChromeMetrics.GAP_DP.dp.toPx()), scale)
     )
 }
 
@@ -189,10 +190,10 @@ internal fun LassoSelectionLayer(
         val translation: GraphicsLayerScope.() -> Unit = {
             val preview = movePreview()
             val owner = ownerOrigin
-            val t = if (preview == null || owner == null) PointPx(0f, 0f)
+            val t = if (preview == null || owner == null) PointPx.ORIGIN
             else bundleLayerTranslationPx(preview.offsetEmu, owner, sourceOrigin, dpi)
-            translationX = t.x
-            translationY = t.y
+            translationX = t.x.value
+            translationY = t.y.value
         }
         // 본체 노드 — 끄는 동안이면 잡은 element 전부(자르지 않음), 멈춰 있으면 고른 획의 소유 페이지 밖 몫만.
         val pageRectEmu = remember(document, d.pageId) { document.findPage(d.pageId)?.pageSettings?.pageSize?.toRectEMU() }
@@ -233,7 +234,7 @@ internal fun LassoSelectionLayer(
             val rect = RectPx.fromPageLocal(bounds, sourceOrigin, dpi)
             applyDash(borderPaint, lassoDashChrome(density, scaleProvider()))
             drawIntoCanvas { composeCanvas ->
-                composeCanvas.nativeCanvas.drawRect(rect.left, rect.top, rect.right, rect.bottom, borderPaint)
+                composeCanvas.nativeCanvas.drawRect(rect.left.value, rect.top.value, rect.right.value, rect.bottom.value, borderPaint)
             }
         }
     }
@@ -256,7 +257,7 @@ internal fun drawBundleBodies(
 ) {
     val saveCount = canvas.save()
     try {
-        canvas.translate(origin.x, origin.y)
+        canvas.translate(origin.x.value, origin.y.value)
         for (element in elements) {
             when (element) {
                 is StrokeElement -> strokeRenderer.render(canvas, element, mediaContext)
@@ -301,7 +302,7 @@ internal fun drawOffPageStrokeBodies(
     if (offPage.isEmpty()) return
     val saveCount = canvas.save()
     try {
-        canvas.translate(origin.x, origin.y)
+        canvas.translate(origin.x.value, origin.y.value)
         canvas.clipOutRect(pageRectEmu.toMediaRectF(dpi))
         for (element in offPage) {
             strokeRenderer.render(canvas, element, mediaContext)
@@ -313,6 +314,6 @@ internal fun drawOffPageStrokeBodies(
 
 /** 점선 규격을 [paint] 에 싣는다 — 두께 · 간격이 배율에 따라 바뀌므로 그릴 때마다 다시 만든다. */
 internal fun applyDash(paint: Paint, chrome: LassoDashChrome) {
-    paint.strokeWidth = chrome.strokeWidthPx
-    paint.pathEffect = DashPathEffect(floatArrayOf(chrome.dashPx, chrome.gapPx), 0f)
+    paint.strokeWidth = chrome.strokeWidthPx.value
+    paint.pathEffect = DashPathEffect(floatArrayOf(chrome.dashPx.value, chrome.gapPx.value), 0f)
 }

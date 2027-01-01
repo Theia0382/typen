@@ -78,6 +78,8 @@ import com.starpiece.typen.document.layout.domain.DefaultElementPagePlacement
 import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
 import com.starpiece.typen.document.layout.domain.crop.DefaultImageCropGeometry
 import com.starpiece.typen.platform.logging.api.NoOpLogger
+import com.starpiece.typen.document.Emu
+import com.starpiece.typen.document.Pt
 
 /**
  * 놓은 뒤(release/crop 커밋)에도 조작 layer 게이트가 유지되지 않고 합성 순서(committed 문서) 로
@@ -192,19 +194,19 @@ class EditorCanvasReleaseGateInstrumentedTest {
         val firstPageId: PageId = (editorViewModel.document.value.pages.first() as PermanentPage).id
         s1 = makeShapeElement(
             type = ShapeType.RECTANGLE,
-            vertices = listOf(PointEMU(0L, 0L), PointEMU(200_000L, 200_000L)),
+            vertices = listOf(PointEMU(Emu(0L), Emu(0L)), PointEMU(Emu(200_000L), Emu(200_000L))),
             style = ShapeStyle.DEFAULT
         )
         s2 = makeShapeElement(
             type = ShapeType.RECTANGLE,
-            vertices = listOf(PointEMU(400_000L, 400_000L), PointEMU(600_000L, 600_000L)),
+            vertices = listOf(PointEMU(Emu(400_000L), Emu(400_000L)), PointEMU(Emu(600_000L), Emu(600_000L))),
             style = ShapeStyle.DEFAULT
         )
         val imageKey = BodyKey.newMedia(MediaFormat.PNG)
         bodies.pin(imageKey, MediaBody(MediaBytes(byteArrayOf(1, 2, 3, 4))))
         image = ImageElement(
             id = ElementId.generate(),
-            bounds = RectEMU(left = 800_000L, top = 800_000L, right = 1_000_000L, bottom = 1_100_000L),
+            bounds = RectEMU(left = Emu(800_000L), top = Emu(800_000L), right = Emu(1_000_000L), bottom = Emu(1_100_000L)),
             zOrder = 0,
             body = imageKey,
             mimeType = "image/png",
@@ -351,7 +353,7 @@ class EditorCanvasReleaseGateInstrumentedTest {
 
         composeTestRule.runOnUiThread {
             shapeViewModel.transformController.beginTransform()
-            shapeViewModel.transformController.move(457_200L, 0L)
+            shapeViewModel.transformController.move(Emu(457_200L), Emu(0L))
         }
         forceRedraw()
         val skipDuringTransform = requireSkip("조작 중(G-S11-1)")
@@ -419,7 +421,7 @@ class EditorCanvasReleaseGateInstrumentedTest {
 
         composeTestRule.runOnUiThread {
             shapeViewModel.transformController.beginTransform()
-            shapeViewModel.transformController.move(457_200L, 0L)
+            shapeViewModel.transformController.move(Emu(457_200L), Emu(0L))
         }
         forceRedraw()
         val skipDuringTransform = requireSkip("조작 중(G-S11-3)")
@@ -447,7 +449,7 @@ class EditorCanvasReleaseGateInstrumentedTest {
         forceRedraw()
         composeTestRule.runOnUiThread {
             shapeViewModel.transformController.beginTransform()
-            shapeViewModel.transformController.move(457_200L, 0L)
+            shapeViewModel.transformController.move(Emu(457_200L), Emu(0L))
         }
         forceRedraw()
         val skipDuringTransform = requireSkip("조작 중(G-S11-4)")
@@ -476,7 +478,7 @@ class EditorCanvasReleaseGateInstrumentedTest {
 
         composeTestRule.runOnUiThread {
             shapeViewModel.transformController.beginTransform()
-            shapeViewModel.transformController.move(457_200L, 0L)
+            shapeViewModel.transformController.move(Emu(457_200L), Emu(0L))
         }
         forceRedraw()
         val skip = requireSkip("조작 중(L-S11-1)")
@@ -589,10 +591,10 @@ private class RecordingShapeRenderer(private val delegate: ShapeRenderer) : Shap
         canvas: Canvas,
         element: ShapeElement,
         mediaContext: RenderMediaContext,
-        strokeWidthMarginPt: Float
+        strokeWidthMarginPt: Pt
     ) {
         bodyInFrame = true
-        delegate.render(canvas, element, mediaContext, strokeWidthMarginPt)
+        delegate.render(canvas, element, mediaContext, Pt(strokeWidthMarginPt.value))
     }
 
     override fun renderLiveShape(

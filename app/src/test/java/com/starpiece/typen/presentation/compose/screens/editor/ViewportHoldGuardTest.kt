@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens.editor
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.viewport.ViewportAnchor
 import com.starpiece.typen.viewport.ViewportHoldAnchor
 import com.starpiece.typen.presentation.compose.screens.ViewportSkipReason
@@ -107,7 +108,7 @@ class ViewportHoldGuardTest : com.starpiece.typen.core.testing.BaseTest() {
         page = ViewportAnchor(
             pageId = document.pages[0].id,
             pageIndex = 0,
-            point = PointEMU(anchorXPx * PageNavigationGuardHarness.EMU_PER_PX, anchorYPx * PageNavigationGuardHarness.EMU_PER_PX)
+            point = PointEMU(Emu(anchorXPx * PageNavigationGuardHarness.EMU_PER_PX), Emu(anchorYPx * PageNavigationGuardHarness.EMU_PER_PX))
         ),
         text = null
     )

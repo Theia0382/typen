@@ -1,6 +1,5 @@
 package com.starpiece.typen.document
 
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
 
 /**
  * 펜 타입별 Brush 프로파일
@@ -58,16 +57,16 @@ data class BrushProfile(
      *     else 1.0
      * ```
      *
-     * 사용 예: `PenType.PRESSURE_PEN.profile.calculateWidth(baseWidth = 2.0f, pressure = 0.7f)`
+     * 사용 예: `PenType.PRESSURE_PEN.profile.calculateWidth(baseWidth = Pt(2.0f), pressure = 0.7f)`
      *
      * @param baseWidth 기본 선 굵기 (Points 단위, >= 0)
      * @param pressure 필압 값 (0.0 ~ 1.0)
      * @return 실제 선 굵기 (Points 단위)
      * @throws IllegalArgumentException baseWidth < 0 또는 pressure 범위 초과 시
      */
-    fun calculateWidth(baseWidth: Float, pressure: Float): Float {
-        require(baseWidth >= 0f) {
-            "baseWidth must be non-negative: $baseWidth"
+    fun calculateWidth(baseWidth: Pt, pressure: Float): Pt {
+        require(baseWidth.value >= 0f) {
+            "baseWidth must be non-negative: ${baseWidth.value}"
         }
         require(pressure in 0.0f..1.0f) {
             "pressure must be in 0.0..1.0: $pressure"
@@ -77,7 +76,7 @@ data class BrushProfile(
         } else {
             1.0f
         }
-        return baseWidth * widthFactor * widthMultiplier
+        return Pt(baseWidth.value * widthFactor * widthMultiplier)
     }
 
     /**
@@ -91,7 +90,7 @@ data class BrushProfile(
      * @return 대표 선 굵기 (Points 단위)
      * @throws IllegalArgumentException baseWidth < 0 또는 averagePressure 범위 초과 시
      */
-    fun calculateStrokeWidth(baseWidth: Float, averagePressure: Float): Float = calculateWidth(baseWidth, averagePressure)
+    fun calculateStrokeWidth(baseWidth: Pt, averagePressure: Float): Pt = calculateWidth(baseWidth, averagePressure)
 
     /**
      * 바운딩 박스 계산용 최대 선 굵기 조회
@@ -102,11 +101,11 @@ data class BrushProfile(
      * @return 최대 선 굵기 (Points 단위)
      * @throws IllegalArgumentException baseWidth < 0 시
      */
-    fun calculateMaxWidth(baseWidth: Float): Float {
-        require(baseWidth >= 0f) {
-            "baseWidth must be non-negative: $baseWidth"
+    fun calculateMaxWidth(baseWidth: Pt): Pt {
+        require(baseWidth.value >= 0f) {
+            "baseWidth must be non-negative: ${baseWidth.value}"
         }
-        return baseWidth * maxWidthFactor * widthMultiplier
+        return Pt(baseWidth.value * maxWidthFactor * widthMultiplier)
     }
 
     /**
@@ -121,8 +120,8 @@ data class BrushProfile(
      * @param pressure 그 점의 필압. 0..1 밖이면 잘라 쓴다.
      * @return 잉크 반폭 (EMU).
      */
-    fun halfWidthEmu(baseWidth: Float, pressure: Float): Long =
-        CoordinateSystem.pointToEMU(calculateWidth(baseWidth, pressure.coerceIn(0f, 1f)) / 2f)
+    fun halfWidthEmu(baseWidth: Pt, pressure: Float): Emu =
+        (calculateWidth(baseWidth, pressure.coerceIn(0f, 1f)) / 2f).toEmu()
 
     /**
      * 획 전체의 잉크 반폭 상한(EMU) — 필압 1.0 기준 굵기의 절반. 점마다의 반폭은 이 값을 넘지 않는다.
@@ -130,5 +129,5 @@ data class BrushProfile(
      * @param baseWidth 획의 기본 굵기 (pt, 0 이상).
      * @return 잉크 반폭 상한 (EMU).
      */
-    fun maxHalfWidthEmu(baseWidth: Float): Long = CoordinateSystem.pointToEMU(calculateMaxWidth(baseWidth) / 2f)
+    fun maxHalfWidthEmu(baseWidth: Pt): Emu = (calculateMaxWidth(baseWidth) / 2f).toEmu()
 }

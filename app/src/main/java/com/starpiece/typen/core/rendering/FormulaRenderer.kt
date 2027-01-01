@@ -2,6 +2,7 @@ package com.starpiece.typen.core.rendering
 
 import android.graphics.Canvas
 import com.starpiece.typen.document.FormulaLayout
+import com.starpiece.typen.document.Px
 
 /**
  * 수식 sub-renderer interface — 조판 결과 하나를 Canvas 에 그린다.
@@ -24,8 +25,8 @@ interface FormulaRenderer {
     fun render(
         canvas: Canvas,
         layout: FormulaLayout,
-        originX: Float,
-        baselineY: Float,
+        originX: Px,
+        baselineY: Px,
         runColor: Int,
         mediaContext: RenderMediaContext,
     )

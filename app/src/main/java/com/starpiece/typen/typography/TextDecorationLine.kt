@@ -1,5 +1,7 @@
 package com.starpiece.typen.typography
 
+import com.starpiece.typen.document.Px
+
 /**
  * 밑줄 · 취소선 선 하나의 치수 ([PaintPool.decorationLines] 산출).
  *
@@ -8,7 +10,7 @@ package com.starpiece.typen.typography
  * @property color 선 색 (ARGB — 글자 색과 같다)
  */
 data class TextDecorationLine(
-    val offsetFromBaselinePx: Float,
-    val thicknessPx: Float,
+    val offsetFromBaselinePx: Px,
+    val thicknessPx: Px,
     val color: Int
 )

@@ -1,5 +1,6 @@
 package com.starpiece.typen.document.layout.domain
 
+import com.starpiece.typen.document.Emu
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.document.PageId
@@ -101,21 +102,21 @@ class LayoutEngineImplCacheTest {
                 LineInfo(
                     lineIndex = 0,
                     segments = emptyList(),
-                    lineHeight = totalHeight,
-                    baselineOffset = totalHeight * 4L / 5L,
-                    width = 0L,
+                    lineHeight = Emu(totalHeight),
+                    baselineOffset = Emu(totalHeight * 4L / 5L),
+                    width = Emu(0L),
                     endCharOffset = 0
                 )
             ),
-            totalHeight = totalHeight
+            totalHeight = Emu(totalHeight)
         )
 
     @Test
     fun `LineLayoutCache LRU evicts oldest when capacity exceeded`() {
         val cache = LineLayoutCache(maxEntries = 2)
-        val key1 = LineLayoutCache.Key(ParagraphId.generate(), 1_000_000, 0)
-        val key2 = LineLayoutCache.Key(ParagraphId.generate(), 1_000_000, 0)
-        val key3 = LineLayoutCache.Key(ParagraphId.generate(), 1_000_000, 0)
+        val key1 = LineLayoutCache.Key(ParagraphId.generate(), Emu(1_000_000), 0)
+        val key2 = LineLayoutCache.Key(ParagraphId.generate(), Emu(1_000_000), 0)
+        val key3 = LineLayoutCache.Key(ParagraphId.generate(), Emu(1_000_000), 0)
 
         cache.put(key1, layout(key1.paragraphId.raw))
         cache.put(key2, layout(key2.paragraphId.raw))
@@ -130,7 +131,7 @@ class LayoutEngineImplCacheTest {
     @Test
     fun `LineLayoutCache get hit returns stored value`() {
         val cache = LineLayoutCache(maxEntries = 10)
-        val key = LineLayoutCache.Key(ParagraphId.generate(), 1_000_000, 0)
+        val key = LineLayoutCache.Key(ParagraphId.generate(), Emu(1_000_000), 0)
         val value = layout(key.paragraphId.raw)
 
         cache.put(key, value)
@@ -141,7 +142,7 @@ class LayoutEngineImplCacheTest {
     @Test
     fun `LineLayoutCache get miss returns null`() {
         val cache = LineLayoutCache(maxEntries = 10)
-        val unknownKey = LineLayoutCache.Key(ParagraphId.generate(), 1_000_000, 0)
+        val unknownKey = LineLayoutCache.Key(ParagraphId.generate(), Emu(1_000_000), 0)
 
         assertThat(cache.get(unknownKey)).isNull()
     }
@@ -151,9 +152,9 @@ class LayoutEngineImplCacheTest {
         val cache = LineLayoutCache(maxEntries = 10)
         val paraA = ParagraphId.generate()
         val paraB = ParagraphId.generate()
-        val keyA1 = LineLayoutCache.Key(paraA, 1_000_000, 0)
-        val keyA2 = LineLayoutCache.Key(paraA, 2_000_000, 0)  // 다른 contentWidth
-        val keyB = LineLayoutCache.Key(paraB, 1_000_000, 0)
+        val keyA1 = LineLayoutCache.Key(paraA, Emu(1_000_000), 0)
+        val keyA2 = LineLayoutCache.Key(paraA, Emu(2_000_000), 0)  // 다른 contentWidth
+        val keyB = LineLayoutCache.Key(paraB, Emu(1_000_000), 0)
         cache.put(keyA1, layout(paraA.raw))
         cache.put(keyA2, layout(paraA.raw))
         cache.put(keyB, layout(paraB.raw))
@@ -170,7 +171,7 @@ class LayoutEngineImplCacheTest {
     @Test
     fun `LineLayoutCache invalidateForParagraphs empty set is no-op`() {
         val cache = LineLayoutCache(maxEntries = 10)
-        val key = LineLayoutCache.Key(ParagraphId.generate(), 1_000_000, 0)
+        val key = LineLayoutCache.Key(ParagraphId.generate(), Emu(1_000_000), 0)
         cache.put(key, layout(key.paragraphId.raw))
 
         cache.invalidateForParagraphs(emptySet())
@@ -182,8 +183,8 @@ class LayoutEngineImplCacheTest {
     @Test
     fun `LineLayoutCache clear removes all entries`() {
         val cache = LineLayoutCache(maxEntries = 10)
-        val k1 = LineLayoutCache.Key(ParagraphId.generate(), 1_000_000, 0)
-        val k2 = LineLayoutCache.Key(ParagraphId.generate(), 2_000_000, 0)
+        val k1 = LineLayoutCache.Key(ParagraphId.generate(), Emu(1_000_000), 0)
+        val k2 = LineLayoutCache.Key(ParagraphId.generate(), Emu(2_000_000), 0)
         cache.put(k1, layout(k1.paragraphId.raw))
         cache.put(k2, layout(k2.paragraphId.raw))
 
@@ -197,9 +198,9 @@ class LayoutEngineImplCacheTest {
     @Test
     fun `LineLayoutCache LRU access order — recently accessed entry survives eviction`() {
         val cache = LineLayoutCache(maxEntries = 2)
-        val k1 = LineLayoutCache.Key(ParagraphId.generate(), 1_000_000, 0)
-        val k2 = LineLayoutCache.Key(ParagraphId.generate(), 1_000_000, 0)
-        val k3 = LineLayoutCache.Key(ParagraphId.generate(), 1_000_000, 0)
+        val k1 = LineLayoutCache.Key(ParagraphId.generate(), Emu(1_000_000), 0)
+        val k2 = LineLayoutCache.Key(ParagraphId.generate(), Emu(1_000_000), 0)
+        val k3 = LineLayoutCache.Key(ParagraphId.generate(), Emu(1_000_000), 0)
 
         cache.put(k1, layout(k1.paragraphId.raw))
         cache.put(k2, layout(k2.paragraphId.raw))
@@ -216,10 +217,10 @@ class LayoutEngineImplCacheTest {
     @Test
     fun `LineLayoutCache_Key data class equality differs by all 3 components`() {
         val paraId = ParagraphId.generate()
-        val key1 = LineLayoutCache.Key(paraId, 1_000_000, 111)
-        val key2 = LineLayoutCache.Key(paraId, 1_000_000, 111)
-        val key3 = LineLayoutCache.Key(paraId, 2_000_000, 111)  // 다른 contentWidth
-        val key4 = LineLayoutCache.Key(paraId, 1_000_000, 222)  // 다른 contentHash
+        val key1 = LineLayoutCache.Key(paraId, Emu(1_000_000), 111)
+        val key2 = LineLayoutCache.Key(paraId, Emu(1_000_000), 111)
+        val key3 = LineLayoutCache.Key(paraId, Emu(2_000_000), 111)  // 다른 contentWidth
+        val key4 = LineLayoutCache.Key(paraId, Emu(1_000_000), 222)  // 다른 contentHash
 
         assertThat(key1).isEqualTo(key2)
         assertThat(key1).isNotEqualTo(key3)
@@ -238,7 +239,7 @@ class LayoutEngineImplCacheTest {
     private fun metric(pageId: PageId): PageBoundaryMetric =
         PageBoundaryMetric(
             pageId = pageId,
-            contentArea = RectEMU(0, 0, 1_000_000, 1_000_000),
+            contentArea = RectEMU(Emu(0), Emu(0), Emu(1_000_000), Emu(1_000_000)),
             lastFitParaIndex = 0,
             lastFitCharInPara = 0
         )
@@ -336,7 +337,7 @@ class LayoutEngineImplCacheTest {
     @Test
     fun `PageBoundaryMetric data class equality compares all fields`() {
         val pId = PageId.generate()
-        val area = RectEMU(0, 0, 100, 100)
+        val area = RectEMU(Emu(0), Emu(0), Emu(100), Emu(100))
         val m1 = PageBoundaryMetric(pId, area, 1, 0)
         val m2 = PageBoundaryMetric(pId, area, 1, 0)
         val m3 = PageBoundaryMetric(pId, area, 2, 0)
@@ -349,7 +350,7 @@ class LayoutEngineImplCacheTest {
     fun `PageBoundaryMetric negative lastFitParaIndex throws`() {
         PageBoundaryMetric(
             pageId = PageId.generate(),
-            contentArea = RectEMU(0, 0, 100, 100),
+            contentArea = RectEMU(Emu(0), Emu(0), Emu(100), Emu(100)),
             lastFitParaIndex = -1,
             lastFitCharInPara = 0
         )
@@ -364,9 +365,9 @@ class LayoutEngineImplCacheTest {
         val info = LineInfo(
             lineIndex = 0,
             segments = emptyList(),
-            lineHeight = 50_000L,
-            baselineOffset = 40_000L,
-            width = 100_000L,
+            lineHeight = Emu(50_000L),
+            baselineOffset = Emu(40_000L),
+            width = Emu(100_000L),
             endCharOffset = 17  // 임의 char offset
         )
 
@@ -393,7 +394,7 @@ class LayoutEngineImplCacheTest {
         // sanity: Tier 3 cache populate 검증
         assertThat(engine.metrics.getBoundaryMetric(page.id)).isNotNull()
         // Tier 1 cache 가 populate 됐음 — 두 번째 호출 callCount 증가 X (cache hit)
-        engine.getLineLayout(doc, para.id, contentWidthEmu = page.pageSettings.pageSize.widthEmu - 2 * page.pageSettings.margins.left)
+        engine.getLineLayout(doc, para.id, contentWidthEmu = page.pageSettings.pageSize.widthEmu - page.pageSettings.margins.left * 2)
         val callCountBefore = counting.callCount
 
         // invalidateAllCaches
@@ -402,7 +403,7 @@ class LayoutEngineImplCacheTest {
         // Tier 3 evict
         assertThat(engine.metrics.getBoundaryMetric(page.id)).isNull()
         // Tier 1 evict — 다음 getLineLayout 호출 시 lineBreaker 재호출
-        engine.getLineLayout(doc, para.id, contentWidthEmu = page.pageSettings.pageSize.widthEmu - 2 * page.pageSettings.margins.left)
+        engine.getLineLayout(doc, para.id, contentWidthEmu = page.pageSettings.pageSize.widthEmu - page.pageSettings.margins.left * 2)
         assertThat(counting.callCount).isGreaterThan(callCountBefore)
     }
 
@@ -427,19 +428,19 @@ class LayoutEngineImplCacheTest {
         val callCountAfterPopulate = counting.callCount
 
         // 두 번째 호출 — cache hit 으로 callCount 그대로
-        engine.getLineLayout(doc, paraA.id, contentWidthEmu = page.pageSettings.pageSize.widthEmu - 2 * page.pageSettings.margins.left)
-        engine.getLineLayout(doc, paraB.id, contentWidthEmu = page.pageSettings.pageSize.widthEmu - 2 * page.pageSettings.margins.left)
+        engine.getLineLayout(doc, paraA.id, contentWidthEmu = page.pageSettings.pageSize.widthEmu - page.pageSettings.margins.left * 2)
+        engine.getLineLayout(doc, paraB.id, contentWidthEmu = page.pageSettings.pageSize.widthEmu - page.pageSettings.margins.left * 2)
         assertThat(counting.callCount).isEqualTo(callCountAfterPopulate)
 
         // paraA 만 invalidate
         engine.metrics.invalidateLineLayoutForParagraphs(setOf(paraA.id))
 
         // paraA 다시 호출 → miss (callCount 증가)
-        engine.getLineLayout(doc, paraA.id, contentWidthEmu = page.pageSettings.pageSize.widthEmu - 2 * page.pageSettings.margins.left)
+        engine.getLineLayout(doc, paraA.id, contentWidthEmu = page.pageSettings.pageSize.widthEmu - page.pageSettings.margins.left * 2)
         assertThat(counting.callCount).isEqualTo(callCountAfterPopulate + 1)
 
         // paraB 는 cache hit 그대로
-        engine.getLineLayout(doc, paraB.id, contentWidthEmu = page.pageSettings.pageSize.widthEmu - 2 * page.pageSettings.margins.left)
+        engine.getLineLayout(doc, paraB.id, contentWidthEmu = page.pageSettings.pageSize.widthEmu - page.pageSettings.margins.left * 2)
         assertThat(counting.callCount).isEqualTo(callCountAfterPopulate + 1)  // 변화 없음
     }
 
@@ -488,7 +489,7 @@ class LayoutEngineImplCacheTest {
      * cache-hit 의존 오라클의 silent false-green 을 차단한다.
      */
     private fun contentWidthEmu(engine: LayoutEngineImpl, settings: PageSettings): Long =
-        engine.computeContentArea(settings).width
+        engine.computeContentArea(settings).width.value
 
     @Test
     fun `layoutDocument reflects fresh content after paragraph text change — undo stale-cache blocked`() {
@@ -509,12 +510,12 @@ class LayoutEngineImplCacheTest {
         engine.layoutDocument(docV1)  // populate ("abc")
         engine.layoutDocument(docV2)  // 콘텐츠 변경 — 무효화 호출 0
 
-        val layout = engine.getLineLayout(docV2, paraId, contentWidthEmu = width)
+        val layout = engine.getLineLayout(docV2, paraId, contentWidthEmu = Emu(width))
         // force-value: MockSingleLineBreaker 는 endCharOffset=textLength / width=textLength*1000 인코딩.
         // pre-fix (stale hit): endCharOffset=3 / width=3000 → RED. post-fix: 4 / 4000.
         assertThat(layout).isNotNull()
         assertThat(layout!!.lines[0].endCharOffset).isEqualTo(4)
-        assertThat(layout.lines[0].width).isEqualTo(4000L)
+        assertThat(layout.lines[0].width.value).isEqualTo(4000L)
     }
 
     @Test
@@ -536,10 +537,10 @@ class LayoutEngineImplCacheTest {
         engine.layoutDocument(docV1)  // populate ("abcd")
         engine.layoutDocument(docV2)  // 역방향 콘텐츠 복원
 
-        val layout = engine.getLineLayout(docV2, paraId, contentWidthEmu = width)
+        val layout = engine.getLineLayout(docV2, paraId, contentWidthEmu = Emu(width))
         assertThat(layout).isNotNull()
         assertThat(layout!!.lines[0].endCharOffset).isEqualTo(3)
-        assertThat(layout.lines[0].width).isEqualTo(3000L)
+        assertThat(layout.lines[0].width.value).isEqualTo(3000L)
     }
 
     @Test
@@ -585,7 +586,7 @@ class LayoutEngineImplCacheTest {
 
         // 동일 콘텐츠 재요청 — content-unchanged → hit (blanket 무효화가 아닌 content-aware 강제).
         engine.layoutDocument(doc)
-        engine.getLineLayout(doc, para.id, contentWidthEmu = width)
+        engine.getLineLayout(doc, para.id, contentWidthEmu = Emu(width))
 
         assertThat(counting.callCount).isEqualTo(callCountAfterFirst)
     }

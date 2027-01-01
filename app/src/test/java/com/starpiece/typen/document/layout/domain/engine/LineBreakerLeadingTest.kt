@@ -1,5 +1,6 @@
 package com.starpiece.typen.document.layout.domain.engine
 
+import com.starpiece.typen.document.Emu
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.model.Paragraph
 import com.starpiece.typen.document.ParagraphFormat
@@ -22,50 +23,50 @@ class LineBreakerLeadingTest {
 
     @Test
     fun `double spacing puts the extra space above the glyphs`() {
-        val line = breaker.calculateLineLayout(para("ab", 2.0f), 10_000L).lines.single()
+        val line = breaker.calculateLineLayout(para("ab", 2.0f), Emu(10_000L)).lines.single()
         // 50,000 × 2 = 100,000 · leading 50,000 · baseline 40,000 + 50,000
-        assertThat(line.lineHeight).isEqualTo(100_000L)
-        assertThat(line.leading).isEqualTo(50_000L)
-        assertThat(line.baselineOffset).isEqualTo(90_000L)
+        assertThat(line.lineHeight.value).isEqualTo(100_000L)
+        assertThat(line.leading.value).isEqualTo(50_000L)
+        assertThat(line.baselineOffset.value).isEqualTo(90_000L)
     }
 
     @Test
     fun `single spacing has no leading`() {
-        val line = breaker.calculateLineLayout(para("ab", 1.0f), 10_000L).lines.single()
-        assertThat(line.lineHeight).isEqualTo(50_000L)
-        assertThat(line.leading).isEqualTo(0L)
-        assertThat(line.baselineOffset).isEqualTo(40_000L)
+        val line = breaker.calculateLineLayout(para("ab", 1.0f), Emu(10_000L)).lines.single()
+        assertThat(line.lineHeight.value).isEqualTo(50_000L)
+        assertThat(line.leading.value).isEqualTo(0L)
+        assertThat(line.baselineOffset.value).isEqualTo(40_000L)
     }
 
     @Test
     fun `spacing below one keeps leading at zero`() {
         // 0.5 → 25,000 줄 박스, leading 은 음수가 아니라 0, baseline 그대로
-        val line = breaker.calculateLineLayout(para("ab", 0.5f), 10_000L).lines.single()
-        assertThat(line.lineHeight).isEqualTo(25_000L)
-        assertThat(line.leading).isEqualTo(0L)
-        assertThat(line.baselineOffset).isEqualTo(40_000L)
+        val line = breaker.calculateLineLayout(para("ab", 0.5f), Emu(10_000L)).lines.single()
+        assertThat(line.lineHeight.value).isEqualTo(25_000L)
+        assertThat(line.leading.value).isEqualTo(0L)
+        assertThat(line.baselineOffset.value).isEqualTo(40_000L)
     }
 
     @Test
     fun `spacing under the minimum is raised to the minimum`() {
         // 0.3 → 하한 0.5 → 25,000
-        assertThat(breaker.calculateLineLayout(para("ab", 0.3f), 10_000L).lines.single().lineHeight).isEqualTo(25_000L)
+        assertThat((breaker.calculateLineLayout(para("ab", 0.3f), Emu(10_000L)).lines.single().lineHeight).value).isEqualTo(25_000L)
     }
 
     @Test
     fun `empty paragraph gets the same leading`() {
-        val line = breaker.calculateLineLayout(para("", 1.5f), 10_000L).lines.single()
+        val line = breaker.calculateLineLayout(para("", 1.5f), Emu(10_000L)).lines.single()
         // 50,000 × 1.5 = 75,000 · leading 25,000 · baseline 65,000
-        assertThat(line.lineHeight).isEqualTo(75_000L)
-        assertThat(line.leading).isEqualTo(25_000L)
-        assertThat(line.baselineOffset).isEqualTo(65_000L)
+        assertThat(line.lineHeight.value).isEqualTo(75_000L)
+        assertThat(line.leading.value).isEqualTo(25_000L)
+        assertThat(line.baselineOffset.value).isEqualTo(65_000L)
     }
 
     @Test
     fun `every wrapped line carries the leading`() {
         // 본문 10,000 · 글자 1,000 → 12 글자는 10 + 2 두 줄
-        val lines = breaker.calculateLineLayout(para("abcdefghijkl", 2.0f), 10_000L).lines
-        assertThat(lines.map { it.leading }).containsExactly(50_000L, 50_000L).inOrder()
-        assertThat(lines.map { it.baselineOffset }).containsExactly(90_000L, 90_000L).inOrder()
+        val lines = breaker.calculateLineLayout(para("abcdefghijkl", 2.0f), Emu(10_000L)).lines
+        assertThat(lines.map { it.leading.value }).containsExactly(50_000L, 50_000L).inOrder()
+        assertThat(lines.map { it.baselineOffset.value }).containsExactly(90_000L, 90_000L).inOrder()
     }
 }

@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens.layers
 
+import com.starpiece.typen.document.Emu
 import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
@@ -109,8 +110,8 @@ class PointerKindTallyRoutingTest : BaseTest() {
         verify(exactly = 0) { hw.cancelLiveStroke() }
         verify(exactly = 1) { hw.endLiveStroke(any(), any(), any()) }
         assertWithMessage("획 점이 스타일러스 x(100 px = 1,270,000 EMU)만 가져야 한다 — 손바닥 위치가 섞였다")
-            .that(points.map { it.x }.distinct()).containsExactly(1_270_000L)
-        assertThat(points.map { it.y }).containsAtLeast(1_905_000L, 2_540_000L).inOrder()
+            .that(points.map { it.x.value }.distinct()).containsExactly(1_270_000L)
+        assertThat(points.map { it.y.value }).containsAtLeast(1_905_000L, 2_540_000L).inOrder()
     }
 
     @Test
@@ -137,9 +138,9 @@ class PointerKindTallyRoutingTest : BaseTest() {
         verify(exactly = 1) { hw.endLiveStroke(any(), any(), any()) }
         assertWithMessage("스타일러스가 눌린 동안 손가락 둘이 viewport 를 움직였다").that(transforms).isEmpty()
         assertWithMessage("획 점이 스타일러스 x(100 px = 1,270,000 EMU)만 가져야 한다 — 손가락 위치가 섞였다")
-            .that(points.map { it.x }.distinct()).containsExactly(1_270_000L)
+            .that(points.map { it.x.value }.distinct()).containsExactly(1_270_000L)
         // 손가락 합류 뒤 스타일러스 점 — y 150 · 200 px = 1,905,000 · 2,540,000 EMU.
-        assertThat(points.map { it.y }).containsAtLeast(1_905_000L, 2_540_000L).inOrder()
+        assertThat(points.map { it.y.value }).containsAtLeast(1_905_000L, 2_540_000L).inOrder()
     }
 
     @Test
@@ -160,7 +161,7 @@ class PointerKindTallyRoutingTest : BaseTest() {
         up(eraser at (100f to 200f))
 
         // 손가락 합류 뒤 지우개 끝 점 (100, 200) px = (1,270,000, 2,540,000) EMU 에서 지운다.
-        verify(atLeast = 1) { hw.eraseStrokeElementsAt(any(), 1_270_000L, 2_540_000L, any()) }
+        verify(atLeast = 1) { hw.eraseStrokeElementsAt(any(), Emu(1_270_000L), Emu(2_540_000L), any()) }
         assertWithMessage("지우개 끝이 눌린 동안 손가락 둘이 viewport 를 움직였다").that(transforms).isEmpty()
     }
 
@@ -186,7 +187,7 @@ class PointerKindTallyRoutingTest : BaseTest() {
         verify(atLeast = 1) { hw.eraseStrokeElementsAt(any(), any(), any(), any()) }
         verify(exactly = 1) { hw.endErasing() }
         verifyOrder {
-            hw.eraseStrokeElementsAt(any(), 1_270_000L, 1_524_000L, any())
+            hw.eraseStrokeElementsAt(any(), Emu(1_270_000L), Emu(1_524_000L), any())
             hw.endErasing()
         }
     }
@@ -392,7 +393,7 @@ class PointerKindTallyRoutingTest : BaseTest() {
             id = PageId.generate(),
             pageSettings = PageSettings(
                 pageSize = PageSize.A5,
-                margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+                margins = PageMargins(top = Emu(0L), right = Emu(0L), bottom = Emu(0L), left = Emu(0L))
             ),
             overlays = emptyList(),
             flow = base.flow,

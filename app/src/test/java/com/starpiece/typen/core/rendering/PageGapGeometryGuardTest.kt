@@ -1,8 +1,10 @@
 package com.starpiece.typen.core.rendering
 
+import com.starpiece.typen.document.Emu
 import androidx.compose.ui.unit.IntSize
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.DocumentId
 import com.starpiece.typen.document.PageId
@@ -18,6 +20,7 @@ import com.starpiece.typen.document.RunId
 import com.starpiece.typen.document.model.TextFlow
 import com.starpiece.typen.document.TextFormat
 import com.starpiece.typen.viewport.PageFlowAxis
+import com.starpiece.typen.viewport.RangePx
 import com.starpiece.typen.viewport.TransformState
 import com.starpiece.typen.core.testing.BaseTest
 import org.junit.Test
@@ -55,13 +58,13 @@ class PageGapGeometryGuardTest : BaseTest() {
 
         val origins = document.pages.map { manager.pageOriginContentPx(document, it.id, dpi)!! }
 
-        assertThat(origins[0].y).isEqualTo(0f)
-        assertThat(origins[1].y).isWithin(0.01f).of(1880.3150f) // 1870.8661 + 9.4488
-        assertThat(origins[2].y).isWithin(0.01f).of(3760.6299f) // (1870.8661 + 9.4488) × 2
-        origins.forEach { assertThat(it.x).isEqualTo(0f) }
+        assertThat(origins[0].y).isEqualTo(Px(0f))
+        assertThat(origins[1].y.value).isWithin(0.01f).of(1880.3150f) // 1870.8661 + 9.4488
+        assertThat(origins[2].y.value).isWithin(0.01f).of(3760.6299f) // (1870.8661 + 9.4488) × 2
+        origins.forEach { assertThat(it.x).isEqualTo(Px(0f)) }
 
         // 가시 page 가 나르는 원점도 같은 순회에서 나온다
-        val viewports = manager.getPageViewportsInMainRange(document, 0f..10_000f, dpi)
+        val viewports = manager.getPageViewportsInMainRange(document, RangePx(Px(0f), Px(10_000f)), dpi)
         assertThat(viewports.map { it.pageOriginContentPx }).isEqualTo(origins)
     }
 
@@ -72,10 +75,10 @@ class PageGapGeometryGuardTest : BaseTest() {
 
         val origins = document.pages.map { manager.pageOriginContentPx(document, it.id, dpi)!! }
 
-        assertThat(origins[0].x).isEqualTo(0f)
-        assertThat(origins[1].x).isWithin(0.01f).of(1332.2835f) // 1322.8346 + 9.4488
-        assertThat(origins[2].x).isWithin(0.01f).of(2664.5669f) // (1322.8346 + 9.4488) × 2
-        origins.forEach { assertThat(it.y).isEqualTo(0f) }
+        assertThat(origins[0].x).isEqualTo(Px(0f))
+        assertThat(origins[1].x.value).isWithin(0.01f).of(1332.2835f) // 1322.8346 + 9.4488
+        assertThat(origins[2].x.value).isWithin(0.01f).of(2664.5669f) // (1322.8346 + 9.4488) × 2
+        origins.forEach { assertThat(it.y).isEqualTo(Px(0f)) }
     }
 
     // ============================================================
@@ -88,16 +91,16 @@ class PageGapGeometryGuardTest : BaseTest() {
         val vertical = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val horizontal = ViewportManagerImpl(PageFlowAxis.HORIZONTAL)
 
-        assertThat(vertical.computeCumulativeContentHeightPx(three, dpi)).isWithin(0.01f).of(5631.4961f) // 1870.8661 × 3 + 9.4488 × 2
-        assertThat(vertical.computeCumulativeContentWidthPx(three, dpi)).isWithin(0.01f).of(1322.8346f)
-        assertThat(horizontal.computeCumulativeContentWidthPx(three, dpi)).isWithin(0.01f).of(3987.4016f) // 1322.8346 × 3 + 9.4488 × 2
-        assertThat(horizontal.computeCumulativeContentHeightPx(three, dpi)).isWithin(0.01f).of(1870.8661f)
+        assertThat(vertical.computeCumulativeContentHeightPx(three, dpi).value).isWithin(0.01f).of(5631.4961f) // 1870.8661 × 3 + 9.4488 × 2
+        assertThat(vertical.computeCumulativeContentWidthPx(three, dpi).value).isWithin(0.01f).of(1322.8346f)
+        assertThat(horizontal.computeCumulativeContentWidthPx(three, dpi).value).isWithin(0.01f).of(3987.4016f) // 1322.8346 × 3 + 9.4488 × 2
+        assertThat(horizontal.computeCumulativeContentHeightPx(three, dpi).value).isWithin(0.01f).of(1870.8661f)
 
         val one = a4Document(pageCount = 1)
-        assertThat(vertical.computeCumulativeContentHeightPx(one, dpi)).isWithin(0.01f).of(1870.8661f)
+        assertThat(vertical.computeCumulativeContentHeightPx(one, dpi).value).isWithin(0.01f).of(1870.8661f)
 
         val empty = Document(id = DocumentId.generate(), pages = emptyList(), metadata = null)
-        assertThat(vertical.computeCumulativeContentHeightPx(empty, dpi)).isEqualTo(0f)
+        assertThat(vertical.computeCumulativeContentHeightPx(empty, dpi).value).isEqualTo(0f)
     }
 
     @Test
@@ -105,9 +108,9 @@ class PageGapGeometryGuardTest : BaseTest() {
         val document = a4Document(pageCount = 7)
         val manager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val lastOrigin = manager.pageOriginContentPx(document, document.pages.last().id, dpi)!!
-        val lastHeight = manager.computeFitBoxPx(a4Document(pageCount = 1), dpi).second
+        val lastHeight = manager.computeFitBoxPx(a4Document(pageCount = 1), dpi).height.value
 
-        assertThat(lastOrigin.y + lastHeight).isEqualTo(manager.computeCumulativeContentHeightPx(document, dpi))
+        assertThat(lastOrigin.y + Px(lastHeight)).isEqualTo(Px(manager.computeCumulativeContentHeightPx(document, dpi).value))
     }
 
     // ============================================================
@@ -120,27 +123,27 @@ class PageGapGeometryGuardTest : BaseTest() {
         val manager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
 
         // 1 쪽 아래 변 1870.8661, 간격 [1870.8661, 1880.3150), 중간점 1875.5906
-        val upper = manager.screenPixelToPageLocalEMU(document, screenX = 500f, screenY = 1875.53f, dpi = dpi)!!
+        val upper = manager.screenPixelToPageLocalEMU(document, screenX = Px(500f), screenY = Px(1875.53f), dpi = dpi)!!
         assertThat(upper.pageId).isEqualTo(document.pages[0].id)
         assertThat(upper.inPageGap).isTrue()
-        assertThat(upper.point.y).isEqualTo(10_692_000L) // 높이 EMU — 아래 변으로 clamp
+        assertThat(upper.point.y).isEqualTo(Emu(10_692_000L)) // 높이 EMU — 아래 변으로 clamp
 
-        val lower = manager.screenPixelToPageLocalEMU(document, screenX = 500f, screenY = 1875.65f, dpi = dpi)!!
+        val lower = manager.screenPixelToPageLocalEMU(document, screenX = Px(500f), screenY = Px(1875.65f), dpi = dpi)!!
         assertThat(lower.pageId).isEqualTo(document.pages[1].id)
         assertThat(lower.inPageGap).isTrue()
-        assertThat(lower.point.y).isEqualTo(0L) // 위 변으로 clamp
+        assertThat(lower.point.y).isEqualTo(Emu(0L)) // 위 변으로 clamp
 
-        val inside = manager.screenPixelToPageLocalEMU(document, screenX = 500f, screenY = 1000f, dpi = dpi)!!
+        val inside = manager.screenPixelToPageLocalEMU(document, screenX = Px(500f), screenY = Px(1000f), dpi = dpi)!!
         assertThat(inside.pageId).isEqualTo(document.pages[0].id)
         assertThat(inside.inPageGap).isFalse()
 
-        val insideSecond = manager.screenPixelToPageLocalEMU(document, screenX = 500f, screenY = 1890f, dpi = dpi)!!
+        val insideSecond = manager.screenPixelToPageLocalEMU(document, screenX = Px(500f), screenY = Px(1890f), dpi = dpi)!!
         assertThat(insideSecond.pageId).isEqualTo(document.pages[1].id)
         assertThat(insideSecond.inPageGap).isFalse()
 
         // 문서 주축 범위 [0, 5631.4961) 밖은 지금처럼 null
-        assertThat(manager.screenPixelToPageLocalEMU(document, screenX = 500f, screenY = -1f, dpi = dpi)).isNull()
-        assertThat(manager.screenPixelToPageLocalEMU(document, screenX = 500f, screenY = 5632.5f, dpi = dpi)).isNull()
+        assertThat(manager.screenPixelToPageLocalEMU(document, screenX = Px(500f), screenY = Px(-1f), dpi = dpi)).isNull()
+        assertThat(manager.screenPixelToPageLocalEMU(document, screenX = Px(500f), screenY = Px(5632.5f), dpi = dpi)).isNull()
     }
 
     @Test
@@ -149,15 +152,15 @@ class PageGapGeometryGuardTest : BaseTest() {
         val manager = ViewportManagerImpl(PageFlowAxis.HORIZONTAL)
 
         // 1 쪽 오른 변 1322.8346, 중간점 1327.5591
-        val left = manager.screenPixelToPageLocalEMU(document, screenX = 1327.50f, screenY = 500f, dpi = dpi)!!
+        val left = manager.screenPixelToPageLocalEMU(document, screenX = Px(1327.50f), screenY = Px(500f), dpi = dpi)!!
         assertThat(left.pageId).isEqualTo(document.pages[0].id)
         assertThat(left.inPageGap).isTrue()
-        assertThat(left.point.x).isEqualTo(7_560_000L)
+        assertThat(left.point.x).isEqualTo(Emu(7_560_000L))
 
-        val right = manager.screenPixelToPageLocalEMU(document, screenX = 1327.62f, screenY = 500f, dpi = dpi)!!
+        val right = manager.screenPixelToPageLocalEMU(document, screenX = Px(1327.62f), screenY = Px(500f), dpi = dpi)!!
         assertThat(right.pageId).isEqualTo(document.pages[1].id)
         assertThat(right.inPageGap).isTrue()
-        assertThat(right.point.x).isEqualTo(0L)
+        assertThat(right.point.x).isEqualTo(Emu(0L))
     }
 
     @Test
@@ -167,14 +170,14 @@ class PageGapGeometryGuardTest : BaseTest() {
         val pageIds = document.pages.map { it.id }
 
         // 19 쪽 아래 변 = 1870.8661 × 19 + 9.4488 × 18 = 35716.5354, 20 쪽 원점 = 35725.9843, 중간점 35721.2598
-        val upper = manager.screenPixelToPageLocalEMU(document, screenX = 500f, screenY = 35721.20f, dpi = dpi)!!
+        val upper = manager.screenPixelToPageLocalEMU(document, screenX = Px(500f), screenY = Px(35721.20f), dpi = dpi)!!
         assertThat(upper.pageId).isEqualTo(pageIds[18])
-        val lower = manager.screenPixelToPageLocalEMU(document, screenX = 500f, screenY = 35721.32f, dpi = dpi)!!
+        val lower = manager.screenPixelToPageLocalEMU(document, screenX = Px(500f), screenY = Px(35721.32f), dpi = dpi)!!
         assertThat(lower.pageId).isEqualTo(pageIds[19])
 
         var y = 35716.0f
         while (y < 35726.5f) {
-            val hit = manager.screenPixelToPageLocalEMU(document, screenX = 500f, screenY = y, dpi = dpi)
+            val hit = manager.screenPixelToPageLocalEMU(document, screenX = Px(500f), screenY = Px(y), dpi = dpi)
             assertWithMessage("y=$y 에서 null 틈").that(hit).isNotNull()
             assertWithMessage("y=$y 의 소속").that(hit!!.pageId).isAnyOf(pageIds[18], pageIds[19])
             y += 0.01f
@@ -190,11 +193,11 @@ class PageGapGeometryGuardTest : BaseTest() {
         val document = a4Document(pageCount = 3)
         val manager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
 
-        val hit = manager.screenPixelToNearestPageLocalEMU(document, screenX = 500f, screenY = 1875.65f, dpi = dpi)!!
+        val hit = manager.screenPixelToNearestPageLocalEMU(document, screenX = Px(500f), screenY = Px(1875.65f), dpi = dpi)!!
 
         assertThat(hit.pageId).isEqualTo(document.pages[1].id)
         // 문서 밖 갈래는 지금처럼 끝 page
-        val below = manager.screenPixelToNearestPageLocalEMU(document, screenX = 500f, screenY = 6000f, dpi = dpi)!!
+        val below = manager.screenPixelToNearestPageLocalEMU(document, screenX = Px(500f), screenY = Px(6000f), dpi = dpi)!!
         assertThat(below.pageId).isEqualTo(document.pages[2].id)
         assertThat(below.inPageGap).isFalse()
     }
@@ -204,13 +207,13 @@ class PageGapGeometryGuardTest : BaseTest() {
         val document = a4Document(pageCount = 3)
         val manager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         // viewport 1000 × 1000 의 중앙(500, 500) — 배율 1 에서 content = screen + offset
-        val transform = TransformState(scale = 1f, offsetX = 0f, offsetY = 1375.65f) // 중앙 content y = 1875.65
+        val transform = TransformState(scale = 1f, offsetX = Px(0f), offsetY = Px(1375.65f)) // 중앙 content y = 1875.65
 
         val anchor = manager.captureViewportAnchor(document, transform, IntSize(1000, 1000), dpi)!!
 
         assertThat(anchor.pageId).isEqualTo(document.pages[1].id)
         assertThat(anchor.pageIndex).isEqualTo(1)
-        assertThat(anchor.point.y).isEqualTo(0L)
+        assertThat(anchor.point.y).isEqualTo(Emu(0L))
     }
 
     private fun a4Document(pageCount: Int): Document {
@@ -220,7 +223,7 @@ class PageGapGeometryGuardTest : BaseTest() {
             PermanentPage(
                 id = PageId.generate(),
                 pageSettings = PageSettings(
-                    pageSize = PageSize(widthEmu = 7_560_000L, heightEmu = 10_692_000L),
+                    pageSize = PageSize(widthEmu = Emu(7_560_000L), heightEmu = Emu(10_692_000L)),
                     margins = PageMargins.DEFAULT_40MM
                 ),
                 overlays = emptyList(),

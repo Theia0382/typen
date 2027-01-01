@@ -1,5 +1,6 @@
 package com.starpiece.typen.formula.adapter.typst
 
+import com.starpiece.typen.document.Emu
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.FormulaDisplay
 import com.starpiece.typen.document.FormulaFailureKind
@@ -58,9 +59,9 @@ class TypstEngineIntegrationTest {
     @Test
     fun `single glyph advance comes from hmtx`() {
         val l = layout("x")
-        assertThat(l.advance).isEqualTo(79_908L) // 572 × 11 / 1000 = 6.292pt
+        assertThat(l.advance.value).isEqualTo(79_908L) // 572 × 11 / 1000 = 6.292pt
         assertThat(l.items).containsExactly(
-            FormulaItem.Glyphs(FormulaFont.MATH, 139_700, listOf(3570), listOf(0L), listOf(0L), FormulaPaint.RunColor)
+            FormulaItem.Glyphs(FormulaFont.MATH, Emu(139_700), listOf(3570), listOf(Emu(0L)), listOf(Emu(0L)), FormulaPaint.RunColor)
         )
         assertThat(l.key.engineVersion).isEqualTo("typst 0.15.1")
     }
@@ -70,43 +71,43 @@ class TypstEngineIntegrationTest {
         val l = layout("x^2")
         val runs = glyphRuns(l.items)
         assertThat(runs).hasSize(2)
-        assertThat(runs[1].size).isEqualTo(97_790L) // 11 × 0.70 = 7.7pt
-        assertThat(l.advance).isEqualTo(143_374L) // (572 × 11 + 569 × 7.7 + 56 × 11) / 1000 = 11.2893pt
-        assertThat(runs[1].ys.single()).isLessThan(0L)
+        assertThat(runs[1].size.value).isEqualTo(97_790L) // 11 × 0.70 = 7.7pt
+        assertThat(l.advance.value).isEqualTo(143_374L) // (572 × 11 + 569 × 7.7 + 56 × 11) / 1000 = 11.2893pt
+        assertThat(runs[1].ys.single().value).isLessThan(0L)
     }
 
     @Test
     fun `fraction rule thickness comes from the math table`() {
         val l = layout("frac(a, b)")
         val rule = l.items.filterIsInstance<FormulaItem.Shape>().single()
-        assertThat(rule.stroke!!.thickness).isEqualTo(6_706L) // 48 × 11 / 1000 = 0.528pt
+        assertThat(rule.stroke!!.thickness.value).isEqualTo(6_706L) // 48 × 11 / 1000 = 0.528pt
         assertThat(rule.stroke!!.paint).isEqualTo(FormulaPaint.RunColor)
-        assertThat(rule.x).isGreaterThan(0L)
-        assertThat((rule.geometry as FormulaGeometry.Line).dy).isEqualTo(0L)
-        assertThat(l.descent).isGreaterThan(0L)
+        assertThat(rule.x.value).isGreaterThan(0L)
+        assertThat((rule.geometry as FormulaGeometry.Line).dy).isEqualTo(Emu(0L))
+        assertThat(l.descent.value).isGreaterThan(0L)
     }
 
     @Test
     fun `ascent and descent are the glyph ink extents`() {
         // 𝑥 경계 상자 yMax 442 · yMin −11 — 11pt: 4.862pt · 0.121pt, 22pt: 9.724pt · 0.242pt (× 12,700, 반올림)
         val small = layout("x", halfPoints = 22)
-        assertThat(small.ascent).isEqualTo(61_747L)
-        assertThat(small.descent).isEqualTo(1_537L)
+        assertThat(small.ascent.value).isEqualTo(61_747L)
+        assertThat(small.descent.value).isEqualTo(1_537L)
         val large = layout("x", halfPoints = 44)
-        assertThat(large.ascent).isEqualTo(123_495L)
-        assertThat(large.descent).isEqualTo(3_073L)
+        assertThat(large.ascent.value).isEqualTo(123_495L)
+        assertThat(large.descent.value).isEqualTo(3_073L)
     }
 
     @Test
     fun `typesets at the requested size`() {
-        assertThat(layout("x", halfPoints = 44).advance).isEqualTo(159_817L) // 572 × 22 / 1000 = 12.584pt
+        assertThat(layout("x", halfPoints = 44).advance.value).isEqualTo(159_817L) // 572 × 22 / 1000 = 12.584pt
         assertThat(layout("x", halfPoints = 44).key.fontSizeHalfPoints).isEqualTo(44)
     }
 
     @Test
     fun `block display keeps the fraction at full size`() {
-        assertThat(glyphRuns(layout("frac(a, b)").items).first().size).isEqualTo(97_790L)
-        assertThat(glyphRuns(layout("frac(a, b)", FormulaDisplay.BLOCK).items).first().size).isEqualTo(139_700L)
+        assertThat((glyphRuns(layout("frac(a, b)").items).first().size).value).isEqualTo(97_790L)
+        assertThat((glyphRuns(layout("frac(a, b)", FormulaDisplay.BLOCK).items).first().size).value).isEqualTo(139_700L)
     }
 
     @Test

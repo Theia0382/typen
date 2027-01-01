@@ -1,5 +1,6 @@
 package com.starpiece.typen.formula.adapter.typst.engine
 
+import com.starpiece.typen.document.Emu
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.FormulaCurveCommand
 import com.starpiece.typen.document.FormulaDiagnostic
@@ -40,10 +41,10 @@ class FormulaRecordDecoderTest {
         assertThat(FormulaRecordDecoder().decode(record, key)).isEqualTo(
             FormulaTypesetResult.Success(
                 FormulaLayout(
-                    advance = 79_908, // 6.292 × 12,700 = 79,908.4
-                    ascent = 61_747, // 4.862 × 12,700 = 61,747.4
-                    descent = 1_537, // 0.121 × 12,700 = 1,536.7
-                    items = listOf(FormulaItem.Glyphs(FormulaFont.MATH, 139_700, listOf(3570), listOf(0L), listOf(0L), FormulaPaint.RunColor)),
+                    advance = Emu(79_908), // 6.292 × 12,700 = 79,908.4
+                    ascent = Emu(61_747), // 4.862 × 12,700 = 61,747.4
+                    descent = Emu(1_537), // 0.121 × 12,700 = 1,536.7
+                    items = listOf(FormulaItem.Glyphs(FormulaFont.MATH, Emu(139_700), listOf(3570), listOf(Emu(0L)), listOf(Emu(0L)), FormulaPaint.RunColor)),
                     key = key,
                 )
             )
@@ -66,18 +67,18 @@ class FormulaRecordDecoderTest {
         val layout = (FormulaRecordDecoder().decode(record, key) as FormulaTypesetResult.Success).layout
         assertThat(layout.items).containsExactly(
             FormulaItem.Shape(
-                x = 13_970, y = -34_925,
-                geometry = FormulaGeometry.Line(dx = 60_630, dy = 0), // 4.774 × 12,700 = 60,629.8
+                x = Emu(13_970), y = Emu(-34_925),
+                geometry = FormulaGeometry.Line(dx = Emu(60_630), dy = Emu(0)), // 4.774 × 12,700 = 60,629.8
                 fill = null,
                 fillRule = FormulaFillRule.EVEN_ODD,
                 stroke = FormulaStroke(
                     paint = FormulaPaint.Solid(0xFF000000.toInt()),
-                    thickness = 6_706, // 0.528 × 12,700 = 6,705.6
+                    thickness = Emu(6_706), // 0.528 × 12,700 = 6,705.6
                     cap = LineCap.ROUND,
                     join = LineJoin.BEVEL,
                     miterLimit = 4.0,
-                    dash = listOf(12_700L, 6_350L),
-                    dashPhase = 3_175,
+                    dash = listOf(Emu(12_700L), Emu(6_350L)),
+                    dashPhase = Emu(3_175),
                 ),
             )
         )
@@ -101,17 +102,17 @@ class FormulaRecordDecoderTest {
         val layout = (FormulaRecordDecoder().decode(record, key) as FormulaTypesetResult.Success).layout
         assertThat(layout.items).containsExactly(
             FormulaItem.Group(
-                transform = FormulaTransform(0.0, 1.0, -1.0, 0.0, 25_400, 38_100),
+                transform = FormulaTransform(0.0, 1.0, -1.0, 0.0, Emu(25_400), Emu(38_100)),
                 clip = FormulaGeometry.Curve(
                     listOf(
-                        FormulaCurveCommand.MoveTo(0, 0),
-                        FormulaCurveCommand.LineTo(12_700, 0),
-                        FormulaCurveCommand.CubicTo(12_700, 6_350, 6_350, 12_700, 0, 12_700),
+                        FormulaCurveCommand.MoveTo(Emu(0), Emu(0)),
+                        FormulaCurveCommand.LineTo(Emu(12_700), Emu(0)),
+                        FormulaCurveCommand.CubicTo(Emu(12_700), Emu(6_350), Emu(6_350), Emu(12_700), Emu(0), Emu(12_700)),
                         FormulaCurveCommand.Close,
                     )
                 ),
                 items = listOf(
-                    FormulaItem.Glyphs(FormulaFont.TEXT, 25_400, listOf(3), listOf(0L), listOf(-12_700L), FormulaPaint.Solid(0xFF102030.toInt()))
+                    FormulaItem.Glyphs(FormulaFont.TEXT, Emu(25_400), listOf(3), listOf(Emu(0L)), listOf(Emu(-12_700L)), FormulaPaint.Solid(0xFF102030.toInt()))
                 ),
             )
         )
@@ -150,8 +151,8 @@ class FormulaRecordDecoderTest {
         )
         assertThat((FormulaRecordDecoder().decode(layoutBytes, key) as FormulaTypesetResult.Success).layout).isEqualTo(
             FormulaLayout(
-                advance = 12_700, ascent = 6_350, descent = 3_175,
-                items = listOf(FormulaItem.Glyphs(FormulaFont.TEXT, 25_400, listOf(3), listOf(0L), listOf(-12_700L), FormulaPaint.Solid(0xFF102030.toInt()))),
+                advance = Emu(12_700), ascent = Emu(6_350), descent = Emu(3_175),
+                items = listOf(FormulaItem.Glyphs(FormulaFont.TEXT, Emu(25_400), listOf(3), listOf(Emu(0L)), listOf(Emu(-12_700L)), FormulaPaint.Solid(0xFF102030.toInt()))),
                 key = key,
             )
         )
@@ -184,26 +185,26 @@ class FormulaRecordDecoderTest {
         )
         assertThat((FormulaRecordDecoder().decode(bytes, key) as FormulaTypesetResult.Success).layout.items).containsExactly(
             FormulaItem.Shape(
-                x = 12_700, y = -25_400,
-                geometry = FormulaGeometry.Line(dx = 38_100, dy = 0),
+                x = Emu(12_700), y = Emu(-25_400),
+                geometry = FormulaGeometry.Line(dx = Emu(38_100), dy = Emu(0)),
                 fill = null,
                 fillRule = FormulaFillRule.NON_ZERO,
-                stroke = FormulaStroke(FormulaPaint.RunColor, 6_350, LineCap.ROUND, LineJoin.BEVEL, 4.0, listOf(12_700L, 25_400L), 6_350),
+                stroke = FormulaStroke(FormulaPaint.RunColor, Emu(6_350), LineCap.ROUND, LineJoin.BEVEL, 4.0, listOf(Emu(12_700L), Emu(25_400L)), Emu(6_350)),
             ),
             FormulaItem.Group(
-                transform = FormulaTransform(1.0, 0.0, 0.0, 1.0, 25_400, 38_100),
+                transform = FormulaTransform(1.0, 0.0, 0.0, 1.0, Emu(25_400), Emu(38_100)),
                 clip = FormulaGeometry.Curve(
                     listOf(
-                        FormulaCurveCommand.MoveTo(0, 0),
-                        FormulaCurveCommand.LineTo(12_700, 0),
-                        FormulaCurveCommand.CubicTo(12_700, 12_700, 6_350, 12_700, 0, 12_700),
+                        FormulaCurveCommand.MoveTo(Emu(0), Emu(0)),
+                        FormulaCurveCommand.LineTo(Emu(12_700), Emu(0)),
+                        FormulaCurveCommand.CubicTo(Emu(12_700), Emu(12_700), Emu(6_350), Emu(12_700), Emu(0), Emu(12_700)),
                         FormulaCurveCommand.Close,
                     )
                 ),
                 items = listOf(
                     FormulaItem.Shape(
-                        x = 0, y = 0,
-                        geometry = FormulaGeometry.Rect(width = 12_700, height = 25_400),
+                        x = Emu(0), y = Emu(0),
+                        geometry = FormulaGeometry.Rect(width = Emu(12_700), height = Emu(25_400)),
                         fill = FormulaPaint.Solid(0xFF102030.toInt()),
                         fillRule = FormulaFillRule.EVEN_ODD,
                         stroke = null,

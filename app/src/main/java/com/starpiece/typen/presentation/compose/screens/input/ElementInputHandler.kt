@@ -10,6 +10,7 @@ import com.starpiece.typen.viewport.PointPx
 import com.starpiece.typen.platform.logging.android.AndroidLogger
 import com.starpiece.typen.presentation.gesture.HitTarget
 import kotlin.math.atan2
+import com.starpiece.typen.document.Emu
 
 /**
  * 도형 · 이미지 조작의 실행 — 선택, 끌기(이동 · 크기 · 회전 · 자르기), 컨텍스트 메뉴, 해제.
@@ -151,8 +152,8 @@ internal class ElementDrag(
 
     private fun rotateTo(curHit: PointEMU, rotationSnap: Boolean) {
         val center = rotationCenter ?: return
-        val grabAngle = atan2((grabHit.y - center.y).toDouble(), (grabHit.x - center.x).toDouble())
-        val curAngle = atan2((curHit.y - center.y).toDouble(), (curHit.x - center.x).toDouble())
+        val grabAngle = atan2((grabHit.y - center.y).value.toDouble(), (grabHit.x - center.x).value.toDouble())
+        val curAngle = atan2((curHit.y - center.y).value.toDouble(), (curHit.x - center.x).value.toDouble())
         val sweepDeg = Math.toDegrees(curAngle - grabAngle)
         val rotation = controller.rotate(sweepDeg, rotationSnap)
         if (BuildConfig.DEBUG) {
@@ -161,7 +162,7 @@ internal class ElementDrag(
                 AndroidLogger.debug(
                     INPUT_LOG_TAG,
                     "CropRectRotate sweep=$sweepDeg snap=$rotationSnap rotation=$rotation " +
-                        "cropW=${bounds?.width} cropH=${bounds?.height}"
+                        "cropW=${bounds?.let { it.width.value }} cropH=${bounds?.let { it.height.value }}"
                 )
             } else {
                 AndroidLogger.debug(INPUT_LOG_TAG, "ElementRotate sweep=$sweepDeg snap=$rotationSnap rotation=$rotation")

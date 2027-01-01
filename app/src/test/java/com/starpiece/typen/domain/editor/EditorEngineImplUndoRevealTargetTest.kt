@@ -1,5 +1,6 @@
 package com.starpiece.typen.domain.editor
 
+import com.starpiece.typen.document.Emu
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.OverlayReorder
 import com.starpiece.typen.document.PointEMU
@@ -339,7 +340,7 @@ class EditorEngineImplUndoRevealTargetTest {
 
         val moved = engine.execute(
             document, cursor, Selection.collapsed(cursor),
-            EditorCommand.ReplaceOverlay(pageId, shape.translated(500_000L, 0L))
+            EditorCommand.ReplaceOverlay(pageId, shape.translated(Emu(500_000L), Emu(0L)))
         )
         val undone = engine.execute(moved.document, moved.cursor, moved.selection, EditorCommand.Undo)
 
@@ -355,7 +356,7 @@ class EditorEngineImplUndoRevealTargetTest {
             document, cursor, Selection.collapsed(cursor),
             EditorCommand.ApplyPageSettings(
                 pageId,
-                PageSettings(PageSize.A4, PageMargins(top = 720_000L, right = 720_000L, bottom = 720_000L, left = 720_000L))
+                PageSettings(PageSize.A4, PageMargins(top = Emu(720_000L), right = Emu(720_000L), bottom = Emu(720_000L), left = Emu(720_000L)))
             )
         )
         val undone = engine.execute(applied.document, applied.cursor, applied.selection, EditorCommand.Undo)
@@ -371,10 +372,10 @@ class EditorEngineImplUndoRevealTargetTest {
         val bottom = top + 1_000_000L
         val shape = ShapeElement(
             id = ElementId.generate(),
-            bounds = RectEMU(left, top, right, bottom),
+            bounds = RectEMU(Emu(left), Emu(top), Emu(right), Emu(bottom)),
             zOrder = StackingTier.GRAPHICS.zOrder,
             shapeType = ShapeType.RECTANGLE,
-            geometry = ShapeGeometry(vertices = listOf(PointEMU(left, top), PointEMU(right, bottom)))
+            geometry = ShapeGeometry(vertices = listOf(PointEMU(Emu(left), Emu(top)), PointEMU(Emu(right), Emu(bottom))))
         )
         val replaced = PermanentPage(
             id = page.id,

@@ -1,5 +1,6 @@
 package com.starpiece.typen.core.rendering.assembly
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.layout.domain.testing.TestFormulaFonts
 import com.starpiece.typen.document.layout.domain.testing.assertDisplayConservation
 import com.starpiece.typen.core.rendering.testing.RecordingFormulaRenderer

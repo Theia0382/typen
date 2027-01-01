@@ -2,6 +2,7 @@ package com.starpiece.typen.presentation.compose.screens
 
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.DocumentId
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.viewport.PageFlowAxis
 import org.junit.Test
 
@@ -35,7 +36,7 @@ class CenterTriggerDecisionTest {
             CenterTriggerDecision.shouldCenter(
                 viewportWidth = 0,
                 viewportHeight = 1200,
-                crossExtentPx = 1322f,
+                crossExtentPx = Px(1322f),
                 userHasTransformed = false
             )
         ).isFalse()
@@ -49,7 +50,7 @@ class CenterTriggerDecisionTest {
             CenterTriggerDecision.shouldCenter(
                 viewportWidth = 2000,
                 viewportHeight = 0,
-                crossExtentPx = 1322f,
+                crossExtentPx = Px(1322f),
                 userHasTransformed = false
             )
         ).isFalse()
@@ -62,7 +63,7 @@ class CenterTriggerDecisionTest {
             CenterTriggerDecision.shouldCenter(
                 viewportWidth = 2000,
                 viewportHeight = 1200,
-                crossExtentPx = 0f,
+                crossExtentPx = Px(0f),
                 userHasTransformed = false
             )
         ).isFalse()
@@ -75,7 +76,7 @@ class CenterTriggerDecisionTest {
             CenterTriggerDecision.shouldCenter(
                 viewportWidth = 2000,
                 viewportHeight = 1200,
-                crossExtentPx = 1322f,
+                crossExtentPx = Px(1322f),
                 userHasTransformed = true
             )
         ).isFalse()
@@ -88,7 +89,7 @@ class CenterTriggerDecisionTest {
             CenterTriggerDecision.shouldCenter(
                 viewportWidth = 2000,
                 viewportHeight = 1200,
-                crossExtentPx = 1322f,
+                crossExtentPx = Px(1322f),
                 userHasTransformed = false
             )
         ).isTrue()
@@ -100,16 +101,16 @@ class CenterTriggerDecisionTest {
     fun trigger_equalsTrue_whenAllSixFieldsIdentical() {
         // 동일 6값 → `==` true → distinctUntilChanged 재방출 억제.
         val docId = DocumentId("doc-A")
-        val a = CenterTrigger(2000, 1200, 1322f, PageFlowAxis.VERTICAL, false, docId)
-        val b = CenterTrigger(2000, 1200, 1322f, PageFlowAxis.VERTICAL, false, docId)
+        val a = CenterTrigger(2000, 1200, Px(1322f), PageFlowAxis.VERTICAL, false, docId)
+        val b = CenterTrigger(2000, 1200, Px(1322f), PageFlowAxis.VERTICAL, false, docId)
         assertThat(a).isEqualTo(b)
     }
 
     @Test
     fun trigger_notEquals_whenDocumentIdChanges() {
         // documentId 변경 → `!=` → D4 문서 swap 재방출 보장.
-        val a = CenterTrigger(2000, 1200, 1322f, PageFlowAxis.VERTICAL, false, DocumentId("doc-A"))
-        val b = CenterTrigger(2000, 1200, 1322f, PageFlowAxis.VERTICAL, false, DocumentId("doc-B"))
+        val a = CenterTrigger(2000, 1200, Px(1322f), PageFlowAxis.VERTICAL, false, DocumentId("doc-A"))
+        val b = CenterTrigger(2000, 1200, Px(1322f), PageFlowAxis.VERTICAL, false, DocumentId("doc-B"))
         assertThat(a).isNotEqualTo(b)
     }
 
@@ -117,8 +118,8 @@ class CenterTriggerDecisionTest {
     fun trigger_notEquals_whenUserHasTransformedChanges() {
         // userHasTransformed 변경 → `!=` → false 복귀 재방출 보장(재center 재발화).
         val docId = DocumentId("doc-A")
-        val a = CenterTrigger(2000, 1200, 1322f, PageFlowAxis.VERTICAL, true, docId)
-        val b = CenterTrigger(2000, 1200, 1322f, PageFlowAxis.VERTICAL, false, docId)
+        val a = CenterTrigger(2000, 1200, Px(1322f), PageFlowAxis.VERTICAL, true, docId)
+        val b = CenterTrigger(2000, 1200, Px(1322f), PageFlowAxis.VERTICAL, false, docId)
         assertThat(a).isNotEqualTo(b)
     }
 
@@ -126,8 +127,8 @@ class CenterTriggerDecisionTest {
     fun trigger_notEquals_whenAxisChanges() {
         // 페이지 배열 축 변경 → `!=` — 교차축 크기가 우연히 같아도 옛 축의 commit 을 지금 트리거와 같다고 보지 않는다.
         val docId = DocumentId("doc-A")
-        val a = CenterTrigger(2000, 1200, 1322f, PageFlowAxis.VERTICAL, false, docId)
-        val b = CenterTrigger(2000, 1200, 1322f, PageFlowAxis.HORIZONTAL, false, docId)
+        val a = CenterTrigger(2000, 1200, Px(1322f), PageFlowAxis.VERTICAL, false, docId)
+        val b = CenterTrigger(2000, 1200, Px(1322f), PageFlowAxis.HORIZONTAL, false, docId)
         assertThat(a).isNotEqualTo(b)
     }
 
@@ -135,8 +136,8 @@ class CenterTriggerDecisionTest {
     fun trigger_notEquals_whenViewportHeightChanges() {
         // viewportHeight 변경 → `!=` → height 측정 완료 재방출 보장(height 축 재발화 단위 근거).
         val docId = DocumentId("doc-A")
-        val a = CenterTrigger(2000, 0, 1322f, PageFlowAxis.VERTICAL, false, docId)
-        val b = CenterTrigger(2000, 1200, 1322f, PageFlowAxis.VERTICAL, false, docId)
+        val a = CenterTrigger(2000, 0, Px(1322f), PageFlowAxis.VERTICAL, false, docId)
+        val b = CenterTrigger(2000, 1200, Px(1322f), PageFlowAxis.VERTICAL, false, docId)
         assertThat(a).isNotEqualTo(b)
     }
 }

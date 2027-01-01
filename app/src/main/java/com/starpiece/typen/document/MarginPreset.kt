@@ -36,23 +36,23 @@ package com.starpiece.typen.document
  */
 enum class MarginPreset(
     val displayName: String,
-    val leftEMU: Int,
-    val topEMU: Int,
-    val rightEMU: Int,
-    val bottomEMU: Int,
+    val leftEMU: Emu,
+    val topEMU: Emu,
+    val rightEMU: Emu,
+    val bottomEMU: Emu,
     val descriptionMM: String
 ) {
     /** 보통: 사방 40mm (1,440,000 EMU) - 기본값, 기존 PageSettings 기본값과 동일 */
     NORMAL(
         "보통",
-        1_440_000, 1_440_000, 1_440_000, 1_440_000,
+        Emu(1_440_000), Emu(1_440_000), Emu(1_440_000), Emu(1_440_000),
         "상하좌우 40mm"
     ),
 
     /** 좁게: 사방 12.7mm (0.5 inch = 457,200 EMU) */
     NARROW(
         "좁게",
-        457_200, 457_200, 457_200, 457_200,
+        Emu(457_200), Emu(457_200), Emu(457_200), Emu(457_200),
         "상하좌우 12.7mm"
     ),
 
@@ -64,14 +64,14 @@ enum class MarginPreset(
      */
     WIDE(
         "넓게",
-        1_371_600, 1_440_000, 1_371_600, 1_440_000,
+        Emu(1_371_600), Emu(1_440_000), Emu(1_371_600), Emu(1_440_000),
         "상하 40mm, 좌우 38.1mm"
     ),
 
     /** 사용자 정의 - EMU 값은 사용하지 않음 (0으로 설정) */
     CUSTOM(
         "사용자 정의",
-        0, 0, 0, 0,
+        Emu(0), Emu(0), Emu(0), Emu(0),
         ""
     );
 
@@ -87,20 +87,13 @@ enum class MarginPreset(
          * @param bottom 하단 여백 (EMU)
          * @return 매칭된 MarginPreset, 없으면 CUSTOM
          */
-        fun fromMargins(left: Int, top: Int, right: Int, bottom: Int): MarginPreset =
-            fromMargins(left.toLong(), top.toLong(), right.toLong(), bottom.toLong())
-
-        /**
-         * [fromMargins] 의 `Long` 오버로드 — `Int` 로 좁히지 않고 EMU 를 직접 비교한다.
-         * 좁힘 위험은 [PageSizePreset.fromDimensions] 의 `Long` 오버로드와 동형이다.
-         */
-        fun fromMargins(left: Long, top: Long, right: Long, bottom: Long): MarginPreset {
+        fun fromMargins(left: Emu, top: Emu, right: Emu, bottom: Emu): MarginPreset {
             return entries.firstOrNull { preset ->
                 preset != CUSTOM &&
-                    preset.leftEMU.toLong() == left &&
-                    preset.topEMU.toLong() == top &&
-                    preset.rightEMU.toLong() == right &&
-                    preset.bottomEMU.toLong() == bottom
+                    preset.leftEMU.value == left.value &&
+                    preset.topEMU.value == top.value &&
+                    preset.rightEMU.value == right.value &&
+                    preset.bottomEMU.value == bottom.value
             } ?: CUSTOM
         }
     }

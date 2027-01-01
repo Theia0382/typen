@@ -2,11 +2,11 @@ package com.starpiece.typen.core.rendering.util
 
 import android.graphics.DashPathEffect
 import android.graphics.Paint
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
 import com.starpiece.typen.document.LineCap
 import com.starpiece.typen.document.LineDash
 import com.starpiece.typen.document.LineJoin
 import com.starpiece.typen.document.LineStyle
+import com.starpiece.typen.document.Px
 
 /**
  * [LineStyle] -> [Paint] 변환 공유 유틸리티 (SSoT).
@@ -18,7 +18,7 @@ import com.starpiece.typen.document.LineStyle
  * [CanvasTransformHelper] / [HandleRenderer] 와 동일한 공유 유틸 패키지 선례를 따릅니다.
  *
  * @see LineStyle
- * @see CoordinateSystem.pointToPixel
+ * @see Pt.toPx
  */
 object LinePaintConfigurator {
 
@@ -26,7 +26,7 @@ object LinePaintConfigurator {
      * [lineStyle] 의 속성을 [paint] 에 적용합니다 — LineStyle -> Paint 변환 SSoT.
      *
      * - color: 선 색상 (ARGB Int)
-     * - strokeWidth: Points -> Pixel 변환 ([CoordinateSystem.pointToPixel] — 매체 DPI 동등성.
+     * - strokeWidth: Points -> Pixel 변환 ([Pt.toPx] — 매체 DPI 동등성.
      *   px 리터럴 진입 지점이 없는 단일 변환 지점)
      * - strokeCap / strokeJoin: [LineCap] / [LineJoin] enum 매핑
      * - strokeMiter: [LineStyle.MITER_LIMIT] — 배치 판정의 잉크 돌출 산식과 같은 miter 한도
@@ -46,14 +46,15 @@ object LinePaintConfigurator {
      */
     fun configure(paint: Paint, lineStyle: LineStyle, dpi: Float) {
         paint.color = lineStyle.color
-        paint.strokeWidth = CoordinateSystem.pointToPixel(lineStyle.width, dpi)
+        val strokeWidthPx = lineStyle.width.toPx(dpi)
+        paint.strokeWidth = strokeWidthPx.value
 
         paint.strokeCap = paintCap(lineStyle.capStyle)
         paint.strokeJoin = paintJoin(lineStyle.joinStyle)
         // 배치 판정의 잉크 돌출 산식과 같은 miter 한도(domain SSoT)를 쓴다.
         paint.strokeMiter = LineStyle.MITER_LIMIT
 
-        paint.pathEffect = dashIntervals(lineStyle.dashPattern, paint.strokeWidth)
+        paint.pathEffect = dashIntervals(lineStyle.dashPattern, strokeWidthPx)
             ?.let { DashPathEffect(it, 0f) }
     }
 
@@ -83,11 +84,12 @@ object LinePaintConfigurator {
      * - [LineDash.DASH_DOT]: `[sw * 4, sw * 2, sw, sw * 2]`
      *
      * @param dashPattern 선 패턴
-     * @param strokeWidthPx Pixel 단위 선 두께 (간격 배수의 기준)
+     * @param strokeWidthPx 선 두께 (간격 배수의 기준)
      * @return 간격 배열. [LineDash.SOLID] 이면 null.
      */
-    fun dashIntervals(dashPattern: LineDash, strokeWidthPx: Float): FloatArray? {
-        val sw = strokeWidthPx
+    fun dashIntervals(dashPattern: LineDash, strokeWidthPx: Px): FloatArray? {
+        // 간격 배열은 Paint 의 DashPathEffect 가 받는 px 수다.
+        val sw = strokeWidthPx.value
         return when (dashPattern) {
             LineDash.SOLID -> null
             LineDash.DASH -> floatArrayOf(sw * 4, sw * 2)

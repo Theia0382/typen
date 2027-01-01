@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens.editor
 
+import com.starpiece.typen.document.Emu
 import android.view.KeyEvent as NativeKeyEvent
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
@@ -52,8 +53,8 @@ class EditorImeEnterRoutingHarnessTest : BaseTest() {
         val stubLayoutEngine = StubLayoutEngine().apply {
             stubCaretPosition = CaretPosition(
                 pageId = built.permanentPageIds.first(),
-                rect = RectEMU(left = 0L, top = 0L, right = 0L, bottom = 0L),
-                baselineOffsetEmu = 0L
+                rect = RectEMU(left = Emu(0L), top = Emu(0L), right = Emu(0L), bottom = Emu(0L)),
+                baselineOffsetEmu = Emu(0L)
             )
         }
         val realEngine = EditorEngineImpl(

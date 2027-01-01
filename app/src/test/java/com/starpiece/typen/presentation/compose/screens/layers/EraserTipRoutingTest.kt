@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens.layers
 
+import com.starpiece.typen.document.Emu
 import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
@@ -46,6 +47,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.starpiece.typen.document.Pt
 
 /**
  * 지우개 입력(스타일러스 지우개 끝, 또는 접촉 시작에 측면 버튼을 누른 스타일러스) — 현재 펜 설정 · 입력 모드와 무관하게 지우개
@@ -88,18 +90,18 @@ class EraserTipRoutingTest : BaseTest() {
     private val nodeHeightPx = 1200f
     private lateinit var hostView: View
 
-    private val pen = PenConfig(penType = PenType.PEN, baseWidth = 2f)
+    private val pen = PenConfig(penType = PenType.PEN, baseWidth = Pt(2f))
 
     @Test
     fun `펜 도구에서 지우개 끝은 지우개 도구 크기로 지우고 획을 그리지 않는다`() {
         val hw = mockk<HandwritingViewModel>(relaxed = true)
-        host(hw, eraserTip = mutableStateOf(PenConfig(penType = PenType.ERASER, baseWidth = 10f)))
+        host(hw, eraserTip = mutableStateOf(PenConfig(penType = PenType.ERASER, baseWidth = Pt(10f))))
 
         eraserStroke()
 
-        verify(atLeast = 1) { hw.eraseStrokeElementsAt(any(), any(), any(), 254_000L) }
-        verify(exactly = 0) { hw.eraseStrokeElementsAt(any(), any(), any(), neq(254_000L)) }
-        verify(atLeast = 1) { hw.updateEraserCursor(any(), any(), 254_000L) }
+        verify(atLeast = 1) { hw.eraseStrokeElementsAt(any(), any(), any(), Emu(254_000L)) }
+        verify(exactly = 0) { hw.eraseStrokeElementsAt(any(), any(), any(), Emu(neq(254_000L))) }
+        verify(atLeast = 1) { hw.updateEraserCursor(any(), any(), Emu(254_000L)) }
         verify(exactly = 0) { hw.startLiveStroke(any(), any()) }
         verify(exactly = 0) { hw.endLiveStroke(any(), any(), any()) }
     }
@@ -107,19 +109,19 @@ class EraserTipRoutingTest : BaseTest() {
     @Test
     fun `지우개 끝 설정이 바뀌면 다음 지우개 끝 획은 새 크기로 지운다`() {
         val hw = mockk<HandwritingViewModel>(relaxed = true)
-        val tip = mutableStateOf(PenConfig(penType = PenType.ERASER, baseWidth = 10f))
+        val tip = mutableStateOf(PenConfig(penType = PenType.ERASER, baseWidth = Pt(10f)))
         host(hw, eraserTip = tip)
         // 첫 획이 입력 코루틴을 띄운다 — 설정 변경이 이미 돌고 있는 코루틴에 닿아야 신선도를 잰다.
         eraserStroke()
-        verify(atLeast = 1) { hw.eraseStrokeElementsAt(any(), any(), any(), 254_000L) }
+        verify(atLeast = 1) { hw.eraseStrokeElementsAt(any(), any(), any(), Emu(254_000L)) }
         clearMocks(hw, answers = false, recordedCalls = true, childMocks = false, verificationMarks = true, exclusionRules = false)
 
-        tip.value = PenConfig(penType = PenType.ERASER, baseWidth = 20f)
+        tip.value = PenConfig(penType = PenType.ERASER, baseWidth = Pt(20f))
         composeTestRule.waitForIdle()
         eraserStroke()
 
-        verify(atLeast = 1) { hw.eraseStrokeElementsAt(any(), any(), any(), 508_000L) }
-        verify(exactly = 0) { hw.eraseStrokeElementsAt(any(), any(), any(), 254_000L) }
+        verify(atLeast = 1) { hw.eraseStrokeElementsAt(any(), any(), any(), Emu(508_000L)) }
+        verify(exactly = 0) { hw.eraseStrokeElementsAt(any(), any(), any(), Emu(254_000L)) }
     }
 
     @Test
@@ -128,14 +130,14 @@ class EraserTipRoutingTest : BaseTest() {
         val sv = mockk<ShapeViewModel>(relaxed = true)
         host(
             hw,
-            eraserTip = mutableStateOf(PenConfig(penType = PenType.ERASER, baseWidth = 10f)),
+            eraserTip = mutableStateOf(PenConfig(penType = PenType.ERASER, baseWidth = Pt(10f))),
             inputMode = InputMode.ShapeDrawing,
             sv = sv
         )
 
         eraserStroke()
 
-        verify(atLeast = 1) { hw.eraseStrokeElementsAt(any(), any(), any(), 254_000L) }
+        verify(atLeast = 1) { hw.eraseStrokeElementsAt(any(), any(), any(), Emu(254_000L)) }
         verify(exactly = 0) { sv.startDrawing(any(), any()) }
         verify(exactly = 0) { sv.cancelDrawing() }
     }
@@ -146,7 +148,7 @@ class EraserTipRoutingTest : BaseTest() {
         val commits = mutableListOf<Pair<PageId, PointEMU>>()
         host(
             hw,
-            eraserTip = mutableStateOf(PenConfig(penType = PenType.ERASER, baseWidth = 10f)),
+            eraserTip = mutableStateOf(PenConfig(penType = PenType.ERASER, baseWidth = Pt(10f))),
             placementActive = true,
             onCommit = { pageId, point -> commits += pageId to point }
         )
@@ -160,11 +162,11 @@ class EraserTipRoutingTest : BaseTest() {
     @Test
     fun `펜 도구에서 측면 버튼을 누른 스타일러스는 지우개 도구 크기로 지우고 획을 그리지 않는다`() {
         val hw = mockk<HandwritingViewModel>(relaxed = true)
-        host(hw, eraserTip = mutableStateOf(PenConfig(penType = PenType.ERASER, baseWidth = 10f)))
+        host(hw, eraserTip = mutableStateOf(PenConfig(penType = PenType.ERASER, baseWidth = Pt(10f))))
 
         eraserStroke(tool = MotionEvent.TOOL_TYPE_STYLUS, buttonState = MotionEvent.BUTTON_STYLUS_PRIMARY)
 
-        verify(atLeast = 1) { hw.eraseStrokeElementsAt(any(), any(), any(), 254_000L) }
+        verify(atLeast = 1) { hw.eraseStrokeElementsAt(any(), any(), any(), Emu(254_000L)) }
         verify(exactly = 0) { hw.startLiveStroke(any(), any()) }
     }
 
@@ -174,14 +176,14 @@ class EraserTipRoutingTest : BaseTest() {
         val sv = mockk<ShapeViewModel>(relaxed = true)
         host(
             hw,
-            eraserTip = mutableStateOf(PenConfig(penType = PenType.ERASER, baseWidth = 10f)),
+            eraserTip = mutableStateOf(PenConfig(penType = PenType.ERASER, baseWidth = Pt(10f))),
             inputMode = InputMode.ShapeDrawing,
             sv = sv
         )
 
         eraserStroke(tool = MotionEvent.TOOL_TYPE_STYLUS, buttonState = MotionEvent.BUTTON_STYLUS_PRIMARY)
 
-        verify(atLeast = 1) { hw.eraseStrokeElementsAt(any(), any(), any(), 254_000L) }
+        verify(atLeast = 1) { hw.eraseStrokeElementsAt(any(), any(), any(), Emu(254_000L)) }
         verify(exactly = 0) { sv.startDrawing(any(), any()) }
         verify(exactly = 0) { sv.cancelDrawing() }
     }
@@ -189,7 +191,7 @@ class EraserTipRoutingTest : BaseTest() {
     @Test
     fun `대조 - 측면 버튼 없는 스타일러스는 손글씨를 그린다`() {
         val hw = mockk<HandwritingViewModel>(relaxed = true)
-        host(hw, eraserTip = mutableStateOf(PenConfig(penType = PenType.ERASER, baseWidth = 10f)))
+        host(hw, eraserTip = mutableStateOf(PenConfig(penType = PenType.ERASER, baseWidth = Pt(10f))))
 
         eraserStroke(tool = MotionEvent.TOOL_TYPE_STYLUS, buttonState = 0)
 
@@ -203,7 +205,7 @@ class EraserTipRoutingTest : BaseTest() {
         val commits = mutableListOf<Pair<PageId, PointEMU>>()
         host(
             hw,
-            eraserTip = mutableStateOf(PenConfig(penType = PenType.ERASER, baseWidth = 10f)),
+            eraserTip = mutableStateOf(PenConfig(penType = PenType.ERASER, baseWidth = Pt(10f))),
             placementActive = true,
             onCommit = { pageId, point -> commits += pageId to point }
         )
@@ -217,7 +219,7 @@ class EraserTipRoutingTest : BaseTest() {
     @Test
     fun `대조 - 마우스 좌클릭은 지우개 입력이 아니다`() {
         val hw = mockk<HandwritingViewModel>(relaxed = true)
-        host(hw, eraserTip = mutableStateOf(PenConfig(penType = PenType.ERASER, baseWidth = 10f)))
+        host(hw, eraserTip = mutableStateOf(PenConfig(penType = PenType.ERASER, baseWidth = Pt(10f))))
 
         eraserStroke(tool = MotionEvent.TOOL_TYPE_MOUSE, buttonState = MotionEvent.BUTTON_PRIMARY, source = InputDevice.SOURCE_MOUSE)
 
@@ -228,20 +230,20 @@ class EraserTipRoutingTest : BaseTest() {
     @Test
     fun `대조 - 지우개 끝은 첫 down 프레임에서 바로 지운다`() {
         val hw = mockk<HandwritingViewModel>(relaxed = true)
-        host(hw, eraserTip = mutableStateOf(PenConfig(penType = PenType.ERASER, baseWidth = 10f)))
+        host(hw, eraserTip = mutableStateOf(PenConfig(penType = PenType.ERASER, baseWidth = Pt(10f))))
 
         downThenFinish(tool = MotionEvent.TOOL_TYPE_ERASER, buttonState = 0) {
-            verify(exactly = 1) { hw.eraseStrokeElementsAt(any(), 1_270_000L, 1_270_000L, 254_000L) }
+            verify(exactly = 1) { hw.eraseStrokeElementsAt(any(), Emu(1_270_000L), Emu(1_270_000L), Emu(254_000L)) }
         }
     }
 
     @Test
     fun `대조 - 측면 버튼을 누른 스타일러스는 첫 down 프레임에서 바로 지운다`() {
         val hw = mockk<HandwritingViewModel>(relaxed = true)
-        host(hw, eraserTip = mutableStateOf(PenConfig(penType = PenType.ERASER, baseWidth = 10f)))
+        host(hw, eraserTip = mutableStateOf(PenConfig(penType = PenType.ERASER, baseWidth = Pt(10f))))
 
         downThenFinish(tool = MotionEvent.TOOL_TYPE_STYLUS, buttonState = MotionEvent.BUTTON_STYLUS_PRIMARY) {
-            verify(exactly = 1) { hw.eraseStrokeElementsAt(any(), 1_270_000L, 1_270_000L, 254_000L) }
+            verify(exactly = 1) { hw.eraseStrokeElementsAt(any(), Emu(1_270_000L), Emu(1_270_000L), Emu(254_000L)) }
         }
     }
 
@@ -250,19 +252,19 @@ class EraserTipRoutingTest : BaseTest() {
         val hw = mockk<HandwritingViewModel>(relaxed = true)
         host(
             hw,
-            eraserTip = mutableStateOf(PenConfig(penType = PenType.ERASER, baseWidth = 10f)),
-            penConfig = PenConfig(penType = PenType.ERASER, baseWidth = 10f)
+            eraserTip = mutableStateOf(PenConfig(penType = PenType.ERASER, baseWidth = Pt(10f))),
+            penConfig = PenConfig(penType = PenType.ERASER, baseWidth = Pt(10f))
         )
 
         downThenFinish(tool = MotionEvent.TOOL_TYPE_STYLUS, buttonState = 0) {
-            verify(exactly = 1) { hw.eraseStrokeElementsAt(any(), 1_270_000L, 1_270_000L, 254_000L) }
+            verify(exactly = 1) { hw.eraseStrokeElementsAt(any(), Emu(1_270_000L), Emu(1_270_000L), Emu(254_000L)) }
         }
     }
 
     @Test
     fun `획 도중 측면 버튼을 눌러도 펜 획은 지우개로 바뀌지 않는다`() {
         val hw = mockk<HandwritingViewModel>(relaxed = true)
-        host(hw, eraserTip = mutableStateOf(PenConfig(penType = PenType.ERASER, baseWidth = 10f)))
+        host(hw, eraserTip = mutableStateOf(PenConfig(penType = PenType.ERASER, baseWidth = Pt(10f))))
 
         buttonChangeStroke(downButtonState = 0, moveButtonState = MotionEvent.BUTTON_STYLUS_PRIMARY)
 
@@ -274,11 +276,11 @@ class EraserTipRoutingTest : BaseTest() {
     @Test
     fun `획 도중 측면 버튼을 떼도 지우기는 펜 획으로 바뀌지 않는다`() {
         val hw = mockk<HandwritingViewModel>(relaxed = true)
-        host(hw, eraserTip = mutableStateOf(PenConfig(penType = PenType.ERASER, baseWidth = 10f)))
+        host(hw, eraserTip = mutableStateOf(PenConfig(penType = PenType.ERASER, baseWidth = Pt(10f))))
 
         buttonChangeStroke(downButtonState = MotionEvent.BUTTON_STYLUS_PRIMARY, moveButtonState = 0)
 
-        verify(atLeast = 1) { hw.eraseStrokeElementsAt(any(), 1_270_000L, 2_540_000L, 254_000L) }
+        verify(atLeast = 1) { hw.eraseStrokeElementsAt(any(), Emu(1_270_000L), Emu(2_540_000L), Emu(254_000L)) }
         verify(exactly = 0) { hw.startLiveStroke(any(), any()) }
     }
 
@@ -287,8 +289,8 @@ class EraserTipRoutingTest : BaseTest() {
         val hw = mockk<HandwritingViewModel>(relaxed = true)
         host(
             hw,
-            eraserTip = mutableStateOf(PenConfig(penType = PenType.ERASER, baseWidth = 10f)),
-            penConfig = PenConfig(penType = PenType.ERASER, baseWidth = 10f)
+            eraserTip = mutableStateOf(PenConfig(penType = PenType.ERASER, baseWidth = Pt(10f))),
+            penConfig = PenConfig(penType = PenType.ERASER, baseWidth = Pt(10f))
         )
 
         eraserStroke(tool = MotionEvent.TOOL_TYPE_STYLUS, buttonState = 0)
@@ -296,7 +298,7 @@ class EraserTipRoutingTest : BaseTest() {
         verify(exactly = 1) { hw.endErasing() }
         // 마지막 지움 = 이동점 (100, 150) px = (1,270,000, 1,905,000) EMU.
         verifyOrder {
-            hw.eraseStrokeElementsAt(any(), 1_270_000L, 1_905_000L, 254_000L)
+            hw.eraseStrokeElementsAt(any(), Emu(1_270_000L), Emu(1_905_000L), Emu(254_000L))
             hw.endErasing()
         }
     }
@@ -304,13 +306,13 @@ class EraserTipRoutingTest : BaseTest() {
     @Test
     fun `지우개 끝으로 문질러 떼면 마지막 지움 뒤에 문지르기 끝을 한 번 알린다`() {
         val hw = mockk<HandwritingViewModel>(relaxed = true)
-        host(hw, eraserTip = mutableStateOf(PenConfig(penType = PenType.ERASER, baseWidth = 10f)))
+        host(hw, eraserTip = mutableStateOf(PenConfig(penType = PenType.ERASER, baseWidth = Pt(10f))))
 
         eraserStroke()
 
         verify(exactly = 1) { hw.endErasing() }
         verifyOrder {
-            hw.eraseStrokeElementsAt(any(), 1_270_000L, 1_905_000L, 254_000L)
+            hw.eraseStrokeElementsAt(any(), Emu(1_270_000L), Emu(1_905_000L), Emu(254_000L))
             hw.endErasing()
         }
     }
@@ -318,13 +320,13 @@ class EraserTipRoutingTest : BaseTest() {
     @Test
     fun `측면 버튼을 누른 스타일러스로 문질러 떼면 마지막 지움 뒤에 문지르기 끝을 한 번 알린다`() {
         val hw = mockk<HandwritingViewModel>(relaxed = true)
-        host(hw, eraserTip = mutableStateOf(PenConfig(penType = PenType.ERASER, baseWidth = 10f)))
+        host(hw, eraserTip = mutableStateOf(PenConfig(penType = PenType.ERASER, baseWidth = Pt(10f))))
 
         eraserStroke(tool = MotionEvent.TOOL_TYPE_STYLUS, buttonState = MotionEvent.BUTTON_STYLUS_PRIMARY)
 
         verify(exactly = 1) { hw.endErasing() }
         verifyOrder {
-            hw.eraseStrokeElementsAt(any(), 1_270_000L, 1_905_000L, 254_000L)
+            hw.eraseStrokeElementsAt(any(), Emu(1_270_000L), Emu(1_905_000L), Emu(254_000L))
             hw.endErasing()
         }
     }
@@ -332,7 +334,7 @@ class EraserTipRoutingTest : BaseTest() {
     @Test
     fun `대조 - 측면 버튼 없는 스타일러스 획은 문지르기 끝을 알리지 않는다`() {
         val hw = mockk<HandwritingViewModel>(relaxed = true)
-        host(hw, eraserTip = mutableStateOf(PenConfig(penType = PenType.ERASER, baseWidth = 10f)))
+        host(hw, eraserTip = mutableStateOf(PenConfig(penType = PenType.ERASER, baseWidth = Pt(10f))))
 
         eraserStroke(tool = MotionEvent.TOOL_TYPE_STYLUS, buttonState = 0)
 
@@ -430,7 +432,7 @@ class EraserTipRoutingTest : BaseTest() {
             id = PageId.generate(),
             pageSettings = PageSettings(
                 pageSize = PageSize.A5,
-                margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+                margins = PageMargins(top = Emu(0L), right = Emu(0L), bottom = Emu(0L), left = Emu(0L))
             ),
             overlays = emptyList(),
             flow = base.flow,

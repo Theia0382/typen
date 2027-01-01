@@ -6,11 +6,13 @@ import com.starpiece.typen.application.viewmodel.element.LassoPathState
 import com.starpiece.typen.application.viewmodel.element.LassoSelectionController
 import com.starpiece.typen.document.PageId
 import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.viewport.PointPx
 import com.starpiece.typen.core.rendering.PageLocalHit
 import com.starpiece.typen.platform.logging.android.AndroidLogger
 import com.starpiece.typen.presentation.gesture.FingerPenTouch
 import com.starpiece.typen.presentation.gesture.HitTarget
+import com.starpiece.typen.document.Emu
 
 /**
  * 올가미 — 경로를 그려 고르기와, 고른 묶음의 끌기 · 메뉴.
@@ -30,7 +32,7 @@ internal class LassoInputHandler(
     private val mapping: ScreenPageMapping,
     private val lasso: LassoSelectionController,
     private val kinds: () -> Set<LassoKind>,
-    private val touchSlop: Float,
+    private val touchSlop: Px,
     private val onLongPress: (PageId, PointEMU) -> Unit,
     private val onSelectionChanging: () -> Unit
 ) : DrawingHandler {
@@ -47,7 +49,7 @@ internal class LassoInputHandler(
      */
     private class Drawing(val owner: PageId, val first: PointEMU, var lastPos: PointPx) {
         val points = mutableListOf(first)
-        var lengthPx = 0f
+        var lengthPx = Px(0f)
     }
 
     private lateinit var drawing: Drawing
@@ -68,7 +70,7 @@ internal class LassoInputHandler(
 
     override fun release(sample: DrawingSample, verdict: FingerPenTouch.Verdict?) {
         cancel()
-        val small = verdict == FingerPenTouch.Verdict.TAP || verdict == FingerPenTouch.Verdict.DOT || drawing.lengthPx <= touchSlop
+        val small = verdict == FingerPenTouch.Verdict.TAP || verdict == FingerPenTouch.Verdict.DOT || drawing.lengthPx.value <= touchSlop.value
         if (small) {
             lasso.selectNothing()
             return

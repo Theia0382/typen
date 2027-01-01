@@ -39,7 +39,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.PageMargins
 import com.starpiece.typen.document.PageSettings
 import com.starpiece.typen.document.PageSize
@@ -50,7 +50,6 @@ import com.starpiece.typen.core.ui.theme.TypenTheme
 import com.starpiece.typen.core.ui.util.editableFocusClaim
 import com.starpiece.typen.core.ui.util.rememberEditableFocusClaimState
 import java.util.Locale
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
@@ -312,8 +311,8 @@ fun LayoutTab(
 /**
  * [PageSettings] 의 [PageSize] 를 [PageSizePreset] 으로 자동 감지.
  *
- * 일치하지 않으면 [PageSizePreset.CUSTOM] 반환. [PageSizePreset.fromDimensions] 의 `Long`
- * 오버로드를 쓴다 — `Int` 로 좁히면 [Int.MAX_VALUE] 를 넘는 손편집 치수(로드 경로에서
+ * 일치하지 않으면 [PageSizePreset.CUSTOM] 반환. [PageSizePreset.fromDimensions] 는 정수 EMU 를
+ * `Int` 로 좁히지 않고 비교한다 — 좁히면 [Int.MAX_VALUE] 를 넘는 손편집 치수(로드 경로에서
  * 도달)가 wrap 되어 카탈로그와 우연히 일치할 때 CUSTOM 이 아닌 다른 프리셋으로 오라벨될
  * 수 있다.
  */
@@ -324,8 +323,8 @@ private fun detectPageSizePreset(settings: PageSettings): PageSizePreset {
 /**
  * [PageMargins] 를 [MarginPreset] 으로 자동 감지.
  *
- * 일치하지 않으면 [MarginPreset.CUSTOM] 반환. [MarginPreset.fromMargins] 의 `Long`
- * 오버로드를 쓴다 — 좁힘 위험은 [detectPageSizePreset] 과 동형이다.
+ * 일치하지 않으면 [MarginPreset.CUSTOM] 반환. [MarginPreset.fromMargins] 도 정수 EMU 를 좁히지 않고
+ * 비교한다 — 좁힘 위험은 [detectPageSizePreset] 과 동형이다.
  *
  * `internal` 가시성 — 이 파일의 파생 판정 표시뿐 아니라, Presentation 화면 결선 계층의
  * 명시 상태 seed 산식도 동일 함수를 경유해야 한다(DRY — EMU 를 비교하는 산식이 두 곳에
@@ -366,8 +365,8 @@ internal fun detectMarginPreset(margins: PageMargins): MarginPreset {
 internal fun PageSettings.applyPagePreset(preset: PageSizePreset): PageSettings {
     if (preset == PageSizePreset.CUSTOM) return this
     val catalog = PageSize(
-        widthEmu = preset.widthEMU.toLong(),
-        heightEmu = preset.heightEMU.toLong()
+        widthEmu = preset.widthEMU,
+        heightEmu = preset.heightEMU
     )
     return withPageSize(if (pageSize.isWide) catalog.transposed() else catalog)
 }
@@ -413,10 +412,10 @@ internal fun PageSettings.withContentFloor(): PageSettings =
 
 /** [MarginPreset] 4면을 [PageMargins] 로 조립 — [applyMarginPreset] 과 예고 술어가 공유한다. */
 private fun MarginPreset.toPageMargins(): PageMargins = PageMargins(
-    left = leftEMU.toLong(),
-    top = topEMU.toLong(),
-    right = rightEMU.toLong(),
-    bottom = bottomEMU.toLong()
+    left = leftEMU,
+    top = topEMU,
+    right = rightEMU,
+    bottom = bottomEMU
 )
 
 /**
@@ -700,7 +699,7 @@ private fun MarginPresetDropdown(
 @Composable
 private fun MarginInputFields(
     currentPageSettings: PageSettings,
-    onMarginsChanged: (leftEmu: Long, topEmu: Long, rightEmu: Long, bottomEmu: Long) -> Unit,
+    onMarginsChanged: (leftEmu: Emu, topEmu: Emu, rightEmu: Emu, bottomEmu: Emu) -> Unit,
     onFocusClaimChanged: (Boolean) -> Unit
 ) {
     val margins = currentPageSettings.margins
@@ -1039,42 +1038,42 @@ private val MM_FRACTIONAL_INPUT = Regex("^[0-9]*\\.[0-9]*$")
 // ===== 유틸리티 — EMU ↔ mm 변환 + clamp (PageSettings.copy 방어) =====
 
 /**
- * [CoordinateSystem.EMU_PER_MM] 위임 — Long 산술 편의 폭 승격. 사설 재정의 아님 (SSoT 준수).
+ * [Emu.PER_MM] 위임 — Long 산술 편의 폭 승격. 사설 재정의 아님 (SSoT 준수).
  */
-private val EMU_PER_MM_LONG: Long = CoordinateSystem.EMU_PER_MM.toLong()
-private const val MIN_MARGIN_EMU: Long = 0L
+private val EMU_PER_MM_LONG: Long = Emu.PER_MM.toLong()
+private val MIN_MARGIN_EMU: Emu = Emu.ZERO
 
 /**
  * mm 필드 입력 상한 (100mm). [EMU_PER_MM_LONG] 이 컴파일 타임 상수가 아니게 되어
  * 본 선언도 `const` 를 유지할 수 없다 — 초기화식이 비-const 표현이면 `const val` 요건이 깨진다.
  */
-private val MAX_MARGIN_EMU: Long = 100L * EMU_PER_MM_LONG  // 100mm
+private val MAX_MARGIN_EMU: Emu = Emu(100L * EMU_PER_MM_LONG)  // 100mm
 
 /**
  * 용지 폭·높이 mm 필드 입력 하한 — 제품 실용 범위 100mm(editor Spec §26.4). 가장 넓은 기본
  * 여백 프리셋을 사방에 적용해도 본문 하한([MIN_CONTENT_EXTENT_EMU])이 접힘 없이 남는 최소
  * 치수다 — 이 성질은 `LayoutTabMarginClampTest` 의 부등식 가드가 `MarginPreset` 카탈로그
- * 전수로 봉인한다(카탈로그 수치를 여기 적지 않는다). 기술 봉투([CoordinateSystem.EMU_PER_PT]
+ * 전수로 봉인한다(카탈로그 수치를 여기 적지 않는다). 기술 봉투([Emu.PER_PT]
  * 이상)도 같은 파일이 봉인한다.
  */
-internal val MIN_PAGE_DIMENSION_EMU: Long = 100L * EMU_PER_MM_LONG // 3,600,000
+internal val MIN_PAGE_DIMENSION_EMU: Emu = Emu(100L * EMU_PER_MM_LONG) // 3,600,000
 
 /**
  * 용지 폭·높이 mm 필드 입력 상한 — 제품 실용 범위 1,500mm. 사용자가 지정한 라운드 넘버이며,
  * ISO 216 기준으로 B0 긴 변(1,414mm)을 품고 2A0(1,682mm)은 품지 않는 위치다. UI 입력 범위일 뿐
  * domain 이 강제하는 상한은 아니다 — 로드되는 문서의 용지는 이 값을 넘을 수 있다.
  */
-internal val MAX_PAGE_DIMENSION_EMU: Long = 1_500L * EMU_PER_MM_LONG // 54,000,000
+internal val MAX_PAGE_DIMENSION_EMU: Emu = Emu(1_500L * EMU_PER_MM_LONG) // 54,000,000
 
 /**
  * 여백 접기의 본문 하한 — 가로·세로 각각 20mm(editor Spec §26.4). [PageMargins.clampedTo]
  * 의 minContentEmu 로 주입되는 유일한 제품 수치이며, 이 값의 소유자는 이 파일 하나다.
  */
-internal val MIN_CONTENT_EXTENT_EMU: Long = 20L * EMU_PER_MM_LONG // 720,000
+internal val MIN_CONTENT_EXTENT_EMU: Emu = Emu(20L * EMU_PER_MM_LONG) // 720,000
 
-private fun emuToMm(emu: Long): Float = emu.toFloat() / EMU_PER_MM_LONG.toFloat()
+private fun emuToMm(emu: Emu): Float = emu.value.toFloat() / EMU_PER_MM_LONG.toFloat()
 
-private fun mmToEmu(mm: Float): Long = (mm * EMU_PER_MM_LONG.toFloat()).toLong()
+private fun mmToEmu(mm: Float): Emu = Emu((mm * EMU_PER_MM_LONG.toFloat()).toLong())
 
 /**
  * mm 값을 필드 표시 문자열로 포맷한다 — 소수점 표기는 [Locale.ROOT] 로 고정한다.
@@ -1100,7 +1099,7 @@ private fun formatMm(mm: Float): String {
  * `internal` 가시성은 [resolveCommittedEmu]·[clampSingleMarginEmu] 와 같은 이유(모듈
  * 단위 테스트의 직접 호출 오라클)다.
  */
-internal fun parseMmToEmu(text: String, fallbackEmu: Long): Long {
+internal fun parseMmToEmu(text: String, fallbackEmu: Emu): Emu {
     val mm = text.toFloatOrNull() ?: return fallbackEmu
     if (mm < 0f) return fallbackEmu
     return mmToEmu(mm)
@@ -1110,7 +1109,7 @@ internal fun parseMmToEmu(text: String, fallbackEmu: Long): Long {
  * 용지 폭·높이 mm 커밋 값을 [MIN_PAGE_DIMENSION_EMU]·[MAX_PAGE_DIMENSION_EMU] 범위로
  * clamp 한다 — UI 입력 상한이며, 로드 경로(손편집 `.typen`)은 강제하지 않는다.
  */
-internal fun clampPageDimensionEmu(valueEmu: Long): Long =
+internal fun clampPageDimensionEmu(valueEmu: Emu): Emu =
     valueEmu.coerceIn(MIN_PAGE_DIMENSION_EMU, MAX_PAGE_DIMENSION_EMU)
 
 /**
@@ -1126,8 +1125,8 @@ internal fun clampPageDimensionEmu(valueEmu: Long): Long =
  * @param currentEmu commit 직전 기준값 (드리프트 판정의 원점)
  * @return `|parsedEmu - currentEmu| <= 1` 이면 [currentEmu](항등 보존), 아니면 [parsedEmu]
  */
-internal fun resolveCommittedEmu(parsedEmu: Long, currentEmu: Long): Long =
-    if (abs(parsedEmu - currentEmu) <= 1L) currentEmu else parsedEmu
+internal fun resolveCommittedEmu(parsedEmu: Emu, currentEmu: Emu): Emu =
+    if ((parsedEmu - currentEmu).abs() <= Emu(1L)) currentEmu else parsedEmu
 
 /**
  * (i) 단일 면 편집용 보조 clamp — 본문 하한([MIN_CONTENT_EXTENT_EMU], 20mm)을 편집 면의
@@ -1149,8 +1148,8 @@ internal fun resolveCommittedEmu(parsedEmu: Long, currentEmu: Long): Long =
  * @param pageDimensionEmu 같은 축의 실효 치수 (EMU — 폭이면 [PageSize.widthEmu],
  *   높이면 [PageSize.heightEmu])
  */
-internal fun clampSingleMarginEmu(valueEmu: Long, oppositeEmu: Long, pageDimensionEmu: Long): Long {
-    val upperBound = minOf(MAX_MARGIN_EMU, pageDimensionEmu - oppositeEmu - MIN_CONTENT_EXTENT_EMU)
+internal fun clampSingleMarginEmu(valueEmu: Emu, oppositeEmu: Emu, pageDimensionEmu: Emu): Emu {
+    val upperBound = Emu.min(MAX_MARGIN_EMU, pageDimensionEmu - oppositeEmu - MIN_CONTENT_EXTENT_EMU)
         .coerceAtLeast(MIN_MARGIN_EMU)
     return valueEmu.coerceIn(MIN_MARGIN_EMU, upperBound)
 }

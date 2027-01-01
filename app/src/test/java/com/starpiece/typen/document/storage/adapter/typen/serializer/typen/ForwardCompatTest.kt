@@ -1,5 +1,6 @@
 package com.starpiece.typen.document.storage.adapter.typen.serializer.typen
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.model.TypenFormatVersion
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
@@ -471,7 +472,7 @@ class ForwardCompatTest : BaseTest() {
  // 같은 pageSettings 를 공유해야 하는 컨테이너 경로(I-EP2)에서 키가 새는 회귀는 잡지
  // 못한다 — 본 절이 그 경로를 ZIP 컨테이너 단위로 봉인한다.
 
- private val wideA4 = PageSize(widthEmu = 10_692_000L, heightEmu = 7_560_000L)
+ private val wideA4 = PageSize(widthEmu = Emu(10_692_000L), heightEmu = Emu(7_560_000L))
 
  /** 단순 Paragraph 생성 — RunId 1 + 명시 text. invariant I-PA2 자연 만족. */
  private fun paragraphOf(paraId: String, text: String): Paragraph =
@@ -638,7 +639,7 @@ class ForwardCompatTest : BaseTest() {
 
  @Test
  fun `정사각 page 문서는 serialize deserialize 후 동일하고 orientation 키가 없다`() {
- val squarePageSize = PageSize(widthEmu = 7_200_000L, heightEmu = 7_200_000L)
+ val squarePageSize = PageSize(widthEmu = Emu(7_200_000L), heightEmu = Emu(7_200_000L))
  val squareSettings = PageSettings(pageSize = squarePageSize, margins = PageMargins.DEFAULT_40MM)
  val perm = PermanentPage(
  id = PageId("perm-t38"),
@@ -678,8 +679,8 @@ class ForwardCompatTest : BaseTest() {
   */
  @Test
  fun `범위 밖 치수와 본문 20mm 미만 page 는 컨테이너 왕복에서 무보정으로 실치수 그대로 로드된다`() {
- val belowFloorSize = PageSize(widthEmu = 1_080_000L, heightEmu = 1_080_000L)
- val belowFloorMargins = PageMargins(left = 216_000L, top = 216_000L, right = 216_000L, bottom = 216_000L)
+ val belowFloorSize = PageSize(widthEmu = Emu(1_080_000L), heightEmu = Emu(1_080_000L))
+ val belowFloorMargins = PageMargins(left = Emu(216_000L), top = Emu(216_000L), right = Emu(216_000L), bottom = Emu(216_000L))
  val belowFloorPage = PermanentPage(
  id = PageId("perm-t20a"),
  pageSettings = PageSettings(pageSize = belowFloorSize, margins = belowFloorMargins),
@@ -705,7 +706,7 @@ class ForwardCompatTest : BaseTest() {
  .that(belowFloorRestored.pageSettings.margins)
  .isEqualTo(belowFloorMargins)
 
- val outOfRangeSize = PageSize(widthEmu = 150_000_000L, heightEmu = 150_000_000L)
+ val outOfRangeSize = PageSize(widthEmu = Emu(150_000_000L), heightEmu = Emu(150_000_000L))
  val outOfRangePage = PermanentPage(
  id = PageId("perm-t20b"),
  pageSettings = PageSettings(pageSize = outOfRangeSize, margins = PageMargins.DEFAULT_40MM),

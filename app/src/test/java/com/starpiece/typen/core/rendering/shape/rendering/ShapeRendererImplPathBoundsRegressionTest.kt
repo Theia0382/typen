@@ -1,5 +1,6 @@
 package com.starpiece.typen.core.rendering.shape.rendering
 
+import com.starpiece.typen.document.Emu
 import android.graphics.Canvas
 import android.graphics.Path
 import android.graphics.RectF
@@ -79,7 +80,7 @@ class ShapeRendererImplPathBoundsRegressionTest : BaseTest() {
 
     /**
      * EMU 길이를 픽셀로 변환하는 독립 기대값 산식.
-     * 1 inch = 914_400 EMU, pixel = EMU / EMU_PER_INCH * dpi. production 의 합성 key/서명 산식과 무관한
+     * 1 inch = 914_400 EMU, pixel = EMU / Emu.PER_INCH * dpi. production 의 합성 key/서명 산식과 무관한
      * 좌표계 변환만 사용한다(replica 아님).
      */
     private fun emuToPixelExpected(emu: Long): Float = emu.toFloat() / 914_400f * dpi
@@ -189,9 +190,9 @@ class ShapeRendererImplPathBoundsRegressionTest : BaseTest() {
         renderer.render(
             canvas,
             polygonShape(id, listOf(
-                PointEMU(0, 0),
-                PointEMU(914_400, 0),
-                PointEMU(457_200, 914_400)
+                PointEMU(Emu(0), Emu(0)),
+                PointEMU(Emu(914_400), Emu(0)),
+                PointEMU(Emu(457_200), Emu(914_400))
             )),
             mediaContext
         )
@@ -200,10 +201,10 @@ class ShapeRendererImplPathBoundsRegressionTest : BaseTest() {
         renderer.render(
             canvas,
             polygonShape(id, listOf(
-                PointEMU(0, 0),
-                PointEMU(1_828_800, 0),
-                PointEMU(1_828_800, 1_828_800),
-                PointEMU(0, 1_828_800)
+                PointEMU(Emu(0), Emu(0)),
+                PointEMU(Emu(1_828_800), Emu(0)),
+                PointEMU(Emu(1_828_800), Emu(1_828_800)),
+                PointEMU(Emu(0), Emu(1_828_800))
             )),
             mediaContext
         )
@@ -232,7 +233,7 @@ class ShapeRendererImplPathBoundsRegressionTest : BaseTest() {
         val base = rectShape(id, 0, 0, 914_400, 914_400, transform = ElementTransform.IDENTITY)
         val moved = rectShape(
             id, 0, 0, 914_400, 914_400,
-            transform = ElementTransform(offsetX = 500_000L, offsetY = 300_000L)
+            transform = ElementTransform(offsetX = Emu(500_000L), offsetY = Emu(300_000L))
         )
         val rotated = rectShape(
             id, 0, 0, 914_400, 914_400,
