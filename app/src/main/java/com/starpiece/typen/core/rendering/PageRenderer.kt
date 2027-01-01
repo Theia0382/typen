@@ -24,7 +24,7 @@ import com.starpiece.typen.document.model.Page
  *
  * - 매체 (Editor / Thumbnail / PDF) 별 setup / teardown — [RenderingPipeline] 책임
  * - Page 가시성 산출 — ViewModel / Compose scroll state 책임
- * - 좌표 변환 (EMU ↔ pixel) — [com.starpiece.typen.document.model.domain.geometry.CoordinateSystem] 책임
+ * - 좌표 변환 (EMU ↔ pixel) — 길이 값 타입([com.starpiece.typen.document.Emu] · [com.starpiece.typen.document.Px] · [com.starpiece.typen.document.Pt])의 환산 멤버 책임
  * - Sub-renderer 의 paragraph / element 렌더링 — [TextRenderer] / [StrokeRenderer] /
  *   [ShapeRenderer] / [ImageRenderer] / [BackgroundRenderer] 책임
  *

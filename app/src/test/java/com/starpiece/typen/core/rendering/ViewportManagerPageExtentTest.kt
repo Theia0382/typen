@@ -1,7 +1,7 @@
 package com.starpiece.typen.core.rendering
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.DocumentId
@@ -44,7 +44,7 @@ class ViewportManagerPageExtentTest : BaseTest() {
 
     private lateinit var viewportManager: ViewportManagerImpl
 
-    private val dpi = CoordinateSystem.DEFAULT_DPI // 160f
+    private val dpi = Px.DEFAULT_DPI // 160f
 
     @Before
     fun setup() {
@@ -106,7 +106,7 @@ class ViewportManagerPageExtentTest : BaseTest() {
      * inverse 가 같은 실효 치수 기준 위에 있음을 봉인한다.
      *
      * 손 산출: page2 band 진입 시 localPixelY = 2500 − (1870.8661 + 페이지 사이 간격 9.448819) = 619.6850,
-     * rawEmuY = 619.6850 × 5,715 = 3,541,500(= 3,595,500 − 간격 54,000) → 버림 3,541,500 (CoordinateSystem.pixelToEMU
+     * rawEmuY = 619.6850 × 5,715 = 3,541,500(= 3,595,500 − 간격 54,000) → 버림 3,541,500 (Px.toEmu
      * 는 toLong 버림). page2 는 문서 최대 폭 page 라 원점 X 가 0 이므로
      * rawEmuX = 1800 × 5,715 = 10,287,000(정확) — page2 폭(10,692,000) 안이라 미clamp.
      * 같은 X 를 page1 대역(폭 7,560,000)에 넣으면 page1 원점 X((1870.8661 − 1322.8346) / 2 =

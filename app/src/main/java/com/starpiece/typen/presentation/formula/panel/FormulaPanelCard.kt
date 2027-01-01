@@ -68,7 +68,8 @@ import com.starpiece.typen.document.FormulaDiagnostic
 import com.starpiece.typen.document.FormulaDisplay
 import com.starpiece.typen.document.FormulaFailureKind
 import com.starpiece.typen.document.FormulaLayout
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Emu
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.core.rendering.FormulaRenderer
 import com.starpiece.typen.core.rendering.RenderMediaContext
 import com.starpiece.typen.core.rendering.RenderTarget
@@ -319,19 +320,19 @@ internal class DiagnosticHighlight(
 /** 미리보기 그림의 px 크기. */
 internal data class PreviewSize(val widthPx: Float, val ascentPx: Float, val descentPx: Float)
 
-/** [layout] 의 EMU 크기를 미리보기 [dpi] 의 px 로 — 환산은 [CoordinateSystem.emuToPixel] 하나. */
+/** [layout] 의 EMU 크기를 미리보기 [dpi] 의 px 로 — 환산은 [Emu.toPx] 하나. */
 internal fun previewSize(layout: FormulaLayout, dpi: Float) = PreviewSize(
-    widthPx = CoordinateSystem.emuToPixel(layout.advance, dpi),
-    ascentPx = CoordinateSystem.emuToPixel(layout.ascent, dpi),
-    descentPx = CoordinateSystem.emuToPixel(layout.descent, dpi),
+    widthPx = Emu(layout.advance).toPx(dpi).value,
+    ascentPx = Emu(layout.ascent).toPx(dpi).value,
+    descentPx = Emu(layout.descent).toPx(dpi).value,
 )
 
 /**
  * 미리보기 dpi — 화면 래스터 dpi([com.starpiece.typen.viewport.ScreenDensity.dpi])의 [FormulaPanelMetrics.PREVIEW_SCALE] 배. 문서 배율과 무관하고,
- * 좌표 환산이 받는 dpi 상한([CoordinateSystem.MAX_DPI])을 넘지 않는다.
+ * 좌표 환산이 받는 dpi 상한([Px.MAX_DPI])을 넘지 않는다.
  */
 internal fun previewDpi(density: Float): Float =
-    (ScreenDensity(density).dpi * FormulaPanelMetrics.PREVIEW_SCALE).coerceAtMost(CoordinateSystem.MAX_DPI)
+    (ScreenDensity(density).dpi * FormulaPanelMetrics.PREVIEW_SCALE).coerceAtMost(Px.MAX_DPI)
 
 /** 실패 종류의 표시 문구 — 소스 탓이 아닌 실패는 그렇게 알린다. */
 internal fun failureLabel(kind: FormulaFailureKind): String = when (kind) {

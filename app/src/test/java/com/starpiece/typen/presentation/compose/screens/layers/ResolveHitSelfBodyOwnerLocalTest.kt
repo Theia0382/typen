@@ -17,7 +17,7 @@ import com.starpiece.typen.document.PageSettings
 import com.starpiece.typen.document.PageSize
 import com.starpiece.typen.document.model.PermanentPage
 import com.starpiece.typen.document.model.ShapeElement
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.layout.domain.LayoutEngineImpl
 import com.starpiece.typen.viewport.PageFlowAxis
 import com.starpiece.typen.document.LayoutCacheConfig
@@ -68,7 +68,7 @@ import com.starpiece.typen.platform.logging.api.NoOpLogger
  * # fixture
  *
  * 두 [PermanentPage] P1(owner, pageTop 0)·P2(band) — 폭 10,000,000 EMU, 높이 5,715,000 EMU(=
- * dpi 160 에서 정확히 1000 px, [CoordinateSystem.pixelToEMU] 가 EMU/px = 5715 정수라 down px 값과
+ * dpi 160 에서 정확히 1000 px, [Px.toEmu] 가 EMU/px = 5715 정수라 down px 값과
  * EMU 기대값이 반올림 오차 없이 대응한다). margins 0, IDENTITY transform, origin (0,0) — content
  * pixel == content 좌표. element 는 전부 P1 overlays 에만 둔다.
  *
@@ -98,7 +98,7 @@ class ResolveHitSelfBodyOwnerLocalTest : BaseTest() {
     private lateinit var viewportManager: ViewportManagerImpl
     private lateinit var layoutEngine: LayoutEngineImpl
 
-    private val dpi = CoordinateSystem.DEFAULT_DPI
+    private val dpi = Px.DEFAULT_DPI
 
     @Before
     fun setUp() {

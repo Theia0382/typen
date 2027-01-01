@@ -39,7 +39,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.PageMargins
 import com.starpiece.typen.document.PageSettings
 import com.starpiece.typen.document.PageSize
@@ -1039,9 +1039,9 @@ private val MM_FRACTIONAL_INPUT = Regex("^[0-9]*\\.[0-9]*$")
 // ===== 유틸리티 — EMU ↔ mm 변환 + clamp (PageSettings.copy 방어) =====
 
 /**
- * [CoordinateSystem.EMU_PER_MM] 위임 — Long 산술 편의 폭 승격. 사설 재정의 아님 (SSoT 준수).
+ * [Emu.PER_MM] 위임 — Long 산술 편의 폭 승격. 사설 재정의 아님 (SSoT 준수).
  */
-private val EMU_PER_MM_LONG: Long = CoordinateSystem.EMU_PER_MM.toLong()
+private val EMU_PER_MM_LONG: Long = Emu.PER_MM.toLong()
 private const val MIN_MARGIN_EMU: Long = 0L
 
 /**
@@ -1054,7 +1054,7 @@ private val MAX_MARGIN_EMU: Long = 100L * EMU_PER_MM_LONG  // 100mm
  * 용지 폭·높이 mm 필드 입력 하한 — 제품 실용 범위 100mm(editor Spec §26.4). 가장 넓은 기본
  * 여백 프리셋을 사방에 적용해도 본문 하한([MIN_CONTENT_EXTENT_EMU])이 접힘 없이 남는 최소
  * 치수다 — 이 성질은 `LayoutTabMarginClampTest` 의 부등식 가드가 `MarginPreset` 카탈로그
- * 전수로 봉인한다(카탈로그 수치를 여기 적지 않는다). 기술 봉투([CoordinateSystem.EMU_PER_PT]
+ * 전수로 봉인한다(카탈로그 수치를 여기 적지 않는다). 기술 봉투([Emu.PER_PT]
  * 이상)도 같은 파일이 봉인한다.
  */
 internal val MIN_PAGE_DIMENSION_EMU: Long = 100L * EMU_PER_MM_LONG // 3,600,000

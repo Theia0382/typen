@@ -13,7 +13,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.IntSize
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.DocumentId
 import com.starpiece.typen.document.PageId
@@ -196,12 +196,12 @@ class NodeExtentBudgetFitFloorGuardTest : BaseTest() {
         val transformN1 = probeViewportManager.computeInitialTransform(
             documentN1,
             probeViewportSize,
-            CoordinateSystem.DEFAULT_DPI
+            Px.DEFAULT_DPI
         )
         val transformN10 = probeViewportManager.computeInitialTransform(
             documentN10,
             probeViewportSize,
-            CoordinateSystem.DEFAULT_DPI
+            Px.DEFAULT_DPI
         )
         assertWithMessage(
             "전제 — N=1 과 N=10 의 초기 (scale, offsetY) 가 다르다(scale=${transformN1.scale}/" +

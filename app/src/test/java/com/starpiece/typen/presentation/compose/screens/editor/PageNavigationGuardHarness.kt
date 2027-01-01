@@ -139,7 +139,7 @@ internal object PageNavigationGuardHarness {
     const val DPI: Float = 160f
 
     /**
-     * 1 px = 914_400/160 EMU (dpi=160) — [com.starpiece.typen.document.model.domain.geometry.CoordinateSystem]
+     * 1 px = 914_400/160 EMU (dpi=160) — [com.starpiece.typen.document.Emu.toPx]
      * 환산과 동형. `internal` 로 노출해 [CaretFollowScrollGuardTest]/[CaretFollowLatchGuardTest]
      * 의 px 변환 헬퍼가 값을 복제하지 않고 이 상수를 직접 참조하게 한다(단일 권위).
      *

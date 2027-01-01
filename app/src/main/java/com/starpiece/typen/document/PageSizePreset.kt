@@ -8,10 +8,10 @@ package com.starpiece.typen.document
  *
  * # EMU 변환 공식
  *
- * EMU 변환의 단일 진실 공급원 (SSoT) 은 [com.starpiece.typen.document.model.domain.geometry.CoordinateSystem]:
- * - `1 inch = CoordinateSystem.EMU_PER_INCH = 914,400 EMU`
- * - `1 cm   = CoordinateSystem.EMU_PER_CM   = 360,000 EMU`
- * - `1 mm   = CoordinateSystem.EMU_PER_CM / 10 = 36,000 EMU`
+ * EMU 변환의 단일 진실 공급원 (SSoT) 은 [Emu] 의 상수다:
+ * - `1 inch = Emu.PER_INCH = 914,400 EMU`
+ * - `1 cm   = Emu.PER_CM   = 360,000 EMU`
+ * - `1 mm   = Emu.PER_CM / 10 = 36,000 EMU`
  *
  * 본 enum 의 EMU 값은 위 SSoT 로부터 수동 산출된 정확값입니다 (compile-time const 제약상 직접 참조 불가).
  *
@@ -61,7 +61,7 @@ package com.starpiece.typen.document
  * @property heightMM 높이 (mm, UI 표시용)
  *
  * @see com.starpiece.typen.document.PageSettings
- * @see com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+ * @see Emu
  */
 enum class PageSizePreset(
     val displayName: String,

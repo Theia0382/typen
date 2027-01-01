@@ -3,7 +3,7 @@ package com.starpiece.typen.core.rendering.handwriting.rendering
 import android.graphics.Paint
 import android.graphics.Path
 import com.starpiece.typen.document.StrokePointSource
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Pt
 import com.starpiece.typen.document.PenType
 import com.starpiece.typen.core.rendering.StrokePathGenerator
 
@@ -25,7 +25,7 @@ import com.starpiece.typen.core.rendering.StrokePathGenerator
  * 2. **configureLivePaint** — [Paint] 설정 (in-place — caller 의 reusablePaint 활용 정합).
  *    PenType 별 Paint 설정:
  *    - PEN / HIGHLIGHTER → STROKE + ROUND cap + ROUND join + [com.starpiece.typen.document.BrushProfile.calculateWidth]
- *      (uniform width — pressure=0f) → [CoordinateSystem.pointToPixel]
+ *      (uniform width — pressure=0f) → [Pt.toPx]
  *    - PRESSURE_PEN → FILL (variable-width outline path 안 self-contained width — Stroke.strokeWidth 활용 0)
  *    - ERASER → false return (caller 의 ERASER 분기 = drawCircle cursor 영역 — Paint 설정 0)
  *    - alpha = profile.alpha (BrushProfile SSoT)
@@ -52,7 +52,7 @@ import com.starpiece.typen.core.rendering.StrokePathGenerator
  * | Path 산출 | [buildPath] | [buildPath] | 동등 |
  * | Paint Style | [configureLivePaint] | [configureLivePaint] | 동등 |
  * | strokeCap/Join | ROUND/ROUND | ROUND/ROUND | 동등 |
- * | strokeWidth | calculateWidth(pressure=0f) → pointToPixel | 동일 | 동등 |
+ * | strokeWidth | calculateWidth(pressure=0f) → Pt.toPx | 동일 | 동등 |
  * | color | element.color (ERASER 시 caller 가 별도 처리) | 동일 | 동등 |
  * | alpha | profile.alpha | profile.alpha | 동등 |
  *
@@ -121,9 +121,9 @@ object BrushPathBuilder {
      *
      * | PenType | Style | Cap/Join | Width | Color | Alpha |
      * |---------|-------|----------|-------|-------|-------|
-     * | PEN | STROKE | ROUND/ROUND | calculateWidth(pressure=0f) → pointToPixel | color | profile.alpha (255) |
+     * | PEN | STROKE | ROUND/ROUND | calculateWidth(pressure=0f) → Pt.toPx | color | profile.alpha (255) |
      * | PRESSURE_PEN | FILL | (불필요 — outline path FILL) | (path 안 인코딩) | color | profile.alpha (255) |
-     * | HIGHLIGHTER | STROKE | ROUND/ROUND | calculateWidth(pressure=0f) × 3.0x widthMultiplier → pointToPixel | color | profile.alpha (128) |
+     * | HIGHLIGHTER | STROKE | ROUND/ROUND | calculateWidth(pressure=0f) × 3.0x widthMultiplier → Pt.toPx | color | profile.alpha (128) |
      * | ERASER | (caller 가 drawCircle cursor 처리 — false return) | — | — | — | — |
      *
      * # alpha SSoT
@@ -173,7 +173,7 @@ object BrushPathBuilder {
                 baseWidth = baseWidth,
                 pressure = 0f
             )
-            paint.strokeWidth = CoordinateSystem.pointToPixel(effectiveWidth, dpi)
+            paint.strokeWidth = Pt(effectiveWidth).toPx(dpi).value
             paint.strokeCap = Paint.Cap.ROUND
             paint.strokeJoin = Paint.Join.ROUND
             paint.alpha = profile.alpha

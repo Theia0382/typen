@@ -12,7 +12,7 @@ import com.starpiece.typen.document.FormulaItem
 import com.starpiece.typen.document.FormulaLayout
 import com.starpiece.typen.document.FormulaPaint
 import com.starpiece.typen.document.FormulaStroke
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.core.rendering.FormulaRenderer
 import com.starpiece.typen.core.rendering.RenderMediaContext
 import com.starpiece.typen.core.rendering.util.LinePaintConfigurator
@@ -29,7 +29,7 @@ import com.starpiece.typen.typography.PaintPoolRole
  * - 그룹: 변환을 `concat`(선형 부분은 그대로, 평행 이동만 EMU → px), clip 이면 그 경로로 `clipPath`.
  * - 칠: [FormulaPaint.RunColor] 는 인자 글자 색, [FormulaPaint.Solid] 는 그 색(ADR-0284).
  *
- * EMU → px 는 [CoordinateSystem.emuToPixel] 만 쓴다. 상태가 없다 — `Paint` · 경로는 호출마다 만든다.
+ * EMU → px 는 [Emu.toPx] 만 쓴다. 상태가 없다 — `Paint` · 경로는 호출마다 만든다.
  */
 class FormulaRendererImpl(private val fonts: FormulaGlyphFonts) : FormulaRenderer {
 
@@ -52,7 +52,7 @@ class FormulaRendererImpl(private val fonts: FormulaGlyphFonts) : FormulaRendere
     private inner class Pass(val canvas: Canvas, val runColor: Int, val dpi: Float) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
 
-        fun px(emu: Long): Float = CoordinateSystem.emuToPixel(emu, dpi)
+        fun px(emu: Long): Float = Emu(emu).toPx(dpi).value
 
         fun color(p: FormulaPaint): Int = when (p) {
             FormulaPaint.RunColor -> runColor
@@ -166,7 +166,7 @@ class FormulaRendererImpl(private val fonts: FormulaGlyphFonts) : FormulaRendere
          */
         fun dashIntervals(dash: List<Long>, dpi: Float): FloatArray? {
             if (dash.isEmpty()) return null
-            val once = FloatArray(dash.size) { CoordinateSystem.emuToPixel(dash[it], dpi) }
+            val once = FloatArray(dash.size) { Emu(dash[it]).toPx(dpi).value }
             return if (once.size % 2 == 0) once else once + once
         }
     }

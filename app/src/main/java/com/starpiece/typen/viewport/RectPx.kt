@@ -1,6 +1,6 @@
 package com.starpiece.typen.viewport
 
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.RectEMU
 
 /**
@@ -49,7 +49,7 @@ data class RectPx(
 
         /**
          * page-local EMU 사각형을 content px 사각형으로 놓는다 — 네 변을 각각 [PointPx.fromPageLocal] 와 같은
-         * 순서(변마다 [CoordinateSystem.emuToPixel] 한 번 뒤 원점 성분 덧셈 한 번)로 환산한다.
+         * 순서(변마다 [Emu.toPx] 한 번 뒤 원점 성분 덧셈 한 번)로 환산한다.
          *
          * 정의역은 [PointPx.fromPageLocal] 와 같다 — 음수 · page 밖 변을 그대로 받는다. 변의 순서는 입력을
          * 그대로 따르며 정렬하지 않는다.
@@ -61,10 +61,10 @@ data class RectPx(
          */
         fun fromPageLocal(rect: RectEMU, pageOrigin: PointPx, dpi: Float): RectPx =
             RectPx(
-                CoordinateSystem.emuToPixel(rect.left, dpi) + pageOrigin.x,
-                CoordinateSystem.emuToPixel(rect.top, dpi) + pageOrigin.y,
-                CoordinateSystem.emuToPixel(rect.right, dpi) + pageOrigin.x,
-                CoordinateSystem.emuToPixel(rect.bottom, dpi) + pageOrigin.y
+                Emu(rect.left).toPx(dpi).value + pageOrigin.x,
+                Emu(rect.top).toPx(dpi).value + pageOrigin.y,
+                Emu(rect.right).toPx(dpi).value + pageOrigin.x,
+                Emu(rect.bottom).toPx(dpi).value + pageOrigin.y
             )
 
     }

@@ -39,7 +39,8 @@ import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.handwriting.model.PenConfig
 import com.starpiece.typen.document.PenType
 import com.starpiece.typen.document.StrokePoint
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Emu
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.ElementTransform
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.RectEMU
@@ -79,7 +80,7 @@ import com.starpiece.typen.document.model.domain.testing.TestBodies
  *   직접 구동한다. 테스트가 translate 를 스스로 계산해 넣지 않고, code-under-test 가 주입한 translate
  *   값을 캡처해 검증한다.
  * - **독립 리터럴**: owner=두 번째 page(page-index 1) fixture 의 원점 기대값을 fixture 의 알려진 문서 최대
- *   폭(A4)·첫 page 높이(A4)로부터 [CoordinateSystem.emuToPixel] 로 직접 산출하고 페이지 사이 간격(54,000 / 5,715 =
+ *   폭(A4)·첫 page 높이(A4)로부터 [Emu.toPx] 로 직접 산출하고 페이지 사이 간격(54,000 / 5,715 =
  *   9.448819 px)을 더한 concrete 값
  *   ([ownerP2OriginPx])으로 고정한다. 누적 산출점([ViewportManagerImpl.pageOriginContentPx])을
  *   호출해 기대값을 유도하지 않는다(forward 재유도 false-green 차단).
@@ -113,15 +114,15 @@ import com.starpiece.typen.document.model.domain.testing.TestBodies
 @Config(manifest = Config.NONE)
 class ElementLayerOwnerPageTopRenderTest : BaseTest() {
 
-    private val dpi = CoordinateSystem.DEFAULT_DPI
+    private val dpi = Px.DEFAULT_DPI
 
     /**
      * owner page(P2, page-index 1)의 pageTop 독립 리터럴 = 첫 page(A4) 높이의 content pixel + 이웃한 page 사이
      * 간격 1.5mm(54,000 EMU / 5,715 = 9.448819 px). owner=P2 는 앞선 page 가 A4 단 하나이므로 pageTop = A4 높이(px) +
-     * 9.448819(= 1880.3150). 누적 loop 재유도 없이 단일 page 높이 변환([CoordinateSystem.emuToPixel])에 간격 리터럴을
+     * 9.448819(= 1880.3150). 누적 loop 재유도 없이 단일 page 높이 변환([Emu.toPx])에 간격 리터럴을
      * 더해 산출한다.
      */
-    private val ownerP2TopPx = CoordinateSystem.emuToPixel(PageSize.A4.heightEmu, dpi) + 9.448819f
+    private val ownerP2TopPx = Emu(PageSize.A4.heightEmu).toPx(dpi).value + 9.448819f
 
     /**
      * owner page(문서 두 번째 page, A5)의 원점 X 독립 리터럴 — [ownerOnPage2Doc] fixture
@@ -324,7 +325,7 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
      * clip rect 리터럴([ownerA4ClipPx]) 은 A4 실효 치수(210·297 mm)를 dpi 160 으로 독립 변환한
      * 값 — `save/translate/clipRect/drawPath/restore` **순서**는 [verifyOrder] 로, `clipRect` 가
      * **정확히 1회**만 호출됐음은 [verify] `exactly = 1` 로, 그 인자 값은 [slot] 캡처 뒤 4 필드를
-     * [assertThat] `isWithin(0.001f)` 로 독립 대조한다 — `RectF` 는 `emuToPixel` 의 float 곱셈이라
+     * [assertThat] `isWithin(0.001f)` 로 독립 대조한다 — `RectF` 는 `Emu.toPx` 의 float 곱셈이라
      * 마지막 ULP 가 리터럴과 어긋날 수 있어 정확 등호(`isEqualTo`)를 쓰지 않는다.
      */
     @Test

@@ -1,7 +1,7 @@
 package com.starpiece.typen.core.rendering
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.document.model.Document
@@ -85,7 +85,7 @@ class PageRectClampTest : BaseTest() {
             document = document,
             screenX = -50f,
             screenY = 500f,
-            dpi = CoordinateSystem.DEFAULT_DPI,
+            dpi = Px.DEFAULT_DPI,
             transformStateProvider = identityState,
             transformOriginScreenXProvider = zeroPivot,
             transformOriginScreenYProvider = zeroPivot

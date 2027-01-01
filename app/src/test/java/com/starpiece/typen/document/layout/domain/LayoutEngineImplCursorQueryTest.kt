@@ -62,7 +62,7 @@ import com.starpiece.typen.platform.logging.api.NoOpLogger
  * `MockSingleLineBreaker` 가 paragraph 의 첫 Run 만 단일 segment 로 표현 (start=0,
  * end=text.length, widthEMU = textLength * 1_000). 본 테스트는 line 시작 / 끝 위치 (charOffsetInLine
  * == 0 또는 == segment.length) 에서 caret 검증 — 부분 폭 산출 (`textMeasurement.measureTextWidth →
- * pixelToEMU` 변환) 의 Mock 비일관성 회피. 실제 글자 폭의 측정은 `typography` 의 테스트가 본다.
+ * Px.toEmu` 변환) 의 Mock 비일관성 회피. 실제 글자 폭의 측정은 `typography` 의 테스트가 본다.
  */
 class LayoutEngineImplCursorQueryTest {
 

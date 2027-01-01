@@ -1,7 +1,7 @@
 package com.starpiece.typen.viewport
 import kotlin.math.ceil
 
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Px
 
 /**
  * Zoom/Pan Transform State (Immutable)
@@ -23,7 +23,7 @@ import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
  *     v
  * Content Space (content coordinates)
  *     |
- *     | DPI conversion: pixel * (EMU_PER_INCH / dpi)
+ *     | DPI conversion: pixel * (Emu.PER_INCH / dpi)
  *     v
  * Document Space (EMU coordinates)
  * ```
@@ -98,7 +98,7 @@ data class TransformState(
          * 화면 px 로 주어진 길이를 표시 시점 배율의 page-local EMU 길이로 환산한다.
          *
          * [screenLengthToContentPx] 로 content px 길이(zoom 을 벗겨낸 길이)를 얻고, 그 값을
-         * [CoordinateSystem.pixelToEMU] 로 EMU 화한다 — 점 좌표의 역변환이 아니라 **길이**의 환산이므로
+         * [Px.toEmu] 로 EMU 화한다 — 점 좌표의 역변환이 아니라 **길이**의 환산이므로
          * viewport offset·transformOrigin 항은 개입하지 않는다. 결과 EMU 를 어떤 점에 더해 같은 배율로
          * 다시 화면에 정변환하면 정확히 [screenPx] 만큼 이동한 점이 되므로, 이 길이는 배율과 무관하게
          * 화면에서 일정하다.
@@ -111,12 +111,12 @@ data class TransformState(
          * @param dpi 화면 DPI([com.starpiece.typen.viewport.ScreenDensity.dpi]).
          * @return page-local EMU 길이(버림).
          * @throws IllegalArgumentException [scale] 이 0 이하이거나([screenLengthToContentPx]), 위임 대상
-         *   [CoordinateSystem.pixelToEMU] 가 거부하는 입력일 때 — [screenPx] 가 NaN·Infinite 이거나
+         *   [Px.toEmu] 가 거부하는 입력일 때 — [screenPx] 가 NaN·Infinite 이거나
          *   [dpi] 가 유효 범위 밖이면 그 안의 검증이 던진다(호출부가 화면 Density·표시 배율에서
          *   유도한 유한값·양의 DPI 를 넘기면 발화하지 않는다).
          */
         fun screenLengthToPageLocalEmu(screenPx: Float, scale: Float, dpi: Float): Long =
-            CoordinateSystem.pixelToEMU(screenLengthToContentPx(screenPx, scale), dpi)
+            Px(screenLengthToContentPx(screenPx, scale)).toEmu(dpi).value
 
         /**
          * Minimum allowed scale (25% zoom)

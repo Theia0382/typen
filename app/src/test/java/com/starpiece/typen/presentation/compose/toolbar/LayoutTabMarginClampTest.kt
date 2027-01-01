@@ -2,7 +2,7 @@ package com.starpiece.typen.presentation.compose.toolbar
 
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.PageMargins
 import com.starpiece.typen.document.PageSettings
 import com.starpiece.typen.document.PageSize
@@ -312,17 +312,17 @@ class LayoutTabMarginClampTest {
     }
 
     /**
-     * 용지 치수 하한 상수는 제품 실용 범위(100mm) 값이지만, PDF 1pt([CoordinateSystem.EMU_PER_PT]) 이상이어야
+     * 용지 치수 하한 상수는 제품 실용 범위(100mm) 값이지만, PDF 1pt([Emu.PER_PT]) 이상이어야
      * 한다는 기술 하한은 여전히 봉인 대상이다. 상한(1,500mm)은 UI 입력 범위일 뿐 좌표계 상한이 없다.
      */
     @Test
     fun `MIN_PAGE_DIMENSION_EMU stays at or above the PDF 1pt floor`() {
         assertWithMessage(
-            "MIN_PAGE_DIMENSION_EMU(${MIN_PAGE_DIMENSION_EMU})가 EMU_PER_PT" +
-                "(${CoordinateSystem.EMU_PER_PT}) 이상이어야 한다(PDF 1pt 하한 이상)"
+            "MIN_PAGE_DIMENSION_EMU(${MIN_PAGE_DIMENSION_EMU})가 Emu.PER_PT" +
+                "(${Emu.PER_PT}) 이상이어야 한다(PDF 1pt 하한 이상)"
         )
             .that(MIN_PAGE_DIMENSION_EMU)
-            .isAtLeast(CoordinateSystem.EMU_PER_PT.toLong())
+            .isAtLeast(Emu.PER_PT.toLong())
     }
 
     // ===== T13 (Stage 23 동반) — MIN_CONTENT_EXTENT_EMU 정합 =====

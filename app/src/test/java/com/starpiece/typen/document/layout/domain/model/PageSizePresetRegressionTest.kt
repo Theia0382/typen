@@ -15,8 +15,8 @@ import org.junit.Test
  * - **PSP-4**: 보정 전 EMU 호환성 (CUSTOM fallback)
  *
  * 보정 근거:
- * - 1 mm = 36,000 EMU (CoordinateSystem.EMU_PER_CM / 10)
- * - 1 inch = 914,400 EMU (CoordinateSystem.EMU_PER_INCH)
+ * - 1 mm = 36,000 EMU (com.starpiece.typen.document.Emu.PER_CM / 10)
+ * - 1 inch = 914,400 EMU (com.starpiece.typen.document.Emu.PER_INCH)
  *
  * | Preset  | 정확값 EMU                 | 산출 |
  * |---------|----------------------------|------|

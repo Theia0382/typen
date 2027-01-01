@@ -6,7 +6,7 @@ import android.graphics.Color
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.model.ShapeElement
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.FillType
 import com.starpiece.typen.document.LineDash
@@ -37,7 +37,7 @@ import com.starpiece.typen.document.model.domain.body.MemoryBodyStore
  *
  * DPI 설정:
  * - 테스트 DPI: 160.0f (mdpi, 1dp = 1px)
- * - EMU -> Pixel 변환: CoordinateSystem.emuToPixel() 사용
+ * - EMU -> Pixel 변환: Emu.toPx() 사용
  *
  * 제약 사항:
  * - 안티앨리어싱으로 인한 경계 픽셀 불확정성 → 도형 중심부 검사
@@ -61,9 +61,9 @@ class ShapeRenderingTest {
          * EMU -> Pixel 변환 유틸리티
          *
          * EMU 좌표를 테스트 DPI 기준 pixel로 변환합니다.
-         * CoordinateSystem.emuToPixel()과 동일한 결과를 반환합니다.
+         * Emu.toPx()과 동일한 결과를 반환합니다.
          */
-        private fun emuToPx(emu: Long): Float = CoordinateSystem.emuToPixel(emu, TEST_DPI)
+        private fun emuToPx(emu: Long): Float = Emu(emu).toPx(TEST_DPI).value
     }
 
     private lateinit var bitmap: Bitmap

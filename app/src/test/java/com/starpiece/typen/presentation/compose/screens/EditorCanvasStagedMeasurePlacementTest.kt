@@ -15,7 +15,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.Dp
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.DocumentId
 import com.starpiece.typen.document.PageId
@@ -105,7 +105,7 @@ class EditorCanvasStagedMeasurePlacementTest : BaseTest() {
         viewportWidth: Int,
         viewportHeight: Int
     ): PageMarginsPx {
-        val dpi = CoordinateSystem.DEFAULT_DPI
+        val dpi = Px.DEFAULT_DPI
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val contentWidthPx = viewportManager.computeCumulativeContentWidthPx(document, dpi)
         val firstPageHeightPx = viewportManager.computeFitBoxPx(document, dpi).second
@@ -310,7 +310,7 @@ class EditorCanvasStagedMeasurePlacementTest : BaseTest() {
         val entry = viewportManager.computeInitialTransform(
             document = loadedDocument,
             viewportSize = androidx.compose.ui.unit.IntSize(fullW, fullH),
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
         println("=== staged 봉인 — seq4 document async swap ===")
         println("loaded-doc 진입 transform: scale=${entry.scale} offsetX=${entry.offsetX} offsetY=${entry.offsetY}")

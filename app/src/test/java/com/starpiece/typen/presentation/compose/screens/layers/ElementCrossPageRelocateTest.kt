@@ -28,7 +28,8 @@ import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.domain.editor.fixtures.StubLayoutEngine
 import com.starpiece.typen.document.ImageCrop
 import com.starpiece.typen.document.ImageStyle
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Emu
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.ElementTransform
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.RectEMU
@@ -102,7 +103,7 @@ class ElementCrossPageRelocateTest : BaseTest() {
     private lateinit var documentFlow: MutableStateFlow<Document>
     private lateinit var viewportManager: ViewportManagerImpl
 
-    private val dpi = CoordinateSystem.DEFAULT_DPI
+    private val dpi = Px.DEFAULT_DPI
 
     /** A4 세로 높이(EMU) — P1 아래 변 · page-local 높이. fixture 리터럴(누적 산출점 미유도). */
     private val a4HeightEmu = PageSize.A4.heightEmu
@@ -113,10 +114,10 @@ class ElementCrossPageRelocateTest : BaseTest() {
      */
     private val p2OriginYEmu = a4HeightEmu + 54_000L
 
-    /** 종착 geometry page-local 리터럴 tolerance(EMU) — 프레임별 [CoordinateSystem.pixelToEMU] 버림 상당. */
+    /** 종착 geometry page-local 리터럴 tolerance(EMU) — 프레임별 [Px.toEmu] 버림 상당. */
     private val geomTolEmu = 24_000L
 
-    /** 크로싱 연속 tolerance(px) — pixelToEMU→emuToPixel 왕복 버림 상당(sub-px). */
+    /** 크로싱 연속 tolerance(px) — Px.toEmu→Emu.toPx 왕복 버림 상당(sub-px). */
     private val continuityTolPx = 4f
 
     @Before
@@ -148,8 +149,8 @@ class ElementCrossPageRelocateTest : BaseTest() {
         ctx.controller.select(shape.id)
 
         // down = shape 중심(owner=band=P1, 일관 seed) → 아래로 +200px drag(P2 로 크로싱).
-        val downX = CoordinateSystem.emuToPixel(1_200_000, dpi)
-        val downY = CoordinateSystem.emuToPixel(10_200_000, dpi)
+        val downX = Emu(1_200_000).toPx(dpi).value
+        val downY = Emu(10_200_000).toPx(dpi).value
         val down = PointPx(downX, downY)
         val frames = listOf(
             down,
@@ -171,7 +172,7 @@ class ElementCrossPageRelocateTest : BaseTest() {
         assertThat(ctx.controller.ephemeralOwnerPageId.value).isEqualTo(page2.id)
 
         // ① 전환 프레임에서 새 page 안 — 전환 직후 잉크(기본 2pt 돌출 12,700) top 이 P2-local 0, 가시 top
-        //   12,700 (전환 전 위치 그대로면 P2-local top = 10,200,000 + pixelToEMU(100px) − 400,000/2 − P2 원점
+        //   12,700 (전환 전 위치 그대로면 P2-local top = 10,200,000 + toEmu(100px) − 400,000/2 − P2 원점
         //   (A4 높이 + 간격 54,000) = −174,500 으로 P2 위쪽 밖). 가로는 P1·P2 폭이 같아 이동 없음(X 연속).
         assertThat(ctx.postRebaseVisibleTopEmu).isEqualTo(12_700L)
         assertThat(abs(ctx.preRebaseCenterGlobalPxX - ctx.postRebaseCenterGlobalPxX))
@@ -198,8 +199,8 @@ class ElementCrossPageRelocateTest : BaseTest() {
         val effectiveCenterY = relocated.bounds.centerY + relocated.transform.offsetY
         val effectiveTop = relocated.bounds.top + relocated.transform.offsetY
         val effectiveBottom = relocated.bounds.bottom + relocated.transform.offsetY
-        // 종착 center content-global Y = 10,200,000 + pixelToEMU(200px); P2-local = 그 값 - P2 원점(A4 높이 + 간격).
-        val expectedGlobalCenterY = 10_200_000L + CoordinateSystem.pixelToEMU(200f, dpi)
+        // 종착 center content-global Y = 10,200,000 + toEmu(200px); P2-local = 그 값 - P2 원점(A4 높이 + 간격).
+        val expectedGlobalCenterY = 10_200_000L + Px(200f).toEmu(dpi).value
         val expectedP2LocalCenterY = expectedGlobalCenterY - p2OriginYEmu
         assertThat(abs(effectiveCenterY - expectedP2LocalCenterY)).isAtMost(geomTolEmu)
         // clip 미절단 — 실제 geometry 가 P2 page 경계 안(owner 귀속과 별도 assert).
@@ -227,8 +228,8 @@ class ElementCrossPageRelocateTest : BaseTest() {
         val ctx = context(backgroundScope, document, useImage = false)
         ctx.controller.select(shape.id)
 
-        val downX = CoordinateSystem.emuToPixel(1_200_000, dpi)
-        val downY = CoordinateSystem.emuToPixel(10_200_000, dpi)
+        val downX = Emu(1_200_000).toPx(dpi).value
+        val downY = Emu(10_200_000).toPx(dpi).value
         val down = PointPx(downX, downY)
 
         val hit = ctx.resolveDown(document, down) as HitTarget.Element
@@ -265,8 +266,8 @@ class ElementCrossPageRelocateTest : BaseTest() {
         val ctx = context(backgroundScope, document, useImage = false)
         ctx.controller.select(shape.id)
 
-        val downX = CoordinateSystem.emuToPixel(1_200_000, dpi)
-        val downY = CoordinateSystem.emuToPixel(10_200_000, dpi)
+        val downX = Emu(1_200_000).toPx(dpi).value
+        val downY = Emu(10_200_000).toPx(dpi).value
         val down = PointPx(downX, downY)
         val hit = ctx.resolveDown(document, down) as HitTarget.Element
         ctx.grab(hit, document)
@@ -294,8 +295,8 @@ class ElementCrossPageRelocateTest : BaseTest() {
         val ctx = context(backgroundScope, document, useImage = false)
         ctx.controller.select(shape.id)
 
-        val downX = CoordinateSystem.emuToPixel(1_200_000, dpi)
-        val downY = CoordinateSystem.emuToPixel(p2OriginYEmu + 1_200_000, dpi)
+        val downX = Emu(1_200_000).toPx(dpi).value
+        val downY = Emu(p2OriginYEmu + 1_200_000).toPx(dpi).value
         val down = PointPx(downX, downY)
         val hit = ctx.resolveDown(document, down) as HitTarget.Element
         assertThat(hit.grabbedHandle).isNull()
@@ -321,13 +322,13 @@ class ElementCrossPageRelocateTest : BaseTest() {
         val ctx = context(backgroundScope, document, useImage = false)
         ctx.controller.select(shape.id)
 
-        val downX = CoordinateSystem.emuToPixel(1_200_000, dpi)
-        val downY = CoordinateSystem.emuToPixel(p2OriginYEmu + 1_200_000, dpi)
+        val downX = Emu(1_200_000).toPx(dpi).value
+        val downY = Emu(p2OriginYEmu + 1_200_000).toPx(dpi).value
         val down = PointPx(downX, downY)
         val hit = ctx.resolveDown(document, down) as HitTarget.Element
         ctx.grab(hit, document)
         // 문서 끝 = A4 두 장 + 간격(54,000 EMU) — 그보다 100 px 아래.
-        val belowDocument = CoordinateSystem.emuToPixel(a4HeightEmu * 2 + 54_000L, dpi) + 100f
+        val belowDocument = Emu(a4HeightEmu * 2 + 54_000L).toPx(dpi).value + 100f
         listOf(down, PointPx(downX, belowDocument)).forEach { ctx.drag(document, it) }
 
         assertThat(ctx.rebaseCount).isEqualTo(0)
@@ -348,8 +349,8 @@ class ElementCrossPageRelocateTest : BaseTest() {
         val ctx = context(backgroundScope, document, useImage = true)
         ctx.controller.select(image.id)
 
-        val downX = CoordinateSystem.emuToPixel(1_200_000, dpi)
-        val downY = CoordinateSystem.emuToPixel(10_200_000, dpi)
+        val downX = Emu(1_200_000).toPx(dpi).value
+        val downY = Emu(10_200_000).toPx(dpi).value
         val down = PointPx(downX, downY)
         val frames = listOf(
             down,
@@ -370,7 +371,7 @@ class ElementCrossPageRelocateTest : BaseTest() {
         assertThat(ctx.controller.ephemeralOwnerPageId.value).isEqualTo(page2.id)
 
         // ① 전환 프레임에서 새 page 안 — 전환 직후 가시 top 이 P2-local 0 (전환 전 위치 그대로면
-        //   P2-local top = 10,200,000 + pixelToEMU(100px) − 400,000/2 − P2 원점(A4 높이 + 간격 54,000) = −174,500 으로
+        //   P2-local top = 10,200,000 + toEmu(100px) − 400,000/2 − P2 원점(A4 높이 + 간격 54,000) = −174,500 으로
         //   P2 위쪽 밖).
         //   가로는 P1·P2 폭이 같아 이동 없음(X 연속).
         assertThat(ctx.postRebaseVisibleTopEmu).isEqualTo(0L)
@@ -396,7 +397,7 @@ class ElementCrossPageRelocateTest : BaseTest() {
         val effectiveCenterY = relocated.bounds.centerY + relocated.transform.offsetY
         val effectiveTop = relocated.bounds.top + relocated.transform.offsetY
         val effectiveBottom = relocated.bounds.bottom + relocated.transform.offsetY
-        val expectedGlobalCenterY = 10_200_000L + CoordinateSystem.pixelToEMU(200f, dpi)
+        val expectedGlobalCenterY = 10_200_000L + Px(200f).toEmu(dpi).value
         val expectedP2LocalCenterY = expectedGlobalCenterY - p2OriginYEmu
         assertThat(abs(effectiveCenterY - expectedP2LocalCenterY)).isAtMost(geomTolEmu)
         assertThat(effectiveTop).isAtLeast(0L)
@@ -432,8 +433,8 @@ class ElementCrossPageRelocateTest : BaseTest() {
         // off-center crop 판별력 — source rect 중심이 가시 중심과 실제로 다름(가드 teeth 확보).
         assertThat(abs(sourceCenterY - visibleCenter.y)).isGreaterThan(geomTolEmu)
 
-        val downX = CoordinateSystem.emuToPixel(1_200_000, dpi)
-        val downY = CoordinateSystem.emuToPixel(10_200_000, dpi)
+        val downX = Emu(1_200_000).toPx(dpi).value
+        val downY = Emu(10_200_000).toPx(dpi).value
         val down = PointPx(downX, downY)
         val frames = listOf(
             down,
@@ -454,7 +455,7 @@ class ElementCrossPageRelocateTest : BaseTest() {
         assertThat(ctx.rebaseCount).isEqualTo(1)
         assertThat(ctx.controller.ephemeralOwnerPageId.value).isEqualTo(page2.id)
         // ① 전환 프레임에서 새 page 안 — 전환 직후 가시 top 이 P2-local 0 (전환 전 위치 그대로면
-        //   P2-local top = 10,200,000 + pixelToEMU(100px) − 400,000/2 − P2 원점(A4 높이 + 간격 54,000) = −174,500 으로
+        //   P2-local top = 10,200,000 + toEmu(100px) − 400,000/2 − P2 원점(A4 높이 + 간격 54,000) = −174,500 으로
         //   P2 위쪽 밖).
         //   가로는 P1·P2 폭이 같아 이동 없음(X 연속).
         assertThat(ctx.postRebaseVisibleTopEmu).isEqualTo(0L)
@@ -542,13 +543,13 @@ class ElementCrossPageRelocateTest : BaseTest() {
         every { underTest.rebaseOwner(any(), any(), any()) } answers {
             val oldOwner = underTest.ephemeralOwnerPageId.value!!
             val oldOrigin = viewportManager.pageOriginContentPx(document, oldOwner, dpi)!!
-            ctx.preRebaseCenterGlobalPxX = CoordinateSystem.emuToPixel(effectiveCenterX(underTest), dpi) + oldOrigin.x
-            ctx.preRebaseCenterGlobalPxY = CoordinateSystem.emuToPixel(effectiveCenterY(underTest), dpi) + oldOrigin.y
+            ctx.preRebaseCenterGlobalPxX = Emu(effectiveCenterX(underTest)).toPx(dpi).value + oldOrigin.x
+            ctx.preRebaseCenterGlobalPxY = Emu(effectiveCenterY(underTest)).toPx(dpi).value + oldOrigin.y
             callOriginal()
             val newOwner = underTest.ephemeralOwnerPageId.value!!
             val newOrigin = viewportManager.pageOriginContentPx(document, newOwner, dpi)!!
-            ctx.postRebaseCenterGlobalPxX = CoordinateSystem.emuToPixel(effectiveCenterX(underTest), dpi) + newOrigin.x
-            ctx.postRebaseCenterGlobalPxY = CoordinateSystem.emuToPixel(effectiveCenterY(underTest), dpi) + newOrigin.y
+            ctx.postRebaseCenterGlobalPxX = Emu(effectiveCenterX(underTest)).toPx(dpi).value + newOrigin.x
+            ctx.postRebaseCenterGlobalPxY = Emu(effectiveCenterY(underTest)).toPx(dpi).value + newOrigin.y
             ctx.postRebaseVisibleTopEmu = underTest.selectedElement.value!!.displayBoundsEmu().top
             ctx.rebaseCount++
         }

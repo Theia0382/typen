@@ -3,7 +3,7 @@ package com.starpiece.typen.core.rendering
 import android.graphics.PointF
 import android.graphics.Rect
 import android.graphics.RectF
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.viewport.PointPx
 import com.starpiece.typen.viewport.RectPx
@@ -88,7 +88,7 @@ fun PointPx.toAndroidPointF(): PointF =
 /**
  * Domain [RectEMU] → 매체 DPI 기반 android.graphics.RectF(pixel) 변환.
  *
- * 스칼라 변환 패턴([CoordinateSystem.emuToPixel], EMU × dpi / EMU_PER_INCH) 을 4 개 경계에
+ * 스칼라 변환 패턴([Emu.toPx], EMU × dpi / Emu.PER_INCH) 을 4 개 경계에
  * 각각 적용해 조립한다 — 자기 산식은 없고 개별 스칼라 변환 위임뿐이다. `canvas.scale` 로 EMU
  * 좌표계를 그대로 쓰지 않는 이유는 Android [android.graphics.Paint] API 의 `textSize` /
  * `strokeWidth` 가 pixel 단위만 지원하기 때문이다(Renderer spec §3.3 / §8.3 정합).
@@ -103,8 +103,8 @@ fun PointPx.toAndroidPointF(): PointF =
  */
 fun RectEMU.toMediaRectF(dpi: Float): RectF =
     RectF(
-        CoordinateSystem.emuToPixel(left, dpi),
-        CoordinateSystem.emuToPixel(top, dpi),
-        CoordinateSystem.emuToPixel(right, dpi),
-        CoordinateSystem.emuToPixel(bottom, dpi)
+        Emu(left).toPx(dpi).value,
+        Emu(top).toPx(dpi).value,
+        Emu(right).toPx(dpi).value,
+        Emu(bottom).toPx(dpi).value
     )

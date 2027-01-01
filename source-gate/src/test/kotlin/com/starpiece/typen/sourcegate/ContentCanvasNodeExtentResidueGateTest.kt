@@ -19,7 +19,7 @@ import java.io.File
  *   어디에도 남지 않아야 한다(입력 레이어는 viewport 전체를 hit-test 한다).
  * - **F3** — 제거된 DEBUG 화면 크기 상한 방어 `MAX_SCREEN_DIMENSION` 과 제거된
  *   `requireValidPixelCoordinate` 선언이 `main` 에 남지 않아야 한다(px 좌표 값 검증은
- *   `pixelToEMU` 의 인라인 NaN/Infinite 검사가 맡는다).
+ *   `Px.toEmu` 의 인라인 NaN/Infinite 검사가 맡는다).
  * - **F4** — 자식 시각 Layer 전부 + 콘텐츠 레이어(`EditorContentLayers.kt`)의 CONTENT_CANVAS 본문이 자기 노드의 DrawScope
  *   크기(`size`/`drawContext`/`center`/`clipRect`/`clipOutRect`/`clipPath`)를 읽지 않는다는 구조 family 판정.
  *   denylist 가 아니라 family 정규식이며, 허용 예외는 개수까지 pin 한다. 자식 시각 Layer 는 고정

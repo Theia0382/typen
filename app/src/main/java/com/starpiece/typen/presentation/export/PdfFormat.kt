@@ -1,6 +1,6 @@
 package com.starpiece.typen.presentation.export
 
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Emu
 
 /**
  * PDF 파일 형식 상수 정의.
@@ -18,7 +18,7 @@ import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
  *
  * - **PDF 표준**: ISO 32000-1 (PDF 1.7) / ISO 32000-2 (PDF 2.0). 1 point = 1/72 inch.
  * - **EMU 표준**: ISO/IEC 29500 (Office Open XML). 1 inch = 914,400 EMU.
- * - **변환 비율**: 1 point = 12,700 EMU ([CoordinateSystem.EMU_PER_PT]).
+ * - **변환 비율**: 1 point = 12,700 EMU ([Emu.PER_PT]).
  *
  * @see PdfExporterImpl
  * @see com.starpiece.typen.document.storage.adapter.typen.serializer.typen.TypenFormat
@@ -59,7 +59,7 @@ object PdfFormat {
      *
      * `android.graphics.pdf.PdfDocument.PageInfo.Builder` 는 페이지 폭 · 높이를 정수 point 로만 받으므로 실효 치수를
      * 정수로 맞춰야 한다. 그 정책은 **가장 가까운 정수(정확히 .5 는 올림)** 다 — 환산과 반올림 산식은
-     * [CoordinateSystem.emuToPointRounded] 에 위임하고 여기서는 손으로 나누지 않는다.
+     * [Emu.toWholePoints] 에 위임하고 여기서는 손으로 나누지 않는다.
      *
      * 렌더는 같은 치수를 72 dpi 실수로 환산해 그리므로 박스와 렌더 extent 는 한 변에서 0.5 pt 이하로 어긋날 수 있다 —
      * 소수부가 0.5 미만인 변은 그만큼 박스 밖으로 잘리고(A4 폭 595.2756 → 595, 0.28 pt), 0.5 이상인 변은 박스가
@@ -78,5 +78,5 @@ object PdfFormat {
      * @throws ArithmeticException 결과가 `Int` 를 넘는 경우(약 2.7 × 10¹³ EMU 이상 — 실재 용지 범위 밖). 잘린 박스를
      *   조용히 쓰지 않고 실패한다
      */
-    fun pageBoxPoint(emu: Long): Int = Math.toIntExact(CoordinateSystem.emuToPointRounded(emu))
+    fun pageBoxPoint(emu: Long): Int = Math.toIntExact(Emu(emu).toWholePoints())
 }

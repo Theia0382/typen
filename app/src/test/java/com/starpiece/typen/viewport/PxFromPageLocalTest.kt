@@ -9,7 +9,7 @@ import org.junit.Test
 
 /**
  * [PointPx.fromPageLocal] · [RectPx.fromPageLocal] 순수 단위 가드. 기대값은 사전 손계산으로 확정한
- * 리터럴이다 — `emuToPixel` 산식을 다시 세워 기대값을 만드는 것을 금지한다(replica 차단).
+ * 리터럴이다 — `Emu.toPx` 산식을 다시 세워 기대값을 만드는 것을 금지한다(replica 차단).
  *
  * 손계산 근거: 1 inch = 914,400 EMU. dpi 160 에서 914,400 EMU = 160 px, 457,200 EMU = 80 px.
  * dpi 320 에서 914,400 EMU = 320 px, 1,828,800 EMU = 640 px. 모두 float32 로 정확히 표현된다.

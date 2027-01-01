@@ -17,7 +17,8 @@ import com.starpiece.typen.document.PageSettings
 import com.starpiece.typen.document.PageSize
 import com.starpiece.typen.document.model.PermanentPage
 import com.starpiece.typen.document.model.ShapeElement
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Emu
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.viewport.PageFlowAxis
 import com.starpiece.typen.viewport.PointPx
 import com.starpiece.typen.core.rendering.ViewportManagerImpl
@@ -73,7 +74,7 @@ import com.starpiece.typen.document.layout.domain.crop.DefaultImageCropGeometry
  * 실 [ViewportManagerImpl] resolver 를 [InputHitResolver.resolveHit] → [ElementInputHandler.grab] → [ElementDrag.dragTo]
  * seam 에 결합해 self-hit body grab 을 실제로 구동한다([ElementDragAlignmentTest] 선례 하네스).
  * 오라클은 grab seed 가 만든 첫 프레임 점프를 **독립 리터럴**로 겨냥한다 — 첫 drag 프레임(=down 위치
- * 재입력)의 move Δ 가 0(점프 부재)이고, net move Δ 가 순수 pixel 변위의 [CoordinateSystem.pixelToEMU]
+ * 재입력)의 move Δ 가 0(점프 부재)이고, net move Δ 가 순수 pixel 변위의 [Px.toEmu]
  * (좌표 변환 SSoT)와 정합함을 봉인한다. 점프 크기(band offset)는 오라클에 인코딩하지 않는다 —
  * "0 + pixel 변위" 만으로 판별하므로 forward 산식 재유도(replica)가 아니다.
  *
@@ -91,15 +92,15 @@ class ElementSelfHitGrabSeedTest : BaseTest() {
     private lateinit var documentFlow: MutableStateFlow<Document>
     private lateinit var viewportManager: ViewportManagerImpl
 
-    private val dpi = CoordinateSystem.DEFAULT_DPI
+    private val dpi = Px.DEFAULT_DPI
 
     /** 첫 page(A4) 세로 band 높이(px) — owner=page0 기준 band-crossing 경계. */
-    private val page0HeightPx = CoordinateSystem.emuToPixel(PageSize.A4.heightEmu, dpi)
+    private val page0HeightPx = Emu(PageSize.A4.heightEmu).toPx(dpi).value
 
     /** 둘째 page 원점 Y(px) — A4 높이 + page 사이 간격 1.5 mm(54,000 EMU). */
-    private val page1TopPx = CoordinateSystem.emuToPixel(PageSize.A4.heightEmu + 54_000L, dpi)
+    private val page1TopPx = Emu(PageSize.A4.heightEmu + 54_000L).toPx(dpi).value
 
-    /** grab seed 점프 tolerance(EMU) — 프레임별 [CoordinateSystem.pixelToEMU] 버림 + 왕복 오차 상당. */
+    /** grab seed 점프 tolerance(EMU) — 프레임별 [Px.toEmu] 버림 + 왕복 오차 상당. */
     private val tol = 24_000L
 
     @Before
@@ -196,8 +197,8 @@ class ElementSelfHitGrabSeedTest : BaseTest() {
         assertThat(abs(ctx.moveDeltaX.first())).isAtMost(tol)
         assertThat(abs(ctx.moveDeltaY.first())).isAtMost(tol)
 
-        val expectedNetDx = CoordinateSystem.pixelToEMU(200f, dpi)
-        val expectedNetDy = CoordinateSystem.pixelToEMU(300f, dpi)
+        val expectedNetDx = Px(200f).toEmu(dpi).value
+        val expectedNetDy = Px(300f).toEmu(dpi).value
         assertThat(abs(ctx.moveDeltaX.sum() - expectedNetDx)).isAtMost(tol)
         assertThat(abs(ctx.moveDeltaY.sum() - expectedNetDy)).isAtMost(tol)
     }
@@ -217,7 +218,7 @@ class ElementSelfHitGrabSeedTest : BaseTest() {
         //   bounds(300k..3,000,000 × 300k..11,992,000) 내부라 owner-local 재해석에서 self-hit 가 발화한다.
         val bandLocalEmu = 600_000L
         val downX = 300.26245f
-        val downY = page1TopPx + CoordinateSystem.emuToPixel(bandLocalEmu, dpi)
+        val downY = page1TopPx + Emu(bandLocalEmu).toPx(dpi).value
         val down = PointPx(downX, downY)
 
         // 전제 — down 은 page1 좌우 회색이 아닌 page1 사각형 안이다(band-local X ≈ 600,000).
@@ -249,8 +250,8 @@ class ElementSelfHitGrabSeedTest : BaseTest() {
         assertThat(abs(ctx.moveDeltaY.first())).isAtMost(tol)
 
         // ③ net Δ = 순 pixel 변위 (종착 리터럴, SSoT 변환). pre-fix 는 첫 프레임 점프가 net 에 누적 → RED.
-        val expectedNetDx = CoordinateSystem.pixelToEMU(200f, dpi)
-        val expectedNetDy = CoordinateSystem.pixelToEMU(300f, dpi)
+        val expectedNetDx = Px(200f).toEmu(dpi).value
+        val expectedNetDy = Px(300f).toEmu(dpi).value
         assertThat(abs(ctx.moveDeltaX.sum() - expectedNetDx)).isAtMost(tol)
         assertThat(abs(ctx.moveDeltaY.sum() - expectedNetDy)).isAtMost(tol)
     }

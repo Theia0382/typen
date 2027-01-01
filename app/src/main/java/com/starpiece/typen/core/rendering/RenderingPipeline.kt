@@ -18,7 +18,7 @@ import com.starpiece.typen.document.model.Page
  *
  * 본 interface 는 다음을 명시적으로 책임지지 않는다 (책임 분리):
  *
- * - 좌표 변환 (EMU ↔ pixel) — [com.starpiece.typen.document.model.domain.geometry.CoordinateSystem] 책임
+ * - 좌표 변환 (EMU ↔ pixel) — 길이 값 타입([com.starpiece.typen.document.Emu] · [com.starpiece.typen.document.Px] · [com.starpiece.typen.document.Pt])의 환산 멤버 책임
  * - Page 격자 합성 단일 위임 — [PageRenderer] 책임 (내부 위임 interface)
  * - Sub-renderer 책임 — [TextRenderer] / [StrokeRenderer] / [ShapeRenderer] /
  *   [ImageRenderer] / [BackgroundRenderer] 책임

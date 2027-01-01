@@ -418,8 +418,8 @@ class ElementTransformController<E : PageElement>(
      * page-local 로 정합시킨다 (base geometry/vertices 불변, dispatch 0).
      *
      * 이동 drag 중 포인터가 다른 band 로 넘어갈 때 입력 레이어가 호출한다
-     * ([deltaXEmu] = `pixelToEMU(origin(oldOwner).x) - pixelToEMU(origin(newOwner).x)`, [deltaYEmu] =
-     * `pixelToEMU(origin(oldOwner).y - origin(newOwner).y)`). transform.offset 에 두 delta 를 더하는
+     * ([deltaXEmu] = `toEmu(origin(oldOwner).x) - toEmu(origin(newOwner).x)`, [deltaYEmu] =
+     * `toEmu(origin(oldOwner).y - origin(newOwner).y)`). transform.offset 에 두 delta 를 더하는
      * 것은 절대 content 위치를 바꾸지 않는 순수 좌표계 이동이다(page 간 상수 원점 차분과 상쇄) —
      * anchor(content-global) 재-seed 가 불필요하다. 그 뒤의 새 페이지 안 clamp 만이 element 를 실제로
      * 움직인다.

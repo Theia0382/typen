@@ -2,7 +2,7 @@ package com.starpiece.typen.core.rendering
 
 import androidx.compose.ui.unit.IntSize
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.DocumentId
 import com.starpiece.typen.document.PageId
@@ -272,7 +272,7 @@ class ConstrainTransformIdempotencyGuardTest : BaseTest() {
             document = document,
             transformState = input,
             viewportSize = viewportSize,
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
 
         assertWithMessage(
@@ -292,7 +292,7 @@ class ConstrainTransformIdempotencyGuardTest : BaseTest() {
             document = document,
             transformState = once,
             viewportSize = viewportSize,
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
 
         assertWithMessage(

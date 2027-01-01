@@ -40,8 +40,8 @@ import org.robolectric.annotation.Config
  *
  * 환산 순서 leg 는 **dpi 280** 을 쓴다 — page px 가 정수가 아니어서(A4 세로 2314.9607 × 3274.0159,
  * A5 세로 1631.4961 × 2314.9607, B5 세로 1940.1576 × 2755.9055 px) "px 차를 구한 뒤 EMU 화" 와
- * "각자 EMU 화한 뒤 차" 가 1 EMU 갈린다. 그 leg 의 리터럴은 float32 산술(`emuToPixel` =
- * `emu · (dpi / 914400)`, `pixelToEMU` = `px · (914400 / dpi)` 를 버림, 원점 = 중심축 반-차 · page 순서
+ * "각자 EMU 화한 뒤 차" 가 1 EMU 갈린다. 그 leg 의 리터럴은 float32 산술(`Emu.toPx` =
+ * `emu · (dpi / 914400)`, `Px.toEmu` = `px · (914400 / dpi)` 를 버림, 원점 = 중심축 반-차 · page 순서
  * 누적 — page 마다 주축 길이를 더한 뒤 간격 `54,000 · (dpi / 914400)` 을 따로 더함, dpi 280 에서 16.535433 px)을 테스트
  * 밖에서 따로 모사해 얻은 값이고, 순서를 바꾼 값을 함께 적어 둔다.
  * 원점 차 leg 는 **dpi 250**(간격 14.76378 px) 을 쓴다 — dpi 280 원점에 간격이 더해지면 좌우 원점 차의 주축 px 차
@@ -228,7 +228,7 @@ class ViewportManagerPageFlowAxisTest : BaseTest() {
     /**
      * 상하 원점 차 page 3 − page 1: 교차축 X = 745·3600 − 435·3600 = 1,116,000 EMU, 주축 Y =
      * (5100 − 0)·3600 = 18,360,000 EMU(5100 = 2970 + 2100 + 2 × 15) — 상하 원점 차 산식
-     * (`pixelToEMU(from.x) − pixelToEMU(to.x)` · `pixelToEMU(from.y − to.y)`)의 값.
+     * (`toEmu(from.x) − toEmu(to.x)` · `toEmu(from.y − to.y)`)의 값.
      */
     @Test
     fun vertical_pageOriginDelta_matchesReattributionFormulas() {
@@ -306,7 +306,7 @@ class ViewportManagerPageFlowAxisTest : BaseTest() {
 
     /**
      * 상하 소속 판정의 환산 순서 — content (900, 6000) 은 page 3(원점 (187.40155, 3274.0159 + 2314.9607 + 2 × 16.535433 =
-     * 5622.0474)). 교차축 X = 2,939,143 − 611,999 = **2,327,144**(각자 EMU 화 후 차), 주축 Y = pixelToEMU(377.95264) =
+     * 5622.0474)). 교차축 X = 2,939,143 − 611,999 = **2,327,144**(각자 EMU 화 후 차), 주축 Y = toEmu(377.95264) =
      * **1,234,285**(px 차 후 EMU 화). 순서를 바꾸면 (2,327,143, 1,234,286) 이다.
      */
     @Test
@@ -322,7 +322,7 @@ class ViewportManagerPageFlowAxisTest : BaseTest() {
 
     /**
      * 좌우 소속 판정의 환산 순서 — content (4003, 500.5) 는 page 3(원점 (2314.9607 + 1631.4961 + 2 × 16.535433 = 3979.5276,
-     * 259.05518)). 주축 X = pixelToEMU(23.472412) = **76,654**(px 차 후 EMU 화), 교차축 Y = 1,634,490 − 846,000 =
+     * 259.05518)). 주축 X = toEmu(23.472412) = **76,654**(px 차 후 EMU 화), 교차축 Y = 1,634,490 − 846,000 =
      * **788,490**(각자 EMU 화 후 차). 순서를 바꾸면 (76,655, 788,489) 다.
      */
     @Test

@@ -9,7 +9,7 @@ import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
 import com.starpiece.typen.document.model.ImageElement
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.Vec2
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.RectEMU
@@ -391,11 +391,10 @@ class ImageRendererImpl(
     private fun renderImageElement(canvas: Canvas, element: ImageElement, mediaContext: RenderMediaContext) {
         val dpi = mediaContext.dpi
         // EMU → Pixel 좌표 변환은 RectEMU 와 호환 (필드명 변경 없음).
-        //   emuToPixel(Long) 시그니처와 RectEMU(Long) 동형 호출.
-        val left = CoordinateSystem.emuToPixel(element.bounds.left, dpi)
-        val top = CoordinateSystem.emuToPixel(element.bounds.top, dpi)
-        val right = CoordinateSystem.emuToPixel(element.bounds.right, dpi)
-        val bottom = CoordinateSystem.emuToPixel(element.bounds.bottom, dpi)
+        val left = Emu(element.bounds.left).toPx(dpi).value
+        val top = Emu(element.bounds.top).toPx(dpi).value
+        val right = Emu(element.bounds.right).toPx(dpi).value
+        val bottom = Emu(element.bounds.bottom).toPx(dpi).value
         dstRect.set(left, top, right, bottom)
 
         // Bitmap 캐시 조회 (단일 해석 지점 SSoT — [resolveBitmap]).
@@ -427,7 +426,7 @@ class ImageRendererImpl(
                 // 사용자 테두리 — drawBitmap 직후 이미지 위에 그린다 (테두리 의미 정합).
                 // withElementTransform 블록 내부라 회전된 이미지의 테두리가 자동 회전 정합.
                 // STROKE drawRect 는 stroke 중심 정렬 (Shape 외곽선 / HandleRenderer 와 동일 거동).
-                // 두께는 pt -> pointToPixel(매체 문맥 dpi) — LinePaintConfigurator 가 단일
+                // 두께는 pt -> Pt.toPx(매체 문맥 dpi) — LinePaintConfigurator 가 단일
                 // 변환 지점 (매체 DPI 동등성: Editor / PDF / Thumbnail / ephemeral 공유 본문).
                 element.style.border?.let { border ->
                     LinePaintConfigurator.configure(borderPaint, border, dpi)
@@ -545,10 +544,10 @@ class ImageRendererImpl(
         DimOverlay.polygonPath(sourceCornersCanvas, sourcePolygonCanvasPath)
         dimOverlay.draw(canvas, strongDimOuterPath, strongDimHoles, dim.strongArgb)
 
-        val cLeft = CoordinateSystem.emuToPixel(element.bounds.left, dpi)
-        val cTop = CoordinateSystem.emuToPixel(element.bounds.top, dpi)
-        val cRight = CoordinateSystem.emuToPixel(element.bounds.right, dpi)
-        val cBottom = CoordinateSystem.emuToPixel(element.bounds.bottom, dpi)
+        val cLeft = Emu(element.bounds.left).toPx(dpi).value
+        val cTop = Emu(element.bounds.top).toPx(dpi).value
+        val cRight = Emu(element.bounds.right).toPx(dpi).value
+        val cBottom = Emu(element.bounds.bottom).toPx(dpi).value
 
         // 편집 중 transform pivot 은 crop rect 중심(element.bounds.center)이다. crop 마크 drag · crop rect 이동으로 crop rect
         // 중심이 움직이면 rebuildCropped 가 그 이동분을 ephemeral offset 에 담으므로, pivot 이동을 offset 이 정확히 상쇄해
@@ -579,8 +578,8 @@ class ImageRendererImpl(
             val rotationHandle = rotationHandlePoint(element.bounds, handleChrome.rotationHandleOffsetEmu, rotationDrag)
             handleRenderer.renderHandleCircle(
                 canvas,
-                CoordinateSystem.emuToPixel(rotationHandle.x, dpi),
-                CoordinateSystem.emuToPixel(rotationHandle.y, dpi),
+                Emu(rotationHandle.x).toPx(dpi).value,
+                Emu(rotationHandle.y).toPx(dpi).value,
                 handleChrome
             )
         }
@@ -617,15 +616,15 @@ class ImageRendererImpl(
         val edgeHalf = cropChrome.edgeMarkLengthPx / 2f
         for ((_, point) in handles) {
             canvas.drawCircle(
-                CoordinateSystem.emuToPixel(point.x, dpi),
-                CoordinateSystem.emuToPixel(point.y, dpi),
+                Emu(point.x).toPx(dpi).value,
+                Emu(point.y).toPx(dpi).value,
                 cropChrome.markBackdropRadiusPx,
                 cropMarkBackdropPaint
             )
         }
         for ((handle, point) in handles) {
-            val px = CoordinateSystem.emuToPixel(point.x, dpi)
-            val py = CoordinateSystem.emuToPixel(point.y, dpi)
+            val px = Emu(point.x).toPx(dpi).value
+            val py = Emu(point.y).toPx(dpi).value
             val sx = handle.deltaXSign
             val sy = handle.deltaYSign
             when {
@@ -674,11 +673,11 @@ class ImageRendererImpl(
     /**
      * 비트맵 픽셀 (u, v) → element 로컬 px 행렬 — source 분율 `(u / 폭, v / 높이)` 를 [source] 배치로 보낸 점의 px.
      *
-     * 값은 재사용 행렬 [sourceMatrix] 에 담아 돌려준다(다음 호출이 덮어쓴다). EMU → px 는 [CoordinateSystem.emuToPixel] 하나로
+     * 값은 재사용 행렬 [sourceMatrix] 에 담아 돌려준다(다음 호출이 덮어쓴다). EMU → px 는 [Emu.toPx] 하나로
      * 한다(배치 값을 정수 EMU 로 반올림 — 1 EMU 는 화면 px 의 1/1000 아래).
      */
     private fun bitmapToLocal(source: SourcePlacement, bitmapWidth: Int, bitmapHeight: Int, dpi: Float): Matrix {
-        fun px(emu: Double): Float = CoordinateSystem.emuToPixel(emu.roundToLong(), dpi)
+        fun px(emu: Double): Float = Emu(emu.roundToLong()).toPx(dpi).value
         sourceMatrixValues[Matrix.MSCALE_X] = px(source.xAxis.x) / bitmapWidth
         sourceMatrixValues[Matrix.MSKEW_X] = px(source.yAxis.x) / bitmapHeight
         sourceMatrixValues[Matrix.MTRANS_X] = px(source.origin.x)
@@ -717,8 +716,8 @@ class ImageRendererImpl(
 
     /** source 꼭짓점 [index](TL · TR · BR · BL 순)를 element 로컬 px 로 [sourceCornersLocal] 에 둔다. */
     private fun putSourceCornerLocal(index: Int, corner: Vec2, dpi: Float) {
-        sourceCornersLocal[2 * index] = CoordinateSystem.emuToPixel(corner.x.roundToLong(), dpi)
-        sourceCornersLocal[2 * index + 1] = CoordinateSystem.emuToPixel(corner.y.roundToLong(), dpi)
+        sourceCornersLocal[2 * index] = Emu(corner.x.roundToLong()).toPx(dpi).value
+        sourceCornersLocal[2 * index + 1] = Emu(corner.y.roundToLong()).toPx(dpi).value
     }
 
     /**

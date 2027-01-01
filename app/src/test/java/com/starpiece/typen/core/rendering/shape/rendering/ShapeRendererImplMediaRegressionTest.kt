@@ -38,7 +38,7 @@ import com.starpiece.typen.document.model.domain.testing.TestBodies
  *   (경로가 dpi 로 환산된 결과라 dpi 가 key 에 든다). 본 oracle 이 측정하는 비회귀 불변식은 **EMU 정수 서명의
  *   dpi 무관 안정성**(한 매체 안에서 같은 geometry → 같은 key → 매 프레임 spurious cache miss·Path 재생성 강제
  *   없음) + **매체별 pathCache 도형당 1엔트리 격리**(cross-cache 오염 0)다.
- *   매체 간 실제 Path 픽셀 좌표는 `emuToPixel(dpi)` 로 매체마다 다르게 스케일되며(의도된 동작) 인스턴스마다
+ *   매체 간 실제 Path 픽셀 좌표는 `toPx(dpi)` 로 매체마다 다르게 스케일되며(의도된 동작) 인스턴스마다
  *   자기 pathCache 를 보유하므로 Path 인스턴스 자체를 공유하지 않는다 — 픽셀 수준 매체 시각 동등성은 본 JVM
  *   oracle 의 측정 대상이 아니라 매체 파이프라인(render-output)의 결과다.
  *
@@ -203,7 +203,7 @@ class ShapeRendererImplMediaRegressionTest : BaseTest() {
     /**
      * geometrySignature 는 EMU 정수 좌표로 산출되므로 dpi 무관이다. Screen/PDF/Thumbnail 인스턴스가 서로 다른
      * 매체 dpi 로 같은 geometry 를 다루면 서명은 같고, 합성 key 는 id · 서명 부분이 같고 dpi 비트만 다르다 — 매체
-     * 사이에 경로를 섞어 쓰지 않는다. 매체별 Path 픽셀 좌표는 `emuToPixel(dpi)` 로 다르게 스케일되며 인스턴스마다
+     * 사이에 경로를 섞어 쓰지 않는다. 매체별 Path 픽셀 좌표는 `toPx(dpi)` 로 다르게 스케일되며 인스턴스마다
      * 별도 pathCache 라 Path 인스턴스는 공유하지 않는다.
      */
     @Test

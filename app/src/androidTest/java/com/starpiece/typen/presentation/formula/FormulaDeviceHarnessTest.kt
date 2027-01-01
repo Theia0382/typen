@@ -32,7 +32,7 @@ import com.starpiece.typen.document.FormulaDisplay
 import com.starpiece.typen.document.FormulaLayout
 import com.starpiece.typen.document.FormulaRequest
 import com.starpiece.typen.document.FormulaTypesetResult
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.formula.adapter.typst.FormulaFontAssets
 import com.starpiece.typen.formula.adapter.typst.TypstFormulaTypesetter
 import com.starpiece.typen.formula.adapter.canvas.FormulaGlyphFonts
@@ -97,8 +97,8 @@ class FormulaDeviceHarnessTest {
     private val runColor = Color.BLACK
 
     /** 왼쪽 여백 · 수식 사이 간격(EMU) — 매체와 무관한 배치. */
-    private val marginEmu = CoordinateSystem.EMU_PER_INCH.toLong() / 4
-    private val gapEmu = CoordinateSystem.EMU_PER_INCH.toLong() / 8
+    private val marginEmu = Emu.PER_INCH.toLong() / 4
+    private val gapEmu = Emu.PER_INCH.toLong() / 8
 
     private fun typesetter() = TypstFormulaTypesetter(FormulaFontAssets(context.assets), AndroidLogger, timeoutMillis = TypstFormulaTypesetter.DEFAULT_TIMEOUT_MILLIS, engine = TypstNativeBinding(), decoder = FormulaRecordDecoder())
 
@@ -178,12 +178,12 @@ class FormulaDeviceHarnessTest {
                         drawIntoCanvas { canvas ->
                             layouts.forEachIndexed { i, l ->
                                 val (x, baseline) = places[i]
-                                val bottomPx = CoordinateSystem.emuToPixel(baseline + l.descent, dpi) * scale
-                                val rightPx = CoordinateSystem.emuToPixel(x + l.advance, dpi) * scale
+                                val bottomPx = Emu(baseline + l.descent).toPx(dpi).value * scale
+                                val rightPx = Emu(x + l.advance).toPx(dpi).value * scale
                                 if (bottomPx <= boxPx && rightPx <= boxPx) {
                                     renderer.render(
                                         canvas.nativeCanvas, l,
-                                        CoordinateSystem.emuToPixel(x, dpi), CoordinateSystem.emuToPixel(baseline, dpi),
+                                        Emu(x).toPx(dpi).value, Emu(baseline).toPx(dpi).value,
                                         runColor, media,
                                     )
                                 }
@@ -217,7 +217,7 @@ class FormulaDeviceHarnessTest {
         layouts.forEachIndexed { i, l ->
             val (x, baseline) = places[i]
             renderer.render(
-                page.canvas, l, CoordinateSystem.emuToPixel(x, dpi), CoordinateSystem.emuToPixel(baseline, dpi), runColor, media,
+                page.canvas, l, Emu(x).toPx(dpi).value, Emu(baseline).toPx(dpi).value, runColor, media,
             )
         }
         document.finishPage(page)

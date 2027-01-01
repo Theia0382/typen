@@ -2,7 +2,8 @@ package com.starpiece.typen.typography.adapter.android
 
 import android.graphics.Paint
 import com.starpiece.typen.document.TextFormat
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Emu
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.TextMeasurement
 import kotlin.math.abs
 import com.starpiece.typen.typography.PaintPoolRole
@@ -17,7 +18,7 @@ import com.starpiece.typen.typography.PaintPoolRole
  * 책임:
  * - android.graphics.Paint를 사용한 실제 텍스트 측정
  * - [paintPool] 을 통한 Paint 재사용으로 성능 최적화
- * - 내부 Paint 측정 결과를 CoordinateSystem을 통해 EMU (Long) 로 변환하여 반환
+ * - 내부 Paint 측정 결과를 [Px.toEmu] 로 EMU (Long) 로 변환하여 반환
  *
  * # 정준 측정 DPI
  *
@@ -62,7 +63,7 @@ class AndroidTextMeasurement(
         if (text.isEmpty()) return 0L
         val paint = paintPool.acquirePaint(format)
         val widthPixel = runAdvance(paint, text, 0, text.length)
-        val widthEmu = CoordinateSystem.pixelToEMU(widthPixel, dpi)
+        val widthEmu = Px(widthPixel).toEmu(dpi).value
 
         return widthEmu
     }
@@ -70,14 +71,14 @@ class AndroidTextMeasurement(
     override fun getTextHeight(format: TextFormat): Long {
         val metrics = paintPool.getFontMetrics(format)
         val heightPixel = metrics.descent - metrics.ascent
-        return CoordinateSystem.pixelToEMU(heightPixel, dpi)
+        return Px(heightPixel).toEmu(dpi).value
     }
 
     override fun measureTextWidth(format: TextFormat, text: String, start: Int, end: Int): Long {
         if (text.isEmpty() || start >= end) return 0L
         val paint = paintPool.acquirePaint(format)
         val widthPixel = runAdvance(paint, text, start, end)
-        val widthEmu = CoordinateSystem.pixelToEMU(widthPixel, dpi)
+        val widthEmu = Px(widthPixel).toEmu(dpi).value
 
         return widthEmu
     }
@@ -95,13 +96,13 @@ class AndroidTextMeasurement(
     override fun getBaselineOffset(format: TextFormat): Long {
         val metrics = paintPool.getFontMetrics(format)
         val ascentPixel = abs(metrics.ascent)
-        return CoordinateSystem.pixelToEMU(ascentPixel, dpi)
+        return Px(ascentPixel).toEmu(dpi).value
     }
 
     /**
      * 텍스트 줄 바꿈 위치 계산
      *
-     * 입력 maxWidthEmu (EMU) 를 CoordinateSystem을 통해 Paint 단위로 변환 후
+     * 입력 maxWidthEmu (EMU) 를 [Emu.toPx] 로 Paint 단위로 변환 후
      * Android Paint.breakText() 에 전달한다. 반환값 (char count) 은 단위 무관 그대로 반환.
      *
      * @param format TextFormat (폰트, 크기, 스타일)
@@ -120,7 +121,7 @@ class AndroidTextMeasurement(
     ): Int {
         if (text.isEmpty() || start >= end || maxWidthEmu <= 0L) return 0
         val paint = paintPool.acquirePaint(format)
-        val maxWidthPixel = CoordinateSystem.emuToPixel(maxWidthEmu, dpi)
+        val maxWidthPixel = Emu(maxWidthEmu).toPx(dpi).value
         val count = paint.breakText(text, start, end, true, maxWidthPixel, null)
 
         return count

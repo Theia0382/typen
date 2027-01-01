@@ -1,6 +1,6 @@
 package com.starpiece.typen.domain.image
 
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.document.ElementPagePlacement
@@ -14,7 +14,7 @@ import com.starpiece.typen.document.ElementPagePlacement
  * # 원본 크기 ([naturalSize])
  *
  * 이미지 픽셀 크기를 고정 DPI [NATURAL_SIZE_DPI] 로 EMU 환산한 원점 사각형이다 — 기기 화면 밀도 · 표시 크기 설정과
- * 무관하므로 같은 이미지는 어느 기기에서 넣어도 같은 크기다. 환산은 [CoordinateSystem.pixelToEMU](Float 곱 뒤 버림)
+ * 무관하므로 같은 이미지는 어느 기기에서 넣어도 같은 크기다. 환산은 [Px.toEmu](Float 곱 뒤 버림)
  * 하나로만 한다 — 호출자는 이 값을 한 번 구해 보관하고 [place] 에 넘긴다.
  *
  * # 삽입 사각형 ([place])
@@ -56,7 +56,7 @@ object ImagePlacement {
     /**
      * 이미지의 원본 크기 — 픽셀 크기를 [NATURAL_SIZE_DPI] 로 EMU 환산한 원점 사각형 `(0, 0, 폭, 높이)`.
      *
-     * 각 축은 [CoordinateSystem.pixelToEMU] 결과다 — 픽셀 1 당 9,525 EMU 라 1 px 이상이면 축마다 9,525 EMU 이상이다.
+     * 각 축은 [Px.toEmu] 결과다 — 픽셀 1 당 9,525 EMU 라 1 px 이상이면 축마다 9,525 EMU 이상이다.
      *
      * @param widthPixels 이미지 픽셀 너비 (1 이상).
      * @param heightPixels 이미지 픽셀 높이 (1 이상).
@@ -67,8 +67,8 @@ object ImagePlacement {
         require(widthPixels >= 1) { "widthPixels must be >= 1 (got $widthPixels)" }
         require(heightPixels >= 1) { "heightPixels must be >= 1 (got $heightPixels)" }
 
-        val widthEmu = CoordinateSystem.pixelToEMU(widthPixels.toFloat(), NATURAL_SIZE_DPI)
-        val heightEmu = CoordinateSystem.pixelToEMU(heightPixels.toFloat(), NATURAL_SIZE_DPI)
+        val widthEmu = Px(widthPixels.toFloat()).toEmu(NATURAL_SIZE_DPI).value
+        val heightEmu = Px(heightPixels.toFloat()).toEmu(NATURAL_SIZE_DPI).value
         return RectEMU(left = 0L, top = 0L, right = widthEmu, bottom = heightEmu)
     }
 

@@ -2,7 +2,6 @@ package com.starpiece.typen.document
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.hypot
@@ -85,7 +84,7 @@ enum class FillType {
  * 선 스타일
  *
  * 불변 패턴 (Immutable)으로 설계하여 스레드 안전성을 보장합니다.
- * 렌더링 시 CoordinateSystem.pointToPixel()로 width를 픽셀 단위로 변환합니다.
+ * 렌더링 시 Pt.toPx()로 width를 픽셀 단위로 변환합니다.
  *
  * @property color 선 색상 (ARGB Int). 기본값: 검정(0xFF000000)
  * @property width 선 두께 (Points 단위). 기본값: 2.0pt
@@ -199,7 +198,7 @@ data class LineStyle(
      */
     fun outsetEmu(cornerMiterRatio: Double, open: Boolean, scale: Float): Long {
         if (!(width > 0f)) return 0L
-        val half = width.toDouble() * CoordinateSystem.EMU_PER_PT / 2.0
+        val half = Pt(width).toEmuExact() / 2.0
         val capRatio =
             if (capStyle == LineCap.SQUARE && (open || dashPattern != LineDash.SOLID)) {
                 SQUARE_CAP_RATIO

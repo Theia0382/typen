@@ -7,7 +7,7 @@ import com.starpiece.typen.document.ElementId
 import com.starpiece.typen.document.model.ImageElement
 import com.starpiece.typen.document.ImageCrop
 import com.starpiece.typen.document.ImageStyle
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.ElementTransform
 import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.document.ImageCropGeometry
@@ -234,10 +234,10 @@ class ImageRendererImplCropEditBodyFixedTest : BaseTest() {
 
     /** crop rect(bounds) pixel 4 코너. */
     private fun boundsCornersPixel(el: ImageElement): FloatArray {
-        val l = CoordinateSystem.emuToPixel(el.bounds.left, dpi)
-        val t = CoordinateSystem.emuToPixel(el.bounds.top, dpi)
-        val r = CoordinateSystem.emuToPixel(el.bounds.right, dpi)
-        val b = CoordinateSystem.emuToPixel(el.bounds.bottom, dpi)
+        val l = Emu(el.bounds.left).toPx(dpi).value
+        val t = Emu(el.bounds.top).toPx(dpi).value
+        val r = Emu(el.bounds.right).toPx(dpi).value
+        val b = Emu(el.bounds.bottom).toPx(dpi).value
         return floatArrayOf(l, t, r, t, r, b, l, b)
     }
 

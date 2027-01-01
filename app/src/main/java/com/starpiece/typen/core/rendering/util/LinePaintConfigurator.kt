@@ -2,7 +2,7 @@ package com.starpiece.typen.core.rendering.util
 
 import android.graphics.DashPathEffect
 import android.graphics.Paint
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Pt
 import com.starpiece.typen.document.LineCap
 import com.starpiece.typen.document.LineDash
 import com.starpiece.typen.document.LineJoin
@@ -18,7 +18,7 @@ import com.starpiece.typen.document.LineStyle
  * [CanvasTransformHelper] / [HandleRenderer] 와 동일한 공유 유틸 패키지 선례를 따릅니다.
  *
  * @see LineStyle
- * @see CoordinateSystem.pointToPixel
+ * @see Pt.toPx
  */
 object LinePaintConfigurator {
 
@@ -26,7 +26,7 @@ object LinePaintConfigurator {
      * [lineStyle] 의 속성을 [paint] 에 적용합니다 — LineStyle -> Paint 변환 SSoT.
      *
      * - color: 선 색상 (ARGB Int)
-     * - strokeWidth: Points -> Pixel 변환 ([CoordinateSystem.pointToPixel] — 매체 DPI 동등성.
+     * - strokeWidth: Points -> Pixel 변환 ([Pt.toPx] — 매체 DPI 동등성.
      *   px 리터럴 진입 지점이 없는 단일 변환 지점)
      * - strokeCap / strokeJoin: [LineCap] / [LineJoin] enum 매핑
      * - strokeMiter: [LineStyle.MITER_LIMIT] — 배치 판정의 잉크 돌출 산식과 같은 miter 한도
@@ -46,7 +46,7 @@ object LinePaintConfigurator {
      */
     fun configure(paint: Paint, lineStyle: LineStyle, dpi: Float) {
         paint.color = lineStyle.color
-        paint.strokeWidth = CoordinateSystem.pointToPixel(lineStyle.width, dpi)
+        paint.strokeWidth = Pt(lineStyle.width).toPx(dpi).value
 
         paint.strokeCap = paintCap(lineStyle.capStyle)
         paint.strokeJoin = paintJoin(lineStyle.joinStyle)

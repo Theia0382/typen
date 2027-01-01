@@ -37,7 +37,6 @@ import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.editor.computeRevealTarget
 import com.starpiece.typen.document.PenType
 import com.starpiece.typen.document.StrokePoint
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
 import com.starpiece.typen.document.ElementTransform
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.RectEMU
@@ -75,7 +74,7 @@ import com.starpiece.typen.platform.logging.api.NoOpLogger
  * L-A0·L-A1 은 예외다 — ARROW 는 선과 화살촉 두 번 그려지고 렌더러가 풀링 `Paint`·캐시 `Path` 를
  * 재사용하므로, `drawPath` 호출 시점에 `Path` 사본과 두께를 뜬다.
  *
- * dpi 는 72f 로 고정한다 — `CoordinateSystem.emuToPixel`/`pointToPixel` 이 `emu / 12,700`·pt 항등이
+ * dpi 는 72f 로 고정한다 — `com.starpiece.typen.document.Emu.toPx`/`Pt.toPx` 이 `emu / 12,700`·pt 항등이
  * 되어 기대값이 손계산 리터럴로 닫힌다. rect · quad · 획 항이 모두 이 dpi 하나로 환산된다. owner page 밖
  * 돌출(음수 page-local) 축은 L-S8 이 판별한다.
  */

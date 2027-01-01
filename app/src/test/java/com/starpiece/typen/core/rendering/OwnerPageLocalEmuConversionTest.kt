@@ -2,7 +2,8 @@ package com.starpiece.typen.core.rendering
 
 import com.google.common.collect.Range
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Emu
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.DocumentId
@@ -48,7 +49,7 @@ class OwnerPageLocalEmuConversionTest : BaseTest() {
 
     private lateinit var viewportManager: ViewportManagerImpl
 
-    private val dpi = CoordinateSystem.DEFAULT_DPI
+    private val dpi = Px.DEFAULT_DPI
 
     /** scale = 1.0 → screenToContent 이 identity (pivot 항 0) — screen pixel == content 좌표. */
     private val identity = TransformState.IDENTITY
@@ -71,7 +72,7 @@ class OwnerPageLocalEmuConversionTest : BaseTest() {
     fun `screenPixelToOwnerPageLocalEMU matches page-local within 1 EMU for in-page pointer`() {
         val document = twoPageDocument(PageSize.A4, PageSize.A5)
         val ownerPageId = document.pages[1].id
-        val page0HeightPx = CoordinateSystem.emuToPixel(PageSize.A4.heightEmu, dpi)
+        val page0HeightPx = Emu(PageSize.A4.heightEmu).toPx(dpi).value
 
         // 두 번째 page (A5) band 안 interior — X·Y 모두 clamp 정의역 안 (clamp no-op).
         val cx = 300f

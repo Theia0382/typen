@@ -40,7 +40,7 @@ import com.starpiece.typen.document.layout.domain.testing.lineSegment
  * |:-:|---|---|
  * | **TRI-1** | 빈 lineLayout → 즉시 return (canvas / paint 호출 0) | mockk verify(exactly = 0) |
  * | **TRI-2** | `LineInfo.startX == 0` — segment 단위 drawText 호출 (paragraphLeftPixel 시작) | Canvas.drawText 인자 |
- * | **TRI-3** | 줄 시작 X — 첫 segment 가 `paragraphLeftPixel + emuToPixel(LineInfo.startX)` 에서 시작 | drawText x 인자 |
+ * | **TRI-3** | 줄 시작 X — 첫 segment 가 `paragraphLeftPixel + toPx(LineInfo.startX)` 에서 시작 | drawText x 인자 |
  * | **TRI-4** | 렌더러는 서식의 정렬을 다시 읽지 않는다 — RIGHT 문단이어도 `startX == 0` 이면 paragraphLeft | drawText x 인자 |
  * | **TRI-5** | multi-line advance — currentTopY 누적 (line.lineHeight 합) | drawText baseline 인자 |
  * | **TRI-6** | 부분 범위(`visibleLines` 가 line 0 을 제외) — currentTopY 는 [paragraphTopPageLocal] 에서
@@ -237,7 +237,7 @@ class TextRendererImplTest : BaseTest() {
      * 시작하며, skip 된 line 0 의 `lineHeight` (300px 상당) 는 가산되지 않는다.
      *
      * 오라클은 독립 리터럴이다: `paragraphTopPageLocal.y` = 0px, `line[1].baselineOffset` =
-     * 285,750 EMU = 100px (dpi=320 에서 `emuToPixel(285_750, 320f) = 100.0`, `CoordinateSystem`
+     * 285,750 EMU = 100px (dpi=320 에서 `toPx(285_750, 320f) = 100.0`, `Emu.toPx`
      * KDoc 예시와 동형) → 첫 호출 baseline 은 정확히 100f 여야 한다. line 0 의 lineHeight
      * (857,250 EMU = 300px) 가 조금이라도 섞이면 100f 를 벗어난다.
      */
@@ -434,7 +434,7 @@ class TextRendererImplTest : BaseTest() {
     /**
      * 3-line + 단일 segment/line 의 [ParagraphLineLayout] 생성 helper (TRI-4 / TRI-6 / TRI-7 전용). [startXsEmu] 는 줄별 시작 X.
      *
-     * dpi=320 에서 `emuToPixel(285_750, 320f) = 100.0` 인 [CoordinateSystem] KDoc 예시 배수를
+     * dpi=320 에서 `toPx(285_750, 320f) = 100.0` 인 [com.starpiece.typen.document.Emu] KDoc 예시 배수를
      * 모든 EMU 값에 사용해, 테스트 오라클이 손으로 정확히 나눠떨어지는 px 리터럴로 검증 가능
      * 하게 한다. line 0 은 의도적으로 가장 넓고(width 300px 상당) 가장 높다(lineHeight 300px
      * 상당) — TRI-6/TRI-7 이 line 0 을 `visibleLines` 로 제외했을 때 그 lineHeight/width 가

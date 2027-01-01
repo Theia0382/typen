@@ -1,6 +1,6 @@
 package com.starpiece.typen.domain.handwriting.model
 
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Pt
 
 /**
  * 지우개 크기 산식 — 크기 값(pt, 지우개를 고른 [PenConfig.baseWidth])에서 반경 · 지름 · 필압 반경을 낸다.
@@ -53,6 +53,6 @@ object EraserSize {
         } else {
             MIN_PRESSURE_FACTOR + (1f - MIN_PRESSURE_FACTOR) * pressure.coerceIn(0f, 1f)
         }
-        return CoordinateSystem.pointToEMU(radiusPt(size) * factor)
+        return Pt(radiusPt(size) * factor).toEmu().value
     }
 }

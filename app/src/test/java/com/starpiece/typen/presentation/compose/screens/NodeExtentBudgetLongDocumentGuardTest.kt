@@ -12,7 +12,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.IntSize
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.DocumentId
 import com.starpiece.typen.document.PageId
@@ -133,7 +133,7 @@ class NodeExtentBudgetLongDocumentGuardTest : BaseTest() {
         //   이 셋은 EditorCanvas 호스팅과 독립인 순수 ViewportManager 호출이라 절사 도입 여부와
         //   무관하게 지금도 성립한다(prod 값 재계산 아님 — 프로덕션 API 반환값 자체를 리터럴과
         //   비교).
-        val dpi = CoordinateSystem.DEFAULT_DPI
+        val dpi = Px.DEFAULT_DPI
         val viewportIntSize = IntSize(VIEWPORT_PX.toInt(), VIEWPORT_PX.toInt())
         val constrained = viewportManager.constrainTransform(
             document = document,

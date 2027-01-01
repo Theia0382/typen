@@ -1,7 +1,7 @@
 package com.starpiece.typen.document.layout.domain.engine
 
 import com.starpiece.typen.document.FormulaFontIdentity
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Pt
 import com.starpiece.typen.document.model.Paragraph
 import com.starpiece.typen.document.TextFormat
 import com.starpiece.typen.document.ILineBreaker
@@ -280,7 +280,7 @@ class LineBreaker(
         val rawLineHeightEmu: Long
         val topEmu: Long
         if (formula == null) {
-            rawLineHeightEmu = if (maxHeight > 0L) maxHeight else CoordinateSystem.pointToEMU(LayoutConstants.DEFAULT_LINE_HEIGHT_PT)
+            rawLineHeightEmu = if (maxHeight > 0L) maxHeight else Pt(LayoutConstants.DEFAULT_LINE_HEIGHT_PT).toEmu().value
             topEmu = if (maxBaselineOffset > 0L) {
                 maxBaselineOffset
             } else {
@@ -349,7 +349,7 @@ class LineBreaker(
 
         // rawHeight가 0인 경우 (Mock 등) fallback
         val safeRawHeightEmu = if (rawHeightEmu > 0L) rawHeightEmu
-            else CoordinateSystem.pointToEMU(LayoutConstants.DEFAULT_LINE_HEIGHT_PT)
+            else Pt(LayoutConstants.DEFAULT_LINE_HEIGHT_PT).toEmu().value
         val safeBaselineEmu = if (baselineOffsetEmuMeasured > 0L) baselineOffsetEmuMeasured
             else (safeRawHeightEmu * LayoutConstants.BASELINE_OFFSET_RATIO).toLong()
 

@@ -7,7 +7,9 @@ import com.starpiece.typen.document.ElementId
 import com.starpiece.typen.document.model.StrokeElement
 import com.starpiece.typen.document.PenType
 import com.starpiece.typen.document.StrokePoint
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Emu
+import com.starpiece.typen.document.Pt
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.RectEMU
 import org.junit.Before
 import org.junit.Test
@@ -45,7 +47,7 @@ class StrokePathGeneratorTest : BaseTest() {
     /**
      * 테스트 대상 DPI (160 = Android mdpi 기본값)
      *
-     * CoordinateSystem.emuToPixel(emu, dpi) = emu * (dpi / 914400)
+     * Emu(emu).toPx(dpi) = emu * (dpi / 914400)
      * DPI=160 일 때: 914400 EMU = 160 pixels (= 1 inch)
      */
     private val testDpi = 160f
@@ -113,8 +115,8 @@ class StrokePathGeneratorTest : BaseTest() {
      * @return EMU 좌표의 StrokePoint
      */
     private fun pointFromPixel(pixelX: Float, pixelY: Float, pressure: Float = 0.5f): StrokePoint {
-        val emuX = CoordinateSystem.pixelToEMU(pixelX, testDpi)
-        val emuY = CoordinateSystem.pixelToEMU(pixelY, testDpi)
+        val emuX = Px(pixelX).toEmu(testDpi).value
+        val emuY = Px(pixelY).toEmu(testDpi).value
         return StrokePoint(x = emuX, y = emuY, pressure = pressure)
     }
 
@@ -234,10 +236,10 @@ class StrokePathGeneratorTest : BaseTest() {
     @Test
     fun `중복 포인트 필터링`() {
         // Arrange: 같은 좌표 연속 3개 + 다른 좌표 1개
-        val emuX = CoordinateSystem.pixelToEMU(100f, testDpi)
-        val emuY = CoordinateSystem.pixelToEMU(100f, testDpi)
-        val emuX2 = CoordinateSystem.pixelToEMU(200f, testDpi)
-        val emuY2 = CoordinateSystem.pixelToEMU(200f, testDpi)
+        val emuX = Px(100f).toEmu(testDpi).value
+        val emuY = Px(100f).toEmu(testDpi).value
+        val emuX2 = Px(200f).toEmu(testDpi).value
+        val emuY2 = Px(200f).toEmu(testDpi).value
 
         val duplicatePoints = listOf(
             StrokePoint(x = emuX, y = emuY, pressure = 0.5f),
@@ -274,10 +276,8 @@ class StrokePathGeneratorTest : BaseTest() {
         assertThat(left.size).isEqualTo(right.size)
 
         // 수평 직선이므로 법선은 Y축 방향 -> left/right의 Y 좌표가 중심 Y에서 오프셋됨
-        // 중심 Y = emuToPixel(pixelToEMU(100, dpi), dpi) ~= 100
-        val centerY = CoordinateSystem.emuToPixel(
-            CoordinateSystem.pixelToEMU(100f, testDpi), testDpi
-        )
+        // 중심 Y = toPx(toEmu(100, dpi), dpi) ~= 100
+        val centerY = Emu(Px(100f).toEmu(testDpi).value).toPx(testDpi).value
 
         for (i in left.indices) {
             val leftY = left[i].y
@@ -543,7 +543,7 @@ class StrokePathGeneratorTest : BaseTest() {
         // 예상 halfWidth (BrushProfile SSoT)
         val profile = PenType.PRESSURE_PEN.profile
         val expectedWidthPt = profile.calculateWidth(baseWidth, pressure)
-        val expectedWidthPx = CoordinateSystem.pointToPixel(expectedWidthPt, testDpi)
+        val expectedWidthPx = Pt(expectedWidthPt).toPx(testDpi).value
         val expectedHalfWidth = expectedWidthPx / 2f
 
         // Act
@@ -592,7 +592,7 @@ class StrokePathGeneratorTest : BaseTest() {
             )
 
             val expectedWidthPt = profile.calculateWidth(baseWidth, pressureValues[i])
-            val expectedWidthPx = CoordinateSystem.pointToPixel(expectedWidthPt, testDpi)
+            val expectedWidthPx = Pt(expectedWidthPt).toPx(testDpi).value
 
             assertWithMessage("Width at index $i (pressure=${pressureValues[i]}) should match BrushProfile")
                 .that(actualWidth).isWithin(expectedWidthPx * 0.15f).of(expectedWidthPx)
@@ -815,19 +815,19 @@ class StrokePathGeneratorTest : BaseTest() {
      * Long boundary Brush hot path 회귀 검증.
      *
      * StrokePoint x/y 가 Long 격상 (D-164-1=A) 후, `StrokePathGenerator.convertToPixelPoints`
-     * 안 `CoordinateSystem.emuToPixel(Long, dpi): Float` widening SSoT (UDQ-164-3=A) 안 회귀
+     * 안 `Emu(Long).toPx(dpi): Float` widening SSoT 안 회귀
      * 안전성 검증.
      *
      * **회귀 검증 path**:
      * - StrokePoint x/y 가 Int 영역을 초과하는 Long boundary (`Int.MAX_VALUE` 초과 영역) 일 때,
-     *   `CoordinateSystem.emuToPixel(Long, dpi)` 안 Long → Float widening 안 산술 정합 보장.
-     * - 본 testcase 가 PASS = Brush widening SSoT 안 회귀 0. 본 testcase 가 fail (예: emuToPixel
+     *   `Emu(Long).toPx(dpi)` 안 Long → Float widening 안 산술 정합 보장.
+     * - 본 testcase 가 PASS = Brush widening SSoT 안 회귀 0. 본 testcase 가 fail (예: Emu.toPx
      *   안 Int narrow truncation 회귀) = Brush hot path 회귀 발생.
      *
      * **검증 의도**:
      * - StrokePoint.x = `Int.MAX_VALUE.toLong() + 1_000_000L` (Int 영역 초과 — pre-164 narrow path
      *   회귀 시 Int overflow 발생 영역) 안 path 생성 안전성.
-     * - `emuToPixel(Long, dpi)` 안 `emu.toFloat() * pixelPerEMU` 변환 안 Float precision 영역
+     * - `Emu(Long).toPx(dpi)` 안 `emu.toFloat() * pixelPerEMU` 변환 안 Float precision 영역
      *   (`Float.isFinite()`) 보존.
      *
      * **Long boundary 좌표 선정 사유**:
@@ -838,7 +838,7 @@ class StrokePathGeneratorTest : BaseTest() {
      *   획 원본은 원점(bounds 좌상단) 기준 상대 좌표라 두 점 차이는 Int 범위 안이어야 한다 — 원점 자체는 Int 밖이다.
      */
     @Test
-    fun `Long boundary stroke - emuToPixel widening SSoT 안 Path 생성 정합`() {
+    fun `Long boundary stroke - Emu toPx widening SSoT 안 Path 생성 정합`() {
         // Arrange: Int.MAX_VALUE 초과 영역 안 Long boundary stroke
         //   `Int.MAX_VALUE.toLong() = 2_147_483_647L` (pre-164 narrow path 회귀 시 Int overflow 영역)
         //   `boundaryX1 = 3_000_000_000L` (Int.MAX_VALUE 초과 영역 — narrow path 회귀 검증 본질)
@@ -855,12 +855,12 @@ class StrokePathGeneratorTest : BaseTest() {
         )
         val stroke = createStroke(points = boundaryPoints, baseWidth = 2.0f)
 
-        // Act — Brush hot path (`convertToPixelPoints` → `emuToPixel(Long, dpi)`) 호출
+        // Act — Brush hot path (`convertToPixelPoints` → `Emu(Long).toPx(dpi)`) 호출
         val path = generator.generateOutlinePath(stroke)
         val (left, right) = generator.generateOutlinePoints(stroke)
 
         // Assert — Long boundary 영역 안 Path 생성 정합 (widening SSoT 안 회귀 0)
-        //   본 testcase 가 PASS = `emuToPixel(Long, dpi)` 안 Long → Float widening 안 회귀 0 보장.
+        //   본 testcase 가 PASS = `Emu(Long).toPx(dpi)` 안 Long → Float widening 안 회귀 0 보장.
         assertThat(path.isEmpty).isFalse()
         assertThat(left).hasSize(2)
         assertThat(right).hasSize(2)
@@ -877,21 +877,21 @@ class StrokePathGeneratorTest : BaseTest() {
                 .that(right[i].y.isFinite()).isTrue()
         }
 
-        // emuToPixel widening SSoT 직접 검증 — boundary 좌표 변환 정합
-        //   변환 공식: emu.toFloat() * (dpi / EMU_PER_INCH.toFloat())
-        //   testDpi = 160f, EMU_PER_INCH = 914400 → pixelPerEMU = 160 / 914400 ≈ 1.75e-4
+        // Emu.toPx widening SSoT 직접 검증 — boundary 좌표 변환 정합
+        //   변환 공식: emu.toFloat() * (dpi / Emu.PER_INCH.toFloat())
+        //   testDpi = 160f, Emu.PER_INCH = 914400 → pixelPerEMU = 160 / 914400 ≈ 1.75e-4
         //   boundaryX1 = 3e9 → expectedPx1 ≈ 524934 pixel (Float 영역 정합 보장)
-        val expectedPx1 = CoordinateSystem.emuToPixel(boundaryX1, testDpi)
-        val expectedPy1 = CoordinateSystem.emuToPixel(boundaryY1, testDpi)
-        assertWithMessage("emuToPixel(Long boundary, dpi) must be finite")
+        val expectedPx1 = Emu(boundaryX1).toPx(testDpi).value
+        val expectedPy1 = Emu(boundaryY1).toPx(testDpi).value
+        assertWithMessage("Emu(Long boundary).toPx(dpi) must be finite")
             .that(expectedPx1.isFinite()).isTrue()
-        assertWithMessage("emuToPixel(Long boundary, dpi) must be finite")
+        assertWithMessage("Emu(Long boundary).toPx(dpi) must be finite")
             .that(expectedPy1.isFinite()).isTrue()
         // boundary 영역 변환 결과 — Int narrow 회귀 시 음수 wrap-around 발생 (Int.MAX_VALUE 초과 →
         // Int overflow → 음수 결과) → positive 값 검증으로 회귀 차단
-        assertWithMessage("emuToPixel(3e9, 160f) must be positive (Int narrow 회귀 시 음수 발생)")
+        assertWithMessage("Emu(3e9).toPx(160f) must be positive (Int narrow 회귀 시 음수 발생)")
             .that(expectedPx1).isGreaterThan(0f)
-        assertWithMessage("emuToPixel(3e9, 160f) must be positive (Int narrow 회귀 시 음수 발생)")
+        assertWithMessage("Emu(3e9).toPx(160f) must be positive (Int narrow 회귀 시 음수 발생)")
             .that(expectedPy1).isGreaterThan(0f)
     }
 
@@ -928,7 +928,7 @@ class StrokePathGeneratorTest : BaseTest() {
         // 오라클: Float(5,123,457) × (160f / 914,400f) 를 IEEE float32 로 손 계산한 값의 비트 = 1147150219 (896.49286f).
         // 원점 · 상대를 따로 변환해 더하면 비트 1147150220 (896.4929f) 이 된다 — 아래 전제 단언이 두 값이 다름을 먼저 본다.
         val origin = PointEMU(5_000_000L, 1_000_000L)
-        val separatelyConverted = CoordinateSystem.emuToPixel(5_000_000L, testDpi) + CoordinateSystem.emuToPixel(123_457L, testDpi)
+        val separatelyConverted = Emu(5_000_000L).toPx(testDpi).value + Emu(123_457L).toPx(testDpi).value
         assertWithMessage("전제: 따로 변환해 더한 값이 오라클과 달라야 이 테스트가 덧셈 위치를 가른다")
             .that(separatelyConverted.toRawBits()).isNotEqualTo(1147150219)
 

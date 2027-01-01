@@ -22,7 +22,7 @@ import com.starpiece.typen.document.TextFormat
 import com.starpiece.typen.viewport.PageFlowAxis
 import com.starpiece.typen.viewport.TransformState
 import com.starpiece.typen.core.testing.BaseTest
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.ElementTransform
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.RectEMU
@@ -51,7 +51,7 @@ class PageLocalEmuToScreenPxRoundTripTest : BaseTest() {
 
     private lateinit var viewportManager: ViewportManagerImpl
 
-    private val dpi = CoordinateSystem.DEFAULT_DPI
+    private val dpi = Px.DEFAULT_DPI
 
     @Before
     fun setup() {
@@ -204,9 +204,9 @@ class PageLocalEmuToScreenPxRoundTripTest : BaseTest() {
         )
 
         assertThat(screen).isNotNull()
-        // 리터럴 산출: cumulativeTop = emuToPixel(A4 heightEmu 10_692_000, 160) ≈ 1870.86609px
-        // (page1 높이) + 페이지 사이 간격 54,000 / 5,715 = 9.448819px = 1880.31491px, localPixelX = emuToPixel(2_000_000, 160) ≈ 349.95624px,
-        // localPixelY = emuToPixel(4_000_000, 160) ≈ 699.91248px. scale=1·offset=0 이라
+        // 리터럴 산출: cumulativeTop = toPx(A4 heightEmu 10_692_000, 160) ≈ 1870.86609px
+        // (page1 높이) + 페이지 사이 간격 54,000 / 5,715 = 9.448819px = 1880.31491px, localPixelX = toPx(2_000_000, 160) ≈ 349.95624px,
+        // localPixelY = toPx(4_000_000, 160) ≈ 699.91248px. scale=1·offset=0 이라
         // screenX = localPixelX, screenY = localPixelY + cumulativeTop.
         assertThat(screen!!.x).isWithin(0.01f).of(349.95624f)
         assertThat(screen.y).isWithin(0.01f).of(2570.77856f + 9.448819f)
@@ -370,7 +370,7 @@ class PageLocalEmuToScreenPxRoundTripTest : BaseTest() {
         assertThat(recovered).isNotNull()
         assertThat(recovered!!.pageId).isEqualTo(document.pages.first().id)
 
-        // pixelToEMU 버림 + Float round-trip 허용 오차 (저배율일수록 확대 — scale 의존 tolerance).
+        // Px.toEmu 버림 + Float round-trip 허용 오차 (저배율일수록 확대 — scale 의존 tolerance).
         val tol = (6000f / scale).toLong()
         assertThat(kotlin.math.abs(recovered.point.x - anchor.x)).isAtMost(tol)
         assertThat(kotlin.math.abs(recovered.point.y - anchor.y)).isAtMost(tol)

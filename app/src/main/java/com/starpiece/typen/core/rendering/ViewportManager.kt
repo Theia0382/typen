@@ -2,7 +2,8 @@ package com.starpiece.typen.core.rendering
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.IntSize
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Emu
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.document.model.Document
@@ -595,7 +596,7 @@ class ViewportManagerImpl(
         val pageSize = page.pageSettings.pageSize
         val clampedPoint = anchor.point.clampTo(pageSize.toRectEMU())
         val mainLengthEmu = axis.main(pageSize.widthEmu, pageSize.heightEmu)
-        val endInsetEmu = CoordinateSystem.pixelToEMU(ANCHOR_MAIN_AXIS_END_INSET_PX, dpi)
+        val endInsetEmu = Px(ANCHOR_MAIN_AXIS_END_INSET_PX).toEmu(dpi).value
         val main = axis.main(clampedPoint.x, clampedPoint.y).coerceAtMost((mainLengthEmu - endInsetEmu).coerceAtLeast(0L))
         val cross = axis.cross(clampedPoint.x, clampedPoint.y)
         val insetPoint = PointEMU(axis.xOf(main = main, cross = cross), axis.yOf(main = main, cross = cross))
@@ -792,8 +793,8 @@ class ViewportManagerImpl(
      * 3. Page-local 주축 pixel 좌표 산출 (원점 주축 성분 평행 이동 — subtract-then-convert, 간격 안이면 음수 ·
      *    길이 초과 — 아래 5 의 clamp 가 page 변에 붙인다). 교차축은
      *    EMU 화 이후 원점 교차축 성분을 감산한다 (convert-then-subtract — 아래 4).
-     * 4. [CoordinateSystem.pixelToEMU] 로 page-local pixel -> EMU 환산. 교차축은
-     *    `pixelToEMU(unzoomed 교차축) − pixelToEMU(origin 교차축)` ([screenPixelToOwnerPageLocalEMU] 와
+     * 4. [Px.toEmu] 로 page-local pixel -> EMU 환산. 교차축은
+     *    `toEmu(unzoomed 교차축) − toEmu(origin 교차축)` ([screenPixelToOwnerPageLocalEMU] 와
      *    같은 순서라 in-page 교차축 정확 동치). 상하는 주축 = Y(px 차 후 EMU 화) · 교차축 = X(EMU 화
      *    후 차)다.
      * 5. Page width/height 안으로 clamp ([PointEMU.clampTo] — 도형 그리기 끝점의 owner 사각형
@@ -812,7 +813,7 @@ class ViewportManagerImpl(
      * @return [PageLocalHit], 또는 null (문서 주축 범위 `[0, 주축 누적 길이)` 밖 — 간격은 범위 안이다).
      *
      * @see PageLocalHit
-     * @see CoordinateSystem.pixelToEMU
+     * @see Px.toEmu
      * @see TransformState.screenToContent
      */
     override fun screenPixelToPageLocalEMU(
@@ -857,9 +858,9 @@ class ViewportManagerImpl(
             if (unzoomedMain >= bandStart && unzoomedMain < bandEnd) {
                 val localMainPx = unzoomedMain - pageStart
 
-                val rawEmuMain = CoordinateSystem.pixelToEMU(localMainPx, dpi)
-                val rawEmuCross = CoordinateSystem.pixelToEMU(unzoomedCross, dpi) -
-                    CoordinateSystem.pixelToEMU(axis.cross(originXPx, originYPx), dpi)
+                val rawEmuMain = Px(localMainPx).toEmu(dpi).value
+                val rawEmuCross = Px(unzoomedCross).toEmu(dpi).value -
+                    Px(axis.cross(originXPx, originYPx)).toEmu(dpi).value
 
                 val clamped = PointEMU(
                     axis.xOf(main = rawEmuMain, cross = rawEmuCross),
@@ -974,7 +975,7 @@ class ViewportManagerImpl(
      * - `screenToContent` ↔ [TransformState.contentToScreen] (pivot-aware)
      * - 원점(X·Y) 차감 ↔ 가산 (X 는 px 도메인 가산 — `contentX = localPixelX + origin.x`, Y 와
      *   같은 형태)
-     * - `pixelToEMU` ↔ [CoordinateSystem.emuToPixel]
+     * - `Px.toEmu` ↔ [Emu.toPx]
      *
      * forward 는 clamp 없는 순수 아핀이다 — 정의역이 [pageId] page 경계 내부로 제한되지 않으므로
      * page 밖 anchor(음수 / page 폭·높이 초과)도 절단 없이 변환한다. inverse 의 page bound clamp
@@ -1020,10 +1021,10 @@ class ViewportManagerImpl(
      *
      * [screenPixelToPageLocalEMU] 와 동일한 [TransformState.screenToContent] pivot 흡수를
      * 재사용하되, per-page banding (페이지 원점 감산) 과 page bound clamp 를 적용하지 않고
-     * unzoomed content 좌표를 곧바로 [CoordinateSystem.pixelToEMU] 로 EMU 화한다:
+     * unzoomed content 좌표를 곧바로 [Px.toEmu] 로 EMU 화한다:
      *
      * 1. [transformStateProvider] invoke -> [TransformState.screenToContent] inverse (pivot 흡수).
-     * 2. [CoordinateSystem.pixelToEMU] 로 unzoomed content pixel -> content-global EMU (X·Y 모두).
+     * 2. [Px.toEmu] 로 unzoomed content pixel -> content-global EMU (X·Y 모두).
      *
      * page 경계에서 좌표공간이 전환되지 않는 단일 연속 좌표이므로 owner≠band element 이동의
      * frame-delta / total-delta 를 원점·clamp 왜곡 없이 산출한다. 문서 주축 범위 밖(상하는 첫 page 위 /
@@ -1044,7 +1045,7 @@ class ViewportManagerImpl(
      *
      * @see screenPixelToPageLocalEMU
      * @see pageLocalToContentGlobalEMU
-     * @see CoordinateSystem.pixelToEMU
+     * @see Px.toEmu
      * @see TransformState.screenToContent
      */
     override fun screenPixelToContentGlobalEMU(
@@ -1073,8 +1074,8 @@ class ViewportManagerImpl(
 
         // per-page banding / clamp 미적용 — unzoomed content pixel 을 곧바로 EMU 화. 문서 주축 누적
         //   extent 밖도 그대로 잇는다(문서 밖 판정은 screenPixelToPageLocalEMU 의 band null 이 맡는다).
-        val globalX = CoordinateSystem.pixelToEMU(unzoomedX, dpi)
-        val globalY = CoordinateSystem.pixelToEMU(unzoomedY, dpi)
+        val globalX = Px(unzoomedX).toEmu(dpi).value
+        val globalY = Px(unzoomedY).toEmu(dpi).value
 
         return PointEMU(globalX, globalY)
     }
@@ -1113,8 +1114,8 @@ class ViewportManagerImpl(
 
         // owner page 원점. ownerPageId 가 document.pages 에 없으면 null.
         val origin = pageOriginContentPx(document, ownerPageId, dpi) ?: return null
-        val originXEmu = CoordinateSystem.pixelToEMU(origin.x, dpi)
-        val originYEmu = CoordinateSystem.pixelToEMU(origin.y, dpi)
+        val originXEmu = Px(origin.x).toEmu(dpi).value
+        val originYEmu = Px(origin.y).toEmu(dpi).value
 
         // X·Y 모두 owner 원점 감산 (band-search·clamp 우회) — 두 성분 모두 convert-then-subtract
         // 순서다(X 성분은 [screenPixelToPageLocalEMU] 와 같은 순서).
@@ -1128,11 +1129,11 @@ class ViewportManagerImpl(
      * [screenPixelToContentGlobalEMU] inverse 의 EMU 화 지점 (screen 변환 직전) 까지만 되돌린다:
      *
      * 1. [pageId] 의 원점 `origin = pageOriginContentPx(pageId)`.
-     * 2. 주축: `content = emuToPixel(local 주축) + origin 주축` 을 [CoordinateSystem.pixelToEMU] 로
+     * 2. 주축: `content = toPx(local 주축) + origin 주축` 을 [Px.toEmu] 로
      *    content-global EMU 환산 — inverse 와 동일 px 누적 순서라 round-trip 정합한다.
-     * 3. 교차축: `global = local 교차축 + pixelToEMU(origin 교차축)` — EMU 도메인 가산 한 단계.
+     * 3. 교차축: `global = local 교차축 + toEmu(origin 교차축)` — EMU 도메인 가산 한 단계.
      *    주축과 같은 px 왕복 형태를 쓰면 교차축 크기가 같은 문서(원점 교차축 성분이 0)에서도
-     *    `pixelToEMU(emuToPixel(x))` 절삭 왕복이 끼어 비트 동일 보존이 깨지므로 교차축은 이 형태를
+     *    `toEmu(toPx(x))` 절삭 왕복이 끼어 비트 동일 보존이 깨지므로 교차축은 이 형태를
      *    쓰지 않는다. 상하는 주축 = Y(px 왕복) · 교차축 = X(EMU 가산)다.
      *
      * grab 시점 anchor seed 에만 쓰이며 (매 프레임 아님), [pageId] 는 [localPoint] 의 소속 page
@@ -1154,7 +1155,7 @@ class ViewportManagerImpl(
      * @see screenPixelToContentGlobalEMU
      * @see pageLocalEmuToScreenPx
      * @see pageOriginContentPx
-     * @see CoordinateSystem.emuToPixel
+     * @see Emu.toPx
      */
     override fun pageLocalToContentGlobalEMU(
         document: Document,
@@ -1167,12 +1168,12 @@ class ViewportManagerImpl(
             "pageLocalToContentGlobalEMU: pageId $pageId not in document.pages"
         }
 
-        val localMainPx = CoordinateSystem.emuToPixel(axis.main(localPoint.x, localPoint.y), dpi)
+        val localMainPx = Emu(axis.main(localPoint.x, localPoint.y)).toPx(dpi).value
         val contentMain = localMainPx + axis.main(origin.x, origin.y)
-        val globalMain = CoordinateSystem.pixelToEMU(contentMain, dpi)
+        val globalMain = Px(contentMain).toEmu(dpi).value
 
         // 교차축은 EMU 도메인 가산 — 교차축 크기 동일 문서에서 px 왕복 절삭 없이 비트 동일 보존.
-        val originCrossEmu = CoordinateSystem.pixelToEMU(axis.cross(origin.x, origin.y), dpi)
+        val originCrossEmu = Px(axis.cross(origin.x, origin.y)).toEmu(dpi).value
         val globalCross = axis.cross(localPoint.x, localPoint.y) + originCrossEmu
         return PointEMU(
             axis.xOf(main = globalMain, cross = globalCross),
@@ -1186,7 +1187,7 @@ class ViewportManagerImpl(
      *
      * 환산 순서는 [pageLocalToContentGlobalEMU] 와 같은 역할 기준이다 — 교차축은 각 원점을 EMU 로
      * 바꾼 뒤 차(EMU 공간 차), 주축은 px 차를 구한 뒤 EMU 로 바꾼다. 상하는
-     * `(pixelToEMU(from.x) − pixelToEMU(to.x), pixelToEMU(from.y − to.y))` 다.
+     * `(toEmu(from.x) − toEmu(to.x), toEmu(from.y − to.y))` 다.
      *
      * @param document 원점 조회 대상 [Document].
      * @param fromPageId 차의 피감수 page.
@@ -1197,9 +1198,9 @@ class ViewportManagerImpl(
     override fun pageOriginDeltaEmu(document: Document, fromPageId: PageId, toPageId: PageId, dpi: Float): PointEMU? {
         val from = pageOriginContentPx(document, fromPageId, dpi) ?: return null
         val to = pageOriginContentPx(document, toPageId, dpi) ?: return null
-        val deltaCross = CoordinateSystem.pixelToEMU(axis.cross(from.x, from.y), dpi) -
-            CoordinateSystem.pixelToEMU(axis.cross(to.x, to.y), dpi)
-        val deltaMain = CoordinateSystem.pixelToEMU(axis.main(from.x, from.y) - axis.main(to.x, to.y), dpi)
+        val deltaCross = Px(axis.cross(from.x, from.y)).toEmu(dpi).value -
+            Px(axis.cross(to.x, to.y)).toEmu(dpi).value
+        val deltaMain = Px(axis.main(from.x, from.y) - axis.main(to.x, to.y)).toEmu(dpi).value
         return PointEMU(
             axis.xOf(main = deltaMain, cross = deltaCross),
             axis.yOf(main = deltaMain, cross = deltaCross)
@@ -1228,11 +1229,11 @@ class ViewportManagerImpl(
     /**
      * EMU [Long] -> pixel 길이 변환 helper (page 치수 환산 전용).
      *
-     * [CoordinateSystem.emuToPixel] 에 위임한다. 호출 site 가독성(치수 변환 의도 명시)을 위해 보존 —
+     * [Emu.toPx] 에 위임한다. 호출 site 가독성(치수 변환 의도 명시)을 위해 보존 —
      * page height/width 산출([computeCumulativeContentHeightPx] 등)이 이 helper 하나를 공유한다.
      */
     private fun emuLongToPixel(emuLong: Long, dpi: Float): Float {
-        return CoordinateSystem.emuToPixel(emuLong, dpi)
+        return Emu(emuLong).toPx(dpi).value
     }
 
     private companion object {

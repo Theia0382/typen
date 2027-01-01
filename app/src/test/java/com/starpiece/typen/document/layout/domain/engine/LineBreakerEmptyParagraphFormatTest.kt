@@ -23,7 +23,7 @@ import com.starpiece.typen.document.layout.domain.testing.TestFormulaFonts
  * 검증한다.
  *
  * 오라클은 `createMockTextMeasurement()` 의 공표된 측정 법칙(`getTextHeight` =
- * `fontSize * 1.2f * EMU_PER_PT / 2`, `getBaselineOffset` = 그 값의 80%)으로 산출한 독립
+ * `fontSize * 1.2f * Emu.PER_PT / 2`, `getBaselineOffset` = 그 값의 80%)으로 산출한 독립
  * 리터럴이다 — `LineBreaker` 자체의 산식을 재유도하지 않는다.
  *
  * @see com.starpiece.typen.document.layout.domain.testing.createMockTextMeasurement

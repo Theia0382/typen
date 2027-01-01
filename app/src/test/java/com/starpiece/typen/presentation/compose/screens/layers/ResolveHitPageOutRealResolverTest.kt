@@ -23,7 +23,8 @@ import com.starpiece.typen.document.RunId
 import com.starpiece.typen.document.model.ShapeElement
 import com.starpiece.typen.document.model.TextFlow
 import com.starpiece.typen.document.TextFormat
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Emu
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.viewport.PageFlowAxis
 import com.starpiece.typen.viewport.TransformState
 import com.starpiece.typen.document.HandlePosition
@@ -87,7 +88,7 @@ import com.starpiece.typen.document.layout.domain.crop.DefaultImageCropGeometry
  * # oracle 정합
  *
  * down screen-pixel 은 IDENTITY transform 이라 content px 와 같아, target 핸들의 **시각(post-transform) content-global** 위치를 표준 EMU↔pixel
- * 변환([CoordinateSystem.emuToPixel])으로 배치한다(입력 배치 — 재유도 아님). 단언 대상은 독립 리터럴
+ * 변환([Emu.toPx])으로 배치한다(입력 배치 — 재유도 아님). 단언 대상은 독립 리터럴
  * [HandlePosition] 과 [HitTarget] 타입이며, 실 resolver·실 findHandleAt 가 산출한 결과를 검증한다.
  * [InputHitResolver.resolveHit] 의 1 단계(핸들을 owner page 기준으로 먼저 보는 판정)를 빼면 positive 가 [HitTarget.Empty] 로 떨어진다.
  */
@@ -101,7 +102,7 @@ class ResolveHitPageOutRealResolverTest : BaseTest() {
     /** 실 resolver — stub 아님. 실 band-search + clamp / owner-page-local 사상을 그대로 구동한다. */
     private val resolver = ViewportManagerImpl(PageFlowAxis.VERTICAL)
 
-    private val dpi = CoordinateSystem.DEFAULT_DPI // 160
+    private val dpi = Px.DEFAULT_DPI // 160
 
     // 두 page 모두 동일 크기. height 5,715,000 EMU → 160 dpi 에서 정확히 1000 px.
     private val pageWidthEmu = 10_000_000L
@@ -111,8 +112,8 @@ class ResolveHitPageOutRealResolverTest : BaseTest() {
     private val pageGapEmu = 54_000L
 
     /** owner(두 번째) page 의 content-space 세로 원점 (= 첫 page 높이 + 간격) px. */
-    private val page2TopPx = CoordinateSystem.emuToPixel(pageHeightEmu + pageGapEmu, dpi) // 1009.4488
-    private val totalHeightPx = CoordinateSystem.emuToPixel(pageHeightEmu * 2 + pageGapEmu, dpi) // 2009.4488
+    private val page2TopPx = Emu(pageHeightEmu + pageGapEmu).toPx(dpi).value // 1009.4488
+    private val totalHeightPx = Emu(pageHeightEmu * 2 + pageGapEmu).toPx(dpi).value // 2009.4488
 
     @Before
     fun setUp() {
@@ -405,8 +406,8 @@ class ResolveHitPageOutRealResolverTest : BaseTest() {
     /** owner(두 번째) page 의 시각(post-transform) local 좌표를 down screen-pixel 로 배치한다. */
     private fun downAtOwnerVisual(visualLocalXEmu: Long, visualLocalYEmu: Long): PointPx =
         PointPx(
-            x = CoordinateSystem.emuToPixel(visualLocalXEmu, dpi),
-            y = page2TopPx + CoordinateSystem.emuToPixel(visualLocalYEmu, dpi)
+            x = Emu(visualLocalXEmu).toPx(dpi).value,
+            y = page2TopPx + Emu(visualLocalYEmu).toPx(dpi).value
         )
 
     private fun resolve(down: PointPx, controllers: ElementControllerSet): HitTarget = InputHitResolver(

@@ -14,7 +14,8 @@ import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.typen.application.viewmodel.EditorViewModel
 import com.starpiece.typen.application.viewmodel.HandwritingViewModel
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Emu
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.DocumentId
 import com.starpiece.typen.document.model.Page
@@ -96,7 +97,7 @@ class InkPreviewLayerOwnerPageTopWiringTest : BaseTest() {
     @get:Rule
     val composeTestRule = createComposeRule()
 
-    private val dpi = CoordinateSystem.DEFAULT_DPI
+    private val dpi = Px.DEFAULT_DPI
     private val viewportWidthPx = 2000
     private val viewportHeightPx = 3200
 
@@ -126,7 +127,7 @@ class InkPreviewLayerOwnerPageTopWiringTest : BaseTest() {
         val viewportSize = IntSize(viewportWidthPx, viewportHeightPx)
         val transformState = delegate.computeInitialTransform(document, viewportSize, dpi)
         val pivot = ViewportPivot.center(viewportSize)
-        val page0HeightPx = CoordinateSystem.emuToPixel(PageSize.A5.heightEmu, dpi)
+        val page0HeightPx = Emu(PageSize.A5.heightEmu).toPx(dpi).value
         val (screenX, screenY) = transformState.contentToScreen(
             contentX = 100f,
             contentY = page0HeightPx + 100f,

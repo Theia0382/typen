@@ -3,7 +3,7 @@ package com.starpiece.typen.typography.adapter.android
 import android.graphics.Paint
 import com.starpiece.typen.document.FontFamily
 import com.starpiece.typen.document.TextFormat
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Px
 import android.graphics.Typeface
 import com.starpiece.typen.core.testing.BaseTest
 import io.mockk.every
@@ -40,7 +40,7 @@ class PaintPoolFontMetricCacheTest : BaseTest() {
             every { resolve(any(), bold = true) } returns Typeface.DEFAULT_BOLD
         }
         val screenDensity = 1.0f
-        val dpi = CoordinateSystem.DEFAULT_DPI * screenDensity
+        val dpi = Px.DEFAULT_DPI * screenDensity
         paintPool = PaintPool(PaintPoolRole.RASTER, dpi, fontResolver, maxPoolSize = 5, maxTypefaceCache = 10, maxFontMetricCache = 50)
     }
 

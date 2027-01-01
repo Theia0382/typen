@@ -22,7 +22,8 @@ import com.starpiece.typen.document.TextFormat
 import com.starpiece.typen.viewport.PageFlowAxis
 import com.starpiece.typen.viewport.TransformState
 import com.starpiece.typen.core.testing.BaseTest
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Emu
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.ElementTransform
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.RectEMU
@@ -48,7 +49,7 @@ import com.starpiece.typen.document.model.domain.testing.testImage
  * - **null 경계**: 빈 pages 만 null. 문서 위 · 아래 밖도 연속 좌표(음수 Y · 문서 높이 이상 Y)다.
  *
  * **replica 금지**: 합성 forward 산식(cumulativeTop + pivot 산술)을 테스트에서 재유도하지 않는다.
- * 역함수 합성 round-trip · 구조적 대비(new vs 기존 page-local) · 원자 [CoordinateSystem] oracle
+ * 역함수 합성 round-trip · 구조적 대비(new vs 기존 page-local) · 원자 [com.starpiece.typen.document.Emu] oracle
  * 만 사용한다.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -56,7 +57,7 @@ class ContentGlobalEmuConversionTest : BaseTest() {
 
     private lateinit var viewportManager: ViewportManagerImpl
 
-    private val dpi = CoordinateSystem.DEFAULT_DPI
+    private val dpi = Px.DEFAULT_DPI
 
     /** scale = 1.0 → screenToContent 이 identity (pivot 항 0) — screen pixel == content 좌표. */
     private val identity = TransformState.IDENTITY
@@ -77,7 +78,7 @@ class ContentGlobalEmuConversionTest : BaseTest() {
     @Test
     fun `screenPixelToContentGlobalEMU stays continuous across page boundary`() {
         val document = twoPageDocument(PageSize.A4, PageSize.A5)
-        val page0HeightPx = CoordinateSystem.emuToPixel(PageSize.A4.heightEmu, dpi)
+        val page0HeightPx = Emu(PageSize.A4.heightEmu).toPx(dpi).value
         val delta = 500f
         val cx = 300f
         val below = page0HeightPx - delta
@@ -91,7 +92,7 @@ class ContentGlobalEmuConversionTest : BaseTest() {
         // 단조 증가 — 경계에서 0 으로 리셋되지 않음.
         assertThat(globalHigh!!.y).isGreaterThan(globalLow!!.y)
         // 증분이 한 page 높이보다 훨씬 작음 — full-page jump 부재 (연속성 구조 단언).
-        val onePageEmu = CoordinateSystem.pixelToEMU(page0HeightPx, dpi)
+        val onePageEmu = Px(page0HeightPx).toEmu(dpi).value
         assertThat(globalHigh.y - globalLow.y).isLessThan(onePageEmu)
 
         // 대비: 기존 page-local 변환은 동일 경계에서 pageId 전환 + local Y 리셋 (불연속).
@@ -151,7 +152,7 @@ class ContentGlobalEmuConversionTest : BaseTest() {
         )
         assertThat(inverseGlobal).isNotNull()
 
-        // pixelToEMU 버림 + Float round-trip 허용 오차 (저배율일수록 확대 — scale 의존 tolerance).
+        // Px.toEmu 버림 + Float round-trip 허용 오차 (저배율일수록 확대 — scale 의존 tolerance).
         val tol = (6000f / state.scale).toLong()
         assertThat(kotlin.math.abs(forwardGlobal.x - inverseGlobal!!.x)).isAtMost(tol)
         assertThat(kotlin.math.abs(forwardGlobal.y - inverseGlobal.y)).isAtMost(tol)
@@ -202,9 +203,7 @@ class ContentGlobalEmuConversionTest : BaseTest() {
         )
 
         // 동일 page-local Y 라도 두 번째 page 는 첫 page 전체 높이(A4) + 간격 54,000 EMU 만큼 아래.
-        val firstPageEmu = CoordinateSystem.pixelToEMU(
-            CoordinateSystem.emuToPixel(PageSize.A4.heightEmu, dpi), dpi
-        )
+        val firstPageEmu = Px(Emu(PageSize.A4.heightEmu).toPx(dpi).value).toEmu(dpi).value
         val originDelta = onPage1.y - onPage0.y
         assertThat(originDelta).isGreaterThan(0L)
         assertThat(kotlin.math.abs(originDelta - (firstPageEmu + 54_000L))).isAtMost(6000L)
@@ -221,7 +220,7 @@ class ContentGlobalEmuConversionTest : BaseTest() {
     fun `screenPixelToContentGlobalEMU does not clamp X beyond page width`() {
         val document = twoPageDocument(PageSize.A4, PageSize.A5)
         val pageWidthEmu = PageSize.A4.widthEmu
-        val pageWidthPx = CoordinateSystem.emuToPixel(pageWidthEmu, dpi)
+        val pageWidthPx = Emu(pageWidthEmu).toPx(dpi).value
         // page 폭을 확실히 초과하는 X, page 0 세로 band 안 Y.
         val cx = pageWidthPx + 800f
         val cy = 200f

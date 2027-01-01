@@ -383,7 +383,7 @@ class ShapeLayerTest {
         )
     }
 
-    /** EMU 길이 → 픽셀 독립 기대값. 1 inch = 914_400 EMU, pixel = EMU / EMU_PER_INCH * dpi. */
+    /** EMU 길이 → 픽셀 독립 기대값. 1 inch = 914_400 EMU, pixel = EMU / Emu.PER_INCH * dpi. */
     private fun emuToPixelExpected(emu: Long): Float = emu.toFloat() / 914_400f * fixedDpi
 
     /**

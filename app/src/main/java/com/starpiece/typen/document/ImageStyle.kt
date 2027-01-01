@@ -10,7 +10,7 @@ import kotlinx.serialization.Serializable
  * @property border 영구 테두리 선 스타일. null = 테두리 없음 (기본).
  *                  [LineStyle] 재사용 — color(ARGB Int) / width(Points) / dashPattern /
  *                  capStyle / joinStyle. 렌더링 시 width 는
- *                  CoordinateSystem.pointToPixel 로 매체 DPI 변환됩니다.
+ *                  Pt.toPx 로 매체 DPI 변환됩니다.
  * @property crop 소스 이미지 crop 영역 (source 분율 공간의 평행사변형 — [ImageCrop]). null = crop 없음 (기본).
  *               값의 clamp / 정규화 / fold 는 생산자(application) 책임이며, 모델은 값만
  *               보유한다 (도메인 순수성). 검증은 비-throw advisory

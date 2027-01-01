@@ -6,7 +6,7 @@ import org.junit.Test
 
 /**
  * [TransformState.screenLengthToContentPx] · [TransformState.screenLengthToPageLocalEmu] 순수 단위 가드. 기대값은 사전 손계산으로 확정한 리터럴이다 —
- * `pixelToEMU` 산식을 다시 세워 기대값을 만드는 것을 금지한다(replica 차단).
+ * `Px.toEmu` 산식을 다시 세워 기대값을 만드는 것을 금지한다(replica 차단).
  *
  * | 케이스 | 입력 | 기대 |
  * |---|---|---|

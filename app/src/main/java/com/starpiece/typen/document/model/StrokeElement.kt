@@ -8,7 +8,7 @@ import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.document.PenType
 import com.starpiece.typen.document.StrokePoint
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.model.domain.stroke.StrokeCurveGeometry
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -212,7 +212,7 @@ class StrokeElement(
      * - 반폭 상한 `h`([com.starpiece.typen.document.BrushProfile.maxHalfWidthEmu]), 장력 계수 `c = TENSION / 3`
      * - 펜 종류 배수 `W` — 펜 · 형광펜 1(중심선 둥근 끝 · 최대 굵기), 필압 펜 `max(1 + 2c, 1 + 2 × CAP_CONTROL_RATIO)`(외곽선 · 끝 캡).
      *   지우개는 그리지 않으므로 점 범위 + `h` 그대로
-     * - 걸러내기 거리 상한 `δ` — 렌더 dpi 가 [CoordinateSystem.MIN_DPI] 이상일 때 px 최소 거리의 EMU 와 반폭 비례분 중 큰 값(1 %
+     * - 걸러내기 거리 상한 `δ` — 렌더 dpi 가 [Px.MIN_DPI] 이상일 때 px 최소 거리의 EMU 와 반폭 비례분 중 큰 값(1 %
      *   여유 — 렌더의 `Float` px 거리 반올림)
      * - 점 `i` 의 앞 이웃 집합 `F(i)` = `i` 다음 점부터 `i` 에서 `δ` 이상 떨어진 첫 점까지, 뒤 이웃 집합 `B(i)` = `i ∈ F(p)` 인 `p` —
      *   렌더가 점을 걸러내도 남은 점의 앞 · 뒤 이웃은 이 집합 안이다
@@ -242,7 +242,7 @@ class StrokeElement(
         val ys = LongArray(n) { origin.y + lod.y(it) }
         val delta = ceil(
             1.01 * max(
-                CoordinateSystem.pixelToEMU(StrokeCurveGeometry.MIN_SEGMENT_DISTANCE_PX, CoordinateSystem.MIN_DPI).toDouble(),
+                Px(StrokeCurveGeometry.MIN_SEGMENT_DISTANCE_PX).toEmu(Px.MIN_DPI).value.toDouble(),
                 StrokeCurveGeometry.HALF_WIDTH_DISTANCE_RATIO.toDouble() * h
             )
         )

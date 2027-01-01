@@ -21,7 +21,7 @@ import com.starpiece.typen.document.TextFormat
 import com.starpiece.typen.viewport.PageFlowAxis
 import com.starpiece.typen.viewport.TransformState
 import com.starpiece.typen.core.testing.BaseTest
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.PointEMU
 import io.mockk.every
 import io.mockk.mockk
@@ -36,7 +36,7 @@ import com.starpiece.typen.document.model.domain.testing.TestBodies
 /**
  * 폭이 다른 페이지가 문서 최대 폭 중심축에 가로 정렬됨을 실측하는 오라클.
  *
- * 리터럴은 전부 160dpi([CoordinateSystem.DEFAULT_DPI]) 수기 산출 독립값이며, 프로덕션 원점
+ * 리터럴은 전부 160dpi([Px.DEFAULT_DPI]) 수기 산출 독립값이며, 프로덕션 원점
  * 산식을 재유도하지 않는다.
  *
  * # 실 production 사슬 구동(변하지 않는 시그니처만)
@@ -55,7 +55,7 @@ import com.starpiece.typen.document.model.domain.testing.TestBodies
 @Config(manifest = Config.NONE)
 class PageOriginPlacementGuardTest : BaseTest() {
 
-    private val dpi = CoordinateSystem.DEFAULT_DPI // 160f
+    private val dpi = Px.DEFAULT_DPI // 160f
     private lateinit var viewportManager: ViewportManagerImpl
 
     private val identityState = { TransformState.IDENTITY }
@@ -97,7 +97,7 @@ class PageOriginPlacementGuardTest : BaseTest() {
 
     /**
      * [A4 세로 ×3](폭 동일) 에서 translate X 가 **정확히** `0f` 다(비트 동치 봉인). 두 폭이 같은
-     * [CoordinateSystem.emuToPixel] 호출 결과의 차를 먼저 구하는 산식
+     * [com.starpiece.typen.document.Emu.toPx] 호출 결과의 차를 먼저 구하는 산식
      * ([ViewportManagerImpl.halfDifferencePx]) 이라 `+0f` 가 근사가 아닌 정확값이다. translate Y 는
      * page 높이 1870.8661 과 페이지 사이 간격 9.448819 의 누적(0 · 1870.8661 + 9.448819 · 2 × 1870.8661 + 2 × 9.448819).
      */
@@ -239,7 +239,7 @@ class PageOriginPlacementGuardTest : BaseTest() {
 
     /**
      * [A4 세로(첫 page), A4 가로] page0 local (0, 0)·(1,000,000, 0) — content-global X 가
-     * 원점 X(1,566,000 EMU, `pixelToEMU(origin.x)` 한 단계 가산)만큼 이동한다.
+     * 원점 X(1,566,000 EMU, `toEmu(origin.x)` 한 단계 가산)만큼 이동한다.
      */
     @Test
     fun pageLocalToContentGlobalEMU_addsPageOriginXInEmuDomain() {
@@ -261,7 +261,7 @@ class PageOriginPlacementGuardTest : BaseTest() {
      * [A4 세로 ×2](폭 동일) — hit-test(inverse) · forward(screen) · owner-local(inverse) ·
      * page-local→content-global(forward) 네 경로 모두 원점 X 가 정확히 `0f`(EMU 로는 `0`)라
      * 현행(pre-fix)과 **비트 동일**하다. EMU(Long)·px(Float) 모두 `isEqualTo` 정확 비교다 — px 값
-     * 174.97812f 는 `emuToPixel(1,000,000)` 의 float32 표현 그 자체라 원점 `+0f` 가산 뒤에도 같은
+     * 174.97812f 는 `toPx(1,000,000)` 의 float32 표현 그 자체라 원점 `+0f` 가산 뒤에도 같은
      * 비트여야 한다.
      */
     @Test

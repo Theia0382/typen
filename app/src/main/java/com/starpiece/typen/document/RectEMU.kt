@@ -8,7 +8,7 @@ package com.starpiece.typen.document
  *
  * **좌표 타입**: `Long`
  * - A0 페이지(~42M EMU) + multi-page 누적(>= 10 pages, ~107M+) + extreme zoom out 안전 보장
- * - PointEMU / CoordinateSystem 시그니처 SSoT 정합 (Long 통일)
+ * - PointEMU 와 같은 `Long` EMU 성분
  *
  * @property left 좌측 경계 (EMU)
  * @property top 상단 경계 (EMU)

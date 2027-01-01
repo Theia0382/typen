@@ -4,7 +4,8 @@ import android.content.Context
 import android.graphics.Paint
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Emu
+import com.starpiece.typen.document.Pt
 import com.starpiece.typen.document.model.PermanentPage
 import com.starpiece.typen.document.TextFormat
 import com.starpiece.typen.core.testing.BaseTest
@@ -108,7 +109,7 @@ class TextRasterDriftGuardTest : BaseTest() {
                 val rasterAdvancePx = line.segments.sumOf { segment ->
                     runAdvance(rasterPaint, segment.text).toDouble()
                 }.toFloat()
-                val measuredPx = CoordinateSystem.emuToPixel(line.width, RASTER_DPI)
+                val measuredPx = Emu(line.width).toPx(RASTER_DPI).value
                 val deltaPx = rasterAdvancePx - measuredPx
                 val glyphCount = line.segments.sumOf { it.length }
                 val thresholdPx = if (isSingleGlyph) {
@@ -167,14 +168,14 @@ class TextRasterDriftGuardTest : BaseTest() {
         val negativePaint = Paint().apply {
             isAntiAlias = true
             typeface = fontResolver.resolve(format.fontFamily, format.bold)
-            textSize = format.getFontSizeInPoints() * (RASTER_DPI / CoordinateSystem.POINTS_PER_INCH)
+            textSize = format.getFontSizeInPoints() * (RASTER_DPI / Pt.PER_INCH)
         }
 
         val maxAbsDeltaPx = lineLayout!!.lines.maxOf { line ->
             val rasterAdvancePx = line.segments.sumOf { segment ->
                 runAdvance(negativePaint, segment.text).toDouble()
             }.toFloat()
-            val measuredPx = CoordinateSystem.emuToPixel(line.width, RASTER_DPI)
+            val measuredPx = Emu(line.width).toPx(RASTER_DPI).value
             abs(rasterAdvancePx - measuredPx)
         }
 

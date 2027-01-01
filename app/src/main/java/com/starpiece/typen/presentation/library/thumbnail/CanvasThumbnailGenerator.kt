@@ -5,7 +5,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.PorterDuff
 import com.starpiece.typen.document.BodyLookup
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.model.Page
 import com.starpiece.typen.viewport.PointPx
@@ -128,7 +128,7 @@ class CanvasThumbnailGenerator(
      * 1. [com.starpiece.typen.document.PageSettings.pageSize] — 첫 페이지의
      *    실효 치수(EMU). 방향 개념이 없다 — 가로 문서는 이미 `widthEmu > heightEmu` 로
      *    저장돼 있다.
-     * 2. [CoordinateSystem.emuToPixel] — 위 extent 를 [stack] 의 DPI 로 px 환산.
+     * 2. [Emu.toPx] — 위 extent 를 [stack] 의 DPI 로 px 환산.
      * 3. [ContainPlacement.of] — `marginFactor = 1f`(edge-to-edge)
      *    로 표면 전체에 페이지를 무-clamp contain 배치.
      * 4. `canvas.translate(offsetXpx, offsetYpx)` → `canvas.scale(scale, scale)` 순으로
@@ -177,8 +177,8 @@ class CanvasThumbnailGenerator(
             )
 
             val pageSize = firstPage.pageSettings.pageSize
-            val pageWidthPx = CoordinateSystem.emuToPixel(pageSize.widthEmu, dpi)
-            val pageHeightPx = CoordinateSystem.emuToPixel(pageSize.heightEmu, dpi)
+            val pageWidthPx = Emu(pageSize.widthEmu).toPx(dpi).value
+            val pageHeightPx = Emu(pageSize.heightEmu).toPx(dpi).value
             val placement = ContainPlacement.of(
                 surfaceWidthPx = width.toFloat(),
                 surfaceHeightPx = height.toFloat(),
@@ -224,7 +224,7 @@ class CanvasThumbnailGenerator(
          * 썸네일 래스터 DPI = 72f — 첫 페이지의 EMU 를 page-local px 로 환산하는 스칼라. 표면(400 × 560)에 맞추는 fit 은
          * 이 값과 별개로 [renderToCanvas] 의 contain-fit 배율이 맡는다.
          *
-         * [com.starpiece.typen.document.model.domain.geometry.CoordinateSystem.MIN_DPI] 경계값에서 독립 도출된 썸네일 매체 고유 상수다 —
+         * [com.starpiece.typen.document.Px.MIN_DPI] 경계값에서 독립 도출된 썸네일 매체 고유 상수다 —
          * PDF 래스터 DPI([com.starpiece.typen.presentation.export.PdfFormat.RASTER_DPI])와 값은 같지만 서로 다른 SSoT 이며,
          * 썸네일은 그 상수를 import 하지 않는다(Library → Export 횡단 의존 금지).
          */

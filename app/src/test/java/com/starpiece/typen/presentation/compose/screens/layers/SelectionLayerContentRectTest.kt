@@ -17,7 +17,7 @@ import org.robolectric.RobolectricTestRunner
  *
  * 위치 계산은 실 프로덕션 함수를 그대로 쓰되(변환 산식 재유도 금지 대상은
  * `ViewportManager` 의 cumulativeTop 산출부다), 기대 픽셀 값은 dpi 160 전제 하에서 미리 계산한
- * 상수로 고정한다 — `160 / 914_400`(EMU_PER_INCH) = pixelPerEMU, `emu * pixelPerEMU` = px.
+ * 상수로 고정한다 — `160 / 914_400`(Emu.PER_INCH) = pixelPerEMU, `emu * pixelPerEMU` = px.
  */
 @RunWith(RobolectricTestRunner::class)
 class SelectionLayerContentRectTest : BaseTest() {

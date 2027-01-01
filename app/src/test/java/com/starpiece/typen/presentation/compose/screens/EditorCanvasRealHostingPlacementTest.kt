@@ -11,7 +11,7 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.DocumentId
 import com.starpiece.typen.document.PageId
@@ -131,7 +131,7 @@ class EditorCanvasRealHostingPlacementTest : BaseTest() {
         val entry = viewportManager.computeInitialTransform(
             document = document,
             viewportSize = androidx.compose.ui.unit.IntSize(viewportWidth, viewportHeight),
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
 
         // === 실 노드 4-edge → host frame 기준 마진 ===

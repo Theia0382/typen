@@ -129,7 +129,7 @@ class HandleRendererTest : BaseTest() {
      *
      * 리터럴은 production 어느 상수와도 다른 값(반지름 3.5 / 오프셋 268,605 EMU)이라, 본문이 주입을
      * 무시하고 구 하드코딩 상수를 계속 쓰면 실패한다. `268,605 = 5,715 × 47` 이라 dpi 160 에서
-     * 회전 핸들 중심 y 가 정확히 `-47.0f` 로 변환된다(`emuToPixel = emu × dpi / 914,400`).
+     * 회전 핸들 중심 y 가 정확히 `-47.0f` 로 변환된다(`Emu.toPx` = emu × dpi / 914,400).
      */
     @Test
     fun renderHandles_injectedChrome_appliesRadiusAndRotationOffset() {

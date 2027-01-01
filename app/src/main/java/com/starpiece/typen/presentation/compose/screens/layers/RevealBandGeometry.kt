@@ -12,7 +12,8 @@ import com.starpiece.typen.document.StrokeBody
 import com.starpiece.typen.document.StrokeLod
 import com.starpiece.typen.document.model.StrokeElement
 import com.starpiece.typen.document.PenType
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Emu
+import com.starpiece.typen.document.Pt
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.document.FillStyle
@@ -274,8 +275,8 @@ internal sealed interface RevealDrawItem {
  * page-local EMU → content pixel 변환은 모두 [dpi] 하나를 쓴다 — rect 항(본문 영역 · 텍스트 줄 ·
  * 획 폴백 · 도형 폴백 사각형)은 위치 계산 권위 [RectPx.fromPageLocal] 로 band page 원점 위에 놓고,
  * 이미지 quad 꼭짓점은 원점 없이 page-local px 로 path 를 만든 뒤 원점을 [RevealDrawItem.QuadItem] 이
- * 운반해 그릴 때 평행 이동하므로 [CoordinateSystem.emuToPixel] 로 직접 환산한다(캔버스 안 스칼라
- * 환산). 획 path · 글로우 폭도 같은 [dpi] 다([StrokePathGenerator] · [CoordinateSystem.pointToPixel]).
+ * 운반해 그릴 때 평행 이동하므로 [Emu.toPx] 로 직접 환산한다(캔버스 안 스칼라
+ * 환산). 획 path · 글로우 폭도 같은 [dpi] 다([StrokePathGenerator] · [Pt.toPx]).
  * 도형 항은 [ShapeRenderer] 가 그릴 때 매체 문맥의 dpi 로 환산하므로 여기서 변환하지 않는다.
  *
  * 강조 대상 element 는 이동 · 회전에 clamp 가 없어 owner page 왼쪽 · 위로 돌출할 수 있다(표시 rect ·
@@ -337,8 +338,8 @@ internal fun buildRevealDrawItems(
                 is RevealBandShape.Quad -> {
                     val path = Path()
                     shape.corners.forEachIndexed { index, corner ->
-                        val x = CoordinateSystem.emuToPixel(corner.x, dpi)
-                        val y = CoordinateSystem.emuToPixel(corner.y, dpi)
+                        val x = Emu(corner.x).toPx(dpi).value
+                        val y = Emu(corner.y).toPx(dpi).value
                         if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
                     }
                     path.close()
@@ -368,11 +369,11 @@ private fun spreadStrokeGlow(
     val path = BrushPathBuilder.buildPath(points, element.penType, element.baseWidth, strokePathGenerator, Path())
         ?: return null
     return if (element.penType == PenType.PRESSURE_PEN) {
-        revealGlowFillPath(path, Paint.Style.FILL_AND_STROKE, CoordinateSystem.pointToPixel(REVEAL_GLOW_MARGIN_PT, dpi))
+        revealGlowFillPath(path, Paint.Style.FILL_AND_STROKE, Pt(REVEAL_GLOW_MARGIN_PT).toPx(dpi).value)
     } else {
         val profile = element.penType.profile
         val inkWidth = profile.calculateWidth(element.baseWidth, 0f)
-        revealGlowFillPath(path, Paint.Style.STROKE, CoordinateSystem.pointToPixel(inkWidth + REVEAL_GLOW_MARGIN_PT, dpi))
+        revealGlowFillPath(path, Paint.Style.STROKE, Pt(inkWidth + REVEAL_GLOW_MARGIN_PT).toPx(dpi).value)
     }
 }
 

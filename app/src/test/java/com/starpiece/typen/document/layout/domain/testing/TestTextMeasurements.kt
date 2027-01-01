@@ -1,7 +1,7 @@
 package com.starpiece.typen.document.layout.domain.testing
 
 import com.starpiece.typen.document.FormulaFontIdentity
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.TextFormat
 import com.starpiece.typen.document.TextMeasurement
 import io.mockk.every
@@ -14,7 +14,7 @@ import com.starpiece.typen.document.layout.domain.engine.LineBreaker
  * 기본 동작 (EMU 단위 반환):
  * - measureTextWidth(format, text): 글자당 100,000 EMU
  * - measureTextWidth(format, text, start, end): 글자 개수 * 100,000 EMU
- * - getTextHeight(format): fontSize 기반 EMU (half-points * 1.2 * EMU_PER_PT / 2)
+ * - getTextHeight(format): fontSize 기반 EMU (half-points * 1.2 * Emu.PER_PT / 2)
  * - getBaselineOffset(format): 높이의 80%
  * - breakText(format, text, start, end, maxWidthEmu): maxWidth / 100,000 EMU per char
  *
@@ -46,16 +46,16 @@ fun createMockTextMeasurement(): TextMeasurement {
             (end - start) * 100_000L
         }
 
-        // 텍스트 높이: fontSize 기반 (half-points * 1.2 * EMU_PER_PT / 2)
+        // 텍스트 높이: fontSize 기반 (half-points * 1.2 * Emu.PER_PT / 2)
         every { getTextHeight(any()) } answers {
             val format = it.invocation.args[0] as TextFormat
-            (format.fontSize * 1.2f * CoordinateSystem.EMU_PER_PT / 2).toLong()
+            (format.fontSize * 1.2f * Emu.PER_PT / 2).toLong()
         }
 
         // baseline offset: 높이의 80%
         every { getBaselineOffset(any()) } answers {
             val format = it.invocation.args[0] as TextFormat
-            (format.fontSize * 1.2f * CoordinateSystem.EMU_PER_PT / 2 * 0.8).toLong()
+            (format.fontSize * 1.2f * Emu.PER_PT / 2 * 0.8).toLong()
         }
 
         // breakText: EMU 기반 maxWidth / charWidthEmu

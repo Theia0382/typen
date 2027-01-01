@@ -1,9 +1,6 @@
-package com.starpiece.typen.document.model.domain.geometry
+package com.starpiece.typen.document.model
 
 import com.starpiece.typen.document.ElementId
-import com.starpiece.typen.document.model.ImageElement
-import com.starpiece.typen.document.model.ShapeElement
-import com.starpiece.typen.document.model.StrokeElement
 import com.starpiece.typen.document.PenType
 import com.starpiece.typen.document.ShapeGeometry
 import com.starpiece.typen.document.ShapeStyle

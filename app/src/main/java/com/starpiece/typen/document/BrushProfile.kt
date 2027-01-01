@@ -1,6 +1,5 @@
 package com.starpiece.typen.document
 
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
 
 /**
  * 펜 타입별 Brush 프로파일
@@ -122,7 +121,7 @@ data class BrushProfile(
      * @return 잉크 반폭 (EMU).
      */
     fun halfWidthEmu(baseWidth: Float, pressure: Float): Long =
-        CoordinateSystem.pointToEMU(calculateWidth(baseWidth, pressure.coerceIn(0f, 1f)) / 2f)
+        Pt(calculateWidth(baseWidth, pressure.coerceIn(0f, 1f)) / 2f).toEmu().value
 
     /**
      * 획 전체의 잉크 반폭 상한(EMU) — 필압 1.0 기준 굵기의 절반. 점마다의 반폭은 이 값을 넘지 않는다.
@@ -130,5 +129,5 @@ data class BrushProfile(
      * @param baseWidth 획의 기본 굵기 (pt, 0 이상).
      * @return 잉크 반폭 상한 (EMU).
      */
-    fun maxHalfWidthEmu(baseWidth: Float): Long = CoordinateSystem.pointToEMU(calculateMaxWidth(baseWidth) / 2f)
+    fun maxHalfWidthEmu(baseWidth: Float): Long = Pt(calculateMaxWidth(baseWidth) / 2f).toEmu().value
 }

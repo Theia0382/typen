@@ -5,7 +5,7 @@ import android.graphics.Path
 import android.graphics.RectF
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.typen.document.StrokeLod
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.document.ElementId
 import com.starpiece.typen.document.StackingTier
@@ -86,10 +86,10 @@ class StrokeInkBoundsRenderCoverageTest : BaseTest() {
         val ink = element.inkBoundsEmu()
         val tolerance = 0.01f
         val message = "$label dpi=$dpi drawn=$drawn ink=$ink"
-        assertWithMessage(message).that(drawn.left).isAtLeast(CoordinateSystem.emuToPixel(ink.left, dpi) - tolerance)
-        assertWithMessage(message).that(drawn.top).isAtLeast(CoordinateSystem.emuToPixel(ink.top, dpi) - tolerance)
-        assertWithMessage(message).that(drawn.right).isAtMost(CoordinateSystem.emuToPixel(ink.right, dpi) + tolerance)
-        assertWithMessage(message).that(drawn.bottom).isAtMost(CoordinateSystem.emuToPixel(ink.bottom, dpi) + tolerance)
+        assertWithMessage(message).that(drawn.left).isAtLeast(Emu(ink.left).toPx(dpi).value - tolerance)
+        assertWithMessage(message).that(drawn.top).isAtLeast(Emu(ink.top).toPx(dpi).value - tolerance)
+        assertWithMessage(message).that(drawn.right).isAtMost(Emu(ink.right).toPx(dpi).value + tolerance)
+        assertWithMessage(message).that(drawn.bottom).isAtMost(Emu(ink.bottom).toPx(dpi).value + tolerance)
     }
 
     @Test

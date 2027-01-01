@@ -5,7 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.model.ImageElement
 import com.starpiece.typen.viewport.PointPx
 import com.starpiece.typen.core.rendering.ImageRenderer
@@ -80,10 +80,10 @@ internal fun drawPlacementGhost(
         canvas.translate(ghostPageOriginContentPx.x, ghostPageOriginContentPx.y)
         // 오프스크린 범위를 고스트 사각형으로 한정한다 — 전체 캔버스 크기의 레이어를 만들지 않는다.
         canvas.saveLayerAlpha(
-            CoordinateSystem.emuToPixel(bounds.left, dpi),
-            CoordinateSystem.emuToPixel(bounds.top, dpi),
-            CoordinateSystem.emuToPixel(bounds.right, dpi),
-            CoordinateSystem.emuToPixel(bounds.bottom, dpi),
+            Emu(bounds.left).toPx(dpi).value,
+            Emu(bounds.top).toPx(dpi).value,
+            Emu(bounds.right).toPx(dpi).value,
+            Emu(bounds.bottom).toPx(dpi).value,
             (PLACEMENT_GHOST_ALPHA * 255).roundToInt()
         )
         imageRenderer.render(canvas, ghostElement, mediaContext)

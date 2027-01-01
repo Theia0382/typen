@@ -17,7 +17,8 @@ import com.starpiece.typen.document.PageSettings
 import com.starpiece.typen.document.PageSize
 import com.starpiece.typen.document.model.PermanentPage
 import com.starpiece.typen.document.model.ShapeElement
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Emu
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.viewport.PageFlowAxis
 import com.starpiece.typen.viewport.PointPx
 import com.starpiece.typen.core.rendering.ViewportManagerImpl
@@ -94,7 +95,7 @@ class ElementCrossWidthReattributionGuardTest : BaseTest() {
     private lateinit var documentFlow: MutableStateFlow<Document>
     private lateinit var viewportManager: ViewportManagerImpl
 
-    private val dpi = CoordinateSystem.DEFAULT_DPI // 160f
+    private val dpi = Px.DEFAULT_DPI // 160f
 
     @Before
     fun setUp() {
@@ -123,8 +124,8 @@ class ElementCrossWidthReattributionGuardTest : BaseTest() {
         val shapeController = grabAndDragVertically(
             document = document,
             shape = shape,
-            downX = CoordinateSystem.emuToPixel(5_000_000L, dpi),
-            downY = CoordinateSystem.emuToPixel(7_000_000L, dpi),
+            downX = Emu(5_000_000L).toPx(dpi).value,
+            downY = Emu(7_000_000L).toPx(dpi).value,
             scope = backgroundScope
         )
 
@@ -153,8 +154,8 @@ class ElementCrossWidthReattributionGuardTest : BaseTest() {
         val shapeController = grabAndDragVertically(
             document = document,
             shape = shape,
-            downX = CoordinateSystem.emuToPixel(5_000_000L, dpi),
-            downY = CoordinateSystem.emuToPixel(10_400_000L, dpi),
+            downX = Emu(5_000_000L).toPx(dpi).value,
+            downY = Emu(10_400_000L).toPx(dpi).value,
             scope = backgroundScope
         )
 
@@ -186,8 +187,8 @@ class ElementCrossWidthReattributionGuardTest : BaseTest() {
         val shapeController = grabAndDragVertically(
             document = document,
             shape = shape,
-            downX = CoordinateSystem.emuToPixel(9_200_000L, dpi),
-            downY = CoordinateSystem.emuToPixel(7_000_000L, dpi),
+            downX = Emu(9_200_000L).toPx(dpi).value,
+            downY = Emu(7_000_000L).toPx(dpi).value,
             scope = backgroundScope
         )
 

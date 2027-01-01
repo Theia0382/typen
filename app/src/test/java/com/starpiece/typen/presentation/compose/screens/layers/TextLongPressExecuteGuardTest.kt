@@ -186,7 +186,7 @@ class TextLongPressExecuteGuardTest : BaseTest() {
         )
 
         // IDENTITY transform · dpi 72 · margin 0 · page top 0 이므로 (300px, 300px) 의 기대
-        // page-local EMU 는 CoordinateSystem 산식 재유도 없이 독립 리터럴로 고정한다
+        // page-local EMU 는 환산 멤버 산식 재유도 없이 독립 리터럴로 고정한다
         // (300 / 72 * 914400 = 3_810_000).
         val expectedPoint = PointEMU(3_810_000L, 3_810_000L)
         verify(exactly = 1) {

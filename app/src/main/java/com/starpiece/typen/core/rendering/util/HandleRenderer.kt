@@ -3,7 +3,7 @@ package com.starpiece.typen.core.rendering.util
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.ElementTransform
 import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.document.HandlePosition
@@ -162,20 +162,19 @@ class HandleRenderer {
         ) {
             // 선택 영역 테두리 (bounds 4변 파란색 실선) — 핸들보다 먼저 그려 핸들이 위에 오도록.
             // transform 이 이미 블록에 적용되어 회전 element 의 테두리도 자동 회전 정합.
-            val borderLeft = CoordinateSystem.emuToPixel(bounds.left, dpi)
-            val borderTop = CoordinateSystem.emuToPixel(bounds.top, dpi)
-            val borderRight = CoordinateSystem.emuToPixel(bounds.right, dpi)
-            val borderBottom = CoordinateSystem.emuToPixel(bounds.bottom, dpi)
+            val borderLeft = Emu(bounds.left).toPx(dpi).value
+            val borderTop = Emu(bounds.top).toPx(dpi).value
+            val borderRight = Emu(bounds.right).toPx(dpi).value
+            val borderBottom = Emu(bounds.bottom).toPx(dpi).value
             canvas.drawRect(borderLeft, borderTop, borderRight, borderBottom, boundsBorderPaint)
 
             // 꼭짓점 · 변 중점(includeEdgeMidpoints) · 회전 핸들 — 회전 오프셋도 화면 상수(chrome) 를 그대로 쓴다.
             val handles = HandlePosition.boundsHandlePositions(bounds, chrome.rotationHandleOffsetEmu, includeEdgeMidpoints)
             for ((_, point) in handles) {
-                // emuToPixel(Long) 시그니처와 PointEMU(Long) 동형 호출.
                 renderHandleCircle(
                     canvas,
-                    CoordinateSystem.emuToPixel(point.x, dpi),
-                    CoordinateSystem.emuToPixel(point.y, dpi),
+                    Emu(point.x).toPx(dpi).value,
+                    Emu(point.y).toPx(dpi).value,
                     chrome
                 )
             }

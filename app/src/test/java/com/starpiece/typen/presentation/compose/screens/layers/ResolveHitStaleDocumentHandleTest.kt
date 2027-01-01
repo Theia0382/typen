@@ -23,7 +23,8 @@ import com.starpiece.typen.document.RunId
 import com.starpiece.typen.document.model.ShapeElement
 import com.starpiece.typen.document.model.TextFlow
 import com.starpiece.typen.document.TextFormat
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Emu
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.viewport.PageFlowAxis
 import com.starpiece.typen.document.HandlePosition
 import com.starpiece.typen.viewport.PointPx
@@ -104,7 +105,7 @@ import com.starpiece.typen.document.layout.domain.crop.DefaultImageCropGeometry
  * # oracle
  *
  * down screen-pixel 은 target 핸들의 시각(post-transform, IDENTITY transform) owner-local 위치를 표준
- * [CoordinateSystem.emuToPixel] 로 배치한다(입력 배치 — 재유도 아님). 단언 대상은 독립 리터럴
+ * [Emu.toPx] 로 배치한다(입력 배치 — 재유도 아님). 단언 대상은 독립 리터럴
  * [HandlePosition] / [HitTarget] 타입 / non-null 이며, 실 resolver·실 findHandleAt·실 ElementInputHandler.grab
  * 산출값을 검증한다.
  */
@@ -118,7 +119,7 @@ class ResolveHitStaleDocumentHandleTest : BaseTest() {
     /** 실 resolver — stub 아님. 실 band-search / owner-page-local 사상을 그대로 구동한다. */
     private val resolver = ViewportManagerImpl(PageFlowAxis.VERTICAL)
 
-    private val dpi = CoordinateSystem.DEFAULT_DPI // 160
+    private val dpi = Px.DEFAULT_DPI // 160
 
     // 두 page 모두 동일 크기. height 5,715,000 EMU → 160 dpi 에서 정확히 1000 px.
     private val pageWidthEmu = 10_000_000L
@@ -128,7 +129,7 @@ class ResolveHitStaleDocumentHandleTest : BaseTest() {
     private val pageGapEmu = 54_000L
 
     /** owner(두 번째) page 의 content-space 세로 원점 (= 첫 page 높이 + 간격) px. */
-    private val page2TopPx = CoordinateSystem.emuToPixel(pageHeightEmu + pageGapEmu, dpi) // 1009.4488
+    private val page2TopPx = Emu(pageHeightEmu + pageGapEmu).toPx(dpi).value // 1009.4488
 
     // live document D1(element 존재)와 stale document D0(element 부재)이 **동일 owner PageId** 를
     // 공유하도록 고정 PageId 를 사용한다 — 캡처-이후-삽입으로 owner page 자체는 stale snapshot 에도
@@ -288,8 +289,8 @@ class ResolveHitStaleDocumentHandleTest : BaseTest() {
     /** owner(두 번째) page 의 시각(post-transform) local 좌표를 down screen-pixel 로 배치한다. */
     private fun downAtOwnerVisual(visualLocalXEmu: Long, visualLocalYEmu: Long): PointPx =
         PointPx(
-            x = CoordinateSystem.emuToPixel(visualLocalXEmu, dpi),
-            y = page2TopPx + CoordinateSystem.emuToPixel(visualLocalYEmu, dpi)
+            x = Emu(visualLocalXEmu).toPx(dpi).value,
+            y = page2TopPx + Emu(visualLocalYEmu).toPx(dpi).value
         )
 
     /** stale document(D0 — element 부재)를 [InputHitResolver.resolveHit] 에 명시 주입. documentFlow 는 live D1 유지. */

@@ -17,7 +17,7 @@ import com.starpiece.typen.document.ShapeType
  *
  * 본 interface 는 다음을 명시적으로 책임지지 않는다 (책임 분리):
  *
- * - 좌표 변환 (EMU ↔ pixel) — `CoordinateSystem` 책임
+ * - 좌표 변환 (EMU ↔ pixel) — 길이 값 타입(`Emu` · `Px` · `Pt`)의 환산 멤버 책임
  * - Shape 입력 / 편집 / 자료 구조 — `ShapeEngine` 책임
  * - 텍스트 / 손글씨 / 이미지 / 배경 — 별도 sub-renderer 책임
  *

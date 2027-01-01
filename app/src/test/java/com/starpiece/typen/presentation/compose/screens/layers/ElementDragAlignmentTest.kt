@@ -20,7 +20,8 @@ import com.starpiece.typen.document.model.PermanentPage
 import com.starpiece.typen.document.model.ShapeElement
 import com.starpiece.typen.document.ImageCrop
 import com.starpiece.typen.document.ImageStyle
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Emu
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.viewport.PageFlowAxis
 import com.starpiece.typen.document.HandlePosition
 import com.starpiece.typen.viewport.PointPx
@@ -70,12 +71,12 @@ import com.starpiece.typen.document.layout.domain.crop.DefaultImageCropGeometry
  *   지속됨(R8)을 봉인한다.
  * - **AC2 — 다중 page 정밀 정합**: 이종 크기(A4·A5) fixture 에서 두 modality (down-time owner≠band /
  *   mid-drag crossing) 각각의 이동·resize·rotate 가 활성됨을 봉인한다. 활성(호출 카운트) 위에 값-oracle 을
- *   얹는다 — resize 는 band-index≥1 fixture 에서 total-delta 가 pixel 변위 [CoordinateSystem.pixelToEMU]
+ *   얹는다 — resize 는 band-index≥1 fixture 에서 total-delta 가 pixel 변위 [Px.toEmu]
  *   와 정합함을(grabHit content-global 좌표공간), rotate 는 `rotationCenter.y` 가 owner pageId 기준
  *   content-global 임을(owner cumulativeTop 누락 회귀 RED) 값으로 판별한다. 호출 카운트만으로는 rotate seed 의
  *   non-null(경로 존재)만 구분되고 owner-vs-band offset 은 구분되지 않으므로 값-oracle 이 필수다.
  * - **AC4 — owner=band 비회귀**: 단일 page 와 다중 page(page-index≥1, cumulativeTop>0) owner=band
- *   이동의 net Δ 가 동일 pixel 변위의 [CoordinateSystem.pixelToEMU] 와 정합함을 봉인한다 — cumulativeTop
+ *   이동의 net Δ 가 동일 pixel 변위의 [Px.toEmu] 와 정합함을 봉인한다 — cumulativeTop
  *   원점이 frame-delta 에서 상쇄됨(§2.3 동치, R12)을 page-index 불변성으로 인코딩한다.
  * - **문서 위 · 아래 밖 (G16)**: 포인터가 첫 page 위 · 마지막 page 아래로 나가도 이동 · 리사이즈 ·
  *   회전 · crop 이 매 프레임 산식에 넘어가, 닿은 축만 페이지 변(잉크 경계)에서 멈추고 다른 축은 포인터를
@@ -83,7 +84,7 @@ import com.starpiece.typen.document.layout.domain.crop.DefaultImageCropGeometry
  *
  * # oracle 원칙
  *
- * net Δ 기대값은 [CoordinateSystem.pixelToEMU] (좌표 변환 SSoT) 재사용으로만 유도하며 cumulativeTop
+ * net Δ 기대값은 [Px.toEmu] (좌표 변환 SSoT) 재사용으로만 유도하며 cumulativeTop
  * 합성 산식을 재유도(replica)하지 않는다. 이동 활성 여부는 controller spy 호출 카운트로 관측한다
  * (freeze 이면 0회). G16 leg 의 잉크 경계 · 회전 각 기대값은 수기 리터럴이다.
  */
@@ -94,10 +95,10 @@ class ElementDragAlignmentTest : BaseTest() {
     private lateinit var documentFlow: MutableStateFlow<Document>
     private lateinit var viewportManager: ViewportManagerImpl
 
-    private val dpi = CoordinateSystem.DEFAULT_DPI
+    private val dpi = Px.DEFAULT_DPI
 
     /** 첫 page(A4) 세로 band 높이(px) — mid-drag band-crossing 경계. */
-    private val page0HeightPx = CoordinateSystem.emuToPixel(PageSize.A4.heightEmu, dpi)
+    private val page0HeightPx = Emu(PageSize.A4.heightEmu).toPx(dpi).value
 
     @Before
     fun setUp() {
@@ -166,7 +167,7 @@ class ElementDragAlignmentTest : BaseTest() {
         ctx.grab(document, shape.id, pageId = document.pages[0].id, downPx = down)
         frames.forEach { ctx.drag(document, it) }
 
-        val onePageEmu = CoordinateSystem.pixelToEMU(page0HeightPx, dpi)
+        val onePageEmu = Px(page0HeightPx).toEmu(dpi).value
         // 첫 프레임(=grab 지점) Δ≈0 을 제외한 이후 프레임은 연속 양의 전진 + full-page jump 부재.
         ctx.moveDeltaY.drop(1).forEach { dy ->
             assertThat(dy).isGreaterThan(0L)
@@ -192,7 +193,7 @@ class ElementDragAlignmentTest : BaseTest() {
         val ctx = grabContext(document, backgroundScope)
         ctx.selectShape(shape.id)
 
-        val pageWidthPx = CoordinateSystem.emuToPixel(PageSize.A4.widthEmu, dpi)
+        val pageWidthPx = Emu(PageSize.A4.widthEmu).toPx(dpi).value
         val down = PointPx(pageWidthPx - 200f, 400f)
         val frames = listOf(
             down,
@@ -246,13 +247,13 @@ class ElementDragAlignmentTest : BaseTest() {
      * grabBase 를 주입한다 — body/first-select grab([grab], band grabBase)과 대비되는 handle-grab 불변식.
      *
      * 활성(호출 카운트) 위에 **값 oracle** 을 얹는다: 마지막 프레임 total-delta 가 grab 대비 pixel 변위의
-     * [CoordinateSystem.pixelToEMU] 와 정합함을 봉인한다. owner 를 page-index≥1 에 둔 이유는 grab seed 를
+     * [Px.toEmu] 와 정합함을 봉인한다. owner 를 page-index≥1 에 둔 이유는 grab seed 를
      * content-global 대신 owner page-local(owner cumulativeTop 누락)로 seed 하는 회귀가 이 fixture 에서만
      * total-delta 를 owner cumulativeTop 만큼 오염시켜 RED 이기 때문이다 (page0 은 cumulativeTop=0 이라 마스킹).
      * content-global total-delta 는 원점 상쇄로 band-index 불변이므로 기대값은 순수 pixel 변위다.
      */
     @Test
-    fun `resize handle grab on owner page-index 1 total delta matches pixelToEMU`() = runTest {
+    fun `resize handle grab on owner page-index 1 total delta matches Px toEmu`() = runTest {
         val shape = shapeAt(200_000, 200_000, 1_200_000, 1_200_000)
         val document = twoPageDoc(shape, ownerIndex = 1)   // owner = page1 (cumulativeTop>0).
         documentFlow.value = document
@@ -270,9 +271,9 @@ class ElementDragAlignmentTest : BaseTest() {
         frames.forEach { ctx.drag(document, it) }
 
         verify(exactly = frames.size) { ctx.shapeSpy.resize(HandlePosition.BOTTOM_RIGHT, any(), any()) }
-        // 마지막 프레임 total-delta = grab 대비 pixel 변위의 pixelToEMU (cumulativeTop 상쇄, band-index 불변).
-        val expectedDx = CoordinateSystem.pixelToEMU(640f - 500f, dpi)
-        val expectedDy = CoordinateSystem.pixelToEMU((baseY + 140f) - baseY, dpi)
+        // 마지막 프레임 total-delta = grab 대비 pixel 변위의 Px.toEmu (cumulativeTop 상쇄, band-index 불변).
+        val expectedDx = Px(640f - 500f).toEmu(dpi).value
+        val expectedDy = Px((baseY + 140f) - baseY).toEmu(dpi).value
         val tol = 24_000L
         assertThat(kotlin.math.abs(ctx.resizeDeltaX.last() - expectedDx)).isAtMost(tol)
         assertThat(kotlin.math.abs(ctx.resizeDeltaY.last() - expectedDy)).isAtMost(tol)
@@ -325,7 +326,7 @@ class ElementDragAlignmentTest : BaseTest() {
         verify(exactly = frames.size) { ctx.shapeSpy.rotate(any(), any()) }
         // 값 판별: rotationCenter 가 owner(page1) cumulativeTop 기준 → content-global Y 가 page0 높이(A4)만큼
         //   앞섬. owner cumulativeTop 누락 승격(drop 또는 first-page 승격) 회귀면 Y < page0 높이 → RED.
-        val page0HeightGlobalEmu = CoordinateSystem.pixelToEMU(page0HeightPx, dpi)
+        val page0HeightGlobalEmu = Px(page0HeightPx).toEmu(dpi).value
         assertThat(ctx.rotationCenter).isNotNull()
         assertThat(ctx.rotationCenter!!.y).isGreaterThan(page0HeightGlobalEmu)
     }
@@ -335,10 +336,10 @@ class ElementDragAlignmentTest : BaseTest() {
     // ==============================
 
     /**
-     * 단일 page(page0) owner=band 이동: net Δ 가 pixel 변위의 [CoordinateSystem.pixelToEMU] 와 정합.
+     * 단일 page(page0) owner=band 이동: net Δ 가 pixel 변위의 [Px.toEmu] 와 정합.
      */
     @Test
-    fun `single page owner=band move net delta matches pixelToEMU`() = runTest {
+    fun `single page owner=band move net delta matches Px toEmu`() = runTest {
         val shape = shapeAt(300_000, 300_000, 1_300_000, 1_300_000)
         val document = singlePageDoc(shape)
         documentFlow.value = document
@@ -354,11 +355,11 @@ class ElementDragAlignmentTest : BaseTest() {
 
     /**
      * 다중 page(A4·A5) 에서 owner=band=page1(page-index≥1, cumulativeTop>0) 이동: net Δ 가 단일 page 와
-     * **동일한** pixel 변위 [CoordinateSystem.pixelToEMU] 와 정합 — cumulativeTop 원점이 frame-delta 에서
+     * **동일한** pixel 변위 [Px.toEmu] 와 정합 — cumulativeTop 원점이 frame-delta 에서
      * 상쇄됨(§2.3, R12)을 page-index 불변성으로 봉인.
      */
     @Test
-    fun `multi page owner=band on page-index 1 move net delta matches pixelToEMU`() = runTest {
+    fun `multi page owner=band on page-index 1 move net delta matches Px toEmu`() = runTest {
         val shape = shapeAt(300_000, 300_000, 1_300_000, 1_300_000)
         val document = twoPageDoc(shape, ownerIndex = 1)
         documentFlow.value = document
@@ -625,13 +626,13 @@ class ElementDragAlignmentTest : BaseTest() {
     // Helpers
     // ==============================
 
-    /** net move Δ (프레임 합 = telescoping) 가 pixel 변위의 pixelToEMU 와 tolerance 안에서 정합. */
+    /** net move Δ (프레임 합 = telescoping) 가 pixel 변위의 Px.toEmu 와 tolerance 안에서 정합. */
     private fun assertNetDelta(ctx: GrabContext, expectedPxDx: Float, expectedPxDy: Float) {
         val netDx = ctx.moveDeltaX.sum()
         val netDy = ctx.moveDeltaY.sum()
-        val expectedDx = CoordinateSystem.pixelToEMU(expectedPxDx, dpi)
-        val expectedDy = CoordinateSystem.pixelToEMU(expectedPxDy, dpi)
-        // pixelToEMU 프레임별 버림 + EMU↔pixel 왕복 오차 허용 (수 px 상당).
+        val expectedDx = Px(expectedPxDx).toEmu(dpi).value
+        val expectedDy = Px(expectedPxDy).toEmu(dpi).value
+        // Px.toEmu 프레임별 버림 + EMU↔pixel 왕복 오차 허용 (수 px 상당).
         val tol = 24_000L
         assertThat(kotlin.math.abs(netDx - expectedDx)).isAtMost(tol)
         assertThat(kotlin.math.abs(netDy - expectedDy)).isAtMost(tol)

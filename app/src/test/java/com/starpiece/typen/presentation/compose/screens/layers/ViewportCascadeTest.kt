@@ -1,7 +1,7 @@
 package com.starpiece.typen.presentation.compose.screens.layers
 
 import androidx.compose.ui.unit.IntSize
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.viewport.PageFlowAxis
 import com.starpiece.typen.viewport.TransformState
@@ -60,7 +60,7 @@ class ViewportCascadeTest {
             documentProvider = { document },
             viewportSize = IntSize.Zero, // constrain no-op
             viewportCalculator = realCalculator,
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
 
         assertEquals(1f, result.scale, 1e-4f)
@@ -79,7 +79,7 @@ class ViewportCascadeTest {
             documentProvider = { document },
             viewportSize = IntSize.Zero,
             viewportCalculator = realCalculator,
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
 
         assertEquals(2f, result.scale, 1e-4f)
@@ -98,7 +98,7 @@ class ViewportCascadeTest {
             documentProvider = { document },
             viewportSize = IntSize.Zero,
             viewportCalculator = realCalculator,
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
 
         // scale 1 * 2 = 2.
@@ -121,7 +121,7 @@ class ViewportCascadeTest {
             documentProvider = { document },
             viewportSize = IntSize(800, 600),
             viewportCalculator = mockCalculator,
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
 
         // 반환은 constrainTransform 의 반환 그대로.
@@ -138,7 +138,7 @@ class ViewportCascadeTest {
         assertEquals(expectedPanned, passed.captured)
 
         verify(exactly = 1) {
-            mockCalculator.constrainTransform(document, expectedPanned, IntSize(800, 600), CoordinateSystem.DEFAULT_DPI)
+            mockCalculator.constrainTransform(document, expectedPanned, IntSize(800, 600), Px.DEFAULT_DPI)
         }
     }
 
@@ -182,7 +182,7 @@ class ViewportCascadeTest {
             documentProvider = { document },
             viewportSize = viewport,
             viewportCalculator = passthroughCalculator,
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
 
         // zoom 후 같은 content 점의 화면 위치가 centroid 에 양축 고정.
@@ -227,7 +227,7 @@ class ViewportCascadeTest {
             documentProvider = { document },
             viewportSize = IntSize.Zero,
             viewportCalculator = realCalculator,
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
 
         assertEquals(base.scale, result.scale, 1e-4f)
@@ -250,7 +250,7 @@ class ViewportCascadeTest {
             documentProvider = { document },
             viewportSize = IntSize.Zero,
             viewportCalculator = realCalculator,
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
 
         assertEquals(10f, result.offsetY, 1e-4f)
@@ -270,7 +270,7 @@ class ViewportCascadeTest {
             documentProvider = { document },
             viewportSize = IntSize.Zero,
             viewportCalculator = realCalculator,
-            dpi = CoordinateSystem.DEFAULT_DPI
+            dpi = Px.DEFAULT_DPI
         )
 
         assertEquals(2f, result.scale, 1e-4f)

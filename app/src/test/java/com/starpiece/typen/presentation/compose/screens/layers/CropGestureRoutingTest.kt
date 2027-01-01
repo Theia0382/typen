@@ -26,7 +26,7 @@ import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.document.ImageCrop
 import com.starpiece.typen.document.ImageStyle
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.ElementTransform
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.RectEMU
@@ -74,7 +74,7 @@ import com.starpiece.typen.document.layout.domain.crop.DefaultImageCropGeometry
  *
  * # oracle 원칙
  *
- * crop delta 기대값은 [CoordinateSystem.pixelToEMU] (좌표 변환 SSoT) 재사용으로만 유도한다 — 두 hit 점
+ * crop delta 기대값은 [Px.toEmu] (좌표 변환 SSoT) 재사용으로만 유도한다 — 두 hit 점
  * grab·cur 의 차 `cur − grab` 산식을 재유도(replica)하지 않는다. 라우팅 활성은 controller spy 호출 카운트로
  * 관측한다.
  */
@@ -85,7 +85,7 @@ class CropGestureRoutingTest : BaseTest() {
     private lateinit var documentFlow: MutableStateFlow<Document>
     private lateinit var viewportManager: ViewportManagerImpl
 
-    private val dpi = CoordinateSystem.DEFAULT_DPI
+    private val dpi = Px.DEFAULT_DPI
 
     @Before
     fun setUp() {
@@ -127,12 +127,12 @@ class CropGestureRoutingTest : BaseTest() {
         verify(exactly = 3) { ctx.imageSpy.crop(HandlePosition.CROP_TOP_LEFT, any(), any()) }
         verify(exactly = 0) { ctx.imageSpy.resize(any(), any(), any()) }
 
-        // 마지막 프레임 total-delta = cur − grab 두 hit 점 차 = grab 대비 pixel 변위의 pixelToEMU
+        // 마지막 프레임 total-delta = cur − grab 두 hit 점 차 = grab 대비 pixel 변위의 Px.toEmu
         // (grab-base, IDENTITY transform).
         val lastDeltaX = ctx.cropCur.last().x - ctx.cropGrab.last().x
         val lastDeltaY = ctx.cropCur.last().y - ctx.cropGrab.last().y
-        val expectedDx = CoordinateSystem.pixelToEMU(end.x - down.x, dpi)
-        val expectedDy = CoordinateSystem.pixelToEMU(end.y - down.y, dpi)
+        val expectedDx = Px(end.x - down.x).toEmu(dpi).value
+        val expectedDy = Px(end.y - down.y).toEmu(dpi).value
         val tol = 24_000L
         assertThat(kotlin.math.abs(lastDeltaX - expectedDx)).isAtMost(tol)
         assertThat(kotlin.math.abs(lastDeltaY - expectedDy)).isAtMost(tol)

@@ -3,7 +3,7 @@ package com.starpiece.typen.core.rendering
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.PageSettings
 
 /**
@@ -32,7 +32,7 @@ import com.starpiece.typen.document.PageSettings
  *    좌표계를 page-local origin (페이지 좌상단 = (0, 0)) 으로 정렬해 둔다.
  * 2. **dimension 산출** — [PageSettings.pageSize] 실효 치수를 그대로 width / height 로 쓴다.
  *    방향 개념이 없다 — 가로 페이지는 이미 `widthEmu > heightEmu` 로 저장돼 있다.
- * 3. **EMU → pixel 변환** — [CoordinateSystem.emuToPixel] 사용. mediaContext.dpi 가 좌표
+ * 3. **EMU → pixel 변환** — [Emu.toPx] 사용. mediaContext.dpi 가 좌표
  *    변환의 단일 스칼라 (Renderer spec §3.2 / §11.4).
  * 4. **흰색 용지** — `(0, 0) ~ (pageWidth, pageHeight)` 영역에 흰색 채우기 (안티에일리어싱 없음 —
  *    화소 중심이 용지 안인 화소만 칠해진다).
@@ -68,9 +68,9 @@ class BackgroundRendererImpl : BackgroundRenderer {
         val dpi = mediaContext.dpi
 
         // pageSize 실효 치수를 그대로 extent 로 쓴다 — 방향 개념 없음.
-        // EMU → pixel 변환 — emuToPixel(Long) 시그니처와 PageSize.widthEmu/heightEmu(Long) 동형 호출.
-        val pageWidthPx = CoordinateSystem.emuToPixel(pageSettings.pageSize.widthEmu, dpi)
-        val pageHeightPx = CoordinateSystem.emuToPixel(pageSettings.pageSize.heightEmu, dpi)
+        // EMU → pixel 변환.
+        val pageWidthPx = Emu(pageSettings.pageSize.widthEmu).toPx(dpi).value
+        val pageHeightPx = Emu(pageSettings.pageSize.heightEmu).toPx(dpi).value
 
         // 흰색 용지 — page-local origin (0, 0) 부터 페이지 영역 채우기.
         canvas.drawRect(

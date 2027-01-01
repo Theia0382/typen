@@ -120,7 +120,7 @@ class ShapeRendererImplStrokeWidthMarginTest : BaseTest() {
         val line = snapshots[0]
         val head = snapshots[1]
 
-        // 독립 리터럴: 원본 2pt + 여유 6pt = 8pt, dpi 72 에서 pointToPixel 항등이라 8.0px.
+        // 독립 리터럴: 원본 2pt + 여유 6pt = 8pt, dpi 72 에서 Pt.toPx 항등이라 8.0px.
         assertThat(line.strokeWidth).isWithin(1e-3f).of(8.0f)
         assertThat(head.strokeWidth).isWithin(1e-3f).of(8.0f)
 
@@ -201,7 +201,7 @@ class ShapeRendererImplStrokeWidthMarginTest : BaseTest() {
                 strokeWidthMarginPt = 6f
             )
 
-            // 독립 리터럴: 원본 2pt, dpi 72 에서 pointToPixel 항등이라 기준 폭 2.0px(여유 6pt 무관).
+            // 독립 리터럴: 원본 2pt, dpi 72 에서 Pt.toPx 항등이라 기준 폭 2.0px(여유 6pt 무관).
             // 같은 호출의 두께는 2 + 6 = 8.0px 로 합성된다.
             assertThat(baseWidths).containsExactly(2.0f)
             assertThat(snapshots.single().strokeWidth).isWithin(1e-3f).of(8.0f)

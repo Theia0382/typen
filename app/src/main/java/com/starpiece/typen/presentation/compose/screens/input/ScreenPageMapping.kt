@@ -2,7 +2,7 @@ package com.starpiece.typen.presentation.compose.screens.input
 
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.PageId
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.viewport.TransformState
 import com.starpiece.typen.viewport.PointPx
@@ -103,8 +103,8 @@ internal class ScreenPageMapping(
      */
     fun pageBandOf(global: PointEMU): PageId? = resolver.screenPixelToNearestPageLocalEMU(
         document = documentProvider(),
-        screenX = CoordinateSystem.emuToPixel(global.x, dpi),
-        screenY = CoordinateSystem.emuToPixel(global.y, dpi),
+        screenX = Emu(global.x).toPx(dpi).value,
+        screenY = Emu(global.y).toPx(dpi).value,
         dpi = dpi,
         transformStateProvider = { TransformState.IDENTITY },
         transformOriginScreenXProvider = { 0f },

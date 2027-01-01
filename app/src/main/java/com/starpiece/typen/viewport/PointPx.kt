@@ -1,6 +1,6 @@
 package com.starpiece.typen.viewport
 
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.PointEMU
 
 /**
@@ -47,7 +47,7 @@ data class PointPx(
          * page-local EMU 점을 그 page 의 content px 원점 위의 점으로 놓는다 — page-local → content px
          * **위치 계산**의 단일 권위다.
          *
-         * 축마다 [CoordinateSystem.emuToPixel] 로 page-local px 를 낸 뒤 [pageOrigin] 의 같은 축 성분을
+         * 축마다 [Emu.toPx] 로 page-local px 를 낸 뒤 [pageOrigin] 의 같은 축 성분을
          * Float 덧셈 한 번으로 더한다. 연산 순서가 고정이라 같은 입력은 언제나 같은 비트를 낸다.
          *
          * **정의역**: page-local EMU 는 음수일 수 있고 page 크기를 넘을 수 있다 — element 는 owner page
@@ -58,18 +58,18 @@ data class PointPx(
          * `PageViewport.pageOriginContentPx`, 비가시 page 포함은
          * `InputCoordinateResolver.pageOriginContentPx`),
          * page 원점으로 이미 평행 이동한 캔버스 안의 page-local 스칼라 환산과 길이 환산(둘 다
-         * [CoordinateSystem.emuToPixel] 직접 호출), content px ↔ screen px 의 뷰포트 변환
+         * [Emu.toPx] 직접 호출), content px ↔ screen px 의 뷰포트 변환
          * ([com.starpiece.typen.viewport.TransformState]).
          *
          * @param point page-local EMU 점(음수 · page 밖 허용).
          * @param pageOrigin 그 page 의 content px 원점.
-         * @param dpi 매체 래스터 DPI([CoordinateSystem.emuToPixel] 가 유효 범위를 검증한다).
+         * @param dpi 매체 래스터 DPI([Emu.toPx] 가 유효 범위를 검증한다).
          * @return content px 점.
          */
         fun fromPageLocal(point: PointEMU, pageOrigin: PointPx, dpi: Float): PointPx =
             PointPx(
-                CoordinateSystem.emuToPixel(point.x, dpi) + pageOrigin.x,
-                CoordinateSystem.emuToPixel(point.y, dpi) + pageOrigin.y
+                Emu(point.x).toPx(dpi).value + pageOrigin.x,
+                Emu(point.y).toPx(dpi).value + pageOrigin.y
             )
 
     }

@@ -13,7 +13,7 @@ import kotlinx.serialization.Serializable
  *
  * **좌표 타입**: `Long`
  * - multi-page 누적 좌표 + extreme zoom 안전 보장
- * - StrokePoint / RectEMU / CoordinateSystem 시그니처 SSoT 정합 (Long 통일)
+ * - StrokePoint / RectEMU 와 같은 `Long` EMU 성분
  *
  * @property x X좌표 (EMU)
  * @property y Y좌표 (EMU)

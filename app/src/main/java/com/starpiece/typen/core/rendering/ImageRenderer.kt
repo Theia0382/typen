@@ -16,7 +16,7 @@ import com.starpiece.typen.viewport.RectPx
  *
  * 본 interface 는 다음을 명시적으로 책임지지 않는다 (책임 분리):
  *
- * - 좌표 변환 (EMU ↔ pixel) — `CoordinateSystem` 책임
+ * - 좌표 변환 (EMU ↔ pixel) — 길이 값 타입(`Emu` · `Px` · `Pt`)의 환산 멤버 책임
  * - Image 입력 / 편집 / 자료 구조 — `ImageEngine` 책임
  * - Bitmap 캐싱 / 디코딩 — `ImageBitmapCache` 책임
  * - 텍스트 / 손글씨 / 도형 / 배경 — 별도 sub-renderer 책임

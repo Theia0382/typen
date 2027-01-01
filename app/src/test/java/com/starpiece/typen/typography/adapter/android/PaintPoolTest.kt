@@ -3,7 +3,7 @@ package com.starpiece.typen.typography.adapter.android
 import android.graphics.Paint
 import android.graphics.Typeface
 import androidx.test.core.app.ApplicationProvider
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.FontFamily
 import com.starpiece.typen.document.TextFormat
 import com.starpiece.typen.core.testing.BaseTest
@@ -54,7 +54,7 @@ class PaintPoolTest : BaseTest() {
         every { fontResolver.resolve(any(), bold = true) } returns Typeface.DEFAULT_BOLD
 
         val screenDensity = 1.0f
-        val dpi = CoordinateSystem.DEFAULT_DPI * screenDensity
+        val dpi = Px.DEFAULT_DPI * screenDensity
         paintPool = PaintPool(PaintPoolRole.RASTER, dpi, fontResolver, maxPoolSize = 5, maxTypefaceCache = 10)
     }
 
@@ -256,7 +256,7 @@ class PaintPoolTest : BaseTest() {
         // 12 조합 모두 보존 가능한 PaintPool (maxTypefaceCache = 20, 운영 기본값)
         val largePool = PaintPool(
             role = PaintPoolRole.RASTER,
-            dpi = CoordinateSystem.DEFAULT_DPI,
+            dpi = Px.DEFAULT_DPI,
             fontResolver = fontResolver,
             maxPoolSize = 5,
             maxTypefaceCache = 20
@@ -316,5 +316,14 @@ class PaintPoolTest : BaseTest() {
         val pool = PaintPool.raster(280f, fontResolver)
         assertEquals(280f, pool.dpi)
         assertEquals(PaintPoolRole.RASTER, pool.role)
+    }
+
+    @Test
+    fun `raster text size is the text size conversion, one ulp apart from Pt toPx`() {
+        // 3pt(반 포인트 6) @ 160 dpi — float32 에서 3 × (160 / 72) = 6.666667 (0x40D55556).
+        // Pt.toPx 의 순서 3 × 160 / 72 = 6.6666665 (0x40D55555) 로 바뀌면 그리기 글자 크기가 1 ulp 달라진다
+        val paint = paintPool.acquirePaint(TextFormat(fontSize = 6))
+
+        assertEquals(0x40D55556, paint.textSize.toRawBits())
     }
 }

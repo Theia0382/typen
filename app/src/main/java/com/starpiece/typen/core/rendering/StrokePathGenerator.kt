@@ -3,7 +3,8 @@ package com.starpiece.typen.core.rendering
 import android.graphics.Path
 import android.graphics.PointF
 import com.starpiece.typen.document.StrokePointSource
-import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.Emu
+import com.starpiece.typen.document.Pt
 import com.starpiece.typen.document.PenType
 import com.starpiece.typen.document.model.domain.stroke.StrokeCurveGeometry
 import kotlin.math.sqrt
@@ -17,8 +18,8 @@ import kotlin.math.sqrt
  * ## 알고리즘 개요
  *
  * 1. **전처리**: EMU -> Pixel 좌표 변환 + 포인트별 halfWidth 계산
- *    - 위치: [CoordinateSystem.emuToPixel] (SSoT)
- *    - 굵기: [com.starpiece.typen.document.BrushProfile.calculateWidth] (SSoT) -> [CoordinateSystem.pointToPixel] -> /2
+ *    - 위치: [Emu.toPx] (SSoT)
+ *    - 굵기: [com.starpiece.typen.document.BrushProfile.calculateWidth] (SSoT) -> [Pt.toPx] -> /2
  *
  * 2. **중복 필터링**: 연속 근접 포인트 제거 (영벡터 방지)
  *    - 기준: 인접 포인트 간 유클리드 거리 < [MIN_SEGMENT_DISTANCE] (0.5px)
@@ -61,7 +62,7 @@ import kotlin.math.sqrt
  *
  * @see StrokePointSource
  * @see com.starpiece.typen.document.BrushProfile 굵기 계산 SSoT
- * @see CoordinateSystem 좌표 변환 SSoT
+ * @see Emu.toPx 좌표 환산 SSoT
  * @see com.starpiece.typen.core.rendering.handwriting.rendering.BrushPathBuilder PenType 별 Path 산출 분기 (PEN/HIGHLIGHTER → generateCenterPath, PRESSURE_PEN → generateOutlinePath)
  */
 class StrokePathGenerator(
@@ -292,9 +293,9 @@ class StrokePathGenerator(
      *
      * 변환 체인:
      * - 위치: [StrokePointSource.xEmu] / [StrokePointSource.yEmu] (page-local 절대 EMU, Long — 원점 덧셈은 점 열 안에서
-     *   `Long` 으로 끝난다) -> [CoordinateSystem.emuToPixel] -> Float (Pixel)
+     *   `Long` 으로 끝난다) -> [Emu.toPx] -> Float (Pixel)
      * - 굵기: [com.starpiece.typen.document.BrushProfile.calculateWidth]`(baseWidth, pressure)` -> Float (Points)
-     *         -> [CoordinateSystem.pointToPixel]`(widthPt, dpi)` -> Float (Pixel) -> `/2` -> halfWidth
+     *         -> [Pt.toPx]`(widthPt, dpi)` -> Float (Pixel) -> `/2` -> halfWidth
      *
      * [com.starpiece.typen.document.PenType.profile] 은 캐시된 인스턴스를 반환하므로,
      * 루프 밖에서 1회만 호출하여 불필요한 Map 조회를 회피합니다.
@@ -309,11 +310,11 @@ class StrokePathGenerator(
         val result = ArrayList<PixelPointWithWidth>(points.size)
 
         for (i in 0 until points.size) {
-            // 절대 EMU (Long) → emuToPixel(Long, dpi): Float widening SSoT 직접 호출.
-            val px = CoordinateSystem.emuToPixel(points.xEmu(i), dpi)
-            val py = CoordinateSystem.emuToPixel(points.yEmu(i), dpi)
+            // 절대 EMU (Long) → `Emu(…).toPx(dpi)`: Float widening SSoT 직접 호출.
+            val px = Emu(points.xEmu(i)).toPx(dpi).value
+            val py = Emu(points.yEmu(i)).toPx(dpi).value
             val widthPt = profile.calculateWidth(baseWidth, points.pressure(i))
-            val widthPx = CoordinateSystem.pointToPixel(widthPt, dpi)
+            val widthPx = Pt(widthPt).toPx(dpi).value
             result.add(PixelPointWithWidth(px, py, widthPx / 2f))
         }
 

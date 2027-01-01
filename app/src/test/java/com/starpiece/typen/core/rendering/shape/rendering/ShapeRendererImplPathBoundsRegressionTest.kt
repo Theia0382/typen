@@ -79,7 +79,7 @@ class ShapeRendererImplPathBoundsRegressionTest : BaseTest() {
 
     /**
      * EMU 길이를 픽셀로 변환하는 독립 기대값 산식.
-     * 1 inch = 914_400 EMU, pixel = EMU / EMU_PER_INCH * dpi. production 의 합성 key/서명 산식과 무관한
+     * 1 inch = 914_400 EMU, pixel = EMU / Emu.PER_INCH * dpi. production 의 합성 key/서명 산식과 무관한
      * 좌표계 변환만 사용한다(replica 아님).
      */
     private fun emuToPixelExpected(emu: Long): Float = emu.toFloat() / 914_400f * dpi
